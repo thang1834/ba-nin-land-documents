@@ -105,6 +105,7 @@ def dung_xlsx(phien, db, bay_gio=None):
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
     _, T = TD.loi()
+    import excel_io                             # scripts/ (TD.loi đặt đường dẫn): chữ '=…' của sổ / tên thôn ghi là ô chữ, không thành công thức
     bay_gio = bay_gio or datetime.now(SS.GIO_VN)
     pt = TT.PhanThon(phien, db.id)
     cfg = CD._cfg()
@@ -133,7 +134,8 @@ def dung_xlsx(phien, db, bay_gio=None):
         for c in ws[ws.max_row]:
             c.font, c.fill = dam, nen
         for n in nhom + ([ca_xa] if ca_xa else []):
-            ws.append([n['ten'], n['tong'], n['gcn'], n['don'], n['thieu'], (n['tong'] - n['thieu']) / n['tong'] if n['tong'] else None])
+            ws.append(excel_io.dong_chu(ws, [n['ten'], n['tong'], n['gcn'], n['don'], n['thieu'],
+                                             (n['tong'] - n['thieu']) / n['tong'] if n['tong'] else None]))
             ws.cell(ws.max_row, 6).number_format = '0.0%'
         if ca_xa:
             for c in ws[ws.max_row]:
@@ -166,7 +168,7 @@ def dung_xlsx(phien, db, bay_gio=None):
             c.font, c.fill = dam, nen
             c.alignment = Alignment(wrap_text=True, vertical='center')
         for i, d in enumerate(sorted(dong, key=_khoa_xep), 1):
-            w.append([i, *[_so(d.get(c)) if c in COT_SO else (str(d.get(c) or '') or None) for c in COT_THUA]])
+            w.append(excel_io.dong_chu(w, [i, *[_so(d.get(c)) if c in COT_SO else (str(d.get(c) or '') or None) for c in COT_THUA]]))
         w.freeze_panes = 'C2'
         w.auto_filter.ref = f'A1:{get_column_letter(1 + len(COT_THUA))}{max(1, w.max_row)}'
         w.column_dimensions['A'].width = 6

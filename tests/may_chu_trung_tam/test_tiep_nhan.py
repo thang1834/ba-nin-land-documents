@@ -400,7 +400,13 @@ def test_don_cung_dia_ban_xem_sua_cua_nhau_khong_xoa(may_khach, vao, nv, dia_ban
     # mở / tệp / mở để sửa đơn của nv2
     cua_b = f'/api/v1/don/{b["id"]}'
     assert may_khach.get(cua_b, headers=nv).json()['ho_ten'] == 'Trần Thị Giả'
-    assert may_khach.get(f'{cua_b}/tep/don', headers=nv).status_code == 200
+    r = may_khach.get(f'{cua_b}/tep/don', headers=nv)
+    assert r.status_code == 200 and r.headers['cache-control'] == 'private, no-store'      # của người khác: không đệm, lần xem lại cũng ghi
+    r = may_khach.get(f'{cua_b}/tep/don', headers=nv2)
+    assert r.status_code == 200 and r.headers['cache-control'] == 'private, max-age=600'  # đơn của mình: không ghi, đệm như cũ
+    xem = phien.execute(select(M.NhatKy.nguoi_dung_id, M.NhatKy.sau).where(M.NhatKy.doi_tuong == 'don_dkdd', M.NhatKy.hanh_dong == 'tai_ve',
+                                                                        M.NhatKy.doi_tuong_id == str(b['id']))).all()
+    assert [tuple(x) for x in xem] == [(id_cua['nv'], {'ma': '12345.1.2', 'tep': 'PDF đơn'})]        # PDF đơn của người khác: ai xem
     mo = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/nhap-don/mo-da-luu', headers=nv, json={'id': str(b['id'])})
     assert mo.status_code in (200, 422), mo.text           # đơn thử lưu không kèm ô nhập → 422 khong_co_form, không còn 404
     assert mo.status_code == 200 or mo.json()['ma'] == 'khong_co_form'
@@ -609,7 +615,7 @@ def test_dung_gt_ho_so_khac_va_cho_bo_sung(may_khach, vao, nv, dia_ban):
     assert mo['trang_thai'] == 'dang_chup' and mo['mo_lai']
 
 
-def test_don_dang_mo_anh_dien_thoai_ket_qua_may_tinh(may_khach, vao, nv, dia_ban):
+def test_don_dang_mo_anh_dien_thoai_ket_qua_may_tinh(may_khach, vao, nv, dia_ban, phien):
     trong = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv).json()
     assert trong == {'id': None}
     m = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv, json={}).json()
@@ -631,19 +637,40 @@ def test_don_dang_mo_anh_dien_thoai_ket_qua_may_tinh(may_khach, vao, nv, dia_ban
         'anh': {'truoc': {'sha256': sha, 'cat': True}, 'sau': {'sha256': '0' * 64, 'cat': True}},
         'cccd': {'so': '000000000000', 'ho_ten': 'NGUYỄN VĂN GIẢ', 'nguon': 'qr'}}).json()
     assert k['anh'] == {'truoc': {'cat': True}} and k['cccd']['ho_ten'] == 'NGUYỄN VĂN GIẢ' and k['anh_goc']['truoc']['sha256'] == sha
-    # người khác (cùng địa bàn) không thấy đơn đang mở / ảnh CCCD
+    # người khác cùng địa bàn (27/11/2026 — theo quyền địa bàn): điện thoại của họ không nhận đơn này (đơn đang mở theo người), nhưng xem
+    # (quyền xem) / sửa (quyền sửa) được; đóng chỉ người mở + quản trị viên; khác địa bàn 403
     khac = vao('nv3@gmail.com', quyen={dia_ban.id: 'sua'})
+    chi_xem = vao('nv4@gmail.com', quyen={dia_ban.id: 'xem'})
+    ngoai = vao('nv5@gmail.com')
     assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=khac).json() == {'id': None}
-    assert may_khach.get(f'/api/v1/don-mo/{m["id"]}/anh/truoc', headers=khac).status_code == 404
+    g = may_khach.get(f'/api/v1/don-mo/{m["id"]}/anh/truoc', headers=khac)
+    assert g.status_code == 200 and g.content == jpg
+    assert may_khach.get(f'/api/v1/don-mo/{m["id"]}', headers=chi_xem).json()['anh_goc']['truoc']['sha256'] == sha
+    assert may_khach.post(f'/api/v1/don-mo/{m["id"]}/anh', headers=chi_xem, data={'loai': 'chu_ky'},
+                          files={'anh': ('k.jpg', jpg, 'image/jpeg')}).status_code == 403
+    assert may_khach.get(f'/api/v1/don-mo/{m["id"]}', headers=ngoai).status_code == 403
+    r = may_khach.post(f'/api/v1/don-mo/{m["id"]}/dong', headers=khac)
+    assert r.status_code == 403 and r.json()['ma'] == 'khong_du_quyen'
+    r = may_khach.post(f'/api/v1/don-mo/{m["id"]}/anh', headers=khac, data={'loai': 'chu_ky'}, files={'anh': ('k.jpg', jpg, 'image/jpeg')})
+    assert r.status_code == 200 and set(r.json()['anh']) == {'truoc', 'chu_ky'}
     # mở lại đúng id → vẫn đơn đó; xóa ảnh mặt trước → mất cả họ tên đã đọc; đóng → điện thoại không còn đơn
     assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv, json={'id': m['id']}).json()['id'] == m['id']
     x = may_khach.delete(f'/api/v1/don-mo/{m["id"]}/anh/truoc', headers=nv).json()
-    assert x['anh'] == {} and x['cccd']['ho_ten'] == ''
+    assert x['anh'] == {'chu_ky': {'cat': False}} and x['cccd']['ho_ten'] == ''
     assert may_khach.post(f'/api/v1/don-mo/{m["id"]}/dong', headers=nv).json() == {'ok': True}
     assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv).json() == {'id': None}
     r = may_khach.post(f'/api/v1/don-mo/{m["id"]}/anh', headers=nv, data={'loai': 'chu_ky'},
                        files={'anh': ('k.jpg', jpg, 'image/jpeg')})
     assert r.status_code == 409 and r.json()['ma'] == 'da_dong'
+    # nhật ký mọi lệnh ghi (không số / họ tên CCCD) + lượt người khác xem ảnh CCCD
+    phien.expire_all()
+    nk = phien.execute(select(M.NhatKy.hanh_dong, M.NhatKy.email, M.NhatKy.truoc, M.NhatKy.sau)
+                       .where(M.NhatKy.doi_tuong == 'don_mo', M.NhatKy.doi_tuong_id == str(m['id'])).order_by(M.NhatKy.id)).all()
+    e, k, t = 'nv@gmail.com', 'nv3@gmail.com', {'anh': 'Mặt trước CCCD'}
+    assert [tuple(x) for x in nk] == [
+        ('them', e, None, None), ('gui_anh', e, None, t), ('ghi_ket_qua', e, None, {'anh': ['Mặt trước CCCD', 'Mặt sau CCCD'], 'doc_the': True}),
+        ('tai_ve', k, None, t), ('gui_anh', k, None, {'anh': 'Chữ ký'}), ('mo_lai', e, None, None), ('xoa_anh', e, t, None), ('dong', e, None, None)]
+    assert 'GIẢ' not in str(nk)
     moi = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv, json={'id': m['id']}).json()    # đã đóng → đơn mới
     assert moi['id'] != m['id']
 

@@ -122,9 +122,13 @@ function gui() {
 </template>
 
 <style scoped>
-.ky-tm { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #fff; }
-/* cầm dọc: quay 90° quanh góc trên trái, đặt ở mép phải → khối rộng bằng chiều cao màn hình */
-.ky-tm--xoay { inset: 0 auto auto 100%; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg); }
+/* đệm vùng an toàn (tai thỏ, góc bo, vạch Home — TrangChup bật viewport-fit=cover): thanh nút và khung ký không nằm dưới chúng */
+.ky-tm { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #fff;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+/* cầm dọc: quay 90° quanh góc trên trái, đặt ở mép phải → khối rộng bằng chiều cao màn hình; mép của khối đã quay ứng với mép màn hình:
+   trên = phải, phải = dưới, dưới = trái, trái = trên */
+.ky-tm--xoay { inset: 0 auto auto 100%; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg);
+  padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top); }
 .ky-tm__thanh { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--ui-border); }
 .ky-tm__khung { position: relative; flex: 1; min-height: 0; }
 .ky-tm__khung::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 28%; border-bottom: 1px solid var(--ui-border-accented);

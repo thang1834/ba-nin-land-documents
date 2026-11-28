@@ -32,6 +32,14 @@ export function ghiPhien(khoa: string, v: unknown, kho: KhoPhien | null = khoPhi
   }
 }
 
+/** Bỏ khỏi kho (mặc định sessionStorage của thẻ) các khóa đúng tên trong `ds` hoặc mở đầu bằng `<tên>:`; bị chặn thì thôi. */
+export function boKhoa(ds: readonly string[], kho: () => Storage = () => sessionStorage): void {
+  try {
+    const k = kho()
+    for (const ten of Object.keys(k)) if (ds.some(p => ten === p || ten.startsWith(`${p}:`))) k.removeItem(ten)
+  } catch { /* trình duyệt chặn lưu */ }
+}
+
 // ---- bộ lọc ↔ ?query của địa chỉ: chỉ ghi khóa khác mặc định (địa chỉ gọn); đọc lại theo kiểu của giá trị mặc định
 export type GiaTriLoc = string | number | boolean
 export type BoLoc = Record<string, GiaTriLoc>

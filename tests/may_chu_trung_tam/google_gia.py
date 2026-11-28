@@ -263,7 +263,7 @@ def may_chu(dr):
 
 def sheet_xlsx(dr):
     """{tên Sheet: {'tab': [tên tab], <tab>: {'o': [[giá trị]], 'kieu': {ô: (đậm, cỡ, nền, dạng số, xuống dòng, canh dọc)}, 'khung',
-    'loc', 'rong'}}} — nội dung các Google Sheet (bản xlsx đã tải lên) đọc bằng openpyxl, để so ô từng ô hai bản; ô A2 của tab Tổng hợp
+    'loc', 'rong', 'cong_thuc': [ô công thức]}}} — nội dung các Google Sheet (bản xlsx đã tải lên) đọc bằng openpyxl, để so ô từng ô hai bản; ô A2 của tab Tổng hợp
     bỏ phần giờ cập nhật."""
     import io
 
@@ -282,7 +282,8 @@ def sheet_xlsx(dr):
                                    bool(c.alignment.wrap_text), c.alignment.vertical)
                     for r in ws.iter_rows() for c in r if c.has_style}
             rong = {k: d.width for k, d in ws.column_dimensions.items() if d.customWidth}
-            tab[ws.title] = {'o': o, 'kieu': kieu, 'khung': ws.freeze_panes, 'loc': ws.auto_filter.ref, 'rong': rong}
+            cong_thuc = [c.coordinate for r in ws.iter_rows() for c in r if c.data_type == 'f']      # chữ '=…' phải là ô chữ (BM-9)
+            tab[ws.title] = {'o': o, 'kieu': kieu, 'khung': ws.freeze_panes, 'loc': ws.auto_filter.ref, 'rong': rong, 'cong_thuc': cong_thuc}
         out[f['name']] = {'tab': list(tab), **tab}
     return out
 

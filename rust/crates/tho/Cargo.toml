@@ -18,6 +18,11 @@ path = "src/main.rs"
 name = "banin-tho-nen"
 path = "src/bin/nen.rs"
 
+# gói cài một tệp cho máy thợ (cai / go — src/cai.rs)
+[[bin]]
+name = "banin-cai"
+path = "src/bin/cai.rs"
+
 [dependencies]
 base64.workspace = true
 cau_hinh = { path = "../cau_hinh" }

@@ -3,6 +3,7 @@ gói mã, tệp / ảnh của đơn, PDF hồ sơ của sổ theo dõi, tệp kh
 test_cua_rust.py (_du_lieu), thêm tệp trong kho, bản dựng giả, bản app, gói mã. Bỏ qua khi chưa dựng nhị phân."""
 
 import dataclasses
+import hashlib
 import http.client
 import json
 import os
@@ -26,6 +27,17 @@ INDEX = '<!doctype html>\r\n<html><head><base href="/"><script src="./assets/a-1
 SHA = [f'{i:064x}' for i in range(10)]                  # tep.sha256 của _du_lieu: SHA[1]…SHA[6]
 NOI_DUNG = {1: b'%PDF-1.4 ' + bytes(range(256)) * 600, 2: b'%PDF gt', 3: b'\x89PNG\r\n\x1a\nanh', 4: b'\xff\xd8\xff\xe0jpeg',
             5: b'\xff\xd8\xffsau', 6: b'\xff\xd8\xff\xdbcho'}
+
+# bộ nhị phân Rust của máy thợ (trung_tam/ban_tho.py, 28/11/2026): bộ đang phát (NGUON có khoảng trắng / CR / dòng lạ) + một bộ cũ còn giữ
+BO_THO = {'banin-tho.exe': b'MZ tho' * 20000, 'banin-tho-nen.exe': b'MZ nen', 'banin.exe': b'MZ banin', 'NGUON': b'commit = c1 \r\ncay_rust=r1\nx\n'}
+BO_THO_CU = {'banin-tho.exe': b'MZ tho 0', 'banin-tho-nen.exe': b'MZ nen 0'}
+
+
+def _ke_tho(tep):
+    return ''.join(f'{hashlib.sha256(b).hexdigest()}  {t}\n' for t, b in tep.items()).encode()
+
+
+BAN_THO, BAN_THO_CU = (hashlib.sha256(_ke_tho(t)).hexdigest()[:12] for t in (BO_THO, BO_THO_CU))
 
 
 def _ghi(p, nd):
@@ -69,6 +81,11 @@ def _thu_muc(tm):
     _ghi(goi / 'BaNin_Drive' / 'goi.json', b'{"loai": "BaNin_Drive", "ma_nguon": 1.5, "phien_ban_sha": "x", "ma": {"tep": "m.zip", "chu_ky": "k"}, '
                                            b'"python": {"tep": "m.zip", "chu_ky": "k"}}')                # số thực: nhường
     _ghi(goi / 'BaNin_Drive' / 'm.zip', b'm')
+    for bo, ban_tho in ((BO_THO, BAN_THO), (BO_THO_CU, BAN_THO_CU)):      # không đặt tên `ban`: đè thư mục bản app trả ở dưới (kiểm chéo 28/11)
+        for t, nd in bo.items():
+            _ghi(goi / 'ban_tho' / ban_tho / t, nd)
+        _ghi(goi / 'ban_tho' / ban_tho / 'SHA256SUMS', _ke_tho(bo))
+    _ghi(goi / 'ban_tho' / 'HIEN_TAI', f'{BAN_THO}\n'.encode())
     return dict(web_dist=str(dist), web_dist_cu=str(cu), kho_tep=str(kho), ban_app=str(ban), goi_ma=str(goi))
 
 
@@ -149,6 +166,9 @@ def _dang_nhap(m):
     ds = ['/api/v1/goi-ma/BaNin', '/api/v1/goi-ma/BaNin_RaSoat', '/api/v1/goi-ma/BaNin_Drive', '/api/v1/goi-ma/Khac', '/api/v1/goi-ma/BaNin/tep/ma-1.zip',
           '/api/v1/goi-ma/BaNin/tep/rs.zip', '/api/v1/goi-ma/BaNin/tep/khong.zip', '/api/v1/goi-ma/BaNin_Drive/tep/m.zip',
           *[f'/api/v1/tho/tep/{s}' for s in (SHA[1], SHA[6], SHA[9], 'A' * 64, 'x')]]
+    ds += ['/api/v1/tho/ban-rust', *[f'/api/v1/tho/ban-rust/{BAN_THO}/tep/{t}' for t in (*BO_THO, 'SHA256SUMS', 'HIEN_TAI', 'khac.exe', '.', 'NGUON.')],
+           f'/api/v1/tho/ban-rust/{BAN_THO_CU}/tep/banin-tho.exe', f'/api/v1/tho/ban-rust/{BAN_THO_CU}/tep/banin.exe',
+           f'/api/v1/tho/ban-rust/{"0" * 12}/tep/banin.exe', f'/api/v1/tho/ban-rust/{BAN_THO.upper()}/tep/banin.exe', '/api/v1/tho/ban-rust/x/tep/y']
     ds += [f'/api/v1/don/{i}/tep/{loai}' for i in [*don, 999999999] for loai in ('don', 'cccd', 'chu_ky', 'truoc', 'sau', 'chu_ky_cho', 'khac')]
     ds += [f'/api/v1/don-mo/{i}/anh/{loai}' for i in [*don_mo, 999999999] for loai in ('truoc', 'sau', 'chu_ky', 'khac')]
     ds += [f'/api/v1/so-theo-doi/{i}/ho-so/tep/{t}' for i in [*td, 999999999] for t in [*tep, 999999999]]
@@ -189,9 +209,10 @@ def test_range_va_head_de_python(may):
         assert 'x-banin-cua' not in b.headers and kq in ([], ['header content-type', 'thân']), d   # nhiều khoảng: ranh giới ngẫu nhiên
     a, b = may.py.head('/lam-viec/'), may.rs.head('/lam-viec/')
     assert so_cua.so(a, b) == [] and 'x-banin-cua' not in b.headers
-    # tuyến Response(bytes) của Python không nhận Range: cửa trả cả tệp như Python
+    # tuyến Response(bytes) của Python không nhận Range: cửa trả cả tệp như Python (đơn đầu của nv — PDF đơn của người khác thì cửa
+    # nhường Python để ghi nhật ký tai_ve, 27/11/2026)
     don = _id(may, M.DonDkdd)[0]
-    b, kq = _so(may, f'/api/v1/don/{don}/tep/don', {'Range': 'bytes=0-1', **_h(may.nguoi['admin'])})
+    b, kq = _so(may, f'/api/v1/don/{don}/tep/don', {'Range': 'bytes=0-1', **_h(may.nguoi['nv'])})
     assert kq == [] and b.headers['x-banin-cua'] == 'rust' and b.status_code == 200
 
 
