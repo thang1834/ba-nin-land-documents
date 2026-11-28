@@ -42,9 +42,14 @@ LIEN_KET_TRANG = {None: '/?', 'chup': f'{TRANG_CHUP}?', 'ho_so': f'{TRANG_CHUP}?
 router = APIRouter()
 
 
+# đăng nhập không khai được `tho`: khóa máy thợ chỉ cấp ở POST /quan-tri/may-tho (quản trị viên) — 28/11/2026, trước đó ai đăng nhập
+# Google / mã ghép khai `tho` cũng có thiết bị máy thợ của mình
+LOAI_DANG_NHAP = tuple(x for x in M.LOAI_THIET_BI if x != 'tho')
+
+
 class ThietBiVao(BaseModel):
     ten: str = Field(min_length=1, max_length=200)
-    loai: Literal[M.LOAI_THIET_BI]
+    loai: Literal[LOAI_DANG_NHAP]
 
 
 class DangNhapVao(BaseModel):
