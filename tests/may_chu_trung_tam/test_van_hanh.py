@@ -64,6 +64,29 @@ def test_xet_bao_moi_nhac_lai_va_da_on():
     assert tin == [('het', 'dia', 'đĩa 92%')] and tt == {}
 
 
+def test_viec_ton_dem_viec_cho_va_het_thue(monkeypatch):
+    """PC-1: kiem-tra đếm việc chờ quá VIEC_CHO_PHUT phút và việc đang làm quá hạn thuê bằng một câu psql; psql hỏng / trả lạ → None
+    (không báo, không làm hỏng cả lượt kiem-tra)."""
+    import subprocess
+    vh = _vh()
+    sql = []
+
+    def psql(cau, csdl=vh.CSDL):
+        sql.append(cau)
+        return ra
+    monkeypatch.setattr(vh, '_psql', psql)
+    for ra, mong in (([['3', '1']], (3, 1)), ([['0', '0']], (0, 0)), ([['x', '1']], None), ([], None), ([['1', '2'], ['3', '4']], None),
+                     ([['1']], None), ([['²', '1']], None)):
+        assert vh.viec_ton() == mong, ra
+    assert f"interval '{vh.VIEC_CHO_PHUT} minutes'" in sql[0] and "trang_thai = 'dang_lam' and han_thue < now()" in sql[0]
+    assert "coalesce(khong_truoc, tao_luc)" in sql[0]                    # việc hẹn giờ (ghi sổ nền) tính từ giờ hẹn
+
+    def hong(cau, csdl=vh.CSDL):
+        raise subprocess.CalledProcessError(2, 'psql')
+    monkeypatch.setattr(vh, '_psql', hong)
+    assert vh.viec_ton() is None
+
+
 def test_danh_gia_sao_luu_theo_tuoi_ban_moi_nhat():
     vh = _vh()
     luc = datetime(2026, 11, 16, 9, 0, tzinfo=timezone.utc)

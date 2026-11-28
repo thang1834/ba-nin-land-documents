@@ -1,4 +1,4 @@
-//! `kiem-tra` (dịch vụ, API trong máy / qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, token Drive → ntfy +
+//! `kiem-tra` (dịch vụ, việc tồn trong hàng, API trong máy / qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, token Drive → ntfy +
 //! Healthchecks) và `dang-chay`.
 
 use crate::bao;
@@ -21,6 +21,8 @@ const CHAM_DRIVE_GIO: f64 = 1.0;
 const THU_DRIVE_GIAY: f64 = 15.0 * 60.0;
 const THU_DRIVE_LAP: i64 = 2;
 const NHAC_TOKEN_NGAY: f64 = 5.0;
+/// = van_hanh.VIEC_CHO_PHUT
+const VIEC_CHO_PHUT: u64 = 60;
 pub const CACH_CAP_LAI: &str = "cấp lại ở máy quản trị: python trung_tam/trien_khai/dang_nhap_drive.py <người>@<máy> --khoa <khóa SSH>, \
 chọn Gmail kho (docs/quan-tri-may-chu.md mục 3)";
 
@@ -213,6 +215,31 @@ fn nhac_token(moi: &Moi, env: &[(String, String)], luc: Luc) -> Kq<()> {
 }
 
 /// `kiem(env)`: {khóa: câu} các vấn đề lúc này.
+/// `viec_ton()`: (việc chờ quá VIEC_CHO_PHUT phút, việc đang làm quá hạn thuê); không hỏi được CSDL hay câu trả lời lạ → None.
+fn viec_ton() -> Kq<Option<(u64, u64)>> {
+    let sql = format!(
+        "select count(*) filter (where trang_thai = 'cho' and coalesce(khong_truoc, tao_luc) < now() - interval '{VIEC_CHO_PHUT} \
+         minutes'), count(*) filter (where trang_thai = 'dang_lam' and han_thue < now()) from viec"
+    );
+    let d = match sao_luu::psql(&sql, sao_luu::CSDL) {
+        Ok(d) => d,
+        Err(e) if phan_rust::is_os_hay_lenh(&e) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let so = |x: &String| {
+        (!x.is_empty() && x.bytes().all(|c| c.is_ascii_digit()))
+            .then(|| x.parse::<u64>().ok())
+            .flatten()
+    };
+    Ok(match &d[..] {
+        [dong] => match &dong[..] {
+            [a, b] => so(a).zip(so(b)),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
 fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
     let mut vd: Vec<(String, String)> = Vec::new();
     for dv in DICH_VU {
@@ -222,6 +249,22 @@ fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
     }
     if lenh::ma(&lenh::ds(&["pg_isready", "-q"]))? != 0 {
         vd.push(("dv:postgresql".into(), "PostgreSQL không nhận kết nối".into()));
+    } else if let Some((cho, het_thue)) = viec_ton()? {
+        if cho > 0 {
+            vd.push((
+                "viec_cho".into(),
+                format!(
+                    "{cho} việc chờ quá {VIEC_CHO_PHUT} phút chưa máy nào nhận — máy thợ / banin-tho có đang chạy không? (sudo \
+                     banin-van-hanh dang-chay)"
+                ),
+            ));
+        }
+        if het_thue > 0 {
+            vd.push((
+                "viec_het_thue".into(),
+                format!("{het_thue} việc đang làm đã hết hạn thuê — máy đang làm mất liên lạc; việc chỉ về hàng khi có máy hỏi việc"),
+            ));
+        }
     }
     match lay_json(&format!("http://127.0.0.1:{}/api/v1/suc-khoe", moi.cong_api), 5.0) {
         Ok(v) if !v.la_doi() => vd.push(("api".into(), "API trong máy không trả lời (AttributeError)".into())),
