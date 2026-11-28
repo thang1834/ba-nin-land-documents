@@ -472,6 +472,42 @@ def test_llm_engine_transcription_feeds_parser_and_falls_back(tmp_path, monkeypa
     assert llm_ocr.is_quota_error(pages[1].error) and not llm_ocr.is_quota_error(pages[0].error)
 
 
+def test_doc_lai_viet_tay_chi_file_gcn(tmp_path, monkeypatch):
+    """Lượt đọc lại dòng viết tay chỉ cho file GCN (28/11/2026): thẻ CCCD có nhãn "Ngày, tháng, năm sinh" — trước đây trang GT nào
+    cũng bị gửi thêm một lần ảnh đủ cỡ mà phần đọc thẻ không dùng text_focus. read_pdf(doc_lai_viet_tay=False) không gọi lượt đó;
+    process_ho_so truyền False cho file GT, True (mặc định) cho file GCN."""
+    from ocr import llm_ocr
+    pdf = tmp_path / 'AB 123456-GT.pdf'
+    _pdf(pdf, pages=2)
+    goi, canh = [], []
+
+    def fake(image_path, rotation=0, prompt=None, max_side=None, **kw):
+        goi.append(prompt)
+        canh.append(max_side)
+        return ('Ngày 01 tháng 02 năm 2020' if prompt == llm_ocr.PROMPT_VIET_TAY
+                else 'CĂN CƯỚC\nNgày, tháng, năm sinh / Date of birth: 01/02/1960'), 'combo:m'
+    monkeypatch.setattr(llm_ocr, 'transcribe', fake)
+    monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', False)
+    monkeypatch.setattr(config, 'LLM_DOC_LAI_VIET_TAY', True)
+    pages = extract.read_pdf(pdf, tmp_path / 'a', engine='llm', doc_lai_viet_tay=False, max_side=1400)
+    assert goi == [None, None] and canh == [1400, 1400] and all(p.status == 'ok' and not p.text_focus for p in pages)
+    goi.clear()
+    canh.clear()
+    pages = extract.read_pdf(pdf, tmp_path / 'b', engine='llm')
+    assert goi.count(llm_ocr.PROMPT_VIET_TAY) == 2 and all(p.text_focus for p in pages) and set(canh) == {None}
+    from conftest import load_script
+    b4 = load_script('4_ocr_processor.py')
+    ban = []
+    monkeypatch.setattr(b4.config, 'LLM_MAX_SIDE_GT', 1400)
+    monkeypatch.setattr(b4.extract, 'read_pdf', lambda p, d, **kw: ban.append(
+        (Path(p).name, kw.get('doc_lai_viet_tay', True), kw.get('max_side'))) or [])
+    (tmp_path / 'n' / 'HS').mkdir(parents=True)
+    docs = {loai: [ingest.ManifestEntry(ten_file=f'HS-{loai}.pdf', duong_dan=f'HS/HS-{loai}.pdf', ma_ho_so='HS', loai=loai, trang_thai='ok',
+                                        sha256='x')] for loai in ('GCN', 'GT')}
+    b4.process_ho_so('HS', docs, tmp_path / 'n', tmp_path / 'ra', False, 'llm')
+    assert ban == [('HS-GCN.pdf', True, None), ('HS-GT.pdf', False, 1400)]
+
+
 
 def test_llm_transcribe_switches_provider_on_quota(monkeypatch, tmp_path):
     """Gemini trả 429 (hết hạn mức) → chuyển OpenAI; khóa lấy từ biến môi trường."""

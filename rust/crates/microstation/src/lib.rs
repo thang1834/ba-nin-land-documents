@@ -1,6 +1,6 @@
 //! Phiên MicroStation V8i ngầm qua COM — bản Rust của phần phiên trong `scripts/ban_do/doc_dgn.py` (`PhienMicroStation`, `xuat_dxf`,
-//! file PID, dọn MicroStation mồ côi, DXF tạm): khởi động một MicroStation riêng, mở .dgn chỉ đọc, ra key-in `export dxf <tạm>` rồi đợi
-//! file DXF xong, tắt khi hết phiên. Đọc DXF ở crate `ban_do::dxf`. Câu nhật ký và câu lỗi như bản Python.
+//! `doc_com`, file PID, dọn MicroStation mồ côi, DXF tạm): khởi động một MicroStation riêng, mở .dgn chỉ đọc, ra key-in
+//! `export dxf <tạm>` rồi đợi file DXF xong (hay quét từng phần tử qua COM — `--cach com`, mô-đun [`quet`]), tắt khi hết phiên. Đọc DXF ở crate `ban_do::dxf`. Câu nhật ký và câu lỗi như bản Python.
 //!
 //! Khác bản Python (chủ ý): máy đang có `ustation.exe` thì từ chối TRƯỚC khi gọi COM (V8i đơn thể hiện: gọi là bám vào MicroStation đó);
 //! ustation của phiên buộc vào Job Windows nên chương trình này chết kiểu gì cũng tắt theo (bản Python cần file PID và lượt sau); canh giờ
@@ -21,11 +21,13 @@ mod com;
 mod phien;
 #[cfg(windows)]
 mod pid;
+pub mod quet;
 #[cfg(windows)]
 mod tien_trinh;
 
 #[cfg(windows)]
 pub use phien::Phien;
+pub use quet::ThoCom;
 
 /// `doc_dgn.KHONG_WINDOWS`
 pub const KHONG_WINDOWS: &str = "Máy này không phải Windows — đọc .dgn cần máy Windows có MicroStation V8i";
@@ -56,6 +58,8 @@ pub enum LoiMs {
     HetGio,
     /// Lỗi COM khác giữa lúc xuất (bản Python để ngoại lệ pywin32 làm dừng cả lượt; bản này báo file đó lỗi rồi đọc tiếp)
     Com(String),
+    /// Lỗi COM ở vòng ngoài lượt quét phần tử (`--cach com`; bản Python: ngoại lệ pywin32 dừng cả lượt)
+    Quet(String),
 }
 
 impl std::fmt::Display for LoiMs {
@@ -67,6 +71,7 @@ impl std::fmt::Display for LoiMs {
             LoiMs::KhongMo { file, loi } => write!(f, "MicroStation không mở được {file}: {loi}"),
             LoiMs::HetGio => write!(f, "MicroStation không xuất xong DXF sau {GIAY_DXF} giây"),
             LoiMs::Com(e) => write!(f, "MicroStation lỗi khi xuất DXF: {e}"),
+            LoiMs::Quet(e) => write!(f, "MicroStation lỗi khi quét phần tử: {e}"),
         }
     }
 }
@@ -92,7 +97,15 @@ impl Phien {
         match *self {}
     }
 
+    pub fn quet(&mut self, _dgn: &Path, _ten: &str, _log: &mut dyn FnMut(&str)) -> Result<ThoCom, LoiMs> {
+        match *self {}
+    }
+
     pub fn hong(&self) -> bool {
+        match *self {}
+    }
+
+    pub fn pid(&self) -> u32 {
         match *self {}
     }
 

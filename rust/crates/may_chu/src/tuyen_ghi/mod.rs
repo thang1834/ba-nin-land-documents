@@ -15,7 +15,10 @@ pub(crate) mod chu_don;
 mod dang_nhap;
 mod dia_ban;
 mod don;
+mod don_chuyen;
+mod don_ky_cho;
 mod don_mo;
+mod don_tep;
 mod google_sheet;
 mod kho;
 mod khoi_phuc;
@@ -160,6 +163,9 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/don/{id}/ky-bu", don::ky_bu),
     tuyen_ghi!(POST, "/api/v1/don/{id}/bo-sung-cccd", don::bo_sung_cccd),
     tuyen_ghi!(DELETE, "/api/v1/don/{id}", don::huy, false),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/don/chuyen", don_chuyen::chuyen),
+    tuyen_ghi!(POST, "/api/v1/don/{id}/chu-ky-cho", don_ky_cho::chu_ky_cho, form TRAN_ANH),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/tep/{ten}", don_tep::khong_dung, false),
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ban-do/quy-chu", quy_chu::luu),
     tuyen_ghi!(
         POST,
@@ -342,6 +348,9 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
     }
     if BANG.get(i).is_some_and(|t| t.ten == nhap_tep::TEN) {
         return nhap_tep::xu_ly(&app, yeu_cau, ma.as_deref().unwrap_or_default()).await; // thân dạng luồng, không gom
+    }
+    if BANG.get(i).is_some_and(|t| t.ten == don_tep::TEN) {
+        return don_tep::xu_ly(&app, yeu_cau, so.first().copied(), ma.as_deref().unwrap_or_default()).await;
     }
     let (dau, than) = yeu_cau.into_parts();
     // không có Authorization thì trần của bản Python là 1 MB (bao_mat.TRAN_KHONG_DANG_NHAP): lớn hơn thì chuyển để Python trả 413
