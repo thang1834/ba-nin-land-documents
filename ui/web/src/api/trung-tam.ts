@@ -1,8 +1,10 @@
 // Lời gọi MÁY CHỦ TRUNG TÂM (trung_tam/, docs/may-chu-trung-tam.md) — mọi lời gọi máy chủ của giao diện đi qua đây (giao diện cục bộ 8501
 // đã gỡ 24/11/2026). Trang chạy dưới /lam-viec/ của chính máy chủ trung tâm (web.ts) → địa chỉ máy chủ = nguồn gốc của trang (không cần
 // CORS); đăng nhập bằng chuỗi phiên trong header Authorization.
-// - Trình duyệt: phiên do trang đăng nhập web ghi (localStorage của máy; mã ghép: sessionStorage của thẻ); 401 → bỏ phiên, vỏ hiện lại
-//   màn đăng nhập.
+// - Trình duyệt: phiên do trang đăng nhập web ghi (localStorage của máy; mã ghép: sessionStorage của thẻ), đọc lại ở MỖI lời gọi; trả
+//   lời mang chuỗi phiên mới (header X-BaNin-Phien-Moi — máy chủ đổi chuỗi mỗi 24 giờ) → ghi vào đúng nơi đó (web.ts doiPhienWeb), các
+//   thẻ khác dùng theo ở lời gọi sau. 401 → bỏ phiên, vỏ hiện lại màn đăng nhập — trừ khi nơi giữ phiên đã có chuỗi khác (thẻ khác vừa
+//   nhận chuỗi mới / đăng nhập lại): gọi lại một lần bằng chuỗi đó.
 // - Trong cửa sổ app Bá Nin (app 0.7.0 trở đi mở thẳng /lam-viec/): phiên lấy từ app bằng lệnh `phien_trung_tam` (vo_app,
 //   capabilities/giao-dien.json) — không đăng nhập Google trên trang, không ghi localStorage / sessionStorage.
 // - Lệnh ghi mang Idempotency-Key (mỗi thao tác một khóa): mạng chập chờn gửi lại không ghi hai lần.
@@ -14,7 +16,7 @@
 import { LoiApi, luuFile } from './client'
 import { goiYBanWeb, HEADER_BAN } from './ban-web'
 import { dauLuu, docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
-import { datPhienWeb, phienWeb } from './web'
+import { datPhienWeb, doiPhienWeb, HEADER_PHIEN_MOI, phienWeb } from './web'
 
 export interface PhienTrungTam { may_chu: string; phien: string; ban: string }
 /** Địa bàn của GET /api/v1/dia-ban; cap_tinh / cap_xa: chữ cấp thật ('Thành phố', 'Xã'… — '' chưa biết; máy chủ cũ không trả). */
@@ -75,12 +77,21 @@ async function hoiApp(): Promise<PhienTrungTam | null> {
   }
 }
 
-/** Phiên máy chủ trung tâm (trình duyệt: phiên đăng nhập web; trong app: phiên app trao); null khi chưa đăng nhập. Nhớ trong bộ nhớ của
- *  trang; `lamMoi` hỏi lại (vừa đăng nhập / đăng xuất). */
+/** Phiên máy chủ trung tâm (trình duyệt: phiên đăng nhập web, đọc lại mỗi lần — thẻ khác có thể vừa ghi chuỗi mới; trong app: phiên app
+ *  trao, nhớ trong bộ nhớ của trang); null khi chưa đăng nhập. `lamMoi` hỏi lại app (vừa đăng nhập / đăng xuất). */
 export function layPhien(lamMoi = false): Promise<PhienTrungTam | null> {
-  if (lamMoi || !nho) nho = hoiApp()
+  if (lamMoi || !nho || !invokeHam()) nho = hoiApp()
   return nho
 }
+
+/** Trình duyệt: trả lời `r` của lời gọi bằng chuỗi `cu` mang chuỗi phiên mới → ghi lại (trong app không có: phiên app không đổi chuỗi). */
+function nhanPhienMoi(cu: string, r: Response) {
+  const moi = r.headers.get(HEADER_PHIEN_MOI)
+  if (moi && !invokeHam()) doiPhienWeb(cu, moi)
+}
+
+/** Trình duyệt: nơi giữ phiên đã có chuỗi khác `cu` (thẻ khác vừa nhận chuỗi mới / đăng nhập lại) — 401 của chuỗi cũ không phải hết phiên. */
+const daDoiPhien = (cu: string) => !invokeHam() && (phienWeb() ?? cu) !== cu
 
 function dungUrl(goc: string, duong: string, tham?: Tham) {
   const q = new URLSearchParams()
@@ -179,7 +190,7 @@ function goiChu(method: string, duong: string, tc: TuyChonGoi): Promise<string |
   })
 }
 
-async function goiMotLan(method: string, duong: string, tc: TuyChonGoi): Promise<Response> {
+async function goiMotLan(method: string, duong: string, tc: TuyChonGoi, goiLai = false): Promise<Response> {
   const p = await layPhien()
   if (!p) throw new LoiApi(401, 'chua_dang_nhap', CHUA_DANG_NHAP)
   const h: Record<string, string> = { Authorization: `Bearer ${p.phien}`, Accept: 'application/json' }
@@ -196,7 +207,9 @@ async function goiMotLan(method: string, duong: string, tc: TuyChonGoi): Promise
     throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
   }
   goiYBanWeb(r.headers.get(HEADER_BAN))                  // bản web: mã lệch (có thể từ bộ đệm) → hỏi lại máy chủ, khác thật mới là bản mới
+  nhanPhienMoi(p.phien, r)
   if (r.ok) return r
+  if (r.status === 401 && !goiLai && daDoiPhien(p.phien)) return goiMotLan(method, duong, tc, true)
   let than: Record<string, unknown> = {}
   try {
     const v: unknown = await r.json()
@@ -339,7 +352,7 @@ function moLuong(ngu: (ms: number) => Promise<void>) {
   const huy = luong = new AbortController()
   dangNoi = choNoiLai = false
   void (async () => {
-    for (let hong = 0; !huy.signal.aborted;) {
+    noi: for (let hong = 0; !huy.signal.aborted;) {
       const p = await layPhien()
       if (huy.signal.aborted) return
       if (!p) { hetLuong(false); return }
@@ -354,7 +367,9 @@ function moLuong(ngu: (ms: number) => Promise<void>) {
         conSong()
         const r = await fetchHam(`${p.may_chu}/api/v1/su-kien${conTroLuong === null ? '' : `?tu=${conTroLuong}`}`, { headers: h, signal: noi.signal })
         if (huy.signal.aborted) return
+        nhanPhienMoi(p.phien, r)
         if (r.status === 401) {
+          if (daDoiPhien(p.phien)) continue noi          // chuỗi cũ, thẻ khác đã nhận chuỗi mới: nối lại ngay bằng chuỗi đó
           nho = null
           hetLuong(true)
           return
@@ -374,6 +389,7 @@ function moLuong(ngu: (ms: number) => Promise<void>) {
             const sk = docKhoi(dem.slice(0, i))
             dem = dem.slice(i + 2)
             if (sk === 'het_phien') {
+              if (daDoiPhien(p.phien)) continue noi        // chuỗi luồng đang dùng hết 10 phút giữ sau lần đổi: nối lại bằng chuỗi mới
               nho = null
               hetLuong(true)
               return

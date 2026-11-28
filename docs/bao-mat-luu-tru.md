@@ -85,7 +85,7 @@ Khi đổi nhà cung cấp model, đổi tài khoản kho hay mở rộng sang �
 
 ## 8. Máy chủ trung tâm mở ra Internet
 
-Máy chủ trung tâm nghe Internet qua Caddy ở ba tên miền cùng trỏ về một máy: `app.banin.id.vn` (app Windows / Bá Nin Quét gọi API), `banin.id.vn` (từ GĐ9: **bản web** chạy trong trình duyệt — [ban-web.md](ban-web.md)) và tên `sslip.io` của IP. Lớp chặn chung ở `trung_tam/bao_mat.py` (16/11/2026 — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o): đăng nhập tối đa 10 lần / phút mỗi IP (`429`), thân yêu cầu ≤ 1 MB khi chưa đăng nhập và ≤ 300 MB khi đã đăng nhập (`413`), CSP chặt cho trang HTML, `nosniff`, `Referrer-Policy`; Caddy thêm HSTS và chặn thân > 320 MiB. Bảo mật của chính máy (tường lửa, ssh, cập nhật): [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 5.
+Máy chủ trung tâm nghe Internet qua Caddy ở ba tên miền cùng trỏ về một máy: `app.banin.id.vn` (app Windows / Bá Nin Quét gọi API), `banin.id.vn` (từ GĐ9: **bản web** chạy trong trình duyệt — [ban-web.md](ban-web.md)) và tên `sslip.io` của IP. Lớp chặn chung ở `trung_tam/bao_mat.py` (16/11/2026 — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o): đăng nhập tối đa 10 lần / phút mỗi IP (`429`), thân yêu cầu ≤ 1 MB khi chưa đăng nhập và ≤ 300 MB khi đã đăng nhập (`413`), CSP chặt cho trang HTML, `nosniff`, `Referrer-Policy`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Cross-Origin-Resource-Policy: same-origin` (28/11/2026); Caddy thêm HSTS (`includeSubDomains` từ 28/11/2026) và chặn thân > 320 MiB. Phiên bản web (28/11/2026, BM-8 bước một — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5b): hạn 7 ngày tính từ lần dùng cuối nhưng **không quá 30 ngày từ lúc đăng nhập**; chuỗi phiên **đổi mỗi 24 giờ** (chuỗi cũ còn 10 phút cho yêu cầu đang bay / thẻ khác) — bản chép chuỗi phiên bị lộ (sao lưu máy, tệp tạm, ảnh chụp màn hình công cụ nhà phát triển) hết dùng được sau tối đa một ngày nếu người dùng vẫn đang dùng. Chuỗi vẫn nằm trong `localStorage` (CSP chặn script lạ đọc nó); chuyển sang cookie HttpOnly là bước hai, chưa chốt. Bảo mật của chính máy (tường lửa, ssh, cập nhật): [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 5.
 
 **Rà các tuyến hiện có (16/11/2026):**
 
@@ -104,7 +104,7 @@ Máy chủ trung tâm nghe Internet qua Caddy ở ba tên miền cùng trỏ v�
 
 **Còn để ý** (ghi cho các GĐ sau, chưa sửa ở GĐ9-4):
 
-- Loại thiết bị (`thiet_bi.loai`) do máy khách tự khai khi đăng nhập: hạn phiên riêng cho web (7 ngày tính từ lần dùng cuối — từ 19/11/2026; trước đó 12 giờ, GĐ9-1) chỉ có tác dụng nếu trang web khai đúng `web` — muốn ép thì máy chủ phải tự nhận ra trang web (ví dụ client ID Google của ID token).
+- Loại thiết bị (`thiet_bi.loai`) do máy khách tự khai khi đăng nhập: hạn phiên riêng cho web (7 ngày tính từ lần dùng cuối — từ 19/11/2026; trước đó 12 giờ, GĐ9-1; trần 30 ngày và đổi chuỗi mỗi 24 giờ từ 28/11/2026) chỉ có tác dụng nếu trang web khai đúng `web` — muốn ép thì máy chủ phải tự nhận ra trang web (ví dụ client ID Google của ID token).
 - Khung in đơn (`PrintFrame.vue`, `srcdoc` chạy script trong HTML đơn) kế thừa CSP của trang — **đã xử lý ở GĐ9-3** (16/11/2026): `CSP_WEB` thêm băm `'sha256-…'` của đúng hai biến thể script của `html_don` (`bao_mat.SCRIPT_XEM_TRUOC`, test so băm với script thật), không mở `'unsafe-inline'`.
 - Giới hạn đăng nhập tính theo IP: nhiều người sau cùng một mạng (một IP công cộng) đăng nhập dồn trong một phút có thể chạm giới hạn; máy chủ báo số giây phải đợi.
 
