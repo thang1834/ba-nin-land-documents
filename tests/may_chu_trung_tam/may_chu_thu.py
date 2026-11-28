@@ -30,10 +30,14 @@ class ChoViecNen:
                 cuoi.append(tin)
             else:
                 await send(tin)
+        xong = False
         try:
             await self.app(scope, receive, gui if scope['type'] == 'http' else send)
+            xong = True
         finally:
-            if cuoi:
+            # app lỗi (ServerErrorMiddleware đã gửi 500 rồi ném tiếp): gửi ngay khúc cuối, không chờ việc đọc bìa — chờ ở đây thì
+            # uvicorn cắt kết nối, test thấy "Server disconnected" thay vì 500 (29/11/2026, sau KT-5)
+            if cuoi and xong:
                 await asyncio.to_thread(gia_lap.lam_doc_bia, self.app)
             for tin in cuoi:
                 await send(tin)
