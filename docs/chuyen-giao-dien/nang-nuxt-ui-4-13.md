@@ -82,7 +82,7 @@ Cấu hình ESLint của 4.13 (bắt lớp Tailwind lệch chủ đề, như `te
 | `<details>` | 2 | 2 | 0 |
 | Lớp phủ `role="dialog"` tự dựng | 1 | chờ chốt (câu hỏi 2) | — |
 | `<hr>` | 1 | 1 | 0 |
-| Nhãn `<label>` bọc ô (thay vì `UFormField`) | 44 | 37 (+1 bỏ cùng D10) | 6 (5 nhãn chọn tệp của Nhập đơn, 1 ô form Rà soát `FormDong.vue:82`) |
+| Nhãn `<label>` bọc ô (thay vì `UFormField`) | 44 | 37 (+1 bỏ cùng D10) | 5 (nhãn chọn tệp của Nhập đơn) — ô form Rà soát `FormDong.vue` đã sang `UFormField` (C3, 28/11/2026) |
 | Gợi ý bằng thuộc tính `title` trên thẻ thuần | khoảng 58 | khoảng 30 | khoảng 28 (ô lưới, dòng danh sách) |
 | Ô chọn gõ được tự viết `OChon.vue` | 1 component, dùng ở Nhập đơn, Rà soát OCR | chờ chốt (câu hỏi 3) | — |
 | `alert` / `confirm` / `prompt`, API Nuxt UI v2 / v3 | 0 | — | — |
@@ -97,7 +97,7 @@ Cấu hình ESLint của 4.13 (bắt lớp Tailwind lệch chủ đề, như `te
 | D4 | `components/so_theo_doi/TongHopThon.vue:39` | `<button class="gtdd-o-thieu">` trong ô bảng | `UButton variant="link" size="xs"` | S | thấp |
 | D5 | `pages/so_theo_doi.vue:513` | `<button class="gtdd-o-mo">Xem</button>` trong ô lưới | `UButton size="xs" variant="outline" color="neutral"` | S | thấp — lưới ảo hóa, nút nhẹ |
 | D6 | `pages/nhap_don.vue:1222` | `<button>×</button>` bỏ thẻ loại đất | `UButton` biểu tượng `close`, `size="xs"`, `variant="link"`, giữ `tabindex="-1"` | S | thấp  **Đã làm ở C4** |
-| D7 | `components/ra_soat_ocr/FormDong.vue:94-97` | nhóm `role="radio"` Nam / Nữ tự dựng | `UToggleGroup type="single"` (cần 4.13) | S | vừa — "chưa chọn = giữ giá trị cũ": bấm lại không được xóa giá trị |
+| D7 | `components/ra_soat_ocr/FormDong.vue:94-97` | nhóm `role="radio"` Nam / Nữ tự dựng | `UToggleGroup type="single"` (cần 4.13) — **đã làm (C3)**; giữ hành vi cũ: bấm lại thì bỏ chọn (về rỗng = giữ giá trị cũ khi Lưu) | S | vừa — "chưa chọn = giữ giá trị cũ" |
 | D8 | `components/ra_soat_ocr/FormDong.vue:105-109` | bốn nút Trạng thái `role="radio"`, màu nền riêng từng trạng thái, `Alt+1…4` | `UToggleGroup type="single"` + lớp màu từng mục qua `ui.item` / slot | M | vừa — màu riêng từng trạng thái, chặn bỏ chọn, phím `Alt+số` giữ nguyên |
 | D9 | `components/ra_soat_ocr/FormDong.vue:88, 91, 98, 101, 112` | 5 `<input>` thuần (ngày, J, C khóa, ô thường, Ghi chú) | `UInput` (ô ngày `type="date"` như Nhập đơn; ô khóa `disabled`) | M | vừa — gõ nhanh, Enter sang ô kế, sự kiện `tieu-diem`; đo lại độ trễ gõ |
 | D10 | `pages/nhap_don.vue:1234-1238` | nút gạt Năm / Ngày bằng `<input type="radio">` | `UToggleGroup type="single"` (cần 4.13) hoặc `URadioGroup` | S | thấp — thứ tự Tab ô → nút gạt → ô kế giữ như cũ  **Đã làm ở C4** (`UToggleGroup` ngoài `UFormField`, Tab: ô → nút gạt → ô kế; aria-label thay `title`) |

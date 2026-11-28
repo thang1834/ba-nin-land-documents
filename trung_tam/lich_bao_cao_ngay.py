@@ -5,7 +5,8 @@ Mỗi ngày lúc 23:00 giờ Việt Nam, máy chủ làm đúng việc của nú
 `bao_cao_ngay` không người, rồi đưa bản mới lên Google Sheet của địa bàn (nếu máy chủ nối Drive).
 
 - Chạy trong chính tiến trình API (một luồng nền, `python -m trung_tam` bật — trung_tam/__main__.py); app dựng trong test không bật. Nhiều
-  tiến trình cùng bật thì chỉ tiến trình giữ khóa nền (app.state.nen, giữ suốt đời tiến trình) chạy.
+  tiến trình cùng bật thì chỉ tiến trình giữ khóa nền (app.state.nen, giữ suốt đời tiến trình) chạy. Từ KT-5 (28/11/2026) chạy được ngoài
+  API: timer banin-bao-cao-ngay gọi `python -m trung_tam.lich_nen bao-cao-ngay` (trung_tam/lich_nen.py) — timer đã bật thì luồng này thôi.
 - Mỗi địa bàn một giao dịch riêng, dưới cùng khóa với nút (lệnh ghi của tab đang chạy thì chờ nhau); địa bàn không cập nhật được (chưa
   thôn nào có thửa Bước 1 hay hồ sơ, file hỏng) → bỏ qua, không tạo file, chỉ ghi log; địa bàn sau vẫn chạy.
 - Máy chủ tắt đúng lúc 23:00 thì hôm đó không chạy bù (người vận hành bấm nút như trước).
@@ -26,7 +27,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from trung_tam import mo_hinh as M
-from trung_tam import lich_su, nhat_ky
+from trung_tam import lich_nen, lich_su, nhat_ky
 from trung_tam import so_sach as SS
 from trung_tam.routers import tien_do_bao_cao_ngay as R
 
@@ -147,7 +148,7 @@ def _vong(app):
         cho = (lan_toi(datetime.now(SS.GIO_VN)) - datetime.now(SS.GIO_VN)).total_seconds()
         time.sleep(max(cho, 1))
         try:
-            if app.state.nen.la_minh():
+            if app.state.nen.la_minh() and not lich_nen.da_bat_timer('bao-cao-ngay'):     # timer đã bật: lượt do nó chạy
                 chay_mot_luot(app)
         except Exception:                       # CSDL mất kết nối…: lượt sau thử lại, luồng không chết
             LOG.exception('Báo cáo ngày tự động: lượt hỏng')
