@@ -51,7 +51,8 @@ jobs:
       - name: gói bộ máy thợ Windows
         id: goi_tho
         if: github.event_name != 'pull_request'
-        shell: powershell
+        # máy chạy riêng đặt ExecutionPolicy chặn script: `shell: powershell` (". '{0}'") hỏng ngay (lượt 28/11/2026) — bỏ qua cho riêng lệnh này
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
           $ErrorActionPreference = 'Stop'
           $B = "$env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release"
