@@ -2,7 +2,7 @@
 // Hộp "Thêm xã / phường" (01 mục 4.1, D.20–D.25, D.68–D.71, D.106–D.109 — tên cũ "Thêm địa bàn"): ô Tỉnh / thành phố, ô Xã / phường, ô Mã
 // xã; mỗi lần đổi máy chủ kiểm (POST /api/quan-tri-dia-ban/kiem-ten — câu lỗi, mã, đã có). 13/11/2026, người dùng: tỉnh thêm ở mục
 // Tỉnh / thành phố, hộp này "Chọn tỉnh có sẵn, gõ xã" → ô tỉnh là ô CHỌN trong danh sách tỉnh (GET /tong-quan `tinh`), gửi mã thư mục của
-// tỉnh (`tinh_ma`); chưa có tỉnh nào thì hộp nhắc thêm tỉnh trước. Nút Chuyển sang / Tạo địa bàn + Hủy. Đang chạy việc
+// tỉnh (`tinh_ma`); chưa có tỉnh nào thì hộp nhắc thêm tỉnh trước. Nút Chuyển sang / Đưa lại (địa bàn đã có / đã cất) hay Lưu (tạo mới — 28/11/2026, trước là Tạo địa bàn) + Hủy. Đang chạy việc
 // → nút chính khóa (máy chủ cũng 423). Tạo / chuyển xong: ngữ cảnh mới, hộp đóng.
 import { computed, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
@@ -82,8 +82,8 @@ const tao = useHanhDong(async () => {
           <USelect v-model="tinhMa" :items="lcTinh" placeholder="Chọn tỉnh / thành phố" :disabled="!dsTinh.length" class="w-full" />
         </UFormField>
         <UFormField label="Xã / phường"><UInput v-model="phuong" placeholder="Việt Yên" class="w-full" /></UFormField>
-        <UFormField label="Mã xã (5 chữ số, bỏ trống nếu chưa biết)">
-          <UInput v-model="maXa" :maxlength="5" class="w-full" />
+        <UFormField label="Mã đơn vị hành chính">
+          <UInput v-model="maXa" :maxlength="5" placeholder="5 chữ số" class="w-full" />
         </UFormField>
         <template v-if="coChu">
           <UAlert v-for="l in kq?.loi ?? []" :key="l" color="error" variant="subtle" :description="l" />
@@ -98,7 +98,7 @@ const tao = useHanhDong(async () => {
     </template>
     <template #footer>
       <div class="flex w-full gap-2">
-        <UButton :label="kq?.nut ?? 'Tạo địa bàn'" color="primary" class="flex-1 justify-center" :disabled="!kq?.du"
+        <UButton :label="!kq?.nut || kq.nut === 'Tạo địa bàn' ? 'Lưu' : kq.nut" color="primary" class="flex-1 justify-center" :disabled="!kq?.du"
                  :loading="tao.dang.value" @click="tao.chay()" />
         <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="mo = false" />
       </div>

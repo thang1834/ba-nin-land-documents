@@ -73,15 +73,10 @@ async function doiVai(n: NguoiDung) {
 </script>
 
 <template>
-  <section class="gtdd-qt-the">
-    <div class="flex flex-wrap items-center gap-2">
-      <h2 class="min-w-0 flex-1 font-semibold">Người dùng</h2>
-      <UButton label="Tải lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="sm" :loading="tt.dang && !hopMo" @click="nap" />
-      <UButton label="Thêm người" :icon="bieuTuong('add')" color="primary" size="sm" @click="moHopThem" />
-    </div>
+  <section class="gtdd-qt-the" aria-label="Người dùng">
     <UAlert v-if="tt.loi && !hopMo" color="error" variant="subtle" :description="tt.loi" />
 
-    <BangDuLieu v-if="tt.nguoi.length || !tt.daNap" :cot="COT" :dong="tt.nguoi" :khoa-dong="n => String(n.id)" :nhan-dong="n => n.email"
+    <BangDuLieu :cot="COT" :dong="tt.nguoi" :khoa-dong="n => String(n.id)" :nhan-dong="n => n.email"
                 :dang-tai="!tt.daNap" @bam="moHopSua">
       <template #o-nguoi="{ dong }">
         <div class="flex items-baseline gap-1.5">
@@ -107,9 +102,16 @@ async function doiVai(n: NguoiDung) {
                    :aria-label="`Sửa ${dong.email}`" @click="moHopSua(dong)" />
         </div>
       </template>
+      <template #cong-cu>
+        <UTooltip text="Thêm người">
+          <UButton :icon="bieuTuong('add')" color="primary" size="sm" aria-label="Thêm người" @click="moHopThem" />
+        </UTooltip>
+      </template>
+      <template #trong>
+        <UEmpty v-if="!tt.loi" :icon="bieuTuong('admin_panel_settings')" title="Chưa có người dùng nào"
+                description="Bấm ＋ để cho một Gmail đăng nhập app." variant="naked" size="sm" />
+      </template>
     </BangDuLieu>
-    <UEmpty v-else-if="!tt.loi" :icon="bieuTuong('admin_panel_settings')" title="Chưa có người dùng nào"
-            description="Bấm Thêm người để cho một Gmail đăng nhập app." variant="naked" />
 
     <UModal v-model:open="moThem" title="Thêm người" :ui="{ content: 'max-w-md' }">
       <template #body>
@@ -117,10 +119,10 @@ async function doiVai(n: NguoiDung) {
           <UFormField label="Gmail">
             <UInput v-model="moi.email" type="email" placeholder="ten@gmail.com" class="w-full" @keydown.enter="them" />
           </UFormField>
-          <UFormField label="Họ tên" help="Để trống thì lấy tên trong tài khoản Google.">
+          <UFormField label="Họ tên">
             <UInput v-model="moi.hoTen" class="w-full" />
           </UFormField>
-          <UFormField label="Vai" help="Nhân viên cần được cấp quyền từng xã.">
+          <UFormField label="Vai">
             <USelect v-model="moi.vai" :items="CHON_VAI" class="w-full" />
           </UFormField>
           <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />
@@ -128,7 +130,7 @@ async function doiVai(n: NguoiDung) {
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Thêm" :icon="bieuTuong('add')" color="primary" class="flex-1 justify-center" :disabled="!moi.email.trim()"
+          <UButton label="Lưu" color="primary" class="flex-1 justify-center" :disabled="!moi.email.trim()"
                    :loading="tt.dang" @click="them" />
           <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="moThem = false" />
         </div>

@@ -54,7 +54,6 @@ function doi() {
 
 const dsBo = computed(() => tq.value?.bo?.ds ?? [])
 const chinh = computed(() => tq.value?.bo?.chinh ?? null)
-const tongTo = computed(() => dsBo.value.reduce((a, b) => a + b.so_to, 0))
 // việc đọc bản đồ của địa bàn đang chờ / chạy ở máy thợ (bảng Việc đọc bản đồ báo sau mỗi lượt hỏi)
 const viecDoc = ref<ViecTho[]>([])
 const dangDoc = computed(() => viecDoc.value.some(dangMo))
@@ -243,15 +242,8 @@ async function xoaKhongRo() {
     <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
     <template v-if="tq">
       <!-- các bộ -->
-      <section class="gtdd-qt-the">
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 class="min-w-0 flex-1 font-semibold">
-            Các bộ bản đồ
-            <span class="text-sm font-normal text-[var(--gtdd-chu-phu)]">— {{ dsBo.length }} bộ, {{ tongTo }} tờ đã đọc{{ dangDoc ? ' · ĐANG ĐỌC' : '' }}</span>
-          </h2>
-          <UButton label="Thêm bộ" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="dangDoc" @click="moThem" />
-        </div>
-        <BangDuLieu v-if="dsBo.length" :cot="COT_BO" :dong="dsBo" khoa-dong="ma" :nhan-dong="b => b.ten" :ghim="b => b.ma === chinh">
+      <section class="gtdd-qt-the" aria-label="Các bộ bản đồ">
+        <BangDuLieu :cot="COT_BO" :dong="dsBo" khoa-dong="ma" :nhan-dong="b => b.ten" :ghim="b => b.ma === chinh">
           <template #o-bo="{ dong }">
             <div class="flex items-center gap-2">
               <span class="gtdd-bbd-mau" :style="{ background: dong.mau }" :title="`Màu viền: ${dong.mau}`" />
@@ -279,9 +271,17 @@ async function xoaKhongRo() {
               </UTooltip>
             </div>
           </template>
+          <template #cong-cu>
+            <UBadge v-if="dangDoc" label="Đang đọc" color="warning" variant="subtle" size="sm" />
+            <UTooltip text="Thêm bộ">
+              <UButton :icon="bieuTuong('add')" color="primary" size="sm" aria-label="Thêm bộ" :disabled="dangDoc" @click="moThem" />
+            </UTooltip>
+          </template>
+          <template #trong>
+            <UEmpty :icon="bieuTuong('map')" title="Chưa có bộ bản đồ nào" description="Bấm ＋ để thêm bộ rồi tải file .dgn vào bộ." variant="naked"
+                    size="sm" />
+          </template>
         </BangDuLieu>
-        <UEmpty v-else :icon="bieuTuong('map')" title="Chưa có bộ bản đồ nào"
-                description="Bấm Thêm bộ rồi tải file .dgn vào bộ." variant="naked" />
       </section>
 
       <!-- đọc là việc ở máy thợ — trạng thái, Hủy, Nhật ký (Chỉ cảnh báo & lỗi / đầy đủ, ⬇ Tải log) -->
@@ -366,8 +366,7 @@ async function xoaKhongRo() {
               <template #content><UColorPicker v-model="hop.mau" class="p-2" /></template>
             </UPopover>
           </UFormField>
-          <UFormField v-if="hop.ma !== null && lcXa.length > 1" label="Thuộc xã cũ"
-                      help="Số tờ của bộ được quy đổi sang tờ sau sáp nhập.">
+          <UFormField v-if="hop.ma !== null && lcXa.length > 1" label="Thuộc xã cũ">
             <USelect v-model="hop.xa_cu" :items="lcXa" class="w-full" />
           </UFormField>
           <UAlert v-if="loiHop" color="error" variant="subtle" :description="loiHop" />

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // Markdown đầy đủ (GFM) an toàn cho nội dung của ứng dụng — xem safe-markdown.ts. Liên kết nội bộ chuyển trang bằng router.
+// `to`: các từ đã bỏ dấu cần tô (ô tìm trang Hỏi đáp).
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { dungMarkdown } from './safe-markdown'
 
-const props = defineProps<{ nguon: string }>()
+const props = defineProps<{ nguon: string; to?: string[] }>()
 const router = useRouter()
-const html = computed(() => dungMarkdown(props.nguon))
+const html = computed(() => dungMarkdown(props.nguon, props.to))
 
 function bam(e: MouseEvent) {
   // chỉ click trái không phím phụ mới chuyển trang trong ứng dụng; ctrl / cmd / shift-click giữ hành vi mở tab mới của trình duyệt
@@ -43,4 +44,5 @@ function bam(e: MouseEvent) {
 .gtdd-markdown :deep(table) { border-collapse: collapse; font-size: 14px; }
 .gtdd-markdown :deep(th), .gtdd-markdown :deep(td) { border: 1px solid var(--gtdd-vien); padding: 4px 8px; text-align: left; vertical-align: top; }
 .gtdd-markdown :deep(th) { background: var(--gtdd-nen-phu); font-weight: 500; }
+.gtdd-markdown :deep(mark) { background: #fde68a; color: inherit; border-radius: 3px; }
 </style>

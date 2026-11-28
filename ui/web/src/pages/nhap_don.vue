@@ -886,9 +886,9 @@ const moHopLuu = useHanhDong(async () => {
   moLuu.value = true
 })
 // Hồ sơ đã lưu thiếu CCCD và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD (chỉ thêm "<Mã> - GT.pdf" + cập nhật phiên)
-// như boSungTt — đơn đó còn Đã lưu (chưa chuyển vào OCR) và là của mình
+// như boSungTt — đơn đó còn Đã lưu (chưa chuyển vào OCR); của ai trong địa bàn cũng được (24/11/2026)
 const boSung = computed(() => !kiem.value?.sua && !!kiem.value?.da_co && !kiem.value.da_co.co_gt && (kiem.value.anh.truoc || kiem.value.anh.sau)
-  && daCoWeb.value?.trang_thai === 'da_luu' && !daCoWeb.value.cua_nguoi_khac)
+  && daCoWeb.value?.trang_thai === 'da_luu')
 const NHAN_ANH = { chu_ky: 'Chữ ký', truoc: 'Mặt trước CCCD', sau: 'Mặt sau CCCD' } as const
 // nhãn nút hộp thoại (hằng để test khớp nhãn tài liệu quét được — tests/quet_nhan_vue không đọc :label="biểu thức")
 const NUT_BO_SUNG = 'Bổ sung CCCD'
@@ -1536,7 +1536,7 @@ usePhimTrang(() => [
     border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: 8px; }
   .gtdd-bang-thua tbody tr:last-child { margin-bottom: 0; }
   .gtdd-bang-thua tbody td { display: block; height: auto; border-color: #e0e0e0 !important; border-radius: 0 !important; }
-  .gtdd-bang-thua tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: 4px 6px 0; font-size: 11px; line-height: 1.2;
+  .gtdd-bang-thua tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: 4px 6px 0; font-size: 12px; line-height: 1.2;
     color: var(--gtdd-chu-phu); text-align: left; }
   .gtdd-bang-thua tbody td.nd-stt { grid-column: 1 / -1; padding: 0 8px; text-align: left; line-height: 26px; border-radius: 7px 7px 0 0 !important; }
   .gtdd-bang-thua tbody td.nd-stt::before { content: "Thửa thứ "; }
@@ -1564,7 +1564,7 @@ usePhimTrang(() => [
   .nd-bang-cq tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 8px; overflow: hidden;
     border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: 8px; }
   .nd-bang-cq tbody td { display: block; height: auto; }
-  .nd-bang-cq tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: 4px 6px 0; font-size: 11px; line-height: 1.2;
+  .nd-bang-cq tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: 4px 6px 0; font-size: 12px; line-height: 1.2;
     color: var(--gtdd-chu-phu); }
   .nd-bang-cq tbody td.nd-stt { grid-column: 1 / -1; padding: 0 8px; text-align: left; line-height: 26px; }
   .nd-bang-cq tbody td.nd-stt::before { content: "Người thứ "; }

@@ -2,6 +2,8 @@
 
 Việc thường ngày của người quản trị trên máy chủ trung tâm đang chạy thật (từ 15/11/2026): thêm người, cấp quyền địa bàn, thu hồi thiết bị, chặn app cũ, sao lưu và khôi phục, nhận báo khi máy có chuyện. Cách dựng máy và đưa bản mã lên: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9. Mã của phần này: `trung_tam/quan_tri.py` (lệnh quản trị), `trung_tam/trien_khai/van_hanh.py` + `cai_van_hanh.sh` (sao lưu, tự kiểm), `trung_tam/trien_khai/dang_nhap_drive.py` (cấp quyền Drive cho sao lưu).
 
+**Đang có sự cố** (máy chủ chết, CSDL hỏng, token Drive chết, đĩa đầy, lộ phiên, lộ khóa ký, đưa bản lên hỏng, máy thợ treo): mở [so-tay-su-co.md](so-tay-su-co.md) — một trang, từng bước.
+
 Mục lục
 
 1. [Máy hiện có, cách vào](#1-máy-hiện-có-cách-vào)
@@ -67,8 +69,8 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 |---|---|
 | `sao-luu [--giu N]` | Chạy một lượt sao lưu ngay (in tóm tắt; trạng thái ở `/var/lib/banin-van-hanh/sao_luu.json`) |
 | `khoi-phuc --liet-ke` | Các bản CSDL / cấu hình trên Drive và số tệp kho |
-| `khoi-phuc --thu [--mau 20]` | **Chứng minh bản sao lưu dùng được:** tải bản CSDL mới nhất vào CSDL tạm `banin_khoi_phuc_thu`, so bản migration và số dòng từng bảng với CSDL đang chạy, tải thử `--mau` tệp kho ngẫu nhiên và kiểm sha256, rồi xóa CSDL tạm. Kết quả ở `/var/lib/banin-van-hanh/thu_khoi_phuc.json`; không đạt thì báo |
-| `khoi-phuc --csdl <tên> [--ban <file>]` | Tải một bản (mặc định mới nhất) vào **CSDL mới** `<tên>` — CSDL đã có thì dừng, không bao giờ đè |
+| `khoi-phuc --thu [--mau 20]` | **Chứng minh bản sao lưu dùng được:** tải bản CSDL mới nhất vào CSDL tạm `banin_khoi_phuc_thu`, so bản migration và số dòng từng bảng với CSDL đang chạy, tải thử `--mau` tệp kho ngẫu nhiên và kiểm sha256, rồi xóa CSDL tạm. Kết quả ở `/var/lib/banin-van-hanh/thu_khoi_phuc.json`; không đạt thì báo. Bảng tên lạ (không phải chữ ASCII, số, `_`) → dừng `Bảng tên lạ … — không ghép vào câu SQL`, không đếm |
+| `khoi-phuc --csdl <tên> [--ban <file>]` | Tải một bản (mặc định mới nhất) vào **CSDL mới** `<tên>` — CSDL đã có thì dừng, không bao giờ đè. `<tên>` chỉ gồm chữ ASCII, số, `_`, không bắt đầu bằng số (`banin_moi`, không phải `banin-moi`): tên khác thì dừng `CSDL tên lạ …` trước khi tải gì |
 | `khoi-phuc --kho-tep <thư mục>` | Tải mọi tệp kho còn thiếu vào thư mục (cùng sơ đồ `<2>/<2>/<sha256>`), kiểm sha256 từng tệp |
 
 **Đo trên máy Oracle (15/11/2026):** lượt đầu tải 5.004 tệp kho (7,5 GB) + bản CSDL 23 MB lên Drive kho — tải song song 6 tệp khoảng 6 MB/giây (từng tệp một chỉ ~1,1 MB/giây), 18,6 phút; lượt sau không có tệp mới: 18 giây. Thử khôi phục: 35 giây, 32 bảng / 86.223 dòng khớp từng bảng với CSDL đang chạy, cùng bản migration, 50 tệp kho mẫu đúng sha256.
