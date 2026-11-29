@@ -3,6 +3,7 @@
 // Windows, ⌘ trên Mac; phím chữ như hiện trên UKbd). Trang lấy chữ phím ở đây để khai với sổ (api/phim-trang.ts usePhimTrang) — không viết
 // thẳng trong trang — nên Vitest (tests/bang-phim.test.ts) soát được: trùng phím trong một phạm vi / các phạm vi chạy cùng lúc, đè phím
 // quen của trình duyệt (trừ GIU_RIENG kèm lý do), và phím trong bảng đúng là phím trang bắt (hàm bắt phím thuần của từng trang).
+// Nhảy trang `g` + chữ của vỏ cũng ở đây (PHIM_NHAY_TRANG, chuỗi hai phím — PHAM_VI_CHUOI) để soát trùng với phím một chữ.
 // Phím bản đồ ở ban-do-leaflet.ts (PHIM — bản đồ tự bắt ở pha bắt), phím trong ô lưới / khung ảnh do chính thành phần bắt (@keydown) —
 // bảng chỉ để hiện và soát.
 
@@ -144,33 +145,59 @@ export const PHIM_DOI_TEN_O_MA = {
   len: ['shift', 'enter'],
 } satisfies Record<string, string[]>
 
+/** Chữ thứ hai của phím nhảy trang `g` + chữ, theo mã trang (cố định để nhớ được; trang không có trong bảng thì không có phím). */
+export const CHU_TRANG: Record<string, string> = {
+  tien_do: 'i', luong_excel: 'e', so_theo_doi: 's', ban_do: 'b', nhap_don: 'n', tiep_nhan: 't', doi_ten_gcn: 'd', luong_ocr: 'o',
+  ra_soat_ocr: 'r', huong_dan: 'h', quan_tri: 'q', cai_dat: 'c',
+}
+
+/** Vỏ ứng dụng — nhảy trang: `g` rồi chữ của trang (chuỗi hai phím bấm lần lượt, defineShortcuts 'g-r'), chạy ở mọi trang. */
+export const PHIM_NHAY_TRANG: Record<string, string[]> = Object.fromEntries(Object.entries(CHU_TRANG).map(([ma, chu]) => [ma, ['g', chu]]))
+
+/** Phạm vi mà mỗi lệnh là MỘT chuỗi phím bấm lần lượt (['g', 'r'] = g rồi r), không phải các phím thay nhau như ['PgUp', 'PgDn']. */
+export const PHAM_VI_CHUOI = new Set(['nhay_trang'])
+
 /** Mọi phạm vi theo tên — để soát. */
 export const PHAM_VI: Record<string, Record<string, string[]>> = {
-  chung: PHIM_CHUNG_K, ra_soat: PHIM_RA_SOAT, ra_soat_luoi: PHIM_RA_SOAT_LUOI, ra_soat_anh: PHIM_RA_SOAT_ANH, khung_anh: PHIM_KHUNG_ANH,
+  chung: PHIM_CHUNG_K, nhay_trang: PHIM_NHAY_TRANG, ra_soat: PHIM_RA_SOAT, ra_soat_luoi: PHIM_RA_SOAT_LUOI, ra_soat_anh: PHIM_RA_SOAT_ANH, khung_anh: PHIM_KHUNG_ANH,
   so_theo_doi: PHIM_SO_THEO_DOI, so_theo_doi_bang: PHIM_SO_THEO_DOI_BANG, tiep_nhan: PHIM_TIEP_NHAN, nhap_don: PHIM_NHAP_DON,
   nhap_don_form: PHIM_NHAP_DON_FORM, nhap_don_luoi: PHIM_NHAP_DON_LUOI, nhap_don_xem: PHIM_NHAP_DON_XEM, nhap_don_da_luu: PHIM_NHAP_DON_DA_LUU,
   huong_dan: PHIM_HUONG_DAN, doi_ten: PHIM_DOI_TEN, doi_ten_o_ma: PHIM_DOI_TEN_O_MA,
 }
 
-/** Các phạm vi chạy cùng lúc (cùng chỗ con trỏ) — một tổ hợp phím chỉ được một lệnh trong mỗi nhóm. Phím chung của vỏ chạy ở mọi trang. */
+/** Các phạm vi chạy cùng lúc (cùng chỗ con trỏ) — một tổ hợp phím chỉ được một lệnh trong mỗi nhóm. Phím chung và nhảy trang của vỏ chạy
+ *  ở mọi trang. */
 export const CUNG_LUC: string[][] = [
-  ['chung', 'ra_soat', 'ra_soat_anh'],
-  ['chung', 'ra_soat', 'ra_soat_anh', 'ra_soat_luoi'],
-  ['chung', 'khung_anh'],
-  ['chung', 'so_theo_doi', 'so_theo_doi_bang'],
-  ['chung', 'tiep_nhan'],
-  ['chung', 'nhap_don', 'nhap_don_form'],
-  ['chung', 'nhap_don', 'nhap_don_luoi'],
-  ['chung', 'nhap_don', 'nhap_don_xem'],
-  ['chung', 'nhap_don', 'nhap_don_da_luu'],
-  ['chung', 'huong_dan'],
-  ['chung', 'doi_ten', 'doi_ten_o_ma'],
+  ['chung', 'nhay_trang', 'ra_soat', 'ra_soat_anh'],
+  ['chung', 'nhay_trang', 'ra_soat', 'ra_soat_anh', 'ra_soat_luoi'],
+  ['chung', 'nhay_trang', 'khung_anh'],
+  ['chung', 'nhay_trang', 'so_theo_doi', 'so_theo_doi_bang'],
+  ['chung', 'nhay_trang', 'tiep_nhan'],
+  ['chung', 'nhay_trang', 'nhap_don', 'nhap_don_form'],
+  ['chung', 'nhay_trang', 'nhap_don', 'nhap_don_luoi'],
+  ['chung', 'nhay_trang', 'nhap_don', 'nhap_don_xem'],
+  ['chung', 'nhay_trang', 'nhap_don', 'nhap_don_da_luu'],
+  ['chung', 'nhay_trang', 'huong_dan'],
+  ['chung', 'nhay_trang', 'doi_ten', 'doi_ten_o_ma'],
 ]
 
 /** Trùng có chủ ý: "tổ hợp → [phạm vi.lệnh]" kèm lý do. */
 export const CHO_TRUNG: { to_hop: string; lenh: string[]; ly_do: string }[] = [
   { to_hop: 'meta+s', lenh: ['chung.luu', 'so_theo_doi.luu'], ly_do: 'Ctrl/⌘ S của vỏ chạy lệnh Lưu của trang — trang khai lại để ghi tên lệnh' },
   { to_hop: 'enter', lenh: ['nhap_don_luoi.xuong', 'nhap_don_luoi.them_dong'], ly_do: 'cùng một phím: ở dòng cuối thì Enter thêm dòng' },
+  // chuỗi g + chữ với phím một chữ (phimTrung): phím thứ hai của chuỗi cũng tới hàm bắt phím của trang / vùng. `ban_do` = phím bản đồ
+  // (ban-do-leaflet PHIM, tên lệnh = chữ phím) — không ở PHAM_VI, Vitest thêm nhóm Bản đồ khi soát
+  { to_hop: 'g r', lenh: ['nhay_trang.ra_soat_ocr', 'tiep_nhan.xoay_phai', 'tiep_nhan.xoay_trai'],
+    ly_do: 'không xoay: vỏ (gắn trước trang) nhận R của chuỗi, chặn phím (preventDefault) rồi sang trang; Tiếp nhận bỏ qua phím đã chặn (phimTiepNhan)' },
+  { to_hop: 'g r', lenh: ['nhay_trang.ra_soat_ocr', 'khung_anh.xoay'],
+    ly_do: 'khung ảnh đang bấm bắt R trước vỏ: xoay ảnh rồi sang trang — chỉ đổi cách xem của khung (kiểu xem), không ghi gì lên máy chủ' },
+  { to_hop: 'g t', lenh: ['nhay_trang.tiep_nhan', 'khung_anh.van_ban'],
+    ly_do: 'khung ảnh đang bấm bắt T trước vỏ: bật / tắt văn bản OCR rồi sang trang — chỉ đổi cách xem của khung' },
+  ...['tiep_nhan.t', 'ban_do.b', 'nhap_don.n', 'huong_dan.h', 'so_theo_doi.s'].map(x => {
+    const [ma, chu] = x.split('.') as [string, string]
+    return { to_hop: `g ${chu}`, lenh: [`nhay_trang.${ma}`, `ban_do.${chu.toUpperCase()}`],
+      ly_do: 'bản đồ bắt phím ở pha bắt và chặn lan (ban-do-leaflet ngheFim): trên trang Bản đồ, g rồi chữ này chạy lệnh bản đồ, không sang trang (giữ như trước 29/11/2026; sang trang bằng Ctrl K / thanh bên)' }
+  }),
 ]
 
 /** Phím quen của trình duyệt (Chrome / Edge trên Windows — app Bá Nin chạy WebView2 — và `/` Tìm nhanh của Firefox): trang không đè. */
@@ -207,16 +234,32 @@ export function toHop(kbds: readonly string[]): string[] {
   return ten.filter(k => !(CHU_PHU as readonly string[]).includes(k)).map(k => [...phu, k].join('+'))
 }
 
-/** Tổ hợp trùng trong mỗi nhóm CUNG_LUC (bỏ CHO_TRUNG): ['alt+n: ra_soat.them_dong, …']. */
+/** Tổ hợp của một lệnh theo phạm vi: phạm vi chuỗi (PHAM_VI_CHUOI) cho một chuỗi 'g r', phạm vi thường như toHop. */
+export function toHopPv(pv: string, kbds: readonly string[]): string[] {
+  return PHAM_VI_CHUOI.has(pv) ? [toHop(kbds).join(' ')] : toHop(kbds)
+}
+
+/** Tổ hợp trùng trong mỗi nhóm CUNG_LUC (bỏ CHO_TRUNG): ['alt+n: ra_soat.them_dong, …']. Chuỗi ('g r') trùng một chuỗi giống hệt, và trùng
+ *  phím một chữ không Ctrl / ⌘ / Alt (Shift vẫn tính — vỏ so chuỗi theo chữ thường) bằng một bước của chuỗi: bấm chuỗi thì phím đó cũng tới
+ *  hàm bắt phím kia. */
 export function phimTrung(bang = PHAM_VI, nhom = CUNG_LUC, cho = CHO_TRUNG): string[] {
   const out = new Set<string>()
   for (const ds of nhom) {
     const theo = new Map<string, string[]>()
     for (const pv of ds) {
       for (const [lenh, kbds] of Object.entries(bang[pv] ?? {})) {
-        for (const t of toHop(kbds)) theo.set(t, [...(theo.get(t) ?? []), `${pv}.${lenh}`])
+        for (const t of toHopPv(pv, kbds)) theo.set(t, [...(theo.get(t) ?? []), `${pv}.${lenh}`])
       }
     }
+    const them = new Map<string, string[]>()
+    for (const c of [...theo.keys()].filter(t => t.includes(' '))) {
+      const buoc = c.split(' ')
+      for (const [t, lenh] of theo) {
+        const m = /^((?:(?:meta|alt|shift)\+)*)(.+)$/.exec(t)!
+        if (!t.includes(' ') && !/meta|alt/.test(m[1]!) && buoc.includes(m[2]!)) them.set(c, [...(them.get(c) ?? []), ...lenh])
+      }
+    }
+    for (const [c, lenh] of them) theo.set(c, [...theo.get(c)!, ...lenh])
     for (const [t, lenh] of theo) {
       if (lenh.length < 2) continue
       const duoc = cho.some(c => c.to_hop === t && lenh.every(l => c.lenh.includes(l)))
@@ -231,7 +274,7 @@ export function deTrinhDuyet(bang: Record<string, Record<string, string[]>> = PH
   const out: string[] = []
   for (const [pv, lenhs] of Object.entries(bang)) {
     for (const [lenh, kbds] of Object.entries(lenhs)) {
-      for (const t of toHop(kbds)) {
+      for (const t of toHopPv(pv, kbds)) {
         if (PHIM_TRINH_DUYET[t] && !GIU_RIENG[t]?.pham_vi.includes(pv)) out.push(`${t}: ${pv}.${lenh} (${PHIM_TRINH_DUYET[t]})`)
       }
     }
