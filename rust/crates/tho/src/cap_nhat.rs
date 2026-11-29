@@ -14,8 +14,13 @@
 //! vỏ chạy lại `banin-tho.exe` bản mới (vỏ `banin-tho-nen.exe` đang chạy giữ bản cũ tới lần tác vụ chạy lại). Tệp khác trong thư mục cài
 //! không đụng. Chỉ tải từ máy chủ trung tâm đang nối (đường dẫn dựng ở đây, không theo `url` máy chủ trả, không theo chuyển hướng —
 //! may_chu.rs), và chỉ qua https hay http tới chính máy này ([`KENH_KHONG_AN_TOAN`]). Lượt hỏng thì lượt sau lùi dần (nhịp × 2, tối đa
-//! 32 lần nhịp) tới khi một lượt hỏi được. Chưa có chữ ký: sha256 lấy từ chính máy chủ nên chỉ chống hỏng đường truyền, không chống máy
-//! chủ bị chiếm.
+//! 32 lần nhịp) tới khi một lượt hỏi được.
+//!
+//! Chữ ký (VH-8, 29/11/2026 — [`ky`]): bộ phải có `KE_KHAI` + `KE_KHAI.sig` (máy quản trị ký lúc phát, ghi trong SHA256SUMS như tệp
+//! thường). Sau SHA256SUMS, máy thợ tải hai tệp đó trước, kiểm chữ ký Ed25519 bằng khóa công khai nhúng, kê khai khớp đúng từng dòng
+//! SHA256SUMS, đúng kiểu máy, số phát hành lớn hơn bộ đang cài (không lùi) — rồi mới tải nhị phân (sha256 từng tệp), chạy thử và thay.
+//! Thiếu / sai chữ ký → không cập nhật, ghi nhật ký, chạy tiếp bản cũ. Bộ cũ chưa ký (phat_hanh_tho.py trước VH-8) không bao giờ được
+//! nhận; máy thợ đời trước VH-8 vẫn cập nhật được lên bộ đã ký theo đường cũ (chỉ sha256 — hai tệp ký với nó là tệp thường).
 
 use std::fs;
 use std::io::Read;
@@ -28,6 +33,8 @@ use sha2::{Digest, Sha256};
 
 use crate::may_chu::{Loi, MayChu};
 use crate::{nen, nhat_ky, py};
+
+pub mod ky;
 
 pub const TEN_KE: &str = "SHA256SUMS";
 /// `0` = tắt tự cập nhật
@@ -204,8 +211,8 @@ fn dat(thu_muc: &Path, moi: &Path, ten_moi: &[String], ten_cu: &[String]) -> Res
 
 /// Một lượt hỏi + cập nhật thư mục cài `thu_muc` → Ok(Some(bản)) đã thay, Ok(None) không có bản mới / máy chủ chưa phát (máy chủ cũ
 /// không có tuyến: 404 / 405; 403 — khóa thợ chưa được mở tuyến này), Err(câu) không cập nhật được — thư mục giữ nguyên bản cũ.
-/// `chay_thu`: kiểm nhị phân máy thợ mới chạy được.
-pub fn mot_luot(mc: &MayChu, thu_muc: &Path, chay_thu: &dyn Fn(&Path) -> bool) -> Result<Option<String>, String> {
+/// `khoa`: khóa công khai được tin ([`ky::khoa_tin`]); `chay_thu`: kiểm nhị phân máy thợ mới chạy được.
+pub fn mot_luot(mc: &MayChu, thu_muc: &Path, khoa: &[ky::Khoa], chay_thu: &dyn Fn(&Path) -> bool) -> Result<Option<String>, String> {
     if !mc.kenh_an_toan() {
         return Err(KENH_KHONG_AN_TOAN.into());
     }
@@ -223,12 +230,12 @@ pub fn mot_luot(mc: &MayChu, thu_muc: &Path, chay_thu: &dyn Fn(&Path) -> bool) -
     if dau == py::hex(&Sha256::digest(&ke_cu)) {
         return Ok(None);
     }
-    dat_bo(mc, thu_muc, &dau, &ban, &ke_cu, chay_thu).map(|()| Some(ban))
+    dat_bo(mc, thu_muc, &dau, &ban, &ke_cu, khoa, chay_thu).map(|()| Some(ban))
 }
 
 /// Bộ cài `banin-cai`: tải bộ máy chủ đang phát vào `thu_muc` (thư mục mới, hay cài lại — tệp của bộ cũ ghi trong SHA256SUMS dời đi)
 /// → bản. Chưa phát / máy chủ cũ / lỗi → Err(câu); thư mục giữ như trước.
-pub fn cai_bo(mc: &MayChu, thu_muc: &Path, chay_thu: &dyn Fn(&Path) -> bool) -> Result<String, String> {
+pub fn cai_bo(mc: &MayChu, thu_muc: &Path, khoa: &[ky::Khoa], chay_thu: &dyn Fn(&Path) -> bool) -> Result<String, String> {
     if !mc.kenh_an_toan() {
         return Err(KENH_KHONG_AN_TOAN.into());
     }
@@ -248,16 +255,66 @@ pub fn cai_bo(mc: &MayChu, thu_muc: &Path, chay_thu: &dyn Fn(&Path) -> bool) -> 
         return Err("máy chủ trả bộ nhị phân dạng lạ".into());
     }
     let ke_cu = fs::read(thu_muc.join(TEN_KE)).unwrap_or_default();
-    dat_bo(mc, thu_muc, &dau, &ban, &ke_cu, chay_thu).map(|()| ban)
+    dat_bo(mc, thu_muc, &dau, &ban, &ke_cu, khoa, chay_thu).map(|()| ban)
 }
 
-fn dat_bo(mc: &MayChu, thu_muc: &Path, dau: &str, ban: &str, ke_cu: &[u8], chay_thu: &dyn Fn(&Path) -> bool) -> Result<(), String> {
+fn dat_bo(
+    mc: &MayChu,
+    thu_muc: &Path,
+    dau: &str,
+    ban: &str,
+    ke_cu: &[u8],
+    khoa: &[ky::Khoa],
+    chay_thu: &dyn Fn(&Path) -> bool,
+) -> Result<(), String> {
     let moi = thu_muc.join(TAM).join("moi");
-    let kq = tai_va_dat(mc, thu_muc, &moi, dau, ban, ke_cu, chay_thu);
+    let kq = tai_va_dat(mc, thu_muc, &moi, dau, ban, ke_cu, khoa, chay_thu);
     don(thu_muc); // tệp tải dở; bản cũ đã dời mà không còn chạy
     kq
 }
 
+/// Số phát hành của bộ đang cài (KE_KHAI trong thư mục cài; không có — cài từ bộ chưa ký — thì 0).
+fn phat_cu(thu_muc: &Path) -> u64 {
+    fs::read(thu_muc.join(ky::TEN_KE_KHAI))
+        .ok()
+        .and_then(|b| ky::doc_ke_khai(&b))
+        .map_or(0, |k| k.phat)
+}
+
+fn gio(phat: u64) -> String {
+    i64::try_from(phat)
+        .ok()
+        .and_then(|g| chrono::DateTime::from_timestamp(g, 0))
+        .map_or_else(
+            || phat.to_string(),
+            |g| g.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M:%S").to_string(),
+        )
+}
+
+/// Kê khai đã ký khớp bộ: đúng kiểu máy này, đúng từng dòng SHA256SUMS (trừ hai tệp ký), số phát hành lớn hơn bộ đang cài.
+fn kiem_ke_khai(kk: &ky::KeKhai, ke: &[(String, String)], phat_cu: u64) -> Result<(), String> {
+    let may = ky::kieu_may_nay();
+    if kk.kieu_may != may {
+        return Err(format!("bộ dựng cho {}, máy này {may} — bỏ, giữ bản đang chạy", kk.kieu_may));
+    }
+    let mut a: Vec<&(String, String)> = kk.tep.iter().collect();
+    let mut b: Vec<&(String, String)> = ke.iter().filter(|(t, _)| t != ky::TEN_KE_KHAI && t != ky::TEN_CHU_KY).collect();
+    a.sort();
+    b.sort();
+    if a != b {
+        return Err(format!("{} không khớp {TEN_KE} — bỏ, giữ bản đang chạy", ky::TEN_KE_KHAI));
+    }
+    if kk.phat <= phat_cu {
+        return Err(format!(
+            "bộ phát lúc {} không mới hơn bộ đang cài (phát lúc {}) — không lùi bản, giữ bản đang chạy",
+            gio(kk.phat),
+            gio(phat_cu)
+        ));
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
 fn tai_va_dat(
     mc: &MayChu,
     thu_muc: &Path,
@@ -265,6 +322,7 @@ fn tai_va_dat(
     dau: &str,
     ban: &str,
     ke_cu: &[u8],
+    khoa: &[ky::Khoa],
     chay_thu: &dyn Fn(&Path) -> bool,
 ) -> Result<(), String> {
     let _ = fs::remove_dir_all(moi);
@@ -285,7 +343,25 @@ fn tai_va_dat(
     if CAN.iter().any(|c| !ke.iter().any(|(t, _)| t == c)) {
         return Err(format!("bộ nhị phân thiếu {}", CAN.join(" / ")));
     }
-    for (ten, sha) in &ke {
+    // chữ ký TRƯỚC khi tải nhị phân: bộ chưa ký / ký sai / bộ cũ phát lại thì không tải gì thêm
+    let ten_ky = [ky::TEN_KE_KHAI, ky::TEN_CHU_KY];
+    if ten_ky.iter().any(|c| !ke.iter().any(|(t, _)| t == c)) {
+        return Err(format!(
+            "bộ {ban} chưa có chữ ký ({}) — máy thợ này chỉ nhận bộ đã ký (phat_hanh_tho.py), giữ bản đang chạy",
+            ten_ky.join(" + ")
+        ));
+    }
+    for (ten, sha) in ke.iter().filter(|(t, _)| ten_ky.contains(&t.as_str())) {
+        if &tai(ten)? != sha {
+            return Err(format!("{ten} tải về sai mã kiểm — bỏ, giữ bản đang chạy"));
+        }
+    }
+    let doc = |ten: &str| fs::read(moi.join(ten)).map_err(|e| format!("không đọc được {ten} vừa tải ({e})"));
+    let kk_byte = doc(ky::TEN_KE_KHAI)?;
+    let van_tay = ky::kiem(&kk_byte, &doc(ky::TEN_CHU_KY)?, khoa).map_err(|c| format!("{c} — bỏ bộ {ban}, giữ bản đang chạy"))?;
+    let kk = ky::doc_ke_khai(&kk_byte).ok_or_else(|| format!("{} của bộ {ban} dạng lạ — bỏ, giữ bản đang chạy", ky::TEN_KE_KHAI))?;
+    kiem_ke_khai(&kk, &ke, phat_cu(thu_muc))?;
+    for (ten, sha) in ke.iter().filter(|(t, _)| !ten_ky.contains(&t.as_str())) {
         if &tai(ten)? != sha {
             return Err(format!("{ten} tải về sai mã kiểm — bỏ, giữ bản đang chạy"));
         }
@@ -293,6 +369,11 @@ fn tai_va_dat(
     if !chay_thu(&moi.join(CAN[0])) {
         return Err(format!("{} bản mới không chạy được — bỏ, giữ bản đang chạy", CAN[0]));
     }
+    nhat_ky::info(&format!(
+        "bộ {ban}: chữ ký hợp lệ (khóa {van_tay}), phát lúc {}, commit {}",
+        gio(kk.phat),
+        py::dau(&kk.commit, 12)
+    ));
     let ten_moi: Vec<String> = ke.into_iter().map(|(t, _)| t).collect();
     let ten_cu: Vec<String> = doc_ke(ke_cu).unwrap_or_default().into_iter().map(|(t, _)| t).collect();
     dat(thu_muc, moi, &ten_moi, &ten_cu)
@@ -307,6 +388,8 @@ pub struct CapNhat {
     hong: u32,
     /// kênh tới máy chủ không an toàn: đã báo một lần, không hỏi nữa
     tat: bool,
+    /// khóa ký thử (ky::BIEN_KHOA_THU) — chỉ dùng khi máy chủ là http tới chính máy này
+    khoa_thu: Vec<ky::Khoa>,
 }
 
 impl CapNhat {
@@ -330,6 +413,7 @@ impl CapNhat {
             lan_cuoi: None,
             hong: 0,
             tat: false,
+            khoa_thu: ky::khoa_thu_tu_bien(),
         })
     }
 
@@ -356,7 +440,7 @@ impl CapNhat {
             return false;
         }
         self.lan_cuoi = Some(Instant::now());
-        match mot_luot(mc, &self.thu_muc, chay_thu) {
+        match mot_luot(mc, &self.thu_muc, &ky::khoa_tin(mc, &self.khoa_thu), chay_thu) {
             Ok(Some(ban)) => {
                 nhat_ky::info(&format!("đã cập nhật nhị phân Rust lên bộ {ban} — thoát để chạy bản mới"));
                 true
@@ -421,9 +505,9 @@ mod tests {
         py::hex(&Sha256::digest(b))
     }
 
-    fn ke(tep: &[(&str, &[u8])]) -> Vec<u8> {
+    fn ke<T: AsRef<str>, B: AsRef<[u8]>>(tep: &[(T, B)]) -> Vec<u8> {
         tep.iter()
-            .map(|(t, b)| format!("{}  {t}\n", sha(b)))
+            .map(|(t, b)| format!("{}  {}\n", sha(b.as_ref()), t.as_ref()))
             .collect::<String>()
             .into_bytes()
     }
@@ -432,8 +516,36 @@ mod tests {
         tra: Vec<(String, u16, Vec<u8>, usize)>,
     }
 
-    /// Bộ máy chủ phát: JSON + SHA256SUMS + từng tệp.
+    /// hạt khóa ký thử mà máy thợ trong test tin
+    const K: u8 = 1;
+
+    fn khoa() -> Vec<ky::Khoa> {
+        vec![ky::tests::cap(K).1]
+    }
+
+    /// Kê khai của bộ CI `tep`, phát lúc `phat`, cho kiểu máy `may`.
+    fn ke_khai<T: AsRef<str>, B: AsRef<[u8]>>(tep: &[(T, B)], phat: u64, may: &str) -> String {
+        let mut s = format!("{}\nkieu_may={may}\nphat={phat}\ncommit={}\n", ky::DONG_DAU, "c".repeat(40));
+        for (t, b) in tep {
+            s += &format!("tep={}  {}\n", sha(b.as_ref()), t.as_ref());
+        }
+        s
+    }
+
+    /// Bộ CI `tep` + KE_KHAI `kk` + chữ ký của nó bằng khóa hạt `h` (như phat_hanh_tho.py).
+    fn da_ky(tep: &[(&str, &[u8])], kk: &str, h: u8) -> Vec<(String, Vec<u8>)> {
+        let mut v: Vec<(String, Vec<u8>)> = tep.iter().map(|(t, b)| (t.to_string(), b.to_vec())).collect();
+        v.push((ky::TEN_KE_KHAI.into(), kk.as_bytes().to_vec()));
+        v.push((ky::TEN_CHU_KY.into(), ky::tests::ky(&ky::tests::cap(h).0, kk.as_bytes())));
+        v
+    }
+
+    /// Bộ máy chủ phát (đã ký bằng khóa K, phát lúc 2): JSON + SHA256SUMS + từng tệp.
     fn bo(tep: &[(&str, &[u8])]) -> Bo {
+        bo_tu(&da_ky(tep, &ke_khai(tep, 2, &ky::kieu_may_nay()), K))
+    }
+
+    fn bo_tu<T: AsRef<str>, B: AsRef<[u8]>>(tep: &[(T, B)]) -> Bo {
         let k = ke(tep);
         let dau = sha(&k);
         let ban = &dau[..12];
@@ -445,7 +557,12 @@ mod tests {
         )];
         tra.push((format!("/api/v1/tho/ban-rust/{ban}/tep/SHA256SUMS"), 200, k, 0));
         for (t, b) in tep {
-            tra.push((format!("/api/v1/tho/ban-rust/{ban}/tep/{t}"), 200, b.to_vec(), 0));
+            tra.push((
+                format!("/api/v1/tho/ban-rust/{ban}/tep/{}", t.as_ref()),
+                200,
+                b.as_ref().to_vec(),
+                0,
+            ));
         }
         Bo { tra }
     }
@@ -490,19 +607,20 @@ mod tests {
         let b = bo(&MOI);
         let (url, vet) = may_chu(b.tra);
         let thu_da = Mutex::new(Vec::new());
-        let kq = mot_luot(&mc(&url), &d, &|p: &Path| {
+        let kq = mot_luot(&mc(&url), &d, &khoa(), &|p: &Path| {
             thu_da.lock().unwrap().push(fs::read(p).unwrap());
             true
         });
-        let ban = sha(&ke(&MOI))[..12].to_string();
+        let moi = da_ky(&MOI, &ke_khai(&MOI, 2, &ky::kieu_may_nay()), K);
+        let ban = sha(&ke(&moi))[..12].to_string();
         assert_eq!(kq, Ok(Some(ban.clone())));
         assert_eq!(
             thu_da.into_inner().unwrap(),
             vec![b"tho moi".to_vec()],
             "chạy thử bản mới trước khi thay"
         );
-        let mut can: Vec<(String, Vec<u8>)> = MOI.iter().map(|(t, b)| (t.to_string(), b.to_vec())).collect();
-        can.push((TEN_KE.into(), ke(&MOI)));
+        let mut can = moi.clone();
+        can.push((TEN_KE.into(), ke(&moi)));
         can.push(("cau_hinh.json".into(), b"{}".to_vec()));
         can.sort();
         assert_eq!(
@@ -514,10 +632,18 @@ mod tests {
         let vet = vet.lock().unwrap().clone();
         assert_eq!(vet.first().map(String::as_str), Some("/api/v1/tho/ban-rust"));
         assert_eq!(vet.get(1).cloned(), Some(format!("/api/v1/tho/ban-rust/{ban}/tep/SHA256SUMS")));
+        // hai tệp ký tải ngay sau SHA256SUMS, trước mọi nhị phân
+        assert_eq!(
+            vet.get(2..4).map(<[String]>::to_vec),
+            Some(vec![
+                format!("/api/v1/tho/ban-rust/{ban}/tep/KE_KHAI"),
+                format!("/api/v1/tho/ban-rust/{ban}/tep/KE_KHAI.sig")
+            ])
+        );
         // đã cùng bản: chỉ hỏi, không tải gì
         let b = bo(&MOI);
         let (url, vet) = may_chu(b.tra);
-        assert_eq!(mot_luot(&mc(&url), &d, &|_: &Path| true), Ok(None));
+        assert_eq!(mot_luot(&mc(&url), &d, &khoa(), &|_: &Path| true), Ok(None));
         assert_eq!(vet.lock().unwrap().len(), 1);
         don(&d);
         assert!(!d.join(TAM).exists());
@@ -530,7 +656,7 @@ mod tests {
         let mut b = bo(&MOI);
         sua(&mut b);
         let (url, _) = may_chu(b.tra);
-        let kq = mot_luot(&mc(&url), &d, &|_: &Path| true);
+        let kq = mot_luot(&mc(&url), &d, &khoa(), &|_: &Path| true);
         assert!(matches!(&kq, Err(c) if c.contains(cau)), "{ten}: {kq:?}");
         assert_eq!(noi_dung(&d), truoc, "{ten}: thư mục cài giữ nguyên");
         assert!(!d.join(TAM).join("moi").exists(), "{ten}: không để lại tệp tải dở");
@@ -580,10 +706,104 @@ mod tests {
         let d = thu_muc("chay_thu", &CU);
         let truoc = noi_dung(&d);
         let (url, _) = may_chu(bo(&MOI).tra);
-        let kq = mot_luot(&mc(&url), &d, &|_: &Path| false);
+        let kq = mot_luot(&mc(&url), &d, &khoa(), &|_: &Path| false);
         assert!(matches!(&kq, Err(c) if c.contains("không chạy được")), "{kq:?}");
         assert_eq!(noi_dung(&d), truoc);
         let _ = fs::remove_dir_all(&d);
+    }
+
+    fn bo_ky(tep: &[(&str, &[u8])], kk: &str, h: u8) -> Bo {
+        bo_tu(&da_ky(tep, kk, h))
+    }
+
+    /// Bộ không qua được kiểm chữ ký / kê khai: lỗi có `cau`, không tải nhị phân nào (chỉ SHA256SUMS + hai tệp ký), thư mục cài giữ nguyên.
+    fn tu_choi(ten: &str, b: Bo, khoa: &[ky::Khoa], cau: &str) {
+        let d = thu_muc(ten, &CU);
+        let truoc = noi_dung(&d);
+        let (url, vet) = may_chu(b.tra);
+        let kq = mot_luot(&mc(&url), &d, khoa, &|_: &Path| true);
+        assert!(matches!(&kq, Err(c) if c.contains(cau)), "{ten}: {kq:?}");
+        assert_eq!(noi_dung(&d), truoc, "{ten}");
+        let tai: Vec<String> = vet
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|x| x.contains("/tep/") && !x.ends_with("/SHA256SUMS") && !x.contains("/tep/KE_KHAI"))
+            .cloned()
+            .collect();
+        assert!(tai.is_empty(), "{ten}: đã tải nhị phân {tai:?}");
+        assert!(!d.join(TAM).exists(), "{ten}");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn chu_ky_thieu_sai_khoa_la_ke_khai_sua_thi_giu_ban_cu() {
+        let may = ky::kieu_may_nay();
+        let kk = ke_khai(&MOI, 2, &may);
+        // bộ chưa ký (phat_hanh_tho.py đời trước VH-8) / chỉ có kê khai, thiếu chữ ký
+        tu_choi("chua_ky", bo_tu(&MOI), &khoa(), "chưa có chữ ký");
+        let mut thieu = da_ky(&MOI, &kk, K);
+        thieu.pop();
+        tu_choi("thieu_sig", bo_tu(&thieu), &khoa(), "chưa có chữ ký");
+        // ký bằng khóa lạ; máy thợ không nhúng khóa nào
+        tu_choi("khoa_la", bo_ky(&MOI, &kk, 9), &khoa(), "không khớp khóa công khai");
+        tu_choi("khong_khoa", bo(&MOI), &[], "chưa nhúng khóa");
+        // kê khai bị sửa sau khi ký (SHA256SUMS dựng lại cho khớp — như máy chủ bị chiếm); chữ ký hỏng dạng
+        let mut sua = da_ky(&MOI, &kk, K);
+        sua[3].1 = kk.replace("phat=2", "phat=9").into_bytes();
+        tu_choi("ke_khai_sua", bo_tu(&sua), &khoa(), "không khớp khóa công khai");
+        let mut hong = da_ky(&MOI, &kk, K);
+        hong[4].1 = b"xyz".to_vec();
+        tu_choi("sig_hong", bo_tu(&hong), &khoa(), "dạng lạ");
+        // ký đúng nhưng kê khai lệch SHA256SUMS: một nhị phân bị thay / kê khai thiếu tệp
+        let khac: [(&str, &[u8]); 3] = [MOI[0], MOI[1], ("banin.exe", b"banin doc")];
+        tu_choi("ke_khai_lech", bo_tu(&da_ky(&khac, &kk, K)), &khoa(), "không khớp SHA256SUMS");
+        let thieu_tep = ke_khai(&MOI[..2], 2, &may);
+        tu_choi("ke_khai_thieu", bo_ky(&MOI, &thieu_tep, K), &khoa(), "không khớp SHA256SUMS");
+        // kiểu máy khác; kê khai dạng lạ mà vẫn ký đúng
+        tu_choi(
+            "kieu_may",
+            bo_ky(&MOI, &ke_khai(&MOI, 2, "windows-khac"), K),
+            &khoa(),
+            "dựng cho windows-khac",
+        );
+        tu_choi("ke_khai_la", bo_ky(&MOI, &kk.replace("kieu_may=", "kieu="), K), &khoa(), "dạng lạ");
+    }
+
+    /// Máy chủ phát lại một bộ cũ đã ký (số phát hành nhỏ hơn / bằng bộ đang cài): không nhận. Quản trị viên ký lại bộ cũ (số mới) thì nhận.
+    #[test]
+    fn phien_ban_khong_lui() {
+        let may = ky::kieu_may_nay();
+        let d = thu_muc("lui_ban", &CU);
+        let bo_phat = |tep: &[(&str, &[u8])], phat: u64| bo_ky(tep, &ke_khai(tep, phat, &may), K);
+        let (url, _) = may_chu(bo_phat(&MOI, 5).tra);
+        assert!(matches!(mot_luot(&mc(&url), &d, &khoa(), &|_: &Path| true), Ok(Some(_))));
+        let sau_5 = noi_dung(&d);
+        let khac: [(&str, &[u8]); 3] = [MOI[0], MOI[1], ("banin.exe", b"banin cu hon")];
+        for phat in [3, 5] {
+            let (url, vet) = may_chu(bo_phat(&khac, phat).tra);
+            let kq = mot_luot(&mc(&url), &d, &khoa(), &|_: &Path| true);
+            assert!(matches!(&kq, Err(c) if c.contains("không lùi bản")), "{phat}: {kq:?}");
+            assert_eq!(noi_dung(&d), sau_5);
+            assert!(!vet.lock().unwrap().iter().any(|x| x.ends_with("/banin.exe")), "không tải nhị phân");
+        }
+        let (url, _) = may_chu(bo_phat(&khac, 6).tra);
+        assert!(matches!(mot_luot(&mc(&url), &d, &khoa(), &|_: &Path| true), Ok(Some(_))));
+        assert_eq!(fs::read(d.join("banin.exe")).unwrap(), b"banin cu hon");
+        don(&d);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Khóa thử (biến BANIN_THO_KHOA_KY_THU) chỉ được tin khi máy chủ là http tới chính máy này.
+    #[test]
+    fn khoa_thu_chi_tin_khi_may_chu_thu() {
+        let thu = khoa();
+        assert!(ky::khoa_tin(&mc("http://127.0.0.1:9"), &thu).contains(&thu[0]));
+        assert!(ky::khoa_tin(&mc("http://localhost:9"), &thu).contains(&thu[0]));
+        for xa in ["https://banin.id.vn", "https://127.0.0.1:9", "http://192.0.2.1:9"] {
+            let k = ky::khoa_tin(&mc(xa), &thu);
+            assert_eq!(k, ky::khoa_nhung(), "{xa}");
+        }
     }
 
     #[test]
@@ -592,7 +812,7 @@ mod tests {
         let truoc = noi_dung(&d);
         for ma in [403u16, 404, 405] {
             let (url, vet) = may_chu(vec![("/api/v1/tho/ban-rust".into(), ma, b"{}".to_vec(), 0)]);
-            assert_eq!(mot_luot(&mc(&url), &d, &|_: &Path| true), Ok(None), "{ma}");
+            assert_eq!(mot_luot(&mc(&url), &d, &khoa(), &|_: &Path| true), Ok(None), "{ma}");
             assert_eq!(vet.lock().unwrap().len(), 1);
         }
         assert_eq!(noi_dung(&d), truoc);
@@ -606,7 +826,7 @@ mod tests {
         fs::create_dir(d.join("banin.exe")).unwrap();
         let truoc = noi_dung(&d);
         let (url, _) = may_chu(bo(&MOI).tra);
-        let kq = mot_luot(&mc(&url), &d, &|_: &Path| true);
+        let kq = mot_luot(&mc(&url), &d, &khoa(), &|_: &Path| true);
         assert!(matches!(&kq, Err(c) if c.contains("không thay được")), "{kq:?}");
         assert_eq!(noi_dung(&d), truoc);
         let _ = fs::remove_dir_all(&d);
@@ -624,7 +844,7 @@ mod tests {
             .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
         fs::copy(he.join("System32").join("PING.EXE"), &exe).unwrap();
         let cu = fs::read(&exe).unwrap();
-        fs::write(d.join(TEN_KE), ke(&[("banin-tho.exe", &cu), CU[1], CU[2]])).unwrap();
+        fs::write(d.join(TEN_KE), ke(&[("banin-tho.exe", cu.as_slice()), CU[1], CU[2]])).unwrap();
         let mut con = std::process::Command::new(&exe)
             .args(["-n", "30", "127.0.0.1"])
             .stdout(std::process::Stdio::null())
@@ -632,7 +852,7 @@ mod tests {
             .unwrap();
         std::thread::sleep(Duration::from_millis(300));
         let (url, _) = may_chu(bo(&MOI).tra);
-        assert!(matches!(mot_luot(&mc(&url), &d, &|_: &Path| true), Ok(Some(_))));
+        assert!(matches!(mot_luot(&mc(&url), &d, &khoa(), &|_: &Path| true), Ok(Some(_))));
         assert_eq!(fs::read(&exe).unwrap(), b"tho moi");
         assert!(con.try_wait().unwrap().is_none(), "tiến trình đang chạy không bị dừng");
         don(&d);
@@ -671,7 +891,7 @@ mod tests {
                 );
             }
         });
-        let kq = mot_luot(&mc(&url), &d, &|_: &Path| true);
+        let kq = mot_luot(&mc(&url), &d, &khoa(), &|_: &Path| true);
         assert!(matches!(&kq, Err(c) if c.contains("dạng lạ")), "{kq:?}");
         assert_eq!(noi_dung(&d), truoc);
         assert!(vet_kia.lock().unwrap().is_empty(), "đã gọi máy khác: {:?}", vet_kia.lock().unwrap());
@@ -685,6 +905,7 @@ mod tests {
             lan_cuoi: None,
             hong: 0,
             tat: false,
+            khoa_thu: khoa(),
         }
     }
 
@@ -695,8 +916,8 @@ mod tests {
         let truoc = noi_dung(&d);
         let xa = MayChu::moi("http://192.0.2.1:9", "k").unwrap().khong_nghi();
         let dau = Instant::now();
-        assert_eq!(mot_luot(&xa, &d, &|_: &Path| true), Err(KENH_KHONG_AN_TOAN.to_string()));
-        assert_eq!(cai_bo(&xa, &d, &|_: &Path| true), Err(KENH_KHONG_AN_TOAN.to_string()));
+        assert_eq!(mot_luot(&xa, &d, &khoa(), &|_: &Path| true), Err(KENH_KHONG_AN_TOAN.to_string()));
+        assert_eq!(cai_bo(&xa, &d, &khoa(), &|_: &Path| true), Err(KENH_KHONG_AN_TOAN.to_string()));
         assert!(dau.elapsed() < Duration::from_secs(2), "không được thử nối");
         let mut c = cap_nhat_thu(&d, 0);
         assert!(!c.luc_ranh_voi(&xa, &|_: &Path| true) && c.tat && c.lan_cuoi.is_none());
@@ -794,7 +1015,7 @@ mod tests {
             let truoc = noi_dung(&d);
             let tep: [(&str, &[u8]); 3] = [("banin-tho.exe", b"tho moi"), ("banin-tho-nen.exe", b"nen moi"), ("NUL", b"x")];
             let (url, _) = may_chu(bo(&tep).tra);
-            let kq = mot_luot(&mc(&url), &d, &|_: &Path| true);
+            let kq = mot_luot(&mc(&url), &d, &khoa(), &|_: &Path| true);
             assert!(kq.is_err(), "{kq:?}");
             assert_eq!(noi_dung(&d), truoc);
             let _ = fs::remove_dir_all(&d);

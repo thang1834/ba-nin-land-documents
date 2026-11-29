@@ -12,7 +12,7 @@
 //! (`POST /api/v1/quan-tri/may-tho`) → khóa vào Credential Manager mục `khoa tho <máy chủ>.BaNin` → đăng xuất phiên tạm. Mặc định khóa
 //! KHÔNG bao giờ in ra màn hình (cùng chính sách với `banin-tho dang-ky`): thử ghi Credential Manager trước khi ghép (không ghi được
 //! thì dừng, chưa cấp khóa nào), khóa vừa cấp mà không lưu được thì thu hồi thiết bị đó bằng phiên tạm; `--in-khoa`: không lưu mà in
-//! khóa một lần để người dùng tự đặt vào `TRUNG_TAM_KHOA_THO`. Không có `--ma-ghep` thì dùng khóa đã có. Tiếp: tải bộ nhị phân máy chủ đang phát bằng chính khóa thợ (`cap_nhat::cai_bo`: sha256 từng tệp,
+//! khóa một lần để người dùng tự đặt vào `TRUNG_TAM_KHOA_THO`. Không có `--ma-ghep` thì dùng khóa đã có. Tiếp: dừng máy thợ bản Rust đang chạy từ chính thư mục cài (PID ở tệp `.chay` cạnh khóa một bản — `khoa::dang_chay`), tải bộ nhị phân máy chủ đang phát bằng chính khóa thợ (`cap_nhat::cai_bo`: chữ ký Ed25519 của bộ, sha256 từng tệp,
 //! chạy thử) vào thư mục cài (mặc định `%LOCALAPPDATA%\BaNin\tho\bin` — không cần quyền quản trị) → ghi `cai_dat.json` (máy chủ, thư mục
 //! dự án, tên) → `banin-tho cai-tu-chay` của bản vừa cài (tác vụ Task Scheduler **BaNin\May tho** như hiện tại — thay tác vụ của bản
 //! Python), thư mục làm việc = thư mục dự án (script của việc vẫn là script Python của dự án). Từ đó máy thợ tự cập nhật (`cap_nhat`).
@@ -343,7 +343,9 @@ fn cai(a: &ThamSo) -> Result<(), String> {
     };
     fs::create_dir_all(&thu_muc).map_err(|e| format!("Không tạo được thư mục cài {} ({e})", tep::chu(&thu_muc)))?;
     let mc = MayChu::moi(&may_chu, &khoa_tho).map_err(|e| e.to_string())?;
-    let ban = cap_nhat::cai_bo(&mc, &thu_muc, &cap_nhat::chay_thu)?;
+    dung_ban_cu(&may_chu, &thu_muc);
+    let khoa_ky = cap_nhat::ky::khoa_tin(&mc, &cap_nhat::ky::khoa_thu_tu_bien());
+    let ban = cap_nhat::cai_bo(&mc, &thu_muc, &khoa_ky, &cap_nhat::chay_thu)?;
     println!("✓ Đã cài bộ nhị phân {ban} vào {}", tep::chu(&thu_muc));
     let cd = tu([
         ("may_chu", J::Chu(may_chu.clone())),
@@ -368,6 +370,45 @@ fn cai(a: &ThamSo) -> Result<(), String> {
         return Err("Đã cài nhưng chưa đăng ký được tự chạy — chạy lại sau khi sửa lỗi ở trên".into());
     }
     Ok(())
+}
+
+/// Tiến trình `pid` còn chạy và là nhị phân tên `ten` (`tasklist`; PID của tệp `.chay` có thể đã bị tiến trình khác dùng lại).
+fn la_tien_trinh(pid: u32, ten: &str) -> bool {
+    let mut c = Command::new("tasklist");
+    c.args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"]);
+    chay::khong_cua_so(&mut c);
+    c.output().is_ok_and(|o| {
+        String::from_utf8_lossy(&o.stdout)
+            .to_lowercase()
+            .contains(&format!("\"{}\",\"{pid}\"", ten.to_lowercase()))
+    })
+}
+
+/// VH-8: máy thợ bản Rust đang giữ khóa một bản cho máy chủ này mà chạy từ chính thư mục cài (tệp `.chay` — khoa::dang_chay) → dừng cả
+/// cây của nó TRƯỚC khi tráo nhị phân, chờ khóa nhả (tối đa 15 giây). Bản chạy từ chỗ khác / bản Python để nguyên (tác vụ Task Scheduler
+/// được đăng ký lại ở bước cai-tu-chay).
+fn dung_ban_cu(may_chu: &str, thu_muc: &Path) {
+    let Some(dc) = khoa::dang_chay(may_chu) else { return };
+    let cung = |a: &Path| {
+        fs::canonicalize(a)
+            .ok()
+            .is_some_and(|a| fs::canonicalize(thu_muc).is_ok_and(|b| a == b))
+    };
+    let ten = dc.exe.file_name().map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
+    if !dc.exe.parent().is_some_and(cung) || !la_tien_trinh(dc.pid, &ten) {
+        return;
+    }
+    println!(
+        "  Dừng máy thợ đang chạy từ thư mục cài (PID {}, bộ {}) trước khi thay nhị phân",
+        dc.pid, dc.ban
+    );
+    chay::dung_cay(dc.pid);
+    for _ in 0..30 {
+        if khoa::dang_chay(may_chu).is_none() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
 }
 
 /// Xóa một tệp, thử lại vài lần (máy thợ vừa dừng còn giữ tệp một lúc).

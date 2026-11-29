@@ -28,6 +28,8 @@ base64.workspace = true
 cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
 getrandom.workspace = true
+# kiểm chữ ký Ed25519 bộ nhị phân tự cập nhật (src/cap_nhat/ky.rs) — cùng crate TLS của kho, không thêm crate mới
+graviola.workspace = true
 llm_ocr = { path = "../llm_ocr" }
 loi = { path = "../loi" }
 regex.workspace = true

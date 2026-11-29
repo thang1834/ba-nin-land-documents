@@ -1,22 +1,32 @@
 """Phát bộ nhị phân Rust Windows cho máy thợ tự cập nhật — chạy ở máy quản trị (docs/may-chu-trung-tam.md mục 5n, 28/11/2026).
 
-python trung_tam/trien_khai/phat_hanh_tho.py <người>@<máy> --khoa <khóa SSH> [--ban HEAD] [--bo THƯ_MỤC] [--chi-in]
+python trung_tam/trien_khai/phat_hanh_tho.py <người>@<máy> --khoa <khóa SSH> [--ban HEAD] [--bo THƯ_MỤC] [--khoa-ky TỆP] [--chi-in]
+python trung_tam/trien_khai/phat_hanh_tho.py --sinh-khoa-ky [--khoa-ky TỆP]      sinh cặp khóa ký (một lần, máy quản trị)
+python trung_tam/trien_khai/phat_hanh_tho.py --van-tay-khoa-ky [--khoa-ky TỆP]   in khóa công khai + dấu vân tay
 
 1. Lấy bộ Windows mà CI dựng từ đúng cây rust/ của --ban (.github/workflows/rust.yml, job máy chạy riêng, artifact
    banin-rust-windows-<12 ký tự mã cây>): tải bằng `gh` như dua_len.py --rust-ci (lần chạy phải là push / chạy tay trên main của chính kho,
    đã xong và thành công cả lượt, NGUON đúng commit lần chạy), hay --bo <thư mục đã tải>. Kiểm: đủ BO_THO, SHA256SUMS khớp từng tệp, mã cây rust/ khớp --ban.
-2. Chép sang máy chủ, giải nén vào <TRUNG_TAM_GOI_MA>/ban_tho/<bản>/ (bản = 12 ký tự đầu sha256 của SHA256SUMS), máy chủ chạy lại
+2. Ký (VH-8, 29/11/2026): kê khai KE_KHAI (kiểu máy theo đầu PE của banin-tho.exe, số phát hành = giây Unix lúc ký, commit, sha256 từng
+   tệp của bộ CI) + KE_KHAI.sig (Ed25519, hex) bằng khóa bí mật --khoa-ky (mặc định biến BANIN_KHOA_KY_THO, không có thì
+   .secrets/khoa_ky_tho.pem — ngoài git, chỉ người chạy đọc được); thêm hai tệp vào SHA256SUMS. Khóa công khai của khóa đó phải có trong
+   banin-tho.exe và banin-cai.exe của bộ (rust/crates/tho/khoa_ky.txt lúc CI dựng) — không thì dừng (máy thợ sẽ từ chối bộ).
+3. Chép sang máy chủ, giải nén vào <TRUNG_TAM_GOI_MA>/ban_tho/<bản>/ (bản = 12 ký tự đầu sha256 của SHA256SUMS), máy chủ chạy lại
    `sha256sum -c`, rồi mới đổi HIEN_TAI sang bản này (trung_tam/ban_tho.py đọc). Giữ 3 bộ gần nhất.
-Máy thợ bản Rust chạy nền (cai từ bộ — có SHA256SUMS trong thư mục cài) hỏi bản mới lúc rảnh, tải, kiểm sha256, thay nhị phân, chạy lại
-(rust/crates/tho/src/cap_nhat.rs). Không đổi gì của bản mã máy chủ đang chạy.
+Máy thợ bản Rust chạy nền (cai từ bộ — có SHA256SUMS trong thư mục cài) hỏi bản mới lúc rảnh, tải, kiểm chữ ký + kê khai + số phát hành
+không lùi, kiểm sha256, thay nhị phân, chạy lại (rust/crates/tho/src/cap_nhat.rs, cap_nhat/ky.rs). Không đổi gì của bản mã máy chủ đang chạy.
 --chi-in: chỉ in các lệnh ssh / scp / gh, không gọi máy chủ hay GitHub; kiểm bộ có sẵn (--bo) vẫn chạy."""
 
 import argparse
 import hashlib
+import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 GOC = Path(__file__).resolve().parents[2]
@@ -30,6 +40,14 @@ TEN_BO_THO = 'banin-rust-windows-{}'
 THU_MUC = '/var/lib/banin/goi_ma'
 GOI = '/tmp/banin-ban-tho.tar.gz'
 GIU = 3
+# chữ ký bộ (= rust/crates/tho/src/cap_nhat/ky.rs)
+TEN_KE_KHAI = 'KE_KHAI'
+TEN_CHU_KY = 'KE_KHAI.sig'
+DONG_DAU = 'banin-tho-ke-khai 1'
+BIEN_KHOA_KY = 'BANIN_KHOA_KY_THO'
+KHOA_KY_MAC_DINH = GOC / '.secrets' / 'khoa_ky_tho.pem'
+TEP_KHOA_CONG_KHAI = 'rust/crates/tho/khoa_ky.txt'
+KIEU_MAY_PE = {0x8664: 'x86_64', 0xaa64: 'aarch64', 0x14c: 'x86'}   # IMAGE_FILE_HEADER.Machine → std::env::consts::ARCH
 
 
 def kiem_lan_chay_xong(run, workflow=dua_len.WORKFLOW_RUST):
@@ -39,6 +57,104 @@ def kiem_lan_chay_xong(run, workflow=dua_len.WORKFLOW_RUST):
     if run.get('status') != 'completed' or run.get('conclusion') != 'success':
         trang = 'chưa xong' if run.get('status') != 'completed' else f'kết luận {run.get("conclusion")}'
         raise dua_len.BoHong(f'lần chạy CI {run.get("id")} {trang} (cần success) — không phát bộ của nó; chạy lại rust.yml trên main')
+
+
+def van_tay(cong):
+    """Dấu vân tay khóa công khai (32 byte) = 16 ký tự hex đầu của sha256 (= ky::van_tay)."""
+    return hashlib.sha256(cong).hexdigest()[:16]
+
+
+def cong_khai(khoa):
+    from cryptography.hazmat.primitives import serialization
+    return khoa.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+
+
+def _quyen_chat(p):
+    """Chỉ người đang chạy đọc / ghi được tệp khóa: POSIX 600; Windows bỏ quyền thừa kế, chỉ cấp tài khoản này (icacls) → được không."""
+    if os.name != 'nt':
+        os.chmod(p, 0o600)
+        return True
+    nguoi = os.environ.get('USERNAME', '')
+    r = subprocess.run(['icacls', str(p), '/inheritance:r', '/grant:r', f'{nguoi}:F'], capture_output=True)
+    return bool(nguoi) and r.returncode == 0
+
+
+def sinh_khoa(p):
+    """Sinh khóa ký Ed25519 vào tệp `p` (PEM PKCS#8, không ghi đè, quyền chặt) → khóa công khai 32 byte."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    p = Path(p)
+    if p.exists():
+        raise dua_len.BoHong(f'{p} đã có — không ghi đè khóa ký (xoay khóa: sinh khóa mới vào tệp khác bằng --khoa-ky)')
+    p.parent.mkdir(parents=True, exist_ok=True)
+    k = Ed25519PrivateKey.generate()
+    pem = k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    with os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
+        f.write(pem)
+    if not _quyen_chat(p):
+        print(f'Cảnh báo: chưa đặt được quyền chỉ-mình-đọc cho {p} — tự sửa quyền tệp (Windows: icacls)', file=sys.stderr)
+    return cong_khai(k)
+
+
+def doc_khoa_ky(p):
+    """Tệp PEM → khóa bí mật Ed25519; thiếu / sai dạng / (POSIX) người khác đọc được → BoHong."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    p = Path(p)
+    if not p.is_file():
+        raise dua_len.BoHong(f'không thấy khóa ký {p} — sinh một lần bằng --sinh-khoa-ky (docs/may-chu-trung-tam.md mục 5n)')
+    if os.name != 'nt' and p.stat().st_mode & 0o077:
+        raise dua_len.BoHong(f'khóa ký {p} để người khác đọc được — chmod 600 rồi chạy lại')
+    try:
+        k = serialization.load_pem_private_key(p.read_bytes(), password=None)
+    except (ValueError, TypeError) as e:
+        raise dua_len.BoHong(f'{p} không đọc được thành khóa ký ({type(e).__name__})') from None
+    if not isinstance(k, Ed25519PrivateKey):
+        raise dua_len.BoHong(f'{p} không phải khóa Ed25519')
+    return k
+
+
+def kieu_may(b):
+    """Byte tệp PE → 'windows-<kiến trúc>' (= ky::kieu_may_nay của chính nhị phân đó); không phải PE / kiểu máy lạ → None."""
+    if b[:2] != b'MZ' or len(b) < 0x40:
+        return None
+    pe = int.from_bytes(b[0x3c:0x40], 'little')
+    if b[pe:pe + 4] != b'PE\0\0':
+        return None
+    m = KIEU_MAY_PE.get(int.from_bytes(b[pe + 4:pe + 6], 'little'))
+    return f'windows-{m}' if m else None
+
+
+def ke_khai(ke, kieu, phat, commit=''):
+    """{tên: sha256} của SHA256SUMS bộ CI → byte KE_KHAI (dạng ở cap_nhat/ky.rs `doc_ke_khai`); commit không phải hex → bỏ trống."""
+    if not re.fullmatch(r'(?:[0-9a-f]{2})*', commit):
+        commit = ''
+    dong = [DONG_DAU, f'kieu_may={kieu}', f'phat={int(phat)}', f'commit={commit}', *(f'tep={sha}  {ten}' for ten, sha in ke.items())]
+    return ('\n'.join(dong) + '\n').encode('ascii')
+
+
+def ky_ke(ke, khoa, kieu, phat, commit=''):
+    """→ {KE_KHAI: byte, KE_KHAI.sig: chữ ký Ed25519 của nguyên văn KE_KHAI, 128 ký tự hex}."""
+    b = ke_khai(ke, kieu, phat, commit)
+    return {TEN_KE_KHAI: b, TEN_CHU_KY: khoa.sign(b).hex().encode('ascii')}
+
+
+def ky_bo(bo, dich, khoa, ke, kieu, phat, commit=''):
+    """Chép các tệp của bộ CI `bo` (đúng những tệp ghi trong SHA256SUMS) sang thư mục mới `dich`, thêm KE_KHAI + KE_KHAI.sig, ghi lại
+    SHA256SUMS có thêm hai dòng đó → byte SHA256SUMS mới."""
+    bo, dich = Path(bo), Path(dich)
+    dich.mkdir(parents=True)
+    for ten in ke:
+        shutil.copyfile(bo / ten, dich / ten)
+    them = ky_ke(ke, khoa, kieu, phat, commit)
+    for ten, b in them.items():
+        (dich / ten).write_bytes(b)
+    cu = (bo / ban_tho.TEN_KE).read_bytes()
+    moi = (cu if cu.endswith(b'\n') else cu + b'\n') + b''.join(f'{hashlib.sha256(b).hexdigest()}  {t}\n'.encode() for t, b in them.items())
+    if ban_tho.doc_ke(moi) is None:
+        raise dua_len.BoHong(f'{ban_tho.TEN_KE} sau khi thêm chữ ký dạng lạ')
+    (dich / ban_tho.TEN_KE).write_bytes(moi)
+    return moi
 
 
 def lenh_may_chu(ban):
@@ -62,12 +178,32 @@ def lenh_may_chu(ban):
 def main(argv=None):
     p = argparse.ArgumentParser(prog='python trung_tam/trien_khai/phat_hanh_tho.py',
                                 description='Phát bộ nhị phân Rust Windows (CI dựng) để máy thợ tự cập nhật')
-    p.add_argument('may', help='<người>@<máy>, người đó sudo được không cần mật khẩu (máy Oracle: ubuntu@<IP>)')
-    p.add_argument('--khoa', required=True, help='file khóa SSH riêng (ví dụ .secrets/oracle_vps)')
+    p.add_argument('may', nargs='?', help='<người>@<máy>, người đó sudo được không cần mật khẩu (máy Oracle: ubuntu@<IP>)')
+    p.add_argument('--khoa', help='file khóa SSH riêng (ví dụ .secrets/oracle_vps) — cần khi phát')
     p.add_argument('--ban', default='HEAD', help='commit / nhánh có cây rust/ của bộ (mặc định HEAD)')
     p.add_argument('--bo', metavar='THƯ_MỤC', help='bộ đã tải sẵn (artifact banin-rust-windows-<…> của rust.yml); không có thì tải bằng gh')
+    p.add_argument('--khoa-ky', metavar='TỆP',
+                   help=f'khóa bí mật Ed25519 ký bộ (PEM; mặc định biến {BIEN_KHOA_KY}, không có thì .secrets/khoa_ky_tho.pem) — ngoài git')
+    p.add_argument('--sinh-khoa-ky', action='store_true',
+                   help=f'sinh cặp khóa ký vào --khoa-ky (không ghi đè), in dòng khóa công khai để thêm vào {TEP_KHOA_CONG_KHAI}, rồi thôi')
+    p.add_argument('--van-tay-khoa-ky', action='store_true',
+                   help='in khóa công khai + dấu vân tay của --khoa-ky (không bao giờ in khóa bí mật), rồi thôi')
     p.add_argument('--chi-in', action='store_true', help='chỉ in các bước ssh / scp / gh, không gọi máy chủ hay GitHub')
     a = p.parse_args(argv)
+    duong_ky = Path(a.khoa_ky or os.environ.get(BIEN_KHOA_KY) or KHOA_KY_MAC_DINH)
+    if a.sinh_khoa_ky or a.van_tay_khoa_ky:
+        try:
+            cong = sinh_khoa(duong_ky) if a.sinh_khoa_ky else cong_khai(doc_khoa_ky(duong_ky))
+        except dua_len.BoHong as e:
+            return f'Dừng: {e}.'
+        if a.sinh_khoa_ky:
+            print(f'Đã sinh khóa ký vào {duong_ky} (khóa BÍ MẬT — giữ ngoài git, sao một bản cất riêng ngoại tuyến).')
+        print(f'Khóa công khai: {cong.hex()}\nDấu vân tay:   {van_tay(cong)}')
+        print(f'Dòng thêm vào {TEP_KHOA_CONG_KHAI} (PR riêng, gộp rồi chờ rust.yml dựng lại bộ):')
+        print(f'{cong.hex()}  {van_tay(cong)} {time.strftime("%d/%m/%Y")}')
+        return 0
+    if not a.may or not a.khoa:
+        p.error('phát bộ cần <người>@<máy> và --khoa (hay chỉ --sinh-khoa-ky / --van-tay-khoa-ky)')
     if a.bo and not Path(a.bo).is_dir():
         p.error(f'--bo: không thấy thư mục {a.bo}')
 
@@ -80,6 +216,7 @@ def main(argv=None):
     cay = dua_len.chay(['git', 'rev-parse', f'{a.ban}:rust'], cwd=GOC, capture_output=True, text=True).stdout.strip()
     with tempfile.TemporaryDirectory() as tam:
         try:
+            khoa_ky = doc_khoa_ky(duong_ky)                     # trước khi tải bộ: thiếu khóa thì dừng sớm
             bo, sha_chay = (Path(a.bo), None) if a.bo else (dua_len.tai_bo(cay, Path(tam) / 'bo', ngoai, TEN_BO_THO, kiem_lan_chay_xong,
                                                                            workflow=dua_len.WORKFLOW_RUST)
                                                                        or (None, None))
@@ -96,12 +233,22 @@ def main(argv=None):
             ke = ban_tho.doc_ke(ke_byte)
             if not ke or sorted(ke) != sorted(BO_THO):
                 raise dua_len.BoHong(f'{ban_tho.TEN_KE} phải có đúng {", ".join(BO_THO)}, dòng `<sha256>  <tên>` xuống dòng LF')
+            cong = cong_khai(khoa_ky)
+            for ten in ('banin-tho.exe', 'banin-cai.exe'):
+                if cong.hex().encode('ascii') not in (bo / ten).read_bytes():
+                    raise dua_len.BoHong(f'{ten} của bộ không nhúng khóa công khai {van_tay(cong)} của khóa ký ({TEP_KHOA_CONG_KHAI} lúc dựng) — '
+                                         'máy thợ sẽ từ chối bộ này; thêm dòng khóa (--van-tay-khoa-ky in ra), gộp, chờ rust.yml dựng lại')
+            kieu = kieu_may((bo / 'banin-tho.exe').read_bytes())
+            if not kieu:
+                raise dua_len.BoHong('banin-tho.exe không phải nhị phân Windows (PE) kiểu máy biết được')
+            ke_byte = ky_bo(bo, Path(tam) / 'phat', khoa_ky, ke, kieu, int(time.time()), nguon.get('commit', ''))
         except dua_len.BoHong as e:
             return f'Dừng: {e}. Chưa đưa gì lên.'
         ban = hashlib.sha256(ke_byte).hexdigest()[:12]
         goi = Path(tam) / 'banin-ban-tho.tar.gz'
-        dua_len.goi_bo(bo, goi)
-        print(f'Bộ máy thợ {ban}: commit {nguon.get("commit", "?")[:12]}, cây rust/ {cay[:12]}, {goi.stat().st_size / 1e6:.1f} MB → {a.may}')
+        dua_len.goi_bo(Path(tam) / 'phat', goi)
+        print(f'Bộ máy thợ {ban}: commit {nguon.get("commit", "?")[:12]}, cây rust/ {cay[:12]}, {kieu}, ký bằng khóa {van_tay(cong)}, '
+              f'{goi.stat().st_size / 1e6:.1f} MB → {a.may}')
         ngoai(['scp', *ssh, '-q', str(goi), f'{a.may}:{GOI}'])
     tra = ngoai(['ssh', *ssh, a.may, lenh_may_chu(ban)], capture_output=True, text=True, encoding='utf-8').stdout
     if a.chi_in:
