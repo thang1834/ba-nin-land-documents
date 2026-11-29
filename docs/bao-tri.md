@@ -414,6 +414,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | PC-6 a: kiểm khói đầu-cuối bằng trình duyệt qua cửa Rust (17 ca, BANIN_E2E=1); bắt và sửa lỗi app mất mạng ra trang trắng do Vary: Origin (sw.js ignoreVary) (#906) |
 | 29/11/2026 | Đo lại bảng lớn sau Nuxt UI 4.13.1 — bảng ảo hóa của Sổ theo dõi dựng nhanh khoảng 3 lần, cuộn gấp đôi; ô chọn hồ sơ Rà soát nghìn mục mở 2,1 giây, đề xuất virtualize (#913) |
 | 29/11/2026 | VH-8 xong: máy thợ / banin-cai chỉ nhận bộ có KE_KHAI ký Ed25519 (graviola, khóa nhúng khoa_ky.txt, xoay được), khớp SHA256SUMS, đúng kiểu máy, số phát hành không lùi (bằng nhau thì nhận — cài lại được); phat_hanh_tho.py --sinh-khoa-ky / --van-tay-khoa-ky / --khoa-ky; banin-cai dừng bản cũ theo PID + đường dẫn ảnh, chỉ sau khi bộ mới đã kiểm (#912) |
+| 29/11/2026 | UX-5 bước 1: lưới Bảng Rà soát OCR tách phần nhớ cột (cot-luoi.ts) và hoàn tác (hoan-tac-luoi.ts), LuoiHoSo.vue 789 → 689 dòng, không đổi hành vi (#919) |
 
 ---
 
