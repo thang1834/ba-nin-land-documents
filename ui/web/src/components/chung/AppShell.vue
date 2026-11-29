@@ -15,6 +15,8 @@
 // tắt, nút Tải lại (19/11/2026).
 // 28/11/2026 (tìm toàn cục — tim-toan-cuc.ts): đã chọn địa bàn mà gõ từ 2 ký tự thì Ctrl K hiện thêm nhóm hồ sơ (Tiếp nhận, Nhập đơn, Rà
 // soát OCR, Sổ theo dõi) theo mã GCN / tờ–thửa / tên chủ dưới các nhóm trang; chọn một dòng là sang đúng trang, mở đúng mục.
+// 29/11/2026 (UX-6 — man-hep.ts): cửa sổ dưới 860 px thì vùng trang không chừa lề thanh bên, đệm hai bên 16 px; hàng đầu luôn hiện, đầu
+// hàng là nút ☰ "Mở danh sách trang" (mở ngăn trượt của ThanhBen); đổi bề rộng qua mốc thì thanh bên / ngăn trượt đóng lại.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { defineShortcuts, useToast } from '@nuxt/ui/composables'
@@ -39,6 +41,7 @@ import TaiKhoanWeb from './TaiKhoanWeb.vue'
 import { khongDau } from './chu'
 import { gonChu, type KetQuaTim, nhomKetQua, taoBoTim, TIM_TOI_THIEU } from './tim-toan-cuc'
 import { conViecDo } from './hoi-roi-trang'
+import { ganDongNganTruot, useManHep } from './man-hep'
 import HopPhimTat from './HopPhimTat.vue'
 import KhungCho from './KhungCho.vue'
 import ThanhBen from './ThanhBen.vue'
@@ -53,6 +56,8 @@ const moThanhBen = ref(false)                                // luôn thu gọn 
 const moTim = ref(false)
 const route = useRoute()
 const router = useRouter()
+const hep = useManHep()
+ganDongNganTruot(moThanhBen, hep, () => route.path)
 
 const dsTrang = computed(() => trangThai.khoiDong?.trang ?? [])
 const trang = computed(() => trangCuaDuong(dsTrang.value, route.path))
@@ -199,9 +204,11 @@ function taiLai() {
 <template>
   <DangNhapWeb v-if="web.canDangNhap" />
   <div v-else class="gtdd-vo">
-    <ThanhBen v-if="sanSang" v-show="!voQuanTri" v-model:mo="moThanhBen" />
-    <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen && !voQuanTri, 'gtdd-vo__trang--quan-tri': voQuanTri }">
-      <header v-if="sanSang && (coODiaBan || coTim) && !voQuanTri" class="gtdd-vo__dau">
+    <ThanhBen v-if="sanSang" v-show="!voQuanTri" v-model:mo="moThanhBen" :hep="hep" />
+    <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen && !voQuanTri && !hep, 'gtdd-vo__trang--quan-tri': voQuanTri }">
+      <header v-if="sanSang && (coODiaBan || coTim || hep) && !voQuanTri" class="gtdd-vo__dau">
+        <UButton v-if="hep" :icon="bieuTuong('menu')" color="neutral" variant="ghost" square class="mr-auto size-10 justify-center"
+                 aria-label="Mở danh sách trang" @click="moThanhBen = true" />
         <ChonDiaBanWeb v-if="coODiaBan" />
         <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
                  @click="moTim = true">
@@ -252,4 +259,9 @@ function taiLai() {
 .gtdd-vo__dau { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-height: 28px; min-width: 0; }
 .gtdd-vo__trang--mo { margin-left: var(--gtdd-thanh-ben-rong); }
 .gtdd-vo__trang--quan-tri { margin-left: var(--gtdd-quan-tri-rong); }
+/* màn hẹp (man-hep.ts): không có dải thanh bên — vùng trang sát mép, đệm 16 px; hàng đầu cao 40 px (nút ☰) */
+@media (max-width: 859px) {
+  .gtdd-vo__trang:not(.gtdd-vo__trang--quan-tri) { margin-left: 0; padding-left: 1rem; padding-right: 1rem; }
+  .gtdd-vo__dau { min-height: 40px; gap: .5rem; }
+}
 </style>
