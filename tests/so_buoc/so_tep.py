@@ -310,30 +310,9 @@ def cay(goc, k=None):
     return out
 
 
-def _bo_trung_phut(ca, cb):
-    """Tên file giờ đến phút (<NGAY_GIO>): hai lượt chạy cùng phút thì lượt sau ghi đè còn một file, qua ranh phút thì ra hai — tùy lúc
-    chạy, không phải lệch hai bản. Bên nhiều file hơn chỉ giữ các file mới nhất (theo giờ sửa) cho bằng bên kia, đánh lại #2…"""
-    def nhom(c):
-        g = {}
-        for t, p in c.items():
-            g.setdefault(re.sub(r'#\d+$', '', t), []).append((t, p))
-        return g
-    ga, gb = nhom(ca), nhom(cb)
-    for ten in set(ga) & set(gb):
-        if '<NGAY_GIO>' not in ten or ten.endswith('/') or len(ga[ten]) == len(gb[ten]):
-            continue
-        c, ds, n = (ca, ga[ten], len(gb[ten])) if len(ga[ten]) > len(gb[ten]) else (cb, gb[ten], len(ga[ten]))
-        giu = sorted(sorted(ds, key=lambda x: x[1].stat().st_mtime_ns)[-n:], key=lambda x: str(x[1]))
-        for t, _ in ds:
-            del c[t]
-        for i, (_, p) in enumerate(giu):
-            c[ten if i == 0 else f'{ten}#{i + 1}'] = p
-    return ca, cb
-
-
 def so_cay(a, b, ka=None, kb=None):
     """Hai cây thư mục → ([Lech], số file đã so)."""
-    ca, cb = _bo_trung_phut(*(cay(a, ka), cay(b, kb)))
+    ca, cb = cay(a, ka), cay(b, kb)
     out = [Lech('cây: thiếu', t, t, None) for t in ca if t not in cb] + [Lech('cây: thừa', t, None, t) for t in cb if t not in ca]
     chung = [t for t in ca if t in cb and not t.endswith('/')]
     for t in chung:
