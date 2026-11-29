@@ -139,7 +139,7 @@ pub(super) fn loi_thieu(cau: &str, thieu: Vec<String>) -> Loi {
 }
 
 /// `review.sach_sau`: bỏ ký tự điều khiển (openpyxl ILLEGAL_CHARACTERS_RE) ở mọi chuỗi giá trị — khóa giữ nguyên.
-fn sach_sau(v: &J) -> J {
+pub(super) fn sach_sau(v: &J) -> J {
     let sach = |s: &str| -> Box<str> {
         s.chars()
             .filter(|c| !matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}'))
@@ -202,7 +202,7 @@ pub(super) fn cot_j(r: &sqlx::postgres::PgRow, ten: &str) -> Kq<Option<J>> {
 
 /// Trường `dict | None`: đối tượng JSON → J (giữ thứ tự khóa như dict của Python); không gửi / null → None; kiểu khác → nhường (lỗi của
 /// pydantic với kiểu hợp `X | None`).
-fn dict_tuy(t: &Than, ten: &'static str) -> Kq<Option<J>> {
+pub(super) fn dict_tuy(t: &Than, ten: &'static str) -> Kq<Option<J>> {
     let Some(v) = t.tho_gt(ten) else { return Ok(None) };
     match v.get().trim_start().as_bytes().first() {
         Some(b'n') => Ok(None),
