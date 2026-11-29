@@ -491,7 +491,7 @@ const cauNho = computed(() => (coQuanTri.value ? 'Làm ở trang Quản trị, m
 const chuaCo = computed(() => {
   const t = tq.value
   if (!t || coTab.value) return null
-  if (t.phang) return { tieu_de: 'Dữ liệu bản đồ chưa chia bộ', mo_ta: `Còn ${t.phang.so_dgn} file .dgn, ${t.phang.so_to} tờ nằm phẳng (bố cục cũ) — cần chuyển vào bộ "${t.phang.ten_bo}" trước khi xem. ${cauNho.value}` }
+  if (t.phang) return { tieu_de: 'Dữ liệu bản đồ chưa chia bộ', mo_ta: `Còn ${t.phang.so_to} tờ chưa chia bộ — cần chuyển vào bộ "${t.phang.ten_bo}" trước khi xem. ${cauNho.value}` }
   if (!dsBo.value.length) return { tieu_de: 'Chưa có bộ bản đồ nào', mo_ta: `Địa bàn chưa có bộ bản đồ và file .dgn. ${cauNho.value}` }
   return { tieu_de: t.che_do === 'trung_tam' ? 'Chưa có tờ nào trên máy chủ trung tâm' : 'Chưa có tờ nào được đọc', mo_ta: `Các bộ bản đồ chưa có tờ đã đọc từ file .dgn. ${cauNho.value}` }
 })
