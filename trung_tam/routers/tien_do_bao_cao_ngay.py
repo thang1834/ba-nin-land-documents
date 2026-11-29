@@ -335,6 +335,7 @@ def _hen_dong_bo(nen, request, id_, phien=None):
     if not _co_drive(request.app):
         return
     if phien is not None and viec.nen_qua_hang():
+        _khoa(phien, id_)                       # (đã giữ thì giữ thêm một tầng) — máy làm việc xong lượt cũ chờ giao dịch này (lam_dong_bo)
         hen_dong_bo(phien, id_)
     else:
         nen.add_task(dong_bo_nen, request.app, id_)
@@ -365,16 +366,28 @@ def _drive_lam():
 
 def lam_dong_bo(nha_may, kho, viec_id, lan_nhan):
     """Làm việc LOAI_VIEC_SHEET đã nhận (máy làm việc của máy chủ, làn ngắn): dong_bo_nen như BackgroundTasks cũ (lỗi Drive chỉ ghi log —
-    lượt sau hay nút Mở trên Google Sheets đưa lại), rồi XÓA việc khỏi bảng; file đổi trong lúc đưa → xếp lượt mới. → 'xong'."""
+    lượt sau hay nút Mở trên Google Sheets đưa lại), rồi XÓA việc khỏi bảng; file đổi trong lúc đưa → xếp lượt mới. Giao dịch cuối lấy
+    khóa file của địa bàn (_khoa) TRƯỚC khi xóa việc và đọc lại sha256: yêu cầu đang ghi file (giữ _khoa, đã thấy việc này còn mở nên
+    không xếp) commit xong thì mới đọc — không bỏ sót bản của nó. Hỏng bất ngờ → báo lỗi, còn lượt thì về hàng. → 'xong' | 'loi'."""
     from types import SimpleNamespace
-    with nha_may() as p:
-        v = p.get(M.Viec, viec_id)
-        id_ = v.dia_ban_id if v is not None else None
-        sha = _sha_bcn(p, id_) if id_ is not None else None
-    app = SimpleNamespace(state=SimpleNamespace(engine=nha_may.kw['bind'], nha_may_phien=nha_may, kho_tep=kho, drive_kho=_drive_lam()))
-    if id_ is not None and _co_drive(app):
-        dong_bo_nen(app, id_)
+    try:
+        with nha_may() as p:
+            v = p.get(M.Viec, viec_id)
+            id_ = v.dia_ban_id if v is not None else None
+            sha = _sha_bcn(p, id_) if id_ is not None else None
+        app = SimpleNamespace(state=SimpleNamespace(engine=nha_may.kw['bind'], nha_may_phien=nha_may, kho_tep=kho,
+                                                    drive_kho=_drive_lam()))
+        if id_ is not None and _co_drive(app):
+            dong_bo_nen(app, id_)
+    except Exception:                           # noqa: BLE001 — lỗi không lường (CSDL, cấu hình…): việc không được treo ở "đang làm"
+        LOG.exception('lỗi khi đưa Báo cáo ngày lên Google Sheet, việc %s', viec_id)
+        with nha_may.begin() as p:
+            viec.bao_loi(p, None, viec_id, lan_nhan, 'Máy chủ gặp lỗi khi đưa Báo cáo ngày lên Google Sheet — báo quản trị viên.',
+                         thu_lai=True)
+        return 'loi'
     with nha_may.begin() as p:
+        if id_ is not None:
+            _khoa(p, id_)
         p.delete(viec.xong(p, None, viec_id, lan_nhan))
         p.flush()
         if id_ is not None and _co_drive(app) and _sha_bcn(p, id_) != sha:
