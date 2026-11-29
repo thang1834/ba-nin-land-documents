@@ -3,7 +3,7 @@
 // - kieu 'vung' (Khoanh vùng mã): kéo một khung — hoặc bấm hai góc — quanh số phát hành trên ảnh bìa → phát 'xong' [x0, y0, x1, y1];
 // - kieu 'goc' (Chỉnh 4 góc): bấm lần lượt góc trái trên, phải trên, phải dưới, trái dưới của tờ giấy (kéo được để chỉnh) → phát 'xong'
 //   [[x, y] × 4]. Ảnh truyền vào phải là ảnh CHƯA nắn (chỉ xoay); gocDau = góc đã nắn trước đó (vẽ lại để chỉnh tiếp).
-// Toạ độ 0–1 theo ảnh đang hiện; ảnh luôn co vừa khung (không phóng) để điểm bấm khớp đúng điểm ảnh. Esc = Thôi.
+// Toạ độ 0–1 theo ảnh đang hiện; ảnh luôn co vừa khung (không phóng) để điểm bấm khớp đúng điểm ảnh. Esc = Hủy.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import { useBatPhim } from '../../api/phim-trang'
@@ -125,7 +125,7 @@ function xong() {
     <div class="ca-thanh">
       <UIcon :name="bieuTuong(kieu === 'vung' ? 'crop_free' : 'crop')" class="shrink-0 text-[var(--gtdd-chu-phu)]" />
       <span class="min-w-0 flex-1" :class="{ 'text-orange-700': kieu === 'goc' && diem.length === 4 && !!loi }" role="status">{{ goiY }}</span>
-      <UButton label="Thôi" color="neutral" variant="outline" size="xs" :disabled="dang" title="Thôi (Esc)" @click="emit('thoi')" />
+      <UButton label="Hủy" color="neutral" variant="outline" size="xs" :disabled="dang" title="Hủy (Esc)" @click="emit('thoi')" />
       <UButton v-if="kieu === 'goc'" label="Chấm lại" color="neutral" variant="outline" size="xs" :disabled="dang || !diem.length" @click="chamLai" />
       <UButton :label="kieu === 'vung' ? NHAN_DOC : NHAN_NAN" color="primary" size="xs" :disabled="!duoc" :loading="dang" @click="xong" />
     </div>

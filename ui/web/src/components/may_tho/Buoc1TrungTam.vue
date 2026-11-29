@@ -238,7 +238,7 @@ const xep = useHanhDong(async () => {
   try {
     const r = await xepBuoc1(props.diaBanId, thamSo(), daThay)
     canhBaoChay.value = ''
-    thongBao(r.daCo ? `${moTa(r.viec)} đang chạy rồi — theo dõi Log bên dưới` : `Máy chủ bắt đầu chạy ${moTa(r.viec)}`, r.daCo ? 'info' : 'success')
+    thongBao(r.daCo ? `${moTa(r.viec)} đang chạy rồi — theo dõi Nhật ký bên dưới` : `Máy chủ bắt đầu chạy ${moTa(r.viec)}`, r.daCo ? 'info' : 'success')
     if (tdpMoi.value) {                              // tổ mới: chạy xong thì ô Tổ dân phố có tổ này — chọn sẵn nó
       tdpTheo.value = tdpMoi.value.ten.trim()
       tdpMoi.value = null
@@ -344,7 +344,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
         <OTruong nhan="Mã phiên" :goi-y="HELP_DOT_MOI" class="w-72">
           <UInput v-model="dotMoi" class="w-full" />
         </OTruong>
-        <UButton label="Bỏ" color="neutral" variant="ghost" @click="tdpMoi = null" />
+        <UButton label="Hủy" color="neutral" variant="ghost" @click="tdpMoi = null" />
       </template>
       <UButton v-else-if="phanLoai" :label="NUT_THEM_TDP" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" @click="moTdpMoi" />
     </div>
@@ -466,7 +466,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
 
     <!-- log: nhật ký lần chạy Bước 1 gần nhất -->
     <UCollapsible v-model:open="moLog">
-      <UButton label="Log" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
+      <UButton label="Nhật ký" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
       <template #content>
         <div class="flex flex-col gap-2 pt-2">
           <UAlert v-if="loiNk" color="error" variant="subtle" :description="loiNk" />

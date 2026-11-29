@@ -462,7 +462,7 @@ onBeforeUnmount(() => {
           <UInput v-model="oMa" placeholder="Ví dụ: AA 00305474" size="lg" class="flex-1" autofocus
                   :ui="{ base: 'uppercase' }" autocapitalize="characters" />
           <UButton type="submit" label="Lưu" size="lg" :loading="dang === 'ma'" />
-          <UButton label="Thôi" color="neutral" variant="ghost" size="lg" @click="suaMa = false" />
+          <UButton label="Hủy" color="neutral" variant="ghost" size="lg" @click="suaMa = false" />
         </form>
         <div v-else class="mt-1 flex items-center gap-2">
           <b class="min-w-0 flex-1 truncate text-lg" :class="{ 'text-[var(--ui-text-muted)]': !hs.ma }">{{ maHien(hs) }}</b>
@@ -523,7 +523,7 @@ onBeforeUnmount(() => {
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
-          <UButton label="Thôi" color="neutral" variant="ghost" @click="hoiHuy = false" />
+          <UButton label="Không hủy" color="neutral" variant="ghost" @click="hoiHuy = false" />
           <UButton label="Hủy hồ sơ" color="error" :loading="dang === 'huy'" @click="huy" />
         </div>
       </template>

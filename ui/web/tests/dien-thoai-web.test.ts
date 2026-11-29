@@ -214,7 +214,7 @@ describe('mục Hồ sơ', () => {
     await w.find('form input').setValue('AB 22222222')
     await w.find('form').trigger('submit')
     await flushPromises()
-    await nut(w, 'Thôi')!.trigger('click')
+    await nut(w, 'Hủy')!.trigger('click')
     await flushPromises()
     expect(w.text()).toContain('AB 11111111')
     w.unmount()
