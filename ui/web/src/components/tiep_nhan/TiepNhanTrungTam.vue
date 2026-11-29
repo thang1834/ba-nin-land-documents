@@ -30,6 +30,7 @@ import { hangCua, idHang, KHONG_TYPEAHEAD, khoaDs, mucGiu, UI_DS_COT, veHang } f
 import { luaChonNguoiLam, MOI_NGUOI, thamNguoiLam } from '../nhap_don/don-tt'
 import type { Diem } from './cham-anh'
 import ChamAnh from './ChamAnh.vue'
+import LichSuHoSo from './LichSuHoSo.vue'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
   cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, docTripodTt, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
@@ -55,6 +56,7 @@ const dangTai = ref(false)
 const ketQua = ref<KetQuaChuyen | null>(null)
 const hoi = ref<'' | 'huy' | 'xoa_trang' | 'chuyen' | 'thu_hoi' | 'don_anh'>('')
 const ghep = ref<MaGhep | null>(null)
+const moLichSu = ref(false)                            // khung Lịch sử + Hoàn tác của hồ sơ đang chọn (CN-11, LichSuHoSo.vue)
 const conGiay = ref(0)
 const ketNoi = ref(true)
 const anh = ref<Record<string, string>>({})             // `${trang}:${xoay}` → URL blob
@@ -740,6 +742,9 @@ const nhanTrang = computed(() => {
                        :disabled="dangGhi || !!ct.chuyen?.don_anh || ct.xoa_duoc === false" @click="hoi = 'thu_hoi'" />
             </UTooltip>
           </template>
+          <UTooltip v-if="ct" text="Lịch sử · Hoàn tác">
+            <UButton :icon="bieuTuong('lich_su')" aria-label="Lịch sử" color="neutral" variant="ghost" @click="moLichSu = true" />
+          </UTooltip>
           <UTooltip text="Ghép điện thoại">
             <UButton :icon="bieuTuong('smartphone')" aria-label="Ghép điện thoại" color="neutral" variant="ghost" @click="moGhep" />
           </UTooltip>
@@ -871,6 +876,8 @@ const nhanTrang = computed(() => {
         </div>
       </template>
     </UModal>
+
+    <LichSuHoSo v-model:open="moLichSu" :ho-so="ct" @da-hoan-tac="nap" />
   </div>
 </template>
 
