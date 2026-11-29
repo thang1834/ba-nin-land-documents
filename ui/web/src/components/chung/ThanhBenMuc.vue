@@ -1,0 +1,61 @@
+<script setup lang="ts">
+// Phần mở của thanh bên (ThanhBen.vue): logo → danh sách trang theo nhóm → vạch → dòng việc + nhắc Đọc bản đồ xong → Gmail + Đăng
+// xuất. Màn rộng nằm trong dải thanh bên (co-logo); màn hẹp (UX-6, 29/11/2026 — man-hep.ts) nằm trong ngăn trượt, logo ở tiêu đề
+// ngăn, mục trang cao 40 px cho dễ chạm (cham) và bấm một mục thì phát `chon` để ngăn đóng lại (kể cả bấm trang đang mở).
+import type { Trang } from '../../api/trang-thai'
+import type { NhacMuc } from '../../api/viec-ton'
+import { bieuTuong } from '../../bieu-tuong'
+import HuyHieuMuc from './HuyHieuMuc.vue'
+import NhacDocBanDo from './NhacDocBanDo.vue'
+import TaiKhoanWeb from './TaiKhoanWeb.vue'
+
+defineProps<{ nhom: { ten: string; trang: Trang[] }[]; nhac: Record<string, NhacMuc | null>; motTrang: boolean
+  dongViec: { muc: string; cau: string } | null; coLogo?: boolean; cham?: boolean }>()
+const emit = defineEmits<{ chon: [] }>()
+// logo tương đối theo <base href> (public/favicon.svg): đúng cả ở '/' lẫn '/lam-viec/'; viết qua biến để trình dịch không coi là import
+const LOGO = 'favicon.svg'
+</script>
+
+<template>
+  <div class="gtdd-tb__noi-dung" :class="{ 'gtdd-tb__noi-dung--cham': cham }">
+    <div v-if="coLogo" class="gtdd-tb__logo">
+      <img :src="LOGO" alt="" width="24" height="24">
+      <span>Bá Nin</span>
+    </div>
+    <nav v-if="!motTrang">
+      <div v-for="n in nhom" :key="n.ten">
+        <div class="gtdd-tb__nhom">{{ n.ten }}</div>
+        <RouterLink v-for="t in n.trang" :key="t.ma" :to="t.duong_dan" class="gtdd-tb__muc" exact-active-class="dang-mo" @click="emit('chon')">
+          <UIcon :name="bieuTuong(t.bieu_tuong)" class="size-[18px]" />
+          <span>{{ t.tieu_de }}</span>
+          <HuyHieuMuc roi :nhac="nhac[t.ma]" />
+        </RouterLink>
+      </div>
+    </nav>
+    <USeparator v-if="!motTrang" class="my-2" :ui="{ border: 'border-[var(--gtdd-thanh-ben-vien)]' }" />
+
+    <div v-if="dongViec" class="mt-3 text-sm" :class="dongViec.muc === 'chay' ? 'gtdd-tb__chay' : 'text-[var(--gtdd-chu-phu)]'">
+      {{ dongViec.cau }}
+    </div>
+    <NhacDocBanDo class="mt-2" />
+    <TaiKhoanWeb class="mt-3" />
+  </div>
+</template>
+
+<style scoped>
+.gtdd-tb__noi-dung { padding: 12px 12px 16px; }
+.gtdd-tb__noi-dung--cham { padding: 0; }
+.gtdd-tb__logo { display: flex; align-items: center; gap: 8px; padding: 0 10px 4px; font-size: 16px; font-weight: 600;
+  letter-spacing: -0.02em; color: var(--gtdd-chu); }
+.gtdd-tb__nhom { color: var(--gtdd-chu-phu); font-size: 12px; font-weight: 500; padding: 8px 10px 2px; }
+.gtdd-tb__nhom:first-child { padding-right: 40px; }
+.gtdd-tb__muc { display: flex; align-items: center; gap: 10px; padding: 3px 10px; min-height: 34px; margin-top: 1px; border-radius: 8px;
+  font-size: 14px; color: var(--gtdd-chu); }
+.gtdd-tb__noi-dung--cham .gtdd-tb__muc { min-height: 40px; }
+.gtdd-tb__muc :deep(svg) { color: var(--gtdd-bieu-tuong); }
+.gtdd-tb__muc:hover { background: var(--gtdd-muc-re); }
+.gtdd-tb__muc.dang-mo { background: var(--gtdd-muc-mo); font-weight: 500; }
+.gtdd-tb__muc.dang-mo :deep(svg) { color: var(--gtdd-chu); }
+.gtdd-tb__chay { background: #fef9c3; border-radius: 8px; padding: 6px 10px; }
+@media (pointer: coarse) { .gtdd-tb__muc { min-height: 40px; } }
+</style>
