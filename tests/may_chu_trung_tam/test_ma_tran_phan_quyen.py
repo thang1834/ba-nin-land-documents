@@ -393,6 +393,8 @@ BANG = {
     'GET /api/v1/nhat-ky/loc': QT(),
     'GET /api/v1/nhat-ky/xuat': QT(),
     'GET /api/v1/nhat-ky/{id_}/chi-tiet': QT(),
+    'GET /api/v1/quan-tri/so-do': QT(),                                    # số đo máy chủ (PC-1, routers/so_do.py)
+    'GET /api/v1/quan-tri/truy-van-cham': QT(),
     'GET /api/v1/goi-ma/{loai}': CHUNG('gói mã của thư mục Bá Nin cho app đã đăng nhập — {loai} là loại gói, không phải id đối tượng'),
     'GET /api/v1/goi-ma/{loai}/tep/{ten}': CHUNG('gói mã của thư mục Bá Nin cho app đã đăng nhập — {loai} là loại gói, không phải id đối tượng'),
     'GET /api/v1/tho/ban-rust': THO(),
