@@ -44,6 +44,7 @@ mod so_theo_doi;
 mod than;
 mod tho;
 mod tho_buoc_1;
+mod tho_ocr;
 mod tho_xep;
 mod tien_do_moc;
 mod tiep_nhan;
@@ -250,6 +251,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/quan-tri/may-tho", tho::cap_khoa),
     // xếp việc máy thợ không cần quy tắc Bước 4 / Bước 1 (tuyen_ghi/tho_xep.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/day-len", tho_xep::day_len),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ocr", tho_ocr::xep_ocr),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ocr/tao-lai", tho_xep::tao_lai),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-do/doc", tho_xep::doc_ban_do),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/doi-ten/doc", tho_xep::doi_ten_doc),

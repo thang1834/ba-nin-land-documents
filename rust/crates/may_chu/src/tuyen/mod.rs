@@ -15,7 +15,7 @@ mod nguoi;
 mod nhap;
 mod nhap_don_mac_dinh;
 pub(crate) mod nhat_ky;
-mod ocr;
+pub(crate) mod ocr;
 mod quan_tri;
 mod quan_tri_thon;
 mod ra_soat;

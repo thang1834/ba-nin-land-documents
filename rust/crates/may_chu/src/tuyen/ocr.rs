@@ -7,12 +7,13 @@
 //! không phải dict.
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
-use cau_hinh::nguon::{ke_hoach_ghep_anh, la_anh, phan_tich_nguon, ten_dich};
+use cau_hinh::nguon::{BanOcr, ddk_da_ocr, ddk_tu_tep, don_vi_tu_nguon, nguon_don_vi};
 use cau_hinh::tep::TuDien;
 use hyper::StatusCode;
 use loi::chu::{loi_don_vi, ten_don_vi};
-use loi::ma::{MA_TAM_TIEN_TO, khoa_ma_ho_so, la_ma_ddk, ten_thu_muc_ho_so};
+use loi::ma::khoa_ma_ho_so;
 use loi::py::casefold;
 use serde::Serialize;
 use sqlx::{PgConnection, Row};
@@ -32,14 +33,8 @@ fn sai(cau: &str, truong: &str) -> Loi {
     )
 }
 
-/// Một hồ sơ đã OCR của địa bàn (may_tho._da_ocr_cua): phiên + tên các PDF.
-struct DaOcr {
-    phien: String,
-    pdf: Vec<String>,
-}
-
-/// may_tho._da_ocr_cua(cac_ma) → {khoa_ma_ho_so: [hồ sơ theo (phiên, mã)]}.
-async fn da_ocr_cua(kn: &mut PgConnection, db: i64, cac_ma: &[String]) -> Kq<HashMap<String, Vec<DaOcr>>> {
+/// may_tho._da_ocr_cua(cac_ma) → {khoa_ma_ho_so: [hồ sơ theo (phiên, mã)]} như `ho_so_da_ocr`: phiên, thư mục (= mã), PDF (tên, số byte).
+async fn da_ocr_cua(kn: &mut PgConnection, db: i64, cac_ma: &[String]) -> Kq<TuDien<Vec<BanOcr>>> {
     let can: HashSet<String> = cac_ma.iter().map(|m| khoa_ma_ho_so(m)).collect();
     let mut hs: Vec<(i64, String, String)> = sqlx::query_as::<_, (i64, String, String)>(
         "SELECT h.id, h.ma, p.ma FROM ho_so h JOIN phien_ocr p ON p.id = h.phien_ocr_id WHERE p.dia_ban_id = $1",
@@ -50,28 +45,35 @@ async fn da_ocr_cua(kn: &mut PgConnection, db: i64, cac_ma: &[String]) -> Kq<Has
     .into_iter()
     .filter(|(_, ma, _)| can.contains(&khoa_ma_ho_so(ma)))
     .collect();
-    let mut pdf: HashMap<i64, Vec<String>> = HashMap::new();
+    let mut pdf: HashMap<i64, Vec<(String, u64)>> = HashMap::new();
     if !hs.is_empty() {
         let ids: Vec<i64> = hs.iter().map(|x| x.0).collect();
-        for (i, ten) in sqlx::query_as::<_, (i64, String)>(
-            "SELECT ht.ho_so_id, ht.ten FROM ho_so_tep ht JOIN tep t ON t.id = ht.tep_id WHERE ht.ho_so_id = ANY($1)",
+        for (i, ten, co) in sqlx::query_as::<_, (i64, String, i64)>(
+            "SELECT ht.ho_so_id, ht.ten, t.co FROM ho_so_tep ht JOIN tep t ON t.id = ht.tep_id WHERE ht.ho_so_id = ANY($1)",
         )
         .bind(&ids)
         .fetch_all(&mut *kn)
         .await?
         {
             if ten.to_lowercase().ends_with(".pdf") {
-                pdf.entry(i).or_default().push(ten);
+                pdf.entry(i).or_default().push((ten, u64::try_from(co).unwrap_or_default()));
             }
         }
     }
     hs.sort_by(|a, b| (&a.2, &a.1).cmp(&(&b.2, &b.1)));
-    let mut ra: HashMap<String, Vec<DaOcr>> = HashMap::new();
+    let mut ra: TuDien<Vec<BanOcr>> = TuDien::default();
     for (i, ma, phien) in hs {
-        ra.entry(khoa_ma_ho_so(&ma)).or_default().push(DaOcr {
-            phien,
+        let ban = BanOcr {
+            json: vec![format!("{ma}.json")],
             pdf: pdf.remove(&i).unwrap_or_default(),
-        });
+            thu_muc: ma.clone(),
+            phien,
+        };
+        let k = khoa_ma_ho_so(&ma);
+        match ra.sua(&k) {
+            Some(ds) => ds.push(ban),
+            None => ra.dat(&k, vec![ban]),
+        }
     }
     Ok(ra)
 }
@@ -96,7 +98,7 @@ struct DaLamRa {
 }
 
 #[derive(Serialize)]
-struct Gcn {
+pub(crate) struct Gcn {
     loai: &'static str,
     don_vi: String,
     phien: String,
@@ -104,7 +106,7 @@ struct Gcn {
     co_the_ep: bool,
     da_lam: DaLamRa,
     #[serde(skip_serializing_if = "Option::is_none")]
-    ma_ocr_lai: Option<Vec<String>>,
+    pub(crate) ma_ocr_lai: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     ma_pdf_moi: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -114,7 +116,7 @@ struct Gcn {
 }
 
 #[derive(Serialize)]
-struct Ddk {
+pub(crate) struct Ddk {
     loai: &'static str,
     don_vi: String,
     phien: String,
@@ -166,6 +168,38 @@ pub async fn tinh_trang(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         "ddk" => "ddk",
         _ => return Err(sai("Loại phải là gcn hoặc ddk.", "loai")),
     };
+    let ma_xa = db.try_get::<Option<String>, _>("ma_xa")?.unwrap_or_default();
+    let tt = tinh(&mut kn, id, &ma_xa, &don_vi, loai, ghi_de, ke_ca_da_lam, &ocr_lai).await?;
+    match &tt.ra {
+        Ra::Gcn(g) => kn.tra(g).await,
+        Ra::Ddk(d) => kn.tra(d).await,
+    }
+}
+
+/// Trả lời của tinh_trang_ocr theo loại hồ sơ.
+pub(crate) enum Ra {
+    Gcn(Gcn),
+    Ddk(Ddk),
+}
+
+/// may_tho.tinh_trang_ocr(…, kem_lam=True): trả lời + [mã hồ sơ lần này OCR] (ô Chờ OCR; gcn có hồ sơ).
+pub(crate) struct TinhTrang {
+    pub ra: Ra,
+    pub lam: Vec<String>,
+}
+
+/// may_tho.tinh_trang_ocr — tên đơn vị sai → 422; dùng chung cho tuyến đọc và xếp việc OCR (tuyen_ghi/tho_ocr.rs).
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn tinh(
+    kn: &mut PgConnection,
+    id: i64,
+    ma_xa: &str,
+    don_vi: &str,
+    loai: &'static str,
+    ghi_de: bool,
+    ke_ca_da_lam: bool,
+    ocr_lai: &[String],
+) -> Kq<TinhTrang> {
     // may_tho.tinh_trang_ocr
     let don_vi: String = don_vi.chars().take(200).collect();
     let l = loi_don_vi(&don_vi);
@@ -197,70 +231,41 @@ pub async fn tinh_trang(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     .await?;
     let co_ket_qua = po.as_ref().map(|r| r.try_get::<bool, _>("co_kq")).transpose()?.unwrap_or(false);
     if loai == "ddk" {
-        let ma_xa = db.try_get::<Option<String>, _>("ma_xa")?.unwrap_or_default();
-        let ra = ddk(&mut kn, id, don_vi, ma_phien, ma_xa, &files, co_ket_qua, ghi_de).await?;
-        return kn.tra(&ra).await;
+        let ra = ddk(kn, id, don_vi, ma_phien, ma_xa.to_string(), &files, co_ket_qua, ghi_de).await?;
+        return Ok(TinhTrang {
+            ra: Ra::Ddk(ra),
+            lam: Vec::new(),
+        });
     }
-    // config.tinh_trang_don_vi_tu_tep
-    let mut n = phan_tich_nguon(&files);
-    for g in ke_hoach_ghep_anh(&files).0 {
-        let pdf = format!("{}/{} - {}.pdf", g.thu_muc, ten_thu_muc_ho_so(&g.ma), g.loai);
-        let pdf = pdf.trim_start_matches('/').to_string();
-        if n.ho_so.lay(&g.ma).is_none_or(|ds| !ds.contains(&pdf)) {
-            n.ho_so.them(&g.ma, pdf);
-        }
-    }
-    let ho_so = n.ho_so;
-    let ma_hs = ho_so.khoa();
+    // config.tinh_trang_don_vi_tu_tep (phần tính chung với bản đọc đĩa: cau_hinh::nguon)
+    let (n, anh) = nguon_don_vi(&files);
+    let ma_hs = n.ho_so.khoa();
     let da = if ma_hs.is_empty() {
-        HashMap::new()
+        TuDien::default()
     } else {
-        da_ocr_cua(&mut kn, id, &ma_hs).await?
+        da_ocr_cua(kn, id, &ma_hs).await?
     };
-    let da_ocr: Vec<(String, Vec<String>)> = ma_hs
-        .iter()
-        .filter_map(|ma| {
-            da.get(&khoa_ma_ho_so(ma))
-                .map(|x| (ma.clone(), x.iter().map(|d| d.phien.clone()).collect()))
-        })
-        .collect();
-    let o_phien = |ps: &Vec<String>| ps.contains(&ma_phien);
-    let cx: HashSet<String> = if da_ocr.iter().any(|(_, ps)| o_phien(ps)) {
-        // (tk if isinstance(tk, dict) else {}).get('ho_so_chua_xong') or {}
-        let tk = match &po {
-            Some(r) => J::cot(json(r, "tong_ket")?)?,
-            None => J::Trong,
-        };
+    let tk = match &po {
+        Some(r) => J::cot(json(r, "tong_ket")?)?,
+        None => J::Trong,
+    };
+    let tt = don_vi_tu_nguon(don_vi, ma_phien.clone(), PathBuf::new(), n, anh, &da, || {
+        // (tk if isinstance(tk, dict) else {}).get('ho_so_chua_xong') or {} — chỉ cần khóa (đếm hồ sơ)
         match tk.lay("ho_so_chua_xong") {
-            v if !v.dung() => HashSet::new(),
-            J::Dict(d) => d.iter().map(|(m, _)| khoa_ma_ho_so(m)).collect(),
-            _ => return Err(Loi::Nhuong("tong_ket.ho_so_chua_xong không phải dict")),
+            v if !v.dung() => Ok(HashMap::new()),
+            J::Dict(d) => Ok(d.iter().map(|(m, _)| (khoa_ma_ho_so(m), cau_hinh::json::J::Rong)).collect()),
+            _ => Err(Loi::Nhuong("tong_ket.ho_so_chua_xong không phải dict")),
         }
-    } else {
-        HashSet::new()
-    };
-    let chua_xong: Vec<&String> = da_ocr
-        .iter()
-        .filter(|(m, ps)| o_phien(ps) && cx.contains(&khoa_ma_ho_so(m)))
-        .map(|(m, _)| m)
-        .collect();
-    let mut thay: Vec<String> = Vec::new();
-    for (ma, _) in &da_ocr {
-        let ban: HashSet<String> = da[&khoa_ma_ho_so(ma)].iter().flat_map(|x| &x.pdf).map(|t| casefold(t)).collect();
-        if ban.is_empty() || chua_xong.contains(&ma) {
-            continue;
-        }
-        if ho_so
-            .lay(ma)
-            .into_iter()
-            .flatten()
-            .any(|rel| !ban.contains(&casefold(&ten_dich(rel))))
-        {
-            thay.push(ma.clone());
-        }
-    }
-    let chua_ocr: Vec<&String> = ma_hs.iter().filter(|m| !da_ocr.iter().any(|(x, _)| x == *m)).collect();
+    })?;
+    let ho_so = &tt.nguon.ho_so;
+    let da_ocr = tt.da_ocr.cac();
+    let chua_xong: Vec<&String> = tt.chua_xong.iter().map(|(m, _)| m).collect();
+    let la_chua_xong: HashSet<&String> = chua_xong.iter().copied().collect();
+    let thay: Vec<String> = tt.thay.khoa();
+    let chua_ocr: Vec<&String> = tt.chua_ocr.iter().collect();
+    let o_phien = |ps: &Vec<String>| ps.contains(&ma_phien);
     let co_ep = !da_ocr.is_empty() || co_ket_qua;
+    let don_vi = tt.don_vi.clone();
     let ng: Option<String> = sqlx::query_scalar("SELECT ten FROM da_lam_nguon WHERE dia_ban_id = $1")
         .bind(id)
         .fetch_optional(&mut *kn)
@@ -281,12 +286,13 @@ pub async fn tinh_trang(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         o_so: None,
         cau: None,
     };
+    let mut lam_ra = Vec::new();
     if !ho_so.rong() {
         // commands.tom_tat_don_vi(tt, ma_phien, ghi_de and co_ep, None if ke_ca_da_lam else dl, ocr_lai)
         let ep = ghi_de && co_ep;
         let lai_duoc: Vec<String> = da_ocr
             .iter()
-            .filter(|(m, ps)| o_phien(ps) && !chua_xong.contains(&m))
+            .filter(|(m, ps)| o_phien(ps) && !la_chua_xong.contains(m))
             .map(|(m, _)| m.clone())
             .collect();
         let mut lam: Vec<String> = if ep {
@@ -311,14 +317,15 @@ pub async fn tinh_trang(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         };
         // da_lam.chia_theo_ma(dl, lam): mã (giữ thứ tự, gặp lại thì một) có trong danh sách đã làm
         let mut da_lam4: Vec<String> = Vec::new();
+        let mut bo: HashSet<String> = HashSet::new();
         if let Some(k) = &khoa_dl {
             for m in &lam {
-                if k.contains(&cau_hinh::da_lam::khoa_ma(m)) && !da_lam4.contains(m) {
+                if k.contains(&cau_hinh::da_lam::khoa_ma(m)) && bo.insert(m.clone()) {
                     da_lam4.push(m.clone());
                 }
             }
         }
-        lam.retain(|m| !da_lam4.contains(m));
+        lam.retain(|m| !bo.contains(m));
         let muon: HashSet<String> = ocr_lai
             .iter()
             .map(|s| loi::py::cat(s))
@@ -354,8 +361,8 @@ pub async fn tinh_trang(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         o_so.push(o("Chờ OCR", lam.len(), None));
         // commands.cau_don_vi(tt, ep, da_lam4, chon)
         let (nn, m, lai) = (ho_so.cac().len(), da_ocr.len(), chon.len());
-        let k = chua_ocr.iter().filter(|x| !da_lam4.contains(x)).count();
-        let c = chua_xong.iter().filter(|x| !da_lam4.contains(x)).count();
+        let k = chua_ocr.iter().filter(|x| !bo.contains(**x)).count();
+        let c = chua_xong.iter().filter(|x| !bo.contains(**x)).count();
         let duoi = if da_lam4.is_empty() {
             String::new()
         } else {
@@ -385,12 +392,16 @@ pub async fn tinh_trang(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         } else {
             format!("Đơn vị có {nn} hồ sơ, {m} đã OCR — lần này OCR {k} hồ sơ chưa OCR{chon_cau}{duoi}")
         };
+        lam_ra = lam;
         ra.ma_ocr_lai = Some(xep_casefold(lai_duoc));
         ra.ma_pdf_moi = Some(xep_casefold(thay));
         ra.o_so = Some(o_so);
         ra.cau = Some(cau + ".");
     }
-    kn.tra(&ra).await
+    Ok(TinhTrang {
+        ra: Ra::Gcn(ra),
+        lam: lam_ra,
+    })
 }
 
 /// Nhánh đơn ĐKĐĐ: config.tinh_trang_ddk_tu_tep + commands.tom_tat_ddk.
@@ -405,51 +416,20 @@ async fn ddk(
     co_ket_qua: bool,
     ghi_de: bool,
 ) -> Kq<Ddk> {
-    use cau_hinh::nguon::{THU_MUC_ANH_DA_GHEP, THU_MUC_BO_QUA};
+    // config.tinh_trang_ddk_tu_tep (phần tính chung với bản đọc đĩa: cau_hinh::nguon)
     let thu_muc = format!("dau_vao/bieu_mau_da_ky/{don_vi}");
-    let mut roi: Vec<String> = Vec::new();
-    let mut dem: TuDien<usize> = TuDien::default();
-    for rel in files {
-        let rel = rel.replace('\\', "/");
-        let mut phan = rel.split('/');
-        let dau = phan.next().unwrap_or_default();
-        let con: Vec<&str> = phan.collect();
-        let Some(cuoi) = con.last() else {
-            if !dau.starts_with('.') && !dau.starts_with("~$") {
-                roi.push(dau.to_string());
-            }
-            continue;
-        };
-        if dau.starts_with(['_', '.']) {
-            continue;
-        }
-        let tinh = !cuoi.starts_with('.')
-            && !cuoi.starts_with("~$")
-            && !con.iter().any(|c| matches!(*c, "_goc" | THU_MUC_ANH_DA_GHEP | THU_MUC_BO_QUA))
-            && (cuoi.to_lowercase().ends_with(".pdf") || la_anh(cuoi));
-        match dem.sua(dau) {
-            Some(x) => *x += usize::from(tinh),
-            None => dem.dat(dau, usize::from(tinh)),
-        }
+    let (mut tt, co_ma) = ddk_tu_tep(don_vi, ma_phien, PathBuf::new(), &ma_xa, files, &[]);
+    if !co_ma.is_empty() {
+        let da = da_ocr_cua(kn, id, &co_ma).await?;
+        ddk_da_ocr(&mut tt, co_ma, &da);
     }
-    let ho_so: Vec<&String> = dem.cac().iter().filter(|(_, n)| *n > 0).map(|(t, _)| t).collect();
-    let co_ma: Vec<String> = ho_so
-        .iter()
-        .filter(|t| la_ma_ddk(t) || t.starts_with(MA_TAM_TIEN_TO))
-        .map(|t| (*t).clone())
-        .collect();
-    let da = if co_ma.is_empty() {
-        HashMap::new()
-    } else {
-        da_ocr_cua(kn, id, &co_ma).await?
-    };
-    let so_da_ocr = co_ma.iter().filter(|t| da.contains_key(&khoa_ma_ho_so(t))).count();
-    let chua_ocr = ho_so.len() - so_da_ocr;
+    let (ho_so, so_da_ocr, chua_ocr) = (tt.ho_so.cac(), tt.da_ocr.cac().len(), tt.chua_ocr.len());
+    let roi = tt.roi;
     let co_ep = so_da_ocr > 0 || co_ket_qua;
     let mut ra = Ddk {
         loai: "ddk",
-        don_vi,
-        phien: ma_phien,
+        don_vi: tt.don_vi.clone(),
+        phien: tt.phien.clone(),
         co_ho_so: !ho_so.is_empty(),
         co_the_ep: co_ep,
         ma_xa,
