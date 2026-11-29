@@ -149,25 +149,9 @@ pub(crate) async fn goi_ho_so(kn: &mut PgConnection, kho: &Path, co_drive: bool,
     Ok((format!("{goc_ten}.zip"), GoiZip::moi(muc, Some(bc.luc.clone()))?))
 }
 
-/// bao_mat.ip_that như bản Python thấy sau cửa: kết nối từ chính máy (Caddy) → phần tử cuối X-Forwarded-For (cửa giữ nguyên), không có
-/// thì 127.0.0.1 (địa chỉ cửa gọi Python); từ máy khác → IP đó (cửa đặt X-Forwarded-For).
+/// bao_mat.ip_that như bản Python thấy sau cửa (tuyen_ghi/dang_nhap_vao.rs::ip_that).
 pub(super) fn ip_that(yc: &YeuCau<'_>) -> Kq<String> {
-    let ip = yc.dau.extensions.get::<TuIp>().map(|TuIp(ip)| ip.to_canonical());
-    match ip {
-        Some(ip) if !ip.is_loopback() => Ok(ip.to_string()),
-        _ => {
-            let xff = match yc.dau.headers.get("x-forwarded-for") {
-                None => "",
-                Some(v) => v.to_str().map_err(|_| Loi::Nhuong("X-Forwarded-For không phải ASCII"))?,
-            };
-            let cuoi = loi::py::cat(xff.rsplit(',').next().unwrap_or_default());
-            Ok(if cuoi.is_empty() {
-                "127.0.0.1".to_string()
-            } else {
-                cuoi.to_string()
-            })
-        }
-    }
+    crate::tuyen_ghi::ip_that(yc.dau)
 }
 
 /// Dòng nhật ký `tai_zip` của một lượt tải: đối tượng, người, các khóa khớp thêm (`khop` của ve_tai.luot_moi) và `sau` (thêm tu_byte, ip).
