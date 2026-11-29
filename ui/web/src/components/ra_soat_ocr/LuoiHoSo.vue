@@ -737,7 +737,7 @@ const mucDong = (d: DongBang) => {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-luoi th.rs-stt, .rs-luoi th.rs-id { z-index: 6; color: inherit; line-height: 1.2; }
 .rs-luoi td > input { display: block; width: 100%; height: 31px; padding: 0 5px; border: 0; outline: 0; background: transparent; font: inherit; }
-.rs-luoi .rs-chu { display: block; padding: 0 5px; line-height: 31px; color: #6b7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-luoi .rs-chu { display: block; padding: 0 5px; line-height: 31px; color: var(--gtdd-chu-phu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-luoi td.rs-khoa { background: #f7f7f7; }
 .rs-luoi td.rs-da-sua { background: #fef3c7; }
 .rs-luoi td.rs-canh { background: #ffedd5; box-shadow: inset 0 0 0 1px #f97316; }

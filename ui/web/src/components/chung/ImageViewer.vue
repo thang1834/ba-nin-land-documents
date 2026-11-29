@@ -355,7 +355,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
       <UTooltip v-if="kieuXoay !== 'tat'" text="Xoay 90°" :kbds="['R']" v-bind="GOI_Y">
         <UButton size="xs" color="neutral" variant="solid" aria-label="Xoay 90°" @click="bam('rot')">⟳</UButton>
       </UTooltip>
-      <UTooltip v-if="coVanBan" :text="theoO ? 'Theo ô: đang bật — bấm một ô của form / bảng thì ảnh tới chỗ ghi ô đó. Bấm để tắt.' : 'Theo ô: đang tắt — bấm để bật'"
+      <UTooltip v-if="coVanBan" :text="theoO ? 'Theo ô: đang bật — bấm một ô thì ảnh tới chỗ ghi ô đó. Bấm để tắt.' : 'Theo ô: đang tắt — bấm để bật'"
                 v-bind="GOI_Y">
         <UButton :class="{ on: theoO }" size="xs" color="neutral" variant="solid" :aria-label="theoO ? 'Theo ô: đang bật' : 'Theo ô: đang tắt'"
                  @click="bam('theo')">📍</UButton>
@@ -435,10 +435,10 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .van-ban mark { background: #fde68a; color: #111; }
 /* bảng Văn bản gọn: mỗi thông tin một dòng, bấm là chép */
 .vb-gon { white-space: normal; overscroll-behavior: contain; padding: 6px 6px 16px; font: 14px/1.35 system-ui, "Segoe UI", sans-serif; color: #111827; }
-.vb-dau { font-size: 12px; color: #6b7280; padding: 2px 6px 6px; }
+.vb-dau { font-size: 12px; color: var(--gtdd-chu-phu); padding: 2px 6px 6px; }
 .vb-dong { display: flex; gap: 8px; align-items: baseline; padding: 5px 6px; border-bottom: 1px solid #e5e7eb; border-radius: 4px; cursor: pointer; }
 .vb-dong:hover, .vb-o:hover { background: #dbeafe; }
-.vb-nhan { flex: 0 0 auto; max-width: 46%; font-size: 12px; color: #6b7280; }
+.vb-nhan { flex: 0 0 auto; max-width: 46%; font-size: 12px; color: var(--gtdd-chu-phu); }
 .vb-nhan b, .vb-o i { color: #1d4ed8; font-weight: 600; font-style: normal; }
 .vb-gt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .vb-khac .vb-gt { font-weight: 400; font-size: 13px; }
