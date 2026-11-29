@@ -40,7 +40,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [ ] Hai tuyến `nhap` còn lại: `PUT nhap/dia-ban`, `PUT nhap/dia-ban/{id}/don`.
 - [ ] 21 tuyến máy thợ còn ở `trung_tam/routers/tho.py` (Bước 0 / 1, ngữ cảnh, OCR và tình trạng, đọc bản đồ, đổi tên, hồ sơ quét, tệp Excel, tải / đẩy tệp, gói việc, báo xong, ảnh của việc).
 - [ ] Đăng nhập Google và mã ghép bằng Rust (giới hạn đăng nhập đã xuống CSDL, #856).
-- [x] Lịch 23:00 đầy đủ: `banin-may-chu lich-nen bao-cao-ngay` cả lượt (timer `banin-bao-cao-ngay`, khóa lượt chung với Python, Google Sheet, địa bàn nhường gọi Python) — mặc định tắt, bật `banin-van-hanh rust bat lich` (PR lịch 23:00 Rust); #783 là phần cập nhật từng địa bàn.
+- [x] Lịch 23:00 đầy đủ: `banin-may-chu lich-nen bao-cao-ngay` cả lượt (timer `banin-bao-cao-ngay`, khóa lượt chung với Python, Google Sheet, địa bàn nhường gọi Python) — mặc định tắt, bật `banin-van-hanh rust bat lich` (#909); #783 là phần cập nhật từng địa bàn.
 - [ ] Ảnh: gửi trang và đọc vùng của Tiếp nhận, chuyển Tiếp nhận, ảnh tripod, ảnh dòng rà soát — vướng: Pillow / OpenCV / RapidOCR và ghép PDF không trùng từng byte với bản Rust, cần chốt cách so trước khi làm.
 - [ ] Máy thợ: bỏ `trung_tam/tho_phu.py`; `banin-tho cai-tu-chay` thay tác vụ Task Scheduler trên máy thợ thật; thử tự cập nhật nhị phân trên máy thợ thật.
 - [ ] Alembic → sqlx migrate; `cap_nhat.sh` / `cai_dat.sh` bỏ venv / pip (làm cuối, khi mọi tuyến và việc nền đã có Rust).
