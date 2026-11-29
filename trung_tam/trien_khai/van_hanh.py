@@ -30,8 +30,11 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
                                 (việc nhắm máy: tính đúng máy đó) / việc hết hạn thuê, API trong máy và qua
                                 HTTPS, chứng thư, đĩa, tuổi bản sao lưu, lần thử khôi phục gần nhất (đạt, không quá 8 ngày), khóa mã
                                 hóa (có, đúng SAO_LUU_VAN_TAY), tệp kho chưa lên Drive, token Drive
-                                (gọi thử, tối đa 15 phút một lần); báo ntfy khi có chuyện / khi hết chuyện, nhắc lại mỗi NHAC_LAI_GIO; token cấp
+                                (gọi thử, tối đa 15 phút một lần), số đo của banin-api (TEP_SO_DO khi đã bật: 5xx / 503 của cổng
+                                phiên CSDL từ lần kiểm trước quá SO_DO_5XX / SO_DO_TU_CHOI, bảng tuyến chậm nhất gửi đầu mỗi tuần); báo ntfy khi có chuyện / khi hết chuyện, nhắc lại mỗi NHAC_LAI_GIO; token cấp
                                 từ 5 ngày thì nhắc mỗi ngày; gọi Healthchecks (HC_URL) để biết khi cả máy chết — 5 phút / lần
+  tuyen-cham                    bảng 10 tuyến chậm nhất tuần trước / tuần này — số đo banin-api ghi ra TEP_SO_DO
+                                (TRUNG_TAM_SO_DO_TEP), kiem-tra gom theo tuần (thứ Hai giờ Việt Nam) và gửi ntfy đầu mỗi tuần
   dang-chay                     việc đang làm trong hàng đợi + số kết nối đang mở vào API (xem trước khi đưa bản lên / khởi động lại);
                                 mã thoát 2 khi còn việc đang làm
   bao-thu                       gửi một tin thử qua ntfy
@@ -47,13 +50,15 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
 
 Cấu hình /etc/banin/van_hanh.env (root, 600): TEN_MIEN, NTFY_URL, HC_URL, SAO_LUU_GIU, SAO_LUU_KHOA (đường dẫn tệp khóa, mặc định
 /etc/banin/sao_luu_khoa), SAO_LUU_VAN_TAY (dấu vân tay khóa đã cất bản sao ở máy quản trị — kiem-tra so; có mà tệp khóa mất thì
-khoa tao không sinh khóa mới), NHAC_TOKEN_DRIVE (0: thôi nhắc token Drive đã cấp lâu — app OAuth đã In production). Token Drive
+khoa tao không sinh khóa mới), NHAC_TOKEN_DRIVE (0: thôi nhắc token Drive đã cấp lâu — app OAuth đã In production), SO_DO_5XX / SO_DO_TU_CHOI (ngưỡng
+số đo của kiem-tra, mặc định 5 / 1; 0 = không báo). Token Drive
 (tài khoản kho, phạm vi drive.file — chỉ thấy file chính nó tạo) ở /etc/banin/sao_luu_drive.json, ghi bằng dang_nhap_drive.py từ
 máy quản trị. Trạng thái ở /var/lib/banin-van-hanh/."""
 
 import argparse
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -72,6 +77,10 @@ TEP_ENV = Path('/etc/banin/van_hanh.env')
 TEP_TOKEN = Path('/etc/banin/sao_luu_drive.json')
 THU_MUC_TT = Path('/var/lib/banin-van-hanh')
 KHO_TEP = Path('/var/lib/banin/kho_tep')
+TEP_SO_DO = Path('/var/lib/banin/so_do.json')     # ảnh số đo banin-api ghi khi TRUNG_TAM_SO_DO_TEP trỏ vào đây (trung_tam/quan_sat.py)
+SO_DO_NGUONG = {'SO_DO_5XX': 5, 'SO_DO_TU_CHOI': 1}   # mặc định ngưỡng của kiem-tra (van_hanh.env đặt khác; 0 = không báo)
+SO_TUYEN_TUAN = 10
+CAU_TRUY_VAN_CHAM = 'Truy vấn SQL chậm nhất: GET /api/v1/quan-tri/truy-van-cham (cần pg_stat_statements — docs/quan-tri-may-chu.md mục 4).'
 CSDL = 'banin'
 CSDL_THU = 'banin_khoi_phuc_thu'
 MA_SCRIPTS = Path('/opt/banin/app/scripts')
@@ -1000,6 +1009,161 @@ def viec_ton():
     return int(d[0][0]), int(d[0][1]), int(d[0][2]), d[0][3]
 
 
+# ---------- số đo theo tuyến (PC-1): ảnh banin-api ghi (TRUNG_TAM_SO_DO_TEP — trung_tam/quan_sat.SoDo.ghi_tep) ----------
+def _la_nguyen(x):
+    return type(x) is int and x >= 0
+
+
+def _la_so(x):
+    return type(x) in (int, float) and math.isfinite(x) and x >= 0
+
+
+def _dong_so_do(x):
+    """[số, 5xx, chậm, tổng ms, lớn nhất ms] → list (hai số cuối float) | None khi sai dạng."""
+    if not (isinstance(x, list) and len(x) == 5 and all(_la_nguyen(v) for v in x[:3]) and all(_la_so(v) for v in x[3:])):
+        return None
+    return [x[0], x[1], x[2], float(x[3]), float(x[4])]
+
+
+def _bang_so_do(x):
+    """{mẫu tuyến: dòng} → dict đã chuẩn | None khi có dòng sai dạng."""
+    if not isinstance(x, dict):
+        return None
+    out = {}
+    for k, v in x.items():
+        d = _dong_so_do(v)
+        if d is None:
+            return None
+        out[k] = d
+    return out
+
+
+def _dau_so_do(d):
+    """Phần nhận ra tiến trình {pid, tu_luc, tu_choi, tuyen} của ảnh / trạng thái → dict | None."""
+    if not (isinstance(d, dict) and _la_nguyen(d.get('pid')) and _la_so(d.get('tu_luc')) and _la_nguyen(d.get('tu_choi'))):
+        return None
+    tuyen = _bang_so_do(d.get('tuyen'))
+    return None if tuyen is None else {'pid': d['pid'], 'tu_luc': float(d['tu_luc']), 'tu_choi': d['tu_choi'], 'tuyen': tuyen}
+
+
+def doc_so_do():
+    """Ảnh số đo mới nhất của banin-api (TEP_SO_DO) | None: chưa bật / chưa có yêu cầu nào / sai dạng — kiem-tra bỏ qua phần này."""
+    return _dau_so_do(doc_json(TEP_SO_DO, None))
+
+
+def doc_tt_so_do():
+    """Trạng thái kiem-tra giữ (THU_MUC_TT/so_do.json): ảnh lần trước + số cộng dồn tuần này (cong) + bảng tuần trước | None."""
+    d = doc_json(THU_MUC_TT / 'so_do.json', None)
+    tt = _dau_so_do(d)
+    if tt is None or not isinstance(d.get('tuan'), str) or (cong := _bang_so_do(d.get('cong'))) is None:
+        return None
+    tt['tuan'], tt['cong'] = d['tuan'], cong
+    tr = d.get('tuan_truoc')
+    if isinstance(tr, dict) and isinstance(tr.get('tuan'), str) and isinstance(tr.get('bang'), list):
+        bang = [[r[0], *x] for r in tr['bang'] if isinstance(r, list) and len(r) == 6 and isinstance(r[0], str)
+                and (x := _dong_so_do(r[1:])) is not None]
+        if len(bang) == len(tr['bang']):
+            tt['tuan_truoc'] = {'tuan': tr['tuan'], 'bang': bang}
+    return tt
+
+
+def thu_hai(luc):
+    """Ngày thứ Hai (giờ Việt Nam) của tuần chứa `luc` — 'yyyy-mm-dd'."""
+    from datetime import timedelta
+    d = (luc + timedelta(hours=7)).date()
+    return (d - timedelta(days=d.weekday())).isoformat()
+
+
+def bang_tuan(cong):
+    """SO_TUYEN_TUAN tuyến tốn nhiều thời gian nhất (tổng ms, cùng thì theo tên) → [[tuyến, số, 5xx, chậm, tổng ms, lớn nhất ms]]."""
+    return [[t, *d] for t, d in sorted(cong.items(), key=lambda kv: (-kv[1][3], kv[0]))[:SO_TUYEN_TUAN]]
+
+
+def _ms(x):
+    return int(x + 0.5)
+
+
+def cau_bang(bang):
+    return [f'{i}. {t} — {so} lần, tb {_ms(tong / so) if so else 0} ms, lớn nhất {_ms(lon)} ms, chậm {cham}, 5xx {loi}'
+            for i, (t, so, loi, cham, tong, lon) in enumerate(bang, 1)]
+
+
+def _ngay_vn(iso):
+    y, m, d = iso.split('-') if iso.count('-') == 2 else ('', '', iso)
+    return f'{d}/{m}/{y}' if y else iso
+
+
+def _nguong(env, k):
+    v = env.get(k)
+    return int(v) if v is not None and v.isascii() and v.isdigit() else SO_DO_NGUONG[k]
+
+
+def so_do_kiem(env, luc):
+    """kiem-tra đọc số đo (PC-1): so ảnh TEP_SO_DO với ảnh lần trước (cùng tiến trình — pid + tu_luc — thì trừ; khác thì cả ảnh là phần
+    mới) → lỗi 5xx / 503 của cổng phiên CSDL từ lần kiểm trước vượt ngưỡng (van_hanh.env SO_DO_5XX, SO_DO_TU_CHOI; 0 = không báo) thì
+    báo; cộng phần mới vào số của tuần (thứ Hai giờ Việt Nam). Sang tuần mới: gửi ntfy bảng SO_TUYEN_TUAN tuyến chậm nhất tuần trước,
+    giữ bảng đó (`banin-van-hanh tuyen-cham` in). Lần đầu (chưa có trạng thái): chỉ ghi mốc, không báo. → {khóa: câu}."""
+    cur = doc_so_do()
+    if cur is None:
+        return {}
+    tt = doc_tt_so_do()
+    tuan = thu_hai(luc)
+    vd = {}
+    moi = {**cur, 'tuan': tuan, 'cong': {}}
+    if tt is not None:
+        if 'tuan_truoc' in tt:
+            moi['tuan_truoc'] = tt['tuan_truoc']
+        cong = tt['cong']
+        if tt['tuan'] != tuan:
+            if cong:
+                bang = bang_tuan(cong)
+                gui_ntfy(env, f'Bá Nin: {len(bang)} tuyến chậm nhất tuần từ {_ngay_vn(tt["tuan"])}',
+                         '\n'.join(cau_bang(bang)) + '\n' + CAU_TRUY_VAN_CHAM, muc=2, the=('bar_chart',))
+                moi['tuan_truoc'] = {'tuan': tt['tuan'], 'bang': bang}
+            cong = {}
+        cung = tt['pid'] == cur['pid'] and tt['tu_luc'] == cur['tu_luc']
+        loi, nhieu = 0, None
+        for t, c in cur['tuyen'].items():
+            p = tt['tuyen'].get(t, [0, 0, 0, 0.0, 0.0]) if cung else [0, 0, 0, 0.0, 0.0]
+            d = [max(c[i] - p[i], 0) for i in range(3)]
+            if d[0] == 0:
+                continue
+            w = cong.setdefault(t, [0, 0, 0, 0.0, 0.0])
+            w[0], w[1], w[2] = w[0] + d[0], w[1] + d[1], w[2] + d[2]
+            w[3] = w[3] + max(c[3] - p[3], 0.0)
+            w[4] = max(w[4], c[4])
+            loi += d[1]
+            if d[1] and (nhieu is None or d[1] > nhieu[1]):
+                nhieu = (t, d[1])
+        moi['cong'] = cong
+        tu_choi = max(cur['tu_choi'] - (tt['tu_choi'] if cung else 0), 0)
+        n5, ntc = _nguong(env, 'SO_DO_5XX'), _nguong(env, 'SO_DO_TU_CHOI')
+        if n5 and loi >= n5:
+            vd['so_do_5xx'] = (f'{loi} yêu cầu lỗi 5xx từ lần kiểm trước, nhiều nhất {nhieu[0]} ({nhieu[1]}) — journalctl -u banin-api, '
+                               'tìm theo mã yêu cầu')
+        if ntc and tu_choi >= ntc:
+            vd['so_do_tu_choi'] = (f'{tu_choi} yêu cầu bị trả 503 vì hết chỗ phiên CSDL từ lần kiểm trước — máy chủ quá tải '
+                                   '(TRUNG_TAM_YEU_CAU_CUNG_LUC, sudo banin-van-hanh dang-chay)')
+    ghi_json(THU_MUC_TT / 'so_do.json', moi)
+    return vd
+
+
+def tuyen_cham(in_ra=print):
+    """`tuyen-cham`: bảng tuyến chậm nhất tuần trước (đã gửi ntfy) và tuần này tới lần kiem-tra gần nhất."""
+    tt = doc_tt_so_do()
+    if tt is None:
+        in_ra(f'Chưa có số đo — đặt TRUNG_TAM_SO_DO_TEP={TEP_SO_DO.as_posix()} trong /etc/banin/trung_tam.env, khởi động lại banin-api; '
+              'kiem-tra (5 phút / lần) gom số theo tuần (docs/quan-tri-may-chu.md mục 4)')
+        return 0
+    cac = [('Tuần trước, từ', tt['tuan_truoc']['tuan'], tt['tuan_truoc']['bang'])] if 'tuan_truoc' in tt else []
+    for nhan, tuan, bang in [*cac, ('Tuần này (tới lần kiem-tra gần nhất), từ', tt['tuan'], bang_tuan(tt['cong']))]:
+        in_ra(f'{nhan} {_ngay_vn(tuan)}:')
+        for d in cau_bang(bang) or ['(chưa có yêu cầu nào)']:
+            in_ra(f'  {d}')
+    in_ra(CAU_TRUY_VAN_CHAM)
+    return 0
+
+
 def kiem(env):
     """{khóa: câu} các vấn đề lúc này."""
     vd = {}
@@ -1060,6 +1224,7 @@ def kiem(env):
     cau = kiem_token_drive(bay_gio())
     if cau:
         vd['token_drive'] = cau
+    vd.update(so_do_kiem(env, bay_gio()))
     hong = don_vi_hong()
     if hong:
         vd['hong'] = 'đơn vị systemd hỏng: ' + ', '.join(hong)
@@ -1675,6 +1840,7 @@ def main(argv=None):
     kh.add_argument('tep', nargs='*', help='giai-ma: tệp vào (.enc) và tệp ra (chưa có)')
     con.add_parser('kiem-tra', help='tự kiểm, báo ntfy / Healthchecks')
     con.add_parser('dang-chay', help='việc đang làm + kết nối đang mở (mã thoát 2 khi còn việc)')
+    con.add_parser('tuyen-cham', help='bảng 10 tuyến chậm nhất tuần trước / tuần này (số đo kiem-tra gom — PC-1)')
     con.add_parser('bao-thu', help='gửi một tin thử qua ntfy')
     r = con.add_parser('rust', help='phần Rust: trạng thái, bật / tắt từng phần, tự kiểm, lùi bản')
     rc = r.add_subparsers(dest='viec', required=True)
@@ -1795,6 +1961,8 @@ def main(argv=None):
             print(f'CẢNH BÁO: khác SAO_LUU_VAN_TAY={mong} trong van_hanh.env — khóa đã bị thay ({CACH_CO_KHOA})', file=sys.stderr)
     elif a.lenh == 'kiem-tra':
         kiem_tra(env)
+    elif a.lenh == 'tuyen-cham':
+        sys.exit(tuyen_cham())
     elif a.lenh == 'dang-chay':
         sys.exit(dang_chay())
     elif a.lenh == 'rust':

@@ -1230,3 +1230,84 @@ def test_cai_van_hanh_tuy_chon_rust_python_khong_doi_mac_dinh(tmp_path):
     dong = '\n'.join(sh)
     assert dong.index('if [ -n "$RUST_DUA" ]; then') < dong.index("cat > /usr/local/bin/banin-van-hanh <<'EOF'")
     assert 'banin-van-hanh-rust.moi khong-co-lenh' in dong and '[ "$ma" -ne 75 ]' in dong                # thử nhị phân trước khi thay
+
+
+# ---------------------------------------------------------------------------------------------------------------- số đo theo tuyến (PC-1)
+def _thu_hai_nay():
+    from datetime import datetime, timedelta, timezone
+    d = (datetime.now(timezone.utc) + timedelta(hours=7)).date()
+    return (d - timedelta(days=d.weekday())).isoformat()
+
+
+ANH = {'pid': 41, 'tu_luc': 4321.5, 'luc': 4621.0, 'tu_choi': 3,
+       'tuyen': {'GET /api/v1/tiep-nhan/{id_}': [120, 7, 2, 5400.25, 900.0], 'POST /api/v1/dia-ban/{id_}/viec': [10, 0, 1, 2600.0, 1300.5],
+                 'GET /api/v1/suc-khoe': [400, 0, 0, 120.0, 3.0], 'KHÁC ?': [2, 2, 0, 1.0, 0.5]}}
+TT_CUNG = {'pid': 41, 'tu_luc': 4321.5, 'tu_choi': 1,
+           'tuyen': {'GET /api/v1/tiep-nhan/{id_}': [100, 1, 2, 4000.0, 900.0], 'GET /api/v1/suc-khoe': [400, 0, 0, 120.0, 3.0]},
+           'tuan': 'THU_HAI', 'cong': {'GET /api/v1/tiep-nhan/{id_}': [100, 1, 2, 4000.0, 900.0]}}
+CONG_CU = {f'GET /api/v1/t{i:02d}': [i + 1, i % 3, i % 2, 100.0 * (i % 7) + i, 50.0 + i] for i in range(12)}
+
+
+@pytest.mark.parametrize('ca, anh, tt, env, mong', [
+    ('chua_bat', None, None, {}, ()),
+    ('lan_dau', ANH, None, {}, ()),                                                     # chỉ ghi mốc, không báo
+    ('cung_tien_trinh', ANH, TT_CUNG, {}, ('8 yêu cầu lỗi 5xx từ lần kiểm trước, nhiều nhất GET /api/v1/tiep-nhan/{id_} (6)',
+                                           '2 yêu cầu bị trả 503 vì hết chỗ phiên CSDL')),
+    ('nguong_0', ANH, TT_CUNG, {'SO_DO_5XX': '0', 'SO_DO_TU_CHOI': '3'}, ()),
+    ('khac_tien_trinh', ANH, {**TT_CUNG, 'pid': 7}, {}, ('9 yêu cầu lỗi 5xx', '3 yêu cầu bị trả 503')),
+    ('sang_tuan', ANH, {**TT_CUNG, 'tuan': '2026-11-16', 'cong': CONG_CU,
+                       'tuan_truoc': {'tuan': '2026-11-09', 'bang': [['GET /x', 1, 0, 0, 2.0, 2.0]]}}, {}, ('8 yêu cầu lỗi 5xx',)),
+    ('sai_dang', {**ANH, 'tuyen': {'GET /a': [1, True, 0, 1.0, 1.0]}}, TT_CUNG, {}, ()),
+    ('tt_hong', ANH, {**TT_CUNG, 'cong': {'GET /a': [1, 0]}}, {}, ()),               # trạng thái hỏng: như lần đầu
+], ids=lambda x: x if isinstance(x, str) else None)
+def test_kiem_tra_so_do_tuyen(nhi_phan, tmp_path, ca, anh, tt, env, mong):
+    """PC-1: kiem-tra đọc ảnh số đo banin-api ghi (/var/lib/banin/so_do.json) — cùng tiến trình thì trừ ảnh lần trước, khác thì cả ảnh;
+    5xx / 503 quá ngưỡng (van_hanh.env, 0 = tắt) → báo; cộng vào tuần (thứ Hai giờ VN); sang tuần mới gửi ntfy bảng 10 tuyến chậm nhất
+    tuần trước. Chưa bật / ảnh sai dạng → không báo, không ghi; trạng thái hỏng → như lần đầu. Hai bản cùng câu, cùng byte trạng thái."""
+    def dung(goc, dr, port):
+        _the_gioi_kiem(goc, port, **env)
+        if anh is not None:
+            ghi(goc / 'var' / 'lib' / 'banin' / 'so_do.json', json.dumps(anh, ensure_ascii=False))
+        if tt is not None:
+            x = {**tt, 'tuan': _thu_hai_nay() if tt['tuan'] == 'THU_HAI' else tt['tuan']}
+            ghi(goc / 'var' / 'lib' / 'banin-van-hanh' / 'so_do.json', json.dumps(x, ensure_ascii=False, indent=1))
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['kiem-tra'], {'stat': [{'ra': '1000 600 4096\n'}]})
+    assert py['ma'] == 0, py['stderr']
+    assert all(m in py['ra'][-1] for m in mong) and (mong or py['ra'][-1] == 'ổn'), py['ra']
+    tt_moi = py['cay'].get('var/lib/banin-van-hanh/so_do.json')
+    if ca in ('chua_bat', 'sai_dang'):
+        assert tt_moi == (None if ca == 'chua_bat' else json.dumps({**TT_CUNG, 'tuan': _thu_hai_nay()}, ensure_ascii=False, indent=1))
+    else:
+        x = json.loads(tt_moi)
+        assert x['tuan'] == _thu_hai_nay() and x['pid'] == 41
+        if ca == 'cung_tien_trinh':
+            assert x['cong']['GET /api/v1/tiep-nhan/{id_}'] == [120, 7, 2, 5400.25, 900.0]          # 100 cũ + 20 mới
+            assert x['cong']['POST /api/v1/dia-ban/{id_}/viec'] == [10, 0, 1, 2600.0, 1300.5]
+            assert 'GET /api/v1/suc-khoe' not in x['cong']                                         # không có yêu cầu mới
+        if ca == 'sang_tuan':
+            tin = [h for h in py['http'] if 'bar_chart' in h]
+            assert len(tin) == 1 and '10 tuyến chậm nhất tuần từ 16/11/2026' in tin[0], py['http']
+            assert x['tuan_truoc']['tuan'] == '2026-11-16' and len(x['tuan_truoc']['bang']) == 10
+            assert x['tuan_truoc']['bang'][0][0] == 'GET /api/v1/t06' and set(x['cong']) == {'GET /api/v1/tiep-nhan/{id_}',
+                                                                                           'POST /api/v1/dia-ban/{id_}/viec', 'KHÁC ?'}
+        if ca in ('lan_dau', 'tt_hong'):
+            assert x['cong'] == {} and 'tuan_truoc' not in x
+    so(py, rs)
+
+
+def test_tuyen_cham_in_bang_ban_rust_nhuong(nhi_phan, tmp_path):
+    """`banin-van-hanh tuyen-cham` (chỉ bản Python): in bảng tuần trước và tuần này; chưa có số đo thì chỉ cách bật. Bản Rust nhường (75)."""
+    def dung(goc, dr, port):
+        _the_gioi_kiem(goc, port)
+        ghi(goc / 'var' / 'lib' / 'banin-van-hanh' / 'so_do.json', json.dumps(
+            {**TT_CUNG, 'tuan': '2026-11-23', 'tuan_truoc': {'tuan': '2026-11-16', 'bang': [['GET /x', 4, 1, 0, 10.0, 6.0]]}},
+            ensure_ascii=False, indent=1))
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['tuyen-cham'])
+    assert py['ma'] == 0 and rs['ma'] == 75, (py['stderr'], rs['stderr'])
+    assert py['ra'] == ['Tuần trước, từ 16/11/2026:', '  1. GET /x — 4 lần, tb 3 ms, lớn nhất 6 ms, chậm 0, 5xx 1',
+                        'Tuần này (tới lần kiem-tra gần nhất), từ 23/11/2026:',
+                        '  1. GET /api/v1/tiep-nhan/{id_} — 100 lần, tb 40 ms, lớn nhất 900 ms, chậm 2, 5xx 1',
+                        'Truy vấn SQL chậm nhất: GET /api/v1/quan-tri/truy-van-cham (cần pg_stat_statements — docs/quan-tri-may-chu.md mục 4).']
+    (tmp_path / 'trong').mkdir()
+    py2, _ = hai_ban(nhi_phan, tmp_path / 'trong', lambda goc, dr, port: _the_gioi_kiem(goc, port), ['tuyen-cham'])
+    assert py2['ra'][0].startswith('Chưa có số đo — đặt TRUNG_TAM_SO_DO_TEP=') and '/var/lib/banin/so_do.json trong' in py2['ra'][0]
