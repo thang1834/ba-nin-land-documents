@@ -344,7 +344,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
         <OTruong nhan="Mã phiên" :goi-y="HELP_DOT_MOI" class="w-72">
           <UInput v-model="dotMoi" class="w-full" />
         </OTruong>
-        <UButton label="Bỏ" color="neutral" variant="ghost" @click="tdpMoi = null" />
+        <UButton label="Hủy" color="neutral" variant="ghost" @click="tdpMoi = null" />
       </template>
       <UButton v-else-if="phanLoai" :label="NUT_THEM_TDP" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" @click="moTdpMoi" />
     </div>

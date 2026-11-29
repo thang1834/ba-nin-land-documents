@@ -113,7 +113,7 @@ function gui() {
     <template #content>
       <div class="ky-tm" :class="{ 'ky-tm--xoay': xoay }">
         <div class="ky-tm__thanh">
-          <UButton label="Thôi" :icon="bieuTuong('dong')" color="neutral" variant="ghost" @click="mo = false" />
+          <UButton label="Hủy" :icon="bieuTuong('dong')" color="neutral" variant="ghost" @click="mo = false" />
           <span class="flex-1" />
           <UButton :icon="bieuTuong('undo')" color="neutral" variant="ghost" aria-label="Hoàn tác" :disabled="!co || dang" @click="hoanTac" />
           <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" aria-label="Xóa hết" :disabled="!co || dang" @click="xoa" />

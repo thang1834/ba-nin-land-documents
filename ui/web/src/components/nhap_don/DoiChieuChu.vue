@@ -156,7 +156,7 @@ const ghi = useHanhDong(async () => {
           <div class="flex w-full gap-2">
             <UButton :label="hoi?.kieu === 'giu' ? 'Giữ nguyên' : 'Dùng tên trên đơn'" color="primary" class="flex-1 justify-center"
                      :loading="ghi.dang.value" @click="ghi.chay()" />
-            <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="moHoi = false" />
+            <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="moHoi = false" />
           </div>
         </template>
       </UModal>
