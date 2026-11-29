@@ -1,0 +1,229 @@
+//! GET /api/v1/dia-ban/{id}/nhap-don/phien?id= (routers/nhap_don.hoi_phien): trạng thái phiên đơn của trang Nhập đơn trên bản web — trang
+//! hỏi lại mỗi vài giây khi điện thoại gửi ảnh CCCD / chữ ký vào đơn đang mở. Phiên = thư mục `<kho tệp>/../don_web/_don/<id 16 hex>/` của
+//! KhoDon (scripts/may_chu/don.py): `phien.json` giữ ảnh đã xử lý (cắt thẻ, chuẩn hóa chữ ký) và kết quả đọc thẻ.
+//!
+//! Bản Rust chỉ làm lượt hỏi KHÔNG phải xử lý gì (`_xu_ly` không đổi gì: mọi ảnh gốc của đơn đã có bản xử lý cùng sha256 hay đã ghi lỗi, ảnh
+//! đã gỡ cũng đã gỡ khỏi phiên) — đọc `phien.json` rồi trả `gon` + `trang_thai_phien` như bản Python. Nhường Python: phiên chưa có
+//! `phien.json` (KhoDon.dam_bao tạo), có ảnh gốc chưa xử lý (cắt thẻ / chuẩn hóa chữ ký / đọc QR bằng OpenCV — không làm trùng được), ảnh đã
+//! gỡ khỏi đơn mà còn trong phiên (xóa tệp), `phien.json` hỏng hay dạng lạ, id đơn có chữ số ngoài ASCII.
+
+use std::path::PathBuf;
+
+use hyper::StatusCode;
+use loi::gia::{Tu, V};
+use sqlx::Row;
+
+use super::tra_v;
+use super::{Ghi, Than, TraLoi, tra_tep};
+use crate::loi_api::{Kq, Loi, api, khong_co};
+use crate::tuyen::ban_do::json::{self as bj, J};
+
+/// KhoDon.LOAI — thứ tự xét ảnh của `_xu_ly`.
+const LOAI: [&str; 3] = ["truoc", "sau", "chu_ky"];
+/// routers/nhap_don.THU_MUC_DON_WEB / KhoDon.THU_MUC
+const THU_MUC: [&str; 2] = ["don_web", "_don"];
+
+fn sai(truong: &str, cau: &str) -> Loi {
+    api(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "du_lieu_sai",
+        cau,
+        Some(("truong", truong.into())),
+    )
+}
+
+/// bool(v) của Python.
+fn dung(v: &J) -> bool {
+    match v {
+        J::Rong => false,
+        J::Dung(b) => *b,
+        J::So(n) => *n != 0,
+        J::Thuc(x) => *x != 0.0,
+        J::Chu(s) => !s.is_empty(),
+        J::Ds(d) => !d.is_empty(),
+        J::Tu(t) => !t.is_empty(),
+    }
+}
+
+/// `d.get(k)` của một dict; giá trị không phải dict (Python lỗi khi `.get`) → nhường.
+fn tu<'a>(v: Option<&'a J>, vi: &'static str) -> Kq<&'a [(Box<str>, J)]> {
+    match v {
+        None | Some(J::Rong) => Ok(&[]),
+        Some(J::Tu(t)) => Ok(t),
+        Some(_) => Err(Loi::Nhuong(vi)),
+    }
+}
+
+fn lay<'a>(t: &'a [(Box<str>, J)], k: &str) -> Option<&'a J> {
+    t.iter().rev().find(|(x, _)| &**x == k).map(|(_, v)| v)
+}
+
+/// `_kho_don`: thư mục phiên của đơn; kho tệp chưa đặt → 503.
+fn thu_muc(g: &Ghi<'_>, id: i64) -> Kq<PathBuf> {
+    let Some(kho) = g.app.cau_hinh.kho_tep.as_ref() else {
+        return Err(api(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "chua_cau_hinh",
+            "Máy chủ chưa cấu hình kho tệp — báo quản trị viên.",
+            None,
+        ));
+    };
+    if kho.is_relative() {
+        return Err(Loi::Nhuong("kho tệp là đường dẫn tương đối"));
+    }
+    let goc = kho.parent().ok_or(Loi::Nhuong("kho tệp không có thư mục cha"))?;
+    Ok(goc.join(THU_MUC[0]).join(THU_MUC[1]).join(format!("{id:016x}")))
+}
+
+/// Tham số truy vấn chữ `ten` (FastAPI lấy giá trị cuối khi lặp); thiếu hay dài hơn `toi_da` → lỗi 422 của trường.
+fn truy_van(g: &Ghi<'_>, ten: &'static str, toi_da: usize, than: &mut Than) -> Option<String> {
+    let gt = form_urlencoded::parse(g.dau.uri.query().unwrap_or_default().as_bytes())
+        .filter(|(k, _)| k == ten)
+        .last()
+        .map(|(_, v)| v.into_owned());
+    match gt {
+        Some(v) if v.chars().count() <= toi_da => Some(v),
+        _ => {
+            than.sai(ten);
+            None
+        }
+    }
+}
+
+/// `_id_don(chuoi, 'id')`: chỉ chữ số, ≤ 18 ký tự; chữ số Unicode (str.isdigit / int() của Python) → nhường.
+fn id_don(s: &str) -> Kq<i64> {
+    let sai_id = || sai("id", "Mã đơn điện thoại không hợp lệ — tải lại trang (F5).");
+    if s.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
+        return Err(Loi::Nhuong("mã đơn có chữ số Unicode"));
+    }
+    if s.is_empty() || s.len() > 18 || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(sai_id());
+    }
+    s.parse().map_err(|_| sai_id())
+}
+
+pub async fn hoi(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+    let db = g.id()?;
+    let mut t = Than::rong();
+    let chuoi = truy_van(g, "id", 40, &mut t);
+    t.xong()?;
+    let chuoi = chuoi.unwrap_or_default();
+    g.dia_ban(db, true).await?;
+    let id = id_don(&chuoi)?;
+    let co: Option<i64> = sqlx::query_scalar("SELECT id FROM don_mo WHERE id = $1 AND dia_ban_id = $2 AND dong_luc IS NULL")
+        .bind(id)
+        .bind(db)
+        .fetch_optional(&mut *g.kn)
+        .await?;
+    if co.is_none() {
+        return Err(khong_co("Đơn điện thoại này đã đóng — tải lại trang (F5)."));
+    }
+    let tm = thu_muc(g, id)?;
+    // _xu_ly: khóa hàng đơn (giữ tới commit — lượt ghi ảnh cùng đơn đi lần lượt), đọc lại bản mới nhất
+    let r = sqlx::query("SELECT anh::text AS anh, ket_qua::text AS ket_qua, phien_ban, nguoi_dung_id FROM don_mo WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_one(&mut *g.kn)
+        .await?;
+    let doc_cot = |ten: &str| -> Kq<J> {
+        match r.try_get::<Option<String>, _>(ten)? {
+            None => Ok(J::Rong),
+            Some(s) => bj::doc(s.as_bytes()),
+        }
+    };
+    let (anh_goc, ket_qua) = (doc_cot("anh")?, doc_cot("ket_qua")?);
+    let phien_ban: i32 = r.try_get("phien_ban")?;
+    let nguoi: Option<i64> = r.try_get("nguoi_dung_id")?;
+    // đơn mới nhất của NGƯỜI MỞ đơn (_tt) — đọc trước khi dựng giá trị V (không qua điểm chờ)
+    let moi_nhat: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM don_mo WHERE dia_ban_id = $1 AND nguoi_dung_id = $2 AND dong_luc IS NULL
+          ORDER BY mo_luc DESC, id DESC LIMIT 1",
+    )
+    .bind(db)
+    .bind(nguoi) // nguoi_dung_id NULL: = NULL không khớp dòng nào, như bản Python
+    .fetch_optional(&mut *g.kn)
+    .await?;
+    // KhoDon.dam_bao + doc: phiên chưa có → bản Python tạo phien.json
+    let p = match std::fs::read(tm.join("phien.json")) {
+        Ok(b) => bj::doc(&b).map_err(|_| Loi::Nhuong("phien.json hỏng"))?,
+        Err(_) => return Err(Loi::Nhuong("phiên chưa có phien.json (KhoDon.dam_bao tạo)")),
+    };
+    let J::Tu(p) = p else {
+        return Err(Loi::Nhuong("phien.json không phải dict"));
+    };
+    if p.is_empty() {
+        return Err(Loi::Nhuong("phien.json rỗng (gon trả {'id': None})"));
+    }
+    let anh_p = match lay(&p, "anh") {
+        Some(J::Tu(t)) => t.as_slice(),
+        _ => return Err(Loi::Nhuong("phien.json thiếu 'anh' (Python KeyError)")),
+    };
+    let goc = tu(Some(&anh_goc), "don_mo.anh không phải dict")?;
+    let kq_anh = tu(
+        lay(tu(Some(&ket_qua), "ket_qua không phải dict")?, "anh"),
+        "ket_qua.anh không phải dict",
+    )?;
+    for loai in LOAI {
+        let trong_phien = lay(anh_p, loai).is_some();
+        let Some(gv) = lay(goc, loai).filter(|v| dung(v)) else {
+            if trong_phien {
+                return Err(Loi::Nhuong("ảnh đã gỡ khỏi đơn còn trong phiên (KhoDon.xoa_anh)"));
+            }
+            continue;
+        };
+        let sha = tu(Some(gv), "ảnh gốc không phải dict")?;
+        let sha = lay(sha, "sha256").ok_or(Loi::Nhuong("ảnh gốc thiếu sha256 (Python KeyError)"))?;
+        // kq = {k: v for k, v in ket_qua.anh if k in d.anh}; x = kq.get(loai) or {}
+        let x = if lay(goc, loai).is_some() {
+            lay(kq_anh, loai).filter(|v| dung(v))
+        } else {
+            None
+        };
+        let x = tu(x, "kết quả ảnh không phải dict")?;
+        let cung_sha = lay(x, "sha256").is_some_and(|s| super::nhap::bang(s, sha).unwrap_or(false));
+        if !(cung_sha && (trong_phien || lay(x, "loi").is_some_and(dung))) {
+            return Err(Loi::Nhuong("ảnh gốc chưa xử lý: KhoDon của bản Python cắt thẻ / chuẩn hóa chữ ký"));
+        }
+    }
+    // gon(p) — id, rev thay bằng của đơn đang mở (_tt)
+    let mut anh = Tu::default();
+    for (k, v) in anh_p {
+        let v = tu(Some(v), "ảnh trong phiên không phải dict")?;
+        let mut a = Tu::default();
+        a.dat("cat", lay(v, "cat").map_or(V::Dung(false), J::v));
+        if let Some(cb) = lay(v, "canh_bao").filter(|x| dung(x)) {
+            a.dat("canh_bao", cb.v());
+        }
+        anh.0.push((std::borrow::Cow::Owned(k.to_string()), V::Tu(a)));
+    }
+    let c = match lay(&p, "cccd") {
+        Some(v) if dung(v) => tu(Some(v), "cccd của phiên không phải dict")?,
+        _ => &[],
+    };
+    let mut cccd = Tu::default();
+    let mut chu_hay_so = false;
+    for k in ["so", "ho_ten", "ngay_sinh", "nguon"] {
+        let v = lay(c, k).cloned().unwrap_or(J::Chu("".into()));
+        if matches!(k, "so" | "ho_ten") && dung(&v) {
+            chu_hay_so = true;
+        }
+        cccd.dat(k, v.v());
+    }
+    let co = |k: &str| anh_p.iter().any(|(x, _)| &**x == k);
+    let mut ra = Tu::default();
+    ra.dat("id", id.to_string());
+    ra.dat("rev", V::So(i64::from(phien_ban)));
+    ra.dat("anh", V::Tu(anh));
+    ra.dat("cccd", V::Tu(cccd));
+    ra.dat("dang_mo", V::Dung(moi_nhat == Some(id)));
+    ra.dat("du", V::Dung(co("chu_ky") && co("truoc") && co("sau")));
+    ra.dat("co_cccd", V::Dung(co("truoc") || co("sau")));
+    ra.dat("chua_doc", V::Dung(co("truoc") && !chu_hay_so));
+    let than = tra_v::in_ra(&V::Tu(ra))?;
+    Ok(tra_tep(
+        vec![
+            ("content-type", "application/json".to_string()),
+            ("cache-control", "private, no-store".to_string()),
+        ],
+        than.into_bytes(),
+    ))
+}
