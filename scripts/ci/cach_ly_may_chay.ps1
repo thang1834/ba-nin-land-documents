@@ -23,7 +23,7 @@ Làm thật:
      Allow trực tiếp cho Users / Everyone (Allow trực tiếp thắng Deny kế thừa và cả chặn ở thư mục cha).
   5. Dịch vụ Windows của máy chạy (bin\RunnerService.exe, tên như config.cmd đặt) chạy bằng banin-ci; không đăng ký lại máy chạy.
   6. Tự kiểm: chạy lệnh dưới banin-ci — đọc hồ sơ / dự án / .secrets / data phải bị chặn, đọc C:\actions-runner và công cụ phải được;
-     chờ máy chạy báo "Listening for Jobs".
+     chờ máy chạy báo "Listening for Jobs". Mục nào sai thì dừng dịch vụ, đặt Disabled rồi báo lỗi (chạy lại script thì bật lại).
 Trạng thái (thư mục công cụ, thư mục chặn, tài khoản cũ của dịch vụ, .env cũ) và bản lưu ACL gốc (icacls /save không /T — chỉ ACL của
 chính thư mục) ở C:\ProgramData\banin-ci (chỉ quản trị viên). -Go gỡ đúng các ACE script thêm, không đọc lại bản lưu; trả ACL bằng tay:
 icacls <thư mục CHA> /restore acl-chan-N.txt. Không có trang_thai.json thì -Go không xóa .env / thư mục nào, cài lại thì dừng.
@@ -107,9 +107,16 @@ function Mo_Cho_Moi_Nguoi([string]$Duong, [bool]$KeThua) {
     try { $acl = Get-Acl -LiteralPath $Duong } catch { return $false }
     foreach ($r in $acl.GetAccessRules($true, $KeThua, [Security.Principal.SecurityIdentifier])) {
         if ([string]$r.AccessControlType -eq 'Allow' -and $SID_MOI_NGUOI -contains $r.IdentityReference.Value -and
-            ($r.FileSystemRights -band [Security.AccessControl.FileSystemRights]::ReadData)) { return $true }
+            (Quyen_Doc ([int]$r.FileSystemRights))) { return $true }
     }
     return $false
+}
+
+# Mặt nạ quyền có đọc: ReadData (0x1) hay quyền generic GENERIC_ALL (0x10000000) / GENERIC_READ (0x80000000) — ACE (thường là ACE
+# kế thừa) ghi dạng generic không chứa bit ReadData
+function Quyen_Doc([int]$Mat) {
+    $m = [int64][BitConverter]::ToUInt32([BitConverter]::GetBytes($Mat), 0)
+    return (($m -band (1 + 268435456 + 2147483648)) -ne 0)
 }
 
 # Thư mục con tới độ sâu $Sau (không đi vào điểm nối) mở cho nhóm mọi người — chỉ đọc ACL, không đọc nội dung tệp
@@ -160,7 +167,8 @@ function Diem_Noi_Ra_Ngoai([string]$Goc) {
     $ngan.Push((New-Object IO.DirectoryInfo $Goc))
     while ($ngan.Count) {
         $d = $ngan.Pop()
-        try { $con = @($d.GetFileSystemInfos()) } catch { Canh "không đọc được $($d.FullName) để dò điểm nối ($($_.Exception.Message))"; continue }
+        # thư mục không đọc được có thể giấu điểm nối — dừng (xem trước thì chỉ cảnh báo)
+        try { $con = @($d.GetFileSystemInfos()) } catch { Dung "không đọc được $($d.FullName) để dò điểm nối ($($_.Exception.Message))"; continue }
         foreach ($m in $con) {
             if ($m.Attributes -band [IO.FileAttributes]::ReparsePoint) {
                 $dich = @((Get-Item -LiteralPath $m.FullName -Force).Target | Where-Object { $_ } | ForEach-Object {
@@ -400,13 +408,16 @@ if ($script:XemTruoc) {
     if (-not $quanTri) { Canh "không có quyền quản trị: không đọc được trạng thái lần trước ở $THU_MUC_TRANG_THAI — xem trước như lần đầu" }
 }
 
-if (-not $ChanO) { Dung "Không thấy .secrets\ hay data\ trong $ThuMucDuAn — chỉ rõ thư mục dự án thật bằng -ThuMucDuAn" }
-if (-not (Test-Path -LiteralPath $HoSoNguoiDung -PathType Container)) { throw "Không thấy hồ sơ người dùng: $HoSoNguoiDung" }
-foreach ($p in @($HoSoNguoiDung) + $ChanO) {
-    $goc = [IO.Path]::GetPathRoot($p).TrimEnd('\')
-    if ($p -eq $goc -or $p -eq (Duong_Day_Du (Split-Path -Parent $env:PUBLIC)) -or (Nam_Trong $env:SystemRoot $p)) { throw "Không dùng được $p (gốc ổ / thư mục Users / chứa Windows)" }
-    foreach ($can in $ThuMucMayChay, $ThuMucCongCu, $THU_MUC_TRANG_THAI) {
-        if (Nam_Trong $can $p) { throw "$can nằm trong $p — tài khoản CI không đọc được $p nên máy chạy hỏng; đặt thư mục máy chạy / công cụ ra ngoài" }
+# Kiểm thư mục chặn / hồ sơ theo tham số: chỉ khi cài — -Go dùng danh sách chặn trong trạng thái
+if (-not $Go) {
+    if (-not $ChanO) { Dung "Không thấy .secrets\ hay data\ trong $ThuMucDuAn — chỉ rõ thư mục dự án thật bằng -ThuMucDuAn" }
+    if (-not (Test-Path -LiteralPath $HoSoNguoiDung -PathType Container)) { throw "Không thấy hồ sơ người dùng: $HoSoNguoiDung" }
+    foreach ($p in @($HoSoNguoiDung) + $ChanO) {
+        $goc = [IO.Path]::GetPathRoot($p).TrimEnd('\')
+        if ($p -eq $goc -or $p -eq (Duong_Day_Du (Split-Path -Parent $env:PUBLIC)) -or (Nam_Trong $env:SystemRoot $p)) { throw "Không dùng được $p (gốc ổ / thư mục Users / chứa Windows)" }
+        foreach ($can in $ThuMucMayChay, $ThuMucCongCu, $THU_MUC_TRANG_THAI) {
+            if (Nam_Trong $can $p) { throw "$can nằm trong $p — tài khoản CI không đọc được $p nên máy chạy hỏng; đặt thư mục máy chạy / công cụ ra ngoài" }
+        }
     }
 }
 if (-not (Test-Path -LiteralPath (Join-Path $ThuMucMayChay '.runner'))) { throw "Không thấy máy chạy đã cấu hình ở $ThuMucMayChay (thiếu .runner)" }
@@ -446,6 +457,10 @@ if ($Go) {
     if ($dv -and $coSan) {
         $tkCu = Lay $tt 'dich_vu_tai_khoan_cu'
         $chayLai = [bool](Lay $tt 'dich_vu_dang_chay')
+        $kieuCu = Lay $tt 'dich_vu_kieu_chay_cu'
+        if ($kieuCu -and [string]$dv.StartType -ne $kieuCu) {
+            Lam "Trả kiểu khởi động của dịch vụ $tenDv về $kieuCu" { Set-Service -Name $tenDv -StartupType $kieuCu }
+        }
         if ($tkCu -match '^(LocalSystem|NT AUTHORITY\\.+)$') {
             Lam "Trả dịch vụ $tenDv (có từ trước script) về tài khoản cũ $tkCu$(if ($chayLai) { ' rồi khởi động' })" {
                 if ($dv.Status -ne 'Stopped') { Stop-Service -Name $tenDv -Force }
@@ -486,12 +501,10 @@ if ($Go) {
     } elseif (Env_Cua_Script $envMay $congCu) {
         Lam "Xóa $envMay (script tạo)" { Remove-Item -LiteralPath $envMay -Force }
     } elseif (Test-Path -LiteralPath $envMay) { Canh "$envMay không phải bản script ghi — để nguyên" }
-    if ($nguoi) {
-        Lam "Xóa tài khoản $TaiKhoan và hồ sơ của nó" {
-            Remove-LocalUser -Name $TaiKhoan
-            Get-CimInstance Win32_UserProfile -Filter "SID='$sid'" | Remove-CimInstance
-        }
-    }
+    # Hồ sơ xóa theo SID (cả khi tài khoản đã xóa ở lần -Go trước) và TRƯỚC tài khoản: lỗi giữa chừng thì tài khoản, trạng thái còn
+    $hoSoCi = if ($sid) { @(Get-CimInstance Win32_UserProfile -Filter "SID='$sid'") } else { @() }
+    if ($hoSoCi) { Lam "Xóa hồ sơ của $TaiKhoan ($($hoSoCi[0].LocalPath))" { $hoSoCi | Remove-CimInstance } }
+    if ($nguoi) { Lam "Xóa tài khoản $TaiKhoan" { Remove-LocalUser -Name $TaiKhoan } }
     if ((Test-Path -LiteralPath $KHOA_AN) -and (Get-ItemProperty -LiteralPath $KHOA_AN -Name $TaiKhoan -ErrorAction SilentlyContinue)) {
         Lam "Bỏ khóa ẩn $TaiKhoan khỏi màn hình đăng nhập" { Remove-ItemProperty -LiteralPath $KHOA_AN -Name $TaiKhoan }
     }
@@ -499,7 +512,10 @@ if ($Go) {
     elseif (Test-Path -LiteralPath (Join-Path $congCu $TEN_DANH_DAU)) {
         Lam "Xóa $congCu (Python / rustup / bộ dịch Rust riêng của CI)" { Remove-Item -LiteralPath $congCu -Recurse -Force }
     } elseif (Test-Path -LiteralPath $congCu) { Canh "$congCu không có tệp đánh dấu $TEN_DANH_DAU — không xóa" }
-    if (Test-Path -LiteralPath $TEP_TRANG_THAI) { Lam "Xóa $TEP_TRANG_THAI (giữ bản ACL cũ acl-*.txt bên cạnh)" { Remove-Item -LiteralPath $TEP_TRANG_THAI -Force } }
+    # Trạng thái (giữ SID) chỉ bỏ khi hồ sơ của tài khoản CI đã hết — còn thì lần -Go sau xóa tiếp được
+    $conHoSo = $sid -and -not $script:XemTruoc -and @(Get-CimInstance Win32_UserProfile -Filter "SID='$sid'").Count
+    if ($conHoSo) { Canh "hồ sơ của $TaiKhoan chưa xóa được — giữ $TEP_TRANG_THAI, chạy lại -Go sau (khởi động lại máy nếu hồ sơ đang bị giữ)" }
+    elseif (Test-Path -LiteralPath $TEP_TRANG_THAI) { Lam "Xóa $TEP_TRANG_THAI (giữ bản ACL cũ acl-*.txt bên cạnh)" { Remove-Item -LiteralPath $TEP_TRANG_THAI -Force } }
     if ($coSan) { Bao "Xong. Dịch vụ $tenDv có từ trước script — xem dòng cảnh báo trên (nếu có) về tài khoản của nó." }
     else { Bao "Xong. Muốn máy chạy nhận việc như trước: mở $ThuMucMayChay\run.cmd bằng tài khoản của mình." }
     return
@@ -554,7 +570,8 @@ foreach ($m in @([string][Environment]::GetEnvironmentVariable('Path', 'User') -
     if ($m -and $pathMay -notcontains $m) { Canh "PATH riêng của người dùng không sang CI (máy chạy chỉ thấy PATH của máy): $m" }
 }
 foreach ($ct in 'git.exe', 'node.exe', 'npm.cmd') {
-    if (-not ($pathMay | Where-Object { Test-Path -LiteralPath (Join-Path $_ $ct) })) {
+    # mục PATH hỏng (ổ không có, ký tự lạ) làm Join-Path / Test-Path ném lỗi khi ErrorActionPreference = Stop — coi như không có
+    if (-not ($pathMay | Where-Object { try { Test-Path -LiteralPath ($_.TrimEnd('\') + '\' + $ct) } catch { $false } })) {
         Canh "không thấy $ct trong PATH của máy — CI dưới tài khoản mới không chạy được; cài bản cho cả máy (Program Files) rồi chạy lại script"
     }
 }
@@ -583,10 +600,11 @@ if (Test-Path -LiteralPath $tepPath) {
 }
 
 $dvCo = Get-Service -Name $tenDv -ErrorAction SilentlyContinue
-$dvTkCu = $null; $dvChay = $false
+$dvTkCu = $null; $dvChay = $false; $dvKieu = $null
 if ($dvCo) {
     $dvTkCu = (Get-CimInstance Win32_Service -Filter "Name='$tenDv'").StartName
     $dvChay = ($dvCo.Status -eq 'Running')
+    $dvKieu = [string]$dvCo.StartType
     Bao "Dịch vụ $tenDv đã có, chạy bằng $dvTkCu"
 }
 if ($dvCo -and $dvCo.Status -ne 'Stopped') { Lam "Dừng dịch vụ $tenDv trong lúc đổi (cuối lượt khởi động lại)" { Stop-Service -Name $tenDv -Force } }
@@ -609,6 +627,7 @@ if (-not $tt) {
             dich_vu_co_san = [bool]$dvCo
             dich_vu_tai_khoan_cu = $dvTkCu
             dich_vu_dang_chay = $dvChay
+            dich_vu_kieu_chay_cu = $dvKieu
             env_co_san = $coEnv
             thu_muc_cong_cu = $ThuMucCongCu
             chan = $ChanO
@@ -660,76 +679,85 @@ Lam "Ẩn $TaiKhoan khỏi màn hình đăng nhập" {
 }
 Lam "Cấp quyền 'Log on as a service' cho $TaiKhoan" { Nap_Lsa; [BaninLsa]::Them((Sid_Nhi_Phan $sid), 'SeServiceLogonRight') }
 
-# 3. Công cụ riêng của CI
-Lam "Tạo ${ThuMucCongCu} (tệp đánh dấu $TEN_DANH_DAU): chỉ Administrators, SYSTEM và $TaiKhoan (sửa)" {
-    New-Item -ItemType Directory -Force -Path $ThuMucCongCu | Out-Null
-    Ghi_Tep $danhDau "Thư mục công cụ CI do scripts/ci/cach_ly_may_chay.ps1 tạo — chạy script với -Go thì xóa cả thư mục.`n"
-    Chay 'icacls' @($ThuMucCongCu, '/inheritance:r', '/grant:r', "*${SID_ADMINS}:(OI)(CI)F", "*${SID_SYSTEM}:(OI)(CI)F", "*${sid}:(OI)(CI)M", '/C', '/Q')
-}
-Lam "Chép Python $pyGoc -> $pyCi (bỏ Lib\site-packages, Scripts; chạy lại thì chép phần đổi)" {
-    Chay 'robocopy' @($pyGoc, $pyCi, '/MIR', '/XD', (Join-Path $pyGoc 'Lib\site-packages'), (Join-Path $pyGoc 'Scripts'), '__pycache__',
-        '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/R:1', '/W:1') @(1, 2, 3, 4, 5, 6, 7)
-    New-Item -ItemType Directory -Force -Path (Join-Path $pyCi 'Lib\site-packages') | Out-Null
-}
-if (-not (Test-Path -LiteralPath (Join-Path $cargoCi 'bin\rustup.exe'))) {
-    Lam "Cài rustup riêng cho CI (CARGO_HOME=$cargoCi, RUSTUP_HOME=$rustupCi, chưa tải bộ dịch — lượt CI đầu tự tải)" {
-        $init = Join-Path $ThuMucCongCu 'rustup-init.exe'
-        Copy-Item -LiteralPath $rustupGoc -Destination $init -Force
-        $cu = @($env:CARGO_HOME, $env:RUSTUP_HOME)
-        $env:CARGO_HOME = $cargoCi; $env:RUSTUP_HOME = $rustupCi
-        try { Chay $init @('-y', '--no-modify-path', '--default-toolchain', 'none', '--profile', 'minimal') }
-        finally { $env:CARGO_HOME = $cu[0]; $env:RUSTUP_HOME = $cu[1]; Remove-Item -LiteralPath $init -Force -ErrorAction SilentlyContinue }
+# Bước 3–7 đổi .env, quyền, dịch vụ: lỗi giữa chừng thì máy chạy ở trạng thái lửng — báo cách trả lại
+try {
+    # 3. Công cụ riêng của CI
+    Lam "Tạo ${ThuMucCongCu} (tệp đánh dấu $TEN_DANH_DAU): chỉ Administrators, SYSTEM và $TaiKhoan (sửa)" {
+        New-Item -ItemType Directory -Force -Path $ThuMucCongCu | Out-Null
+        Ghi_Tep $danhDau "Thư mục công cụ CI do scripts/ci/cach_ly_may_chay.ps1 tạo — chạy script với -Go thì xóa cả thư mục.`n"
+        Chay 'icacls' @($ThuMucCongCu, '/inheritance:r', '/grant:r', "*${SID_ADMINS}:(OI)(CI)F", "*${SID_SYSTEM}:(OI)(CI)F", "*${sid}:(OI)(CI)M", '/C', '/Q')
     }
-}
-$cauHinhCargo = Join-Path $cargoCi 'config.toml'
-if (-not (Test-Path -LiteralPath $cauHinhCargo)) {
-    Lam "Ghi $cauHinhCargo (dựng 8 luồng như máy chính — giữ CPU dưới 100 %)" { Ghi_Tep $cauHinhCargo "[build]`njobs = 8`n" }
-}
-
-# 4. Thư mục máy chạy: quyền sửa + chủ sở hữu (git không làm việc trong thư mục của người khác; điểm nối đã dò ở trên)
-Lam "Cấp $TaiKhoan quyền sửa $ThuMucMayChay (kế thừa xuống _work, _work\_tool, thư mục dựng Rust)" {
-    Chay 'icacls' @($ThuMucMayChay, '/grant', "*${sid}:(OI)(CI)M", '/C', '/Q')
-}
-Lam "Đặt $TaiKhoan làm chủ sở hữu mọi tệp trong $ThuMucMayChay (thư mục dựng lớn thì vài phút)" {
-    Chay 'icacls' @($ThuMucMayChay, '/setowner', "*$sid", '/T', '/C', '/Q') -ChiCanh
-}
-
-# 5. .env của máy chạy (máy chạy nạp tệp này lúc khởi động)
-$envMoi = @("CARGO_HOME=$cargoCi", "RUSTUP_HOME=$rustupCi", ('PATH=' + ($pathCi -join ';')))
-Lam "Ghi ${envMay}: CARGO_HOME, RUSTUP_HOME, PATH (công cụ CI trước, rồi PATH của máy); giữ $($giu.Count) dòng của .env cũ" {
-    Ghi_Tep $envMay ((($giu + $envMoi) -join "`n") + "`n")
-}
-
-# 6. Chặn .secrets\ và data\ của dự án (Deny hẹp; hồ sơ người dùng dựa vào ACL mặc định — tự kiểm ở bước 8)
-foreach ($p in $ChanO) {
-    if ($nguoi -and (Co_Ace $p $sid 'Deny')) { Write-Host "  đã chặn sẵn: $p"; continue }
-    Lam "Chặn $TaiKhoan ở $p (Deny toàn quyền, kế thừa xuống mọi tệp con — Windows ghi quyền xuống từng tệp, có thể mất vài phút)" {
-        Chay 'icacls' @($p, '/deny', "*${sid}:(OI)(CI)F", '/C', '/Q') -ChiCanh
-        if (-not (Co_Ace $p $sid 'Deny')) { throw "Không đặt được Deny ở $p" }
+    Lam "Chép Python $pyGoc -> $pyCi (bỏ Lib\site-packages, Scripts; chạy lại thì chép phần đổi)" {
+        Chay 'robocopy' @($pyGoc, $pyCi, '/MIR', '/XD', (Join-Path $pyGoc 'Lib\site-packages'), (Join-Path $pyGoc 'Scripts'), '__pycache__',
+            '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/R:1', '/W:1') @(1, 2, 3, 4, 5, 6, 7)
+        New-Item -ItemType Directory -Force -Path (Join-Path $pyCi 'Lib\site-packages') | Out-Null
     }
-}
+    if (-not (Test-Path -LiteralPath (Join-Path $cargoCi 'bin\rustup.exe'))) {
+        Lam "Cài rustup riêng cho CI (CARGO_HOME=$cargoCi, RUSTUP_HOME=$rustupCi, chưa tải bộ dịch — lượt CI đầu tự tải)" {
+            $init = Join-Path $ThuMucCongCu 'rustup-init.exe'
+            Copy-Item -LiteralPath $rustupGoc -Destination $init -Force
+            $cu = @($env:CARGO_HOME, $env:RUSTUP_HOME)
+            $env:CARGO_HOME = $cargoCi; $env:RUSTUP_HOME = $rustupCi
+            try { Chay $init @('-y', '--no-modify-path', '--default-toolchain', 'none', '--profile', 'minimal') }
+            finally { $env:CARGO_HOME = $cu[0]; $env:RUSTUP_HOME = $cu[1]; Remove-Item -LiteralPath $init -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    $cauHinhCargo = Join-Path $cargoCi 'config.toml'
+    if (-not (Test-Path -LiteralPath $cauHinhCargo)) {
+        Lam "Ghi $cauHinhCargo (dựng 8 luồng như máy chính — giữ CPU dưới 100 %)" { Ghi_Tep $cauHinhCargo "[build]`njobs = 8`n" }
+    }
 
-# 7. Dịch vụ của máy chạy
-$batDau = Get-Date
-if ($dvCo) {
-    Lam "Đổi dịch vụ $tenDv sang chạy bằng .\$TaiKhoan rồi khởi động" {
-        $tk = New-Object Management.Automation.PSCredential(".\$TaiKhoan", $matKhau)
-        $w = Get-CimInstance Win32_Service -Filter "Name='$tenDv'"
-        $r = Invoke-CimMethod -InputObject $w -MethodName Change -Arguments @{ StartName = ".\$TaiKhoan"; StartPassword = $tk.GetNetworkCredential().Password }
-        if ($r.ReturnValue -ne 0) { throw "Đổi tài khoản dịch vụ lỗi (Win32_Service.Change mã $($r.ReturnValue))" }
-        Start-Service -Name $tenDv
+    # 4. Thư mục máy chạy: quyền sửa + chủ sở hữu (git không làm việc trong thư mục của người khác; điểm nối đã dò ở trên)
+    Lam "Cấp $TaiKhoan quyền sửa $ThuMucMayChay (kế thừa xuống _work, _work\_tool, thư mục dựng Rust)" {
+        Chay 'icacls' @($ThuMucMayChay, '/grant', "*${sid}:(OI)(CI)M", '/C', '/Q')
     }
-} else {
-    Lam "Tạo dịch vụ $tenDv ($ThuMucMayChay\bin\RunnerService.exe, tự chạy khi bật máy, chạy bằng .\$TaiKhoan), ghi .service, khởi động" {
-        if (-not [Diagnostics.EventLog]::SourceExists($NGUON_SU_KIEN)) { [Diagnostics.EventLog]::CreateEventSource($NGUON_SU_KIEN, 'Application') }
-        $tk = New-Object Management.Automation.PSCredential(".\$TaiKhoan", $matKhau)
-        $ten = $tenDv -replace '^actions\.runner\.', ''
-        New-Service -Name $tenDv -BinaryPathName ('"' + (Join-Path $ThuMucMayChay 'bin\RunnerService.exe') + '"') -DisplayName "GitHub Actions Runner ($ten)" `
-            -Description 'Máy chạy GitHub Actions của kho, tài khoản riêng (BM-3, scripts/ci/cach_ly_may_chay.ps1)' -StartupType Automatic -Credential $tk | Out-Null
-        Chay 'sc.exe' @('failure', $tenDv, 'reset=', '86400', 'actions=', 'restart/60000/restart/60000/restart/60000') | Out-Null
-        Ghi_Tep (Join-Path $ThuMucMayChay '.service') $tenDv
-        Start-Service -Name $tenDv
+    Lam "Đặt $TaiKhoan làm chủ sở hữu mọi tệp trong $ThuMucMayChay (thư mục dựng lớn thì vài phút)" {
+        Chay 'icacls' @($ThuMucMayChay, '/setowner', "*$sid", '/T', '/C', '/Q') -ChiCanh
     }
+
+    # 5. .env của máy chạy (máy chạy nạp tệp này lúc khởi động)
+    $envMoi = @("CARGO_HOME=$cargoCi", "RUSTUP_HOME=$rustupCi", ('PATH=' + ($pathCi -join ';')))
+    Lam "Ghi ${envMay}: CARGO_HOME, RUSTUP_HOME, PATH (công cụ CI trước, rồi PATH của máy); giữ $($giu.Count) dòng của .env cũ" {
+        Ghi_Tep $envMay ((($giu + $envMoi) -join "`n") + "`n")
+    }
+
+    # 6. Chặn .secrets\ và data\ của dự án (Deny hẹp; hồ sơ người dùng dựa vào ACL mặc định — tự kiểm ở bước 8)
+    foreach ($p in $ChanO) {
+        if ($nguoi -and (Co_Ace $p $sid 'Deny')) { Write-Host "  đã chặn sẵn: $p"; continue }
+        Lam "Chặn $TaiKhoan ở $p (Deny toàn quyền, kế thừa xuống mọi tệp con — Windows ghi quyền xuống từng tệp, có thể mất vài phút)" {
+            Chay 'icacls' @($p, '/deny', "*${sid}:(OI)(CI)F", '/C', '/Q') -ChiCanh
+            if (-not (Co_Ace $p $sid 'Deny')) { throw "Không đặt được Deny ở $p" }
+        }
+    }
+
+    # 7. Dịch vụ của máy chạy
+    $batDau = Get-Date
+    if ($dvCo) {
+        Lam "Đổi dịch vụ $tenDv sang chạy bằng .\$TaiKhoan rồi khởi động" {
+            $tk = New-Object Management.Automation.PSCredential(".\$TaiKhoan", $matKhau)
+            $w = Get-CimInstance Win32_Service -Filter "Name='$tenDv'"
+            $r = Invoke-CimMethod -InputObject $w -MethodName Change -Arguments @{ StartName = ".\$TaiKhoan"; StartPassword = $tk.GetNetworkCredential().Password }
+            if ($r.ReturnValue -ne 0) { throw "Đổi tài khoản dịch vụ lỗi (Win32_Service.Change mã $($r.ReturnValue))" }
+            # lần trước tự kiểm sai thì script đã đặt Disabled
+            if ((Get-Service -Name $tenDv).StartType -eq 'Disabled') { Set-Service -Name $tenDv -StartupType Automatic }
+            Start-Service -Name $tenDv
+        }
+    } else {
+        Lam "Tạo dịch vụ $tenDv ($ThuMucMayChay\bin\RunnerService.exe, tự chạy khi bật máy, chạy bằng .\$TaiKhoan), ghi .service, khởi động" {
+            if (-not [Diagnostics.EventLog]::SourceExists($NGUON_SU_KIEN)) { [Diagnostics.EventLog]::CreateEventSource($NGUON_SU_KIEN, 'Application') }
+            $tk = New-Object Management.Automation.PSCredential(".\$TaiKhoan", $matKhau)
+            $ten = $tenDv -replace '^actions\.runner\.', ''
+            New-Service -Name $tenDv -BinaryPathName ('"' + (Join-Path $ThuMucMayChay 'bin\RunnerService.exe') + '"') -DisplayName "GitHub Actions Runner ($ten)" `
+                -Description 'Máy chạy GitHub Actions của kho, tài khoản riêng (BM-3, scripts/ci/cach_ly_may_chay.ps1)' -StartupType Automatic -Credential $tk | Out-Null
+            Chay 'sc.exe' @('failure', $tenDv, 'reset=', '86400', 'actions=', 'restart/60000/restart/60000/restart/60000') | Out-Null
+            Ghi_Tep (Join-Path $ThuMucMayChay '.service') $tenDv
+            Start-Service -Name $tenDv
+        }
+    }
+} catch {
+    Canh "Lỗi giữa bước 3 và 7: $($_.Exception.Message)"
+    Canh ".env của máy chạy có thể đã trỏ $ThuMucCongCu và dịch vụ $tenDv đang dừng — run.cmd bằng tài khoản mình cũng không chạy đúng. Sửa lỗi rồi chạy lại script, hoặc chạy script với -Go để trả máy chạy về như cũ (docs/bao-tri.md mục 3b)."
+    throw
 }
 
 # 8. Tự kiểm
@@ -738,5 +766,14 @@ if ($script:XemTruoc) {
     return
 }
 Cho_May_Chay_Nghe $batDau
-Tu_Kiem $matKhau $moChung
+try { Tu_Kiem $matKhau $moChung }
+catch {
+    # Cách ly còn hở mà dịch vụ đang chạy dưới tài khoản CI và nhận việc: dừng, đặt Disabled trước khi báo lỗi
+    Lam "Dừng dịch vụ $tenDv và đặt Disabled (tự kiểm sai — không nhận việc CI khi cách ly còn hở)" {
+        Stop-Service -Name $tenDv -Force -ErrorAction SilentlyContinue
+        Set-Service -Name $tenDv -StartupType Disabled
+    }
+    Canh "Dịch vụ $tenDv đã dừng và tắt. Sửa các mục SAI trong bảng trên rồi chạy lại script (tự bật lại dịch vụ), hay chạy với -Go để trả máy chạy về như cũ."
+    throw
+}
 Bao "Xong. Máy chạy là dịch vụ $tenDv dưới $TaiKhoan — không mở run.cmd nữa. Chạy một lượt CI để kiểm (docs/bao-tri.md mục 3b)."
