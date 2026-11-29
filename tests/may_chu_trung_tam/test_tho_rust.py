@@ -38,6 +38,7 @@ pytestmark = pytest.mark.nhieu_ket_noi
 ROOT = Path(__file__).resolve().parents[2]
 BIEN = 'BANIN_THO_RUST'
 LEASE = re.compile(r'/(gia-han|nhat-ky)$')
+NHIP_HO_SO = re.compile(r'OCR hồ sơ \d+/\d+$')   # nhịp theo từng hồ sơ: có hay không tùy máy chậm / nhanh so với chu kỳ gia hạn
 
 # Script giả của việc: chạy thay Bước 4 / xuat_ban_do.py / trung_tam.tho_doi_ten (cwd = gốc dự án, như script thật). Kịch bản ở
 # BANIN_THO_KICH_BAN; dòng lệnh nhận được ghi nối vào BANIN_THO_GHI_LENH.
@@ -171,6 +172,31 @@ def chuan(vet):
     """Vết yêu cầu để so: bỏ gia hạn / lô nhật ký (lúc gửi tùy giờ), số id trong đường → <id>."""
     return [(x['pt'], re.sub(r'/\d+(?=/|$|\?)', '/<id>', x['duong']), _bo_bien(x['than']), x['ma'], x['lap'])
             for x in vet if not LEASE.search(x['duong'].split('?')[0])]
+
+
+def nhip_chinh(nhip):
+    """Chuỗi nhịp tiến độ (tiến độ %, câu) độc lập thời điểm: bỏ nhịp 'OCR hồ sơ i/n' (chỉ phát nếu một chu kỳ gia hạn rơi vào giữa hai
+    hồ sơ) và gộp nhịp trùng liên tiếp (gia hạn lặp lại cùng mốc). Còn lại là các mốc chính theo thứ tự."""
+    ra = []
+    for t, c in nhip:
+        if NHIP_HO_SO.fullmatch(c) or (ra and ra[-1] == (t, c)):
+            continue
+        ra.append((t, c))
+    return ra
+
+
+def nhip_tien_do(vet):
+    return [(x['than']['tien_do'], x['than']['thong_bao']) for x in vet if LEASE.search(x['duong'].split('?')[0])]
+
+
+def kiem_nhip(vet, mong):
+    """Chuỗi nhịp thô không giảm, nhịp đầu / cuối = mốc đầu / cuối; chuỗi mốc chính khớp đúng danh sách mong."""
+    nhip = nhip_tien_do(vet)
+    td = [t for t, _ in nhip]
+    assert td == sorted(td), nhip
+    chinh = nhip_chinh(nhip)
+    assert chinh[0] == mong[0] and chinh[-1] == mong[-1], nhip
+    assert chinh == mong, nhip
 
 
 def dong_nhat_ky(vet):
@@ -321,8 +347,9 @@ def test_ocr_python_rust_cung_yeu_cau_cung_ket_qua(nhi_phan, tmp_path, phien, ma
     assert [x[1] for x in chuan(vet_rs)][:4] == ['/api/v1/toi', '/api/v1/tho/thong-tin', '/api/v1/viec/nhan', '/api/v1/tho/viec/<id>/goi?lan_nhan=1']
     assert dong_nhat_ky(vet_py) == dong_nhat_ky(vet_rs) == [
         '   • [1/1] HS2: 1 trang', '   • [1/1] HS2 xong ()', '', '✅ HOÀN THÀNH']   # print CR-LF ra ống: hai dòng
-    assert [(x['than']['tien_do'], x['than']['thong_bao']) for x in vet_rs if LEASE.search(x['duong'])] == [
-        (1, 'Đang tải vùng tạm từ máy chủ'), (10, 'Đang chạy Bước 4'), (90, 'Đang đẩy kết quả lên máy chủ')]
+    moc = [(1, 'Đang tải vùng tạm từ máy chủ'), (10, 'Đang chạy Bước 4'), (90, 'Đang đẩy kết quả lên máy chủ')]
+    kiem_nhip(vet_rs, moc)
+    kiem_nhip(vet_py, moc)
 
 
 def test_ocr_loi_python_rust_cung_cau(nhi_phan, tmp_path, phien, may_khach, vao, engine_thu, url_thu, goc, kho, may_chu_that):
@@ -612,3 +639,16 @@ def test_tho_phu_tom_tat_va_llm(tmp_path, monkeypatch):
     monkeypatch.setattr(tho, 'kiem_9router', lambda: {'ok': False, 'ly_do': 'chưa có khóa NINE_ROUTER_API_KEY'})
     assert tho_phu.main(['llm', '--ra', str(tmp_path / 'llm.json')]) == 0
     assert json.loads((tmp_path / 'llm.json').read_text(encoding='utf-8')) == {'ok': False, 'ly_do': 'chưa có khóa NINE_ROUTER_API_KEY'}
+
+
+def test_nhip_chinh_bo_nhip_gia_han_theo_thoi_diem():
+    moc = [(1, 'a'), (10, 'b'), (90, 'c')]
+    assert nhip_chinh(moc) == moc
+    them = [(1, 'a'), (1, 'a'), (10, 'b'), (88, 'OCR hồ sơ 1/1'), (88, 'OCR hồ sơ 1/1'), (90, 'c'), (90, 'c')]
+    assert nhip_chinh(them) == moc
+    assert nhip_chinh([(1, 'a'), (90, 'c'), (10, 'b')]) != moc                   # lệch thứ tự mốc chính
+    assert nhip_chinh([(1, 'a'), (10, 'b'), (90, 'khác')]) != moc                # mốc / câu khác
+    assert nhip_chinh([(1, 'a'), (10, 'b')]) != moc                              # thiếu mốc cuối
+    nguoc = [{'duong': '/v/gia-han', 'than': {'tien_do': t, 'thong_bao': c}} for t, c in [(1, 'a'), (90, 'c'), (10, 'b')]]
+    with pytest.raises(AssertionError):
+        kiem_nhip(nguoc, moc)                                                    # tiến độ giảm

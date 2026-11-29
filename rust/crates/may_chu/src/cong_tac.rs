@@ -90,8 +90,10 @@ fn la_ghi(ten: &str) -> bool {
 fn tinh(chu: &str, ten: &[&str]) -> Vec<CheDo> {
     let (mut chung, mut chung_ghi) = (CheDo::Rust, CheDo::Python);
     let mut rieng = vec![None; ten.len()];
-    for dong in chu.split([',', '\n']) {
-        let dong = dong.split('#').next().unwrap_or_default().split_whitespace().collect::<Vec<_>>();
+    // bỏ chú thích `#` của cả dòng TRƯỚC khi tách dấu phẩy — chú thích có dấu phẩy (như dòng đầu của tệp mặc định) không thành "tuyến"
+    let cac = chu.lines().flat_map(|d| d.split('#').next().unwrap_or_default().split(','));
+    for dong in cac {
+        let dong = dong.split_whitespace().collect::<Vec<_>>();
         let (che_do, tuyen) = match dong.as_slice() {
             [] => continue,
             ["python", t @ ..] => (CheDo::Python, t.join(" ")),
@@ -140,6 +142,11 @@ mod test {
         );
         assert_eq!(tinh("rust GET /a, so *, GET /khong-co", &TEN), [Rust, So, So]);
         assert_eq!(tinh("GET /a\nrust GET /a", &TEN), [Rust, Rust, Rust]);
+        // chú thích có dấu phẩy (dòng đầu tệp mặc định của banin-van-hanh) không thành "tuyến": "rust *" sau dấu phẩy trong chú thích bị bỏ
+        assert_eq!(
+            tinh("# Mỗi dòng: [python | so | rust] <tuyến>, rust *, so GET /a\nso *", &TEN),
+            [So, So, So]
+        );
     }
 
     #[test]

@@ -105,7 +105,9 @@ def lam_doc_bia(app):
     """Máy làm việc của máy chủ làm hết việc đọc mã bìa đang chờ (trung_tam/lam_viec.py, chỉ loại doc_bia) — máy chủ thử (cả hai chế
     độ) gọi sau mỗi yêu cầu khi đang đọc mã bìa (app.state.doc_ma_bia), để test hỏi tiếp là thấy mã như khi còn đọc trong tiến trình API.
     app.state.tu_lam_doc_bia = False (test tự điều khiển máy làm việc) thì thôi."""
-    if not (getattr(app.state, 'doc_ma_bia', False) and getattr(app.state, 'tu_lam_doc_bia', True)):
+    if not hasattr(app, 'state'):                       # app bọc trong lớp đo của test (vd DemThan): lấy app bên trong
+        app = getattr(app, 'app', None)
+    if app is None or not (getattr(app.state, 'doc_ma_bia', False) and getattr(app.state, 'tu_lam_doc_bia', True)):
         return
     from trung_tam import lam_viec
     from trung_tam import tiep_nhan as TN

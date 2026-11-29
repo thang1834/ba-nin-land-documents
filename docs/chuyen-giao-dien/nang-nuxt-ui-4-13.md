@@ -84,7 +84,7 @@ Cấu hình ESLint của 4.13 (bắt lớp Tailwind lệch chủ đề, như `te
 | `<hr>` | 1 | 1 | 0 |
 | Nhãn `<label>` bọc ô (thay vì `UFormField`) | 44 | 37 (+1 bỏ cùng D10) | 5 (nhãn chọn tệp của Nhập đơn) — ô form Rà soát `FormDong.vue` đã sang `UFormField` (C3, 28/11/2026) |
 | Gợi ý bằng thuộc tính `title` trên thẻ thuần | khoảng 58 | khoảng 30 | khoảng 28 (ô lưới, dòng danh sách) |
-| Ô chọn gõ được tự viết `OChon.vue` | 1 component, dùng ở Nhập đơn, Rà soát OCR | chờ chốt (câu hỏi 3) | — |
+| Ô chọn gõ được tự viết `OChon.vue` | 1 component, dùng ở Nhập đơn, Rà soát OCR | form + lưới thửa Nhập đơn → `UInputMenu` (T2, 29/11/2026) | lưới Bảng Rà soát OCR (`OChonLuoi.vue`) |
 | `alert` / `confirm` / `prompt`, API Nuxt UI v2 / v3 | 0 | — | — |
 
 ### 3.2 Chi tiết — đổi
@@ -104,7 +104,7 @@ Cấu hình ESLint của 4.13 (bắt lớp Tailwind lệch chủ đề, như `te
 | D11 | `components/chung/LogView.vue:43, 54` | `<details>` / `<summary>` gập nhóm log | `UCollapsible` (nội dung đóng không vẽ — nhẹ hơn với log dài) | M | vừa — giữ nhớ khối đang mở (`mo`), bám đuôi; thử log 500 hồ sơ |
 | D12 | `components/chung/ThanhBen.vue:114` | `<hr>` | `USeparator` | S | thấp |
 | D13 | `components/chung/OTruong.vue:9` | `<label>` + `UTooltip` biểu tượng ? | `UFormField` (`label`, slot `hint` cho biểu tượng ?) | S | thấp — mọi trang dùng `OTruong` đổi theo |
-| D14 | `pages/nhap_don.vue` 21 nhãn (`1086-1098`, `1194-1268`, `1374`, `1438`) | `<label class="flex flex-col gap-1 text-sm">Chữ<UInput/></label>` | `UFormField label="…"` | M | vừa — form dày; `OChon` không nhận id của `UFormField` → truyền `id-o`; bố cục lưới cột không đổi  **Phần `nhap_don.vue` đã làm ở C4** (`OChon` giữ nguyên nên nhãn `UFormField` không trỏ `for` được vào ô gõ của `OChon` — ô có `aria-label`; ô Họ và tên tìm bằng `#nd-ho-ten input`) |
+| D14 | `pages/nhap_don.vue` 21 nhãn (`1086-1098`, `1194-1268`, `1374`, `1438`) | `<label class="flex flex-col gap-1 text-sm">Chữ<UInput/></label>` | `UFormField label="…"` | M | vừa — form dày; `OChon` không nhận id của `UFormField` → truyền `id-o`; bố cục lưới cột không đổi  **Phần `nhap_don.vue` đã làm ở C4** (`OChon` giữ nguyên nên nhãn `UFormField` không trỏ `for` được vào ô gõ của `OChon` — ô có `aria-label`; ô Họ và tên tìm bằng `#nd-ho-ten input`); từ T2 `OChon` là `UInputMenu` nên nhãn trỏ được vào ô gõ |
 | D15 | `pages/ra_soat_ocr.vue:1058-1093` (6), `pages/so_theo_doi.vue:433-458` (6), `components/may_tho/DoiTenTrungTam.vue:392, 442` (2), `components/quan_tri_dia_ban/TabQuyDoiTo.vue:160` (1) | như D14 | `UFormField` | S–M | thấp |
 | D16 | thuộc tính `title` trên nút / nhãn ngoài lưới: `Metric.vue`, `ChonDiaBanWeb.vue`, `CotTheoNgay.vue`, `SplitPane.vue`, `TaiKhoanWeb.vue`, `LichSu.vue`, `DauPhanLoai.vue`, `MucBoBanDo.vue`, `MucThon.vue`, `MucTongQuan.vue`, `TabQuyDoiTo.vue`, `ChamAnh.vue`, `FormDong.vue`, phần form của `nhap_don.vue` | gợi ý trình duyệt (hiện chậm, không lên khi dùng phím) | `UTooltip` | M | thấp — chỉ đổi chỗ không nằm trong lưới / danh sách dài  Phần form `nhap_don.vue` + `DauPhanLoai.vue` **đã làm ở C4** (còn `title` trong lưới thửa, lưới chung quyền, khung xem PDF, nhãn chọn tệp trong hộp Lưu — giữ) |
 
@@ -116,9 +116,9 @@ Cấu hình ESLint của 4.13 (bắt lớp Tailwind lệch chủ đề, như `te
 | `LuoiHoSo.vue:621-705` (2 `<table>`, 4 `<input>`, 2 `<button>`) | chế độ Bảng của Rà soát OCR | Lưới gõ như Excel (bôi khối, dán khối, Enter / ↑ ↓) — đã trong `GIU_RIENG` |
 | `nhap_don.vue:1102, 1125` | lưới thửa, lưới người chung quyền | như trên |
 | `TheThua.vue:146`, `BaoCaoNgay.vue:292, 383` | `<table>` | khung so ba cột trong thẻ thửa; bản xem trước báo cáo in đúng mẫu |
-| `OChon.vue` | ô chọn gõ được tự viết | Ghi ở đầu file: Combobox của Reka không tô sẵn mục khớp đầu khi lọc bỏ dấu và không nhận giá trị ngoài danh sách; chế độ `luoi` (vào ô bằng phím không xổ). Từ 4.13 `UInputMenu` có `ignore-filter` + `v-model:search-term` (lọc bằng `khongDau`) và `create-item` (giá trị ngoài danh sách) — đáng thử lại (câu hỏi 3, PR T2) |
+| `ra_soat_ocr/OChonLuoi.vue` | ô chọn gõ được trong lưới Bảng của Rà soát OCR (tách từ `OChon.vue` ở T2, 29/11/2026) | Phím kiểu Excel: vào ô bằng phím không xổ, danh sách đóng thì ↑ ↓ Enter Esc nhường cho lưới, Enter chốt mà không chặn phím — `UInputMenu` tự xổ và chặn các phím đó. `OChon.vue` (form, lưới thửa Nhập đơn) đã là `UInputMenu` kiểu `autocomplete` + `ignore-filter` (lọc `khongDau`) |
 | 14 `<input type="file">` ẩn (`Uploader.vue`, `DuaHoSoQuet.vue`, `TiepNhanTrungTam.vue`, `MucDon.vue`, `MucHoSo.vue`, `nhap_don.vue` ×5) | ô chọn tệp ẩn mở bằng `UButton` | `UFileUpload` là vùng thả tệp có danh sách xem trước; không chọn được **thư mục** (`webkitdirectory`) và không mở thẳng máy ảnh điện thoại theo `accept`. Nút chuẩn + ô ẩn là cách thông dụng |
-| `DonTrungTam.vue:300`, `TiepNhanTrungTam.vue:612, 720` | dòng danh sách đơn / hồ sơ, dải ảnh trang | Mỗi dòng có `UContextMenu`, nội dung nhiều dòng, phím riêng của trang. `UListbox` (có `virtualize`, `ignore-filter`) có thể thay, nhưng đụng phím và menu chuột phải — để sau (câu hỏi 4) |
+| `TiepNhanTrungTam.vue` (dải `tn-dai`) | dải ảnh nhỏ các trang của hồ sơ | Nút có ảnh xem trước, bấm sang trang — ngoài T4 (T4 chỉ đổi hai danh sách đơn / hồ sơ sang `UListbox`, 29/11/2026; cách dùng và hai chỗ khác mặc định ở [giao-dien.md](../giao-dien.md) mục 1), chưa xét |
 | thuộc tính `title` trong ô lưới (`LuoiHoSo.vue` 11 chỗ, lưới thửa của `nhap_don.vue`) và dòng danh sách dài | gợi ý trình duyệt | Một `UTooltip` mỗi ô / mỗi dòng (hàng trăm) tốn bộ nhớ và làm chậm cuộn |
 | `ThanhBen.vue` (`RouterLink` + `nav`) | thanh bên tự dựng | Hình dạng đã chốt (dải 60 px, luôn thu gọn khi mở trang). `UDashboardSidebar` / `USlideover` xét cùng UX-6 (màn hẹp, máy tính bảng), không đổi riêng |
 | `ban-do-leaflet.ts` | ô tìm, ô màu dựng bằng DOM trong lớp phủ Leaflet | Nằm ngoài cây Vue; đã có `aria-label` (test `kha-nang-truy-cap.test.ts`) |
@@ -142,9 +142,9 @@ Mỗi PR một nhóm file **không giao nhau** để nhiều tác nhân làm son
 | 2 (sau N0) | **C3** `claude/nuxt-ui-ra-soat-form` — form Rà soát OCR | `components/ra_soat_ocr/FormDong.vue`, `pages/ra_soat_ocr.vue` (chỉ hàng chọn đầu trang; không đụng `LuoiHoSo.vue`) | D7–D9, D15 (Rà soát), D16 (FormDong) | M | có (D7, D8) |
 | 2 (sau N0) | **C4** `claude/nuxt-ui-nhap-don-form` — form Nhập đơn | `pages/nhap_don.vue` (phần form, không đụng hai lưới), `components/nhap_don/DauPhanLoai.vue` | D6, D10, D14, D16 (phần form) | M | có (D10) |
 | 3 | **T1** `claude/nuxt-ui-kiem-the-thuan` — chốt quy tắc bằng test | `ui/web/tests/thanh-phan-chuan.test.ts` (mới) | Vitest quét `src/**/*.vue`: không `<button` / `<select` / `<textarea` / `<dialog` / `<details` / `<hr` / `<input` (trừ `type="file"` ẩn) / `role="dialog"` tự dựng ngoài danh sách giữ riêng kèm lý do — cùng kiểu `GIU_RIENG` của `bang-du-lieu.test.ts` | S | — |
-| sau chốt | **T2** `claude/nuxt-ui-o-chon-thu` — thử `UInputMenu` thay `OChon` (câu hỏi 3) | `components/chung/OChon.vue` + nơi dùng ở form (không lưới) | chỉ nhận khi `tests/o-chon.test.ts` qua nguyên vẹn; không đạt thì giữ `OChon`, ghi kết quả vào bảng 3.3 | L | có |
+| sau chốt | **T2** `claude/nuxt-ui-o-chon-input-menu` — `UInputMenu` thay `OChon` (câu hỏi 3, chốt 28/11/2026) — **đã làm** | `components/chung/OChon.vue` + nơi dùng (form Nhập đơn, lưới thửa Nhập đơn, form Rà soát); lưới Bảng Rà soát sang `OChonLuoi.vue` (giữ, bảng 3.3) | `tests/o-chon.test.ts` viết lại theo hành vi (không theo thẻ), qua trên cả bản cũ lẫn `UInputMenu` (trừ hai ca lỗi cũ sửa luôn: Tab rơi về `<body>`, nhãn không trỏ vào ô) | L | có |
 | sau chốt | **T3** `claude/nuxt-ui-ky-toan-man` (câu hỏi 2) | `components/chup/KyToanMan.vue` | K1 (a) | L | không |
-| sau chốt | **T4** `claude/nuxt-ui-danh-sach-ho-so` (câu hỏi 4) | `components/nhap_don/DonTrungTam.vue`, `components/tiep_nhan/TiepNhanTrungTam.vue` | danh sách → `UListbox` | L | không |
+| sau chốt | **T4** `claude/nuxt-ui-danh-sach-listbox` (câu hỏi 4 — xong 29/11/2026) | `components/nhap_don/DonTrungTam.vue`, `components/tiep_nhan/TiepNhanTrungTam.vue` | danh sách → `UListbox` | L | không |
 
 - C4 và UX-5 (tách `nhap_don.vue` 1.412 dòng) cùng đụng một file: làm C4 **trước** UX-5 hoặc gộp vào UX-5, không chạy song song.
 - T1 để cuối: nếu đặt sớm, mỗi PR chuyển đổi phải sửa cùng một danh sách trong một file test và xung đột lẫn nhau.
