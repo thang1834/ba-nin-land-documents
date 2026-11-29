@@ -139,6 +139,8 @@ pub struct TuyChon {
     pub canh_thu_lai: u32,
     /// Giây ngủ trước mỗi lần thử lại 429/5xx (RETRY_WAIT)
     pub cho_thu_lai: Vec<f64>,
+    /// `config.LLM_NHO_DEM_PROMPT`: câu lệnh thành tin system đặt đầu yêu cầu ([`yeu_cau_doc`])
+    pub he_thong: bool,
 }
 
 impl Default for TuyChon {
@@ -149,6 +151,7 @@ impl Default for TuyChon {
             cho: 75.0,
             canh_thu_lai: 1400,
             cho_thu_lai: vec![5.0, 15.0],
+            he_thong: false,
         }
     }
 }
@@ -222,32 +225,44 @@ fn duoi_goi(n: &NhaCungCap) -> String {
     }
 }
 
-/// Yêu cầu đọc một ảnh (`_call_openai` / `_call_gemini`, phần dựng).
-pub fn yeu_cau_doc(n: &NhaCoKhoa, b64: &str, prompt: &str, cho: f64) -> YeuCau {
+/// Yêu cầu đọc một ảnh (`_call_openai` / `_call_gemini`, phần dựng). `he_thong` = `config.LLM_NHO_DEM_PROMPT` (`_nho_dem`): câu
+/// lệnh thành tin system đặt đầu (Gemini: `systemInstruction`), tin người dùng chỉ còn ảnh — để nhớ đệm được phần đầu yêu cầu.
+pub fn yeu_cau_doc(n: &NhaCoKhoa, b64: &str, prompt: &str, cho: f64, he_thong: bool) -> YeuCau {
     let url = format!("{}{}", goc_bo_gach(&n.nha.goc), duoi_goi(&n.nha));
     match n.nha.loai {
-        Loai::OpenAi => YeuCau {
-            phuong_thuc: PhuongThuc::Post,
-            url,
-            bearer: bearer(n.khoa.as_deref()),
-            than: Some(json!({
-                "model": n.nha.model, "temperature": 0, "max_tokens": 4096, "stream": false,
-                "messages": [{"role": "user", "content": [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": format!("data:image/jpeg;base64,{b64}"), "detail": "high"}}]}]
-            })),
-            cho,
-        },
-        Loai::Gemini => YeuCau {
-            phuong_thuc: PhuongThuc::Post,
-            url: them_khoa(url, n.khoa.as_deref()),
-            bearer: None,
-            than: Some(json!({
-                "contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}]}],
-                "generationConfig": {"temperature": 0, "maxOutputTokens": 4096}
-            })),
-            cho,
-        },
+        Loai::OpenAi => {
+            let anh = json!({"type": "image_url", "image_url": {"url": format!("data:image/jpeg;base64,{b64}"), "detail": "high"}});
+            let tin = if he_thong {
+                json!([{"role": "system", "content": prompt}, {"role": "user", "content": [anh]}])
+            } else {
+                json!([{"role": "user", "content": [{"type": "text", "text": prompt}, anh]}])
+            };
+            YeuCau {
+                phuong_thuc: PhuongThuc::Post,
+                url,
+                bearer: bearer(n.khoa.as_deref()),
+                than: Some(json!({
+                    "model": n.nha.model, "temperature": 0, "max_tokens": 4096, "stream": false, "messages": tin
+                })),
+                cho,
+            }
+        }
+        Loai::Gemini => {
+            let anh = json!({"inline_data": {"mime_type": "image/jpeg", "data": b64}});
+            let cau_hinh = json!({"temperature": 0, "maxOutputTokens": 4096});
+            let than = if he_thong {
+                json!({"systemInstruction": {"parts": [{"text": prompt}]}, "contents": [{"parts": [anh]}], "generationConfig": cau_hinh})
+            } else {
+                json!({"contents": [{"parts": [{"text": prompt}, anh]}], "generationConfig": cau_hinh})
+            };
+            YeuCau {
+                phuong_thuc: PhuongThuc::Post,
+                url: them_khoa(url, n.khoa.as_deref()),
+                bearer: None,
+                than: Some(than),
+                cho,
+            }
+        }
     }
 }
 
@@ -293,8 +308,8 @@ pub struct LoiGoi {
 }
 
 /// `CALLERS[kind](prov, b64, key, prompt)` → (chữ, số đếm của thân)
-fn goi(n: &NhaCoKhoa, b64: &str, prompt: &str, cho: f64, gui: &dyn Gui) -> Result<(String, SoThan), Hong1> {
-    let ph = gui1(gui, &yeu_cau_doc(n, b64, prompt, cho))?;
+fn goi(n: &NhaCoKhoa, b64: &str, prompt: &str, tc: &TuyChon, gui: &dyn Gui) -> Result<(String, SoThan), Hong1> {
+    let ph = gui1(gui, &yeu_cau_doc(n, b64, prompt, tc.cho, tc.he_thong))?;
     let ten = &n.nha.ten;
     loi::phan_loai(ten, &ph)?;
     Ok(match n.nha.loai {
@@ -342,7 +357,7 @@ pub fn doc_trang_dem<N: NguonAnh>(
         loop {
             let cur = if dung_nho { nho.as_deref().unwrap_or(&lon) } else { &lon };
             let t0 = std::time::Instant::now();
-            let kq = goi(n, cur, prompt, tc.cho, gui);
+            let kq = goi(n, cur, prompt, tc, gui);
             let mut dem = LoiGoi {
                 model: n.nha.model.clone(),
                 loi: true,
