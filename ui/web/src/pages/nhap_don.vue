@@ -1351,7 +1351,7 @@ usePhimTrang(() => [
                   </label>
                 </UTooltip>
                 <UTooltip v-if="!suaTt?.tu_dien_thoai"
-                          :text="coChuKyMoi ? `Ký bù — thêm chữ ký vừa có vào đơn đã lưu, đơn giữ ngày ${sua.ngay_don} (không lưu các ô đang sửa)` : 'Ký bù — chưa có chữ ký: ký trên màn hình hoặc chọn ảnh chữ ký trước'">
+                          :text="coChuKyMoi ? `Ký bù — thêm chữ ký vừa có vào đơn đã lưu (giữ ngày ${sua.ngay_don}, không lưu ô đang sửa)` : 'Ký bù — chưa có chữ ký: ký trên màn hình hoặc chọn ảnh chữ ký trước'">
                   <UButton :icon="bieuTuong('ky_bu')" :color="coChuKyMoi ? 'primary' : 'neutral'" :variant="coChuKyMoi ? 'solid' : 'ghost'" aria-label="Ký bù"
                            :disabled="!coChuKyMoi" :loading="kyBu.dang.value" @click="kyBu.chay()" />
                 </UTooltip>
@@ -1398,7 +1398,7 @@ usePhimTrang(() => [
               :content="{ onCloseAutoFocus: khiHopDong, onOpenAutoFocus: (e: Event) => vaoNut(ID_NUT_LUU_TT, e) }">
         <template #body>
           <div v-if="kiemTt" class="flex flex-col gap-3 text-sm">
-            <p v-if="suaTt">Thay đơn đã lưu <code>{{ suaTt.ma }}</code> ({{ chuThonNho }} {{ suaTt.thon }})<template v-if="suaTt.ma !== kiemTt.ma || suaTt.thon !== thonTt"> bằng <code>{{ kiemTt.ma }}</code> ở {{ chuThonNho }} {{ thonTt }}</template> — đơn (+ trang CCCD nếu có) dựng lại theo các ô đang hiện, vẫn nằm ở ngày đã lưu trong cột Theo ngày.</p>
+            <p v-if="suaTt">Thay đơn đã lưu <code>{{ suaTt.ma }}</code> ({{ chuThonNho }} {{ suaTt.thon }})<template v-if="suaTt.ma !== kiemTt.ma || suaTt.thon !== thonTt"> bằng <code>{{ kiemTt.ma }}</code> ở {{ chuThonNho }} {{ thonTt }}</template> — đơn dựng lại theo các ô đang hiện, vẫn ở ngày đã lưu.</p>
             <p v-else>Mã hồ sơ <code>{{ kiemTt.ma }}</code> — đơn (+ trang CCCD nếu có) lưu lên máy chủ trung tâm; người khác thấy ngay ở cột Theo ngày.</p>
             <UFormField :label="nhanThon"><USelect v-model="thonTt" :items="kiemTt.thon_ds" class="w-full" :disabled="boSungTt" /></UFormField>
             <!-- ảnh của phiên đơn (đơn đang mở trên máy chủ) — điện thoại gửi, hoặc chọn file (thẻ: ảnh / PDF quét) / Ký trên màn hình
@@ -1485,14 +1485,14 @@ usePhimTrang(() => [
               </ul>
               <ul v-if="kiem.canh_bao.length" class="list-disc pl-5 text-xs text-[var(--gtdd-chu-phu)]"><li v-for="x in kiem.canh_bao" :key="x">{{ x.replaceAll('<Mã>', kiem.ma) }}</li></ul>
               <p v-if="kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">
-                Thay hồ sơ đã lưu «{{ kiem.sua.ma }}» ({{ chuThonNho }} {{ kiem.sua.thon }})<template v-if="kiem.sua.ma !== kiem.ma || kiem.sua.thon !== thonLuu"> bằng «{{ kiem.ma }}» ở {{ chuThonNho }} {{ thonLuu }}</template>: ghi lại «{{ kiem.ma }} - GCN.pdf»{{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf»` : '' }}, dòng báo cáo mới (Đã kiểm) vào phiên ddk_&lt;thôn&gt;. Không xóa gì: dòng báo cáo cũ (nếu có) đặt Loại bỏ.
+                Thay hồ sơ đã lưu «{{ kiem.sua.ma }}» ({{ chuThonNho }} {{ kiem.sua.thon }})<template v-if="kiem.sua.ma !== kiem.ma || kiem.sua.thon !== thonLuu"> bằng «{{ kiem.ma }}» ở {{ chuThonNho }} {{ thonLuu }}</template>: ghi lại hồ sơ kèm dòng báo cáo mới (Đã kiểm); dòng báo cáo cũ đặt Loại bỏ.
               </p>
               <!-- bản web: câu của hộp Lưu lên máy chủ (đơn của người khác, mã đã OCR, đơn đã chuyển…) -->
               <p v-if="daCoWeb" class="text-xs" :class="boSung ? '' : 'text-error'">{{ cauDaCo(kiem.ma, daCoWeb, boSung) }}</p>
               <p v-else-if="kiem.da_co" class="text-xs" :class="boSung ? '' : 'text-error'">
-                Hồ sơ {{ kiem.ma }} đã lưu ở {{ chuThonNho }} {{ kiem.da_co.thon }}{{ kiem.da_co.co_gt ? ' (đủ CCCD) — Lưu sẽ bị từ chối, không đè.' : boSung ? ' nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm «' + kiem.ma + ' - GT.pdf» và cập nhật dòng báo cáo.' : ' nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.' }}
+                Hồ sơ {{ kiem.ma }} đã lưu ở {{ chuThonNho }} {{ kiem.da_co.thon }}{{ kiem.da_co.co_gt ? ' (đủ CCCD) — Lưu sẽ bị từ chối, không đè.' : boSung ? ' nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm ảnh thẻ và cập nhật dòng báo cáo.' : ' nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.' }}
               </p>
-              <p v-else-if="!kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">Ghi «{{ kiem.ma }} - GCN.pdf» (đơn){{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf» (CCCD)` : '' }} lên máy chủ vào hồ sơ đơn ĐKĐĐ của thôn {{ thonLuu }} và ghi luôn dòng báo cáo (Đã kiểm) vào phiên ddk_&lt;thôn&gt; — không OCR lại, không phải rà soát.</p>
+              <p v-else-if="!kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">Lưu đơn{{ kiem.anh.truoc || kiem.anh.sau ? ' và CCCD' : '' }} vào hồ sơ thôn {{ thonLuu }}, kèm dòng báo cáo Đã kiểm — không OCR lại, không rà soát.</p>
               <UCheckbox v-model="taiGop" label="Tải luôn bản in gộp đơn + CCCD (một file PDF) sau khi lưu" />
             </template>
           </div>

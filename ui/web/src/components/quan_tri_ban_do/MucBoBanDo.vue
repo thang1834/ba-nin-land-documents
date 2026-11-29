@@ -384,8 +384,7 @@ async function xoaKhongRo() {
     <UModal v-model:open="moBo" title="Bỏ bộ bản đồ" :ui="{ content: 'max-w-md' }">
       <template #body>
         <p v-if="canBo" class="text-sm">
-          Bỏ bộ <strong>{{ canBo.ten }}</strong>: bộ không còn hiện; file .dgn của bộ được cất sang thư mục cũ trên máy chủ và
-          {{ canBo.so_to }} tờ đã đọc được giữ lại (không xóa gì).
+          Bỏ bộ <strong>{{ canBo.ten }}</strong>: bộ không còn hiện; {{ canBo.so_to }} tờ đã đọc được giữ lại (không xóa gì).
         </p>
       </template>
       <template #footer>

@@ -165,8 +165,7 @@ const cat = useHanhDong(async () => {
     <UModal v-model:open="moCat" title="Cất địa bàn" :ui="{ content: 'max-w-md' }">
       <template #body>
         <p v-if="canCat" class="text-sm">
-          Cất địa bàn <strong>{{ canCat.ten_xa }}</strong>: địa bàn không còn trong danh sách của mọi người, dữ liệu trên
-          máy chủ giữ nguyên (không xóa). Đưa lại: Thêm xã / phường cùng tên.
+          Cất địa bàn <strong>{{ canCat.ten_xa }}</strong>: địa bàn không còn trong danh sách, dữ liệu giữ nguyên. Đưa lại: Thêm xã / phường cùng tên.
           <template v-if="canCat.ma === nc?.dia_ban"> Đây là địa bàn đang làm: sau khi cất sẽ chuyển sang địa bàn khác.</template>
         </p>
       </template>
