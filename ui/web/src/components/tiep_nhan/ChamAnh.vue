@@ -118,13 +118,15 @@ function xong() {
         <polygon v-if="diem.length === 4" :points="daGiac" :class="{ sai: !!loi }" />
         <polyline v-else :points="daGiac" />
       </svg>
-      <span v-for="(p, i) in kieu === 'goc' ? diem : []" :key="i" class="ca-diem" :class="{ sai: !!loi }" :title="`Góc ${NHAN_GOC[i]} — kéo để chỉnh`"
+      <span v-for="(p, i) in kieu === 'goc' ? diem : []" :key="i" class="ca-diem" :class="{ sai: !!loi }" :aria-label="`Góc ${NHAN_GOC[i]} — kéo để chỉnh`"
             :style="{ left: `${diemPx(p, k)[0]}px`, top: `${diemPx(p, k)[1]}px` }">{{ i + 1 }}</span>
     </div>
     <div class="ca-thanh">
       <UIcon :name="bieuTuong(kieu === 'vung' ? 'crop_free' : 'crop')" class="shrink-0 text-[var(--gtdd-chu-phu)]" />
       <span class="min-w-0 flex-1" :class="{ 'text-orange-700': kieu === 'goc' && diem.length === 4 && !!loi }" role="status">{{ goiY }}</span>
-      <UButton label="Hủy" color="neutral" variant="outline" size="xs" :disabled="dang" title="Hủy (Esc)" @click="emit('thoi')" />
+      <UTooltip text="Hủy (Esc)">
+        <UButton label="Hủy" color="neutral" variant="outline" size="xs" :disabled="dang" @click="emit('thoi')" />
+      </UTooltip>
       <UButton v-if="kieu === 'goc'" label="Chấm lại" color="neutral" variant="outline" size="xs" :disabled="dang || !diem.length" @click="chamLai" />
       <UButton :label="kieu === 'vung' ? NHAN_DOC : NHAN_NAN" color="primary" size="xs" :disabled="!duoc" :loading="dang" @click="xong" />
     </div>
