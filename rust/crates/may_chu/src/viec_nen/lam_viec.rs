@@ -1,11 +1,12 @@
 //! `banin-may-chu lam-viec [--mot-lan] [--nghi N]` = vòng của `python -m trung_tam.lam_viec` (máy làm việc của máy chủ): nhận việc
-//! `bao_cao` / `buoc_1` / `buoc_2` / `cap_nhat_so` / `doc_bia` trong hàng đợi đúng như `viec.nhan(phiên, None, <loại của làn>,
+//! `bao_cao` / `buoc_1` / `buoc_2` / `cap_nhat_so` / `doc_bia` / `do_gt` / `sheet_bcn` trong hàng đợi đúng như `viec.nhan(phiên, None, <loại của làn>,
 //! giay_thue=1800)` — việc quá hạn đã nhận đủ 3 lần thì đặt `loi`, rồi nhận việc cũ nhất đang chờ (đã tới giờ) hay quá hạn thuê,
 //! `FOR UPDATE SKIP LOCKED`, mỗi chuyển trạng thái một sự kiện `viec` trong cùng giao dịch — rồi làm. Câu nhận / quét / trả việc (quy tắc
 //! thuê) ở `crate::viec_chung`, dùng chung với tuyến nhận việc của cửa.
 //!
 //! Như bản Python (KT-4, 28/11/2026): HAI LÀN chạy cùng lúc, mỗi làn một kết nối và làm lần lượt từng việc của nó — làn dài (`bao_cao`,
-//! `buoc_1`) và làn ngắn (`buoc_2`, `cap_nhat_so`, `doc_bia` — đọc mã bìa Tiếp nhận, KT-5); `--mot-lan` thì một vòng mọi loại, lần
+//! `buoc_1`) và làn ngắn (`buoc_2`, `cap_nhat_so`, `doc_bia` — đọc mã bìa Tiếp nhận, KT-5; `do_gt` — dò thẻ GT, `sheet_bcn` — Google Sheet Báo cáo ngày, KT-5 phần 2,
+//! chỉ có khi `TRUNG_TAM_NEN_HANG_VIEC=1`); `--mot-lan` thì một vòng mọi loại, lần
 //! lượt. Mỗi làn quét hàng đợi mỗi [`QUET_GIAY`] giây (= `viec.tra_qua_han`: quá hạn thuê hơn [`TRA_SAU_GIAY`] giây → về `cho`, đủ 3
 //! lần → `loi`). Nhận tín hiệu dừng (SIGTERM / Ctrl+C; Windows: Ctrl+Break / Ctrl+C) thì thôi nhận việc, chờ tiến trình Python
 //! đang làm thoát (systemd gửi tín hiệu cho mọi tiến trình của dịch vụ: nó tự trả việc; quá [`CHO_CON_GIAY`] giây thì giết), rồi trả

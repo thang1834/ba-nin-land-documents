@@ -165,3 +165,48 @@ def test_cac_loai_moi_o_lan_ngan_va_ban_rust():
     for ten, py in (('CAC_LOAI', lam_viec.CAC_LOAI), ('LAN_DAI', lam_viec.LAN_DAI), ('LAN_NGAN', lam_viec.LAN_NGAN)):
         ds = re.search(rf'const {ten}: \[&str; \d+\] = \[([^\]]*)\]', rs).group(1)
         assert re.findall(r'"([a-z0-9_]+)"', ds) == list(py), ten
+
+
+@pytest.mark.nhieu_ket_noi
+def test_sheet_yeu_cau_dang_ghi_luc_lam_xong_khong_mat_luot(tren_may, db, phien, may_khach, vao, app_thu, monkeypatch):  # noqa: F811
+    """Kiểm chéo #921: yêu cầu B đang ghi file (giữ khóa file của địa bàn, thấy việc còn mở nên không xếp) đúng lúc máy làm việc xong
+    lượt cũ — giao dịch cuối của máy làm việc chờ B commit rồi mới đọc lại sha256, thấy bản của B → xếp thêm một lượt."""
+    from trung_tam import tep_dia_ban as TDB
+    monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
+    monkeypatch.setattr(R, '_co_drive', lambda app: True)
+    monkeypatch.setattr(R, '_drive_lam', lambda: object())
+    u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
+    h = vao('sua@gmail.com', quyen={db.id: 'sua'})
+    assert may_khach.post(f'{u}/tao-file', headers=h).status_code == 200
+    nm = app_thu.state.nha_may_phien
+    duong = 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx'
+    b, xong_b = nm(), threading.Event()
+
+    def b_dang_ghi(app, id_):
+        R._khoa(b, id_)                        # như _sua_file / tep_dia_ban: khóa file rồi ghi bản mới (chưa commit)
+        t = M.Tep(sha256='f' * 64, co=1)
+        b.add(t)
+        b.flush()
+        TDB.ghi(b, id_, [(duong, t.sha256, 1)])
+        R.hen_dong_bo(b, id_)                  # việc cũ đang làm → không xếp trùng
+        threading.Timer(1.0, lambda: (b.commit(), xong_b.set())).start()
+    monkeypatch.setattr(R, 'dong_bo_nen', b_dang_ghi)
+    assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    assert xong_b.is_set()                     # máy làm việc đã chờ B
+    b.close()
+    assert [v.trang_thai for v in _viec(phien, R.LOAI_VIEC_SHEET)] == ['cho']
+
+
+def test_sheet_loi_bat_ngo_ve_hang(tren_may, db, phien, may_khach, vao, app_thu, monkeypatch):  # noqa: F811
+    """Lỗi không lường lúc chuẩn bị đưa (cấu hình / CSDL…): việc về hàng thử lại, làn ngắn không chết, không kẹt "đang làm"."""
+    monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
+    monkeypatch.setattr(R, '_co_drive', lambda app: True)
+    u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
+    h = vao('sua@gmail.com', quyen={db.id: 'sua'})
+    assert may_khach.post(f'{u}/tao-file', headers=h).status_code == 200
+
+    def hong():
+        raise RuntimeError('lỗi lạ')
+    monkeypatch.setattr(R, '_drive_lam', hong)
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'loi'
+    assert [(v.trang_thai, v.so_lan_nhan) for v in _viec(phien, R.LOAI_VIEC_SHEET)] == [('cho', 1)]
