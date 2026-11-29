@@ -20,6 +20,9 @@ flate2.workspace = true
 getrandom.workspace = true
 # Drive qua crate google (HTTPS rustls + graviola) — sao lưu / khôi phục / thử token; ntfy, Healthchecks vẫn qua curl
 google = { path = "../google" }
+# mã hóa bản dump CSDL (PC-2): ChaCha20-Poly1305 của graviola (cùng bản HTTPS dùng), HKDF-SHA256 — dạng tệp = van_hanh.py
+graviola.workspace = true
+hkdf.workspace = true
 regex.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
