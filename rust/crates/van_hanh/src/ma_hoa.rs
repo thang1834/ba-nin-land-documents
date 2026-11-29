@@ -24,7 +24,7 @@ const THONG_TIN: &[u8] = b"banin-sao-luu/1 khoa tep";
 pub const TEP_KHOA: &str = "/etc/banin/sao_luu_khoa";
 /// tệp khóa: một dòng `DAU_KHOA` + 64 chữ hex
 const DAU_KHOA: &str = "banin-sao-luu-1:";
-const CACH_CO_KHOA: &str = "docs/quan-tri-may-chu.md mục 3, đoạn Khóa mã hóa bản sao lưu";
+pub const CACH_CO_KHOA: &str = "docs/quan-tri-may-chu.md mục 3, đoạn Khóa mã hóa bản sao lưu";
 
 pub type Khoa = [u8; 32];
 
@@ -118,11 +118,16 @@ fn doc_du(f: &mut File, n: usize, p: &Path) -> Kq<Vec<u8>> {
 pub fn ma_hoa_tep(nguon: &Path, dich: &Path, khoa: &Khoa) -> Kq<()> {
     let mut muoi = [0u8; 16];
     getrandom::fill(&mut muoi).map_err(|e| Loi::nem("OSError", format!("không lấy được số ngẫu nhiên của hệ điều hành: {e}")))?;
+    ma_hoa_tep_muoi(nguon, dich, khoa, &muoi)
+}
+
+/// `ma_hoa_tep(…, muoi)` với muối cho sẵn — chỉ test đặt muối (bộ vector chung với bản Python)
+fn ma_hoa_tep_muoi(nguon: &Path, dich: &Path, khoa: &Khoa, muoi: &[u8; 16]) -> Kq<()> {
     let mut dau = Vec::with_capacity(40);
     dau.extend_from_slice(DAU_MA_HOA);
     dau.extend_from_slice(&van_tay(khoa));
-    dau.extend_from_slice(&muoi);
-    let aead = aead_tep(khoa, &muoi)?;
+    dau.extend_from_slice(muoi);
+    let aead = aead_tep(khoa, muoi)?;
     let mut v = File::open(nguon).os(nguon)?;
     let mut r = BufWriter::new(File::create(dich).os(dich)?);
     r.write_all(&dau).os(dich)?;
@@ -257,6 +262,77 @@ mod tests {
             assert!(matches!(kq, Err(Loi::Thoat(c)) if c.contains("bản mã hóa hỏng hoặc bị sửa")));
             assert!(!d.join("c").exists());
         }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Bộ vector chung với bản Python (tests/ma_hoa_vector.json — sinh bằng van_hanh.ma_hoa_tep, test Python cũng đọc): cùng khóa +
+    /// muối thì ra đúng từng byte, giải mã lại đúng bản rõ.
+    #[test]
+    fn bo_vector_chung_voi_python() {
+        let v: serde_json::Value = serde_json::from_str(include_str!("../tests/ma_hoa_vector.json")).unwrap_or_default();
+        let hex = |k: &str| -> Vec<u8> {
+            let s = v[k].as_str().unwrap_or("");
+            (0..s.len() / 2)
+                .filter_map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).ok())
+                .collect()
+        };
+        let khoa: Khoa = hex("khoa_hex").try_into().unwrap_or([0u8; 32]);
+        let muoi: [u8; 16] = hex("muoi_hex").try_into().unwrap_or([0u8; 16]);
+        assert_eq!(Some(hien_van_tay(&van_tay(&khoa)).as_str()), v["van_tay"].as_str());
+        let ca = v["ca"].as_array().cloned().unwrap_or_default();
+        assert_eq!(ca.len(), 6);
+        let d = tam("vector");
+        for c in ca {
+            let co = c["co"].as_u64().unwrap_or(0) as usize;
+            let ro: Vec<u8> = (0..co).map(|i| ((i * 31 + 7) % 251) as u8).collect();
+            fs::write(d.join("a"), &ro).ok();
+            assert!(ma_hoa_tep_muoi(&d.join("a"), &d.join("a.enc"), &khoa, &muoi).is_ok());
+            let ma = fs::read(d.join("a.enc")).unwrap_or_default();
+            assert_eq!(Some(ma.len() as u64), c["co_ma"].as_u64(), "cỡ {co}");
+            assert_eq!(
+                Some(crate::drive::hex(&Sha256::digest(&ma)).as_str()),
+                c["ma_sha256"].as_str(),
+                "cỡ {co}"
+            );
+            if let Some(h) = c["ma_hex"].as_str() {
+                assert_eq!(crate::drive::hex(&ma), h);
+            }
+            assert!(giai_ma_tep(&d.join("a.enc"), &d.join("b"), &khoa, "a.enc").is_ok());
+            assert_eq!(fs::read(d.join("b")).unwrap_or_default(), ro);
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Đảo hai khúc, bỏ một khúc giữa, cắt đúng ranh giới khúc (mất khúc cuối — phần còn lại vẫn là các khúc trọn vẹn) → đều dừng,
+    /// không để lại tệp ra.
+    #[test]
+    fn dao_bo_cat_dung_ranh_gioi_khuc_thi_dung() {
+        let d = tam("dao");
+        let khoa = [3u8; 32];
+        let ro: Vec<u8> = (0..3 * KHUC + 100).map(|i| (i % 253) as u8).collect();
+        fs::write(d.join("a"), &ro).ok();
+        assert!(ma_hoa_tep(&d.join("a"), &d.join("a.enc"), &khoa).is_ok());
+        let ma = fs::read(d.join("a.enc")).unwrap_or_default();
+        let k = KHUC + 16;
+        let (dau, khuc) = (&ma[..40], |i: usize| &ma[40 + i * k..(40 + (i + 1) * k).min(ma.len())]);
+        let hong: Vec<(&str, Vec<u8>)> = vec![
+            ("đảo khúc 0 và 1", [dau, khuc(1), khuc(0), khuc(2), khuc(3)].concat()),
+            ("bỏ khúc 1", [dau, khuc(0), khuc(2), khuc(3)].concat()),
+            ("cắt ở ranh giới khúc 3", [dau, khuc(0), khuc(1), khuc(2)].concat()),
+            ("cắt ở ranh giới khúc 1", [dau, khuc(0)].concat()),
+            ("đảo khúc cuối lên trước", [dau, khuc(3), khuc(0), khuc(1), khuc(2)].concat()),
+        ];
+        for (ly_do, b) in hong {
+            fs::write(d.join("h.enc"), &b).ok();
+            let kq = giai_ma_tep(&d.join("h.enc"), &d.join("ra"), &khoa, "h.enc");
+            assert!(
+                matches!(&kq, Err(Loi::Thoat(c)) if c.contains("bản mã hóa hỏng hoặc bị sửa")),
+                "{ly_do}"
+            );
+            assert!(!d.join("ra").exists(), "{ly_do}");
+        }
+        assert!(giai_ma_tep(&d.join("a.enc"), &d.join("ra"), &khoa, "a.enc").is_ok());
+        assert_eq!(fs::read(d.join("ra")).unwrap_or_default(), ro);
         let _ = fs::remove_dir_all(&d);
     }
 

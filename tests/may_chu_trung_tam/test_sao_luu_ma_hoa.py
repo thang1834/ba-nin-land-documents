@@ -152,6 +152,100 @@ def test_lenh_khoa_giai_ma_ra_tep_moi_khong_ghi_de(vh, tmp_path, capsys, monkeyp
         assert e.value.code == 2
 
 
+VECTOR = ROOT / 'rust' / 'crates' / 'van_hanh' / 'tests' / 'ma_hoa_vector.json'
+
+
+def test_bo_vector_chung_voi_ban_rust(vh, tmp_path):
+    """Bộ vector cố định (khóa + muối cho sẵn) mà test của bản Rust (src/ma_hoa.rs) cũng đọc: van_hanh.ma_hoa_tep ra đúng từng byte, và
+    một bản dựng lại độc lập theo dạng tệp (cryptography trực tiếp) cũng ra đúng — vector không chỉ tự khớp với chính nó."""
+    import hashlib
+    import json
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    v = json.loads(VECTOR.read_text(encoding='utf-8'))
+    khoa, muoi = bytes.fromhex(v['khoa_hex']), bytes.fromhex(v['muoi_hex'])
+    assert vh.hien_van_tay(vh.van_tay(khoa)) == v['van_tay'] and len(v['ca']) == 6
+    for c in v['ca']:
+        ro = bytes((i * 31 + 7) % 251 for i in range(c['co']))
+        (tmp_path / 'a').write_bytes(ro)
+        vh.ma_hoa_tep(tmp_path / 'a', tmp_path / 'a.enc', khoa, muoi)
+        ma = (tmp_path / 'a.enc').read_bytes()
+        assert (len(ma), hashlib.sha256(ma).hexdigest()) == (c['co_ma'], c['ma_sha256']), c['co']
+        assert 'ma_hex' not in c or ma.hex() == c['ma_hex']
+        dau = b'banin-sao-luu/1\n' + hashlib.sha256(b'banin-sao-luu/van-tay\n' + khoa).digest()[:8] + muoi
+        a = ChaCha20Poly1305(HKDF(hashes.SHA256(), 32, muoi, b'banin-sao-luu/1 khoa tep').derive(khoa))
+        khuc = [ro[i:i + (1 << 16)] for i in range(0, len(ro), 1 << 16)] or [b'']
+        tu_dung = dau + b''.join(a.encrypt(i.to_bytes(11, 'big') + bytes([i == len(khuc) - 1]), k, dau) for i, k in enumerate(khuc))
+        assert tu_dung == ma, c['co']
+        vh.giai_ma_tep(tmp_path / 'a.enc', tmp_path / 'b', khoa, 'a.enc')
+        assert (tmp_path / 'b').read_bytes() == ro
+
+
+def test_khoa_tao_khong_lang_le_sinh_khoa_moi_khi_mat_khoa_cu(vh, tmp_path, capsys, monkeypatch):
+    """Kiểm chéo #904: van_hanh.env đã ghi SAO_LUU_VAN_TAY (máy từng có khóa) mà tệp khóa mất → `khoa tao` (cai_van_hanh.sh gọi) KHÔNG
+    sinh khóa mới, dừng với câu CẢNH BÁO; xóa dòng đó thì sinh như máy mới. van-tay khác SAO_LUU_VAN_TAY → cảnh báo ở stderr."""
+    env = tmp_path / 'van_hanh.env'
+    monkeypatch.setattr(vh.doc_env, '__defaults__', (env,))
+    gia_root(vh, monkeypatch)
+    vt = vh.hien_van_tay(vh.van_tay(vh.doc_khoa(vh.TEP_KHOA)))
+    env.write_text(f'SAO_LUU_VAN_TAY={vt}\n', encoding='utf-8')
+    vh.main(['khoa', 'van-tay'])
+    assert 'CẢNH BÁO' not in capsys.readouterr().err
+    vh.TEP_KHOA.unlink()
+    with pytest.raises(SystemExit, match=rf'^CẢNH BÁO: mất tệp khóa .*SAO_LUU_VAN_TAY={vt}\) — KHÔNG sinh khóa mới'):
+        vh.main(['khoa', 'tao'])
+    assert not vh.TEP_KHOA.exists()
+    env.write_text('', encoding='utf-8')
+    vh.main(['khoa', 'tao'])
+    assert vh.TEP_KHOA.is_file() and 'Đã sinh khóa' in capsys.readouterr().out
+    env.write_text(f'SAO_LUU_VAN_TAY={vt}\n', encoding='utf-8')               # khóa mới khác vân tay đã ghi
+    vh.main(['khoa', 'van-tay'])
+    assert f'CẢNH BÁO: khác SAO_LUU_VAN_TAY={vt}' in capsys.readouterr().err
+
+
+def test_danh_gia_khoa_va_thu_khoi_phuc(vh, tmp_path):
+    """kiem-tra (bản Python; test_van_hanh_rust.py so với bản Rust): khóa khớp / đổi / chưa ghi / thiếu; lần thử khôi phục đạt / không
+    đạt / quá 8 ngày / chưa có."""
+    from datetime import datetime, timedelta, timezone
+    vt = vh.hien_van_tay(vh.van_tay(vh.doc_khoa(vh.TEP_KHOA)))
+    assert vh.danh_gia_khoa({'SAO_LUU_VAN_TAY': vt}) is None
+    assert vh.danh_gia_khoa({'SAO_LUU_VAN_TAY': '0000-0000-0000-0000'}).startswith(f'khóa mã hóa bản sao lưu đã đổi: dấu vân tay {vt}')
+    assert vh.danh_gia_khoa({}).startswith(f'chưa ghi SAO_LUU_VAN_TAY={vt}')
+    assert vh.danh_gia_khoa({'SAO_LUU_KHOA': str(tmp_path / 'khong_co')}).startswith('Chưa có khóa mã hóa bản sao lưu')
+    bay_gio = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+    luc = lambda ngay: (bay_gio - timedelta(days=ngay)).isoformat()  # noqa: E731
+    assert vh.danh_gia_thu_khoi_phuc({}, bay_gio) is None
+    assert vh.danh_gia_thu_khoi_phuc({'luc': luc(3), 'dat': True}, bay_gio) is None
+    assert vh.danh_gia_thu_khoi_phuc({'luc': luc(8.5), 'dat': True}, bay_gio) == \
+        'lần thử khôi phục gần nhất đã 8 ngày (journalctl -u banin-thu-khoi-phuc)'
+    assert vh.danh_gia_thu_khoi_phuc({'luc': luc(0), 'dat': False, 'loi': ['a', 'b']}, bay_gio).startswith(
+        'lần thử khôi phục gần nhất KHÔNG đạt: a; b — ')
+
+
+def test_thu_khoi_phuc_hong_ghi_ket_qua_hong_va_bao(vh, monkeypatch):
+    """Kiểm chéo #904: lượt thử khôi phục hằng tuần hỏng giữa chừng (sai / thiếu khóa…) → thu_khoi_phuc.json `dat: false` thay kết quả
+    "đạt" cũ, báo ntfy, lỗi đi tiếp (systemd ghi đơn vị hỏng); không đạt → mã thoát 1, không báo lần hai."""
+    import json
+    bao = []
+    monkeypatch.setattr(vh, 'gui_ntfy', lambda env, tieu_de, noi_dung, **k: bao.append((tieu_de, noi_dung)))
+    tep = vh.THU_MUC_TT / 'thu_khoi_phuc.json'
+    tep.write_text(json.dumps({'luc': '2026-11-22T20:30:00+00:00', 'dat': True}), encoding='utf-8')
+
+    def hong(env, mau):
+        raise SystemExit('banin-x.dump.enc: mã hóa bằng khóa dấu vân tay …')
+    monkeypatch.setattr(vh, 'thu_khoi_phuc', hong)
+    with pytest.raises(SystemExit, match='mã hóa bằng khóa dấu vân tay'):
+        vh.chay_thu_khoi_phuc({}, 0)
+    tt = json.loads(tep.read_text(encoding='utf-8'))
+    assert tt['dat'] is False and tt['loi'] == ['SystemExit: banin-x.dump.enc: mã hóa bằng khóa dấu vân tay …']
+    assert bao == [('Bá Nin: thử khôi phục HỎNG', tt['loi'][0])]
+    monkeypatch.setattr(vh, 'thu_khoi_phuc', lambda env, mau: {'dat': False})
+    with pytest.raises(SystemExit) as e:
+        vh.chay_thu_khoi_phuc({}, 0)
+    assert e.value.code == 1 and len(bao) == 1
+
+
 def test_goi_cau_hinh_khong_mang_khoa_hay_token(vh, tmp_path):
     """Gói he_thong-*.tar.gz (cũng mã hóa) không chứa tệp khóa, van_hanh.env, token Drive — khóa nằm cùng gói thì mã hóa vô nghĩa."""
     bi_mat = ('/etc/banin/sao_luu_khoa', '/etc/banin/van_hanh.env', '/etc/banin/sao_luu_drive.json')

@@ -41,8 +41,10 @@ def _giai_ma(vh, p, tmp_path):
 
 
 @pytest.fixture
-def kb():
-    return _nap('keo_ban_sao_thu', TK / 'keo_ban_sao.py')
+def kb(tmp_path):
+    m = _nap('keo_ban_sao_thu', TK / 'keo_ban_sao.py')
+    m.TEP_BAN_SAO_KHOA = tmp_path / 'chua_co_ban_sao_khoa'     # không đọc .secrets/sao_luu_khoa thật của máy chạy test
+    return m
 
 
 def _sha(b):
@@ -145,6 +147,26 @@ def test_keo_tang_dan_kiem_sha_va_bao_may_chu(vh, kb, tmp_path):
     kq = kb.keo(mc, ban_sao)
     assert kq['tep_moi'] == 0 and mc.goi_lan == ['csdl', 'liet-ke', 'xac-nhan']
     assert time.time() - lan.stat().st_mtime < 600
+
+
+def test_keo_so_van_tay_voi_ban_sao_khoa_o_may_quan_tri(vh, kb, tmp_path):
+    """Kiểm chéo #904: có bản sao khóa ở máy quản trị → mỗi lượt so dấu vân tay trong đầu bản .enc vừa kéo; khóa máy chủ bị thay (hay
+    bản sao sai) → CSDL HỎNG (mã thoát 1), bản dump vẫn giữ, kho tệp vẫn kéo; khớp thì đủ. Không có bản sao khóa: không so."""
+    kho, ban_sao = tmp_path / 'may_chu' / 'kho_tep', tmp_path / 'ban_sao'
+    _ghi_kho(kho, b'PDF a')
+    mc = MayChuGia(vh, kho)
+    sao = tmp_path / 'ban_sao_khoa_may_quan_tri'
+    sao.write_bytes(vh.TEP_KHOA.read_bytes())
+    kq = kb.keo(mc, ban_sao, tep_khoa=sao)
+    assert kq['loi_csdl'] is None and kq['tep_moi'] == 1
+    sao.write_text(vh.DAU_KHOA + '00' * 32 + '\n', encoding='ascii')
+    kq = kb.keo(mc, ban_sao, tep_khoa=sao)
+    assert kq['loi_csdl'].startswith('bản dump banin-') and 'mã hóa bằng khóa dấu vân tay' in kq['loi_csdl'], kq
+    assert len(list((ban_sao / 'csdl').glob('*.dump.enc'))) >= 1
+    assert kb.dong_nhat_ky(kq).split(' ', 2)[2].startswith('HỎNG')
+    sao.write_text('la\n', encoding='ascii')
+    assert 'dạng lạ' in kb.keo(mc, ban_sao, tep_khoa=sao)['loi_csdl']
+    assert kb.keo(mc, ban_sao, tep_khoa=tmp_path / 'khong_co')['loi_csdl'] is None
 
 
 def test_keo_tep_lech_sha_bo_va_ma_thoat_2(vh, kb, tmp_path, monkeypatch):

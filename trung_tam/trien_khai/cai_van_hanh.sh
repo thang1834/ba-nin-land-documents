@@ -80,7 +80,11 @@ fi
 
 # Khóa mã hóa bản dump CSDL (PC-2, /etc/banin/sao_luu_khoa — root, 600): sinh khi chưa có, có rồi thì không ghi đè; in dấu vân tay để
 # đối chiếu bản sao khóa cất ở máy quản trị (docs/quan-tri-may-chu.md mục 3). Thiếu khóa thì sao-luu dừng, không tải bản thô lên Drive.
-/usr/local/bin/banin-van-hanh khoa tao
+# Tệp khóa mất mà van_hanh.env đã ghi SAO_LUU_VAN_TAY (máy từng có khóa): khoa tao KHÔNG sinh khóa mới, in cảnh báo, thoát 1 — cài
+# vẫn đi tiếp, sao lưu dừng (kiem-tra báo ntfy) tới khi chép lại bản sao khóa.
+if ! /usr/local/bin/banin-van-hanh khoa tao; then
+    echo "!!! CẢNH BÁO: chưa có khóa mã hóa bản sao lưu — sao lưu DỪNG tới khi chép lại bản sao khóa (docs/quan-tri-may-chu.md mục 3)" >&2
+fi
 
 # Lịch: sao lưu mỗi giờ (phút 05), thử khôi phục Chủ nhật 03:30 (giờ Việt Nam), tự kiểm mỗi 5 phút.
 # MemoryMax=25% (12 GB: 3 GB, 28/11/2026, chưa đo): trần rộng cho mọi lượt chạy theo lịch (cả banin-kho-drive / muc-luc / ban-giao dưới đây) — tải lên Drive theo khúc, pg_dump / pg_restore

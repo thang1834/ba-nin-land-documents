@@ -11,7 +11,7 @@ Một trang để mở **khi đang có sự cố**. Mỗi kịch bản: Dấu hi
 | Thấy gì | Mục |
 |---|---|
 | Healthchecks báo quá hạn; web / app không mở; ntfy `dịch vụ banin-api không chạy`, `API trong máy không trả lời (…)`, `https://<tên miền> không trả lời (…)` | [1](#1-máy-chủ-chết--không-vào-được) |
-| ntfy `PostgreSQL không nhận kết nối`, `API trả lời nhưng báo không ổn (CSDL?)`, `Bá Nin: thử khôi phục KHÔNG đạt`; mất dòng, lỡ xóa nhầm | [2](#2-csdl-hỏng--mất-dữ-liệu--lỡ-xóa-nhầm) |
+| ntfy `PostgreSQL không nhận kết nối`, `API trả lời nhưng báo không ổn (CSDL?)`, `Bá Nin: thử khôi phục KHÔNG đạt`, `Bá Nin: thử khôi phục HỎNG`; mất dòng, lỡ xóa nhầm | [2](#2-csdl-hỏng--mất-dữ-liệu--lỡ-xóa-nhầm) |
 | ntfy `Bá Nin: token Google Drive sắp hết hạn`, `máy chủ hết quyền vào Google Drive (…)`, `Bá Nin: sao lưu HỎNG`, `N tệp kho chưa lên Drive quá 1 giờ …`; hồ sơ cũ không mở được ảnh | [3](#3-token-drive-chết--hết-hạn-7-ngày) |
 | ntfy `đĩa đã dùng N%` (từ 95 % kèm `— SẮP ĐẦY`); xuất báo cáo báo `Máy chủ không đủ chỗ trống để xuất kèm hồ sơ GCN/GT …` | [4](#4-đĩa-đầy) |
 | Mất máy / điện thoại, đăng nhập hỏng dồn dập, lượt tải lạ, nghi lộ khóa thợ / token Drive / khóa SSH | [5](#5-lộ-phiên--mất-thiết-bị--nghi-tài-khoản-bị-dùng-trái-phép) |
@@ -55,7 +55,7 @@ Chỉ ghi **vị trí**; giá trị (khóa, token, địa chỉ Gmail, tên ch�
 - **D. Máy mất hẳn — dựng máy mới, khôi phục từ Drive.** Mất tối đa phần làm trong giờ gần nhất và tệp chưa kịp lên Drive (vài phút).
   1. Ở máy quản trị, dựng máy theo [may-chu-trung-tam.md mục 9](may-chu-trung-tam.md#9-máy-chủ-thật-dựng-và-cập-nhật) đoạn *Dựng một máy mới* (Ubuntu 24.04, mở cổng 80 / 443 ở tường lửa nhà cung cấp, trỏ tên miền về IP mới): `python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> --cai-dat <tên miền>[,<tên khác>…]` — từ `main` mới nhất, đủ mọi tên miền đang dùng.
   2. Trên máy mới: `sudo systemctl stop banin-sao-luu.timer`. Không dừng thì lượt sao lưu mỗi giờ của máy mới đưa bản CSDL **còn trống** lên Drive ngay khi có token, và bản đó thành "bản mới nhất".
-  3. Ở máy quản trị: cấp token Drive cho máy mới (mục 3, bước 1), rồi **chép bản sao khóa** lên máy mới — ghi đè khóa mới mà bước 1 vừa sinh (cửa sổ **cmd**, thư mục dự án): `type .secrets\sao_luu_khoa | ssh -i .secrets\oracle_vps ubuntu@<IP> "sudo install -m 600 -o root -g root /dev/stdin /etc/banin/sao_luu_khoa"`; trên máy mới `sudo banin-van-hanh khoa van-tay` phải ra đúng dấu vân tay đã ghi. Thiếu bước này thì bước 7 dừng `… mã hóa bằng khóa dấu vân tay …, khóa của máy này là …`.
+  3. Ở máy quản trị: cấp token Drive cho máy mới (mục 3, bước 1), rồi **chép bản sao khóa** lên máy mới — ghi đè khóa mới mà bước 1 vừa sinh (cửa sổ **cmd**, thư mục dự án): `type .secrets\sao_luu_khoa | ssh -i .secrets\oracle_vps ubuntu@<IP> "sudo install -m 600 -o root -g root /dev/stdin /etc/banin/sao_luu_khoa"`; trên máy mới `sudo banin-van-hanh khoa van-tay` phải ra đúng dấu vân tay đã ghi, rồi ghi lại dòng `SAO_LUU_VAN_TAY=<dấu vân tay>` vào `/etc/banin/van_hanh.env` của máy mới. Thiếu bước này thì bước 7 dừng `… mã hóa bằng khóa dấu vân tay …, khóa của máy này là …`.
   4. `sudo banin-van-hanh khoi-phuc --liet-ke` — chọn file `banin-<ngày>_<giờ>.dump.enc` (bản trước 29/11/2026: `.dump`) cuối cùng của **máy cũ** (trước giờ nó chết, cỡ vài chục MB).
   5. `sudo systemctl stop banin-api banin-tho`
   6. **PHÁ HỦY:** `sudo -u postgres dropdb banin` — chỉ chạy trên **máy mới**, khi `banin` là CSDL trống vừa dựng ở bước 1.
@@ -73,7 +73,7 @@ Chỉ ghi **vị trí**; giá trị (khóa, token, địa chỉ Gmail, tên ch�
 
 ## 2. CSDL hỏng / mất dữ liệu / lỡ xóa nhầm
 
-**Dấu hiệu.** ntfy `PostgreSQL không nhận kết nối`, `API trả lời nhưng báo không ổn (CSDL?)`, `Bá Nin: thử khôi phục KHÔNG đạt`; người dùng báo mất dòng, bảng trống.
+**Dấu hiệu.** ntfy `PostgreSQL không nhận kết nối`, `API trả lời nhưng báo không ổn (CSDL?)`, `Bá Nin: thử khôi phục KHÔNG đạt` / `HỎNG` (hỏng vì khóa: mục 3 của [quan-tri-may-chu.md](quan-tri-may-chu.md), đoạn *Khóa mã hóa bản sao lưu*); người dùng báo mất dòng, bảng trống.
 
 **Kiểm nhanh.** `sudo banin-van-hanh kiem-tra`; `sudo banin-van-hanh khoi-phuc --liet-ke` (bản mới nhất lúc mấy giờ); `journalctl -u banin-sao-luu -n 50`; nhật ký PostgreSQL ở `/var/log/postgresql`.
 
