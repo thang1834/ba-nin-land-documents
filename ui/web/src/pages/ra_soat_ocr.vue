@@ -1230,7 +1230,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
                           <li v-for="r in hoiXoa" :key="r._id"><strong>{{ r._id }}</strong> — {{ (r.H as string) || '(chưa có tên)' }}</li>
                         </ul>
                         <UAlert v-for="(c, i) in boQuaXoa" :key="`bq${i}`" color="warning" variant="subtle" :description="`Không xóa: ${c}`" />
-                        <p class="text-xs text-[var(--gtdd-chu-phu)]">Chỉ dùng cho dòng trùng / thêm thừa; muốn giữ dấu vết thì đặt Loại bỏ.</p>
+                        <p class="text-xs text-[var(--gtdd-chu-phu)]">Chỉ dùng cho dòng trùng / thêm thừa; ô đang gõ dở sẽ mất. Muốn giữ dấu vết: đặt Loại bỏ.</p>
                         <div class="flex justify-end gap-2">
                           <UButton label="Hủy" color="neutral" variant="ghost" @click="hoiXoa = []" />
                           <UButton :label="hoiXoa.length > 1 ? `Xóa ${hoiXoa.length} dòng` : 'Xóa dòng này'" color="error" :loading="xoaLuoi.dang.value"
