@@ -14,6 +14,7 @@ mod loi;
 pub mod nguon;
 pub mod pdf;
 pub mod phien;
+pub mod python;
 pub mod tep;
 pub mod tinh_trang;
 

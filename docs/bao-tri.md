@@ -367,6 +367,8 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Kiểm: so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (móc Ca.giua), bỏ lọc tệp trùng phút của #890 để 'cây: thừa' báo đúng (#894) |
 | 29/11/2026 | UX-6: dưới 860 px thanh bên thành ngăn trượt (nút ☰); Tiến độ, Sổ theo dõi, Bản đồ dùng được trên máy tính bảng / điện thoại (#896) |
 | 29/11/2026 | CN-11: Lịch sử thao tác + Hoàn tác ở trang Tiếp nhận — trigger CSDL ghi tn_lich_su (hàng trước / sau của trang, hồ sơ) nên cả Python lẫn cửa Rust đều có; hoàn tác theo ngăn xếp, không hoàn tác hồ sơ đã chuyển / Thu hồi / Chuyển; trang điện thoại gửi lại sau hoàn tác không hiện lại (#903) |
+| 29/11/2026 | Máy thợ: gỡ `trung_tam/tho_phu.py` — `banin-tho` tự đọc bảng rà soát trước / sau Bước 4 (lỗi sau Bước 4 không tự làm lại), đếm trang PDF bằng lopdf rồi pdfium trong tiến trình con, `dong_loi` của việc lỗi, kiểm 9router https; `site_packages` / `pdfium_tep` chuyển sang `cau_hinh::python` (#901) |
+| 29/11/2026 | T1 Nuxt UI: Vitest thanh-phan-chuan.test.ts chặn thẻ HTML thuần trong .vue ngoài GIU_RIENG (5 tệp giữ riêng kèm lý do) (#897) |
 
 ---
 
