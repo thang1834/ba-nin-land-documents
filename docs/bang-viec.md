@@ -53,7 +53,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 
 - [ ] **KT-1** — chuyển cửa Rust sang `rust` từng tuyến (đọc trước, ghi sau). Điều kiện một tuyến: bật `so` ít nhất 3 ngày, ít nhất 20 lần so, không lệch, không lỗi 5xx của cửa. Phiên đưa lên làm ở mỗi lần đưa lên: đọc số so / lệch trên máy chủ, thêm dòng `rust <tuyến>` vào `cua_tuyen.txt`, ghi danh sách tuyến đã chuyển vào đây. Lùi: bỏ dòng hay `banin-van-hanh rust tat cua`.
 - [ ] **PC-2** — mã hóa bản dump trước khi lên Drive, khóa ở máy chủ (root, 600); khôi phục giải mã được; lượt thử khôi phục Chủ nhật đạt với bản đã mã hóa.
-- [ ] **BM-3** — script tạo tài khoản Windows riêng cho máy chạy CI (không đọc được `data/`, `.secrets/` của máy chính) và chuyển máy chạy sang tài khoản đó; người dùng chạy script. Sau đó mới tới **VH-6**.
+- [~] **BM-3** — script `scripts/ci/cach_ly_may_chay.ps1` (#895: tài khoản `banin-ci`, dịch vụ, Deny ở hồ sơ người dùng + dự án; [bao-tri.md](bao-tri.md) mục 3b). Còn: người dùng chạy script với quyền quản trị (xem trước bằng `-WhatIf`) rồi chạy lại một lượt CI để kiểm; phần (b)–(e) của BM-3 (khóa action, script cài đặt npm…) chưa làm. Sau đó mới tới **VH-6**.
 
 - [~] **PC-5** — xong lượt nhanh và chạy song song (#866 #877 #890; cả bộ 30 phút với 4 tiến trình). Còn: so Bước 5 hai lượt luôn so cả hai tệp kiểm, bỏ phần nới phép so của #890.
 - [ ] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có).
