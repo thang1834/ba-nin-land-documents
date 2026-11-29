@@ -26,6 +26,7 @@ export interface ThamSoXuat {
   bang: string; tach_chua_dat: boolean; pham_vi: string
   xuat_ho_so?: string                                                         // 'theo-ho-so' | 'chung' — Xuất kèm hồ sơ GCN/GT (17/11/2026)
   thong_bao?: boolean; tb_so_dau?: number | null; tb_ngay?: string | null      // Thông báo kết quả đăng ký (phiên đơn ĐKĐĐ, 16/11/2026)
+  ban_giao?: { ngay?: string | null; ghi_chu?: string }                        // Đánh dấu đã bàn giao khi xuất xong (CN-4, 29/11/2026)
 }
 export interface SoBanGiao { bao_cao: { bao_cao: string; ngay: string; so_ho_so: number }[]; so_ho_so: number }
 
@@ -67,6 +68,17 @@ export const cauUocKem = (u: { so_tep: number; co: number }) => (u.so_tep
   ? `Gói hồ sơ ước khoảng ${coHien(u.co)} (${so(u.so_tep)} tệp GCN / GT).`
   : 'Chưa có tệp GCN / GT nào để kèm — báo cáo vẫn xuất, không có gói hồ sơ.')
 export const CAU_KHONG_CO_GOI = 'Đã xuất báo cáo, không có tệp GCN / GT nào để kèm.'
+
+// Đánh dấu đã bàn giao khi xuất xong (CN-4, 29/11/2026 — bo_chay.tu_ban_giao): mặc định tắt, vì xuất báo cáo chưa là bàn giao (BR-22)
+export const NHAN_BAN_GIAO_KHI_XONG = 'Đánh dấu đã bàn giao khi xuất xong'
+export const GOI_Y_BAN_GIAO_KHI_XONG = 'Chỉ tích khi mang báo cáo này đi bàn giao ngay — ngày bàn giao là hôm nay; sửa / bỏ được ở bảng dưới.'
+/** ket_qua.ban_giao của việc xuất → câu báo thêm sau "Đã xuất …": đã đánh dấu (success) / lý do không đánh dấu (warning); null: không xin. */
+export function cauBanGiaoKhiXong(kq: Record<string, unknown> | null): { cau: string; muc: 'success' | 'warning' } | null {
+  const bg = kq?.ban_giao as { so_ho_so?: number; bo_qua?: string } | undefined
+  if (!bg) return null
+  if (bg.bo_qua) return { cau: bg.bo_qua, muc: 'warning' }
+  return { cau: `Đã đánh dấu bàn giao ${so(bg.so_ho_so ?? 0)} hồ sơ`, muc: 'success' }
+}
 /** Câu của nhãn cảnh báo cạnh tên báo cáo khi gói hồ sơ không đủ ('' khi đủ). */
 export const cauGoiThieu = (g: HoSoKem) => [g.thieu_tep ? `thiếu ${so(g.thieu_tep)} tệp` : '',
   g.ho_so_khong_tep ? `${so(g.ho_so_khong_tep)} hồ sơ không có tệp` : ''].filter(Boolean).join(' · ')

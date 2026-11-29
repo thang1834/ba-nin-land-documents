@@ -30,6 +30,7 @@ import OTruong from '../chung/OTruong.vue'
 import { banGiaoDrive, banGiaoPhien, baoCaoGom, boDanhDau, CAU_KHONG_CO_GOI, cauConChuaKiem, cauDongHoSo, cauDriveCho, cauGoiThieu, cauSuaSauBanGiao,
   cauUocKem, cauViec, choViec, coHien, dangMo, danhDau, dsBaoCao, gioMay, HELP_XUAT_HO_SO, MAU_TINH_TRANG, ngayBanGiao, NHAN_TINH_TRANG, NHIP_DRIVE_MS,
   phienGom, soBanGiao, taiThongBao, taiVe, thonChuaXong, thonConChuaKiem, thonXong, tongCuaBang, tongGom, uocKem, veTaiHoSo, viecDangMo, xuat, xuatGom,
+  cauBanGiaoKhiXong, GOI_Y_BAN_GIAO_KHI_XONG, NHAN_BAN_GIAO_KHI_XONG,
   type BanGiaoDrive, type BanGiaoPhien, type BaoCaoGom, type BaoCaoTt, type DongGom, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
 import { cauDangTai, moLienKetTai } from './chia-gop-nguon'
 
@@ -61,6 +62,7 @@ const motPhien = computed(() => (caXa.value && dsGom.value.length === 1 ? dsGom.
 const dsMot = ref<BaoCaoTt[]>([])
 const coDdk = computed(() => (caXa.value ? dsGom.value.some(p => p.don) : props.phien.startsWith('ddk_')))
 const kemTb = ref(false)
+const banGiaoKhiXong = ref(false)                    // CN-4: tắt sẵn; mỗi lần bấm Xuất xong thì tắt lại (không đánh dấu nhầm lần sau)
 const soTb = ref<number | null>(null)
 const ngayTb = ref('')
 const ds = ref<BaoCaoTt[]>([])
@@ -124,6 +126,8 @@ async function theoDoi(v: ViecTt) {
     // xin xuất kèm hồ sơ mà máy chủ không có tệp nào của các hồ sơ đó: báo cáo vẫn có, không có gói
     if (cuoi.trang_thai === 'xong' && cuoi.ket_qua && 'ho_so_kem' in cuoi.ket_qua && !cuoi.ket_qua.ho_so_kem) thongBao(CAU_KHONG_CO_GOI, 'warning', 8)
     else if (cuoi.trang_thai === 'xong') thongBao(`Đã xuất ${String(cuoi.ket_qua?.ten ?? 'báo cáo')}`, 'success')
+    const bg = cuoi.trang_thai === 'xong' ? cauBanGiaoKhiXong(cuoi.ket_qua) : null
+    if (bg) thongBao(bg.cau, bg.muc, bg.muc === 'warning' ? 8 : undefined)
     else loiViec.value = cuoi.trang_thai === 'huy' ? 'Việc xuất báo cáo đã bị hủy.' : (cuoi.loi || 'Máy chủ không xuất được báo cáo — thử lại.')
     await nap()
   } catch (e) {
@@ -161,7 +165,9 @@ watch(() => [mo.value, props.phienId, props.bang, cua.value], async ([dang]) => 
 const bamXuat = useHanhDong(async () => {
   loiViec.value = ''
   const tb = coDdk.value && kemTb.value ? { thong_bao: true, tb_so_dau: soTb.value || null, tb_ngay: ngayTb.value || null } : {}
-  const chung = { tach_chua_dat: tach.value, pham_vi: phamVi.value, ...(xuatHoSo.value !== 'khong' ? { xuat_ho_so: xuatHoSo.value } : {}), ...tb }
+  const chung = { tach_chua_dat: tach.value, pham_vi: phamVi.value, ...(xuatHoSo.value !== 'khong' ? { xuat_ho_so: xuatHoSo.value } : {}), ...tb,
+    ...(banGiaoKhiXong.value ? { ban_giao: {} } : {}) }
+  banGiaoKhiXong.value = false
   void theoDoi(caXa.value ? await xuatGom(props.diaBanId, { thon: thon.value, kem_ddk: kemDdk.value, ...chung })
     : await xuat(props.phienId, { bang: props.bang, ...chung }))
 })
@@ -327,6 +333,7 @@ const ghiHop = useHanhDong(async () => {
             <OTruong nhan="Ngày thông báo" goi-y="Để trống: hôm nay"><UInput v-model="ngayTb" type="date" class="w-full" /></OTruong>
           </div>
         </template>
+        <UCheckbox v-model="banGiaoKhiXong" :label="NHAN_BAN_GIAO_KHI_XONG" :description="GOI_Y_BAN_GIAO_KHI_XONG" />
         <UAlert v-if="conChuaKiem && !tach" color="warning" variant="subtle"
                 :description="cauConChuaKiem(conChuaKiem, caXa ? thonConChuaKiem(dsGom) : [])" />
         <div v-if="tong" class="flex flex-wrap gap-2">
