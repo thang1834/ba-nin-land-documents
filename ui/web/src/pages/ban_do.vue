@@ -4,7 +4,8 @@
 // chỉ quản trị viên) — trang này chỉ xem và quy chủ. Bố cục phẳng cũ / chưa có bộ / chưa có tờ → khung trống kèm nút mở mục Bộ bản đồ
 // (người không có trang Quản trị: câu nhờ quản trị viên).
 // Thân trang: hai cột 7 : 3 cao 560 px — trái MapView (Leaflet), phải ô Tờ + So với bộ, thẻ Cần quy chủ, thẻ thửa (cột tự cuộn; toàn màn
-// hình thì ghim 30vw bên phải). Đổi tờ / bộ chính / địa bàn → bỏ thửa đang chọn; đổi địa bàn còn bỏ cả tờ, tìm, Cần quy chủ (D.51).
+// hình thì ghim 30vw bên phải); cửa sổ dưới 1024 px (máy tính bảng dọc, điện thoại — UX-6, 29/11/2026) một cột: bản đồ trên, ô Tờ +
+// thẻ dưới (cột không tự cuộn; toàn màn hình dưới 860 px thì thẻ ghim nửa dưới màn hình — ban-do.css). Đổi tờ / bộ chính / địa bàn → bỏ thửa đang chọn; đổi địa bàn còn bỏ cả tờ, tìm, Cần quy chủ (D.51).
 // Cách xem (12/11/2026, địa bàn có bảng xã cũ + bộ thuộc xã cũ — tq.hai_cap): "Tờ 2 cấp" (mặc định) — ô Tờ theo số tờ sau sáp nhập, mỗi tờ
 // lấy bản vẽ bộ xã cũ (thửa mang số tờ 2 cấp nên ghép Bước 1, quy chủ được), "So với bộ" chỉ gồm bộ khác cùng có tờ đó; "Theo bộ" — như cũ.
 // Công tắc "Hiện tất cả tờ" (13/11/2026, người dùng: "option turn on tất cả tờ bản đồ lên cùng lúc"): nạp dần mọi tờ của cách xem đang chọn
@@ -513,15 +514,15 @@ const chuaCo = computed(() => {
       <template v-else>
         <div class="flex flex-col gap-3">
           <HopThongBao v-if="tq.dang_doc" muc="info" :cau="`Đang đọc bản đồ${coQuanTri ? ' — tiến độ và nút dừng ở trang Quản trị, mục **Bộ bản đồ**' : ''}.`" />
-          <div class="grid grid-cols-10 gap-3">
-            <div class="col-span-7 flex min-w-0 flex-col gap-3">
+          <div class="grid grid-cols-1 gap-3 lg:grid-cols-10">
+            <div class="flex min-w-0 flex-col gap-3 lg:col-span-7">
               <HopThongBao v-for="(l, i) in loiTo" :key="i" muc="error" :cau="l" />
               <HopThongBao v-for="(l, i) in canhBaoTo" :key="`cb${i}`" muc="warning" :cau="l" />
               <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
               <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" :dang-nap="dangTo ? `Đang đọc tờ ${to}…` : ''" :tat-ca-to="toTatCa"
                        :tim-chu="timChu" :ten-dia-ban="tenDiaBan" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" @mo-thua="moThua" />
             </div>
-            <div class="bdk-cot-phai col-span-3 flex min-w-0 flex-col gap-3 overflow-y-auto pr-1" style="max-height: 560px">
+            <div class="bdk-cot-phai flex min-w-0 flex-col gap-3 lg:col-span-3 lg:max-h-[560px] lg:overflow-y-auto lg:pr-1">
               <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
                        title="Ẩn bảng thửa (P) — bấm thửa hoặc nút bảng trên bản đồ để hiện lại" aria-label="Ẩn bảng thửa (P)" @click="ban?.datCot(false)" />
               <div class="grid items-end gap-3" :class="phuList.length ? 'grid-cols-5' : 'grid-cols-1'">
