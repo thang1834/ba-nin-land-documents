@@ -184,7 +184,9 @@ class BoSo:
         tu, t0 = datetime.now(), time.perf_counter()
         nhuong = 0
         with giu_khoa(w / 'data' / ca.khoa if ca.khoa else None):
-            for buoc, ts in ca.lenh:
+            for i, (buoc, ts) in enumerate(ca.lenh):
+                if i and ca.giua:
+                    ca.giua(w / 'data')
                 ts = [thay(str(x)) for x in ts]
                 lenh = tao_lenh(buoc, ts, boc=khong_lo or bool(phu))
                 r = _goi(lenh, env)
