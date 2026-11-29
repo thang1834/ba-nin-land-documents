@@ -6,7 +6,8 @@ Số khóa (tiến trình viết bằng ngôn ngữ khác phải tính giống):
   sheet:<thuộc tính>:<id địa bàn>   tạo / thay nội dung một Google Sheet cố định (bao_cao_drive.dong_bo_chung)
   thu_muc_bang                      tạo thư mục "0. Bảng theo dõi" (lấy SAU khóa sheet, cùng kết nối)
   chia_se:<id Sheet>                thêm / bỏ người xem một Sheet
-  nen                               tiến trình chạy các luồng nền (MotMinh)"""
+  nen                               tiến trình chạy các luồng nền (MotMinh)
+  lich_bao_cao_ngay                 một lượt 23:00 Báo cáo ngày (thu_giu — lich_bao_cao_ngay.chay_luot, banin-may-chu lich-nen)"""
 
 import hashlib
 import threading
@@ -44,6 +45,16 @@ def giu(engine, *phan):
     try:
         khoa_tren(kn, *phan)
         yield kn
+    finally:
+        kn.close()
+
+
+@contextmanager
+def thu_giu(engine, *phan):
+    """Thử lấy khóa, không chờ: → True (giữ tới hết khối with) | False (tiến trình khác đang giữ)."""
+    kn = ket_noi_rieng(engine)
+    try:
+        yield bool(kn.execute(text('SELECT pg_try_advisory_lock(:k)'), {'k': so(*phan)}).scalar())
     finally:
         kn.close()
 
