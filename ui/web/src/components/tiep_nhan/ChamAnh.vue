@@ -6,6 +6,7 @@
 // Toạ độ 0–1 theo ảnh đang hiện; ảnh luôn co vừa khung (không phóng) để điểm bấm khớp đúng điểm ảnh. Esc = Thôi.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
+import { useBatPhim } from '../../api/phim-trang'
 import { type Diem, diemChuan, diemPx, gocGanNhat, type Khung, loiGoc, NHAN_GOC, vuaKhung, vungDuoc, vungTuHaiDiem } from './cham-anh'
 
 const props = defineProps<{ src: string; kieu: 'vung' | 'goc'; gocDau?: Diem[] | null; dang?: boolean }>()
@@ -58,10 +59,10 @@ let quan: ResizeObserver | undefined
 onMounted(() => {
   doCho()
   if (typeof ResizeObserver !== 'undefined' && khung.value) { quan = new ResizeObserver(doCho); quan.observe(khung.value) }
-  window.addEventListener('keydown', phim)
 })
-onBeforeUnmount(() => { quan?.disconnect(); window.removeEventListener('keydown', phim) })
+onBeforeUnmount(() => { quan?.disconnect() })
 function phim(e: KeyboardEvent) { if (e.key === 'Escape' && !props.dang) { e.preventDefault(); emit('thoi') } }
+useBatPhim(phim)
 
 function viTri(e: PointerEvent): [number, number] {
   const r = khung.value!.getBoundingClientRect()

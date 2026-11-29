@@ -254,6 +254,31 @@ export function ttTuPhim(e: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey'
   return TRANG_THAI[['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)] ?? null
 }
 
+// Phím Alt của trang bắt cả khi đang gõ trong ô (18/11/2026 — "Làm cả 3 đợt"): hồ sơ kế / trước, khung ảnh, Form ↔ Bảng, Thêm dòng, Đồng
+// bộ thửa. Theo e.code (bàn phím tiếng Việt / Unikey không đổi). Tránh phím Chrome giữ (Alt+← →, Alt+D/E/F, Ctrl+PgUp/PgDn). Chữ phím hiện
+// ở hộp `?`: api/bang-phim.ts PHIM_RA_SOAT / PHIM_RA_SOAT_ANH.
+const PHIM_ANH: Record<string, string> = { BracketRight: 'next', BracketLeft: 'prev', Equal: 'in', Minus: 'out', Digit0: 'fit', KeyR: 'rot' }
+export type ViecPhimRs = { viec: 'ho_so'; huong: 1 | -1 } | { viec: 'anh'; lam: string } | { viec: 'doi_che_do' } | { viec: 'them_dong' }
+  | { viec: 'dong_bo' } | { viec: 'tt'; tt: string } | { viec: 'luu' } | { viec: 'luu_ke' }
+/** Phím của trang Rà soát OCR (ngoài khung ảnh, không có hộp thoại) → việc cần làm; null = không phải phím của trang. Bảng: Ctrl/⌘ +
+ *  Enter (kèm Shift cũng vậy) = Lưu cả hồ sơ, Alt + N / Alt + S thêm dòng / đồng bộ; Form: Ctrl/⌘ + Enter lưu, thêm Shift = lưu và sang
+ *  dòng kế. Alt + 1/2/3 trạng thái (ttTuPhim), Alt + PgDn / PgUp hồ sơ kế / trước, Alt + B Form ↔ Bảng, Alt + ] [ = - 0 R khung ảnh. */
+export function phimRaSoat(e: Pick<KeyboardEvent, 'key' | 'code' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'isComposing' | 'target'>,
+  laBang: boolean): ViecPhimRs | null {
+  if ((e.target as HTMLElement | null)?.closest?.('.gtdd-anh, [role="dialog"]')) return null
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.isComposing) {
+    if (e.code === 'PageDown' || e.code === 'PageUp') return { viec: 'ho_so', huong: e.code === 'PageDown' ? 1 : -1 }
+    if (PHIM_ANH[e.code]) return { viec: 'anh', lam: PHIM_ANH[e.code]! }
+    if (e.code === 'KeyB') return { viec: 'doi_che_do' }
+    if (laBang && e.code === 'KeyN') return { viec: 'them_dong' }
+    if (laBang && e.code === 'KeyS') return { viec: 'dong_bo' }
+  }
+  const tt = ttTuPhim(e)
+  if (tt) return { viec: 'tt', tt }
+  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return null
+  return { viec: !laBang && e.shiftKey ? 'luu_ke' : 'luu' }
+}
+
 /** Sau khi Lưu / ＋ / 🗑 trả về (soát PR #148): trong lúc chờ người dùng có thể đã tự chọn dòng khác (ô Hồ sơ / Dòng / bộ lọc không
  *  khóa). `idGui` = dòng lúc bấm, `idHien` = dòng đang chọn khi phản hồi về (TRƯỚC khi nạp lại bảng).
  *  - Người dùng vẫn ở dòng đã gửi: ＋ → dòng mới; Lưu-kế (không ô trùng) → dòng kế; Xóa → dòng kế / trước; form nạp lại từ bảng.

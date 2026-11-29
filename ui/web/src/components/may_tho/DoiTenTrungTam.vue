@@ -28,6 +28,7 @@ import { LoiApi } from '../../api/client'
 import { baoLoiChuaBat } from '../../api/loi-chua-bat'
 import { useHanhDong } from '../../api/hanh-dong'
 import { usePhimTrang } from '../../api/phim-trang'
+import { PHIM_DOI_TEN, PHIM_DOI_TEN_O_MA } from '../../api/bang-phim'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
@@ -261,11 +262,11 @@ const viecDoi = computed(() => nhanViecDoi(kh.value?.se_doi ?? 0, kh.value?.so_t
 const daChamDong = computed(() => daSua(sua))
 // Ctrl / ⌘ + Enter: mở hộp xác nhận Đổi tên (như bấm nút — nút đang khóa thì thôi)
 const coDoi = computed(() => !!viecKh.value && !!kh.value?.se_doi && !dangTinh.value && !viecDoc.value)
-defineShortcuts({ meta_enter: { usingInput: true, handler: () => { if (coDoi.value && !document.querySelector('[role="dialog"]')) moDoi.value = true } } })
+defineShortcuts({ [PHIM_DOI_TEN.doi.join('_')]: { usingInput: true, handler: () => { if (coDoi.value && !document.querySelector('[role="dialog"]')) moDoi.value = true } } })
 usePhimTrang(() => [
-  ...(coDoi.value ? [{ nhan: viecDoi.value, kbds: ['meta', 'enter'], chay: () => { moDoi.value = true }, icon: bieuTuong('drive_file_rename_outline') }] : []),
-  { nhan: 'Ô mã dòng dưới (hoặc ↓)', kbds: ['enter'], nhom: 'Ô Mã GCN' },
-  { nhan: 'Ô mã dòng trên (hoặc ↑)', kbds: ['shift', 'enter'], nhom: 'Ô Mã GCN' },
+  ...(coDoi.value ? [{ nhan: viecDoi.value, kbds: PHIM_DOI_TEN.doi, chay: () => { moDoi.value = true }, icon: bieuTuong('drive_file_rename_outline') }] : []),
+  { nhan: 'Ô mã dòng dưới (hoặc ↓)', kbds: PHIM_DOI_TEN_O_MA.xuong, nhom: 'Ô Mã GCN' },
+  { nhan: 'Ô mã dòng trên (hoặc ↑)', kbds: PHIM_DOI_TEN_O_MA.len, nhom: 'Ô Mã GCN' },
 ])
 
 // ảnh cắt dòng mã: tải bằng fetch (cần header phiên) rồi dựng URL blob; bỏ khi đổi kế hoạch / rời trang

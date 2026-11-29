@@ -36,6 +36,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import OChonLuoi from './OChonLuoi.vue'
 import { thongBao } from '../../api/thong-bao'
+import { khop, PHIM_RA_SOAT_LUOI } from '../../api/bang-phim'
+import { useBatPhim } from '../../api/phim-trang'
 import { dongTaiY, huongRoiO, laKhoiDan, tachDan } from '../nhap_don/bo-cuc'
 import { bienVung, chonKhiBam, danVaoLuoi, doiChoCot, sapCot, laNhieuO, moRongVung, ngayHien, ngayLuu, oCuaVung, tsvDong, type DongBang, type VungO } from './bang-ho-so'
 import { chuanNgay } from './ra-soat'
@@ -582,8 +584,7 @@ function chuotPhai(i: number) {
 function phimTrang(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null
   if (t?.closest?.('input, textarea, [contenteditable="true"], [role="combobox"], [role="dialog"], [role="menu"]')) return
-  const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey
-  if (ctrl && e.key.toLowerCase() === 'c' && chon.value.length && !window.getSelection()?.toString()) {
+  if (khop(e, PHIM_RA_SOAT_LUOI.chep_dong) && chon.value.length && !window.getSelection()?.toString()) {
     e.preventDefault()                                  // chép các dòng đã chọn (TSV — dán vào Excel)
     const co = new Set(chon.value)
     const tsv = tsvDong(props.dong.filter(d => co.has(d.id)).map(d => cotHien.value.map(c => (c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa)))))
@@ -591,7 +592,7 @@ function phimTrang(e: KeyboardEvent) {
       .catch(() => thongBao('Trình duyệt không cho chép — chọn lại rồi thử lại.', 'warning'))
     return
   }
-  if (ctrl && e.key.toLowerCase() === 'z' && hoanTac.length && bang.value?.isConnected) {
+  if (khop(e, PHIM_RA_SOAT_LUOI.hoan_tac) && hoanTac.length && bang.value?.isConnected) {
     e.preventDefault()
     hoanTacBuoc()
     return
@@ -600,8 +601,9 @@ function phimTrang(e: KeyboardEvent) {
   e.preventDefault()
   emit('xoa', [...chon.value])
 }
-onMounted(() => { window.addEventListener('pointerup', thaKeo); window.addEventListener('pointerup', thaKeoO); window.addEventListener('keydown', phimTrang) })
-onBeforeUnmount(() => { window.removeEventListener('pointerup', thaKeo); window.removeEventListener('pointerup', thaKeoO); window.removeEventListener('keydown', phimTrang) })
+onMounted(() => { window.addEventListener('pointerup', thaKeo); window.addEventListener('pointerup', thaKeoO) })
+onBeforeUnmount(() => { window.removeEventListener('pointerup', thaKeo); window.removeEventListener('pointerup', thaKeoO) })
+useBatPhim(phimTrang)
 // menu chuột phải ở ô STT / ID của dòng (như lưới Nhập đơn)
 const GOI_Y_STT = 'Bấm chọn dòng (kéo / Shift / Ctrl chọn nhiều dòng); chuột phải để thêm / xóa dòng'
 const mucDong = (d: DongBang) => {
