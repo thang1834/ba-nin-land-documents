@@ -479,8 +479,9 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_tep_excel import TUYEN as TEP_EXCEL      # file TDP lên cây tệp (thân là tệp, kho tệp giả): file đó
     from .test_cua_rust_tho_tep import TUYEN as THO_TEP      # tệp của trang máy thợ (hồ sơ quét, .dgn — kho tệp giả): file đó
     from .test_cua_rust_dang_nhap import TUYEN as DANG_NHAP      # đăng nhập Google / mã ghép (khóa ký giả, Google giả): file đó
+    from .test_cua_rust_nhap_dia_ban_don import TUYEN as DB_DON      # khai báo địa bàn, sổ đơn máy quản trị, ô Tổng hợp thửa: file đó
     rieng = (TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
-             | THO_TEP | TEP_EXCEL | tuyen_tiep_nhan_anh() | DANG_NHAP)
+             | tuyen_tiep_nhan_anh() | DANG_NHAP | DB_DON | THO_TEP | TEP_EXCEL)
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 

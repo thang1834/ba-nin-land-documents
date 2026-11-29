@@ -11,8 +11,7 @@
 //!
 //! Tuyến khác của routers/nhap.py ở file riêng: danh sách đã làm `nhap_da_lam.rs`, sổ bàn giao `nhap_ban_giao.rs`, sổ theo dõi
 //! `nhap_so_theo_doi.rs`, bảng rà soát `nhap_bang_ra_soat.rs` (kéo về: `nhap_keo_bang.rs`), báo cáo Bước 5 đã xuất `nhap_bao_cao.rs`, Bước 1
-//! và quy chủ `nhap_phan_loai.rs`. Ở lại Python (không có dòng trong BANG): `PUT /nhap/dia-ban`, `…/don` — xem rust/README.md mục Cửa máy
-//! chủ.
+//! và quy chủ `nhap_phan_loai.rs`, khai báo địa bàn `nhap_dia_ban.rs`, sổ đơn `nhap_don_may.rs`.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;

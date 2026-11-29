@@ -140,3 +140,31 @@ def test_dien_thoai_gui_lai_cung_op_sau_hoan_tac_khong_them_lai(may_khach, nv, d
     assert r.status_code == 200 and r.json()['da_co'] is True and r.json()['trang']['id'] == t['id']
     assert _hs(may_khach, nv, hs['id'])['trang'] == []
     assert _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0002').json()['da_co'] is False      # op mới vẫn nhận
+
+
+def test_gui_lai_cung_op_sau_khi_xoa_thay_trang_khong_them_lai(may_khach, nv, dia_ban, phien):
+    """Xóa trang thường, chụp lại (thay), xóa ngoài tuyến Python (cửa Rust, sửa thẳng CSDL — trigger vẫn ghi tn_lich_su): điện thoại gửi lại
+    cùng op của trang đã bỏ thì trả da_co, không thêm lại; Hoàn tác lần xóa thì trang về và gửi lại trả đúng trang đó."""
+    hs = _tao(may_khach, nv, dia_ban.id)
+    duong = f'/api/v1/tiep-nhan/{hs["id"]}'
+    a = _trang(may_khach, nv, hs['id'], 'GCN', op='op-a-0001').json()['trang']
+    b = _trang(may_khach, nv, hs['id'], 'GCN', op='op-b-0001', anh=_jpeg((10, 20, 30))).json()['trang']
+    assert may_khach.delete(f'{duong}/trang/{a["id"]}', headers=nv).status_code == 200
+    r = _trang(may_khach, nv, hs['id'], 'GCN', op='op-a-0001')
+    assert r.json()['da_co'] is True and r.json()['trang']['id'] == a['id']
+    assert [t['id'] for t in _hs(may_khach, nv, hs['id'])['trang']] == [b['id']]
+    c = _trang(may_khach, nv, hs['id'], 'GCN', op='op-c-0001', thay=b['id'], anh=_jpeg((40, 50, 60))).json()['trang']
+    assert _trang(may_khach, nv, hs['id'], 'GCN', op='op-b-0001').json()['da_co'] is True
+    phien.execute(text('DELETE FROM tn_trang WHERE id = :id'), {'id': c['id']})
+    phien.commit()
+    assert _trang(may_khach, nv, hs['id'], 'GCN', op='op-c-0001').json()['da_co'] is True
+    assert _hs(may_khach, nv, hs['id'])['trang'] == []
+    # hoàn tác lần chụp lại (thay b bằng c): b về, gửi lại op của b trả đúng trang b
+    phien.execute(text('INSERT INTO tn_trang SELECT * FROM jsonb_populate_record(NULL::tn_trang, '
+                       "(SELECT truoc FROM tn_lich_su WHERE ban_ghi_id = :id AND viec = 'xoa' ORDER BY id DESC LIMIT 1))"), {'id': c['id']})
+    phien.commit()
+    assert _hoan_tac(may_khach, nv, hs['id']).status_code == 200
+    assert [t['id'] for t in _hs(may_khach, nv, hs['id'])['trang']] == [b['id']]
+    r = _trang(may_khach, nv, hs['id'], 'GCN', op='op-b-0001')
+    assert r.json()['da_co'] is True and r.json()['trang']['id'] == b['id']
+    assert _trang(may_khach, nv, hs['id'], 'GCN', op='op-d-0001').json()['da_co'] is False
