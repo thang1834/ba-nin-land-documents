@@ -2,7 +2,8 @@
 
 Ca(tên, lệnh): lệnh = [(bước, [tham số…])…] chạy lần lượt; tham số mở đầu '{db}' = thư mục địa bàn, '{goc}' = gốc dữ liệu của lượt chạy.
 chuan_bi(thư mục data): sửa cây trước khi chạy. lo: cần LibreOffice thật (mặc định không: cả hai bản chạy với BANIN_KHONG_LIBREOFFICE=1).
-khoa: file (tính từ data/) giữ mở như Excel trong lúc chạy — chỉ Windows."""
+khoa: file (tính từ data/) giữ mở như Excel trong lúc chạy — chỉ Windows. giua(thư mục data): sửa cây giữa hai lệnh liền nhau của ca (cả hai
+bản như nhau)."""
 
 import json
 import os
@@ -31,6 +32,7 @@ class Ca:
     khoa: str = ''
     dia_ban: str = D.XA
     env: dict = field(default_factory=dict)
+    giua: Optional[Callable] = None
 
     @property
     def buoc(self):
@@ -207,6 +209,14 @@ def bg_het(db):
     D.so_ban_giao(db, [(m, 'ocr_an_phu', False) for m in ds + ['AA 100099', D.DON.format(101, 60)]])
 
 
+def cat_kiem(data):
+    """giua của ca Bước 5 hai lượt: <tên báo cáo>_kiem.json đặt tên theo phút ở cả hai bản, hai lượt cùng phút thì lượt sau đè lượt trước,
+    khác phút thì còn hai file — bản nhanh bản chậm rơi mỗi bên một kiểu (lệch "cây: thiếu …_kiem.json#2" chập chờn). Đổi tên file kiểm của
+    lượt trước thành <tên>_kiem.luot1.json (Bước 5 không đọc lại file kiểm) để lượt nào cũng còn file kiểm, so được cả hai."""
+    for p in (data / XA / 'dot').glob('*/log/*_kiem.json'):
+        p.rename(p.with_suffix('.luot1.json'))
+
+
 them('b5_mot_phien', AP)
 them('b5_mot_phien_lo', AP, lo=True)
 them('b5_khong_so', AP + '|--khong-cap-nhat-so')
@@ -217,7 +227,7 @@ them('b5_so_mat_sheet', AP, chuan_bi=xa(sua_xlsx(SO, lambda wb: setattr(wb['THEO
 them('b5_so_hong', AP, chuan_bi=xa(hong(SO)))
 them('b5_so_mat_cot', AP, chuan_bi=xa(sua_xlsx(SO, lambda wb: setattr(wb['HỒ SƠ OCR']['B1'], 'value', 'Mã'))))
 them('b5_so_dang_mo', AP, khoa=f'tinh_gia/xa_thu/{SO}')
-them('b5_hai_luot_so_da_danh_dau', AP + '|--out-dir|{goc}/r1', AP + '|--out-dir|{goc}/r2')
+them('b5_hai_luot_so_da_danh_dau', AP + '|--out-dir|{goc}/r1', AP + '|--out-dir|{goc}/r2', giua=cat_kiem)
 them('b5_chua_dat_dung', BA)
 them('b5_tach_chua_dat', BA + '|--tach-chua-dat')
 them('b5_ra_soat_khac', BA + '|--tach-chua-dat|--ra-soat|{db}/dot/ocr_binh_an/ra_soat_moi_20261102_080000.xlsx')
@@ -230,7 +240,7 @@ them('b5_da_lam_mat_file', AP, chuan_bi=xa(xoa('dau_vao/excel/Bieu 1.xlsx')))
 them('b5_da_lam_sai_sheet', AP, chuan_bi=xa(thay_json('dia_ban.json', da_lam={'file': 'Bieu 1.xlsx', 'sheet': 'Khác'})))
 them('b5_da_lam_thieu_cot', AP, chuan_bi=xa(thay_json('dia_ban.json', da_lam={'file': 'Da xu ly.xlsx', 'sheet': 'Thiếu'})))
 them('b5_da_lam_chua_kiem', AP + '|--tach-chua-dat', chuan_bi=xa(lambda db: D.sua_bang(db / 'dot/ocr_an_phu/Rà soát An Phú.xlsx', {'AA 100008#1': {'tt': 'Chưa kiểm'}})))
-them('b5_da_lam_hai_luot_dem', AP + '|--out-dir|{goc}/r1|--khong-cap-nhat-so', AP + '|--out-dir|{goc}/r2|--khong-cap-nhat-so')
+them('b5_da_lam_hai_luot_dem', AP + '|--out-dir|{goc}/r1|--khong-cap-nhat-so', AP + '|--out-dir|{goc}/r2|--khong-cap-nhat-so', giua=cat_kiem)
 them('b5_dem_da_lam_hong', AP, chuan_bi=xa(hong('../../_he_thong/da_lam/x.json')))
 them('b5_xuat_theo_ho_so', AP + '|--xuat-ho-so|theo-ho-so|--khong-cap-nhat-so')
 them('b5_xuat_chung', AP + '|--xuat-ho-so|chung|--khong-cap-nhat-so')
@@ -240,6 +250,7 @@ them('b5_don_xuat_ho_so', DK + '|--xuat-ho-so|theo-ho-so')
 them('b5_don_xuat_chung', DK + '|--xuat-ho-so|chung')
 them('b5_don_thong_bao', DK + '|--thong-bao|--tb-so-dau|7|--tb-ngay|20/11/2026')
 them('b5_don_thong_bao_lai', DK + '|--thong-bao|--tb-ngay|2026-11-25|--out-dir|{goc}/r1', DK + '|--thong-bao|--out-dir|{goc}/r2|--tb-so-dau|1',
+     giua=cat_kiem,
      chuan_bi=xa(lambda db: D.ghi_json(db / 'thong_bao/so_thong_bao.json', {'cap': [
          {'nam': 2026, 'so': 2, 'ma': D.DON.format(101, 7), 'ngay': '2026-11-01'}, {'nam': 2026, 'so': 3, 'ma': 'khác', 'ngay': '2026-11-01'},
          {'nam': 2025, 'so': 90, 'ma': D.DON.format(101, 8), 'ngay': 'lạ'}, {'nam': '2026', 'so': 4}, 'rác']})))

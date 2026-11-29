@@ -79,6 +79,10 @@ const duongTrang = route.path
 const tab = ref(tabTuUrl(route.query.tab, DS_TAB))
 watch(tab, t => { if (route.path === duongTrang && route.query.tab !== t) void router.replace({ query: { ...route.query, tab: t } }) })
 watch(() => route.query.tab, q => { if (route.path === duongTrang) tab.value = tabTuUrl(q, DS_TAB) })
+// 29/11/2026 (UX-6, màn hẹp): dưới 1024 px hàng tab cuộn ngang trong khung, tên tab giữ đủ chữ (trước bị cắt "Qu…"); vạch tab đang mở
+// nằm trong khung cuộn; màn cảm ứng tab cao 40 px
+const UI_TAB = { list: 'max-lg:overflow-x-auto max-lg:overflow-y-hidden', trigger: 'max-lg:shrink-0 pointer-coarse:min-h-10',
+  indicator: 'max-lg:bottom-0' }
 const daMoBaoCao = ref(tab.value === 'bao_cao_ngay')     // tab Báo cáo ngày đã mở lần nào chưa (chưa mở: không gọi máy chủ, không tạo file)
 const ky =ref<'tuan' | 'thang'>('tuan')
 const tg = ref<TheoThoiGian | null>(null)
@@ -237,6 +241,7 @@ const raSoat = computed(() => {
       <DayDuLieu />
       <UTooltip text="Đọc lại">
         <UButton icon="material-symbols-light:refresh" color="neutral" variant="ghost" aria-label="Đọc lại" :loading="docLai.dang.value"
+                 class="pointer-coarse:size-10 pointer-coarse:justify-center"
                  @click="docLai.chay()" />
       </UTooltip>
     </div>
@@ -277,7 +282,7 @@ const raSoat = computed(() => {
           </div>
         </div>
 
-        <UTabs v-model="tab" :items="TABS" variant="link" :unmount-on-hide="false" class="w-full">
+        <UTabs v-model="tab" :items="TABS" variant="link" :unmount-on-hide="false" class="w-full" :ui="UI_TAB">
           <!-- ===================== Quy chủ và phân loại -->
           <template #quy_chu>
             <div class="flex flex-col gap-4 pt-3">
@@ -345,8 +350,8 @@ const raSoat = computed(() => {
             <div class="flex flex-col gap-4 pt-3">
               <UTooltip text="Gom theo tuần hoặc tháng">
                 <UFieldGroup class="w-fit">
-                  <UButton label="Tuần" color="neutral" :variant="ky === 'tuan' ? 'solid' : 'outline'" @click="ky = 'tuan'" />
-                  <UButton label="Tháng" color="neutral" :variant="ky === 'thang' ? 'solid' : 'outline'" @click="ky = 'thang'" />
+                  <UButton label="Tuần" color="neutral" :variant="ky === 'tuan' ? 'solid' : 'outline'" class="pointer-coarse:min-h-10" @click="ky = 'tuan'" />
+                  <UButton label="Tháng" color="neutral" :variant="ky === 'thang' ? 'solid' : 'outline'" class="pointer-coarse:min-h-10" @click="ky = 'thang'" />
                 </UFieldGroup>
               </UTooltip>
               <HopThongBao v-if="loiTg" muc="warning" :cau="loiTg" />
