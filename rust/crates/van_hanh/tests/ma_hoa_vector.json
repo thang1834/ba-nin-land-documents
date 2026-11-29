@@ -1,0 +1,40 @@
+{
+ "ghi_chu": "Bộ vector chung Python (trung_tam/trien_khai/van_hanh.py) ↔ Rust (src/ma_hoa.rs) của bản sao lưu mã hóa (PC-2): bản rõ byte i = (i*31 + 7) % 251, khóa + muối cố định; hai bản phải mã hóa ra đúng các byte này và giải mã lại được.",
+ "khoa_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+ "muoi_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+ "van_tay": "8624-4930-b313-4ad4",
+ "ca": [
+  {
+   "co": 0,
+   "co_ma": 56,
+   "ma_sha256": "a894abd02e61bcaf814c4124a7a3ef47696e566668ec10d6419076e9dab16227",
+   "ma_hex": "62616e696e2d73616f2d6c75752f310a86244930b3134ad4a0a1a2a3a4a5a6a7a8a9aaabacadaeaf85b789d0067fbdced47dd81843f29e1c"
+  },
+  {
+   "co": 5,
+   "co_ma": 61,
+   "ma_sha256": "a3c6edee1cd5c2b8f5cef46936b466a63caf5f78f39c0a1260f323ae384adebe",
+   "ma_hex": "62616e696e2d73616f2d6c75752f310a86244930b3134ad4a0a1a2a3a4a5a6a7a8a9aaabacadaeaff9be8b0717f8bfcf1fa5d7b4510322234fe25d4756"
+  },
+  {
+   "co": 65535,
+   "co_ma": 65591,
+   "ma_sha256": "3d077a8bb1d13942631d9d93df9f665e19e212e04e09e3862d2558ddc9f409fb"
+  },
+  {
+   "co": 65536,
+   "co_ma": 65592,
+   "ma_sha256": "44aeee46a5f8716493a5f45e660a502d390590a916c0fc4deaab3e003481dcbb"
+  },
+  {
+   "co": 65537,
+   "co_ma": 65609,
+   "ma_sha256": "29a93076e0b368360c031c8fb47bd8e9331f388a6597de7fb16e4e2097740d5f"
+  },
+  {
+   "co": 196613,
+   "co_ma": 196717,
+   "ma_sha256": "e58f70b0503c1ae202bae169189524af31e0cfbda21d1a6da25c0801570e291e"
+  }
+ ]
+}

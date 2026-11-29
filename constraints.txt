@@ -8,6 +8,7 @@
 # onnxruntime: ba bản dùng chung thư mục, chỉ cài MỘT (docs/cai-dat.md) — bản CPU và bản NVIDIA ghim cùng số; bản DirectML không ghim
 # (PyPI mới nhất 1.24.x: chỉ bản Python dùng được — OCR bản Rust, ort api-31, cần bản CPU hoặc onnxruntime-gpu 1.31.1).
 # Ghim ở đây không tự cài gói nào: bản CPU chỉ vào máy cài kèm requirements-cpu.txt (28/11/2026, requirements.txt không còn onnxruntime).
+# playwright, greenlet: chỉ của requirements-e2e.txt (kiểm đầu-cuối trình duyệt, 29/11/2026) — bộ cài thường không kéo theo.
 alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.8.0
@@ -27,6 +28,7 @@ flatbuffers==25.12.19
 fonttools==4.67.0
 google-auth==2.62.2
 google-auth-oauthlib==1.5.0
+greenlet==3.5.6
 h11==0.16.0
 httpcore==1.0.9
 httpx==0.28.1
@@ -46,6 +48,7 @@ opentelemetry-api==1.45.2
 packaging==26.2
 pandas==3.0.6
 pillow==13.0.0
+playwright==1.65.2
 pluggy==1.7.0
 protobuf==7.35.1
 psycopg==3.3.9

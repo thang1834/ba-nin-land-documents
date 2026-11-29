@@ -10,6 +10,12 @@ name: Kiểm
 # Tạm thời — trả lại trigger pull_request (paths-ignore ba-nin-quet/**) khi hạn mức GitHub Actions sang kỳ mới.
 on:
   workflow_dispatch:
+    inputs:
+      # PC-6 a (29/11/2026): lượt kiểm đầu-cuối bằng trình duyệt — tắt sẵn, lượt thường không chậm thêm
+      dau_cuoi:
+        description: 'Chạy thêm kiểm đầu-cuối bằng trình duyệt (Playwright qua cửa Rust, khoảng 1–2 phút)'
+        type: boolean
+        default: false
 
 concurrency:
   group: kiem-${{ github.ref }}
@@ -21,7 +27,8 @@ permissions:
 jobs:
   web:
     name: Giao diện Vue
-    # Máy chạy riêng chạy mã của PR bằng tài khoản Windows của người dùng: chỉ nhận PR từ nhánh của chính kho này
+    # Máy chạy riêng chạy mã của PR trên máy chính (tài khoản Windows riêng banin-ci sau khi chạy scripts/ci/cach_ly_may_chay.ps1 — BM-3,
+    # docs/bao-tri.md mục 3b; trước đó là tài khoản của người dùng): chỉ nhận PR từ nhánh của chính kho này
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, Windows]
     timeout-minutes: 20
@@ -50,9 +57,12 @@ jobs:
       # Kèm thư viện của máy chủ trung tâm (trung_tam/requirements.txt): test tests/may_chu_trung_tam/ cần CSDL thử TRUNG_TAM_DB_THU
       # (secret của kho, docs/bao-tri.md mục 3b) — kho chưa có secret thì các ca đó bỏ qua, phần không cần CSDL vẫn chạy
       # requirements-cpu.txt: onnxruntime bản CPU (28/11/2026 tách khỏi requirements.txt để máy GPU không bị cài đè) — CI chạy CPU
+      # Dòng đầu: môi trường có sẵn mà python.exe của nó không chạy (Python gốc đổi chỗ / bị chặn — vd sau khi chuyển máy chạy sang tài
+      # khoản banin-ci, BM-3) thì xóa để dựng lại
       - name: Thư viện Python theo constraints.txt
         id: py
         run: |
+          if exist "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -c "pass" || rmdir /s /q "%RUNNER_TOOL_CACHE%\gtdd-venv"
           if not exist "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" python -m venv "%RUNNER_TOOL_CACHE%\gtdd-venv" || exit /b 1
           "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt
       # PC-4 (28/11/2026): nhị phân Rust cho các test so hai bản (tests/*rust*.py, tests/may_chu_trung_tam/*rust*.py, tests/so_buoc/) —
@@ -104,6 +114,20 @@ jobs:
           BANIN_LOI_NGAU_NHIEN_CA: '20000'
           BANIN_LOI_NGAU_NHIEN_HAT: ci-${{ github.run_id }}
         run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/test_loi_rust_ngau_nhien.py -q -p no:cacheprovider'
+      # PC-6 a (29/11/2026): kiểm đầu-cuối bằng trình duyệt (tests/may_chu_trung_tam/test_dau_cuoi_trinh_duyet.py) — chỉ khi bấm Run workflow
+      # có tích ô dau_cuoi. Bản web là ui/web/dist đã commit trên nhánh đang chạy (trên main: bản bot Dựng dist vừa dựng), nhị phân
+      # banin-may-chu của bước Rust trên (CARGO_TARGET_DIR), CSDL thử như bước pytest. Playwright cài vào gtdd-venv theo constraints.txt,
+      # Chromium không giao diện tải một lần vào thư mục ms-playwright của tài khoản máy chạy (đã có thì bỏ qua)
+      - name: Kiểm đầu-cuối trình duyệt (tùy chọn)
+        if: ${{ !cancelled() && steps.py.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.dau_cuoi }}
+        timeout-minutes: 20
+        env:
+          TRUNG_TAM_DB_THU: ${{ secrets.TRUNG_TAM_DB_THU }}
+          BANIN_E2E: '1'
+        run: |
+          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements-e2e.txt -c constraints.txt || exit /b 1
+          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m playwright install --only-shell chromium || exit /b 1
+          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/may_chu_trung_tam/test_dau_cuoi_trinh_duyet.py -q -p no:cacheprovider
       # Lint chỉ bắt lỗi thật (ruff.toml: tên chưa định nghĩa, biến dùng trước khi gán, except trần…), không định dạng lại.
       # Chạy cả khi pytest đỏ để một lượt thấy đủ hai kết quả
       - name: ruff
@@ -143,6 +167,7 @@ jobs:
       - name: pip — lỗ hổng (pip-audit)
         if: ${{ !cancelled() }}
         run: |
+          if exist "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" -c "pass" || rmdir /s /q "%RUNNER_TOOL_CACHE%\pip-audit-venv"
           if not exist "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" python -m venv "%RUNNER_TOOL_CACHE%\pip-audit-venv" || exit /b 1
           "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check pip-audit==2.10.1 || exit /b 1
           "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" -X utf8 -m pip_audit --disable-pip --no-deps --progress-spinner off -r constraints.txt
