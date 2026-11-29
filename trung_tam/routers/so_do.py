@@ -9,7 +9,7 @@ GET /api/v1/quan-tri/so-do
 GET /api/v1/quan-tri/truy-van-cham?gioi_han=10&xep=tong|tb
     Câu SQL tốn thời gian nhất của CSDL này theo pg_stat_statements: {bat, ly_do, truy_van: [{cau, so_lan, tong_ms, tb_ms, lon_nhat_ms,
     so_dong}]}. Chỉ câu SELECT / INSERT / UPDATE / DELETE / WITH — pg_stat_statements đã thay hằng số bằng $1, $2…; câu còn qua
-    quan_sat.rut_gon (chuỗi → '?', tối đa 200 ký tự). Chưa bật (chưa CREATE EXTENSION, chưa nạp qua shared_preload_libraries) → bat false
+    quan_sat.rut_gon (chuỗi → '?', số từ 5 chữ số → ?, tối đa 200 ký tự). Chưa bật (chưa CREATE EXTENSION, chưa nạp qua shared_preload_libraries) → bat false
     kèm câu cách bật (docs/quan-tri-may-chu.md mục 4)."""
 
 import time

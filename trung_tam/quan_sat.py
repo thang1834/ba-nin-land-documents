@@ -6,7 +6,7 @@
 - Yêu cầu chậm: từ lúc nhận tới lúc gửi dòng đầu trả lời quá TRUNG_TAM_CHAM_MS mili-giây → một dòng WARNING: thời gian, phương thức,
   MẪU tuyến (`/api/v1/dia-ban/{id_}/viec` — không id, không vé, không truy vấn), mã trả lời, mã yêu cầu.
 - Truy vấn chậm: một câu SQL chạy quá ngưỡng đó → một dòng WARNING: thời gian, mã yêu cầu (`-` khi là luồng nền), câu SQL rút gọn — các
-  chuỗi trong câu thay bằng '?', không bao giờ in tham số.
+  chuỗi trong câu thay bằng '?', số trần từ 5 chữ số thay bằng ? (_CHUOI_SQL), không bao giờ in tham số.
 - Nhật ký truy cập của uvicorn (`uvicorn.access`, máy thật chạy mức info): AnTruyVanTrongNhatKy cắt chuỗi truy vấn `?…` của đường dẫn —
   `?q=<tên chủ>`, `?tim=`, `?token=` không nằm trong journald.
 - Số đo (29/11/2026, SoDo): đếm trong bộ nhớ của tiến trình, từ lúc khởi động — mỗi MẪU tuyến số yêu cầu, lỗi 5xx, số chậm, độ trễ trung
@@ -32,7 +32,9 @@ KHOA = 'banin.ma_yeu_cau'                   # khóa của scope ASGI (loi.py đ�
 MA_HOP_LE = re.compile(r'[A-Za-z0-9._-]{1,64}')   # = rust/crates/may_chu/src/ma_yeu_cau.rs, tests/may_chu_trung_tam/so_cua.py
 DAI_CAU = 200
 PHUONG_THUC = frozenset({'GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'})
-_CHUOI_SQL = re.compile(r"'(?:[^']|'')*'")
+# Hằng trong câu SQL cho nhật ký / số đo — một lượt quét, bên trái trước: chuỗi $$…$$ / $tag$…$tag$, chuỗi E'…' (thoát \x và ''), chuỗi
+# '…' → '?'; số trần từ 5 chữ số (CCCD 12 số, mã GCN số ghép thẳng vào câu) → ?. Số nhỏ (LIMIT 50, id vài chữ số) và $1 giữ nguyên.
+_CHUOI_SQL = re.compile(r"\$(?P<the>(?:[A-Za-z_]\w*)?)\$.*?\$(?P=the)\$|\b[Ee]'(?:[^'\\]|\\.|'')*'|'(?:[^']|'')*'|(?P<so>\b\d{5,}\b)", re.S)
 
 # Mã của yêu cầu đang chạy, cho dòng truy vấn chậm. uvicorn chạy mỗi yêu cầu trong một task riêng và nhóm luồng (tuyến sync) chạy trong
 # bản sao ngữ cảnh của task đó: không cần đặt lại sau yêu cầu; luồng nền dựng lúc khởi động không có mã.
@@ -125,8 +127,8 @@ class AnTruyVanTrongNhatKy(logging.Filter):
 
 
 def rut_gon(cau):
-    """Câu SQL cho nhật ký: chuỗi trong câu thành '?', gộp khoảng trắng, tối đa DAI_CAU ký tự."""
-    cau = ' '.join(_CHUOI_SQL.sub("'?'", cau).split())
+    """Câu SQL cho nhật ký: chuỗi trong câu thành '?', số trần từ 5 chữ số thành ? (_CHUOI_SQL), gộp khoảng trắng, tối đa DAI_CAU ký tự."""
+    cau = ' '.join(_CHUOI_SQL.sub(lambda m: '?' if m['so'] else "'?'", cau).split())
     return cau if len(cau) <= DAI_CAU else cau[:DAI_CAU] + '…'
 
 
