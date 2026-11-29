@@ -54,6 +54,7 @@ import { bieuTuong } from '../bieu-tuong'
 import { chuThon } from '../components/chung/cap-don-vi'
 import { useDiaBanTt } from '../api/dia-ban-tt'
 import HangDiaBanTt from '../components/chung/HangDiaBanTt.vue'
+import CanhBaoTrung from '../components/chung/CanhBaoTrung.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
 import {
   boSungCccdTt, cauDaCo, type DaCoTt, type DungDon, dungDon, ghiVaoHoSoTt, goiWeb, type KiemLuu, kiemTuDungDon, kyBuDonTt, luuVaoHoSoTt,
@@ -1101,7 +1102,8 @@ usePhimTrang(() => [
             <UFormField :id="ID_HO_TEN" label="Họ và tên" class="col-span-3"><UInput v-model="f.ho_ten" class="w-full" :class="{ 'nd-so-lai': canSoLai('ho_ten') }" /></UFormField>
             <!-- Năm sinh (16/11/2026, PL01 (2): "họ và tên bằng chữ in hoa, năm sinh theo giấy tờ nhân thân") — đọc thẻ có mã QR thì tự điền -->
             <UFormField label="Năm sinh" class="col-span-1"><UInput v-model="f.nam_sinh" class="w-full" inputmode="numeric" /></UFormField>
-            <UFormField label="Số CCCD" class="col-span-2"><UInput v-model="f.cccd" class="w-full" :class="{ 'nd-so-lai': canSoLai('cccd') }" /></UFormField>
+            <UFormField label="Số CCCD" class="col-span-2"><UInput v-model="f.cccd" class="w-full" :class="{ 'nd-so-lai': canSoLai('cccd') }" />
+              <template #hint><CanhBaoTrung :dia-ban-id="db.tt.diaBanId" :cccd="f.cccd" :bo-qua-don="sua?.id" /></template></UFormField>
           </div>
           <p v-if="canSoLai('ho_ten') || canSoLai('cccd')" class="flex items-center gap-2 text-sm text-[var(--gtdd-chu-phu)]">
             {{ CAU_SO_LAI }}
@@ -1210,6 +1212,7 @@ usePhimTrang(() => [
             <div class="grid grid-cols-4 gap-3">
               <UFormField>
                 <template #label><span class="flex items-center gap-1">Thửa đất số<DauPhanLoai :kq="dauThua(f.to, f.thua)" /></span></template>
+                <template #hint><CanhBaoTrung :dia-ban-id="db.tt.diaBanId" :to="f.to" :thua="f.thua" :bo-qua-don="sua?.id" /></template>
                 <UInput v-model="f.thua" class="w-full" />
               </UFormField>
               <UFormField>
@@ -1323,12 +1326,12 @@ usePhimTrang(() => [
                 <UTabs v-model="giay" :items="GIAY_CHON" :content="false" variant="pill" size="xs" aria-label="Giấy đang xem" />
               </UTooltip>
               <template v-if="tripod">
-                <UTooltip :text="NUT_CHUP_TRUOC" :kbds="['F8']">
+                <UTooltip :text="NUT_CHUP_TRUOC" :kbds="KN.chup_truoc">
                   <UButton label="Chụp mặt trước" :icon="bieuTuong('photo_camera')" size="xs" :color="don.tt?.anh.truoc ? 'neutral' : 'primary'"
                            :variant="don.tt?.anh.truoc ? 'outline' : 'solid'" :loading="matDangChup === 'truoc'" :disabled="chupMat.dang.value"
                            @click="chupMat.chay('truoc')" />
                 </UTooltip>
-                <UTooltip :text="NUT_CHUP_SAU" :kbds="['F9']">
+                <UTooltip :text="NUT_CHUP_SAU" :kbds="KN.chup_sau">
                   <UButton label="Chụp mặt sau" :icon="bieuTuong('photo_camera')" size="xs" :color="don.tt?.anh.sau ? 'neutral' : 'primary'"
                            :variant="don.tt?.anh.sau ? 'outline' : 'solid'" :loading="matDangChup === 'sau'" :disabled="chupMat.dang.value"
                            @click="chupMat.chay('sau')" />

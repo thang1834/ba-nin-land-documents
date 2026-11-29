@@ -20,6 +20,11 @@ pub struct CauHinh {
     pub db_url: String,
     pub ban_toi_thieu: i64,
     pub han_phien_web_gio: i32,
+    /// TRUNG_TAM_HAN_PHIEN_NGAY: hạn phiên app (ngày, từ lúc đăng nhập) — tuyến đăng nhập (tuyen_ghi/dang_nhap_vao.rs).
+    pub han_phien_ngay: i32,
+    /// cau_hinh.google_client_ids: client ID được nhận ID token (TRUNG_TAM_GOOGLE_CLIENT_IDS, không có thì client_id của
+    /// `.secrets/google_client.json`) + client web — `aud` của POST /api/v1/dang-nhap/google.
+    pub google_client_ids: Vec<String>,
     pub nguon_goc: Vec<String>,
     pub google_web_client_id: String,
     /// Máy chủ nối Google Drive (TRUNG_TAM_KHO_DRIVE_TOKEN đặt): trang có nút Google Sheet.
@@ -117,6 +122,8 @@ pub fn doc(tham_so: impl Iterator<Item = String>) -> Result<ThamSo, String> {
         db_url: lay("TRUNG_TAM_DB_URL").ok_or("Thiếu TRUNG_TAM_DB_URL (biến môi trường hoặc .secrets/trung_tam.env)")?,
         ban_toi_thieu: so("TRUNG_TAM_BAN_TOI_THIEU", 0)?,
         han_phien_web_gio: i32::try_from(so("TRUNG_TAM_HAN_PHIEN_WEB_GIO", 168)?).map_err(|_| "TRUNG_TAM_HAN_PHIEN_WEB_GIO quá lớn")?,
+        han_phien_ngay: i32::try_from(so("TRUNG_TAM_HAN_PHIEN_NGAY", 30)?).map_err(|_| "TRUNG_TAM_HAN_PHIEN_NGAY quá lớn")?,
+        google_client_ids: client_ids(&lay),
         nguon_goc: if nguon_goc.is_empty() {
             NGUON_GOC_APP.map(String::from).to_vec()
         } else {
@@ -146,6 +153,37 @@ pub fn doc(tham_so: impl Iterator<Item = String>) -> Result<ThamSo, String> {
         cham_ms: u64::try_from(so("TRUNG_TAM_CHAM_MS", 500)?).unwrap_or(0),
     };
     Ok(ThamSo { cau_hinh, bat_python })
+}
+
+/// cau_hinh.doc: danh sách TRUNG_TAM_GOOGLE_CLIENT_IDS (tách dấu phẩy, bỏ khoảng trắng, bỏ mục trống) hay client_id_mac_dinh, rồi thêm
+/// TRUNG_TAM_GOOGLE_WEB_CLIENT_ID nếu chưa có.
+fn client_ids(lay: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+    let mut ids: Vec<String> = lay("TRUNG_TAM_GOOGLE_CLIENT_IDS")
+        .unwrap_or_default()
+        .split(',')
+        .map(loi::py::cat)
+        .filter(|x| !x.is_empty())
+        .map(String::from)
+        .collect();
+    if ids.is_empty() {
+        ids.extend(client_id_mac_dinh(&tep_env()));
+    }
+    let web = lay("TRUNG_TAM_GOOGLE_WEB_CLIENT_ID").unwrap_or_default();
+    let web = loi::py::cat(&web);
+    if !web.is_empty() && !ids.iter().any(|x| x == web) {
+        ids.push(web.to_string());
+    }
+    ids
+}
+
+/// cau_hinh.client_id_mac_dinh: client_id (`installed`, không thì `web`) của `.secrets/google_client.json` cạnh file env — không có file /
+/// file lạ thì không có. Chỉ đọc client_id, không đọc khóa bí mật.
+fn client_id_mac_dinh(tep_env: &Path) -> Option<String> {
+    let tep = tep_env.parent()?.join("google_client.json");
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(tep).ok()?).ok()?;
+    let co = |k: &str| v.get(k).filter(|x| x.as_object().is_some_and(|o| !o.is_empty()));
+    let ma = co("installed").or_else(|| co("web"))?.get("client_id")?.as_str()?;
+    (!ma.is_empty()).then(|| ma.to_string())
 }
 
 /// Chuỗi kết nối kiểu SQLAlchemy (`postgresql+psycopg://…`) → tùy chọn của sqlx.

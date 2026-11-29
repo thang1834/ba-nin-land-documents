@@ -11,8 +11,7 @@
 //!
 //! Tuyến khác của routers/nhap.py ở file riêng: danh sách đã làm `nhap_da_lam.rs`, sổ bàn giao `nhap_ban_giao.rs`, sổ theo dõi
 //! `nhap_so_theo_doi.rs`, bảng rà soát `nhap_bang_ra_soat.rs` (kéo về: `nhap_keo_bang.rs`), báo cáo Bước 5 đã xuất `nhap_bao_cao.rs`, Bước 1
-//! và quy chủ `nhap_phan_loai.rs`. Ở lại Python (không có dòng trong BANG): `PUT /nhap/dia-ban`, `…/don` — xem rust/README.md mục Cửa máy
-//! chủ.
+//! và quy chủ `nhap_phan_loai.rs`, khai báo địa bàn `nhap_dia_ban.rs`, sổ đơn `nhap_don_may.rs`.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -270,7 +269,7 @@ pub(super) async fn tep_id(g: &mut Ghi<'_>, sha: &str, co: i64) -> Kq<i64> {
 }
 
 /// `ho_so_quet.chuan_duong`: → 'a/b.pdf'; đường dẫn bản Python từ chối (câu lỗi có `repr` của Python) → nhường.
-fn chuan_duong(duong: &str) -> Kq<String> {
+pub(super) fn chuan_duong(duong: &str) -> Kq<String> {
     let p = duong.replace('\\', "/");
     let p = loi::py::cat_chu(loi::py::cat(&p), "/");
     let phan: Vec<&str> = p.split('/').filter(|x| !x.is_empty() && *x != ".").collect();

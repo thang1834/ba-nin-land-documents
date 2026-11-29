@@ -43,8 +43,9 @@ google-auth-oauthlib>=1.2
 
 # Máy chủ trung tâm (trung_tam/): FastAPI chạy uvicorn, phục vụ SPA Vue đã dựng sẵn trong ui/web/dist (không cần Node khi chạy);
 # python-multipart: tải file lên. segno vẽ mã QR (thuần Python —
-# mã ghép điện thoại của máy chủ trung tâm, scripts/may_chu/mang.py). cryptography: từ 29/11/2026 ký Ed25519 bộ nhị phân máy thợ
-# (trung_tam/trien_khai/phat_hanh_tho.py, máy quản trị — VH-8); trước đó dùng cho chứng chỉ của máy chủ 8510 đã bỏ 16/11/2026.
+# mã ghép điện thoại của máy chủ trung tâm, scripts/may_chu/mang.py). cryptography (chứng chỉ HTTPS tự ký của máy chủ tiếp nhận 8510) bỏ
+# cùng máy chủ đó 16/11/2026; từ 29/11/2026 cần lại: trung_tam/requirements.txt (mã hóa bản sao lưu) và ký Ed25519 bộ nhị phân máy thợ
+# (trung_tam/trien_khai/phat_hanh_tho.py, máy quản trị — VH-8); bản ghim ở constraints.txt.
 fastapi>=0.121
 uvicorn>=0.30
 python-multipart>=0.0.20
