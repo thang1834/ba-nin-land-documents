@@ -28,9 +28,9 @@ use crate::{sql_gio, sql_gio_vn};
 
 const DOI_TUONG: &str = "don_dkdd";
 /// don_dkdd.KHOA_DON
-const KHOA_DON: i32 = 731_420_003;
+pub(super) const KHOA_DON: i32 = 731_420_003;
 /// kho_tam.LOI_MA
-const LOI_MA: &str = "Mã hồ sơ phải có chữ số, không chứa \\ / : * ? \" < > |, tối đa 40 ký tự (ví dụ AA 00305474)";
+pub(super) const LOI_MA: &str = "Mã hồ sơ phải có chữ số, không chứa \\ / : * ? \" < > |, tối đa 40 ký tự (ví dụ AA 00305474)";
 /// don_dang_ky.MAU
 const MAU: [(&str, &str); 3] = [("dat_o", "Đất ở"), ("nn1", "Nông nghiệp 1 thửa"), ("nnN", "Nông nghiệp nhiều thửa")];
 /// don_dkdd.O_THE
@@ -478,7 +478,7 @@ async fn the_da_doc(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<Option<J>> {
 }
 
 /// `bool(v)`
-fn dung(v: &J) -> bool {
+pub(super) fn dung(v: &J) -> bool {
     match v {
         J::Rong => false,
         J::Dung(b) => *b,
@@ -491,7 +491,7 @@ fn dung(v: &J) -> bool {
 }
 
 /// `{**a, k: v}`
-fn dat_khoa(a: &mut J, k: &str, v: J) {
+pub(super) fn dat_khoa(a: &mut J, k: &str, v: J) {
     if let J::Tu(t) = a {
         match t.iter_mut().find(|(x, _)| &**x == k) {
             Some(x) => x.1 = v,
