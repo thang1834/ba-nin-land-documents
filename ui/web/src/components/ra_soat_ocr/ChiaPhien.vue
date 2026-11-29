@@ -144,7 +144,7 @@ const menuZip = (lan: LanChia) => [lan.nguoi.map(n => ({ label: `${n.ten} — ${
     <template #footer>
       <div class="flex w-full items-center gap-2">
         <span class="min-w-0 flex-1 text-sm text-[var(--gtdd-chu-phu)]">{{ loi }}</span>
-        <UButton label="Đóng" color="neutral" variant="outline" @click="mo = false" />
+        <UButton label="Hủy" color="neutral" variant="outline" @click="mo = false" />
         <UButton label="Chia thành các phần" :icon="bieuTuong('call_split')" color="primary" :disabled="!tq || !!loi" :loading="chia.dang.value"
                  @click="chia.chay()" />
       </div>

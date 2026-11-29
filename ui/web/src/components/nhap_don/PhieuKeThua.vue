@@ -140,7 +140,7 @@ defineExpose({ datLai })
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton label="Đóng" color="neutral" variant="ghost" @click="mo = false" />
+        <UButton label="Hủy" color="neutral" variant="ghost" @click="mo = false" />
         <UPopover v-if="cauDe" v-model:open="moHoi">
           <UButton label="Áp dụng vào đơn" :icon="bieuTuong('check_circle')" :disabled="!chon.length" />
           <template #content>

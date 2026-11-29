@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Khung ký toàn màn hình của trang Chụp CCCD + ký (TrangChup.vue) — như khối ký toàn màn hình của trang điện thoại 8510 cũ (13/11/2026):
-// UModal fullscreen phủ kín màn hình (Esc / Thôi đóng); điện thoại cầm dọc (hay khóa xoay) thì cả khối quay 90° bằng CSS để khung ký
+// UModal fullscreen phủ kín màn hình (Esc / Hủy đóng); điện thoại cầm dọc (hay khóa xoay) thì cả khối quay 90° bằng CSS để khung ký
 // nằm theo chiều dài màn hình, toạ độ chạm đổi theo (chup.ts diemKy). Nét giữ dạng điểm: xoay máy / đổi cỡ thì vẽ lại vừa khung mới
 // (coGianNet). Ngón thứ hai chạm lúc đang ký bị bỏ qua. Gửi chữ ký → PNG nền trong suốt, nét đen (máy chủ cắt sát nét).
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -104,7 +104,7 @@ function gui() {
 </script>
 
 <!-- UModal fullscreen (28/11/2026, trước là lớp phủ tự dựng): hộp thoại, bẫy tiêu điểm, khóa cuộn nền (Reka khóa ở lớp phủ — giữ lớp
-     phủ), Esc = Thôi. Không hiệu ứng mở: scale-in dùng transform, đè phép quay 90°. Khối .ky-tm trong nội dung hộp tự phủ / quay theo
+     phủ), Esc = Hủy. Không hiệu ứng mở: scale-in dùng transform, đè phép quay 90°. Khối .ky-tm trong nội dung hộp tự phủ / quay theo
      màn hình (nội dung hộp không transform nên position: fixed của khối vẫn tính theo màn hình). Đóng không trả tiêu điểm về nút đã mở hộp:
      Safari iPhone không đặt tiêu điểm khi chạm nút, trả về phần tử cũ ở xa làm trang nhảy cuộn (như lớp phủ cũ, không đụng tiêu điểm). -->
 <template>
