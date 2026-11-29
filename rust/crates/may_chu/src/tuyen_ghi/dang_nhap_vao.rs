@@ -114,7 +114,13 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, ten: &'static str) -> 
             ghi!("quá giới hạn tần suất · POST {duong} · IP {ip}");
             let giay = (cho.ceil() as i64).max(1);
             let cau = format!("Thử quá nhiều lần — đợi {giay} giây rồi thử lại.");
-            return tra_som(app, &dau, StatusCode::TOO_MANY_REQUESTS, json!({"loi": cau, "ma": "qua_nhieu_lan"}), giay);
+            return tra_som(
+                app,
+                &dau,
+                StatusCode::TOO_MANY_REQUESTS,
+                json!({"loi": cau, "ma": "qua_nhieu_lan"}),
+                giay,
+            );
         }
         Ok(_) => {}
         Err(k) => {
@@ -166,7 +172,7 @@ fn tra_som(app: &UngDung, dau: &Parts, status: StatusCode, than: Value, giay: i6
 
 /// bao_mat.ip_that như bản Python thấy sau cửa: kết nối từ chính máy (Caddy) → phần tử cuối X-Forwarded-For (cửa giữ nguyên), không có
 /// thì 127.0.0.1 (địa chỉ cửa gọi Python); từ máy khác → IP đó (cửa đặt X-Forwarded-For, bỏ thứ người gọi tự khai).
-pub(crate) fn ip_that(dau: &Parts) -> Kq<String> {
+pub fn ip_that(dau: &Parts) -> Kq<String> {
     let ip = dau.extensions.get::<TuIp>().map(|TuIp(ip)| ip.to_canonical());
     match ip {
         Some(ip) if !ip.is_loopback() => Ok(ip.to_string()),
@@ -195,7 +201,14 @@ fn doc_vao(dau: &Parts, than: &[u8], google: bool) -> Kq<Vao> {
     let bi_mat = t.bat_buoc(ten, bi_mat);
     let tb = match t.con("thiet_bi") {
         Co::Gt(mut c) => {
-            let ten = c.chu("ten", &Chu { it: 1, nhieu: 200, mau: None });
+            let ten = c.chu(
+                "ten",
+                &Chu {
+                    it: 1,
+                    nhieu: 200,
+                    mau: None,
+                },
+            );
             let ten = c.bat_buoc("ten", ten);
             let loai = c.chon("loai", &LOAI_DANG_NHAP);
             let loai = c.bat_buoc("loai", loai);
@@ -204,9 +217,15 @@ fn doc_vao(dau: &Parts, than: &[u8], google: bool) -> Kq<Vao> {
         }
         Co::Thieu | Co::Rong => {
             t.sai("thiet_bi");
-            ThietBiVao { ten: String::new(), loai: "" }
+            ThietBiVao {
+                ten: String::new(),
+                loai: "",
+            }
         }
-        Co::Loi => ThietBiVao { ten: String::new(), loai: "" },
+        Co::Loi => ThietBiVao {
+            ten: String::new(),
+            loai: "",
+        },
     };
     let thiet_bi_id = t.so("thiet_bi_id", i64::MIN, i64::MAX);
     let thiet_bi_id = Than::hay_rong(thiet_bi_id).flatten();
@@ -240,7 +259,16 @@ async fn lam(app: &UngDung, vao: &Vao, ban: Option<i32>, ip: &str, google: bool)
                 && let Some(ma @ (TOKEN_SAI | CHUA_DUOC_CAP)) = than.get("ma").and_then(Value::as_str)
             {
                 let cau = than.get("loi").and_then(Value::as_str).unwrap_or_default();
-                ghi_hong(app, if google { "google" } else { "ma_ghep" }, ma, cau, ip, vao.tb.loai, email.as_deref()).await?;
+                ghi_hong(
+                    app,
+                    if google { "google" } else { "ma_ghep" },
+                    ma,
+                    cau,
+                    ip,
+                    vao.tb.loai,
+                    email.as_deref(),
+                )
+                .await?;
             }
             Err(e)
         }
@@ -312,7 +340,11 @@ async fn kiem_google(token: &str, client_ids: &[String]) -> Kq<(String, Option<S
     let (Some(email), true) = (email, da_xac_minh(claims.get("email_verified"))) else {
         return Err(api_401(CAU_CHUA_XAC_MINH));
     };
-    let ten = claims.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+    let ten = claims
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     Ok((email.to_string(), ten))
 }
 
@@ -418,7 +450,12 @@ async fn dang_nhap(
         phien_ban: nd.try_get("phien_ban")?,
     };
     if nguoi.khoa {
-        return Err(api(StatusCode::FORBIDDEN, CHUA_DUOC_CAP, "Tài khoản đã bị khóa — liên hệ quản trị.", None));
+        return Err(api(
+            StatusCode::FORBIDDEN,
+            CHUA_DUOC_CAP,
+            "Tài khoản đã bị khóa — liên hệ quản trị.",
+            None,
+        ));
     }
     if nguoi.ho_ten.is_empty()
         && let Some(ten) = ten_google
@@ -559,7 +596,10 @@ mod test {
         let d = dau(None, "127.0.0.1", true);
         let doc = |s: &str| doc_vao(&d, s.as_bytes(), true);
         let v = doc(r#"{"id_token": "0123456789", "thiet_bi": {"ten": "Máy", "loai": "web"}, "thiet_bi_id": 5, "la": 1}"#).unwrap();
-        assert_eq!((v.bi_mat.as_str(), v.tb.ten.as_str(), v.tb.loai, v.thiet_bi_id), ("0123456789", "Máy", "web", Some(5)));
+        assert_eq!(
+            (v.bi_mat.as_str(), v.tb.ten.as_str(), v.tb.loai, v.thiet_bi_id),
+            ("0123456789", "Máy", "web", Some(5))
+        );
         let v = doc(r#"{"id_token": "0123456789", "thiet_bi": {"ten": "M", "loai": "ios"}, "thiet_bi_id": null}"#).unwrap();
         assert_eq!(v.thiet_bi_id, None);
         let sai = |s: &str| match doc(s) {
@@ -567,7 +607,10 @@ mod test {
             Err(Loi::Nhuong(vi)) => panic!("nhường: {vi}"),
             _ => panic!("không lỗi"),
         };
-        assert_eq!(sai(r#"{"id_token": "ngan"}"#), (StatusCode::UNPROCESSABLE_ENTITY, json!(["id_token", "thiet_bi"])));
+        assert_eq!(
+            sai(r#"{"id_token": "ngan"}"#),
+            (StatusCode::UNPROCESSABLE_ENTITY, json!(["id_token", "thiet_bi"]))
+        );
         assert_eq!(sai(r#"{"thiet_bi": null, "id_token": 5}"#).1, json!(["id_token", "thiet_bi"]));
         // lỗi lồng trong thiet_bi (pydantic báo ở chỗ lồng), số tự đổi kiểu, JSON hỏng: Python
         for s in [
@@ -579,7 +622,11 @@ mod test {
         ] {
             assert!(matches!(doc(s), Err(Loi::Nhuong(_))), "{s}");
         }
-        let ma = doc_vao(&d, br#"{"ma": "0123456789012345678", "thiet_bi": {"ten": "M", "loai": "android"}}"#, false);
+        let ma = doc_vao(
+            &d,
+            br#"{"ma": "0123456789012345678", "thiet_bi": {"ten": "M", "loai": "android"}}"#,
+            false,
+        );
         assert!(matches!(ma, Err(Loi::Api { .. })));
     }
 }
