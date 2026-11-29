@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **220 / 279** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **220 / 279** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
 
 ## 1. Cần người dùng
 
@@ -66,7 +66,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 
 ### 3.2 Một phần — phần còn lại
 
-- [~] **KT-5** — việc nền ra khỏi tiến trình API (#864); còn dò thẻ GT, báo tripod, đồng bộ Sheet báo cáo ngày vẫn chạy nền trong API.
+- [x] **KT-5** — việc nền ra khỏi tiến trình API (#864; lịch 23:00 cả lượt Rust #909; dò thẻ GT, báo tripod, đồng bộ Sheet Báo cáo ngày qua hàng việc khi `TRUNG_TAM_NEN_HANG_VIEC=1` — PR việc nền ra API, mặc định tắt).
 - [~] **CN-4** — bớt việc tay quản trị viên (#841); còn bàn giao đánh dấu tay.
 - [~] **PC-1** — quan sát tối thiểu (#819 #911): mã yêu cầu, yêu cầu / truy vấn chậm, việc tồn, tuyến số đo, top truy vấn `pg_stat_statements`, *Chép lỗi* kèm mã yêu cầu; còn bật `pg_stat_statements` trên máy chủ thật (khởi động lại PostgreSQL — người dùng quyết), bảng 10 tuyến chậm nhất mỗi tuần, `kiem-tra` đọc số đo.
 - [~] **PC-8** — đo chi phí LLM (#796 #850 #855); còn bước hai (nhớ đệm prompt, mô hình nhỏ cho trang dễ, chỉ gửi vùng cắt).
