@@ -92,6 +92,7 @@ Mới 15/11/2026 — điện thoại gửi qua Internet, không cần máy tính
 
 - Kiểm bằng test máy chủ, Vitest, trình duyệt với máy chủ trung tâm chạy trên máy dev + dữ liệu giả (gửi giả từ "điện thoại" thấy ngay trên trang, lưu mã, chuyển); 16/11/2026 thêm phần máy chủ 8510 từng có (sửa trang, chỉnh 4 góc, khoanh vùng mã, máy chủ đọc mã bìa, thu hồi, dọn ảnh, tripod, form Nhập đơn lưu lên máy chủ) — test máy chủ trên CSDL thử; chưa thử trong app thật, máy thợ chưa nhận việc OCR ([docs/may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5m).
 - 18/11/2026: đơn lưu ở trang Nhập đơn trên máy quản trị lên cột *Theo ngày* của bản web qua `day_len` (đúng ngày lưu, người làm *Máy quản trị*) — test máy chủ, chưa chạy với sổ đơn thật ([docs/may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5i)
+- 29/11/2026 (CN-11): Lịch sử thao tác + Hoàn tác ở trang Tiếp nhận (bảng `tn_lich_su` do trigger ghi) — test API trên CSDL thử (lùi đủ 10 loại thao tác về đúng trạng thái trước, chặn hồ sơ đã chuyển / Thu hồi / đổi tiếp / ảnh mất, Hủy chỉ người gửi) + Vitest khung Lịch sử; chưa thử tay trên trình duyệt, chưa lên Oracle, chưa đo trên bảng nhật ký cỡ thật ([docs/may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5m, *Hoàn tác*)
 
 ### Bản web
 
