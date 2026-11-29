@@ -217,10 +217,42 @@ async fn kid_la_thi_tai_lai_mot_lan() {
     *bo.lock().unwrap() = json!({"keys": [jwk(&khoa_thu()[1], "k0"), jwk(&khoa_thu()[0], "k1")]});
     k.kiem(&token(&claims()), &[CLIENT.into()]).await.unwrap();
     assert_eq!(may.da_nhan().len(), 2);
-    // kid không có ở đâu: tải lại đúng một lần rồi báo
+    // kid không có ở đâu, ngay sau lần tải do kid lạ: không tải nữa (tối đa một lần mỗi TAI_LAI_KID_LA) — token kid bịa không buộc
+    // được mỗi lượt một lần tải
     let t9 = ky(&khoa_thu()[0], &json!({"alg": "RS256", "kid": "k9"}), &claims());
-    assert_eq!(loi(k.kiem(&t9, &[CLIENT.into()]).await), LoiIdToken::KhongCoKhoa("k9".into()));
-    assert_eq!(may.da_nhan().len(), 3);
+    for _ in 0..5 {
+        assert_eq!(loi(k.kiem(&t9, &[CLIENT.into()]).await), LoiIdToken::KhongCoKhoa("k9".into()));
+    }
+    assert_eq!(may.da_nhan().len(), 2);
+    // kid đã biết vẫn kiểm bằng bộ đang nhớ
+    k.kiem(&token(&claims()), &[CLIENT.into()]).await.unwrap();
+    assert_eq!(may.da_nhan().len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn kid_la_lan_dau_tai_lai_rieng_khong_bat_kid_da_biet_cho() {
+    // bộ khóa trả chậm: lượt kid lạ đang chờ tải lại, lượt kid đã biết không phải chờ theo
+    let bo = Arc::new(Mutex::new(json!({"keys": [jwk(&khoa_thu()[0], "k1")]})));
+    let cham = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (bo2, cham2) = (bo.clone(), cham.clone());
+    let may = chay(move |_, _| {
+        if cham2.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+        }
+        TraLoi::json(200, bo2.lock().unwrap().clone()).header("Cache-Control", "max-age=600")
+    })
+    .await;
+    let k = Arc::new(KiemIdToken::moi(may.https()));
+    k.kiem(&token(&claims()), &[CLIENT.into()]).await.unwrap();
+    cham.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (k2, t9) = (k.clone(), ky(&khoa_thu()[0], &json!({"alg": "RS256", "kid": "k9"}), &claims()));
+    let la = tokio::spawn(async move { k2.kiem(&t9, &[CLIENT.into()]).await });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let bat_dau = std::time::Instant::now();
+    k.kiem(&token(&claims()), &[CLIENT.into()]).await.unwrap();
+    assert!(bat_dau.elapsed() < std::time::Duration::from_millis(500), "{:?}", bat_dau.elapsed());
+    assert_eq!(loi(la.await.unwrap()), LoiIdToken::KhongCoKhoa("k9".into()));
+    assert_eq!(may.da_nhan().len(), 2);
 }
 
 #[tokio::test]
