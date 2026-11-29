@@ -31,6 +31,8 @@ fn cau_hinh(python: SocketAddr, han_tra_loi: Duration) -> CauHinh {
         db_url: "postgresql://khong:co@127.0.0.1:1/khong".into(),
         ban_toi_thieu: 0,
         han_phien_web_gio: 168,
+        han_phien_ngay: 30,
+        google_client_ids: vec![],
         nguon_goc: vec!["http://tauri.localhost".into()],
         google_web_client_id: String::new(),
         co_drive: false,
