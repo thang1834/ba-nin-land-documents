@@ -244,10 +244,16 @@ def so(tmp_path, monkeypatch):
         for k, v in (bien or {}).items():
             monkeypatch.setenv(k, v)
         ket = []
+        mau = tmp_path / '_cay_mau'
         for ban in ('py', 'rs'):
             shutil.rmtree(root, ignore_errors=True)
-            root.mkdir()
-            dung(root)
+            if ban == 'py':     # dựng cây một lần rồi chép: dựng lại thì file openpyxl mang giờ lưu (docProps/core.xml) khác giây
+                root.mkdir()
+                dung(root)
+                shutil.rmtree(mau, ignore_errors=True)
+                shutil.copytree(root, mau)
+            else:
+                shutil.copytree(mau, root)
             da_lam._CACHE.clear()
             config._DON_VI_NHO.clear()
             if ban == 'py':
