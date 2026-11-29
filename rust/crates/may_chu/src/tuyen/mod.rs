@@ -14,6 +14,7 @@ mod nguoi;
 mod nhap;
 mod nhap_don_mac_dinh;
 pub(crate) mod nhat_ky;
+mod ocr;
 mod quan_tri;
 mod quan_tri_thon;
 mod ra_soat;
@@ -123,6 +124,7 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/may-tho/cua-toi", tho::cua_toi),
     tuyen!("/api/v1/dia-ban/{id}/ho-so-quet", tho::ho_so_quet),
     tuyen!("/api/v1/dia-ban/{id}/tep", tho::cay_tep),
+    tuyen!("/api/v1/dia-ban/{id}/ocr/tinh-trang", ocr::tinh_trang),
     tuyen!("/api/v1/quan-tri-dia-ban/tong-quan", quan_tri::tong_quan),
     tuyen!("/api/v1/quan-tri-dia-ban/quy-doi-to", quan_tri::quy_doi_to),
     tuyen!("/api/v1/dia-ban/{id}/quan-tri-ban-do/bo", quan_tri::so_dgn),
