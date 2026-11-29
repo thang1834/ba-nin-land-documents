@@ -7,12 +7,17 @@ Mỗi ngày lúc 23:00 giờ Việt Nam, máy chủ làm đúng việc của nú
 - Chạy trong chính tiến trình API (một luồng nền, `python -m trung_tam` bật — trung_tam/__main__.py); app dựng trong test không bật. Nhiều
   tiến trình cùng bật thì chỉ tiến trình giữ khóa nền (app.state.nen, giữ suốt đời tiến trình) chạy. Từ KT-5 (28/11/2026) chạy được ngoài
   API: timer banin-bao-cao-ngay gọi `python -m trung_tam.lich_nen bao-cao-ngay` (trung_tam/lich_nen.py) — timer đã bật thì luồng này thôi.
+- Mỗi lượt giữ khóa lượt KHOA_LUOT (chay_luot, khoa_chung.thu_giu — thử, không chờ): luồng trong API, timer bản Python và timer bản Rust
+  (`banin-may-chu lich-nen bao-cao-ngay`) không chạy chồng nhau; khóa đang có tiến trình khác giữ thì bỏ lượt.
 - Mỗi địa bàn một giao dịch riêng, dưới cùng khóa với nút (lệnh ghi của tab đang chạy thì chờ nhau); địa bàn không cập nhật được (chưa
   thôn nào có thửa Bước 1 hay hồ sơ, file hỏng) → bỏ qua, không tạo file, chỉ ghi log; địa bàn sau vẫn chạy.
 - Máy chủ tắt đúng lúc 23:00 thì hôm đó không chạy bù (người vận hành bấm nút như trước).
-- Bản Rust (mặc định tắt): `BANIN_LENH_RUST` có `lich-bao-cao-ngay` (`sudo banin-van-hanh rust bat lenh <các lệnh đang bật>,lich-bao-cao-ngay`
-  rồi `systemctl restart banin-api`) — tới giờ, phần cập nhật từng địa bàn do `banin-may-chu lich-bao-cao-ngay` làm (chay_rust); giờ chạy,
-  khóa nền, Google Sheet và địa bàn bản Rust nhường vẫn ở đây."""
+- Bản Rust (mặc định tắt), hai cách: (1) `BANIN_LENH_RUST` có `lich-bao-cao-ngay` (`sudo banin-van-hanh rust bat lenh <các lệnh đang
+  bật>,lich-bao-cao-ngay` rồi `systemctl restart banin-api`) — tới giờ, phần cập nhật từng địa bàn do `banin-may-chu lich-bao-cao-ngay` làm
+  (chay_rust); giờ chạy, khóa, Google Sheet và địa bàn bản Rust nhường vẫn ở đây. (2) Cả lượt bằng Rust: timer banin-bao-cao-ngay đã bật +
+  `BANIN_LICH_RUST=1` (`sudo banin-van-hanh rust bat lich`) — vỏ trung_tam/trien_khai/banin-lich-nen chạy `banin-may-chu lich-nen
+  bao-cao-ngay` (rust/crates/may_chu/src/viec_nen/lich_nen.rs); địa bàn nó nhường thì nó gọi `python -m trung_tam.lich_nen bao-cao-ngay
+  --dia-ban <id>` (mot_dia_ban). Cách bật / lùi: docs/quan-tri-may-chu.md mục 8."""
 
 import json
 import logging
@@ -26,6 +31,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
+from trung_tam import khoa_chung as KC
 from trung_tam import mo_hinh as M
 from trung_tam import lich_nen, lich_su, nhat_ky
 from trung_tam import so_sach as SS
@@ -36,6 +42,7 @@ GIO_CHAY = 23                                   # giờ Việt Nam
 EMAIL = f'tự động lúc {GIO_CHAY}:00'           # chỗ Gmail người bấm trong tóm tắt: trang hiện "máy chủ trung tâm (tự động lúc 23:00)"
 LENH_RUST = 'lich-bao-cao-ngay'                # tên trong BANIN_LENH_RUST và lệnh con của banin-may-chu
 HAN_RUST = 30 * 60                              # giây cho cả lượt của bản Rust (thường vài giây); quá thì dừng nó, bản Python làm phần còn lại
+KHOA_LUOT = 'lich_bao_cao_ngay'                 # khoa_chung: một lượt (bản Rust lich-nen dùng cùng tên)
 
 
 def lan_toi(bay_gio):
@@ -134,13 +141,28 @@ def chay_mot_luot(app):
             if out[id_] is not None and R._co_drive(app):
                 R.dong_bo_nen(app, id_)
             continue
-        try:
-            out[id_] = cap_nhat_mot(app, id_)
-        except Exception:
-            LOG.exception('Báo cáo ngày tự động: lỗi ở địa bàn id %s', id_)
-            out[id_] = None
+        out[id_] = mot_dia_ban(app, id_)
     LOG.info('Báo cáo ngày tự động: xong %d/%d địa bàn', sum(v is not None for v in out.values()), len(out))
     return out
+
+
+def mot_dia_ban(app, id_):
+    """Một địa bàn của lượt (cập nhật + đưa lên Google Sheet trong cap_nhat_mot); lỗi kiểu nào cũng chỉ ghi log → None. Bản Rust lich-nen
+    gọi qua `lich_nen bao-cao-ngay --dia-ban <id>` cho địa bàn nó nhường."""
+    try:
+        return cap_nhat_mot(app, id_)
+    except Exception:
+        LOG.exception('Báo cáo ngày tự động: lỗi ở địa bàn id %s', id_)
+        return None
+
+
+def chay_luot(app):
+    """chay_mot_luot dưới khóa lượt KHOA_LUOT (thử, không chờ; giữ tới hết lượt) → kết quả của nó; tiến trình khác đang chạy lượt → None."""
+    with KC.thu_giu(app.state.engine, KHOA_LUOT) as duoc:
+        if not duoc:
+            LOG.warning('Báo cáo ngày tự động: lượt đang chạy ở tiến trình khác — bỏ lượt này')
+            return None
+        return chay_mot_luot(app)
 
 
 def _vong(app):
@@ -149,7 +171,7 @@ def _vong(app):
         time.sleep(max(cho, 1))
         try:
             if app.state.nen.la_minh() and not lich_nen.da_bat_timer('bao-cao-ngay'):     # timer đã bật: lượt do nó chạy
-                chay_mot_luot(app)
+                chay_luot(app)
         except Exception:                       # CSDL mất kết nối…: lượt sau thử lại, luồng không chết
             LOG.exception('Báo cáo ngày tự động: lượt hỏng')
         time.sleep(60)                          # qua hẳn phút 23:00 rồi mới tính lần tới
