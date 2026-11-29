@@ -93,7 +93,11 @@ async fn khac_khai_bao(g: &mut Ghi<'_>, db_id: i64, gt: &GiaTriDiaBan<'_>, cau_h
         .fetch_one(&mut *g.kn)
         .await?;
     let mut khac = Vec::new();
-    if (r.try_get::<String, _>("ten_tinh")?.as_str(), r.try_get::<String, _>("ten_xa")?.as_str()) != (gt.ten_tinh, gt.ten_xa) {
+    if (
+        r.try_get::<String, _>("ten_tinh")?.as_str(),
+        r.try_get::<String, _>("ten_xa")?.as_str(),
+    ) != (gt.ten_tinh, gt.ten_xa)
+    {
         khac.push("tên");
     }
     let ma_xa: Option<String> = r.try_get("ma_xa")?;
@@ -132,7 +136,9 @@ async fn khac_khai_bao(g: &mut Ghi<'_>, db_id: i64, gt: &GiaTriDiaBan<'_>, cau_h
     // theo_ten: tên → thôn gửi (trùng tên: thôn sau thắng — đã nhường trước đó)
     let (mut to_khac, mut cu_khac) = (false, false);
     for (r, ten) in co.iter().zip(&ten_co) {
-        let Some(gv) = gui.iter().rev().find(|t| &t.ten == ten) else { continue };
+        let Some(gv) = gui.iter().rev().find(|t| &t.ten == ten) else {
+            continue;
+        };
         let to = match r.try_get::<Option<String>, _>("to_")? {
             None => J::Ds(Vec::new()),
             Some(s) => match bj::doc(s.as_bytes())? {
