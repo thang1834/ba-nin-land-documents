@@ -1280,16 +1280,17 @@ Trang **Tiến độ** lấy số liệu từ máy chủ này (17/11/2026 — r�
 - Test: `tests/may_chu_trung_tam/test_tim.py` (từng kiểu truy vấn, mã / tên có dấu và chữ NFD, giới hạn + `con_nua`, quyền, không lộ địa bàn khác; chạy được cả chế độ HTTP thật); `tests/may_chu_trung_tam/test_cua_rust_tim.py` (bản Rust ở cửa — mục 10 — trùng từng byte bản Python: ba kiểu truy vấn, ký tự đặc biệt của LIKE / biểu thức chính quy, giới hạn mỗi nhóm, quyền, ca phải nhường Python).
 - **Cửa Rust** có bản riêng của tuyến (`rust/crates/may_chu/src/tuyen/tim.rs`, mục 10): cùng câu SQL, cùng thứ tự; bảng chữ có dấu, nhãn trạng thái, đường JSON tờ / thửa sinh từ `trung_tam/tim.py` vào `bang_py.rs`. Nhường Python khi `q` quá 100 ký tự / lặp / mã hóa lạ / có NUL, có chữ số ngoài ASCII, hay (kiểu tên) còn chữ ngoài ASCII sau khi bỏ dấu, và khi kết quả có ngày trước năm 1000. Chuỗi gõ không còn chữ nào sau khi bỏ dấu (chỉ dấu tổ hợp) → mọi nhóm rỗng ở cả hai bản. Đổi hành vi tuyến thì sửa cả hai bản.
 
-**Kiểm trùng xuyên trang** (28/11/2026 — `docs/ke-hoach-cai-thien.md` CN-5; `trung_tam/kiem_trung.py`, `trung_tam/routers/kiem_trung.py`; phần giao diện — cảnh báo lúc nhập mã / tờ–thửa / số CCCD kèm liên kết mở bản kia — làm sau đợt Nuxt UI): cùng cách của tìm toàn cục nhưng **khớp đủ khóa**, để trang báo "đã có ở trang khác" ngay lúc nhập.
+**Kiểm trùng xuyên trang** (28/11/2026 — `docs/ke-hoach-cai-thien.md` CN-5; `trung_tam/kiem_trung.py`, `trung_tam/routers/kiem_trung.py`; phần giao diện — nút vàng *Đã có ở …* lúc nhập mã / tờ–thửa / số CCCD kèm liên kết mở bản kia — #900, [giao-dien.md](giao-dien.md) mục 3b, 3c): cùng cách của tìm toàn cục nhưng **khớp đủ khóa**, để trang báo "đã có ở trang khác" ngay lúc nhập.
 
 | Tuyến | Ai | Làm gì |
 |---|---|---|
-| `GET /api/v1/dia-ban/{id}/kiem-trung?ma=&to_thua=&cccd=&bo_qua_don=&bo_qua_tn=` | quyền xem | `{khoa, nhom: [{ma, ds: [{nhan, phu, khop: [ma \| to_thua \| cccd], …khóa mở bản kia}], con_nua}]}` — năm nhóm theo thứ tự `tiep_nhan`, `nhap_don`, `ra_soat_ocr`, `so_theo_doi`, `da_lam` (danh sách đã làm / Biểu 1), mỗi nhóm tối đa 8 dòng. Phải có ít nhất một trong ba khóa (không thì `422 du_lieu_sai`, `truong` = tên tham số); `to_thua` dạng `12/45` (như `tim.doan_kieu`); `cccd` bỏ khoảng trắng / chấm / gạch, phải đủ 12 số (CMND 9 số), thiếu hay thừa → `422` `truong: cccd`. `khoa` trả lại khóa đã chuẩn hóa, số CCCD che còn bốn số cuối. `bo_qua_don` / `bo_qua_tn`: id đơn / hồ sơ tiếp nhận đang mở (khỏi tự báo trùng với chính nó) |
+| `POST /api/v1/dia-ban/{id}/kiem-trung` thân `{ma, to_thua, cccd, bo_qua_don, bo_qua_tn}` | quyền xem | `{khoa, nhom: [{ma, ds: [{nhan, phu, khop: [ma \| to_thua \| cccd], …khóa mở bản kia}], con_nua}]}` — năm nhóm theo thứ tự `tiep_nhan`, `nhap_don`, `ra_soat_ocr`, `so_theo_doi`, `da_lam` (danh sách đã làm / Biểu 1), mỗi nhóm tối đa 8 dòng. Phải có ít nhất một trong ba khóa (không thì `422 du_lieu_sai`, `truong` = tên tham số); `to_thua` dạng `12/45` (như `tim.doan_kieu`); `cccd` bỏ khoảng trắng / chấm / gạch, phải đủ 12 số (CMND 9 số), thiếu hay thừa → `422` `truong: cccd`. `khoa` trả lại khóa đã chuẩn hóa, số CCCD che còn bốn số cuối. `bo_qua_don` / `bo_qua_tn`: id đơn / hồ sơ tiếp nhận đang mở (khỏi tự báo trùng với chính nó) |
+| `GET /api/v1/dia-ban/{id}/kiem-trung?ma=&to_thua=&bo_qua_don=&bo_qua_tn=` | quyền xem | Như POST nhưng **không nhận `cccd`** (29/11/2026): có tham số `cccd` (kể cả rỗng) → `422 du_lieu_sai` `truong: cccd`, không tra, không ghi nhật ký — số định danh không nằm trong địa chỉ (nhật ký Caddy / proxy, lịch sử trình duyệt) |
 
 - **Khớp đủ, không một phần:** mã so `khoa_ma` đã bỏ khoảng trắng bằng nhau (`CS 300012` không khớp `CS 3000123`); tờ–thửa bỏ số 0 đầu như tìm toàn cục; CCCD so cả dãy số. Nơi có từng khóa — mã: Tiếp nhận (`khoa_ma`), Nhập đơn (`khoa_ma`), Rà soát (mã hồ sơ hoặc ô C), Sổ theo dõi (cột *Hồ sơ GCN/GT* hoặc *Đơn ĐKĐĐ*), Đã làm (`khoa_ma`); tờ–thửa: Nhập đơn (đường JSON như tìm toàn cục), Rà soát (V/W hoặc T/U), Sổ theo dõi (`ma_to_thua`), Đã làm (`to_thua`); CCCD: Nhập đơn (`form` — ô CCCD của form, `idNumber` của đơn điện thoại, kết quả đọc thẻ), Rà soát (ô I, bỏ chữ không phải số). Sổ theo dõi và Đã làm không giữ số CCCD; Tiếp nhận không có tờ–thửa / CCCD. Hồ sơ / đơn đã hủy và dòng rà soát *Loại bỏ* không tính (khác tìm toàn cục, vẫn cho ra dòng *Loại bỏ*). Ô sổ theo dõi ghi nhiều mã (ngăn bằng dấu phẩy, chấm phẩy, xuống dòng) được tách từng mã rồi so đủ ngay trong SQL; số CCCD lưu có khoảng trắng / chấm / gạch giữa các chữ số vẫn khớp, ô I ghi nhiều số thì khớp từng số đứng riêng.
 - **Trần thời gian:** mỗi lượt đặt `SET LOCAL statement_timeout = '3s'` (`kiem_trung.HAN_TRUY_VAN`) — đường JSON của đơn và ô JSON của rà soát không có chỉ mục nên quét hết địa bàn; quá hạn → `503 qua_tai` kèm `Retry-After` như các tuyến khác, không ghi nhật ký.
 - **Phiên điện thoại** (BM-5, PR #859): tuyến này và `/tim` không nằm trong danh sách cho phép của phiên chỉ-điện-thoại / chỉ-cài-máy-thợ nên các phiên đó nhận 403 (ma trận của #859 duyệt mọi tuyến trong `BANG`).
-- **CCCD có nhật ký:** mỗi lượt hỏi theo `cccd` (đã qua kiểm khóa) ghi một dòng `nhat_ky` hành động `tim_cccd`, loại `kiem_trung`, kèm địa bàn, người, thiết bị, `sau = {so_cccd: <che, bốn số cuối>, so_ket_qua}` — cùng giao dịch với lượt hỏi, không lưu cả số. Hỏi theo mã / tờ–thửa không ghi nhật ký.
+- **CCCD có nhật ký, chỉ ở thân POST:** mỗi lượt hỏi theo `cccd` (đã qua kiểm khóa) ghi một dòng `nhat_ky` hành động `tim_cccd`, loại `kiem_trung`, kèm địa bàn, người, thiết bị, `sau = {so_cccd: <che, bốn số cuối>, so_ket_qua}` — cùng giao dịch với lượt hỏi, không lưu cả số. Hỏi theo mã / tờ–thửa không ghi nhật ký.
 - **Quyền:** quyền xem địa bàn trong đường dẫn; mọi câu lọc theo địa bàn đó — không lộ địa bàn khác (`test_ma_tran_phan_quyen.py`).
 - **Cửa Rust:** chưa có bản Rust (tuyến mới, có ghi nhật ký); cửa chuyển tiếp cho Python. Test: `tests/may_chu_trung_tam/test_kiem_trung.py`.
 
@@ -1507,11 +1508,11 @@ Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nh
 
 | Nhóm | Số tuyến |
 |---|---:|
-| Máy chủ Python (`trung_tam/routers/`) | 281 |
+| Máy chủ Python (`trung_tam/routers/`) | 282 |
 | Cửa Rust — tuyến đọc (`tuyen::BANG`) | 70 |
 | Cửa Rust — tuyến ghi (`tuyen_ghi::BANG`) | 130 |
 | Cửa Rust — tuyến tệp (`tep::BANG`) | 20 |
-| Tuyến Python chưa có bản Rust | 61 |
+| Tuyến Python chưa có bản Rust | 62 |
 
 **Tuyến GET đã chuyển** — **70 tuyến đọc** (`GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`) và **20 tuyến tệp** (bảng `BANG` ở `src/tep/mod.rs` — hai dòng cuối bảng):
 
