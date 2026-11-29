@@ -272,7 +272,7 @@ def khai_bao(ma: str = '', ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
 
 @router.put('/dia-ban')
 def dia_ban(vao: DiaBanVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
-    """Địa bàn + thôn theo file của máy quản trị. Khai báo vừa được MỘT NGƯỜI sửa trên máy chủ (trang Quản trị của bản web, app) mà bản
+    """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_dia_ban.rs (đổi ở đây thì đổi ở đó). Địa bàn + thôn theo file của máy quản trị. Khai báo vừa được MỘT NGƯỜI sửa trên máy chủ (trang Quản trị của bản web, app) mà bản
     gửi lên khác chỗ đó → KHÔNG ghi gì, trả thêm 'giu_may_chu' {khac, nguoi, luc} (vẫn có 'id' để lượt đẩy làm tiếp các mục khác) — trừ khi
     gửi ghi_de_khai_bao (thay bằng bản của máy quản trị, thôn chỉ có trên máy chủ bị xóa). 17/11/2026."""
     gia_tri = vao.model_dump(exclude={'thon', 'ghi_de_khai_bao'})
@@ -569,7 +569,7 @@ def _nguoi_sua_don(phien, d):
 
 @router.put('/dia-ban/{id_}/don')
 def so_don(id_: int, vao: LoDonMay, request: Request, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
-    """Sổ đơn của trang Nhập đơn trên máy quản trị (data/<địa bàn>/nhap_don/ — core/so_don; day_len.day_so_don) → bảng don_dkdd, để
+    """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_don_may.rs (đổi ở đây thì đổi ở đó). Sổ đơn của trang Nhập đơn trên máy quản trị (data/<địa bàn>/nhap_don/ — core/so_don; day_len.day_so_don) → bảng don_dkdd, để
     cột Theo ngày của bản web có đủ các ngày như trên máy (18/11/2026). Mỗi đơn trên máy một đơn: ma_khach = 'may_quan_tri:<id trên máy>'
     (đẩy lại không tạo trùng), GIỮ ngày lưu, giờ lưu, thôn, mã, form ({than, o_nhap, ngay_don} như bản web lưu), ký bù, tệp (PDF đơn +
     CCCD, ảnh chữ ký / hai mặt thẻ — đã tải vào kho trước, thiếu → 409 thieu_tep), trạng thái: đơn đã ghi vào phiên ddk_<thôn> trên máy
