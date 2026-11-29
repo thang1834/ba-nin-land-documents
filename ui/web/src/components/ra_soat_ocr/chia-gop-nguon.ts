@@ -80,8 +80,7 @@ export const GOI_LON = 200 * 1024 * 1024
 export function cauDangTai(ten: string, co: number | undefined, nut: string): [string, number] {
   const cau = `Đang tải ${ten}${co ? ` (${coHien(co)})` : ''}`
   if (!co || co < GOI_LON) return [cau, 5]
-  return [`${cau}. Gói lớn — để máy không ngủ tới khi tải xong. Mạng đứt thì trình duyệt thường tự tải tiếp; nếu không, mở danh sách `
-    + `tải (Ctrl+J) bấm Tiếp tục. Liên kết dùng được 12 giờ, quá hạn thì bấm ${nut} lại.`, 20]
+  return [`${cau}. Gói lớn: để máy không ngủ. Đứt mạng thì tải tiếp ở danh sách tải (Ctrl+J); quá 12 giờ bấm ${nut} lại.`, 20]
 }
 
 /** Cho trình duyệt tải thẳng một liên kết xuống đĩa (file ZIP của một phần): máy chủ trả kèm tên file và `attachment`, trang không rời đi. */
