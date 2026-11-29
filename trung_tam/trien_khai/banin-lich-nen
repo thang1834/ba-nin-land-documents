@@ -1,0 +1,23 @@
+#!/bin/sh
+# Một lượt việc nền theo lịch — ExecStart của banin-bao-cao-ngay / banin-so-theo-doi-sheet / banin-phan-loai-sheet.service (cai_van_hanh.sh,
+# docs/quan-tri-may-chu.md mục 8): banin-lich-nen <bao-cao-ngay | so-theo-doi-sheet | phan-loai-sheet>. Mặc định: bản Python
+# `python -m trung_tam.lich_nen <việc>` như trước. BANIN_LICH_RUST=1 (rust.env, `banin-van-hanh rust bat lich`) và bản Rust hiện tại có
+# banin-may-chu: `banin-may-chu lich-nen <việc>` — bao-cao-ngay là cả lượt 23:00 bằng Rust (địa bàn nó nhường thì nó gọi bản Python
+# BANIN_LICH_PYTHON); việc khác / dạng nó không làm thì thoát 75 trước khi ghi gì → bản Python cùng tham số.
+# Bản Rust cũ chưa có lệnh con lich-nen (bật trước khi đưa bộ Rust mới, `rust lui` về bản trước đó) không nhận ra lệnh: chỉ dùng khi
+# `lich-nen --help` trả 75 (bản biết lệnh nhường -h).
+R=/opt/banin/rust/hien_tai/banin-may-chu
+PY=/opt/banin/venv/bin/python
+if [ "${BANIN_LICH_RUST:-}" = 1 ] && [ -x "$R" ]; then
+    ma=0
+    "$R" lich-nen --help >/dev/null 2>&1 || ma=$?
+    if [ "$ma" -ne 75 ]; then
+        echo "banin-lich-nen: bản Rust hiện tại chưa có lệnh lich-nen — chạy bản Python" >&2
+        exec "$PY" -m trung_tam.lich_nen "$@"
+    fi
+    ma=0
+    BANIN_LICH_PYTHON="$PY" "$R" lich-nen "$@" || ma=$?
+    [ "$ma" -eq 75 ] || exit "$ma"
+    echo "banin-lich-nen: bản Rust nhường — chạy bản Python" >&2
+fi
+exec "$PY" -m trung_tam.lich_nen "$@"
