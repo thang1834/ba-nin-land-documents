@@ -11,7 +11,7 @@ import 'leaflet/dist/leaflet.css'
 import './ban-do.css'
 import type { DuLieuIn } from './in-to'
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- thuộc tính thửa GeoJSON và đối tượng Leaflet không có kiểu đủ trường */
 export type ThuocTinh = Record<string, any>
 export interface BoBd { ma: string; ten: string; mau: string }
 export interface DuLieuTo {
