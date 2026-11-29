@@ -39,6 +39,7 @@ from trung_tam import nhat_ky as NK
 from trung_tam import tai_len as TL
 from trung_tam import tiep_nhan as TN
 from trung_tam import tripod as KT
+from trung_tam import viec as VIEC
 from trung_tam.csdl import PHIEN, nha
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.routers import don_mo as DM
@@ -184,9 +185,12 @@ def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
         phien.rollback()
         KT.xong(nha_may, lenh_id, loi=e.loi)
         raise
-    bg.add_task(KT.xong, nha_may, lenh_id, kq)
+    if VIEC.nen_qua_hang():
+        KT.xong_trong(phien, lenh_id, kq)          # cùng commit với ảnh: máy tính thấy xong là thấy trang mới, API chết sau commit không mất
+    else:
+        bg.add_task(KT.xong, nha_may, lenh_id, kq)
     if l['kieu'] != 'don' and d['loai'] == 'GT':
-        _hen_gt(request, bg, h, t)                 # dò thẻ / làm rõ / xoay sau khi máy tính đã được báo
+        _hen_gt(request, bg, h, t, phien)          # dò thẻ / làm rõ / xoay sau khi máy tính đã được báo
     if l['kieu'] != 'don' and doi_bia:
         # đọc mã bìa (RapidOCR, ~10 giây trên máy chủ ARM): một việc trong hàng việc, máy làm việc đọc sau — máy tính không chờ OCR
         # (19/11/2026 thử trên S22 khi còn đọc trong tiến trình API: điện thoại gửi ảnh 1,2 giây, máy tính chờ 13 giây)
