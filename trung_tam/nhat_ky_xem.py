@@ -42,7 +42,7 @@ TEN_HANH_DONG = {
     'danh_dau': 'Đánh dấu bàn giao', 'bo_danh_dau': 'Bỏ đánh dấu bàn giao', 'them_trang': 'Thêm trang', 'xoa_trang': 'Xóa trang',
     'xoay_trang': 'Xoay trang', 'sua_trang': 'Sửa trang', 'doi_nhom': 'Đổi nhóm GCN / GT', 'nan_trang': 'Chỉnh 4 góc trang',
     'sua_ma': 'Sửa mã', 'doi_thon': 'Đổi thôn', 'hoan_tat': 'Hoàn tất', 'mo_lai': 'Mở lại', 'chep_gt': 'Chép GT', 'tu_do_gt': 'Tự dò thẻ GT',
-    'goi_y_ma': 'Tự đọc mã bìa', 'don_anh': 'Dọn ảnh', 'them_bo': 'Thêm bộ bản đồ', 'sua_bo': 'Sửa bộ bản đồ', 'bo_chinh': 'Đổi bộ chính',
+    'goi_y_ma': 'Tự đọc mã bìa', 'don_anh': 'Dọn ảnh', 'hoan_tac': 'Hoàn tác', 'them_bo': 'Thêm bộ bản đồ', 'sua_bo': 'Sửa bộ bản đồ', 'bo_chinh': 'Đổi bộ chính',
     'sua_thang': 'Sửa thẳng CSDL', 'bo_bo': 'Bỏ bộ bản đồ', 'xoa_to_khong_ro': 'Xóa tờ không rõ nguồn',
     'gui_anh': 'Gửi ảnh', 'xoa_anh': 'Xóa ảnh', 'ghi_ket_qua': 'Ghi kết quả đọc ảnh', 'dong': 'Đóng', 'bat': 'Bật', 'tat': 'Tắt',
     'ra_lenh_chup': 'Ra lệnh chụp', 'doc': 'Đọc', 'xem_giay_to': 'Xem giấy tờ', 'tim_cccd': 'Tìm theo số CCCD',
