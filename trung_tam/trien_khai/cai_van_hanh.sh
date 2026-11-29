@@ -180,10 +180,11 @@ EOF
 # Việc nền theo lịch ra khỏi tiến trình API (KT-5, trung_tam/lich_nen.py): Báo cáo ngày 23:00, Sổ theo dõi / Danh sách phân loại lên
 # Google Sheet 5 phút một lượt. CHỈ SINH, KHÔNG BẬT — bật / tắt bằng tay (docs/quan-tri-may-chu.md mục 8): chưa bật thì luồng nền trong
 # API chạy như cũ; bật timer nào thì luồng đó trong API tự thôi (lich_nen.da_bat_timer). Lần chạy sau của script này giữ nguyên bật / tắt.
-# ExecStart qua vỏ banin-lich-nen: BANIN_LICH_RUST=1 (rust.env, `banin-van-hanh rust bat lich`) thì bao-cao-ngay chạy cả lượt bằng Rust.
+# ExecStart qua vỏ banin-lich-nen: BANIN_LICH_RUST=1 (rust.env, `banin-van-hanh rust bat lich`) thì bao-cao-ngay chạy cả lượt bằng Rust;
+# SyslogIdentifier: nhật ký mang tên việc (ExecStart là /bin/sh thì journald ghi "sh").
 for lv in bao-cao-ngay so-theo-doi-sheet phan-loai-sheet; do
     sed -e "s/kho tep len Drive, don bo dem/lich nen $lv/" -e 's/TimeoutStartSec=6h/TimeoutStartSec=1h/' \
-        -e "s|^ExecStart=.*|ExecStart=/bin/sh /opt/banin/app/trung_tam/trien_khai/banin-lich-nen $lv|" \
+        -e "s|^ExecStart=.*|ExecStart=/bin/sh /opt/banin/app/trung_tam/trien_khai/banin-lich-nen $lv\nSyslogIdentifier=banin-$lv|" \
         /etc/systemd/system/banin-kho-drive.service > "/etc/systemd/system/banin-$lv.service"
 done
 cat > /etc/systemd/system/banin-bao-cao-ngay.timer <<'EOF'

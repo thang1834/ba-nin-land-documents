@@ -120,7 +120,9 @@ def test_timer_viec_nen_cua_api_chi_sinh_khong_bat():
     sh = (TK / 'cai_van_hanh.sh').read_text(encoding='utf-8')
     vong = sh[sh.index('for lv in bao-cao-ngay so-theo-doi-sheet phan-loai-sheet; do'):]
     vong = vong[:vong.index('\ndone')]
-    assert '"s|^ExecStart=.*|ExecStart=/bin/sh /opt/banin/app/trung_tam/trien_khai/banin-lich-nen $lv|"' in vong   # vỏ chọn bản Python / Rust
+    # vỏ chọn bản Python / Rust; nhật ký mang tên việc, không phải "sh"
+    assert ('"s|^ExecStart=.*|ExecStart=/bin/sh /opt/banin/app/trung_tam/trien_khai/banin-lich-nen $lv\\nSyslogIdentifier=banin-$lv|"'
+            in vong)
     assert (TK / 'banin-lich-nen').read_text(encoding='utf-8').rstrip().endswith('exec "$PY" -m trung_tam.lich_nen "$@"')
     assert sorted(lich_nen.TIMER.values()) == sorted(f'banin-{v}' for v in ('bao-cao-ngay', 'so-theo-doi-sheet', 'phan-loai-sheet'))
     assert set(lich_nen.TIMER) == {'bao-cao-ngay', 'so-theo-doi-sheet', 'phan-loai-sheet'}

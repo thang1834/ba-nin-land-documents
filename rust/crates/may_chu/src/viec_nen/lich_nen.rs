@@ -9,9 +9,11 @@
 //! 2. Mỗi địa bàn đã khai thôn / TDP theo id: phần cập nhật như `cap_nhat_mot` ([`super::lich::mot_dia_ban`] — cùng thân với
 //!    `banin-may-chu lich-bao-cao-ngay`), rồi đưa lên Google Sheet như `dong_bo_nen` khi máy chủ nối Drive (TRUNG_TAM_KHO_DRIVE_TOKEN):
 //!    `kho_drive::sheet::mo::bao_cao_ngay` (khóa chung `sheet:…`, `sheet_nho`, dấu sha256). Lỗi Drive chỉ ghi một dòng như LOG.warning.
+//!    Phần Sheet theo công tắc của các lượt Sheet nền: bản Rust chỉ khi `BANIN_LENH_RUST` có `drive-sheet`, không thì bản Python (`--sheet`).
 //! 3. Địa bàn bản Rust nhường (tệp không còn trên đĩa, dạng chưa chắc trùng…; chưa ghi gì) → bản Python làm ngay, đúng thứ tự:
 //!    `$BANIN_LICH_PYTHON -m trung_tam.lich_nen bao-cao-ngay --dia-ban <id>` (cập nhật + Sheet, in một dòng JSON kết quả). Phần Sheet nhường
-//!    → `… --sheet <id>`. BANIN_LICH_PYTHON mặc định `python3` (vỏ đặt /opt/banin/venv/bin/python).
+//!    → `… --sheet <id>`. BANIN_LICH_PYTHON mặc định `python3` (vỏ đặt /opt/banin/venv/bin/python). Mỗi lần gọi tối đa [`HAN_PYTHON_GIAY`]
+//!    giây (Drive chậm, CSDL treo…): quá thì giết tiến trình con, ghi lỗi địa bàn đó, làm tiếp địa bàn sau.
 //! 4. Dòng cuối "xong x/y địa bàn" như bản Python. Câu ghi nhật ký ra stderr (journald), cùng câu với LOG của bản Python.
 //!
 //! Nhường cả lượt (mã 75, TRƯỚC khi ghi gì — vỏ chạy bản Python): tham số khác đúng `bao-cao-ngay`, kho tệp chưa đặt / tương đối, thiếu /
@@ -35,6 +37,27 @@ use crate::tuyen::bao_cao_ngay::DUONG;
 
 /// Tên khóa lượt (`lich_bao_cao_ngay.KHOA_LUOT`).
 pub const KHOA_LUOT: &str = "lich_bao_cao_ngay";
+/// Hạn một lần gọi bản Python (một địa bàn); `BANIN_LICH_HAN_GIAY` đặt khác (test).
+pub const HAN_PYTHON_GIAY: u64 = 600;
+
+fn han_python() -> std::time::Duration {
+    std::time::Duration::from_secs(
+        std::env::var("BANIN_LICH_HAN_GIAY")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&s| s > 0)
+            .unwrap_or(HAN_PYTHON_GIAY),
+    )
+}
+
+/// `lenh_rust.nhi_phan('drive-sheet')`: các lượt Sheet nền (và phần Sheet của lượt này) chạy bằng Rust — tên cách nhau dấu phẩy / khoảng trắng.
+fn sheet_rust() -> bool {
+    std::env::var("BANIN_LENH_RUST")
+        .unwrap_or_default()
+        .replace(',', " ")
+        .split_whitespace()
+        .any(|x| x == "drive-sheet")
+}
 
 /// `banin-may-chu lich-nen <việc>`: chỉ `bao-cao-ngay`; việc khác (so-theo-doi-sheet, phan-loai-sheet), `--help`, tham số thừa → nhường.
 pub async fn chay(args: &[String]) -> ExitCode {
@@ -62,6 +85,7 @@ async fn cac_dia_ban(goc: &Path, url: &str) -> Kq<()> {
     let (mut kn, ds) = lich::ket_noi_luot().await?;
     let token = crate::cau_hinh::lay("TRUNG_TAM_KHO_DRIVE_TOKEN").map(PathBuf::from);
     let kho = Kho::moi(goc);
+    let rust_sheet = sheet_rust();
     let mut xong = 0;
     for &id in &ds {
         let mot = match lich::mot_dia_ban(&mut kn, goc, id).await {
@@ -71,8 +95,10 @@ async fn cac_dia_ban(goc: &Path, url: &str) -> Kq<()> {
             }
             mot => {
                 // R._co_drive: token Drive (kho tệp đã có)
-                if let (Mot::Xong(_), Some(tep)) = (&mot, &token) {
-                    len_sheet(&mut kn, url, tep, &kho, id).await;
+                match (&mot, &token) {
+                    (Mot::Xong(_), Some(tep)) if rust_sheet => len_sheet(&mut kn, url, tep, &kho, id).await,
+                    (Mot::Xong(_), Some(_)) => python_sheet(id).await,
+                    _ => {}
                 }
                 mot
             }
@@ -122,6 +148,7 @@ async fn len_sheet(kn: &mut PgConnection, url: &str, tep: &Path, kho: &Kho, id: 
         return;
     };
     let Some(dr) = drive(tep) else {
+        eprintln!("Báo cáo ngày tự động: Google Sheet của địa bàn id {id} để bản Python làm (không dựng được Drive / token)");
         return python_sheet(id).await;
     };
     match mo::bao_cao_ngay(url, kn, &dr, kho, id, &ten_xa, DUONG, sha).await {
@@ -152,10 +179,26 @@ async fn python(co: &str, id: i64) -> Option<(Option<i32>, Vec<u8>)> {
         .stderr(Stdio::inherit())
         .kill_on_drop(true)
         .spawn();
-    match async { con?.wait_with_output().await }.await {
-        Ok(r) => Some((r.status.code(), r.stdout)),
+    let con = match con {
+        Ok(con) => con,
         Err(e) => {
             eprintln!("Báo cáo ngày tự động: lỗi ở địa bàn id {id} (không chạy được {py}: {:?})", e.kind());
+            return None;
+        }
+    };
+    let han = han_python();
+    // quá hạn: bỏ tương lai → Child bị drop → kill_on_drop giết tiến trình con
+    match tokio::time::timeout(han, con.wait_with_output()).await {
+        Ok(Ok(r)) => Some((r.status.code(), r.stdout)),
+        Ok(Err(e)) => {
+            eprintln!("Báo cáo ngày tự động: lỗi ở địa bàn id {id} (chờ {py} hỏng: {:?})", e.kind());
+            None
+        }
+        Err(_) => {
+            eprintln!(
+                "Báo cáo ngày tự động: lỗi ở địa bàn id {id} (bản Python {co} chạy quá {} giây, đã dừng)",
+                han.as_secs()
+            );
             None
         }
     }

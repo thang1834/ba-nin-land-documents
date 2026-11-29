@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -81,8 +82,8 @@ def _lenh(m, ban):
                                                                                                          'bao-cao-ngay']
 
 
-def _luot(m, ban):
-    """Gieo lại, một lượt của `ban` trên Google giả mới → (mã thoát, stderr, kết quả so được, ngữ cảnh gieo)."""
+def _luot(m, ban, them=None):
+    """Gieo lại, một lượt của `ban` trên Google giả mới → (mã thoát, stderr, kết quả so được, ngữ cảnh gieo). them: biến thêm."""
     c = _gieo(m)
     goc = m.tm / f'{ban}_{len(list(m.tm.iterdir()))}'
     goc.mkdir()
@@ -90,8 +91,8 @@ def _luot(m, ban):
     dr = GG.Drive()
     sv = GG.may_chu(dr)
     try:
-        r = subprocess.run(_lenh(m, ban), cwd=GOC, env=_env(m, goc, f'http://127.0.0.1:{sv.server_address[1]}'), capture_output=True,
-                           timeout=300)
+        r = subprocess.run(_lenh(m, ban), cwd=GOC, env={**_env(m, goc, f'http://127.0.0.1:{sv.server_address[1]}'), **(them or {})},
+                           capture_output=True, timeout=300)
     finally:
         sv.shutdown()
     anh = _bo_tep(_anh(m))
@@ -109,9 +110,12 @@ def _luot(m, ban):
     return r.returncode, r.stderr.decode('utf-8', 'replace'), kq, c
 
 
-def test_ca_luot_ban_rust_trung_ban_python(may):
+@pytest.mark.parametrize('lenh_rust', ['buoc-0,drive-sheet', ''], ids=['sheet_rust', 'sheet_python'])
+def test_ca_luot_ban_rust_trung_ban_python(may, lenh_rust):
+    """BANIN_LENH_RUST có drive-sheet: phần Google Sheet bằng Rust; không có: bản Rust giao phần Sheet cho bản Python (--sheet) — như
+    công tắc của các lượt Sheet nền. Hai cách cùng kết quả với một lượt bản Python."""
     ma_py, loi_py, py, c = _luot(may, 'py')
-    ma_rs, loi_rs, rs, _ = _luot(may, 'rs')
+    ma_rs, loi_rs, rs, _ = _luot(may, 'rs', {'BANIN_LENH_RUST': lenh_rust})
     assert ma_py == 0, loi_py
     assert ma_rs == 0, loi_rs
     assert not (lech := _so_anh(py['anh'], rs['anh'])), '\n'.join(lech[:30])
@@ -125,6 +129,59 @@ def test_ca_luot_ban_rust_trung_ban_python(may):
     # db3 (file hỏng) bản Rust, db4 bản Python con — nhật ký của tiến trình con ra cùng stderr (journald), như lượt bản Python
     assert loi_rs.count('không đọc được file của địa bàn') == loi_py.count('không đọc được file của địa bàn') == 2, loi_rs
     assert 'lỗi ở địa bàn' not in loi_rs, loi_rs
+
+
+# ------------------------------------------------------------------------------------------------------------ bản Python con giả
+PY_GIA = '''import json, os, sys, time
+a = sys.argv[1:]
+with open(os.environ['GHI_PY'], 'a', encoding='utf-8') as f:
+    f.write(' '.join(a) + '\\n')
+che = os.environ.get('CHE_DO_PY', 'dung')
+if che == 'treo':
+    time.sleep(120)
+if che == 'ma1':
+    sys.exit(1)
+if che == 'la':
+    print('{"dia_ban_id": "%s", "so_thon": 1}' % a[2])
+elif a[1] == '--dia-ban':
+    print(json.dumps({'dia_ban_id': int(a[2]), 'so_thon': None}))
+'''
+
+
+@pytest.mark.parametrize('ca, them, mong_loi', [
+    ('sheet_python', {}, []),
+    ('sheet_rust_nhuong', {'BANIN_LENH_RUST': 'drive-sheet', 'TOKEN_HONG': '1'}, ['Google Sheet của địa bàn id {db0} để bản Python làm']),
+    ('ma_1', {'CHE_DO_PY': 'ma1'}, ['Không đưa được file Báo cáo ngày của địa bàn {db0} lên Google Sheet (bản Python thoát mã Some(1))',
+                                   'lỗi ở địa bàn id {db4} (bản Python thoát mã Some(1))']),
+    ('json_la', {'CHE_DO_PY': 'la'}, ['lỗi ở địa bàn id {db4} (bản Python thoát mã Some(0))']),
+    ('treo', {'CHE_DO_PY': 'treo', 'BANIN_LICH_HAN_GIAY': '3'},
+     ['lỗi ở địa bàn id {db0} (bản Python --sheet chạy quá 3 giây, đã dừng)',
+      'lỗi ở địa bàn id {db4} (bản Python --dia-ban chạy quá 3 giây, đã dừng)'])], ids=lambda x: x if isinstance(x, str) else None)
+def test_ban_python_con(may, tmp_path, ca, them, mong_loi):
+    """Phần bản Rust giao bản Python (gói trung_tam giả ở thư mục chạy, ghi lại lời gọi): đúng cờ, đúng địa bàn, đúng thứ tự (Sheet db0 —
+    khi drive-sheet tắt hay phần Sheet bản Rust nhường vì token đọc hỏng —, rồi db4 nhường); con thoát ≠ 0, in JSON lạ, hay treo quá hạn
+    (bị giết) → ghi lỗi địa bàn đó, lượt vẫn xong, mã 0."""
+    c = _gieo(may)
+    goi = tmp_path / 'trung_tam'
+    goi.mkdir()
+    (goi / '__init__.py').write_text('', encoding='utf-8')
+    (goi / 'lich_nen.py').write_text(PY_GIA, encoding='utf-8')
+    ghi = tmp_path / 'goi.txt'
+    tok = tmp_path / 'token.json'
+    tok.write_text('không phải json', encoding='utf-8') if them.get('TOKEN_HONG') else GG.token(tok)
+    env = {k: v for k, v in _env(may, tmp_path, 'http://127.0.0.1:9').items() if k not in ('PYTHONPATH', 'GOOGLE_GIA')}
+    env.update({k: v for k, v in them.items() if k != 'TOKEN_HONG'}, GHI_PY=str(ghi))
+    t0 = time.monotonic()
+    r = subprocess.run([str(may.exe), 'lich-nen', 'bao-cao-ngay'], cwd=tmp_path, env=env, capture_output=True, timeout=120)
+    loi = r.stderr.decode('utf-8', 'replace')
+    assert r.returncode == 0 and 'xong 1/4 địa bàn' in loi, loi
+    assert ghi.read_text(encoding='utf-8').splitlines() == [f'bao-cao-ngay --sheet {c["db0"]}', f'bao-cao-ngay --dia-ban {c["db4"]}']
+    for cau in mong_loi:
+        assert cau.format(**c) in loi, loi
+    if not mong_loi:
+        assert 'lỗi ở địa bàn' not in loi and 'Không đưa được' not in loi, loi
+    if ca == 'treo':
+        assert time.monotonic() - t0 < 60                                       # mỗi lần gọi bị dừng sau 3 giây, không chờ hết 120
 
 
 @pytest.mark.parametrize('ban', ['py', 'rs'])
