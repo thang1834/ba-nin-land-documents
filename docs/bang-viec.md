@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **220 / 279** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **223 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
 
 ## 1. Cần người dùng
 
@@ -36,8 +36,9 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 
 Đã xong tới 29/11/2026: mọi PR của bàn giao 25/11/2026 (#741 #742 #743 #745 #747 #748 #749 #750 #751 #753 #754 #756); SQL ghép tên bảng của `van_hanh`; `banin buoc-4` OCR; `banin doi-ten-gcn` (#847); `xuat-ban-do` bằng Rust (bật bằng biến); máy thợ tự cập nhật nhị phân Rust + tuyến tải bản cho khóa thợ; gói cài một tệp `banin-cai`; tuyến Google Sheet / chia sẻ, đồng bộ Sheet nền, sao lưu Drive bằng Rust; cửa bật `so *` trên máy chủ thật.
 
-- [ ] Nhập đơn còn lại: `GET don/in`, `PUT dia-ban/{id}/da-lam`, nhóm `nhap-don` (phiên, ảnh, pdf, dựng đơn, lưu hồ sơ, mở đơn đã lưu, Word, phiếu kê thửa).
-- [ ] Hai tuyến `nhap` còn lại: `PUT nhap/dia-ban`, `PUT nhap/dia-ban/{id}/don`.
+- [x] `PUT dia-ban/{id}/da-lam` (ô Tổng hợp thửa đã xử lý — file phải qua LibreOffice thì Python).
+- [ ] Nhập đơn còn lại: `GET don/in`, nhóm `nhap-don` (phiên, ảnh, pdf, dựng đơn, lưu hồ sơ, mở đơn đã lưu, Word, phiếu kê thửa).
+- [x] Hai tuyến `nhap` còn lại: `PUT nhap/dia-ban`, `PUT nhap/dia-ban/{id}/don`.
 - [ ] 21 tuyến máy thợ còn ở `trung_tam/routers/tho.py` (Bước 0 / 1, ngữ cảnh, OCR và tình trạng, đọc bản đồ, đổi tên, hồ sơ quét, tệp Excel, tải / đẩy tệp, gói việc, báo xong, ảnh của việc).
 - [x] Đăng nhập Google và mã ghép bằng Rust (29/11/2026, `tuyen_ghi/dang_nhap_vao.rs`; giới hạn tần suất chung bảng `gioi_han_dang_nhap` với Python — #856).
 - [x] Lịch 23:00 đầy đủ: `banin-may-chu lich-nen bao-cao-ngay` cả lượt (timer `banin-bao-cao-ngay`, khóa lượt chung với Python, Google Sheet, địa bàn nhường gọi Python) — mặc định tắt, bật `banin-van-hanh rust bat lich` (#909); #783 là phần cập nhật từng địa bàn.
