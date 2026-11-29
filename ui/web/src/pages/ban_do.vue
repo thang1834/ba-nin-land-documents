@@ -224,13 +224,13 @@ async function napTongQuan() {
   }
   toDiaChi = thuaDiaChi = ''
   if (!cacTo.includes(to.value)) to.value = nho.to && cacTo.includes(nho.to) ? nho.to : (cacTo[0] ?? '')
-  if (laHaiCap.value) {                                       // 2 cấp: bộ so sánh tính theo từng tờ (phuGui); chỉ nhớ "Không so sánh"
-    if (!daChonPhu) { boPhu.value = nho.bo_phu === KHONG ? KHONG : (nho.bo_phu ?? ''); daChonPhu = true }
+  if (laHaiCap.value) {                                       // 2 cấp: bộ so sánh tính theo từng tờ (phuGui); mặc định tắt, nhớ bộ đã chọn
+    if (!daChonPhu) { boPhu.value = nho.bo_phu || KHONG; daChonPhu = true }
     return
   }
   const cacPhu = [KHONG, ...phuList.value.map(b => b.ma)]
-  if (!daChonPhu || !cacPhu.includes(boPhu.value)) {          // mặc định bộ phụ đầu; lựa chọn nhớ khi rời trang rồi quay lại (D.58)
-    boPhu.value = !daChonPhu && nho.bo_phu && cacPhu.includes(nho.bo_phu) ? nho.bo_phu : (phuList.value[0]?.ma ?? KHONG)
+  if (!daChonPhu || !cacPhu.includes(boPhu.value)) {          // mặc định Không so sánh; lựa chọn nhớ khi rời trang rồi quay lại (D.58)
+    boPhu.value = !daChonPhu && nho.bo_phu && cacPhu.includes(nho.bo_phu) ? nho.bo_phu : KHONG
     daChonPhu = true
   }
 }
