@@ -1,0 +1,38 @@
+"""Lượt nhanh `pytest tests -m nhanh` và chạy song song (PC-5, 29/11/2026): danh sách file ở tests/conftest.py (LUOT_NHANH) phải còn đúng
+file thật; `-n … --dist loadgroup` thì mỗi file một nhóm ở tiến trình con."""
+
+import importlib.util
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import conftest
+
+TESTS = Path(__file__).resolve().parent
+BIEN_NHOM = 'BANIN_THU_NHOM_XDIST'
+
+
+def test_file_luot_nhanh_con_ton_tai():
+    thieu = sorted(f for f in conftest.LUOT_NHANH if not (TESTS / f).is_file())
+    assert not thieu, 'LUOT_NHANH (tests/conftest.py) nêu file không còn — đổi tên / xóa thì sửa danh sách: ' + ', '.join(thieu)
+    for ca in conftest.NGOAI_LUOT_NHANH:
+        f, ten = ca.split('::')
+        assert f in conftest.LUOT_NHANH and f'def {ten}(' in (TESTS / f).read_text(encoding='utf-8'), ca
+
+
+@pytest.mark.skipif(not os.environ.get(BIEN_NHOM), reason=f'chỉ chạy trong tiến trình con của test_loadgroup_moi_file_mot_nhom ({BIEN_NHOM})')
+def test_nhom_cua_ca_o_tien_trinh_con(request):
+    """Chạy ở tiến trình con của xdist (`--dist loadgroup`): pytest-xdist thêm hậu tố @<nhóm> vào nodeid — nhóm là chính file này."""
+    assert os.environ.get('PYTEST_XDIST_WORKER') and request.node.nodeid.endswith('@test_luot_nhanh.py'), request.node.nodeid
+
+
+@pytest.mark.skipif(importlib.util.find_spec('xdist') is None, reason='chưa cài pytest-xdist (requirements.txt)')
+def test_loadgroup_moi_file_mot_nhom():
+    """Tiến trình con xdist đổi option.dist thành "no": nhóm theo file phải đọc option.loadgroup (đã có lần không gắn được nhóm nào)."""
+    kq = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'pytest', f'{Path(__file__).name}::test_nhom_cua_ca_o_tien_trinh_con', '-q',
+                         '-p', 'no:cacheprovider', '-n', '2', '--dist', 'loadgroup'], cwd=TESTS, env={**os.environ, BIEN_NHOM: '1'},
+                        capture_output=True, text=True, encoding='utf-8', timeout=300, check=False)
+    assert kq.returncode == 0 and '1 passed' in kq.stdout, kq.stdout[-2000:] + kq.stderr[-2000:]

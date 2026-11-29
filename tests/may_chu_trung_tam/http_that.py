@@ -44,6 +44,48 @@ def kiem_csdl_thu(url):
     return u.database
 
 
+class ThieuQuyenTaoCsdl(Exception):
+    """Chạy song song mà CSDL thử riêng của tiến trình chưa có và tài khoản không được tạo CSDL (conftest: bỏ qua kèm lý do)."""
+
+
+def csdl_cua_tien_trinh(url):
+    """Chạy song song (pytest-xdist: PYTEST_XDIST_WORKER = gw0, gw1…): mỗi tiến trình test một CSDL thử riêng `<tên>_gw0`, `<tên>_gw1`… trên
+    cùng máy PostgreSQL — khóa cho_luot và việc xóa sạch đầu lượt chỉ chạm CSDL của tiến trình đó. Chưa có thì tạo (tài khoản cần quyền
+    CREATEDB, thiếu thì ThieuQuyenTaoCsdl; CSDL giữ lại cho lượt sau — xóa tay, docs/bao-tri.md mục 3). Không chạy song song: giữ nguyên url."""
+    gw = os.environ.get('PYTEST_XDIST_WORKER')
+    if not gw:
+        return url
+    from sqlalchemy import create_engine
+    from sqlalchemy.pool import NullPool
+    u = make_url(url)
+    rieng = u.set(database=f'{u.database}_{gw}').render_as_string(hide_password=False)
+    ten = kiem_csdl_thu(rieng)
+    engine = create_engine(url, poolclass=NullPool, isolation_level='AUTOCOMMIT')
+    try:
+        with engine.connect() as kn:
+            tao_csdl_neu_chua_co(kn, ten, gw)
+    finally:
+        engine.dispose()
+    return rieng
+
+
+def tao_csdl_neu_chua_co(kn, ten, gw):
+    """Trên kết nối AUTOCOMMIT kn: tạo CSDL `ten` nếu chưa có. Tài khoản không có CREATEDB (tao_csdl_dev.ps1 trước 29/11/2026 không cấp) →
+    ThieuQuyenTaoCsdl, không thử tạo."""
+    from sqlalchemy.exc import ProgrammingError
+    if kn.execute(text('SELECT 1 FROM pg_database WHERE datname = :t'), {'t': ten}).scalar():
+        return
+    if not kn.execute(text('SELECT rolcreatedb OR rolsuper FROM pg_roles WHERE rolname = current_user')).scalar():
+        raise ThieuQuyenTaoCsdl(f'chạy song song (-n): CSDL thử riêng "{ten}" của tiến trình {gw} chưa có mà tài khoản của TRUNG_TAM_DB_THU '
+                                'thiếu quyền CREATEDB — tài khoản postgres chạy ALTER ROLE <tài khoản> CREATEDB (hoặc tạo sẵn CSDL đó), '
+                                'hay chạy không có -n')
+    try:
+        kn.execute(text(f'CREATE DATABASE "{ten}" ENCODING \'UTF8\' TEMPLATE template0'))
+    except ProgrammingError as e:
+        if 'already exists' not in str(e):         # lượt song song khác vừa tạo cùng lúc thì thôi
+            raise
+
+
 def cho_xoa_nhat_ky(kn):
     """Trong giao dịch này được xóa nhat_ky / lich_su và không ghi lịch sử — CSDL chỉ chịu ở CSDL thử (migration c4f8a1e6d2b7)."""
     kn.execute(text("SET LOCAL banin.don_nhat_ky = 'on'"))
