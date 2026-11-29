@@ -416,6 +416,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | VH-8 xong: máy thợ / banin-cai chỉ nhận bộ có KE_KHAI ký Ed25519 (graviola, khóa nhúng khoa_ky.txt, xoay được), khớp SHA256SUMS, đúng kiểu máy, số phát hành không lùi (bằng nhau thì nhận — cài lại được); phat_hanh_tho.py --sinh-khoa-ky / --van-tay-khoa-ky / --khoa-ky; banin-cai dừng bản cũ theo PID + đường dẫn ảnh, chỉ sau khi bộ mới đã kiểm (#912) |
 | 29/11/2026 | UX-5 bước 1: lưới Bảng Rà soát OCR tách phần nhớ cột (cot-luoi.ts) và hoàn tác (hoan-tac-luoi.ts), LuoiHoSo.vue 789 → 689 dòng, không đổi hành vi (#919) |
 | 29/11/2026 | KT-5 phần 2: dò thẻ GT, báo tripod và đưa Báo cáo ngày lên Google Sheet chạy ở máy làm việc nền (hàng `viec`) thay tiến trình API, mặc định tắt; lượt Sheet giữ khóa file địa bàn trước khi xóa việc để không mất lượt, lỗi bất ngờ trả việc về hàng (#921) |
+| 29/11/2026 | Hai ô chọn hồ sơ của Rà soát OCR bật virtualize (ô Hồ sơ kèm by để vẫn cuộn tới mục đang chọn): 3.000 mục mở từ khoảng 2,1 giây còn dưới 0,1 giây (#915) |
 
 ---
 
