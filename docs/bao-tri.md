@@ -354,6 +354,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Cửa máy chủ: tệp công tắc `cua_tuyen.txt` bỏ chú thích `#` của cả dòng trước khi tách dấu phẩy — dòng chú thích mặc định không còn thành "tuyến" lạ trong nhật ký cửa (#882) |
 | 29/11/2026 | Máy thợ: ca CI "bản mới không chạy được" treo vì tiến trình con thừa chế độ lỗi của runner (Windows hiện hộp thoại khi chạy tệp PE lạ) — chay_thu chỉ chạy bản mới khi là PE cùng kiểu máy (Windows), tối đa 30 giây (#883) |
 | 29/11/2026 | Kiểm: so nhịp tiến độ máy thợ Python / Rust độc lập thời điểm (bỏ nhịp 'OCR hồ sơ i/n', gộp nhịp lặp; #884) |
+| 29/11/2026 | Kiểm tra: lượt nhanh `pytest -m nhanh` dưới 3 phút; CI chạy song song 4 tiến trình chia theo nhóm (loadgroup) (pytest-xdist), mỗi tiến trình một CSDL thử riêng — vai CSDL CI cần CREATEDB (#877) |
 
 ---
 
