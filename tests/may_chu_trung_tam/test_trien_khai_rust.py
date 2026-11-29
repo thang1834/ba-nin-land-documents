@@ -271,7 +271,7 @@ def test_chuan_bi_chuyen_bo_cuc_cu_va_ghi_rust_env_tat_san(vh):
     ht = (vh.RUST_GOC / 'hien_tai').as_posix()
     assert env == {'TRUNG_TAM_PHU_RUST': f'{ht}/banin-phu-phan-loai', 'BANIN_LENH_RUST_TEP': f'{ht}/banin', 'BANIN_LENH_RUST': '',
                    'BANIN_LOI_RUST_TEP': f'{ht}/libbanin_loi.so', 'BANIN_LOI_RUST': '', 'BANIN_DON_RUST': '', 'BANIN_QUAN_TRI_RUST': '',
-                   'BANIN_VIEC_RUST': ''}
+                   'BANIN_VIEC_RUST': '', 'BANIN_LICH_RUST': ''}
     truoc = vh.TEP_RUST_ENV.read_bytes()
     vh.chuan_bi_rust()                                                  # chạy lại: không đổi gì
     assert vh.TEP_RUST_ENV.read_bytes() == truoc and _lk(vh, 'hien_tai') == f'phu-{sha[:12]}'
@@ -387,7 +387,9 @@ def test_bat_tat_tung_phan_ghi_rust_env_khoi_dong_lai_dung_dich_vu(vh, tmp_path,
             ('quan-tri', True, None, 'BANIN_QUAN_TRI_RUST', '1', []),
             ('quan-tri', False, None, 'BANIN_QUAN_TRI_RUST', '', []),
             ('viec', True, None, 'BANIN_VIEC_RUST', '1', ['banin-tho']),
-            ('viec', False, None, 'BANIN_VIEC_RUST', '', ['banin-tho'])):
+            ('viec', False, None, 'BANIN_VIEC_RUST', '', ['banin-tho']),
+            ('lich', True, None, 'BANIN_LICH_RUST', '1', []),
+            ('lich', False, None, 'BANIN_LICH_RUST', '', [])):
         vh.goi.clear()
         vh.doi_phan(phan, bat, gt, in_ra=lambda *_: None)
         assert vh.doc_env(vh.TEP_RUST_ENV)[bien] == mong

@@ -11,8 +11,7 @@
 //!
 //! Tuyến khác của routers/nhap.py ở file riêng: danh sách đã làm `nhap_da_lam.rs`, sổ bàn giao `nhap_ban_giao.rs`, sổ theo dõi
 //! `nhap_so_theo_doi.rs`, bảng rà soát `nhap_bang_ra_soat.rs` (kéo về: `nhap_keo_bang.rs`), báo cáo Bước 5 đã xuất `nhap_bao_cao.rs`, Bước 1
-//! và quy chủ `nhap_phan_loai.rs`. Ở lại Python (không có dòng trong BANG): `PUT /nhap/dia-ban`, `…/don` — xem rust/README.md mục Cửa máy
-//! chủ.
+//! và quy chủ `nhap_phan_loai.rs`, khai báo địa bàn `nhap_dia_ban.rs`, sổ đơn `nhap_don_may.rs`.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -1228,15 +1227,87 @@ fn doc_tep_quet(t: &mut Than, it: usize, nhieu: usize) -> Vec<TepQuet> {
     ra
 }
 
+/// Kết quả của `ho_so_quet.ghi`.
+#[derive(Serialize)]
+pub(super) struct Kq4 {
+    pub them: i64,
+    pub thay: i64,
+    pub giu: i64,
+    pub bo: i64,
+}
+
+/// `ho_so_quet.ghi(phien, db, loai, don_vi, cac_tep, nguoi, bo_khac)`: cac_tep [(đường dẫn đã chuẩn hóa, sha256, số byte)] — tệp đã trong kho.
+pub(super) async fn ghi_ho_so_quet(
+    g: &mut Ghi<'_>,
+    db: i64,
+    loai: &str,
+    ten_dv: &str,
+    cac_tep: &[(String, &str, i64)],
+    bo_khac: bool,
+) -> Kq<Kq4> {
+    let mut co: HashMap<String, (i64, i64)> = HashMap::new();
+    for r in sqlx::query("SELECT id, duong, tep_id FROM ho_so_quet WHERE dia_ban_id = $1 AND loai = $2 AND don_vi = $3")
+        .bind(db)
+        .bind(loai)
+        .bind(ten_dv)
+        .fetch_all(&mut *g.kn)
+        .await?
+    {
+        co.insert(r.try_get("duong")?, (r.try_get("id")?, r.try_get("tep_id")?));
+    }
+    let mut kq = Kq4 {
+        them: 0,
+        thay: 0,
+        giu: 0,
+        bo: 0,
+    };
+    let mut da = HashSet::new();
+    for (duong, sha, so_byte) in cac_tep {
+        if !da.insert(duong.clone()) {
+            continue;
+        }
+        let tid = tep_id(g, sha, *so_byte).await?;
+        match co.get(duong) {
+            None => {
+                sqlx::query(
+                    "INSERT INTO ho_so_quet (dia_ban_id, loai, don_vi, duong, tep_id, nguoi_tao_id) VALUES ($1, $2, $3, $4, $5, $6)",
+                )
+                .bind(db)
+                .bind(loai)
+                .bind(ten_dv)
+                .bind(duong)
+                .bind(tid)
+                .bind(g.ai.nguoi_id)
+                .execute(&mut *g.kn)
+                .await?;
+                kq.them += 1;
+            }
+            Some((id, cu)) if *cu != tid => {
+                sqlx::query("UPDATE ho_so_quet SET tep_id = $2 WHERE id = $1")
+                    .bind(id)
+                    .bind(tid)
+                    .execute(&mut *g.kn)
+                    .await?;
+                kq.thay += 1;
+            }
+            Some(_) => kq.giu += 1,
+        }
+    }
+    if bo_khac {
+        let bo: Vec<i64> = co.iter().filter(|(d, _)| !da.contains(*d)).map(|(_, (id, _))| *id).collect();
+        if !bo.is_empty() {
+            sqlx::query("DELETE FROM ho_so_quet WHERE id = ANY($1)")
+                .bind(&bo)
+                .execute(&mut *g.kn)
+                .await?;
+            kq.bo = i64::try_from(bo.len()).unwrap_or(i64::MAX);
+        }
+    }
+    Ok(kq)
+}
+
 /// PUT /api/v1/nhap/dia-ban/{id}/ho-so-quet {loai, don_vi, tep: [{duong, sha256}], bo_khac?} → {them, thay, giu, bo} (ho_so_quet.ghi).
 pub async fn ho_so_quet(g: &mut Ghi<'_>) -> Kq<TraLoi> {
-    #[derive(Serialize)]
-    struct Kq4 {
-        them: i64,
-        thay: i64,
-        giu: i64,
-        bo: i64,
-    }
     #[derive(Serialize)]
     struct Sau<'a> {
         loai: &'a str,
@@ -1279,64 +1350,7 @@ pub async fn ho_so_quet(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .map(|(d, s, c)| Ok((chuan_duong(d)?, s, c)))
         .collect::<Kq<Vec<_>>>()?;
     let ten_dv = loi::chu::ten_don_vi(&don_vi);
-    let mut co: HashMap<String, (i64, i64)> = HashMap::new();
-    for r in sqlx::query("SELECT id, duong, tep_id FROM ho_so_quet WHERE dia_ban_id = $1 AND loai = $2 AND don_vi = $3")
-        .bind(db)
-        .bind(loai)
-        .bind(&ten_dv)
-        .fetch_all(&mut *g.kn)
-        .await?
-    {
-        co.insert(r.try_get("duong")?, (r.try_get("id")?, r.try_get("tep_id")?));
-    }
-    let mut kq = Kq4 {
-        them: 0,
-        thay: 0,
-        giu: 0,
-        bo: 0,
-    };
-    let mut da = HashSet::new();
-    for (duong, sha, so_byte) in &cac_tep {
-        if !da.insert(duong.clone()) {
-            continue;
-        }
-        let tid = tep_id(g, sha, *so_byte).await?;
-        match co.get(duong) {
-            None => {
-                sqlx::query(
-                    "INSERT INTO ho_so_quet (dia_ban_id, loai, don_vi, duong, tep_id, nguoi_tao_id) VALUES ($1, $2, $3, $4, $5, $6)",
-                )
-                .bind(db)
-                .bind(loai)
-                .bind(&ten_dv)
-                .bind(duong)
-                .bind(tid)
-                .bind(g.ai.nguoi_id)
-                .execute(&mut *g.kn)
-                .await?;
-                kq.them += 1;
-            }
-            Some((id, cu)) if *cu != tid => {
-                sqlx::query("UPDATE ho_so_quet SET tep_id = $2 WHERE id = $1")
-                    .bind(id)
-                    .bind(tid)
-                    .execute(&mut *g.kn)
-                    .await?;
-                kq.thay += 1;
-            }
-            Some(_) => kq.giu += 1,
-        }
-    }
-    if bo_khac {
-        let bo: Vec<i64> = co.iter().filter(|(d, _)| !da.contains(*d)).map(|(_, (id, _))| *id).collect();
-        if !bo.is_empty() {
-            sqlx::query("DELETE FROM ho_so_quet WHERE id = ANY($1)")
-                .bind(&bo)
-                .execute(&mut *g.kn)
-                .await?;
-            kq.bo = i64::try_from(bo.len()).unwrap_or(i64::MAX);
-        }
-    }
+    let kq = ghi_ho_so_quet(g, db, loai, &ten_dv, &cac_tep, bo_khac).await?;
     if kq.them > 0 || kq.thay > 0 || kq.bo > 0 {
         let sau = Sau {
             loai,
@@ -1349,15 +1363,56 @@ pub async fn ho_so_quet(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     tra(StatusCode::OK, &kq)
 }
 
+/// Kết quả của `tep_dia_ban.ghi`.
+#[derive(Serialize)]
+pub(super) struct Kq3 {
+    pub them: i64,
+    pub thay: i64,
+    pub giu: i64,
+}
+
+/// `tep_dia_ban.ghi(phien, db, cac_tep, nguoi)`: cac_tep [(đường dẫn đã chuẩn hóa, sha256, số byte)] — tệp đã trong kho; người sửa là người gọi.
+pub(super) async fn ghi_cay(g: &mut Ghi<'_>, db: i64, cac_tep: &[(&str, &str, i64)]) -> Kq<Kq3> {
+    let mut kq = Kq3 { them: 0, thay: 0, giu: 0 };
+    for (duong, sha, co) in cac_tep {
+        let tid = tep_id(g, sha, *co).await?;
+        let bg = sqlx::query("SELECT id, tep_id, phien_ban FROM tep_dia_ban WHERE dia_ban_id = $1 AND duong = $2 FOR UPDATE")
+            .bind(db)
+            .bind(duong)
+            .fetch_optional(&mut *g.kn)
+            .await?;
+        match bg {
+            None => {
+                sqlx::query("INSERT INTO tep_dia_ban (dia_ban_id, duong, tep_id, nguoi_sua_id, viec_id) VALUES ($1, $2, $3, $4, NULL)")
+                    .bind(db)
+                    .bind(duong)
+                    .bind(tid)
+                    .bind(g.ai.nguoi_id)
+                    .execute(&mut *g.kn)
+                    .await?;
+                kq.them += 1;
+            }
+            Some(r) if r.try_get::<i64, _>("tep_id")? != tid => {
+                sqlx::query(
+                    "UPDATE tep_dia_ban SET tep_id = $2, phien_ban = $3, nguoi_sua_id = $4, viec_id = NULL, sua_luc = now() WHERE id = $1",
+                )
+                .bind(r.try_get::<i64, _>("id")?)
+                .bind(tid)
+                .bind(r.try_get::<i32, _>("phien_ban")? + 1)
+                .bind(g.ai.nguoi_id)
+                .execute(&mut *g.kn)
+                .await?;
+                kq.thay += 1;
+            }
+            Some(_) => kq.giu += 1,
+        }
+    }
+    Ok(kq)
+}
+
 /// PUT /api/v1/nhap/dia-ban/{id}/tep {tep: [{duong, sha256}], ghi_de_bao_cao_ngay?} → {them, thay, giu} (tep_dia_ban.ghi). File
 /// bao_cao_ngay/ (so với bản sửa ở tab Báo cáo ngày, hẹn đồng bộ Google Sheet nền) → nhường.
 pub async fn tep_dia_ban(g: &mut Ghi<'_>) -> Kq<TraLoi> {
-    #[derive(Serialize)]
-    struct Kq3 {
-        them: i64,
-        thay: i64,
-        giu: i64,
-    }
     #[derive(Serialize)]
     struct Sau<'a> {
         #[serde(flatten)]
@@ -1392,40 +1447,7 @@ pub async fn tep_dia_ban(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     for (d, s) in &tep {
         cac_tep.push((d.as_str(), *s, kho_co_byte(&goc, s)?));
     }
-    let mut kq = Kq3 { them: 0, thay: 0, giu: 0 };
-    for (duong, sha, co) in &cac_tep {
-        let tid = tep_id(g, sha, *co).await?;
-        let bg = sqlx::query("SELECT id, tep_id, phien_ban FROM tep_dia_ban WHERE dia_ban_id = $1 AND duong = $2 FOR UPDATE")
-            .bind(db)
-            .bind(duong)
-            .fetch_optional(&mut *g.kn)
-            .await?;
-        match bg {
-            None => {
-                sqlx::query("INSERT INTO tep_dia_ban (dia_ban_id, duong, tep_id, nguoi_sua_id, viec_id) VALUES ($1, $2, $3, $4, NULL)")
-                    .bind(db)
-                    .bind(duong)
-                    .bind(tid)
-                    .bind(g.ai.nguoi_id)
-                    .execute(&mut *g.kn)
-                    .await?;
-                kq.them += 1;
-            }
-            Some(r) if r.try_get::<i64, _>("tep_id")? != tid => {
-                sqlx::query(
-                    "UPDATE tep_dia_ban SET tep_id = $2, phien_ban = $3, nguoi_sua_id = $4, viec_id = NULL, sua_luc = now() WHERE id = $1",
-                )
-                .bind(r.try_get::<i64, _>("id")?)
-                .bind(tid)
-                .bind(r.try_get::<i32, _>("phien_ban")? + 1)
-                .bind(g.ai.nguoi_id)
-                .execute(&mut *g.kn)
-                .await?;
-                kq.thay += 1;
-            }
-            Some(_) => kq.giu += 1,
-        }
-    }
+    let kq = ghi_cay(g, db, &cac_tep).await?;
     if kq.them > 0 || kq.thay > 0 {
         let sau = Sau {
             kq: &kq,
