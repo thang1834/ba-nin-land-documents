@@ -136,8 +136,11 @@ class TestC4Rv:
         app = huong_dan.noi_dung('t/p')
         gd = (ROOT / 'docs' / 'giao-dien.md').read_text(encoding='utf-8')
         bt = (ROOT / 'docs' / 'bao-tri.md').read_text(encoding='utf-8')
+        # 29/11/2026 (UX-2): nhãn **Hủy** dùng chung cho nút bỏ ở trang khác (vd Tên tổ dân phố ở Bước 1) — hướng dẫn chỉ cấm câu về
+        # nút Hủy dừng đọc bản đồ; mã đọc bản đồ vẫn không được nhắc 'nút **Hủy**'
         for ten, s in (('HUONG_DAN', hd), ('huong_dan.py', app), ('doc_dgn.py', inspect.getsource(doc_dgn.PhienMicroStation))):
-            assert 'Hủy ở trang Bản đồ' not in s and 'nút **Hủy**' not in s and '**Hủy** dừng đọc' not in s, ten
+            assert 'Hủy ở trang Bản đồ' not in s and '**Hủy** dừng đọc' not in s, ten
+            assert ten != 'doc_dgn.py' or 'nút **Hủy**' not in s, ten
         assert 'bấm **⏹ Dừng** ở trang Bản đồ' not in hd + app
         assert 'Trang Bản đồ còn nút **Hủy**' not in bt and 'chưa đổi.' not in bt.split('Nhãn nút một họ')[1].split('\n')[0]
         assert 'nút Hủy (tắt MicroStation' not in gd and '**Hủy** tắt riêng script' not in gd
