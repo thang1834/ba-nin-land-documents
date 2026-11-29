@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **218 / 277** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **218 / 277** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
 
 ## 1. Cần người dùng
 
@@ -31,6 +31,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [ ] Máy quản trị: `git pull` rồi `cai-tu-chay` (#841); KT-7: BitLocker, lượt kéo bản sao đầu, đăng ký lịch 01:30 (#843).
 - [ ] Cập nhật các máy thợ sau lần đưa lên tới (#832, #839, #840, #847, #850, #883); máy thợ mới cài bằng *Mã cài máy thợ* (#859).
 - [ ] Dọn rác trên máy chính: CSDL thử thừa (`DemoProj`, `DemoProj_Fresh_Test`, `banin_thu_gd8`, `banin_web_thu`, `banin_thu_1..4` và các bản `_gwN` khi không phiên nào dùng), thư mục dựng / worktree cũ (script dọn rác ngày 29/11/2026 ở thư mục `dev` của máy chính), thư mục tạm `sb_*` trong `%TEMP%`.
+- [ ] Máy chính, việc thử kiểm đầu-cuối trình duyệt (PC-6, 29/11/2026): đã cài `playwright` 1.65.2 + `greenlet` 3.5.6 vào **Python chung** của máy (không phải môi trường riêng) và Chromium headless shell của nó (`%LOCALAPPDATA%\ms-playwright\chromium_headless_shell-1255` khoảng 290 MB, `ffmpeg-1013`; các thư mục khác ở đó là của công cụ khác). Giữ nếu còn chạy kiểm này trên máy; không thì gỡ hai gói (`pip uninstall playwright greenlet`) và xóa hai thư mục đó.
 
 ## 2. Lộ trình Rust còn lại
 
@@ -62,7 +63,6 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [ ] **UX-5** — tách tệp giao diện lớn (`nhap_don.vue`, `ra_soat_ocr.vue`, `TiepNhanTrungTam.vue`, `LuoiHoSo.vue`).
 - [ ] **UX-6** — bố cục màn hẹp và máy tính bảng (Tiến độ, Sổ theo dõi, Bản đồ trước).
 - [ ] **CN-11** — hoàn tác / lịch sử ở trang Tiếp nhận.
-- [~] **PC-6** — đã có theo thuộc tính (#857) và ma trận quyền (BM-2, #797); còn kiểm khói đầu-cuối bằng trình duyệt (Playwright) qua cửa Rust.
 - [~] **VH-8** — máy thợ một tệp Rust tự cập nhật (#782 #787 #812 #883); còn kiểm chữ ký bản cập nhật.
 - [ ] **CN-8** — độ tin cậy theo từng trường để giảm rà tay (sau PC-8 bước hai).
 
@@ -88,7 +88,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 
 - [x] **KT-2** #790 · **KT-3** #862 · **KT-4** #842 · **KT-6** #856 · **KT-7** #843 (việc tay ở mục 1.2) · **KT-8** #789 · **KT-9** #789 · **KT-10** #830
 - [x] **CN-1** #799 · **CN-2** #811 · **CN-3** #799 · **CN-7** #808 · **CN-9** #795 · **CN-10** #846 (cờ tắt sẵn)
-- [x] **PC-4** #837 #867 · **PC-7** #815 · **PC-11** #820 #838
+- [x] **PC-4** #837 #867 · **PC-6** #857 #797 #SỐ_PR · **PC-7** #815 · **PC-11** #820 #838
 - [x] **UX-1** #792 · **UX-2** #885 #892 · **UX-3** #788 · **UX-4** #887 #891 · **UX-7** #788 · **UX-8** #828 · **UX-9** #814
 - [x] **BM-1** #791 · **BM-2** #797 · **BM-4** #816 #818 · **BM-5** #859 · **BM-7** #875 · **BM-9** #803 #809 · **BM-11** #861 · **BM-12** #802
 - [x] **VH-2** #798 · **VH-3** #801 · **VH-4** #805 · **VH-5** #868 #870 · **VH-7** #872
