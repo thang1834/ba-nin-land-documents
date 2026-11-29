@@ -72,6 +72,7 @@ pub const TEN_HANH_DONG: &[(&str, &str)] = &[
     ("doc", "Đọc"),
     ("xem_giay_to", "Xem giấy tờ"),
     ("tim_cccd", "Tìm theo số CCCD"),
+    ("han_luu", "Dọn theo hạn lưu"),
 ];
 pub const TEN_DOI_TUONG: &[(&str, &str)] = &[
     ("ra_soat_dong", "dòng rà soát"),

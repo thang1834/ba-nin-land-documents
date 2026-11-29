@@ -13,7 +13,6 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 
 ### 1.1 Cần chốt
 
-- [ ] **BM-13** — hạn lưu hồ sơ (ảnh, PDF, dòng rà soát) và lệnh xóa theo hồ sơ.
 - [ ] **VH-6** — trả lại lượt kiểm nhanh tự chạy mỗi PR trên máy riêng (sau BM-3).
 - [ ] **Caddyfile** — sinh lại với HSTS `includeSubDomains` (#833) khi đưa lên; ảnh hưởng mọi tên miền con của banin.id.vn.
 - [ ] **GĐ7** (lõi chung cho app quét) và phần *Dọn cấu trúc sau GĐ6* của [ke-hoach-rust.md](ke-hoach-rust.md) — làm hay không.
@@ -23,6 +22,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - **KT-1** — người dùng: "khi những phần nào đã kiểm chứng, so sánh chạy ổn rồi thì chuyển từng phần sang chạy bằng rust luôn" — không chờ một ngày chung; từng tuyến đủ điều kiện thì chuyển.
 - **PC-2** — "Đặt khoá mã hoá bản sao lưu CSDL trước khi tải lên drive": khóa đặt ở máy chủ trước (gợi ý của kế hoạch, mục 11).
 - **BM-3** — "cách ly máy chạy CI khỏi dữ liệu thật": tài khoản Windows riêng cho máy chạy trên máy chính (gợi ý của kế hoạch). Tạo tài khoản cần quyền quản trị Windows — người dùng chạy script.
+- **BM-13** — "ok, nhưng trên drive thì giữ alll nhé": ảnh Tiếp nhận đã chuyển / hủy 30 ngày, bản cũ `_cu_*` / `_xoa` / `_thu_hoi` 90 ngày (ntfy), `tn_lich_su` 90 ngày, `nhat_ky` 24 tháng; hồ sơ chính giữ suốt dự án, xóa ảnh 12 tháng sau bàn giao bằng lệnh quản trị viên; lệnh xóa theo hồ sơ (ẩn danh); Drive giữ tất cả; mọi phần tự xóa có chạy thử, mặc định tắt.
 
 ### 1.2 Làm tay / thử trên máy thật
 
@@ -53,6 +53,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 
 - [ ] **KT-1** — chuyển cửa Rust sang `rust` từng tuyến (đọc trước, ghi sau). Điều kiện một tuyến: bật `so` ít nhất 3 ngày, ít nhất 20 lần so, không lệch, không lỗi 5xx của cửa. Phiên đưa lên làm ở mỗi lần đưa lên: đọc số so / lệch trên máy chủ, thêm dòng `rust <tuyến>` vào `cua_tuyen.txt`, ghi danh sách tuyến đã chuyển vào đây. Lùi: bỏ dòng hay `banin-van-hanh rust tat cua`.
 - [ ] **PC-2** — mã hóa bản dump trước khi lên Drive, khóa ở máy chủ (root, 600); khôi phục giải mã được; lượt thử khôi phục Chủ nhật đạt với bản đã mã hóa.
+- [~] **BM-13** — tự dọn theo tuổi, mặc định tắt (PR `claude/han-luu-tu-don`): máy chủ `python -m trung_tam.han_luu` (timer `banin-han-luu` 02:40, `TRUNG_TAM_HAN_LUU` = `tat` / `thu` / `bat`) — ảnh Tiếp nhận 30 ngày, `tn_lich_su` 90 ngày, `nhat_ky` 24 tháng qua hàm `nhat_ky_xoa_qua_han` (trigger chỉ-thêm nhận đúng đường đó); máy quản trị `scripts/don_cu.py --tu-dong` mỗi tháng + ntfy; sao lưu thôi bỏ bản cũ vào thùng rác Drive. Còn: lệnh xóa theo hồ sơ (ẩn danh, không xóa Drive) và xóa ảnh 12 tháng sau bàn giao (PR `claude/xoa-theo-ho-so`); người dùng bật công tắc trên Oracle.
 - [~] **BM-3** — script `scripts/ci/cach_ly_may_chay.ps1` (#895: tài khoản `banin-ci`, dịch vụ, Deny hẹp ở `.secrets/` + `data/`, tự kiểm hồ sơ người dùng không đọc được; sửa theo kiểm chéo 10 điểm; [bao-tri.md](bao-tri.md) mục 3b). Còn: người dùng chạy script với quyền quản trị (xem trước bằng `-WhatIf`) rồi chạy lại một lượt CI để kiểm; phần (b)–(e) của BM-3 (khóa action, script cài đặt npm…) chưa làm. Sau đó mới tới **VH-6**.
 
 - [x] **PC-5** — lượt nhanh dưới 3 phút, chạy song song 4 tiến trình (cả bộ 30 phút), so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (#866 #877 #890 #894). Ghi chú: tên tệp tới giây của Bước 1 / 4 về lý thuyết cũng có thể chập chờn kiểu này, chưa gặp.
