@@ -70,7 +70,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 
 - [~] **KT-5** — việc nền ra khỏi tiến trình API (#864); còn dò thẻ GT, báo tripod, đồng bộ Sheet báo cáo ngày vẫn chạy nền trong API.
 - [~] **CN-4** — bớt việc tay quản trị viên (#841); còn bàn giao đánh dấu tay.
-- [~] **PC-1** — quan sát tối thiểu (#819); còn pg_stat_statements, tuyến số đo, *Chép lỗi* kèm mã yêu cầu.
+- [~] **PC-1** — quan sát tối thiểu (#819 #911): mã yêu cầu, yêu cầu / truy vấn chậm, việc tồn, tuyến số đo, top truy vấn `pg_stat_statements`, *Chép lỗi* kèm mã yêu cầu; còn bật `pg_stat_statements` trên máy chủ thật (khởi động lại PostgreSQL — người dùng quyết), bảng 10 tuyến chậm nhất mỗi tuần, `kiem-tra` đọc số đo.
 - [~] **PC-8** — đo chi phí LLM (#796 #850 #855); còn bước hai (nhớ đệm prompt, mô hình nhỏ cho trang dễ, chỉ gửi vùng cắt).
 - [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI (#836 #868); còn đo lại bảng lớn.
 - [~] **BM-6** — khóa máy thợ (#791); còn chỉ tải tệp của việc đang giữ, hạn khóa ngắn.
