@@ -99,6 +99,27 @@ Rồi trên máy chủ làm như trên, bước 3 thay bằng `sudo banin-van-ha
 
 Mất tối đa phần làm trong giờ gần nhất (từ lần sao lưu trước). Bản CSDL dump kèm bảng `alembic_version`: đưa bản mã cũ hơn bản dump lên thì `cap_nhat.sh` không hạ cấu trúc — luôn đưa bản `main` mới nhất.
 
+### Hạn lưu: tự dọn theo tuổi (mặc định tắt)
+
+Hạn đã chốt 29/11/2026 (BM-13 — bảng ở [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 5, *Hạn lưu đã chốt*): ảnh trang Tiếp nhận của hồ sơ đã chuyển / đã hủy 30 ngày, `tn_lich_su` 90 ngày, `nhat_ky` 24 tháng; bản cũ trong `data/` của máy quản trị 90 ngày. **Không phần nào xóa gì trên Drive.** Mọi phần đều tắt tới khi người dùng bật; nên chạy thử, đọc danh sách vài lượt rồi mới bật.
+
+**Trên máy chủ** — timer `banin-han-luu` (`cai_van_hanh.sh` sinh và bật; mỗi đêm 02:40 giờ Việt Nam, lỡ giờ vì máy tắt thì chạy khi máy lên) chạy `python -m trung_tam.han_luu` bằng người dùng `banin`, làm theo `TRUNG_TAM_HAN_LUU` trong `/etc/banin/trung_tam.env` (đọc lại mỗi lượt, không phải khởi động lại gì):
+
+| Giá trị | Mỗi đêm |
+|---|---|
+| không đặt / `tat` | không làm gì — nhật ký một dòng `"che_do": "tat"` |
+| `thu` | chỉ liệt kê vào nhật ký, không xóa gì |
+| `bat` | xóa phần quá hạn; lượt có xóa để lại một dòng *Dọn theo hạn lưu* ở Quản trị → Nhật ký (chỉ số đếm) và mỗi địa bàn một dòng *Dọn ảnh* |
+| giá trị khác | như `tat`; `banin-api` lúc khởi động và `python -m trung_tam.cau_hinh` báo ĐÁNG NGỜ |
+
+1. **Chạy thử ngay** (không xóa gì, dù biến đặt gì): `sudo -u banin bash -c 'set -a; . /etc/banin/trung_tam.env; cd /opt/banin/app && /opt/banin/venv/bin/python -m trung_tam.han_luu --thu'`. Một dòng JSON: `anh_tiep_nhan` (`truoc_ngay`, số hồ sơ, số trang, danh sách `<địa bàn>: <mã hồ sơ>`), `tn_lich_su`, `nhat_ky` (số dòng sẽ xóa). Không có họ tên, số giấy.
+2. **Để timer liệt kê mỗi đêm:** thêm dòng `TRUNG_TAM_HAN_LUU=thu`, sáng hôm sau xem `journalctl -u banin-han-luu -S yesterday`.
+3. **Bật:** đổi thành `TRUNG_TAM_HAN_LUU=bat`. Chạy ngay một lượt: `sudo systemctl start banin-han-luu`. **Tắt:** xóa dòng hay đặt `tat`.
+
+Ảnh xóa ở đây chỉ là bản trên đĩa máy chủ — khi Drive giữ bản gốc kho tệp (dưới) thì bản trên Drive còn nguyên. Nhật ký chỉ xóa được qua hàm CSDL `nhat_ky_xoa_qua_han` và chỉ dòng cũ hơn 24 tháng: trigger chỉ-thêm vẫn chặn mọi lệnh sửa / xóa khác, kể cả từ psql. Việc này chỉ có bản Python (cửa Rust không có).
+
+**Trên máy quản trị** — bản cũ `_cu_<giờ>/`, `_xoa/`, `tiep_nhan/_thu_hoi/*` của mọi địa bàn trong `data/`: `python -X utf8 scripts/don_cu.py --dang-ky-lich` đăng ký tác vụ Task Scheduler *BaNin - don ban cu* chạy `--tu-dong` ngày 1 mỗi tháng lúc 02:00 (`--go-lich` gỡ). Việc làm theo khóa `"don_cu_tu_dong"` trong `data/cau_hinh.json`: không có / `"tat"` — không làm gì; `"thu"` — chỉ liệt kê; `"bat"` — xóa hẳn (không vào Thùng rác); giá trị khác — báo, coi như tắt. Thêm `"ntfy_url": "<NTFY_URL của máy chủ>"` (lấy ở `/etc/banin/van_hanh.env`) để nhận danh sách mục sẽ xóa / đã xóa qua ntfy — chỉ đường dẫn tương đối (`<địa bàn>: dot/<phiên>/_cu_<giờ>`…). Mỗi lượt ghi vào `data/_he_thong/don_cu/<năm-tháng>.log`. Chạy thử ngay bằng tay: `python -X utf8 scripts/don_cu.py` (địa bàn đang chọn, chỉ liệt kê) như trước.
+
 ### Bản sao thứ hai trên máy quản trị (kéo về mỗi đêm)
 
 Người dùng chốt 28/11/2026 (KT-7 của [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md)): ngoài Drive, kho tệp và bản dump CSDL có **bản sao thứ hai trên ổ của máy quản trị** (máy chính Windows), kéo về mỗi đêm — không dùng chung tài khoản Google với Drive. Lý do: tệp kho chỉ có một bản trên Drive (vừa bản gốc vừa bản sao lưu), token Drive của máy chủ còn hết hạn 7 ngày (22/11/2026 máy chủ mất quyền Drive: tệp đã rời đĩa không mở được, sao lưu ngừng).
