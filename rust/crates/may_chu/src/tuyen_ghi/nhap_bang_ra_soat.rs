@@ -36,11 +36,11 @@ fn ten_bang_dung(ten: &str) -> bool {
 }
 
 /// Một dòng sau `RS.dong_tu_json` + `_id` / `_ma_ho_so` thành chữ, `_trang_thai` mặc định ''.
-struct DongBang {
-    o: Tu,
-    vang: Vec<String>,
-    id: String,
-    ma_ho_so: String,
+pub(super) struct DongBang {
+    pub(super) o: Tu,
+    pub(super) vang: Vec<String>,
+    pub(super) id: String,
+    pub(super) ma_ho_so: String,
 }
 
 /// `RS.giai_ma` của ô là dict: `date.fromisoformat(v['ngay'])`. Err(()) = KeyError / TypeError / ValueError của bản Python (422).
@@ -59,7 +59,7 @@ fn giai_ma(v: &J) -> Kq<Result<V, ()>> {
 }
 
 /// `RS.dong_tu_json(d)`. Err(()) = lỗi Python bắt thành 422.
-fn tu_json(d: &J) -> Kq<Result<(Tu, Vec<String>), ()>> {
+pub(super) fn tu_json(d: &J) -> Kq<Result<(Tu, Vec<String>), ()>> {
     let J::Tu(cap) = d else {
         return Err(Loi::Nhuong("dòng không phải dict"));
     };
@@ -99,7 +99,7 @@ fn tu_json(d: &J) -> Kq<Result<(Tu, Vec<String>), ()>> {
 }
 
 /// `RS.may_tu_dong(dong)` → dict JSON.
-fn may_tu_dong(d: &DongBang) -> Kq<J> {
+pub(super) fn may_tu_dong(d: &DongBang) -> Kq<J> {
     let mut may: Vec<(Box<str>, J)> = Vec::new();
     for k in COT_MAY {
         if let Some(v) = d.o.lay(k).filter(|v| v.co()) {
