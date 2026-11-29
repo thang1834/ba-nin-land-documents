@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
+import { mount, type VueWrapper } from '@vue/test-utils'
+import { TooltipProvider } from 'reka-ui'
 import ui from '@nuxt/ui/vue-plugin'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import ChamAnh from '../src/components/tiep_nhan/ChamAnh.vue'
@@ -7,6 +9,11 @@ import { type Diem, diemChuan, diemPx, gocGanNhat, loiGoc, vuaKhung, vungDuoc, v
 
 const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
 const global = { plugins: [router, ui] }
+// UTooltip cần TooltipProvider của UApp: bọc khung chấm, sự kiện đọc từ chính ChamAnh
+const mountCa = (props: Record<string, unknown>) => {
+  const w = mount(defineComponent({ setup: () => () => h(TooltipProvider, null, () => h(ChamAnh as never, props)) }), { global })
+  return Object.assign(w, { ca: w.findComponent(ChamAnh as never) as unknown as VueWrapper })
+}
 
 describe('cham-anh: khoanh vùng / chỉnh 4 góc (14/11/2026)', () => {
   it('ảnh co vừa khung, nằm giữa, không phóng quá cỡ thật', () => {
@@ -42,20 +49,20 @@ describe('cham-anh: khoanh vùng / chỉnh 4 góc (14/11/2026)', () => {
 
   it('ChamAnh: góc cũ vẽ lại, nút Nắn phẳng phát 4 góc; Hủy phát thoi', async () => {
     const goc: Diem[] = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
-    const w = mount(ChamAnh, { props: { src: '/x.jpg', kieu: 'goc', gocDau: goc }, global })
+    const w = mountCa({ src: '/x.jpg', kieu: 'goc', gocDau: goc })
     expect(w.findAll('.ca-diem').length).toBe(4)
     const nut = w.findAll('button')
     await nut.find(b => b.text() === 'Nắn phẳng')!.trigger('click')
-    expect(w.emitted('xong')).toEqual([[goc]])
+    expect(w.ca.emitted('xong')).toEqual([[goc]])
     await nut.find(b => b.text() === 'Chấm lại')!.trigger('click')
     expect(w.findAll('.ca-diem').length).toBe(0)
     expect(w.text()).toContain('Bấm góc trái trên của tờ giấy (1/4)')
     await nut.find(b => b.text() === 'Hủy')!.trigger('click')
-    expect(w.emitted('thoi')).toHaveLength(1)
+    expect(w.ca.emitted('thoi')).toHaveLength(1)
   })
 
   it('ChamAnh vùng: chưa khoanh thì Đọc mã trong vùng khóa', () => {
-    const w = mount(ChamAnh, { props: { src: '/x.jpg', kieu: 'vung' }, global })
+    const w = mountCa({ src: '/x.jpg', kieu: 'vung' })
     const doc = w.findAll('button').find(b => b.text() === 'Đọc mã trong vùng')!
     expect(doc.attributes('disabled')).toBeDefined()
     expect(w.text()).toContain('Kéo một khung bao quanh số phát hành')
