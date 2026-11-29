@@ -301,7 +301,8 @@ def _phai_sua_duoc(h, viec='sửa trang'):
 
 
 def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=False):
-    """Một trang ảnh điện thoại gửi → (TnTrang, đã có từ trước, bìa đổi). `op` gửi lại → trả trang lần trước, không thêm; `thay` = id
+    """Một trang ảnh điện thoại gửi → (TnTrang, đã có từ trước, bìa đổi). `op` gửi lại → trả trang lần trước, không thêm (trang đó đã
+    bị xóa / hoàn tác thì trả bản dựng lại từ tn_lich_su — tiep_nhan_hoan_tac.trang_da_bo); `thay` = id
     trang cũ (chụp lại): trang mới vào đúng chỗ trang cũ nếu cùng loại. may_tinh=True (trang Tiếp nhận thay / thêm trang bằng file từ
     máy tính): nhận cả hồ sơ đã Hoàn tất chưa chuyển. Trang GT mới: tuyến gọi xếp xu_ly_gt_nen (BackgroundTasks) — trang trả về chưa
     có góc / độ xoay tự dò."""
@@ -311,8 +312,8 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
         if cu is not None:
             return cu, True, False
         from trung_tam import tiep_nhan_hoan_tac
-        bo = tiep_nhan_hoan_tac.trang_da_hoan_tac(phien, h.id, op)
-        if bo is not None:                   # trang này đã nhận rồi bị Hoàn tác: gửi lại cùng op (mất phản hồi) không thêm lại
+        bo = tiep_nhan_hoan_tac.trang_da_bo(phien, h.id, op)
+        if bo is not None:                   # trang này đã nhận rồi bị xóa / hoàn tác: gửi lại cùng op (mất phản hồi) không thêm lại
             return bo, True, False
     if may_tinh:
         _phai_sua_duoc(h, 'thêm / thay trang')
