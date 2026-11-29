@@ -142,7 +142,8 @@ def test_sao_luu_chi_tai_len_ban_ma_hoa_va_thieu_khoa_thi_dung_truoc(vh, tmp_pat
     monkeypatch.setattr(vh, 'goi_he_thong', lambda dich, cac_duong=(): Path(dich).write_bytes(b'goi'))
     monkeypatch.setattr(vh, 'nhan_gio', lambda luc=None: '2026-11-29_1405')
     tt = vh.sao_luu({}, 30)
-    assert sorted(len_drive) == ['banin-2026-11-29_1405.dump.enc', 'he_thong-2026-11-29_1405.tar.gz']
+    assert sorted(len_drive) == ['banin-2026-11-29_1405.dump.enc', 'he_thong-2026-11-29_1405.tar.gz.enc']
+    assert len_drive['he_thong-2026-11-29_1405.tar.gz.enc'].startswith(vh.DAU_MA_HOA)
     ma = len_drive['banin-2026-11-29_1405.dump.enc']
     assert ma.startswith(vh.DAU_MA_HOA) and tho[:5000] not in ma and tt['csdl']['ten'] == 'banin-2026-11-29_1405.dump.enc'
     (tmp_path / 'x.enc').write_bytes(ma)
