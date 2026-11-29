@@ -32,7 +32,7 @@ import { trongApp as laTrongApp } from '../../api/app-ba-nin'
 import { chonDiaBanDau, GOC_WEB, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, themTrangCaiDat, web } from '../../api/web'
 import { ganToast } from '../../api/thong-bao'
 import { chayLuu, laPhimHoi, moHopPhim, phimTrang, useBatPhim } from '../../api/phim-trang'
-import { PHIM_CHUNG_K, PHIM_NHAY_TRANG } from '../../api/bang-phim'
+import { hienPhim, PHIM_CHUNG_K, PHIM_NHAY_TRANG } from '../../api/bang-phim'
 import { datNguCanh, trangCuaDuong, trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
 import ChonDiaBanWeb from './ChonDiaBanWeb.vue'
@@ -74,11 +74,11 @@ type MucTim = { label: string; khong_dau: string; icon?: string; to?: string; kb
 const nhomTim = computed(() => {
   const out: { id: string; label: string; items: MucTim[] }[] = []
   // lệnh của trang đang mở (bấm = bấm nút của trang) đứng đầu
-  const lenh = phimTrang.value.filter(p => p.chay).map((p): MucTim => ({ label: p.nhan, khong_dau: khongDau(p.nhan), icon: p.icon, kbds: p.kbds,
+  const lenh = phimTrang.value.filter(p => p.chay).map((p): MucTim => ({ label: p.nhan, khong_dau: khongDau(p.nhan), icon: p.icon, kbds: hienPhim(p.kbds ?? []),
     onSelect: () => { moTim.value = false; p.chay!() } }))
   if (lenh.length) out.push({ id: '_trang_nay', label: 'Trang này', items: lenh })
   for (const t of dsTrang.value) {
-    const muc: MucTim = { label: t.tieu_de, khong_dau: khongDau(t.tieu_de), icon: bieuTuong(t.bieu_tuong), to: t.duong_dan, kbds: PHIM_NHAY_TRANG[t.ma] }
+    const muc: MucTim = { label: t.tieu_de, khong_dau: khongDau(t.tieu_de), icon: bieuTuong(t.bieu_tuong), to: t.duong_dan, kbds: hienPhim(PHIM_NHAY_TRANG[t.ma] ?? []) }
     const n = out.find(x => x.id === t.nhom)
     if (n) n.items.push(muc)
     else out.push({ id: t.nhom, label: t.nhom, items: [muc] })
@@ -212,7 +212,7 @@ function taiLai() {
         <ChonDiaBanWeb v-if="coODiaBan" />
         <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
                  @click="moTim = true">
-          <template #trailing><span class="flex items-center gap-0.5"><UKbd value="meta" size="sm" /><UKbd value="K" size="sm" /></span></template>
+          <template #trailing><span class="flex items-center gap-0.5"><UKbd v-for="k in hienPhim(PHIM_CHUNG_K.tim)" :key="k" :value="k" size="sm" /></span></template>
         </UButton>
       </header>
       <UAlert v-if="ngoaiTuyen.luc" color="warning" variant="subtle" :icon="bieuTuong('link_off')" title="Không có mạng"
