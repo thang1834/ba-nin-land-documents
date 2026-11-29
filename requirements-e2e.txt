@@ -1,0 +1,5 @@
+# Kiểm đầu-cuối bằng trình duyệt (PC-6 a, 29/11/2026 — tests/may_chu_trung_tam/test_dau_cuoi_trinh_duyet.py): thư viện Playwright.
+# Không thuộc bộ cài thường (máy chính, máy thợ, máy chủ không cần) — chỉ máy chạy lượt kiểm này. Cách chạy: docs/bao-tri.md mục 3.
+# Cài: pip install -r requirements-e2e.txt -c constraints.txt, rồi một lần tải Chromium không giao diện của nó: python -m playwright install
+# (xem docs/bao-tri.md mục 3 — chỉ bản headless shell, khoảng 100 MB).
+playwright>=1.65
