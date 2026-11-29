@@ -399,6 +399,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | T1 Nuxt UI: Vitest thanh-phan-chuan.test.ts chặn thẻ HTML thuần trong .vue ngoài GIU_RIENG (5 tệp giữ riêng kèm lý do) (#897) |
 | 29/11/2026 | UX-10 xong: câu ghép động > 100 ký tự và gợi ý phím viết thẳng trong template bị Vitest chặn (chu-gon-mau-xam, bang-phim); phím hiện chữ hoa qua hienPhim (#907) |
 | 29/11/2026 | Cửa máy chủ: đăng nhập Google và bằng mã ghép có bản Rust (tuyen_ghi/dang_nhap_vao.rs), đếm lần gọi chung bảng gioi_han_dang_nhap với Python — mỗi yêu cầu đếm một lần (#898) |
+| 29/11/2026 | BM-3: script cách ly máy chạy CI — dịch vụ dưới tài khoản riêng banin-ci, Deny hẹp .secrets/ + data/ (tự kiểm ACL mặc định của hồ sơ), -Go / chạy lại an toàn khi mất trạng thái, tự kiểm sai thì tắt dịch vụ, dừng dịch vụ trước khi dò điểm nối và dò lại ngay trước khi đổi chủ sở hữu; người dùng chạy với quyền quản trị (#895) |
 
 ---
 
