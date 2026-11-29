@@ -46,7 +46,8 @@ import { defineShortcuts } from '@nuxt/ui/composables'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
-import { usePhimTrang } from '../api/phim-trang'
+import { useBatPhim, usePhimTrang } from '../api/phim-trang'
+import { PHIM_CHUNG_K, PHIM_NHAP_DON as KN, PHIM_NHAP_DON_FORM as KF, PHIM_NHAP_DON_LUOI as KL, PHIM_NHAP_DON_XEM as KX } from '../api/bang-phim'
 import { thongBao } from '../api/thong-bao'
 import { cauKhaiDiaBan, trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
@@ -89,7 +90,7 @@ import { docTripodTt, type TripodTt, tripodTuMayChu } from '../components/tiep_n
 // tắt ở kbds; nút Xuất file (Word / PDF) đã bỏ — xuất từng đơn ở menu chuột phải của cột Theo ngày ("chuột phải vào từng đơn để xuất
 // file thủ công, bỏ nút xuất file ở trên này đi").
 const NUT_IN = 'In đơn'
-const PHIM_IN = ['meta', 'P']
+const PHIM_IN = KN.in
 const NUT_LUU = 'Lưu'
 const NUT_LUU_HO_SO = 'Lưu vào hồ sơ'               // hộp Lưu vào hồ sơ đơn ĐKĐĐ (ghi thẳng phiên ddk_<thôn> trên máy chủ)
 const NUT_MOI = 'Đơn mới'
@@ -766,8 +767,7 @@ function chuyenPhim(e: KeyboardEvent) {
     w.ndTrang(d)
   } catch { /* khung đang nạp lại */ }
 }
-onMounted(() => window.addEventListener('keydown', chuyenPhim))
-onBeforeUnmount(() => window.removeEventListener('keydown', chuyenPhim))
+useBatPhim(chuyenPhim)
 
 // ---- Xem PDF trong khung bên phải (18/11/2026 — người dùng: "click vào đơn thì hiển thị nội dung đơn chứ sao lại mở trang mới xem pdf
 // ?"): đơn đã lưu (chuột phải → Xem PDF đơn / CCCD; đơn trên máy chủ không sửa được thì bấm) hiện ở khung xem trước, URL blob
@@ -821,8 +821,7 @@ function phimIn(e: KeyboardEvent) {
   e.preventDefault()
   void inDon.chay()
 }
-onMounted(() => window.addEventListener('keydown', phimIn))
-onBeforeUnmount(() => window.removeEventListener('keydown', phimIn))
+useBatPhim(phimIn)
 
 // ---- chế độ tripod (16/11/2026): điện thoại Bá Nin Quét cùng tài khoản ở chế độ tripod (trung_tam/routers/tripod.py); bấm Chụp mặt
 // trước / mặt sau (F8 / F9) ở đây thì nó chụp vào đơn đang mở trên máy chủ (phiên đơn của tab), máy chủ xử lý ảnh khi trang hỏi. Hai nút chỉ hiện khi máy chủ báo có điện thoại tripod sẵn sàng (hỏi mỗi 4 giây).
@@ -857,8 +856,7 @@ function phimChup(e: KeyboardEvent) {
   if (!tripod.value) thongBao(CAU_CHUA_CO_TRIPOD, 'warning')
   else void chupMat.chay(p === 'F8' ? 'truoc' : 'sau')
 }
-onMounted(() => window.addEventListener('keydown', phimChup))
-onBeforeUnmount(() => window.removeEventListener('keydown', phimChup))
+useBatPhim(phimChup)
 
 // ---- Lưu vào hồ sơ: hộp thoại kiểm trên đúng thân lúc mở (mã / thôn khớp với điều đang hiện), Lưu gửi lại thân đó + thôn.
 // 11/11/2026 (người dùng): thiếu chữ ký / thẻ không chặn — chỉ cảnh báo; thẻ chọn được từ file máy (ảnh / PDF, nạp vào phiên đơn như
@@ -1017,8 +1015,8 @@ function donMoiNhanh(coHop = true) {
   if (coForm.value && !(coHop ? hopMo() : hopTrangMo())) void truocKhiBo(veDonMoi)
 }
 defineShortcuts({
-  meta_enter: { usingInput: true, handler: () => moLuuNhanh() },
-  alt_n: { usingInput: true, handler: () => donMoiNhanh() },
+  [KN.luu.join('_')]: { usingInput: true, handler: () => moLuuNhanh() },
+  [KN.moi.join('_')]: { usingInput: true, handler: () => donMoiNhanh() },
 })
 // nút chính của hộp Lưu có tiêu điểm khi hộp mở (Enter = Lưu); nút đang khóa (chưa có thôn, mã đã có đơn lưu) → như thường
 const ID_NUT_LUU = 'nd-nut-luu'
@@ -1029,32 +1027,32 @@ function vaoNut(id: string, e: Event) {
   e.preventDefault()
   n.focus()
 }
-const PHIM_LUU = ['meta', 's']
-const PHIM_MOI = ['alt', 'n']
+const PHIM_LUU = PHIM_CHUNG_K.luu
+const PHIM_MOI = KN.moi
 usePhimTrang(() => [
   // Ctrl / ⌘ + S của vỏ ứng dụng gọi `chay` của mục luu (cả khi đang gõ trong ô); Ctrl K cũng chạy mục này
-  ...(coLuu.value ? [{ nhan: 'Lưu (mở hộp Lưu, Enter để lưu)', kbds: ['meta', 'enter'], luu: true, chay: () => moLuuNhanh(false), icon: bieuTuong('save') }] : []),
+  ...(coLuu.value ? [{ nhan: 'Lưu (mở hộp Lưu, Enter để lưu)', kbds: KN.luu, luu: true, chay: () => moLuuNhanh(false), icon: bieuTuong('save') }] : []),
   ...(coForm.value ? [
     { nhan: NUT_IN, kbds: PHIM_IN, chay: () => { if (html.value) void inDon.chay() }, icon: bieuTuong('print') },
     { nhan: NUT_MOI, kbds: PHIM_MOI, chay: () => donMoiNhanh(false), icon: bieuTuong('note_add') },
   ] : []),
   ...(tripod.value ? [
-    { nhan: NUT_CHUP_TRUOC, kbds: ['F8'], chay: () => { void chupMat.chay('truoc') }, icon: bieuTuong('photo_camera') },
-    { nhan: NUT_CHUP_SAU, kbds: ['F9'], chay: () => { void chupMat.chay('sau') }, icon: bieuTuong('photo_camera') },
+    { nhan: NUT_CHUP_TRUOC, kbds: KN.chup_truoc, chay: () => { void chupMat.chay('truoc') }, icon: bieuTuong('photo_camera') },
+    { nhan: NUT_CHUP_SAU, kbds: KN.chup_sau, chay: () => { void chupMat.chay('sau') }, icon: bieuTuong('photo_camera') },
   ] : []),
-  { nhan: 'Ô kế tiếp của form', kbds: ['enter'], nhom: 'Form' },
-  { nhan: 'Ô trước của form', kbds: ['shift', 'enter'], nhom: 'Form' },
-  { nhan: 'Dòng dưới, cùng cột (hoặc ↓)', kbds: ['enter'], nhom: 'Lưới thửa' },
-  { nhan: 'Dòng trên, cùng cột (hoặc ↑)', kbds: ['shift', 'enter'], nhom: 'Lưới thửa' },
-  { nhan: 'Ô bên cạnh (con trỏ chữ ở mép ô)', kbds: ['arrowleft', 'arrowright'], nhom: 'Lưới thửa' },
-  { nhan: 'Chép ô phía trên', kbds: ['meta', 'd'], nhom: 'Lưới thửa' },
-  { nhan: 'Dán khối ô chép từ Excel', kbds: ['meta', 'v'], nhom: 'Lưới thửa' },
-  { nhan: 'Enter ở dòng cuối: thêm dòng', kbds: ['enter'], nhom: 'Lưới thửa' },
-  { nhan: 'Bôi đen nhiều ô (hoặc kéo chuột, Shift + bấm)', kbds: ['shift', 'arrowdown'], nhom: 'Lưới thửa' },
-  { nhan: 'Xóa cả vùng đang bôi đen', kbds: ['delete'], nhom: 'Lưới thửa' },
-  { nhan: 'Chép vùng đang bôi đen (dán sang Excel được)', kbds: ['meta', 'c'], nhom: 'Lưới thửa' },
-  { nhan: 'Trang trước / trang sau', kbds: ['arrowleft', 'arrowright'], nhom: 'Bản xem trước' },
-  { nhan: 'Trang trước / trang sau', kbds: ['pageup', 'pagedown'], nhom: 'Bản xem trước' },
+  { nhan: 'Ô kế tiếp của form', kbds: KF.o_ke, nhom: 'Form' },
+  { nhan: 'Ô trước của form', kbds: KF.o_truoc, nhom: 'Form' },
+  { nhan: 'Dòng dưới, cùng cột (hoặc ↓)', kbds: KL.xuong, nhom: 'Lưới thửa' },
+  { nhan: 'Dòng trên, cùng cột (hoặc ↑)', kbds: KL.len, nhom: 'Lưới thửa' },
+  { nhan: 'Ô bên cạnh (con trỏ chữ ở mép ô)', kbds: KL.ben, nhom: 'Lưới thửa' },
+  { nhan: 'Chép ô phía trên', kbds: KL.chep_tren, nhom: 'Lưới thửa' },
+  { nhan: 'Dán khối ô chép từ Excel', kbds: KL.dan, nhom: 'Lưới thửa' },
+  { nhan: 'Enter ở dòng cuối: thêm dòng', kbds: KL.them_dong, nhom: 'Lưới thửa' },
+  { nhan: 'Bôi đen nhiều ô (hoặc kéo chuột, Shift + bấm)', kbds: KL.boi_den, nhom: 'Lưới thửa' },
+  { nhan: 'Xóa cả vùng đang bôi đen', kbds: KL.xoa_vung, nhom: 'Lưới thửa' },
+  { nhan: 'Chép vùng đang bôi đen (dán sang Excel được)', kbds: KL.chep_vung, nhom: 'Lưới thửa' },
+  { nhan: 'Trang trước / trang sau', kbds: KX.lat, nhom: 'Bản xem trước' },
+  { nhan: 'Trang trước / trang sau', kbds: KX.lat_trang, nhom: 'Bản xem trước' },
 ])
 </script>
 
