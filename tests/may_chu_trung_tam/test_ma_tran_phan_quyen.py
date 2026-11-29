@@ -275,6 +275,8 @@ BANG = {
     'GET /api/v1/tiep-nhan/{id_}/nguon-gt': X(),
     'POST /api/v1/tiep-nhan/{id_}/gt-tu/{nguon_id}': S(json={}),
     'DELETE /api/v1/tiep-nhan/{id_}': S(chi_chu=True),
+    'GET /api/v1/tiep-nhan/{id_}/lich-su': X(),
+    'POST /api/v1/tiep-nhan/{id_}/hoan-tac': S(json={'luot': 'luot-' + DAU_B}),
     'POST /api/v1/dia-ban/{id_}/tiep-nhan/don-anh': S(json={}),
     'POST /api/v1/dia-ban/{id_}/tiep-nhan/chuyen': S(json={'ngay': HOM_NAY}),
     # ---- don_dkdd
