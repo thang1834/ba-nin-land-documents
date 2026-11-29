@@ -14,7 +14,7 @@ use reqwest::Method;
 use sha2::{Digest, Sha256};
 
 use crate::giu_viec::NGHI_GIA_HAN;
-use crate::kho_dem::{KhoDem, TamThoi};
+use crate::kho_dem::KhoDem;
 use crate::may_chu::{Kq, Loi, MayChu, Viec, tu};
 use crate::nhat_ky;
 use crate::py;
@@ -28,8 +28,8 @@ const GIAY_DEM_9ROUTER: u64 = 60;
 static DEM_9ROUTER: Mutex<Option<(Instant, J)>> = Mutex::new(None);
 
 /// 9router (model OCR) của máy này trả lời không — `llm_ocr.kiem_ket_noi` (GET /models, không gửi ảnh), đệm 60 giây → {ok, ly_do}.
-/// Bản Rust không chắc kiểm như bản Python (URL lạ) → hỏi `trung_tam.tho_phu llm`.
-fn kiem_9router(mt: &MoiTruong) -> J {
+/// URL bản Rust không chắc gửi như requests qua [`llm_ocr::GuiHttp`] (https://, URL lạ, thân nén…) → gửi lại bằng [`GuiKiem`].
+fn kiem_9router() -> J {
     if let Ok(g) = DEM_9ROUTER.lock()
         && let Some((luc, kq)) = g.as_ref()
         && luc.elapsed() < Duration::from_secs(GIAY_DEM_9ROUTER)
@@ -41,10 +41,9 @@ fn kiem_9router(mt: &MoiTruong) -> J {
         Ok(ch) => {
             let nha = llm_ocr::nha_mac_dinh();
             let ds = llm_ocr::co_khoa(&nha, |b| ch.bien(b));
-            match llm_ocr::kiem_ket_noi(&ds, &nha, 3.0, &llm_ocr::GuiHttp) {
-                Ok(x) => x,
-                Err(_) => kiem_9router_python(mt),
-            }
+            llm_ocr::kiem_ket_noi(&ds, &nha, 3.0, &llm_ocr::GuiHttp)
+                .or_else(|_| llm_ocr::kiem_ket_noi_moi_url(&ds, &nha, 3.0, &GuiKiem))
+                .unwrap_or_else(|_| (false, "không kiểm được (KhongChac)".to_string()))
         }
     };
     let kq = tu([
@@ -57,24 +56,42 @@ fn kiem_9router(mt: &MoiTruong) -> J {
     kq
 }
 
-fn kiem_9router_python(mt: &MoiTruong) -> (bool, String) {
-    let kq = (|| -> Kq<J> {
-        let tam = TamThoi::moi(mt.thu_muc_tam.as_deref())?;
-        let ra = tam.duong().join("llm.json");
-        let mut c = std::process::Command::new(crate::chay::python(&mt.goc_du_an));
-        c.args(["-X", "utf8", "-m", "trung_tam.tho_phu", "llm", "--ra"])
-            .arg(&ra)
-            .current_dir(&mt.goc_du_an)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        crate::chay::khong_cua_so(&mut c);
-        c.status()?;
-        cau_hinh::tep::json(&ra).ok_or_else(|| Loi::Khac("không đọc được kết quả".into()))
-    })();
-    match kq {
-        Ok(j) => (j.lay("ok").is_some_and(J::co), j.lay("ly_do").map(J::str).unwrap_or_default()),
-        Err(_) => (false, "không kiểm được (KhongChac)".to_string()),
+/// `requests.get(url, timeout=3)` của lần kiểm 9router khi [`llm_ocr::GuiHttp`] không chắc (thay `python -m trung_tam.tho_phu llm`
+/// tới 29/11/2026): mọi URL (https qua TLS của Windows), theo tới 30 chuyển hướng, proxy theo biến môi trường, đọc hết thân như
+/// requests nhưng chỉ lấy mã trả lời. Lỗi gì cũng là lỗi mạng (requests.RequestException → "không kết nối được …").
+struct GuiKiem;
+
+fn mang<E>(_: E) -> llm_ocr::LoiGui {
+    llm_ocr::LoiGui::Mang("ConnectionError")
+}
+
+impl llm_ocr::Gui for GuiKiem {
+    fn gui(&self, yc: &llm_ocr::YeuCau) -> Result<llm_ocr::PhanHoi, llm_ocr::LoiGui> {
+        let cho = Duration::try_from_secs_f64(yc.cho).map_err(mang)?;
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(mang)?;
+        rt.block_on(async {
+            let kh = reqwest::Client::builder()
+                .connect_timeout(cho)
+                .read_timeout(cho)
+                .redirect(reqwest::redirect::Policy::limited(30))
+                .build()
+                .map_err(mang)?;
+            let mut rb = match yc.phuong_thuc {
+                llm_ocr::PhuongThuc::Get => kh.get(&yc.url),
+                llm_ocr::PhuongThuc::Post => kh.post(&yc.url),
+            };
+            if let Some(b) = &yc.bearer {
+                rb = rb.header(reqwest::header::AUTHORIZATION, b);
+            }
+            let r = rb.send().await.map_err(mang)?;
+            let ma = r.status().as_u16();
+            r.bytes().await.map_err(mang)?;
+            Ok(llm_ocr::PhanHoi {
+                ma,
+                loai_noi_dung: None,
+                than: Vec::new(),
+            })
+        })
     }
 }
 
@@ -107,7 +124,7 @@ fn trang_thai_may(mt: &MoiTruong, cac_loai: &[String]) -> J {
         t.dat(k, v);
     }
     if cac_loai.iter().any(|x| x == "ocr" || x == "doi_ten_doc") {
-        t.dat("llm", kiem_9router(mt));
+        t.dat("llm", kiem_9router());
     }
     J::Tu(t)
 }
@@ -153,7 +170,7 @@ fn bao_thong_tin(mt: &MoiTruong, mc: &MayChu, cac_loai: &[String]) {
     }
 }
 
-/// Dấu của mã đang chạy: giờ sửa các file .py của trung_tam/ và scripts/ (script của việc, `trung_tam.tho_phu`) và của chính nhị phân
+/// Dấu của mã đang chạy: giờ sửa các file .py của trung_tam/ và scripts/ (script của việc) và của chính nhị phân
 /// này — đổi sau git pull / chép bản mới.
 pub fn dau_ma_nguon(goc: &Path) -> String {
     let mut h = Sha256::new();
