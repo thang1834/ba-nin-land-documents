@@ -15,6 +15,7 @@ pub(crate) mod chu_don;
 mod dang_nhap;
 mod dang_nhap_vao;
 mod dia_ban;
+mod doi_ten_ke_hoach;
 mod don;
 mod don_chuyen;
 mod don_ky_cho;
@@ -251,6 +252,8 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/nhat-ky", tho::nhat_ky, true, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
     tuyen_ghi!(POST, "/api/v1/quan-tri/may-tho", tho::cap_khoa),
+    // bảng kế hoạch đổi tên theo mã GCN tính lại theo ô sửa (không ghi gì — tuyen_ghi/doi_ten_ke_hoach.rs)
+    tuyen_ghi!(POST, "/api/v1/viec/{id}/doi-ten/ke-hoach", doi_ten_ke_hoach::ke_hoach),
     // Sổ bàn giao, xếp việc xuất báo cáo Bước 5 (tuyen_ghi/ban_giao.rs, bao_cao.rs); tải báo cáo / thông báo ở tep/bao_cao.rs
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::danh_dau_dia_ban),
     tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::bo_danh_dau_dia_ban, false),
