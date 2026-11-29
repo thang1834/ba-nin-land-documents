@@ -270,7 +270,7 @@ pub(super) async fn tep_id(g: &mut Ghi<'_>, sha: &str, co: i64) -> Kq<i64> {
 }
 
 /// `ho_so_quet.chuan_duong`: → 'a/b.pdf'; đường dẫn bản Python từ chối (câu lỗi có `repr` của Python) → nhường.
-fn chuan_duong(duong: &str) -> Kq<String> {
+pub(super) fn chuan_duong(duong: &str) -> Kq<String> {
     let p = duong.replace('\\', "/");
     let p = loi::py::cat_chu(loi::py::cat(&p), "/");
     let phan: Vec<&str> = p.split('/').filter(|x| !x.is_empty() && *x != ".").collect();
