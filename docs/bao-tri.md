@@ -356,6 +356,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Kiểm: so nhịp tiến độ máy thợ Python / Rust độc lập thời điểm (bỏ nhịp 'OCR hồ sơ i/n', gộp nhịp lặp; #884) |
 | 29/11/2026 | Kiểm tra: lượt nhanh `pytest -m nhanh` dưới 3 phút; CI chạy song song 4 tiến trình chia theo nhóm (loadgroup) (pytest-xdist), mỗi tiến trình một CSDL thử riêng — vai CSDL CI cần CREATEDB (#877) |
 | 29/11/2026 | Giao diện: thống nhất nhãn nút (Hủy thay Thôi, Nhật ký thay Log), ca Vitest cấm nhãn cũ (UX-2, #885) |
+| 29/11/2026 | Bản đồ: ô *So với bộ* mặc định *Không so sánh* (người dùng hỏi vì sao tờ 39 có 2 lớp thửa — lớp Minh Đức nét đứt chồng lên Hồng Thái, rồi chốt "Mặc định tắt"); bộ đã chọn vẫn nhớ khi rời trang |
 
 ---
 
