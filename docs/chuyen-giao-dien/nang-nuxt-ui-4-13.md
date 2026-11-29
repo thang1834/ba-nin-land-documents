@@ -166,3 +166,50 @@ Mỗi PR một nhóm file **không giao nhau** để nhiều tác nhân làm son
 3. Cho thử thay ô chọn gõ được `OChon` bằng `UInputMenu` (T2) không? Hành vi gõ hiện tại (tô sẵn mục khớp đầu, Tab nhận chữ ngoài danh sách) phải giữ nguyên.
 4. Danh sách đơn / hồ sơ ở Nhập đơn và Tiếp nhận: giữ như cũ hay thử `UListbox` (T4)?
 5. Có muốn thêm ESLint (cấu hình của Nuxt UI 4.13) để tự bắt màu / lớp Tailwind viết cứng (UX-10) không?
+
+## 7. Số đo bảng lớn sau khi nâng 4.13.1 (PC-10, 29/11/2026)
+
+Công cụ: `ui/web/scripts/do-bang/` (trang đo dựng bản sản xuất, chạy bằng Chromium qua Playwright; cách chạy ở README cùng thư mục). Trang gắn đúng các thành phần của giao diện với dữ liệu giả cỡ thật, không qua máy chủ trung tâm nên không có thời gian mạng và các phần còn lại của trang (bộ lọc, thanh bên). Mỗi ô là **trung vị của ba lượt tải lại trang**. Máy đo: máy chính đang chạy nhiều phiên khác, trình duyệt không GPU, cửa sổ 1.500 × 900 — số tuyệt đối chỉ để so trong cùng đợt, không phải số người dùng sẽ thấy. "Cuộn" = vuốt 1.500 px mỗi giây trong 3 giây (xuống rồi lên); "tác vụ dài" = tác vụ chiếm luồng chính hơn 50 ms (Long Tasks). "Thay dữ liệu" = đổi cả mảng dòng (đổi trang / lọc / sắp ở máy chủ) tới khi vẽ xong khung thứ hai.
+
+### 7.1 Bảng thật đo được
+
+| Bảng (thành phần) | Số dòng | Dựng (ms) | Cuộn (khung/giây; p95 khung ms; tác vụ dài) | Thay dữ liệu (ms) | Lọc / sắp ở máy (ms) |
+|---|---|---|---|---|---|
+| **Sổ theo dõi** (`EditableGrid`, `UTable` ảo hóa, 33 cột, máy chủ chia 500 dòng mỗi trang) | 500 (thật) | 184 | 47; 30; không | 85 | lọc / sắp ở máy chủ |
+| | 2.000 | 185 | 44; 30; không | 109 | |
+| | 5.000 | 202 | 47; 30; một tác vụ 55 ms trong một lượt | 133 | |
+| **Lưới Rà soát OCR** (`LuoiHoSo`, không ảo hóa, 30 cột; chỉ gồm các dòng của **một hồ sơ**) | 30 | 160 | 163; 6; không | 68 | không có |
+| | 100 | 402 | 87; 18; không | 244 | |
+| | 500 | 2.074 | 42; 61; 10 tác vụ, lớn nhất 71–98 ms | 1.108 | |
+| **Danh sách Báo cáo đã xuất** (`BangDuLieu`, chia trang 50 dòng ở máy) | 2.000 | 145 | 164; 6; không | 42 | lọc 69, sắp 23 / 55 (tăng / giảm) |
+| | 5.000 | 183 | 164; 6; không | 60 | lọc 105, sắp 27 / 76 |
+| **Bảng Đổi tên theo mã GCN** (`BangDuLieu`, có cột chọn dòng, chia trang 50) | 3.000 | 180 | 164; 6; không | 55 | sắp 36 / 71 |
+| **`BangDuLieu` không chia trang** (không có trang nào dùng — trường hợp xấu nhất) | 2.000 | 1.687 | 162; 6; không | 1.055 | lọc 200, sắp 748 / 1.091 |
+| **Ô chọn hồ sơ** (`USelectMenu` của Rà soát OCR, không `virtualize`) | 3.000 mục | mở danh sách **2.136** | — | — | gõ lọc 313 |
+| cùng ô, bật `virtualize` | 3.000 mục | mở danh sách **49** | — | — | gõ lọc 37 |
+
+Không đo riêng Bản đồ (thửa vẽ bằng canvas, không phải bảng) và các bảng của trang Quản trị: bảng Quản trị đều là `BangDuLieu` chia trang 20 / 50 / 100 dòng (hoặc máy chủ chia trang) nên ứng xử như hai dòng `BangDuLieu` ở trên.
+
+### 7.2 So với trước khi nâng (Nuxt UI 4.12.0, cùng máy, cùng trang đo, dựng riêng)
+
+| Bảng | Số dòng | 4.12.0: dựng; cuộn (khung/giây; p95 ms; tác vụ dài) | 4.13.1: dựng; cuộn | Đổi |
+|---|---|---|---|---|
+| Sổ theo dõi (`UTable` ảo hóa) | 500 | 549 ms; 24; 54; 2–18 tác vụ, lớn nhất 55–95 ms | 184 ms; 47; 30; không | dựng nhanh khoảng 3 lần, cuộn gần gấp đôi, hết tác vụ dài |
+| | 5.000 | 663 ms; 26; 49; 1–7 tác vụ, lớn nhất 68–74 ms | 202 ms; 47; 30; không | như trên |
+| Danh sách Báo cáo đã xuất | 5.000 | 141 ms; lọc 107; sắp 24 / 70 | 183 ms; lọc 105; sắp 27 / 76 | không đổi (trong độ nhiễu) |
+| `BangDuLieu` có cột chọn (Đổi tên) | 3.000 | 125 ms; sắp 31 / 69 | 180 ms; sắp 36 / 71 | không đổi |
+| Lưới Rà soát OCR (không dùng `UTable`) | 100 | 472 ms | 402 ms | không đổi |
+| Ô chọn 3.000 mục (không / có `virtualize`) | 3.000 | mở 2.346 / 43 ms | mở 2.136 / 49 ms | không đổi |
+
+Kết luận: nâng 4.13.1 làm đúng điều ghi ở 18/11/2026 cho bảng **ảo hóa** (`UTable` của Sổ theo dõi); các bảng khác không đổi vì không dùng đường đó.
+
+### 7.3 Chỗ chậm rõ và đề xuất (chưa sửa trong PR này)
+
+Ngưỡng coi là chậm: dựng hơn 1 giây hoặc tác vụ dài hơn 200 ms khi cuộn. Không bảng nào ở dòng "thật" vượt ngưỡng cuộn. Vượt ngưỡng:
+
+1. **Ô chọn hồ sơ của Rà soát OCR** (`pages/ra_soat_ocr.vue`, `USelectMenu` `luaChonHoSo`; cùng loại: `maHoSoLoc` ở bộ lọc, `USelect` `luaChonDong` không ảo hóa được): mở danh sách 3.000 mục mất khoảng 2,1 giây vì vẽ cả 3.000 mục (khoảng 12.000 phần tử); bật `virtualize` còn khoảng 50 ms và gõ lọc từ 313 xuống 37 ms. Số hồ sơ của một phiên vài nghìn là ca thường gặp (huy hiệu *Chưa kiểm* của Rà soát ở mức hàng nghìn — [giao-dien.md](../giao-dien.md) mục thanh bên). **Đã làm ở #915 (29/11/2026)**: hai `USelectMenu` đó bật `virtualize`. Thử tay trên trang dựng riêng cùng cấu hình, 3.000 mục: mở ô Hồ sơ 2.696 → 89 ms, ô Mã hồ sơ 2.179 → 36 ms; gõ lọc 1.325 → 95 ms và 3.023 → 62 ms; ↑ ↓ Enter, gõ tìm, Esc, End / Home đều đúng. Ô Hồ sơ phải thêm `by` (mục là đối tượng, giá trị là chuỗi mã), thiếu thì mở danh sách không cuộn tới hồ sơ đang chọn.
+2. **Lưới Rà soát OCR từ khoảng 100 dòng** (`LuoiHoSo.vue`, mỗi ô là phần tử thật, không ảo hóa): 100 dòng dựng 0,4 giây, 500 dòng dựng 2,1 giây và cuộn có tác vụ dài tới 98 ms. Lưới chỉ chứa các dòng của **một hồ sơ** (thường vài dòng tới vài chục), nên ca thật hiếm khi tới ngưỡng; không làm gì cho tới khi có hồ sơ nghìn dòng. Nếu cần: giới hạn số dòng hiện một lần hoặc dựng ảo — đổi lớn, ngoài PC-10.
+3. **`BangDuLieu` không chia trang** (`coTrang` 0) với hàng nghìn dòng dựng hơn 1,5 giây và sắp xếp cả giây. Hiện chỉ dùng cho bảng vài chục dòng hoặc bảng đã chia trang ở máy chủ, nên không có ca thật; ghi lại để ai đặt `coTrang` 0 cho bảng lớn thì biết (đề xuất: bật `virtualize` của `UTable` hay giữ chia trang).
+4. Bảng đã ảo hóa và các bảng `BangDuLieu` chia trang không cần làm gì thêm.
+
+Đo lại khi nâng Nuxt UI hoặc sửa các bảng trên: chạy lại công cụ, so cùng máy cùng đợt.
