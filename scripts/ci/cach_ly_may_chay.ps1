@@ -490,6 +490,11 @@ if ($Go) {
             Lam "Bỏ quyền của $TaiKhoan ở $ThuMucMayChay" { Chay 'icacls' @($ThuMucMayChay, '/remove:g', "*$sid", '/C', '/Q') }
         }
         if ($chu) {
+            # dò lại sau khi dịch vụ đã dừng (lần dò đầu có thể trước một việc CI cuối)
+            if (-not $script:XemTruoc) {
+                $noi = Diem_Noi_Ra_Ngoai $ThuMucMayChay
+                if ($noi) { throw "Có điểm nối trỏ ra ngoài ${ThuMucMayChay}: $($noi -join '; ') — $loiDiemNoi" }
+            }
             Lam "Trả chủ sở hữu mọi tệp trong $ThuMucMayChay về $chu" { Chay 'icacls' @($ThuMucMayChay, '/setowner', "*$chu", '/T', '/C', '/Q') -ChiCanh }
         }
         Lam "Bỏ quyền 'Log on as a service' của $TaiKhoan" { Nap_Lsa; [BaninLsa]::Bo((Sid_Nhi_Phan $sid), 'SeServiceLogonRight') }
@@ -510,6 +515,9 @@ if ($Go) {
     }
     if (-not $congCu) { Canh 'trạng thái không ghi thư mục công cụ — không xóa thư mục nào (dọn tay nếu cần)' }
     elseif (Test-Path -LiteralPath (Join-Path $congCu $TEN_DANH_DAU)) {
+        # tài khoản CI ghi được thư mục này: Remove-Item -Recurse đi theo điểm nối trỏ ra ngoài — có thì dừng
+        $noi = Diem_Noi_Ra_Ngoai $congCu
+        if ($noi) { Dung "Có điểm nối trỏ ra ngoài ${congCu}: $($noi -join '; ') — gỡ chúng bằng rmdir rồi chạy lại -Go" }
         Lam "Xóa $congCu (Python / rustup / bộ dịch Rust riêng của CI)" { Remove-Item -LiteralPath $congCu -Recurse -Force }
     } elseif (Test-Path -LiteralPath $congCu) { Canh "$congCu không có tệp đánh dấu $TEN_DANH_DAU — không xóa" }
     # Trạng thái (giữ SID) chỉ bỏ khi hồ sơ của tài khoản CI đã hết — còn thì lần -Go sau xóa tiếp được
@@ -546,6 +554,18 @@ if (-not $tt) {
 if (Mo_Cho_Moi_Nguoi $HoSoNguoiDung $true) { Dung "Hồ sơ $HoSoNguoiDung cho Users / Everyone đọc — tài khoản CI đọc được cả hồ sơ; bỏ quyền đó (Properties > Security) rồi chạy lại" }
 $moChung = Thu_Muc_Mo (@($HoSoNguoiDung) + $ChanO) 2
 foreach ($d in $moChung) { Canh "thư mục mở cho Users / Everyone (tài khoản CI đọc được dù hồ sơ / Deny chặn — tự kiểm sẽ báo SAI): $d" }
+# Dừng dịch vụ (lần cài trước đang chạy dưới tài khoản CI) TRƯỚC khi dò điểm nối: việc CI chạy giữa lúc dò và lúc đổi chủ sở hữu có thể
+# cắm junction trỏ vào hồ sơ. Bước 4 dò lại ngay trước icacls /grant, /setowner.
+$dvCo = Get-Service -Name $tenDv -ErrorAction SilentlyContinue
+$dvTkCu = $null; $dvChay = $false; $dvKieu = $null
+if ($dvCo) {
+    $dvTkCu = (Get-CimInstance Win32_Service -Filter "Name='$tenDv'").StartName
+    $dvChay = ($dvCo.Status -eq 'Running')
+    $dvKieu = [string]$dvCo.StartType
+    Bao "Dịch vụ $tenDv đã có, chạy bằng $dvTkCu"
+}
+if ($dvCo -and $dvCo.Status -ne 'Stopped') { Lam "Dừng dịch vụ $tenDv trong lúc đổi (cuối lượt khởi động lại)" { Stop-Service -Name $tenDv -Force } }
+Kiem_May_Chay_Ranh $script:XemTruoc $false
 $noi = Diem_Noi_Ra_Ngoai $ThuMucMayChay
 if ($noi) { Dung "Có điểm nối trỏ ra ngoài ${ThuMucMayChay}: $($noi -join '; ') — $loiDiemNoi" }
 
@@ -598,16 +618,6 @@ if (Test-Path -LiteralPath $tepPath) {
     $hong = @([string](Get-Content -LiteralPath $tepPath -Raw) -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $m = $_; $m -and ($khongDoc | Where-Object { Nam_Trong $m $_ }) })
     Canh "có $tepPath (PATH lúc cài máy chạy; máy chạy Windows chỉ nạp .env nhưng công cụ đọc tệp này thấy PATH cũ) — $($hong.Count) mục tài khoản CI không đọc được; CI báo thiếu công cụ thì sửa / xóa tay tệp đó"
 }
-
-$dvCo = Get-Service -Name $tenDv -ErrorAction SilentlyContinue
-$dvTkCu = $null; $dvChay = $false; $dvKieu = $null
-if ($dvCo) {
-    $dvTkCu = (Get-CimInstance Win32_Service -Filter "Name='$tenDv'").StartName
-    $dvChay = ($dvCo.Status -eq 'Running')
-    $dvKieu = [string]$dvCo.StartType
-    Bao "Dịch vụ $tenDv đã có, chạy bằng $dvTkCu"
-}
-if ($dvCo -and $dvCo.Status -ne 'Stopped') { Lam "Dừng dịch vụ $tenDv trong lúc đổi (cuối lượt khởi động lại)" { Stop-Service -Name $tenDv -Force } }
 
 # 1. Trạng thái + ACL cũ (lần cài đầu — chưa có trang_thai.json); chạy lại với thư mục chặn mới thì gộp vào trạng thái
 if (-not $tt) {
@@ -707,7 +717,12 @@ try {
         Lam "Ghi $cauHinhCargo (dựng 8 luồng như máy chính — giữ CPU dưới 100 %)" { Ghi_Tep $cauHinhCargo "[build]`njobs = 8`n" }
     }
 
-    # 4. Thư mục máy chạy: quyền sửa + chủ sở hữu (git không làm việc trong thư mục của người khác; điểm nối đã dò ở trên)
+    # 4. Thư mục máy chạy: quyền sửa + chủ sở hữu (git không làm việc trong thư mục của người khác). Dò lại điểm nối ngay trước
+    #    (dịch vụ đã dừng từ trước lần dò đầu — không còn việc CI nào cắm thêm được)
+    if (-not $script:XemTruoc) {
+        $noi = Diem_Noi_Ra_Ngoai $ThuMucMayChay
+        if ($noi) { throw "Có điểm nối trỏ ra ngoài ${ThuMucMayChay}: $($noi -join '; ') — $loiDiemNoi" }
+    }
     Lam "Cấp $TaiKhoan quyền sửa $ThuMucMayChay (kế thừa xuống _work, _work\_tool, thư mục dựng Rust)" {
         Chay 'icacls' @($ThuMucMayChay, '/grant', "*${sid}:(OI)(CI)M", '/C', '/Q')
     }
@@ -768,12 +783,18 @@ if ($script:XemTruoc) {
 Cho_May_Chay_Nghe $batDau
 try { Tu_Kiem $matKhau $moChung }
 catch {
-    # Cách ly còn hở mà dịch vụ đang chạy dưới tài khoản CI và nhận việc: dừng, đặt Disabled trước khi báo lỗi
-    Lam "Dừng dịch vụ $tenDv và đặt Disabled (tự kiểm sai — không nhận việc CI khi cách ly còn hở)" {
-        Stop-Service -Name $tenDv -Force -ErrorAction SilentlyContinue
-        Set-Service -Name $tenDv -StartupType Disabled
+    $loiGoc = $_
+    # Cách ly còn hở mà dịch vụ đang chạy dưới tài khoản CI và nhận việc: dừng, đặt Disabled trước khi báo lỗi; lỗi tắt dịch vụ chỉ
+    # cảnh báo — vẫn ném lỗi tự kiểm
+    try {
+        Lam "Dừng dịch vụ $tenDv và đặt Disabled (tự kiểm sai — không nhận việc CI khi cách ly còn hở)" {
+            Stop-Service -Name $tenDv -Force -ErrorAction SilentlyContinue
+            Set-Service -Name $tenDv -StartupType Disabled
+        }
+        Canh "Dịch vụ $tenDv đã dừng và tắt. Sửa các mục SAI trong bảng trên rồi chạy lại script (tự bật lại dịch vụ), hay chạy với -Go để trả máy chạy về như cũ."
+    } catch {
+        Canh "KHÔNG tắt được dịch vụ $tenDv ($($_.Exception.Message)) — tắt tay ngay: services.msc > $tenDv > Stop, Startup type Disabled."
     }
-    Canh "Dịch vụ $tenDv đã dừng và tắt. Sửa các mục SAI trong bảng trên rồi chạy lại script (tự bật lại dịch vụ), hay chạy với -Go để trả máy chạy về như cũ."
-    throw
+    throw $loiGoc
 }
 Bao "Xong. Máy chạy là dịch vụ $tenDv dưới $TaiKhoan — không mở run.cmd nữa. Chạy một lượt CI để kiểm (docs/bao-tri.md mục 3b)."
