@@ -17,6 +17,8 @@ pub mod khoa;
 pub mod may_chu;
 pub mod nen;
 pub mod nhat_ky;
+pub mod pdf;
+pub mod phu;
 pub mod py;
 pub mod tham_so;
 pub mod thay_bin;
