@@ -1,0 +1,1 @@
+var e={tay:`Sửa tay`,ocr:`Máy đọc`,gop:`Gộp bảng`,nhap_don:`Nhập đơn`,thu_hoi:`Thu hồi`,day_len:`Đẩy dữ liệu`,khoi_phuc:`Khôi phục`,tu_dong:`Tự động`,khac:`Sửa thẳng máy chủ`};export{e as t};
