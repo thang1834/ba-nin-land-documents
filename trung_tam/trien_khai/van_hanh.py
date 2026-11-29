@@ -1598,13 +1598,14 @@ def main(argv=None):
     k.add_argument('--kho-tep', help='thư mục để tải các tệp kho còn thiếu vào')
     k.add_argument('--thu', action='store_true', help='thử khôi phục vào CSDL tạm, so với CSDL đang chạy rồi xóa')
     k.add_argument('--mau', type=int, default=20, help='--thu: số tệp kho tải thử (mặc định 20)')
-    k.add_argument('--nguon', help='khôi phục từ thư mục bản sao của máy quản trị (csdl/*.dump, kho_tep/) đã chép lên máy này thay vì '
-                                   'Drive — không cần token Drive')
+    k.add_argument('--nguon', help='khôi phục từ thư mục bản sao của máy quản trị (csdl/banin-*.dump.enc, kho_tep/) đã chép lên '
+                                   'máy này thay vì Drive — không cần token Drive')
     bs = con.add_parser('ban-sao', help='máy quản trị kéo bản sao thứ hai qua ssh (keo_ban_sao.py gọi, không chạy tay)')
     bs.add_argument('viec', choices=['liet-ke', 'csdl', 'tai', 'xac-nhan'],
                    help='liet-ke: JSON các tệp kho; csdl: một dòng JSON rồi bản pg_dump; tai: luồng tar các tệp (sha256 đọc từ stdin); '
                         'xac-nhan: ghi dấu đã kéo (sha256 đọc từ stdin)')
-    kh = con.add_parser('khoa', help='khóa mã hóa bản dump CSDL: sinh (không ghi đè khóa đã có), in dấu vân tay')
+    kh = con.add_parser('khoa', help='khóa mã hóa bản dump CSDL + gói cấu hình: sinh (không ghi đè khóa đã có), in dấu vân tay, '
+                                     'giải mã một bản')
     kh.add_argument('viec', choices=['tao', 'van-tay', 'giai-ma'],
                     help='tao: sinh khóa nếu chưa có (cai_van_hanh.sh gọi), in dấu vân tay; van-tay: kiểm tệp khóa, in dấu vân tay để đối '
                          'chiếu bản sao ở máy quản trị; giai-ma <tệp .enc> <tệp ra>: giải mã một bản (gói cấu hình he_thong-….tar.gz.enc '

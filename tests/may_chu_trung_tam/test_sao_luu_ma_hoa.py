@@ -123,6 +123,53 @@ def test_lenh_khoa_in_dau_van_tay_khong_in_khoa(vh, tmp_path, capsys, monkeypatc
     assert len(vt) == 19 and vt.count('-') == 3
 
 
+def test_lenh_khoa_giai_ma_ra_tep_moi_khong_ghi_de(vh, tmp_path, capsys, monkeypatch):
+    """`khoa giai-ma <vào> <ra>`: bản rõ đúng từng byte, tệp ra 600 (máy POSIX), đã có thì dừng không ghi đè; tệp bị sửa → không để lại
+    tệp ra; sai số tham số → lỗi argparse."""
+    monkeypatch.setattr(vh.doc_env, '__defaults__', (tmp_path / 'van_hanh.env',))
+    gia_root(vh, monkeypatch)
+    noi = os.urandom(200_000)
+    (tmp_path / 'goi.tar.gz').write_bytes(noi)
+    vao = tmp_path / 'he_thong-2026-11-29_1405.tar.gz.enc'
+    vh.ma_hoa_tep(tmp_path / 'goi.tar.gz', vao, vh.doc_khoa(vh.TEP_KHOA))
+    ra = tmp_path / 'ra.tar.gz'
+    vh.main(['khoa', 'giai-ma', str(vao), str(ra)])
+    assert ra.read_bytes() == noi and 'Đã giải mã he_thong-2026-11-29_1405.tar.gz.enc' in capsys.readouterr().out
+    if os.name == 'posix':
+        assert ra.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(SystemExit, match='đã có — chọn tên tệp ra khác'):
+        vh.main(['khoa', 'giai-ma', str(vao), str(ra)])
+    assert ra.read_bytes() == noi
+    hong = tmp_path / 'hong.enc'
+    ma = vao.read_bytes()
+    hong.write_bytes(ma[:-1] + bytes([ma[-1] ^ 1]))
+    with pytest.raises(SystemExit, match='bản mã hóa hỏng hoặc bị sửa'):
+        vh.main(['khoa', 'giai-ma', str(hong), str(tmp_path / 'ra2')])
+    assert not (tmp_path / 'ra2').exists()
+    for sai in (['khoa', 'giai-ma', str(vao)], ['khoa', 'van-tay', str(vao)]):
+        with pytest.raises(SystemExit) as e:
+            vh.main(sai)
+        assert e.value.code == 2
+
+
+def test_goi_cau_hinh_khong_mang_khoa_hay_token(vh, tmp_path):
+    """Gói he_thong-*.tar.gz (cũng mã hóa) không chứa tệp khóa, van_hanh.env, token Drive — khóa nằm cùng gói thì mã hóa vô nghĩa."""
+    bi_mat = ('/etc/banin/sao_luu_khoa', '/etc/banin/van_hanh.env', '/etc/banin/sao_luu_drive.json')
+    for d in vh.GOI_HE_THONG:                # không tệp bí mật nào, cũng không thư mục cha của nó (/etc/banin, /etc…)
+        assert not any(b == d or b.startswith(d.rstrip('/') + '/') for b in bi_mat), d
+    # gói dựng thật từ một cây giả có cả tệp khóa cạnh trung_tam.env: chỉ tệp trong danh sách vào gói
+    import tarfile
+    goc = tmp_path / 'goc'
+    for t in ('etc/banin/trung_tam.env', 'etc/banin/sao_luu_khoa', 'etc/banin/van_hanh.env'):
+        (goc / t).parent.mkdir(parents=True, exist_ok=True)
+        (goc / t).write_text('x\n', encoding='utf-8')
+    duong = [str(goc / d.lstrip('/')) for d in vh.GOI_HE_THONG]
+    vh.goi_he_thong(tmp_path / 'g.tar.gz', duong)
+    with tarfile.open(tmp_path / 'g.tar.gz') as t:
+        ten = [m.name for m in t.getmembers()]
+    assert any(x.endswith('etc/banin/trung_tam.env') for x in ten) and not any('sao_luu_khoa' in x or 'van_hanh.env' in x for x in ten)
+
+
 def test_sao_luu_chi_tai_len_ban_ma_hoa_va_thieu_khoa_thi_dung_truoc(vh, tmp_path, monkeypatch, capsys):
     tho = b'PGDMP' + os.urandom(200_000)
     len_drive = {}
