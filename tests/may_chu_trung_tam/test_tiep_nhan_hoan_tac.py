@@ -171,13 +171,15 @@ def test_gui_lai_cung_op_sau_khi_xoa_thay_trang_khong_them_lai(may_khach, nv, di
 
 
 def test_xep_lai_trang_mot_dong_lich_su_moi_trang_doi(may_khach, nv, dia_ban, phien):
-    """Dời / đổi loại / đổi nhóm / xóa trang: mỗi trang thật sự đổi đúng một dòng tn_lich_su, không bước stt âm tạm, không chép phien_ban /
-    sua_luc / bia_rev (như cửa Rust — test_cua_rust_tiep_nhan so từng dòng; main đỏ sau #903)."""
-    from trung_tam import mo_hinh as MM
+    """Chép GT / dời lên / dời xuống / đổi nhóm / xóa trang: mỗi trang thật sự đổi đúng một dòng tn_lich_su, không bước stt âm tạm, không chép
+    phien_ban / sua_luc / bia_rev / ma_goi_y (như cửa Rust — test_cua_rust_tiep_nhan so từng dòng; main đỏ sau #903); hoàn tác lùi từng
+    bước về đúng trạng thái trước bước đó (kiểm chéo #933)."""
+    nguon = _tao(may_khach, nv, dia_ban.id)
+    _trang(may_khach, nv, nguon['id'], 'GT', op='op-n-0001', anh=_jpeg((90, 90, 90)))
     hs = _tao(may_khach, nv, dia_ban.id)
     duong = f'/api/v1/tiep-nhan/{hs["id"]}'
     g = [_trang(may_khach, nv, hs['id'], 'GCN', op=f'op-g-{i:04d}', anh=_jpeg((200, 200, 190 + i))).json()['trang'] for i in range(3)]
-    L = MM.TnLichSu
+    L = M.TnLichSu
 
     def moi(truoc):
         return phien.execute(select(L).where(L.ho_so_id == hs['id'], L.id > truoc).order_by(L.id)).scalars().all()
@@ -186,17 +188,29 @@ def test_xep_lai_trang_mot_dong_lich_su_moi_trang_doi(may_khach, nv, dia_ban, ph
         phien.commit()
         return phien.execute(select(func.max(L.id)).where(L.ho_so_id == hs['id'])).scalar() or 0
 
-    m = cuoi()
-    assert may_khach.post(f'{duong}/trang/{g[2]["id"]}/sua', headers=nv, json={'viec': 'len'}).status_code == 200
-    ds = moi(m)
-    assert [(x.bang, x.ban_ghi_id, x.truoc['stt'], x.sau['stt']) for x in ds if x.bang == 'tn_trang'] == [
-        ('tn_trang', g[1]['id'], 2, 3), ('tn_trang', g[2]['id'], 3, 2)]          # theo thứ tự (loại, stt) như cửa Rust
-    m = cuoi()
-    assert may_khach.post(f'{duong}/doi-nhom', headers=nv, json={}).status_code == 200
-    assert sorted(x.ban_ghi_id for x in moi(m) if x.bang == 'tn_trang') == sorted(t['id'] for t in g)
-    m = cuoi()
-    assert may_khach.delete(f'{duong}/trang/{g[0]["id"]}', headers=nv).status_code == 200
-    assert [(x.viec, x.ban_ghi_id) for x in moi(m) if x.bang == 'tn_trang'] == [('xoa', g[0]['id']), ('sua', g[2]['id']), ('sua', g[1]['id'])]
+    moc = []
+
+    def lam(f):
+        moc.append(_anh(may_khach, nv, hs['id']))
+        m = cuoi()
+        r = f()
+        assert r.status_code == 200, r.text
+        return [x for x in moi(m) if x.bang == 'tn_trang']
+
+    ds = lam(lambda: may_khach.post(f'{duong}/gt-tu/{nguon["id"]}', headers=nv, json={}))
+    assert [x.viec for x in ds] == ['them']
+    ds = lam(lambda: may_khach.post(f'{duong}/trang/{g[2]["id"]}/sua', headers=nv, json={'viec': 'len'}))
+    assert [(x.ban_ghi_id, x.truoc['stt'], x.sau['stt']) for x in ds] == [(g[1]['id'], 2, 3), (g[2]['id'], 3, 2)]   # thứ tự (loại, stt)
+    ds = lam(lambda: may_khach.post(f'{duong}/trang/{g[0]["id"]}/sua', headers=nv, json={'viec': 'xuong'}))
+    assert [(x.ban_ghi_id, x.truoc['stt'], x.sau['stt']) for x in ds] == [(g[0]['id'], 1, 2), (g[2]['id'], 2, 1)]
+    ds = lam(lambda: may_khach.post(f'{duong}/doi-nhom', headers=nv, json={}))
+    assert len(ds) == 4 and len({x.ban_ghi_id for x in ds}) == 4                  # 3 GCN + 1 GT chép: mỗi trang một dòng
+    ds = lam(lambda: may_khach.delete(f'{duong}/trang/{g[1]["id"]}', headers=nv))
+    assert [x.viec for x in ds][0] == 'xoa' and all(x.viec == 'sua' for x in ds[1:])
     tat_ca = phien.execute(select(L).where(L.ho_so_id == hs['id'])).scalars().all()
     assert all((x.sau or {}).get('stt', 1) > 0 for x in tat_ca)
     assert not any(k in (x.truoc or {}) or k in (x.sau or {}) for x in tat_ca for k in ('phien_ban', 'sua_luc', 'bia_rev', 'ma_goi_y'))
+    for truoc in reversed(moc):
+        r = _hoan_tac(may_khach, nv, hs['id'])
+        assert r.status_code == 200, r.text
+        assert _anh(may_khach, nv, hs['id']) == truoc

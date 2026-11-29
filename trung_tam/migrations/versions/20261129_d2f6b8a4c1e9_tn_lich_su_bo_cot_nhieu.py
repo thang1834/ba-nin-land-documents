@@ -53,4 +53,5 @@ HAM_CU = (HAM.replace(" - 'phien_ban' - 'sua_luc' - 'bia_rev' - 'ma_goi_y';", ';
 
 
 def downgrade() -> None:
+    op.execute("SET LOCAL lock_timeout = '5s'")
     op.execute(HAM_CU)
