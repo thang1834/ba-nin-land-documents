@@ -97,7 +97,7 @@ def _gieo_wp(m):
         # đơn đang mở (của nv): mới nhất = xong
         mo = {}
         for k, kw in (('cu', {}), ('rong', {}), ('loi', {}), ('chua', {}), ('go', {}), ('go_ky', {}), ('khong_file', {}), ('dong', {'dong_luc': TAO_LUC}),
-                      ('nv3', {'nguoi_dung_id': nv3}), ('qua_han', {'sua_luc': text("now() - interval '2 days'")}), ('xong', {})):
+                      ('nv3', {'nguoi_dung_id': nv3}), ('anh_null', {}), ('thieu_id', {}), ('qua_han', {'sua_luc': text("now() - interval '2 days'")}), ('xong', {})):
             d = M.DonMo(**{'dia_ban_id': db0, 'nguoi_dung_id': nv, **kw})
             p.add(d)
             p.flush()
@@ -115,6 +115,7 @@ def _gieo_wp(m):
         mo['go'].anh = {'truoc': _goc('truoc')}
         mo['go'].ket_qua = {'anh': {'truoc': _kq('truoc')}}
         mo['qua_han'].anh = {'truoc': _goc('sau')}
+        mo['anh_null'].anh, mo['anh_null'].ket_qua = {'truoc': _goc('truoc')}, {'anh': {'truoc': _kq('truoc')}}
         p.commit()
     tep_p = {k: {'tep': f'{k}.jpg', 'rong': 1012, 'cao': 638, 'luc': '2026-11-20T08:00:01', 'cat': True} for k in ('truoc', 'sau')}
     tep_p['chu_ky'] = {'tep': 'chu_ky.png', 'rong': 120, 'cao': 40, 'luc': '2026-11-20T08:00:02', 'cat': False}
@@ -129,6 +130,10 @@ def _gieo_wp(m):
     _phien_json(m, c['mo_go'], {'truoc': tep_p['truoc'], 'sau': tep_p['sau']})
     _phien_json(m, c['mo_dong'])
     _phien_json(m, c['mo_qua_han'], {'truoc': tep_p['truoc']})
+    _phien_json(m, c['mo_anh_null'], {'truoc': None})
+    _phien_json(m, c['mo_thieu_id'])
+    (m.kho.parent / 'don_web' / '_don' / f"{c['mo_thieu_id']:016x}" / 'phien.json').write_text(
+        json.dumps({'rev': 0, 'anh': {}, 'cccd': {}}), encoding='utf-8')
     # phiên cũ hơn 24 giờ (don_dep của lượt mở đơn mới xóa) và một phiên mới (giữ)
     for ten, tuoi in (('00000000000abcde', 3 * 86400), ('00000000000abcdf', 60)):
         (cu := m.kho.parent / 'don_web' / '_don' / ten).mkdir(parents=True)
@@ -188,6 +193,8 @@ CA = [
     ('p_anh_da_go', 'nv', P % 'mo_go', 200, 'python'),
     ('p_chu_ky_da_go', 'nv', P % 'mo_go_ky', 200, 'python'),
     ('p_chua_co_file', 'nv', P % 'mo_khong_file', 200, 'python'),
+    ('p_anh_null', 'nv', P % 'mo_anh_null', 500, 'python'),
+    ('p_thieu_id', 'nv', P % 'mo_thieu_id', 500, 'python'),
     ('p_da_dong', 'nv', P % 'mo_dong', 404, 'rust'),
     ('p_khong_co', 'nv', '/api/v1/dia-ban/{db0}/nhap-don/phien?id=999999', 404, 'rust'),
     ('p_thieu_id', 'nv', '/api/v1/dia-ban/{db0}/nhap-don/phien', 422, 'rust'),
@@ -291,6 +298,18 @@ def test_nhu_python(may_nd, ten, ai, duong, ma, ben):  # noqa: F811
         assert not (kq := _so_tra_loi(a, b, ())), (kq, a.text[:300], b.text[:300])
         assert a.content == b.content, (a.text[:300], b.text[:300])
     assert not (kq := _so_anh(anh_a, anh_b)), kq[:20]
+
+
+def test_word_dat_lai_gio_sua_anh_cu(may_nd):  # noqa: F811
+    """Word đơn đã lưu đọc ảnh qua KhoTep.mo như bản Python: ảnh cũ quá một giờ được đặt lại giờ sửa (thứ tự dọn bộ đệm kho tệp)."""
+    m = may_nd
+    c = _gieo_wp(m)
+    f = m.kho / SA['ky'][:2] / SA['ky'][2:4] / SA['ky']
+    cu = time.time() - 3 * 3600
+    os.utime(f, (cu, cu))
+    r = m.rs.get((W % 'w_anh').format(**c), headers=c['h']['nv'])
+    assert r.status_code == 200 and r.headers.get('x-banin-cua') == 'rust', r.text[:300]
+    assert f.stat().st_mtime > time.time() - 600
 
 
 def test_phien_tra_dung_trang_thai(may_nd):  # noqa: F811

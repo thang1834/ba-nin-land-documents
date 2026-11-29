@@ -15,15 +15,9 @@ use sqlx::Row;
 
 use super::tra_v;
 use super::{Ghi, Than, TraLoi, tra_tep};
+use crate::bang_py::{DON_GIU_GIO, DON_LOAI_ANH, DON_THU_MUC, DON_THU_MUC_WEB};
 use crate::loi_api::{Kq, Loi, api, khong_co};
 use crate::tuyen::ban_do::json::{self as bj, J};
-
-/// KhoDon.LOAI — thứ tự xét ảnh của `_xu_ly`.
-const LOAI: [&str; 3] = ["truoc", "sau", "chu_ky"];
-/// routers/nhap_don.THU_MUC_DON_WEB / KhoDon.THU_MUC
-const THU_MUC: [&str; 2] = ["don_web", "_don"];
-/// KhoDon.GIU_GIO
-const GIU_GIO: u64 = 24;
 
 fn sai(truong: &str, cau: &str) -> Loi {
     api(
@@ -74,7 +68,7 @@ fn thu_muc(g: &Ghi<'_>, id: i64) -> Kq<PathBuf> {
         return Err(Loi::Nhuong("kho tệp là đường dẫn tương đối"));
     }
     let goc = kho.parent().ok_or(Loi::Nhuong("kho tệp không có thư mục cha"))?;
-    Ok(goc.join(THU_MUC[0]).join(THU_MUC[1]).join(format!("{id:016x}")))
+    Ok(goc.join(DON_THU_MUC_WEB).join(DON_THU_MUC).join(format!("{id:016x}")))
 }
 
 /// Tham số truy vấn chữ `ten` (FastAPI lấy giá trị cuối khi lặp); thiếu hay dài hơn `toi_da` → lỗi 422 của trường.
@@ -134,7 +128,8 @@ fn khong_xu_ly(anh_goc: &J, ket_qua: &J, anh_p: &[(Box<str>, J)]) -> Kq<()> {
         lay(tu(Some(ket_qua), "ket_qua không phải dict")?, "anh"),
         "ket_qua.anh không phải dict",
     )?;
-    for loai in LOAI {
+    for &loai in DON_LOAI_ANH {
+        // KhoDon.LOAI — thứ tự xét ảnh của _xu_ly
         let trong_phien = lay(anh_p, loai).is_some();
         let Some(gv) = lay(goc, loai).filter(|v| dung(v)) else {
             if trong_phien {
@@ -187,8 +182,14 @@ async fn trang_thai(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -> Kq<TraLoi> 
     khong_xu_ly(&anh_goc, &ket_qua, anh_p)?;
     // gon(p) — id, rev thay bằng của đơn đang mở (_tt)
     let mut anh = Tu::default();
+    if lay(&p, "id").is_none() {
+        return Err(Loi::Nhuong("phien.json thiếu 'id' (gon của Python KeyError)"));
+    }
     for (k, v) in anh_p {
-        let v = tu(Some(v), "ảnh trong phiên không phải dict")?;
+        // v.get(...) của Python: mục ảnh không phải dict (kể cả null) → lỗi 500
+        let J::Tu(v) = v else {
+            return Err(Loi::Nhuong("ảnh trong phiên không phải dict"));
+        };
         let mut a = Tu::default();
         a.dat("cat", lay(v, "cat").map_or(V::Dung(false), J::v));
         if let Some(cb) = lay(v, "canh_bao").filter(|x| dung(x)) {
@@ -255,7 +256,7 @@ fn hop_le(ten: &str) -> bool {
     ten.len() == 16 && ten.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// `KhoDon.don_dep()`: xóa thư mục phiên cũ hơn GIU_GIO giờ (theo giờ sửa), trừ đơn đang mở của `hien_tai.json` (bản web không đặt).
+/// `KhoDon.don_dep()`: xóa thư mục phiên cũ hơn DON_GIU_GIO giờ (theo giờ sửa), trừ đơn đang mở của `hien_tai.json` (bản web không đặt).
 fn don_dep(goc: &Path) {
     let Ok(ds) = std::fs::read_dir(goc) else { return };
     let hien_tai = std::fs::read(goc.join("hien_tai.json"))
@@ -263,7 +264,7 @@ fn don_dep(goc: &Path) {
         .and_then(|b| bj::doc(&b).ok())
         .and_then(|j| j.lay("id").and_then(J::chu).map(str::to_string))
         .filter(|id| hop_le(id) && goc.join(id).join("phien.json").is_file());
-    let Some(han) = std::time::SystemTime::now().checked_sub(std::time::Duration::from_secs(GIU_GIO * 3600)) else {
+    let Some(han) = std::time::SystemTime::now().checked_sub(std::time::Duration::from_secs(DON_GIU_GIO * 3600)) else {
         return;
     };
     for d in ds.flatten() {
@@ -304,10 +305,11 @@ pub async fn mo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let cu = if chuoi.is_empty() { None } else { Some(id_don(&chuoi)?) };
     thu_muc(g, 0)?; // _kho_don: chưa đặt kho tệp → 503 (bản Python báo sau don_mo.mo — giao dịch cũng bỏ)
     if let Some(c) = cu {
-        // đơn sẽ được mở lại (còn mở, chưa quá hạn của dong_het_han): ảnh phải xử lý → nhường trước khi ghi gì
+        // đơn sẽ được mở lại: khóa như don_mo.mo (đóng đơn quá hạn trước, rồi FOR UPDATE hàng đơn — điện thoại gửi ảnh chen giữa phải chờ),
+        // ảnh phải xử lý → nhường trước lần ghi có số id (đóng đơn quá hạn bỏ theo giao dịch)
+        super::don_mo::dong_het_han(g).await?;
         let r = sqlx::query(
-            "SELECT anh::text AS anh, ket_qua::text AS ket_qua FROM don_mo
-              WHERE id = $1 AND dia_ban_id = $2 AND dong_luc IS NULL AND sua_luc > now() - interval '1 day'",
+            "SELECT anh::text AS anh, ket_qua::text AS ket_qua FROM don_mo WHERE id = $1 AND dia_ban_id = $2 AND dong_luc IS NULL FOR UPDATE",
         )
         .bind(c)
         .bind(db)

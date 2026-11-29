@@ -151,17 +151,23 @@ pub async fn mo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     Ok(tra_tho(StatusCode::OK, doc_don(g, don_id).await?.json(true)?))
 }
 
-/// Phần ghi của `mo` (sau khi kiểm địa bàn + quyền sửa): đóng đơn quá hạn, đặt lại đơn `don_id` (ở địa bàn này, chưa đóng) là đơn đang mở hoặc
-/// mở đơn mới (sự kiện + nhật ký) → id đơn đang mở. Dùng chung với POST /dia-ban/{id}/nhap-don/phien (nhap_don_phien.rs — routers/nhap_don.mo_phien
-/// gọi don_mo.mo).
-pub(super) async fn mo_don(g: &mut Ghi<'_>, id: i64, don_id: Option<i64>) -> Kq<i64> {
-    // dong_het_han: đơn chưa đóng không đổi gì trong 24 giờ là đơn bỏ dở (mọi người), không phát sự kiện
+/// dong_het_han: đơn chưa đóng không đổi gì trong 24 giờ là đơn bỏ dở (mọi người), không phát sự kiện. Chạy lại trong cùng giao dịch không
+/// đổi thêm gì.
+pub(super) async fn dong_het_han(g: &mut Ghi<'_>) -> Kq<()> {
     sqlx::query(
         "UPDATE don_mo SET dong_luc = now(), phien_ban = phien_ban + 1
           WHERE dong_luc IS NULL AND NOT (sua_luc > now() - interval '1 day')",
     )
     .execute(&mut *g.kn)
     .await?;
+    Ok(())
+}
+
+/// Phần ghi của `mo` (sau khi kiểm địa bàn + quyền sửa): đóng đơn quá hạn, đặt lại đơn `don_id` (ở địa bàn này, chưa đóng) là đơn đang mở hoặc
+/// mở đơn mới (sự kiện + nhật ký) → id đơn đang mở. Dùng chung với POST /dia-ban/{id}/nhap-don/phien (nhap_don_phien.rs — routers/nhap_don.mo_phien
+/// gọi don_mo.mo).
+pub(super) async fn mo_don(g: &mut Ghi<'_>, id: i64, don_id: Option<i64>) -> Kq<i64> {
+    dong_het_han(g).await?;
     let cu: Option<i64> = match don_id {
         Some(d) => {
             sqlx::query_scalar("SELECT id FROM don_mo WHERE id = $1 AND dia_ban_id = $2 AND dong_luc IS NULL FOR UPDATE")
