@@ -27,7 +27,8 @@ permissions:
 jobs:
   web:
     name: Giao diện Vue
-    # Máy chạy riêng chạy mã của PR bằng tài khoản Windows của người dùng: chỉ nhận PR từ nhánh của chính kho này
+    # Máy chạy riêng chạy mã của PR trên máy chính (tài khoản Windows riêng banin-ci sau khi chạy scripts/ci/cach_ly_may_chay.ps1 — BM-3,
+    # docs/bao-tri.md mục 3b; trước đó là tài khoản của người dùng): chỉ nhận PR từ nhánh của chính kho này
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, Windows]
     timeout-minutes: 20
@@ -56,9 +57,12 @@ jobs:
       # Kèm thư viện của máy chủ trung tâm (trung_tam/requirements.txt): test tests/may_chu_trung_tam/ cần CSDL thử TRUNG_TAM_DB_THU
       # (secret của kho, docs/bao-tri.md mục 3b) — kho chưa có secret thì các ca đó bỏ qua, phần không cần CSDL vẫn chạy
       # requirements-cpu.txt: onnxruntime bản CPU (28/11/2026 tách khỏi requirements.txt để máy GPU không bị cài đè) — CI chạy CPU
+      # Dòng đầu: môi trường có sẵn mà python.exe của nó không chạy (Python gốc đổi chỗ / bị chặn — vd sau khi chuyển máy chạy sang tài
+      # khoản banin-ci, BM-3) thì xóa để dựng lại
       - name: Thư viện Python theo constraints.txt
         id: py
         run: |
+          if exist "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -c "pass" || rmdir /s /q "%RUNNER_TOOL_CACHE%\gtdd-venv"
           if not exist "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" python -m venv "%RUNNER_TOOL_CACHE%\gtdd-venv" || exit /b 1
           "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt
       # PC-4 (28/11/2026): nhị phân Rust cho các test so hai bản (tests/*rust*.py, tests/may_chu_trung_tam/*rust*.py, tests/so_buoc/) —
@@ -163,6 +167,7 @@ jobs:
       - name: pip — lỗ hổng (pip-audit)
         if: ${{ !cancelled() }}
         run: |
+          if exist "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" -c "pass" || rmdir /s /q "%RUNNER_TOOL_CACHE%\pip-audit-venv"
           if not exist "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" python -m venv "%RUNNER_TOOL_CACHE%\pip-audit-venv" || exit /b 1
           "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check pip-audit==2.10.1 || exit /b 1
           "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" -X utf8 -m pip_audit --disable-pip --no-deps --progress-spinner off -r constraints.txt

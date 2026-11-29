@@ -17,6 +17,8 @@ pub mod khoa;
 pub mod may_chu;
 pub mod nen;
 pub mod nhat_ky;
+pub mod pdf;
+pub mod phu;
 pub mod py;
 pub mod tham_so;
 pub mod thay_bin;
@@ -42,6 +44,10 @@ fn thoi(cau: &str) -> i32 {
 
 /// Chạy một lệnh với `argv` (không gồm tên chương trình) → mã thoát.
 pub fn chinh(argv: &[String]) -> i32 {
+    // lệnh con ẩn: đếm trang PDF bằng pdfium trong tiến trình riêng (pdf.rs) — không qua tham_so (không có trong -h)
+    if argv.first().map(String::as_str) == Some(pdf::LENH_AN) {
+        return pdf::lenh_an(argv.get(1..).unwrap_or_default());
+    }
     let a = match tham_so::doc(argv) {
         Ok(a) => a,
         Err(t) => {
