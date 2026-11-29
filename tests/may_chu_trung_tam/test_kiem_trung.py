@@ -1,4 +1,4 @@
-"""Kiểm trùng xuyên trang (GET /api/v1/dia-ban/{id}/kiem-trung?ma=&to_thua=&cccd= — trung_tam/kiem_trung.py): từng loại khóa (mã GCN, tờ–thửa, số
+"""Kiểm trùng xuyên trang (POST /api/v1/dia-ban/{id}/kiem-trung thân JSON, GET ?ma=&to_thua= — trung_tam/kiem_trung.py): từng loại khóa (mã GCN, tờ–thửa, số
 CCCD) trên năm nơi Tiếp nhận / Nhập đơn / Rà soát OCR / Sổ theo dõi / Đã làm, chỉ khớp ĐỦ khóa, đơn / hồ sơ đã hủy không tính, CCCD ghi nhật ký (che
 số), quyền theo địa bàn, không lộ địa bàn khác, giới hạn mỗi nhóm."""
 
@@ -51,7 +51,7 @@ def _rs(po, ma_ho_so, n, **gia_tri):
 
 
 def _hoi(kh, h, db_id, **tham_so):
-    r = kh.get(f'/api/v1/dia-ban/{db_id}/kiem-trung', params=tham_so, headers=h)
+    r = kh.post(f'/api/v1/dia-ban/{db_id}/kiem-trung', json=tham_so, headers=h)
     assert r.status_code == 200, r.text
     kq = r.json()
     assert [n['ma'] for n in kq['nhom']] == list(KT.NHOM)
@@ -73,8 +73,17 @@ def test_quyen_va_khoa_sai(may_khach, vao, hai_dia_ban):
     assert may_khach.get('/api/v1/dia-ban/999999/kiem-trung?ma=AB1', headers=xem).status_code == 404
     for tham_so, truong in (({}, 'ma'), ({'ma': '   '}, 'ma'), ({'to_thua': 'abc'}, 'to_thua'), ({'cccd': '12345'}, 'cccd'),
                             ({'cccd': CCCD + '1'}, 'cccd'), ({'cccd': 'abcdefghijkl'}, 'cccd'), ({'cccd': '12345678'}, 'cccd')):
-        r = may_khach.get(f'/api/v1/dia-ban/{a.id}/kiem-trung', params=tham_so, headers=xem)
+        r = may_khach.post(f'/api/v1/dia-ban/{a.id}/kiem-trung', json=tham_so, headers=xem)
         assert (r.status_code, r.json()['ma'], r.json().get('truong')) == (422, 'du_lieu_sai', truong), tham_so
+    # GET giữ mã / tờ–thửa (cùng kết quả như POST); số CCCD không được nằm trong địa chỉ: GET có cccd → 422, không tra
+    r = may_khach.get(f'/api/v1/dia-ban/{a.id}/kiem-trung', params={'ma': 'AB 111111', 'to_thua': '1/1'}, headers=xem)
+    assert r.status_code == 200 and [n['ma'] for n in r.json()['nhom']] == list(KT.NHOM)
+    for tham_so in ({'cccd': CCCD}, {'ma': 'AB 111111', 'cccd': CCCD}, {'cccd': ''}):
+        r = may_khach.get(f'/api/v1/dia-ban/{a.id}/kiem-trung', params=tham_so, headers=xem)
+        assert (r.status_code, r.json()['ma'], r.json().get('truong')) == (422, 'du_lieu_sai', 'cccd'), tham_so
+        assert CCCD not in r.text
+    assert may_khach.post(f'/api/v1/dia-ban/{b.id}/kiem-trung', json={'cccd': CCCD}, headers=xem).status_code == 403
+    assert may_khach.post(f'/api/v1/dia-ban/{a.id}/kiem-trung', json={'cccd': CCCD}).status_code == 401
 
 
 def test_theo_ma_gcn_moi_trang(phien, may_khach, vao, hai_dia_ban):
@@ -161,7 +170,9 @@ def test_cccd_khop_du_so_va_ghi_nhat_ky(phien, may_khach, vao, hai_dia_ban):
     _hoi(may_khach, h, a.id, ma='AB 111111')                           # hỏi theo mã / tờ–thửa không ghi dòng CCCD
     phien.expire_all()
     assert len(phien.scalars(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tim_cccd')).all()) == n_truoc + 1
-    r = may_khach.get(f'/api/v1/dia-ban/{a.id}/kiem-trung', params={'cccd': '123'}, headers=h)    # khóa sai: không ghi
+    r = may_khach.post(f'/api/v1/dia-ban/{a.id}/kiem-trung', json={'cccd': '123'}, headers=h)    # khóa sai: không ghi
+    assert r.status_code == 422
+    r = may_khach.get(f'/api/v1/dia-ban/{a.id}/kiem-trung', params={'cccd': CCCD}, headers=h)     # CCCD trong địa chỉ: từ chối, không ghi
     assert r.status_code == 422
     phien.expire_all()
     assert len(phien.scalars(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tim_cccd')).all()) == n_truoc + 1
@@ -212,7 +223,7 @@ def test_truy_van_qua_han_tra_503_qua_tai(phien, may_khach, vao, hai_dia_ban, mo
     h = vao('xem@gmail.com', quyen={a.id: 'xem'})
     monkeypatch.setattr(KT, 'HAN_TRUY_VAN', '200ms')
     monkeypatch.setitem(KT._HAM, 'ra_soat_ocr', lambda phien, *_: phien.execute(text('select pg_sleep(3)')) and {})
-    r = may_khach.get(f'/api/v1/dia-ban/{a.id}/kiem-trung', params={'cccd': CCCD}, headers=h)
+    r = may_khach.post(f'/api/v1/dia-ban/{a.id}/kiem-trung', json={'cccd': CCCD}, headers=h)
     assert (r.status_code, r.json()['ma'], r.headers.get('Retry-After')) == (503, 'qua_tai', '3')
     phien.expire_all()
     assert phien.scalars(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tim_cccd')).all() == []     # lượt không xong thì không ghi nhật ký
