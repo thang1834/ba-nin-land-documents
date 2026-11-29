@@ -58,7 +58,7 @@ from sqlalchemy.orm import Session
 from trung_tam import ban_do as BDT
 from trung_tam import bao_cao_drive as BCD
 from trung_tam import mo_hinh as M
-from trung_tam import nhat_ky
+from trung_tam import nhat_ky, viec
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
 from trung_tam import tep_dia_ban as TDB
@@ -71,6 +71,7 @@ from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 LOG = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/v1/dia-ban/{id_}/bao-cao-ngay')
 THU_MUC = 'bao_cao_ngay'                # trong cây tệp của địa bàn — như data/<địa bàn>/bao_cao_ngay/ trên máy
+LOAI_VIEC_SHEET = 'sheet_bcn'           # đưa file lên Google Sheet (viec.nen_qua_hang — hen_dong_bo / lam_dong_bo); mỗi địa bàn một việc mở
 KHOA_BAO_CAO_NGAY = 731_420_021         # khóa tư vấn (kèm id địa bàn): đọc – sửa – ghi file báo cáo của một địa bàn đi lần lượt
 MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 LOI_DOC = (ValueError, OSError, zipfile.BadZipFile, KeyError)
@@ -328,9 +329,70 @@ def _co_drive(app):
     return getattr(app.state, 'drive_kho', None) is not None and app.state.kho_tep is not None
 
 
-def _hen_dong_bo(nen, request, id_):
-    if _co_drive(request.app):
+def _hen_dong_bo(nen, request, id_, phien=None):
+    """File báo cáo vừa đổi: đưa bản mới lên Google Sheet sau khi trả lời (dong_bo_nen, BackgroundTasks). TRUNG_TAM_NEN_HANG_VIEC=1
+    (viec.nen_qua_hang): một việc trong hàng việc, xếp trong giao dịch `phien` của yêu cầu (hen_dong_bo)."""
+    if not _co_drive(request.app):
+        return
+    if phien is not None and viec.nen_qua_hang():
+        _khoa(phien, id_)                       # (đã giữ thì giữ thêm một tầng) — máy làm việc xong lượt cũ chờ giao dịch này (lam_dong_bo)
+        hen_dong_bo(phien, id_)
+    else:
         nen.add_task(dong_bo_nen, request.app, id_)
+
+
+def hen_dong_bo(phien, id_):
+    """Xếp việc LOAI_VIEC_SHEET của địa bàn (khoa_trung sheet_bcn:<id>): đã có việc mở thì thôi — việc đang chờ đưa bản mới nhất lúc
+    được nhận; việc đang làm thấy file đổi lúc xong thì tự xếp thêm một lượt (lam_dong_bo)."""
+    try:
+        viec.tao(phien, None, id_, LOAI_VIEC_SHEET, khoa_trung=f'{LOAI_VIEC_SHEET}:{id_}')
+    except LoiApi as e:
+        if e.ma != DA_CO:
+            raise
+
+
+def _sha_bcn(phien, id_):
+    dong = TDB.mot(phien, id_, f'{THU_MUC}/{_loi()[0].BAO_CAO_NGAY_FILE}')
+    return dong[1] if dong is not None else None
+
+
+def _drive_lam():
+    """drive_kho của máy làm việc (như app.state.drive_kho của API): token Drive của cấu hình máy chủ; chưa đặt → None."""
+    from trung_tam import kho_drive
+    from trung_tam.cau_hinh import CauHinh
+    token = CauHinh.tu_moi_truong().kho_drive_token
+    return kho_drive.tao_drive(token) if token else None
+
+
+def lam_dong_bo(nha_may, kho, viec_id, lan_nhan):
+    """Làm việc LOAI_VIEC_SHEET đã nhận (máy làm việc của máy chủ, làn ngắn): dong_bo_nen như BackgroundTasks cũ (lỗi Drive chỉ ghi log —
+    lượt sau hay nút Mở trên Google Sheets đưa lại), rồi XÓA việc khỏi bảng; file đổi trong lúc đưa → xếp lượt mới. Giao dịch cuối lấy
+    khóa file của địa bàn (_khoa) TRƯỚC khi xóa việc và đọc lại sha256: yêu cầu đang ghi file (giữ _khoa, đã thấy việc này còn mở nên
+    không xếp) commit xong thì mới đọc — không bỏ sót bản của nó. Hỏng bất ngờ → báo lỗi, còn lượt thì về hàng. → 'xong' | 'loi'."""
+    from types import SimpleNamespace
+    try:
+        with nha_may() as p:
+            v = p.get(M.Viec, viec_id)
+            id_ = v.dia_ban_id if v is not None else None
+            sha = _sha_bcn(p, id_) if id_ is not None else None
+        app = SimpleNamespace(state=SimpleNamespace(engine=nha_may.kw['bind'], nha_may_phien=nha_may, kho_tep=kho,
+                                                    drive_kho=_drive_lam()))
+        if id_ is not None and _co_drive(app):
+            dong_bo_nen(app, id_)
+    except Exception:                           # noqa: BLE001 — lỗi không lường (CSDL, cấu hình…): việc không được treo ở "đang làm"
+        LOG.exception('lỗi khi đưa Báo cáo ngày lên Google Sheet, việc %s', viec_id)
+        with nha_may.begin() as p:
+            viec.bao_loi(p, None, viec_id, lan_nhan, 'Máy chủ gặp lỗi khi đưa Báo cáo ngày lên Google Sheet — báo quản trị viên.',
+                         thu_lai=True)
+        return 'loi'
+    with nha_may.begin() as p:
+        if id_ is not None:
+            _khoa(p, id_)
+        p.delete(viec.xong(p, None, viec_id, lan_nhan))
+        p.flush()
+        if id_ is not None and _co_drive(app) and _sha_bcn(p, id_) != sha:
+            hen_dong_bo(p, id_)
+    return 'xong'
 
 
 def dong_bo_nen(app, id_):
@@ -448,7 +510,7 @@ def tao_file(id_: int, request: Request, nen: BackgroundTasks, ai: NguoiHienTai 
         raise LoiApi(422, 'chua_co_thon', f'Chưa có {_thon(ng)} nào — {ng.cfg.cau_khai_dia_ban("thon", ng.cap_xa())} rồi mở lại trang.')
     ng.tao_bao_cao(thon)
     nhat_ky.ghi(phien, ai, 'them', 'bao_cao_ngay', id_, sau={'thon': thon}, dia_ban_id=id_)
-    _hen_dong_bo(nen, request, id_)
+    _hen_dong_bo(nen, request, id_, phien)
     return {'thon': thon, 'cau': f'Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: {len(thon)} {_thon(ng)} ({", ".join(thon)}). Bấm '
                                   '**▶ Cập nhật hôm nay** để ghi số liệu.'}
 
@@ -484,7 +546,7 @@ def nhap_tay(id_: int, than: NhapTay, request: Request, nen: BackgroundTasks, ai
     _sua_file(request, phien, ai, id_, lambda ng, wb: ng.BCN.ghi_nhap_tay(wb, than.thon, (than.phan_khai_2026, than.phan_khai_2027),
                                                                          ban_giao, TDR._hom_nay().date()))
     nhat_ky.ghi(phien, ai, 'sua', 'bao_cao_ngay', id_, sau=than.model_dump(), dia_ban_id=id_)
-    _hen_dong_bo(nen, request, id_)
+    _hen_dong_bo(nen, request, id_, phien)
     return {'cau': f'Đã lưu số nhập tay của {than.thon}.'}
 
 
@@ -493,7 +555,7 @@ def ky_theo_doi(id_: int, than: Ky, request: Request, nen: BackgroundTasks, ai: 
     """Lưu dòng "Kỳ theo dõi: …" (ô A2 của sheet TỔNG HỢP)."""
     _sua_file(request, phien, ai, id_, lambda ng, wb: ng.BCN.ghi_ky(wb, than.ky))
     nhat_ky.ghi(phien, ai, 'sua', 'bao_cao_ngay', id_, sau={'ky': than.ky}, dia_ban_id=id_)
-    _hen_dong_bo(nen, request, id_)
+    _hen_dong_bo(nen, request, id_, phien)
     return {'cau': 'Đã lưu kỳ theo dõi.'}
 
 
@@ -515,7 +577,7 @@ def cap_nhat(id_: int, request: Request, nen: BackgroundTasks, ai: NguoiHienTai 
         cau = (cau or 'Không cập nhật được báo cáo').removesuffix(' rồi chạy lại').replace(' trong thon.json', '')   # câu viết cho dòng lệnh
         raise LoiApi(422, 'khong_cap_nhat_duoc', cau + '.')
     nhat_ky.ghi(phien, ai, 'sua', 'bao_cao_ngay', id_, sau={'cap_nhat': kq['ngay'], 'thon': sorted(kq['tdp'])}, dia_ban_id=id_)
-    _hen_dong_bo(nen, request, id_)
+    _hen_dong_bo(nen, request, id_, phien)
     return {'cau': f'Đã cập nhật báo cáo: {len(kq["tdp"])} {_thon(ng)} có số liệu.', 'ma': ma, 'so_thon': len(kq['tdp']),
             'bo_qua': kq['bo_qua'], 'canh_bao': kq['canh_bao']}
 
