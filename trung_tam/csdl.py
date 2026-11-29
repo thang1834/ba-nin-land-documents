@@ -46,6 +46,7 @@ class Cong:
         self.so_cho, self.cho_giay = so_cho, cho_giay
         self._khoa, self._dang, self._hang = threading.Lock(), 0, deque()
         self._tu_choi, self._bao_luc = 0, float('-inf')
+        self.tong_tu_choi = 0                           # từ lúc khởi động — số đo (routers/so_do.py)
 
     async def vao(self, tuyen='?'):
         """Lấy một chỗ → hàm trả chỗ (gọi lại lần nữa không làm gì). Hết `cho_giay` giây chưa tới lượt → LoiApi 503 `qua_tai` (`tuyen` chỉ
@@ -78,6 +79,7 @@ class Cong:
     def _bao(self, tuyen):
         with self._khoa:
             self._tu_choi += 1
+            self.tong_tu_choi += 1
             luc = time.monotonic()
             if luc - self._bao_luc < BAO_CACH_GIAY:
                 return
@@ -85,6 +87,11 @@ class Cong:
             dang, cho = self._dang, len(self._hang)
         LOG.warning('cổng phiên CSDL đầy · %s chờ quá %g giây → 503 · đang giữ %d / %d chỗ, đang chờ %d · %d lượt bị từ chối từ dòng trước',
                     tuyen, self.cho_giay, dang, self.so_cho, cho, so)
+
+    def trang_thai(self):
+        """{so_cho, dang_giu, dang_cho, tu_choi} — số đo (routers/so_do.py); tu_choi: số 503 từ lúc khởi động."""
+        with self._khoa:
+            return {'so_cho': self.so_cho, 'dang_giu': self._dang, 'dang_cho': len(self._hang), 'tu_choi': self.tong_tu_choi}
 
     def _ra(self):
         with self._khoa:
