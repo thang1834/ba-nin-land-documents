@@ -26,6 +26,8 @@ getrandom = "0.4"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # RSA kiểm chữ ký ID token Google (crate `google`); cùng bản rustls-graviola dùng
 graviola = "0.4"
+# HKDF-SHA256 (RustCrypto, thuần Rust; sqlx đã kéo cùng bản) — khóa từng tệp của bản dump CSDL mã hóa (crate `van_hanh`, PC-2)
+hkdf = "0.13"
 http-body = "1"
 # Date của HTTP (Last-Modified như email.utils.formatdate) — cửa máy chủ phát tệp
 httpdate = "1"
