@@ -205,7 +205,7 @@ python trung_tam/trien_khai/phat_hanh_goi.py <người>@<máy> <gói .zip> --kho
 Người dùng chốt 16/11/2026 (sáng): quản trị người dùng của máy chủ trung tâm làm trong app, thay lệnh `banin-quan-tri` trên máy chủ ([quan-tri-may-chu.md](quan-tri-may-chu.md) mục 2) — app 0.4.0 làm thành thẻ Quản trị của cửa sổ vỏ. Chiều cùng ngày: "ở ngoài chỉ đăng nhập thôi vào giao diện chính có page của quản trị" → từ app 0.5.0 phần này là nhóm **Máy chủ trung tâm** ở thanh bên trang **Quản trị** của giao diện (`/quan_tri/tt_nguoi_dung` …).
 
 **Ai thấy, ở đâu** (người dùng chọn 16/11/2026 "Có, kèm (b)", rồi: "Đăng nhập tài khoản admin thì hiển thị phần admin"):
-- Ba mục **Người dùng**, **Thiết bị**, **Nhật ký** ở thanh bên trang Quản trị của bản web (`/lam-viec/quan_tri/tt_nguoi_dung` …); trang Quản trị chỉ hiện **khi Gmail đang đăng nhập là quản trị viên** của máy chủ trung tâm (`GET /api/v1/toi`, vai `admin` — `ui/web/src/api/quan-tri-goi.ts`). Trước 24/11/2026 nhóm này còn ở giao diện 8501 (bản chạy mã nguồn và gói gửi người dùng) — gỡ cùng 8501.
+- Bốn mục **Người dùng**, **Thiết bị**, **Nhật ký**, **Hạn lưu** ở thanh bên trang Quản trị của bản web (`/lam-viec/quan_tri/tt_nguoi_dung` …); trang Quản trị chỉ hiện **khi Gmail đang đăng nhập là quản trị viên** của máy chủ trung tâm (`GET /api/v1/toi`, vai `admin` — `ui/web/src/api/quan-tri-goi.ts`). Trước 24/11/2026 nhóm này còn ở giao diện 8501 (bản chạy mã nguồn và gói gửi người dùng) — gỡ cùng 8501.
 - Máy chủ vẫn tự kiểm vai quản trị ở từng tuyến — nhân viên gọi thẳng cũng nhận 403.
 
 | Mục | Làm được |

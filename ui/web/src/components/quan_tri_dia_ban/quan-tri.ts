@@ -10,7 +10,7 @@ export interface DiaBan {
   quy_doi_to: boolean; dia_chi_2_cap: boolean; xa_cu: string[]; tren_may: boolean
 }
 
-export type MaMucTrungTam = 'tt_nguoi_dung' | 'tt_thiet_bi' | 'tt_nhat_ky'
+export type MaMucTrungTam = 'tt_nguoi_dung' | 'tt_thiet_bi' | 'tt_nhat_ky' | 'tt_han_luu'
 export type MaMuc = 'tong_quan' | 'tinh' | 'xa' | 'thon' | 'bo_ban_do' | 'to' | MaMucTrungTam
 
 export interface Muc { ma: MaMuc; nhan: string; nhom: string; bieu_tuong: string }
@@ -28,6 +28,8 @@ export const MUC: Muc[] = [
   { ma: 'tt_nguoi_dung', nhan: 'Người dùng', nhom: 'Máy chủ trung tâm', bieu_tuong: 'admin_panel_settings' },
   { ma: 'tt_thiet_bi', nhan: 'Thiết bị', nhom: 'Máy chủ trung tâm', bieu_tuong: 'smartphone' },
   { ma: 'tt_nhat_ky', nhan: 'Nhật ký', nhom: 'Máy chủ trung tâm', bieu_tuong: 'schedule' },
+  // Hạn lưu (BM-13, 29/11/2026): Xóa theo hồ sơ, Xóa ảnh hồ sơ đã bàn giao quá 12 tháng — địa bàn đang làm
+  { ma: 'tt_han_luu', nhan: 'Hạn lưu', nhom: 'Máy chủ trung tâm', bieu_tuong: 'delete' },
 ]
 
 /** Phần mục của đường dẫn (/quan_tri/<mục>; tham số `muc` của đường dẫn cũ /quan_tri?muc=<mục>) → mã mục (lạ / thiếu → Tổng quan). */
