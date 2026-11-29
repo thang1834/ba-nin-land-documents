@@ -16,6 +16,7 @@
 // (`idHoSo`) giữ nguyên ảnh như cùng dòng; sang hồ sơ khác vẫn về trang đầu cùng loại giấy. Dòng đổi trước, danh sách trang + vị trí ô của
 // dòng đó về sau: trong lúc chờ ảnh đứng yên, ô bấm lúc đó (bấm ô của dòng KHÁC trong lưới) nhớ lại, trang về mới tới ô.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { hienPhim, PHIM_KHUNG_ANH } from '../../api/bang-phim'
 import { thongBao } from '../../api/thong-bao'
 
 /** Mục bảng Văn bản (core/loc_thong_tin.loc): ['o', cột, nhãn, giá trị, sao (1 = đọc lại dòng viết tay, 2 = câu biến động)] ·
@@ -345,14 +346,14 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
                    @click="sangLoai(x.k)">{{ TEN[x.k] ?? x.k.toUpperCase() }} · {{ x.n }} trang</UButton>
         </UTooltip>
       </span>
-      <UTooltip text="Trang trước" :kbds="['←']" v-bind="GOI_Y">
+      <UTooltip text="Trang trước" :kbds="PHIM_KHUNG_ANH.lat.slice(0, 1)" v-bind="GOI_Y">
         <UButton size="xs" color="neutral" variant="solid" aria-label="Trang trước" @click="bam('prev')">◀</UButton>
       </UTooltip>
       <span class="nhan" :class="{ gt: trangHien?.kind === 'gt' }">{{ trangHien?.label }}</span>
-      <UTooltip text="Trang sau" :kbds="['→']" v-bind="GOI_Y">
+      <UTooltip text="Trang sau" :kbds="PHIM_KHUNG_ANH.lat.slice(1)" v-bind="GOI_Y">
         <UButton size="xs" color="neutral" variant="solid" aria-label="Trang sau" @click="bam('next')">▶</UButton>
       </UTooltip>
-      <UTooltip v-if="kieuXoay !== 'tat'" text="Xoay 90°" :kbds="['R']" v-bind="GOI_Y">
+      <UTooltip v-if="kieuXoay !== 'tat'" text="Xoay 90°" :kbds="hienPhim(PHIM_KHUNG_ANH.xoay)" v-bind="GOI_Y">
         <UButton size="xs" color="neutral" variant="solid" aria-label="Xoay 90°" @click="bam('rot')">⟳</UButton>
       </UTooltip>
       <UTooltip v-if="coVanBan" :text="theoO ? 'Theo ô: đang bật — bấm một ô thì ảnh tới chỗ ghi ô đó. Bấm để tắt.' : 'Theo ô: đang tắt — bấm để bật'"
@@ -360,10 +361,10 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
         <UButton :class="{ on: theoO }" size="xs" color="neutral" variant="solid" :aria-label="theoO ? 'Theo ô: đang bật' : 'Theo ô: đang tắt'"
                  @click="bam('theo')">📍</UButton>
       </UTooltip>
-      <UTooltip v-if="coVanBan" text="Văn bản OCR" :kbds="['T']" v-bind="GOI_Y">
+      <UTooltip v-if="coVanBan" text="Văn bản OCR" :kbds="hienPhim(PHIM_KHUNG_ANH.van_ban)" v-bind="GOI_Y">
         <UButton size="xs" color="neutral" variant="solid" @click="bam('txt')">Văn bản</UButton>
       </UTooltip>
-      <UTooltip v-if="toanManDuoc" text="Toàn màn hình" :kbds="['F']" v-bind="GOI_Y">
+      <UTooltip v-if="toanManDuoc" text="Toàn màn hình" :kbds="hienPhim(PHIM_KHUNG_ANH.toan_man)" v-bind="GOI_Y">
         <UButton size="xs" color="neutral" variant="solid" aria-label="Toàn màn hình" @click="bam('fs')">⛶</UButton>
       </UTooltip>
     </div>
