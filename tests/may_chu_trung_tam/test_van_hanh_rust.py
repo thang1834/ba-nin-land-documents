@@ -94,6 +94,55 @@ def _ten_trong_goi(b):
         return sorted((m.name, m.type.decode(), m.size) for m in t.getmembers())
 
 
+# PC-2: bản dump CSDL + gói cấu hình mã hóa (muối ngẫu nhiên mỗi tệp → byte hai bản khác nhau). Cả hai bản dùng chung KHOA_THU; test
+# tự mã hóa / giải mã theo dạng tệp ghi ở van_hanh.py (không gọi hàm của nó — bản Rust phải ra đúng dạng đó), so bản rõ.
+KHOA_THU = bytes(range(32))
+DAU_MA_HOA = b'banin-sao-luu/1\n'
+
+
+def _van_tay(khoa):
+    return hashlib.sha256(b'banin-sao-luu/van-tay\n' + khoa).digest()[:8]
+
+
+def _aead(khoa, muoi):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    return ChaCha20Poly1305(HKDF(hashes.SHA256(), 32, muoi, b'banin-sao-luu/1 khoa tep').derive(khoa))
+
+
+def ma_hoa_thu(noi, khoa=KHOA_THU):
+    dau = DAU_MA_HOA + _van_tay(khoa) + os.urandom(16)
+    a, khuc = _aead(khoa, dau[24:]), [noi[i:i + (1 << 16)] for i in range(0, len(noi), 1 << 16)] or [b'']
+    return dau + b''.join(a.encrypt(i.to_bytes(11, 'big') + bytes([i == len(khuc) - 1]), k, dau) for i, k in enumerate(khuc))
+
+
+def giai_ma_thu(b, khoa=KHOA_THU):
+    dau, than = b[:40], b[40:]
+    assert dau.startswith(DAU_MA_HOA) and dau[16:24] == _van_tay(khoa)
+    a, n = _aead(khoa, dau[24:]), (1 << 16) + 16
+    khuc = [than[i:i + n] for i in range(0, len(than), n)]
+    return b''.join(a.decrypt(i.to_bytes(11, 'big') + bytes([i == len(khuc) - 1]), k, dau) for i, k in enumerate(khuc))
+
+
+def _giai_ma_duoc(b):
+    from cryptography.exceptions import InvalidTag
+    try:
+        return b.startswith(DAU_MA_HOA) and giai_ma_thu(b) is not None
+    except (InvalidTag, AssertionError):
+        return False
+
+
+def _noi_dung(ten, b):
+    """Nội dung tải lên / ghi đĩa đem so: bản mã hóa → giải mã bằng KHOA_THU (đánh dấu 'enc'); gói .tar.gz → danh sách tệp trong gói
+    (tarfile của Python và bản Rust ra byte khác); còn lại sha256."""
+    enc = b.startswith(DAU_MA_HOA)
+    if enc:
+        b, ten = giai_ma_thu(b), ten.removesuffix('.enc')
+    nd = _ten_trong_goi(b) if ten.endswith('.tar.gz') else hashlib.sha256(b).hexdigest()
+    return ['enc', nd] if enc else nd
+
+
 def may_chu(dr):
     class Xu(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -191,9 +240,7 @@ def may_chu(dr):
                 phan = tin.get_payload()
                 meta = json.loads(phan[0].get_payload(decode=True))
                 noi = phan[1].get_payload(decode=True)
-                # gói cấu hình: tarfile của Python và bản Rust ra byte khác → so danh sách tệp trong gói
-                self.ghi(duong=duong, q=q, json=meta, mime=phan[1].get_content_type(),
-                         sha=_ten_trong_goi(noi) if meta['name'].endswith('.tar.gz') else hashlib.sha256(noi).hexdigest())
+                self.ghi(duong=duong, q=q, json=meta, mime=phan[1].get_content_type(), sha=_noi_dung(meta['name'], noi))
                 return self.gui(200, self.tao_tep(meta, noi))
             if duong == '/upload/drive/v3/files' and q.get('uploadType') == 'resumable' and method == 'POST':
                 meta = json.loads(b)
@@ -206,9 +253,11 @@ def may_chu(dr):
             if duong == '/upload/drive/v3/files' and method == 'PUT':
                 p = dr.phien_tai[q['upload_id']]
                 cr = self.headers.get('Content-Range')
-                self.ghi(duong=duong, q={'uploadType': 'resumable'}, range=cr, sha=hashlib.sha256(b).hexdigest())
                 p['b'] += b
                 tong = int(cr.rsplit('/', 1)[1])
+                # bản mã hóa: byte từng khối khác nhau giữa hai bản → so bản rõ của cả tệp ở khối cuối
+                self.ghi(duong=duong, q={'uploadType': 'resumable'}, range=cr,
+                         sha=_noi_dung(p['meta']['name'], p['b']) if len(p['b']) >= tong else None)
                 if len(p['b']) >= tong:
                     return self.gui(200, self.tao_tep(p['meta'], p['b']))
                 return self.gui(308, b'', 'text/plain', them=[('Range', f'bytes=0-{len(p["b"]) - 1}')])
@@ -277,10 +326,13 @@ def token(goc, tuoi_ngay=0):
         time.time() - tuoi_ngay * 86400)
 
 
-def env_vh(goc, port, **them):
+def env_vh(goc, port, khoa=KHOA_THU, **them):
+    """van_hanh.env + tệp khóa mã hóa bản sao lưu (khoa=None: chưa có khóa)."""
     d = {'TEN_MIEN': '', 'NTFY_URL': f'http://127.0.0.1:{port}/ntfy/banin-thu', 'HC_URL': f'http://127.0.0.1:{port}/hc',
          'SAO_LUU_GIU': '30', **them}
     ghi(goc / 'etc' / 'banin' / 'van_hanh.env', ''.join(f'{k}={v}\n' for k, v in d.items()))
+    if khoa is not None:
+        ghi(goc / 'etc' / 'banin' / 'sao_luu_khoa', f'banin-sao-luu-1:{khoa.hex()}\n')
 
 
 def drive_he_thong(dr, kho=True):
@@ -355,6 +407,9 @@ def _cay(goc):
         if r.startswith(('bin/', 'nhat_ky', 'kich_ban', 'thu.json')):
             continue
         b = p.read_bytes()
+        if b.startswith(DAU_MA_HOA):
+            ra[r] = _noi_dung(r, b)
+            continue
         if r.endswith('.tar.gz'):
             import tarfile
             with tarfile.open(p) as t:
@@ -434,7 +489,13 @@ def hai_ban(nhi_phan, tmp_path, dung, args, lenh=None, cfg=None, may=None):
             drv = []
             for f in dr.tep.values():
                 ten = _chuan(f['name'], goc, [port])
-                nd = 'goi' if ten.startswith('he_thong-<NHAN>') else hashlib.sha256(f['noi_dung']).hexdigest()[:12]
+                b = f['noi_dung']
+                if ten.startswith('he_thong-<NHAN>'):
+                    nd = 'goi'
+                elif _giai_ma_duoc(b):
+                    nd = 'enc:' + hashlib.sha256(giai_ma_thu(b)).hexdigest()[:12]
+                else:                       # bản thô, hay bản mã hóa test cố ý làm hỏng (byte như nhau ở hai bản)
+                    nd = hashlib.sha256(b).hexdigest()[:12]
                 drv.append(json.dumps([ten, [_chuan(dr.ten_id(x), goc, [port]) for x in f['parents']], f['trashed'], nd],
                                       ensure_ascii=False))
             kq[ban]['drive'] = sorted(drv)
@@ -489,7 +550,19 @@ def test_sao_luu_noi_tiep_kho_tep_bo_ban_cu(nhi_phan, tmp_path):
                      {'pg_dump': [{'ra_byte': 6 * 1024 * 1024 + 123}]})
     assert py['ma'] == 0 and any('"bo_vao_thung_rac"' in x for x in py['ra']), py['stderr']
     assert any('resumable' in x for x in py['http'])
+    # tải kho tệp song song: mỗi luồng một phiên HTTP, tự lấy token — số luồng thật sự nhận việc (4 tệp, 6 luồng) tùy lịch chạy
+    # của máy ở cả hai bản, nên số dòng /token lệch ngẫu nhiên; so tập dòng /token, các yêu cầu khác so đủ
+    for ban in (py, rs):
+        tk = [x for x in ban['http'] if '"duong": "/token"' in x]
+        ban['http'] = sorted(set(tk)) + [x for x in ban['http'] if x not in tk]
     so(py, rs)
+    # PC-2: chỉ bản mã hóa lên Drive (bản dump lớn đi đường nối tiếp, gói cấu hình multipart), gói không mang tệp khóa
+    http = [json.loads(x) for x in py['http'] if '/upload/' in x]
+    ten = [h['json']['name'] for h in http if 'json' in h]
+    assert {'banin-<NHAN>.dump.enc', 'he_thong-<NHAN>.tar.gz.enc'} <= set(ten) and not any(t.endswith(('.dump', '.tar.gz')) for t in ten)
+    goi = next(h['sha'] for h in http if h.get('json', {}).get('name', '').startswith('he_thong-'))
+    assert goi[0] == 'enc' and 'etc/banin/trung_tam.env' in [m[0] for m in goi[1]] and not any('khoa' in m[0] for m in goi[1])
+    assert [h['sha'][0] for h in http if h['method'] == 'PUT' and h['sha']] == ['enc']
 
 
 def test_sao_luu_drive_trong_tao_thu_muc(nhi_phan, tmp_path):
@@ -561,6 +634,52 @@ def test_khoi_phuc_ban_moi_nhat_qua_nho_bat_chon_ro(nhi_phan, tmp_path, args):
     py, rs = hai_ban(nhi_phan, tmp_path / 'ro', dung, [*args[:3], '--ban', 'banin-2026-10-06_0205.dump'],
                      {'psql': PSQL_KHOI_PHUC, 'pg_restore': [{'doc_vao': True}]})
     assert py['ma'] == 0 and 'Đã khôi phục banin-2026-10-06_0205.dump' in py['ra'][-1], py['stderr']
+    so(py, rs)
+
+
+BAN_RO = b'PGDMP ban moi ' * 9000                  # > 1 khúc 64 KiB
+
+
+@pytest.mark.parametrize('kieu', ['dung', 'thu', 'sai_khoa', 'thieu_khoa', 'tep_sua', 'duoi_enc_ban_tho'])
+def test_khoi_phuc_ban_ma_hoa(nhi_phan, tmp_path, kieu):
+    """PC-2: bản mới nhất trên Drive là bản mã hóa (.dump.enc) → hai bản giải mã bằng khóa của máy rồi mới pg_restore (stdin = đúng
+    bản rõ); sai khóa / thiếu khóa / tệp bị sửa / tên .enc mà không phải bản mã hóa → dừng cùng câu, không pg_restore."""
+    ma = ma_hoa_thu(BAN_RO)
+    if kieu == 'tep_sua':
+        ma = ma[:-1] + bytes([ma[-1] ^ 1])
+    if kieu == 'duoi_enc_ban_tho':
+        ma = BAN_RO
+
+    def dung(goc, dr, port):
+        env_vh(goc, port, khoa=None if kieu == 'thieu_khoa' else bytes(32) if kieu == 'sai_khoa' else KHOA_THU)
+        token(goc)
+        _, csdl, _ = drive_he_thong(dr)
+        ban_cu(dr, csdl)
+        dr.them('banin-2026-10-06_0205.dump.enc', csdl, ma, thuoc_tinh={'loai': 'csdl'})
+    args = ['khoi-phuc', '--thu', '--mau', '0'] if kieu == 'thu' else ['khoi-phuc', '--csdl', 'moi']
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, args, {'psql': PSQL_KHOI_PHUC, 'pg_restore': [{'doc_vao': True}]})
+    so(py, rs)
+    phuc = [x for x in py['goi'] if 'pg_restore' in x and '"lenh": "pg_restore"' in x]
+    mong = {'sai_khoa': 'banin-2026-10-06_0205.dump.enc: mã hóa bằng khóa dấu vân tay',
+            'thieu_khoa': 'Chưa có khóa mã hóa bản sao lưu <GOC>/etc/banin/sao_luu_khoa',
+            'tep_sua': 'banin-2026-10-06_0205.dump.enc: bản mã hóa hỏng hoặc bị sửa (khúc 1)',
+            'duoi_enc_ban_tho': 'banin-2026-10-06_0205.dump.enc: không phải bản mã hóa'}
+    if kieu in ('dung', 'thu'):
+        assert (kieu == 'thu' or py['ma'] == 0) and len(phuc) == 1, py['stderr']
+        assert json.loads(phuc[0])['vao'] == hashlib.sha256(BAN_RO).hexdigest()
+    else:
+        assert py['ma'] == 1 and py['loi'].startswith(mong[kieu]) and not phuc, (py['loi'], py['goi'])
+    assert not any(k.endswith('.ro') for k in py['cay'])                      # bản giải mã nằm trong thư mục tạm, đã xóa
+
+
+def test_sao_luu_thieu_khoa_dung_truoc_khi_dump_va_goi_drive(nhi_phan, tmp_path):
+    """PC-2: chưa có tệp khóa → hai bản dừng trước pg_dump / Drive (không bao giờ tải bản thô lên), ghi loi_cuoi, báo ntfy."""
+    def dung(goc, dr, port):
+        env_vh(goc, port, khoa=None)
+        token(goc)
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['sao-luu'], {'pg_dump': [{'ra_byte': 2000}]})
+    assert py['ma'] == 1 and py['loi'].startswith('Chưa có khóa mã hóa bản sao lưu'), py['stderr']
+    assert not py['goi'] and all('/ntfy' in x for x in py['http']) and py['http'], (py['goi'], py['http'])
     so(py, rs)
 
 
@@ -983,10 +1102,11 @@ def test_sao_luu_bo_ban_cu_vao_thung_rac_ban_trung_ten(nhi_phan, tmp_path):
 
 
 @pytest.mark.parametrize('args', [['khoi-phuc'], ['sao-luu', '--gi', '3'], ['rust', 'bat', 'khong-co'], ['-h'], ['rust'],
-                                  ['ban-sao', 'liet-ke'], ['ban-sao', 'tai'], ['khoi-phuc', '--csdl', 'moi', '--nguon', '/x']])
+                                  ['ban-sao', 'liet-ke'], ['ban-sao', 'tai'], ['khoi-phuc', '--csdl', 'moi', '--nguon', '/x'],
+                                  ['khoa', 'tao'], ['khoa', 'van-tay'], ['khoa', 'giai-ma', 'a.enc', 'b']])
 def test_dong_lenh_la_thi_nhuong_python(nhi_phan, tmp_path, args):
     """Dạng argparse tự xử (lỗi, trợ giúp, viết tắt): bản Rust thoát 75, vỏ chạy bản Python. Bản sao máy quản trị (`ban-sao`,
-    `khoi-phuc --nguon` — KT-7) chỉ có bản Python: cũng nhường."""
+    `khoi-phuc --nguon` — KT-7) và lệnh `khoa` (PC-2) chỉ có bản Python: cũng nhường."""
     r = subprocess.run([str(nhi_phan[0]), *args], capture_output=True, timeout=30)
     assert r.returncode == 75 and not r.stdout
 
