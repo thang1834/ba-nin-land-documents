@@ -1,14 +1,16 @@
-// Kiểm trùng xuyên trang lúc nhập (29/11/2026 — docs/ke-hoach-cai-thien.md CN-5; máy chủ: GET /api/v1/dia-ban/{id}/kiem-trung,
-// trung_tam/kiem_trung.py). Ô mã GCN / tờ–thửa / số CCCD đổi → giãn gõ GIAN_KIEM_MS rồi hỏi máy chủ nơi khác đã có ĐÚNG khóa đó (Tiếp nhận,
-// Nhập đơn, Rà soát OCR, Sổ theo dõi, Đã làm); lượt mới hủy lượt cũ, không tự thử lại. Chưa đủ dạng (mã dưới 5 chữ số, tờ / thửa thiếu,
-// CCCD không đủ 9 / 12 số) thì không hỏi. Chỉ cảnh báo, không chặn lưu; lỗi mạng / quá tải → im lặng (không có cảnh báo). Mở bản kia theo
-// cách của tìm toàn cục (queryMo của tim-toan-cuc.ts).
+// Kiểm trùng xuyên trang lúc nhập (29/11/2026 — docs/ke-hoach-cai-thien.md CN-5; máy chủ: POST /api/v1/dia-ban/{id}/kiem-trung thân JSON
+// — số CCCD không nằm trong địa chỉ; trung_tam/kiem_trung.py). Ô mã GCN / tờ–thửa / số CCCD đổi → giãn gõ GIAN_KIEM_MS rồi hỏi máy chủ nơi
+// khác đã có ĐÚNG khóa đó (Tiếp nhận, Nhập đơn, Rà soát OCR, Sổ theo dõi, Đã làm); lượt mới hủy lượt cũ, không tự thử lại. Chưa đủ dạng
+// (mã dưới 5 chữ số, tờ / thửa thiếu, CCCD không đủ 9 / 12 số) thì không hỏi; khóa có thể còn đang gõ dở (CCCD 9 số — tiền tố của số 12
+// chữ số; tờ hay thửa một chữ số) thì giãn GIAN_DAI_MS. Chỉ cảnh báo, không chặn lưu; lỗi mạng / quá tải → im lặng (không có cảnh báo).
+// Mở bản kia theo cách của tìm toàn cục (queryMo của tim-toan-cuc.ts).
 import { reactive } from 'vue'
 import type { LocationQueryRaw } from 'vue-router'
 import type { Trang } from '../../api/trang-thai'
 import { type MucTimTt, queryMo } from './tim-toan-cuc'
 
-export const GIAN_KIEM_MS = 400
+export const GIAN_KIEM_MS = 600
+export const GIAN_DAI_MS = 1500
 
 /** Giá trị các ô của trang; ô nào không có thì để trống. */
 export interface OKiem { ma?: string; to?: string; thua?: string; cccd?: string; boQuaDon?: string | number | null; boQuaTn?: number | null }
@@ -58,10 +60,15 @@ export function nhomCanhBao(kq: KetQuaKiem | null, dsTrang: Trang[]): NhomCanhBa
 
 /** Nhãn nút cảnh báo: một nơi → tên nơi đó; nhiều nơi → số nơi. */
 export const nhanCanhBao = (ds: NhomCanhBao[]) => (ds.length === 1 ? `Đã có ở ${ds[0]!.tieuDe}` : `Đã có ở ${ds.length} nơi khác`)
+/** aria-label của nút: đọc rõ là cảnh báo trùng và số bản sẽ thấy khi bấm. */
+export const ariaCanhBao = (ds: NhomCanhBao[]) => `Cảnh báo trùng — ${nhanCanhBao(ds).toLowerCase()}, bấm xem ${ds.reduce((s, n) => s + n.ds.length, 0)} bản`
+
+/** Khóa có thể là phần đầu của khóa đang gõ (CCCD 9 số trước khi đủ 12; tờ hay thửa một chữ số) → chờ lâu hơn mới hỏi. */
+export const coTheGoDo = (t: ThamKiem) => t.cccd?.length === 9 || (t.to_thua ?? '').split('/').some(x => /^\d[a-z]?$/i.test(x))
 
 /** Bộ kiểm của một chỗ nhập: dat(địa bàn, ô) mỗi lần ô đổi; dung() khi rời trang. Tham số không đổi → không hỏi lại; đổi → bỏ cảnh báo
- *  cũ ngay (khỏi báo nhầm cho giá trị mới), hỏi sau GIAN_KIEM_MS. */
-export function taoBoKiem(goi: GoiKiem, cho = GIAN_KIEM_MS) {
+ *  cũ ngay (khỏi báo nhầm cho giá trị mới), hỏi sau GIAN_KIEM_MS (khóa có thể đang gõ dở: GIAN_DAI_MS). */
+export function taoBoKiem(goi: GoiKiem, cho = GIAN_KIEM_MS, choDai = GIAN_DAI_MS) {
   const tt = reactive({ ketQua: null as KetQuaKiem | null })
   let hen: ReturnType<typeof setTimeout> | undefined
   let luot: AbortController | null = null
@@ -83,7 +90,7 @@ export function taoBoKiem(goi: GoiKiem, cho = GIAN_KIEM_MS) {
     hen = setTimeout(() => {
       const l = luot = new AbortController()
       goi(diaBanId!, tham, l.signal).then(kq => { if (!l.signal.aborted) tt.ketQua = kq }, () => { /* việc phụ: lỗi thì thôi, không báo */ })
-    }, cho)
+    }, coTheGoDo(tham) ? choDai : cho)
   }
   return { tt, dat, dung }
 }
