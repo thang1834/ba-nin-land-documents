@@ -1,4 +1,4 @@
-"""Kiểm trùng xuyên trang (28/11/2026 — docs/ke-hoach-cai-thien.md CN-5): GET /api/v1/dia-ban/{id}/kiem-trung?ma=&to_thua=&cccd= (routers/kiem_trung.py).
+"""Kiểm trùng xuyên trang (28/11/2026 — docs/ke-hoach-cai-thien.md CN-5): POST /api/v1/dia-ban/{id}/kiem-trung (thân JSON; GET ?ma=&to_thua= không nhận cccd — routers/kiem_trung.py).
 Một mã GCN / một tờ–thửa / một số CCCD → những nơi CÙNG địa bàn đã có đúng khóa đó ở trang khác, kèm khóa để mở bản kia. Năm nhóm, mã nhóm là mã
 trang của giao diện: Tiếp nhận hồ sơ (`tiep_nhan`, chỉ theo mã), Nhập đơn đăng ký (`nhap_don`: mã, tờ–thửa, CCCD), Rà soát OCR (`ra_soat_ocr`: mã hồ sơ /
 ô C, tờ–thửa V/W hoặc T/U, ô I), Sổ theo dõi (`so_theo_doi`: mã hồ sơ GCN/GT / mã đơn, tờ–thửa; sổ không giữ số CCCD), danh sách đã làm / Biểu 1

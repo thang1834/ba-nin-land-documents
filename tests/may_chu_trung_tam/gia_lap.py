@@ -4,7 +4,9 @@
 
 HỢP ĐỒNG (chế độ HTTP thật)
 - POST /api/v1/dang-nhap/google không gọi Google; id_token là `gia:<email>` (email đã xác minh, không kèm tên), `gia-ten:<email>` (kèm tên
-  "Tên Google"), `chua-xac-minh:<email>` hay chuỗi khác (401 token_sai).
+  "Tên Google"), `chua-xac-minh:<email>` hay chuỗi khác (401 token_sai). Có biến BANIN_THU_ID_TOKEN_THAT thì giữ hàm kiểm thật
+  (xac_thuc.kiem_google — chữ ký, aud, iss, hạn): test_cua_rust_dang_nhap.py ký ID token bằng khóa giả, khóa phát từ máy chủ Google giả
+  (GOOGLE_GIA), không gọi Google thật.
 - Thư mục BANIN_THU_GIA_LAP: `<hàm>.json` là kết quả phải trả của hàm đó, đọc lại ở MỖI lần gọi (test đổi giữa chừng). Không có tệp =
   hàm chạy thật; riêng doc_ma không có tệp = không đọc mã bìa. Mỗi lần gọi ghi thêm một tệp `goi/<hàm>/<số thứ tự 6 chữ số>.bin`, ghi
   xong mới đổi sang tên đó (test đọc ngay không thấy tệp dở).
@@ -145,7 +147,8 @@ def cai(gl, dat):
             raise anh.AnhHong(kq['loi'])
         return {**kq, 'anh': b(kq['anh'])}
 
-    dat(xac_thuc, 'kiem_google', kiem_google)
+    if not os.environ.get('BANIN_THU_ID_TOKEN_THAT'):
+        dat(xac_thuc, 'kiem_google', kiem_google)
     gia(DD, 'tim_trinh_duyet', lambda kq: '/trinh/duyet' if kq['co'] else None, None)
     gia(DD, 'pdf_tu_html', pdf, lambda h, *a, **k: h.encode('utf-8'))
     gia(DD, 'tach_pdf', lambda kq: (b(kq['don']), b(kq['gt'])), lambda p, *a, **k: p)
