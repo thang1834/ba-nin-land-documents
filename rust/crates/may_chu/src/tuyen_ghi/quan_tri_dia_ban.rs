@@ -732,6 +732,7 @@ pub(super) async fn ap_dia_ban(g: &mut Ghi<'_>, gt: &GiaTriDiaBan<'_>, ds: &[Tho
 }
 
 /// Nhật ký them / sua + sự kiện cùng tên (quan_tri._ghi).
+#[allow(clippy::too_many_arguments)]
 async fn ghi_doi(
     g: &mut Ghi<'_>,
     hd: &str,
