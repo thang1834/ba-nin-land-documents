@@ -243,7 +243,7 @@ export function thieuTuLoi(e: unknown): string[] | null {
   return e.loi.slice(CAU_CHUA_LUU.length).replace(/\.$/, '').split('; ').filter(Boolean)
 }
 export function cauChuaGhiPhien(loi: string): string {
-  return `Đã lưu đơn lên máy chủ nhưng chưa ghi được vào phiên đơn ĐKĐĐ: ${loi} — bấm Chuyển vào OCR ở cột Theo ngày để máy thợ OCR đơn này.`
+  return `Đã lưu đơn nhưng chưa vào phiên đơn ĐKĐĐ: ${loi} — bấm Chuyển vào OCR ở cột Theo ngày.`
 }
 /** Ghi đơn đã lưu trên máy chủ vào phiên ddk_<thôn> → '' (đã ghi, hoặc đơn đã ở trong phiên / việc OCR) hay câu báo chưa ghi được. */
 export async function ghiVaoHoSoTt(diaBan: number, don: Pick<DonLuuTt, 'id' | 'phien_ban' | 'trang_thai'>, donId: string): Promise<string> {
@@ -268,12 +268,12 @@ export async function luuVaoHoSoTt(diaBan: number, than: { mau: string; du_lieu:
 /** Câu của hộp Lưu lên máy chủ khi mã đang nhập đã có đơn lưu (như dòng "Hồ sơ … đã lưu ở thôn …" của hộp Lưu vào hồ sơ trên máy).
  *  boSung: đơn đó thiếu CCCD, còn sửa được và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD. */
 export function cauDaCo(ma: string, dc: DaCoTt, boSung: boolean): string {
-  if (dc.phien_ocr?.length) return `Mã ${ma} đã OCR ở phiên ${dc.phien_ocr.join(', ')} — Lưu sẽ bị từ chối, không lưu thành đơn mới được (hồ sơ chụp trùng hoặc đọc sai mã).`
+  if (dc.phien_ocr?.length) return `Mã ${ma} đã OCR ở phiên ${dc.phien_ocr.join(', ')} — Lưu sẽ bị từ chối (hồ sơ chụp trùng hoặc đọc sai mã).`
   const dau = `Đơn ${ma} đã lưu ở thôn ${dc.thon} ngày ${dc.ngay}${dc.ho_ten ? ` (${dc.ho_ten})` : ''}`
   if (dc.trang_thai !== 'da_luu') {
-    return `${dau} và đã chuyển vào OCR — Lưu sẽ bị từ chối, không đè; muốn sửa${dc.co_gt ? '' : ' hay thêm CCCD'} thì bấm đơn đó ở cột Theo ngày rồi Lưu thay đổi.`
+    return `${dau}, đã vào OCR — Lưu sẽ bị từ chối; muốn sửa${dc.co_gt ? '' : ' hay thêm CCCD'} thì bấm đơn đó ở cột Theo ngày rồi Lưu thay đổi.`
   }
   if (dc.co_gt) return `${dau}, đủ CCCD — Lưu sẽ bị từ chối, không đè; muốn sửa thì bấm đơn đó ở cột Theo ngày.`
-  return boSung ? `${dau} nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm trang CCCD vào đơn đó (đơn và ngày lưu giữ nguyên).`
+  return boSung ? `${dau} nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm trang CCCD.`
     : `${dau} nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.`
 }
