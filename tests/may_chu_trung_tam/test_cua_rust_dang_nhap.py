@@ -175,6 +175,7 @@ def _buoc(k):
         B('g_het_han', G, json={'id_token': t(exp=int(time.time()) - 60), 'thiet_bi': TB}),
         B('g_chua_toi', G, json={'id_token': t(iat=int(time.time()) + 600), 'thiet_bi': TB}),
         B('g_sai_aud', G, json={'id_token': t(aud='khac'), 'thiet_bi': TB}),
+        B('g_aud_mang', G, json={'id_token': t(aud=[CLIENT]), 'thiet_bi': TB}),
         B('g_sai_iss', G, json={'id_token': t(iss='https://gia.example'), 'thiet_bi': TB}),
         B('g_sai_chu_ky', G, json={'id_token': t(khoa=k.k2), 'thiet_bi': TB}),
         B('g_kid_la', G, json={'id_token': t(khoa=k.k2, header={'alg': 'RS256', 'kid': 'k2'}), 'thiet_bi': TB}),
@@ -286,6 +287,20 @@ def test_ca_nhuong_chi_dem_mot_lan(may_dn):
     for _ in range(2):
         assert m.rs.post(G, headers=ip, json={'id_token': 'abc.def.ghi', 'thiet_bi': TB}).status_code == 401
     assert _so_lan(m, G, '198.51.100.9') == 5
+
+
+def test_x_forwarded_for_chi_lay_phan_tu_cuoi(may_dn):
+    """Phần đầu X-Forwarded-For do máy khách tự ghi (giả được): hai bản đều đếm theo phần tử cuối (Caddy ghi) — đổi phần đầu mỗi lần
+    không thoát được giới hạn."""
+    m = may_dn
+    _gieo_dn(m)
+    sai = {'id_token': 'abc.def.ghi', 'thiet_bi': TB}
+    for i, kh in enumerate([m.py, m.rs] * 5):
+        assert kh.post(G, headers={'X-Forwarded-For': f'10.0.{i}.1, 198.51.100.40'}, json=sai).status_code == 401
+    for kh in (m.rs, m.py):
+        assert kh.post(G, headers={'X-Forwarded-For': '10.9.9.9, 198.51.100.40'}, json=sai).status_code == 429
+    with m.engine.connect() as kn:
+        assert kn.execute(text("SELECT array_agg(ip) FROM gioi_han_dang_nhap")).scalar() == ['198.51.100.40']
 
 
 def test_mot_ma_ghep_hai_lan_cung_luc_chi_mot_lan_duoc(may_dn):

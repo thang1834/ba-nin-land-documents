@@ -89,6 +89,9 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, ten: &'static str) -> 
     // --- trước khi đếm: mọi thứ không cần CSDL; chỗ phải nhường thì nhường lúc này (Python đếm)
     let truoc = (|| -> Kq<_> {
         let ip = ip_that(&dau)?;
+        if google {
+            bo_kiem()?; // dựng hỏng (biến máy chủ giả lạ, TLS): Python làm — trước khi đếm, không đếm hai lần
+        }
         let vao = match doc_vao(&dau, &than, google) {
             Ok(v) => Ok(v),
             Err(Loi::Api { status, than }) => Err((status, than)),
@@ -171,12 +174,14 @@ fn tra_som(app: &UngDung, dau: &Parts, status: StatusCode, than: Value, giay: i6
 }
 
 /// bao_mat.ip_that như bản Python thấy sau cửa: kết nối từ chính máy (Caddy) → phần tử cuối X-Forwarded-For (cửa giữ nguyên), không có
-/// thì 127.0.0.1 (địa chỉ cửa gọi Python); từ máy khác → IP đó (cửa đặt X-Forwarded-For, bỏ thứ người gọi tự khai).
+/// thì 127.0.0.1 (địa chỉ cửa gọi Python); từ máy khác → IP đó (cửa đặt X-Forwarded-For, bỏ thứ người gọi tự khai). Không biết IP kết nối
+/// (yêu cầu không qua `may.rs`) → "?" như Python không có `client`, không tin header.
 pub fn ip_that(dau: &Parts) -> Kq<String> {
     let ip = dau.extensions.get::<TuIp>().map(|TuIp(ip)| ip.to_canonical());
     match ip {
+        None => Ok("?".to_string()),
         Some(ip) if !ip.is_loopback() => Ok(ip.to_string()),
-        _ => {
+        Some(_) => {
             let xff = match dau.headers.get("x-forwarded-for") {
                 None => "",
                 Some(v) => v.to_str().map_err(|_| Loi::Nhuong("X-Forwarded-For không phải ASCII"))?,
@@ -288,22 +293,22 @@ async fn ghi_hong(app: &UngDung, cach: &str, ly_do: &str, cau: &str, ip: &str, l
     Ok(())
 }
 
-/// Bộ kiểm ID token của tiến trình (nhớ bộ khóa Google theo Cache-Control). Máy chủ Google giả của test: BANIN_GOOGLE_GOC_THU.
+/// Bộ kiểm ID token của tiến trình (nhớ bộ khóa Google theo Cache-Control). Máy chủ Google giả của test: BANIN_GOOGLE_GOC_THU. Chỉ nhớ
+/// lần dựng được: dựng hỏng thì lần sau dựng lại (không nhớ lỗi tới khi khởi động lại).
 fn bo_kiem() -> Kq<&'static KiemIdToken> {
-    static K: OnceLock<Option<KiemIdToken>> = OnceLock::new();
-    K.get_or_init(|| {
-        let goc = kho_drive::goc_google().ok()?;
-        let http = Https::moi(CauHinhHttps {
-            goc,
-            ket_noi: Duration::from_secs(5),
-            doc: Duration::from_secs(8),
-            ..CauHinhHttps::default()
-        })
-        .ok()?;
-        Some(KiemIdToken::moi(http))
+    static K: OnceLock<KiemIdToken> = OnceLock::new();
+    if let Some(k) = K.get() {
+        return Ok(k);
+    }
+    let goc = kho_drive::goc_google().map_err(|_| Loi::Nhuong("BANIN_GOOGLE_GOC_THU lạ"))?;
+    let http = Https::moi(CauHinhHttps {
+        goc,
+        ket_noi: Duration::from_secs(5),
+        doc: Duration::from_secs(8),
+        ..CauHinhHttps::default()
     })
-    .as_ref()
-    .ok_or(Loi::Nhuong("không dựng được bộ kiểm ID token"))
+    .map_err(|_| Loi::Nhuong("không dựng được HTTPS tới Google"))?;
+    Ok(K.get_or_init(|| KiemIdToken::moi(http)))
 }
 
 fn api_401(cau: &str) -> Loi {
@@ -566,6 +571,10 @@ mod test {
         // máy khác nối thẳng tới cửa: không tin X-Forwarded-For tự khai
         assert_eq!(ip_that(&dau(Some("9.9.9.9"), "10.0.0.5", false)).unwrap(), "10.0.0.5");
         assert_eq!(ip_that(&dau(Some("9.9.9.9"), "::ffff:10.0.0.5", false)).unwrap(), "10.0.0.5");
+        // không biết IP kết nối: không tin X-Forwarded-For
+        let mut d = dau(Some("9.9.9.9"), "127.0.0.1", false);
+        d.extensions.clear();
+        assert_eq!(ip_that(&d).unwrap(), "?");
     }
 
     #[test]
