@@ -370,6 +370,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Máy thợ: gỡ `trung_tam/tho_phu.py` — `banin-tho` tự đọc bảng rà soát trước / sau Bước 4 (lỗi sau Bước 4 không tự làm lại), đếm trang PDF bằng lopdf rồi pdfium trong tiến trình con, `dong_loi` của việc lỗi, kiểm 9router https; `site_packages` / `pdfium_tep` chuyển sang `cau_hinh::python` (#901) |
 | 29/11/2026 | T1 Nuxt UI: Vitest thanh-phan-chuan.test.ts chặn thẻ HTML thuần trong .vue ngoài GIU_RIENG (5 tệp giữ riêng kèm lý do) (#897) |
 | 29/11/2026 | UX-10 xong: câu ghép động > 100 ký tự và gợi ý phím viết thẳng trong template bị Vitest chặn (chu-gon-mau-xam, bang-phim); phím hiện chữ hoa qua hienPhim (#907) |
+| 29/11/2026 | Cửa máy chủ: đăng nhập Google và bằng mã ghép có bản Rust (tuyen_ghi/dang_nhap_vao.rs), đếm lần gọi chung bảng gioi_han_dang_nhap với Python — mỗi yêu cầu đếm một lần (#898) |
 
 ---
 

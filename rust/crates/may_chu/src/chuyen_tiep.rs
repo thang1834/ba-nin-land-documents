@@ -279,6 +279,8 @@ mod test {
             db_url: "postgresql:///x".into(),
             ban_toi_thieu: 0,
             han_phien_web_gio: 168,
+            han_phien_ngay: 30,
+            google_client_ids: vec![],
             nguon_goc: vec![],
             google_web_client_id: String::new(),
             co_drive: false,
