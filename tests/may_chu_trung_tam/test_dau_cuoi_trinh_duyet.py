@@ -35,10 +35,6 @@ from .test_cua_rust import Cua, _nhi_phan
 from .test_ra_soat import _dong as _dong_rs
 from .test_theo_doi import _dong_so, _ghi_so
 
-if os.environ.get('BANIN_E2E', '') in ('', '0'):
-    pytest.skip('kiểm đầu-cuối trình duyệt chỉ chạy khi đặt BANIN_E2E=1 (docs/bao-tri.md mục 3)', allow_module_level=True)
-pw = pytest.importorskip('playwright.sync_api', reason='thiếu thư viện playwright (pip install -r requirements-e2e.txt -c constraints.txt)')
-
 GOC = Path(__file__).resolve().parents[2]
 DIST = GOC / 'ui' / 'web' / 'dist'
 MA_DB, TINH, XA = 'tinh_t/xa_p', 'Tỉnh T', 'Xã P'
@@ -87,8 +83,17 @@ class May:
 
 
 @pytest.fixture(scope='module')
-def may(engine_thu, url_thu, tmp_path_factory):
-    """Máy chủ Python + cửa Rust (phục vụ ui/web/dist) trên CSDL thử có dữ liệu giả, và một Chromium."""
+def may(request, tmp_path_factory):
+    """Máy chủ Python + cửa Rust (phục vụ ui/web/dist) trên CSDL thử có dữ liệu giả, và một Chromium.
+    Bỏ qua ở fixture chứ không ở cấp module: file vẫn được thu (số test README đếm bằng --collect-only, đỏ khi có file bị bỏ lúc thu);
+    xét BANIN_E2E trước khi xin CSDL thử để lượt thường không tính các ca này là thiếu CSDL."""
+    if os.environ.get('BANIN_E2E', '') in ('', '0'):
+        pytest.skip('kiểm đầu-cuối trình duyệt chỉ chạy khi đặt BANIN_E2E=1 (docs/bao-tri.md mục 3)')
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        pytest.skip('thiếu thư viện playwright (pip install -r requirements-e2e.txt -c constraints.txt)')
+    engine_thu, url_thu = request.getfixturevalue('engine_thu'), request.getfixturevalue('url_thu')
     if not _nhi_phan():
         pytest.skip('chưa dựng nhị phân banin-may-chu (cargo build trong rust/)')
     if not (DIST / 'index.html').is_file():
@@ -120,7 +125,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
         assert r.status_code == 200, r.text
         m.phien = r.json()['phien']
         m.api.headers['Authorization'] = f'Bearer {m.phien}'
-        m.pw = pw.sync_playwright().start()
+        m.pw = sync_playwright().start()
         trinh = m.pw.chromium.launch(headless=os.environ.get('BANIN_E2E_HIEN', '') in ('', '0'))
         m.trinh = trinh
         yield m
