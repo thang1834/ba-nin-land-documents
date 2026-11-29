@@ -346,6 +346,7 @@ Bản Rust của script này (24/11/2026, mặc định tắt): `banin dua-len <
 | `cua` — cửa trước API | `banin-may-chu` | Caddyfile + `banin-cua` | — | `banin-cua`, nạp lại Caddy |
 | `quan-tri` — lệnh `banin-quan-tri` (mục 2) | `banin-may-chu` (lệnh con `quan-tri`) | `BANIN_QUAN_TRI_RUST` | `1` (dạng bản Rust không làm — `nhap-*`, trợ giúp, tham số lạ — thì bản Python) | — (vỏ đọc công tắc mỗi lần chạy) |
 | `viec` — vòng nhận việc của máy làm việc (`banin-tho`) | `banin-may-chu` (lệnh con `lam-viec`) | `BANIN_VIEC_RUST` | `1` (bản Rust nhận việc; thân từng việc — Bước 1 / 2 / 5, ghi sổ nền — vẫn do bản Python làm) | `banin-tho` |
+| `lich` — cả lượt 23:00 Báo cáo ngày của timer `banin-bao-cao-ngay` (mục 8) | `banin-may-chu` (lệnh con `lich-nen`) | `BANIN_LICH_RUST` | `1` (cập nhật từng địa bàn, Google Sheet, khóa lượt bằng Rust; địa bàn / phần nó nhường thì bản Python) | — (vỏ đọc công tắc mỗi lượt; chỉ có tác dụng khi timer đã bật) |
 
 ```text
 sudo banin-van-hanh rust trang-thai                   # bản đang dùng / bản trước, công tắc từng phần, Caddy đang trỏ đâu
@@ -376,8 +377,10 @@ Bật **từng phần một**, ngoài giờ, mỗi phần chạy vài ngày khô
 | 5 | `loi`, `don` Rust trả lời | `rust bat loi 1`, `rust bat don 1` | như trên, thêm thử Rà soát / in đơn | về `so` (`rust bat loi`) hay `rust tat loi` |
 | 6 | `quan-tri` | `rust bat quan-tri` (lúc nào cũng được — không khởi động lại gì) | `sudo banin-quan-tri thiet-bi` in như trước; thêm / khóa thử một Gmail rồi xem dòng nhật ký trong app | `rust tat quan-tri` |
 | 7 | `viec` | `rust bat viec` (khởi động lại `banin-tho`: lúc không còn việc đang làm) | `journalctl -u banin-tho` có dòng `lam-viec: nhận việc …`; việc Bước 1 / 2 / 5 và ghi sổ nền xong như trước | `rust tat viec` |
+| 8 | `lich` | sau khi `banin-bao-cao-ngay.timer` đã bật và chạy ổn một đêm bằng bản Python (mục 8): `rust bat lich` | sáng hôm sau `journalctl -u banin-bao-cao-ngay -S yesterday` có `Báo cáo ngày tự động: xong x/y địa bàn` và không có `banin-lich-nen: … chạy bản Python`; trang Báo cáo ngày ghi "máy chủ trung tâm (tự động lúc 23:00)"; Google Sheet mang bản mới | `rust tat lich` (timer chạy lại bản Python từ lượt kế) |
 
 - `viec`: `banin-tho.service` chạy vỏ `trung_tam/trien_khai/banin-lam-viec` — không bật thì `python -m trung_tam.lam_viec` như trước; bật thì `banin-may-chu lam-viec` nhận việc (cùng câu SQL, cùng sự kiện `viec` như bản Python) rồi giao từng việc cho `python -m trung_tam.lam_viec --viec <id> --lan <n>` và chờ xong (một việc một lúc). Bản Rust thoát 75 (thiếu `TRUNG_TAM_KHO_TEP`, tham số lạ) hay bản Rust hiện tại chưa có lệnh con `lam-viec` (bản cũ — vỏ hỏi `lam-viec --help` trước, phải trả 75) thì vỏ chạy bản Python. Dịch vụ dừng giữa chừng: việc hết hạn thuê rồi được nhận lại, như trước.
+- `lich`: ba dịch vụ của mục 8 chạy vỏ `trung_tam/trien_khai/banin-lich-nen <việc>` — không bật thì `python -m trung_tam.lich_nen <việc>` như trước; bật thì `bao-cao-ngay` chạy `banin-may-chu lich-nen bao-cao-ngay` (hai việc Sheet bản Rust nhường ngay → bản Python, công tắc của chúng vẫn là `drive-sheet` của `lenh`). Bản Rust thoát 75 (kho tệp / `TRUNG_TAM_DB_URL` thiếu hay lạ, CSDL không tới được — trước khi ghi gì) hay bản Rust hiện tại chưa có lệnh con `lich-nen` (vỏ hỏi `lich-nen --help` trước, phải trả 75) thì vỏ chạy bản Python. Địa bàn bản Rust nhường (tệp không còn trên đĩa, dạng chưa chắc làm trùng) thì nó gọi `python -m trung_tam.lich_nen bao-cao-ngay --dia-ban <id>` ngay tại chỗ, đúng thứ tự; mỗi lần gọi tối đa 10 phút (quá thì dừng, ghi lỗi địa bàn đó, làm tiếp). Phần đưa lên Google Sheet theo công tắc của các lượt Sheet nền: bằng Rust chỉ khi `lenh` có `drive-sheet`, không thì (hay khi phần đó nhường) bản Python `--sheet <id>`. Nhật ký mang tên việc (`SyslogIdentifier=banin-<việc>`).
 - `lenh` đi qua `scripts/lenh_rust.py` ở mọi chỗ máy chủ gọi script Bước 0 / 1 / 2 / 5: việc `lam_viec` (Bước 1, Bước 2, báo cáo Bước 5), máy làm việc (Bước 0), và Bước 5 `--chi-cap-nhat-so` của sổ theo dõi nền khi đi đường cũ (`TRUNG_TAM_SO_NEN_CU=1`). Đường mặc định của sổ nền (thẳng trên CSDL, từ 22/11/2026) gọi hàm của Bước 5 ngay trong tiến trình Python nên **không** đổi theo `buoc-5`. Lệnh Rust gặp dạng chưa chắc làm trùng thì nhường (mã 75) — bản Python chạy cùng tham số, việc không hỏng.
 - Bộ Rust bị lỗi chung (sau một lần đưa bản): `rust lui` về bộ trước, mọi công tắc giữ nguyên.
 
@@ -414,11 +417,11 @@ Từ KT-5 (28/11/2026, [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md)) — để
 
 | Việc | Lệnh của dịch vụ | Timer |
 |---|---|---|
-| Báo cáo ngày mọi địa bàn | `python -m trung_tam.lich_nen bao-cao-ngay` | `banin-bao-cao-ngay.timer` — 23:00 giờ Việt Nam, máy tắt đúng giờ thì hôm đó không chạy bù (như luồng cũ) |
+| Báo cáo ngày mọi địa bàn | `python -m trung_tam.lich_nen bao-cao-ngay` (`BANIN_LICH_RUST=1`: `banin-may-chu lich-nen bao-cao-ngay`) | `banin-bao-cao-ngay.timer` — 23:00 giờ Việt Nam, máy tắt đúng giờ thì hôm đó không chạy bù (như luồng cũ) |
 | Sổ theo dõi theo thôn lên Google Sheet | `python -m trung_tam.lich_nen so-theo-doi-sheet` | `banin-so-theo-doi-sheet.timer` — 5 phút sau lần chạy trước xong |
 | Danh sách phân loại lên Google Sheet | `python -m trung_tam.lich_nen phan-loai-sheet` | `banin-phan-loai-sheet.timer` — 5 phút sau lần chạy trước xong |
 
-`cai_van_hanh.sh` (mỗi lần đưa bản) **chỉ sinh** ba cặp `.service` + `.timer` (cùng khuôn với `banin-kho-drive`: người dùng `banin`, `trung_tam.env` + `rust.env`, trần 25 % RAM, tối đa 1 giờ một lượt), **không bật / tắt** — chưa bật thì `banin-api` chạy luồng cũ như trước. Công tắc là chính việc bật timer: luồng trong `banin-api` trước mỗi lượt xem timer cùng việc đã bật chưa (liên kết `/etc/systemd/system/timers.target.wants/<timer>`), đã bật thì bỏ lượt đó — không chạy hai lần, không phải khởi động lại `banin-api`.
+`cai_van_hanh.sh` (mỗi lần đưa bản) **chỉ sinh** ba cặp `.service` + `.timer` (cùng khuôn với `banin-kho-drive`: người dùng `banin`, `trung_tam.env` + `rust.env`, trần 25 % RAM, tối đa 1 giờ một lượt; ExecStart là vỏ `trung_tam/trien_khai/banin-lich-nen <việc>` — mục 7, phần `lich`), **không bật / tắt** — chưa bật thì `banin-api` chạy luồng cũ như trước. Công tắc là chính việc bật timer: luồng trong `banin-api` trước mỗi lượt xem timer cùng việc đã bật chưa (liên kết `/etc/systemd/system/timers.target.wants/<timer>`), đã bật thì bỏ lượt đó — không chạy hai lần, không phải khởi động lại `banin-api`.
 
 Chuyển (sau khi bản có KT-5 đã lên và qua kiểm khói; chuyển từng cái được):
 
@@ -437,5 +440,18 @@ journalctl -u banin-bao-cao-ngay -S yesterday
 ```
 
 Không chạy tay `banin-bao-cao-ngay.service` giữa ngày trừ khi muốn: nó làm đúng việc của nút ▶ Cập nhật hôm nay cho mọi địa bàn (ghi số, nhật ký, đưa lên Google Sheet).
+
+**Một lượt Báo cáo ngày, ở đâu chạy cũng vậy** giữ khóa lượt chung (`khoa_chung` `lich_bao_cao_ngay`, advisory lock thử-không-chờ trên kết nối riêng, nhả khi lượt xong hay tiến trình chết): luồng trong `banin-api`, timer bản Python và timer bản Rust không chạy chồng nhau — tiến trình tới sau ghi `Báo cáo ngày tự động: lượt đang chạy ở tiến trình khác — bỏ lượt này` rồi thôi (mã 0).
+
+**Cả lượt 23:00 bằng Rust** (bước 8 của bảng mục 7), sau khi `banin-bao-cao-ngay.timer` đã bật và một đêm bản Python chạy ổn:
+
+```text
+sudo banin-van-hanh rust bat lich                     # chạy thử banin-may-chu rồi ghi BANIN_LICH_RUST=1 vào rust.env; không khởi động lại gì
+sudo banin-van-hanh rust trang-thai                   # dòng lich: BANIN_LICH_RUST=1
+sudo systemctl start banin-bao-cao-ngay.service       # (tuỳ) chạy thử một lượt ngay — như bấm ▶ Cập nhật hôm nay cho mọi địa bàn
+journalctl -u banin-bao-cao-ngay -n 50                # "xong x/y địa bàn"; "để bản Python làm" = địa bàn bản Rust nhường
+```
+
+Lùi: `sudo banin-van-hanh rust tat lich` — timer chạy bản Python từ lượt kế (không khởi động lại gì); lùi tiếp về luồng trong API như dưới. Bộ Rust lỗi chung: `rust lui` (vỏ thấy bản cũ chưa có `lich-nen` thì tự chạy bản Python).
 
 Quay lại luồng trong API: `sudo systemctl disable` rồi `sudo systemctl stop` ba timer đó (`banin-so-theo-doi-sheet.timer banin-phan-loai-sheet.timer banin-bao-cao-ngay.timer`) — luồng trong `banin-api` chạy lại từ lượt kế (Sheet: ≤ 5 phút; Báo cáo ngày: 23:00 tới). Một lượt timer hỏng cả lượt (CSDL không nối được…) thì thoát lỗi, `banin-kiem-tra` báo đơn vị hỏng (mục 4), lượt sau tự chạy lại; lỗi của một địa bàn chỉ ghi nhật ký như trước. Xem: `journalctl -u banin-<việc> -n 100`.
