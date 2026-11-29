@@ -68,7 +68,8 @@ class DaLamTuTep(BaseModel):
 
 @router.put('/dia-ban/{id_}/da-lam')
 def luu_da_lam(id_: int, vao: DaLamTuTep, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    """Ô Tổng hợp thửa đã xử lý của bản web: lưu file Excel đã tải lên làm danh sách đã làm của địa bàn (so_sach.luu_da_lam_tu_tep)."""
+    """Ô Tổng hợp thửa đã xử lý của bản web: lưu file Excel đã tải lên làm danh sách đã làm của địa bàn (so_sach.luu_da_lam_tu_tep).
+    Bản Rust: rust/crates/may_chu/src/tuyen_ghi/da_lam_tep.rs (đổi ở đây thì đổi ở đó)."""
     _quyen(phien, ai, id_, 'sua')
     kho = request.app.state.kho_tep
     if kho is None:
