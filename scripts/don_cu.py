@@ -17,11 +17,12 @@ Cách chạy (địa bàn đang chọn, hoặc --dia-ban):
 
 Tự dọn mỗi tháng (BM-13, người dùng chốt 29/11/2026 — MẶC ĐỊNH TẮT):
   python -X utf8 scripts/don_cu.py --tu-dong                # một lượt mọi địa bàn của máy theo khóa "don_cu_tu_dong" của data/cau_hinh.json
-  python -X utf8 scripts/don_cu.py --dang-ky-lich           # Task Scheduler chạy --tu-dong ngày 1 mỗi tháng lúc 02:00
+  python -X utf8 scripts/don_cu.py --dang-ky-lich           # Task Scheduler chạy --tu-dong ngày 1 mỗi tháng lúc 02:00 (lỡ giờ: chạy khi bật máy)
   python -X utf8 scripts/don_cu.py --go-lich                # gỡ lịch
 "don_cu_tu_dong": "tat" (mặc định — không làm gì), "thu" (chỉ liệt kê), "bat" (xóa hẳn); giá trị khác thì báo, coi như tắt. Có khóa
 "ntfy_url" (địa chỉ chủ đề ntfy, như NTFY_URL của máy chủ) thì gửi danh sách mục sẽ xóa / đã xóa — chỉ đường dẫn tương đối của thư mục bản
 cũ (ngày, id, mã hồ sơ), không nội dung tệp. Lượt tự dọn ghi thêm vào data/_he_thong/don_cu/<năm-tháng>.log.
+"bat" xóa hẳn trên máy này: bản cũ có thể là bản DUY NHẤT (đơn cũ, hồ sơ thu hồi chưa đẩy lên máy chủ) — chạy "thu" và đọc danh sách trước.
 """
 
 import argparse
@@ -171,6 +172,12 @@ def lenh_lich():
     return ['schtasks', '/Create', '/F', '/SC', 'MONTHLY', '/D', '1', '/ST', '02:00', '/TN', TEN_LICH, '/TR', tr]
 
 
+def lenh_chay_bu():
+    """schtasks không có cờ StartWhenAvailable: bật sau khi tạo — máy tắt đúng 02:00 ngày 1 thì chạy khi bật lại."""
+    return ['powershell', '-NoProfile', '-Command', f"$t = Get-ScheduledTask -TaskName '{TEN_LICH}'; "
+            '$t.Settings.StartWhenAvailable = $true; Set-ScheduledTask -InputObject $t | Out-Null']
+
+
 def main(argv=None, chay_lenh=subprocess.run):
     ap = argparse.ArgumentParser(description='Dọn bản cũ (_cu_<giờ>, _xoa, _thu_hoi) quá hạn lưu của địa bàn; mặc định chỉ liệt kê')
     ap.add_argument('--cu-hon', type=int, default=HAN_NGAY, metavar='NGÀY',
@@ -194,6 +201,8 @@ def main(argv=None, chay_lenh=subprocess.run):
             print(f'✗ {e}')
             return 1
         r = chay_lenh(lenh, capture_output=True, text=True, errors='replace')
+        if not r.returncode and a.dang_ky_lich:
+            r = chay_lenh(lenh_chay_bu(), capture_output=True, text=True, errors='replace')
         if r.returncode:
             print(f'✗ schtasks lỗi (mã {r.returncode}): {((r.stdout or "") + (r.stderr or "")).strip()}')
             return 1
