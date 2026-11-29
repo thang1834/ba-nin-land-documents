@@ -12,6 +12,7 @@ mod ban_giao;
 mod bao_cao;
 pub(crate) mod bao_cao_ngay;
 pub(crate) mod chu_don;
+mod da_lam_tep;
 mod dang_nhap;
 mod dang_nhap_vao;
 mod dia_ban;
@@ -31,7 +32,9 @@ mod nhap_bang_ra_soat;
 mod nhap_bao_cao;
 mod nhap_chung;
 mod nhap_da_lam;
+mod nhap_dia_ban;
 mod nhap_don_giay;
+mod nhap_don_may;
 mod nhap_keo_bang;
 mod nhap_phan_loai;
 mod nhap_so_theo_doi;
@@ -43,9 +46,11 @@ pub(crate) mod quan_tri_dia_ban;
 mod quy_chu;
 mod ra_soat;
 mod so_theo_doi;
+mod tep_excel;
 mod than;
 mod tho;
 mod tho_buoc_1;
+mod tho_cay;
 mod tho_ocr;
 mod tho_xep;
 mod tien_do_moc;
@@ -174,6 +179,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/dang-nhap/google", dang_nhap_vao::khong_dung, false),
     tuyen_ghi!(POST, "/api/v1/dang-nhap/ma-ghep", dang_nhap_vao::khong_dung, false),
     tuyen_ghi!(PATCH, "/api/v1/so-theo-doi/{id}", so_theo_doi::sua_dong),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/da-lam", da_lam_tep::luu),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tep/thieu", don::tep_thieu),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/don", don::luu),
     tuyen_ghi!(POST, "/api/v1/don/{id}/ky-bu", don::ky_bu),
@@ -254,6 +260,11 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/nhat-ky", tho::nhat_ky, true, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
     tuyen_ghi!(POST, "/api/v1/quan-tri/may-tho", tho::cap_khoa),
+    // người dùng đưa tệp đã tải lên địa bàn vào hồ sơ quét chờ OCR / cây tệp của bộ bản đồ (tuyen_ghi/tho_cay.rs)
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ho-so-quet", tho_cay::ho_so_quet, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ban-do/dgn", tho_cay::dgn),
+    // trang Chạy bước Excel đưa file TDP lên cây tệp — thân là tệp, nhận ở tuyen_ghi/tep_excel.rs
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/tep-excel", tep_excel::khong_dung, false),
     // xếp việc máy thợ không cần quy tắc Bước 4 / Bước 1 (tuyen_ghi/tho_xep.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/day-len", tho_xep::day_len),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ocr", tho_ocr::xep_ocr),
@@ -272,7 +283,9 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/bao-cao", bao_cao::xuat),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-gom", bao_cao::xuat_gom),
     tuyen_ghi!(POST, "/api/v1/bao-cao/{id}/ho-so/ve-tai", ve_tai::cap_ve_ho_so, false),
-    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap*.rs); PUT /nhap/dia-ban, …/don ở lại Python
+    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap*.rs)
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban", nhap_dia_ban::dia_ban, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/don", nhap_don_may::so_don, than TRAN_DAY_LEN),
     tuyen_ghi!(POST, "/api/v1/nhap/tep/thieu", nhap::tep_thieu),
     tuyen_ghi!(PUT, "/api/v1/nhap/tep/{ma}", nhap_tep::khong_dung, false),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/phien-ocr/{ten}", nhap::phien_ocr),
@@ -386,6 +399,9 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
     }
     if BANG.get(i).is_some_and(|t| t.ten == nhap_tep::TEN) {
         return nhap_tep::xu_ly(&app, yeu_cau, ma.as_deref().unwrap_or_default()).await; // thân dạng luồng, không gom
+    }
+    if BANG.get(i).is_some_and(|t| t.ten == tep_excel::TEN) {
+        return tep_excel::xu_ly(&app, yeu_cau, so.first().copied()).await;
     }
     if BANG.get(i).is_some_and(|t| t.ten == don_tep::TEN) {
         return don_tep::xu_ly(&app, yeu_cau, so.first().copied(), ma.as_deref().unwrap_or_default()).await;

@@ -6,6 +6,7 @@ import { nextTick } from 'vue'
 import ui from '@nuxt/ui/vue-plugin'
 import LuoiHoSo, { type CotLuoi } from '../src/components/ra_soat_ocr/LuoiHoSo.vue'
 import { doiChoCot, sapCot, type DongBang } from '../src/components/ra_soat_ocr/bang-ho-so'
+import { kepRong, useCotLuoi } from '../src/components/ra_soat_ocr/cot-luoi'
 
 const COT: CotLuoi[] = [{ khoa: 'C', nhan: 'C', rong: 60 }, { khoa: 'D', nhan: 'D', rong: 60 }, { khoa: 'H', nhan: 'H', rong: 120 }, { khoa: 'K', nhan: 'K', rong: 60 }]
 const k = (ds: { khoa: string }[]) => ds.map(c => c.khoa).join('')
@@ -51,5 +52,41 @@ describe('LuoiHoSo — cột nhớ trên máy', () => {
     dung(true)
     expect(w!.findAll('tbody th[data-dau-cot]').map(x => x.attributes('data-dau-cot'))).toEqual(['D', 'K', 'H'])           // C (ẩn) chưa nhớ → đầu, D sau C
     expect(w!.find('.rs-cot-an').text()).toBe('+1')
+  })
+})
+
+// useCotLuoi (src/components/ra_soat_ocr/cot-luoi.ts — tách khỏi LuoiHoSo.vue 29/11/2026, UX-5): phần nhớ cột không cần dựng lưới.
+describe('useCotLuoi', () => {
+  it('đọc thứ tự / cột ẩn / độ rộng đã nhớ; ẩn, hiện, đặt lại ghi về localStorage', () => {
+    localStorage.setItem('thu_rong:cot', JSON.stringify({ thu_tu: ['K', 'C', 'D', 'H'], an: ['D'] }))
+    localStorage.setItem('thu_rong', JSON.stringify({ H: 200, _doc_ten: 99 }))
+    const c = useCotLuoi(() => COT, () => 'thu_rong')
+    expect(k(c.cotHien.value)).toBe('KCH')
+    expect(k(c.cotAn.value)).toBe('D')
+    expect(c.thuTuDu()).toEqual(['K', 'C', 'D', 'H'])
+    expect(c.rongCot(COT[2]!)).toBe(200)
+    expect(c.rongCot(COT[0]!)).toBe(60)
+    expect([c.rongTenDoc.value, c.rongDongDoc.value]).toEqual([99, 180])
+    c.an('C')
+    expect(k(c.cotHien.value)).toBe('KH')
+    c.hien('D')
+    expect(JSON.parse(localStorage.getItem('thu_rong:cot')!)).toEqual({ thu_tu: ['K', 'C', 'D', 'H'], an: ['C'] })
+    c.hien(null)
+    expect(k(c.cotHien.value)).toBe('KCDH')
+    c.datRong('C', 5000)
+    c.luuRong()
+    expect(JSON.parse(localStorage.getItem('thu_rong')!).C).toBe(800)
+    c.datLai()
+    expect(k(c.cotHien.value)).toBe('CDHK')
+    expect(localStorage.getItem('thu_rong')).toBe('{}')
+  })
+  it('không có khóa nhớ / bản nhớ hỏng: dùng mặc định, không ghi', () => {
+    localStorage.setItem('thu_rong:cot', '{hỏng')
+    expect(k(useCotLuoi(() => COT, () => 'thu_rong').cotHien.value)).toBe('CDHK')
+    const c = useCotLuoi(() => COT, () => undefined)
+    c.an('C')
+    expect(k(c.cotHien.value)).toBe('DHK')
+    expect(localStorage.length).toBe(1)
+    expect([kepRong(10), kepRong(123.6), kepRong(900)]).toEqual([40, 124, 800])
   })
 })
