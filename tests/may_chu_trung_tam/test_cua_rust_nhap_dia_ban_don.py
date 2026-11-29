@@ -9,7 +9,7 @@ Rust phải nhường có mong = 'python'. Bỏ qua khi chưa dựng nhị phân
 
 import hashlib
 import io
-from datetime import date
+from datetime import date, datetime, timezone
 
 import openpyxl
 import pytest
@@ -17,6 +17,7 @@ from sqlalchemy import select, text
 
 from trung_tam import mo_hinh as M
 
+from .test_cua_rust import _phien
 from .test_cua_rust_ghi import GIO, _anh, _bo_dem, _so_anh, _so_tra_loi, sessionmaker_
 from .test_cua_rust_ghi_nhap import S, _gieo_nhap, may_nhap  # noqa: F401 — fixture máy chủ Python + cửa `rust ghi *`
 
@@ -48,6 +49,7 @@ XLSX = {
     'dau_vao/excel/chu_so.xlsx': _xlsx([[1, 'CC 1', 12345, 'X', 1, 1]]),
     'dau_vao/excel/cong_thuc.xlsx': _xlsx([[1, 'DD 1', 'Bốn', 'X', 1, 1]], cong_thuc=True),
     'dau_vao/excel/cu.xls': _xlsx([[1, 'EE 1', 'Năm', 'X', 1, 1]]),
+    'dau_vao/excel/hong.xlsx': b'PK\x03\x04 rac, khong phai xlsx',
 }
 
 
@@ -55,14 +57,20 @@ def _sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
+LUC = text("'2026-11-20T08:00:00.123456+07:00'")
+
+
 def _gieo_cl(m, trang_thai):
     """_gieo_nhap + ('web') dòng nhật ký một người sửa thôn của db0 trên máy chủ; ('don') đơn đã đẩy lên từ máy + đơn làm trên web;
-    ('xlsx') file Excel trong cây tệp của db0 + danh sách đã làm đang có."""
+    ('xlsx') file Excel trong cây tệp của db0 + danh sách đã làm đang có. Mọi trạng thái: phiên điện thoại của quản trị viên (`dt`). Giờ của
+    dòng nhật ký / đơn gieo sẵn cố định — trường `luc` của giu_may_chu so được từng chữ."""
     c = _gieo_nhap(m)
     db0 = c['db0']
     with sessionmaker_(m) as p:
+        c['h']['dt'] = {'Authorization': 'Bearer ' + _phien(p, p.get(M.NguoiDung, c['id_admin']), 'android', chi_dien_thoai=True)['chuoi']}
         if trang_thai == 'web':
-            p.add(M.NhatKy(nguoi_dung_id=c['id_admin'], dia_ban_id=db0, hanh_dong='sua', doi_tuong='thon', doi_tuong_id='1', sau={}))
+            p.add(M.NhatKy(nguoi_dung_id=c['id_admin'], dia_ban_id=db0, hanh_dong='sua', doi_tuong='thon', doi_tuong_id='1', sau={},
+                           luc=LUC))
         if trang_thai == 'don':
             tep = dict(p.execute(select(M.Tep.sha256, M.Tep.id)).all())
 
@@ -76,8 +84,9 @@ def _gieo_cl(m, trang_thai):
                 return d.id
             don(0, 'MA 001')
             sua = don(1, 'MA 002', phien_ban=2)
-            p.add(M.NhatKy(nguoi_dung_id=c['id_nv'], dia_ban_id=db0, hanh_dong='sua', doi_tuong='don_dkdd', doi_tuong_id=str(sua), sau={}))
-            don(2, 'MA 003', phien_ban=3, trang_thai='da_chuyen', chuyen={'viec_id': 7, 'luc': '2026-11-12T08:00:00+07:00'})
+            p.add(M.NhatKy(nguoi_dung_id=c['id_nv'], dia_ban_id=db0, hanh_dong='sua', doi_tuong='don_dkdd', doi_tuong_id=str(sua), sau={},
+                           luc=LUC))
+            don(2, 'MA 003', phien_ban=3, trang_thai='da_chuyen', chuyen={'viec_id': 7, 'luc': '2026-11-12T08:00:00+07:00'}, sua_luc=LUC)
             don(3, 'MA 004', may={'id': ID_MAY[3], 'rev': 1, 'phien_ban': 1})
             p.add(M.DonDkdd(dia_ban_id=db0, ma_khach='web-1', ma='TR 001', khoa_ma='tr 001', thon='Beta', ngay_luu=date(2026, 11, 10),
                             nguon='dien_thoai', nguoi_dung_id=c['id_nv']))
@@ -140,6 +149,11 @@ CA = [
     ('kb_thu_tu_chu', 'trong', 'admin', 'PUT', NDB, _kb(thon=({'ten': 'A', 'thu_tu': '1'},)), 200, 'python'),
     ('kb_trung_thon', 'trong', 'admin', 'PUT', NDB, _kb('hue/moi', ({'ten': 'A'}, {'ten': 'A'})), 500, 'python'),
     ('kb_ma_xa_unicode', 'trong', 'admin', 'PUT', NDB, _kb(ma_xa='٠١٢٣٤'), 200, 'python'),
+    ('kb_ma_xa_rong', 'trong', 'admin', 'PUT', NDB, _kb(ma_xa=''), 422, 'rust'),
+    ('kb_ma_xa_xuong_dong', 'trong', 'admin', 'PUT', NDB, _kb(ma_xa='07519\n'), 422, 'rust'),
+    ('kb_thu_tu_lon', 'trong', 'admin', 'PUT', NDB, _kb(thon=({'ten': 'A', 'thu_tu': 2 ** 40},)), 500, 'python'),
+    ('kb_dien_thoai', 'trong', 'dt', 'PUT', NDB, _kb(), 403, 'rust'),
+    ('kb_tho', 'trong', 'tho', 'PUT', NDB, _kb(), 403, 'rust'),
     # --- sổ đơn của máy quản trị
     ('sd_moi', 'trong', 'admin', 'PUT', SD, {'don': [
         _dm(0, 'MA 001', tep={'don': S['s1'], 'cccd': S['s2'], 'chu_ky': S['s3']}, ho_ten='  Nguyễn   Một ', mau='dat_o', so_thua=1,
@@ -161,6 +175,8 @@ CA = [
     ('sd_gio_mui', 'trong', 'admin', 'PUT', SD, {'don': [_dm(0, 'A 1', tao_luc='2026-11-11T09:00:00Z')]}, 200, 'python'),
     ('sd_id_sai', 'trong', 'admin', 'PUT', SD, {'don': [{**_dm(0, 'A 1'), 'id': 'abc'}]}, 422, 'python'),
     ('sd_rev_chu', 'trong', 'admin', 'PUT', SD, {'don': [_dm(0, 'A 1', rev='2')]}, 200, 'python'),
+    ('sd_dien_thoai', 'trong', 'dt', 'PUT', SD, {'don': [_dm(0, 'A 1')]}, 403, 'rust'),
+    ('sd_tho', 'trong', 'tho', 'PUT', SD, {'don': [_dm(0, 'A 1')]}, 403, 'rust'),
     # --- ô Tổng hợp thửa đã xử lý
     ('dl_tep', 'xlsx', 'nv', 'PUT', DL, {'tep': 'dau_vao/excel/Đã làm.xlsx'}, 200, 'rust'),
     ('dl_tep_sheet', 'xlsx', 'admin', 'PUT', DL, {'tep': 'dau_vao\\excel\\khac_sheet.xlsx', 'sheet': ' Tổng  hợp '}, 200, 'rust'),
@@ -170,7 +186,9 @@ CA = [
     ('dl_thieu', 'xlsx', 'nv', 'PUT', DL, {'sheet': 5}, 422, 'rust'),
     ('dl_xem', 'xlsx', 'xem', 'PUT', DL, {'tep': 'dau_vao/excel/Đã làm.xlsx'}, 403, 'rust'),
     ('dl_khong_db', 'xlsx', 'admin', 'PUT', '/api/v1/dia-ban/999999/da-lam', {'tep': 'dau_vao/excel/a.xlsx'}, 404, 'rust'),
-    ('dl_hong', 'xlsx', 'nv', 'PUT', DL, {'tep': 'dau_vao/excel/a.xlsx'}, 422, 'python'),
+    ('dl_hong', 'xlsx', 'nv', 'PUT', DL, {'tep': 'dau_vao/excel/hong.xlsx'}, 422, 'python'),
+    ('dl_dien_thoai', 'xlsx', 'dt', 'PUT', DL, {'tep': 'dau_vao/excel/Đã làm.xlsx'}, 403, 'rust'),
+    ('dl_tho', 'xlsx', 'tho', 'PUT', DL, {'tep': 'dau_vao/excel/Đã làm.xlsx'}, 403, 'rust'),
     ('dl_thieu_sheet', 'xlsx', 'nv', 'PUT', DL, {'tep': 'dau_vao/excel/khac_sheet.xlsx'}, 422, 'python'),
     ('dl_chu_so', 'xlsx', 'nv', 'PUT', DL, {'tep': 'dau_vao/excel/chu_so.xlsx'}, 200, 'python'),
     ('dl_cong_thuc', 'xlsx', 'nv', 'PUT', DL, {'tep': 'dau_vao/excel/cong_thuc.xlsx'}, None, 'python'),
@@ -209,6 +227,21 @@ def test_nhuong_truoc_lan_ghi_dau(may_nhap, ten, trang_thai, duong, than):  # no
     assert (a.status_code, b.status_code, b.headers.get('x-banin-cua', 'python')) == (500, 500, 'python'), b.text[:300]
     assert not (kq := _so_anh(anh_a, anh_b)), kq[:20]
     assert dem_a == dem_b, {k: (dem_a.get(k), dem_b.get(k)) for k in set(dem_a) | set(dem_b) if dem_a.get(k) != dem_b.get(k)}
+
+
+@pytest.mark.parametrize('trang_thai, duong, than', [
+    ('web', NDB, _kb(ten_tinh='Bắc Giang')),
+    ('don', SD, {'don': [_dm(1, 'MA 002 sua'), _dm(2, 'MA 003')], 'ghi_de': False}),
+], ids=['khai_bao', 'so_don'])
+def test_luc_giu_may_chu_tung_chu(may_nhap, trang_thai, duong, than):  # noqa: F811
+    """`luc` của giu_may_chu (giờ nhật ký / sua_luc gieo cố định) trùng từng chữ — so bỏ giờ ở test_nhu_python có thể che lệch múi giờ."""
+    a, b = (_goi(may_nhap, kh, trang_thai, 'admin', 'PUT', duong, than)[0] for kh in (may_nhap.py, may_nhap.rs))
+    assert b.headers.get('x-banin-cua') == 'rust', b.text[:300]
+    gp, gr = a.json()['giu_may_chu'], b.json()['giu_may_chu']
+    luc = [x['luc'] for x in gp] if isinstance(gp, list) else [gp['luc']]
+    moc = datetime(2026, 11, 20, 1, 0, 0, 123456, tzinfo=timezone.utc)                   # LUC; chuỗi in theo múi giờ phiên CSDL
+    assert luc and all(datetime.fromisoformat(x) == moc for x in luc), luc
+    assert gp == gr
 
 
 def test_da_lam_roi_doc_lai_nhu_python(may_nhap):  # noqa: F811
