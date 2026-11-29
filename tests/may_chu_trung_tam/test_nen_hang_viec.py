@@ -210,3 +210,37 @@ def test_sheet_loi_bat_ngo_ve_hang(tren_may, db, phien, may_khach, vao, app_thu,
     monkeypatch.setattr(R, '_drive_lam', hong)
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'loi'
     assert [(v.trang_thai, v.so_lan_nhan) for v in _viec(phien, R.LOAI_VIEC_SHEET)] == [('cho', 1)]
+
+
+# ------------------------------------------------------------------------------------------------------------ Dọn ảnh cũ
+def test_don_anh_xoa_tep(may_khach, nv, dia_ban, kho, app_thu, phien, bat):  # noqa: F811
+    """Dọn ảnh cũ xóa dòng `tep` trong yêu cầu; tệp trên đĩa: tắt — xóa ngay sau khi trả lời (BackgroundTasks); bật — việc xoa_anh, máy
+    làm việc xóa, trừ tệp đã có lại dòng `tep` (ảnh cùng nội dung gửi lại sau lúc dọn) — tệp đó giữ."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+    cu = TN.hom_nay() - timedelta(days=40)
+    anh = [_jpeg((7, 8, 9)), _jpeg((9, 8, 7))]
+    sha = []
+    for i, a in enumerate(anh):
+        hs = _tao(may_khach, nv, dia_ban.id)
+        t = _trang(may_khach, nv, hs['id'], 'GCN', op=f'op-d-{i:04d}', anh=a).json()['trang']
+        sha.append(phien.get(M.Tep, phien.get(M.TnTrang, t['id']).tep_id).sha256)
+        may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv)              # đã hủy nhận: dọn được
+        phien.execute(update(M.TnHoSo).where(M.TnHoSo.id == hs['id']).values(ngay=cu))
+    phien.commit()
+    assert all(kho.co(s) for s in sha)
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/don-anh', headers=nv, json={})
+    assert r.status_code == 200 and r.json()['tep_xoa'] == 2, r.text
+    vs = _viec(phien, TN.LOAI_VIEC_XOA_ANH)
+    if not bat:
+        assert vs == [] and not any(kho.co(s) for s in sha)
+        return
+    assert [(v.trang_thai, sorted(v.tham_so['sha256']), v.nguoi_tao_id) for v in vs] == [('cho', sorted(sha), None)]
+    assert all(kho.co(s) for s in sha)                                              # trả lời không chờ xóa tệp
+    hs = _tao(may_khach, nv, dia_ban.id)                                           # ảnh thứ hai gửi lại trước khi máy làm việc tới
+    _trang(may_khach, nv, hs['id'], 'GCN', op='op-d-0009', anh=anh[1])
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    assert not kho.co(sha[0]) and kho.co(sha[1]) and _viec(phien, TN.LOAI_VIEC_XOA_ANH) == []
+    assert may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{_hs(may_khach, nv, hs["id"])["trang"][0]["id"]}/anh',
+                         headers=nv).status_code == 200
