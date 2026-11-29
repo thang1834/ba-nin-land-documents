@@ -23,7 +23,8 @@ permissions:
 jobs:
   may-rieng:
     name: fmt, clippy, test, dựng Windows + ARM64
-    # Máy chạy riêng chạy mã của PR bằng tài khoản Windows của người dùng: chỉ nhận PR từ nhánh của chính kho này
+    # Máy chạy riêng chạy mã của PR trên máy chính (tài khoản riêng banin-ci sau scripts/ci/cach_ly_may_chay.ps1 — BM-3, docs/bao-tri.md
+    # mục 3b): chỉ nhận PR từ nhánh của chính kho này
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, Windows]
     timeout-minutes: 60
