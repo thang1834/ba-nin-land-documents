@@ -128,6 +128,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--no-deps': 'tham số của pip (cài lại opencv-python-headless khi mất thư mục cv2) trong cai-dat / loi-thuong-gap',
     '--basetemp': 'tham số của pytest trong docs/bao-tri.md',
     '--collect-only': 'tham số của pytest (docs/bao-tri.md: cách test này đếm số test)',
+    '--durations': 'tham số của pytest (docs/bao-tri.md mục 3: lượt nhanh in các ca lâu nhất)',
     '--ref': 'tham số của gh workflow run (docs/bao-tri.md mục 3b: chạy arm64.yml trên main, cả ở kho phụ)',
     '--autogenerate': 'tham số của alembic revision (docs/may-chu-trung-tam.md mục 6: sinh migration từ trung_tam/mo_hinh.py)',
     '--rs-cao': 'biến CSS chiều cao khung ảnh / form trang Rà soát OCR (docs/giao-dien.md), không phải cờ dòng lệnh',

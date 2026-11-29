@@ -4,7 +4,8 @@
 CSDL thử bị XÓA SẠCH (schema public) đầu mỗi lượt pytest rồi `alembic upgrade head` — đừng trỏ TRUNG_TAM_DB_THU vào CSDL thật (tên CSDL
 không có khúc "thu" là dừng ngay: http_that.kiem_csdl_thu).
 Mỗi CSDL thử chỉ MỘT lượt pytest dùng một lúc (cho_luot — khóa của PostgreSQL): nhiều phiên làm việc cùng chạy test trên một máy thì
-lượt sau chờ lượt trước chạy xong các test của gói này, không xóa bảng dưới chân nhau.
+lượt sau chờ lượt trước chạy xong các test của gói này, không xóa bảng dưới chân nhau. Chạy song song (pytest-xdist `-n`): mỗi tiến trình
+một CSDL thử riêng `<tên>_gw0`… (http_that.csdl_cua_tien_trinh), cùng các quy tắc trên.
 
 Hai chế độ, cùng một bộ test:
 - Trong tiến trình (mặc định): app FastAPI chạy chung tiến trình với test, mỗi test trong một giao dịch ngoài, xong thì rollback; phiên của
@@ -66,7 +67,10 @@ def url_thu():
     if not url:
         pytest.skip('chưa có CSDL thử TRUNG_TAM_DB_THU (chạy trung_tam/tao_csdl_dev.ps1 một lần)')
     http_that.kiem_csdl_thu(url)
-    return url
+    try:
+        return http_that.csdl_cua_tien_trinh(url)       # chạy song song: CSDL riêng mỗi tiến trình
+    except http_that.ThieuQuyenTaoCsdl as e:            # lý do có chữ TRUNG_TAM_DB_THU: bảng ca bỏ qua tính "thiếu CSDL thử" (CI đỏ)
+        pytest.skip(str(e))
 
 
 KHOA_LUOT = 20261115            # số của khóa — tùy chọn, chỉ cần mọi lượt pytest dùng cùng một số
