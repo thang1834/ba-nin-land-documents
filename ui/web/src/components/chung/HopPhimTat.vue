@@ -5,7 +5,7 @@
 // trang có phím riêng thì tab đầu của trang đó được chọn sẵn.
 import { computed, ref, watch } from 'vue'
 import { PHIM_CHUNG, phimTrang, type PhimTrang } from '../../api/phim-trang'
-import { CHU_TRANG } from '../../api/bang-phim'
+import { CHU_TRANG, hienPhim } from '../../api/bang-phim'
 import type { Trang } from '../../api/trang-thai'
 
 const mo = defineModel<boolean>('mo', { default: false })
@@ -36,21 +36,21 @@ const dsTab = computed(() => nhomTrang.value.find(([ten]) => ten === tab.value)?
             <h3 class="font-medium">Chung</h3>
             <div v-for="(p, i) in PHIM_CHUNG" :key="i" class="flex items-center justify-between gap-3">
               <span class="min-w-0">{{ p.nhan }}</span>
-              <span class="flex shrink-0 items-center gap-0.5"><UKbd v-for="k in p.kbds" :key="k" :value="k" size="sm" /></span>
+              <span class="flex shrink-0 items-center gap-0.5"><UKbd v-for="k in hienPhim(p.kbds ?? [])" :key="k" :value="k" size="sm" /></span>
             </div>
           </section>
           <section v-if="nhayTrang.length" class="flex flex-col gap-1.5">
             <h3 class="font-medium">Sang trang (bấm g rồi chữ)</h3>
             <div v-for="t in nhayTrang" :key="t.chu" class="flex items-center justify-between gap-3">
               <span class="min-w-0">{{ t.nhan }}</span>
-              <span class="flex shrink-0 items-center gap-0.5"><UKbd value="g" size="sm" /><UKbd :value="t.chu" size="sm" /></span>
+              <span class="flex shrink-0 items-center gap-0.5"><UKbd value="G" size="sm" /><UKbd :value="t.chu.toUpperCase()" size="sm" /></span>
             </div>
           </section>
         </div>
         <div v-else class="grid gap-x-8 gap-y-1.5 md:grid-cols-2">
           <div v-for="(p, i) in dsTab" :key="i" class="flex items-center justify-between gap-3">
             <span class="min-w-0">{{ p.nhan }}</span>
-            <span class="flex shrink-0 items-center gap-0.5"><UKbd v-for="k in p.kbds" :key="k" :value="k" size="sm" /></span>
+            <span class="flex shrink-0 items-center gap-0.5"><UKbd v-for="k in hienPhim(p.kbds ?? [])" :key="k" :value="k" size="sm" /></span>
           </div>
         </div>
       </div>

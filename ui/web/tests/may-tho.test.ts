@@ -194,7 +194,7 @@ describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
       phan_loai: { so_thua: 1100, tdp: 'Thôn A', phien: 'p1' }, buoc_2: { viec_id: 9, moi: true }, xung_dot: [] } }))
     expect(xong).toMatchObject({ muc: 'success', cau: 'Bước 1 — Phân loại — xong sau 41 giây trên máy THO1.', dong: ['📊 TỔNG HỢP 110 dòng'],
       phanLoaiLoi: false, tiepTheo: 'so_theo_doi' })
-    expect(xong.phanLoai).toBe('Số Bước 1 trên máy chủ đã theo lần chạy này: 1.100 thửa của TDP Thôn A — trang Tiến độ và Bản đồ tính theo đó.')
+    expect(xong.phanLoai).toBe('Bước 1 trên máy chủ đã cập nhật: 1.100 thửa của TDP Thôn A — Tiến độ và Bản đồ tính theo đó.')
     const hong = khungKetQuaBuoc1(b1('xong', 7, { ket_qua: { phan_loai: { loi: 'Không đọc được danh sách phân loại' }, xung_dot: ['dot/p1/x (xung đột).xlsx'] } }))
     expect([hong.phanLoaiLoi, hong.phanLoai, hong.xungDot, hong.tiepTheo]).toEqual([true, 'Không đọc được danh sách phân loại', ['dot/p1/x (xung đột).xlsx'], ''])
     const canhBao = khungKetQuaBuoc1(b1('xong', 7, { ket_qua: { ma_thoat: 1, canh_bao: 'Lỗi giữa chừng', dong_loi: ['✗ Lỗi giữa chừng'] } }))
@@ -317,7 +317,7 @@ describe('Bước 1 chạy ngay trên máy chủ (18/11/2026 — không qua máy
     expect(viecBuoc1DangChay([viec('buoc_2', 'dang_lam', { id: 9 }), b1('xong', 7)])).toBeNull()
     expect(viecBuoc1GanNhat([b1('cho', 9), b1('xong', 7)])).toBeNull()
     const loi = khungKetQuaBuoc1(viec('buoc_1', 'loi', { tham_so: { kieu: 'phan_loai', dot: 'p1' }, loi: 'x' }))
-    expect(loi.cau).toBe('Bước 1 — Phân loại — dừng vì lỗi. Dòng lỗi dưới đây và Nhật ký ở bảng việc nói nguyên nhân — sửa rồi bấm ▶ Chạy Bước 1 lại.')
+    expect(loi.cau).toBe('Bước 1 — Phân loại — dừng vì lỗi; xem dòng lỗi và Nhật ký bên dưới, sửa rồi bấm ▶ Chạy Bước 1 lại.')
   })
 })
 
