@@ -26,9 +26,12 @@ co() { runuser -u postgres -- psql -tAc "$1" | grep -q 1; }
 co "select 1 from pg_roles where rolname = 'banin'" || runuser -u postgres -- createuser banin
 co "select 1 from pg_database where datname = 'banin'" || runuser -u postgres -- createdb -O banin banin
 # pg_stat_statements (truy vấn chậm — docs/quan-tri-may-chu.md mục 4): chỉ KIỂM, không sửa cấu hình, không khởi động lại PostgreSQL. Đã
-# nạp qua shared_preload_libraries thì tạo extension trong CSDL banin; chưa thì in cách bật (người dùng quyết lúc khởi động lại).
-if runuser -u postgres -- psql -tAc 'show shared_preload_libraries' | grep -q pg_stat_statements; then
-  runuser -u postgres -- psql -d banin -qc 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'
+# nạp qua shared_preload_libraries thì tạo extension trong CSDL banin; chưa thì in cách bật (người dùng quyết lúc khởi động lại). psql
+# hỏng ở bước này chỉ cảnh báo — không làm hỏng lượt cài (set -e: lệnh trong điều kiện if / trước || không dừng script).
+if ! nap="$(runuser -u postgres -- psql -tAc 'show shared_preload_libraries')"; then
+  echo 'cai_dat: cảnh báo: không đọc được shared_preload_libraries — bỏ qua bước pg_stat_statements' >&2
+elif [[ "$nap" == *pg_stat_statements* ]]; then
+  runuser -u postgres -- psql -d banin -qc 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' || echo 'cai_dat: cảnh báo: không tạo được extension pg_stat_statements — xem docs/quan-tri-may-chu.md mục 4' >&2
 else
   echo 'cai_dat: pg_stat_statements chưa nạp — cách bật (phải khởi động lại PostgreSQL): docs/quan-tri-may-chu.md mục 4'
 fi

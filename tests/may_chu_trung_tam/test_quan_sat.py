@@ -194,6 +194,20 @@ def test_rut_gon_cau_sql():
     assert len(dai) == quan_sat.DAI_CAU + 1 and dai.endswith('…')
 
 
+@pytest.mark.parametrize('cau, mong', [
+    ('select * from x where cccd = 001234567890 and id = 42 limit 50', 'select * from x where cccd = ? and id = 42 limit 50'),
+    ('select $$CCCD 001234567890 Nguyễn$$, $1', "select '?', $1"),
+    ("select $t$a$$b 001234567890 'x'$t$ from y", "select '?' from y"),
+    ("select E'it\\'s 001234567890 ''Trần''' , e'a\\\\', col12345", "select '?' , '?', col12345"),
+    ("insert into t values ('a''b', 79123456789012)", "insert into t values ('?', ?)"),
+])
+def test_rut_gon_che_so_dai_va_chuoi_dac_biet(cau, mong):
+    """CCCD 12 số ghép thẳng vào câu (số trần, trong $$…$$ / $tag$…$tag$, trong E'…' có \\' và '') không lọt ra nhật ký / số đo."""
+    kq = quan_sat.rut_gon(cau)
+    assert kq == mong
+    assert '001234567890' not in kq and 'Nguyễn' not in kq and 'Trần' not in kq
+
+
 def test_mau_ma_hop_le_trung_bo_so_va_cua_rust():
     assert so_cua.MA_HOP_LE.pattern == quan_sat.MA_HOP_LE.pattern
     assert so_cua.HEADER_MA == quan_sat.HEADER.lower() and so_cua.HEADER_MA in so_cua.BO_HEADER
