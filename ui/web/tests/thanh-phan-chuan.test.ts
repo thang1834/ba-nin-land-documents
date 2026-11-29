@@ -24,7 +24,7 @@ const GIU_RIENG: Record<string, [string[], string]> = {
   'components/chung/EditableGrid.vue': [['input', 'select'],
     'lưới sửa ô cuộn ảo của Sổ theo dõi (500 dòng × 30 cột): một UInput / USelect mỗi ô quá nặng; ô gốc nhận giá trị khi rời ô'],
   'components/ra_soat_ocr/LuoiHoSo.vue': [['button', 'input'],
-    'chế độ Bảng của Rà soát OCR gõ như Excel (bôi khối, dán khối, Enter / ↑ ↓) và nút hiện lại cột ẩn trong tiêu đề lưới; xét lại khi tách tệp (UX-5)'],
+    'chế độ Bảng của Rà soát OCR gõ như Excel (bôi khối, dán khối, Enter / ↑ ↓) và nút hiện lại cột ẩn trong tiêu đề lưới (đã xét khi tách tệp UX-5, 29/11/2026: giữ)'],
   'components/ra_soat_ocr/OChonLuoi.vue': [['input'],
     'ô chọn gõ được trong lưới Bảng của Rà soát OCR: vào ô bằng phím không xổ, ↑ ↓ Enter Esc nhường cho lưới — UInputMenu tự xổ và chặn các phím đó'],
   'components/tiep_nhan/TiepNhanTrungTam.vue': [['button'],
