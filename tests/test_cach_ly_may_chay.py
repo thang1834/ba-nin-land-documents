@@ -78,6 +78,104 @@ def test_khong_in_khong_ghi_mat_khau():
     assert not la, 'Mật khẩu tài khoản CI không được in / ghi tệp / đưa lên dòng lệnh:\n' + '\n'.join(la)
 
 
+def _phan(ten):
+    # Phần '# ====… Gỡ' / '# ====… Cài' của thân script
+    t = _doc()
+    dau = {m.group(1): m.end() for m in re.finditer(r'^# =+ (Gỡ|Cài)$', t, re.M)}
+    if ten == 'Gỡ':
+        return t[dau['Gỡ']:t.index('# ====', dau['Gỡ'])]
+    return t[dau['Cài']:]
+
+
+def _khoi(t, dau):
+    # Khối { … } bắt đầu ở dòng chứa `dau` (đếm ngoặc nhọn)
+    i = t.index(dau)
+    j = t.index('{', i)
+    sau = 0
+    for k in range(j, len(t)):
+        sau += {'{': 1, '}': -1}.get(t[k], 0)
+        if sau == 0:
+            return i, t[j:k + 1]
+    raise AssertionError(f'khối {dau!r} không đóng ngoặc')
+
+
+def test_go_khong_trang_thai_khong_xoa_env_hay_thu_muc():
+    # -Go lần hai (trang_thai.json đã xóa) từng xóa mất .env gốc vừa trả lại: không có trạng thái thì không xóa gì, dừng / thoát
+    go = _phan('Gỡ')
+    assert re.search(r'^if \(\$Go\) \{\s*if \(-not \$tt\) \{', go, re.M), 'nhánh không có trạng thái phải là việc đầu tiên của -Go'
+    _, khoi = _khoi(go, 'if (-not $tt) {')
+    for lenh in ('Remove-Item', 'Copy-Item', 'Remove-LocalUser', 'Lam '):
+        assert lenh not in khoi, f'-Go không có trạng thái không được gọi {lenh}'
+    assert 'throw' in khoi and 'return' in khoi
+    # .env chỉ xóa khi không có từ trước VÀ đúng là bản script ghi
+    assert len(re.findall(r'Remove-Item -LiteralPath \$envMay', go)) == 1
+    assert re.search(r'elseif \(Env_Cua_Script \$envMay \$congCu\) \{\s*Lam "Xóa \$envMay[^"]*" \{ Remove-Item -LiteralPath \$envMay', go)
+
+
+def test_thu_muc_cong_cu_lay_tu_trang_thai_va_bi_rao():
+    go, cai = _phan('Gỡ'), _phan('Cài')
+    # -Go xóa đệ quy thư mục ghi trong trạng thái (không theo tham số), đã rào, chỉ khi có tệp đánh dấu
+    assert '$ThuMucCongCu -Recurse' not in go and 'Remove-Item -LiteralPath $ThuMucCongCu' not in go
+    assert "$congCu = Lay $tt 'thu_muc_cong_cu'" in go
+    assert go.index('Rao_Cong_Cu $congCu') < go.index('Remove-Item -LiteralPath $congCu -Recurse')
+    assert re.search(r'elseif \(Test-Path -LiteralPath \(Join-Path \$congCu \$TEN_DANH_DAU\)\) \{\s*Lam "Xóa \$congCu', go)
+    # Cài: ghi vào trạng thái, rào, thư mục có sẵn mà không có tệp đánh dấu thì dừng — tất cả trước việc đổi máy đầu tiên
+    assert 'thu_muc_cong_cu = $ThuMucCongCu' in cai
+    lam_dau = cai.index('Lam "')
+    assert cai.index('Rao_Cong_Cu $ThuMucCongCu') < lam_dau
+    assert cai.index('-not (Test-Path -LiteralPath $danhDau)') < lam_dau
+    assert 'Ghi_Tep $danhDau' in cai
+
+
+def test_mat_trang_thai_thi_cai_lai_dung():
+    # Mất trang_thai.json mà tài khoản / .env / thư mục công cụ của lần trước còn: "bản gốc" sẽ sai (chủ = banin-ci, .env = bản script)
+    cai = _phan('Cài')
+    i, khoi = _khoi(cai, 'if (-not $tt) {')
+    assert i < cai.index('Lam "'), 'kiểm mất trạng thái phải trước việc đổi máy đầu tiên'
+    for can in ('$nguoi', 'Env_Cua_Script $envMay $ThuMucCongCu', 'Test-Path -LiteralPath $danhDau', 'Dung $s'):
+        assert can in khoi, can
+
+
+def test_khong_deny_ho_so_nguoi_dung():
+    t = _doc()
+    # Deny cả %USERPROFILE% làm Windows ghi ACL xuống mọi tệp của hồ sơ — bỏ; hồ sơ dựa vào ACL mặc định (tự kiểm), Deny hẹp ở dự án
+    assert not re.search(r'\$ChanO\s*=.*HoSoNguoiDung', t)
+    assert "$ChanO = @(foreach ($con in '.secrets', 'data')" in t
+    deny = [m.start() for m in re.finditer(r"'/deny'", t)]
+    assert len(deny) == 1
+    _, khoi = _khoi(t, "# 6. Chặn .secrets\\ và data\\")
+    assert "'/deny'" in khoi and 'foreach ($p in $ChanO)' in t[t.index('# 6. Chặn'):deny[0]]
+    # tự kiểm: hồ sơ (ACL mặc định) và thư mục con mở cho Users / Everyone phải bị chặn
+    assert "'hồ sơ người dùng (ACL mặc định)' 'dir' $HoSoNguoiDung 'CHAN'" in t
+    assert 'Thu_Muc_Mo' in _phan('Cài') and '$MoChung' in t
+
+
+KIEM_HAM = r'''
+$t = $null; $e = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:BANIN_PS1, [ref]$t, [ref]$e)
+foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
+$ThuMucMayChay = 'C:\actions-runner'; $THU_MUC_TRANG_THAI = 'C:\ProgramData\banin-ci'; $HoSoNguoiDung = 'C:\Users\ai'
+$ThuMucDuAn = 'C:\Users\ai\du-an'; $ChanO = @('C:\Users\ai\du-an\.secrets', 'D:\du-an-khac\data')
+foreach ($p in 'C:', 'D:', 'C:\Users', 'C:\Users\ai', 'C:\ProgramData', 'D:\du-an-khac', 'C:\banin-ci', 'E:\cong-cu\ci') {
+    try { Rao_Cong_Cu $p; "RAO $p nhan" } catch { "RAO $p chan" }
+}
+$tep = Join-Path $env:BANIN_TAM 'env.txt'
+[IO.File]::WriteAllText($tep, "A=1`nCARGO_HOME=C:\banin-ci\cargo`n")
+"ENV $(Env_Cua_Script $tep 'C:\banin-ci') $(Env_Cua_Script $tep 'E:\khac') $(Env_Cua_Script $tep '') $(Env_Cua_Script (Join-Path $env:BANIN_TAM 'khong-co') 'C:\banin-ci')"
+'''
+
+
+@pytest.mark.skipif(not shutil.which('powershell'), reason='không có Windows PowerShell (chỉ chạy trên Windows)')
+def test_rao_thu_muc_cong_cu_va_nhan_env_cua_script(tmp_path):
+    env = {**os.environ, 'BANIN_PS1': str(PS1), 'BANIN_TAM': str(tmp_path)}
+    r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', KIEM_HAM], capture_output=True, text=True,
+                       encoding='utf-8', errors='replace', env=env, timeout=120)
+    ra = dict(d.split(' ', 1)[1].rsplit(' ', 1) for d in r.stdout.splitlines() if d.startswith('RAO '))
+    assert ra == {'C:': 'chan', 'D:': 'chan', 'C:\\Users': 'chan', 'C:\\Users\\ai': 'chan', 'C:\\ProgramData': 'chan',
+                  'D:\\du-an-khac': 'chan', 'C:\\banin-ci': 'nhan', 'E:\\cong-cu\\ci': 'nhan'}, r.stdout + r.stderr
+    assert 'ENV True False False False' in r.stdout, r.stdout + r.stderr
+
+
 def test_workflow_dung_lai_venv_khi_python_goc_doi_cho():
     # Sau khi cách ly, Python của CI chuyển sang C:\banin-ci\python: venv cũ trỏ Python trong hồ sơ người dùng (bị chặn) phải tự dựng lại
     kiem = (ROOT / '.github' / 'workflows' / 'kiem.yml').read_text(encoding='utf-8')
