@@ -394,15 +394,15 @@ export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
   const ten = moTa(v)
   if (v.trang_thai === 'loi') {
     if (!out.dongLoi.length && v.loi) out.dongLoi = [v.loi]
-    return { ...out, muc: 'error', dong: [], cau: `${ten} — dừng vì lỗi. Dòng lỗi dưới đây và Nhật ký ở bảng việc nói nguyên nhân — sửa rồi bấm ▶ Chạy Bước 1 lại.` }
+    return { ...out, muc: 'error', dong: [], cau: `${ten} — dừng vì lỗi; xem dòng lỗi và Nhật ký bên dưới, sửa rồi bấm ▶ Chạy Bước 1 lại.` }
   }
   const giay = typeof kq.giay === 'number' ? ` sau ${thoiGian(kq.giay)}` : ''
   const may = kq.may ? ` trên máy ${String(kq.may)}` : ''
   const pl = kq.phan_loai as { so_thua?: number; tdp?: string; loi?: string } | undefined
   if (pl?.loi) Object.assign(out, { phanLoai: pl.loi, phanLoaiLoi: true })
   else if (typeof pl?.so_thua === 'number') {
-    out.phanLoai = `Số Bước 1 trên máy chủ đã theo lần chạy này: ${pl.so_thua.toLocaleString('vi-VN')} thửa`
-      + `${pl.tdp ? ` của TDP ${pl.tdp}` : ''} — trang Tiến độ và Bản đồ tính theo đó.`
+    out.phanLoai = `Bước 1 trên máy chủ đã cập nhật: ${pl.so_thua.toLocaleString('vi-VN')} thửa`
+      + `${pl.tdp ? ` của TDP ${pl.tdp}` : ''} — Tiến độ và Bản đồ tính theo đó.`
   }
   if (kq.ma_thoat) {
     return { ...out, muc: 'warning', cau: `${ten} — có kết quả nhưng script báo lỗi${giay}${may}${kq.canh_bao ? `: ${String(kq.canh_bao)}` : '.'}` }

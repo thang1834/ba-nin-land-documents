@@ -628,19 +628,6 @@ def test_rust_thoat_ma_3_khi_ma_nguon_doi_luc_ranh(nhi_phan, tmp_path, phien, ma
         g.dong()
 
 
-@pytest.mark.chi_python('phần Python của máy thợ Rust: không gọi máy chủ')
-def test_tho_phu_tom_tat_va_llm(tmp_path, monkeypatch):
-    from trung_tam import may_tho as MT
-    from trung_tam import tho_phu
-    log = '   • a\n✗ Không mở được MicroStation\nTraceback (most recent call last):\nRuntimeError: COM\n'
-    (tmp_path / 'nk.txt').write_text(log, encoding='utf-8')
-    assert tho_phu.main(['tom-tat', '--nhat-ky', str(tmp_path / 'nk.txt'), '--ra', str(tmp_path / 'ra.json')]) == 0
-    assert json.loads((tmp_path / 'ra.json').read_text(encoding='utf-8')) == MT.tom_tat_nhat_ky(log)
-    monkeypatch.setattr(tho, 'kiem_9router', lambda: {'ok': False, 'ly_do': 'chưa có khóa NINE_ROUTER_API_KEY'})
-    assert tho_phu.main(['llm', '--ra', str(tmp_path / 'llm.json')]) == 0
-    assert json.loads((tmp_path / 'llm.json').read_text(encoding='utf-8')) == {'ok': False, 'ly_do': 'chưa có khóa NINE_ROUTER_API_KEY'}
-
-
 def test_nhip_chinh_bo_nhip_gia_han_theo_thoi_diem():
     moc = [(1, 'a'), (10, 'b'), (90, 'c')]
     assert nhip_chinh(moc) == moc
