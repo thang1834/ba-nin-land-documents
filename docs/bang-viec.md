@@ -56,7 +56,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [ ] **BM-3** — script tạo tài khoản Windows riêng cho máy chạy CI (không đọc được `data/`, `.secrets/` của máy chính) và chuyển máy chạy sang tài khoản đó; người dùng chạy script. Sau đó mới tới **VH-6**.
 
 - [x] **PC-5** — lượt nhanh dưới 3 phút, chạy song song 4 tiến trình (cả bộ 30 phút), so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (#866 #877 #890 #894). Ghi chú: tên tệp tới giây của Bước 1 / 4 về lý thuyết cũng có thể chập chờn kiểu này, chưa gặp.
-- [x] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có): test `ui/web/tests/thanh-phan-chuan.test.ts` (#897), `npm run lint` trong `npm run check` (#SỐ_PR_ESLINT).
+- [x] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có): test `ui/web/tests/thanh-phan-chuan.test.ts` (#897), `npm run lint` trong `npm run check` (#908).
 - [~] **CN-5** — kiểm trùng xuyên trang: máy chủ xong (#869); còn cảnh báo trên giao diện lúc nhập.
 - [~] **UX-10** — rút chữ dài (#889); còn khoảng 14 câu ghép động dài hơn 100 ký tự, và gợi ý phím viết thẳng trong template (sót của UX-4).
 - [ ] **UX-5** — tách tệp giao diện lớn (`nhap_don.vue`, `ra_soat_ocr.vue`, `TiepNhanTrungTam.vue`, `LuoiHoSo.vue`).
