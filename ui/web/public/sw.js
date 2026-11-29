@@ -18,7 +18,9 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch(r).catch(async () => (await caches.match(goc, { cacheName: KHO_VO })) || Response.error()))
   } else if (u.pathname.startsWith(goc + 'assets/')) {
     e.respondWith((async () => {
-      const luu = await caches.match(r, { cacheName: KHO_VO })
+      // ignoreVary (29/11/2026, kiểm đầu-cuối PC-6): máy chủ trả `Vary: Origin`; luuVo lưu bằng fetch không có Origin, còn script module
+      // của trang gửi Origin → không bỏ qua Vary thì không khớp bản lưu nào, mất mạng là trang trắng. Tên có băm nên Vary không cần
+      const luu = await caches.match(r, { cacheName: KHO_VO, ignoreVary: true })
       if (luu) return luu
       const moi = await fetch(r)
       if (moi.ok) {
