@@ -403,6 +403,26 @@ Từ KT-5 (28/11/2026, [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md)) — để
 - Mã hiện chậm hơn trước vài giây (làn ngắn hỏi hàng việc 5 giây một lần khi rảnh). Đọc thử trên máy chủ: chụp một bìa, rồi `journalctl -u banin-tho -S '-5min' | grep doc_bia` — dòng `nhận việc … loại doc_bia` rồi `việc …: xong`.
 - `BANIN_VIEC_RUST=1` (mục 7): vòng nhận việc bản Rust nhận cả `doc_bia`, mỗi việc mở một tiến trình Python (nạp RapidOCR mỗi lần, lâu hơn bản Python vài giây).
 
+**Dò thẻ GT, báo máy tính tripod, đưa Báo cáo ngày lên Google Sheet** (KT-5 phần 2, 29/11/2026) — mặc định vẫn chạy nền trong `banin-api` (`BackgroundTasks`: tiến trình chết đúng lúc đó là mất lượt — trang GT không được dò thẻ, máy tính tripod chờ tới hết giờ, Sheet chờ lần sửa sau). Công tắc `TRUNG_TAM_NEN_HANG_VIEC=1` trong `/etc/banin/trung_tam.env`:
+
+| Việc | Tắt (mặc định) | Bật |
+|---|---|---|
+| Dò thẻ trang GT vừa nhận (gửi trang, tripod) | nền trong `banin-api` | việc `do_gt` (mỗi trang một việc), `banin-tho` làn ngắn |
+| Báo máy tính tripod đã có ảnh | giao dịch riêng sau khi trả lời | ngay trong giao dịch nhận ảnh (cùng commit với trang mới) |
+| Đưa file Báo cáo ngày lên Google Sheet sau nút / file đẩy lên (máy chủ nối Drive) | nền trong `banin-api` | việc `sheet_bcn` (mỗi địa bàn một việc mở; file đổi trong lúc đưa thì tự xếp thêm lượt), `banin-tho` làn ngắn |
+
+```text
+# bật — sau khi bản có KT-5 phần 2 đã lên (banin-tho cũ / bộ Rust cũ với BANIN_VIEC_RUST=1 không biết hai loại việc mới: việc nằm chờ)
+echo 'TRUNG_TAM_NEN_HANG_VIEC=1' | sudo tee -a /etc/banin/trung_tam.env
+sudo systemctl restart banin-api                       # banin-tho không phải khởi động lại
+# kiểm: chụp một trang GT, rồi
+journalctl -u banin-tho -S '-5min' | grep -E 'do_gt|sheet_bcn'     # "nhận việc … loại do_gt" rồi "việc …: xong"
+# lùi: xóa dòng đó trong trung_tam.env rồi
+sudo systemctl restart banin-api                       # việc đã xếp vẫn được banin-tho làm cho xong
+```
+
+`banin-tho` dừng thì trang GT chưa được dò thẻ và Sheet chưa cập nhật tới khi nó chạy lại (việc nằm chờ trong hàng); việc xong thì xóa khỏi bảng như `doc_bia`, không hiện ở thanh bên.
+
 **Ba lịch nền** — Báo cáo ngày 23:00, đưa Sổ theo dõi theo thôn và Danh sách phân loại lên Google Sheet mỗi 5 phút — chạy được bằng timer systemd thay cho luồng trong `banin-api` (`python -m trung_tam.lich_nen <việc>`, một lượt rồi thoát; `--help` liệt kê):
 
 | Việc | Lệnh của dịch vụ | Timer |
