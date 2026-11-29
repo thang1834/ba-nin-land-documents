@@ -244,3 +244,44 @@ def test_don_anh_xoa_tep(may_khach, nv, dia_ban, kho, app_thu, phien, bat):  # n
     assert not kho.co(sha[0]) and kho.co(sha[1]) and _viec(phien, TN.LOAI_VIEC_XOA_ANH) == []
     assert may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{_hs(may_khach, nv, hs["id"])["trang"][0]["id"]}/anh',
                          headers=nv).status_code == 200
+
+
+def test_don_anh_tep_xoa_hong_ve_hang(may_khach, nv, dia_ban, kho, app_thu, phien, monkeypatch):  # noqa: F811
+    """Kiểm chéo #931: một tệp xóa hỏng (PermissionError) không chặn tệp sau; việc về hàng thử lại, lần sau xóa nốt tệp còn lại; dòng
+    `tep` có lại ngay trước lúc xóa (xét từng tệp, không một lần cho cả việc) thì giữ tệp."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+    monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
+    cu = TN.hom_nay() - timedelta(days=40)
+    anh = [_jpeg((11, 12, 13)), _jpeg((13, 12, 11)), _jpeg((5, 5, 5))]
+    sha = []
+    for i, a in enumerate(anh):
+        hs = _tao(may_khach, nv, dia_ban.id)
+        t = _trang(may_khach, nv, hs['id'], 'GCN', op=f'op-h-{i:04d}', anh=a).json()['trang']
+        sha.append(phien.get(M.Tep, phien.get(M.TnTrang, t['id']).tep_id).sha256)
+        may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv)
+        phien.execute(update(M.TnHoSo).where(M.TnHoSo.id == hs['id']).values(ngay=cu))
+    phien.commit()
+    assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/don-anh', headers=nv, json={}).json()['tep_xoa'] == 3
+    [v] = _viec(phien, TN.LOAI_VIEC_XOA_ANH)
+    thu_tu = v.tham_so['sha256']
+    xoa_that, da_goi = TN.xoa_tep_anh, []
+
+    def xoa(kho_, s):
+        da_goi.append(s)
+        if s == thu_tu[0] and da_goi.count(s) == 1:
+            raise PermissionError('không có quyền')
+        if s == thu_tu[1]:                         # đúng lúc này ảnh của tệp thứ ba được gửi lại (dòng `tep` có lại)
+            hs = _tao(may_khach, nv, dia_ban.id)
+            _trang(may_khach, nv, hs['id'], 'GCN', op='op-h-0009', anh=anh[sha.index(thu_tu[2])])
+        xoa_that(kho_, s)
+    monkeypatch.setattr(TN, 'xoa_tep_anh', xoa)
+    nm = app_thu.state.nha_may_phien
+    assert lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN) == 'loi'
+    assert da_goi == thu_tu[:2]                                                     # tệp thứ ba có lại dòng `tep`: không xóa
+    assert kho.co(thu_tu[0]) and not kho.co(thu_tu[1]) and kho.co(thu_tu[2])
+    [v] = _viec(phien, TN.LOAI_VIEC_XOA_ANH)
+    assert (v.trang_thai, v.so_lan_nhan) == ('cho', 1) and 'không xóa được 1 tệp' in v.thong_bao
+    assert lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    assert not kho.co(thu_tu[0]) and kho.co(thu_tu[2]) and _viec(phien, TN.LOAI_VIEC_XOA_ANH) == []

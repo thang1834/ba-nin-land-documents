@@ -371,3 +371,17 @@ def test_hang_so_khop_ban_python():
                 'Vùng chọn quá nhỏ — chấm đúng 4 góc tờ giấy'):
         assert f'"{cau}"' in chu, cau
     assert nan.DIEN_TICH_TOI_THIEU == 0.05 and '< 0.05' in chu
+
+
+def test_don_anh_nhuong_khi_viec_nen_qua_hang(may):
+    """Kiểm chéo #931: TRUNG_TAM_NEN_HANG_VIEC=1 (bản Python xếp việc xoa_anh thay vì xóa tệp sau commit) → tuyến Dọn ảnh cũ của cửa
+    nhường Python trước lần ghi đầu; không đặt thì cửa tự trả lời."""
+    c = _gieo_anh(may)
+    cua2 = Cua(may.cong_py, {**may.bien, 'BANIN_CUA_TAT': 'rust ghi *', 'TRUNG_TAM_NEN_HANG_VIEC': '1'}, may.tm / 'cua_nen.log')
+    may.ds_cua.append(cua2)
+    with httpx.Client(base_url=cua2.goc, headers=so_cua.CUNG_HOST, timeout=60) as kh:
+        r = kh.post(f'/api/v1/dia-ban/{c["db0"]}/tiep-nhan/don-anh', headers=c['h']['nv'], json={'truoc_ngay': '2000-01-01'})
+    assert r.status_code == 200, r.text
+    assert r.headers.get('x-banin-cua', 'python') == 'python'
+    r = may.rs.post(f'/api/v1/dia-ban/{c["db0"]}/tiep-nhan/don-anh', headers=c['h']['nv'], json={'truoc_ngay': '2000-01-01'})
+    assert r.status_code == 200 and r.headers.get('x-banin-cua') == 'rust', (r.status_code, dict(r.headers))
