@@ -27,10 +27,10 @@ import { chuCaXa, chuThon, chuThonNho } from '../chung/cap-don-vi'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import Metric from '../chung/Metric.vue'
 import OTruong from '../chung/OTruong.vue'
-import { banGiaoDrive, banGiaoPhien, baoCaoGom, boDanhDau, CAU_KHONG_CO_GOI, cauConChuaKiem, cauDongHoSo, cauDriveCho, cauGoiThieu, cauSuaSauBanGiao,
+import { banGiaoDrive, banGiaoPhien, baoCaoGom, boDanhDau, cauConChuaKiem, cauDongHoSo, cauDriveCho, cauGoiThieu, cauSuaSauBanGiao,
   cauUocKem, cauViec, choViec, coHien, dangMo, danhDau, dsBaoCao, gioMay, HELP_XUAT_HO_SO, MAU_TINH_TRANG, ngayBanGiao, NHAN_TINH_TRANG, NHIP_DRIVE_MS,
   phienGom, soBanGiao, taiThongBao, taiVe, thonChuaXong, thonConChuaKiem, thonXong, tongCuaBang, tongGom, uocKem, veTaiHoSo, viecDangMo, xuat, xuatGom,
-  cauBanGiaoKhiXong, GOI_Y_BAN_GIAO_KHI_XONG, NHAN_BAN_GIAO_KHI_XONG,
+  GOI_Y_BAN_GIAO_KHI_XONG, ketThucXuat, NHAN_BAN_GIAO_KHI_XONG,
   type BanGiaoDrive, type BanGiaoPhien, type BaoCaoGom, type BaoCaoTt, type DongGom, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
 import { cauDangTai, moLienKetTai } from './chia-gop-nguon'
 
@@ -123,12 +123,9 @@ async function theoDoi(v: ViecTt) {
     const cuoi = await choViec(v, { capNhat: x => { if (l === luot) viec.value = x }, conTheoDoi: () => l === luot && mo.value })
     if (!cuoi || l !== luot) return
     viec.value = null
-    // xin xuất kèm hồ sơ mà máy chủ không có tệp nào của các hồ sơ đó: báo cáo vẫn có, không có gói
-    if (cuoi.trang_thai === 'xong' && cuoi.ket_qua && 'ho_so_kem' in cuoi.ket_qua && !cuoi.ket_qua.ho_so_kem) thongBao(CAU_KHONG_CO_GOI, 'warning', 8)
-    else if (cuoi.trang_thai === 'xong') thongBao(`Đã xuất ${String(cuoi.ket_qua?.ten ?? 'báo cáo')}`, 'success')
-    const bg = cuoi.trang_thai === 'xong' ? cauBanGiaoKhiXong(cuoi.ket_qua) : null
-    if (bg) thongBao(bg.cau, bg.muc, bg.muc === 'warning' ? 8 : undefined)
-    else loiViec.value = cuoi.trang_thai === 'huy' ? 'Việc xuất báo cáo đã bị hủy.' : (cuoi.loi || 'Máy chủ không xuất được báo cáo — thử lại.')
+    const kt = ketThucXuat(cuoi)                      // câu báo nổi (xong / gói rỗng / đánh dấu bàn giao) và câu lỗi (lỗi / hủy)
+    for (const b of kt.bao) thongBao(b.cau, b.muc, b.giay)
+    loiViec.value = kt.loi
     await nap()
   } catch (e) {
     if (l !== luot) return
@@ -143,6 +140,7 @@ async function napMot() {
   if (id === motPhien.value) dsMot.value = bc
 }
 watch(motPhien, () => { void napMot() })
+watch(mo, m => { if (!m) banGiaoKhiXong.value = false })   // đóng hộp mà chưa xuất: lần mở sau ô bàn giao lại tắt
 watch(() => props.diaBanId, () => {
   gom.value = null
   thonChon.value = null

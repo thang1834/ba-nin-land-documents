@@ -277,6 +277,44 @@ def test_danh_dau_ban_giao_khi_xuat_xong(phien, may_khach, app_thu, vao, du_lieu
     assert 'ban_giao' not in may_khach.get(f'/api/v1/viec/{r.json()["id"]}', headers=xem).json()['ket_qua']
 
 
+def test_danh_dau_khi_xuat_xong_het_quyen_loi_va_chay_lai(phien, may_khach, app_thu, vao, du_lieu, kho, monkeypatch):
+    """Kiểm chéo #920: người xếp việc bị thu quyền sửa trước khi việc chạy → không đánh dấu; danh_dau hỏng → báo cáo vẫn lưu (savepoint),
+    ket_qua nói lý do; đánh dấu lại cùng báo cáo (việc chạy lại) thay dấu cũ, không nhân đôi."""
+    db, po = du_lieu
+    sua, xem = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'})
+    duong = f'/api/v1/phien-ocr/{po.id}/bao-cao'
+    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'a@gmail.com')).scalar_one()
+    # thu quyền sửa giữa lúc xếp và lúc chạy
+    r = may_khach.post(duong, headers=sua, json={'ban_giao': {}})
+    q = phien.execute(select(M.QuyenDiaBan).where(M.QuyenDiaBan.nguoi_dung_id == nd.id)).scalar_one()
+    q.vai = 'xem'
+    phien.commit()
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, _chay_gia()) == 'xong'
+    kq = may_khach.get(f'/api/v1/viec/{r.json()["id"]}', headers=xem).json()['ket_qua']
+    assert kq['ban_giao'] == {'bo_qua': bo_chay.CAU_BO_BG_HET_QUYEN} and may_khach.get(duong, headers=xem).json()[0]['ban_giao'] is None
+    q.vai = 'sua'
+    phien.commit()
+    # danh_dau hỏng: báo cáo vẫn lưu, sổ không đổi
+    def hong(*a, **k):
+        raise RuntimeError('giả')
+    monkeypatch.setattr(SS, 'danh_dau', hong)
+    r = may_khach.post(duong, headers=sua, json={'pham_vi': 'tat-ca', 'ban_giao': {}})
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, _chay_gia()) == 'xong'
+    kq = may_khach.get(f'/api/v1/viec/{r.json()["id"]}', headers=xem).json()['ket_qua']
+    assert kq['ban_giao'] == {'bo_qua': bo_chay.CAU_BO_BG_LOI}
+    ds = may_khach.get(duong, headers=xem).json()
+    assert len(ds) == 2 and ds[0]['id'] == kq['bao_cao_id'] and ds[0]['ban_giao'] is None
+    monkeypatch.undo()
+    # đánh dấu lại cùng báo cáo hai lần: hai hồ sơ trong sổ, không bốn
+    bc = phien.get(M.BaoCao, kq['bao_cao_id'])
+    v = phien.get(M.Viec, r.json()['id'])
+    for _ in range(2):
+        assert bo_chay.tu_ban_giao(phien, bc, v, {})['so_ho_so'] == 2
+        phien.commit()
+    so = phien.execute(select(func.count()).select_from(M.BanGiao).where(M.BanGiao.bao_cao == bc.duong_dan)).scalar()
+    assert so == 2
+
+
 def _su_kien(kh, h):
     r = kh.get('/api/v1/su-kien?tu=0&mot_lan=1', headers=h)
     ds = []

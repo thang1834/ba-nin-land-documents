@@ -42,7 +42,8 @@ của từng phiên (mỗi phiên bảng ra_soat.xlsx), Bước 5 nhận `--dot 
 Đánh dấu đã bàn giao khi xuất xong (CN-4, 29/11/2026): việc có `tham_so.ban_giao` ({ngay?, ghi_chu?} — ô tích ở hộp Báo cáo Bước 5,
 mặc định tắt: xuất báo cáo CHƯA là bàn giao, docs/nghiep-vu/06-quy-tac-nghiep-vu.md BR-22) → cùng giao dịch lưu báo cáo, mọi hồ sơ
 BIEU 01 của báo cáo vào sổ bàn giao như nút Đánh dấu đã bàn giao (so_sach.danh_dau, người = người xếp việc, máy "Máy chủ"; ngày trống
-= hôm nay theo giờ Việt Nam) — trừ báo cáo không có hồ sơ nào hay chưa đạt kiểm công thức (để người xem lại rồi bấm tay).
+= hôm nay theo giờ Việt Nam) — trừ báo cáo không có hồ sơ nào hay chưa đạt kiểm công thức (để người xem lại rồi bấm tay), người xếp
+việc hết quyền sửa lúc việc chạy; đánh dấu hỏng (savepoint) không làm mất báo cáo.
 ket_qua.ban_giao = {so_ho_so, ngay} | {bo_qua: câu}.
 
 Việc `bao_cao` của hàng đợi (trung_tam/viec.py) do tiến trình `python -m trung_tam.lam_viec` thực hiện bằng lam_bao_cao()."""
@@ -544,10 +545,15 @@ def luu_bao_cao(phien, kho, noi, cac_po, viec):
 
 CAU_BO_BG_KHONG_HO_SO = 'Báo cáo không có hồ sơ nào trong BIEU 01 — không có gì để đánh dấu bàn giao.'
 CAU_BO_BG_CHUA_DAT = 'Báo cáo chưa đạt kiểm công thức — chưa đánh dấu bàn giao; xem lại rồi bấm Đánh dấu đã bàn giao.'
+CAU_BO_BG_HET_QUYEN = 'Người xuất không còn quyền sửa ở địa bàn này — chưa đánh dấu bàn giao.'
+CAU_BO_BG_LOI = 'Không đánh dấu bàn giao được — báo cáo vẫn đã xuất; bấm Đánh dấu đã bàn giao ở bảng.'
 
 
 def tu_ban_giao(phien, bc, viec, bg):
-    """tham_so.ban_giao của việc → đánh dấu báo cáo bc đã bàn giao (so_sach.danh_dau) → {so_ho_so, ngay} | {bo_qua: câu}."""
+    """tham_so.ban_giao của việc → đánh dấu báo cáo bc đã bàn giao (so_sach.danh_dau) → {so_ho_so, ngay} | {bo_qua: câu}. Người xếp việc
+    phải CÒN quyền sửa địa bàn lúc việc chạy (bị thu quyền / khóa / xóa giữa chừng thì không đánh dấu). Đánh dấu chạy trong savepoint:
+    hỏng thì chỉ bỏ phần đánh dấu — báo cáo vẫn lưu, ket_qua nói lý do. Chạy lại cho cùng báo cáo thay dấu cũ (danh_dau), không nhân đôi."""
+    from trung_tam.xac_thuc import NguoiHienTai, kiem_quyen
     k = bc.kiem or {}
     ho_so = k.get('ho_so') or {}
     if not ho_so:
@@ -555,9 +561,22 @@ def tu_ban_giao(phien, bc, viec, bg):
     if (k.get('kiem_cong_thuc') or {}).get('dat') is False:
         return {'bo_qua': CAU_BO_BG_CHUA_DAT}
     nd = phien.get(M.NguoiDung, viec.nguoi_tao_id) if viec.nguoi_tao_id else None
-    ai = SimpleNamespace(nguoi=nd, thiet_bi=SimpleNamespace(id=None, ten='Máy chủ')) if nd is not None else None
+    if nd is None or nd.khoa:
+        return {'bo_qua': CAU_BO_BG_HET_QUYEN}
+    try:
+        kiem_quyen(phien, NguoiHienTai(nd, None, 0), bc.dia_ban_id, 'sua')
+    except LoiApi:
+        return {'bo_qua': CAU_BO_BG_HET_QUYEN}
+    ai = SimpleNamespace(nguoi=nd, thiet_bi=SimpleNamespace(id=None, ten='Máy chủ'))
     ngay = date.fromisoformat(bg['ngay']) if bg.get('ngay') else datetime.now(timezone(timedelta(hours=7))).date()
-    n = SS.danh_dau(phien, ai, bc.dia_ban_id, bc.duong_dan, ho_so, ngay, bg.get('ghi_chu') or '')
+    lop = phien.begin_nested()
+    try:
+        n = SS.danh_dau(phien, ai, bc.dia_ban_id, bc.duong_dan, ho_so, ngay, bg.get('ghi_chu') or '')
+        lop.commit()
+    except Exception:                                     # noqa: BLE001 — lỗi đánh dấu không được làm mất báo cáo vừa xuất
+        lop.rollback()
+        nhat_ky_may.exception('không đánh dấu bàn giao được báo cáo %s', bc.id)
+        return {'bo_qua': CAU_BO_BG_LOI}
     return {'so_ho_so': n, 'ngay': ngay.isoformat()}
 
 
