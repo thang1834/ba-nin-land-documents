@@ -16,7 +16,7 @@ PS1 = ROOT / 'scripts' / 'ci' / 'cach_ly_may_chay.ps1'
 # Lệnh đổi trạng thái máy: phải nằm trong khối `Lam "<mô tả>" { … }` (không chạy khi -WhatIf)
 LENH_DOI = ('New-LocalUser', 'Set-LocalUser', 'Remove-LocalUser', 'Add-LocalGroupMember', 'Remove-LocalGroupMember', 'New-Service',
             'Start-Service', 'Stop-Service', 'Remove-Item', 'Copy-Item', 'New-Item', 'New-ItemProperty', 'Remove-ItemProperty',
-            'Remove-CimInstance', 'Invoke-CimMethod', 'Chay', 'Ghi_Tep')
+            'Remove-CimInstance', 'Invoke-CimMethod', 'Set-Service', 'Chay', 'Ghi_Tep')
 
 KIEM_AST = r'''
 $t = $null; $e = $null
@@ -150,6 +150,40 @@ def test_khong_deny_ho_so_nguoi_dung():
     assert 'Thu_Muc_Mo' in _phan('Cài') and '$MoChung' in t
 
 
+def test_kiem_thu_muc_chan_theo_tham_so_chi_khi_cai():
+    # -Go dùng tt.chan: thiếu data\ / .secrets\ hay hồ sơ theo tham số không được chặn việc gỡ
+    t = _doc()
+    _, khoi = _khoi(t, 'if (-not $Go) {')
+    assert 'if (-not $ChanO) { Dung' in khoi and 'Test-Path -LiteralPath $HoSoNguoiDung -PathType Container' in khoi
+    assert t.index('if (-not $Go) {') < t.index('if ($Go) {')
+    assert t.count('if (-not $ChanO) { Dung') == 1
+
+
+def test_tu_kiem_sai_thi_dung_va_tat_dich_vu():
+    # Tự kiểm sai lúc dịch vụ đã chạy dưới tài khoản CI: dừng + Disabled trước khi báo lỗi; chạy lại thì bật lại
+    cai = _phan('Cài')
+    _, khoi = _khoi(cai, 'catch {\n    # Cách ly còn hở')
+    assert re.search(r'try \{ Tu_Kiem \$matKhau \$moChung \}\s*catch \{', cai)
+    assert 'Stop-Service -Name $tenDv' in khoi and 'Set-Service -Name $tenDv -StartupType Disabled' in khoi
+    assert khoi.rstrip('}').rstrip().endswith('throw')
+    assert "StartType -eq 'Disabled') { Set-Service -Name $tenDv -StartupType Automatic }" in cai
+    # bước 3–7 bọc try: lỗi giữa chừng thì in cách trả lại (-Go)
+    i, khoi37 = _khoi(cai, 'try {\n    # 3. Công cụ riêng của CI')
+    assert '# 7. Dịch vụ của máy chạy' in khoi37
+    sau = cai[i + len(khoi37):][:800]
+    assert 'catch {' in sau and '-Go' in sau and 'throw' in sau
+
+
+def test_go_xoa_ho_so_theo_sid_truoc_tai_khoan_va_giu_trang_thai():
+    go = _phan('Gỡ')
+    # hồ sơ theo SID (không phụ thuộc tài khoản còn), xóa trước tài khoản; còn hồ sơ thì giữ trang_thai.json (SID)
+    assert '$hoSoCi = if ($sid) { @(Get-CimInstance Win32_UserProfile -Filter "SID=\'$sid\'") }' in go
+    assert go.index('$hoSoCi | Remove-CimInstance') < go.index('Remove-LocalUser -Name $TaiKhoan')
+    assert not re.search(r'if \(\$nguoi\) \{[^}]*Remove-CimInstance', go)
+    assert go.index('$conHoSo') < go.index('Remove-Item -LiteralPath $TEP_TRANG_THAI')
+    assert re.search(r'elseif \(Test-Path -LiteralPath \$TEP_TRANG_THAI\)', go)
+
+
 KIEM_HAM = r'''
 $t = $null; $e = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($env:BANIN_PS1, [ref]$t, [ref]$e)
@@ -162,6 +196,8 @@ foreach ($p in 'C:', 'D:', 'C:\Users', 'C:\Users\ai', 'C:\ProgramData', 'D:\du-a
 $tep = Join-Path $env:BANIN_TAM 'env.txt'
 [IO.File]::WriteAllText($tep, "A=1`nCARGO_HOME=C:\banin-ci\cargo`n")
 "ENV $(Env_Cua_Script $tep 'C:\banin-ci') $(Env_Cua_Script $tep 'E:\khac') $(Env_Cua_Script $tep '') $(Env_Cua_Script (Join-Path $env:BANIN_TAM 'khong-co') 'C:\banin-ci')"
+# ReadData, GENERIC_ALL, GENERIC_READ, FullControl | GENERIC_READ (âm khi ép int) là đọc; READ_CONTROL, SYNCHRONIZE, ghi thì không
+"DOC $(Quyen_Doc 1) $(Quyen_Doc 0x10000000) $(Quyen_Doc ([int]-2147483648)) $(Quyen_Doc 0x00020000) $(Quyen_Doc 0x00100000) $(Quyen_Doc 0x2)"
 '''
 
 
@@ -174,6 +210,7 @@ def test_rao_thu_muc_cong_cu_va_nhan_env_cua_script(tmp_path):
     assert ra == {'C:': 'chan', 'D:': 'chan', 'C:\\Users': 'chan', 'C:\\Users\\ai': 'chan', 'C:\\ProgramData': 'chan',
                   'D:\\du-an-khac': 'chan', 'C:\\banin-ci': 'nhan', 'E:\\cong-cu\\ci': 'nhan'}, r.stdout + r.stderr
     assert 'ENV True False False False' in r.stdout, r.stdout + r.stderr
+    assert 'DOC True True True False False False' in r.stdout, r.stdout + r.stderr
 
 
 def test_workflow_dung_lai_venv_khi_python_goc_doi_cho():
