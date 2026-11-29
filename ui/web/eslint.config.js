@@ -27,6 +27,22 @@ export default defineConfig([
     rules: {
       // biến / hàm chưa khai do vue-tsc bắt (hàm tự nhập của Nuxt UI, kiểu DOM) — no-undef của ESLint không biết chúng
       'no-undef': 'off',
+      // quy ước của dự án (cùng noUnusedLocals / noUnusedParameters của tsconfig): tên mở đầu bằng _ là cố ý không dùng
+      '@typescript-eslint/no-unused-vars': ['error', {
+        argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_', destructuredArrayIgnorePattern: '^_', ignoreRestSiblings: true,
+      }],
+      // quy tắc đặt tên: tên tệp trang = url cũ (index, ...), thành phần một chữ (Metric, Paginator, Uploader) đã dùng khắp nơi
+      'vue/multi-word-component-names': 'off',
     },
+  },
+  {
+    // Để dành UX-5 (tách tệp lớn): giá trị đầu của biến bị ghi đè trước khi đọc — vô hại, sửa khi tách tệp
+    files: ['src/pages/nhap_don.vue'],
+    rules: { 'no-useless-assignment': 'off' },
+  },
+  {
+    // Chỗ khai chủ đề của Nuxt UI (thông báo nổi kiểu sonner, gợi ý nền tối): mã màu ở đây là định nghĩa chủ đề, không phải lệch chủ đề
+    files: ['vite.config.ts'],
+    rules: { 'better-tailwindcss/no-restricted-classes': 'off' },
   },
 ])
