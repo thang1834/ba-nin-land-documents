@@ -147,7 +147,7 @@ describe('khung ký toàn màn hình (KyToanMan — UModal fullscreen)', () => {
     w.unmount()
   })
 
-  it('cầm dọc → khối quay 90°; Thôi đóng; mở lại thì khung trống', async () => {
+  it('cầm dọc → khối quay 90°; Hủy đóng; mở lại thì khung trống', async () => {
     datMan(375, 812)
     const w = gan()
     await flushPromises()
@@ -157,7 +157,7 @@ describe('khung ký toàn màn hình (KyToanMan — UModal fullscreen)', () => {
     cham(c, 'pointerup', 10, 10)
     await flushPromises()
     expect(nutKy('Gửi chữ ký').disabled).toBe(false)
-    nutKy('Thôi').click()
+    nutKy('Hủy').click()
     await flushPromises()
     expect(hop()).toBeNull()
     await w.findComponent(KyToanMan).setValue(true, 'open')

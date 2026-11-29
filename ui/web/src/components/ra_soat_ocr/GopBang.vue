@@ -334,7 +334,7 @@ const CAO = 'max(220px, calc(100dvh - 490px))'
           <template v-else>Không có gì phải ghi — bảng chính đã đủ.</template>
         </span>
         <span v-else class="flex-1" />
-        <UButton label="Đóng" color="neutral" variant="outline" @click="mo = false" />
+        <UButton label="Hủy" color="neutral" variant="outline" @click="mo = false" />
         <UButton label="Ghi vào bảng chính" :icon="bieuTuong('call_merge')" color="primary" :disabled="!kq || !!thieu || !coViec" @click="hoiGhi = true" />
       </div>
     </template>

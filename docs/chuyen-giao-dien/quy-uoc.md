@@ -153,6 +153,20 @@ Quy tắc:
 - Kiểu: token ở `src/assets/main.css` (`--gtdd-*`); nút viên thuốc là mặc định của `UButton`; nút chính `color="primary"`, nút phụ `color="neutral" variant="outline"`; không màu nhấn khác.
 - Khả năng truy cập (28/11/2026, test `ui/web/tests/kha-nang-truy-cap.test.ts`): chữ phụ dùng biến chung `gtdd-chu-phu` của `main.css` (hoặc lớp `text-muted` của Nuxt UI — cùng màu), không viết cứng mã xám cho chữ — màu chữ trên nền sáng phải đạt 4,5 : 1; chữ tối thiểu 12 px (trừ nhãn vẽ trên bản đồ); ô nhập dựng bằng HTML thuần phải có `aria-label` hoặc nằm trong `<label>`; ô nhập của trang điện thoại `components/chup/` cỡ chữ ≥ 16 px (đã đặt chung ở `TrangChup.vue`) và phần ghim / phủ kín màn hình phải đệm `env(safe-area-inset-*)` (`viewport-fit=cover` chỉ trang điện thoại tự bật lúc mở — `chup.ts` `batPhuVungAnToan`; không khai trong `index.html`).
 
+### 3.2a Thuật ngữ nút (29/11/2026, UX-2 — người dùng chốt nút hủy là "Hủy")
+
+Một việc một nhãn; Vitest `ui/web/tests/nhan-nut.test.ts` quét `src/` và chặn nhãn cũ.
+
+| Việc của nút | Nhãn | Ghi chú |
+|---|---|---|
+| Bỏ thay đổi đang làm, rời hộp / form (Esc cũng vậy) | **Hủy** | Không dùng "Thôi", "Bỏ", "Đóng" cho việc này; hộp mà nút chính đã mang chữ "Hủy" (hủy một việc) thì nút lùi là **Không hủy** |
+| Rời hộp chỉ xem, hoặc thao tác trong hộp đã lưu ngay | **Đóng** | Chỉ ở danh sách `GIU_DONG` của test, kèm lý do |
+| Bỏ một dòng / quyền / thôn khỏi danh sách (xóa phần tử) | **Bỏ** | Không phải nút hủy |
+| Đọc lại dữ liệu trang đang hiện | **Đọc lại** (`bao-tri.md` mục 4) | Nhãn nút chỉ có biểu tượng cũng là "Đọc lại" |
+| Tải lại cả trang để dùng bản web mới | **Tải lại trang** | AppShell |
+| Làm lại sau một lỗi | **Thử lại** | |
+| Nhật ký chạy việc | **Nhật ký** | Không viết "Log" trên giao diện (tên hàm / tệp mã giữ nguyên) |
+
 ### 3.3 Test bắt buộc của một PR trang
 
 - `tests/api/test_api_<mã trang>.py` (tiền tố `test_api_` để không trùng tên test cũ — pytest import theo tên file).
