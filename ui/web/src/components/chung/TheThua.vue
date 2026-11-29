@@ -106,7 +106,7 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
           <UButton :to="googleMaps(props.phuRieng)" target="_blank" :icon="bieuTuong('location_on')" color="neutral" variant="ghost" aria-label="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)" />
         </UTooltip>
       </div>
-      <p class="tt-phu">Không ghép được với thửa nào của {{ bo.chinh.ten }} ; không cập nhật được ở đây.</p>
+      <p class="tt-phu">Không ghép được với thửa nào của {{ bo.chinh.ten }}; không cập nhật được ở đây.</p>
       <div class="tt-khoi">Bản đồ · {{ bo.phu.ten }}</div>
       <div v-for="[n, v] in phuRieng" :key="n" class="tt-dong"><span>{{ n }}</span><b>{{ v || '—' }}</b></div>
     </template>
