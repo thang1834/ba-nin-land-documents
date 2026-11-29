@@ -5,6 +5,9 @@
 - lần sửa hồ sơ chỉ đổi phien_ban / sua_luc / bia_rev / mã gợi ý (máy chủ đọc bìa) thì không ghi;
 - chỉ mục nhat_ky (doi_tuong, doi_tuong_id): khung Lịch sử đọc các thao tác của một hồ sơ.
 Chỉ thêm bảng, hàm, trigger, chỉ mục — bản cũ chạy trên cấu trúc này vẫn được (không đọc bảng mới).
+Lúc nâng cửa Rust vẫn ghi CSDL (cap_nhat.sh chỉ dừng banin-api / banin-tho) và cả lượt nâng là một giao dịch: chờ khóa tối đa 5 giây
+(lock_timeout — quá thì lượt nâng lỗi, lui_ban tự lùi, đưa lại lúc vắng); tạo trigger (khóa SHARE ROW EXCLUSIVE trên tn_ho_so /
+tn_trang) TRƯỚC, dựng chỉ mục nhat_ky (khóa SHARE tới hết giao dịch) SAU CÙNG — giao dịch đang sửa hồ sơ rồi ghi nhat_ky không kẹt chéo.
 
 Revision ID: c5e1a9d3f7b2
 Revises: b8e4d2a6f9c3
@@ -46,6 +49,7 @@ HAM = """CREATE FUNCTION tn_lich_su_ghi() RETURNS trigger LANGUAGE plpgsql AS $$
 
 
 def upgrade() -> None:
+    op.execute("SET LOCAL lock_timeout = '5s'")
     op.create_table(
         'tn_lich_su',
         sa.Column('id', sa.BigInteger(), nullable=False),
@@ -59,10 +63,10 @@ def upgrade() -> None:
         sa.Column('sau', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.PrimaryKeyConstraint('id', name=op.f('pk_tn_lich_su')))
     op.create_index(op.f('ix_tn_lich_su_ho_so_id_luot'), 'tn_lich_su', ['ho_so_id', 'luot'])
-    op.create_index(op.f('ix_nhat_ky_doi_tuong_doi_tuong_id'), 'nhat_ky', ['doi_tuong', 'doi_tuong_id'])
     op.execute(HAM)
     op.execute('CREATE TRIGGER tn_ho_so_lich_su AFTER UPDATE ON tn_ho_so FOR EACH ROW EXECUTE FUNCTION tn_lich_su_ghi()')
     op.execute('CREATE TRIGGER tn_trang_lich_su AFTER INSERT OR UPDATE OR DELETE ON tn_trang FOR EACH ROW EXECUTE FUNCTION tn_lich_su_ghi()')
+    op.create_index(op.f('ix_nhat_ky_doi_tuong_doi_tuong_id'), 'nhat_ky', ['doi_tuong', 'doi_tuong_id'])
 
 
 def downgrade() -> None:

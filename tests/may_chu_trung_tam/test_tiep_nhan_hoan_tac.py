@@ -129,3 +129,14 @@ def test_trang_da_xoa_mat_anh_khong_them_lai(may_khach, nv, dia_ban, kho, phien)
     r = _hoan_tac(may_khach, nv, hs['id'])
     assert r.status_code == 409 and r.json()['ma'] == 'mat_anh'
     assert _hs(may_khach, nv, hs['id'])['trang'] == []
+
+
+def test_dien_thoai_gui_lai_cung_op_sau_hoan_tac_khong_them_lai(may_khach, nv, dia_ban):
+    """Điện thoại mất phản hồi rồi gửi lại cùng op (hàng đợi gửi lại của trang chụp) sau khi máy tính đã hoàn tác trang đó: không thêm lại."""
+    hs = _tao(may_khach, nv, dia_ban.id)
+    t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001').json()['trang']
+    assert _hoan_tac(may_khach, nv, hs['id']).json()['so_trang'] == {'GCN': 0, 'GT': 0}
+    r = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001')
+    assert r.status_code == 200 and r.json()['da_co'] is True and r.json()['trang']['id'] == t['id']
+    assert _hs(may_khach, nv, hs['id'])['trang'] == []
+    assert _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0002').json()['da_co'] is False      # op mới vẫn nhận

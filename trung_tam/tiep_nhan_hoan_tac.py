@@ -10,7 +10,8 @@ c5e1a9d3f7b2) nên đúng với mọi đường sửa. Việc nền của máy c
 
 Không hoàn tác: hồ sơ Đã chuyển vào OCR (Thu hồi nếu cần sửa), hồ sơ đã dọn ảnh, lần Chuyển vào OCR, Thu hồi (kể cả lần điện thoại tự
 thu hồi khi gửi thêm trang), tạo hồ sơ, dọn ảnh, thao tác làm trước khi có bảng tn_lich_su; trang đã xóa mà ảnh không còn trong kho tệp.
-Hoàn tác lần Hủy: như Hủy, chỉ người gửi + quản trị viên. Chính lần hoàn tác vào nhật ký ('hoan_tac', sau.luot = lượt đã trả), nguồn
+Hoàn tác lần Hủy: như Hủy, chỉ người gửi + quản trị viên. Trang bị bỏ vì hoàn tác giữ khóa `op` đã dùng (trang_da_hoan_tac): điện
+thoại mất phản hồi rồi gửi lại cùng op (hàng đợi gửi lại tới 24 giờ) thì trang không hiện lại. Chính lần hoàn tác vào nhật ký ('hoan_tac', sau.luot = lượt đã trả), nguồn
 'khoi_phuc'."""
 
 from datetime import datetime
@@ -156,6 +157,20 @@ def lich_su_ho_so(phien, ai, h):
 
 
 # ------------------------------------------------------------------------------------------------------------ hoàn tác
+def trang_da_hoan_tac(phien, ho_so_id, op):
+    """Trang mang khóa `op` của hồ sơ đã bị một lần hoàn tác bỏ → bản dựng lại (không thêm vào phiên CSDL) để nhan_trang trả như trang
+    đã có; không thì None."""
+    L, N = M.TnLichSu, M.NhatKy
+    cu = phien.execute(select(L.truoc).where(L.ho_so_id == ho_so_id, L.bang == 'tn_trang', L.viec == 'xoa', L.truoc['op'].astext == op,
+                                             L.luot.in_(select(N.luot).where(N.doi_tuong == TN.DOI_TUONG, N.doi_tuong_id == str(ho_so_id),
+                                                                             N.hanh_dong == 'hoan_tac')))
+                       .order_by(L.id.desc()).limit(1)).scalar()
+    if cu is None:
+        return None
+    return M.TnTrang(id=cu['id'], ho_so_id=ho_so_id, op=op, tao_luc=_gia_tri('tao_luc', cu.get('tao_luc')),
+                     **{c: cu.get(c) for c in COT_TRANG if c != 'op'})
+
+
 def _doi():
     return LoiApi(409, 'da_doi_sau', 'Hồ sơ đã đổi sau thao tác này — không hoàn tác được.')
 
