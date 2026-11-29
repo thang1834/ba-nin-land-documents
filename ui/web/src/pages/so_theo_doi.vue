@@ -105,10 +105,11 @@ watch(() => locSangQuery(locHien(), LOC_MAC_DINH), q => {
 // 18/11/2026: đệm ô chưa lưu ↔ sessionStorage của tab, theo người đăng nhập + địa bàn. `ncDem` = ngữ cảnh mà đệm đang mang (null: chưa
 // đọc lại từ bản nhớ — chưa ghi, để lần xóa đệm khi đổi địa bàn không xóa bản nhớ của địa bàn mới trước khi đọc nó).
 moGhiNho()
+const nguoiDem = web.email                          // chụp lúc dựng trang: lượt ghi bắn muộn vẫn mang đúng người đã sửa
 let ncDem: string | null = null
 const nhoDuoc = ref(true)                           // trình duyệt chặn lưu: rời trang lại hỏi như cũ (đệm sẽ mất)
 const khoaNc = () => `tt:${db.tt.diaBanId ?? ''}`
-watch(demTheoSheet, () => { if (ncDem !== null) nhoDuoc.value = ghiDemNho(web.email, ncDem, demTheoSheet) }, { deep: true })
+watch(demTheoSheet, () => { if (ncDem !== null) nhoDuoc.value = ghiDemNho(nguoiDem, ncDem, demTheoSheet) }, { deep: true })
 function boDem() {
   ncDem = null
   for (const k of Object.keys(demTheoSheet)) delete demTheoSheet[k]
@@ -117,7 +118,7 @@ function boDem() {
 function khoiPhucDem(d: TrangSo) {
   const nc = khoaNc()
   if (ncDem === nc) return
-  const nho = docDemNho(web.email, nc)
+  const nho = docDemNho(nguoiDem, nc)
   for (const [s, dm] of Object.entries(nho)) demTheoSheet[s] = dm
   const bo = nho[d.sheet] ? boDoiGoc(demTheoSheet[d.sheet]!, d.dong, KHOA) : 0
   ncDem = nc
