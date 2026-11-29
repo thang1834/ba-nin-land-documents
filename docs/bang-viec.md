@@ -67,7 +67,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 
 ### 3.2 Một phần — phần còn lại
 
-- [x] **KT-5** — việc nền ra khỏi tiến trình API (#864; lịch 23:00 cả lượt Rust #909; dò thẻ GT, báo tripod, đồng bộ Sheet Báo cáo ngày qua hàng việc khi `TRUNG_TAM_NEN_HANG_VIEC=1` — #921, mặc định tắt).
+- [x] **KT-5** — việc nền ra khỏi tiến trình API (#864; lịch 23:00 cả lượt Rust #909; dò thẻ GT, báo tripod, đồng bộ Sheet Báo cáo ngày qua hàng việc khi `TRUNG_TAM_NEN_HANG_VIEC=1` — #921, xóa ảnh Dọn ảnh cũ — PR dọn ảnh ngoài API; mặc định tắt). Còn việc vận hành trên máy chủ thật: bật ba timer lịch nền (`banin-bao-cao-ngay`, `banin-so-theo-doi-sheet`, `banin-phan-loai-sheet`) và `TRUNG_TAM_NEN_HANG_VIEC=1` — [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 8.
 - [~] **CN-4** — bớt việc tay quản trị viên (#841); còn bàn giao đánh dấu tay.
 - [~] **PC-1** — quan sát tối thiểu (#819 #911): mã yêu cầu, yêu cầu / truy vấn chậm, việc tồn, tuyến số đo, top truy vấn `pg_stat_statements`, *Chép lỗi* kèm mã yêu cầu; còn bật `pg_stat_statements` trên máy chủ thật (khởi động lại PostgreSQL — người dùng quyết), bảng 10 tuyến chậm nhất mỗi tuần, `kiem-tra` đọc số đo.
 - [~] **PC-8** — đo chi phí LLM (#796 #850 #855); còn bước hai (nhớ đệm prompt, mô hình nhỏ cho trang dễ, chỉ gửi vùng cắt).
