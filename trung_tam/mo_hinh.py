@@ -170,7 +170,8 @@ class NhatKy(Base):
     """Nhật ký kiểm toán: mỗi lần ghi một dòng, cùng giao dịch với thay đổi — ai, thiết bị nào, lúc nào, trước / sau. Chỉ thêm: trigger
     chặn sửa / xóa; không khóa ngoại để xóa người / thiết bị / địa bàn không mất tên. `email`, `nguon`, `luot`, `ma` trigger tự điền."""
     __tablename__ = 'nhat_ky'
-    __table_args__ = (Index(None, 'dia_ban_id', 'luc'), Index(None, 'nguoi_dung_id', 'luc'), Index(None, 'luot'), Index(None, 'dia_ban_id', 'ma'))
+    __table_args__ = (Index(None, 'dia_ban_id', 'luc'), Index(None, 'nguoi_dung_id', 'luc'), Index(None, 'luot'), Index(None, 'dia_ban_id', 'ma'),
+                      Index(None, 'doi_tuong', 'doi_tuong_id'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     luc: Mapped[datetime] = _luc()
     nguoi_dung_id: Mapped[int | None] = mapped_column(BigInteger)
@@ -648,6 +649,23 @@ class TnTrang(Base):
     canh_bao: Mapped[list] = mapped_column(JSONB, nullable=False, server_default='[]')
     op: Mapped[str | None] = mapped_column(String(80))
     tao_luc: Mapped[datetime] = _luc()
+
+
+class TnLichSu(Base):
+    """Hàng trước / sau của mỗi lần một trang tiếp nhận được thêm / sửa / xóa, hồ sơ tiếp nhận được sửa — TRIGGER của CSDL ghi (migration
+    c5e1a9d3f7b2), mã không thêm tay; `luot` như nhat_ky.luot của thao tác. Hoàn tác ở trang Tiếp nhận đọc bảng này
+    (trung_tam/tiep_nhan_hoan_tac.py). Không khóa ngoại: dòng còn khi trang đã xóa."""
+    __tablename__ = 'tn_lich_su'
+    __table_args__ = (Index(None, 'ho_so_id', 'luot'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    luc: Mapped[datetime] = _luc()
+    luot: Mapped[str] = mapped_column(String(60), nullable=False)
+    ho_so_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    bang: Mapped[str] = mapped_column(String(20), nullable=False)                   # tn_ho_so / tn_trang
+    viec: Mapped[str] = mapped_column(String(10), nullable=False)                   # them / sua / xoa
+    ban_ghi_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    truoc: Mapped[dict | None] = mapped_column(JSONB)
+    sau: Mapped[dict | None] = mapped_column(JSONB)
 
 
 # ------------------------------------------------------------------------------------------------------------ GĐ7: đơn ĐKĐĐ đã ký
