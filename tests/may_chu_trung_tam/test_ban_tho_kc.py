@@ -252,6 +252,12 @@ def test_ten_trong_ke_la_thu_muc_hay_lien_ket_thi_khong_phat(tmp_path, monkeypat
 BIEN = 'BANIN_THO_RUST'
 
 
+def _khoa_ky():
+    """Khóa ký thử (VH-8): bộ phát ký như phat_hanh_tho.py; bộ cài tin khóa này qua BANIN_THO_KHOA_KY_THU (máy chủ thử là http cục bộ)."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    return Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
+
+
 @pytest.fixture
 def bo_cai(tmp_path):
     p = os.environ.get(BIEN, '')
@@ -261,6 +267,8 @@ def bo_cai(tmp_path):
     tac_vu = rf'\BaNin\May tho thu kiem cheo {os.getpid()}'
     env = {k: v for k, v in os.environ.items() if k not in ('TRUNG_TAM_KHOA_THO', 'TRUNG_TAM_PHIEN', 'BANIN_GOC', 'BANIN_THO_VO')}
     env.update(LOCALAPPDATA=str(tmp_path / 'may'), BANIN_THO_TAC_VU=tac_vu, PYTHONIOENCODING='utf-8')
+    from trung_tam.trien_khai import phat_hanh_tho
+    env.update(BANIN_THO_KHOA_KY_THU=phat_hanh_tho.cong_khai(_khoa_ky()).hex())
     (tmp_path / 'tam').mkdir()
     env.update(TEMP=str(tmp_path / 'tam'), TMP=str(tmp_path / 'tam'))
     may_chu = []
@@ -281,7 +289,10 @@ def test_banin_cai_voi_may_chu_python_that(phien, app_thu, may_khach, vao, dia_c
     tải bộ bằng khóa thợ. Mã ghép / khóa / phiên không nằm trong đầu ra, cai_dat.json; mã ghép điện thoại (của nhân viên, hay của chính quản
     trị viên — BM-5) → không có khóa thợ, phiên tạm đăng xuất."""
     bin_dir, chay, may_chu = bo_cai
+    from trung_tam.trien_khai import phat_hanh_tho
     tep = {t: (bin_dir / t).read_bytes() for t in ('banin-tho.exe', 'banin-tho-nen.exe', 'banin-cai.exe')} | {'NGUON': b'commit=c\ncay_rust=r\n'}
+    tep |= phat_hanh_tho.ky_ke({t: hashlib.sha256(b).hexdigest() for t, b in tep.items()}, _khoa_ky(),
+                               phat_hanh_tho.kieu_may(tep['banin-tho.exe']), 1764400000)
     ban = phat(kho_bo, tep)
     url = 'http://%s:%s' % dia_chi(app_thu)
     may_chu.append(url)
