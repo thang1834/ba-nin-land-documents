@@ -69,8 +69,8 @@ def chon(transcribe, thu_model, kiem_ket_noi, m=None, che_do=None):
     @wraps(transcribe)
     def tr(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None):
         ds = ns['available_providers'](providers)
-        if model:                                   # config.LLM_MODEL_NHO: như transcribe, đổi tên model của mọi nhà cung cấp
-            ds = [{**p, 'model': model} for p in ds]
+        if model:                                   # config.LLM_MODEL_NHO: như transcribe, chỉ nhà cung cấp kind 'openai' (9router), đổi tên model
+            ds = [{**p, 'model': model} for p in ds if isinstance(p, dict) and p.get('kind') == 'openai']
         # config.LLM_NHO_DEM_PROMPT (câu lệnh thành tin system): cầu Rust chưa đưa cờ này → bản Python làm
         nha = _nha(ds, ns, True) if ds and not getattr(ns['config'], 'LLM_NHO_DEM_PROMPT', False) else None
         if not nha:
