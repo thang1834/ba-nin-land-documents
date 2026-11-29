@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **223 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **223 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
 
 ## 1. Cần người dùng
 
@@ -29,6 +29,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [ ] **CN-6** — nghiệm thu các phần "chưa thử / thí điểm": Chia / Gộp với phiên thật, trang chụp trên iPhone thật, Phiếu kê thửa với chữ viết tay thật (cả phiếu nhiều trang, #861), Đổi tên theo mã GCN, cắt giấy / làm rõ PDF.
 - [ ] Đọc bản đồ trên máy có MicroStation thật.
 - [ ] Máy quản trị: `git pull` rồi `cai-tu-chay` (#841); KT-7: BitLocker, lượt kéo bản sao đầu, đăng ký lịch 01:30 (#843).
+- [ ] **VH-8** — máy quản trị: sinh khóa ký (`python trung_tam/trien_khai/phat_hanh_tho.py --sinh-khoa-ky`), sao khóa bí mật cất ngoại tuyến, PR thêm dòng khóa công khai vào `rust/crates/tho/khoa_ky.txt`, chờ `rust.yml` dựng rồi phát bộ đầu có chữ ký; xem một máy thợ lên được bộ đó và lần phát sau vẫn nhận (#912).
 - [ ] Cập nhật các máy thợ sau lần đưa lên tới (#832, #839, #840, #847, #850, #883); máy thợ mới cài bằng *Mã cài máy thợ* (#859).
 - [ ] Dọn rác trên máy chính: CSDL thử thừa (`DemoProj`, `DemoProj_Fresh_Test`, `banin_thu_gd8`, `banin_web_thu`, `banin_thu_1..4` và các bản `_gwN` khi không phiên nào dùng), thư mục dựng / worktree cũ (script dọn rác ngày 29/11/2026 ở thư mục `dev` của máy chính), thư mục tạm `sb_*` trong `%TEMP%`.
 - [ ] Máy chính, việc thử kiểm đầu-cuối trình duyệt (PC-6, 29/11/2026): đã cài `playwright` 1.65.2 + `greenlet` 3.5.6 vào **Python chung** của máy (không phải môi trường riêng) và Chromium headless shell của nó (`%LOCALAPPDATA%\ms-playwright\chromium_headless_shell-1255` khoảng 290 MB, `ffmpeg-1013`; các thư mục khác ở đó là của công cụ khác). Giữ nếu còn chạy kiểm này trên máy; không thì gỡ hai gói (`pip uninstall playwright greenlet`) và xóa hai thư mục đó.
@@ -61,14 +62,14 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [x] **PC-5** — lượt nhanh dưới 3 phút, chạy song song 4 tiến trình (cả bộ 30 phút), so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (#866 #877 #890 #894). Ghi chú: tên tệp tới giây của Bước 1 / 4 về lý thuyết cũng có thể chập chờn kiểu này, chưa gặp.
 - [~] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có): test `ui/web/tests/thanh-phan-chuan.test.ts` xong (#897); còn ESLint.
 - [x] **UX-10** — rút chữ dài (#889) + câu ghép động dài (17 câu rút, Vitest chặn câu ghép > 100 ký tự; hai câu của báo cáo Bước 5 giữ vì cùng chữ với Python / Rust) và gợi ý phím trong template lấy từ bảng phím (UX-4 sót; `TiepNhanTrungTam.vue` còn chờ).
-- [ ] **UX-5** — tách tệp giao diện lớn (`nhap_don.vue`, `ra_soat_ocr.vue`, `TiepNhanTrungTam.vue`, `LuoiHoSo.vue`).
+- [~] **UX-5** — tách tệp giao diện lớn: `LuoiHoSo.vue` 789 → 689 dòng (nhớ cột `cot-luoi.ts`, hoàn tác `hoan-tac-luoi.ts`, chú thích lịch sử sang [giao-dien.md](giao-dien.md)); còn `ra_soat_ocr.vue`, `nhap_don.vue`, `TiepNhanTrungTam.vue` (+ hộp Ghép điện thoại chung với `DonTrungTam.vue`).
 - [~] **UX-6** — bố cục màn hẹp và máy tính bảng: thanh bên thành ngăn trượt dưới 860 px, Tiến độ / Sổ theo dõi / Bản đồ dùng được ở 1024 / 768 / 390 px (#896); còn các trang nhập liệu nặng (Rà soát OCR, Nhập đơn, Tiếp nhận — làm sau UX-5).
-- [~] **VH-8** — máy thợ một tệp Rust tự cập nhật (#782 #787 #812 #883); còn kiểm chữ ký bản cập nhật.
+- [x] **VH-8** — máy thợ một tệp Rust tự cập nhật (#782 #787 #812 #883), kiểm chữ ký Ed25519 bộ cập nhật + không lùi bản + bộ cài dừng bản cũ theo PID (#912); việc tay ở mục 1.2.
 - [ ] **CN-8** — độ tin cậy theo từng trường để giảm rà tay (sau PC-8 bước hai).
 
 ### 3.2 Một phần — phần còn lại
 
-- [~] **KT-5** — việc nền ra khỏi tiến trình API (#864); còn dò thẻ GT, báo tripod, đồng bộ Sheet báo cáo ngày vẫn chạy nền trong API.
+- [x] **KT-5** — việc nền ra khỏi tiến trình API (#864; lịch 23:00 cả lượt Rust #909; dò thẻ GT, báo tripod, đồng bộ Sheet Báo cáo ngày qua hàng việc khi `TRUNG_TAM_NEN_HANG_VIEC=1` — #921, mặc định tắt).
 - [~] **CN-4** — bớt việc tay quản trị viên (#841); còn bàn giao đánh dấu tay.
 - [~] **PC-1** — quan sát tối thiểu (#819 #911): mã yêu cầu, yêu cầu / truy vấn chậm, việc tồn, tuyến số đo, top truy vấn `pg_stat_statements`, *Chép lỗi* kèm mã yêu cầu; còn bật `pg_stat_statements` trên máy chủ thật (khởi động lại PostgreSQL — người dùng quyết), bảng 10 tuyến chậm nhất mỗi tuần, `kiem-tra` đọc số đo.
 - [~] **PC-8** — đo chi phí LLM (#796 #850 #855); còn bước hai (nhớ đệm prompt, mô hình nhỏ cho trang dễ, chỉ gửi vùng cắt).
