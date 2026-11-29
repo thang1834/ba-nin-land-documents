@@ -23,6 +23,7 @@ import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuThon } from '../chung/cap-don-vi'
+import CanhBaoTrung from '../chung/CanhBaoTrung.vue'
 import CotTheoNgay from '../chung/CotTheoNgay.vue'
 import ImageViewer from '../chung/ImageViewer.vue'
 import { hangCua, idHang, KHONG_TYPEAHEAD, khoaDs, mucGiu, UI_DS_COT, veHang } from '../nhap_don/da-luu'
@@ -721,6 +722,7 @@ const nhanTrang = computed(() => {
             <UTooltip v-if="goiY.length || ct.can_kiem" text="Khoanh vùng mã (khoanh quanh số phát hành)">
               <UButton :icon="bieuTuong('crop_free')" aria-label="Khoanh vùng mã" color="neutral" variant="ghost" @click="khoanhVungMa" />
             </UTooltip>
+            <CanhBaoTrung :dia-ban-id="diaBan" :ma="oMa" :bo-qua-tn="ct.id" />
           </template>
           <p v-else-if="ct" class="font-mono text-2xl">{{ ct.ma }}</p>
           <span class="ml-auto" />

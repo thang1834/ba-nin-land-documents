@@ -41,7 +41,7 @@ def _chay_vong(mod, monkeypatch, nhip):
             raise Thoi()
     monkeypatch.setattr(mod.time, 'sleep', sleep)
     app = SimpleNamespace(state=SimpleNamespace(nen=SimpleNamespace(la_minh=lambda: True)))
-    ten = 'chay_mot_luot' if mod is LBN else 'luot'
+    ten = 'chay_luot' if mod is LBN else 'luot'
     monkeypatch.setattr(mod, ten, lambda a: lam.append(a))
     with pytest.raises(Thoi):
         mod._vong(app)
@@ -66,7 +66,7 @@ def test_luot_sheet_ban_rust_lam_duoc_thi_thoi(monkeypatch):
         assert lam == ['app']
 
 
-@pytest.mark.parametrize('viec, mod, ten', [('bao-cao-ngay', LBN, 'chay_mot_luot'), ('so-theo-doi-sheet', STS, 'luot'),
+@pytest.mark.parametrize('viec, mod, ten', [('bao-cao-ngay', LBN, 'chay_luot'), ('so-theo-doi-sheet', STS, 'luot'),
                                             ('phan-loai-sheet', PLS, 'luot')])
 def test_lenh_mot_luot(monkeypatch, viec, mod, ten):
     from trung_tam import ung_dung
@@ -82,3 +82,40 @@ def test_lenh_sai_viec():
     with pytest.raises(SystemExit) as e:
         lich_nen.main(['khong-co'])
     assert e.value.code == 2
+
+
+@pytest.mark.parametrize('argv', [['so-theo-doi-sheet', '--dia-ban', '3'], ['phan-loai-sheet', '--sheet', '3'],
+                                  ['bao-cao-ngay', '--dia-ban', '3', '--sheet', '3'], ['bao-cao-ngay', '--dia-ban', 'x']])
+def test_lenh_phan_le_sai(argv):
+    with pytest.raises(SystemExit) as e:
+        lich_nen.main(argv)
+    assert e.value.code == 2
+
+
+def test_lenh_mot_dia_ban_cho_ban_rust(monkeypatch, capsys):
+    """--dia-ban: một vòng của lượt (mot_dia_ban — cập nhật + Google Sheet), không lấy khóa lượt, một dòng JSON cho bản Rust đọc;
+    --sheet: chỉ đưa lên Google Sheet khi máy chủ nối Drive."""
+    from trung_tam import ung_dung
+    from trung_tam.routers import tien_do_bao_cao_ngay as R
+    app = SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(dispose=lambda: None)))
+    monkeypatch.setattr(ung_dung, 'tao_ung_dung', lambda: app)
+    monkeypatch.setattr(LBN, 'chay_luot', lambda a: pytest.fail('không lấy khóa lượt'))
+    for kq in (2, None):
+        monkeypatch.setattr(LBN, 'mot_dia_ban', lambda a, i, kq=kq: kq if (a, i) == (app, 7) else pytest.fail('sai địa bàn'))
+        assert lich_nen.main(['bao-cao-ngay', '--dia-ban', '7']) == 0
+        assert capsys.readouterr().out == f'{{"dia_ban_id": 7, "so_thon": {"null" if kq is None else kq}}}\n'
+    dua = []
+    monkeypatch.setattr(R, 'dong_bo_nen', lambda a, i: dua.append(i))
+    for co in (False, True):
+        monkeypatch.setattr(R, '_co_drive', lambda a, co=co: co)
+        assert lich_nen.main(['bao-cao-ngay', '--sheet', '5']) == 0
+    assert dua == [5] and capsys.readouterr().out == ''
+
+
+def test_mot_dia_ban_loi_chi_ghi_log(monkeypatch, caplog):
+    def hong(app, id_):
+        raise RuntimeError('x')
+    monkeypatch.setattr(LBN, 'cap_nhat_mot', hong)
+    assert LBN.mot_dia_ban('app', 3) is None and 'lỗi ở địa bàn id 3' in caplog.text
+    monkeypatch.setattr(LBN, 'cap_nhat_mot', lambda app, id_: 4)
+    assert LBN.mot_dia_ban('app', 3) == 4

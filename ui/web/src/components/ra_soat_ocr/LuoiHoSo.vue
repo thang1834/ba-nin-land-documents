@@ -1,37 +1,9 @@
 <script setup lang="ts">
-// Lưới sửa cả hồ sơ của chế độ Bảng trang Rà soát OCR (18/11/2026, người dùng: "cái bảng nó kiểu như excel của bên nhập đơn đăng ký
-// ấy") — cùng kiểu lưới nhiều thửa của trang Nhập đơn (pages/nhap_don.vue): ô liền nhau viền mảnh, tiêu đề + cột STT nền xám, ô nhập
-// không viền riêng, ô đang gõ viền đậm; Enter / ↓ sang dòng kế cùng cột, Shift+Enter / ↑ dòng trước; ← → sang ô bên cạnh khi con trỏ
-// chữ đã ở mép ô hoặc cả ô đang bôi đen (vào ô bằng phím thì bôi đen cả ô); Ctrl + D chép ô phía trên; ô vuông ở góc ô đang gõ kéo
-// xuống / lên để chép giá trị ô đó sang các dòng khác. Ô có danh mục là ô chọn gõ được (OChonLuoi), ô D gõ dd/mm/yyyy (xem dưới).
-// Khác lưới Nhập đơn: hồ sơ có ~30 cột nên lưới cuộn ngang (cột rộng theo px, cột STT + ID ghim trái, tiêu đề ghim trên). Lưới chỉ phát
-// `sua(ID, cột, giá trị)` mỗi lần gõ và `chon(ID, cột)` khi vào ô; bản nháp do trang giữ. Chuột phải vào ô STT / ID của dòng: menu Thêm
-// dòng / Xóa dòng như Excel (phát `them(ID)` / `xoa([ID…])` — trang gọi máy chủ; dòng mới vào cuối hồ sơ). Chọn nhiều dòng để xóa cùng
-// lúc (18/11/2026, "có thể bôi đen nhiều dòng để xoá cùng lúc"): bấm ô STT / ID chọn dòng, kéo dọc cột STT / ID hoặc Shift + bấm chọn
-// một đoạn, Ctrl / ⌘ + bấm thêm / bỏ một dòng (bang-ho-so.chonKhiBam); dòng chọn tô xanh; chuột phải → Xóa n dòng đã chọn, hoặc phím
-// Delete khi không gõ trong ô. Vào một ô để gõ thì bỏ chọn.
-// Gõ như Excel thêm (18/11/2026, người dùng: "cải thiện phần nhập dạng grid này như excel" → "Làm cả 3 đợt"): Ctrl + V một khối ô chép
-// từ Excel trải sang phải / xuống (chỉ các dòng đang có, bỏ ô khóa — bang-ho-so.danVaoLuoi); ô chọn (OChonLuoi) không tự xổ khi vào
-// ô bằng phím, Enter / ↑ ↓ đổi dòng như ô thường, bấm chuột vào ô hoặc Alt + ↓ xổ danh sách; ô D gõ 30072003 / 30/7/2003 (ô chữ, hiện dd/mm/yyyy, lưu yyyy-mm-dd khi rời
-// ô); ô J dán ngày kiểu khác thành dd/mm/yyyy như form; Esc trả ô về giá trị lúc vào; Ctrl + Z hoàn tác (ô vừa gõ, Ctrl + D, kéo ô vuông,
-// dán khối, Đồng bộ thửa — trang gọi `ghiHoanTac`); Shift + Space chọn dòng đang gõ, Ctrl + C chép các dòng đã chọn (TSV dán vào Excel);
-// F2 đưa con trỏ về cuối ô; Ctrl + Home / Ctrl + End tới ô đầu / cuối. Tiêu đề cột đang gõ tô đậm; cột `ghim` (Họ tên) ghim cạnh ID; kéo
-// mép phải tiêu đề cột để đổi độ rộng (nhớ theo `nhoRong`).
-// Vùng nhiều ô (19/11/2026, người dùng: "có thể bôi đen nhiều dòng, cột"): kéo chuột qua các ô, Shift + bấm, hoặc Shift + ↑ ↓ (Shift + ← →
-// khi cả ô đang bôi đen / ô trống / đã có vùng) — ô đang gõ là ô neo, vùng tô xanh. Có vùng: Ctrl + C chép vùng (TSV), Delete xóa trắng
-// các ô sửa được, gõ một giá trị rồi Ctrl + Enter điền cả vùng (không Lưu — không có vùng thì Ctrl + Enter vẫn là Lưu của trang), Ctrl + V
-// một giá trị điền cả vùng / một khối dán từ góc trên trái vùng, Ctrl + D chép dòng đầu vùng xuống, Esc bỏ vùng. Ô khóa trong vùng bỏ qua
-// khi ghi. Mỗi thao tác là một bước hoàn tác.
-// Thao tác cột kiểu Excel (19/11/2026, người dùng: "có thể kéo rộng/hẹp cho các cột, chuyển các cột lên để dễ nhìn … thao tác excel cơ bản
-// ấy" + "có cả ẩn cột"): kéo mép phải tiêu đề đổi độ rộng, nhấp đúp mép = vừa nội dung; kéo tiêu đề (kiểu Dọc: tên cột ở đầu hàng, kéo
-// dọc) để đổi chỗ cột; chuột phải tiêu đề: Ẩn cột / Hiện lại cột đã ẩn / Vừa nội dung / Đặt lại như ban đầu; có cột ẩn thì đầu lưới có
-// nút "+n" hiện lại tất cả. Thứ tự + cột ẩn nhớ ở `localStorage[<nhoRong>:cot]`, độ rộng ở `localStorage[<nhoRong>]` (kiểu Dọc: khóa
-// `_doc_ten` / `_doc_dong`). Mọi thao tác (vùng, dán khối, chép) theo cột đang hiện.
-// Kiểu Dọc (`doc`, 19/11/2026 — chuyển từ bản mở rộng Streamlit, người dùng: "triển khai các phần này sang"): bảng xoay — mỗi cột Excel
-// một hàng (tên cột ghim trái), mỗi dòng hồ sơ một cột (đầu cột "STT · ID" là chỗ chọn dòng / chuột phải Thêm / Xóa dòng). Dữ liệu,
-// vùng, hoàn tác như kiểu Ngang; chỉ đổi hướng phím: ↑ ↓ / Enter sang ô cột Excel kế (cùng dòng hồ sơ), ← → ở mép ô sang dòng hồ sơ bên
-// cạnh, Shift + mũi tên mở vùng theo hướng nhìn thấy; ô vuông ở góc ô kéo sang phải / trái để chép sang các dòng khác; Ctrl + D vẫn chép
-// ô của dòng hồ sơ trước (ô bên trái); khối dán / chép vùng theo đúng hướng nhìn thấy (đổi chiều khi qua lại Excel).
+// Lưới sửa cả hồ sơ của chế độ Bảng trang Rà soát OCR (18/11/2026): kiểu sheet Excel như lưới thửa trang Nhập đơn, cuộn ngang (cột STT
+// + ID ghim trái), kiểu Ngang / Dọc (`doc`: mỗi dòng hồ sơ một cột). Lưới chỉ phát `sua(ID, cột, giá trị)` mỗi lần gõ và `chon(ID, cột)`
+// khi vào ô; bản nháp do trang giữ. Thêm / xóa dòng phát `them(ID)` / `xoa([ID…])`, trang gọi máy chủ. Phím, vùng nhiều ô, dán khối,
+// thao tác cột và lịch sử từng đợt yêu cầu: docs/giao-dien.md, mục Chế độ Bảng của trang Rà soát OCR. Cột nhớ trên máy: `cot-luoi.ts`;
+// hoàn tác: `hoan-tac-luoi.ts`; logic thuần của bảng: `bang-ho-so.ts`.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import OChonLuoi from './OChonLuoi.vue'
@@ -39,8 +11,10 @@ import { thongBao } from '../../api/thong-bao'
 import { khop, PHIM_RA_SOAT_LUOI } from '../../api/bang-phim'
 import { useBatPhim } from '../../api/phim-trang'
 import { dongTaiY, huongRoiO, laKhoiDan, tachDan } from '../nhap_don/bo-cuc'
-import { bienVung, chonKhiBam, danVaoLuoi, doiChoCot, sapCot, laNhieuO, moRongVung, ngayHien, ngayLuu, oCuaVung, tsvDong, type DongBang, type VungO } from './bang-ho-so'
+import { bienVung, chonKhiBam, danVaoLuoi, doiChoCot, laNhieuO, moRongVung, ngayHien, ngayLuu, oCuaVung, tsvDong, type DongBang, type VungO } from './bang-ho-so'
 import { chuanNgay } from './ra-soat'
+import { RONG_DONG_DOC, RONG_TEN_DOC, rongChu, useCotLuoi, type KhoaRongDoc } from './cot-luoi'
+import { taoHoanTac, type OLuoi } from './hoan-tac-luoi'
 
 export interface CotLuoi {
   khoa: string
@@ -66,23 +40,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ sua: [id: string, cot: string, v: string]; chon: [id: string, cot: string]; them: [id: string]; xoa: [ids: string[]]; lichSu: [id: string] }>()
 
-// ---- cột đang hiện: thứ tự người dùng kéo + bỏ cột ẩn (nhớ trên máy)
-interface BoCot { thu_tu: string[]; an: string[] }
-const khoaBoCot = () => (props.nhoRong ? `${props.nhoRong}:cot` : '')
-function docBoCot(): BoCot {
-  try {
-    const v = khoaBoCot() ? JSON.parse(localStorage.getItem(khoaBoCot()) ?? '{}') : {}
-    return { thu_tu: Array.isArray(v.thu_tu) ? v.thu_tu : [], an: Array.isArray(v.an) ? v.an : [] }
-  } catch { return { thu_tu: [], an: [] } }
-}
-const boCot = ref<BoCot>(docBoCot())
-function datBoCot(moi: BoCot) {
-  boCot.value = moi
-  try { if (khoaBoCot()) localStorage.setItem(khoaBoCot(), JSON.stringify(moi)) } catch { /* chỉ mất phần nhớ */ }
-}
-const cotHien = computed(() => sapCot(props.cot, boCot.value.thu_tu, boCot.value.an))
-const cotAn = computed(() => props.cot.filter(c => boCot.value.an.includes(c.khoa)))
-const thuTuDu = () => sapCot(props.cot, boCot.value.thu_tu, []).map(c => c.khoa)
+// ---- cột đang hiện (thứ tự kéo + bỏ cột ẩn) và độ rộng kéo tay, nhớ trên máy
+const cl = useCotLuoi(() => props.cot, () => props.nhoRong)
+const { boCot, datBoCot, cotHien, cotAn, thuTuDu, rongCot, rongTenDoc, rongDongDoc, datRong, luuRong, keoRongKhoa } = cl
 
 const COT_TT = '_tt', COT_GC = '_gc'
 function gt(d: DongBang, c: string): string {
@@ -97,48 +57,28 @@ const dien = ref<{ tu: number; den: number; cot: string } | null>(null)
 const dongLuoi = () => [...(bang.value?.tBodies[0]?.rows ?? [])]
 
 // ---- giá trị lúc vào ô (Esc trả về, hoàn tác) + ngăn hoàn tác
-let luc: { id: string; cot: string; v: string } | null = null
-const hoanTac: [string, string, string][][] = []                 // mỗi lần: [ID, cột, giá trị cũ]…
-const SO_HOAN_TAC = 100
 function gtTheoId(id: string, c: string): string | null {
   const d = props.dong.find(x => x.id === id)
   return d ? gt(d, c) : null
 }
+const ht = taoHoanTac(gtTheoId, (id, c, v) => emit('sua', id, c, v))
 /** Ô vừa rời đã đổi so với lúc vào → một bước hoàn tác. */
-function chotLuc() {
-  if (luc && gtTheoId(luc.id, luc.cot) !== luc.v && gtTheoId(luc.id, luc.cot) !== null) ghiHoanTac([[luc.id, luc.cot, luc.v]])
-  luc = null
-}
-/** Trang / lưới ghi một bước hoàn tác (giá trị CŨ của các ô sắp đổi). */
-function ghiHoanTac(cu: [string, string, string][]) {
-  if (!cu.length) return
-  hoanTac.push(cu)
-  if (hoanTac.length > SO_HOAN_TAC) hoanTac.shift()
-}
+const chotLuc = ht.chot
+/** Trang ghi một bước hoàn tác (giá trị CŨ của các ô sắp đổi — Đồng bộ thửa, Alt + 1–3). */
+const ghiHoanTac = (cu: OLuoi[]) => ht.ghi(cu)
 function hoanTacBuoc() {
-  if (luc && gtTheoId(luc.id, luc.cot) !== luc.v) {      // ô đang gõ đã đổi: trả ô đó trước
-    emit('sua', luc.id, luc.cot, luc.v)
-    return
-  }
-  const b = hoanTac.pop()
-  if (!b) { thongBao('Không còn gì để hoàn tác.', 'info', 2); return }
-  for (const [id, c, v] of [...b].reverse()) emit('sua', id, c, v)
-  if (luc) luc = { ...luc, v: gtTheoId(luc.id, luc.cot) ?? luc.v }
+  if (!ht.lui()) thongBao('Không còn gì để hoàn tác.', 'info', 2)
 }
 defineExpose({ ghiHoanTac })
 /** Sửa nhiều ô một lần (Ctrl + D, kéo ô vuông, dán khối): ghi một bước hoàn tác rồi phát `sua`. */
-function suaNhieu(ds: [string, string, string][]) {
-  const doi = ds.filter(([id, c, v]) => gtTheoId(id, c) !== null && gtTheoId(id, c) !== v)
-  ghiHoanTac(doi.map(([id, c]) => [id, c, gtTheoId(id, c)!]))
-  for (const [id, c, v] of doi) emit('sua', id, c, v)
-}
+const suaNhieu = ht.suaNhieu
 
 function vao(i: number, c: string) {
   chotLuc()
   chon.value = []
   vung.value = null
   oDang.value = { dong: i, cot: c }
-  luc = { id: props.dong[i]!.id, cot: c, v: gt(props.dong[i]!, c) }
+  ht.nho(props.dong[i]!.id, c, gt(props.dong[i]!, c))
   emit('chon', props.dong[i]!.id, c)
 }
 function roiLuoi(e: FocusEvent) {
@@ -181,7 +121,7 @@ function chep(tu: number, den: number, c: string) {
   }
   chotLuc()
   suaNhieu(ds)
-  if (oDang.value) luc = { id: props.dong[oDang.value.dong]!.id, cot: oDang.value.cot, v: gt(props.dong[oDang.value.dong]!, oDang.value.cot) }
+  datLuc()
 }
 /** Ô đầu / cuối có thể sửa của lưới (Ctrl + Home / Ctrl + End). */
 function oBien(cuoi: boolean): [number, string] | null {
@@ -213,7 +153,7 @@ function dienVung(v: string) {
 }
 /** Sau khi lưới tự ghi nhiều ô: giá trị lúc vào của ô đang gõ theo giá trị mới (Esc / hoàn tác không trả về giá trị trước thao tác). */
 function datLuc() {
-  if (oDang.value) luc = { id: props.dong[oDang.value.dong]!.id, cot: oDang.value.cot, v: gt(props.dong[oDang.value.dong]!, oDang.value.cot) }
+  if (oDang.value) ht.nho(props.dong[oDang.value.dong]!.id, oDang.value.cot, gt(props.dong[oDang.value.dong]!, oDang.value.cot))
 }
 function chepVung() {
   const khoi = oVung().map(h => h.map(([id, k]) => {
@@ -372,7 +312,7 @@ function phim(e: KeyboardEvent, i: number, c: string) {
   if (e.key === 'Escape') {                             // trả ô về giá trị lúc vào
     e.preventDefault()
     goNgay.value = null
-    if (luc && luc.id === props.dong[i]!.id && luc.cot === c && gt(props.dong[i]!, c) !== luc.v) emit('sua', luc.id, c, luc.v)
+    ht.traO(props.dong[i]!.id, c)
     void nextTick(() => o.select?.())
     return
   }
@@ -442,56 +382,18 @@ function batDauDien(i: number, c: string, e: PointerEvent) {
   nam.addEventListener('pointerup', xong)
   nam.addEventListener('pointercancel', xong)
 }
-// ---- độ rộng cột kéo tay (mép phải tiêu đề), nhớ theo `nhoRong`
-function docRong(): Record<string, number> {
-  try { return props.nhoRong ? JSON.parse(localStorage.getItem(props.nhoRong) ?? '{}') : {} } catch { return {} }
-}
-const rongTay = ref<Record<string, number>>(docRong())
-const rongCot = (c: CotLuoi) => rongTay.value[c.khoa] ?? c.rong
-const RONG_TEN_DOC = '_doc_ten', RONG_DONG_DOC = '_doc_dong'           // kiểu Dọc: cột tên (cột Excel) và mọi cột dòng hồ sơ
-const rongTenDoc = computed(() => rongTay.value[RONG_TEN_DOC] ?? 150)
-const rongDongDoc = computed(() => rongTay.value[RONG_DONG_DOC] ?? 180)
-function luuRong() {
-  try { if (props.nhoRong) localStorage.setItem(props.nhoRong, JSON.stringify(rongTay.value)) } catch { /* chỉ mất phần nhớ */ }
-}
-function datRong(k: string, w: number) { rongTay.value = { ...rongTay.value, [k]: Math.min(800, Math.max(40, Math.round(w))) } }
-/** Chiều rộng chữ (px) theo phông của lưới — nhấp đúp mép tiêu đề = vừa nội dung (như Excel). */
-let doChu: CanvasRenderingContext2D | null | undefined
-function rongChu(ds: string[]): number {
-  if (doChu === undefined) doChu = document.createElement('canvas').getContext?.('2d') ?? null
-  if (!doChu) return Math.max(0, ...ds.map(s => s.length * 7.5))
-  doChu.font = '13px system-ui, "Segoe UI", sans-serif'
-  return Math.max(0, ...ds.map(s => doChu!.measureText(s).width))
-}
+// ---- độ rộng cột: vừa nội dung (nhấp đúp mép tiêu đề), kéo mép đổi độ rộng (cot-luoi.ts)
 const chuO = (d: DongBang, c: CotLuoi) => (c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa))
 function vuaNoiDung(c: CotLuoi) {
   datRong(c.khoa, rongChu([c.nhan, ...props.dong.map(d => chuO(d, c))]) + 22)
   luuRong()
 }
-function vuaNoiDungDoc(k: typeof RONG_TEN_DOC | typeof RONG_DONG_DOC) {
+function vuaNoiDungDoc(k: KhoaRongDoc) {
   datRong(k, (k === RONG_TEN_DOC ? rongChu(cotHien.value.map(c => c.nhan))
     : rongChu(props.dong.flatMap((d, i) => [`${i + 1} · ${d.id}`, ...cotHien.value.map(c => chuO(d, c))]))) + 22)
   luuRong()
 }
 function keoRong(c: CotLuoi, e: PointerEvent) { keoRongKhoa(c.khoa, rongCot(c), e) }
-function keoRongKhoa(k: string, w0: number, e: PointerEvent) {
-  if (e.button !== 0) return
-  e.preventDefault()
-  e.stopPropagation()                                   // không bắt đầu kéo đổi chỗ cột
-  const tay = e.currentTarget as HTMLElement
-  tay.setPointerCapture?.(e.pointerId)
-  const x0 = e.clientX
-  const di = (ev: PointerEvent) => datRong(k, w0 + ev.clientX - x0)
-  const xong = () => {
-    tay.removeEventListener('pointermove', di)
-    tay.removeEventListener('pointerup', xong)
-    tay.removeEventListener('pointercancel', xong)
-    luuRong()
-  }
-  tay.addEventListener('pointermove', di)
-  tay.addEventListener('pointerup', xong)
-  tay.addEventListener('pointercancel', xong)
-}
 // ---- kéo tiêu đề đổi chỗ cột (kiểu Ngang: kéo ngang tiêu đề cột; kiểu Dọc: kéo dọc ô tên cột ở đầu hàng)
 const keoCot = ref<{ k: string; den: string | null } | null>(null)
 function batDauKeoCot(e: PointerEvent, k: string) {
@@ -526,17 +428,15 @@ function anCot(k: string) {
   if (cotHien.value.length <= 1) return
   if (oDang.value?.cot === k) oDang.value = null
   vung.value = null
-  datBoCot({ ...boCot.value, an: [...boCot.value.an, k] })
+  cl.an(k)
 }
 function hienCot(k: string | null) {
   vung.value = null
-  datBoCot({ ...boCot.value, an: k === null ? [] : boCot.value.an.filter(x => x !== k) })
+  cl.hien(k)
 }
 function datLaiCot() {
   vung.value = null
-  datBoCot({ thu_tu: [], an: [] })
-  rongTay.value = {}
-  luuRong()
+  cl.datLai()
 }
 /** Menu chuột phải ở tiêu đề cột. */
 const mucCot = (c: CotLuoi | null, vua: () => void) => [
@@ -557,7 +457,7 @@ let neo: number | null = null
 let dangKeo = false
 const ids = () => props.dong.map(d => d.id)
 watch(() => props.dong.map(d => d.id).join('|'), (moi, cu) => {       // dòng đã xóa / sang hồ sơ khác → bỏ khỏi chọn
-  if (moi.split('|')[0] !== cu?.split('|')[0]) hoanTac.length = 0      // sang hồ sơ khác: hoàn tác không mang theo
+  if (moi.split('|')[0] !== cu?.split('|')[0]) ht.boHet()              // sang hồ sơ khác: hoàn tác không mang theo
   const co = new Set(ids())
   vung.value = null
   chon.value = chon.value.filter(x => co.has(x))
@@ -592,7 +492,7 @@ function phimTrang(e: KeyboardEvent) {
       .catch(() => thongBao('Trình duyệt không cho chép — chọn lại rồi thử lại.', 'warning'))
     return
   }
-  if (khop(e, PHIM_RA_SOAT_LUOI.hoan_tac) && hoanTac.length && bang.value?.isConnected) {
+  if (khop(e, PHIM_RA_SOAT_LUOI.hoan_tac) && ht.co() && bang.value?.isConnected) {
     e.preventDefault()
     hoanTacBuoc()
     return

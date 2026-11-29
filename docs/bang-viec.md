@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **225 / 281** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **233 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
 
 ## 1. Cần người dùng
 
@@ -29,18 +29,21 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [ ] **CN-6** — nghiệm thu các phần "chưa thử / thí điểm": Chia / Gộp với phiên thật, trang chụp trên iPhone thật, Phiếu kê thửa với chữ viết tay thật (cả phiếu nhiều trang, #861), Đổi tên theo mã GCN, cắt giấy / làm rõ PDF.
 - [ ] Đọc bản đồ trên máy có MicroStation thật.
 - [ ] Máy quản trị: `git pull` rồi `cai-tu-chay` (#841); KT-7: BitLocker, lượt kéo bản sao đầu, đăng ký lịch 01:30 (#843).
+- [ ] **VH-8** — máy quản trị: sinh khóa ký (`python trung_tam/trien_khai/phat_hanh_tho.py --sinh-khoa-ky`), sao khóa bí mật cất ngoại tuyến, PR thêm dòng khóa công khai vào `rust/crates/tho/khoa_ky.txt`, chờ `rust.yml` dựng rồi phát bộ đầu có chữ ký; xem một máy thợ lên được bộ đó và lần phát sau vẫn nhận (#912).
 - [ ] Cập nhật các máy thợ sau lần đưa lên tới (#832, #839, #840, #847, #850, #883); máy thợ mới cài bằng *Mã cài máy thợ* (#859).
 - [ ] Dọn rác trên máy chính: CSDL thử thừa (`DemoProj`, `DemoProj_Fresh_Test`, `banin_thu_gd8`, `banin_web_thu`, `banin_thu_1..4` và các bản `_gwN` khi không phiên nào dùng), thư mục dựng / worktree cũ (script dọn rác ngày 29/11/2026 ở thư mục `dev` của máy chính), thư mục tạm `sb_*` trong `%TEMP%`.
+- [ ] Máy chính, việc thử kiểm đầu-cuối trình duyệt (PC-6, 29/11/2026): đã cài `playwright` 1.65.2 + `greenlet` 3.5.6 vào **Python chung** của máy (không phải môi trường riêng) và Chromium headless shell của nó (`%LOCALAPPDATA%\ms-playwright\chromium_headless_shell-1255` khoảng 290 MB, `ffmpeg-1013`; các thư mục khác ở đó là của công cụ khác). Giữ nếu còn chạy kiểm này trên máy; không thì gỡ hai gói (`pip uninstall playwright greenlet`) và xóa hai thư mục đó.
 
 ## 2. Lộ trình Rust còn lại
 
 Đã xong tới 29/11/2026: mọi PR của bàn giao 25/11/2026 (#741 #742 #743 #745 #747 #748 #749 #750 #751 #753 #754 #756); SQL ghép tên bảng của `van_hanh`; `banin buoc-4` OCR; `banin doi-ten-gcn` (#847); `xuat-ban-do` bằng Rust (bật bằng biến); máy thợ tự cập nhật nhị phân Rust + tuyến tải bản cho khóa thợ; gói cài một tệp `banin-cai`; tuyến Google Sheet / chia sẻ, đồng bộ Sheet nền, sao lưu Drive bằng Rust; cửa bật `so *` trên máy chủ thật.
 
-- [ ] Nhập đơn còn lại: `GET don/in`, `PUT dia-ban/{id}/da-lam`, nhóm `nhap-don` (phiên, ảnh, pdf, dựng đơn, lưu hồ sơ, mở đơn đã lưu, Word, phiếu kê thửa).
-- [ ] Hai tuyến `nhap` còn lại: `PUT nhap/dia-ban`, `PUT nhap/dia-ban/{id}/don`.
-- [ ] 16 tuyến máy thợ còn ở `trung_tam/routers/tho.py` (Bước 0 / 1, ngữ cảnh, OCR và tình trạng, kế hoạch đổi tên, hồ sơ quét, tệp Excel, tải tệp, gói việc, báo xong, ảnh của việc); đã chuyển 29/11/2026: xếp việc `day-len`, `ocr/tao-lai`, `ban-do/doc`, `doi-ten/doc`, `doi-ten/doi`.
+- [x] `PUT dia-ban/{id}/da-lam` (ô Tổng hợp thửa đã xử lý — file phải qua LibreOffice thì Python).
+- [ ] Nhập đơn còn lại: `GET don/in`, nhóm `nhap-don` (phiên, ảnh, pdf, dựng đơn, lưu hồ sơ, mở đơn đã lưu, Word, phiếu kê thửa).
+- [x] Hai tuyến `nhap` còn lại: `PUT nhap/dia-ban`, `PUT nhap/dia-ban/{id}/don`.
+- [ ] 11 tuyến máy thợ còn ở `trung_tam/routers/tho.py` (Bước 0 / 1, ngữ cảnh, OCR và tình trạng, kế hoạch đổi tên, ZIP hồ sơ quét, gói việc, báo xong); đã chuyển 29/11/2026: `PUT …/ho-so-quet`, `PUT …/ban-do/dgn`, `GET …/tep/tai`, `GET /viec/{id}/anh/{sha256}`, `PUT …/tep-excel`, xếp việc `day-len`, `ocr/tao-lai`, `ban-do/doc`, `doi-ten/doc`, `doi-ten/doi`.
 - [x] Đăng nhập Google và mã ghép bằng Rust (29/11/2026, `tuyen_ghi/dang_nhap_vao.rs`; giới hạn tần suất chung bảng `gioi_han_dang_nhap` với Python — #856).
-- [ ] Lịch 23:00 đầy đủ: #783 mới làm phần cập nhật từng địa bàn (mặc định tắt); giờ chạy, khóa, Google Sheet còn ở Python.
+- [x] Lịch 23:00 đầy đủ: `banin-may-chu lich-nen bao-cao-ngay` cả lượt (timer `banin-bao-cao-ngay`, khóa lượt chung với Python, Google Sheet, địa bàn nhường gọi Python) — mặc định tắt, bật `banin-van-hanh rust bat lich` (#909); #783 là phần cập nhật từng địa bàn.
 - [ ] Ảnh: gửi trang và đọc vùng của Tiếp nhận, chuyển Tiếp nhận, ảnh tripod, ảnh dòng rà soát — vướng: Pillow / OpenCV / RapidOCR và ghép PDF không trùng từng byte với bản Rust, cần chốt cách so trước khi làm.
 - [~] Máy thợ: đã bỏ `trung_tam/tho_phu.py` (#901 — đọc bảng rà soát / hồ sơ gửi, tóm tắt nhật ký, kiểm 9router https bằng Rust). Còn: `banin-tho cai-tu-chay` thay tác vụ Task Scheduler trên máy thợ thật; thử tự cập nhật nhị phân trên máy thợ thật.
 - [ ] Alembic → sqlx migrate; `cap_nhat.sh` / `cai_dat.sh` bỏ venv / pip (làm cuối, khi mọi tuyến và việc nền đã có Rust).
@@ -52,17 +55,15 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 ### 3.1 Đang làm / làm tiếp (theo thứ tự)
 
 - [ ] **KT-1** — chuyển cửa Rust sang `rust` từng tuyến (đọc trước, ghi sau). Điều kiện một tuyến: bật `so` ít nhất 3 ngày, ít nhất 20 lần so, không lệch, không lỗi 5xx của cửa. Phiên đưa lên làm ở mỗi lần đưa lên: đọc số so / lệch trên máy chủ, thêm dòng `rust <tuyến>` vào `cua_tuyen.txt`, ghi danh sách tuyến đã chuyển vào đây. Lùi: bỏ dòng hay `banin-van-hanh rust tat cua`.
-- [ ] **PC-2** — mã hóa bản dump trước khi lên Drive, khóa ở máy chủ (root, 600); khôi phục giải mã được; lượt thử khôi phục Chủ nhật đạt với bản đã mã hóa.
+- [~] **PC-2** — mã hóa bản dump trước khi lên Drive, khóa ở máy chủ (root, 600); khôi phục giải mã được; lượt thử khôi phục Chủ nhật đạt với bản đã mã hóa. Mã xong (bản dump + gói cấu hình mã hóa, lệnh `khoa`, hai bản Python / Rust). Còn: chờ sinh khóa trên Oracle khi đưa lên (`cai_van_hanh.sh`; dựng lại `banin-van-hanh-rust` trước nếu bản Rust đang bật), cất bản sao khóa ở máy quản trị rồi ghi `SAO_LUU_VAN_TAY` vào `van_hanh.env`, `sao-luu` + `khoi-phuc --thu` đạt với bản mã hóa.
 - [~] **BM-3** — script `scripts/ci/cach_ly_may_chay.ps1` (#895: tài khoản `banin-ci`, dịch vụ, Deny hẹp ở `.secrets/` + `data/`, tự kiểm hồ sơ người dùng không đọc được; sửa theo kiểm chéo 10 điểm; [bao-tri.md](bao-tri.md) mục 3b). Còn: người dùng chạy script với quyền quản trị (xem trước bằng `-WhatIf`) rồi chạy lại một lượt CI để kiểm; phần (b)–(e) của BM-3 (khóa action, script cài đặt npm…) chưa làm. Sau đó mới tới **VH-6**.
 
 - [x] **PC-5** — lượt nhanh dưới 3 phút, chạy song song 4 tiến trình (cả bộ 30 phút), so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (#866 #877 #890 #894). Ghi chú: tên tệp tới giây của Bước 1 / 4 về lý thuyết cũng có thể chập chờn kiểu này, chưa gặp.
 - [~] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có): test `ui/web/tests/thanh-phan-chuan.test.ts` xong (#897); còn ESLint.
-- [~] **CN-5** — kiểm trùng xuyên trang: máy chủ xong (#869); còn cảnh báo trên giao diện lúc nhập.
 - [x] **UX-10** — rút chữ dài (#889) + câu ghép động dài (17 câu rút, Vitest chặn câu ghép > 100 ký tự; hai câu của báo cáo Bước 5 giữ vì cùng chữ với Python / Rust) và gợi ý phím trong template lấy từ bảng phím (UX-4 sót; `TiepNhanTrungTam.vue` còn chờ).
-- [ ] **UX-5** — tách tệp giao diện lớn (`nhap_don.vue`, `ra_soat_ocr.vue`, `TiepNhanTrungTam.vue`, `LuoiHoSo.vue`).
+- [~] **UX-5** — tách tệp giao diện lớn: `LuoiHoSo.vue` 789 → 689 dòng (nhớ cột `cot-luoi.ts`, hoàn tác `hoan-tac-luoi.ts`, chú thích lịch sử sang [giao-dien.md](giao-dien.md)); còn `ra_soat_ocr.vue`, `nhap_don.vue`, `TiepNhanTrungTam.vue` (+ hộp Ghép điện thoại chung với `DonTrungTam.vue`).
 - [~] **UX-6** — bố cục màn hẹp và máy tính bảng: thanh bên thành ngăn trượt dưới 860 px, Tiến độ / Sổ theo dõi / Bản đồ dùng được ở 1024 / 768 / 390 px (#896); còn các trang nhập liệu nặng (Rà soát OCR, Nhập đơn, Tiếp nhận — làm sau UX-5).
-- [~] **PC-6** — đã có theo thuộc tính (#857) và ma trận quyền (BM-2, #797); còn kiểm khói đầu-cuối bằng trình duyệt (Playwright) qua cửa Rust.
-- [~] **VH-8** — máy thợ một tệp Rust tự cập nhật (#782 #787 #812 #883); còn kiểm chữ ký bản cập nhật.
+- [x] **VH-8** — máy thợ một tệp Rust tự cập nhật (#782 #787 #812 #883), kiểm chữ ký Ed25519 bộ cập nhật + không lùi bản + bộ cài dừng bản cũ theo PID (#912); việc tay ở mục 1.2.
 - [ ] **CN-8** — độ tin cậy theo từng trường để giảm rà tay (sau PC-8 bước hai).
 
 ### 3.2 Một phần — phần còn lại
@@ -71,7 +72,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [~] **CN-4** — bớt việc tay quản trị viên (#841); còn bàn giao đánh dấu tay.
 - [~] **PC-1** — quan sát tối thiểu (#819 #911): mã yêu cầu, yêu cầu / truy vấn chậm, việc tồn, tuyến số đo, top truy vấn `pg_stat_statements`, *Chép lỗi* kèm mã yêu cầu; còn bật `pg_stat_statements` trên máy chủ thật (khởi động lại PostgreSQL — người dùng quyết), bảng 10 tuyến chậm nhất mỗi tuần, `kiem-tra` đọc số đo.
 - [~] **PC-8** — đo chi phí LLM (#796 #850 #855); còn bước hai (nhớ đệm prompt, mô hình nhỏ cho trang dễ, chỉ gửi vùng cắt).
-- [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI (#836 #868); còn đo lại bảng lớn.
+- [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI, đo lại bảng lớn (#836 #868; số đo ở nang-nuxt-ui-4-13.md mục 7); còn bật `virtualize` cho ô chọn hồ sơ của Rà soát OCR.
 - [~] **BM-6** — khóa máy thợ (#791); còn chỉ tải tệp của việc đang giữ, hạn khóa ngắn.
 - [~] **BM-8** — phiên web trần tuyệt đối, xoay vòng, header cách ly (#833); còn cookie HttpOnly.
 - [~] **BM-10** — giảm ảnh gửi LLM (#850; #855 không đạt, cờ tắt); còn bảng văn bản cho phép.
@@ -86,8 +87,8 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 ### 3.4 Đã xong
 
 - [x] **KT-2** #790 · **KT-3** #862 · **KT-4** #842 · **KT-6** #856 · **KT-7** #843 (việc tay ở mục 1.2) · **KT-8** #789 · **KT-9** #789 · **KT-10** #830
-- [x] **CN-1** #799 · **CN-2** #811 · **CN-3** #799 · **CN-7** #808 · **CN-9** #795 · **CN-10** #846 (cờ tắt sẵn) · **CN-11** #903
-- [x] **PC-4** #837 #867 · **PC-7** #815 · **PC-11** #820 #838
+- [x] **CN-1** #799 · **CN-2** #811 · **CN-3** #799 · **CN-5** #869 #900 (Rà soát OCR, lưới nhiều thửa không gắn) · **CN-7** #808 · **CN-9** #795 · **CN-10** #846 (cờ tắt sẵn) · **CN-11** #903
+- [x] **PC-4** #837 #867 · **PC-6** #857 #797 #906 · **PC-7** #815 · **PC-11** #820 #838
 - [x] **UX-1** #792 · **UX-2** #885 #892 · **UX-3** #788 · **UX-4** #887 #891 · **UX-7** #788 · **UX-8** #828 · **UX-9** #814
 - [x] **BM-1** #791 · **BM-2** #797 · **BM-4** #816 #818 · **BM-5** #859 · **BM-7** #875 · **BM-9** #803 #809 · **BM-11** #861 · **BM-12** #802
 - [x] **VH-2** #798 · **VH-3** #801 · **VH-4** #805 · **VH-5** #868 #870 · **VH-7** #872
