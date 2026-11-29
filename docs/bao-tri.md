@@ -403,6 +403,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | PC-1 phần còn lại: tuyến số đo và top truy vấn pg_stat_statements chỉ quản trị viên (che chuỗi, số dài ≥ 5 chữ số), nút Chép lỗi chép kèm mã yêu cầu / giờ / trang (#911) |
 | 29/11/2026 | CN-5 giao diện: nút vàng 'Đã có ở …' cạnh ô mã Tiếp nhận, ô Số CCCD và Thửa đất số của Nhập đơn; số CCCD gửi ở thân POST /kiem-trung (GET không nhận cccd); chỉ cảnh báo, lỗi thì im lặng (#900) |
 | 29/11/2026 | Lịch 23:00 Báo cáo ngày cả lượt bằng Rust: `banin-may-chu lich-nen bao-cao-ngay` trong timer `banin-bao-cao-ngay` qua vỏ `banin-lich-nen` (bật bằng `banin-van-hanh rust bat lich`, mặc định tắt); khóa lượt dùng chung với Python; phần Rust nhường gọi `python -m trung_tam.lich_nen` có hạn 600 giây (#909) |
+| 29/11/2026 | Cửa máy chủ: thêm bản Rust cho PUT /nhap/dia-ban, PUT /nhap/dia-ban/{id}/don, PUT /dia-ban/{id}/da-lam; phân loại các tuyến Nhập đơn còn lại (Word đơn đã lưu, phiếu kê thửa, phiên chuyển được; tuyến PDF / ảnh ở lại Python) (#902) |
 
 ---
 
