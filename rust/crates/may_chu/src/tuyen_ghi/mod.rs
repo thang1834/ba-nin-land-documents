@@ -43,6 +43,7 @@ pub(crate) mod quan_tri_dia_ban;
 mod quy_chu;
 mod ra_soat;
 mod so_theo_doi;
+mod tep_excel;
 mod than;
 mod tho;
 mod tho_cay;
@@ -255,6 +256,8 @@ pub const BANG: &[TuyenGhi] = &[
     // người dùng đưa tệp đã tải lên địa bàn vào hồ sơ quét chờ OCR / cây tệp của bộ bản đồ (tuyen_ghi/tho_cay.rs)
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ho-so-quet", tho_cay::ho_so_quet, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ban-do/dgn", tho_cay::dgn),
+    // trang Chạy bước Excel đưa file TDP lên cây tệp — thân là tệp, nhận ở tuyen_ghi/tep_excel.rs
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/tep-excel", tep_excel::khong_dung, false),
     // Sổ bàn giao, xếp việc xuất báo cáo Bước 5 (tuyen_ghi/ban_giao.rs, bao_cao.rs); tải báo cáo / thông báo ở tep/bao_cao.rs
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::danh_dau_dia_ban),
     tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::bo_danh_dau_dia_ban, false),
@@ -377,6 +380,9 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
     }
     if BANG.get(i).is_some_and(|t| t.ten == nhap_tep::TEN) {
         return nhap_tep::xu_ly(&app, yeu_cau, ma.as_deref().unwrap_or_default()).await; // thân dạng luồng, không gom
+    }
+    if BANG.get(i).is_some_and(|t| t.ten == tep_excel::TEN) {
+        return tep_excel::xu_ly(&app, yeu_cau, so.first().copied()).await;
     }
     if BANG.get(i).is_some_and(|t| t.ten == don_tep::TEN) {
         return don_tep::xu_ly(&app, yeu_cau, so.first().copied(), ma.as_deref().unwrap_or_default()).await;

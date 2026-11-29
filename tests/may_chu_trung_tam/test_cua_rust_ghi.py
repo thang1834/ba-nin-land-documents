@@ -476,10 +476,11 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_google_sheet import TUYEN as GOOGLE_SHEET      # Mở trên Google Sheets / Chia sẻ (Drive giả): file đó
     from .test_cua_rust_nhap_don_con_lai import TUYEN as DON_CON_LAI      # Chuyển vào OCR, chữ ký chờ, tải tệp đơn: file đó
     from .test_cua_rust_tiep_nhan_anh import _tuyen_cua_file as tuyen_tiep_nhan_anh      # Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ: file đó
+    from .test_cua_rust_tep_excel import TUYEN as TEP_EXCEL      # file TDP lên cây tệp (thân là tệp, kho tệp giả): file đó
     from .test_cua_rust_tho_tep import TUYEN as THO_TEP      # tệp của trang máy thợ (hồ sơ quét, .dgn — kho tệp giả): file đó
     from .test_cua_rust_dang_nhap import TUYEN as DANG_NHAP      # đăng nhập Google / mã ghép (khóa ký giả, Google giả): file đó
     rieng = (TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
-             | THO_TEP | tuyen_tiep_nhan_anh() | DANG_NHAP)
+             | THO_TEP | TEP_EXCEL | tuyen_tiep_nhan_anh() | DANG_NHAP)
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 
