@@ -85,12 +85,16 @@ jobs:
       # CSDL thử: secret TRUNG_TAM_DB_THU của kho (vắng thì rỗng — ca cần CSDL bỏ qua). Cuối lượt tests/conftest.py in bảng ca bỏ qua theo
       # lý do; BANIN_TRAN_BO_QUA = số ca được phép bỏ qua vì thiếu CSDL thử / thiếu nhị phân Rust, vượt thì bước này đỏ: biến của kho
       # (Settings → Variables) cùng tên nếu có, không thì 0 khi kho đã có secret; chưa có secret thì rỗng = chỉ cảnh báo.
+      # PC-5 (29/11/2026): pytest-xdist, số tiến trình = biến của kho PYTEST_WORKERS (vắng thì 4 — máy chạy riêng là máy chính, người dùng
+      # giữ CPU 80–90 %, mỗi tiến trình có thể bật tới 4 máy chủ thử; không để -n auto). Mỗi file một nhóm (tests/conftest.py — fixture bật
+      # máy chủ thử cấp module không lặp ở mỗi tiến trình; ca tự gắn nhóm riêng như 8 phần so Rust của tests/so_buoc chia được), mỗi tiến
+      # trình một CSDL thử riêng <tên>_gw0… tự tạo (banin_dev cần CREATEDB, thiếu thì ca CSDL bỏ qua → bước đỏ — docs/bao-tri.md mục 3)
       - name: pytest
         if: ${{ !cancelled() && steps.py.outcome == 'success' }}
         env:
           TRUNG_TAM_DB_THU: ${{ secrets.TRUNG_TAM_DB_THU }}
           BANIN_TRAN_BO_QUA: ${{ vars.BANIN_TRAN_BO_QUA || (secrets.TRUNG_TAM_DB_THU != '' && '0' || '') }}
-        run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -q -p no:cacheprovider'
+        run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -q -p no:cacheprovider -n ${{ vars.PYTEST_WORKERS || 4 }} --dist loadgroup'
       # PC-6 (28/11/2026): lượt dài của phép so ngẫu nhiên lõi `loi` (bản Python ↔ module banin_loi vừa dựng) — lượt pytest trên chỉ 300 ca mỗi
       # hàm; ở đây 20000 ca mỗi hàm (85 hàm, khoảng 1,5 phút trên máy chính), hạt giống theo lượt chạy để mỗi lượt thử đầu vào khác (ca lệch in kèm hạt)
       - name: So ngẫu nhiên lõi loi (lượt dài)
