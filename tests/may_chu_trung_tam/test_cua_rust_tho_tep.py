@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from trung_tam import mo_hinh as M
 
+from .test_cua_rust import _phien
 from .test_cua_rust_ghi import GIO, _anh, _so_anh, _so_tra_loi, sessionmaker_
 from .test_cua_rust_ghi_nhap import S, _gieo_nhap, may_nhap  # noqa: F401 — fixture máy chủ Python + cửa `rust ghi *`
 
@@ -37,15 +38,18 @@ def _gieo_tho(m):
         p.add_all([M.TepDiaBan(dia_ban_id=db0, duong=d, tep_id=tep[S[k]]) for d, k in (
             ('dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', 's2'), ('dau_vao/excel/Tờ "a" b.xlsx', 's3'), ('dau_vao/excel/mat.xlsx', 'mat'),
             ('dau_vao/ban_do/nam/DC5.dgn', 's1'))])
-        ke_hoach = {'ke_hoach': [{'anh': S['s3'], 'ten': 'a.pdf'}, {'anh': None}, {'x': 1}, {'anh': S['mat']}]}
+        ke_hoach = {'ke_hoach': [{'anh': S['s3'], 'ten': 'a.pdf'}, {'anh': None}, {'x': 1}, {'anh': S['mat']}, {'anh': S['s1'].upper()}]}
         v = [M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua=ke_hoach),
              M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua=None),
              M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua={'ke_hoach': {'anh': S['s3']}}),
              M.Viec(dia_ban_id=db1, loai='doi_ten_doi', trang_thai='xong', ket_qua=ke_hoach)]
         p.add_all(v)
+        dt = _phien(p, p.get(M.NguoiDung, c['id_nv']), 'android', chi_dien_thoai=True)        # phiên chỉ điện thoại (BM-5)
+        c['h']['dt'] = {'Authorization': f'Bearer {dt["chuoi"]}'}
         p.commit()
         c.update({f'viec{i}': x.id for i, x in enumerate(v)})
     c.update({f'S_{k}': v for k, v in S.items()})
+    c['S_HOA'] = S['s1'].upper()
     return c
 
 
@@ -94,6 +98,8 @@ CA = [
     ('hsq_khong_quyen', 'nv2', 'PUT', H, {'don_vi': 'Alpha', 'tep': [_t('a.pdf')]}, {}, 403, 'rust'),
     ('hsq_chua_dang_nhap', None, 'PUT', H, {'don_vi': 'Alpha', 'tep': [_t('a.pdf')]}, {}, 401, 'rust'),
     ('hsq_dia_ban_khong_co', 'admin', 'PUT', '/api/v1/dia-ban/999999/ho-so-quet', {'don_vi': 'Alpha', 'tep': [_t('a.pdf')]}, {}, 404, 'rust'),
+    ('hsq_khoa_tho', 'tho', 'PUT', H, {'don_vi': 'Alpha', 'tep': [_t('a.pdf')]}, {}, 403, 'rust'),
+    ('hsq_dien_thoai', 'dt', 'PUT', H, {'don_vi': 'Alpha', 'tep': [_t('a.pdf')]}, {}, 403, 'rust'),
     ('hsq_duong_dan_sai', 'nv', 'PUT', H, {'don_vi': 'Alpha', 'tep': [_t('a.pdf'), _t('../b.pdf')]}, {}, 422, 'python'),
     ('hsq_co_am', 'nv', 'PUT', H, {'don_vi': 'Alpha', 'tep': [_t('a.pdf', co=-1)]}, {}, 422, 'python'),
     ('hsq_sha_sai_dang', 'nv', 'PUT', H, {'don_vi': 'Alpha', 'tep': [{'duong': 'a.pdf', 'sha256': 'X'}]}, {}, 422, 'python'),
@@ -108,6 +114,7 @@ CA = [
     ('dgn_nhan_vien', 'nv', 'PUT', D, {'bo': 'nam', 'tep': [_g('a.dgn')]}, {}, 403, 'rust'),
     ('dgn_chua_dang_nhap', None, 'PUT', D, {'bo': 'nam', 'tep': [_g('a.dgn')]}, {}, 401, 'rust'),
     ('dgn_dia_ban_khong_co', 'admin', 'PUT', '/api/v1/dia-ban/999999/ban-do/dgn', {'bo': 'nam', 'tep': [_g('a.dgn')]}, {}, 404, 'rust'),
+    ('dgn_khoa_tho', 'tho', 'PUT', D, {'bo': 'nam', 'tep': [_g('a.dgn')]}, {}, 403, 'rust'),
     ('dgn_loi_long', 'admin', 'PUT', D, {'bo': 'nam', 'tep': [{'ten': 'a.dgn'}]}, {}, 422, 'python'),
     # --- tải file của cây tệp
     ('tai_excel', 'nv', 'GET', T + 'dau_vao/excel/a.xlsx', None, {}, 200, 'rust'),
@@ -119,6 +126,8 @@ CA = [
     ('tai_khong_quyen', 'nv2', 'GET', T + 'dau_vao/excel/a.xlsx', None, {}, 403, 'rust'),
     ('tai_chua_dang_nhap', None, 'GET', T + 'dau_vao/excel/a.xlsx', None, {}, 401, 'rust'),
     ('tai_dia_ban_khong_co', 'admin', 'GET', '/api/v1/dia-ban/999999/tep/tai?duong=a', None, {}, 404, 'rust'),
+    ('tai_khoa_tho', 'tho', 'GET', T + 'dau_vao/excel/a.xlsx', None, {}, 403, 'rust'),
+    ('tai_dien_thoai', 'dt', 'GET', T + 'dau_vao/excel/a.xlsx', None, {}, 403, 'rust'),
     ('tai_tep_mat', 'nv', 'GET', T + 'dau_vao/excel/mat.xlsx', None, {}, 404, 'python'),
     ('tai_bool_la', 'nv', 'GET', T + 'dau_vao/excel/a.xlsx&phu_quy_chu=yes', None, {}, 200, 'python'),
     ('tai_thieu_duong', 'nv', 'GET', '/api/v1/dia-ban/{db0}/tep/tai', None, {}, 422, 'python'),
@@ -131,6 +140,10 @@ CA = [
     ('anh_khong_quyen', 'nv2', 'GET', A + '{S_s3}', None, {}, 403, 'rust'),
     ('anh_dia_ban_chi_xem_khac', 'xem', 'GET', '/api/v1/viec/{viec3}/anh/{S_s3}', None, {}, 403, 'rust'),
     ('anh_khong_co_viec', 'nv', 'GET', '/api/v1/viec/999999/anh/{S_s3}', None, {}, 404, 'rust'),
+    ('anh_khoa_tho', 'tho', 'GET', A + '{S_s3}', None, {}, 403, 'rust'),
+    ('anh_dien_thoai', 'dt', 'GET', A + '{S_s3}', None, {}, 403, 'rust'),
+    ('anh_sha_chu_hoa_ngoai_ke_hoach', 'nv', 'GET', A + '{S_HOA}x', None, {}, 404, 'rust'),
+    ('anh_sha_chu_hoa_trong_ke_hoach', 'nv', 'GET', A + '{S_HOA}', None, {}, 500, 'python'),
     ('anh_mat_khoi_kho', 'nv', 'GET', A + '{S_mat}', None, {}, 404, 'python'),
     ('anh_ke_hoach_dang_la', 'admin', 'GET', '/api/v1/viec/{viec2}/anh/{S_s3}', None, {}, 500, 'python'),
 ]
