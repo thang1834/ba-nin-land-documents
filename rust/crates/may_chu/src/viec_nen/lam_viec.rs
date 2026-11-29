@@ -28,11 +28,11 @@ use super::{DongLenh, Kq, NHUONG, Thoat, Tuy, doc_dong_lenh};
 pub use crate::viec_chung::DaNhan;
 use crate::viec_chung::{self, PhatViec};
 
-/// lam_viec.CAC_LOAI (bo_chay, buoc_1, buoc_2, so_nen .LOAI_VIEC, tiep_nhan.LOAI_VIEC_BIA)
-const CAC_LOAI: [&str; 5] = ["bao_cao", "buoc_1", "buoc_2", "cap_nhat_so", "doc_bia"];
+/// lam_viec.CAC_LOAI (bo_chay, buoc_1, buoc_2, so_nen .LOAI_VIEC, tiep_nhan.LOAI_VIEC_BIA / LOAI_VIEC_GT, tien_do_bao_cao_ngay.LOAI_VIEC_SHEET)
+const CAC_LOAI: [&str; 7] = ["bao_cao", "buoc_1", "buoc_2", "cap_nhat_so", "doc_bia", "do_gt", "sheet_bcn"];
 /// lam_viec.LAN_DAI / LAN_NGAN
 const LAN_DAI: [&str; 2] = ["bao_cao", "buoc_1"];
-const LAN_NGAN: [&str; 3] = ["buoc_2", "cap_nhat_so", "doc_bia"];
+const LAN_NGAN: [&str; 5] = ["buoc_2", "cap_nhat_so", "doc_bia", "do_gt", "sheet_bcn"];
 /// bo_chay.GIAY_THUE — thuê lúc nhận
 const GIAY_THUE: i64 = 1800;
 /// lam_viec.QUET_GIAY

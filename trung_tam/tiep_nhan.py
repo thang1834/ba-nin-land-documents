@@ -38,6 +38,7 @@ DOI_TUONG = 'tn_ho_so'
 LOAI_VIEC_OCR = 'ocr'                            # việc OCR cho máy thợ (GĐ5) — tham_so: nguon, loai_ho_so, thon, ho_so [{id, ma, tep}];
                                                  # khoa_trung 'ocr:<mã phiên>' (khoa_ocr)
 LOAI_VIEC_BIA = 'doc_bia'                        # đọc mã từ bìa — máy làm việc của máy chủ (hen_doc_bia / lam_doc_bia); tham_so: ho_so_id
+LOAI_VIEC_GT = 'do_gt'                           # dò thẻ trang GT (viec.nen_qua_hang — hen_gt / lam_do_gt); tham_so: ho_so_id, trang_id
 TEN_TRANG_THAI = {'dang_chup': 'Đang chụp', 'cho_chuyen': 'Chờ chuyển', 'trung': 'Trùng mã', 'loi_chuyen': 'Lỗi chuyển',
                   'da_chuyen': 'Đã chuyển', 'huy': 'Đã hủy'}
 CHO = ('cho_chuyen', 'trung', 'loi_chuyen')      # đã Hoàn tất, chưa chuyển
@@ -712,6 +713,36 @@ def xu_ly_gt_nen(nha_may, kho, ho_so_id, trang_id):
         nhat_ky.ghi(phien, None, 'tu_do_gt', DOI_TUONG, h.id, sau={'trang': t.id, **({'goc_tu_do': goc} if goc else {}),
                                                                   **({'xoay_tu_do': xoay} if xoay else {})}, dia_ban_id=h.dia_ban_id)
         phat(phien, 'sua', h)
+
+
+def hen_gt(phien, h, t):
+    """Xếp việc LOAI_VIEC_GT cho trang GT `t` vừa nhận, trong giao dịch của yêu cầu (viec.nen_qua_hang bật — KT-5 phần 2): máy làm việc
+    của máy chủ dò ở làn ngắn (lam_do_gt) thay BackgroundTasks của tiến trình API. Mỗi trang một việc (khoa_trung do_gt:<id trang>)."""
+    try:
+        viec.tao(phien, None, h.dia_ban_id, LOAI_VIEC_GT, {'ho_so_id': h.id, 'trang_id': t.id}, khoa_trung=f'do_gt:{t.id}')
+    except LoiApi as e:
+        if e.ma != DA_CO:
+            raise
+
+
+def lam_do_gt(nha_may, kho, viec_id, lan_nhan):
+    """Làm việc LOAI_VIEC_GT đã nhận: xu_ly_gt_nen (trang đã bị xóa / thay / chỉnh tay thì nó tự bỏ), rồi XÓA việc khỏi bảng như
+    lam_doc_bia. Hỏng bất ngờ → báo lỗi, còn lượt thì về hàng. → 'xong' | 'loi'; LoiApi mat_viec khi máy không còn giữ việc."""
+    with nha_may() as p:
+        v = p.get(M.Viec, viec_id)
+        ts = (v.tham_so or {}) if v is not None else {}
+    ho_so_id, trang_id = ts.get('ho_so_id'), ts.get('trang_id')
+    try:
+        if isinstance(ho_so_id, int) and isinstance(trang_id, int):
+            xu_ly_gt_nen(nha_may, kho, ho_so_id, trang_id)
+    except Exception:                                  # noqa: BLE001 — lỗi không lường (CSDL…): việc không được treo ở "đang làm"
+        logging.getLogger(__name__).exception('lỗi khi dò thẻ trang GT, việc %s', viec_id)
+        with nha_may.begin() as p:
+            viec.bao_loi(p, None, viec_id, lan_nhan, 'Máy chủ gặp lỗi khi dò thẻ trên trang GT — báo quản trị viên.', thu_lai=True)
+        return 'loi'
+    with nha_may.begin() as p:
+        p.delete(viec.xong(p, None, viec_id, lan_nhan))
+    return 'xong'
 
 
 def _the_lam_ro(kho, sha, du_lieu, goc):
