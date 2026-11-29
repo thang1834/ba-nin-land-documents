@@ -409,8 +409,8 @@ fn dung_py(v: &crate::tuyen::ban_do::json::J) -> bool {
 /// ANH_DA_LUU: (loại ảnh, cột tệp) theo thứ tự của bản Python.
 const ANH_DA_LUU: [(&str, &str); 3] = [("chu_ky", "tep_chu_ky_id"), ("truoc", "tep_truoc_id"), ("sau", "tep_sau_id")];
 
-/// Ảnh đã lưu của đơn trong kho tệp (`kho.mo(sha).read_bytes()`): chưa có kho → không ảnh; tệp không còn trên đĩa (bản Python tải từ Drive
-/// hay bỏ qua) → nhường.
+/// Ảnh đã lưu của đơn trong kho tệp (`kho.mo(sha).read_bytes()` — KhoTep.mo đặt lại giờ sửa tệp cũ quá một giờ): chưa có kho → không ảnh;
+/// sha lạ, tệp không còn trên đĩa (bản Python tải từ Drive hay bỏ qua) → nhường.
 fn anh_kho(g: &Ghi<'_>, sha: Option<&str>) -> Kq<Option<Vec<u8>>> {
     let (Some(sha), Some(goc)) = (sha, g.app.cau_hinh.kho_tep.as_ref()) else {
         return Ok(None);
@@ -418,13 +418,10 @@ fn anh_kho(g: &Ghi<'_>, sha: Option<&str>) -> Kq<Option<Vec<u8>>> {
     if goc.is_relative() {
         return Err(Loi::Nhuong("kho tệp là đường dẫn tương đối"));
     }
-    let p = goc
-        .join(sha.get(..2).unwrap_or_default())
-        .join(sha.get(2..4).unwrap_or_default())
-        .join(sha);
-    std::fs::read(p)
-        .map(Some)
-        .map_err(|_| Loi::Nhuong("ảnh của đơn không còn trên đĩa"))
+    let mut f = crate::tep::kho::mo(goc, sha)?;
+    let mut b = Vec::new();
+    std::io::Read::read_to_end(&mut f, &mut b).map_err(|_| Loi::Nhuong("ảnh của đơn đọc không được"))?;
+    Ok(Some(b))
 }
 
 /// GET /api/v1/dia-ban/{id}/nhap-don/da-luu/{don}/word (`word_da_luu`): .docx của một đơn đã lưu dựng lại từ form.than + chữ ký / hai mặt thẻ đã

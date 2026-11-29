@@ -770,3 +770,11 @@ pub const PHIEU_SO_TRANG_TOI_DA: i64 = 10;
 pub const PHIEU_SO_TRANG_MAC_DINH: i64 = 2;
 pub const PHIEU_CHO_TEN: &str = "…………………………………………………………";
 pub const PHIEU_LOI_DAN: &str = "Mỗi thửa ghi một dòng: số tờ bản đồ, số thửa, diện tích (m²), xứ đồng (tên cánh đồng để tự nhớ). Viết số rõ ràng, mỗi ô một số, không viết tràn sang ô bên cạnh.";
+pub const DON_LOAI_ANH: &[&str] = &[
+    "truoc",
+    "sau",
+    "chu_ky",
+];
+pub const DON_THU_MUC_WEB: &str = "don_web";
+pub const DON_THU_MUC: &str = "_don";
+pub const DON_GIU_GIO: u64 = 24;

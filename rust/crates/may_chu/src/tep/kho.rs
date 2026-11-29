@@ -42,7 +42,7 @@ fn sha_dung(sha: &str) -> bool {
 }
 
 /// KhoTep.mo: tệp trên đĩa, giờ sửa cũ quá một giờ thì đặt lại (os.utime — đặt cả giờ truy cập), rồi mở để đọc. Không có trên đĩa → nhường.
-pub(super) fn mo(goc: &std::path::Path, sha: &str) -> Kq<File> {
+pub(crate) fn mo(goc: &std::path::Path, sha: &str) -> Kq<File> {
     if !sha_dung(sha) {
         return Err(Loi::Nhuong("sha256 không hợp lệ"));
     }

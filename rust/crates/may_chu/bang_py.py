@@ -123,6 +123,13 @@ def noi_dung():
         hang(f'PHIEU_{k}', 'i64', str(getattr(PK, k)))
     hang('PHIEU_CHO_TEN', '&str', _chu(PK.CHO_TEN))
     hang('PHIEU_LOI_DAN', '&str', _chu(PK.LOI_DAN))
+    # phiên đơn của trang Nhập đơn trên bản web (scripts/may_chu/don.py KhoDon, routers/nhap_don.THU_MUC_DON_WEB)
+    from trung_tam.routers import nhap_don as ND
+    DON = TN.mod('don')
+    chu('DON_LOAI_ANH', DON.LOAI)
+    hang('DON_THU_MUC_WEB', '&str', _chu(ND.THU_MUC_DON_WEB))
+    hang('DON_THU_MUC', '&str', _chu(DON.THU_MUC))
+    hang('DON_GIU_GIO', 'u64', str(DON.GIU_GIO))
     return '\n'.join(ra) + '\n'
 
 
