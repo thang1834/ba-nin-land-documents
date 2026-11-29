@@ -412,6 +412,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | PC-2: bản dump CSDL và gói cấu hình mã hóa (ChaCha20-Poly1305, khóa /etc/banin/sao_luu_khoa ở máy chủ, vân tay mong đợi SAO_LUU_VAN_TAY) trước khi lên Drive và bản sao máy quản trị; kiem-tra báo khi khóa đổi / mất hay khi thử khôi phục hỏng; mất khóa là mất mọi bản sao lưu đã mã hóa (#904) |
 | 29/11/2026 | Tiếp nhận: op của trang đã bị xóa / thay / hoàn tác coi như đã dùng (dấu ở tn_lich_su, mọi đường xóa kể cả cửa Rust) — điện thoại gửi lại sau khi mất phản hồi không làm trang đã xóa hiện lại (#918) |
 | 29/11/2026 | PC-6 a: kiểm khói đầu-cuối bằng trình duyệt qua cửa Rust (17 ca, BANIN_E2E=1); bắt và sửa lỗi app mất mạng ra trang trắng do Vary: Origin (sw.js ignoreVary) (#906) |
+| 29/11/2026 | Đo lại bảng lớn sau Nuxt UI 4.13.1 — bảng ảo hóa của Sổ theo dõi dựng nhanh khoảng 3 lần, cuộn gấp đôi; ô chọn hồ sơ Rà soát nghìn mục mở 2,1 giây, đề xuất virtualize (#913) |
 
 ---
 
