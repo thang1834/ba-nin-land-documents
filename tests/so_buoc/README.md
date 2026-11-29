@@ -44,7 +44,7 @@ Bản Rust được chạy với:
 
 ## Thêm ca
 
-Một dòng `them('tên', 'buoc|tham số|…')` trong `ca_buoc.py`; nhiều lệnh thì nhiều chuỗi, chạy lần lượt. `{db}` / `{goc}` ở đầu tham số là thư mục địa bàn / gốc dữ liệu của lượt chạy. `chuan_bi=xa(hàm(db))` sửa cây trước khi chạy (sửa phải tất định); `lo=True` khi cần LibreOffice thật; `khoa='…'` giữ mở một file như Excel (chỉ Windows). Ca phải 0 lệch ở `--b python` trước khi dùng. Chỉ dữ liệu giả.
+Một dòng `them('tên', 'buoc|tham số|…')` trong `ca_buoc.py`; nhiều lệnh thì nhiều chuỗi, chạy lần lượt. `{db}` / `{goc}` ở đầu tham số là thư mục địa bàn / gốc dữ liệu của lượt chạy. `chuan_bi=xa(hàm(db))` sửa cây trước khi chạy (sửa phải tất định); `lo=True` khi cần LibreOffice thật; `khoa='…'` giữ mở một file như Excel (chỉ Windows); `giua=hàm(data)` sửa cây giữa hai lệnh liền nhau, cả hai bản như nhau — ca Bước 5 hai lượt dùng `cat_kiem` vì `<tên báo cáo>_kiem.json` đặt tên theo phút: hai lượt cùng phút thì đè nhau, khác phút thì hai file, tùy máy nhanh chậm. Ca phải 0 lệch ở `--b python` trước khi dùng. Chỉ dữ liệu giả.
 
 ## Dữ liệu thật (cổng GĐ3)
 
