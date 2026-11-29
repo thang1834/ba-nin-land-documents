@@ -302,7 +302,7 @@ function dan(e: ClipboardEvent, i: number, c: string) {
   chotLuc()
   suaNhieu(ghi)
   const thua = khoi.length - (props.dong.length - i)
-  if (thua > 0) thongBao(`Khối dán có ${khoi.length} dòng, lưới chỉ còn ${props.dong.length - i} dòng từ ô này — ${thua} dòng cuối bỏ qua (thêm dòng trước rồi dán lại).`, 'warning', 8)
+  if (thua > 0) thongBao(`Khối dán có ${khoi.length} dòng, lưới còn ${props.dong.length - i} dòng từ ô này — ${thua} dòng cuối bỏ qua (thêm dòng rồi dán lại).`, 'warning', 8)
   datLuc()
 }
 function phim(e: KeyboardEvent, i: number, c: string) {
