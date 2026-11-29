@@ -16,7 +16,7 @@ function tepNguon(thu: string): string[] {
 }
 
 /** Chuỗi nằm trong dấu nháy "…" '…' `…` chỉ gồm đúng từ, hoặc từ + " (phím)". */
-const cam = (tu: string) => new RegExp(`(["'\`])${tu}(?: \([^"'\`]*\))?\1`)
+const cam = (tu: string) => new RegExp('(["\'`])' + tu + '(?: \\([^"\'`]*\\))?\\1')
 
 /** "Đóng" chỉ dành cho hộp chỉ xem / thao tác đã làm ngay (không có gì để hủy). Thêm chỗ mới phải kèm lý do. */
 const GIU_DONG: Record<string, string> = {
@@ -25,7 +25,7 @@ const GIU_DONG: Record<string, string> = {
 }
 
 describe('nhãn nút thống nhất (UX-2)', () => {
-  const tep = tepNguon(GOC).map(t => ({ ten: relative(GOC, t).replace(/\/g, '/'), nd: readFileSync(t, 'utf8') }))
+  const tep = tepNguon(GOC).map(t => ({ ten: relative(GOC, t).replaceAll('\\', '/'), nd: readFileSync(t, 'utf8') }))
 
   it('không còn nhãn "Thôi" hay "Log"', () => {
     const vi_pham = tep.filter(t => cam('Thôi').test(t.nd) || cam('Log').test(t.nd)).map(t => t.ten)
