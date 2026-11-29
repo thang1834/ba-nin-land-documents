@@ -12,6 +12,7 @@ mod ban_giao;
 mod bao_cao;
 pub(crate) mod bao_cao_ngay;
 pub(crate) mod chu_don;
+mod da_lam_tep;
 mod dang_nhap;
 mod dang_nhap_vao;
 mod dia_ban;
@@ -32,7 +33,9 @@ mod nhap_bang_ra_soat;
 mod nhap_bao_cao;
 mod nhap_chung;
 mod nhap_da_lam;
+mod nhap_dia_ban;
 mod nhap_don_giay;
+mod nhap_don_may;
 mod nhap_keo_bang;
 mod nhap_phan_loai;
 mod nhap_so_theo_doi;
@@ -172,6 +175,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/dang-nhap/google", dang_nhap_vao::khong_dung, false),
     tuyen_ghi!(POST, "/api/v1/dang-nhap/ma-ghep", dang_nhap_vao::khong_dung, false),
     tuyen_ghi!(PATCH, "/api/v1/so-theo-doi/{id}", so_theo_doi::sua_dong),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/da-lam", da_lam_tep::luu),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tep/thieu", don::tep_thieu),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/don", don::luu),
     tuyen_ghi!(POST, "/api/v1/don/{id}/ky-bu", don::ky_bu),
@@ -262,7 +266,9 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/bao-cao", bao_cao::xuat),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-gom", bao_cao::xuat_gom),
     tuyen_ghi!(POST, "/api/v1/bao-cao/{id}/ho-so/ve-tai", ve_tai::cap_ve_ho_so, false),
-    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap*.rs); PUT /nhap/dia-ban, …/don ở lại Python
+    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap*.rs)
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban", nhap_dia_ban::dia_ban, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/don", nhap_don_may::so_don, than TRAN_DAY_LEN),
     tuyen_ghi!(POST, "/api/v1/nhap/tep/thieu", nhap::tep_thieu),
     tuyen_ghi!(PUT, "/api/v1/nhap/tep/{ma}", nhap_tep::khong_dung, false),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/phien-ocr/{ten}", nhap::phien_ocr),
