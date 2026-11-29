@@ -669,7 +669,8 @@ fn tai_kho_tep(moi: &Moi, dr: &mut DriveRest, dich: &Path, mau: Option<i64>) -> 
 }
 
 /// `thu_khoi_phuc`: bản mới nhất → CSDL tạm, so số dòng với CSDL đang chạy, tải thử vài tệp kho, dọn.
-pub fn thu_khoi_phuc(moi: &Moi, env: &[(String, String)], mau: i64) -> Kq<()> {
+/// → đạt (không đạt: đã ghi thu_khoi_phuc.json, đã báo)
+fn thu_khoi_phuc(moi: &Moi, env: &[(String, String)], mau: i64) -> Kq<bool> {
     let mut dr = drive::mo(&moi.p(moi::TEP_TOKEN), &moi.google)?;
     let mut kq = Gt::doi();
     kq.dat("luc", Gt::chuoi(Luc::bay_gio().isoformat()));
@@ -742,9 +743,26 @@ pub fn thu_khoi_phuc(moi: &Moi, env: &[(String, String)], mau: i64) -> Kq<()> {
     println!("{}", json::dumps(&kq, false, Some(1)));
     if !loi.is_empty() {
         bao::gui_ntfy(env, "Bá Nin: thử khôi phục KHÔNG đạt", &loi.join("; "), 4, &["warning"]);
-        return Err(Loi::ThoatMa(1));
     }
-    Ok(())
+    Ok(loi.is_empty())
+}
+
+/// `chay_thu_khoi_phuc`: không đạt → mã thoát 1 (đã ghi kết quả, đã báo); hỏng giữa chừng (sai / thiếu khóa, Drive, pg_restore, bảng
+/// tên lạ…) → ghi thu_khoi_phuc.json `dat: false` + câu lỗi, báo ntfy, để lỗi đi tiếp — như sao-luu.
+pub fn chay_thu_khoi_phuc(moi: &Moi, env: &[(String, String)], mau: i64) -> Kq<()> {
+    match thu_khoi_phuc(moi, env, mau) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Loi::ThoatMa(1)),
+        Err(e) => {
+            let mut kq = Gt::doi();
+            kq.dat("luc", Gt::chuoi(Luc::bay_gio().isoformat()));
+            kq.dat("dat", Gt::Bool(false));
+            kq.dat("loi", Gt::Mang(vec![Gt::chuoi(e.ten_cau())]));
+            moi::ghi_json(&moi.p(moi::THU_MUC_TT).join("thu_khoi_phuc.json"), &kq)?;
+            bao::gui_ntfy(env, "Bá Nin: thử khôi phục HỎNG", &e.ten_cau(), 4, &["warning"]);
+            Err(e)
+        }
+    }
 }
 
 pub fn liet_ke(moi: &Moi) -> Kq<()> {

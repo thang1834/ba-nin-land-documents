@@ -24,10 +24,12 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
                                 dẫn): tao sinh khi chưa có (không ghi đè; cai_van_hanh.sh gọi), cả hai in dấu vân tay — không in khóa
   khoa giai-ma <vào> <ra>       giải mã một bản .enc (gói cấu hình tải từ Drive…) ra tệp mới quyền 600
   khoi-phuc --thu               thử khôi phục: bản mới nhất vào CSDL tạm, so số dòng từng bảng với CSDL đang chạy, tải thử --mau tệp
-                                kho rồi kiểm sha256, xóa CSDL tạm — chạy hằng tuần theo lịch
+                                kho rồi kiểm sha256, xóa CSDL tạm — chạy hằng tuần theo lịch; hỏng giữa chừng (sai / thiếu khóa…)
+                                cũng ghi thu_khoi_phuc.json "dat": false và báo ntfy
   kiem-tra                      dịch vụ (cả cửa Rust khi đã bật), việc chờ quá VIEC_CHO_PHUT phút mà không máy nhận được nào đang làm
                                 (việc nhắm máy: tính đúng máy đó) / việc hết hạn thuê, API trong máy và qua
-                                HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, token Drive
+                                HTTPS, chứng thư, đĩa, tuổi bản sao lưu, lần thử khôi phục gần nhất (đạt, không quá 8 ngày), khóa mã
+                                hóa (có, đúng SAO_LUU_VAN_TAY), tệp kho chưa lên Drive, token Drive
                                 (gọi thử, tối đa 15 phút một lần); báo ntfy khi có chuyện / khi hết chuyện, nhắc lại mỗi NHAC_LAI_GIO; token cấp
                                 từ 5 ngày thì nhắc mỗi ngày; gọi Healthchecks (HC_URL) để biết khi cả máy chết — 5 phút / lần
   dang-chay                     việc đang làm trong hàng đợi + số kết nối đang mở vào API (xem trước khi đưa bản lên / khởi động lại);
@@ -44,7 +46,8 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
   rust chuan-bi                 cap_nhat.sh gọi: rust.env (đường dẫn trỏ hien_tai, công tắc giữ nguyên), chuyển bố cục cũ
 
 Cấu hình /etc/banin/van_hanh.env (root, 600): TEN_MIEN, NTFY_URL, HC_URL, SAO_LUU_GIU, SAO_LUU_KHOA (đường dẫn tệp khóa, mặc định
-/etc/banin/sao_luu_khoa), NHAC_TOKEN_DRIVE (0: thôi nhắc token Drive đã cấp lâu — app OAuth đã In production). Token Drive
+/etc/banin/sao_luu_khoa), SAO_LUU_VAN_TAY (dấu vân tay khóa đã cất bản sao ở máy quản trị — kiem-tra so; có mà tệp khóa mất thì
+khoa tao không sinh khóa mới), NHAC_TOKEN_DRIVE (0: thôi nhắc token Drive đã cấp lâu — app OAuth đã In production). Token Drive
 (tài khoản kho, phạm vi drive.file — chỉ thấy file chính nó tạo) ở /etc/banin/sao_luu_drive.json, ghi bằng dang_nhap_drive.py từ
 máy quản trị. Trạng thái ở /var/lib/banin-van-hanh/."""
 
@@ -91,6 +94,7 @@ THU_MUC_DAU = '.drive'             # = trung_tam.kho_tep.THU_MUC_DAU: dấu "t�
 THU_MUC_BAN_SAO = '.ban_sao'       # = trung_tam.kho_tep.THU_MUC_BAN_SAO: dấu "máy quản trị đã kéo tệp này" (ban-sao xac-nhan)
 TEP_LAN_NHAN = 'lan_nhan'          # .ban_sao/lan_nhan: giờ sửa = lần máy quản trị kéo xong gần nhất (ban-sao xac-nhan)
 TUOI_BAN_SAO_NGAY = 3              # có .ban_sao/ mà máy quản trị chưa kéo xong chừng này ngày → kiem-tra báo
+TUOI_THU_KHOI_PHUC_NGAY = 8        # lần thử khôi phục (Chủ nhật hằng tuần) gần nhất cũ hơn chừng này ngày → kiem-tra báo
 CHAM_DRIVE_GIO = 1                 # = trung_tam.kho_drive.CHAM_GIO
 THU_DRIVE_GIAY = 15 * 60           # gọi thử Drive bằng token tối đa 15 phút một lần (kiem-tra chạy 5 phút / lần)
 THU_DRIVE_LAP = 2                  # lỗi không phải do token (mạng, Google bận): hỏng chừng này lượt gọi thử liền mới báo
@@ -419,6 +423,8 @@ def tao_khoa(tep):
         return False
     with os.fdopen(fd, 'w', encoding='ascii', newline='\n') as f:
         f.write(DAU_KHOA + os.urandom(32).hex() + '\n')
+        f.flush()
+        os.fsync(f.fileno())               # mất điện ngay sau khi sinh: không để lại tệp khóa rỗng
     return True
 
 
@@ -433,9 +439,10 @@ def _nonce(i, cuoi):
     return i.to_bytes(11, 'big') + (b'\x01' if cuoi else b'\x00')
 
 
-def ma_hoa_tep(nguon, dich, khoa):
-    """Mã hóa `nguon` → `dich` theo từng khúc (không giữ cả bản dump trong bộ nhớ)."""
-    dau = DAU_MA_HOA + van_tay(khoa) + os.urandom(16)
+def ma_hoa_tep(nguon, dich, khoa, muoi=None):
+    """Mã hóa `nguon` → `dich` theo từng khúc (không giữ cả bản dump trong bộ nhớ). `muoi` chỉ test đặt (bộ vector chung với bản Rust);
+    mặc định muối ngẫu nhiên mỗi tệp."""
+    dau = DAU_MA_HOA + van_tay(khoa) + (os.urandom(16) if muoi is None else muoi)
     aead = _aead_tep(khoa, dau[24:])
     with open(nguon, 'rb') as v, open(dich, 'wb') as r:
         r.write(dau)
@@ -453,11 +460,12 @@ def la_ban_ma_hoa(p):
         return f.read(len(DAU_MA_HOA)) == DAU_MA_HOA
 
 
-def giai_ma_tep(nguon, dich, khoa, ten):
-    """Giải mã `nguon` → `dich`. Khóa khác khóa đã mã hóa, tệp bị sửa / cắt cụt → dừng, xóa `dich` (không để lại bản giải mã nửa vời)."""
+def giai_ma_tep(nguon, dich, khoa, ten, fd=None):
+    """Giải mã `nguon` → `dich` (`fd`: ghi thẳng vào tệp `dich` đã mở sẵn bằng O_EXCL, không mở lại theo tên). Khóa khác khóa đã mã
+    hóa, tệp bị sửa / cắt cụt → dừng, xóa `dich` (không để lại bản giải mã nửa vời)."""
     from cryptography.exceptions import InvalidTag
     try:
-        with open(nguon, 'rb') as v, open(dich, 'wb') as r:
+        with open(nguon, 'rb') as v, (open(dich, 'wb') if fd is None else os.fdopen(fd, 'wb')) as r:
             dau = v.read(40)
             if len(dau) < 40 or not dau.startswith(DAU_MA_HOA):
                 raise SystemExit(f'{ten}: không phải bản mã hóa của banin-van-hanh / đầu tệp hỏng — chọn bản khác bằng --ban')
@@ -813,8 +821,22 @@ def thu_khoi_phuc(env, mau):
     print(json.dumps(kq, ensure_ascii=False, indent=1))
     if loi:
         gui_ntfy(env, 'Bá Nin: thử khôi phục KHÔNG đạt', '; '.join(loi), muc=4, the=('warning',))
-        raise SystemExit(1)
     return kq
+
+
+def chay_thu_khoi_phuc(env, mau):
+    """`khoi-phuc --thu`: không đạt → mã thoát 1 (thu_khoi_phuc đã ghi kết quả, đã báo); hỏng giữa chừng (sai / thiếu khóa, Drive,
+    pg_restore, bảng tên lạ…) → ghi thu_khoi_phuc.json `dat: false` (không để kết quả "đạt" tuần trước nằm lại), báo ntfy, để lỗi đi tiếp
+    — như sao-luu. kiem-tra đọc tệp đó (danh_gia_thu_khoi_phuc)."""
+    try:
+        kq = thu_khoi_phuc(env, mau)
+    except BaseException as e:
+        cau = f'{type(e).__name__}: {e}'
+        ghi_json(THU_MUC_TT / 'thu_khoi_phuc.json', {'luc': bay_gio().isoformat(), 'dat': False, 'loi': [cau]})
+        gui_ntfy(env, 'Bá Nin: thử khôi phục HỎNG', cau, muc=4, the=('warning',))
+        raise
+    if not kq['dat']:
+        raise SystemExit(1)
 
 
 # ---------- kiểm tra ----------
@@ -854,6 +876,39 @@ def danh_gia_sao_luu(tt, luc, tuoi_gio=TUOI_SAO_LUU_GIO):
     tuoi = (luc - datetime.fromisoformat(tt['luc'])).total_seconds() / 3600
     if tuoi > tuoi_gio:
         return f'bản sao lưu mới nhất đã {tuoi:.0f} giờ (lần chạy gần nhất hỏng? journalctl -u banin-sao-luu)'
+    return None
+
+
+def danh_gia_thu_khoi_phuc(tt, luc, tuoi_ngay=TUOI_THU_KHOI_PHUC_NGAY):
+    """Câu báo về lần thử khôi phục gần nhất (thu_khoi_phuc.json): không đạt / hỏng, hay quá `tuoi_ngay` ngày chưa thử lại (timer
+    Chủ nhật không chạy); None khi ổn hay máy chưa thử lần nào."""
+    if not tt.get('luc'):
+        return None
+    if not tt.get('dat'):
+        loi = tt.get('loi') if isinstance(tt.get('loi'), list) else []
+        return (f'lần thử khôi phục gần nhất KHÔNG đạt: {"; ".join(str(x) for x in loi)} — bản sao lưu có thể không dùng được '
+                '(sudo banin-van-hanh khoi-phuc --thu)')
+    ngay = (luc - datetime.fromisoformat(tt['luc'])).total_seconds() / 86400
+    if ngay > tuoi_ngay:
+        return f'lần thử khôi phục gần nhất đã {int(ngay)} ngày (journalctl -u banin-thu-khoi-phuc)'
+    return None
+
+
+def danh_gia_khoa(env):
+    """Câu báo về khóa mã hóa bản sao lưu: thiếu / quyền rộng / dạng lạ (câu của doc_khoa), dấu vân tay khác SAO_LUU_VAN_TAY trong
+    van_hanh.env (khóa đã bị thay — bản sao lưu mới không mở được bằng bản sao khóa ở máy quản trị), hay chưa ghi SAO_LUU_VAN_TAY
+    (chưa xác nhận đã cất bản sao khóa); None khi khớp."""
+    try:
+        vt = hien_van_tay(van_tay(doc_khoa(tep_khoa(env))))
+    except SystemExit as e:
+        return str(e)
+    mong = (env.get('SAO_LUU_VAN_TAY') or '').strip()
+    if not mong:
+        return (f'chưa ghi SAO_LUU_VAN_TAY={vt} vào /etc/banin/van_hanh.env — cất bản sao khóa mã hóa bản sao lưu ở máy quản trị rồi '
+                f'ghi dòng đó ({CACH_CO_KHOA})')
+    if mong != vt:
+        return (f'khóa mã hóa bản sao lưu đã đổi: dấu vân tay {vt}, SAO_LUU_VAN_TAY ghi {mong} — bản sao lưu mới không mở được bằng '
+                f'bản sao khóa đang cất; chép lại đúng khóa hoặc cất khóa mới ({CACH_CO_KHOA})')
     return None
 
 
@@ -989,6 +1044,12 @@ def kiem(env):
     cau = danh_gia_sao_luu(doc_json(THU_MUC_TT / 'sao_luu.json', {}), bay_gio())
     if cau:
         vd['sao_luu'] = cau
+    cau = danh_gia_thu_khoi_phuc(doc_json(THU_MUC_TT / 'thu_khoi_phuc.json', {}), bay_gio())
+    if cau:
+        vd['thu_khoi_phuc'] = cau
+    cau = danh_gia_khoa(env)
+    if cau:
+        vd['khoa'] = cau
     if doc_env(TEP_ENV_TT).get('TRUNG_TAM_KHO_DRIVE_TOKEN'):
         n = chua_len_drive()
         if n:
@@ -1663,7 +1724,7 @@ def main(argv=None):
         if a.nguon and a.thu:
             p.error('--nguon không đi cùng --thu')
         if a.thu:
-            thu_khoi_phuc(env, a.mau)
+            chay_thu_khoi_phuc(env, a.mau)
         elif a.liet_ke and a.nguon:
             for b in ban_csdl_nguon(a.nguon):
                 print(f'{b["name"]}\t{int(b["size"]) / 1e6:.1f} MB')
@@ -1705,21 +1766,31 @@ def main(argv=None):
         vao, ra = Path(a.tep[0]), Path(a.tep[1])
         khoa = doc_khoa(tep_khoa(env))
         try:
-            os.close(os.open(ra, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))     # bản rõ có bí mật: 600 ngay lúc tạo, không ghi đè
+            fd = os.open(ra, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)     # bản rõ có bí mật: 600 ngay lúc tạo, không ghi đè
         except FileExistsError:
             raise SystemExit(f'{ra} đã có — chọn tên tệp ra khác (không ghi đè)') from None
-        giai_ma_tep(vao, ra, khoa, vao.name)
+        giai_ma_tep(vao, ra, khoa, vao.name, fd=fd)           # ghi thẳng vào fd vừa tạo, không mở lại theo tên
         print(f'Đã giải mã {vao.name} → {ra}')
     elif a.lenh == 'khoa':
         if a.tep:
             p.error(f'khoa {a.viec} không nhận tệp')
         tep = tep_khoa(env)
+        mong = (env.get('SAO_LUU_VAN_TAY') or '').strip()
+        if a.viec == 'tao' and mong and not tep.exists():
+            # khóa đã có từ trước (van_hanh.env ghi dấu vân tay) mà tệp mất: không lặng lẽ sinh khóa mới — bản sao lưu sau sẽ dùng khóa máy
+            # quản trị không có, bản cũ chỉ mở bằng khóa cũ
+            raise SystemExit(f'CẢNH BÁO: mất tệp khóa {tep} (van_hanh.env ghi SAO_LUU_VAN_TAY={mong}) — KHÔNG sinh khóa mới, sao lưu dừng '
+                             f'tới khi chép lại bản sao khóa từ máy quản trị vào đó ({CACH_CO_KHOA}); khóa cũ mất hẳn thì xóa dòng '
+                             'SAO_LUU_VAN_TAY rồi chạy lại: sudo banin-van-hanh khoa tao')
         if a.viec == 'tao' and tao_khoa(tep):
-            print(f'Đã sinh khóa mã hóa bản sao lưu {tep} (quyền 600). Cất ngay một bản sao ở máy quản trị ({CACH_CO_KHOA}) — mất khóa là '
-                  'mất mọi bản sao lưu đã mã hóa.')
+            print(f'Đã sinh khóa mã hóa bản sao lưu {tep} (quyền 600). Cất ngay một bản sao ở máy quản trị rồi ghi dấu vân tay dưới vào '
+                  f'van_hanh.env (SAO_LUU_VAN_TAY=…) ({CACH_CO_KHOA}) — mất khóa là mất mọi bản sao lưu đã mã hóa.')
         elif a.viec == 'tao':
             print(f'Đã có khóa {tep} — không ghi đè.')
-        print(f'Dấu vân tay khóa: {hien_van_tay(van_tay(doc_khoa(tep)))}')
+        vt = hien_van_tay(van_tay(doc_khoa(tep)))
+        print(f'Dấu vân tay khóa: {vt}')
+        if mong and mong != vt:
+            print(f'CẢNH BÁO: khác SAO_LUU_VAN_TAY={mong} trong van_hanh.env — khóa đã bị thay ({CACH_CO_KHOA})', file=sys.stderr)
     elif a.lenh == 'kiem-tra':
         kiem_tra(env)
     elif a.lenh == 'dang-chay':

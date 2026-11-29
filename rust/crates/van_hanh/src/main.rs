@@ -286,7 +286,7 @@ fn chay(moi: &Moi, lenh: Lenh) -> Kq<u8> {
             mau,
         } => {
             if thu {
-                sao_luu::thu_khoi_phuc(moi, &env, mau)?;
+                sao_luu::chay_thu_khoi_phuc(moi, &env, mau)?;
             } else if liet_ke {
                 sao_luu::liet_ke(moi)?;
             } else {

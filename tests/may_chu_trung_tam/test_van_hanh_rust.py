@@ -326,10 +326,15 @@ def token(goc, tuoi_ngay=0):
         time.time() - tuoi_ngay * 86400)
 
 
+def hien_van_tay(khoa):
+    return '-'.join(_van_tay(khoa).hex()[i:i + 4] for i in range(0, 16, 4))
+
+
 def env_vh(goc, port, khoa=KHOA_THU, **them):
-    """van_hanh.env + tệp khóa mã hóa bản sao lưu (khoa=None: chưa có khóa)."""
+    """van_hanh.env + tệp khóa mã hóa bản sao lưu (khoa=None: chưa có khóa); SAO_LUU_VAN_TAY mặc định = dấu vân tay của khóa đó (đã cất
+    bản sao khóa — kiem-tra không báo)."""
     d = {'TEN_MIEN': '', 'NTFY_URL': f'http://127.0.0.1:{port}/ntfy/banin-thu', 'HC_URL': f'http://127.0.0.1:{port}/hc',
-         'SAO_LUU_GIU': '30', **them}
+         'SAO_LUU_GIU': '30', **({'SAO_LUU_VAN_TAY': hien_van_tay(khoa)} if khoa is not None else {}), **them}
     ghi(goc / 'etc' / 'banin' / 'van_hanh.env', ''.join(f'{k}={v}\n' for k, v in d.items()))
     if khoa is not None:
         ghi(goc / 'etc' / 'banin' / 'sao_luu_khoa', f'banin-sao-luu-1:{khoa.hex()}\n')
@@ -640,10 +645,12 @@ def test_khoi_phuc_ban_moi_nhat_qua_nho_bat_chon_ro(nhi_phan, tmp_path, args):
 BAN_RO = b'PGDMP ban moi ' * 9000                  # > 1 khúc 64 KiB
 
 
-@pytest.mark.parametrize('kieu', ['dung', 'thu', 'sai_khoa', 'thieu_khoa', 'tep_sua', 'duoi_enc_ban_tho'])
+@pytest.mark.parametrize('kieu', ['dung', 'thu', 'sai_khoa', 'thu_sai_khoa', 'thu_thieu_khoa', 'thieu_khoa', 'tep_sua',
+                                  'duoi_enc_ban_tho'])
 def test_khoi_phuc_ban_ma_hoa(nhi_phan, tmp_path, kieu):
     """PC-2: bản mới nhất trên Drive là bản mã hóa (.dump.enc) → hai bản giải mã bằng khóa của máy rồi mới pg_restore (stdin = đúng
-    bản rõ); sai khóa / thiếu khóa / tệp bị sửa / tên .enc mà không phải bản mã hóa → dừng cùng câu, không pg_restore."""
+    bản rõ); sai khóa / thiếu khóa / tệp bị sửa / tên .enc mà không phải bản mã hóa → dừng cùng câu, không pg_restore. Lượt thử khôi
+    phục hằng tuần (--thu) hỏng vì khóa: ghi thu_khoi_phuc.json "hỏng" + báo ntfy (kiểm chéo #904 — trước đó hỏng âm thầm)."""
     ma = ma_hoa_thu(BAN_RO)
     if kieu == 'tep_sua':
         ma = ma[:-1] + bytes([ma[-1] ^ 1])
@@ -651,17 +658,20 @@ def test_khoi_phuc_ban_ma_hoa(nhi_phan, tmp_path, kieu):
         ma = BAN_RO
 
     def dung(goc, dr, port):
-        env_vh(goc, port, khoa=None if kieu == 'thieu_khoa' else bytes(32) if kieu == 'sai_khoa' else KHOA_THU)
+        env_vh(goc, port, khoa=None if kieu.endswith('thieu_khoa') else bytes(32) if kieu.endswith('sai_khoa') else KHOA_THU)
+        ghi(goc / 'var' / 'lib' / 'banin-van-hanh' / 'thu_khoi_phuc.json', json.dumps({'luc': '2026-11-22T20:30:00+00:00', 'dat': True}))
         token(goc)
         _, csdl, _ = drive_he_thong(dr)
         ban_cu(dr, csdl)
         dr.them('banin-2026-10-06_0205.dump.enc', csdl, ma, thuoc_tinh={'loai': 'csdl'})
-    args = ['khoi-phuc', '--thu', '--mau', '0'] if kieu == 'thu' else ['khoi-phuc', '--csdl', 'moi']
+    args = ['khoi-phuc', '--thu', '--mau', '0'] if kieu.startswith('thu') else ['khoi-phuc', '--csdl', 'moi']
     py, rs = hai_ban(nhi_phan, tmp_path, dung, args, {'psql': PSQL_KHOI_PHUC, 'pg_restore': [{'doc_vao': True}]})
     so(py, rs)
     phuc = [x for x in py['goi'] if 'pg_restore' in x and '"lenh": "pg_restore"' in x]
     mong = {'sai_khoa': 'banin-2026-10-06_0205.dump.enc: mã hóa bằng khóa dấu vân tay',
             'thieu_khoa': 'Chưa có khóa mã hóa bản sao lưu <GOC>/etc/banin/sao_luu_khoa',
+            'thu_sai_khoa': 'banin-2026-10-06_0205.dump.enc: mã hóa bằng khóa dấu vân tay',
+            'thu_thieu_khoa': 'Chưa có khóa mã hóa bản sao lưu <GOC>/etc/banin/sao_luu_khoa',
             'tep_sua': 'banin-2026-10-06_0205.dump.enc: bản mã hóa hỏng hoặc bị sửa (khúc 1)',
             'duoi_enc_ban_tho': 'banin-2026-10-06_0205.dump.enc: không phải bản mã hóa'}
     if kieu in ('dung', 'thu'):
@@ -669,6 +679,13 @@ def test_khoi_phuc_ban_ma_hoa(nhi_phan, tmp_path, kieu):
         assert json.loads(phuc[0])['vao'] == hashlib.sha256(BAN_RO).hexdigest()
     else:
         assert py['ma'] == 1 and py['loi'].startswith(mong[kieu]) and not phuc, (py['loi'], py['goi'])
+    tt = json.loads(py['cay']['var/lib/banin-van-hanh/thu_khoi_phuc.json'])
+    if kieu.startswith('thu_'):
+        # trong JSON đường dẫn Windows ghi "\\" — _chuan đổi thành "//"
+        assert tt['dat'] is False and [x.replace('//', '/') for x in tt['loi']] == ['SystemExit: ' + py['loi']], tt
+        assert any('thử khôi phục HỎNG' in x for x in py['http'])
+    elif kieu != 'thu':
+        assert tt == {'luc': '<LUC>', 'dat': True}          # khoi-phuc --csdl không đụng kết quả thử (_chuan: giờ → <LUC>)
     assert not any(k.endswith('.ro') for k in py['cay'])                      # bản giải mã nằm trong thư mục tạm, đã xóa
 
 
@@ -864,6 +881,55 @@ def test_kiem_tra_bao_ban_sao_may_quan_tri(nhi_phan, tmp_path, kieu):
         assert py['ra'][-1] == 'ổn', py['ra']
     else:
         assert py['ra'][-1].startswith('máy quản trị chưa kéo bản sao 4 ngày — '), py['ra']
+    so(py, rs)
+
+
+@pytest.mark.parametrize('kieu', ['khop', 'doi', 'chua_ghi', 'thieu', 'dang_la'])
+def test_kiem_tra_bao_khoa_ma_hoa(nhi_phan, tmp_path, kieu):
+    """PC-2 (kiểm chéo #904): khóa mã hóa bản sao lưu mất / bị thay (dấu vân tay khác SAO_LUU_VAN_TAY) / chưa ghi SAO_LUU_VAN_TAY /
+    dạng lạ → kiem-tra báo (ntfy); hai bản cùng câu, cùng chỗ trong dãy vấn đề."""
+    def dung(goc, dr, port):
+        _the_gioi_kiem(goc, port)
+        p = goc / 'etc' / 'banin' / 'sao_luu_khoa'
+        if kieu == 'doi':                       # cài lại sinh khóa mới, van_hanh.env còn vân tay khóa cũ
+            ghi(p, f'banin-sao-luu-1:{bytes(32).hex()}\n')
+        elif kieu == 'thieu':
+            p.unlink()
+        elif kieu == 'dang_la':
+            ghi(p, 'khoa-la\n')
+        elif kieu == 'chua_ghi':
+            ghi(goc / 'etc' / 'banin' / 'van_hanh.env',
+                (goc / 'etc' / 'banin' / 'van_hanh.env').read_text(encoding='utf-8').replace('SAO_LUU_VAN_TAY=', 'X='))
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['kiem-tra'], {'stat': [{'ra': '1000 600 4096\n'}]})
+    assert py['ma'] == 0, py['stderr']
+    mong = {'khop': 'ổn', 'doi': 'khóa mã hóa bản sao lưu đã đổi: dấu vân tay ' + hien_van_tay(bytes(32)),
+            'chua_ghi': f'chưa ghi SAO_LUU_VAN_TAY={hien_van_tay(KHOA_THU)} vào /etc/banin/van_hanh.env',
+            'thieu': 'Chưa có khóa mã hóa bản sao lưu', 'dang_la': 'Tệp khóa <GOC>/etc/banin/sao_luu_khoa dạng lạ'}[kieu]
+    assert py['ra'][-1].startswith(mong), py['ra']
+    assert kieu == 'khop' or any('máy chủ có chuyện' in x for x in py['http'])
+    so(py, rs)
+
+
+@pytest.mark.parametrize('kieu', ['dat', 'khong_dat', 'hong', 'cu', 'chua_thu'])
+def test_kiem_tra_bao_thu_khoi_phuc(nhi_phan, tmp_path, kieu):
+    """PC-2 (kiểm chéo #904): lần thử khôi phục hằng tuần gần nhất không đạt / hỏng (thu_khoi_phuc.json `dat: false`), hay quá 8 ngày
+    chưa thử lại → kiem-tra báo; chưa thử lần nào (máy mới) thì im."""
+    luc = {'cu': 9.5, 'dat': 2, 'khong_dat': 2, 'hong': 0.1}.get(kieu)
+
+    def dung(goc, dr, port):
+        _the_gioi_kiem(goc, port)
+        if luc is None:
+            return
+        moc = time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime(time.time() - luc * 86400))
+        tt = {'luc': moc, 'dat': kieu in ('dat', 'cu'), 'loi': {'khong_dat': ['thiếu bảng: [\'ho_so\']'],
+                                                                 'hong': ['SystemExit: Chưa có khóa mã hóa bản sao lưu']}.get(kieu, [])}
+        ghi(goc / 'var' / 'lib' / 'banin-van-hanh' / 'thu_khoi_phuc.json', json.dumps(tt, ensure_ascii=False, indent=1))
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['kiem-tra'], {'stat': [{'ra': '1000 600 4096\n'}]})
+    assert py['ma'] == 0, py['stderr']
+    mong = {'dat': 'ổn', 'chua_thu': 'ổn', 'cu': 'lần thử khôi phục gần nhất đã 9 ngày',
+            'khong_dat': "lần thử khôi phục gần nhất KHÔNG đạt: thiếu bảng: ['ho_so']",
+            'hong': 'lần thử khôi phục gần nhất KHÔNG đạt: SystemExit: Chưa có khóa'}[kieu]
+    assert py['ra'][-1].startswith(mong), py['ra']
     so(py, rs)
 
 
@@ -1074,7 +1140,10 @@ def test_thu_khoi_phuc_csdl_tam_con_sot_va_khoi_phuc_hong(nhi_phan, tmp_path):
     py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--thu'], {'psql': [{'khop': 'datname', 'ra': '1\n'}]})
     goi = _goi_lenh(py, 'runuser')
     assert py['ma'] == 1 and 'đã có' in py['loi'] and sum('dropdb banin_khoi_phuc_thu' in x for x in goi) == 2, (goi, py['stderr'])
-    assert 'var/lib/banin-van-hanh/thu_khoi_phuc.json' not in py['cay']
+    # PC-2: hỏng giữa chừng cũng ghi kết quả "hỏng" (không để "đạt" tuần trước nằm lại) và báo ntfy
+    tt = json.loads(py['cay']['var/lib/banin-van-hanh/thu_khoi_phuc.json'])
+    assert tt['dat'] is False and tt['loi'][0].startswith('SystemExit: CSDL banin_khoi_phuc_thu đã có'), tt
+    assert any('thử khôi phục HỎNG' in x for x in py['http'])
     so(py, rs)
 
 

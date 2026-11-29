@@ -8,7 +8,8 @@ python trung_tam/trien_khai/keo_ban_sao.py --go-lich
 Mỗi lượt đi qua ssh như dua_len.py (cùng khóa, không mở cổng mới); trên máy chủ là `sudo banin-van-hanh ban-sao …` (van_hanh.py):
   1. bản dump CSDL: máy chủ pg_dump vào tệp tạm, MÃ HÓA bằng khóa của máy chủ (máy này không giải mã, không cần khóa — bản sao khóa
      cất riêng: docs/quan-tri-may-chu.md mục 3), gửi kèm cỡ + sha256 → <thư mục>/csdl/banin-<ngày>_<giờ>.dump.enc và <tên>.sha256 (bản
-     thô cũ .dump của máy chủ trước 29/11/2026 vẫn nhận); nhận lệch sha256 thì bỏ, báo hỏng. Giữ N bản mới nhất (--giu, mặc định 14),
+     thô cũ .dump của máy chủ trước 29/11/2026 vẫn nhận); nhận lệch sha256 thì bỏ, báo hỏng. Có bản sao khóa .secrets/sao_luu_khoa thì
+     so dấu vân tay trong đầu bản .enc với nó — lệch (khóa máy chủ bị thay / bản sao sai) thì báo hỏng, bản dump vẫn giữ. Giữ N bản mới nhất (--giu, mặc định 14),
      bản cũ hơn xóa;
   2. kho tệp, tăng dần: máy chủ kể mọi sha256 nó biết, chỉ xin tệp chưa có trong <thư mục>/kho_tep/<2>/<2>/<sha256>; từng tệp nhận vào tên
      tạm, kiểm sha256 (lệch thì bỏ), rồi mới đổi tên. Tệp còn trên đĩa máy chủ đi thẳng (không dùng Drive); tệp đã rời đĩa thì máy chủ
@@ -49,6 +50,10 @@ GIO_TOI_DA = 8                              # Task Scheduler dừng lượt ch�
 MAU_SHA = re.compile(r'[0-9a-f]{64}')
 MAU_DUMP = re.compile(r'banin-\d{4}-\d{2}-\d{2}_\d{4}\.dump(\.enc)?')   # .enc: bản mã hóa (máy chủ từ 29/11/2026); .dump: bản thô cũ
 KHUC = 1 << 20
+# bản sao khóa mã hóa bản sao lưu cất ở máy này (docs/quan-tri-may-chu.md mục 3, đoạn Khóa mã hóa bản sao lưu): có thì mỗi lượt so dấu
+# vân tay trong đầu bản .enc vừa kéo (byte 16–24, = van_hanh.van_tay) với nó — bắt khóa máy chủ bị thay hay bản sao khóa ở đây sai
+TEP_BAN_SAO_KHOA = GOC / '.secrets' / 'sao_luu_khoa'
+DAU_KHOA = 'banin-sao-luu-1:'                # = van_hanh.DAU_KHOA
 
 
 class LoiKeo(Exception):
@@ -135,6 +140,27 @@ def keo_csdl(goi, thu):
     return ten, byte
 
 
+def kiem_van_tay(p, tep_khoa):
+    """Bản .enc `p` mã hóa bằng đúng khóa của bản sao khóa `tep_khoa` (không có tệp đó: không so) — lệch → LoiKeo."""
+    if not p.name.endswith('.enc') or not Path(tep_khoa).is_file():
+        return
+    dong = Path(tep_khoa).read_text(encoding='ascii', errors='replace').strip()
+    try:
+        khoa = bytes.fromhex(dong[len(DAU_KHOA):]) if dong.startswith(DAU_KHOA) else b''
+    except ValueError:
+        khoa = b''
+    if len(khoa) != 32:
+        raise LoiKeo(f'bản sao khóa {tep_khoa} dạng lạ (cần một dòng {DAU_KHOA}<64 chữ hex>)')
+    vt = hashlib.sha256(b'banin-sao-luu/van-tay\n' + khoa).digest()[:8]
+    with open(p, 'rb') as f:
+        dau = f.read(24)
+    if dau[16:24] != vt:
+        hien = lambda v: '-'.join(v.hex()[i:i + 4] for i in range(0, 16, 4))  # noqa: E731
+        raise LoiKeo(f'bản dump {p.name} mã hóa bằng khóa dấu vân tay {hien(dau[16:24])}, bản sao khóa {tep_khoa} là {hien(vt)} — '
+                     'khóa máy chủ đã bị thay hoặc bản sao khóa ở đây sai: bản sao lưu mới không mở được bằng bản sao khóa này '
+                     '(docs/quan-tri-may-chu.md mục 3)')
+
+
 def bo_dump_cu(thu, giu):
     """Giữ `giu` bản dump mới nhất (tên mang mốc giờ — xếp theo tên là theo giờ), xóa bản cũ hơn cùng tệp .sha256 → số bản xóa."""
     cu = sorted((p for p in thu.glob('banin-*.dump*') if MAU_DUMP.fullmatch(p.name)), reverse=True)[max(giu, 1):]
@@ -183,7 +209,7 @@ def keo_tep(goi, kho, xin, cho_trong=shutil.disk_usage):
     return so, byte, lech
 
 
-def keo(goi, thu_muc, giu=GIU_DUMP, cho_trong=shutil.disk_usage):
+def keo(goi, thu_muc, giu=GIU_DUMP, cho_trong=shutil.disk_usage, tep_khoa=None):
     """Một lượt kéo → dict tóm tắt (`loi_csdl`: bản dump hỏng lượt này — kho tệp vẫn kéo tiếp). Kho tệp hỏng → LoiKeo."""
     tm = Path(thu_muc)
     (tm / 'csdl').mkdir(parents=True, exist_ok=True)
@@ -193,6 +219,7 @@ def keo(goi, thu_muc, giu=GIU_DUMP, cho_trong=shutil.disk_usage):
     try:
         kq['csdl'], kq['byte_csdl'] = keo_csdl(goi, tm / 'csdl')
         kq['bo_dump'] = bo_dump_cu(tm / 'csdl', giu)
+        kiem_van_tay(tm / 'csdl' / kq['csdl'], TEP_BAN_SAO_KHOA if tep_khoa is None else tep_khoa)
     except LoiKeo as e:
         kq['loi_csdl'] = str(e)
     with goi('liet-ke') as l:
