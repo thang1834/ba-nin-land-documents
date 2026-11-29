@@ -780,7 +780,7 @@ const themLuoi = useHanhDong(async (tuId: string, nVao: unknown) => {
     const l = loiThem instanceof LoiApi ? loiThem : new LoiApi(0, 'loi_trinh_duyet', 'Lỗi trên trình duyệt — tải lại trang (F5) rồi làm lại.')
     throw new LoiApi(l.status, l.ma, `Đã thêm ${moi.length}/${n} dòng; dòng sau chưa thêm được: ${l.loi}`, l.than)
   }
-  thongBao(`Đã thêm ${moi.length} dòng cuối hồ sơ ${goc0._ma_ho_so} (chép cột người của ${tuId}, tờ / thửa và cột thửa trống) — gõ rồi Lưu.`, 'success')
+  thongBao(`Đã thêm ${moi.length} dòng cuối hồ sơ ${goc0._ma_ho_so} (chép cột người của ${tuId}, cột thửa để trống) — gõ rồi Lưu.`, 'success')
 })
 function themNDong() {
   const n = soThem(soThemO.value)
@@ -805,7 +805,7 @@ function xoaODong(ids: string[]) {
   if (mayChon.length && !mayCon.length) {
     const giu = mayChon[mayChon.length - 1]!
     duoc.splice(duoc.indexOf(giu), 1)
-    khong.push(`${giu._id} là dòng máy đọc cuối cùng của hồ sơ ${giu._ma_ho_so}: xóa thì lần OCR mới sau Bước 4 thêm lại cả hồ sơ — đặt Loại bỏ thay vì xóa.`)
+    khong.push(`${giu._id} là dòng máy đọc cuối của hồ sơ ${giu._ma_ho_so}: xóa thì OCR lại sẽ thêm cả hồ sơ — đặt Loại bỏ.`)
   }
   if (!duoc.length) { thongBao(khong.join(' '), 'warning', 8); return }
   boQuaXoa.value = khong
@@ -1159,7 +1159,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
                      @click="docLai.chay()" />
           </UTooltip>
           <!-- 18/11/2026: Form (từng dòng) ↔ Bảng (cả hồ sơ, Lưu một lần) -->
-          <UTooltip :text="laBang ? 'Chuyển sang Form (từng dòng)' : 'Chuyển sang Bảng (cả hồ sơ)'" :kbds="['alt', 'b']">
+          <UTooltip :text="laBang ? 'Chuyển sang Form (từng dòng)' : 'Chuyển sang Bảng (cả hồ sơ)'" :kbds="KRS.doi_che_do">
             <UButton :icon="bieuTuong(laBang ? 'edit_document' : 'table_chart')" color="neutral" :variant="laBang ? 'soft' : 'ghost'"
                      :aria-label="laBang ? 'Chuyển sang Form' : 'Chuyển sang Bảng'" @click="doiCheDo" />
           </UTooltip>
@@ -1203,17 +1203,17 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
                     <!-- 19/11/2026 người dùng: ba nút chỉ biểu tượng, tên ở tooltip -->
                     <!-- như nút ＋ Thêm dòng + ô số của lưới Nhập đơn: dòng mới chép cột người của dòng đang mở, cột thửa trống (GCN nhiều thửa) -->
                     <div class="flex items-center gap-1">
-                      <UTooltip :text="`Thêm dòng — chép cột người của dòng ${dong._id}, cột thửa để trống`" :kbds="['alt', 'n']">
+                      <UTooltip :text="`Thêm dòng — chép cột người của dòng ${dong._id}, cột thửa để trống`" :kbds="KRS.them_dong">
                         <UButton :icon="bieuTuong('add')" aria-label="Thêm dòng" color="neutral" variant="outline" size="sm" :loading="themLuoi.dang.value" @click="themNDong" />
                       </UTooltip>
                       <UInput v-model="soThemO" type="number" min="1" :max="SO_THEM_MAX" size="sm" class="w-16" :aria-label="NHAN_SO_THEM"
                               :title="NHAN_SO_THEM" @keydown.enter.prevent="themNDong" />
                     </div>
-                    <UTooltip text="Đồng bộ thửa — chép các cột thửa từ dòng đầu sang các dòng cùng thửa" :kbds="['alt', 's']">
+                    <UTooltip text="Đồng bộ thửa — chép các cột thửa từ dòng đầu sang các dòng cùng thửa" :kbds="KRS.dong_bo">
                       <UButton aria-label="Đồng bộ thửa" :icon="bieuTuong('swap_vert')" color="neutral" variant="outline" size="sm" :disabled="!coNhomThua"
                                @click="dongBo" />
                     </UTooltip>
-                    <UTooltip text="Lưu, Đã kiểm cả hồ sơ — lưu mọi dòng, đặt Đã kiểm (dòng Loại bỏ giữ nguyên)" :kbds="['meta', 'enter']">
+                    <UTooltip text="Lưu, Đã kiểm cả hồ sơ — lưu mọi dòng, đặt Đã kiểm (dòng Loại bỏ giữ nguyên)" :kbds="KRS.luu">
                       <UButton aria-label="Lưu, Đã kiểm cả hồ sơ" :icon="bieuTuong('save')" color="primary" size="sm" :loading="luuBang.dang.value"
                                @click="luuBang.chay()" />
                     </UTooltip>

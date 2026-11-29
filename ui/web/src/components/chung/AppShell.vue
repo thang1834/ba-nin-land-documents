@@ -212,7 +212,7 @@ function taiLai() {
         <ChonDiaBanWeb v-if="coODiaBan" />
         <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
                  @click="moTim = true">
-          <template #trailing><span class="flex items-center gap-0.5"><UKbd value="meta" size="sm" /><UKbd value="K" size="sm" /></span></template>
+          <template #trailing><span class="flex items-center gap-0.5"><UKbd v-for="k in PHIM_CHUNG_K.tim" :key="k" :value="k" size="sm" /></span></template>
         </UButton>
       </header>
       <UAlert v-if="ngoaiTuyen.luc" color="warning" variant="subtle" :icon="bieuTuong('link_off')" title="Không có mạng"
