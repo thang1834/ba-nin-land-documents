@@ -137,7 +137,7 @@ Mục lục đầy đủ, mỗi file một dòng: [docs/README.md](docs/README.m
 | Quản trị máy chủ | [quan-tri-may-chu.md](docs/quan-tri-may-chu.md), [so-tay-su-co.md](docs/so-tay-su-co.md), [app-windows.md](docs/app-windows.md) |
 | Kỹ thuật | [kien-truc.md](docs/kien-truc.md), [cac-buoc.md](docs/cac-buoc.md), [giao-dien.md](docs/giao-dien.md), [may-chu-trung-tam.md](docs/may-chu-trung-tam.md), [bao-tri.md](docs/bao-tri.md), [trang-thai.md](docs/trang-thai.md), [nhat-ky-thay-doi.md](docs/nhat-ky-thay-doi.md) (thay đổi theo đợt) |
 | Nghiệp vụ | [docs/nghiep-vu/](docs/nghiep-vu/README.md) — tài liệu nghiệp vụ (BA): tổng quan dự án, thuật ngữ, vai trò, quy trình, quy tắc nghiệp vụ… |
-| Kế hoạch | [ke-hoach-cai-thien.md](docs/ke-hoach-cai-thien.md), [ke-hoach-rust.md](docs/ke-hoach-rust.md) |
+| Kế hoạch | [bang-viec.md](docs/bang-viec.md) (bảng việc chung, đánh dấu khi xong), [ke-hoach-cai-thien.md](docs/ke-hoach-cai-thien.md), [ke-hoach-rust.md](docs/ke-hoach-rust.md) |
 
 App **Bá Nin Quét** là app riêng (Swift, Kotlin, C#; không dùng chung mã, test hay bản dựng): [ba-nin-quet/README.md](ba-nin-quet/README.md).
 
