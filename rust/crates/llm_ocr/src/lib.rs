@@ -484,6 +484,15 @@ pub fn kiem_ket_noi(ds: &[NhaCoKhoa], cau_hinh: &[NhaCungCap], cho: f64, gui: &d
         return Ok((false, format!("chưa có khóa {}", bien.join(" / "))));
     }
     kiem_url(ds, |_| "/models".into())?;
+    kiem_ket_noi_moi_url(ds, cau_hinh, cho, gui)
+}
+
+/// Như [`kiem_ket_noi`] nhưng không kiểm trước URL: `gui` tự gửi được mọi URL như requests (máy thợ `banin-tho`: https qua TLS của
+/// Windows, theo chuyển hướng, chỉ lấy mã trả lời) — dùng khi [`kiem_ket_noi`] báo [`KhongChac`].
+pub fn kiem_ket_noi_moi_url(ds: &[NhaCoKhoa], cau_hinh: &[NhaCungCap], cho: f64, gui: &dyn Gui) -> Result<(bool, String), KhongChac> {
+    if ds.is_empty() {
+        return kiem_ket_noi(ds, cau_hinh, cho, gui);
+    }
     let mut ly_do = Vec::new();
     for n in ds {
         let url = format!("{}/models", goc_bo_gach(&n.nha.goc));

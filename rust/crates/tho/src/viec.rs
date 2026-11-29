@@ -1,10 +1,9 @@
 //! Làm một việc đã nhận (`tho.lam_mot_viec`, `lam_ocr`, `lam_buoc`, `lam_doi_ten`) → "xong" | "loi" | "mat_viec". Script của việc chạy
-//! như bản Python (Bước 4, xuat_ban_do.py, trung_tam.tho_doi_ten); phần đọc bảng rà soát / JSON hồ sơ của việc OCR qua
-//! `trung_tam.tho_phu` (lõi chung với Bước 4, vẫn là Python).
+//! như bản Python (Bước 4, xuat_ban_do.py, trung_tam.tho_doi_ten); phần đọc bảng rà soát / JSON hồ sơ của việc OCR và tóm tắt
+//! nhật ký của việc lỗi bằng Rust ([`crate::phu`]).
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -19,7 +18,7 @@ use crate::giu_viec::GiuViec;
 use crate::kho_dem::{KhoDem, TamThoi};
 use crate::may_chu::{Kq, Loi, MayChu, Viec, tu};
 use crate::nhat_ky;
-use crate::py;
+use crate::{phu, py};
 
 /// ký tự cuối của nhật ký giữ trong kết quả việc
 pub const GIU_NHAT_KY: usize = 6000;
@@ -223,30 +222,6 @@ fn them_bam(ds: &mut Vec<(String, PathBuf)>, sha: String, f: PathBuf) {
     }
 }
 
-/// Lệnh `python -X utf8 -m trung_tam.tho_phu <doi_so…>`; lỗi → [`Loi::Khac`] kèm đuôi nhật ký của nó (chỉ vào nhật ký máy thợ).
-fn goi_phu(mt: &MoiTruong, doi_so: &[String], ra: &Path) -> Kq<J> {
-    let mut c = Command::new(chay::python(&mt.goc_du_an));
-    c.args(["-X", "utf8", "-m", "trung_tam.tho_phu"])
-        .args(doi_so)
-        .arg("--ra")
-        .arg(ra)
-        .current_dir(&mt.goc_du_an)
-        .env("PYTHONIOENCODING", "utf-8")
-        .stdin(Stdio::null());
-    chay::khong_cua_so(&mut c);
-    let o = c.output()?;
-    if !o.status.success() {
-        let loi = String::from_utf8_lossy(&o.stderr);
-        return Err(khac(format!(
-            "trung_tam.tho_phu {} thoát mã {}: {}",
-            doi_so.first().map_or("", String::as_str),
-            chay::ma_thoat(o.status),
-            py::duoi(loi.trim(), 2000)
-        )));
-    }
-    doc_json(ra)
-}
-
 /// `int(x)` của Python cho ô tham số (lỗi → None).
 fn so_python(x: &J) -> Option<i64> {
     match x {
@@ -429,23 +404,9 @@ pub fn lam_ocr(mt: &MoiTruong, giu: &GiuViec, kho: &KhoDem) -> Kq<&'static str> 
     let anh_nguon = anh_thu_muc(&nguon);
     let ma_dia_ban = lay(&tho, "ma_dia_ban")?.str();
     let ma_phien = lay(&tho, "ma_phien")?.str();
-    let pkl = tam.duong().join("bang_truoc.pkl");
-    let truoc = goi_phu(
-        mt,
-        &[
-            "truoc".into(),
-            "--goc".into(),
-            tep::chu(&goc),
-            "--ma-dia-ban".into(),
-            ma_dia_ban.clone(),
-            "--ma-phien".into(),
-            ma_phien.clone(),
-            "--tam".into(),
-            tep::chu(&pkl),
-        ],
-        &tam.duong().join("truoc.json"),
-    )?;
-    let dot = PathBuf::from(lay(&truoc, "dot")?.str());
+    let dot = phu::thu_muc_phien(&goc, &ma_dia_ban, &ma_phien)?;
+    // bảng lúc trước Bước 4: giữ đúng kiểu ô (ngày, tập ô vàng) để so như bản Python
+    let bang_truoc = phu::doc_cac_bang(&dot)?;
     let json_truoc = bam_json_ho_so(&dot)?;
     let tk = dot.join("tong_ket.json");
     let tk_truoc = fs::read(&tk).ok().filter(|_| tk.is_file());
@@ -510,17 +471,14 @@ pub fn lam_ocr(mt: &MoiTruong, giu: &GiuViec, kho: &KhoDem) -> Kq<&'static str> 
         ),
     )?;
     let ghi_de = ts.lay("ghi_de").is_some_and(J::co);
-    let ds_doi = tam.duong().join("doi_json.json");
-    fs::write(
-        &ds_doi,
-        json::ghi(&J::Ds(doi_json.iter().cloned().map(J::Chu).collect()), None, false),
-    )?;
-    let mut doi_so = vec!["sau".into(), "--tam".into(), tep::chu(&pkl), "--doi-json".into(), tep::chu(&ds_doi)];
-    if ghi_de {
-        doi_so.push("--ghi-de".into());
-    }
-    let sau = goi_phu(mt, &doi_so, &tam.duong().join("sau.json"))?;
-    let ho_so = match sau.lay("ho_so").filter(|x| x.co()) {
+    let gui_ho_so = if doi_json.is_empty() {
+        None
+    } else {
+        Some(phu::ho_so_de_gui(&mt.goc_du_an, &dot, &phu::ma_cua_json(&dot, &doi_json)?)?)
+    };
+    let thay_bang = ghi_de && !bang_truoc.is_empty();
+    let bang = phu::doi_bang(&bang_truoc, &phu::doc_cac_bang(&dot)?, thay_bang)?;
+    let ho_so = match &gui_ho_so {
         Some(h) => day_ho_so(&mc, &lay(&po, "id")?.str(), h, &format!("phiên {ma_phien}"))?,
         None => J::Rong,
     };
@@ -581,8 +539,8 @@ pub fn lam_ocr(mt: &MoiTruong, giu: &GiuViec, kho: &KhoDem) -> Kq<&'static str> 
         ("lan_nhan", v.lan_nhan.clone()),
         ("manifest", doc("manifest.json")?),
         ("tong_ket", doc("tong_ket.json")?),
-        ("thay_bang", sau.lay("thay_bang").cloned().unwrap_or(J::Dung(false))),
-        ("bang", sau.lay("bang").cloned().unwrap_or_default()),
+        ("thay_bang", J::Dung(thay_bang)),
+        ("bang", bang),
         ("nguon", tu([("bo", J::Ds(bo)), ("them", J::Ds(them))])),
         ("ket_qua", ket_qua),
     ]);
@@ -596,7 +554,7 @@ pub fn lam_ocr(mt: &MoiTruong, giu: &GiuViec, kho: &KhoDem) -> Kq<&'static str> 
     Ok("xong")
 }
 
-/// Phần gửi của `day_len.day_ho_so` (phần đọc: `tho_phu sau`): tải PDF máy chủ thiếu, gửi JSON theo lô → {them, sua, khong_doi, tai,
+/// Phần gửi của `day_len.day_ho_so` (phần đọc: [`phu::ho_so_de_gui`]): tải PDF máy chủ thiếu, gửi JSON theo lô → {them, sua, khong_doi, tai,
 /// byte}.
 fn day_ho_so(mc: &MayChu, phien_ocr_id: &str, h: &J, nhan: &str) -> Kq<J> {
     for d in h.lay("bo_qua").and_then(J::ds).unwrap_or_default() {
@@ -706,21 +664,15 @@ pub fn lam_buoc(mt: &MoiTruong, giu: &GiuViec, kho: &KhoDem) -> Kq<&'static str>
     }
     let goc_chu = tep::chu(&goc);
     if ma_thoat != 0 && ket_qua.is_empty() {
-        let f = tam.duong().join("nhat_ky.txt");
-        fs::write(&f, &log_gon)?;
-        let tt = goi_phu(
-            mt,
-            &["tom-tat".into(), "--nhat-ky".into(), tep::chu(&f)],
-            &tam.duong().join("tom_tat.json"),
-        )?;
         // dong_loi: ≤ 3 dòng ✗ cuối cho khung kết quả của trang
+        let dong_loi = J::from(phu::dong_loi(&log_gon));
         mc.bao_loi(
             &v,
             &py::cau_loi(&log, &goc_chu).replace("Bước 4", "Bước"),
             tu([
                 ("nhat_ky", J::Chu(log_gon)),
                 ("ma_thoat", J::Nguyen(ma_thoat)),
-                ("dong_loi", lay(&tt, "dong_loi")?.clone()),
+                ("dong_loi", dong_loi),
             ]),
             false,
         )?;
