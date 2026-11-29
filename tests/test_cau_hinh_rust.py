@@ -695,8 +695,13 @@ def test_tinh_trang(so, tmp_path):
 def test_doc_xlsx(so, tmp_path):
     """Từng ô như openpyxl data_only: chữ nội tuyến / dùng chung, số, ngày, đúng sai, lỗi, công thức có và chưa có giá trị."""
     import pandas as pd
+    mau = {}
 
     def dung(root):
+        if mau:             # dựng một lần rồi chép: openpyxl ghi giờ lưu vào docProps / zip, hai lần dựng rơi khác giây thì khác byte
+            for ten, b in mau.items():
+                (root / ten).write_bytes(b)
+            return
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.append(['a', None, 1, 1.5, True, datetime(2020, 2, 29, 13, 5), ' có  cách ', 'xuống\ndòng', '#N/A', '=1+1', 1e20, -0.25, '<&>"', 'Đ'])
@@ -717,6 +722,7 @@ def test_doc_xlsx(so, tmp_path):
                     b = b.replace(b'</row>', b'<c r="P1" t="str"><f>A1</f><v></v></c><c r="Q1" t="e"><f>1/0</f><v>#DIV/0!</v></c>'
                                              b'<c r="R1" t="str"><f>A1</f><v>chu &amp; so</v></c></row>', 1)
                 ra.writestr(n, b)
+        mau.update({p.name: p.read_bytes() for p in root.iterdir()})
     r = tmp_path / 'Gốc dữ liệu'
     kq = goi_hai(so, dung, [['xlsx', str(r / f), 1] for f in ('a.xlsx', 'a.xlsm', 'b.xlsx', 'c.xlsx')], r)
     assert kq[0]['kq'][''] == 1 and kq[3]['kq'][''] == 1 and any('chu & so' in x for x in kq[3]['kq']['Sheet'][2])
