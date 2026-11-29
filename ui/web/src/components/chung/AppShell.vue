@@ -29,8 +29,8 @@ import { CAU_CHUA_CO_DIA_BAN } from '../../api/dia-ban-tt'
 import { trongApp as laTrongApp } from '../../api/app-ba-nin'
 import { chonDiaBanDau, GOC_WEB, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, themTrangCaiDat, web } from '../../api/web'
 import { ganToast } from '../../api/thong-bao'
-import { CHU_TRANG, chayLuu, laPhimHoi, moHopPhim, phimTrang, useBatPhim } from '../../api/phim-trang'
-import { PHIM_CHUNG_K } from '../../api/bang-phim'
+import { chayLuu, laPhimHoi, moHopPhim, phimTrang, useBatPhim } from '../../api/phim-trang'
+import { PHIM_CHUNG_K, PHIM_NHAY_TRANG } from '../../api/bang-phim'
 import { datNguCanh, trangCuaDuong, trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
 import ChonDiaBanWeb from './ChonDiaBanWeb.vue'
@@ -73,8 +73,7 @@ const nhomTim = computed(() => {
     onSelect: () => { moTim.value = false; p.chay!() } }))
   if (lenh.length) out.push({ id: '_trang_nay', label: 'Trang này', items: lenh })
   for (const t of dsTrang.value) {
-    const chu = CHU_TRANG[t.ma]
-    const muc: MucTim = { label: t.tieu_de, khong_dau: khongDau(t.tieu_de), icon: bieuTuong(t.bieu_tuong), to: t.duong_dan, kbds: chu ? ['g', chu] : undefined }
+    const muc: MucTim = { label: t.tieu_de, khong_dau: khongDau(t.tieu_de), icon: bieuTuong(t.bieu_tuong), to: t.duong_dan, kbds: PHIM_NHAY_TRANG[t.ma] }
     const n = out.find(x => x.id === t.nhom)
     if (n) n.items.push(muc)
     else out.push({ id: t.nhom, label: t.nhom, items: [muc] })
@@ -100,8 +99,8 @@ const phimVo = computed(() => {
     [PHIM_CHUNG_K.luu.join('_')]: { usingInput: true, handler: () => { chayLuu() } },
   }
   for (const t of dsTrang.value) {
-    const chu = CHU_TRANG[t.ma]
-    if (chu && dsTrang.value.length > 1) out[`g-${chu}`] = () => { if (sanSang.value) void router.push(t.duong_dan) }
+    const k = PHIM_NHAY_TRANG[t.ma]
+    if (k && dsTrang.value.length > 1) out[k.join('-')] = () => { if (sanSang.value) void router.push(t.duong_dan) }
   }
   return out
 })
