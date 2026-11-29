@@ -3,8 +3,8 @@
 Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (cai_van_hanh.sh chép file này vào /opt/banin/van_hanh/ và tạo lệnh
 đó; chạy bằng /opt/banin/venv, mượn kho.drive_rest của bản mã đang chạy ở /opt/banin/app/scripts):
 
-  sao-luu                       pg_dump CSDL (mã hóa bằng khóa ở máy chủ — thiếu khóa thì dừng, không tải bản thô) + gói cấu hình →
-                                Drive (mỗi giờ một lần), kho tệp (PDF theo sha256) chỉ tải phần Drive chưa có; giữ mọi bản của
+  sao-luu                       pg_dump CSDL + gói cấu hình, cả hai mã hóa bằng khóa ở máy chủ (thiếu khóa thì dừng, không tải bản
+                                thô) → Drive (mỗi giờ một lần), kho tệp (PDF theo sha256) chỉ tải phần Drive chưa có; giữ mọi bản của
                                 GIU_GIO giờ gần nhất + bản cuối của --giu ngày gần nhất (mặc định SAO_LUU_GIU trong van_hanh.env,
                                 30), bản khác vào thùng rác Drive
   khoi-phuc …                   bản mã hóa (.dump.enc) giải mã bằng khóa của máy chủ vào thư mục tạm rồi mới pg_restore (sai khóa /
@@ -20,8 +20,9 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
   ban-sao liet-ke|csdl|tai|xac-nhan
                                 kênh của keo_ban_sao.py (máy quản trị, qua ssh): danh sách tệp kho, một bản pg_dump đã mã hóa,
                                 luồng tar các tệp xin (sha256 ở stdin), ghi dấu .ban_sao/ cho tệp máy quản trị đã nhận đúng sha256
-  khoa tao | van-tay            khóa mã hóa bản dump CSDL (TEP_KHOA, root 600 — SAO_LUU_KHOA trong van_hanh.env đổi đường dẫn): tao sinh
-                                khi chưa có (không ghi đè; cai_van_hanh.sh gọi), cả hai in dấu vân tay — không bao giờ in khóa
+  khoa tao | van-tay            khóa mã hóa bản dump CSDL + gói cấu hình (TEP_KHOA, root 600 — SAO_LUU_KHOA trong van_hanh.env đổi đường
+                                dẫn): tao sinh khi chưa có (không ghi đè; cai_van_hanh.sh gọi), cả hai in dấu vân tay — không in khóa
+  khoa giai-ma <vào> <ra>       giải mã một bản .enc (gói cấu hình tải từ Drive…) ra tệp mới quyền 600
   khoi-phuc --thu               thử khôi phục: bản mới nhất vào CSDL tạm, so số dòng từng bảng với CSDL đang chạy, tải thử --mau tệp
                                 kho rồi kiểm sha256, xóa CSDL tạm — chạy hằng tuần theo lịch
   kiem-tra                      dịch vụ (cả cửa Rust khi đã bật), việc chờ quá VIEC_CHO_PHUT phút mà không máy nhận được nào đang làm
@@ -75,7 +76,7 @@ PHAM_VI = ('https://www.googleapis.com/auth/drive.file',)
 TEN_GOC = 'Bá Nin — hệ thống (không sửa)'          # = trung_tam.kho_drive.TEN_GOC; trước 22/11/2026 'Bá Nin — sao lưu máy chủ'
 CON_HE_THONG = ('csdl', 'kho_tep')
 DICH_VU = ('banin-api', 'banin-tho', 'caddy')
-# Thứ trong gói cấu hình hằng ngày (không có token / khóa nào: van_hanh.env và sao_luu_drive.json không đi theo)
+# Thứ trong gói cấu hình mỗi lần sao lưu (không có token / khóa nào: van_hanh.env, sao_luu_drive.json, tệp khóa mã hóa không đi theo)
 GOI_HE_THONG = ('/etc/banin/trung_tam.env', '/etc/banin/rust.env', '/etc/banin/cua_tuyen.txt', '/etc/caddy/Caddyfile', '/opt/banin/app/BAN',
                 '/var/lib/banin/ban_app')
 NGUONG_DIA = (85, 95)              # % dùng: cảnh báo / nguy
@@ -361,7 +362,7 @@ def tai_len_song_song(tm_kho, viec, so_luong=SO_LUONG_TAI_LEN, tao_drive=None, i
 
 
 # ---------- mã hóa bản dump (PC-2: người dùng chốt 29/11/2026 — khóa ở máy chủ) ----------
-# Bản dump CSDL mã hóa trước khi rời máy chủ (Drive, bản sao thứ hai của máy quản trị). Khóa: 32 byte ngẫu nhiên trong TEP_KHOA (root,
+# Bản dump CSDL và gói cấu hình (có chuỗi kết nối CSDL) mã hóa trước khi rời máy chủ (Drive, bản sao thứ hai của máy quản trị). Khóa: 32 byte ngẫu nhiên trong TEP_KHOA (root,
 # 600; SAO_LUU_KHOA trong van_hanh.env đổi đường dẫn), sinh bằng `khoa tao` (cai_van_hanh.sh gọi; có rồi thì không ghi đè). Dạng tệp
 # (= rust/crates/van_hanh/src/ma_hoa.rs): đầu 40 byte = DAU_MA_HOA (16) + dấu vân tay khóa (8) + muối ngẫu nhiên (16); khóa của tệp =
 # HKDF-SHA256(khóa, muối, THONG_TIN_MA_HOA); rồi từng khúc KHUC_MA_HOA byte bản rõ → ChaCha20-Poly1305 (nonce = số thứ tự khúc 11 byte
@@ -522,8 +523,11 @@ def sao_luu(env, giu):
         tho.unlink()
         f = _tai_len_kiem(dr, dump, {'name': dump.name, 'parents': [tm_csdl], 'properties': {'loai': 'csdl'}})
         tt['csdl'] = {'ten': dump.name, 'byte': int(f.get('size') or dump.stat().st_size)}
-        goi = Path(tam) / f'he_thong-{nhan}.tar.gz'
-        goi_he_thong(goi)
+        goi_tho = Path(tam) / f'he_thong-{nhan}.tar.gz'
+        goi_he_thong(goi_tho)                  # có chuỗi kết nối CSDL (trung_tam.env): cũng mã hóa, cùng khóa / cùng dạng tệp
+        goi = goi_tho.with_name(goi_tho.name + DUOI_MA_HOA)
+        ma_hoa_tep(goi_tho, goi, khoa)
+        goi_tho.unlink()
         _tai_len_kiem(dr, goi, {'name': goi.name, 'parents': [tm_csdl], 'properties': {'loai': 'he_thong'}})
     tren_dia = tep_kho()
     thieu = tep_thieu(tren_dia, ban_trong(dr, tm_kho))
@@ -1601,8 +1605,11 @@ def main(argv=None):
                    help='liet-ke: JSON các tệp kho; csdl: một dòng JSON rồi bản pg_dump; tai: luồng tar các tệp (sha256 đọc từ stdin); '
                         'xac-nhan: ghi dấu đã kéo (sha256 đọc từ stdin)')
     kh = con.add_parser('khoa', help='khóa mã hóa bản dump CSDL: sinh (không ghi đè khóa đã có), in dấu vân tay')
-    kh.add_argument('viec', choices=['tao', 'van-tay'], help='tao: sinh khóa nếu chưa có (cai_van_hanh.sh gọi), in dấu vân tay; '
-                                                           'van-tay: kiểm tệp khóa, in dấu vân tay để đối chiếu bản sao ở máy quản trị')
+    kh.add_argument('viec', choices=['tao', 'van-tay', 'giai-ma'],
+                    help='tao: sinh khóa nếu chưa có (cai_van_hanh.sh gọi), in dấu vân tay; van-tay: kiểm tệp khóa, in dấu vân tay để đối '
+                         'chiếu bản sao ở máy quản trị; giai-ma <tệp .enc> <tệp ra>: giải mã một bản (gói cấu hình he_thong-….tar.gz.enc '
+                         'tải từ Drive…) ra tệp mới quyền 600')
+    kh.add_argument('tep', nargs='*', help='giai-ma: tệp vào (.enc) và tệp ra (chưa có)')
     con.add_parser('kiem-tra', help='tự kiểm, báo ntfy / Healthchecks')
     con.add_parser('dang-chay', help='việc đang làm + kết nối đang mở (mã thoát 2 khi còn việc)')
     con.add_parser('bao-thu', help='gửi một tin thử qua ntfy')
@@ -1691,7 +1698,20 @@ def main(argv=None):
                 print(f'Kho tệp: tải {so} tệp mới / {tong} tệp trên Drive vào {a.kho_tep}')
         else:
             p.error('khoi-phuc cần --liet-ke, --thu, --csdl hoặc --kho-tep')
+    elif a.lenh == 'khoa' and a.viec == 'giai-ma':
+        if len(a.tep) != 2:
+            p.error('khoa giai-ma cần đúng hai tệp: <tệp .enc> <tệp ra>')
+        vao, ra = Path(a.tep[0]), Path(a.tep[1])
+        khoa = doc_khoa(tep_khoa(env))
+        try:
+            os.close(os.open(ra, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))     # bản rõ có bí mật: 600 ngay lúc tạo, không ghi đè
+        except FileExistsError:
+            raise SystemExit(f'{ra} đã có — chọn tên tệp ra khác (không ghi đè)') from None
+        giai_ma_tep(vao, ra, khoa, vao.name)
+        print(f'Đã giải mã {vao.name} → {ra}')
     elif a.lenh == 'khoa':
+        if a.tep:
+            p.error(f'khoa {a.viec} không nhận tệp')
         tep = tep_khoa(env)
         if a.viec == 'tao' and tao_khoa(tep):
             print(f'Đã sinh khóa mã hóa bản sao lưu {tep} (quyền 600). Cất ngay một bản sao ở máy quản trị ({CACH_CO_KHOA}) — mất khóa là '

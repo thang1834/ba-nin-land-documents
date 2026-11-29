@@ -399,8 +399,12 @@ pub fn sao_luu(moi: &Moi, env: &[(String, String)], giu: i64) -> Kq<()> {
         csdl.dat("ten", Gt::chuoi(ten_tep(&dump)));
         csdl.dat("byte", Gt::nguyen(byte));
         tt.dat("csdl", csdl);
-        let goi = tam.0.join(format!("he_thong-{nhan}.tar.gz"));
-        goi_he_thong(moi, &goi)?;
+        // có chuỗi kết nối CSDL (trung_tam.env): cũng mã hóa, cùng khóa / cùng dạng tệp
+        let goi_tho = tam.0.join(format!("he_thong-{nhan}.tar.gz"));
+        goi_he_thong(moi, &goi_tho)?;
+        let goi = tam.0.join(format!("he_thong-{nhan}.tar.gz{}", ma_hoa::DUOI_MA_HOA));
+        ma_hoa::ma_hoa_tep(&goi_tho, &goi, &khoa)?;
+        fs::remove_file(&goi_tho).os(&goi_tho)?;
         tai_len_kiem(&mut dr, &goi, &meta_ban(&goi, &tm_csdl, "he_thong"))?;
     }
     let tren_dia = tep_kho(&moi.p(moi::KHO_TEP));
