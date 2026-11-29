@@ -361,6 +361,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Phím tắt: mọi phím qua một sổ đăng ký (`ui/web/src/api/bang-phim.ts`, useBatPhim), Vitest soát trùng và đè phím trình duyệt (UX-4, #887) |
 | 29/11/2026 | Giao diện: rút ~27 câu dài / thuật ngữ lộ ra, 13 màu xám viết cứng sang biến chung, Vitest chặn quay lại (UX-10, #889) |
 | 29/11/2026 | Phím tắt: siết test sổ phím (khối defineShortcuts / kbds hằng riêng, chuỗi g + chữ vào bảng, phím thật ở lưới, ? như Shift + /) (#891) |
+| 29/11/2026 | Kiểm: hai test so Rust hết chập chờn theo giờ chạy — test_doc_xlsx dựng cây đầu vào một lần, so_buoc bỏ file tên giờ-tới-phút trùng (#890) |
 
 ---
 
