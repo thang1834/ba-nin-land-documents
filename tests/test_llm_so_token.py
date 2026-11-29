@@ -104,6 +104,22 @@ def test_transcribe_cong_usage_vao_so_va_mot_dong_info(llm_gia, anh, caplog):
     assert sau == {} and so['goi'] == 2
 
 
+def test_nho_dem_prompt_tin_system(llm_gia, anh, monkeypatch):
+    """PC-8 bước hai (29/11/2026, cờ tắt sẵn): config.LLM_NHO_DEM_PROMPT — câu lệnh thành tin system đặt đầu yêu cầu, tin người dùng chỉ
+    còn ảnh (9router gắn nhớ đệm vào khối system khi chuyển sang Claude); tắt → câu lệnh và ảnh chung một tin như cũ. model= đổi tên
+    model trong yêu cầu (config.LLM_MODEL_NHO). Cùng dạng với bản Rust (llm_ocr `nho_dem_cau_lenh_thanh_tin_system`)."""
+    llm_gia.tra('chữ')
+    assert llm_ocr.transcribe(anh, prompt='P')[0] == 'chữ'
+    tin = llm_gia.lan[-1]['messages']
+    assert [t['role'] for t in tin] == ['user'] and tin[0]['content'][0] == {'type': 'text', 'text': 'P'}
+    monkeypatch.setattr(config, 'LLM_NHO_DEM_PROMPT', True)
+    assert llm_ocr.transcribe(anh, prompt='P', model='nho') == ('chữ', 'gia:nho')
+    than = llm_gia.lan[-1]
+    assert than['model'] == 'nho' and than['messages'][0] == {'role': 'system', 'content': 'P'}
+    assert [t['role'] for t in than['messages']] == ['system', 'user'] and [c['type'] for c in than['messages'][1]['content']] == ['image_url']
+    assert llm_ocr.transcribe(anh)[0] and llm_gia.lan[-1]['messages'][0]['content'] == llm_ocr.PROMPT
+
+
 def test_cau_tra_loi_thieu_usage_ghi_khong_ro(llm_gia, anh, caplog):
     caplog.set_level(logging.INFO, logger='llm_ocr')
     llm_gia.tra('chữ')

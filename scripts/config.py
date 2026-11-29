@@ -1636,7 +1636,19 @@ LLM_QR_THE = False                                   # file GT của Bước 4: 
                                                      # thì lấy thẻ từ mã, không gửi model (extract.qr_the_trang). Đo 28/11/2026: bớt ~32 %
                                                      # lời gọi trang GT nhưng mất 2 / 1.705 người (thẻ không mã cùng trang) → tắt sẵn
                                                      # (bản Rust: hằng cùng tên ở rust/crates/banin/src/buoc_4/trang.rs)
-LLM_PAGE_WORKERS = 4                                 # số trang của một file gửi LLM cùng lúc (× --workers = số yêu cầu đồng thời)
+# Giảm chi phí model OCR — PC-8 bước hai (29/11/2026). Cả ba chưa đo trên hồ sơ thật nên TẮT sẵn; số ước tính, cách bật, lượt đo cần làm:
+# docs/cac-buoc.md mục 5 "Nhớ đệm câu lệnh, model nhỏ, dải cắt". Bản Rust `banin buoc-4`: hằng cùng tên trong trang.rs.
+LLM_NHO_DEM_PROMPT = False                           # (a) câu lệnh cố định gửi thành tin system đặt đầu yêu cầu (Gemini: systemInstruction),
+                                                     # tin người dùng chỉ còn ảnh: 9router gắn nhớ đệm (cache_control 1 giờ) vào khối system
+                                                     # cuối khi chuyển sang Claude, OpenAI tự nhớ đệm phần đầu ≥ 1.024 token — mọi lời gọi
+                                                     # llm_ocr.transcribe (đọc trang, hỏi hướng, đọc lại viết tay, hộp ô, Phiếu kê thửa…)
+LLM_MODEL_NHO = ''                                   # (b) tên model / combo nhỏ trong 9router cho việc dễ; '' = tắt. Câu hỏi hướng trang mọi
+                                                     # trang: trả lời không có góc → model chính hỏi lại; trang GT của Bước 4: văn bản không
+                                                     # đạt extract.the_chac (thẻ đủ số 12 chữ số / họ tên / ngày sinh, không ô không đọc được)
+                                                     # → model chính đọc lại
+LLM_CAT_VUNG_VIET_TAY = False                        # (c) lượt đọc lại dòng viết tay chỉ gửi các dải cắt quanh dòng ngày ký / số vào sổ do
+                                                     # RapidOCR tìm (extract.dai_viet_tay); không tìm thấy đủ / không có RapidOCR → cả trang
+LLM_PAGE_WORKERS = 4                                # số trang của một file gửi LLM cùng lúc (× --workers = số yêu cầu đồng thời)
 LLM_AUTO_ROTATE = True                               # dò hướng trang và xoay thẳng trước khi gửi LLM: trang quét xoay ngang là chỗ
                                                      # model bịa tên/ngày/số nhiều nhất (22/10/2026)
 ROTATE_DETECT = 'llm'                                # cách dò hướng: 'llm' = hỏi model bằng ảnh nhỏ 600 px (+1 gọi nhỏ/trang, ~6 s, chạy
