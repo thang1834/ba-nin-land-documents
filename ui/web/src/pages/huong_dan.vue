@@ -18,7 +18,7 @@ import { defineShortcuts } from '@nuxt/ui/composables'
 import { LoiApi } from '../api/client'
 import { layHoiDap as lay } from '../api/hoi-dap'
 import { moHopPhim, usePhimTrang } from '../api/phim-trang'
-import { PHIM_HUONG_DAN } from '../api/bang-phim'
+import { PHIM_CHUNG_K, PHIM_HUONG_DAN } from '../api/bang-phim'
 import { thongBao } from '../api/thong-bao'
 import { bieuTuong } from '../bieu-tuong'
 import { trangThai } from '../api/trang-thai'
@@ -238,14 +238,14 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
               <template #trailing>
                 <UButton v-if="tim" :icon="bieuTuong('dong')" aria-label="Xóa ô tìm" title="Xóa ô tìm" color="neutral" variant="ghost" size="sm"
                          @click="xoaTim" />
-                <UKbd v-else value="/" size="sm" class="pointer-coarse:hidden" />
+                <UKbd v-else :value="PHIM_HUONG_DAN.tim[0]" size="sm" class="pointer-coarse:hidden" />
               </template>
             </UInput>
             <!-- 19/11/2026: hộp Phím tắt mở từ đây (nút bàn phím ở hàng đầu trang đã bỏ); câu "Xem phím tắt ở đâu?" ở nhóm Chung.
                  Màn cảm ứng (điện thoại) không có bàn phím: ẩn nút và gợi ý phím / -->
             <UButton label="Mở bảng phím tắt" :icon="bieuTuong('keyboard')" color="neutral" variant="outline" size="lg" class="pointer-coarse:hidden"
                      @click="moHopPhim = true">
-              <template #trailing><UKbd value="?" size="sm" /></template>
+              <template #trailing><UKbd :value="PHIM_CHUNG_K.hoi[0]" size="sm" /></template>
             </UButton>
           </div>
 

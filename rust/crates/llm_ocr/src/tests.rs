@@ -277,6 +277,23 @@ fn gemini_va_thu_model_kiem() {
 }
 
 #[test]
+fn kiem_moi_url_khong_kiem_truoc() {
+    let mut s = nha("c", Loai::OpenAi);
+    s.nha.goc = "https://may.vd/v1".into();
+    let g = Gia::moi(vec![ph(200, "", "")]);
+    assert!(kiem_ket_noi(std::slice::from_ref(&s), &[], 3.0, &g).is_err());
+    assert!(g.da_gui.borrow().is_empty());
+    assert_eq!(
+        kiem_ket_noi_moi_url(&[s], &[], 3.0, &g),
+        Ok((true, "c (m @ https://may.vd/v1)".into()))
+    );
+    assert_eq!(
+        kiem_ket_noi_moi_url(&[], &nha_mac_dinh(), 3.0, &g),
+        Ok((false, "chưa có khóa NINE_ROUTER_API_KEY".into()))
+    );
+}
+
+#[test]
 fn co_khoa_loc() {
     let ds = co_khoa(&nha_mac_dinh(), |b| (b == "NINE_ROUTER_API_KEY").then(|| "k".to_string()));
     assert_eq!(ds.len(), 1);

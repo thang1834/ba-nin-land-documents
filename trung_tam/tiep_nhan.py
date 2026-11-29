@@ -310,6 +310,10 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
         cu = phien.execute(select(M.TnTrang).where(M.TnTrang.ho_so_id == h.id, M.TnTrang.op == op)).scalar()
         if cu is not None:
             return cu, True, False
+        from trung_tam import tiep_nhan_hoan_tac
+        bo = tiep_nhan_hoan_tac.trang_da_hoan_tac(phien, h.id, op)
+        if bo is not None:                   # trang này đã nhận rồi bị Hoàn tác: gửi lại cùng op (mất phản hồi) không thêm lại
+            return bo, True, False
     if may_tinh:
         _phai_sua_duoc(h, 'thêm / thay trang')
     else:

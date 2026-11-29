@@ -1,4 +1,4 @@
-//! routers/dang_nhap.py — đăng xuất, tạo mã ghép (phần không dựng mã QR). Đăng nhập Google và đăng nhập bằng mã ghép ở lại Python.
+//! routers/dang_nhap.py — đăng xuất, tạo mã ghép (phần không dựng mã QR). Đăng nhập Google và đăng nhập bằng mã ghép: dang_nhap_vao.rs.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
