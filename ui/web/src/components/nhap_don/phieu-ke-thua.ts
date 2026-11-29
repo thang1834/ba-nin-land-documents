@@ -70,8 +70,7 @@ export function cauDeThua(o: Pick<FormPhieu, 'f' | 'dangSua'>, dong: Pick<DongPh
       : `Đơn đang có ${cu} — áp dụng sẽ thay bằng tờ ${ds[0]!.to}, thửa ${ds[0]!.thua}.`
   }
   if (o.dangSua) return ''                                   // apDungPhieu báo không đổi được mẫu
-  return `Đơn đang có ${cu} (đơn một thửa) — áp dụng ${ds.length} dòng sẽ chuyển đơn sang Nông nghiệp nhiều thửa; thửa đang có không nằm `
-    + 'trong bảng các thửa (chọn lại tab mẫu cũ thì vẫn còn).'
+  return `Đơn đang có ${cu} — áp dụng ${ds.length} dòng sẽ chuyển sang Nông nghiệp nhiều thửa, thửa này không vào bảng thửa (chọn lại mẫu cũ vẫn còn).`
 }
 
 /** Áp các dòng đã soát vào form: một dòng và đơn đang là đơn một thửa → ô Tờ / Thửa của đơn; nhiều dòng → đơn chuyển sang Nông nghiệp

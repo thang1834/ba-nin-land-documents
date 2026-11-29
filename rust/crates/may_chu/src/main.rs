@@ -59,6 +59,12 @@ async fn chay() -> Result<(), String> {
         ts.cau_hinh.python,
         tuyen::BANG.len()
     );
+    if let Ok(g) = std::env::var(kho_drive::BIEN_GOOGLE_THU) {
+        ghi!(
+            "CẢNH BÁO: {} = {g} — mọi lời gọi Google (kiểm ID token đăng nhập, Drive, Sheet) đi tới máy chủ giả này; chỉ để thử",
+            kho_drive::BIEN_GOOGLE_THU
+        );
+    }
     let app = UngDung::moi(ts.cau_hinh)?;
     may::chay(app, nghe, dung(con)).await;
     Ok(())
