@@ -270,7 +270,11 @@ def test_dai_python_so_python_moi_ca():
     assert _het(ca_buoc.chon(), S.lenh_py) == {}
 
 
+SO_PHAN_RUST = 8       # PC-5 (29/11/2026): ~330 ca, gộp một ca thì 28 phút trên máy chính — chia 8 phần, mỗi phần một nhóm khi chạy song song
+
+
 @pytest.mark.skipif(not os.environ.get(S.BIEN_RUST), reason=f'chưa có nhị phân Rust: đặt {S.BIEN_RUST} (và BANIN_SO_BUOC=1,2,… nếu mới xong vài bước)')
-def test_rust_trung_python():
+@pytest.mark.parametrize('phan', [pytest.param(i, marks=pytest.mark.xdist_group(f'so_buoc_rust_{i}')) for i in range(SO_PHAN_RUST)])
+def test_rust_trung_python(phan):
     buoc = [x for x in os.environ.get('BANIN_SO_BUOC', '').split(',') if x] or None
-    assert _het(ca_buoc.chon(buoc, nhanh=not os.environ.get('SO_BUOC_DAI')), S.lenh_rust) == {}
+    assert _het(ca_buoc.chon(buoc, nhanh=not os.environ.get('SO_BUOC_DAI'))[phan::SO_PHAN_RUST], S.lenh_rust) == {}

@@ -21,6 +21,45 @@ BAN_PHAT_HANH = (ROOT / 'PHIEN_BAN.txt').is_file()
 # máy chủ trung tâm (trung_tam/, 14/11/2026) không vào gói; bộ so Python ↔ Rust (so_buoc/) cần trung_tam.so_xlsx và script .py
 collect_ignore = ['may_chu_trung_tam', 'so_buoc'] if BAN_PHAT_HANH else []
 
+# Lượt nhanh (PC-5, 29/11/2026): `pytest tests -m nhanh` — test thuần (không nhị phân Rust, mỗi file dưới ~3,5 giây lúc đo 29/11/2026),
+# test tài liệu và vài file API trọng yếu của máy chủ trung tâm (cần CSDL thử); dưới 3 phút trên máy chính. File chậm, so hai bản Python ↔
+# Rust, so_buoc/ để lượt đủ (theo đợt). Đường dẫn tính từ tests/; thêm file thì đo trước (docs/bao-tri.md mục 3).
+LUOT_NHANH = frozenset({
+    'test_ban_do_com.py', 'test_ban_do_mau_nut.py', 'test_bieu_tuong_app.py', 'test_bo_qua.py', 'test_buoc1_roi_buoc2.py',
+    'test_cachnhap.py', 'test_chuyen_cau_truc.py', 'test_config_dia_ban.py', 'test_da_lam.py', 'test_dem_tuyen.py', 'test_dia_ban_app.py',
+    'test_don_anh_trang.py', 'test_don_cu.py', 'test_don_dkdd.py', 'test_don_word.py', 'test_excel_io.py', 'test_ghep_anh.py',
+    'test_huong_dan.py', 'test_image_viewer.py', 'test_json_dia_ban.py', 'test_kho_drive_rest.py', 'test_kiem_tra.py',
+    'test_loc_thong_tin.py', 'test_log_buoc4_gon.py', 'test_luot_nhanh.py', 'test_may_chu_goi_y_ma.py', 'test_may_chu_kiem_sua_don.py',
+    'test_may_chu_nan_doc_vung.py', 'test_may_chu_tripod.py', 'test_nfc.py', 'test_nhap_don_bang_thua_ngang.py',
+    'test_nhap_don_chung_quyen.py', 'test_nhap_don_form_dien_thoai.py', 'test_ocr_ddk.py', 'test_ocr_dot.py', 'test_ocr_theo_don_vi.py',
+    'test_quy_chu.py', 'test_ra_soat_11_11.py', 'test_ra_soat_core.py', 'test_review_roundtrip.py', 'test_review_update.py',
+    'test_rs_ban_do.py', 'test_rs_cac_buoc.py', 'test_rs_ddk_giao_dien.py', 'test_rs_ghi_tam.py', 'test_rs_giao_dien.py',
+    'test_rs_microstation.py', 'test_tai_lieu_khop_ma.py', 'test_ten_bang_ra_soat.py', 'test_tho_goi_la.py', 'test_thong_bao.py',
+    'test_thong_bao_kq.py', 'test_tien_do.py', 'test_tien_trinh.py', 'test_tien_xu_ly.py', 'test_tinh_trang.py', 'test_toa_do.py',
+    'test_tracker_io.py', 'test_ui_core.py',
+    *(f'may_chu_trung_tam/{t}' for t in (
+        'test_cau_hinh.py', 'test_chu_don.py', 'test_danh_tinh.py', 'test_ho_so.py', 'test_hoi_dap.py', 'test_lich_su.py',
+        'test_lich_su_api.py', 'test_nen.py', 'test_phien_web.py', 'test_quan_tri_dia_ban.py', 'test_ra_soat.py', 'test_so_sach.py', 'test_song_song.py',
+        'test_tai_len_truoc_quyen.py', 'test_theo_doi.py', 'test_tim.py', 'test_viec_ton.py', 'test_web.py')),
+})
+# ca trong file của lượt nhanh mà vẫn để lượt đủ: thu cả bộ ở tiến trình con (~40 giây), bật pytest-xdist ở tiến trình con
+NGOAI_LUOT_NHANH = frozenset({'test_tai_lieu_khop_ma.py::test_so_test_readme_khop_collect_only',
+                              'test_luot_nhanh.py::test_loadgroup_moi_file_mot_nhom'})
+
+
+def _tu_tests(path):
+    try:
+        return Path(path).relative_to(ROOT / 'tests').as_posix()
+    except ValueError:
+        return None
+
+
+def pytest_ignore_collect(collection_path, config):
+    """`-m nhanh`: không nạp file test ngoài lượt nhanh (thu cả bộ mất ~35 giây)."""
+    if config.getoption('markexpr', '') == 'nhanh' and collection_path.name.startswith('test_') and collection_path.suffix == '.py':
+        return _tu_tests(collection_path) not in LUOT_NHANH or None
+    return None
+
 
 def pytest_configure(config):
     config.addinivalue_line('markers', 'ngoai_goi: thử phần không có trong gói phát hành (quản trị) — bỏ qua trên bản đóng gói')
@@ -32,9 +71,25 @@ def pytest_configure(config):
     config.addinivalue_line('markers', 'chi_python(ly_do): test máy chủ trung tâm cần ruột tiến trình Python — bỏ qua ở chế độ HTTP thật'
                                        ' (tests/may_chu_trung_tam/conftest.py)')
     config.addinivalue_line('markers', 'doc_dgn_that: dùng doc_dgn.co_the_doc thật (máy không phải Windows → không đọc được .dgn)')
+    config.addinivalue_line('markers', 'nhanh: lượt nhanh mỗi PR (tự gắn theo LUOT_NHANH của tests/conftest.py) — `pytest tests -m nhanh`')
+    # `--dist loadgroup`: ở tiến trình con pytest-xdist đặt option.loadgroup = True rồi đổi option.dist thành "no" (xdist/remote.py)
+    config.stash[_THEO_NHOM] = bool(config.getoption('loadgroup', False)) or config.getoption('dist', 'no') == 'loadgroup'
 
 
+_THEO_NHOM = pytest.StashKey()
+
+
+@pytest.hookimpl(tryfirst=True)          # trước pytest-xdist: nó đọc nhãn xdist_group ngay trong bước này
 def pytest_collection_modifyitems(config, items):
+    theo_file = config.stash.get(_THEO_NHOM, False)
+    for item in items:
+        f = _tu_tests(item.path)
+        if f in LUOT_NHANH and f'{f}::{getattr(item, "originalname", item.name)}' not in NGOAI_LUOT_NHANH:
+            item.add_marker(pytest.mark.nhanh)
+        # chạy song song `-n … --dist loadgroup` (kiem.yml): mỗi file một nhóm — cả file về một tiến trình, fixture cấp module (bật máy
+        # chủ thử) không bật lại ở mỗi tiến trình; ca tự gắn nhóm riêng (xdist_group, vd các phần của so_buoc) thì chia theo nhóm đó
+        if theo_file and not item.get_closest_marker('xdist_group'):
+            item.add_marker(pytest.mark.xdist_group(f or item.path.name))
     if BAN_PHAT_HANH:
         bo = pytest.mark.skip(reason='bản đóng gói không có phần này')
         bo_nguon = pytest.mark.skip(reason='bản đóng gói không có mã nguồn')
@@ -43,6 +98,16 @@ def pytest_collection_modifyitems(config, items):
                 item.add_marker(bo)
             elif 'ma_nguon' in item.keywords:
                 item.add_marker(bo_nguon)
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_setupnodes(config, specs):
+    """Chạy song song (pytest-xdist, `-n`): tiến trình test cũng chạy `python -X utf8` như lượt chính — execnet chỉ bật sys.executable
+    trần (thiếu thì test đọc / ghi tệp có dấu đỏ)."""
+    if sys.flags.utf8_mode:
+        for s in specs:
+            if s.popen and not s.python:
+                s.python = f'"{sys.executable}" -X utf8'
 
 
 _BO_QUA = pytest.StashKey()
