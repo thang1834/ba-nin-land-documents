@@ -8,6 +8,8 @@ export class LoiApi extends Error {
   than: Record<string, unknown>
   /** Số giây máy chủ bảo đợi (header Retry-After) — null: không gửi. */
   doi: number | null = null
+  /** Mã yêu cầu — header X-Request-Id của trả lời lỗi (docs/may-chu-trung-tam.md mục 11a); '' khi không có trả lời. Nút Chép lỗi chép kèm. */
+  maYeuCau = ''
 
   constructor(status: number, ma: string, loi: string, than: Record<string, unknown> = {}) {
     super(loi)

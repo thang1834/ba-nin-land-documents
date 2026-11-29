@@ -9,12 +9,15 @@
   chuỗi trong câu thay bằng '?', không bao giờ in tham số.
 - Nhật ký truy cập của uvicorn (`uvicorn.access`, máy thật chạy mức info): AnTruyVanTrongNhatKy cắt chuỗi truy vấn `?…` của đường dẫn —
   `?q=<tên chủ>`, `?tim=`, `?token=` không nằm trong journald.
+- Số đo (29/11/2026, SoDo): đếm trong bộ nhớ của tiến trình, từ lúc khởi động — mỗi MẪU tuyến số yêu cầu, lỗi 5xx, số chậm, độ trễ trung
+  bình / lớn nhất. Quản trị viên đọc ở GET /api/v1/quan-tri/so-do (routers/so_do.py).
 Không ghi thân yêu cầu, truy vấn của đường dẫn, header nào khác."""
 
 import contextvars
 import logging
 import re
 import secrets
+import threading
 import time
 import weakref
 
@@ -28,6 +31,7 @@ _TEN = HEADER.lower().encode()
 KHOA = 'banin.ma_yeu_cau'                   # khóa của scope ASGI (loi.py đọc lại ở lỗi 500 — lớp bắt lỗi nằm ngoài mọi middleware)
 MA_HOP_LE = re.compile(r'[A-Za-z0-9._-]{1,64}')   # = rust/crates/may_chu/src/ma_yeu_cau.rs, tests/may_chu_trung_tam/so_cua.py
 DAI_CAU = 200
+PHUONG_THUC = frozenset({'GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'})
 _CHUOI_SQL = re.compile(r"'(?:[^']|'')*'")
 
 # Mã của yêu cầu đang chạy, cho dòng truy vấn chậm. uvicorn chạy mỗi yêu cầu trong một task riêng và nhóm luồng (tuyến sync) chạy trong
@@ -44,11 +48,37 @@ def _tuyen(scope):
     return getattr(scope.get('route'), 'path', None) or '?'
 
 
-class GanMaYeuCau:
-    """Middleware ASGI ngoài cùng (ung_dung.py): gắn mã yêu cầu, ghi yêu cầu chậm. ASGI thuần — luồng sự kiện vẫn đẩy từng khối."""
+class SoDo:
+    """Số đo của tiến trình API từ lúc khởi động: mỗi '<phương thức> <mẫu tuyến>' một dòng [số yêu cầu, số 5xx, số chậm, tổng ms, lớn
+    nhất ms]. Mẫu tuyến (không id, không truy vấn) nên số dòng có trần = số tuyến; yêu cầu không khớp tuyến nào gom vào mẫu '?'."""
 
-    def __init__(self, app, cham_ms=0):
-        self.app, self.cham_ms = app, cham_ms
+    def __init__(self):
+        self.tu_luc = time.time()
+        self._khoa, self._tuyen = threading.Lock(), {}
+
+    def ghi(self, tuyen, ma_tra_loi, ms, cham):
+        with self._khoa:
+            d = self._tuyen.setdefault(tuyen, [0, 0, 0, 0.0, 0.0])
+            d[0] += 1
+            d[1] += ma_tra_loi >= 500
+            d[2] += cham
+            d[3] += ms
+            d[4] = max(d[4], ms)
+
+    def anh(self):
+        """[{tuyen, so, loi_5xx, cham, tb_ms, lon_nhat_ms}] — tuyến tốn nhiều thời gian nhất (tổng ms) trước."""
+        with self._khoa:
+            ds = sorted(self._tuyen.items(), key=lambda kv: -kv[1][3])
+            return [{'tuyen': t, 'so': d[0], 'loi_5xx': d[1], 'cham': d[2], 'tb_ms': round(d[3] / d[0], 1), 'lon_nhat_ms': round(d[4], 1)}
+                    for t, d in ds]
+
+
+class GanMaYeuCau:
+    """Middleware ASGI ngoài cùng (ung_dung.py): gắn mã yêu cầu, ghi yêu cầu chậm, đếm số đo (SoDo). ASGI thuần — luồng sự kiện vẫn đẩy
+    từng khối."""
+
+    def __init__(self, app, cham_ms=0, so_do=None):
+        self.app, self.cham_ms, self.so_do = app, cham_ms, so_do if so_do is not None else SoDo()
 
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http':
@@ -57,16 +87,30 @@ class GanMaYeuCau:
         scope[KHOA] = ma
         MA.set(ma)
         bat_dau = time.perf_counter()
+        da_tra = []
+
+        def dem(ma_tra_loi):
+            ms = (time.perf_counter() - bat_dau) * 1000
+            cham = 0 < self.cham_ms <= ms
+            pt = scope['method'] if scope['method'] in PHUONG_THUC else 'KHÁC'     # phương thức lạ của máy quét không làm phình SoDo
+            self.so_do.ghi(f'{pt} {_tuyen(scope)}', ma_tra_loi, ms, cham)
+            da_tra.append(ma_tra_loi)
+            return ms, cham
 
         async def gui(tin):
             if tin['type'] == 'http.response.start':
                 tin['headers'] = [*(h for h in tin.get('headers') or () if h[0].lower() != _TEN), (_TEN, ma.encode())]
-                ms = (time.perf_counter() - bat_dau) * 1000
-                if 0 < self.cham_ms <= ms:
+                ms, cham = dem(tin['status'])
+                if cham:
                     nhat_ky.warning('yêu cầu chậm %d ms · %s %s → %d · mã %s', ms, scope['method'], _tuyen(scope), tin['status'], ma)
             await send(tin)
 
-        await self.app(scope, receive, gui)
+        try:
+            await self.app(scope, receive, gui)
+        except Exception:
+            if not da_tra:          # lỗi chưa bắt: lớp bắt lỗi của Starlette (ngoài mọi middleware) trả 500 — vẫn đếm
+                dem(500)
+            raise
 
 
 class AnTruyVanTrongNhatKy(logging.Filter):

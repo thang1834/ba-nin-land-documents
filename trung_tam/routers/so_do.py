@@ -1,0 +1,79 @@
+"""Số đo của máy chủ cho quản trị viên (29/11/2026 — docs/ke-hoach-cai-thien.md PC-1, docs/may-chu-trung-tam.md mục 11a). Chỉ quản trị viên,
+chỉ đọc, không có dữ liệu hồ sơ. Chưa có bản Rust: cửa Rust chuyển tiếp cho Python.
+
+GET /api/v1/quan-tri/so-do
+    {tien_trinh: {tu_luc, giay_chay}, yeu_cau: {tong, loi_5xx, cham, nguong_cham_ms}, tuyen: [{tuyen, so, loi_5xx, cham, tb_ms,
+    lon_nhat_ms}] (tổng thời gian lớn trước), be_ket_noi: {so_ket_noi, dang_muon, ranh, vuot}, cong: {so_cho, dang_giu, dang_cho, tu_choi},
+    viec: {cho, cho_lau_nhat_phut, dang_lam, qua_han_thue}}. Số yêu cầu / độ trễ đếm trong bộ nhớ của TIẾN TRÌNH Python từ lúc khởi động
+    (quan_sat.SoDo — khởi động lại là về 0); cửa Rust đã bật thì tuyến cửa tự trả lời không tính ở đây.
+GET /api/v1/quan-tri/truy-van-cham?gioi_han=10&xep=tong|tb
+    Câu SQL tốn thời gian nhất của CSDL này theo pg_stat_statements: {bat, ly_do, truy_van: [{cau, so_lan, tong_ms, tb_ms, lon_nhat_ms,
+    so_dong}]}. Chỉ câu SELECT / INSERT / UPDATE / DELETE / WITH — pg_stat_statements đã thay hằng số bằng $1, $2…; câu còn qua
+    quan_sat.rut_gon (chuỗi → '?', tối đa 200 ký tự). Chưa bật (chưa CREATE EXTENSION, chưa nạp qua shared_preload_libraries) → bat false
+    kèm câu cách bật (docs/quan-tri-may-chu.md mục 4)."""
+
+import time
+from datetime import UTC, datetime
+from typing import Literal
+
+from fastapi import APIRouter, Query, Request
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
+
+from trung_tam import quan_sat
+from trung_tam.csdl import PHIEN
+from trung_tam.xac_thuc import ADMIN, NguoiHienTai
+
+router = APIRouter(prefix='/api/v1/quan-tri')
+
+SQL_VIEC = text(
+    "select count(*) filter (where trang_thai = 'cho' and coalesce(khong_truoc, tao_luc) <= now()), "
+    "coalesce(extract(epoch from now() - min(coalesce(khong_truoc, tao_luc)) filter (where trang_thai = 'cho' and "
+    "coalesce(khong_truoc, tao_luc) <= now())) / 60, 0), "
+    "count(*) filter (where trang_thai = 'dang_lam'), count(*) filter (where trang_thai = 'dang_lam' and han_thue < now()) "
+    "from viec where trang_thai in ('cho', 'dang_lam')")
+SQL_PG_STAT = (
+    'select query, calls, total_exec_time, mean_exec_time, max_exec_time, rows from pg_stat_statements '
+    'where dbid = (select oid from pg_database where datname = current_database()) '
+    "and query ~* '^\\s*(select|insert|update|delete|with)\\M' order by {xep} desc limit :n")
+XEP = {'tong': 'total_exec_time', 'tb': 'mean_exec_time'}
+CAU_CHUA_CAI = ('Chưa cài pg_stat_statements trong CSDL này — chạy CREATE EXTENSION pg_stat_statements bằng tài khoản postgres '
+                '(docs/quan-tri-may-chu.md mục 4).')
+CAU_CHUA_NAP = ('pg_stat_statements chưa nạp — thêm vào shared_preload_libraries của PostgreSQL rồi khởi động lại PostgreSQL '
+                '(docs/quan-tri-may-chu.md mục 4).')
+CAU_KHONG_DOC = 'Không đọc được pg_stat_statements: {ma}.'
+
+
+def _be(engine):
+    """Bể kết nối của engine API (QueuePool 5 + 5 — csdl.tao_engine); bể không có hàm đó (bể của test) → None."""
+    ham = {k: getattr(engine.pool, ten, None) for k, ten in (('so_ket_noi', 'size'), ('dang_muon', 'checkedout'), ('ranh', 'checkedin'),
+                                                              ('vuot', 'overflow'))}
+    return {k: h() if callable(h) else None for k, h in ham.items()}
+
+
+@router.get('/so-do')
+def so_do(request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    st = request.app.state
+    tuyen = st.so_do.anh()
+    cho, lau, dang_lam, qua_han = phien.execute(SQL_VIEC).one()
+    return {'tien_trinh': {'tu_luc': datetime.fromtimestamp(st.so_do.tu_luc, UTC).isoformat(), 'giay_chay': int(time.time() - st.so_do.tu_luc)},
+            'yeu_cau': {'tong': sum(t['so'] for t in tuyen), 'loi_5xx': sum(t['loi_5xx'] for t in tuyen), 'cham': sum(t['cham'] for t in tuyen),
+                        'nguong_cham_ms': st.cau_hinh.cham_ms},
+            'tuyen': tuyen, 'be_ket_noi': _be(st.engine), 'cong': st.cong.trang_thai(),
+            'viec': {'cho': cho, 'cho_lau_nhat_phut': int(lau), 'dang_lam': dang_lam, 'qua_han_thue': qua_han}}
+
+
+@router.get('/truy-van-cham')
+def truy_van_cham(gioi_han: int = Query(10, ge=1, le=50), xep: Literal['tong', 'tb'] = 'tong', ai: NguoiHienTai = ADMIN,
+                  phien: Session = PHIEN):
+    try:
+        with phien.begin_nested():                  # câu hỏng (chưa bật) chỉ hủy savepoint, phiên của yêu cầu dùng tiếp được
+            dong = phien.execute(text(SQL_PG_STAT.format(xep=XEP[xep])), {'n': gioi_han}).all()
+    except DBAPIError as e:
+        ma = getattr(e.orig, 'sqlstate', None)
+        ly_do = CAU_CHUA_CAI if ma == '42P01' else CAU_CHUA_NAP if ma == '55000' else CAU_KHONG_DOC.format(ma=ma or 'lỗi lạ')
+        return {'bat': False, 'ly_do': ly_do, 'truy_van': []}
+    return {'bat': True, 'ly_do': None,
+            'truy_van': [{'cau': quan_sat.rut_gon(q), 'so_lan': n, 'tong_ms': round(tong, 1), 'tb_ms': round(tb, 1), 'lon_nhat_ms': round(ln, 1),
+                          'so_dong': so_dong} for q, n, tong, tb, ln, so_dong in dong]}

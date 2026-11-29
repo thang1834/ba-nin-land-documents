@@ -59,10 +59,10 @@ def test_cors_va_413_cung_co_ma(app_that):
     assert tl.status_code == 413 and tl.headers['x-request-id'] == 'lon-1'
 
 
-def _app_nho(cham_ms):
+def _app_nho(cham_ms, so_do=None):
     app = FastAPI()
     gan_bo_bat_loi(app)
-    app.add_middleware(quan_sat.GanMaYeuCau, cham_ms=cham_ms)
+    app.add_middleware(quan_sat.GanMaYeuCau, cham_ms=cham_ms, so_do=so_do)
 
     @app.get('/hong')
     def hong():
@@ -98,6 +98,23 @@ def test_yeu_cau_cham_ghi_mau_tuyen_khong_ghi_du_lieu(caplog):
     assert len(dong) == 1, dong
     assert re.fullmatch(r'yêu cầu chậm \d+ ms · GET /cham/\{ma_ho_so\} → 200 · mã cham-1', dong[0]), dong
     assert 'CHUACOGIAY' not in dong[0] and 'Nguyen' not in dong[0]
+
+
+def test_so_do_dem_mau_tuyen_loi_500_va_cham():
+    so_do = quan_sat.SoDo()
+    with TestClient(_app_nho(10, so_do), raise_server_exceptions=False) as kh:
+        kh.get('/cham/HS_BI_MAT_1?ten=Nguyen')
+        kh.get('/cham/HS_BI_MAT_2')
+        kh.get('/hong')
+        kh.get('/khong-co')
+        kh.request('BIMAT1', '/khong-co')
+    ds = {t['tuyen']: t for t in so_do.anh()}
+    assert set(ds) == {'GET /cham/{ma_ho_so}', 'GET /hong', 'GET ?', 'KHÁC ?'}, ds           # mẫu tuyến: không mã hồ sơ, không truy vấn
+    assert ds['GET /cham/{ma_ho_so}']['so'] == 2 and ds['GET /cham/{ma_ho_so}']['cham'] == 2 and ds['GET /cham/{ma_ho_so}']['loi_5xx'] == 0
+    assert ds['GET /cham/{ma_ho_so}']['lon_nhat_ms'] >= ds['GET /cham/{ma_ho_so}']['tb_ms'] >= 10
+    assert (ds['GET /hong']['so'], ds['GET /hong']['loi_5xx']) == (1, 1)            # lỗi chưa bắt: Starlette trả 500 ngoài middleware
+    assert (ds['GET ?']['so'], ds['GET ?']['loi_5xx']) == (1, 0)
+    assert next(iter(ds)) == 'GET /cham/{ma_ho_so}'                                 # tổng thời gian lớn trước
 
 
 def _engine_ngu():

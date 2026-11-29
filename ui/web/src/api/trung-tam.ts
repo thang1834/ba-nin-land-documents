@@ -234,6 +234,7 @@ async function goiMotLan(method: string, duong: string, tc: TuyChonGoi, goiLai =
   const doi = giayDoi(r.headers.get('Retry-After'))
   const loi = new LoiApi(r.status, String(than.ma ?? 'loi_http'), typeof than.loi === 'string' && than.loi ? than.loi : cauTheoMa(r.status, than, doi), than)
   loi.doi = doi
+  loi.maYeuCau = r.headers.get('X-Request-Id') ?? ''
   throw loi
 }
 
