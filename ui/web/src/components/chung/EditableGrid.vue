@@ -229,7 +229,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
 .gtdd-o { display: block; width: 100%; min-width: 7rem; height: 33px; padding: 0 8px; background: transparent; border: 0; outline: 0;
   font: inherit; color: inherit; line-height: 33px; overflow: hidden; text-overflow: ellipsis; }
 .gtdd-o:focus { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); background: #fff; }
-.gtdd-o--khoa { color: #4b5563; }
+.gtdd-o--khoa { color: var(--gtdd-bieu-tuong); }
 :deep(.gtdd-o-stt) { padding: 0 8px; text-align: right; color: var(--gtdd-chu-phu); font-variant-numeric: tabular-nums; }
 .gtdd-o--da-sua { background: #fef3c7; }
 .gtdd-o--loi { box-shadow: inset 0 0 0 2px #dc2626; }

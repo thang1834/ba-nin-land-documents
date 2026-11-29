@@ -74,7 +74,7 @@ const GIOI_TINH = [{ label: 'Nam', value: 'Nam' }, { label: 'Nữ', value: 'Nữ
 // 12/11/2026: thứ tự ba nút = TRANG_THAI của ra-soat.ts = phím Alt+1 / 2 / 3 (trang bắt phím — ra_soat_ocr.vue `phim`); phím ghi ở tooltip.
 // 28/11/2026: UToggleGroup (Nuxt UI 4.13) — màu nút đang chọn theo trạng thái: xám / xanh lá / đỏ
 const TT: ToggleGroupItem[] = [
-  { value: CHUA, label: CHUA, icon: bieuTuong('schedule'), activeColor: 'neutral', class: 'data-[state=on]:bg-[#64748b]' },
+  { value: CHUA, label: CHUA, icon: bieuTuong('schedule'), activeColor: 'neutral', class: 'data-[state=on]:bg-(--gtdd-chu-phu)' },
   { value: DA, label: DA, icon: bieuTuong('check_circle'), activeColor: 'success' },
   { value: LOAI, label: LOAI, icon: bieuTuong('block'), activeColor: 'error' },
 ]

@@ -225,7 +225,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
           <template #body>
             <div class="flex flex-col gap-4">
               <p class="text-sm text-[var(--gtdd-chu-phu)]">
-                Người được chia sẻ mở link bằng Gmail của mình và chỉ xem được. Google Sheet tự cập nhật mỗi lần báo cáo đổi; link không đổi.
+                Người được chia sẻ mở link bằng Gmail của mình, chỉ xem được; link không đổi, nội dung tự cập nhật.
               </p>
               <KhungCho v-if="!chiaSe" :dong="3" cau="Đang đọc danh sách chia sẻ…" />
               <template v-else>
