@@ -166,6 +166,11 @@ impl MayChu {
         kenh_an_toan(&self.goc)
     }
 
+    /// Máy chủ là http tới chính máy này (máy chủ thử) — chỉ khi đó máy thợ tin thêm khóa ký thử (cap_nhat::ky::BIEN_KHOA_THU).
+    pub fn http_may_nay(&self) -> bool {
+        self.goc.trim().get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://")) && kenh_an_toan(&self.goc)
+    }
+
     fn url(&self, duong: &str) -> String {
         format!("{}/{}", self.goc, duong.trim_start_matches('/'))
     }
