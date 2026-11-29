@@ -2,8 +2,8 @@
 //! kể cả khi tiến trình chết — là nhả). Số khóa tính giống bản Python nên tiến trình Rust và Python loại trừ nhau đúng:
 //! 8 byte đầu, big-endian, có dấu của sha256("banin:" + các phần nối bằng ":").
 //!
-//! Chưa nơi nào của bản Rust dùng (khung cho lịch 23:00 báo cáo ngày và các luồng nền khác khi chuyển sang Rust — rust/README.md mục
-//! *Việc nền của máy chủ*). Tên đang dùng ở bản Python: `sheet:<thuộc tính>:<id địa bàn>`, `thu_muc_bang`, `chia_se:<id Sheet>`, `nen`.
+//! [`MotMinh`] giữ khóa lượt `lich_bao_cao_ngay` của lịch 23:00 ([`super::lich_nen`]). Tên đang dùng ở bản Python:
+//! `sheet:<thuộc tính>:<id địa bàn>`, `thu_muc_bang`, `chia_se:<id Sheet>`, `nen`, `lich_bao_cao_ngay`.
 
 use sha2::{Digest, Sha256};
 use sqlx::postgres::PgConnectOptions;
