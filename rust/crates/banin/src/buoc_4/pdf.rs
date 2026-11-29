@@ -13,10 +13,8 @@ use std::sync::{Mutex, OnceLock};
 
 use pdfium_render::prelude::{PdfBitmapFormat, PdfRenderConfig, Pdfium};
 
-use super::python::site_packages;
-
 /// Biến môi trường: đường dẫn tuyệt đối tới thư viện pdfium.
-pub const BIEN_TEP: &str = "BANIN_PDFIUM_TEP";
+pub const BIEN_TEP: &str = cau_hinh::python::BIEN_PDFIUM;
 /// `extract.RENDER_SCALE`
 pub const RENDER_SCALE: f64 = 300.0 / 72.0;
 /// `extract.MAX_RENDER_SIDE`
@@ -38,15 +36,7 @@ pub enum Loi {
 
 /// Thư viện pdfium: biến môi trường, rồi `pypdfium2_raw/pdfium.dll` trong site-packages của Python dự án.
 pub fn tim(goc_du_an: &Path) -> Option<PathBuf> {
-    if let Some(t) = std::env::var_os(BIEN_TEP).filter(|t| !t.is_empty()) {
-        let p = PathBuf::from(t);
-        return p.is_file().then_some(p);
-    }
-    let ten = if cfg!(windows) { "pdfium.dll" } else { "libpdfium.so" };
-    site_packages(goc_du_an)
-        .into_iter()
-        .map(|d| d.join("pypdfium2_raw").join(ten))
-        .find(|p| p.is_file())
+    cau_hinh::python::pdfium_tep(goc_du_an)
 }
 
 /// Cách tính scale của một lần dựng.
