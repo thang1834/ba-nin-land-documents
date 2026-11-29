@@ -3019,10 +3019,14 @@ dependencies = [
  "keyring",
  "llm_ocr",
  "loi",
+ "lopdf",
+ "pdfium-render",
  "regex",
  "reqwest",
  "sha2",
+ "so_sach",
  "tokio",
+ "xlsx",
  "zip",
 ]
 
@@ -3291,6 +3295,8 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "google",
+ "graviola",
+ "hkdf",
  "regex",
  "serde_json",
  "sha2",

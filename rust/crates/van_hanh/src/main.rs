@@ -11,6 +11,7 @@ mod json;
 mod kiem_tra;
 mod lenh;
 mod loi;
+mod ma_hoa;
 mod moi;
 mod phan_rust;
 mod py;
@@ -285,11 +286,11 @@ fn chay(moi: &Moi, lenh: Lenh) -> Kq<u8> {
             mau,
         } => {
             if thu {
-                sao_luu::thu_khoi_phuc(moi, &env, mau)?;
+                sao_luu::chay_thu_khoi_phuc(moi, &env, mau)?;
             } else if liet_ke {
                 sao_luu::liet_ke(moi)?;
             } else {
-                sao_luu::khoi_phuc(moi, csdl.as_deref(), ban.as_deref(), kho_tep.as_deref())?;
+                sao_luu::khoi_phuc(moi, &env, csdl.as_deref(), ban.as_deref(), kho_tep.as_deref())?;
             }
         }
         Lenh::KiemTra => kiem_tra::kiem_tra(moi, &env)?,
