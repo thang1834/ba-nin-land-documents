@@ -13,7 +13,7 @@
 //! tep=<sha256>  banin-tho.exe
 //! tep=<sha256>  …                (mỗi tệp của bộ CI một dòng, trừ SHA256SUMS / KE_KHAI / KE_KHAI.sig)
 //! ```
-//! `phat` = số phát hành (giây Unix lúc ký): máy thợ chỉ nhận bộ có `phat` lớn hơn bộ đang cài — chặn máy chủ bị chiếm phát lại một bộ
+//! `phat` = số phát hành (giây Unix lúc ký): máy thợ chỉ nhận bộ có `phat` không nhỏ hơn bộ đang cài (bằng nhau: cài lại cùng bộ) — chặn máy chủ bị chiếm phát lại một bộ
 //! cũ đã ký. Muốn lùi bản thật thì quản trị viên phát lại bộ cũ: lần ký mới có `phat` mới.
 
 use graviola::signing::eddsa::Ed25519VerifyingKey;
@@ -26,6 +26,8 @@ use crate::py;
 pub const TEN_KE_KHAI: &str = "KE_KHAI";
 pub const TEN_CHU_KY: &str = "KE_KHAI.sig";
 pub const DONG_DAU: &str = "banin-tho-ke-khai 1";
+/// Cỡ tối đa (byte) của SHA256SUMS / KE_KHAI / KE_KHAI.sig máy thợ chịu tải — bộ thật vài trăm byte.
+pub const TOI_DA: u64 = 64 * 1024;
 /// Khóa công khai thêm (hex, cách nhau bằng dấu phẩy / khoảng trắng) — CHỈ có hiệu lực khi máy chủ là http tới chính máy này (máy chủ thử
 /// của test); máy chủ thật (https) chỉ tin khóa nhúng.
 pub const BIEN_KHOA_THU: &str = "BANIN_THO_KHOA_KY_THU";
