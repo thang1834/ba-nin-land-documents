@@ -72,7 +72,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [~] **CN-4** — bớt việc tay quản trị viên (#841); còn bàn giao đánh dấu tay.
 - [~] **PC-1** — quan sát tối thiểu (#819 #911): mã yêu cầu, yêu cầu / truy vấn chậm, việc tồn, tuyến số đo, top truy vấn `pg_stat_statements`, *Chép lỗi* kèm mã yêu cầu; còn bật `pg_stat_statements` trên máy chủ thật (khởi động lại PostgreSQL — người dùng quyết), bảng 10 tuyến chậm nhất mỗi tuần, `kiem-tra` đọc số đo.
 - [~] **PC-8** — đo chi phí LLM (#796 #850 #855); còn bước hai (nhớ đệm prompt, mô hình nhỏ cho trang dễ, chỉ gửi vùng cắt).
-- [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI, đo lại bảng lớn (#836 #868; số đo ở nang-nuxt-ui-4-13.md mục 7); còn bật `virtualize` cho ô chọn hồ sơ của Rà soát OCR.
+- [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI, đo lại bảng lớn (#836 #868; số đo ở nang-nuxt-ui-4-13.md mục 7); ô chọn hồ sơ của Rà soát OCR đã bật `virtualize` (#915).
 - [~] **BM-8** — phiên web trần tuyệt đối, xoay vòng, header cách ly (#833); còn cookie HttpOnly.
 - [~] **BM-10** — giảm ảnh gửi LLM (#850; #855 không đạt, cờ tắt); còn bảng văn bản cho phép.
 - [~] **VH-9** — sổ tay sự cố (#800); còn diễn tập khôi phục lên máy mới mỗi quý.
