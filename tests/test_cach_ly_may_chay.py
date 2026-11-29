@@ -118,7 +118,8 @@ def test_thu_muc_cong_cu_lay_tu_trang_thai_va_bi_rao():
     assert '$ThuMucCongCu -Recurse' not in go and 'Remove-Item -LiteralPath $ThuMucCongCu' not in go
     assert "$congCu = Lay $tt 'thu_muc_cong_cu'" in go
     assert go.index('Rao_Cong_Cu $congCu') < go.index('Remove-Item -LiteralPath $congCu -Recurse')
-    assert re.search(r'elseif \(Test-Path -LiteralPath \(Join-Path \$congCu \$TEN_DANH_DAU\)\) \{\s*Lam "Xóa \$congCu', go)
+    _, khoi_xoa = _khoi(go, 'elseif (Test-Path -LiteralPath (Join-Path $congCu $TEN_DANH_DAU)) {')
+    assert 'Lam "Xóa $congCu' in khoi_xoa
     # Cài: ghi vào trạng thái, rào, thư mục có sẵn mà không có tệp đánh dấu thì dừng — tất cả trước việc đổi máy đầu tiên
     assert 'thu_muc_cong_cu = $ThuMucCongCu' in cai
     lam_dau = cai.index('Lam "')
@@ -162,16 +163,35 @@ def test_kiem_thu_muc_chan_theo_tham_so_chi_khi_cai():
 def test_tu_kiem_sai_thi_dung_va_tat_dich_vu():
     # Tự kiểm sai lúc dịch vụ đã chạy dưới tài khoản CI: dừng + Disabled trước khi báo lỗi; chạy lại thì bật lại
     cai = _phan('Cài')
-    _, khoi = _khoi(cai, 'catch {\n    # Cách ly còn hở')
+    _, khoi = _khoi(cai, 'catch {\n    $loiGoc = $_')
     assert re.search(r'try \{ Tu_Kiem \$matKhau \$moChung \}\s*catch \{', cai)
     assert 'Stop-Service -Name $tenDv' in khoi and 'Set-Service -Name $tenDv -StartupType Disabled' in khoi
-    assert khoi.rstrip('}').rstrip().endswith('throw')
+    # lỗi tắt dịch vụ bọc riêng (chỉ cảnh báo), cuối cùng vẫn ném lỗi gốc của tự kiểm
+    _, tat = _khoi(khoi, 'try {')
+    assert 'Set-Service -Name $tenDv -StartupType Disabled' in tat
+    assert khoi.rstrip('}').rstrip().endswith('throw $loiGoc')
     assert "StartType -eq 'Disabled') { Set-Service -Name $tenDv -StartupType Automatic }" in cai
     # bước 3–7 bọc try: lỗi giữa chừng thì in cách trả lại (-Go)
     i, khoi37 = _khoi(cai, 'try {\n    # 3. Công cụ riêng của CI')
     assert '# 7. Dịch vụ của máy chạy' in khoi37
     sau = cai[i + len(khoi37):][:800]
     assert 'catch {' in sau and '-Go' in sau and 'throw' in sau
+
+
+def test_dung_dich_vu_truoc_khi_do_diem_noi_va_do_lai_truoc_setowner():
+    # Chạy lại: dịch vụ lần trước còn nhận việc CI giữa lúc dò điểm nối và icacls /setowner /T — dừng trước, dò lại ngay trước
+    cai, go = _phan('Cài'), _phan('Gỡ')
+    dung = cai.index('Stop-Service -Name $tenDv -Force')
+    do = [m.start() for m in re.finditer(r'\$noi = Diem_Noi_Ra_Ngoai \$ThuMucMayChay', cai)]
+    setowner = cai.index("'/setowner'")
+    grant = cai.index("Chay 'icacls' @($ThuMucMayChay, '/grant'")
+    assert len(do) == 2 and dung < do[0], 'dừng dịch vụ phải trước lần dò đầu'
+    assert do[1] < grant < setowner and '# 5.' not in cai[do[1]:setowner], 'phải dò lại ngay trước /grant, /setowner'
+    # -Go: dò lại sau khi dừng / xóa dịch vụ, ngay trước trả chủ sở hữu; thư mục công cụ dò trước khi xóa đệ quy
+    do_go = [m.start() for m in re.finditer(r'\$noi = Diem_Noi_Ra_Ngoai \$ThuMucMayChay', go)]
+    assert len(do_go) == 2
+    assert go.index('Stop-Service') < do_go[1] < go.index("'/setowner'")
+    assert go.index('Diem_Noi_Ra_Ngoai $congCu') < go.index('Remove-Item -LiteralPath $congCu -Recurse')
 
 
 def test_go_xoa_ho_so_theo_sid_truoc_tai_khoan_va_giu_trang_thai():
