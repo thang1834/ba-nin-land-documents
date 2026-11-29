@@ -1,4 +1,4 @@
-"""Migration sqlx (rust/crates/csdl, nhị phân `banin-csdl`) dựng đúng lược đồ của Alembic head: CSDL thử của gói này (engine_thu — vừa
+"""Migration sqlx (rust/crates/csdl, nhị phân `banin-csdl`) dựng đúng lược đồ của Alembic head (và `danh-dau` đánh dấu CSDL do Alembic dựng): CSDL thử của gói này (engine_thu — vừa
 `alembic upgrade head`) so với CSDL thử riêng `<tên>_sqlx` dựng bằng `banin-csdl len` — bảng, cột (thứ tự, kiểu, NOT NULL, mặc định,
 identity, collation), ràng buộc, chỉ mục, trigger, hàm, sequence (và cột sở hữu), kiểu enum, view, rule, policy, extension, chú thích —
 đọc từ pg_catalog, bỏ bảng ghi lượt của mỗi bên (alembic_version, _sqlx_migrations). Thêm revision Alembic mà chưa thêm migration sqlx
@@ -151,3 +151,56 @@ def test_sqlx_dung_luoc_do_nhu_alembic_head(nhi_phan, engine_thu, csdl_sqlx):
 def test_tham_so_sai_ma_2(nhi_phan):
     r = _chay(nhi_phan, 'len')
     assert r.returncode == 2 and r.stderr.startswith('dùng: banin-csdl')
+
+
+def _alembic_head(engine):
+    from alembic import command
+
+    from trung_tam.csdl import cau_hinh_alembic
+    with engine.begin() as kn:
+        command.upgrade(cau_hinh_alembic(kn), 'head')
+
+
+def test_danh_dau_csdl_alembic_roi_len_khong_chay_lai(nhi_phan, engine_thu, csdl_sqlx):
+    """Bước 2 của cách chuyển: CSDL do Alembic dựng → `danh-dau` ghi đủ `_sqlx_migrations` (không chạy SQL), `len` sau đó không làm gì,
+    lược đồ vẫn như Alembic head; chạy lại `danh-dau` thì báo đã đánh dấu."""
+    url, engine = csdl_sqlx
+    _alembic_head(engine)
+    r = _chay(nhi_phan, 'danh-dau', '--db', url)
+    assert r.returncode == 0, r.stderr
+    assert 'Đã đánh dấu' in r.stdout and '0001 goc: đã chạy' in r.stdout
+    with engine.connect() as kn:
+        dong = kn.execute(text('SELECT version, description, success, execution_time FROM _sqlx_migrations ORDER BY version')).all()
+    assert dong == [(1, 'goc', True, 0)]
+    r = _chay(nhi_phan, 'len', '--db', url)                 # checksum khớp: sqlx không chạy lại, không báo lệch
+    assert r.returncode == 0 and '0001 goc: đã chạy' in r.stdout, r.stderr
+    r = _chay(nhi_phan, 'danh-dau', '--db', url)
+    assert r.returncode == 0 and 'đã đánh dấu — không ghi thêm' in r.stdout, r.stderr
+    assert luoc_do(engine) == luoc_do(engine_thu)
+    with engine.connect() as kn:
+        assert kn.execute(text('SELECT version_num FROM alembic_version')).scalar() is not None   # Alembic còn nguyên để quay về
+
+
+def test_danh_dau_tu_choi(nhi_phan, csdl_sqlx):
+    url, engine = csdl_sqlx
+    r = _chay(nhi_phan, 'danh-dau', '--db', url)            # CSDL trống: không có alembic_version
+    assert r.returncode == 1 and 'không có bảng alembic_version' in r.stderr
+    _alembic_head(engine)
+    with engine.begin() as kn:                              # Alembic ở revision khác head của bộ migration
+        kn.execute(text("UPDATE alembic_version SET version_num = 'cu0000000000'"))
+    r = _chay(nhi_phan, 'danh-dau', '--db', url)
+    assert r.returncode == 1 and 'cu0000000000' in r.stderr
+    with engine.connect() as kn:                            # từ chối thì không ghi gì
+        assert kn.execute(text("SELECT to_regclass('_sqlx_migrations')")).scalar() is None
+    with engine.begin() as kn:                              # bảng ghi lượt có dòng lạ
+        kn.execute(text("UPDATE alembic_version SET version_num = :h"), {'h': _head_crate()})
+        kn.execute(text('CREATE TABLE _sqlx_migrations (version BIGINT PRIMARY KEY, description TEXT NOT NULL, installed_on TIMESTAMPTZ '
+                        'NOT NULL DEFAULT now(), success BOOLEAN NOT NULL, checksum BYTEA NOT NULL, execution_time BIGINT NOT NULL)'))
+        kn.execute(text("INSERT INTO _sqlx_migrations VALUES (1, 'goc', now(), TRUE, decode('00', 'hex'), 0)"))
+    r = _chay(nhi_phan, 'danh-dau', '--db', url)
+    assert r.returncode == 1 and 'dòng khác bộ migration' in r.stderr
+
+
+def _head_crate():
+    return re.search(r'pub const ALEMBIC_HEAD: &str = "(\w+)";',
+                     (ROOT / 'rust' / 'crates' / 'csdl' / 'src' / 'lib.rs').read_text(encoding='utf-8'))[1]
