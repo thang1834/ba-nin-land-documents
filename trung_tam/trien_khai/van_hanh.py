@@ -4,8 +4,8 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
 đó; chạy bằng /opt/banin/venv, mượn kho.drive_rest của bản mã đang chạy ở /opt/banin/app/scripts):
 
   sao-luu                       pg_dump CSDL + gói cấu hình → Drive (mỗi giờ một lần), kho tệp (PDF theo sha256) chỉ tải phần Drive
-                                chưa có; giữ mọi bản của GIU_GIO giờ gần nhất + bản cuối của --giu ngày gần nhất (mặc định SAO_LUU_GIU
-                                trong van_hanh.env, 30), bản khác vào thùng rác Drive
+                                chưa có; Drive giữ MỌI bản (người dùng chốt 29/11/2026 — BM-13: "trên drive thì giữ alll"; trước đó
+                                bản cũ hơn 30 ngày vào thùng rác Drive)
   khoi-phuc --liet-ke           các bản CSDL trên Drive
   khoi-phuc --csdl <tên> [--ban <tên file>] [--kho-tep <thư mục>]
                                 tải một bản (mặc định mới nhất — nhỏ chưa tới một nửa bản lớn nhất thì dừng, bắt chọn --ban: có thể là
@@ -37,7 +37,7 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
   rust cai <thư mục> [--sha256] cap_nhat.sh gọi: kiểm, chạy thử rồi mới đổi /opt/banin/rust/hien_tai
   rust chuan-bi                 cap_nhat.sh gọi: rust.env (đường dẫn trỏ hien_tai, công tắc giữ nguyên), chuyển bố cục cũ
 
-Cấu hình /etc/banin/van_hanh.env (root, 600): TEN_MIEN, NTFY_URL, HC_URL, SAO_LUU_GIU, NHAC_TOKEN_DRIVE (0: thôi nhắc token Drive
+Cấu hình /etc/banin/van_hanh.env (root, 600): TEN_MIEN, NTFY_URL, HC_URL, NHAC_TOKEN_DRIVE (0: thôi nhắc token Drive
 đã cấp lâu — app OAuth đã In production). Token Drive (tài khoản kho, phạm vi drive.file —
 chỉ thấy file chính nó tạo) ở /etc/banin/sao_luu_drive.json, ghi bằng dang_nhap_drive.py từ máy quản trị. Trạng thái ở
 /var/lib/banin-van-hanh/."""
@@ -75,7 +75,6 @@ GOI_HE_THONG = ('/etc/banin/trung_tam.env', '/etc/banin/rust.env', '/etc/banin/c
                 '/var/lib/banin/ban_app')
 NGUONG_DIA = (85, 95)              # % dùng: cảnh báo / nguy
 TUOI_SAO_LUU_GIO = 3               # bản CSDL mới nhất cũ hơn chừng này giờ → báo (sao lưu mỗi giờ — người dùng chốt 18/11/2026)
-GIU_GIO = 48                       # giữ mọi bản sao lưu của chừng này lần gần nhất (mỗi giờ một lần ≈ 2 ngày)
 NGAY_CHUNG_THU = 14                # Caddy tự gia hạn khi còn 30 ngày; còn dưới 14 ngày nghĩa là gia hạn đang hỏng
 NHAC_LAI_GIO = 6
 SO_LUONG_TAI_LEN = 6               # tệp kho tải lên Drive cùng lúc
@@ -263,28 +262,6 @@ def ban_trong(dr, thu_muc_id):
                          fields='id,name,size,sha256Checksum,createdTime,properties', order_by='name')
 
 
-def chon_bo(cac_ban, giu, giu_gio=GIU_GIO):
-    """Bản cần bỏ: mỗi loại (properties.loai) giữ `giu_gio` bản có tên mới nhất (mỗi giờ một bản) + bản mới nhất của mỗi ngày trong
-    `giu` ngày gần nhất (tên mang mốc giờ `<loại>-<yyyy-mm-dd>_<hhmm>` nên xếp theo tên là xếp theo giờ)."""
-    theo_loai = {}
-    for b in cac_ban:
-        theo_loai.setdefault((b.get('properties') or {}).get('loai', '?'), []).append(b)
-    bo = []
-    for ds in theo_loai.values():
-        ds = sorted(ds, key=lambda b: b['name'], reverse=True)
-        ngay = []
-        for i, b in enumerate(ds):
-            m = re.search(r'(\d{4}-\d{2}-\d{2})_\d{4}', b['name'])
-            n = m.group(1) if m else b['name']
-            if n not in ngay:
-                ngay.append(n)
-                if len(ngay) <= giu:
-                    continue                     # bản mới nhất của một ngày còn giữ
-            if i >= giu_gio:
-                bo.append(b)
-    return bo
-
-
 def tep_kho(goc=KHO_TEP):
     """{sha256: đường dẫn} của kho tệp trên đĩa (<2>/<2>/<sha256>; tên tạm đang chép dở không tính)."""
     out = {}
@@ -369,7 +346,7 @@ def goi_he_thong(dich, cac_duong=GOI_HE_THONG):
                 tar.add(d, arcname=d.lstrip('/'))
 
 
-def sao_luu(env, giu):
+def sao_luu(env):
     bat_dau = time.monotonic()
     tt = {'luc': bay_gio().isoformat()}
     dr = drive()
@@ -387,10 +364,6 @@ def sao_luu(env, giu):
     thieu = tep_thieu(tren_dia, ban_trong(dr, tm_kho))
     so_byte = tai_len_song_song(tm_kho, [(sha, tren_dia[sha]) for sha in thieu])
     tt['kho_tep'] = {'tren_dia': len(tren_dia), 'tai_len': len(thieu), 'byte_tai_len': so_byte}
-    bo = chon_bo(ban_trong(dr, tm_csdl), giu)
-    for b in bo:
-        dr.vao_thung_rac(b['id'])
-    tt['bo_vao_thung_rac'] = [b['name'] for b in bo]
     tt['giay'] = round(time.monotonic() - bat_dau, 1)
     tt['xong'] = True
     ghi_json(THU_MUC_TT / 'sao_luu.json', tt)
@@ -1437,8 +1410,7 @@ def trang_thai_rust(in_ra=print):
 def main(argv=None):
     p = argparse.ArgumentParser(prog='banin-van-hanh', description='Vận hành máy chủ trung tâm: sao lưu, khôi phục, tự kiểm')
     con = p.add_subparsers(dest='lenh', required=True)
-    s = con.add_parser('sao-luu', help='sao lưu CSDL + cấu hình + kho tệp lên Drive')
-    s.add_argument('--giu', type=int, help='số bản CSDL giữ lại (mặc định SAO_LUU_GIU hoặc 30)')
+    con.add_parser('sao-luu', help='sao lưu CSDL + cấu hình + kho tệp lên Drive (Drive giữ mọi bản)')
     k = con.add_parser('khoi-phuc', help='khôi phục từ Drive')
     k.add_argument('--liet-ke', action='store_true', help='liệt kê các bản trên Drive')
     k.add_argument('--csdl', help='tên CSDL mới để khôi phục vào (đã có thì dừng; chỉ chữ ASCII, số, _)')
@@ -1484,7 +1456,7 @@ def main(argv=None):
     THU_MUC_TT.mkdir(parents=True, exist_ok=True, mode=0o700)
     if a.lenh == 'sao-luu':
         try:
-            sao_luu(env, a.giu or int(env.get('SAO_LUU_GIU') or 30))
+            sao_luu(env)
         except BaseException as e:
             tt = doc_json(THU_MUC_TT / 'sao_luu.json', {})
             tt['loi_cuoi'] = {'luc': bay_gio().isoformat(), 'loi': f'{type(e).__name__}: {e}'}

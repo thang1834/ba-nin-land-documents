@@ -67,7 +67,6 @@ if [ ! -f /etc/banin/van_hanh.env ]; then
             echo "TEN_MIEN=${TEN_MIEN}"
             echo "NTFY_URL=https://ntfy.sh/banin-$(head -c 15 /dev/urandom | base32 | tr -d '=' | tr 'A-Z' 'a-z')"
             echo 'HC_URL='
-            echo 'SAO_LUU_GIU=30'
         } > /etc/banin/van_hanh.env
     )
 elif [ -n "$TEN_MIEN_DUA" ]; then

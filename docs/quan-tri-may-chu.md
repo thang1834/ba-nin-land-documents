@@ -58,7 +58,7 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 
 | Thứ | Cách | Giữ |
 |---|---|---|
-| CSDL `banin` | `pg_dump -Fc` **mỗi giờ** (người dùng chốt 18/11/2026) → `csdl/banin-<ngày>_<giờ>.dump`, so sha256 với bản Drive nhận | mọi bản của 48 lần gần nhất (≈ 2 ngày, `GIU_GIO` trong `van_hanh.py`) + bản cuối của mỗi ngày trong 30 ngày gần nhất (`SAO_LUU_GIU` trong `/etc/banin/van_hanh.env`); bản khác vào thùng rác Drive (Drive tự dọn sau 30 ngày). Mỗi bản ~25 MB (18/11/2026) |
+| CSDL `banin` | `pg_dump -Fc` **mỗi giờ** (người dùng chốt 18/11/2026) → `csdl/banin-<ngày>_<giờ>.dump`, so sha256 với bản Drive nhận | **mọi bản, không xóa** (người dùng chốt 29/11/2026, BM-13: "trên drive thì giữ alll" — trước đó chỉ giữ 48 bản gần nhất + bản cuối mỗi ngày trong 30 ngày, bản khác vào thùng rác Drive; dòng `SAO_LUU_GIU` còn trong `/etc/banin/van_hanh.env` cũ không còn tác dụng). Mỗi bản ~25 MB (18/11/2026) — khoảng 220 GB một năm trên 5,5 TB của tài khoản kho |
 | Cấu hình | `csdl/he_thong-<ngày>_<giờ>.tar.gz`: `/etc/banin/trung_tam.env`, Caddyfile, file `BAN` của bản mã đang chạy, `/var/lib/banin/ban_app` (bộ cài app máy chủ phát) | như trên |
 | Kho tệp (PDF hồ sơ, báo cáo) | **tăng dần**: tệp trên đĩa tên là sha256 nội dung, không bao giờ đổi — chỉ tải những tệp Drive chưa có (`kho_tep/<sha256>`); tệp trên Drive lệch nội dung thì tải lại. Khi Drive giữ bản gốc (dưới) thì thư mục này **chính là** bản gốc, timer `banin-kho-drive` đã đưa tệp lên trong vòng vài phút — lượt sao lưu thường không còn gì để tải | mọi tệp, không xóa |
 
@@ -68,7 +68,7 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 
 | Lệnh | Làm gì |
 |---|---|
-| `sao-luu [--giu N]` | Chạy một lượt sao lưu ngay (in tóm tắt; trạng thái ở `/var/lib/banin-van-hanh/sao_luu.json`) |
+| `sao-luu` | Chạy một lượt sao lưu ngay (in tóm tắt; trạng thái ở `/var/lib/banin-van-hanh/sao_luu.json`) |
 | `khoi-phuc --liet-ke` | Các bản CSDL / cấu hình trên Drive và số tệp kho |
 | `khoi-phuc --thu [--mau 20]` | **Chứng minh bản sao lưu dùng được:** tải bản CSDL mới nhất vào CSDL tạm `banin_khoi_phuc_thu`, so bản migration và số dòng từng bảng với CSDL đang chạy, tải thử `--mau` tệp kho ngẫu nhiên và kiểm sha256, rồi xóa CSDL tạm. Kết quả ở `/var/lib/banin-van-hanh/thu_khoi_phuc.json`; không đạt thì báo. Bảng tên lạ (không phải chữ ASCII, số, `_`) → dừng `Bảng tên lạ … — không ghép vào câu SQL`, không đếm |
 | `khoi-phuc --csdl <tên> [--ban <file>]` | Tải một bản (mặc định mới nhất) vào **CSDL mới** `<tên>` — CSDL đã có thì dừng, không bao giờ đè. `<tên>` chỉ gồm chữ ASCII, số, `_`, không bắt đầu bằng số (`banin_moi`, không phải `banin-moi`): tên khác thì dừng `CSDL tên lạ …` trước khi tải gì. Không đưa `--ban` mà bản mới nhất nhỏ chưa tới **một nửa** bản lớn nhất (28/11/2026) → dừng `Bản CSDL mới nhất … chưa bằng một nửa bản lớn nhất …`, không tải gì: máy mới dựng lại đã chạy `sao-luu` theo lịch thì bản mới nhất trên Drive là của CSDL **trống** — chọn rõ bằng `--ban` (xem `--liet-ke`) |
