@@ -234,6 +234,7 @@ async function goiMotLan(method: string, duong: string, tc: TuyChonGoi, goiLai =
   const doi = giayDoi(r.headers.get('Retry-After'))
   const loi = new LoiApi(r.status, String(than.ma ?? 'loi_http'), typeof than.loi === 'string' && than.loi ? than.loi : cauTheoMa(r.status, than, doi), than)
   loi.doi = doi
+  loi.maYeuCau = r.headers.get('X-Request-Id') ?? ''
   throw loi
 }
 
@@ -265,7 +266,8 @@ export const trungTam = {
   get: <T>(duong: string, tham?: Tham, tc?: TuyChonDoc) => goi<T>('GET', duong, { ...tc, tham }),
   /** GET đọc từ máy chủ, không bao giờ trả bản lưu khi mất mạng (vẫn lưu lời đáp nếu là đường được lưu) — tải sẵn bản đồ. */
   getMoi: <T>(duong: string, tham?: Tham) => (duongLuu(duong) ? goiCoLuu<T>(duong, tham ?? {}, false) : goi<T>('GET', duong, { tham })),
-  post: <T>(duong: string, than?: unknown) => goi<T>('POST', duong, { than }),
+  /** `huy`: hủy lời gọi (POST chỉ đọc mà thân mang số định danh — kiểm trùng CCCD; POST không bao giờ tự thử lại). */
+  post: <T>(duong: string, than?: unknown, tc?: { huy?: AbortSignal }) => goi<T>('POST', duong, { huy: tc?.huy, than }),
   patch: <T>(duong: string, than?: unknown) => goi<T>('PATCH', duong, { than }),
   put: <T>(duong: string, than?: unknown) => goi<T>('PUT', duong, { than }),
   del: <T>(duong: string, tham?: Tham) => goi<T>('DELETE', duong, { tham }),
