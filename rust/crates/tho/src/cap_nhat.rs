@@ -9,7 +9,7 @@
 //!
 //! Một lượt: `dau` của máy chủ (sha256 của SHA256SUMS) khác sha256 của SHA256SUMS trong thư mục cài → tải SHA256SUMS của đúng bộ đó,
 //! kiểm sha256 = `dau`, rồi tải từng tệp nó ghi vào `_cap_nhat/moi`, kiểm sha256 từng tệp (bắt buộc — sai / tải đứt là bỏ cả lượt), chạy
-//! thử `banin-tho.exe --help` bản mới, rồi mới thay: dời các tệp của bộ cũ + bộ mới đang có trong thư mục sang `_cap_nhat/cu` (Windows
+//! thử `banin-tho.exe --help` bản mới (chỉ khi là PE cùng kiểu máy, tối đa 30 giây), rồi mới thay: dời các tệp của bộ cũ + bộ mới đang có trong thư mục sang `_cap_nhat/cu` (Windows
 //! cho đổi tên cả .exe đang chạy), đặt tệp mới, SHA256SUMS sau cùng; hỏng giữa chừng thì trả bản cũ về. Xong → vòng nhận việc thoát mã 3,
 //! vỏ chạy lại `banin-tho.exe` bản mới (vỏ `banin-tho-nen.exe` đang chạy giữ bản cũ tới lần tác vụ chạy lại). Tệp khác trong thư mục cài
 //! không đụng. Chỉ tải từ máy chủ trung tâm đang nối (đường dẫn dựng ở đây, không theo `url` máy chủ trả, không theo chuyển hướng —
@@ -92,15 +92,59 @@ fn sha_tep(p: &Path) -> std::io::Result<String> {
     Ok(py::hex(&h.finalize()))
 }
 
-/// Chạy thử nhị phân máy thợ mới (`--help`, mã 0) trước khi thay.
+/// Giây chờ `--help` của bản mới: quá thì coi như không chạy được và giết (bản thiếu DLL làm bộ nạp của Windows hiện hộp thoại lỗi chờ
+/// người bấm — máy thợ chạy nền không có ai bấm)
+const GIAY_CHAY_THU: u64 = 30;
+
+/// Kiểu máy (IMAGE_FILE_HEADER.Machine) của tệp PE; `None` = không phải PE (thiếu "MZ" / "PE\0\0") hay đọc không được.
+fn kieu_may_pe(p: &Path) -> Option<u16> {
+    use std::io::{Seek, SeekFrom};
+    let mut f = fs::File::open(p).ok()?;
+    let mut dos = [0u8; 0x40];
+    f.read_exact(&mut dos).ok()?;
+    if dos.get(..2)? != b"MZ" {
+        return None;
+    }
+    let pe = u64::from(u32::from_le_bytes(dos.get(0x3c..0x40)?.try_into().ok()?));
+    f.seek(SeekFrom::Start(pe)).ok()?;
+    let mut dau = [0u8; 6];
+    f.read_exact(&mut dau).ok()?;
+    let [p, e, z1, z2, m0, m1] = dau;
+    ((p, e, z1, z2) == (b'P', b'E', 0, 0)).then_some(u16::from_le_bytes([m0, m1]))
+}
+
+/// Chạy thử nhị phân máy thợ mới (`--help`, mã 0) trước khi thay. Không phải PE cùng kiểu máy với bản đang chạy thì KHÔNG chạy: tiến trình
+/// con thừa chế độ lỗi của cha, cha không đặt SEM_FAILCRITICALERRORS (máy chạy CI: cha là runner) thì Windows hiện hộp thoại "không chạy
+/// được trên máy này" ngay trong CreateProcess và chờ mãi (CI 28/11/2026: ca bản mới không chạy được treo tới khi test bị giết).
 pub fn chay_thu(exe: &Path) -> bool {
+    if cfg!(windows) {
+        // chỉ Windows mới hiện hộp thoại lỗi bộ nạp; máy khác (ELF) giữ cách cũ, chỉ có hạn GIAY_CHAY_THU
+        let cua_ta = std::env::current_exe().ok().and_then(|e| kieu_may_pe(&e));
+        match (kieu_may_pe(exe), cua_ta) {
+            (None, _) => return false,
+            (Some(m), Some(ta)) if m != ta => return false,
+            _ => {}
+        }
+    }
     let mut c = std::process::Command::new(exe);
     c.arg("--help")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     crate::chay::khong_cua_so(&mut c);
-    c.status().is_ok_and(|s| s.success())
+    let Ok(mut con) = c.spawn() else { return false };
+    let het = Instant::now() + Duration::from_secs(GIAY_CHAY_THU);
+    loop {
+        match con.try_wait() {
+            Ok(Some(s)) => return s.success(),
+            Ok(None) if Instant::now() < het => std::thread::sleep(Duration::from_millis(50)),
+            _ => {
+                let _ = con.kill();
+                let _ = con.wait();
+                return false;
+            }
+        }
+    }
 }
 
 /// Dọn tệp cũ còn sót ở `_cap_nhat/cu` (bản cũ lúc đó đang chạy nên chưa xóa được) và `_cap_nhat/moi` (lượt hỏng giữa chừng).
@@ -755,6 +799,40 @@ mod tests {
             assert_eq!(noi_dung(&d), truoc);
             let _ = fs::remove_dir_all(&d);
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn chay_thu_khong_chay_tep_khong_phai_pe_hay_khac_kieu_may() {
+        let d = std::env::temp_dir().join(format!("banin_chay_thu_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let pe = |machine: u16| {
+            let mut b = vec![0u8; 0x80];
+            b[..2].copy_from_slice(b"MZ");
+            b[0x3c] = 0x40;
+            b[0x40..0x44].copy_from_slice(b"PE\0\0");
+            b[0x44..0x46].copy_from_slice(&machine.to_le_bytes());
+            b
+        };
+        for (ten, noi_dung, ky_vong) in [
+            ("chu.exe", b"MZ khong chay".to_vec(), None),
+            ("rong.exe", Vec::new(), None),
+            ("pe.exe", pe(0x8664), Some(0x8664)),
+            ("arm.exe", pe(0xaa64), Some(0xaa64)),
+        ] {
+            let p = d.join(ten);
+            fs::write(&p, noi_dung).unwrap();
+            assert_eq!(kieu_may_pe(&p), ky_vong, "{ten}");
+        }
+        let ta = kieu_may_pe(&std::env::current_exe().unwrap());
+        assert!(ta.is_some(), "tệp thử chạy phải là PE trên Windows");
+        // PE khác kiểu máy / không phải PE: không chạy (không tạo tiến trình)
+        let khac = if ta == Some(0x8664) { "arm.exe" } else { "pe.exe" };
+        assert!(!chay_thu(&d.join(khac)));
+        assert!(!chay_thu(&d.join("chu.exe")));
+        assert!(!chay_thu(&d.join("khong_co.exe")));
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

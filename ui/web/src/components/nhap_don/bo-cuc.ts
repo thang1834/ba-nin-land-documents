@@ -11,9 +11,11 @@ export const KHOA_DOI = 'gtdd_nd_doi'
 // nhập / ô chọn / nhóm nút chọn (phím mũi tên của chính ô đó) và không có hộp thoại / bảng nổi nào đang mở. Bấm vào tờ thì phím do script
 // trong khung xử lý (cả ↑ ↓), trang chính không nhận.
 export const PHIM_LAT: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }
-/** Phần tử tự dùng phím mũi tên / PageUp PageDown: không chuyển phím khi con trỏ nằm trong (cả ô trong popover / hộp thoại Nuxt UI). */
+/** Phần tử tự dùng phím mũi tên / PageUp PageDown: không chuyển phím khi con trỏ nằm trong (cả ô trong popover / hộp thoại Nuxt UI).
+ *  Trừ danh sách đơn đã lưu (UListbox lớp `dl-listbox`, 29/11/2026): nó chỉ dùng ↑ ↓ Home End, ← → PageUp PageDown vẫn lật trang như khi
+ *  hàng còn là nút. */
 export const KHONG_CHUYEN_PHIM = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="combobox"], '
-  + '[role="listbox"], [role="slider"], [role="radiogroup"], [role="menu"], [role="dialog"], [role="alertdialog"]'
+  + '[role="listbox"]:not(.dl-listbox), [role="slider"], [role="radiogroup"], [role="menu"], [role="dialog"], [role="alertdialog"]'
 
 export interface SuKienPhim {
   key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; defaultPrevented: boolean; target: EventTarget | null

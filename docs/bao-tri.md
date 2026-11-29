@@ -347,6 +347,13 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | VH-7: app Bá Nin có kênh thử (`windows-x86_64-thu`, chọn máy bằng `kenh_cap_nhat.txt` hoặc `BANIN_KENH=thu`, phát bằng `--kenh thu`, đưa lên ổn định bằng `--len-on-dinh` — từ chối hạ bản, kiểm sha256 trước khi xóa); ký số bộ cài giữ như cũ (#872) |
 | 29/11/2026 | Kiểm tra: máy chủ thử (ChoViecNen) gửi ngay trả lời 500 khi app lỗi, không chờ việc đọc bìa — sau KT-5 test HTTP thật có bước 500 báo "Server disconnected" (#876) |
 | 29/11/2026 | BM-7: lượt xem ảnh / PDF giấy tờ (đơn, đơn đang mở, Tiếp nhận, Rà soát OCR, sổ theo dõi) ghi nhật ký `xem_giay_to`, một dòng mỗi người + giấy + giờ (khóa tư vấn rồi INSERT … NOT EXISTS); cửa Rust ghi cùng câu SQL — 4 tuyến tệp nay mặc định Python (#875) |
+| 29/11/2026 | Rà soát OCR: Nam / Nữ và ba nút Trạng thái giữ thanh chia ô (khung viền, vạch ngăn, viền tiêu điểm vẽ vào trong) sau C3; "Chưa kiểm" không xuống dòng ở 1024 px (#878) |
+| 29/11/2026 | Kiểm tra: hai test đỏ ở CI đợt sau #861 / #864 / #875 — đọc bìa giả với app bọc trong lớp đo, ba tuyến tệp ghi nhật ký xem giấy tờ mặc định Python (#880) |
+| 29/11/2026 | Nhập đơn, Tiếp nhận: danh sách đơn đã lưu và danh sách hồ sơ chuyển sang UListbox (T4): dựng lại khi dãy id đổi để Enter không mở nhầm đơn, tắt nhảy hàng theo chữ đầu, hàng đang chọn tô bằng lớp riêng thay vì v-model (#879) |
+| 29/11/2026 | Ô chọn gõ được OChon (form Nhập đơn, lưới thửa, form Rà soát) dựng trên UInputMenu kiểu autocomplete, giữ hành vi gõ (Tab / bấm ra ngoài nhận gợi ý tô); Tab sau ô có danh sách dài sang thẳng ô kế, nhãn trỏ vào ô; lưới thửa chỉ dựng ô chọn ở ô đang gõ; lưới Bảng Rà soát giữ OChonLuoi (T2, #881) |
+| 29/11/2026 | Cửa máy chủ: tệp công tắc `cua_tuyen.txt` bỏ chú thích `#` của cả dòng trước khi tách dấu phẩy — dòng chú thích mặc định không còn thành "tuyến" lạ trong nhật ký cửa (#882) |
+| 29/11/2026 | Máy thợ: ca CI "bản mới không chạy được" treo vì tiến trình con thừa chế độ lỗi của runner (Windows hiện hộp thoại khi chạy tệp PE lạ) — chay_thu chỉ chạy bản mới khi là PE cùng kiểu máy (Windows), tối đa 30 giây (#883) |
+| 29/11/2026 | Kiểm: so nhịp tiến độ máy thợ Python / Rust độc lập thời điểm (bỏ nhịp 'OCR hồ sơ i/n', gộp nhịp lặp; #884) |
 
 ---
 
