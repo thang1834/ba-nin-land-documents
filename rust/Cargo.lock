@@ -3016,6 +3016,7 @@ dependencies = [
  "cau_hinh",
  "chrono",
  "getrandom 0.4.3",
+ "graviola",
  "keyring",
  "llm_ocr",
  "loi",
