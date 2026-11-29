@@ -42,7 +42,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [ ] Đăng nhập Google và mã ghép bằng Rust (giới hạn đăng nhập đã xuống CSDL, #856).
 - [ ] Lịch 23:00 đầy đủ: #783 mới làm phần cập nhật từng địa bàn (mặc định tắt); giờ chạy, khóa, Google Sheet còn ở Python.
 - [ ] Ảnh: gửi trang và đọc vùng của Tiếp nhận, chuyển Tiếp nhận, ảnh tripod, ảnh dòng rà soát — vướng: Pillow / OpenCV / RapidOCR và ghép PDF không trùng từng byte với bản Rust, cần chốt cách so trước khi làm.
-- [ ] Máy thợ: bỏ `trung_tam/tho_phu.py`; `banin-tho cai-tu-chay` thay tác vụ Task Scheduler trên máy thợ thật; thử tự cập nhật nhị phân trên máy thợ thật.
+- [~] Máy thợ: đã bỏ `trung_tam/tho_phu.py` (#901 — đọc bảng rà soát / hồ sơ gửi, tóm tắt nhật ký, kiểm 9router https bằng Rust). Còn: `banin-tho cai-tu-chay` thay tác vụ Task Scheduler trên máy thợ thật; thử tự cập nhật nhị phân trên máy thợ thật.
 - [ ] Alembic → sqlx migrate; `cap_nhat.sh` / `cai_dat.sh` bỏ venv / pip (làm cuối, khi mọi tuyến và việc nền đã có Rust).
 - [ ] Gỡ Python khỏi máy chủ thật sau 30 ngày chạy Rust ổn; tạo nhánh `python-cuoi` ngay trước PR gỡ Python đầu tiên.
 - [ ] Công cụ một lần (`trung_tam/trien_khai/dang_nhap_drive.py`, `scripts/*`) bản Rust — ưu tiên thấp.
@@ -58,10 +58,9 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [x] **PC-5** — lượt nhanh dưới 3 phút, chạy song song 4 tiến trình (cả bộ 30 phút), so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (#866 #877 #890 #894). Ghi chú: tên tệp tới giây của Bước 1 / 4 về lý thuyết cũng có thể chập chờn kiểu này, chưa gặp.
 - [x] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có): test `ui/web/tests/thanh-phan-chuan.test.ts` (#897), `npm run lint` trong `npm run check` (#908).
 - [~] **CN-5** — kiểm trùng xuyên trang: máy chủ xong (#869); còn cảnh báo trên giao diện lúc nhập.
-- [~] **UX-10** — rút chữ dài (#889); còn khoảng 14 câu ghép động dài hơn 100 ký tự, và gợi ý phím viết thẳng trong template (sót của UX-4).
+- [x] **UX-10** — rút chữ dài (#889) + câu ghép động dài (17 câu rút, Vitest chặn câu ghép > 100 ký tự; hai câu của báo cáo Bước 5 giữ vì cùng chữ với Python / Rust) và gợi ý phím trong template lấy từ bảng phím (UX-4 sót; `TiepNhanTrungTam.vue` còn chờ).
 - [ ] **UX-5** — tách tệp giao diện lớn (`nhap_don.vue`, `ra_soat_ocr.vue`, `TiepNhanTrungTam.vue`, `LuoiHoSo.vue`).
 - [~] **UX-6** — bố cục màn hẹp và máy tính bảng: thanh bên thành ngăn trượt dưới 860 px, Tiến độ / Sổ theo dõi / Bản đồ dùng được ở 1024 / 768 / 390 px (#896); còn các trang nhập liệu nặng (Rà soát OCR, Nhập đơn, Tiếp nhận — làm sau UX-5).
-- [ ] **CN-11** — hoàn tác / lịch sử ở trang Tiếp nhận.
 - [~] **PC-6** — đã có theo thuộc tính (#857) và ma trận quyền (BM-2, #797); còn kiểm khói đầu-cuối bằng trình duyệt (Playwright) qua cửa Rust.
 - [~] **VH-8** — máy thợ một tệp Rust tự cập nhật (#782 #787 #812 #883); còn kiểm chữ ký bản cập nhật.
 - [ ] **CN-8** — độ tin cậy theo từng trường để giảm rà tay (sau PC-8 bước hai).
@@ -87,7 +86,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 ### 3.4 Đã xong
 
 - [x] **KT-2** #790 · **KT-3** #862 · **KT-4** #842 · **KT-6** #856 · **KT-7** #843 (việc tay ở mục 1.2) · **KT-8** #789 · **KT-9** #789 · **KT-10** #830
-- [x] **CN-1** #799 · **CN-2** #811 · **CN-3** #799 · **CN-7** #808 · **CN-9** #795 · **CN-10** #846 (cờ tắt sẵn)
+- [x] **CN-1** #799 · **CN-2** #811 · **CN-3** #799 · **CN-7** #808 · **CN-9** #795 · **CN-10** #846 (cờ tắt sẵn) · **CN-11** #903
 - [x] **PC-4** #837 #867 · **PC-7** #815 · **PC-11** #820 #838
 - [x] **UX-1** #792 · **UX-2** #885 #892 · **UX-3** #788 · **UX-4** #887 #891 · **UX-7** #788 · **UX-8** #828 · **UX-9** #814
 - [x] **BM-1** #791 · **BM-2** #797 · **BM-4** #816 #818 · **BM-5** #859 · **BM-7** #875 · **BM-9** #803 #809 · **BM-11** #861 · **BM-12** #802

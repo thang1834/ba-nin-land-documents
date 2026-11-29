@@ -34,6 +34,13 @@ POST   /api/v1/tiep-nhan/{id}/mo-lai              quyền sửa — {rev?}
 GET    /api/v1/tiep-nhan/{id}/nguon-gt            quyền xem — hồ sơ cùng ngày có GT (Dùng GT của hồ sơ khác)
 POST   /api/v1/tiep-nhan/{id}/gt-tu/{nguon_id}    quyền sửa — {rev?}: chép trang GT của hồ sơ nguồn (cùng tệp trong kho)
 DELETE /api/v1/tiep-nhan/{id}                     quyền sửa + người gửi / quản trị viên — hủy (hồ sơ đã chuyển → 409)
+GET    /api/v1/tiep-nhan/{id}/lich-su             quyền xem — {thao_tac: [{luot, luc, ai, tu_dong, viec: [{hanh_dong, ten, chi_tiet}],
+                                                  da_hoan_tac, hoan_tac_duoc}], hoan_tac: {luot, ten} | null, ly_do} (CN-11,
+                                                  trung_tam/tiep_nhan_hoan_tac.py)
+POST   /api/v1/tiep-nhan/{id}/hoan-tac            quyền sửa — {luot, rev?}: trả hồ sơ về trước thao tác gần nhất (lượt `hoan_tac.luot` của
+                                                  /lich-su); có thao tác mới hơn → 409 da_co_thao_tac_moi; không hoàn tác được (đã chuyển,
+                                                  Thu hồi, Chuyển…) → 409 khong_hoan_tac_duoc; đổi tiếp sau đó → 409 da_doi_sau; hoàn tác
+                                                  lần Hủy như Hủy: chỉ người gửi + quản trị viên
 
 Cùng địa bàn xem và sửa hồ sơ của nhau (24/11/2026 — trước đó, từ 19/11/2026, hồ sơ của ai người đó thấy; tiep_nhan.thay_duoc): ai có
 quyền ở địa bàn thấy / sửa / chụp bổ sung / lấy GT / chuyển mọi hồ sơ của địa bàn, mỗi hồ sơ kèm `nguoi_lam` (người gửi); danh sách /
@@ -63,6 +70,7 @@ from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky
 from trung_tam import tai_len as TL
 from trung_tam import tiep_nhan as TN
+from trung_tam import tiep_nhan_hoan_tac as HT
 from trung_tam.csdl import PHIEN, nha
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
@@ -105,6 +113,10 @@ class NanVao(RevVao):
 
 class VungVao(BaseModel):
     vung: list[float] = Field(min_length=4, max_length=4)
+
+
+class HoanTacVao(RevVao):
+    luot: str = Field(min_length=1, max_length=60)
 
 
 class DonAnhVao(BaseModel):
@@ -404,6 +416,17 @@ def gt_tu(id_: int, nguon_id: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, ph
 @router.delete('/tiep-nhan/{id_}')
 def huy(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
     return _ghi(phien, ai, id_, lap, lambda h: TN.huy(phien, ai, h))
+
+
+@router.get('/tiep-nhan/{id_}/lich-su')
+def lich_su_ho_so(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    return HT.lich_su_ho_so(phien, ai, _ho_so(phien, ai, id_, 'xem'))
+
+
+@router.post('/tiep-nhan/{id_}/hoan-tac')
+def hoan_tac(id_: int, vao: HoanTacVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN,
+             lap: YeuCauLap = KHOA_LAP):
+    return _ghi(phien, ai, id_, lap, lambda h: HT.hoan_tac(phien, ai, request.app.state.kho_tep, h, vao.luot), vao.rev, bg, request)
 
 
 # ------------------------------------------------------------------------------------------------------------ dọn ảnh cũ
