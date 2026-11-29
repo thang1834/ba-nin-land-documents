@@ -432,7 +432,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
         <UButton label="▶ Chạy" color="primary" size="lg" :disabled="!!lyDoKhoa" :loading="xep.dang.value" @click="xep.chay()" />
         <span v-if="lyDoCanhNut" class="text-sm text-[var(--gtdd-chu-phu)]">{{ lyDoCanhNut }}</span>
         <div v-if="coPhanLoai" class="ml-auto flex flex-wrap items-center gap-2">
-          <UTooltip text="PHAN_LOAI_DAT.xlsx — quy chủ chữ đỏ, thửa đã có hồ sơ vàng cả dòng — mở trên Google Sheets (chỉ xem, tự cập nhật vài phút một lần)">
+          <UTooltip text="Mở danh sách phân loại trên Google Sheets (chỉ xem, tự cập nhật)">
             <UButton label="Mở danh sách phân loại" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline"
                      :loading="moPhanLoai.dang.value" @click="moPhanLoai.chay()" />
           </UTooltip>

@@ -106,7 +106,7 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
           <UButton :to="googleMaps(props.phuRieng)" target="_blank" :icon="bieuTuong('location_on')" color="neutral" variant="ghost" aria-label="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)" />
         </UTooltip>
       </div>
-      <p class="tt-phu">Không ghép được với thửa nào của {{ bo.chinh.ten }} (theo số thửa hay vị trí). Không có thông tin Bước 1 và không cập nhật được ở đây.</p>
+      <p class="tt-phu">Không ghép được với thửa nào của {{ bo.chinh.ten }} ; không cập nhật được ở đây.</p>
       <div class="tt-khoi">Bản đồ · {{ bo.phu.ten }}</div>
       <div v-for="[n, v] in phuRieng" :key="n" class="tt-dong"><span>{{ n }}</span><b>{{ v || '—' }}</b></div>
     </template>
@@ -156,13 +156,13 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
 
       <div v-else class="flex flex-col gap-2 pt-2">
         <UAlert v-if="!p.ma_to_thua" color="neutral" variant="subtle" :icon="bieuTuong('info')"
-                description="Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ hoặc sửa file .dgn." />
+                description="Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ bản đồ." />
         <UAlert v-else-if="p.trang_thai === 'TDP khác'" color="neutral" variant="subtle" :icon="bieuTuong('info')"
-                :description="`Thửa thuộc TDP ${p.tdp} — ngoài phạm vi đang làm. Đổi Thôn / TDP ở ô Địa bàn làm việc đầu trang để cập nhật.`" />
+                :description="`Thửa thuộc TDP ${p.tdp} — ngoài phạm vi đang làm. Đổi Thôn / TDP đầu trang để cập nhật.`" />
         <UAlert v-else-if="loiThe" color="error" variant="subtle" :description="loiThe" />
         <template v-else-if="the">
           <UAlert v-if="the.ngoai_ds" color="neutral" variant="subtle" :icon="bieuTuong('info')"
-                  description="Thửa không có trong danh sách phân loại — tên ghi ở đây chỉ để nhận diện trên bản đồ (nhãn, tìm theo tên), danh sách phân loại không đổi." />
+                  description="Thửa không có trong danh sách phân loại — tên ghi ở đây chỉ để nhận diện trên bản đồ." />
           <UAlert v-else-if="!the.chu_b1" color="warning" variant="subtle" description="Bước 1 chưa có chủ — cần điền từ thực địa." />
           <p v-else class="tt-phu">Bước 1 đã có chủ <b>{{ the.chu_b1 }}</b> (sheet {{ the.sheet }}) — chỉ sửa tên nếu thực địa khác.</p>
           <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="c" />
@@ -208,7 +208,7 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
 .tt-2c td:first-child { color: var(--gtdd-chu-phu); text-align: left; }
 .tt-2c td.khac { background: #fff7d6; font-weight: 600; }
 .tt-trong { text-align: center; color: var(--gtdd-chu-phu); font-size: 14px; padding: 22px 8px; }
-.tt-trong .bt { display: block; margin: 0 auto 8px; width: 34px; height: 34px; color: #b4b4b4; }
+.tt-trong .bt { display: block; margin: 0 auto 8px; width: 34px; height: 34px; color: var(--ui-text-dimmed); }
 .tt-phu { font-size: 12px; color: var(--gtdd-chu-phu); margin-top: 4px; }
 .tt-hoi { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; border: 1px solid #b4b4b4; color: var(--gtdd-chu-phu); font-size: 12px;
   align-items: center; justify-content: center; cursor: help; }

@@ -69,7 +69,7 @@ html, body {
 
 /* Ô số (st.metric border, 03 mục 3.6): đệm nhỏ, nhãn xám 13 px */
 .gtdd-o-so { border: 1px solid var(--gtdd-vien); border-radius: 12px; padding: 10px 14px; min-width: 110px; }
-.gtdd-o-so .nhan { font-size: 13px; color: #5d5d5d; }
+.gtdd-o-so .nhan { font-size: 13px; color: var(--gtdd-bieu-tuong); }
 
 /* Hệ điều hành bật "giảm chuyển động" (Windows: tắt Hiệu ứng hoạt ảnh): chuyển tiếp và hoạt ảnh một lần của giao diện (mở / đóng hộp,
    thông báo nổi, xổ mục) xong ngay, khung chờ thôi nhấp nháy. Giữ nguyên: bản đồ kéo / phóng (Leaflet chờ transitionend của chính nó),

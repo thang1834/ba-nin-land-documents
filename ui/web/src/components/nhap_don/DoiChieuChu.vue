@@ -105,10 +105,8 @@ const ghi = useHanhDong(async () => {
     <template #body>
       <div class="flex flex-col gap-3">
         <p class="text-sm text-[var(--gtdd-chu-phu)]">
-          Thửa của đơn đã lưu có Thông tin chủ trong danh sách phân loại khác họ tên trên đơn (không tính hoa / thường, chỗ đặt dấu thanh,
-          chữ Ông / Bà; ô trống đã tự điền khi lưu đơn). Thông tin chủ ghi <b>người đang sử dụng</b> — người khai đơn — nên tên trên
-          đơn là tên cần dùng. <b>Dùng tên trên đơn</b> ghi qua nhật ký quy chủ như quy chủ trên Bản đồ;
-          <b>Giữ nguyên</b> ẩn dòng tới khi một trong hai tên đổi.
+          Thửa có tên chủ trong danh sách phân loại khác họ tên trên đơn. Tên trên đơn là tên cần dùng.
+          <b>Dùng tên trên đơn</b> cập nhật danh sách; <b>Giữ nguyên</b> ẩn dòng tới khi một trong hai tên đổi.
           <template v-if="bang?.da_giu"> Đã giữ nguyên {{ bang.da_giu }} dòng.</template>
         </p>
         <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />

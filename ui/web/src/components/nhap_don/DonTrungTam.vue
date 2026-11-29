@@ -387,8 +387,7 @@ function chonDonMenu(e: MouseEvent) {
 
       <UModal :open="hoi !== ''" :title="hoi === 'chuyen' ? 'Chuyển đơn vào OCR?' : 'Hủy đơn?'" :ui="{ content: 'max-w-md' }" @update:open="(v: boolean) => { if (!v) hoi = '' }">
         <template #body>
-          <p v-if="hoi === 'chuyen'" class="text-sm">Chuyển {{ ds?.tong.chua_chuyen }} đơn đã lưu{{ tenNguoiLoc ? ` của ${tenNguoiLoc}` : '' }} ngày {{ ds ? nhanNgay(ds.ngay) : '' }} vào OCR đơn ĐKĐĐ — máy
-            thợ tải đơn về thư mục đơn đã ký của từng thôn rồi chạy Bước 4.</p>
+          <p v-if="hoi === 'chuyen'" class="text-sm">Chuyển {{ ds?.tong.chua_chuyen }} đơn đã lưu{{ tenNguoiLoc ? ` của ${tenNguoiLoc}` : '' }} ngày {{ ds ? nhanNgay(ds.ngay) : '' }} vào OCR đơn ĐKĐĐ.</p>
           <p v-else-if="donHuy" class="text-sm">Hủy đơn <code>{{ donHuy.ma }}</code> ({{ donHuy.ho_ten }})? File đơn vẫn giữ trên máy chủ.{{
             donHuy.trang_thai === 'da_chuyen' ? ` ${CAU_HUY_DA_CHUYEN}` : '' }}</p>
         </template>
@@ -403,8 +402,7 @@ function chonDonMenu(e: MouseEvent) {
         <template #body>
           <div v-if="ghep" class="flex flex-col items-center gap-3 text-sm">
             <img v-if="ghep.qr" :src="ghep.qr" alt="Mã QR ghép nối" class="size-56">
-            <p>Quét mã bằng camera điện thoại để chụp CCCD và ký trên trình duyệt (mã dùng một lần, hạn 10 phút). Trang đó còn có Ký bù đơn
-              đã lưu và Tripod.</p>
+            <p>Quét mã bằng camera điện thoại để chụp CCCD và ký (mã dùng một lần, hạn 10 phút).</p>
           </div>
         </template>
         <template #footer>
