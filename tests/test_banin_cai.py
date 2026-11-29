@@ -1,6 +1,7 @@
 """Gói cài một tệp `banin-cai` (28/11/2026 — rust/crates/tho/src/cai.rs): nhị phân thật chạy với một máy chủ giả (ghép bằng mã ghép →
 khóa thợ → tải bộ nhị phân máy thợ), LOCALAPPDATA trỏ vào thư mục tạm (không đụng thư mục cài / bộ đệm của máy thợ thật), tác vụ Task
-Scheduler tên thử (BANIN_THO_TAC_VU — xóa sau test). Khóa thợ ghi vào Credential Manager thật ở mục của địa chỉ máy chủ giả
+Scheduler tên thử (BANIN_THO_TAC_VU — xóa sau test). Bộ ký như phat_hanh_tho.py bằng khóa thử sinh trong test (BANIN_THO_KHOA_KY_THU:
+máy chủ giả là http tới chính máy này). Khóa thợ ghi vào Credential Manager thật ở mục của địa chỉ máy chủ giả
 (`khoa tho http://127.0.0.1:<cổng>.BaNin`) — `go` xóa, test dọn lại nếu sót. Không cần CSDL thử.
 Cần nhị phân: BANIN_THO_RUST=<banin-tho.exe> có banin-tho-nen.exe và banin-cai.exe cùng thư mục."""
 
@@ -14,8 +15,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from trung_tam.trien_khai import phat_hanh_tho
 
 ROOT = Path(__file__).resolve().parents[1]
+KHOA_KY = Ed25519PrivateKey.generate()
 BIEN = 'BANIN_THO_RUST'
 MA = 'Q1w-e_R'
 PHIEN = 'phien-tam-cua-bo-cai'
@@ -37,9 +42,13 @@ def _ke(tep):
     return ''.join(f'{hashlib.sha256(b).hexdigest()}  {t}\n' for t, b in tep.items()).encode()
 
 
-def _bo(bin_dir):
-    return {'banin-tho.exe': (bin_dir / 'banin-tho.exe').read_bytes(), 'banin-tho-nen.exe': (bin_dir / 'banin-tho-nen.exe').read_bytes(),
-            'banin-cai.exe': (bin_dir / 'banin-cai.exe').read_bytes(), 'banin.exe': b'MZ banin', 'NGUON': b'commit=c\ncay_rust=r\n'}
+def _bo(bin_dir, ky=True):
+    bo = {'banin-tho.exe': (bin_dir / 'banin-tho.exe').read_bytes(), 'banin-tho-nen.exe': (bin_dir / 'banin-tho-nen.exe').read_bytes(),
+          'banin-cai.exe': (bin_dir / 'banin-cai.exe').read_bytes(), 'banin.exe': b'MZ banin', 'NGUON': b'commit=c\ncay_rust=r\n'}
+    if not ky:
+        return bo
+    ke = {t: hashlib.sha256(b).hexdigest() for t, b in bo.items()}
+    return {**bo, **phat_hanh_tho.ky_ke(ke, KHOA_KY, phat_hanh_tho.kieu_may(bo['banin-tho.exe']), 1764400000)}
 
 
 class MayChuGia:
@@ -117,7 +126,8 @@ class MayChuGia:
 def moi_truong(tmp_path, bin_dir):
     tac_vu = rf'\BaNin\May tho thu cai {os.getpid()}'
     env = {k: v for k, v in os.environ.items() if k not in ('TRUNG_TAM_KHOA_THO', 'BANIN_GOC', 'BANIN_THO_VO')}
-    env.update(LOCALAPPDATA=str(tmp_path / 'may'), BANIN_THO_TAC_VU=tac_vu, PYTHONIOENCODING='utf-8')
+    env.update(LOCALAPPDATA=str(tmp_path / 'may'), BANIN_THO_TAC_VU=tac_vu, PYTHONIOENCODING='utf-8',
+               BANIN_THO_KHOA_KY_THU=phat_hanh_tho.cong_khai(KHOA_KY).hex())
     # thư mục tạm riêng của test: `go` dời banin-cai.exe đang chạy vào đó (kiểm chéo 28/11 — không để lại banin-cai-go-<pid>.exe trong %TEMP% thật)
     (tmp_path / 'tam').mkdir()
     env.update(TEMP=str(tmp_path / 'tam'), TMP=str(tmp_path / 'tam'))
@@ -156,6 +166,12 @@ def test_cai_bang_ma_ghep_roi_go(tmp_path, bin_dir, moi_truong):
         assert ms.vet[0][3]['ma'] == MA and ms.vet[0][3]['thiet_bi']['loai'] == 'windows'
         assert ms.vet[1][3] == {'ten': 'Máy thợ thử cài'} and ms.vet[2][2] == f'Bearer {PHIEN}'
         assert all(a == f'Bearer {KHOA}' for _, p, a, _ in ms.vet if p.startswith('/api/v1/tho/'))
+        # cài lại cùng bộ vào cùng thư mục (cách sửa thư mục cài hỏng — kiểm chéo #912): cùng số phát hành vẫn nhận, tệp như cũ
+        (d / 'banin.exe').write_bytes(b'hong')
+        (d / 'SHA256SUMS').write_bytes(b'hong')
+        ma, ra = _chay(bin_dir / 'banin-cai.exe', ['cai', '--may-chu', ms.url, '--goc', str(ROOT), '--khong-tu-chay'], env)
+        assert ma == 0 and 'không lùi bản' not in ra, ra
+        assert {f.name: f.read_bytes() for f in d.iterdir() if f.is_file() and f.name != 'cai_dat.json'} == {**bo, 'SHA256SUMS': _ke(bo)}
         # máy thợ vừa cài đọc được khóa ở Credential Manager (không đặt TRUNG_TAM_KHOA_THO)
         ms.vet.clear()
         ma, ra = _chay(d / 'banin-tho.exe', ['chay', '--may-chu', ms.url, '--loai', 'doc_ban_do', '--mot-lan'], env)
@@ -175,10 +191,12 @@ def test_cai_bang_ma_ghep_roi_go(tmp_path, bin_dir, moi_truong):
         ms.dong()
 
 
-@pytest.mark.parametrize('ten', ['ma_sai', 'khong_quan_tri', 'goc_sai', 'sai_sha'])
+@pytest.mark.parametrize('ten', ['ma_sai', 'khong_quan_tri', 'goc_sai', 'sai_sha', 'chua_ky', 'khoa_la'])
 def test_loi_thi_khong_cai_gi(tmp_path, bin_dir, moi_truong, ten):
     env, dich = moi_truong
-    ms = MayChuGia(_bo(bin_dir), admin=ten != 'khong_quan_tri', sai='banin.exe' if ten == 'sai_sha' else None)
+    if ten == 'khoa_la':                                # bộ cài không tin khóa nào ngoài khóa nhúng (khoa_ky.txt) và khóa thử của test
+        env['BANIN_THO_KHOA_KY_THU'] = phat_hanh_tho.cong_khai(Ed25519PrivateKey.generate()).hex()
+    ms = MayChuGia(_bo(bin_dir, ky=ten != 'chua_ky'), admin=ten != 'khong_quan_tri', sai='banin.exe' if ten == 'sai_sha' else None)
     dich.append(ms.url)
     try:
         ma, ra = _chay(bin_dir / 'banin-cai.exe', ['cai', '--may-chu', ms.url, '--ma-ghep', 'sai' if ten == 'ma_sai' else MA,
@@ -187,7 +205,7 @@ def test_loi_thi_khong_cai_gi(tmp_path, bin_dir, moi_truong, ten):
         ms.dong()
     assert ma == 1, ra
     cau = {'ma_sai': 'Mã ghép sai', 'khong_quan_tri': 'Mã ghép phải là mã cài máy thợ do quản trị viên tạo', 'goc_sai': 'không phải thư mục dự án Bá Nin',
-           'sai_sha': 'banin.exe tải về sai mã kiểm'}[ten]
+           'sai_sha': 'banin.exe tải về sai mã kiểm', 'chua_ky': 'chưa có chữ ký', 'khoa_la': 'không khớp khóa công khai nào'}[ten]
     assert cau in ra, ra
     d = _cai_dat(tmp_path)
     assert not d.exists() or not [f for f in d.iterdir() if f.name != '_cap_nhat'], 'không đặt tệp nào khi lỗi'
