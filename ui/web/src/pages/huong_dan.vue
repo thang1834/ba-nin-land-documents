@@ -18,6 +18,7 @@ import { defineShortcuts } from '@nuxt/ui/composables'
 import { LoiApi } from '../api/client'
 import { layHoiDap as lay } from '../api/hoi-dap'
 import { moHopPhim, usePhimTrang } from '../api/phim-trang'
+import { PHIM_HUONG_DAN } from '../api/bang-phim'
 import { thongBao } from '../api/thong-bao'
 import { bieuTuong } from '../bieu-tuong'
 import { trangThai } from '../api/trang-thai'
@@ -194,8 +195,8 @@ async function vaoOTim() {
     if (o?.offsetParent) { o.focus(); o.select(); return }
   }
 }
-defineShortcuts({ '/': () => { if (!document.querySelector('[role="dialog"]')) void vaoOTim() } })       // đang mở hộp (Phím tắt, Tìm trang): bỏ qua
-usePhimTrang(() => [{ nhan: 'Tìm câu hỏi', kbds: ['/'] }])
+defineShortcuts({ [PHIM_HUONG_DAN.tim.join('_')]: () => { if (!document.querySelector('[role="dialog"]')) void vaoOTim() } })       // đang mở hộp (Phím tắt, Tìm trang): bỏ qua
+usePhimTrang(() => [{ nhan: 'Tìm câu hỏi', kbds: PHIM_HUONG_DAN.tim }])
 
 watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan() }, { immediate: true })
 </script>

@@ -4,8 +4,11 @@
 //   - hộp "Phím tắt" (`?`, HopPhimTat.vue) liệt kê phím chung + phím của trang đang mở, theo nhóm;
 //   - Ctrl/⌘ K có thêm nhóm "Trang này" — các lệnh có `chay` (bấm là chạy, như bấm nút);
 //   - Ctrl/⌘ S chạy lệnh `luu` của trang (trang không có thì chỉ chặn hộp "Lưu trang" của trình duyệt).
-// Trang vẫn tự bắt phím của nó (defineShortcuts / keydown) — sổ chỉ để hiện cho người dùng biết + chạy từ Ctrl K / Ctrl S.
+// 29/11/2026 (UX-4): chữ phím của mọi lệnh lấy từ bảng api/bang-phim.ts (Vitest soát trùng / đè phím trình duyệt); trang bắt phím ở
+// cửa sổ qua `useBatPhim` (không tự addEventListener('keydown') — Vitest soát), hoặc defineShortcuts với khóa dựng từ bảng. Phím trong ô
+// lưới / khung ảnh do chính thành phần bắt (@keydown) — trang vẫn khai ở sổ để hộp `?` liệt kê đủ.
 import { computed, onBeforeUnmount, onMounted, ref, shallowReactive } from 'vue'
+import { PHIM_CHUNG_K } from './bang-phim'
 
 export interface PhimTrang {
   nhan: string                  // "Lưu cả hồ sơ"
@@ -42,6 +45,13 @@ export function usePhimTrang(lay: () => PhimTrang[]) {
   onBeforeUnmount(() => so.delete(k))
 }
 
+/** Bắt phím ở cửa sổ (keydown, pha nổi bọt) suốt lúc thành phần còn gắn — như addEventListener lúc onMounted / removeEventListener lúc
+ *  onBeforeUnmount trước đây (giữ nguyên thứ tự gọi giữa các trang); hàm tự xét điều kiện bỏ qua (đang gõ, hộp đang mở…). */
+export function useBatPhim(bam: (e: KeyboardEvent) => void) {
+  onMounted(() => window.addEventListener('keydown', bam))
+  onBeforeUnmount(() => window.removeEventListener('keydown', bam))
+}
+
 export const phimTrang = computed(() => [...so.values()].flatMap(f => f()))
 
 /** Chạy lệnh Lưu của trang (Ctrl/⌘ S); false khi trang không có lệnh Lưu. */
@@ -59,9 +69,9 @@ export const CHU_TRANG: Record<string, string> = {
 
 /** Phím chung (vỏ ứng dụng) — hiện đầu hộp Phím tắt. */
 export const PHIM_CHUNG: PhimTrang[] = [
-  { nhan: 'Tìm trang / lệnh của trang', kbds: ['meta', 'k'], nhom: 'Chung' },
-  { nhan: 'Xem phím tắt (hộp này)', kbds: ['?'], nhom: 'Chung' },
-  { nhan: 'Xem phím tắt — cả khi đang gõ tiếng Việt trong ô', kbds: ['meta', '/'], nhom: 'Chung' },
-  { nhan: 'Lưu (trang có nút Lưu)', kbds: ['meta', 's'], nhom: 'Chung' },
+  { nhan: 'Tìm trang / lệnh của trang', kbds: PHIM_CHUNG_K.tim, nhom: 'Chung' },
+  { nhan: 'Xem phím tắt (hộp này)', kbds: PHIM_CHUNG_K.hoi, nhom: 'Chung' },
+  { nhan: 'Xem phím tắt — cả khi đang gõ tiếng Việt trong ô', kbds: PHIM_CHUNG_K.hoi_go, nhom: 'Chung' },
+  { nhan: 'Lưu (trang có nút Lưu)', kbds: PHIM_CHUNG_K.luu, nhom: 'Chung' },
 ]
 

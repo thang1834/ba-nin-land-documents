@@ -4,6 +4,7 @@
 import type { Ref } from 'vue'
 import { defineShortcuts } from '@nuxt/ui/composables'
 import { usePhimTrang } from '../../api/phim-trang'
+import { PHIM_NHAP_DON_DA_LUU as K } from '../../api/bang-phim'
 import { phimCotDon } from './phim-nhap'
 
 export function usePhimCotDon(khung: Readonly<Ref<HTMLElement | null | undefined>>, moCot: () => Promise<unknown>) {
@@ -14,11 +15,11 @@ export function usePhimCotDon(khung: Readonly<Ref<HTMLElement | null | undefined
     o?.focus()
     o?.select()
   }
-  defineShortcuts({ '/': () => { void vaoTim() } })
+  defineShortcuts({ [K.tim.join('_')]: () => { void vaoTim() } })
   usePhimTrang(() => [
-    { nhan: 'Vào ô tìm đơn đã lưu', kbds: ['/'], nhom: 'Đơn đã lưu' },
-    { nhan: 'Đơn trên / đơn dưới', kbds: ['arrowup', 'arrowdown'], nhom: 'Đơn đã lưu' },
-    { nhan: 'Mở đơn đang chọn', kbds: ['enter'], nhom: 'Đơn đã lưu' },
+    { nhan: 'Vào ô tìm đơn đã lưu', kbds: K.tim, nhom: 'Đơn đã lưu' },
+    { nhan: 'Đơn trên / đơn dưới', kbds: K.len_xuong, nhom: 'Đơn đã lưu' },
+    { nhan: 'Mở đơn đang chọn', kbds: K.mo, nhom: 'Đơn đã lưu' },
   ])
   return { phimCot: (e: KeyboardEvent) => { if (khung.value) phimCotDon(e, khung.value) } }
 }

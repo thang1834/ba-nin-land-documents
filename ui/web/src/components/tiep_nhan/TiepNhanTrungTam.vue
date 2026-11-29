@@ -16,7 +16,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { LoiApi } from '../../api/client'
 import type { DiaBanTtDung } from '../../api/dia-ban-tt'
-import { usePhimTrang } from '../../api/phim-trang'
+import { useBatPhim, usePhimTrang } from '../../api/phim-trang'
+import { PHIM_TIEP_NHAN as KT } from '../../api/bang-phim'
 import { thongBao } from '../../api/thong-bao'
 import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { capXaDangChon } from '../../api/web'
@@ -203,7 +204,6 @@ onBeforeUnmount(() => {
   clearTimeout(henNap)
   clearInterval(demNguoc)
   clearInterval(hoiTripod)
-  window.removeEventListener('keydown', phimChup)
   for (const u of Object.values(anh.value)) URL.revokeObjectURL(u)
 })
 
@@ -343,17 +343,17 @@ function phimTn(e: KeyboardEvent) {
   e.preventDefault()
   void xoay(p === 'xoay_phai' ? 90 : -90)
 }
-onMounted(() => window.addEventListener('keydown', phimTn))
-onBeforeUnmount(() => window.removeEventListener('keydown', phimTn))
+useBatPhim(phimTn)
 usePhimTrang(() => [
-  { nhan: 'Hồ sơ trên / hồ sơ dưới (cả trong ô mã)', kbds: ['arrowup', 'arrowdown'] },
-  { nhan: 'Trang trước / trang sau của hồ sơ', kbds: ['arrowleft', 'arrowright'] },
-  { nhan: 'Xoay phải', kbds: ['r'] },
-  { nhan: 'Xoay trái', kbds: ['shift', 'r'] },
-  { nhan: 'Lưu mã, sang hồ sơ còn thiếu mã', kbds: ['enter'] },
+  { nhan: 'Hồ sơ trên / hồ sơ dưới (cả trong ô mã)', kbds: KT.ho_so },
+  { nhan: 'Trang trước / trang sau của hồ sơ', kbds: KT.trang },
+  { nhan: 'Xoay phải', kbds: KT.xoay_phai },
+  { nhan: 'Xoay trái', kbds: KT.xoay_trai },
+  { nhan: 'Lưu mã, sang hồ sơ còn thiếu mã', kbds: KT.luu_ma },
+  ...(cheDo.value ? [{ nhan: cheDo.value === 'vung' ? 'Thoát Khoanh vùng mã' : 'Thoát Chỉnh 4 góc', kbds: KT.thoat_cham }] : []),
   ...(tripod.value ? [
-    { nhan: 'Chụp GCN (tripod)', kbds: ['F8'], chay: () => { if (chupDuoc.value) void chupTripod('GCN') }, icon: bieuTuong('add_a_photo') },
-    { nhan: 'Chụp GT (tripod)', kbds: ['F9'], chay: () => { if (chupDuoc.value) void chupTripod('GT') }, icon: bieuTuong('add_a_photo') },
+    { nhan: 'Chụp GCN (tripod)', kbds: KT.chup_gcn, chay: () => { if (chupDuoc.value) void chupTripod('GCN') }, icon: bieuTuong('add_a_photo') },
+    { nhan: 'Chụp GT (tripod)', kbds: KT.chup_gt, chay: () => { if (chupDuoc.value) void chupTripod('GT') }, icon: bieuTuong('add_a_photo') },
   ] : []),
 ])
 const xoay = (d: number) => ct.value && trangXem.value &&
@@ -523,8 +523,8 @@ async function napTripod() {
 onMounted(() => {
   void napTripod()
   hoiTripod = setInterval(() => { void napTripod() }, 4000)
-  window.addEventListener('keydown', phimChup)
 })
+useBatPhim(phimChup)
 const chupDuoc = computed(() => !!tripod.value && chuaChuyen.value)
 const dangChup = ref(false)
 async function chupTripod(loai: 'GCN' | 'GT', lai = false) {

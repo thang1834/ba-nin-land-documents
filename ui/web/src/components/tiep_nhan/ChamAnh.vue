@@ -6,6 +6,7 @@
 // Toạ độ 0–1 theo ảnh đang hiện; ảnh luôn co vừa khung (không phóng) để điểm bấm khớp đúng điểm ảnh. Esc = Hủy.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
+import { useBatPhim } from '../../api/phim-trang'
 import { type Diem, diemChuan, diemPx, gocGanNhat, type Khung, loiGoc, NHAN_GOC, vuaKhung, vungDuoc, vungTuHaiDiem } from './cham-anh'
 
 const props = defineProps<{ src: string; kieu: 'vung' | 'goc'; gocDau?: Diem[] | null; dang?: boolean }>()
@@ -58,10 +59,10 @@ let quan: ResizeObserver | undefined
 onMounted(() => {
   doCho()
   if (typeof ResizeObserver !== 'undefined' && khung.value) { quan = new ResizeObserver(doCho); quan.observe(khung.value) }
-  window.addEventListener('keydown', phim)
 })
-onBeforeUnmount(() => { quan?.disconnect(); window.removeEventListener('keydown', phim) })
+onBeforeUnmount(() => { quan?.disconnect() })
 function phim(e: KeyboardEvent) { if (e.key === 'Escape' && !props.dang) { e.preventDefault(); emit('thoi') } }
+useBatPhim(phim)
 
 function viTri(e: PointerEvent): [number, number] {
   const r = khung.value!.getBoundingClientRect()
@@ -118,13 +119,15 @@ function xong() {
         <polygon v-if="diem.length === 4" :points="daGiac" :class="{ sai: !!loi }" />
         <polyline v-else :points="daGiac" />
       </svg>
-      <span v-for="(p, i) in kieu === 'goc' ? diem : []" :key="i" class="ca-diem" :class="{ sai: !!loi }" :title="`Góc ${NHAN_GOC[i]} — kéo để chỉnh`"
+      <span v-for="(p, i) in kieu === 'goc' ? diem : []" :key="i" class="ca-diem" :class="{ sai: !!loi }" :aria-label="`Góc ${NHAN_GOC[i]} — kéo để chỉnh`"
             :style="{ left: `${diemPx(p, k)[0]}px`, top: `${diemPx(p, k)[1]}px` }">{{ i + 1 }}</span>
     </div>
     <div class="ca-thanh">
       <UIcon :name="bieuTuong(kieu === 'vung' ? 'crop_free' : 'crop')" class="shrink-0 text-[var(--gtdd-chu-phu)]" />
       <span class="min-w-0 flex-1" :class="{ 'text-orange-700': kieu === 'goc' && diem.length === 4 && !!loi }" role="status">{{ goiY }}</span>
-      <UButton label="Hủy" color="neutral" variant="outline" size="xs" :disabled="dang" title="Hủy (Esc)" @click="emit('thoi')" />
+      <UTooltip text="Hủy (Esc)">
+        <UButton label="Hủy" color="neutral" variant="outline" size="xs" :disabled="dang" @click="emit('thoi')" />
+      </UTooltip>
       <UButton v-if="kieu === 'goc'" label="Chấm lại" color="neutral" variant="outline" size="xs" :disabled="dang || !diem.length" @click="chamLai" />
       <UButton :label="kieu === 'vung' ? NHAN_DOC : NHAN_NAN" color="primary" size="xs" :disabled="!duoc" :loading="dang" @click="xong" />
     </div>
