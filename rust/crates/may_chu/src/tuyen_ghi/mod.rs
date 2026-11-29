@@ -48,6 +48,7 @@ mod ra_soat;
 mod so_theo_doi;
 mod than;
 mod tho;
+mod tho_ocr_xong;
 mod tien_do_moc;
 mod tiep_nhan;
 mod tiep_nhan_anh;
@@ -131,6 +132,10 @@ macro_rules! tuyen_ghi {
     // tuyến trong TUYEN_CUA_THO của bản Python: thiết bị máy thợ gọi được
     ($pt:ident, $duong:literal, $lam:path, $than:literal, tho) => {
         tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, true, false)
+    };
+    // tuyến của máy thợ, thân JSON, trần riêng
+    ($pt:ident, $duong:literal, $lam:path, than $tran:expr, tho) => {
+        tuyen_ghi!(@ $pt, $duong, $lam, true, $tran, false, true, false)
     };
     // thân JSON, trần riêng
     ($pt:ident, $duong:literal, $lam:path, than $tran:expr) => {
@@ -253,6 +258,8 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/viec/{id}/xong", viec::xong, true, tho),
     tuyen_ghi!(POST, "/api/v1/viec/{id}/loi", viec::bao_loi, true, tho),
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/nhat-ky", tho::nhat_ky, true, tho),
+    // máy thợ báo xong việc OCR: phiên, bảng rà soát (gộp ba chiều theo ô), thư mục nguồn (tuyen_ghi/tho_ocr_xong.rs)
+    tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/ocr-xong", tho_ocr_xong::ocr_xong, than TRAN_DAY_LEN, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
     tuyen_ghi!(POST, "/api/v1/quan-tri/may-tho", tho::cap_khoa),
     // Sổ bàn giao, xếp việc xuất báo cáo Bước 5 (tuyen_ghi/ban_giao.rs, bao_cao.rs); tải báo cáo / thông báo ở tep/bao_cao.rs
