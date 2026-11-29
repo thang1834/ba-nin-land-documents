@@ -476,6 +476,23 @@ const CHO_KBDS: Record<string, Record<string, string>> = {
     + 'Vitest dựng BAN_DO cùng cách để soát đè trình duyệt và trùng chuỗi g + chữ' },
 }
 
+/** Gợi ý phím viết thẳng trong <template>: `:kbds="[…]"` (mảng viết tại chỗ) hay `<UKbd value="…">` (chữ tĩnh, không `:value`). */
+function phimThangTrongMau(nguon: string): string[] {
+  const m = /<template>([\s\S]*)<\/template>/.exec(nguon)
+  if (!m) return []
+  const t = m[1]!.replace(/<!--[\s\S]*?-->/g, '')
+  return [
+    ...[...t.matchAll(/:kbds="\s*\[([^"]*)\]\s*"/g)].map(x => `kbds [${x[1]}]`),
+    ...[...t.matchAll(/<UKbd\b[^>]*?\svalue="([^"]*)"/g)].map(x => `UKbd ${x[1]}`),
+  ]
+}
+
+/** Tệp được giữ gợi ý phím viết thẳng trong template — kèm lý do. */
+const CHO_PHIM_MAU: Record<string, string> = {
+  'HopPhimTat.vue': 'chữ g của chuỗi "g rồi chữ" nhảy trang: chuỗi do vỏ dựng (PHIM_NHAY_TRANG), hộp chỉ vẽ chữ g đứng trước chữ của trang',
+  'TiepNhanTrungTam.vue': 'đang được một phiên khác sửa (29/11/2026) — đổi sang KT.* khi phiên đó gộp xong, rồi bỏ dòng này',
+}
+
 describe('mã nguồn giao diện', () => {
   const nguon = import.meta.glob('../src/**/*.{vue,ts}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
   it('không tự gắn keydown ở cửa sổ / tài liệu — qua useBatPhim (trừ bản đồ bắt ở pha bắt và Nhập đơn đếm có động)', () => {
@@ -492,6 +509,21 @@ describe('mã nguồn giao diện', () => {
       .flatMap(([f, ma]) => soatPhimTep(f, ma, CHO_KBDS[f.split('/').pop()!]))
     expect(sai).toEqual([])
     for (const g of Object.values(CHO_KBDS)) for (const l of Object.values(g)) expect(l.length).toBeGreaterThan(10)
+  })
+  it('gợi ý phím trong template (:kbds, UKbd) lấy từ bảng phím, không viết thẳng (trừ CHO_PHIM_MAU, có lý do)', () => {
+    const sai = Object.entries(nguon).filter(([f]) => f.endsWith('.vue') && !CHO_PHIM_MAU[f.split('/').pop()!])
+      .flatMap(([f, ma]) => phimThangTrongMau(ma).map(x => `${f.replace('../src/', '')}: ${x}`))
+    expect(sai).toEqual([])
+    for (const [ten, ly] of Object.entries(CHO_PHIM_MAU)) {
+      expect(ly.length, ten).toBeGreaterThan(10)
+      expect(Object.entries(nguon).some(([f, ma]) => f.endsWith('/' + ten) && phimThangTrongMau(ma).length > 0), `${ten} không còn phím viết thẳng — bỏ khỏi danh sách`).toBe(true)
+    }
+  })
+  it('soát được: mảng kbds viết tại chỗ và UKbd chữ tĩnh bị báo; kbds / value động và chú thích thì không', () => {
+    expect(phimThangTrongMau('<template><UTooltip :kbds="[\'meta\', \'enter\']" /><UKbd value="K" size="sm" /></template>'))
+      .toEqual(["kbds ['meta', 'enter']", 'UKbd K'])
+    expect(phimThangTrongMau('<template><UTooltip :kbds="PHIM.luu" /><UKbd :value="k" /><UKbd v-for="k in X" :key="k" :value="k" />'
+      + '<!-- <UKbd value="Z" /> --></template>')).toEqual([])
   })
   it('soát được: khóa defineShortcuts viết thẳng — đối tượng nhiều dòng, khóa chuỗi, biến / computed, khóa ghép chuỗi', () => {
     const NHAP = "import { PHIM_NHAP_DON as KN } from '../api/bang-phim'\n"

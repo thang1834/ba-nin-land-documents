@@ -431,7 +431,7 @@ const moSheet = useHanhDong(async () => {
       <div v-if="ketQua" class="flex flex-col gap-2">
         <UAlert v-if="ketQua.cau" color="success" variant="subtle" :icon="bieuTuong('check_circle')" :description="ketQua.cau" />
         <UAlert v-for="(x, i) in ketQua.xung_dot" :key="`xd${i}`" color="warning" variant="subtle"
-                :description="`${x.khoa} — &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` (giờ là &quot;${x.hien_tai}&quot;)` : ''} — không ghi đè, xem lại rồi sửa nếu cần.`" />
+                :description="`${x.khoa} — &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` (giờ là &quot;${x.hien_tai}&quot;)` : ''} — không ghi đè, xem lại rồi sửa.`" />
         <UAlert v-if="ketQua.khong_co.length" color="error" variant="subtle"
                 :description="`Không còn trong sổ (ai đó đã xóa dòng?): ${ketQua.khong_co.join(', ')}`" />
         <UAlert v-for="(c, i) in ketQua.canh_bao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
@@ -514,7 +514,7 @@ const moSheet = useHanhDong(async () => {
         <UAlert color="warning" variant="subtle" orientation="horizontal"
                 :description="`Còn ${soChuaLuu} thửa chưa lưu: ${dsChuaLuu.slice(0, 10).join(', ')}${dsChuaLuu.length > 10 ? ' …' : ''}`">
           <template #actions>
-            <UTooltip text="Lưu mọi thửa chưa lưu (Ctrl + Enter cũng được)" :kbds="['meta', 's']">
+            <UTooltip text="Lưu mọi thửa chưa lưu (Ctrl + Enter cũng được)" :kbds="KS.luu">
               <UButton label="Lưu vào sổ theo dõi" color="primary" :loading="luu.dang.value" :disabled="!!loiGiaTri.length" @click="luu.chay()" />
             </UTooltip>
           </template>

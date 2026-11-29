@@ -117,3 +117,102 @@ describe('chữ hiển thị tĩnh không dài quá 100 ký tự', () => {
     expect(doanChu('<template><p>Xóa {{ n }} dòng</p></template>')).toEqual(['Xóa X dòng'])
   })
 })
+
+describe('câu ghép từ biểu thức không dài quá 100 ký tự', () => {
+  // UX-10 (29/11/2026): ca độ dài ở trên chỉ quét chữ tĩnh; ca này quét chuỗi mẫu `…${x}…` và chuỗi nối bằng `+` trong script và trong biểu
+  // thức của template, đếm phần chữ cố định (mọi nhánh của biểu thức; &quot; tính một ký tự). Độ dài thật còn cộng dữ liệu nên câu cố định
+  // phải ngắn hơn nhiều giới hạn; giải thích dài sang trang Hỏi đáp.
+  const GIOI_HAN = 100
+  /** Câu ghép dài được giữ: khóa = tệp, giá trị = [mở đầu câu, lý do]. Thêm chỗ mới phải kèm lý do. */
+  const GIU_GHEP: Record<string, [string, string][]> = {
+    'components/ra_soat_ocr/bao-cao-tt.ts': [
+      ['`${so(t.sua_sau_ban_giao)} hồ sơ đã bàn giao', 'cùng chữ với form Bước 5 trên máy (scripts/5_export_ocr_report.py, rust/crates/buoc_5, docs) — đổi phải đổi cả bốn nơi'],
+      ['`Còn ${so(n)} dòng chưa kiểm', 'cùng chữ với form Bước 5 trên máy (scripts/5_export_ocr_report.py, rust/crates/buoc_5, docs) — đổi phải đổi cả bốn nơi'],
+    ],
+  }
+
+  /** Độ dài chữ cố định của chuỗi bắt đầu ở q[i] (nháy đơn / kép / mẫu, kể cả chuỗi lồng trong ${…}) → [độ dài, vị trí sau, có nội suy]. */
+  function doc(q: string, i: number): [number, number, boolean] {
+    const c = q[i]!
+    let j = i + 1, n = 0, noiSuy = false
+    while (j < q.length) {
+      const ch = q[j]!
+      if (ch === '\\') { j += 2; n++; continue }
+      if (ch === c) return [n, j + 1, noiSuy]
+      if (c === '`' && ch === '$' && q[j + 1] === '{') {
+        noiSuy = true; j += 2
+        let sau = 1
+        while (j < q.length && sau) {
+          const k = q[j]!
+          if (k === "'" || k === '"' || k === '`') { const [a, b] = doc(q, j); n += a; j = b; continue }
+          if (k === '{') sau++
+          else if (k === '}') sau--
+          j++
+        }
+        continue
+      }
+      if (ch === '\n' && c !== '`') return [n, j, noiSuy]
+      if (ch === '&' && q.startsWith('&quot;', j)) { n++; j += 6; continue }
+      n++; j++
+    }
+    return [n, j, noiSuy]
+  }
+  const NOI = /^\s*\+\s*(?:[\w$.?!\[\]]+(?:\([^()]*\))?(?:\.[\w$]+(?:\([^()]*\))?)*\s*\+\s*)?(?=['"`])/
+
+  /** Mọi câu ghép (chuỗi mẫu có ${…} hay chuỗi nối bằng +) trong một đoạn mã: [chữ cố định, mở đầu câu]. */
+  function cauGhep(ma: string): [number, string][] {
+    const q = ma.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/(?<!:)\/\/[^\n]*/g, m => ' '.repeat(m.length))
+    const ra: [number, string][] = []
+    for (let i = 0; i < q.length;) {
+      if (!"'\"`".includes(q[i]!)) { i++; continue }
+      const tu = i
+      let [n, j, ghep] = doc(q, i)
+      for (let m = NOI.exec(q.slice(j)); m; m = NOI.exec(q.slice(j))) {
+        if (/[\w$]/.test(m[0].replace(/^\s*\+\s*/, ''))) ghep = true                       // nối với biến / biểu thức; nối chuỗi tĩnh với chuỗi tĩnh thì không
+        const [a, b] = doc(q, j + m[0].length)
+        n += a; j = b
+      }
+      if (ghep && /[à-ỹ]/i.test(q.slice(tu, j)) && q[tu + 1] !== '<') ra.push([n, q.slice(tu, tu + 50).replace(/\s+/g, ' ')])
+      i = Math.max(j, tu + 1)
+    }
+    return ra
+  }
+
+  /** Câu ghép dài của một tệp .vue (script + biểu thức trong template) hay .ts. */
+  function dai(ten: string, nguon: string): string[] {
+    const doan: string[] = []
+    if (ten.endsWith('.vue')) {
+      for (const m of nguon.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) doan.push(m[1]!)
+      const t = /<template>([\s\S]*)<\/template>/.exec(nguon)?.[1]?.replace(/<!--[\s\S]*?-->/g, '') ?? ''
+      for (const m of t.matchAll(/\s:[\w-]+="([^"]*)"|\{\{([\s\S]*?)\}\}/g)) doan.push(m[1] ?? m[2] ?? '')
+    } else doan.push(nguon)
+    const giu = (GIU_GHEP[ten] ?? []).map(([dau]) => dau.slice(0, 50))
+    return doan.flatMap(d => cauGhep(d)).filter(([n, dau]) => n > GIOI_HAN && !giu.some(g => dau.startsWith(g))).map(([n, dau]) => `${ten} (${n}): ${dau}…`)
+  }
+
+  it('không câu ghép nào có chữ cố định dài hơn 100 ký tự (trừ danh sách giữ riêng)', () => {
+    const vi_pham = tep(GOC, /\.(vue|ts)$/).flatMap(d => dai(tuongDoi(d), readFileSync(d, 'utf8')))
+    expect(vi_pham).toEqual([])
+  })
+
+  it('mỗi chỗ giữ riêng đều có lý do và câu đó còn dài thật', () => {
+    for (const [ten, ds] of Object.entries(GIU_GHEP)) {
+      const ma = readFileSync(join(GOC, ten), 'utf8')
+      for (const [dau, lyDo] of ds) {
+        expect(lyDo.length, dau).toBeGreaterThan(10)
+        expect(cauGhep(ma).some(([n, d]) => n > GIOI_HAN && d.startsWith(dau.slice(0, 50))), `${ten}: ${dau} không còn dài — bỏ khỏi danh sách`).toBe(true)
+      }
+    }
+  })
+
+  it('bộ dò thấy câu mẫu / câu nối dài; bỏ qua câu ngắn, chuỗi không có chữ Việt, chuỗi tĩnh và chú thích', () => {
+    const dai1 = 'một câu khá dài '.repeat(7)
+    expect(cauGhep('const a = `' + dai1 + '${x}`').map(([n]) => n > GIOI_HAN)).toEqual([true])
+    expect(cauGhep("const a = '" + dai1 + "' + x + ' tiếp'").map(([n]) => n > GIOI_HAN)).toEqual([true])
+    expect(cauGhep('const a = c ? `ngắn ${x}` : `' + dai1 + '`').map(([n]) => n > GIOI_HAN)).toEqual([false])   // nhánh dài là chuỗi tĩnh: ca độ dài ở trên lo
+    expect(cauGhep('const a = `Đã xóa ${n} dòng`').map(([n]) => n)).toEqual([12])
+    expect(cauGhep('const a = `' + 'abc '.repeat(40) + '${x}`')).toEqual([])                                 // không có chữ Việt (selector, CSS…)
+    expect(cauGhep("const a = '" + dai1 + "'")).toEqual([])
+    expect(cauGhep('// `' + dai1 + '${x}` trong chú thích')).toEqual([])
+  })
+})
