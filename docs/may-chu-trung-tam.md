@@ -160,6 +160,7 @@ trung_tam/
   lich_bao_cao_ngay.py  23:00 giờ Việt Nam tự ▶ Cập nhật hôm nay của mọi địa bàn đã khai thôn (luồng nền của `python -m trung_tam`) — mục 5t
   lich_nen.py        python -m trung_tam.lich_nen bao-cao-ngay | so-theo-doi-sheet | phan-loai-sheet — một lượt của ba luồng nền trên cho timer systemd (vỏ trien_khai/banin-lich-nen; BANIN_LICH_RUST=1 → Báo cáo ngày cả lượt bằng banin-may-chu lich-nen, nó gọi lại --dia-ban / --sheet cho phần nhường); timer đã bật thì luồng trong API thôi (da_bat_timer) — mục 11
   han_luu.py         python -m trung_tam.han_luu [--thu] — tự dọn theo hạn lưu mỗi đêm (timer banin-han-luu, TRUNG_TAM_HAN_LUU mặc định tat): ảnh Tiếp nhận 30 ngày, tn_lich_su 90 ngày, nhat_ky 24 tháng; không đụng Drive (BM-13) — quan-tri-may-chu.md mục 3
+  xoa_ho_so.py       Xóa theo hồ sơ (ẩn danh, bỏ ảnh / PDF trên máy chủ) và xóa ảnh hồ sơ đã bàn giao quá 12 tháng — lệnh quản trị viên, không đụng Drive (BM-13; tuyến routers/quan_tri_xoa.py) — quan-tri-may-chu.md mục 3
   viec.py            hàng đợi việc có hạn thuê: tao, nhan (SKIP LOCKED), gia_han, xong, bao_loi, huy — mục 5e
   viec_ton.py        việc tồn + trạng thái máy thợ cho thanh bên (chỉ đếm): máy thợ còn sống, việc chờ / đang làm, hồ sơ tiếp nhận tồn, dòng chưa kiểm, báo cáo chờ bàn giao — mục 5e
   kiem_trung.py      kiểm trùng xuyên trang: mã GCN / tờ–thửa / số CCCD (khớp đủ) → nơi đã có ở Tiếp nhận, Nhập đơn, Rà soát, Sổ theo dõi, Đã làm; hỏi CCCD ghi nhật ký — mục 5u
@@ -186,7 +187,7 @@ trung_tam/
   so_sach.py         hai sổ của địa bàn: danh sách đã làm (nhap_da_lam, doc_da_lam), sổ bàn giao (danh_dau, bo_danh_dau, nhap_so) — mục 5f
   quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so … / nhap-da-lam … / nhap-ban-giao … / nhap-so-theo-doi …
   trang_dau.html     HTML trang đầu `/` (không JavaScript) — mục 5k
-  routers/           mỗi file một nhóm tuyến: trang_dau.py (`/`, mục 5k), web.py (bản web `/lam-viec/`, mục 5p), hoi_dap.py (trang Hỏi đáp của bản web, mục 5r), quan_tri_ban_do.py (mục Bộ bản đồ của trang Quản trị trên bản web, mục 5n), quan_tri_dia_ban.py (các mục địa bàn của trang Quản trị trên bản web, mục 5s), tien_do.py (số liệu trang Tiến độ của bản web, mục 5t), tien_do_bao_cao_ngay.py (tab Báo cáo ngày của trang Tiến độ trên bản web, mục 5t), suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py, ra_soat_chia_gop.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tiep_nhan.py + don_dkdd.py + don_mo.py + nhap_don.py (mục 5q) + tripod.py (mục 5m), tho.py (mục 5n), tim.py (tìm toàn cục, mục 5u), kiem_trung.py (kiểm trùng xuyên trang, mục 5u), so_do.py (số đo + truy vấn chậm cho quản trị viên, mục 11a), su_kien.py (SSE + nhật ký)
+  routers/           mỗi file một nhóm tuyến: trang_dau.py (`/`, mục 5k), web.py (bản web `/lam-viec/`, mục 5p), hoi_dap.py (trang Hỏi đáp của bản web, mục 5r), quan_tri_ban_do.py (mục Bộ bản đồ của trang Quản trị trên bản web, mục 5n), quan_tri_dia_ban.py (các mục địa bàn của trang Quản trị trên bản web, mục 5s), tien_do.py (số liệu trang Tiến độ của bản web, mục 5t), tien_do_bao_cao_ngay.py (tab Báo cáo ngày của trang Tiến độ trên bản web, mục 5t), suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, quan_tri_xoa.py (mục Hạn lưu của trang Quản trị: xóa theo hồ sơ, xóa ảnh đã bàn giao — quan-tri-may-chu.md mục 3), dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py, ra_soat_chia_gop.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tiep_nhan.py + don_dkdd.py + don_mo.py + nhap_don.py (mục 5q) + tripod.py (mục 5m), tho.py (mục 5n), tim.py (tìm toàn cục, mục 5u), kiem_trung.py (kiểm trùng xuyên trang, mục 5u), so_do.py (số đo + truy vấn chậm cho quản trị viên, mục 11a), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -1510,11 +1511,11 @@ Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nh
 
 | Nhóm | Số tuyến |
 |---|---:|
-| Máy chủ Python (`trung_tam/routers/`) | 282 |
+| Máy chủ Python (`trung_tam/routers/`) | 284 |
 | Cửa Rust — tuyến đọc (`tuyen::BANG`) | 70 |
 | Cửa Rust — tuyến ghi (`tuyen_ghi::BANG`) | 133 |
 | Cửa Rust — tuyến tệp (`tep::BANG`) | 20 |
-| Tuyến Python chưa có bản Rust | 59 |
+| Tuyến Python chưa có bản Rust | 61 |
 
 **Tuyến GET đã chuyển** — **70 tuyến đọc** (`GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`) và **20 tuyến tệp** (bảng `BANG` ở `src/tep/mod.rs` — hai dòng cuối bảng):
 

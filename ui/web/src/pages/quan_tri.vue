@@ -10,7 +10,7 @@
 // /quan_tri/:muc? cho chính file này; url cũ ?muc=<mục> chuyển sang ở main.ts, mục lạ về /quan_tri. Mọi mục đọc / ghi máy chủ trung tâm:
 //   Tổng quan · Tỉnh / thành phố · Xã / phường · Thôn / TDP (16/11/2026, nguồn components/quan_tri_dia_ban/nguon.ts) · Bộ bản đồ (bộ /
 //   .dgn trên máy chủ, đọc ở máy thợ — chỗ đọc DGN duy nhất, trang Bản đồ chỉ xem / quy chủ; components/quan_tri_ban_do/MucBoBanDo.vue) ·
-//   Tờ bản đồ · Người dùng · Thiết bị · Nhật ký. Mục Địa chỉ máy chủ và Đóng gói gỡ cùng giao diện cục bộ 8501 (24/11/2026).
+//   Tờ bản đồ · Người dùng · Thiết bị · Nhật ký · Hạn lưu (BM-13, 29/11/2026: xóa theo hồ sơ, ảnh đã bàn giao quá 12 tháng). Mục Địa chỉ máy chủ và Đóng gói gỡ cùng giao diện cục bộ 8501 (24/11/2026).
 // Các bảng đều là UTable chỉ đọc, sửa qua cột thao tác mở hộp (người dùng: "sử dụng component table với các cột action"); không có
 // nút Chọn trong bảng — đổi địa bàn / thôn đang làm ở ô Địa bàn làm việc trên hàng đầu (ChonDiaBanWeb). Mục Tỉnh thêm tỉnh, mục Xã thêm xã
 // (chọn tỉnh; nút Cất của dòng xã — cất mềm trên máy chủ, 18/11/2026), mục Thôn làm trên MỌI xã (13/11/2026: trang quản trị chung cho mọi
@@ -37,6 +37,7 @@ import { duongMuc, MUC, mucTu, type DiaBan, type MaMuc, type TinhTq } from '../c
 import KhungDiaBanTt from '../components/may_tho/KhungDiaBanTt.vue'
 import MucBoBanDo from '../components/quan_tri_ban_do/MucBoBanDo.vue'
 import MucNguoiDung from '../components/quan_tri_trung_tam/MucNguoiDung.vue'
+import MucHanLuu from '../components/quan_tri_trung_tam/MucHanLuu.vue'
 import MucNhatKy from '../components/quan_tri_trung_tam/MucNhatKy.vue'
 import MucThietBi from '../components/quan_tri_trung_tam/MucThietBi.vue'
 import { qt } from '../components/quan_tri_dia_ban/nguon'
@@ -73,7 +74,7 @@ const thamSo = computed(() => (route.params as { muc?: string }).muc)
 const muc = computed(() => mucTu(thamSo.value))
 // /quan_tri/<mục lạ> → /quan_tri
 watch(thamSo, () => { if (route.path !== duongMuc(muc.value)) void router.replace(duongMuc(muc.value)) }, { immediate: true })
-const theoDiaBan = computed(() => muc.value === 'to' || muc.value === 'bo_ban_do')     // mục sửa địa bàn ĐANG LÀM
+const theoDiaBan = computed(() => muc.value === 'to' || muc.value === 'bo_ban_do' || muc.value === 'tt_han_luu')     // mục sửa địa bàn ĐANG LÀM
 const daMo = reactive(new Set<MaMuc>())
 watch(muc, m => { daMo.add(m) }, { immediate: true })
 
@@ -161,6 +162,12 @@ function them() {
     <MucNguoiDung v-if="daMo.has('tt_nguoi_dung')" v-show="muc === 'tt_nguoi_dung'" />
     <MucThietBi v-if="daMo.has('tt_thiet_bi')" v-show="muc === 'tt_thiet_bi'" />
     <MucNhatKy v-if="daMo.has('tt_nhat_ky')" v-show="muc === 'tt_nhat_ky'" />
+    <!-- Hạn lưu (BM-13): xóa theo hồ sơ / ảnh đã bàn giao quá 12 tháng của địa bàn đang làm -->
+    <div v-if="nc?.dia_ban && daMo.has('tt_han_luu')" v-show="muc === 'tt_han_luu'" :key="`han_luu:${nc.dia_ban}`">
+      <KhungDiaBanTt v-slot="{ diaBanId }">
+        <MucHanLuu :dia-ban-id="diaBanId" />
+      </KhungDiaBanTt>
+    </div>
 
     <HopThemDiaBan v-model:open="moThem" :tinh-san="tinhSan" :ds-tinh="dsTinh" />
   </div>
