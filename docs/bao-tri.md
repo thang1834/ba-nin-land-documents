@@ -371,6 +371,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Tài liệu: bảng việc chung docs/bang-viec.md — một danh sách đánh dấu cho kế hoạch cải thiện + lộ trình Rust; chốt KT-1 chuyển cửa Rust từng tuyến khi so ổn, PC-2 khóa mã hóa ở máy chủ, BM-3 tài khoản Windows riêng cho máy chạy CI (#893) |
 | 29/11/2026 | Kiểm: so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (móc Ca.giua), bỏ lọc tệp trùng phút của #890 để 'cây: thừa' báo đúng (#894) |
 | 29/11/2026 | UX-6: dưới 860 px thanh bên thành ngăn trượt (nút ☰); Tiến độ, Sổ theo dõi, Bản đồ dùng được trên máy tính bảng / điện thoại (#896) |
+| 29/11/2026 | CN-11: Lịch sử thao tác + Hoàn tác ở trang Tiếp nhận — trigger CSDL ghi tn_lich_su (hàng trước / sau của trang, hồ sơ) nên cả Python lẫn cửa Rust đều có; hoàn tác theo ngăn xếp, không hoàn tác hồ sơ đã chuyển / Thu hồi / Chuyển; trang điện thoại gửi lại sau hoàn tác không hiện lại (#903) |
 
 ---
 
