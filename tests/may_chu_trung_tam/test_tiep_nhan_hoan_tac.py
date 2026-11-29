@@ -2,7 +2,7 @@
 đúng trạng thái trước đó (trang, xoay, góc, mã, thôn, đổi loại, xóa / thay trang, Hủy), lịch sử gộp theo lượt, không hoàn tác hồ sơ đã
 chuyển / Thu hồi / tạo hồ sơ, có thao tác mới hơn, hồ sơ đổi tiếp sau đó, ảnh trang đã mất, hoàn tác lần Hủy chỉ người gửi. Dữ liệu giả."""
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 from tests.may_chu_trung_tam.test_tiep_nhan import _du, _jpeg, _tao, _trang, dia_ban, kho, nv  # noqa: F401 (fixture)
 from trung_tam import mo_hinh as M
@@ -140,3 +140,35 @@ def test_dien_thoai_gui_lai_cung_op_sau_hoan_tac_khong_them_lai(may_khach, nv, d
     assert r.status_code == 200 and r.json()['da_co'] is True and r.json()['trang']['id'] == t['id']
     assert _hs(may_khach, nv, hs['id'])['trang'] == []
     assert _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0002').json()['da_co'] is False      # op mới vẫn nhận
+
+
+def test_xep_lai_trang_mot_dong_lich_su_moi_trang_doi(may_khach, nv, dia_ban, phien):
+    """Dời / đổi loại / đổi nhóm / xóa trang: mỗi trang thật sự đổi đúng một dòng tn_lich_su, không bước stt âm tạm, không chép phien_ban /
+    sua_luc / bia_rev (như cửa Rust — test_cua_rust_tiep_nhan so từng dòng; main đỏ sau #903)."""
+    from trung_tam import mo_hinh as MM
+    hs = _tao(may_khach, nv, dia_ban.id)
+    duong = f'/api/v1/tiep-nhan/{hs["id"]}'
+    g = [_trang(may_khach, nv, hs['id'], 'GCN', op=f'op-g-{i:04d}', anh=_jpeg((200, 200, 190 + i))).json()['trang'] for i in range(3)]
+    L = MM.TnLichSu
+
+    def moi(truoc):
+        return phien.execute(select(L).where(L.ho_so_id == hs['id'], L.id > truoc).order_by(L.id)).scalars().all()
+
+    def cuoi():
+        phien.commit()
+        return phien.execute(select(func.max(L.id)).where(L.ho_so_id == hs['id'])).scalar() or 0
+
+    m = cuoi()
+    assert may_khach.post(f'{duong}/trang/{g[2]["id"]}/sua', headers=nv, json={'viec': 'len'}).status_code == 200
+    ds = moi(m)
+    assert [(x.bang, x.ban_ghi_id, x.truoc['stt'], x.sau['stt']) for x in ds if x.bang == 'tn_trang'] == [
+        ('tn_trang', g[1]['id'], 2, 3), ('tn_trang', g[2]['id'], 3, 2)]          # theo thứ tự (loại, stt) như cửa Rust
+    m = cuoi()
+    assert may_khach.post(f'{duong}/doi-nhom', headers=nv, json={}).status_code == 200
+    assert sorted(x.ban_ghi_id for x in moi(m) if x.bang == 'tn_trang') == sorted(t['id'] for t in g)
+    m = cuoi()
+    assert may_khach.delete(f'{duong}/trang/{g[0]["id"]}', headers=nv).status_code == 200
+    assert [(x.viec, x.ban_ghi_id) for x in moi(m) if x.bang == 'tn_trang'] == [('xoa', g[0]['id']), ('sua', g[2]['id']), ('sua', g[1]['id'])]
+    tat_ca = phien.execute(select(L).where(L.ho_so_id == hs['id'])).scalars().all()
+    assert all((x.sau or {}).get('stt', 1) > 0 for x in tat_ca)
+    assert not any(k in (x.truoc or {}) or k in (x.sau or {}) for x in tat_ca for k in ('phien_ban', 'sua_luc', 'bia_rev', 'ma_goi_y'))
