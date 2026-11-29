@@ -51,7 +51,7 @@ Hai chỗ đổi hành vi cần biết:
 
 `reka-ui` giữ 2.11.0 (cùng lớp nguyên thủy — rủi ro thấp). Đổi đáng để ý: `@nuxt/fonts` ^0.14.0 → **^1.2.0** (bản chính mới; plugin Vite của Nuxt UI ép `fonts: false` nên không chạy trong SPA — [00-cong-nghe.md](00-cong-nghe.md) mục phông — kiểm lại sau khi nâng), `@nuxt/icon` → ^2.6.3, `motion-v` → ^2.13.0, `@tanstack/vue-virtual` → ^3.13.52, `tailwind-variants` ghim cứng 3.2.2. Các gói kéo theo đều đã phát hành trước 23/11/2026, qua 7 ngày cùng lúc với 4.13.1.
 
-Cấu hình ESLint của 4.13 (bắt lớp Tailwind lệch chủ đề, như `text-gray-500` thay vì `text-muted`) cần thêm ESLint + `eslint-plugin-better-tailwindcss` — dự án chưa có ESLint. **Không làm trong đợt này**; ghi lại làm phương án cho UX-10 (14 mã xám viết cứng) nếu người dùng muốn.
+Cấu hình ESLint của 4.13 (bắt lớp Tailwind lệch chủ đề, như `text-gray-500` thay vì `text-muted`) cần thêm ESLint + `eslint-plugin-better-tailwindcss` — **đã thêm** 29/11/2026 sau khi người dùng chốt có (câu hỏi 5): `npm run lint`, nằm trong `npm run check` ([quy-uoc.md](quy-uoc.md) mục 2.1).
 
 ## 2. Thời điểm và cách nâng
 
@@ -165,7 +165,7 @@ Mỗi PR một nhóm file **không giao nhau** để nhiều tác nhân làm son
 2. Lớp phủ ký toàn màn hình (K1): đổi sang `UModal` (phải thử lại kỹ trên điện thoại) hay giữ ngoại lệ?
 3. Cho thử thay ô chọn gõ được `OChon` bằng `UInputMenu` (T2) không? Hành vi gõ hiện tại (tô sẵn mục khớp đầu, Tab nhận chữ ngoài danh sách) phải giữ nguyên.
 4. Danh sách đơn / hồ sơ ở Nhập đơn và Tiếp nhận: giữ như cũ hay thử `UListbox` (T4)?
-5. Có muốn thêm ESLint (cấu hình của Nuxt UI 4.13) để tự bắt màu / lớp Tailwind viết cứng (UX-10) không?
+5. Có muốn thêm ESLint (cấu hình của Nuxt UI 4.13) để tự bắt màu / lớp Tailwind viết cứng (UX-10) không? — **Có** (28/11/2026), đã làm 29/11/2026.
 
 ## 7. Số đo bảng lớn sau khi nâng 4.13.1 (PC-10, 29/11/2026)
 
