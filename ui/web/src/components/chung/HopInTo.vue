@@ -58,7 +58,7 @@ async function bamIn() {
         <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
         <div class="flex items-center justify-end gap-3">
           <span v-if="tienDo" class="text-sm text-[var(--gtdd-chu-phu)]">{{ tienDo }}</span>
-          <UButton label="Đóng" color="neutral" variant="ghost" :disabled="dang" @click="mo = false" />
+          <UButton label="Hủy" color="neutral" variant="ghost" :disabled="dang" @click="mo = false" />
           <UButton label="In" :loading="dang" @click="bamIn" />
         </div>
       </div>

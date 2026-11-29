@@ -93,7 +93,7 @@ const kpLuot = (l: LuotLs) => !!props.khoiPhuc && duocSua.value && !!pv.value?.n
 
 async function hoi(cau: string, nhan: string, tieuDe: string): Promise<boolean> {
   const hop = overlay.create(HopHoiRoiTrang, { destroyOnClose: true })
-  return (await hop.open({ cau, tieuDe, nhanRoi: nhan, nhanO: 'Thôi', mau: 'primary' })) === true
+  return (await hop.open({ cau, tieuDe, nhanRoi: nhan, nhanO: 'Hủy', mau: 'primary' })) === true
 }
 const lam = useHanhDong(async (viec: () => Promise<string>) => {
   thongBao(await viec(), 'success')

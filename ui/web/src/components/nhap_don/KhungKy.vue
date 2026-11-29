@@ -76,7 +76,7 @@ function dung() {
         <UButton label="Hoàn tác" color="neutral" variant="ghost" :disabled="!co || dang" @click="hoanTac" />
         <UButton label="Xóa hết" color="neutral" variant="ghost" :disabled="!co || dang" @click="xoa" />
         <span class="flex-1" />
-        <UButton label="Thôi" color="neutral" variant="outline" @click="mo = false" />
+        <UButton label="Hủy" color="neutral" variant="outline" @click="mo = false" />
         <UButton label="Dùng chữ ký" color="primary" :disabled="!co" :loading="dang" @click="dung" />
       </div>
     </template>
