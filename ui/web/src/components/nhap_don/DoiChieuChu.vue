@@ -74,7 +74,7 @@ function dungMot(d: DongLech) {
   hoiDung([d.id], `Thửa ${d.to}/${d.thua}: Thông tin chủ "${d.chu_hien}" → "${d.ten_don}"?`)
 }
 function giuMot(d: DongLech) {
-  hoiGiu([d.id], `Thửa ${d.to}/${d.thua}: giữ "${d.chu_hien}", không dùng "${d.ten_don}" — dòng không hiện lại tới khi một trong hai tên đổi.`)
+  hoiGiu([d.id], `Thửa ${d.to}/${d.thua}: giữ "${d.chu_hien}", không dùng "${d.ten_don}" — dòng chỉ hiện lại khi một trong hai tên đổi.`)
 }
 const ghi = useHanhDong(async () => {
   const h = hoi.value
