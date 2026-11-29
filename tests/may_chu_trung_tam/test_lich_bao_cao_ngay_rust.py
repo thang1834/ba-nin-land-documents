@@ -284,7 +284,7 @@ def test_luong_gio_gia_chi_23_gio_khong_chay_bu(monkeypatch):
 
     monkeypatch.setattr(LBC, 'datetime', Dong)
     monkeypatch.setattr(LBC, 'time', Ngu)
-    monkeypatch.setattr(LBC, 'chay_mot_luot', lambda app: chay.append(gio[0]))
+    monkeypatch.setattr(LBC, 'chay_luot', lambda app: chay.append(gio[0]))
     with pytest.raises(StopIteration):
         LBC._vong(App)
     assert chay == [datetime(2026, 11, 21, 23, 0, tzinfo=SS.GIO_VN), datetime(2026, 11, 23, 23, 0, tzinfo=SS.GIO_VN)]   # 22/11: không giữ khóa

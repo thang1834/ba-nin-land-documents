@@ -11,7 +11,7 @@ Một trang để mở **khi đang có sự cố**. Mỗi kịch bản: Dấu hi
 | Thấy gì | Mục |
 |---|---|
 | Healthchecks báo quá hạn; web / app không mở; ntfy `dịch vụ banin-api không chạy`, `API trong máy không trả lời (…)`, `https://<tên miền> không trả lời (…)` | [1](#1-máy-chủ-chết--không-vào-được) |
-| ntfy `PostgreSQL không nhận kết nối`, `API trả lời nhưng báo không ổn (CSDL?)`, `Bá Nin: thử khôi phục KHÔNG đạt`; mất dòng, lỡ xóa nhầm | [2](#2-csdl-hỏng--mất-dữ-liệu--lỡ-xóa-nhầm) |
+| ntfy `PostgreSQL không nhận kết nối`, `API trả lời nhưng báo không ổn (CSDL?)`, `Bá Nin: thử khôi phục KHÔNG đạt`, `Bá Nin: thử khôi phục HỎNG`; mất dòng, lỡ xóa nhầm | [2](#2-csdl-hỏng--mất-dữ-liệu--lỡ-xóa-nhầm) |
 | ntfy `Bá Nin: token Google Drive sắp hết hạn`, `máy chủ hết quyền vào Google Drive (…)`, `Bá Nin: sao lưu HỎNG`, `N tệp kho chưa lên Drive quá 1 giờ …`; hồ sơ cũ không mở được ảnh | [3](#3-token-drive-chết--hết-hạn-7-ngày) |
 | ntfy `đĩa đã dùng N%` (từ 95 % kèm `— SẮP ĐẦY`); xuất báo cáo báo `Máy chủ không đủ chỗ trống để xuất kèm hồ sơ GCN/GT …` | [4](#4-đĩa-đầy) |
 | Mất máy / điện thoại, đăng nhập hỏng dồn dập, lượt tải lạ, nghi lộ khóa thợ / token Drive / khóa SSH | [5](#5-lộ-phiên--mất-thiết-bị--nghi-tài-khoản-bị-dùng-trái-phép) |
@@ -33,9 +33,10 @@ Chỉ ghi **vị trí**; giá trị (khóa, token, địa chỉ Gmail, tên ch�
 | Khóa ký bản cập nhật app | `.secrets/cap_nhat_app.key` | 6 |
 | App ntfy đã đăng ký chủ đề | Tên chủ đề = phần sau `https://ntfy.sh/` của dòng `NTFY_URL` trong `/etc/banin/van_hanh.env` trên máy chủ; thử bằng `sudo banin-van-hanh bao-thu` | nhận báo |
 | Healthchecks | Đường ping ở dòng `HC_URL` cùng file; check *Period 5 phút, Grace 10 phút* ([mục 4](quan-tri-may-chu.md#4-theo-dõi-và-báo)) | 1 |
+| Khóa mã hóa bản sao lưu | Bản sao của `/etc/banin/sao_luu_khoa` ở `.secrets/sao_luu_khoa` (+ một bản ngoài máy) và dấu vân tay đã ghi — **mất khóa là mất mọi bản sao lưu đã mã hóa** ([quan-tri-may-chu.md](quan-tri-may-chu.md) mục 3, đoạn *Khóa mã hóa bản sao lưu*) | 1 |
 | Khóa thợ | Windows Credential Manager của máy thợ, mục `khoa tho <địa chỉ>.BaNin` | 5, 8 |
 
-- `/etc/banin/van_hanh.env` và `/etc/banin/sao_luu_drive.json` **không nằm trong bản sao lưu**: máy dựng lại có chủ đề ntfy mới và phải được cấp lại token Drive.
+- `/etc/banin/van_hanh.env`, `/etc/banin/sao_luu_drive.json` và tệp khóa `/etc/banin/sao_luu_khoa` **không nằm trong bản sao lưu**: máy dựng lại có chủ đề ntfy mới, phải được cấp lại token Drive và chép lại bản sao khóa. Bản dump (`banin-….dump.enc`) và gói cấu hình (`he_thong-….tar.gz.enc`) từ 29/11/2026 đều mã hóa bằng khóa đó.
 - Bản sao của `.secrets/` (khóa SSH, khóa ký, khóa API nhà cung cấp) ở một nơi ngoài máy quản trị: **chưa có quy trình — cần bổ sung**. Hỏng ổ máy quản trị lúc này là mất cả khóa SSH lẫn khóa ký.
 
 ## 1. Máy chủ chết / không vào được
@@ -54,12 +55,12 @@ Chỉ ghi **vị trí**; giá trị (khóa, token, địa chỉ Gmail, tên ch�
 - **D. Máy mất hẳn — dựng máy mới, khôi phục từ Drive.** Mất tối đa phần làm trong giờ gần nhất và tệp chưa kịp lên Drive (vài phút).
   1. Ở máy quản trị, dựng máy theo [may-chu-trung-tam.md mục 9](may-chu-trung-tam.md#9-máy-chủ-thật-dựng-và-cập-nhật) đoạn *Dựng một máy mới* (Ubuntu 24.04, mở cổng 80 / 443 ở tường lửa nhà cung cấp, trỏ tên miền về IP mới): `python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> --cai-dat <tên miền>[,<tên khác>…]` — từ `main` mới nhất, đủ mọi tên miền đang dùng.
   2. Trên máy mới: `sudo systemctl stop banin-sao-luu.timer`. Không dừng thì lượt sao lưu mỗi giờ của máy mới đưa bản CSDL **còn trống** lên Drive ngay khi có token, và bản đó thành "bản mới nhất".
-  3. Ở máy quản trị: cấp token Drive cho máy mới (mục 3, bước 1).
-  4. `sudo banin-van-hanh khoi-phuc --liet-ke` — chọn file `banin-<ngày>_<giờ>.dump` cuối cùng của **máy cũ** (trước giờ nó chết, cỡ vài chục MB).
+  3. Ở máy quản trị: cấp token Drive cho máy mới (mục 3, bước 1), rồi **chép bản sao khóa** lên máy mới — ghi đè khóa mới mà bước 1 vừa sinh (cửa sổ **cmd**, thư mục dự án): `type .secrets\sao_luu_khoa | ssh -i .secrets\oracle_vps ubuntu@<IP> "sudo install -m 600 -o root -g root /dev/stdin /etc/banin/sao_luu_khoa"`; trên máy mới `sudo banin-van-hanh khoa van-tay` phải ra đúng dấu vân tay đã ghi, rồi ghi lại dòng `SAO_LUU_VAN_TAY=<dấu vân tay>` vào `/etc/banin/van_hanh.env` của máy mới. Thiếu bước này thì bước 7 dừng `… mã hóa bằng khóa dấu vân tay …, khóa của máy này là …`.
+  4. `sudo banin-van-hanh khoi-phuc --liet-ke` — chọn file `banin-<ngày>_<giờ>.dump.enc` (bản trước 29/11/2026: `.dump`) cuối cùng của **máy cũ** (trước giờ nó chết, cỡ vài chục MB).
   5. `sudo systemctl stop banin-api banin-tho`
   6. **PHÁ HỦY:** `sudo -u postgres dropdb banin` — chỉ chạy trên **máy mới**, khi `banin` là CSDL trống vừa dựng ở bước 1.
   7. `sudo banin-van-hanh khoi-phuc --csdl banin --ban <file đã chọn>` — in `Đã khôi phục <file> vào CSDL banin: N dòng`.
-  8. Tải gói `he_thong-<ngày>_<giờ>.tar.gz` cùng giờ ở Drive (Gmail kho → thư mục hệ thống → `csdl`); chép các dòng máy mới thiếu vào `/etc/banin/trung_tam.env` (`TRUNG_TAM_KHO_DRIVE_TOKEN`, `TRUNG_TAM_BAN_APP`, `TRUNG_TAM_NGUON_GOC`, `TRUNG_TAM_BAN_TOI_THIEU`…) và thư mục `/var/lib/banin/ban_app`; rồi `sudo bash /opt/banin/app/trung_tam/trien_khai/cai_van_hanh.sh` (bật lại mọi lịch).
+  8. Tải gói `he_thong-<ngày>_<giờ>.tar.gz.enc` cùng giờ ở Drive (Gmail kho → thư mục hệ thống → `csdl`), chép lên máy mới (vd `scp` vào `/tmp/`) rồi giải mã: `sudo banin-van-hanh khoa giai-ma /tmp/he_thong-<ngày>_<giờ>.tar.gz.enc /root/he_thong.tar.gz` (gói trước 29/11/2026 là `.tar.gz` thô, mở thẳng); mở bằng `sudo tar -xzf /root/he_thong.tar.gz -C /root/he_thong` (tạo thư mục trước), chép các dòng máy mới thiếu vào `/etc/banin/trung_tam.env` (`TRUNG_TAM_KHO_DRIVE_TOKEN`, `TRUNG_TAM_BAN_APP`, `TRUNG_TAM_NGUON_GOC`, `TRUNG_TAM_BAN_TOI_THIEU`…) và thư mục `/var/lib/banin/ban_app`; rồi `sudo bash /opt/banin/app/trung_tam/trien_khai/cai_van_hanh.sh` (bật lại mọi lịch); xong xóa `/root/he_thong*` và tệp `.enc` đã chép lên.
   9. Kho tệp, khi Drive giữ bản gốc (đang bật): `sudo -u banin bash -c 'set -a; . /etc/banin/trung_tam.env; cd /opt/banin/app && /opt/banin/venv/bin/python -m trung_tam.kho_drive danh-dau-lai'` — tệp tải về dần khi có người mở. Không bật: `sudo banin-van-hanh khoi-phuc --kho-tep /var/lib/banin/kho_tep` rồi `sudo chown -R banin:banin /var/lib/banin/kho_tep`.
   10. `sudo systemctl start banin-api banin-tho`
   11. Máy mới có chủ đề ntfy **mới**: đăng ký lại trong app ntfy, chép `HC_URL` cũ vào `/etc/banin/van_hanh.env`, `sudo banin-van-hanh bao-thu`.
@@ -72,7 +73,7 @@ Chỉ ghi **vị trí**; giá trị (khóa, token, địa chỉ Gmail, tên ch�
 
 ## 2. CSDL hỏng / mất dữ liệu / lỡ xóa nhầm
 
-**Dấu hiệu.** ntfy `PostgreSQL không nhận kết nối`, `API trả lời nhưng báo không ổn (CSDL?)`, `Bá Nin: thử khôi phục KHÔNG đạt`; người dùng báo mất dòng, bảng trống.
+**Dấu hiệu.** ntfy `PostgreSQL không nhận kết nối`, `API trả lời nhưng báo không ổn (CSDL?)`, `Bá Nin: thử khôi phục KHÔNG đạt` / `HỎNG` (hỏng vì khóa: mục 3 của [quan-tri-may-chu.md](quan-tri-may-chu.md), đoạn *Khóa mã hóa bản sao lưu*); người dùng báo mất dòng, bảng trống.
 
 **Kiểm nhanh.** `sudo banin-van-hanh kiem-tra`; `sudo banin-van-hanh khoi-phuc --liet-ke` (bản mới nhất lúc mấy giờ); `journalctl -u banin-sao-luu -n 50`; nhật ký PostgreSQL ở `/var/log/postgresql`.
 
