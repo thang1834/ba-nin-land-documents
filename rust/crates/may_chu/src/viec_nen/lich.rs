@@ -17,8 +17,8 @@
 //! stdout: mỗi địa bàn một dòng JSON ngay khi xong — `{"dia_ban_id": 3, "so_thon": 2}` (đã cập nhật), `{"dia_ban_id": 3, "so_thon":
 //! null}` (không cập nhật được — như `cap_nhat_mot` trả None), `{"dia_ban_id": 3, "nhuong": "<lý do>"}` (bản Python làm địa bàn này).
 //!
-//! Khung cho lúc `banin-api` thôi chạy (luồng giờ bằng Rust): giờ chạy kế tiếp như `lan_toi` ([`lan_toi`]) và khóa giữa tiến trình như
-//! `khoa_chung` ([`super::khoa_chung`]).
+//! Phần từng địa bàn ([`mot_dia_ban`]) cũng là thân của lượt đầy đủ `banin-may-chu lich-nen bao-cao-ngay` ([`super::lich_nen`] — timer
+//! banin-bao-cao-ngay, không cần luồng Python); [`lan_toi`] = `lan_toi` của bản Python (mốc của timer `OnCalendar=… 23:00:00`).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -55,7 +55,7 @@ pub fn lan_toi(bay_gio: DateTime<Utc>) -> Option<DateTime<FixedOffset>> {
 
 /// Kết quả một địa bàn.
 #[derive(Debug, PartialEq)]
-enum Mot {
+pub(super) enum Mot {
     /// Đã cập nhật: số thôn có số liệu.
     Xong(usize),
     /// Không cập nhật được (cap_nhat_mot → None).
@@ -81,20 +81,30 @@ pub async fn chay(args: &[String]) -> ExitCode {
     super::ma_thoat(mot_luot().await)
 }
 
-async fn mot_luot() -> Kq<()> {
-    // bản Python: chưa đặt kho tệp thì cảnh báo, không làm gì (luồng Python xét trước khi gọi); KhoTep nhận cả đường dẫn tương đối
-    let goc = crate::cau_hinh::lay("TRUNG_TAM_KHO_TEP")
+/// Thư mục kho tệp (TRUNG_TAM_KHO_TEP). Bản Python: chưa đặt thì cảnh báo, không làm gì; KhoTep nhận cả đường dẫn tương đối — hai dạng đó
+/// nhường.
+pub(super) fn kho_tep() -> Kq<PathBuf> {
+    crate::cau_hinh::lay("TRUNG_TAM_KHO_TEP")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .ok_or(Thoat::Nhuong("kho tệp chưa đặt hay là đường dẫn tương đối"))?;
+        .ok_or(Thoat::Nhuong("kho tệp chưa đặt hay là đường dẫn tương đối"))
+}
+
+/// Kết nối của lượt (múi giờ của phiên theo máy chủ CSDL như psycopg — như lam_viec.rs) và các địa bàn đã khai thôn / TDP theo id.
+pub(super) async fn ket_noi_luot() -> Kq<(PgConnection, Vec<i64>)> {
     let mut kn = super::ket_noi().await?;
-    // múi giờ của phiên theo máy chủ CSDL như psycopg (như lam_viec.rs)
     sqlx::query("SELECT set_config('TimeZone', current_setting('log_timezone'), false)")
         .execute(&mut kn)
         .await?;
     let ds: Vec<i64> = sqlx::query_scalar("SELECT DISTINCT dia_ban_id::bigint FROM thon ORDER BY 1")
         .fetch_all(&mut kn)
         .await?;
+    Ok((kn, ds))
+}
+
+async fn mot_luot() -> Kq<()> {
+    let goc = kho_tep()?;
+    let (mut kn, ds) = ket_noi_luot().await?;
     let mut ra = std::io::stdout();
     for id in ds {
         let mot = mot_dia_ban(&mut kn, &goc, id).await;
@@ -107,7 +117,7 @@ async fn mot_luot() -> Kq<()> {
 }
 
 /// `cap_nhat_mot(app, id_)` trừ phần đưa lên Google Sheet.
-async fn mot_dia_ban(kn: &mut PgConnection, goc: &Path, id: i64) -> Mot {
+pub(super) async fn mot_dia_ban(kn: &mut PgConnection, goc: &Path, id: i64) -> Mot {
     let Ok(mut gd) = kn.begin().await else {
         return Mot::Nhuong("không mở được giao dịch");
     };
