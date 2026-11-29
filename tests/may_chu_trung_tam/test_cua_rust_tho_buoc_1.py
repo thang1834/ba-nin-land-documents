@@ -47,11 +47,14 @@ def _gieo_b1(m, trang_thai):
         j1 = _tep(p, m, json.dumps({'tdp': '  alpha  ', 'x': 1}).encode())
         j2 = _tep(p, m, json.dumps({'doc_file': [{'file': 'dau_vao/TDP Gamma (1).xlsx'}]}).encode())
         j3 = _tep(p, m, b'{"tdp": "Delta"}')
+        j4 = _tep(p, m, b'{"tdp": "Alpha", "tdp": "Omega"}')                       # khóa lặp: json.loads lấy giá trị sau
         for d, t, luc in (('dau_vao/excel/TDP Bích Động_1.xlsx', xlsx, None), ('dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', xlsx, '2026-11-01T08:00:00+07:00'),
                           ('dot/p1/phan_loai/phan_loai.json', j1, None), ('dot/p2/phan_loai/PHAN_LOAI_DAT.xlsx', xlsx, '2026-11-20T08:00:00+07:00'),
                           ('dot/p2/phan_loai/phan_loai.json', j2, None), ('dot/p2/phan_loai/theo_thon/Alpha phân loại đất.xlsx', xlsx, None),
                           ('dot/p2/phan_loai/theo_thon_cu/Zulu phân loại đất - đã có chủ.xlsx', xlsx, None),
-                          ('dot/p3/phan_loai/phan_loai.json', j3, None)):
+                          ('dot/p3/phan_loai/phan_loai.json', j3, None),
+                          *((('dot/p4/phan_loai/PHAN_LOAI_DAT.xlsx', xlsx, None), ('dot/p4/phan_loai/phan_loai.json', j4, None))
+                            if trang_thai == 'lap' else ())):
             p.add(M.TepDiaBan(dia_ban_id=db0, duong=d, tep_id=t, **({'sua_luc': text(f"'{luc}'")} if luc else {})))
         p.add(M.TepDiaBan(dia_ban_id=db1, duong='dau_vao/excel/b.xlsx', tep_id=xlsx))
         p.add_all([M.PhanLoaiThua(dia_ban_id=db0, tdp=t, thu_tu_tdp=i, phien=ph, ma_to_thua=ma, gia_tri={}) for t, i, ph, ma in (
@@ -88,6 +91,10 @@ CA = [
     ('nc_tdp_theo_file_khong_khop', 'trong', 'nv', 'GET', NC + '?moi=Khac.xlsx', None, 200, 'rust'),
     ('nc_da_lam', 'trong', 'nv', 'GET', '/api/v1/dia-ban/{db1}/buoc-1/ngu-canh', None, 200, 'rust'),
     ('nc_dia_ban_trong', 'trong', 'admin', 'GET', '/api/v1/dia-ban/{db2}/buoc-1/ngu-canh', None, 200, 'rust'),
+    ('nc_moi_co_gach_cuoi', 'trong', 'nv', 'GET', NC + '?moi=dau_vao/excel/TDP%20Gamma_2.xlsx/', None, 200, 'rust'),
+    ('nc_khoa_tho', 'trong', 'tho', 'GET', NC, None, 403, 'rust'),
+    ('nc_dien_thoai', 'trong', 'dt', 'GET', NC, None, 403, 'rust'),
+    ('nc_json_khoa_lap', 'lap', 'nv', 'GET', NC, None, 200, 'python'),
     ('nc_khong_quyen', 'trong', 'nv2', 'GET', NC, None, 403, 'rust'),
     ('nc_chua_dang_nhap', 'trong', None, 'GET', NC, None, 401, 'rust'),
     ('nc_khong_co_dia_ban', 'trong', 'admin', 'GET', '/api/v1/dia-ban/999999/buoc-1/ngu-canh', None, 404, 'rust'),
@@ -112,6 +119,7 @@ CA = [
     ('k_duong_dan_sai', 'trong', 'nv', 'POST', K, {'dot': 'x', 'moi': '../a.xlsx'}, 200, 'rust'),
     ('k_chua_co_file', 'trong', 'nv', 'POST', K, {'dot': 'x', 'moi': MOI, 'cu': 'dau_vao/excel/khong.xlsx'}, 200, 'rust'),
     ('k_sheet_gach_dau', 'trong', 'nv', 'POST', K, {'dot': 'x', 'moi': MOI, 'da_xu_ly_sheet': '-S'}, 200, 'rust'),
+    ('k_sheet_gach_dau_sau_khoang_trang', 'trong', 'nv', 'POST', K, {'dot': 'x', 'moi': MOI, 'da_xu_ly_sheet': '  -S'}, 200, 'rust'),
     ('k_tdp_sai', 'trong', 'nv', 'POST', K, {'dot': 'x', 'moi': MOI, 'tdp': 'a/b'}, 200, 'rust'),
     ('k_tdp_gach_dau', 'trong', 'nv', 'POST', K, {'dot': 'x', 'moi': MOI, 'tdp': '-T'}, 200, 'rust'),
     ('k_than_sai', 'trong', 'nv', 'POST', K, {'dot': '', 'tdp': 5}, 422, 'rust'),
@@ -121,6 +129,7 @@ CA = [
     ('k_bool_la', 'trong', 'nv', 'POST', K, {'dot': 'x', 'moi': MOI, 'da_lam_dia_ban': 1}, 200, 'python'),
     # --- xếp việc
     ('b_moi', 'trong', 'nv', 'POST', B, {'dot': 'moi', 'moi': MOI, 'cu': TDP_BD, 'tdp': 'beta'}, 201, 'rust'),
+    ('b_sheet_khoang_trang', 'trong', 'nv', 'POST', B, {'dot': 'moi', 'moi': MOI, 'da_xu_ly_sheet': '  S1 '}, 201, 'rust'),
     ('b_ghi_de_chua_thay', 'trong', 'nv', 'POST', B, {'dot': 'p2', 'moi': MOI, 'da_thay_ghi_de': ''}, 409, 'rust'),
     ('b_ghi_de_da_thay', 'trong', 'nv', 'POST', B, {'dot': 'p2', 'moi': MOI, 'da_thay_ghi_de': 'p2'}, 201, 'rust'),
     ('b_ghi_de_khong_kiem', 'trong', 'nv', 'POST', B, {'dot': 'p2', 'moi': MOI, 'da_thay_ghi_de': None}, 201, 'rust'),
