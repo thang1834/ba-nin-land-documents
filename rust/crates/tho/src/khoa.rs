@@ -84,10 +84,79 @@ pub fn thu_muc_may() -> PathBuf {
 /// Khóa file để một máy chỉ chạy một bản máy thợ cho một máy chủ (cùng file với bản Python: hai bản loại trừ nhau) → file (giữ tới hết
 /// tiến trình) hoặc None khi đã có bản khác.
 pub fn giu_mot_ban(may_chu: &str) -> Option<fs::File> {
+    let f = mo_khoa(may_chu)?;
+    // VH-8: PID + bộ nhị phân của bản giữ khóa, để bộ cài dừng bản cũ trước khi tráo nhị phân (dang_chay)
+    let exe = std::env::current_exe().unwrap_or_default();
+    let ban = exe
+        .parent()
+        .and_then(|d| fs::read(d.join(crate::cap_nhat::TEN_KE)).ok())
+        .map(|b| py::dau(&py::hex(&Sha256::digest(&b)), 12).to_string())
+        .unwrap_or_default();
+    let _ = fs::write(
+        tep_ten(may_chu, "chay"),
+        format!("pid={}\nban={ban}\nexe={}\n", std::process::id(), exe.display()),
+    );
+    Some(f)
+}
+
+fn tep_ten(may_chu: &str, duoi: &str) -> PathBuf {
     let ten = py::hex(&Sha256::digest(may_chu.as_bytes()));
-    let p = thu_muc_may().join(format!("{}.khoa", py::dau(&ten, 12)));
+    thu_muc_may().join(format!("{}.{duoi}", py::dau(&ten, 12)))
+}
+
+fn mo_khoa(may_chu: &str) -> Option<fs::File> {
+    let p = tep_ten(may_chu, "khoa");
     fs::create_dir_all(p.parent()?).ok()?;
     let f = fs::OpenOptions::new().create(true).append(true).read(true).open(&p).ok()?;
     f.try_lock().ok()?;
     Some(f)
+}
+
+/// Bản máy thợ Rust đang giữ khóa một bản (tệp `<…>.chay` cạnh tệp khóa — Windows chặn đọc tệp đang bị khóa nên ghi riêng).
+#[derive(Debug, PartialEq, Eq)]
+pub struct DangChay {
+    pub pid: u32,
+    /// 12 ký tự đầu sha256 của SHA256SUMS cạnh nhị phân (rỗng: chạy từ thư mục dựng)
+    pub ban: String,
+    pub exe: PathBuf,
+}
+
+/// Nội dung tệp `.chay` → DangChay; thiếu pid / exe → None.
+pub fn doc_dang_chay(chu: &str) -> Option<DangChay> {
+    let lay = |k: &str| chu.lines().find_map(|d| d.strip_prefix(k)?.strip_prefix('='));
+    Some(DangChay {
+        pid: lay("pid")?.trim().parse().ok()?,
+        ban: lay("ban").unwrap_or_default().trim().to_string(),
+        exe: PathBuf::from(lay("exe").filter(|x| !x.trim().is_empty())?.trim()),
+    })
+}
+
+/// Bản đang chạy cho máy chủ này: None khi không ai giữ khóa (lấy thử được), hay bản giữ khóa không ghi `.chay` (bản Python — tệp có thể
+/// là của một lần chạy cũ: người dùng PID phải tự kiểm tiến trình còn đúng nhị phân đó).
+pub fn dang_chay(may_chu: &str) -> Option<DangChay> {
+    if mo_khoa(may_chu).is_some() {
+        return None;
+    }
+    doc_dang_chay(&fs::read_to_string(tep_ten(may_chu, "chay")).ok()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn doc_dang_chay_tu_tep() {
+        assert_eq!(
+            doc_dang_chay("pid=4321\nban=0123456789ab\nexe=C:\\BaNin\\tho\\bin\\banin-tho.exe\n"),
+            Some(DangChay {
+                pid: 4321,
+                ban: "0123456789ab".into(),
+                exe: PathBuf::from(r"C:\BaNin\tho\bin\banin-tho.exe"),
+            })
+        );
+        assert_eq!(doc_dang_chay("pid=7\nexe=x\n").map(|d| d.ban), Some(String::new()));
+        for la in ["", "pid=x\nexe=a\n", "pid=1\n", "pid=1\nexe=\n", "pidx=1\nexe=a\n"] {
+            assert_eq!(doc_dang_chay(la), None, "{la:?}");
+        }
+    }
 }
