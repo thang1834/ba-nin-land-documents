@@ -61,12 +61,6 @@ export function chayLuu(): boolean {
   return !!l
 }
 
-/** Chữ thứ hai của phím nhảy trang `g` + chữ, theo mã trang (cố định để nhớ được; trang không có trong bảng thì không có phím). */
-export const CHU_TRANG: Record<string, string> = {
-  tien_do: 'i', luong_excel: 'e', so_theo_doi: 's', ban_do: 'b', nhap_don: 'n', tiep_nhan: 't', doi_ten_gcn: 'd', luong_ocr: 'o',
-  ra_soat_ocr: 'r', huong_dan: 'h', quan_tri: 'q', cai_dat: 'c',
-}
-
 /** Phím chung (vỏ ứng dụng) — hiện đầu hộp Phím tắt. */
 export const PHIM_CHUNG: PhimTrang[] = [
   { nhan: 'Tìm trang / lệnh của trang', kbds: PHIM_CHUNG_K.tim, nhom: 'Chung' },
