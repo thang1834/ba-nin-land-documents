@@ -1323,12 +1323,12 @@ usePhimTrang(() => [
                 <UTabs v-model="giay" :items="GIAY_CHON" :content="false" variant="pill" size="xs" aria-label="Giấy đang xem" />
               </UTooltip>
               <template v-if="tripod">
-                <UTooltip :text="NUT_CHUP_TRUOC" :kbds="['F8']">
+                <UTooltip :text="NUT_CHUP_TRUOC" :kbds="KN.chup_truoc">
                   <UButton label="Chụp mặt trước" :icon="bieuTuong('photo_camera')" size="xs" :color="don.tt?.anh.truoc ? 'neutral' : 'primary'"
                            :variant="don.tt?.anh.truoc ? 'outline' : 'solid'" :loading="matDangChup === 'truoc'" :disabled="chupMat.dang.value"
                            @click="chupMat.chay('truoc')" />
                 </UTooltip>
-                <UTooltip :text="NUT_CHUP_SAU" :kbds="['F9']">
+                <UTooltip :text="NUT_CHUP_SAU" :kbds="KN.chup_sau">
                   <UButton label="Chụp mặt sau" :icon="bieuTuong('photo_camera')" size="xs" :color="don.tt?.anh.sau ? 'neutral' : 'primary'"
                            :variant="don.tt?.anh.sau ? 'outline' : 'solid'" :loading="matDangChup === 'sau'" :disabled="chupMat.dang.value"
                            @click="chupMat.chay('sau')" />
