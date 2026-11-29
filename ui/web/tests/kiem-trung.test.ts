@@ -1,0 +1,157 @@
+// Kiểm trùng xuyên trang lúc nhập (components/chung/kiem-trung.ts + CanhBaoTrung.vue, 29/11/2026 — kế hoạch cải thiện CN-5): chưa đủ dạng
+// thì không hỏi, giãn gõ, lượt mới hủy lượt cũ, tham số không đổi không hỏi lại, lỗi im lặng, dạng trả về → nhóm cảnh báo + chỗ mở bản kia.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import ui from '@nuxt/ui/vue-plugin'
+import { type KhoiDong, type Trang, trangThai } from '../src/api/trang-thai'
+import { trungTam } from '../src/api/trung-tam'
+import CanhBaoTrung from '../src/components/chung/CanhBaoTrung.vue'
+import { GIAN_KIEM_MS, type KetQuaKiem, nhanCanhBao, nhomCanhBao, taoBoKiem, thamKiem } from '../src/components/chung/kiem-trung'
+
+vi.mock('../src/api/trung-tam', async goc => {
+  const m = await goc<typeof import('../src/api/trung-tam')>()
+  return { ...m, trungTam: { ...m.trungTam, get: vi.fn() } }
+})
+
+const trang = (ma: string, tieu_de: string): Trang => ({ ma, tieu_de, nhom: 'x', bieu_tuong: 'x', duong_dan: `/${ma}`, mac_dinh: false, can_dia_ban: true })
+const DS_TRANG = [trang('tiep_nhan', 'Tiếp nhận hồ sơ'), trang('nhap_don', 'Nhập đơn đăng ký'), trang('ra_soat_ocr', 'Rà soát OCR'), trang('so_theo_doi', 'Sổ theo dõi')]
+const RONG = ['tiep_nhan', 'nhap_don', 'ra_soat_ocr', 'so_theo_doi', 'da_lam'].map(ma => ({ ma, ds: [], con_nua: false }))
+const KQ: KetQuaKiem = { nhom: [
+  { ma: 'tiep_nhan', ds: [{ id: 7, ngay: '2026-11-20', nhan: 'CS 300012', phu: '20/11/2026 · Thôn Một', khop: ['ma'] }], con_nua: false },
+  { ma: 'nhap_don', ds: [{ id: 9, nhan: 'Nguyễn Văn Đức', phu: 'CS 300012', khop: ['to_thua', 'cccd'] }], con_nua: true },
+  { ma: 'ra_soat_ocr', ds: [], con_nua: false },
+  { ma: 'da_lam', ds: [{ dong: 12, nhan: 'CS 300012', phu: 'Nguyễn Văn Đức · dòng 12', khop: ['ma'] }], con_nua: false },
+] }
+
+describe('thamKiem — chỉ hỏi khi ô đủ dạng', () => {
+  it('ô rỗng / chưa đủ dạng: null', () => {
+    expect(thamKiem({})).toBeNull()
+    expect(thamKiem({ ma: '  ', to: '', thua: '', cccd: '' })).toBeNull()
+    expect(thamKiem({ ma: 'CS 30' })).toBeNull()                    // dưới 5 chữ số
+    expect(thamKiem({ to: '12' })).toBeNull()                       // thiếu thửa
+    expect(thamKiem({ to: '12', thua: '4 5' })).toBeNull()
+    expect(thamKiem({ cccd: '0012345678' })).toBeNull()             // 10 số
+    expect(thamKiem({ cccd: '00123456789012' })).toBeNull()
+  })
+  it('đủ dạng: gộp khoảng trắng mã, tờ/thửa, CCCD bỏ khoảng trắng / chấm / gạch; bỏ qua bản đang mở khi id là số', () => {
+    expect(thamKiem({ ma: ' cs   300012 ', boQuaTn: 7 })).toEqual({ ma: 'cs 300012', bo_qua_tn: 7 })
+    expect(thamKiem({ to: ' 12 ', thua: '45a', boQuaDon: '9' })).toEqual({ to_thua: '12/45a', bo_qua_don: 9 })
+    expect(thamKiem({ cccd: '001.234-567 890' })).toEqual({ cccd: '001234567890' })
+    expect(thamKiem({ cccd: '123456789', boQuaDon: 'khach-1', boQuaTn: null })).toEqual({ cccd: '123456789' })
+  })
+})
+
+describe('nhomCanhBao / nhanCanhBao — dạng trả về → cảnh báo', () => {
+  it('chỉ nhóm có kết quả; dòng có trang + đủ khóa thì mở được bản kia; phụ kèm trùng gì; Đã làm không có trang mở', () => {
+    const g = nhomCanhBao(KQ, DS_TRANG)
+    expect(g.map(n => [n.ma, n.tieuDe, n.conNua])).toEqual([['tiep_nhan', 'Tiếp nhận hồ sơ', false], ['nhap_don', 'Nhập đơn đăng ký', true],
+      ['da_lam', 'Danh sách đã làm', false]])
+    expect(g[0]!.ds[0]).toEqual({ nhan: 'CS 300012', phu: '20/11/2026 · Thôn Một · trùng mã', to: { path: '/tiep_nhan', query: { ngay: '2026-11-20', mo: '7' } } })
+    expect(g[1]!.ds[0]).toEqual({ nhan: 'Nguyễn Văn Đức', phu: 'CS 300012 · trùng tờ–thửa, CCCD', to: { path: '/nhap_don', query: { mo: '9' } } })
+    expect(g[2]!.ds[0]).toEqual({ nhan: 'CS 300012', phu: 'Nguyễn Văn Đức · dòng 12 · trùng mã' })
+    expect(nhanCanhBao(g)).toBe('Đã có ở 3 nơi khác')
+    expect(nhanCanhBao(g.slice(0, 1))).toBe('Đã có ở Tiếp nhận hồ sơ')
+  })
+  it('không có gì / chưa có kết quả: rỗng; trang không có trong bản này: vẫn báo, không có chỗ mở', () => {
+    expect(nhomCanhBao({ nhom: RONG }, DS_TRANG)).toEqual([])
+    expect(nhomCanhBao(null, DS_TRANG)).toEqual([])
+    expect(nhomCanhBao(KQ, DS_TRANG.filter(t => t.ma !== 'nhap_don'))[1]).toMatchObject({ tieuDe: 'Nhập đơn đăng ký', ds: [{ nhan: 'Nguyễn Văn Đức' }] })
+    expect(nhomCanhBao(KQ, [])[0]!.ds[0]!.to).toBeUndefined()
+  })
+})
+
+describe('taoBoKiem — giãn gõ, hủy lượt cũ, lỗi im lặng', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('gõ liền: chỉ gọi một lần sau GIAN_KIEM_MS với giá trị cuối', async () => {
+    const goi = vi.fn(async () => KQ)
+    const bo = taoBoKiem(goi)
+    bo.dat(3, { cccd: '00123456789' })                          // 11 số: chưa hỏi
+    bo.dat(3, { cccd: '001234567890' })
+    await vi.advanceTimersByTimeAsync(GIAN_KIEM_MS - 1)
+    expect(goi).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(goi).toHaveBeenCalledTimes(1)
+    expect(goi.mock.calls[0]!.slice(0, 2)).toEqual([3, { cccd: '001234567890' }])
+    expect(bo.tt.ketQua).toEqual(KQ)
+  })
+
+  it('không gọi khi ô rỗng / chưa đủ dạng / chưa có địa bàn; tham số không đổi thì không hỏi lại', async () => {
+    const goi = vi.fn(async () => KQ)
+    const bo = taoBoKiem(goi)
+    bo.dat(3, { ma: '' })
+    bo.dat(3, { to: '12' })
+    bo.dat(null, { ma: 'CS 300012' })
+    await vi.advanceTimersByTimeAsync(GIAN_KIEM_MS * 2)
+    expect(goi).not.toHaveBeenCalled()
+    bo.dat(3, { ma: 'CS 300012' })
+    await vi.advanceTimersByTimeAsync(GIAN_KIEM_MS)
+    bo.dat(3, { ma: 'CS  300012 ' })                            // cùng tham số sau khi gộp khoảng trắng
+    await vi.advanceTimersByTimeAsync(GIAN_KIEM_MS)
+    expect(goi).toHaveBeenCalledTimes(1)
+    expect(bo.tt.ketQua).toEqual(KQ)
+  })
+
+  it('giá trị đổi: bỏ cảnh báo cũ ngay; lượt đang chờ bị hủy, kết quả về muộn không ghi đè', async () => {
+    let tra!: (k: KetQuaKiem) => void
+    const tin: AbortSignal[] = []
+    const goi = vi.fn((_id: number, _t: unknown, huy: AbortSignal) => { tin.push(huy); return new Promise<KetQuaKiem>(r => { tra = r }) })
+    const bo = taoBoKiem(goi)
+    bo.dat(3, { ma: 'CS 300012' })
+    await vi.advanceTimersByTimeAsync(GIAN_KIEM_MS)
+    const traCu = tra
+    bo.dat(3, { ma: 'CS 300013' })
+    expect(tin[0]!.aborted).toBe(true)
+    traCu(KQ)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(bo.tt.ketQua).toBeNull()
+    await vi.advanceTimersByTimeAsync(GIAN_KIEM_MS)
+    tra({ nhom: RONG })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(bo.tt.ketQua).toEqual({ nhom: RONG })
+    bo.dat(3, { ma: '' })                                       // xóa ô: hết cảnh báo
+    expect(bo.tt.ketQua).toBeNull()
+  })
+
+  it('lỗi mạng / quá tải: không cảnh báo, không ném; dung() hủy lượt đang chờ', async () => {
+    const goi = vi.fn(async () => { throw new Error('503') })
+    const bo = taoBoKiem(goi)
+    bo.dat(3, { ma: 'CS 300012' })
+    await vi.advanceTimersByTimeAsync(GIAN_KIEM_MS)
+    expect(bo.tt.ketQua).toBeNull()
+    bo.dat(3, { ma: 'CS 300099' })
+    bo.dung()
+    await vi.advanceTimersByTimeAsync(GIAN_KIEM_MS)
+    expect(goi).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('CanhBaoTrung.vue', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    trangThai.khoiDong = { trang: DS_TRANG } as unknown as KhoiDong
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    trangThai.khoiDong = null
+    vi.mocked(trungTam.get).mockReset()
+  })
+
+  it('ô đổi → hỏi đúng tuyến, có trùng thì hiện nút vàng; ô xóa thì nút mất', async () => {
+    vi.mocked(trungTam.get).mockResolvedValue(KQ)
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)', component: { render: () => null } }] })
+    const w = mount(CanhBaoTrung, { props: { diaBanId: 4, ma: 'CS 300012', boQuaTn: 2 }, global: { plugins: [router, ui] } })
+    expect(w.find('.kt-canh-bao').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(GIAN_KIEM_MS)
+    await nextTick()
+    expect(vi.mocked(trungTam.get).mock.calls[0]!.slice(0, 2)).toEqual(['/api/v1/dia-ban/4/kiem-trung', { ma: 'CS 300012', bo_qua_tn: 2 }])
+    expect(vi.mocked(trungTam.get).mock.calls[0]![2]).toMatchObject({ thuLai: false })
+    expect(w.find('.kt-canh-bao').text()).toBe('Đã có ở 3 nơi khác')
+    await w.setProps({ ma: '' })
+    expect(w.find('.kt-canh-bao').exists()).toBe(false)
+    w.unmount()
+  })
+})
