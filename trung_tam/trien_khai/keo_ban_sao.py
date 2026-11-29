@@ -6,8 +6,10 @@ python trung_tam/trien_khai/keo_ban_sao.py <người>@<máy> --khoa <khóa SSH> 
 python trung_tam/trien_khai/keo_ban_sao.py --go-lich
 
 Mỗi lượt đi qua ssh như dua_len.py (cùng khóa, không mở cổng mới); trên máy chủ là `sudo banin-van-hanh ban-sao …` (van_hanh.py):
-  1. bản dump CSDL: máy chủ pg_dump vào tệp tạm, gửi kèm cỡ + sha256 → <thư mục>/csdl/banin-<ngày>_<giờ>.dump và <tên>.sha256; nhận lệch
-     sha256 thì bỏ, báo hỏng. Giữ N bản mới nhất (--giu, mặc định 14), bản cũ hơn xóa;
+  1. bản dump CSDL: máy chủ pg_dump vào tệp tạm, MÃ HÓA bằng khóa của máy chủ (máy này không giải mã, không cần khóa — bản sao khóa
+     cất riêng: docs/quan-tri-may-chu.md mục 3), gửi kèm cỡ + sha256 → <thư mục>/csdl/banin-<ngày>_<giờ>.dump.enc và <tên>.sha256 (bản
+     thô cũ .dump của máy chủ trước 29/11/2026 vẫn nhận); nhận lệch sha256 thì bỏ, báo hỏng. Giữ N bản mới nhất (--giu, mặc định 14),
+     bản cũ hơn xóa;
   2. kho tệp, tăng dần: máy chủ kể mọi sha256 nó biết, chỉ xin tệp chưa có trong <thư mục>/kho_tep/<2>/<2>/<sha256>; từng tệp nhận vào tên
      tạm, kiểm sha256 (lệch thì bỏ), rồi mới đổi tên. Tệp còn trên đĩa máy chủ đi thẳng (không dùng Drive); tệp đã rời đĩa thì máy chủ
      tải từ Drive cho (lượt đầu, hay sau khi máy này nghỉ lâu) — Drive hỏng thì đêm sau xin lại;
@@ -45,7 +47,7 @@ GIU_DUMP = 14
 DU_TRU_BYTE = 1 << 30                       # sau khi kéo ổ còn ít nhất chừng này chỗ trống
 GIO_TOI_DA = 8                              # Task Scheduler dừng lượt chạy quá chừng này giờ (lượt đầu tải cả kho)
 MAU_SHA = re.compile(r'[0-9a-f]{64}')
-MAU_DUMP = re.compile(r'banin-\d{4}-\d{2}-\d{2}_\d{4}\.dump')
+MAU_DUMP = re.compile(r'banin-\d{4}-\d{2}-\d{2}_\d{4}\.dump(\.enc)?')   # .enc: bản mã hóa (máy chủ từ 29/11/2026); .dump: bản thô cũ
 KHUC = 1 << 20
 
 
@@ -135,7 +137,7 @@ def keo_csdl(goi, thu):
 
 def bo_dump_cu(thu, giu):
     """Giữ `giu` bản dump mới nhất (tên mang mốc giờ — xếp theo tên là theo giờ), xóa bản cũ hơn cùng tệp .sha256 → số bản xóa."""
-    cu = sorted(thu.glob('banin-*.dump'), reverse=True)[max(giu, 1):]
+    cu = sorted((p for p in thu.glob('banin-*.dump*') if MAU_DUMP.fullmatch(p.name)), reverse=True)[max(giu, 1):]
     for p in cu:
         p.unlink()
         p.with_name(p.name + '.sha256').unlink(missing_ok=True)
