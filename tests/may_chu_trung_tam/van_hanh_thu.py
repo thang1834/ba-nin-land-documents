@@ -31,7 +31,7 @@ def nap():
     vh = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(vh)
     doi = {}
-    for ten in ('TEP_ENV', 'TEP_TOKEN', 'THU_MUC_TT', 'KHO_TEP', 'MA_SCRIPTS', 'TEP_ENV_TT', 'RUST_GOC', 'TEP_RUST_ENV', 'TEP_CUA_TUYEN',
+    for ten in ('TEP_ENV', 'TEP_TOKEN', 'THU_MUC_TT', 'KHO_TEP', 'MA_SCRIPTS', 'TEP_ENV_TT', 'RUST_GOC', 'TEP_RUST_ENV', 'TEP_CUA_TUYEN', 'TEP_KHOA',
                 'CADDYFILE', 'APP'):
         doi[id(getattr(vh, ten))] = g(getattr(vh, ten))
         setattr(vh, ten, doi[id(getattr(vh, ten))])
