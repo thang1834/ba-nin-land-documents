@@ -139,6 +139,10 @@ BANG = (
          mac_dinh_chu='`/opt/banin/rust/banin-phu-phan-loai`', doc_tai='trung_tam/phan_loai_sheet.py'),
     Bien('TRUNG_TAM_SO_NEN_CU', 'chuoi', '`1` = máy làm việc ghi sổ theo dõi nền theo đường cũ (vùng tạm xlsx + script Bước 5, chậm) — '
          'đường lùi của mục 5h. Không đặt thì đi thẳng trên CSDL', doc_tai='trung_tam/so_nen.py'),
+    Bien('TRUNG_TAM_NEN_HANG_VIEC', 'chuoi', '`1` = dò thẻ trang GT và đưa file Báo cáo ngày lên Google Sheet là việc trong hàng việc (máy '
+         'làm việc `banin-tho` làm — tiến trình API chết giữa chừng không mất), báo máy tính tripod ghi cùng giao dịch nhận ảnh (KT-5 phần 2, '
+         '[quan-tri-may-chu.md](quan-tri-may-chu.md) mục 8). Không đặt thì chạy nền trong tiến trình API như trước',
+         doc_tai='trung_tam/viec.py'),
     Bien('TRUNG_TAM_PHIEN', 'chuoi', 'Chuỗi phiên đăng nhập cho lệnh `day_len` và `tho dang-ky` chạy ở **máy quản trị** (mục 5i) khi không '
          'dùng phiên của app Bá Nin — không phải biến của máy chủ', bi_mat=True, doc_tai='trung_tam/day_len.py'),
     Bien('TRUNG_TAM_KHOA_THO', 'chuoi', 'Khóa thợ của **máy thợ** (mục 5n) khi không lấy từ Windows Credential Manager — không phải biến '
