@@ -30,7 +30,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from sqlalchemy import delete, func, or_, select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from trung_tam import bo_chay, csdl, dong_bo, lich_su, nhat_ky
@@ -74,11 +74,19 @@ def cac_may_tho(phien):
                                     .order_by(M.ThietBi.id)).scalars()]
 
 
+DON_TEP_GOI = """DELETE FROM viec_tep WHERE ctid = ANY (ARRAY(
+    SELECT ctid FROM viec_tep
+     WHERE viec_id = :v OR viec_id IN (SELECT id FROM viec WHERE trang_thai <> 'dang_lam')
+     ORDER BY viec_id, sha256 FOR UPDATE SKIP LOCKED))"""
+
+
 def ghi_tep_goi(phien, viec_id, cac_sha):
     """Gói vùng tạm của việc `viec_id` vừa phát với các tệp `cac_sha` (tep[].sha256 của _tho.json): thay danh sách tệp của việc (bảng
-    viec_tep), dọn luôn danh sách của các việc đã thôi `dang_lam` — bảng chỉ giữ việc đang làm. Nơi gọi commit."""
-    phien.execute(delete(M.ViecTep).where(or_(M.ViecTep.viec_id == viec_id, M.ViecTep.viec_id.in_(
-        select(M.Viec.id).where(M.Viec.trang_thai != 'dang_lam')))))
+    viec_tep), dọn luôn danh sách của các việc đã thôi `dang_lam` — bảng chỉ giữ việc đang làm. Nơi gọi commit.
+    Hai máy phát gói cùng lúc cùng dọn dòng của việc cũ: khóa dòng theo thứ tự cố định (viec_id, sha256) và bỏ dòng đang bị lượt kia giữ
+    (SKIP LOCKED — lượt kia đang xóa chính nó) thay vì xóa thẳng theo thứ tự quét bảng, không kẹt chéo (40P01). Thêm cũng theo thứ tự
+    sha256, trùng thì thôi (hai lượt phát gói của cùng việc)."""
+    phien.execute(text(DON_TEP_GOI), {'v': viec_id})
     if cac_sha:
         phien.execute(pg_insert(M.ViecTep).on_conflict_do_nothing(), [{'viec_id': viec_id, 'sha256': s} for s in sorted(set(cac_sha))])
 

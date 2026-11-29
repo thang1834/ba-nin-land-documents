@@ -146,7 +146,59 @@ def test_migration_rut_han_khoa_tho_ve_90_ngay(ket_noi):
     command.upgrade(ch, 'head')
 
 
-def test_hang_so_chep_tay_khop_ban_python():
+@pytest.mark.chi_python('hai giao dịch thật song song trên CSDL thử')
+def test_hai_may_phat_goi_cung_luc_khong_ket_cheo(engine_thu):
+    """Hai máy phát gói cùng lúc (hai giao dịch) cùng dọn dòng viec_tep của các việc đã xong — khóa theo thứ tự cố định + SKIP LOCKED: không
+    lượt nào lỗi (40P01 kẹt chéo / chờ khóa mãi), mỗi việc giữ đúng danh sách của nó, dòng việc cũ được dọn."""
+    import threading
+
+    from sqlalchemy.orm import Session
+    with Session(engine_thu) as p:
+        db = M.DiaBan(ma='tinh_k/xa_k', ten_tinh='K', ten_xa='K')
+        p.add(db)
+        p.flush()
+        viec = [M.Viec(dia_ban_id=db.id, loai='doc_ban_do', trang_thai=tt) for tt in ('dang_lam', 'dang_lam', 'xong', 'loi')]
+        p.add_all(viec)
+        p.commit()
+        db_id, (v1, v2, *cu) = db.id, [v.id for v in viec]
+    sha = [f'{i:064x}' for i in range(400)]
+    loi, chan, VONG = [], threading.Barrier(3), 8      # hai luồng phát gói + luồng chính
+
+    def lam(v, cac):
+        try:
+            for _ in range(VONG):
+                chan.wait(timeout=60)
+                with Session(engine_thu) as p:
+                    p.execute(text("SET LOCAL lock_timeout = '20s'"))
+                    MT.ghi_tep_goi(p, v, cac)
+                    p.commit()
+                chan.wait(timeout=60)
+        except Exception as e:                  # noqa: BLE001 — báo ở luồng chính
+            loi.append(repr(e))
+            chan.abort()
+    ts = [threading.Thread(target=lam, args=(v1, sha[:300])), threading.Thread(target=lam, args=(v2, sha[100:]))]
+    for t in ts:
+        t.start()
+    try:
+        for _ in range(VONG):
+            with Session(engine_thu) as p:      # mỗi vòng: việc cũ lại có danh sách (thêm đảo thứ tự) để hai lượt cùng dọn
+                p.execute(M.ViecTep.__table__.insert(), [{'viec_id': c, 'sha256': s} for c in cu for s in reversed(sha)])
+                p.commit()
+            chan.wait(timeout=60)               # hai lượt chạy cùng lúc
+            chan.wait(timeout=60)               # hai lượt xong
+            with Session(engine_thu) as p:
+                dem = dict(p.execute(text('SELECT viec_id, count(*) FROM viec_tep GROUP BY viec_id')).all())
+            assert dem == {v1: 300, v2: 300}, dem
+    except threading.BrokenBarrierError:
+        pass
+    finally:
+        chan.abort()
+        for t in ts:
+            t.join(timeout=60)
+        with Session(engine_thu) as p:
+            p.execute(text('DELETE FROM dia_ban WHERE id = :i'), {'i': db_id})
+            p.commit()
+    assert not loi, loi
     """Số 90 ngày viết thẳng trong cửa Rust (xác thực, cấp khóa) và migration; câu 403 của cửa trùng bản Python."""
     src = ROOT / 'rust/crates/may_chu/src'
     xt, cap, kho_rs = ((src / t).read_text('utf-8') for t in ('xac_thuc.rs', 'tuyen_ghi/tho.rs', 'tep/kho.rs'))

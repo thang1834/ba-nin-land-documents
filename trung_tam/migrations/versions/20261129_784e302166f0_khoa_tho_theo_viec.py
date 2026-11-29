@@ -4,6 +4,8 @@
   lúc nâng — máy thợ đang chạy tự gia hạn ở yêu cầu kế (vài giây), máy thợ đang tắt còn 90 ngày để bật lại trước khi phải cấp khóa mới.
 Bản cũ chạy lại trên cấu trúc này vẫn được (không đọc bảng mới); downgrade trả hạn khóa thợ còn hiệu lực về 10 năm từ lúc cấp (bản cũ
 không gia hạn khóa thợ — để nguyên 90 ngày thì máy thợ bị khóa ngoài sau 90 ngày).
+Khóa ngoại sang `viec` lấy khóa SHARE ROW EXCLUSIVE trên `viec` (chặn nhận / gia hạn / báo xong việc): chờ khóa tối đa 5 giây (lock_timeout
+— quá thì lượt nâng lỗi, lui_ban tự lùi, đưa lại lúc vắng), không treo hàng đợi trên máy chủ thật.
 
 Revision ID: 784e302166f0
 Revises: c5e1a9d3f7b2
@@ -27,6 +29,7 @@ PHIEN_THO = """FROM thiet_bi t
 
 
 def upgrade() -> None:
+    op.execute("SET LOCAL lock_timeout = '5s'")
     op.create_table('viec_tep',
     sa.Column('viec_id', sa.BigInteger(), nullable=False),
     sa.Column('sha256', sa.String(length=64), nullable=False),
@@ -37,5 +40,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("SET LOCAL lock_timeout = '5s'")
     op.execute(f"UPDATE phien_dang_nhap p SET het_han_luc = greatest(p.het_han_luc, p.tao_luc + interval '3650 days') {PHIEN_THO}")
     op.drop_table('viec_tep')
