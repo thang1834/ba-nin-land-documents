@@ -1,4 +1,5 @@
-"""Hai tuyến còn lại của trang Nhập đơn qua cửa Rust (rust/crates/may_chu/src/tuyen_ghi: nhap_don_giay.rs `word_da_luu`, nhap_don_phien.rs):
+"""Ba tuyến còn lại của trang Nhập đơn qua cửa Rust (rust/crates/may_chu/src/tuyen_ghi: nhap_don_giay.rs `word_da_luu`, nhap_don_phien.rs,
+nhap_don_phieu.rs): phiếu kê thửa trắng để in (POST /dia-ban/{id}/nhap-don/phieu-ke-thua → {html, ten_file}; Word / PDF của phiếu ở Python),
 Xuất Word của một đơn đã lưu (GET /dia-ban/{id}/nhap-don/da-luu/{don}/word — dựng lại từ form.than + chữ ký / hai mặt thẻ đã lưu, nhật ký
 `tai_ve` khi đơn của người khác) và lượt hỏi trạng thái phiên đơn (GET /dia-ban/{id}/nhap-don/phien?id= — bản Rust chỉ làm lượt không
 phải xử lý ảnh: đọc phien.json của KhoDon).
@@ -11,9 +12,14 @@ banin-may-chu."""
 import hashlib
 import io
 import json
+import os
+import shutil
+import time
 
 import pytest
 from PIL import Image
+
+from sqlalchemy import text
 
 from trung_tam import mo_hinh as M
 
@@ -21,7 +27,8 @@ from .test_cua_rust_ghi import _anh, _so_anh, _so_tra_loi, sessionmaker_
 from .test_cua_rust_ghi_nhap_don import NGAY, S, TAO_LUC, _gieo_nd, may_nd  # noqa: F401 — fixture dùng chung
 from .test_cua_rust_nhap_don_giay import DAT_O, NNN, _so_word
 
-TUYEN = {('GET', '/api/v1/dia-ban/{id}/nhap-don/da-luu/{id}/word'), ('GET', '/api/v1/dia-ban/{id}/nhap-don/phien')}
+TUYEN = {('GET', '/api/v1/dia-ban/{id}/nhap-don/da-luu/{id}/word'), ('GET', '/api/v1/dia-ban/{id}/nhap-don/phien'),
+         ('POST', '/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua'), ('POST', '/api/v1/dia-ban/{id}/nhap-don/phien')}
 
 
 def _anh_byte(dang, co, mau):
@@ -56,8 +63,7 @@ def _gieo_wp(m):
     ngày đơn viết lạ; mẫu sai; ảnh không còn trên đĩa; đã hủy) và đơn đang mở có phien.json (xong, rỗng, cũ hơn, có lỗi, chưa xử lý, ảnh đã gỡ,
     chưa có phien.json, đã đóng)."""
     c = _gieo_nd(m)
-    for d in (m.kho.parent / 'don_web').rglob('phien.json'):
-        d.unlink()
+    shutil.rmtree(m.kho.parent / 'don_web', ignore_errors=True)
     with sessionmaker_(m) as p:
         db0, nv, nv3 = c['db0'], c['id_nv'], p.query(M.NguoiDung.id).filter(M.NguoiDung.email == 'nv3@gmail.com').scalar()
         tep = {}
@@ -91,7 +97,7 @@ def _gieo_wp(m):
         # đơn đang mở (của nv): mới nhất = xong
         mo = {}
         for k, kw in (('cu', {}), ('rong', {}), ('loi', {}), ('chua', {}), ('go', {}), ('go_ky', {}), ('khong_file', {}), ('dong', {'dong_luc': TAO_LUC}),
-                      ('nv3', {'nguoi_dung_id': nv3}), ('xong', {})):
+                      ('nv3', {'nguoi_dung_id': nv3}), ('qua_han', {'sua_luc': text("now() - interval '2 days'")}), ('xong', {})):
             d = M.DonMo(**{'dia_ban_id': db0, 'nguoi_dung_id': nv, **kw})
             p.add(d)
             p.flush()
@@ -108,6 +114,7 @@ def _gieo_wp(m):
         mo['chua'].anh, mo['chua'].ket_qua = {'truoc': _goc('sau')}, {'anh': {'truoc': _kq('truoc')}}
         mo['go'].anh = {'truoc': _goc('truoc')}
         mo['go'].ket_qua = {'anh': {'truoc': _kq('truoc')}}
+        mo['qua_han'].anh = {'truoc': _goc('sau')}
         p.commit()
     tep_p = {k: {'tep': f'{k}.jpg', 'rong': 1012, 'cao': 638, 'luc': '2026-11-20T08:00:01', 'cat': True} for k in ('truoc', 'sau')}
     tep_p['chu_ky'] = {'tep': 'chu_ky.png', 'rong': 120, 'cao': 40, 'luc': '2026-11-20T08:00:02', 'cat': False}
@@ -121,7 +128,29 @@ def _gieo_wp(m):
     _phien_json(m, c['mo_chua'], {'truoc': tep_p['truoc']})
     _phien_json(m, c['mo_go'], {'truoc': tep_p['truoc'], 'sau': tep_p['sau']})
     _phien_json(m, c['mo_dong'])
+    _phien_json(m, c['mo_qua_han'], {'truoc': tep_p['truoc']})
+    # phiên cũ hơn 24 giờ (don_dep của lượt mở đơn mới xóa) và một phiên mới (giữ)
+    for ten, tuoi in (('00000000000abcde', 3 * 86400), ('00000000000abcdf', 60)):
+        (cu := m.kho.parent / 'don_web' / '_don' / ten).mkdir(parents=True)
+        (cu / 'truoc.jpg').write_bytes(b'x')
+        os.utime(cu, (time.time() - tuoi, time.time() - tuoi))
     return c
+
+
+def _thu_muc_phien(m):
+    """{đường dẫn: nội dung} của thư mục phiên đơn trên đĩa (phien.json bỏ giờ tạo / giờ ghi ảnh — giờ máy lúc chạy)."""
+    goc, ra = m.kho.parent / 'don_web', {}
+    for f in sorted(goc.rglob('*')):
+        if f.is_file():
+            nd = f.read_bytes()
+            if f.name == 'phien.json':
+                j = json.loads(nd)
+                j['tao_luc'] = 'GIỜ' if len(j.get('tao_luc', '')) == 19 else j.get('tao_luc')
+                for v in (j.get('anh') or {}).values():      # ảnh bản Python vừa xử lý: giờ ghi theo đồng hồ lúc chạy
+                    v['luc'] = 'GIỜ' if len(v.get('luc', '')) == 19 else v.get('luc')
+                nd = json.dumps(j, ensure_ascii=False, indent=1).encode()
+            ra[f.relative_to(goc).as_posix()] = nd
+    return ra
 
 
 W = '/api/v1/dia-ban/{db0}/nhap-don/da-luu/{%s}/word'
@@ -170,6 +199,73 @@ CA = [
     ('p_dia_ban_khac', 'admin', '/api/v1/dia-ban/{db1}/nhap-don/phien?id={mo_xong}', 404, 'rust'),
     ('p_id_unicode', 'nv', '/api/v1/dia-ban/{db0}/nhap-don/phien?id=%D9%A1', None, 'python'),
 ]
+PO = '/api/v1/dia-ban/{db0}/nhap-don/phien'
+# mở phiên đơn: (tên, người gọi, thân — '{khóa}' thay bằng id của ngữ cảnh, mã mong, bên trả lời)
+CA_PO = [
+    ('po_moi', 'nv', {}, 200, 'rust'),
+    ('po_id_rong', 'nv3', {'id': ''}, 200, 'rust'),
+    ('po_mo_lai', 'nv', {'id': '{mo_xong}'}, 200, 'rust'),
+    ('po_mo_lai_nguoi_khac', 'nv3', {'id': '{mo_rong}'}, 200, 'rust'),
+    ('po_id_da_dong', 'nv', {'id': '{mo_dong}'}, 200, 'rust'),
+    ('po_id_qua_han', 'nv', {'id': '{mo_qua_han}'}, 200, 'rust'),
+    ('po_id_khong_co', 'nv', {'id': '999999'}, 200, 'rust'),
+    ('po_mo_lai_chua_xu_ly', 'nv', {'id': '{mo_chua}'}, 200, 'python'),
+    ('po_mo_lai_chua_co_file', 'nv', {'id': '{mo_khong_file}'}, 200, 'python'),
+    ('po_id_chu', 'nv', {'id': 'abc'}, 422, 'rust'),
+    ('po_id_so', 'nv', {'id': 5}, 422, 'rust'),
+    ('po_id_dai', 'nv', {'id': '1' * 41}, 422, 'rust'),
+    ('po_xem', 'xem', {}, 403, 'rust'),
+]
+
+
+@pytest.mark.parametrize('ten, ai, than, ma, ben', CA_PO, ids=[x[0] for x in CA_PO])
+def test_mo_phien_nhu_python(may_nd, ten, ai, than, ma, ben):  # noqa: F811
+    ra = []
+    for kh in (may_nd.py, may_nd.rs):
+        c = _gieo_wp(may_nd)
+        j = {k: (v.format(**c) if isinstance(v, str) else v) for k, v in than.items()}
+        r = kh.post(PO.format(**c), headers=c['h'][ai], json=j)
+        ra.append((r, _anh(may_nd), _thu_muc_phien(may_nd)))
+    (a, anh_a, tm_a), (b, anh_b, tm_b) = ra
+    assert (b.status_code, b.headers.get('x-banin-cua', 'python')) == (ma, ben), (a.status_code, b.status_code, b.text[:300])
+    assert not (kq := _so_tra_loi(a, b, ())), (kq, a.text[:300], b.text[:300])
+    assert a.content == b.content, (a.text[:300], b.text[:300])
+    assert not (kq := _so_anh(anh_a, anh_b)), kq[:20]
+    assert tm_a == tm_b, (sorted(tm_a), sorted(tm_b))
+    if ten == 'po_moi':
+        assert '_don/00000000000abcde/truoc.jpg' not in tm_b and '_don/00000000000abcdf/truoc.jpg' in tm_b
+
+
+PK = '/api/v1/dia-ban/{db0}/nhap-don/phieu-ke-thua'
+# phiếu kê thửa: (tên, người gọi, đường dẫn, thân, mã mong, bên trả lời)
+CA_PK = [
+    ('pk_trong', 'nv', PK, {}, 200, 'rust'),
+    ('pk_ten_mot_trang', 'nv', PK, {'ho_ten': '  nguyễn  văn a ', 'so_trang': 1}, 200, 'rust'),
+    ('pk_ba_trang', 'xem', PK, {'ho_ten': 'Lê Thị "Ba"/C:đ', 'so_trang': 3}, 200, 'rust'),
+    ('pk_muoi_trang', 'admin', PK, {'ho_ten': 'x' * 200, 'so_trang': 10}, 200, 'rust'),
+    ('pk_so_trang_null', 'nv', PK, {'so_trang': None, 'ho_ten': 'ß ǆ'}, 200, 'rust'),
+    ('pk_ten_dai', 'nv', PK, {'ho_ten': 'x' * 201}, 422, 'rust'),
+    ('pk_khong_quyen', 'nv2', PK, {}, 403, 'rust'),
+    ('pk_khong_db', 'admin', '/api/v1/dia-ban/999999/nhap-don/phieu-ke-thua', {}, 404, 'rust'),
+    ('pk_so_trang_0', 'nv', PK, {'so_trang': 0}, 422, 'python'),
+    ('pk_so_trang_chu', 'nv', PK, {'so_trang': '2'}, 200, 'python'),
+    ('pk_word', 'nv', PK + '/word', {'so_trang': 1}, 200, 'python'),
+]
+
+
+@pytest.mark.parametrize('ten, ai, duong, than, ma, ben', CA_PK, ids=[x[0] for x in CA_PK])
+def test_phieu_nhu_python(may_nd, ten, ai, duong, than, ma, ben):  # noqa: F811
+    ra = []
+    for kh in (may_nd.py, may_nd.rs):
+        c = _gieo_nd(may_nd)
+        ra.append(kh.post(duong.format(**c), headers=c['h'][ai], json=than))
+    a, b = ra
+    assert (b.status_code, b.headers.get('x-banin-cua', 'python')) == (ma, ben), (a.status_code, b.status_code, b.text[:300])
+    if a.headers.get('content-type', '').startswith('application/vnd.openxmlformats'):
+        assert not (kq := _so_word(a, b)), kq
+    else:
+        assert not (kq := _so_tra_loi(a, b, ())), (kq, a.text[:300], b.text[:300])
+        assert a.content == b.content, (a.text[:300], b.text[:300])
 
 
 def _goi(m, kh, ai, duong):
@@ -217,4 +313,6 @@ def test_moi_tuyen_co_trong_bang_va_co_ca_rust_thanh_cong():
                           .read_text('utf-8')))
     assert TUYEN <= bang, TUYEN - bang
     ca = {('GET', re.sub(r'\{[a-z_0-9]+\}|(?<=/)\d+(?=/|$)', '{id}', d.split('?')[0])) for _, _, d, ma, ben in CA if ben == 'rust' and ma and ma < 300}
+    ca |= {('POST', d.replace('{db0}', '{id}')) for _, _, d, _, ma, ben in CA_PK if ben == 'rust' and ma < 300}
+    ca |= {('POST', PO.replace('{db0}', '{id}')) for _, _, _, ma, ben in CA_PO if ben == 'rust' and ma < 300}
     assert TUYEN <= ca, TUYEN - ca
