@@ -8,13 +8,14 @@ use std::path::{Path, PathBuf};
 /// Các thư mục site-packages có thật, theo thứ tự ưu tiên.
 pub fn site_packages(goc_du_an: &Path) -> Vec<PathBuf> {
     let mut python: Vec<PathBuf> = Vec::new();
-    if let Some(p) = std::env::var_os("BANIN_PYTHON").filter(|p| !p.is_empty()) {
-        python.push(PathBuf::from(p));
+    // đường dẫn tương đối (biến môi trường, mục PATH) bỏ qua: không để thư mục đang đứng quyết định thư viện nạp vào
+    if let Some(p) = std::env::var_os("BANIN_PYTHON").map(PathBuf::from).filter(|p| p.is_absolute()) {
+        python.push(p);
     }
     python.push(goc_du_an.join(".venv").join("Scripts").join("python.exe"));
     python.push(goc_du_an.join(".venv").join("bin").join("python"));
     if let Some(path) = std::env::var_os("PATH") {
-        for d in std::env::split_paths(&path) {
+        for d in std::env::split_paths(&path).filter(|d| d.is_absolute()) {
             for ten in ["python.exe", "python3", "python"] {
                 python.push(d.join(ten));
             }
@@ -38,7 +39,7 @@ pub fn site_packages(goc_du_an: &Path) -> Vec<PathBuf> {
             }
         }
     }
-    if let Some(app) = std::env::var_os("APPDATA").filter(|x| !x.is_empty())
+    if let Some(app) = std::env::var_os("APPDATA").filter(|x| std::path::Path::new(x).is_absolute())
         && let Ok(ds) = std::fs::read_dir(PathBuf::from(app).join("Python"))
     {
         for x in ds.flatten() {
@@ -51,10 +52,10 @@ pub fn site_packages(goc_du_an: &Path) -> Vec<PathBuf> {
 /// Biến môi trường: đường dẫn tuyệt đối tới thư viện pdfium (thay chỗ tìm trong site-packages).
 pub const BIEN_PDFIUM: &str = "BANIN_PDFIUM_TEP";
 
-/// Thư viện pdfium: biến môi trường [`BIEN_PDFIUM`], rồi `pypdfium2_raw/pdfium.dll` trong site-packages của Python dự án.
+/// Thư viện pdfium: biến môi trường [`BIEN_PDFIUM`] (đường dẫn tuyệt đối; tương đối thì bỏ qua), rồi `pypdfium2_raw/pdfium.dll`
+/// trong site-packages của Python dự án.
 pub fn pdfium_tep(goc_du_an: &Path) -> Option<PathBuf> {
-    if let Some(t) = std::env::var_os(BIEN_PDFIUM).filter(|t| !t.is_empty()) {
-        let p = PathBuf::from(t);
+    if let Some(p) = std::env::var_os(BIEN_PDFIUM).map(PathBuf::from).filter(|p| p.is_absolute()) {
         return p.is_file().then_some(p);
     }
     let ten = if cfg!(windows) { "pdfium.dll" } else { "libpdfium.so" };

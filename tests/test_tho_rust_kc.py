@@ -322,6 +322,34 @@ def test_python_rust_cung_yeu_cau_qua_may_chu_gia(ten, nhi_phan, tmp_path):
         assert 'Bá Nin tạm' not in json.dumps(rs['vet'], ensure_ascii=False)
 
 
+def test_so_trang_pdfium_tien_trinh_con_bang_python(nhi_phan, tmp_path):
+    """PDF mà lopdf không chắc (mã hóa, hỏng): bản Rust đếm trang bằng pdfium trong tiến trình con (`banin-tho __so-trang-pdf`) — cùng
+    số với `images.so_trang` của bản Python (pypdfium2; không mở được → 0)."""
+    import pypdf
+    sys.path[:0] = [str(ROOT / 'ui'), str(ROOT / 'scripts')]
+    from core import images
+
+    def pdf(ten, mat_khau=None, cat=None):
+        w = pypdf.PdfWriter()
+        for _ in range(3):
+            w.add_blank_page(100, 100)
+        if mat_khau is not None:
+            w.encrypt(user_password=mat_khau, owner_password='chu')
+        b = io.BytesIO()
+        w.write(b)
+        f = tmp_path / ten
+        f.write_bytes(b.getvalue()[:cat] if cat else b.getvalue())
+        return f
+
+    cac = [pdf('ma_hoa_rong.pdf', ''), pdf('ma_hoa_co_mat_khau.pdf', 'x'), pdf('cut.pdf', cat=-40), pdf('thuong.pdf')]
+    (tmp_path / 'rac.pdf').write_bytes(b'khong phai pdf')
+    cac.append(tmp_path / 'rac.pdf')
+    for f in cac:
+        r = subprocess.run([nhi_phan, '__so-trang-pdf', str(ROOT), str(f)], capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0 and int(r.stdout) == images.so_trang(f), f.name
+    assert images.so_trang(cac[0]) == 3                 # có ít nhất một PDF đi đường pdfium thật (lopdf: mã hóa → không chắc)
+
+
 def _hang_rust(ten, tep):
     m = re.search(rf'\b{ten}\s*:\s*[a-z0-9]+\s*=\s*([0-9_.]+)', (RUST_THO / tep).read_text(encoding='utf-8'))
     assert m, ten

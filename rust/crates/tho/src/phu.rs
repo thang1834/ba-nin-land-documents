@@ -365,6 +365,9 @@ pub fn ho_so_de_gui(goc_du_an: &Path, dot: &Path, chi_ma: &HashSet<String>) -> K
 }
 
 // ---------------------------------------------------------------- tóm tắt nhật ký
+/// `thong_bao.LOI_CHUNG`
+const LOI_CHUNG: &str = "lỗi chương trình — chụp màn hình gửi quản trị";
+
 /// `tien_trinh.RE_LOI_PY`: dòng cuối traceback Python ("RuntimeError: …")
 static RE_LOI_PY: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^[A-Za-z_][\w.]*(?:Error|Exception|Exit)\b").ok());
 
@@ -374,7 +377,8 @@ fn dong_log(ln: &str) -> Option<String> {
     if s.is_empty() || s.starts_with("Traceback") {
         return None;
     }
-    let c = loi::ui_core::doc_ban_do::cau_chuoi(s).unwrap_or_else(|_| s.to_string());
+    // cau_chuoi không chắc (hiếm): câu chung như thong_bao.LOI_CHUNG — không đưa nguyên dòng log (đường dẫn, mã) lên trang
+    let c = loi::ui_core::doc_ban_do::cau_chuoi(s).unwrap_or_else(|_| LOI_CHUNG.to_string());
     Some(if s.starts_with('✗') { format!("✗ {c}") } else { c })
 }
 
@@ -513,6 +517,4 @@ mod tests {
             ]
         );
     }
-
-    const LOI_CHUNG: &str = "lỗi chương trình — chụp màn hình gửi quản trị";
 }
