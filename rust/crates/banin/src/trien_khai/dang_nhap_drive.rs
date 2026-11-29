@@ -35,7 +35,6 @@ const PHAM_VI_KHO: [&str; 2] = [
     "https://www.googleapis.com/auth/spreadsheets",
 ];
 const DICH: &str = "/etc/banin/sao_luu_drive.json";
-const BIEN_GOC_THU: &str = "BANIN_GOOGLE_GOC_THU";
 const BIEN_KHONG_MO: &str = "BANIN_KHONG_MO_TRINH_DUYET";
 /// `_DEFAULT_WEB_SUCCESS_MESSAGE` của google-auth-oauthlib
 const XONG_WEB: &str = "The authentication flow has completed. You may close this window.";
@@ -75,18 +74,22 @@ fn thu_muc_env(goc: &Path) -> PathBuf {
     goc.join(".secrets")
 }
 
-/// Gốc gọi Google: thật, hay máy chủ giả của test (chỉ nhận `http://127.0.0.1:<cổng>` / `http://localhost:<cổng>`).
+/// Gốc gọi Google: thật, hay máy chủ giả của test (`Goc::tu_bien` — cùng hàm với `kho_drive`); giá trị lạ → nhường.
 fn goc_google() -> Kq<Goc> {
-    match std::env::var(BIEN_GOC_THU) {
-        Err(_) => Ok(Goc::google()),
-        Ok(g) => {
-            let cong = g.strip_prefix("http://127.0.0.1:").or_else(|| g.strip_prefix("http://localhost:"));
-            match cong.map(|s| s.trim_end_matches('/')) {
-                Some(c) if !c.is_empty() && c.bytes().all(|b| b.is_ascii_digit()) => Ok(Goc::mot_cho(&g)),
-                _ => nhuong("BANIN_GOOGLE_GOC_THU không phải http://127.0.0.1:<cổng>"),
-            }
-        }
+    Goc::tu_bien().or_else(nhuong)
+}
+
+/// `token_uri` / `auth_uri` của file client: `https://…`; `http://127.0.0.1:<cổng>` / `http://localhost:<cổng>` chỉ khi đang thử
+/// (đã đặt `BANIN_GOOGLE_GOC_THU`). Bản Python (oauthlib) dừng bằng InsecureTransportError với http — dạng khác: nhường.
+fn url_client_duoc(u: &str) -> bool {
+    if !u.bytes().all(|b| b.is_ascii_graphic()) {
+        return false;
     }
+    if let Some(sau) = u.strip_prefix("https://") {
+        return !sau.is_empty() && !sau.starts_with('/');
+    }
+    let may = u.strip_prefix("http://").and_then(|s| s.split('/').next());
+    std::env::var_os(google::BIEN_GOOGLE_THU).is_some() && may.is_some_and(|m| google::la_may_gia(&format!("http://{m}")))
 }
 
 fn ngau_nhien(n: usize, bang: &[u8]) -> Kq<String> {
@@ -116,7 +119,7 @@ fn doc_client(f: &Path) -> Kq<Client> {
     let muc = v.get("web").or_else(|| v.get("installed"));
     let lay = |k: &str| muc.and_then(|m| m.get(k)).and_then(Value::as_str).map(str::to_string);
     match (lay("client_id"), lay("client_secret"), lay("auth_uri"), lay("token_uri")) {
-        (Some(id), Some(secret), Some(auth_uri), Some(token_uri)) if auth_uri.starts_with("http") && token_uri.starts_with("http") => {
+        (Some(id), Some(secret), Some(auth_uri), Some(token_uri)) if url_client_duoc(&auth_uri) && url_client_duoc(&token_uri) => {
             Ok(Client {
                 id,
                 secret,
@@ -124,7 +127,7 @@ fn doc_client(f: &Path) -> Kq<Client> {
                 token_uri,
             })
         }
-        _ => nhuong("file OAuth client dạng lạ"),
+        _ => nhuong("file OAuth client dạng lạ (thiếu khóa, hay token_uri / auth_uri không phải https://)"),
     }
 }
 
@@ -155,6 +158,16 @@ async fn email(http: &Https, goc: &Goc, token: &str) -> Kq<String> {
         .ok_or_else(|| vo("KeyError: 'user'"))
 }
 
+/// `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe` (dự phòng `C:\Windows`) — không tìm theo PATH / thư mục đang
+/// đứng.
+fn powershell() -> PathBuf {
+    let goc = std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    goc.join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe")
+}
+
 /// Nội dung token kho đã giải DPAPI (`xac_thuc.giai_ma`): PowerShell `ProtectedData.Unprotect` (CurrentUser, không entropy). Không
 /// phải Windows / không có file / không giải được → None (bản Python: `except Exception` → không so).
 fn token_kho(goc: &Path) -> Option<Value> {
@@ -165,7 +178,7 @@ fn token_kho(goc: &Path) -> Option<Value> {
     let lenh = "Add-Type -AssemblyName System.Security; $b = [IO.File]::ReadAllBytes($env:BANIN_TEP_DPAPI); \
                 $r = [Security.Cryptography.ProtectedData]::Unprotect($b, $null, 'CurrentUser'); \
                 $o = [Console]::OpenStandardOutput(); $o.Write($r, 0, $r.Length); $o.Flush()";
-    let ra = Command::new("powershell")
+    let ra = Command::new(powershell())
         .args(["-NoProfile", "-NonInteractive", "-Command", lenh])
         .env("BANIN_TEP_DPAPI", &f)
         .stdin(Stdio::null())
@@ -354,13 +367,15 @@ pub fn chay(argv: &[String], nx: &mut super::Ngoai) -> Kq<()> {
     let q = nhan_mot_yeu_cau(&nghe)?;
     drop(nghe);
     let lay = |k: &str| q.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone());
-    if let Some(e) = lay("error") {
-        return Err(vo(format!("oauthlib.oauth2.rfc6749.errors.AccessDeniedError: ({e})")));
-    }
+    // như oauthlib: state trước (yêu cầu không phải của lượt này thì không tin gì trong nó), rồi error
     if lay("state").as_deref() != Some(state.as_str()) {
         return Err(vo(
             "oauthlib.oauth2.rfc6749.errors.MismatchingStateError: (mismatching_state) CSRF Warning! State not equal in request and response.",
         ));
+    }
+    if let Some(e) = lay("error") {
+        let e: String = e.chars().filter(|c| !c.is_control()).collect();
+        return Err(vo(format!("oauthlib.oauth2.rfc6749.errors.AccessDeniedError: ({e})")));
     }
     let Some(ma) = lay("code") else {
         return Err(vo(
@@ -449,6 +464,27 @@ mod tests {
             .map(|x| x.with_timezone(&Utc))
             .ok();
         assert!(to_json(&c, &json!({"access_token": "t", "refresh_token": "r"}), h0).ends_with(r#""expiry": "2026-11-29T10:00:00Z"}"#));
+    }
+
+    #[test]
+    fn url_client_chi_https() {
+        // (chạy khi chưa đặt BANIN_GOOGLE_GOC_THU — biến chỉ test pytest đặt)
+        if std::env::var_os(google::BIEN_GOOGLE_THU).is_some() {
+            return;
+        }
+        assert!(url_client_duoc("https://oauth2.googleapis.com/token"));
+        assert!(url_client_duoc("https://accounts.google.com/o/oauth2/auth"));
+        for la in [
+            "http://oauth2.googleapis.com/token",
+            "httpfoo",
+            "https://",
+            "https:///x",
+            "http://127.0.0.1:9/token",
+            "ftp://x",
+            "https://a b",
+        ] {
+            assert!(!url_client_duoc(la), "{la}");
+        }
     }
 
     #[test]
