@@ -40,7 +40,7 @@ describe('cham-anh: khoanh vùng / chỉnh 4 góc (14/11/2026)', () => {
     expect(loiGoc([[0.1, 0.1], [0.2, 0.1], [0.2, 0.2], [0.1, 0.2]])).toContain('quá nhỏ')
   })
 
-  it('ChamAnh: góc cũ vẽ lại, nút Nắn phẳng phát 4 góc; Thôi phát thoi', async () => {
+  it('ChamAnh: góc cũ vẽ lại, nút Nắn phẳng phát 4 góc; Hủy phát thoi', async () => {
     const goc: Diem[] = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
     const w = mount(ChamAnh, { props: { src: '/x.jpg', kieu: 'goc', gocDau: goc }, global })
     expect(w.findAll('.ca-diem').length).toBe(4)
@@ -50,7 +50,7 @@ describe('cham-anh: khoanh vùng / chỉnh 4 góc (14/11/2026)', () => {
     await nut.find(b => b.text() === 'Chấm lại')!.trigger('click')
     expect(w.findAll('.ca-diem').length).toBe(0)
     expect(w.text()).toContain('Bấm góc trái trên của tờ giấy (1/4)')
-    await nut.find(b => b.text() === 'Thôi')!.trigger('click')
+    await nut.find(b => b.text() === 'Hủy')!.trigger('click')
     expect(w.emitted('thoi')).toHaveLength(1)
   })
 

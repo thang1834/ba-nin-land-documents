@@ -1427,7 +1427,7 @@ usePhimTrang(() => [
         </template>
         <template #footer>
           <div class="flex w-full gap-2">
-            <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuuTt = false" />
+            <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuuTt = false" />
             <UButton :id="ID_NUT_LUU_TT" :label="boSungTt ? NUT_BO_SUNG : suaTt ? NUT_LUU_SUA : NUT_LUU_HOP" color="primary" class="flex-1 justify-center"
                      :loading="luuTt.dang.value || boSungCccd.dang.value" :disabled="!thonTt || (!!daCoTt && !boSungTt)"
                      @click="boSungTt ? boSungCccd.chay() : luuTt.chay()" />
@@ -1499,7 +1499,7 @@ usePhimTrang(() => [
         </template>
         <template v-if="kiem && !kiem.thieu.length" #footer>
           <div class="flex w-full gap-2">
-            <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuu = false" />
+            <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuu = false" />
             <UButton :id="ID_NUT_LUU" :label="boSung ? NUT_BO_SUNG : kiem.sua ? NUT_LUU_SUA : NUT_LUU_HOP" color="primary" class="flex-1 justify-center" :loading="luu.dang.value"
                      :disabled="!thonLuu || (!!kiem.da_co && !boSung)" @click="luu.chay()" />
           </div>
