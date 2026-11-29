@@ -259,19 +259,58 @@ def _detect_rotation_tesseract(image_path, max_side=1100):
     return 0
 
 
+def huong_khung(khung, w, h):
+    """Hướng dòng chữ của trang theo khung RapidOCR (toa_do.khung_dong, tọa độ 0–1 theo ảnh rộng w, cao h): 'ngang' (trang đứng 0° / 180°)
+    khi ≥ 5 khung dài ngang (rộng ≥ 2 × cao) và gấp ≥ 4 lần số khung dựng đứng, 'doc' (90° / 270°) ngược lại; còn lại None (không chắc).
+    RapidOCR không phân biệt 0° với 180° — câu hỏi hướng vẫn do model trả lời (nhan_goc_nho)."""
+    ngang = doc = 0
+    for k in khung or ():
+        rong, cao = (float(k[3]) - float(k[1])) * w, (float(k[4]) - float(k[2])) * h
+        if rong >= 2 * cao:
+            ngang += 1
+        elif cao >= 2 * rong:
+            doc += 1
+    if ngang >= 5 and ngang >= 4 * doc:
+        return 'ngang'
+    if doc >= 5 and doc >= 4 * ngang:
+        return 'doc'
+    return None
+
+
+def nhan_goc_nho(goc, huong):
+    """Góc model nhỏ trả lời (None = không đọc được) chỉ được nhận khi cùng hướng với khung RapidOCR: 0 / 180 ↔ 'ngang', 90 / 270 ↔ 'doc'
+    (config.LLM_MODEL_NHO) — model nhỏ trả "0" cho trang quét nằm ngang thì bị bắt, model chính hỏi lại."""
+    return goc is not None and huong is not None and huong == ('ngang' if goc in (0, 180) else 'doc')
+
+
+def _huong_trang(image_path):
+    """huong_khung của ảnh trang (chưa xoay); không có RapidOCR / lỗi → None."""
+    try:
+        from ocr import toa_do
+        if not toa_do.co_rapidocr():
+            return None
+        with Image.open(image_path) as im0:
+            img = ImageOps.exif_transpose(im0).convert('RGB')
+        return huong_khung(toa_do.khung_dong(img), *img.size)
+    except Exception:  # noqa: BLE001 — không có tín hiệu thì model chính hỏi như cũ
+        return None
+
+
 def _detect_rotation_llm(image_path, ask=None):
     """Hỏi model (ảnh nhỏ 600 px, câu PROMPT_GOC) chữ đang nằm hướng nào → góc PIL để dựng thẳng; không trả lời được → 0.
-    Thử 22/10/2026: trang chữ in quay 90° → trả '270' đúng, 6 s. config.LLM_MODEL_NHO (PC-8 bước hai, tắt sẵn): model nhỏ hỏi trước,
-    trả lời không có góc (ROT_ANSWER_RE) → model chính hỏi lại."""
+    Thử 22/10/2026: trang chữ in quay 90° → trả '270' đúng, 6 s. config.LLM_MODEL_NHO (PC-8 bước hai, tắt sẵn): chỉ khi RapidOCR cho tín
+    hiệu hướng dòng chữ (_huong_trang) mới hỏi model nhỏ, và chỉ nhận góc của nó khi cùng hướng đó (nhan_goc_nho); không có tín hiệu,
+    trả lời không có góc hay ngược hướng → model chính hỏi như cũ."""
     try:
         if ask is None:
             from ocr import llm_ocr
 
             def ask(pth):
                 nho = getattr(config, 'LLM_MODEL_NHO', '')
-                if nho:
+                if nho and (huong := _huong_trang(pth)):
                     t = llm_ocr.transcribe(pth, prompt=llm_ocr.PROMPT_GOC, max_side=600, model=nho)[0]
-                    if ROT_ANSWER_RE.search((t or '').strip()):
+                    m = ROT_ANSWER_RE.search((t or '').strip())
+                    if nhan_goc_nho(int(m.group(1)) % 360 if m else None, huong):
                         return t
                 return llm_ocr.transcribe(pth, prompt=llm_ocr.PROMPT_GOC, max_side=600)[0]
         m = ROT_ANSWER_RE.search((ask(image_path) or '').strip())
@@ -348,21 +387,34 @@ def qr_the_trang(image_path):
 
 def the_chac(text, file='', page=0):
     """Ngưỡng giữ văn bản trang GT do model nhỏ đọc (config.LLM_MODEL_NHO, PC-8 bước hai): không có chỗ "[không đọc được]", có ít nhất
-    một mặt thẻ (parse_gt_page) và mặt nào cũng có số 12 chữ số (mặt trước: sau nhãn Số; mặt sau: trong MRZ), mặt trước thêm họ tên
-    và ngày sinh. Không đạt → model chính đọc lại trang (thẻ CMND 9 số, mặt sau không MRZ, trang chỉ có chữ khác đều đọc lại)."""
+    một mặt thẻ (parse_gt_page) và mặt nào cũng có số 12 chữ số tự kiểm được — mặt sau: MRZ qua số kiểm (mrz.so_kiem_hop_le); mặt trước:
+    có họ tên, ngày sinh (đủ ngày) và giới tính, chữ số thứ 4 của số (giới tính + thế kỷ sinh: 0 / 1 = nam / nữ sinh 1900–1999, 2 / 3 =
+    2000–2099…) và chữ số 5–6 (hai số cuối năm sinh) khớp hai ô đó. Không đạt → model chính đọc lại trang (thẻ CMND 9 số, mặt sau không
+    MRZ, trang chỉ có chữ khác, số lệch giới tính / năm sinh đều đọc lại)."""
     if not text or '[khong doc duoc]' in fold(text):
         return False
     cards = parse_gt_page(PageRead(file=file, page=page, status='ok', text=text))
-    return bool(cards) and all(
-        re.fullmatch(r'[0-9]{12}', str(c['so_dinh_danh'].get('value') or ''))
-        and (c['mat'] == 'sau' or (c['ho_ten'].get('value') and c['ngay_sinh'].get('value'))) for c in cards)
+
+    def dat(c):
+        so = str(c['so_dinh_danh'].get('value') or '')
+        if not re.fullmatch(r'[0-9]{12}', so):
+            return False
+        if c['mat'] == 'sau':
+            return bool((c.get('mrz') or {}).get('so_kiem_hop_le'))
+        ns, gt = c['ngay_sinh'].get('value'), c['gioi_tinh'].get('value')
+        if not (c['ho_ten'].get('value') and isinstance(ns, date) and gt in ('Nam', 'Nữ')):
+            return False
+        return so[3] == str((ns.year // 100 - 19) % 5 * 2 + (gt == 'Nữ')) and so[4:6] == f'{ns.year % 100:02d}'
+    return bool(cards) and all(dat(c) for c in cards)
 
 
-VIET_TAY_LE = 1.0                # dải cắt của lượt đọc lại viết tay: thêm trên / dưới dòng RapidOCR bằng chiều cao dòng (chữ viết tay lệch dòng in)
+VIET_TAY_LE = 2.0                # dải cắt của lượt đọc lại viết tay: thêm trên / dưới dòng RapidOCR bằng 2 chiều cao dòng (chữ viết tay lệch dòng in)
 VIET_TAY_KHE = 12                # px trắng giữa hai dải ghép
-# Dòng RapidOCR mang nhãn: RapidOCR hay rụng chữ có dấu ("Số vào sổ cấp" → "S vào s cp", "ngày" → "ngy") nên nới hơn mẫu trên chữ LLM
-DONG_NGAY_KY_F = re.compile(r'ng[a-z]?y[\s.:,]*\S{0,4}[\s.:,]*th[a-z]{0,3}ng[\s.:,]*\S{0,4}[\s.:,]*n[a-z]?m')
-DONG_VAO_SO_F = re.compile(r'vao\s*s')
+# Dòng RapidOCR mang nhãn — chịu được RapidOCR rụng chữ có dấu ("Số vào sổ cấp" → "S vào s cp", "ngày" → "ngy") mà không khớp dòng
+# khác: dòng ngày ký là "<địa danh>, ngày … tháng … năm" (có dấu phẩy trước "ngày" — không lấy "sinh ngày", "ngày cấp"); dòng vào sổ là
+# "Số vào sổ …" hay "Vào sổ cấp …" (không lấy "vào sử dụng")
+DONG_NGAY_KY_F = re.compile(r',\s*ng[a-z]?y[\s.:,]*\S{0,4}[\s.:,]*th[a-z]{0,3}ng[\s.:,]*\S{0,4}[\s.:,]*n[a-z]?m')
+DONG_VAO_SO_F = re.compile(r'\bs[o0]?\s*vao\s*s[o0]?\b|\bvao\s*s[o0]?\s*c[a-z]{0,2}p\b')
 
 
 def dai_viet_tay(khung, text):
@@ -392,6 +444,17 @@ def dai_viet_tay(khung, text):
         else:
             gop.append([a, b])
     return [(a, b) for a, b in gop]
+
+
+def dai_cat_du(text, t2):
+    """Lượt đọc lại bằng dải cắt cho đủ dòng: lượt đọc cả trang (text) có dòng ngày ký thì t2 phải khớp NGAY_CAP_F (đủ ngày / tháng /
+    năm bằng số), có "vào sổ" thì t2 phải khớp SO_VAO_SO_F. Không đủ (kể cả "[không đọc được]") → llm_page gửi lại cả trang."""
+    ft, f2 = fold(text or ''), fold(t2 or '')
+    if not f2:
+        return False
+    if NGAY_KY_LABEL_F.search(ft) and not NGAY_CAP_F.search(f2):
+        return False
+    return not ('vao so' in ft and not SO_VAO_SO_F.search(f2))
 
 
 def anh_dai(img, dai):
@@ -469,18 +532,22 @@ def llm_page(image_path, file_name, page_no, transcribe=None, doc_lai_viet_tay=T
     pr.offsets = []
     # Lượt đọc lại dòng viết tay (ngày ký, số vào sổ) bằng câu lệnh tập trung — chỉ trang GCN có các nhãn đó
     # config.LLM_CAT_VUNG_VIET_TAY (PC-8 bước hai, tắt sẵn): chỉ gửi dải cắt quanh hai dòng đó (_vung_viet_tay), không được thì cả trang
-    vung = None
+    vung, cat = None, ''
     if transcribe is None and doc_lai_viet_tay and getattr(config, 'LLM_DOC_LAI_VIET_TAY', False) and _co_dong_viet_tay(text):
         if getattr(config, 'LLM_CAT_VUNG_VIET_TAY', False):
             vung = _vung_viet_tay(image_path, rot, text, max_side)
+        t2 = None
         if vung:
             t2, _ = llm_ocr.transcribe(vung, prompt=llm_ocr.PROMPT_VIET_TAY, max_side=max_side)
-        else:
+            cat = ' (dải cắt)'
+            if not dai_cat_du(text, t2):          # dải cắt không cho đủ dòng cần đọc → gửi lại cả trang như cũ
+                t2, vung, cat = None, None, ' (dải cắt chưa đủ, đọc lại cả trang)'
+        if not vung:
             t2, _ = llm_ocr.transcribe(image_path, rotation=rot, prompt=llm_ocr.PROMPT_VIET_TAY, max_side=max_side)
         pr.text_focus = unicodedata.normalize('NFC', (t2 or '').replace('\r', ''))
     print(f'   · {file_name} trang {page_no}: {time.time() - t0:.1f}s {how}' + (' (model nhỏ chưa chắc, model chính đọc lại)' if roi else '')
           + (f', xoay {rot}°' if rot else '')
-          + ((' + đọc lại dòng viết tay' + (' (dải cắt)' if vung else '')) if pr.text_focus else ''), flush=True)
+          + ((' + đọc lại dòng viết tay' + cat) if pr.text_focus else ''), flush=True)
     return pr, ''
 
 

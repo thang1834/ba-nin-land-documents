@@ -17,7 +17,7 @@ use std::time::Instant;
 use cau_hinh::json::Tu as JTu;
 use llm_ocr::anh::{LoiAnh, anh_gui_rgb};
 use llm_ocr::{
-    GuiHttp, KetQua, LoiDoc, NguonAnh, NhaCoKhoa, PROMPT_GOC, PROMPT_VIET_TAY, TuyChon, doc_trang_dem, mo_ta_nguyen_nhan, nguyen_nhan,
+    GuiHttp, KetQua, Loai, LoiDoc, NguonAnh, NhaCoKhoa, PROMPT_GOC, PROMPT_VIET_TAY, TuyChon, doc_trang_dem, mo_ta_nguyen_nhan, nguyen_nhan,
 };
 use loi::chu::{fold, nfc};
 use loi::gia::V;
@@ -45,8 +45,8 @@ pub const LLM_NHO_DEM_PROMPT: bool = false;
 pub const LLM_MODEL_NHO: &str = "";
 /// `config.LLM_CAT_VUNG_VIET_TAY` (PC-8 bước hai): lượt đọc lại dòng viết tay chỉ gửi dải cắt quanh hai dòng (RapidOCR tìm)
 pub const LLM_CAT_VUNG_VIET_TAY: bool = false;
-/// `extract.VIET_TAY_LE`: dải cắt nới thêm trên / dưới dòng bằng chiều cao dòng
-const VIET_TAY_LE: f64 = 1.0;
+/// `extract.VIET_TAY_LE`: dải cắt nới thêm trên / dưới dòng bằng 2 chiều cao dòng
+const VIET_TAY_LE: f64 = 2.0;
 /// `extract.VIET_TAY_KHE`: px trắng giữa hai dải ghép
 const VIET_TAY_KHE: u32 = 12;
 
@@ -81,11 +81,14 @@ pub fn in_dong(s: &str) {
 static NGAY_KY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"ng[a-z]y[\s.:,]*\S{0,4}[\s.:,]*th[a-z]{1,3}ng[\s.:,]*\S{0,4}[\s.:,]*n[a-z]m").expect("mẫu"));
 
+/// `extract.DONG_NGAY_KY_F`: dòng RapidOCR "<địa danh>, ngày … tháng … năm" (chịu rụng dấu, không lấy "sinh ngày", "ngày cấp")
 #[allow(clippy::expect_used)] // mẫu viết sẵn, test chạy qua
 static DONG_NGAY_KY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"ng[a-z]?y[\s.:,]*\S{0,4}[\s.:,]*th[a-z]{0,3}ng[\s.:,]*\S{0,4}[\s.:,]*n[a-z]?m").expect("mẫu"));
+    LazyLock::new(|| Regex::new(r",\s*ng[a-z]?y[\s.:,]*\S{0,4}[\s.:,]*th[a-z]{0,3}ng[\s.:,]*\S{0,4}[\s.:,]*n[a-z]?m").expect("mẫu"));
+/// `extract.DONG_VAO_SO_F`: dòng "Số vào sổ …" / "Vào sổ cấp …" (không lấy "vào sử dụng")
 #[allow(clippy::expect_used)] // mẫu viết sẵn, test chạy qua
-static DONG_VAO_SO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"vao\s*s").expect("mẫu"));
+static DONG_VAO_SO: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bs[o0]?\s*vao\s*s[o0]?\b|\bvao\s*s[o0]?\s*c[a-z]{0,2}p\b").expect("mẫu"));
 
 /// `extract._co_dong_viet_tay`
 fn co_dong_viet_tay(text: &str) -> bool {
@@ -182,16 +185,21 @@ fn goi_llm<N: NguonAnh<Loi = LoiAnh>>(
 ) -> Result<(Option<String>, String), LoiHoSo> {
     let doi;
     let ds = match model {
+        // `transcribe(…, model=)`: chỉ nhà cung cấp 9router (kind openai); không còn nhà cung cấp nào → (None, lý do)
         Some(m) => {
             doi = llm
                 .ds
                 .iter()
+                .filter(|n| n.nha.loai == Loai::OpenAi)
                 .map(|n| {
                     let mut n = n.clone();
                     n.nha.model = m.to_string();
                     n
                 })
                 .collect::<Vec<_>>();
+            if doi.is_empty() {
+                return Ok((None, format!("không có nhà cung cấp 9router (kind openai) cho model {m}")));
+            }
             &doi
         }
         None => &llm.ds,
@@ -227,19 +235,25 @@ struct TrangLlm {
     rot: i64,
 }
 
-/// Cờ giảm chi phí của một file (PC-8 bước hai, hằng tắt sẵn).
+/// Cờ giảm chi phí của một file (PC-8 bước hai). `model_nho` / `cat_vung` là tham số (nơi gọi đưa hằng `LLM_MODEL_NHO` /
+/// `LLM_CAT_VUNG_VIET_TAY`) để test chạy được nhánh bật.
 #[derive(Clone, Copy)]
 pub struct Giam<'a> {
-    /// `read_pdf(…, doc_nho=True)` — file GT: có `LLM_MODEL_NHO` thì model nhỏ đọc trang trước
+    /// `read_pdf(…, doc_nho=True)` — file GT: có `model_nho` thì model nhỏ đọc trang trước
     pub doc_nho: bool,
+    /// `config.LLM_MODEL_NHO` ("" = tắt)
+    pub model_nho: &'a str,
+    /// `config.LLM_CAT_VUNG_VIET_TAY`
+    pub cat_vung: bool,
     /// hai số cuối năm hiện tại (đọc thẻ của [`the_chac`])
     pub nam_nay: i64,
-    /// máy đọc RapidOCR của lượt (dải cắt viết tay khi `LLM_CAT_VUNG_VIET_TAY`)
+    /// máy đọc RapidOCR của lượt (tín hiệu hướng trang cho model nhỏ, dải cắt viết tay)
     pub may: Option<&'a MayKhung>,
 }
 
 /// `extract.the_chac`: văn bản trang GT do model nhỏ đọc đủ chắc để giữ — không có "[không đọc được]", có mặt thẻ, mặt nào cũng có số
-/// 12 chữ số, mặt trước thêm họ tên và ngày sinh. Đọc thẻ bản Rust không chắc → coi như không đạt (model chính đọc lại).
+/// 12 chữ số tự kiểm được: mặt sau MRZ qua số kiểm; mặt trước có họ tên, ngày sinh (đủ ngày), giới tính, chữ số thứ 4 (giới tính + thế
+/// kỷ) và 5–6 (năm sinh) khớp. Đọc thẻ bản Rust không chắc → coi như không đạt (model chính đọc lại).
 fn the_chac(text: &str, file: &str, page: i64, nam_nay: i64) -> bool {
     if text.is_empty() || fold(text).contains("[khong doc duoc]") {
         return false;
@@ -248,18 +262,74 @@ fn the_chac(text: &str, file: &str, page: i64, nam_nay: i64) -> bool {
     let Ok(cards) = loi::the::parse_gt_page(&pr, nam_nay) else {
         return false;
     };
-    let co = |c: &V, k: &str| c.lay(k).and_then(|f| f.lay("value")).is_some_and(V::co);
-    !cards.is_empty()
-        && cards.iter().all(|c| {
-            let so = c
-                .lay("so_dinh_danh")
-                .and_then(|f| f.lay("value"))
-                .and_then(V::chu)
-                .unwrap_or_default();
-            so.len() == 12
-                && so.bytes().all(|b| b.is_ascii_digit())
-                && (c.lay("mat").and_then(V::chu) == Some("sau") || (co(c, "ho_ten") && co(c, "ngay_sinh")))
-        })
+    let gia = |c: &V, k: &str| c.lay(k).and_then(|f| f.lay("value")).cloned();
+    let dat = |c: &V| -> bool {
+        let so = gia(c, "so_dinh_danh").and_then(|v| v.chu().map(str::to_string)).unwrap_or_default();
+        let b = so.as_bytes();
+        if !(b.len() == 12 && b.iter().all(u8::is_ascii_digit)) {
+            return false;
+        }
+        if c.lay("mat").and_then(V::chu) == Some("sau") {
+            return c.lay("mrz").is_some_and(|m| m.co_khoa("so_kiem_hop_le"));
+        }
+        let ns = gia(c, "ngay_sinh").and_then(|v| v.ngay());
+        let gt = gia(c, "gioi_tinh").and_then(|v| v.chu().map(str::to_string)).unwrap_or_default();
+        let (Some(ns), true) = (ns, gia(c, "ho_ten").is_some_and(|v| v.co()) && (gt == "Nam" || gt == "Nữ")) else {
+            return false;
+        };
+        let nam = i64::from(ns.nam);
+        let ma = (nam.div_euclid(100) - 19).rem_euclid(5) * 2 + i64::from(gt == "Nữ");
+        so[3..4] == ma.to_string() && so[4..6] == format!("{:02}", nam.rem_euclid(100))
+    };
+    !cards.is_empty() && cards.iter().all(dat)
+}
+
+/// `extract.huong_khung`: "ngang" (≥ 5 khung dài ngang, gấp ≥ 4 lần khung dựng đứng), "doc" (ngược lại) hay None — ảnh rộng `w`, cao `h`.
+fn huong_khung(khung: &[ocr::DongKhung], w: f64, h: f64) -> Option<&'static str> {
+    let (mut ngang, mut doc) = (0usize, 0usize);
+    for k in khung {
+        let (rong, cao) = ((k.3 - k.1) * w, (k.4 - k.2) * h);
+        if rong >= 2.0 * cao {
+            ngang += 1;
+        } else if cao >= 2.0 * rong {
+            doc += 1;
+        }
+    }
+    if ngang >= 5 && ngang >= 4 * doc {
+        Some("ngang")
+    } else if doc >= 5 && doc >= 4 * ngang {
+        Some("doc")
+    } else {
+        None
+    }
+}
+
+/// `extract.nhan_goc_nho`: góc model nhỏ chỉ nhận khi cùng hướng khung RapidOCR (0 / 180 ↔ ngang, 90 / 270 ↔ dọc).
+fn nhan_goc_nho(goc: Option<i64>, huong: Option<&str>) -> bool {
+    match (goc, huong) {
+        (Some(g), Some(h)) => h == if g == 0 || g == 180 { "ngang" } else { "doc" },
+        _ => false,
+    }
+}
+
+/// `extract._huong_trang`: hướng dòng chữ của ảnh trang (chưa xoay) theo RapidOCR; lỗi → None.
+fn huong_trang(may: &MayKhung, anh: &AnhTam) -> Option<&'static str> {
+    let b = std::fs::read(&anh.tep).ok()?;
+    let img = image::RgbImage::from_raw(anh.w, anh.h, b)?;
+    huong_khung(&khung_anh(may, &img)?, f64::from(anh.w), f64::from(anh.h))
+}
+
+/// `extract.dai_cat_du`: lượt đọc lại bằng dải cắt cho đủ dòng — có dòng ngày ký thì `t2` khớp NGAY_CAP_F, có "vào sổ" thì khớp
+/// SO_VAO_SO_F (mẫu của `loi::gcn`); mẫu báo không chắc → coi như thiếu (gửi lại cả trang).
+fn dai_cat_du(text: &str, t2: &str) -> bool {
+    let (ft, f2) = (fold(text), fold(t2));
+    if f2.is_empty() {
+        return false;
+    }
+    if NGAY_KY.is_match(&ft) && !loi::gcn::co_ngay_cap(&f2).unwrap_or(false) {
+        return false;
+    }
+    !(ft.contains("vao so") && !loi::gcn::co_so_vao_so(&f2).unwrap_or(false))
 }
 
 /// `extract.dai_viet_tay`: các dải (y0, y1) 0–1 quanh dòng ngày ký / "vào sổ" trong khung RapidOCR (`DONG_NGAY_KY` / `DONG_VAO_SO`);
@@ -353,12 +423,16 @@ fn llm_page(
     so: &Mutex<JTu>,
 ) -> Result<(Option<TrangLlm>, String), LoiHoSo> {
     let t0 = Instant::now();
-    // detect_rotation(ROTATE_DETECT='llm'): lỗi bất kỳ → 0; LLM_MODEL_NHO: model nhỏ hỏi trước, trả lời không có góc → model chính
+    // detect_rotation(ROTATE_DETECT='llm'): lỗi bất kỳ → 0; model nhỏ chỉ hỏi khi RapidOCR có tín hiệu hướng (huong_trang), góc của
+    // nó chỉ nhận khi cùng hướng đó (nhan_goc_nho) — còn lại model chính hỏi như cũ
     let rot = 'g: {
-        if !LLM_MODEL_NHO.is_empty() {
-            match transcribe(llm, anh, 0, Some(PROMPT_GOC), Some(600), Some(LLM_MODEL_NHO), so) {
+        if !giam.model_nho.is_empty()
+            && let Some(huong) = giam.may.and_then(|may| huong_trang(may, anh))
+        {
+            match transcribe(llm, anh, 0, Some(PROMPT_GOC), Some(600), Some(giam.model_nho), so) {
                 Ok((t, _)) => {
-                    if let Some(g) = t.as_deref().and_then(|t| goc_tra_loi(t.trim())) {
+                    let g = t.as_deref().and_then(|t| goc_tra_loi(t.trim()));
+                    if let Some(g) = g.filter(|g| nhan_goc_nho(Some(*g), Some(huong))) {
                         break 'g g;
                     }
                 }
@@ -372,8 +446,8 @@ fn llm_page(
     };
     let mut doc = None;
     let mut roi = false;
-    if giam.doc_nho && !LLM_MODEL_NHO.is_empty() {
-        let (t, how) = transcribe(llm, anh, rot, None, max_side, Some(LLM_MODEL_NHO), so)?;
+    if giam.doc_nho && !giam.model_nho.is_empty() {
+        let (t, how) = transcribe(llm, anh, rot, None, max_side, Some(giam.model_nho), so)?;
         match t {
             Some(t) if the_chac(&nfc(&t.replace('\r', "")), ten_file, so_trang, giam.nam_nay) => doc = Some((Some(t), how)),
             _ => roi = true,
@@ -393,19 +467,26 @@ fn llm_page(
     };
     let text = nfc(&text.replace('\r', ""));
     let mut focus = String::new();
-    let mut cat = false;
+    let mut cat = "";
     if doc_lai_viet_tay && co_dong_viet_tay(&text) {
-        // LLM_CAT_VUNG_VIET_TAY: chỉ gửi dải cắt quanh hai dòng đó, không được thì cả trang
+        // LLM_CAT_VUNG_VIET_TAY: chỉ gửi dải cắt quanh hai dòng đó; không cắt được hay kết quả thiếu dòng (dai_cat_du) thì cả trang
         let vung = match giam.may {
-            Some(may) if LLM_CAT_VUNG_VIET_TAY => vung_viet_tay(may, anh, rot, &text, max_side),
+            Some(may) if giam.cat_vung => vung_viet_tay(may, anh, rot, &text, max_side),
             _ => None,
         };
-        let (t2, _) = match vung {
-            Some(v) => {
-                cat = true;
-                goi_llm(llm, &mut NguonRgb(v), Some(PROMPT_VIET_TAY), max_side, None, so)?
+        let mut t2 = None;
+        if let Some(v) = vung {
+            let (t, _) = goi_llm(llm, &mut NguonRgb(v), Some(PROMPT_VIET_TAY), max_side, None, so)?;
+            if dai_cat_du(&text, t.as_deref().unwrap_or_default()) {
+                cat = " (dải cắt)";
+                t2 = Some(t);
+            } else {
+                cat = " (dải cắt chưa đủ, đọc lại cả trang)";
             }
-            None => transcribe(llm, anh, rot, Some(PROMPT_VIET_TAY), max_side, None, so)?,
+        }
+        let t2 = match t2 {
+            Some(t) => t,
+            None => transcribe(llm, anh, rot, Some(PROMPT_VIET_TAY), max_side, None, so)?.0,
         };
         focus = nfc(&t2.unwrap_or_default().replace('\r', ""));
     }
@@ -418,10 +499,10 @@ fn llm_page(
             ""
         },
         if rot != 0 { format!(", xoay {rot}°") } else { String::new() },
-        match (focus.is_empty(), cat) {
-            (true, _) => "",
-            (false, false) => " + đọc lại dòng viết tay",
-            (false, true) => " + đọc lại dòng viết tay (dải cắt)",
+        if focus.is_empty() {
+            String::new()
+        } else {
+            format!(" + đọc lại dòng viết tay{cat}")
         }
     ));
     Ok((Some(TrangLlm { text, focus, how, rot }), String::new()))
@@ -687,38 +768,195 @@ mod test {
         assert_eq!(goc_tra_loi("1270"), None);
     }
 
-    /// Cùng dữ liệu với `test_dai_viet_tay_va_anh_dai` (tests/test_ocr_modules.py): dải cắt, gộp dải chồng, cỡ ảnh ghép.
+    fn k(t: &str, y0: f64, y1: f64, x0: f64, x1: f64) -> ocr::DongKhung {
+        (t.to_string(), x0, y0, x1, y1, 0.9)
+    }
+
+    const TEXT_VIET_TAY: &str = "Việt Yên, ngày 12 tháng 3 năm 2010\nSố vào sổ cấp GCN: CH 01234";
+
+    /// Cùng dữ liệu với `test_dai_viet_tay_va_anh_dai` (tests/test_ocr_modules.py): dải cắt, gộp dải chồng, dòng không cần ("vào sử
+    /// dụng", "sinh ngày"), cỡ ảnh ghép, lượt dải cắt cho đủ dòng (`dai_cat_du`).
     #[test]
     fn dai_viet_tay_nhu_python() {
-        let k = |t: &str, y0: f64, y1: f64| (t.to_string(), 0.1, y0, 0.9, y1, 0.9);
         let khung = vec![
-            k("GIAY CHUNG NHAN", 0.0625, 0.125),
-            k("Vit Yên, ngy 12 tháng 3 năm 2010", 0.5, 0.5625), // RapidOCR rụng dấu
-            k("S vào s cp GCN: CH 01234", 0.75, 0.8125),
-            k("vao so phu", 0.84375, 0.875),
+            k("GIAY CHUNG NHAN", 0.0625, 0.125, 0.1, 0.9),
+            k("Vit Yên, ngy 12 tháng 3 năm 2010", 0.25, 0.28125, 0.1, 0.9), // RapidOCR rụng dấu
+            k("Đất đưa vào sử dụng", 0.5, 0.53125, 0.1, 0.9),
+            k("sinh ngày 01 tháng 02 năm 1960", 0.4375, 0.46875, 0.1, 0.9),
+            k("S vào s cp GCN: CH 01234", 0.75, 0.78125, 0.1, 0.9),
+            k("Vào sổ cấp giấy chứng nhận số 123", 0.8125, 0.828125, 0.1, 0.9),
         ];
-        let text = "Việt Yên, ngày 12 tháng 3 năm 2010\nSố vào sổ cấp GCN: CH 01234";
-        let dai = dai_viet_tay(&khung, text).unwrap_or_default();
-        assert_eq!(dai, vec![(0.4375, 0.625), (0.6875, 0.90625)]);
-        assert!(dai_viet_tay(&khung[..2], text).is_none());
+        let dai = dai_viet_tay(&khung, TEXT_VIET_TAY).unwrap_or_default();
+        assert_eq!(dai, vec![(0.1875, 0.34375), (0.6875, 0.859375)]);
+        assert!(dai_viet_tay(&khung[..4], TEXT_VIET_TAY).is_none());
         assert!(dai_viet_tay(&khung, "không có nhãn").is_none());
         let img = image::RgbImage::from_pixel(100, 1000, image::Rgb([0, 0, 0]));
         let ra = anh_dai(&img, &dai);
-        assert_eq!(ra.dimensions(), (100, 188 + 220 + VIET_TAY_KHE));
-        assert_eq!(ra.get_pixel(0, 188), &image::Rgb([255, 255, 255]));
-        assert_eq!(ra.get_pixel(0, 187), &image::Rgb([0, 0, 0]));
-        assert_eq!(ra.get_pixel(0, 200), &image::Rgb([0, 0, 0]));
+        assert_eq!(ra.dimensions(), (100, 157 + 173 + VIET_TAY_KHE));
+        assert_eq!(ra.get_pixel(0, 157), &image::Rgb([255, 255, 255]));
+        assert_eq!(ra.get_pixel(0, 156), &image::Rgb([0, 0, 0]));
+        assert_eq!(ra.get_pixel(0, 169), &image::Rgb([0, 0, 0]));
+        assert!(dai_cat_du(
+            TEXT_VIET_TAY,
+            "Việt Yên, ngày 12 tháng 3 năm 2010\nSố vào sổ cấp GCN: CH 01234"
+        ));
+        assert!(!dai_cat_du(TEXT_VIET_TAY, "Việt Yên, ngày 12 tháng 3 năm 2010"));
+        assert!(!dai_cat_du(
+            TEXT_VIET_TAY,
+            "Việt Yên, ngày [không đọc được] tháng 3 năm 2010\nSố vào sổ cấp GCN: CH 01234"
+        ));
+        assert!(!dai_cat_du(TEXT_VIET_TAY, ""));
     }
+
+    /// Cùng dữ liệu với `test_huong_khung_va_nhan_goc_nho` (tests/test_ocr_modules.py).
+    #[test]
+    fn huong_khung_nhu_python() {
+        let ngang: Vec<_> = (0..6)
+            .map(|i| k("dòng", 0.1 * f64::from(i), 0.1 * f64::from(i) + 0.02, 0.1, 0.9))
+            .collect();
+        let doc: Vec<_> = (0..6)
+            .map(|i| k("dòng", 0.1, 0.9, 0.1 * f64::from(i), 0.1 * f64::from(i) + 0.02))
+            .collect();
+        assert_eq!(huong_khung(&ngang, 1000.0, 1400.0), Some("ngang"));
+        assert_eq!(huong_khung(&doc, 1000.0, 1400.0), Some("doc"));
+        assert_eq!(huong_khung(&ngang[..4], 1000.0, 1400.0), None);
+        let lan: Vec<_> = ngang.iter().chain(&doc[..2]).cloned().collect();
+        assert_eq!(huong_khung(&lan, 1000.0, 1400.0), None);
+        assert!(nhan_goc_nho(Some(0), Some("ngang")) && nhan_goc_nho(Some(180), Some("ngang")) && nhan_goc_nho(Some(270), Some("doc")));
+        assert!(!nhan_goc_nho(Some(0), Some("doc")) && !nhan_goc_nho(Some(90), Some("ngang")));
+        assert!(!nhan_goc_nho(None, Some("ngang")) && !nhan_goc_nho(Some(0), None));
+    }
+
+    const THE_TRUOC: &str = "CĂN CƯỚC CÔNG DÂN\nSố / No.: 024060009999\nHọ và tên / Full name:\nNGUYỄN VĂN THỬ\nNgày sinh / Date of birth: \
+                             01/02/1960\nGiới tính / Sex: Nam";
 
     /// Cùng văn bản với `test_the_chac` (tests/test_ocr_modules.py).
     #[test]
     fn the_chac_nhu_python() {
-        let truoc = "CĂN CƯỚC CÔNG DÂN\nSố / No.: 024060009999\nHọ và tên / Full name:\nNGUYỄN VĂN THỬ\nNgày sinh / Date of birth: 01/02/1960\nGiới tính / Sex: Nam";
-        assert!(the_chac(truoc, "GT.pdf", 1, 26));
-        assert!(!the_chac(&truoc.replace("01/02/1960", "[không đọc được]"), "GT.pdf", 1, 26));
-        assert!(!the_chac(&truoc.replace("024060009999", "024060009"), "GT.pdf", 1, 26));
-        assert!(!the_chac("Trang trắng", "GT.pdf", 1, 26));
-        assert!(!the_chac("", "GT.pdf", 1, 26));
+        let sau = "Đặc điểm nhân dạng / Personal identification: Nốt ruồi\nIDVNM0600099996024060009999<<8\n6001011M3001014VNM<<<<<<<<<<<8";
+        let c = |t: &str| the_chac(t, "GT.pdf", 1, 26);
+        assert!(c(THE_TRUOC));
+        assert!(!c(&THE_TRUOC.replace("01/02/1960", "[không đọc được]")));
+        assert!(!c(&THE_TRUOC.replace("024060009999", "024060009")));
+        assert!(!c(&THE_TRUOC.replace("Sex: Nam", "Sex: Nữ")));
+        assert!(!c(&THE_TRUOC.replace("01/02/1960", "01/02/1961")));
+        assert!(c(&THE_TRUOC.replace("024060009999", "024160009999").replace("Sex: Nam", "Sex: Nữ")));
+        assert!(!c(&THE_TRUOC.replace("\nGiới tính / Sex: Nam", "")));
+        assert!(c(sau));
+        assert!(!c(&sau.replace("0600099996", "0600099995")));
+        assert!(!c("Trang trắng"));
+        assert!(!c(""));
+    }
+
+    /// Máy chủ model giả (HTTP ở 127.0.0.1, cổng ngẫu nhiên): trả lần lượt `tra` (một kết nối một trả lời), ghi tên model từng yêu cầu.
+    fn may_gia(tra: Vec<String>) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
+        use std::io::{BufRead, BufReader, Read};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1", l.local_addr().unwrap());
+        let models = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let ghi = models.clone();
+        std::thread::spawn(move || {
+            for (s, chu) in l.incoming().zip(tra) {
+                let mut s = s.unwrap();
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                let mut dai = 0usize;
+                loop {
+                    let mut d = String::new();
+                    r.read_line(&mut d).unwrap();
+                    if d.trim().is_empty() {
+                        break;
+                    }
+                    if let Some(v) = d.to_ascii_lowercase().strip_prefix("content-length:") {
+                        dai = v.trim().parse().unwrap();
+                    }
+                }
+                let mut than = vec![0; dai];
+                r.read_exact(&mut than).unwrap();
+                let j: serde_json::Value = serde_json::from_slice(&than).unwrap();
+                ghi.lock().unwrap().push(j["model"].as_str().unwrap_or_default().to_string());
+                let body = serde_json::json!({"choices": [{"message": {"content": chu}}]}).to_string();
+                write!(
+                    s,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        (url, models)
+    }
+
+    fn llm_gia(url: &str, loai: llm_ocr::Loai) -> Llm {
+        Llm {
+            ds: vec![NhaCoKhoa {
+                nha: llm_ocr::NhaCungCap {
+                    ten: "c".into(),
+                    loai,
+                    goc: url.into(),
+                    bien_khoa: vec![],
+                    model: "m".into(),
+                },
+                khoa: Some("k".into()),
+            }],
+            python: PathBuf::new(),
+            goc_du_an: PathBuf::new(),
+        }
+    }
+
+    /// Nhánh model nhỏ của `llm_page` (giống `test_model_nho_doc_truoc_roi_model_chinh`): trang GT model nhỏ đọc đạt `the_chac` thì
+    /// giữ; không đạt → model chính đọc lại; không có máy đọc RapidOCR (không tín hiệu hướng) thì câu hỏi hướng chỉ hỏi model chính;
+    /// model nhỏ chỉ cho nhà cung cấp 9router (kind openai). Tắt (model "") → như cũ.
+    #[test]
+    fn llm_page_model_nho() {
+        let tam = std::env::temp_dir().join(format!("banin_trang_nho_{}", std::process::id()));
+        std::fs::create_dir_all(&tam).unwrap();
+        let anh = AnhTam {
+            ten: tam.join("GT_p1.png"),
+            tep: tam.join("GT_p1.rgb"),
+            w: 40,
+            h: 40,
+        };
+        std::fs::write(&anh.tep, vec![255u8; 40 * 40 * 3]).unwrap();
+        let so = Mutex::new(JTu::default());
+        let giam = |model_nho| Giam {
+            doc_nho: true,
+            model_nho,
+            cat_vung: false,
+            nam_nay: 26,
+            may: None,
+        };
+        let chay = |tra: &[&str], g: Giam<'_>| {
+            let (url, models) = may_gia(tra.iter().map(|s| (*s).to_string()).collect());
+            let (t, _) = llm_page(&llm_gia(&url, llm_ocr::Loai::OpenAi), &anh, "GT.pdf", 1, false, None, g, &so).unwrap();
+            let t = t.unwrap();
+            let m = models.lock().unwrap().clone();
+            (t.how, t.text, m)
+        };
+        assert_eq!(
+            chay(&["0", THE_TRUOC], giam("")),
+            ("c:m".into(), THE_TRUOC.into(), vec!["m".to_string(), "m".into()])
+        );
+        assert_eq!(
+            chay(&["0", THE_TRUOC], giam("nho")),
+            ("c:nho".into(), THE_TRUOC.into(), vec!["m".to_string(), "nho".into()])
+        );
+        assert_eq!(
+            chay(&["0", "Trang trắng", THE_TRUOC], giam("nho")),
+            ("c:m".into(), THE_TRUOC.into(), vec!["m".to_string(), "nho".into(), "m".into()])
+        );
+        // nhà cung cấp Gemini gọi thẳng: model nhỏ không gửi gì
+        let (url, models) = may_gia(Vec::new());
+        let kq = goi_llm(
+            &llm_gia(&url, llm_ocr::Loai::Gemini),
+            &mut NguonRgb(image::RgbImage::new(4, 4)),
+            None,
+            None,
+            Some("nho"),
+            &so,
+        );
+        assert!(matches!(kq, Ok((None, ref l)) if l.contains("kind openai")));
+        assert!(models.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&tam);
     }
 
     /// Cùng chuỗi với `test_qr_the_khong_gui_model` (tests/test_ocr_modules.py): văn bản trùng `extract.van_ban_qr`.

@@ -460,11 +460,15 @@ def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, ma
     """→ (text, 'tên:model') hoặc (None, lý do). Thử lần lượt các nhà cung cấp có khóa.
     429/5xx: ngủ RETRY_WAIT rồi thử lại (tài khoản 9router mất đăng nhập — 'tai_khoan_9router' — thì không); hết giờ/lỗi mạng: thử lại đúng MỘT lần ngay với ảnh nhỏ hơn (config.LLM_RETRY_MAX_SIDE)
     rồi chuyển nhà cung cấp — không để một trang treo nhiều phút (đợt 22/10: 3 × 180 s + ngủ = 9,5 phút cho một trang).
-    prompt: câu lệnh thay PROMPT (đọc lại dòng viết tay, hỏi hướng trang); max_side: cạnh dài ảnh gửi đi; model: tên model thay tên
-    trong cấu hình ở mọi nhà cung cấp (config.LLM_MODEL_NHO — model nhỏ cho việc dễ, PC-8 bước hai)."""
+    prompt: câu lệnh thay PROMPT (đọc lại dòng viết tay, hỏi hướng trang); max_side: cạnh dài ảnh gửi đi; model: tên model / combo
+    9router thay tên trong cấu hình (config.LLM_MODEL_NHO — model nhỏ cho việc dễ, PC-8 bước hai) — chỉ các nhà cung cấp kind 'openai'
+    (9router); nhà cung cấp khác (Gemini gọi thẳng) bị bỏ qua ở lượt này, không còn nhà cung cấp nào → (None, lý do), nơi gọi dùng
+    model chính."""
     providers = available_providers(providers)
     if model:
-        providers = [{**p, 'model': model} for p in providers]
+        providers = [{**p, 'model': model} for p in providers if p.get('kind') == 'openai']
+        if not providers:
+            return None, f'không có nhà cung cấp 9router (kind openai) cho model {model}'
     reasons = []
     if not providers:
         return None, 'Không có khóa API (đặt NINE_ROUTER_API_KEY bằng setx hoặc trong .secrets/khoa_api.env)'
