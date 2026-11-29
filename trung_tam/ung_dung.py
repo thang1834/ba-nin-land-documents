@@ -7,12 +7,12 @@ from trung_tam import bao_mat, csdl, dong_bo, kho_drive, khoa_chung, quan_sat, x
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
 from trung_tam.routers import (ban_app, ban_do, bao_cao, dang_nhap, dia_ban, doi_chieu_chu, don_dkdd, don_mo, goi_ma, hoi_dap, kiem_trung, lich_su, nhap, nhap_don, nhap_don_phieu, nhat_ky, quan_tri_ban_do,
-                               quan_tri_dia_ban, quan_tri_nguoi, ra_soat, ra_soat_anh, ra_soat_chia_gop, so_sach, so_theo_doi, su_kien, suc_khoe, tho, tiep_nhan, tim, trang_dau,
+                               quan_tri_dia_ban, quan_tri_nguoi, ra_soat, ra_soat_anh, ra_soat_chia_gop, so_do, so_sach, so_theo_doi, su_kien, suc_khoe, tho, tiep_nhan, tim, trang_dau,
                                tien_do, tien_do_bao_cao_ngay, tripod, viec, web)
 
 CAC_ROUTER = (trang_dau, suc_khoe, ban_app, dang_nhap, quan_tri_nguoi, quan_tri_dia_ban, quan_tri_ban_do, dia_ban, ra_soat, ra_soat_anh, ra_soat_chia_gop, lich_su, so_sach, so_theo_doi,
               viec, bao_cao, ban_do, nhap, tiep_nhan, don_dkdd, don_mo, nhap_don, nhap_don_phieu, doi_chieu_chu, hoi_dap, tien_do, tien_do_bao_cao_ngay,
-              tripod, tho, su_kien, nhat_ky, goi_ma, tim, kiem_trung, web)
+              tripod, tho, su_kien, nhat_ky, goi_ma, tim, kiem_trung, so_do, web)
 
 def tao_ung_dung(cau_hinh=None, engine=None):
     """cau_hinh mặc định đọc từ môi trường — kiểm như lúc khởi động (trung_tam/cau_hinh.py: biến SAI thì dừng với một thông báo; biến
@@ -42,7 +42,8 @@ def tao_ung_dung(cau_hinh=None, engine=None):
                        allow_headers=['Authorization', 'Content-Type', dong_bo.HEADER_KHOA_LAP, xac_thuc.HEADER_BAN, 'Last-Event-ID'],
                        max_age=600)
     # Ngoài cùng: mã yêu cầu (header X-Request-Id) trên mọi trả lời, kể cả 429 / 413 / CORS; ghi yêu cầu + truy vấn chậm (trung_tam/quan_sat.py)
-    app.add_middleware(quan_sat.GanMaYeuCau, cham_ms=cau_hinh.cham_ms)
+    app.state.so_do = quan_sat.SoDo()          # số đo của tiến trình — GET /api/v1/quan-tri/so-do (routers/so_do.py)
+    app.add_middleware(quan_sat.GanMaYeuCau, cham_ms=cau_hinh.cham_ms, so_do=app.state.so_do)
     quan_sat.gan_truy_van_cham(engine, cau_hinh.cham_ms)
     for mod in CAC_ROUTER:
         app.include_router(mod.router)
