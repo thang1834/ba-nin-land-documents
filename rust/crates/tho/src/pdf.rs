@@ -1,10 +1,18 @@
 //! Số trang PDF hồ sơ như `images.so_trang` của bản Python (`len(pypdfium2.PdfDocument(f))`; không mở được → 0): lopdf đếm cây trang
 //! khớp /Count và không mã hóa thì lấy luôn (như `banin day-len`); còn lại hỏi pdfium — thư viện `pdfium.dll` của gói `pypdfium2_raw`
-//! (hay `BANIN_PDFIUM_TEP`) nạp động qua crate `pdfium-render`, một luồng riêng giữ thư viện (pdfium không an toàn đa luồng). Không
+//! (hay `BANIN_PDFIUM_TEP`) nạp động qua crate `pdfium-render`, trong một **tiến trình con** (chính nhị phân này, lệnh ẩn
+//! [`LENH_AN`]): PDF làm pdfium sập / treo chỉ mất tiến trình con (quá [`GIAY_TOI_DA`] giây thì giết), máy thợ ghi 0 và làm tiếp. Không
 //! thấy / không nạp được pdfium → 0, như bản Python khi thiếu pypdfium2.
 
 use std::fs;
 use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// Lệnh ẩn của `banin-tho` / `banin-tho-nen`: `__so-trang-pdf <gốc dự án> <PDF>` → in số trang.
+pub const LENH_AN: &str = "__so-trang-pdf";
+/// Giây chờ tiến trình con đếm một PDF
+const GIAY_TOI_DA: u64 = 120;
 
 /// Số trang của `f`; `goc_du_an`: nơi tìm Python dự án (site-packages có `pypdfium2_raw`).
 pub fn so_trang(goc_du_an: &Path, f: &Path) -> i64 {
@@ -20,53 +28,64 @@ pub fn so_trang(goc_du_an: &Path, f: &Path) -> i64 {
     {
         return i64::from(n);
     }
-    pdfium::so_trang(goc_du_an, f)
+    std::env::current_exe().map_or(0, |exe| so_trang_tien_trinh_con(&exe, goc_du_an, f))
+}
+
+/// Đếm bằng pdfium trong tiến trình `exe LENH_AN <gốc> <PDF>`; sập, treo, in lạ → 0.
+pub fn so_trang_tien_trinh_con(exe: &Path, goc_du_an: &Path, f: &Path) -> i64 {
+    let mut c = Command::new(exe);
+    c.arg(LENH_AN)
+        .arg(goc_du_an)
+        .arg(f)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    crate::chay::khong_cua_so(&mut c);
+    let Ok(mut con) = c.spawn() else { return 0 };
+    let het = Instant::now() + Duration::from_secs(GIAY_TOI_DA);
+    loop {
+        match con.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < het => std::thread::sleep(Duration::from_millis(50)),
+            _ => {
+                let _ = con.kill();
+                let _ = con.wait();
+                return 0;
+            }
+        }
+    }
+    match con.wait_with_output() {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().parse().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// Lệnh ẩn [`LENH_AN`] (tiến trình con) → mã thoát.
+pub fn lenh_an(argv: &[String]) -> i32 {
+    match argv {
+        [goc, f] => {
+            println!("{}", pdfium::so_trang(Path::new(goc), Path::new(f)));
+            0
+        }
+        _ => 2,
+    }
 }
 
 #[cfg(windows)]
 mod pdfium {
-    use std::path::{Path, PathBuf};
-    use std::sync::mpsc::{self, Sender};
-    use std::sync::{Mutex, OnceLock};
+    use std::path::Path;
 
     use pdfium_render::prelude::Pdfium;
 
-    type YeuCau = (PathBuf, Sender<i64>);
-
-    static KENH: OnceLock<Option<Mutex<Sender<YeuCau>>>> = OnceLock::new();
-
+    /// `len(PdfDocument(f))`; không thấy / không nạp được thư viện, không mở được file → 0.
     pub fn so_trang(goc_du_an: &Path, f: &Path) -> i64 {
-        let Some(k) = KENH.get_or_init(|| mo(goc_du_an)) else {
+        let Some(tep) = cau_hinh::python::pdfium_tep(goc_du_an) else {
             return 0;
         };
-        let (tra, nhan) = mpsc::channel();
-        if k.lock().ok().and_then(|g| g.send((f.to_path_buf(), tra)).ok()).is_none() {
+        let Ok(b) = Pdfium::bind_to_library(&tep) else {
             return 0;
-        }
-        nhan.recv().unwrap_or(0)
-    }
-
-    fn mo(goc_du_an: &Path) -> Option<Mutex<Sender<YeuCau>>> {
-        let tep = cau_hinh::python::pdfium_tep(goc_du_an)?;
-        let (gui, nhan) = mpsc::channel::<YeuCau>();
-        let (bao, cho) = mpsc::channel::<bool>();
-        std::thread::Builder::new()
-            .name("pdfium".into())
-            .spawn(move || {
-                let Ok(b) = Pdfium::bind_to_library(&tep) else {
-                    let _ = bao.send(false);
-                    return;
-                };
-                let p = Pdfium::new(b);
-                let _ = bao.send(true);
-                for (f, tra) in nhan {
-                    let n = p.load_pdf_from_file(&f, None).map_or(0, |d| i64::from(d.pages().len()));
-                    let _ = tra.send(n);
-                }
-            })
-            .ok()?;
-        cho.recv().ok().filter(|x| *x)?;
-        Some(Mutex::new(gui))
+        };
+        Pdfium::new(b).load_pdf_from_file(f, None).map_or(0, |d| i64::from(d.pages().len()))
     }
 }
 
@@ -85,13 +104,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rong_va_khong_mo_duoc_la_0() {
+    fn rong_va_con_khong_chay_la_0() {
         let d = std::env::temp_dir().join(format!("tho_pdf_{}", std::process::id()));
         let _ = fs::create_dir_all(&d);
         let rong = d.join("rong.pdf");
         let _ = fs::write(&rong, b"");
         assert_eq!(so_trang(&d, &rong), 0);
-        assert_eq!(so_trang(&d, &d.join("khong_co.pdf")), 0);
+        // tiến trình con không chạy được (ở đây không có nhị phân banin-tho) → 0
+        assert_eq!(so_trang_tien_trinh_con(&d.join("khong_co.exe"), &d, &d.join("a.pdf")), 0);
         let _ = fs::remove_dir_all(&d);
     }
 }

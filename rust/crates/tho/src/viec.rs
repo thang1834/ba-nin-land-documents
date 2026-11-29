@@ -477,7 +477,21 @@ pub fn lam_ocr(mt: &MoiTruong, giu: &GiuViec, kho: &KhoDem) -> Kq<&'static str> 
         Some(phu::ho_so_de_gui(&mt.goc_du_an, &dot, &phu::ma_cua_json(&dot, &doi_json)?)?)
     };
     let thay_bang = ghi_de && !bang_truoc.is_empty();
-    let bang = phu::doi_bang(&bang_truoc, &phu::doc_cac_bang(&dot)?, thay_bang)?;
+    // bảng sau Bước 4 đọc không được (bản Rust không chắc, ô kiểu lạ): báo lỗi KHÔNG thử lại — thử lại là OCR lại cả phiên (gọi model
+    // lần nữa) rồi gặp đúng bảng đó; lần đọc trước Bước 4 vẫn thử lại được (chưa tốn gì)
+    let bang = match phu::doc_cac_bang(&dot).and_then(|sau| phu::doi_bang(&bang_truoc, &sau, thay_bang)) {
+        Ok(b) => b,
+        Err(e) => {
+            nhat_ky::loi(&format!("việc {}: không đọc được bảng rà soát sau Bước 4: {e}", v.id));
+            mc.bao_loi(
+                &v,
+                "Máy thợ không đọc được bảng rà soát sau Bước 4 — việc không tự làm lại (tránh OCR lại); báo quản trị viên.",
+                tu([("nhat_ky", J::Chu(log_gon.clone())), ("ma_thoat", J::Nguyen(ma_thoat))]),
+                false,
+            )?;
+            return Ok("loi");
+        }
+    };
     let ho_so = match &gui_ho_so {
         Some(h) => day_ho_so(&mc, &lay(&po, "id")?.str(), h, &format!("phiên {ma_phien}"))?,
         None => J::Rong,
