@@ -1232,7 +1232,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
                         <UAlert v-for="(c, i) in boQuaXoa" :key="`bq${i}`" color="warning" variant="subtle" :description="`Không xóa: ${c}`" />
                         <p class="text-xs text-[var(--gtdd-chu-phu)]">Chỉ dùng cho dòng trùng / thêm thừa — dòng xóa không vào báo cáo Bước 5; muốn giữ dấu vết thì đặt Loại bỏ. Ô đang gõ dở của các dòng này mất theo.</p>
                         <div class="flex justify-end gap-2">
-                          <UButton label="Thôi" color="neutral" variant="ghost" @click="hoiXoa = []" />
+                          <UButton label="Hủy" color="neutral" variant="ghost" @click="hoiXoa = []" />
                           <UButton :label="hoiXoa.length > 1 ? `Xóa ${hoiXoa.length} dòng` : 'Xóa dòng này'" color="error" :loading="xoaLuoi.dang.value"
                                    @click="xoaLuoi.chay()" />
                         </div>

@@ -846,7 +846,7 @@ const nhanTrang = computed(() => {
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
-          <UButton label="Thôi" color="neutral" variant="ghost" @click="hoi = ''" />
+          <UButton :label="hoi === 'huy' ? 'Không hủy' : 'Hủy'" color="neutral" variant="ghost" @click="hoi = ''" />
           <UButton :label="hoi === 'chuyen' ? 'Chuyển' : 'Xác nhận'" :color="hoi === 'chuyen' || hoi === 'thu_hoi' ? 'primary' : 'error'"
                    :disabled="hoi === 'chuyen' && !khoiChuyen.duoc" @click="xacNhan" />
         </div>

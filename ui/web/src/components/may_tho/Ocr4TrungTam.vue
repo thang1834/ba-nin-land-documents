@@ -330,7 +330,7 @@ function chay() {
                 @xong="v => { lanNap++; thongBao(`${moTa(v)}: xong — xem ở trang Rà soát OCR`, 'success') }" />
 
     <UCollapsible v-model:open="moLog">
-      <UButton label="Log" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
+      <UButton label="Nhật ký" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
       <template #content>
         <div class="flex flex-col gap-2 pt-2">
           <UAlert v-if="loiNk" color="error" variant="subtle" :description="loiNk" />
