@@ -18,7 +18,6 @@ use super::bao_cao::{commit, giao_dich};
 use super::goi_zip::{GoiZip, Nguon, chon_khoang};
 use super::kho::goc;
 use super::{Than, TraTep, YeuCau, gt, quote};
-use crate::TuIp;
 use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, api, khong_co};
 use crate::xac_thuc::kiem_quyen;
