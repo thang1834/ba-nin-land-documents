@@ -366,7 +366,8 @@ def test_chuoi_nhap_trung_ban_python(may_nhap):
     assert TUYEN <= da_lam, TUYEN - da_lam
     bang = set(re.findall(r'tuyen_ghi!\(\s*(\w+),\s*"(/api/v1/nhap/[^"]+)"', (ROOT / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs').read_text('utf-8')))
     from .test_cua_rust_nhap_con_lai import TUYEN as CON_LAI      # sổ / bảng / báo cáo / Bước 1: test_cua_rust_nhap_con_lai.py
-    assert bang == TUYEN | CON_LAI
+    from .test_cua_rust_nhap_dia_ban_don import TUYEN as DB_DON   # khai báo địa bàn, sổ đơn: test_cua_rust_nhap_dia_ban_don.py
+    assert bang == TUYEN | CON_LAI | {x for x in DB_DON if x[1].startswith('/api/v1/nhap/')}
     # số liệu chính của chuỗi
     j = {b['ten']: r.json() for b, r in zip(BUOC, ra_rs) if r.headers.get('content-type', '').startswith('application/json')}
     assert j['thieu'] == {'thieu': [S['s9'], S['mat'], S['moi']]}
