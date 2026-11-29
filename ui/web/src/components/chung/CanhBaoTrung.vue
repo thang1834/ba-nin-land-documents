@@ -5,10 +5,11 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { trangThai } from '../../api/trang-thai'
 import { trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
-import { type KetQuaKiem, nhanCanhBao, nhomCanhBao, type OKiem, taoBoKiem } from './kiem-trung'
+import { ariaCanhBao, type KetQuaKiem, nhanCanhBao, nhomCanhBao, type OKiem, taoBoKiem } from './kiem-trung'
 
 const p = defineProps<OKiem & { diaBanId: number | null | undefined }>()
-const bo = taoBoKiem((id, tham, huy) => trungTam.get<KetQuaKiem>(`/api/v1/dia-ban/${id}/kiem-trung`, { ...tham }, { huy, thuLai: false }))
+// POST thân JSON: số CCCD không nằm trong địa chỉ (nhật ký proxy, lịch sử trình duyệt); POST không tự thử lại
+const bo = taoBoKiem((id, tham, huy) => trungTam.post<KetQuaKiem>(`/api/v1/dia-ban/${id}/kiem-trung`, tham, { huy }))
 watch(() => [p.diaBanId, p.ma, p.to, p.thua, p.cccd, p.boQuaDon, p.boQuaTn], () => bo.dat(p.diaBanId, p), { immediate: true })
 onBeforeUnmount(bo.dung)
 const nhom = computed(() => nhomCanhBao(bo.tt.ketQua, trangThai.khoiDong?.trang ?? []))
@@ -17,7 +18,7 @@ const mo = ref(false)
 
 <template>
   <UPopover v-if="nhom.length" v-model:open="mo" :content="{ align: 'start' }">
-    <UButton :label="nhanCanhBao(nhom)" :icon="bieuTuong('warning')" color="warning" variant="soft" size="xs" class="kt-canh-bao" />
+    <UButton :label="nhanCanhBao(nhom)" :aria-label="ariaCanhBao(nhom)" :icon="bieuTuong('warning')" color="warning" variant="soft" size="xs" class="kt-canh-bao" />
     <template #content>
       <div class="flex max-h-80 max-w-sm flex-col gap-2 overflow-auto p-3 text-sm">
         <div v-for="n in nhom" :key="n.ma">
