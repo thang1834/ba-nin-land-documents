@@ -4,3 +4,5 @@
 sqlalchemy>=2.0
 alembic>=1.13
 psycopg[binary]>=3.2
+# mã hóa bản dump CSDL + gói cấu hình trước khi lên Drive (trung_tam/trien_khai/van_hanh.py, PC-2): ChaCha20-Poly1305, HKDF-SHA256
+cryptography>=44
