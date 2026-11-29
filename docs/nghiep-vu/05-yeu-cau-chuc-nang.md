@@ -917,7 +917,7 @@ Trang `/lam-viec/ban_do`. Chỉ để **xem và quy chủ**; bộ bản đồ, f
 - Ưu tiên: **Nên có** · Trạng thái: **Đã có**
 - Tiêu chí:
   - Bộ chính tô màu và nhận quy chủ; bộ khác chỉ vẽ viền nét đứt.
-  - Có từ hai bộ thì ô **So với bộ** (mặc định bộ phụ đầu tiên, hoặc *Không so sánh*); một bộ thì ghi *chưa có bộ thứ hai*.
+  - Có từ hai bộ thì ô **So với bộ** (mặc định *Không so sánh*, hoặc một bộ phụ); một bộ thì ghi *chưa có bộ thứ hai*.
   - Tờ có ở cả hai bộ: nút lớp (L) bật / tắt từng bộ, *Chỉ thửa khác nhau*, *Gạt so sánh* (W).
 
 ### FR-BD-07 · Tùy chỉnh hiển thị và phím tắt
