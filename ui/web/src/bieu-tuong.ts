@@ -33,6 +33,7 @@ export const BIEU_TUONG = {
   // nút mở / thu thanh bên: biểu tượng khung có vạch dọc bên trái (port #131 — ui/app.py 10/11/2026 thay » « bằng biểu tượng thanh bên)
   mo_thanh_ben: 'material-symbols-light:left-panel-open-outline',
   thu_thanh_ben: 'material-symbols-light:left-panel-close-outline',
+  menu: 'material-symbols-light:menu',                            // nút ☰ mở danh sách trang ở màn hẹp (AppShell — 29/11/2026)
   open_in_new: 'material-symbols-light:open-in-new',
   share: 'material-symbols-light:share-outline',
   delete: 'material-symbols-light:delete-outline',

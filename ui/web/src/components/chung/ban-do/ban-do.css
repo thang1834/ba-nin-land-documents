@@ -105,6 +105,27 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 
   max-height: none !important; overflow: auto !important; padding: 40px 16px 12px !important; z-index: 41; background: #fff;
   box-shadow: -4px 0 16px rgba(0,0,0,.12); }
 
+/* Màn hẹp / cảm ứng (UX-6, 29/11/2026). Kéo, chụm hai ngón để phóng là của Leaflet (bật sẵn); bấm thửa = chạm; rê chuột chỉ thêm viền
+   vàng + chú thích. Dưới 860 px: ô tìm thu cho vừa khung (chừa thanh nút trái và nút cài đặt); toàn màn hình có bảng thửa thì bản đồ
+   nửa trên, bảng thửa nửa dưới (30vw bên phải quá hẹp để đọc). Màn cảm ứng: nút nổi 40 px cho dễ chạm. */
+@media (max-width: 859px) {
+  .gtdd-ban-do .bdk .tim, .gtdd-ban-do .bdk .ds-ten { width: min(270px, calc(100vw - 150px)); }
+  .gtdd-ban-do .bdk .tb { max-width: min(232px, calc(100vw - 150px)); }
+  html.bdk-full.bdk-full-cot .gtdd-ban-do { width: 100vw !important; height: 55vh !important; }
+  html.bdk-full.bdk-full-cot .bdk-cot-phai { inset: 55vh 0 0 0 !important; width: 100vw !important; height: 45vh !important;
+    box-shadow: 0 -4px 16px rgba(0,0,0,.12); }
+}
+@media (pointer: coarse) {
+  .gtdd-ban-do .leaflet-bar a { width: 40px; height: 40px; }
+  .gtdd-ban-do .bdk .nut-tron { width: 40px; height: 40px; }
+  .gtdd-ban-do .bdk .tim { height: 40px; border-radius: 20px; }
+  .gtdd-ban-do .bdk .tim input[type="text"] { border-radius: 20px; font-size: 16px; }   /* 16 px: iOS không tự phóng to khi gõ */
+  .gtdd-ban-do .bdk .tim svg { top: 11px; }
+  .gtdd-ban-do .lbd-hop, .gtdd-ban-do .lop-hop { left: 50px; }
+  .gtdd-ban-do .lop-dong .mat { width: 36px; height: 36px; }
+  .gtdd-ban-do .bdk .ds-ten .ds-dong { padding: 9px 8px; }
+}
+
 /* In tờ (in-to.ts): trang in dựng ngoài màn hình; lúc in ẩn mọi thứ khác của trang, chỉ còn nó */
 #in-ban-do { position: fixed; left: -3000mm; top: 0; box-sizing: border-box; overflow: hidden; background: #fff; color: #000;
   font-family: "Segoe UI", Arial, sans-serif; }
