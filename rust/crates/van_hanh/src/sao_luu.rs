@@ -16,6 +16,7 @@ use crate::gio::Luc;
 use crate::json::{self, Gt};
 use crate::lenh::{self, TuyChon};
 use crate::loi::{Kq, Loi, VaoRa};
+use crate::ma_hoa;
 use crate::moi::{self, Moi};
 use crate::py;
 
@@ -371,18 +372,23 @@ fn goi_he_thong(moi: &Moi, dich: &Path) -> Kq<()> {
     crate::tar::goi(dich, &cac).os(dich)
 }
 
-pub fn sao_luu(moi: &Moi, giu: i64) -> Kq<()> {
+pub fn sao_luu(moi: &Moi, env: &[(String, String)], giu: i64) -> Kq<()> {
     let bat_dau = Instant::now();
     let mut tt = Gt::doi();
     tt.dat("luc", Gt::chuoi(Luc::bay_gio().isoformat()));
+    // thiếu / sai khóa: dừng trước khi dump hay gọi Drive — không bao giờ tải bản thô lên
+    let khoa = ma_hoa::doc_khoa(&ma_hoa::tep_khoa(moi, env))?;
     let mut dr = drive::mo(&moi.p(moi::TEP_TOKEN), &moi.google)?;
     let (_, tm_csdl, tm_kho) = cac_thu_muc(&mut dr, true)?;
     let (tm_csdl, tm_kho) = (tm_csdl.unwrap_or_default(), tm_kho.unwrap_or_default());
     let nhan = Luc::bay_gio().nhan_gio();
     {
         let tam = moi::ThuMucTam::tao(&moi.p(moi::THU_MUC_TT), "tmp")?;
-        let dump = tam.0.join(format!("banin-{nhan}.dump"));
-        dump_csdl(&dump)?;
+        let tho = tam.0.join(format!("banin-{nhan}.dump"));
+        dump_csdl(&tho)?;
+        let dump = tam.0.join(format!("banin-{nhan}.dump{}", ma_hoa::DUOI_MA_HOA));
+        ma_hoa::ma_hoa_tep(&tho, &dump, &khoa)?;
+        fs::remove_file(&tho).os(&tho)?;
         let f = tai_len_kiem(&mut dr, &dump, &meta_ban(&dump, &tm_csdl, "csdl"))?;
         let byte = f
             .lay("size")
@@ -438,7 +444,7 @@ fn meta_ban(p: &Path, thu_muc: &str, loai_ban: &str) -> Gt {
 
 /// `main` của sao-luu: hỏng thì ghi `loi_cuoi` vào trạng thái, báo ntfy, rồi để lỗi đi tiếp.
 pub fn chay_sao_luu(moi: &Moi, env: &[(String, String)], giu: i64) -> Kq<()> {
-    let kq = sao_luu(moi, giu);
+    let kq = sao_luu(moi, env, giu);
     if let Err(e) = &kq {
         let tep = moi.p(moi::THU_MUC_TT).join("sao_luu.json");
         let mut tt = moi::doc_json(&tep).unwrap_or_else(Gt::doi);
@@ -674,7 +680,9 @@ pub fn thu_khoi_phuc(moi: &Moi, env: &[(String, String)], mau: i64) -> Kq<()> {
     {
         let tam = moi::ThuMucTam::tao(&moi.p(moi::THU_MUC_TT), "tmp")?;
         let dump = tam.0.join("thu.dump");
-        kq.dat("ban", Gt::chuoi(tai_ban_csdl(&mut dr, None, &dump, false)?));
+        let ten_ban = tai_ban_csdl(&mut dr, None, &dump, false)?;
+        kq.dat("ban", Gt::chuoi(ten_ban.as_str()));
+        let dump = ma_hoa::ban_de_khoi_phuc(moi, env, &dump, &ten_ban, None)?;
         let ben_trong = (|| -> Kq<_> {
             khoi_phuc_csdl(&dump, CSDL_THU)?;
             let a = psql("select version_num from alembic_version", CSDL_THU)?;
@@ -756,7 +764,7 @@ pub fn liet_ke(moi: &Moi) -> Kq<()> {
     Ok(())
 }
 
-pub fn khoi_phuc(moi: &Moi, csdl: Option<&str>, ban: Option<&str>, kho_tep: Option<&str>) -> Kq<()> {
+pub fn khoi_phuc(moi: &Moi, env: &[(String, String)], csdl: Option<&str>, ban: Option<&str>, kho_tep: Option<&str>) -> Kq<()> {
     // tên lạ: dừng trước khi tải bản sao lưu về (co_csdl xét lại)
     if let Some(c) = csdl.filter(|c| !c.is_empty()) {
         ten_sql(c, "CSDL")?;
@@ -767,7 +775,7 @@ pub fn khoi_phuc(moi: &Moi, csdl: Option<&str>, ban: Option<&str>, kho_tep: Opti
             let tam = moi::ThuMucTam::tao(&moi.p(moi::THU_MUC_TT), "tmp")?;
             let dump = tam.0.join("khoi_phuc.dump");
             let t = tai_ban_csdl(&mut dr, ban, &dump, true)?;
-            khoi_phuc_csdl(&dump, c)?;
+            khoi_phuc_csdl(&ma_hoa::ban_de_khoi_phuc(moi, env, &dump, &t, None)?, c)?;
             t
         };
         let dong: i64 = dem_dong(c)?.iter().map(|(_, n)| n).sum();

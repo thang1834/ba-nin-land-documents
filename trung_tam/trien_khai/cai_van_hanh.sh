@@ -78,6 +78,10 @@ elif [ -n "$TEN_MIEN_DUA" ]; then
     fi
 fi
 
+# Khóa mã hóa bản dump CSDL (PC-2, /etc/banin/sao_luu_khoa — root, 600): sinh khi chưa có, có rồi thì không ghi đè; in dấu vân tay để
+# đối chiếu bản sao khóa cất ở máy quản trị (docs/quan-tri-may-chu.md mục 3). Thiếu khóa thì sao-luu dừng, không tải bản thô lên Drive.
+/usr/local/bin/banin-van-hanh khoa tao
+
 # Lịch: sao lưu mỗi giờ (phút 05), thử khôi phục Chủ nhật 03:30 (giờ Việt Nam), tự kiểm mỗi 5 phút.
 # MemoryMax=25% (12 GB: 3 GB, 28/11/2026, chưa đo): trần rộng cho mọi lượt chạy theo lịch (cả banin-kho-drive / muc-luc / ban-giao dưới đây) — tải lên Drive theo khúc, pg_dump / pg_restore
 # chỉ là phía khách (tiến trình PostgreSQL nằm ở dịch vụ của nó), nên một lượt hỏng không kéo API / PostgreSQL vào hết bộ nhớ

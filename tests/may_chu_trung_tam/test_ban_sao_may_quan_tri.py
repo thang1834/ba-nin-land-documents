@@ -29,7 +29,15 @@ def vh(tmp_path):
     m = _nap('van_hanh_ban_sao', TK / 'van_hanh.py')
     m.THU_MUC_TT = tmp_path / 'tt'
     m.THU_MUC_TT.mkdir()
+    m.TEP_KHOA = tmp_path / 'sao_luu_khoa'
+    m.tao_khoa(m.TEP_KHOA)
     return m
+
+
+def _giai_ma(vh, p, tmp_path):
+    ra = tmp_path / 'giai_ma.dump'
+    vh.giai_ma_tep(p, ra, vh.doc_khoa(vh.TEP_KHOA), Path(p).name)
+    return ra.read_bytes()
 
 
 @pytest.fixture
@@ -95,7 +103,7 @@ class MayChuGia:
         if viec == 'liet-ke':
             ra.write(json.dumps(self.vh.liet_ke_ban_sao(self.kho)).encode())
         elif viec == 'csdl':
-            self.vh.ban_sao_csdl(ra)
+            self.vh.ban_sao_csdl(ra, {})
         elif viec == 'tai':
             self.vh.ban_sao_tai(sha, ra, self.kho, tao_drive=self.tao_drive, in_loi=lambda s: None)
             for s, nd in self.hong.items():                      # thay nội dung một mục trong luồng tar (cùng cỡ)
@@ -118,9 +126,11 @@ def test_keo_tang_dan_kiem_sha_va_bao_may_chu(vh, kb, tmp_path):
         p = ban_sao / 'kho_tep' / s[:2] / s[2:4] / s
         assert _sha(p.read_bytes()) == s
         assert (kho / '.ban_sao' / s[:2] / s[2:4] / s).is_file()          # máy chủ đã ghi dấu đã kéo
-    dump = sorted((ban_sao / 'csdl').glob('banin-*.dump'))
-    assert len(dump) == 1 and dump[0].read_bytes() == b'PGDMP du lieu'
-    assert (ban_sao / 'csdl' / (dump[0].name + '.sha256')).read_text().split()[0] == _sha(b'PGDMP du lieu')
+    dump = sorted((ban_sao / 'csdl').glob('banin-*'))
+    assert [p.name.endswith(('.dump.enc', '.dump.enc.sha256')) for p in dump] == [True, True]      # máy quản trị chỉ giữ bản mã hóa
+    assert dump[0].read_bytes().startswith(vh.DAU_MA_HOA) and b'PGDMP' not in dump[0].read_bytes()
+    assert _giai_ma(vh, dump[0], tmp_path) == b'PGDMP du lieu'
+    assert dump[1].read_text().split()[0] == _sha(dump[0].read_bytes())
     # lượt sau: chỉ xin tệp mới, không báo lại tệp đã báo
     c = _ghi_kho(kho, b'PDF c')
     mc.goi_lan.clear()
@@ -271,8 +281,9 @@ def test_keo_giu_n_ban_dump_va_dump_lech_bo(vh, kb, tmp_path, monkeypatch):
     mc = MayChuGia(vh, kho)
     vh.nhan_gio = lambda luc=None: '2026-11-28_0130'
     kq = kb.keo(mc, ban_sao, giu=3)
-    ten = sorted(p.name for p in (ban_sao / 'csdl').glob('banin-*.dump'))
-    assert ten == ['banin-2026-11-04_0130.dump', 'banin-2026-11-05_0130.dump', 'banin-2026-11-28_0130.dump'] and kq['bo_dump'] == 3
+    ten = sorted(p.name for p in (ban_sao / 'csdl').glob('banin-*') if not p.name.endswith('.sha256'))
+    # bản thô cũ (máy chủ trước 29/11/2026) và bản mã hóa mới xếp chung theo mốc giờ trong tên
+    assert ten == ['banin-2026-11-04_0130.dump', 'banin-2026-11-05_0130.dump', 'banin-2026-11-28_0130.dump.enc'] and kq['bo_dump'] == 3
     assert not (ban_sao / 'csdl' / 'banin-2026-11-01_0130.dump.sha256').exists()
     # bản dump đến lệch sha256: bỏ, mã thoát 1, kho tệp vẫn kéo
     _ghi_kho(kho, b'tep moi')
@@ -286,7 +297,7 @@ def test_keo_giu_n_ban_dump_va_dump_lech_bo(vh, kb, tmp_path, monkeypatch):
         return l
     vh.nhan_gio = lambda luc=None: '2026-11-29_0130'
     assert kb.main(['u@m', '--khoa', 'k', '--thu-muc', str(ban_sao)], goi=hong) == 1
-    assert not (ban_sao / 'csdl' / 'banin-2026-11-29_0130.dump').exists() and not list(ban_sao.rglob('*.tam'))
+    assert not (ban_sao / 'csdl' / 'banin-2026-11-29_0130.dump.enc').exists() and not list(ban_sao.rglob('*.tam'))
     assert len(list((ban_sao / 'kho_tep').rglob('*'))) == 3                    # 2 thư mục + tệp mới
     assert 'HỎNG: CSDL HỎNG' in (ban_sao / 'nhat_ky.txt').read_text(encoding='utf-8')
 
@@ -437,3 +448,37 @@ def test_khong_tai_duoc_tep_tra_503_cau_ro_rang():
     r = kh.get('/tep/khong')
     assert r.status_code == 404 and r.json()['ma'] == 'chua_co_tep'
     assert cau_loi(KhongTaiDuocTep('a' * 64)) == CAU_CHUA_TAI_DUOC == 'Tệp đang ở kho, chưa tải được — thử lại sau.'
+
+
+def test_khoi_phuc_tu_thu_muc_ban_sao_ban_ma_hoa(vh, tmp_path, monkeypatch, capsys):
+    """Bản sao máy quản trị giữ bản mã hóa (.dump.enc): máy chủ giải mã bằng khóa của nó vào thư mục tạm của root (không cạnh bản sao
+    người quản trị chép lên), rồi mới pg_restore; bản thô cũ vẫn khôi phục; sai khóa → dừng, chưa khôi phục gì."""
+    if os.name == 'posix' and os.geteuid() != 0:
+        pytest.skip('main() cần root (máy kiểm / CI là Windows)')
+    nguon = tmp_path / 'nguon'
+    (nguon / 'csdl').mkdir(parents=True)
+    (nguon / 'kho_tep').mkdir()
+    (tmp_path / 'tho').write_bytes(b'PGDMP moi' * 5000)
+    ten = 'banin-2026-11-29_0130.dump.enc'
+    vh.ma_hoa_tep(tmp_path / 'tho', nguon / 'csdl' / ten, vh.doc_khoa(vh.TEP_KHOA))
+    (nguon / 'csdl' / (ten + '.sha256')).write_text(f'{_sha((nguon / "csdl" / ten).read_bytes())}  {ten}\n')
+    (nguon / 'csdl' / 'banin-2026-11-28_0130.dump').write_bytes(b'PGDMP cu' * 5000)
+    khoi_phuc = []
+    monkeypatch.setattr(vh, 'khoi_phuc_csdl', lambda dump, ten: khoi_phuc.append((Path(dump), Path(dump).read_bytes(), ten)))
+    monkeypatch.setattr(vh, 'dem_dong', lambda csdl: {'ho_so': 7})
+    monkeypatch.setattr(vh, 'drive', lambda: pytest.fail('khôi phục từ thư mục không được gọi Drive'))
+    monkeypatch.setattr(vh.os, 'geteuid', lambda: 0, raising=False)
+    monkeypatch.setattr(vh.doc_env, '__defaults__', (tmp_path / 'khong_co.env',))
+    vh.main(['khoi-phuc', '--csdl', 'banin_moi', '--nguon', str(nguon)])
+    (dump, nd, csdl), = khoi_phuc
+    assert nd == b'PGDMP moi' * 5000 and csdl == 'banin_moi' and vh.THU_MUC_TT in dump.parents
+    assert not dump.exists() and sorted(p.name for p in (nguon / 'csdl').iterdir()) == [
+        'banin-2026-11-28_0130.dump', ten, ten + '.sha256']                    # thư mục nguồn không thêm bản giải mã nào
+    assert f'Đã khôi phục {ten} vào CSDL banin_moi' in capsys.readouterr().out
+    vh.main(['khoi-phuc', '--csdl', 'banin_cu', '--nguon', str(nguon), '--ban', 'banin-2026-11-28_0130.dump'])
+    assert khoi_phuc[-1][1:] == (b'PGDMP cu' * 5000, 'banin_cu')               # bản thô cũ vẫn khôi phục được
+    vh.TEP_KHOA.write_text(vh.DAU_KHOA + '0' * 64 + '\n', encoding='ascii')     # khóa khác (máy dựng lại chưa chép bản sao khóa)
+    khoi_phuc.clear()
+    with pytest.raises(SystemExit, match=f'^{ten}: mã hóa bằng khóa dấu vân tay'):
+        vh.main(['khoi-phuc', '--csdl', 'banin_2', '--nguon', str(nguon)])
+    assert not khoi_phuc and not list(vh.THU_MUC_TT.rglob('*.ro'))
