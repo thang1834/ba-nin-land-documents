@@ -31,6 +31,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [ ] Máy quản trị: `git pull` rồi `cai-tu-chay` (#841); KT-7: BitLocker, lượt kéo bản sao đầu, đăng ký lịch 01:30 (#843).
 - [ ] Cập nhật các máy thợ sau lần đưa lên tới (#832, #839, #840, #847, #850, #883); máy thợ mới cài bằng *Mã cài máy thợ* (#859).
 - [ ] Dọn rác trên máy chính: CSDL thử thừa (`DemoProj`, `DemoProj_Fresh_Test`, `banin_thu_gd8`, `banin_web_thu`, `banin_thu_1..4` và các bản `_gwN` khi không phiên nào dùng), thư mục dựng / worktree cũ (script dọn rác ngày 29/11/2026 ở thư mục `dev` của máy chính), thư mục tạm `sb_*` trong `%TEMP%`.
+- [ ] Máy chính, việc thử kiểm đầu-cuối trình duyệt (PC-6, 29/11/2026): đã cài `playwright` 1.65.2 + `greenlet` 3.5.6 vào **Python chung** của máy (không phải môi trường riêng) và Chromium headless shell của nó (`%LOCALAPPDATA%\ms-playwright\chromium_headless_shell-1255` khoảng 290 MB, `ffmpeg-1013`; các thư mục khác ở đó là của công cụ khác). Giữ nếu còn chạy kiểm này trên máy; không thì gỡ hai gói (`pip uninstall playwright greenlet`) và xóa hai thư mục đó.
 
 ## 2. Lộ trình Rust còn lại
 
@@ -53,7 +54,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 ### 3.1 Đang làm / làm tiếp (theo thứ tự)
 
 - [ ] **KT-1** — chuyển cửa Rust sang `rust` từng tuyến (đọc trước, ghi sau). Điều kiện một tuyến: bật `so` ít nhất 3 ngày, ít nhất 20 lần so, không lệch, không lỗi 5xx của cửa. Phiên đưa lên làm ở mỗi lần đưa lên: đọc số so / lệch trên máy chủ, thêm dòng `rust <tuyến>` vào `cua_tuyen.txt`, ghi danh sách tuyến đã chuyển vào đây. Lùi: bỏ dòng hay `banin-van-hanh rust tat cua`.
-- [ ] **PC-2** — mã hóa bản dump trước khi lên Drive, khóa ở máy chủ (root, 600); khôi phục giải mã được; lượt thử khôi phục Chủ nhật đạt với bản đã mã hóa.
+- [~] **PC-2** — mã hóa bản dump trước khi lên Drive, khóa ở máy chủ (root, 600); khôi phục giải mã được; lượt thử khôi phục Chủ nhật đạt với bản đã mã hóa. Mã xong (bản dump + gói cấu hình mã hóa, lệnh `khoa`, hai bản Python / Rust). Còn: chờ sinh khóa trên Oracle khi đưa lên (`cai_van_hanh.sh`; dựng lại `banin-van-hanh-rust` trước nếu bản Rust đang bật), cất bản sao khóa ở máy quản trị rồi ghi `SAO_LUU_VAN_TAY` vào `van_hanh.env`, `sao-luu` + `khoi-phuc --thu` đạt với bản mã hóa.
 - [~] **BM-3** — script `scripts/ci/cach_ly_may_chay.ps1` (#895: tài khoản `banin-ci`, dịch vụ, Deny hẹp ở `.secrets/` + `data/`, tự kiểm hồ sơ người dùng không đọc được; sửa theo kiểm chéo 10 điểm; [bao-tri.md](bao-tri.md) mục 3b). Còn: người dùng chạy script với quyền quản trị (xem trước bằng `-WhatIf`) rồi chạy lại một lượt CI để kiểm; phần (b)–(e) của BM-3 (khóa action, script cài đặt npm…) chưa làm. Sau đó mới tới **VH-6**.
 
 - [x] **PC-5** — lượt nhanh dưới 3 phút, chạy song song 4 tiến trình (cả bộ 30 phút), so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (#866 #877 #890 #894). Ghi chú: tên tệp tới giây của Bước 1 / 4 về lý thuyết cũng có thể chập chờn kiểu này, chưa gặp.
@@ -61,7 +62,6 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [x] **UX-10** — rút chữ dài (#889) + câu ghép động dài (17 câu rút, Vitest chặn câu ghép > 100 ký tự; hai câu của báo cáo Bước 5 giữ vì cùng chữ với Python / Rust) và gợi ý phím trong template lấy từ bảng phím (UX-4 sót; `TiepNhanTrungTam.vue` còn chờ).
 - [ ] **UX-5** — tách tệp giao diện lớn (`nhap_don.vue`, `ra_soat_ocr.vue`, `TiepNhanTrungTam.vue`, `LuoiHoSo.vue`).
 - [~] **UX-6** — bố cục màn hẹp và máy tính bảng: thanh bên thành ngăn trượt dưới 860 px, Tiến độ / Sổ theo dõi / Bản đồ dùng được ở 1024 / 768 / 390 px (#896); còn các trang nhập liệu nặng (Rà soát OCR, Nhập đơn, Tiếp nhận — làm sau UX-5).
-- [~] **PC-6** — đã có theo thuộc tính (#857) và ma trận quyền (BM-2, #797); còn kiểm khói đầu-cuối bằng trình duyệt (Playwright) qua cửa Rust.
 - [~] **VH-8** — máy thợ một tệp Rust tự cập nhật (#782 #787 #812 #883); còn kiểm chữ ký bản cập nhật.
 - [ ] **CN-8** — độ tin cậy theo từng trường để giảm rà tay (sau PC-8 bước hai).
 
@@ -87,7 +87,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 
 - [x] **KT-2** #790 · **KT-3** #862 · **KT-4** #842 · **KT-6** #856 · **KT-7** #843 (việc tay ở mục 1.2) · **KT-8** #789 · **KT-9** #789 · **KT-10** #830
 - [x] **CN-1** #799 · **CN-2** #811 · **CN-3** #799 · **CN-5** #869 #900 (Rà soát OCR, lưới nhiều thửa không gắn) · **CN-7** #808 · **CN-9** #795 · **CN-10** #846 (cờ tắt sẵn) · **CN-11** #903
-- [x] **PC-4** #837 #867 · **PC-7** #815 · **PC-11** #820 #838
+- [x] **PC-4** #837 #867 · **PC-6** #857 #797 #906 · **PC-7** #815 · **PC-11** #820 #838
 - [x] **UX-1** #792 · **UX-2** #885 #892 · **UX-3** #788 · **UX-4** #887 #891 · **UX-7** #788 · **UX-8** #828 · **UX-9** #814
 - [x] **BM-1** #791 · **BM-2** #797 · **BM-4** #816 #818 · **BM-5** #859 · **BM-7** #875 · **BM-9** #803 #809 · **BM-11** #861 · **BM-12** #802
 - [x] **VH-2** #798 · **VH-3** #801 · **VH-4** #805 · **VH-5** #868 #870 · **VH-7** #872
