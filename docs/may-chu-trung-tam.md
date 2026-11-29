@@ -157,7 +157,7 @@ trung_tam/
   so_xlsx.py         python -m trung_tam.so_xlsx <a> <b> — so hai file xlsx từng ô (giá trị, kiểu, độ rộng, vùng gộp, lọc…), không in giá trị ô: kiểm bản Rust trùng bản Python
   so_theo_doi_sheet.py  Google Sheet cố định "Sổ theo dõi theo thôn": dựng xlsx (Tổng hợp + mỗi thôn một tab thửa còn thiếu), đồng bộ khi sổ đổi (luồng nền 5 phút của `python -m trung_tam`) — mục 5h
   lich_bao_cao_ngay.py  23:00 giờ Việt Nam tự ▶ Cập nhật hôm nay của mọi địa bàn đã khai thôn (luồng nền của `python -m trung_tam`) — mục 5t
-  lich_nen.py        python -m trung_tam.lich_nen bao-cao-ngay | so-theo-doi-sheet | phan-loai-sheet — một lượt của ba luồng nền trên cho timer systemd; timer đã bật thì luồng trong API thôi (da_bat_timer) — mục 11
+  lich_nen.py        python -m trung_tam.lich_nen bao-cao-ngay | so-theo-doi-sheet | phan-loai-sheet — một lượt của ba luồng nền trên cho timer systemd (vỏ trien_khai/banin-lich-nen; BANIN_LICH_RUST=1 → Báo cáo ngày cả lượt bằng banin-may-chu lich-nen, nó gọi lại --dia-ban / --sheet cho phần nhường); timer đã bật thì luồng trong API thôi (da_bat_timer) — mục 11
   viec.py            hàng đợi việc có hạn thuê: tao, nhan (SKIP LOCKED), gia_han, xong, bao_loi, huy — mục 5e
   viec_ton.py        việc tồn + trạng thái máy thợ cho thanh bên (chỉ đếm): máy thợ còn sống, việc chờ / đang làm, hồ sơ tiếp nhận tồn, dòng chưa kiểm, báo cáo chờ bàn giao — mục 5e
   kiem_trung.py      kiểm trùng xuyên trang: mã GCN / tờ–thửa / số CCCD (khớp đủ) → nơi đã có ở Tiếp nhận, Nhập đơn, Rà soát, Sổ theo dõi, Đã làm; hỏi CCCD ghi nhật ký — mục 5u
