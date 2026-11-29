@@ -483,7 +483,7 @@ async fn ve_csdl(g: &mut Ghi<'_>, db: &DiaBan, tep: &Tep) -> Kq<()> {
         .map(|(i, t)| ThonMoi {
             to: to.iter().find(|x| x.0 == t).map(|x| x.1.clone()).unwrap_or_default(),
             cu: cu.iter().find(|x| x.0 == t).map(|x| x.1.clone()).unwrap_or_default(),
-            thu_tu: i,
+            thu_tu: i64::try_from(i).unwrap_or(i64::MAX),
             ten: t,
         })
         .collect();
@@ -493,25 +493,38 @@ async fn ve_csdl(g: &mut Ghi<'_>, db: &DiaBan, tep: &Tep) -> Kq<()> {
         ten_xa: &ten_xa,
         ma_xa: ma_xa.as_deref(),
         cau_hinh: cj::ghi(&J::Tu(ch), None, false),
+        cau_hinh_py: None,
     };
-    ap_dia_ban(g, &gia_tri, &thon, true).await
+    ap_dia_ban(g, &gia_tri, &thon, true, true).await.map(|_| ())
 }
 
 /// Một dòng thôn ghi về CSDL.
-struct ThonMoi {
-    ten: String,
-    thu_tu: usize,
-    to: Vec<String>,
-    cu: Vec<(String, Vec<String>)>,
+pub(super) struct ThonMoi {
+    pub ten: String,
+    pub thu_tu: i64,
+    pub to: Vec<String>,
+    pub cu: Vec<(String, Vec<String>)>,
 }
 
-struct GiaTriDiaBan<'a> {
-    ma: &'a str,
-    ten_tinh: &'a str,
-    ten_xa: &'a str,
-    ma_xa: Option<&'a str>,
+pub(super) struct GiaTriDiaBan<'a> {
+    pub ma: &'a str,
+    pub ten_tinh: &'a str,
+    pub ten_xa: &'a str,
+    pub ma_xa: Option<&'a str>,
     /// JSON của cau_hinh
-    cau_hinh: String,
+    pub cau_hinh: String,
+    /// cau_hinh như dict Python đọc từ thân (máy quản trị đẩy lên): có thì so với cột bằng `==` của Python (1 == True) thay vì JSONB.
+    pub cau_hinh_py: Option<&'a crate::tuyen::ban_do::json::J>,
+}
+
+/// Kết quả của quan_tri.ap_dia_ban: id, 'them' / 'sua' / None của địa bàn, thôn thêm / sửa (thứ tự ds), thôn chỉ có trong CSDL (chưa xếp —
+/// đã xóa khi xoa_thua).
+pub(super) struct KqDiaBan {
+    pub id: i64,
+    pub viec: Option<&'static str>,
+    pub them: Vec<String>,
+    pub sua: Vec<String>,
+    pub con: Vec<String>,
 }
 
 /// nhat_ky.anh(dia_ban, COT_DIA_BAN) — dựng ở CSDL (JSONB như cột).
@@ -537,12 +550,13 @@ fn tho(s: String) -> Kq<Box<RawValue>> {
 }
 
 /// quan_tri.ap_dia_ban (+ _ghi): địa bàn rồi từng thôn — thêm / sửa khi khác; xoa_thua: thôn trong CSDL không có trong ds thì xóa.
-async fn ap_dia_ban(g: &mut Ghi<'_>, gt: &GiaTriDiaBan<'_>, ds: &[ThonMoi], xoa_thua: bool) -> Kq<()> {
+/// `nguoi`: dòng nhật ký mang người đang làm (trang Quản trị); false = `ai=None` (máy quản trị đẩy lên — routers/nhap.dia_ban).
+pub(super) async fn ap_dia_ban(g: &mut Ghi<'_>, gt: &GiaTriDiaBan<'_>, ds: &[ThonMoi], xoa_thua: bool, nguoi: bool) -> Kq<KqDiaBan> {
     let cu = sqlx::query(concat!(
         "SELECT id, ",
         anh_dia_ban!(),
-        " AS anh, ten_tinh = $2 AND ten_xa = $3 AND ma_xa IS NOT DISTINCT FROM $4 AND cau_hinh IS NOT DISTINCT FROM $5::jsonb AS giong
-           FROM dia_ban WHERE ma = $1 FOR UPDATE"
+        " AS anh, ten_tinh = $2 AND ten_xa = $3 AND ma_xa IS NOT DISTINCT FROM $4 AS giong_ten, cau_hinh IS NOT DISTINCT FROM $5::jsonb AS giong,
+                cau_hinh::text AS ch FROM dia_ban WHERE ma = $1 FOR UPDATE"
     ))
     .bind(gt.ma)
     .bind(gt.ten_tinh)
@@ -551,7 +565,7 @@ async fn ap_dia_ban(g: &mut Ghi<'_>, gt: &GiaTriDiaBan<'_>, ds: &[ThonMoi], xoa_
     .bind(&gt.cau_hinh)
     .fetch_optional(&mut *g.kn)
     .await?;
-    let db_id = match cu {
+    let (db_id, viec) = match cu {
         None => {
             let r = sqlx::query(concat!(
                 "INSERT INTO dia_ban (ma, ten_tinh, ten_xa, ma_xa, cau_hinh) VALUES ($1, $2, $3, $4, $5::jsonb) RETURNING id, ",
@@ -566,12 +580,22 @@ async fn ap_dia_ban(g: &mut Ghi<'_>, gt: &GiaTriDiaBan<'_>, ds: &[ThonMoi], xoa_
             .fetch_one(&mut *g.kn)
             .await?;
             let (id, anh): (i64, String) = (r.try_get("id")?, r.try_get("anh")?);
-            ghi_doi(g, "them", "dia_ban", id, id, None, tho(anh)?).await?;
-            id
+            ghi_doi(g, "them", "dia_ban", id, id, None, tho(anh)?, nguoi).await?;
+            (id, Some("them"))
         }
         Some(r) => {
             let id: i64 = r.try_get("id")?;
-            if !r.try_get::<bool, _>("giong")? {
+            let giong = r.try_get::<bool, _>("giong_ten")?
+                && match gt.cau_hinh_py {
+                    None => r.try_get::<bool, _>("giong")?,
+                    Some(j) => match r.try_get::<Option<String>, _>("ch")? {
+                        None => false,
+                        Some(ch) => super::nhap::bang(&crate::tuyen::ban_do::json::doc(ch.as_bytes())?, j)?,
+                    },
+                };
+            if giong {
+                (id, None)
+            } else {
                 let truoc = tho(r.try_get("anh")?)?;
                 let sau: String = sqlx::query_scalar(concat!(
                     "UPDATE dia_ban SET ten_tinh = $2, ten_xa = $3, ma_xa = $4, cau_hinh = $5::jsonb, phien_ban = phien_ban + 1, sua_luc = now()
@@ -585,10 +609,17 @@ async fn ap_dia_ban(g: &mut Ghi<'_>, gt: &GiaTriDiaBan<'_>, ds: &[ThonMoi], xoa_
                 .bind(&gt.cau_hinh)
                 .fetch_one(&mut *g.kn)
                 .await?;
-                ghi_doi(g, "sua", "dia_ban", id, id, Some(truoc), tho(sau)?).await?;
+                ghi_doi(g, "sua", "dia_ban", id, id, Some(truoc), tho(sau)?, nguoi).await?;
+                (id, Some("sua"))
             }
-            id
         }
+    };
+    let mut kq = KqDiaBan {
+        id: db_id,
+        viec,
+        them: Vec::new(),
+        sua: Vec::new(),
+        con: Vec::new(),
     };
     // thôn đang có, theo thứ tự câu của bản Python (không ORDER BY — thứ tự xóa thôn thừa)
     let mut co: Vec<(String, i64)> = Vec::new();
@@ -628,7 +659,8 @@ async fn ap_dia_ban(g: &mut Ghi<'_>, gt: &GiaTriDiaBan<'_>, ds: &[ThonMoi], xoa_
                 .bind(&cu_ds)
                 .fetch_one(&mut *g.kn)
                 .await?;
-                ghi_doi(g, "them", "thon", r.try_get("id")?, db_id, None, tho(r.try_get("anh")?)?).await?;
+                ghi_doi(g, "them", "thon", r.try_get("id")?, db_id, None, tho(r.try_get("anh")?)?, nguoi).await?;
+                kq.them.push(t.ten.clone());
             }
             Some(i) => {
                 let (_, id) = co.remove(i);
@@ -663,37 +695,44 @@ async fn ap_dia_ban(g: &mut Ghi<'_>, gt: &GiaTriDiaBan<'_>, ds: &[ThonMoi], xoa_
                 .bind(db_id)
                 .fetch_one(&mut *g.kn)
                 .await?;
-                ghi_doi(g, "sua", "thon", id, db_id, Some(truoc), tho(sau)?).await?;
+                ghi_doi(g, "sua", "thon", id, db_id, Some(truoc), tho(sau)?, nguoi).await?;
+                kq.sua.push(t.ten.clone());
             }
         }
     }
+    kq.con = co.iter().map(|x| x.0.clone()).collect();
     if !xoa_thua {
-        return Ok(());
+        return Ok(kq);
     }
     for (_, id) in co {
         let truoc: String = sqlx::query_scalar(concat!("DELETE FROM thon WHERE id = $1 RETURNING ", anh_thon!()))
             .bind(id)
             .fetch_one(&mut *g.kn)
             .await?;
-        g.nhat_ky(NhatKy {
-            hanh_dong: "xoa",
-            doi_tuong: "thon",
-            doi_tuong_id: Some(id.to_string()),
-            truoc: Some(tho(truoc)?),
-            sau: None::<()>,
-            dia_ban_id: Some(db_id),
-        })
-        .await?;
+        if nguoi {
+            g.nhat_ky(NhatKy {
+                hanh_dong: "xoa",
+                doi_tuong: "thon",
+                doi_tuong_id: Some(id.to_string()),
+                truoc: Some(tho(truoc)?),
+                sau: None::<()>,
+                dia_ban_id: Some(db_id),
+            })
+            .await?;
+        } else {
+            super::nhap_chung::nhat_ky_khong_nguoi(g, "xoa", "thon", Some(id.to_string()), Some(truoc), None, db_id).await?;
+        }
         #[derive(Serialize)]
         struct Id {
             id: i64,
         }
         g.phat("xoa", "thon", id, db_id, &Id { id }).await?;
     }
-    Ok(())
+    Ok(kq)
 }
 
 /// Nhật ký them / sua + sự kiện cùng tên (quan_tri._ghi).
+#[allow(clippy::too_many_arguments)]
 async fn ghi_doi(
     g: &mut Ghi<'_>,
     hd: &str,
@@ -702,16 +741,22 @@ async fn ghi_doi(
     db_id: i64,
     truoc: Option<Box<RawValue>>,
     sau: Box<RawValue>,
+    nguoi: bool,
 ) -> Kq<()> {
-    g.nhat_ky(NhatKy {
-        hanh_dong: hd,
-        doi_tuong,
-        doi_tuong_id: Some(id.to_string()),
-        truoc,
-        sau: Some(&sau),
-        dia_ban_id: Some(db_id),
-    })
-    .await?;
+    if nguoi {
+        g.nhat_ky(NhatKy {
+            hanh_dong: hd,
+            doi_tuong,
+            doi_tuong_id: Some(id.to_string()),
+            truoc,
+            sau: Some(&sau),
+            dia_ban_id: Some(db_id),
+        })
+        .await?;
+    } else {
+        let truoc = truoc.map(|t| t.get().to_string());
+        super::nhap_chung::nhat_ky_khong_nguoi(g, hd, doi_tuong, Some(id.to_string()), truoc, Some(sau.get().to_string()), db_id).await?;
+    }
     g.phat(hd, doi_tuong, id, db_id, &sau).await
 }
 
@@ -1100,8 +1145,9 @@ pub async fn tao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             ten_xa: &ten[1],
             ma_xa: Some(k.ma_xa.as_str()).filter(|m| !m.is_empty()),
             cau_hinh: cj::ghi(&J::Tu(ch), None, false),
+            cau_hinh_py: None,
         };
-        ap_dia_ban(g, &gt, &[], false).await?;
+        ap_dia_ban(g, &gt, &[], false, true).await?;
     }
     #[derive(Serialize)]
     struct Ra<'a> {
