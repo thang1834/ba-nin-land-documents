@@ -394,7 +394,7 @@ function chonDonMenu(e: MouseEvent) {
         </template>
         <template #footer>
           <div class="flex w-full justify-end gap-2">
-            <UButton label="Thôi" color="neutral" variant="ghost" @click="hoi = ''" />
+            <UButton :label="hoi === 'chuyen' ? 'Hủy' : 'Không hủy'" color="neutral" variant="ghost" @click="hoi = ''" />
             <UButton :label="hoi === 'chuyen' ? 'Chuyển' : 'Hủy đơn'" :color="hoi === 'chuyen' ? 'primary' : 'error'" @click="xacNhan" />
           </div>
         </template>

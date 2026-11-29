@@ -349,7 +349,7 @@ const CAO = 'max(220px, calc(100dvh - 490px))'
     </template>
     <template #footer>
       <div class="flex w-full gap-2">
-        <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="hoiGhi = false" />
+        <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="hoiGhi = false" />
         <UButton label="Ghi" color="primary" class="flex-1 justify-center" :loading="ghi.dang.value" @click="ghi.chay()" />
       </div>
     </template>
