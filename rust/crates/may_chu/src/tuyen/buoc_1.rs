@@ -24,7 +24,8 @@ pub(crate) const PHAN_LOAI_FILE: &str = "PHAN_LOAI_DAT.xlsx";
 
 /// `config.tdp_tu_ten_file(ten)` với `Path(ten).stem`: lấy phần sau `/` cuối; còn `\` / `:` → nhường.
 pub(crate) fn tdp_tu_ten_file(ten: &str) -> Kq<String> {
-    let ten = ten.rsplit('/').next().unwrap_or_default();
+    // Path(ten).stem: bỏ `/` cuối rồi lấy khúc cuối
+    let ten = ten.trim_end_matches('/').rsplit('/').next().unwrap_or_default();
     if ten.contains(['\\', ':']) {
         return Err(Loi::Nhuong("tên file có \\ hay :"));
     }
@@ -35,10 +36,20 @@ pub(crate) fn tdp_tu_ten_file(ten: &str) -> Kq<String> {
 }
 
 /// paths.tdp_tu_log(log)[0] trong `try … except (OSError, ValueError, AttributeError)` của may_tho.cac_phien_buoc_1.
+/// Dict JSON có khóa lặp: json.loads lấy giá trị sau, J::lay lấy giá trị đầu → nhường.
+fn khoa_lap(j: &J) -> Kq<()> {
+    let d = j.dict();
+    if d.iter().enumerate().any(|(i, (k, _))| d[..i].iter().any(|(x, _)| x == k)) {
+        return Err(Loi::Nhuong("phan_loai.json có khóa lặp"));
+    }
+    Ok(())
+}
+
 fn tdp_tu_log(log: &J) -> Kq<String> {
     if !log.la_dict() {
         return Ok(String::new()); // log.get → AttributeError
     }
+    khoa_lap(log)?;
     match log.lay("tdp") {
         v if !v.dung() => {}
         J::Chu(s) => return Ok(noi_tu(&nfc(s))),
@@ -48,7 +59,7 @@ fn tdp_tu_log(log: &J) -> Kq<String> {
         v if !v.dung() => Ok(String::new()),
         J::Ds(ds) => match ds.first() {
             // tdp_tu_ten_file(files[0].get('file', '')) — str(ten or '')
-            Some(d @ J::Dict(_)) => match d.lay("file") {
+            Some(d @ J::Dict(_)) => match khoa_lap(d).map(|()| d.lay("file"))? {
                 v if !v.dung() => Ok(String::new()),
                 J::Chu(s) => tdp_tu_ten_file(s),
                 _ => Err(Loi::Nhuong("doc_file[0].file không phải chữ")),
@@ -278,6 +289,9 @@ mod test {
         assert_eq!(t(r#"{"doc_file": "abc"}"#), "");
         assert_eq!(t("[1]"), "");
         assert!(tdp_tu_log(&J::doc(r#"{"tdp": 5}"#).unwrap()).is_err());
+        assert!(tdp_tu_log(&J::doc(r#"{"tdp": "a", "tdp": "b"}"#).unwrap()).is_err());
+        assert!(tdp_tu_log(&J::doc(r#"{"doc_file": [{"file": "a.xlsx", "file": "TDP B.xlsx"}]}"#).unwrap()).is_err());
+        assert_eq!(tdp_tu_ten_file("x/TDP Dục Quang_1.xlsx/").unwrap(), "Dục Quang");
         assert!(tdp_tu_log(&J::doc(r#"{"doc_file": {"a": 1}}"#).unwrap()).is_err());
     }
 }
