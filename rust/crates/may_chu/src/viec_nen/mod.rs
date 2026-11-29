@@ -6,11 +6,14 @@
 //!   (ExecStart của banin-tho.service).
 //! - `lich-bao-cao-ngay` = phần cập nhật một lượt của lịch 23:00 Báo cáo ngày (`lich_bao_cao_ngay.chay_mot_luot` trừ Google Sheet) — luồng
 //!   Python trong banin-api gọi khi `BANIN_LENH_RUST` có `lich-bao-cao-ngay` ([`lich`]).
-//! - Khung chưa dùng: khóa giữa tiến trình [`khoa_chung`] (= khoa_chung.py, MotMinh), giờ chạy kế tiếp của lịch 23:00 ([`lich::lan_toi`]).
+//! - `lich-nen bao-cao-ngay` = `python -m trung_tam.lich_nen bao-cao-ngay`: cả lượt 23:00 (khóa lượt [`khoa_chung`] dùng chung với bản
+//!   Python, cập nhật từng địa bàn, Google Sheet, địa bàn nhường thì gọi bản Python) — timer banin-bao-cao-ngay qua vỏ
+//!   trung_tam/trien_khai/banin-lich-nen khi `BANIN_LICH_RUST=1` ([`lich_nen`]).
 
 pub mod khoa_chung;
 pub mod lam_viec;
 pub mod lich;
+pub mod lich_nen;
 pub mod quan_tri;
 
 use std::process::ExitCode;

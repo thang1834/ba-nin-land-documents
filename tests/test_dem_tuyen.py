@@ -23,7 +23,7 @@ def test_ma_that_moi_tuyen_rust_khop_mot_tuyen_python():
     assert rust['GET', '/lam-viec/{*}'] == ('tệp', 'đọc') and rust['GET', '/api/v1/bao-cao/{id}/tai'] == ('tệp', 'ghi')
     assert rust['GET', '/api/v1/nhat-ky/xuat'] == ('ghi', 'ghi') and rust['GET', '/api/v1/toi'] == ('đọc', 'đọc')
     chua = {(pt, d) for pt, d, _ in kq['chua']}
-    assert {('GET', '/api/v1/suc-khoe'), ('POST', '/api/v1/dang-nhap/google')} <= chua
+    assert {('GET', '/api/v1/suc-khoe'), ('POST', '/api/v1/tiep-nhan/{id_}/trang')} <= chua
     assert len(dem_tuyen.markdown(kq).splitlines()) == 7 and dem_tuyen.bang_tuyen(kq).count('\n') == so['python'] + 1
     assert dem_tuyen.tom_tat(kq).splitlines()[-1] == 'Tuyến Rust không khớp tuyến Python nào: 0'
 

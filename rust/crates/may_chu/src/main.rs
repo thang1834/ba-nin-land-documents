@@ -1,5 +1,5 @@
 //! `banin-may-chu` — cửa Rust trước máy chủ trung tâm (rust/README.md mục "Cửa máy chủ"). Chưa bật ở máy nào.
-//! `banin-may-chu quan-tri …`, `banin-may-chu lam-viec …`, `banin-may-chu lich-bao-cao-ngay`: việc nền của máy chủ (may_chu::viec_nen) — cùng nhị phân để bộ Rust trên máy chủ không thêm tệp.
+//! `banin-may-chu quan-tri …`, `banin-may-chu lam-viec …`, `banin-may-chu lich-bao-cao-ngay`, `banin-may-chu lich-nen …`: việc nền của máy chủ (may_chu::viec_nen) — cùng nhị phân để bộ Rust trên máy chủ không thêm tệp.
 
 use std::process::{ExitCode, Stdio};
 
@@ -17,7 +17,7 @@ async fn main() -> ExitCode {
         Err(_)
             if std::env::args_os()
                 .nth(1)
-                .is_some_and(|a| a == "quan-tri" || a == "lam-viec" || a == "lich-bao-cao-ngay") =>
+                .is_some_and(|a| a == "quan-tri" || a == "lam-viec" || a == "lich-bao-cao-ngay" || a == "lich-nen") =>
         {
             return ExitCode::from(viec_nen::NHUONG);
         }
@@ -31,6 +31,7 @@ async fn main() -> ExitCode {
         Some(("quan-tri", sau)) => return viec_nen::quan_tri::chay(sau).await,
         Some(("lam-viec", sau)) => return viec_nen::lam_viec::chay(sau).await,
         Some(("lich-bao-cao-ngay", sau)) => return viec_nen::lich::chay(sau).await,
+        Some(("lich-nen", sau)) => return viec_nen::lich_nen::chay(sau).await,
         Some(("kho-drive", sau)) => return ExitCode::from(kho_drive::chay(sau).await),
         _ => {}
     }
@@ -58,6 +59,12 @@ async fn chay() -> Result<(), String> {
         ts.cau_hinh.python,
         tuyen::BANG.len()
     );
+    if let Ok(g) = std::env::var(kho_drive::BIEN_GOOGLE_THU) {
+        ghi!(
+            "CẢNH BÁO: {} = {g} — mọi lời gọi Google (kiểm ID token đăng nhập, Drive, Sheet) đi tới máy chủ giả này; chỉ để thử",
+            kho_drive::BIEN_GOOGLE_THU
+        );
+    }
     let app = UngDung::moi(ts.cau_hinh)?;
     may::chay(app, nghe, dung(con)).await;
     Ok(())
