@@ -12,7 +12,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
-import { usePhimTrang, type PhimTrang } from '../api/phim-trang'
+import { useBatPhim, usePhimTrang, type PhimTrang } from '../api/phim-trang'
+import { PHIM_KHUNG_ANH as KA, PHIM_RA_SOAT as KRS, PHIM_RA_SOAT_ANH as KH, PHIM_RA_SOAT_LUOI as KL } from '../api/bang-phim'
 import { LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
@@ -34,7 +35,7 @@ import FormDong from '../components/ra_soat_ocr/FormDong.vue'
 import GopBang from '../components/ra_soat_ocr/GopBang.vue'
 import LuoiHoSo, { type CotLuoi } from '../components/ra_soat_ocr/LuoiHoSo.vue'
 import { CAP_NGUON_GOC, capNguonGoc, VW_THEO_TU, vwTheoTu, catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
-  phanSua, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, ttTuPhim, type DongRs, type Loc, type NhapForm, type NhapSua,
+  phanSua, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, phimRaSoat, type DongRs, type Loc, type NhapForm, type NhapSua,
 } from '../components/ra_soat_ocr/ra-soat'
 import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
 } from '../components/ra_soat_ocr/bang-ho-so'
@@ -976,89 +977,73 @@ function sangHoSo(huong: 1 | -1) {
   nhaO()
   chonHoSo(ds[k]!)
 }
-// Phím Alt dùng được cả khi đang gõ trong ô (18/11/2026 — "Làm cả 3 đợt"): hồ sơ kế / trước, khung ảnh, Form ↔ Bảng, Thêm dòng, Đồng
-// bộ thửa. Theo e.code (bàn phím tiếng Việt / Unikey không đổi). Tránh phím Chrome giữ (Alt+← →, Alt+D/E/F, Ctrl+PgUp/PgDn).
-const PHIM_ANH: Record<string, string> = { BracketRight: 'next', BracketLeft: 'prev', Equal: 'in', Minus: 'out', Digit0: 'fit', KeyR: 'rot' }
-function phimAlt(e: KeyboardEvent): boolean {
-  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return false
-  if (e.code === 'PageDown' || e.code === 'PageUp') { sangHoSo(e.code === 'PageDown' ? 1 : -1); return true }
-  if (PHIM_ANH[e.code]) { xem.value?.lam(PHIM_ANH[e.code]!); return true }
-  if (e.code === 'KeyB') { doiCheDo(); return true }
-  if (laBang.value && e.code === 'KeyN') { themNDong(); return true }
-  if (laBang.value && e.code === 'KeyS') { dongBo(); return true }
-  return false
-}
+// Phím của trang (ngoài khung ảnh) — ra-soat.ts phimRaSoat; Alt bắt cả khi đang gõ trong ô
 function phim(e: KeyboardEvent) {
   // khung Lịch sử đang mở: khôi phục xong tiêu điểm về trang, phím tắt không được lưu dòng đang nằm dưới khung
-  if (!dong.value || moLichSu.value || (e.target as HTMLElement | null)?.closest?.('.gtdd-anh, [role="dialog"]')) return
-  if (phimAlt(e)) { e.preventDefault(); return }
-  const tt = ttTuPhim(e)
-  if (laBang.value) {                                    // chế độ Bảng: Ctrl+Enter = Lưu cả hồ sơ; Alt+1/2/3 = trạng thái của dòng đang gõ
-    if (tt) {
-      e.preventDefault()
-      const id = idODang && dongHoSo.value.some(r => r._id === idODang) ? idODang : dong.value._id
-      luoi.value?.ghiHoanTac([[id, COT_TT, nhapCua(dongHoSo.value.find(r => r._id === id)!).tt]])
-      suaLuoi(id, COT_TT, tt)
-      return
-    }
-    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
-    e.preventDefault()
-    void luuBang.chay()
-    return
-  }
-  // 12/11/2026: Alt+1 / 2 / 3 đặt trạng thái dòng đang mở theo thứ tự ba nút trên form (không lưu — vẫn Ctrl+Enter / Ctrl+Shift+Enter)
-  if (!(tt || (e.key === 'Enter' && (e.ctrlKey || e.metaKey)))) return
+  if (!dong.value || moLichSu.value) return
+  const v = phimRaSoat(e, laBang.value)
+  if (!v) return
   e.preventDefault()
-  if (tt) nhap.value.tt = tt
-  else bamLuu(e.shiftKey ? 'ke' : 'luu')
+  if (v.viec === 'ho_so') sangHoSo(v.huong)
+  else if (v.viec === 'anh') xem.value?.lam(v.lam)
+  else if (v.viec === 'doi_che_do') doiCheDo()
+  else if (v.viec === 'them_dong') themNDong()
+  else if (v.viec === 'dong_bo') dongBo()
+  else if (v.viec === 'tt' && laBang.value) {           // chế độ Bảng: Alt+1/2/3 = trạng thái của dòng đang gõ
+    const id = idODang && dongHoSo.value.some(r => r._id === idODang) ? idODang : dong.value._id
+    luoi.value?.ghiHoanTac([[id, COT_TT, nhapCua(dongHoSo.value.find(r => r._id === id)!).tt]])
+    suaLuoi(id, COT_TT, v.tt)
+  } else if (v.viec === 'tt') nhap.value.tt = v.tt         // 12/11/2026: Form — trạng thái dòng đang mở (không lưu — vẫn Ctrl+Enter)
+  else if (laBang.value) void luuBang.chay()               // Bảng: Ctrl+Enter = Lưu cả hồ sơ
+  else bamLuu(v.viec === 'luu_ke' ? 'ke' : 'luu')
 }
 // Phím / lệnh của trang trong hộp Phím tắt (`?`) và Ctrl K (api/phim-trang.ts); Ctrl/⌘ S = Lưu (Form: dòng đang mở; Bảng: cả hồ sơ)
 const NHOM_LUOI = 'Lưới (chế độ Bảng)', NHOM_ANH = 'Khung ảnh (cả khi đang gõ)', NHOM_ANH_BAM = 'Khung ảnh (bấm vào ảnh trước)'
 usePhimTrang(() => {
   if (!dong.value || moLichSu.value) return []
   const chung: PhimTrang[] = [
-    { nhan: laBang.value ? 'Lưu, Đã kiểm cả hồ sơ' : 'Lưu dòng', kbds: ['meta', 'enter'], luu: true, icon: bieuTuong('save'),
+    { nhan: laBang.value ? 'Lưu, Đã kiểm cả hồ sơ' : 'Lưu dòng', kbds: KRS.luu, luu: true, icon: bieuTuong('save'),
       chay: () => { if (laBang.value) void luuBang.chay(); else bamLuu('luu') } },
-    ...(laBang.value ? [] : [{ nhan: 'Lưu và sang dòng kế', kbds: ['meta', 'shift', 'enter'], chay: () => bamLuu('ke') }]),
-    ...DS_TT.map((t, i): PhimTrang => ({ nhan: laBang.value ? `${t} (dòng đang gõ)` : t, kbds: ['alt', String(i + 1)] })),
-    { nhan: 'Hồ sơ kế', kbds: ['alt', 'PgDn'], chay: () => sangHoSo(1) },
-    { nhan: 'Hồ sơ trước', kbds: ['alt', 'PgUp'], chay: () => sangHoSo(-1) },
-    { nhan: laBang.value ? 'Chuyển sang Form' : 'Chuyển sang Bảng', kbds: ['alt', 'b'], chay: doiCheDo, icon: bieuTuong(laBang.value ? 'edit_document' : 'table_chart') },
+    ...(laBang.value ? [] : [{ nhan: 'Lưu và sang dòng kế', kbds: KRS.luu_ke, chay: () => bamLuu('ke') }]),
+    ...DS_TT.map((t, i): PhimTrang => ({ nhan: laBang.value ? `${t} (dòng đang gõ)` : t, kbds: [KRS.tt1, KRS.tt2, KRS.tt3][i] })),
+    { nhan: 'Hồ sơ kế', kbds: KRS.ho_so_ke, chay: () => sangHoSo(1) },
+    { nhan: 'Hồ sơ trước', kbds: KRS.ho_so_truoc, chay: () => sangHoSo(-1) },
+    { nhan: laBang.value ? 'Chuyển sang Form' : 'Chuyển sang Bảng', kbds: KRS.doi_che_do, chay: doiCheDo, icon: bieuTuong(laBang.value ? 'edit_document' : 'table_chart') },
   ]
   const bangPhim: PhimTrang[] = laBang.value ? [
-    { nhan: '＋ Thêm dòng (dòng đang mở)', kbds: ['alt', 'n'], chay: themNDong, icon: bieuTuong('add') },
-    { nhan: 'Đồng bộ thửa', kbds: ['alt', 's'], chay: dongBo, icon: bieuTuong('swap_vert') },
+    { nhan: '＋ Thêm dòng (dòng đang mở)', kbds: KRS.them_dong, chay: themNDong, icon: bieuTuong('add') },
+    { nhan: 'Đồng bộ thửa', kbds: KRS.dong_bo, chay: dongBo, icon: bieuTuong('swap_vert') },
     // 19/11/2026 kiểu Dọc: Enter / ↑ ↓ sang cột Excel kế, ← → sang dòng hồ sơ bên cạnh, Ctrl + D chép ô bên trái (dòng hồ sơ trước)
-    { nhan: kieuBang.value === 'doc' ? 'Sang cột kế (hàng dưới)' : 'Xuống dòng', kbds: ['enter'], nhom: NHOM_LUOI },
-    { nhan: kieuBang.value === 'doc' ? 'Về cột trước (hàng trên)' : 'Lên dòng', kbds: ['shift', 'enter'], nhom: NHOM_LUOI },
-    { nhan: kieuBang.value === 'doc' ? 'Sang dòng hồ sơ bên (con trỏ ở mép ô)' : 'Sang ô bên (con trỏ ở mép ô)', kbds: ['arrowleft', 'arrowright'], nhom: NHOM_LUOI },
-    { nhan: kieuBang.value === 'doc' ? 'Chép ô bên trái' : 'Chép ô phía trên', kbds: ['meta', 'd'], nhom: NHOM_LUOI },
-    { nhan: 'Dán khối ô từ Excel', kbds: ['meta', 'v'], nhom: NHOM_LUOI },
-    { nhan: 'Hoàn tác', kbds: ['meta', 'z'], nhom: NHOM_LUOI },
-    { nhan: 'Trả ô về giá trị lúc vào', kbds: ['escape'], nhom: NHOM_LUOI },
-    { nhan: 'Sửa tiếp (con trỏ về cuối ô)', kbds: ['f2'], nhom: NHOM_LUOI },
-    { nhan: 'Mở danh sách của ô chọn', kbds: ['alt', 'arrowdown'], nhom: NHOM_LUOI },
-    { nhan: 'Ô đầu / ô cuối', kbds: ['meta', 'home'], nhom: NHOM_LUOI },
-    { nhan: 'Chọn dòng đang gõ', kbds: ['shift', 'space'], nhom: NHOM_LUOI },
-    { nhan: 'Chép các dòng đã chọn (dán vào Excel)', kbds: ['meta', 'c'], nhom: NHOM_LUOI },
-    { nhan: 'Xóa các dòng đã chọn', kbds: ['delete'], nhom: NHOM_LUOI },
-  ] : [{ nhan: 'Sang ô kế', kbds: ['tab'] }]
+    { nhan: kieuBang.value === 'doc' ? 'Sang cột kế (hàng dưới)' : 'Xuống dòng', kbds: KL.xuong, nhom: NHOM_LUOI },
+    { nhan: kieuBang.value === 'doc' ? 'Về cột trước (hàng trên)' : 'Lên dòng', kbds: KL.len, nhom: NHOM_LUOI },
+    { nhan: kieuBang.value === 'doc' ? 'Sang dòng hồ sơ bên (con trỏ ở mép ô)' : 'Sang ô bên (con trỏ ở mép ô)', kbds: KL.ben, nhom: NHOM_LUOI },
+    { nhan: kieuBang.value === 'doc' ? 'Chép ô bên trái' : 'Chép ô phía trên', kbds: KL.chep_ben, nhom: NHOM_LUOI },
+    { nhan: 'Dán khối ô từ Excel', kbds: KL.dan, nhom: NHOM_LUOI },
+    { nhan: 'Hoàn tác', kbds: KL.hoan_tac, nhom: NHOM_LUOI },
+    { nhan: 'Trả ô về giá trị lúc vào', kbds: KL.tra_o, nhom: NHOM_LUOI },
+    { nhan: 'Sửa tiếp (con trỏ về cuối ô)', kbds: KL.sua_tiep, nhom: NHOM_LUOI },
+    { nhan: 'Mở danh sách của ô chọn', kbds: KL.mo_ds, nhom: NHOM_LUOI },
+    { nhan: 'Ô đầu / ô cuối', kbds: KL.dau_cuoi, nhom: NHOM_LUOI },
+    { nhan: 'Chọn dòng đang gõ', kbds: KL.chon_dong, nhom: NHOM_LUOI },
+    { nhan: 'Chép các dòng đã chọn (dán vào Excel)', kbds: KL.chep_dong, nhom: NHOM_LUOI },
+    { nhan: 'Xóa các dòng đã chọn', kbds: KL.xoa_dong, nhom: NHOM_LUOI },
+  ] : [{ nhan: 'Sang ô kế', kbds: KRS.o_ke }]
   const anhPhim: PhimTrang[] = [
-    { nhan: 'Trang ảnh kế', kbds: ['alt', ']'], nhom: NHOM_ANH, chay: () => xem.value?.lam('next') },
-    { nhan: 'Trang ảnh trước', kbds: ['alt', '['], nhom: NHOM_ANH, chay: () => xem.value?.lam('prev') },
-    { nhan: 'Phóng to / thu nhỏ', kbds: ['alt', '=', '-'], nhom: NHOM_ANH },
-    { nhan: 'Vừa khung', kbds: ['alt', '0'], nhom: NHOM_ANH, chay: () => xem.value?.lam('fit') },
-    { nhan: 'Xoay ảnh', kbds: ['alt', 'r'], nhom: NHOM_ANH, chay: () => xem.value?.lam('rot') },
+    { nhan: 'Trang ảnh kế', kbds: KH.ke, nhom: NHOM_ANH, chay: () => xem.value?.lam('next') },
+    { nhan: 'Trang ảnh trước', kbds: KH.truoc, nhom: NHOM_ANH, chay: () => xem.value?.lam('prev') },
+    { nhan: 'Phóng to / thu nhỏ', kbds: KH.phong, nhom: NHOM_ANH },
+    { nhan: 'Vừa khung', kbds: KH.vua, nhom: NHOM_ANH, chay: () => xem.value?.lam('fit') },
+    { nhan: 'Xoay ảnh', kbds: KH.xoay, nhom: NHOM_ANH, chay: () => xem.value?.lam('rot') },
     // 19/11/2026: phím khi đã bấm vào ảnh (ImageViewer) — trước chỉ ghi ở bảng của nút ? (đã bỏ)
-    { nhan: 'Trang ảnh trước / sau', kbds: ['arrowleft', 'arrowright'], nhom: NHOM_ANH_BAM },
-    { nhan: 'Trang ảnh trước / sau', kbds: ['PgUp', 'PgDn'], nhom: NHOM_ANH_BAM },
-    { nhan: 'Phóng quanh con trỏ (cả lăn chuột)', kbds: ['+', '-'], nhom: NHOM_ANH_BAM },
-    { nhan: 'Vừa khung', kbds: ['space'], nhom: NHOM_ANH_BAM },
-    { nhan: 'Kích thước thật', kbds: ['1'], nhom: NHOM_ANH_BAM },
-    { nhan: 'Xoay 90°', kbds: ['r'], nhom: NHOM_ANH_BAM },
-    { nhan: 'Văn bản máy đọc của trang', kbds: ['t'], nhom: NHOM_ANH_BAM },
-    { nhan: 'Mở rộng khung phủ cửa sổ (Esc thu)', kbds: ['m'], nhom: NHOM_ANH_BAM },
-    { nhan: 'Toàn màn hình', kbds: ['f'], nhom: NHOM_ANH_BAM },
+    { nhan: 'Trang ảnh trước / sau', kbds: KA.lat, nhom: NHOM_ANH_BAM },
+    { nhan: 'Trang ảnh trước / sau', kbds: KA.lat_trang, nhom: NHOM_ANH_BAM },
+    { nhan: 'Phóng quanh con trỏ (cả lăn chuột)', kbds: KA.phong, nhom: NHOM_ANH_BAM },
+    { nhan: 'Vừa khung', kbds: KA.vua, nhom: NHOM_ANH_BAM },
+    { nhan: 'Kích thước thật', kbds: KA.that, nhom: NHOM_ANH_BAM },
+    { nhan: 'Xoay 90°', kbds: KA.xoay, nhom: NHOM_ANH_BAM },
+    { nhan: 'Văn bản máy đọc của trang', kbds: KA.van_ban, nhom: NHOM_ANH_BAM },
+    { nhan: 'Mở rộng khung phủ cửa sổ (Esc thu)', kbds: KA.mo_rong, nhom: NHOM_ANH_BAM },
+    { nhan: 'Toàn màn hình', kbds: KA.toan_man, nhom: NHOM_ANH_BAM },
   ]
   return [...chung, ...bangPhim, ...anhPhim]
 })
@@ -1071,9 +1056,10 @@ function canhBaoRoi(e: BeforeUnloadEvent) {
 // chuyển trang trong ứng dụng khi còn ô chưa lưu: vẫn hỏi lại, và nháp vẫn tính là việc dở (vỏ không tự tải lại khi có bản mới) — bản nhớ
 // của thẻ chỉ là lưới đỡ khi lỡ tải lại / rời trang, không thay việc Lưu
 useHoiRoiTrang(() => cauRoiTrang(dsChuaLuu.value))
-onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi); window.addEventListener('pagehide', ghiNhapNgay) })
+useBatPhim(phim)
+onMounted(() => { window.addEventListener('beforeunload', canhBaoRoi); window.addEventListener('pagehide', ghiNhapNgay) })
 // trang bị gỡ: ghi ngay lần ghi nháp đang chờ (đăng xuất / hết phiên thì nhap-nho.ts đã khóa ghi — bản nhớ vừa bị dọn không viết lại)
-onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); window.removeEventListener('pagehide', ghiNhapNgay); ghiNhapNgay(); tatNghe(); window.clearTimeout(henDau); nguon.dong(); dl.dung() })
+onBeforeUnmount(() => { window.removeEventListener('beforeunload', canhBaoRoi); window.removeEventListener('pagehide', ghiNhapNgay); ghiNhapNgay(); tatNghe(); window.clearTimeout(henDau); nguon.dong(); dl.dung() })
 
 const DS_TT: string[] = [...TRANG_THAI]
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({

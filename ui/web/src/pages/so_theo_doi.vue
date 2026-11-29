@@ -22,7 +22,8 @@ import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { useDiaBanTt } from '../api/dia-ban-tt'
-import { usePhimTrang } from '../api/phim-trang'
+import { useBatPhim, usePhimTrang } from '../api/phim-trang'
+import { khop, PHIM_SO_THEO_DOI as KS, PHIM_SO_THEO_DOI_BANG as KB } from '../api/bang-phim'
 import { thongBao } from '../api/thong-bao'
 import { trangThai } from '../api/trang-thai'
 import { capXaDangChon, web } from '../api/web'
@@ -347,7 +348,7 @@ function nhaO() {
   if (o instanceof HTMLElement && o.closest('.gtdd-luoi')) o.blur()
 }
 function phim(e: KeyboardEvent) {
-  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
+  if (!khop(e, KS.luu_enter)) return
   nhaO()
   if (!soChuaLuu.value || loiGiaTri.value.length) return
   e.preventDefault()
@@ -360,17 +361,18 @@ function luuPhim() {
   else thongBao('Không có ô nào chưa lưu ở sheet này.', 'info', 3)
 }
 usePhimTrang(() => [
-  { nhan: 'Lưu vào sổ theo dõi', kbds: ['meta', 's'], luu: true, chay: luuPhim, icon: bieuTuong('save') },
-  { nhan: 'Lưu vào sổ theo dõi (cũng được)', kbds: ['meta', 'enter'] },
-  { nhan: 'Xuống ô cùng cột ở dòng dưới (hoặc ↓)', kbds: ['enter'], nhom: 'Bảng' },
-  { nhan: 'Lên ô cùng cột ở dòng trên (hoặc ↑)', kbds: ['shift', 'enter'], nhom: 'Bảng' },
-  { nhan: 'Sang ô bên trái (con trỏ ở đầu ô)', kbds: ['arrowleft'], nhom: 'Bảng' },
-  { nhan: 'Sang ô bên phải (con trỏ ở cuối ô)', kbds: ['arrowright'], nhom: 'Bảng' },
-  { nhan: 'Chép ô phía trên xuống ô đang gõ', kbds: ['meta', 'd'], nhom: 'Bảng' },
-  { nhan: 'Dán khối ô chép từ Excel (trải sang phải, xuống dưới)', kbds: ['meta', 'v'], nhom: 'Bảng' },
+  { nhan: 'Lưu vào sổ theo dõi', kbds: KS.luu, luu: true, chay: luuPhim, icon: bieuTuong('save') },
+  { nhan: 'Lưu vào sổ theo dõi (cũng được)', kbds: KS.luu_enter },
+  { nhan: 'Xuống ô cùng cột ở dòng dưới (hoặc ↓)', kbds: KB.xuong, nhom: 'Bảng' },
+  { nhan: 'Lên ô cùng cột ở dòng trên (hoặc ↑)', kbds: KB.len, nhom: 'Bảng' },
+  { nhan: 'Sang ô bên trái (con trỏ ở đầu ô)', kbds: KB.trai, nhom: 'Bảng' },
+  { nhan: 'Sang ô bên phải (con trỏ ở cuối ô)', kbds: KB.phai, nhom: 'Bảng' },
+  { nhan: 'Chép ô phía trên xuống ô đang gõ', kbds: KB.chep_tren, nhom: 'Bảng' },
+  { nhan: 'Dán khối ô chép từ Excel (trải sang phải, xuống dưới)', kbds: KB.dan, nhom: 'Bảng' },
 ])
-onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
-onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen); tatNghe() })
+useBatPhim(phim)
+onMounted(() => { window.addEventListener('beforeunload', canhBaoRoi) })
+onBeforeUnmount(() => { window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen); tatNghe() })
 
 const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: s.nhan, value: s.ma })))
 

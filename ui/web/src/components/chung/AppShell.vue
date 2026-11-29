@@ -29,7 +29,8 @@ import { CAU_CHUA_CO_DIA_BAN } from '../../api/dia-ban-tt'
 import { trongApp as laTrongApp } from '../../api/app-ba-nin'
 import { chonDiaBanDau, GOC_WEB, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, themTrangCaiDat, web } from '../../api/web'
 import { ganToast } from '../../api/thong-bao'
-import { CHU_TRANG, chayLuu, laPhimHoi, moHopPhim, phimTrang } from '../../api/phim-trang'
+import { CHU_TRANG, chayLuu, laPhimHoi, moHopPhim, phimTrang, useBatPhim } from '../../api/phim-trang'
+import { PHIM_CHUNG_K } from '../../api/bang-phim'
 import { datNguCanh, trangCuaDuong, trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
 import ChonDiaBanWeb from './ChonDiaBanWeb.vue'
@@ -95,8 +96,8 @@ const nhomTimDu = computed(() => [...nhomTim.value, ...(timHoSo.value ? nhomKetQ
 // `hoiPhim` dưới: chạy cả khi đang gõ trong ô một dòng (laPhimHoi)
 const phimVo = computed(() => {
   const out: Record<string, unknown> = {
-    meta_k: { usingInput: true, handler: () => { if (coTim.value) moTim.value = !moTim.value } },
-    meta_s: { usingInput: true, handler: () => { chayLuu() } },
+    [PHIM_CHUNG_K.tim.join('_')]: { usingInput: true, handler: () => { if (coTim.value) moTim.value = !moTim.value } },
+    [PHIM_CHUNG_K.luu.join('_')]: { usingInput: true, handler: () => { chayLuu() } },
   }
   for (const t of dsTrang.value) {
     const chu = CHU_TRANG[t.ma]
@@ -110,8 +111,7 @@ function hoiPhim(e: KeyboardEvent) {
   e.preventDefault()
   moHopPhim.value = !moHopPhim.value
 }
-onMounted(() => window.addEventListener('keydown', hoiPhim))
-onBeforeUnmount(() => window.removeEventListener('keydown', hoiPhim))
+useBatPhim(hoiPhim)
 
 // Máy chủ chưa có địa bàn nào (chỉ quản trị viên qua được khởi động): trang cần địa bàn thay bằng lời dẫn sang trang Quản trị.
 const chuaCoDiaBanWeb = computed(() => sanSang.value && !web.dsDiaBan.length && !!trang.value?.can_dia_ban)
