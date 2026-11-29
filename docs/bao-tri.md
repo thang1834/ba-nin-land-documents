@@ -359,6 +359,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Bản đồ: ô *So với bộ* mặc định *Không so sánh* (người dùng hỏi vì sao tờ 39 có 2 lớp thửa — lớp Minh Đức nét đứt chồng lên Hồng Thái, rồi chốt "Mặc định tắt"); bộ đã chọn vẫn nhớ khi rời trang |
 | 29/11/2026 | Tiếp nhận: khung chấm ảnh dùng UTooltip thay `title` (nút Hủy), điểm góc dùng aria-label (D16, đợt C2, #888) |
 | 29/11/2026 | Phím tắt: mọi phím qua một sổ đăng ký (`ui/web/src/api/bang-phim.ts`, useBatPhim), Vitest soát trùng và đè phím trình duyệt (UX-4, #887) |
+| 29/11/2026 | Giao diện: rút ~27 câu dài / thuật ngữ lộ ra, 13 màu xám viết cứng sang biến chung, Vitest chặn quay lại (UX-10, #889) |
 
 ---
 

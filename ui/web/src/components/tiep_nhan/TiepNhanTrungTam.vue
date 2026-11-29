@@ -837,8 +837,7 @@ const nhanTrang = computed(() => {
         <p v-else-if="hoi === 'xoa_trang'" class="text-sm">Xóa trang {{ nhanTrang }}? Các trang sau dồn số.</p>
         <p v-else-if="hoi === 'thu_hoi' && ct" class="text-sm">Thu hồi hồ sơ <code>{{ maHien(ct) }}</code> về Chờ chuyển? Nếu đã OCR, các dòng rà soát
           của mã này sẽ đặt Loại bỏ.</p>
-        <p v-else-if="hoi === 'don_anh'" class="text-sm">Dọn ảnh trang của hồ sơ đã chuyển / đã hủy hơn 30 ngày? PDF và kết quả OCR
-          vẫn giữ; hồ sơ đã dọn ảnh không thu hồi được nữa.</p>
+        <p v-else-if="hoi === 'don_anh'" class="text-sm">Dọn ảnh trang của hồ sơ đã chuyển / hủy hơn 30 ngày? Hồ sơ đã dọn không thu hồi được nữa.</p>
         <div v-else class="flex flex-col gap-3 text-sm">
           <p>{{ khoiChuyen.cau }}</p>
           <UCheckbox v-if="ds && ds.chuyen_khi_tich > ds.chuyen_ngay" v-model="tich" label="Chuyển cả hồ sơ chưa kiểm mã" />
@@ -857,8 +856,7 @@ const nhanTrang = computed(() => {
       <template #body>
         <div v-if="ghep" class="flex flex-col items-center gap-3 text-sm">
           <img v-if="ghep.qr && conGiay > 0" :src="ghep.qr" alt="Mã QR ghép nối" class="size-56">
-          <p v-if="conGiay > 0">Quét mã bằng camera điện thoại (iPhone, Android) để chụp hồ sơ ngay trên trình duyệt, không cần cài app. Có
-            app Bá Nin Quét thì quét trong app: Cài đặt → Máy chủ tiếp nhận Bá Nin → Ghép nối. Mã dùng một lần, còn
+          <p v-if="conGiay > 0">Quét mã bằng camera điện thoại để chụp hồ sơ ngay trên trình duyệt. Mã dùng một lần, còn
             {{ Math.floor(conGiay / 60) }}:{{ String(conGiay % 60).padStart(2, '0') }}.</p>
           <p v-else class="text-warning">Mã đã hết hạn — tạo mã mới.</p>
         </div>

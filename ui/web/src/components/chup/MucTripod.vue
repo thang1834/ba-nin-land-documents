@@ -154,8 +154,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="flex flex-col gap-3">
     <p class="text-sm text-[var(--ui-text-muted)]">
-      Đặt điện thoại lên giá, hướng camera xuống giấy. Ở máy tính (cùng tài khoản) mở trang Tiếp nhận hoặc Nhập đơn, bấm chụp — điện thoại
-      tự chụp và gửi vào đúng hồ sơ / đơn đang chọn.
+      Đặt điện thoại lên giá, hướng camera xuống giấy; bấm chụp ở máy tính, ảnh tự gửi vào hồ sơ.
     </p>
     <div class="tripod__khung" :class="{ 'tripod__khung--tat': trangThai === 'tat' }">
       <video ref="video" muted playsinline autoplay />

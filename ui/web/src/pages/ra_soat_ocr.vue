@@ -1196,20 +1196,20 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
                     <ThanhTrangThai :tk="tk" />
                     <ChipVanDe :issues="dong._issues" :da-lam="daLamDong" :cung-lam="cungHoSo" />
                     <span class="flex-1" />
-                    <UTooltip :text="kieuBang === 'doc' ? 'Bảng ngang — mỗi dòng hồ sơ một hàng' : 'Bảng dọc — mỗi dòng hồ sơ một cột, mỗi cột Excel một hàng'">
+                    <UTooltip :text="kieuBang === 'doc' ? 'Bảng ngang — mỗi dòng hồ sơ một hàng' : 'Bảng dọc — mỗi dòng hồ sơ một cột'">
                       <UButton :icon="bieuTuong(kieuBang === 'doc' ? 'table_rows' : 'view_column')" color="neutral" variant="outline" size="sm"
                                :aria-label="kieuBang === 'doc' ? 'Bảng ngang' : 'Bảng dọc'" @click="doiKieuBang" />
                     </UTooltip>
                     <!-- 19/11/2026 người dùng: ba nút chỉ biểu tượng, tên ở tooltip -->
                     <!-- như nút ＋ Thêm dòng + ô số của lưới Nhập đơn: dòng mới chép cột người của dòng đang mở, cột thửa trống (GCN nhiều thửa) -->
                     <div class="flex items-center gap-1">
-                      <UTooltip :text="`Thêm dòng — thêm cuối hồ sơ: chép cột người của dòng ${dong._id}, tờ / thửa và cột thửa để trống`" :kbds="['alt', 'n']">
+                      <UTooltip :text="`Thêm dòng — chép cột người của dòng ${dong._id}, cột thửa để trống`" :kbds="['alt', 'n']">
                         <UButton :icon="bieuTuong('add')" aria-label="Thêm dòng" color="neutral" variant="outline" size="sm" :loading="themLuoi.dang.value" @click="themNDong" />
                       </UTooltip>
                       <UInput v-model="soThemO" type="number" min="1" :max="SO_THEM_MAX" size="sm" class="w-16" :aria-label="NHAN_SO_THEM"
                               :title="NHAN_SO_THEM" @keydown.enter.prevent="themNDong" />
                     </div>
-                    <UTooltip text="Đồng bộ thửa — chép các cột thửa từ dòng đầu của mỗi thửa (cùng tờ T + thửa U) sang các dòng cùng thửa" :kbds="['alt', 's']">
+                    <UTooltip text="Đồng bộ thửa — chép các cột thửa từ dòng đầu sang các dòng cùng thửa" :kbds="['alt', 's']">
                       <UButton aria-label="Đồng bộ thửa" :icon="bieuTuong('swap_vert')" color="neutral" variant="outline" size="sm" :disabled="!coNhomThua"
                                @click="dongBo" />
                     </UTooltip>
@@ -1230,7 +1230,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
                           <li v-for="r in hoiXoa" :key="r._id"><strong>{{ r._id }}</strong> — {{ (r.H as string) || '(chưa có tên)' }}</li>
                         </ul>
                         <UAlert v-for="(c, i) in boQuaXoa" :key="`bq${i}`" color="warning" variant="subtle" :description="`Không xóa: ${c}`" />
-                        <p class="text-xs text-[var(--gtdd-chu-phu)]">Chỉ dùng cho dòng trùng / thêm thừa — dòng xóa không vào báo cáo Bước 5; muốn giữ dấu vết thì đặt Loại bỏ. Ô đang gõ dở của các dòng này mất theo.</p>
+                        <p class="text-xs text-[var(--gtdd-chu-phu)]">Chỉ dùng cho dòng trùng / thêm thừa; ô đang gõ dở sẽ mất. Muốn giữ dấu vết: đặt Loại bỏ.</p>
                         <div class="flex justify-end gap-2">
                           <UButton label="Hủy" color="neutral" variant="ghost" @click="hoiXoa = []" />
                           <UButton :label="hoiXoa.length > 1 ? `Xóa ${hoiXoa.length} dòng` : 'Xóa dòng này'" color="error" :loading="xoaLuoi.dang.value"
