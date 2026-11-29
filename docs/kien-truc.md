@@ -224,6 +224,8 @@ scripts/
                             #   ghep (nhãn → thuộc tính thửa), toa_do (VN-2000 ↔ WGS84), kml
   kho/                      # gọi Google Drive cho máy chủ trung tâm (drive_rest, loi), đăng nhập tài khoản kho (xac_thuc), luật trạng thái file .dgn (to_ban_do) — kho-drive.md
   kho_dang_nhap.py          # đăng nhập tài khoản kho trên máy quản trị (--kho)
+  ci/cach_ly_may_chay.ps1   # Cách ly máy chạy GitHub Actions khỏi dữ liệu thật (BM-3, 29/11/2026): dịch vụ dưới tài khoản riêng banin-ci, Deny ở
+                            #   hồ sơ người dùng + thư mục dự án; -WhatIf xem trước, -Go gỡ (docs/bao-tri.md mục 3b)
 data/                      # Toàn bộ dữ liệu, cây theo địa bàn ở trên (data/README.md)
   templates/               #   cố định theo kho mã: word/*.docx, excel/BaoCao_ThuThap_OCR_mau_trang.xlsx (bản trắng của template BIEU 01 người dùng gửi 05/11/2026),
                            #   reference/ (land-classification-codes.json, "TDP trước sáp nhập 2026.xlsx", "Địa chỉ 2 cấp TX. Việt Yên.xlsx")
