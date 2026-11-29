@@ -116,7 +116,7 @@ def _moi(tmp_path, gg, goc_gia=None):
     return client, e
 
 
-def chay(ban, tmp_path, gg, *doi_so, goc_gia=None, goi_lai=True, code='ma-thu', state=None):
+def chay(ban, tmp_path, gg, *doi_so, goc_gia=None, goi_lai=True, code='ma-thu', state=None, them=None):
     """Chạy một bản; đọc URL đăng nhập rồi gọi địa chỉ quay về như trình duyệt → (mã, stdout, stderr, url đăng nhập)."""
     client, e = _moi(tmp_path, gg, goc_gia)
     for f in ('lenh.jsonl', 'vao.json'):
@@ -134,7 +134,7 @@ def chay(ban, tmp_path, gg, *doi_so, goc_gia=None, goi_lai=True, code='ma-thu', 
             url = ln.split(': ', 1)[1].strip()
             if goi_lai:
                 q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
-                tham = urllib.parse.urlencode({'state': state or q['state'], 'code': code, 'scope': PHAM_VI})
+                tham = urllib.parse.urlencode({'state': state or q['state'], 'code': code, 'scope': PHAM_VI, **(them or {})})
                 urllib.request.urlopen(f"{q['redirect_uri']}?{tham}", timeout=30).read()
             break
     try:
@@ -243,3 +243,25 @@ def test_rust_tham_so_la_thi_nhuong(tmp_path, gg):
         assert subprocess.run([BANIN, 'dang-nhap-drive', *argv], env=e, capture_output=True, timeout=30).returncode == 75
     assert subprocess.run([BANIN, 'dang-nhap-drive', 'u@m', '--khoa', 'k', '--client', str(tmp_path / 'khong_co.json')], env=e,
                           capture_output=True, timeout=30).returncode == 75
+
+
+def test_rust_xet_state_truoc_error_va_bo_ky_tu_dieu_khien(tmp_path, gg):
+    # state sai mà có error: báo state (như oauthlib), không tin error của yêu cầu lạ
+    ma, _, loi, _ = chay('rust', tmp_path, gg, '--tai-khoan-khac', state='khac', them={'error': 'access_denied'})
+    assert ma == 1 and 'MismatchingStateError' in loi and 'access_denied' not in loi and _ssh(tmp_path) == []
+    # state đúng, error có ký tự điều khiển: in ra stderr đã bỏ ký tự điều khiển
+    esc, cr, lf = chr(27), chr(13), chr(10)
+    ma, _, loi, _ = chay('rust', tmp_path, gg, '--tai-khoan-khac', them={'error': f'access_denied{esc}[31m{cr}{lf}GIA'})
+    assert ma == 1 and 'AccessDeniedError: (access_denied[31mGIA)' in loi and esc not in loi and _ssh(tmp_path) == []
+    assert not any(v['duong'] == '/token' for v in gg.vet)                 # không đổi mã khi Google báo lỗi
+
+
+def test_rust_client_khong_https_thi_nhuong(tmp_path, gg):
+    client, e = _moi(tmp_path, gg)
+    e.pop('BANIN_GOOGLE_GOC_THU')                           # không thử: token_uri / auth_uri http:// (cả 127.0.0.1) → nhường
+    goi = [BANIN, 'dang-nhap-drive', 'u@m', '--khoa', 'k', '--client', str(client), '--tai-khoan-khac']
+    assert subprocess.run(goi, env=e, capture_output=True, timeout=30).returncode == 75
+    for token_uri in ('httpfoo://x/token', 'http://oauth2.googleapis.com/token', 'https://'):
+        client.write_text(json.dumps({'installed': {'client_id': 'i', 'client_secret': 's', 'auth_uri': 'https://accounts.google.com/o',
+                                                    'token_uri': token_uri}}), encoding='utf-8')
+        assert subprocess.run(goi, env={**e, 'BANIN_GOOGLE_GOC_THU': gg.url}, capture_output=True, timeout=30).returncode == 75, token_uri
