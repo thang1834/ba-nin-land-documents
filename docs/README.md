@@ -46,7 +46,8 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 
 | File | Nội dung | Người đọc |
 |---|---|---|
-| [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md) | Kế hoạch cải thiện toàn dự án (đề xuất 28/11/2026, chờ chốt): kiến trúc, chức năng, phi chức năng, UI/UX, bảo mật và kiểm thử bảo mật, vận hành; lộ trình theo đợt hai tuần, việc cần người dùng chốt, nguồn tra cứu 30 ngày | Kỹ thuật, Quản trị |
+| [bang-viec.md](bang-viec.md) | Bảng việc chung (29/11/2026): một danh sách đánh dấu gộp trạng thái 65 mục của kế hoạch cải thiện và phần còn lại của lộ trình Rust, việc cần người dùng chốt / làm tay, nhịp đưa lên máy chủ thật — PR xong mục nào thì đánh dấu mục đó | Kỹ thuật, Quản trị |
+| [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md) | Kế hoạch cải thiện toàn dự án (duyệt 28/11/2026; trạng thái từng mục ở [bang-viec.md](bang-viec.md)): kiến trúc, chức năng, phi chức năng, UI/UX, bảo mật và kiểm thử bảo mật, vận hành; lộ trình theo đợt hai tuần, việc cần người dùng chốt, nguồn tra cứu 30 ngày | Kỹ thuật, Quản trị |
 | [ke-hoach-rust.md](ke-hoach-rust.md) | Kế hoạch chuyển toàn bộ sang Rust (duyệt 22/11/2026): các giai đoạn, thử nghiệm, số đo, đợt đang làm | Kỹ thuật |
 | [ke-hoach-tiep-nhan-giai-doan-2.md](ke-hoach-tiep-nhan-giai-doan-2.md) | Kế hoạch cải tiến tiếp nhận hồ sơ từ điện thoại (đọc mã chắc hơn, kiểm lô trước khi chuyển, luồng chụp, cắt ảnh) đối chiếu app Bá Nin Quét (khi đó tên SmartDoc Scanner) — ghi chép lịch sử: viết cho máy chủ tiếp nhận 8510, đã bỏ 16/11/2026 | Kỹ thuật |
 
