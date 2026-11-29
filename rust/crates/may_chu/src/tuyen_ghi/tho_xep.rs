@@ -21,6 +21,7 @@ use super::viec::{chuan, so_khoang, them};
 use super::{Ghi, NhatKy, TraLoi, xung_dot};
 use crate::ban_web::bam_hex;
 use crate::bang_py::CAU_BAT_MAY_THO;
+use crate::csdl::json;
 use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, api};
 use crate::sql_gio;
@@ -97,11 +98,13 @@ async fn cac_may_tho(g: &mut Ghi<'_>) -> Kq<Vec<MayTho>> {
 }
 
 // ------------------------------------------------------------------------------------------------------------ đẩy dữ liệu
-/// `x in (tt.get(khoa) or [])` với danh sách chữ; chuỗi (bản Python so chuỗi con), dict, số → nhường.
+/// `x in (tt.get(khoa) or [])`: danh sách → có phần tử bằng `x`; chuỗi → chuỗi con; dict → khóa; số / True (TypeError) → nhường.
 fn co_trong(tt: &J, khoa: &str, x: &str) -> Kq<bool> {
     match tt.lay(khoa) {
         v if !v.dung() => Ok(false),
         J::Ds(ds) => Ok(ds.iter().any(|d| d.chu() == Some(x))),
+        J::Chu(s) => Ok(s.contains(x)),
+        J::Dict(d) => Ok(d.iter().any(|(k, _)| k == x)),
         _ => Err(Loi::Nhuong("thong_tin của máy thợ dạng lạ")),
     }
 }
@@ -125,7 +128,16 @@ pub async fn day_len(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         return Ok(cu);
     }
     let mut chon_duoc = Vec::new();
-    for m in cac_may_tho(g).await? {
+    // may_tho_day_len: máy có thong_tin không phải dict thì bỏ qua (isinstance), không nhường
+    let cac = sqlx::query(chon_may!(" ORDER BY thiet_bi.dung_cuoi_luc DESC, id DESC"))
+        .bind(PHUT_HOAT_DONG)
+        .fetch_all(&mut *g.kn)
+        .await?;
+    for r in &cac {
+        if !J::cot(json(r, "thong_tin")?)?.la_dict() {
+            continue;
+        }
+        let m = ra_may(r)?;
         if co_trong(&m.thong_tin, "loai", "day_len")? && co_trong(&m.thong_tin, "dia_ban", &ma)? && m.hoat_dong {
             chon_duoc.push(m);
         }
