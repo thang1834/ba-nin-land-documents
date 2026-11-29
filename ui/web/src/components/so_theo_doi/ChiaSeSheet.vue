@@ -51,8 +51,7 @@ async function chepLink() {
     <template #body>
       <div class="flex flex-col gap-4">
         <p class="text-sm text-[var(--gtdd-chu-phu)]">
-          {{ moTa ?? `Người được chia sẻ mở link bằng Gmail của mình và chỉ xem được: tab Tổng hợp và mỗi ${thonNho} một tab các thửa còn thiếu. `
-            + 'Google Sheet tự cập nhật vài phút một lần khi sổ đổi; link không đổi.' }}
+          {{ moTa ?? `Gmail nào được chia sẻ thì chỉ xem được: tab Tổng hợp và mỗi ${thonNho} một tab thửa còn thiếu.` }}
         </p>
         <KhungCho v-if="!chiaSe" :dong="3" cau="Đang đọc danh sách chia sẻ…" />
         <template v-else>
