@@ -47,7 +47,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [~] Máy thợ: đã bỏ `trung_tam/tho_phu.py` (#901 — đọc bảng rà soát / hồ sơ gửi, tóm tắt nhật ký, kiểm 9router https bằng Rust). Còn (việc làm tay, mã đã có — `banin-tho cai-tu-chay` ở `rust/crates/tho/src/nen.rs`, gói `banin-cai`): chạy `cai-tu-chay` thay tác vụ Task Scheduler trên máy thợ thật; thử tự cập nhật nhị phân trên máy thợ thật.
 - [ ] Alembic → sqlx migrate; `cap_nhat.sh` / `cai_dat.sh` bỏ venv / pip (làm cuối, khi mọi tuyến và việc nền đã có Rust).
 - [ ] Gỡ Python khỏi máy chủ thật sau 30 ngày chạy Rust ổn; tạo nhánh `python-cuoi` ngay trước PR gỡ Python đầu tiên.
-- [~] Công cụ một lần bản Rust — ưu tiên thấp: `dang_nhap_drive.py` → `banin dang-nhap-drive` (PR này, bật bằng `BANIN_LENH_RUST`). Còn: `scripts/*`.
+- [~] Công cụ một lần bản Rust — ưu tiên thấp: `dang_nhap_drive.py` → `banin dang-nhap-drive` (#936, bật bằng `BANIN_LENH_RUST`). Còn: `scripts/*`.
 
 ## 3. Kế hoạch cải thiện
 
