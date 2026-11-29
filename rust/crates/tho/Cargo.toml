@@ -30,13 +30,20 @@ chrono.workspace = true
 getrandom.workspace = true
 llm_ocr = { path = "../llm_ocr" }
 loi = { path = "../loi" }
+# số trang PDF hồ sơ gửi máy chủ (lopdf chắc thì lấy luôn, còn lại pdfium — src/pdf.rs)
+lopdf.workspace = true
 regex.workspace = true
 reqwest.workspace = true
 sha2.workspace = true
+# bảng rà soát của việc OCR trước / sau Bước 4 (src/phu.rs)
+so_sach = { path = "../so_sach" }
 tokio.workspace = true
+xlsx = { path = "../xlsx" }
 zip.workspace = true
 
 # Máy thợ là máy Windows: HTTPS qua schannel của Windows (native-tls trên Windows không dựng mã C), khóa thợ ở Credential Manager
 [target.'cfg(windows)'.dependencies]
 keyring.workspace = true
+# số trang PDF như pypdfium2: pdfium của gói pypdfium2_raw nạp động (không dựng mã C)
+pdfium-render.workspace = true
 reqwest = { workspace = true, features = ["native-tls"] }
