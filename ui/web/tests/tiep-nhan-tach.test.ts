@@ -89,6 +89,34 @@ describe('useAnhTrang', () => {
     await useAnhTrang(() => null, vi.fn()).taiAnh(TR)
     expect(tt.blob).not.toHaveBeenCalled()
   })
+  it('gỡ trang lúc đang tải dở: ảnh về sau bị bỏ, URL thu ngay; lỗi về sau không báo; sau gỡ không tải nữa', async () => {
+    let so = 0
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:${++so}`)
+    const thu = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    let doXong!: (c: [number, number]) => void
+    tt.blob.mockResolvedValue(new Blob(['x']))
+    const baoLoi = vi.fn()
+    const a = useAnhTrang(() => HS, baoLoi, () => new Promise(r => { doXong = r }))
+    const dang = a.taiAnh(TR)                                          // đang đo cỡ (đã có URL blob:1)
+    await vi.waitFor(() => expect(so).toBe(1))
+    a.thuHet()
+    doXong([800, 600])
+    await dang
+    expect(thu).toHaveBeenCalledWith('blob:1')
+    expect(a.anh.value).toEqual({})
+    let loiXong!: (e: unknown) => void
+    const b = useAnhTrang(() => HS, baoLoi)
+    tt.blob.mockReturnValueOnce(new Promise((_, r) => { loiXong = r }))
+    const dangB = b.taiAnh(TR)
+    b.thuHet()
+    loiXong(new Error('mất mạng'))
+    await dangB
+    expect(baoLoi).not.toHaveBeenCalled()
+    tt.blob.mockClear()
+    await a.taiAnh({ ...TR, id: 10 } as TrangTt)
+    expect(tt.blob).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+  })
 })
 
 describe('HopGhepDienThoai', () => {
