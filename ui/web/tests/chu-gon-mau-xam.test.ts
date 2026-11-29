@@ -132,6 +132,9 @@ describe('câu ghép từ biểu thức không dài quá 100 ký tự', () => {
     'components/chung/bang/bang-du-lieu.ts': [
       ['`"${chu(v).replace(', 'bộ dò hiểu nhầm regex /"/g trong ${…} là mở chuỗi: dòng mã xuất CSV, không phải câu hiển thị'],
     ],
+    'components/nhap_don/don-tt.ts': [
+      ['`${dau}, đã vào OCR', 'hơn giới hạn 5 ký tự (cả hai nhánh cộng lại); người kiểm chéo #907 yêu cầu giữ "rồi Lưu thay đổi" — nút bấm tiếp'],
+    ],
     'components/nhap_don/phieu-ke-thua.ts': [
       ['`Đơn đang có ${cu} — áp dụng', 'câu hỏi trước khi đè thửa (chỉ hiện khi áp phiếu nhiều dòng vào đơn một thửa); người kiểm chéo #907 yêu cầu giữ ý "chọn lại mẫu cũ vẫn còn"'],
     ],
