@@ -16,6 +16,7 @@
 // cố định "Sổ theo dõi theo thôn" của địa bàn — ChiaSeSheet.vue). Xem theo / Thôn nằm trên địa chỉ (?theo=&thon=) như các ô lọc khác.
 // 21/11/2026: ô tích Một trong hai (hiện khi cả hai ô Hồ sơ GCN/GT, Đơn ĐKĐĐ cùng lọc; ?hoac=) — khớp một trong hai ô thay vì cả hai:
 // Đã nộp + Đã nộp = thửa đã thu ít nhất một loại hồ sơ (tracker_io.khop_loc_nop).
+// 29/11/2026 (UX-6): dưới 640 px các ô lọc hai ô một hàng; màn cảm ứng nút biểu tượng 40 px. Bảng cuộn ngang trong khung (UTable).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
@@ -439,7 +440,7 @@ const moSheet = useHanhDong(async () => {
 
       <!-- hàng lọc -->
       <div class="flex flex-wrap items-end gap-3">
-        <UFormField v-if="so.sheets.length > 1" class="w-56">
+        <UFormField v-if="so.sheets.length > 1" class="w-56 max-sm:w-[calc(50%-.375rem)]">
           <template #label>
             <UTooltip text="Hồ sơ OCR: thửa có hồ sơ mà bảng phân loại không có">
               <span>Sheet</span>
@@ -447,22 +448,22 @@ const moSheet = useHanhDong(async () => {
           </template>
           <USelect v-model="loc.sheet" :items="luaChonSheet" class="w-full" />
         </UFormField>
-        <UFormField v-if="so.co_thon" class="w-40">
+        <UFormField v-if="so.co_thon" class="w-40 max-sm:w-[calc(50%-.375rem)]">
           <template #label>
             <UTooltip :text="`Chia thửa theo tờ bản đồ của ${thonNho} như Bước 1 Tách theo thôn`"><span>Xem theo</span></UTooltip>
           </template>
           <USelect v-model="theoChon" :items="luaChonTheo" class="w-full" />
         </UFormField>
-        <UFormField v-if="loc.theo && so.nhom_thon" :label="loc.theo === 'thon_cu' ? 'Thôn cũ' : thon" class="w-56">
+        <UFormField v-if="loc.theo && so.nhom_thon" :label="loc.theo === 'thon_cu' ? 'Thôn cũ' : thon" class="w-56 max-sm:w-[calc(50%-.375rem)]">
           <USelect v-model="thonChon" :items="luaChonThon" class="w-full" />
         </UFormField>
-        <UFormField class="w-56">
+        <UFormField class="w-56 max-sm:w-[calc(50%-.375rem)]">
           <template #label>
             <UTooltip text="Đã nộp: có mã hồ sơ hoặc đã thu GCN"><span>Hồ sơ GCN/GT</span></UTooltip>
           </template>
           <USelect v-model="loc.gcn" :items="LOC_NOP" class="w-full" />
         </UFormField>
-        <UFormField class="w-56">
+        <UFormField class="w-56 max-sm:w-[calc(50%-.375rem)]">
           <template #label>
             <UTooltip text="Đã nộp: có mã đơn hoặc đã thu CCCD"><span>Đơn ĐKĐĐ</span></UTooltip>
           </template>
@@ -484,15 +485,15 @@ const moSheet = useHanhDong(async () => {
           <template v-if="so.google_sheet">
             <UTooltip :text="`Mở sổ theo ${thonNho} trên Google Sheets`">
               <UButton :icon="bieuTuong('table_chart')" color="neutral" variant="ghost" :loading="moSheet.dang.value"
-                       aria-label="Mở sổ theo thôn trên Google Sheets" @click="moSheet.chay()" />
+                       class="pointer-coarse:size-10 pointer-coarse:justify-center" aria-label="Mở sổ theo thôn trên Google Sheets" @click="moSheet.chay()" />
             </UTooltip>
             <UTooltip v-if="so.duoc_sua" :text="`Chia sẻ Google Sheet sổ theo ${thonNho}`">
-              <UButton :icon="bieuTuong('share')" color="neutral" variant="ghost" aria-label="Chia sẻ Google Sheet" @click="hopChiaSe = true" />
+              <UButton :icon="bieuTuong('share')" color="neutral" variant="ghost" class="pointer-coarse:size-10 pointer-coarse:justify-center" aria-label="Chia sẻ Google Sheet" @click="hopChiaSe = true" />
             </UTooltip>
           </template>
           <UPopover :open="moDocLai" @update:open="bamDocLai">
             <UTooltip text="Đọc lại sổ (bỏ ô chưa lưu)">
-              <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại sổ" />
+              <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" class="pointer-coarse:size-10 pointer-coarse:justify-center" aria-label="Đọc lại sổ" />
             </UTooltip>
             <template #content>
               <div class="flex max-w-sm flex-col gap-3 p-4">
