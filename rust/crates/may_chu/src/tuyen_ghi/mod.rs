@@ -33,6 +33,7 @@ mod nhap_chung;
 mod nhap_da_lam;
 mod nhap_don_giay;
 mod nhap_don_phien;
+mod nhap_don_phieu;
 mod nhap_keo_bang;
 mod nhap_phan_loai;
 mod nhap_so_theo_doi;
@@ -298,6 +299,8 @@ pub const BANG: &[TuyenGhi] = &[
         tep
     ),
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/nhap-don/phien", nhap_don_phien::hoi, tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phien", nhap_don_phien::mo, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua", nhap_don_phieu::phieu, than tep),
     // Mở trên Google Sheets + Chia sẻ: Sổ theo dõi theo thôn, Báo cáo ngày, Danh sách phân loại (tuyen_ghi/google_sheet.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/so-theo-doi/google-sheet", google_sheet::so_mo, false),
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/so-theo-doi/chia-se", google_sheet::so_xem, false),

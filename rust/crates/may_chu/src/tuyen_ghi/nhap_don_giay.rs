@@ -297,7 +297,7 @@ async fn vao(g: &mut Ghi<'_>) -> Kq<(DonWeb, String, String, Ngay)> {
     Ok((dw, kinh_gui, dia_danh, hom_nay))
 }
 
-fn json_khong_luu(than: String) -> TraLoi {
+pub(super) fn json_khong_luu(than: String) -> TraLoi {
     tra_tep(
         vec![
             ("content-type", "application/json".to_string()),

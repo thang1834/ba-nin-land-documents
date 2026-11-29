@@ -1621,6 +1621,7 @@ dependencies = [
  "base64 0.22.1",
  "cau_hinh",
  "chrono",
+ "docx",
  "don",
  "flate2",
  "form_urlencoded",

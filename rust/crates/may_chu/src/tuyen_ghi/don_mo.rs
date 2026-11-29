@@ -147,6 +147,14 @@ pub async fn mo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         return Err(khong_co("Không có địa bàn này."));
     }
     g.kiem_quyen(id, true).await?;
+    let don_id = mo_don(g, id, don_id).await?;
+    Ok(tra_tho(StatusCode::OK, doc_don(g, don_id).await?.json(true)?))
+}
+
+/// Phần ghi của `mo` (sau khi kiểm địa bàn + quyền sửa): đóng đơn quá hạn, đặt lại đơn `don_id` (ở địa bàn này, chưa đóng) là đơn đang mở hoặc
+/// mở đơn mới (sự kiện + nhật ký) → id đơn đang mở. Dùng chung với POST /dia-ban/{id}/nhap-don/phien (nhap_don_phien.rs — routers/nhap_don.mo_phien
+/// gọi don_mo.mo).
+pub(super) async fn mo_don(g: &mut Ghi<'_>, id: i64, don_id: Option<i64>) -> Kq<i64> {
     // dong_het_han: đơn chưa đóng không đổi gì trong 24 giờ là đơn bỏ dở (mọi người), không phát sự kiện
     sqlx::query(
         "UPDATE don_mo SET dong_luc = now(), phien_ban = phien_ban + 1
@@ -184,7 +192,7 @@ pub async fn mo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             d
         }
     };
-    Ok(tra_tho(StatusCode::OK, doc_don(g, don_id).await?.json(true)?))
+    Ok(don_id)
 }
 
 /// POST /api/v1/don-mo/{id}/anh — multipart `anh` (JPEG / PNG ≤ 25 MB), `loai` truoc | sau | chu_ky → khuôn gọn cho điện thoại.
