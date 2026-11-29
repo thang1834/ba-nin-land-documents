@@ -1,0 +1,5 @@
+# Khóa công khai Ed25519 kiểm chữ ký bộ nhị phân máy thợ (VH-8, 29/11/2026 — src/cap_nhat/ky.rs nhúng nguyên tệp này vào banin-tho.exe
+# và banin-cai.exe). Mỗi dòng một khóa: <64 ký tự hex của khóa công khai>  <ghi chú: dấu vân tay, máy, ngày>. Dòng trống / bắt đầu bằng #
+# bỏ qua. Máy thợ nhận chữ ký của BẤT KỲ khóa nào ở đây — để xoay khóa: thêm khóa mới, phát một bản ký bằng khóa cũ, đợi mọi máy thợ lên
+# bản đó, rồi mới ký bằng khóa mới và bỏ dòng khóa cũ (docs/may-chu-trung-tam.md mục 5n). Dòng của khóa: in bằng
+# python trung_tam/trien_khai/phat_hanh_tho.py --sinh-khoa-ky (hay --van-tay-khoa-ky với khóa đã có).
