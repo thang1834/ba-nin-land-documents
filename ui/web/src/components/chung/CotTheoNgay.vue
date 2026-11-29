@@ -125,11 +125,11 @@ defineExpose({ goc, thu, datThu })
 .dl-mo strong, .dl-mo span, .dl-mo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dl-mo strong { font-weight: 500; font-size: 14px; }
 .dl-mo.con-thieu strong { color: #c2410c; }
-.dl-mo span { color: #5d5d5d; font-variant-numeric: tabular-nums; }
+.dl-mo span { color: var(--gtdd-bieu-tuong); font-variant-numeric: tabular-nums; }
 .dl-mo .dl-ten { display: flex; align-items: baseline; gap: 8px; color: inherit; }
 .dl-ten strong { flex: 1 1 0; min-width: 0; }
 .dl-ten small { flex: none; }
-.dl-ten .dl-loai { padding: 0 6px; border: 1px solid #d9d9d9; border-radius: 999px; font-size: 12px; color: #5d5d5d; }
+.dl-ten .dl-loai { padding: 0 6px; border: 1px solid #d9d9d9; border-radius: 999px; font-size: 12px; color: var(--gtdd-bieu-tuong); }
 .dl-mo small { font-size: 12px; color: var(--gtdd-chu-phu); }
 .dl-khop em { font-style: normal; font-variant-numeric: tabular-nums; }
 .dl-cot .thieu { color: #c2410c; }

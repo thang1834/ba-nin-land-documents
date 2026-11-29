@@ -44,7 +44,7 @@ async function bamIn() {
 
 <template>
   <UModal v-model:open="mo" title="In tờ bản đồ" :dismissible="!dang"
-          description="In cả tờ đang mở kèm ảnh nền đang chọn. Khổ lớn (A0–A2): chọn “Lưu thành PDF” trong hộp in rồi mang đi in.">
+          description="In cả tờ đang mở kèm ảnh nền đang chọn. Khổ lớn (A0–A2): chọn “Lưu thành PDF” rồi mang đi in.">
     <template #body>
       <div class="flex flex-col gap-4">
         <div class="grid grid-cols-2 gap-3">

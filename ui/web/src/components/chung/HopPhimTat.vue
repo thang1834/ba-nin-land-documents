@@ -4,7 +4,8 @@
 // nhóm phím của trang đang mở (khai bằng api/phim-trang.usePhimTrang) một tab — nhóm mặc định "Trang này" mang tên trang. Mở hộp ở
 // trang có phím riêng thì tab đầu của trang đó được chọn sẵn.
 import { computed, ref, watch } from 'vue'
-import { CHU_TRANG, PHIM_CHUNG, phimTrang, type PhimTrang } from '../../api/phim-trang'
+import { PHIM_CHUNG, phimTrang, type PhimTrang } from '../../api/phim-trang'
+import { CHU_TRANG } from '../../api/bang-phim'
 import type { Trang } from '../../api/trang-thai'
 
 const mo = defineModel<boolean>('mo', { default: false })
