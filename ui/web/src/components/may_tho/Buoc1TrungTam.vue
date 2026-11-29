@@ -52,9 +52,7 @@ const LOC_CHU = [{ value: 'tat_ca', label: 'Tất cả' }, { value: 'co_chu', la
 const CHE_DO = Object.entries(NHAN_KIEU_BUOC_1).map(([value, label]) => ({ value, label }))
 // chữ thôn theo cấp địa bàn ('thôn' / 'TDP', 27/11/2026); tên chế độ Tách theo thôn giữ nguyên
 const tn = computed(() => chuThonNho(capXaDangChon()))
-const HELP_CHE_DO = computed(() => 'Phân loại: gộp, lọc, phân loại từ Excel của tổ dân phố. · Tách theo thôn: không đọc lại Excel — tách danh sách '
-  + `phân loại đã có thành mỗi ${tn.value} một file theo tờ bản đồ của ${tn.value}. · Tách theo thôn cũ: như Tách theo thôn nhưng mỗi thôn cũ `
-  + '(trước sáp nhập) một file.')
+const HELP_CHE_DO = computed(() => `Phân loại: từ Excel. Tách: không đọc lại Excel, chia danh sách đã có mỗi ${tn.value} (hoặc thôn cũ) một file.`)
 const HELP_CU = 'File Excel khác của cùng tổ dân phố để gộp với File TDP mới (trùng thửa thì lấy dòng của file mới); để trống (— không —) '
   + 'khi tổ chỉ có một file: Bước 1 bỏ bước gộp.'
 const HELP_DA_XU_LY = 'Bảng tổng hợp hồ sơ / thửa đã xử lý (Biểu 1): Bước 1 bỏ thửa có trong bảng (theo số tờ / số thửa). Danh sách đã làm của địa '

@@ -478,8 +478,9 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_tiep_nhan_anh import _tuyen_cua_file as tuyen_tiep_nhan_anh      # Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ: file đó
     from .test_cua_rust_tho_xep import TUYEN as THO_XEP      # xếp việc máy thợ (máy thợ có thông tin, phiên OCR, .dgn): file đó
     from .test_cua_rust_tho_buoc_1 import TUYEN as THO_BUOC_1      # Bước 1 trên máy chủ (cây tệp, phan_loai.json trong kho): file đó
+    from .test_cua_rust_dang_nhap import TUYEN as DANG_NHAP      # đăng nhập Google / mã ghép (khóa ký giả, Google giả): file đó
     rieng = (TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
-             | THO_XEP | THO_BUOC_1 | tuyen_tiep_nhan_anh())
+             | THO_XEP | THO_BUOC_1 | tuyen_tiep_nhan_anh() | DANG_NHAP)
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 

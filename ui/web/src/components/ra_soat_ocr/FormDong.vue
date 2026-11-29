@@ -8,6 +8,7 @@
 // gõ tay giá trị ngoài danh sách vẫn được.
 import { computed } from 'vue'
 import type { ToggleGroupItem } from '@nuxt/ui'
+import { PHIM_RA_SOAT } from '../../api/bang-phim'
 import { bieuTuong } from '../../bieu-tuong'
 import OChon from '../chung/OChon.vue'
 import { cauDau, type DauDong } from '../lich_su/lich-su'
@@ -85,7 +86,7 @@ const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/m
 <template>
   <div class="gtdd-form">
     <UAlert v-for="(x, i) in xungDot" :key="`xd${i}`" color="warning" variant="subtle"
-            :description="`Không lưu &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` — giờ là &quot;${x.hien_tai}&quot;` : ''}${x.moi !== undefined ? `, bạn nhập &quot;${x.moi}&quot;` : ''}. Form đã theo giá trị hiện có — sửa lại nếu cần rồi Lưu.`" />
+            :description="`Không lưu &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` — giờ là &quot;${x.hien_tai}&quot;` : ''}${x.moi !== undefined ? `, bạn nhập &quot;${x.moi}&quot;` : ''}. Form đã theo giá trị hiện có — sửa rồi Lưu.`" />
     <div v-for="(h, ih) in hang" :key="ih" class="hang" :style="{ gridTemplateColumns: h.luoi }">
       <UFormField v-for="c in h.cot" :key="c" class="o" :ui="{ label: 'text-[13px] leading-[1.3] font-normal', container: 'mt-0.5' }"
                   @focusin="emit('tieu-diem', c)" @click="emit('tieu-diem', c)">
@@ -128,10 +129,10 @@ const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/m
       <UTooltip :text="dau?.ghi_chu ? cauDau(dau.ghi_chu) : undefined">
         <UInput v-model="nhap.gc" class="ghi-chu" placeholder="Ghi chú người kiểm" aria-label="Ghi chú người kiểm" @keydown.enter="enter($event)" />
       </UTooltip>
-      <UTooltip text="Lưu" :kbds="['meta', 'enter']">
+      <UTooltip text="Lưu" :kbds="PHIM_RA_SOAT.luu">
         <UButton :icon="bieuTuong('save')" color="primary" :loading="dang" aria-label="Lưu" block @click="emit('luu', 'luu')" />
       </UTooltip>
-      <UTooltip text="Lưu và sang dòng kế" :kbds="['meta', 'shift', 'enter']">
+      <UTooltip text="Lưu và sang dòng kế" :kbds="PHIM_RA_SOAT.luu_ke">
         <UButton :icon="bieuTuong('arrow_forward')" color="neutral" variant="outline" :disabled="dang" aria-label="Lưu và sang dòng kế" block
                  @click="emit('luu', 'ke')" />
       </UTooltip>

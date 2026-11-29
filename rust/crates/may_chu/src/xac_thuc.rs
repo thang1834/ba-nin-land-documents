@@ -308,7 +308,7 @@ fn chu<'a>(dau: &'a Parts, ten: &str) -> Kq<Option<&'a str>> {
 }
 
 /// xac_thuc.kiem_ban_app
-fn kiem_ban_app(dau: &Parts, toi_thieu: i64) -> Kq<Option<i32>> {
+pub(crate) fn kiem_ban_app(dau: &Parts, toi_thieu: i64) -> Kq<Option<i32>> {
     let Some(v) = chu(dau, "x-banin-ban")? else { return Ok(None) };
     let v = v.trim();
     let ban = if v.is_empty() || !v.bytes().all(|b| b.is_ascii_digit()) {
