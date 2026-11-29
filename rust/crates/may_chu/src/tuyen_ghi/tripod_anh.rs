@@ -178,8 +178,11 @@ pub(crate) fn kich_thuoc(b: &[u8]) -> Option<(u32, u32)> {
     (rong > 0 && cao > 0 && u64::from(rong) * u64::from(cao) <= TRAN_DIEM_ANH).then_some((rong, cao))
 }
 
-/// JpegImagePlugin: các đoạn từ SOI tới SOS, mỗi đoạn `FF xx` + độ dài. Chỉ nhận đoạn Pillow đọc không thể hỏng (APPn, DQT, DHT, DRI, COM)
-/// và đúng một SOFn 8 bit, 1 / 3 / 4 thành phần; byte đệm, đoạn lạ, MPF (Pillow đổi sang MPO và đọc thêm) → None.
+/// JpegImagePlugin (Pillow 13.0.0 — nâng Pillow thì đối chiếu lại `JpegImageFile._open` và các hàm đọc đoạn): các đoạn từ SOI tới hết
+/// đoạn SOS, mỗi đoạn `FF xx` + độ dài, đọc trọn (Pillow đọc trọn cả đoạn SOS — cụt là hỏng). Chỉ nhận đoạn Pillow đọc không thể hỏng:
+/// DHT, DRI, COM, APPn (trừ ba dạng Pillow đọc theo vị trí cố định khi quá ngắn — APP0 `JFIF`, APP14 `Adobe` dưới 7 byte, APP2
+/// `ICC_PROFILE` dưới 14 byte —, APP13 `Photoshop 3.0` và MPF — Pillow đổi sang MPO và đọc thêm), DQT chia đúng thành các bảng 65 / 129
+/// byte, và đúng một SOFn 8 bit, 1 / 3 / 4 thành phần; byte đệm, đoạn lạ → None.
 fn jpeg(b: &[u8]) -> Option<(u32, u32)> {
     let mut i = 2;
     let mut co: Option<(u32, u32)> = None;
@@ -188,15 +191,13 @@ fn jpeg(b: &[u8]) -> Option<(u32, u32)> {
             return None;
         }
         let ma = *b.get(i + 1)?;
-        if ma == 0xda {
-            return co;
-        }
         let dai = be16(b, i + 2)? as usize;
         if dai < 2 {
             return None;
         }
         let doan = b.get(i + 4..i + 2 + dai)?;
         match ma {
+            0xda => return co,
             0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf => {
                 // độ chính xác, cao, rộng, số thành phần, rồi 3 byte mỗi thành phần
                 let n = usize::from(*doan.get(5)?);
@@ -206,11 +207,26 @@ fn jpeg(b: &[u8]) -> Option<(u32, u32)> {
                 co = Some((be16(doan, 3)?, be16(doan, 1)?));
             }
             0xe2 if doan.starts_with(b"MPF\0") => return None,
+            0xe0 if doan.starts_with(b"JFIF") && doan.len() < 7 => return None,
+            0xee if doan.starts_with(b"Adobe") && doan.len() < 7 => return None,
+            0xe2 if doan.starts_with(b"ICC_PROFILE\0") && doan.len() < 14 => return None,
+            0xed if doan.starts_with(b"Photoshop 3.0\0") => return None,
+            0xdb if !dqt_dung(doan) => return None,
             0xe0..=0xef | 0xc4 | 0xdb | 0xdd | 0xfe => {}
             _ => return None,
         }
         i += 2 + dai;
     }
+}
+
+/// JpegImagePlugin.DQT: các bảng nối nhau, mỗi bảng 1 byte đầu (4 bit cao = độ chính xác) + 64 giá trị 1 hay 2 byte; thiếu → SyntaxError.
+fn dqt_dung(mut con: &[u8]) -> bool {
+    while let Some(&dau) = con.first() {
+        let dai = if dau >> 4 == 0 { 65 } else { 129 };
+        let Some(sau) = con.get(dai..) else { return false };
+        con = sau;
+    }
+    true
 }
 
 /// PngImagePlugin: IHDR (13 byte, cặp độ sâu / kiểu màu Pillow biết, lọc 0) rồi các khúc tới IDAT, CRC từng khúc đúng; chỉ nhận khúc mà
@@ -329,6 +345,59 @@ mod test {
             kich_thuoc(&jpeg_thu(0xc0, 8, 3, 10, 10, &[doan(0xc0, &[8, 0, 1, 0, 1, 1, 1, 0x11, 0])])),
             None
         ); // hai SOF
+        // DQT không chia đúng bảng (Pillow: "bad quantization table marker"); bảng 16 bit 129 byte, hai bảng một đoạn thì được
+        assert_eq!(kich_thuoc(&jpeg_thu(0xc0, 8, 3, 10, 10, &[doan(0xdb, &[0; 64])])), None);
+        assert_eq!(kich_thuoc(&jpeg_thu(0xc0, 8, 3, 10, 10, &[doan(0xdb, &[0; 66])])), None);
+        assert_eq!(
+            kich_thuoc(&jpeg_thu(
+                0xc0,
+                8,
+                3,
+                10,
+                10,
+                &[doan(0xdb, &[[0x10].as_slice(), &[0; 64]].concat())]
+            )),
+            None
+        );
+        assert_eq!(
+            kich_thuoc(&jpeg_thu(
+                0xc0,
+                8,
+                3,
+                10,
+                10,
+                &[doan(0xdb, &[[0x10].as_slice(), &[0; 128]].concat())]
+            )),
+            Some((10, 10))
+        );
+        assert_eq!(kich_thuoc(&jpeg_thu(0xc0, 8, 3, 10, 10, &[doan(0xdb, &[0; 130])])), Some((10, 10)));
+        // APPn Pillow đọc theo vị trí cố định: quá ngắn thì Pillow hỏng (IndexError / struct.error)
+        assert_eq!(kich_thuoc(&jpeg_thu(0xc0, 8, 3, 10, 10, &[doan(0xe0, b"JFIF\0\x01")])), None);
+        assert_eq!(
+            kich_thuoc(&jpeg_thu(0xc0, 8, 3, 10, 10, &[doan(0xe0, b"JFIF\0\x01\x01")])),
+            Some((10, 10))
+        );
+        assert_eq!(kich_thuoc(&jpeg_thu(0xc0, 8, 3, 10, 10, &[doan(0xee, b"Adobe\0")])), None);
+        assert_eq!(
+            kich_thuoc(&jpeg_thu(0xc0, 8, 3, 10, 10, &[doan(0xee, b"Adobe\0d")])),
+            Some((10, 10))
+        );
+        assert_eq!(kich_thuoc(&jpeg_thu(0xc0, 8, 3, 10, 10, &[doan(0xe2, b"ICC_PROFILE\0\x01")])), None);
+        assert_eq!(
+            kich_thuoc(&jpeg_thu(0xc0, 8, 3, 10, 10, &[doan(0xe2, b"ICC_PROFILE\0\x01\x01")])),
+            Some((10, 10))
+        );
+        assert_eq!(
+            kich_thuoc(&jpeg_thu(0xc0, 8, 3, 10, 10, &[doan(0xed, b"Photoshop 3.0\x008BIM")])),
+            None
+        );
+        // đoạn SOS cụt (Pillow đọc trọn đoạn SOS)
+        let mut v = jpeg_thu(0xc0, 8, 3, 10, 10, &[]);
+        let sos = v.windows(2).rposition(|w| w == [0xff, 0xda]).unwrap();
+        v.truncate(sos + 6);
+        assert_eq!(kich_thuoc(&v), None);
+        v.truncate(sos + 3);
+        assert_eq!(kich_thuoc(&v), None);
         // quá trần điểm ảnh của Pillow
         assert_eq!(kich_thuoc(&jpeg_thu(0xc0, 8, 3, 65535, 65535, &[])), None);
         // ảnh giả của test (đoạn APP0 dài hơn tệp), cụt, thiếu SOF
