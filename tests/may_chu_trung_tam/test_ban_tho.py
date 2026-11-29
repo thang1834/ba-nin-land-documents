@@ -269,6 +269,16 @@ def test_sinh_khoa_ky_va_van_tay(tmp_path, capsys):
     if os.name == 'nt':
         acl = subprocess.run(['icacls', str(p)], capture_output=True).stdout.decode('oem', 'replace')
         assert '(I)' not in acl, acl                    # bỏ quyền thừa kế từ thư mục cha
+        assert phat_hanh_tho.nhom_rong_doc_duoc(p) == set()
+        capsys.readouterr()
+        phat_hanh_tho.doc_khoa_ky(p)
+        assert 'Cảnh báo' not in capsys.readouterr().err
+        # nhóm Users đọc được (kiểm chéo #912): đọc khóa vẫn được nhưng cảnh báo
+        subprocess.run(['icacls', str(p), '/grant', '*S-1-5-32-545:R'], capture_output=True, check=True)
+        assert phat_hanh_tho.nhom_rong_doc_duoc(p) == {'S-1-5-32-545'}
+        phat_hanh_tho.doc_khoa_ky(p)
+        assert 'Cảnh báo: khóa ký' in capsys.readouterr().err
+        subprocess.run(['icacls', str(p), '/remove:g', '*S-1-5-32-545'], capture_output=True, check=True)
     else:
         assert p.stat().st_mode & 0o077 == 0
     truoc = p.read_bytes()

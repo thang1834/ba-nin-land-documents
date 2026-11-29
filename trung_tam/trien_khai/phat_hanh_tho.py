@@ -79,6 +79,25 @@ def _quyen_chat(p):
     return bool(nguoi) and r.returncode == 0
 
 
+# SID nhóm rộng trên Windows: Everyone, Users, Authenticated Users, Guests, Anonymous
+SID_RONG = {'S-1-1-0', 'S-1-5-32-545', 'S-1-5-11', 'S-1-5-32-546', 'S-1-5-7'}
+
+
+def nhom_rong_doc_duoc(p):
+    """Windows: SID nhóm rộng (SID_RONG) có quyền Allow trên tệp `p` (PowerShell Get-Acl, đường dẫn qua biến môi trường) → tập SID;
+    không phải Windows / không đọc được ACL → tập rỗng."""
+    if os.name != 'nt':
+        return set()
+    lenh = ("$a = Get-Acl -LiteralPath $env:BANIN_TEP_KHOA_KY; foreach ($r in $a.Access) { if ($r.AccessControlType -eq 'Allow') "
+            "{ try { $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch {} } }")
+    try:
+        r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', lenh], capture_output=True, text=True,
+                           env={**os.environ, 'BANIN_TEP_KHOA_KY': str(p)}, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    return {d.strip() for d in r.stdout.splitlines()} & SID_RONG
+
+
 def sinh_khoa(p):
     """Sinh khóa ký Ed25519 vào tệp `p` (PEM PKCS#8, không ghi đè, quyền chặt) → khóa công khai 32 byte."""
     from cryptography.hazmat.primitives import serialization
@@ -111,6 +130,9 @@ def doc_khoa_ky(p):
         raise dua_len.BoHong(f'{p} không đọc được thành khóa ký ({type(e).__name__})') from None
     if not isinstance(k, Ed25519PrivateKey):
         raise dua_len.BoHong(f'{p} không phải khóa Ed25519')
+    if nhom_rong_doc_duoc(p):
+        print(f'Cảnh báo: khóa ký {p} để nhóm rộng (Everyone / Users / Authenticated Users) đọc được — chỉ để tài khoản này: '
+              f'icacls "{p}" /inheritance:r /grant:r "%USERNAME%:F"', file=sys.stderr)
     return k
 
 

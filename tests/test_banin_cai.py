@@ -166,6 +166,12 @@ def test_cai_bang_ma_ghep_roi_go(tmp_path, bin_dir, moi_truong):
         assert ms.vet[0][3]['ma'] == MA and ms.vet[0][3]['thiet_bi']['loai'] == 'windows'
         assert ms.vet[1][3] == {'ten': 'Máy thợ thử cài'} and ms.vet[2][2] == f'Bearer {PHIEN}'
         assert all(a == f'Bearer {KHOA}' for _, p, a, _ in ms.vet if p.startswith('/api/v1/tho/'))
+        # cài lại cùng bộ vào cùng thư mục (cách sửa thư mục cài hỏng — kiểm chéo #912): cùng số phát hành vẫn nhận, tệp như cũ
+        (d / 'banin.exe').write_bytes(b'hong')
+        (d / 'SHA256SUMS').write_bytes(b'hong')
+        ma, ra = _chay(bin_dir / 'banin-cai.exe', ['cai', '--may-chu', ms.url, '--goc', str(ROOT), '--khong-tu-chay'], env)
+        assert ma == 0 and 'không lùi bản' not in ra, ra
+        assert {f.name: f.read_bytes() for f in d.iterdir() if f.is_file() and f.name != 'cai_dat.json'} == {**bo, 'SHA256SUMS': _ke(bo)}
         # máy thợ vừa cài đọc được khóa ở Credential Manager (không đặt TRUNG_TAM_KHOA_THO)
         ms.vet.clear()
         ma, ra = _chay(d / 'banin-tho.exe', ['chay', '--may-chu', ms.url, '--loai', 'doc_ban_do', '--mot-lan'], env)
