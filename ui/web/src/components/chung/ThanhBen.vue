@@ -15,6 +15,9 @@
 // chạy, xám: đang tắt), huy hiệu số ở Tiếp nhận hồ sơ (hồ sơ chưa chuyển quá hạn) và Rà soát OCR (báo cáo chờ bàn giao — số dòng
 // chưa kiểm chỉ ghi ở câu); câu đầy đủ ở tooltip + aria-label của mục. Việc của tôi xong lúc đang ở tab khác: thông báo của trình duyệt nếu đã bật Báo khi
 // xong (api/bao-he-thong.ts).
+// 29/11/2026 (UX-6 — man-hep.ts): phần mở tách sang ThanhBenMuc.vue; cửa sổ dưới 860 px không có dải 60 px, phần mở là ngăn trượt
+// USlideover bên trái (nút ☰ ở hàng đầu vùng trang — AppShell), bấm một trang / Esc / chạm ngoài thì đóng. Màn cảm ứng: biểu tượng
+// và mục trang cao 40 px.
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { baoHeThong } from '../../api/bao-he-thong'
@@ -25,10 +28,11 @@ import { nhacMuc, useViecTon, type NhacMuc } from '../../api/viec-ton'
 import { useViecWeb } from '../../api/viec-web'
 import { bieuTuong } from '../../bieu-tuong'
 import HuyHieuMuc from './HuyHieuMuc.vue'
-import TaiKhoanWeb from './TaiKhoanWeb.vue'
-import NhacDocBanDo from './NhacDocBanDo.vue'
+import ThanhBenMuc from './ThanhBenMuc.vue'
 
 const mo = defineModel<boolean>('mo', { default: false })
+// hep: cửa sổ dưới 860 px (AppShell — man-hep.ts) → phần mở là ngăn trượt, không có dải 60 px
+defineProps<{ hep?: boolean }>()
 // logo tương đối theo <base href> (public/favicon.svg): đúng cả ở '/' lẫn '/lam-viec/'; viết qua biến để trình dịch không coi là import
 const LOGO = 'favicon.svg'
 const route = useRoute()
@@ -70,7 +74,19 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
 </script>
 
 <template>
-  <aside class="gtdd-tb" :class="{ 'gtdd-tb--mo': mo }">
+  <div v-if="hep" class="contents">
+    <!-- màn hẹp (dưới 860 px — man-hep.ts): không có dải 60 px, phần mở nằm trong ngăn trượt bên trái, mở bằng nút ☰ của AppShell; bọc
+         div để v-show của AppShell (ẩn ở trang Quản trị) có phần tử để gắn -->
+    <USlideover v-model:open="mo" side="left" title="Bá Nin" :ui="{ content: 'max-w-[280px] bg-[var(--gtdd-thanh-ben)]', body: 'p-3 sm:p-3' }">
+      <template #title>
+        <span class="flex items-center gap-2"><img :src="LOGO" alt="" width="24" height="24"><span>Bá Nin</span></span>
+      </template>
+      <template #body>
+        <ThanhBenMuc :nhom="nhom" :nhac="nhac" :mot-trang="motTrang" :dong-viec="dongViec" cham @chon="mo = false" />
+      </template>
+    </USlideover>
+  </div>
+  <aside v-else class="gtdd-tb" :class="{ 'gtdd-tb--mo': mo }">
     <UButton v-if="!mo" class="gtdd-tb__mo" :icon="bieuTuong('mo_thanh_ben')" color="neutral" variant="ghost" aria-label="Mở thanh bên"
              @click="mo = true" />
     <UButton v-else class="gtdd-tb__thu" :icon="bieuTuong('thu_thanh_ben')" color="neutral" variant="ghost" aria-label="Thu gọn thanh bên"
@@ -96,29 +112,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
       </UTooltip>
     </nav>
 
-    <div v-show="mo" class="gtdd-tb__noi-dung">
-      <div class="gtdd-tb__logo">
-        <img :src="LOGO" alt="" width="24" height="24">
-        <span>Bá Nin</span>
-      </div>
-      <nav v-if="!motTrang">
-        <div v-for="n in nhom" :key="n.ten">
-          <div class="gtdd-tb__nhom">{{ n.ten }}</div>
-          <RouterLink v-for="t in n.trang" :key="t.ma" :to="t.duong_dan" class="gtdd-tb__muc" exact-active-class="dang-mo">
-            <UIcon :name="bieuTuong(t.bieu_tuong)" class="size-[18px]" />
-            <span>{{ t.tieu_de }}</span>
-            <HuyHieuMuc roi :nhac="nhac[t.ma]" />
-          </RouterLink>
-        </div>
-      </nav>
-      <USeparator v-if="!motTrang" class="my-2" :ui="{ border: 'border-[var(--gtdd-thanh-ben-vien)]' }" />
-
-      <div v-if="dongViec" class="mt-3 text-sm" :class="dongViec.muc === 'chay' ? 'gtdd-tb__chay' : 'text-[var(--gtdd-chu-phu)]'">
-        {{ dongViec.cau }}
-      </div>
-      <NhacDocBanDo class="mt-2" />
-      <TaiKhoanWeb class="mt-3" />
-    </div>
+    <ThanhBenMuc v-show="mo" :nhom="nhom" :nhac="nhac" :mot-trang="motTrang" :dong-viec="dongViec" co-logo />
   </aside>
 </template>
 
@@ -134,16 +128,6 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
 .gtdd-tb__bieu-tuong:hover { background: var(--gtdd-muc-re); color: var(--gtdd-chu); }
 .gtdd-tb__bieu-tuong.dang-mo { background: var(--gtdd-muc-mo); color: var(--gtdd-chu); }
 .gtdd-tb__dang-chay { margin-top: 8px; color: var(--gtdd-chu); }
-.gtdd-tb__noi-dung { padding: 12px 12px 16px; }
-.gtdd-tb__logo { display: flex; align-items: center; gap: 8px; padding: 0 10px 4px; font-size: 16px; font-weight: 600;
-  letter-spacing: -0.02em; color: var(--gtdd-chu); }
-.gtdd-tb__nhom { color: var(--gtdd-chu-phu); font-size: 12px; font-weight: 500; padding: 8px 10px 2px; }
-.gtdd-tb__nhom:first-child { padding-right: 40px; }
-.gtdd-tb__muc { display: flex; align-items: center; gap: 10px; padding: 3px 10px; min-height: 34px; margin-top: 1px; border-radius: 8px;
-  font-size: 14px; color: var(--gtdd-chu); }
-.gtdd-tb__muc :deep(svg) { color: var(--gtdd-bieu-tuong); }
-.gtdd-tb__muc:hover { background: var(--gtdd-muc-re); }
-.gtdd-tb__muc.dang-mo { background: var(--gtdd-muc-mo); font-weight: 500; }
-.gtdd-tb__muc.dang-mo :deep(svg) { color: var(--gtdd-chu); }
-.gtdd-tb__chay { background: #fef9c3; border-radius: 8px; padding: 6px 10px; }
+/* máy tính bảng nằm ngang (≥ 860 px, màn cảm ứng): biểu tượng trang cao 40 px cho dễ chạm */
+@media (pointer: coarse) { .gtdd-tb__bieu-tuong { height: 40px; } }
 </style>
