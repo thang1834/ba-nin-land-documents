@@ -717,7 +717,7 @@ def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, nen: BackgroundTa
     if bcn and not giu:
         _ghi(phien, ai, 'bao_cao_ngay', id_, {'tep': [d for d, _ in bcn]})    # mốc: bản đang có là bản máy quản trị đẩy lên
         from trung_tam.routers import tien_do_bao_cao_ngay as BCN_R
-        BCN_R._hen_dong_bo(nen, request, id_)                          # bản Google Sheet cố định theo file vừa đẩy
+        BCN_R._hen_dong_bo(nen, request, id_, phien)                   # bản Google Sheet cố định theo file vừa đẩy
     return {**kq, **({'giu_may_chu': giu} if giu else {})}
 
 
