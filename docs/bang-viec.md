@@ -71,7 +71,6 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [~] **PC-1** — quan sát tối thiểu (#819 #911): mã yêu cầu, yêu cầu / truy vấn chậm, việc tồn, tuyến số đo, top truy vấn `pg_stat_statements`, *Chép lỗi* kèm mã yêu cầu; còn bật `pg_stat_statements` trên máy chủ thật (khởi động lại PostgreSQL — người dùng quyết), bảng 10 tuyến chậm nhất mỗi tuần, `kiem-tra` đọc số đo.
 - [~] **PC-8** — đo chi phí LLM (#796 #850 #855); còn bước hai (nhớ đệm prompt, mô hình nhỏ cho trang dễ, chỉ gửi vùng cắt).
 - [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI (#836 #868); còn đo lại bảng lớn.
-- [~] **BM-6** — khóa máy thợ (#791); còn chỉ tải tệp của việc đang giữ, hạn khóa ngắn.
 - [~] **BM-8** — phiên web trần tuyệt đối, xoay vòng, header cách ly (#833); còn cookie HttpOnly.
 - [~] **BM-10** — giảm ảnh gửi LLM (#850; #855 không đạt, cờ tắt); còn bảng văn bản cho phép.
 - [~] **VH-9** — sổ tay sự cố (#800); còn diễn tập khôi phục lên máy mới mỗi quý.
@@ -88,7 +87,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [x] **CN-1** #799 · **CN-2** #811 · **CN-3** #799 · **CN-5** #869 #900 (Rà soát OCR, lưới nhiều thửa không gắn) · **CN-7** #808 · **CN-9** #795 · **CN-10** #846 (cờ tắt sẵn) · **CN-11** #903
 - [x] **PC-4** #837 #867 · **PC-7** #815 · **PC-11** #820 #838
 - [x] **UX-1** #792 · **UX-2** #885 #892 · **UX-3** #788 · **UX-4** #887 #891 · **UX-7** #788 · **UX-8** #828 · **UX-9** #814
-- [x] **BM-1** #791 · **BM-2** #797 · **BM-4** #816 #818 · **BM-5** #859 · **BM-7** #875 · **BM-9** #803 #809 · **BM-11** #861 · **BM-12** #802
+- [x] **BM-1** #791 · **BM-2** #797 · **BM-4** #816 #818 · **BM-5** #859 · **BM-6** #791 #PRSO · **BM-7** #875 · **BM-9** #803 #809 · **BM-11** #861 · **BM-12** #802
 - [x] **VH-2** #798 · **VH-3** #801 · **VH-4** #805 · **VH-5** #868 #870 · **VH-7** #872
 - Bỏ: **VH-1** (chuyển app OAuth sang In production — người dùng để lại 28/11/2026).
 
