@@ -89,8 +89,13 @@ def lenh_cua(phien, lenh_id, tb_id):
 def xong(nha_may, lenh_id, ket_qua=None, loi=''):
     """Báo xong lệnh cho máy tính đang chờ — giao dịch riêng (gọi sau khi yêu cầu nhận ảnh đã commit)."""
     with nha_may.begin() as phien:
-        _sua(phien, T.lenh_id == lenh_id, T.lenh_xong.is_(False), lenh_xong=True, lenh_ket_qua=null() if ket_qua is None else jsonable_encoder(ket_qua),
-             lenh_loi=loi)
+        xong_trong(phien, lenh_id, ket_qua, loi)
+
+
+def xong_trong(phien, lenh_id, ket_qua=None, loi=''):
+    """Báo xong lệnh trong giao dịch `phien` — cùng commit với ảnh vừa ghi (viec.nen_qua_hang: không qua BackgroundTasks)."""
+    _sua(phien, T.lenh_id == lenh_id, T.lenh_xong.is_(False), lenh_xong=True, lenh_ket_qua=null() if ket_qua is None else jsonable_encoder(ket_qua),
+         lenh_loi=loi)
 
 
 # ------------------------------------------------------------------------------------------------------------ máy tính
