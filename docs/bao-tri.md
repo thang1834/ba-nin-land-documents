@@ -400,6 +400,8 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | UX-10 xong: câu ghép động > 100 ký tự và gợi ý phím viết thẳng trong template bị Vitest chặn (chu-gon-mau-xam, bang-phim); phím hiện chữ hoa qua hienPhim (#907) |
 | 29/11/2026 | Cửa máy chủ: đăng nhập Google và bằng mã ghép có bản Rust (tuyen_ghi/dang_nhap_vao.rs), đếm lần gọi chung bảng gioi_han_dang_nhap với Python — mỗi yêu cầu đếm một lần (#898) |
 | 29/11/2026 | BM-3: script cách ly máy chạy CI — dịch vụ dưới tài khoản riêng banin-ci, Deny hẹp .secrets/ + data/ (tự kiểm ACL mặc định của hồ sơ), -Go / chạy lại an toàn khi mất trạng thái, tự kiểm sai thì tắt dịch vụ, dừng dịch vụ trước khi dò điểm nối và dò lại ngay trước khi đổi chủ sở hữu; người dùng chạy với quyền quản trị (#895) |
+| 29/11/2026 | PC-1 phần còn lại: tuyến số đo và top truy vấn pg_stat_statements chỉ quản trị viên (che chuỗi, số dài ≥ 5 chữ số), nút Chép lỗi chép kèm mã yêu cầu / giờ / trang (#911) |
+| 29/11/2026 | CN-5 giao diện: nút vàng 'Đã có ở …' cạnh ô mã Tiếp nhận, ô Số CCCD và Thửa đất số của Nhập đơn; số CCCD gửi ở thân POST /kiem-trung (GET không nhận cccd); chỉ cảnh báo, lỗi thì im lặng (#900) |
 
 ---
 
