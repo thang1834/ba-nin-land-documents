@@ -9,8 +9,12 @@
 //!
 //! `email` / `email_verified` do người gọi kiểm như cũ. Khác bản Python: khóa lấy từ `oauth2/v3/certs` (JWK: `n`, `e` — khỏi đọc
 //! chứng thư X.509 của `oauth2/v1/certs`; Google dùng cùng bộ khóa cho hai địa chỉ) và nhớ theo `Cache-Control: max-age` thay vì tải lại
-//! mỗi lần (tối đa một ngày); `kid` lạ khi bộ khóa đang nhớ thì tải lại một lần (Google vừa xoay khóa).
+//! mỗi lần (tối đa một ngày); `kid` lạ khi bộ khóa đang nhớ thì tải lại một lần (Google vừa xoay khóa) — tối đa một lần mỗi
+//! [`TAI_LAI_KID_LA`] cho cả tiến trình: token mang `kid` bịa không buộc được mỗi lượt một lần tải. Lúc tải không giữ khóa của bộ
+//! đang nhớ: lượt có `kid` đã biết kiểm ngay bằng bộ đang nhớ, không xếp hàng sau lượt đang chờ mạng; nhiều lượt cùng cần tải thì
+//! chỉ một lượt tải (các lượt kia chờ rồi dùng bộ vừa tải).
 
+use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -27,6 +31,8 @@ pub const NOI_CAP: [&str; 2] = ["accounts.google.com", "https://accounts.google.
 
 /// Nhớ bộ khóa tối đa một ngày dù `max-age` lớn hơn (Google gửi khoảng 5–7 giờ): số từ mạng không được làm tràn `Instant` (panic).
 const NHO_TOI_DA: u64 = 24 * 60 * 60;
+/// `kid` lạ (không có trong bộ đang nhớ) buộc tải lại bộ khóa tối đa một lần mỗi bấy lâu.
+pub const TAI_LAI_KID_LA: Duration = Duration::from_secs(60);
 
 const B64: GeneralPurpose = GeneralPurpose::new(
     &base64::alphabet::URL_SAFE,
@@ -43,10 +49,20 @@ struct BoKhoa {
     het_luc: Instant,
 }
 
+#[derive(Default)]
+struct Nho {
+    bo: Option<Arc<BoKhoa>>,
+    /// Lần tải lại gần nhất do `kid` lạ.
+    kid_la_luc: Option<Instant>,
+}
+
 pub struct KiemIdToken {
     http: Https,
     url: String,
-    nho: Mutex<Option<BoKhoa>>,
+    /// Chỉ giữ trong lúc đọc / thay — không bao giờ qua một lần chờ mạng.
+    nho: std::sync::Mutex<Nho>,
+    /// Một lượt tải bộ khóa một lúc.
+    tai: Mutex<()>,
 }
 
 /// Token đã tách, chưa kiểm.
@@ -180,7 +196,8 @@ impl KiemIdToken {
         KiemIdToken {
             http,
             url,
-            nho: Mutex::new(None),
+            nho: std::sync::Mutex::new(Nho::default()),
+            tai: Mutex::new(()),
         }
     }
 
@@ -196,33 +213,67 @@ impl KiemIdToken {
         })
     }
 
-    /// Kiểm chữ ký bằng bộ khóa đang nhớ (hết hạn thì tải lại); `kid` lạ mà bộ khóa không mới tải thì tải lại một lần.
+    fn nho(&self) -> std::sync::MutexGuard<'_, Nho> {
+        self.nho.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Bộ đang nhớ còn hạn.
+    fn con_han(&self) -> Option<Arc<BoKhoa>> {
+        self.nho().bo.as_ref().filter(|b| b.het_luc > Instant::now()).cloned()
+    }
+
+    /// Bộ mới hơn `cu` (None: bộ nào còn hạn cũng được): lượt khác vừa tải trong lúc chờ thì dùng luôn, không thì tải.
+    async fn bo_moi(&self, cu: Option<&Arc<BoKhoa>>) -> Result<Arc<BoKhoa>, Loi> {
+        let _tai = self.tai.lock().await;
+        if let Some(bo) = self.con_han()
+            && cu.is_none_or(|c| !Arc::ptr_eq(c, &bo))
+        {
+            return Ok(bo);
+        }
+        let bo = Arc::new(self.tai_khoa().await?);
+        self.nho().bo = Some(bo.clone());
+        Ok(bo)
+    }
+
+    /// Kiểm chữ ký bằng bộ khóa đang nhớ (hết hạn thì tải lại); `kid` lạ mà bộ khóa không mới tải thì tải lại một lần (tối đa một lần
+    /// mỗi [`TAI_LAI_KID_LA`]).
     async fn kiem_chu_ky(&self, t: &Tach<'_>) -> Result<(), Loi> {
-        let mut nho = self.nho.lock().await;
-        let mut moi_tai = false;
-        loop {
-            let bo = match nho.take() {
-                Some(bo) if bo.het_luc > Instant::now() => bo,
-                _ => {
-                    moi_tai = true;
-                    self.tai_khoa().await?
+        let (bo, moi_tai) = match self.con_han() {
+            Some(bo) => (bo, false),
+            None => (self.bo_moi(None).await?, true),
+        };
+        let kiem = |bo: &BoKhoa| match &t.kid {
+            Some(kid) => bo
+                .khoa
+                .iter()
+                .find(|k| k.kid.as_deref() == Some(kid.as_str()))
+                .map(|k| k.khoa.verify_pkcs1_sha256(&t.chu_ky, t.phan_ky).is_ok()),
+            None => Some(bo.khoa.iter().any(|k| k.khoa.verify_pkcs1_sha256(&t.chu_ky, t.phan_ky).is_ok())),
+        };
+        let khong_co = || Loi::from(LoiIdToken::KhongCoKhoa(t.kid.clone().unwrap_or_default()));
+        let ket_qua = match kiem(&bo) {
+            None if moi_tai => return Err(khong_co()),
+            None => {
+                let duoc_tai = {
+                    let mut n = self.nho();
+                    let duoc = n.kid_la_luc.is_none_or(|l| l.elapsed() >= TAI_LAI_KID_LA);
+                    if duoc {
+                        n.kid_la_luc = Some(Instant::now());
+                    }
+                    duoc
+                };
+                if !duoc_tai {
+                    return Err(khong_co());
                 }
-            };
-            let ket_qua = match &t.kid {
-                Some(kid) => bo
-                    .khoa
-                    .iter()
-                    .find(|k| k.kid.as_deref() == Some(kid.as_str()))
-                    .map(|k| k.khoa.verify_pkcs1_sha256(&t.chu_ky, t.phan_ky).is_ok()),
-                None => Some(bo.khoa.iter().any(|k| k.khoa.verify_pkcs1_sha256(&t.chu_ky, t.phan_ky).is_ok())),
-            };
-            *nho = Some(bo);
-            match ket_qua {
-                Some(true) => return Ok(()),
-                Some(false) => return Err(LoiIdToken::SaiChuKy.into()),
-                None if moi_tai => return Err(LoiIdToken::KhongCoKhoa(t.kid.clone().unwrap_or_default()).into()),
-                None => *nho = None,
+                let moi = self.bo_moi(Some(&bo)).await?;
+                kiem(&moi)
             }
+            co => co,
+        };
+        match ket_qua {
+            Some(true) => Ok(()),
+            Some(false) => Err(LoiIdToken::SaiChuKy.into()),
+            None => Err(khong_co()),
         }
     }
 

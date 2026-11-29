@@ -12,13 +12,16 @@ mod ban_giao;
 mod bao_cao;
 pub(crate) mod bao_cao_ngay;
 pub(crate) mod chu_don;
+mod da_lam_tep;
 mod dang_nhap;
+mod dang_nhap_vao;
 mod dia_ban;
 mod don;
 mod don_chuyen;
 mod don_ky_cho;
 mod don_mo;
 mod don_tep;
+mod gioi_han;
 mod google_sheet;
 mod kho;
 mod khoi_phuc;
@@ -29,7 +32,9 @@ mod nhap_bang_ra_soat;
 mod nhap_bao_cao;
 mod nhap_chung;
 mod nhap_da_lam;
+mod nhap_dia_ban;
 mod nhap_don_giay;
+mod nhap_don_may;
 mod nhap_keo_bang;
 mod nhap_phan_loai;
 mod nhap_so_theo_doi;
@@ -70,6 +75,7 @@ use crate::loi_api::{Kq, Loi, api, cam, loai_csdl};
 use crate::xac_thuc::{self, Ai};
 use crate::{HAN_TUYEN, UngDung, chuyen_tiep, ghi, tra_loi, tuyen};
 
+pub use dang_nhap_vao::ip_that;
 pub use than::Than;
 
 /// Thân JSON tối đa bản Rust đọc; lớn hơn thì chuyển nguyên sang Python (trần của nó lớn hơn nhiều — bao_mat.TRAN_THAN).
@@ -149,8 +155,7 @@ macro_rules! tuyen_ghi {
     };
 }
 
-/// Tuyến ghi không cần quy tắc của ui/core. POST /api/v1/dang-nhap/ma-ghep cố ý ở lại Python: bộ đếm lần đăng nhập mỗi IP
-/// (bao_mat.thu, bảng gioi_han_dang_nhap) bản Rust chưa có.
+/// Tuyến ghi không cần quy tắc của ui/core.
 pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/quan-tri/nguoi-dung", nguoi::them),
     tuyen_ghi!(PATCH, "/api/v1/quan-tri/nguoi-dung/{id}", nguoi::sua),
@@ -165,7 +170,11 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/cat", dia_ban::cat),
     tuyen_ghi!(POST, "/api/v1/dang-xuat", dang_nhap::dang_xuat, false),
     tuyen_ghi!(POST, "/api/v1/ma-ghep", dang_nhap::tao_ma_ghep),
+    // đăng nhập (không cần phiên; giới hạn tần suất chung bảng gioi_han_dang_nhap với Python): chạy ở dang_nhap_vao::xu_ly
+    tuyen_ghi!(POST, "/api/v1/dang-nhap/google", dang_nhap_vao::khong_dung, false),
+    tuyen_ghi!(POST, "/api/v1/dang-nhap/ma-ghep", dang_nhap_vao::khong_dung, false),
     tuyen_ghi!(PATCH, "/api/v1/so-theo-doi/{id}", so_theo_doi::sua_dong),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/da-lam", da_lam_tep::luu),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tep/thieu", don::tep_thieu),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/don", don::luu),
     tuyen_ghi!(POST, "/api/v1/don/{id}/ky-bu", don::ky_bu),
@@ -254,7 +263,9 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/bao-cao", bao_cao::xuat),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-gom", bao_cao::xuat_gom),
     tuyen_ghi!(POST, "/api/v1/bao-cao/{id}/ho-so/ve-tai", ve_tai::cap_ve_ho_so, false),
-    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap*.rs); PUT /nhap/dia-ban, …/don ở lại Python
+    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap*.rs)
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban", nhap_dia_ban::dia_ban, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/don", nhap_don_may::so_don, than TRAN_DAY_LEN),
     tuyen_ghi!(POST, "/api/v1/nhap/tep/thieu", nhap::tep_thieu),
     tuyen_ghi!(PUT, "/api/v1/nhap/tep/{ma}", nhap_tep::khong_dung, false),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/phien-ocr/{ten}", nhap::phien_ocr),
@@ -362,6 +373,9 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
     let ma = ma.map(str::to_string);
     if app.cong_tac.che_do(tuyen::BANG.len() + i) != crate::cong_tac::CheDo::Rust {
         return chuyen_tiep::chuyen(&app, yeu_cau).await;
+    }
+    if let Some(t) = BANG.get(i).filter(|t| dang_nhap_vao::la_tuyen(t.ten)) {
+        return dang_nhap_vao::xu_ly(&app, yeu_cau, t.ten).await; // không cần phiên, đếm lần gọi mỗi IP
     }
     if BANG.get(i).is_some_and(|t| t.ten == nhap_tep::TEN) {
         return nhap_tep::xu_ly(&app, yeu_cau, ma.as_deref().unwrap_or_default()).await; // thân dạng luồng, không gom
