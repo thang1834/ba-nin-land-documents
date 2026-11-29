@@ -11,7 +11,6 @@ ui/web), thư viện playwright (requirements-e2e.txt) và Chromium của nó (m
 docs/bao-tri.md mục 3 ghi cách chạy. BANIN_E2E_CONG_TAC: dòng công tắc của cửa (BANIN_CUA_TAT, vd `so *` như máy chủ thật lúc đầu) —
 không đặt = mặc định của cửa (tuyến đọc Rust trả lời, tuyến ghi về Python). BANIN_E2E_HIEN=1: mở cửa sổ trình duyệt để xem."""
 
-import base64
 import io
 import os
 import re
@@ -24,12 +23,17 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
+from trung_tam import ban_do as BDT
 from trung_tam import bao_mat
 from trung_tam import mo_hinh as M
+from trung_tam import ra_soat as RS
 from trung_tam.cau_hinh import CauHinh
+from trung_tam.quan_tri import nhap_ra_soat, nhap_so_theo_doi
 
 from . import http_that
 from .test_cua_rust import Cua, _nhi_phan
+from .test_ra_soat import _dong as _dong_rs
+from .test_theo_doi import _dong_so, _ghi_so
 
 if os.environ.get('BANIN_E2E', '') in ('', '0'):
     pytest.skip('kiểm đầu-cuối trình duyệt chỉ chạy khi đặt BANIN_E2E=1 (docs/bao-tri.md mục 3)', allow_module_level=True)
@@ -39,6 +43,7 @@ GOC = Path(__file__).resolve().parents[2]
 DIST = GOC / 'ui' / 'web' / 'dist'
 MA_DB, TINH, XA = 'tinh_t/xa_p', 'Tỉnh T', 'Xã P'
 EMAIL = 'nv.thu@gmail.com'
+PHIEN_RS = 'phien_e2e'
 HAN_MS = 20_000
 # Thư viện nút Google giả: initialize nhớ callback, renderButton vẽ một nút — bấm thì trả ID token giả (gia_lap.kiem_google nhận)
 GSI_GIA = """window.google = { accounts: { id: {
@@ -139,10 +144,12 @@ class Trang:
         self.loi, self.ra_ngoai = [], []
         self.ngu_canh.route(re.compile(r'^https?://(?!127\.0\.0\.1[:/])'), self._ngoai)
         self.ngu_canh.add_init_script(THEO_DOI)
-        if app:                         # cửa sổ app Bá Nin: phiên do app trao (lệnh Tauri phien_trung_tam), các lệnh khác trả rỗng
-            self.ngu_canh.add_init_script("""window.__TAURI_INTERNALS__ = { invoke: async (lenh) => lenh === 'phien_trung_tam'
-              ? { may_chu: location.origin, phien: %r, ban: '' } : lenh === 'thong_tin_app' ? { ban: '0.9.0', may_chu: location.origin }
-              : lenh === 'kiem_ban_moi' ? { app: { ban_moi: null, ghi_chu: '' } } : '' }""" % may.phien)
+        if app:                         # cửa sổ app Bá Nin: phiên do app trao (lệnh Tauri phien_trung_tam), các lệnh khác trả rỗng;
+            # tên lệnh đã gọi ghi vào window.__lenh (bao_ban_do_ngoai_tuyen = đã lưu xong khung trang + bản đồ để mở khi mất mạng)
+            self.ngu_canh.add_init_script("""window.__lenh = []; window.__TAURI_INTERNALS__ = { invoke: async (lenh) => (window.__lenh.push(lenh),
+              lenh === 'phien_trung_tam' ? { may_chu: location.origin, phien: %r, ban: '' }
+              : lenh === 'thong_tin_app' ? { ban: '0.9.0', may_chu: location.origin }
+              : lenh === 'kiem_ban_moi' ? { app: { ban_moi: null, ghi_chu: '' } } : '') }""" % may.phien)
         elif phien:
             self.ngu_canh.add_init_script("""try { if (!localStorage.getItem('banin_web_phien')) {
               localStorage.setItem('banin_web_phien', %r); localStorage.setItem('banin_web_nguoi', %r) } } catch (e) {}""" % (may.phien, EMAIL))
@@ -212,12 +219,10 @@ def test_dang_nhap_bang_nut_google(may, trang):
     _cho(lambda: p.evaluate("localStorage.getItem('banin_web_phien')"))   # wait_for_function dùng eval — CSP thật chặn
     p.get_by_text(EMAIL).first.wait_for(state='attached')                  # Gmail ở thanh bên (thu gọn)
     assert p.get_by_role('button', name='Đăng nhập bằng Google (giả)').count() == 0
-    p.screenshot(path=os.environ['E2E_ANH'] + '/e2e_1.png')
     t.kiem_sach()
 
 
 # ------------------------------------------------------------------------------------------------------------ 2. Tiếp nhận → chuyển
-# (CHƯA CHẠY THỬ — viết xong lúc dừng 29/11/2026)
 def _ho_so_du(api, db_id, ma):
     """Hồ sơ quét đủ qua API (như điện thoại gửi): 2 trang GCN, 2 trang GT, mã, Hoàn tất → id."""
     r = api.post(f'/api/v1/dia-ban/{db_id}/tiep-nhan', json={'thon': 'Thôn Một'})
@@ -240,4 +245,118 @@ def test_tiep_nhan_chuyen_vao_ocr(may, trang):
     p.get_by_role('dialog').get_by_role('button', name='Chuyển', exact=True).click()
     _cho(lambda: may.api.get(f'/api/v1/tiep-nhan/{hs}').json()['trang_thai'] == 'da_chuyen')
     assert [v['loai'] for v in may.api.get(f'/api/v1/dia-ban/{may.db_id}/viec').json()] == ['ocr']
+    t.kiem_sach()
+
+
+# ------------------------------------------------------------------------------------------------------------ 3. Rà soát OCR sửa ô, lưu
+def test_ra_soat_sua_o_roi_luu(may, trang, tmp_path):
+    goc = tmp_path / 'du_an'
+    d = goc / 'data' / 'tinh_t' / 'xa_p' / 'dot' / PHIEN_RS
+    d.mkdir(parents=True)
+    _, review = RS.loi()
+    review.write_review(d / 'ra_soat.xlsx', [_dong_rs('HS1#1', 'HS1', C='AB 400400', D=date(2003, 10, 6), H='NGUYỄN VĂN GIẢ', T='12', U='34')],
+                        [], {'HS1': (1, 1)})
+    with may.nha_may.begin() as p:
+        assert nhap_ra_soat(p, MA_DB, PHIEN_RS, goc) == {'ra_soat.xlsx': 1}
+        po = p.execute(select(M.PhienOcr.id).where(M.PhienOcr.ma == PHIEN_RS)).scalar_one()
+    t = trang()
+    p = t.mo(f'ra_soat_ocr?phien={PHIEN_RS}&bang=ra_soat.xlsx&dong=HS1%231')
+    o = p.get_by_label('H · Họ và tên', exact=True)
+    o.wait_for()
+    assert o.input_value() == 'NGUYỄN VĂN GIẢ'
+    o.fill('NGUYỄN VĂN SỬA')
+    p.get_by_role('button', name='Lưu', exact=True).click()
+
+    def dong():
+        return next(x for x in may.api.get(f'/api/v1/phien-ocr/{po}/ra-soat').json()['dong'] if x['_id'] == 'HS1#1')
+    _cho(lambda: dong()['phien_ban'] == 2)
+    assert dong()['H'] == 'NGUYỄN VĂN SỬA'
+    t.kiem_sach()
+
+
+# ------------------------------------------------------------------------------------------------------------ 4. Sổ theo dõi sửa ô
+def test_so_theo_doi_sua_o_roi_luu(may, trang, tmp_path):
+    goc = tmp_path / 'du_an'
+    _ghi_so(goc / 'data' / 'tinh_t' / 'xa_p' / 'theo_doi' / 'THEO_DOI_GCN.xlsx', [_dong_so('12_34', 'Nguyễn Văn Giả'), _dong_so('47_5', 'Trần Thị Giả')])
+    with may.nha_may.begin() as p:
+        nhap_so_theo_doi(p, MA_DB, goc)
+    t = trang()
+    p = t.mo('so_theo_doi')
+    o = p.locator('tr', has_text='12_34').get_by_label('Ghi chú', exact=True)
+    o.fill('ghi từ trình duyệt')
+    o.press('Tab')                                   # ô bảng nhận giá trị ở sự kiện change
+    p.get_by_role('button', name='Lưu vào sổ theo dõi').click()
+
+    def ghi_chu():
+        return may.api.get(f'/api/v1/dia-ban/{may.db_id}/so-theo-doi', params={'tim': '12_34'}).json()['dong'][0]['Ghi chú']
+    _cho(lambda: ghi_chu() == 'ghi từ trình duyệt')
+    p.get_by_role('button', name='Lưu vào sổ theo dõi').wait_for(state='detached')    # hết ô chưa lưu
+    t.kiem_sach()
+
+
+# ------------------------------------------------------------------------------------------------------------ 5. Nhập đơn in
+def test_nhap_don_in_trong_khung_xem_truoc(may, trang):
+    """Bản xem trước (khung srcdoc, chịu CSP_WEB: script nội tuyến chỉ chạy nhờ băm SCRIPT_XEM_TRUOC) dựng trên máy chủ; In đơn gọi print()
+    của khung — init script thay print() bằng bộ đếm, không mở hộp in thật."""
+    t = trang()
+    p = t.mo('nhap_don')
+    p.locator('#nd-ho-ten input').fill('Nguyễn Văn In')
+    p.frame_locator('iframe.gtdd-khung-in').get_by_text(re.compile('Nguyễn Văn In', re.I)).first.wait_for()
+    p.get_by_role('button', name='In đơn', exact=True).click()
+    _cho(lambda: p.evaluate('window.__so_lan_in || 0') == 1)
+    t.kiem_sach()
+
+
+# ------------------------------------------------------------------------------------------------------------ 6. Bản đồ mất mạng
+def _ban_do_gia(p, db_id):
+    """Một bộ chính, một tờ ba thửa (tờ JSON gọn — BDT.dong_goi_to)."""
+    bo = M.BoBanDo(dia_ban_id=db_id, ma='bo_e2e', ten='Bộ thử', mau='#1e88e5', thu_tu=0, chinh=True)
+    p.add(bo)
+    p.flush()
+    thua = []
+    for i in range(3):
+        x, lon = i * 20, 106.1 + i * 2e-4
+        thua.append({'so_thua': i + 1, 'so_khac': [], 'ma_loai_dat': 'ONT', 'dien_tich': 100.0, 'dien_tich_tinh': 100.0, 'chu': f'Chủ {i + 1}',
+                     'dia_chi': '', 'ghi_chu': '', 'canh_bao': '', 'vn2000': [[x, 0], [x + 10, 0], [x + 10, 10], [x, 10]],
+                     'wgs84': [[lon, 21.2], [lon + 1e-4, 21.2], [lon + 1e-4, 21.2001], [lon, 21.2001]], 'tam': [lon + 5e-5, 21.20005]})
+    sha, nd = BDT.dong_goi_to({'to': 1, 'loi': '', 'thua': thua})
+    p.add(M.ToBanDo(bo_id=bo.id, so_to='1', sha256=sha, noi_dung=nd, so_thua=len(thua)))
+
+
+def test_ban_do_mat_mang_van_mo_trong_app(may, trang):
+    """Cửa sổ app: service worker (đăng ký dưới CSP thật) + Cache Storage giữ khung trang và tờ đã tải; tắt cửa (mất mạng) rồi tải lại trang
+    vẫn ra tờ, kèm dải Không có mạng."""
+    with may.nha_may.begin() as p:
+        _ban_do_gia(p, may.db_id)
+    c = may.bat_cua()                                # cửa riêng để tắt — các kịch bản khác vẫn dùng cửa chung
+    t = trang(app=True, goc=c.goc)
+    p = t.mo('ban_do')
+    vung = p.locator('.gtdd-ban-do path.leaflet-interactive')
+    _cho(lambda: vung.count() >= 3)
+    # khung trang + bản đồ đã lưu xong (AppShell báo app sau luuVo), service worker đang điều khiển trang
+    _cho(lambda: p.evaluate("window.__lenh.includes('bao_ban_do_ngoai_tuyen') && !!navigator.serviceWorker.controller"), han=60)
+    t.kiem_sach()
+    hong = []
+    p.on('requestfailed', lambda r: hong.append(r.url))
+    c.dong()
+    p.reload()
+    p.get_by_text('Không có mạng').first.wait_for()
+    _cho(lambda: vung.count() >= 3)
+    # mất mạng: lời gọi máy chủ (/api/*, trang trả bản đã lưu) và favicon (không lưu) hỏng — assets/* phải ra từ bản lưu của service worker
+    # (29/11/2026 kịch bản này bắt lỗi: Vary: Origin làm script module không khớp bản lưu → trang trắng; sửa ở sw.js)
+    assert hong and not [u for u in hong if '/assets/' in u], hong
+    t.kiem_sach(bo_qua=(r'^console: Failed to load resource: net::ERR_',))
+
+
+# ------------------------------------------------------------------------------------------------------------ 7. mọi trang
+TRANG_WEB = ('tien_do', '', 'so_theo_doi', 'ban_do', 'nhap_don', 'tiep_nhan', 'doi_ten_gcn', 'luong_ocr', 'ra_soat_ocr', 'huong_dan')
+
+
+@pytest.mark.parametrize('duong', TRANG_WEB)
+def test_mo_moi_trang_khong_loi(may, trang, duong):
+    """Mọi trang của TRANG_WEB (ui/web/src/api/web.ts; '' = Chạy bước Excel) mở qua cửa: không lỗi console / chưa bắt, không vi phạm CSP."""
+    t = trang()
+    p = t.mo(duong)
+    _cho(lambda: 'Đang đọc' not in p.inner_text('body'))
+    time.sleep(1)
     t.kiem_sach()

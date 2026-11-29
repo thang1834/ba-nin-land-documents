@@ -10,6 +10,12 @@ name: Kiểm
 # Tạm thời — trả lại trigger pull_request (paths-ignore ba-nin-quet/**) khi hạn mức GitHub Actions sang kỳ mới.
 on:
   workflow_dispatch:
+    inputs:
+      # PC-6 a (29/11/2026): lượt kiểm đầu-cuối bằng trình duyệt — tắt sẵn, lượt thường không chậm thêm
+      dau_cuoi:
+        description: 'Chạy thêm kiểm đầu-cuối bằng trình duyệt (Playwright qua cửa Rust, khoảng 1–2 phút)'
+        type: boolean
+        default: false
 
 concurrency:
   group: kiem-${{ github.ref }}
@@ -104,6 +110,20 @@ jobs:
           BANIN_LOI_NGAU_NHIEN_CA: '20000'
           BANIN_LOI_NGAU_NHIEN_HAT: ci-${{ github.run_id }}
         run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/test_loi_rust_ngau_nhien.py -q -p no:cacheprovider'
+      # PC-6 a (29/11/2026): kiểm đầu-cuối bằng trình duyệt (tests/may_chu_trung_tam/test_dau_cuoi_trinh_duyet.py) — chỉ khi bấm Run workflow
+      # có tích ô dau_cuoi. Bản web là ui/web/dist đã commit trên nhánh đang chạy (trên main: bản bot Dựng dist vừa dựng), nhị phân
+      # banin-may-chu của bước Rust trên (CARGO_TARGET_DIR), CSDL thử như bước pytest. Playwright cài vào gtdd-venv theo constraints.txt,
+      # Chromium không giao diện tải một lần vào thư mục ms-playwright của tài khoản máy chạy (đã có thì bỏ qua)
+      - name: Kiểm đầu-cuối trình duyệt (tùy chọn)
+        if: ${{ !cancelled() && steps.py.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.dau_cuoi }}
+        timeout-minutes: 20
+        env:
+          TRUNG_TAM_DB_THU: ${{ secrets.TRUNG_TAM_DB_THU }}
+          BANIN_E2E: '1'
+        run: |
+          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements-e2e.txt -c constraints.txt || exit /b 1
+          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m playwright install --only-shell chromium || exit /b 1
+          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/may_chu_trung_tam/test_dau_cuoi_trinh_duyet.py -q -p no:cacheprovider
       # Lint chỉ bắt lỗi thật (ruff.toml: tên chưa định nghĩa, biến dùng trước khi gán, except trần…), không định dạng lại.
       # Chạy cả khi pytest đỏ để một lượt thấy đủ hai kết quả
       - name: ruff
