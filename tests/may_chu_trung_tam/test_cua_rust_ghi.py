@@ -403,6 +403,9 @@ def _so_tra_loi(a, b, bo):
 
 # ------------------------------------------------------------------------------------------------------------ ảnh chụp bảng
 CHE = {'luot', 'bam'}             # lượt lịch sử (uuid mỗi yêu cầu), băm chuỗi phiên / mã ghép (ngẫu nhiên)
+# Bảng trigger ghi mà bộ đếm id có thể nhảy ở bản Rust: cửa ghi trang rồi mới thấy phải nhường Python (bìa đổi → Python đọc lại mã bìa),
+# lượt đó rollback nhưng số đã cấp của dãy id không trả lại. So theo THỨ TỰ id, id thay bằng số thứ tự — nội dung và thứ tự vẫn phải trùng.
+ID_THEO_THU_TU = {'tn_lich_su'}
 
 
 def _anh(m):
@@ -421,6 +424,8 @@ def _anh(m):
                         v = 'CHE'
                     d[c.name] = GIO.sub('GIỜ', v) if isinstance(v, str) else v
                 dong.append(d)
+            if b.name in ID_THEO_THU_TU:
+                dong = [{**d, 'id': str(i)} for i, d in enumerate(sorted(dong, key=lambda d: int(d['id'])), 1)]
             ra[b.name] = dong
     return ra
 
