@@ -271,7 +271,7 @@ export function cauDaCo(ma: string, dc: DaCoTt, boSung: boolean): string {
   if (dc.phien_ocr?.length) return `Mã ${ma} đã OCR ở phiên ${dc.phien_ocr.join(', ')} — Lưu sẽ bị từ chối (hồ sơ chụp trùng hoặc đọc sai mã).`
   const dau = `Đơn ${ma} đã lưu ở thôn ${dc.thon} ngày ${dc.ngay}${dc.ho_ten ? ` (${dc.ho_ten})` : ''}`
   if (dc.trang_thai !== 'da_luu') {
-    return `${dau} và đã vào OCR — Lưu sẽ bị từ chối; muốn sửa${dc.co_gt ? '' : ' hay thêm CCCD'} thì bấm đơn đó ở cột Theo ngày.`
+    return `${dau}, đã vào OCR — Lưu sẽ bị từ chối; muốn sửa${dc.co_gt ? '' : ' hay thêm CCCD'} thì bấm đơn đó ở cột Theo ngày rồi Lưu thay đổi.`
   }
   if (dc.co_gt) return `${dau}, đủ CCCD — Lưu sẽ bị từ chối, không đè; muốn sửa thì bấm đơn đó ở cột Theo ngày.`
   return boSung ? `${dau} nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm trang CCCD.`

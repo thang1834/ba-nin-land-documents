@@ -13,7 +13,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRef, w
 import { useRoute, useRouter } from 'vue-router'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { useBatPhim, usePhimTrang, type PhimTrang } from '../api/phim-trang'
-import { PHIM_KHUNG_ANH as KA, PHIM_RA_SOAT as KRS, PHIM_RA_SOAT_ANH as KH, PHIM_RA_SOAT_LUOI as KL } from '../api/bang-phim'
+import { hienPhim, PHIM_KHUNG_ANH as KA, PHIM_RA_SOAT as KRS, PHIM_RA_SOAT_ANH as KH, PHIM_RA_SOAT_LUOI as KL } from '../api/bang-phim'
 import { LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
@@ -1159,7 +1159,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
                      @click="docLai.chay()" />
           </UTooltip>
           <!-- 18/11/2026: Form (từng dòng) ↔ Bảng (cả hồ sơ, Lưu một lần) -->
-          <UTooltip :text="laBang ? 'Chuyển sang Form (từng dòng)' : 'Chuyển sang Bảng (cả hồ sơ)'" :kbds="KRS.doi_che_do">
+          <UTooltip :text="laBang ? 'Chuyển sang Form (từng dòng)' : 'Chuyển sang Bảng (cả hồ sơ)'" :kbds="hienPhim(KRS.doi_che_do)">
             <UButton :icon="bieuTuong(laBang ? 'edit_document' : 'table_chart')" color="neutral" :variant="laBang ? 'soft' : 'ghost'"
                      :aria-label="laBang ? 'Chuyển sang Form' : 'Chuyển sang Bảng'" @click="doiCheDo" />
           </UTooltip>
@@ -1203,13 +1203,13 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
                     <!-- 19/11/2026 người dùng: ba nút chỉ biểu tượng, tên ở tooltip -->
                     <!-- như nút ＋ Thêm dòng + ô số của lưới Nhập đơn: dòng mới chép cột người của dòng đang mở, cột thửa trống (GCN nhiều thửa) -->
                     <div class="flex items-center gap-1">
-                      <UTooltip :text="`Thêm dòng — chép cột người của dòng ${dong._id}, cột thửa để trống`" :kbds="KRS.them_dong">
+                      <UTooltip :text="`Thêm dòng — chép cột người của dòng ${dong._id}, cột thửa để trống`" :kbds="hienPhim(KRS.them_dong)">
                         <UButton :icon="bieuTuong('add')" aria-label="Thêm dòng" color="neutral" variant="outline" size="sm" :loading="themLuoi.dang.value" @click="themNDong" />
                       </UTooltip>
                       <UInput v-model="soThemO" type="number" min="1" :max="SO_THEM_MAX" size="sm" class="w-16" :aria-label="NHAN_SO_THEM"
                               :title="NHAN_SO_THEM" @keydown.enter.prevent="themNDong" />
                     </div>
-                    <UTooltip text="Đồng bộ thửa — chép các cột thửa từ dòng đầu sang các dòng cùng thửa" :kbds="KRS.dong_bo">
+                    <UTooltip text="Đồng bộ thửa — chép các cột thửa từ dòng đầu sang các dòng cùng thửa" :kbds="hienPhim(KRS.dong_bo)">
                       <UButton aria-label="Đồng bộ thửa" :icon="bieuTuong('swap_vert')" color="neutral" variant="outline" size="sm" :disabled="!coNhomThua"
                                @click="dongBo" />
                     </UTooltip>

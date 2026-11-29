@@ -9,7 +9,7 @@ import { defineShortcuts } from '@nuxt/ui/composables'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { defineComponent, h } from 'vue'
 import {
-  CHO_TRUNG, CUNG_LUC, deTrinhDuyet, GIU_RIENG, khop, PHAM_VI, PHIM_CHUNG_K, PHIM_NHAP_DON, PHIM_NHAP_DON_XEM, PHIM_NHAY_TRANG, PHIM_RA_SOAT,
+  CHO_TRUNG, CUNG_LUC, deTrinhDuyet, GIU_RIENG, hienPhim, khop, PHAM_VI, PHIM_CHUNG_K, PHIM_NHAP_DON, PHIM_NHAP_DON_XEM, PHIM_NHAY_TRANG, PHIM_RA_SOAT,
   PHIM_RA_SOAT_ANH, PHIM_RA_SOAT_LUOI, PHIM_SO_THEO_DOI, PHIM_TIEP_NHAN, PHIM_TRINH_DUYET, phimTrung, toHop,
 } from '../src/api/bang-phim'
 import { laPhimHoi, useBatPhim } from '../src/api/phim-trang'
@@ -51,6 +51,15 @@ function bam(o: KeyboardEventInit, dich: EventTarget = window): KeyboardEvent {
 const BAN_DO: Record<string, string[]> = Object.fromEntries(PHIM_BAN_DO
   .filter(([k]) => !k.includes(' '))
   .map(([k]) => [k, k === 'Space' ? ['space'] : k === 'Esc' ? ['escape'] : [k.toLowerCase()]]))
+
+describe('hienPhim', () => {
+  it('phím một chữ viết hoa lúc hiện (UKbd hiện nguyên chuỗi), tên phím dài và ký hiệu giữ nguyên, không đổi mảng gốc', () => {
+    const goc = ['meta', 'k', 'r', 'enter', '/', '?', 'F8', 'arrowleft']
+    expect(hienPhim(goc)).toEqual(['meta', 'K', 'R', 'enter', '/', '?', 'F8', 'arrowleft'])
+    expect(goc[1]).toBe('k')
+    expect(hienPhim(PHIM_RA_SOAT.doi_che_do)).toEqual(['alt', 'B'])
+  })
+})
 
 describe('toHop / khop', () => {
   it('chuẩn hóa: bổ trợ theo thứ tự meta alt shift, phím thường chữ nhỏ, tên khác cùng một phím, nhiều phím = nhiều tổ hợp', () => {
@@ -409,6 +418,8 @@ function soatPhimTep(tep: string, nguon: string, cho: Record<string, string> = {
   const tuBang = (bt: string, sau = 0): boolean => {
     const e = bt.trim().replace(/\s+as\s+[\w$]+$/, '')
     if (sau > 8 || !e) return false
+    const hien = /^hienPhim\(([\s\S]*)\)$/.exec(e)                       // hienPhim(<từ bảng>) — chỉ đổi chữ hoa lúc hiện
+    if (hien && nhap.has('hienPhim')) return tuBang(hien[1]!.replace(/\s*\?\?\s*\[\]$/, ''), sau + 1)
     if (/^[\w$]+(?:\??\.[\w$]+|\[[^[\]]+\])*$/.test(e)) {
       const ten = /^[\w$]+/.exec(e)![0]
       if (nhap.has(ten)) return true
@@ -471,7 +482,7 @@ function soatPhimTep(tep: string, nguon: string, cho: Record<string, string> = {
 
 /** Biểu thức kbds không lấy thẳng từ bảng nhưng được phép (theo tên tệp) — kèm lý do. */
 const CHO_KBDS: Record<string, Record<string, string>> = {
-  'AppShell.vue': { 'p.kbds': 'lệnh của trang đưa sang Ctrl K — phím đã khai ở sổ (đã soát ở trang khai)' },
+  'AppShell.vue': { 'hienPhim(p.kbds ?? [])': 'lệnh của trang đưa sang Ctrl K — phím đã khai ở sổ (đã soát ở trang khai)' },
   'MapView.vue': { 'KBD[k] ?? [k.toLowerCase()]': 'phím bản đồ: ban-do-leaflet PHIM (bản đồ tự bắt ở pha bắt), KBD chỉ đổi tên phím để hiện — '
     + 'Vitest dựng BAN_DO cùng cách để soát đè trình duyệt và trùng chuỗi g + chữ' },
 }

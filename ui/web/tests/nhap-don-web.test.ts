@@ -278,7 +278,7 @@ describe('Nhập đơn trên bản web', () => {
     expect(cauDaCo('M1', { ...dc, co_gt: true }, false)).toContain('đủ CCCD — Lưu sẽ bị từ chối')
     expect(cauDaCo('M1', { ...dc, co_gt: true, trang_thai: 'da_chuyen' }, false)).toContain('đã vào OCR — Lưu sẽ bị từ chối')
     // đơn đã chuyển thiếu CCCD: chỉ cách thêm thẻ bằng Lưu thay đổi (18/11/2026)
-    expect(cauDaCo('M1', { ...dc, trang_thai: 'da_chuyen' }, false)).toContain('muốn sửa hay thêm CCCD thì bấm đơn đó ở cột Theo ngày.')
+    expect(cauDaCo('M1', { ...dc, trang_thai: 'da_chuyen' }, false)).toContain('muốn sửa hay thêm CCCD thì bấm đơn đó ở cột Theo ngày rồi Lưu thay đổi.')
     // không có đơn nhưng mã đã OCR ở phiên (18/11/2026 — như trên máy): Lưu bị từ chối
     const ocr: DaCoTt = { id: 0, thon: '', ho_ten: '', ngay: '', co_gt: true, trang_thai: 'da_ocr', phien_ban: 0, phien_ocr: ['ddk_hai'] }
     expect(cauDaCo('M1', ocr, false)).toBe('Mã M1 đã OCR ở phiên ddk_hai — Lưu sẽ bị từ chối (hồ sơ chụp trùng hoặc đọc sai mã).')

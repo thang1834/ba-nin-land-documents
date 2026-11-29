@@ -24,7 +24,7 @@ import { LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { useDiaBanTt } from '../api/dia-ban-tt'
 import { useBatPhim, usePhimTrang } from '../api/phim-trang'
-import { khop, PHIM_SO_THEO_DOI as KS, PHIM_SO_THEO_DOI_BANG as KB } from '../api/bang-phim'
+import { hienPhim, khop, PHIM_SO_THEO_DOI as KS, PHIM_SO_THEO_DOI_BANG as KB } from '../api/bang-phim'
 import { thongBao } from '../api/thong-bao'
 import { trangThai } from '../api/trang-thai'
 import { capXaDangChon, web } from '../api/web'
@@ -514,7 +514,7 @@ const moSheet = useHanhDong(async () => {
         <UAlert color="warning" variant="subtle" orientation="horizontal"
                 :description="`Còn ${soChuaLuu} thửa chưa lưu: ${dsChuaLuu.slice(0, 10).join(', ')}${dsChuaLuu.length > 10 ? ' …' : ''}`">
           <template #actions>
-            <UTooltip text="Lưu mọi thửa chưa lưu (Ctrl + Enter cũng được)" :kbds="KS.luu">
+            <UTooltip text="Lưu mọi thửa chưa lưu (Ctrl + Enter cũng được)" :kbds="hienPhim(KS.luu)">
               <UButton label="Lưu vào sổ theo dõi" color="primary" :loading="luu.dang.value" :disabled="!!loiGiaTri.length" @click="luu.chay()" />
             </UTooltip>
           </template>
