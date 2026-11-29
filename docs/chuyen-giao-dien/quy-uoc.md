@@ -295,6 +295,7 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 | `useLogViec(soDong, thuoc)` — `src/api/log-viec.ts` | log tăng dần theo `dau_vet` của bộ hỏi chung (không hẹn giờ riêng); JobPanel và khối Log của Chạy bước dùng chung |
 | `kho_ui._loi` theo luồng (`_LoiTheoLuong`) | câu lỗi kho của lần đọc gần nhất mỗi luồng một bản — tuyến trang dùng `xoa_loi()` đầu yêu cầu / `loi_gan_nhat()` sau khi đọc (mẫu `chay_buoc.LoiKho`) mà không lẫn với yêu cầu song song |
 | `JobService.trang_thai` / `log` thêm (`ui/api/viec.py`) | `buoc: {luong, so, don_vi}` đọc từ argv (`commands.viec_thuoc` / `don_vi_cua_viec`, cả việc bọc bộ chạy kho, cả việc do trang khác khởi chạy); `tien_do.thanh_pha`; mỗi dòng log thêm `an` (nhiễu), `ma` + `nhom` (+ `err_tail`, `tong`) cho gom theo hồ sơ |
+| `HopGhepDienThoai` — `src/components/chung/HopGhepDienThoai.vue` (29/11/2026, UX-5) | Hộp mã QR ghép điện thoại một lần (`POST /api/v1/ma-ghep`): prop `dia-ban`, `trang` (`chup` của Nhập đơn / `ho_so` của Tiếp nhận), `tieu-de`, `cau`, `dem-nguoc` (đếm giờ, Chép liên kết, Tạo mã mới); mở bằng `mo()` qua ref; lỗi phát `loi`. Dùng ở `nhap_don/DonTrungTam.vue` và `tiep_nhan/TiepNhanTrungTam.vue` |
 
 Nhóm nào dựng thành phần dùng chung thì đặt ở `src/components/chung/` (Vue) hoặc `ui/api/<tên>.py` (máy chủ, kèm tên trong `docs/kien-truc.md` mục 5) và ghi thêm một dòng vào bảng này trong PR.
 

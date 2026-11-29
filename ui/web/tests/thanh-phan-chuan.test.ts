@@ -28,9 +28,9 @@ const GIU_RIENG: Record<string, [string[], string]> = {
   'components/ra_soat_ocr/OChonLuoi.vue': [['input'],
     'ô chọn gõ được trong lưới Bảng của Rà soát OCR: vào ô bằng phím không xổ, ↑ ↓ Enter Esc nhường cho lưới — UInputMenu tự xổ và chặn các phím đó'],
   'components/tiep_nhan/TiepNhanTrungTam.vue': [['button'],
-    'dải ảnh nhỏ các trang của hồ sơ (nút là ảnh xem trước, bấm sang trang), chưa xét; xét lại khi tách tệp (UX-5)'],
+    'dải ảnh nhỏ các trang của hồ sơ (nút là ảnh xem trước, bấm sang trang; đã xét khi tách tệp UX-5, 29/11/2026: giữ — đổi sang UButton là đổi giao diện)'],
   'pages/nhap_don.vue': [['input'],
-    'ô chọn tệp type="file" trong suốt phủ lên UButton (nhãn .nd-chon-tep) — cùng loại ô tệp ẩn nhưng không mang lớp hidden; xét lại khi tách tệp (UX-5)'],
+    'ô chọn tệp type="file" trong suốt phủ lên UButton (nhãn .nd-chon-tep) — cùng loại ô tệp ẩn nhưng không mang lớp hidden (đã xét khi tách tệp UX-5, 29/11/2026: giữ)'],
 }
 
 const THE = ['button', 'select', 'textarea', 'dialog', 'details', 'hr', 'input'] as const
