@@ -513,7 +513,7 @@ const nhatKyDoi = computed(() => {
             <template #content><BangChiDoc :cot="COT_XEM_TRUOC" :dong="kh.xem_truoc" :cao="360" /></template>
           </UCollapsible>
           <div class="flex items-center gap-3">
-            <UTooltip :text="viecDoi" :kbds="['meta', 'enter']">
+            <UTooltip :text="viecDoi" :kbds="PHIM_DOI_TEN.doi">
               <UButton :label="viecDoi" color="primary" :disabled="!kh.se_doi || dangTinh || !!viecDoc" :loading="doiTen.dang.value" @click="moDoi = true" />
             </UTooltip>
             <span v-if="daChamDong" class="text-xs text-[var(--gtdd-chu-phu)]">{{ daChamDong }} dòng đã sửa trên bảng</span>

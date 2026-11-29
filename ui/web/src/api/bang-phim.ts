@@ -223,6 +223,9 @@ export const GIU_RIENG: Record<string, { pham_vi: string[]; ly_do: string }> = {
   '/': { pham_vi: ['nhap_don_da_luu', 'huong_dan', 'ban_do'], ly_do: 'vào ô tìm như Gmail / GitHub, chỉ khi không gõ trong ô (Firefox còn Ctrl F)' },
 }
 
+/** Phím để hiện (UKbd / kbds của UTooltip hiện nguyên chuỗi): phím một chữ viết hoa (r → R), tên phím dài giữ nguyên (meta → Ctrl / ⌘ do UKbd đổi). */
+export const hienPhim = (kbds: readonly string[]): string[] => kbds.map(k => (k.length === 1 ? k.toUpperCase() : k))
+
 const CHU_PHU = ['meta', 'ctrl', 'alt', 'shift'] as const
 const TEN_KHAC: Record<string, string> = { pgdn: 'pagedown', pgup: 'pageup', esc: 'escape', ' ': 'space', '−': '-', ctrl: 'meta', command: 'meta' }
 

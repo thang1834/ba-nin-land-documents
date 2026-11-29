@@ -64,7 +64,7 @@ describe('hỏi lại trước khi đè thửa đơn đang có (cauDeThua — ki
   it('đơn một thửa đã có thửa + phiếu nhiều dòng: hỏi (chuyển nhiều thửa); đơn đã lưu đang sửa / đơn nhiều thửa: không hỏi', () => {
     const { f, o } = form('nn1')
     Object.assign(f, { to: '1', thua: '2' })
-    expect(cauDeThua(o, [d('5', '6'), d('7', '8')])).toMatch(/chuyển đơn sang Nông nghiệp nhiều thửa/)
+    expect(cauDeThua(o, [d('5', '6'), d('7', '8')])).toMatch(/chuyển sang Nông nghiệp nhiều thửa/)
     expect(cauDeThua({ ...o, dangSua: true }, [d('5', '6'), d('7', '8')])).toBe('')
     expect(cauDeThua(form('nnN', [{ to: '1', thua: '2' }]).o, [d('5', '6')])).toBe('')
   })
