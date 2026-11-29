@@ -42,7 +42,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [ ] Đăng nhập Google và mã ghép bằng Rust (giới hạn đăng nhập đã xuống CSDL, #856).
 - [ ] Lịch 23:00 đầy đủ: #783 mới làm phần cập nhật từng địa bàn (mặc định tắt); giờ chạy, khóa, Google Sheet còn ở Python.
 - [ ] Ảnh: gửi trang và đọc vùng của Tiếp nhận, chuyển Tiếp nhận, ảnh tripod, ảnh dòng rà soát — vướng: Pillow / OpenCV / RapidOCR và ghép PDF không trùng từng byte với bản Rust, cần chốt cách so trước khi làm.
-- [ ] Máy thợ: bỏ `trung_tam/tho_phu.py`; `banin-tho cai-tu-chay` thay tác vụ Task Scheduler trên máy thợ thật; thử tự cập nhật nhị phân trên máy thợ thật.
+- [~] Máy thợ: đã bỏ `trung_tam/tho_phu.py` (#901 — đọc bảng rà soát / hồ sơ gửi, tóm tắt nhật ký, kiểm 9router https bằng Rust). Còn: `banin-tho cai-tu-chay` thay tác vụ Task Scheduler trên máy thợ thật; thử tự cập nhật nhị phân trên máy thợ thật.
 - [ ] Alembic → sqlx migrate; `cap_nhat.sh` / `cai_dat.sh` bỏ venv / pip (làm cuối, khi mọi tuyến và việc nền đã có Rust).
 - [ ] Gỡ Python khỏi máy chủ thật sau 30 ngày chạy Rust ổn; tạo nhánh `python-cuoi` ngay trước PR gỡ Python đầu tiên.
 - [ ] Công cụ một lần (`trung_tam/trien_khai/dang_nhap_drive.py`, `scripts/*`) bản Rust — ưu tiên thấp.
@@ -56,7 +56,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **38 xong · 13 một phần · 7 
 - [ ] **BM-3** — script tạo tài khoản Windows riêng cho máy chạy CI (không đọc được `data/`, `.secrets/` của máy chính) và chuyển máy chạy sang tài khoản đó; người dùng chạy script. Sau đó mới tới **VH-6**.
 
 - [x] **PC-5** — lượt nhanh dưới 3 phút, chạy song song 4 tiến trình (cả bộ 30 phút), so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (#866 #877 #890 #894). Ghi chú: tên tệp tới giây của Bước 1 / 4 về lý thuyết cũng có thể chập chờn kiểu này, chưa gặp.
-- [ ] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có).
+- [~] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có): test `ui/web/tests/thanh-phan-chuan.test.ts` xong (#897); còn ESLint.
 - [~] **UX-10** — rút chữ dài (#889); còn khoảng 14 câu ghép động dài hơn 100 ký tự, và gợi ý phím viết thẳng trong template (sót của UX-4).
 - [ ] **UX-5** — tách tệp giao diện lớn (`nhap_don.vue`, `ra_soat_ocr.vue`, `TiepNhanTrungTam.vue`, `LuoiHoSo.vue`).
 - [~] **UX-6** — bố cục màn hẹp và máy tính bảng: thanh bên thành ngăn trượt dưới 860 px, Tiến độ / Sổ theo dõi / Bản đồ dùng được ở 1024 / 768 / 390 px (#896); còn các trang nhập liệu nặng (Rà soát OCR, Nhập đơn, Tiếp nhận — làm sau UX-5).
