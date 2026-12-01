@@ -1,12 +1,14 @@
 """Xóa theo hồ sơ và xóa ảnh hồ sơ đã bàn giao quá 12 tháng (BM-13 — trung_tam/xoa_ho_so.py, routers/quan_tri_xoa.py, migration
 dcb436a69fc2): chỉ quản trị viên; mặc định chỉ đếm; xóa thật thì không còn họ tên / số CCCD của hồ sơ ở BẤT KỲ bảng nào (kể cả nhat_ky,
-lich_su chỉ thêm), hồ sơ khác giữ nguyên, tệp trên máy chủ bỏ, Drive không bị gọi; trigger vẫn chặn sửa tùy ý."""
+lich_su chỉ thêm, su_kien, don_mo), hồ sơ khác giữ nguyên — kể cả lịch sử của hồ sơ khác cùng địa chỉ / ngày sinh / tên gần giống —,
+tệp trên máy chủ bỏ (tệp dùng chung giữ), Drive không bị gọi; trigger vẫn chặn sửa tùy ý, lich_su_ghi vẫn ghi (chỉ dòng đang ẩn danh
+bỏ nội dung). Xóa ảnh đã bàn giao: chỉ khi có Drive và tệp đã lên Drive, chỉ tệp có trước lần bàn giao."""
 
 import json
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import DBAPIError
 
 from trung_tam import mo_hinh as M
@@ -75,11 +77,20 @@ def _ho_so(phien, kho, goc, db, po, ma, ten, cccd):
     nhat_ky.ghi(phien, None, 'sua', 'ra_soat_dong', dong.id, truoc={'H': 'cũ'}, sau={'H': ten, 'ma_ho_so': ma}, dia_ban_id=db.id)
     phien.add(M.HoSoQuet(dia_ban_id=db.id, don_vi='Thôn Một', duong=f'{ma}/{ma} - GCN.pdf', tep_id=tep('quet')))
     phien.add(M.TepDiaBan(dia_ban_id=db.id, duong=f'dau_vao/ho_so_quet/Thôn Một/{ma}/{ma} - GT.pdf', tep_id=tep('cay')))
+    tep_cccd = tep('cccd')
+    phien.add(M.TepTaiLen(dia_ban_id=db.id, tep_id=tep_cccd))          # đơn chỉ nhận tệp đã tải lên (khóa ngoại RESTRICT tới tep)
     phien.add(M.DonDkdd(dia_ban_id=db.id, ma_khach=f'k-{ma}', ma=ma, khoa_ma=khoa, thon='Thôn Một', ho_ten=ten, ngay_luu=date.today(),
                         nguon='may_tinh', form={'than': {'mau': '', 'du_lieu': {'ho_ten': ten, 'so_cccd': cccd, 'to': '12', 'thua': '34'}}},
-                        tep_cccd_id=tep('cccd')))
-    phien.add(M.TheoDoiThua(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua=f'12_3{ma[-1]}', thu_tu=int(ma[-1]),
-                            gia_tri={'Hồ sơ GCN/GT': ma, 'Chủ sử dụng xác minh': ten, 'Diện tích': '100'}))
+                        tep_cccd_id=tep_cccd))
+    so = M.TheoDoiThua(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua=f'12_3{ma[-1]}', thu_tu=int(ma[-1]),
+                       gia_tri={'Hồ sơ GCN/GT': ma, 'Chủ sử dụng xác minh': ten, 'Diện tích': '100'},
+                       khoa_tim=f'12_3{ma[-1]} {ma} {ten}'.lower())
+    phien.add(so)
+    phien.flush()
+    phien.add(M.SuKien(dia_ban_id=db.id, loai='sua', doi_tuong='ra_soat_dong', doi_tuong_id=str(dong.id),
+                       du_lieu={'id': dong.id, 'dong': {'H': ten, 'I': cccd}}))
+    phien.add(M.SuKien(dia_ban_id=db.id, loai='sua', doi_tuong='theo_doi_thua', doi_tuong_id=str(so.id),
+                       du_lieu={'tab': so.tab, 'dong': {'Chủ sử dụng xác minh': ten}}))
     phien.add(M.DaLamDong(dia_ban_id=db.id, dong=int(ma[-1]), ma=ma, khoa_ma=khoa, to_thua='12_34', chu=ten, dia_chi='Thôn Một'))
     phien.flush()
     return sha
@@ -121,7 +132,8 @@ def test_chi_quan_tri_vien_va_mac_dinh_chi_dem(may_khach, phien, the_gioi):
     r = _goi(may_khach, the_gioi['qt'], db.id)                       # thu mặc định true: chỉ đếm
     assert r.status_code == 200, r.text
     assert r.json()['dem'] == {'ho_so_tiep_nhan': 1, 'trang_tiep_nhan': 1, 'ho_so_ocr': 1, 'ban_quet': 1, 'tep_cay': 1, 'don': 1,
-                               'dong_ra_soat': 1, 'dong_so_theo_doi': 1, 'dong_da_lam': 1, 'tep': 5}
+                               'don_mo': 0, 'dong_ra_soat': 1, 'dong_so_theo_doi': 1, 'dong_da_lam': 1, 'tep': 5,
+                               'dong_nhat_ky': 4}       # lich_su thêm dòng rà soát / đơn / sổ + nhat_ky sửa dòng rà soát
     phien.expire_all()
     assert _con(phien, TEN) and _con(phien, CCCD)                    # chưa xóa gì
     assert may_khach.post(f'/api/v1/quan-tri/dia-ban/{db.id}/xoa-ho-so', headers=the_gioi['qt'],
@@ -129,15 +141,33 @@ def test_chi_quan_tri_vien_va_mac_dinh_chi_dem(may_khach, phien, the_gioi):
 
 
 @pytest.mark.chi_python('đọc mọi bảng CSDL và kho tệp trên đĩa của tiến trình này')
-def test_xoa_that_khong_con_ten_cccd_o_bang_nao(may_khach, phien, the_gioi, kho, drive_cam):
+def test_xoa_that_khong_con_ten_cccd_o_bang_nao(may_khach, phien, the_gioi, kho, drive_cam, goc_may_chu):
     db = the_gioi['db']
+    # đơn lưu từ một đơn đang mở (bản web): ảnh gốc CCCD + kết quả đọc thẻ nằm ở don_mo
+    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'nv@gmail.com')).scalar_one()
+    goc = _tep(phien, kho, goc_may_chu, b'anh goc cccd')
+    sha_goc = goc.sha256
+    dm = M.DonMo(dia_ban_id=db.id, nguoi_dung_id=nd.id, anh={'truoc': {'tep_id': goc.id, 'sha256': goc.sha256, 'luc': 'x'}},
+                 ket_qua={'cccd': {'so': CCCD, 'ho_ten': TEN, 'nguon': 'qr'}})
+    phien.add(dm)
+    phien.flush()
+    don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.ma == MA)).scalar_one()
+    don.form = {**don.form, 'than': {**don.form['than'], 'don_id': str(dm.id)}}
+    phien.commit()
     r = _goi(may_khach, the_gioi['qt'], db.id, thu=False)
     assert r.status_code == 200, r.text
-    assert 'Drive' in r.json()['cau'] and 'xóa tay nếu cần' in r.json()['cau']
+    assert 'Drive' in r.json()['cau'] and 'xóa tay nếu cần' in r.json()['cau'] and '(6 tệp)' in r.json()['cau']
+    assert (r.json()['dem']['don_mo'], r.json()['dem']['tep_xoa'], r.json()['dem']['tep_giu']) == (1, 6, 0)
     phien.expire_all()
     assert _con(phien, TEN) == {} and _con(phien, CCCD) == {} and _con(phien, 'Bímật') == {}
     assert _con(phien, TEN_GIU) and _con(phien, CCCD_GIU)            # hồ sơ khác giữ nguyên
-    assert not any(kho.duong(s).is_file() for s in the_gioi['sha'])
+    assert not any(kho.duong(s).is_file() for s in [*the_gioi['sha'], sha_goc])
+    assert phien.get(M.DonMo, dm.id).anh == {} and phien.get(M.DonMo, dm.id).ket_qua == {}
+    so = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.gia_tri['Hồ sơ GCN/GT'].astext == MA)).scalar_one()
+    assert 'bimat' not in so.khoa_tim and 'ab 10000001' in so.khoa_tim.lower()     # ô Tìm của sổ không ra theo tên nữa
+    moi = phien.execute(select(M.SuKien).where(M.SuKien.doi_tuong == 'ra_soat_dong').order_by(M.SuKien.id.desc()).limit(1)).scalar_one()
+    d_ma = phien.execute(select(M.RaSoatDong.id).where(M.RaSoatDong.ma_ho_so == MA)).scalar_one()
+    assert moi.doi_tuong_id == str(d_ma) and 'dong' in moi.du_lieu          # sự kiện mới cho dòng vừa sửa (dòng đã ẩn danh)
     assert all(kho.duong(s).is_file() for s in the_gioi['sha_giu'])
     assert drive_cam.goi == []
     d = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_ho_so == MA)).scalar_one()
@@ -170,24 +200,142 @@ def test_trigger_chi_cho_bo_noi_dung_khi_co_co(phien, the_gioi, cau):
     phien.execute(text("SELECT set_config('banin.an_danh', '', true)"))
 
 
-def test_xoa_anh_ban_giao_qua_12_thang_giu_hang(may_khach, phien, the_gioi, kho):
+def _ban_giao(phien, db, ma, ngay):
+    phien.add(M.BanGiao(dia_ban_id=db.id, bao_cao='dot/x/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=TN.loi()[0].khoa_ma_ho_so(ma),
+                        ngay=date.today(), tao_luc=datetime.now(timezone.utc) - timedelta(days=ngay)))
+
+
+def _cu_va_len_drive(phien, kho, sha, dau=True):
+    """Tệp vào kho 500 ngày trước (trước lần bàn giao) và — dau=True — đã có dấu lên Drive."""
+    phien.execute(update(M.Tep).where(M.Tep.sha256.in_(sha)).values(tao_luc=datetime.now(timezone.utc) - timedelta(days=500)))
+    for s in sha if dau else ():
+        kho.dau(s).parent.mkdir(parents=True, exist_ok=True)
+        kho.dau(s).write_text('id-drive', encoding='ascii')
+
+
+def test_xoa_anh_ban_giao_qua_12_thang_giu_hang(may_khach, phien, the_gioi, kho, goc_may_chu):
     db = the_gioi['db']
-    cu = datetime.now(timezone.utc) - timedelta(days=400)
-    for ma, luc in ((MA, cu), (MA_GIU, datetime.now(timezone.utc) - timedelta(days=30))):
-        phien.add(M.BanGiao(dia_ban_id=db.id, bao_cao='dot/x/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=TN.loi()[0].khoa_ma_ho_so(ma),
-                            ngay=date.today(), tao_luc=luc))
+    _ban_giao(phien, db, MA, 400)
+    _ban_giao(phien, db, MA_GIU, 30)
+    _cu_va_len_drive(phien, kho, the_gioi['sha'])
+    # tệp vào kho SAU lần bàn giao (bổ sung sau) — giữ
+    hs = phien.execute(select(M.HoSo).where(M.HoSo.ma == MA)).scalar_one()
+    moi = _tep(phien, kho, goc_may_chu, b'bo sung sau ban giao')
+    phien.add(M.HoSoTep(ho_so_id=hs.id, ten=f'{MA} - GCN bo sung.pdf', tep_id=moi.id))
     phien.commit()
     duong = f'/api/v1/quan-tri/dia-ban/{db.id}/xoa-anh-ban-giao'
     assert may_khach.post(duong, headers=the_gioi['nv'], json={}).status_code == 403
     r = may_khach.post(duong, headers=the_gioi['qt'], json={})
-    assert r.status_code == 200 and r.json() == {'thang': 12, 'ho_so': [{'ma': MA, 'tep': 5}]}
+    assert r.status_code == 200 and r.json() == {'thang': 12, 'ho_so': [{'ma': MA, 'tep': 5}], 'bo_qua': {}}
     assert all(kho.duong(s).is_file() for s in the_gioi['sha'])      # xem trước không xóa gì
     r = may_khach.post(duong, headers=the_gioi['qt'], json={'thu': False})
     assert r.status_code == 200 and (r.json()['ho_so'], r.json()['tep_xoa']) == (1, 5) and 'Drive' in r.json()['cau']
     assert not any(kho.duong(s).is_file() for s in the_gioi['sha']) and all(kho.duong(s).is_file() for s in the_gioi['sha_giu'])
+    assert kho.duong(moi.sha256).is_file()
     phien.expire_all()
     d = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_ho_so == MA)).scalar_one()
     assert d.gia_tri['H'] == TEN and d.gia_tri['V'] == '12'          # hàng giữ nguyên
+    assert phien.execute(select(M.HoSoTep.tep_id).where(M.HoSoTep.ho_so_id == hs.id)).scalars().all() == [moi.id]
     nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'xoa_anh_ban_giao')).scalar_one().sau
     assert (nk['ho_so'], nk['tep_xoa'], nk['ma']) == (1, 5, [MA])
     assert may_khach.post(duong, headers=the_gioi['qt'], json={}).json()['ho_so'] == []
+
+
+def test_xoa_anh_ban_giao_can_drive_va_dau(may_khach, phien, the_gioi, kho, app_thu, goc_may_chu):
+    """Không Drive giữ bản gốc → không xóa gì; tệp chưa có dấu lên Drive (bản duy nhất) → hồ sơ bỏ qua; việc OCR mở → bỏ qua."""
+    db = the_gioi['db']
+    _ban_giao(phien, db, MA, 400)
+    _ban_giao(phien, db, MA_GIU, 400)
+    _cu_va_len_drive(phien, kho, the_gioi['sha'])
+    _cu_va_len_drive(phien, kho, the_gioi['sha_giu'][:-1])
+    _cu_va_len_drive(phien, kho, the_gioi['sha_giu'][-1:], dau=False)
+    phien.commit()
+    duong = f'/api/v1/quan-tri/dia-ban/{db.id}/xoa-anh-ban-giao'
+    r = may_khach.post(duong, headers=the_gioi['qt'], json={})
+    assert r.json()['ho_so'] == [{'ma': MA, 'tep': 5}] and r.json()['bo_qua'] == {'chua_len_drive': 1}
+    phien.add(M.Viec(dia_ban_id=db.id, loai='ocr', tham_so={'ho_so': [{'id': 1, 'ma': MA, 'tep': []}]}))
+    phien.commit()
+    assert may_khach.post(duong, headers=the_gioi['qt'], json={}).json()['bo_qua'] == {'chua_len_drive': 1, 'dang_ocr': 1}
+    app_thu.state.kho_tep = KhoTep(goc_may_chu / 'kho_tep')                  # không Drive
+    r = may_khach.post(duong, headers=the_gioi['qt'], json={'thu': False})
+    assert (r.json()['ho_so'], r.json()['tep_xoa'], r.json()['bo_qua']) == (0, 0, {'khong_drive': 2})
+    assert all(kho.duong(s).is_file() for s in [*the_gioi['sha'], *the_gioi['sha_giu']])
+
+
+def test_ho_so_khac_cung_dia_chi_ngay_sinh_ten_gan_giong_giu_lich_su(may_khach, phien, the_gioi):
+    """Dò nhật ký theo gắn kết với hồ sơ, không theo chuỗi: hồ sơ khác cùng địa chỉ, ngày sinh, tên chứa tên hồ sơ bị xóa giữ nguyên."""
+    db = the_gioi['db']
+    d, d_giu = (phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_ho_so == m)).scalar_one() for m in (MA, MA_GIU))
+    chung = {'L': 'Thôn Một, Xã X, Tỉnh T', 'J': '02/01/1970'}
+    nhat_ky.ghi(phien, None, 'sua', 'ra_soat_dong', d.id, sau={**chung, 'H': TEN}, dia_ban_id=db.id)
+    nhat_ky.ghi(phien, None, 'sua', 'ra_soat_dong', d_giu.id, sau={**chung, 'H': TEN + ' Anh'}, dia_ban_id=db.id)
+    nhat_ky.ghi(phien, None, 'sua', 'thon', 7, sau={'ghi_chu': f'nhắc {TEN} Anh ở Thôn Một, Xã X, Tỉnh T'}, dia_ban_id=db.id)
+    phien.commit()
+    nk_truoc = dict(phien.execute(select(M.NhatKy.id, M.NhatKy.sau).where(M.NhatKy.sau.is_not(None))).all())
+    ls_truoc = dict(phien.execute(select(M.LichSu.id, M.LichSu.sau).where(M.LichSu.ma_ho_so == MA_GIU)).all())
+    assert ls_truoc
+    r = _goi(may_khach, the_gioi['qt'], db.id)
+    assert r.json()['dem']['dong_nhat_ky'] == 5                       # 4 của fixture + dòng vừa ghi cho dòng rà soát của hồ sơ này
+    assert _goi(may_khach, the_gioi['qt'], db.id, thu=False).status_code == 200
+    phien.expire_all()
+    nk_sau = dict(phien.execute(select(M.NhatKy.id, M.NhatKy.sau).where(M.NhatKy.id.in_(nk_truoc))).all())
+    mat = {i for i in nk_truoc if nk_sau[i] is None}
+    assert len(mat) == 2 and all(TEN in str(nk_truoc[i]) and TEN + ' Anh' not in str(nk_truoc[i]) for i in mat)
+    assert dict(phien.execute(select(M.LichSu.id, M.LichSu.sau).where(M.LichSu.ma_ho_so == MA_GIU)).all()) == ls_truoc
+
+
+@pytest.mark.chi_python('đọc kho tệp trên đĩa của tiến trình này')
+def test_tep_dung_chung_dia_ban_khac_giu(may_khach, phien, the_gioi, kho):
+    """Tệp CCCD của đơn mà địa bàn khác cũng đã tải lên: giữ (dòng tải lên + tệp), câu báo nói rõ; tệp còn lại xóa đủ."""
+    db = the_gioi['db']
+    khac = M.DiaBan(ma='tinh_t/xa_y', ten_tinh='Tỉnh T', ten_xa='Xã Y')
+    phien.add(khac)
+    phien.flush()
+    don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.ma == MA)).scalar_one()
+    sha_cccd = phien.get(M.Tep, don.tep_cccd_id).sha256
+    phien.add(M.TepTaiLen(dia_ban_id=khac.id, tep_id=don.tep_cccd_id))
+    phien.commit()
+    r = _goi(may_khach, the_gioi['qt'], db.id, thu=False)
+    assert r.status_code == 200, r.text
+    assert (r.json()['dem']['tep_xoa'], r.json()['dem']['tep_giu']) == (4, 1)
+    assert '1 tệp còn hồ sơ / địa bàn khác dùng' in r.json()['cau']
+    assert kho.duong(sha_cccd).is_file() and sum(kho.duong(s).is_file() for s in the_gioi['sha']) == 1
+    phien.expire_all()
+    assert phien.get(M.DonDkdd, don.id).tep_cccd_id is None
+    assert phien.execute(select(func.count()).select_from(M.TepTaiLen).where(M.TepTaiLen.dia_ban_id == khac.id)).scalar() == 1
+
+
+@pytest.mark.parametrize('ma', ['.', '...', '***', ' / '])
+def test_ma_khoa_rong_bi_tu_choi(may_khach, the_gioi, ma):
+    for thu in (True, False):
+        r = may_khach.post(f'/api/v1/quan-tri/dia-ban/{the_gioi["db"].id}/xoa-ho-so', headers=the_gioi['qt'],
+                           json={'ma': ma, 'ly_do': 'nhập nhầm', 'thu': thu})
+        assert r.status_code == 422, r.text
+
+
+def test_viec_ocr_mo_dung_toi_ma_thi_409(may_khach, phien, the_gioi):
+    db = the_gioi['db']
+    phien.add(M.Viec(dia_ban_id=db.id, loai='ocr', tham_so={'ho_so': [{'id': 1, 'ma': MA_GIU, 'tep': []}]}))
+    phien.add(M.Viec(dia_ban_id=db.id, loai='ocr', trang_thai='xong', tham_so={'don_vi': 'Thôn Một'}))
+    phien.commit()
+    assert _goi(may_khach, the_gioi['qt'], db.id).status_code == 200            # việc của mã khác / việc đã xong: không chặn
+    phien.add(M.Viec(dia_ban_id=db.id, loai='ocr', trang_thai='dang_lam', tham_so={'nhom': [TN.loi()[0].khoa_ma_ho_so(MA)]}))
+    phien.commit()
+    for thu in (True, False):
+        r = _goi(may_khach, the_gioi['qt'], db.id, thu=thu)
+        assert r.status_code == 409 and 'việc OCR' in r.json()['loi'], r.text
+    phien.expire_all()
+    assert phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_ho_so == MA)).scalar_one().gia_tri['H'] == TEN
+
+
+def test_lich_su_van_ghi_khi_co_co(phien, the_gioi):
+    """Cờ banin.an_danh không tắt lich_su_ghi: dòng có trong danh sách của cờ → dòng lịch sử bỏ trước / sau (còn ai, lúc, việc); dòng
+    khác ghi đủ; sửa thẳng (không lượt) vẫn có cảnh báo sua_thang."""
+    d, d_giu = (phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_ho_so == m)).scalar_one() for m in (MA, MA_GIU))
+    phien.execute(text("SELECT set_config('banin.an_danh', :g, true)"), {'g': f',ra_soat_dong:{d.id},'})
+    for r in (d, d_giu):
+        phien.execute(text("UPDATE ra_soat_dong SET ghi_chu = 'đổi' WHERE id = :i"), {'i': r.id})
+    ls = dict(phien.execute(select(M.LichSu.ban_ghi_id, M.LichSu.sau).where(M.LichSu.bang == 'ra_soat_dong', M.LichSu.viec == 'sua')).all())
+    assert set(ls) == {d.id, d_giu.id} and ls[d.id] is None and ls[d_giu.id] == {'ghi_chu': 'đổi'}
+    assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.hanh_dong == 'sua_thang')).scalar() >= 1
+    phien.execute(text("SELECT set_config('banin.an_danh', '', true)"))

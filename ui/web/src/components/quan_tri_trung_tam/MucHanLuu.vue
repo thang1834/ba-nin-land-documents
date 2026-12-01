@@ -5,7 +5,7 @@
 //     lại đúng mã → Xóa. Máy chủ xóa ảnh / PDF trên máy chủ, ẩn danh hàng (bỏ họ tên, số giấy tờ; giữ mã + tờ / thửa), ghi một dòng
 //     nhật ký "Xóa theo yêu cầu".
 //   - Xóa ảnh hồ sơ đã bàn giao quá 12 tháng: Xem trước → Xóa ảnh… → bước 1 danh sách mã, bước 2 bấm xác nhận lần nữa. Giữ hàng (mã, tờ
-//     / thửa, ngày).
+//     / thửa, ngày). Máy chủ chỉ xóa tệp đã lên Drive; hồ sơ bỏ qua (không Drive, chưa lên Drive, đang OCR) hiện thành một câu.
 // Bản trên Drive không bị xóa — câu báo của máy chủ nói rõ, quản trị viên xóa tay nếu cần. Logic: han-luu.ts.
 import { computed, ref } from 'vue'
 import { thongBao } from '../../api/thong-bao'
@@ -46,7 +46,7 @@ async function xoa() {
     <h3 class="text-sm font-semibold">Xóa theo hồ sơ</h3>
     <div class="flex flex-wrap items-end gap-2">
       <UFormField label="Mã hồ sơ"><UInput v-model="tt.ma" placeholder="AB 12345678" class="w-56" /></UFormField>
-      <UFormField label="Lý do" class="min-w-72 flex-1">
+      <UFormField label="Lý do" help="Không ghi họ tên, số giấy tờ — lý do lưu mãi trong nhật ký." class="min-w-72 flex-1">
         <UInput v-model="tt.lyDo" placeholder="Dân yêu cầu / nhập nhầm…" class="w-full" />
       </UFormField>
       <UButton label="Xem trước" :icon="bieuTuong('search')" color="neutral" variant="outline" :loading="tt.dang"
@@ -69,6 +69,7 @@ async function xoa() {
              @click="xemBanGiao(diaBanId)" />
     <template v-if="tt.banGiao">
       <p class="text-sm">{{ tt.banGiao.length }} hồ sơ còn tệp trên máy chủ.</p>
+      <p v-if="tt.boQua" class="text-sm text-[var(--gtdd-chu-phu)]">{{ tt.boQua }}</p>
       <UButton v-if="tt.banGiao.length" label="Xóa ảnh…" :icon="bieuTuong('delete')" color="error" variant="outline" class="self-start"
                :disabled="tt.dang" @click="hoi('ban_giao')" />
     </template>
@@ -79,7 +80,8 @@ async function xoa() {
           <template v-if="buoc === 1">
             <template v-if="viec === 'ho_so'">
               <p>Xóa ảnh / PDF của hồ sơ "{{ tt.maDaXem }}" trên máy chủ, bỏ họ tên và số giấy tờ khỏi các dòng.</p>
-              <p>{{ tt.dem?.tep ?? 0 }} tệp, {{ tt.dem?.dong_ra_soat ?? 0 }} dòng rà soát, {{ tt.dem?.don ?? 0 }} đơn. Không hoàn tác được.</p>
+              <p>{{ tt.dem?.tep ?? 0 }} tệp, {{ tt.dem?.dong_ra_soat ?? 0 }} dòng rà soát, {{ tt.dem?.don ?? 0 }} đơn,
+                {{ tt.dem?.dong_nhat_ky ?? 0 }} dòng nhật ký. Không hoàn tác được.</p>
             </template>
             <template v-else>
               <p>Xóa tệp của {{ tt.banGiao?.length ?? 0 }} hồ sơ trên máy chủ; hàng (mã, tờ / thửa, ngày) giữ nguyên. Không hoàn tác được.</p>

@@ -1,9 +1,11 @@
 """Ẩn danh theo hồ sơ (BM-13 — lệnh Xóa theo hồ sơ của quản trị viên, trung_tam/xoa_ho_so.py): đường sửa có kiểm soát của hai bảng chỉ
-thêm và tắt ghi lịch sử cho chính lần ẩn danh.
-- trigger `nhat_ky_chi_them` (nhat_ky, lich_su) cho UPDATE khi cờ phiên `banin.an_danh` bật VÀ lần sửa chỉ đặt `truoc` / `sau` thành rỗng,
-  mọi cột khác giữ nguyên (dòng còn: ai, lúc, việc, mã). Sửa khác, DELETE (ngoài đường quá 24 tháng của 2c4f374671d6), TRUNCATE vẫn bị chặn;
-- `lich_su_ghi`, `tn_lich_su_ghi` không ghi khi cờ đó bật — lần ẩn danh không chép dữ liệu vừa bỏ sang bảng lịch sử.
-Chỉ thay hàm — bản cũ chạy trên cấu trúc này vẫn được. Hai hàm lịch sử sửa tại chỗ (đọc định nghĩa đang có, chèn đúng một điều kiện).
+thêm, và lịch sử của chính lần ẩn danh không chép lại dữ liệu vừa bỏ.
+- trigger `nhat_ky_chi_them` (nhat_ky, lich_su) cho UPDATE khi cờ phiên `banin.an_danh` có giá trị VÀ lần sửa chỉ đặt `truoc` / `sau` thành
+  rỗng, mọi cột khác giữ nguyên (dòng còn: ai, lúc, việc, mã). Sửa khác, DELETE (ngoài đường quá 24 tháng của 2c4f374671d6), TRUNCATE vẫn
+  bị chặn — cờ chỉ mở được đường XÓA nội dung, không giấu được việc đã xảy ra;
+- `lich_su_ghi` VẪN ghi mọi thay đổi (cả cảnh báo `sua_thang` khi sửa thẳng CSDL); chỉ dòng có trong danh sách của cờ
+  (",<bảng>:<id>,…" — các dòng đang ẩn danh) thì dòng lich_su bỏ trước / sau (còn ai, lúc, việc).
+Chỉ thay hàm — bản cũ chạy trên cấu trúc này vẫn được. Hàm lịch sử sửa tại chỗ (đọc định nghĩa đang có, chèn đúng một đoạn).
 
 Revision ID: dcb436a69fc2
 Revises: 2c4f374671d6
@@ -21,7 +23,7 @@ down_revision: Union[str, Sequence[str], None] = '2c4f374671d6'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-CO = "coalesce(lich_su_bien('an_danh') = 'on', false)"
+CO = "lich_su_bien('an_danh') IS NOT NULL"
 
 XOA_QUA_HAN = """         IF TG_OP = 'DELETE' AND TG_TABLE_NAME = 'nhat_ky' THEN
            IF coalesce(lich_su_bien('han_luu_nhat_ky') = 'on', false) THEN
@@ -47,9 +49,13 @@ NK = """CREATE OR REPLACE FUNCTION nhat_ky_chi_them() RETURNS trigger LANGUAGE p
 {than}         RAISE EXCEPTION 'Bảng % chỉ thêm — không sửa, không xóa.', TG_TABLE_NAME USING ERRCODE = 'insufficient_privilege';
        END $$"""
 
-LS_CU = "IF lich_su_dang_don() OR (TG_OP = 'INSERT' AND lich_su_bien('bo_them') = '1') THEN"
-LS_MOI = f"IF lich_su_dang_don() OR {CO} OR (TG_OP = 'INSERT' AND lich_su_bien('bo_them') = '1') THEN"
-TN_MOI = f"BEGIN\n         IF {CO} THEN\n           RETURN NULL;\n         END IF;"
+LS_CU = """         nd := lich_su_bien('nguoi_dung_id')::bigint;
+"""
+LS_MOI = """         IF strpos(coalesce(lich_su_bien('an_danh'), ''), ',' || TG_TABLE_NAME || ':' || (r ->> 'id') || ',') > 0 THEN
+           v_truoc := NULL;
+           v_sau := NULL;
+         END IF;
+""" + LS_CU
 
 
 def _thay(ham, cu, moi):
@@ -63,10 +69,8 @@ def upgrade() -> None:
     op.execute("SET LOCAL lock_timeout = '5s'")
     op.execute(NK.format(than=XOA_QUA_HAN + AN_DANH))
     _thay('lich_su_ghi()', LS_CU, LS_MOI)
-    _thay('tn_lich_su_ghi()', 'BEGIN', TN_MOI)
 
 
 def downgrade() -> None:
-    _thay('tn_lich_su_ghi()', TN_MOI, 'BEGIN')
     _thay('lich_su_ghi()', LS_MOI, LS_CU)
     op.execute(NK.format(than=XOA_QUA_HAN))
