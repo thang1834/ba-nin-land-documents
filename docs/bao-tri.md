@@ -433,6 +433,15 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | CSDL: lệnh `banin-csdl danh-dau` (bước 2 cách chuyển Alembic → sqlx) — ghi bộ migration vào `_sqlx_migrations` khi `alembic_version` = `ALEMBIC_HEAD` (khóa `alembic_version` trong cùng giao dịch), không chạy SQL; `len` từ chối khi CSDL còn Alembic mà chưa đánh dấu. Chưa nối `cap_nhat.sh` / `cai_dat.sh` (#928) |
 | 29/11/2026 | Công cụ một lần: `banin dang-nhap-drive` = `trung_tam/trien_khai/dang_nhap_drive.py` (OAuth cổng local + PKCE như google-auth-oauthlib, so Gmail kho giải DPAPI bằng PowerShell, cùng lệnh ssh / token gửi), mặc định tắt (`BANIN_LENH_RUST=dang-nhap-drive`); `test_dang_nhap_drive_rust.py` so hai bản qua Google giả + ssh giả. Mục Máy thợ: `cai-tu-chay` đã có mã, còn việc làm tay trên máy thợ thật (#936) |
 | 29/11/2026 | Cửa Rust thêm Word đơn đã lưu, hỏi / mở phiên đơn khi không còn ảnh phải xử lý, HTML phiếu kê thửa (227 / 282 tuyến có bản Rust); Word / PDF / đọc phiếu, PDF đơn, dựng đơn, nạp ảnh, mở đơn đã lưu, lưu hồ sơ, In cả ngày ở lại Python (PDF / ảnh / Word mẫu trắng không trùng byte) (#934) |
+| 01/12/2026 | Kiểm: test sau đợt gộp 01/12 — tuyến ảnh tripod đã ở Rust (#934), crate `csdl` vào bộ thu câu SQL Rust (#924) (#937) |
+| 29/11/2026 | KT-5 xong mã: Dọn ảnh cũ xóa tệp khỏi đĩa qua việc `xoa_anh` khi `TRUNG_TAM_NEN_HANG_VIEC=1` (giữ tệp đã có lại dòng `tep`); còn việc vận hành — bật ba timer lịch nền và công tắc trên máy chủ thật (#931) |
+| 29/11/2026 | Cửa máy chủ: thêm 4 tuyến bản Rust — hồ sơ quét, file .dgn, tải tệp cây tệp, ảnh kế hoạch đổi tên; còn 17 tuyến máy thợ ở Python (#899) |
+| 29/11/2026 | Cửa máy chủ: thêm bản Rust cho đưa file TDP lên cây tệp (PUT …/tep-excel, trang Chạy bước Excel) (#917) |
+| 29/11/2026 | Cửa máy chủ: thêm 5 tuyến bản Rust xếp việc máy thợ (đẩy dữ liệu, Chỉ tạo lại bảng rà soát, đọc bản đồ, đọc mã / đổi tên) (#905) |
+| 01/12/2026 | UX-5 bước 4: tách `ra_soat_ocr.vue` 1.277 → 992 dòng (ảnh, đang làm, lịch sử thành composable; hàng nút bảng, hộp xóa dòng thành component) — hành vi giữ nguyên (#940) |
+| 29/11/2026 | Cửa máy chủ: thêm 3 tuyến bản Rust của Bước 1 (ngữ cảnh trang Chạy bước Excel, kiểm lựa chọn, xếp việc) (#910) |
+| 29/11/2026 | Cửa máy chủ: thêm bản Rust cho tình trạng Bước 4 của đơn vị (GET …/ocr/tinh-trang — ô số và câu như trang Chạy bước OCR) (#914) |
+| 29/11/2026 | Cửa máy chủ: thêm bản Rust cho xếp việc Bước 4 (POST …/ocr, chia lô cho nhiều máy thợ); phần tính tình trạng đơn vị dùng chung giữa cau_hinh và cửa máy chủ (#916) |
 
 ---
 
