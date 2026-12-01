@@ -104,24 +104,44 @@ def test_banin_tho_cua_chet_404_la_loi_tam_thoi(nhi_phan, may_nhap, tmp_path):  
     assert 'không đẩy được kết quả lên máy chủ' in cau or 'ngừng giữa chừng' in cau, cau
 
 
-def _the_gia(goc_xoay, nen=(70, 72, 75), co=(1600, 1200)):
-    """Ảnh chụp giả một tấm thẻ (không phải ảnh thật): khung 85,6 : 54 sáng có khối chữ tối, xoay `goc_xoay` độ trên nền tối, JPEG q92."""
+def _the_gia(goc_xoay, nen=(70, 72, 75), co=(1600, 1200), qr=None, quay=0, mrz=True):
+    """Ảnh chụp giả một tấm thẻ (không phải ảnh thật): khung 85,6 : 54 sáng có khối chữ tối; `qr` 'sach' / 'hong' (mã QR giả ở góc trên
+    phải như mặt trước CCCD — 'hong': hai dải trắng chéo qua giữa mã, còn ba ô định vị mà không giải được); thẻ quay `quay` độ (0 / 90 /
+    180 / 270), nghiêng `goc_xoay` độ trên nền tối, JPEG q92."""
     import io
 
+    import segno
     from PIL import Image, ImageDraw, ImageFilter
     the = Image.new('RGB', (856, 540), (235, 228, 210))
     d = ImageDraw.Draw(the)
     d.rectangle([30, 40, 230, 290], fill=(160, 150, 140))
     for i in range(6):
-        d.rectangle([270, 60 + i * 55, 800, 80 + i * 55], fill=(40, 40, 60))
-    for i in range(3):
+        d.rectangle([270, 60 + i * 55, 600 if qr else 800, 80 + i * 55], fill=(40, 40, 60))
+    for i in range(3 if mrz else 0):                                                   # ba dòng tối ở đáy (như MRZ)
         d.rectangle([40, 400 + i * 40, 820, 420 + i * 40], fill=(30, 30, 30))
+    if qr:
+        b = io.BytesIO()
+        segno.make('001090012345|123456789|NGUYEN VAN GIA|01011990|Nam|THON A, XA B|01012021', error='l').save(b, kind='png', scale=4, border=2)
+        ma = Image.open(io.BytesIO(b.getvalue())).convert('RGB').resize((200, 200), Image.NEAREST)
+        if qr == 'hong':
+            ImageDraw.Draw(ma).rectangle([0, 66, 199, 134], fill=(255, 255, 255))          # chừa ba ô định vị ở góc
+            ImageDraw.Draw(ma).rectangle([66, 0, 134, 199], fill=(255, 255, 255))
+        the.paste(ma, (630, 40))
+    if quay:
+        the = the.rotate(quay, expand=True)
     the = the.rotate(goc_xoay, expand=True, fillcolor=nen, resample=Image.BICUBIC)
     anh = Image.new('RGB', co, nen)
     anh.paste(the, ((co[0] - the.width) // 2, (co[1] - the.height) // 2))
     b = io.BytesIO()
     anh.filter(ImageFilter.GaussianBlur(1)).save(b, 'JPEG', quality=92)
     return b.getvalue()
+
+
+# (nghiêng, mã QR, quay, có ba dòng MRZ): ba thẻ không mã QR, mã rõ / hỏng ở các chiều; ba thẻ cuối mã hỏng và không MRZ — anh::xoay_the
+# của Rust không quyết được, máy thợ xét theo vị trí mã dò được mà không giải (anh::qr::vi_tri) như _vi_tri_qr của Python
+CA_THE = [(0, None, 0, True), (7, None, 0, True), (-12, None, 0, True), (7, 'sach', 0, True), (0, 'sach', 180, True), (5, 'sach', 90, True),
+          (-4, 'sach', 270, True), (0, 'hong', 0, True), (6, 'hong', 180, True), (0, 'hong', 90, True), (0, 'hong', 0, False),
+          (5, 'hong', 180, False), (0, 'hong', 90, False)]
 
 
 def test_chay_song_song_do_the_gt_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_path, monkeypatch):  # noqa: F811
@@ -142,8 +162,8 @@ def test_chay_song_song_do_the_gt_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_p
         h = M.TnHoSo(dia_ban_id=c['db0'], ngay=date(2026, 12, 1), thon='Alpha', ma='GTSO', nguoi_dung_id=c['id_nv'])
         p.add(h)
         p.flush()
-        for i, x in enumerate((0, 7, -12)):
-            j = _the_gia(x)
+        for i, (x, qr, quay, mrz) in enumerate(CA_THE):
+            j = _the_gia(x, qr=qr, quay=quay, mrz=mrz)
             sha = hashlib.sha256(j).hexdigest()
             f = m.kho / sha[:2] / sha[2:4] / sha
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -165,10 +185,10 @@ def test_chay_song_song_do_the_gt_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_p
     with nha_may() as p:
         kq = anh_so.so(p)
         nk = p.execute(text("SELECT count(*) FROM nhat_ky WHERE hanh_dong = 'tu_do_gt'")).scalar()
-    assert nk == 3                                          # máy chủ dò ra cả ba thẻ
-    # góc cả ba ảnh trùng máy chủ (lệch ≤ 0,5 % cạnh); thẻ giả không có MRZ / mã QR thật: bản Python cho chiều 0, anh::xoay_the của Rust
-    # không quyết được (nhường — như kiểm chéo 23/11/2026 trên ảnh thẻ thật) → 'khong_chac', đếm riêng trong tuần chạy song song
-    assert kq['gt'] == {'dat': 0, 'lech': 0, 'khong_chac': 3, 'cho': 0, 'bia_doi': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
+    assert nk == len(CA_THE), nk                             # máy chủ dò ra mọi thẻ
+    # góc mọi ảnh trùng máy chủ (lệch ≤ 0,5 % cạnh); có mã QR (rõ hay hỏng) thì chiều thẻ trùng máy chủ; thẻ không có MRZ / mã QR: bản
+    # Python cho chiều 0, máy thợ không quyết được → 'khong_chac' (máy chủ giữ phần việc đó)
+    assert kq['gt'] == {'dat': len(CA_THE) - 3, 'lech': 0, 'khong_chac': 3, 'cho': 0, 'bia_doi': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
 
 
 def test_banin_tho_loai_anh_trang_hop_le_trong_tham_so(nhi_phan, tmp_path):
