@@ -287,7 +287,22 @@ pub async fn tep_tho(yc: &YeuCau<'_>) -> Kq<TraTep> {
     if ngoai {
         return Err(cam(CAU_TEP_KHONG_CUA_VIEC));
     }
-    let f = mo(&goc, sha)?;
+    // không có trong kho tệp: tệp của việc đọc phiếu đang làm thì lấy ở thư mục tạm `.viec_tam/` (crate::viec_tam — 02/12/2026)
+    let f = match mo(&goc, sha) {
+        Err(Loi::Nhuong(_))
+            if sqlx::query_scalar::<_, bool>(crate::viec_tam::SQL_CUA_VIEC)
+                .bind(sha)
+                .fetch_one(&mut *kn)
+                .await? =>
+        {
+            let p = crate::viec_tam::duong(&goc, sha).ok_or(LA)?;
+            if !std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_file()) {
+                return Err(Loi::Nhuong("tệp không có trên đĩa"));
+            }
+            File::open(&p).map_err(|_| LA)?
+        }
+        r => r?,
+    };
     let tl = file_response(f, "application/octet-stream", None)?;
     xong(kn).await?;
     Ok(tl)

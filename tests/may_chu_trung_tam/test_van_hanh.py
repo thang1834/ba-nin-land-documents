@@ -38,6 +38,13 @@ def test_tep_thieu_theo_sha_va_bo_tep_drive_lech_noi_dung(tmp_path):
     (tmp_path / 'aa' / 'aa' / f'{a}.tam123').write_bytes(b'dang chep')     # tên tạm của kho tệp — không tính
     tren_dia = vh.tep_kho(tmp_path)
     assert set(tren_dia) == {a, b, c}
+    # thư mục chấm (dấu .drive, ảnh tạm của việc máy thợ .viec_tam — 02/12/2026) không phải tệp kho: sao lưu / bản sao bỏ qua
+    d = 'd' * 64
+    for cham in ('.viec_tam', '.drive'):
+        p = tmp_path / cham / d[:2] / d[2:4] / d
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b'anh phieu')
+    assert set(vh.tep_kho(tmp_path)) == {a, b, c}
     drive = [{'name': a, 'sha256Checksum': a}, {'name': b, 'sha256Checksum': 'f' * 64}, {'name': 'khac'}]
     assert vh.tep_thieu(tren_dia, drive) == [b, c]     # b trên Drive lệch nội dung → tải lại
 
