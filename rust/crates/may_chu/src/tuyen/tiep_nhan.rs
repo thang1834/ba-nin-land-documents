@@ -770,7 +770,7 @@ pub async fn nguon_gt(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
 }
 
 /// routers/tiep_nhan._json cho tuyến ghi (tuyen_ghi/tiep_nhan.rs), trong giao dịch của tuyến: một hồ sơ như trang hiện; `kiem`: kèm kiểm lô
-/// khi hồ sơ chưa chuyển. Các hồ sơ cùng ngày đọc KHÔNG ORDER BY như câu của bản Python (thứ tự quyết định hồ sơ trùng mã nào được nêu).
+/// khi hồ sơ chưa chuyển. Các hồ sơ cùng ngày theo id ([`ho_so_ngay`], như bản Python — thứ tự quyết định hồ sơ trùng mã nào được nêu).
 pub(crate) async fn json_mot(kn: &mut PgConnection, ai: &Ai, id: i64, kiem: bool) -> Kq<Box<RawValue>> {
     let hang = sqlx::query(chon!("h.id = $1")).bind(id).fetch_all(&mut *kn).await?;
     let Some(h) = kem_trang(kn, &hang).await?.pop() else {
@@ -778,12 +778,7 @@ pub(crate) async fn json_mot(kn: &mut PgConnection, ai: &Ai, id: i64, kiem: bool
     };
     let kiem = kiem && h.chua_chuyen();
     let cac = if kiem {
-        let hang = sqlx::query(chon!("h.dia_ban_id = $1 AND h.ngay = $2::text::date"))
-            .bind(h.dia_ban_id)
-            .bind(&h.ngay)
-            .fetch_all(&mut *kn)
-            .await?;
-        kiem_ngay(&kem_trang(kn, &hang).await?)?
+        kiem_ngay(&ho_so_ngay(kn, h.dia_ban_id, &h.ngay).await?)?
     } else {
         Kiem::new()
     };

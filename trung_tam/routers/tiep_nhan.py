@@ -178,7 +178,10 @@ def _json(phien, h, ai=None, kiem=True):
     trang = TN.cac_trang(phien, [h.id])[h.id]
     k = None
     if kiem and TN.chua_chuyen(h):
-        cung = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == h.dia_ban_id, M.TnHoSo.ngay == h.ngay)).scalars().all()
+        # theo id như danh sách trong ngày (TN.ho_so_ngay) và bản Rust: hồ sơ trùng mã được nêu là hồ sơ id nhỏ nhất, không theo vị trí
+        # dòng trong bảng (01/12/2026 — trước đó không ORDER BY, hai bản nêu hai hồ sơ khác nhau sau khi bảng bị ghi xóa nhiều)
+        cung = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == h.dia_ban_id, M.TnHoSo.ngay == h.ngay)
+                             .order_by(M.TnHoSo.id)).scalars().all()
         k = TN.kiem_ngay(cung, TN.cac_trang(phien, [x.id for x in cung])).get(h.id, [])
     return _ra(h, trang, ai, k, _ten_nguoi(phien, [h]) if ai is not None else None)
 
