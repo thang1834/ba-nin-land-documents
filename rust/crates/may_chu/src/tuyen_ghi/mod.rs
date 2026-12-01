@@ -283,6 +283,8 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/ocr-xong", tho_ocr_xong::ocr_xong, than TRAN_DAY_LEN, tho),
     // máy thợ báo xong việc ảnh một trang Tiếp nhận — CHỈ bản Rust, bản Python không có (tuyen_ghi/tho_anh.rs; GĐ A đẩy ảnh sang máy thợ)
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/anh-xong", tho_anh::anh_xong, than TRAN_THAN, tho, chi_rust),
+    // máy thợ gửi kết quả việc ảnh chạy song song (GĐ B) — chỉ ghi vào việc, không đổi hồ sơ; CHỈ bản Rust (tuyen_ghi/tho_anh.rs)
+    tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/anh-so", tho_anh::anh_so, than TRAN_THAN, tho, chi_rust),
     // máy thợ đọc bản đồ báo xong: file kết quả vào cây tệp, tờ vào bảng bản đồ (tuyen_ghi/tho_tep_xong.rs; việc Bước 1 nhường Python)
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/tep-xong", tho_tep_xong::tep_xong, than TRAN_DAY_LEN, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),

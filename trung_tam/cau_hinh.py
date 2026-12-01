@@ -148,6 +148,13 @@ BANG = (
          'làm việc `banin-tho` làm — tiến trình API chết giữa chừng không mất), báo máy tính tripod ghi cùng giao dịch nhận ảnh (KT-5 phần 2, '
          '[quan-tri-may-chu.md](quan-tri-may-chu.md) mục 8). Không đặt thì chạy nền trong tiến trình API như trước',
          doc_tai='trung_tam/viec.py'),
+    Bien('TRUNG_TAM_ANH_SO', 'chuoi', 'Chạy song song việc ảnh trên máy thợ (GĐ B của *Đẩy xử lý ảnh / PDF / OCR sang máy thợ*, '
+         '[ke-hoach-rust.md](ke-hoach-rust.md) GĐ5 — 01/12/2026): `gt` (dò thẻ trang GT — cần cả `TRUNG_TAM_NEN_HANG_VIEC=1`), `bia` (đọc '
+         'mã bìa — máy thợ chưa làm được), `1` = mọi mục, nhiều mục cách dấu phẩy. Mỗi việc `do_gt` / `doc_bia` xếp thêm việc '
+         '`anh_trang` chế độ so cho máy thợ (`banin-tho --loai anh_trang`): máy chủ vẫn làm và ghi như cũ, máy thợ chỉ ghi kết quả vào '
+         'việc của nó (`POST /tho/viec/{id}/anh-so`); so bằng `python -m trung_tam.anh_so` (mục 10, đoạn *Tuyến chỉ có bản Rust*). Không '
+         'đặt thì như trước',
+         doc_tai='trung_tam/tiep_nhan.py'),
     Bien('TRUNG_TAM_PHIEN', 'chuoi', 'Chuỗi phiên đăng nhập cho lệnh `day_len` và `tho dang-ky` chạy ở **máy quản trị** (mục 5i) khi không '
          'dùng phiên của app Bá Nin — không phải biến của máy chủ', bi_mat=True, doc_tai='trung_tam/day_len.py'),
     Bien('TRUNG_TAM_KHOA_THO', 'chuoi', 'Khóa thợ của **máy thợ** (mục 5n) khi không lấy từ Windows Credential Manager — không phải biến '

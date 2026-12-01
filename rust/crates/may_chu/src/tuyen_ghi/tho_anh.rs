@@ -20,7 +20,7 @@ use hyper::StatusCode;
 use serde::Serialize;
 use sqlx::Row;
 
-use super::nhap::{kho_co, kho_co_byte, loi_thieu, sai, tep_id};
+use super::nhap::{dict_tuy, jsonb, kho_co, kho_co_byte, loi_thieu, sai, tep_id};
 use super::than::{Chu, Than, mau};
 use super::tiep_nhan::{la_xong, sua_va_phat};
 use super::viec::{Giu, dang_giu, phat_viec};
@@ -159,10 +159,11 @@ pub async fn anh_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     if v.loai != LOAI_ANH_TRANG {
         return Err(sai("Việc này không báo xong bằng kết quả ảnh trang.", "viec"));
     }
-    let ts_trang = match v.tham_so.as_deref().map(|x| bj::doc(x.get().as_bytes())).transpose()? {
-        Some(J::Tu(ts)) => ts.iter().find(|(k, _)| &**k == "trang_id").map(|(_, x)| x.clone()),
-        _ => None,
-    };
+    let ts = tham_so(&v.tham_so)?;
+    if la_so(&ts) {
+        return Err(sai("Việc chạy song song báo xong bằng anh-so, không ghi vào trang.", "viec"));
+    }
+    let ts_trang = ts.iter().find(|(k, _)| &**k == "trang_id").map(|(_, x)| x.clone());
     if ts_trang != Some(J::So(trang_id)) {
         return Err(sai("Trang gửi lên không phải trang của việc này.", "trang_id"));
     }
@@ -270,6 +271,61 @@ pub async fn anh_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         anh_hien_sha: anh_hien.as_deref(),
     };
     let kq = serde_json::to_string(&kq).map_err(|_| Loi::Nhuong("kết quả không ghi ra JSON được"))?;
+    sqlx::query(concat!(
+        "UPDATE viec SET trang_thai = 'xong', tien_do = 100, xong_luc = now(), han_thue = NULL, ket_qua = $2::jsonb, ",
+        "nhat_ky_truc_tiep = CASE WHEN nhat_ky_truc_tiep IS NULL THEN NULL ELSE 'null'::jsonb END",
+        " WHERE id = $1"
+    ))
+    .bind(id)
+    .bind(kq)
+    .execute(&mut *g.kn)
+    .await?;
+    let v = phat_viec(g, id, "sua").await?;
+    g.tra_lap(&lap, StatusCode::OK, &v).await
+}
+
+/// `tham_so` của việc → các cặp khóa / giá trị (không phải dict → rỗng).
+fn tham_so(raw: &Option<Box<serde_json::value::RawValue>>) -> Kq<Vec<(Box<str>, J)>> {
+    Ok(match raw.as_deref().map(|x| bj::doc(x.get().as_bytes())).transpose()? {
+        Some(J::Tu(ts)) => ts,
+        _ => Vec::new(),
+    })
+}
+
+/// Việc chạy song song (tiep_nhan.hen_so — GĐ B): `tham_so.so` = true.
+fn la_so(ts: &[(Box<str>, J)]) -> bool {
+    ts.iter().any(|(k, x)| &**k == "so" && *x == J::Dung(true))
+}
+
+/// POST /api/v1/tho/viec/{id}/anh-so {lan_nhan, ket_qua} — tuyến CHỈ có bản Rust (GĐ B, chạy song song một tuần): máy thợ đang giữ việc
+/// `anh_trang` chế độ so (`tham_so.so`) gửi kết quả xử lý ảnh của nó (`muc` 'gt': {goc, xoay}; 'bia': {ma, ung_vien, can_kiem, ly_do}) —
+/// KHÔNG đổi trang / hồ sơ: việc xong với `ket_qua` = {muc, may_tho: ket_qua}; `python -m trung_tam.anh_so` so với kết quả máy chủ.
+pub async fn anh_so(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+    g.ai.chi_admin()?;
+    let id = g.id()?;
+    let mut lap = g.doc_khoa_lap()?;
+    let mut t = g.than()?;
+    let lan_nhan = t.so("lan_nhan", LO.0, LO.1);
+    let lan_nhan = t.bat_buoc("lan_nhan", lan_nhan);
+    let ket_qua = dict_tuy(&t, "ket_qua")?;
+    if ket_qua.is_none() {
+        t.sai("ket_qua");
+    }
+    t.xong()?;
+    let ket_qua = ket_qua.unwrap_or(J::Rong);
+    if let Some(cu) = g.lap_lai(&mut lap).await? {
+        return Ok(cu);
+    }
+    let v = match dang_giu(g, id, lan_nhan).await? {
+        Giu::Co(v) => v,
+        Giu::Mat(tl) => return Ok(tl),
+    };
+    let ts = tham_so(&v.tham_so)?;
+    if v.loai != LOAI_ANH_TRANG || !la_so(&ts) {
+        return Err(sai("Việc này không phải việc chạy song song.", "viec"));
+    }
+    let muc = ts.iter().find(|(k, _)| &**k == "muc").map_or(J::Rong, |(_, x)| x.clone());
+    let kq = jsonb(&J::Tu(vec![("muc".into(), muc), ("may_tho".into(), ket_qua)]))?;
     sqlx::query(concat!(
         "UPDATE viec SET trang_thai = 'xong', tien_do = 100, xong_luc = now(), han_thue = NULL, ket_qua = $2::jsonb, ",
         "nhat_ky_truc_tiep = CASE WHEN nhat_ky_truc_tiep IS NULL THEN NULL ELSE 'null'::jsonb END",
