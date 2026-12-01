@@ -1,7 +1,8 @@
 //! Lược đồ CSDL của máy chủ trung tâm bằng migration sqlx — phần nền của việc thay Alembic (`trung_tam/migrations`), chưa dùng trên
 //! máy chủ thật (cách cài / cập nhật vẫn `alembic upgrade head`; kế hoạch chuyển: rust/README.md mục *CSDL: migration sqlx*).
 //!
-//! - `migrations/0001_goc.sql`: lược đồ của Alembic head [`ALEMBIC_HEAD`] (`pg_dump --schema-only`, sinh một lần bằng `sinh_goc.py`).
+//! - `migrations/0001_goc.sql`: lược đồ của Alembic `c5e1a9d3f7b2` (`pg_dump --schema-only`, sinh một lần bằng `sinh_goc.py`);
+//!   `0002`–`0004` viết tay theo các revision sau đó (`784e302166f0`, `d2f6b8a4c1e9`, `2c4f374671d6`).
 //! - Thêm migration: file `migrations/<NNNN>_<mo_ta>.sql` (số liền sau, chữ thường không dấu) + một dòng ở [`CAC_MIGRATION`]; đã chạy
 //!   trên máy chủ thì không sửa file (sqlx kiểm checksum). Thời gian chạy song song với Alembic: mỗi revision Alembic mới có đúng một
 //!   migration sqlx cho cùng lược đồ, đổi [`ALEMBIC_HEAD`] — `tests/may_chu_trung_tam/test_sqlx_migrate.py` so hai bên.
@@ -13,10 +14,19 @@ use sqlx::SqlSafeStr;
 use sqlx::migrate::{Migration, MigrationType, Migrator};
 
 /// Revision Alembic có cùng lược đồ với toàn bộ [`CAC_MIGRATION`].
-pub const ALEMBIC_HEAD: &str = "c5e1a9d3f7b2";
+pub const ALEMBIC_HEAD: &str = "2c4f374671d6";
 
 /// (số, mô tả, SQL) theo thứ tự chạy; số = tiền tố tên file.
-pub const CAC_MIGRATION: &[(i64, &str, &str)] = &[(1, "goc", include_str!("../migrations/0001_goc.sql"))];
+pub const CAC_MIGRATION: &[(i64, &str, &str)] = &[
+    (1, "goc", include_str!("../migrations/0001_goc.sql")),
+    (2, "khoa_tho_theo_viec", include_str!("../migrations/0002_khoa_tho_theo_viec.sql")),
+    (
+        3,
+        "tn_lich_su_bo_cot_nhieu",
+        include_str!("../migrations/0003_tn_lich_su_bo_cot_nhieu.sql"),
+    ),
+    (4, "han_luu_nhat_ky", include_str!("../migrations/0004_han_luu_nhat_ky.sql")),
+];
 
 /// Bộ migration (nhúng trong nhị phân, không đọc thư mục lúc chạy).
 pub fn migrator() -> Migrator {
