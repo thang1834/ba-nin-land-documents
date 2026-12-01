@@ -450,8 +450,8 @@ def don_anh(id_: int, vao: DonAnhVao, request: Request, bg: BackgroundTasks, ai:
     if VIEC.nen_qua_hang():                            # TRUNG_TAM_NEN_HANG_VIEC=1: máy làm việc xóa tệp (TN.lam_xoa_anh)
         TN.hen_xoa_anh(phien, id_, xoa)
     else:
-        for sha in xoa:
-            bg.add_task(TN.xoa_tep_anh, kho, sha)
+        for sha in xoa:                                # dưới khóa theo sha256: ảnh cùng nội dung vừa gửi lại thì giữ (TN.xoa_tep_neu_bo)
+            bg.add_task(TN.xoa_tep_neu_bo, request.app.state.nha_may_phien, kho, sha)
     return dong_bo.tra_loi(phien, lap, 200, tom)
 
 

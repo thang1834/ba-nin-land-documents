@@ -24,10 +24,10 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from trung_tam import cap_dia_ban, dong_bo, lich_su, nhat_ky, viec
+from trung_tam import cap_dia_ban, dong_bo, khoa_chung, lich_su, nhat_ky, viec
 from trung_tam import mo_hinh as M
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DA_CO, DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
@@ -241,6 +241,16 @@ def tao(phien, ai, dia_ban_id, thon):
     return h
 
 
+def khoa_tep(phien, sha256):
+    """Khóa giao dịch theo nội dung một tệp kho (pg_advisory_xact_lock, số khoa_chung.so('tep', sha256) — tính được bằng ngôn ngữ khác):
+    bên GHI ảnh (nhan_trang) lấy trước khi ghi tệp lên đĩa và giữ tới khi dòng `tep` commit; bên XÓA ảnh đã dọn (xoa_tep_neu_bo) lấy
+    trước khi xét dòng `tep` và giữ tới khi xóa xong tệp. Hai bên loại trừ nhau: ảnh cùng nội dung gửi lại đúng lúc dọn không bị xóa mất.
+    Phạm vi: chỉ đường gửi ảnh Tiếp nhận (nhan_trang) giữ khóa. Đường khác thêm dòng `tep` (đơn mở / ký chờ, chữ ký đơn, nhập đơn, nhập
+    tệp, hồ sơ quét, tệp địa bàn, báo cáo ngày — Python lẫn Rust) không giữ: tệp bị xóa ở đây là ảnh trang đã mã hóa lại (chuan_hoa_anh),
+    trùng từng byte với tệp đường khác gần như không xảy ra."""
+    phien.execute(text('SELECT pg_advisory_xact_lock(:k)'), {'k': khoa_chung.so('tep', sha256)})
+
+
 def tep_id(phien, sha256, co):
     """id dòng `tep` của nội dung này (thêm nếu chưa có; hai yêu cầu cùng lúc không trùng)."""
     phien.execute(pg_insert(M.Tep).values(sha256=sha256, co=co).on_conflict_do_nothing(index_elements=['sha256']))
@@ -332,6 +342,7 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
     canh_bao = anh.cham_anh(jpeg, loai, rong, cao)
     goc = _goc_tu_do(jpeg, loai) if loai == 'GCN' else None      # GT: dò thẻ / làm rõ / xoay chạy nền sau khi trả lời (xu_ly_gt_nen)
     sha = hashlib.sha256(jpeg).hexdigest()
+    khoa_tep(phien, sha)                               # giữ tới commit: việc xóa ảnh đã dọn cùng nội dung chờ (xoa_tep_neu_bo)
     kho.nhan(sha, [jpeg])
     tid = tep_id(phien, sha, len(jpeg))
     cu = phien.get(M.TnTrang, thay) if thay else None
@@ -738,6 +749,18 @@ def xoa_tep_anh(kho, sha):
     xoa_lam_ro(kho, sha)
 
 
+def xoa_tep_neu_bo(nha_may, kho, sha):
+    """Xóa ảnh `sha` đã dọn khỏi đĩa (xoa_tep_anh) nếu KHÔNG còn dòng `tep` nào của nó → True đã xóa | False giữ. Một giao dịch riêng
+    giữ khoa_tep từ lúc xét tới lúc xóa xong: ảnh cùng nội dung đang được gửi lại (nhan_trang giữ khóa tới commit) thì chờ nó xong rồi
+    mới xét — thấy dòng `tep` thì giữ tệp; ngược lại lượt gửi chờ xóa xong rồi ghi lại tệp."""
+    with nha_may() as p, p.begin():
+        khoa_tep(p, sha)
+        if p.execute(select(M.Tep.id).where(M.Tep.sha256 == sha)).first() is not None:
+            return False
+        xoa_tep_anh(kho, sha)
+    return True
+
+
 def hen_xoa_anh(phien, dia_ban_id, cac_sha):
     """Dọn ảnh cũ vừa xóa dòng `tep` của `cac_sha` (viec.nen_qua_hang bật): xếp việc LOAI_VIEC_XOA_ANH trong giao dịch của yêu cầu — máy
     làm việc xóa tệp khỏi đĩa (lam_xoa_anh) thay BackgroundTasks của tiến trình API (chết giữa chừng là còn tệp thừa)."""
@@ -747,24 +770,21 @@ def hen_xoa_anh(phien, dia_ban_id, cac_sha):
 
 def lam_xoa_anh(nha_may, kho, viec_id, lan_nhan):
     """Làm việc LOAI_VIEC_XOA_ANH: xóa từng tệp khỏi đĩa, TRỪ tệp đã có lại dòng `tep` (ảnh cùng nội dung được gửi lại sau lúc dọn — việc
-    chạy chậm hơn BackgroundTasks cũ nên phải xét; xét lại NGAY trước khi xóa từng tệp, không một lần cho cả việc), rồi XÓA việc khỏi
-    bảng. Một tệp xóa hỏng (PermissionError…) không chặn tệp sau; còn tệp hỏng thì báo lỗi, còn lượt thì về hàng (tệp đã xóa thì lần sau
-    bỏ qua), hết lượt thì `loi` (docs/loi-thuong-gap.md: tệp mồ côi). Còn một khe nhỏ giữa lần xét và lần xóa — khóa theo sha256 ở cả hai
-    phía để làm sau. → 'xong' | 'loi'."""
+    chạy chậm hơn BackgroundTasks cũ nên phải xét; xét từng tệp dưới khóa theo sha256 — xoa_tep_neu_bo), rồi XÓA việc khỏi bảng. Một
+    tệp xóa hỏng (PermissionError…) không chặn tệp sau; còn tệp hỏng thì báo lỗi, còn lượt thì về hàng (tệp đã xóa thì lần sau bỏ qua),
+    hết lượt thì `loi` (docs/loi-thuong-gap.md: tệp mồ côi). → 'xong' | 'loi'."""
     log = logging.getLogger(__name__)
     hong = 0
     try:
         with nha_may() as p:
             v = p.get(M.Viec, viec_id)
             cac = [s for s in ((v.tham_so or {}).get('sha256') or []) if isinstance(s, str)] if v is not None else []
-            for sha in cac:
-                if p.execute(select(M.Tep.id).where(M.Tep.sha256 == sha)).first() is not None:
-                    continue
-                try:
-                    xoa_tep_anh(kho, sha)
-                except (OSError, ValueError):
-                    log.warning('không xóa được ảnh đã dọn %s…, việc %s', sha[:12], viec_id, exc_info=True)
-                    hong += 1
+        for sha in cac:
+            try:
+                xoa_tep_neu_bo(nha_may, kho, sha)
+            except (OSError, ValueError):
+                log.warning('không xóa được ảnh đã dọn %s…, việc %s', sha[:12], viec_id, exc_info=True)
+                hong += 1
     except Exception:                                  # noqa: BLE001 — lỗi không lường (CSDL…): việc không được treo ở "đang làm"
         log.exception('lỗi khi xóa ảnh đã dọn, việc %s', viec_id)
         hong = -1

@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **244 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **246 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
 
 ## 1. Cần người dùng
 
@@ -41,7 +41,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 Đã xong tới 29/11/2026: mọi PR của bàn giao 25/11/2026 (#741 #742 #743 #745 #747 #748 #749 #750 #751 #753 #754 #756); SQL ghép tên bảng của `van_hanh`; `banin buoc-4` OCR; `banin doi-ten-gcn` (#847); `xuat-ban-do` bằng Rust (bật bằng biến); máy thợ tự cập nhật nhị phân Rust + tuyến tải bản cho khóa thợ; gói cài một tệp `banin-cai`; tuyến Google Sheet / chia sẻ, đồng bộ Sheet nền, sao lưu Drive bằng Rust; cửa bật `so *` trên máy chủ thật.
 
 - [x] `PUT dia-ban/{id}/da-lam` (ô Tổng hợp thửa đã xử lý — file phải qua LibreOffice thì Python).
-- [ ] Nhập đơn còn lại: `GET don/in`, nhóm `nhap-don` (ảnh, pdf, dựng đơn, lưu hồ sơ, mở đơn đã lưu, Word / PDF / đọc phiếu kê thửa — sinh PDF / xử lý ảnh không trùng byte, ở lại Python). Xong: Word đơn đã lưu, phiên đơn (hỏi / mở khi không còn ảnh phải xử lý), HTML phiếu kê thửa.
+- [ ] Nhập đơn còn lại: `GET don/in`, nhóm `nhap-don` (ảnh, pdf, dựng đơn, lưu hồ sơ, mở đơn đã lưu, Word / PDF / đọc phiếu kê thửa — sinh PDF / xử lý ảnh không trùng byte, ở lại Python). Xong: Word đơn đã lưu, phiên đơn (hỏi / mở khi không còn ảnh phải xử lý), HTML phiếu kê thửa, mở đơn đã lưu (trừ đơn điện thoại gửi / chỉ có GT.pdf), dựng đơn lượt `chi_kiem`. Ở lại Python: In cả ngày, PDF đơn / phiếu, dựng đơn ra PDF, nạp ảnh, lưu hồ sơ, Word / đọc phiếu.
 - [x] Hai tuyến `nhap` còn lại: `PUT nhap/dia-ban`, `PUT nhap/dia-ban/{id}/don`.
 - [ ] 5 tuyến máy thợ còn ở `trung_tam/routers/tho.py` (Bước 0, ZIP hồ sơ quét, gói việc, báo xong OCR / tệp); đã chuyển 29/11/2026: `PUT …/ho-so-quet`, `PUT …/ban-do/dgn`, `GET …/tep/tai`, `GET /viec/{id}/anh/{sha256}`, `PUT …/tep-excel`, xếp việc `day-len`, `ocr/tao-lai`, `ban-do/doc`, `doi-ten/doc`, `doi-ten/doi`, Bước 1 `buoc-1/ngu-canh`, `buoc-1/kiem`, `buoc-1`, Bước 4 `ocr/tinh-trang`, `ocr`, kế hoạch đổi tên `doi-ten/ke-hoach`.
 - [x] Đăng nhập Google và mã ghép bằng Rust (29/11/2026, `tuyen_ghi/dang_nhap_vao.rs`; giới hạn tần suất chung bảng `gioi_han_dang_nhap` với Python — #856).
