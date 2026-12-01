@@ -31,7 +31,8 @@ POST /api/v1/dia-ban/{id}/ocr/tao-lai          quyền sửa — {phien} → 201
                                                máy thợ, không OCR — bảng mới ra_soat_moi_<giờ>.xlsx); phiên chưa có hồ sơ đã OCR → 422;
                                                phiên đang có việc OCR → 409 da_co
 GET  /api/v1/tho/viec/{id}/goi?lan_nhan=       máy đang giữ việc — ZIP vùng tạm (cây data/ + _tho.json)
-GET  /api/v1/tho/tep/{sha256}                  quản trị viên / máy thợ — tải một tệp của kho tệp
+GET  /api/v1/tho/tep/{sha256}                  quản trị viên / máy thợ — tải một tệp của kho tệp; khóa máy thợ chỉ tải được tệp trong
+                                               gói của việc nó đang giữ (đang làm, chưa hết hạn thuê — viec_tep), khác → 403
 POST /api/v1/tho/viec/{id}/ocr-xong            máy đang giữ việc — {lan_nhan, manifest?, tong_ket?, thay_bang?, bang?, nguon?, ket_qua?}:
                                                áp bảng rà soát + thư mục nguồn và báo xong trong một giao dịch (Idempotency-Key)
 POST /api/v1/tho/viec/{id}/tep-xong            máy đang giữ việc chạy script — {lan_nhan, tep: [{duong, sha256, truoc?}], ket_qua?}: ghi
@@ -109,7 +110,7 @@ from trung_tam import viec as V
 from trung_tam.csdl import PHIEN, nha
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
 from trung_tam.xac_thuc import ADMIN, DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
@@ -468,7 +469,7 @@ def goi_vung_tam(id_: int, lan_nhan: int, request: Request, ai: NguoiHienTai = A
     v = phien.get(M.Viec, id_)
     with tempfile.TemporaryDirectory(prefix='banin_goi_') as tam:
         goc = Path(tam) / 'goc'
-        (MT.dung_goi_ocr if v.loai == MT.LOAI_OCR else MT.dung_goi_buoc)(phien, v, goc)
+        tho = (MT.dung_goi_ocr if v.loai == MT.LOAI_OCR else MT.dung_goi_buoc)(phien, v, goc)
         if v.loai == MT.LOAI_OCR and isinstance((v.tham_so or {}).get('nhom'), list) and request.app.state.kho_tep is not None:
             MT.ghi_goc_lo(phien, request.app.state.kho_tep, v)        # bản manifest / tong_ket lúc dựng — gộp ba chiều khi lô báo xong
             phien.commit()
@@ -478,13 +479,17 @@ def goi_vung_tam(id_: int, lan_nhan: int, request: Request, ai: NguoiHienTai = A
                 if f.is_file():
                     z.write(f, f.relative_to(goc).as_posix())
     phien.rollback()
+    MT.ghi_tep_goi(phien, id_, [t['sha256'] for t in tho['tep']])     # khóa máy thợ chỉ tải được đúng các tệp này (GET /tho/tep/{sha256})
+    phien.commit()
     return FileResponse(fd.name, media_type='application/zip', filename=f'viec_{id_}.zip',
                         background=BackgroundTask(Path(fd.name).unlink, missing_ok=True))
 
 
 @router.get('/tho/tep/{sha256}')
-def tai_tep(sha256: str, request: Request, ai: NguoiHienTai = ADMIN):
+def tai_tep(sha256: str, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     kho = _kho(request)
+    if ai.thiet_bi.loai == 'tho' and not MT.tep_cua_viec_dang_giu(phien, ai.thiet_bi.id, sha256):
+        raise LoiApi(403, KHONG_DU_QUYEN, MT.CAU_TEP_KHONG_CUA_VIEC)       # không nói tệp có trong kho hay không
     try:
         duong = kho.mo(sha256)
     except ValueError:
