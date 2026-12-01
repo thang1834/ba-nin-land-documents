@@ -96,6 +96,59 @@ def test_tao_gui_trang_op_chong_trung_va_thay_cho(may_khach, nv, dia_ban):
     assert im.size[0] < im.size[1]                                          # 1600×1200 xoay 90° → đứng
 
 
+def test_so_nhan_bang_ban_rust_sau_khi_tra_loi(may_khach, nv, dia_ban, phien, monkeypatch):
+    """TRUNG_TAM_ANH_SO có `nhan` (GĐ C hướng A): mỗi trang mới ghi một việc so đã xong — số đo + nhãn bản Python (ảnh đã lưu) và bản
+    Rust (byte gốc gửi lên; ở đây module giả). Không bật / gửi lại cùng op → không ghi; bản Rust không giải được → rust None; module
+    lỗi lạ hay thiếu hàm → không ghi, trang vẫn nhận."""
+    import sys
+    import types
+
+    from trung_tam import tiep_nhan as TN
+
+    gui = []
+    anh_hong, anh_loi = _jpeg(co=(800, 600)), _jpeg(co=(640, 480))        # khác byte hẳn với ảnh thường
+
+    class KhongChac(Exception):
+        pass
+
+    def do(du_lieu):
+        gui.append(du_lieu)
+        if du_lieu == anh_hong:
+            raise KhongChac('x')
+        if du_lieu == anh_loi:
+            raise RuntimeError('x')
+        return 35.0, 30.0, 1600, 1200
+
+    gia = types.SimpleNamespace(anh_do_anh_tep=do, KhongChac=KhongChac)
+    monkeypatch.setitem(sys.modules, 'banin_loi', gia)
+    viec_so = lambda: phien.execute(select(M.Viec).where(M.Viec.loai == 'anh_trang').order_by(M.Viec.id)).scalars().all()  # noqa: E731
+    hs = _tao(may_khach, nv, dia_ban.id)
+    monkeypatch.delenv(TN.BIEN_ANH_SO, raising=False)
+    assert _trang(may_khach, nv, hs['id'], op='op-nhan-0000').status_code == 200
+    monkeypatch.setenv(TN.BIEN_ANH_SO, '1')                                   # `1` = chỉ gt: không so nhãn
+    assert _trang(may_khach, nv, hs['id'], op='op-nhan-0001').status_code == 200
+    assert viec_so() == [] and gui == []
+    monkeypatch.setenv(TN.BIEN_ANH_SO, 'gt,nhan')
+    anh = _jpeg((200, 200, 200))
+    t = _trang(may_khach, nv, hs['id'], op='op-nhan-0002', anh=anh).json()['trang']
+    assert _trang(may_khach, nv, hs['id'], op='op-nhan-0002', anh=anh).json()['da_co']        # gửi lại: không so lần nữa
+    phien.expire_all()
+    (v,) = viec_so()
+    assert gui == [anh] and v.trang_thai == 'xong' and v.xong_luc is not None
+    assert v.tham_so == {'so': True, 'muc': 'nhan', 'ho_so_id': hs['id'], 'trang_id': t['id'], 'loai_trang': 'GCN'}
+    py, rs = v.ket_qua['may_chu'], v.ket_qua['rust']
+    assert v.ket_qua['muc'] == 'nhan' and set(py) == {'net', 'sang', 'rong', 'cao', 'nhan'} and py['nhan'] == t['canh_bao'] == ['ít điểm ảnh, đưa máy lại gần', 'ảnh mờ']
+    assert rs == {'net': 35.0, 'sang': 30.0, 'rong': 1600, 'cao': 1200, 'nhan': ['ít điểm ảnh, đưa máy lại gần', 'ảnh mờ', 'ảnh tối']}
+    assert _trang(may_khach, nv, hs['id'], op='op-nhan-0003', anh=anh_hong).status_code == 200
+    assert _trang(may_khach, nv, hs['id'], op='op-nhan-0004', anh=anh_loi).status_code == 200
+    phien.expire_all()
+    assert [x.ket_qua['rust'] for x in viec_so()][1:] == [None]               # KhongChac → rust None; lỗi lạ → không ghi
+    monkeypatch.setitem(sys.modules, 'banin_loi', types.SimpleNamespace())    # module cũ chưa có hàm
+    assert _trang(may_khach, nv, hs['id'], op='op-nhan-0005').status_code == 200
+    phien.expire_all()
+    assert len(viec_so()) == 2
+
+
 def test_anh_sai_va_thon_la(may_khach, nv, dia_ban, phien):
     r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan', headers=nv, json={'thon': 'Thôn Lạ'})
     assert r.status_code == 422 and r.json()['truong'] == 'thon'

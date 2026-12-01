@@ -20,7 +20,8 @@ from .test_cua_rust_ghi import GIO, _anh, _so_anh, _so_tra_loi, sessionmaker_
 from .test_cua_rust_ghi_nhap import S, _gieo_nhap, may_nhap  # noqa: F401 — fixture máy chủ Python + cửa `rust ghi *`
 
 NHAN, XONG = '/api/v1/viec/nhan', '/api/v1/tho/viec/{v}/anh-xong'
-TUYEN = {('POST', '/api/v1/tho/viec/{id}/anh-xong')}
+TUYEN = {('POST', '/api/v1/tho/viec/{id}/anh-xong'), ('POST', '/api/v1/tho/viec/{id}/anh-so')}
+SO = '/api/v1/tho/viec/{v}/anh-so'
 
 
 def _gieo(m, trang_thai='dang_chup', goc=None, xoay=0):
@@ -213,3 +214,53 @@ def test_anh_xong_chi_rust_python_khong_co_cua_khong_cong_tac_van_chay(may_nhap,
         # JSON hỏng (tuyến thường nhường Python) → 503 của cửa, không chuyển sang Python
         r = kh.post(XONG.format(v=c['v0']), headers={**c['h']['tho'], 'Content-Type': 'application/json'}, content=b'{"lan_nhan": ')
         assert (r.status_code, r.json()['ma']) == (503, 'chua_xu_ly_duoc'), r.text[:300]
+
+
+# ------------------------------------------------------------------------------------------------------------ anh-so (chạy song song, GĐ B)
+def _thanh_so(m, c):
+    with m.engine.begin() as kn:
+        kn.execute(text('''UPDATE viec SET tham_so = tham_so || '{"so": true, "muc": "gt"}'::jsonb WHERE id = :i'''), {'i': c['v0']})
+
+
+def test_anh_so_chi_ghi_vao_viec_khong_doi_ho_so(may_nhap):  # noqa: F811
+    m = may_nhap
+    c = _gieo(m)
+    _thanh_so(m, c)
+    lan = _nhan(m, c)
+    tr0, h0, _, _, sk0 = _doc(m, c)
+    dau = {**c['h']['tho'], 'Idempotency-Key': 'k-so'}
+    ket_qua = {'goc': [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]], 'xoay': 90}
+    r = m.rs.post(SO.format(v=c['v0']), headers=dau, json={'lan_nhan': lan, 'ket_qua': ket_qua})
+    assert (r.status_code, r.headers.get('x-banin-cua')) == (200, 'rust'), r.text[:300]
+    tr, h, (tt, kq), nk, sk = _doc(m, c)
+    assert (tr, h, sk, nk) == (tr0, h0, sk0, [])
+    assert (tt, kq) == ('xong', {'muc': 'gt', 'may_tho': ket_qua})
+    anh = _anh(m)
+    lai = m.rs.post(SO.format(v=c['v0']), headers=dau, json={'lan_nhan': lan, 'ket_qua': ket_qua})
+    assert lai.status_code == 200 and lai.headers.get('idempotent-replayed') == 'true' and lai.json() == r.json()
+    assert not (kq := _so_anh(anh, _anh(m))), kq[:20]
+    assert m.py.post(SO.format(v=c['v0']), headers=c['h']['tho'], json={'lan_nhan': lan, 'ket_qua': {}}).status_code == 404
+
+
+@pytest.mark.parametrize('ten, so, duong, than, truong', [
+    ('anh_xong_cho_viec_so', True, XONG, None, 'viec'),
+    ('anh_so_cho_viec_thuong', False, SO, {'ket_qua': {'ma': 'x'}}, 'viec'),
+    ('anh_so_thieu_ket_qua', True, SO, {}, 'ket_qua'),
+    ('anh_so_goc_thieu_diem', True, SO, {'ket_qua': {'goc': [[0, 0], [1, 0]], 'xoay': 0}}, 'ket_qua'),
+    ('anh_so_goc_ngoai_anh', True, SO, {'ket_qua': {'goc': [[0, 0], [1.2, 0], [1, 1], [0, 1]]}}, 'ket_qua'),
+    ('anh_so_xoay_sai', True, SO, {'ket_qua': {'xoay': 45}}, 'ket_qua'),
+    ('anh_so_khoa_la', True, SO, {'ket_qua': {'goc': None, 'them': 'x' * 1000}}, 'ket_qua'),
+    ('anh_so_khoa_cua_muc_khac', True, SO, {'ket_qua': {'ma': 'AB 123456'}}, 'ket_qua'),
+])
+def test_anh_so_va_anh_xong_dung_loai_viec(may_nhap, ten, so, duong, than, truong):  # noqa: F811
+    m = may_nhap
+    c = _gieo(m)
+    if so:
+        _thanh_so(m, c)
+    lan = _nhan(m, c)
+    anh = _anh(m)
+    r = m.rs.post(duong.format(v=c['v0']), headers=c['h']['tho'], json=_than(c, lan) if than is None else {'lan_nhan': lan, **than})
+    assert (r.status_code, r.headers.get('x-banin-cua')) == (422, 'rust'), r.text[:300]
+    t = r.json()['truong']
+    assert t == truong or t == [truong], r.text[:300]
+    assert not (kq := _so_anh(anh, _anh(m))), kq[:20]
