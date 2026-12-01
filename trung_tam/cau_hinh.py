@@ -143,7 +143,8 @@ BANG = (
          'kiem-tra` báo khi vượt ngưỡng và gửi bảng 10 tuyến chậm nhất mỗi tuần (PC-1, [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 4). '
          'Máy chủ thật: `/var/lib/banin/so_do.json` (chỗ kiem-tra đọc). Không đặt thì không ghi', vi_du='/var/lib/banin/so_do.json',
          doc_tai='trung_tam/quan_sat.py'),
-    Bien('TRUNG_TAM_NEN_HANG_VIEC', 'chuoi', '`1` = dò thẻ trang GT và đưa file Báo cáo ngày lên Google Sheet là việc trong hàng việc (máy '
+    Bien('TRUNG_TAM_NEN_HANG_VIEC', 'chuoi', '`1` = dò thẻ trang GT, đưa file Báo cáo ngày lên Google Sheet và xóa khỏi đĩa ảnh Dọn ảnh cũ '
+         'vừa bỏ là việc trong hàng việc (máy '
          'làm việc `banin-tho` làm — tiến trình API chết giữa chừng không mất), báo máy tính tripod ghi cùng giao dịch nhận ảnh (KT-5 phần 2, '
          '[quan-tri-may-chu.md](quan-tri-may-chu.md) mục 8). Không đặt thì chạy nền trong tiến trình API như trước',
          doc_tai='trung_tam/viec.py'),
