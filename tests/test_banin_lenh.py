@@ -390,3 +390,17 @@ def test_buoc_1_roi_buoc_2_theo_cong_tac(tmp_path):
     assert chay_b1('chi_b1', BANIN_LENH_RUST='buoc-1')[0] == 1                # thử chạy Python, không có → lỗi
     assert chay_b1('ca_hai', BANIN_LENH_RUST='buoc-1, buoc-2')[0] == 0
     assert chay_b1('thang', BANIN_LENH_RUST='')[0] == 0
+
+
+def test_chay_lenh_tu_pythonw_khong_bat_cua_so(monkeypatch, tmp_path):
+    """Lịch Task Scheduler chạy script bằng pythonw.exe (don_cu.py --tu-dong): nhị phân console chạy với CREATE_NO_WINDOW."""
+    tep = tmp_path / TEN
+    tep.write_bytes(b'')
+    goi = []
+    monkeypatch.setenv(lenh_rust.BIEN, 'don-cu')
+    monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tep))
+    monkeypatch.setattr(lenh_rust.subprocess, 'run', lambda *a, **k: goi.append(k) or subprocess.CompletedProcess(a, 0))
+    for exe, co in (('pythonw.exe', os.name == 'nt'), ('python.exe', False)):
+        monkeypatch.setattr(lenh_rust.sys, 'executable', str(tmp_path / exe))
+        assert lenh_rust.chay_lenh('don-cu', ['--tu-dong']) == 0
+        assert ('creationflags' in goi[-1]) == co, exe
