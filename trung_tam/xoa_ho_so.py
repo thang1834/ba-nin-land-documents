@@ -77,6 +77,32 @@ def _khop_duong(duong, k, khoa):
     return False
 
 
+# cột đi cặp với mã ở ô Hồ sơ GCN/GT / Đơn ĐKĐĐ (scripts/2_gcn_tracker.py): ô mã hết mã thì bỏ cùng
+COT_DI_CAP = {'Hồ sơ GCN/GT': ('Phiên GCN/GT', 'Đã thu GCN'), 'Đơn ĐKĐĐ': ('Phiên ĐKĐĐ',)}
+COT_TEN_TEP = {'Tên file GCN': (), 'Tên file CCCD': ('Đã thu CCCD',)}    # tên tệp mang mã này → bỏ (+ ô đã thu đi cùng)
+
+
+def _bo_ma_khoi_so(gia_tri, k, khoa):
+    """gia_tri của dòng sổ ghi cả mã hồ sơ khác, bỏ mã khóa `k`: mã bỏ khỏi ô (giữ dấu ngăn gốc — xuống dòng / chấm phẩy / phẩy); ô mã hết
+    mã thì bỏ luôn các cột đi cặp (COT_DI_CAP); tên tệp mang mã này (COT_TEN_TEP) bỏ cùng ô đã thu đi cùng. Cột khác giữ nguyên."""
+    g = dict(gia_tri)
+    for c, cap in COT_DI_CAP.items():
+        if c not in g:
+            continue
+        o = str(g[c])
+        con = [x for x in _cac_ma(o) if khoa(x) != k]
+        if con:
+            g[c] = ('\n' if '\n' in o else '; ' if ';' in o else ', ').join(con)
+        else:
+            for x in (c, *cap):
+                g.pop(x, None)
+    for c, cap in COT_TEN_TEP.items():
+        if _khop_duong(str(g.get(c) or ''), k, khoa):
+            for x in (c, *cap):
+                g.pop(x, None)
+    return g
+
+
 def _cac_ma(o):
     """Các mã trong một ô sổ (ngăn bằng dấu phẩy / chấm phẩy / xuống dòng)."""
     return [x.strip() for x in re.split(r'[,;\n]', str(o or '')) if x.strip()]
@@ -171,12 +197,20 @@ def _ban_ghi(t):
             'ho_so': t['ho_so'], 'don_mo': [d.id for d in t['don_mo']]}
 
 
-def dau_vet(t):
-    """Phần cần đọc TRƯỚC khi ẩn danh để dò vết: thửa mà đơn của hồ sơ đã tự điền ô Thông tin chủ (don.dien_chu['thua']) và đúng họ tên
-    đã điền → ([mã tờ-thửa], [họ tên])."""
+def dau_vet(phien, t):
+    """Phần cần đọc TRƯỚC khi ẩn danh để dò vết ô Thông tin chủ mà đơn của hồ sơ đã tự điền (chu_don.dien_chu) → ([mã tờ-thửa], [họ tên],
+    [lượt]): thửa đơn đang giữ (don.dien_chu['thua']); mọi họ tên đơn đã mang (hiện tại, đã điền, và tên cũ trong lịch sử đơn — trước một
+    lần Lưu thay đổi); các lượt ghi đơn (lich_su của don_dkdd — cột luot không bao giờ bị bỏ), vì lần tự điền / trả ô đi cùng lượt lưu /
+    sửa / hủy đơn: đơn đã Hủy (dien_chu đã trả), thửa đã bỏ khỏi đơn vẫn tìm được."""
     thua = sorted({m for d in t['don'] for m in ((d.dien_chu or {}).get('thua') or {})})
-    ten = sorted({x for d in t['don'] if d.dien_chu for x in (str(d.dien_chu.get('ten') or '').strip(), d.ho_ten.strip()) if x})
-    return thua, ten
+    ten = {x for d in t['don'] for x in (str((d.dien_chu or {}).get('ten') or '').strip(), d.ho_ten.strip()) if x}
+    luot = set()
+    if t['don']:
+        for lu, tr, sa in phien.execute(select(M.LichSu.luot, M.LichSu.truoc, M.LichSu.sau).where(
+                M.LichSu.bang == 'don_dkdd', M.LichSu.ban_ghi_id.in_([d.id for d in t['don']]))):
+            luot.add(lu)
+            ten |= {str(v['ho_ten']).strip() for v in (tr, sa) if isinstance(v, dict) and str(v.get('ho_ten') or '').strip()}
+    return thua, sorted(ten), sorted(luot)
 
 
 def _dk_vet(phien, t, dau):
@@ -194,11 +228,13 @@ def _dk_vet(phien, t, dau):
         dk_ls.append(M.LichSu.id.in_(ls))
     if nk:
         dk_nk.append(M.NhatKy.id.in_(nk))
-    thua, ten = dau
-    if thua and ten:
-        dk_ls.append((M.LichSu.bang == 'quy_chu_sua') & M.LichSu.ma.in_(thua)
+    thua, ten, luot = dau
+    if ten and (thua or luot):
+        tren_ls = or_(M.LichSu.ma.in_(thua), M.LichSu.luot.in_(luot))
+        tren_nk = or_(M.NhatKy.doi_tuong_id.in_(thua), M.NhatKy.luot.in_(luot))
+        dk_ls.append((M.LichSu.bang == 'quy_chu_sua') & tren_ls
                      & or_(M.LichSu.truoc[COT_CHU].astext.in_(ten), M.LichSu.sau[COT_CHU].astext.in_(ten)))
-        dk_nk.append((M.NhatKy.doi_tuong == 'quy_chu') & M.NhatKy.doi_tuong_id.in_(thua)
+        dk_nk.append((M.NhatKy.doi_tuong == 'quy_chu') & tren_nk
                      & or_(M.NhatKy.truoc[COT_CHU].astext.in_(ten), M.NhatKy.sau[COT_CHU].astext.in_(ten)))
     return dk_ls, dk_nk
 
@@ -214,7 +250,7 @@ def _cau_vet(bang, db_id, dk):
 
 
 def _dem_vet(phien, t):
-    dk_ls, dk_nk = _dk_vet(phien, t, dau_vet(t))
+    dk_ls, dk_nk = _dk_vet(phien, t, dau_vet(phien, t))
     n = phien.execute(select(func.count()).select_from(M.LichSu).where(*_cau_vet(M.LichSu, t['db_id'], dk_ls))).scalar() if dk_ls else 0
     if dk_nk:
         n += phien.execute(select(func.count()).select_from(M.NhatKy).where(*_cau_vet(M.NhatKy, t['db_id'], dk_nk))).scalar()
@@ -290,7 +326,8 @@ def xoa_dia(phien, bg, app, db_id, xoa):
 
 
 def _xoa_vet(phien, t, dau, co):
-    """Bỏ trước / sau của dòng lich_su / nhat_ky gắn với hồ sơ (_dk_vet) và của lượt hiện tại (chính lệnh này: trả ô Thông tin chủ…).
+    """Bỏ trước / sau của dòng lich_su / nhat_ky gắn với hồ sơ (_dk_vet) và của lượt hiện tại (chính lệnh này: trả ô Thông tin chủ…,
+    và lần bỏ mã khỏi dòng sổ ghi chung — dòng lịch sử của riêng lần sửa đó cũng mất nội dung, các dòng cũ của dòng sổ giữ).
     Trigger chỉ-thêm chỉ cho đặt hai cột đó thành rỗng ở dòng có id trong danh sách của cờ banin.an_danh — chọn id trước, ghi vào cờ
     (nối sau `co`, phần bản ghi đang ẩn danh), rồi sửa đúng các id đó."""
     dk_ls, dk_nk = _dk_vet(phien, t, dau)
@@ -324,7 +361,7 @@ def xoa_theo_yeu_cau(phien, ai, db_id, ma, ly_do):
     if not any(v for v in so.values()):
         return so, []
     bg = _ban_ghi(t)
-    dau = dau_vet(t)
+    dau = dau_vet(phien, t)
     # lich_su_ghi vẫn ghi mọi thay đổi; chỉ các dòng này (đang ẩn danh) thì dòng lịch sử bỏ trước / sau. Cờ chỉ sống trong giao dịch này
     co = ',' + ''.join(f'{b}:{i},' for b in BANG_LICH_SU for i in bg[b])
     _co(phien, co)
@@ -350,14 +387,7 @@ def xoa_theo_yeu_cau(phien, ai, db_id, ma, ly_do):
         s.phien_ban, s.sua_luc = s.phien_ban + 1, func.now()
     khoa = _khoa()
     for s in phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.id.in_(t['so_chung']))).scalars():
-        g = dict(s.gia_tri)                                 # dòng có cả mã hồ sơ khác: chỉ bỏ mã này, dữ liệu của hồ sơ kia giữ
-        for c in COT_SO_MA:
-            if c in g:
-                con = [x for x in _cac_ma(g[c]) if khoa(x) != t['k']]
-                if con:
-                    g[c] = ', '.join(con)
-                else:
-                    del g[c]
+        g = _bo_ma_khoi_so(s.gia_tri, t['k'], khoa)       # dòng có cả mã hồ sơ khác: chỉ bỏ mã này, dữ liệu của hồ sơ kia giữ
         for c, v in TD._tu_dong(g).items():
             setattr(s, c, v)
         s.phien_ban, s.sua_luc = s.phien_ban + 1, func.now()

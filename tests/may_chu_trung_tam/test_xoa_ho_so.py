@@ -354,6 +354,7 @@ def test_thong_tin_chu_don_da_tu_dien_bo_noi_dung(may_khach, phien, the_gioi):
     db = the_gioi['db']
     nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'qt@gmail.com')).scalar_one()
     cot = 'Thông tin chủ'
+    phien.execute(text("SELECT set_config('banin.luot', 'l-quy-chu-tay', true)"))   # lượt riêng, không phải lượt ghi đơn
     q = M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='12_34', gia_tri={cot: 'Chủ cũ', 'Sheet': 'A'}, nguoi_dung_id=nd.id)
     khac = M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='12_99', gia_tri={cot: TEN, 'Sheet': 'A'}, nguoi_dung_id=nd.id)
     phien.add_all([q, khac])
@@ -381,11 +382,12 @@ def test_thong_tin_chu_don_da_tu_dien_bo_noi_dung(may_khach, phien, the_gioi):
 
 
 def test_dong_so_ghi_hai_ma_chi_bo_ma_nay(may_khach, phien, the_gioi):
-    """Dòng sổ ghi cả mã hồ sơ khác (cùng ô, hay mã đơn ở ô Đơn ĐKĐĐ): chỉ bỏ mã này khỏi ô; Chủ sử dụng xác minh / tên file và lịch sử
-    của dòng (thuộc hồ sơ kia) giữ nguyên."""
+    """Dòng sổ ghi cả mã hồ sơ khác (cùng ô, hay mã đơn ở ô Đơn ĐKĐĐ): chỉ bỏ mã này khỏi ô (giữ dấu ngăn gốc); ô mã hết mã thì bỏ cột
+    đi cặp (Phiên ĐKĐĐ), tên tệp mang mã này bỏ cùng ô đã thu; Chủ sử dụng xác minh / tên tệp của hồ sơ kia và lịch sử dòng giữ nguyên."""
     db = the_gioi['db']
     giu = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.gia_tri['Hồ sơ GCN/GT'].astext == MA_GIU)).scalar_one()
-    giu.gia_tri = {**giu.gia_tri, 'Hồ sơ GCN/GT': f'{MA_GIU}; {MA}', 'Đơn ĐKĐĐ': MA, 'Tên file GCN': f'{MA_GIU} - GCN.pdf'}
+    giu.gia_tri = {**giu.gia_tri, 'Hồ sơ GCN/GT': f'{MA_GIU}\n{MA}\nXY 5', 'Phiên GCN/GT': 'ocr_x', 'Đơn ĐKĐĐ': MA, 'Phiên ĐKĐĐ': 'ddk_x',
+                   'Tên file GCN': f'{MA_GIU} - GCN.pdf', 'Tên file CCCD': f'{MA} - GT.pdf', 'Đã thu CCCD': 'Đã thu CCCD'}
     giu.khoa_tim += f' {MA}'.lower()                                         # máy chủ tính lại khóa tìm mỗi lần ghi
     phien.commit()
     ls_truoc = dict(phien.execute(select(M.LichSu.id, M.LichSu.sau).where(M.LichSu.bang == 'theo_doi_thua',
@@ -395,7 +397,8 @@ def test_dong_so_ghi_hai_ma_chi_bo_ma_nay(may_khach, phien, the_gioi):
     assert _goi(may_khach, the_gioi['qt'], db.id, thu=False).status_code == 200
     phien.expire_all()
     g = phien.get(M.TheoDoiThua, giu.id).gia_tri
-    assert g == {'Hồ sơ GCN/GT': MA_GIU, 'Chủ sử dụng xác minh': TEN_GIU, 'Diện tích': '100', 'Tên file GCN': f'{MA_GIU} - GCN.pdf'}
+    assert g == {'Hồ sơ GCN/GT': f'{MA_GIU}\nXY 5', 'Phiên GCN/GT': 'ocr_x', 'Chủ sử dụng xác minh': TEN_GIU, 'Diện tích': '100',
+                 'Tên file GCN': f'{MA_GIU} - GCN.pdf'}
     assert MA.lower() not in phien.get(M.TheoDoiThua, giu.id).khoa_tim.lower()
     ls_sau = dict(phien.execute(select(M.LichSu.id, M.LichSu.sau).where(M.LichSu.id.in_(ls_truoc))).all())
     assert ls_sau == ls_truoc                                                  # lịch sử của dòng hồ sơ kia không bị bỏ
@@ -429,3 +432,42 @@ def test_xoa_dia_qua_hang_viec_khi_bat(may_khach, phien, the_gioi, kho, monkeypa
     phien.expire_all()
     v = phien.execute(select(M.Viec).where(M.Viec.loai == TN.LOAI_VIEC_XOA_ANH)).scalar_one()
     assert sorted(v.tham_so['sha256']) == sorted(the_gioi['sha'])
+
+
+def test_thong_tin_chu_don_da_huy_thua_da_bo_ten_cu(may_khach, phien, the_gioi):
+    """Đơn đã Hủy trước khi Xóa (dien_chu đã trả), thửa đã bỏ khỏi đơn, tên cũ trước một lần Lưu thay đổi: các lần ghi ô Thông tin chủ
+    CÙNG LƯỢT với một lần ghi đơn (lich_su của don_dkdd) mà giá trị đúng bằng một họ tên đơn từng mang → bỏ nội dung. Lần ghi ở lượt
+    khác (người khác quy chủ tay cùng tên) và cùng lượt mà tên khác giữ nguyên."""
+    db = the_gioi['db']
+    cot, moi = 'Thông tin chủ', 'Nguyễn Văn Đổitên'
+    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'qt@gmail.com')).scalar_one()
+    don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.ma == MA)).scalar_one()
+
+    def luot(ten):
+        phien.execute(text("SELECT set_config('banin.luot', :l, true)"), {'l': ten})
+    luot('l-luu')                                                       # lưu đơn: tự điền thửa 55_66 (sau đó bỏ khỏi đơn)
+    q = M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='55_66', gia_tri={cot: TEN}, nguoi_dung_id=nd.id)
+    phien.add_all([q, M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='55_67', gia_tri={cot: 'Chủ khác cùng lượt'}, nguoi_dung_id=nd.id)])
+    don.so_thua = 2
+    nhat_ky.ghi(phien, None, 'sua', 'quy_chu', '55_66', truoc={cot: ''}, sau={cot: TEN}, dia_ban_id=db.id)
+    phien.commit()
+    luot('l-doi-ten')                                                   # Lưu thay đổi: đổi tên → ô đổi theo
+    don.ho_ten, q.gia_tri = moi, {cot: moi}
+    phien.commit()
+    luot('l-huy')                                                       # Hủy đơn: ô trả về trống
+    don.trang_thai, don.dien_chu, q.gia_tri = 'huy', None, {cot: ''}
+    nhat_ky.ghi(phien, None, 'sua', 'quy_chu', '55_66', truoc={cot: moi}, sau={cot: ''}, dia_ban_id=db.id)
+    phien.commit()
+    luot('l-nguoi-khac')                                                # quy chủ tay cùng tên, không gắn đơn
+    phien.add(M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='77_88', gia_tri={cot: TEN}, nguoi_dung_id=nd.id))
+    nhat_ky.ghi(phien, None, 'sua', 'quy_chu', '77_88', truoc={cot: ''}, sau={cot: TEN}, dia_ban_id=db.id)
+    phien.commit()
+    assert _goi(may_khach, the_gioi['qt'], db.id, thu=False).status_code == 200
+    phien.expire_all()
+    ls = phien.execute(select(M.LichSu.ma, M.LichSu.luot, M.LichSu.truoc, M.LichSu.sau).where(M.LichSu.bang == 'quy_chu_sua')
+                       .order_by(M.LichSu.id)).all()
+    assert [(m, lu, t is None and s is None) for m, lu, t, s in ls] == [
+        ('55_66', 'l-luu', True), ('55_67', 'l-luu', False), ('55_66', 'l-doi-ten', True), ('55_66', 'l-huy', True),
+        ('77_88', 'l-nguoi-khac', False)]
+    nk = phien.execute(select(M.NhatKy.doi_tuong_id, M.NhatKy.sau).where(M.NhatKy.doi_tuong == 'quy_chu').order_by(M.NhatKy.id)).all()
+    assert [(m, s is None) for m, s in nk] == [('55_66', True), ('55_66', True), ('77_88', False)]
