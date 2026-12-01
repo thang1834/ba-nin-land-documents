@@ -615,10 +615,10 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
                          for p, img, w, h in rendered]
             elif loai == 'GCN':
                 pages = extract.read_pdf(pdf, tam, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine,
-                                         max_side=config.LLM_MAX_SIDE_GCN or None)
+                                         max_side=config.LLM_MAX_SIDE_GCN or None, loai_anh='gcn')
             else:
                 pages = extract.read_pdf(pdf, tam, lang=config.TESSERACT_LANG_GT, engine=engine, doc_lai_viet_tay=False,
-                                         max_side=config.LLM_MAX_SIDE_GT or None, qr_the=config.LLM_QR_THE, doc_nho=True)
+                                         max_side=config.LLM_MAX_SIDE_GT or None, qr_the=config.LLM_QR_THE, doc_nho=True, loai_anh='gt')
             for pr in pages:
                 stats['trang_ok' if pr.status == 'ok' else 'trang_thieu_engine' if pr.status == 'thieu_engine' else 'trang_loi'] += 1
                 if pr.status == 'ok' and pr.engine not in ('text-layer', 'qr'):        # 'qr': thẻ đọc từ mã QR, không gửi model
@@ -1774,7 +1774,8 @@ def _ocr_mot_ho_so_ddk(ten, files, nguon, td, engine, skip_ocr, ma_xa, so_path, 
             pages = [extract.PageRead(file=pdf.name, page=p, image=img, width=w, height=h, status='thieu_engine', engine='none',
                                       error='bỏ qua OCR theo tham số') for p, img, w, h in extract.render_pdf(pdf, tam_dir)]
         else:
-            pages = extract.read_pdf(pdf, tam_dir, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine)
+            pages = extract.read_pdf(pdf, tam_dir, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine,
+                                     loai_anh='don')
         trang += [(pdf, pr) for pr in pages]
     if so_llm:
         stats['llm'] = so_llm

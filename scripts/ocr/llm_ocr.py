@@ -13,7 +13,9 @@ Lỗi HTTP đọc cả thông điệp trong thân (thong_diep_loi): thân cho th
 kiem_ket_noi chỉ kiểm kết nối (GET /models — trang Chạy bước OCR khóa ▶ Chạy khi không gọi được); thu_model gửi một yêu cầu chữ rất
 nhỏ — Bước 4 gọi trước khi chạy.
 
-Cách dùng: transcribe(image_path) → (text, 'tên-nhà-cung-cấp:model') hoặc (None, lý do).
+Cách dùng: transcribe(image_path, loai_anh='gcn') → (text, 'tên-nhà-cung-cấp:model') hoặc (None, lý do). loai_anh: loại ảnh gửi đi
+(BM-10, 01/12/2026) — chỉ loại có trong config.LLM_DUOC_GUI mới gửi (bảng config.LLM_LOAI_ANH, docs/bao-mat-luu-tru.md mục 7); thiếu
+hay không được phép thì không gửi gì, ghi cảnh báo và trả (None, lý do).
 
 Số đếm lời gọi (28/11/2026, chỉ đo): mỗi yêu cầu gửi tới model được ghi_goi ghi lại — số token lấy từ khối usage của câu trả lời
 (doc_usage; không có thì "không rõ", không đoán), tên mô hình, thời gian, số ảnh — thành một dòng INFO (logger 'llm_ocr') và cộng vào
@@ -456,8 +458,9 @@ def _call_openai(prov, b64, key, prompt=None):
 CALLERS = {'gemini': _call_gemini, 'openai': _call_openai}
 
 
-def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None):
-    """→ (text, 'tên:model') hoặc (None, lý do). Thử lần lượt các nhà cung cấp có khóa.
+def _gui_anh(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None):
+    """Phần gửi của transcribe (chỉ gọi qua transcribe — cổng loại ảnh LLM_DUOC_GUI ở cuối file).
+    → (text, 'tên:model') hoặc (None, lý do). Thử lần lượt các nhà cung cấp có khóa.
     429/5xx: ngủ RETRY_WAIT rồi thử lại (tài khoản 9router mất đăng nhập — 'tai_khoan_9router' — thì không); hết giờ/lỗi mạng: thử lại đúng MỘT lần ngay với ảnh nhỏ hơn (config.LLM_RETRY_MAX_SIDE)
     rồi chuyển nhà cung cấp — không để một trang treo nhiều phút (đợt 22/10: 3 × 180 s + ngủ = 9,5 phút cho một trang).
     prompt: câu lệnh thay PROMPT (đọc lại dòng viết tay, hỏi hướng trang); max_side: cạnh dài ảnh gửi đi; model: tên model / combo
@@ -511,6 +514,30 @@ def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, ma
 
 try:                                              # BANIN_LLM_RUST=1: gửi / đọc trả lời bằng Rust (scripts/llm_rust.py); tắt (mặc định) thì nguyên hàm
     import llm_rust as _llm_rust
-    transcribe, thu_model, kiem_ket_noi = _llm_rust.chon(transcribe, thu_model, kiem_ket_noi)
+    _gui_anh, thu_model, kiem_ket_noi = _llm_rust.chon(_gui_anh, thu_model, kiem_ket_noi)
 except ImportError:
     pass
+
+
+def ly_do_chan(loai_anh):
+    """Cổng loại ảnh (BM-10): '' khi loai_anh có trong config.LLM_DUOC_GUI, không thì câu lý do (không ghi loại / loại không được phép)."""
+    duoc = tuple(getattr(config, 'LLM_DUOC_GUI', ()))
+    if not loai_anh:
+        return 'chặn gửi model: lời gọi không ghi loại ảnh (loai_anh=)'
+    if loai_anh not in duoc:
+        return f"chặn gửi model: loại ảnh '{loai_anh}' không có trong config.LLM_DUOC_GUI"
+    return ''
+
+
+def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None, *, loai_anh=None):
+    """→ (text, 'tên:model') hoặc (None, lý do). Như _gui_anh (bản Python hay cầu Rust), nhưng chỉ gửi khi loai_anh — loại ảnh, khóa của
+    config.LLM_LOAI_ANH ('gcn', 'gt', 'don', 'phieu_ke_thua') — có trong config.LLM_DUOC_GUI. Không ghi loai_anh hay loại không được phép:
+    không gửi gì, ghi một cảnh báo (logger 'llm_ocr': chỉ loại ảnh và lý do, không tên tệp / chữ) rồi trả (None, lý do) như khi model
+    không đọc được — trang ghi "chưa OCR", log Bước 4 xếp vào "lỗi khác". Mọi nơi gọi trong mã nguồn ghi loai_anh= (test_llm_duoc_gui)."""
+    ly_do = ly_do_chan(loai_anh)
+    if ly_do:
+        _log.warning(ly_do)
+        if log is not None:
+            log.append([ly_do])
+        return None, ly_do
+    return _gui_anh(image_path, providers, log, rotation, prompt, max_side, model)

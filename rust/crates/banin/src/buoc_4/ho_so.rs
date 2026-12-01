@@ -324,6 +324,7 @@ pub fn process_ho_so(
                     cat_vung: LLM_CAT_VUNG_VIET_TAY,
                     nam_nay: ch.nam_nay,
                     may: ch.may,
+                    loai_anh: if loai == "GT" { "gt" } else { "gcn" },
                 },
                 so_llm,
             )?;

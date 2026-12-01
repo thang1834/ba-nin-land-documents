@@ -41,6 +41,7 @@ import re
 import threading
 import unicodedata
 from datetime import date
+from functools import partial
 from pathlib import Path
 
 # Cột theo loại (trùng ocr/review: DATE_COLS, NUM_COLS, TEXT_COLS — lặp ở đây để module không kéo review/pandas khi chạy nền)
@@ -637,16 +638,20 @@ def _hop_llm_hop_le(b):
     return [round(x0, 4), round(y0, 4), round(x1, 4), round(y1, 4)]
 
 
-def hop_llm(anh_path, muc, transcribe=None):
+# loại tài liệu của JSON hồ sơ → loại ảnh gửi model (config.LLM_LOAI_ANH); loại khác: không ghi loại → llm_ocr.transcribe không gửi
+LOAI_ANH_LLM = {'GCN': 'gcn', 'GT': 'gt'}
+
+
+def hop_llm(anh_path, muc, transcribe=None, loai_anh=None):
     """Hỏi model OCR hộp của các ô trên ảnh trang `anh_path` (đường dẫn ảnh đã xoay đúng hướng). muc: {khóa: (cột, giá trị)} — khóa tùy ý,
     duy nhất ("H1", "I2"). → {khóa: [x0, y0, x1, y1] 0–1} chỉ gồm khóa model trả hộp hợp lệ; model lỗi / không trả JSON → {}.
-    transcribe: hàm thay llm_ocr.transcribe (test)."""
+    transcribe: hàm thay llm_ocr.transcribe (test). loai_anh: loại ảnh của trang ('gcn', 'gt' — config.LLM_DUOC_GUI)."""
     import json
     if not muc:
         return {}
     if transcribe is None:
         from ocr import llm_ocr
-        transcribe = llm_ocr.transcribe
+        transcribe = partial(llm_ocr.transcribe, loai_anh=loai_anh)
     prompt = PROMPT_HOP + '\n'.join(f'- {k}: {TEN_O.get(c, c)} = "{v}"' for k, (c, v) in muc.items())
     text, _ = transcribe(str(anh_path), prompt=prompt)
     m = re.search(r'\{.*\}', text or '', re.S)
@@ -717,7 +722,7 @@ def gan_khung_llm(ho_so, anh_cua, transcribe=None, song_song=4, cot_bo=COT_KHONG
         if anh.get(k_trang) is None:
             return k_trang, None
         try:
-            return k_trang, hop_llm(anh[k_trang], {k: (c, v) for k, (c, v, _, _) in muc.items()}, transcribe)
+            return k_trang, hop_llm(anh[k_trang], {k: (c, v) for k, (c, v, _, _) in muc.items()}, transcribe, LOAI_ANH_LLM.get(doc.get('loai')))
         except Exception:  # noqa: BLE001 — model lỗi: trang không có hộp, ô giữ ước lượng
             return k_trang, None
     with ThreadPoolExecutor(max_workers=max(1, song_song)) as ex:
