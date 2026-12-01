@@ -11,11 +11,15 @@
 //! Việc chia lô nhiều máy thợ (`tham_so.nhom` + `goc_lo` của đúng lần nhận): khóa phiên, gộp phần lô này đổi (bản gốc lúc dựng gói trong
 //! kho tệp → bản lô gửi) vào bản đang có — `gop_ba_chieu` / `gop_tong_ket` (dict theo khóa, danh sách theo nội dung, số cộng phần đổi).
 //!
-//! Nhường Python (đều trước lệnh ghi đầu tiên): bản gốc của lô không có trên đĩa (bản Python còn tìm trên Drive) / đọc không được,
+//! Nguồn lịch sử / nhật ký là `ocr` bất kể thiết bị gọi (`lich_su.dat(phien, ai, nguon='ocr')`) — cả quản trị viên phiên web / app đang
+//! giữ việc (khung tuyến ghi chỉ đặt `ocr` cho thiết bị máy thợ).
+//!
+//! Nhường Python trước lệnh ghi đầu tiên: bản gốc của lô không có trên đĩa (bản Python còn tìm trên Drive) / đọc không được,
 //! `tham_so` thiếu / sai kiểu `ma_phien` / `don_vi` / `loai`, thân kiểu lỏng của pydantic (bảng, dòng, nguồn không đúng dạng), dòng mà
 //! `RS.dong_tu_json` / `str()` của Python xử lý theo cách riêng (ngày viết lạ, ô vàng lạ, ID / mã hồ sơ / ghi chú / trạng thái không phải
 //! chữ), dòng sửa thiếu `_id`, chữ dài hơn cột / có NUL, đường dẫn nguồn bản Python từ chối, tên bảng cũ quá dài, số của lô tràn i64 /
-//! làm tròn đúng nửa.
+//! làm tròn đúng nửa. Nhường SAU khi đã ghi (giao dịch bỏ sạch — chỉ tốn số id của các bảng, bản Python làm lại từ đầu): dòng trên máy
+//! chủ có `gia_tri` / `may` không phải dict, trạng thái / ghi chú kiểu lạ, giá trị gộp hay kết quả của việc không ghi được JSONB.
 
 use std::collections::{HashMap, HashSet};
 
@@ -586,6 +590,10 @@ pub async fn ocr_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     if let Some(cu) = g.lap_lai(&mut lap).await? {
         return Ok(cu);
     }
+    // lich_su.dat(phien, ai, nguon='ocr'): mọi thiết bị, không chỉ máy thợ
+    sqlx::query("SELECT set_config('banin.nguon', 'ocr', true)")
+        .execute(&mut *g.kn)
+        .await?;
     let v = match dang_giu(g, id, lan_nhan).await? {
         Giu::Co(v) => v,
         Giu::Mat(tl) => return Ok(tl),

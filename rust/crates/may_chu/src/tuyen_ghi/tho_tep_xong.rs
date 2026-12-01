@@ -4,10 +4,11 @@
 //! JSON gọn nén gzip mức 6 như `gzip.compress(…, mtime=0)`, tờ không đổi thì bỏ) + nhật ký / sự kiện `ban_do` (`bao_doi`), nhật ký
 //! `tho_tep` + sự kiện `tep_dia_ban`, rồi báo xong như `viec.xong` (kết quả = `ket_qua` gửi lên + tóm tắt). Thứ tự lệnh ghi như bản Python.
 //!
-//! Nhường Python (đều trước lệnh ghi đầu tiên): việc Bước 1 (chạy trên máy chủ — tóm tắt nhật ký bằng `core.tien_trinh`, phân loại đọc
+//! Nhường Python trước lệnh ghi đầu tiên: việc Bước 1 (chạy trên máy chủ — tóm tắt nhật ký bằng `core.tien_trinh`, phân loại đọc
 //! xlsx), `tham_so` thiếu / sai kiểu `bo` / `dgn`, tệp kết quả chỉ còn trên Drive, đường dẫn `chuan_duong` từ chối (câu lỗi có `repr` của
 //! Python), lỗi lồng trong danh sách tệp, `ket_qua` không phải dict, tờ JSON không đọc / không đóng gói được như bản Python (bản Python ghi
-//! câu `tờ …: <lỗi>` vào kết quả — để nó làm).
+//! câu `tờ …: <lỗi>` vào kết quả — để nó làm), `ket_qua` không ghi được JSONB (chữ có NUL). Nhường SAU khi đã ghi cây tệp (giao dịch
+//! bỏ sạch, chỉ tốn số id; bản Python làm lại): tờ hơn 2³¹ thửa (cột so_thua int).
 
 use chrono::{TimeDelta, Utc};
 use hyper::StatusCode;
@@ -255,6 +256,7 @@ pub async fn tep_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         Some(J::Tu(x)) => x,
         _ => return Err(nhuong("ket_qua không phải dict (pydantic báo 422)")),
     };
+    jsonb(&J::Tu(ket_qua.clone()))?; // chữ JSONB không nhận (NUL): nhường trước lệnh ghi đầu tiên
     t.xong()?;
     let goc_kho = tho_cay::kho(g)?;
     if let Some(cu) = g.lap_lai(&mut lap).await? {
