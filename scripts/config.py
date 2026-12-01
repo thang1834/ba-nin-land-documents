@@ -593,6 +593,8 @@ def loi_don_vi(ten):
         return (f'Tên đơn vị "{t}" không dùng được: tên là một thư mục trong dau_vao/ho_so_quet/ — không được là "." / "..", không có '
                 f'ký tự {" ".join(_KY_TU_CAM_MA_PHIEN)}, không kết thúc bằng dấu chấm, không trùng tên thiết bị Windows (CON, NUL, '
                 'COM1…)')
+    if t.startswith('-'):           # BM-6: tên đi sau --don-vi của Bước 4 — argparse hiểu nhầm thành cờ khác
+        return f'Tên đơn vị "{t}" không được bắt đầu bằng dấu "-" (dòng lệnh hiểu nhầm thành tham số) — bỏ dấu "-" ở đầu'
     if not chuan_hoa_ten(t):
         return f'Tên đơn vị "{t}" không có chữ / số nào để đặt mã phiên ocr_<…>'
     return ''
