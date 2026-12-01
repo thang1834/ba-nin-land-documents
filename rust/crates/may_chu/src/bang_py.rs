@@ -793,3 +793,15 @@ pub const DON_ANH_DA_LUU: &[(&str, &str)] = &[
     ("sau", "tep_sau_id"),
 ];
 pub const DON_CAU_DA_CHUYEN: &str = "Đơn đã chuyển vào OCR: Lưu thay đổi gỡ kết quả OCR cũ của đơn khỏi phiên (dòng rà soát Loại bỏ) và đưa đơn về Đã lưu — bấm Chuyển vào OCR để OCR lại.";
+pub const PDF_TRINH_DUYET: &[&str] = &[
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+];
+pub const PDF_CHO_GHI_GIAY: u64 = 15;
+pub const PDF_CUNG_LUC: usize = 2;
+pub const PDF_CHO_GIAY: u64 = 60;
