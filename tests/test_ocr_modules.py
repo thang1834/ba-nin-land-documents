@@ -762,7 +762,7 @@ def test_llm_transcribe_switches_provider_on_quota(monkeypatch, tmp_path):
         return R(200, {'choices': [{'message': {'content': 'Số / No.: 012345678901\n'}}]})
 
     monkeypatch.setattr(llm_ocr.requests, 'post', fake_post)
-    text, how = llm_ocr.transcribe(img)
+    text, how = llm_ocr.transcribe(img, loai_anh='gcn')
     assert text.startswith('Số / No.') and how.startswith('openai-direct:') and len(seen) == 2
     assert [p['name'] for p in llm_ocr.available_providers()] == ['gemini-direct', 'openai-direct']
 
@@ -1125,7 +1125,7 @@ def test_llm_transcribe_retries_timeout_once_with_smaller_image(monkeypatch, tmp
         raise llm_ocr.requests.ReadTimeout('slow')
 
     monkeypatch.setattr(llm_ocr.requests, 'post', fake_post)
-    text, why = llm_ocr.transcribe(img)
+    text, why = llm_ocr.transcribe(img, loai_anh='gcn')
     assert text is None and len(sizes) == 2 and sizes[1] < sizes[0] and not slept and llm_ocr.is_timeout_error(why)
 
 

@@ -17,6 +17,7 @@ import re
 import time
 import unicodedata
 from dataclasses import dataclass, field
+from functools import partial
 from datetime import date
 from pathlib import Path
 
@@ -296,11 +297,11 @@ def _huong_trang(image_path):
         return None
 
 
-def _detect_rotation_llm(image_path, ask=None):
+def _detect_rotation_llm(image_path, ask=None, loai_anh=None):
     """Hỏi model (ảnh nhỏ 600 px, câu PROMPT_GOC) chữ đang nằm hướng nào → góc PIL để dựng thẳng; không trả lời được → 0.
     Thử 22/10/2026: trang chữ in quay 90° → trả '270' đúng, 6 s. config.LLM_MODEL_NHO (PC-8 bước hai, tắt sẵn): chỉ khi RapidOCR cho tín
     hiệu hướng dòng chữ (_huong_trang) mới hỏi model nhỏ, và chỉ nhận góc của nó khi cùng hướng đó (nhan_goc_nho); không có tín hiệu,
-    trả lời không có góc hay ngược hướng → model chính hỏi như cũ."""
+    trả lời không có góc hay ngược hướng → model chính hỏi như cũ. loai_anh: loại ảnh gửi đi (llm_ocr.transcribe, config.LLM_DUOC_GUI)."""
     try:
         if ask is None:
             from ocr import llm_ocr
@@ -308,26 +309,26 @@ def _detect_rotation_llm(image_path, ask=None):
             def ask(pth):
                 nho = getattr(config, 'LLM_MODEL_NHO', '')
                 if nho and (huong := _huong_trang(pth)):
-                    t = llm_ocr.transcribe(pth, prompt=llm_ocr.PROMPT_GOC, max_side=600, model=nho)[0]
+                    t = llm_ocr.transcribe(pth, prompt=llm_ocr.PROMPT_GOC, max_side=600, model=nho, loai_anh=loai_anh)[0]
                     m = ROT_ANSWER_RE.search((t or '').strip())
                     if nhan_goc_nho(int(m.group(1)) % 360 if m else None, huong):
                         return t
-                return llm_ocr.transcribe(pth, prompt=llm_ocr.PROMPT_GOC, max_side=600)[0]
+                return llm_ocr.transcribe(pth, prompt=llm_ocr.PROMPT_GOC, max_side=600, loai_anh=loai_anh)[0]
         m = ROT_ANSWER_RE.search((ask(image_path) or '').strip())
         return int(m.group(1)) % 360 if m else 0
     except Exception:  # noqa: BLE001
         return 0
 
 
-def detect_rotation(image_path, ask=None):
+def detect_rotation(image_path, ask=None, loai_anh=None):
     """Góc PIL (ngược chiều kim đồng hồ) cần xoay để trang đứng thẳng, theo config.ROTATE_DETECT: 'llm' (mặc định, không cần
     Tesseract), 'tesseract' (chỉ khi TESSERACT_ENABLED), 'off' → 0. Lý do: trang quét xoay ngang là chỗ LLM bịa tên, ngày, số
-    nhiều nhất (đợt 22/10/2026) nên phải dựng thẳng trước khi gửi."""
+    nhiều nhất (đợt 22/10/2026) nên phải dựng thẳng trước khi gửi. loai_anh: loại ảnh khi hỏi model (config.LLM_DUOC_GUI)."""
     mode = getattr(config, 'ROTATE_DETECT', 'llm')
     if mode == 'tesseract' and getattr(config, 'TESSERACT_ENABLED', False):
         return _detect_rotation_tesseract(image_path)
     if mode == 'llm':
-        return _detect_rotation_llm(image_path, ask)
+        return _detect_rotation_llm(image_path, ask, loai_anh)
     return 0
 
 
@@ -498,18 +499,19 @@ def _vung_viet_tay(image_path, rotation, text, max_side=None):
         return None
 
 
-def llm_page(image_path, file_name, page_no, transcribe=None, doc_lai_viet_tay=True, max_side=None, doc_nho=False):
+def llm_page(image_path, file_name, page_no, transcribe=None, doc_lai_viet_tay=True, max_side=None, doc_nho=False, loai_anh=None):
     """OCR một trang bằng LLM (ocr.llm_ocr). Trả PageRead không có tọa độ từ (rotation = góc đã xoay trước khi gửi);
     None nếu mọi nhà cung cấp lỗi. doc_lai_viet_tay=False: không gọi lượt đọc lại dòng viết tay (trang GT — xem read_pdf); max_side:
     cạnh dài ảnh của lượt đọc trang (None = config.LLM_MAX_SIDE). doc_nho=True (trang GT của Bước 4) và có config.LLM_MODEL_NHO: model
-    nhỏ đọc trước, văn bản không đạt the_chac → model chính đọc lại (log thêm "model nhỏ chưa chắc")."""
+    nhỏ đọc trước, văn bản không đạt the_chac → model chính đọc lại (log thêm "model nhỏ chưa chắc"). loai_anh: loại ảnh của trang cho mọi
+    lượt gửi model của trang (hỏi hướng, đọc, đọc lại viết tay — kể cả dải cắt: một phần của cùng trang), xem llm_ocr.transcribe."""
     from ocr import llm_ocr   # import muộn: module này không cần khi chỉ dùng Tesseract
     t0 = time.time()
     rot = 0
     if getattr(config, 'LLM_AUTO_ROTATE', True):
         # transcribe giả (test) không hỏi hướng được → coi như 0
-        rot = detect_rotation(image_path, ask=None if transcribe is None else (lambda _p: None))
-    fn = transcribe or llm_ocr.transcribe
+        rot = detect_rotation(image_path, ask=None if transcribe is None else (lambda _p: None), loai_anh=loai_anh)
+    fn = transcribe or partial(llm_ocr.transcribe, loai_anh=loai_anh)
     kw = {k: v for k, v in (('rotation', rot), ('max_side', max_side)) if v}
     nho = getattr(config, 'LLM_MODEL_NHO', '') if doc_nho else ''
     text, roi = None, False
@@ -538,12 +540,12 @@ def llm_page(image_path, file_name, page_no, transcribe=None, doc_lai_viet_tay=T
             vung = _vung_viet_tay(image_path, rot, text, max_side)
         t2 = None
         if vung:
-            t2, _ = llm_ocr.transcribe(vung, prompt=llm_ocr.PROMPT_VIET_TAY, max_side=max_side)
+            t2, _ = llm_ocr.transcribe(vung, prompt=llm_ocr.PROMPT_VIET_TAY, max_side=max_side, loai_anh=loai_anh)
             cat = ' (dải cắt)'
             if not dai_cat_du(text, t2):          # dải cắt không cho đủ dòng cần đọc → gửi lại cả trang như cũ
                 t2, vung, cat = None, None, ' (dải cắt chưa đủ, đọc lại cả trang)'
         if not vung:
-            t2, _ = llm_ocr.transcribe(image_path, rotation=rot, prompt=llm_ocr.PROMPT_VIET_TAY, max_side=max_side)
+            t2, _ = llm_ocr.transcribe(image_path, rotation=rot, prompt=llm_ocr.PROMPT_VIET_TAY, max_side=max_side, loai_anh=loai_anh)
         pr.text_focus = unicodedata.normalize('NFC', (t2 or '').replace('\r', ''))
     print(f'   · {file_name} trang {page_no}: {time.time() - t0:.1f}s {how}' + (' (model nhỏ chưa chắc, model chính đọc lại)' if roi else '')
           + (f', xoay {rot}°' if rot else '')
@@ -552,14 +554,15 @@ def llm_page(image_path, file_name, page_no, transcribe=None, doc_lai_viet_tay=T
 
 
 def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None, doc_lai_viet_tay=True, max_side=None,
-             qr_the=False, doc_nho=False):
+             qr_the=False, doc_nho=False, loai_anh=None):
     """Đọc toàn bộ trang: text layer nếu có chữ, còn lại OCR (engine 'llm' → Gemini/OpenAI, lỗi thì Tesseract;
     'tesseract' → Tesseract). Trả danh sách PageRead theo trang. doc_lai_viet_tay=False (file GT của Bước 4, 28/11/2026): không gọi
     lượt đọc lại dòng viết tay — chỉ phần đọc GCN dùng text_focus, mà thẻ CCCD có nhãn "Ngày, tháng, năm sinh" nên trước đây trang
     GT nào cũng bị gửi thêm một lần ảnh đủ cỡ vô ích. max_side: cạnh dài ảnh gửi model (None = config.LLM_MAX_SIDE; Bước 4: file GT
     config.LLM_MAX_SIDE_GT, file GCN config.LLM_MAX_SIDE_GCN). qr_the=True (file GT của Bước 4 khi bật config.LLM_QR_THE): trang có
     đúng một mã QR CCCD đọc được trên máy thì lấy văn bản thẻ từ mã (engine 'qr'), không gửi model (qr_the_trang). doc_nho=True (file
-    GT của Bước 4): có config.LLM_MODEL_NHO thì model nhỏ đọc trang trước (llm_page)."""
+    GT của Bước 4): có config.LLM_MODEL_NHO thì model nhỏ đọc trang trước (llm_page). loai_anh: loại ảnh của file khi gửi model ('gcn', 'gt',
+    'don' — config.LLM_LOAI_ANH); không ghi thì llm_ocr.transcribe không gửi (trang "chưa OCR")."""
     engine = engine or config.OCR_ENGINE
     name = Path(pdf_path).name
     pages = []
@@ -584,7 +587,7 @@ def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcr
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=max(1, int(getattr(config, 'LLM_PAGE_WORKERS', 1)))) as ex:
             llm_results = dict(zip([p for p, _ in need],
-                                   ex.map(lambda a: llm_page(a[1], name, a[0], transcribe, doc_lai_viet_tay, max_side, doc_nho), need)))
+                                   ex.map(lambda a: llm_page(a[1], name, a[0], transcribe, doc_lai_viet_tay, max_side, doc_nho, loai_anh), need)))
     for page_no, image_path, w, h in rendered:
         layer = _layer(page_no)
         if len(layer) >= 40:

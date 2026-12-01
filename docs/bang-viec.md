@@ -76,7 +76,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [~] **PC-8** — đo chi phí LLM (#796 #850 #855); bước hai có mã sau ba cờ tắt sẵn (nhớ đệm câu lệnh, model nhỏ cho hỏi hướng / trang GT, dải cắt viết tay — 29/11/2026, số ước tính trên dữ liệu giả ở cac-buoc.md mục 5); còn lượt đo trên hồ sơ thật (người dùng cho phép, ≤ 200 trang / lượt) rồi mới bật.
 - [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI, đo lại bảng lớn (#836 #868; số đo ở nang-nuxt-ui-4-13.md mục 7); ô chọn hồ sơ của Rà soát OCR đã bật `virtualize` (#915).
 - [~] **BM-8** — phiên web trần tuyệt đối, xoay vòng, header cách ly (#833); còn cookie HttpOnly.
-- [~] **BM-10** — giảm ảnh gửi LLM (#850; #855 không đạt, cờ tắt); còn bảng văn bản cho phép.
+- [~] **BM-10** — giảm ảnh gửi LLM (#850; #855 không đạt, cờ tắt); danh sách loại ảnh được gửi `config.LLM_DUOC_GUI` + cổng ở mọi lời gọi model, hai bản (PR bảng loại ảnh, 01/12/2026). Còn việc tay: người quản trị điền số / ngày văn bản cho phép ([bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 7) và bớt loại ảnh văn bản không gồm.
 - [~] **VH-9** — sổ tay sự cố (#800); còn diễn tập khôi phục lên máy mới mỗi quý.
 
 ### 3.3 Chưa làm (chưa xếp lịch)

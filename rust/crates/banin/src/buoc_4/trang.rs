@@ -17,7 +17,8 @@ use std::time::Instant;
 use cau_hinh::json::Tu as JTu;
 use llm_ocr::anh::{LoiAnh, anh_gui_rgb};
 use llm_ocr::{
-    GuiHttp, KetQua, Loai, LoiDoc, NguonAnh, NhaCoKhoa, PROMPT_GOC, PROMPT_VIET_TAY, TuyChon, doc_trang_dem, mo_ta_nguyen_nhan, nguyen_nhan,
+    GuiHttp, KetQua, Loai, LoiDoc, NguonAnh, NhaCoKhoa, PROMPT_GOC, PROMPT_VIET_TAY, TuyChon, doc_trang_dem, ly_do_chan, mo_ta_nguyen_nhan,
+    nguyen_nhan,
 };
 use loi::chu::{fold, nfc};
 use loi::gia::V;
@@ -154,8 +155,10 @@ fn tuy_chon(prompt: Option<&str>, max_side: Option<u32>) -> TuyChon {
     }
 }
 
-/// `llm_ocr.transcribe(path, rotation, prompt, max_side, model)` → (chữ | None, nguồn | lý do). `model`: tên model thay tên trong cấu
-/// hình (`LLM_MODEL_NHO`). `so`: sổ đếm lời gọi model của hồ sơ (`so_llm` — mọi yêu cầu đã gửi, ở mọi luồng trang).
+/// `llm_ocr.transcribe(path, rotation, prompt, max_side, model, loai_anh)` → (chữ | None, nguồn | lý do). `model`: tên model thay tên
+/// trong cấu hình (`LLM_MODEL_NHO`). `loai_anh`: loại ảnh (`llm_ocr::LLM_DUOC_GUI`). `so`: sổ đếm lời gọi model của hồ sơ (`so_llm` —
+/// mọi yêu cầu đã gửi, ở mọi luồng trang).
+#[allow(clippy::too_many_arguments)]
 fn transcribe(
     llm: &Llm,
     anh: &AnhTam,
@@ -163,6 +166,7 @@ fn transcribe(
     prompt: Option<&str>,
     max_side: Option<u32>,
     model: Option<&str>,
+    loai_anh: &str,
     so: &Mutex<JTu>,
 ) -> Result<(Option<String>, String), LoiHoSo> {
     let mut nguon = NguonTho {
@@ -171,18 +175,24 @@ fn transcribe(
         h: anh.h,
         xoay: i32::try_from(xoay).unwrap_or(0),
     };
-    goi_llm(llm, &mut nguon, prompt, max_side, model, so)
+    goi_llm(llm, &mut nguon, prompt, max_side, model, loai_anh, so)
 }
 
-/// Phần gửi của [`transcribe`] với nguồn ảnh bất kỳ.
+/// Phần gửi của [`transcribe`] với nguồn ảnh bất kỳ. Cổng loại ảnh (BM-10, như `transcribe` bản Python): `loai_anh` không có trong
+/// `llm_ocr::LLM_DUOC_GUI` → không gửi gì, ghi một dòng cảnh báo (stderr: chỉ loại ảnh và lý do), trả (None, lý do).
 fn goi_llm<N: NguonAnh<Loi = LoiAnh>>(
     llm: &Llm,
     nguon: &mut N,
     prompt: Option<&str>,
     max_side: Option<u32>,
     model: Option<&str>,
+    loai_anh: &str,
     so: &Mutex<JTu>,
 ) -> Result<(Option<String>, String), LoiHoSo> {
+    if let Some(ly_do) = ly_do_chan(Some(loai_anh)) {
+        eprintln!("llm_ocr: {ly_do}");
+        return Ok((None, ly_do));
+    }
     let doi;
     let ds = match model {
         // `transcribe(…, model=)`: chỉ nhà cung cấp 9router (kind openai); không còn nhà cung cấp nào → (None, lý do)
@@ -249,6 +259,8 @@ pub struct Giam<'a> {
     pub nam_nay: i64,
     /// máy đọc RapidOCR của lượt (tín hiệu hướng trang cho model nhỏ, dải cắt viết tay)
     pub may: Option<&'a MayKhung>,
+    /// `read_pdf(…, loai_anh=)`: loại ảnh của file cho mọi lượt gửi model ('gcn', 'gt' — `llm_ocr::LLM_DUOC_GUI`)
+    pub loai_anh: &'a str,
 }
 
 /// `extract.the_chac`: văn bản trang GT do model nhỏ đọc đủ chắc để giữ — không có "[không đọc được]", có mặt thẻ, mặt nào cũng có số
@@ -429,7 +441,7 @@ fn llm_page(
         if !giam.model_nho.is_empty()
             && let Some(huong) = giam.may.and_then(|may| huong_trang(may, anh))
         {
-            match transcribe(llm, anh, 0, Some(PROMPT_GOC), Some(600), Some(giam.model_nho), so) {
+            match transcribe(llm, anh, 0, Some(PROMPT_GOC), Some(600), Some(giam.model_nho), giam.loai_anh, so) {
                 Ok((t, _)) => {
                     let g = t.as_deref().and_then(|t| goc_tra_loi(t.trim()));
                     if let Some(g) = g.filter(|g| nhan_goc_nho(Some(*g), Some(huong))) {
@@ -439,7 +451,7 @@ fn llm_page(
                 Err(_) => break 'g 0,
             }
         }
-        match transcribe(llm, anh, 0, Some(PROMPT_GOC), Some(600), None, so) {
+        match transcribe(llm, anh, 0, Some(PROMPT_GOC), Some(600), None, giam.loai_anh, so) {
             Ok((Some(t), _)) => goc_tra_loi(t.trim()).unwrap_or(0),
             _ => 0,
         }
@@ -447,7 +459,7 @@ fn llm_page(
     let mut doc = None;
     let mut roi = false;
     if giam.doc_nho && !giam.model_nho.is_empty() {
-        let (t, how) = transcribe(llm, anh, rot, None, max_side, Some(giam.model_nho), so)?;
+        let (t, how) = transcribe(llm, anh, rot, None, max_side, Some(giam.model_nho), giam.loai_anh, so)?;
         match t {
             Some(t) if the_chac(&nfc(&t.replace('\r', "")), ten_file, so_trang, giam.nam_nay) => doc = Some((Some(t), how)),
             _ => roi = true,
@@ -455,7 +467,7 @@ fn llm_page(
     }
     let (text, how) = match doc {
         Some(x) => x,
-        None => transcribe(llm, anh, rot, None, max_side, None, so)?,
+        None => transcribe(llm, anh, rot, None, max_side, None, giam.loai_anh, so)?,
     };
     let Some(text) = text else {
         let mo_ta = mo_ta_nguyen_nhan(nguyen_nhan(&how), std::slice::from_ref(&how)).unwrap_or_else(|_| how.clone());
@@ -476,7 +488,7 @@ fn llm_page(
         };
         let mut t2 = None;
         if let Some(v) = vung {
-            let (t, _) = goi_llm(llm, &mut NguonRgb(v), Some(PROMPT_VIET_TAY), max_side, None, so)?;
+            let (t, _) = goi_llm(llm, &mut NguonRgb(v), Some(PROMPT_VIET_TAY), max_side, None, giam.loai_anh, so)?;
             if dai_cat_du(&text, t.as_deref().unwrap_or_default()) {
                 cat = " (dải cắt)";
                 t2 = Some(t);
@@ -486,7 +498,7 @@ fn llm_page(
         }
         let t2 = match t2 {
             Some(t) => t,
-            None => transcribe(llm, anh, rot, Some(PROMPT_VIET_TAY), max_side, None, so)?.0,
+            None => transcribe(llm, anh, rot, Some(PROMPT_VIET_TAY), max_side, None, giam.loai_anh, so)?.0,
         };
         focus = nfc(&t2.unwrap_or_default().replace('\r', ""));
     }
@@ -924,6 +936,7 @@ mod test {
             cat_vung: false,
             nam_nay: 26,
             may: None,
+            loai_anh: "gt",
         };
         let chay = |tra: &[&str], g: Giam<'_>| {
             let (url, models) = may_gia(tra.iter().map(|s| (*s).to_string()).collect());
@@ -952,9 +965,23 @@ mod test {
             None,
             None,
             Some("nho"),
+            "gt",
             &so,
         );
         assert!(matches!(kq, Ok((None, ref l)) if l.contains("kind openai")));
+        assert!(models.lock().unwrap().is_empty());
+        // cổng loại ảnh (BM-10): loại không có trong LLM_DUOC_GUI → không gửi gì, (None, lý do chặn)
+        let (url, models) = may_gia(vec!["chữ".to_string()]);
+        let kq = goi_llm(
+            &llm_gia(&url, llm_ocr::Loai::OpenAi),
+            &mut NguonRgb(image::RgbImage::new(4, 4)),
+            None,
+            None,
+            None,
+            "so_do",
+            &so,
+        );
+        assert!(matches!(kq, Ok((None, ref l)) if l.contains("chặn gửi model") && l.contains("'so_do'")));
         assert!(models.lock().unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&tam);
     }
