@@ -4,7 +4,7 @@ bước Excel của bản web xếp — trung_tam/buoc_1.py, 18/11/2026: không 
 trung_tam/buoc_2.py — tự xếp khi Bước 1 phân loại xong), `cap_nhat_so` (ghi sổ theo dõi nền sau khi lưu ở Rà soát — trung_tam/so_nen.py),
 `doc_bia` (đọc mã từ bìa hồ sơ Tiếp nhận bằng RapidOCR — trung_tam/tiep_nhan.lam_doc_bia, KT-5 28/11/2026: trước đó chạy trong tiến
 trình API), `do_gt` (dò thẻ trang GT — tiep_nhan.lam_do_gt) và `sheet_bcn` (đưa file Báo cáo ngày lên Google Sheet —
-routers/tien_do_bao_cao_ngay.lam_dong_bo) — hai loại sau chỉ có khi TRUNG_TAM_NEN_HANG_VIEC=1 (viec.nen_qua_hang, KT-5 phần 2). Việc cần
+routers/tien_do_bao_cao_ngay.lam_dong_bo), `xoa_anh` (xóa khỏi đĩa ảnh Dọn ảnh cũ vừa bỏ — tiep_nhan.lam_xoa_anh) — ba loại sau chỉ có khi TRUNG_TAM_NEN_HANG_VIEC=1 (viec.nen_qua_hang, KT-5 phần 2). Việc cần
 máy quản trị (OCR, đọc DGN) do máy "thợ" nhận qua API, không qua tiến trình này.
 
 HAI LÀN (KT-4, 28/11/2026): làn dài (LAN_DAI: Bước 5, Bước 1) chạy trong tiến trình này, làn ngắn (LAN_NGAN: Bước 2, ghi sổ nền, đọc bìa,
@@ -45,9 +45,10 @@ from trung_tam import kho_drive
 from trung_tam.loi import LoiApi
 from trung_tam.routers import tien_do_bao_cao_ngay as BCN_R
 
-CAC_LOAI = (bo_chay.LOAI_VIEC, buoc_1.LOAI_VIEC, buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA, TN.LOAI_VIEC_GT, BCN_R.LOAI_VIEC_SHEET)
+CAC_LOAI = (bo_chay.LOAI_VIEC, buoc_1.LOAI_VIEC, buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA, TN.LOAI_VIEC_GT, BCN_R.LOAI_VIEC_SHEET,
+            TN.LOAI_VIEC_XOA_ANH)
 LAN_DAI = (bo_chay.LOAI_VIEC, buoc_1.LOAI_VIEC)
-LAN_NGAN = (buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA, TN.LOAI_VIEC_GT, BCN_R.LOAI_VIEC_SHEET)
+LAN_NGAN = (buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA, TN.LOAI_VIEC_GT, BCN_R.LOAI_VIEC_SHEET, TN.LOAI_VIEC_XOA_ANH)
 QUET_GIAY = 60
 nhat_ky = logging.getLogger('trung_tam.lam_viec')
 
@@ -110,6 +111,8 @@ def lam_da_nhan(nha_may, kho, viec_id, lan_nhan, loai, chay=None):
             kq = TN.lam_doc_bia(nha_may, kho, viec_id, lan_nhan)
         elif loai == TN.LOAI_VIEC_GT:
             kq = TN.lam_do_gt(nha_may, kho, viec_id, lan_nhan)
+        elif loai == TN.LOAI_VIEC_XOA_ANH:
+            kq = TN.lam_xoa_anh(nha_may, kho, viec_id, lan_nhan)
         elif loai == BCN_R.LOAI_VIEC_SHEET:
             kq = BCN_R.lam_dong_bo(nha_may, kho, viec_id, lan_nhan)
         else:
