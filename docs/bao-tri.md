@@ -427,6 +427,9 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | PC-1: `kiem-tra` (Python + Rust) đọc ảnh số đo `banin-api` ghi khi `TRUNG_TAM_SO_DO_TEP` đặt — báo 5xx / 503 quá ngưỡng (`SO_DO_5XX` / `SO_DO_TU_CHOI`), đầu tuần gửi bảng 10 tuyến chậm nhất; lệnh `tuyen-cham`; mặc định tắt, không cần pg_stat_statements (#935) |
 | 29/11/2026 | BM-13: tự dọn theo tuổi (ảnh Tiếp nhận 30 ngày — chỉ xóa ảnh đã có dấu lên Drive, hạn tính cả từ lúc chuyển / hủy; tn_lich_su 90 ngày; nhật ký 24 tháng qua hàm có kiểm soát; bản cũ máy quản trị 90 ngày + ntfy), mặc định tắt; sao lưu Drive giữ mọi bản (#930) |
 | 29/11/2026 | Cửa máy chủ: đề xuất cách so các tuyến ảnh còn ở Python (ke-hoach-rust.md GĐ5); ảnh tripod của đơn đang mở có bản Rust — ghi nguyên byte, rộng / cao đọc header trong tập con chắc trùng Pillow 13.0.0 (#926) |
+| 29/11/2026 | CN-4 phần còn: Báo cáo Bước 5 có ô "Đánh dấu đã bàn giao" — xuất xong máy chủ tự đánh dấu sổ bàn giao (savepoint: đánh dấu hỏng thì báo cáo vẫn lưu, kiểm lại quyền người tạo lúc chạy); cửa Rust nhường Python khi có ô này (#920) |
+| 29/11/2026 | PC-8 bước hai (ba cờ, mặc định tắt, thân yêu cầu y cũ khi tắt): chỉ gửi vùng cắt ngày cấp / số vào sổ của GCN (không khớp mẫu thì gửi cả trang), hỏi hướng bằng mô hình nhỏ khi RapidOCR có tín hiệu hướng rõ, kiểm thẻ chặt hơn (MRZ số kiểm, số CCCD khớp giới tính / năm sinh); hai bản Python / Rust (#925) |
+| 01/12/2026 | CSDL: phần nền chuyển Alembic → sqlx (bước 1 đã chốt 29/11) — crate `rust/crates/csdl`, migration `0001_goc.sql` (= c5e1a9d3f7b2) + `0002`–`0004` tương ứng #923 / #933 / #930, `ALEMBIC_HEAD` = 2c4f374671d6, lệnh `banin-csdl len\|xem`, `test_sqlx_migrate.py` so `pg_catalog` hai bên; từ đây mỗi revision Alembic kèm một migration sqlx cùng PR; `*.sql` ghim LF. Máy chủ thật vẫn `alembic upgrade head` (#924) |
 
 ---
 
