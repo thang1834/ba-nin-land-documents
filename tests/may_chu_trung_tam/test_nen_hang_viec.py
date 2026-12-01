@@ -1,0 +1,212 @@
+"""KT-5 phần 2 (viec.nen_qua_hang, TRUNG_TAM_NEN_HANG_VIEC=1): ba việc nền còn chạy bằng BackgroundTasks của tiến trình API ra khỏi nó —
+dò thẻ trang GT (việc `do_gt`) và đưa file Báo cáo ngày lên Google Sheet (việc `sheet_bcn`) là việc trong hàng việc do máy làm việc của
+máy chủ làm (trung_tam/lam_viec.py, làn ngắn), báo máy tính tripod ghi ngay trong giao dịch của yêu cầu nhận ảnh. Công tắc tắt (mặc định)
+thì như cũ. Ảnh, mã đều là dữ liệu giả; Drive giả (dong_bo_nen thay bằng hàm ghi lại)."""
+
+import threading
+
+import pytest
+from sqlalchemy import select
+
+from tests.may_chu_trung_tam.test_tiep_nhan import _jpeg, _tao, _trang, dia_ban, kho, nv  # noqa: F401 (fixture)
+from tests.may_chu_trung_tam.test_tien_do_bao_cao_ngay import db, tren_may  # noqa: F401 (fixture)
+from trung_tam import lam_viec
+from trung_tam import mo_hinh as M
+from trung_tam import tiep_nhan as TN
+from trung_tam import tripod as KT
+from trung_tam import viec as V
+from trung_tam.routers import tien_do_bao_cao_ngay as R
+
+pytestmark = pytest.mark.chi_python('đổi biến môi trường và tự điều khiển máy làm việc trong tiến trình test')
+
+GOC = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
+
+
+@pytest.fixture(params=[False, True], ids=['tat', 'bat'])
+def bat(request, monkeypatch):
+    if request.param:
+        monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
+    else:
+        monkeypatch.delenv(V.NEN_HANG_VIEC, raising=False)
+    return request.param
+
+
+def _viec(phien, loai):
+    phien.expire_all()
+    return phien.execute(select(M.Viec).where(M.Viec.loai == loai).order_by(M.Viec.id)).scalars().all()
+
+
+def _hs(kh, h, id_):
+    return kh.get(f'/api/v1/tiep-nhan/{id_}', headers=h).json()
+
+
+# ------------------------------------------------------------------------------------------------------------ dò thẻ GT
+def test_do_the_gt(may_khach, nv, dia_ban, kho, app_thu, phien, monkeypatch, khoi_dong_lai, bat):  # noqa: F811
+    """Tắt: dò thẻ chạy nền ngay sau khi trả lời, không có việc. Bật: trả lời xong trang chưa có góc, một việc do_gt chờ; API khởi động
+    lại vẫn còn việc; máy làm việc làm → cùng góc, cùng nhật ký tu_do_gt như đường cũ, việc xóa khỏi bảng."""
+    monkeypatch.setattr(TN, '_goc_tu_do', lambda jpeg, loai: GOC)
+    monkeypatch.setattr(TN, '_nhan_gt', lambda kho_, sha, jpeg, goc: 0)
+    hs = _tao(may_khach, nv, dia_ban.id)
+    t = _trang(may_khach, nv, hs['id'], 'GT', op='op-gt-0001').json()['trang']
+    vs = _viec(phien, TN.LOAI_VIEC_GT)
+    if bat:
+        assert _hs(may_khach, nv, hs['id'])['trang'][0]['goc'] is None
+        assert [(v.trang_thai, v.tham_so, v.khoa_trung, v.nguoi_tao_id) for v in vs] == [
+            ('cho', {'ho_so_id': hs['id'], 'trang_id': t['id']}, f'do_gt:{t["id"]}', None)]
+        khoi_dong_lai()
+        assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+        assert _viec(phien, TN.LOAI_VIEC_GT) == []
+    else:
+        assert vs == []
+    assert _hs(may_khach, nv, hs['id'])['trang'][0]['goc'] == GOC
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tu_do_gt')).scalars().all()
+    assert [(x.sau, x.nguoi_dung_id) for x in nk] == [({'trang': t['id'], 'goc_tu_do': GOC}, None)]
+
+
+def test_do_the_gt_trang_da_chinh_va_loi(may_khach, nv, dia_ban, kho, app_thu, phien, monkeypatch):  # noqa: F811
+    """Bật: trang được chỉnh góc tay trước khi máy làm việc tới → bỏ kết quả, việc vẫn xóa; dò hỏng bất ngờ → việc về hàng thử lại."""
+    monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
+    monkeypatch.setattr(TN, '_goc_tu_do', lambda jpeg, loai: GOC)
+    monkeypatch.setattr(TN, '_nhan_gt', lambda kho_, sha, jpeg, goc: 0)
+    nm = app_thu.state.nha_may_phien
+    hs = _tao(may_khach, nv, dia_ban.id)
+    t = _trang(may_khach, nv, hs['id'], 'GT', op='op-gt-0002').json()['trang']
+    tay = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]
+    assert may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}/nan', headers=nv, json={'goc': tay}).status_code == 200
+    assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    assert _hs(may_khach, nv, hs['id'])['trang'][0]['goc'] == tay and _viec(phien, TN.LOAI_VIEC_GT) == []
+    _trang(may_khach, nv, hs['id'], 'GT', op='op-gt-0003')
+
+    def hong(*a):
+        raise RuntimeError('lỗi lạ')
+    monkeypatch.setattr(TN, 'xu_ly_gt_nen', hong)
+    assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'loi'
+    assert [(v.trang_thai, v.so_lan_nhan) for v in _viec(phien, TN.LOAI_VIEC_GT)] == [('cho', 1)]
+
+
+# ------------------------------------------------------------------------------------------------------------ tripod
+@pytest.mark.nhieu_ket_noi
+def test_tripod_bao_may_tinh(may_khach, vao, nv, dia_ban, app_thu, phien, monkeypatch, bat):  # noqa: F811
+    """Bật: báo xong lệnh nằm trong chính giao dịch nhận ảnh (KT.xong — giao dịch riêng sau commit — không gọi); trang GT của tripod
+    thành việc do_gt. Tắt: KT.xong sau commit như cũ. Hai đường máy tính đều nhận được trang."""
+    monkeypatch.setattr(TN, '_goc_tu_do', lambda jpeg, loai: None)
+    monkeypatch.setattr(TN, '_nhan_gt', lambda kho_, sha, jpeg, goc: 0)
+    goi_xong = []
+    xong_cu = KT.xong
+    monkeypatch.setattr(KT, 'xong', lambda *a, **k: (goi_xong.append(a[1]), xong_cu(*a, **k))[1])
+    dt = vao('nv@gmail.com', thiet_bi={'ten': 'Điện thoại giá', 'loai': 'android'})
+    hs = _tao(may_khach, nv, dia_ban.id)
+    duong = f'/api/v1/dia-ban/{dia_ban.id}/tripod'
+    assert may_khach.post(f'{duong}/bat', headers=dt, json={'rong': 4000, 'cao': 3000}).status_code == 200
+    kq = {}
+    th = threading.Thread(target=lambda: kq.setdefault('r', may_khach.post(f'{duong}/chup', headers=nv, json={'ho_so_id': hs['id'],
+                                                                                                          'loai': 'GT'})))
+    th.start()
+    from tests.may_chu_trung_tam.test_tiep_nhan_sua import _cho_lenh
+    _cho_lenh(may_khach, duong, nv)
+    l = may_khach.get(f'{duong}/lenh', headers=dt).json()['lenh']
+    r = may_khach.post(f'/api/v1/tripod/lenh/{l["id"]}/anh', headers=dt, files={'anh': ('a.jpg', _jpeg(), 'image/jpeg')})
+    th.join(10)
+    assert r.status_code == 200 and kq['r'].status_code == 200 and kq['r'].json()['trang']['loai'] == 'GT'
+    assert goi_xong == ([] if bat else [l['id']])
+    assert len(_viec(phien, TN.LOAI_VIEC_GT)) == (1 if bat else 0)
+
+
+# ------------------------------------------------------------------------------------------------------------ Google Sheet Báo cáo ngày
+def test_sheet_bao_cao_ngay(tren_may, db, phien, may_khach, vao, app_thu, monkeypatch, bat):  # noqa: F811
+    """Máy chủ nối Drive (giả). Tắt: mỗi lần file đổi, dong_bo_nen chạy nền sau khi trả lời. Bật: một việc sheet_bcn mỗi địa bàn (lần đổi
+    sau khi việc còn chờ không xếp trùng); máy làm việc đưa lên một lần rồi xóa việc; file đổi đúng lúc đang đưa → tự xếp thêm một lượt."""
+    dua = []
+    monkeypatch.setattr(R, '_co_drive', lambda app: True)
+    monkeypatch.setattr(R, '_drive_lam', lambda: object())
+    monkeypatch.setattr(R, 'dong_bo_nen', lambda app, id_: dua.append(id_))
+    u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
+    h = vao('sua@gmail.com', quyen={db.id: 'sua'})
+    assert may_khach.post(f'{u}/tao-file', headers=h).status_code == 200
+    assert may_khach.put(f'{u}/ky-theo-doi', headers=h, json={'ky': 'tháng 11'}).status_code == 200
+    vs = _viec(phien, R.LOAI_VIEC_SHEET)
+    if not bat:
+        assert dua == [db.id, db.id] and vs == []
+        return
+    assert dua == [] and [(v.trang_thai, v.dia_ban_id, v.khoa_trung, v.nguoi_tao_id) for v in vs] == [
+        ('cho', db.id, f'sheet_bcn:{db.id}', None)]
+    nm = app_thu.state.nha_may_phien
+    assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    assert dua == [db.id] and _viec(phien, R.LOAI_VIEC_SHEET) == []
+
+    def dua_va_sua(app, id_):                      # người dùng lưu kỳ đúng lúc máy làm việc đang đưa bản cũ lên
+        dua.append(id_)
+        assert may_khach.put(f'{u}/ky-theo-doi', headers=h, json={'ky': 'tháng 12'}).status_code == 200
+        assert [v.trang_thai for v in _viec(phien, R.LOAI_VIEC_SHEET)] == ['dang_lam']     # đang làm: không xếp trùng
+    may_khach.put(f'{u}/ky-theo-doi', headers=h, json={'ky': 'tháng 11 bis'})
+    monkeypatch.setattr(R, 'dong_bo_nen', dua_va_sua)
+    assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    assert [v.trang_thai for v in _viec(phien, R.LOAI_VIEC_SHEET)] == ['cho']              # file đổi trong lúc đưa → thêm một lượt
+    monkeypatch.setattr(R, 'dong_bo_nen', lambda app, id_: dua.append(id_))
+    assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    assert dua == [db.id] * 3 and _viec(phien, R.LOAI_VIEC_SHEET) == []
+    assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) is None
+
+
+def test_sheet_khong_noi_drive_khong_xep_viec(tren_may, db, phien, may_khach, vao, monkeypatch, bat):  # noqa: F811
+    """Máy chủ chưa nối Drive: không đưa lên, không xếp việc — như trước."""
+    u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
+    h = vao('sua@gmail.com', quyen={db.id: 'sua'})
+    assert may_khach.post(f'{u}/tao-file', headers=h).status_code == 200
+    assert _viec(phien, R.LOAI_VIEC_SHEET) == []
+
+
+def test_cac_loai_moi_o_lan_ngan_va_ban_rust():
+    """Hai loại mới chỉ máy làm việc của máy chủ làm (làn ngắn); vòng nhận việc bản Rust cùng danh sách (viec_nen/lam_viec.rs)."""
+    import re
+    from pathlib import Path
+    assert {TN.LOAI_VIEC_GT, R.LOAI_VIEC_SHEET} <= set(lam_viec.LAN_NGAN)
+    rs = (Path(__file__).resolve().parents[2] / 'rust' / 'crates' / 'may_chu' / 'src' / 'viec_nen' / 'lam_viec.rs').read_text(encoding='utf-8')
+    for ten, py in (('CAC_LOAI', lam_viec.CAC_LOAI), ('LAN_DAI', lam_viec.LAN_DAI), ('LAN_NGAN', lam_viec.LAN_NGAN)):
+        ds = re.search(rf'const {ten}: \[&str; \d+\] = \[([^\]]*)\]', rs).group(1)
+        assert re.findall(r'"([a-z0-9_]+)"', ds) == list(py), ten
+
+
+@pytest.mark.nhieu_ket_noi
+def test_sheet_yeu_cau_dang_ghi_luc_lam_xong_khong_mat_luot(tren_may, db, phien, may_khach, vao, app_thu, monkeypatch):  # noqa: F811
+    """Kiểm chéo #921: yêu cầu B đang ghi file (giữ khóa file của địa bàn, thấy việc còn mở nên không xếp) đúng lúc máy làm việc xong
+    lượt cũ — giao dịch cuối của máy làm việc chờ B commit rồi mới đọc lại sha256, thấy bản của B → xếp thêm một lượt."""
+    from trung_tam import tep_dia_ban as TDB
+    monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
+    monkeypatch.setattr(R, '_co_drive', lambda app: True)
+    monkeypatch.setattr(R, '_drive_lam', lambda: object())
+    u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
+    h = vao('sua@gmail.com', quyen={db.id: 'sua'})
+    assert may_khach.post(f'{u}/tao-file', headers=h).status_code == 200
+    nm = app_thu.state.nha_may_phien
+    duong = 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx'
+    b, xong_b = nm(), threading.Event()
+
+    def b_dang_ghi(app, id_):
+        R._khoa(b, id_)                        # như _sua_file / tep_dia_ban: khóa file rồi ghi bản mới (chưa commit)
+        t = M.Tep(sha256='f' * 64, co=1)
+        b.add(t)
+        b.flush()
+        TDB.ghi(b, id_, [(duong, t.sha256, 1)])
+        R.hen_dong_bo(b, id_)                  # việc cũ đang làm → không xếp trùng
+        threading.Timer(1.0, lambda: (b.commit(), xong_b.set())).start()
+    monkeypatch.setattr(R, 'dong_bo_nen', b_dang_ghi)
+    assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    assert xong_b.is_set()                     # máy làm việc đã chờ B
+    b.close()
+    assert [v.trang_thai for v in _viec(phien, R.LOAI_VIEC_SHEET)] == ['cho']
+
+
+def test_sheet_loi_bat_ngo_ve_hang(tren_may, db, phien, may_khach, vao, app_thu, monkeypatch):  # noqa: F811
+    """Lỗi không lường lúc chuẩn bị đưa (cấu hình / CSDL…): việc về hàng thử lại, làn ngắn không chết, không kẹt "đang làm"."""
+    monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
+    monkeypatch.setattr(R, '_co_drive', lambda app: True)
+    u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
+    h = vao('sua@gmail.com', quyen={db.id: 'sua'})
+    assert may_khach.post(f'{u}/tao-file', headers=h).status_code == 200
+
+    def hong():
+        raise RuntimeError('lỗi lạ')
+    monkeypatch.setattr(R, '_drive_lam', hong)
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'loi'
+    assert [(v.trang_thai, v.so_lan_nhan) for v in _viec(phien, R.LOAI_VIEC_SHEET)] == [('cho', 1)]
