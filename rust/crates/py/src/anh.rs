@@ -88,13 +88,17 @@ fn anh_thumbnail<'py>(py: Python<'py>, rgb: &[u8], w: usize, h: usize, canh: usi
     Ok((PyBytes::new(py, &r.d), r.w, r.h))
 }
 
+/// = scripts/config.py MAY_CHU_DIEM_ANH_TOI_DA: ảnh khai quá ngần này điểm thì không giải nén (`anh_do_anh_tep` → KhongChac).
+const DIEM_ANH_TOI_DA: u64 = 60_000_000;
+
 /// Số đo mờ / tối của ảnh gửi lên (`may_chu.anh.do_anh`) như tuyến gửi trang bản Rust sẽ tính (GĐ C của *Đẩy xử lý ảnh sang máy thợ*):
 /// giải BYTE GỐC bằng bộ giải của crate `anh` (`pil::mo`, xoay theo EXIF) — không qua `chuan_hoa_anh` của Python — → (nét, sáng, rộng,
-/// cao). Chỉ để so nhãn (TRUNG_TAM_ANH_SO có `nhan`, trung_tam/tiep_nhan.so_nhan_nen). Ảnh không giải được → KhongChac.
+/// cao). Chỉ để so nhãn (TRUNG_TAM_ANH_SO có `nhan`, trung_tam/tiep_nhan.so_nhan_nen). Ảnh không giải được hay khai quá
+/// DIEM_ANH_TOI_DA điểm (xét trước khi giải nén) → KhongChac.
 #[pyfunction]
 fn anh_do_anh_tep(py: Python<'_>, du_lieu: &[u8]) -> PyResult<(f64, f64, usize, usize)> {
     tinh(py, || {
-        let m = a::pil::mo(du_lieu).ok()?;
+        let m = a::pil::mo_toi_da(du_lieu, DIEM_ANH_TOI_DA).ok()?;
         let (net, sang) = a::pil::do_anh(&m);
         Some((net, sang, m.w, m.h))
     })?
