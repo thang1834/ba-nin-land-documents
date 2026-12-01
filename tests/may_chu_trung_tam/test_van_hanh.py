@@ -79,6 +79,22 @@ def test_viec_ton_dem_viec_cho_va_het_thue(monkeypatch):
     assert vh.viec_ton() is None
 
 
+def test_viec_anh_cho_dem_viec_anh_qua_4_gio(monkeypatch):
+    """GĐ A đẩy ảnh sang máy thợ: viec_anh_cho đếm việc ảnh (viec.LOAI_ANH) chờ quá ANH_CHO_GIO giờ; trả lạ / psql hỏng → None."""
+    import subprocess
+    from trung_tam import viec as V
+    vh = _vh()
+    assert all(f"'{x}'" in vh.SQL_VIEC_ANH_CHO for x in V.LOAI_ANH) and f"interval '{vh.ANH_CHO_GIO} hours'" in vh.SQL_VIEC_ANH_CHO
+    for ra, mong in (([['3', 'anh']], 3), ([['0', 'anh']], 0), ([['3', 'x']], None), ([['3']], None), ([], None), ([['²', 'anh']], None)):
+        monkeypatch.setattr(vh, '_psql', lambda cau, csdl=vh.CSDL, ra=ra: ra)
+        assert vh.viec_anh_cho() == mong, ra
+
+    def hong(cau, csdl=vh.CSDL):
+        raise subprocess.CalledProcessError(2, 'psql')
+    monkeypatch.setattr(vh, '_psql', hong)
+    assert vh.viec_anh_cho() is None
+
+
 def test_sql_viec_ton_tren_csdl_thu(phien):
     """SQL_VIEC_TON chạy trên CSDL thử: việc chờ quá 60 phút chỉ tính khi không máy nhận được nào đang làm (việc `dang_lam` còn hạn thuê)
     — (a) máy thợ còn sống mà hàng dài: không báo; (b) việc nhắm máy: tính theo đúng máy đó (hay máy của người được nhắm)."""
