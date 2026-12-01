@@ -29,7 +29,7 @@ import { useTripodTt } from './dung-tripod'
 import LichSuHoSo from './LichSuHoSo.vue'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
-  cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
+  cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, type KiemTt, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
   maHien, nhanKetQua, nhanNgay, nhanPhuHoSo, nhomHoSo, type NhomHs, phimTiepNhan, TEN_NHOM, trangChoKhung, trangLa,
 } from './trung-tam'
 
@@ -605,7 +605,7 @@ const nhanTrang = computed(() => {
         <UListbox v-if="mucHs.length" :key="khoaHs" :items="mucHs" by="id" selection-behavior="replace" :highlight-on-hover="false" aria-label="Hồ sơ"
                   :ui="UI_DS_COT" @keydown="phimDs">
           <template #item="{ item: { hs: h } }">
-            <div class="dl-mo" :data-hang="h.id" :title="[dauHoSo(h).chu, ...(h.kiem ?? []).map(k => k.cau), h.thiet_bi.ten].filter(Boolean).join('\n')">
+            <div class="dl-mo" :data-hang="h.id" :title="[dauHoSo(h).chu, ...(h.kiem ?? []).map((k: KiemTt) => k.cau), h.thiet_bi.ten].filter(Boolean).join('\n')">
               <span class="dl-ten">
                 <UIcon :name="bieuTuong(dauHoSo(h).bieu_tuong)" :class="dauHoSo(h).mau" class="size-4 shrink-0 self-center" />
                 <strong class="font-mono" :class="h.ma ? '' : 'text-muted'">{{ maHien(h) }}</strong>

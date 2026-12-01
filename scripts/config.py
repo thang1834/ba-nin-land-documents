@@ -1628,6 +1628,20 @@ LLM_PROVIDERS = [
 ]
 # Chỉ một mục (22/10/2026, người dùng chốt): combo hết hạn mức thì KHÔNG tự chuyển model khác — Bước 4 đọc tạm bằng Tesseract,
 # in cảnh báo "HẾT HẠN MỨC" đỏ trong log và ghi vào bảng rà soát để người vận hành biết mà OCR lại.
+# Bảng loại ảnh được gửi model OCR (BM-10, 01/12/2026) — cột "Dữ liệu ra ngoài máy" của docs/bao-mat-luu-tru.md mục 7. Mọi lời gọi
+# llm_ocr.transcribe phải ghi loai_anh= (test_llm_duoc_gui buộc); loại không có trong LLM_DUOC_GUI (hay không ghi) thì không gửi, trả
+# (None, lý do) và ghi cảnh báo logger 'llm_ocr'; Bước 4 kiểm trước cho cả file (extract.read_pdf): trang ghi status 'chan', không phải
+# "chưa OCR" — OCR mới không gửi lại. Mặc định cho phép đủ bốn loại như trước. Thẻ CCCD đi hai đường: file GT (`gt`) và thẻ kèm trong hồ
+# sơ đơn ĐKĐĐ (`don` — chưa biết loại trang trước khi đọc): muốn chặn ảnh CCCD thì bớt cả `gt` lẫn `don`. Bản Rust: hằng cùng tên ở
+# rust/crates/llm_ocr lấy lúc dựng — đổi danh sách thì sửa cả hằng đó, dựng lại banin và cập nhật máy thợ (test so khớp).
+LLM_LOAI_ANH = {
+    'gcn': 'ảnh GCN — cả trang (đọc trang, hỏi hướng 600 px, đọc lại dòng ngày ký / số vào sổ, hộp ô) hay phần cắt (dải dòng viết tay, '
+           'dòng mã sê-ri ở Đổi tên theo mã GCN)',
+    'gt': 'ảnh cả trang thẻ CCCD / giấy tờ tùy thân (file GT) — đọc trang, hỏi hướng, hộp ô',
+    'don': 'ảnh cả trang hồ sơ đơn ĐKĐĐ (Bước 4 loại ddk: trang đơn và thẻ kèm, chưa biết loại trang trước khi đọc)',
+    'phieu_ke_thua': 'ảnh Phiếu kê thửa (trang Nhập đơn) — dòng cắt hai ô Tờ + Thửa, hay cả trang khi không cắt được',
+}
+LLM_DUOC_GUI = ('gcn', 'gt', 'don', 'phieu_ke_thua')   # bớt một loại = ảnh loại đó không còn ra ngoài (trang 'chan', nhập tay từ ảnh)
 LLM_MAX_SIDE = 2000                                  # cạnh dài tối đa (px) của ảnh gửi đi
 LLM_MAX_SIDE_GT = 1400                               # file GT (thẻ CCCD) của Bước 4: cạnh dài ảnh gửi đi; 0 = LLM_MAX_SIDE. Đo trên hồ sơ
                                                      # thật 28/11/2026 (docs/cac-buoc.md mục 5): số CCCD / họ tên / ngày sinh không giảm,
