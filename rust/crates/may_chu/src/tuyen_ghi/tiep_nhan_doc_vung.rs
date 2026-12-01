@@ -5,7 +5,14 @@
 //! OCR chạy `banin-ocr --vung` (crate `ocr`, nhị phân đích gnu — nạp onnxruntime động, không chạy trong bộ musl của máy chủ) như tiến trình
 //! con, một lượt mỗi lần đọc: `BANIN_CUA_OCR` (nhị phân), `BANIN_CUA_OCR_ORT` (thư viện onnxruntime), `BANIN_CUA_OCR_MO_HINH` (thư mục mô
 //! hình rapidocr), đường dẫn tuyệt đối. Chưa đặt đủ → nhường Python (bản Python đọc bằng RapidOCR của nó, thiếu thì 409); đặt rồi mà
-//! `banin-ocr` không chạy / không nạp được onnxruntime → 409 `khong_rapidocr` cùng câu bản Python ("chưa cài RapidOCR"), người dùng gõ tay.
+//! `banin-ocr` không khởi chạy được hay không nạp được onnxruntime / mô hình (mã thoát 2) → 409 `khong_rapidocr` cùng câu bản Python
+//! ("chưa cài RapidOCR"), người dùng gõ tay. Lỗi khác của tiến trình con (mã thoát khác, bị giết, quá hạn, trả dòng lạ) → nhường Python.
+//!
+//! Hạn một lượt [`HAN_OCR`] = 12 giây: cả tuyến chạy trong hạn `HAN_TUYEN` 15 giây của tuyến ghi (giao dịch CSDL mở suốt lượt) — nạp mô hình
+//! lạnh trên máy chủ ARM PHẢI đo trước khi bật (quá hạn thì mỗi lần đọc bị giết rồi Python đọc lại). Tối đa [`SO_LUOT`] lượt OCR cùng lúc
+//! (mỗi tiến trình `banin-ocr` một bộ onnxruntime + ba mô hình — đỉnh bộ nhớ đo được ở rust/README.md mục *Ảnh và OCR*), hết chỗ thì nhường
+//! Python. Tiến trình con chạy với môi trường đã xóa (`env_clear`), chỉ giữ biến hệ thống cần để nạp thư viện — không thừa hưởng chuỗi CSDL
+//! / khóa của `trung_tam.env`.
 //!
 //! Nhường Python: thân dạng pydantic tự đổi kiểu / lỗi lồng; trang phải nắn (`goc`) hay trang GT (làm rõ thẻ — Pillow / OpenCV), ảnh
 //! bản Rust chưa chắc đọc như bản Python (`banin-ocr` trả `nhuong`, ảnh giải nén lỗi); tệp không có trên đĩa (bản Python tải về từ Drive);
@@ -29,8 +36,16 @@ use crate::loi_api::{Kq, Loi, khong_co};
 const CAU_KHONG_RAPIDOCR: &str = "Máy này chưa cài RapidOCR — không đọc mã trong vùng được; gõ mã theo ảnh bìa";
 const CAU_VUNG_NHO: &str = "Vùng khoanh quá nhỏ — kéo một khung bao quanh số phát hành.";
 const CAU_KHONG_CO_TRANG: &str = "Trang này không còn trong hồ sơ — tải lại.";
-/// Một lượt `banin-ocr` (nạp mô hình + hai biến thể của cửa sổ) quá lâu → coi như không chạy được.
-const HAN_OCR: Duration = Duration::from_secs(120);
+/// Một lượt `banin-ocr` (nạp mô hình + hai biến thể của cửa sổ): dưới hạn 15 giây của cả tuyến ghi; quá hạn → giết, nhường Python.
+const HAN_OCR: Duration = Duration::from_secs(12);
+/// Số lượt `banin-ocr` chạy cùng lúc trên máy chủ.
+const SO_LUOT: usize = 2;
+/// `banin-ocr` thoát mã này khi sai tham số / không nạp được onnxruntime hay mô hình (rust/crates/ocr/src/main.rs).
+const MA_KHONG_NAP: i32 = 2;
+/// Biến môi trường giữ lại cho tiến trình con (nạp thư viện, thư mục tạm) — mọi biến khác bị xóa.
+const BIEN_GIU: [&str; 7] = ["PATH", "SystemRoot", "SYSTEMROOT", "windir", "TEMP", "TMP", "TMPDIR"];
+
+static LUOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(SO_LUOT);
 
 /// Đường dẫn của `banin-ocr` trên máy chủ.
 struct Ocr {
@@ -78,9 +93,18 @@ fn doc_vung_than(g: &Ghi<'_>) -> Kq<Option<[f64; 4]>> {
     Ok(vung)
 }
 
-/// Dòng JSON `banin-ocr --vung` trả về → (mã, ứng viên); `nhuong` / ảnh lỗi → nhường; chạy không được → 409.
+/// Dòng JSON `banin-ocr --vung` trả về → (mã, ứng viên); không khởi chạy được / mã thoát 2 → 409; lỗi khác, `nhuong`, ảnh lỗi → nhường.
 async fn chay_ocr(o: &Ocr, tep: &std::path::Path, vung: [f64; 4], xoay: i32) -> Kq<(Option<String>, Vec<String>)> {
+    let Ok(_cho) = LUOT.try_acquire() else {
+        return Err(Loi::Nhuong("đã đủ lượt banin-ocr chạy cùng lúc"));
+    };
     let mut lenh = tokio::process::Command::new(&o.tep);
+    lenh.env_clear();
+    for k in BIEN_GIU {
+        if let Some(v) = std::env::var_os(k) {
+            lenh.env(k, v);
+        }
+    }
     lenh.arg("--ort")
         .arg(&o.ort)
         .arg("--mo-hinh")
@@ -90,18 +114,22 @@ async fn chay_ocr(o: &Ocr, tep: &std::path::Path, vung: [f64; 4], xoay: i32) -> 
         .args(["--xoay", &xoay.to_string()])
         .arg(tep)
         .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true);
     let khong_chay = || loi_409("khong_rapidocr", CAU_KHONG_RAPIDOCR);
-    let ra = match tokio::time::timeout(HAN_OCR, lenh.output()).await {
+    let con = lenh.spawn().map_err(|_| khong_chay())?;
+    let ra = match tokio::time::timeout(HAN_OCR, con.wait_with_output()).await {
         Ok(Ok(ra)) if ra.status.success() => ra,
-        _ => return Err(khong_chay()),
+        Ok(Ok(ra)) if ra.status.code() == Some(MA_KHONG_NAP) => return Err(khong_chay()),
+        Ok(_) => return Err(Loi::Nhuong("banin-ocr thoát lỗi / bị giết")),
+        Err(_) => return Err(Loi::Nhuong("banin-ocr quá hạn (tiến trình con bị giết)")),
     };
     let dong: Value = String::from_utf8_lossy(&ra.stdout)
         .lines()
         .next()
         .and_then(|d| serde_json::from_str(d).ok())
-        .ok_or_else(khong_chay)?;
+        .ok_or(Loi::Nhuong("banin-ocr trả dòng lạ"))?;
     if dong.get("nhuong").is_some() {
         return Err(Loi::Nhuong("banin-ocr: ảnh bản Rust chưa chắc đọc như bản Python"));
     }

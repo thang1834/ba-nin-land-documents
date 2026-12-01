@@ -11,7 +11,9 @@
 # Script làm:
 #   1. chép banin-ocr vào /opt/banin/ocr/banin-ocr;
 #   2. lấy thư viện onnxruntime aarch64 (libonnxruntime.so*) từ wheel onnxruntime CÙNG BẢN GHIM của constraints.txt (ort api-31 cần
-#      onnxruntime từ 1.31) và thư mục mô hình của wheel rapidocr cùng bản ghim — pip download, không cài gói nào vào Python của máy;
+#      onnxruntime từ 1.31) và thư mục mô hình của wheel rapidocr cùng bản ghim — pip download --require-hashes theo sha256 ghi sẵn
+#      dưới (băm mọi wheel aarch64 / py3-none-any của bản ghim trên PyPI, đọc 01/12/2026), không cài gói nào vào Python của máy;
+#      constraints.txt nâng bản mà bảng băm chưa sửa thì dừng;
 #   3. chạy thử: banin-ocr nạp onnxruntime + mô hình (không đọc ảnh) — hỏng thì dừng, không ghi cấu hình;
 #   4. ghi BANIN_CUA_OCR / BANIN_CUA_OCR_ORT / BANIN_CUA_OCR_MO_HINH vào /etc/banin/trung_tam.env (dịch vụ banin-cua đọc qua
 #      EnvironmentFile) rồi khởi động lại banin-cua.
@@ -35,15 +37,33 @@ ban() { grep -E "^$1==" "$RANG_BUOC" | head -n1 | cut -d= -f3; }
 ORT_BAN="$(ban onnxruntime)"
 OCR_BAN="$(ban rapidocr)"
 [ -n "$ORT_BAN" ] && [ -n "$OCR_BAN" ] || { echo "Dừng: constraints.txt thiếu bản ghim onnxruntime / rapidocr"; exit 1; }
+# sha256 các wheel của bản ghim (https://pypi.org/pypi/<gói>/<bản>/json, đọc 01/12/2026)
+BAN_BAM_ORT=1.31.1
+BAN_BAM_OCR=3.10.0
+if [ "$ORT_BAN" != "$BAN_BAM_ORT" ] || [ "$OCR_BAN" != "$BAN_BAM_OCR" ]; then
+    echo "Dừng: constraints.txt ghim onnxruntime $ORT_BAN / rapidocr $OCR_BAN, bảng băm của script là $BAN_BAM_ORT / $BAN_BAM_OCR — sửa bảng băm"
+    exit 1
+fi
+BAM_ORT=(
+    da05378364c44d4407e463982d2bf8d5e4cfea873283757e48beeb41df97b7f3   # cp311 manylinux_2_28_aarch64
+    0b9a492176886992e0e875f06bc0367e333f5fff11711a2d642e18b02f3009cc   # cp312
+    dcaedc50333876f3829ab966b242147f0e548229e29c36fe44622ecf748c25ee   # cp313
+    ae0987aedb9ae589f3395615c58b22aad2eae6657b14508cec70c24b367cfad1   # cp313t
+    c878686b75cade1ed59131aa018ab004b1e64368b0d54041912450b9642cf04f   # cp314
+    564d7b83fb3e94fb3d18629c6b339e9bce10966dd29a8442c433175aac3d60fd   # cp314t
+)
+BAM_OCR=(2fc34e26cd0f48514804a94f8832283039c7334076bff60768b1fed9ad068050)   # py3-none-any
 
 TAM="$(mktemp -d)"
 trap 'rm -rf "$TAM"' EXIT
 PY=python3
 PYV="$($PY -c 'import sys; print(f"{sys.version_info.major}{sys.version_info.minor}")')"
-echo "Tải wheel onnxruntime $ORT_BAN (aarch64, cp$PYV) và rapidocr $OCR_BAN…"
-$PY -m pip download --quiet --no-deps --only-binary=:all: --platform manylinux_2_27_aarch64 --platform manylinux_2_28_aarch64 \
-    --python-version "$PYV" -d "$TAM/ort" "onnxruntime==$ORT_BAN"
-$PY -m pip download --quiet --no-deps --only-binary=:all: -d "$TAM/ocr" "rapidocr==$OCR_BAN"
+echo "Tải wheel onnxruntime $ORT_BAN (aarch64, cp$PYV) và rapidocr $OCR_BAN (kiểm sha256)…"
+{ printf 'onnxruntime==%s' "$ORT_BAN"; printf ' --hash=sha256:%s' "${BAM_ORT[@]}"; echo; } > "$TAM/ort.txt"
+{ printf 'rapidocr==%s' "$OCR_BAN"; printf ' --hash=sha256:%s' "${BAM_OCR[@]}"; echo; } > "$TAM/ocr.txt"
+$PY -m pip download --quiet --no-deps --require-hashes --only-binary=:all: --platform manylinux_2_27_aarch64 \
+    --platform manylinux_2_28_aarch64 --python-version "$PYV" -d "$TAM/ort" -r "$TAM/ort.txt"
+$PY -m pip download --quiet --no-deps --require-hashes --only-binary=:all: -d "$TAM/ocr" -r "$TAM/ocr.txt"
 
 mkdir -p "$GOC/onnxruntime" "$GOC/mo_hinh.moi"
 (cd "$TAM/ort" && $PY -m zipfile -e ./*.whl x)
@@ -60,8 +80,11 @@ if ! "$GOC/banin-ocr.moi" --ort "$ORT" --mo-hinh "$GOC/mo_hinh.moi" --luong 1; t
     echo "Dừng: banin-ocr không nạp được onnxruntime / mô hình — chưa đổi cấu hình"
     exit 1
 fi
-rm -rf "$GOC/mo_hinh"
+# mô hình: cũ sang .cu, mới vào chỗ, rồi mới xóa cũ (không có mô hình chỉ trong khoảng giữa hai lần mv)
+rm -rf "$GOC/mo_hinh.cu"
+if [ -d "$GOC/mo_hinh" ]; then mv "$GOC/mo_hinh" "$GOC/mo_hinh.cu"; fi
 mv "$GOC/mo_hinh.moi" "$GOC/mo_hinh"
+rm -rf "$GOC/mo_hinh.cu"
 mv "$GOC/banin-ocr.moi" "$GOC/banin-ocr"
 chown -R root:root "$GOC" && chmod -R a+rX "$GOC"
 
