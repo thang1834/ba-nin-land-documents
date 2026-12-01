@@ -152,6 +152,8 @@ def _thu_muc_phien(m):
                 j = json.loads(nd)
                 j['tao_luc'] = 'GIỜ' if len(j.get('tao_luc', '')) == 19 else j.get('tao_luc')
                 for v in (j.get('anh') or {}).values():      # ảnh bản Python vừa xử lý: giờ ghi theo đồng hồ lúc chạy
+                    if not isinstance(v, dict):              # mục gieo hỏng (null) của ca p_anh_null
+                        continue
                     v['luc'] = 'GIỜ' if len(v.get('luc', '')) == 19 else v.get('luc')
                 nd = json.dumps(j, ensure_ascii=False, indent=1).encode()
             ra[f.relative_to(goc).as_posix()] = nd
