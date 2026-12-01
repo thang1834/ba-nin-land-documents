@@ -27,7 +27,7 @@ from trung_tam import viec as V
 from trung_tam.routers.tien_do_bao_cao_ngay import LOAI_VIEC_SHEET
 
 NGAY_TON_TIEP_NHAN = 3                  # hồ sơ Tiếp nhận nhận từ chừng này ngày trước mà chưa chuyển vào OCR: tính là tồn
-VIEC_NEN = (so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA, TN.LOAI_VIEC_GT, LOAI_VIEC_SHEET)     # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)
+VIEC_NEN = (so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA, TN.LOAI_VIEC_GT, LOAI_VIEC_SHEET, TN.LOAI_VIEC_XOA_ANH)     # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)
 SO_VIEC_CUA_TOI = 5
 CHUA_CHUYEN = ('dang_chup', *TN.CHO)
 # Mã hồ sơ của các báo cáo chưa đánh dấu bàn giao (kiem.ho_so {mã: …}); chỉ lấy khóa, không kéo cả `kiem`
