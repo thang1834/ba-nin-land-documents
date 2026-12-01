@@ -635,7 +635,8 @@ def tim(id_: int, tu: str = Query(min_length=1, max_length=60), nguoi: int | Non
 @router.get('/dia-ban/{id_}/don/in')
 def in_ca_ngay(id_: int, request: Request, ngay: date, nguoi: int | None = None, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Mọi đơn đã lưu trong ngày của địa bàn (mới trước, như cột Theo ngày — của mọi người, hoặc của người `nguoi`): "<Mã> - GCN.pdf" rồi "<Mã> - GT.pdf" khi có, ghép in hai mặt (core/don_dang_ky.ghep_in_hai_mat — mỗi file bắt đầu ở tờ
-    mới). Header X-BaNin-Thieu = số đơn chưa có PDF đơn."""
+    mới). Header X-BaNin-Thieu = số đơn chưa có PDF đơn. Bản Rust: rust/crates/may_chu/src/tuyen_ghi/don_in.rs (ghép bằng lopdf) — đổi ở
+    đây thì đổi ở đó."""
     _dia_ban(phien, ai, id_, 'xem')
     kho = _kho(request)
     cua_ngay = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ngay_luu == ngay, M.DonDkdd.trang_thai != 'huy')
