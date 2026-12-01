@@ -3,11 +3,13 @@
 //! mặt thẻ ĐÃ xử lý của đơn vào phiên KhoDon (`KhoDon.nap_san` — không cắt / chuẩn hóa lại), trả ô nhập đã giữ lúc lưu + trạng thái phiên.
 //! POST …/nhap-don/dung-don khi `chi_kiem` (`dung_don`): mã hồ sơ, thôn, câu nhắc ảnh, đơn đã có cùng mã — hộp Lưu hỏi trước khi lưu.
 //!
-//! Nhường Python. mo-da-luu (mọi chỗ nhường đều TRƯỚC lần ghi có số id): đơn điện thoại gửi chưa sửa trên máy tính (`form_dien_thoai`),
-//! đơn chỉ có "GT.pdf" mà không ảnh hai mặt thẻ (tách trang PDF thành ảnh trong tiến trình con giải mã), ảnh đã lưu không còn trên đĩa hay
-//! không đọc chắc kích thước như Pillow, form / ô nhập / ngày đơn dạng lạ. dung-don: dựng PDF (không `chi_kiem` — Chromium in, pypdf tách
-//! trang CCCD), thân có `chu_ky` (chuẩn hóa chữ ký bằng Pillow), đơn đang mở còn ảnh phải xử lý (KhoDon cắt thẻ / đọc QR bằng OpenCV) hay
-//! chưa có phien.json, mẫu đơn / Kính gửi mà tuyến xem trước cũng nhường.
+//! Nhường Python. mo-da-luu — trước lần ghi có số id: đơn điện thoại gửi chưa sửa trên máy tính (`form_dien_thoai`), đơn chỉ có "GT.pdf"
+//! mà không ảnh hai mặt thẻ (tách trang PDF thành ảnh trong tiến trình con giải mã), ảnh đã lưu không còn trên đĩa hay không đọc chắc kích
+//! thước như Pillow, form / ô nhập / ngày đơn dạng lạ; SAU khi đã ghi don_mo / su_kien / nhat_ky (chỉ khi đĩa hỏng hay có thư mục sót):
+//! thư mục phiên cùng id còn ảnh, ghi tệp / phien.json lỗi, phien.json đọc lại dạng lạ — giao dịch bỏ (mất một số id don_mo), thư mục phiên
+//! vừa tạo bị xóa, rồi bản Python làm lại từ đầu. dung-don: dựng PDF (không `chi_kiem` — Chromium in, pypdf tách trang CCCD), thân có
+//! `chu_ky` (chuẩn hóa chữ ký bằng Pillow), đơn đang mở còn ảnh phải xử lý (KhoDon cắt thẻ / đọc QR bằng OpenCV) hay chưa có phien.json,
+//! mẫu đơn mà tuyến xem trước cũng nhường.
 
 use std::path::Path;
 
@@ -18,7 +20,7 @@ use loi::ui_core::nhap_don::{CANH_BAO_THE, canh_bao_anh, chuan_bi};
 use serde_json::json;
 use sqlx::Row;
 
-use super::nhap_don_giay::{doc_don_web, json_khong_luu, noi, sai_o, tu_json};
+use super::nhap_don_giay::{doc_don_web, json_khong_luu, sai_o, tu_json};
 use super::nhap_don_phien as ph;
 use super::{Ghi, TraLoi, tra_v};
 use crate::bang_py::{DON_ANH_DA_LUU, DON_CAU_DA_CHUYEN, DON_LOAI_ANH, DON_TEP};
@@ -201,9 +203,15 @@ pub async fn mo_da_luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         );
     }
     let ket_qua = json!({ "anh": kq, "cccd": { "so": so, "ho_ten": ho_ten, "nguon": "da_luu" } });
+    // kết quả đọc thẻ như bản Python đọc lại từ JSONB: PostgreSQL xếp khóa theo độ dài rồi theo byte (so, nguon, ho_ten)
+    let cccd = cj::J::Tu(cj::Tu(vec![
+        ("so".into(), cj::J::from(so.as_str())),
+        ("nguon".into(), cj::J::from("da_luu")),
+        ("ho_ten".into(), cj::J::from(ho_ten.as_str())),
+    ]));
     let moi = sqlx::query(
         "INSERT INTO don_mo (dia_ban_id, nguoi_dung_id, thiet_bi_id, anh, ket_qua) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)
-         RETURNING id, phien_ban, (ket_qua -> 'cccd')::text AS cccd",
+         RETURNING id, phien_ban",
     )
     .bind(db)
     .bind(g.ai.nguoi_id)
@@ -214,8 +222,6 @@ pub async fn mo_da_luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     .await?;
     let d: i64 = moi.try_get("id")?;
     let pb: i32 = moi.try_get("phien_ban")?;
-    // kết quả đọc thẻ như bản Python đọc lại từ JSONB (thứ tự khóa của PostgreSQL)
-    let cccd = cj::doc(&moi.try_get::<String, _>("cccd")?).map_err(|_| Loi::Nhuong("cccd đọc lại không được"))?;
     let ma: String = r.try_get("ma")?;
     g.phat("them", "don_mo", d, db, &json!({ "phien_ban": pb })).await?;
     let sau = json!({ "tu_don": ma }).to_string();
@@ -226,21 +232,38 @@ pub async fn mo_da_luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     if let Some(goc) = tm.parent() {
         ph::don_dep(goc);
     }
-    ph::dam_bao(&tm, &format!("{d:016x}"))?;
-    if ph::doc_phien(&tm)?.is_some_and(|p| ph::anh_phien(&p).map_or(true, |a| !a.is_empty())) {
-        return Err(Loi::Nhuong("thư mục phiên cũ cùng id còn ảnh"));
-    }
-    for &loai in DON_LOAI_ANH {
-        if let Some((_, _, _, b, kt)) = tep.iter().find(|x| x.0 == loai) {
-            nap_san(&tm, loai, b, *kt, &cccd)?;
+    let moi_tao = !tm.exists();
+    let ghi = (|| -> Kq<()> {
+        ph::dam_bao(&tm, &format!("{d:016x}"))?;
+        if ph::doc_phien(&tm)?.is_some_and(|p| ph::anh_phien(&p).map_or(true, |a| !a.is_empty())) {
+            return Err(Loi::Nhuong("thư mục phiên cũ cùng id còn ảnh"));
         }
-    }
+        for &loai in DON_LOAI_ANH {
+            if let Some((_, _, _, b, kt)) = tep.iter().find(|x| x.0 == loai) {
+                nap_san(&tm, loai, b, *kt, &cccd)?;
+            }
+        }
+        Ok(())
+    })();
     let ma_khach: String = r.try_get("ma_khach")?;
     let phien_ban: i32 = r.try_get("phien_ban")?;
     let luu_luc: Option<String> = r.try_get("luu_luc")?;
     let (thon, mau): (String, String) = (r.try_get("thon")?, r.try_get("mau")?);
     let co_chu_ky = tep_id("tep_chu_ky_id")?.is_some();
-    let phien = ph::trang_thai_v(g, db, d, &tm).await?;
+    let phien = match ghi {
+        Ok(()) => ph::trang_thai_v(g, db, d, &tm).await,
+        Err(e) => Err(e),
+    };
+    let phien = match phien {
+        Ok(v) => v,
+        Err(e) => {
+            // giao dịch bỏ (đơn đang mở vừa thêm không còn): thư mục phiên vừa tạo không để lại ảnh chữ ký / CCCD tới lượt dọn 24 giờ
+            if moi_tao {
+                let _ = std::fs::remove_dir_all(&tm);
+            }
+            return Err(e);
+        }
+    };
     let mut ra = Tu::default();
     ra.dat("id", id.to_string());
     ra.dat("ma", ma);
@@ -499,13 +522,18 @@ pub async fn dung_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         return Err(Loi::Nhuong("chữ ký trong thân: chuẩn hóa bằng Pillow (cccd.chuan_chu_ky)"));
     }
     g.dia_ban(db, true).await?;
-    let (_, _, hom_nay) = noi(g, db).await?;
+    // `_noi`: chi_kiem chỉ dùng cấu hình app của địa bàn (mã xã dự phòng) — Kính gửi / địa danh không cần; hôm nay cho ô ngày của form
     let ch = cau_hinh_cua(&mut *g.kn, db).await?;
-    let ma_xa_ch = match ch.lay("ma_xa").map(|v| (v.chu(), v.co())) {
-        None | Some((_, false)) => String::new(),
-        Some((Some(s), _)) => s.to_string(),
-        Some((None, true)) => return Err(Loi::Nhuong("ma_xa của cấu hình không phải chữ")),
-    };
+    if ch.lay("xa_moi").is_some_and(|v| v.chu().is_none() && v.co()) {
+        return Err(Loi::Nhuong("xa_moi không phải chữ (kinh_gui_mac_dinh của bản Python)"));
+    }
+    let hom_nay: String = sqlx::query_scalar(concat!("SELECT ", sql_gio_vn!("clock_timestamp()", "YYYY-MM-DD")))
+        .fetch_one(&mut *g.kn)
+        .await?;
+    let hom_nay = loi::ui_core::gio::doc_ngay_iso(&hom_nay)
+        .ok()
+        .flatten()
+        .ok_or(Loi::Nhuong("ngày CSDL lạ"))?;
     let r = sqlx::query("SELECT ma, ten_xa, ten_tinh, ma_xa, cau_hinh::text AS ch FROM dia_ban WHERE id = $1")
         .bind(db)
         .fetch_one(&mut *g.kn)
@@ -517,10 +545,15 @@ pub async fn dung_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         r.try_get("ten_tinh")?,
         ch_db.as_deref(),
     )?;
-    let ma_xa = r
-        .try_get::<Option<String>, _>("ma_xa")?
-        .filter(|s| !s.is_empty())
-        .unwrap_or(ma_xa_ch);
+    // db.ma_xa or ch.get('ma_xa') or ''
+    let ma_xa = match r.try_get::<Option<String>, _>("ma_xa")?.filter(|s| !s.is_empty()) {
+        Some(m) => m,
+        None => match ch.lay("ma_xa").map(|v| (v.chu(), v.co())) {
+            None | Some((_, false)) => String::new(),
+            Some((Some(s), _)) => s.to_string(),
+            Some((None, true)) => return Err(Loi::Nhuong("ma_xa của cấu hình không phải chữ")),
+        },
+    };
     let ten: Vec<String> = sqlx::query_scalar("SELECT ten FROM thon WHERE dia_ban_id = $1 ORDER BY thu_tu, id")
         .bind(db)
         .fetch_all(&mut *g.kn)
