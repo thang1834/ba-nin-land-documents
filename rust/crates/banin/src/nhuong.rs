@@ -35,6 +35,15 @@ impl From<cau_hinh::Loi> for Ngung {
     }
 }
 
+impl From<buoc_4_chung::Hong> for Ngung {
+    fn from(e: buoc_4_chung::Hong) -> Ngung {
+        match e {
+            buoc_4_chung::Hong::Nhuong(l) => Ngung::Nhuong(l),
+            buoc_4_chung::Hong::Loi(l) => Ngung::Loi(l),
+        }
+    }
+}
+
 pub fn nhuong<T>(ly_do: impl Into<String>) -> Kq<T> {
     Err(Ngung::Nhuong(ly_do.into()))
 }

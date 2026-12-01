@@ -2,6 +2,9 @@
 //! `ho_so/<Mã>/<tên đầy đủ>` (giữ giờ sửa như `shutil.copy2`; đích đã có cùng nội dung thì dùng luôn, khác nội dung thì `… (2).pdf`),
 //! rồi lập mục manifest cho đúng các file đó: băm, tên → mã / loại, hậu tố ghi chú, nhầm thư mục, số trang / lỗi PDF, cảnh báo trùng mã
 //! và trùng nội dung.
+//!
+//! Kiểm PDF dựng được ảnh trang (pdfium của máy thợ) là tham số `kiem_pdf` để crate không phụ thuộc pdfium: `banin buoc-4` truyền kiểm
+//! pdfium của nó (`buoc_4::pdf::mo_duoc`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,7 +14,7 @@ use cau_hinh::nguon::{THU_MUC_ANH_DA_GHEP, THU_MUC_BO_QUA, la_ten_thu_muc_ho_so,
 use cau_hinh::tep;
 use loi::ma::ten_thu_muc_ho_so;
 
-use super::canh_bao::repr_ds;
+use crate::repr_ds;
 
 /// `ingest.ManifestEntry`
 #[derive(Clone, Debug, Default)]
@@ -120,18 +123,17 @@ fn dat_file(src: &Path, target: &Path, ghi_chu: &mut Vec<String>) -> Kq<Option<P
     Ok(Some(target))
 }
 
-/// Lỗi của một PDF như `inspect_pdf` (pypdf rồi pdfium) → (số trang, lỗi)
-fn inspect(p: &Path) -> (i64, String) {
+/// Kiểm thêm một PDF đã qua `inspect_pdf` (dựng được ảnh trang không): lỗi → câu lý do đầy đủ ghi vào mục manifest.
+pub type KiemPdf<'a> = &'a dyn Fn(&Path) -> Result<(), String>;
+
+/// Lỗi của một PDF như `inspect_pdf` (pypdf rồi pdfium — phần pdfium là `kiem_pdf`) → (số trang, lỗi)
+fn inspect(p: &Path, kiem_pdf: KiemPdf) -> (i64, String) {
     let (n, loi) = cau_hinh::pdf::inspect_pdf(p);
     if !loi.is_empty() {
         return (0, loi);
     }
-    if let Err(e) = super::pdf::mo_duoc(p) {
-        let c = match e {
-            super::pdf::Loi::Pdf(c) => c,
-            super::pdf::Loi::Nhuong(c) => c.to_string(),
-        };
-        return (0, format!("PDF lỗi (không dựng được ảnh trang): PdfiumError: {c}"));
+    if let Err(c) = kiem_pdf(p) {
+        return (0, c);
     }
     (i64::from(n), String::new())
 }
@@ -147,7 +149,7 @@ fn nham_thu_muc(p: &Path, root: &Path, ma: &str) -> String {
 }
 
 /// `build_manifest(dest, chi=[…])`
-fn build_manifest(dest: &Path, chi: &[PathBuf]) -> Kq<Vec<Muc>> {
+fn build_manifest(dest: &Path, chi: &[PathBuf], kiem_pdf: KiemPdf) -> Kq<Vec<Muc>> {
     let mut ds: Vec<PathBuf> = Vec::new();
     for p in chi {
         if !ds.contains(p) {
@@ -194,7 +196,7 @@ fn build_manifest(dest: &Path, chi: &[PathBuf]) -> Kq<Vec<Muc>> {
         if !nham.is_empty() {
             e.canh_bao.push(nham);
         }
-        let (n, loi) = inspect(&p);
+        let (n, loi) = inspect(&p, kiem_pdf);
         e.so_trang = n;
         if loi.is_empty() {
             e.trang_thai = "ok".into();
@@ -262,7 +264,7 @@ fn build_manifest(dest: &Path, chi: &[PathBuf]) -> Kq<Vec<Muc>> {
 }
 
 /// `ingest_bo_sung(source, ho_so_dir, chi_tep)` → các mục
-pub fn ingest_bo_sung(source: &Path, dest: &Path, chi_tep: &[String]) -> Kq<Vec<Muc>> {
+pub fn ingest_bo_sung(source: &Path, dest: &Path, chi_tep: &[String], kiem_pdf: KiemPdf) -> Kq<Vec<Muc>> {
     io(fs::create_dir_all(dest), dest)?;
     let mut ds: Vec<String> = Vec::new();
     for r in chi_tep {
@@ -287,7 +289,7 @@ pub fn ingest_bo_sung(source: &Path, dest: &Path, chi_tep: &[String]) -> Kq<Vec<
             dat.push(t);
         }
     }
-    let mut entries = build_manifest(dest, &dat)?;
+    let mut entries = build_manifest(dest, &dat, kiem_pdf)?;
     for note in ghi_chu {
         let ten = note.split(':').next().unwrap_or_default().to_string();
         match entries.iter_mut().find(|x| x.ten_file == ten) {
