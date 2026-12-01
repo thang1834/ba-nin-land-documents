@@ -57,7 +57,7 @@ BUOC = [
     B('xt_don_id_sai', 'nv', 'POST', DB + '/xem-truoc', json={**DAT_O, 'don_id': 'abc'}),
     B('xt_don_id_khong_co', 'nv', 'POST', DB + '/xem-truoc', json={**DAT_O, 'don_id': '999999'}),
     B('xt_don_id_nguoi_xem', 'xem', 'POST', DB + '/xem-truoc', json={**DAT_O, 'don_id': '{don_mo}'}),
-    B('xt_don_id_co', 'nv', 'POST', DB + '/xem-truoc', 'python', json={**DAT_O, 'don_id': '{don_mo}'}),
+    B('xt_don_id_co', 'nv', 'POST', DB + '/xem-truoc', json={**DAT_O, 'don_id': '{don_mo}'}),
     B('xt_don_id_so', 'nv', 'POST', DB + '/xem-truoc', json={**DAT_O, 'don_id': '{don_mo}'}),
     B('xt_chung_quyen', 'nv', 'POST', DB + '/xem-truoc', 'python', json=_sua(DAT_O, chung_quyen=[{'ho_ten': 'B'}])),   # trang 15a: nhường
     B('xt_chung_quyen_null', 'nv', 'POST', DB + '/xem-truoc', json=_sua(NN1, chung_quyen=None)),
