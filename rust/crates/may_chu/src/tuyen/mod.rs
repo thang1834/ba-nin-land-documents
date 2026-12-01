@@ -20,7 +20,7 @@ mod ra_soat;
 pub(crate) mod ra_soat_dong;
 mod so_sach;
 pub(crate) mod so_theo_doi;
-mod tho;
+pub(crate) mod tho;
 pub(crate) mod tien_do;
 pub(crate) mod tiep_nhan;
 mod tim;

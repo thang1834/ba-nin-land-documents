@@ -437,6 +437,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | KT-5 xong mã: Dọn ảnh cũ xóa tệp khỏi đĩa qua việc `xoa_anh` khi `TRUNG_TAM_NEN_HANG_VIEC=1` (giữ tệp đã có lại dòng `tep`); còn việc vận hành — bật ba timer lịch nền và công tắc trên máy chủ thật (#931) |
 | 29/11/2026 | Cửa máy chủ: thêm 4 tuyến bản Rust — hồ sơ quét, file .dgn, tải tệp cây tệp, ảnh kế hoạch đổi tên; còn 17 tuyến máy thợ ở Python (#899) |
 | 29/11/2026 | Cửa máy chủ: thêm bản Rust cho đưa file TDP lên cây tệp (PUT …/tep-excel, trang Chạy bước Excel) (#917) |
+| 29/11/2026 | Cửa máy chủ: thêm 5 tuyến bản Rust xếp việc máy thợ (đẩy dữ liệu, Chỉ tạo lại bảng rà soát, đọc bản đồ, đọc mã / đổi tên) (#905) |
 
 ---
 
