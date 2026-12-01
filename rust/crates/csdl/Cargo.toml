@@ -1,0 +1,18 @@
+[package]
+name = "csdl"
+description = "Lược đồ CSDL máy chủ trung tâm bằng migration sqlx (thay dần Alembic của trung_tam/migrations): migration gốc = Alembic head, lệnh `banin-csdl`"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "banin-csdl"
+path = "src/main.rs"
+
+[dependencies]
+sqlx = { workspace = true, features = ["migrate"] }
+tokio = { workspace = true, features = ["rt"] }
