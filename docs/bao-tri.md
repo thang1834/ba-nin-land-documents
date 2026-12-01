@@ -437,6 +437,10 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | KT-5 xong mã: Dọn ảnh cũ xóa tệp khỏi đĩa qua việc `xoa_anh` khi `TRUNG_TAM_NEN_HANG_VIEC=1` (giữ tệp đã có lại dòng `tep`); còn việc vận hành — bật ba timer lịch nền và công tắc trên máy chủ thật (#931) |
 | 29/11/2026 | Cửa máy chủ: thêm 4 tuyến bản Rust — hồ sơ quét, file .dgn, tải tệp cây tệp, ảnh kế hoạch đổi tên; còn 17 tuyến máy thợ ở Python (#899) |
 | 29/11/2026 | Cửa máy chủ: thêm bản Rust cho đưa file TDP lên cây tệp (PUT …/tep-excel, trang Chạy bước Excel) (#917) |
+| 29/11/2026 | Cửa máy chủ: thêm 5 tuyến bản Rust xếp việc máy thợ (đẩy dữ liệu, Chỉ tạo lại bảng rà soát, đọc bản đồ, đọc mã / đổi tên) (#905) |
+| 01/12/2026 | UX-5 bước 4: tách `ra_soat_ocr.vue` 1.277 → 992 dòng (ảnh, đang làm, lịch sử thành composable; hàng nút bảng, hộp xóa dòng thành component) — hành vi giữ nguyên (#940) |
+| 29/11/2026 | Cửa máy chủ: thêm 3 tuyến bản Rust của Bước 1 (ngữ cảnh trang Chạy bước Excel, kiểm lựa chọn, xếp việc) (#910) |
+| 29/11/2026 | Cửa máy chủ: thêm bản Rust cho tình trạng Bước 4 của đơn vị (GET …/ocr/tinh-trang — ô số và câu như trang Chạy bước OCR) (#914) |
 | 01/12/2026 | Kiểm: chuỗi đẩy lên so Python / Rust (`test_cua_rust_ghi_nhap`) hết chập chờn — `_gieo_nhap` và lượt `day_len` TRUNCATE mọi bảng trước khi gieo: danh sách bộ đang dùng không `ORDER BY` (cả hai bản) trả theo vị trí vật lý, sau `test_cua_rust_tho_tep` bảng đầy dòng chết nên thứ tự `xoa` của hai lượt lệch theo lúc autovacuum dọn |
 
 ---

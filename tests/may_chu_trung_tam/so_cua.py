@@ -49,6 +49,9 @@ THEO_DIA_BAN = {
     'tim': ['?q=ab', '?q=AA+1', '?q=1%2F1', '?q=nguy%E1%BB%85n', '?q=%25_', '?q=a', '?q=', '?q=' + 'x' * 101, '?q=a&q=bc'],
     'ho-so-quet': ['?don_vi=Zeta', '?don_vi=Zeta&loai=ddk', '?don_vi=khong&loai=x', '?loai=ddk'],
     'tep': ['?tien_to=dau_vao/', '?tien_to=dau_vao/ban_do/a%25', '?tien_to=_'],
+    'buoc-1/ngu-canh': ['?moi=dau_vao/excel/TDP%20Alpha_1.xlsx', '?moi=', '?moi=a%5Cb.xlsx', '?moi=' + 'x' * 601, '?moi=a&moi=b'],
+    'ocr/tinh-trang': ['?don_vi=Zeta', '?don_vi=Zeta&loai=ddk', '?don_vi=Zeta&ghi_de=true&ke_ca_da_lam=1', '?don_vi=Zeta&ocr_lai=a,b',
+                       '?don_vi=a/b', '?don_vi=Zeta&loai=x', '?don_vi=Zeta&ghi_de=x'],
 }
 
 # tuyến phát tệp (rust/crates/may_chu/src/tep/) không cần id: trang đầu, bản web, bản app, gói mã — test đủ ở test_cua_rust_tep.py
