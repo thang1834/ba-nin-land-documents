@@ -422,6 +422,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | BM-6 phần còn: khóa máy thợ chỉ tải tệp của việc đang giữ (bảng `viec_tep`), hạn khóa 90 ngày tự gia hạn (migration `784e302166f0`, lock_timeout 5s), chặn tên đơn vị bắt đầu bằng "-"; lúc bật BANIN_LOI_RUST phải dựng lại `banin_loi` (#923) |
 | 29/11/2026 | UX-5 bước 2: Nhập đơn tách lưới nhiều thửa (luoi-thua.ts), nhịp hỏi phiên đơn, khung xem PDF, tripod (dung-tripod.ts); nhap_don.vue 1.643 → 1.244 dòng, không đổi hành vi (#927) |
 | 29/11/2026 | Bảng việc: ghi chốt tối 29/11 — HSTS giữ 1 năm và bật `pg_stat_statements` ở lượt đưa lên tối nay, GĐ7 hoãn tới sau GĐ6, duyệt 4 bước chuyển Alembic → sqlx (#932) |
+| 29/11/2026 | Tiếp nhận: bản Python sắp lại trang một bước như cửa Rust, trigger tn_lich_su không chép phien_ban / sua_luc (migration d2f6b8a4c1e9) — lịch sử hoàn tác hai bản trùng từng dòng, main hết đỏ sau #903 (#933) |
 
 ---
 
