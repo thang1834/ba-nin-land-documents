@@ -50,6 +50,9 @@ NEN_HANG_VIEC = 'TRUNG_TAM_NEN_HANG_VIEC'   # công tắc KT-5 phần 2 (nen_qua
 # tệp máy thợ cần tải: ghi vào viec_tep lúc giao việc (nhan) để GET /tho/tep/{sha256} cho tải (BM-6) — cửa Rust làm như vậy
 # (viec_chung.rs LOAI_ANH). Rust viết lại cùng danh sách: đổi thì đổi cả hai.
 LOAI_ANH = ('anh_trang', 'doc_bia', 'anh_ra_soat', 'doc_phieu', 'anh_don')
+# Việc ảnh tính là "chờ máy thợ" (thanh bên viec_ton.anh_cho, kiem-tra van_hanh.SQL_VIEC_ANH_CHO): doc_bia còn là việc nền của máy làm
+# việc máy chủ tới GĐ B — không đếm.
+LOAI_ANH_MAY_THO = tuple(x for x in LOAI_ANH if x != 'doc_bia')
 _SHA = re.compile(r'[0-9a-f]{64}')
 
 

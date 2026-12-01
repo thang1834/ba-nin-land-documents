@@ -6,8 +6,10 @@
 //!   (0–1 theo ảnh), số độ xoay `xoay`; `lam_ro_sha` / `anh_hien_sha` (bản làm rõ / ảnh hiện máy thợ dựng — GĐ B / C mới dùng) ghi vào
 //!   kết quả của việc;
 //! - ĐIỀU KIỆN GHI như `tiep_nhan.xu_ly_gt_nen`: hồ sơ còn chưa chuyển / hủy, trang còn thuộc hồ sơ, tệp của trang vẫn là `sha_goc` (chưa
-//!   bị thay), gửi `goc` thì trang chưa có góc người chỉnh, gửi `xoay` (≠ 0) thì trang chưa xoay. Sai một điều kiện → bỏ kết quả ảnh (CSDL
-//!   của trang không đổi), việc VẪN xong với `ket_qua.ap = false` + lý do;
+//!   bị thay), trang CHƯA có góc người chỉnh và CHƯA xoay — bất kể máy gửi gì (góc người chỉnh tính theo ảnh gốc, không được áp lên ảnh
+//!   khác). Sai một điều kiện → bỏ kết quả ảnh (CSDL của trang không đổi), việc VẪN xong với `ket_qua.ap = false` + lý do. `xoay` 0 coi
+//!   như không gửi; góc làm tròn 4 chữ số như `nan.kiem_goc`. Đủ điều kiện mà không đổi gì (cùng ảnh, cùng cỡ, không góc / xoay) → không
+//!   ghi gì vào trang / hồ sơ (`ket_qua.khong_doi`), như `xu_ly_gt_nen` trả sớm;
 //! - ghi được: cột của trang, phiên bản hồ sơ + sự kiện `tn_ho_so` `sua`, nhật ký `anh_may_tho` (nguồn lịch sử `tu_dong` như dò thẻ GT
 //!   của máy chủ); rồi báo xong như `viec.xong` + sự kiện `viec`.
 //!
@@ -29,7 +31,7 @@ use crate::tuyen::ban_do::json::{self as bj, J};
 mau!(SHA, r"^[0-9a-f]{64}$");
 
 const LO: (i64, i64) = (i64::MIN, i64::MAX);
-/// Cỡ ảnh lớn nhất nhận (cạnh, px) — như trần 60 MP của ảnh trang.
+/// Cạnh ảnh lớn nhất nhận (px) — chỉ chặn số lạ (20.000² = 400 MP; ảnh trang thật dưới trần 60 MP của máy chủ).
 const CANH_TOI_DA: i64 = 20_000;
 const CHU_SHA: Chu = Chu {
     it: 0,
@@ -72,6 +74,8 @@ struct KetQua<'a> {
     ap: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     ly_do: Option<&'static str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    khong_doi: bool,
     trang_id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     sha_moi: Option<&'a str>,
@@ -116,11 +120,14 @@ pub async fn anh_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     if goc.as_ref().is_some_and(Vec::is_empty) {
         t.sai("goc");
     }
+    // nan.kiem_goc: round(v, 4) — định dạng thập phân của Rust làm tròn đúng giá trị nhị phân như round() của Python
+    let goc: Option<Vec<[f64; 2]>> = goc.map(|d| d.iter().map(|p| p.map(|v| format!("{v:.4}").parse::<f64>().unwrap_or(v))).collect());
     let xoay = t.so("xoay", 0, 270);
     let xoay = Than::hay_rong(xoay).flatten();
     if xoay.is_some_and(|x| x % 90 != 0) {
         t.sai("xoay");
     }
+    let xoay = xoay.filter(|x| *x != 0); // 0 = không xoay: không ghi đè hướng đang có
     let lam_ro = t.chu("lam_ro_sha", &CHU_SHA);
     let lam_ro = Than::hay_rong(lam_ro).flatten();
     let anh_hien = t.chu("anh_hien_sha", &CHU_SHA);
@@ -160,10 +167,11 @@ pub async fn anh_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         return Err(sai("Trang gửi lên không phải trang của việc này.", "trang_id"));
     }
     // ---- điều kiện ghi (như xu_ly_gt_nen): khóa hồ sơ của trang
-    let tr = sqlx::query("SELECT tr.ho_so_id, coalesce(tr.goc <> 'null'::jsonb, false) AS co_goc, tr.xoay, t.sha256 FROM tn_trang tr JOIN tep t ON t.id = tr.tep_id WHERE tr.id = $1")
+    let tr = sqlx::query("SELECT tr.ho_so_id, coalesce(tr.goc <> 'null'::jsonb, false) AS co_goc, tr.xoay, tr.rong, tr.cao, t.sha256 FROM tn_trang tr JOIN tep t ON t.id = tr.tep_id WHERE tr.id = $1")
         .bind(trang_id)
         .fetch_optional(&mut *g.kn)
         .await?;
+    let mut cu: Option<(i32, i32)> = None; // (rộng, cao) của trang lúc đủ điều kiện ghi
     let ly_do = match &tr {
         None => Some("trang đã bị xóa"),
         Some(r) => {
@@ -173,7 +181,7 @@ pub async fn anh_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
                 .fetch_optional(&mut *g.kn)
                 .await?;
             // đọc lại trang sau khi giữ khóa hồ sơ (lượt sửa trang khác giữ cùng khóa)
-            let lai = sqlx::query("SELECT tr.ho_so_id, coalesce(tr.goc <> 'null'::jsonb, false) AS co_goc, tr.xoay, t.sha256 FROM tn_trang tr JOIN tep t ON t.id = tr.tep_id WHERE tr.id = $1")
+            let lai = sqlx::query("SELECT tr.ho_so_id, coalesce(tr.goc <> 'null'::jsonb, false) AS co_goc, tr.xoay, tr.rong, tr.cao, t.sha256 FROM tn_trang tr JOIN tep t ON t.id = tr.tep_id WHERE tr.id = $1")
                 .bind(trang_id)
                 .fetch_optional(&mut *g.kn)
                 .await?;
@@ -183,20 +191,33 @@ pub async fn anh_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
                 (_, None) => Some("trang đã bị xóa"),
                 (_, Some(r)) if r.try_get::<i64, _>("ho_so_id")? != ho_so_id => Some("trang đã đổi hồ sơ"),
                 (_, Some(r)) if r.try_get::<String, _>("sha256")? != sha_goc => Some("ảnh của trang đã bị thay"),
-                (_, Some(r)) if goc.is_some() && r.try_get::<bool, _>("co_goc")? => Some("người dùng đã chỉnh góc"),
-                (_, Some(r)) if xoay.is_some_and(|x| x != 0) && r.try_get::<i32, _>("xoay")? != 0 => Some("người dùng đã xoay trang"),
-                _ => None,
+                (_, Some(r)) if r.try_get::<bool, _>("co_goc")? => Some("người dùng đã chỉnh góc"),
+                (_, Some(r)) if r.try_get::<i32, _>("xoay")? != 0 => Some("người dùng đã xoay trang"),
+                (_, Some(r)) => {
+                    cu = Some((r.try_get::<i32, _>("rong")?, r.try_get::<i32, _>("cao")?));
+                    None
+                }
             }
         }
     };
-    if ly_do.is_none() {
+    let rong = i32::try_from(rong).map_err(|_| Loi::Nhuong("cỡ ảnh"))?;
+    let cao = i32::try_from(cao).map_err(|_| Loi::Nhuong("cỡ ảnh"))?;
+    let doi = sha_moi.as_deref().is_some_and(|s| s != sha_goc) || cu != Some((rong, cao)) || goc.is_some() || xoay.is_some();
+    if ly_do.is_none() && doi {
         let ho_so_id: i64 = tr
             .as_ref()
             .map(|r| r.try_get("ho_so_id"))
             .transpose()?
             .ok_or(Loi::Nhuong("trang vừa mất"))?;
         let tid = match (&sha_moi, co_moi) {
-            (Some(s), Some(n)) => Some(tep_id(g, s, n).await?),
+            (Some(s), Some(n)) => {
+                // tiep_nhan.khoa_tep như nhan_trang: lượt dọn ảnh cũ (xoa_tep_neu_bo) không xóa tệp đang thành dòng `tep`
+                sqlx::query("SELECT pg_advisory_xact_lock($1)")
+                    .bind(crate::viec_nen::khoa_chung::so(&["tep", s]))
+                    .execute(&mut *g.kn)
+                    .await?;
+                Some(tep_id(g, s, n).await?)
+            }
             _ => None,
         };
         let goc_chu = goc
@@ -210,8 +231,8 @@ pub async fn anh_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         )
         .bind(trang_id)
         .bind(tid)
-        .bind(i32::try_from(rong).map_err(|_| Loi::Nhuong("cỡ ảnh"))?)
-        .bind(i32::try_from(cao).map_err(|_| Loi::Nhuong("cỡ ảnh"))?)
+        .bind(rong)
+        .bind(cao)
         .bind(goc_chu)
         .bind(xoay.map(i32::try_from).transpose().map_err(|_| Loi::Nhuong("xoay"))?)
         .execute(&mut *g.kn)
@@ -242,6 +263,7 @@ pub async fn anh_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let kq = KetQua {
         ap: ly_do.is_none(),
         ly_do,
+        khong_doi: ly_do.is_none() && !doi,
         trang_id,
         sha_moi: sha_moi.as_deref(),
         lam_ro_sha: lam_ro.as_deref(),
