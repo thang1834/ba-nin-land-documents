@@ -1,4 +1,4 @@
-//! `kiem-tra` (dịch vụ, việc tồn trong hàng, API trong máy / qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, máy quản trị lâu chưa kéo bản sao, token Drive → ntfy +
+//! `kiem-tra` (dịch vụ, việc tồn trong hàng, API trong máy / qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, máy quản trị lâu chưa kéo bản sao, token Drive, số đo theo tuyến — `crate::so_do` → ntfy +
 //! Healthchecks) và `dang-chay`.
 
 use crate::bao;
@@ -433,6 +433,7 @@ fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
     if let Some(cau) = kiem_token_drive(moi, Luc::bay_gio())? {
         vd.push(("token_drive".into(), cau));
     }
+    vd.extend(crate::so_do::kiem(moi, env, Luc::bay_gio())?);
     let hong = don_vi_hong()?;
     if !hong.is_empty() {
         vd.push(("hong".into(), format!("đơn vị systemd hỏng: {}", hong.join(", "))));
