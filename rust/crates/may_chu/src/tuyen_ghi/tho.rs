@@ -218,7 +218,8 @@ fn thu_muc_doi_ten(t: &mut Than, mut c: Than) -> serde_json::Value {
     serde_json::json!({"goc": goc, "so_pdf": so_pdf, "con": con})
 }
 
-/// POST /api/v1/quan-tri/may-tho {ten} — may_tho.cap_khoa_tho: thiết bị `tho` + phiên 10 năm; chuỗi khóa chỉ trả lần này.
+/// POST /api/v1/quan-tri/may-tho {ten} — may_tho.cap_khoa_tho: thiết bị `tho` + phiên 90 ngày (xac_thuc.HAN_KHOA_THO, gia hạn khi dùng);
+/// chuỗi khóa chỉ trả lần này.
 pub async fn cap_khoa(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     g.ai.chi_admin()?;
     let mut t = g.than()?;
@@ -231,7 +232,7 @@ pub async fn cap_khoa(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .fetch_one(&mut *g.kn)
         .await?;
     let khoa = URL_SAFE_NO_PAD.encode(ngau_nhien::<32>()?); // secrets.token_urlsafe(32)
-    sqlx::query("INSERT INTO phien_dang_nhap (thiet_bi_id, bam, het_han_luc) VALUES ($1, $2, now() + interval '3650 days')")
+    sqlx::query("INSERT INTO phien_dang_nhap (thiet_bi_id, bam, het_han_luc) VALUES ($1, $2, now() + interval '90 days')")
         .bind(tb)
         .bind(bam_hex(khoa.as_bytes()))
         .execute(&mut *g.kn)
