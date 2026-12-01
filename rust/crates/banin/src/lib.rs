@@ -24,3 +24,4 @@ pub mod tinh_trang;
 pub mod tra_buoc_1;
 pub mod trien_khai;
 pub mod xuat_ban_do;
+pub mod xuat_dia_ban_app;
