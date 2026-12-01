@@ -84,7 +84,8 @@ def test_viec_anh_cho_dem_viec_anh_qua_4_gio(monkeypatch):
     import subprocess
     from trung_tam import viec as V
     vh = _vh()
-    assert all(f"'{x}'" in vh.SQL_VIEC_ANH_CHO for x in V.LOAI_ANH) and f"interval '{vh.ANH_CHO_GIO} hours'" in vh.SQL_VIEC_ANH_CHO
+    assert all(f"'{x}'" in vh.SQL_VIEC_ANH_CHO for x in V.LOAI_ANH_MAY_THO) and "'doc_bia'" not in vh.SQL_VIEC_ANH_CHO
+    assert f"interval '{vh.ANH_CHO_GIO} hours'" in vh.SQL_VIEC_ANH_CHO
     for ra, mong in (([['3', 'anh']], 3), ([['0', 'anh']], 0), ([['3', 'x']], None), ([['3']], None), ([], None), ([['²', 'anh']], None)):
         monkeypatch.setattr(vh, '_psql', lambda cau, csdl=vh.CSDL, ra=ra: ra)
         assert vh.viec_anh_cho() == mong, ra
@@ -130,6 +131,35 @@ def test_sql_viec_ton_tren_csdl_thu(phien):
     phien.add(viec(trang_thai='dang_lam', thiet_bi_nhan_id=z.id, han_thue=nay + timedelta(minutes=5)))
     phien.flush()
     assert dem() == (0, 0, 1, '')
+
+
+def test_sql_viec_anh_cho_tren_csdl_thu(phien):
+    """SQL_VIEC_ANH_CHO trên CSDL thử: đếm việc ảnh cho máy thợ chờ quá 4 giờ (việc mới / hẹn giờ chưa tới, doc_bia — việc nền máy chủ —,
+    việc khác loại không tính); có máy đang làm một việc ảnh còn hạn thuê thì không báo (hàng dài mà máy thợ vẫn làm)."""
+    from sqlalchemy import text
+
+    from trung_tam import mo_hinh as M
+    vh = _vh()
+    nay = datetime.now(timezone.utc)
+    db = M.DiaBan(ma='tinh_t/xa_viec_anh', ten_tinh='T', ten_xa='X')
+    a = M.NguoiDung(email='anh-a@gmail.com', vai='admin')
+    phien.add_all([db, a])
+    phien.flush()
+    x = M.ThietBi(nguoi_dung_id=a.id, ten='Máy thợ X', loai='tho')
+    phien.add(x)
+    phien.flush()
+    cu = nay - timedelta(hours=5)
+    viec = lambda **kw: M.Viec(**{'dia_ban_id': db.id, 'loai': 'anh_trang', 'tao_luc': cu, **kw})          # noqa: E731
+    phien.add_all([viec(), viec(loai='doc_phieu'), viec(loai='doc_bia'), viec(loai='ocr'), viec(tao_luc=nay - timedelta(hours=1)),
+                   viec(khong_truoc=nay - timedelta(hours=1)), viec(trang_thai='dang_lam', thiet_bi_nhan_id=x.id, han_thue=nay - timedelta(minutes=1))])
+    phien.flush()
+
+    def dem():
+        return tuple(phien.execute(text(vh.SQL_VIEC_ANH_CHO)).one())
+    assert dem() == (2, 'anh')
+    phien.add(viec(trang_thai='dang_lam', thiet_bi_nhan_id=x.id, han_thue=nay + timedelta(minutes=5)))
+    phien.flush()
+    assert dem() == (0, 'anh')
 
 
 def test_danh_gia_sao_luu_theo_tuoi_ban_moi_nhat():
