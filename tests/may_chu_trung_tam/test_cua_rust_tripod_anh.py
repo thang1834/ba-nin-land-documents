@@ -95,7 +95,7 @@ def test_anh_cua_lenh_tripod_trung_ban_python(may):  # noqa: F811
     ra_py, anh_py, kho_py = _luot(may, may.py)
     ra_rs, anh_rs, kho_rs = _luot(may, may.rs)
     lech = [f'{i}: {kq} — {a.text[:300]} / {b.text[:300]}' for i, (a, b) in enumerate(zip(ra_py, ra_rs))
-            if (kq := _so_tra_loi(a, b, ('id', 'luc', 'san_sang')))]
+            if (kq := _so_tra_loi(a, b, ('id', 'luc', 'san_sang', 'gio')))]      # gio của hồ sơ: giờ:phút lúc chạy (như GIO_HS)
     assert not lech, '\n'.join(lech)
     gui = {ten: ra_rs[2 + 3 * i] for i, (ten, *_) in enumerate(CA)}
     ai = {ten: r.headers.get('x-banin-cua', 'python') for ten, r in gui.items()}
