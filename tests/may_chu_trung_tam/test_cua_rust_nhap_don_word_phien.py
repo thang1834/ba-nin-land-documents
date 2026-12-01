@@ -28,7 +28,8 @@ from .test_cua_rust_ghi_nhap_don import NGAY, S, TAO_LUC, _gieo_nd, may_nd  # no
 from .test_cua_rust_nhap_don_giay import DAT_O, NNN, _so_word
 
 TUYEN = {('GET', '/api/v1/dia-ban/{id}/nhap-don/da-luu/{id}/word'), ('GET', '/api/v1/dia-ban/{id}/nhap-don/phien'),
-         ('POST', '/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua'), ('POST', '/api/v1/dia-ban/{id}/nhap-don/phien')}
+         ('POST', '/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua'), ('POST', '/api/v1/dia-ban/{id}/nhap-don/phien'),
+         ('POST', '/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/word')}
 
 
 def _anh_byte(dang, co, mau):
@@ -258,7 +259,10 @@ CA_PK = [
     ('pk_khong_db', 'admin', '/api/v1/dia-ban/999999/nhap-don/phieu-ke-thua', {}, 404, 'rust'),
     ('pk_so_trang_0', 'nv', PK, {'so_trang': 0}, 422, 'python'),
     ('pk_so_trang_chu', 'nv', PK, {'so_trang': '2'}, 200, 'python'),
-    ('pk_word', 'nv', PK + '/word', {'so_trang': 1}, 200, 'python'),
+    ('pk_word', 'nv', PK + '/word', {'so_trang': 1}, 200, 'rust'),
+    ('pk_word_ten', 'xem', PK + '/word', {'ho_ten': ' Nguyễn  Văn A ', 'so_trang': 3}, 200, 'rust'),
+    ('pk_word_trong', 'nv', PK + '/word', {}, 200, 'rust'),
+    ('pk_word_so_trang_0', 'nv', PK + '/word', {'so_trang': 0}, 422, 'python'),
 ]
 
 
