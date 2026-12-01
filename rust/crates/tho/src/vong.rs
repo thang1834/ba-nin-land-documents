@@ -219,6 +219,11 @@ fn cho(dung: &AtomicBool, giay: f64) {
 /// dừng máy thợ như bản Python (thân trả lời lạ, loại việc lạ).
 pub fn vong(mt: &MoiTruong, mc: &Arc<MayChu>, cac_loai: &[String], kho: &KhoDem, mot_lan: bool, nghi: f64, dung: &AtomicBool) -> Kq<i32> {
     let dau = dau_ma_nguon(&mt.goc_du_an);
+    // ảnh hồ sơ của việc ảnh sót lại từ lượt trước (máy thợ bị dừng giữa chừng / mất điện): xóa trước khi nhận việc
+    let don = crate::anh::don_tam_sot(mt.thu_muc_tam.as_deref());
+    if don > 0 {
+        nhat_ky::info(&format!("đã dọn {don} thư mục ảnh tạm sót lại (gtdd_anh_tho_*)"));
+    }
     let mut cap_nhat = crate::cap_nhat::CapNhat::moi();
     bao_thong_tin(mt, mc, cac_loai);
     let mut lan_bao = Instant::now();

@@ -8,6 +8,7 @@
 //!
 //! Chạy nền từ thư mục cài (có SHA256SUMS) thì tự cập nhật nhị phân từ máy chủ lúc rảnh (`cap_nhat`, 28/11/2026).
 
+pub mod anh;
 pub mod cai;
 pub mod cap_nhat;
 pub mod chay;
@@ -59,7 +60,12 @@ pub fn chinh(argv: &[String]) -> i32 {
             return t.ma;
         }
     };
-    let loai: Vec<String> = a.loai.iter().filter(|x| LAM.contains(&x.as_str())).cloned().collect();
+    let loai: Vec<String> = a
+        .loai
+        .iter()
+        .filter(|x| LAM.contains(&x.as_str()) || anh::LAM_ANH.contains(&x.as_str()))
+        .cloned()
+        .collect();
     if loai.is_empty() {
         return thoi("--loai không còn loại nào máy thợ làm — Bước 1 nay chạy trên máy chủ; bỏ --loai để nhận mọi loại máy thợ làm được.");
     }
