@@ -126,3 +126,37 @@ def test_so_ket_qua_may_tho_voi_may_chu(phien):
     ca = {c['viec_id']: c for c in kq['ca_lech']}
     assert abs(ca[v_lech.id]['lech_goc'] - 0.006) < 1e-9
     assert anh_so.lech_goc(GOC, None) is None and anh_so.lech_goc(GOC, GOC) == 0
+
+
+def _nhan(phien, db, py, rust, ngay=None):
+    from datetime import datetime, timezone
+    v = M.Viec(dia_ban_id=db.id, loai='anh_trang', trang_thai='xong', xong_luc=ngay or datetime.now(timezone.utc),
+               tham_so={'so': True, 'muc': 'nhan', 'trang_id': 1}, ket_qua={'muc': 'nhan', 'may_chu': py, 'rust': rust})
+    phien.add(v)
+    phien.flush()
+    return v
+
+
+def test_so_nhan_mo_toi_va_sat_nguong(phien):
+    import sys
+    from datetime import datetime, timezone
+
+    from trung_tam.tiep_nhan import GOC_DU_AN
+    sys.path.insert(0, str(GOC_DU_AN / 'scripts'))
+    from may_chu import anh
+    assert (anh_so.NGUONG_NET, anh_so.NGUONG_TOI) == (anh.NGUONG_NET, anh.NGUONG_TOI)
+    db, *_ = _ho_so(phien)
+    ro = {'net': 300.0, 'sang': 200.0, 'nhan': []}
+    _nhan(phien, db, ro, {**ro, 'net': 310.0}, datetime(2026, 11, 28, tzinfo=timezone.utc))             # trùng
+    _nhan(phien, db, {'net': 20.0, 'sang': 200.0, 'nhan': ['ảnh mờ']}, {'net': 22.0, 'sang': 200.0, 'nhan': ['ảnh mờ']},
+          datetime(2026, 11, 29, tzinfo=timezone.utc))                                                     # trùng (mờ hẳn)
+    v_lech = _nhan(phien, db, ro, {'net': 300.0, 'sang': 60.0, 'nhan': ['ảnh tối']})                     # lệch hẳn
+    v_sat = _nhan(phien, db, {'net': 41.0, 'sang': 200.0, 'nhan': []}, {'net': 39.0, 'sang': 200.0, 'nhan': ['ảnh mờ']})  # lật quanh ngưỡng
+    _nhan(phien, db, {'net': 300.0, 'sang': 115.0, 'nhan': []}, {'net': 300.0, 'sang': 118.0, 'nhan': []})    # trùng, sát ngưỡng tối
+    v_none = _nhan(phien, db, ro, None)                                                                  # Rust không giải được → lệch
+    kq = anh_so.so(phien)
+    assert kq['nhan'] == {'dat': 3, 'lech': 3, 'sat': 2, 'ngay': 3}
+    assert sorted(c['viec_id'] for c in kq['ca_lech']) == [v_lech.id, v_none.id]                         # lệch sát ngưỡng kê riêng
+    assert [c['viec_id'] for c in kq['ca_sat']][0] == v_sat.id and all(c['sat_nguong'] for c in kq['ca_sat'])
+    assert anh_so.sat_nguong({'net': 50, 'sang': 200}) and not anh_so.sat_nguong({'net': 51, 'sang': 121})
+    assert not anh_so.sat_nguong({})

@@ -88,6 +88,19 @@ fn anh_thumbnail<'py>(py: Python<'py>, rgb: &[u8], w: usize, h: usize, canh: usi
     Ok((PyBytes::new(py, &r.d), r.w, r.h))
 }
 
+/// Số đo mờ / tối của ảnh gửi lên (`may_chu.anh.do_anh`) như tuyến gửi trang bản Rust sẽ tính (GĐ C của *Đẩy xử lý ảnh sang máy thợ*):
+/// giải BYTE GỐC bằng bộ giải của crate `anh` (`pil::mo`, xoay theo EXIF) — không qua `chuan_hoa_anh` của Python — → (nét, sáng, rộng,
+/// cao). Chỉ để so nhãn (TRUNG_TAM_ANH_SO có `nhan`, trung_tam/tiep_nhan.so_nhan_nen). Ảnh không giải được → KhongChac.
+#[pyfunction]
+fn anh_do_anh_tep(py: Python<'_>, du_lieu: &[u8]) -> PyResult<(f64, f64, usize, usize)> {
+    tinh(py, || {
+        let m = a::pil::mo(du_lieu).ok()?;
+        let (net, sang) = a::pil::do_anh(&m);
+        Some((net, sang, m.w, m.h))
+    })?
+    .ok_or_else(|| KhongChac::new_err("không giải được ảnh"))
+}
+
 // ---------------------------------------------------------------- OCR
 
 /// Một máy đọc mỗi tiến trình (như `toa_do._engine`): nạp lần đầu gọi `ocr_nap`, giữ suốt tiến trình kể cả khi giao diện nạp lại code.
@@ -155,6 +168,7 @@ pub fn dang_ky(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(anh_doc_qr, m)?)?;
     m.add_function(wrap_pyfunction!(anh_nan, m)?)?;
     m.add_function(wrap_pyfunction!(anh_thumbnail, m)?)?;
+    m.add_function(wrap_pyfunction!(anh_do_anh_tep, m)?)?;
     m.add_function(wrap_pyfunction!(ocr_nap, m)?)?;
     m.add_function(wrap_pyfunction!(ocr_khung_dong, m)?)?;
     Ok(())

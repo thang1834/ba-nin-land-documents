@@ -178,7 +178,9 @@ def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
         else:
             h = TN.doc(phien, d['ho_so_id'], khoa=True)
             kiem_quyen(phien, ai, h.dia_ban_id, 'sua')
-            t, _, doi_bia = TN.nhan_trang(phien, kho, ai, h, d['loai'], du_lieu, op=f'tripod-{lenh_id}', thay=d.get('thay'))
+            t, da_co, doi_bia = TN.nhan_trang(phien, kho, ai, h, d['loai'], du_lieu, op=f'tripod-{lenh_id}', thay=d.get('thay'))
+            if not da_co:
+                TN.hen_so_nhan(bg, nha_may, kho, t, du_lieu)
             kq['trang'], kq['rev'] = TN.ra_trang(t), h.phien_ban
             kq['ho_so'] = _json(phien, h, ai)
     except LoiApi as e:
