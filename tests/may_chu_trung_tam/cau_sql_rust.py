@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 GOC = Path(__file__).resolve().parents[2]
-CRATE_SQLX = ('may_chu', 'kho_drive')          # crate có sqlx trong Cargo.toml
+CRATE_SQLX = ('may_chu', 'kho_drive', 'csdl')        # crate có sqlx trong Cargo.toml
 DAU_SQL = re.compile(r'\s*(SELECT|INSERT|UPDATE|DELETE|WITH)\b(?!\s*/)', re.IGNORECASE)     # "DELETE /b/{id}" là tuyến, không phải câu
 HAM_SQLX = {'query', 'query_as', 'query_scalar'}
 MACRO_DINH_DANG = {'format', 'format_args', 'write', 'writeln', 'print', 'println', 'eprint', 'eprintln', 'panic', 'ghi'}

@@ -39,6 +39,7 @@ LOAI_VIEC_OCR = 'ocr'                            # việc OCR cho máy thợ (G�
                                                  # khoa_trung 'ocr:<mã phiên>' (khoa_ocr)
 LOAI_VIEC_BIA = 'doc_bia'                        # đọc mã từ bìa — máy làm việc của máy chủ (hen_doc_bia / lam_doc_bia); tham_so: ho_so_id
 LOAI_VIEC_GT = 'do_gt'                           # dò thẻ trang GT (viec.nen_qua_hang — hen_gt / lam_do_gt); tham_so: ho_so_id, trang_id
+LOAI_VIEC_XOA_ANH = 'xoa_anh'                    # xóa tệp ảnh đã dọn khỏi đĩa (viec.nen_qua_hang — hen_xoa_anh / lam_xoa_anh); tham_so: sha256
 TEN_TRANG_THAI = {'dang_chup': 'Đang chụp', 'cho_chuyen': 'Chờ chuyển', 'trung': 'Trùng mã', 'loi_chuyen': 'Lỗi chuyển',
                   'da_chuyen': 'Đã chuyển', 'huy': 'Đã hủy'}
 CHO = ('cho_chuyen', 'trung', 'loi_chuyen')      # đã Hoàn tất, chưa chuyển
@@ -729,6 +730,53 @@ def hen_gt(phien, h, t):
     except LoiApi as e:
         if e.ma != DA_CO:
             raise
+
+
+def xoa_tep_anh(kho, sha):
+    """Xóa ảnh `sha` khỏi đĩa kho tệp cùng các bản làm rõ của nó (bản trên Drive — nếu có — giữ, như trước)."""
+    kho.duong(sha).unlink(missing_ok=True)
+    xoa_lam_ro(kho, sha)
+
+
+def hen_xoa_anh(phien, dia_ban_id, cac_sha):
+    """Dọn ảnh cũ vừa xóa dòng `tep` của `cac_sha` (viec.nen_qua_hang bật): xếp việc LOAI_VIEC_XOA_ANH trong giao dịch của yêu cầu — máy
+    làm việc xóa tệp khỏi đĩa (lam_xoa_anh) thay BackgroundTasks của tiến trình API (chết giữa chừng là còn tệp thừa)."""
+    if cac_sha:
+        viec.tao(phien, None, dia_ban_id, LOAI_VIEC_XOA_ANH, {'sha256': list(cac_sha)})
+
+
+def lam_xoa_anh(nha_may, kho, viec_id, lan_nhan):
+    """Làm việc LOAI_VIEC_XOA_ANH: xóa từng tệp khỏi đĩa, TRỪ tệp đã có lại dòng `tep` (ảnh cùng nội dung được gửi lại sau lúc dọn — việc
+    chạy chậm hơn BackgroundTasks cũ nên phải xét; xét lại NGAY trước khi xóa từng tệp, không một lần cho cả việc), rồi XÓA việc khỏi
+    bảng. Một tệp xóa hỏng (PermissionError…) không chặn tệp sau; còn tệp hỏng thì báo lỗi, còn lượt thì về hàng (tệp đã xóa thì lần sau
+    bỏ qua), hết lượt thì `loi` (docs/loi-thuong-gap.md: tệp mồ côi). Còn một khe nhỏ giữa lần xét và lần xóa — khóa theo sha256 ở cả hai
+    phía để làm sau. → 'xong' | 'loi'."""
+    log = logging.getLogger(__name__)
+    hong = 0
+    try:
+        with nha_may() as p:
+            v = p.get(M.Viec, viec_id)
+            cac = [s for s in ((v.tham_so or {}).get('sha256') or []) if isinstance(s, str)] if v is not None else []
+            for sha in cac:
+                if p.execute(select(M.Tep.id).where(M.Tep.sha256 == sha)).first() is not None:
+                    continue
+                try:
+                    xoa_tep_anh(kho, sha)
+                except (OSError, ValueError):
+                    log.warning('không xóa được ảnh đã dọn %s…, việc %s', sha[:12], viec_id, exc_info=True)
+                    hong += 1
+    except Exception:                                  # noqa: BLE001 — lỗi không lường (CSDL…): việc không được treo ở "đang làm"
+        log.exception('lỗi khi xóa ảnh đã dọn, việc %s', viec_id)
+        hong = -1
+    if hong:
+        cau = ('Máy chủ gặp lỗi khi xóa ảnh đã dọn khỏi đĩa — báo quản trị viên.' if hong < 0 else
+               f'Máy chủ không xóa được {hong} tệp ảnh đã dọn khỏi đĩa — báo quản trị viên (docs/loi-thuong-gap.md).')
+        with nha_may.begin() as p:
+            viec.bao_loi(p, None, viec_id, lan_nhan, cau, thu_lai=True)
+        return 'loi'
+    with nha_may.begin() as p:
+        p.delete(viec.xong(p, None, viec_id, lan_nhan))
+    return 'xong'
 
 
 def lam_do_gt(nha_may, kho, viec_id, lan_nhan):
