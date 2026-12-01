@@ -1,11 +1,13 @@
 //! Trang Nhập đơn — dựng giấy không ghi gì (routers/nhap_don.py): POST …/nhap-don/xem-truoc (HTML), …/nhap-don/word (.docx),
-//! …/nhap-don/thua (dấu ✓ / ✗ của tờ / thửa trong danh sách Bước 1). POST nên nằm ở bảng tuyến ghi; chỉ hai lệnh ghi của xác thực.
+//! …/nhap-don/pdf (PDF in bằng Chromium — `pdf_in.rs`), …/nhap-don/thua (dấu ✓ / ✗ của tờ / thửa trong danh sách Bước 1). POST nên nằm ở
+//! bảng tuyến ghi; chỉ hai lệnh ghi của xác thực.
 //!
 //! Ô form: `loi::ui_core::nhap_don::{chuan_bi, thong_bao}`; điền mẫu / thông báo / HTML: crate `don` (cùng HTML từng byte; file Word của
 //! đơn: từng phần giải nén trùng từng byte python-docx khi mẫu ở dạng python-docx lưu — byte nén của gói zip khác; Word của Thông báo và
 //! mẫu do công cụ khác lưu chỉ trùng sau chuẩn hóa XML → nhường). Kính gửi / địa
-//! danh theo địa bàn như `_noi` (`cau_hinh_cua`). Thân mang `don_id` của một đơn đang mở ở địa bàn (ảnh chữ ký / CCCD phải qua
-//! KhoDon của bản Python) → nhường; lỗi của mẫu (422 mau_loi — câu do Python viết) → nhường; du_lieu có `chung_quyen` khác null (đơn kèm
+//! danh theo địa bàn như `_noi` (`cau_hinh_cua`). Thân mang `don_id` của một đơn đang mở ở địa bàn: chữ ký / hai mặt thẻ đã xử lý lấy từ
+//! phiên KhoDon (`<kho tệp>/../don_web/_don/<id>/`) khi không còn ảnh phải xử lý; còn ảnh phải cắt thẻ / chuẩn hóa chữ ký (OpenCV / Pillow
+//! của bản Python), phiên chưa có phien.json → nhường; lỗi của mẫu (422 mau_loi — câu do Python viết) → nhường; du_lieu có `chung_quyen` khác null (đơn kèm
 //! trang Mẫu số 15a, 27/11/2026), mẫu nnN (trang Danh sách các thửa đất khổ ngang, 27/11/2026 — crate `don` trả KhongChac) → nhường.
 
 use hyper::StatusCode;
@@ -16,8 +18,10 @@ use loi::ui_core::ban_do::ma_to_thua;
 use loi::ui_core::gio::doc_ngay_iso;
 use loi::ui_core::nhap_don::{chuan_bi, ket_qua_thua, sach, thong_bao};
 
+use super::nhap_don_phien as ph;
 use super::than::{CHU_TU_DO, Chu, Co};
 use super::{Ghi, Than, TraLoi, tra_tep, tra_v};
+use crate::bang_py::DON_TEP;
 use crate::loi_api::{Kq, Loi, api};
 use crate::sql_gio_vn;
 use crate::tuyen::ban_do::ghi::du_lieu_doc;
@@ -180,11 +184,14 @@ pub(super) fn sai_o(e: &LoiO) -> Loi {
     sai(e.truong, &e.cau)
 }
 
-/// `_anh_cua`: đơn đang mở trong thân. Không có / không quyền sửa / không phải đơn còn mở ở địa bàn này → không ảnh; còn lại ảnh phải
-/// qua KhoDon (cắt thẻ, chuẩn hóa chữ ký trên đĩa) của bản Python → nhường.
-async fn anh_cua(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<()> {
+/// Ảnh đã xử lý của phiên đơn: (loại, byte).
+pub(super) type AnhPhien = Vec<(&'static str, Vec<u8>)>;
+
+/// `_anh_cua`: {loại: byte ảnh đã xử lý} của đơn đang mở trong thân. Không có / không quyền sửa / không phải đơn còn mở ở địa bàn này →
+/// không ảnh; `_xu_ly` còn việc phải làm (ảnh gốc chưa xử lý, ảnh đã gỡ) hay phiên chưa có phien.json → nhường.
+pub(super) async fn anh_cua(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<AnhPhien> {
     if don_id.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     if !don_id.bytes().all(|b| b.is_ascii_digit()) {
         if don_id.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
@@ -203,7 +210,7 @@ async fn anh_cua(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<()> {
             .fetch_optional(&mut *g.kn)
             .await?;
         if vai.as_deref() != Some("sua") {
-            return Ok(());
+            return Ok(Vec::new());
         }
     }
     let co: Option<i64> = sqlx::query_scalar("SELECT id FROM don_mo WHERE id = $1 AND dia_ban_id = $2 AND dong_luc IS NULL")
@@ -211,14 +218,36 @@ async fn anh_cua(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<()> {
         .bind(db)
         .fetch_optional(&mut *g.kn)
         .await?;
-    match co {
-        None => Ok(()),
-        Some(_) => Err(Loi::Nhuong("đơn đang mở: ảnh phải xử lý bằng KhoDon của bản Python")),
+    if co.is_none() {
+        return Ok(Vec::new());
     }
+    let tm = ph::thu_muc(g, id)?;
+    // _xu_ly: khóa hàng đơn (giữ tới commit), rồi xét ảnh phải xử lý
+    let r = sqlx::query("SELECT anh::text AS anh, ket_qua::text AS ket_qua FROM don_mo WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_one(&mut *g.kn)
+        .await?;
+    let p = ph::doc_phien(&tm)?.ok_or(Loi::Nhuong("phiên chưa có phien.json (KhoDon.dam_bao tạo)"))?;
+    let anh_p = ph::anh_phien(&p)?;
+    ph::khong_xu_ly(&ph::cot(&r, "anh")?, &ph::cot(&r, "ket_qua")?, anh_p)?;
+    let mut ra = Vec::new();
+    for (loai, _) in anh_p {
+        // kd.anh(kid, loai): loại ngoài TEP → ValueError của bản Python; tệp chưa có / rỗng → không ảnh
+        let &(l, ten) = DON_TEP
+            .iter()
+            .find(|x| *x.0 == **loai)
+            .ok_or(Loi::Nhuong("loại ảnh lạ trong phiên"))?;
+        if let Ok(b) = std::fs::read(tm.join(ten))
+            && !b.is_empty()
+        {
+            ra.push((l, b));
+        }
+    }
+    Ok(ra)
 }
 
 /// Phần đọc CSDL của `_giay`: (Kính gửi, địa danh, hôm nay).
-async fn noi(g: &mut Ghi<'_>, db: i64) -> Kq<(String, String, Ngay)> {
+pub(super) async fn noi(g: &mut Ghi<'_>, db: i64) -> Kq<(String, String, Ngay)> {
     let ch = cau_hinh_cua(&mut *g.kn, db).await?;
     let xa_moi = match ch.lay("xa_moi") {
         None => String::new(),
@@ -253,13 +282,18 @@ async fn noi(g: &mut Ghi<'_>, db: i64) -> Kq<(String, String, Ngay)> {
     Ok((kinh_gui, dia_danh, hom_nay))
 }
 
-fn duong_mau(mau: &str) -> Kq<std::path::PathBuf> {
+pub(super) fn duong_mau(mau: &str) -> Kq<std::path::PathBuf> {
     let ten = MAU_WORD.iter().find(|x| x.0 == mau).map(|x| x.1).ok_or(Loi::Nhuong("mẫu lạ"))?;
     Ok(std::path::Path::new("data").join("templates").join("word").join(ten))
 }
 
+/// Tên file mẫu Word của mẫu đơn (rỗng khi mẫu lạ).
+pub(super) fn ten_mau(mau: &str) -> &'static str {
+    MAU_WORD.iter().find(|x| x.0 == mau).map_or("", |x| x.1)
+}
+
 /// `_giay`: (tài liệu, tên file .docx, là thông báo). Đồng bộ (V có Rc).
-fn giay(dw: &DonWeb, kinh_gui: &str, dia_danh: &str, hom_nay: Ngay) -> Kq<(don::TaiLieu, String, bool)> {
+fn giay(dw: &DonWeb, kinh_gui: &str, dia_danh: &str, hom_nay: Ngay, anh: &AnhPhien) -> Kq<(don::TaiLieu, String, bool)> {
     let khong_chac = |_| Loi::Nhuong("crate don nhường hay báo lỗi (Python 422 mau_loi)");
     let (mau, mut d) = chuan_bi(&dw.mau, &tu_json(&dw.du_lieu)?, hom_nay)
         .map_err(|_| Loi::Nhuong("chuan_bi nhường"))?
@@ -281,20 +315,23 @@ fn giay(dw: &DonWeb, kinh_gui: &str, dia_danh: &str, hom_nay: Ngay) -> Kq<(don::
     let duong = duong_mau(&mau)?;
     let b = std::fs::read(&duong).map_err(|_| Loi::Nhuong("thiếu mẫu Word (Python 422 mau_loi)"))?;
     let ten_mau = MAU_WORD.iter().find(|x| x.0 == mau).map_or("", |x| x.1);
-    let tl = don::tao_don(&b, ten_mau, &mau, &d, &md, None, &[]).map_err(khong_chac)?;
+    // F.gan_anh(d, anh): chữ ký + trang CCCD của phiên
+    let lay = |k: &str| anh.iter().find(|x| x.0 == k).map(|x| x.1.as_slice());
+    let the: Vec<&[u8]> = ["truoc", "sau"].into_iter().filter_map(lay).collect();
+    let tl = don::tao_don(&b, ten_mau, &mau, &d, &md, lay("chu_ky"), &the).map_err(khong_chac)?;
     Ok((tl, don::chu::ten_file(&mau, &d).map_err(khong_chac)?, false))
 }
 
 /// Chung của xem trước / Word: đọc thân, 404 / 403, đơn đang mở, đọc Kính gửi.
-async fn vao(g: &mut Ghi<'_>) -> Kq<(DonWeb, String, String, Ngay)> {
+async fn vao(g: &mut Ghi<'_>) -> Kq<(DonWeb, String, String, Ngay, AnhPhien)> {
     let mut t = g.than()?;
     let dw = doc_don_web(&mut t)?;
     t.xong()?;
     let db = g.id()?;
     g.dia_ban(db, false).await?;
-    anh_cua(g, db, &dw.don_id).await?;
+    let anh = anh_cua(g, db, &dw.don_id).await?;
     let (kinh_gui, dia_danh, hom_nay) = noi(g, db).await?;
-    Ok((dw, kinh_gui, dia_danh, hom_nay))
+    Ok((dw, kinh_gui, dia_danh, hom_nay, anh))
 }
 
 pub(super) fn json_khong_luu(than: String) -> TraLoi {
@@ -309,9 +346,9 @@ pub(super) fn json_khong_luu(than: String) -> TraLoi {
 
 /// POST /api/v1/dia-ban/{id}/nhap-don/xem-truoc → {html, ten_file}
 pub async fn xem_truoc(g: &mut Ghi<'_>) -> Kq<TraLoi> {
-    let (dw, kinh_gui, dia_danh, hom_nay) = vao(g).await?;
+    let (dw, kinh_gui, dia_danh, hom_nay, anh) = vao(g).await?;
     let than = tokio::task::block_in_place(|| -> Kq<String> {
-        let (tl, ten, la_tb) = giay(&dw, &kinh_gui, &dia_danh, hom_nay)?;
+        let (tl, ten, la_tb) = giay(&dw, &kinh_gui, &dia_danh, hom_nay, &anh)?;
         let tieu_de = ten.strip_suffix(".docx").unwrap_or(&ten);
         let html = don::html_don(&tl, tieu_de, false, la_tb.then_some("Times New Roman")).map_err(|_| Loi::Nhuong("html_don nhường"))?;
         let mut ra = Tu::default();
@@ -323,7 +360,7 @@ pub async fn xem_truoc(g: &mut Ghi<'_>) -> Kq<TraLoi> {
 }
 
 /// `_tai`: Content-Disposition attachment, tên ASCII + filename* UTF-8.
-fn tai(noi_dung: Vec<u8>, kieu: &str, ten: &str, du_phong: &str) -> TraLoi {
+pub(super) fn tai(noi_dung: Vec<u8>, kieu: &str, ten: &str, du_phong: &str) -> TraLoi {
     let ascii: String = ten.chars().filter(char::is_ascii).collect();
     let ascii = if ascii.is_empty() { du_phong.to_string() } else { ascii };
     tra_tep(
@@ -375,9 +412,9 @@ fn mau_nhu_python_docx(b: &[u8]) -> bool {
 
 /// POST /api/v1/dia-ban/{id}/nhap-don/word → tệp .docx
 pub async fn word(g: &mut Ghi<'_>) -> Kq<TraLoi> {
-    let (dw, kinh_gui, dia_danh, hom_nay) = vao(g).await?;
+    let (dw, kinh_gui, dia_danh, hom_nay, anh) = vao(g).await?;
     let (b, ten, la_tb) = tokio::task::block_in_place(|| -> Kq<(Vec<u8>, String, bool)> {
-        let (tl, ten, la_tb) = giay(&dw, &kinh_gui, &dia_danh, hom_nay)?;
+        let (tl, ten, la_tb) = giay(&dw, &kinh_gui, &dia_danh, hom_nay, &anh)?;
         if la_tb {
             // Thông báo: crate `don` dựng từ mac_dinh.docx chép nguyên (thụt dòng, thứ tự phần khác python-docx) — chỉ trùng C14N
             return Err(Loi::Nhuong("Word Thông báo chỉ trùng bản Python sau chuẩn hóa XML"));
@@ -390,6 +427,20 @@ pub async fn word(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     })?;
     let du_phong = if la_tb { "Thong_bao.docx" } else { "Don_dang_ky.docx" };
     Ok(tai(b, MIME_DOCX, &ten, du_phong))
+}
+
+/// POST /api/v1/dia-ban/{id}/nhap-don/pdf → một file A4 giống bản in (đơn + trang CCCD khi có), in bằng Chromium như bản Python.
+pub async fn pdf(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+    let (dw, kinh_gui, dia_danh, hom_nay, anh) = vao(g).await?;
+    let (html, ten_pdf, la_tb) = tokio::task::block_in_place(|| -> Kq<(String, String, bool)> {
+        let (tl, ten, la_tb) = giay(&dw, &kinh_gui, &dia_danh, hom_nay, &anh)?;
+        let goc = ten.strip_suffix(".docx").unwrap_or(&ten);
+        let html = don::html_don(&tl, goc, false, la_tb.then_some("Times New Roman")).map_err(|_| Loi::Nhuong("html_don nhường"))?;
+        Ok((html, format!("{goc}.pdf"), la_tb))
+    })?;
+    let b = super::pdf_in::pdf_tu_html(&html).await?;
+    let du_phong = if la_tb { "Thong_bao.pdf" } else { "Don_dang_ky.pdf" };
+    Ok(tai(b, "application/pdf", &ten_pdf, du_phong))
 }
 
 /// bool(v) của Python với giá trị đọc từ JSONB.

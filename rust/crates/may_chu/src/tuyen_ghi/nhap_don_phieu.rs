@@ -1,10 +1,11 @@
-//! POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua (routers/nhap_don_phieu.phieu): phiếu kê thửa trắng để in → {html, ten_file}. Tài liệu
+//! POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua (routers/nhap_don_phieu.phieu): phiếu kê thửa trắng để in → {html, ten_file};
+//! …/phieu-ke-thua/pdf: cùng HTML in bằng Chromium (`pdf_in.rs`). Tài liệu
 //! dựng như `core/phieu_ke_thua.tao_phieu` (python-docx từ mẫu trắng `Document()`: A4 lề 15 mm, Normal Times New Roman 14, tiêu đề, họ
 //! tên, lời dặn, mỗi trang một bảng 5 cột có STT in sẵn) bằng crate `docx`, HTML bằng `don::html_don` — cùng HTML từng byte; chữ và kích
 //! thước lấy từ mã Python (`bang_py.rs`).
 //!
 //! Ở lại Python: Word của phiếu (`…/word` — tài liệu dựng từ mẫu trắng chép nguyên, như Word của Thông báo, chỉ trùng bản Python sau chuẩn
-//! hóa XML), PDF (`…/pdf` — Chromium in), đọc phiếu đã ghi (`…/doc` — RapidOCR / model OCR). Nhường: so_trang pydantic tự đổi kiểu hay
+//! hóa XML), đọc phiếu đã ghi (`…/doc` — RapidOCR / model OCR). Nhường: so_trang pydantic tự đổi kiểu hay
 //! ngoài 1–10.
 
 use docx::bang::{bang, o};
@@ -175,14 +176,37 @@ fn ten_file(ho_ten: &str) -> String {
     }
 }
 
-pub async fn phieu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+/// POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/pdf → PDF A4 in bằng Chromium như PDF đơn. Tiêu đề trang HTML là tên file .pdf (bản Python
+/// bỏ đuôi .docx khỏi tên .pdf — không bỏ gì).
+pub async fn pdf(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+    let (ho_ten, so_trang) = doc_than(g)?;
     let db = g.id()?;
+    g.dia_ban(db, false).await?;
+    let ten = noi_tu(&ho_ten).to_uppercase();
+    let (html, ten_pdf) = tokio::task::block_in_place(|| -> Kq<(String, String)> {
+        let tl = tao_phieu(&ten, so_trang)?;
+        let ten_f = ten_file(&ho_ten);
+        let ten_pdf = format!("{}.pdf", ten_f.strip_suffix(".docx").unwrap_or(&ten_f));
+        Ok((don::html_don(&tl, &ten_pdf, false, Some(PHONG)).map_err(nhuong)?, ten_pdf))
+    })?;
+    let b = super::pdf_in::pdf_tu_html(&html).await?;
+    Ok(super::nhap_don_giay::tai(b, "application/pdf", &ten_pdf, "Phieu_ke_thua.pdf"))
+}
+
+/// Thân `Phieu` {ho_ten, so_trang}.
+fn doc_than(g: &Ghi<'_>) -> Kq<(String, i64)> {
     let mut t = g.than()?;
     let co = t.chu("ho_ten", &chu(0, 200));
     let ho_ten = t.mac_dinh("ho_ten", co, String::new());
     let co = t.so("so_trang", 1, PHIEU_SO_TRANG_TOI_DA);
     let so_trang = super::Than::hay_rong(co).flatten().unwrap_or(PHIEU_SO_TRANG_MAC_DINH);
     t.xong()?;
+    Ok((ho_ten, so_trang))
+}
+
+pub async fn phieu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+    let (ho_ten, so_trang) = doc_than(g)?;
+    let db = g.id()?;
     g.dia_ban(db, false).await?;
     let ten = noi_tu(&ho_ten).to_uppercase();
     let than = tokio::task::block_in_place(|| -> Kq<String> {
