@@ -6,7 +6,9 @@
 use std::process::ExitCode;
 
 use banin::tham_so::{GiaTri, Lenh, Thoat};
-use banin::{bao_cao_ngay, buoc_0, buoc_1, buoc_2, buoc_4, buoc_5, doi_ten_bang_ra_soat, thong_bao, tinh_trang, xuat_ban_do};
+use banin::{
+    bao_cao_ngay, buoc_0, buoc_1, buoc_2, buoc_4, buoc_5, doi_ten_bang_ra_soat, don_anh_trang, don_cu, thong_bao, tinh_trang, xuat_ban_do,
+};
 use cau_hinh::{CauHinh, Kq, Loi};
 
 /// Một lệnh con.
@@ -21,7 +23,7 @@ struct Muc {
 }
 
 /// Thêm bước mới: thêm dòng ở đây và ở scripts/lenh_rust.py (LENH).
-const BANG: [Muc; 10] = [
+const BANG: [Muc; 12] = [
     Muc {
         ten: "buoc-0",
         script: "0_kiem_tra.py",
@@ -91,6 +93,20 @@ const BANG: [Muc; 10] = [
         lenh: doi_ten_bang_ra_soat::lenh,
         kiem: |_| String::new(),
         chay: doi_ten_bang_ra_soat::chay,
+    },
+    Muc {
+        ten: "don-anh-trang",
+        script: "don_anh_trang.py",
+        lenh: don_anh_trang::lenh,
+        kiem: don_anh_trang::kiem_tham_so,
+        chay: don_anh_trang::chay,
+    },
+    Muc {
+        ten: "don-cu",
+        script: "don_cu.py",
+        lenh: don_cu::lenh,
+        kiem: don_cu::kiem_tham_so,
+        chay: don_cu::chay,
     },
 ];
 

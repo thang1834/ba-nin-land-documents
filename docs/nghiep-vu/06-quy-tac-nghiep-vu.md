@@ -183,8 +183,8 @@ Cách đọc: mỗi quy tắc có mã **BR-xx** (không đổi số khi thêm qu
 
 - **Phát biểu:** Chương trình không xóa, không ghi đè kết quả: bản cũ dời vào `_cu_<giờ>/`, `_xoa/`, `tiep_nhan/_thu_hoi/`. Bản sao lưu tự chép trước khi ghi sổ / bảng rà soát giữ 30 bản mới nhất + mỗi ngày một bản cho 14 ngày. Bản cũ quá **90 ngày** chỉ xóa khi người chạy lệnh dọn có xác nhận.
 - **Lý do:** Hồ sơ đất đai không được mất; hạn 90 ngày là mặc định dự án (chốt 12/11/2026).
-- **Nơi thực thi:** `scripts/don_cu.py`; `scripts/config.py` `don_sao_luu`; `ui/core/go_phien.py`.
-- **Test kiểm:** `tests/test_don_cu.py`.
+- **Nơi thực thi:** `scripts/don_cu.py` (bản Rust `banin don-cu`, mặc định tắt); `scripts/config.py` `don_sao_luu`; `ui/core/go_phien.py`.
+- **Test kiểm:** `tests/test_don_cu.py`; hai bản Python / Rust: `tests/test_cong_cu_don_rust.py`.
 
 ### BR-26 — Sổ theo dõi
 

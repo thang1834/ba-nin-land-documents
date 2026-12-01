@@ -47,6 +47,10 @@ NHUONG.add('dang-nhap-drive')
 # Công cụ một lần chạy tay (scripts/doi_ten_bang_ra_soat.py): main() gọi chay_lenh() như dua_len.py; nhường khi data/ không đọc được
 LENH['doi_ten_bang_ra_soat.py'] = 'doi-ten-bang-ra-soat'
 NHUONG.add('doi-ten-bang-ra-soat')
+# scripts/don_anh_trang.py, scripts/don_cu.py (dọn ảnh trang / bản cũ, chạy tay): cùng cách; don-anh-trang nhường khi thiếu pdfium, don-cu
+# nhường lịch Task Scheduler và --tu-dong có ntfy
+LENH.update({'don_anh_trang.py': 'don-anh-trang', 'don_cu.py': 'don-cu'})
+NHUONG.update({'don-anh-trang', 'don-cu'})
 # trung_tam/trien_khai/phat_hanh_goi.py (máy quản trị phát gói mã): main() gọi nhi_phan('phat-hanh-goi'), mã 75 → bản Python
 LENH['phat_hanh_goi.py'] = 'phat-hanh-goi'
 NHUONG.add('phat-hanh-goi')

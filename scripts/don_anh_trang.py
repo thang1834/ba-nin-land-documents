@@ -9,6 +9,10 @@ Cách chạy (trên máy, dữ liệu data/ của địa bàn đang chọn):
   python -X utf8 scripts/don_anh_trang.py --dot ocr_an_duc          # một phiên
   python -X utf8 scripts/don_anh_trang.py --tat-ca                  # mọi phiên của địa bàn
   python -X utf8 scripts/don_anh_trang.py --tat-ca --thu            # chỉ liệt kê, chưa xóa gì
+
+Bản Rust cùng việc (01/12/2026, mặc định tắt): `banin don-anh-trang` cùng tham số, dòng in, mã thoát, đếm trang bằng cùng pdfium của
+pypdfium2; bật bằng BANIN_LENH_RUST=don-anh-trang + BANIN_LENH_RUST_TEP (scripts/lenh_rust.py) — main() chạy bản Rust, nhường (mã 75:
+không có / không nạp được pdfium, máy không phải Windows) thì chạy tiếp bản này.
 """
 
 import argparse
@@ -54,6 +58,11 @@ def quet(dot_dir):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    import lenh_rust                    # BANIN_LENH_RUST có don-anh-trang: `banin don-anh-trang` (nhường mã 75 → bản này)
+    ma = lenh_rust.chay_lenh('don-anh-trang', argv, Path(__file__).resolve().parents[1])
+    if ma is not None:
+        return ma
     ap = argparse.ArgumentParser(description='Xóa ảnh trang PNG của phiên OCR cũ (ảnh dựng lại được từ PDF)')
     ap.add_argument('--dot', '--phien', dest='dot', help='mã phiên cần dọn (dot/<mã>/)')
     ap.add_argument('--tat-ca', action='store_true', help='dọn mọi phiên của địa bàn')
