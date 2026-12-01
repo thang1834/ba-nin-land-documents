@@ -113,7 +113,7 @@ async fn ghi_excel(app: &UngDung, dau: &Parts, db: i64, ai: Ai, phien_id: i64, d
         tho: false,
     };
     g.kiem_quyen(db, true).await?;
-    let kq = nhap::ghi_cay(&mut g, db, &[(duong, sha, co_i)]).await?;
+    let kq = nhap::ghi_cay(&mut g, db, &[(duong, sha, co_i)], None).await?;
     let sau = serde_json::to_string(&Sau { sha256: sha, kq: &kq }).map_err(|_| Loi::Nhuong("không viết được JSON"))?;
     g.nhat_ky_v("tai_len", "tep_dia_ban", Some(duong.to_string()), None, Some(sau), Some(db))
         .await?;

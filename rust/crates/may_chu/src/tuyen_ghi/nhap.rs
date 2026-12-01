@@ -139,7 +139,7 @@ pub(super) fn loi_thieu(cau: &str, thieu: Vec<String>) -> Loi {
 }
 
 /// `review.sach_sau`: bỏ ký tự điều khiển (openpyxl ILLEGAL_CHARACTERS_RE) ở mọi chuỗi giá trị — khóa giữ nguyên.
-fn sach_sau(v: &J) -> J {
+pub(super) fn sach_sau(v: &J) -> J {
     let sach = |s: &str| -> Box<str> {
         s.chars()
             .filter(|c| !matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}'))
@@ -202,7 +202,7 @@ pub(super) fn cot_j(r: &sqlx::postgres::PgRow, ten: &str) -> Kq<Option<J>> {
 
 /// Trường `dict | None`: đối tượng JSON → J (giữ thứ tự khóa như dict của Python); không gửi / null → None; kiểu khác → nhường (lỗi của
 /// pydantic với kiểu hợp `X | None`).
-fn dict_tuy(t: &Than, ten: &'static str) -> Kq<Option<J>> {
+pub(super) fn dict_tuy(t: &Than, ten: &'static str) -> Kq<Option<J>> {
     let Some(v) = t.tho_gt(ten) else { return Ok(None) };
     match v.get().trim_start().as_bytes().first() {
         Some(b'n') => Ok(None),
@@ -853,7 +853,7 @@ pub async fn ban_do_to(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         doc.push((noi_dung, goi, goc_j.zip(goc_chu)));
     }
     for (x, (noi_dung, goi, goc)) in lo.iter().zip(&doc) {
-        kq.tang(ap_to(g, db, x, noi_dung, goi, goc.as_ref()).await?);
+        kq.tang(ap_to(g, db, &x.bo, &x.so_to, &x.sha, noi_dung, goi, goc.as_ref()).await?);
     }
     if kq.them > 0 || kq.sua > 0 {
         ghi_ban_do(
@@ -877,30 +877,34 @@ async fn ghi_ban_do<T: Serialize + Sync, S: Serialize + Sync>(g: &mut Ghi<'_>, d
 }
 
 /// BDT.ap_to → 'them' | 'sua' | 'khong_doi'.
-/// `goi` = mo_goi_to(noi_dung); `goc` = (goc_to, chữ JSONB của nó) — tính sẵn trước lần ghi đầu của lô.
-async fn ap_to(
+/// `goi` = mo_goi_to(noi_dung); `goc` = (goc_to, chữ JSONB của nó) — tính sẵn trước lần ghi đầu của lô. Dùng chung với
+/// tho_tep_xong.rs (`ap_to_ban_do` của máy thợ đọc bản đồ).
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn ap_to(
     g: &mut Ghi<'_>,
     db: i64,
-    x: &ToVao,
+    ma_bo: &str,
+    so_to: &str,
+    sha_vao: &str,
     noi_dung: &[u8],
     goi: &Result<(String, usize), &'static str>,
     goc: Option<&(J, String)>,
 ) -> Kq<&'static str> {
     let bo: Option<i64> = sqlx::query_scalar("SELECT id FROM bo_ban_do WHERE dia_ban_id = $1 AND ma = $2 AND bo_luc IS NULL")
         .bind(db)
-        .bind(&x.bo)
+        .bind(ma_bo)
         .fetch_optional(&mut *g.kn)
         .await?;
     let Some(bo) = bo else {
-        let cau = format!("Chưa có bộ \"{}\" trên máy chủ — đẩy danh sách bộ trước.", x.bo);
+        let cau = format!("Chưa có bộ \"{ma_bo}\" trên máy chủ — đẩy danh sách bộ trước.");
         return Err(khong_co(&cau));
     };
     let (sha, so_thua) = match goi {
         Ok(x) => x.clone(),
-        Err(e) => return Err(sai(&format!("Tờ {}: {e}.", x.so_to), "noi_dung")),
+        Err(e) => return Err(sai(&format!("Tờ {so_to}: {e}."), "noi_dung")),
     };
-    if sha != x.sha {
-        let cau = format!("Tờ {}: nội dung không khớp sha256 — đẩy lại.", x.so_to);
+    if sha != sha_vao {
+        let cau = format!("Tờ {so_to}: nội dung không khớp sha256 — đẩy lại.");
         return Err(api(StatusCode::UNPROCESSABLE_ENTITY, "sai_sha256", &cau, None));
     }
     let so_thua = i32::try_from(so_thua).map_err(|_| Loi::Nhuong("quá nhiều thửa"))?;
@@ -908,13 +912,13 @@ async fn ap_to(
     let goc_chu = goc.map(|(_, s)| s.as_str());
     let hien = sqlx::query("SELECT id, sha256, goc::text AS goc FROM to_ban_do WHERE bo_id = $1 AND so_to = $2")
         .bind(bo)
-        .bind(&x.so_to)
+        .bind(so_to)
         .fetch_optional(&mut *g.kn)
         .await?;
     let Some(hien) = hien else {
         sqlx::query("INSERT INTO to_ban_do (bo_id, so_to, sha256, noi_dung, so_thua, goc) VALUES ($1, $2, $3, $4, $5, $6::jsonb)")
             .bind(bo)
-            .bind(&x.so_to)
+            .bind(so_to)
             .bind(&sha)
             .bind(noi_dung)
             .bind(so_thua)
@@ -1372,7 +1376,7 @@ pub(super) struct Kq3 {
 }
 
 /// `tep_dia_ban.ghi(phien, db, cac_tep, nguoi)`: cac_tep [(đường dẫn đã chuẩn hóa, sha256, số byte)] — tệp đã trong kho; người sửa là người gọi.
-pub(super) async fn ghi_cay(g: &mut Ghi<'_>, db: i64, cac_tep: &[(&str, &str, i64)]) -> Kq<Kq3> {
+pub(super) async fn ghi_cay(g: &mut Ghi<'_>, db: i64, cac_tep: &[(&str, &str, i64)], viec: Option<i64>) -> Kq<Kq3> {
     let mut kq = Kq3 { them: 0, thay: 0, giu: 0 };
     for (duong, sha, co) in cac_tep {
         let tid = tep_id(g, sha, *co).await?;
@@ -1383,23 +1387,25 @@ pub(super) async fn ghi_cay(g: &mut Ghi<'_>, db: i64, cac_tep: &[(&str, &str, i6
             .await?;
         match bg {
             None => {
-                sqlx::query("INSERT INTO tep_dia_ban (dia_ban_id, duong, tep_id, nguoi_sua_id, viec_id) VALUES ($1, $2, $3, $4, NULL)")
+                sqlx::query("INSERT INTO tep_dia_ban (dia_ban_id, duong, tep_id, nguoi_sua_id, viec_id) VALUES ($1, $2, $3, $4, $5)")
                     .bind(db)
                     .bind(duong)
                     .bind(tid)
                     .bind(g.ai.nguoi_id)
+                    .bind(viec)
                     .execute(&mut *g.kn)
                     .await?;
                 kq.them += 1;
             }
             Some(r) if r.try_get::<i64, _>("tep_id")? != tid => {
                 sqlx::query(
-                    "UPDATE tep_dia_ban SET tep_id = $2, phien_ban = $3, nguoi_sua_id = $4, viec_id = NULL, sua_luc = now() WHERE id = $1",
+                    "UPDATE tep_dia_ban SET tep_id = $2, phien_ban = $3, nguoi_sua_id = $4, viec_id = $5, sua_luc = now() WHERE id = $1",
                 )
                 .bind(r.try_get::<i64, _>("id")?)
                 .bind(tid)
                 .bind(r.try_get::<i32, _>("phien_ban")? + 1)
                 .bind(g.ai.nguoi_id)
+                .bind(viec)
                 .execute(&mut *g.kn)
                 .await?;
                 kq.thay += 1;
@@ -1447,7 +1453,7 @@ pub async fn tep_dia_ban(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     for (d, s) in &tep {
         cac_tep.push((d.as_str(), *s, kho_co_byte(&goc, s)?));
     }
-    let kq = ghi_cay(g, db, &cac_tep).await?;
+    let kq = ghi_cay(g, db, &cac_tep, None).await?;
     if kq.them > 0 || kq.thay > 0 {
         let sau = Sau {
             kq: &kq,
