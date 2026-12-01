@@ -425,7 +425,7 @@ pub async fn tep_thieu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
 
 // ------------------------------------------------------------------------------------------------------------ POST /dia-ban/{id}/don
 /// Mã các phiên OCR của địa bàn có hồ sơ cùng khóa mã (ma_da_ocr), xếp tên.
-async fn ma_da_ocr(g: &mut Ghi<'_>, db: i64, khoa: &str) -> Kq<Vec<String>> {
+pub(super) async fn ma_da_ocr(g: &mut Ghi<'_>, db: i64, khoa: &str) -> Kq<Vec<String>> {
     let cap: Vec<(String, String)> =
         sqlx::query_as("SELECT h.ma, p.ma FROM ho_so h JOIN phien_ocr p ON p.id = h.phien_ocr_id WHERE p.dia_ban_id = $1")
             .bind(db)

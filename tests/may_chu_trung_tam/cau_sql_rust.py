@@ -283,12 +283,14 @@ class Crate:
                     self.macro.setdefault(m.ten, []).append(m)
                 else:
                     i += 1
-        self._dung = {p: self._dung_tu(tk) for p, tk in self.tep.items()}
+        self._dung, self._bi_danh = {}, {}
+        for p, tk in self.tep.items():
+            self._dung[p], self._bi_danh[p] = self._dung_tu(tk)
 
     @staticmethod
     def _dung_tu(tk):
-        """`use …::mod::ten;` / `use …::mod::{a, b};` của tệp → {tên: mod}."""
-        ra, i = {}, 0
+        """`use …::mod::ten;` / `use …::mod::{a, b as c};` của tệp → ({tên dùng trong tệp: mod}, {bí danh: tên gốc})."""
+        ra, bi_danh, i = {}, {}, 0
         while i < len(tk):
             if la(tk, i, 'ten', 'use'):
                 j = i
@@ -299,19 +301,23 @@ class Crate:
                 for k, t in enumerate(duong):
                     if t.loai == 'ten' and la(duong, k + 1, 'dau', ':'):
                         cuoi_mod = t.gt
-                    elif t.loai == 'ten' and cuoi_mod:
+                    elif t.loai == 'ten' and cuoi_mod and t.gt != 'as':
+                        if la(duong, k + 1, 'ten', 'as'):        # `goc as bi_danh`: tệp chỉ thấy bí danh
+                            continue
+                        if la(duong, k - 1, 'ten', 'as'):
+                            bi_danh[t.gt] = duong[k - 2].gt
                         ra.setdefault(t.gt, cuoi_mod)
                 i = j
             i += 1
-        return ra
+        return ra, bi_danh
 
     def tim_macro(self, ten, tep):
-        ds = self.macro.get(ten)
-        if not ds:
-            return None
-        cung = [m for m in ds if m.tep == tep]
+        cung = [m for m in self.macro.get(ten, ()) if m.tep == tep]
         if cung:
             return cung[-1]
+        ds = self.macro.get(self._bi_danh.get(tep, {}).get(ten, ten))      # `use …::{goc as ten}` → macro goc
+        if not ds:
+            return None
         if len(ds) == 1:
             return ds[0]
         mod = self._dung[tep].get(ten)
