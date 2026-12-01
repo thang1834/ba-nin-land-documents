@@ -65,6 +65,7 @@ mod tho_xep;
 mod tien_do_moc;
 mod tiep_nhan;
 mod tiep_nhan_anh;
+mod tiep_nhan_doc_vung;
 mod tra_v;
 mod tripod;
 mod tripod_anh;
@@ -231,6 +232,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(DELETE, "/api/v1/tiep-nhan/{id}/trang/{id}", tiep_nhan::xoa_trang, false),
     tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/gt-tu/{id}", tiep_nhan::gt_tu),
     tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/trang/{id}/nan", tiep_nhan_anh::nan),
+    tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/trang/{id}/doc-vung", tiep_nhan_doc_vung::doc_vung),
     tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/thu-hoi", tiep_nhan_anh::thu_hoi),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tiep-nhan/don-anh", tiep_nhan_anh::don_anh),
     // Đơn đang mở (tuyen_ghi/don_mo.rs)
