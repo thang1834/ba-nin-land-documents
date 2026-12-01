@@ -465,6 +465,8 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Kiểm phụ thuộc: npm audit ui/web sạch — ghi đè `cross-spawn` 7.1.0 (GHSA-ghv9-86vm-4v8m; ngoại lệ tuổi tối thiểu, người dùng duyệt), `minimatch` 11.0.9, `glob` 14.0.6 (#956) |
 | 01/12/2026 | Công cụ: `banin xuat-dia-ban-app` = `scripts/xuat_dia_ban_app.py` (cấu hình địa bàn đóng vào APK), mặc định tắt (`BANIN_LENH_RUST`); `test_xuat_dia_ban_app_rust.py` so byte hai bản (#957) |
 | 01/12/2026 | CN-8a: `scripts/ty_le_sua.py` đo tỷ lệ người sửa theo trường từ `lich_su` (chỉ đọc, chỉ số tổng hợp; bỏ dòng đã xóa, ô trống mọi dạng như nhau, hoa / thường đếm riêng, lỗi kết nối không lộ chuỗi) (#958) |
+| 01/12/2026 | Ảnh sang máy thợ GĐ A (máy chủ): loại việc ảnh + `viec_tep` lúc giao, tuyến chỉ-Rust `POST /tho/viec/{id}/anh-xong` (điều kiện ghi như `xu_ly_gt_nen`, cờ `chi_rust` ở cửa), thanh bên "N việc ảnh chờ", `kiem-tra` báo việc ảnh chờ quá 4 giờ — chưa xếp việc thật nào (#953) |
+| 01/12/2026 | CN-8 phần b: Bước 4 bản Rust đối chiếu từng trường LLM ↔ RapidOCR (định danh khớp tuyệt đối, bỏ ô mã không phải mã, tờ / thửa bỏ số 0 đầu, chỉ khi mọi trang có khung), ghi vấn đề "Cần xem theo RapidOCR"; cờ `DOI_CHIEU_TRUONG` tắt sẵn — đo tỷ lệ báo giả trước khi bật (#960) |
 
 ---
 
