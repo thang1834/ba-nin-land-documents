@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **228 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **244 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
 
 ## 1. Cần người dùng
 
@@ -43,7 +43,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [x] `PUT dia-ban/{id}/da-lam` (ô Tổng hợp thửa đã xử lý — file phải qua LibreOffice thì Python).
 - [ ] Nhập đơn còn lại: `GET don/in`, nhóm `nhap-don` (ảnh, pdf, dựng đơn, lưu hồ sơ, mở đơn đã lưu, Word / PDF / đọc phiếu kê thửa — sinh PDF / xử lý ảnh không trùng byte, ở lại Python). Xong: Word đơn đã lưu, phiên đơn (hỏi / mở khi không còn ảnh phải xử lý), HTML phiếu kê thửa.
 - [x] Hai tuyến `nhap` còn lại: `PUT nhap/dia-ban`, `PUT nhap/dia-ban/{id}/don`.
-- [ ] 21 tuyến máy thợ còn ở `trung_tam/routers/tho.py` (Bước 0 / 1, ngữ cảnh, OCR và tình trạng, đọc bản đồ, đổi tên, hồ sơ quét, tệp Excel, tải / đẩy tệp, gói việc, báo xong, ảnh của việc).
+- [ ] 5 tuyến máy thợ còn ở `trung_tam/routers/tho.py` (Bước 0, ZIP hồ sơ quét, gói việc, báo xong OCR / tệp); đã chuyển 29/11/2026: `PUT …/ho-so-quet`, `PUT …/ban-do/dgn`, `GET …/tep/tai`, `GET /viec/{id}/anh/{sha256}`, `PUT …/tep-excel`, xếp việc `day-len`, `ocr/tao-lai`, `ban-do/doc`, `doi-ten/doc`, `doi-ten/doi`, Bước 1 `buoc-1/ngu-canh`, `buoc-1/kiem`, `buoc-1`, Bước 4 `ocr/tinh-trang`, `ocr`, kế hoạch đổi tên `doi-ten/ke-hoach`.
 - [x] Đăng nhập Google và mã ghép bằng Rust (29/11/2026, `tuyen_ghi/dang_nhap_vao.rs`; giới hạn tần suất chung bảng `gioi_han_dang_nhap` với Python — #856).
 - [x] Lịch 23:00 đầy đủ: `banin-may-chu lich-nen bao-cao-ngay` cả lượt (timer `banin-bao-cao-ngay`, khóa lượt chung với Python, Google Sheet, địa bàn nhường gọi Python) — mặc định tắt, bật `banin-van-hanh rust bat lich` (#909); #783 là phần cập nhật từng địa bàn.
 - [ ] Ảnh: gửi trang và đọc vùng của Tiếp nhận, chuyển Tiếp nhận, ảnh tripod của hồ sơ, ảnh dòng rà soát — cách so đã đề xuất ở `docs/ke-hoach-rust.md` GĐ5 mục *Tuyến ảnh* (29/11/2026; ảnh tripod của đơn đang mở đã chuyển, `tripod_anh.rs`) — vướng: Pillow / OpenCV / RapidOCR và ghép PDF không trùng từng byte với bản Rust, cần chốt cách so trước khi làm.
@@ -64,7 +64,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [x] **PC-5** — lượt nhanh dưới 3 phút, chạy song song 4 tiến trình (cả bộ 30 phút), so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (#866 #877 #890 #894). Ghi chú: tên tệp tới giây của Bước 1 / 4 về lý thuyết cũng có thể chập chờn kiểu này, chưa gặp.
 - [x] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có): test `ui/web/tests/thanh-phan-chuan.test.ts` (#897), `npm run lint` trong `npm run check` (#908).
 - [x] **UX-10** — rút chữ dài (#889) + câu ghép động dài (17 câu rút, Vitest chặn câu ghép > 100 ký tự; hai câu của báo cáo Bước 5 giữ vì cùng chữ với Python / Rust) và gợi ý phím trong template lấy từ bảng phím (UX-4 sót; `TiepNhanTrungTam.vue` còn chờ).
-- [~] **UX-5** — tách tệp giao diện lớn: bước 1 `LuoiHoSo.vue` 789 → 689 dòng (nhớ cột `cot-luoi.ts`, hoàn tác `hoan-tac-luoi.ts` — #919); bước 2 `nhap_don.vue` 1.643 → 1.244 dòng (lưới nhiều thửa `luoi-thua.ts`, nhịp hỏi phiên `hoi-phien-don.ts`, xem PDF `xem-pdf.ts`, tripod `tiep_nhan/dung-tripod.ts` — #927); bước 3 `TiepNhanTrungTam.vue` 904 → 828 dòng (lời gọi máy chủ `api-tiep-nhan.ts`, ảnh trang `anh-trang.ts`, tripod chung, hộp Ghép điện thoại chung với `DonTrungTam.vue` — `chung/HopGhepDienThoai.vue` — #929); chú thích lịch sử sang [giao-dien.md](giao-dien.md); còn `ra_soat_ocr.vue`.
+- [x] **UX-5** — tách tệp giao diện lớn: bước 1 `LuoiHoSo.vue` 789 → 689 dòng (nhớ cột `cot-luoi.ts`, hoàn tác `hoan-tac-luoi.ts` — #919); bước 2 `nhap_don.vue` 1.643 → 1.244 dòng (lưới nhiều thửa `luoi-thua.ts`, nhịp hỏi phiên `hoi-phien-don.ts`, xem PDF `xem-pdf.ts`, tripod `tiep_nhan/dung-tripod.ts` — #927); bước 3 `TiepNhanTrungTam.vue` 904 → 828 dòng (lời gọi máy chủ `api-tiep-nhan.ts`, ảnh trang `anh-trang.ts`, tripod chung, hộp Ghép điện thoại chung với `DonTrungTam.vue` — `chung/HopGhepDienThoai.vue` — #929); bước 4 `ra_soat_ocr.vue` 1.277 → 992 dòng (phần thuần chế độ Bảng `luoi-ra-soat.ts`, ảnh `anh-ra-soat.ts`, lịch sử `lich-su-ra-soat.ts`, phím `phim-ra-soat.ts`, ai đang làm `useDangLamRaSoat`, `HangNutBang.vue`, `HopXoaDongLuoi.vue` — #940); chú thích lịch sử sang [giao-dien.md](giao-dien.md).
 - [~] **UX-6** — bố cục màn hẹp và máy tính bảng: thanh bên thành ngăn trượt dưới 860 px, Tiến độ / Sổ theo dõi / Bản đồ dùng được ở 1024 / 768 / 390 px (#896); còn các trang nhập liệu nặng (Rà soát OCR, Nhập đơn, Tiếp nhận — làm sau UX-5).
 - [x] **VH-8** — máy thợ một tệp Rust tự cập nhật (#782 #787 #812 #883), kiểm chữ ký Ed25519 bộ cập nhật + không lùi bản + bộ cài dừng bản cũ theo PID (#912); việc tay ở mục 1.2.
 - [ ] **CN-8** — độ tin cậy theo từng trường để giảm rà tay (sau PC-8 bước hai).
@@ -76,7 +76,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [~] **PC-8** — đo chi phí LLM (#796 #850 #855); bước hai có mã sau ba cờ tắt sẵn (nhớ đệm câu lệnh, model nhỏ cho hỏi hướng / trang GT, dải cắt viết tay — 29/11/2026, số ước tính trên dữ liệu giả ở cac-buoc.md mục 5); còn lượt đo trên hồ sơ thật (người dùng cho phép, ≤ 200 trang / lượt) rồi mới bật.
 - [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI, đo lại bảng lớn (#836 #868; số đo ở nang-nuxt-ui-4-13.md mục 7); ô chọn hồ sơ của Rà soát OCR đã bật `virtualize` (#915).
 - [~] **BM-8** — phiên web trần tuyệt đối, xoay vòng, header cách ly (#833); còn cookie HttpOnly.
-- [~] **BM-10** — giảm ảnh gửi LLM (#850; #855 không đạt, cờ tắt); còn bảng văn bản cho phép.
+- [~] **BM-10** — giảm ảnh gửi LLM (#850; #855 không đạt, cờ tắt); danh sách loại ảnh được gửi `config.LLM_DUOC_GUI` + cổng ở mọi lời gọi model, hai bản (PR bảng loại ảnh, 01/12/2026). Còn việc tay: người quản trị điền số / ngày văn bản cho phép ([bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 7) và bớt loại ảnh văn bản không gồm.
 - [~] **VH-9** — sổ tay sự cố (#800); còn diễn tập khôi phục lên máy mới mỗi quý.
 
 ### 3.3 Chưa làm (chưa xếp lịch)

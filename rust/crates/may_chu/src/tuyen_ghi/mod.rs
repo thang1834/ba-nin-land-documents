@@ -16,6 +16,7 @@ mod da_lam_tep;
 mod dang_nhap;
 mod dang_nhap_vao;
 mod dia_ban;
+mod doi_ten_ke_hoach;
 mod don;
 mod don_chuyen;
 mod don_ky_cho;
@@ -48,8 +49,13 @@ pub(crate) mod quan_tri_dia_ban;
 mod quy_chu;
 mod ra_soat;
 mod so_theo_doi;
+mod tep_excel;
 mod than;
 mod tho;
+mod tho_buoc_1;
+mod tho_cay;
+mod tho_ocr;
+mod tho_xep;
 mod tien_do_moc;
 mod tiep_nhan;
 mod tiep_nhan_anh;
@@ -259,6 +265,23 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/nhat-ky", tho::nhat_ky, true, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
     tuyen_ghi!(POST, "/api/v1/quan-tri/may-tho", tho::cap_khoa),
+    // người dùng đưa tệp đã tải lên địa bàn vào hồ sơ quét chờ OCR / cây tệp của bộ bản đồ (tuyen_ghi/tho_cay.rs)
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ho-so-quet", tho_cay::ho_so_quet, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ban-do/dgn", tho_cay::dgn),
+    // trang Chạy bước Excel đưa file TDP lên cây tệp — thân là tệp, nhận ở tuyen_ghi/tep_excel.rs
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/tep-excel", tep_excel::khong_dung, false),
+    // xếp việc máy thợ không cần quy tắc Bước 4 / Bước 1 (tuyen_ghi/tho_xep.rs)
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/day-len", tho_xep::day_len),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ocr", tho_ocr::xep_ocr),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ocr/tao-lai", tho_xep::tao_lai),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-do/doc", tho_xep::doc_ban_do),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/doi-ten/doc", tho_xep::doi_ten_doc),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/doi-ten/doi", tho_xep::doi_ten_doi),
+    // Bước 1 trên máy chủ — kiểm lựa chọn, xếp việc (tuyen_ghi/tho_buoc_1.rs; ngữ cảnh ở tuyen/buoc_1.rs)
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/buoc-1/kiem", tho_buoc_1::kiem),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/buoc-1", tho_buoc_1::xep_buoc_1),
+    // bảng kế hoạch đổi tên theo mã GCN tính lại theo ô sửa (không ghi gì — tuyen_ghi/doi_ten_ke_hoach.rs)
+    tuyen_ghi!(POST, "/api/v1/viec/{id}/doi-ten/ke-hoach", doi_ten_ke_hoach::ke_hoach),
     // Sổ bàn giao, xếp việc xuất báo cáo Bước 5 (tuyen_ghi/ban_giao.rs, bao_cao.rs); tải báo cáo / thông báo ở tep/bao_cao.rs
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::danh_dau_dia_ban),
     tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::bo_danh_dau_dia_ban, false),
@@ -392,6 +415,9 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
     }
     if BANG.get(i).is_some_and(|t| t.ten == nhap_tep::TEN) {
         return nhap_tep::xu_ly(&app, yeu_cau, ma.as_deref().unwrap_or_default()).await; // thân dạng luồng, không gom
+    }
+    if BANG.get(i).is_some_and(|t| t.ten == tep_excel::TEN) {
+        return tep_excel::xu_ly(&app, yeu_cau, so.first().copied()).await;
     }
     if BANG.get(i).is_some_and(|t| t.ten == don_tep::TEN) {
         return don_tep::xu_ly(&app, yeu_cau, so.first().copied(), ma.as_deref().unwrap_or_default()).await;

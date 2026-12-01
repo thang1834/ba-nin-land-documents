@@ -33,7 +33,7 @@ def _pdf(path, n, mau='white'):
 
 def _ocr_gia(b4, monkeypatch, van_ban):
     """read_pdf giả: dựng ảnh trang thật (render_pdf), chữ lấy từ van_ban[(tên file, trang)] (thiếu → trang trắng); không gọi LLM."""
-    def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None):
+    def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None, loai_anh=None):
         out = []
         for p, img, w, h in extract.render_pdf(pdf_path, image_dir):
             text = van_ban.get((pdf_path.name, p), '')

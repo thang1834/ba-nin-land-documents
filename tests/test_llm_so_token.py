@@ -92,8 +92,8 @@ def test_transcribe_cong_usage_vao_so_va_mot_dong_info(llm_gia, anh, caplog):
     llm_gia.tra('HỌ TÊN GIẢ NGUYỄN VĂN A')
     llm_gia.them = {'usage': USAGE, 'model': 'mo-hinh-that'}
     with llm_ocr.dem_goi() as so:
-        assert llm_ocr.transcribe(anh, prompt='CÂU LỆNH RIÊNG') == ('HỌ TÊN GIẢ NGUYỄN VĂN A', 'gia:gia')
-        assert llm_ocr.transcribe(anh)[0]
+        assert llm_ocr.transcribe(anh, prompt='CÂU LỆNH RIÊNG', loai_anh='gcn') == ('HỌ TÊN GIẢ NGUYỄN VĂN A', 'gia:gia')
+        assert llm_ocr.transcribe(anh, loai_anh='gcn')[0]
     _so_sanh(so, _nhan(2), 'mo-hinh-that')
     dong = [r.getMessage() for r in caplog.records if r.name == 'llm_ocr']
     assert len(dong) == 2 and all(r.levelno == logging.INFO for r in caplog.records if r.name == 'llm_ocr')
@@ -109,19 +109,19 @@ def test_nho_dem_prompt_tin_system(llm_gia, anh, monkeypatch):
     còn ảnh (9router gắn nhớ đệm vào khối system khi chuyển sang Claude); tắt → câu lệnh và ảnh chung một tin như cũ. model= đổi tên
     model trong yêu cầu (config.LLM_MODEL_NHO). Cùng dạng với bản Rust (llm_ocr `nho_dem_cau_lenh_thanh_tin_system`)."""
     llm_gia.tra('chữ')
-    assert llm_ocr.transcribe(anh, prompt='P')[0] == 'chữ'
+    assert llm_ocr.transcribe(anh, prompt='P', loai_anh='gcn')[0] == 'chữ'
     tin = llm_gia.lan[-1]['messages']
     assert [t['role'] for t in tin] == ['user'] and tin[0]['content'][0] == {'type': 'text', 'text': 'P'}
     monkeypatch.setattr(config, 'LLM_NHO_DEM_PROMPT', True)
-    assert llm_ocr.transcribe(anh, prompt='P', model='nho') == ('chữ', 'gia:nho')
+    assert llm_ocr.transcribe(anh, prompt='P', model='nho', loai_anh='gcn') == ('chữ', 'gia:nho')
     than = llm_gia.lan[-1]
     assert than['model'] == 'nho' and than['messages'][0] == {'role': 'system', 'content': 'P'}
     assert [t['role'] for t in than['messages']] == ['system', 'user'] and [c['type'] for c in than['messages'][1]['content']] == ['image_url']
-    assert llm_ocr.transcribe(anh)[0] and llm_gia.lan[-1]['messages'][0]['content'] == llm_ocr.PROMPT
+    assert llm_ocr.transcribe(anh, loai_anh='gcn')[0] and llm_gia.lan[-1]['messages'][0]['content'] == llm_ocr.PROMPT
     # model= chỉ cho nhà cung cấp 9router (kind openai): Gemini gọi thẳng không nhận tên combo → bỏ qua, không gửi gì
     gem = {'name': 'g', 'kind': 'gemini', 'base_url': 'http://127.0.0.1:9/v1', 'key_env': [KHOA_ENV], 'model': 'gm'}
     n = len(llm_gia.lan)
-    chu, ly_do = llm_ocr.transcribe(anh, providers=[gem], model='nho')
+    chu, ly_do = llm_ocr.transcribe(anh, providers=[gem], model='nho', loai_anh='gcn')
     assert chu is None and 'kind openai' in ly_do and len(llm_gia.lan) == n
 
 
@@ -139,7 +139,7 @@ def test_co_tat_than_yeu_cau_nhu_cu(anh, monkeypatch):
     b64 = llm_ocr._image_payload(anh)
     oa = {'name': 'o', 'kind': 'openai', 'base_url': 'http://127.0.0.1:9/v1', 'key_env': [KHOA_ENV], 'model': 'm'}
     gem = {**oa, 'name': 'g', 'kind': 'gemini'}
-    llm_ocr.transcribe(anh, providers=[oa, gem], prompt='P')
+    llm_ocr.transcribe(anh, providers=[oa, gem], prompt='P', loai_anh='gcn')
     cu_oa = {'model': 'm', 'temperature': 0, 'max_tokens': 4096, 'stream': False,
              'messages': [{'role': 'user', 'content': [
                  {'type': 'text', 'text': 'P'},
@@ -153,9 +153,9 @@ def test_cau_tra_loi_thieu_usage_ghi_khong_ro(llm_gia, anh, caplog):
     caplog.set_level(logging.INFO, logger='llm_ocr')
     llm_gia.tra('chữ')
     with llm_ocr.dem_goi() as so:
-        assert llm_ocr.transcribe(anh)[0] == 'chữ'                                                   # thiếu usage không làm hỏng lời gọi
+        assert llm_ocr.transcribe(anh, loai_anh='gcn')[0] == 'chữ'                                                   # thiếu usage không làm hỏng lời gọi
         llm_gia.them = {'usage': {'prompt_tokens': 'nhiều'}, 'model': 7}                             # usage / model kiểu lạ
-        assert llm_ocr.transcribe(anh)[0] == 'chữ'
+        assert llm_ocr.transcribe(anh, loai_anh='gcn')[0] == 'chữ'
     _so_sanh(so, _nhan(0, goi=2, khong_ro=2, anh=2), 'gia')                                       # không đoán: token 0, đánh dấu không rõ
     assert all('token không rõ' in r.getMessage() for r in caplog.records if r.name == 'llm_ocr')
     with llm_ocr.dem_goi() as so:
@@ -173,16 +173,16 @@ def test_loi_goi_va_phan_hoi_rong_van_dem(llm_gia, anh, caplog, monkeypatch):
     caplog.set_level(logging.INFO, logger='llm_ocr')
     llm_gia.tra_loi(429, 'quota exceeded THÂN-BÍ-MẬT')
     with llm_ocr.dem_goi() as so:
-        text, why = llm_ocr.transcribe(anh)
+        text, why = llm_ocr.transcribe(anh, loai_anh='gcn')
         assert text is None and llm_ocr.is_quota_error(why)
         llm_gia.tra_loi(401, 'sai khóa THÂN-BÍ-MẬT')
-        assert llm_ocr.transcribe(anh)[0] is None
+        assert llm_ocr.transcribe(anh, loai_anh='gcn')[0] is None
     _so_sanh(so, _nhan(0, goi=2, loi=2, anh=2), 'gia')
     dong = [r.getMessage() for r in caplog.records if r.name == 'llm_ocr']
     assert dong[0].endswith('hỏng — HTTP 429 het_han_muc, token không rõ') and dong[1].endswith('hỏng — HTTP 401 khong_duoc_phep, token không rõ')
     with monkeypatch.context() as mp, llm_ocr.dem_goi() as so:                                       # lỗi mạng: thử lại một lần với ảnh nhỏ
         mp.setattr(llm_ocr.requests, 'post', _mang_hong)
-        text, why = llm_ocr.transcribe(anh)
+        text, why = llm_ocr.transcribe(anh, loai_anh='gcn')
     assert text is None and llm_ocr.is_timeout_error(why)
     _so_sanh(so, _nhan(0, goi=2, loi=2, anh=2), 'gia')
     assert caplog.records[-1].getMessage().endswith('hỏng — mạng ConnectTimeout, token không rõ')
@@ -190,7 +190,7 @@ def test_loi_goi_va_phan_hoi_rong_van_dem(llm_gia, anh, caplog, monkeypatch):
     llm_gia.tra('')                                                                                  # trả lời rỗng nhưng có usage: token vẫn tính
     llm_gia.them = {'usage': USAGE}
     with llm_ocr.dem_goi() as so:
-        assert llm_ocr.transcribe(anh)[0] is None
+        assert llm_ocr.transcribe(anh, loai_anh='gcn')[0] is None
     _so_sanh(so, _nhan(1, loi=1), 'gia')
     assert 'hỏng — phan_hoi_rong, token vào 1000' in caplog.records[-1].getMessage()
 
@@ -386,7 +386,7 @@ def test_than_long_sau_hay_khong_lo_khong_lam_hong_loi_goi(llm_gia, anh, monkeyp
     lon = json.dumps({'choices': [{'message': {'content': 'chữ'}}], 'usage': USAGE, 'rac': 'x' * 3_000_000})
     monkeypatch.setattr(llm_ocr.requests, 'post', lambda *a, **k: _TraLoi(lon))
     with llm_ocr.dem_goi() as so:
-        assert llm_ocr.transcribe(anh)[0] == 'chữ'
+        assert llm_ocr.transcribe(anh, loai_anh='gcn')[0] == 'chữ'
     _so_sanh(so, _nhan(1), 'gia')
 
 
@@ -422,7 +422,7 @@ def test_ddk_moi_ho_so_loi_van_ghi_lan_chay_khi_da_goi_model(b4, dia_ban_ddk, mo
     d.mkdir(parents=True)
     _pdf_ddk(d / 'q.pdf', 1)
 
-    def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None):
+    def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None, loai_anh=None):
         if goi_model:
             llm_ocr.ghi_goi({'name': 'gia', 'model': 'gia'}, 0.2, {'usage': USAGE})
         return [b4.extract.PageRead(file=pdf_path.name, page=1, image='', engine='gia:gia', status='ok', text='x')]
