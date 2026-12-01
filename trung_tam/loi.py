@@ -26,6 +26,7 @@ CHUA_DANG_NHAP = 'chua_dang_nhap'       # 401 — không có / phiên hết hạ
 TOKEN_SAI = 'token_sai'                 # 401 — ID token Google không hợp lệ
 CHUA_DUOC_CAP = 'chua_duoc_cap'         # 403 — Gmail chưa được admin thêm, hoặc tài khoản bị khóa
 KHONG_DU_QUYEN = 'khong_du_quyen'       # 403 — không phải admin / không có quyền địa bàn
+KHAC_NGUON = 'khac_nguon'               # 403 — yêu cầu ghi đi bằng cookie phiên mà không gửi từ trang của máy chủ (chống CSRF)
 CAN_CAP_NHAT = 'can_cap_nhat'           # 426 — app cũ hơn bản tối thiểu
 CSDL_LOI = 'csdl_loi'                   # 503 — không tới được CSDL
 QUA_TAI = 'qua_tai'                     # 503 — quá nhiều yêu cầu cùng lúc (cổng của phiên CSDL — csdl.Cong, hoặc bể kết nối hết chỗ)

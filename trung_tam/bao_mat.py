@@ -21,7 +21,13 @@ ASGI bọc MỌI yêu cầu, gắn ở trung_tam/ung_dung.py:
    https://banin.id.vn, đường dẫn do GĐ9-1 chốt), trang đầu / tự đặt CSP chặt hơn và được giữ. HSTS đặt ở Caddy.
 5. Chuỗi phiên web mới (xac_thuc._xoay — đổi định kỳ): header X-BaNin-Phien-Moi (+ X-BaNin-Phien-Cu: đầu băm chuỗi bị đổi) trên trả lời
    của yêu cầu vừa đổi, kèm Cache-Control: no-store đè cái tuyến đặt — trình duyệt nhớ trả lời (ảnh `private, max-age`…) là nhớ cả chuỗi
-   mới, phát lại sau khi đăng nhập lại thì giao diện ghi đè phiên đang dùng bằng chuỗi đã chết."""
+   mới, phát lại sau khi đăng nhập lại thì giao diện ghi đè phiên đang dùng bằng chuỗi đã chết. Yêu cầu đi bằng cookie phiên (mục 6) thì
+   chuỗi mới về bằng Set-Cookie thay hai header đó — giao diện không bao giờ thấy chuỗi.
+6. Cookie phiên của bản web (BM-8 bước hai, 01/12/2026): bản web giữ phiên trong cookie TEN_COOKIE (HttpOnly, Secure, SameSite=Strict,
+   Path=/ — tiền tố __Host-: chỉ đúng tên miền đã đặt, tên miền con không ghi đè được), script của trang không đọc được chuỗi. Có cookie
+   cũng tính là "có đăng nhập" cho trần thân (mục 3). Đăng xuất (POST /api/v1/dang-xuat) gửi kèm cookie từ chính trang (cung_nguon) thì
+   trả lời luôn mang Set-Cookie xóa cookie — kể cả khi phiên đã hết (401): cookie chết không nằm lại trình duyệt. Chống CSRF (cung_nguon)
+   ở xac_thuc._nguoi cho yêu cầu ghi đi bằng cookie."""
 
 import json
 import logging
@@ -35,6 +41,7 @@ from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as HetChoBe
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.requests import cookie_parser
 
 from trung_tam import csdl
 from trung_tam import mo_hinh as M
@@ -77,11 +84,43 @@ PERMISSIONS_WEB = 'camera=(self), microphone=(), geolocation=()'
 # (thẻ img, script…); mọi thứ của bản web đều cùng nguồn gốc (app mở thẳng /lam-viec/; trang ở banin.id.vn chỉ gọi chính nó).
 COOP = 'same-origin-allow-popups'
 CORP = 'same-origin'
-# Chuỗi phiên web mới sau lần đổi định kỳ (xac_thuc._xoay): tuyến ghi (chuỗi mới, 16 ký tự đầu băm chuỗi bị đổi) vào danh sách
-# scope[KHOA_PHIEN_MOI] (lớp này đặt), lớp này gắn hai header — giao diện chỉ nhận chuỗi mới khi đầu băm khớp chuỗi nó vừa gửi.
+# Chuỗi phiên web mới sau lần đổi định kỳ (xac_thuc._xoay): tuyến ghi danh sách header (tên, giá trị) vào danh sách scope[KHOA_PHIEN_MOI]
+# (lớp này đặt), lớp này gắn vào trả lời — Set-Cookie khi yêu cầu đi bằng cookie; không thì hai header chuỗi mới + 16 ký tự đầu băm chuỗi
+# bị đổi (máy khách gửi header Authorization — bản web trước 01/12/2026 — chỉ nhận chuỗi mới khi đầu băm khớp chuỗi nó vừa gửi).
 KHOA_PHIEN_MOI = 'banin.phien_moi'
 HEADER_PHIEN_MOI = 'X-BaNin-Phien-Moi'
 HEADER_PHIEN_CU = 'X-BaNin-Phien-Cu'
+# Cookie phiên của bản web (mục 6 đầu tệp; cửa Rust xac_thuc.rs viết cùng tên, cùng cách đọc). SameSite=Strict: bản web không cần cookie ở
+# lần mở trang từ liên kết nơi khác (trang /lam-viec/ không cần đăng nhập, lời gọi API sau đó cùng tên miền nên có cookie) — Lax không
+# thêm được gì mà mở thêm yêu cầu GET từ trang lạ.
+TEN_COOKIE = '__Host-banin_phien'
+_THUOC_TINH_COOKIE = 'Path=/; Secure; HttpOnly; SameSite=Strict'
+COOKIE_XOA = f'{TEN_COOKIE}=; {_THUOC_TINH_COOKIE}; Max-Age=0'
+TUYEN_DANG_XUAT = ('POST', '/api/v1/dang-xuat')
+
+
+def cookie_phien(chuoi, giay=None):
+    """Giá trị Set-Cookie giữ chuỗi phiên. giay=None: cookie của phiên trình duyệt (đóng trình duyệt là mất — phiên điện thoại ghép mã)."""
+    return f'{TEN_COOKIE}={chuoi}; {_THUOC_TINH_COOKIE}' + (f'; Max-Age={giay}' if giay else '')
+
+
+def cookie_cua(headers):
+    """Cookie phiên trong header Cookie (None: không có) — như request.cookies của Starlette: header Cookie đầu tiên, tách theo ';',
+    tên trùng thì lấy lần cuối."""
+    return cookie_parser(headers.get('cookie', '')).get(TEN_COOKIE)
+
+
+def cung_nguon(headers):
+    """Yêu cầu do chính trang của máy chủ gửi (chống CSRF cho yêu cầu đi bằng cookie): có Sec-Fetch-Site (mọi trình duyệt từ 2023) thì
+    phải là `same-origin`; không có thì Origin phải trùng Host (`scheme://host[:cổng]`). Không có cả hai → không nhận."""
+    sfs = headers.get('sec-fetch-site')
+    if sfs is not None:
+        return sfs.strip().lower() == 'same-origin'
+    goc, host = headers.get('origin'), headers.get('host')
+    if not goc or not host:
+        return False
+    _, co, sau = goc.partition('://')
+    return bool(co) and sau.strip().lower() == host.strip().lower()
 
 
 def ip_that(scope, headers=None):
@@ -213,7 +252,9 @@ class LopBaoMat:
                 return await _tra_json(send, 429, {'loi': f'Thử quá nhiều lần — đợi {giay} giây rồi thử lại.', 'ma': 'qua_nhieu_lan'},
                                        [(b'retry-after', str(giay).encode())])
 
-        tran = TRAN_THAN if 'authorization' in headers else TRAN_KHONG_DANG_NHAP
+        co_cookie = cookie_cua(headers) is not None
+        tran = TRAN_THAN if 'authorization' in headers or co_cookie else TRAN_KHONG_DANG_NHAP
+        xoa_cookie = (scope['method'], duong) == TUYEN_DANG_XUAT and co_cookie and cung_nguon(headers)
         dai = headers.get('content-length')
         if dai is not None and dai.strip().isdigit() and int(dai) > tran:
             return await _tra_json(send, 413, _qua_lon(tran))
@@ -246,8 +287,9 @@ class LopBaoMat:
                 h.setdefault('Referrer-Policy', 'same-origin')
                 h.setdefault('Cross-Origin-Opener-Policy', COOP)
                 h.setdefault('Cross-Origin-Resource-Policy', CORP)
-                if phien_moi:
-                    h[HEADER_PHIEN_MOI], h[HEADER_PHIEN_CU] = phien_moi[-1]
+                if phien_moi or xoa_cookie:
+                    for ten, gt in (phien_moi[-1] if phien_moi else [('set-cookie', COOKIE_XOA)]):
+                        h.append(ten, gt)
                     h['Cache-Control'] = 'no-store'
                 if h.get('content-type', '').startswith('text/html') and 'content-security-policy' not in h:
                     h['Content-Security-Policy'] = CSP_WEB

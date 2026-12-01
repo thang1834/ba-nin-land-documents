@@ -12,7 +12,7 @@
 // đổi địa bàn → thôi sửa.
 import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
-import type { PhienTrungTam } from '../../api/trung-tam'
+import { dauPhien, type PhienTrungTam } from '../../api/trung-tam'
 import { khoaGhiNho, moGhiNho } from '../chung/nho-nguoi'
 
 export type MaMau = 'dat_o' | 'nn1' | 'nnN'
@@ -162,13 +162,13 @@ export function nhipHoiPhien(o: { an: boolean; tieuDiem: boolean; du: boolean; t
  *  chỉ đóng ở Đơn mới / Thôi sửa / lưu xong nên mỗi lần F5 hay đóng tab để lại một đơn mở. KHÔNG đóng khi: bản nháp đang giữ đơn (`giu` —
  *  đơn mới đã gõ / có ảnh: F5 mở lại nháp gắn lại đúng đơn kèm ảnh; máy chủ tự coi hết hạn sau 24 giờ không đổi, bằng hạn nháp), trang
  *  vào bộ nhớ đệm lùi / tới (`persisted` — quay lại vẫn dùng đơn đó; không quay lại thì hết hạn như trên), chưa có phiên đăng nhập.
- *  fetch keepalive (sendBeacon không gửi được header Authorization) bằng phiên đọc sẵn từ trước — lúc pagehide không chờ được gì.
+ *  fetch keepalive (sendBeacon không gửi được header Authorization của app) bằng phiên đọc sẵn từ trước — lúc pagehide không chờ được gì.
  *  → đã gửi lời đóng chưa. */
 export function dongDonKhiRoi(o: { id: string; persisted: boolean; giu: boolean; phien: PhienTrungTam | null },
   goi: typeof fetch = (...a) => fetch(...a)): boolean {
   const p = o.phien
   if (!o.id || o.persisted || o.giu || !p) return false
-  const h: Record<string, string> = { Authorization: `Bearer ${p.phien}`, 'Idempotency-Key': crypto.randomUUID() }
+  const h: Record<string, string> = { ...dauPhien(p), 'Idempotency-Key': crypto.randomUUID() }   // trình duyệt: cookie phiên tự đi kèm
   if (p.ban) h['X-BaNin-Ban'] = p.ban
   void goi(`${p.may_chu}/api/v1/don-mo/${encodeURIComponent(o.id)}/dong`, { method: 'POST', keepalive: true, headers: h }).catch(() => undefined)
   return true
