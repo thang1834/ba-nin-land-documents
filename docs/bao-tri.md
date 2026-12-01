@@ -440,6 +440,8 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Cửa máy chủ: thêm 5 tuyến bản Rust xếp việc máy thợ (đẩy dữ liệu, Chỉ tạo lại bảng rà soát, đọc bản đồ, đọc mã / đổi tên) (#905) |
 | 01/12/2026 | BM-8 bước hai: bản web giữ phiên trong cookie HttpOnly `__Host-banin_phien` (Secure, SameSite=Strict, Path=/), trang chỉ nhớ dấu đăng nhập; yêu cầu ghi đi bằng cookie phải `Sec-Fetch-Site: same-origin` / `Origin` trùng `Host` (không thì 403 khac_nguon); phiên header cũ dùng tới khi hết hạn, giao diện mới tự đổi sang cookie (POST /phien-web/cookie); cửa Rust đọc cookie, nhường Python khi phải đặt / xóa cookie |
 | 01/12/2026 | UX-5 bước 4: tách `ra_soat_ocr.vue` 1.277 → 992 dòng (ảnh, đang làm, lịch sử thành composable; hàng nút bảng, hộp xóa dòng thành component) — hành vi giữ nguyên (#940) |
+| 29/11/2026 | Cửa máy chủ: thêm 3 tuyến bản Rust của Bước 1 (ngữ cảnh trang Chạy bước Excel, kiểm lựa chọn, xếp việc) (#910) |
+| 29/11/2026 | Cửa máy chủ: thêm bản Rust cho tình trạng Bước 4 của đơn vị (GET …/ocr/tinh-trang — ô số và câu như trang Chạy bước OCR) (#914) |
 
 ---
 
