@@ -359,6 +359,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phien", nhap_don_phien::mo, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua", nhap_don_phieu::phieu, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/pdf", nhap_don_phieu::pdf, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/word", nhap_don_phieu::word, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/mo-da-luu", nhap_don_luu::mo_da_luu, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/dung-don", nhap_don_luu::dung_don, than tep),
     // Mở trên Google Sheets + Chia sẻ: Sổ theo dõi theo thôn, Báo cáo ngày, Danh sách phân loại (tuyen_ghi/google_sheet.rs)
