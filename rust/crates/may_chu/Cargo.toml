@@ -35,6 +35,7 @@ hyper.workspace = true
 hyper-util.workspace = true
 loi = { path = "../loi" }
 # tách trang CCCD khỏi PDF đơn in bằng Chromium (tuyen_ghi/pdf_in.rs); In cả ngày: ghép PDF đơn in hai mặt (tuyen_ghi/don_in.rs)
+# trang Rà soát (pdf_trang.rs): cỡ trang PDF như pdfium, luồng JPEG nhúng — máy chủ không có pdfium
 lopdf.workspace = true
 md-5.workspace = true
 regex.workspace = true

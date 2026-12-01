@@ -15,6 +15,7 @@ pub(crate) mod ho_so;
 pub(crate) mod kho;
 mod kieu;
 mod luong;
+mod ra_soat_anh;
 mod tho;
 pub(crate) mod tiep_nhan;
 mod web;
@@ -96,6 +97,7 @@ pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/api/v1/tai-zip-ho-so/{chu}", ho_so::tai_bang_ve, ghi),
     tuyen_tep!("/api/v1/tai-zip-chia/{chu}", chia::tai_bang_ve, ghi),
     tuyen_tep!("/api/v1/tiep-nhan/{id}/trang/{id}/anh", tiep_nhan::anh_trang, ghi),
+    tuyen_tep!("/api/v1/ra-soat-dong/{id}/anh", ra_soat_anh::anh, ghi),
     tuyen_tep!("/api/v1/viec/{id}/anh/{chu}", tho::anh_ke_hoach),
     tuyen_tep!("/api/v1/dia-ban/{id}/tep/tai", tho::tai_tep_dia_ban, ghi),
 ];
