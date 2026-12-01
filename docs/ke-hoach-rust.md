@@ -57,7 +57,7 @@ Mỗi phần đi qua năm bước (cách của rust-anything):
 Quy tắc giữ an toàn:
 
 - Mỗi tuyến và mỗi bước có **công tắc về Python**, đổi không cần đưa bản mới.
-- Trong lúc chuyển, **Alembic là nơi duy nhất đổi cấu trúc CSDL**. Chỉ thêm, không xóa hay đổi tên cột. Xong GĐ6 mới chuyển sang migration của sqlx.
+- Trong lúc chuyển, **Alembic là nơi duy nhất đổi cấu trúc CSDL** trên máy chủ thật. Chỉ thêm, không xóa hay đổi tên cột. Xong GĐ6 mới chuyển sang migration của sqlx. Phần nền đã có (29/11/2026, `rust/crates/csdl`): migration gốc sqlx = Alembic head, lệnh `banin-csdl`, test so lược đồ hai bên; từ đó mỗi revision Alembic mới viết kèm một migration sqlx cùng lược đồ trong cùng PR. Các bước chuyển (song song → đánh dấu `_sqlx_migrations` trên CSDL thật → `cap_nhat.sh` gọi `banin-csdl len` → gỡ Alembic) ở [rust/README.md](../rust/README.md) mục *CSDL: migration sqlx* — người dùng đã chốt 29/11/2026 tối: song song từ khi gộp #924, đánh dấu + đổi nơi chạy sau 1–2 tuần không lệch, gỡ Alembic cùng đợt gỡ Python.
 - Phần đang chuyển thì **đóng băng**: sửa nghiệp vụ chờ xong hoặc sửa cả hai bản. Từ 15/11 tới nay `trung_tam` có 223 commit và `scripts` có 49, nên không đóng băng thì bản chuẩn đổi liên tục.
 - Phần đã chuyển: tính năng mới chỉ viết bằng Rust.
 - Bộ ca chỉ dùng **dữ liệu giả**. Ca lấy từ hồ sơ thật chứa CCCD thì để ngoài git và chỉ trên máy quản trị.
