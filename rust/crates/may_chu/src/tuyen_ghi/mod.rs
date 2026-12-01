@@ -53,6 +53,7 @@ mod so_theo_doi;
 mod tep_excel;
 mod than;
 mod tho;
+mod tho_anh;
 mod tho_buoc_1;
 mod tho_cay;
 mod tho_ocr;
@@ -123,6 +124,9 @@ pub struct TuyenGhi {
     pub form: bool,
     /// Trả lời thành công là tệp (thân dựng bằng [`tra_tep`]: header riêng rồi byte), không phải JSON.
     pub tep: bool,
+    /// Tuyến CHỈ có bản Rust (bản Python không có): luôn chạy ở cửa bất kể file công tắc; chỗ một tuyến thường nhường Python thì trả 503
+    /// `chua_xu_ly_duoc` (máy thợ gửi lại cùng Idempotency-Key) — không bao giờ chuyển sang Python (Python trả 404).
+    pub chi_rust: bool,
     pub lam: for<'a> fn(&'a mut Ghi<'a>) -> KetQua<'a>,
 }
 
@@ -131,33 +135,37 @@ macro_rules! tuyen_ghi {
         tuyen_ghi!($pt, $duong, $lam, true)
     };
     ($pt:ident, $duong:literal, $lam:path, $than:literal) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, false, false)
+        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, false, false, false)
     };
     // trả lời là tệp (tra_tep), không tham số thân
     ($pt:ident, $duong:literal, $lam:path, tep) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, false, TRAN_THAN, false, false, true)
+        tuyen_ghi!(@ $pt, $duong, $lam, false, TRAN_THAN, false, false, true, false)
     };
     // thân JSON, trả lời có header riêng (tra_tep)
     ($pt:ident, $duong:literal, $lam:path, than tep) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, true, TRAN_THAN, false, false, true)
+        tuyen_ghi!(@ $pt, $duong, $lam, true, TRAN_THAN, false, false, true, false)
     };
     // tuyến trong TUYEN_CUA_THO của bản Python: thiết bị máy thợ gọi được
     ($pt:ident, $duong:literal, $lam:path, $than:literal, tho) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, true, false)
+        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, true, false, false)
     };
     // tuyến của máy thợ, thân JSON, trần riêng
     ($pt:ident, $duong:literal, $lam:path, than $tran:expr, tho) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, true, $tran, false, true, false)
+        tuyen_ghi!(@ $pt, $duong, $lam, true, $tran, false, true, false, false)
+    };
+    // tuyến của máy thợ CHỈ có bản Rust (không có bản Python), thân JSON, trần riêng
+    ($pt:ident, $duong:literal, $lam:path, than $tran:expr, tho, chi_rust) => {
+        tuyen_ghi!(@ $pt, $duong, $lam, true, $tran, false, true, false, true)
     };
     // thân JSON, trần riêng
     ($pt:ident, $duong:literal, $lam:path, than $tran:expr) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, true, $tran, false, false, false)
+        tuyen_ghi!(@ $pt, $duong, $lam, true, $tran, false, false, false, false)
     };
     // tuyến nhận tệp (multipart): thân không phải JSON, trần riêng
     ($pt:ident, $duong:literal, $lam:path, form $tran:expr) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true, false, false)
+        tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true, false, false, false)
     };
-    (@ $pt:ident, $duong:literal, $lam:path, $than:literal, $tran:expr, $form:literal, $tho:literal, $tep:literal) => {
+    (@ $pt:ident, $duong:literal, $lam:path, $than:literal, $tran:expr, $form:literal, $tho:literal, $tep:literal, $chi:literal) => {
         TuyenGhi {
             phuong_thuc: Method::$pt,
             duong: $duong,
@@ -167,6 +175,7 @@ macro_rules! tuyen_ghi {
             tran_than: $tran,
             form: $form,
             tep: $tep,
+            chi_rust: $chi,
             lam: |g| Box::pin($lam(g)),
         }
     };
@@ -274,6 +283,8 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/nhat-ky", tho::nhat_ky, true, tho),
     // máy thợ báo xong việc OCR: phiên, bảng rà soát (gộp ba chiều theo ô), thư mục nguồn (tuyen_ghi/tho_ocr_xong.rs)
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/ocr-xong", tho_ocr_xong::ocr_xong, than TRAN_DAY_LEN, tho),
+    // máy thợ báo xong việc ảnh một trang Tiếp nhận — CHỈ bản Rust, bản Python không có (tuyen_ghi/tho_anh.rs; GĐ A đẩy ảnh sang máy thợ)
+    tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/anh-xong", tho_anh::anh_xong, than TRAN_THAN, tho, chi_rust),
     // máy thợ đọc bản đồ báo xong: file kết quả vào cây tệp, tờ vào bảng bản đồ (tuyen_ghi/tho_tep_xong.rs; việc Bước 1 nhường Python)
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/tep-xong", tho_tep_xong::tep_xong, than TRAN_DAY_LEN, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
@@ -422,7 +433,8 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
         return chuyen_tiep::chuyen(&app, yeu_cau).await;
     };
     let ma = ma.map(str::to_string);
-    if app.cong_tac.che_do(tuyen::BANG.len() + i) != crate::cong_tac::CheDo::Rust {
+    let chi_rust = BANG.get(i).is_some_and(|t| t.chi_rust);
+    if !chi_rust && app.cong_tac.che_do(tuyen::BANG.len() + i) != crate::cong_tac::CheDo::Rust {
         return chuyen_tiep::chuyen(&app, yeu_cau).await;
     }
     if let Some(t) = BANG.get(i).filter(|t| dang_nhap_vao::la_tuyen(t.ten)) {
@@ -448,6 +460,7 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
     };
     let than = match doc_than(than, &dau, tran).await {
         Ok(b) => b,
+        Err(DocThan::Nhuong(_)) if chi_rust => return chua_xu_ly_duoc(&app, &dau),
         Err(DocThan::Nhuong(con)) => return chuyen_tiep::chuyen(&app, Request::from_parts(dau, con)).await,
         Err(DocThan::Ngat) => {
             return tra_loi::loi(&app, &dau.headers, StatusCode::BAD_REQUEST, "du_lieu_sai", "Yêu cầu không hợp lệ.");
@@ -455,8 +468,21 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
     };
     match chay(&app, i, so, ma.as_deref(), &dau, &than).await {
         Some(tl) => tl,
+        None if chi_rust => chua_xu_ly_duoc(&app, &dau),
         None => chuyen_tiep::chuyen(&app, Request::from_parts(dau, Body::from(than))).await,
     }
+}
+
+/// Tuyến chỉ-Rust gặp chỗ tuyến thường nhường Python (thân quá trần / JSON lạ trước xác thực, CSDL quá giờ, dạng dữ liệu bản Rust không
+/// chắc): không có bản Python để chuyển — 503, giao dịch đã bỏ, gửi lại sau.
+fn chua_xu_ly_duoc(app: &UngDung, dau: &Parts) -> Response<Body> {
+    tra_loi::loi(
+        app,
+        &dau.headers,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "chua_xu_ly_duoc",
+        "Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.",
+    )
 }
 
 enum DocThan {
