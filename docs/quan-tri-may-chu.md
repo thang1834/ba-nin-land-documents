@@ -445,13 +445,14 @@ Từ KT-5 (28/11/2026, [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md)) — để
 | Dò thẻ trang GT vừa nhận (gửi trang, tripod) | nền trong `banin-api` | việc `do_gt` (mỗi trang một việc), `banin-tho` làn ngắn |
 | Báo máy tính tripod đã có ảnh | giao dịch riêng sau khi trả lời | ngay trong giao dịch nhận ảnh (cùng commit với trang mới) |
 | Đưa file Báo cáo ngày lên Google Sheet sau nút / file đẩy lên (máy chủ nối Drive) | nền trong `banin-api` | việc `sheet_bcn` (mỗi địa bàn một việc mở; file đổi trong lúc đưa thì tự xếp thêm lượt), `banin-tho` làn ngắn |
+| Xóa khỏi đĩa ảnh trang mà **Dọn ảnh cũ** vừa bỏ | nền trong `banin-api` (chết giữa chừng thì còn tệp thừa) | việc `xoa_anh` (một việc mỗi lần dọn; tệp đã có lại dòng `tep` — ảnh cùng nội dung gửi lại sau lúc dọn — thì giữ), `banin-tho` làn ngắn |
 
 ```text
 # bật — sau khi bản có KT-5 phần 2 đã lên (banin-tho cũ / bộ Rust cũ với BANIN_VIEC_RUST=1 không biết hai loại việc mới: việc nằm chờ)
 echo 'TRUNG_TAM_NEN_HANG_VIEC=1' | sudo tee -a /etc/banin/trung_tam.env
 sudo systemctl restart banin-api                       # banin-tho không phải khởi động lại
 # kiểm: chụp một trang GT, rồi
-journalctl -u banin-tho -S '-5min' | grep -E 'do_gt|sheet_bcn'     # "nhận việc … loại do_gt" rồi "việc …: xong"
+journalctl -u banin-tho -S '-5min' | grep -E 'do_gt|sheet_bcn|xoa_anh'     # "nhận việc … loại do_gt" rồi "việc …: xong"
 # lùi: xóa dòng đó trong trung_tam.env rồi
 sudo systemctl restart banin-api                       # việc đã xếp vẫn được banin-tho làm cho xong
 ```
