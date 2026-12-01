@@ -71,7 +71,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 
 ### 3.2 Một phần — phần còn lại
 
-- [x] **KT-5** — việc nền ra khỏi tiến trình API (#864; lịch 23:00 cả lượt Rust #909; dò thẻ GT, báo tripod, đồng bộ Sheet Báo cáo ngày qua hàng việc khi `TRUNG_TAM_NEN_HANG_VIEC=1` — #921, mặc định tắt).
+- [x] **KT-5** — việc nền ra khỏi tiến trình API (#864; lịch 23:00 cả lượt Rust #909; dò thẻ GT, báo tripod, đồng bộ Sheet Báo cáo ngày qua hàng việc khi `TRUNG_TAM_NEN_HANG_VIEC=1` — #921, xóa ảnh Dọn ảnh cũ — #931; mặc định tắt). Còn việc vận hành trên máy chủ thật: bật ba timer lịch nền (`banin-bao-cao-ngay`, `banin-so-theo-doi-sheet`, `banin-phan-loai-sheet`) và `TRUNG_TAM_NEN_HANG_VIEC=1` — [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 8.
 - [~] **PC-1** — quan sát tối thiểu (#819 #911; `kiem-tra` đọc số đo + bảng 10 tuyến chậm nhất mỗi tuần — #935, mặc định tắt): mã yêu cầu, yêu cầu / truy vấn chậm, việc tồn, tuyến số đo, top truy vấn `pg_stat_statements`, *Chép lỗi* kèm mã yêu cầu, báo 5xx / 503 quá ngưỡng; còn việc vận hành: bật `pg_stat_statements` trên máy chủ thật (khởi động lại PostgreSQL — người dùng chốt làm lúc đưa lên), đặt `TRUNG_TAM_SO_DO_TEP=/var/lib/banin/so_do.json` ([quan-tri-may-chu.md](quan-tri-may-chu.md) mục 4).
 - [~] **PC-8** — đo chi phí LLM (#796 #850 #855); bước hai có mã sau ba cờ tắt sẵn (nhớ đệm câu lệnh, model nhỏ cho hỏi hướng / trang GT, dải cắt viết tay — 29/11/2026, số ước tính trên dữ liệu giả ở cac-buoc.md mục 5); còn lượt đo trên hồ sơ thật (người dùng cho phép, ≤ 200 trang / lượt) rồi mới bật.
 - [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI, đo lại bảng lớn (#836 #868; số đo ở nang-nuxt-ui-4-13.md mục 7); ô chọn hồ sơ của Rà soát OCR đã bật `virtualize` (#915).
