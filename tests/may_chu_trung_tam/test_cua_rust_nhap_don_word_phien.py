@@ -28,7 +28,8 @@ from .test_cua_rust_ghi_nhap_don import NGAY, S, TAO_LUC, _gieo_nd, may_nd  # no
 from .test_cua_rust_nhap_don_giay import DAT_O, NNN, _so_word
 
 TUYEN = {('GET', '/api/v1/dia-ban/{id}/nhap-don/da-luu/{id}/word'), ('GET', '/api/v1/dia-ban/{id}/nhap-don/phien'),
-         ('POST', '/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua'), ('POST', '/api/v1/dia-ban/{id}/nhap-don/phien')}
+         ('POST', '/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua'), ('POST', '/api/v1/dia-ban/{id}/nhap-don/phien'),
+         ('POST', '/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/word')}
 
 
 def _anh_byte(dang, co, mau):
@@ -258,7 +259,15 @@ CA_PK = [
     ('pk_khong_db', 'admin', '/api/v1/dia-ban/999999/nhap-don/phieu-ke-thua', {}, 404, 'rust'),
     ('pk_so_trang_0', 'nv', PK, {'so_trang': 0}, 422, 'python'),
     ('pk_so_trang_chu', 'nv', PK, {'so_trang': '2'}, 200, 'python'),
-    ('pk_word', 'nv', PK + '/word', {'so_trang': 1}, 200, 'python'),
+    ('pk_word', 'nv', PK + '/word', {'so_trang': 1}, 200, 'rust'),
+    ('pk_word_ten', 'xem', PK + '/word', {'ho_ten': ' Nguyễn  Văn A ', 'so_trang': 3}, 200, 'rust'),
+    ('pk_word_trong', 'nv', PK + '/word', {}, 200, 'rust'),
+    ('pk_word_so_trang_0', 'nv', PK + '/word', {'so_trang': 0}, 422, 'python'),
+    ('pk_word_ky_tu', 'nv', PK + '/word', {'ho_ten': 'Lê & Bà <Ba> "Út" 😀' + chr(9) + 'An' + chr(10) + 'B', 'so_trang': 2}, 200, 'rust'),
+    # ký tự điều khiển: python-docx từ chối khi ghi XML → 500; bản Rust nhường để bản Python báo đúng lỗi của nó
+    ('pk_word_dieu_khien', 'nv', PK + '/word', {'ho_ten': 'Nguyễn' + chr(1) + 'Văn' + chr(127)}, 500, 'python'),
+    ('pk_word_10_trang_ten_dai', 'admin', PK + '/word', {'ho_ten': 'Ă' * 200, 'so_trang': 10}, 200, 'rust'),
+    ('pk_word_so_trang_chu', 'nv', PK + '/word', {'so_trang': '2'}, 200, 'python'),      # pydantic đổi "2" → 2; cửa nhường
 ]
 
 
@@ -270,6 +279,9 @@ def test_phieu_nhu_python(may_nd, ten, ai, duong, than, ma, ben):  # noqa: F811
         ra.append(kh.post(duong.format(**c), headers=c['h'][ai], json=than))
     a, b = ra
     assert (b.status_code, b.headers.get('x-banin-cua', 'python')) == (ma, ben), (a.status_code, b.status_code, b.text[:300])
+    if a.status_code == 500:                 # thân lỗi 500 mang mã lỗi riêng mỗi lần
+        assert b.status_code == 500
+        return
     if a.headers.get('content-type', '').startswith('application/vnd.openxmlformats'):
         assert not (kq := _so_word(a, b)), kq
     else:
