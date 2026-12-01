@@ -57,7 +57,7 @@ Mỗi phần đi qua năm bước (cách của rust-anything):
 Quy tắc giữ an toàn:
 
 - Mỗi tuyến và mỗi bước có **công tắc về Python**, đổi không cần đưa bản mới.
-- Trong lúc chuyển, **Alembic là nơi duy nhất đổi cấu trúc CSDL**. Chỉ thêm, không xóa hay đổi tên cột. Xong GĐ6 mới chuyển sang migration của sqlx.
+- Trong lúc chuyển, **Alembic là nơi duy nhất đổi cấu trúc CSDL** trên máy chủ thật. Chỉ thêm, không xóa hay đổi tên cột. Xong GĐ6 mới chuyển sang migration của sqlx. Phần nền đã có (29/11/2026, `rust/crates/csdl`): migration gốc sqlx = Alembic head, lệnh `banin-csdl`, test so lược đồ hai bên; từ đó mỗi revision Alembic mới viết kèm một migration sqlx cùng lược đồ trong cùng PR. Các bước chuyển (song song → đánh dấu `_sqlx_migrations` trên CSDL thật → `cap_nhat.sh` gọi `banin-csdl len` → gỡ Alembic) ở [rust/README.md](../rust/README.md) mục *CSDL: migration sqlx* — người dùng đã chốt 29/11/2026 tối: song song từ khi gộp #924, đánh dấu + đổi nơi chạy sau 1–2 tuần không lệch, gỡ Alembic cùng đợt gỡ Python.
 - Phần đang chuyển thì **đóng băng**: sửa nghiệp vụ chờ xong hoặc sửa cả hai bản. Từ 15/11 tới nay `trung_tam` có 223 commit và `scripts` có 49, nên không đóng băng thì bản chuẩn đổi liên tục.
 - Phần đã chuyển: tính năng mới chỉ viết bằng Rust.
 - Bộ ca chỉ dùng **dữ liệu giả**. Ca lấy từ hồ sơ thật chứa CCCD thì để ngoài git và chỉ trên máy quản trị.
@@ -131,6 +131,20 @@ Phải tách trước: trạng thái đang giữ trong một tiến trình (ai �
 RapidOCR, dò góc, làm rõ, QR thẻ, gọi LLM, chạy nhiều tiến trình, chia GPU.
 
 **Qua cổng khi:** trên bộ chuẩn, tỷ lệ đúng từng trường **không thấp hơn** bản Python và thời gian mỗi trang không chậm hơn. Ở đây không đòi trùng từng byte vì phép tính ảnh có sai số.
+
+#### Tuyến ảnh của máy chủ còn ở Python — cách so (đề xuất 29/11/2026)
+
+Các tuyến dưới chưa chuyển vì test so hai bản đòi trả lời + mọi bảng + kho tệp **trùng từng byte**, mà Pillow / OpenCV / pypdfium2 / RapidOCR không ra trùng byte với thư viện Rust. Chia theo việc tuyến làm với ảnh:
+
+| Tuyến | Bản Python làm gì với ảnh | Trùng byte? | Cách so đề xuất | Rủi ro |
+|---|---|---|---|---|
+| `POST /tripod/lenh/{id}/anh`, lệnh của **đơn đang mở** | Ghi nguyên byte vào kho (như `POST /don-mo/{id}/anh`); rộng / cao ảnh gốc từ header (`Image.open().size`) | **Có** — phần ghi chỉ chuyển byte | Rộng / cao: **so siêu dữ liệu** — bản Rust đọc header JPEG (SOFn) / PNG (IHDR) trong một tập con chắc chắn Pillow đọc ra cùng số (8 bit, 1 / 3 / 4 thành phần, đoạn quen, CRC đúng, dưới trần điểm ảnh của Pillow); ngoài tập con đó (ảnh hỏng Pillow trả 0 × 0, MPF nhiều ảnh, đoạn lạ) thì nhường Python. Trả lời, bảng, kho tệp vẫn so từng byte. Bộ đọc header gắn với **Pillow 13.0.0** — nâng Pillow thì đối chiếu lại | Thấp. **Làm thử** (`tuyen_ghi/tripod_anh.rs`, #926). Khi chạy so trên máy chủ nên đo tỷ lệ nhường của ảnh điện thoại thật (Ultra HDR / MPF, byte đệm 0xFF) |
+| `POST /tripod/lenh/{id}/anh`, lệnh của **hồ sơ** và `POST /tiep-nhan/{id}/trang` | `chuan_hoa_anh` (xoay EXIF, thu cạnh, JPEG q90 optimize) + `cham_anh` (mờ / tối) + dò góc GCN (OpenCV) | Không — JPEG mã hóa lại khác encoder là khác byte, sha256 khác kéo theo id tệp / tên trong kho khác | **Giải mã rồi so điểm ảnh có ngưỡng**: rộng / cao trùng hẳn; sai khác trung bình mỗi kênh ≤ 2 mức và PSNR ≥ 40 dB; nhãn cảnh báo trùng trên bộ ảnh chuẩn (ảnh sát ngưỡng loại ra, kê riêng); góc dò lệch ≤ 0,5 % cạnh. Ảnh bảng so mọi cột trừ sha256 / cỡ tệp / đường kho — các cột đó so qua ảnh giải mã | Trung bình: ảnh sát ngưỡng mờ / tối có thể lật nhãn; hai bản xen kẽ cho cùng ảnh ra hai tệp khác nhau (gửi lại cùng `op` vẫn không thêm trang) |
+| `POST /tiep-nhan/{id}/trang/{id}/doc-vung` | RapidOCR vùng mã | Không (số thực) | So **văn bản đọc ra** trên bộ chuẩn (thử nghiệm (c): 998 / 998 dòng) | Cao: `crates/ocr` cần glibc, máy chủ chạy bộ musl — cần nhị phân gnu riêng hoặc đưa sang hàng việc của máy làm việc |
+| `POST /dia-ban/{id}/tiep-nhan/chuyen` | Ghép PDF từ ảnh đã nắn / xoay | Không — PDF khác byte (xref, nén, siêu dữ liệu) | **So PDF theo cấu trúc**: số trang, cỡ từng trang, ảnh nhúng từng trang (luồng JPEG nhúng nguyên thì so sha256 luồng, không thì giải mã + ngưỡng như trên); CSDL so mọi cột trừ sha256 / cỡ PDF | Trung bình: Bước 4 đọc lại PDF — cần thêm một lượt OCR so kết quả |
+| `GET /ra-soat-dong/{id}/anh`, `…/trang-anh` | pypdfium2 dựng JPEG trang (cạnh `SIDE`, xoay theo JSON hồ sơ); `trang-anh` trả rộng / cao ảnh dựng + văn bản + vị trí ô | Ảnh: không. `trang-anh` (JSON): **có** nếu bản Rust tính đúng cỡ ảnh dựng mà không cần dựng | `trang-anh`: so từng byte (rộng / cao tính từ cỡ trang PDF + phép làm tròn của pdfium); `anh`: giải mã + ngưỡng | `anh`: thấp (chỉ để xem); `trang-anh` cần đọc cỡ trang PDF đúng như pdfium |
+
+Thứ tự đề xuất: tripod / đơn đang mở (PR này) → `trang-anh` → `anh` của rà soát → nhận trang Tiếp nhận + lệnh tripod của hồ sơ (cần bộ ảnh chuẩn có nhãn) → `chuyen` → `doc-vung` (sau khi chốt cách chạy OCR trên máy chủ). Cách so có ngưỡng chỉ dùng trong test so và khi chạy kèm (`so`), không đổi chế độ mặc định: tuyến ghi vẫn Python tới khi người dùng bật.
 
 ### GĐ6 — Máy thợ, gói cài, gỡ Python (2–3 tuần)
 

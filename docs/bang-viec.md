@@ -7,22 +7,24 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **227 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **232 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
 
 ## 1. Cần người dùng
 
 ### 1.1 Cần chốt
 
-- [ ] **BM-13** — hạn lưu hồ sơ (ảnh, PDF, dòng rà soát) và lệnh xóa theo hồ sơ.
 - [ ] **VH-6** — trả lại lượt kiểm nhanh tự chạy mỗi PR trên máy riêng (sau BM-3).
-- [ ] **Caddyfile** — sinh lại với HSTS `includeSubDomains` (#833) khi đưa lên; ảnh hưởng mọi tên miền con của banin.id.vn.
-- [ ] **GĐ7** (lõi chung cho app quét) và phần *Dọn cấu trúc sau GĐ6* của [ke-hoach-rust.md](ke-hoach-rust.md) — làm hay không.
 
 Đã chốt 29/11/2026 (chuyển xuống mục 3.1):
 
 - **KT-1** — người dùng: "khi những phần nào đã kiểm chứng, so sánh chạy ổn rồi thì chuyển từng phần sang chạy bằng rust luôn" — không chờ một ngày chung; từng tuyến đủ điều kiện thì chuyển.
 - **PC-2** — "Đặt khoá mã hoá bản sao lưu CSDL trước khi tải lên drive": khóa đặt ở máy chủ trước (gợi ý của kế hoạch, mục 11).
 - **BM-3** — "cách ly máy chạy CI khỏi dữ liệu thật": tài khoản Windows riêng cho máy chạy trên máy chính (gợi ý của kế hoạch). Tạo tài khoản cần quyền quản trị Windows — người dùng chạy script.
+- **Caddyfile HSTS** (29/11/2026 tối) — áp dụng ở lượt đưa lên tối 29/11, giữ `max-age=31536000; includeSubDomains` (#833): sinh lại Caddyfile bằng `cai_dat.sh --cai-dat`; trước đó kiểm banin.id.vn không có tên miền con nào chạy HTTP thuần.
+- **`pg_stat_statements`** (29/11/2026 tối) — bật ở lượt đưa lên tối 29/11 (`shared_preload_libraries`, khởi động lại PostgreSQL vài giây, rồi `CREATE EXTENSION`); phần còn của PC-1 (mục 3.1) không đổi.
+- **GĐ7** (29/11/2026 tối) — hoãn tới sau GĐ6 (gỡ Python); phần *Dọn cấu trúc sau GĐ6* vẫn làm sau khi gỡ Python như [ke-hoach-rust.md](ke-hoach-rust.md).
+- **Alembic → sqlx** (29/11/2026 tối) — duyệt cả 4 bước của `rust/README.md` mục *CSDL: migration sqlx* (#924): song song ngay khi gộp #924; sau 1–2 tuần không lệch thì `banin-csdl danh-dau` (#928) + `cap_nhat.sh` / `cai_dat.sh` gọi `banin-csdl len`, ngừng revision Alembic; gỡ Alembic cùng đợt gỡ Python.
+- **BM-13** — "ok, nhưng trên drive thì giữ alll nhé": ảnh Tiếp nhận đã chuyển / hủy 30 ngày, bản cũ `_cu_*` / `_xoa` / `_thu_hoi` 90 ngày (ntfy), `tn_lich_su` 90 ngày, `nhat_ky` 24 tháng; hồ sơ chính giữ suốt dự án, xóa ảnh 12 tháng sau bàn giao bằng lệnh quản trị viên; lệnh xóa theo hồ sơ (ẩn danh); Drive giữ tất cả; mọi phần tự xóa có chạy thử, mặc định tắt.
 
 ### 1.2 Làm tay / thử trên máy thật
 
@@ -39,16 +41,16 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 Đã xong tới 29/11/2026: mọi PR của bàn giao 25/11/2026 (#741 #742 #743 #745 #747 #748 #749 #750 #751 #753 #754 #756); SQL ghép tên bảng của `van_hanh`; `banin buoc-4` OCR; `banin doi-ten-gcn` (#847); `xuat-ban-do` bằng Rust (bật bằng biến); máy thợ tự cập nhật nhị phân Rust + tuyến tải bản cho khóa thợ; gói cài một tệp `banin-cai`; tuyến Google Sheet / chia sẻ, đồng bộ Sheet nền, sao lưu Drive bằng Rust; cửa bật `so *` trên máy chủ thật.
 
 - [x] `PUT dia-ban/{id}/da-lam` (ô Tổng hợp thửa đã xử lý — file phải qua LibreOffice thì Python).
-- [ ] Nhập đơn còn lại: `GET don/in`, nhóm `nhap-don` (phiên, ảnh, pdf, dựng đơn, lưu hồ sơ, mở đơn đã lưu, Word, phiếu kê thửa).
+- [ ] Nhập đơn còn lại: `GET don/in`, nhóm `nhap-don` (ảnh, pdf, dựng đơn, lưu hồ sơ, mở đơn đã lưu, Word / PDF / đọc phiếu kê thửa — sinh PDF / xử lý ảnh không trùng byte, ở lại Python). Xong: Word đơn đã lưu, phiên đơn (hỏi / mở khi không còn ảnh phải xử lý), HTML phiếu kê thửa.
 - [x] Hai tuyến `nhap` còn lại: `PUT nhap/dia-ban`, `PUT nhap/dia-ban/{id}/don`.
 - [ ] 17 tuyến máy thợ còn ở `trung_tam/routers/tho.py` (Bước 0 / 1, ngữ cảnh, OCR và tình trạng, đọc bản đồ, đổi tên, ZIP hồ sơ quét, tệp Excel, gói việc, báo xong); đã chuyển 29/11/2026: `PUT …/ho-so-quet`, `PUT …/ban-do/dgn`, `GET …/tep/tai`, `GET /viec/{id}/anh/{sha256}`.
 - [x] Đăng nhập Google và mã ghép bằng Rust (29/11/2026, `tuyen_ghi/dang_nhap_vao.rs`; giới hạn tần suất chung bảng `gioi_han_dang_nhap` với Python — #856).
 - [x] Lịch 23:00 đầy đủ: `banin-may-chu lich-nen bao-cao-ngay` cả lượt (timer `banin-bao-cao-ngay`, khóa lượt chung với Python, Google Sheet, địa bàn nhường gọi Python) — mặc định tắt, bật `banin-van-hanh rust bat lich` (#909); #783 là phần cập nhật từng địa bàn.
-- [ ] Ảnh: gửi trang và đọc vùng của Tiếp nhận, chuyển Tiếp nhận, ảnh tripod, ảnh dòng rà soát — vướng: Pillow / OpenCV / RapidOCR và ghép PDF không trùng từng byte với bản Rust, cần chốt cách so trước khi làm.
-- [~] Máy thợ: đã bỏ `trung_tam/tho_phu.py` (#901 — đọc bảng rà soát / hồ sơ gửi, tóm tắt nhật ký, kiểm 9router https bằng Rust). Còn: `banin-tho cai-tu-chay` thay tác vụ Task Scheduler trên máy thợ thật; thử tự cập nhật nhị phân trên máy thợ thật.
-- [ ] Alembic → sqlx migrate; `cap_nhat.sh` / `cai_dat.sh` bỏ venv / pip (làm cuối, khi mọi tuyến và việc nền đã có Rust).
+- [ ] Ảnh: gửi trang và đọc vùng của Tiếp nhận, chuyển Tiếp nhận, ảnh tripod của hồ sơ, ảnh dòng rà soát — cách so đã đề xuất ở `docs/ke-hoach-rust.md` GĐ5 mục *Tuyến ảnh* (29/11/2026; ảnh tripod của đơn đang mở đã chuyển, `tripod_anh.rs`) — vướng: Pillow / OpenCV / RapidOCR và ghép PDF không trùng từng byte với bản Rust, cần chốt cách so trước khi làm.
+- [~] Máy thợ: đã bỏ `trung_tam/tho_phu.py` (#901 — đọc bảng rà soát / hồ sơ gửi, tóm tắt nhật ký, kiểm 9router https bằng Rust). Còn (việc làm tay, mã đã có — `banin-tho cai-tu-chay` ở `rust/crates/tho/src/nen.rs`, gói `banin-cai`): chạy `cai-tu-chay` thay tác vụ Task Scheduler trên máy thợ thật; thử tự cập nhật nhị phân trên máy thợ thật.
+- [~] Alembic → sqlx migrate: phần nền xong (#924 — `rust/crates/csdl`: migration gốc = Alembic head, `banin-csdl len|xem`, test so lược đồ). Cách chuyển đã chốt 29/11/2026 tối (rust/README.md mục *CSDL: migration sqlx*): song song từ khi gộp #924 (mỗi revision Alembic kèm một migration sqlx); sau 1–2 tuần song song không lệch mới chạy `banin-csdl danh-dau` trên CSDL thật (lệnh đã viết — #928, chưa nối `cap_nhat.sh`) và cho `cap_nhat.sh` / `cai_dat.sh` gọi `banin-csdl len`, ngừng revision Alembic; gỡ `trung_tam/migrations` + `alembic` cùng đợt gỡ Python. Còn: hai bước sau đó, và bỏ venv / pip (làm cuối, khi mọi tuyến và việc nền đã có Rust).
 - [ ] Gỡ Python khỏi máy chủ thật sau 30 ngày chạy Rust ổn; tạo nhánh `python-cuoi` ngay trước PR gỡ Python đầu tiên.
-- [ ] Công cụ một lần (`trung_tam/trien_khai/dang_nhap_drive.py`, `scripts/*`) bản Rust — ưu tiên thấp.
+- [~] Công cụ một lần bản Rust — ưu tiên thấp: `dang_nhap_drive.py` → `banin dang-nhap-drive` (#936, bật bằng `BANIN_LENH_RUST`). Còn: `scripts/*`.
 
 ## 3. Kế hoạch cải thiện
 
@@ -56,12 +58,13 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 
 - [ ] **KT-1** — chuyển cửa Rust sang `rust` từng tuyến (đọc trước, ghi sau). Điều kiện một tuyến: bật `so` ít nhất 3 ngày, ít nhất 20 lần so, không lệch, không lỗi 5xx của cửa. Phiên đưa lên làm ở mỗi lần đưa lên: đọc số so / lệch trên máy chủ, thêm dòng `rust <tuyến>` vào `cua_tuyen.txt`, ghi danh sách tuyến đã chuyển vào đây. Lùi: bỏ dòng hay `banin-van-hanh rust tat cua`.
 - [~] **PC-2** — mã hóa bản dump trước khi lên Drive, khóa ở máy chủ (root, 600); khôi phục giải mã được; lượt thử khôi phục Chủ nhật đạt với bản đã mã hóa. Mã xong (bản dump + gói cấu hình mã hóa, lệnh `khoa`, hai bản Python / Rust). Còn: chờ sinh khóa trên Oracle khi đưa lên (`cai_van_hanh.sh`; dựng lại `banin-van-hanh-rust` trước nếu bản Rust đang bật), cất bản sao khóa ở máy quản trị rồi ghi `SAO_LUU_VAN_TAY` vào `van_hanh.env`, `sao-luu` + `khoi-phuc --thu` đạt với bản mã hóa.
+- [~] **BM-13** — tự dọn theo tuổi, mặc định tắt (PR `claude/han-luu-tu-don`): máy chủ `python -m trung_tam.han_luu` (timer `banin-han-luu` 02:40, `TRUNG_TAM_HAN_LUU` = `tat` / `thu` / `bat`) — ảnh Tiếp nhận 30 ngày, `tn_lich_su` 90 ngày, `nhat_ky` 24 tháng qua hàm `nhat_ky_xoa_qua_han` (trigger chỉ-thêm nhận đúng đường đó); máy quản trị `scripts/don_cu.py --tu-dong` mỗi tháng + ntfy; sao lưu thôi bỏ bản cũ vào thùng rác Drive. Còn: lệnh xóa theo hồ sơ (ẩn danh, không xóa Drive) và xóa ảnh 12 tháng sau bàn giao (PR `claude/xoa-theo-ho-so`); người dùng bật công tắc trên Oracle.
 - [~] **BM-3** — script `scripts/ci/cach_ly_may_chay.ps1` (#895: tài khoản `banin-ci`, dịch vụ, Deny hẹp ở `.secrets/` + `data/`, tự kiểm hồ sơ người dùng không đọc được; sửa theo kiểm chéo 10 điểm; [bao-tri.md](bao-tri.md) mục 3b). Còn: người dùng chạy script với quyền quản trị (xem trước bằng `-WhatIf`) rồi chạy lại một lượt CI để kiểm; phần (b)–(e) của BM-3 (khóa action, script cài đặt npm…) chưa làm. Sau đó mới tới **VH-6**.
 
 - [x] **PC-5** — lượt nhanh dưới 3 phút, chạy song song 4 tiến trình (cả bộ 30 phút), so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (#866 #877 #890 #894). Ghi chú: tên tệp tới giây của Bước 1 / 4 về lý thuyết cũng có thể chập chờn kiểu này, chưa gặp.
 - [x] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có): test `ui/web/tests/thanh-phan-chuan.test.ts` (#897), `npm run lint` trong `npm run check` (#908).
 - [x] **UX-10** — rút chữ dài (#889) + câu ghép động dài (17 câu rút, Vitest chặn câu ghép > 100 ký tự; hai câu của báo cáo Bước 5 giữ vì cùng chữ với Python / Rust) và gợi ý phím trong template lấy từ bảng phím (UX-4 sót; `TiepNhanTrungTam.vue` còn chờ).
-- [~] **UX-5** — tách tệp giao diện lớn: bước 1 `LuoiHoSo.vue` 789 → 689 dòng (nhớ cột `cot-luoi.ts`, hoàn tác `hoan-tac-luoi.ts` — #919); bước 2 `nhap_don.vue` 1.643 → 1.244 dòng (lưới nhiều thửa `luoi-thua.ts`, nhịp hỏi phiên `hoi-phien-don.ts`, xem PDF `xem-pdf.ts`, tripod `tiep_nhan/dung-tripod.ts` — #927); chú thích lịch sử sang [giao-dien.md](giao-dien.md); còn `TiepNhanTrungTam.vue` (+ hộp Ghép điện thoại chung với `DonTrungTam.vue` — bước 3, #929 đang chờ) và `ra_soat_ocr.vue` (chờ #915).
+- [~] **UX-5** — tách tệp giao diện lớn: bước 1 `LuoiHoSo.vue` 789 → 689 dòng (nhớ cột `cot-luoi.ts`, hoàn tác `hoan-tac-luoi.ts` — #919); bước 2 `nhap_don.vue` 1.643 → 1.244 dòng (lưới nhiều thửa `luoi-thua.ts`, nhịp hỏi phiên `hoi-phien-don.ts`, xem PDF `xem-pdf.ts`, tripod `tiep_nhan/dung-tripod.ts` — #927); bước 3 `TiepNhanTrungTam.vue` 904 → 828 dòng (lời gọi máy chủ `api-tiep-nhan.ts`, ảnh trang `anh-trang.ts`, tripod chung, hộp Ghép điện thoại chung với `DonTrungTam.vue` — `chung/HopGhepDienThoai.vue` — #929); chú thích lịch sử sang [giao-dien.md](giao-dien.md); còn `ra_soat_ocr.vue`.
 - [~] **UX-6** — bố cục màn hẹp và máy tính bảng: thanh bên thành ngăn trượt dưới 860 px, Tiến độ / Sổ theo dõi / Bản đồ dùng được ở 1024 / 768 / 390 px (#896); còn các trang nhập liệu nặng (Rà soát OCR, Nhập đơn, Tiếp nhận — làm sau UX-5).
 - [x] **VH-8** — máy thợ một tệp Rust tự cập nhật (#782 #787 #812 #883), kiểm chữ ký Ed25519 bộ cập nhật + không lùi bản + bộ cài dừng bản cũ theo PID (#912); việc tay ở mục 1.2.
 - [ ] **CN-8** — độ tin cậy theo từng trường để giảm rà tay (sau PC-8 bước hai).
@@ -69,9 +72,8 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 ### 3.2 Một phần — phần còn lại
 
 - [x] **KT-5** — việc nền ra khỏi tiến trình API (#864; lịch 23:00 cả lượt Rust #909; dò thẻ GT, báo tripod, đồng bộ Sheet Báo cáo ngày qua hàng việc khi `TRUNG_TAM_NEN_HANG_VIEC=1` — #921, mặc định tắt).
-- [~] **CN-4** — bớt việc tay quản trị viên (#841); còn bàn giao đánh dấu tay.
-- [~] **PC-1** — quan sát tối thiểu (#819 #911): mã yêu cầu, yêu cầu / truy vấn chậm, việc tồn, tuyến số đo, top truy vấn `pg_stat_statements`, *Chép lỗi* kèm mã yêu cầu; còn bật `pg_stat_statements` trên máy chủ thật (khởi động lại PostgreSQL — người dùng quyết), bảng 10 tuyến chậm nhất mỗi tuần, `kiem-tra` đọc số đo.
-- [~] **PC-8** — đo chi phí LLM (#796 #850 #855); còn bước hai (nhớ đệm prompt, mô hình nhỏ cho trang dễ, chỉ gửi vùng cắt).
+- [~] **PC-1** — quan sát tối thiểu (#819 #911; `kiem-tra` đọc số đo + bảng 10 tuyến chậm nhất mỗi tuần — #935, mặc định tắt): mã yêu cầu, yêu cầu / truy vấn chậm, việc tồn, tuyến số đo, top truy vấn `pg_stat_statements`, *Chép lỗi* kèm mã yêu cầu, báo 5xx / 503 quá ngưỡng; còn việc vận hành: bật `pg_stat_statements` trên máy chủ thật (khởi động lại PostgreSQL — người dùng chốt làm lúc đưa lên), đặt `TRUNG_TAM_SO_DO_TEP=/var/lib/banin/so_do.json` ([quan-tri-may-chu.md](quan-tri-may-chu.md) mục 4).
+- [~] **PC-8** — đo chi phí LLM (#796 #850 #855); bước hai có mã sau ba cờ tắt sẵn (nhớ đệm câu lệnh, model nhỏ cho hỏi hướng / trang GT, dải cắt viết tay — 29/11/2026, số ước tính trên dữ liệu giả ở cac-buoc.md mục 5); còn lượt đo trên hồ sơ thật (người dùng cho phép, ≤ 200 trang / lượt) rồi mới bật.
 - [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI, đo lại bảng lớn (#836 #868; số đo ở nang-nuxt-ui-4-13.md mục 7); ô chọn hồ sơ của Rà soát OCR đã bật `virtualize` (#915).
 - [~] **BM-8** — phiên web trần tuyệt đối, xoay vòng, header cách ly (#833); còn cookie HttpOnly.
 - [~] **BM-10** — giảm ảnh gửi LLM (#850; #855 không đạt, cờ tắt); còn bảng văn bản cho phép.
@@ -86,7 +88,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 ### 3.4 Đã xong
 
 - [x] **KT-2** #790 · **KT-3** #862 · **KT-4** #842 · **KT-6** #856 · **KT-7** #843 (việc tay ở mục 1.2) · **KT-8** #789 · **KT-9** #789 · **KT-10** #830
-- [x] **CN-1** #799 · **CN-2** #811 · **CN-3** #799 · **CN-5** #869 #900 (Rà soát OCR, lưới nhiều thửa không gắn) · **CN-7** #808 · **CN-9** #795 · **CN-10** #846 (cờ tắt sẵn) · **CN-11** #903
+- [x] **CN-1** #799 · **CN-2** #811 · **CN-3** #799 · **CN-4** #841 #920 (bàn giao: ô Đánh dấu khi xuất xong, mặc định tắt) · **CN-5** #869 #900 (Rà soát OCR, lưới nhiều thửa không gắn) · **CN-7** #808 · **CN-9** #795 · **CN-10** #846 (cờ tắt sẵn) · **CN-11** #903
 - [x] **PC-4** #837 #867 · **PC-6** #857 #797 #906 · **PC-7** #815 · **PC-11** #820 #838
 - [x] **UX-1** #792 · **UX-2** #885 #892 · **UX-3** #788 · **UX-4** #887 #891 · **UX-7** #788 · **UX-8** #828 · **UX-9** #814
 - [x] **BM-1** #791 · **BM-2** #797 · **BM-4** #816 #818 · **BM-5** #859 · **BM-6** #791 #923 · **BM-7** #875 · **BM-9** #803 #809 · **BM-11** #861 · **BM-12** #802
@@ -98,3 +100,4 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 Nhịp chốt 29/11/2026: ban ngày gộp PR liên tục (kiểm chéo + test liên quan trên máy); khi việc hòm hòm (thường buổi tối) báo người dùng, được đồng ý mới chạy một lượt CI đủ trên `main` mới nhất rồi đưa lên. Sửa gấp theo yêu cầu người dùng thì đưa lên ngay với test liên quan.
 
 - Máy chủ thật đang chạy `c6d103af` (29/11/2026 sáng). Lượt tới mang: #877 #879 #881 #882 #883 #884 #885 #886 #887 #888 #889 #890 #891 #892.
+- Lượt đưa lên tối 29/11/2026 làm thêm (người dùng chốt): sinh lại Caddyfile (HSTS) và bật `pg_stat_statements` — mục 1.1 *Đã chốt*.
