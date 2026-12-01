@@ -11,7 +11,8 @@ cau_hinh.ban_toi_thieu → 426 can_cap_nhat.
 
 Hạn phiên: app `cau_hinh.han_phien_ngay` ngày tính từ lúc đăng nhập; bản web (thiết bị `web`) `cau_hinh.han_phien_web_gio` giờ tính từ
 lần dùng cuối — mỗi yêu cầu đẩy hạn ra lại (ghi tối đa một lần mỗi CHAM_GIA_HAN), bỏ máy quá hạn đó mới phải đăng nhập lại — nhưng không
-quá TRAN_PHIEN_WEB kể từ lúc đăng nhập (BM-8, 28/11/2026): dùng đều mỗi ngày thì 30 ngày cũng phải đăng nhập lại.
+quá TRAN_PHIEN_WEB kể từ lúc đăng nhập (BM-8, 28/11/2026): dùng đều mỗi ngày thì 30 ngày cũng phải đăng nhập lại. Khóa máy thợ (thiết bị
+`tho`, BM-6 29/11/2026): HAN_KHOA_THO tính từ lần dùng cuối, gia hạn cùng nhịp, không trần — máy thợ chạy liên tục không bao giờ phải cấp lại.
 
 Đổi chuỗi phiên web (BM-8): yêu cầu `GET TUYEN_XOAY` đầu tiên bằng chuỗi đang dùng sau CHU_KY_XOAY (tính từ lúc đăng nhập / lần đổi
 trước) nhận chuỗi mới ở header X-BaNin-Phien-Moi (bao_mat.LopBaoMat gắn); chuỗi cũ còn dùng được GIU_CHUOI_CU — yêu cầu đang bay, thẻ khác
@@ -63,6 +64,10 @@ TUYEN_CUA_THO = frozenset({
     # 28/11/2026 (người dùng chốt "cho máy thợ tự cập nhật nhị phân Rust"): bộ nhị phân Rust Windows để banin-tho tự cập nhật
     ('GET', '/api/v1/tho/ban-rust'), ('GET', '/api/v1/tho/ban-rust/{ban}/tep/{ten}'),
 })
+# Khóa máy thợ (BM-6, 29/11/2026): hạn tính từ lần dùng cuối — máy thợ hỏi việc mỗi 10 giây nên máy đang chạy không bao giờ hết hạn, máy
+# bỏ không quá hạn thì khóa hết hiệu lực (cấp khóa mới). Khóa cấp trước đó (hạn 10 năm) bị rút về hạn này ở lần dùng kế (cửa Rust
+# xac_thuc.rs và migration 784e302166f0 viết cùng số).
+HAN_KHOA_THO = timedelta(days=90)
 # Phiên điện thoại (cờ chi_dien_thoai) chỉ gọi được đúng các tuyến trang Bá Nin · Điện thoại (ui/web/src/components/chup/) và app Bá Nin
 # Quét Android (ba-nin-quet/…/TrungTamClient.kt) gọi: mất điện thoại không thành mất quyền như chủ tài khoản (quản trị, sửa bảng, xuất…).
 # Cửa Rust (rust/crates/may_chu/src/xac_thuc.rs TUYEN_CUA_DIEN_THOAI) chép cùng bảng — test_phien_dien_thoai.py so.
@@ -299,6 +304,15 @@ def _nguoi(request, phien, ban):
         phien.execute(update(M.PhienDangNhap).where(M.PhienDangNhap.id == select(M.PhienDangNhap.id)
                                                     .where(M.PhienDangNhap.id == pdn.id,
                                                            M.PhienDangNhap.het_han_luc < moi_han - CHAM_GIA_HAN)
+                                                    .with_for_update(key_share=True, skip_locked=True).scalar_subquery())
+                      .values(het_han_luc=moi_han))
+    elif tb.loai == 'tho' and not pdn.chi_cai_may_tho:
+        # khóa máy thợ: đẩy hạn ra lại tối đa mỗi giờ một lần; khóa cũ hạn dài hơn HAN_KHOA_THO thì rút về hạn này
+        moi_han = func.now() + HAN_KHOA_THO
+        phien.execute(update(M.PhienDangNhap).where(M.PhienDangNhap.id == select(M.PhienDangNhap.id)
+                                                    .where(M.PhienDangNhap.id == pdn.id,
+                                                           or_(M.PhienDangNhap.het_han_luc < moi_han - CHAM_GIA_HAN,
+                                                               M.PhienDangNhap.het_han_luc > moi_han))
                                                     .with_for_update(key_share=True, skip_locked=True).scalar_subquery())
                       .values(het_han_luc=moi_han))
     if tb.loai == 'web':
