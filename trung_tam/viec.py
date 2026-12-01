@@ -46,9 +46,10 @@ NEN_HANG_VIEC = 'TRUNG_TAM_NEN_HANG_VIEC'   # công tắc KT-5 phần 2 (nen_qua
 
 
 def nen_qua_hang():
-    """KT-5 phần 2 (29/11/2026): TRUNG_TAM_NEN_HANG_VIEC=1 → dò thẻ GT (tiep_nhan.LOAI_VIEC_GT) và đồng bộ Google Sheet Báo cáo ngày
-    (tien_do_bao_cao_ngay.LOAI_VIEC_SHEET) là việc trong hàng việc — máy làm việc của máy chủ làm, tiến trình API chết giữa chừng không
-    mất; báo máy tính tripod ghi ngay trong giao dịch của yêu cầu nhận ảnh. Không đặt (mặc định) = BackgroundTasks của tiến trình API
+    """KT-5 phần 2 (29/11/2026): TRUNG_TAM_NEN_HANG_VIEC=1 → dò thẻ GT (tiep_nhan.LOAI_VIEC_GT), đồng bộ Google Sheet Báo cáo ngày
+    (tien_do_bao_cao_ngay.LOAI_VIEC_SHEET) và xóa khỏi đĩa ảnh Dọn ảnh cũ vừa bỏ (tiep_nhan.LOAI_VIEC_XOA_ANH) là việc trong hàng việc —
+    máy làm việc của máy chủ làm, tiến trình API chết giữa chừng không mất; báo máy tính tripod ghi ngay trong giao dịch của yêu cầu
+    nhận ảnh. Cửa Rust: tuyến Dọn ảnh cũ nhường Python khi cờ bật (tuyen_ghi/tiep_nhan_anh.rs). Không đặt (mặc định) = BackgroundTasks của tiến trình API
     như trước. Đọc lúc gọi: đổi trong trung_tam.env thì khởi động lại banin-api."""
     return os.environ.get(NEN_HANG_VIEC, '').strip() == '1'
 
