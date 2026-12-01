@@ -17,7 +17,7 @@ use crate::xac_thuc::{dia_ban_duoc_xem, kiem_quyen};
 
 // ------------------------------------------------------------------------------------------------------------ máy thợ
 /// may_tho.PHUT_HOAT_DONG
-const PHUT_HOAT_DONG: i32 = 10;
+pub(crate) const PHUT_HOAT_DONG: i32 = 10;
 
 macro_rules! chon {
     ($dieu_kien:literal) => {
@@ -32,6 +32,8 @@ macro_rules! chon {
         )
     };
 }
+
+pub(crate) use chon;
 
 pub async fn danh_sach(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     #[derive(Serialize)]
@@ -87,16 +89,16 @@ pub async fn danh_sach(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
 }
 
 /// Một máy thợ còn hiệu lực.
-struct MayTho {
-    id: i64,
-    ten: String,
-    nguoi_dung_id: i64,
+pub(crate) struct MayTho {
+    pub(crate) id: i64,
+    pub(crate) ten: String,
+    pub(crate) nguoi_dung_id: i64,
     dung_cuoi_luc: String,
-    hoat_dong: bool,
-    thong_tin: J,
+    pub(crate) hoat_dong: bool,
+    pub(crate) thong_tin: J,
 }
 
-fn ra_may(r: &PgRow) -> Kq<MayTho> {
+pub(crate) fn ra_may(r: &PgRow) -> Kq<MayTho> {
     let thong_tin = J::cot(json(r, "thong_tin")?)?;
     thong_tin.dict_hay_trong()?;
     Ok(MayTho {
@@ -111,7 +113,7 @@ fn ra_may(r: &PgRow) -> Kq<MayTho> {
 
 impl MayTho {
     /// may_tho._ten_cua: máy thợ này mang tên máy `ten` (đã gọn) không.
-    fn mang_ten(&self, ten: &str) -> Kq<bool> {
+    pub(crate) fn mang_ten(&self, ten: &str) -> Kq<bool> {
         let k = casefold(cat(ten));
         let mut cac = vec![
             self.thong_tin.lay("ten_may").chu_hay_rong()?,
@@ -188,7 +190,7 @@ fn ra_may_tho(m: &MayTho, ten_may: &str) -> Kq<RaMay> {
 }
 
 /// may_tho.chon_may_tho với mọi máy thợ còn hiệu lực (dùng gần nhất trước) → máy, hoặc câu khi không có.
-fn chon_may_tho<'a>(cac: &'a [MayTho], nguoi_id: i64, ten_may: &str, cung_may: bool) -> Kq<(Option<&'a MayTho>, String)> {
+pub(crate) fn chon_may_tho<'a>(cac: &'a [MayTho], nguoi_id: i64, ten_may: &str, cung_may: bool) -> Kq<(Option<&'a MayTho>, String)> {
     let cua_toi = cac.iter().filter(|m| m.nguoi_dung_id == nguoi_id);
     let ten_may = cat(ten_may);
     if ten_may.is_empty() {

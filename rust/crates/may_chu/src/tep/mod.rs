@@ -15,6 +15,7 @@ pub(crate) mod ho_so;
 pub(crate) mod kho;
 mod kieu;
 mod luong;
+mod tho;
 pub(crate) mod tiep_nhan;
 mod web;
 
@@ -73,8 +74,7 @@ macro_rules! tuyen_tep {
 }
 
 /// Chỉ GET. Tuyến `ghi` ghi nhật ký mỗi lượt tải, hay lượt xem giấy tờ gộp theo giờ (kho::ghi_xem — BM-7), một giao dịch, commit trước
-/// khi phát. Ở lại Python: `/dia-ban/{id}/tep/tai`
-/// (xlsx phủ quy chủ); xem rust/README.md.
+/// khi phát. `/dia-ban/{id}/tep/tai` với `phu_quy_chu` (xlsx phủ quy chủ) nhường Python; xem rust/README.md.
 pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/", web::trang_dau),
     tuyen_tep!("/lam-viec", web::vao),
@@ -96,6 +96,8 @@ pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/api/v1/tai-zip-ho-so/{chu}", ho_so::tai_bang_ve, ghi),
     tuyen_tep!("/api/v1/tai-zip-chia/{chu}", chia::tai_bang_ve, ghi),
     tuyen_tep!("/api/v1/tiep-nhan/{id}/trang/{id}/anh", tiep_nhan::anh_trang, ghi),
+    tuyen_tep!("/api/v1/viec/{id}/anh/{chu}", tho::anh_ke_hoach),
+    tuyen_tep!("/api/v1/dia-ban/{id}/tep/tai", tho::tai_tep_dia_ban, ghi),
 ];
 
 /// Tuyến tệp có ghi CSDL (công tắc coi là tuyến ghi).

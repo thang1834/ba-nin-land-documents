@@ -304,7 +304,7 @@ pub(super) async fn cac_bo(kn: &mut PgConnection, db: i64) -> Kq<CacBo> {
 }
 
 /// cac_tdp: TDP có phiên Bước 1 riêng, theo thứ tự TDP.
-async fn cac_tdp(kn: &mut PgConnection, db: i64) -> Kq<Vec<String>> {
+pub(crate) async fn cac_tdp(kn: &mut PgConnection, db: i64) -> Kq<Vec<String>> {
     Ok(
         sqlx::query_scalar("SELECT tdp FROM phan_loai_thua WHERE dia_ban_id = $1 AND tdp <> '' GROUP BY tdp ORDER BY min(thu_tu_tdp)")
             .bind(db)
