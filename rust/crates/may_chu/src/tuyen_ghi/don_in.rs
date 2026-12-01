@@ -54,6 +54,18 @@ fn ghep_in_hai_mat(cac: &[Vec<u8>]) -> Kq<Vec<u8>> {
         d.renumber_objects_with(so_id);
         so_id = d.max_id + 1;
         let trang: Vec<ObjectId> = d.get_pages().into_values().collect();
+        // lopdf đọc khoan dung hơn pypdf (PDF hỏng nhẹ: get_pages ít trang hơn mà không lỗi) — số trang phải khớp /Count của cây trang gốc
+        let dem = d
+            .catalog()
+            .and_then(|c| c.get(b"Pages"))
+            .and_then(Object::as_reference)
+            .and_then(|p| d.get_dictionary(p))
+            .and_then(|p| p.get(b"Count"))
+            .and_then(Object::as_i64)
+            .map_err(hong)?;
+        if usize::try_from(dem).ok() != Some(trang.len()) {
+            return Err(Loi::Nhuong("số trang lopdf đọc được khác /Count của PDF"));
+        }
         let mut cuoi = None;
         for &id in &trang {
             // chép thuộc tính thừa kế từ các nút cha vào trang

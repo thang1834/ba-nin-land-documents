@@ -37,16 +37,56 @@ def _pdf(trang):
     return b.getvalue()
 
 
+def _luong(noi, dau=b''):
+    """Đối tượng luồng (chưa nén) với từ điển thêm `dau`."""
+    return b'<< /Length %d %s>>\nstream\n' % (len(noi), dau) + noi + b'\nendstream'
+
+
+def _chu(chu):
+    return _luong(b'BT /F1 12 Tf 20 20 Td (' + chu + b') Tj ET')
+
+
 def _pdf_thua_ke():
     """PDF hai trang để MediaBox / Resources ở nút Pages (trang thừa kế) — ghép xong phải giữ đúng khổ."""
-    obj = [b'<< /Type /Catalog /Pages 2 0 R >>',
-           b'<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 300 400] /Resources << /Font << /F1 5 0 R >> >> >>',
-           b'<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>',
-           b'<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>',
-           b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
-    for chu in (b'THUA KE 1', b'THUA KE 2'):
-        noi = b'BT /F1 12 Tf 20 20 Td (' + chu + b') Tj ET'
-        obj.append(b'<< /Length %d >>\nstream\n' % len(noi) + noi + b'\nendstream')
+    return _pdf_tho([b'<< /Type /Catalog /Pages 2 0 R >>',
+                     b'<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 300 400] /Resources << /Font << /F1 5 0 R >> >> >>',
+                     b'<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>',
+                     b'<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>',
+                     b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', _chu(b'THUA KE 1'), _chu(b'THUA KE 2')])
+
+
+def _pdf_long_nhau():
+    """Cây trang hai tầng: MediaBox + Resources ở gốc, Rotate ở nút giữa, CropBox ở một trang."""
+    return _pdf_tho([b'<< /Type /Catalog /Pages 2 0 R >>',
+                     b'<< /Type /Pages /Kids [3 0 R] /Count 2 /MediaBox [0 0 300 400] /Resources << /Font << /F1 6 0 R >> >> >>',
+                     b'<< /Type /Pages /Parent 2 0 R /Kids [4 0 R 5 0 R] /Count 2 /Rotate 90 >>',
+                     b'<< /Type /Page /Parent 3 0 R /Contents 7 0 R /CropBox [10 10 290 390] >>',
+                     b'<< /Type /Page /Parent 3 0 R /Contents 8 0 R >>',
+                     b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', _chu(b'LONG NHAU 1'), _chu(b'LONG NHAU 2')])
+
+
+def _pdf_anh(chu, rong=595, cao=842):
+    """Một trang có ảnh XObject (như GCN / GT quét) và một dòng chữ."""
+    anh = _luong(bytes(range(12)), b'/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 ')
+    noi = b'q 200 0 0 200 50 50 cm /Im1 Do Q BT /F1 12 Tf 20 20 Td (' + chu + b') Tj ET'
+    return _pdf_tho([b'<< /Type /Catalog /Pages 2 0 R >>',
+                     b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+                     b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Contents 4 0 R '
+                     b'/Resources << /Font << /F1 5 0 R >> /XObject << /Im1 6 0 R >> >> >>' % (rong, cao),
+                     _luong(noi), b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', anh])
+
+
+def _pdf_dem_lech():
+    """/Count 3 mà cây trang chỉ có hai trang: pypdf đọc theo cây, lopdf cũng vậy — cửa nhường (số trang khác /Count)."""
+    return _pdf_tho([b'<< /Type /Catalog /Pages 2 0 R >>',
+                     b'<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 3 /MediaBox [0 0 300 400] /Resources << /Font << /F1 5 0 R >> >> >>',
+                     b'<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>',
+                     b'<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>',
+                     b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', _chu(b'DEM 1'), _chu(b'DEM 2')])
+
+
+def _pdf_tho(obj):
+    """PDF dựng tay từ danh sách đối tượng (đánh số 1…), bảng xref đúng vị trí."""
     b, vt = bytearray(b'%PDF-1.4\n'), []
     for i, o in enumerate(obj, 1):
         vt.append(len(b))
@@ -63,14 +103,16 @@ TEP = {
     'don3': _pdf([(500, 700, 'DON 3 A'), (500, 700, 'DON 3 B'), (420, 595, 'DON 3 C')]),
     'may': _pdf([(*A4, 'DON MAY')]), 'huy': _pdf([(*A4, 'DON HUY')]), 'ngay_khac': _pdf([(*A4, 'NGAY KHAC')]),
     'thua_ke': _pdf_thua_ke(), 'hong': b'%PDF-1.4\nkhong phai pdf', 'mat': _pdf([(*A4, 'MAT')]),
+    'anh_gcn': _pdf_anh(b'GCN ANH'), 'anh_gt': _pdf_anh(b'GT ANH', 243, 153), 'long_nhau': _pdf_long_nhau(), 'dem_lech': _pdf_dem_lech(),
 }
 SHA = {k: hashlib.sha256(v).hexdigest() for k, v in TEP.items()}
-N25, N26, N27, N28 = date(2026, 11, 25), date(2026, 11, 26), date(2026, 11, 27), date(2026, 11, 28)
+N24, N25, N26, N27, N28, N29, N30 = (date(2026, 11, n) for n in (24, 25, 26, 27, 28, 29, 30))
 
 
 def _gieo_in(m):
     """_gieo_nd + các đơn đã lưu có PDF thật trong kho tệp: ngày NGAY (của nv, nv3, máy quản trị, đã hủy, không có PDF đơn), ngày N25 tệp
-    không còn trên đĩa, N26 PDF hỏng, N27 PDF thừa kế khổ trang, N28 chỉ có đơn đã hủy."""
+    không còn trên đĩa, N26 PDF hỏng, N27 PDF thừa kế khổ trang, N28 chỉ có đơn đã hủy, N24 PDF có ảnh (GCN + GT), N29 cây trang lồng
+    nhau có Rotate / CropBox, N30 /Count lệch số trang."""
     c = _gieo_nd(m)
     with sessionmaker_(m) as p:
         db0, nv = c['db0'], c['id_nv']
@@ -101,6 +143,10 @@ def _gieo_in(m):
         don('hong', N26, tep_don_id=tep['hong'])
         don('thua_ke', N27, tep_don_id=tep['thua_ke'], tep_cccd_id=tep['gt1'])
         don('huy28', N28, tep_don_id=tep['huy'], trang_thai='huy')
+        don('anh', N24, tep_don_id=tep['anh_gcn'], tep_cccd_id=tep['anh_gt'])
+        don('anh2', N24, tep_don_id=tep['don2'], tep_cccd_id=tep['anh_gt'])
+        don('long_nhau', N29, tep_don_id=tep['long_nhau'])
+        don('dem_lech', N30, tep_don_id=tep['dem_lech'])
         c['id_nv3'] = nv3
         p.commit()
     return c
@@ -108,7 +154,8 @@ def _gieo_in(m):
 
 def _cau_truc(b):
     r = PdfReader(io.BytesIO(b))
-    return [(round(float(t.mediabox.width), 1), round(float(t.mediabox.height), 1), t.extract_text(), len(t.images)) for t in r.pages]
+    return [(round(float(t.mediabox.width), 1), round(float(t.mediabox.height), 1), t.extract_text(), len(t.images), t.rotation,
+             [round(float(x), 1) for x in t.cropbox]) for t in r.pages]
 
 
 I = '/api/v1/dia-ban/{db0}/don/in?ngay='
@@ -121,6 +168,10 @@ CA = [
     ('in_nguoi_khong_co', 'nv', I + str(NGAY) + '&nguoi=999999', 404, 'rust'),
     ('in_ngay_lap', 'nv', I + '2026-01-01&ngay=' + str(NGAY), 200, 'rust'),
     ('in_thua_ke', 'nv', I + str(N27), 200, 'rust'),
+    ('in_anh', 'nv', I + str(N24), 200, 'rust'),
+    ('in_long_nhau', 'nv', I + str(N29), 200, 'rust'),
+    ('in_dem_lech', 'nv', I + str(N30), 200, 'python'),
+    ('in_ngay_khong_ton_tai', 'nv', I + '2026-02-30', 422, 'python'),
     ('in_chi_don_huy', 'nv', I + str(N28), 404, 'rust'),
     ('in_ngay_trong', 'nv', I + '2026-10-01', 404, 'rust'),
     ('in_khong_quyen', 'nv2', I + str(NGAY), 403, 'rust'),
