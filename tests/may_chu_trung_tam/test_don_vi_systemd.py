@@ -131,3 +131,15 @@ def test_timer_viec_nen_cua_api_chi_sinh_khong_bat():
     for dong in sh.splitlines():
         if 'systemctl' in dong and ('enable' in dong or 'disable' in dong):
             assert not any(t in dong for t in lich_nen.TIMER.values()), dong
+
+
+def test_han_luu_moi_dem_timer_bat_viec_theo_bien():
+    """BM-13: banin-han-luu chép khuôn banin-kho-drive (người dùng banin, trung_tam.env — nơi đặt TRUNG_TAM_HAN_LUU, trần bộ nhớ), chạy
+    thẳng bản Python mỗi đêm 02:40; timer luôn bật — mặc định tắt nằm ở biến (trung_tam/han_luu.py)."""
+    sh = (TK / 'cai_van_hanh.sh').read_text(encoding='utf-8')
+    assert 'banin-kho-drive.service > /etc/systemd/system/banin-han-luu.service' in sh
+    assert "-e 's|^ExecStart=.*|ExecStart=/opt/banin/venv/bin/python -m trung_tam.han_luu|'" in sh
+    timer = sh[sh.index('cat > /etc/systemd/system/banin-han-luu.timer'):]
+    timer = timer[:timer.index('\nEOF')]
+    assert 'OnCalendar=*-*-* 02:40:00 Asia/Ho_Chi_Minh' in timer and 'Persistent=true' in timer
+    assert any('enable' in d and 'banin-han-luu.timer' in d for d in sh.splitlines())
