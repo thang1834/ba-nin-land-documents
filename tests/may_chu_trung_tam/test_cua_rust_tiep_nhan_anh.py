@@ -385,3 +385,47 @@ def test_don_anh_nhuong_khi_viec_nen_qua_hang(may):
     assert r.headers.get('x-banin-cua', 'python') == 'python'
     r = may.rs.post(f'/api/v1/dia-ban/{c["db0"]}/tiep-nhan/don-anh', headers=c['h']['nv'], json={'truoc_ngay': '2000-01-01'})
     assert r.status_code == 200 and r.headers.get('x-banin-cua') == 'rust', (r.status_code, dict(r.headers))
+
+
+def test_don_anh_xoa_tep_duoi_khoa_theo_sha(may):
+    """Kiểm chéo #931 (khe TOCTOU): sau commit, cửa xóa từng tệp trong một giao dịch giữ khóa `tep:<sha256>` (tiep_nhan.khoa_tep) — lượt
+    gửi ảnh cùng nội dung đang giữ khóa thì cửa chờ; lượt đó commit dòng `tep` thì cửa giữ tệp, các tệp khác vẫn xóa."""
+    import threading
+
+    from sqlalchemy import text
+
+    from trung_tam import khoa_chung
+    c = _gieo_anh(may)
+    tat_ca = [hashlib.sha256(a).hexdigest() for a in ANH]
+    kn = may.engine.connect()
+    try:
+        gd = kn.begin()
+        for s in tat_ca:                                   # như nhan_trang đang dở cho mọi nội dung
+            TN.khoa_tep(kn, s)
+        kq = []
+        x = threading.Thread(target=lambda: kq.append(may.rs.post(f'/api/v1/dia-ban/{c["db0"]}/tiep-nhan/don-anh', headers=c['h']['nv'],
+                                                                   json={})))
+        x.start()
+        cho = None
+        with may.engine.connect() as xem:
+            for _ in range(200):
+                hang = xem.execute(text("SELECT (classid::bigint << 32) | objid::bigint FROM pg_locks "
+                                        "WHERE locktype = 'advisory' AND NOT granted")).scalars().all()
+                cho = next((s for s in tat_ca if khoa_chung.so('tep', s) in hang), None)
+                if cho:
+                    break
+                x.join(0.05)
+        assert cho and x.is_alive(), kq                      # cửa đã commit, đang chờ khóa của một tệp
+        kn.execute(text('INSERT INTO tep (sha256, co) VALUES (:s, 1)'), {'s': cho})       # lượt gửi lại cùng nội dung commit
+        gd.commit()
+    finally:
+        kn.close()
+    x.join(60)
+    r = kq[0]
+    assert r.status_code == 200 and r.headers.get('x-banin-cua') == 'rust', r.text
+    assert r.json()['tep_xoa'] >= 2
+    kho = KhoTep(may.kho)
+    assert kho.duong(cho).is_file()
+    with may.engine.connect() as xem:
+        con = set(xem.execute(text('SELECT sha256 FROM tep')).scalars())
+    assert any(s not in con and not kho.duong(s).is_file() for s in tat_ca)            # tệp khác vẫn xóa
