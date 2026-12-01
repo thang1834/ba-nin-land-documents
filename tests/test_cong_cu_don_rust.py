@@ -58,7 +58,8 @@ def _hai_ban(tmp_path, dung_cay, lenh, *doi_so, them=None):
         goc = tmp_path / ban
         dung_cay(goc)
         ma, ra, loi = _chay(ban, lenh, goc, *doi_so, them=them)
-        kq[ban] = (ma, ra, (loi.strip().splitlines() or [''])[-1].replace(str(goc), '<goc>'), _tep(goc))
+        cuoi = (loi.strip().splitlines() or [''])[-1].replace(str(goc), '<goc>')
+        kq[ban] = (ma, ra, cuoi.split('error: ', 1)[-1], _tep(goc))          # parser.error: bỏ tên chương trình đứng trước
     return kq
 
 
@@ -117,6 +118,19 @@ def test_don_anh_trang_khong_pdfium_thi_nhuong(tmp_path):
     _cay_anh(tmp_path)
     ma, ra, _ = _chay('rust', 'don-anh-trang', tmp_path, '--dia-ban', 't/p', '--tat-ca', them={'BANIN_PDFIUM_TEP': str(tmp_path / 'khong.dll')})
     assert ma == 75 and ra == '' and (tmp_path / 'data/t/p/dot/p1/ho_so/HS1/HS1-GCN_p1.png').is_file()
+
+
+@can_windows
+def test_don_anh_trang_anh_chi_doc_thi_nhuong(tmp_path):
+    _cay_anh(tmp_path)
+    f = tmp_path / 'data/t/p/dot/p1/ho_so/HS1/HS1-GCN_p2.png'
+    os.chmod(f, 0o444)
+    try:
+        ma, ra, _ = _chay('rust', 'don-anh-trang', tmp_path, '--dia-ban', 't/p', '--tat-ca')
+        assert ma == 75 and ra == '' and (tmp_path / 'data/t/p/dot/p1/ho_so/HS1/HS1-GCN_p1.png').is_file()
+        assert _chay('rust', 'don-anh-trang', tmp_path, '--dia-ban', 't/p', '--tat-ca', '--thu')[0] == 0      # chỉ liệt kê: chạy được
+    finally:
+        os.chmod(f, 0o666)
 
 
 # ---------------------------------------------------------------- don-cu
@@ -186,12 +200,30 @@ def test_don_cu_nhuong(tmp_path):
         ma, ra, _ = _chay('rust', 'don-cu', tmp_path, *doi_so)
         assert ma == 75 and ra == '', doi_so
     assert not (tmp_path / 'data' / '_he_thong').exists()                 # chưa ghi gì: bản Python làm cả lượt
-    (tmp_path / 'data' / 'cau_hinh.json').write_text('[1]', encoding='utf-8')
-    assert _chay('rust', 'don-cu', tmp_path, '--tu-dong')[0] == 75
+    (tmp_path / 'data' / 'cau_hinh.json').write_text('[1]', encoding='utf-8')     # hai bản dừng mã 1 ngay lúc nạp cấu hình
+    assert _chay('rust', 'don-cu', tmp_path, '--tu-dong')[0] == _chay('python', 'don-cu', tmp_path, '--tu-dong')[0] == 1
+    assert not (tmp_path / 'data' / '_he_thong').exists()
+
+
+@pytest.mark.parametrize('doi_so', [('--dia-ban', 't/p', '--xac-nhan'), ('--tu-dong',)])
+def test_don_cu_tep_chi_doc_thi_nhuong(tmp_path, doi_so):
+    """Bản cũ có tệp chỉ-đọc: remove_dir_all của Rust (Windows) xóa được, shutil.rmtree của Python báo lỗi — nhường trước khi xóa gì."""
+    _cay_cu(tmp_path, {'don_cu_tu_dong': 'bat'})
+    f = tmp_path / 'data/t/p/tiep_nhan/2026-07-01/b2/_xoa/GCN 1.jpg'
+    os.chmod(f, 0o444)
+    truoc = _tep(tmp_path)
+    try:
+        ma, ra, _ = _chay('rust', 'don-cu', tmp_path, *doi_so)
+        assert ma == 75 and ra == '' and _tep(tmp_path) == truoc
+        ma, ra, _ = _chay('rust', 'don-cu', tmp_path, '--dia-ban', 't/p')                 # chỉ liệt kê: không cần nhường
+        assert ma == 0 and 'tiep_nhan/2026-07-01/b2/_xoa' in ra
+    finally:
+        os.chmod(f, 0o666)
 
 
 def test_script_goi_ban_rust(tmp_path):
     _cay_cu(tmp_path)
+    _cay_anh(tmp_path)
     ghi = tmp_path / 'nhuong.txt'
     ma, ra, _ = _chay('python', 'don-cu', tmp_path, '--dia-ban', 't/p', '--xac-nhan',
                       them={'BANIN_LENH_RUST': 'don-cu', 'BANIN_LENH_RUST_TEP': BANIN, 'BANIN_LENH_NHUONG': str(ghi)})
@@ -200,4 +232,4 @@ def test_script_goi_ban_rust(tmp_path):
     ma, ra, loi = _chay('python', 'don-anh-trang', tmp_path, '--dia-ban', 't/p', '--tat-ca', '--thu',
                         them={'BANIN_LENH_RUST': 'don-anh-trang', 'BANIN_LENH_RUST_TEP': BANIN, 'BANIN_LENH_NHUONG': str(ghi),
                               'BANIN_PDFIUM_TEP': str(tmp_path / 'khong.dll')})
-    assert ma == 0 and ghi.read_text(encoding='utf-8').startswith('don-anh-trang\t') and 'Sẽ xóa 0 ảnh trang' in ra, loi
+    assert ma == 0 and ghi.read_text(encoding='utf-8').startswith('don-anh-trang\t') and 'Sẽ xóa 3 ảnh trang' in ra, loi

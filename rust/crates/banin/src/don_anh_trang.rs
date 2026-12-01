@@ -143,6 +143,11 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> nhuong::Kq<u8> {
         let q = quet(&d, &mut dem)?;
         cac.push((d, q));
     }
+    // xóa thật: ảnh chỉ-đọc / liên kết — `remove_file` của Rust (Windows) có thể xóa được chỗ `unlink` của Python báo lỗi → nhường trước
+    let khac = |p: &Path| std::fs::symlink_metadata(p).map_or(true, |m| m.file_type().is_symlink() || m.permissions().readonly());
+    if !thu && cac.iter().any(|(_, (xoa, _))| xoa.iter().any(|(p, _)| khac(p))) {
+        return nhuong("ảnh trang chỉ-đọc / liên kết: xóa có thể khác unlink của Python");
+    }
     let (mut tong_xoa, mut tong_byte, mut tong_giu) = (0usize, 0u64, 0usize);
     for (d, (xoa, giu)) in cac {
         if xoa.is_empty() && giu.is_empty() {

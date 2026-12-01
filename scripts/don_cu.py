@@ -26,7 +26,7 @@ cũ (ngày, id, mã hồ sơ), không nội dung tệp. Lượt tự dọn ghi t
 
 Bản Rust cùng việc (01/12/2026, mặc định tắt): `banin don-cu` cùng tham số, dòng in, mã thoát; bật bằng BANIN_LENH_RUST=don-cu +
 BANIN_LENH_RUST_TEP (scripts/lenh_rust.py) — main() chạy bản Rust, nhường (mã 75, chưa in / ghi gì: --dang-ky-lich / --go-lich, --tu-dong
-đang bật mà có "ntfy_url", data/cau_hinh.json không phải dict) thì chạy tiếp bản này.
+đang bật mà có "ntfy_url", data/cau_hinh.json không phải dict, xóa thật mà bản cũ có liên kết / tệp chỉ-đọc) thì chạy tiếp bản này.
 """
 
 import argparse
