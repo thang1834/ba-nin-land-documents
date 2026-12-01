@@ -475,6 +475,9 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Cửa Rust In cả ngày — ghép PDF đơn in hai mặt bằng lopdf (trang trắng cùng khổ, thuộc tính thừa kế chép xuống, số trang lệch /Count thì nhường), so theo cấu trúc kể cả ảnh / xoay / CropBox (251 / 285 tuyến có bản Rust) (#966) |
 | 01/12/2026 | Bước 4: tách tiếp nhận bổ sung, gộp manifest / tổng kết sang crate `buoc_4_chung` dùng chung cho banin và cửa máy chủ (không đổi hành vi) (#970) |
 | 01/12/2026 | Cửa Rust Word phiếu kê thửa (crate docx, trùng bản Python sau chuẩn hóa XML C14N; ký tự điều khiển / số trang dạng chữ nhường Python) (#968) |
+| 01/12/2026 | Ảnh sang máy thợ GĐ B (chạy song song): `TRUNG_TAM_ANH_SO=gt` xếp thêm việc `anh_trang` chế độ so (máy chủ vẫn làm như cũ), tuyến chỉ-Rust `POST /tho/viec/{id}/anh-so` chỉ ghi vào việc, `python -m trung_tam.anh_so` so hai bên (bỏ qua trang đã chỉnh / đã chuyển) + `--don` dọn việc so (#961) |
+| 01/12/2026 | Ảnh sang máy thợ GĐ B: máy thợ đọc mã bìa (onnxruntime + mô hình RapidOCR trên máy đó, kiểm gói lúc khởi động) và quyết chiều thẻ GT bằng vị trí QR khi không chắc; panic không làm sập máy thợ — chế độ so, `TRUNG_TAM_ANH_SO=gt,bia` khi mọi máy thợ có gói (#964) |
+| 01/12/2026 | Ảnh sang máy thợ GĐ C1a: so nhãn mờ / tối bằng bản Rust trên byte gốc sau khi trả lời (`TRUNG_TAM_ANH_SO=nhan`, mặc định tắt), `anh_so` đếm trùng / lệch theo ngày giờ VN + kê ảnh sát ngưỡng; hàm cầu `anh_do_anh_tep` có trần 60 triệu điểm ảnh — cần `libbanin_loi.so` mới trên Oracle (#971) |
 | 01/12/2026 | GĐ E (đẩy xử lý ảnh sang máy thợ): Rà soát — `GET /ra-soat-dong/{id}/trang-anh` có bản Rust trùng từng byte (cỡ ảnh tính từ hộp trang PDF như pdfium bằng lopdf, làm tròn như pypdfium2 — không dựng ảnh); `GET …/anh` bản Rust trả nguyên luồng JPEG nhúng + `x-banin-xoay`, trình duyệt thu nhỏ / xoay; trang không phải một ảnh phủ kín → Python. Dựng bù `anh_ra_soat` trên máy thợ chờ GĐ A |
 
 ---

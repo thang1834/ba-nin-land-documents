@@ -118,13 +118,20 @@ def cham_anh(jpeg, loai, rong, cao):
     """Lời nhắc chụp lại cho một trang GCN / GT vừa nhận (13/11/2026 — như nhãn xanh / cam của trang điện thoại Bá Nin Quét và
     cccd.danh_gia của ảnh thẻ) → danh sách lời ngắn, rỗng là đạt: 'ít điểm ảnh' (dưới DIEM_ANH_IT triệu điểm của loại giấy), 'ảnh mờ',
     'ảnh tối'. Chỉ là lời nhắc trên điện thoại — không chặn Hoàn tất hay chuyển. Ảnh không đo được (thiếu numpy, ảnh lạ) → không nhắc."""
-    ra = []
-    if rong * cao < DIEM_ANH_IT.get(str(loai).upper(), 0) * 10 ** 6:
-        ra.append('ít điểm ảnh, đưa máy lại gần')
     try:
         d = do_anh(jpeg)
     except Exception as e:                    # lời nhắc là phần thêm: không để nó làm hỏng việc nhận trang
         print(f'[tiếp nhận] không chấm được ảnh: {e!r}', file=sys.stderr)
+        d = None
+    return nhan_anh(d, loai, rong, cao)
+
+
+def nhan_anh(d, loai, rong, cao):
+    """Lời nhắc của cham_anh từ số đo `d` (do_anh; None = không đo được → chỉ xét điểm ảnh) và cỡ ảnh."""
+    ra = []
+    if rong * cao < DIEM_ANH_IT.get(str(loai).upper(), 0) * 10 ** 6:
+        ra.append('ít điểm ảnh, đưa máy lại gần')
+    if d is None:
         return ra
     if d['net'] < NGUONG_NET:
         ra.append('ảnh mờ')
