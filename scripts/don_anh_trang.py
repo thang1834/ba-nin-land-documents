@@ -12,7 +12,7 @@ Cách chạy (trên máy, dữ liệu data/ của địa bàn đang chọn):
 
 Bản Rust cùng việc (01/12/2026, mặc định tắt): `banin don-anh-trang` cùng tham số, dòng in, mã thoát, đếm trang bằng cùng pdfium của
 pypdfium2; bật bằng BANIN_LENH_RUST=don-anh-trang + BANIN_LENH_RUST_TEP (scripts/lenh_rust.py) — main() chạy bản Rust, nhường (mã 75:
-không có / không nạp được pdfium, máy không phải Windows) thì chạy tiếp bản này.
+không có / không nạp được pdfium, máy không phải Windows, xóa thật mà có ảnh chỉ-đọc / liên kết) thì chạy tiếp bản này.
 """
 
 import argparse

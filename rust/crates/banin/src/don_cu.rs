@@ -99,10 +99,10 @@ impl Ra {
 }
 
 /// `tim`: mọi bản cũ dưới goc — thư mục `_cu_*`, `_xoa` và từng mục con của `_thu_hoi` (không đi vào bên trong chúng), như os.walk
-/// (không vào liên kết, chỗ không đọc được thì bỏ); xếp như `sorted()`.
-fn tim(goc: &Path) -> Vec<PathBuf> {
-    fn di(d: &Path, ra: &mut Vec<PathBuf>) {
-        let Ok(cac) = fs::read_dir(d) else { return };
+/// (không vào liên kết, chỗ không đọc được thì bỏ); xếp như `sorted()`. `_thu_hoi` không đọc được → lỗi như `iterdir()`.
+fn tim(goc: &Path) -> Kq<Vec<PathBuf>> {
+    fn di(d: &Path, ra: &mut Vec<PathBuf>) -> Kq<()> {
+        let Ok(cac) = fs::read_dir(d) else { return Ok(()) };
         for e in cac.flatten() {
             let p = e.path();
             let ten = tep::ten(&p);
@@ -114,16 +114,17 @@ fn tim(goc: &Path) -> Vec<PathBuf> {
             if ten.starts_with("_cu_") || ten == "_xoa" {
                 ra.push(p);
             } else if ten == "_thu_hoi" {
-                ra.extend(tep::con(&p).unwrap_or_default());
+                ra.extend(tep::con(&p).map_err(|e| Loi::Tep(p.clone(), e))?);
             } else if !la_lk {
-                di(&p, ra);
+                di(&p, ra)?;
             }
         }
+        Ok(())
     }
     let mut ra = Vec::new();
-    di(goc, &mut ra);
+    di(goc, &mut ra)?;
     ra.sort_by_key(|p| tep::khoa_sap(p));
-    ra
+    Ok(ra)
 }
 
 fn giay(m: &fs::Metadata) -> f64 {
@@ -151,7 +152,7 @@ fn do_muc(p: &Path) -> Kq<(f64, u64)> {
 /// `qua_han`: [(đường dẫn, số ngày, byte)] quá `cu_hon` ngày, cũ nhất trước.
 fn qua_han(goc: &Path, cu_hon: i64, luc: f64) -> Kq<Vec<(PathBuf, i64, u64)>> {
     let mut ra = Vec::new();
-    for p in tim(goc) {
+    for p in tim(goc)? {
         let (moi, byte) = do_muc(&p)?;
         #[allow(clippy::cast_possible_truncation)] // int((luc - moi) // 86400)
         let ngay = ((luc - moi) / 86400.0).floor() as i64;
@@ -175,11 +176,28 @@ fn cau_loi(e: &std::io::Error) -> String {
     s.trim_end_matches('.').to_string()
 }
 
-/// `don`: liệt kê (và xóa khi xac_nhan) bản cũ quá hạn dưới goc → ([đường dẫn tương đối], số lỗi).
-fn don(ra: &mut Ra, goc: &Path, cu_hon: i64, xac_nhan: bool, luc: f64) -> Kq<(Vec<String>, usize)> {
-    let muc = qua_han(goc, cu_hon, luc)?;
+/// Một mục sẽ xóa có chỗ `shutil.rmtree` / `unlink` của bản Python làm khác `remove_dir_all` / `remove_file` không: liên kết / junction
+/// (Python từ chối hay đi theo, Rust gỡ liên kết) ở chính mục hay bên trong, tệp chỉ-đọc (Windows: Rust vẫn xóa, Python PermissionError).
+fn xoa_khac_python(p: &Path) -> bool {
+    let Ok(m) = fs::symlink_metadata(p) else { return true };
+    if m.file_type().is_symlink() || m.permissions().readonly() {
+        return true;
+    }
+    m.is_dir() && fs::read_dir(p).map_or(true, |cac| cac.flatten().any(|e| xoa_khac_python(&e.path())))
+}
+
+/// Danh sách sắp xóa thật: có mục xóa khác bản Python → nhường trước khi xóa gì.
+fn kiem_xoa(muc: &[(PathBuf, i64, u64)]) -> nhuong::Kq<()> {
+    if muc.iter().any(|(p, _, _)| xoa_khac_python(p)) {
+        return nhuong("bản cũ có liên kết / tệp chỉ-đọc: rmtree của Python xóa khác remove_dir_all");
+    }
+    Ok(())
+}
+
+/// `don`: liệt kê (và xóa khi xac_nhan) các bản cũ quá hạn `muc` (của `qua_han(goc, …)`) → ([đường dẫn tương đối], số lỗi).
+fn don(ra: &mut Ra, goc: &Path, cu_hon: i64, xac_nhan: bool, muc: &[(PathBuf, i64, u64)]) -> Kq<(Vec<String>, usize)> {
     let (mut loi, mut xong) = (0usize, Vec::new());
-    for (p, ngay, byte) in &muc {
+    for (p, ngay, byte) in muc {
         let ten = tep::tuong_doi(p, goc);
         ra.dong(&format!("{ngay:>5} ngày {:>10} MB  {ten}", format!("{:.1}", chia(*byte, 1e6))))?;
         if xac_nhan {
@@ -229,8 +247,11 @@ fn doc_tu_dong(c: &CauHinh) -> nhuong::Kq<(Option<&'static str>, bool)> {
     Ok((CHE_DO.into_iter().find(|x| *x == cd), !py::cat(&url).is_empty()))
 }
 
-/// `tu_dong`: một lượt mọi địa bàn → mã thoát (0 ổn, 1 có mục không xóa được, 2 chế độ lạ).
-fn tu_dong(c: &CauHinh, ra: &mut Ra, cd: Option<&str>, cu_hon: i64) -> Kq<u8> {
+/// Bản cũ quá hạn của một địa bàn: (địa bàn, thư mục, mục)
+type DiaBanCu = (String, PathBuf, Vec<(PathBuf, i64, u64)>);
+
+/// `tu_dong`: một lượt mọi địa bàn (`ds` đã tìm trước) → mã thoát (0 ổn, 1 có mục không xóa được, 2 chế độ lạ).
+fn tu_dong(ra: &mut Ra, cd: Option<&str>, cu_hon: i64, ds: &[DiaBanCu]) -> Kq<u8> {
     let Some(cd) = cd else {
         ra.dong("⚠ data/cau_hinh.json: \"don_cu_tu_dong\" không phải \"tat\" / \"thu\" / \"bat\" — coi như tắt, không làm gì")?;
         return Ok(2);
@@ -240,10 +261,9 @@ fn tu_dong(c: &CauHinh, ra: &mut Ra, cd: Option<&str>, cu_hon: i64) -> Kq<u8> {
         return Ok(0);
     }
     let mut loi = 0;
-    for db in c.liet_ke_dia_ban(&c.goc_du_lieu) {
+    for (db, goc, muc) in ds {
         ra.dong(&format!("— {db}"))?;
-        let goc = c.goc_du_lieu.join("data").join(tep::path(&db));
-        loi += don(ra, &goc, cu_hon, cd == "bat", bay_gio())?.1;
+        loi += don(ra, goc, cu_hon, cd == "bat", muc)?.1;
     }
     Ok(u8::from(loi > 0))
 }
@@ -258,6 +278,19 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> nhuong::Kq<u8> {
         if co_ntfy && matches!(cd, Some("thu" | "bat")) {
             return nhuong("gửi ntfy chưa có bản Rust");
         }
+        // tìm trước mọi địa bàn (chưa ghi gì): lỗi đọc hay mục xóa khác bản Python thì còn nhường được
+        let mut ds = Vec::new();
+        if matches!(cd, Some("thu" | "bat")) {
+            let luc = bay_gio();
+            for db in c.liet_ke_dia_ban(&c.goc_du_lieu) {
+                let goc = c.goc_du_lieu.join("data").join(tep::path(&db));
+                let muc = qua_han(&goc, cu_hon, luc).or_else(|e| nhuong(format!("đọc bản cũ lỗi ({})", e.ten())))?;
+                if cd == Some("bat") {
+                    kiem_xoa(&muc)?;
+                }
+                ds.push((db, goc, muc));
+            }
+        }
         let thu_muc = c.goc_du_lieu.join("data").join("_he_thong").join("don_cu");
         fs::create_dir_all(&thu_muc).map_err(|e| Loi::Tep(thu_muc.clone(), e))?;
         let bay = Local::now();
@@ -269,10 +302,14 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> nhuong::Kq<u8> {
             .map_err(|e| Loi::Tep(f.clone(), e))?;
         let mut ra = Ra::Tep(tep_log, f);
         ra.dong(&format!("--- {}", bay.format("%Y-%m-%d %H:%M:%S")))?;
-        return Ok(tu_dong(c, &mut ra, cd, cu_hon)?);
+        return Ok(tu_dong(&mut ra, cd, cu_hon, &ds)?);
     }
     let cua = c.ap_dung_dia_ban(ts.lay("--dia-ban"), None)?;
-    let (_, loi) = don(&mut Ra::Man, &cua.dir, cu_hon, ts.co("--xac-nhan"), bay_gio())?;
+    let muc = qua_han(&cua.dir, cu_hon, bay_gio())?;
+    if ts.co("--xac-nhan") {
+        kiem_xoa(&muc)?;
+    }
+    let (_, loi) = don(&mut Ra::Man, &cua.dir, cu_hon, ts.co("--xac-nhan"), &muc)?;
     Ok(u8::from(loi > 0))
 }
 
@@ -292,7 +329,7 @@ mod tests {
             fs::create_dir_all(tam.join(d)).unwrap();
         }
         fs::write(tam.join("tiep_nhan/_thu_hoi/le.txt"), b"x").unwrap();
-        let ten: Vec<String> = tim(&tam).iter().map(|p| tep::tuong_doi(p, &tam)).collect();
+        let ten: Vec<String> = tim(&tam).unwrap().iter().map(|p| tep::tuong_doi(p, &tam)).collect();
         assert_eq!(
             ten,
             ["a/_cu_1", "a/b/_xoa", "tiep_nhan/_thu_hoi/20261101_5", "tiep_nhan/_thu_hoi/le.txt"]
