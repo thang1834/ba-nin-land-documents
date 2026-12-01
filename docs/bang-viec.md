@@ -13,7 +13,6 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 
 ### 1.1 Cần chốt
 
-- [ ] **BM-13** — hạn lưu hồ sơ (ảnh, PDF, dòng rà soát) và lệnh xóa theo hồ sơ.
 - [ ] **VH-6** — trả lại lượt kiểm nhanh tự chạy mỗi PR trên máy riêng (sau BM-3).
 
 Đã chốt 29/11/2026 (chuyển xuống mục 3.1):
@@ -25,6 +24,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - **`pg_stat_statements`** (29/11/2026 tối) — bật ở lượt đưa lên tối 29/11 (`shared_preload_libraries`, khởi động lại PostgreSQL vài giây, rồi `CREATE EXTENSION`); phần còn của PC-1 (mục 3.1) không đổi.
 - **GĐ7** (29/11/2026 tối) — hoãn tới sau GĐ6 (gỡ Python); phần *Dọn cấu trúc sau GĐ6* vẫn làm sau khi gỡ Python như [ke-hoach-rust.md](ke-hoach-rust.md).
 - **Alembic → sqlx** (29/11/2026 tối) — duyệt cả 4 bước của `rust/README.md` mục *CSDL: migration sqlx* (#924): song song ngay khi gộp #924; sau 1–2 tuần không lệch thì `banin-csdl danh-dau` (#928) + `cap_nhat.sh` / `cai_dat.sh` gọi `banin-csdl len`, ngừng revision Alembic; gỡ Alembic cùng đợt gỡ Python.
+- **BM-13** — "ok, nhưng trên drive thì giữ alll nhé": ảnh Tiếp nhận đã chuyển / hủy 30 ngày, bản cũ `_cu_*` / `_xoa` / `_thu_hoi` 90 ngày (ntfy), `tn_lich_su` 90 ngày, `nhat_ky` 24 tháng; hồ sơ chính giữ suốt dự án, xóa ảnh 12 tháng sau bàn giao bằng lệnh quản trị viên; lệnh xóa theo hồ sơ (ẩn danh); Drive giữ tất cả; mọi phần tự xóa có chạy thử, mặc định tắt.
 
 ### 1.2 Làm tay / thử trên máy thật
 
@@ -58,6 +58,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 
 - [ ] **KT-1** — chuyển cửa Rust sang `rust` từng tuyến (đọc trước, ghi sau). Điều kiện một tuyến: bật `so` ít nhất 3 ngày, ít nhất 20 lần so, không lệch, không lỗi 5xx của cửa. Phiên đưa lên làm ở mỗi lần đưa lên: đọc số so / lệch trên máy chủ, thêm dòng `rust <tuyến>` vào `cua_tuyen.txt`, ghi danh sách tuyến đã chuyển vào đây. Lùi: bỏ dòng hay `banin-van-hanh rust tat cua`.
 - [~] **PC-2** — mã hóa bản dump trước khi lên Drive, khóa ở máy chủ (root, 600); khôi phục giải mã được; lượt thử khôi phục Chủ nhật đạt với bản đã mã hóa. Mã xong (bản dump + gói cấu hình mã hóa, lệnh `khoa`, hai bản Python / Rust). Còn: chờ sinh khóa trên Oracle khi đưa lên (`cai_van_hanh.sh`; dựng lại `banin-van-hanh-rust` trước nếu bản Rust đang bật), cất bản sao khóa ở máy quản trị rồi ghi `SAO_LUU_VAN_TAY` vào `van_hanh.env`, `sao-luu` + `khoi-phuc --thu` đạt với bản mã hóa.
+- [~] **BM-13** — tự dọn theo tuổi, mặc định tắt (PR `claude/han-luu-tu-don`): máy chủ `python -m trung_tam.han_luu` (timer `banin-han-luu` 02:40, `TRUNG_TAM_HAN_LUU` = `tat` / `thu` / `bat`) — ảnh Tiếp nhận 30 ngày, `tn_lich_su` 90 ngày, `nhat_ky` 24 tháng qua hàm `nhat_ky_xoa_qua_han` (trigger chỉ-thêm nhận đúng đường đó); máy quản trị `scripts/don_cu.py --tu-dong` mỗi tháng + ntfy; sao lưu thôi bỏ bản cũ vào thùng rác Drive. Còn: lệnh xóa theo hồ sơ (ẩn danh, không xóa Drive) và xóa ảnh 12 tháng sau bàn giao (PR `claude/xoa-theo-ho-so`); người dùng bật công tắc trên Oracle.
 - [~] **BM-3** — script `scripts/ci/cach_ly_may_chay.ps1` (#895: tài khoản `banin-ci`, dịch vụ, Deny hẹp ở `.secrets/` + `data/`, tự kiểm hồ sơ người dùng không đọc được; sửa theo kiểm chéo 10 điểm; [bao-tri.md](bao-tri.md) mục 3b). Còn: người dùng chạy script với quyền quản trị (xem trước bằng `-WhatIf`) rồi chạy lại một lượt CI để kiểm; phần (b)–(e) của BM-3 (khóa action, script cài đặt npm…) chưa làm. Sau đó mới tới **VH-6**.
 
 - [x] **PC-5** — lượt nhanh dưới 3 phút, chạy song song 4 tiến trình (cả bộ 30 phút), so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (#866 #877 #890 #894). Ghi chú: tên tệp tới giây của Bước 1 / 4 về lý thuyết cũng có thể chập chờn kiểu này, chưa gặp.

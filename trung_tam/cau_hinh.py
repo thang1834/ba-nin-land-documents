@@ -61,6 +61,7 @@ class Bien:
     kiem: bool = False          # thư mục của biến ĐÃ ĐẶT được kiểm lúc khởi động: chưa có = nhắc; không phải thư mục / thiếu quyền = ĐÁNG NGỜ
     can_ghi: bool = False       # thư mục phải ghi được
     hong: str = ''              # chức năng hỏng khi giá trị ĐÁNG NGỜ — nối sau "máy chủ vẫn chạy nhưng"
+    chon: tuple = ()            # kiểu chuoi: chỉ nhận một trong các giá trị này — giá trị khác là ĐÁNG NGỜ
     bi_mat: bool = False        # không bao giờ in giá trị
     vi_du: str = ''
     doc_tai: str = ''
@@ -128,6 +129,10 @@ BANG = (
     Bien('TRUNG_TAM_CHAM_MS', 'nguyen', 'Ngưỡng **chậm**, mili-giây: yêu cầu (tới dòng đầu trả lời) hay câu SQL chạy lâu hơn thì ghi một dòng '
          '`yêu cầu chậm` / `truy vấn chậm` kèm mã yêu cầu vào nhật ký (`trung_tam/quan_sat.py`, mục 11a). `0` hay số âm = không ghi. Cửa '
          'Rust đọc cùng biến', 'cham_ms', 500, vi_du='500'),
+    Bien('TRUNG_TAM_HAN_LUU', 'chuoi', 'Tự dọn theo hạn lưu mỗi đêm (`python -m trung_tam.han_luu`, timer `banin-han-luu` — BM-13, '
+         '[quan-tri-may-chu.md](quan-tri-may-chu.md) mục 3, *Hạn lưu*): `tat` = không làm gì, `thu` = chỉ liệt kê những gì quá hạn vào '
+         'nhật ký, `bat` = xóa thật. Không đụng gì trên Drive', 'han_luu', 'tat', '`tat` (tắt)', chon=('tat', 'thu', 'bat'),
+         hong='tự dọn theo hạn lưu không chạy (tính như `tat`)', vi_du='thu'),
     Bien('TRUNG_TAM_PHU_RUST', 'chuoi', 'Nhị phân Rust phủ danh sách phân loại (mục 5n; có thì dùng). `0` = luôn dùng bản Python. Máy chủ '
          'thật: đặt ở `/etc/banin/rust.env` (trỏ `/opt/banin/rust/hien_tai/…`), đổi bằng `banin-van-hanh rust bat\\|tat phu` — '
          '[quan-tri-may-chu.md](quan-tri-may-chu.md) mục 7; cùng cách cho các biến `BANIN_…_RUST` ở bảng dưới',
@@ -209,6 +214,8 @@ def _hien(b, tho):
 
 
 def _khoang(b):
+    if b.chon:
+        return 'một trong ' + ', '.join(f'`{x}`' for x in b.chon)
     if b.toi_thieu is not None and b.toi_da is not None:
         return f'từ {b.toi_thieu} đến {b.toi_da}'
     return f'từ {b.toi_thieu} trở lên' if b.toi_thieu is not None else f'không quá {b.toi_da}' if b.toi_da is not None else ''
@@ -230,6 +237,8 @@ def _doi(b, tho):
     if b.kieu == 'danh_sach':
         return tuple(x.strip() for x in tho.split(',') if x.strip()), '', ''
     if b.kieu == 'chuoi':
+        if b.chon and tho.strip() not in b.chon:
+            return tho.strip(), 'ngo', f'phải là {_khoang(b)}'
         return tho.strip(), '', ''
     if b.kieu == 'dia_chi':
         goc = tho.strip().rstrip('/')
@@ -400,6 +409,7 @@ class CauHinh:
     yeu_cau_cung_luc: int = _MD['yeu_cau_cung_luc']
     cho_cong_giay: float = _MD['cho_cong_giay']
     cham_ms: int = _MD['cham_ms']
+    han_luu: str = _MD['han_luu']
 
     @classmethod
     def tu_moi_truong(cls, khoi_dong=False):
