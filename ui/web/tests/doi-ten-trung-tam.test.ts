@@ -255,12 +255,12 @@ describe('DoiTenTrungTam', () => {
     await cho(() => !!oThuMuc())
     expect(w.text()).toContain('9router trên máy này: sẵn sàng')
     expect(nut('Đọc mã')).toBeUndefined()                                      // chưa có thư mục: như trang trên máy, chưa có khối đọc mã
-    go(oThuMuc()!, ' "D:\Quét\Thôn A" ')
+    go(oThuMuc()!, ' "D:\\Quét\\Thôn A" ')
     await cho(() => !!nut('Đọc mã'))
     expect(w.text()).toContain('Đối chiếu bằng model OCR')
     nut('Đọc mã')!.click()
     await cho(() => gia.xepDocMa.mock.calls.length === 1)
-    expect(gia.xepDocMa.mock.calls[0]![1]).toEqual({ may_tho: 8, goc: '', thu_muc: '', duong_dan: 'D:\Quét\Thôn A' })
+    expect(gia.xepDocMa.mock.calls[0]![1]).toEqual({ may_tho: 8, goc: '', thu_muc: '', duong_dan: 'D:\\Quét\\Thôn A' })
     w.unmount()
   })
 
