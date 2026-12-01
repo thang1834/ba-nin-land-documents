@@ -2,8 +2,10 @@
 byte bản Python (may_tho.ap_ket_qua_tep): file kết quả vào cây tệp (thêm / thay / giữ, xung đột với bản người khác vừa thay → tên xung
 đột), tờ ban_do/<bộ>/<tờ>.json vào bảng to_ban_do (thêm, sửa, không đổi; gzip JSON gọn trùng byte), bỏ qua tờ "_…", thư mục con, file không
 phải .json; bộ không có / đã bỏ → 404; kết quả của việc gộp `ket_qua` gửi lên. So cả ảnh chụp mọi bảng — giờ trong tên xung đột che đi.
-Bỏ qua khi chưa dựng nhị phân."""
+Khác đã biết (như banin day_len, rust/README.md): byte gzip của to_ban_do.noi_dung — zlib-rs mức 6 nén khác zlib của Python ở vài tờ —
+nên cột này so sau khi giải nén, kèm kiểm sha256 / so_thua của dòng khớp JSON giải nén ra. Bỏ qua khi chưa dựng nhị phân."""
 
+import gzip
 import hashlib
 import json
 import re
@@ -90,10 +92,23 @@ class _Che:
         return json.loads(self.text)
 
 
+def _giai_nen(anh):
+    """to_ban_do.noi_dung (bytea dạng chữ, hex sau hai ký tự đầu) → JSON gọn giải nén; sha256 / so_thua của dòng phải khớp JSON đó."""
+    for d in anh['to_ban_do']:
+        b = bytes.fromhex(d['noi_dung'][2:])
+        if b[:2] != bytes((0x1F, 0x8B)):           # tờ gieo sẵn không nén (b'x', b'y')
+            continue
+        j = gzip.decompress(b)
+        if d['sha256'] == hashlib.sha256(j).hexdigest():
+            assert int(d['so_thua']) == len(json.loads(j)['thua']), d
+        d['noi_dung'] = j.decode('utf-8')
+    return anh
+
+
 def _goi(m, kh, ai, duong, than):
     c = _gieo(m)
     r = kh.post(duong.format(**c), headers=c['h'][ai], json=than)
-    return _Che(r), _che(_anh(m))
+    return _Che(r), _che(_giai_nen(_anh(m)))
 
 
 def _t(duong, k, truoc=None):
