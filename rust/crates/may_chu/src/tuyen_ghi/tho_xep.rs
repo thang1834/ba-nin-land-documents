@@ -29,14 +29,14 @@ use crate::tuyen::tho::{MayTho, PHUT_HOAT_DONG, chon as chon_may, chon_may_tho, 
 use crate::tuyen::viec::{Viec, chon, ra_viec};
 
 const LO: (i64, i64) = (i64::MIN, i64::MAX);
-const CHUA_CO_MAY_THO: &str = "chua_co_may_tho";
+pub(super) const CHUA_CO_MAY_THO: &str = "chua_co_may_tho";
 
-fn loi(status: StatusCode, ma: &str, cau: &str, truong: Option<&str>) -> Loi {
+pub(super) fn loi(status: StatusCode, ma: &str, cau: &str, truong: Option<&str>) -> Loi {
     api(status, ma, cau, truong.map(|t| ("truong", t.into())))
 }
 
 /// may_tho.kiem_quyen_llm → 403 chi_quan_tri_llm.
-fn chi_quan_tri(g: &Ghi<'_>, cau: &str) -> Kq<()> {
+pub(super) fn chi_quan_tri(g: &Ghi<'_>, cau: &str) -> Kq<()> {
     if g.ai.la_admin() {
         Ok(())
     } else {
@@ -50,7 +50,7 @@ fn viet<T: Serialize>(v: &T) -> Kq<String> {
 
 /// nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': …}, dia_ban_id=…) của tuyến xếp việc; `bo` là khóa bỏ khỏi
 /// tham_so (đổi tên: `sua`).
-async fn ghi_them(g: &mut Ghi<'_>, v: &Viec, bo: Option<&str>) -> Kq<()> {
+pub(super) async fn ghi_them(g: &mut Ghi<'_>, v: &Viec, bo: Option<&str>) -> Kq<()> {
     #[derive(Serialize)]
     struct Sau<'a> {
         loai: &'a str,
@@ -95,7 +95,7 @@ pub(super) async fn xep(
 }
 
 /// Mọi máy thợ còn hiệu lực, dùng gần nhất trước (thứ tự của may_tho_cua / may_tho_cung_may / may_tho_day_len).
-async fn cac_may_tho(g: &mut Ghi<'_>) -> Kq<Vec<MayTho>> {
+pub(super) async fn cac_may_tho(g: &mut Ghi<'_>) -> Kq<Vec<MayTho>> {
     sqlx::query(chon_may!(" ORDER BY thiet_bi.dung_cuoi_luc DESC, id DESC"))
         .bind(PHUT_HOAT_DONG)
         .fetch_all(&mut *g.kn)

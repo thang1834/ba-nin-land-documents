@@ -4,6 +4,8 @@ file sai / ZIP, hồ sơ đã OCR ở phiên của đơn vị và phiên khác, 
 sơ chọn, Ép chạy lại; đơn ĐKĐĐ (mã đơn, mã tạm, file rời, thư mục trống / ẩn). Dữ liệu gieo của test_cua_rust_ghi_nhap._gieo_nhap thêm
 các phần đó; bỏ qua khi chưa dựng nhị phân banin-may-chu hay đang chạy ở chế độ HTTP thật."""
 
+import unicodedata
+
 import pytest
 from sqlalchemy import select
 
@@ -25,12 +27,21 @@ def _gieo_ocr(m, trang_thai):
                                               '_bo_qua/HS6 - GCN.pdf', 'HS7/_anh_da_ghep/HS7 - GCN 1.jpg', 'anh_roi.jpg')]
         hsq += [('ddk', 'Beta', d) for d in ('CHUACOGIAY_07519_1_1/don.pdf', 'CHUACOGIAY_07519_1_1/cccd.jpg', 'DDK_CHUA_RO_an/x.pdf',
                                               'Khac/x.pdf', 'Trong/.an', '_an/x.pdf', 'roi.pdf', '~$tam.pdf', 'Goc/_goc/x.pdf')]
+        if trang_thai == 'bien':
+            nfd = unicodedata.normalize('NFD', 'HỒ1')
+            hsq += [('gcn', 'Alpha', d) for d in ('HS8/HS8 - gcn.PDF', f'{nfd}/{nfd} - GCN.pdf')]
+            hsq += [('gcn', 'Đông', d) for d in ('D1/D1 - GCN.pdf',)] + [('gcn', 'Rong', 'R1/R1 - GCN.pdf')]
+            hsq += [('ddk', 'Beta', 'chuacogiay_07519_1_2/don.pdf')]
         p.query(M.HoSoQuet).delete()
         p.add_all([M.HoSoQuet(dia_ban_id=db0, loai=l, don_vi=dv, duong=d, tep_id=tep[i % len(tep)], nguoi_tao_id=nv) for i, (l, dv, d) in enumerate(hsq)])
         tong_ket = {'ho_so_chua_xong': {'hs2': 3}} if trang_thai != 'tk_la' else {'ho_so_chua_xong': [1]}
         for ma, mf, tk, hs in (('ocr_alpha', {'don_vi': 'Alpha'}, tong_ket, (('HS1', ('HS1 - GCN.pdf',)), ('HS2', ('HS2 - GCN.pdf',)))),
                                ('ocr_khac', {}, None, (('hs3', ()),)), ('ddk_beta', {}, None, (('CHUACOGIAY_07519_1_1', ('don.pdf',)),)),
-                               ('ocr_trong', {}, {'ho_so': 0}, ())):
+                               ('ocr_trong', {}, {'ho_so': 0}, ()),
+                               *((('ocr_rong', {}, None, ()), ('ocr_dong', {}, None, (('D1', ('D1 - GCN.pdf',)),)),
+                                  ('ocr_alpha_2', {}, None, (('HS8', ('HS8 - GCN.pdf',)), ('HỒ1', (unicodedata.normalize('NFD', 'HỒ1 - GCN.pdf'),)))),
+                                  ('ddk_beta_2', {}, None, (('CHUACOGIAY_07519_1_2', ('don.pdf',)),)))
+                                 if trang_thai == 'bien' else ())):
             po = M.PhienOcr(dia_ban_id=db0, ma=ma, manifest=mf, tong_ket=tk)
             p.add(po)
             p.flush()
@@ -39,10 +50,11 @@ def _gieo_ocr(m, trang_thai):
                 p.add(h)
                 p.flush()
                 p.add_all([M.HoSoTep(ho_so_id=h.id, ten=t, tep_id=tep[0]) for t in (*pdfs, f'{hm}.json')])
-        if trang_thai == 'da_lam':
+        if trang_thai in ('da_lam', 'bien'):
             p.add(M.DaLamNguon(dia_ban_id=db0, ten='bieu1.xlsx', sheet='S', so_dong=2))
             p.add_all([M.DaLamDong(dia_ban_id=db0, dong=2, ma='AA 123', khoa_ma='aa 123', to_thua='1_1'),
-                       M.DaLamDong(dia_ban_id=db0, dong=3, ma='HS3', khoa_ma='hs3')])
+                       M.DaLamDong(dia_ban_id=db0, dong=3, ma='HS3', khoa_ma='hs3'),
+                       *([M.DaLamDong(dia_ban_id=db0, dong=4, ma='HS2', khoa_ma='hs2')] if trang_thai == 'bien' else [])])
         dt = _phien(p, p.get(M.NguoiDung, nv), 'android', chi_dien_thoai=True)
         c['h']['dt'] = {'Authorization': f'Bearer {dt["chuoi"]}'}
         p.commit()
@@ -63,6 +75,11 @@ CA = [
     ('ddk', 'trong', 'nv', '?don_vi=Beta&loai=ddk', 200, 'rust'),
     ('ddk_ep', 'trong', 'nv', '?don_vi=Beta&loai=ddk&ghi_de=true', 200, 'rust'),
     ('ddk_chua_co', 'trong', 'nv', '?don_vi=Khong&loai=ddk', 200, 'rust'),
+    ('bien_gcn', 'bien', 'nv', '?don_vi=Alpha&ocr_lai=hs8,h%E1%BB%921', 200, 'rust'),
+    ('bien_gcn_ep', 'bien', 'nv', '?don_vi=Alpha&ghi_de=1', 200, 'rust'),
+    ('bien_don_vi_nfd', 'bien', 'nv', '?don_vi=' + unicodedata.normalize('NFD', 'Đông').encode().hex('%').upper().join(['%', '']), 200, 'rust'),
+    ('bien_phien_khong_ket_qua', 'bien', 'nv', '?don_vi=Rong&ghi_de=true', 200, 'rust'),
+    ('bien_ddk', 'bien', 'nv', '?don_vi=Beta&loai=ddk', 200, 'rust'),
     ('loai_sai', 'trong', 'nv', '?don_vi=Alpha&loai=x', 422, 'rust'),
     ('don_vi_sai', 'trong', 'nv', '?don_vi=a/b', 422, 'rust'),
     ('khong_quyen', 'trong', 'nv2', '?don_vi=Alpha', 403, 'rust'),
