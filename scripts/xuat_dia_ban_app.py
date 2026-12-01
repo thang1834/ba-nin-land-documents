@@ -5,6 +5,9 @@ chủ tiếp nhận; ghép nối rồi thì lấy bản mới qua GET /api/dia-b
 
     python -X utf8 scripts/xuat_dia_ban_app.py --ra <file.json>
     python -X utf8 scripts/xuat_dia_ban_app.py --ra <file.json> --goc <thư mục chứa data/>
+
+Bản Rust cùng việc (01/12/2026, mặc định tắt): `banin xuat-dia-ban-app` cùng tham số, dòng in, mã thoát, cùng byte file ra (trừ giờ
+tao_luc); bật bằng BANIN_LENH_RUST=xuat-dia-ban-app + BANIN_LENH_RUST_TEP (scripts/lenh_rust.py).
 """
 
 import argparse
@@ -17,6 +20,11 @@ import config  # noqa: E402
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    import lenh_rust                    # BANIN_LENH_RUST có xuat-dia-ban-app: `banin xuat-dia-ban-app` (mặc định bản này)
+    ma = lenh_rust.chay_lenh('xuat-dia-ban-app', argv, Path(__file__).resolve().parents[1])
+    if ma is not None:
+        return ma
     p = argparse.ArgumentParser(description='Xuất cấu hình địa bàn cho app điện thoại Bá Nin Quét (đóng vào APK lúc dựng).')
     p.add_argument('--ra', required=True, help='file JSON ghi ra')
     p.add_argument('--goc', help='thư mục chứa data/ (mặc định: thư mục dự án, hoặc GTDD_DATA_ROOT)')
