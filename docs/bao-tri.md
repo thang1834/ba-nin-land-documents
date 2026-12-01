@@ -468,6 +468,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Ảnh sang máy thợ GĐ A (máy chủ): loại việc ảnh + `viec_tep` lúc giao, tuyến chỉ-Rust `POST /tho/viec/{id}/anh-xong` (điều kiện ghi như `xu_ly_gt_nen`, cờ `chi_rust` ở cửa), thanh bên "N việc ảnh chờ", `kiem-tra` báo việc ảnh chờ quá 4 giờ — chưa xếp việc thật nào (#953) |
 | 01/12/2026 | CN-8 phần b: Bước 4 bản Rust đối chiếu từng trường LLM ↔ RapidOCR (định danh khớp tuyệt đối, bỏ ô mã không phải mã, tờ / thửa bỏ số 0 đầu, chỉ khi mọi trang có khung), ghi vấn đề "Cần xem theo RapidOCR"; cờ `DOI_CHIEU_TRUONG` tắt sẵn — đo tỷ lệ báo giả trước khi bật (#960) |
 | 01/12/2026 | Công cụ: `banin kho-dang-nhap` = `scripts/kho_dang_nhap.py` (đăng nhập / trạng thái / đăng xuất / thu hồi token kho; OAuth chung với `dang-nhap-drive`, DPAPI bằng PowerShell bỏ PSModulePath — sửa cả `token_kho` của `dang-nhap-drive`), mặc định tắt (`BANIN_LENH_RUST`); test so hai bản trên Google giả (#959) |
+| 01/12/2026 | Cửa Rust in PDF đơn / phiếu kê thửa và dựng đơn để lưu bằng cùng Chromium như bản Python (in SAU commit, thư mục tạm 0700 xóa trong Drop; PDF so theo cấu trúc), tách trang CCCD bằng lopdf; banin-cua `OOMPolicy=continue`, trần bộ nhớ 20 % / 30 % (250 / 285 tuyến có bản Rust) (#963) |
 
 ---
 
