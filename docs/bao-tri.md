@@ -470,6 +470,11 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Công cụ: `banin kho-dang-nhap` = `scripts/kho_dang_nhap.py` (đăng nhập / trạng thái / đăng xuất / thu hồi token kho; OAuth chung với `dang-nhap-drive`, DPAPI bằng PowerShell bỏ PSModulePath — sửa cả `token_kho` của `dang-nhap-drive`), mặc định tắt (`BANIN_LENH_RUST`); test so hai bản trên Google giả (#959) |
 | 01/12/2026 | Cửa Rust in PDF đơn / phiếu kê thửa và dựng đơn để lưu bằng cùng Chromium như bản Python (in SAU commit, thư mục tạm 0700 xóa trong Drop; PDF so theo cấu trúc), tách trang CCCD bằng lopdf; banin-cua `OOMPolicy=continue`, trần bộ nhớ 20 % / 30 % (250 / 285 tuyến có bản Rust) (#963) |
 | 01/12/2026 | PC-8 đo thật cờ (a) nhớ đệm câu lệnh và (c) dải cắt viết tay trên 32 hồ sơ / 161 trang: (a) không trúng nhớ đệm, (c) lợi nhỏ, E −1 — cả hai giữ tắt; (b) model nhỏ chưa đo (9router chưa có model nhỏ cùng nhà cung cấp) (#965) |
+| 01/12/2026 | Ảnh sang máy thợ GĐ A (banin-tho): việc `anh_trang` chỉ nhận khi khai `--loai anh_trang`, ảnh tạm `gtdd_anh_*` xóa ngay + dọn sót lúc khởi động, trần tải 64 MB, 404 không qua cửa Rust là lỗi tạm thời (#954) |
+| 01/12/2026 | CN-8 phần c: Rà soát OCR tô ô "cần xem" theo RapidOCR (UBadge ở form, dấu góc ở lưới), cờ `TO_O_CAN_XEM` tắt sẵn (#962) |
+| 01/12/2026 | Cửa Rust In cả ngày — ghép PDF đơn in hai mặt bằng lopdf (trang trắng cùng khổ, thuộc tính thừa kế chép xuống, số trang lệch /Count thì nhường), so theo cấu trúc kể cả ảnh / xoay / CropBox (251 / 285 tuyến có bản Rust) (#966) |
+| 01/12/2026 | Bước 4: tách tiếp nhận bổ sung, gộp manifest / tổng kết sang crate `buoc_4_chung` dùng chung cho banin và cửa máy chủ (không đổi hành vi) (#970) |
+| 01/12/2026 | Cửa Rust Word phiếu kê thửa (crate docx, trùng bản Python sau chuẩn hóa XML C14N; ký tự điều khiển / số trang dạng chữ nhường Python) (#968) |
 
 ---
 
