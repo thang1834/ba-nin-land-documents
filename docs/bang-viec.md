@@ -47,10 +47,10 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [x] Đăng nhập Google và mã ghép bằng Rust (29/11/2026, `tuyen_ghi/dang_nhap_vao.rs`; giới hạn tần suất chung bảng `gioi_han_dang_nhap` với Python — #856).
 - [x] Lịch 23:00 đầy đủ: `banin-may-chu lich-nen bao-cao-ngay` cả lượt (timer `banin-bao-cao-ngay`, khóa lượt chung với Python, Google Sheet, địa bàn nhường gọi Python) — mặc định tắt, bật `banin-van-hanh rust bat lich` (#909); #783 là phần cập nhật từng địa bàn.
 - [ ] Ảnh: gửi trang và đọc vùng của Tiếp nhận, chuyển Tiếp nhận, ảnh tripod của hồ sơ, ảnh dòng rà soát — cách so đã đề xuất ở `docs/ke-hoach-rust.md` GĐ5 mục *Tuyến ảnh* (29/11/2026; ảnh tripod của đơn đang mở đã chuyển, `tripod_anh.rs`) — vướng: Pillow / OpenCV / RapidOCR và ghép PDF không trùng từng byte với bản Rust, cần chốt cách so trước khi làm.
-- [~] Máy thợ: đã bỏ `trung_tam/tho_phu.py` (#901 — đọc bảng rà soát / hồ sơ gửi, tóm tắt nhật ký, kiểm 9router https bằng Rust). Còn: `banin-tho cai-tu-chay` thay tác vụ Task Scheduler trên máy thợ thật; thử tự cập nhật nhị phân trên máy thợ thật.
+- [~] Máy thợ: đã bỏ `trung_tam/tho_phu.py` (#901 — đọc bảng rà soát / hồ sơ gửi, tóm tắt nhật ký, kiểm 9router https bằng Rust). Còn (việc làm tay, mã đã có — `banin-tho cai-tu-chay` ở `rust/crates/tho/src/nen.rs`, gói `banin-cai`): chạy `cai-tu-chay` thay tác vụ Task Scheduler trên máy thợ thật; thử tự cập nhật nhị phân trên máy thợ thật.
 - [~] Alembic → sqlx migrate: phần nền xong (#924 — `rust/crates/csdl`: migration gốc = Alembic head, `banin-csdl len|xem`, test so lược đồ). Cách chuyển đã chốt 29/11/2026 tối (rust/README.md mục *CSDL: migration sqlx*): song song từ khi gộp #924 (mỗi revision Alembic kèm một migration sqlx); sau 1–2 tuần song song không lệch mới chạy `banin-csdl danh-dau` trên CSDL thật (lệnh đã viết — #928, chưa nối `cap_nhat.sh`) và cho `cap_nhat.sh` / `cai_dat.sh` gọi `banin-csdl len`, ngừng revision Alembic; gỡ `trung_tam/migrations` + `alembic` cùng đợt gỡ Python. Còn: hai bước sau đó, và bỏ venv / pip (làm cuối, khi mọi tuyến và việc nền đã có Rust).
 - [ ] Gỡ Python khỏi máy chủ thật sau 30 ngày chạy Rust ổn; tạo nhánh `python-cuoi` ngay trước PR gỡ Python đầu tiên.
-- [ ] Công cụ một lần (`trung_tam/trien_khai/dang_nhap_drive.py`, `scripts/*`) bản Rust — ưu tiên thấp.
+- [~] Công cụ một lần bản Rust — ưu tiên thấp: `dang_nhap_drive.py` → `banin dang-nhap-drive` (#936, bật bằng `BANIN_LENH_RUST`). Còn: `scripts/*`.
 
 ## 3. Kế hoạch cải thiện
 
