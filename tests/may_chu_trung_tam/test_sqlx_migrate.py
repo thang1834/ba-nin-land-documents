@@ -115,6 +115,11 @@ def _chay(nhi_phan, *argv):
     return subprocess.run([nhi_phan, *argv], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300)
 
 
+def _so_migration():
+    """Số migration ở csdl::CAC_MIGRATION (mỗi migration một include_str!)."""
+    return (ROOT / 'rust' / 'crates' / 'csdl' / 'src' / 'lib.rs').read_text(encoding='utf-8').count('include_str!("../migrations/')
+
+
 def test_alembic_head_khop_migration_sqlx():
     from alembic.script import ScriptDirectory
 
@@ -142,7 +147,8 @@ def test_sqlx_dung_luoc_do_nhu_alembic_head(nhi_phan, engine_thu, csdl_sqlx):
         assert not thieu and not thua, f'{muc}: chỉ Alembic có {thieu[:5]}; chỉ sqlx có {thua[:5]}'
     assert len(a['bang']) > 30 and a['trigger'] and a['ham']           # có so thật (không phải hai CSDL trống)
     with engine.connect() as kn:
-        assert kn.execute(text('SELECT version, success FROM _sqlx_migrations')).all() == [(1, True)]
+        assert kn.execute(text('SELECT version, success FROM _sqlx_migrations ORDER BY version')).all() == [
+            (n, True) for n in range(1, _so_migration() + 1)]
         assert kn.execute(text("SELECT to_regclass('alembic_version')")).scalar() is None
     with engine_thu.connect() as kn:
         assert kn.execute(text("SELECT to_regclass('alembic_version')")).scalar() is not None
