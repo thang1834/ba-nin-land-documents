@@ -25,9 +25,8 @@ use google::{CauHinh, Goc, Https, TokenTep};
 pub const MA_NHUONG: u8 = 75;
 pub const PHAM_VI: &str = "https://www.googleapis.com/auth/drive.file";
 const TRAN_GB_MAC_DINH: f64 = 20.0;
-/// Chỉ để thử: trỏ mọi lời gọi Google về máy chủ giả — nhận đúng `http://127.0.0.1:<cổng>` / `http://localhost:<cổng>` (token không bao
-/// giờ đi ra ngoài máy), giá trị khác thì nhường.
-pub const BIEN_GOOGLE_THU: &str = "BANIN_GOOGLE_GOC_THU";
+/// Chỉ để thử (`google::BIEN_GOOGLE_THU`): trỏ mọi lời gọi Google về máy chủ giả.
+pub use google::BIEN_GOOGLE_THU;
 
 #[derive(Debug, PartialEq)]
 enum Lenh {
@@ -93,21 +92,9 @@ fn so_nguyen_gon(s: &str) -> bool {
     !b.is_empty() && b.bytes().all(|c| c.is_ascii_digit())
 }
 
-/// Gốc các lời gọi Google: thật, hay máy chủ giả của test ([`BIEN_GOOGLE_THU`]); giá trị lạ → lỗi (người gọi nhường).
+/// Gốc các lời gọi Google: thật, hay máy chủ giả của test ([`BIEN_GOOGLE_THU`]); giá trị lạ → lỗi (người gọi nhường) — `Goc::tu_bien`.
 pub fn goc_google() -> Result<Goc, &'static str> {
-    match std::env::var(BIEN_GOOGLE_THU) {
-        Err(_) => Ok(Goc::google()),
-        Ok(g) => {
-            let sau = g
-                .strip_prefix("http://127.0.0.1:")
-                .or_else(|| g.strip_prefix("http://localhost:"))
-                .map(|s| s.trim_end_matches('/'));
-            match sau {
-                Some(cong) if !cong.is_empty() && cong.bytes().all(|c| c.is_ascii_digit()) => Ok(Goc::mot_cho(&g)),
-                _ => Err("BANIN_GOOGLE_GOC_THU không phải http://127.0.0.1:<cổng>"),
-            }
-        }
-    }
+    Goc::tu_bien()
 }
 
 fn in_json(kq: &Tu) {

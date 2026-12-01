@@ -403,6 +403,20 @@ def _so_tra_loi(a, b, bo):
 
 # ------------------------------------------------------------------------------------------------------------ ảnh chụp bảng
 CHE = {'luot', 'bam'}             # lượt lịch sử (uuid mỗi yêu cầu), băm chuỗi phiên / mã ghép (ngẫu nhiên)
+# Bảng trigger ghi mà bộ đếm id có thể nhảy ở bản Rust: cửa ghi trang rồi mới thấy phải nhường Python (bìa đổi → Python đọc lại mã bìa),
+# lượt đó rollback nhưng số đã cấp của dãy id không trả lại. So theo THỨ TỰ id, id thay bằng số thứ tự — nội dung và thứ tự vẫn phải trùng.
+# Trong MỘT lượt, các dòng của những bản ghi khác nhau xếp theo (bảng, id bản ghi): một lệnh xóa / sửa nhiều hàng của cửa Rust (Dọn ảnh,
+# đánh số lại trang) đi theo thứ tự vật lý của bảng, không cố định; hoàn tác chỉ cần thứ tự các dòng của CÙNG một bản ghi (giữ nguyên).
+ID_THEO_THU_TU = {'tn_lich_su'}
+
+
+def _xep_luot(dong, luot):
+    """dong (theo id) + luot gốc từng dòng → lượt theo dòng đầu của nó, trong lượt theo (bảng, id bản ghi), giữ thứ tự id trong một bản ghi."""
+    dau = {}
+    for i, l in enumerate(luot):
+        dau.setdefault(l, i)
+    thu_tu = sorted(range(len(dong)), key=lambda i: (dau[luot[i]], dong[i].get('bang') or '', int(dong[i].get('ban_ghi_id') or 0), i))
+    return [{**dong[j], 'id': str(k)} for k, j in enumerate(thu_tu, 1)]
 
 
 def _anh(m):
@@ -413,14 +427,18 @@ def _anh(m):
             cot = list(b.columns)
             sql = (f'SELECT {", ".join(f"{chr(34)}{c.name}{chr(34)}::text" for c in cot)} FROM "{b.name}" ORDER BY '
                    + ', '.join(f'"{c.name}"' for c in b.primary_key.columns))
-            dong = []
+            dong, luot = [], []
             for r in kn.execute(text(sql)):
                 d = {}
+                luot.append(dict(zip((c.name for c in cot), r)).get('luot'))
                 for c, v in zip(cot, r):
                     if v is not None and (isinstance(c.type, DateTime) or c.name in CHE):
                         v = 'CHE'
                     d[c.name] = GIO.sub('GIỜ', v) if isinstance(v, str) else v
                 dong.append(d)
+            if b.name in ID_THEO_THU_TU:
+                cap = sorted(zip(dong, luot), key=lambda x: int(x[0]['id']))
+                dong = _xep_luot([d for d, _ in cap], [l for _, l in cap])
             ra[b.name] = dong
     return ra
 
@@ -483,8 +501,10 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_tho_xep_ocr import TUYEN as THO_XEP_OCR      # xếp việc Bước 4 (hồ sơ quét, máy thợ, chia lô): file đó
     from .test_cua_rust_dang_nhap import TUYEN as DANG_NHAP      # đăng nhập Google / mã ghép (khóa ký giả, Google giả): file đó
     from .test_cua_rust_nhap_dia_ban_don import TUYEN as DB_DON      # khai báo địa bàn, sổ đơn máy quản trị, ô Tổng hợp thửa: file đó
+    from .test_cua_rust_nhap_don_word_phien import TUYEN as WORD_PHIEN      # Word đơn đã lưu, phiên đơn, phiếu kê thửa: file đó
+    from .test_cua_rust_tripod_anh import TUYEN as TRIPOD_ANH      # ảnh của lệnh tripod (ảnh thật do Pillow dựng): file đó
     rieng = (TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
-             | tuyen_tiep_nhan_anh() | DANG_NHAP | DB_DON | THO_TEP | TEP_EXCEL | THO_XEP | THO_BUOC_1 | THO_XEP_OCR)
+             | tuyen_tiep_nhan_anh() | DANG_NHAP | DB_DON | WORD_PHIEN | TRIPOD_ANH | THO_TEP | TEP_EXCEL | THO_XEP | THO_BUOC_1 | THO_XEP_OCR)
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 

@@ -114,6 +114,22 @@ def noi_dung():
     hang('HD_CAU', '&[(&str, &str, &str, &str)]',
          _ds(f'({_chu(n)}, {_chu(q)}, {_chu(a)}, {_chu(HD._khong_dau(q + " " + a))})' for n, q, a in HD.tim_hoi_dap_web('')))
     hang('HD_HUONG_DAN', '&str', _chu(json.dumps({'muc': HD.muc_ban_web()}, ensure_ascii=False, separators=(',', ':'))))
+    # phiếu kê thửa của trang Nhập đơn (ui/core/phieu_ke_thua.py): chữ và kích thước của phiếu trắng để in
+    from core import phieu_ke_thua as PK
+    hang('PHIEU_TIEU_DE', '&str', _chu(PK.TIEU_DE))
+    chu('PHIEU_COT', PK.COT)
+    hang('PHIEU_RONG_MM', '&[i64]', _ds(map(str, PK.RONG_MM)))
+    for k in ('CAO_DONG_MM', 'CO_CHU', 'SO_DONG_TRANG_DAU', 'SO_DONG_TRANG_SAU', 'SO_TRANG_TOI_DA', 'SO_TRANG_MAC_DINH'):
+        hang(f'PHIEU_{k}', 'i64', str(getattr(PK, k)))
+    hang('PHIEU_CHO_TEN', '&str', _chu(PK.CHO_TEN))
+    hang('PHIEU_LOI_DAN', '&str', _chu(PK.LOI_DAN))
+    # phiên đơn của trang Nhập đơn trên bản web (scripts/may_chu/don.py KhoDon, routers/nhap_don.THU_MUC_DON_WEB)
+    from trung_tam.routers import nhap_don as ND
+    DON = TN.mod('don')
+    chu('DON_LOAI_ANH', DON.LOAI)
+    hang('DON_THU_MUC_WEB', '&str', _chu(ND.THU_MUC_DON_WEB))
+    hang('DON_THU_MUC', '&str', _chu(DON.THU_MUC))
+    hang('DON_GIU_GIO', 'u64', str(DON.GIU_GIO))
     return '\n'.join(ra) + '\n'
 
 

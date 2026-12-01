@@ -113,6 +113,21 @@ def test_bat_goi_rust_va_ghi_log(khoa, anh, ngu):
     assert tr('x.jpg', [nha()], log) == ('chữ', 'thu:mo-hinh') and log == []
 
 
+def test_model_nho_va_nho_dem_prompt(khoa, anh, ngu, monkeypatch):
+    """PC-8 bước hai (cờ tắt sẵn): model= (config.LLM_MODEL_NHO) đổi tên model gửi bản Rust; config.LLM_NHO_DEM_PROMPT bật thì
+    transcribe để bản Python làm (cầu chưa đưa cờ câu lệnh thành tin system)."""
+    m = Gia(tra=('chữ', 'thu:nho', []))
+    tr, _, _ = LR.chon(TR, THU, KIEM, m=m, che_do='1')
+    assert tr('x.jpg', [nha()], model='nho') == ('chữ', 'thu:nho')
+    assert m.goi[0][1][0] == [('thu', 'openai', 'http://127.0.0.1:9/v1', 'nho', KHOA)]
+    import config
+    monkeypatch.setattr(config, 'LLM_NHO_DEM_PROMPT', True)
+    monkeypatch.setattr(LO, 'requests', None)       # bản Python gửi thì hỏng ngay ở requests.post — biết là đã nhường
+    with pytest.raises(AttributeError):
+        tr('x.jpg', [nha()])
+    assert len(m.goi) == 1
+
+
 @pytest.mark.parametrize('p', [nha(goc='https://api.openai.com/v1'), nha(kind='la'), {**nha(), 'name': 5}])
 def test_nhuong_python_truoc_khi_goi(khoa, anh, ngu, monkeypatch, p):
     """https:// (bản Rust không có TLS), kind lạ, tên không phải chuỗi: bản Python làm cả lượt."""
