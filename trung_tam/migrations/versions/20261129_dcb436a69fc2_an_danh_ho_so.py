@@ -1,6 +1,7 @@
 """Ẩn danh theo hồ sơ (BM-13 — lệnh Xóa theo hồ sơ của quản trị viên, trung_tam/xoa_ho_so.py): đường sửa có kiểm soát của hai bảng chỉ
 thêm, và lịch sử của chính lần ẩn danh không chép lại dữ liệu vừa bỏ.
-- trigger `nhat_ky_chi_them` (nhat_ky, lich_su) cho UPDATE khi cờ phiên `banin.an_danh` có giá trị VÀ lần sửa chỉ đặt `truoc` / `sau` thành
+- trigger `nhat_ky_chi_them` (nhat_ky, lich_su) cho UPDATE khi id dòng có trong danh sách của cờ phiên `banin.an_danh`
+  (",<bảng>:<id>,…" — lệnh chọn id trước rồi mới sửa: dò sai cũng không xóa trắng cả bảng được) VÀ lần sửa chỉ đặt `truoc` / `sau` thành
   rỗng, mọi cột khác giữ nguyên (dòng còn: ai, lúc, việc, mã). Sửa khác, DELETE (ngoài đường quá 24 tháng của 2c4f374671d6), TRUNCATE vẫn
   bị chặn — cờ chỉ mở được đường XÓA nội dung, không giấu được việc đã xảy ra;
 - `lich_su_ghi` VẪN ghi mọi thay đổi (cả cảnh báo `sua_thang` khi sửa thẳng CSDL); chỉ dòng có trong danh sách của cờ
@@ -23,7 +24,8 @@ down_revision: Union[str, Sequence[str], None] = '2c4f374671d6'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-CO = "lich_su_bien('an_danh') IS NOT NULL"
+# dòng nhat_ky / lich_su đang được ẩn danh: id có trong danh sách của cờ (",nhat_ky:12,lich_su:34,…")
+CO = "strpos(coalesce(lich_su_bien('an_danh'), ''), ',' || TG_TABLE_NAME || ':' || OLD.id || ',') > 0"
 
 XOA_QUA_HAN = """         IF TG_OP = 'DELETE' AND TG_TABLE_NAME = 'nhat_ky' THEN
            IF coalesce(lich_su_bien('han_luu_nhat_ky') = 'on', false) THEN

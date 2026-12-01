@@ -8,6 +8,7 @@ import { trungTam } from '../../api/trung-tam'
 export interface DemHoSo {
   ho_so_tiep_nhan: number; trang_tiep_nhan: number; ho_so_ocr: number; ban_quet: number; tep_cay: number; don: number
   dong_ra_soat: number; dong_so_theo_doi: number; dong_da_lam: number; tep: number; dong_nhat_ky?: number; don_mo?: number
+  dong_so_chung?: number
 }
 export interface HoSoBanGiao { ma: string; tep: number }
 /** Lý do máy chủ bỏ qua hồ sơ khi xóa ảnh đã bàn giao → số hồ sơ. */
@@ -17,7 +18,8 @@ export type BoQua = Partial<Record<'khong_drive' | 'chua_len_drive' | 'dang_ocr'
 export const NHAN_DEM: [keyof DemHoSo, string][] = [
   ['ho_so_tiep_nhan', 'Hồ sơ Tiếp nhận'], ['trang_tiep_nhan', 'Ảnh trang Tiếp nhận'], ['ho_so_ocr', 'Hồ sơ đã OCR'],
   ['ban_quet', 'Bản quét chờ OCR'], ['tep_cay', 'Tệp của địa bàn'], ['don', 'Đơn ĐKĐĐ'], ['don_mo', 'Đơn đang mở'],
-  ['dong_ra_soat', 'Dòng rà soát'], ['dong_so_theo_doi', 'Dòng sổ theo dõi'], ['dong_da_lam', 'Dòng danh sách đã làm'],
+  ['dong_ra_soat', 'Dòng rà soát'], ['dong_so_theo_doi', 'Dòng sổ theo dõi'],
+  ['dong_so_chung', 'Dòng sổ ghi cả mã khác (chỉ bỏ mã này)'], ['dong_da_lam', 'Dòng danh sách đã làm'],
   ['tep', 'Tệp ảnh / PDF trên máy chủ'], ['dong_nhat_ky', 'Dòng nhật ký / lịch sử bỏ nội dung'],
 ]
 

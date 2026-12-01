@@ -10,10 +10,12 @@ Tệp còn chỗ khác dùng (hồ sơ khác, địa bàn khác đã tải lên)
 
 xoa_theo_yeu_cau (khi dân yêu cầu / nhập nhầm): xóa các tệp trên; ẩn danh hàng — bỏ họ tên, số giấy tờ, ngày sinh, giới tính, địa chỉ
 thường trú, pháp nhân, lý do thay đổi (giữ mã, tờ / thửa, địa chỉ thửa, ngày); dòng rà soát thành Loại bỏ, đơn thành Đã hủy (ô Thông tin
-chủ đơn đã tự điền trả về như trước — chu_don.dien_chu); khóa tìm của sổ tính lại; sự kiện cũ của các dòng bỏ phần `dong`, sự kiện mới
-phát cho dòng vừa sửa; bỏ trước / sau của các dòng lich_su / nhat_ky GẮN với hồ sơ (bản ghi bị ẩn danh, mã hồ sơ, lượt hiện tại — không
-dò chuỗi tự do: tên / địa chỉ / ngày sinh giống nhau giữa hai hồ sơ không làm mất lịch sử hồ sơ khác) qua đường có kiểm soát của trigger
-chỉ-thêm (migration dcb436a69fc2: cờ phiên banin.an_danh mang danh sách dòng đang ẩn danh). Từ chối khi địa bàn có việc OCR chờ / đang
+chủ đơn đã tự điền trả về như trước — chu_don.dien_chu); khóa tìm của sổ tính lại; dòng sổ ghi cả mã hồ sơ khác chỉ bị bỏ mã này khỏi
+ô (dữ liệu, lịch sử giữ); sự kiện cũ của các dòng bỏ phần `dong`, sự kiện mới phát cho dòng vừa sửa; bỏ trước / sau của các dòng
+lich_su / nhat_ky GẮN với hồ sơ (bản ghi bị ẩn danh, mã hồ sơ, lượt hiện tại, lần ghi ô Thông tin chủ của thửa đơn đã tự điền có giá
+trị đúng bằng họ tên đã điền — không dò chuỗi tự do: tên / địa chỉ / ngày sinh giống nhau giữa hai hồ sơ không làm mất lịch sử hồ sơ
+khác) qua đường có kiểm soát của trigger chỉ-thêm (migration dcb436a69fc2: cờ phiên banin.an_danh mang danh sách bản ghi đang ẩn danh và
+id từng dòng nhat_ky / lich_su được bỏ nội dung). Từ chối khi địa bàn có việc OCR chờ / đang
 chạy đụng tới mã (máy thợ chạy xong sẽ ghi lại dữ liệu). Một dòng nhat_ky `xoa_theo_yeu_cau` (ai, lúc, lý do, số đếm) — không chép dữ
 liệu đã xóa vào đâu cả.
 
@@ -42,6 +44,7 @@ THANG_BAN_GIAO = 12
 COT_RIENG = ('H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'AZ')
 COT_SO_MA = ('Hồ sơ GCN/GT', 'Đơn ĐKĐĐ')                                 # cột sổ theo dõi ghi mã hồ sơ (scripts/2_gcn_tracker.py)
 COT_SO_RIENG = ('Chủ sử dụng xác minh', 'Tên file GCN', 'Tên file CCCD')
+COT_CHU = 'Thông tin chủ'                                                 # chu_don.COT — ô đơn tự điền vào danh sách phân loại
 BANG_LICH_SU = ('ra_soat_dong', 'don_dkdd', 'theo_doi_thua')             # bảng có trigger lich_su_ghi mà lệnh này ẩn danh
 NHAT_KY_LENH = ('xoa_theo_yeu_cau', 'xoa_anh_ban_giao')                  # dòng nhật ký của chính hai lệnh này: không bao giờ bỏ nội dung
 GHI_CHU = 'Đã xóa dữ liệu cá nhân theo yêu cầu'
@@ -73,8 +76,9 @@ def _khop_duong(duong, k, khoa):
     return False
 
 
-def _co_ma(o, k, khoa):
-    return any(khoa(x) == k for x in re.split(r'[,;\n]', str(o or '')) if x.strip())
+def _cac_ma(o):
+    """Các mã trong một ô sổ (ngăn bằng dấu phẩy / chấm phẩy / xuống dòng)."""
+    return [x.strip() for x in re.split(r'[,;\n]', str(o or '')) if x.strip()]
 
 
 def _don_mo_cua(d):
@@ -103,12 +107,23 @@ def tim(phien, db_id, ma):
     mo_ids = set().union(*(_don_mo_cua(d) for d in don))
     don_mo = (phien.execute(select(M.DonMo).where(M.DonMo.dia_ban_id == db_id, M.DonMo.id.in_(mo_ids))).scalars().all()
               if mo_ids else [])
-    so = [t.id for t in phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == db_id, _loc(M.TheoDoiThua.khoa_tim, k),
-                                                                  or_(*(M.TheoDoiThua.gia_tri.has_key(c) for c in COT_SO_MA)))).scalars()
-          if any(_co_ma(t.gia_tri.get(c), k, khoa) for c in COT_SO_MA)]
+    # dòng sổ chỉ ghi mã này → ẩn danh cả dòng; dòng ghi thêm mã hồ sơ khác (cùng ô hay ô kia) → chỉ bỏ mã này khỏi ô
+    so, so_chung = [], []
+    for s in phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == db_id, _loc(M.TheoDoiThua.khoa_tim, k),
+                                                      or_(*(M.TheoDoiThua.gia_tri.has_key(c) for c in COT_SO_MA)))).scalars():
+        cac = [khoa(x) for c in COT_SO_MA for x in _cac_ma(s.gia_tri.get(c))]
+        if k in cac:
+            (so if set(cac) == {k} else so_chung).append(s.id)
     da_lam = [i for (i,) in phien.execute(select(M.DaLamDong.id).where(M.DaLamDong.dia_ban_id == db_id, M.DaLamDong.khoa_ma == k))]
     return {'db_id': db_id, 'k': k, 'tn': tn, 'ho_so': ho_so, 'dong': dong, 'quet': quet, 'cay': cay, 'don': don, 'don_mo': don_mo,
-            'so': so, 'da_lam': da_lam}
+            'so': so, 'so_chung': so_chung, 'da_lam': da_lam}
+
+
+def khoa_ocr(phien, db_id):
+    """Giữ khóa xếp OCR (`ocr:<địa bàn>:<mã phiên>` — may_tho.xep_ocr, don_phien) của mọi phiên OCR của địa bàn tới hết giao dịch: không
+    ai xếp được việc OCR mới vào giữa lúc kiểm viec_ocr_mo và lúc xóa."""
+    for ma in sorted(phien.execute(select(M.PhienOcr.ma).where(M.PhienOcr.dia_ban_id == db_id)).scalars()):
+        phien.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'ocr:{db_id}:{ma}'})
 
 
 def viec_ocr_mo(phien, db_id, k):
@@ -155,9 +170,18 @@ def _ban_ghi(t):
             'ho_so': t['ho_so'], 'don_mo': [d.id for d in t['don_mo']]}
 
 
-def _dk_vet(phien, t):
+def dau_vet(t):
+    """Phần cần đọc TRƯỚC khi ẩn danh để dò vết: thửa mà đơn của hồ sơ đã tự điền ô Thông tin chủ (don.dien_chu['thua']) và đúng họ tên
+    đã điền → ([mã tờ-thửa], [họ tên])."""
+    thua = sorted({m for d in t['don'] for m in ((d.dien_chu or {}).get('thua') or {})})
+    ten = sorted({x for d in t['don'] if d.dien_chu for x in (str(d.dien_chu.get('ten') or '').strip(), d.ho_ten.strip()) if x})
+    return thua, ten
+
+
+def _dk_vet(phien, t, dau):
     """Điều kiện chọn dòng lich_su / nhat_ky GẮN với hồ sơ: theo bản ghi (bảng + id), theo mã hồ sơ (lich_su.ma_ho_so, nhat_ky.ma — so
-    khóa, kể cả dòng mà bản ghi đã mất). Không dò chuỗi tự do. → (điều kiện lich_su, điều kiện nhat_ky) — danh sách, có thể rỗng."""
+    khóa, kể cả dòng mà bản ghi đã mất), và lần ghi ô Thông tin chủ của thửa đơn đã tự điền mà giá trị cũ / mới ĐÚNG BẰNG họ tên đã điền
+    (dau_vet — bảng quy_chu_sua / nhật ký quy_chu). Không dò chuỗi tự do. → (điều kiện lich_su, điều kiện nhat_ky) — có thể rỗng."""
     khoa, k, db_id, bg = _khoa(), t['k'], t['db_id'], _ban_ghi(t)
     dk_ls = [(M.LichSu.bang == b) & M.LichSu.ban_ghi_id.in_(ids) for b, ids in bg.items() if ids and b in BANG_LICH_SU]
     dk_nk = [(M.NhatKy.doi_tuong == b) & M.NhatKy.doi_tuong_id.in_([str(i) for i in ids]) for b, ids in bg.items() if ids]
@@ -169,6 +193,12 @@ def _dk_vet(phien, t):
         dk_ls.append(M.LichSu.id.in_(ls))
     if nk:
         dk_nk.append(M.NhatKy.id.in_(nk))
+    thua, ten = dau
+    if thua and ten:
+        dk_ls.append((M.LichSu.bang == 'quy_chu_sua') & M.LichSu.ma.in_(thua)
+                     & or_(M.LichSu.truoc[COT_CHU].astext.in_(ten), M.LichSu.sau[COT_CHU].astext.in_(ten)))
+        dk_nk.append((M.NhatKy.doi_tuong == 'quy_chu') & M.NhatKy.doi_tuong_id.in_(thua)
+                     & or_(M.NhatKy.truoc[COT_CHU].astext.in_(ten), M.NhatKy.sau[COT_CHU].astext.in_(ten)))
     return dk_ls, dk_nk
 
 
@@ -183,7 +213,7 @@ def _cau_vet(bang, db_id, dk):
 
 
 def _dem_vet(phien, t):
-    dk_ls, dk_nk = _dk_vet(phien, t)
+    dk_ls, dk_nk = _dk_vet(phien, t, dau_vet(t))
     n = phien.execute(select(func.count()).select_from(M.LichSu).where(*_cau_vet(M.LichSu, t['db_id'], dk_ls))).scalar() if dk_ls else 0
     if dk_nk:
         n += phien.execute(select(func.count()).select_from(M.NhatKy).where(*_cau_vet(M.NhatKy, t['db_id'], dk_nk))).scalar()
@@ -196,7 +226,8 @@ def dem(phien, t):
             'trang_tiep_nhan': phien.execute(select(func.count()).select_from(M.TnTrang)
                                              .where(M.TnTrang.ho_so_id.in_([h.id for h in t['tn']]))).scalar(),
             'ho_so_ocr': len(t['ho_so']), 'ban_quet': len(t['quet']), 'tep_cay': len(t['cay']), 'don': len(t['don']),
-            'don_mo': len(t['don_mo']), 'dong_ra_soat': len(t['dong']), 'dong_so_theo_doi': len(t['so']), 'dong_da_lam': len(t['da_lam']),
+            'don_mo': len(t['don_mo']), 'dong_ra_soat': len(t['dong']), 'dong_so_theo_doi': len(t['so']),
+            'dong_so_chung': len(t['so_chung']), 'dong_da_lam': len(t['da_lam']),
             'tep': len(_tep_cua(phien, t)), 'dong_nhat_ky': _dem_vet(phien, t)}
 
 
@@ -251,20 +282,23 @@ def xoa_dia(kho, xoa):
             TN.xoa_lam_ro(kho, sha)
 
 
-def _xoa_vet(phien, t):
+def _xoa_vet(phien, t, dau, co):
     """Bỏ trước / sau của dòng lich_su / nhat_ky gắn với hồ sơ (_dk_vet) và của lượt hiện tại (chính lệnh này: trả ô Thông tin chủ…).
-    Trigger chỉ-thêm chỉ cho đặt hai cột đó thành rỗng khi cờ banin.an_danh có giá trị."""
-    dk_ls, dk_nk = _dk_vet(phien, t)
+    Trigger chỉ-thêm chỉ cho đặt hai cột đó thành rỗng ở dòng có id trong danh sách của cờ banin.an_danh — chọn id trước, ghi vào cờ
+    (nối sau `co`, phần bản ghi đang ẩn danh), rồi sửa đúng các id đó."""
+    dk_ls, dk_nk = _dk_vet(phien, t, dau)
     luot = (phien.info.get('lich_su') or {}).get('luot')
     if luot:
         dk_ls.append(M.LichSu.luot == luot)
         dk_nk.append(M.NhatKy.luot == luot)
-    so = 0
-    if dk_ls:
-        so += phien.execute(update(M.LichSu).where(*_cau_vet(M.LichSu, t['db_id'], dk_ls)).values(truoc=null(), sau=null())).rowcount
-    if dk_nk:
-        so += phien.execute(update(M.NhatKy).where(*_cau_vet(M.NhatKy, t['db_id'], dk_nk)).values(truoc=null(), sau=null())).rowcount
-    return so
+    ls = phien.execute(select(M.LichSu.id).where(*_cau_vet(M.LichSu, t['db_id'], dk_ls))).scalars().all() if dk_ls else []
+    nk = phien.execute(select(M.NhatKy.id).where(*_cau_vet(M.NhatKy, t['db_id'], dk_nk))).scalars().all() if dk_nk else []
+    _co(phien, co + ''.join(f'lich_su:{i},' for i in ls) + ''.join(f'nhat_ky:{i},' for i in nk))
+    if ls:
+        phien.execute(update(M.LichSu).where(M.LichSu.id.in_(ls)).values(truoc=null(), sau=null()))
+    if nk:
+        phien.execute(update(M.NhatKy).where(M.NhatKy.id.in_(nk)).values(truoc=null(), sau=null()))
+    return len(ls) + len(nk)
 
 
 def _co(phien, gia_tri):
@@ -283,8 +317,10 @@ def xoa_theo_yeu_cau(phien, ai, db_id, ma, ly_do):
     if not any(v for v in so.values()):
         return so, []
     bg = _ban_ghi(t)
+    dau = dau_vet(t)
     # lich_su_ghi vẫn ghi mọi thay đổi; chỉ các dòng này (đang ẩn danh) thì dòng lịch sử bỏ trước / sau. Cờ chỉ sống trong giao dịch này
-    _co(phien, ',' + ','.join(f'{b}:{i}' for b in BANG_LICH_SU for i in bg[b]) + ',')
+    co = ',' + ''.join(f'{b}:{i},' for b in BANG_LICH_SU for i in bg[b])
+    _co(phien, co)
     for d in t['don']:
         if d.dien_chu:
             chu_don.dien_chu(phien, ai, d, xoa=True)         # ô Thông tin chủ đơn này đã tự điền trả về như trước
@@ -305,14 +341,27 @@ def xoa_theo_yeu_cau(phien, ai, db_id, ma, ly_do):
         for c, v in TD._tu_dong({c: v for c, v in s.gia_tri.items() if c not in COT_SO_RIENG}).items():
             setattr(s, c, v)                                # gia_tri + khóa tìm / hai ô lọc tính lại
         s.phien_ban, s.sua_luc = s.phien_ban + 1, func.now()
-    phien.execute(update(M.DaLamDong).where(M.DaLamDong.id.in_(t['da_lam'])).values(chu=None))
+    khoa = _khoa()
+    for s in phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.id.in_(t['so_chung']))).scalars():
+        g = dict(s.gia_tri)                                 # dòng có cả mã hồ sơ khác: chỉ bỏ mã này, dữ liệu của hồ sơ kia giữ
+        for c in COT_SO_MA:
+            if c in g:
+                con = [x for x in _cac_ma(g[c]) if khoa(x) != t['k']]
+                if con:
+                    g[c] = ', '.join(con)
+                else:
+                    del g[c]
+        for c, v in TD._tu_dong(g).items():
+            setattr(s, c, v)
+        s.phien_ban, s.sua_luc = s.phien_ban + 1, func.now()
+    phien.execute(update(M.DaLamDong).where(M.DaLamDong.id.in_(t['da_lam'])).values(chu=None, dia_chi=None))
     phien.execute(delete(M.TnLichSu).where(M.TnLichSu.ho_so_id.in_([h.id for h in t['tn']])))
     for b in ('ra_soat_dong', 'theo_doi_thua'):            # sự kiện cũ mang cả dòng (`dong`) — nghe lại từ con trỏ cũ không thấy nữa
         if bg[b]:
             phien.execute(update(M.SuKien).where(M.SuKien.doi_tuong == b, M.SuKien.doi_tuong_id.in_([str(i) for i in bg[b]]),
                                                  M.SuKien.du_lieu.has_key('dong')).values(du_lieu=M.SuKien.du_lieu.op('-')('dong')))
     phien.flush()
-    so['dong_nhat_ky'] = _xoa_vet(phien, t)
+    so['dong_nhat_ky'] = _xoa_vet(phien, t, dau, co)
     _co(phien, '')
     for d in t['don']:
         phien.refresh(d)
@@ -320,7 +369,7 @@ def xoa_theo_yeu_cau(phien, ai, db_id, ma, ly_do):
     for r in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.id.in_(t['dong']))).scalars():
         dong_bo.phat(phien, 'sua', 'ra_soat_dong', r.id, db_id, {'phien_ocr_id': r.phien_ocr_id, 'bang': r.bang, 'id': r.id,
                                                                 'ma_dong': r.ma_dong, 'dong': RS.ra_dong(r, RS.cung_ho_so(phien, r))})
-    for s in phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.id.in_(t['so']))).scalars():
+    for s in phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.id.in_(t['so'] + t['so_chung']))).scalars():
         dong_bo.phat(phien, 'sua', 'theo_doi_thua', s.id, db_id, {'tab': s.tab, 'dong': TD.ra_dong(s)})
     nhat_ky.ghi(phien, ai, 'xoa_theo_yeu_cau', 'ho_so', ma, sau={'ma': ma, 'ly_do': ly_do, 'dem': so}, dia_ban_id=db_id)
     return so, xoa
@@ -380,13 +429,12 @@ def xem_anh_ban_giao(phien, kho, db_id):
 def xoa_anh_ban_giao(phien, ai, kho, db_id):
     """Xóa tệp (vào kho trước lần bàn giao) của mọi hồ sơ quá hạn sau bàn giao, giữ hàng → (tóm tắt, [sha256 cần bỏ khỏi đĩa])."""
     lich_su.dat(phien, ai, nguon='tay')
+    khoa_ocr(phien, db_id)
     ds, bo = _ban_giao(phien, kho, db_id)
     xoa, ma = [], []
-    for m, t, ids in ds:
-        x = _bo_tep(phien, t, ids)
-        if x:
-            xoa += x
-            ma.append(m)
+    for m, t, ids in ds:                                    # tệp dùng chung còn giữ thì hồ sơ vẫn mất liên kết — vẫn ghi mã
+        xoa += _bo_tep(phien, t, ids)
+        ma.append(m)
     tom = {'ho_so': len(ma), 'tep_xoa': len(xoa), 'bo_qua': bo}
     if ma:
         nhat_ky.ghi(phien, ai, 'xoa_anh_ban_giao', 'dia_ban', db_id, sau={**tom, 'thang': THANG_BAN_GIAO, 'ma': ma}, dia_ban_id=db_id)
