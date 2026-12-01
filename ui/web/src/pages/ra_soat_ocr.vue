@@ -37,6 +37,7 @@ import { CAP_NGUON_GOC, capNguonGoc, VW_THEO_TU, vwTheoTu, catNhap, cauRoiTrang,
 } from '../components/ra_soat_ocr/ra-soat'
 import { boPhanDaGui, cauLech, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, soThem, ttKhiLuu, type DongBang } from '../components/ra_soat_ocr/bang-ho-so'
 import { chonDongXoa, COT_GC, COT_TT, cotLuoiRs, loiGiuaLo, nhaO, oDaSuaLuoi, oKhoaLuoi, useHaiNac } from '../components/ra_soat_ocr/luoi-ra-soat'
+import { oCanXem } from '../components/ra_soat_ocr/can-xem'
 import { useAnhRaSoat } from '../components/ra_soat_ocr/anh-ra-soat'
 import { useLichSuRaSoat } from '../components/ra_soat_ocr/lich-su-ra-soat'
 import { dsPhimRaSoat } from '../components/ra_soat_ocr/phim-ra-soat'
@@ -585,6 +586,7 @@ const daSuaLuoi = computed(() => oDaSuaLuoi(dsBang.value, dongHoSo.value.map(goc
 const cotLuoi = computed(() => (bang.value ? cotLuoiRs(bang.value, dongHoSo.value.some(d => !d.la_dong_don)) : []))
 const khoaOLuoi = computed(() => oKhoaLuoi(dongHoSo.value, cotLuoi.value, cotForm))
 const oLechLuoi = computed(() => oLech(dsBang.value))
+const oCanXemLuoi = computed(() => oCanXem(dongHoSo.value))     // CN-8: ô "cần xem" theo RapidOCR (cờ TO_O_CAN_XEM, tắt sẵn)
 const cauLechThua = computed(() => cauLech(dsBang.value))
 const coNhomThua = computed(() => nhomThua(dsBang.value).length > 0)
 function suaLuoi(id: string, cot: string, moi: string) {
@@ -956,7 +958,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
                                @them="themNDong" @dong-bo="dongBo" @luu="luuBang.chay()" />
                   <UAlert v-for="(c, i) in cauLechThua" :key="`lt${i}`" color="warning" variant="subtle" :icon="bieuTuong('warning')"
                           :description="`${c} Bấm Đồng bộ thửa để chép từ dòng đầu, hoặc sửa tay.`" />
-                  <LuoiHoSo ref="luoi" nho-rong="gtdd_rs_rong" :doc="kieuBang === 'doc'" :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :da-sua="daSuaLuoi" :dau-sua="dauSuaLuoi" :co-lich-su="coLichSu" @sua="suaLuoi" @chon="chonO" @lich-su="xemLichSu"
+                  <LuoiHoSo ref="luoi" nho-rong="gtdd_rs_rong" :doc="kieuBang === 'doc'" :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :o-can-xem="oCanXemLuoi" :da-sua="daSuaLuoi" :dau-sua="dauSuaLuoi" :co-lich-su="coLichSu" @sua="suaLuoi" @chon="chonO" @lich-su="xemLichSu"
                             @them="id => themLuoi.chay(id, 1)" @xoa="xoaODong" />
                   <HopXoaDongLuoi :dong="hoiXoa" :bo-qua="boQuaXoa" :dang="xoaLuoi.dang.value" @huy="hoiXoa = []" @xoa="xoaLuoi.chay()" />
                 </div>
