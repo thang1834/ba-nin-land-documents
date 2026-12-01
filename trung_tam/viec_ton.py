@@ -8,7 +8,7 @@ gì; trang hỏi lúc mở, khi đổi địa bàn, khi có sự kiện liên qu
   tắt còn được coi là sống thêm 5–10 phút.
 - viec: số việc đang chờ / đang làm của địa bàn (bỏ việc nền VIEC_NEN máy chủ tự xếp) + việc đang mở do CHÍNH người gọi xếp
   (`so_cua_toi` đếm đủ, `cua_toi` chỉ SO_VIEC_CUA_TOI việc mới nhất — giao diện đếm theo so_cua_toi); `anh_cho` = việc ảnh / PDF / OCR
-  cho máy thợ (viec.LOAI_ANH, GĐ A đẩy ảnh sang máy thợ 01/12/2026) đang chờ — không nằm trong `cho` (việc nền), máy thợ tắt thì tăng.
+  cho máy thợ (viec.LOAI_ANH_MAY_THO — trừ doc_bia còn là việc nền máy chủ; GĐ A đẩy ảnh sang máy thợ 01/12/2026) đang chờ — không nằm trong `cho` (việc nền), máy thợ tắt thì tăng.
 - ton: hồ sơ Tiếp nhận chưa chuyển (đang chụp, chờ chuyển, trùng mã, lỗi chuyển — tiep_nhan.chua_chuyen) nhận từ NGAY_TON_TIEP_NHAN
   ngày trước trở về trước, kèm tổng chưa chuyển; dòng Chưa kiểm của bảng ra_soat.xlsx ở mọi phiên OCR của địa bàn (như trang Tiến độ —
   bảng ra_soat_moi_… dựng lại không tính); báo cáo Bước 5 CHỜ BÀN GIAO = chưa đánh dấu đã bàn giao VÀ còn ít nhất một hồ sơ chưa có
@@ -53,7 +53,7 @@ def _viec(phien, dia_ban_id, nguoi_id):
                        .order_by(M.Viec.id.desc())).all()
     cua_toi = [{'id': v.id, 'loai': v.loai, 'trang_thai': v.trang_thai, 'tien_do': v.tien_do} for v in mo if v.nguoi_tao_id == nguoi_id]
     anh_cho = phien.execute(select(func.count()).select_from(M.Viec).where(
-        M.Viec.dia_ban_id == dia_ban_id, M.Viec.trang_thai == 'cho', M.Viec.loai.in_(V.LOAI_ANH))).scalar()
+        M.Viec.dia_ban_id == dia_ban_id, M.Viec.trang_thai == 'cho', M.Viec.loai.in_(V.LOAI_ANH_MAY_THO))).scalar()
     return {'cho': sum(1 for v in mo if v.trang_thai == 'cho'), 'dang_lam': sum(1 for v in mo if v.trang_thai == 'dang_lam'),
             'so_cua_toi': len(cua_toi), 'cua_toi': cua_toi[:SO_VIEC_CUA_TOI], 'anh_cho': anh_cho}       # số đếm đủ; danh sách chỉ SO_VIEC_CUA_TOI việc mới nhất
 

@@ -121,12 +121,14 @@ SQL_VIEC_TON = (
     "coalesce((select string_agg(distinct x, ', ' order by x) from (select case when may is not null then coalesce((select "
     "regexp_replace(t.ten, '[|[:cntrl:]]', ' ', 'g') from thiet_bi t where t.id::text = may), 'id ' || may) else "
     "'thợ của người dùng id ' || cua end as x from ton where may is not null or cua is not null) n), '')")
-# Việc ảnh / PDF / OCR cho máy thợ (= trung_tam/viec.LOAI_ANH — script này chạy độc lập, không nạp trung_tam) chờ quá ANH_CHO_GIO giờ →
-# kiem-tra báo (GĐ A đẩy ảnh sang máy thợ, 01/12/2026): máy thợ tắt lâu thì ảnh trang chưa được xử lý. Cột 'anh' để câu trả lời của psql
-# không lẫn với câu khác.
+# Việc ảnh / PDF / OCR cho máy thợ (= trung_tam/viec.LOAI_ANH_MAY_THO — script này chạy độc lập, không nạp trung_tam) chờ quá
+# ANH_CHO_GIO giờ mà không máy nào đang làm việc ảnh (như SQL_VIEC_TON) → kiem-tra báo (GĐ A đẩy ảnh sang máy thợ, 01/12/2026): máy thợ
+# tắt lâu thì ảnh trang chưa được xử lý. Cột 'anh' để câu trả lời của psql không lẫn với câu khác.
 ANH_CHO_GIO = 4
-SQL_VIEC_ANH_CHO = ("select count(*), 'anh' from viec where trang_thai = 'cho' and loai in ('anh_trang', 'doc_bia', 'anh_ra_soat', "
-                    f"'doc_phieu', 'anh_don') and coalesce(khong_truoc, tao_luc) < now() - interval '{ANH_CHO_GIO} hours'")
+_LOAI_ANH = "('anh_trang', 'anh_ra_soat', 'doc_phieu', 'anh_don')"
+SQL_VIEC_ANH_CHO = ("select count(*), 'anh' from viec v where v.trang_thai = 'cho' and v.loai in " + _LOAI_ANH + " and "
+                    f"coalesce(v.khong_truoc, v.tao_luc) < now() - interval '{ANH_CHO_GIO} hours' and not exists (select 1 from viec d "
+                    "where d.trang_thai = 'dang_lam' and d.han_thue >= now() and d.loai in " + _LOAI_ANH + ")")
 NHAC_TOKEN_NGAY = 5                # app OAuth ở chế độ Testing: Google hủy token sau 7 ngày (22/11/2026 máy chủ mất token mà kiem-tra vẫn báo ổn)
 CACH_CAP_LAI = ('cấp lại ở máy quản trị: python trung_tam/trien_khai/dang_nhap_drive.py <người>@<máy> --khoa <khóa SSH>, chọn Gmail kho '
                 '(docs/quan-tri-may-chu.md mục 3)')
@@ -1174,8 +1176,8 @@ def kiem(env):
             vd['viec_het_thue'] = (f'{ton[2]} việc đang làm đã hết hạn thuê — máy đang làm mất liên lạc; quá 30 phút sau hạn thuê thì '
                                    'banin-tho trả việc về hàng đợi (banin-tho có đang chạy không?)')
         if anh := viec_anh_cho():
-            vd['viec_anh_cho'] = (f'{anh} việc ảnh / OCR chờ máy thợ quá {ANH_CHO_GIO} giờ — ảnh trang chưa được xử lý; máy thợ (banin-tho) '
-                                  'có đang bật không?')
+            vd['viec_anh_cho'] = (f'{anh} việc ảnh / OCR chờ máy thợ quá {ANH_CHO_GIO} giờ, không máy nào đang làm việc ảnh — ảnh trang chưa '
+                                  'được xử lý; máy thợ (banin-tho) có đang bật không?')
     try:
         if not _lay_json('http://127.0.0.1:8600/api/v1/suc-khoe', 5).get('ok'):
             vd['api'] = 'API trả lời nhưng báo không ổn (CSDL?)'
