@@ -1,17 +1,9 @@
 <script setup lang="ts">
 // Trang Tiếp nhận trên máy chủ trung tâm (15/11/2026, GĐ6): hồ sơ điện thoại Bá Nin Quét gửi qua Internet vào máy chủ trung tâm
-// (trung_tam/routers/tiep_nhan.py — docs/may-chu-trung-tam.md mục 5m). Cùng bố cục ba cột với trang trên máy (Theo ngày · hồ sơ của ngày
-// · chi tiết). Danh sách tự cập nhật theo luồng sự kiện (`tn_ho_so`) thay cho hỏi mỗi 5 giây. Ghép điện thoại bằng mã QR một lần
-// (POST /api/v1/ma-ghep) thay PIN của máy chủ 8510. Chuyển = máy chủ ghép PDF + xếp việc OCR cho máy thợ (không chạy Bước 4 ở máy này).
-// Mã, thôn, tên điện thoại là dữ liệu: chỉ hiện bằng {{ }}.
-// 16/11/2026 (bỏ máy chủ 8510): thêm phần trang trên máy từng có — sửa trang (chuột phải vào ảnh / nút Sửa trang: GCN ↔ GT, dời, đổi cả
-// nhóm, thay / thêm trang bằng file), Chỉnh 4 góc + Khoanh vùng mã (ChamAnh.vue — máy chủ nắn / đọc bằng RapidOCR), mã máy chủ đọc từ
-// bìa, Thu hồi hồ sơ đã chuyển, Dọn ảnh cũ, chế độ tripod (điện thoại Bá Nin Quét cùng tài khoản trên giá, F8 / F9 chụp).
-// 18/11/2026 (phím tắt — trung-tam.ts: phimTiepNhan): khi không đang gõ trong ô, ↑ ↓ sang hồ sơ trên / dưới, ← → trang trước / sau, R
-// xoay phải, Shift + R xoay trái; chọn một hồ sơ (bấm / ↑ ↓) thì con trỏ vào ô mã, trong ô mã ↑ ↓ vẫn sang hồ sơ trên / dưới; Enter lưu mã
-// rồi sang hồ sơ kế tiếp còn thiếu mã (hoSoThieuMaKe). F8 / F9 ghi ở tooltip nút Chụp GCN / Chụp GT; mọi phím khai ở hộp Phím tắt (`?`).
-// 19/11/2026 bỏ ô chọn thôn cạnh Lưu mã (người dùng: "địa bàn đã có ở trên góc phải, thì không cần cái chỗ an đức kia nữa"); thôn của
-// hồ sơ vẫn ghi ở hàng danh sách, API PUT /tiep-nhan/{id}/thon giữ nguyên.
+// (trung_tam/routers/tiep_nhan.py — docs/may-chu-trung-tam.md mục 5m); cột Theo ngày · hồ sơ của ngày · chi tiết, danh sách tự cập nhật
+// theo luồng sự kiện (`tn_ho_so`). Lời gọi máy chủ: api-tiep-nhan.ts; phần thuần: trung-tam.ts; tripod: dung-tripod.ts + tripod.ts; hộp
+// Ghép điện thoại: chung/HopGhepDienThoai.vue. Mã, thôn, tên điện thoại là dữ liệu: chỉ hiện bằng {{ }}. Hành vi từng phần và lịch sử các
+// đợt yêu cầu: docs/giao-dien.md mục 3b — chú thích lịch sử đầu tệp chuyển sang đó 29/11/2026 (UX-5).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { LoiApi } from '../../api/client'
@@ -19,23 +11,26 @@ import type { DiaBanTtDung } from '../../api/dia-ban-tt'
 import { useBatPhim, usePhimTrang } from '../../api/phim-trang'
 import { PHIM_TIEP_NHAN as KT } from '../../api/bang-phim'
 import { thongBao } from '../../api/thong-bao'
-import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
+import { ngheSuKien } from '../../api/trung-tam'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuThon } from '../chung/cap-don-vi'
 import CanhBaoTrung from '../chung/CanhBaoTrung.vue'
 import CotTheoNgay from '../chung/CotTheoNgay.vue'
+import HopGhepDienThoai from '../chung/HopGhepDienThoai.vue'
 import ImageViewer from '../chung/ImageViewer.vue'
 import { hangCua, idHang, KHONG_TYPEAHEAD, khoaDs, mucGiu, UI_DS_COT, veHang } from '../nhap_don/da-luu'
 import { luaChonNguoiLam, MOI_NGUOI, thamNguoiLam } from '../nhap_don/don-tt'
 import type { Diem } from './cham-anh'
+import { useAnhTrang } from './anh-trang'
+import { apiTiepNhan as api, type ViecTrang } from './api-tiep-nhan'
 import ChamAnh from './ChamAnh.vue'
+import { useTripodTt } from './dung-tripod'
 import LichSuHoSo from './LichSuHoSo.vue'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
-  cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, docTripodTt, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
-  maHien, type MaGhep, duongAnhTrang, nhanKetQua, nhanNgay, nhanPhuHoSo, nhomHoSo, type NhomHs, phimTiepNhan, TEN_NHOM, type TrangTt,
-  trangChoKhung, trangLa, type TripodTt, tripodTuMayChu,
+  cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
+  maHien, nhanKetQua, nhanNgay, nhanPhuHoSo, nhomHoSo, type NhomHs, phimTiepNhan, TEN_NHOM, trangChoKhung, trangLa,
 } from './trung-tam'
 
 const props = defineProps<{ db: DiaBanTtDung }>()
@@ -55,11 +50,9 @@ const dangGhi = ref(false)
 const dangTai = ref(false)
 const ketQua = ref<KetQuaChuyen | null>(null)
 const hoi = ref<'' | 'huy' | 'xoa_trang' | 'chuyen' | 'thu_hoi' | 'don_anh'>('')
-const ghep = ref<MaGhep | null>(null)
+const hopGhep = ref<InstanceType<typeof HopGhepDienThoai> | null>(null)
 const moLichSu = ref(false)                            // khung Lịch sử + Hoàn tác của hồ sơ đang chọn (CN-11, LichSuHoSo.vue)
-const conGiay = ref(0)
 const ketNoi = ref(true)
-const anh = ref<Record<string, string>>({})             // `${trang}:${xoay}` → URL blob
 // 24/11/2026 (người dùng: "Cùng địa bàn xem và sửa hồ sơ của nhau ở tiếp nhận và nhập đơn, không xoá"): máy chủ trả hồ sơ của mọi
 // người ở địa bàn, hàng ghi người gửi, ô Người làm lọc một người (danh sách, tìm, Chuyển vào OCR theo người đó); Hủy / Thu hồi chỉ người
 // gửi + quản trị viên (`xoa_duoc` — nút mờ kèm lời nhắc). Trước đó (19/11/2026) chỉ quản trị viên thấy hồ sơ của người khác.
@@ -126,7 +119,7 @@ async function nap() {
   const l = ++lan
   dangTai.value = true
   try {
-    const d = await trungTam.get<DsTt>(`/api/v1/dia-ban/${id}/tiep-nhan`, { ngay: ngay.value, nguoi: thamNguoi.value })
+    const d = await api.ds(id, ngay.value, thamNguoi.value)
     if (l !== lan) return
     ds.value = d
     emit('loi', '')
@@ -205,9 +198,7 @@ watch(nguoi, () => {
 onBeforeUnmount(() => {
   boNghe()
   clearTimeout(henNap)
-  clearInterval(demNguoc)
-  clearInterval(hoiTripod)
-  for (const u of Object.values(anh.value)) URL.revokeObjectURL(u)
+  thuHet()
 })
 
 function chonNgay(n: string) {
@@ -224,8 +215,7 @@ watch(tim, v => {
   if (!v.trim()) { ketQuaTim.value = null; return }
   henTim = setTimeout(async () => {
     try {
-      ketQuaTim.value = (await trungTam.get<{ ho_so: HoSoTt[] }>(`/api/v1/dia-ban/${diaBan.value}/tiep-nhan/tim`,
-        { tu: v.trim(), nguoi: thamNguoi.value })).ho_so
+      ketQuaTim.value = (await api.tim(diaBan.value, v.trim(), thamNguoi.value)).ho_so
     } catch (e) { baoLoi(e) }
   }, 300)
 })
@@ -238,31 +228,8 @@ watch(ct, (h, cu) => {
   if (viTri.value >= h.trang.length) viTri.value = Math.max(0, h.trang.length - 1)
 })
 
-// Ảnh trang: thẻ ảnh không gửi được Authorization → tải bằng fetch rồi dựng URL blob (nhớ theo trang + góc xoay + góc nắn; `goc` = ảnh
-// chưa nắn cho khung Chỉnh 4 góc). 19/11/2026: tải trước mọi trang của hồ sơ đang chọn (khung ảnh ImageViewer lật trang không chờ) và đo cỡ
-// ảnh thật (đã xoay / nắn) cho khung.
-const coAnh = ref<Record<string, [number, number]>>({})
-const dangTaiAnh = new Set<string>()
-function doCo(url: string): Promise<[number, number] | null> {
-  return new Promise(ok => {
-    const im = new Image()
-    im.onload = () => ok(im.naturalWidth ? [im.naturalWidth, im.naturalHeight] : null)
-    im.onerror = () => ok(null)
-    im.src = url
-  })
-}
-async function taiAnh(t: TrangTt, chuaNan = false) {
-  const h = ct.value
-  const khoa = khoaAnh(t, chuaNan)
-  if (!h || anh.value[khoa] || dangTaiAnh.has(khoa)) return
-  dangTaiAnh.add(khoa)
-  try {
-    const url = URL.createObjectURL(await trungTam.blob(duongAnhTrang(h.id, t, 1600, chuaNan)))
-    const co = await doCo(url)
-    if (co) coAnh.value = { ...coAnh.value, [khoa]: co }
-    anh.value = { ...anh.value, [khoa]: url }
-  } catch (e) { baoLoi(e) } finally { dangTaiAnh.delete(khoa) }
-}
+// Ảnh trang (URL blob, cỡ ảnh thật) — anh-trang.ts; tải trước mọi trang của hồ sơ đang chọn
+const { anh, coAnh, taiAnh, thuHet } = useAnhTrang(() => ct.value, baoLoi)
 watch(trangCt, ts => { for (const t of ts) void taiAnh(t) }, { immediate: true })
 const urlAnh = computed(() => (trangXem.value ? anh.value[khoaAnh(trangXem.value)] : undefined))
 const trangAnh = computed(() => trangChoKhung(trangCt.value, anh.value, coAnh.value))
@@ -282,12 +249,11 @@ async function ghi(viec: () => Promise<unknown>, xong?: string, giuTrang?: numbe
     dangGhi.value = false
   }
 }
-const duong = (h: HoSoTt) => `/api/v1/tiep-nhan/${h.id}`
 function luuMa() {
   const h = ct.value
   if (!h || !oMa.value.trim()) return
   void ghi(async () => {
-    await trungTam.put(`${duong(h)}/ma`, { ma: oMa.value.trim(), rev: h.rev, boi: 'tay' })
+    await api.luuMa(h, oMa.value.trim())
     daSuaMa.value = false
     // sang hồ sơ kế tiếp còn thiếu mã (dưới hồ sơ vừa lưu, hết thì vòng lên đầu — 18/11/2026; trước đó: hồ sơ cần kiểm đầu danh sách)
     const ke = hoSoThieuMaKe(dsHien.value, h.id)
@@ -360,7 +326,7 @@ usePhimTrang(() => [
   ] : []),
 ])
 const xoay = (d: number) => ct.value && trangXem.value &&
-  ghi(() => trungTam.post(`${duong(ct.value!)}/trang/${trangXem.value!.id}/xoay`, { do: d, rev: ct.value!.rev }))
+  ghi(() => api.xoay(ct.value!, trangXem.value!, d))
 /** Xem trang `id` của hồ sơ đang chọn (sau khi sửa / chụp: trang vừa đổi chỗ / đổi loại / vừa thêm). */
 function xemTrang(id: number) {
   const i = trangCt.value.findIndex(t => t.id === id)
@@ -368,12 +334,11 @@ function xemTrang(id: number) {
 }
 
 // ------------------------------------------------------------------ sửa trang (chuột phải vào ảnh, hoặc nút Sửa trang)
-type ViecTrang = 'doi_loai' | 'len' | 'xuong'
 function suaTrang(viec: ViecTrang) {
   const h = ct.value, t = trangXem.value
-  if (h && t) void ghi(() => trungTam.post(`${duong(h)}/trang/${t.id}/sua`, { viec, rev: h.rev }), undefined, t.id)
+  if (h && t) void ghi(() => api.suaTrang(h, t, viec), undefined, t.id)
 }
-const doiNhom = () => ct.value && ghi(() => trungTam.post(`${duong(ct.value!)}/doi-nhom`, { rev: ct.value!.rev }), 'Đã đổi chỗ cả nhóm GCN ↔ GT')
+const doiNhom = () => ct.value && ghi(() => api.doiNhom(ct.value!), 'Đã đổi chỗ cả nhóm GCN ↔ GT')
 const cungLoai = computed(() => trangCt.value.filter(t => t.loai === trangXem.value?.loai))
 const MUC_ANH = computed(() => {
   const t = trangXem.value
@@ -416,7 +381,7 @@ async function xongCham(gt: [number, number, number, number] | Diem[]) {
   dangCham.value = true
   try {
     if (cheDo.value === 'vung') {
-      const d = await trungTam.post<{ ma: string; ung_vien: string[] }>(`${duong(h)}/trang/${t.id}/doc-vung`, { vung: gt })
+      const d = await api.docVung(h, t, gt)
       if (!d.ma) {
         thongBao('Không đọc được mã — khoanh rộng hơn hoặc gõ mã theo ảnh.', 'warning')
         return
@@ -435,7 +400,7 @@ async function xongCham(gt: [number, number, number, number] | Diem[]) {
 function nanGoc(goc: Diem[] | null) {
   const h = ct.value, t = trangXem.value
   if (!h || !t) return
-  return ghi(() => trungTam.post(`${duong(h)}/trang/${t.id}/nan`, { goc, rev: h.rev }),
+  return ghi(() => api.nan(h, t, goc),
     goc ? 'Đã nắn phẳng trang' : 'Đã lấy lại ảnh gốc', t.id)
 }
 
@@ -461,7 +426,7 @@ function napTep(e: Event) {
   if (k === 'thay') form.append('thay', String(t!.id))
   let moi = 0
   void ghi(async () => {
-    const d = await trungTam.guiForm<{ trang: { id: number } }>(`${duong(h)}/trang`, form)
+    const d = await api.guiTrang(h, form)
     moi = d.trang.id
   }, k === 'thay' ? `Đã thay trang bằng file ${f.name}` : `Đã thêm trang ${k} từ file ${f.name}`).then(() => { if (moi) xemTrang(moi) })
 }
@@ -476,57 +441,33 @@ function chonGoiY(m: string) {
 function xacNhan() {
   const h = ct.value, viec = hoi.value
   hoi.value = ''
-  if (viec === 'huy' && h) void ghi(() => trungTam.del(duong(h)), 'Đã hủy hồ sơ')
-  else if (viec === 'xoa_trang' && h && trangXem.value) void ghi(() => trungTam.del(`${duong(h)}/trang/${trangXem.value!.id}`), 'Đã xóa trang')
+  if (viec === 'huy' && h) void ghi(() => api.huy(h), 'Đã hủy hồ sơ')
+  else if (viec === 'xoa_trang' && h && trangXem.value) void ghi(() => api.xoaTrang(h, trangXem.value!), 'Đã xóa trang')
   else if (viec === 'thu_hoi' && h) {
     void ghi(async () => {
-      const d = await trungTam.post<HoSoTt>(`${duong(h)}/thu-hoi`, { rev: h.rev })
+      const d = await api.thuHoi(h)
       thongBao(cauThuHoi(d), 'success')
     })
   } else if (viec === 'don_anh') {
     void ghi(async () => {
-      const d = await trungTam.post<{ ho_so: number; trang: number }>(`/api/v1/dia-ban/${diaBan.value}/tiep-nhan/don-anh`, {})
+      const d = await api.donAnh(diaBan.value)
       thongBao(d.ho_so ? `Đã dọn ảnh ${d.trang} trang của ${d.ho_so} hồ sơ` : 'Không có ảnh cũ nào để dọn', 'success')
     })
   }
   else if (viec === 'chuyen' && ds.value) {
     void ghi(async () => {
-      ketQua.value = await trungTam.post<KetQuaChuyen>(`/api/v1/dia-ban/${diaBan.value}/tiep-nhan/chuyen`,
-        { ngay: ds.value!.ngay, ca_chua_kiem: tich.value, ...(thamNguoi.value ? { nguoi: Number(thamNguoi.value) } : {}) })
+      ketQua.value = await api.chuyen(diaBan.value, ds.value!.ngay, tich.value, thamNguoi.value)
       tich.value = false
     })
   }
 }
 
-// Ghép điện thoại: mã QR một lần (hạn 10 phút) — điện thoại vào bằng tài khoản của chính người đang dùng app. 19/11/2026: mã mở trang
-// Điện thoại của bản web ở mục Hồ sơ (camera thường — iPhone chưa có app); app Bá Nin Quét quét mã trong app như trước.
-let demNguoc: ReturnType<typeof setInterval> | undefined
-async function moGhep() {
-  try {
-    const p = await layPhien()
-    ghep.value = await trungTam.post<MaGhep>('/api/v1/ma-ghep', { dia_ban_id: diaBan.value, goc: p?.may_chu, trang: 'ho_so' })
-    conGiay.value = ghep.value.giay
-    clearInterval(demNguoc)
-    demNguoc = setInterval(() => { if (--conGiay.value <= 0) clearInterval(demNguoc) }, 1000)
-  } catch (e) { baoLoi(e) }
-}
-function chepLienKet() {
-  if (ghep.value?.lien_ket) void navigator.clipboard?.writeText(ghep.value.lien_ket).then(() => thongBao('Đã chép liên kết ghép nối', 'success'))
-}
+// Ghép điện thoại: mã QR một lần (hạn 10 phút) mở trang Điện thoại của bản web ở mục Hồ sơ — chung/HopGhepDienThoai.vue
+const moGhep = () => hopGhep.value?.mo()
 
 // ------------------------------------------------------------------ chế độ tripod: điện thoại cùng tài khoản trên giá, máy tính bấm chụp
-const tripodMc = ref<TripodTt | null>(null)
-const tripod = computed(() => tripodTuMayChu(tripodMc.value))
-let hoiTripod: ReturnType<typeof setInterval> | undefined
-async function napTripod() {
-  if (diaBan.value == null || document.hidden) return
-  // hỏi mỗi 4 giây: lượt sau là lần thử lại (docTripodTt tắt thử lại của lớp gọi chung); lỗi → coi như chưa có điện thoại nào trên giá
-  try { tripodMc.value = await docTripodTt(diaBan.value) } catch { tripodMc.value = null }
-}
-onMounted(() => {
-  void napTripod()
-  hoiTripod = setInterval(() => { void napTripod() }, 4000)
-})
+// hỏi mỗi 4 giây, cả lúc mở trang (dung-tripod.ts); lỗi → coi như chưa có điện thoại nào trên giá
+const { tripod, nap: napTripod } = useTripodTt(() => diaBan.value, true)
 useBatPhim(phimChup)
 const chupDuoc = computed(() => !!tripod.value && chuaChuyen.value)
 const dangChup = ref(false)
@@ -536,8 +477,7 @@ async function chupTripod(loai: 'GCN' | 'GT', lai = false) {
   const thay = lai ? trangXem.value?.id ?? null : null
   dangChup.value = true
   try {
-    const d = await trungTam.post<{ trang: TrangTt; anh_goc: { rong: number; cao: number; kieu: string } }>(
-      `/api/v1/dia-ban/${diaBan.value}/tripod/chup`, { kieu: 'ho_so', ho_so_id: h.id, loai: lai ? trangXem.value?.loai ?? loai : loai, thay })
+    const d = await api.chupTripod(diaBan.value, h, lai ? trangXem.value?.loai ?? loai : loai, thay)
     await nap()
     xemTrang(d.trang.id)
     if (d.trang.canh_bao.length) thongBao(`Ảnh ${d.trang.loai} trang ${d.trang.stt}: ${d.trang.canh_bao.join(', ')} — chụp lại nếu cần`, 'warning', 10)
@@ -553,7 +493,7 @@ async function hoSoMoi() {
   if (!thonMoi.value || dangTao.value) return
   dangTao.value = true
   try {
-    const h = await trungTam.post<HoSoTt>(`/api/v1/dia-ban/${diaBan.value}/tiep-nhan`, { thon: thonMoi.value })
+    const h = await api.taoHoSo(diaBan.value, thonMoi.value)
     tim.value = ''
     ketQuaTim.value = null
     ngay.value = 'hom-nay'
@@ -859,23 +799,7 @@ const nhanTrang = computed(() => {
       </template>
     </UModal>
 
-    <UModal :open="!!ghep" title="Ghép điện thoại" :ui="{ content: 'max-w-sm' }" @update:open="(v: boolean) => { if (!v) ghep = null }">
-      <template #body>
-        <div v-if="ghep" class="flex flex-col items-center gap-3 text-sm">
-          <img v-if="ghep.qr && conGiay > 0" :src="ghep.qr" alt="Mã QR ghép nối" class="size-56">
-          <p v-if="conGiay > 0">Quét mã bằng camera điện thoại để chụp hồ sơ ngay trên trình duyệt. Mã dùng một lần, còn
-            {{ Math.floor(conGiay / 60) }}:{{ String(conGiay % 60).padStart(2, '0') }}.</p>
-          <p v-else class="text-warning">Mã đã hết hạn — tạo mã mới.</p>
-        </div>
-      </template>
-      <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <UButton v-if="ghep?.lien_ket && conGiay > 0" label="Chép liên kết" :icon="bieuTuong('content_copy')" color="neutral" variant="ghost" @click="chepLienKet" />
-          <UButton label="Tạo mã mới" color="neutral" variant="outline" @click="moGhep" />
-          <UButton label="Xong" @click="ghep = null" />
-        </div>
-      </template>
-    </UModal>
+    <HopGhepDienThoai ref="hopGhep" :dia-ban="diaBan" trang="ho_so" tieu-de="Ghép điện thoại" dem-nguoc @loi="baoLoi" />
 
     <LichSuHoSo v-model:open="moLichSu" :ho-so="ct" @da-hoan-tac="nap" />
   </div>

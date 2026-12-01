@@ -134,6 +134,10 @@ BANG = (
          mac_dinh_chu='`/opt/banin/rust/banin-phu-phan-loai`', doc_tai='trung_tam/phan_loai_sheet.py'),
     Bien('TRUNG_TAM_SO_NEN_CU', 'chuoi', '`1` = máy làm việc ghi sổ theo dõi nền theo đường cũ (vùng tạm xlsx + script Bước 5, chậm) — '
          'đường lùi của mục 5h. Không đặt thì đi thẳng trên CSDL', doc_tai='trung_tam/so_nen.py'),
+    Bien('TRUNG_TAM_SO_DO_TEP', 'chuoi', 'Tệp `banin-api` ghi ảnh số đo theo tuyến (tối đa một lần mỗi phút) cho `banin-van-hanh '
+         'kiem-tra` báo khi vượt ngưỡng và gửi bảng 10 tuyến chậm nhất mỗi tuần (PC-1, [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 4). '
+         'Máy chủ thật: `/var/lib/banin/so_do.json` (chỗ kiem-tra đọc). Không đặt thì không ghi', vi_du='/var/lib/banin/so_do.json',
+         doc_tai='trung_tam/quan_sat.py'),
     Bien('TRUNG_TAM_NEN_HANG_VIEC', 'chuoi', '`1` = dò thẻ trang GT, đưa file Báo cáo ngày lên Google Sheet và xóa khỏi đĩa ảnh Dọn ảnh cũ '
          'vừa bỏ là việc trong hàng việc (máy '
          'làm việc `banin-tho` làm — tiến trình API chết giữa chừng không mất), báo máy tính tripod ghi cùng giao dịch nhận ảnh (KT-5 phần 2, '

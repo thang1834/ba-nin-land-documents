@@ -248,10 +248,13 @@ def tep_id(phien, sha256, co):
 
 
 def _danh_so(phien, ho_so_id, loai):
-    """stt 1..n liên tục cho trang của một loại (sau xóa / thay)."""
+    """stt 1..n liên tục cho trang của một loại (sau xóa / thay) — chỉ ghi trang đổi số, lần lượt (như UPDATE … WHERE t.stt <> x.so
+    của cửa Rust)."""
     for i, t in enumerate(phien.execute(select(M.TnTrang).where(M.TnTrang.ho_so_id == ho_so_id, M.TnTrang.loai == loai)
-                                        .order_by(M.TnTrang.stt, M.TnTrang.id)).scalars(), 1):
-        t.stt = i
+                                        .order_by(M.TnTrang.stt, M.TnTrang.id)).scalars().all(), 1):
+        if t.stt != i:
+            t.stt = i
+            phien.flush()
     phien.flush()
 
 
@@ -420,13 +423,14 @@ def _xep_lai(phien, h, moi):
     """moi: {id trang: (loại, stt)} cho MỌI trang → ghi, giữ stt liên tục; hồ sơ đã Hoàn tất phải còn trang GCN (như KhoTam._con_gcn)."""
     if h.trang_thai in CHO and not any(l == 'GCN' for l, _ in moi.values()):
         raise LoiApi(422, 'can_gcn', 'Hồ sơ đã Hoàn tất phải còn ít nhất một trang GCN.')
-    cac = {t.id: t for t in cac_trang(phien, [h.id])[h.id]}
-    for i, t in enumerate(cac.values()):             # hai bước: tránh trùng (loại, stt) tạm thời — không có ràng buộc duy nhất nhưng
-        t.stt = -(i + 1)                              # giữ thứ tự xác định
-    phien.flush()
-    for tid, (loai, stt) in moi.items():
-        cac[tid].loai, cac[tid].stt = loai, stt
-    phien.flush()
+    # một bước, chỉ trang đổi, lần lượt theo thứ tự cac_trang — như xep_lai của cửa Rust (UPDATE … WHERE loai <> $2 OR stt <> $3): không
+    # có ràng buộc duy nhất trên (loại, stt) nên không cần bước stt âm tạm; trigger tn_lich_su_ghi (Hoàn tác, 29/11/2026) ghi đúng một
+    # dòng cho mỗi trang đổi, cùng thứ tự với bản Rust (test_cua_rust_tiep_nhan so từng dòng)
+    for t in cac_trang(phien, [h.id])[h.id]:
+        loai, stt = moi[t.id]
+        if (t.loai, t.stt) != (loai, stt):
+            t.loai, t.stt = loai, stt
+            phien.flush()
 
 
 def sua_trang(phien, ai, h, trang_id, viec):
@@ -611,6 +615,7 @@ def chep_gt(phien, ai, h, nguon_id):
     for i, t in enumerate(cac, 1):
         phien.add(M.TnTrang(ho_so_id=h.id, loai='GT', stt=i, tep_id=t.tep_id, rong=t.rong, cao=t.cao, xoay=t.xoay,
                             canh_bao=list(t.canh_bao or [])))
+    phien.flush()                                     # trang trước, gt_chep_tu sau — cùng thứ tự với cửa Rust (dòng tn_lich_su)
     h.gt_chep_tu = nguon_id
     phien.flush()
     _sua(h)
