@@ -23,6 +23,7 @@ MIEN = {
     'POST /api/v1/quan-tri-dia-ban/kiem-ten': _KIEM,
     'POST /api/v1/quan-tri-dia-ban/thon/kiem': _KIEM,
     'POST /api/v1/quan-tri-dia-ban/quy-doi-to/thu': _KIEM,
+    'POST /api/v1/phien-web/cookie': 'đổi chuỗi phiên web đang dùng sang cookie HttpOnly (BM-8) — như xoay phiên, không đổi dữ liệu',
     'PUT /api/v1/dia-ban/{id_}/dang-lam': 'nhịp báo ai đang mở hồ sơ nào (bảng tạm dang_lam, tự hết hạn)',
     'DELETE /api/v1/dia-ban/{id_}/dang-lam': 'nhịp báo ai đang mở hồ sơ nào (bảng tạm dang_lam, tự hết hạn)',
     'POST /api/v1/phien-ocr/{id_}/chia-gop/{ma_chia}/ve-tai': _VE,
