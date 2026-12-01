@@ -98,16 +98,33 @@ impl Ra {
     }
 }
 
+/// Chính `p` hay thứ gì bên trong là liên kết / junction (`is_symlink` của Rust gồm cả junction, còn `os.walk` / `rglob` của Python đi vào
+/// junction): Rust với Python đếm / liệt kê / xóa khác nhau — nơi gọi nhường. Chỗ không đọc được thì bỏ như os.walk.
+pub(crate) fn co_lien_ket(p: &Path) -> bool {
+    let Ok(m) = fs::symlink_metadata(p) else { return false };
+    if m.file_type().is_symlink() {
+        return true;
+    }
+    m.is_dir() && fs::read_dir(p).is_ok_and(|cac| cac.flatten().any(|e| co_lien_ket(&e.path())))
+}
+
+/// Chỉ chính `p` là liên kết / junction (không xét bên trong).
+fn co_lien_ket_rieng(p: &Path) -> bool {
+    fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())
+}
+
 /// `tim`: mọi bản cũ dưới goc — thư mục `_cu_*`, `_xoa` và từng mục con của `_thu_hoi` (không đi vào bên trong chúng), như os.walk
-/// (không vào liên kết, chỗ không đọc được thì bỏ); xếp như `sorted()`. `_thu_hoi` không đọc được → lỗi như `iterdir()`.
-fn tim(goc: &Path) -> Kq<Vec<PathBuf>> {
-    fn di(d: &Path, ra: &mut Vec<PathBuf>) -> Kq<()> {
+/// (chỗ không đọc được thì bỏ); xếp như `sorted()`. `_thu_hoi` không đọc được → lỗi như `iterdir()`. Gặp liên kết / junction ở đường đi
+/// hay trong một bản cũ → nhường ([`co_lien_ket`]).
+fn tim(goc: &Path) -> nhuong::Kq<Vec<PathBuf>> {
+    fn di(d: &Path, ra: &mut Vec<PathBuf>) -> nhuong::Kq<()> {
         let Ok(cac) = fs::read_dir(d) else { return Ok(()) };
         for e in cac.flatten() {
             let p = e.path();
             let ten = tep::ten(&p);
-            // os.walk xếp liên kết tới thư mục vào dirs (theo đích) nhưng không đi vào
-            let la_lk = e.file_type().is_ok_and(|t| t.is_symlink());
+            if e.file_type().is_ok_and(|t| t.is_symlink()) {
+                return nhuong("liên kết / junction trong cây địa bàn");
+            }
             if !p.is_dir() {
                 continue;
             }
@@ -115,7 +132,7 @@ fn tim(goc: &Path) -> Kq<Vec<PathBuf>> {
                 ra.push(p);
             } else if ten == "_thu_hoi" {
                 ra.extend(tep::con(&p).map_err(|e| Loi::Tep(p.clone(), e))?);
-            } else if !la_lk {
+            } else {
                 di(&p, ra)?;
             }
         }
@@ -123,6 +140,9 @@ fn tim(goc: &Path) -> Kq<Vec<PathBuf>> {
     }
     let mut ra = Vec::new();
     di(goc, &mut ra)?;
+    if ra.iter().any(|p| co_lien_ket(p)) {
+        return nhuong("bản cũ có liên kết / junction bên trong");
+    }
     ra.sort_by_key(|p| tep::khoa_sap(p));
     Ok(ra)
 }
@@ -150,7 +170,7 @@ fn do_muc(p: &Path) -> Kq<(f64, u64)> {
 }
 
 /// `qua_han`: [(đường dẫn, số ngày, byte)] quá `cu_hon` ngày, cũ nhất trước.
-fn qua_han(goc: &Path, cu_hon: i64, luc: f64) -> Kq<Vec<(PathBuf, i64, u64)>> {
+fn qua_han(goc: &Path, cu_hon: i64, luc: f64) -> nhuong::Kq<Vec<(PathBuf, i64, u64)>> {
     let mut ra = Vec::new();
     for p in tim(goc)? {
         let (moi, byte) = do_muc(&p)?;
@@ -176,8 +196,8 @@ fn cau_loi(e: &std::io::Error) -> String {
     s.trim_end_matches('.').to_string()
 }
 
-/// Một mục sẽ xóa có chỗ `shutil.rmtree` / `unlink` của bản Python làm khác `remove_dir_all` / `remove_file` không: liên kết / junction
-/// (Python từ chối hay đi theo, Rust gỡ liên kết) ở chính mục hay bên trong, tệp chỉ-đọc (Windows: Rust vẫn xóa, Python PermissionError).
+/// Một mục sẽ xóa có chỗ `shutil.rmtree` / `unlink` của bản Python làm khác `remove_dir_all` / `remove_file` không: tệp / thư mục
+/// chỉ-đọc (Windows: Rust vẫn xóa, Python PermissionError) — liên kết / junction đã nhường từ lúc tìm, ở đây soát lại cho chắc.
 fn xoa_khac_python(p: &Path) -> bool {
     let Ok(m) = fs::symlink_metadata(p) else { return true };
     if m.file_type().is_symlink() || m.permissions().readonly() {
@@ -284,7 +304,15 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> nhuong::Kq<u8> {
             let luc = bay_gio();
             for db in c.liet_ke_dia_ban(&c.goc_du_lieu) {
                 let goc = c.goc_du_lieu.join("data").join(tep::path(&db));
-                let muc = qua_han(&goc, cu_hon, luc).or_else(|e| nhuong(format!("đọc bản cũ lỗi ({})", e.ten())))?;
+                // tỉnh / xã là liên kết (hai địa bàn trỏ cùng đích: bản Python xóa ở địa bàn trước, địa bàn sau không còn gì)
+                if goc.parent().is_some_and(co_lien_ket_rieng) || co_lien_ket_rieng(&goc) {
+                    return nhuong("địa bàn là liên kết / junction");
+                }
+                let muc = match qua_han(&goc, cu_hon, luc) {
+                    Ok(m) => m,
+                    Err(nhuong::Ngung::Loi(e)) => return nhuong(format!("đọc bản cũ lỗi ({})", e.ten())),
+                    Err(n) => return Err(n),
+                };
                 if cd == Some("bat") {
                     kiem_xoa(&muc)?;
                 }

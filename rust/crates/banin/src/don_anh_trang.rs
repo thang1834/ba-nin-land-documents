@@ -119,8 +119,9 @@ fn dem_trang(_: &CauHinh) -> impl FnMut(&Path) -> nhuong::Kq<usize> {
 }
 
 fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> nhuong::Kq<u8> {
+    // `config.ap_dung_dia_ban` kiểm cả `--dot ""` ("✗ --dot: Mã phiên trống", không xóa gì) — truyền nguyên, chỉ lọc rỗng lúc chọn phiên
+    let cua = c.ap_dung_dia_ban(ts.lay("--dia-ban"), ts.lay("--dot"))?;
     let dot = ts.lay("--dot").filter(|d| !d.is_empty());
-    let cua = c.ap_dung_dia_ban(ts.lay("--dia-ban"), dot)?;
     let phien = match dot {
         Some(ma) => {
             let d = duong_dan::thu_muc_dot(ma, &cua.dot)?.dot;
@@ -136,6 +137,11 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> nhuong::Kq<u8> {
             .collect(),
         None => Vec::new(),
     };
+    // liên kết / junction (phiên, ho_so hay bên trong): rglob của Python đi vào junction còn Rust không, hai phiên trỏ cùng đích thì bản
+    // Python xóa ở phiên trước rồi phiên sau không còn gì — nhường trước khi in / xóa gì
+    if phien.iter().any(|d| crate::don_cu::co_lien_ket(d)) {
+        return nhuong("phiên có liên kết / junction");
+    }
     let thu = ts.co("--thu");
     let mut dem = dem_trang(c);
     let mut cac = Vec::new();
