@@ -464,6 +464,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Kiểm: bốn ca đỏ của lượt CI cuối 01/12 — `phat_hanh_tho` bỏ PSModulePath khi gọi powershell 5.1 (gọi từ PowerShell 7 thì Get-Acl không nạp, mất cảnh báo khóa ký); test so py/rs che `gio` HH:MM; bảng tệp có `/dia-ban/{id}/tep/tai`; `phien-web/cookie` vào MIEN (#955) |
 | 01/12/2026 | Kiểm phụ thuộc: npm audit ui/web sạch — ghi đè `cross-spawn` 7.1.0 (GHSA-ghv9-86vm-4v8m; ngoại lệ tuổi tối thiểu, người dùng duyệt), `minimatch` 11.0.9, `glob` 14.0.6 (#956) |
 | 01/12/2026 | Công cụ: `banin xuat-dia-ban-app` = `scripts/xuat_dia_ban_app.py` (cấu hình địa bàn đóng vào APK), mặc định tắt (`BANIN_LENH_RUST`); `test_xuat_dia_ban_app_rust.py` so byte hai bản (#957) |
+| 01/12/2026 | CN-8a: `scripts/ty_le_sua.py` đo tỷ lệ người sửa theo trường từ `lich_su` (chỉ đọc, chỉ số tổng hợp; bỏ dòng đã xóa, ô trống mọi dạng như nhau, hoa / thường đếm riêng, lỗi kết nối không lộ chuỗi) (#958) |
 
 ---
 
