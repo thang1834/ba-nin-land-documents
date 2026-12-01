@@ -20,6 +20,9 @@ pub use xuat::{DauVao, Xuat, xuat};
 
 mod don_dang_ky;
 
+/// Mẫu trắng mặc định của python-docx (`Document()`) — tài liệu dựng từ đầu (Thông báo, phiếu kê thửa của trang Nhập đơn).
+pub const MAU_TRANG: &[u8] = include_bytes!("mac_dinh.docx");
+
 use loi::ngay::Ngay;
 
 /// Ba giá trị lấy khi ô đơn để trống: theo địa bàn và ngày làm đơn.

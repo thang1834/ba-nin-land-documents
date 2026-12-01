@@ -168,11 +168,6 @@ impl DriveRest {
         ve(&v)
     }
 
-    pub fn vao_thung_rac(&mut self, id: &str) -> KqKho<Gt> {
-        let v = self.rt.block_on(self.dr.vao_thung_rac(id))?;
-        ve(&v)
-    }
-
     /// Tải lên file cục bộ, tạo mới theo `meta`. Trả tài nguyên file sau khi Drive nhận đủ.
     pub fn tai_len(&mut self, nguon: &Path, meta: &Gt, mime: Option<&str>, fields: &str) -> KqKho<Gt> {
         let mime = mime.map(String::from).unwrap_or_else(|| doan_mime(nguon));
