@@ -3,7 +3,8 @@
 // - Đơn đang mở của người đó ở địa bàn: GET /api/v1/dia-ban/{id}/don-mo, đọc lại mỗi vài giây khi trang đang hiện — máy tính bấm Đơn mới
 //   thì trang tự sang đơn mới.
 // - Chụp mặt trước / mặt sau (input file capture=environment — máy ảnh của điện thoại), Ký (KyToanMan) → POST /api/v1/dia-ban/{id}/
-//   nhap-don/anh vào đơn đang mở: máy chủ cắt thẻ, đọc thẻ, chuẩn hóa chữ ký ngay rồi trả kết quả; trang máy tính kéo về như ảnh khác.
+//   nhap-don/anh vào đơn đang mở: mặt thẻ cắt ngay trên điện thoại (cat_anh/gui_anh.ts, như mục Hồ sơ — 02/12/2026), máy chủ đọc mã QR,
+//   chuẩn hóa chữ ký ngay rồi trả kết quả (làm rõ thẻ / đọc chữ in là việc của máy thợ); trang máy tính kéo về như ảnh khác.
 // Ảnh CCCD là dữ liệu cá nhân: không ghi log, không nhớ ở trình duyệt (ảnh xem lại chỉ là URL blob trong bộ nhớ của trang).
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { LoiApi } from '../../api/client'
@@ -12,6 +13,7 @@ import { trungTam } from '../../api/trung-tam'
 import { phienWeb } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import KyToanMan from './KyToanMan.vue'
+import { anhDeGui } from './cat_anh/gui_anh'
 import { cauDaGui, chuanDon, type DonMoDt, type LoaiAnh, TEN_LOAI, trangThaiMuc } from './chup'
 
 const props = defineProps<{ diaBan: number }>()
@@ -104,7 +106,18 @@ function chonTep(loai: LoaiAnh, e: Event) {
   const o = e.target as HTMLInputElement
   const tep = o.files?.[0]
   o.value = ''
-  if (tep) void gui(loai, tep, tep.name || `${loai}.jpg`)
+  if (tep) void catRoiGui(loai, tep)
+}
+/** Cắt thẻ trên điện thoại rồi gửi; không thấy thẻ thì gửi cả ảnh thu nhỏ (máy chủ tự cắt). */
+async function catRoiGui(loai: LoaiAnh, tep: File) {
+  dangGui.value = loai
+  let g: { anh: Blob; ten: string }
+  try {
+    g = await anhDeGui(tep, 'GT')
+  } finally {
+    dangGui.value = null
+  }
+  await gui(loai, g.anh, g.ten)
 }
 const nhanNut = (loai: LoaiAnh) => (loai === 'chu_ky' ? (trangThaiMuc(don.value, loai).co ? 'Ký lại' : 'Ký')
   : trangThaiMuc(don.value, loai).co ? 'Chụp lại' : `Chụp ${TEN_LOAI[loai].toLowerCase()}`)

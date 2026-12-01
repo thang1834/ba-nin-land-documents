@@ -38,8 +38,10 @@ import PhieuKeThua from '../components/nhap_don/PhieuKeThua.vue'
 import { apDungPhieu, cauDeThua, type DongPhieu, TIEU_DE_PHIEU } from '../components/nhap_don/phieu-ke-thua'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
+import { anhDeGui } from '../components/chup/cat_anh/gui_anh'
 import {
-  type BanBo, CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, type MaMau, mucMau, NGAY_THANG_NAM,
+  type BanBo, CAU_CHO_MAY_THO, CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, choMayTho, dongDonKhiRoi, dsNam, type Giay, type MaMau,
+  mucMau, NGAY_THANG_NAM,
   SO_DONG_THEM_MAX, taoDon, type ThanhVien, tvTrong, SO_THANH_VIEN_TOI_DA, themDuocNguoi,
 } from '../components/nhap_don/don'
 import { useHoiPhienDon } from '../components/nhap_don/hoi-phien-don'
@@ -543,7 +545,11 @@ const napTep = useHanhDong(async (loai: 'truoc' | 'sau' | 'chu_ky', e: Event) =>
   const o = e.target as HTMLInputElement
   const f = o.files?.[0]
   o.value = ''
-  if (f) await napAnh(loai, f, f.name, `từ file ${f.name}`)
+  if (!f) return
+  // 02/12/2026 (GĐ5 F): mặt thẻ cắt ngay trên trình duyệt như trang Điện thoại (cat_anh/gui_anh.ts) — máy chủ chỉ đọc QR, máy thợ làm rõ;
+  // PDF / ảnh không thấy thẻ gửi như cũ (máy chủ tự cắt)
+  const g = loai === 'chu_ky' ? { anh: f, ten: f.name } : await anhDeGui(f, 'GT')
+  await napAnh(loai, g.anh, g.ten, `từ file ${f.name}`)
 })
 const moKy = ref(false)
 const kyManHinh = useHanhDong(async (anh: Blob) => {
@@ -701,7 +707,7 @@ usePhimTrang(() => [
           <ul v-if="sua && suaTt?.canh_bao?.length" class="list-disc pl-5 text-[13px] text-[var(--gtdd-chu-phu)]">
             <li v-for="c in suaTt.canh_bao" :key="c">{{ c }}</li>
           </ul>
-          <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CAU_CHUA_DOC }}</p>
+          <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ choMayTho(don.tt) ? CAU_CHO_MAY_THO : CAU_CHUA_DOC }}</p>
 
           <p class="mt-2 font-semibold">1. Người sử dụng đất</p>
           <div class="nd-hang-nguoi grid grid-cols-6 gap-3">
