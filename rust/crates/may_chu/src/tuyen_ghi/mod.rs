@@ -55,6 +55,7 @@ mod tiep_nhan;
 mod tiep_nhan_anh;
 mod tra_v;
 mod tripod;
+mod tripod_anh;
 mod tripod_loi;
 mod ve_tai;
 mod viec;
@@ -213,12 +214,13 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(DELETE, "/api/v1/don-mo/{id}/anh/{ma}", don_mo::xoa_anh, false),
     tuyen_ghi!(PUT, "/api/v1/don-mo/{id}/ket-qua", don_mo::ket_qua),
     tuyen_ghi!(POST, "/api/v1/don-mo/{id}/dong", don_mo::dong, false),
-    // Tripod (tuyen_ghi/tripod.rs, báo lỗi tripod_loi.rs) — nhận ảnh của lệnh ở lại Python
+    // Tripod (tuyen_ghi/tripod.rs, báo lỗi tripod_loi.rs, ảnh của lệnh đơn đang mở tripod_anh.rs — lệnh của hồ sơ ở lại Python)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tripod/bat", tripod::bat),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tripod/tat", tripod::tat, false),
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/tripod/lenh", tripod::lenh, false),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tripod/chup", tripod::chup),
     tuyen_ghi!(POST, "/api/v1/tripod/lenh/{ten}/loi", tripod_loi::bao_loi),
+    tuyen_ghi!(POST, "/api/v1/tripod/lenh/{ten}/anh", tripod_anh::anh, form TRAN_ANH),
     tuyen_ghi!(PATCH, "/api/v1/ra-soat-dong/{id}", ra_soat::luu),
     tuyen_ghi!(POST, "/api/v1/ra-soat-dong/{id}/chep", ra_soat::them_dong_chep),
     tuyen_ghi!(DELETE, "/api/v1/ra-soat-dong/{id}", ra_soat::xoa_dong, false),

@@ -1,5 +1,6 @@
 """scripts/don_cu.py: dọn bản cũ (_cu_<giờ>, _xoa, _thu_hoi) quá hạn lưu của địa bàn — mặc định chỉ liệt kê, --xac-nhan mới xóa."""
 
+import json
 import os
 import sys
 import time
@@ -102,3 +103,93 @@ def test_muc_khong_xoa_duoc_bao_va_tra_ma_loi(dia_ban_tam, capsys, monkeypatch):
     assert D.main(['--xac-nhan']) == 1
     o = capsys.readouterr().out
     assert o.count('⚠ không xóa được') == 5 and '5 mục không xóa được, đã xóa 0' in o and all(p.exists() for p in cu.values())
+
+
+# ------------------------------------------------------------------------------------------------ tự dọn mỗi tháng (BM-13, mặc định tắt)
+def _dat_tu_dong(cfg, **khoa):
+    f = Path(cfg.DATA_ROOT) / 'data' / cfg.CAU_HINH_FILE_NAME
+    ch = json.loads(f.read_text(encoding='utf-8')) if f.is_file() else {}
+    f.write_text(json.dumps({**ch, **khoa}, ensure_ascii=False), encoding='utf-8')
+
+
+def test_tu_dong_mac_dinh_tat_va_gia_tri_la(dia_ban_tam, capsys):
+    goc, cu, _, _ = _cay(dia_ban_tam)
+    gui = []
+    assert D.tu_dong(gui=lambda *a: gui.append(a)) == 0
+    assert 'đang tắt' in capsys.readouterr().out and all(p.exists() for p in cu.values()) and not gui
+    _dat_tu_dong(dia_ban_tam, don_cu_tu_dong='xoa', ntfy_url='https://ntfy.example/chu-de')
+    assert D.tu_dong(gui=lambda *a: gui.append(a)) == 2
+    assert 'coi như tắt' in capsys.readouterr().out and all(p.exists() for p in cu.values()) and not gui
+
+
+def test_tu_dong_chay_thu_chi_liet_ke_va_bao(dia_ban_tam):
+    goc, cu, moi, _ = _cay(dia_ban_tam)
+    _dat_tu_dong(dia_ban_tam, don_cu_tu_dong='thu', ntfy_url='https://ntfy.example/chu-de')
+    gui = []
+    assert D.tu_dong(gui=lambda *a: gui.append(a)) == 0
+    assert all(p.exists() for p in [*cu.values(), *moi.values()])
+    (url, tieu_de, than), = gui
+    assert url == 'https://ntfy.example/chu-de' and tieu_de == 'Bá Nin: dọn bản cũ — 5 mục sẽ xóa khi bật (chạy thử)'
+    assert than.splitlines()[0] == 't/p: dot/ocr_x/_cu_20260101_120000' and len(than.splitlines()) == 5
+
+
+def test_tu_dong_bat_xoa_moi_dia_ban_va_bao_danh_sach(dia_ban_tam, monkeypatch):
+    goc, cu, moi, dang_dung = _cay(dia_ban_tam)
+    _dat_tu_dong(dia_ban_tam, don_cu_tu_dong='bat')                  # không có ntfy_url: chỉ in
+    assert D.tu_dong(gui=lambda *a: pytest.fail('không có ntfy_url mà vẫn gửi')) == 0
+    assert not any(p.exists() for p in cu.values()) and all(p.exists() for p in moi.values()) and all(p.is_file() for p in dang_dung)
+    for p in [*moi.values(), *dang_dung]:
+        p.unlink() if p.is_file() else __import__('shutil').rmtree(p)
+    _cay(dia_ban_tam)
+    _dat_tu_dong(dia_ban_tam, ntfy_url='https://ntfy.example/chu-de')
+    gui = []
+    monkeypatch.setattr(D, 'gui_ntfy', lambda *a: gui.append(a))
+    assert D.main(['--tu-dong']) == 0                                   # lịch gọi: in vào data/_he_thong/don_cu/<tháng>.log
+    nhat_ky = list((Path(dia_ban_tam.DATA_ROOT) / 'data' / '_he_thong' / 'don_cu').glob('*.log'))
+    assert len(nhat_ky) == 1 and '✅ Đã xóa 5 bản cũ quá 90 ngày' in nhat_ky[0].read_text(encoding='utf-8')
+    assert [g[1] for g in gui] == ['Bá Nin: dọn bản cũ — 5 mục đã xóa']
+    assert D.tu_dong() == 0 and len(gui) == 1                           # không còn gì quá hạn: không gửi
+
+
+def test_gui_ntfy_json_cat_than():
+    goi = []
+
+    class Tra:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b''
+
+    def mo(yc, timeout):
+        goi.append(yc)
+        return Tra()
+    D.gui_ntfy('https://ntfy.example/chu-de', 'Bá Nin: thử', '\n'.join(f'dòng số {i}' for i in range(1000)), mo=mo)
+    (yc,) = goi
+    du = json.loads(yc.data.decode('utf-8'))
+    assert yc.full_url == 'https://ntfy.example/' and (du['topic'], du['title']) == ('chu-de', 'Bá Nin: thử')
+    assert len(du['message'].encode('utf-8')) <= D.TRAN_NTFY + 10 and du['message'].endswith('\n…')
+
+    def hong(yc, timeout):
+        raise OSError('mất mạng')
+    D.gui_ntfy('https://ntfy.example/chu-de', 't', 'x', mo=hong)                      # hỏng chỉ in, không ném
+
+
+def test_dang_ky_go_lich_va_co_khong_di_chung(dia_ban_tam):
+    lenh = []
+
+    def chay(cac, **kw):
+        lenh.append(cac)
+        return type('R', (), {'returncode': 0, 'stdout': '', 'stderr': ''})()
+    assert D.main(['--dang-ky-lich'], chay_lenh=chay) == 0
+    assert D.main(['--go-lich'], chay_lenh=chay) == 0
+    assert lenh[0][:10] == ['schtasks', '/Create', '/F', '/SC', 'MONTHLY', '/D', '1', '/ST', '02:00', '/TN']
+    assert lenh[0][10] == D.TEN_LICH and lenh[0][-1].endswith('don_cu.py" --tu-dong')
+    assert lenh[1][0] == 'powershell' and 'StartWhenAvailable = $true' in lenh[1][-1] and D.TEN_LICH in lenh[1][-1]
+    assert lenh[2] == ['schtasks', '/Delete', '/F', '/TN', D.TEN_LICH]
+    for sai in (['--tu-dong', '--xac-nhan'], ['--dang-ky-lich', '--dia-ban', 't/p'], ['--tu-dong', '--go-lich']):
+        with pytest.raises(SystemExit):
+            D.main(sai, chay_lenh=chay)

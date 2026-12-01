@@ -516,6 +516,166 @@ def test_hang_anh_gui_model_khop_ban_rust():
     hang = dict(re.findall(r'pub const (LLM_\w+): \w+ = ([\w.]+);', rs))
     assert (int(hang['LLM_MAX_SIDE_GT']), int(hang['LLM_MAX_SIDE_GCN']), hang['LLM_QR_THE'] == 'true') == \
         (config.LLM_MAX_SIDE_GT, config.LLM_MAX_SIDE_GCN, config.LLM_QR_THE)
+    # PC-8 bước hai (29/11/2026): nhớ đệm câu lệnh, model nhỏ, dải cắt viết tay
+    assert (hang['LLM_NHO_DEM_PROMPT'] == 'true', hang['LLM_CAT_VUNG_VIET_TAY'] == 'true') == \
+        (config.LLM_NHO_DEM_PROMPT, config.LLM_CAT_VUNG_VIET_TAY)
+    assert re.findall(r'pub const LLM_MODEL_NHO: &str = "([^"]*)";', rs) == [config.LLM_MODEL_NHO]
+    hang_f = dict(re.findall(r'const (VIET_TAY_\w+): \w+ = ([\d.]+);', rs))
+    assert (float(hang_f['VIET_TAY_LE']), int(hang_f['VIET_TAY_KHE'])) == (extract.VIET_TAY_LE, extract.VIET_TAY_KHE)
+
+
+def _k(chu, y0, y1, x0=0.1, x1=0.9):
+    return [chu, x0, y0, x1, y1, 0.9]
+
+
+# RapidOCR rụng dấu ("ngy", "S vào s cp"); "vào sử dụng", "sinh ngày" (không dấu phẩy trước) không phải dòng cần đọc
+KHUNG_VIET_TAY = [_k('GIAY CHUNG NHAN', 0.0625, 0.125), _k('Vit Yên, ngy 12 tháng 3 năm 2010', 0.25, 0.28125),
+                  _k('Đất đưa vào sử dụng', 0.5, 0.53125), _k('sinh ngày 01 tháng 02 năm 1960', 0.4375, 0.46875),
+                  _k('S vào s cp GCN: CH 01234', 0.75, 0.78125), _k('Vào sổ cấp giấy chứng nhận số 123', 0.8125, 0.828125)]
+TEXT_VIET_TAY = 'Việt Yên, ngày 12 tháng 3 năm 2010\nSố vào sổ cấp GCN: CH 01234'
+
+
+def test_dai_viet_tay_va_anh_dai():
+    """Dải cắt của lượt đọc lại viết tay (config.LLM_CAT_VUNG_VIET_TAY, PC-8 bước hai): dòng mang nhãn ngày ký ("<địa danh>, ngày …") /
+    "số vào sổ", "vào sổ cấp" nới hai chiều cao dòng mỗi phía, dải chồng gộp lại; "vào sử dụng", "sinh ngày" không tính; nhãn mà lượt
+    đọc cả trang thấy lại không có dòng nào trong khung → None (gửi cả trang). Cùng dữ liệu với bản Rust (trang.rs
+    `dai_viet_tay_nhu_python`)."""
+    dai = extract.dai_viet_tay(KHUNG_VIET_TAY, TEXT_VIET_TAY)
+    assert dai == [(0.1875, 0.34375), (0.6875, 0.859375)]
+    assert extract.dai_viet_tay(KHUNG_VIET_TAY[:4], TEXT_VIET_TAY) is None
+    assert extract.dai_viet_tay(KHUNG_VIET_TAY, 'không có nhãn') is None
+    ra = extract.anh_dai(Image.new('RGB', (100, 1000), (0, 0, 0)), dai)
+    assert ra.size == (100, 157 + 173 + extract.VIET_TAY_KHE)
+    assert ra.getpixel((0, 157)) == (255, 255, 255) and ra.getpixel((0, 156)) == (0, 0, 0) and ra.getpixel((0, 169)) == (0, 0, 0)
+    # lượt đọc lại bằng dải cắt phải cho đủ dòng ngày (số) và số vào sổ, không thì đọc lại cả trang
+    assert extract.dai_cat_du(TEXT_VIET_TAY, 'Việt Yên, ngày 12 tháng 3 năm 2010\nSố vào sổ cấp GCN: CH 01234')
+    assert not extract.dai_cat_du(TEXT_VIET_TAY, 'Việt Yên, ngày 12 tháng 3 năm 2010')
+    assert not extract.dai_cat_du(TEXT_VIET_TAY, 'Việt Yên, ngày [không đọc được] tháng 3 năm 2010\nSố vào sổ cấp GCN: CH 01234')
+    assert not extract.dai_cat_du(TEXT_VIET_TAY, '')
+
+
+def test_huong_khung_va_nhan_goc_nho():
+    """config.LLM_MODEL_NHO, câu hỏi hướng trang: góc model nhỏ chỉ được nhận khi cùng hướng với khung RapidOCR (dòng ngang ↔ 0 / 180,
+    dòng dựng đứng ↔ 90 / 270); ít khung / lẫn lộn → không có tín hiệu (model chính hỏi). Cùng dữ liệu với bản Rust
+    (trang.rs `huong_khung_nhu_python`)."""
+    ngang = [_k('dòng', 0.1 * i, 0.1 * i + 0.02) for i in range(6)]
+    doc = [_k('dòng', 0.1, 0.9, 0.1 * i, 0.1 * i + 0.02) for i in range(6)]
+    assert extract.huong_khung(ngang, 1000, 1400) == 'ngang' and extract.huong_khung(doc, 1000, 1400) == 'doc'
+    assert extract.huong_khung(ngang[:4], 1000, 1400) is None and extract.huong_khung(ngang + doc[:2], 1000, 1400) is None
+    assert extract.nhan_goc_nho(0, 'ngang') and extract.nhan_goc_nho(180, 'ngang') and extract.nhan_goc_nho(270, 'doc')
+    assert not extract.nhan_goc_nho(0, 'doc') and not extract.nhan_goc_nho(90, 'ngang')
+    assert not extract.nhan_goc_nho(None, 'ngang') and not extract.nhan_goc_nho(0, None)
+
+
+THE_TRUOC = ('CĂN CƯỚC CÔNG DÂN\nSố / No.: 024060009999\nHọ và tên / Full name:\nNGUYỄN VĂN THỬ\nNgày sinh / Date of birth: 01/02/1960\n'
+             'Giới tính / Sex: Nam')
+# mặt sau: MRZ dòng 1 = IDVNM + số giấy 9 số + số kiểm (trọng số 7, 3, 1: 060009999 → 6) + số định danh 12 số
+THE_SAU = 'Đặc điểm nhân dạng / Personal identification: Nốt ruồi\nIDVNM0600099996024060009999<<8\n6001011M3001014VNM<<<<<<<<<<<8'
+
+
+def test_the_chac():
+    """Ngưỡng giữ trang GT do model nhỏ đọc (config.LLM_MODEL_NHO): thẻ đủ số 12 chữ số, họ tên, ngày sinh, giới tính, không có chỗ
+    không đọc được; chữ số thứ 4 (giới tính + thế kỷ) và 5–6 (năm sinh) của số khớp; mặt sau MRZ qua số kiểm. Cùng văn bản với bản Rust
+    (trang.rs `the_chac_nhu_python`)."""
+    assert extract.the_chac(THE_TRUOC, 'GT.pdf', 1)
+    assert not extract.the_chac(THE_TRUOC.replace('01/02/1960', '[không đọc được]'), 'GT.pdf', 1)
+    assert not extract.the_chac(THE_TRUOC.replace('024060009999', '024060009'), 'GT.pdf', 1)
+    assert not extract.the_chac(THE_TRUOC.replace('Sex: Nam', 'Sex: Nữ'), 'GT.pdf', 1)           # số 0… là nam sinh 19xx
+    assert not extract.the_chac(THE_TRUOC.replace('01/02/1960', '01/02/1961'), 'GT.pdf', 1)       # số …60… là sinh năm 60
+    assert extract.the_chac(THE_TRUOC.replace('024060009999', '024160009999').replace('Sex: Nam', 'Sex: Nữ'), 'GT.pdf', 1)
+    assert not extract.the_chac(THE_TRUOC.replace('\nGiới tính / Sex: Nam', ''), 'GT.pdf', 1)
+    assert extract.the_chac(THE_SAU, 'GT.pdf', 1)
+    assert not extract.the_chac(THE_SAU.replace('0600099996', '0600099995'), 'GT.pdf', 1)       # sai số kiểm
+    assert not extract.the_chac('Trang trắng', 'GT.pdf', 1)
+    assert not extract.the_chac('', 'GT.pdf', 1)
+
+
+def test_model_nho_doc_truoc_roi_model_chinh(tmp_path, monkeypatch):
+    """config.LLM_MODEL_NHO (PC-8 bước hai, tắt sẵn): câu hỏi hướng trang chỉ hỏi model nhỏ khi RapidOCR có tín hiệu hướng, góc ngược
+    tín hiệu → model chính hỏi lại; trang GT (read_pdf doc_nho=True) model nhỏ đọc trước, văn bản không đạt the_chac → model chính đọc
+    lại. Tắt hoặc file GCN: như cũ. process_ho_so bật doc_nho cho file GT."""
+    from ocr import llm_ocr
+    pdf = tmp_path / 'AB 123456-GT.pdf'
+    _pdf(pdf, pages=2)
+    goi = []
+    tra_nho = {}
+    huong = {'v': 'ngang'}
+
+    def fake(image_path, rotation=0, prompt=None, max_side=None, model=None, **kw):
+        goi.append((prompt == llm_ocr.PROMPT_GOC, model))
+        if prompt == llm_ocr.PROMPT_GOC:
+            return ('90' if model else '0'), f'c:{model or "m"}'        # model nhỏ trả 90 ngược khung dòng ngang → không nhận
+        if model:
+            return tra_nho.pop(Path(image_path).name, 'Trang trắng'), f'c:{model}'
+        return THE_TRUOC, 'c:m'
+    monkeypatch.setattr(llm_ocr, 'transcribe', fake)
+    monkeypatch.setattr(extract, '_huong_trang', lambda p: huong['v'])
+    monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', True)
+    monkeypatch.setattr(config, 'ROTATE_DETECT', 'llm')
+    monkeypatch.setattr(config, 'LLM_MODEL_NHO', '')
+    # transcribe=None để hỏi hướng đi qua llm_ocr.transcribe (đã vá)
+    pages = extract.read_pdf(pdf, tmp_path / 'tat', engine='llm', doc_lai_viet_tay=False, doc_nho=True)
+    assert goi == [(True, None), (False, None)] * 2 and all(p.engine == 'c:m' and p.rotation == 0 for p in pages)
+    goi.clear()
+    monkeypatch.setattr(config, 'LLM_MODEL_NHO', 'nho')
+    monkeypatch.setattr(config, 'LLM_PAGE_WORKERS', 1)
+    tra_nho['AB 123456-GT_p1.png'] = THE_TRUOC
+    pages = extract.read_pdf(pdf, tmp_path / 'bat', engine='llm', doc_lai_viet_tay=False, doc_nho=True)
+    # trang 1: model nhỏ đọc đạt; trang 2: model nhỏ trả "Trang trắng" → model chính đọc lại. Hướng: nhỏ ngược khung → chính
+    assert goi == [(True, 'nho'), (True, None), (False, 'nho'), (True, 'nho'), (True, None), (False, 'nho'), (False, None)]
+    assert [p.engine for p in pages] == ['c:nho', 'c:m'] and all(p.text == THE_TRUOC and p.rotation == 0 for p in pages)
+    goi.clear()
+    huong['v'] = None                                              # không có tín hiệu RapidOCR: không hỏi model nhỏ hướng trang
+    extract.read_pdf(pdf, tmp_path / 'gcn', engine='llm', doc_lai_viet_tay=False)
+    assert goi == [(True, None), (False, None)] * 2
+    from conftest import load_script
+    b4 = load_script('4_ocr_processor.py')
+    ban = []
+    monkeypatch.setattr(b4.extract, 'read_pdf', lambda p, d, **kw: ban.append((Path(p).name, kw.get('doc_nho', False))) or [])
+    (tmp_path / 'n' / 'HS').mkdir(parents=True)
+    docs = {loai: [ingest.ManifestEntry(ten_file=f'HS-{loai}.pdf', duong_dan=f'HS/HS-{loai}.pdf', ma_ho_so='HS', loai=loai, trang_thai='ok',
+                                        sha256='x')] for loai in ('GCN', 'GT')}
+    b4.process_ho_so('HS', docs, tmp_path / 'n', tmp_path / 'ra', False, 'llm')
+    assert ban == [('HS-GCN.pdf', False), ('HS-GT.pdf', True)]
+
+
+def test_cat_vung_viet_tay_chi_gui_dai(tmp_path, monkeypatch):
+    """config.LLM_CAT_VUNG_VIET_TAY (PC-8 bước hai, tắt sẵn): lượt đọc lại dòng viết tay gửi ảnh dải cắt (RapidOCR tìm dòng — ở đây khung
+    giả) thay cả trang, cùng tỉ lệ thu nhỏ với ảnh trang; kết quả dải cắt thiếu dòng (dai_cat_du) → gửi lại cả trang; khung không có
+    dòng cần → cả trang như cũ; tắt → cả trang."""
+    from ocr import llm_ocr, toa_do
+    anh = tmp_path / 'GCN_p1.png'
+    Image.new('RGB', (2480, 3508), 'white').save(anh)
+    gui = []
+    tra = {'v': TEXT_VIET_TAY}
+
+    def fake(image_path, rotation=0, prompt=None, max_side=None, **kw):
+        if prompt == llm_ocr.PROMPT_VIET_TAY:
+            with Image.open(image_path) as im:
+                gui.append((Path(image_path).name, im.size, rotation))
+            return (tra['v'] if '_viet_tay' in Path(image_path).name else TEXT_VIET_TAY), 'c:m'
+        return TEXT_VIET_TAY, 'c:m'
+    monkeypatch.setattr(llm_ocr, 'transcribe', fake)
+    monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', False)
+    monkeypatch.setattr(config, 'LLM_DOC_LAI_VIET_TAY', True)
+    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
+    monkeypatch.setattr(toa_do, 'khung_dong', lambda img: KHUNG_VIET_TAY)
+    monkeypatch.setattr(config, 'LLM_CAT_VUNG_VIET_TAY', False)
+    pr, _ = extract.llm_page(anh, 'GCN.pdf', 1)
+    assert gui == [('GCN_p1.png', (2480, 3508), 0)] and pr.text_focus
+    gui.clear()
+    monkeypatch.setattr(config, 'LLM_CAT_VUNG_VIET_TAY', True)
+    pr, _ = extract.llm_page(anh, 'GCN.pdf', 1, max_side=2000)
+    # trang thu về 1413 × 2000 như ảnh gửi model; hai dải 0,1875–0,34375 và 0,6875–0,859375 của cao 2000: 313 + 344 hàng + khe
+    assert gui == [('GCN_p1_viet_tay.png', (1413, 313 + 344 + extract.VIET_TAY_KHE), 0)] and pr.text_focus == TEXT_VIET_TAY
+    gui.clear()
+    tra['v'] = 'Việt Yên, ngày 12 tháng 3 năm 2010'                # thiếu dòng số vào sổ → gửi lại cả trang
+    pr, _ = extract.llm_page(anh, 'GCN.pdf', 1, max_side=2000)
+    assert [g[0] for g in gui] == ['GCN_p1_viet_tay.png', 'GCN_p1.png'] and pr.text_focus == TEXT_VIET_TAY
+    gui.clear()
+    monkeypatch.setattr(toa_do, 'khung_dong', lambda img: KHUNG_VIET_TAY[:2])
+    extract.llm_page(anh, 'GCN.pdf', 1)
+    assert gui == [('GCN_p1.png', (2480, 3508), 0)]
 
 
 QR_THE = '024060009999|123456789|Nguyễn Văn  Thử|01021960|Nam|Thôn Thử, Xã Thử, Bắc Ninh|15082021'

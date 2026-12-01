@@ -20,7 +20,7 @@ use crate::loi_api::{Kq, Loi, api, cam, khong_co};
 use crate::tuyen::don::{CHON_MO_ID, json_mo};
 
 const DOI_TUONG: &str = "don_mo";
-const LOAI: [&str; 3] = ["truoc", "sau", "chu_ky"];
+pub(super) const LOAI: [&str; 3] = ["truoc", "sau", "chu_ky"];
 /// routers/don_mo.ANH_TOI_DA
 pub const ANH_TOI_DA: usize = 25 * 1024 * 1024;
 const LA: Loi = Loi::Nhuong("đơn đang mở dạng lạ");
@@ -45,7 +45,7 @@ pub(super) fn tra_tho(status: StatusCode, than: Vec<u8>) -> TraLoi {
 }
 
 /// Dòng đơn (CHON_MO_ID) + cột anh.
-struct Don {
+pub(super) struct Don {
     r: PgRow,
     anh: J,
 }
@@ -59,7 +59,7 @@ impl Don {
         Ok(self.r.try_get("dia_ban_id")?)
     }
 
-    fn json(&self, du: bool) -> Kq<Vec<u8>> {
+    pub(super) fn json(&self, du: bool) -> Kq<Vec<u8>> {
         json_mo(&self.r, &self.anh, du)
     }
 }
@@ -74,7 +74,7 @@ async fn doc_don(g: &mut Ghi<'_>, id: i64) -> Kq<Don> {
 }
 
 /// routers/don_mo._cua(…, khoa=True): đơn đang mở của ai cũng được, quyền sửa ở địa bàn của đơn.
-async fn cua(g: &mut Ghi<'_>, id: i64) -> Kq<Don> {
+pub(super) async fn cua(g: &mut Ghi<'_>, id: i64) -> Kq<Don> {
     let r = sqlx::query("SELECT dia_ban_id FROM don_mo WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_optional(&mut *g.kn)
@@ -237,7 +237,7 @@ pub async fn gui_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
 }
 
 /// routers/don_mo.nhan_anh: ghi ảnh gốc một loại vào đơn đang mở (đã khóa hàng) → đơn sau khi ghi, cột anh theo thứ tự của bản Python.
-async fn nhan_anh(g: &mut Ghi<'_>, goc: &std::path::Path, d: Don, loai: &str, du_lieu: Bytes) -> Kq<Don> {
+pub(super) async fn nhan_anh(g: &mut Ghi<'_>, goc: &std::path::Path, d: Don, loai: &str, du_lieu: Bytes) -> Kq<Don> {
     con_mo(&d)?;
     let id = d.id()?;
     let dia_ban_id = d.dia_ban_id()?;
