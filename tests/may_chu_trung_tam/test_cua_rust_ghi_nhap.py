@@ -397,6 +397,27 @@ def test_chuoi_nhap_trung_ban_python(may_nhap):
     assert j['moc_them'] == {'them': 1, 'giu': 1} and j['td_them'] == {'them': 1, 'thay': 0, 'giu': 2}
 
 
+def test_bo_bi_xoa_theo_id_khong_theo_vi_tri_dong(may_nhap):
+    """PUT …/ban-do/bo: thứ tự 'xoa' theo id bộ ở cả hai bản, kể cả khi vị trí dòng trong bảng khác thứ tự id (chèn 'xb' trước 'xa' mang
+    id nhỏ hơn). Trước 01/12/2026 câu bộ đang dùng không ORDER BY ở cả hai bản: thứ tự theo vị trí dòng."""
+    m = may_nhap
+    ra = []
+    for kh in (m.py, m.rs):
+        c = _gieo_nhap(m)
+        with sessionmaker_(m) as p:
+            xa, xb = (p.execute(text("SELECT nextval('bo_ban_do_id_seq')")).scalar() for _ in range(2))
+            for i, ma in ((xb, 'xb'), (xa, 'xa')):
+                p.add(M.BoBanDo(id=i, dia_ban_id=c['db0'], ma=ma, ten=ma, mau='#111'))
+                p.flush()
+            p.commit()
+            assert list(p.execute(text("SELECT ma FROM bo_ban_do WHERE ma IN ('xa', 'xb') ORDER BY ctid")).scalars()) == ['xb', 'xa']
+        r = kh.put(_dien(DB + '/ban-do/bo', c), headers=c['h']['admin'], json={'chinh': 'nam', 'ghi_de': True, 'bo': [{'ma': 'nam', 'ten': 'Nam', 'mau': '#e53935'}]})
+        assert r.status_code == 200, r.text
+        ra.append(r)
+    assert ra[1].headers.get('x-banin-cua') == 'rust'
+    assert ra[0].json()['xoa'] == ra[1].json()['xoa'] == ['xoa_di', 'web_sua', 'web_them', 'xa', 'xb']
+
+
 @pytest.mark.parametrize('lenh', ['py', 'rs'])
 def test_day_len_that_qua_cua_ghi_nhu_python(may_nhap, mau, tmp_path, lenh):  # noqa: F811
     """Một lượt day_len thật (cùng cây "máy quản trị" giả, cùng tham số) tới máy chủ Python rồi tới cửa (tuyến ghi bật): CSDL (giữ id), kho

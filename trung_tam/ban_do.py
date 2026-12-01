@@ -741,7 +741,9 @@ def ap_bo(phien, db, chinh, ds_bo, ghi_de=False):
     trừ khi ghi_de: bộ chỉ có trên máy chủ không bị xóa; bộ sửa trên web khác bản gửi lên không bị đè (tờ của nó cũng không bị xóa); bộ
     đã bỏ trên web không được tạo lại; bộ chính đặt trên web giữ. Mỗi chỗ giữ một dòng 'giu_may_chu' {ma, ten, ly_do: them | sua | bo |
     chinh}. ghi_de: thay bằng bản gửi lên như trước, xóa dấu web. → {'them', 'sua', 'xoa' (mã bộ), 'xoa_to' (số tờ đã xóa), 'giu_may_chu'}."""
-    co_san = {b.ma: b for b in phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db.id, M.BoBanDo.bo_luc.is_(None))).scalars()}
+    # theo id (01/12/2026; trước đó không ORDER BY — thứ tự 'xoa' / 'giu_may_chu' theo vị trí dòng trong bảng). Bản Rust: nhap.rs bo_dang_dung
+    co_san = {b.ma: b for b in phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db.id, M.BoBanDo.bo_luc.is_(None))
+                                             .order_by(M.BoBanDo.id)).scalars()}
     bo_web = {b.ma: b for b in phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db.id, M.BoBanDo.bo_luc.is_not(None),
                                                                      M.BoBanDo.sua_web_luc.is_not(None)).order_by(M.BoBanDo.id)).scalars()
               if b.ma not in co_san}
