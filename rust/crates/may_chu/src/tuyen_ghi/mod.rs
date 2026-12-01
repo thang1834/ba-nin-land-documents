@@ -51,6 +51,7 @@ mod so_theo_doi;
 mod tep_excel;
 mod than;
 mod tho;
+mod tho_buoc_1;
 mod tho_cay;
 mod tho_xep;
 mod tien_do_moc;
@@ -273,6 +274,9 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-do/doc", tho_xep::doc_ban_do),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/doi-ten/doc", tho_xep::doi_ten_doc),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/doi-ten/doi", tho_xep::doi_ten_doi),
+    // Bước 1 trên máy chủ — kiểm lựa chọn, xếp việc (tuyen_ghi/tho_buoc_1.rs; ngữ cảnh ở tuyen/buoc_1.rs)
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/buoc-1/kiem", tho_buoc_1::kiem),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/buoc-1", tho_buoc_1::xep_buoc_1),
     // Sổ bàn giao, xếp việc xuất báo cáo Bước 5 (tuyen_ghi/ban_giao.rs, bao_cao.rs); tải báo cáo / thông báo ở tep/bao_cao.rs
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::danh_dau_dia_ban),
     tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::bo_danh_dau_dia_ban, false),
