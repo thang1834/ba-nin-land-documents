@@ -487,6 +487,27 @@ fn xoa_tep_kho(kho: &Path, sha: &str) {
     }
 }
 
+/// tiep_nhan.xoa_tep_neu_bo: xóa ảnh `sha` đã dọn khỏi kho tệp nếu không còn dòng `tep` nào của nó — một giao dịch riêng giữ khóa
+/// `tep:<sha256>` (tiep_nhan.khoa_tep, pg_advisory_xact_lock) từ lúc xét tới lúc xóa xong: ảnh cùng nội dung đang được gửi lại (bản Python
+/// giữ khóa đó từ trước khi ghi tệp tới khi dòng `tep` commit) thì chờ nó xong, thấy dòng `tep` thì giữ tệp.
+async fn xoa_tep_neu_bo(be: &sqlx::PgPool, kho: &Path, sha: &str) -> Result<bool, sqlx::Error> {
+    let mut gd = be.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(crate::viec_nen::khoa_chung::so(&["tep", sha]))
+        .execute(&mut *gd)
+        .await?;
+    let con: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tep WHERE sha256 = $1)")
+        .bind(sha)
+        .fetch_one(&mut *gd)
+        .await?;
+    if !con {
+        let (kho, sha) = (kho.to_path_buf(), sha.to_string());
+        let _ = tokio::task::spawn_blocking(move || xoa_tep_kho(&kho, &sha)).await;
+    }
+    gd.commit().await?;
+    Ok(!con)
+}
+
 /// POST /api/v1/dia-ban/{id}/tiep-nhan/don-anh {truoc_ngay?} — tiep_nhan.don_anh: bỏ ảnh trang của hồ sơ đã chuyển / đã hủy nhận trước
 /// ngày đó (người gửi + quản trị viên), tệp không còn ai dùng thì xóa khỏi bảng `tep` rồi khỏi kho tệp SAU khi ghi xong.
 pub async fn don_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
@@ -633,12 +654,14 @@ pub async fn don_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     .await?;
     let mut tl = g.tra_lap(&lap, StatusCode::OK, &tom).await?;
     if !xoa.is_empty() {
-        // bản Python xóa tệp sau khi trả lời (BackgroundTasks); ở đây sau commit, trước khi trả lời — chạy hết dù khách đã ngắt
+        // bản Python xóa tệp sau khi trả lời (BackgroundTasks); ở đây sau commit, trước khi trả lời — chạy hết dù khách đã ngắt; mỗi tệp
+        // dưới khóa theo sha256 (xoa_tep_neu_bo)
         let (status, than) = (tl.status, std::mem::take(&mut tl.than));
+        let be = g.app.be.clone();
         tl.sau = Some(Box::pin(async move {
-            let viec = tokio::task::spawn_blocking(move || {
+            let viec = tokio::spawn(async move {
                 for sha in &xoa {
-                    xoa_tep_kho(&kho, sha);
+                    let _ = xoa_tep_neu_bo(&be, &kho, sha).await;
                 }
             });
             let _ = viec.await;

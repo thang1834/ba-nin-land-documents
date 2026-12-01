@@ -285,3 +285,69 @@ def test_don_anh_tep_xoa_hong_ve_hang(may_khach, nv, dia_ban, kho, app_thu, phie
     assert (v.trang_thai, v.so_lan_nhan) == ('cho', 1) and 'không xóa được 1 tệp' in v.thong_bao
     assert lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN) == 'xong'
     assert not kho.co(thu_tu[0]) and kho.co(thu_tu[2]) and _viec(phien, TN.LOAI_VIEC_XOA_ANH) == []
+
+
+def _don_mot(may_khach, nv, dia_ban, phien, anh, op):  # noqa: F811
+    """Một hồ sơ đã hủy 40 ngày trước có một trang ảnh `anh` → Dọn ảnh cũ (TRUNG_TAM_NEN_HANG_VIEC=1): dòng `tep` đã xóa, tệp còn trên
+    đĩa chờ việc xoa_anh → sha256 của tệp."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+    hs = _tao(may_khach, nv, dia_ban.id)
+    t = _trang(may_khach, nv, hs['id'], 'GCN', op=op, anh=anh).json()['trang']
+    sha = phien.get(M.Tep, phien.get(M.TnTrang, t['id']).tep_id).sha256
+    may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv)
+    phien.execute(update(M.TnHoSo).where(M.TnHoSo.id == hs['id']).values(ngay=TN.hom_nay() - timedelta(days=40)))
+    phien.commit()
+    assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/don-anh', headers=nv, json={}).json()['tep_xoa'] == 1
+    assert [v.tham_so['sha256'] for v in _viec(phien, TN.LOAI_VIEC_XOA_ANH)] == [[sha]]
+    phien.commit()
+    return sha
+
+
+@pytest.mark.nhieu_ket_noi                   # khóa advisory tái nhập trong cùng kết nối: cần kết nối riêng, commit thật
+def test_xoa_anh_cho_luot_gui_cung_noi_dung(may_khach, nv, dia_ban, kho, app_thu, phien, monkeypatch):  # noqa: F811
+    """Kiểm chéo #931, khe TOCTOU phía xóa: lượt gửi ảnh cùng nội dung đang dở (giữ khoa_tep như nhan_trang, tệp đã có trên đĩa nên không
+    ghi lại, dòng `tep` chưa commit) → việc xoa_anh chờ khóa, rồi thấy dòng `tep` → giữ tệp. Trước đây việc xét "không còn dòng `tep`"
+    ngay rồi xóa tệp mà lượt gửi vừa dùng."""
+    monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
+    nm, anh = app_thu.state.nha_may_phien, _jpeg((31, 32, 33))
+    sha = _don_mot(may_khach, nv, dia_ban, phien, anh, 'op-k-0001')
+    kq = []
+    with nm() as gui, gui.begin():
+        TN.khoa_tep(gui, sha)
+        assert kho.nhan(sha, [kho.duong(sha).read_bytes()])[1] is False             # đã có trên đĩa: không ghi lại
+        TN.tep_id(gui, sha, kho.duong(sha).stat().st_size)
+        x = threading.Thread(target=lambda: kq.append(lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN)))
+        x.start()
+        x.join(1.5)
+        assert x.is_alive() and kho.co(sha)                                          # việc xóa đang chờ khóa
+    x.join(30)
+    assert kq == ['xong'] and kho.co(sha) and _viec(phien, TN.LOAI_VIEC_XOA_ANH) == []
+
+
+@pytest.mark.nhieu_ket_noi                   # khóa advisory tái nhập trong cùng kết nối: cần kết nối riêng, commit thật
+def test_gui_anh_cho_viec_xoa_cung_noi_dung(may_khach, nv, dia_ban, kho, app_thu, phien, monkeypatch):  # noqa: F811
+    """Kiểm chéo #931, khe TOCTOU phía ghi: việc xóa đang giữ khoa_tep (đã xét không còn dòng `tep`, chưa xóa tệp) → lượt gửi lại ảnh cùng
+    nội dung chờ khóa; việc xóa xong tệp thì lượt gửi ghi lại tệp — ảnh của hồ sơ mới mở được. Trước đây lượt gửi thấy tệp còn trên
+    đĩa nên không ghi, rồi việc xóa mất."""
+    monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
+    nm, anh = app_thu.state.nha_may_phien, _jpeg((41, 42, 43))
+    sha = _don_mot(may_khach, nv, dia_ban, phien, anh, 'op-k-0002')
+    hs = _tao(may_khach, nv, dia_ban.id)
+    kq = []
+    with nm() as xoa, xoa.begin():
+        TN.khoa_tep(xoa, sha)
+        assert xoa.execute(select(M.Tep.id).where(M.Tep.sha256 == sha)).first() is None
+        x = threading.Thread(target=lambda: kq.append(_trang(may_khach, nv, hs['id'], 'GCN', op='op-k-0003', anh=anh)))
+        x.start()
+        x.join(1.5)
+        assert x.is_alive()                                                          # lượt gửi đang chờ khóa
+        TN.xoa_tep_anh(kho, sha)
+    x.join(30)
+    assert kq and kq[0].status_code == 200, kq and kq[0].text
+    assert kho.co(sha)                                                               # ghi lại sau khi việc xóa nhả khóa
+    tid = kq[0].json()['trang']['id']
+    assert may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{tid}/anh', headers=nv).status_code == 200
+    assert lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN) == 'xong'      # việc thật tới sau: có dòng `tep` → giữ
+    assert kho.co(sha)
