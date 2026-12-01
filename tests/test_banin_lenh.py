@@ -404,3 +404,11 @@ def test_chay_lenh_tu_pythonw_khong_bat_cua_so(monkeypatch, tmp_path):
         monkeypatch.setattr(lenh_rust.sys, 'executable', str(tmp_path / exe))
         assert lenh_rust.chay_lenh('don-cu', ['--tu-dong']) == 0
         assert ('creationflags' in goi[-1]) == co, exe
+
+
+def test_kho_email_mac_dinh_khop_ban_rust():
+    """`banin kho-dang-nhap` chép Gmail kho mặc định từ config.KHO_EMAIL_MAC_DINH: sửa một bên thì sửa cả bên kia."""
+    rs = (GOC / 'rust' / 'crates' / 'banin' / 'src' / 'kho_dang_nhap.rs').read_text(encoding='utf-8')
+    # đọc từ mã nguồn: conftest đặt rỗng config.KHO_EMAIL_MAC_DINH trong lượt test
+    py = re.search(r"^KHO_EMAIL_MAC_DINH = '([^']*)'", (GOC / 'scripts' / 'config.py').read_text(encoding='utf-8'), re.M)
+    assert py and py.group(1) and f'const EMAIL_MAC_DINH: &str = "{py.group(1)}";' in rs

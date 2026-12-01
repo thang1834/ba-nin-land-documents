@@ -35,12 +35,12 @@ const PHAM_VI_KHO: [&str; 2] = [
     "https://www.googleapis.com/auth/spreadsheets",
 ];
 const DICH: &str = "/etc/banin/sao_luu_drive.json";
-const BIEN_KHONG_MO: &str = "BANIN_KHONG_MO_TRINH_DUYET";
+pub(crate) const BIEN_KHONG_MO: &str = "BANIN_KHONG_MO_TRINH_DUYET";
 /// `_DEFAULT_WEB_SUCCESS_MESSAGE` của google-auth-oauthlib
 const XONG_WEB: &str = "The authentication flow has completed. You may close this window.";
-const KY_TU_STATE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+pub(crate) const KY_TU_STATE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 /// `oauthlib.common.generate_token` cho code_verifier: chữ, số và `-._~`
-const KY_TU_VERIFIER: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+pub(crate) const KY_TU_VERIFIER: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 
 fn lenh_ghi() -> String {
     format!(
@@ -81,7 +81,7 @@ fn goc_google() -> Kq<Goc> {
 
 /// `token_uri` / `auth_uri` của file client: `https://…`; `http://127.0.0.1:<cổng>` / `http://localhost:<cổng>` chỉ khi đang thử
 /// (đã đặt `BANIN_GOOGLE_GOC_THU`). Bản Python (oauthlib) dừng bằng InsecureTransportError với http — dạng khác: nhường.
-fn url_client_duoc(u: &str) -> bool {
+pub(crate) fn url_client_duoc(u: &str) -> bool {
     if !u.bytes().all(|b| b.is_ascii_graphic()) {
         return false;
     }
@@ -92,7 +92,7 @@ fn url_client_duoc(u: &str) -> bool {
     std::env::var_os(google::BIEN_GOOGLE_THU).is_some() && may.is_some_and(|m| google::la_may_gia(&format!("http://{m}")))
 }
 
-fn ngau_nhien(n: usize, bang: &[u8]) -> Kq<String> {
+pub(crate) fn ngau_nhien(n: usize, bang: &[u8]) -> Kq<String> {
     let mut b = vec![0u8; n];
     getrandom::fill(&mut b).map_err(|e| vo(format!("OSError: không lấy được số ngẫu nhiên ({e})")))?;
     Ok(b.iter()
@@ -102,11 +102,11 @@ fn ngau_nhien(n: usize, bang: &[u8]) -> Kq<String> {
 
 /// `client_config` của `Flow.from_client_secrets_file`: mục "web" hay "installed" có đủ `client_id`, `client_secret`, `auth_uri`,
 /// `token_uri` — khác thì bản Python báo bằng traceback (ValueError / KeyError): nhường.
-struct Client {
-    id: String,
-    secret: String,
-    auth_uri: String,
-    token_uri: String,
+pub(crate) struct Client {
+    pub(crate) id: String,
+    pub(crate) secret: String,
+    pub(crate) auth_uri: String,
+    pub(crate) token_uri: String,
 }
 
 fn doc_client(f: &Path) -> Kq<Client> {
@@ -160,7 +160,7 @@ async fn email(http: &Https, goc: &Goc, token: &str) -> Kq<String> {
 
 /// `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe` (dự phòng `C:\Windows`) — không tìm theo PATH / thư mục đang
 /// đứng.
-fn powershell() -> PathBuf {
+pub(crate) fn powershell() -> PathBuf {
     let goc = std::env::var_os("SystemRoot")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -233,7 +233,7 @@ fn url_dang_nhap(c: &Client, redirect: &str, state: &str, challenge: &str) -> St
 }
 
 /// `webbrowser.open(url)`: lỗi thì thôi (bản Python cũng không báo).
-fn mo_trinh_duyet(url: &str) {
+pub(crate) fn mo_trinh_duyet(url: &str) {
     if std::env::var_os(BIEN_KHONG_MO).is_some() {
         return;
     }
@@ -255,6 +255,11 @@ fn mo_trinh_duyet(url: &str) {
 
 /// `local_server.handle_request()` một lần: dòng đầu yêu cầu → các tham số truy vấn; trả trang báo xong.
 fn nhan_mot_yeu_cau(nghe: &TcpListener) -> Kq<Vec<(String, String)>> {
+    nhan_mot_yeu_cau_voi(nghe, XONG_WEB)
+}
+
+/// Như [`nhan_mot_yeu_cau`] với câu báo xong riêng (`success_message` của `run_local_server`).
+pub(crate) fn nhan_mot_yeu_cau_voi(nghe: &TcpListener, xong_web: &str) -> Kq<Vec<(String, String)>> {
     let (mut s, _) = nghe.accept().map_err(|e| vo(format!("OSError: {e}")))?;
     let _ = s.set_read_timeout(Some(Duration::from_secs(60)));
     let mut b = Vec::new();
@@ -268,7 +273,7 @@ fn nhan_mot_yeu_cau(nghe: &TcpListener) -> Kq<Vec<(String, String)>> {
     let dong = String::from_utf8_lossy(&b).lines().next().unwrap_or_default().to_string();
     let duong = dong.split(' ').nth(1).unwrap_or_default();
     let q = duong.split_once('?').map_or("", |x| x.1);
-    let than = XONG_WEB.as_bytes();
+    let than = xong_web.as_bytes();
     let _ = write!(
         s,
         "HTTP/1.0 200 OK\r\nContent-type: text/plain; charset=utf-8\r\nContent-Length: {}\r\n\r\n",
@@ -281,6 +286,11 @@ fn nhan_mot_yeu_cau(nghe: &TcpListener) -> Kq<Vec<(String, String)>> {
 /// Token mới ở dạng `Credentials.to_json()` (rồi `json.dumps(json.loads(…))` của bản Python: cùng thứ tự khóa, `", "` / `": "`, bỏ
 /// khóa None).
 fn to_json(c: &Client, tra: &Value, het_han: Option<chrono::DateTime<Utc>>) -> String {
+    to_json_pham_vi(c, tra, het_han, &[PHAM_VI])
+}
+
+/// Như [`to_json`] với danh sách phạm vi (`Credentials.scopes`) của luồng.
+pub(crate) fn to_json_pham_vi(c: &Client, tra: &Value, het_han: Option<chrono::DateTime<Utc>>, pham_vi: &[&str]) -> String {
     let chu = |k: &str| tra.get(k).and_then(Value::as_str).map(|s| Value::String(s.to_string()));
     let het = het_han.map(|h| {
         let s = h.format("%Y-%m-%dT%H:%M:%S").to_string();
@@ -293,7 +303,7 @@ fn to_json(c: &Client, tra: &Value, het_han: Option<chrono::DateTime<Utc>>) -> S
         ("token_uri", Some(Value::String(c.token_uri.clone()))),
         ("client_id", Some(Value::String(c.id.clone()))),
         ("client_secret", Some(Value::String(c.secret.clone()))),
-        ("scopes", Some(json!([PHAM_VI]))),
+        ("scopes", Some(json!(pham_vi))),
         ("universe_domain", Some(Value::String("googleapis.com".into()))),
         ("account", Some(Value::String(String::new()))),
         ("expiry", het),

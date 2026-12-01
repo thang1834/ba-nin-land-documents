@@ -9,7 +9,7 @@
 //! Gặp dạng chưa chắc sau khi đã gọi lệnh ngoài (phản hồi gh dạng lạ…) thì in một dòng ra stderr rồi thoát 75: lớp bọc chạy lại cả lượt
 //! bằng Python (các lệnh đã gửi tới lúc đó chỉ đọc hay chép lại cùng tệp).
 
-mod dang_nhap_drive;
+pub(crate) mod dang_nhap_drive;
 mod dua_len;
 mod goi_tar;
 mod phat_hanh;
