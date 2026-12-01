@@ -471,6 +471,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Cửa Rust in PDF đơn / phiếu kê thửa và dựng đơn để lưu bằng cùng Chromium như bản Python (in SAU commit, thư mục tạm 0700 xóa trong Drop; PDF so theo cấu trúc), tách trang CCCD bằng lopdf; banin-cua `OOMPolicy=continue`, trần bộ nhớ 20 % / 30 % (250 / 285 tuyến có bản Rust) (#963) |
 | 01/12/2026 | PC-8 đo thật cờ (a) nhớ đệm câu lệnh và (c) dải cắt viết tay trên 32 hồ sơ / 161 trang: (a) không trúng nhớ đệm, (c) lợi nhỏ, E −1 — cả hai giữ tắt; (b) model nhỏ chưa đo (9router chưa có model nhỏ cùng nhà cung cấp) (#965) |
 | 01/12/2026 | Ảnh sang máy thợ GĐ A (banin-tho): việc `anh_trang` chỉ nhận khi khai `--loai anh_trang`, ảnh tạm `gtdd_anh_*` xóa ngay + dọn sót lúc khởi động, trần tải 64 MB, 404 không qua cửa Rust là lỗi tạm thời (#954) |
+| 01/12/2026 | CN-8 phần c: Rà soát OCR tô ô "cần xem" theo RapidOCR (UBadge ở form, dấu góc ở lưới), cờ `TO_O_CAN_XEM` tắt sẵn (#962) |
 | 01/12/2026 | GĐ E (đẩy xử lý ảnh sang máy thợ): Rà soát — `GET /ra-soat-dong/{id}/trang-anh` có bản Rust trùng từng byte (cỡ ảnh tính từ hộp trang PDF như pdfium bằng lopdf, làm tròn như pypdfium2 — không dựng ảnh); `GET …/anh` bản Rust trả nguyên luồng JPEG nhúng + `x-banin-xoay`, trình duyệt thu nhỏ / xoay; trang không phải một ảnh phủ kín → Python. Dựng bù `anh_ra_soat` trên máy thợ chờ GĐ A |
 
 ---
