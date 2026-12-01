@@ -427,6 +427,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | PC-1: `kiem-tra` (Python + Rust) đọc ảnh số đo `banin-api` ghi khi `TRUNG_TAM_SO_DO_TEP` đặt — báo 5xx / 503 quá ngưỡng (`SO_DO_5XX` / `SO_DO_TU_CHOI`), đầu tuần gửi bảng 10 tuyến chậm nhất; lệnh `tuyen-cham`; mặc định tắt, không cần pg_stat_statements (#935) |
 | 29/11/2026 | BM-13: tự dọn theo tuổi (ảnh Tiếp nhận 30 ngày — chỉ xóa ảnh đã có dấu lên Drive, hạn tính cả từ lúc chuyển / hủy; tn_lich_su 90 ngày; nhật ký 24 tháng qua hàm có kiểm soát; bản cũ máy quản trị 90 ngày + ntfy), mặc định tắt; sao lưu Drive giữ mọi bản (#930) |
 | 29/11/2026 | Cửa máy chủ: đề xuất cách so các tuyến ảnh còn ở Python (ke-hoach-rust.md GĐ5); ảnh tripod của đơn đang mở có bản Rust — ghi nguyên byte, rộng / cao đọc header trong tập con chắc trùng Pillow 13.0.0 (#926) |
+| 29/11/2026 | CN-4 phần còn: Báo cáo Bước 5 có ô "Đánh dấu đã bàn giao" — xuất xong máy chủ tự đánh dấu sổ bàn giao (savepoint: đánh dấu hỏng thì báo cáo vẫn lưu, kiểm lại quyền người tạo lúc chạy); cửa Rust nhường Python khi có ô này (#920) |
 
 ---
 
