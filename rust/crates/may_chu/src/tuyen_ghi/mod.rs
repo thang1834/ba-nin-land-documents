@@ -19,6 +19,7 @@ mod dia_ban;
 mod doi_ten_ke_hoach;
 mod don;
 mod don_chuyen;
+mod don_in;
 mod don_ky_cho;
 mod don_mo;
 mod don_tep;
@@ -193,6 +194,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/da-lam", da_lam_tep::luu),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tep/thieu", don::tep_thieu),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/don", don::luu),
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/don/in", don_in::in_ca_ngay, tep),
     tuyen_ghi!(POST, "/api/v1/don/{id}/ky-bu", don::ky_bu),
     tuyen_ghi!(POST, "/api/v1/don/{id}/bo-sung-cccd", don::bo_sung_cccd),
     tuyen_ghi!(DELETE, "/api/v1/don/{id}", don::huy, false),
