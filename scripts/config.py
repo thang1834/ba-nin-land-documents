@@ -1652,7 +1652,8 @@ LLM_QR_THE = False                                   # file GT của Bước 4: 
                                                      # thì lấy thẻ từ mã, không gửi model (extract.qr_the_trang). Đo 28/11/2026: bớt ~32 %
                                                      # lời gọi trang GT nhưng mất 2 / 1.705 người (thẻ không mã cùng trang) → tắt sẵn
                                                      # (bản Rust: hằng cùng tên ở rust/crates/banin/src/buoc_4/trang.rs)
-# Giảm chi phí model OCR — PC-8 bước hai (29/11/2026). Cả ba chưa đo trên hồ sơ thật nên TẮT sẵn; số ước tính, cách bật, lượt đo cần làm:
+# Giảm chi phí model OCR — PC-8 bước hai (29/11/2026). Cả ba TẮT sẵn: (a), (c) đo trên hồ sơ thật 01/12/2026 chưa đạt,
+# (b) chưa đo (chưa có model nhỏ cùng nhà cung cấp); số đo, số ước tính, cách bật:
 # docs/cac-buoc.md mục 5 "Nhớ đệm câu lệnh, model nhỏ, dải cắt". Bản Rust `banin buoc-4`: hằng cùng tên trong trang.rs.
 LLM_NHO_DEM_PROMPT = False                           # (a) câu lệnh cố định gửi thành tin system đặt đầu yêu cầu (Gemini: systemInstruction),
                                                      # tin người dùng chỉ còn ảnh: 9router gắn nhớ đệm (cache_control 1 giờ) vào khối system
