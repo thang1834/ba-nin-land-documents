@@ -16,7 +16,8 @@
 //!
 //! `tong_ket.dia_ban` = `config.DIA_BAN` của tiến trình Python. Máy chủ không chọn địa bàn (None) → bản Rust ghi null; nguồn của
 //! `config.chon_dia_ban` (biến `GTDD_DIA_BAN`, `<GTDD_DATA_ROOT hay gốc dự án>/data/cau_hinh.json`) cho ra một địa bàn hay đọc không
-//! chắc → nhường Python trước lệnh ghi đầu tiên ([`co_dia_ban_chon`] — cửa chạy cùng thư mục và tệp biến môi trường với banin-api).
+//! chắc → nhường Python trước lệnh ghi đầu tiên ([`co_dia_ban_chon`] — cửa chạy cùng thư mục với banin-api; `GTDD_DIA_BAN` /
+//! `GTDD_DATA_ROOT` nằm ở trung_tam.env mà cả hai đơn vị cùng đọc — banin-api còn đọc thêm /etc/banin/rust.env, cửa thì không).
 //!
 //! Nhường Python (mọi chỗ đều TRƯỚC lệnh ghi đầu tiên có số id — trừ khóa gửi lại khoa_lap): đơn đang mở `don_id` còn ảnh phải xử lý
 //! hay chưa có phien.json (KhoDon cắt thẻ / đọc QR bằng OpenCV), kết quả đọc thẻ giữ kèm đơn không đúng số CCCD mà đơn có ảnh thẻ (bản
@@ -240,7 +241,8 @@ fn ky_tu_cam(s: &str) -> bool {
 }
 
 /// Giá trị ô sổ sau lượt ghi (write_tracker) rồi đọc lại (_doc_dong_so + _chu_o): ô trống → ''; chuỗi mã lỗi → ''; chuỗi số ở cột tờ /
-/// thửa ghi thành số (đọc lại `str(int)` — trùng chuỗi đã bỏ khoảng trắng). Số thực / kiểu khác chữ / CR (XML đổi thành LF) → nhường.
+/// thửa ghi thành số (đọc lại `str(int)` — trùng chuỗi đã bỏ khoảng trắng). Số thực, số âm (`-0` đọc lại thành `0`), số dài hơn 15 chữ
+/// số (có thể đi qua float), kiểu khác chữ, CR (XML đổi thành LF) → nhường.
 fn o_so(v: Option<&J>, cot_so: bool) -> Kq<String> {
     match v {
         None | Some(J::Rong) => Ok(String::new()),
@@ -255,6 +257,9 @@ fn o_so(v: Option<&J>, cot_so: bool) -> Kq<String> {
             if cot_so && khop {
                 if s.contains('.') || s.chars().any(|c| !c.is_ascii() && c.is_whitespace()) {
                     return Err(nhuong("ô tờ / thửa là số thực (ghi lại thành float)"));
+                }
+                if s.contains('-') || loi::py::cat(s).len() > 15 {
+                    return Err(nhuong("ô tờ / thửa là số âm / quá dài (int() rồi đọc lại khác chữ)"));
                 }
                 return Ok(loi::py::cat(s).to_string());
             }
@@ -406,9 +411,16 @@ fn tu_cj(v: &cj::J) -> Kq<J> {
 }
 
 /// Số trang bằng lopdf khi chắc trùng cách đếm của pypdf / pdfium: đọc được, không mã hóa, số trang của cây = /Count của gốc cây (> 0).
+/// lopdf panic với PDF dị dạng → None (nhường).
 fn dem_trang(p: &Path) -> Option<u32> {
     let b = std::fs::read(p).ok()?;
-    let doc = lopdf::Document::load_mem(&b).ok()?;
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dem_trang_byte(&b)))
+        .ok()
+        .flatten()
+}
+
+fn dem_trang_byte(b: &[u8]) -> Option<u32> {
+    let doc = lopdf::Document::load_mem(b).ok()?;
     if doc.is_encrypted() {
         return None;
     }
@@ -441,8 +453,10 @@ fn co_dia_ban_chon(bien: Option<&str>, goc: &Path) -> bool {
     }
 }
 
-/// [`co_dia_ban_chon`] với môi trường của cửa: gốc dữ liệu = `GTDD_DATA_ROOT` hay thư mục chạy (cùng WorkingDirectory với banin-api — gốc
-/// dự án, `PROJECT_ROOT` của config); thư mục chạy không phải gốc dự án (không có scripts/config.py) → coi như có (nhường).
+/// [`co_dia_ban_chon`] với môi trường của cửa: `GTDD_DIA_BAN` / `GTDD_DATA_ROOT` đọc từ môi trường của cửa (trung_tam.env — tệp chung với
+/// banin-api; /etc/banin/rust.env chỉ banin-api đọc, không đặt hai biến này ở đó); gốc dữ liệu = `GTDD_DATA_ROOT` hay thư mục chạy (cùng
+/// WorkingDirectory với banin-api — gốc dự án, `PROJECT_ROOT` của config); thư mục chạy không phải gốc dự án (không có scripts/config.py)
+/// → coi như có (nhường).
 fn may_chu_chon_dia_ban() -> bool {
     let bien = std::env::var("GTDD_DIA_BAN").ok();
     let goc = match std::env::var_os("GTDD_DATA_ROOT").filter(|v| !v.is_empty()) {
@@ -1067,6 +1081,11 @@ pub async fn luu_ho_so(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         }
         None => None,
     };
+    // tong_ket.dia_ban = config.DIA_BAN của tiến trình Python: chỉ ghi được null — máy chủ chọn địa bàn thì để bản Python làm (trước phần
+    // đọc nặng: tệp của đơn, cả sổ theo dõi)
+    if may_chu_chon_dia_ban() {
+        return Err(nhuong("máy chủ Python chọn địa bàn (config.DIA_BAN → tong_ket.dia_ban)"));
+    }
     // ---- đọc trước mọi lệnh ghi: tệp của đơn, sổ theo dõi, số ID dòng, bảng của phiên
     let mut tep_don: Vec<(String, i64, String)> = vec![(
         format!("{ma} - GCN.pdf"),
@@ -1141,10 +1160,6 @@ pub async fn luu_ho_so(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         Some((_, m, t)) => (m.clone(), t.clone()),
         None => (None, None),
     };
-    // tong_ket.dia_ban = config.DIA_BAN của tiến trình Python: chỉ ghi được null — máy chủ chọn địa bàn thì để bản Python làm
-    if may_chu_chon_dia_ban() {
-        return Err(nhuong("máy chủ Python chọn địa bàn (config.DIA_BAN → tong_ket.dia_ban)"));
-    }
     let vao = Vao {
         ma: &ma,
         don_vi: &don_vi,
@@ -1366,6 +1381,11 @@ mod thu {
         assert!(o_so(Some(&c("2.5")), true).is_err());
         assert_eq!(o_so(Some(&c("2.5")), false).unwrap(), "2.5");
         assert!(o_so(Some(&J::So(3)), true).is_err());
+        assert!(o_so(Some(&c("-0")), true).is_err());
+        assert!(o_so(Some(&c("-5")), true).is_err());
+        assert!(o_so(Some(&c("1234567890123456")), true).is_err());
+        assert_eq!(o_so(Some(&c("123456789012345")), true).unwrap(), "123456789012345");
+        assert_eq!(o_so(Some(&c("-0")), false).unwrap(), "-0");
         assert_eq!(khoa_so(" 007 "), "7");
     }
 
