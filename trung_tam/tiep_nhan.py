@@ -738,9 +738,10 @@ def xu_ly_gt_nen(nha_may, kho, ho_so_id, trang_id):
 # máy thợ, chạy SONG SONG một tuần — máy làm việc của máy chủ vẫn làm và ghi như cũ, máy thợ (`banin-tho --loai anh_trang`) làm cùng ảnh
 # bằng Rust và chỉ ghi kết quả vào việc của nó (tuyến chỉ-Rust POST /tho/viec/{id}/anh-so), không đổi hồ sơ; so hai bên bằng
 # `python -m trung_tam.anh_so` (góc lệch ≤ 0,5 % cạnh, mã bìa trùng). Bật: TRUNG_TAM_ANH_SO = các mục cách nhau dấu phẩy — `gt` (dò thẻ
-# trang GT; cần cả TRUNG_TAM_NEN_HANG_VIEC=1 để có việc do_gt), `bia` (đọc mã bìa — chỉ đặt khi máy thợ đọc được bìa, không thì mỗi
-# lần đổi bìa một việc so lỗi), `1` = MUC_SO_MAC_DINH — và ít nhất một máy thợ chạy với --loai anh_trang: không thì việc so nằm chờ,
-# kiem-tra báo sau 4 giờ. Việc so đã xong dọn bằng `python -m trung_tam.anh_so --don NGAY`.
+# trang GT; cần cả TRUNG_TAM_NEN_HANG_VIEC=1 để có việc do_gt), `bia` (đọc mã bìa — máy thợ đọc bằng RapidOCR Rust với onnxruntime +
+# mô hình của gói Python đang cài trên máy đó; chỉ đặt khi máy thợ có, không thì mỗi lần đổi bìa một việc so lỗi), `1` =
+# MUC_SO_MAC_DINH — và ít nhất một máy thợ chạy với --loai anh_trang: không thì việc so nằm chờ, kiem-tra báo sau 4 giờ. Việc so đã
+# xong dọn bằng `python -m trung_tam.anh_so --don NGAY`.
 LOAI_VIEC_ANH = 'anh_trang'
 BIEN_ANH_SO = 'TRUNG_TAM_ANH_SO'
 

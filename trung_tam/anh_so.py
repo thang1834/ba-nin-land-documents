@@ -9,7 +9,8 @@ ket_qua.may_tho (tuyến chỉ-Rust POST /tho/viec/{id}/anh-so); kết quả c�
   lệch ≤ NGUONG_GOC (0,5 % cạnh — góc lưu 0–1 theo ảnh) và cùng số độ xoay. Góc đạt mà máy thợ không quyết được chiều (xoay None —
   `anh::xoay_the` của Rust không giải được mã QR mà bản Python dựa vào) → 'khong_chac', đếm riêng: chuyển hẳn cần nhóm này gần 0.
 - 'bia' (đọc mã bìa): tn_ho_so.ma_goi_y khi bia_rev vẫn bằng lúc xếp và việc doc_bia của hồ sơ đã xong; bìa đổi → bỏ ('bia_doi'). Đạt
-  khi cùng mã (None = '').
+  khi cùng mã (None = ''), so đúng từng ký tự, không chuẩn hóa khoảng trắng / hoa thường — có chủ ý: sau khi chuyển hẳn, mã máy thợ
+  đọc ghi thẳng vào ma_goi_y, nên khác định dạng cũng là lệch cần sửa ở bản Rust; máy thợ báo không chắc (ocr::ma_bia nhường) → 'khong_chac'.
 
     python -m trung_tam.anh_so [--tu YYYY-MM-DD] [--chi-tiet]     tóm tắt (đạt / lệch / chờ / bỏ theo mục) + các ca lệch — chỉ đọc
     python -m trung_tam.anh_so --don NGAY                          xóa việc so đã kết thúc từ NGAY ngày trước (0: mọi việc so — sau tuần
@@ -73,6 +74,8 @@ def _bia(phien, ts, mt):
     if mo is not None:
         return 'cho', {}
     py, may = h.ma_goi_y or '', mt.get('ma') or ''
+    if mt.get('khong_chac'):                                 # bản Rust không chắc đọc trùng bản Python: máy chủ giữ phần việc này
+        return 'khong_chac', {'may_chu': py}
     return ('dat' if py == may else 'lech'), {'may_chu': py, 'may_tho': may}
 
 
