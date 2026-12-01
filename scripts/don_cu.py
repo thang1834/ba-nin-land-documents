@@ -23,6 +23,10 @@ Tự dọn mỗi tháng (BM-13, người dùng chốt 29/11/2026 — MẶC ĐỊ
 "ntfy_url" (địa chỉ chủ đề ntfy, như NTFY_URL của máy chủ) thì gửi danh sách mục sẽ xóa / đã xóa — chỉ đường dẫn tương đối của thư mục bản
 cũ (ngày, id, mã hồ sơ), không nội dung tệp. Lượt tự dọn ghi thêm vào data/_he_thong/don_cu/<năm-tháng>.log.
 "bat" xóa hẳn trên máy này: bản cũ có thể là bản DUY NHẤT (đơn cũ, hồ sơ thu hồi chưa đẩy lên máy chủ) — chạy "thu" và đọc danh sách trước.
+
+Bản Rust cùng việc (01/12/2026, mặc định tắt): `banin don-cu` cùng tham số, dòng in, mã thoát; bật bằng BANIN_LENH_RUST=don-cu +
+BANIN_LENH_RUST_TEP (scripts/lenh_rust.py) — main() chạy bản Rust, nhường (mã 75, chưa in / ghi gì: --dang-ky-lich / --go-lich, --tu-dong
+đang bật mà có "ntfy_url", data/cau_hinh.json không phải dict, xóa thật mà bản cũ có liên kết / tệp chỉ-đọc) thì chạy tiếp bản này.
 """
 
 import argparse
@@ -179,6 +183,11 @@ def lenh_chay_bu():
 
 
 def main(argv=None, chay_lenh=subprocess.run):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    import lenh_rust                    # BANIN_LENH_RUST có don-cu: `banin don-cu` (nhường mã 75 → bản này)
+    ma = lenh_rust.chay_lenh('don-cu', argv, Path(__file__).resolve().parents[1])
+    if ma is not None:
+        return ma
     ap = argparse.ArgumentParser(description='Dọn bản cũ (_cu_<giờ>, _xoa, _thu_hoi) quá hạn lưu của địa bàn; mặc định chỉ liệt kê')
     ap.add_argument('--cu-hon', type=int, default=HAN_NGAY, metavar='NGÀY',
                     help=f'hạn lưu: chỉ lấy bản cũ không được ghi thêm gì trong từng ấy ngày (mặc định {HAN_NGAY})')
