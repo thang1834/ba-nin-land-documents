@@ -10,6 +10,7 @@ import base64
 import json
 
 import pytest
+from sqlalchemy import text
 
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
@@ -61,6 +62,14 @@ def _gieo_luu(m):
         po = p.query(M.PhienOcr).filter(M.PhienOcr.dia_ban_id == db0, M.PhienOcr.ma == 'ocr_cu').one()
         p.add(M.HoSo(phien_ocr_id=po.id, ma='CHUACOGIAY_07519_1_9'))
         c['dc_beta'] = RS.dia_chi_thon(p, p.get(M.DiaBan, db0))[1]
+        # đơn đang mở ở địa bàn khác; địa bàn db3 có mã xã và danh sách thôn có tên rỗng (zip địa chỉ / thôn của bản Python lệch theo đó)
+        mo1 = M.DonMo(dia_ban_id=c['db1'], nguoi_dung_id=nv)
+        p.add(mo1)
+        p.get(M.DiaBan, c['db3']).ma_xa = '07520'
+        p.add_all([M.Thon(dia_ban_id=c['db3'], ten=t, thu_tu=i) for i, t in enumerate(('', 'Xa', 'Ya'))])
+        p.flush()
+        c['mo_db1'] = mo1.id
+        c['dc3_ya'] = RS.dia_chi_thon(p, p.get(M.DiaBan, c['db3']))[-1]
         p.commit()
     return c
 
@@ -121,12 +130,19 @@ CA_D = [
     ('d_don_mot_anh', 'nv', D, {**DAT_O, 'chi_kiem': True, 'don_id': '{mo_cu}', 'sua_id': '{l_gt}'}, 200, 'rust'),
     ('d_don_da_dong', 'nv', D, {**DAT_O, 'chi_kiem': True, 'don_id': '{mo_dong}'}, 200, 'rust'),
     ('d_don_sai', 'nv', D, {**DAT_O, 'chi_kiem': True, 'don_id': 'x1'}, 422, 'rust'),
+    ('d_don_dia_ban_khac', 'nv', D, {**DAT_O, 'chi_kiem': True, 'don_id': '{mo_db1}'}, 200, 'rust'),
+    ('d_don_nguoi_khac', 'nv', D, {**DAT_O, 'chi_kiem': True, 'don_id': '{mo_nv3}'}, 200, 'rust'),
+    ('d_khong_ma_xa_khong_thon', 'admin', '/api/v1/dia-ban/{db2}/nhap-don/dung-don', {**DAT_O, 'chi_kiem': True}, 422, 'rust'),
+    ('d_thon_ten_rong', 'admin', '/api/v1/dia-ban/{db3}/nhap-don/dung-don', {**_don(dia_chi_thua='{dc3_ya}'), 'chi_kiem': True}, 200, 'rust'),
+    ('d_thon_ten_rong_chon', 'admin', '/api/v1/dia-ban/{db3}/nhap-don/dung-don', {**DAT_O, 'chi_kiem': True, 'thon': 'ya'}, 200, 'rust'),
     ('d_xem', 'xem', D, {**DAT_O, 'chi_kiem': True}, 403, 'rust'),
     ('d_khong_db', 'admin', '/api/v1/dia-ban/999999/nhap-don/dung-don', {**DAT_O, 'chi_kiem': True}, 404, 'rust'),
     ('d_thieu_mau', 'nv', D, {'du_lieu': {}, 'chi_kiem': True}, 422, 'rust'),
     ('d_don_chua_xu_ly', 'nv', D, {**DAT_O, 'chi_kiem': True, 'don_id': '{mo_chua}'}, 200, 'python'),
     ('d_chu_ky', 'nv', D, {**DAT_O, 'chi_kiem': True, 'chu_ky': base64.b64encode(ANH['ky']).decode()}, None, 'python'),
     ('d_chi_kiem_chu', 'nv', D, {**DAT_O, 'chi_kiem': 'yes'}, None, 'python'),
+    ('d_chi_kiem_1', 'nv', D, {**DAT_O, 'chi_kiem': 1}, None, 'python'),
+    ('d_chi_kiem_true_chu', 'nv', D, {**DAT_O, 'chi_kiem': 'true'}, None, 'python'),
     ('d_dung_pdf', 'nv', D, {**DAT_O, 'thon': 'Alpha'}, None, 'python'),
 ]
 
@@ -172,6 +188,34 @@ def test_mo_da_luu_chep_anh_vao_phien(may_nd):  # noqa: F811
     p = json.loads((tm / 'phien.json').read_text('utf-8'))
     assert list(p['anh']) == ['truoc', 'sau', 'chu_ky'] and p['rev'] == 3
     assert (p['anh']['truoc']['rong'], p['anh']['chu_ky']['cao'], p['anh']['chu_ky']['cat']) == (300, 40, False)
+
+
+def test_mo_da_luu_nhuong_sau_khi_ghi(may_nd):  # noqa: F811
+    """Thư mục phiên sót lại đúng id đơn đang mở sắp cấp (còn ảnh): bản Rust đã ghi don_mo / su_kien / nhat_ky rồi mới thấy → nhường; giao
+    dịch bỏ sạch (bản Python thêm đúng một đơn đang mở, một sự kiện, một dòng nhật ký — ở id kế tiếp), thư mục sót giữ nguyên."""
+    m = may_nd
+    c = _gieo_luu(m)
+
+    def dem(kn):
+        return [kn.execute(text(q)).scalar() for q in (
+            'SELECT count(*) FROM don_mo', "SELECT count(*) FROM su_kien WHERE doi_tuong = 'don_mo'",
+            "SELECT count(*) FROM nhat_ky WHERE doi_tuong = 'don_mo'")]
+    with m.engine.connect() as kn:
+        tiep = kn.execute(text("SELECT last_value + CASE WHEN is_called THEN 1 ELSE 0 END FROM don_mo_id_seq")).scalar()
+        truoc = dem(kn)
+    tm = m.kho.parent / 'don_web' / '_don' / f'{tiep:016x}'
+    tm.mkdir(parents=True, exist_ok=True)
+    (tm / 'truoc.jpg').write_bytes(ANH['truoc'])
+    goc = {'id': f'{tiep:016x}', 'tao_luc': '2026-11-20T08:00:00', 'rev': 1, 'cccd': {},
+           'anh': {'truoc': {'tep': 'truoc.jpg', 'rong': 300, 'cao': 190, 'luc': '2026-11-20T08:00:01', 'cat': True}}}
+    (tm / 'phien.json').write_text(json.dumps(goc, ensure_ascii=False, indent=1), encoding='utf-8')
+    r = m.rs.post(L.format(**c), headers=c['h']['nv'], json={'id': str(c['l_anh'])})
+    assert r.status_code == 200 and r.headers.get('x-banin-cua', 'python') == 'python', r.text[:300]
+    assert int(r.json()['phien']['id']) > tiep
+    with m.engine.connect() as kn:
+        assert dem(kn) == [x + 1 for x in truoc]
+        assert kn.execute(text('SELECT count(*) FROM don_mo WHERE id = :i'), {'i': tiep}).scalar() == 0
+    assert json.loads((tm / 'phien.json').read_text('utf-8')) == goc and sorted(f.name for f in tm.iterdir()) == ['phien.json', 'truoc.jpg']
 
 
 def test_moi_tuyen_co_trong_bang_va_co_ca_rust_thanh_cong():

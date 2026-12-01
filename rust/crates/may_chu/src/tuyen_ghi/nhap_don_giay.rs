@@ -218,7 +218,7 @@ async fn anh_cua(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<()> {
 }
 
 /// Phần đọc CSDL của `_giay`: (Kính gửi, địa danh, hôm nay).
-pub(super) async fn noi(g: &mut Ghi<'_>, db: i64) -> Kq<(String, String, Ngay)> {
+async fn noi(g: &mut Ghi<'_>, db: i64) -> Kq<(String, String, Ngay)> {
     let ch = cau_hinh_cua(&mut *g.kn, db).await?;
     let xa_moi = match ch.lay("xa_moi") {
         None => String::new(),
