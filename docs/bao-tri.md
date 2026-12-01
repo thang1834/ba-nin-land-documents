@@ -453,6 +453,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Kiểm: `test_chuoi_nhap_trung_ban_python` hết chập chờn — dọn bảng trước khi gieo (câu bộ đang dùng không ORDER BY nên thứ tự `xoa` theo vị trí vật lý dòng); hai test `test_cua_rust.py` còn đỏ là lệch thật `GET /tiep-nhan/{id}` (Python không ORDER BY, Rust có) — chưa sửa (#945) |
 | 01/12/2026 | BM-13 PR B: Quản trị có Xóa theo hồ sơ (ẩn danh, không đụng Drive; lịch sử / nhật ký chỉ bỏ nội dung dòng gắn với hồ sơ qua cờ `banin.an_danh` theo danh sách id) và Xóa ảnh đã bàn giao 12 tháng (chỉ khi Drive còn bản); xem trước mặc định, 409 khi còn việc OCR mở; migration Alembic `dcb436a69fc2` + sqlx 0005 (#941) |
 | 01/12/2026 | Bảng việc: dòng tổng 01/12 — kế hoạch cải thiện 49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ; 246 / 282 tuyến có bản Rust (#946) |
+| 01/12/2026 | Bảng việc: dòng tổng 01/12 — kế hoạch cải thiện 49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ; 246 / 282 tuyến có bản Rust (#946) |
 
 ---
 
