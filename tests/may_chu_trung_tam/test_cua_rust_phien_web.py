@@ -73,3 +73,24 @@ def test_doi_chuoi_nhuong_python_chuoi_cu_trung_ban_python(may):
             assert kq == [] and b.status_code == 401, d                             # quá 10 phút: chuỗi cũ hết ở cả hai bản
     finally:
         _tra_lai(may, x)
+
+
+def test_cookie_phien_web_doc_va_doi_chuoi_trung_ban_python(may):
+    """Cookie phiên của bản web (BM-8 bước hai): cửa đọc cookie như Python (cả luồng sự kiện), tới lượt đổi chuỗi thì nhường Python — chuỗi
+    mới về bằng Set-Cookie, không header; cookie mới dùng được ngay ở cửa."""
+    x = may.nguoi['web']
+    ck = {'Cookie': f'a=1; {bao_mat.TEN_COOKIE}={x["chuoi"]}'}
+    try:
+        for d in ('/api/v1/toi', '/api/v1/dia-ban', '/api/v1/su-kien?mot_lan=1'):
+            b, kq = _hai(may, d, ck)
+            assert kq == [] and b.status_code == 200 and b.headers['x-banin-cua'] == 'rust', d
+        _sua(may, x, "tao_luc = now() - interval '25 hours'")
+        r = may.rs.get('/api/v1/dia-ban', headers=ck)
+        assert r.status_code == 200 and 'x-banin-cua' not in r.headers and 'x-banin-phien-moi' not in r.headers
+        sc = r.headers['set-cookie']
+        moi = sc.split(';', 1)[0].split('=', 1)[1]
+        assert moi != x['chuoi'] and 'HttpOnly' in sc and 'SameSite=Strict' in sc and r.headers['cache-control'] == 'no-store'
+        b, kq = _hai(may, '/api/v1/toi', {'Cookie': f'{bao_mat.TEN_COOKIE}={moi}'})
+        assert kq == [] and b.status_code == 200 and b.headers['x-banin-cua'] == 'rust'
+    finally:
+        _tra_lai(may, x)

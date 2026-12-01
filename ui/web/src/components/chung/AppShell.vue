@@ -29,7 +29,7 @@ import { taiSanBanDo } from '../../api/tai-san-ban-do'
 import { layPhien, trungTam, type DiaBanTt } from '../../api/trung-tam'
 import { CAU_CHUA_CO_DIA_BAN } from '../../api/dia-ban-tt'
 import { trongApp as laTrongApp } from '../../api/app-ba-nin'
-import { chonDiaBanDau, GOC_WEB, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, themTrangCaiDat, web } from '../../api/web'
+import { chonDiaBanDau, chuyenPhienCu, GOC_WEB, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, themTrangCaiDat, web } from '../../api/web'
 import { ganToast } from '../../api/thong-bao'
 import { chayLuu, laPhimHoi, moHopPhim, phimTrang, useBatPhim } from '../../api/phim-trang'
 import { hienPhim, PHIM_CHUNG_K, PHIM_NHAY_TRANG } from '../../api/bang-phim'
@@ -126,7 +126,17 @@ async function khoiDongBanWeb() {
   loi.value = ''
   sanSang.value = false
   const trongApp = laTrongApp()
-  // trong app: phiên của app (lệnh phien_trung_tam); trình duyệt: phiên nhớ trên máy (localStorage) hoặc của thẻ (mã ghép)
+  // trong app: phiên của app (lệnh phien_trung_tam); trình duyệt: dấu đăng nhập (chuỗi phiên trong cookie HttpOnly) — chuỗi phiên của
+  // giao diện cũ còn trong localStorage thì đổi sang cookie trước (web.ts chuyenPhienCu)
+  if (!trongApp) {
+    try {
+      await chuyenPhienCu()
+    } catch (e) {
+      loi.value = e instanceof LoiApi ? e.loi : 'Không tới được máy chủ — kiểm mạng rồi tải lại trang (F5).'
+      maLoi.value = e instanceof LoiApi ? e.status : 0
+      return
+    }
+  }
   if (trongApp ? !(await layPhien(true)) : !phienWeb()) {
     web.canDangNhap = true
     return
