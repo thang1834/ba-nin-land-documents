@@ -320,7 +320,7 @@ pub fn kiem_doc_bia(goc_du_an: &Path) -> Result<&'static ocr::CauHinh, &'static 
 
 /// Máy đọc RapidOCR của máy thợ (một cho cả tiến trình — onnxruntime chỉ nạp một lần): onnxruntime + ba mô hình rapidocr của gói Python
 /// đang cài (`cau_hinh::python::site_packages`, như `banin` Bước 4). Không có rapidocr / onnxruntime → Err.
-fn may_doc(goc_du_an: &Path) -> Result<&'static std::sync::Mutex<ocr::MayDoc>, String> {
+pub(crate) fn may_doc(goc_du_an: &Path) -> Result<&'static std::sync::Mutex<ocr::MayDoc>, String> {
     static MAY: std::sync::OnceLock<std::sync::Mutex<ocr::MayDoc>> = std::sync::OnceLock::new();
     if let Some(m) = MAY.get() {
         return Ok(m);
@@ -366,7 +366,7 @@ pub fn doc_bia(goc_du_an: &Path, anh: &[u8], goc: Option<&::anh::Tu>, xoay: i64)
 /// ly_do} (hay {ma: None, khong_chac}).
 /// Chạy phần xử lý ảnh (crate `anh` / `ocr`), panic (ảnh lạ làm thư viện sập) → `Loi::GoiLa`: việc báo lỗi không thử lại, máy thợ chạy
 /// tiếp. Chưa có trần thời gian: hàm treo thì việc treo theo (luồng gia hạn vẫn giữ việc) — xem PR #964.
-fn khong_sap<T>(f: impl FnOnce() -> Kq<T>) -> Kq<T> {
+pub(crate) fn khong_sap<T>(f: impl FnOnce() -> Kq<T>) -> Kq<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
         .unwrap_or_else(|_| Err(Loi::GoiLa("xử lý ảnh hỏng giữa chừng (panic)".into())))
 }

@@ -3042,6 +3042,7 @@ dependencies = [
  "chrono",
  "getrandom 0.4.3",
  "graviola",
+ "image",
  "keyring",
  "llm_ocr",
  "loi",
@@ -3053,6 +3054,7 @@ dependencies = [
  "sha2",
  "so_sach",
  "tokio",
+ "unicode-normalization",
  "xlsx",
  "zip",
 ]
