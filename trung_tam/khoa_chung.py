@@ -7,7 +7,8 @@ Số khóa (tiến trình viết bằng ngôn ngữ khác phải tính giống):
   thu_muc_bang                      tạo thư mục "0. Bảng theo dõi" (lấy SAU khóa sheet, cùng kết nối)
   chia_se:<id Sheet>                thêm / bỏ người xem một Sheet
   nen                               tiến trình chạy các luồng nền (MotMinh)
-  lich_bao_cao_ngay                 một lượt 23:00 Báo cáo ngày (thu_giu — lich_bao_cao_ngay.chay_luot, banin-may-chu lich-nen)"""
+  lich_bao_cao_ngay                 một lượt 23:00 Báo cáo ngày (thu_giu — lich_bao_cao_ngay.chay_luot, banin-may-chu lich-nen)
+  tep:<sha256>                      khóa GIAO DỊCH (pg_advisory_xact_lock) giữa ghi ảnh Tiếp nhận và xóa ảnh đã dọn (tiep_nhan.khoa_tep)"""
 
 import hashlib
 import threading
