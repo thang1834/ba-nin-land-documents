@@ -65,7 +65,7 @@ impl KhoDem {
     }
 }
 
-/// Thư mục tạm `<gốc>/banin_tho_<ngẫu nhiên>` (việc ảnh: `gtdd_anh_<ngẫu nhiên>` — [`TamThoi::moi_tien_to`]), xóa khi drop (lỗi xóa thì
+/// Thư mục tạm `<gốc>/banin_tho_<ngẫu nhiên>` (việc ảnh: `gtdd_anh_tho_<ngẫu nhiên>` — [`TamThoi::moi_tien_to`]), xóa khi drop (lỗi xóa thì
 /// bỏ qua).
 pub struct TamThoi(PathBuf);
 

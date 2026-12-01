@@ -57,8 +57,10 @@ def _gieo(m):
 
 
 def _chay(nhi_phan, m, c, tmp_path, *argv, may_chu=None):
+    tam = tmp_path / 'tam'                          # thư mục tạm riêng: banin-tho dọn thư mục tạm sót lúc khởi động — không đụng %TEMP% thật
+    tam.mkdir(exist_ok=True)
     bien = {**os.environ, 'LOCALAPPDATA': str(tmp_path), 'TRUNG_TAM_KHOA_THO': c['h']['tho']['Authorization'].removeprefix('Bearer '),
-            'BANIN_PYTHON': sys.executable, 'BANIN_GOC': str(ROOT), 'PYTHONIOENCODING': 'utf-8'}
+            'BANIN_PYTHON': sys.executable, 'BANIN_GOC': str(ROOT), 'PYTHONIOENCODING': 'utf-8', 'TEMP': str(tam), 'TMP': str(tam)}
     return subprocess.run([nhi_phan, 'chay', '--may-chu', may_chu or m.cua.goc, '--mot-lan', *argv], env=bien, cwd=ROOT, capture_output=True,
                           text=True, encoding='utf-8', errors='replace', timeout=300)
 
@@ -79,6 +81,7 @@ def test_banin_tho_lam_viec_anh_trang_qua_cua(nhi_phan, may_nhap, tmp_path):  # 
     tt, kq, tr, vt = _doc(m, c)
     assert (tt, kq, tr) == ('xong', {'ap': True, 'trang_id': c['trang']}, (800, 600)), (r.stdout[-2000:], r.stderr[-2000:])
     assert vt == [] or vt == [(c['viec'], SHA)]          # dòng của việc đã thôi `dang_lam` dọn ở lượt giao / phát gói sau
+    assert not list((tmp_path / 'tam').glob('gtdd_anh_tho_*'))   # ảnh hồ sơ không nằm lại thư mục tạm
     with m.engine.connect() as kn:
         assert kn.execute(text("SELECT count(*) FROM nhat_ky WHERE hanh_dong = 'anh_may_tho' AND nguon = 'tu_dong'")).scalar() == 1
 
@@ -173,5 +176,6 @@ def test_chay_song_song_do_the_gt_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_p
 
 def test_banin_tho_loai_anh_trang_hop_le_trong_tham_so(nhi_phan, tmp_path):
     r = subprocess.run([nhi_phan, 'chay', '--may-chu', 'http://127.0.0.1:9', '--loai', 'anh_trang_khong_co'], capture_output=True, text=True,
-                       encoding='utf-8', errors='replace', env={**os.environ, 'LOCALAPPDATA': str(tmp_path)}, timeout=60)
+                       encoding='utf-8', errors='replace', env={**os.environ, 'LOCALAPPDATA': str(tmp_path), 'TEMP': str(tmp_path),
+                                                            'TMP': str(tmp_path)}, timeout=60)
     assert r.returncode == 2 and "'anh_trang'" in r.stderr, r.stderr
