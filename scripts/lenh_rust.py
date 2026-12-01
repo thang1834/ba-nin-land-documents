@@ -51,6 +51,8 @@ NHUONG.add('doi-ten-bang-ra-soat')
 # nhường lịch Task Scheduler và --tu-dong có ntfy
 LENH.update({'don_anh_trang.py': 'don-anh-trang', 'don_cu.py': 'don-cu'})
 NHUONG.update({'don-anh-trang', 'don-cu'})
+# scripts/xuat_dia_ban_app.py (xuất cấu hình địa bàn đóng vào APK): main() gọi chay_lenh(); bản Rust không nhường
+LENH['xuat_dia_ban_app.py'] = 'xuat-dia-ban-app'
 # trung_tam/trien_khai/phat_hanh_goi.py (máy quản trị phát gói mã): main() gọi nhi_phan('phat-hanh-goi'), mã 75 → bản Python
 LENH['phat_hanh_goi.py'] = 'phat-hanh-goi'
 NHUONG.add('phat-hanh-goi')
