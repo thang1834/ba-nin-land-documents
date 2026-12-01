@@ -58,7 +58,7 @@ pub(super) async fn doc_viec(g: &mut Ghi<'_>, id: i64) -> Kq<Viec> {
     chuan(ra_viec(&r)?)
 }
 
-fn chuan(mut v: Viec) -> Kq<Viec> {
+pub(super) fn chuan(mut v: Viec) -> Kq<Viec> {
     v.tham_so = chuan_json(v.tham_so.take())?;
     v.ket_qua = chuan_json(v.ket_qua.take())?;
     Ok(v)
@@ -138,6 +138,51 @@ fn dung_llm(loai: &str, ts: &J) -> bool {
 }
 
 // ------------------------------------------------------------------------------------------------------------ người dùng
+/// viec.tao: thêm việc trong SAVEPOINT (begin_nested) rồi phát sự kiện `them` → việc đọc lại; trùng khoa_trung đang mở → Err(409 da_co
+/// kèm việc đó). `tham_so`: chữ JSON của dict.
+pub(super) async fn them(
+    g: &mut Ghi<'_>,
+    dia_ban: i64,
+    loai: &str,
+    tham_so: &str,
+    phien_ocr_id: Option<i64>,
+    khoa_trung: Option<&str>,
+) -> Kq<Result<Viec, TraLoi>> {
+    sqlx::query("SAVEPOINT viec_tao").execute(&mut *g.kn).await?;
+    let ket = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO viec (dia_ban_id, loai, tham_so, phien_ocr_id, khoa_trung, nguoi_tao_id, khong_truoc)
+         VALUES ($1, $2, $3::jsonb, $4, $5, $6, NULL) RETURNING id",
+    )
+    .bind(dia_ban)
+    .bind(loai)
+    .bind(tham_so)
+    .bind(phien_ocr_id)
+    .bind(khoa_trung)
+    .bind(g.ai.nguoi_id)
+    .fetch_one(&mut *g.kn)
+    .await;
+    let viec_id = match ket {
+        Ok(v) => v,
+        Err(e) if vi_pham_rang_buoc(&e) && khoa_trung.is_some() => {
+            sqlx::query("ROLLBACK TO SAVEPOINT viec_tao").execute(&mut *g.kn).await?;
+            let cu = sqlx::query(chon!(
+                "ket_qua",
+                "dia_ban_id = $1 AND khoa_trung = $2 AND trang_thai IN ('cho', 'dang_lam')"
+            ))
+            .bind(dia_ban)
+            .bind(khoa_trung)
+            .fetch_optional(&mut *g.kn)
+            .await?;
+            let Some(cu) = cu else { return Err(e.into()) };
+            let cau = "Việc này đang chờ hoặc đang chạy rồi — chờ nó xong (hoặc hủy nó) rồi tạo lại.";
+            return Ok(Err(xung_dot("da_co", cau, &chuan(ra_viec(&cu)?)?)?));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    sqlx::query("RELEASE SAVEPOINT viec_tao").execute(&mut *g.kn).await?;
+    Ok(Ok(phat_viec(g, viec_id, "them").await?))
+}
+
 /// POST /api/v1/dia-ban/{id}/viec {loai, tham_so?, phien_ocr_id?, khoa_trung?} — quyền sửa; 201.
 pub async fn tao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let id = g.id()?;
@@ -186,40 +231,10 @@ pub async fn tao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             None,
         ));
     }
-    // viec.tao: thêm trong SAVEPOINT (begin_nested) — trùng khoa_trung đang mở thì trả 409 da_co kèm việc đó
-    sqlx::query("SAVEPOINT viec_tao").execute(&mut *g.kn).await?;
-    let them = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO viec (dia_ban_id, loai, tham_so, phien_ocr_id, khoa_trung, nguoi_tao_id, khong_truoc)
-         VALUES ($1, $2, $3::jsonb, $4, $5, $6, NULL) RETURNING id",
-    )
-    .bind(id)
-    .bind(&loai)
-    .bind(&tham_so)
-    .bind(phien_ocr_id)
-    .bind(khoa_trung.as_deref())
-    .bind(g.ai.nguoi_id)
-    .fetch_one(&mut *g.kn)
-    .await;
-    let viec_id = match them {
+    let v = match them(g, id, &loai, &tham_so, phien_ocr_id, khoa_trung.as_deref()).await? {
         Ok(v) => v,
-        Err(e) if vi_pham_rang_buoc(&e) && khoa_trung.is_some() => {
-            sqlx::query("ROLLBACK TO SAVEPOINT viec_tao").execute(&mut *g.kn).await?;
-            let cu = sqlx::query(chon!(
-                "ket_qua",
-                "dia_ban_id = $1 AND khoa_trung = $2 AND trang_thai IN ('cho', 'dang_lam')"
-            ))
-            .bind(id)
-            .bind(khoa_trung.as_deref())
-            .fetch_optional(&mut *g.kn)
-            .await?;
-            let Some(cu) = cu else { return Err(e.into()) };
-            let cau = "Việc này đang chờ hoặc đang chạy rồi — chờ nó xong (hoặc hủy nó) rồi tạo lại.";
-            return xung_dot("da_co", cau, &chuan(ra_viec(&cu)?)?);
-        }
-        Err(e) => return Err(e.into()),
+        Err(tl) => return Ok(tl),
     };
-    sqlx::query("RELEASE SAVEPOINT viec_tao").execute(&mut *g.kn).await?;
-    let v = phat_viec(g, viec_id, "them").await?;
     ghi_nhat_ky(g, "them", &v).await?;
     g.tra_lap(&lap, StatusCode::CREATED, &v).await
 }
