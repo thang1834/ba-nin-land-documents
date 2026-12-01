@@ -38,18 +38,26 @@ RestrictSUIDSGID=true
 LockPersonality=true
 # không xin lịch thời gian thực: một tiến trình xin được thì chiếm trọn hai nhân của máy
 RestrictRealtime=true
-# không tạo không gian tên mới (cửa không sinh tiến trình con)
+# không tạo không gian tên mới. Chromium in PDF của trang Nhập đơn (01/12/2026) vẫn chạy vì cửa gọi nó với cờ tắt sandbox trên Linux
+# (rust/crates/may_chu/src/tuyen_ghi/pdf_in.rs LINUX_THEM) — bỏ cờ đó thì phải bỏ dòng này (tests/may_chu_trung_tam/test_don_vi_systemd.py
+# giữ hai chỗ đi cùng nhau)
 RestrictNamespaces=true
 # chỉ chạy mã đúng kiến trúc của máy (ARM64), không lệnh gọi hệ thống kiểu 32 bit
 SystemCallArchitectures=native
-# --- Trần tài nguyên (28/11/2026) — CHƯA ĐO (cửa chưa bật ở máy nào). Phần trăm tính theo RAM của máy (12 GB: 10 % = 1,2 GB,
-# 15 % = 1,8 GB); cần cgroup v2. Chạm trần cứng: cửa bị giết, Restart=always chạy lại, trong lúc đó Caddy gửi thẳng sang Python ---
+# --- Trần tài nguyên (28/11/2026; nới 01/12/2026 khi cửa in PDF bằng Chromium) — CHƯA ĐO trên máy thật. Phần trăm tính theo RAM của
+# máy (12 GB: 20 % = 2,4 GB, 30 % = 3,6 GB): cửa vài chục MB + tối đa hai Chromium cùng lúc (hàng PDF_CUNG_LUC của cửa, riêng với hai
+# chỗ của banin-api), mỗi Chromium vài trăm MB; tiến trình con chung cgroup nên tính chung; cần cgroup v2 ---
 # quá mức này nhân thu hồi bộ đệm tệp của dịch vụ và hãm nó lại — chưa giết gì
-MemoryHigh=10%
-# trần cứng
-MemoryMax=15%
-# số luồng (tokio: luồng chính + tối đa 512 luồng việc chặn)
-TasksMax=1024
+MemoryHigh=20%
+# trần cứng: quá thì nhân giết tiến trình ăn nhiều nhất TRONG dịch vụ này (thường là Chromium)
+MemoryMax=30%
+# số luồng + tiến trình (tokio: luồng chính + tối đa 512 luồng việc chặn; hai Chromium vài trăm)
+TasksMax=4096
+# Chromium bị giết vì hết bộ nhớ thì cửa vẫn chạy, lượt in đó nhường Python (mặc định systemd dừng cả dịch vụ — đứt mọi yêu cầu); chính
+# cửa bị giết thì Restart=always chạy lại, trong lúc đó Caddy gửi thẳng sang Python
+OOMPolicy=continue
+# cả máy thiếu RAM: tiến trình của dịch vụ này bị chọn trước PostgreSQL / Caddy (0), như banin-api, sau máy làm việc (banin-tho: 500)
+OOMScoreAdjust=100
 
 [Install]
 WantedBy=multi-user.target
