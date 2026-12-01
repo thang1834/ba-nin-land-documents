@@ -189,8 +189,12 @@ pub async fn pdf(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         let ten_pdf = format!("{}.pdf", ten_f.strip_suffix(".docx").unwrap_or(&ten_f));
         Ok((don::html_don(&tl, &ten_pdf, false, Some(PHONG)).map_err(nhuong)?, ten_pdf))
     })?;
-    let b = super::pdf_in::pdf_tu_html(&html).await?;
-    Ok(super::nhap_don_giay::tai(b, "application/pdf", &ten_pdf, "Phieu_ke_thua.pdf"))
+    // in sau commit (ngoài hạn 15 giây)
+    Ok(super::tra_sau(Box::pin(async move {
+        let b = super::pdf_in::pdf_tu_html(&html).await.map_err(super::pdf_in::nhuong_sau)?;
+        let tl = super::nhap_don_giay::tai(b, "application/pdf", &ten_pdf, "Phieu_ke_thua.pdf");
+        Ok((tl.status, tl.than))
+    })))
 }
 
 /// Thân `Phieu` {ho_ten, so_trang}.

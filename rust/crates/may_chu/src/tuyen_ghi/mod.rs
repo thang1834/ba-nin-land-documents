@@ -564,7 +564,7 @@ async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Par
         }
         Ok(Ok((gd, tl))) => {
             return Some(match gd.commit().await {
-                Ok(()) if tl.sau.is_some() => match sau_commit(app, dau, t.ten, tl.sau).await {
+                Ok(()) if tl.sau.is_some() => match sau_commit(app, dau, t, tl.sau).await {
                     Some(r) => r,
                     None => {
                         ghi!(
@@ -623,6 +623,18 @@ fn tra_loi_tep(app: &UngDung, dau: &Parts, status: StatusCode, than: &[u8]) -> R
     r
 }
 
+/// Trả lời mà toàn bộ phần còn lại chạy SAU commit, ngoài hạn [`HAN_TUYEN`] (in PDF bằng Chromium tới 60 + 90 giây): giao dịch chỉ đọc /
+/// khóa dòng nên commit sớm, nhả khóa. Tuyến trả tệp thì phần sau trả thân dựng bằng [`tra_tep`].
+fn tra_sau(sau: Sau) -> TraLoi {
+    TraLoi {
+        status: StatusCode::OK,
+        than: Vec::new(),
+        phat_lai: false,
+        huy: false,
+        sau: Some(sau),
+    }
+}
+
 /// Trả lời là tệp: `dau` = (tên header viết thường, giá trị không xuống dòng) — Content-Type, Content-Disposition…
 fn tra_tep(dau: Vec<(&'static str, String)>, than: Vec<u8>) -> TraLoi {
     let mut b = Vec::with_capacity(than.len() + 256);
@@ -645,12 +657,15 @@ fn tra_tep(dau: Vec<(&'static str, String)>, than: Vec<u8>) -> TraLoi {
 /// danh sách quyền, trước lần cấp / bỏ quyền.
 pub(crate) const NHUONG_SAU: &str = "nhường Python sau commit";
 
-/// Chạy phần sau commit của tuyến → trả lời; None khi phần đó nhường ([`NHUONG_SAU`]).
-async fn sau_commit(app: &UngDung, dau: &Parts, ten: &str, sau: Option<Sau>) -> Option<Response<Body>> {
+/// Chạy phần sau commit của tuyến → trả lời; None khi phần đó nhường ([`NHUONG_SAU`]). Tuyến trả tệp (`tep`): thân thành công dựng bằng
+/// [`tra_tep`] (header riêng rồi byte của tệp — in PDF của trang Nhập đơn).
+async fn sau_commit(app: &UngDung, dau: &Parts, t: &TuyenGhi, sau: Option<Sau>) -> Option<Response<Body>> {
+    let ten = t.ten;
     let Some(sau) = sau else {
         return Some(tra_loi::cua_tuyen(app, dau, StatusCode::NO_CONTENT, Vec::new()));
     };
     Some(match sau.await {
+        Ok((status, than)) if t.tep && status.is_success() => tra_loi_tep(app, dau, status, &than),
         Ok((status, than)) => tra_loi::cua_tuyen(app, dau, status, than),
         Err(Loi::Api { status, than }) => tra_loi::cua_tuyen(app, dau, status, than.to_string().into_bytes()),
         Err(Loi::Csdl(e)) => loi_500(app, dau, ten, &loai_csdl(&e)),

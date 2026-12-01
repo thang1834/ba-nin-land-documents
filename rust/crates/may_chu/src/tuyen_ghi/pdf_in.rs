@@ -2,8 +2,15 @@
 //! trình duyệt tìm theo cùng thứ tự, cùng cờ dòng lệnh, HTML ghi vào thư mục tạm rồi `--print-to-pdf`, chờ tệp PDF ghi xong (Edge trên Windows
 //! thoát trước khi tiến trình con ghi xong). Tối đa `PDF_CUNG_LUC` lượt in cùng lúc trong tiến trình này (`routers/nhap_don._PDF`).
 //!
-//! Byte PDF mỗi lần in một khác (giờ tạo, mã tài liệu) nên hai bản chỉ so được theo cấu trúc: số trang, cỡ trang, chữ. Mọi lỗi (không thấy
-//! trình duyệt, quá giờ, không ra tệp, chờ chỗ trống quá lâu) → nhường bản Python: nó báo đúng câu 503 / 422 của mình.
+//! Byte PDF mỗi lần in một khác (giờ tạo, mã tài liệu) nên hai bản chỉ so được theo cấu trúc: số trang, cỡ trang, chữ.
+//!
+//! Lượt in chạy SAU commit (`TraLoi::sau` — ngoài hạn 15 giây của phần trước commit, khóa dòng đã nhả), nên hạn chờ chỗ (`PDF_CHO_GIAY`)
+//! và hạn của trình duyệt (90 giây) có tác dụng như bản Python. Mọi lỗi (không thấy trình duyệt, quá giờ, không ra tệp, chờ chỗ quá lâu,
+//! lopdf không tách được) → [`NHUONG_SAU`]: tuyến chưa ghi gì nên bản Python làm lại từ đầu và báo đúng câu 503 / 422 của nó.
+//!
+//! Thư mục tạm (HTML có họ tên, số CCCD, ảnh chữ ký + hai mặt thẻ; hồ sơ trình duyệt) tạo riêng quyền 0700 và xóa khi [`ThuMucTam`] bị bỏ
+//! — cả khi khách ngắt giữa lượt in (tương lai bị bỏ ở điểm chờ). Máy chủ ARM ít RAM: tối đa `PDF_CUNG_LUC` (2) Chromium cùng lúc trong
+//! cửa, cộng tối đa 2 của bản Python (hai hàng riêng) — trần bộ nhớ của đơn vị `banin-cua` tính theo đó.
 //!
 //! `tach`: PDF đơn + trang CCCD → (các trang đơn, trang cuối) như `don_dang_ky.tach_pdf` (bản Python dùng pypdf) — bằng lopdf.
 
@@ -13,6 +20,7 @@ use std::time::Duration;
 
 use tokio::sync::Semaphore;
 
+use super::NHUONG_SAU;
 use crate::bang_py::{PDF_CHO_GHI_GIAY, PDF_CHO_GIAY, PDF_CUNG_LUC, PDF_TRINH_DUYET};
 use crate::loi_api::{Kq, Loi};
 
@@ -55,8 +63,8 @@ fn uri(p: &Path) -> String {
 }
 
 /// `_cho_file_xong`: tệp có và cỡ đứng yên hai nhịp 0,25 giây liền trước hạn.
-async fn cho_file_xong(f: &Path) -> bool {
-    let het = tokio::time::Instant::now() + Duration::from_secs(PDF_CHO_GHI_GIAY);
+async fn cho_file_xong(f: &Path, cho: Duration) -> bool {
+    let het = tokio::time::Instant::now() + cho;
     let (mut cu, mut lan) = (-1i64, 0);
     while tokio::time::Instant::now() < het {
         let co = tokio::fs::metadata(f).await.map_or(-1, |m| m.len() as i64);
@@ -74,7 +82,40 @@ async fn cho_file_xong(f: &Path) -> bool {
     false
 }
 
-/// HTML của `html_don` → byte PDF khổ A4 như bản in từ trình duyệt. Không làm được → nhường bản Python.
+/// Lỗi của lượt in (chạy sau commit) → [`NHUONG_SAU`], ghi lý do vào nhật ký của cửa.
+pub(super) fn nhuong_sau(e: Loi) -> Loi {
+    match e {
+        Loi::Nhuong(vi) => {
+            crate::ghi!("in PDF Nhập đơn nhường Python: {vi}");
+            Loi::Nhuong(NHUONG_SAU)
+        }
+        e => e,
+    }
+}
+
+/// Thư mục tạm của một lượt in: tạo mới (không có sẵn), quyền 0700 trên Linux; bỏ (xong, lỗi, hay tương lai bị bỏ giữa chừng) thì xóa
+/// đồng bộ. Tiến trình con của trình duyệt còn giữ tệp (Windows) thì dọn được bao nhiêu thì dọn, như `ignore_cleanup_errors`.
+struct ThuMucTam(PathBuf);
+
+impl ThuMucTam {
+    fn tao(p: PathBuf) -> Kq<ThuMucTam> {
+        #[cfg_attr(not(unix), allow(unused_mut))] // chỉ Linux đặt quyền 0700
+        let mut b = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+        b.create(&p).map_err(|_| Loi::Nhuong("không tạo được thư mục tạm để in PDF"))?;
+        Ok(ThuMucTam(p))
+    }
+}
+
+impl Drop for ThuMucTam {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// HTML của `html_don` → byte PDF khổ A4 như bản in từ trình duyệt. Không làm được → nhường (lỗi thường; bên gọi sau commit đổi bằng
+/// [`nhuong_sau`]).
 pub(super) async fn pdf_tu_html(html: &str) -> Kq<Vec<u8>> {
     let exe = tim_trinh_duyet().ok_or(Loi::Nhuong("không thấy trình duyệt để in PDF: bản Python trả 503"))?;
     let _cho = tokio::time::timeout(Duration::from_secs(PDF_CHO_GIAY), CHO.acquire())
@@ -84,16 +125,13 @@ pub(super) async fn pdf_tu_html(html: &str) -> Kq<Vec<u8>> {
     let mut so = [0u8; 8];
     getrandom::fill(&mut so).map_err(|_| Loi::Nhuong("không lấy được số ngẫu nhiên"))?;
     let tm = std::env::temp_dir().join(format!("banin_don_{}_{:016x}", std::process::id(), u64::from_le_bytes(so)));
-    let kq = in_pdf(&exe, &tm, html).await;
-    // tiến trình con của trình duyệt có thể còn giữ tệp: dọn được bao nhiêu thì dọn (như ignore_cleanup_errors)
-    let _ = tokio::fs::remove_dir_all(&tm).await;
-    kq
+    in_pdf(&exe, tm, html, Duration::from_secs(PDF_CHO_GHI_GIAY)).await
 }
 
-async fn in_pdf(exe: &Path, tm: &Path, html: &str) -> Kq<Vec<u8>> {
+async fn in_pdf(exe: &Path, tm: PathBuf, html: &str, cho_ghi: Duration) -> Kq<Vec<u8>> {
+    let tm = ThuMucTam::tao(tm)?;
     let hong = |_| Loi::Nhuong("không ghi được thư mục tạm để in PDF");
-    tokio::fs::create_dir_all(tm).await.map_err(hong)?;
-    let (vao, ra) = (tm.join("don.html"), tm.join("don.pdf"));
+    let (vao, ra) = (tm.0.join("don.html"), tm.0.join("don.pdf"));
     tokio::fs::write(&vao, html).await.map_err(hong)?;
     let mut lenh = tokio::process::Command::new(exe);
     lenh.args([
@@ -104,10 +142,11 @@ async fn in_pdf(exe: &Path, tm: &Path, html: &str) -> Kq<Vec<u8>> {
         "--disable-extensions",
     ]);
     if cfg!(target_os = "linux") {
-        // Ubuntu 24.04 chặn không gian tên người dùng mà sandbox của Chromium cần; /dev/shm của dịch vụ có thể nhỏ
-        lenh.args(["--no-sandbox", "--disable-dev-shm-usage"]);
+        // Ubuntu 24.04 chặn không gian tên người dùng mà sandbox của Chromium cần (đơn vị banin-cua còn RestrictNamespaces=true — hai chỗ đi
+        // cùng nhau, tests/may_chu_trung_tam/test_don_vi_systemd.py); /dev/shm của dịch vụ có thể nhỏ
+        lenh.args(LINUX_THEM);
     }
-    lenh.arg(format!("--user-data-dir={}", tm.join("ho_so_trinh_duyet").display()))
+    lenh.arg(format!("--user-data-dir={}", tm.0.join("ho_so_trinh_duyet").display()))
         .arg("--no-pdf-header-footer")
         .arg(format!("--print-to-pdf={}", ra.display()))
         .arg(uri(&vao))
@@ -122,14 +161,17 @@ async fn in_pdf(exe: &Path, tm: &Path, html: &str) -> Kq<Vec<u8>> {
         let _ = con.kill().await;
         return Err(Loi::Nhuong("trình duyệt in PDF quá giờ: bản Python báo 422"));
     }
-    if !cho_file_xong(&ra).await {
+    if !cho_file_xong(&ra, cho_ghi).await {
         return Err(Loi::Nhuong("trình duyệt không ra tệp PDF: bản Python báo 422"));
     }
     tokio::fs::read(&ra).await.map_err(|_| Loi::Nhuong("tệp PDF đọc không được"))
 }
 
-/// `tach_pdf(pdf)`: (các trang đơn, trang cuối — CCCD); một trang → (pdf, None). PDF lopdf không đọc / ghi được → nhường (bản Python
-/// báo 422 loi_pdf khi pypdf hỏng).
+/// `LINUX_THEM` của `core/don_dang_ky.py`: tắt sandbox của Chromium (cần không gian tên người dùng), ghi bộ nhớ chung ra /tmp.
+pub(crate) const LINUX_THEM: [&str; 2] = ["--no-sandbox", "--disable-dev-shm-usage"];
+
+/// `tach_pdf(pdf)`: (các trang đơn, trang cuối — CCCD); một trang → (pdf, None). PDF lopdf không đọc / ghi được → nhường (gọi sau commit:
+/// bên gọi đổi sang [`nhuong_sau`]).
 pub(super) fn tach(pdf: &[u8]) -> Kq<(Vec<u8>, Option<Vec<u8>>)> {
     let hong = |_| Loi::Nhuong("lopdf không tách được PDF trình duyệt in");
     let goc = lopdf::Document::load_mem(pdf).map_err(hong)?;
@@ -147,4 +189,52 @@ pub(super) fn tach(pdf: &[u8]) -> Kq<(Vec<u8>, Option<Vec<u8>>)> {
         Ok(b)
     };
     Ok((phan(vec![n])?, Some(phan((1..n).collect())?)))
+}
+
+#[cfg(test)]
+mod thu {
+    use super::*;
+
+    fn tm_thu(ten: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("banin_don_thu_{}_{ten}", std::process::id()))
+    }
+
+    /// "Trình duyệt" là chính nhị phân test (thoát ngay vì cờ lạ, không ra PDF): lượt in lỗi, thư mục tạm đã dọn.
+    #[tokio::test]
+    async fn loi_thi_don_thu_muc() {
+        let tm = tm_thu("loi");
+        let exe = std::env::current_exe().expect("nhị phân test");
+        let kq = in_pdf(&exe, tm.clone(), "<p>Nguyễn Văn A 001090000001</p>", Duration::from_millis(500)).await;
+        assert!(matches!(kq, Err(Loi::Nhuong(_))));
+        assert!(!tm.exists());
+    }
+
+    /// Tương lai bị bỏ giữa lượt chờ tệp (khách ngắt / quá hạn): thư mục tạm vẫn được dọn.
+    #[tokio::test]
+    async fn bo_giua_chung_van_don_thu_muc() {
+        let tm = tm_thu("bo");
+        let exe = std::env::current_exe().expect("nhị phân test");
+        let kq = tokio::time::timeout(
+            Duration::from_millis(300),
+            in_pdf(&exe, tm.clone(), "<p>x</p>", Duration::from_secs(30)),
+        )
+        .await;
+        assert!(kq.is_err());
+        assert!(!tm.exists());
+    }
+
+    /// Thư mục có sẵn (trùng tên) thì không dùng lại; trên Linux chỉ chủ đọc được.
+    #[test]
+    fn tao_moi_quyen_rieng() {
+        let tm = tm_thu("quyen");
+        let t = ThuMucTam::tao(tm.clone()).expect("tạo");
+        assert!(ThuMucTam::tao(tm.clone()).is_err());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&tm).expect("có").permissions().mode() & 0o777, 0o700);
+        }
+        drop(t);
+        assert!(!tm.exists());
+    }
 }

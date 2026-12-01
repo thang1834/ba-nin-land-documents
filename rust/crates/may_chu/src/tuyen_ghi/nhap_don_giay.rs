@@ -438,9 +438,13 @@ pub async fn pdf(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         let html = don::html_don(&tl, goc, false, la_tb.then_some("Times New Roman")).map_err(|_| Loi::Nhuong("html_don nhường"))?;
         Ok((html, format!("{goc}.pdf"), la_tb))
     })?;
-    let b = super::pdf_in::pdf_tu_html(&html).await?;
-    let du_phong = if la_tb { "Thong_bao.pdf" } else { "Don_dang_ky.pdf" };
-    Ok(tai(b, "application/pdf", &ten_pdf, du_phong))
+    // in sau commit (ngoài hạn 15 giây, khóa hàng đơn đang mở đã nhả)
+    Ok(super::tra_sau(Box::pin(async move {
+        let b = super::pdf_in::pdf_tu_html(&html).await.map_err(super::pdf_in::nhuong_sau)?;
+        let du_phong = if la_tb { "Thong_bao.pdf" } else { "Don_dang_ky.pdf" };
+        let tl = tai(b, "application/pdf", &ten_pdf, du_phong);
+        Ok((tl.status, tl.than))
+    })))
 }
 
 /// bool(v) của Python với giá trị đọc từ JSONB.
