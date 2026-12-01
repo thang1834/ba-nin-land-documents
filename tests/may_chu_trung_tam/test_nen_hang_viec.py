@@ -305,6 +305,23 @@ def _don_mot(may_khach, nv, dia_ban, phien, anh, op):  # noqa: F811
     return sha
 
 
+def _cho_khoa_tep(nm, sha, x):
+    """Chờ tới khi có một kết nối đang CHỜ (chưa được cấp) khóa advisory `tep:<sha>` — tức luồng `x` đã tới đúng chỗ lấy khóa và bị
+    chặn ở đó, không chỉ chạy chậm. Soi pg_locks bằng kết nối riêng: khóa advisory bigint = (classid << 32) | objid."""
+    from sqlalchemy import text
+
+    from trung_tam import khoa_chung
+    so = khoa_chung.so('tep', sha)
+    with nm() as xem:
+        for _ in range(600):
+            if xem.execute(text("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted "
+                                "AND ((classid::bigint << 32) | objid::bigint) = :so)"), {'so': so}).scalar():
+                return
+            assert x.is_alive(), 'luồng đã xong mà không chờ khóa tep'
+            x.join(0.05)
+    raise AssertionError('không thấy ai chờ khóa tep sau 30 giây')
+
+
 @pytest.mark.nhieu_ket_noi                   # khóa advisory tái nhập trong cùng kết nối: cần kết nối riêng, commit thật
 def test_xoa_anh_cho_luot_gui_cung_noi_dung(may_khach, nv, dia_ban, kho, app_thu, phien, monkeypatch):  # noqa: F811
     """Kiểm chéo #931, khe TOCTOU phía xóa: lượt gửi ảnh cùng nội dung đang dở (giữ khoa_tep như nhan_trang, tệp đã có trên đĩa nên không
@@ -320,8 +337,8 @@ def test_xoa_anh_cho_luot_gui_cung_noi_dung(may_khach, nv, dia_ban, kho, app_thu
         TN.tep_id(gui, sha, kho.duong(sha).stat().st_size)
         x = threading.Thread(target=lambda: kq.append(lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN)))
         x.start()
-        x.join(1.5)
-        assert x.is_alive() and kho.co(sha)                                          # việc xóa đang chờ khóa
+        _cho_khoa_tep(nm, sha, x)                                                    # việc xóa đang chờ khóa
+        assert kho.co(sha)
     x.join(30)
     assert kq == ['xong'] and kho.co(sha) and _viec(phien, TN.LOAI_VIEC_XOA_ANH) == []
 
@@ -341,8 +358,7 @@ def test_gui_anh_cho_viec_xoa_cung_noi_dung(may_khach, nv, dia_ban, kho, app_thu
         assert xoa.execute(select(M.Tep.id).where(M.Tep.sha256 == sha)).first() is None
         x = threading.Thread(target=lambda: kq.append(_trang(may_khach, nv, hs['id'], 'GCN', op='op-k-0003', anh=anh)))
         x.start()
-        x.join(1.5)
-        assert x.is_alive()                                                          # lượt gửi đang chờ khóa
+        _cho_khoa_tep(nm, sha, x)                                                    # lượt gửi đang chờ khóa
         TN.xoa_tep_anh(kho, sha)
     x.join(30)
     assert kq and kq[0].status_code == 200, kq and kq[0].text

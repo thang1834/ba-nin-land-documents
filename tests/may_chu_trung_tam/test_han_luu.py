@@ -147,6 +147,21 @@ def test_bat_xoa_dung_phan_qua_han(app_thu, phien, du_lieu, kho, drive_cam):
     assert len(phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'han_luu')).all()) == 1
 
 
+def test_bat_tep_giu_lai_khong_dem_vao_tep_xoa(app_thu, phien, du_lieu, kho, drive_cam, monkeypatch):
+    """tep_xoa đếm tệp đã xóa thật: tệp xoa_tep_neu_bo giữ lại (có lại dòng `tep` — ảnh cùng nội dung vừa gửi lại) không tính."""
+    goc, giu = TN.xoa_tep_neu_bo, []
+
+    def xoa(nha_may, kho_, sha):
+        if not giu:
+            giu.append(sha)
+            return False
+        return goc(nha_may, kho_, sha)
+    monkeypatch.setattr(TN, 'xoa_tep_neu_bo', xoa)
+    _che_do(app_thu, 'bat')
+    tom = HL.luot(app_thu)
+    assert (tom['anh_tiep_nhan']['trang'], tom['anh_tiep_nhan']['tep_xoa']) == (3, 2) and kho.duong(giu[0]).is_file()
+
+
 @pytest.mark.parametrize('cau', ['DELETE FROM nhat_ky', "UPDATE nhat_ky SET hanh_dong = 'x'", 'TRUNCATE nhat_ky', 'DELETE FROM lich_su',
                                  'DELETE FROM nhat_ky WHERE luc < now() - interval \'1 day\''])
 def test_trigger_van_chan_xoa_tuy_y_ca_khi_co_bat(phien, du_lieu, cau):
