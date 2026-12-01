@@ -218,8 +218,11 @@ class Moi:
         self.script = tmp / 'script_gia.py'
         self.script.write_text(SCRIPT_GIA, encoding='utf-8')
         self.lenh = self.thu_muc / 'lenh.jsonl'
+        tam = self.thu_muc / 'tam'                  # thư mục tạm riêng: banin-tho dọn thư mục tạm sót lúc khởi động — không đụng %TEMP% thật
+        tam.mkdir()
         self.bien = {'LOCALAPPDATA': str(self.thu_muc), 'TRUNG_TAM_KHOA_THO': khoa, 'BANIN_THO_KICH_BAN': kich_ban,
-                     'BANIN_THO_GHI_LENH': str(self.lenh), 'BANIN_THO_DAU': str(self.thu_muc / 'dau.txt'), 'BANIN_THO_TO': str(tmp / 'to.json')}
+                     'BANIN_THO_GHI_LENH': str(self.lenh), 'BANIN_THO_DAU': str(self.thu_muc / 'dau.txt'), 'BANIN_THO_TO': str(tmp / 'to.json'),
+                     'TEMP': str(tam), 'TMP': str(tam)}
 
     def cac_lenh(self):
         return [json.loads(d) for d in self.lenh.read_text(encoding='utf-8').splitlines()] if self.lenh.is_file() else []
@@ -512,7 +515,8 @@ def test_doi_ten_python_rust(nhi_phan, tmp_path, phien, may_khach, vao, engine_t
         assert str(thu_muc) not in v['ket_qua']['nhat_ky_chay']
         assert may_khach.get(f'/api/v1/viec/{viec["id"]}/anh/{sha}', headers=admin).content == anh
         ra[ban] = (g.vet, moi.cac_lenh())
-    tam = lambda ds: [[re.sub(r'banin_tho_[^\/]+', 'banin_tho_*', a) for a in d] for d in ds]  # noqa: E731 — thư mục tạm của lượt
+    # thư mục tạm của lượt (cả thư mục cha: bản Rust chạy với TEMP riêng của test, bản Python với thư mục tạm của tiến trình test)
+    tam = lambda ds: [[re.sub(r'^.*banin_tho_[^\/]+', 'banin_tho_*', a) for a in d] for d in ds]  # noqa: E731
     assert tam(ra['python'][1]) == tam(ra['rust'][1])
     lenh = ra['rust'][1][0]
     assert lenh[:3] == ['-m', 'trung_tam.tho_doi_ten', 'doc'] and lenh[lenh.index('--song-song') + 1] == '4'
