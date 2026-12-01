@@ -19,6 +19,9 @@ Số đếm lời gọi (28/11/2026, chỉ đo): mỗi yêu cầu gửi tới mo
 (doc_usage; không có thì "không rõ", không đoán), tên mô hình, thời gian, số ảnh — thành một dòng INFO (logger 'llm_ocr') và cộng vào
 các sổ đang mở (with dem_goi() as so: Bước 4 mở một sổ cho mỗi hồ sơ). Không ghi câu lệnh, ảnh hay chữ trả lời; không quy ra tiền.
 
+Giảm chi phí (PC-8 bước hai, 29/11/2026, tắt sẵn): config.LLM_NHO_DEM_PROMPT đặt câu lệnh thành tin system ở đầu yêu cầu (_nho_dem);
+transcribe(…, model=) đổi tên model cho mọi nhà cung cấp (config.LLM_MODEL_NHO — extract dùng cho câu hỏi hướng trang, trang GT).
+
 BANIN_LLM_RUST=1: transcribe / thu_model / kiem_ket_noi gửi và đọc trả lời bằng bản Rust (rust/crates/llm_ocr, scripts/llm_rust.py —
 bọc ở cuối file); tắt (mặc định) thì nguyên các hàm dưới.
 """
@@ -382,10 +385,21 @@ def ghi_goi(prov, giay, data=None, loi='', anh=1):
         _log.warning('không ghi được số đếm lời gọi model: %s', type(e).__name__)
 
 
+def _nho_dem():
+    """config.LLM_NHO_DEM_PROMPT (PC-8 bước hai, tắt sẵn): câu lệnh cố định thành tin system đặt đầu yêu cầu, tin người dùng chỉ còn
+    ảnh — phần đầu giống nhau ở mọi lời gọi cùng câu lệnh nên nhớ đệm được (9router → Claude: cache_control 1 giờ ở khối system cuối;
+    OpenAI: tự nhớ đệm phần đầu ≥ 1.024 token). Tắt: câu lệnh và ảnh chung một tin người dùng như cũ."""
+    return bool(getattr(config, 'LLM_NHO_DEM_PROMPT', False))
+
+
 def _call_gemini(prov, b64, key, prompt=None):
     url = f"{prov['base_url'].rstrip('/')}/models/{prov['model']}:generateContent"
-    body = {'contents': [{'parts': [{'text': prompt or PROMPT}, {'inline_data': {'mime_type': 'image/jpeg', 'data': b64}}]}],
-            'generationConfig': {'temperature': 0, 'maxOutputTokens': 4096}}
+    anh = {'inline_data': {'mime_type': 'image/jpeg', 'data': b64}}
+    if _nho_dem():
+        body = {'systemInstruction': {'parts': [{'text': prompt or PROMPT}]}, 'contents': [{'parts': [anh]}]}
+    else:
+        body = {'contents': [{'parts': [{'text': prompt or PROMPT}, anh]}]}
+    body['generationConfig'] = {'temperature': 0, 'maxOutputTokens': 4096}
     resp = requests.post(url, params={'key': key}, json=body, timeout=_timeout())
     _classify_http(prov['name'], resp)
     try:
@@ -421,10 +435,12 @@ def _parse_sse(text):
 
 def _call_openai(prov, b64, key, prompt=None):
     url = f"{prov['base_url'].rstrip('/')}/chat/completions"
-    body = {'model': prov['model'], 'temperature': 0, 'max_tokens': 4096, 'stream': False,
-            'messages': [{'role': 'user', 'content': [
-                {'type': 'text', 'text': prompt or PROMPT},
-                {'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}', 'detail': 'high'}}]}]}
+    anh = {'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}', 'detail': 'high'}}
+    if _nho_dem():
+        tin = [{'role': 'system', 'content': prompt or PROMPT}, {'role': 'user', 'content': [anh]}]
+    else:
+        tin = [{'role': 'user', 'content': [{'type': 'text', 'text': prompt or PROMPT}, anh]}]
+    body = {'model': prov['model'], 'temperature': 0, 'max_tokens': 4096, 'stream': False, 'messages': tin}
     resp = requests.post(url, headers={'Authorization': f'Bearer {key}'}, json=body, timeout=_timeout())
     _classify_http(prov['name'], resp)
     raw = resp.text
@@ -440,12 +456,19 @@ def _call_openai(prov, b64, key, prompt=None):
 CALLERS = {'gemini': _call_gemini, 'openai': _call_openai}
 
 
-def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None):
+def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None):
     """→ (text, 'tên:model') hoặc (None, lý do). Thử lần lượt các nhà cung cấp có khóa.
     429/5xx: ngủ RETRY_WAIT rồi thử lại (tài khoản 9router mất đăng nhập — 'tai_khoan_9router' — thì không); hết giờ/lỗi mạng: thử lại đúng MỘT lần ngay với ảnh nhỏ hơn (config.LLM_RETRY_MAX_SIDE)
     rồi chuyển nhà cung cấp — không để một trang treo nhiều phút (đợt 22/10: 3 × 180 s + ngủ = 9,5 phút cho một trang).
-    prompt: câu lệnh thay PROMPT (đọc lại dòng viết tay, hỏi hướng trang); max_side: cạnh dài ảnh gửi đi."""
+    prompt: câu lệnh thay PROMPT (đọc lại dòng viết tay, hỏi hướng trang); max_side: cạnh dài ảnh gửi đi; model: tên model / combo
+    9router thay tên trong cấu hình (config.LLM_MODEL_NHO — model nhỏ cho việc dễ, PC-8 bước hai) — chỉ các nhà cung cấp kind 'openai'
+    (9router); nhà cung cấp khác (Gemini gọi thẳng) bị bỏ qua ở lượt này, không còn nhà cung cấp nào → (None, lý do), nơi gọi dùng
+    model chính."""
     providers = available_providers(providers)
+    if model:
+        providers = [{**p, 'model': model} for p in providers if p.get('kind') == 'openai']
+        if not providers:
+            return None, f'không có nhà cung cấp 9router (kind openai) cho model {model}'
     reasons = []
     if not providers:
         return None, 'Không có khóa API (đặt NINE_ROUTER_API_KEY bằng setx hoặc trong .secrets/khoa_api.env)'

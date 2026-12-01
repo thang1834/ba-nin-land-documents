@@ -124,6 +124,16 @@ fn ma_theo_ten(thap: &str) -> &'static str {
 }
 
 /// `_land_code`
+/// `bool(NGAY_CAP_F.search(ft))` trên chữ đã fold (banin buoc-4: lượt đọc lại viết tay bằng dải cắt cho đủ dòng ngày — `extract.dai_cat_du`)
+pub fn co_ngay_cap(ft: &str) -> Kq<bool> {
+    NGAY_CAP.co(ft)
+}
+
+/// `bool(SO_VAO_SO_F.search(ft))` trên chữ đã fold (như [`co_ngay_cap`])
+pub fn co_so_vao_so(ft: &str) -> Kq<bool> {
+    SO_VAO_SO.co(ft)
+}
+
 fn land_code(ten: &str) -> Kq<&'static str> {
     let thap = fold(ten);
     let ma = ma_theo_ten(&thap);

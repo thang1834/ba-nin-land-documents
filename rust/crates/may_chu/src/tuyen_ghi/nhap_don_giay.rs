@@ -297,7 +297,7 @@ async fn vao(g: &mut Ghi<'_>) -> Kq<(DonWeb, String, String, Ngay)> {
     Ok((dw, kinh_gui, dia_danh, hom_nay))
 }
 
-fn json_khong_luu(than: String) -> TraLoi {
+pub(super) fn json_khong_luu(than: String) -> TraLoi {
     tra_tep(
         vec![
             ("content-type", "application/json".to_string()),
@@ -390,6 +390,146 @@ pub async fn word(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     })?;
     let du_phong = if la_tb { "Thong_bao.docx" } else { "Don_dang_ky.docx" };
     Ok(tai(b, MIME_DOCX, &ten, du_phong))
+}
+
+/// bool(v) của Python với giá trị đọc từ JSONB.
+fn dung_py(v: &crate::tuyen::ban_do::json::J) -> bool {
+    use crate::tuyen::ban_do::json::J;
+    match v {
+        J::Rong => false,
+        J::Dung(b) => *b,
+        J::So(n) => *n != 0,
+        J::Thuc(x) => *x != 0.0,
+        J::Chu(s) => !s.is_empty(),
+        J::Ds(d) => !d.is_empty(),
+        J::Tu(t) => !t.is_empty(),
+    }
+}
+
+/// ANH_DA_LUU: (loại ảnh, cột tệp) theo thứ tự của bản Python.
+const ANH_DA_LUU: [(&str, &str); 3] = [("chu_ky", "tep_chu_ky_id"), ("truoc", "tep_truoc_id"), ("sau", "tep_sau_id")];
+
+/// Ảnh đã lưu của đơn trong kho tệp (`kho.mo(sha).read_bytes()` — KhoTep.mo đặt lại giờ sửa tệp cũ quá một giờ): chưa có kho → không ảnh;
+/// sha lạ, tệp không còn trên đĩa (bản Python tải từ Drive hay bỏ qua) → nhường.
+fn anh_kho(g: &Ghi<'_>, sha: Option<&str>) -> Kq<Option<Vec<u8>>> {
+    let (Some(sha), Some(goc)) = (sha, g.app.cau_hinh.kho_tep.as_ref()) else {
+        return Ok(None);
+    };
+    if goc.is_relative() {
+        return Err(Loi::Nhuong("kho tệp là đường dẫn tương đối"));
+    }
+    let mut f = crate::tep::kho::mo(goc, sha)?;
+    let mut b = Vec::new();
+    std::io::Read::read_to_end(&mut f, &mut b).map_err(|_| Loi::Nhuong("ảnh của đơn đọc không được"))?;
+    Ok(Some(b))
+}
+
+/// GET /api/v1/dia-ban/{id}/nhap-don/da-luu/{don}/word (`word_da_luu`): .docx của một đơn đã lưu dựng lại từ form.than + chữ ký / hai mặt thẻ đã
+/// lưu, ngày in = form.ngay_don (không có → ngày lưu); đơn của người khác → nhật ký `tai_ve`. Nhường như tuyến Word: mẫu không ở dạng
+/// python-docx lưu, lỗi của mẫu, đơn chung quyền / nhiều thửa; thêm: ngày đơn viết khác `YYYY-MM-DD`, ảnh không còn trên đĩa.
+pub async fn word_da_luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+    let (db, don_id) = match g.so.as_slice() {
+        [a, b] => (*a, *b),
+        _ => return Err(Loi::Nhuong("thiếu id")),
+    };
+    g.dia_ban(db, false).await?;
+    let r = sqlx::query(
+        "SELECT d.trang_thai, d.form::text AS form, to_char(d.ngay_luu, 'YYYY-MM-DD') AS ngay_luu, d.nguoi_dung_id, d.ma,
+                (SELECT sha256 FROM tep WHERE id = d.tep_chu_ky_id) AS chu_ky, (SELECT sha256 FROM tep WHERE id = d.tep_truoc_id) AS truoc,
+                (SELECT sha256 FROM tep WHERE id = d.tep_sau_id) AS sau
+           FROM don_dkdd d WHERE d.id = $1 AND d.dia_ban_id = $2",
+    )
+    .bind(don_id)
+    .bind(db)
+    .fetch_optional(&mut *g.kn)
+    .await?;
+    use sqlx::Row as _;
+    let r = match r {
+        Some(r) if r.try_get::<String, _>("trang_thai")? != "huy" => r,
+        _ => return Err(crate::loi_api::khong_co("Không có đơn này (có thể đã bị xóa).")),
+    };
+    let khong_form = |cau: &str| api(StatusCode::UNPROCESSABLE_ENTITY, "khong_co_form", cau, None);
+    let form = crate::tuyen::ban_do::json::doc(r.try_get::<String, _>("form")?.as_bytes())?;
+    let luu = form.lay("than").filter(|v| matches!(v, crate::tuyen::ban_do::json::J::Tu(_)));
+    let co_mau = luu.and_then(|v| v.lay("mau")).is_some_and(dung_py);
+    let (Some(luu), true) = (luu, co_mau) else {
+        return Err(khong_form(
+            "Đơn này lưu không kèm nội dung form (đơn điện thoại gửi) — không dựng được Word; xem PDF đơn, hoặc sửa đơn rồi lưu lại để có nội dung form.",
+        ));
+    };
+    // DonWeb(mau=luu['mau'], du_lieu=luu.get('du_lieu') or {}): ValueError (pydantic) → 422 khong_co_form
+    let du = luu.lay("du_lieu").filter(|v| dung_py(v)).cloned();
+    let than = crate::tuyen::ban_do::json::J::Tu(vec![
+        ("mau".into(), luu.lay("mau").cloned().unwrap_or(crate::tuyen::ban_do::json::J::Rong)),
+        ("du_lieu".into(), du.unwrap_or(crate::tuyen::ban_do::json::J::Tu(Vec::new()))),
+    ]);
+    let mut t = Than::tu_chu(&tra_v::in_ra(&than.v())?).ok_or(Loi::Nhuong("form.than đọc không được"))?;
+    let dw = doc_don_web(&mut t)?;
+    match t.xong() {
+        Ok(()) => {}
+        Err(Loi::Api { .. }) => return Err(khong_form("Nội dung form đã lưu của đơn này không đọc được — xem PDF đơn.")),
+        Err(e) => return Err(e),
+    }
+    let ngay = match form.lay("ngay_don") {
+        None | Some(crate::tuyen::ban_do::json::J::Rong) => None,
+        Some(v) => match v.chu() {
+            Some("") => None,
+            Some(s) if crate::json_py::ngay_thuong(s).is_some() => doc_ngay_iso(s).ok().flatten(),
+            _ => return Err(Loi::Nhuong("ngày đơn viết khác YYYY-MM-DD (date.fromisoformat của Python)")),
+        },
+    };
+    let ngay = match ngay {
+        Some(n) => n,
+        None => doc_ngay_iso(&r.try_get::<String, _>("ngay_luu")?)
+            .ok()
+            .flatten()
+            .ok_or(Loi::Nhuong("ngày lưu lạ"))?,
+    };
+    let mut anh: Vec<(&str, Vec<u8>)> = Vec::new();
+    for (loai, _) in ANH_DA_LUU {
+        if let Some(b) = anh_kho(g, r.try_get::<Option<String>, _>(loai)?.as_deref())? {
+            anh.push((loai, b));
+        }
+    }
+    let (kinh_gui, dia_danh, hom_nay) = noi(g, db).await?;
+    let (b, ten) = tokio::task::block_in_place(|| -> Kq<(Vec<u8>, String)> {
+        let khong_chac = |_| Loi::Nhuong("crate don nhường hay báo lỗi (Python 422 mau_loi)");
+        let (mau, mut d) = chuan_bi(&dw.mau, &tu_json(&dw.du_lieu)?, hom_nay)
+            .map_err(|_| Loi::Nhuong("chuan_bi nhường"))?
+            .map_err(|e| sai_o(&e))?;
+        d.dat("kinh_gui", kinh_gui);
+        d.dat("dia_danh", dia_danh);
+        d.dat("ngay", V::Ngay(ngay));
+        let md = don::MacDinh {
+            kinh_gui: String::new(),
+            dia_danh: String::new(),
+            hom_nay,
+        };
+        let mau_b = std::fs::read(duong_mau(&mau)?).map_err(|_| Loi::Nhuong("thiếu mẫu Word (Python 422 mau_loi)"))?;
+        if !mau_nhu_python_docx(&mau_b) {
+            return Err(Loi::Nhuong("mẫu Word không ở dạng python-docx lưu: gói ra khác byte bản Python"));
+        }
+        let ten_mau = MAU_WORD.iter().find(|x| x.0 == mau).map_or("", |x| x.1);
+        let lay = |k: &str| anh.iter().find(|x| x.0 == k).map(|x| x.1.as_slice());
+        let the: Vec<&[u8]> = ["truoc", "sau"].into_iter().filter_map(lay).collect();
+        let tl = don::tao_don(&mau_b, ten_mau, &mau, &d, &md, lay("chu_ky"), &the).map_err(khong_chac)?;
+        Ok((
+            tl.ghi().map_err(|_| Loi::Nhuong("không ghi được .docx"))?,
+            don::chu::ten_file(&mau, &d).map_err(khong_chac)?,
+        ))
+    })?;
+    if r.try_get::<Option<i64>, _>("nguoi_dung_id")? != Some(g.ai.nguoi_id) {
+        // đơn của người khác: ai tải, lúc nào (27/11/2026)
+        let sau = tra_v::in_ra(&V::Tu({
+            let mut s = Tu::default();
+            s.dat("ma", r.try_get::<String, _>("ma")?);
+            s.dat("tep", "Word");
+            s
+        }))?;
+        g.nhat_ky_v("tai_ve", "don_dkdd", Some(don_id.to_string()), None, Some(sau), Some(db))
+            .await?;
+    }
+    Ok(tai(b, MIME_DOCX, &ten, "Don_dang_ky.docx"))
 }
 
 /// POST /api/v1/dia-ban/{id}/nhap-don/thua {thua: [{to, thua}]} → {co_buoc1, loi, thua: [...]}

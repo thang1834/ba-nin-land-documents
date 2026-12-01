@@ -41,6 +41,9 @@ NHUONG.add('day-len')
 # trung_tam/trien_khai/{dua_len,phat_hanh_app,phat_hanh_android}.py (máy quản trị đưa bản lên / phát hành app): main() gọi chay_lenh()
 LENH.update({'dua_len.py': 'dua-len', 'phat_hanh_app.py': 'phat-hanh-app', 'phat_hanh_android.py': 'phat-hanh-android'})
 NHUONG.update({'dua-len', 'phat-hanh-app', 'phat-hanh-android'})
+# trung_tam/trien_khai/dang_nhap_drive.py (máy quản trị cấp token Drive cho máy chủ): main() gọi chay_lenh() như dua_len.py
+LENH['dang_nhap_drive.py'] = 'dang-nhap-drive'
+NHUONG.add('dang-nhap-drive')
 # trung_tam/trien_khai/phat_hanh_goi.py (máy quản trị phát gói mã): main() gọi nhi_phan('phat-hanh-goi'), mã 75 → bản Python
 LENH['phat_hanh_goi.py'] = 'phat-hanh-goi'
 NHUONG.add('phat-hanh-goi')

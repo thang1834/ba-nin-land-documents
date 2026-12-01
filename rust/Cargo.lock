@@ -168,6 +168,9 @@ dependencies = [
  "chrono",
  "don",
  "flate2",
+ "form_urlencoded",
+ "getrandom 0.4.3",
+ "google",
  "image",
  "keyring",
  "llm_ocr",
@@ -183,6 +186,7 @@ dependencies = [
  "sha2",
  "so_sach",
  "sysinfo",
+ "tokio",
  "windows",
  "windows-registry",
  "xlsx",
@@ -576,6 +580,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
  "hybrid-array",
+]
+
+[[package]]
+name = "csdl"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "tokio",
 ]
 
 [[package]]
@@ -1621,6 +1633,7 @@ dependencies = [
  "base64 0.22.1",
  "cau_hinh",
  "chrono",
+ "docx",
  "don",
  "flate2",
  "form_urlencoded",
