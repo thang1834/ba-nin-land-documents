@@ -68,7 +68,11 @@ def _gieo(m):
              M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=1, han_thue=han, phien_ocr_id=po,
                     tham_so={**TS, 'nhom': ['HS0'], 'goc_lo': {'lan_nhan': 1.0, 'sha256': SHA_GOC}}),
              M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=1, han_thue=han, phien_ocr_id=po,
-                    tham_so={**TS, 'nhom': ['HS0'], 'goc_lo': {'lan_nhan': 2, 'sha256': SHA_GOC}})]
+                    tham_so={**TS, 'nhom': ['HS0'], 'goc_lo': {'lan_nhan': 2, 'sha256': SHA_GOC}}),
+             # quản trị viên phiên thường (không phải khóa thợ) đang giữ việc: lịch sử vẫn mang nguồn 'ocr'
+             M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=p.execute(select(M.ThietBi.id).where(
+                 M.ThietBi.nguoi_dung_id == c['id_admin'], M.ThietBi.loai != 'tho').order_by(M.ThietBi.id).limit(1)).scalar_one(),
+                    so_lan_nhan=1, han_thue=han, phien_ocr_id=po, tham_so=TS)]
         po_cu = p.get(M.PhienOcr, po)
         po_cu.manifest, po_cu.tong_ket = HIEN_LO['manifest'], HIEN_LO['tong_ket']
         p.add_all(v)
@@ -150,6 +154,8 @@ CA = [
     ('nguon_sha_sai', 'tho', X, {'lan_nhan': 1, 'nguon': {'them': [{'duong': 'a.pdf', 'sha256': 'ABC'}]}}, 422, 'python'),
     ('nguon_duong_sai', 'tho', X, {'lan_nhan': 1, 'nguon': {'them': [{'duong': '../a.pdf', 'sha256': S['s1']}]}}, 422, 'python'),
     ('ket_qua_null', 'tho', X, {'lan_nhan': 1, 'ket_qua': None}, 422, 'python'),
+    ('admin_giu_viec_nguon_ocr', 'admin', '/api/v1/tho/viec/{v7}/ocr-xong',
+     {'lan_nhan': 1, 'bang': {'ra_soat.xlsx': {'sua': [{'truoc': R3, 'sau': {**R3, 'C': 'Y', '_trang_thai': 'Đã kiểm'}}]}}}, 200, 'rust'),
 ]
 
 
@@ -160,6 +166,27 @@ def test_nhu_python(may_nhap, ten, ai, duong, than, ma, ben):  # noqa: F811
     assert not (kq := _so_tra_loi(a, b, ())), (kq, a.text[:400], b.text[:400])
     assert GIO.sub('GIỜ', a.text) == GIO.sub('GIỜ', b.text), (a.text[:400], b.text[:400])
     assert not (kq := _so_anh(anh_a, anh_b)), kq[:20]
+
+
+LAP_DUONG, LAP_THAN = X, {'lan_nhan': 1, 'bang': {'ra_soat.xlsx': {'them': [_r('HS6#1')], 'sua': [{'truoc': R3, 'sau': {**R3, 'C': 'Y'}}]}}}
+GIAI = lambda anh: anh  # noqa: E731
+
+
+@pytest.mark.parametrize('ben', ['py', 'rs'])
+def test_gui_lai_cung_khoa(may_nhap, ben):  # noqa: F811
+    """Gửi lại cùng Idempotency-Key: lần sau trả đúng phản hồi đã lưu (Idempotent-Replayed), không ghi lần hai — CSDL như sau lần đầu."""
+    m = may_nhap
+    c = _gieo(m)
+    kh = getattr(m, ben)
+    gui = lambda: _Che(kh.post(LAP_DUONG.format(**c), headers={**c['h']['tho'], 'Idempotency-Key': 'k-lap'}, json=LAP_THAN))  # noqa: E731
+    a = gui()
+    anh = _che(GIAI(_anh(m)))
+    b = gui()
+    # phản hồi đã lưu đọc lại từ JSONB: cùng nội dung, khóa theo thứ tự của JSONB
+    assert a.status_code == b.status_code == 200 and a.json() == b.json(), (a.status_code, b.status_code, b.text[:300])
+    assert b.headers.get('idempotent-replayed') == 'true' and 'idempotent-replayed' not in a.headers
+    assert ('x-banin-cua' in a.headers) == (ben == 'rs')
+    assert not (kq := _so_anh(anh, _che(GIAI(_anh(m))))), kq[:20]
 
 
 def test_tuyen_co_trong_bang():

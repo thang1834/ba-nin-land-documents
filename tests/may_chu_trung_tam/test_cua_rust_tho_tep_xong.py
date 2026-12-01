@@ -159,6 +159,27 @@ def test_nhu_python(may_nhap, ten, ai, duong, than, ma, ben):  # noqa: F811
     assert not (kq := _so_anh(anh_a, anh_b)), kq[:20]
 
 
+LAP_DUONG, LAP_THAN = X, {'lan_nhan': 1, 'tep': [_t('ban_do/nam/5.json', 't5'), _t('ban_do/nam/xd.txt', 'txt')]}
+GIAI = _giai_nen
+
+
+@pytest.mark.parametrize('ben', ['py', 'rs'])
+def test_gui_lai_cung_khoa(may_nhap, ben):  # noqa: F811
+    """Gửi lại cùng Idempotency-Key: lần sau trả đúng phản hồi đã lưu (Idempotent-Replayed), không ghi lần hai — CSDL như sau lần đầu."""
+    m = may_nhap
+    c = _gieo(m)
+    kh = getattr(m, ben)
+    gui = lambda: _Che(kh.post(LAP_DUONG.format(**c), headers={**c['h']['tho'], 'Idempotency-Key': 'k-lap'}, json=LAP_THAN))  # noqa: E731
+    a = gui()
+    anh = _che(GIAI(_anh(m)))
+    b = gui()
+    # phản hồi đã lưu đọc lại từ JSONB: cùng nội dung, khóa theo thứ tự của JSONB
+    assert a.status_code == b.status_code == 200 and a.json() == b.json(), (a.status_code, b.status_code, b.text[:300])
+    assert b.headers.get('idempotent-replayed') == 'true' and 'idempotent-replayed' not in a.headers
+    assert ('x-banin-cua' in a.headers) == (ben == 'rs')
+    assert not (kq := _so_anh(anh, _che(GIAI(_anh(m))))), kq[:20]
+
+
 def test_tuyen_co_trong_bang():
     bang = set(re.findall(r'tuyen_ghi!\(\s*(\w+),\s*"([^"]+)"', (GOC / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs').read_text('utf-8')))
     assert TUYEN <= bang
