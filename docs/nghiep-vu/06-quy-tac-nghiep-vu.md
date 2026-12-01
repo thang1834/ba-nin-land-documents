@@ -227,7 +227,7 @@ Cách đọc: mỗi quy tắc có mã **BR-xx** (không đổi số khi thêm qu
 
 ### BR-22 — Bàn giao và lần xuất sau
 
-- **Phát biểu:** Xuất báo cáo chưa là bàn giao; phải **Đánh dấu đã bàn giao**. Lần xuất sau, *Phạm vi* mặc định *Chỉ hồ sơ chưa bàn giao* (báo cáo mang hậu tố `_dot2`, `_dot3`…). Hồ sơ đã bàn giao mà bảng rà soát sửa sau đó → *Chỉ hồ sơ sửa sau bàn giao* (`_bo_sung`). *Tất cả* xuất lại cả hồ sơ đã bàn giao.
+- **Phát biểu:** Xuất báo cáo chưa là bàn giao; phải **Đánh dấu đã bàn giao** — bấm sau khi xuất, hoặc tích *Đánh dấu đã bàn giao khi xuất xong* trước khi xuất (29/11/2026; mặc định tắt, chỉ đánh dấu báo cáo đạt kiểm công thức). Lần xuất sau, *Phạm vi* mặc định *Chỉ hồ sơ chưa bàn giao* (báo cáo mang hậu tố `_dot2`, `_dot3`…). Hồ sơ đã bàn giao mà bảng rà soát sửa sau đó → *Chỉ hồ sơ sửa sau bàn giao* (`_bo_sung`). *Tất cả* xuất lại cả hồ sơ đã bàn giao.
 - **Lý do:** Không nộp trùng; vẫn nộp được bản sửa (14/11/2026).
 - **Nơi thực thi:** `scripts/5_export_ocr_report.py` `_loc_ban_giao`; `scripts/ban_giao.py`.
 - **Test kiểm:** `tests/test_ban_giao.py` (`test_buoc5_khong_xuat_lai_ho_so_da_ban_giao`, `test_build_argv_pham_vi`).

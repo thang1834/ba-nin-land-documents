@@ -104,6 +104,51 @@ def test_transcribe_cong_usage_vao_so_va_mot_dong_info(llm_gia, anh, caplog):
     assert sau == {} and so['goi'] == 2
 
 
+def test_nho_dem_prompt_tin_system(llm_gia, anh, monkeypatch):
+    """PC-8 bước hai (29/11/2026, cờ tắt sẵn): config.LLM_NHO_DEM_PROMPT — câu lệnh thành tin system đặt đầu yêu cầu, tin người dùng chỉ
+    còn ảnh (9router gắn nhớ đệm vào khối system khi chuyển sang Claude); tắt → câu lệnh và ảnh chung một tin như cũ. model= đổi tên
+    model trong yêu cầu (config.LLM_MODEL_NHO). Cùng dạng với bản Rust (llm_ocr `nho_dem_cau_lenh_thanh_tin_system`)."""
+    llm_gia.tra('chữ')
+    assert llm_ocr.transcribe(anh, prompt='P')[0] == 'chữ'
+    tin = llm_gia.lan[-1]['messages']
+    assert [t['role'] for t in tin] == ['user'] and tin[0]['content'][0] == {'type': 'text', 'text': 'P'}
+    monkeypatch.setattr(config, 'LLM_NHO_DEM_PROMPT', True)
+    assert llm_ocr.transcribe(anh, prompt='P', model='nho') == ('chữ', 'gia:nho')
+    than = llm_gia.lan[-1]
+    assert than['model'] == 'nho' and than['messages'][0] == {'role': 'system', 'content': 'P'}
+    assert [t['role'] for t in than['messages']] == ['system', 'user'] and [c['type'] for c in than['messages'][1]['content']] == ['image_url']
+    assert llm_ocr.transcribe(anh)[0] and llm_gia.lan[-1]['messages'][0]['content'] == llm_ocr.PROMPT
+    # model= chỉ cho nhà cung cấp 9router (kind openai): Gemini gọi thẳng không nhận tên combo → bỏ qua, không gửi gì
+    gem = {'name': 'g', 'kind': 'gemini', 'base_url': 'http://127.0.0.1:9/v1', 'key_env': [KHOA_ENV], 'model': 'gm'}
+    n = len(llm_gia.lan)
+    chu, ly_do = llm_ocr.transcribe(anh, providers=[gem], model='nho')
+    assert chu is None and 'kind openai' in ly_do and len(llm_gia.lan) == n
+
+
+def test_co_tat_than_yeu_cau_nhu_cu(anh, monkeypatch):
+    """Ba cờ PC-8 bước hai tắt (mặc định): thân yêu cầu gửi model trùng TỪNG BYTE (json.dumps như requests) với cách dựng trước PC-8 bước
+    hai — OpenAI lẫn Gemini (mỗi nhà cung cấp: lần đầu ảnh đủ cỡ, lần thử lại sau lỗi mạng ảnh nhỏ)."""
+    assert (config.LLM_NHO_DEM_PROMPT, config.LLM_MODEL_NHO, config.LLM_CAT_VUNG_VIET_TAY) == (False, '', False)
+    gui = []
+
+    def post(url, **kw):
+        gui.append(json.dumps(kw['json']).encode('utf-8'))
+        raise llm_ocr.requests.ConnectionError('không gửi')
+    monkeypatch.setattr(llm_ocr.requests, 'post', post)
+    monkeypatch.setenv(KHOA_ENV, 'k')
+    b64 = llm_ocr._image_payload(anh)
+    oa = {'name': 'o', 'kind': 'openai', 'base_url': 'http://127.0.0.1:9/v1', 'key_env': [KHOA_ENV], 'model': 'm'}
+    gem = {**oa, 'name': 'g', 'kind': 'gemini'}
+    llm_ocr.transcribe(anh, providers=[oa, gem], prompt='P')
+    cu_oa = {'model': 'm', 'temperature': 0, 'max_tokens': 4096, 'stream': False,
+             'messages': [{'role': 'user', 'content': [
+                 {'type': 'text', 'text': 'P'},
+                 {'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}', 'detail': 'high'}}]}]}
+    cu_gem = {'contents': [{'parts': [{'text': 'P'}, {'inline_data': {'mime_type': 'image/jpeg', 'data': b64}}]}],
+              'generationConfig': {'temperature': 0, 'maxOutputTokens': 4096}}
+    assert len(gui) == 4 and gui[0] == json.dumps(cu_oa).encode('utf-8') and gui[2] == json.dumps(cu_gem).encode('utf-8')
+
+
 def test_cau_tra_loi_thieu_usage_ghi_khong_ro(llm_gia, anh, caplog):
     caplog.set_level(logging.INFO, logger='llm_ocr')
     llm_gia.tra('chữ')

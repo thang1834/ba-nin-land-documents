@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **223 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **224 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
 
 ## 1. Cần người dùng
 
@@ -46,7 +46,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [ ] 21 tuyến máy thợ còn ở `trung_tam/routers/tho.py` (Bước 0 / 1, ngữ cảnh, OCR và tình trạng, đọc bản đồ, đổi tên, hồ sơ quét, tệp Excel, tải / đẩy tệp, gói việc, báo xong, ảnh của việc).
 - [x] Đăng nhập Google và mã ghép bằng Rust (29/11/2026, `tuyen_ghi/dang_nhap_vao.rs`; giới hạn tần suất chung bảng `gioi_han_dang_nhap` với Python — #856).
 - [x] Lịch 23:00 đầy đủ: `banin-may-chu lich-nen bao-cao-ngay` cả lượt (timer `banin-bao-cao-ngay`, khóa lượt chung với Python, Google Sheet, địa bàn nhường gọi Python) — mặc định tắt, bật `banin-van-hanh rust bat lich` (#909); #783 là phần cập nhật từng địa bàn.
-- [ ] Ảnh: gửi trang và đọc vùng của Tiếp nhận, chuyển Tiếp nhận, ảnh tripod, ảnh dòng rà soát — vướng: Pillow / OpenCV / RapidOCR và ghép PDF không trùng từng byte với bản Rust, cần chốt cách so trước khi làm.
+- [ ] Ảnh: gửi trang và đọc vùng của Tiếp nhận, chuyển Tiếp nhận, ảnh tripod của hồ sơ, ảnh dòng rà soát — cách so đã đề xuất ở `docs/ke-hoach-rust.md` GĐ5 mục *Tuyến ảnh* (29/11/2026; ảnh tripod của đơn đang mở đã chuyển, `tripod_anh.rs`) — vướng: Pillow / OpenCV / RapidOCR và ghép PDF không trùng từng byte với bản Rust, cần chốt cách so trước khi làm.
 - [~] Máy thợ: đã bỏ `trung_tam/tho_phu.py` (#901 — đọc bảng rà soát / hồ sơ gửi, tóm tắt nhật ký, kiểm 9router https bằng Rust). Còn: `banin-tho cai-tu-chay` thay tác vụ Task Scheduler trên máy thợ thật; thử tự cập nhật nhị phân trên máy thợ thật.
 - [~] Alembic → sqlx migrate: phần nền xong (#924 — `rust/crates/csdl`: migration gốc = Alembic head, `banin-csdl len|xem`, test so lược đồ). Cách chuyển đã chốt 29/11/2026 tối (rust/README.md mục *CSDL: migration sqlx*): song song từ khi gộp #924 (mỗi revision Alembic kèm một migration sqlx); sau 1–2 tuần song song không lệch mới viết `banin-csdl danh-dau` và cho `cap_nhat.sh` / `cai_dat.sh` gọi `banin-csdl len`, ngừng revision Alembic; gỡ `trung_tam/migrations` + `alembic` cùng đợt gỡ Python. Còn: hai bước sau đó, và bỏ venv / pip (làm cuối, khi mọi tuyến và việc nền đã có Rust).
 - [ ] Gỡ Python khỏi máy chủ thật sau 30 ngày chạy Rust ổn; tạo nhánh `python-cuoi` ngay trước PR gỡ Python đầu tiên.
@@ -72,9 +72,8 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 ### 3.2 Một phần — phần còn lại
 
 - [x] **KT-5** — việc nền ra khỏi tiến trình API (#864; lịch 23:00 cả lượt Rust #909; dò thẻ GT, báo tripod, đồng bộ Sheet Báo cáo ngày qua hàng việc khi `TRUNG_TAM_NEN_HANG_VIEC=1` — #921, mặc định tắt).
-- [~] **CN-4** — bớt việc tay quản trị viên (#841); còn bàn giao đánh dấu tay.
 - [~] **PC-1** — quan sát tối thiểu (#819 #911; `kiem-tra` đọc số đo + bảng 10 tuyến chậm nhất mỗi tuần — #935, mặc định tắt): mã yêu cầu, yêu cầu / truy vấn chậm, việc tồn, tuyến số đo, top truy vấn `pg_stat_statements`, *Chép lỗi* kèm mã yêu cầu, báo 5xx / 503 quá ngưỡng; còn việc vận hành: bật `pg_stat_statements` trên máy chủ thật (khởi động lại PostgreSQL — người dùng chốt làm lúc đưa lên), đặt `TRUNG_TAM_SO_DO_TEP=/var/lib/banin/so_do.json` ([quan-tri-may-chu.md](quan-tri-may-chu.md) mục 4).
-- [~] **PC-8** — đo chi phí LLM (#796 #850 #855); còn bước hai (nhớ đệm prompt, mô hình nhỏ cho trang dễ, chỉ gửi vùng cắt).
+- [~] **PC-8** — đo chi phí LLM (#796 #850 #855); bước hai có mã sau ba cờ tắt sẵn (nhớ đệm câu lệnh, model nhỏ cho hỏi hướng / trang GT, dải cắt viết tay — 29/11/2026, số ước tính trên dữ liệu giả ở cac-buoc.md mục 5); còn lượt đo trên hồ sơ thật (người dùng cho phép, ≤ 200 trang / lượt) rồi mới bật.
 - [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI, đo lại bảng lớn (#836 #868; số đo ở nang-nuxt-ui-4-13.md mục 7); ô chọn hồ sơ của Rà soát OCR đã bật `virtualize` (#915).
 - [~] **BM-8** — phiên web trần tuyệt đối, xoay vòng, header cách ly (#833); còn cookie HttpOnly.
 - [~] **BM-10** — giảm ảnh gửi LLM (#850; #855 không đạt, cờ tắt); còn bảng văn bản cho phép.
@@ -89,7 +88,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 ### 3.4 Đã xong
 
 - [x] **KT-2** #790 · **KT-3** #862 · **KT-4** #842 · **KT-6** #856 · **KT-7** #843 (việc tay ở mục 1.2) · **KT-8** #789 · **KT-9** #789 · **KT-10** #830
-- [x] **CN-1** #799 · **CN-2** #811 · **CN-3** #799 · **CN-5** #869 #900 (Rà soát OCR, lưới nhiều thửa không gắn) · **CN-7** #808 · **CN-9** #795 · **CN-10** #846 (cờ tắt sẵn) · **CN-11** #903
+- [x] **CN-1** #799 · **CN-2** #811 · **CN-3** #799 · **CN-4** #841 #920 (bàn giao: ô Đánh dấu khi xuất xong, mặc định tắt) · **CN-5** #869 #900 (Rà soát OCR, lưới nhiều thửa không gắn) · **CN-7** #808 · **CN-9** #795 · **CN-10** #846 (cờ tắt sẵn) · **CN-11** #903
 - [x] **PC-4** #837 #867 · **PC-6** #857 #797 #906 · **PC-7** #815 · **PC-11** #820 #838
 - [x] **UX-1** #792 · **UX-2** #885 #892 · **UX-3** #788 · **UX-4** #887 #891 · **UX-7** #788 · **UX-8** #828 · **UX-9** #814
 - [x] **BM-1** #791 · **BM-2** #797 · **BM-4** #816 #818 · **BM-5** #859 · **BM-6** #791 #923 · **BM-7** #875 · **BM-9** #803 #809 · **BM-11** #861 · **BM-12** #802
