@@ -1,6 +1,7 @@
 -- 0005 = Alembic dcb436a69fc2 (20261129_dcb436a69fc2_an_danh_ho_so.py): ẩn danh theo hồ sơ (BM-13, lệnh Xóa theo hồ sơ — trung_tam/xoa_ho_so.py).
--- Trigger nhat_ky_chi_them cho UPDATE chỉ đặt truoc / sau thành rỗng khi cờ banin.an_danh bật; lich_su_ghi / tn_lich_su_ghi không ghi khi
--- cờ đó bật. Thân nhat_ky_chi_them lấy nguyên văn từ revision; hai hàm lịch sử = pg_get_functiondef sau khi revision sửa tại chỗ.
+-- Trigger nhat_ky_chi_them cho UPDATE chỉ đặt truoc / sau thành rỗng khi cờ banin.an_danh có giá trị; lich_su_ghi vẫn ghi mọi thay đổi (cả
+-- sua_thang), chỉ dòng có trong danh sách của cờ thì bỏ trước / sau. Thân nhat_ky_chi_them lấy nguyên văn từ revision; lich_su_ghi =
+-- pg_get_functiondef sau khi revision sửa tại chỗ.
 SET LOCAL lock_timeout = '5s';
 
 CREATE OR REPLACE FUNCTION nhat_ky_chi_them() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -16,7 +17,7 @@ CREATE OR REPLACE FUNCTION nhat_ky_chi_them() RETURNS trigger LANGUAGE plpgsql A
            END IF;
          END IF;
          IF TG_OP = 'UPDATE' THEN
-           IF coalesce(lich_su_bien('an_danh') = 'on', false) THEN
+           IF lich_su_bien('an_danh') IS NOT NULL THEN
              IF NEW.truoc IS NULL AND NEW.sau IS NULL AND (to_jsonb(NEW) - 'truoc' - 'sau') = (to_jsonb(OLD) - 'truoc' - 'sau') THEN
                RETURN NEW;
              END IF;
@@ -34,7 +35,7 @@ AS $function$
          jcot text[] := string_to_array(TG_ARGV[1], ',');
          cu jsonb := '{}'; moi jsonb := '{}'; r jsonb; v_truoc jsonb; v_sau jsonb; db bigint; po bigint; nd bigint;
        BEGIN
-         IF lich_su_dang_don() OR coalesce(lich_su_bien('an_danh') = 'on', false) OR (TG_OP = 'INSERT' AND lich_su_bien('bo_them') = '1') THEN
+         IF lich_su_dang_don() OR (TG_OP = 'INSERT' AND lich_su_bien('bo_them') = '1') THEN
            RETURN NULL;
          END IF;
          IF TG_OP <> 'INSERT' THEN
@@ -61,6 +62,10 @@ AS $function$
          IF db IS NULL AND po IS NOT NULL THEN
            SELECT dia_ban_id INTO db FROM phien_ocr WHERE id = po;
          END IF;
+         IF strpos(coalesce(lich_su_bien('an_danh'), ''), ',' || TG_TABLE_NAME || ':' || (r ->> 'id') || ',') > 0 THEN
+           v_truoc := NULL;
+           v_sau := NULL;
+         END IF;
          nd := lich_su_bien('nguoi_dung_id')::bigint;
          INSERT INTO lich_su (bang, viec, ban_ghi_id, dia_ban_id, phien_ocr_id, nhom, ma, ma_ho_so, truoc, sau,
                               nguoi_dung_id, email, thiet_bi_id, nguon, luot)
@@ -75,32 +80,5 @@ AS $function$
            INSERT INTO nhat_ky (dia_ban_id, hanh_dong, doi_tuong, sau)
            VALUES (db, 'sua_thang', 'csdl', jsonb_build_object('bang_csdl', TG_TABLE_NAME, 'role', session_user));
          END IF;
-         RETURN NULL;
-       END $function$;
-
-CREATE OR REPLACE FUNCTION public.tn_lich_su_ghi()
- RETURNS trigger
- LANGUAGE plpgsql
-AS $function$
-       DECLARE
-         cu jsonb; moi jsonb; r jsonb;
-       BEGIN
-         IF coalesce(lich_su_bien('an_danh') = 'on', false) THEN
-           RETURN NULL;
-         END IF;
-         IF TG_OP <> 'INSERT' THEN
-           cu := to_jsonb(OLD) - 'chuyen' - 'ma_ung_vien' - 'phien_ban' - 'sua_luc' - 'bia_rev' - 'ma_goi_y';
-         END IF;
-         IF TG_OP <> 'DELETE' THEN
-           moi := to_jsonb(NEW) - 'chuyen' - 'ma_ung_vien' - 'phien_ban' - 'sua_luc' - 'bia_rev' - 'ma_goi_y';
-         END IF;
-         IF TG_OP = 'UPDATE' AND cu = moi THEN
-           RETURN NULL;
-         END IF;
-         r := coalesce(moi, cu);
-         INSERT INTO tn_lich_su (luot, ho_so_id, bang, viec, ban_ghi_id, truoc, sau)
-         VALUES (coalesce(lich_su_bien('luot'), 'x' || txid_current()),
-                 (CASE WHEN TG_TABLE_NAME = 'tn_ho_so' THEN r ->> 'id' ELSE r ->> 'ho_so_id' END)::bigint, TG_TABLE_NAME,
-                 CASE TG_OP WHEN 'INSERT' THEN 'them' WHEN 'UPDATE' THEN 'sua' ELSE 'xoa' END, (r ->> 'id')::bigint, cu, moi);
          RETURN NULL;
        END $function$;
