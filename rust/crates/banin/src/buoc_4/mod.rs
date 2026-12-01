@@ -54,7 +54,7 @@ const DUNG_SOM: &str = "chưa OCR: Bước 4 ngừng nhận hồ sơ mới vì t
 /// `CACH_DUNG_SOM`
 const CACH_DUNG_SOM: &str = "đăng nhập lại tài khoản đó trong dashboard 9router (http://localhost:20128/dashboard)";
 /// `TRANG_KEYS`
-pub(crate) const TRANG_KEYS: [&str; 8] = [
+pub(crate) const TRANG_KEYS: [&str; 9] = [
     "trang_ok",
     "trang_loi",
     "trang_thieu_engine",
@@ -63,6 +63,7 @@ pub(crate) const TRANG_KEYS: [&str; 8] = [
     "trang_tesseract",
     "trang_het_han_muc",
     "trang_chua_ocr",
+    "trang_chan",
 ];
 /// `config.TAM_SOT_GIAY`
 const TAM_SOT_GIAY: u64 = 3600;
@@ -631,7 +632,7 @@ pub(crate) fn dong_ho_so_loi(g: &Nhom, loi_hs: &str, theo_don_vi: bool, dia: &Di
     Ok(ra)
 }
 
-/// `trang_chua_xong`: số trang status != 'ok'
+/// `trang_chua_xong`: số trang status không phải 'ok' / 'chan'
 fn trang_chua_xong(hs: &J) -> Kq<i64> {
     let mut n = 0;
     for d in ds_hoac_rong(hs.lay("documents"))? {
@@ -642,7 +643,7 @@ fn trang_chua_xong(hs: &J) -> Kq<i64> {
             let Some(p) = p.tu() else {
                 return kc("pages có mục không phải dict");
             };
-            n += i64::from(p.lay("status").and_then(J::chu) != Some("ok"));
+            n += i64::from(!matches!(p.lay("status").and_then(J::chu), Some("ok" | "chan")));
         }
     }
     Ok(n)
@@ -701,6 +702,8 @@ fn dem_trang_json(hs_list: &[J]) -> Kq<Vec<(&'static str, i64)>> {
                     "trang_ok"
                 } else if la("thieu_engine") {
                     "trang_thieu_engine"
+                } else if la("chan") {
+                    "trang_chan"
                 } else {
                     "trang_loi"
                 });
