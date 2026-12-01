@@ -475,6 +475,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Cửa Rust In cả ngày — ghép PDF đơn in hai mặt bằng lopdf (trang trắng cùng khổ, thuộc tính thừa kế chép xuống, số trang lệch /Count thì nhường), so theo cấu trúc kể cả ảnh / xoay / CropBox (251 / 285 tuyến có bản Rust) (#966) |
 | 01/12/2026 | Bước 4: tách tiếp nhận bổ sung, gộp manifest / tổng kết sang crate `buoc_4_chung` dùng chung cho banin và cửa máy chủ (không đổi hành vi) (#970) |
 | 01/12/2026 | Cửa Rust Word phiếu kê thửa (crate docx, trùng bản Python sau chuẩn hóa XML C14N; ký tự điều khiển / số trang dạng chữ nhường Python) (#968) |
+| 01/12/2026 | Ảnh sang máy thợ GĐ B (chạy song song): `TRUNG_TAM_ANH_SO=gt` xếp thêm việc `anh_trang` chế độ so (máy chủ vẫn làm như cũ), tuyến chỉ-Rust `POST /tho/viec/{id}/anh-so` chỉ ghi vào việc, `python -m trung_tam.anh_so` so hai bên (bỏ qua trang đã chỉnh / đã chuyển) + `--don` dọn việc so (#961) |
 
 ---
 

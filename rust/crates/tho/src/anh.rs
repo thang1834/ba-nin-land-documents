@@ -156,6 +156,9 @@ pub fn lam(mc: &MayChu, v: &Viec, thu_muc_tam: Option<&Path>) -> Kq<&'static str
     let Some((rong, cao)) = co_anh(&anh) else {
         return Err(Loi::GoiLa("không đọc được cỡ ảnh (không phải JPEG / PNG, hay cạnh quá lớn)".into()));
     };
+    if ts.lay("so") == Some(&J::Dung(true)) {
+        return lam_so(mc, v, &ts, &anh);
+    }
     let kq = xu_ly(&anh);
     let mut t = Tu::default();
     t.dat("lan_nhan", v.lan_nhan.clone());
@@ -175,6 +178,78 @@ pub fn lam(mc: &MayChu, v: &Viec, thu_muc_tam: Option<&Path>) -> Kq<&'static str
     // tuyến chỉ có ở cửa Rust: 404 có header x-banin-cua → việc không còn (Loi::Mat); 404 không header (cửa chết / chưa bật, Python không
     // có tuyến) → lỗi máy chủ, việc báo lỗi kèm thử lại; 503 chua_xu_ly_duoc của cửa thì tự gửi lại cùng Idempotency-Key
     mc.goi_chi_rust(Method::POST, &format!("/api/v1/tho/viec/{}/anh-xong", v.id), &J::Tu(t))?;
+    Ok("xong")
+}
+
+/// tiep_nhan.LECH_THE: ảnh (đã nắn) lệch tỉ lệ thẻ 85,6 : 54 dưới chừng này là tấm thẻ đã cắt (`_la_the`).
+const LECH_THE: f64 = 0.08;
+/// tiep_nhan.LECH_THE_GOC: thẻ có góc mà ảnh nắn lệch tỉ lệ dưới chừng này — bị kéo giãn, co về đúng tỉ lệ thẻ.
+const LECH_THE_GOC: f64 = 0.25;
+const TY_LE_THE: f64 = 85.6 / 54.0;
+
+fn lech_ty_le(w: usize, h: usize) -> f64 {
+    let (w, h) = (w as f64, h as f64);
+    (w.max(h) / w.min(h) / TY_LE_THE - 1.0).abs()
+}
+
+/// `tiep_nhan._the_bgr`: ảnh trang RGB (nắn theo `goc` nếu có; thẻ bị kéo giãn thì co về tỉ lệ thẻ bằng LANCZOS) → ảnh BGR khi ra tỉ lệ
+/// tấm thẻ, không thì None.
+fn the_bgr(rgb: &::anh::M8, goc: Option<&::anh::Tu>) -> Option<::anh::M8> {
+    let im = match goc {
+        None => rgb.clone(),
+        Some(g) => {
+            let n = ::anh::nan(rgb, g)?;
+            let (w, h) = (n.w, n.h);
+            if w > 0 && h > 0 && lech_ty_le(w, h) >= LECH_THE && lech_ty_le(w, h) < LECH_THE_GOC {
+                let (rw, rh) = if w >= h {
+                    (w, (w as f64 * 54.0 / 85.6).round_ties_even() as usize)
+                } else {
+                    ((h as f64 * 54.0 / 85.6).round_ties_even() as usize, h)
+                };
+                ::anh::pil::resize(&n, rw, rh, ::anh::pil::Loc::Lanczos)
+            } else {
+                n
+            }
+        }
+    };
+    (im.w > 0 && im.h > 0 && lech_ty_le(im.w, im.h) < LECH_THE).then(|| ::anh::pil::dao_kenh(im))
+}
+
+/// Dò thẻ trang GT như máy chủ (`_goc_tu_do(jpeg, 'GT')` + `_nhan_gt`): góc 0–1 (None khi không chắc), số độ xoay đúng chiều (0 khi không
+/// ra thẻ; None khi chiều thẻ dựa vào mã QR không giải được — bản máy chủ khi đó dùng bản Python).
+pub fn do_the_gt(anh: &[u8]) -> Kq<(Option<::anh::Tu>, Option<u32>)> {
+    let rgb = ::anh::pil::mo(anh).map_err(|e| Loi::GoiLa(format!("không giải được ảnh ({e})")))?;
+    let bgr = ::anh::pil::dao_kenh(rgb.clone());
+    let goc = ::anh::goc_tu_do(&bgr, true);
+    let xoay = match the_bgr(&rgb, goc.as_ref()) {
+        None => Some(0),
+        Some(the) => ::anh::xoay_the(&the),
+    };
+    Ok((goc, xoay))
+}
+
+/// Việc chạy song song (`tham_so.so`, GĐ B): làm cùng phần việc với máy chủ trên ảnh đã tải rồi gửi kết quả bằng
+/// `POST /tho/viec/{id}/anh-so` — máy chủ chỉ ghi vào việc, không đổi hồ sơ. Mục 'gt': {goc, xoay}; mục khác (bìa) chưa làm được → GoiLa.
+fn lam_so(mc: &MayChu, v: &Viec, ts: &J, anh: &[u8]) -> Kq<&'static str> {
+    let ket_qua = match ts.lay("muc").and_then(J::chu) {
+        Some("gt") => {
+            let (goc, xoay) = do_the_gt(anh)?;
+            let mut k = Tu::default();
+            k.dat(
+                "goc",
+                goc.map_or(J::Rong, |g| {
+                    J::Ds(g.iter().map(|p| J::Ds(vec![J::Thuc(p[0]), J::Thuc(p[1])])).collect())
+                }),
+            );
+            k.dat("xoay", xoay.map_or(J::Rong, |x| J::Nguyen(i64::from(x))));
+            J::Tu(k)
+        }
+        m => return Err(Loi::GoiLa(format!("máy thợ chưa làm được mục so {}", m.unwrap_or("?")))),
+    };
+    let mut t = Tu::default();
+    t.dat("lan_nhan", v.lan_nhan.clone());
+    t.dat("ket_qua", ket_qua);
+    mc.goi_chi_rust(Method::POST, &format!("/api/v1/tho/viec/{}/anh-so", v.id), &J::Tu(t))?;
     Ok("xong")
 }
 
@@ -338,6 +413,23 @@ mod tests {
             assert_eq!(matches!(e, Loi::MayChu { ma: Some(404), .. }), !mat, "{e:?}");
             assert!(tam_rong(tmp.duong()));
         }
+    }
+
+    #[test]
+    fn viec_so_muc_chua_lam_duoc_tu_choi_khong_gui_anh_so() {
+        let tmp = TamThoi::moi(None).expect("tạm");
+        let anh = jpeg();
+        let sha = sha256_hex(&anh);
+        let j = cau_hinh::json::doc(&format!(
+            r#"{{"id": 8, "lan_nhan": 1, "loai": "anh_trang", "tham_so": {{"so": true, "muc": "bia", "trang_id": 3, "tep": ["{sha}"]}}}}"#
+        ))
+        .expect("json");
+        let (dc, da) = may_gia(vec![(200, "", anh, None)]);
+        let mc = MayChu::moi(&dc, "khoa").expect("mc").khong_nghi();
+        let e = lam(&mc, &Viec::tu(j).expect("việc"), Some(tmp.duong())).expect_err("phải lỗi");
+        assert!(matches!(&e, Loi::GoiLa(c) if c.contains("bia")), "{e:?}");
+        assert_eq!(da.lock().expect("khóa").len(), 1);
+        assert!(tam_rong(tmp.duong()));
     }
 
     #[test]

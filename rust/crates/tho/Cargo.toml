@@ -24,6 +24,8 @@ name = "banin-cai"
 path = "src/bin/cai.rs"
 
 [dependencies]
+# việc ảnh chạy song song (src/anh.rs, GĐ B): dò thẻ GT bằng Rust thuần như máy chủ — dò góc, nắn, chiều thẻ
+anh = { path = "../anh" }
 base64.workspace = true
 cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
