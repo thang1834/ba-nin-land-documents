@@ -29,7 +29,7 @@ fn sai(truong: &str, cau: &str) -> Loi {
 }
 
 /// bool(v) của Python.
-fn dung(v: &J) -> bool {
+pub(super) fn dung(v: &J) -> bool {
     match v {
         J::Rong => false,
         J::Dung(b) => *b,
@@ -42,7 +42,7 @@ fn dung(v: &J) -> bool {
 }
 
 /// `d.get(k)` của một dict; giá trị không phải dict (Python lỗi khi `.get`) → nhường.
-fn tu<'a>(v: Option<&'a J>, vi: &'static str) -> Kq<&'a [(Box<str>, J)]> {
+pub(super) fn tu<'a>(v: Option<&'a J>, vi: &'static str) -> Kq<&'a [(Box<str>, J)]> {
     match v {
         None | Some(J::Rong) => Ok(&[]),
         Some(J::Tu(t)) => Ok(t),
@@ -50,12 +50,12 @@ fn tu<'a>(v: Option<&'a J>, vi: &'static str) -> Kq<&'a [(Box<str>, J)]> {
     }
 }
 
-fn lay<'a>(t: &'a [(Box<str>, J)], k: &str) -> Option<&'a J> {
+pub(super) fn lay<'a>(t: &'a [(Box<str>, J)], k: &str) -> Option<&'a J> {
     t.iter().rev().find(|(x, _)| &**x == k).map(|(_, v)| v)
 }
 
 /// `_kho_don`: thư mục phiên của đơn; kho tệp chưa đặt → 503.
-fn thu_muc(g: &Ghi<'_>, id: i64) -> Kq<PathBuf> {
+pub(super) fn thu_muc(g: &Ghi<'_>, id: i64) -> Kq<PathBuf> {
     let Some(kho) = g.app.cau_hinh.kho_tep.as_ref() else {
         return Err(api(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -86,9 +86,9 @@ fn truy_van(g: &Ghi<'_>, ten: &'static str, toi_da: usize, than: &mut Than) -> O
     }
 }
 
-/// `_id_don(chuoi, 'id')`: chỉ chữ số, ≤ 18 ký tự; chữ số Unicode (str.isdigit / int() của Python) → nhường.
-fn id_don(s: &str) -> Kq<i64> {
-    let sai_id = || sai("id", "Mã đơn điện thoại không hợp lệ — tải lại trang (F5).");
+/// `_id_don(chuoi, truong)`: chỉ chữ số, ≤ 18 ký tự; chữ số Unicode (str.isdigit / int() của Python) → nhường.
+pub(super) fn id_don(s: &str, truong: &str) -> Kq<i64> {
+    let sai_id = || sai(truong, "Mã đơn điện thoại không hợp lệ — tải lại trang (F5).");
     if s.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
         return Err(Loi::Nhuong("mã đơn có chữ số Unicode"));
     }
@@ -99,10 +99,10 @@ fn id_don(s: &str) -> Kq<i64> {
 }
 
 /// Dict đọc từ JSON (cặp khóa / giá trị theo thứ tự).
-type Dict = Vec<(Box<str>, J)>;
+pub(super) type Dict = Vec<(Box<str>, J)>;
 
 /// Phiên trên đĩa (`phien.json`): chưa có → None; hỏng / không phải dict / rỗng (Python lỗi hay `gon` trả {'id': None}) → nhường.
-fn doc_phien(tm: &Path) -> Kq<Option<Dict>> {
+pub(super) fn doc_phien(tm: &Path) -> Kq<Option<Dict>> {
     let Ok(b) = std::fs::read(tm.join("phien.json")) else {
         return Ok(None);
     };
@@ -113,7 +113,7 @@ fn doc_phien(tm: &Path) -> Kq<Option<Dict>> {
 }
 
 /// `p['anh']` của phiên; thiếu / dạng lạ → nhường (Python KeyError / lỗi ở gon).
-fn anh_phien(p: &[(Box<str>, J)]) -> Kq<&[(Box<str>, J)]> {
+pub(super) fn anh_phien(p: &[(Box<str>, J)]) -> Kq<&[(Box<str>, J)]> {
     match lay(p, "anh") {
         Some(J::Tu(t)) => Ok(t),
         _ => Err(Loi::Nhuong("phien.json thiếu 'anh' hay 'anh' không phải dict")),
@@ -122,7 +122,7 @@ fn anh_phien(p: &[(Box<str>, J)]) -> Kq<&[(Box<str>, J)]> {
 
 /// `_xu_ly` không phải làm gì: mọi ảnh gốc của đơn đã có bản xử lý cùng sha256 (hay đã ghi lỗi), ảnh đã gỡ cũng đã gỡ khỏi phiên. Còn
 /// lại → nhường (KhoDon của bản Python cắt thẻ / chuẩn hóa chữ ký / xóa ảnh rồi ghi ket_qua).
-fn khong_xu_ly(anh_goc: &J, ket_qua: &J, anh_p: &[(Box<str>, J)]) -> Kq<()> {
+pub(super) fn khong_xu_ly(anh_goc: &J, ket_qua: &J, anh_p: &[(Box<str>, J)]) -> Kq<()> {
     let goc = tu(Some(anh_goc), "don_mo.anh không phải dict")?;
     let kq_anh = tu(
         lay(tu(Some(ket_qua), "ket_qua không phải dict")?, "anh"),
@@ -150,16 +150,16 @@ fn khong_xu_ly(anh_goc: &J, ket_qua: &J, anh_p: &[(Box<str>, J)]) -> Kq<()> {
 }
 
 /// Cột JSONB đọc như json.loads (NULL → None).
-fn cot(r: &sqlx::postgres::PgRow, ten: &str) -> Kq<J> {
+pub(super) fn cot(r: &sqlx::postgres::PgRow, ten: &str) -> Kq<J> {
     match r.try_get::<Option<String>, _>(ten)? {
         None => Ok(J::Rong),
         Some(s) => bj::doc(s.as_bytes()),
     }
 }
 
-/// `_trang_thai(phien, ai, d, _xu_ly(...))` của đơn đang mở `id`: khóa hàng đơn (giữ tới commit — lượt ghi ảnh cùng đơn đi lần lượt), xét
-/// `_xu_ly` không phải làm gì, rồi `gon` + `trang_thai_phien`.
-async fn trang_thai(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -> Kq<TraLoi> {
+/// `_tt(phien, ai, d, _xu_ly(...))` của đơn đang mở `id`: khóa hàng đơn (giữ tới commit — lượt ghi ảnh cùng đơn đi lần lượt), xét
+/// `_xu_ly` không phải làm gì, rồi `gon` + `trang_thai_phien`. V có Rc: bên gọi không qua điểm chờ nào sau khi nhận.
+pub(super) async fn trang_thai_v(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -> Kq<V> {
     let r = sqlx::query("SELECT anh::text AS anh, ket_qua::text AS ket_qua, phien_ban, nguoi_dung_id FROM don_mo WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_one(&mut *g.kn)
@@ -220,7 +220,13 @@ async fn trang_thai(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -> Kq<TraLoi> 
     ra.dat("du", V::Dung(co("chu_ky") && co("truoc") && co("sau")));
     ra.dat("co_cccd", V::Dung(co("truoc") || co("sau")));
     ra.dat("chua_doc", V::Dung(co("truoc") && !chu_hay_so));
-    let than = tra_v::in_ra(&V::Tu(ra))?;
+    Ok(V::Tu(ra))
+}
+
+/// `_trang_thai`: JSON của `_tt`, không lưu đệm.
+async fn trang_thai(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -> Kq<TraLoi> {
+    let v = trang_thai_v(g, db, id, tm).await?;
+    let than = tra_v::in_ra(&v)?;
     Ok(tra_tep(
         vec![
             ("content-type", "application/json".to_string()),
@@ -238,7 +244,7 @@ pub async fn hoi(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     t.xong()?;
     let chuoi = chuoi.unwrap_or_default();
     g.dia_ban(db, true).await?;
-    let id = id_don(&chuoi)?;
+    let id = id_don(&chuoi, "id")?;
     let co: Option<i64> = sqlx::query_scalar("SELECT id FROM don_mo WHERE id = $1 AND dia_ban_id = $2 AND dong_luc IS NULL")
         .bind(id)
         .bind(db)
@@ -257,7 +263,7 @@ fn hop_le(ten: &str) -> bool {
 }
 
 /// `KhoDon.don_dep()`: xóa thư mục phiên cũ hơn DON_GIU_GIO giờ (theo giờ sửa), trừ đơn đang mở của `hien_tai.json` (bản web không đặt).
-fn don_dep(goc: &Path) {
+pub(super) fn don_dep(goc: &Path) {
     let Ok(ds) = std::fs::read_dir(goc) else { return };
     let hien_tai = std::fs::read(goc.join("hien_tai.json"))
         .ok()
@@ -279,7 +285,7 @@ fn don_dep(goc: &Path) {
 }
 
 /// `KhoDon.dam_bao(id)`: phiên chưa có phien.json thì tạo (ghi tạm rồi đổi tên — nguyên tử), giờ tạo theo giờ máy không múi như `_gio()`.
-fn dam_bao(tm: &Path, kid: &str) -> Kq<()> {
+pub(super) fn dam_bao(tm: &Path, kid: &str) -> Kq<()> {
     if tm.join("phien.json").is_file() {
         return Ok(());
     }
@@ -302,7 +308,7 @@ pub async fn mo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let chuoi = t.mac_dinh("id", co, String::new());
     t.xong()?;
     g.dia_ban(db, true).await?;
-    let cu = if chuoi.is_empty() { None } else { Some(id_don(&chuoi)?) };
+    let cu = if chuoi.is_empty() { None } else { Some(id_don(&chuoi, "id")?) };
     thu_muc(g, 0)?; // _kho_don: chưa đặt kho tệp → 503 (bản Python báo sau don_mo.mo — giao dịch cũng bỏ)
     if let Some(c) = cu {
         // đơn sẽ được mở lại: khóa như don_mo.mo (đóng đơn quá hạn trước, rồi FOR UPDATE hàng đơn — điện thoại gửi ảnh chen giữa phải chờ),
