@@ -218,7 +218,7 @@ scripts/
   ocr/excel_report.py       # Điền sheet BIEU 01 của mẫu (giữ 14 cột công thức, BC/BD chỉ khi I là CCCD), thêm DoiChieu, tính lại bằng LibreOffice, kiểm
   xuat_ban_do.py            # Đọc bản đồ địa chính DGN (MicroStation V8i qua COM) → JSON từng tờ cho trang Bản đồ
   xuat_ban_do_ngam.py       # Chạy xuat_ban_do.py như tiến trình ngầm tách rời (--trang-thai, --dung)
-  xuat_dia_ban_app.py       # Xuất cấu hình mọi địa bàn (config.cau_hinh_app_tat_ca: tỉnh, xã, mã xã, xã cũ, thôn, thôn cũ, tờ bản đồ) ra JSON
+  xuat_dia_ban_app.py       # Xuất cấu hình mọi địa bàn (config.cau_hinh_app_tat_ca: tỉnh, xã, mã xã, xã cũ, thôn, thôn cũ, tờ bản đồ) ra JSON; bản Rust `banin xuat-dia-ban-app`
                             #   để đóng vào APK app Bá Nin Quét Android lúc dựng (--ra <file> [--goc <thư mục chứa data/>])
   ban_do/                   # doc_dgn (COM), khung_to (tách file tổng theo khung tờ), hinh_hoc (dựng đa giác), nhan (TCVN3 → Unicode),
                             #   ghep (nhãn → thuộc tính thửa), toa_do (VN-2000 ↔ WGS84), kml
