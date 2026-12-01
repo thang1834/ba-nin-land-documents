@@ -24,7 +24,7 @@ import llm_rust as LR  # noqa: E402
 import loi_rust  # noqa: E402
 from ocr import llm_ocr as LO  # noqa: E402
 
-TR, THU, KIEM = LO.transcribe, LO.thu_model, LO.kiem_ket_noi
+TR, THU, KIEM = LO._gui_anh, LO.thu_model, LO.kiem_ket_noi        # _gui_anh: phần gửi sau cổng loại ảnh (BM-10) — thứ chon() bọc
 KHOA = 'khoa-kiem-cheo-gia'
 
 

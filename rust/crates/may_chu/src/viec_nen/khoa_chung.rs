@@ -3,7 +3,8 @@
 //! 8 byte đầu, big-endian, có dấu của sha256("banin:" + các phần nối bằng ":").
 //!
 //! [`MotMinh`] giữ khóa lượt `lich_bao_cao_ngay` của lịch 23:00 ([`super::lich_nen`]). Tên đang dùng ở bản Python:
-//! `sheet:<thuộc tính>:<id địa bàn>`, `thu_muc_bang`, `chia_se:<id Sheet>`, `nen`, `lich_bao_cao_ngay`.
+//! `sheet:<thuộc tính>:<id địa bàn>`, `thu_muc_bang`, `chia_se:<id Sheet>`, `nen`, `lich_bao_cao_ngay`; `tep:<sha256>` là khóa GIAO DỊCH
+//! (pg_advisory_xact_lock) giữa ghi ảnh Tiếp nhận và xóa ảnh đã dọn (tiep_nhan.khoa_tep, tuyen_ghi::tiep_nhan_anh).
 
 use sha2::{Digest, Sha256};
 use sqlx::postgres::PgConnectOptions;

@@ -99,10 +99,9 @@ def luot(app, thu=False):
             so, xoa = {k: so[k] + t[k] for k in so}, xoa + x
         phien.commit()
     tom['anh_tiep_nhan'].update(so)
-    for sha in xoa:                                      # chỉ tệp đã có dấu lên Drive (anh_qua_han) — bản trên Drive còn nguyên
-        kho.duong(sha).unlink(missing_ok=True)
-        TN.xoa_lam_ro(kho, sha)
-    tom['anh_tiep_nhan']['tep_xoa'] = len(xoa)
+    # chỉ tệp đã có dấu lên Drive (anh_qua_han) — bản trên Drive còn nguyên; dưới khóa theo sha256: ảnh cùng nội dung vừa gửi lại thì
+    # giữ, không đếm vào tep_xoa
+    tom['anh_tiep_nhan']['tep_xoa'] = sum(TN.xoa_tep_neu_bo(app.state.nha_may_phien, kho, sha) for sha in xoa)
     with app.state.nha_may_phien() as phien:
         lich_su.dat(phien, nguon='tu_dong')
         tom['tn_lich_su'] = phien.execute(delete(M.TnLichSu).where(_tn_lich_su_cu())).rowcount

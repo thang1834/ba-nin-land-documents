@@ -367,7 +367,7 @@ enum Xong {
 /// Kết quả [3]
 struct KqOcr {
     rows: Vec<Tu>,
-    dem: [i64; 8],
+    dem: [i64; 9],
     nguyen_nhan: Vec<(String, i64)>,
     /// Số đếm lời gọi model cộng từ mọi hồ sơ, kể cả hồ sơ lỗi giữa chừng (`llm_tong` của bản Python)
     llm: JTu,
@@ -402,7 +402,7 @@ fn ocr_cac_ho_so(
     let bat_dau = Instant::now();
     let mut kq = KqOcr {
         rows: Vec::new(),
-        dem: [0; 8],
+        dem: [0; 9],
         nguyen_nhan: Vec::new(),
         llm: JTu::default(),
         ho_so_loi: Vec::new(),
@@ -661,7 +661,7 @@ pub(super) fn tong_ket(
     trang_thai: &[&str],
     nhom: &[(bool, bool)],
     rows: &[Tu],
-    stats: &[i64; 8],
+    stats: &[i64; 9],
     llm: &JTu,
     env: J,
     t: Option<(DateTime<Local>, DateTime<Local>)>,
@@ -1204,7 +1204,7 @@ fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong
         let t = Local::now();
         KqOcr {
             rows: Vec::new(),
-            dem: [0; 8],
+            dem: [0; 9],
             nguyen_nhan: Vec::new(),
             llm: JTu::default(),
             ho_so_loi: Vec::new(),
@@ -1623,7 +1623,7 @@ fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong
     if !groups.is_empty() {
         let tong = (kq.t1 - kq.t0).num_milliseconds() as f64 / 1000.0;
         in_dong(&format!(
-            "⏱ OCR {} hồ sơ trong {:.1} phút ({} → {}, {workers} hồ sơ chạy cùng lúc); trang OK {} (LLM {}), lỗi {}{}",
+            "⏱ OCR {} hồ sơ trong {:.1} phút ({} → {}, {workers} hồ sơ chạy cùng lúc); trang OK {} (LLM {}), lỗi {}{}{}",
             groups.len(),
             tong / 60.0,
             kq.t0.format("%H:%M:%S"),
@@ -1641,6 +1641,11 @@ fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong
                         format!(" ({})", chuoi_nguyen_nhan(&kq.nguyen_nhan, &[]))
                     }
                 )
+            } else {
+                String::new()
+            },
+            if kq.dem[ho_so::CHAN] != 0 {
+                format!("; KHÔNG GỬI MODEL {} trang (config.LLM_DUOC_GUI)", kq.dem[ho_so::CHAN])
             } else {
                 String::new()
             }
