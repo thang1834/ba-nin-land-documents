@@ -1,15 +1,16 @@
 //! Trang Nhập đơn trên bản web — hộp Lưu lên máy chủ và Sửa đơn đã lưu (routers/nhap_don.py):
 //! POST …/nhap-don/mo-da-luu (`mo_da_luu`): đơn đã lưu thành đơn đang mở MỚI của người dùng (phiên đơn của trang), chép sẵn chữ ký / hai
 //! mặt thẻ ĐÃ xử lý của đơn vào phiên KhoDon (`KhoDon.nap_san` — không cắt / chuẩn hóa lại), trả ô nhập đã giữ lúc lưu + trạng thái phiên.
-//! POST …/nhap-don/dung-don khi `chi_kiem` (`dung_don`): mã hồ sơ, thôn, câu nhắc ảnh, đơn đã có cùng mã — hộp Lưu hỏi trước khi lưu.
+//! POST …/nhap-don/dung-don (`dung_don`): lượt `chi_kiem` — mã hồ sơ, thôn, câu nhắc ảnh, đơn đã có cùng mã (hộp Lưu hỏi trước khi lưu);
+//! lượt dựng — PDF đơn in bằng Chromium (`pdf_in.rs`), tách "GT.pdf" (trang CCCD) bằng lopdf, kèm ảnh đã xử lý của phiên.
 //!
 //! Nhường Python. mo-da-luu — trước lần ghi có số id: đơn điện thoại gửi chưa sửa trên máy tính (`form_dien_thoai`), đơn chỉ có "GT.pdf"
 //! mà không ảnh hai mặt thẻ (tách trang PDF thành ảnh trong tiến trình con giải mã), ảnh đã lưu không còn trên đĩa hay không đọc chắc kích
 //! thước như Pillow, form / ô nhập / ngày đơn dạng lạ; SAU khi đã ghi don_mo / su_kien / nhat_ky (chỉ khi đĩa hỏng hay có thư mục sót):
 //! thư mục phiên cùng id còn ảnh, ghi tệp / phien.json lỗi, phien.json đọc lại dạng lạ — giao dịch bỏ (mất một số id don_mo), thư mục phiên
-//! vừa tạo bị xóa, rồi bản Python làm lại từ đầu. dung-don: dựng PDF (không `chi_kiem` — Chromium in, pypdf tách trang CCCD), thân có
+//! vừa tạo bị xóa, rồi bản Python làm lại từ đầu. dung-don: thân có
 //! `chu_ky` (chuẩn hóa chữ ký bằng Pillow), đơn đang mở còn ảnh phải xử lý (KhoDon cắt thẻ / đọc QR bằng OpenCV) hay chưa có phien.json,
-//! mẫu đơn mà tuyến xem trước cũng nhường.
+//! mẫu đơn mà tuyến xem trước cũng nhường, ngày đơn viết khác `YYYY-MM-DD`, in PDF không được (Chromium / lopdf).
 
 use std::path::Path;
 
@@ -20,7 +21,9 @@ use loi::ui_core::nhap_don::{CANH_BAO_THE, canh_bao_anh, chuan_bi};
 use serde_json::json;
 use sqlx::Row;
 
-use super::nhap_don_giay::{doc_don_web, json_khong_luu, sai_o, tu_json};
+use base64::Engine as _;
+
+use super::nhap_don_giay::{doc_don_web, json_khong_luu, noi, sai_o, tu_json};
 use super::nhap_don_phien as ph;
 use super::{Ghi, TraLoi, tra_v};
 use crate::bang_py::{DON_ANH_DA_LUU, DON_CAU_DA_CHUYEN, DON_LOAI_ANH, DON_TEP};
@@ -290,7 +293,7 @@ fn ma_thon(
     thon_ds: &[String],
     dia_chi_ds: &[String],
     chon: &str,
-) -> Kq<(String, String)> {
+) -> Kq<MaThon> {
     let (mau, d) = chuan_bi(dw_mau, &tu_json(du_lieu)?, hom_nay)
         .map_err(|_| Loi::Nhuong("chuan_bi nhường"))?
         .map_err(|e| sai_o(&e))?;
@@ -362,7 +365,29 @@ fn ma_thon(
             None => return Err(sai("thon", &format!("Thôn \"{chon}\" không có trong danh sách thôn của địa bàn."))),
         }
     };
-    Ok((ma, thon))
+    // ' '.join(str(d.get('ho_ten') or '').split()); số thửa: các dòng đã nhập (nhiều thửa) hay 1
+    let ho_ten = match d.lay("ho_ten").map(V::that) {
+        Some(V::Chu(h)) => gop(h),
+        Some(v) if v.co() => return Err(Loi::Nhuong("họ tên không phải chữ")),
+        _ => String::new(),
+    };
+    let so_thua = if mau == "nnN" { ds.len() as i64 } else { 1 };
+    Ok(MaThon {
+        ma,
+        thon,
+        mau,
+        ho_ten,
+        so_thua,
+    })
+}
+
+/// Kết quả phần đồng bộ của `dung_don`.
+struct MaThon {
+    ma: String,
+    thon: String,
+    mau: String,
+    ho_ten: String,
+    so_thua: i64,
 }
 
 fn sai(truong: &str, cau: &str) -> Loi {
@@ -372,48 +397,6 @@ fn sai(truong: &str, cau: &str) -> Loi {
         cau,
         Some(("truong", truong.into())),
     )
-}
-
-/// `_anh_cua` chỉ để biết ảnh nào có (chi_kiem): đơn đang mở trong thân, không phải xử lý gì → [chữ ký, mặt trước, mặt sau] có tệp trong
-/// phiên; còn ảnh phải xử lý / chưa có phien.json → nhường.
-async fn co_anh(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<[bool; 3]> {
-    if don_id.is_empty() {
-        return Ok([false; 3]);
-    }
-    let id = ph::id_don(don_id, "don_id")?;
-    // kiem_quyen_sua: tuyến đã đòi quyền sửa địa bàn
-    let co: Option<i64> = sqlx::query_scalar("SELECT id FROM don_mo WHERE id = $1 AND dia_ban_id = $2 AND dong_luc IS NULL")
-        .bind(id)
-        .bind(db)
-        .fetch_optional(&mut *g.kn)
-        .await?;
-    if co.is_none() {
-        return Ok([false; 3]);
-    }
-    let tm = ph::thu_muc(g, id)?;
-    // _xu_ly: khóa hàng đơn (giữ tới commit) rồi xét ảnh phải xử lý
-    let r = sqlx::query("SELECT anh::text AS anh, ket_qua::text AS ket_qua FROM don_mo WHERE id = $1 FOR UPDATE")
-        .bind(id)
-        .fetch_one(&mut *g.kn)
-        .await?;
-    let p = ph::doc_phien(&tm)?.ok_or(Loi::Nhuong("phiên chưa có phien.json (KhoDon.dam_bao tạo)"))?;
-    let anh_p = ph::anh_phien(&p)?;
-    ph::khong_xu_ly(&ph::cot(&r, "anh")?, &ph::cot(&r, "ket_qua")?, anh_p)?;
-    let mut co = [false; 3];
-    for (loai, _) in anh_p {
-        // kd.anh(kid, loai): loại ngoài TEP → ValueError của bản Python
-        let ten = DON_TEP
-            .iter()
-            .find(|x| *x.0 == **loai)
-            .map(|x| x.1)
-            .ok_or(Loi::Nhuong("loại ảnh lạ trong phiên"))?;
-        let i = ["chu_ky", "truoc", "sau"]
-            .iter()
-            .position(|x| *x == &**loai)
-            .ok_or(Loi::Nhuong("loại ảnh lạ trong phiên"))?;
-        co[i] = std::fs::metadata(tm.join(ten)).is_ok_and(|m| m.is_file() && m.len() > 0);
-    }
-    Ok(co)
 }
 
 /// Đơn cùng mã của `_da_co` (thứ tự khóa của bản Python khi dựng dict).
@@ -498,8 +481,9 @@ async fn da_co(g: &mut Ghi<'_>, db: i64, ma: &str, sua: Option<i64>) -> Kq<Optio
     }))
 }
 
-/// POST /api/v1/dia-ban/{id}/nhap-don/dung-don (`dung_don`) — chỉ lượt `chi_kiem` (hộp Lưu lên máy chủ hỏi trước): {ma, thon, thon_ds,
-/// canh_bao, da_co}. Dựng PDF đơn (không chi_kiem) và thân có chữ ký mới → nhường.
+/// POST /api/v1/dia-ban/{id}/nhap-don/dung-don (`dung_don`): lượt `chi_kiem` (hộp Lưu lên máy chủ hỏi trước) → {ma, thon, thon_ds,
+/// canh_bao, da_co}; lượt dựng → PDF đơn in bằng Chromium (tách "<Mã> - GCN.pdf" / "<Mã> - GT.pdf" khi phiên có thẻ) + ảnh đã xử lý của
+/// phiên, base64. Thân có chữ ký mới → nhường (chuẩn hóa bằng Pillow).
 pub async fn dung_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let db = g.id()?;
     let mut t = g.than()?;
@@ -507,7 +491,7 @@ pub async fn dung_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let co = t.chu("thon", &super::nhap::chu(0, 120));
     let chon = t.mac_dinh("thon", co, String::new());
     let co = t.chu("ngay", &super::nhap::chu(0, 10));
-    let _ = t.mac_dinh("ngay", co, String::new());
+    let ngay = t.mac_dinh("ngay", co, String::new());
     let co = t.chu("chu_ky", &super::nhap::chu(0, 8_000_000));
     let chu_ky = t.mac_dinh("chu_ky", co, String::new());
     let co = t.co_khong("chi_kiem");
@@ -515,25 +499,28 @@ pub async fn dung_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let co = t.chu("sua_id", &super::nhap::chu(0, 40));
     let sua_id = t.mac_dinh("sua_id", co, String::new());
     t.xong()?;
-    if !chi_kiem {
-        return Err(Loi::Nhuong("dựng PDF đơn: Chromium in, pypdf tách trang CCCD"));
-    }
     if !chu_ky.is_empty() {
         return Err(Loi::Nhuong("chữ ký trong thân: chuẩn hóa bằng Pillow (cccd.chuan_chu_ky)"));
     }
     g.dia_ban(db, true).await?;
-    // `_noi`: chi_kiem chỉ dùng cấu hình app của địa bàn (mã xã dự phòng) — Kính gửi / địa danh không cần; hôm nay cho ô ngày của form
+    // `_noi`: lượt chi_kiem chỉ dùng cấu hình app của địa bàn (mã xã dự phòng) — Kính gửi / địa danh chỉ cần khi dựng đơn
     let ch = cau_hinh_cua(&mut *g.kn, db).await?;
     if ch.lay("xa_moi").is_some_and(|v| v.chu().is_none() && v.co()) {
         return Err(Loi::Nhuong("xa_moi không phải chữ (kinh_gui_mac_dinh của bản Python)"));
     }
-    let hom_nay: String = sqlx::query_scalar(concat!("SELECT ", sql_gio_vn!("clock_timestamp()", "YYYY-MM-DD")))
-        .fetch_one(&mut *g.kn)
-        .await?;
-    let hom_nay = loi::ui_core::gio::doc_ngay_iso(&hom_nay)
-        .ok()
-        .flatten()
-        .ok_or(Loi::Nhuong("ngày CSDL lạ"))?;
+    let noi = if chi_kiem { None } else { Some(noi(g, db).await?) };
+    let hom_nay = match &noi {
+        Some(n) => n.2,
+        None => {
+            let s: String = sqlx::query_scalar(concat!("SELECT ", sql_gio_vn!("clock_timestamp()", "YYYY-MM-DD")))
+                .fetch_one(&mut *g.kn)
+                .await?;
+            loi::ui_core::gio::doc_ngay_iso(&s)
+                .ok()
+                .flatten()
+                .ok_or(Loi::Nhuong("ngày CSDL lạ"))?
+        }
+    };
     let r = sqlx::query("SELECT ma, ten_xa, ten_tinh, ma_xa, cau_hinh::text AS ch FROM dia_ban WHERE id = $1")
         .bind(db)
         .fetch_one(&mut *g.kn)
@@ -562,16 +549,14 @@ pub async fn dung_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let thon_ds: Vec<String> = ten.iter().filter(|t| !t.is_empty()).cloned().collect();
     let tt: Vec<&str> = ten.iter().map(String::as_str).collect();
     let dia_chi_ds = loi::ui_core::ra_soat::dia_chi_cac_thon(&tt, &xa, &tinh);
-    let (ma, thon) = ma_thon(&dw.mau, &dw.du_lieu, hom_nay, &ma_xa, &thon_ds, &dia_chi_ds, &chon)?;
-    let [chu_ky, truoc, sau] = co_anh(g, db, &dw.don_id).await?;
-    let sua = if sua_id.is_empty() {
-        None
-    } else {
-        Some(ph::id_don(&sua_id, "sua_id")?)
-    };
+    let mt = ma_thon(&dw.mau, &dw.du_lieu, hom_nay, &ma_xa, &thon_ds, &dia_chi_ds, &chon)?;
+    let anh = super::nhap_don_giay::anh_cua(g, db, &dw.don_id).await?;
+    let co_anh = |k: &str| anh.iter().any(|x| x.0 == k);
+    let (chu_ky, truoc, sau) = (co_anh("chu_ky"), co_anh("truoc"), co_anh("sau"));
     let mut bo_the = false;
-    if let (Some(s), false) = (sua, truoc || sau) {
-        // sửa đơn đã lưu đã có "GT.pdf": lưu không gửi GT mới nên GT cũ giữ nguyên
+    if !sua_id.is_empty() && !(truoc || sau) {
+        // sửa đơn đã lưu đã có "GT.pdf" (đơn điện thoại gửi: không có ảnh thẻ để nạp lại): lưu không gửi GT mới nên GT cũ giữ nguyên
+        let s = ph::id_don(&sua_id, "sua_id")?;
         let co_gt: Option<bool> = sqlx::query_scalar(
             "SELECT tep_cccd_id IS NOT NULL OR tep_truoc_id IS NOT NULL FROM don_dkdd WHERE id = $1 AND dia_ban_id = $2",
         )
@@ -581,21 +566,104 @@ pub async fn dung_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .await?;
         bo_the = co_gt == Some(true);
     }
-    let da_co = da_co(g, db, &ma, sua).await?;
-    let mut co = Tu::default();
-    co.dat("chu_ky", chu_ky);
-    co.dat("truoc", truoc);
-    co.dat("sau", sau);
-    let canh_bao: Vec<V> = canh_bao_anh(&co)
-        .into_iter()
-        .filter(|c| !(bo_the && *c == CANH_BAO_THE))
-        .map(V::from)
-        .collect();
-    let mut ra = Tu::default();
-    ra.dat("ma", ma);
-    ra.dat("thon", thon);
-    ra.dat("thon_ds", V::Ds(thon_ds.into_iter().map(V::Chu).collect()));
-    ra.dat("canh_bao", V::Ds(canh_bao));
-    ra.dat("da_co", da_co.map_or(V::Rong, DaCo::v));
-    Ok(json_khong_luu(tra_v::in_ra(&V::Tu(ra))?))
+    let canh_bao: Vec<&'static str> = {
+        let mut co = Tu::default();
+        co.dat("chu_ky", chu_ky);
+        co.dat("truoc", truoc);
+        co.dat("sau", sau);
+        canh_bao_anh(&co).into_iter().filter(|c| !(bo_the && *c == CANH_BAO_THE)).collect()
+    };
+    let thon_v = |ds: Vec<String>| V::Ds(ds.into_iter().map(V::Chu).collect());
+    let canh_bao_v = |cb: Vec<&'static str>| V::Ds(cb.into_iter().map(V::from).collect());
+    if chi_kiem {
+        let sua = if sua_id.is_empty() {
+            None
+        } else {
+            Some(ph::id_don(&sua_id, "sua_id")?)
+        };
+        let da_co = da_co(g, db, &mt.ma, sua).await?;
+        let mut ra = Tu::default();
+        ra.dat("ma", mt.ma);
+        ra.dat("thon", mt.thon);
+        ra.dat("thon_ds", thon_v(thon_ds));
+        ra.dat("canh_bao", canh_bao_v(canh_bao));
+        ra.dat("da_co", da_co.map_or(V::Rong, DaCo::v));
+        return Ok(json_khong_luu(tra_v::in_ra(&V::Tu(ra))?));
+    }
+    if mt.thon.is_empty() {
+        return Err(sai("thon", "Chọn thôn của hồ sơ."));
+    }
+    // than.ngay: date.fromisoformat — viết khác YYYY-MM-DD (Python có thể vẫn nhận) → nhường
+    let ngay_don = match ngay.as_str() {
+        "" => None,
+        s if crate::json_py::ngay_thuong(s).is_some() => Some(
+            loi::ui_core::gio::doc_ngay_iso(s)
+                .ok()
+                .flatten()
+                .ok_or(Loi::Nhuong("ngày đơn lạ"))?,
+        ),
+        _ => return Err(Loi::Nhuong("ngày trên đơn viết khác YYYY-MM-DD (date.fromisoformat của Python)")),
+    };
+    let (kinh_gui, dia_danh, _) = noi.ok_or(Loi::Nhuong("thiếu Kính gửi"))?;
+    let html = tokio::task::block_in_place(|| -> Kq<String> {
+        let khong_chac = |_| Loi::Nhuong("crate don nhường hay báo lỗi (Python 422 mau_loi)");
+        let (mau, mut d) = chuan_bi(&dw.mau, &tu_json(&dw.du_lieu)?, hom_nay)
+            .map_err(|_| Loi::Nhuong("chuan_bi nhường"))?
+            .map_err(|e| sai_o(&e))?;
+        d.dat("kinh_gui", kinh_gui);
+        d.dat("dia_danh", dia_danh);
+        if let Some(n) = ngay_don {
+            d.dat("ngay", V::Ngay(n));
+        }
+        let md = don::MacDinh {
+            kinh_gui: String::new(),
+            dia_danh: String::new(),
+            hom_nay,
+        };
+        let duong = super::nhap_don_giay::duong_mau(&mau)?;
+        let mau_b = std::fs::read(duong).map_err(|_| Loi::Nhuong("thiếu mẫu Word (Python 422 mau_loi)"))?;
+        let ten_mau = super::nhap_don_giay::ten_mau(&mau);
+        let lay = |k: &str| anh.iter().find(|x| x.0 == k).map(|x| x.1.as_slice());
+        let the: Vec<&[u8]> = ["truoc", "sau"].into_iter().filter_map(lay).collect();
+        let tl = don::tao_don(&mau_b, ten_mau, &mau, &d, &md, lay("chu_ky"), &the).map_err(khong_chac)?;
+        don::html_don(&tl, &mt.ma, false, None).map_err(|_| Loi::Nhuong("html_don nhường"))
+    })?;
+    let ngay = ngay_don.unwrap_or(hom_nay).iso();
+    // in + tách sau commit (ngoài hạn 15 giây, khóa hàng đơn đang mở đã nhả); lỗi → bản Python làm lại từ đầu
+    Ok(super::tra_sau(Box::pin(async move {
+        let pdf = super::pdf_in::pdf_tu_html(&html).await.map_err(super::pdf_in::nhuong_sau)?;
+        let (don_pdf, gt_pdf) = if truoc || sau {
+            let (a, b) = tokio::task::block_in_place(|| super::pdf_in::tach(&pdf)).map_err(super::pdf_in::nhuong_sau)?;
+            // PDF thiếu trang CCCD → bản Python báo 422 loi_pdf sau lần in của nó
+            (
+                a,
+                Some(
+                    b.ok_or(Loi::Nhuong("PDF in ra thiếu trang CCCD"))
+                        .map_err(super::pdf_in::nhuong_sau)?,
+                ),
+            )
+        } else {
+            (pdf, None)
+        };
+        let b64 = |b: Option<&[u8]>| b.map_or(V::Rong, |b| V::from(base64::engine::general_purpose::STANDARD.encode(b)));
+        let lay = |k: &str| anh.iter().find(|x| x.0 == k).map(|x| x.1.as_slice());
+        let mut tep = Tu::default();
+        tep.dat("don", b64(Some(&don_pdf)));
+        tep.dat("cccd", b64(gt_pdf.as_deref()));
+        tep.dat("chu_ky", b64(lay("chu_ky")));
+        tep.dat("truoc", b64(lay("truoc")));
+        tep.dat("sau", b64(lay("sau")));
+        let mut ra = Tu::default();
+        ra.dat("ma", mt.ma);
+        ra.dat("thon", mt.thon);
+        ra.dat("thon_ds", thon_v(thon_ds));
+        ra.dat("mau", mt.mau);
+        ra.dat("ho_ten", mt.ho_ten);
+        ra.dat("so_thua", V::So(mt.so_thua));
+        ra.dat("canh_bao", canh_bao_v(canh_bao));
+        ra.dat("ngay", ngay);
+        ra.dat("tep", V::Tu(tep));
+        let tl = json_khong_luu(tra_v::in_ra(&V::Tu(ra))?);
+        Ok((tl.status, tl.than))
+    })))
 }
