@@ -116,6 +116,8 @@ fn tinh(chu: &str, ten: &[&str]) -> Vec<CheDo> {
         .zip(ten)
         .map(|(r, t)| match (la_ghi(t), r) {
             (false, r) => r.unwrap_or(chung),
+            // tuyến chỉ bật bằng dòng đích danh (trả lời khác dạng bản Python — crate::tuyen_ghi::CHI_DICH_DANH): `rust ghi *` không bật
+            (true, None) if crate::tuyen_ghi::CHI_DICH_DANH.contains(t) => CheDo::Python,
             (true, r) => match r.unwrap_or(chung_ghi) {
                 CheDo::So => CheDo::Python, // Python làm một lần; bản Rust không chạy kèm vì sẽ ghi lần hai
                 c => c,
@@ -157,6 +159,20 @@ mod test {
         assert_eq!(tinh("rust ghi *\nDELETE /b/{id}", &CO_GHI), [Rust, Rust, Rust, Python]);
         assert_eq!(tinh("so ghi *\nso POST /a", &CO_GHI), [Rust, Python, Python, Python]);
         assert_eq!(tinh("rust ghi *, python ghi *", &CO_GHI), [Rust, Python, Python, Python]);
+        // tuyến đọc phiếu kê thửa trên máy thợ: chỉ dòng đích danh bật
+        let doc = [crate::tuyen_ghi::CHI_DICH_DANH[0]];
+        assert_eq!(tinh("rust ghi *", &doc), [Python]);
+        assert_eq!(
+            tinh(
+                &format!(
+                    "rust ghi *
+rust {}",
+                    doc[0]
+                ),
+                &doc
+            ),
+            [Rust]
+        );
     }
 
     #[test]

@@ -83,7 +83,7 @@ struct AnhViec<'a> {
 }
 
 /// routers/viec._ghi: nhật ký của việc.
-async fn ghi_nhat_ky(g: &mut Ghi<'_>, hanh_dong: &str, v: &Viec) -> Kq<()> {
+pub(super) async fn ghi_nhat_ky(g: &mut Ghi<'_>, hanh_dong: &str, v: &Viec) -> Kq<()> {
     let sau = AnhViec {
         loai: &v.loai,
         phien_ocr_id: v.phien_ocr_id,
