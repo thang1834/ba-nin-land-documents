@@ -455,6 +455,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Bảng việc: dòng tổng 01/12 — kế hoạch cải thiện 49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ; 246 / 282 tuyến có bản Rust (#946) |
 | 01/12/2026 | Bảng việc: dòng tổng 01/12 — kế hoạch cải thiện 49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ; 246 / 282 tuyến có bản Rust (#946) |
 | 01/12/2026 | Công cụ một lần: `banin doi-ten-bang-ra-soat` = `scripts/doi_ten_bang_ra_soat.py` (mặc định tắt — `BANIN_LENH_RUST=doi-ten-bang-ra-soat`; nhường khi data/ không đọc được; đổi tên không ghi đè như Python); `test_doi_ten_bang_ra_soat_rust.py` so hai bản trên cây data/ giả; kiểm kê scripts/* ở mô tả PR (#947) |
+| 01/12/2026 | Cửa Rust: máy thợ báo xong OCR (`ocr-xong`) và báo xong tệp (`tep-xong`; gzip tờ bản đồ khác byte nhưng giải nén trùng — khác đã biết như `day_len`); Bước 0, ZIP hồ sơ quét, gói việc ở lại Python (248 / 285 tuyến có bản Rust) (#948) |
 
 ---
 
