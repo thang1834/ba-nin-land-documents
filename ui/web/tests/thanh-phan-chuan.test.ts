@@ -4,6 +4,8 @@
 // trừ ô chọn tệp <input type="file" class="hidden"> mở bằng UButton. Chỗ buộc phải tự dựng khai ở GIU_RIENG kèm lý do (cùng danh sách
 // ngoại lệ ở docs/giao-dien.md mục 1); thêm thẻ thuần ở tệp khác, thêm loại thẻ ở tệp đã khai, hay gỡ hết thẻ của một tệp mà quên bỏ
 // dòng ở đây thì test đỏ.
+// Giới hạn: bộ quét chỉ đọc thẻ viết thẳng trong template — không bắt thẻ dựng động (`<component :is="'button'">`, `h('button')`
+// trong script / tệp .ts); danh sách giữ riêng khóa theo tệp + loại thẻ, không theo số lượng (thêm một ô cùng loại vào tệp đã khai không đỏ).
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -24,7 +26,7 @@ const GIU_RIENG: Record<string, [string[], string]> = {
   'components/chung/EditableGrid.vue': [['input', 'select'],
     'lưới sửa ô cuộn ảo của Sổ theo dõi (500 dòng × 30 cột): một UInput / USelect mỗi ô quá nặng; ô gốc nhận giá trị khi rời ô'],
   'components/ra_soat_ocr/LuoiHoSo.vue': [['button', 'input'],
-    'chế độ Bảng của Rà soát OCR gõ như Excel (bôi khối, dán khối, Enter / ↑ ↓) và nút hiện lại cột ẩn trong tiêu đề lưới; xét lại khi tách tệp (UX-5)'],
+    'chế độ Bảng của Rà soát OCR gõ như Excel (bôi khối, dán khối, Enter / ↑ ↓) và nút hiện lại cột ẩn trong tiêu đề lưới (đã xét khi tách tệp UX-5, 29/11/2026: giữ)'],
   'components/ra_soat_ocr/OChonLuoi.vue': [['input'],
     'ô chọn gõ được trong lưới Bảng của Rà soát OCR: vào ô bằng phím không xổ, ↑ ↓ Enter Esc nhường cho lưới — UInputMenu tự xổ và chặn các phím đó'],
   'components/tiep_nhan/TiepNhanTrungTam.vue': [['button'],

@@ -166,6 +166,11 @@ impl MayChu {
         kenh_an_toan(&self.goc)
     }
 
+    /// Máy chủ là http tới chính máy này (máy chủ thử) — chỉ khi đó máy thợ tin thêm khóa ký thử (cap_nhat::ky::BIEN_KHOA_THU).
+    pub fn http_may_nay(&self) -> bool {
+        self.goc.trim().get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://")) && kenh_an_toan(&self.goc)
+    }
+
     fn url(&self, duong: &str) -> String {
         format!("{}/{}", self.goc, duong.trim_start_matches('/'))
     }
@@ -222,7 +227,13 @@ impl MayChu {
 
     /// GET tải thân về file `dich` theo khúc (không thử lại).
     pub fn tai_ve(&self, duong: &str, dich: &Path) -> Kq<()> {
+        self.tai_ve_toi_da(duong, dich, None)
+    }
+
+    /// Như [`MayChu::tai_ve`], thân dài quá `toi_da` byte (Content-Length khai, hay byte nhận thực) thì dừng tải → lỗi.
+    pub fn tai_ve_toi_da(&self, duong: &str, dich: &Path, toi_da: Option<u64>) -> Kq<()> {
         let rb = self.kh.get(self.url(duong)).bearer_auth(&self.chuoi);
+        let qua = |n: u64| Loi::Khac(format!("tệp dài quá {n} byte"));
         self.rt.block_on(async {
             let mang = |e: reqwest::Error| Loi::may_chu(format!("không tới được máy chủ ({})", ten_loi_mang(&e)));
             let mut r = rb.send().await.map_err(mang)?;
@@ -233,8 +244,16 @@ impl MayChu {
                 let than = if than.tu().is_some() { than } else { J::Tu(Tu::default()) };
                 return Err(loi_tu_than(ma, &than, false));
             }
+            if let Some(n) = toi_da.filter(|n| r.content_length().is_some_and(|d| d > *n)) {
+                return Err(qua(n));
+            }
             let mut f = std::fs::File::create(dich)?;
+            let mut da: u64 = 0;
             while let Some(khuc) = r.chunk().await.map_err(mang)? {
+                da = da.saturating_add(khuc.len() as u64);
+                if let Some(n) = toi_da.filter(|n| da > *n) {
+                    return Err(qua(n));
+                }
                 f.write_all(&khuc)?;
             }
             Ok(())
