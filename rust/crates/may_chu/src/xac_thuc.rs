@@ -4,6 +4,7 @@
 //! 24 giờ — `_xoay`, `TUYEN_XOAY`) thì nhường Python đổi và gắn header chuỗi mới (một lần mỗi ngày mỗi phiên); tuyến khác cửa tự trả lời.
 //! Phiên điện thoại (cột `chi_dien_thoai`, BM-5): tuyến ngoài [`TUYEN_CUA_DIEN_THOAI`] → 403 cùng câu, hạn 72 giờ tính từ lần dùng cuối.
 //! Phiên của mã cài máy thợ (cột `chi_cai_may_tho`): tuyến ngoài [`TUYEN_CUA_CAI_MAY_THO`] → 403 cùng câu (không gia hạn, như Python).
+//! Khóa máy thợ (thiết bị `tho`, BM-6): hạn 90 ngày tính từ lần dùng cuối ([`GIA_HAN_THO`]), khóa cũ hạn dài hơn rút về 90 ngày.
 
 use hyper::header::AUTHORIZATION;
 use hyper::http::request::Parts;
@@ -45,6 +46,8 @@ SELECT p.id AS phien_id, t.id AS thiet_bi_id, t.loai, n.id AS nguoi_id, n.email,
        (t.loai = 'web' OR p.chi_dien_thoai) AND NOT p.chi_cai_may_tho AND p.het_han_luc
          < least(now() + make_interval(hours => CASE WHEN p.chi_dien_thoai THEN 72 ELSE $2 END), p.tao_luc + interval '30 days') - interval '1 hour'
          AS can_gia_han,
+       t.loai = 'tho' AND NOT p.chi_cai_may_tho
+         AND (p.het_han_luc < now() + interval '90 days' - interval '1 hour' OR p.het_han_luc > now() + interval '90 days') AS can_gia_han_tho,
        t.loai = 'web' AND p.bam = $1 AND coalesce(p.xoay_luc, p.tao_luc) < now() - interval '24 hours' AS can_xoay
   FROM phien_dang_nhap p JOIN thiet_bi t ON t.id = p.thiet_bi_id JOIN nguoi_dung n ON n.id = t.nguoi_dung_id
  WHERE (p.bam = $1 OR (p.bam_cu = $1 AND p.xoay_luc > now() - interval '10 minutes'))
@@ -62,6 +65,13 @@ const GIA_HAN_WEB: &str = "UPDATE phien_dang_nhap
                WHERE id = $1
                  AND het_han_luc < least(now() + make_interval(hours => CASE WHEN chi_dien_thoai THEN 72 ELSE $2 END),
                                          tao_luc + interval '30 days') - interval '1 hour'
+              FOR NO KEY UPDATE SKIP LOCKED)";
+/// Khóa máy thợ (BM-6): hạn 90 ngày tính từ lần dùng cuối (xac_thuc.HAN_KHOA_THO), đẩy ra tối đa mỗi giờ một lần; khóa cũ hạn dài hơn thì
+/// rút về 90 ngày.
+const GIA_HAN_THO: &str = "UPDATE phien_dang_nhap SET het_han_luc = now() + interval '90 days'
+  WHERE id = (SELECT id FROM phien_dang_nhap
+               WHERE id = $1
+                 AND (het_han_luc < now() + interval '90 days' - interval '1 hour' OR het_han_luc > now() + interval '90 days')
               FOR NO KEY UPDATE SKIP LOCKED)";
 /// xac_thuc.CAU_DIEN_THOAI
 const CAU_DIEN_THOAI: &str = "Điện thoại ghép bằng mã chỉ dùng để chụp, gửi hồ sơ và ký — việc này làm trên máy tính.";
@@ -172,6 +182,7 @@ struct Dong {
     chi_cai_may_tho: bool,
     can_ghi: bool,
     can_gia_han: bool,
+    can_gia_han_tho: bool,
     can_xoay: bool,
     ai: Ai,
 }
@@ -193,6 +204,7 @@ async fn tim(kn: &mut PgConnection, bam: &str, han_web_gio: i32) -> Kq<Dong> {
         chi_cai_may_tho: r.try_get("chi_cai_may_tho")?,
         can_ghi: r.try_get("can_ghi")?,
         can_gia_han: r.try_get("can_gia_han")?,
+        can_gia_han_tho: r.try_get("can_gia_han_tho")?,
         can_xoay: r.try_get("can_xoay")?,
         ai: Ai {
             nguoi_id: r.try_get("nguoi_id")?,
@@ -226,7 +238,7 @@ async fn vao_voi_ban(app: &UngDung, dau: &Parts, ban: Option<i32>, cho_tho: bool
     let han = app.cau_hinh.han_phien_web_gio;
     let mut kn = KetNoi::Thuong(app.be.acquire().await?);
     let mut d = tim(&mut kn, &bam, han).await?;
-    if (d.can_ghi || d.can_gia_han) && !d.khoa && !chi_doc {
+    if (d.can_ghi || d.can_gia_han || d.can_gia_han_tho) && !d.khoa && !chi_doc {
         // phải ghi (vài phút một lần): đọc lại trong giao dịch, ghi cùng câu điều kiện như bản Python
         drop(kn);
         kn = KetNoi::GiaoDich(app.be.begin().await?);
@@ -255,6 +267,8 @@ async fn vao_voi_ban(app: &UngDung, dau: &Parts, ban: Option<i32>, cho_tho: bool
             .await?;
         if (d.loai == "web" || d.chi_dien_thoai) && !d.chi_cai_may_tho {
             sqlx::query(GIA_HAN_WEB).bind(d.phien_id).bind(han).execute(&mut **gd).await?;
+        } else if d.loai == "tho" && !d.chi_cai_may_tho {
+            sqlx::query(GIA_HAN_THO).bind(d.phien_id).execute(&mut **gd).await?;
         }
     }
     Ok((kn, d.ai))
@@ -370,6 +384,8 @@ pub async fn vao_ghi(app: &UngDung, dau: &Parts, kn: &mut PgConnection, cho_tho:
         .await?;
     if (d.loai == "web" || d.chi_dien_thoai) && !d.chi_cai_may_tho {
         sqlx::query(GIA_HAN_WEB).bind(d.phien_id).bind(han).execute(&mut *kn).await?;
+    } else if tho && !d.chi_cai_may_tho {
+        sqlx::query(GIA_HAN_THO).bind(d.phien_id).execute(&mut *kn).await?;
     }
     Ok((d.ai, d.phien_id, tho))
 }
