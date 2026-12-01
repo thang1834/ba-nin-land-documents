@@ -39,7 +39,7 @@ async function xoa() {
 <template>
   <section class="gtdd-qt-the" aria-label="Hạn lưu">
     <UAlert color="neutral" variant="subtle" :icon="bieuTuong('info')"
-            description="Chỉ xóa bản trên máy chủ. Bản trên Drive và trong data/ của máy quản trị giữ nguyên — xóa tay nếu cần." />
+            description="Chỉ xóa bản trên máy chủ. Bản trên Drive giữ nguyên — xóa tay nếu cần." />
     <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />
     <UAlert v-if="tt.xong" color="success" variant="subtle" :description="tt.xong" />
 
@@ -53,15 +53,11 @@ async function xoa() {
                :disabled="!tt.ma.trim()" @click="xemHoSo(diaBanId)" />
     </div>
     <div v-if="tt.dem" class="flex flex-col gap-2">
-      <div class="gtdd-qt-bang-nho" aria-label="Những gì sẽ xóa">
-        <table>
-          <tbody>
-            <tr v-for="[k, nhan] in NHAN_DEM.filter(([k]) => tt.dem && tt.dem[k] !== undefined)" :key="k">
-              <th>{{ nhan }}</th><td>{{ tt.dem[k] }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <dl class="grid w-fit grid-cols-[auto_auto] gap-x-6 gap-y-1 text-sm" aria-label="Những gì sẽ xóa">
+        <template v-for="[k, nhan] in NHAN_DEM.filter(([k]) => tt.dem && tt.dem[k] !== undefined)" :key="k">
+          <dt class="text-[var(--gtdd-chu-phu)]">{{ nhan }}</dt><dd class="text-right tabular-nums">{{ tt.dem[k] }}</dd>
+        </template>
+      </dl>
       <p v-if="!coGi(tt.dem)" class="text-sm text-[var(--gtdd-chu-phu)]">Không thấy gì của mã này ở địa bàn đang làm.</p>
       <UButton v-else label="Xóa…" :icon="bieuTuong('delete')" color="error" variant="outline" class="self-start"
                :disabled="tt.dang || tt.lyDo.trim().length < 3" @click="hoi('ho_so')" />
@@ -81,10 +77,10 @@ async function xoa() {
       <template #body>
         <div class="flex flex-col gap-3 text-sm">
           <template v-if="buoc === 1">
-            <p v-if="viec === 'ho_so'">
-              Xóa ảnh / PDF của hồ sơ "{{ tt.maDaXem }}" trên máy chủ và bỏ họ tên, số giấy tờ khỏi các dòng ({{ tt.dem?.tep ?? 0 }} tệp,
-              {{ tt.dem?.dong_ra_soat ?? 0 }} dòng rà soát, {{ tt.dem?.don ?? 0 }} đơn). Không hoàn tác được.
-            </p>
+            <template v-if="viec === 'ho_so'">
+              <p>Xóa ảnh / PDF của hồ sơ "{{ tt.maDaXem }}" trên máy chủ, bỏ họ tên và số giấy tờ khỏi các dòng.</p>
+              <p>{{ tt.dem?.tep ?? 0 }} tệp, {{ tt.dem?.dong_ra_soat ?? 0 }} dòng rà soát, {{ tt.dem?.don ?? 0 }} đơn. Không hoàn tác được.</p>
+            </template>
             <template v-else>
               <p>Xóa tệp của {{ tt.banGiao?.length ?? 0 }} hồ sơ trên máy chủ; hàng (mã, tờ / thửa, ngày) giữ nguyên. Không hoàn tác được.</p>
               <p class="text-[var(--gtdd-chu-phu)]">{{ tt.banGiao?.slice(0, 20).map(h => h.ma).join(', ') }}{{ (tt.banGiao?.length ?? 0) > 20 ? '…' : '' }}</p>

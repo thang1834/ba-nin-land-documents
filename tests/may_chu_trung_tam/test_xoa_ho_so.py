@@ -188,5 +188,6 @@ def test_xoa_anh_ban_giao_qua_12_thang_giu_hang(may_khach, phien, the_gioi, kho)
     phien.expire_all()
     d = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_ho_so == MA)).scalar_one()
     assert d.gia_tri['H'] == TEN and d.gia_tri['V'] == '12'          # hàng giữ nguyên
-    assert phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'xoa_anh_ban_giao')).scalar_one().sau['ho_so'] == 1
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'xoa_anh_ban_giao')).scalar_one().sau
+    assert (nk['ho_so'], nk['tep_xoa'], nk['ma']) == (1, 5, [MA])
     assert may_khach.post(duong, headers=the_gioi['qt'], json={}).json()['ho_so'] == []

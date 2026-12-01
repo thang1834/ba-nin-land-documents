@@ -177,7 +177,8 @@ describe('khung trang của bản web', () => {
   })
 
   it('trang Quản trị: các mục làm được trên máy chủ trung tâm (không còn Địa chỉ máy chủ, Đóng gói)', () => {
-    expect(MUC.map(m => m.ma)).toEqual(['tong_quan', 'tinh', 'xa', 'thon', 'bo_ban_do', 'to', 'tt_nguoi_dung', 'tt_thiet_bi', 'tt_nhat_ky'])
+    expect(MUC.map(m => m.ma)).toEqual(['tong_quan', 'tinh', 'xa', 'thon', 'bo_ban_do', 'to', 'tt_nguoi_dung', 'tt_thiet_bi', 'tt_nhat_ky',
+      'tt_han_luu'])
   })
 
   it('mục địa bàn của trang Quản trị: bản web gọi máy chủ trung tâm kèm mã địa bàn đang làm; ghi xong đọc lại danh sách địa bàn', async () => {

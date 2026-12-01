@@ -13,7 +13,7 @@ của trigger chỉ-thêm (migration dcb436a69fc2: cờ phiên banin.an_danh, ch
 không vào lich_su / tn_lich_su. Một dòng nhat_ky `xoa_theo_yeu_cau` (ai, lúc, lý do, số đếm) — không chép dữ liệu đã xóa vào đâu cả.
 
 xoa_anh_ban_giao (giữ suốt dự án, dọn ảnh sau bàn giao): hồ sơ mà lần bàn giao gần nhất (ban_giao) cũ hơn THANG_BAN_GIAO tháng — chỉ xóa
-các tệp trên, hàng giữ nguyên (mã, tờ / thửa, ngày). Mỗi địa bàn một dòng nhat_ky `xoa_anh_ban_giao`.
+các tệp trên, hàng giữ nguyên (mã, tờ / thửa, ngày). Mỗi địa bàn một dòng nhat_ky `xoa_anh_ban_giao` (số hồ sơ, số tệp, danh sách mã).
 
 Cả hai KHÔNG đụng Drive: khi Drive giữ bản gốc kho tệp, bản trên Drive còn nguyên (quản trị viên xóa tay nếu cần); bản trong data/ của
 máy quản trị và báo cáo Bước 5 đã xuất (một tệp nhiều hồ sơ) cũng không đổi. Bên gọi xóa tệp khỏi đĩa SAU khi giao dịch ghi xong (xoa_dia)."""
@@ -21,7 +21,7 @@ máy quản trị và báo cáo Bước 5 đã xuất (một tệp nhiều hồ 
 import re
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import Text, cast, delete, func, or_, select, text, update
+from sqlalchemy import Text, cast, delete, func, null, or_, select, text, update
 
 from trung_tam import lich_su, nhat_ky
 from trung_tam import mo_hinh as M
@@ -175,7 +175,7 @@ def _xoa_vet(phien, db_id, t, chuoi, ban_ghi):
     if dk_ls:
         so += phien.execute(update(M.LichSu).where(M.LichSu.dia_ban_id == db_id, or_(*dk_ls),
                                                     or_(M.LichSu.truoc.is_not(None), M.LichSu.sau.is_not(None)))
-                            .values(truoc=None, sau=None)).rowcount
+                            .values(truoc=null(), sau=null())).rowcount
     ma_nk = [i for i, m in phien.execute(select(M.NhatKy.id, M.NhatKy.ma).where(M.NhatKy.dia_ban_id == db_id, M.NhatKy.ma.is_not(None),
                                                                                   M.NhatKy.hanh_dong != 'xoa_theo_yeu_cau'))
              if khoa(m) == t['k']]
@@ -183,7 +183,7 @@ def _xoa_vet(phien, db_id, t, chuoi, ban_ghi):
         dk_nk.append(M.NhatKy.id.in_(ma_nk))
     so += phien.execute(update(M.NhatKy).where(or_(M.NhatKy.dia_ban_id == db_id, M.NhatKy.dia_ban_id.is_(None)), or_(*dk_nk),
                                                 or_(M.NhatKy.truoc.is_not(None), M.NhatKy.sau.is_not(None)))
-                        .values(truoc=None, sau=None)).rowcount
+                        .values(truoc=null(), sau=null())).rowcount
     return so
 
 
@@ -271,5 +271,5 @@ def xoa_anh_ban_giao(phien, ai, db_id):
             ma.append(m)
     tom = {'ho_so': len(ma), 'tep_xoa': len(xoa)}
     if ma:
-        nhat_ky.ghi(phien, ai, 'xoa_anh_ban_giao', 'dia_ban', db_id, sau={**tom, 'thang': THANG_BAN_GIAO}, dia_ban_id=db_id)
+        nhat_ky.ghi(phien, ai, 'xoa_anh_ban_giao', 'dia_ban', db_id, sau={**tom, 'thang': THANG_BAN_GIAO, 'ma': ma}, dia_ban_id=db_id)
     return tom, xoa
