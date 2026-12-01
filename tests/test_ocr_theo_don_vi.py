@@ -106,7 +106,7 @@ def test_don_vi_phien_va_thu_muc_nguon(dia_ban_tam):
     assert config.phien_ocr_cua('Xóm Đồng') == config.phien_ocr_cua('xóm đồng')
     assert config.thu_muc_nguon_ocr('Bích  Động') == config.INPUT_HO_SO / 'Bích Động'
     assert not config.loi_ma_phien(config.phien_ocr_cua('Bích Động'))
-    for sai in ('', '  ', 'a:b', 'a/b', '..', 'Tổ 1.', '!!!', 'CON', 'nul.txt'):
+    for sai in ('', '  ', 'a:b', 'a/b', '..', 'Tổ 1.', '!!!', 'CON', 'nul.txt', '-x', ' --source'):   # '-…': cờ khác của Bước 4
         assert config.loi_don_vi(sai), sai
         with pytest.raises(ValueError):
             config.phien_ocr_cua(sai)
