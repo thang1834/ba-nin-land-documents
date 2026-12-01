@@ -551,9 +551,9 @@ def test_sao_luu_noi_tiep_kho_tep_bo_ban_cu(nhi_phan, tmp_path):
         ghi(goc / 'etc' / 'banin' / 'trung_tam.env', 'TRUNG_TAM_DB_URL=x\n')
         ghi(goc / 'var' / 'lib' / 'banin' / 'ban_app' / 'win' / 'BanNin.zip', b'zip')
         ghi(goc / 'etc' / 'caddy' / 'Caddyfile', CADDY)
-    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['sao-luu', '--giu', '2'],
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['sao-luu'],
                      {'pg_dump': [{'ra_byte': 6 * 1024 * 1024 + 123}]})
-    assert py['ma'] == 0 and any('"bo_vao_thung_rac"' in x for x in py['ra']), py['stderr']
+    assert py['ma'] == 0 and any('"kho_tep"' in x for x in py['ra']), py['stderr']
     assert any('resumable' in x for x in py['http'])
     # tải kho tệp song song: mỗi luồng một phiên HTTP, tự lấy token — số luồng thật sự nhận việc (4 tệp, 6 luồng) tùy lịch chạy
     # của máy ở cả hai bản, nên số dòng /token lệch ngẫu nhiên; so tập dòng /token, các yêu cầu khác so đủ
@@ -572,17 +572,17 @@ def test_sao_luu_noi_tiep_kho_tep_bo_ban_cu(nhi_phan, tmp_path):
 
 def test_sao_luu_drive_trong_tao_thu_muc(nhi_phan, tmp_path):
     def dung(goc, dr, port):
-        env_vh(goc, port, SAO_LUU_GIU='3')
+        env_vh(goc, port)
         token(goc)
     py, rs = hai_ban(nhi_phan, tmp_path, dung, ['sao-luu'], {'pg_dump': [{'ra_byte': 2000}]})
     assert py['ma'] == 0, py['stderr']
     so(py, rs)
 
 
-@pytest.mark.parametrize('kieu', ['pg_dump', 'token', 'giu', 'invalid_grant'])
+@pytest.mark.parametrize('kieu', ['pg_dump', 'token', 'invalid_grant'])
 def test_sao_luu_hong_ghi_trang_thai_va_bao(nhi_phan, tmp_path, kieu):
     def dung(goc, dr, port):
-        env_vh(goc, port, SAO_LUU_GIU='x' if kieu == 'giu' else '30')
+        env_vh(goc, port)
         if kieu != 'token':
             token(goc)
         ghi(goc / 'var' / 'lib' / 'banin-van-hanh' / 'sao_luu.json', json.dumps({'luc': '2026-11-20T01:02:03+00:00', 'xong': True}))
@@ -1147,11 +1147,11 @@ def test_thu_khoi_phuc_csdl_tam_con_sot_va_khoi_phuc_hong(nhi_phan, tmp_path):
     so(py, rs)
 
 
-def test_sao_luu_bo_ban_cu_vao_thung_rac_ban_trung_ten(nhi_phan, tmp_path):
-    """Đủ nhiều bản để thật sự bỏ (> GIU_GIO = 48 bản mỗi loại): PATCH trashed đúng các bản như bản Python; hai bản trùng tên (chạy
-    hai lần trong một phút) — bản đứng trước theo thứ tự Drive là bản cuối ngày được giữ, bản sau vào thùng rác."""
+def test_sao_luu_giu_moi_ban_tren_drive(nhi_phan, tmp_path):
+    """BM-13 (29/11/2026, "trên drive thì giữ alll"): nhiều bản cũ (trước đây > GIU_GIO = 48 bản mỗi loại thì bỏ bớt), kể cả hai bản trùng
+    tên, dòng SAO_LUU_GIU còn sót trong van_hanh.env: không bản nào vào thùng rác Drive, ở cả hai bản."""
     def dung(goc, dr, port):
-        env_vh(goc, port)
+        env_vh(goc, port, SAO_LUU_GIU='5')
         token(goc)
         _, csdl, kho = drive_he_thong(dr)
         for d in range(1, 5):
@@ -1161,17 +1161,16 @@ def test_sao_luu_bo_ban_cu_vao_thung_rac_ban_trung_ten(nhi_phan, tmp_path):
                 dr.them('banin-2026-10-01_1905.dump', csdl, b'dump trung ten', thuoc_tinh={'loai': 'csdl'})
         for d in range(1, 4):
             dr.them(f'he_thong-2026-10-{d:02d}_0205.tar.gz', csdl, f'goi {d}'.encode(), thuoc_tinh={'loai': 'he_thong'})
-    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['sao-luu', '--giu', '5'], {'pg_dump': [{'ra_byte': 2000}]})
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['sao-luu'], {'pg_dump': [{'ra_byte': 2000}]})
     assert py['ma'] == 0, py['stderr']
-    bo = json.loads(py['cay']['var/lib/banin-van-hanh/sao_luu.json'].replace('<G>', '0'))['bo_vao_thung_rac']  # _chuan: "giay": <G>
-    assert len(bo) > 20 and bo.count('banin-2026-10-01_1905.dump') == 1, bo
+    assert 'bo_vao_thung_rac' not in py['cay']['var/lib/banin-van-hanh/sao_luu.json']
     rac = [json.loads(x) for x in py['drive']]
-    assert ['banin-2026-10-01_1905.dump', ['id:csdl'], True, hashlib.sha256(b'dump trung ten').hexdigest()[:12]] in rac
+    assert len(rac) > 80 and not any(x[2] for x in rac), rac
     so(py, rs)
 
 
-@pytest.mark.parametrize('args', [['khoi-phuc'], ['sao-luu', '--gi', '3'], ['rust', 'bat', 'khong-co'], ['-h'], ['rust'],
-                                  ['ban-sao', 'liet-ke'], ['ban-sao', 'tai'], ['khoi-phuc', '--csdl', 'moi', '--nguon', '/x'],
+@pytest.mark.parametrize('args', [['khoi-phuc'], ['sao-luu', '--gi', '3'], ['sao-luu', '--giu', '3'], ['rust', 'bat', 'khong-co'], ['-h'],
+                                  ['rust'], ['ban-sao', 'liet-ke'], ['ban-sao', 'tai'], ['khoi-phuc', '--csdl', 'moi', '--nguon', '/x'],
                                   ['khoa', 'tao'], ['khoa', 'van-tay'], ['khoa', 'giai-ma', 'a.enc', 'b']])
 def test_dong_lenh_la_thi_nhuong_python(nhi_phan, tmp_path, args):
     """Dạng argparse tự xử (lỗi, trợ giúp, viết tắt): bản Rust thoát 75, vỏ chạy bản Python. Bản sao máy quản trị (`ban-sao`,

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 # crates/py là cdylib nạp vào Python, crates/ocr nạp onnxruntime động (cần glibc): không dựng được cho musl tĩnh, nên `cargo build`
 # trần bỏ qua (dựng bằng -p banin_loi_py, -p ocr); crates/tho là máy thợ Windows (HTTPS qua schannel) — dựng bằng -p tho
-default-members = ["crates/anh", "crates/ban_do", "crates/banin", "crates/bao_cao_5", "crates/bao_cao_ngay", "crates/buoc_1", "crates/buoc_2", "crates/buoc_5", "crates/cau_hinh", "crates/docx", "crates/don", "crates/google", "crates/kho_drive", "crates/llm_ocr", "crates/loi", "crates/may_chu", "crates/microstation", "crates/phu_phan_loai", "crates/so_sach", "crates/van_hanh", "crates/xlsx"]
+default-members = ["crates/anh", "crates/ban_do", "crates/banin", "crates/bao_cao_5", "crates/bao_cao_ngay", "crates/buoc_1", "crates/buoc_2", "crates/buoc_5", "crates/cau_hinh", "crates/csdl", "crates/docx", "crates/don", "crates/google", "crates/kho_drive", "crates/llm_ocr", "crates/loi", "crates/may_chu", "crates/microstation", "crates/phu_phan_loai", "crates/so_sach", "crates/van_hanh", "crates/xlsx"]
 
 [workspace.package]
 version = "0.1.0"

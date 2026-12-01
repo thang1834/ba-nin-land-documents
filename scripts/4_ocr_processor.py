@@ -618,7 +618,7 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
                                          max_side=config.LLM_MAX_SIDE_GCN or None)
             else:
                 pages = extract.read_pdf(pdf, tam, lang=config.TESSERACT_LANG_GT, engine=engine, doc_lai_viet_tay=False,
-                                         max_side=config.LLM_MAX_SIDE_GT or None, qr_the=config.LLM_QR_THE)
+                                         max_side=config.LLM_MAX_SIDE_GT or None, qr_the=config.LLM_QR_THE, doc_nho=True)
             for pr in pages:
                 stats['trang_ok' if pr.status == 'ok' else 'trang_thieu_engine' if pr.status == 'thieu_engine' else 'trang_loi'] += 1
                 if pr.status == 'ok' and pr.engine not in ('text-layer', 'qr'):        # 'qr': thẻ đọc từ mã QR, không gửi model
