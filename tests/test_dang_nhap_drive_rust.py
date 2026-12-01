@@ -265,3 +265,27 @@ def test_rust_client_khong_https_thi_nhuong(tmp_path, gg):
         client.write_text(json.dumps({'installed': {'client_id': 'i', 'client_secret': 's', 'auth_uri': 'https://accounts.google.com/o',
                                                     'token_uri': token_uri}}), encoding='utf-8')
         assert subprocess.run(goi, env={**e, 'BANIN_GOOGLE_GOC_THU': gg.url}, capture_output=True, timeout=30).returncode == 75, token_uri
+
+
+def test_rust_chay_tu_pwsh7_van_so_gmail_kho(tmp_path, gg):
+    """Kiểm chéo #959: giải DPAPI token kho bằng powershell 5.1 mang PSModulePath của pwsh 7 từng hỏng → lặng lẽ bỏ bước so Gmail kho.
+    Bản Rust bỏ biến đó: vẫn so (làm mới + Drive about bằng token kho) trước khi gửi."""
+    try:
+        r = subprocess.run(['pwsh', '-NoProfile', '-NonInteractive', '-Command',
+                            '[Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PSModulePath'], capture_output=True, encoding='utf-8',
+                           timeout=60)
+        p = r.stdout.strip() if r.returncode == 0 else ''
+    except (OSError, subprocess.TimeoutExpired):
+        p = ''
+    if not p:
+        pytest.skip('máy không có pwsh 7')
+    os.environ['PSModulePath'], cu = p, os.environ.get('PSModulePath')
+    try:
+        ma, ra, loi, _ = chay('rust', tmp_path, gg, goc_gia=_goc_co_kho(tmp_path))
+    finally:
+        if cu is None:
+            os.environ.pop('PSModulePath', None)
+        else:
+            os.environ['PSModulePath'] = cu
+    assert ma == 0, loi
+    assert [v['auth'] for v in gg.vet if v['duong'].startswith('/drive')] == ['Bearer at-kho', 'Bearer at-moi']
