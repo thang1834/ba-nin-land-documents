@@ -779,3 +779,14 @@ pub const DON_LOAI_ANH: &[&str] = &[
 pub const DON_THU_MUC_WEB: &str = "don_web";
 pub const DON_THU_MUC: &str = "_don";
 pub const DON_GIU_GIO: u64 = 24;
+pub const DON_TEP: &[(&str, &str)] = &[
+    ("truoc", "truoc.jpg"),
+    ("sau", "sau.jpg"),
+    ("chu_ky", "chu_ky.png"),
+];
+pub const DON_ANH_DA_LUU: &[(&str, &str)] = &[
+    ("chu_ky", "tep_chu_ky_id"),
+    ("truoc", "tep_truoc_id"),
+    ("sau", "tep_sau_id"),
+];
+pub const DON_CAU_DA_CHUYEN: &str = "Đơn đã chuyển vào OCR: Lưu thay đổi gỡ kết quả OCR cũ của đơn khỏi phiên (dòng rà soát Loại bỏ) và đưa đơn về Đã lưu — bấm Chuyển vào OCR để OCR lại.";

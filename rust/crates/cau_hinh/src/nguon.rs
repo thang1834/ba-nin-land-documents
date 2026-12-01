@@ -456,10 +456,22 @@ pub fn tinh_trang_don_vi(don_vi: &str, dd: &CuaDiaBan) -> Kq<DonVi> {
     let ma_phien = phien::phien_ocr_cua(&don_vi)?;
     let thu_muc = dd.input_ho_so.join(&don_vi);
     let files = cac_file(&thu_muc, false);
-    let mut n = phan_tich_nguon(&files);
+    let (n, anh) = nguon_don_vi(&files);
+    let da = if n.ho_so.rong() {
+        TuDien::default()
+    } else {
+        ho_so_da_ocr(Some(&n.ho_so.khoa()), &dd.dot)?
+    };
+    let tong_ket = crate::duong_dan::thu_muc_dot(&ma_phien, &dd.dot)?.tong_ket;
+    don_vi_tu_nguon(don_vi, ma_phien, thu_muc, n, anh, &da, || Ok(chua_xong_cua(&tong_ket)))
+}
+
+/// Phần đầu của `tinh_trang_don_vi_tu_tep` (không đọc đĩa): nguồn đã tách của các file (đường dẫn tương đối) + ảnh Bước 4 sẽ ghép thành
+/// PDF tính vào hồ sơ ngay → (nguồn, mã → số ảnh chờ ghép). Dùng chung cho thư mục trên máy và bảng hồ sơ quét của máy chủ (may_chu).
+pub fn nguon_don_vi(files: &[String]) -> (Nguon, TuDien<usize>) {
+    let mut n = phan_tich_nguon(files);
     let mut anh = TuDien::default();
-    for g in ke_hoach_ghep_anh(&files).0 {
-        // ảnh Bước 4 sẽ ghép thành PDF: tính vào hồ sơ ngay
+    for g in ke_hoach_ghep_anh(files).0 {
         let ten = format!("{}/{} - {}.pdf", g.thu_muc, ten_thu_muc_ho_so(&g.ma), g.loai);
         let pdf = ten.trim_start_matches('/').to_string();
         if n.ho_so.lay(&g.ma).is_none_or(|ds| !ds.contains(&pdf)) {
@@ -470,22 +482,46 @@ pub fn tinh_trang_don_vi(don_vi: &str, dd: &CuaDiaBan) -> Kq<DonVi> {
             None => anh.dat(&g.ma, g.anh.len()),
         }
     }
-    let da = if n.ho_so.rong() {
-        TuDien::default()
+    (n, anh)
+}
+
+/// Phần sau của `tinh_trang_don_vi_tu_tep` khi đã có hồ sơ đã OCR `da` (khóa mã → các bản, như `ho_so_da_ocr`): `chua_xong_cua()` (khóa
+/// mã → số trang chưa OCR được, từ tong_ket của phiên) chỉ gọi khi phiên có hồ sơ đã OCR của nguồn.
+pub fn don_vi_tu_nguon<E>(
+    don_vi: String,
+    phien: String,
+    thu_muc: PathBuf,
+    n: Nguon,
+    anh: TuDien<usize>,
+    da: &TuDien<Vec<BanOcr>>,
+    chua_xong_cua: impl FnOnce() -> Result<HashMap<String, J>, E>,
+) -> Result<DonVi, E> {
+    let da_ocr = phien_cua(n.ho_so.khoa().into_iter(), da);
+    let o_day = |ps: &Vec<String>| ps.contains(&phien);
+    let chua_xong: Vec<(String, J)> = if da_ocr.cac().iter().any(|(_, ps)| o_day(ps)) {
+        let cx = chua_xong_cua()?;
+        da_ocr
+            .cac()
+            .iter()
+            .filter(|(_, ps)| o_day(ps))
+            .filter_map(|(ma, _)| cx.get(&khoa_ma_ho_so(ma)).map(|x| (ma.clone(), x.clone())))
+            .collect()
     } else {
-        ho_so_da_ocr(Some(&n.ho_so.khoa()), &dd.dot)?
+        Vec::new()
     };
-    let da_ocr = phien_cua(n.ho_so.khoa().into_iter(), &da);
-    let chua_xong = ho_so_chua_xong(&da_ocr, &ma_phien, &crate::duong_dan::thu_muc_dot(&ma_phien, &dd.dot)?.tong_ket);
+    let la_chua_xong: HashSet<&str> = chua_xong.iter().map(|(m, _)| m.as_str()).collect();
     let mut thay = TuDien::default();
     for (ma, _) in da_ocr.cac() {
-        let ban: Vec<String> = da
+        let ban: HashSet<String> = da
             .lay(&khoa_ma_ho_so(ma))
             .into_iter()
             .flatten()
             .flat_map(|x| &x.pdf)
             .map(|(t, _)| py::casefold(t))
             .collect();
+        if ban.is_empty() || la_chua_xong.contains(ma.as_str()) {
+            continue;
+        }
         let moi: Vec<String> = n
             .ho_so
             .lay(ma)
@@ -494,14 +530,14 @@ pub fn tinh_trang_don_vi(don_vi: &str, dd: &CuaDiaBan) -> Kq<DonVi> {
             .filter(|r| !ban.contains(&py::casefold(&ten_dich(r))))
             .cloned()
             .collect();
-        if !ban.is_empty() && !moi.is_empty() && !chua_xong.iter().any(|(m, _)| m == ma) {
+        if !moi.is_empty() {
             thay.dat(ma, moi);
         }
     }
     Ok(DonVi {
         chua_ocr: n.ho_so.khoa().into_iter().filter(|m| da_ocr.lay(m).is_none()).collect(),
         don_vi,
-        phien: ma_phien,
+        phien,
         thu_muc,
         nguon: n,
         da_ocr,
@@ -531,18 +567,40 @@ pub fn tinh_trang_ddk(don_vi: &str, dd: &CuaDiaBan, ma_xa: &str) -> Kq<Ddk> {
     let don_vi = phien::can_don_vi(don_vi)?;
     let thu_muc = dd.input_bieu_mau_da_ky.join(&don_vi);
     let muc = tep::con_xep(&thu_muc).unwrap_or_default();
+    let con: Vec<String> = muc.iter().filter(|p| p.is_dir()).map(|p| tep::ten(p)).collect();
+    let cac = muc.iter().flat_map(|p| if p.is_file() { vec![p.clone()] } else { tep::cay(p) });
+    let files: Vec<String> = cac.filter(|f| f.is_file()).map(|f| tep::tuong_doi(&f, &thu_muc)).collect();
+    let phien = phien::phien_ddk_cua(&don_vi)?;
+    let (mut ra, co_ma) = ddk_tu_tep(don_vi, phien, thu_muc, ma_xa, &files, &con);
+    if !co_ma.is_empty() {
+        let da = ho_so_da_ocr(Some(&co_ma), &dd.dot)?;
+        ddk_da_ocr(&mut ra, co_ma, &da);
+    }
+    Ok(ra)
+}
+
+/// Phần đầu của `tinh_trang_ddk_tu_tep` (không đọc đĩa): files = đường dẫn tương đối của mọi file trong thư mục đơn của đơn vị (thứ tự
+/// hiện), thu_muc_con = tên mọi thư mục con (cả thư mục trống) → (tình trạng chưa có phần đã OCR, [thư mục mang mã đơn / mã tạm]).
+/// Phần đã OCR: [`ddk_da_ocr`].
+pub fn ddk_tu_tep(
+    don_vi: String,
+    phien: String,
+    thu_muc: PathBuf,
+    ma_xa: &str,
+    files: &[String],
+    thu_muc_con: &[String],
+) -> (Ddk, Vec<String>) {
     let mut ra = Ddk {
-        phien: phien::phien_ddk_cua(&don_vi)?,
+        phien,
         ma_xa: ma_xa.to_string(),
         ..Ddk::default()
     };
     let mut dem: TuDien<usize> = TuDien::default();
-    for p in muc.iter().filter(|p| p.is_dir() && !tep::ten(p).starts_with(['_', '.'])) {
-        dem.dat(&tep::ten(p), 0);
+    for t in thu_muc_con.iter().filter(|t| !t.starts_with(['_', '.'])) {
+        dem.dat(t, 0);
     }
-    let cac = muc.iter().flat_map(|p| if p.is_file() { vec![p.clone()] } else { tep::cay(p) });
-    for f in cac.filter(|f| f.is_file()) {
-        let rel = tep::tuong_doi(&f, &thu_muc);
+    for rel in files {
+        let rel = rel.replace('\\', "/");
         let phan: Vec<&str> = rel.split('/').collect();
         let (dau, ten) = (phan[0], phan[phan.len() - 1]);
         if phan.len() == 1 {
@@ -576,14 +634,16 @@ pub fn tinh_trang_ddk(don_vi: &str, dd: &CuaDiaBan, ma_xa: &str) -> Kq<Ddk> {
         .into_iter()
         .filter(|t| la_ma_ddk(t) || t.starts_with(MA_TAM_TIEN_TO))
         .collect();
-    if !co_ma.is_empty() {
-        let da = ho_so_da_ocr(Some(&co_ma), &dd.dot)?;
-        ra.da_ocr = phien_cua(co_ma.into_iter(), &da);
-    }
-    ra.chua_ocr = ra.ho_so.khoa().into_iter().filter(|t| ra.da_ocr.lay(t).is_none()).collect();
+    ra.chua_ocr = ra.ho_so.khoa();
     ra.don_vi = don_vi;
     ra.thu_muc = thu_muc;
-    Ok(ra)
+    (ra, co_ma)
+}
+
+/// Phần sau của `tinh_trang_ddk_tu_tep`: hồ sơ đã OCR `da` (như `ho_so_da_ocr(chi_ma=co_ma)`) → da_ocr, chua_ocr.
+pub fn ddk_da_ocr(ra: &mut Ddk, co_ma: Vec<String>, da: &TuDien<Vec<BanOcr>>) {
+    ra.da_ocr = phien_cua(co_ma.into_iter(), da);
+    ra.chua_ocr = ra.ho_so.khoa().into_iter().filter(|t| ra.da_ocr.lay(t).is_none()).collect();
 }
 
 /// Hồ sơ của nguồn đã OCR ở phiên nào (Bước 0 `check_don_vi`).
