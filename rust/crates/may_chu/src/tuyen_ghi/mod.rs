@@ -51,6 +51,7 @@ mod ra_soat;
 mod so_theo_doi;
 mod than;
 mod tho;
+mod tho_cay;
 mod tien_do_moc;
 mod tiep_nhan;
 mod tiep_nhan_anh;
@@ -260,6 +261,9 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/nhat-ky", tho::nhat_ky, true, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
     tuyen_ghi!(POST, "/api/v1/quan-tri/may-tho", tho::cap_khoa),
+    // người dùng đưa tệp đã tải lên địa bàn vào hồ sơ quét chờ OCR / cây tệp của bộ bản đồ (tuyen_ghi/tho_cay.rs)
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ho-so-quet", tho_cay::ho_so_quet, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ban-do/dgn", tho_cay::dgn),
     // Sổ bàn giao, xếp việc xuất báo cáo Bước 5 (tuyen_ghi/ban_giao.rs, bao_cao.rs); tải báo cáo / thông báo ở tep/bao_cao.rs
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::danh_dau_dia_ban),
     tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::bo_danh_dau_dia_ban, false),
