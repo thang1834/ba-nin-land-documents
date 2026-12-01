@@ -118,12 +118,12 @@ python -X utf8 -m pytest tests/ -q
 cd ui/web && npm ci && npm run check
 ```
 
-3907 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
+3919 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
 
 - Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU`; không có thì tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7).
 - Lớp `ui/core/` test thuần Python; thêm / bỏ test thì sửa số ở trên cùng lần.
 - `tests/test_tai_lieu_khop_ma.py` kiểm tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ).
-- `npm run check` = dựng + `vue-tsc` + Vitest (không đếm vào số trên).
+- `npm run check` = dựng + `vue-tsc` + ESLint + Vitest (không đếm vào số trên).
 - CI chạy trên máy chạy riêng, tạm **theo đợt**: chạy tay trên `main` sau mỗi đợt gộp (`kiem.yml`, `rust.yml`).
 - `ui/web/dist` do workflow `dung-dist.yml` tự dựng và commit sau khi gộp ([docs/bao-tri.md](docs/bao-tri.md) mục 3b).
 
