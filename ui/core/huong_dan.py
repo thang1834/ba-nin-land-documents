@@ -351,6 +351,7 @@ BAN_WEB = '''Từ 16/11/2026 các trang làm việc chạy trên **máy chủ tr
 | "Máy chủ chưa bật đăng nhập bản web — báo quản trị viên." | Việc của quản trị viên (cấu hình máy chủ); trong lúc chờ dùng app Bá Nin |
 | "Thử quá nhiều lần — đợi … giây rồi thử lại." | Một mạng (một địa chỉ Internet) đăng nhập quá 10 lần trong một phút; đợi đủ số giây rồi đăng nhập lại |
 | "Không kết nối được máy chủ — kiểm mạng rồi thử lại." | Kiểm tra mạng; phần đã lưu không mất |
+| "Chưa đăng xuất được — máy chủ chưa xác nhận. Kiểm mạng rồi bấm Đăng xuất lại." | Bấm **Đăng xuất** lúc mất mạng / máy chủ bận: máy vẫn đăng nhập (từ 01/12/2026 phiên nằm trong cookie chỉ máy chủ xóa được — bỏ đăng nhập trên trang lúc đó là để lại phiên cho người ngồi sau). Có mạng lại thì bấm Đăng xuất lần nữa; máy dùng chung mà không có mạng thì đóng hẳn trình duyệt và báo quản trị viên thu hồi thiết bị |
 | "Yêu cầu không gửi từ trang Bá Nin — tải lại trang rồi thử lại." | Trình duyệt không cho biết thao tác đến từ trang của máy chủ (trình duyệt quá cũ, tiện ích trình duyệt chặn) hoặc thao tác do trang khác gửi tới: bấm F5 rồi làm lại; còn báo thì dùng Chrome / Edge / Safari bản mới, tắt tiện ích chặn quảng cáo / quyền riêng tư cho trang Bá Nin |
 | "Máy chủ đang bận hoặc đang cập nhật — đợi một lát rồi thử lại." | Máy chủ đang cập nhật bản mới hoặc đang bận: đợi vài giây rồi bấm lại; phần đã lưu không mất |
 | "Có lỗi ngoài dự kiến — tải lại trang (F5) rồi làm lại." | Bấm **Chép lỗi** trên thông báo rồi gửi quản trị viên; bấm F5 và làm lại thao tác vừa rồi |

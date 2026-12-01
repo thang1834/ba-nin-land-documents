@@ -248,6 +248,23 @@ async function goiCoLuu<T>(duong: string, tham: Tham, docLuu = true, tc: TuyChon
   return JSON.parse(than) as T
 }
 
+export const CAU_CHUA_DANG_XUAT = 'Chưa đăng xuất được — máy chủ chưa xác nhận. Kiểm mạng rồi bấm Đăng xuất lại.'
+
+/** Đăng xuất bản web trong trình duyệt: máy chủ kết thúc phiên và xóa cookie HttpOnly (trang không tự xóa được cookie đó). Chỉ bỏ dấu
+ *  đăng nhập khi máy chủ xác nhận, hoặc báo phiên đã hết (401 — máy chủ cũng đã xóa cookie). Lỗi khác (mất mạng, 5xx) → ném LoiApi
+ *  CAU_CHUA_DANG_XUAT, vẫn đăng nhập: bỏ dấu lúc đó là để lại cookie + phiên còn sống tới 30 ngày cho người ngồi sau trên máy dùng chung. */
+export async function dangXuatWeb(): Promise<void> {
+  try {
+    await trungTam.post('/api/v1/dang-xuat')
+  } catch (e) {
+    if (!(e instanceof LoiApi && e.status === 401)) {
+      throw new LoiApi(e instanceof LoiApi ? e.status : 0, 'chua_dang_xuat', CAU_CHUA_DANG_XUAT)
+    }
+  }
+  nho = null
+  datPhienWeb(null)
+}
+
 export const trungTam = {
   get: <T>(duong: string, tham?: Tham, tc?: TuyChonDoc) => goi<T>('GET', duong, { ...tc, tham }),
   /** GET đọc từ máy chủ, không bao giờ trả bản lưu khi mất mạng (vẫn lưu lời đáp nếu là đường được lưu) — tải sẵn bản đồ. */

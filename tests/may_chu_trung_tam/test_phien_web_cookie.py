@@ -145,6 +145,10 @@ def test_phien_header_cu_doi_sang_cookie(phien, may_khach, vao):
     assert p.bam_cu == xac_thuc.bam(cu)
     assert may_khach.get('/api/v1/toi', headers=_ck(c[''])).status_code == 200
     assert may_khach.get('/api/v1/toi', headers=h).status_code == 200            # chuỗi cũ còn 10 phút
+    r = may_khach.post('/api/v1/phien-web/cookie', headers=h)                    # thẻ thứ hai gửi cùng chuỗi cũ: đã đổi rồi, không đổi nữa
+    assert (r.status_code, r.json()['ma'], _set_cookie(r)) == (409, 'da_chuyen_cookie', None)
+    assert _pdn(phien, c['']).bam_cu == xac_thuc.bam(cu)
+    assert may_khach.get('/api/v1/toi', headers=_ck(c[''])).status_code == 200
     phien.execute(text("UPDATE phien_dang_nhap SET xoay_luc = now() - interval '11 minutes' WHERE id = :i"), {'i': p.id})
     phien.commit()
     assert may_khach.get('/api/v1/toi', headers=h).status_code == 401            # rồi hết: bản chép trong localStorage vô dụng
@@ -168,3 +172,18 @@ def test_than_lon_bang_cookie_tinh_la_da_dang_nhap():
     assert bao_mat.cung_nguon(Headers({'origin': 'https://Banin.id.vn', 'host': 'banin.id.vn'}))
     assert not bao_mat.cung_nguon(Headers({'origin': 'https://banin.id.vn'}))
     assert not bao_mat.cung_nguon(Headers({'sec-fetch-site': 'same-site', 'origin': 'https://banin.id.vn', 'host': 'banin.id.vn'}))
+
+
+def test_csrf_moi_phuong_thuc_ghi_va_multipart(may_khach, vao):
+    """PUT / DELETE / PATCH và thân multipart (tai_len.nhan đọc form SAU xác thực) đi bằng cookie từ trang lạ: 403 khac_nguon trước mọi
+    việc khác; từ chính trang thì qua lớp này (tuyến tự xét tiếp — 404 / 422 / 403 quyền, không phải khac_nguon)."""
+    chuoi = _set_cookie(_dang_nhap(may_khach, vao))['']
+    ca = [('PUT', '/api/v1/tiep-nhan/999999/ma', {'json': {'ma': 'AB 000001'}}), ('DELETE', '/api/v1/tiep-nhan/999999', {}),
+          ('PATCH', '/api/v1/quan-tri/nguoi-dung/999999', {'json': {'phien_ban': 1}}),
+          ('POST', '/api/v1/tiep-nhan/999999/trang', {'files': {'anh': ('a.jpg', b'\xff\xd8\xff', 'image/jpeg')}, 'data': {'loai': 'gcn'}})]
+    for pt, d, than in ca:
+        for dau in ({'Sec-Fetch-Site': 'cross-site'}, {'Origin': 'https://ke-xau.vn'}, {}):
+            r = may_khach.request(pt, d, headers=_ck(chuoi, **dau), **than)
+            assert (r.status_code, r.json()['ma']) == (403, 'khac_nguon'), (pt, d, dau)
+        r = may_khach.request(pt, d, headers=_ck(chuoi, **CUNG), **than)
+        assert r.json().get('ma') != 'khac_nguon', (pt, d, r.text)
