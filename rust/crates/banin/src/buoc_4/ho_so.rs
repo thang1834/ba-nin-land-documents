@@ -38,7 +38,7 @@ pub struct Docs {
 /// Thống kê trang của một hồ sơ (`stats` của process_ho_so).
 #[derive(Clone, Debug, Default)]
 pub struct Dem {
-    pub so: [i64; 8],
+    pub so: [i64; 9],
     pub giay: f64,
     /// {nguyên nhân: số trang lỗi} theo thứ tự gặp (Counter)
     pub nguyen_nhan: Vec<(String, i64)>,
@@ -53,6 +53,8 @@ pub const LLM: usize = 4;
 pub const TESS: usize = 5;
 pub const HET_HAN_MUC: usize = 6;
 pub const CHUA_OCR: usize = 7;
+/// trang 'chan': loại ảnh không có trong `llm_ocr::LLM_DUOC_GUI` — không gửi model, không tính là chưa OCR
+pub const CHAN: usize = 8;
 
 /// Giá trị như `loi::gia::V` mà chuyển được giữa các luồng (V có `Rc` của đối tượng dùng chung): phần dùng chung chép thành bản riêng.
 #[derive(Clone, Debug)]
@@ -112,11 +114,13 @@ pub struct KetQua {
 }
 
 /// Đếm một trang như vòng `for pr in pages` của process_ho_so / `dem_trang_json`.
-pub fn dem_trang(d: &mut [i64; 8], status: &str, engine: &str, error: &str) {
+pub fn dem_trang(d: &mut [i64; 9], status: &str, engine: &str, error: &str) {
     let i = if status == "ok" {
         OK
     } else if status == "thieu_engine" {
         THIEU
+    } else if status == "chan" {
+        CHAN
     } else {
         LOI
     };
@@ -193,7 +197,18 @@ pub fn json_tu_v(v: &V) -> J {
 }
 
 /// `_loi_note(documents, rows, issues, theo_don_vi)`
-fn loi_note(bad: &[(String, i64, String)], rows: &mut [V], issues: &mut Vec<String>, theo_don_vi: bool) {
+fn loi_note(bad: &[(String, i64, String)], chan: &[String], rows: &mut [V], issues: &mut Vec<String>, theo_don_vi: bool) {
+    // loại ảnh không được gửi model (LLM_DUOC_GUI): không phải "Chưa OCR xong", OCR mới không gửi lại
+    if !chan.is_empty() {
+        let msg = format!(
+            "KHÔNG GỬI MODEL (loại ảnh không có trong config.LLM_DUOC_GUI): {} — đọc ảnh và nhập tay",
+            chan.join(", ")
+        );
+        issues.push(msg.clone());
+        for r in rows.iter_mut() {
+            them_van_de(r, &msg);
+        }
+    }
     if bad.is_empty() {
         return;
     }
@@ -225,22 +240,29 @@ fn loi_note(bad: &[(String, i64, String)], rows: &mut [V], issues: &mut Vec<Stri
     msg += &cach;
     issues.push(msg.clone());
     for r in rows.iter_mut() {
-        if let V::Chung(x) = r {
-            *r = (**x).clone();
+        them_van_de(r, &msg);
+        if let V::Tu(t) = r {
+            t.dat("_phan_loai", "Chưa OCR xong");
         }
-        let V::Tu(t) = r else { continue };
-        match t.0.iter_mut().find(|(k, _)| k == "_issues") {
-            Some((_, v)) => {
-                if let V::Chung(x) = v {
-                    *v = (**x).clone();
-                }
-                if let V::Ds(d) = v {
-                    d.push(V::Chu(msg.clone()));
-                }
+    }
+}
+
+/// `r['_issues'].append(msg)` của một dòng
+fn them_van_de(r: &mut V, msg: &str) {
+    if let V::Chung(x) = r {
+        *r = (**x).clone();
+    }
+    let V::Tu(t) = r else { return };
+    match t.0.iter_mut().find(|(k, _)| k == "_issues") {
+        Some((_, v)) => {
+            if let V::Chung(x) = v {
+                *v = (**x).clone();
             }
-            None => t.0.push((Cow::Borrowed("_issues"), V::Ds(vec![V::Chu(msg.clone())]))),
+            if let V::Ds(d) = v {
+                d.push(V::Chu(msg.to_string()));
+            }
         }
-        t.dat("_phan_loai", "Chưa OCR xong");
+        None => t.0.push((Cow::Borrowed("_issues"), V::Ds(vec![V::Chu(msg.to_string())]))),
     }
 }
 
@@ -306,6 +328,7 @@ pub fn process_ho_so(
     let mut tai_lieu: Vec<TaiLieu> = Vec::new();
     let mut loi_trang: Vec<String> = Vec::new();
     let mut bad: Vec<(String, i64, String)> = Vec::new();
+    let mut chan: Vec<String> = Vec::new();
     let mut so_trang_gt = 0usize;
     let mut so_trang = 0usize;
     {
@@ -334,7 +357,9 @@ pub fn process_ho_so(
                 if p.pr.status == "loi" {
                     loi_trang.push(p.pr.error.clone());
                 }
-                if p.pr.status != "ok" {
+                if p.pr.status == "chan" {
+                    chan.push(format!("{} trang {}", e.ten_file, p.pr.page));
+                } else if p.pr.status != "ok" {
                     bad.push((e.ten_file.clone(), p.pr.page, p.pr.error.clone()));
                 }
                 let ten_anh = Path::new(&p.pr.image)
@@ -404,7 +429,7 @@ pub fn process_ho_so(
     }
     let mut rows = hs.rows;
     let mut issues = hs.issues;
-    loi_note(&bad, &mut rows, &mut issues, theo_don_vi);
+    loi_note(&bad, &chan, &mut rows, &mut issues, theo_don_vi);
     dem.giay = (t_start.elapsed().as_secs_f64() * 10.0).round() / 10.0;
     // thứ tự khóa như dict của process_ho_so: ma_ho_so, documents, people, certificate, rows, issues, [id_dau], gt_orphans, [llm]
     let mut j = JTu::default();
@@ -436,4 +461,28 @@ pub fn process_ho_so(
         n_issues: issues.len(),
         dem,
     })
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    /// Trang 'chan' (loại ảnh không được gửi model): đếm riêng, không vào trang lỗi / chưa OCR; ghi chú hồ sơ không phải "Chưa OCR xong".
+    #[test]
+    fn trang_chan_khong_phai_chua_ocr() {
+        let mut d = [0i64; 9];
+        dem_trang(
+            &mut d,
+            "chan",
+            "none",
+            "chặn gửi model: loại ảnh 'gcn' không có trong config.LLM_DUOC_GUI",
+        );
+        assert_eq!(d, [0, 0, 0, 0, 0, 0, 0, 0, 1]);
+        let mut issues = Vec::new();
+        loi_note(&[], &["HS - GCN.pdf trang 1".to_string()], &mut [], &mut issues, true);
+        assert_eq!(
+            issues,
+            ["KHÔNG GỬI MODEL (loại ảnh không có trong config.LLM_DUOC_GUI): HS - GCN.pdf trang 1 — đọc ảnh và nhập tay"]
+        );
+    }
 }

@@ -131,28 +131,156 @@ def test_llm_page_dua_loai_cua_trang_xuong_moi_luot(tmp_path, monkeypatch):
     assert pr is not None and pr.text_focus and goi == ['gcn', 'gcn', 'gcn']
 
 
+# ---------- Bước 4: file loại bị chặn ----------
+
+def test_read_pdf_loai_bi_chan_ghi_trang_chan(tmp_path, monkeypatch, gui, caplog, capsys):
+    """File loại không được gửi: không lượt nào tới model, một cảnh báo + một dòng log cho cả file, mọi trang status 'chan' (không 'loi')."""
+    from PIL import Image
+
+    from ocr import extract
+    pdf = tmp_path / 'HS - GCN.pdf'
+    Image.new('RGB', (60, 80), 'white').save(pdf, save_all=True, append_images=[Image.new('RGB', (60, 80), 'white')])
+    monkeypatch.setattr(config, 'LLM_DUOC_GUI', ('gt',))
+    caplog.set_level(logging.WARNING, logger='llm_ocr')
+    pages = extract.read_pdf(pdf, tmp_path, engine='llm', loai_anh='gcn')
+    ly_do = "chặn gửi model: loại ảnh 'gcn' không có trong config.LLM_DUOC_GUI"
+    assert gui == [] and [(p.status, p.engine, p.error) for p in pages] == [('chan', 'none', ly_do)] * 2
+    assert [r.getMessage() for r in caplog.records if r.name == 'llm_ocr'] == [ly_do]
+    assert capsys.readouterr().out.count('không gửi model') == 1
+
+
+def test_trang_chan_khong_tinh_la_chua_ocr():
+    """Trang 'chan': đếm trang_chan, không vào trang_loi / trang_chua_ocr / trang_chua_xong (OCR mới không gửi lại); ghi chú hồ sơ
+    "KHÔNG GỬI MODEL", không đặt "Chưa OCR xong". Câu ghi chú trùng bản Rust (banin buoc-4)."""
+    import importlib
+    b4 = importlib.import_module('4_ocr_processor')
+    ly = "chặn gửi model: loại ảnh 'gcn' không có trong config.LLM_DUOC_GUI"
+    hs = {'documents': [{'file': 'HS - GCN.pdf', 'loai': 'GCN', 'pages': [{'page': 1, 'status': 'chan', 'engine': 'none', 'error': ly}]}]}
+    st = b4.dem_trang_json([hs])
+    assert st['trang_chan'] == 1 and st['trang_loi'] == st['trang_chua_ocr'] == st['trang_ok'] == 0
+    assert b4.trang_chua_xong(hs) == 0
+    rows, issues = [{'_issues': [], '_phan_loai': 'Cần bổ sung'}], []
+    b4._loi_note(hs['documents'], rows, issues, True)
+    msg = 'KHÔNG GỬI MODEL (loại ảnh không có trong config.LLM_DUOC_GUI): HS - GCN.pdf trang 1 — đọc ảnh và nhập tay'
+    assert issues == [msg] and rows == [{'_issues': [msg], '_phan_loai': 'Cần bổ sung'}]
+    rs = (GOC / 'rust' / 'crates' / 'banin' / 'src' / 'buoc_4' / 'ho_so.rs').read_text(encoding='utf-8')
+    assert msg in rs                                                     # test Rust trang_chan_khong_phai_chua_ocr dùng đúng câu này
+    assert b4.TRANG_KEYS[-1] == 'trang_chan'
+
+
 # ---------- buộc liệt kê ----------
+# Dò theo bí danh nhập: `from ocr import llm_ocr as L`, `import ocr.llm_ocr [as L]`, `from . import llm_ocr`, getattr(L, '…');
+# nhập riêng hàm (`from ocr.llm_ocr import transcribe`) hay `import *` của llm_ocr bị cấm.
+
+CAM_PY = {'_gui_anh', 'CALLERS', '_call_openai', '_call_gemini'}        # phần gửi của llm_ocr (sau cổng)
+
+
+def _bi_danh(cay):
+    """Tên trong tệp trỏ tới mô-đun ocr.llm_ocr: 'llm_ocr' và mọi bí danh nhập."""
+    ten = {'llm_ocr'}
+    for n in ast.walk(cay):
+        if isinstance(n, (ast.Import, ast.ImportFrom)):
+            for a in n.names:
+                if a.name == 'llm_ocr' or (isinstance(n, ast.Import) and a.name.endswith('.llm_ocr')):
+                    ten.add(a.asname or a.name)
+    return ten
+
+
+def _la_mo_dun(x, ten):
+    """x trỏ tới mô-đun llm_ocr: tên / bí danh, hay đường dẫn thuộc tính kết thúc .llm_ocr (ocr.llm_ocr)."""
+    return (isinstance(x, ast.Name) and x.id in ten) or (isinstance(x, ast.Attribute) and x.attr == 'llm_ocr')
+
+
+def _cham(cay, thuoc_tinh):
+    """→ [(nút, có phải getattr)] chỗ chạm `<mô-đun llm_ocr>.<thuộc tính>` (cả getattr(L, 'tên'))."""
+    ten, ra = _bi_danh(cay), []
+    for n in ast.walk(cay):
+        if isinstance(n, ast.Attribute) and n.attr in thuoc_tinh and _la_mo_dun(n.value, ten):
+            ra.append((n, False))
+        elif (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ('getattr', 'setattr') and len(n.args) >= 2
+              and _la_mo_dun(n.args[0], ten) and isinstance(n.args[1], ast.Constant) and n.args[1].value in thuoc_tinh):
+            ra.append((n, True))
+    return ra
+
+
+def _nhap_rieng(cay, ten_ham):
+    """Dòng `from ocr.llm_ocr import <ten_ham | *>` (kể cả `from .llm_ocr import …`)."""
+    return [n.lineno for n in ast.walk(cay) if isinstance(n, ast.ImportFrom) and (n.module or '').split('.')[-1] == 'llm_ocr'
+            and {a.name for a in n.names} & (set(ten_ham) | {'*'})]
+
+
+def _transcribe_thieu_loai(cay):
+    """→ (chỗ chạm llm_ocr.transcribe mà không ghi loai_anh=, nút giá trị loai_anh đã ghi)."""
+    cha, sai, gia_tri = _cha(cay), [], []
+    for n, la_getattr in _cham(cay, {'transcribe'}):
+        p = cha.get(n)
+        goi = None
+        if not la_getattr and isinstance(p, ast.Call):
+            la_partial = (isinstance(p.func, ast.Name) and p.func.id == 'partial') or (isinstance(p.func, ast.Attribute)
+                                                                                    and p.func.attr == 'partial')
+            if p.func is n or (la_partial and p.args and p.args[0] is n):
+                goi = p
+        v = _co_loai(goi) if goi is not None else None
+        if v is None:
+            sai.append(f'{n.lineno} ({_ham_chua(n, cha)})')
+        else:
+            gia_tri.append(v)
+    sai += [f'{d} (nhập riêng transcribe)' for d in _nhap_rieng(cay, {'transcribe'})]
+    return sai, gia_tri
+
+
+def _tu_gui_model(cay):
+    """Dòng tự chạm phần gửi model (bỏ qua cổng): phần gửi của llm_ocr qua mọi bí danh / getattr / nhập riêng, cầu Rust llm_doc_trang,
+    chuỗi endpoint model."""
+    sai = [n.lineno for n, _ in _cham(cay, CAM_PY)] + _nhap_rieng(cay, CAM_PY)
+    for n in ast.walk(cay):
+        if isinstance(n, ast.Attribute) and n.attr == 'llm_doc_trang':
+            sai.append(n.lineno)
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and ('/chat/completions' in n.value or ':generateContent' in n.value):
+            sai.append(n.lineno)
+    return sorted(sai)
+
+
+@pytest.mark.parametrize('ma, thieu', [
+    ('from ocr import llm_ocr as L\nL.transcribe("a")', ['2 (<mô-đun>)']),
+    ('import ocr.llm_ocr\nocr.llm_ocr.transcribe("a")', ['2 (<mô-đun>)']),
+    ('import ocr.llm_ocr as L\nf = L.transcribe', ['2 (<mô-đun>)']),
+    ('from ocr import llm_ocr as L\ngetattr(L, "transcribe")("a", loai_anh="gcn")', ['2 (<mô-đun>)']),
+    ('from ocr.llm_ocr import transcribe as T\nT("a")', ['1 (nhập riêng transcribe)']),
+    ('from ocr.llm_ocr import *', ['1 (nhập riêng transcribe)']),
+    ('import functools\nfrom ocr import llm_ocr as L\nfunctools.partial(L.transcribe, loai_anh="gt")', []),
+    ('from ocr import llm_ocr as L\nL.transcribe("a", loai_anh="gt")', []),
+])
+def test_do_transcribe_qua_bi_danh(ma, thieu):
+    """Bộ dò của test dưới bắt được mọi cách chạm tới transcribe (bí danh, đường dẫn, getattr, nhập riêng)."""
+    assert _transcribe_thieu_loai(ast.parse(ma))[0] == thieu
+
+
+@pytest.mark.parametrize('ma, dong', [
+    ('from ocr import llm_ocr as L\nL._gui_anh("a")', [2]),
+    ('import ocr.llm_ocr\nocr.llm_ocr.CALLERS', [2]),
+    ('from ocr import llm_ocr as L\ngetattr(L, "_call_openai")', [2]),
+    ('from ocr.llm_ocr import _gui_anh', [1]),
+    ('from .llm_ocr import *', [1]),
+    ('x.llm_doc_trang(1)', [1]),
+    ('u = "http://h/v1/chat/completions"', [1]),
+    ('from ocr import llm_ocr as L\nL.ly_do_chan("gcn")', []),
+])
+def test_do_tu_gui_qua_bi_danh(ma, dong):
+    """Bộ dò của test_khong_mo_dun_nao_khac_tu_gui_model bắt được bí danh, getattr, nhập riêng, `import *`."""
+    assert _tu_gui_model(ast.parse(ma)) == dong
+
 
 def test_moi_cho_cham_transcribe_deu_ghi_loai():
-    """Mọi tham chiếu llm_ocr.transcribe trong mã nguồn: gọi thẳng có loai_anh=, hay partial(llm_ocr.transcribe, loai_anh=…). Loại ghi chữ
-    phải có trong config.LLM_LOAI_ANH; mỗi dòng của bảng có ít nhất một chỗ dùng (không để dòng thừa)."""
+    """Mọi chỗ chạm llm_ocr.transcribe trong mã nguồn (mọi bí danh): gọi thẳng có loai_anh=, hay partial(<transcribe>, loai_anh=…).
+    Loại ghi chữ phải có trong config.LLM_LOAI_ANH; mỗi dòng của bảng có ít nhất một chỗ dùng (không để dòng thừa)."""
     sai, dung = [], set()
     for ten, cay in _tep_nguon():
         if ten == 'scripts/ocr/llm_ocr.py':
             continue
-        cha = _cha(cay)
-        for n in ast.walk(cay):
-            if not (isinstance(n, ast.Attribute) and n.attr == 'transcribe' and isinstance(n.value, ast.Name)
-                    and n.value.id == 'llm_ocr'):
-                continue
-            p = cha.get(n)
-            goi = p if isinstance(p, ast.Call) and (p.func is n or (p.args and p.args[0] is n and isinstance(p.func, ast.Name)
-                                                                     and p.func.id == 'partial')) else None
-            v = _co_loai(goi) if goi is not None else None
-            if v is None:
-                sai.append(f'{ten}:{n.lineno} ({_ham_chua(n, cha)})')
-            elif isinstance(v, ast.Constant):
-                dung.add(v.value)
+        s, gt = _transcribe_thieu_loai(cay)
+        sai += [f'{ten}:{x}' for x in s]
+        dung |= {v.value for v in gt if isinstance(v, ast.Constant)}
     assert not sai, 'chạm llm_ocr.transcribe mà không ghi loai_anh=: ' + ', '.join(sai)
     # loại ghi chữ ở nơi gọi hàm chuyển tiếp (read_pdf…) và bảng loại tài liệu → loại ảnh của toa_do
     for ten, cay in _tep_nguon():
@@ -202,43 +330,94 @@ def test_duong_truyen_du_va_noi_goi_dua_loai():
 
 def test_khong_mo_dun_nao_khac_tu_gui_model():
     """Endpoint model (/chat/completions, :generateContent) và phần gửi (_gui_anh, CALLERS, _call_*, cầu Rust llm_doc_trang) chỉ ở
-    NOI_GUI_PY — nơi khác muốn gửi ảnh phải qua llm_ocr.transcribe (có cổng)."""
-    cam = {'_gui_anh', 'CALLERS', '_call_openai', '_call_gemini'}           # thuộc tính của llm_ocr
-    sai = []
-    for ten, cay in _tep_nguon():
-        if ten in NOI_GUI_PY:
-            continue
-        for n in ast.walk(cay):
-            if isinstance(n, ast.Attribute) and (n.attr == 'llm_doc_trang' or n.attr in cam and isinstance(n.value, ast.Name)
-                                                 and n.value.id == 'llm_ocr'):
-                sai.append(f'{ten}:{n.lineno}')
-            if isinstance(n, (ast.Import, ast.ImportFrom)) and isinstance(n, ast.ImportFrom) and n.module == 'ocr.llm_ocr'                     and {a.name for a in n.names} & (cam | {'transcribe'}):
-                sai.append(f'{ten}:{n.lineno} (nhập riêng phần gửi / transcribe — dùng llm_ocr.transcribe)')
-            if isinstance(n, ast.Constant) and isinstance(n.value, str) and ('/chat/completions' in n.value
-                                                                            or ':generateContent' in n.value):
-                sai.append(f'{ten}:{n.lineno}')
+    NOI_GUI_PY — nơi khác muốn gửi ảnh phải qua llm_ocr.transcribe (có cổng). Dò qua mọi bí danh nhập, getattr và nhập riêng."""
+    sai = [f'{ten}:{d}' for ten, cay in _tep_nguon() if ten not in NOI_GUI_PY for d in _tu_gui_model(cay)]
     assert not sai, sai
 
 
+# Bản Rust: hàm của crate llm_ocr gửi ảnh / dựng yêu cầu gửi ảnh. `Gui::gui` (GuiHttp) gửi thẳng — tệp vừa có GuiHttp vừa gọi .gui(
+# cũng tính là chỗ gửi.
+GUI_RUST = ('doc_trang', 'doc_trang_dem', 'yeu_cau_doc')
+FN_RUST = re.compile(r'(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:(?:const|async|unsafe|extern\s+"[^"]*")\s+)*fn\s+\w+')
+
+
+def _bo_chu_thich(rs):
+    """Bỏ chú thích dòng `//` (cả `///`, `//!`): cả dòng, hay phần cuối dòng sau mã — không đụng `//` trong chuỗi (như "http://")."""
+    return re.sub(r'(?m)^\s*//.*$|(?<=[;,{}()\s])//[^"\n]*$', '', rs)
+
+
+def _cho_gui_rust(rs):
+    """→ vị trí các lời gọi phần gửi ảnh của crate llm_ocr trong mã Rust (đã bỏ chú thích): qua đường dẫn `llm_ocr::` / bí danh
+    (`use llm_ocr as x`, `use llm_ocr::{self as x}`), tên nhập trong `use llm_ocr::{…}` (kể cả `as` đổi tên), `use llm_ocr::*` rồi gọi
+    tên trần; `.gui(` / `Gui::gui` trong tệp có GuiHttp. Tệp nhập phần gửi mà không thấy lời gọi → [-1] (vẫn tính là chỗ gửi)."""
+    goc = {'llm_ocr'} | set(re.findall(r'\buse\s+(?:::)?llm_ocr\s+as\s+(\w+)', rs)) | set(
+        re.findall(r'\buse\s+(?:::)?llm_ocr::\{[^;]*?\bself\s+as\s+(\w+)', rs))
+    g = '|'.join(map(re.escape, sorted(goc)))
+    ham, nhap = set(GUI_RUST), False
+    for u in re.findall(rf'\buse\s+(?:::)?(?:{g})\b[^;]*;', rs):
+        for h in GUI_RUST:
+            if re.search(rf'\b{h}\b', u):
+                nhap = True
+                ham |= set(re.findall(rf'\b{h}\s+as\s+(\w+)', u))
+        if re.search(r'::\s*\*', u):
+            nhap = True
+    ten = '|'.join(sorted(ham))
+    vt = [m.start() for m in re.finditer(rf'(?:\b(?:{g})::(?:\w+::)*)?\b(?:{ten})\s*\(', rs)
+          if nhap or re.match(rf'(?:{g})::', rs[m.start():])]
+    if 'GuiHttp' in rs:
+        vt += [m.start() for m in re.finditer(r'\.gui\s*\(|\bGui::gui\b', rs)]
+    return sorted(vt) or ([-1] if nhap else [])
+
+
+def _than_ham(rs, vi_tri):
+    """Phần thân hàm chứa vị trí (từ dòng `fn` gần nhất phía trên — kể cả `pub fn`, `pub(crate) fn`, hàm thụt lề trong impl)."""
+    ds = [m.start() for m in FN_RUST.finditer(rs, 0, max(vi_tri, 0))]
+    return rs[ds[-1]:vi_tri] if ds else rs[:vi_tri]
+
+
+@pytest.mark.parametrize('rs, so', [
+    ('use llm_ocr::doc_trang;\nfn a() { doc_trang(x); }', 1),
+    ('use llm_ocr::{anh::{LoiAnh}, doc_trang_dem as d};\nfn a() { d(x); }', 1),
+    ('use ::llm_ocr as x;\nfn a() { x::doc_trang(y); }', 1),
+    ('use llm_ocr::{self as k};\nfn a() { k::yeu_cau_doc(y); }', 1),
+    ('use llm_ocr::*;\nfn a() { yeu_cau_doc(y); }', 1),
+    ('use llm_ocr::GuiHttp;\nfn a() { GuiHttp.gui(y); }', 1),
+    ('fn a() { llm_ocr::doc_trang(y); }', 1),
+    ('// llm_ocr::doc_trang(y)\nfn doc_trang(a: u8) {}\nfn b() { doc_trang(1); }', 0),
+    ('use llm_ocr::{GuiHttp, thu_model};\nfn a() { let u = "http://x"; thu_model(&d, 1.0, &GuiHttp); }', 0),
+])
+def test_do_cho_gui_rust(rs, so):
+    """Bộ dò của test dưới bắt được bí danh, đổi tên, `use …::*`, GuiHttp.gui; bỏ qua chú thích và hàm cùng tên của crate khác."""
+    assert len([v for v in _cho_gui_rust(_bo_chu_thich(rs)) if v >= 0]) == so
+
+
+@pytest.mark.parametrize('rs, kiem', [
+    ('fn a() { ly_do_chan(x); }\npub fn b() { doc_trang_dem(y); }', False),
+    ('impl X {\n    pub(crate) fn b(&self) {\n        ly_do_chan(x);\n        doc_trang_dem(y);\n    }\n}', True),
+    ('fn a() {\n    ly_do_chan(x);\n}\n    fn b() { doc_trang_dem(y); }', False),
+])
+def test_than_ham_rust(rs, kiem):
+    """Thân hàm tìm từ `fn` gần nhất kể cả `pub fn` / hàm thụt lề — không lấy nhầm hàm phía trên có ly_do_chan."""
+    assert ('ly_do_chan(' in _than_ham(rs, rs.index('doc_trang_dem('))) == kiem
+
+
 def test_ban_rust_gui_anh_chi_o_cho_da_liet_ke():
-    """rust/crates: gọi doc_trang / doc_trang_dem ngoài crate llm_ocr chỉ ở NOI_GUI_RUST; chỗ không qua cầu Python (banin buoc-4)
-    kiểm ly_do_chan trong cùng hàm gửi, trước doc_trang_dem."""
+    """rust/crates: gọi phần gửi ảnh của crate llm_ocr (GUI_RUST, GuiHttp.gui) ngoài crate đó chỉ ở NOI_GUI_RUST; chỗ không qua cầu
+    Python (banin buoc-4) kiểm ly_do_chan trong cùng hàm, trước mọi lời gọi gửi."""
     goc = GOC / 'rust' / 'crates'
     thay = {}
     for p in sorted(goc.rglob('*.rs')):
         ten = p.relative_to(goc).as_posix()
         if ten.startswith('llm_ocr/'):
             continue
-        rs = p.read_text(encoding='utf-8')
-        # doc_trang của crate llm_ocr (không phải hàm cùng tên của crate khác): gọi qua đường dẫn, hay nhập trong `use llm_ocr::{…}`
-        if re.search(r'(?:\bllm_ocr|\bl)::doc_trang', rs) or any(re.search(r'\bdoc_trang(?:_dem)?\b', b)
-                                                                for b in re.findall(r'use llm_ocr::\{([^}]*)\}', rs)):
-            thay[ten] = rs
+        rs = _bo_chu_thich(p.read_text(encoding='utf-8'))
+        if vt := _cho_gui_rust(rs):
+            thay[ten] = (rs, vt)
     assert set(thay) == set(NOI_GUI_RUST), set(thay) ^ set(NOI_GUI_RUST)
     for ten, tu_kiem in NOI_GUI_RUST.items():
         if not tu_kiem:
             continue
-        rs = thay[ten]
-        for m in re.finditer(r'\bdoc_trang_dem\s*\(', rs):
-            than = rs[rs.rfind('\nfn ', 0, m.start()):m.start()]
-            assert 'ly_do_chan(' in than, f'{ten}: gửi doc_trang_dem mà hàm không kiểm ly_do_chan'
+        rs, vt = thay[ten]
+        for v in vt:
+            assert v >= 0 and 'ly_do_chan(' in _than_ham(rs, v), \
+                f'{ten}:{rs.count(chr(10), 0, max(v, 0)) + 1}: gửi model mà hàm không kiểm ly_do_chan trước'

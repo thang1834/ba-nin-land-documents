@@ -636,9 +636,9 @@ fn dai(s: &str) -> usize {
     s.chars().count()
 }
 
-/// `extract.read_pdf(pdf, tam, engine='llm', doc_lai_viet_tay, max_side, qr_the)`. Trang lỗi LLM → status 'loi'. `max_side`: cạnh dài ảnh
-/// của lượt đọc trang (None = `LLM_MAX_SIDE`). `qr_the`: trang có mã QR CCCD đọc được (`qr_the_trang`) thành engine 'qr', không gửi
-/// model. `giam`: cờ giảm chi phí ([`Giam`] — `doc_nho` của bản Python). `so`: sổ đếm lời gọi model của hồ sơ.
+/// `extract.read_pdf(pdf, tam, engine='llm', doc_lai_viet_tay, max_side, qr_the)`. Trang lỗi LLM → status 'loi'; loại ảnh
+/// `giam.loai_anh` bị chặn (`ly_do_chan`) → mọi trang cần OCR status 'chan', không gửi. `max_side`: cạnh dài ảnh của lượt đọc trang
+/// (None = `LLM_MAX_SIDE`). `qr_the`: trang có mã QR CCCD đọc được (`qr_the_trang`) thành engine 'qr', không gửi model. `giam`: cờ giảm chi phí ([`Giam`] — `doc_nho` của bản Python). `so`: sổ đếm lời gọi model của hồ sơ.
 #[allow(clippy::too_many_arguments)]
 pub fn read_pdf(
     llm: &Llm,
@@ -691,6 +691,14 @@ pub fn read_pdf(
         }
         need.retain(|&i| qr.get(i).is_some_and(Option::is_none));
     }
+    // cổng loại ảnh (BM-10) kiểm một lần cho cả file, sau mã QR thẻ (trang đó không gửi): bị chặn thì không gọi llm_page, trang ghi
+    // 'chan' — không phải chưa OCR, OCR mới không gửi lại
+    let chan = if need.is_empty() { None } else { ly_do_chan(Some(giam.loai_anh)) };
+    if let Some(ly_do) = &chan {
+        eprintln!("llm_ocr: {ly_do}");
+        in_dong(&format!("   · {name}: {} trang không gửi model — {ly_do}", need.len()));
+        need.clear();
+    }
     // các trang của một file gửi cùng lúc (LLM_PAGE_WORKERS luồng), kết quả ghép đúng thứ tự trang
     let ket: Mutex<Vec<(usize, KqTrang)>> = Mutex::new(Vec::new());
     let hang: Mutex<std::vec::IntoIter<usize>> = Mutex::new(need.clone().into_iter());
@@ -729,6 +737,13 @@ pub fn read_pdf(
         if let Some(t) = qr.get_mut(i).and_then(Option::take) {
             pages.push(TrangDoc {
                 pr: trang_trong(&name, *n, p, "qr", "ok", "", t, V::Thuc(0.0)),
+                rotation: 0,
+            });
+            continue;
+        }
+        if let Some(ly_do) = &chan {
+            pages.push(TrangDoc {
+                pr: trang_trong(&name, *n, p, "none", "chan", ly_do, String::new(), V::Thuc(0.0)),
                 rotation: 0,
             });
             continue;

@@ -489,11 +489,11 @@ def test_doc_lai_viet_tay_chi_file_gcn(tmp_path, monkeypatch):
     monkeypatch.setattr(llm_ocr, 'transcribe', fake)
     monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', False)
     monkeypatch.setattr(config, 'LLM_DOC_LAI_VIET_TAY', True)
-    pages = extract.read_pdf(pdf, tmp_path / 'a', engine='llm', doc_lai_viet_tay=False, max_side=1400)
+    pages = extract.read_pdf(pdf, tmp_path / 'a', engine='llm', doc_lai_viet_tay=False, max_side=1400, loai_anh='gt')
     assert goi == [None, None] and canh == [1400, 1400] and all(p.status == 'ok' and not p.text_focus for p in pages)
     goi.clear()
     canh.clear()
-    pages = extract.read_pdf(pdf, tmp_path / 'b', engine='llm')
+    pages = extract.read_pdf(pdf, tmp_path / 'b', engine='llm', loai_anh='gcn')
     assert goi.count(llm_ocr.PROMPT_VIET_TAY) == 2 and all(p.text_focus for p in pages) and set(canh) == {None}
     from conftest import load_script
     b4 = load_script('4_ocr_processor.py')
@@ -614,19 +614,19 @@ def test_model_nho_doc_truoc_roi_model_chinh(tmp_path, monkeypatch):
     monkeypatch.setattr(config, 'ROTATE_DETECT', 'llm')
     monkeypatch.setattr(config, 'LLM_MODEL_NHO', '')
     # transcribe=None để hỏi hướng đi qua llm_ocr.transcribe (đã vá)
-    pages = extract.read_pdf(pdf, tmp_path / 'tat', engine='llm', doc_lai_viet_tay=False, doc_nho=True)
+    pages = extract.read_pdf(pdf, tmp_path / 'tat', engine='llm', doc_lai_viet_tay=False, doc_nho=True, loai_anh='gt')
     assert goi == [(True, None), (False, None)] * 2 and all(p.engine == 'c:m' and p.rotation == 0 for p in pages)
     goi.clear()
     monkeypatch.setattr(config, 'LLM_MODEL_NHO', 'nho')
     monkeypatch.setattr(config, 'LLM_PAGE_WORKERS', 1)
     tra_nho['AB 123456-GT_p1.png'] = THE_TRUOC
-    pages = extract.read_pdf(pdf, tmp_path / 'bat', engine='llm', doc_lai_viet_tay=False, doc_nho=True)
+    pages = extract.read_pdf(pdf, tmp_path / 'bat', engine='llm', doc_lai_viet_tay=False, doc_nho=True, loai_anh='gt')
     # trang 1: model nhỏ đọc đạt; trang 2: model nhỏ trả "Trang trắng" → model chính đọc lại. Hướng: nhỏ ngược khung → chính
     assert goi == [(True, 'nho'), (True, None), (False, 'nho'), (True, 'nho'), (True, None), (False, 'nho'), (False, None)]
     assert [p.engine for p in pages] == ['c:nho', 'c:m'] and all(p.text == THE_TRUOC and p.rotation == 0 for p in pages)
     goi.clear()
     huong['v'] = None                                              # không có tín hiệu RapidOCR: không hỏi model nhỏ hướng trang
-    extract.read_pdf(pdf, tmp_path / 'gcn', engine='llm', doc_lai_viet_tay=False)
+    extract.read_pdf(pdf, tmp_path / 'gcn', engine='llm', doc_lai_viet_tay=False, loai_anh='gcn')
     assert goi == [(True, None), (False, None)] * 2
     from conftest import load_script
     b4 = load_script('4_ocr_processor.py')
@@ -710,7 +710,7 @@ def test_qr_the_khong_gui_model(tmp_path, monkeypatch):
         return 'CĂN CƯỚC CÔNG DÂN\nSố: 024060007777', 'combo:m'
     monkeypatch.setattr(llm_ocr, 'transcribe', fake)
     monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', False)
-    pages = extract.read_pdf(pdf, tmp_path / 'a', engine='llm', doc_lai_viet_tay=False, qr_the=True)
+    pages = extract.read_pdf(pdf, tmp_path / 'a', engine='llm', doc_lai_viet_tay=False, qr_the=True, loai_anh='gt')
     assert [p.engine for p in pages] == ['qr', 'combo:m', 'combo:m', 'combo:m', 'qr', 'combo:m']
     assert sorted(goi) == ['HS-GT_p2.png', 'HS-GT_p3.png', 'HS-GT_p4.png', 'HS-GT_p6.png']
     the = extract.parse_gt_page(pages[0])
@@ -718,7 +718,7 @@ def test_qr_the_khong_gui_model(tmp_path, monkeypatch):
     assert (the[0]['so_dinh_danh']['value'], the[0]['ho_ten']['value'], the[0]['ngay_sinh']['value'], the[0]['gioi_tinh']['value'],
             the[0]['thuong_tru']['value']) == ('024060009999', 'NGUYỄN VĂN THỬ', date(1960, 2, 1), 'Nam', 'Thôn Thử, Xã Thử, Bắc Ninh')
     goi.clear()
-    assert [p.engine for p in extract.read_pdf(pdf, tmp_path / 'b', engine='llm')] == ['combo:m'] * 6 and len(goi) == 6
+    assert [p.engine for p in extract.read_pdf(pdf, tmp_path / 'b', engine='llm', loai_anh='gt')] == ['combo:m'] * 6 and len(goi) == 6
     from conftest import load_script
     b4 = load_script('4_ocr_processor.py')
     ban = []

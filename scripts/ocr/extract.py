@@ -57,7 +57,7 @@ class PageRead:
     height: int = 0
     rotation: int = 0             # Góc đã xoay để OCR
     engine: str = ''              # text-layer / tesseract / none
-    status: str = ''              # ok / loi / thieu_engine
+    status: str = ''              # ok / loi / thieu_engine / chan (loại ảnh không được gửi model — config.LLM_DUOC_GUI)
     error: str = ''
     text: str = ''
     words: list = field(default_factory=list)
@@ -562,7 +562,8 @@ def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcr
     config.LLM_MAX_SIDE_GT, file GCN config.LLM_MAX_SIDE_GCN). qr_the=True (file GT của Bước 4 khi bật config.LLM_QR_THE): trang có
     đúng một mã QR CCCD đọc được trên máy thì lấy văn bản thẻ từ mã (engine 'qr'), không gửi model (qr_the_trang). doc_nho=True (file
     GT của Bước 4): có config.LLM_MODEL_NHO thì model nhỏ đọc trang trước (llm_page). loai_anh: loại ảnh của file khi gửi model ('gcn', 'gt',
-    'don' — config.LLM_LOAI_ANH); không ghi thì llm_ocr.transcribe không gửi (trang "chưa OCR")."""
+    'don' — config.LLM_LOAI_ANH). Loại không có trong config.LLM_DUOC_GUI (hay không ghi): không gửi trang nào, một dòng log cho cả file,
+    trang cần OCR ghi status 'chan' — không phải "chưa OCR": OCR mới không gửi lại, người kiểm đọc ảnh và nhập tay."""
     engine = engine or config.OCR_ENGINE
     name = Path(pdf_path).name
     pages = []
@@ -581,6 +582,15 @@ def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcr
                 qr[page_no] = t
                 print(f'   · {name} trang {page_no}: {time.time() - t0:.1f}s mã QR thẻ, không gửi model', flush=True)
         need = [x for x in need if x[0] not in qr]
+    chan = ''
+    # cổng loại ảnh (BM-10) kiểm một lần cho cả file, sau mã QR thẻ (trang đó không gửi): bị chặn thì không gọi llm_page
+    if engine == 'llm' and need and transcribe is None:
+        from ocr import llm_ocr
+        if chan := llm_ocr.ly_do_chan(loai_anh):
+            llm_ocr.ghi_chan(chan)
+            print(f'   · {name}: {len(need)} trang không gửi model — {chan}', flush=True)
+            llm_results = {p: (None, chan) for p, _ in need}
+            need = []
     if engine == 'llm' and need:
         # Gọi LLM chủ yếu là chờ mạng → các trang của một file gửi cùng lúc (config.LLM_PAGE_WORKERS luồng),
         # kết quả vẫn ghép theo đúng thứ tự trang
@@ -602,6 +612,10 @@ def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcr
             pr, why = llm_results[page_no]
             if pr is not None:
                 pages.append(pr)
+                continue
+            if chan:                                   # loại ảnh không được gửi: không dự phòng, không tính là chưa OCR
+                pages.append(PageRead(file=name, page=page_no, image=image_path, width=w, height=h, engine='none', status='chan',
+                                      error=chan))
                 continue
             if getattr(config, 'TESSERACT_ENABLED', False):
                 pr = ocr_image(image_path, name, page_no, lang, alt_lang)
