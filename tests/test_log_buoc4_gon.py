@@ -118,7 +118,8 @@ def test_nguyen_nhan_va_dong_loi_ho_so(b4):
 def test_process_ho_so_mot_dong_loi_thay_moi_trang(b4, tmp_path, monkeypatch, capsys):
     """process_ho_so thật (read_pdf giả): trang lỗi không in dòng ✗ riêng; một dòng ✗ cho cả hồ sơ + dòng số trang cần đọc cho khung log;
     thống kê trang như cũ, thêm 'nguyen_nhan' (cha lấy ra trước khi cộng)."""
-    def read_pdf(pdf, out, lang=None, alt_lang=None, engine=None, doc_lai_viet_tay=True, max_side=None, qr_the=False, doc_nho=False):
+    def read_pdf(pdf, out, lang=None, alt_lang=None, engine=None, doc_lai_viet_tay=True, max_side=None, qr_the=False, doc_nho=False,
+                 loai_anh=None):
         ten = Path(pdf).name
         return [extract.PageRead(file=ten, page=1, engine='combo-9router:m', status='ok', text='giả'),
                 extract.PageRead(file=ten, page=2, engine='none', status='loi', error=LOI_503)]
@@ -211,7 +212,7 @@ def test_classify_http_tai_khoan_9router_khong_thu_lai(tmp_path, monkeypatch):
     from PIL import Image
     img = tmp_path / 'p.png'
     Image.new('RGB', (20, 20), 'white').save(img)
-    text, why = llm_ocr.transcribe(img)
+    text, why = llm_ocr.transcribe(img, loai_anh='gcn')
     assert text is None and ngu == [] and len(goi) == 1 and llm_ocr.nguyen_nhan(why) == 'tai_khoan_9router', (ngu, goi, why)
 
 

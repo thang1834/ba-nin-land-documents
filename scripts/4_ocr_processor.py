@@ -250,13 +250,17 @@ def _dong_ho_so_loi(ma, docs, loi, theo_don_vi=False):
     return rows
 
 
-TRANG_KEYS = ('trang_ok', 'trang_loi', 'trang_thieu_engine', 'trang_text_layer', 'trang_llm', 'trang_tesseract', 'trang_het_han_muc', 'trang_chua_ocr')
+TRANG_KEYS = ('trang_ok', 'trang_loi', 'trang_thieu_engine', 'trang_text_layer', 'trang_llm', 'trang_tesseract', 'trang_het_han_muc', 'trang_chua_ocr',
+              'trang_chan')
+# trạng thái trang → khóa đếm; còn lại (loi) là trang_loi. 'chan': loại ảnh không có trong config.LLM_DUOC_GUI (extract.read_pdf) —
+# không gửi model, không tính là chưa OCR (OCR mới không gửi lại)
+KHOA_TRANG = {'ok': 'trang_ok', 'thieu_engine': 'trang_thieu_engine', 'chan': 'trang_chan'}
 
 
 def trang_chua_xong(hs):
-    """Số trang chưa OCR được (status != 'ok': hết hạn mức, hết giờ chờ, lỗi nhà cung cấp, thiếu engine) của một JSON hồ sơ — > 0 là
-    hồ sơ "chưa OCR xong" (OCR theo đơn vị OCR lại ở lần sau, tong_ket.json 'ho_so_chua_xong')."""
-    return sum(1 for d in hs.get('documents') or [] for p in d.get('pages') or [] if p.get('status') != 'ok')
+    """Số trang chưa OCR được (hết hạn mức, hết giờ chờ, lỗi nhà cung cấp, thiếu engine) của một JSON hồ sơ — > 0 là hồ sơ "chưa OCR
+    xong" (OCR theo đơn vị OCR lại ở lần sau, tong_ket.json 'ho_so_chua_xong'). Trang 'chan' (loại ảnh không được gửi) không tính."""
+    return sum(1 for d in hs.get('documents') or [] for p in d.get('pages') or [] if p.get('status') not in ('ok', 'chan'))
 
 
 def _so_id(i):
@@ -272,7 +276,7 @@ def dem_trang_json(hs_list):
         for doc in hs.get('documents', []):
             for pg in doc.get('pages', []):
                 status, engine, err = pg.get('status'), pg.get('engine') or '', pg.get('error') or ''
-                st['trang_ok' if status == 'ok' else 'trang_thieu_engine' if status == 'thieu_engine' else 'trang_loi'] += 1
+                st[KHOA_TRANG.get(status, 'trang_loi')] += 1
                 if status == 'ok' and engine not in ('text-layer', 'qr'):          # 'qr': thẻ đọc từ mã QR, không gửi model
                     st['trang_tesseract' if engine.startswith('tesseract') else 'trang_llm'] += 1
                 if engine == 'text-layer':
@@ -594,7 +598,7 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
     if id_dau != 1:
         ho_so['id_dau'] = id_dau
     stats = {'trang_ok': 0, 'trang_loi': 0, 'trang_thieu_engine': 0, 'trang_text_layer': 0, 'trang_llm': 0, 'trang_tesseract': 0,
-             'trang_het_han_muc': 0, 'trang_chua_ocr': 0, 'giay': 0.0}
+             'trang_het_han_muc': 0, 'trang_chua_ocr': 0, 'trang_chan': 0, 'giay': 0.0}
     t_start = time.time()
     tai_lieu = []                             # (loại, tên file, trang) theo thứ tự đọc → _doc_ho_so
     pages_dir = ingest.thu_muc_ho_so_ket_qua(out_dir, ma)
@@ -615,12 +619,12 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
                          for p, img, w, h in rendered]
             elif loai == 'GCN':
                 pages = extract.read_pdf(pdf, tam, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine,
-                                         max_side=config.LLM_MAX_SIDE_GCN or None)
+                                         max_side=config.LLM_MAX_SIDE_GCN or None, loai_anh='gcn')
             else:
                 pages = extract.read_pdf(pdf, tam, lang=config.TESSERACT_LANG_GT, engine=engine, doc_lai_viet_tay=False,
-                                         max_side=config.LLM_MAX_SIDE_GT or None, qr_the=config.LLM_QR_THE, doc_nho=True)
+                                         max_side=config.LLM_MAX_SIDE_GT or None, qr_the=config.LLM_QR_THE, doc_nho=True, loai_anh='gt')
             for pr in pages:
-                stats['trang_ok' if pr.status == 'ok' else 'trang_thieu_engine' if pr.status == 'thieu_engine' else 'trang_loi'] += 1
+                stats[KHOA_TRANG.get(pr.status, 'trang_loi')] += 1
                 if pr.status == 'ok' and pr.engine not in ('text-layer', 'qr'):        # 'qr': thẻ đọc từ mã QR, không gửi model
                     stats['trang_tesseract' if pr.engine.startswith('tesseract') else 'trang_llm'] += 1
                 if pr.engine == 'text-layer':
@@ -742,7 +746,13 @@ def _loi_note(documents, rows, issues, theo_don_vi=False):
     """Trang không OCR được (hết hạn mức, hết giờ, lỗi nhà cung cấp) → ghi vào vấn đề hồ sơ và mọi dòng rà soát, phân loại
     "Chưa OCR xong" để người kiểm thấy ngay (Tesseract đang tắt, không có dự phòng). Cách làm lại: phiên theo ngày — chạy lại hồ sơ với
     mã phiên mới; theo_don_vi (phiên ocr_<đơn vị>) — bấm OCR mới lần nữa, hồ sơ chưa OCR xong được OCR lại vào cùng phiên (RV-4)."""
-    bad = [(d['file'], p['page'], p.get('error') or '') for d in documents for p in d['pages'] if p.get('status') != 'ok']
+    chan = [f"{d['file']} trang {p['page']}" for d in documents for p in d['pages'] if p.get('status') == 'chan']
+    if chan:                                  # loại ảnh không được gửi model (config.LLM_DUOC_GUI): không phải "Chưa OCR xong", OCR mới không gửi lại
+        msg = 'KHÔNG GỬI MODEL (loại ảnh không có trong config.LLM_DUOC_GUI): ' + ', '.join(chan) + ' — đọc ảnh và nhập tay'
+        issues.append(msg)
+        for r in rows:
+            r['_issues'].append(msg)
+    bad = [(d['file'], p['page'], p.get('error') or '') for d in documents for p in d['pages'] if p.get('status') not in ('ok', 'chan')]
     if not bad:
         return
     quota = [f'{f} trang {n}' for f, n, e in bad if llm_ocr.is_quota_error(e)]
@@ -1002,7 +1012,8 @@ def main():
           f'trang OK {stats["trang_ok"]} (LLM {stats["trang_llm"]}, Tesseract {stats["trang_tesseract"]}, text layer {stats["trang_text_layer"]}), lỗi {stats["trang_loi"]}, thiếu engine {stats["trang_thieu_engine"]}'
           + (f'; HẾT HẠN MỨC {stats["trang_het_han_muc"]} trang' if stats['trang_het_han_muc'] else '')
           + (f'; CHƯA OCR {stats["trang_chua_ocr"]} trang' + (f' ({chuoi_nguyen_nhan(stats["nguyen_nhan"])})' if stats.get('nguyen_nhan') else '')
-             if stats['trang_chua_ocr'] else ''))
+             if stats['trang_chua_ocr'] else '')
+          + (f'; KHÔNG GỬI MODEL {stats["trang_chan"]} trang (config.LLM_DUOC_GUI)' if stats.get('trang_chan') else ''))
     print(f'   Dòng người–thửa: {len(all_rows)}; đủ C/D/I/J: {summary["du_CDIJ"]}; cần bổ sung: {summary["can_bo_sung"]}; '
           f'có vấn đề phải kiểm: {summary["dong_co_van_de"]}')
     print('=' * 80)
@@ -1032,7 +1043,7 @@ def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_do
     print(f'\n[{muc}] Đọc và OCR {len(groups)} hồ sơ' + (f' ({workers} tiến trình song song)' if workers > 1 else '') + '...')
     all_rows = []
     stats = {'ho_so': len(groups), 'trang_ok': 0, 'trang_loi': 0, 'trang_thieu_engine': 0, 'trang_text_layer': 0, 'trang_llm': 0,
-             'trang_tesseract': 0, 'trang_het_han_muc': 0, 'trang_chua_ocr': 0}
+             'trang_tesseract': 0, 'trang_het_han_muc': 0, 'trang_chua_ocr': 0, 'trang_chan': 0}
     jobs = {ma: (ma, docs, batch_dir, out_dir, skip_ocr, engine) + (((id_dau or {}).get(ma, 1), True) if theo_don_vi else ())
             for ma, docs in groups.items()}
     ho_so_loi = {}                            # mã → lỗi: một hồ sơ lỗi không dừng cả phiên (như vong_nhan_viec của phiên nhiều máy)
@@ -1668,7 +1679,8 @@ def ocr_theo_don_vi(args, td, env):
         print(f'⏱ OCR {len(groups)} hồ sơ trong {(t1 - t0).total_seconds() / 60:.1f} phút ({t0:%H:%M:%S} → {t1:%H:%M:%S}, {workers} hồ sơ '
               f'chạy cùng lúc); trang OK {stats["trang_ok"]} (LLM {stats["trang_llm"]}), lỗi {stats["trang_loi"]}'
               + (f'; CHƯA OCR {stats["trang_chua_ocr"]} trang' + (f' ({chuoi_nguyen_nhan(stats["nguyen_nhan"])})' if stats.get('nguyen_nhan') else '')
-                 if stats['trang_chua_ocr'] else ''))
+                 if stats['trang_chua_ocr'] else '')
+              + (f'; KHÔNG GỬI MODEL {stats["trang_chan"]} trang (config.LLM_DUOC_GUI)' if stats.get('trang_chan') else ''))
     print('   Bước tiếp: trang Rà soát OCR (phiên ' + dot + '), đối chiếu ảnh trong ho_so/<Mã>/, sửa giá trị và đặt "Đã kiểm"; tải thêm hồ sơ '
           'thì bấm OCR mới lần nữa — chỉ hồ sơ chưa OCR / chưa OCR xong được làm')
     print('=' * 80)
@@ -1774,7 +1786,8 @@ def _ocr_mot_ho_so_ddk(ten, files, nguon, td, engine, skip_ocr, ma_xa, so_path, 
             pages = [extract.PageRead(file=pdf.name, page=p, image=img, width=w, height=h, status='thieu_engine', engine='none',
                                       error='bỏ qua OCR theo tham số') for p, img, w, h in extract.render_pdf(pdf, tam_dir)]
         else:
-            pages = extract.read_pdf(pdf, tam_dir, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine)
+            pages = extract.read_pdf(pdf, tam_dir, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine,
+                                     loai_anh='don')
         trang += [(pdf, pr) for pr in pages]
     if so_llm:
         stats['llm'] = so_llm
@@ -1847,7 +1860,7 @@ def _hoan_tat_ho_so_ddk(ten, d, pdfs, don_tr, gt_tr, nguon, td, ma_xa, so_path, 
             continue
         pages = _trang_moi(td['HO_SO'] / e.duong_dan, tr)
         for pr in pages:
-            stats['trang_ok' if pr.status == 'ok' else 'trang_thieu_engine' if pr.status == 'thieu_engine' else 'trang_loi'] += 1
+            stats[KHOA_TRANG.get(pr.status, 'trang_loi')] += 1
             if pr.status == 'ok' and pr.engine != 'text-layer':
                 stats['trang_tesseract' if pr.engine.startswith('tesseract') else 'trang_llm'] += 1
             if pr.engine == 'text-layer':
@@ -2127,7 +2140,8 @@ def ocr_don_dkdd(args, td, env):
     if groups_all:
         print(f'⏱ OCR {len(groups_all)} hồ sơ trong {(t1 - t0).total_seconds() / 60:.1f} phút ({t0:%H:%M:%S} → {t1:%H:%M:%S}); trang OK '
               f'{stats["trang_ok"]} (LLM {stats["trang_llm"]}, text layer {stats["trang_text_layer"]}), lỗi {stats["trang_loi"]}'
-              + (f'; CHƯA OCR {stats["trang_chua_ocr"]} trang ({chuoi_nguyen_nhan(nn_tong)})' if stats['trang_chua_ocr'] else ''))
+              + (f'; CHƯA OCR {stats["trang_chua_ocr"]} trang ({chuoi_nguyen_nhan(nn_tong)})' if stats['trang_chua_ocr'] else '')
+              + (f'; KHÔNG GỬI MODEL {stats["trang_chan"]} trang (config.LLM_DUOC_GUI)' if stats.get('trang_chan') else ''))
     print(f'   Bước tiếp: trang Rà soát OCR (phiên {dot}) — đối chiếu ảnh đơn và CCCD, sửa T/U nếu máy đọc sai (C đổi theo), đặt "Đã kiểm"; '
           'Bước 5 xuất BIEU 01 (Loại 5) kèm thư mục hồ sơ <C>-GCN.pdf / <C>-GT.pdf')
     print('=' * 80)
