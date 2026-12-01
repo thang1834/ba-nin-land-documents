@@ -3,11 +3,13 @@
 // - danh sách trang cố định (TRANG_WEB), ô Địa bàn lấy danh sách địa bàn được cấp trên máy chủ trung tâm, ô Thôn / TDP lấy thôn của
 //   địa bàn đang chọn ở đó (17/11/2026 — nhớ thôn mở lần trước theo từng địa bàn trên máy này);
 // - đăng nhập bằng Google Identity Services trên trang (DangNhapWeb.vue) → ID token → POST /api/v1/dang-nhap/google (thiết bị loại
-//   `web`, hạn 7 ngày tính từ lần dùng cuối — máy chủ tự gia hạn, tối đa 30 ngày từ lúc đăng nhập; mỗi 24 giờ máy chủ đổi chuỗi phiên,
-//   chuỗi mới về ở header X-BaNin-Phien-Moi — doiPhienWeb). Chuỗi phiên giữ trong localStorage của máy (19/11/2026, người dùng:
-//   "Nhớ máy, 7 ngày tự gia hạn"): mọi thẻ dùng chung, đóng trình duyệt vẫn còn; Đăng xuất / hết phiên thì bỏ. Đăng nhập bằng mã ghép
-//   (trang Điện thoại) vẫn chỉ giữ trong sessionStorage của thẻ. Mọi lời gọi gửi bằng header Authorization (không cookie → không CSRF).
-//   Hết phiên (401) → về màn đăng nhập.
+//   `web`, hạn 7 ngày tính từ lần dùng cuối — máy chủ tự gia hạn, tối đa 30 ngày từ lúc đăng nhập; mỗi 24 giờ máy chủ đổi chuỗi phiên).
+//   Từ 01/12/2026 (BM-8 bước hai) chuỗi phiên nằm trong cookie HttpOnly máy chủ đặt (`cookie: true` lúc đăng nhập — trung_tam/xac_thuc.py):
+//   script của trang không đọc được, mọi thẻ dùng chung, lời gọi cùng tên miền tự mang cookie; máy chủ đổi chuỗi bằng Set-Cookie. Trang chỉ
+//   nhớ một DẤU ĐĂNG NHẬP (chuỗi ngẫu nhiên của trang, không phải chuỗi phiên) + Gmail trong localStorage để biết có hiện màn đăng nhập
+//   không (19/11/2026, người dùng: "Nhớ máy, 7 ngày tự gia hạn"). Đăng nhập bằng mã ghép (trang Điện thoại) là cookie của phiên trình
+//   duyệt (đóng trình duyệt là hết). Đăng xuất: máy chủ xóa cookie. Hết phiên (401) → về màn đăng nhập. Chuỗi phiên giao diện cũ còn
+//   trong localStorage / sessionStorage → đổi sang cookie một lần (chuyenPhienCu).
 // - TRONG APP Bá Nin (cửa sổ app mở /lam-viec/ — `trongApp`): không nút Google (Google chặn đăng nhập trong webview nhúng);
 //   phiên là phiên của app (trung-tam.ts → lệnh phien_trung_tam), đăng nhập / đăng xuất / cập nhật xin trang của app làm (`veVo`).
 //   Có thêm trang Cài đặt (khối App Bá Nin: tài khoản, bản app, Kiểm tra bản mới / Cập nhật).
@@ -23,7 +25,10 @@ import { trungTam, type DiaBanTt } from './trung-tam'
 /** Gốc đường dẫn của bản web trên máy chủ trung tâm (khung trang lưu cho bản đồ không cần mạng — ngoai-tuyen.ts). */
 export const GOC_WEB = '/lam-viec/'
 export const CHI_TRONG_APP = 'Việc này chưa làm được trên bản web — nhờ quản trị viên làm ở máy quản trị.'
-export const KHOA_PHIEN = 'banin_web_phien'
+/** Dấu đăng nhập của trình duyệt (localStorage) — chuỗi ngẫu nhiên mỗi lần đăng nhập, không phải chuỗi phiên. */
+export const KHOA_DAU = 'banin_web_dau'
+/** Chuỗi phiên của giao diện trước 01/12/2026 (localStorage: Google; sessionStorage: mã ghép) — chỉ còn để đổi sang cookie. */
+export const KHOA_PHIEN_CU = 'banin_web_phien'
 export const KHOA_NGUOI = 'banin_web_nguoi'
 export const KHOA_THIET_BI = 'banin_web_thiet_bi'
 export const KHOA_DIA_BAN = 'banin_web_dia_ban'
@@ -49,46 +54,37 @@ const ghi = (s: Storage | undefined, k: string, v: string | null) => {
 const phienTab = () => (typeof sessionStorage === 'undefined' ? undefined : sessionStorage)
 const nhoMay = () => (typeof localStorage === 'undefined' ? undefined : localStorage)
 
-/** Phiên của thẻ (mã ghép) đứng trước phiên nhớ trên máy (đăng nhập Google). */
+/** Dấu đăng nhập của trình duyệt (không phải chuỗi phiên — chuỗi nằm trong cookie HttpOnly, trang không đọc được); null: chưa đăng nhập.
+ *  Chỉ để biết có hiện màn đăng nhập không: máy chủ mới là nơi quyết phiên còn hay hết (401). */
 export function phienWeb(): string | null {
-  return doc(phienTab(), KHOA_PHIEN) ?? doc(nhoMay(), KHOA_PHIEN)
+  return doc(nhoMay(), KHOA_DAU)
 }
 
-/** Ghi / bỏ phiên. `nhoMay`: giữ trên máy (localStorage, mọi thẻ) — false: chỉ thẻ này (sessionStorage). Bỏ (hết phiên, đăng xuất)
- *  thì bỏ cả hai nơi → màn đăng nhập, và bỏ luôn các bản nhớ mang dữ liệu hồ sơ của người đó (chung/nho-nguoi.ts: ô đang gõ dở của Rà
- *  soát OCR / Sổ theo dõi, đơn đang nhập dở — họ tên, số định danh) cùng bản đồ đã lưu trong app (ngoai-tuyen.ts) — không để lại cho
- *  người đăng nhập sau. */
-export function datPhienWeb(phien: string | null, email = '', nhoMayNay = true) {
-  if (phien === null) {
+/** Ghi / bỏ dấu đăng nhập (localStorage — mọi thẻ dùng chung, như cookie). Bỏ (hết phiên, đăng xuất) → màn đăng nhập, và bỏ luôn các
+ *  bản nhớ mang dữ liệu hồ sơ của người đó (chung/nho-nguoi.ts: ô đang gõ dở của Rà soát OCR / Sổ theo dõi, đơn đang nhập dở — họ tên,
+ *  số định danh) cùng bản đồ đã lưu trong app (ngoai-tuyen.ts) — không để lại cho người đăng nhập sau. Chuỗi phiên giao diện cũ (nếu
+ *  còn) bị bỏ ở cả hai lần. */
+export function datPhienWeb(dau: string | null, email = '') {
+  if (dau === null) {
     donNhoNguoi()
     void xoaDuLieuNgoaiTuyen()
   }
-  for (const s of [phienTab(), nhoMay()]) {
-    const dung = phien !== null && (s === nhoMay()) === nhoMayNay
-    ghi(s, KHOA_PHIEN, dung ? phien : null)
-    ghi(s, KHOA_NGUOI, dung ? email : null)
-  }
-  web.email = phien ? email : ''
-  web.canDangNhap = !phien
+  ghi(nhoMay(), KHOA_DAU, dau)
+  ghi(nhoMay(), KHOA_NGUOI, dau === null ? null : email)
+  for (const s of [phienTab(), nhoMay()]) ghi(s, KHOA_PHIEN_CU, null)
+  ghi(phienTab(), KHOA_NGUOI, null)
+  web.email = dau ? email : ''
+  web.canDangNhap = !dau
   // ảnh chờ gửi của trang Điện thoại (IndexedDB): người khác đăng nhập trên trình duyệt này → bỏ ảnh của người trước. Hết phiên (401)
   // không bỏ — cùng người quét mã mới thì gửi tiếp; Đăng xuất bỏ hết (TaiKhoanWeb.vue).
-  if (phien && email) void donKhiDangNhap(email)
+  if (dau && email) void donKhiDangNhap(email)
 }
 
-/** Header máy chủ gửi chuỗi phiên mới khi đổi chuỗi định kỳ (trung_tam/xac_thuc.py — phiên web, mỗi 24 giờ; chuỗi cũ còn dùng được
- *  10 phút). */
-export const HEADER_PHIEN_MOI = 'X-BaNin-Phien-Moi'
-/** Đi kèm HEADER_PHIEN_MOI: 16 ký tự đầu băm SHA-256 của chuỗi bị đổi (trung-tam.ts chỉ nhận chuỗi mới khi khớp chuỗi vừa gửi). */
-export const HEADER_PHIEN_CU = 'X-BaNin-Phien-Cu'
-
-/** Máy chủ vừa đổi chuỗi phiên `cu` thành `moi`: ghi vào đúng nơi đang giữ `cu` (thẻ — mã ghép, hay máy — đăng nhập Google; mọi thẻ của
- *  máy đọc lại ở lời gọi sau). Nơi đó đã giữ chuỗi khác (đăng xuất, đăng nhập lại, thẻ khác đã ghi) thì thôi. */
-export function doiPhienWeb(cu: string, moi: string) {
-  for (const s of [phienTab(), nhoMay()]) if (doc(s, KHOA_PHIEN) === cu) ghi(s, KHOA_PHIEN, moi)
-}
+/** Dấu đăng nhập mới (mỗi lần đăng nhập một dấu — trung-tam.ts nhận ra thẻ khác vừa đăng nhập lại khi 401). */
+const dauMoi = () => crypto.randomUUID()
 
 export function napNguoiWeb() {
-  web.email = (doc(phienTab(), KHOA_PHIEN) ? doc(phienTab(), KHOA_NGUOI) : doc(nhoMay(), KHOA_NGUOI)) ?? ''
+  web.email = phienWeb() ? doc(nhoMay(), KHOA_NGUOI) ?? '' : ''
 }
 
 // ------------------------------------------------------------------------------------------------ gọi máy chủ không cần phiên
@@ -126,24 +122,55 @@ export function tenThietBi(ua = typeof navigator === 'undefined' ? '' : navigato
   return he ? `Trình duyệt · ${he}` : 'Trình duyệt'
 }
 
-/** ID token của Google → phiên máy chủ (thiết bị loại web; dùng lại thiết bị lần trước của máy này nếu còn), nhớ trên máy. */
+/** ID token của Google → phiên máy chủ trong cookie HttpOnly (thiết bị loại web; dùng lại thiết bị lần trước của máy này nếu còn). */
 export async function dangNhapGoogle(idToken: string) {
   const tbCu = Number(doc(nhoMay(), KHOA_THIET_BI)) || undefined
-  const r = await goiKhongPhien<{ phien: string; thiet_bi_id: number; nguoi: { email: string } }>('POST', '/api/v1/dang-nhap/google', {
-    id_token: idToken, thiet_bi: { ten: tenThietBi(), loai: 'web' }, thiet_bi_id: tbCu })
+  const r = await goiKhongPhien<{ thiet_bi_id: number; nguoi: { email: string } }>('POST', '/api/v1/dang-nhap/google', {
+    id_token: idToken, thiet_bi: { ten: tenThietBi(), loai: 'web' }, thiet_bi_id: tbCu, cookie: true })
   ghi(nhoMay(), KHOA_THIET_BI, String(r.thiet_bi_id))
-  datPhienWeb(r.phien, r.nguoi?.email ?? '')
+  datPhienWeb(dauMoi(), r.nguoi?.email ?? '')
 }
 
 /** Mã ghép trong mã QR của trang Tiếp nhận / Nhập đơn (trang Điện thoại — components/chup) → phiên của CÙNG người tạo mã (thiết bị loại web,
- *  chỉ giữ trong thẻ — điện thoại quét mã không nhớ phiên qua lần mở sau) → địa bàn của mã (null: mã không kèm địa bàn). Mã dùng một lần, hạn 10 phút. */
+ *  cookie của phiên trình duyệt — điện thoại quét mã không nhớ phiên qua lần mở trình duyệt sau) → địa bàn của mã (null: mã không kèm địa
+ *  bàn). Mã dùng một lần, hạn 10 phút. Trình duyệt đang đăng nhập Google thì phiên ghép mã thay phiên đó (một trình duyệt một cookie). */
 export async function dangNhapMaGhep(ma: string): Promise<number | null> {
   const tbCu = Number(doc(nhoMay(), KHOA_THIET_BI)) || undefined
-  const r = await goiKhongPhien<{ phien: string; thiet_bi_id: number; nguoi: { email: string }; dia_ban_id: number | null }>('POST',
-    '/api/v1/dang-nhap/ma-ghep', { ma, thiet_bi: { ten: tenThietBi(), loai: 'web' }, thiet_bi_id: tbCu })
+  const r = await goiKhongPhien<{ thiet_bi_id: number; nguoi: { email: string }; dia_ban_id: number | null }>('POST',
+    '/api/v1/dang-nhap/ma-ghep', { ma, thiet_bi: { ten: tenThietBi(), loai: 'web' }, thiet_bi_id: tbCu, cookie: true })
   ghi(nhoMay(), KHOA_THIET_BI, String(r.thiet_bi_id))
-  datPhienWeb(r.phien, r.nguoi?.email ?? '', false)
+  datPhienWeb(dauMoi(), r.nguoi?.email ?? '')
   return r.dia_ban_id ?? null
+}
+
+/** Giao diện trước 01/12/2026 giữ chuỗi phiên trong localStorage (đăng nhập Google) / sessionStorage của thẻ (mã ghép). Còn chuỗi đó →
+ *  xin máy chủ đổi sang cookie HttpOnly (POST /api/v1/phien-web/cookie bằng header — máy chủ đổi chuỗi, chuỗi cũ hết sau 10 phút), rồi
+ *  bỏ chuỗi khỏi bộ nhớ trình duyệt: người đang đăng nhập không phải đăng nhập lại. Chuỗi đã hết (401) → bỏ (không còn dấu đăng nhập nào
+ *  thì về màn đăng nhập). Mất mạng / máy chủ lỗi → ném LoiApi, giữ chuỗi cho lần mở sau. Trong app không gọi. */
+export async function chuyenPhienCu(): Promise<void> {
+  const tab = doc(phienTab(), KHOA_PHIEN_CU)
+  const cu = tab ?? doc(nhoMay(), KHOA_PHIEN_CU)
+  if (!cu) return
+  const email = doc(tab ? phienTab() : nhoMay(), KHOA_NGUOI) ?? ''
+  let r: Response
+  try {
+    r = await fetchHam('/api/v1/phien-web/cookie', { method: 'POST', headers: { Authorization: `Bearer ${cu}`, Accept: 'application/json' } })
+  } catch {
+    throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI_WEB)
+  }
+  let tra: Record<string, unknown> = {}
+  try {
+    tra = await r.json()
+  } catch { /* không phải JSON */ }
+  if (r.ok) {
+    const nguoi = tra.nguoi as { email?: string } | undefined
+    datPhienWeb(dauMoi(), nguoi?.email ?? email)
+  } else if (r.status === 401 || r.status === 422) {
+    if (phienWeb()) for (const s of [phienTab(), nhoMay()]) ghi(s, KHOA_PHIEN_CU, null)    // thẻ khác đã đổi sang cookie
+    else datPhienWeb(null)
+  } else {
+    throw new LoiApi(r.status, String(tra.ma ?? 'loi_http'), String(tra.loi ?? 'Máy chủ báo lỗi — thử lại.'), tra)
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ khung trang của bản web

@@ -3,8 +3,9 @@
 // Bá Nin Quét vì không có máy Mac, "mở thêm 1 cách kết nối và chạy trên web rồi gửi thông tin lên như khi trước"): điện thoại quét mã QR
 // Ghép điện thoại của trang Tiếp nhận / Nhập đơn bằng camera thường → /lam-viec/chup?[muc=ho_so&]ghep=<mã>. Không vỏ, không thanh bên
 // (App.vue rẽ sang đây).
-// - Mã trên địa chỉ → POST /api/v1/dang-nhap/ma-ghep (web.ts dangNhapMaGhep): phiên của CÙNG người tạo mã, giữ trong sessionStorage của
-//   thẻ (F5 còn, đóng thẻ là hết — khác đăng nhập Google của bản web, nhớ trên máy) + địa bàn của mã; bỏ mã khỏi địa chỉ ngay (mã một lần).
+// - Mã trên địa chỉ → POST /api/v1/dang-nhap/ma-ghep (web.ts dangNhapMaGhep): phiên của CÙNG người tạo mã, trong cookie HttpOnly của
+//   phiên trình duyệt (01/12/2026 — F5 còn, đóng trình duyệt là hết; trước đó sessionStorage của thẻ) + địa bàn của mã; bỏ mã khỏi địa
+//   chỉ ngay (mã một lần).
 // - Bốn mục (UTabs, nhớ mục đang mở trong thẻ): Hồ sơ (MucHoSo — chụp GCN / GT cho trang Tiếp nhận), CCCD, ký (MucDon — vào đơn đang
 //   mở của trang Nhập đơn), Ký bù (MucKyBu — đơn đã lưu chưa ký), Tripod (MucTripod — máy tính bấm chụp). Mã của trang Tiếp nhận mở sẵn
 //   mục Hồ sơ (?muc=ho_so), của trang Nhập đơn mục CCCD, ký.
@@ -17,7 +18,7 @@ import { useToast } from '@nuxt/ui/composables'
 import { LoiApi } from '../../api/client'
 import { ganToast } from '../../api/thong-bao'
 import { layPhien } from '../../api/trung-tam'
-import { dangNhapMaGhep, napNguoiWeb, phienWeb, web } from '../../api/web'
+import { chuyenPhienCu, dangNhapMaGhep, napNguoiWeb, phienWeb, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { batPhuVungAnToan, CAC_MUC, KHOA_DIA_BAN_CHUP, KHOA_MUC_CHUP, maGhepTuUrl, type MucChup, mucTuUrl } from './chup'
 import MucDon from './MucDon.vue'
@@ -53,6 +54,15 @@ onMounted(async () => {
     } catch (e) {
       loi.value = e instanceof LoiApi && e.status === 401 ? 'Mã đã dùng hoặc hết hạn — tạo mã mới trên máy tính rồi quét lại.'
         : e instanceof LoiApi ? e.loi : 'Không tới được máy chủ — kiểm mạng rồi thử lại.'
+      tinhTrang.value = 'loi'
+      return
+    }
+  }
+  if (!ma) {
+    try {
+      await chuyenPhienCu()                                  // chuỗi phiên giao diện cũ trong thẻ → cookie
+    } catch (e) {
+      loi.value = e instanceof LoiApi ? e.loi : 'Không tới được máy chủ — kiểm mạng rồi thử lại.'
       tinhTrang.value = 'loi'
       return
     }

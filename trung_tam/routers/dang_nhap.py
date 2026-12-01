@@ -1,7 +1,11 @@
 """Đăng nhập / đăng xuất / tôi là ai (trung_tam/xac_thuc.py).
 
-POST /api/v1/dang-nhap/google   {id_token, thiet_bi: {ten, loai}, thiet_bi_id?} → {phien, het_han_luc, thiet_bi_id, nguoi}
-POST /api/v1/dang-xuat          kết thúc phiên đang dùng
+POST /api/v1/dang-nhap/google   {id_token, thiet_bi: {ten, loai}, thiet_bi_id?, cookie?} → {phien, het_han_luc, thiet_bi_id, nguoi}.
+                                cookie: true (bản web trong trình duyệt, BM-8 bước hai 01/12/2026): chỉ thiết bị `web`, chỉ từ chính trang
+                                của máy chủ (xac_thuc.kiem_dang_nhap_cookie) — chuỗi về bằng cookie HttpOnly, thân trả lời KHÔNG có `phien`
+POST /api/v1/dang-xuat          kết thúc phiên đang dùng (đi bằng cookie: bao_mat.LopBaoMat xóa cookie, kể cả khi phiên đã hết)
+POST /api/v1/phien-web/cookie   phiên web cũ gửi bằng header (chuỗi trong localStorage / sessionStorage trước 01/12/2026) → đổi chuỗi mới
+                                trả bằng cookie, chuỗi cũ còn 10 phút rồi hết (xac_thuc.doi_sang_cookie) → {ok, nguoi}
 GET  /api/v1/toi                người, thiết bị đang dùng, quyền theo địa bàn, các thiết bị còn hiệu lực của mình
 POST /api/v1/ma-ghep            đã đăng nhập — {dia_ban_id?, goc?, trang?, muc_dich?} → {ma, het_han_luc, giay, lien_ket?, qr?}: mã ghép MỘT lần,
                                 hạn 10 phút (mã QR trên trang Tiếp nhận / Nhập đơn) để điện thoại vào bằng tài khoản của chính người tạo
@@ -13,7 +17,8 @@ POST /api/v1/ma-ghep            đã đăng nhập — {dia_ban_id?, goc?, trang
                                 App Bá Nin Quét chỉ lấy scheme://host[:port] + ghep= nên vẫn ghép được bằng mọi liên kết.
                                 muc_dich (28/11/2026, BM-5): 'dien_thoai' (mặc định) hay 'cai_may_tho' — mã cho bộ cài máy thợ banin-cai,
                                 chỉ quản trị viên tạo được (trang Quản trị → Thiết bị), người khác 403
-POST /api/v1/dang-nhap/ma-ghep  {ma, thiet_bi: {ten, loai}, thiet_bi_id?} → như dang-nhap/google (+ dia_ban_id của mã); mã sai / đã dùng
+POST /api/v1/dang-nhap/ma-ghep  {ma, thiet_bi: {ten, loai}, thiet_bi_id?, cookie?} → như dang-nhap/google (+ dia_ban_id của mã); cookie
+                                của phiên điện thoại là cookie phiên trình duyệt (không Max-Age); mã sai / đã dùng
                                 / hết hạn → 401 token_sai. Điện thoại không cần đăng nhập Google; thu hồi như mọi thiết bị. Từ 28/11/2026
                                 (BM-5) quyền của phiên theo mục đích của mã (không theo loại thiết bị máy khách khai): mã điện thoại →
                                 phiên điện thoại, chỉ gọi được xac_thuc.TUYEN_CUA_DIEN_THOAI, hạn 72 giờ tính từ lần dùng cuối; mã cài máy
@@ -24,7 +29,7 @@ from contextlib import contextmanager
 from datetime import timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
@@ -56,6 +61,7 @@ class DangNhapVao(BaseModel):
     id_token: str = Field(min_length=10, max_length=8000)
     thiet_bi: ThietBiVao
     thiet_bi_id: int | None = None
+    cookie: bool = False                    # bản web: giữ phiên bằng cookie HttpOnly (cửa Rust: có trường này thì nhường Python)
 
 
 def ra_nguoi(nd):
@@ -84,15 +90,25 @@ def _ghi_hong(request, phien, cach, thiet_bi):
         raise
 
 
+def _tra_dang_nhap(response, vao, chuoi, pdn, nd, tb, **them):
+    """Thân trả lời của hai tuyến đăng nhập; `cookie`: chuỗi vào Set-Cookie, thân không mang chuỗi."""
+    kq = {'phien': chuoi, 'het_han_luc': pdn.het_han_luc.isoformat(), 'thiet_bi_id': tb.id, 'nguoi': ra_nguoi(nd), **them}
+    if vao.cookie:
+        xac_thuc.dat_cookie(response, kq.pop('phien'), pdn.chi_dien_thoai)
+    return kq
+
+
 @router.post('/api/v1/dang-nhap/google')
-def dang_nhap_google(vao: DangNhapVao, request: Request, phien: Session = PHIEN):
+def dang_nhap_google(vao: DangNhapVao, request: Request, response: Response, phien: Session = PHIEN):
+    if vao.cookie:
+        xac_thuc.kiem_dang_nhap_cookie(request, vao.thiet_bi.loai)
     ban = xac_thuc.kiem_ban_app(request)
     cfg = request.app.state.cau_hinh
     with _ghi_hong(request, phien, 'google', vao.thiet_bi) as hong:
         claims = xac_thuc.kiem_google(vao.id_token, cfg.google_client_ids)
         hong['email'] = claims['email'].strip().lower()[:320]
         chuoi, pdn, nd, tb = xac_thuc.dang_nhap(phien, cfg, claims, vao.thiet_bi.ten, vao.thiet_bi.loai, vao.thiet_bi_id, ban)
-    return {'phien': chuoi, 'het_han_luc': pdn.het_han_luc.isoformat(), 'thiet_bi_id': tb.id, 'nguoi': ra_nguoi(nd)}
+    return _tra_dang_nhap(response, vao, chuoi, pdn, nd, tb)
 
 
 @router.post('/api/v1/dang-xuat')
@@ -100,6 +116,12 @@ def dang_xuat(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     phien.execute(update(M.PhienDangNhap).where(M.PhienDangNhap.id == ai.phien_id).values(ket_thuc_luc=func.now()))
     nhat_ky.ghi(phien, ai, 'dang_xuat', 'thiet_bi', ai.thiet_bi.id)
     return {'ok': True}
+
+
+@router.post('/api/v1/phien-web/cookie')
+def phien_web_cookie(request: Request, response: Response, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    xac_thuc.doi_sang_cookie(request, response, phien, ai)
+    return {'ok': True, 'nguoi': ra_nguoi(ai.nguoi)}
 
 
 @router.get('/api/v1/toi')
@@ -125,6 +147,7 @@ class DangNhapMaVao(BaseModel):
     ma: str = Field(min_length=20, max_length=100)
     thiet_bi: ThietBiVao
     thiet_bi_id: int | None = None
+    cookie: bool = False
 
 
 @router.post('/api/v1/ma-ghep', status_code=201)
@@ -155,7 +178,9 @@ def tao_ma_ghep(vao: MaGhepVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = P
 
 
 @router.post('/api/v1/dang-nhap/ma-ghep')
-def dang_nhap_ma_ghep(vao: DangNhapMaVao, request: Request, phien: Session = PHIEN):
+def dang_nhap_ma_ghep(vao: DangNhapMaVao, request: Request, response: Response, phien: Session = PHIEN):
+    if vao.cookie:
+        xac_thuc.kiem_dang_nhap_cookie(request, vao.thiet_bi.loai)
     ban = xac_thuc.kiem_ban_app(request)
     with _ghi_hong(request, phien, 'ma_ghep', vao.thiet_bi) as hong:
         mg = phien.execute(select(M.MaGhep).where(M.MaGhep.bam == xac_thuc.bam(vao.ma), M.MaGhep.dung_luc.is_(None),
@@ -167,5 +192,4 @@ def dang_nhap_ma_ghep(vao: DangNhapMaVao, request: Request, phien: Session = PHI
         chuoi, pdn, nd, tb = xac_thuc.dang_nhap(phien, request.app.state.cau_hinh, {'email': nd.email}, vao.thiet_bi.ten,
                                                 vao.thiet_bi.loai, vao.thiet_bi_id, ban, ma_ghep=mg.muc_dich)
     mg.dung_luc, mg.thiet_bi_id = func.now(), tb.id
-    return {'phien': chuoi, 'het_han_luc': pdn.het_han_luc.isoformat(), 'thiet_bi_id': tb.id, 'nguoi': ra_nguoi(nd),
-            'dia_ban_id': mg.dia_ban_id}
+    return _tra_dang_nhap(response, vao, chuoi, pdn, nd, tb, dia_ban_id=mg.dia_ban_id)

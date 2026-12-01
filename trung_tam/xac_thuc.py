@@ -3,7 +3,12 @@
 Đăng nhập: app (Tauri / điện thoại) tự làm OAuth Google + PKCE, gửi ID token lên POST /api/v1/dang-nhap/google; máy chủ kiểm chữ ký,
 hạn, audience (client ID của app, cau_hinh.google_client_ids) và email đã xác minh — rồi email phải có sẵn trong `nguoi_dung`, chưa
 khóa (không tự đăng ký: admin thêm người). Máy chủ cấp một chuỗi phiên ngẫu nhiên 32 byte, CSDL chỉ giữ sha256 của nó, gắn với một
-`thiet_bi`; app gửi lại qua header `Authorization: Bearer <phiên>` (không cookie → không cần chống CSRF).
+`thiet_bi`; app, máy thợ, Bá Nin Quét, lệnh day_len gửi lại qua header `Authorization: Bearer <phiên>` (không tự gửi theo trình duyệt →
+không cần chống CSRF). Bản web trong trình duyệt (BM-8 bước hai, 01/12/2026) đăng nhập với `cookie: true`: chuỗi về bằng cookie HttpOnly
+(bao_mat.TEN_COOKIE — script của trang không đọc được), không nằm trong thân trả lời; yêu cầu sau đi bằng cookie đó. Có cả header lẫn
+cookie thì dùng header. Yêu cầu ghi (không phải GET / HEAD / OPTIONS) đi bằng cookie phải từ chính trang của máy chủ (bao_mat.cung_nguon:
+Sec-Fetch-Site / Origin) — không thì 403 khac_nguon, trước khi tìm phiên. Phiên web cũ giữ chuỗi trong localStorage (trước 01/12/2026) vẫn
+dùng header tới khi hết hạn, hoặc tới khi giao diện mới đổi sang cookie (POST /api/v1/phien-web/cookie — doi_sang_cookie).
 
 Mỗi yêu cầu (nguoi_hien_tai): phiên chưa đăng xuất, chưa hết hạn, thiết bị chưa bị thu hồi, người chưa bị khóa — kiểm lại từ CSDL mỗi
 lần, nên thu hồi thiết bị / khóa người có hiệu lực ngay ở yêu cầu kế tiếp. Header X-BaNin-Ban (mã số bản app) thấp hơn
@@ -19,6 +24,7 @@ trước) nhận chuỗi mới ở header X-BaNin-Phien-Moi (bao_mat.LopBaoMat g
 của cùng máy chưa kịp đọc chuỗi mới (ui/web/src/api/trung-tam.ts đọc lại chuỗi mỗi lời gọi) không bị đứt. Chỉ đổi ở MỘT tuyến nhẹ mà bản
 web gọi mỗi lần mở trang (danh sách địa bàn — AppShell.vue, dia-ban-tt.ts): lần đổi commit trước khi trả lời, yêu cầu bị hủy (F5, đổi
 trang, mạng chập) trước khi header về là mất chuỗi mới — tuyến chậm (ảnh, PDF, luồng sự kiện) bị hủy thường xuyên nên không đổi ở đó.
+Yêu cầu đi bằng cookie thì chuỗi mới về bằng Set-Cookie (không header): mọi thẻ của trình duyệt dùng chung cookie.
 Chỉ phiên web: phiên app nằm trong Credential Manager / máy điện thoại, khóa máy thợ trên máy không người trông — đổi chuỗi ở đó phải sửa
 cả app, không làm.
 
@@ -40,9 +46,10 @@ from starlette.requests import Request
 
 from trung_tam import mo_hinh as M
 from trung_tam import lich_su, nhat_ky
-from trung_tam.bao_mat import KHOA_PHIEN_MOI
+from trung_tam import bao_mat
+from trung_tam.bao_mat import HEADER_PHIEN_CU, HEADER_PHIEN_MOI, KHOA_PHIEN_MOI
 from trung_tam.csdl import PHIEN
-from trung_tam.loi import CAN_CAP_NHAT, CHUA_DANG_NHAP, CHUA_DUOC_CAP, KHONG_DU_QUYEN, TOKEN_SAI, LoiApi
+from trung_tam.loi import CAN_CAP_NHAT, CHUA_DANG_NHAP, CHUA_DUOC_CAP, DU_LIEU_SAI, KHAC_NGUON, KHONG_DU_QUYEN, TOKEN_SAI, LoiApi
 
 HEADER_BAN = 'X-BaNin-Ban'
 CHAM_DUNG_CUOI = timedelta(minutes=5)       # ghi lần dùng cuối của thiết bị tối đa 5 phút một lần, không ghi mỗi yêu cầu
@@ -51,6 +58,9 @@ TRAN_PHIEN_WEB = timedelta(days=30)         # phiên web: trần tuyệt đối 
 CHU_KY_XOAY = timedelta(hours=24)           # phiên web: đổi chuỗi phiên tối đa một lần mỗi 24 giờ
 GIU_CHUOI_CU = timedelta(minutes=10)        # chuỗi vừa bị đổi còn dùng được bấy lâu (cửa Rust xac_thuc.rs viết cùng số)
 TUYEN_XOAY = '/api/v1/dia-ban'              # tuyến GET duy nhất đổi chuỗi phiên web (cửa Rust xac_thuc.rs viết cùng đường dẫn)
+GIAY_COOKIE_WEB = int(TRAN_PHIEN_WEB.total_seconds())   # Max-Age cookie phiên web (hạn thật do CSDL quyết — cookie chỉ không giữ lâu hơn trần)
+PHUONG_THUC_AN_TOAN = frozenset({'GET', 'HEAD', 'OPTIONS'})   # không cần chống CSRF (cửa Rust xac_thuc.rs viết cùng)
+CAU_KHAC_NGUON = 'Yêu cầu không gửi từ trang Bá Nin — tải lại trang rồi thử lại.'
 # Thiết bị `tho` (khóa máy thợ — trung_tam/may_tho.py) chỉ gọi được đúng các tuyến (phương thức, mẫu đường dẫn) máy thợ cần: khóa nằm
 # trên máy chạy không người trông, lộ khóa không được thành lộ quyền quản trị (thêm người, cấp quyền, hủy việc, nhập đè bảng / sổ…).
 TUYEN_CUA_THO = frozenset({
@@ -73,6 +83,7 @@ HAN_KHOA_THO = timedelta(days=90)
 # Cửa Rust (rust/crates/may_chu/src/xac_thuc.rs TUYEN_CUA_DIEN_THOAI) chép cùng bảng — test_phien_dien_thoai.py so.
 TUYEN_CUA_DIEN_THOAI = frozenset({
     ('GET', '/api/v1/dia-ban'), ('GET', '/api/v1/dia-ban/{id_}/thon'), ('GET', '/api/v1/dia-ban/{id_}/cau-hinh-app'), ('POST', '/api/v1/dang-xuat'),
+    ('POST', '/api/v1/phien-web/cookie'),         # trang Điện thoại của bản web: phiên ghép mã cũ (sessionStorage) đổi sang cookie
     # hồ sơ Tiếp nhận: chụp, gửi trang, mã, thôn, Hoàn tất, chụp bổ sung, dùng GT của hồ sơ khác
     ('GET', '/api/v1/dia-ban/{id_}/tiep-nhan'), ('POST', '/api/v1/dia-ban/{id_}/tiep-nhan'), ('GET', '/api/v1/dia-ban/{id_}/tiep-nhan/bo-sung'),
     ('GET', '/api/v1/tiep-nhan/{id_}'), ('DELETE', '/api/v1/tiep-nhan/{id_}'), ('POST', '/api/v1/tiep-nhan/{id_}/trang'),
@@ -128,6 +139,7 @@ class NguoiHienTai:
     phien_id: int
     chi_dien_thoai: bool = False        # phiên điện thoại (BM-5): tiep_nhan.thay_duoc thu phạm vi hồ sơ
     chi_cai_may_tho: bool = False       # phiên của mã cài máy thợ: chỉ thu hồi được máy thợ chính phiên này vừa cấp
+    tu_cookie: bool = False             # yêu cầu đi bằng cookie phiên của bản web (không phải header Authorization)
 
     @property
     def la_admin(self):
@@ -208,10 +220,57 @@ def dang_nhap(phien, cau_hinh, claims, ten_thiet_bi, loai_thiet_bi, thiet_bi_id=
     return chuoi, pdn, nd, tb
 
 
-def chuoi_phien(request: Request):
-    """Chuỗi phiên trong header Authorization: Bearer … → '' khi không có."""
+def lay_chuoi(request: Request):
+    """→ (chuỗi phiên, đi bằng cookie không). Header Authorization: Bearer … có chuỗi thì dùng; không thì cookie phiên của bản web
+    (bao_mat.TEN_COOKIE). Không có cả hai → ('', False); có cookie mà rỗng → ('', True)."""
     loai, _, chuoi = request.headers.get('Authorization', '').partition(' ')
-    return chuoi.strip() if loai.lower() == 'bearer' else ''
+    chuoi = chuoi.strip() if loai.lower() == 'bearer' else ''
+    if chuoi:
+        return chuoi, False
+    c = bao_mat.cookie_cua(request.headers)
+    return c or '', c is not None
+
+
+def chuoi_phien(request: Request):
+    """Chuỗi phiên của yêu cầu (header Authorization: Bearer …, không có thì cookie phiên) → '' khi không có."""
+    return lay_chuoi(request)[0]
+
+
+def kiem_cung_nguon(request: Request):
+    """Chống CSRF cho yêu cầu đi bằng cookie: không do chính trang của máy chủ gửi → 403 khac_nguon."""
+    if not bao_mat.cung_nguon(request.headers):
+        raise LoiApi(403, KHAC_NGUON, CAU_KHAC_NGUON)
+
+
+def kiem_dang_nhap_cookie(request: Request, loai_thiet_bi):
+    """Đăng nhập xin giữ phiên bằng cookie (`cookie: true`): chỉ bản web (thiết bị `web`), và chỉ từ chính trang của máy chủ — trang lạ
+    không đăng nhập hộ trình duyệt của người khác vào tài khoản của nó."""
+    if loai_thiet_bi != 'web':
+        raise LoiApi(422, DU_LIEU_SAI, 'Chỉ bản web giữ phiên bằng cookie.')
+    kiem_cung_nguon(request)
+
+
+def dat_cookie(response, chuoi, chi_dien_thoai):
+    """Gắn Set-Cookie giữ chuỗi phiên vào trả lời. Phiên điện thoại (ghép mã) là cookie của phiên trình duyệt: như sessionStorage trước
+    đây, quét mã xong dùng tới khi đóng trình duyệt; phiên Google giữ tới trần 30 ngày (CSDL vẫn quyết hạn thật)."""
+    response.headers.append('set-cookie', bao_mat.cookie_phien(chuoi, None if chi_dien_thoai else GIAY_COOKIE_WEB))
+    response.headers['Cache-Control'] = 'no-store'
+
+
+def doi_sang_cookie(request: Request, response, phien, ai):
+    """Phiên web cũ (chuỗi trong localStorage / sessionStorage, gửi bằng header — trước 01/12/2026) → đổi chuỗi mới, trả bằng cookie;
+    chuỗi cũ còn GIU_CHUOI_CU như lần đổi định kỳ (thẻ khác còn chạy giao diện cũ không đứt ngay), rồi hết — bản chép chuỗi nằm lại
+    trong bộ nhớ trình duyệt không dùng được nữa. Chỉ phiên web, chỉ khi gửi bằng chuỗi đang dùng (chuỗi vừa bị đổi → 401)."""
+    if ai.thiet_bi.loai != 'web' or ai.chi_cai_may_tho:
+        raise LoiApi(422, DU_LIEU_SAI, 'Chỉ bản web giữ phiên bằng cookie.')
+    chuoi = chuoi_phien(request)
+    P, moi = M.PhienDangNhap, secrets.token_urlsafe(32)
+    kq = phien.execute(update(P).where(P.id == ai.phien_id, P.bam == bam(chuoi))
+                       .values(bam_cu=P.bam, bam=bam(moi), xoay_luc=func.now()))
+    if not kq.rowcount:
+        raise LoiApi(401, CHUA_DANG_NHAP, 'Phiên đăng nhập đã hết hạn hoặc thiết bị đã bị thu hồi — đăng nhập lại.')
+    phien.commit()                          # trước khi trả lời: máy khách nhận cookie là chuỗi mới đã có trong CSDL
+    dat_cookie(response, moi, ai.chi_dien_thoai)
 
 
 def _con_hieu_luc():
@@ -249,10 +308,11 @@ def tim_phien(phien, chuoi):
         .where(or_(M.PhienDangNhap.bam == b, and_(M.PhienDangNhap.bam_cu == b, _cu_con_dung())), *_con_hieu_luc())).first()
 
 
-def _xoay(request, phien, pdn, chuoi):
+def _xoay(request, phien, pdn, chuoi, tu_cookie):
     """Phiên web, `GET TUYEN_XOAY` bằng chuỗi đang dùng (không phải chuỗi cũ), đã CHU_KY_XOAY từ lúc đăng nhập / lần đổi trước: đổi chuỗi
     mới, chuỗi cũ giữ GIU_CHUOI_CU. Commit NGAY (chỉ có các lệnh ghi của xác thực — mốc giờ): yêu cầu lỗi về sau không hoàn lại lần đổi mà
-    máy khách đã nhận. Dòng đang bị yêu cầu khác giữ thì bỏ lượt (yêu cầu sau đổi). Chỉ khi có nơi gắn header (bao_mat.LopBaoMat)."""
+    máy khách đã nhận. Dòng đang bị yêu cầu khác giữ thì bỏ lượt (yêu cầu sau đổi). Chỉ khi có nơi gắn header (bao_mat.LopBaoMat).
+    Yêu cầu đi bằng cookie: chuỗi mới về bằng Set-Cookie; bằng header: hai header chuỗi mới + đầu băm chuỗi cũ."""
     moi_ve = request.scope.get(KHOA_PHIEN_MOI)
     if moi_ve is None or request.method != 'GET' or getattr(request.scope.get('route'), 'path', None) != TUYEN_XOAY:
         return
@@ -263,7 +323,10 @@ def _xoay(request, phien, pdn, chuoi):
                        .values(bam_cu=P.bam, bam=bam(moi), xoay_luc=func.now()))
     if kq.rowcount:
         phien.commit()
-        moi_ve.append((moi, bam(chuoi)[:16]))
+        if tu_cookie:
+            moi_ve.append([('set-cookie', bao_mat.cookie_phien(moi, None if pdn.chi_dien_thoai else GIAY_COOKIE_WEB))])
+        else:
+            moi_ve.append([(HEADER_PHIEN_MOI, moi), (HEADER_PHIEN_CU, bam(chuoi)[:16])])
 
 
 def nguoi_hien_tai(request: Request, phien=PHIEN):
@@ -278,9 +341,11 @@ def nguoi_moi_ban(request: Request, phien=PHIEN):
 
 
 def _nguoi(request, phien, ban):
-    chuoi = chuoi_phien(request)
+    chuoi, tu_cookie = lay_chuoi(request)
     if not chuoi:
         raise LoiApi(401, CHUA_DANG_NHAP, 'Chưa đăng nhập.')
+    if tu_cookie and request.method not in PHUONG_THUC_AN_TOAN:
+        kiem_cung_nguon(request)
     dong = tim_phien(phien, chuoi)
     if dong is None:
         raise LoiApi(401, CHUA_DANG_NHAP, 'Phiên đăng nhập đã hết hạn hoặc thiết bị đã bị thu hồi — đăng nhập lại.')
@@ -316,8 +381,8 @@ def _nguoi(request, phien, ban):
                                                     .with_for_update(key_share=True, skip_locked=True).scalar_subquery())
                       .values(het_han_luc=moi_han))
     if tb.loai == 'web':
-        _xoay(request, phien, pdn, chuoi)
-    ai = NguoiHienTai(nd, tb, pdn.id, pdn.chi_dien_thoai, pdn.chi_cai_may_tho)
+        _xoay(request, phien, pdn, chuoi, tu_cookie)
+    ai = NguoiHienTai(nd, tb, pdn.id, pdn.chi_dien_thoai, pdn.chi_cai_may_tho, tu_cookie)
     if request.method not in ('GET', 'HEAD', 'OPTIONS'):
         lich_su.dat(phien, ai, nguon='ocr' if tb.loai == 'tho' else 'tay')
     return ai

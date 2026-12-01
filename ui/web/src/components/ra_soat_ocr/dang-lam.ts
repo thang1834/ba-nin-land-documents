@@ -3,7 +3,7 @@
 // Chỉ để biết, không khóa. Trang gửi hồ sơ / dòng đang mở ngay khi đổi (chờ GOM_MS cho khỏi gửi dồn khi bấm qua nhiều dòng) và nhắc lại
 // mỗi NHIP_MS; mỗi lần gửi nhận lại danh sách người KHÁC đang làm ở địa bàn. Rời trang thì xóa mục của mình (pagehide: fetch keepalive
 // — sendBeacon không gửi được header Authorization); tắt máy / mất mạng thì máy chủ tự bỏ sau 90 giây không nhắc.
-import { layPhien, trungTam, type PhienTrungTam } from '../../api/trung-tam'
+import { dauPhien, layPhien, trungTam, type PhienTrungTam } from '../../api/trung-tam'
 
 export interface NguoiDangLam {
   nguoi_dung_id: number; ten: string; phien_ocr_id: number; phien: string; bang: string; ma_ho_so: string; ma_dong: string
@@ -38,7 +38,7 @@ export const chuCai = (ten: string) => (ten.trim().split(/\s+/).pop() ?? '').cha
 /** pagehide: xóa mục của tab trên máy chủ bằng fetch keepalive (lúc này không chờ được gì) → đã gửi chưa. */
 export function roiKhiDong(diaBanId: number | null, tab: string, p: PhienTrungTam | null, goi: typeof fetch = (...a) => fetch(...a)): boolean {
   if (diaBanId === null || !p) return false
-  const h: Record<string, string> = { Authorization: `Bearer ${p.phien}` }
+  const h: Record<string, string> = dauPhien(p)            // trình duyệt: cookie phiên tự đi kèm
   if (p.ban) h['X-BaNin-Ban'] = p.ban
   void goi(`${p.may_chu}/api/v1/dia-ban/${diaBanId}/dang-lam?tab=${encodeURIComponent(tab)}`, { method: 'DELETE', keepalive: true, headers: h })
     .catch(() => undefined)                              // trang đang đóng, không báo được ai: máy chủ tự bỏ mục sau 90 giây

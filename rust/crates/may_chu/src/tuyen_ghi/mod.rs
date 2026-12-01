@@ -397,9 +397,10 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
         return don_tep::xu_ly(&app, yeu_cau, so.first().copied(), ma.as_deref().unwrap_or_default()).await;
     }
     let (dau, than) = yeu_cau.into_parts();
-    // không có Authorization thì trần của bản Python là 1 MB (bao_mat.TRAN_KHONG_DANG_NHAP): lớn hơn thì chuyển để Python trả 413
+    // không có Authorization / cookie phiên thì trần của bản Python là 1 MB (bao_mat.TRAN_KHONG_DANG_NHAP): lớn hơn thì chuyển để Python
+    // trả 413
     let tran = BANG.get(i).map_or(TRAN_THAN, |t| t.tran_than);
-    let tran = if dau.headers.contains_key(header::AUTHORIZATION) {
+    let tran = if crate::xac_thuc::co_phien(&dau.headers) {
         tran
     } else {
         tran.min(TRAN_THAN)
