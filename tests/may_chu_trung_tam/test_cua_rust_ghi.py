@@ -855,3 +855,22 @@ def test_cookie_phien_web_chong_csrf_trung_ban_python(may):
         r = may.rs.post('/api/v1/dang-xuat', headers=cung)
         assert r.status_code == ma and 'x-banin-cua' not in r.headers
         assert f'{bao_mat.TEN_COOKIE}=;' in r.headers['set-cookie'] and 'Max-Age=0' in r.headers['set-cookie']
+
+
+def test_cookie_phien_web_chong_csrf_tuyen_tep_va_xoa(may):
+    """Cửa: tuyến nhận tệp (don_tep, nhap_tep, tep_excel — trần thân theo co_phien) và tuyến DELETE đi bằng cookie từ trang lạ → 403
+    khac_nguon như bản Python, không ghi gì."""
+    from trung_tam import bao_mat
+    c = _gieo(may)
+    chuoi = c['h']['nv_web']['Authorization'].split(' ', 1)[1]
+    ck = {'Cookie': f'{bao_mat.TEN_COOKIE}={chuoi}', 'Sec-Fetch-Site': 'cross-site'}
+    sha = 'ab' * 32
+    ca = [('PUT', f'/api/v1/dia-ban/{c["db0"]}/tep/{sha}', b'x'), ('PUT', f'/api/v1/nhap/tep/{sha}', b'x'),
+          ('PUT', f'/api/v1/dia-ban/{c["db0"]}/tep-excel?ten=a.xlsx', b'x'), ('DELETE', '/api/v1/tiep-nhan/999999', None),
+          ('DELETE', f'/api/v1/don/{999999}', None)]
+    for pt, d, than in ca:
+        a, b = (kh.request(pt, d, headers={**ck, **({'Content-Type': 'application/octet-stream'} if than else {})}, content=than)
+                for kh in (may.py, may.rs))
+        assert (a.status_code, a.json()) == (b.status_code, b.json()), (pt, d)
+        # tep-excel: máy thử không đặt kho tệp → cửa nhường Python ở bước sau co_phien (cookie đã tính là có phiên), Python trả 403
+        assert (b.status_code, b.json()['ma'], b.headers.get('x-banin-cua')) == (403, 'khac_nguon', None if 'tep-excel' in d else 'rust'), (pt, d)

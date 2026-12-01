@@ -145,8 +145,9 @@ export async function dangNhapMaGhep(ma: string): Promise<number | null> {
 
 /** Giao diện trước 01/12/2026 giữ chuỗi phiên trong localStorage (đăng nhập Google) / sessionStorage của thẻ (mã ghép). Còn chuỗi đó →
  *  xin máy chủ đổi sang cookie HttpOnly (POST /api/v1/phien-web/cookie bằng header — máy chủ đổi chuỗi, chuỗi cũ hết sau 10 phút), rồi
- *  bỏ chuỗi khỏi bộ nhớ trình duyệt: người đang đăng nhập không phải đăng nhập lại. Chuỗi đã hết (401) → bỏ (không còn dấu đăng nhập nào
- *  thì về màn đăng nhập). Mất mạng / máy chủ lỗi → ném LoiApi, giữ chuỗi cho lần mở sau. Trong app không gọi. */
+ *  bỏ chuỗi khỏi bộ nhớ trình duyệt: người đang đăng nhập không phải đăng nhập lại. Thẻ khác của máy vừa đổi cùng chuỗi đó (409
+ *  da_chuyen_cookie — cookie mới đã về trình duyệt) → chỉ bỏ chuỗi cũ, giữ đăng nhập (không xóa bản nháp, không về màn đăng nhập; cookie
+ *  thật ra không có thì lời gọi sau 401 như thường). Chuỗi đã hết (401) → bỏ (không còn dấu đăng nhập nào thì về màn đăng nhập). Mất mạng / máy chủ lỗi → ném LoiApi, giữ chuỗi cho lần mở sau. Trong app không gọi. */
 export async function chuyenPhienCu(): Promise<void> {
   const tab = doc(phienTab(), KHOA_PHIEN_CU)
   const cu = tab ?? doc(nhoMay(), KHOA_PHIEN_CU)
@@ -165,6 +166,8 @@ export async function chuyenPhienCu(): Promise<void> {
   if (r.ok) {
     const nguoi = tra.nguoi as { email?: string } | undefined
     datPhienWeb(dauMoi(), nguoi?.email ?? email)
+  } else if (r.status === 409 && tra.ma === 'da_chuyen_cookie') {
+    datPhienWeb(phienWeb() ?? dauMoi(), doc(nhoMay(), KHOA_NGUOI) || email)
   } else if (r.status === 401 || r.status === 422) {
     if (phienWeb()) for (const s of [phienTab(), nhoMay()]) ghi(s, KHOA_PHIEN_CU, null)    // thẻ khác đã đổi sang cookie
     else datPhienWeb(null)

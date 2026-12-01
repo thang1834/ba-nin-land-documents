@@ -4,7 +4,7 @@
 // lần; luồng sự kiện `het_phien` sau lần đổi chuỗi → nối lại (cookie mới), 401 khi nối thì dừng. Trong app vẫn header Authorization.
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { LoiApi } from '../src/api/client'
-import { _datMoiTruong, ngheSuKien, trungTam } from '../src/api/trung-tam'
+import { _datMoiTruong, CAU_CHUA_DANG_XUAT, dangXuatWeb, ngheSuKien, trungTam } from '../src/api/trung-tam'
 import {
   _datFetchWeb, chuyenPhienCu, dangNhapGoogle, dangNhapMaGhep, datPhienWeb, KHOA_DAU, KHOA_NGUOI, KHOA_PHIEN_CU, phienWeb, web,
 } from '../src/api/web'
@@ -124,6 +124,40 @@ describe('phiên bản web bằng cookie', () => {
     ngheSuKien(0, () => undefined, { het: () => { het2 = true }, ngu: async () => undefined })
     await cho(() => het2)
     expect([lan.length, phienWeb()]).toEqual([2, 'dau'])                     // luồng dừng; lời gọi thường sau đó 401 mới bỏ đăng nhập
+  })
+
+  it('hai thẻ cùng đổi chuỗi cũ: thẻ nhận 409 da_chuyen_cookie (về trước thẻ kia) giữ đăng nhập, không xóa bản nháp dùng chung', async () => {
+    localStorage.setItem(KHOA_PHIEN_CU, 'cu')
+    localStorage.setItem(KHOA_NGUOI, 'a@gmail.com')
+    localStorage.setItem('gtdd_nd_nhap', '{"nguoi":"a@gmail.com"}')                 // đơn đang nhập dở (chung/nho-nguoi.ts)
+    let traThe1: ((r: Response) => void) | undefined
+    let lan = 0
+    _datFetchWeb(() => (lan++ === 0 ? new Promise<Response>(xong => { traThe1 = xong })
+      : Promise.resolve(json({ loi: 'Phiên đã chuyển sang cookie ở thẻ khác.', ma: 'da_chuyen_cookie' }, 409))))
+    const the1 = chuyenPhienCu()
+    await chuyenPhienCu()                                                     // thẻ 2 gửi cùng chuỗi cũ, trả lời về trước
+    expect([!!phienWeb(), web.canDangNhap, web.email, localStorage.getItem('gtdd_nd_nhap'), localStorage.getItem(KHOA_PHIEN_CU)])
+      .toEqual([true, false, 'a@gmail.com', '{"nguoi":"a@gmail.com"}', null])
+    traThe1!(json({ ok: true, nguoi: { email: 'a@gmail.com' } }))
+    await the1
+    expect([!!phienWeb(), web.canDangNhap, localStorage.getItem('gtdd_nd_nhap')]).toEqual([true, false, '{"nguoi":"a@gmail.com"}'])
+  })
+
+  it('đăng xuất: máy chủ không xác nhận (mất mạng, 5xx) → báo lỗi, vẫn đăng nhập; 200 hay 401 (phiên đã hết, cookie đã bị xóa) → bỏ dấu', async () => {
+    datPhienWeb('dau', 'a@gmail.com')
+    for (const loi of [async () => { throw new TypeError('Failed to fetch') }, async () => json({ loi: 'bận', ma: 'qua_tai' }, 503)]) {
+      _datMoiTruong(loi, null)
+      expect((await dangXuatWeb().catch(e => e) as LoiApi).loi).toBe(CAU_CHUA_DANG_XUAT)
+      expect([phienWeb(), web.canDangNhap]).toEqual(['dau', false])
+    }
+    const goi: Goi[] = []
+    _datMoiTruong(async (url, init) => { ghiGoi(goi, url, init); return json({ ok: true }) }, null)
+    await dangXuatWeb()
+    expect([goi.map(g => [g.method, new URL(g.url).pathname]), phienWeb(), web.canDangNhap]).toEqual([[['POST', '/api/v1/dang-xuat']], null, true])
+    datPhienWeb('dau-2', 'a@gmail.com')
+    _datMoiTruong(async () => json({ loi: 'hết', ma: 'chua_dang_nhap' }, 401), null)
+    await dangXuatWeb()
+    expect(phienWeb()).toBeNull()
   })
 
   it('rời trang (fetch keepalive) trong trình duyệt không gắn Authorization; trong app vẫn gắn', () => {

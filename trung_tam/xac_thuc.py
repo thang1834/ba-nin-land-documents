@@ -49,7 +49,7 @@ from trung_tam import lich_su, nhat_ky
 from trung_tam import bao_mat
 from trung_tam.bao_mat import HEADER_PHIEN_CU, HEADER_PHIEN_MOI, KHOA_PHIEN_MOI
 from trung_tam.csdl import PHIEN
-from trung_tam.loi import CAN_CAP_NHAT, CHUA_DANG_NHAP, CHUA_DUOC_CAP, DU_LIEU_SAI, KHAC_NGUON, KHONG_DU_QUYEN, TOKEN_SAI, LoiApi
+from trung_tam.loi import CAN_CAP_NHAT, CHUA_DANG_NHAP, CHUA_DUOC_CAP, DA_CHUYEN_COOKIE, DU_LIEU_SAI, KHAC_NGUON, KHONG_DU_QUYEN, TOKEN_SAI, LoiApi
 
 HEADER_BAN = 'X-BaNin-Ban'
 CHAM_DUNG_CUOI = timedelta(minutes=5)       # ghi lần dùng cuối của thiết bị tối đa 5 phút một lần, không ghi mỗi yêu cầu
@@ -260,15 +260,16 @@ def dat_cookie(response, chuoi, chi_dien_thoai):
 def doi_sang_cookie(request: Request, response, phien, ai):
     """Phiên web cũ (chuỗi trong localStorage / sessionStorage, gửi bằng header — trước 01/12/2026) → đổi chuỗi mới, trả bằng cookie;
     chuỗi cũ còn GIU_CHUOI_CU như lần đổi định kỳ (thẻ khác còn chạy giao diện cũ không đứt ngay), rồi hết — bản chép chuỗi nằm lại
-    trong bộ nhớ trình duyệt không dùng được nữa. Chỉ phiên web, chỉ khi gửi bằng chuỗi đang dùng (chuỗi vừa bị đổi → 401)."""
+    trong bộ nhớ trình duyệt không dùng được nữa. Chỉ phiên web. Gửi bằng chuỗi vừa bị đổi (còn trong GIU_CHUOI_CU — thẻ khác cùng máy
+    vừa đổi xong, cookie mới đã về trình duyệt): 409 da_chuyen_cookie, không đổi gì — giao diện chỉ bỏ chuỗi cũ, không đăng xuất."""
     if ai.thiet_bi.loai != 'web' or ai.chi_cai_may_tho:
         raise LoiApi(422, DU_LIEU_SAI, 'Chỉ bản web giữ phiên bằng cookie.')
     chuoi = chuoi_phien(request)
     P, moi = M.PhienDangNhap, secrets.token_urlsafe(32)
     kq = phien.execute(update(P).where(P.id == ai.phien_id, P.bam == bam(chuoi))
                        .values(bam_cu=P.bam, bam=bam(moi), xoay_luc=func.now()))
-    if not kq.rowcount:
-        raise LoiApi(401, CHUA_DANG_NHAP, 'Phiên đăng nhập đã hết hạn hoặc thiết bị đã bị thu hồi — đăng nhập lại.')
+    if not kq.rowcount:                     # _nguoi đã nhận chuỗi này: nó là chuỗi vừa bị đổi (bam_cu)
+        raise LoiApi(409, DA_CHUYEN_COOKIE, 'Phiên đã chuyển sang cookie ở thẻ khác.')
     phien.commit()                          # trước khi trả lời: máy khách nhận cookie là chuỗi mới đã có trong CSDL
     dat_cookie(response, moi, ai.chi_dien_thoai)
 
