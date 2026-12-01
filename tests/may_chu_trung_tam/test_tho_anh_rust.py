@@ -188,7 +188,7 @@ def test_chay_song_song_do_the_gt_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_p
     assert nk == len(CA_THE), nk                             # máy chủ dò ra mọi thẻ
     # góc mọi ảnh trùng máy chủ (lệch ≤ 0,5 % cạnh); có mã QR (rõ hay hỏng) thì chiều thẻ trùng máy chủ; thẻ không có MRZ / mã QR: bản
     # Python cho chiều 0, máy thợ không quyết được → 'khong_chac' (máy chủ giữ phần việc đó)
-    assert kq['gt'] == {'dat': len(CA_THE) - 3, 'lech': 0, 'khong_chac': 3, 'cho': 0, 'bia_doi': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
+    assert kq['gt'] == {'dat': len(CA_THE) - 3, 'lech': 0, 'khong_chac': 3, 'cho': 0, 'bia_doi': 0, 'bo_qua': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
 
 
 def _bia_gia(ma, quay=0):
@@ -259,7 +259,7 @@ def test_chay_song_song_doc_bia_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_pat
         kq = anh_so.so(p)
         ma = [p.get(M.TnHoSo, h).ma_goi_y for h, _ in ho_so]
     assert all(ma), ma                                      # máy chủ đọc ra mã cả ba bìa (chữ I của Arial có khi ra L — không sao: so hai bên)
-    assert kq['bia'] == {'dat': 3, 'lech': 0, 'khong_chac': 0, 'cho': 0, 'bia_doi': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
+    assert kq['bia'] == {'dat': 3, 'lech': 0, 'khong_chac': 0, 'cho': 0, 'bia_doi': 0, 'bo_qua': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
 
 
 def test_banin_tho_loai_anh_trang_hop_le_trong_tham_so(nhi_phan, tmp_path):

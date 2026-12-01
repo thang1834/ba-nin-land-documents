@@ -297,6 +297,41 @@ fn la_so(ts: &[(Box<str>, J)]) -> bool {
     ts.iter().any(|(k, x)| &**k == "so" && *x == J::Dung(true))
 }
 
+/// Kết quả việc so đúng dạng của mục: 'gt' {goc?: null | [[x, y] × 4] 0–1, xoay?: null | 0 / 90 / 180 / 270}; 'bia' {ma?: null | chữ
+/// ≤ 60, can_kiem?: bool, ung_vien?: [chữ ≤ 60] ≤ 10, ly_do?: chữ ≤ 40, khong_chac?: bool}. Khóa lạ / sai dạng → câu lỗi.
+fn kiem_ket_qua(muc: &J, kq: &J) -> Result<(), &'static str> {
+    let J::Tu(t) = kq else {
+        return Err("Kết quả phải là một đối tượng.");
+    };
+    let chu = |x: &J, n: usize| matches!(x, J::Rong) || matches!(x, J::Chu(s) if s.chars().count() <= n);
+    let so01 = |x: &J| match x {
+        J::So(n) => (0..=1).contains(n),
+        J::Thuc(f) => (0.0..=1.0).contains(f),
+        _ => false,
+    };
+    for (k, x) in t {
+        let dung = match (muc, &**k) {
+            (J::Chu(m), "goc") if &**m == "gt" => match x {
+                J::Rong => true,
+                J::Ds(d) => d.len() == 4 && d.iter().all(|p| matches!(p, J::Ds(xy) if xy.len() == 2 && xy.iter().all(so01))),
+                _ => false,
+            },
+            (J::Chu(m), "xoay") if &**m == "gt" => matches!(x, J::Rong) || matches!(x, J::So(0 | 90 | 180 | 270)),
+            (J::Chu(m), "ma") if &**m == "bia" => chu(x, 60),
+            (J::Chu(m), "ly_do") if &**m == "bia" => matches!(x, J::Chu(s) if s.chars().count() <= 40),
+            (J::Chu(m), "can_kiem" | "khong_chac") if &**m == "bia" => matches!(x, J::Dung(_)),
+            (J::Chu(m), "ung_vien") if &**m == "bia" => {
+                matches!(x, J::Ds(d) if d.len() <= 10 && d.iter().all(|u| matches!(u, J::Chu(s) if s.chars().count() <= 60)))
+            }
+            _ => false,
+        };
+        if !dung {
+            return Err("Kết quả việc so sai dạng (khóa lạ hay giá trị ngoài khoảng).");
+        }
+    }
+    Ok(())
+}
+
 /// POST /api/v1/tho/viec/{id}/anh-so {lan_nhan, ket_qua} — tuyến CHỈ có bản Rust (GĐ B, chạy song song một tuần): máy thợ đang giữ việc
 /// `anh_trang` chế độ so (`tham_so.so`) gửi kết quả xử lý ảnh của nó (`muc` 'gt': {goc, xoay}; 'bia': {ma, ung_vien, can_kiem, ly_do}) —
 /// KHÔNG đổi trang / hồ sơ: việc xong với `ket_qua` = {muc, may_tho: ket_qua}; `python -m trung_tam.anh_so` so với kết quả máy chủ.
@@ -325,6 +360,9 @@ pub async fn anh_so(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         return Err(sai("Việc này không phải việc chạy song song.", "viec"));
     }
     let muc = ts.iter().find(|(k, _)| &**k == "muc").map_or(J::Rong, |(_, x)| x.clone());
+    if let Err(cau) = kiem_ket_qua(&muc, &ket_qua) {
+        return Err(sai(cau, "ket_qua"));
+    }
     let kq = jsonb(&J::Tu(vec![("muc".into(), muc), ("may_tho".into(), ket_qua)]))?;
     sqlx::query(concat!(
         "UPDATE viec SET trang_thai = 'xong', tien_do = 100, xong_luc = now(), han_thue = NULL, ket_qua = $2::jsonb, ",
