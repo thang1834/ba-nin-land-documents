@@ -1646,6 +1646,7 @@ dependencies = [
  "hyper-util",
  "kho_drive",
  "loi",
+ "lopdf",
  "md-5",
  "regex",
  "serde",
