@@ -11,7 +11,7 @@ import 'leaflet/dist/leaflet.css'
 import './ban-do.css'
 import type { DuLieuIn } from './in-to'
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- thuộc tính thửa GeoJSON và đối tượng Leaflet không có kiểu đủ trường */
 export type ThuocTinh = Record<string, any>
 export interface BoBd { ma: string; ten: string; mau: string }
 export interface DuLieuTo {
@@ -194,7 +194,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   let D: DuLieuTo | null = null
   let BOI: DuLieuTo['bo'] = { chinh: { ma: '', ten: '', mau: '#333' }, phu: null }
   let MAU: Record<string, string> = {}
-  let CAI = docCai()
+  const CAI = docCai()
   let timCho: { to: string; thua: string } | null = null
   function ghi() { try { localStorage.setItem(KHOA_LUU, JSON.stringify(CAI)) } catch { /* bỏ qua */ } }
 

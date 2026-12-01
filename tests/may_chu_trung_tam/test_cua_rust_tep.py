@@ -10,11 +10,12 @@ import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import sessionmaker
 
 from trung_tam import mo_hinh as M
@@ -436,6 +437,34 @@ def test_nguoi_tai_ngat_thi_dong_tep(may):
             time.sleep(0.1)
     finally:
         p.unlink()
+
+
+def test_khoa_tho_chi_tai_tep_cua_viec_dang_giu_trung_ban_python(may):
+    """BM-6: khóa máy thợ tải tệp kho — tệp trong gói của việc nó đang giữ thì bản Rust tự phát; tệp ngoài gói, việc hết hạn thuê, việc đã
+    xong → cùng 403 như Python, bản Rust tự trả lời (không nhường)."""
+    x = may.nguoi['tho']
+    with may.nha_may.begin() as p:
+        v = M.Viec(dia_ban_id=_id(may, M.DiaBan)[0], loai='doc_ban_do', trang_thai='dang_lam', thiet_bi_nhan_id=x['tb'], so_lan_nhan=1,
+                   han_thue=func.now() + timedelta(minutes=5))
+        p.add(v)
+        p.flush()
+        vid = v.id
+        p.add_all([M.ViecTep(viec_id=vid, sha256=s) for s in (SHA[1], SHA[9])])
+    try:
+        def ca(sha, ma):
+            b, kq = _so(may, f'/api/v1/tho/tep/{sha}', _h(x))
+            assert kq == [] and (b.status_code, b.headers.get('x-banin-cua')) == (ma, 'rust' if ma != 404 else None), (sha, b.status_code, b.text[:200])
+        ca(SHA[1], 200)                                          # trong gói, có trong kho
+        ca(SHA[9], 404)                                          # trong gói, không có trên đĩa: nhường Python (Drive) — 404
+        for sha in (SHA[6], 'f' * 64):                           # ngoài gói: có / không có trong kho cùng một câu
+            ca(sha, 403)
+        for gan in ("han_thue = now() - interval '1 second'", "trang_thai = 'xong', han_thue = now() + interval '5 minutes'"):
+            with may.nha_may.begin() as p:
+                p.execute(text(f'UPDATE viec SET {gan} WHERE id = :i'), {'i': vid})
+            ca(SHA[1], 403)
+    finally:
+        with may.nha_may.begin() as p:
+            p.execute(text('DELETE FROM viec WHERE id = :i'), {'i': vid})
 
 
 def test_hang_so_chep_tay_khop_ban_python():
