@@ -4,6 +4,12 @@
 //! banin-ocr --ort <onnxruntime.dll | libonnxruntime.so> --mo-hinh <thư mục mô hình rapidocr> [--may cpu|cuda|dml] [--luong N]
 //!           [--cuda <thư mục DLL CUDA>] [--cudnn <thư mục DLL cuDNN>] <ảnh…>
 //!
+//! Chế độ đọc mã trong vùng (`goi_y_ma.doc_ma_vung`, tuyến `doc-vung` của cửa Rust — GĐ G của docs/ke-hoach-rust.md):
+//! `--vung x0,y0,x1,y1` (0–1 trên ảnh như trang hiện ra) → mỗi ảnh {"tep", "ma": mã | null, "ung_vien": [≤ 3], "ms"}; ảnh bản Rust chưa
+//! chắc đọc như bản Python (`loi::Loi::KhongChac` của `ocr::ma_bia`) → {"tep", "nhuong": lý do}. `--xoay 0|90|180|270`: xoay ảnh theo
+//! chiều kim đồng hồ trước khi đọc như `jpeg_trang` (`Image.rotate(-xoay, expand=True)` — chuyển vị đúng điểm ảnh; bản Python không xoay
+//! theo EXIF ở nhánh này nên ở đây cũng không). Ảnh tên `-`: đọc byte từ đầu vào chuẩn (rust/so_gd5.py — ảnh thật không chép ra đĩa).
+//!
 //! Ảnh giải nén bằng crate `image` (JPEG khác libjpeg-turbo ở vài phần trăm điểm ảnh, rust/README.md mục *Ảnh và OCR*): chữ có thể
 //! lệch vài dòng so với bản Python trên ảnh JPEG; module Python `banin_loi` nhận điểm ảnh do Pillow giải nén nên không bị.
 
@@ -15,9 +21,24 @@ use std::time::Instant;
 use ocr::{Anh, CauHinh, May, MayDoc};
 use serde_json::json;
 
-const CACH_DUNG: &str = "banin-ocr --ort <thư viện onnxruntime> --mo-hinh <thư mục mô hình> [--may cpu|cuda|dml] [--luong N] [--cuda <thư mục>] [--cudnn <thư mục>] <ảnh…>";
+const CACH_DUNG: &str = "banin-ocr --ort <thư viện onnxruntime> --mo-hinh <thư mục mô hình> [--may cpu|cuda|dml] [--luong N] [--cuda <thư mục>] [--cudnn <thư mục>] [--vung x0,y0,x1,y1 [--xoay 0|90|180|270]] <ảnh…>";
 
-fn tham_so() -> Result<(CauHinh, Vec<PathBuf>), String> {
+/// Chế độ đọc mã trong vùng: vùng 0–1, độ xoay theo chiều kim đồng hồ.
+struct DocVung {
+    vung: [f64; 4],
+    xoay: u32,
+}
+
+fn doc_vung(s: &str) -> Result<[f64; 4], String> {
+    let so: Vec<f64> = s
+        .split(',')
+        .map(|x| x.trim().parse::<f64>())
+        .collect::<Result<_, _>>()
+        .map_err(|_| "--vung là bốn số x0,y0,x1,y1")?;
+    <[f64; 4]>::try_from(so).map_err(|_| "--vung là bốn số x0,y0,x1,y1".to_string())
+}
+
+fn tham_so() -> Result<(CauHinh, Vec<PathBuf>, Option<DocVung>), String> {
     let mut ch = CauHinh {
         ort: PathBuf::new(),
         mo_hinh: PathBuf::new(),
@@ -27,6 +48,7 @@ fn tham_so() -> Result<(CauHinh, Vec<PathBuf>), String> {
         cudnn: None,
     };
     let mut anh = vec![];
+    let (mut vung, mut xoay) = (None, 0u32);
     let mut it = std::env::args_os().skip(1);
     while let Some(a) = it.next() {
         let mut gia_tri = || it.next().ok_or_else(|| format!("thiếu giá trị sau {}", a.to_string_lossy()));
@@ -50,6 +72,14 @@ fn tham_so() -> Result<(CauHinh, Vec<PathBuf>), String> {
                     _ => return Err("--may là cpu, cuda hoặc dml".into()),
                 };
             }
+            Some("--vung") => vung = Some(doc_vung(&gia_tri()?.to_string_lossy())?),
+            Some("--xoay") => {
+                xoay = gia_tri()?
+                    .to_str()
+                    .and_then(|v| v.parse().ok())
+                    .filter(|n| [0, 90, 180, 270].contains(n))
+                    .ok_or("--xoay là 0, 90, 180 hoặc 270")?;
+            }
             Some("-h" | "--help") => return Err(String::new()),
             Some(s) if s.starts_with("--") => return Err(format!("tham số lạ {s}")),
             _ => anh.push(PathBuf::from(a)),
@@ -58,11 +88,25 @@ fn tham_so() -> Result<(CauHinh, Vec<PathBuf>), String> {
     if ch.ort.as_os_str().is_empty() || ch.mo_hinh.as_os_str().is_empty() {
         return Err("cần --ort và --mo-hinh".into());
     }
-    Ok((ch, anh))
+    if xoay != 0 && vung.is_none() {
+        return Err("--xoay chỉ dùng với --vung".into());
+    }
+    Ok((ch, anh, vung.map(|vung| DocVung { vung, xoay })))
 }
 
+/// Byte của ảnh: tệp, hay đầu vào chuẩn khi tên là `-`.
+fn doc_byte(tep: &PathBuf) -> Result<Vec<u8>, String> {
+    if tep.as_os_str() == "-" {
+        let mut b = Vec::new();
+        std::io::Read::read_to_end(&mut std::io::stdin(), &mut b).map_err(|e| e.to_string())?;
+        return Ok(b);
+    }
+    std::fs::read(tep).map_err(|e| e.to_string())
+}
+
+/// Ảnh RGB xoay theo EXIF như `toa_do._anh`.
 fn mo_anh(tep: &PathBuf) -> Result<Anh, String> {
-    let du = std::fs::read(tep).map_err(|e| e.to_string())?;
+    let du = doc_byte(tep)?;
     let mut d = image::ImageReader::new(std::io::Cursor::new(du))
         .with_guessed_format()
         .map_err(|e| e.to_string())?
@@ -75,8 +119,43 @@ fn mo_anh(tep: &PathBuf) -> Result<Anh, String> {
     Anh::moi(im.width() as usize, im.height() as usize, im.into_raw()).map_err(|e| e.to_string())
 }
 
+/// Ảnh như `jpeg_trang` xoay `xoay` độ theo chiều kim đồng hồ: `Image.open` (không theo EXIF) → `rotate(-xoay, expand=True)`; 0 độ thì
+/// như `mo_anh` (bản Python trả nguyên byte, `_anh` xoay theo EXIF).
+fn mo_anh_xoay(tep: &PathBuf, xoay: u32) -> Result<Anh, String> {
+    if xoay == 0 {
+        return mo_anh(tep);
+    }
+    let du = doc_byte(tep)?;
+    let im = image::ImageReader::new(std::io::Cursor::new(du))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?
+        .decode()
+        .map_err(|e| e.to_string())?;
+    let im = match xoay {
+        90 => im.rotate90(),
+        180 => im.rotate180(),
+        _ => im.rotate270(),
+    }
+    .into_rgb8();
+    Anh::moi(im.width() as usize, im.height() as usize, im.into_raw()).map_err(|e| e.to_string())
+}
+
+/// Một ảnh ở chế độ `--vung` → dòng JSON.
+fn dong_vung(may: &mut MayDoc, tep: &PathBuf, dv: &DocVung) -> serde_json::Value {
+    let t = Instant::now();
+    let a = match mo_anh_xoay(tep, dv.xoay) {
+        Ok(a) => a,
+        Err(e) => return json!({"tep": tep, "loi": e}),
+    };
+    match ocr::ma_bia::doc_ma_vung(&a, dv.vung, |b| may.khung_dong(b)) {
+        Ok((ma, ung)) => json!({"tep": tep, "ma": ma, "ung_vien": ung, "ms": t.elapsed().as_secs_f64() * 1000.0}),
+        Err(loi::Loi::KhongChac(l)) => json!({"tep": tep, "nhuong": l}),
+        Err(e) => json!({"tep": tep, "loi": e.to_string()}),
+    }
+}
+
 fn main() -> ExitCode {
-    let (ch, cac_anh) = match tham_so() {
+    let (ch, cac_anh, vung) = match tham_so() {
         Ok(v) => v,
         Err(e) => {
             if !e.is_empty() {
@@ -96,6 +175,12 @@ fn main() -> ExitCode {
     eprintln!("{}", may.may_doc());
     let mut ra = std::io::stdout().lock();
     for tep in &cac_anh {
+        if let Some(dv) = &vung {
+            if writeln!(ra, "{}", dong_vung(&mut may, tep, dv)).is_err() {
+                return ExitCode::from(1);
+            }
+            continue;
+        }
         let t = Instant::now();
         let dong = match mo_anh(tep).and_then(|a| may.khung_dong(&a).map_err(|e| e.to_string())) {
             Ok(d) => json!({"tep": tep, "dong": d, "ms": t.elapsed().as_secs_f64() * 1000.0}),
