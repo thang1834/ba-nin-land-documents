@@ -130,6 +130,10 @@ def noi_dung():
     hang('DON_THU_MUC_WEB', '&str', _chu(ND.THU_MUC_DON_WEB))
     hang('DON_THU_MUC', '&str', _chu(DON.THU_MUC))
     hang('DON_GIU_GIO', 'u64', str(DON.GIU_GIO))
+    cap('DON_TEP', DON.TEP)
+    # mở đơn đã lưu để sửa (routers/nhap_don.mo_da_luu)
+    cap('DON_ANH_DA_LUU', ND.ANH_DA_LUU)
+    hang('DON_CAU_DA_CHUYEN', '&str', _chu(ND.CAU_DA_CHUYEN))
     return '\n'.join(ra) + '\n'
 
 

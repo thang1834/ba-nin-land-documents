@@ -445,6 +445,8 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Cửa máy chủ: thêm bản Rust cho bảng kế hoạch đổi tên tính lại theo ô sửa (POST /viec/{id}/doi-ten/ke-hoach, trang Đổi tên theo mã GCN) (#922) |
 | 01/12/2026 | BM-10: danh sách loại ảnh được gửi model `LLM_DUOC_GUI` (GCN / GT / đơn / phiếu kê thửa) ở cả Python và Rust, trang bị chặn có trạng thái `chan` riêng (không tính chưa OCR); đổi danh sách phải dựng lại `banin` + cập nhật máy thợ (#939) |
 | 01/12/2026 | Kiểm: bộ thu câu SQL Rust hiểu macro nhập bằng bí danh `use …::{chon as chon_may}` — `test_cau_sql_rust` hết đỏ sau chuỗi máy thợ (#944) |
+| 01/12/2026 | Củng cố sqlx theo kiểm chéo: Alembic bỏ qua bảng `_sqlx_migrations`, test so lược đồ thêm quyền / RLS / domain / chủ sở hữu; Dọn ảnh cũ khóa `tep:<sha>` chống xóa nhầm tệp vừa gửi lại (đường gửi ảnh Tiếp nhận) (#938) |
+| 01/12/2026 | Cửa Rust thêm Sửa đơn đã lưu (mo-da-luu) và lượt kiểm trước của hộp Lưu (dung-don chi_kiem) (246 / 282 tuyến có bản Rust); In cả ngày, PDF đơn / phiếu, dựng đơn ra PDF, nạp ảnh, Lưu vào hồ sơ, Word / đọc phiếu ở lại Python (PDF / ảnh / ingest + xlsx Bước 4 không trùng byte) (#942) |
 
 ---
 

@@ -59,16 +59,16 @@ const O_DU_LIEU: [&str; 17] = [
 const O_THUA: [&str; 7] = ["thua", "to", "dia_chi", "dien_tich", "loai_dat", "thoi_han", "nguon_goc"];
 
 /// Thân DonWeb đã đọc; du_lieu / tb là chữ JSON của model_dump (V có Rc — không giữ qua điểm chờ).
-struct DonWeb {
-    mau: String,
-    du_lieu: String,
+pub(super) struct DonWeb {
+    pub(super) mau: String,
+    pub(super) du_lieu: String,
     giay: &'static str,
     tb: String,
-    don_id: String,
+    pub(super) don_id: String,
 }
 
 /// Chữ JSON (dict) → Tu.
-fn tu_json(s: &str) -> Kq<Tu> {
+pub(super) fn tu_json(s: &str) -> Kq<Tu> {
     match crate::tuyen::ban_do::json::doc(s.as_bytes())?.v() {
         V::Tu(t) => Ok(t),
         _ => Err(Loi::Nhuong("không phải dict")),
@@ -123,7 +123,7 @@ fn du_lieu(t: &mut Than, mut c: Than) -> Tu {
 }
 
 /// DonWeb: mau, du_lieu, giay, tb (DonForm) + don_id, don_rev — lỗi theo thứ tự khai của mô hình.
-fn doc_don_web(t: &mut Than) -> Kq<DonWeb> {
+pub(super) fn doc_don_web(t: &mut Than) -> Kq<DonWeb> {
     let co = t.chu("mau", &CHU_TU_DO);
     let mau = t.bat_buoc("mau", co);
     let du_lieu_t = match t.con("du_lieu") {
@@ -176,7 +176,7 @@ fn sai(truong: &str, cau: &str) -> Loi {
     )
 }
 
-fn sai_o(e: &LoiO) -> Loi {
+pub(super) fn sai_o(e: &LoiO) -> Loi {
     sai(e.truong, &e.cau)
 }
 
