@@ -246,6 +246,11 @@ def test_anh_so_chi_ghi_vao_viec_khong_doi_ho_so(may_nhap):  # noqa: F811
     ('anh_xong_cho_viec_so', True, XONG, None, 'viec'),
     ('anh_so_cho_viec_thuong', False, SO, {'ket_qua': {'ma': 'x'}}, 'viec'),
     ('anh_so_thieu_ket_qua', True, SO, {}, 'ket_qua'),
+    ('anh_so_goc_thieu_diem', True, SO, {'ket_qua': {'goc': [[0, 0], [1, 0]], 'xoay': 0}}, 'ket_qua'),
+    ('anh_so_goc_ngoai_anh', True, SO, {'ket_qua': {'goc': [[0, 0], [1.2, 0], [1, 1], [0, 1]]}}, 'ket_qua'),
+    ('anh_so_xoay_sai', True, SO, {'ket_qua': {'xoay': 45}}, 'ket_qua'),
+    ('anh_so_khoa_la', True, SO, {'ket_qua': {'goc': None, 'them': 'x' * 1000}}, 'ket_qua'),
+    ('anh_so_khoa_cua_muc_khac', True, SO, {'ket_qua': {'ma': 'AB 123456'}}, 'ket_qua'),
 ])
 def test_anh_so_va_anh_xong_dung_loai_viec(may_nhap, ten, so, duong, than, truong):  # noqa: F811
     m = may_nhap

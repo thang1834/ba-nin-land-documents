@@ -41,7 +41,7 @@ def test_hen_gt_va_doc_bia_xep_viec_so_khi_bat(phien, monkeypatch):
     TN.hen_doc_bia(phien, h)
     assert _viec_so(phien) == []                           # không bật: chỉ việc nền của máy chủ
     assert {v.loai for v in phien.execute(select(M.Viec)).scalars()} == {TN.LOAI_VIEC_GT, TN.LOAI_VIEC_BIA}
-    monkeypatch.setenv(TN.BIEN_ANH_SO, 'gt')                     # chỉ mục gt: bìa không xếp
+    monkeypatch.setenv(TN.BIEN_ANH_SO, '1')                      # `1` = chỉ mục gt (bìa phải đặt tên): bìa không xếp
     _, hg, gtg, _, _ = _ho_so(phien, 'HSG')
     TN.hen_gt(phien, hg, gtg)
     TN.hen_doc_bia(phien, hg)
@@ -59,6 +59,20 @@ def test_hen_gt_va_doc_bia_xep_viec_so_khi_bat(phien, monkeypatch):
     assert so[0].tham_so == {'so': True, 'muc': 'gt', 'ho_so_id': h2.id, 'trang_id': gt2.id, 'tep': [tep2.sha256]}
     assert so[1].tham_so == {'so': True, 'muc': 'bia', 'ho_so_id': h2.id, 'trang_id': gcn2.id, 'tep': [tep2.sha256], 'bia_rev': h2.bia_rev,
                              'loai_trang': 'GCN', 'goc': GOC, 'xoay': 90}
+
+
+def test_don_viec_so_da_ket_thuc(phien):
+    from datetime import datetime, timedelta, timezone
+    db, h, gt, _, _ = _ho_so(phien)
+    cu, moi = datetime.now(timezone.utc) - timedelta(days=10), datetime.now(timezone.utc)
+    ds = [M.Viec(dia_ban_id=db.id, loai='anh_trang', trang_thai=tt, tham_so=ts, xong_luc=luc) for tt, ts, luc in (
+        ('xong', {'so': True}, cu), ('loi', {'so': True}, cu), ('xong', {'so': True}, moi), ('cho', {'so': True}, None),
+        ('xong', {'tep': []}, cu))]                       # việc ảnh thường (không so) không đụng
+    phien.add_all(ds)
+    phien.flush()
+    assert anh_so.don(phien, 7) == 2
+    assert anh_so.don(phien, 0) == 1
+    assert sorted(v.trang_thai for v in _viec_so(phien)) == ['cho', 'xong']
 
 
 def _xong(phien, db, ts, may_tho):
@@ -89,12 +103,25 @@ def test_so_ket_qua_may_tho_voi_may_chu(phien):
     _, h3, gt3, _, _ = _ho_so(phien, 'HS3')
     phien.add(M.Viec(dia_ban_id=db.id, loai=TN.LOAI_VIEC_GT, trang_thai='cho', khoa_trung=f'do_gt:{gt3.id}'))
     _xong(phien, db, {'muc': 'gt', 'ho_so_id': h3.id, 'trang_id': gt3.id}, {'goc': GOC, 'xoay': 0})       # máy chủ chưa làm → chờ
-    _, h4, gt4, _, _ = _ho_so(phien, 'HS4')
-    _xong(phien, db, {'muc': 'gt', 'ho_so_id': h4.id, 'trang_id': gt4.id}, {'goc': None, 'xoay': 0})      # cả hai không ra thẻ → đạt
+    _, h4, gt4, _, tep4 = _ho_so(phien, 'HS4')
+    _xong(phien, db, {'muc': 'gt', 'ho_so_id': h4.id, 'trang_id': gt4.id, 'tep': [tep4.sha256]}, {'goc': None, 'xoay': 0})   # cả hai không ra thẻ → đạt
+    # máy chủ BỎ QUA trang (không nhật ký) mà máy thợ dò ra góc: không tính lệch — 'bo_qua'
+    _, h5, gt5, _, tep5 = _ho_so(phien, 'HS5')
+    gt5.goc = GOC                                                                                         # người kiểm đã chỉnh góc
+    _xong(phien, db, {'muc': 'gt', 'ho_so_id': h5.id, 'trang_id': gt5.id, 'tep': [tep5.sha256]}, {'goc': GOC, 'xoay': 0})
+    _, h6, gt6, _, tep6 = _ho_so(phien, 'HS6')
+    gt6.xoay = 90                                                                                         # người kiểm đã xoay
+    _xong(phien, db, {'muc': 'gt', 'ho_so_id': h6.id, 'trang_id': gt6.id, 'tep': [tep6.sha256]}, {'goc': GOC, 'xoay': 0})
+    _, h7, gt7, _, tep7 = _ho_so(phien, 'HS7')
+    h7.trang_thai = 'da_chuyen'                                                                           # hồ sơ đã chuyển
+    _xong(phien, db, {'muc': 'gt', 'ho_so_id': h7.id, 'trang_id': gt7.id, 'tep': [tep7.sha256]}, {'goc': GOC, 'xoay': 0})
+    _, h8, gt8, _, _ = _ho_so(phien, 'HS8')
+    _xong(phien, db, {'muc': 'gt', 'ho_so_id': h8.id, 'trang_id': gt8.id, 'tep': ['f' * 64]}, {'goc': GOC, 'xoay': 0})   # ảnh đã bị thay
+    _xong(phien, db, {'muc': 'gt', 'ho_so_id': h8.id, 'trang_id': 999999, 'tep': ['f' * 64]}, {'goc': GOC, 'xoay': 0})    # trang đã xóa
     phien.flush()
     kq = anh_so.so(phien)
-    assert kq['gt'] == {'dat': 2, 'lech': 4, 'khong_chac': 1, 'cho': 1, 'bia_doi': 0}
-    assert kq['bia'] == {'dat': 1, 'lech': 1, 'khong_chac': 0, 'cho': 0, 'bia_doi': 1}
+    assert kq['gt'] == {'dat': 2, 'lech': 4, 'khong_chac': 1, 'cho': 1, 'bia_doi': 0, 'bo_qua': 5}
+    assert kq['bia'] == {'dat': 1, 'lech': 1, 'khong_chac': 0, 'cho': 0, 'bia_doi': 1, 'bo_qua': 0}
     ca = {c['viec_id']: c for c in kq['ca_lech']}
     assert abs(ca[v_lech.id]['lech_goc'] - 0.006) < 1e-9
     assert anh_so.lech_goc(GOC, None) is None and anh_so.lech_goc(GOC, GOC) == 0
