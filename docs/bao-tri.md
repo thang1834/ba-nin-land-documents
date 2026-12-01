@@ -449,6 +449,8 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Củng cố sqlx theo kiểm chéo: Alembic bỏ qua bảng `_sqlx_migrations`, test so lược đồ thêm quyền / RLS / domain / chủ sở hữu; Dọn ảnh cũ khóa `tep:<sha>` chống xóa nhầm tệp vừa gửi lại (đường gửi ảnh Tiếp nhận) (#938) |
 | 01/12/2026 | Cửa Rust thêm Sửa đơn đã lưu (mo-da-luu) và lượt kiểm trước của hộp Lưu (dung-don chi_kiem) (246 / 282 tuyến có bản Rust); In cả ngày, PDF đơn / phiếu, dựng đơn ra PDF, nạp ảnh, Lưu vào hồ sơ, Word / đọc phiếu ở lại Python (PDF / ảnh / ingest + xlsx Bước 4 không trùng byte) (#942) |
 | 01/12/2026 | BM-8 bước hai: bản web giữ phiên trong cookie `__Host-banin_phien` (HttpOnly, Secure, SameSite=Strict) + chống CSRF theo `Sec-Fetch-Site` / `Origin` ở cả Python và cửa Rust; máy thợ / app giữ header; phiên cũ chuyển sang cookie một lần — sau khi đưa lên nhắc F5 mọi thẻ (#943) |
+| 01/12/2026 | Kiểm: chuỗi đẩy lên so Python / Rust (`test_cua_rust_ghi_nhap`) hết chập chờn — `_gieo_nhap` và lượt `day_len` TRUNCATE mọi bảng trước khi gieo: danh sách bộ đang dùng không `ORDER BY` (cả hai bản) trả theo vị trí vật lý, sau `test_cua_rust_tho_tep` bảng đầy dòng chết nên thứ tự `xoa` của hai lượt lệch theo lúc autovacuum dọn |
+| 01/12/2026 | Kiểm: `test_chuoi_nhap_trung_ban_python` hết chập chờn — dọn bảng trước khi gieo (câu bộ đang dùng không ORDER BY nên thứ tự `xoa` theo vị trí vật lý dòng); hai test `test_cua_rust.py` còn đỏ là lệch thật `GET /tiep-nhan/{id}` (Python không ORDER BY, Rust có) — chưa sửa (#945) |
 
 ---
 
