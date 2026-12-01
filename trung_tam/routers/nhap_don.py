@@ -39,8 +39,8 @@ POST /api/v1/dia-ban/{id}/nhap-don/luu-ho-so        quyền sửa — {id, phien
                                                     thợ). Mã đã OCR / đã có trong hồ sơ quét → 409 trung_ma; máy thợ đang OCR phiên đó →
                                                     409 dang_ocr; đơn đã chuyển → 409 da_chuyen
 
-Bản Rust (rust/crates/may_chu): mac-dinh (src/tuyen/nhap_don_mac_dinh.rs), xem-truoc, word, thua (src/tuyen_ghi/nhap_don_giay.rs) — đổi ở đây
-thì đổi ở đó.
+Bản Rust (rust/crates/may_chu): mac-dinh (src/tuyen/nhap_don_mac_dinh.rs), xem-truoc, word, thua, da-luu/{don}/word (src/tuyen_ghi/
+nhap_don_giay.rs), phien GET / POST khi không còn ảnh phải xử lý (src/tuyen_ghi/nhap_don_phien.rs) — đổi ở đây thì đổi ở đó.
 
 Dựng giấy không ghi gì vào CSDL hay kho tệp; form nằm trong thân POST (không lên URL), trả lời no-store, không ghi nhật ký nội dung.
 

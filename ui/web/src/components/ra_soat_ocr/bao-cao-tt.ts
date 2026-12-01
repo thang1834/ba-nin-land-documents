@@ -26,6 +26,7 @@ export interface ThamSoXuat {
   bang: string; tach_chua_dat: boolean; pham_vi: string
   xuat_ho_so?: string                                                         // 'theo-ho-so' | 'chung' — Xuất kèm hồ sơ GCN/GT (17/11/2026)
   thong_bao?: boolean; tb_so_dau?: number | null; tb_ngay?: string | null      // Thông báo kết quả đăng ký (phiên đơn ĐKĐĐ, 16/11/2026)
+  ban_giao?: { ngay?: string | null; ghi_chu?: string }                        // Đánh dấu đã bàn giao khi xuất xong (CN-4, 29/11/2026)
 }
 export interface SoBanGiao { bao_cao: { bao_cao: string; ngay: string; so_ho_so: number }[]; so_ho_so: number }
 
@@ -67,6 +68,31 @@ export const cauUocKem = (u: { so_tep: number; co: number }) => (u.so_tep
   ? `Gói hồ sơ ước khoảng ${coHien(u.co)} (${so(u.so_tep)} tệp GCN / GT).`
   : 'Chưa có tệp GCN / GT nào để kèm — báo cáo vẫn xuất, không có gói hồ sơ.')
 export const CAU_KHONG_CO_GOI = 'Đã xuất báo cáo, không có tệp GCN / GT nào để kèm.'
+
+// Đánh dấu đã bàn giao khi xuất xong (CN-4, 29/11/2026 — bo_chay.tu_ban_giao): mặc định tắt, vì xuất báo cáo chưa là bàn giao (BR-22)
+export const NHAN_BAN_GIAO_KHI_XONG = 'Đánh dấu đã bàn giao khi xuất xong'
+export const GOI_Y_BAN_GIAO_KHI_XONG = 'Chỉ tích khi mang báo cáo này đi bàn giao ngay — ngày bàn giao là hôm nay; sửa / bỏ được ở bảng dưới.'
+export const CAU_XUAT_HUY = 'Việc xuất báo cáo đã bị hủy.'
+export const CAU_XUAT_LOI = 'Máy chủ không xuất được báo cáo — thử lại.'
+export interface BaoNoi { cau: string; muc: 'success' | 'warning'; giay?: number }
+/** Việc xuất kết thúc → các câu báo nổi + câu lỗi đặt vào hộp ('' khi xong): xong → "Đã xuất <tên>" (gói hồ sơ rỗng: câu vàng thay), rồi
+ *  câu đánh dấu bàn giao nếu có xin; lỗi / hủy → chỉ câu lỗi. */
+export function ketThucXuat(v: Pick<ViecTt, 'trang_thai' | 'loi' | 'ket_qua'>): { bao: BaoNoi[]; loi: string } {
+  if (v.trang_thai !== 'xong') return { bao: [], loi: v.trang_thai === 'huy' ? CAU_XUAT_HUY : (v.loi || CAU_XUAT_LOI) }
+  const kq = v.ket_qua
+  const bao: BaoNoi[] = [kq && 'ho_so_kem' in kq && !kq.ho_so_kem ? { cau: CAU_KHONG_CO_GOI, muc: 'warning', giay: 8 }
+    : { cau: `Đã xuất ${String(kq?.ten ?? 'báo cáo')}`, muc: 'success' }]
+  const bg = cauBanGiaoKhiXong(kq)
+  if (bg) bao.push(bg.muc === 'warning' ? { ...bg, giay: 8 } : bg)
+  return { bao, loi: '' }
+}
+/** ket_qua.ban_giao của việc xuất → câu báo thêm sau "Đã xuất …": đã đánh dấu (success) / lý do không đánh dấu (warning); null: không xin. */
+export function cauBanGiaoKhiXong(kq: Record<string, unknown> | null): { cau: string; muc: 'success' | 'warning' } | null {
+  const bg = kq?.ban_giao as { so_ho_so?: number; bo_qua?: string } | undefined
+  if (!bg) return null
+  if (bg.bo_qua) return { cau: bg.bo_qua, muc: 'warning' }
+  return { cau: `Đã đánh dấu bàn giao ${so(bg.so_ho_so ?? 0)} hồ sơ`, muc: 'success' }
+}
 /** Câu của nhãn cảnh báo cạnh tên báo cáo khi gói hồ sơ không đủ ('' khi đủ). */
 export const cauGoiThieu = (g: HoSoKem) => [g.thieu_tep ? `thiếu ${so(g.thieu_tep)} tệp` : '',
   g.ho_so_khong_tep ? `${so(g.ho_so_khong_tep)} hồ sơ không có tệp` : ''].filter(Boolean).join(' · ')
