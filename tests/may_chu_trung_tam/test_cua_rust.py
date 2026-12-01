@@ -490,7 +490,7 @@ def test_moi_tuyen_trung_ban_python_voi_moi_nguoi(may):
     db, viec = _id(may, M.DiaBan), _id(may, M.Viec)
     lech, cua = [], {}
     ids = {k: _id(may, m) for k, m in (('phien_ocr', M.PhienOcr), ('don', M.DonDkdd), ('don_mo', M.DonMo), ('tiep_nhan', M.TnHoSo),
-                                       ('theo_doi', M.TheoDoiThua), ('nhat_ky', M.NhatKy))}
+                                       ('theo_doi', M.TheoDoiThua), ('nhat_ky', M.NhatKy), ('ra_soat_dong', M.RaSoatDong))}
     for ten in ('admin', 'nv', 'nv2', 'nv3', 'web', 'dt', 'dt_web', 'cai', 'tho', 'khoa', 'het_han', 'dang_xuat', 'thu_hoi'):
         du = ten in ('admin', 'nv', 'nv2', 'nv3', 'web', 'dt')
         for d in so_cua.cac_tuyen(db if du else db[:1], viec if du else viec[:1], ids if du else {k: v[:1] for k, v in ids.items()}):
@@ -738,7 +738,7 @@ def test_dau_vao_la_trung_ban_python(may, ten):
     của cửa."""
     db, dau = _id(may, M.DiaBan)[0], _h(may.nguoi[ten])
     ids = {k: _id(may, m) for k, m in (('phien_ocr', M.PhienOcr), ('don', M.DonDkdd), ('don_mo', M.DonMo), ('tiep_nhan', M.TnHoSo),
-                                       ('theo_doi', M.TheoDoiThua), ('nhat_ky', M.NhatKy), ('viec', M.Viec))}
+                                       ('theo_doi', M.TheoDoiThua), ('nhat_ky', M.NhatKy), ('viec', M.Viec), ('ra_soat_dong', M.RaSoatDong))}
     bang = [re.compile('^' + re.escape(t).replace(r'\{id\}', r'\d+') + '$')
             for t in re.findall(r'tuyen!\(\s*"([^"]+)"', (GOC / 'rust/crates/may_chu/src/tuyen/mod.rs').read_text('utf-8'))]
     goc = sorted({p for d in so_cua.cac_tuyen([db], ids['viec'][:1], {k: v[:1] for k, v in ids.items()})

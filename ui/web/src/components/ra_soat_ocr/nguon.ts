@@ -10,6 +10,7 @@
 import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import type { TrangAnh, ViTriO } from '../chung/ImageViewer.vue'
 import type { DongRs, NhapForm } from './ra-soat'
+import { gocXoay, xoayAnh } from './xoay-anh'
 
 /** ten: tên có dấu theo thôn ("Rà soát An Đức", "Đơn ĐKĐĐ An Đức" — config.ten_phien), không có thì hiện mã. */
 export interface Phien { ma: string; ten?: string; xong: boolean; bang: string[] }
@@ -149,7 +150,12 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonRaSoat {
         async taiAnh(i) {
           const t = r.trang[i]!
           let url = anhNho.get(khoaAnh(t))
-          if (!url) url = URL.createObjectURL(await trungTam.blob(t.url))
+          if (!url) {
+            // bản Rust của máy chủ trả ảnh quét gốc + góc (x-banin-xoay): thu nhỏ và xoay ở đây; bản Python trả ảnh đã dựng sẵn
+            const { blob, dau } = await trungTam.blobDau(t.url)
+            const goc = gocXoay(dau)
+            url = URL.createObjectURL(goc === null ? blob : await xoayAnh(blob, goc))
+          }
           nhoAnh(khoaAnh(t), url)
           return url
         },

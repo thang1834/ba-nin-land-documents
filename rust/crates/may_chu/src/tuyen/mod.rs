@@ -19,6 +19,7 @@ pub(crate) mod ocr;
 mod quan_tri;
 mod quan_tri_thon;
 mod ra_soat;
+pub(crate) mod ra_soat_anh;
 pub(crate) mod ra_soat_dong;
 mod so_sach;
 pub(crate) mod so_theo_doi;
@@ -86,6 +87,7 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/dia-ban/{id}/phien-ocr", ra_soat::danh_sach_phien),
     tuyen!("/api/v1/phien-ocr/{id}/ra-soat", ra_soat_dong::bang),
     tuyen!("/api/v1/phien-ocr/{id}/so-nen", ra_soat_dong::so_nen),
+    tuyen!("/api/v1/ra-soat-dong/{id}/trang-anh", ra_soat_anh::trang_anh),
     tuyen!("/api/v1/dia-ban/{id}/ban-giao/ho-so", so_sach::ho_so_ban_giao),
     tuyen!("/api/v1/viec/{id}", viec::xem),
     tuyen!("/api/v1/dia-ban/{id}/ban-do/tong-quan", ban_do::tong_quan),
