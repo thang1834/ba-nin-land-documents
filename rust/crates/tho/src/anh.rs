@@ -122,6 +122,8 @@ pub fn lam_anh_trang(mt: &MoiTruong, giu: &GiuViec) -> Kq<&'static str> {
     if let Some(x) = kq.xoay {
         t.dat("xoay", J::Nguyen(x));
     }
+    // tuyến chỉ có ở cửa Rust: cửa chết / chưa bật thì Python trả 404 — như mọi lỗi máy chủ (Loi::MayChu), lam_mot_viec báo lỗi kèm thử
+    // lại (việc về hàng chờ), không coi là việc không còn; 503 chua_xu_ly_duoc của cửa thì goi tự gửi lại cùng Idempotency-Key
     mc.goi(
         Method::POST,
         &format!("/api/v1/tho/viec/{}/anh-xong", v.id),
