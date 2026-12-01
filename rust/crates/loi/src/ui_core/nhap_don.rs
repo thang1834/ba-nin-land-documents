@@ -13,7 +13,7 @@ const MAU: [&str; 3] = ["dat_o", "nn1", "nnN"];
 const MAU_NHIEU_THUA: &str = "nnN";
 const CANH_BAO_CHU_KY: &str =
     "Chưa có chữ ký từ điện thoại — \"<Mã> - GCN.pdf\" là đơn chưa ký (in ra ký tay, hoặc ký trên điện thoại rồi lưu).";
-const CANH_BAO_THE: &str = "Chưa có ảnh CCCD — hồ sơ lưu không có \"<Mã> - GT.pdf\", dòng báo cáo thiếu ngày sinh / giới tính (Bước 5 xếp Chưa \
+pub const CANH_BAO_THE: &str = "Chưa có ảnh CCCD — hồ sơ lưu không có \"<Mã> - GT.pdf\", dòng báo cáo thiếu ngày sinh / giới tính (Bước 5 xếp Chưa \
                             đạt chuẩn): chụp bằng điện thoại hoặc chọn file ảnh / PDF thẻ ở trên, hoặc lưu rồi bổ sung sau.";
 const CANH_BAO_MOT_MAT: &str = "Mới có một mặt thẻ CCCD — nên nạp đủ hai mặt.";
 
