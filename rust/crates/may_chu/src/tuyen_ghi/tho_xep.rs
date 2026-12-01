@@ -75,7 +75,15 @@ async fn ghi_them(g: &mut Ghi<'_>, v: &Viec, bo: Option<&str>) -> Kq<()> {
 }
 
 /// Thêm việc, ghi nhật ký của tuyến, trả 201 (lưu phản hồi cho Idempotency-Key).
-async fn xep(g: &mut Ghi<'_>, lap: &super::Lap, db: i64, loai: &str, tham_so: &Value, phien_ocr_id: Option<i64>, khoa: &str) -> Kq<TraLoi> {
+pub(super) async fn xep(
+    g: &mut Ghi<'_>,
+    lap: &super::Lap,
+    db: i64,
+    loai: &str,
+    tham_so: &Value,
+    phien_ocr_id: Option<i64>,
+    khoa: &str,
+) -> Kq<TraLoi> {
     // nhật ký của tuyến đổi tên bỏ `sua` khỏi tham_so (bảng sửa có thể rất dài)
     let bo = loai.starts_with("doi_ten_").then_some("sua");
     let v = match them(g, db, loai, &viet(tham_so)?, phien_ocr_id, Some(khoa)).await? {

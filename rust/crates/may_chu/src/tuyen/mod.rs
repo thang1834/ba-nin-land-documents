@@ -3,6 +3,7 @@
 
 pub(crate) mod ban_do;
 pub(crate) mod bao_cao_ngay;
+pub(crate) mod buoc_1;
 pub(crate) mod cau_hinh_app;
 mod chung;
 mod dia_ban;
@@ -123,6 +124,7 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/may-tho/cua-toi", tho::cua_toi),
     tuyen!("/api/v1/dia-ban/{id}/ho-so-quet", tho::ho_so_quet),
     tuyen!("/api/v1/dia-ban/{id}/tep", tho::cay_tep),
+    tuyen!("/api/v1/dia-ban/{id}/buoc-1/ngu-canh", buoc_1::ngu_canh),
     tuyen!("/api/v1/quan-tri-dia-ban/tong-quan", quan_tri::tong_quan),
     tuyen!("/api/v1/quan-tri-dia-ban/quy-doi-to", quan_tri::quy_doi_to),
     tuyen!("/api/v1/dia-ban/{id}/quan-tri-ban-do/bo", quan_tri::so_dgn),
