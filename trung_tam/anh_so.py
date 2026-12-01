@@ -12,6 +12,12 @@ ket_qua.may_tho (tuyến chỉ-Rust POST /tho/viec/{id}/anh-so); kết quả c�
   khi cùng mã (None = ''), so đúng từng ký tự, không chuẩn hóa khoảng trắng / hoa thường — có chủ ý: sau khi chuyển hẳn, mã máy thợ
   đọc ghi thẳng vào ma_goi_y, nên khác định dạng cũng là lệch cần sửa ở bản Rust; máy thợ báo không chắc (ocr::ma_bia nhường) → 'khong_chac'.
 
+- 'nhan' (nhãn mờ / tối của trang vừa nhận, GĐ C hướng A — tiep_nhan.so_nhan_nen ghi thẳng việc đã xong, không qua máy thợ): bản Python
+  (do_anh trên ảnh đã chuẩn hóa lưu trong kho) với bản Rust (banin_loi.anh_do_anh_tep trên BYTE GỐC gửi lên — như tuyến gửi trang bản
+  Rust sẽ làm). Đạt khi cùng tập nhãn (ít điểm ảnh / mờ / tối); bản Rust không giải được ảnh → lệch. Số đo bên nào nằm sát ngưỡng
+  (|net − NGUONG_NET| ≤ SAT_NET × NGUONG_NET hay |sang − NGUONG_TOI| ≤ SAT_SANG) thì việc còn được đếm / kê riêng ở 'sat' — lệch ở
+  đó là lật nhãn quanh ngưỡng, khác lệch hẳn. Đếm thêm số ngày (giờ Việt Nam) có lượt so (điều kiện bật tuyến Rust: docs/ke-hoach-rust.md GĐ5).
+
     python -m trung_tam.anh_so [--tu YYYY-MM-DD] [--chi-tiet]     tóm tắt (đạt / lệch / chờ / bỏ theo mục) + các ca lệch — chỉ đọc
     python -m trung_tam.anh_so --don NGAY                          xóa việc so đã kết thúc từ NGAY ngày trước (0: mọi việc so — sau tuần
                                                                    chạy song song / bước chuyển hẳn)
@@ -21,6 +27,7 @@ import argparse
 import json
 import sys
 from datetime import date
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -31,6 +38,10 @@ from trung_tam.csdl import tao_engine
 
 NGUONG_GOC = 0.005
 LOAI_SO = 'anh_trang'
+NGUONG_NET, NGUONG_TOI = 40, 110             # = scripts/may_chu/anh.py (test_anh_so kiểm hai bên bằng nhau)
+SAT_NET = 0.25                               # 'net' trong ±25 % ngưỡng (30–50): sát ngưỡng mờ
+GIO_VN = ZoneInfo('Asia/Ho_Chi_Minh')         # đếm "số ngày có lượt so" theo ngày làm việc
+SAT_SANG = 10                                # 'sang' trong ±10 mức ngưỡng (100–120): sát ngưỡng tối
 
 
 def lech_goc(a, b):
@@ -79,10 +90,30 @@ def _bia(phien, ts, mt):
     return ('dat' if py == may else 'lech'), {'may_chu': py, 'may_tho': may}
 
 
+def sat_nguong(d):
+    """Số đo {net, sang} (một bên) có nằm sát ngưỡng mờ / tối không."""
+    try:
+        return abs(float(d['net']) - NGUONG_NET) <= SAT_NET * NGUONG_NET or abs(float(d['sang']) - NGUONG_TOI) <= SAT_SANG
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def _nhan(kq):
+    """ket_qua của việc so `nhan` → ('dat' | 'lech', chi tiết, sát ngưỡng?)."""
+    py, rs = kq.get('may_chu') or {}, kq.get('rust')
+    sat = sat_nguong(py) or (rs is not None and sat_nguong(rs))
+    tt = 'dat' if rs is not None and sorted(py.get('nhan') or []) == sorted(rs.get('nhan') or []) else 'lech'
+    return tt, {'may_chu': py, 'rust': rs, 'sat_nguong': sat}, sat
+
+
 def so(phien, tu=None):
-    """→ {'gt' | 'bia': {'dat', 'lech', 'khong_chac', 'cho', 'bia_doi', 'bo_qua'}: số việc, 'ca_lech': [{viec_id, muc, ho_so_id, trang_id, …}]}."""
+    """→ {'gt' | 'bia': {'dat', 'lech', 'khong_chac', 'cho', 'bia_doi', 'bo_qua'}, 'nhan': {'dat', 'lech', 'sat', 'ngay'}: số việc (sat:
+    số việc có số đo sát ngưỡng, ngay: số ngày có lượt so), 'ca_lech': [{viec_id, muc, ho_so_id, trang_id, …}], 'ca_sat': [… việc `nhan`
+    sát ngưỡng]}."""
     kq = {m: {'dat': 0, 'lech': 0, 'khong_chac': 0, 'cho': 0, 'bia_doi': 0, 'bo_qua': 0} for m in ('gt', 'bia')}
-    ca = []
+    kq['nhan'] = {'dat': 0, 'lech': 0, 'sat': 0, 'ngay': 0}
+    ngay = set()
+    ca, ca_sat = [], []
     cau = select(M.Viec).where(M.Viec.loai == LOAI_SO, M.Viec.trang_thai == 'xong', M.Viec.tham_so['so'].as_boolean().is_(True))
     if tu is not None:
         cau = cau.where(M.Viec.xong_luc >= tu)
@@ -91,11 +122,24 @@ def so(phien, tu=None):
         muc = ts.get('muc')
         if muc not in kq:
             continue
+        dong = {'viec_id': v.id, 'muc': muc, 'ho_so_id': ts.get('ho_so_id'), 'trang_id': ts.get('trang_id')}
+        if muc == 'nhan':
+            tt, ct, sat = _nhan(v.ket_qua or {})
+            kq['nhan'][tt] += 1
+            if v.xong_luc is not None:                   # ngày theo giờ Việt Nam: lượt 00:00–07:00 không tính sang ngày trước (UTC)
+                ngay.add(v.xong_luc.astimezone(GIO_VN).date())
+            if sat:
+                kq['nhan']['sat'] += 1
+                ca_sat.append({**dong, **ct})
+            if tt == 'lech' and not sat:
+                ca.append({**dong, **ct})
+            continue
         tt, ct = (_gt if muc == 'gt' else _bia)(phien, ts, mt)
         kq[muc][tt] += 1
         if tt == 'lech':
-            ca.append({'viec_id': v.id, 'muc': muc, 'ho_so_id': ts.get('ho_so_id'), 'trang_id': ts.get('trang_id'), **ct})
-    return {**kq, 'ca_lech': ca}
+            ca.append({**dong, **ct})
+    kq['nhan']['ngay'] = len(ngay)
+    return {**kq, 'ca_lech': ca, 'ca_sat': ca_sat}
 
 
 def don(phien, ngay):
@@ -129,9 +173,16 @@ def main(argv=None):
         ty = f'{d["dat"] * 100 / tong:.1f} %' if tong else '—'
         print(f'{ten}: đạt {d["dat"]} / {tong} ({ty}), lệch {d["lech"]}, góc đạt mà máy thợ không chắc chiều {d["khong_chac"]}, '
               f'chờ máy chủ {d["cho"]}, bìa đổi {d["bia_doi"]}, máy chủ bỏ qua trang {d["bo_qua"]}')
+    d = kq['nhan']
+    tong = d['dat'] + d['lech']
+    ty = f'{d["dat"] * 100 / tong:.1f} %' if tong else '—'
+    print(f'Nhãn mờ / tối (byte gốc, bản Rust): trùng {d["dat"]} / {tong} ({ty}), lệch {d["lech"]}, số đo sát ngưỡng {d["sat"]}, '
+          f'{d["ngay"]} ngày có lượt so')
     if a.chi_tiet:
         for c in kq['ca_lech']:
             print(json.dumps(c, ensure_ascii=False))
+        for c in kq['ca_sat']:
+            print('sát ngưỡng:', json.dumps(c, ensure_ascii=False))
     return 1 if kq['ca_lech'] else 0
 
 
