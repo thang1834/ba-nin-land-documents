@@ -479,6 +479,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Ảnh sang máy thợ GĐ B: máy thợ đọc mã bìa (onnxruntime + mô hình RapidOCR trên máy đó, kiểm gói lúc khởi động) và quyết chiều thẻ GT bằng vị trí QR khi không chắc; panic không làm sập máy thợ — chế độ so, `TRUNG_TAM_ANH_SO=gt,bia` khi mọi máy thợ có gói (#964) |
 | 01/12/2026 | Ảnh sang máy thợ GĐ C1a: so nhãn mờ / tối bằng bản Rust trên byte gốc sau khi trả lời (`TRUNG_TAM_ANH_SO=nhan`, mặc định tắt), `anh_so` đếm trùng / lệch theo ngày giờ VN + kê ảnh sát ngưỡng; hàm cầu `anh_do_anh_tep` có trần 60 triệu điểm ảnh — cần `libbanin_loi.so` mới trên Oracle (#971) |
 | 01/12/2026 | GĐ E (đẩy xử lý ảnh sang máy thợ): Rà soát — `GET /ra-soat-dong/{id}/trang-anh` có bản Rust trùng từng byte (cỡ ảnh tính từ hộp trang PDF như pdfium bằng lopdf, làm tròn như pypdfium2 — không dựng ảnh); `GET …/anh` bản Rust trả nguyên luồng JPEG nhúng + `x-banin-xoay`, trình duyệt thu nhỏ / xoay; trang không phải một ảnh phủ kín → Python. Dựng bù `anh_ra_soat` trên máy thợ chờ GĐ A |
+| 01/12/2026 | GĐ G: khoanh vùng đọc mã `POST …/trang/{id}/doc-vung` qua cửa chạy `banin-ocr` ở chế độ đọc mã trong vùng (đích gnu) làm tiến trình con — hạn 12 s, 2 lượt đồng thời, env sạch; chưa đặt `BANIN_CUA_OCR*` thì Python, cài hỏng thì 409; `cai_ocr.sh` chuẩn bị onnxruntime aarch64 (kiểm sha256, chưa chạy) (#967) |
 
 ---
 
