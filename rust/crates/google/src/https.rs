@@ -48,6 +48,36 @@ impl Goc {
     }
 }
 
+/// Biến chỉ để thử: trỏ mọi lời gọi Google về máy chủ giả — nhận đúng `http://127.0.0.1:<cổng>` / `http://localhost:<cổng>` (token
+/// không bao giờ đi ra ngoài máy).
+pub const BIEN_GOOGLE_THU: &str = "BANIN_GOOGLE_GOC_THU";
+
+impl Goc {
+    /// Gốc các lời gọi Google: thật, hay máy chủ giả của test ([`BIEN_GOOGLE_THU`]); giá trị lạ → lỗi (người gọi nhường bản Python).
+    /// Dùng chung cho `kho_drive` và `banin dang-nhap-drive`.
+    pub fn tu_bien() -> Result<Self, &'static str> {
+        match std::env::var(BIEN_GOOGLE_THU) {
+            Err(_) => Ok(Goc::google()),
+            Ok(g) => {
+                if la_may_gia(&g) {
+                    Ok(Goc::mot_cho(&g))
+                } else {
+                    Err("BANIN_GOOGLE_GOC_THU không phải http://127.0.0.1:<cổng>")
+                }
+            }
+        }
+    }
+}
+
+/// `http://127.0.0.1:<cổng>` / `http://localhost:<cổng>` (có thể thêm `/` cuối) — máy chủ giả của test, không ra ngoài máy.
+pub fn la_may_gia(g: &str) -> bool {
+    let sau = g
+        .strip_prefix("http://127.0.0.1:")
+        .or_else(|| g.strip_prefix("http://localhost:"))
+        .map(|s| s.trim_end_matches('/'));
+    matches!(sau, Some(c) if !c.is_empty() && c.bytes().all(|b| b.is_ascii_digit()))
+}
+
 impl Default for Goc {
     fn default() -> Self {
         Goc::google()
