@@ -711,6 +711,96 @@ pub fn gan_o(rows: &[V], trang: &[TrangKhung<'_>], cot_bo: &[String]) -> Kq<Vec<
     Ok(ra)
 }
 
+/// CN-8: cột đối chiếu giá trị đọc với khung RapidOCR — ô chép thẳng từ giấy. Bỏ cột suy ra (V / W quy đổi tờ, Q địa chỉ 2 cấp, AB /
+/// AG / AL nguồn gốc đã chuẩn hóa) và cột không tìm (`COT_KHONG_TIM`).
+pub const COT_DOI_CHIEU: &[&str] = &[
+    "C", "D", "E", "H", "I", "J", "K", "L", "O", "P", "T", "U", "X", "Z", "AA", "AE", "AF", "AJ", "AK", "AZ",
+];
+
+/// Bỏ các số 0 đầu.
+fn bo_0(c: &[char]) -> &[char] {
+    let n = c.iter().take_while(|&&k| k == '0').count();
+    c.get(n..).unwrap_or(&[])
+}
+
+/// Số nguyên `so` (toàn chữ số) đứng riêng trong `g` — trước không phải chữ / số / dấu chấm phẩy, sau không phải chữ / số — so sau khi
+/// bỏ số 0 đầu cả hai bên: tờ / thửa "07" ↔ "7" trên giấy.
+fn so_rieng(g: &[char], so: &[char]) -> bool {
+    let so = bo_0(so);
+    let mut i = 0;
+    while i < g.len() {
+        let n = g.get(i..).map_or(0, |r| r.iter().take_while(|&&c| la_d(c)).count());
+        if n == 0 {
+            i += 1;
+            continue;
+        }
+        let dau_ok = i == 0 || g.get(i - 1).is_none_or(|&c| !(la_tu(c) || la_cham_phay(c)));
+        let cuoi_ok = g.get(i + n).is_none_or(|&c| !la_tu(c));
+        if dau_ok && cuoi_ok && g.get(i..i + n).is_some_and(|x| bo_0(x) == so) {
+            return true;
+        }
+        i += n;
+    }
+    false
+}
+
+/// Ô mã định danh (C, E, I, P, AZ) có phải mã thật không: không có chữ số nào ("Chết" ở ô I, "-", "?", chỉ ký hiệu) → không đối chiếu.
+fn la_ma_that(v: &V) -> Kq<bool> {
+    Ok(gon_gia(v)?.chars().any(la_d))
+}
+
+/// Ô `cot` = `v` có trên dòng `g` không. Mã định danh (C, E, I, P, AZ) phải khớp tuyệt đối (chữ / số liền nhau, không cho sai ký tự
+/// như `_tim_gan`); số tờ / thửa (T, U) toàn chữ số so bỏ số 0 đầu ([`so_rieng`]); ngày (D, J), diện tích đã khớp đúng số ở
+/// [`khop_dong`]; cột chữ như [`khop_dong`] (cho sai vài ký tự, đủ phần lớn các từ).
+fn khop_dong_chat(cot: &str, v: &V, g: &[char]) -> Kq<bool> {
+    if matches!(cot, "T" | "U") {
+        let gv = ky(&gon_gia(v)?);
+        if !gv.is_empty() && deu_so(&gv) {
+            return Ok(so_rieng(g, &gv));
+        }
+    }
+    if COT_MA.contains(&cot) {
+        let mau: Ch = gon_gia(v)?.chars().filter(|&c| la_tu(c)).collect();
+        if mau.len() < 4 {
+            return Ok(tu_rieng(g, &mau).is_some());
+        }
+        let so: Ch = g.iter().copied().filter(|&c| so_hoac_chu(c)).collect();
+        return Ok(tim(&so, &mau).is_some());
+    }
+    Ok(khop_dong(cot, v, g)?.is_some())
+}
+
+/// CN-8: các cột của dòng `r` (trong [`COT_DOI_CHIEU`], có giá trị) mà giá trị đã đọc không thấy trên dòng khung RapidOCR nào của
+/// `cac_khung` (khung các trang của hồ sơ, dạng `pages[].khung`). Không có dòng khung nào → không kết luận (danh sách rỗng). Ô mã
+/// không phải mã thật ([`la_ma_that`]: "Chết", "-", "?") không đối chiếu.
+pub fn cot_can_xem(r: &Tu, cac_khung: &[&V]) -> Kq<Vec<&'static str>> {
+    let mut dong = Vec::new();
+    for k in cac_khung {
+        dong.extend(cac_dong(k)?);
+    }
+    if dong.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut ra = Vec::new();
+    for &c in COT_DOI_CHIEU {
+        let Some(v) = r.lay(c) else { continue };
+        if v.trong() || (COT_MA.contains(&c) && !la_ma_that(v)?) {
+            continue;
+        }
+        let mut thay = false;
+        for d in &dong {
+            if khop_dong_chat(c, v, &d.g)? {
+                thay = true;
+                break;
+            }
+        }
+        if !thay {
+            ra.push(c);
+        }
+    }
+    Ok(ra)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -738,6 +828,87 @@ mod tests {
         let g = ky("so 0123 4567 8901");
         assert_eq!(khop_dong("I", &V::from("012345678901"), &g).ok().flatten(), Some((3, 17)));
         assert_eq!(khop_dong("I", &V::from("012345678909"), &g).ok().flatten(), Some((3, 17)));
+    }
+
+    #[test]
+    fn can_xem_dinh_danh_chat_chu_noi() {
+        let khung = V::Ds(vec![
+            d("Số CCCD: 0123 4567 8901", 0.1, 0.1, 0.5, 0.15),
+            d("Họ và tên: NGUYEN VAN AN", 0.1, 0.2, 0.5, 0.25),
+            d("Ngày sinh: 05/03/1960", 0.1, 0.3, 0.5, 0.35),
+            d("Thửa đất số: 12, tờ bản đồ số: 7", 0.1, 0.4, 0.5, 0.45),
+        ]);
+        let dong = |i: &str, h: &str, j: &str| {
+            let v = crate::gia::tu! { "I" => V::from(i), "H" => V::from(h), "J" => V::from(j), "U" => V::from("12"), "V" => V::from("99"), "_rel" => V::from("x") };
+            let V::Tu(t) = v else { panic!("tu! không ra dict") };
+            t
+        };
+        // đúng hết; V (quy đổi tờ) không đối chiếu
+        let r = dong("012345678901", "Nguyễn Văn An", "1960-03-05");
+        assert_eq!(cot_can_xem(&r, &[&khung]).ok(), Some(vec![]));
+        // định danh sai một chữ số → cần xem (khop_dong vẫn cho qua); họ tên sai một chữ vẫn qua; ngày sai năm → cần xem
+        let r = dong("012345678909", "Nguyễn Văn Anh", "1961-03-05");
+        assert!(
+            khop_dong("I", &V::from("012345678909"), &ky(&gon("Số CCCD: 0123 4567 8901")))
+                .ok()
+                .flatten()
+                .is_some()
+        );
+        assert_eq!(cot_can_xem(&r, &[&khung]).ok(), Some(vec!["I", "J"]));
+        // không có khung: không kết luận
+        assert_eq!(cot_can_xem(&r, &[]).ok(), Some(vec![]));
+        assert_eq!(cot_can_xem(&r, &[&V::Ds(vec![])]).ok(), Some(vec![]));
+    }
+
+    /// Dòng (cột, giá trị) → `Tu`.
+    fn dong_tu(o: &[(&'static str, V)]) -> Tu {
+        Tu(o.iter().map(|(k, v)| (std::borrow::Cow::Borrowed(*k), v.clone())).collect())
+    }
+
+    #[test]
+    fn can_xem_bo_qua_o_ma_khong_phai_ma() {
+        let khung = V::Ds(vec![d("Họ và tên: LÊ VĂN BÌNH", 0.1, 0.1, 0.5, 0.15)]);
+        // "Chết" ở ô I (Rà soát OCR cho chọn), "-" / "?" / chỉ ký hiệu / chỉ chữ ở các ô mã khác: không phải mã → không báo
+        let r = dong_tu(&[
+            ("H", V::from("Lê Văn Bình")),
+            ("I", V::from("Chết")),
+            ("C", V::from("-")),
+            ("E", V::from("?")),
+            ("P", V::from("--/--")),
+            ("AZ", V::from("không có")),
+        ]);
+        assert_eq!(cot_can_xem(&r, &[&khung]).ok(), Some(vec![]));
+        // mã thật không có trên giấy vẫn báo
+        let r = dong_tu(&[("I", V::from("Chết")), ("C", V::from("CS 123456"))]);
+        assert_eq!(cot_can_xem(&r, &[&khung]).ok(), Some(vec!["C"]));
+    }
+
+    #[test]
+    fn can_xem_so_0_dau_ngay_dien_tich_o_trong() {
+        let khung = V::Ds(vec![
+            d("Thửa đất số: 07, tờ bản đồ số: 7", 0.1, 0.1, 0.5, 0.15),
+            d("Ngày sinh: 5/3/1960", 0.1, 0.2, 0.5, 0.25),
+            d("Cấp ngày 2019-03-05", 0.1, 0.3, 0.5, 0.35),
+            d("Diện tích: 120.5 m2, đất ở 300,0 m2, 45,25 m2", 0.1, 0.4, 0.5, 0.45),
+        ]);
+        let xem = |o: &[(&'static str, V)]| cot_can_xem(&dong_tu(o), &[&khung]).ok();
+        // tờ / thửa: "07" ↔ "7" cả hai chiều; số khác thì báo (17 không khớp 7, 0 đầu không làm 70 thành 7)
+        assert_eq!(xem(&[("T", V::from("07")), ("U", V::from("7"))]), Some(vec![]));
+        assert_eq!(xem(&[("T", V::So(7)), ("U", V::from("007"))]), Some(vec![]));
+        assert_eq!(xem(&[("T", V::from("17")), ("U", V::from("70"))]), Some(vec!["T", "U"]));
+        // ngày: giá trị dd/mm/yyyy hay ISO đều khớp giấy ghi kiểu kia
+        assert_eq!(xem(&[("J", V::from("05/03/1960")), ("D", V::from("05/03/2019"))]), Some(vec![]));
+        assert_eq!(xem(&[("J", V::from("1960-03-05")), ("D", V::from("2019-3-5"))]), Some(vec![]));
+        assert_eq!(xem(&[("J", V::from("06/03/1960"))]), Some(vec!["J"]));
+        // diện tích: dấu phẩy / chấm thập phân, số nguyên ↔ "300,0"
+        assert_eq!(
+            xem(&[("AA", V::from("120,5")), ("AF", V::from("300")), ("AK", V::Thuc(45.25))]),
+            Some(vec![])
+        );
+        assert_eq!(xem(&[("AA", V::from("120,6")), ("AF", V::from("30"))]), Some(vec!["AA", "AF"]));
+        // ô trống phía LLM: không báo; có giá trị mà giấy không có: báo
+        assert_eq!(xem(&[("H", V::from("")), ("I", V::Rong), ("AA", V::from(""))]), Some(vec![]));
+        assert_eq!(xem(&[("H", V::from("Lê Văn Bình"))]), Some(vec!["H"]));
     }
 
     #[test]

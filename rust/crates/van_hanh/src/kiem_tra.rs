@@ -28,6 +28,8 @@ const TUOI_BAN_SAO_NGAY: f64 = 3.0;
 const TUOI_THU_KHOI_PHUC_NGAY: f64 = 8.0;
 /// = van_hanh.VIEC_CHO_PHUT
 const VIEC_CHO_PHUT: u64 = 60;
+/// = van_hanh.ANH_CHO_GIO: việc ảnh / PDF / OCR cho máy thợ chờ quá chừng này giờ → báo
+const ANH_CHO_GIO: u64 = 4;
 pub const CACH_CAP_LAI: &str = "cấp lại ở máy quản trị: python trung_tam/trien_khai/dang_nhap_drive.py <người>@<máy> --khoa <khóa SSH>, \
 chọn Gmail kho (docs/quan-tri-may-chu.md mục 3)";
 
@@ -331,6 +333,29 @@ fn viec_ton() -> Kq<Option<(u64, u64, u64, String)>> {
     })
 }
 
+/// `viec_anh_cho()` (= van_hanh.SQL_VIEC_ANH_CHO): số việc ảnh cho máy thợ (viec.LOAI_ANH_MAY_THO — trừ doc_bia) chờ quá ANH_CHO_GIO giờ
+/// mà không máy nào đang làm việc ảnh; không hỏi được CSDL hay câu trả lời lạ (cột thứ hai không phải 'anh') → None.
+fn viec_anh_cho() -> Kq<Option<u64>> {
+    const LOAI: &str = "('anh_trang', 'anh_ra_soat', 'doc_phieu', 'anh_don')";
+    let sql = format!(
+        "select count(*), 'anh' from viec v where v.trang_thai = 'cho' and v.loai in {LOAI} and coalesce(v.khong_truoc, v.tao_luc) < now() \
+         - interval '{ANH_CHO_GIO} hours' and not exists (select 1 from viec d where d.trang_thai = 'dang_lam' and d.han_thue >= now() \
+         and d.loai in {LOAI})"
+    );
+    let d = match sao_luu::psql(&sql, sao_luu::CSDL) {
+        Ok(d) => d,
+        Err(e) if phan_rust::is_os_hay_lenh(&e) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    Ok(match &d[..] {
+        [dong] => match &dong[..] {
+            [n, a] if a == "anh" && !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) => n.parse::<u64>().ok(),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
 /// `kiem(env)`: {khóa: câu} các vấn đề lúc này.
 fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
     let mut vd: Vec<(String, String)> = Vec::new();
@@ -341,7 +366,8 @@ fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
     }
     if lenh::ma(&lenh::ds(&["pg_isready", "-q"]))? != 0 {
         vd.push(("dv:postgresql".into(), "PostgreSQL không nhận kết nối".into()));
-    } else if let Some((cho, nham, het_thue, ten)) = viec_ton()? {
+    } else {
+        let (cho, nham, het_thue, ten) = viec_ton()?.unwrap_or_default();
         if cho > 0 {
             vd.push((
                 "viec_cho".into(),
@@ -363,6 +389,15 @@ fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
                 format!(
                     "{het_thue} việc đang làm đã hết hạn thuê — máy đang làm mất liên lạc; quá 30 phút sau hạn thuê thì banin-tho trả \
                      việc về hàng đợi (banin-tho có đang chạy không?)"
+                ),
+            ));
+        }
+        if let Some(anh) = viec_anh_cho()?.filter(|n| *n > 0) {
+            vd.push((
+                "viec_anh_cho".into(),
+                format!(
+                    "{anh} việc ảnh / OCR chờ máy thợ quá {ANH_CHO_GIO} giờ, không máy nào đang làm việc ảnh — ảnh trang chưa được xử \
+                     lý; máy thợ (banin-tho) có đang bật không?"
                 ),
             ));
         }

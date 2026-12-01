@@ -414,6 +414,7 @@ fn ocr_cac_ho_so(
     let (gui_khung, nhan_khung) = mpsc::channel::<(String, PathBuf, Vec<(String, PathBuf)>)>();
     let khung_trang = Arc::new(Mutex::new((0usize, 0usize))); // (số trang tính được, số trang thử tính)
     let khung_xong = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let can_xem: Arc<Mutex<khung::CanXem>> = Arc::new(Mutex::new(Vec::new())); // CN-8: dòng cần xem (khung::DOI_CHIEU_TRUONG)
     let mut khung_gui = 0usize;
     let n = groups.len();
     let bao = Mutex::new(CanhBaoDonDap::moi(true));
@@ -425,15 +426,19 @@ fn ocr_cac_ho_so(
     std::thread::scope(|s| {
         let kt = Arc::clone(&khung_trang);
         let kx = Arc::clone(&khung_xong);
+        let cx = Arc::clone(&can_xem);
         let luong_khung = may.map(|may| {
             s.spawn(move || {
                 for (ma, json_p, pdf) in nhan_khung {
                     let _xong = XongKhung(&kx);
-                    match khung::tinh_json(may, &json_p, &pdf) {
-                        Ok((t, thu)) => {
+                    match khung::tinh_json(may, &json_p, &pdf, khung::DOI_CHIEU_TRUONG) {
+                        Ok((t, thu, can)) => {
                             if let Ok(mut k) = kt.lock() {
                                 k.0 += t;
                                 k.1 += thu;
+                            }
+                            if let Ok(mut c) = cx.lock() {
+                                c.extend(can);
                             }
                         }
                         Err(loai) => in_dong(&format!("   · {ma}: không tính được tọa độ ô ({loai})")),
@@ -545,6 +550,9 @@ fn ocr_cac_ho_so(
             let _ = l.join();
         }
     });
+    if let Ok(can) = can_xem.lock() {
+        khung::them_can_xem(&mut kq.rows, &can);
+    }
     if let Some(may) = may {
         let (t, thu) = khung_trang.lock().map(|x| *x).unwrap_or((0, 0));
         if t != 0 {
