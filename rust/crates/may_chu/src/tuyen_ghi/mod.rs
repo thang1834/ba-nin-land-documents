@@ -16,6 +16,7 @@ mod da_lam_tep;
 mod dang_nhap;
 mod dang_nhap_vao;
 mod dia_ban;
+mod doi_ten_ke_hoach;
 mod don;
 mod don_chuyen;
 mod don_ky_cho;
@@ -51,7 +52,9 @@ mod so_theo_doi;
 mod tep_excel;
 mod than;
 mod tho;
+mod tho_buoc_1;
 mod tho_cay;
+mod tho_ocr;
 mod tho_xep;
 mod tien_do_moc;
 mod tiep_nhan;
@@ -269,10 +272,16 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/tep-excel", tep_excel::khong_dung, false),
     // xếp việc máy thợ không cần quy tắc Bước 4 / Bước 1 (tuyen_ghi/tho_xep.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/day-len", tho_xep::day_len),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ocr", tho_ocr::xep_ocr),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ocr/tao-lai", tho_xep::tao_lai),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-do/doc", tho_xep::doc_ban_do),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/doi-ten/doc", tho_xep::doi_ten_doc),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/doi-ten/doi", tho_xep::doi_ten_doi),
+    // Bước 1 trên máy chủ — kiểm lựa chọn, xếp việc (tuyen_ghi/tho_buoc_1.rs; ngữ cảnh ở tuyen/buoc_1.rs)
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/buoc-1/kiem", tho_buoc_1::kiem),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/buoc-1", tho_buoc_1::xep_buoc_1),
+    // bảng kế hoạch đổi tên theo mã GCN tính lại theo ô sửa (không ghi gì — tuyen_ghi/doi_ten_ke_hoach.rs)
+    tuyen_ghi!(POST, "/api/v1/viec/{id}/doi-ten/ke-hoach", doi_ten_ke_hoach::ke_hoach),
     // Sổ bàn giao, xếp việc xuất báo cáo Bước 5 (tuyen_ghi/ban_giao.rs, bao_cao.rs); tải báo cáo / thông báo ở tep/bao_cao.rs
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::danh_dau_dia_ban),
     tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::bo_danh_dau_dia_ban, false),
