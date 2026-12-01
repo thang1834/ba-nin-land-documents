@@ -224,7 +224,7 @@ scripts/
   ban_do/                   # doc_dgn (COM), khung_to (tách file tổng theo khung tờ), hinh_hoc (dựng đa giác), nhan (TCVN3 → Unicode),
                             #   ghep (nhãn → thuộc tính thửa), toa_do (VN-2000 ↔ WGS84), kml
   kho/                      # gọi Google Drive cho máy chủ trung tâm (drive_rest, loi), đăng nhập tài khoản kho (xac_thuc), luật trạng thái file .dgn (to_ban_do) — kho-drive.md
-  kho_dang_nhap.py          # đăng nhập tài khoản kho trên máy quản trị (--kho)
+  kho_dang_nhap.py          # đăng nhập tài khoản kho trên máy quản trị (--kho); bản Rust `banin kho-dang-nhap`
   ci/cach_ly_may_chay.ps1   # Cách ly máy chạy GitHub Actions khỏi dữ liệu thật (BM-3, 29/11/2026): dịch vụ dưới tài khoản riêng banin-ci, Deny hẹp
                             #   ở .secrets\ + data\ của dự án, tự kiểm hồ sơ người dùng không đọc được; -WhatIf xem trước, -Go gỡ (docs/bao-tri.md mục 3b)
 data/                      # Toàn bộ dữ liệu, cây theo địa bàn ở trên (data/README.md)

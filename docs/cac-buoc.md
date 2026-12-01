@@ -281,7 +281,7 @@ Người dùng chốt "thử luôn đi" sau phần trên; cùng chuẩn, cùng c
 
   Mã 11 trường (căn cước mẫu 2024) in ở **mặt sau**: dựng thành mặt trước thì thành thẻ lặp với mặt trước ở trang khác và mất địa chỉ "Nơi cư trú" của mặt sau (L −42) — nên chỉ nhận mã 7 trường. Còn lại vẫn mất 2 người (I −2, H −3, J −2, K −3): trang có cả thẻ không mã QR (CMND, thẻ 2016) cạnh thẻ có mã thì model không còn đọc thẻ kia (lượt đo đầu: 8 / 1.590 trang có mã mà model đọc thêm số thẻ khác). Bật cờ thì ở mẫu trên bớt ~32 % lời gọi và token của trang GT (mỗi trang GT theo mặc định mới tốn ~6.900 token vào, 2 lời gọi), tức ~16 % token vào và ~18 % lời gọi của cả lượt; dò mã tốn dưới 1 giây CPU mỗi trang. Muốn bật phải chấp nhận mất ~1 / 850 người hoặc làm thêm phần nhận biết trang có thẻ không mã.
 
-### Nhớ đệm câu lệnh, model nhỏ, dải cắt viết tay (PC-8 bước hai, 29/11/2026 — cờ tắt sẵn, chưa đo trên hồ sơ thật)
+### Nhớ đệm câu lệnh, model nhỏ, dải cắt viết tay (PC-8 bước hai, 29/11/2026 — cờ tắt sẵn; (a), (c) đo trên hồ sơ thật 01/12/2026, vẫn tắt)
 
 Bước hai của PC-8 ([ke-hoach-cai-thien.md](ke-hoach-cai-thien.md) mục 6). Ba cách giảm chi phí đã có mã, mỗi cách một cờ trong `scripts/config.py`, **mặc định tắt** — chỉ bật sau lượt đo độ đúng trên hồ sơ thật như hai mục trên (người dùng cho phép từng lượt, ≤ 200 trang / lượt, chỉ ghi số tổng hợp). Bản Rust `banin buoc-4` có hằng cùng tên trong `rust/crates/banin/src/buoc_4/trang.rs` (hằng lúc dựng: bật cờ ở bản Python thì đổi cả hằng rồi dựng lại; `test_hang_anh_gui_model_khop_ban_rust` giữ hai nơi trùng nhau). Bật: sửa cờ trong `config.py` (máy thợ chạy bản mã của máy chủ trung tâm — đưa lên rồi cập nhật máy thợ).
 
@@ -302,7 +302,29 @@ Bước hai của PC-8 ([ke-hoach-cai-thien.md](ke-hoach-cai-thien.md) mục 6).
 | (b) model nhỏ, giá = 1/3 model chính | quy giá tới −13 % (chỉ câu hỏi hướng, ở các trang RapidOCR có tín hiệu hướng và model nhỏ trả cùng hướng) | tỉ lệ đạt ngưỡng 0,5 / 0,7 / 0,9: quy giá −35 % / −48 % / −60 %; token gửi đi tăng lên 8.840 / 8.000 / 7.150 vì trang trượt đọc hai lần | giá 1/5: GCN −16 %, GT −49 % / −61 % / −74 %; tỉ lệ đạt thật chưa biết |
 | (c) dải cắt viết tay | 10.440 (−16 %): ảnh lượt đọc lại 1413 × 2000 → 1413 × 358 px (3.770 → 670 token) | không đổi | chỉ trang có dòng viết tay mà RapidOCR tìm thấy và dải cắt đọc đủ dòng (trang phải đọc lại cả trang tốn thêm ~2.900); trang giả có hai dòng in rõ |
 
-Các cờ cộng dồn được (a tính trên phần cố định, b đổi giá, c bớt ảnh). Số trên là trần lý thuyết từ dữ liệu giả, **không phải số đo**: độ đúng (C, D, E ở GCN; I, H, J, K ở GT), tỉ lệ nhớ đệm trúng (`token_nho_dem` trong khối `llm` của JSON hồ sơ), tỉ lệ trang GT đạt ngưỡng và tỉ lệ trang GCN cắt được dải chỉ đo được bằng lượt thật — việc sau, cần người dùng cho phép.
+Các cờ cộng dồn được (a tính trên phần cố định, b đổi giá, c bớt ảnh). Số trên là trần lý thuyết từ dữ liệu giả, **không phải số đo**: độ đúng (C, D, E ở GCN; I, H, J, K ở GT), tỉ lệ nhớ đệm trúng (`token_nho_dem` trong khối `llm` của JSON hồ sơ), tỉ lệ trang GT đạt ngưỡng và tỉ lệ trang GCN cắt được dải chỉ đo được bằng lượt thật — số đo của (a), (c) ở đoạn dưới.
+
+**Đo trên hồ sơ thật (01/12/2026)** — người dùng cho phép, chốt "Bỏ lượt Lb, chạy". Mẫu: một phiên OCR theo thôn của Cẩm Lý, các hồ sơ đã kiểm hết và có cả GCN lẫn GT, xếp theo băm mã, lấy tới ≤ 190 trang (37 hồ sơ / 189 trang). Lượt cờ tắt (L0) mất 5 hồ sơ giữa chừng (thư mục ảnh trang tạm `gtdd_anh_*` trong thư mục tạm chung của Windows bị một tiến trình thử nghiệm khác chạy cùng lúc trên máy xóa khi đang đọc — bản thử máy thợ dọn mọi `gtdd_anh_*` lúc khởi động, không xét tuổi; lỗi của bản thử đó, **không do cờ**; các lượt sau dùng thư mục tạm riêng, không gặp lại) nên mọi số dưới tính trên **32 hồ sơ / 161 trang (65 GCN, 96 GT)**, hai lượt bật cờ chỉ gửi đúng các hồ sơ đó. Chạy như mục *Giảm ảnh và token*: bản Python, lệnh cũ (mã phiên + thư mục nguồn), cây dữ liệu tạm ngoài `data/`, một tiến trình; chuẩn = dòng *Đã kiểm* (32 hồ sơ, 46 người), chấm bằng `danh_gia_ocr.cham` + số CCCD I. Combo `bat-lin`, mô hình trả lời mọi lời gọi là `claude-sonnet-5-5`. Gửi đi tổng cộng 189 + 161 + 65 trang (cộng ~10 trang của một lần chạy La bị dừng để đổi thư mục tạm). Chỉ ghi số tổng hợp.
+
+| Lượt | trang | lời gọi | token vào | token ra | nhớ đệm | vào / hồ sơ | ra / hồ sơ | quy giá / hồ sơ |
+|---|---|---|---|---|---|---|---|---|
+| L0 — cờ tắt (mặc định) | 161 | 357 | 1.441.307 | 179.155 | 0 | 45.041 | 5.599 | 0,146 USD |
+| La — (a) câu lệnh thành tin system | 161 | 357 | 1.353.205 (−6 %) | 136.462 (−24 %) | **0** | 42.288 | 4.264 | 0,127 USD (−13 %) |
+| Lc — (c) dải cắt viết tay, chỉ file GCN | 65 GCN | 167 | 733.836 | 121.771 | 0 | — | — | 0,041 USD / trang GCN |
+
+Quy giá theo bảng giá API của `claude-sonnet-5-5` (2 USD / 1 triệu token vào, 10 USD / 1 triệu token ra, nhớ đệm 0,1 USD; đọc 01/12/2026) — chỉ để so giữa các lượt: combo 9router chạy bằng tài khoản thuê bao nên tiền thật không tính theo token.
+
+| Lượt | C số phát hành | D ngày cấp | E số vào sổ | I số CCCD | H / J / K | L địa chỉ | người thiếu dòng | ô khác L0 |
+|---|---|---|---|---|---|---|---|---|
+| L0 | 31/32 | 28/32 | 27/32 | 39/46 | 39/39 mỗi trường | 35/39 | 7 | — |
+| La | 30/32 | 29/32 | 26/32 | 40/46 | 40/40 mỗi trường | 34/40 | 6 | C 1, D 2, E 3, H 1, L 6; I, J, K 0; 4 người ghép khác |
+| Lc | 31/32 | 28/32 | 26/32 | (không đọc GT) | | | | C 0, D 0, E 1 |
+
+I thấp hơn kết quả gốc của phiên như ở mục *Giảm ảnh và token* (cây dữ liệu tạm thiếu dữ liệu địa bàn); so giữa các lượt vẫn cùng điều kiện. Dao động của model giữa hai lượt cùng điều kiện đã đo là ±2 ô ở D, E (mục *Hai ứng viên thử thêm*).
+
+- **(a) không bật.** Không lời gọi nào báo token nhớ đệm (`token_nho_dem` 0 / 357, như lượt cờ tắt) — mục đích chính của cờ không đạt: 9router không báo phần nhớ đệm hoặc nhớ đệm không trúng (token vào chỉ giảm ~250 / lời gọi, quá ít so với ~2.400 token của phần system nếu trúng). Token ra giảm 24 % (quy giá −13 %) nhưng C −1, E −1 (D +1, I +1) — trong dao động mà không chứng minh được độ đúng không giảm. Muốn lấy khoản bớt token ra thì đo lặp (L0 và La mỗi bên ≥ 2 lượt).
+- **(c) chưa bật.** 36 trang GCN có lượt đọc lại dòng viết tay: RapidOCR tìm được dải ở 22 trang (61 %), 20 dải đọc đủ dòng (56 %), 2 dải thiếu dòng phải đọc lại cả trang (thêm một lời gọi), 14 trang không tìm thấy dòng nào mang nhãn → cả trang như cũ. Token vào trang GCN 11.290 (2,57 lời gọi / trang) so với 12.477 của trang GCN 2000 px đo 28/11/2026 trên mẫu khác (−10 %; khối `llm` đếm theo hồ sơ nên không tách được phần GCN của L0) — quy giá trang GCN ~−4 %, cả lượt ~−2 %. C, D không đổi; E −1 (trong dao động). Lợi ích nhỏ; bật thì cần một lượt lặp xác nhận E trước.
+- **(b) chưa đo**: 9router chưa có model / combo nhỏ cùng nhà cung cấp với combo OCR hằng ngày (các model nhỏ đang liệt kê đi qua nhà cung cấp khác), người dùng chốt không gửi ảnh hồ sơ tới nhà cung cấp mới. Combo `bat-lin` trả lời bằng `claude-sonnet-5-5`; 9router có liệt kê `cc/claude-haiku-5-5` — nếu người quản trị xác nhận đó là cùng tài khoản / nhà cung cấp với combo đang dùng thì đây là ứng viên để tạo combo nhỏ rồi đo (b) như trên.
 
 ### Chấm điểm OCR theo bộ chuẩn
 
