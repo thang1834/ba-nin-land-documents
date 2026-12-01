@@ -200,6 +200,7 @@ scripts/
   don_anh_trang.py          # Xóa ảnh trang PNG của phiên OCR cũ (--dot / --tat-ca, --thu): chỉ ảnh có PDF cùng tên mở được, đủ trang (Bước 4 không lưu ảnh từ 07/11/2026); bản Rust `banin don-anh-trang`
   don_cu.py                 # Dọn bản cũ quá hạn lưu của địa bàn (12/11/2026): thư mục _cu_<giờ>, _xoa, tiep_nhan/_thu_hoi/* không được ghi thêm gì trong --cu-hon ngày (mặc định 90); mặc định chỉ liệt kê, --xac-nhan mới xóa hẳn; --tu-dong mọi địa bàn theo "don_cu_tu_dong" của data/cau_hinh.json (mặc định tắt) + ntfy, --dang-ky-lich / --go-lich ngày 1 mỗi tháng (BM-13, docs/bao-mat-luu-tru.md mục 5); bản Rust `banin don-cu`
   danh_gia_ocr.py           # Chấm điểm một phiên OCR theo bộ chuẩn (data/chuan/bo_chuan.json) — đo tiến bộ khi đổi model/quy tắc; chỉ dòng lệnh (giao diện bỏ chế độ Chấm điểm 29/10/2026)
+  ty_le_sua.py              # Tỷ lệ người sửa theo trường từ lịch sử Rà soát (bảng lich_su, CN-8, 01/12/2026): chỉ đọc CSDL (TRUNG_TAM_DB_URL), chỉ in số tổng hợp
   cham_anh_dien_thoai.py    # Bộ chuẩn ảnh điện thoại (dòng Đã kiểm + trang nguồn của ô) + chấm RapidOCR theo trường, có / không tiền xử lý (CN-10, 28/11/2026); bộ chuẩn ghi ngoài kho
   5_export_ocr_report.py    # Bước 5 (dòng có C / mã hồ sơ trong danh sách đã làm không xuất — da_lam, DoiChieu; hồ sơ đã bàn giao không xuất lại — ban_giao)
   ban_giao.py               # Sổ bàn giao báo cáo Bước 5 (14/11/2026): đọc / ghi data/<địa bàn>/ban_giao/so_ban_giao.xlsx, dấu nội dung hồ sơ (băm dòng
