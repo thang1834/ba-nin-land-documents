@@ -14,6 +14,8 @@ name = "banin-may-chu"
 path = "src/main.rs"
 
 [dependencies]
+# ảnh của Nhập đơn (tuyen_ghi/nhap_don_anh.rs): QR CCCD, đánh giá thẻ đã cắt, thu chữ ký như Pillow
+anh = { path = "../anh" }
 axum.workspace = true
 base64.workspace = true
 bao_cao_ngay = { path = "../bao_cao_ngay" }
@@ -32,6 +34,7 @@ httpdate.workspace = true
 # `banin-may-chu kho-drive …`: kho tệp lên Drive (timer banin-kho-drive / banin-muc-luc) — HTTPS tới Google qua crate google
 kho_drive = { path = "../kho_drive" }
 hyper.workspace = true
+image.workspace = true
 hyper-util.workspace = true
 loi = { path = "../loi" }
 # tách trang CCCD khỏi PDF đơn in bằng Chromium (tuyen_ghi/pdf_in.rs); In cả ngày: ghép PDF đơn in hai mặt (tuyen_ghi/don_in.rs)

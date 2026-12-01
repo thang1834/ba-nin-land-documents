@@ -223,7 +223,9 @@ def gon(p):
     if not p:
         return {'id': None}
     c = p.get('cccd') or {}
-    anh = {k: {'cat': v.get('cat', False), **({'canh_bao': v['canh_bao']} if v.get('canh_bao') else {})}
+    # cho: thẻ trình duyệt cắt sẵn, máy chủ Rust đã đọc QR, còn chờ máy thợ làm rõ / đọc chữ in (việc anh_don — 02/12/2026)
+    anh = {k: {'cat': v.get('cat', False), **({'canh_bao': v['canh_bao']} if v.get('canh_bao') else {}),
+               **({'cho': True} if v.get('cho') else {})}
            for k, v in (p.get('anh') or {}).items()}
     return {'id': p['id'], 'rev': p.get('rev', 0), 'anh': anh,
             'cccd': {k: c.get(k, '') for k in ('so', 'ho_ten', 'ngay_sinh', 'nguon')}}

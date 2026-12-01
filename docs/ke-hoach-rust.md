@@ -182,6 +182,8 @@ Cơ chế: loại việc mới `anh_trang`, `doc_bia`, `anh_ra_soat`, `doc_phieu
 | F | Nhập đơn: Chromium từ Rust, `lopdf`, QR Rust, `doc_phieu` / `anh_don`, Word phiếu | 7–10 ngày | so cấu trúc PDF / Word; `nhap-don/anh` trên điện thoại thật |
 | G | `doc-vung` bằng `banin-ocr` gnu trên máy chủ | 2–3 ngày | so văn bản trên bộ chuẩn, đo thời gian trên ARM |
 
+Tiến độ GĐ F — `nhap-don/anh` (02/12/2026): trang Nhập đơn (Chọn file…) và mục *CCCD, ký* của trang Điện thoại cắt thẻ trên trình duyệt (`gui_anh.ts` chế độ GT); cửa Rust `POST …/nhap-don/anh` (`tuyen_ghi/nhap_don_anh.rs`) nhận thẻ đã cắt (JPEG 1012 × 638), đọc QR bằng `anh::doc_qr`, lời nhắc mờ / lóa / tối (`anh::the::danh_gia_the`), xếp việc `anh_don`; chữ ký chuẩn hóa bằng Rust (điểm ảnh trùng Pillow); máy thợ `banin-tho --loai anh_don` (`crates/tho/src/anh_don.rs`) xoay + làm rõ, đọc chữ in (port `tach_chu` / `tach_mrz`), báo `anh-xong` có `don_id` (`tho_anh_don.rs`: điều kiện ghi theo ảnh gốc / `ket_qua` / cờ `cho`, không đè kết quả QR). Ảnh chưa cắt, PDF, ảnh thô app Bá Nin Quét gửi (`POST /don-mo/{id}/anh`) vẫn cắt bằng OpenCV của Python. Chưa thử trên điện thoại thật (điều kiện xong của GĐ F); chưa đo tỉ lệ đọc được QR trên thẻ trình duyệt cắt so với ảnh chụp gốc.
+
 Tổng khoảng 5–7 tuần; B, E, F làm song song được; C cần A; D cần C. Bản Python của mỗi tuyến chỉ tắt (dòng `rust <tuyến>` trong `cua_tuyen.txt`) khi đủ điều kiện KT-1 và thêm 2 tuần liền không việc ảnh nào chờ quá 24 giờ.
 
 ### GĐ6 — Máy thợ, gói cài, gỡ Python (2–3 tuần)

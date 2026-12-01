@@ -35,6 +35,7 @@ mod nhap_bao_cao;
 mod nhap_chung;
 mod nhap_da_lam;
 mod nhap_dia_ban;
+mod nhap_don_anh;
 mod nhap_don_giay;
 mod nhap_don_luu;
 mod nhap_don_may;
@@ -56,6 +57,7 @@ mod tep_excel;
 mod than;
 mod tho;
 mod tho_anh;
+mod tho_anh_don;
 mod tho_buoc_1;
 mod tho_cay;
 mod tho_ocr;
@@ -165,6 +167,10 @@ macro_rules! tuyen_ghi {
     // tuyến nhận tệp (multipart): thân không phải JSON, trần riêng
     ($pt:ident, $duong:literal, $lam:path, form $tran:expr) => {
         tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true, false, false, false)
+    };
+    // tuyến nhận tệp (multipart), trả lời có header riêng (tra_tep)
+    ($pt:ident, $duong:literal, $lam:path, form $tran:expr, tep) => {
+        tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true, false, true, false)
     };
     (@ $pt:ident, $duong:literal, $lam:path, $than:literal, $tran:expr, $form:literal, $tho:literal, $tep:literal, $chi:literal) => {
         TuyenGhi {
@@ -359,6 +365,7 @@ pub const BANG: &[TuyenGhi] = &[
     ),
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/nhap-don/phien", nhap_don_phien::hoi, tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phien", nhap_don_phien::mo, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/anh", nhap_don_anh::nap, form TRAN_ANH, tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua", nhap_don_phieu::phieu, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/pdf", nhap_don_phieu::pdf, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/word", nhap_don_phieu::word, than tep),

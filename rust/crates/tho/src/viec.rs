@@ -971,6 +971,7 @@ pub fn lam_mot_viec(mt: &MoiTruong, mc: &Arc<MayChu>, v: Viec, kho: &KhoDem, ngh
         "ocr" => lam_ocr(mt, &giu, kho),
         "doc_ban_do" => lam_buoc(mt, &giu, kho),
         "anh_trang" => crate::anh::lam_anh_trang(mt, &giu),
+        "anh_don" => crate::anh_don::lam_anh_don(mt, &giu),
         _ => lam_doi_ten(mt, &giu),
     };
     let kq = match kq {

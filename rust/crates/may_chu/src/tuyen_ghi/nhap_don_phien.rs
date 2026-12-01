@@ -121,14 +121,15 @@ pub(super) fn anh_phien(p: &[(Box<str>, J)]) -> Kq<&[(Box<str>, J)]> {
 }
 
 /// `_xu_ly` không phải làm gì: mọi ảnh gốc của đơn đã có bản xử lý cùng sha256 (hay đã ghi lỗi), ảnh đã gỡ cũng đã gỡ khỏi phiên. Còn
-/// lại → nhường (KhoDon của bản Python cắt thẻ / chuẩn hóa chữ ký / xóa ảnh rồi ghi ket_qua).
-pub(super) fn khong_xu_ly(anh_goc: &J, ket_qua: &J, anh_p: &[(Box<str>, J)]) -> Kq<()> {
+/// lại → nhường (KhoDon của bản Python cắt thẻ / chuẩn hóa chữ ký / xóa ảnh rồi ghi ket_qua). `tru`: loại ảnh bỏ qua (POST nhap-don/anh
+/// đang xử lý chính loại đó bằng Rust — nhap_don_anh.rs).
+pub(super) fn khong_xu_ly(anh_goc: &J, ket_qua: &J, anh_p: &[(Box<str>, J)], tru: Option<&str>) -> Kq<()> {
     let goc = tu(Some(anh_goc), "don_mo.anh không phải dict")?;
     let kq_anh = tu(
         lay(tu(Some(ket_qua), "ket_qua không phải dict")?, "anh"),
         "ket_qua.anh không phải dict",
     )?;
-    for &loai in DON_LOAI_ANH {
+    for &loai in DON_LOAI_ANH.iter().filter(|l| Some(**l) != tru) {
         // KhoDon.LOAI — thứ tự xét ảnh của _xu_ly
         let trong_phien = lay(anh_p, loai).is_some();
         let Some(gv) = lay(goc, loai).filter(|v| dung(v)) else {
@@ -179,7 +180,7 @@ pub(super) async fn trang_thai_v(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -
     // KhoDon.dam_bao + doc: phiên chưa có → bản Python tạo phien.json
     let p = doc_phien(tm)?.ok_or(Loi::Nhuong("phiên chưa có phien.json (KhoDon.dam_bao tạo)"))?;
     let anh_p = anh_phien(&p)?;
-    khong_xu_ly(&anh_goc, &ket_qua, anh_p)?;
+    khong_xu_ly(&anh_goc, &ket_qua, anh_p, None)?;
     // gon(p) — id, rev thay bằng của đơn đang mở (_tt)
     let mut anh = Tu::default();
     if lay(&p, "id").is_none() {
@@ -194,6 +195,10 @@ pub(super) async fn trang_thai_v(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -
         a.dat("cat", lay(v, "cat").map_or(V::Dung(false), J::v));
         if let Some(cb) = lay(v, "canh_bao").filter(|x| dung(x)) {
             a.dat("canh_bao", cb.v());
+        }
+        // thẻ trình duyệt cắt sẵn chờ máy thợ làm rõ / đọc chữ in (việc anh_don — nhap_don_anh.rs)
+        if lay(v, "cho").is_some_and(dung) {
+            a.dat("cho", V::Dung(true));
         }
         anh.0.push((std::borrow::Cow::Owned(k.to_string()), V::Tu(a)));
     }
@@ -224,7 +229,7 @@ pub(super) async fn trang_thai_v(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -
 }
 
 /// `_trang_thai`: JSON của `_tt`, không lưu đệm.
-async fn trang_thai(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -> Kq<TraLoi> {
+pub(super) async fn trang_thai(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -> Kq<TraLoi> {
     let v = trang_thai_v(g, db, id, tm).await?;
     let than = tra_v::in_ra(&v)?;
     Ok(tra_tep(
@@ -323,7 +328,7 @@ pub async fn mo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .await?;
         if let Some(r) = r {
             let p = doc_phien(&thu_muc(g, c)?)?.ok_or(Loi::Nhuong("phiên chưa có phien.json (KhoDon.dam_bao tạo)"))?;
-            khong_xu_ly(&cot(&r, "anh")?, &cot(&r, "ket_qua")?, anh_phien(&p)?)?;
+            khong_xu_ly(&cot(&r, "anh")?, &cot(&r, "ket_qua")?, anh_phien(&p)?, None)?;
         }
     }
     let d = super::don_mo::mo_don(g, db, cu).await?;

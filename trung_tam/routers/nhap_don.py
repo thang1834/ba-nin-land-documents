@@ -41,7 +41,8 @@ POST /api/v1/dia-ban/{id}/nhap-don/luu-ho-so        quyền sửa — {id, phien
 
 Bản Rust (rust/crates/may_chu): mac-dinh (src/tuyen/nhap_don_mac_dinh.rs), xem-truoc, word, thua, da-luu/{don}/word (src/tuyen_ghi/
 nhap_don_giay.rs — kèm pdf, in bằng Chromium ở src/tuyen_ghi/pdf_in.rs), phien GET / POST khi không còn ảnh phải xử lý (src/tuyen_ghi/nhap_don_phien.rs), mo-da-luu và dung-don
-(src/tuyen_ghi/nhap_don_luu.rs) — đổi ở đây thì đổi ở đó.
+(src/tuyen_ghi/nhap_don_luu.rs), anh khi mặt thẻ trình duyệt đã cắt sẵn (JPEG 1012 × 638) hay chữ ký (src/tuyen_ghi/nhap_don_anh.rs —
+QR Rust, việc anh_don của máy thợ; GĐ5 F 02/12/2026) — đổi ở đây thì đổi ở đó.
 
 Dựng giấy không ghi gì vào CSDL hay kho tệp; form nằm trong thân POST (không lên URL), trả lời no-store, không ghi nhật ký nội dung.
 

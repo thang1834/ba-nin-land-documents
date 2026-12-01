@@ -23,8 +23,8 @@ use crate::kho_dem::TamThoi;
 use crate::may_chu::{Kq, Loi, MayChu, Viec};
 use crate::viec::MoiTruong;
 
-/// Loại việc ảnh máy thợ làm được — chỉ nhận khi khai `--loai` (GĐ A: chưa xử lý ảnh thật).
-pub const LAM_ANH: &[&str] = &["anh_trang"];
+/// Loại việc ảnh máy thợ làm được — chỉ nhận khi khai `--loai` (`anh_trang` GĐ A: chưa xử lý ảnh thật; `anh_don`: [`crate::anh_don`]).
+pub const LAM_ANH: &[&str] = &["anh_trang", "anh_don"];
 /// Tiền tố thư mục tạm của việc ảnh (riêng máy thợ — khác `gtdd_anh_` của Bước 4 bản Python).
 pub const TIEN_TO_TAM: &str = "gtdd_anh_tho_";
 /// = config.TAM_SOT_GIAY: thư mục tạm sót cũ hơn chừng này giây mới dọn (lượt đang chạy luôn trẻ hơn).
@@ -320,7 +320,7 @@ pub fn kiem_doc_bia(goc_du_an: &Path) -> Result<&'static ocr::CauHinh, &'static 
 
 /// Máy đọc RapidOCR của máy thợ (một cho cả tiến trình — onnxruntime chỉ nạp một lần): onnxruntime + ba mô hình rapidocr của gói Python
 /// đang cài (`cau_hinh::python::site_packages`, như `banin` Bước 4). Không có rapidocr / onnxruntime → Err.
-fn may_doc(goc_du_an: &Path) -> Result<&'static std::sync::Mutex<ocr::MayDoc>, String> {
+pub(crate) fn may_doc_chung(goc_du_an: &Path) -> Result<&'static std::sync::Mutex<ocr::MayDoc>, String> {
     static MAY: std::sync::OnceLock<std::sync::Mutex<ocr::MayDoc>> = std::sync::OnceLock::new();
     if let Some(m) = MAY.get() {
         return Ok(m);
@@ -342,7 +342,7 @@ pub fn doc_bia(goc_du_an: &Path, anh: &[u8], goc: Option<&::anh::Tu>, xoay: i64)
         rgb = rgb.xoay_90_nguoc();
     }
     let a = ocr::Anh::moi(rgb.w, rgb.h, rgb.d).map_err(|e| Loi::GoiLa(e.0))?;
-    let may = may_doc(goc_du_an).map_err(Loi::GoiLa)?;
+    let may = may_doc_chung(goc_du_an).map_err(Loi::GoiLa)?;
     // lượt trước panic giữa lúc giữ khóa (khong_sap bắt): phiên onnxruntime không giữ trạng thái giữa các lần chạy — dùng tiếp
     let mut may = may.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut t = Tu::default();
