@@ -34,7 +34,7 @@ kho_drive = { path = "../kho_drive" }
 hyper.workspace = true
 hyper-util.workspace = true
 loi = { path = "../loi" }
-# tách trang CCCD khỏi PDF đơn in bằng Chromium (tuyen_ghi/pdf_in.rs)
+# tách trang CCCD khỏi PDF đơn in bằng Chromium (tuyen_ghi/pdf_in.rs); In cả ngày: ghép PDF đơn in hai mặt (tuyen_ghi/don_in.rs)
 lopdf.workspace = true
 md-5.workspace = true
 regex.workspace = true
