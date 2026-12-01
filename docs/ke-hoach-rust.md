@@ -146,6 +146,44 @@ Các tuyến dưới chưa chuyển vì test so hai bản đòi trả lời + m�
 
 Thứ tự đề xuất: tripod / đơn đang mở (PR này) → `trang-anh` → `anh` của rà soát → nhận trang Tiếp nhận + lệnh tripod của hồ sơ (cần bộ ảnh chuẩn có nhãn) → `chuyen` → `doc-vung` (sau khi chốt cách chạy OCR trên máy chủ). Cách so có ngưỡng chỉ dùng trong test so và khi chạy kèm (`so`), không đổi chế độ mặc định: tuyến ghi vẫn Python tới khi người dùng bật.
 
+#### Đẩy xử lý ảnh / PDF / OCR sang máy thợ (người dùng chốt 01/12/2026)
+
+Thay cách "so có ngưỡng rồi chuyển từng tuyến ảnh sang Rust trên máy chủ" ở bảng trên. Người dùng chọn hướng **máy chủ chỉ nhận / lưu byte**: việc nặng hay việc dựng tệp (chuẩn hóa, dò góc, làm rõ thẻ, ghép PDF, OCR) chuyển sang máy thợ (`banin-tho`, dùng lại `crates/anh`, `crates/ocr`), để gỡ hẳn được Python khỏi máy chủ. Hồ sơ dùng được ngay bằng byte gốc; kết quả của máy thợ tới sau chỉ làm ảnh tốt hơn. Không tuyến nào cần có máy thợ bật mới trả lời được.
+
+Năm điểm đã chốt (theo khuyến nghị):
+1. **Cảnh báo mờ / tối** tính bằng Rust ngay trên máy chủ (giải mã + phương sai Laplacian, so theo ngưỡng với bản Python), vẫn trả trong câu trả lời gửi trang.
+2. **Khoanh vùng đọc mã** (`doc-vung`) chạy `banin-ocr` Rust trên máy chủ (nhị phân đích gnu + onnxruntime aarch64) — ngoại lệ duy nhất còn OCR trên máy chủ; thiếu onnxruntime thì trả 409, người dùng gõ tay.
+3. **Không có máy thợ nào bật** thì chỉ cảnh báo: số "việc ảnh chờ" trên thanh việc tồn + ntfy khi chờ quá 4 giờ; hồ sơ dùng ảnh gốc chưa nắn.
+4. **Ảnh CCCD / GCN đi qua máy thợ** cho việc ảnh nền, với điều kiện: việc ảnh không gọi LLM (trừ đọc phiếu kê thửa — loại `phieu_ke_thua` của BM-10); ảnh chỉ nằm trong bộ nhớ / thư mục tạm của việc và xóa ngay khi xong; máy thợ bật BitLocker (KT-7); sửa [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 6 trong cùng PR.
+5. **In PDF của Nhập đơn**: Rust gọi cùng Chromium với cùng cờ trên máy chủ (`pdf_tu_html` bản Python chỉ là lớp gọi tiến trình), người dùng không thấy khác; ghép PDF bằng `lopdf`, so theo cấu trúc.
+
+Từng tuyến:
+
+| Tuyến | Sau khi chuyển |
+|---|---|
+| `POST /tiep-nhan/{id}/trang`, lệnh tripod của hồ sơ | Rust trên máy chủ: soi byte (chặn HEIC, quá 60 triệu điểm ảnh — bộ đọc header của `tripod_anh.rs`), bóc EXIF không mã hóa lại (hướng EXIF thành `xoay`), mờ / tối. Việc nền `anh_trang` cho máy thợ: thu cạnh / JPEG q90 khi cần, góc GCN, thẻ GT (gộp `do_gt`), ảnh hiện + ảnh nhỏ; góc tới sau qua SSE |
+| `GET …/trang/{id}/anh` | Ảnh hiện máy thợ dựng sẵn; chưa có thì ảnh gốc kèm `goc` / `xoay`, trình duyệt tự nắn (`nan_anh.ts`) và xoay |
+| `doc_bia`, `do_gt` (đang chạy trên máy làm việc của máy chủ) | Chuyển sang máy thợ; mã gợi ý từ bìa tới trễ hơn, chỉ có khi máy thợ bật |
+| `POST /dia-ban/{id}/tiep-nhan/chuyen` | Chỉ đổi dữ liệu, ghi danh sách trang vào `tham_so` của việc OCR; máy thợ ghép PDF ở đầu việc `ocr` rồi báo `ocr-xong` (Thu hồi, hồ sơ quét, bàn giao Drive phải chấp nhận PDF chưa có) |
+| `GET /ra-soat-dong/{id}/trang-anh` / `…/anh` | `trang-anh` Rust trùng byte (tính cỡ từ cỡ trang PDF); `anh` lấy luồng JPEG nhúng của trang, trang không phải một ảnh thì máy thợ dựng sẵn + việc dựng bù |
+| Nhập đơn: `nhap-don/pdf`, `phieu-ke-thua/pdf`, `dung-don`, `GET don/in`, `luu-ho-so` | Rust gọi Chromium, `lopdf` ghép |
+| `nhap-don/anh` | Cắt thẻ trên trình duyệt (`cat_trang.ts`), QR bằng `anh::qr` Rust trên máy chủ; làm rõ thẻ + OCR chữ in là việc nền `anh_don` của máy thợ |
+| `phieu-ke-thua/word` / `…/doc` | Word bằng `crates/docx`; đọc phiếu là việc `doc_phieu` của máy thợ (không có máy thợ chạy → 409 `chua_co_may_tho`) |
+
+Cơ chế: loại việc mới `anh_trang`, `doc_bia`, `anh_ra_soat`, `doc_phieu`, `anh_don` (bỏ khỏi danh sách loại của máy làm việc máy chủ); dùng lại `POST /viec/nhan|gia-han|loi`, `viec_tep` + `GET /tho/tep/{sha256}`, `PUT /dia-ban/{id}/tep/{sha256}`; tuyến báo xong mới chỉ viết bằng Rust `POST /tho/viec/{id}/anh-xong` (một giao dịch, Idempotency-Key, SSE `sua`, điều kiện ghi theo `sha_goc` / `goc` / `xoay` để không đè chỉnh tay). Mọi máy thợ còn hiệu lực nhận việc.
+
+| GĐ | Việc | Công | Xong khi |
+|---|---|---|---|
+| A | Khung: loại việc, `viec_tep` lúc giao, `anh-xong`, chỗ gắn việc trong `banin-tho`, đếm việc ảnh chờ + ntfy | 3–4 ngày | test hai bản trên máy chủ thử (`test_tho_rust.py`) |
+| B | `do_gt` + `doc_bia` sang máy thợ | 3 ngày | 1 tuần chạy song song: góc lệch ≤ 0,5 % cạnh, mã bìa trùng |
+| C | Gửi trang + tripod hồ sơ: tuyến Rust + `anh_trang` + ảnh hiện dự phòng trên trình duyệt | 5–7 ngày | bộ ảnh chuẩn có nhãn (nhãn mờ / tối trùng), không còn EXIF GPS trong kho, chạy `so` ≥ 3 ngày / ≥ 20 lần |
+| D | Chuyển không ghép PDF; máy thợ ghép trong việc `ocr` | 4–5 ngày | so PDF theo cấu trúc trên ≥ 50 hồ sơ thật; Bước 4 ra cùng bảng rà soát |
+| E | Rà soát: `trang-anh`, `anh`, dựng bù | 3 ngày | `trang-anh` trùng byte |
+| F | Nhập đơn: Chromium từ Rust, `lopdf`, QR Rust, `doc_phieu` / `anh_don`, Word phiếu | 7–10 ngày | so cấu trúc PDF / Word; `nhap-don/anh` trên điện thoại thật |
+| G | `doc-vung` bằng `banin-ocr` gnu trên máy chủ | 2–3 ngày | so văn bản trên bộ chuẩn, đo thời gian trên ARM |
+
+Tổng khoảng 5–7 tuần; B, E, F làm song song được; C cần A; D cần C. Bản Python của mỗi tuyến chỉ tắt (dòng `rust <tuyến>` trong `cua_tuyen.txt`) khi đủ điều kiện KT-1 và thêm 2 tuần liền không việc ảnh nào chờ quá 24 giờ.
+
 ### GĐ6 — Máy thợ, gói cài, gỡ Python (2–3 tuần)
 
 Máy thợ, `day_len`, MicroStation, triển khai (`dua_len`, vận hành), đóng gói, tự cập nhật. Gỡ Python khỏi Oracle sau 30 ngày chạy ổn. Trước PR gỡ mã Python đầu tiên tạo nhánh `python-cuoi` từ commit `main` cuối còn đủ Python và **giữ vĩnh viễn** (người dùng chốt 28/11/2026: "khi convert xong vẫn luôn giữ 1 nhánh python … để khi nào cần lại chạy bằng python") — không xóa, không gộp ngược; PR gỡ Python ghi cách đưa bản Python từ nhánh đó lên lại (`git fetch origin python-cuoi` rồi `dua_len.py --ban origin/python-cuoi` — bản clone mới không có nhánh local tên đó; venv / Alembic theo `requirements.txt`, `constraints.txt` của nhánh). Quy tắc: `.claude/rules/GIT_WORKFLOW_RULES.md` mục 1.

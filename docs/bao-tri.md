@@ -460,6 +460,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | UX-6: Rà soát OCR, Nhập đơn, Tiếp nhận dùng được ở 1024 / 768 / 390 px (khung chia xếp dọc dưới 860 px, hàng nút xuống dòng, form ba hàng xếp lại theo bề rộng khung, vùng chạm 40 px trên màn cảm ứng); 1920 px giữ nguyên (#949) |
 | 01/12/2026 | Tiếp nhận + Bản đồ: thứ tự tất định, hai bản như nhau — `GET /tiep-nhan/{id}` (và tuyến ghi trả một hồ sơ) đọc hồ sơ cùng ngày theo id ở bản Python như bản Rust (trước đó Python không ORDER BY: sau khi bảng bị ghi xóa nhiều, hai bản nêu hai hồ sơ trùng mã khác nhau — `test_cua_rust.py` test_dau_vao_la / test_moi_tuyen đỏ trong lượt dài); bộ đang dùng của `ap_bo` / `nhap.rs` theo id ở cả hai bản; test tái hiện bằng vị trí dòng lệch thứ tự id |
 | 01/12/2026 | Tiếp nhận: `GET /tiep-nhan/{id}` (và tuyến ghi trả một hồ sơ) xét trùng mã theo id như bản Rust — hết lệch Python / Rust khi vị trí dòng đổi; bộ bản đồ đang dùng `ORDER BY id` ở cả hai bản (#951) |
+| 01/12/2026 | Kế hoạch Rust: người dùng chốt đẩy xử lý ảnh / PDF / OCR của máy chủ sang máy thợ (máy chủ chỉ nhận / lưu byte; mờ / tối + đọc vùng mã Rust trên máy chủ; không có máy thợ thì chỉ cảnh báo; CCCD / GCN qua máy thợ có điều kiện; In PDF Nhập đơn Rust gọi Chromium) — 7 giai đoạn A–G (#952) |
 
 ---
 
