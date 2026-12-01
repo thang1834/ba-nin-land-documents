@@ -112,7 +112,9 @@ def may(engine_thu, url_thu, tmp_path_factory):
         m.cong_py = cum.cong(m.cau_hinh)
         m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=180)
         ghi = {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *'}
-        cac = {'rs': {**ghi, **ocr}, 'rs_chua': ghi, 'rs_hong': {**ghi, **ocr, 'BANIN_CUA_OCR_ORT': str(tm / 'khong_co_onnxruntime.dll')}}
+        la = str(Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'whoami.exe')       # chương trình thoát lỗi ≠ 2
+        cac = {'rs': {**ghi, **ocr}, 'rs_chua': ghi, 'rs_hong': {**ghi, **ocr, 'BANIN_CUA_OCR_ORT': str(tm / 'khong_co_onnxruntime.dll')},
+               'rs_khong_co': {**ghi, **ocr, 'BANIN_CUA_OCR': str(tm / f'khong_co_banin_ocr{EXE}')}, 'rs_la': {**ghi, **ocr, 'BANIN_CUA_OCR': la}}
         for ten, bien in cac.items():
             c = Cua(m.cong_py, bien, tm / f'cua_{ten}.log')
             m.ds_cua.append(c)
@@ -261,6 +263,18 @@ def test_ocr_hong_thi_409(may):
     assert may.rs_hong.post(_dv(str(c['hs']), str(c['t0'])), headers=c['h']['nv'], json={}).status_code == 422
 
 
+def test_loi_tien_trinh_con(may):
+    """Kiểm chéo #967: chỉ không khởi chạy được / không nạp được onnxruntime (mã thoát 2) mới là 409 khong_rapidocr; tiến trình con
+    thoát lỗi khác → nhường Python (bản Python trả đúng câu của nó)."""
+    c = _gieo_doc_vung(may)
+    duong, h = _dv(str(c['hs']), str(c['t0'])), c['h']['nv']
+    r = may.rs_khong_co.post(duong, headers=h, json={'vung': VUNG})
+    assert r.status_code == 409 and r.headers.get('x-banin-cua') == 'rust' and r.json()['ma'] == 'khong_rapidocr'
+    if os.name == 'nt':
+        r = may.rs_la.post(duong, headers=h, json={'vung': VUNG})
+        assert r.status_code == 200 and r.headers.get('x-banin-cua', 'python') == 'python' and r.json()['ma'] == 'AA 00305474'
+
+
 def test_cau_khop_ban_python():
     chu = (GOC_DU_AN / 'rust/crates/may_chu/src/tuyen_ghi/tiep_nhan_doc_vung.rs').read_text('utf-8')
     goi_y = (GOC_DU_AN / 'scripts/may_chu/goi_y_ma.py').read_text('utf-8')
@@ -270,3 +284,9 @@ def test_cau_khop_ban_python():
     for cau in ('Vùng khoanh quá nhỏ — kéo một khung bao quanh số phát hành.', 'Trang này không còn trong hồ sơ — tải lại.'):
         assert cau in tn and f'"{cau}"' in chu
     assert 'abs(x1 - x0) < 0.01 or abs(y1 - y0) < 0.005' in tn and '< 0.01 ||' in chu and '< 0.005' in chu
+    # cai_ocr.sh: bảng băm wheel đúng bản ghim của constraints.txt
+    sh = (GOC_DU_AN / 'trung_tam/trien_khai/cai_ocr.sh').read_text('utf-8')
+    rb = (GOC_DU_AN / 'constraints.txt').read_text('utf-8')
+    for goi, bien in (('onnxruntime', 'BAN_BAM_ORT'), ('rapidocr', 'BAN_BAM_OCR')):
+        ban = next(d.split('==')[1].strip() for d in rb.splitlines() if d.startswith(f'{goi}=='))
+        assert f'{bien}={ban}' in sh, goi
