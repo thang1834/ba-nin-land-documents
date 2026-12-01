@@ -653,6 +653,7 @@ Hộp **Báo cáo Bước 5** của trang Rà soát OCR (từ 24/11/2026). Quy t
 - Tiêu chí:
   - Xuất báo cáo **không** tính là bàn giao; phải bấm *Đánh dấu đã bàn giao* (bỏ đánh dấu được). Đánh dấu và bỏ đánh dấu cần quyền sửa địa bàn; xem tình trạng bàn giao chỉ cần quyền xem.
   - Đánh dấu thì mọi hồ sơ có dòng trong BIEU 01 của báo cáo vào sổ bàn giao của địa bàn.
+  - Ô *Đánh dấu đã bàn giao khi xuất xong* (29/11/2026, mặc định tắt): người xuất tự chọn khi xuất ngay lúc mang đi bàn giao — máy chủ đánh dấu khi báo cáo xong (ngày hôm nay, người xuất); báo cáo chưa đạt kiểm công thức hoặc không có hồ sơ thì không đánh dấu và báo lý do.
   - Bước 5 sau mặc định không xuất lại hồ sơ đã bàn giao (xem 06-quy-tac-nghiep-vu.md).
   - Trang Tiến độ thêm thanh *Bàn giao* khi địa bàn có báo cáo đã bàn giao.
 

@@ -136,6 +136,12 @@ fn v_tu_j(j: &J) -> Option<V> {
     })
 }
 
+/// `toa_do.khung_dong(img)` trên ảnh RGB đã dựng thẳng (dải cắt của lượt đọc lại viết tay — `trang::LLM_CAT_VUNG_VIET_TAY`); lỗi → None.
+pub fn khung_anh(may: &MayKhung, img: &image::RgbImage) -> Option<Vec<ocr::DongKhung>> {
+    let anh = Anh::moi(img.width() as usize, img.height() as usize, img.as_raw().clone()).ok()?;
+    may.may.lock().ok()?.khung_dong(&anh).ok()
+}
+
 /// `khung_dong(anh_trang_pdf(pdf, trang, goc))`
 fn khung_trang(may: &MayKhung, pdf_path: &Path, trang: usize, goc: i64) -> Option<J> {
     let a = pdf::dung_mot_trang(pdf_path, trang, CANH_ANH).ok()?;

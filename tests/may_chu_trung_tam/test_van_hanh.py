@@ -18,23 +18,14 @@ def _vh():
     return m
 
 
-def test_chon_bo_giu_n_ban_moi_nhat_moi_loai():
+def test_sao_luu_khong_bo_ban_nao_tren_drive():
+    """BM-13 (người dùng chốt 29/11/2026: "trên drive thì giữ alll"): sao lưu không còn xoay vòng — không có lệnh bỏ vào thùng rác,
+    không còn --giu / SAO_LUU_GIU. Lượt sao lưu thật trên Drive giả: test_van_hanh_rust.py (cả hai bản)."""
     vh = _vh()
-    ban = [{'id': f'c{i}', 'name': f'banin-2026-11-{i:02d}_0200.dump', 'properties': {'loai': 'csdl'}} for i in range(1, 6)]
-    ban += [{'id': f'h{i}', 'name': f'he_thong-2026-11-{i:02d}_0200.tar.gz', 'properties': {'loai': 'he_thong'}} for i in range(1, 4)]
-    bo = {b['id'] for b in vh.chon_bo(ban, 2, giu_gio=0)}
-    assert bo == {'c1', 'c2', 'c3', 'h1'}
-    assert vh.chon_bo(ban, 30) == []
-
-
-def test_chon_bo_sao_luu_moi_gio_giu_gan_day_va_moi_ngay_mot_ban():
-    vh = _vh()
-    ban = [{'id': f'{d}_{h:02d}', 'name': f'banin-2026-11-{d:02d}_{h:02d}05.dump', 'properties': {'loai': 'csdl'}}
-           for d in range(1, 6) for h in range(24)]                        # 5 ngày × 24 giờ
-    giu = {b['id'] for b in ban} - {b['id'] for b in vh.chon_bo(ban, 3, giu_gio=30)}
-    gan_day = {f'5_{h:02d}' for h in range(24)} | {f'4_{h:02d}' for h in range(18, 24)}     # 30 bản mới nhất
-    assert giu == gan_day | {'3_23'}                                          # + bản cuối của ngày thứ ba (ngày 5, 4 đã có bản cuối)
-    assert vh.GIU_GIO == 48 and vh.TUOI_SAO_LUU_GIO <= 3
+    nguon = (TK / 'van_hanh.py').read_text(encoding='utf-8')
+    assert 'vao_thung_rac' not in nguon and 'SAO_LUU_GIU' not in nguon and not hasattr(vh, 'chon_bo')
+    assert 'SAO_LUU_GIU' not in (TK / 'cai_van_hanh.sh').read_text(encoding='utf-8')
+    assert vh.TUOI_SAO_LUU_GIO <= 3
 
 
 def test_tep_thieu_theo_sha_va_bo_tep_drive_lech_noi_dung(tmp_path):
