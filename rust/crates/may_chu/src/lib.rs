@@ -12,6 +12,7 @@ pub mod json_py;
 pub mod loi_api;
 pub mod ma_yeu_cau;
 pub mod may;
+pub mod pdf_trang;
 pub mod so;
 pub mod su_kien;
 pub mod tep;
