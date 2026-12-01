@@ -432,6 +432,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | CSDL: phần nền chuyển Alembic → sqlx (bước 1 đã chốt 29/11) — crate `rust/crates/csdl`, migration `0001_goc.sql` (= c5e1a9d3f7b2) + `0002`–`0004` tương ứng #923 / #933 / #930, `ALEMBIC_HEAD` = 2c4f374671d6, lệnh `banin-csdl len\|xem`, `test_sqlx_migrate.py` so `pg_catalog` hai bên; từ đây mỗi revision Alembic kèm một migration sqlx cùng PR; `*.sql` ghim LF. Máy chủ thật vẫn `alembic upgrade head` (#924) |
 | 01/12/2026 | CSDL: lệnh `banin-csdl danh-dau` (bước 2 cách chuyển Alembic → sqlx) — ghi bộ migration vào `_sqlx_migrations` khi `alembic_version` = `ALEMBIC_HEAD` (khóa `alembic_version` trong cùng giao dịch), không chạy SQL; `len` từ chối khi CSDL còn Alembic mà chưa đánh dấu. Chưa nối `cap_nhat.sh` / `cai_dat.sh` (#928) |
 | 29/11/2026 | Công cụ một lần: `banin dang-nhap-drive` = `trung_tam/trien_khai/dang_nhap_drive.py` (OAuth cổng local + PKCE như google-auth-oauthlib, so Gmail kho giải DPAPI bằng PowerShell, cùng lệnh ssh / token gửi), mặc định tắt (`BANIN_LENH_RUST=dang-nhap-drive`); `test_dang_nhap_drive_rust.py` so hai bản qua Google giả + ssh giả. Mục Máy thợ: `cai-tu-chay` đã có mã, còn việc làm tay trên máy thợ thật (#936) |
+| 29/11/2026 | Cửa Rust thêm Word đơn đã lưu, hỏi / mở phiên đơn khi không còn ảnh phải xử lý, HTML phiếu kê thửa (227 / 282 tuyến có bản Rust); Word / PDF / đọc phiếu, PDF đơn, dựng đơn, nạp ảnh, mở đơn đã lưu, lưu hồ sơ, In cả ngày ở lại Python (PDF / ảnh / Word mẫu trắng không trùng byte) (#934) |
 
 ---
 
