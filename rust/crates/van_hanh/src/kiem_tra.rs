@@ -333,12 +333,14 @@ fn viec_ton() -> Kq<Option<(u64, u64, u64, String)>> {
     })
 }
 
-/// `viec_anh_cho()` (= van_hanh.SQL_VIEC_ANH_CHO): số việc ảnh (viec.LOAI_ANH) chờ quá ANH_CHO_GIO giờ; không hỏi được CSDL hay câu trả
-/// lời lạ (cột thứ hai không phải 'anh') → None.
+/// `viec_anh_cho()` (= van_hanh.SQL_VIEC_ANH_CHO): số việc ảnh cho máy thợ (viec.LOAI_ANH_MAY_THO — trừ doc_bia) chờ quá ANH_CHO_GIO giờ
+/// mà không máy nào đang làm việc ảnh; không hỏi được CSDL hay câu trả lời lạ (cột thứ hai không phải 'anh') → None.
 fn viec_anh_cho() -> Kq<Option<u64>> {
+    const LOAI: &str = "('anh_trang', 'anh_ra_soat', 'doc_phieu', 'anh_don')";
     let sql = format!(
-        "select count(*), 'anh' from viec where trang_thai = 'cho' and loai in ('anh_trang', 'doc_bia', 'anh_ra_soat', 'doc_phieu', \
-         'anh_don') and coalesce(khong_truoc, tao_luc) < now() - interval '{ANH_CHO_GIO} hours'"
+        "select count(*), 'anh' from viec v where v.trang_thai = 'cho' and v.loai in {LOAI} and coalesce(v.khong_truoc, v.tao_luc) < now() \
+         - interval '{ANH_CHO_GIO} hours' and not exists (select 1 from viec d where d.trang_thai = 'dang_lam' and d.han_thue >= now() \
+         and d.loai in {LOAI})"
     );
     let d = match sao_luu::psql(&sql, sao_luu::CSDL) {
         Ok(d) => d,
@@ -394,8 +396,8 @@ fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
             vd.push((
                 "viec_anh_cho".into(),
                 format!(
-                    "{anh} việc ảnh / OCR chờ máy thợ quá {ANH_CHO_GIO} giờ — ảnh trang chưa được xử lý; máy thợ (banin-tho) có đang \
-                     bật không?"
+                    "{anh} việc ảnh / OCR chờ máy thợ quá {ANH_CHO_GIO} giờ, không máy nào đang làm việc ảnh — ảnh trang chưa được xử \
+                     lý; máy thợ (banin-tho) có đang bật không?"
                 ),
             ));
         }

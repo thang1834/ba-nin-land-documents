@@ -23,7 +23,7 @@ NHAN, XONG = '/api/v1/viec/nhan', '/api/v1/tho/viec/{v}/anh-xong'
 TUYEN = {('POST', '/api/v1/tho/viec/{id}/anh-xong')}
 
 
-def _gieo(m, trang_thai='dang_chup', goc=None):
+def _gieo(m, trang_thai='dang_chup', goc=None, xoay=0):
     """Hồ sơ Tiếp nhận một trang GT (ảnh s1) + việc anh_trang chờ (tham_so.tep: s1 hai lần, s2) + việc ảnh tham_so.tep sai dạng."""
     c = _gieo_nhap(m)
     db0 = c['db0']
@@ -32,12 +32,13 @@ def _gieo(m, trang_thai='dang_chup', goc=None):
         h = M.TnHoSo(dia_ban_id=db0, ngay=date(2026, 12, 1), thon='Alpha', ma='GT1', trang_thai=trang_thai, nguoi_dung_id=c['id_nv'])
         p.add(h)
         p.flush()
-        t = M.TnTrang(ho_so_id=h.id, loai='GT', stt=1, tep_id=s1, rong=800, cao=600, goc=goc)
+        t = M.TnTrang(ho_so_id=h.id, loai='GT', stt=1, tep_id=s1, rong=800, cao=600, goc=goc, xoay=xoay)
         p.add(t)
         p.flush()
         v = [M.Viec(dia_ban_id=db0, loai='anh_trang', trang_thai='cho', tham_so={'ho_so_id': h.id, 'trang_id': t.id, 'tep': [S['s1'], S['s2'], S['s1']]}),
              M.Viec(dia_ban_id=db0, loai='anh_ra_soat', trang_thai='cho', tham_so={'tep': ['KHONG-PHAI-SHA']}),
-             M.Viec(dia_ban_id=db0, loai='doc_phieu', trang_thai='cho', tham_so={'tep': [S['s3']]})]
+             M.Viec(dia_ban_id=db0, loai='doc_phieu', trang_thai='cho', tham_so={'tep': [S['s3']]}),
+             M.Viec(dia_ban_id=db0, loai='doc_bia', trang_thai='cho', tham_so={'ho_so_id': h.id})]       # việc nền đọc bìa của máy chủ
         p.add_all(v)
         p.commit()
         c.update({'ho_so': h.id, 'trang': t.id, **{f'v{i}': x.id for i, x in enumerate(v)}})
@@ -85,7 +86,7 @@ def _nhan(m, c):
 
 def _than(c, lan, **kw):
     return {'lan_nhan': lan, 'trang_id': c['trang'], 'sha_goc': S['s1'], 'sha_moi': S['s3'], 'rong': 1200, 'cao': 900,
-            'goc': [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]], 'xoay': 90, 'lam_ro_sha': S['s4'], **kw}
+            'goc': [[0.1, 0.123456], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]], 'xoay': 90, 'lam_ro_sha': S['s4'], **kw}
 
 
 def _doc(m, c):
@@ -109,7 +110,7 @@ def test_anh_xong_ghi_duoc_va_gui_lai_cung_khoa(may_nhap):  # noqa: F811
     assert (r.status_code, r.headers.get('x-banin-cua')) == (200, 'rust'), r.text[:400]
     tr, h, (tt, kq), nk, sk = _doc(m, c)
     assert kq.get('ap'), kq
-    assert tr[0] == S['s3'] and tr[1:3] == (1200, 900) and json.loads(tr[3]) == [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]] and tr[4] == 90
+    assert tr[0] == S['s3'] and tr[1:3] == (1200, 900) and json.loads(tr[3]) == [[0.1, 0.1235], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]] and tr[4] == 90
     assert h == h0 + 1 and sk == sk0 + 1
     assert tt == 'xong' and kq == {'ap': True, 'trang_id': c['trang'], 'sha_moi': S['s3'], 'lam_ro_sha': S['s4']}
     assert [(x[0], json.loads(x[1])['viec_id']) for x in nk] == [('tu_dong', c['v0'])]
@@ -124,6 +125,10 @@ def test_anh_xong_ghi_duoc_va_gui_lai_cung_khoa(may_nhap):  # noqa: F811
 
 @pytest.mark.parametrize('ten, gieo, than, ly_do', [
     ('da_chinh_goc', {'goc': [[0, 0], [1, 0], [1, 1], [0, 1]]}, {}, 'người dùng đã chỉnh góc'),
+    # góc người chỉnh tính theo ảnh gốc: máy không gửi góc mà đổi ảnh / cỡ thì vẫn không được áp
+    ('da_chinh_goc_may_khong_gui_goc', {'goc': [[0, 0], [1, 0], [1, 1], [0, 1]]}, {'goc': None, 'xoay': None}, 'người dùng đã chỉnh góc'),
+    ('da_xoay', {'xoay': 90}, {}, 'người dùng đã xoay trang'),
+    ('da_xoay_may_gui_xoay_0', {'xoay': 270}, {'xoay': 0, 'goc': None}, 'người dùng đã xoay trang'),
     ('anh_da_thay', {}, {'sha_goc': S['s2']}, 'ảnh của trang đã bị thay'),
     ('ho_so_da_chuyen', {'trang_thai': 'da_chuyen'}, {}, 'hồ sơ đã chuyển / hủy'),
 ])
@@ -137,6 +142,28 @@ def test_anh_xong_dieu_kien_sai_bo_ket_qua_viec_van_xong(may_nhap, ten, gieo, th
     tr, h, (tt, kq), nk, sk = _doc(m, c)
     assert (tr, h, sk, nk) == (tr0, h0, sk0, [])
     assert tt == 'xong' and kq['ap'] is False and kq['ly_do'] == ly_do
+
+
+def test_anh_xong_du_dieu_kien_khong_doi_gi(may_nhap):  # noqa: F811
+    """Cùng ảnh, cùng cỡ, không góc, xoay 0: việc xong `ap` + `khong_doi`, trang / hồ sơ / nhật ký / sự kiện hồ sơ không đổi."""
+    m = may_nhap
+    c = _gieo(m)
+    lan = _nhan(m, c)
+    tr0, h0, _, _, sk0 = _doc(m, c)
+    r = m.rs.post(XONG.format(v=c['v0']), headers=c['h']['tho'],
+                  json=_than(c, lan, sha_moi=S['s1'], rong=800, cao=600, goc=None, xoay=0, lam_ro_sha=None))
+    assert r.status_code == 200, r.text[:300]
+    tr, h, (tt, kq), nk, sk = _doc(m, c)
+    assert (tr, h, sk, nk) == (tr0, h0, sk0, [])
+    assert (tt, kq) == ('xong', {'ap': True, 'khong_doi': True, 'trang_id': c['trang'], 'sha_moi': S['s1']})
+
+
+def test_viec_ton_dem_viec_anh_cho_tru_doc_bia(may_nhap):  # noqa: F811
+    """Thanh bên: anh_cho đếm việc ảnh cho máy thợ đang chờ (anh_trang, anh_ra_soat, doc_phieu) — không đếm doc_bia (việc nền máy chủ)."""
+    m = may_nhap
+    c = _gieo(m)
+    r = m.py.get(f'/api/v1/dia-ban/{c["db0"]}/viec-ton', headers=c['h']['admin'])
+    assert r.status_code == 200 and r.json()['viec']['anh_cho'] == 3, r.text[:300]
 
 
 @pytest.mark.parametrize('ten, ai, than, viec, ma', [
