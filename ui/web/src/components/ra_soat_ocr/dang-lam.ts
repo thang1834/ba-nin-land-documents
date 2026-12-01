@@ -3,7 +3,10 @@
 // Chỉ để biết, không khóa. Trang gửi hồ sơ / dòng đang mở ngay khi đổi (chờ GOM_MS cho khỏi gửi dồn khi bấm qua nhiều dòng) và nhắc lại
 // mỗi NHIP_MS; mỗi lần gửi nhận lại danh sách người KHÁC đang làm ở địa bàn. Rời trang thì xóa mục của mình (pagehide: fetch keepalive
 // — sendBeacon không gửi được header Authorization); tắt máy / mất mạng thì máy chủ tự bỏ sau 90 giây không nhắc.
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { layPhien, trungTam, type PhienTrungTam } from '../../api/trung-tam'
+import type { Bang } from './nguon'
+import type { DongRs } from './ra-soat'
 
 export interface NguoiDangLam {
   nguoi_dung_id: number; ten: string; phien_ocr_id: number; phien: string; bang: string; ma_ho_so: string; ma_dong: string
@@ -111,3 +114,29 @@ export function taoDangLam(o: { diaBanId: () => number | null; viTri: () => ViTr
     },
   }
 }
+
+// Trang Rà soát OCR (tách khỏi pages/ra_soat_ocr.vue 01/12/2026, UX-5): người KHÁC đang mở trang ở cùng địa bàn — hình tròn chữ cái đầu
+// tên bên phải nhãn "Phiên" (người trong phiên đang xem) và "Hồ sơ" (người đang mở đúng hồ sơ này), rê chuột ra tên, kiểu Google Docs;
+// trong danh sách xổ của ô Phiên / Hồ sơ mỗi mục cũng có hình tròn của người đang ở đó; nhãn vàng "An cũng đang mở hồ sơ này" sau nút
+// vấn đề (ChipVanDe.vue). Hành vi và lịch sử: docs/giao-dien.md mục 4.
+export function useDangLamRaSoat(o: { diaBanId: () => number | null; phien: () => string; bang: () => Bang | null; dong: () => DongRs | null }) {
+  const dangLam = ref<NguoiDangLam[]>([])
+  const viTri = computed<ViTriLam | null>(() => {
+    const b = o.bang(), d = o.dong()
+    return b?.phien_id !== undefined && d ? { phien_ocr_id: b.phien_id, bang: b.bang, ma_ho_so: d._ma_ho_so, ma_dong: d._id } : null
+  })
+  const dl = taoDangLam({ diaBanId: o.diaBanId, viTri: () => viTri.value, nhan: ds => { dangLam.value = ds } })
+  dl.batDau()
+  watch(() => `${o.diaBanId()}|${JSON.stringify(viTri.value)}`, () => dl.guiNgay())
+  onBeforeUnmount(() => dl.dung())
+  const nguoiPhienMa = (ma: string) => nhomNguoi(dangLam.value, n => n.phien === ma)
+  /** Hồ sơ `ma` trong đúng phiên + bảng đang xem. */
+  const nguoiHoSoMa = (ma: string) => nhomNguoi(dangLam.value, n => n.phien === o.bang()?.phien && n.bang === o.bang()?.bang && n.ma_ho_so === ma)
+  const nguoiPhienXem = computed(() => nguoiPhienMa(o.phien()))
+  const nguoiHoSoXem = computed(() => { const d = o.dong(); return d ? nguoiHoSoMa(d._ma_ho_so) : [] })
+  const cungHoSo = computed(() => nguoiHoSoXem.value.map(n => n.ten))
+  return { dangLam, nguoiPhienMa, nguoiHoSoMa, nguoiPhienXem, nguoiHoSoXem, cungHoSo }
+}
+export const cauPhien = (n: NguoiNhom) => `${n.ten} — hồ sơ ${n.ho_so.join(', ')}`
+export const cauHoSo = (n: NguoiNhom) => `${n.ten} cũng đang mở hồ sơ này`
+export const cauMucHoSo = (n: NguoiNhom) => `${n.ten} đang mở hồ sơ này`
