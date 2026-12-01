@@ -15,7 +15,7 @@
 use std::io::Write;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -45,6 +45,42 @@ const XONG_WEB: &str = "Đã đăng nhập. Có thể đóng trang này và quay
 const OK: &str = "✓";
 const WARN: &str = "⚠";
 const ERR: &str = "✗";
+/// `oauthlib.oauth2.rfc6749.errors`: mã lỗi → (lớp như `raise_from_error` chọn, mô tả mặc định) — oauthlib 4.0.1 (constraints.txt); test so với bản đang cài.
+const LOI_OAUTH: [(&str, &str, &str); 21] = [
+    ("access_denied", "AccessDeniedError", ""),
+    ("consent_required", "ConsentRequired", ""),
+    ("insecure_transport", "InsecureTransportError", "OAuth 2 MUST utilize https."),
+    (
+        "insufficient_scope",
+        "InsufficientScopeError",
+        "The request requires higher privileges than provided by the access token.",
+    ),
+    ("invalid_client", "InvalidClientError", ""),
+    ("invalid_grant", "InvalidGrantError", ""),
+    ("invalid_request", "InvalidClientIdError", "Invalid client_id parameter value."),
+    ("invalid_scope", "InvalidScopeError", ""),
+    (
+        "invalid_token",
+        "InvalidTokenError",
+        "The access token provided is expired, revoked, malformed, or invalid for other reasons.",
+    ),
+    ("login_required", "LoginRequired", ""),
+    (
+        "mismatching_state",
+        "MismatchingStateError",
+        "CSRF Warning! State not equal in request and response.",
+    ),
+    ("missing_code", "MissingCodeError", ""),
+    ("missing_token", "MissingTokenError", ""),
+    ("missing_token_type", "MissingTokenTypeError", ""),
+    ("server_error", "ServerError", ""),
+    ("temporarily_unavailable", "TemporarilyUnavailableError", ""),
+    ("token_expired", "TokenExpiredError", ""),
+    ("unauthorized_client", "UnauthorizedClientError", ""),
+    ("unsupported_grant_type", "UnsupportedGrantTypeError", ""),
+    ("unsupported_response_type", "UnsupportedResponseTypeError", ""),
+    ("unsupported_token_type", "UnsupportedTokenTypeError", ""),
+];
 const DANG_NHAP_LAI: &str = "đăng nhập lại: python -X utf8 scripts/kho_dang_nhap.py --kho";
 
 const fn co(ten: &'static [&'static str], giup: &'static str, bat_buoc: bool, nhom: &'static str) -> ThamSo {
@@ -131,8 +167,7 @@ fn dpapi(giai: bool, tep_dpapi: &Path, vao: &[u8]) -> Option<Vec<u8>> {
          $r = [Security.Cryptography.ProtectedData]::Protect($m.ToArray(), $null, 'CurrentUser'); \
          [IO.File]::WriteAllBytes($env:BANIN_TEP_DPAPI, $r)"
     };
-    let mut con = Command::new(dd::powershell())
-        .args(["-NoProfile", "-NonInteractive", "-Command", lenh])
+    let mut con = dd::lenh_powershell(lenh)
         .env("BANIN_TEP_DPAPI", tep_dpapi)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -332,8 +367,17 @@ fn dang_nhap(m: &May) -> Kqk<Xong> {
         ));
     }
     if let Some(e) = lay("error") {
-        let e: String = e.chars().filter(|c| !c.is_control()).collect();
-        return Err(loi_ngoai("AccessDeniedError", &format!("({e})")));
+        // oauthlib.raise_from_error: lớp lỗi theo mã, câu "(mã) mô tả" — error_description, trống thì mô tả mặc định của lớp
+        let sach = |s: String| s.chars().filter(|c| !c.is_control()).collect::<String>();
+        let e = sach(e);
+        let (ten, mac_dinh) = LOI_OAUTH
+            .iter()
+            .find(|(m, _, _)| *m == e)
+            .map_or(("CustomOAuth2Error", ""), |(_, t, d)| (*t, *d));
+        let mo_ta = lay("error_description")
+            .filter(|d| !d.is_empty())
+            .map_or_else(|| mac_dinh.to_string(), sach);
+        return Err(loi_ngoai(ten, &format!("({e}) {mo_ta}")));
     }
     let Some(ma) = lay("code") else {
         return Err(loi_ngoai("MissingCodeError", "(missing_code) Missing code parameter in response."));

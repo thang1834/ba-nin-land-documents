@@ -168,6 +168,15 @@ pub(crate) fn powershell() -> PathBuf {
     goc.join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe")
 }
 
+/// `powershell.exe -NoProfile -NonInteractive -Command <lenh>` (Windows PowerShell 5.1 — [`powershell`]) BỎ `PSModulePath` của tiến trình
+/// cha: gọi từ PowerShell 7 thì đường mô-đun của nó làm 5.1 không nạp được `Add-Type` / `New-Object` (như `phat_hanh_tho.py`, #955).
+pub(crate) fn lenh_powershell(lenh: &str) -> Command {
+    let mut c = Command::new(powershell());
+    c.args(["-NoProfile", "-NonInteractive", "-Command", lenh])
+        .env_remove("PSModulePath");
+    c
+}
+
 /// Nội dung token kho đã giải DPAPI (`xac_thuc.giai_ma`): PowerShell `ProtectedData.Unprotect` (CurrentUser, không entropy). Không
 /// phải Windows / không có file / không giải được → None (bản Python: `except Exception` → không so).
 fn token_kho(goc: &Path) -> Option<Value> {
@@ -178,8 +187,7 @@ fn token_kho(goc: &Path) -> Option<Value> {
     let lenh = "Add-Type -AssemblyName System.Security; $b = [IO.File]::ReadAllBytes($env:BANIN_TEP_DPAPI); \
                 $r = [Security.Cryptography.ProtectedData]::Unprotect($b, $null, 'CurrentUser'); \
                 $o = [Console]::OpenStandardOutput(); $o.Write($r, 0, $r.Length); $o.Flush()";
-    let ra = Command::new(powershell())
-        .args(["-NoProfile", "-NonInteractive", "-Command", lenh])
+    let ra = lenh_powershell(lenh)
         .env("BANIN_TEP_DPAPI", &f)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
