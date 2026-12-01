@@ -12,6 +12,10 @@ Bỏ qua phiên: đã có file tên mới, hoặc bảng đang mở trong Excel 
   python -X utf8 scripts/doi_ten_bang_ra_soat.py              # mọi địa bàn trong data/: chỉ in việc sẽ làm
   python -X utf8 scripts/doi_ten_bang_ra_soat.py --chay       # đổi tên thật
   python -X utf8 scripts/doi_ten_bang_ra_soat.py --dia-ban bac_ninh/cam_ly --chay
+
+Bản Rust cùng việc (01/12/2026, mặc định tắt): `banin doi-ten-bang-ra-soat` cùng tham số, dòng in, mã thoát; bật bằng
+BANIN_LENH_RUST=doi-ten-bang-ra-soat + BANIN_LENH_RUST_TEP (scripts/lenh_rust.py) — main() chạy bản Rust, nhường (mã 75: không có
+--dia-ban mà data/ không đọc được) thì chạy tiếp bản này.
 """
 import argparse
 import sys
@@ -41,6 +45,11 @@ def viec_doi_ten(dot_dir):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    import lenh_rust                    # BANIN_LENH_RUST có doi-ten-bang-ra-soat: `banin doi-ten-bang-ra-soat` (nhường mã 75 → bản này)
+    ma = lenh_rust.chay_lenh('doi-ten-bang-ra-soat', argv, Path(__file__).resolve().parents[1])
+    if ma is not None:
+        return ma
     ap = argparse.ArgumentParser(description='Đổi tên ra_soat.xlsx của các phiên sang "Rà soát <thôn>.xlsx" / "Đơn ĐKĐĐ <thôn>.xlsx".')
     ap.add_argument('--dia-ban', default='', help='mã địa bàn <tỉnh>/<xã> (mặc định mọi địa bàn trong data/)')
     ap.add_argument('--data-root', default='', help='thư mục data/ (mặc định của dự án)')

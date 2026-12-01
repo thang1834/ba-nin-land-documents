@@ -10,6 +10,7 @@ pub mod buoc_4;
 pub mod buoc_5;
 pub mod day_len;
 pub mod doc_xlsx;
+pub mod doi_ten_bang_ra_soat;
 pub mod doi_ten_gcn;
 pub mod ghi_xlsx;
 pub mod nhuong;

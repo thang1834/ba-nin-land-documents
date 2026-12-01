@@ -454,6 +454,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | BM-13 PR B: Quản trị có Xóa theo hồ sơ (ẩn danh, không đụng Drive; lịch sử / nhật ký chỉ bỏ nội dung dòng gắn với hồ sơ qua cờ `banin.an_danh` theo danh sách id) và Xóa ảnh đã bàn giao 12 tháng (chỉ khi Drive còn bản); xem trước mặc định, 409 khi còn việc OCR mở; migration Alembic `dcb436a69fc2` + sqlx 0005 (#941) |
 | 01/12/2026 | Bảng việc: dòng tổng 01/12 — kế hoạch cải thiện 49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ; 246 / 282 tuyến có bản Rust (#946) |
 | 01/12/2026 | Bảng việc: dòng tổng 01/12 — kế hoạch cải thiện 49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ; 246 / 282 tuyến có bản Rust (#946) |
+| 01/12/2026 | Công cụ một lần: `banin doi-ten-bang-ra-soat` = `scripts/doi_ten_bang_ra_soat.py` (mặc định tắt — `BANIN_LENH_RUST=doi-ten-bang-ra-soat`; nhường khi data/ không đọc được; đổi tên không ghi đè như Python); `test_doi_ten_bang_ra_soat_rust.py` so hai bản trên cây data/ giả; kiểm kê scripts/* ở mô tả PR (#947) |
 
 ---
 
