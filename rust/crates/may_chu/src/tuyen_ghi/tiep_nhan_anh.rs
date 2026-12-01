@@ -508,6 +508,11 @@ pub async fn don_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         },
     };
     t.xong()?;
+    // TRUNG_TAM_NEN_HANG_VIEC=1 (viec.nen_qua_hang — đọc môi trường như bản Python): bản Python xếp việc xoa_anh thay vì xóa tệp sau commit
+    // — nhường trước lần ghi đầu
+    if std::env::var("TRUNG_TAM_NEN_HANG_VIEC").is_ok_and(|v| v.trim() == "1") {
+        return Err(Loi::Nhuong("TRUNG_TAM_NEN_HANG_VIEC=1: bản Python xếp việc xóa ảnh"));
+    }
     dia_ban_sua(g, id).await?;
     let kho = kho(g)?;
     if let Some(cu) = g.lap_lai(&mut lap).await? {
