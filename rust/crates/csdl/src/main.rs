@@ -45,7 +45,10 @@ async fn chay(lenh: &str, url: &str) -> Result<(), String> {
     let mut kn = PgConnection::connect(url).await.map_err(|e| format!("không nối được CSDL: {e}"))?;
     let m = csdl::migrator();
     match lenh {
-        "len" => m.run(&mut kn).await.map_err(|e| format!("migration lỗi: {e}"))?,
+        "len" => {
+            chua_danh_dau(&mut kn, &m).await?;
+            m.run(&mut kn).await.map_err(|e| format!("migration lỗi: {e}"))?;
+        }
         "danh-dau" => danh_dau(&mut kn, &m).await?,
         _ => {}
     }
@@ -77,10 +80,37 @@ async fn trang_thai(kn: &mut PgConnection, m: &Migrator) -> Result<Vec<(i64, Str
         .collect())
 }
 
+/// Dòng của bảng ghi lượt: (số, checksum, success); None: chưa có bảng.
+async fn cac_dong(kn: &mut PgConnection, bang: &str) -> Result<Option<Vec<(i64, Vec<u8>, bool)>>, String> {
+    if !co_bang(kn, bang).await? {
+        return Ok(None);
+    }
+    let dong = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT version, checksum, success FROM {bang} ORDER BY version"
+    )))
+    .fetch_all(kn)
+    .await
+    .map_err(|e| format!("không đọc được bảng migration: {e}"))?;
+    Ok(Some(dong.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect()))
+}
+
+/// `len` trên CSDL do Alembic dựng mà chưa đánh dấu (có `alembic_version`, bảng ghi lượt chưa có hay trống) → từ chối: chạy migration gốc
+/// lên bảng đã có thì lỗi giữa chừng, để lại bảng ghi lượt trống.
+async fn chua_danh_dau(kn: &mut PgConnection, m: &Migrator) -> Result<(), String> {
+    if co_bang(kn, "alembic_version").await? && cac_dong(kn, &m.table_name).await?.is_none_or(|d| d.is_empty()) {
+        return Err(
+            "CSDL do Alembic dựng chưa đánh dấu (_sqlx_migrations chưa có / trống) — chạy `banin-csdl danh-dau` trước rồi mới `len`".into(),
+        );
+    }
+    Ok(())
+}
+
 /// Bước 2 của cách chuyển: CSDL thật (lược đồ do Alembic dựng) → `_sqlx_migrations` ghi đủ mọi migration là đã chạy, để từ đó
 /// `banin-csdl len` chỉ chạy migration mới. Từ chối (không ghi gì) khi: không có `alembic_version`, revision khác `ALEMBIC_HEAD`
 /// (Alembic chưa lên head, hay đã có revision mới mà crate chưa có migration tương ứng), `_sqlx_migrations` đã có dòng khác bộ của
-/// nhị phân này. Đã ghi đủ và đúng checksum → báo đã đánh dấu, mã 0 (chạy lại được). Giữ khóa advisory của sqlx và một giao dịch.
+/// nhị phân này (dòng cũ giữ nguyên). Đã ghi đủ, đúng checksum, success → báo đã đánh dấu, mã 0 (chạy lại được). Giữ khóa advisory
+/// của sqlx; mọi bước trong MỘT giao dịch khóa `alembic_version` ở SHARE MODE trước khi đọc — `alembic upgrade head` chạy cùng lúc thì
+/// một bên chờ bên kia, không đánh dấu theo revision vừa bị đổi.
 async fn danh_dau(kn: &mut PgConnection, m: &Migrator) -> Result<(), String> {
     kn.lock().await.map_err(|e| format!("không giữ được khóa migration: {e}"))?;
     let kq = danh_dau_trong_khoa(kn, m).await;
@@ -90,15 +120,20 @@ async fn danh_dau(kn: &mut PgConnection, m: &Migrator) -> Result<(), String> {
 
 async fn danh_dau_trong_khoa(kn: &mut PgConnection, m: &Migrator) -> Result<(), String> {
     let doc = |e: sqlx::Error| format!("không đọc / ghi được CSDL: {e}");
-    if co_bang(kn, &m.table_name).await? {
-        let da = kn
-            .list_applied_migrations(&m.table_name)
-            .await
-            .map_err(|e| format!("không đọc được bảng migration: {e}"))?;
-        let khop = da.len() == m.migrations.len()
-            && m.iter()
-                .all(|x| da.iter().any(|d| d.version == x.version && d.checksum == x.checksum));
-        if khop {
+    let mut gd = kn.begin().await.map_err(doc)?;
+    if !co_bang(&mut gd, "alembic_version").await? {
+        if cac_dong(&mut gd, &m.table_name).await?.is_some_and(|d| khop(&d, m)) {
+            println!("CSDL đã đánh dấu — không ghi thêm");
+            return Ok(());
+        }
+        return Err("CSDL không có bảng alembic_version (không phải lược đồ do Alembic dựng) — CSDL mới thì dùng `banin-csdl len`".into());
+    }
+    sqlx::query("LOCK TABLE alembic_version IN SHARE MODE")
+        .execute(&mut *gd)
+        .await
+        .map_err(doc)?;
+    if let Some(da) = cac_dong(&mut gd, &m.table_name).await? {
+        if khop(&da, m) {
             println!("CSDL đã đánh dấu — không ghi thêm");
             return Ok(());
         }
@@ -110,11 +145,8 @@ async fn danh_dau_trong_khoa(kn: &mut PgConnection, m: &Migrator) -> Result<(), 
             ));
         }
     }
-    if !co_bang(kn, "alembic_version").await? {
-        return Err("CSDL không có bảng alembic_version (không phải lược đồ do Alembic dựng) — CSDL mới thì dùng `banin-csdl len`".into());
-    }
     let rev: Vec<String> = sqlx::query("SELECT version_num FROM alembic_version")
-        .fetch_all(&mut *kn)
+        .fetch_all(&mut *gd)
         .await
         .map_err(doc)?
         .iter()
@@ -122,16 +154,15 @@ async fn danh_dau_trong_khoa(kn: &mut PgConnection, m: &Migrator) -> Result<(), 
         .collect();
     if rev != [csdl::ALEMBIC_HEAD] {
         return Err(format!(
-            "CSDL ở Alembic {} nhưng bộ migration này tương đương Alembic {} — chạy `alembic upgrade head` (hay dùng bản banin-csdl khớp) \
-             rồi đánh dấu lại",
+            "CSDL ở Alembic {} nhưng bộ migration này tương đương Alembic {} — chạy `alembic upgrade head` (hay dùng bản banin-csdl khớp) rồi đánh dấu lại",
             if rev.is_empty() { "(trống)".to_string() } else { rev.join(", ") },
             csdl::ALEMBIC_HEAD
         ));
     }
-    kn.ensure_migrations_table(&m.table_name)
+    (*gd)
+        .ensure_migrations_table(&m.table_name)
         .await
         .map_err(|e| format!("không tạo được bảng migration: {e}"))?;
-    let mut gd = kn.begin().await.map_err(doc)?;
     for x in m.iter() {
         // cùng cột sqlx ghi khi chạy một migration; execution_time 0: không chạy SQL
         sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -148,4 +179,13 @@ async fn danh_dau_trong_khoa(kn: &mut PgConnection, m: &Migrator) -> Result<(), 
     gd.commit().await.map_err(doc)?;
     println!("Đã đánh dấu {} migration (Alembic {})", m.migrations.len(), csdl::ALEMBIC_HEAD);
     Ok(())
+}
+
+/// Bảng ghi lượt có đúng bộ migration của nhị phân: đủ số, cùng checksum, cùng chạy xong (`success`).
+fn khop(da: &[(i64, Vec<u8>, bool)], m: &Migrator) -> bool {
+    da.len() == m.migrations.len()
+        && m.iter().all(|x| {
+            da.iter()
+                .any(|(so, ck, xong)| *so == x.version && ck.as_slice() == x.checksum.as_ref() && *xong)
+        })
 }
