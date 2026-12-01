@@ -740,7 +740,7 @@ def xu_ly_gt_nen(nha_may, kho, ho_so_id, trang_id):
 # `python -m trung_tam.anh_so` (góc lệch ≤ 0,5 % cạnh, mã bìa trùng). Bật: TRUNG_TAM_ANH_SO = các mục cách nhau dấu phẩy — `gt` (dò thẻ
 # trang GT; cần cả TRUNG_TAM_NEN_HANG_VIEC=1 để có việc do_gt), `bia` (đọc mã bìa — máy thợ đọc bằng RapidOCR Rust với onnxruntime +
 # mô hình của gói Python đang cài trên máy đó; chỉ đặt khi máy thợ có, không thì mỗi lần đổi bìa một việc so lỗi), `1` =
-# MUC_SO_MAC_DINH — và ít nhất một máy thợ chạy với --loai anh_trang: không thì việc so nằm chờ, kiem-tra báo sau 4 giờ. Việc so đã
+# MUC_SO_MAC_DINH, `nhan` (so nhãn mờ / tối trên máy chủ, không cần máy thợ — so_nhan_nen) — và ít nhất một máy thợ chạy với --loai anh_trang: không thì việc so nằm chờ, kiem-tra báo sau 4 giờ. Việc so đã
 # xong dọn bằng `python -m trung_tam.anh_so --don NGAY`.
 LOAI_VIEC_ANH = 'anh_trang'
 BIEN_ANH_SO = 'TRUNG_TAM_ANH_SO'
@@ -750,7 +750,7 @@ MUC_SO_MAC_DINH = ('gt',)                # `1` bật các mục này — bìa ch
 
 
 def anh_so_bat(muc):
-    """Mục `muc` ('gt' | 'bia') có bật chạy song song không (TRUNG_TAM_ANH_SO: `1` = MUC_SO_MAC_DINH, hay danh sách mục). Đọc lúc gọi."""
+    """Mục `muc` ('gt' | 'bia' | 'nhan') có bật chạy song song không (TRUNG_TAM_ANH_SO: `1` = MUC_SO_MAC_DINH, hay danh sách mục). Đọc lúc gọi."""
     bat = {x.strip() for x in os.environ.get(BIEN_ANH_SO, '').split(',')}
     return muc in bat or ('1' in bat and muc in MUC_SO_MAC_DINH)
 
@@ -778,6 +778,51 @@ def hen_gt(phien, h, t):
             raise
     if anh_so_bat('gt'):
         hen_so(phien, h, 'gt', t)
+
+
+# So nhãn mờ / tối (GĐ C của *Đẩy xử lý ảnh sang máy thợ*, hướng A — 01/12/2026): tuyến gửi trang bản Rust sẽ giữ byte gốc (không
+# chuan_hoa_anh), nên nhãn của nó tính trên ảnh khác ảnh bản Python lưu. TRUNG_TAM_ANH_SO có `nhan` (không nằm trong `1`): mỗi trang
+# vừa nhận, SAU khi tuyến đã trả lời (BackgroundTasks), tính số đo bằng bản Rust trên byte gốc (banin_loi.anh_do_anh_tep) cạnh bản
+# Python trên ảnh đã lưu, ghi một việc so `anh_trang` đã xong (muc `nhan`) — chỉ số đo, nhãn hai bên, cỡ ảnh, id trang. So:
+# `python -m trung_tam.anh_so`. Lỗi của phần so chỉ ghi nhật ký máy chủ, không bao giờ đụng trang.
+_log_so = logging.getLogger('trung_tam.anh_so')
+
+
+def so_nhan_nen(nha_may, kho, trang_id, du_lieu):
+    """Chạy nền sau khi nhận trang `trang_id` từ byte gửi lên `du_lieu` (xem đoạn trên). Không có module Rust / module cũ → bỏ (ghi nhật
+    ký); trang đã bị thay / xóa → bỏ."""
+    try:
+        _, _, anh, _, _ = loi()
+        import loi_rust
+        m = loi_rust.nap()
+        f = getattr(m, 'anh_do_anh_tep', None)
+        if f is None:
+            _log_so.warning('so nhãn: không có banin_loi.anh_do_anh_tep (module chưa dựng / bản cũ) — bỏ')
+            return
+        with nha_may() as phien:
+            t = phien.get(M.TnTrang, trang_id)
+            if t is None:
+                return
+            h = phien.get(M.TnHoSo, t.ho_so_id)
+            loai, rong, cao, sha, dia_ban_id, ho_so_id = t.loai, t.rong, t.cao, phien.get(M.Tep, t.tep_id).sha256, h.dia_ban_id, h.id
+        py = anh.do_anh(kho.mo(sha).read_bytes())
+        try:
+            net, sang, r_rong, r_cao = f(du_lieu)
+            rust = {'net': net, 'sang': sang, 'rong': r_rong, 'cao': r_cao, 'nhan': anh.nhan_anh({'net': net, 'sang': sang}, loai, r_rong, r_cao)}
+        except m.KhongChac:
+            rust = None                                   # bản Rust không giải được ảnh mà Python giải được: tính là lệch
+        kq = {'muc': 'nhan', 'may_chu': {**py, 'rong': rong, 'cao': cao, 'nhan': anh.nhan_anh(py, loai, rong, cao)}, 'rust': rust}
+        with nha_may() as phien, phien.begin():
+            phien.add(M.Viec(dia_ban_id=dia_ban_id, loai=LOAI_VIEC_ANH, trang_thai='xong', xong_luc=func.now(), ket_qua=kq,
+                             tham_so={'so': True, 'muc': 'nhan', 'ho_so_id': ho_so_id, 'trang_id': trang_id, 'loai_trang': loai}))
+    except Exception as e:  # noqa: BLE001 — phần so không được làm hỏng gì: trang đã nhận, trả lời đã gửi
+        _log_so.warning("so nhãn trang %s lỗi: %r", trang_id, e)
+
+
+def hen_so_nhan(bg, nha_may, kho, t, du_lieu):
+    """Tuyến nhận trang gọi sau nhan_trang (trang mới, không phải gửi lại cùng op): xếp so_nhan_nen vào BackgroundTasks khi bật `nhan`."""
+    if anh_so_bat('nhan'):
+        bg.add_task(so_nhan_nen, nha_may, kho, t.id, du_lieu)
 
 
 def xoa_tep_anh(kho, sha):
