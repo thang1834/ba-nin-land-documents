@@ -343,7 +343,7 @@ def test_tra_loi_mang_chuoi_phien_moi_thi_no_store():
     @app.get('/anh/{doi}')
     def anh(doi: int, request: Request):
         if doi:
-            request.scope[bao_mat.KHOA_PHIEN_MOI].append(('chuoi-moi', 'abcdef0123456789'))
+            request.scope[bao_mat.KHOA_PHIEN_MOI].append([(bao_mat.HEADER_PHIEN_MOI, 'chuoi-moi'), (bao_mat.HEADER_PHIEN_CU, 'abcdef0123456789')])
         return Response(b'x', media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
 
     app.add_middleware(LopBaoMat)
