@@ -466,6 +466,8 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Công cụ: `banin xuat-dia-ban-app` = `scripts/xuat_dia_ban_app.py` (cấu hình địa bàn đóng vào APK), mặc định tắt (`BANIN_LENH_RUST`); `test_xuat_dia_ban_app_rust.py` so byte hai bản (#957) |
 | 01/12/2026 | CN-8a: `scripts/ty_le_sua.py` đo tỷ lệ người sửa theo trường từ `lich_su` (chỉ đọc, chỉ số tổng hợp; bỏ dòng đã xóa, ô trống mọi dạng như nhau, hoa / thường đếm riêng, lỗi kết nối không lộ chuỗi) (#958) |
 | 01/12/2026 | Ảnh sang máy thợ GĐ A (máy chủ): loại việc ảnh + `viec_tep` lúc giao, tuyến chỉ-Rust `POST /tho/viec/{id}/anh-xong` (điều kiện ghi như `xu_ly_gt_nen`, cờ `chi_rust` ở cửa), thanh bên "N việc ảnh chờ", `kiem-tra` báo việc ảnh chờ quá 4 giờ — chưa xếp việc thật nào (#953) |
+| 01/12/2026 | CN-8 phần b: Bước 4 bản Rust đối chiếu từng trường LLM ↔ RapidOCR (định danh khớp tuyệt đối, bỏ ô mã không phải mã, tờ / thửa bỏ số 0 đầu, chỉ khi mọi trang có khung), ghi vấn đề "Cần xem theo RapidOCR"; cờ `DOI_CHIEU_TRUONG` tắt sẵn — đo tỷ lệ báo giả trước khi bật (#960) |
+| 01/12/2026 | Công cụ: `banin kho-dang-nhap` = `scripts/kho_dang_nhap.py` (đăng nhập / trạng thái / đăng xuất / thu hồi token kho; OAuth chung với `dang-nhap-drive`, DPAPI bằng PowerShell bỏ PSModulePath — sửa cả `token_kho` của `dang-nhap-drive`), mặc định tắt (`BANIN_LENH_RUST`); test so hai bản trên Google giả (#959) |
 
 ---
 

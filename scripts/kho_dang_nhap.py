@@ -12,6 +12,10 @@ lưu mã hóa (DPAPI) trong .secrets/, chỉ dùng được trên đúng máy v�
 
 Cần trước: .secrets/google_client.json (OAuth client "Desktop" của Cloud project tài khoản kho). Lần đầu Google hiện "chưa xác minh ứng
 dụng này": bấm Nâng cao → Đi tới ứng dụng (app riêng của nhóm, không qua xét duyệt của Google).
+
+Bản Rust cùng việc (01/12/2026, mặc định tắt): `banin kho-dang-nhap` cùng tham số, dòng in, mã thoát, nội dung token; bật bằng
+BANIN_LENH_RUST=kho-dang-nhap + BANIN_LENH_RUST_TEP (scripts/lenh_rust.py) — main() chạy bản Rust, nhường (mã 75: không phải Windows, file
+client / token dạng lạ, --trang-thai lỗi ngoài KhoLoi, --thu-hoi mất mạng) thì chạy tiếp bản này.
 """
 
 import argparse
@@ -65,6 +69,11 @@ def _cau_loi_ngoai(e):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    import lenh_rust                    # BANIN_LENH_RUST có kho-dang-nhap: `banin kho-dang-nhap` (nhường mã 75 → bản này)
+    ma = lenh_rust.chay_lenh('kho-dang-nhap', argv, Path(__file__).resolve().parents[1])
+    if ma is not None:
+        return ma
     p = argparse.ArgumentParser(description='Đăng nhập Google tài khoản kho (máy quản trị)')
     p.add_argument('--kho', action='store_true', required=True, help='làm với token TÀI KHOẢN KHO (máy quản trị) — bắt buộc')
     g = p.add_mutually_exclusive_group()
