@@ -22,7 +22,7 @@ MA_HOP_LE = re.compile(r'[A-Za-z0-9._-]{1,64}')     # = trung_tam/quan_sat.MA_HO
 BO_HEADER = {'date', 'server', 'content-length', 'connection', 'keep-alive', 'transfer-encoding', 'x-banin-cua', HEADER_MA}
 CUNG_HOST = {'Host': 'so-cua.test'}                  # Python ghi Host vào Location: hai bên phải nhận cùng một tên
 KHOA_CO_THU_TU = {'thon_cu'}
-LOAI_ID = ('phien_ocr', 'don', 'don_mo', 'tiep_nhan', 'tn_trang', 'theo_doi', 'nhat_ky')
+LOAI_ID = ('phien_ocr', 'don', 'don_mo', 'tiep_nhan', 'tn_trang', 'theo_doi', 'nhat_ky', 'ra_soat_dong')
 _BD = [f'?tim={t}' for t in ('g%E1%BB%91c', 'GOC+dau', '%25', '/', '_', '%20%20')]
 # biến thể tham số của tuyến theo địa bàn — gọi ở địa bàn đầu; mỗi tuyến thêm một lần không tham số ở mọi địa bàn
 THEO_DIA_BAN = {
@@ -95,6 +95,7 @@ def cac_tuyen(dia_ban, viec, ids=None):
     ds += [f'/api/v1/don/{i}' for i in ids['don']] + [f'/api/v1/don-mo/{i}' for i in ids['don_mo']] + [f'/api/v1/so-theo-doi/{i}/ho-so' for i in ids['theo_doi']]
     ds += [f'/api/v1/dia-ban/{i}/lich-su?loai=don&ma=x&don_id={d}' for i in dia_ban[:1] for d in ids['don']]
     ds += [f'/api/v1/tiep-nhan/{i}{x}' for i in ids['tiep_nhan'] for x in ('', '/nguon-gt')] + [f'/api/v1/nhat-ky/{i}/chi-tiet' for i in ids['nhat_ky']]
+    ds += [f'/api/v1/ra-soat-dong/{i}/trang-anh' for i in ids['ra_soat_dong']]     # ảnh trang Rà soát (tuyen/ra_soat_anh.rs)
     # ảnh trang (tuyến tệp, tep/tiep_nhan.rs): bản Rust chỉ phát ảnh nguyên byte, còn lại nhường
     ds += [f'/api/v1/tiep-nhan/{i}/trang/{t}/anh{q}' for i in ids['tiep_nhan'][:3] for t in ids['tn_trang'][:4] for q in ('', '?nan=false', '?canh=400')]
     ds += [f'/api/v1/viec/{i}/nhat-ky-truc-tiep{x}' for i in [*viec, 0] for x in ('', '?sau=1', '?sau=99', '?sau=-1')]
