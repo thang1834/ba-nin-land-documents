@@ -324,6 +324,8 @@ def _gui_trang(phien, ai, kho, request, bg, id_, vao):
         raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
     h = _ho_so(phien, ai, id_, 'sua', khoa=True)
     t, da_co, doi_bia = TN.nhan_trang(phien, kho, ai, h, loai, du_lieu, op, thay, may_tinh=may_tinh)
+    if not da_co:
+        TN.hen_so_nhan(bg, request.app.state.nha_may_phien, kho, t, du_lieu)
     if loai == 'GT' and not da_co:
         _hen_gt(request, bg, h, t, phien)
     if doi_bia:
