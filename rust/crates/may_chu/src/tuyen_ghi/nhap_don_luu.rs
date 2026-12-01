@@ -628,31 +628,42 @@ pub async fn dung_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         let tl = don::tao_don(&mau_b, ten_mau, &mau, &d, &md, lay("chu_ky"), &the).map_err(khong_chac)?;
         don::html_don(&tl, &mt.ma, false, None).map_err(|_| Loi::Nhuong("html_don nhường"))
     })?;
-    let pdf = super::pdf_in::pdf_tu_html(&html).await?;
-    let (don_pdf, gt_pdf) = if truoc || sau {
-        let (a, b) = tokio::task::block_in_place(|| super::pdf_in::tach(&pdf))?;
-        // PDF thiếu trang CCCD → bản Python báo 422 loi_pdf sau lần in của nó
-        (a, Some(b.ok_or(Loi::Nhuong("PDF in ra thiếu trang CCCD"))?))
-    } else {
-        (pdf, None)
-    };
-    let b64 = |b: Option<&[u8]>| b.map_or(V::Rong, |b| V::from(base64::engine::general_purpose::STANDARD.encode(b)));
-    let lay = |k: &str| anh.iter().find(|x| x.0 == k).map(|x| x.1.as_slice());
-    let mut tep = Tu::default();
-    tep.dat("don", b64(Some(&don_pdf)));
-    tep.dat("cccd", b64(gt_pdf.as_deref()));
-    tep.dat("chu_ky", b64(lay("chu_ky")));
-    tep.dat("truoc", b64(lay("truoc")));
-    tep.dat("sau", b64(lay("sau")));
-    let mut ra = Tu::default();
-    ra.dat("ma", mt.ma);
-    ra.dat("thon", mt.thon);
-    ra.dat("thon_ds", thon_v(thon_ds));
-    ra.dat("mau", mt.mau);
-    ra.dat("ho_ten", mt.ho_ten);
-    ra.dat("so_thua", V::So(mt.so_thua));
-    ra.dat("canh_bao", canh_bao_v(canh_bao));
-    ra.dat("ngay", ngay_don.unwrap_or(hom_nay).iso());
-    ra.dat("tep", V::Tu(tep));
-    Ok(json_khong_luu(tra_v::in_ra(&V::Tu(ra))?))
+    let ngay = ngay_don.unwrap_or(hom_nay).iso();
+    // in + tách sau commit (ngoài hạn 15 giây, khóa hàng đơn đang mở đã nhả); lỗi → bản Python làm lại từ đầu
+    Ok(super::tra_sau(Box::pin(async move {
+        let pdf = super::pdf_in::pdf_tu_html(&html).await.map_err(super::pdf_in::nhuong_sau)?;
+        let (don_pdf, gt_pdf) = if truoc || sau {
+            let (a, b) = tokio::task::block_in_place(|| super::pdf_in::tach(&pdf)).map_err(super::pdf_in::nhuong_sau)?;
+            // PDF thiếu trang CCCD → bản Python báo 422 loi_pdf sau lần in của nó
+            (
+                a,
+                Some(
+                    b.ok_or(Loi::Nhuong("PDF in ra thiếu trang CCCD"))
+                        .map_err(super::pdf_in::nhuong_sau)?,
+                ),
+            )
+        } else {
+            (pdf, None)
+        };
+        let b64 = |b: Option<&[u8]>| b.map_or(V::Rong, |b| V::from(base64::engine::general_purpose::STANDARD.encode(b)));
+        let lay = |k: &str| anh.iter().find(|x| x.0 == k).map(|x| x.1.as_slice());
+        let mut tep = Tu::default();
+        tep.dat("don", b64(Some(&don_pdf)));
+        tep.dat("cccd", b64(gt_pdf.as_deref()));
+        tep.dat("chu_ky", b64(lay("chu_ky")));
+        tep.dat("truoc", b64(lay("truoc")));
+        tep.dat("sau", b64(lay("sau")));
+        let mut ra = Tu::default();
+        ra.dat("ma", mt.ma);
+        ra.dat("thon", mt.thon);
+        ra.dat("thon_ds", thon_v(thon_ds));
+        ra.dat("mau", mt.mau);
+        ra.dat("ho_ten", mt.ho_ten);
+        ra.dat("so_thua", V::So(mt.so_thua));
+        ra.dat("canh_bao", canh_bao_v(canh_bao));
+        ra.dat("ngay", ngay);
+        ra.dat("tep", V::Tu(tep));
+        let tl = json_khong_luu(tra_v::in_ra(&V::Tu(ra))?);
+        Ok((tl.status, tl.than))
+    })))
 }

@@ -58,6 +58,7 @@ CA = [
     ('p_dat_o', 'nv', P, DAT_O, 200, 'rust'),
     ('p_tb', 'nv', P, TB, 200, 'rust'),
     ('p_anh', 'nv', P, {**DAT_O, 'don_id': '{mo_xong}'}, 200, 'rust'),
+    ('p_mot_anh', 'nv', P, {**DAT_O, 'don_id': '{mo_cu}'}, 200, 'rust'),      # đơn đang mở khác: chỉ có chữ ký
     ('p_tb_anh', 'nv', P, {**TB, 'don_id': '{mo_xong}'}, 200, 'rust'),
     ('p_xem', 'xem', P, DAT_O, 200, 'rust'),
     ('p_khong_quyen', 'nv2', P, DAT_O, 403, 'rust'),
