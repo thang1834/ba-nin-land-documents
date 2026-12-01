@@ -300,13 +300,13 @@ describe('Nhập đơn trên bản web', () => {
   })
 
   it('Lưu vào hồ sơ: ghi phiên bị từ chối → đơn vẫn đã lưu, câu báo; đơn đã chuyển (sửa không đổi file) → không ghi lại, không báo', async () => {
-    let goi = datFetch(() => json({ ma: 'dang_ocr', loi: 'Máy thợ đang chạy OCR đơn ĐKĐĐ của thôn Hai — chờ xong rồi lưu lại.' }, 409))
+    datFetch(() => json({ ma: 'dang_ocr', loi: 'Máy thợ đang chạy OCR đơn ĐKĐĐ của thôn Hai — chờ xong rồi lưu lại.' }, 409))
     const cau = await ghiVaoHoSoTt(7, { id: 41, phien_ban: 1, trang_thai: 'da_luu' }, '33')
     expect(cau).toBe(cauChuaGhiPhien('Máy thợ đang chạy OCR đơn ĐKĐĐ của thôn Hai — chờ xong rồi lưu lại.'))
     expect(cau).toContain('bấm Chuyển vào OCR ở cột Theo ngày')
-    goi = datFetch(() => json({ ma: 'da_chuyen', loi: 'x' }, 409))
+    datFetch(() => json({ ma: 'da_chuyen', loi: 'x' }, 409))
     expect(await ghiVaoHoSoTt(7, { id: 41, phien_ban: 1, trang_thai: 'da_luu' }, '')).toBe('')
-    goi = datFetch(() => json({}))
+    const goi = datFetch(() => json({}))
     expect(await ghiVaoHoSoTt(7, { id: 41, phien_ban: 3, trang_thai: 'da_chuyen' }, '')).toBe('')
     expect(goi).toHaveLength(0)
   })
