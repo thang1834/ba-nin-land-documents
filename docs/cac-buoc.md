@@ -649,12 +649,15 @@ Xem [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 5, phần *Rà soát kế
 
 Bước 4 bản Rust (`banin buoc-4`, OCR theo đơn vị — mục 5 *Bản Rust của Bước 4*) có cờ `DOI_CHIEU_TRUONG` trong `rust/crates/banin/src/buoc_4/khung.rs`, **tắt sẵn** tới khi có số đo tỷ lệ người sửa theo trường; bật = sửa hằng rồi dựng lại `banin`. Bật: tính tọa độ ô xong thì đối chiếu giá trị LLM đọc của từng ô với các dòng khung RapidOCR mọi trang của hồ sơ (`loi::toa_do::cot_can_xem`, so trên chữ đã bỏ dấu, chữ thường như phần tìm tọa độ):
 
-- Mã định danh C, E, I, P, AZ: chữ / số phải liền nhau đúng hệt trên một dòng (phần tìm tọa độ cho sai một ký tự với mã từ 10 ký tự — đối chiếu thì không).
-- Ngày D, J: đúng ngày, tháng, năm; số tờ / thửa T, U và diện tích AA, AF, AK: đúng số.
+- Mã định danh C, E, I, P, AZ: chữ / số phải liền nhau đúng hệt trên một dòng (phần tìm tọa độ cho sai một ký tự với mã từ 10 ký tự — đối chiếu thì không). Ô mã không có chữ số nào ("Chết" ở ô I, "-", "?", chỉ ký hiệu) không phải mã thật → không đối chiếu.
+- Ngày D, J: đúng ngày, tháng, năm (giá trị dd/mm/yyyy hay yyyy-mm-dd đều so được với giấy ghi kiểu kia, số 0 đầu ngày / tháng không tính); số tờ / thửa T, U: đúng số, bỏ số 0 đầu cả hai bên ("07" ↔ "7"); diện tích AA, AF, AK: đúng số, dấu phẩy hay chấm thập phân như nhau ("120,5" ↔ "120.5", "300" ↔ "300,0").
 - Cột chữ H, K, L, O, X và loại đất Z, AE, AJ: như phần tìm tọa độ (cho lệch vài ký tự, đủ phần lớn các từ).
-- Không đối chiếu cột suy ra (V, W quy đổi tờ; Q địa chỉ 2 cấp; AB, AG, AL nguồn gốc đã chuẩn hóa) và cột không tìm (B, M, N, R, AY). Hồ sơ không có khung RapidOCR (máy không có rapidocr, trang lỗi) không kết luận.
+- Ô trống phía LLM không báo. Không đối chiếu cột suy ra (V, W quy đổi tờ; Q địa chỉ 2 cấp; AB, AG, AL nguồn gốc đã chuẩn hóa) và cột không tìm (B, M, N, R, AY).
+- Chỉ đối chiếu khi **mọi trang** của hồ sơ có khung RapidOCR (khung rỗng của trang trắng vẫn tính là có). Một trang tính khung lỗi / chưa có khung (máy không có rapidocr, ảnh trang lỗi, góc xoay lẻ) thì không kết luận **cả hồ sơ** — chọn mức hồ sơ chứ không mức trang vì không biết giá trị LLM đọc từ trang nào; đối chiếu trên phần trang còn lại sẽ báo nhầm.
 
-Dòng có ô không thấy được thêm vấn đề `Cần xem theo RapidOCR: <các cột>` vào `_issues` — cùng lúc vào JSON hồ sơ (tính lại thì thay câu cũ) và vào dòng nối vào bảng rà soát, đi theo cột *Vấn đề tự phát hiện* sẵn có tới máy chủ trung tâm (`may._issues`) nên không đổi định dạng bảng hay máy chủ. Câu này không có chữ khóa tô vàng hàng (`review.ISSUE_VANG`) nên màu hàng không đổi; số "dòng có vấn đề" của tổng kết tăng theo. Bản Python của Bước 4 không làm. Test Rust: `toa_do::tests::can_xem_dinh_danh_chat_chu_noi` (crate `loi`), `buoc_4::khung::tests` (crate `banin`).
+**Trước khi bật cờ phải đo tỷ lệ báo giả trên lô thật**: mã định danh khớp tuyệt đối nên chỗ RapidOCR đọc nhầm (0 ↔ O, 1 ↔ l / I, 5 ↔ S, chữ số dính nhau) sẽ báo "cần xem" dù LLM đọc đúng. Cách đo: dựng `banin` có cờ bật, chạy Bước 4 bản Rust trên bản chép của một lô đã rà xong, đếm các ô bị báo mà giá trị LLM trùng giá trị người rà đã chốt (báo giả) so với tổng ô bị báo, theo từng cột; tỷ lệ báo giả cao ở cột nào thì nới cột đó (hoặc bỏ khỏi `COT_DOI_CHIEU`) trước khi bật.
+
+Dòng có ô không thấy được thêm vấn đề `Cần xem theo RapidOCR: <các cột>` vào `_issues` — cùng lúc vào JSON hồ sơ (tính lại thì thay câu cũ) và vào dòng nối vào bảng rà soát, đi theo cột *Vấn đề tự phát hiện* sẵn có tới máy chủ trung tâm (`may._issues`) nên không đổi định dạng bảng hay máy chủ. Câu này không có chữ khóa tô vàng hàng (`review.ISSUE_VANG`) nên màu hàng không đổi; số "dòng có vấn đề" của tổng kết tăng theo. Bản Python của Bước 4 không làm. Cờ tắt thì JSON hồ sơ và dòng bảng rà soát giữ nguyên từng byte như khi chưa có tính năng. Test Rust: `toa_do::tests::can_xem_*` (crate `loi`), `buoc_4::khung::tests` (crate `banin`, có `co_tat_giu_nguyen_dau_ra`).
 
 ---
 
