@@ -12,7 +12,7 @@ mod bao_cao;
 mod chia;
 pub(crate) mod goi_zip;
 pub(crate) mod ho_so;
-mod kho;
+pub(crate) mod kho;
 mod kieu;
 mod luong;
 pub(crate) mod tiep_nhan;

@@ -35,6 +35,8 @@ mod nhap_da_lam;
 mod nhap_dia_ban;
 mod nhap_don_giay;
 mod nhap_don_may;
+mod nhap_don_phien;
+mod nhap_don_phieu;
 mod nhap_keo_bang;
 mod nhap_phan_loai;
 mod nhap_so_theo_doi;
@@ -298,6 +300,15 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/xem-truoc", nhap_don_giay::xem_truoc, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/word", nhap_don_giay::word, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/thua", nhap_don_giay::thua, than tep),
+    tuyen_ghi!(
+        GET,
+        "/api/v1/dia-ban/{id}/nhap-don/da-luu/{id}/word",
+        nhap_don_giay::word_da_luu,
+        tep
+    ),
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/nhap-don/phien", nhap_don_phien::hoi, tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phien", nhap_don_phien::mo, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua", nhap_don_phieu::phieu, than tep),
     // Mở trên Google Sheets + Chia sẻ: Sổ theo dõi theo thôn, Báo cáo ngày, Danh sách phân loại (tuyen_ghi/google_sheet.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/so-theo-doi/google-sheet", google_sheet::so_mo, false),
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/so-theo-doi/chia-se", google_sheet::so_xem, false),
