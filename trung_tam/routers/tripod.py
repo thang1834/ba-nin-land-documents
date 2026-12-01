@@ -178,7 +178,7 @@ def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
         else:
             h = TN.doc(phien, d['ho_so_id'], khoa=True)
             kiem_quyen(phien, ai, h.dia_ban_id, 'sua')
-            t, _, doi_bia = TN.nhan_trang(phien, kho, ai, h, d['loai'], du_lieu, op=f'tripod-{lenh_id}', thay=d.get('thay'))
+            t, da_co, doi_bia = TN.nhan_trang(phien, kho, ai, h, d['loai'], du_lieu, op=f'tripod-{lenh_id}', thay=d.get('thay'))
             kq['trang'], kq['rev'] = TN.ra_trang(t), h.phien_ban
             kq['ho_so'] = _json(phien, h, ai)
     except LoiApi as e:
@@ -195,6 +195,9 @@ def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
         # đọc mã bìa (RapidOCR, ~10 giây trên máy chủ ARM): một việc trong hàng việc, máy làm việc đọc sau — máy tính không chờ OCR
         # (19/11/2026 thử trên S22 khi còn đọc trong tiến trình API: điện thoại gửi ảnh 1,2 giây, máy tính chờ 13 giây)
         _hen_doc_bia(request, bg, phien, h)
+    if l['kieu'] != 'don' and not da_co:
+        # sau cùng: BackgroundTasks chạy lần lượt — so nhãn không làm trễ báo xong cho máy tính, dò GT, đọc bìa
+        TN.hen_so_nhan(bg, nha_may, kho, t, du_lieu)
     return {'ok': True, 'nhan': l['nhan'], 'anh_goc': kq['anh_goc']}
 
 

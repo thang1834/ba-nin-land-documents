@@ -107,6 +107,164 @@ def test_banin_tho_cua_chet_404_la_loi_tam_thoi(nhi_phan, may_nhap, tmp_path):  
     assert 'không đẩy được kết quả lên máy chủ' in cau or 'ngừng giữa chừng' in cau, cau
 
 
+def _the_gia(goc_xoay, nen=(70, 72, 75), co=(1600, 1200), qr=None, quay=0, mrz=True):
+    """Ảnh chụp giả một tấm thẻ (không phải ảnh thật): khung 85,6 : 54 sáng có khối chữ tối; `qr` 'sach' / 'hong' (mã QR giả ở góc trên
+    phải như mặt trước CCCD — 'hong': hai dải trắng chéo qua giữa mã, còn ba ô định vị mà không giải được); thẻ quay `quay` độ (0 / 90 /
+    180 / 270), nghiêng `goc_xoay` độ trên nền tối, JPEG q92."""
+    import io
+
+    import segno
+    from PIL import Image, ImageDraw, ImageFilter
+    the = Image.new('RGB', (856, 540), (235, 228, 210))
+    d = ImageDraw.Draw(the)
+    d.rectangle([30, 40, 230, 290], fill=(160, 150, 140))
+    for i in range(6):
+        d.rectangle([270, 60 + i * 55, 600 if qr else 800, 80 + i * 55], fill=(40, 40, 60))
+    for i in range(3 if mrz else 0):                                                   # ba dòng tối ở đáy (như MRZ)
+        d.rectangle([40, 400 + i * 40, 820, 420 + i * 40], fill=(30, 30, 30))
+    if qr:
+        b = io.BytesIO()
+        segno.make('001090012345|123456789|NGUYEN VAN GIA|01011990|Nam|THON A, XA B|01012021', error='l').save(b, kind='png', scale=4, border=2)
+        ma = Image.open(io.BytesIO(b.getvalue())).convert('RGB').resize((200, 200), Image.NEAREST)
+        if qr == 'hong':
+            ImageDraw.Draw(ma).rectangle([0, 66, 199, 134], fill=(255, 255, 255))          # chừa ba ô định vị ở góc
+            ImageDraw.Draw(ma).rectangle([66, 0, 134, 199], fill=(255, 255, 255))
+        the.paste(ma, (630, 40))
+    if quay:
+        the = the.rotate(quay, expand=True)
+    the = the.rotate(goc_xoay, expand=True, fillcolor=nen, resample=Image.BICUBIC)
+    anh = Image.new('RGB', co, nen)
+    anh.paste(the, ((co[0] - the.width) // 2, (co[1] - the.height) // 2))
+    b = io.BytesIO()
+    anh.filter(ImageFilter.GaussianBlur(1)).save(b, 'JPEG', quality=92)
+    return b.getvalue()
+
+
+# (nghiêng, mã QR, quay, có ba dòng MRZ): ba thẻ không mã QR, mã rõ / hỏng ở các chiều; ba thẻ cuối mã hỏng và không MRZ — anh::xoay_the
+# của Rust không quyết được, máy thợ xét theo vị trí mã dò được mà không giải (anh::qr::vi_tri) như _vi_tri_qr của Python
+CA_THE = [(0, None, 0, True), (7, None, 0, True), (-12, None, 0, True), (7, 'sach', 0, True), (0, 'sach', 180, True), (5, 'sach', 90, True),
+          (-4, 'sach', 270, True), (0, 'hong', 0, True), (6, 'hong', 180, True), (0, 'hong', 90, True), (0, 'hong', 0, False),
+          (5, 'hong', 180, False), (0, 'hong', 90, False)]
+
+
+def test_chay_song_song_do_the_gt_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_path, monkeypatch):  # noqa: F811
+    """GĐ B: cùng ảnh trang GT — máy chủ (xu_ly_gt_nen thật, Python + OpenCV) ghi góc / xoay vào trang, máy thợ (banin-tho, Rust thuần,
+    việc so qua cửa → anh-so) chỉ ghi vào việc; trung_tam.anh_so so hai bên: góc mọi ảnh khớp (≤ 0,5 % cạnh)."""
+    from sqlalchemy.orm import sessionmaker
+
+    from trung_tam import anh_so
+    from trung_tam import tiep_nhan as TN
+    from trung_tam.kho_tep import KhoTep
+    m = may_nhap
+    c = _gieo_nhap(m)
+    monkeypatch.setenv(TN.BIEN_ANH_SO, 'gt')
+    nha_may = sessionmaker(m.engine)
+    kho = KhoTep(m.kho)
+    trang = []
+    with nha_may() as p:
+        h = M.TnHoSo(dia_ban_id=c['db0'], ngay=date(2026, 12, 1), thon='Alpha', ma='GTSO', nguoi_dung_id=c['id_nv'])
+        p.add(h)
+        p.flush()
+        for i, (x, qr, quay, mrz) in enumerate(CA_THE):
+            j = _the_gia(x, qr=qr, quay=quay, mrz=mrz)
+            sha = hashlib.sha256(j).hexdigest()
+            f = m.kho / sha[:2] / sha[2:4] / sha
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(j)
+            t = M.Tep(sha256=sha, co=len(j))
+            p.add(t)
+            p.flush()
+            tr = M.TnTrang(ho_so_id=h.id, loai='GT', stt=i + 1, tep_id=t.id, rong=1600, cao=1200)
+            p.add(tr)
+            p.flush()
+            TN.hen_so(p, h, 'gt', tr)                       # việc so cho máy thợ (không xếp do_gt: máy chủ làm ngay dưới đây)
+            trang.append(tr.id)
+        p.commit()
+        h_id = h.id
+    for t in trang:
+        TN.xu_ly_gt_nen(nha_may, kho, h_id, t)
+    r = _chay(nhi_phan, m, c, tmp_path, '--loai', 'anh_trang')
+    assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+    with nha_may() as p:
+        kq = anh_so.so(p)
+        nk = p.execute(text("SELECT count(*) FROM nhat_ky WHERE hanh_dong = 'tu_do_gt'")).scalar()
+    assert nk == len(CA_THE), nk                             # máy chủ dò ra mọi thẻ
+    # góc mọi ảnh trùng máy chủ (lệch ≤ 0,5 % cạnh); có mã QR (rõ hay hỏng) thì chiều thẻ trùng máy chủ; thẻ không có MRZ / mã QR: bản
+    # Python cho chiều 0, máy thợ không quyết được → 'khong_chac' (máy chủ giữ phần việc đó)
+    assert kq['gt'] == {'dat': len(CA_THE) - 3, 'lech': 0, 'khong_chac': 3, 'cho': 0, 'bia_doi': 0, 'bo_qua': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
+
+
+def _bia_gia(ma, quay=0):
+    """Trang bìa GCN giả (không phải ảnh thật): giấy kem, tiêu đề và số phát hành `ma` in to (font Arial của Windows), quay `quay` độ
+    ngược chiều kim đồng hồ (trang cần xoay `quay` độ theo chiều kim đồng hồ mới đúng chiều), JPEG q92."""
+    import io
+
+    from PIL import Image, ImageDraw, ImageFont
+    trang = Image.new('RGB', (1240, 1754), (246, 238, 220))
+    d = ImageDraw.Draw(trang)
+    to, vua = ImageFont.truetype('arial.ttf', 64), ImageFont.truetype('arial.ttf', 44)
+    d.text((170, 260), 'GIẤY CHỨNG NHẬN', font=to, fill=(160, 30, 30))
+    d.text((150, 360), 'QUYỀN SỬ DỤNG ĐẤT', font=vua, fill=(160, 30, 30))
+    d.text((430, 1450), ma, font=to, fill=(20, 20, 20))
+    if quay:
+        trang = trang.rotate(quay, expand=True)
+    b = io.BytesIO()
+    trang.save(b, 'JPEG', quality=92)
+    return b.getvalue()
+
+
+def test_chay_song_song_doc_bia_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_path, monkeypatch):  # noqa: F811
+    """GĐ B mục bìa: cùng trang bìa — máy chủ (doc_bia_nen thật, RapidOCR Python) ghi ma_goi_y, máy thợ (banin-tho, ocr::ma_bia bằng Rust
+    với onnxruntime + mô hình của gói Python đang cài) gửi anh-so; trung_tam.anh_so: cùng mã. Cần rapidocr trong Python của máy."""
+    import importlib.util
+
+    from sqlalchemy.orm import sessionmaker
+
+    from ocr import toa_do
+    goc_td = importlib.util.module_from_spec(spec := importlib.util.find_spec('ocr.toa_do'))
+    spec.loader.exec_module(goc_td)                   # conftest tắt RapidOCR thật cho mọi test — lấy lại bản gốc (như test_phieu_ke_thua)
+    if not goc_td.co_rapidocr():
+        pytest.skip('máy chưa cài RapidOCR')
+    for ten in ('co_rapidocr', 'ly_do_rapidocr', '_lay_engine'):
+        monkeypatch.setattr(toa_do, ten, getattr(goc_td, ten))
+
+    from trung_tam import anh_so
+    from trung_tam import tiep_nhan as TN
+    from trung_tam.kho_tep import KhoTep
+    m = may_nhap
+    c = _gieo_nhap(m)
+    monkeypatch.setenv(TN.BIEN_ANH_SO, 'bia')
+    nha_may = sessionmaker(m.engine)
+    kho = KhoTep(m.kho)
+    ho_so = []
+    with nha_may() as p:
+        for i, (ma, quay) in enumerate((('CI 540241', 0), ('AB 123456', 90), ('DE 778899', 0))):
+            j = _bia_gia(ma, quay)
+            sha = hashlib.sha256(j).hexdigest()
+            f = m.kho / sha[:2] / sha[2:4] / sha
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(j)
+            t = M.Tep(sha256=sha, co=len(j))
+            h = M.TnHoSo(dia_ban_id=c['db0'], ngay=date(2026, 12, 1), thon='Alpha', nguoi_dung_id=c['id_nv'])
+            p.add_all([t, h])
+            p.flush()
+            tr = M.TnTrang(ho_so_id=h.id, loai='GCN', stt=1, tep_id=t.id, rong=1240, cao=1754, xoay=quay)
+            p.add(tr)
+            p.flush()
+            TN.hen_so(p, h, 'bia', tr, {'bia_rev': h.bia_rev, 'loai_trang': 'GCN', 'goc': None, 'xoay': quay})
+            ho_so.append((h.id, h.bia_rev))
+        p.commit()
+    for h_id, rev in ho_so:
+        TN.doc_bia_nen(nha_may, kho, h_id, rev)
+    r = _chay(nhi_phan, m, c, tmp_path, '--loai', 'anh_trang')
+    assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+    with nha_may() as p:
+        kq = anh_so.so(p)
+        ma = [p.get(M.TnHoSo, h).ma_goi_y for h, _ in ho_so]
+    assert all(ma), ma                                      # máy chủ đọc ra mã cả ba bìa (chữ I của Arial có khi ra L — không sao: so hai bên)
+    assert kq['bia'] == {'dat': 3, 'lech': 0, 'khong_chac': 0, 'cho': 0, 'bia_doi': 0, 'bo_qua': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
+
+
 def test_banin_tho_loai_anh_trang_hop_le_trong_tham_so(nhi_phan, tmp_path):
     r = subprocess.run([nhi_phan, 'chay', '--may-chu', 'http://127.0.0.1:9', '--loai', 'anh_trang_khong_co'], capture_output=True, text=True,
                        encoding='utf-8', errors='replace', env={**os.environ, 'LOCALAPPDATA': str(tmp_path), 'TEMP': str(tmp_path),

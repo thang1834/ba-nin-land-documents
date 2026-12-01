@@ -280,6 +280,11 @@ export const trungTam = {
   async blob(duong: string): Promise<Blob> {
     return (await goiTho('GET', duong)).blob()
   },
+  /** Như `blob`, kèm header của trả lời (ảnh trang Rà soát: `x-banin-xoay` — trình duyệt tự xoay, ra-soat_ocr/xoay-anh.ts). */
+  async blobDau(duong: string): Promise<{ blob: Blob; dau: Headers }> {
+    const r = await goiTho('GET', duong)
+    return { blob: await r.blob(), dau: r.headers }
+  },
   /** PUT nội dung tệp nguyên byte (tải tệp đơn lên kho theo sha256 — PUT /api/v1/dia-ban/{id}/tep/{sha256}). */
   taiTep: <T>(duong: string, du_lieu: Uint8Array) => goi<T>('PUT', duong, { tho: du_lieu }),
   /** POST multipart (ảnh trang chọn từ máy tính) — trình duyệt tự đặt Content-Type kèm ranh giới. */

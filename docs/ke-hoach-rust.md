@@ -176,11 +176,13 @@ Cơ chế: loại việc mới `anh_trang`, `doc_bia`, `anh_ra_soat`, `doc_phieu
 |---|---|---|---|
 | A | Khung: loại việc, `viec_tep` lúc giao, `anh-xong`, chỗ gắn việc trong `banin-tho`, đếm việc ảnh chờ + ntfy | 3–4 ngày | test hai bản trên máy chủ thử (`test_tho_rust.py`) |
 | B | `do_gt` + `doc_bia` sang máy thợ | 3 ngày | 1 tuần chạy song song: góc lệch ≤ 0,5 % cạnh, mã bìa trùng |
-| C | Gửi trang + tripod hồ sơ: tuyến Rust + `anh_trang` + ảnh hiện dự phòng trên trình duyệt | 5–7 ngày | bộ ảnh chuẩn có nhãn (nhãn mờ / tối trùng), không còn EXIF GPS trong kho, chạy `so` ≥ 3 ngày / ≥ 20 lần |
+| C | Gửi trang + tripod hồ sơ: tuyến Rust + `anh_trang` + ảnh hiện dự phòng trên trình duyệt | 5–7 ngày | bộ ảnh chuẩn có nhãn (nhãn mờ / tối trùng), không còn EXIF GPS trong kho, so nhãn trên lượt thật đạt (dưới bảng) |
 | D | Chuyển không ghép PDF; máy thợ ghép trong việc `ocr` | 4–5 ngày | so PDF theo cấu trúc trên ≥ 50 hồ sơ thật; Bước 4 ra cùng bảng rà soát |
-| E | Rà soát: `trang-anh`, `anh`, dựng bù | 3 ngày | `trang-anh` trùng byte |
+| E | Rà soát: `trang-anh`, `anh`, dựng bù | 3 ngày | `trang-anh` trùng byte — 01/12/2026 xong hai tuyến (`tuyen/ra_soat_anh.rs`, `tep/ra_soat_anh.rs`, `pdf_trang.rs`; test `test_cua_rust_ra_soat_anh.py`), còn dựng bù `anh_ra_soat` chờ GĐ A |
 | F | Nhập đơn: Chromium từ Rust, `lopdf`, QR Rust, `doc_phieu` / `anh_don`, Word phiếu | 7–10 ngày | so cấu trúc PDF / Word; `nhap-don/anh` trên điện thoại thật |
 | G | `doc-vung` bằng `banin-ocr` gnu trên máy chủ | 2–3 ngày | so văn bản trên bộ chuẩn, đo thời gian trên ARM — **mã xong 01/12/2026** (`tuyen_ghi/tiep_nhan_doc_vung.rs`, chế độ đọc vùng của `banin-ocr`, `cai_ocr.sh`; test so trên bìa giả; còn: so trên bìa thật — `rust/so_gd5.py` phần `ma_vung` —, dựng ARM64 + cài trên máy chủ, đo thời gian trên ARM) |
+
+**Điều kiện bật dòng `rust` cho tuyến gửi trang bản Rust (GĐ C, chốt 01/12/2026 — hướng A).** Tuyến ghi chạy so của cửa là bản Python, không chạy kèm bản Rust, mà tuyến Rust mới cố ý khác bản Python (giữ byte gốc, không thu 2.500 px) nên không so trả lời được. Thay vào đó đo nhãn: bật `TRUNG_TAM_ANH_SO` có `nhan` — mỗi trang mới, sau khi đã trả lời, bản Rust tính số đo mờ / tối trên byte gốc cạnh bản Python (`tiep_nhan.so_nhan_nen`, mặc định tắt; lỗi không bao giờ làm hỏng lượt gửi; chỉ ghi số đo, nhãn hai bên, cỡ ảnh, id trang) — `python -m trung_tam.anh_so` đếm. Bật khi đủ cả hai: (1) lượt thật ≥ 20 trang trên ≥ 3 ngày, **không lệch nhãn nào ngoài nhóm sát ngưỡng** (lật nhãn quanh ngưỡng — `net` trong ±25 % của 40, `sang` trong ±10 mức của 110 — kê riêng, người dùng xem rồi chốt); (2) C4 — bộ ảnh chuẩn giả có nhãn — trùng nhãn.
 
 Tổng khoảng 5–7 tuần; B, E, F làm song song được; C cần A; D cần C. Bản Python của mỗi tuyến chỉ tắt (dòng `rust <tuyến>` trong `cua_tuyen.txt`) khi đủ điều kiện KT-1 và thêm 2 tuần liền không việc ảnh nào chờ quá 24 giờ.
 

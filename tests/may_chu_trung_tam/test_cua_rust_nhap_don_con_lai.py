@@ -2,8 +2,8 @@
 CSDL và kho tệp đúng như máy chủ Python: Chuyển vào OCR (POST /dia-ban/{id}/don/chuyen — việc OCR mỗi thôn, gộp vào việc còn chờ),
 chữ ký chờ của Ký bù trên điện thoại (POST /don/{id}/chu-ky-cho, multipart) và tải tệp của đơn lên kho (PUT /dia-ban/{id}/tep/{sha256}).
 Cùng cách so với test_cua_rust_ghi_nhap_don.py (chạy lần lượt Python rồi cửa trên cùng CSDL thử, so trả lời từng byte và ảnh chụp mọi
-bảng + kho tệp); ca bản Rust phải nhường nằm trong chuỗi với mong = 'python'. In cả ngày (GET /dia-ban/{id}/don/in — ghép PDF bằng pypdf)
-ở lại Python."""
+bảng + kho tệp); ca bản Rust phải nhường nằm trong chuỗi với mong = 'python'. In cả ngày (GET /dia-ban/{id}/don/in — ghép PDF bằng lopdf,
+so theo cấu trúc): test_cua_rust_don_in.py."""
 
 import hashlib
 import re

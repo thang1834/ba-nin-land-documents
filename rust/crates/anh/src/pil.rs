@@ -13,7 +13,19 @@ use crate::da_giac::{Tu, dai, tru};
 /// (`zune-jpeg`): khác libjpeg-turbo ở vài phần trăm điểm ảnh, lệch tới ±21 (rust/README.md mục *Ảnh*) — cầu Python nhận điểm ảnh do
 /// libjpeg-turbo giải nén, không dùng hàm này.
 pub fn mo(b: &[u8]) -> Result<M8, image::ImageError> {
+    mo_toi_da(b, u64::MAX)
+}
+
+/// Như [`mo`] nhưng ảnh khai (rộng × cao trong phần đầu tệp) quá `toi_da_diem` điểm thì từ chối TRƯỚC khi giải nén — như
+/// `may_chu.anh.kiem_diem_anh`: ảnh "bom giải nén" không làm tiến trình cấp phát hàng GB (cấp phát hỏng thì dừng cả tiến trình).
+pub fn mo_toi_da(b: &[u8], toi_da_diem: u64) -> Result<M8, image::ImageError> {
     let mut d = ImageReader::new(Cursor::new(b)).with_guessed_format()?.into_decoder()?;
+    let (w, h) = d.dimensions();
+    if u64::from(w) * u64::from(h) > toi_da_diem {
+        return Err(image::ImageError::Limits(image::error::LimitError::from_kind(
+            image::error::LimitErrorKind::DimensionError,
+        )));
+    }
     let huong = d.orientation()?;
     let mut im = DynamicImage::from_decoder(d)?;
     im.apply_orientation(huong);
