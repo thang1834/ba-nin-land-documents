@@ -6,7 +6,7 @@ import ui from '@nuxt/ui/vue-plugin'
 import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
 import { TooltipProvider } from 'reka-ui'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { _datFetchWeb, dangNhapMaGhep, KHOA_PHIEN, KHOA_THIET_BI, phienWeb, tenThietBi, web } from '../src/api/web'
+import { _datFetchWeb, dangNhapMaGhep, KHOA_DAU, KHOA_THIET_BI, phienWeb, tenThietBi, web } from '../src/api/web'
 import {
   cauDaGui, chuanDon, coGianNet, diemKy, KHOA_DIA_BAN_CHUP, laTrangChup, maGhepTuUrl, trangThaiMuc,
 } from '../src/components/chup/chup'
@@ -170,17 +170,17 @@ describe('khung ký toàn màn hình (KyToanMan — UModal fullscreen)', () => {
 describe('đổi mã ghép', () => {
   beforeEach(() => datBase('/lam-viec/'))
 
-  it('thiết bị loại web, phiên chỉ của thẻ (không nhớ trên máy), trả địa bàn của mã', async () => {
+  it('thiết bị loại web, xin cookie (máy chủ đặt cookie của phiên trình duyệt), trang chỉ nhớ dấu đăng nhập; trả địa bàn của mã', async () => {
     const gui: unknown[] = []
     _datFetchWeb(async (url, init) => {
       gui.push([String(url), JSON.parse(String(init?.body))])
       return json({ phien: 'p-dt', thiet_bi_id: 51, het_han_luc: '', nguoi: { email: 'a@gmail.com' }, dia_ban_id: 5 })
     })
     expect(await dangNhapMaGhep(MA)).toBe(5)
-    expect(gui[0]).toEqual(['/api/v1/dang-nhap/ma-ghep', { ma: MA, thiet_bi: { ten: tenThietBi(), loai: 'web' } }])
-    expect(sessionStorage.getItem(KHOA_PHIEN)).toBe('p-dt')
+    expect(gui[0]).toEqual(['/api/v1/dang-nhap/ma-ghep', { ma: MA, thiet_bi: { ten: tenThietBi(), loai: 'web' }, cookie: true }])
+    expect(localStorage.getItem(KHOA_DAU)).toBeTruthy()
     expect(localStorage.getItem(KHOA_THIET_BI)).toBe('51')
-    expect(localStorage.getItem(KHOA_PHIEN)).toBeNull()
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('p-dt')
   })
 })
 
@@ -212,7 +212,7 @@ describe('trang Chụp CCCD, ký', () => {
     const w = gan()
     await flushPromises()
     expect(location.search).toBe('')
-    expect(phienWeb()).toBe('p-dt')
+    expect(phienWeb()).toBeTruthy()
     expect(sessionStorage.getItem(KHOA_DIA_BAN_CHUP)).toBe('5')
     expect(goi[0]).toEqual({ duong: '/api/v1/dia-ban/5/don-mo' })
     expect(w.text()).toContain('Người Thử')
@@ -253,7 +253,7 @@ describe('trang Chụp CCCD, ký', () => {
   })
 
   it('chưa có đơn đang mở → nhắc mở Nhập đơn trên máy tính', async () => {
-    sessionStorage.setItem(KHOA_PHIEN, 'p-dt')
+    localStorage.setItem(KHOA_DAU, 'p-dt')
     sessionStorage.setItem(KHOA_DIA_BAN_CHUP, '5')
     history.replaceState(null, '', '/lam-viec/chup')
     _datMoiTruong(async () => json({ id: null }), null)

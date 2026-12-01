@@ -261,7 +261,7 @@ async fn mo(app: &Arc<UngDung>, dau: &Parts) -> Kq<Response<Body>> {
         }
         tu
     };
-    let chuoi = chuoi_phien(dau);
+    let chuoi = xac_thuc::chuoi_phien(dau);
     let (tx, rx) = mpsc::channel(4);
     tokio::spawn(luong(app.clone(), chuoi, tu, mot_lan, tx));
     let (mut tl, _) = tra_loi::cua_tuyen(app, dau, StatusCode::OK, Vec::new()).into_parts();
@@ -270,19 +270,6 @@ async fn mo(app: &Arc<UngDung>, dau: &Parts) -> Kq<Response<Body>> {
     tl.headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     tl.headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
     Ok(Response::from_parts(tl, Body::new(Than { rx })))
-}
-
-/// xac_thuc.chuoi_phien (header đã kiểm là ASCII lúc đăng nhập).
-fn chuoi_phien(dau: &Parts) -> String {
-    let v = dau
-        .headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default();
-    match v.split_once(' ') {
-        Some((loai, con)) if loai.eq_ignore_ascii_case("bearer") => con.trim().to_string(),
-        _ => String::new(),
-    }
 }
 
 // ------------------------------------------------------------------------------------------------------------ luồng

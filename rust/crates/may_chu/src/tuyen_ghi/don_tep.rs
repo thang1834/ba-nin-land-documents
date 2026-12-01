@@ -120,8 +120,8 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, db: Option<i64>, sha: 
         .and_then(|v| v.parse::<u64>().ok());
     let ly_do = if db.is_none() {
         Some("thiếu id địa bàn")
-    } else if !dau.headers.contains_key(header::AUTHORIZATION) {
-        Some("không có Authorization")
+    } else if !crate::xac_thuc::co_phien(&dau.headers) {
+        Some("không có Authorization / cookie phiên")
     } else if dau.headers.contains_key(header::TRANSFER_ENCODING) {
         Some("Transfer-Encoding")
     } else if dai.is_none_or(|d| d > CO_TEP_TOI_DA) {
