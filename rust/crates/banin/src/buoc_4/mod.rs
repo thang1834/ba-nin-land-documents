@@ -22,8 +22,6 @@ pub mod python;
 #[cfg(windows)]
 mod so_llm;
 #[cfg(windows)]
-mod tiep_nhan;
-#[cfg(windows)]
 mod trang;
 
 use std::borrow::Cow;
@@ -31,6 +29,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use buoc_4_chung::{TRANG_KEYS, du};
 use cau_hinh::duong_dan::thu_muc_dot;
 use cau_hinh::json::{self, J, Tu as JTu};
 use cau_hinh::nguon::tim_json_ho_so;
@@ -53,18 +52,6 @@ const POOL_VO: &str = "BrokenProcessPool: tiến trình con bị ngắt (thiếu
 const DUNG_SOM: &str = "chưa OCR: Bước 4 ngừng nhận hồ sơ mới vì tài khoản trong 9router mất đăng nhập";
 /// `CACH_DUNG_SOM`
 const CACH_DUNG_SOM: &str = "đăng nhập lại tài khoản đó trong dashboard 9router (http://localhost:20128/dashboard)";
-/// `TRANG_KEYS`
-pub(crate) const TRANG_KEYS: [&str; 9] = [
-    "trang_ok",
-    "trang_loi",
-    "trang_thieu_engine",
-    "trang_text_layer",
-    "trang_llm",
-    "trang_tesseract",
-    "trang_het_han_muc",
-    "trang_chua_ocr",
-    "trang_chan",
-];
 /// `config.TAM_SOT_GIAY`
 const TAM_SOT_GIAY: u64 = 3600;
 /// Khóa nội bộ của dòng Bước 4 mà bảng rà soát đọc (như cầu `tao_ra_soat` của `crates/py`); khóa khác không ghi vào bảng.
@@ -727,15 +714,6 @@ fn dem_trang_json(hs_list: &[J]) -> Kq<Vec<(&'static str, i64)>> {
         }
     }
     Ok(st)
-}
-
-/// `str(r.get('_phan_loai') or '').startswith('Đủ')`; kiểu khác chuỗi → nhường
-pub(crate) fn du(r: &Tu) -> Kq<bool> {
-    match r.lay("_phan_loai") {
-        Some(V::Chu(s)) => Ok(s.starts_with("Đủ")),
-        Some(x) if x.co() => kc("_phan_loai không phải chữ"),
-        _ => Ok(false),
-    }
 }
 
 /// `tong_ket(dot, entries, groups, rows, stats, ghi_chu=…)` của bản dựng lại (không môi trường, không giờ OCR, không hồ sơ lỗi)
