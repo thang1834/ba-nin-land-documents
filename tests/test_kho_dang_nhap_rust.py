@@ -66,8 +66,9 @@ _gc._GOOGLE_OAUTH2_TOKEN_ENDPOINT = os.environ['BANIN_GOOGLE_GOC_THU'] + '/token
 class GoogleGia:
     """/token, /drive/v3/about, /revoke giả; ghi lại mọi yêu cầu."""
 
-    def __init__(self, email_moi=KHO, scope=PHAM_VI, lam_moi=200, thu_hoi=200):
+    def __init__(self, email_moi=KHO, scope=PHAM_VI, lam_moi=200, thu_hoi=200, about_moi=200):
         self.vet, self.email_moi, self.scope, self.lam_moi, self.thu_hoi = [], email_moi, scope, lam_moi, thu_hoi
+        self.about_moi = about_moi
         gia = self
 
         class X(BaseHTTPRequestHandler):
@@ -102,6 +103,8 @@ class GoogleGia:
                          'Bearer at-moi': gia.email_moi}.get(self.headers.get('Authorization'))
                 if not self.path.startswith('/drive/v3/about') or email is None:
                     return self._tra(401, {'error': {'code': 401, 'message': 'Invalid Credentials'}})
+                if self.headers.get('Authorization') == 'Bearer at-moi' and gia.about_moi != 200:     # Drive hỏng ngay sau đổi mã
+                    return self._tra(gia.about_moi, {'error': {'code': gia.about_moi, 'errors': [{'reason': 'insufficientPermissions'}]}})
                 self._tra(200, {'user': {'emailAddress': email}, 'storageQuota': {'usage': '5368709120', 'limit': '5497558138880'}})
 
         self.sv = ThreadingHTTPServer(('127.0.0.1', 0), X)
@@ -156,7 +159,8 @@ def chay(ban, tmp_path, goc, gg, *doi_so, goi_lai=True, state=None, them=None, e
     sc = tmp_path / 'sitecustomize'
     sc.mkdir(exist_ok=True)
     (sc / 'sitecustomize.py').write_text(SITECUSTOMIZE.format(scripts=str(GOC / 'scripts')), encoding='utf-8')
-    e = {k: v for k, v in os.environ.items() if not k.startswith(('BANIN_LENH', 'GTDD_'))}
+    de = {k.upper() for k in (env or {})}                    # Windows: tên biến không phân biệt hoa thường — không để hai khóa
+    e = {k: v for k, v in os.environ.items() if not k.startswith(('BANIN_LENH', 'GTDD_')) and k.upper() not in de}
     e.update({'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1', 'PYTHONPATH': str(sc), 'KHO_GOC_GIA': str(goc),
               'BROWSER': f'"{sys.executable.replace(chr(92), "/")}" -c pass', 'OAUTHLIB_INSECURE_TRANSPORT': '1',
               'BANIN_KHONG_MO_TRINH_DUYET': '1', 'BANIN_GOOGLE_GOC_THU': gg.url, 'BANIN_GOC': str(goc), 'GTDD_KHO_EMAIL': KHO,
@@ -225,13 +229,17 @@ def test_dang_nhap_hai_ban(tmp_path, gg):
     assert r['q']['login_hint'] == KHO and r['doi']['auth'].startswith('Basic ')
 
 
-@pytest.mark.parametrize('ca', ['gmail_khac', 'huy', 'state_la', 'bo_tich'])
+LOI_GOOGLE = {'huy': {'error': 'access_denied'}, 'loi_scope': {'error': 'invalid_scope'},
+              'loi_mo_ta': {'error': 'server_error', 'error_description': 'Tạm thời lỗi'}, 'loi_request': {'error': 'invalid_request'},
+              'loi_la': {'error': 'la_hoan'}}
+
+
+@pytest.mark.parametrize('ca', ['gmail_khac', 'state_la', 'bo_tich', 'about_hong', *LOI_GOOGLE])
 def test_dang_nhap_khong_luu(tmp_path, ca):
     g = GoogleGia(email_moi='nguoi-khac@gmail.com' if ca == 'gmail_khac' else KHO,
-                  scope='https://www.googleapis.com/auth/drive' if ca == 'bo_tich' else PHAM_VI)
+                  scope='https://www.googleapis.com/auth/drive' if ca == 'bo_tich' else PHAM_VI, about_moi=403 if ca == 'about_hong' else 200)
     try:
-        kq = _hai_ban(tmp_path, g, state='khac' if ca == 'state_la' else None,
-                      them={'error': 'access_denied'} if ca == 'huy' else None)
+        kq = _hai_ban(tmp_path, g, state='khac' if ca == 'state_la' else None, them=LOI_GOOGLE.get(ca))
     finally:
         g.dong()
     for k in kq.values():
@@ -310,3 +318,29 @@ def test_client_thieu_khoa_thi_nhuong(tmp_path, gg):
     ma, ra, _, url = chay('rust', tmp_path, goc, gg, goi_lai=False, env={'BANIN_LENH_NHUONG': str(ghi)})
     assert ma == 75 and ra == '' and url is None and ghi.read_text(encoding='utf-8').startswith('kho-dang-nhap\t')
     # (không thử script bật bản Rust ở đây: chay_lenh đặt BANIN_GOC = gốc kho thật, bản Rust sẽ đọc .secrets/ của kho)
+
+
+def _ps_module_path_pwsh7():
+    """PSModulePath của PowerShell 7 (pwsh) — chạy bản Rust từ pwsh 7 thì powershell 5.1 con thừa hưởng biến này; không có pwsh → None."""
+    try:
+        r = subprocess.run(['pwsh', '-NoProfile', '-NonInteractive', '-Command',
+                            '[Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PSModulePath'], capture_output=True, encoding='utf-8',
+                           timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def test_rust_chay_tu_pwsh7_van_giai_ma_duoc(tmp_path, gg):
+    """Kiểm chéo #959: powershell 5.1 (DPAPI) mang PSModulePath của pwsh 7 thì Add-Type / New-Object hỏng ở máy của phiên kiểm chéo —
+    bản Rust bỏ biến đó. (Máy chính 01/12/2026 không tái hiện được: test giữ để chặn hồi quy trên máy tái hiện được.)"""
+    p = _ps_module_path_pwsh7()
+    if not p:
+        pytest.skip('máy không có pwsh 7')
+    goc = _goc(tmp_path, 'x', gg)
+    _token_kho(goc, gg)
+    ma, ra, _, _ = chay('rust', tmp_path, goc, gg, '--trang-thai', env={'PSModulePath': p})
+    assert ma == 0 and ra.strip() == '✓ Tài khoản kho: Kho@Gmail.com — đã dùng 5.0 GB / 5120.0 GB'
+    (goc / '.secrets' / 'google_token_kho.dpapi').unlink()
+    ma, ra, loi, _ = chay('rust', tmp_path, goc, gg, env={'PSModulePath': p})                   # đăng nhập: ghi token bằng DPAPI
+    assert ma == 0 and _doc_token(goc)['refresh_token'] == 'rt-moi', ra + loi
