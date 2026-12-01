@@ -202,7 +202,8 @@ def test_moi_tuyen_tep_trung_tung_byte(may):
     # tuyến có ghi nhật ký (`, ghi)` — mặc định Python ở công tắc): tải báo cáo ở test_cua_rust_bao_cao.py; xem giấy tờ (BM-7) ở
     # test_xem_giay_to_ghi_nhat_ky_nhu_python dưới và test_cua_rust_tiep_nhan_anh.py
     bang = [d for d, cach in re.findall(r'tuyen_tep!\("([^"]+)",\s*[\w:]+\s*(?:,\s*(\w+))?\)', (GOC / 'rust/crates/may_chu/src/tep/mod.rs')
-                                       .read_text('utf-8')) if cach != 'ghi' and d != '/api/v1/tiep-nhan/{id}/trang/{id}/anh']
+                                       .read_text('utf-8')) if cach != 'ghi' and d not in (
+        '/api/v1/tiep-nhan/{id}/trang/{id}/anh', '/api/v1/viec/{id}/anh/{chu}')]     # ảnh kế hoạch đổi tên: test_cua_rust_tho_tep.py
     mau = [re.compile('^' + re.sub(r'\\\{(id|chu)\\\}', '[^/]+', re.escape(t)).replace(r'\{\*\}', '.*') + '$') for t in bang]
     co = {t for t, r in zip(bang, mau) if any(r.match(d.replace('{id}', '1')) and ma & {200, 204, 307} for d, ma in cua.items())}
     assert co == set(bang), set(bang) - co
