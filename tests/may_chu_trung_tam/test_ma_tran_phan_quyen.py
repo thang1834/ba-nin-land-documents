@@ -118,6 +118,8 @@ BANG = {
     'DELETE /api/v1/quan-tri/nguoi-dung/{id_}/quyen/{dia_ban:path}': QT(),
     'GET /api/v1/quan-tri/thiet-bi': QT(),
     'POST /api/v1/quan-tri/thiet-bi/{id_}/thu-hoi': QT(),
+    'POST /api/v1/quan-tri/dia-ban/{id_}/xoa-ho-so': QT(),
+    'POST /api/v1/quan-tri/dia-ban/{id_}/xoa-anh-ban-giao': QT(),
     # ---- quan_tri_dia_ban
     'GET /api/v1/quan-tri-dia-ban/tong-quan': QT(),
     'POST /api/v1/quan-tri-dia-ban/cat': QT(),
