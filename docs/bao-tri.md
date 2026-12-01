@@ -441,7 +441,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | UX-5 bước 4: tách `ra_soat_ocr.vue` 1.277 → 992 dòng (ảnh, đang làm, lịch sử thành composable; hàng nút bảng, hộp xóa dòng thành component) — hành vi giữ nguyên (#940) |
 | 29/11/2026 | Cửa máy chủ: thêm 3 tuyến bản Rust của Bước 1 (ngữ cảnh trang Chạy bước Excel, kiểm lựa chọn, xếp việc) (#910) |
 | 29/11/2026 | Cửa máy chủ: thêm bản Rust cho tình trạng Bước 4 của đơn vị (GET …/ocr/tinh-trang — ô số và câu như trang Chạy bước OCR) (#914) |
-| 01/12/2026 | Kiểm: chuỗi đẩy lên so Python / Rust (`test_cua_rust_ghi_nhap`) hết chập chờn — `_gieo_nhap` và lượt `day_len` TRUNCATE mọi bảng trước khi gieo: danh sách bộ đang dùng không `ORDER BY` (cả hai bản) trả theo vị trí vật lý, sau `test_cua_rust_tho_tep` bảng đầy dòng chết nên thứ tự `xoa` của hai lượt lệch theo lúc autovacuum dọn; `so_cua.so` so `tao_luc` của `/cau-hinh-app` mỗi bản với header `Date` của chính trả lời đó (đúng dạng, giờ VN) thay vì hai bản lệch nhau dưới 2 giây — máy tải nặng thì hai lần gọi cách nhau lâu hơn (`test_cua_rust` test_dau_vao_la / test_moi_tuyen) |
+| 01/12/2026 | Kiểm: chuỗi đẩy lên so Python / Rust (`test_cua_rust_ghi_nhap`) hết chập chờn — `_gieo_nhap` và lượt `day_len` TRUNCATE mọi bảng trước khi gieo: danh sách bộ đang dùng không `ORDER BY` (cả hai bản) trả theo vị trí vật lý, sau `test_cua_rust_tho_tep` bảng đầy dòng chết nên thứ tự `xoa` của hai lượt lệch theo lúc autovacuum dọn |
 
 ---
 
