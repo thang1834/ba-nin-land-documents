@@ -4,7 +4,7 @@ docs/ke-hoach-rust.md: tỷ lệ đúng từng trường không thấp hơn Pyth
 Ảnh thật chỉ đọc tại chỗ trong <data> (không chép ra đĩa, không ghi gì vào data), chỉ in số tổng hợp — không in tên file, mã, chữ, số CCCD.
 
     BANIN_LOI_RUST_TEP=<banin_loi.dll> python -X utf8 rust/so_gd5.py <thư mục data> [--so-trang 40] [--luong 8] [--so-file 30]
-        [--phan goc,the,qr,ocr,ma,ma_rs,doi_ten]
+        [--phan goc,the,qr,ocr,ma,ma_rs,ma_vung,doi_ten]
 
 Phần (đáp án lấy từ đâu):
   goc  goc_tu_do trên trang GT / GCN thật (nhúng trong PDF hồ sơ quét): cùng kết luận, lệch góc; thẻ thật / trang GCN thật ghép lên nền
@@ -16,6 +16,10 @@ Phần (đáp án lấy từ đâu):
        "chắc", thời gian.
   ma_rs  đọc mã bìa CẢ ĐƯỜNG bằng Rust (BANIN_MA_RUST: biến thể ảnh + RapidOCR + bỏ phiếu) so với bản Python thuần, như ma; rồi khoanh
        vùng (doc_ma_vung) quanh dòng mã bản Python tìm được, nới như người kéo khung: mã đúng.
+  ma_vung  khoanh vùng đọc mã như tuyến doc-vung của cửa Rust (GĐ G): lệnh `banin-ocr --vung` (tiến trình con mỗi lần, ảnh qua đầu
+       vào chuẩn, giải nén bằng crate `image` — không qua Pillow như ma_rs) so với goi_y_ma.doc_ma_vung bản Python thuần, vùng quanh
+       dòng mã bản Python tìm được: mã đúng, cùng kết quả, nhường, giây mỗi lần (kể cả nạp mô hình của tiến trình con — như tuyến).
+       Cần BANIN_OCR_TEP (nhị phân banin-ocr) và onnxruntime ≥ 1.31 + rapidocr của Python.
   doi_ten  Đổi tên theo mã GCN (doi_ten_gcn.doc_ma_pdf — dựng từng trang, nhận loại trang, đọc mã bìa) trên --so-file PDF GCN thật bốc
        ngẫu nhiên: mã GCN đầu đúng với mã trong tên file, số GCN tìm được, giây mỗi trang (cả dựng trang bằng pdfium, hai bên như nhau).
 """
@@ -360,6 +364,50 @@ def phan_ma_rs(b, luong):
           f'{tg["py"]:.2f} / {tg["rs"]:.2f} |')
 
 
+def _vung_quanh_ma(ca, luong):
+    """[(jpeg, vùng nới quanh dòng mã bản Python tìm được, mã đúng)] — nới như người kéo khung (ngang 30 %, dọc một dòng mỗi phía)."""
+    py_ma = _py_ham(goi_y_ma.doc_ma)
+    vc = []
+    for j, c in ca:
+        k = py_ma(j, luong).get('khung')
+        if k:
+            dx, dy = (k[2] - k[0]) * 0.3, (k[3] - k[1])
+            vc.append((j, [k[0] - dx, k[1] - dy, k[2] + dx, k[3] + dy], c))
+    return vc
+
+
+def phan_ma_vung_lenh(b, luong):
+    import subprocess
+
+    import rapidocr
+    tep = os.environ.get('BANIN_OCR_TEP')
+    ort = OR._tep_ort()
+    if not (tep and Path(tep).is_file() and ort):
+        print('\n== ma_vung: bỏ qua — cần BANIN_OCR_TEP (banin-ocr) và onnxruntime của Python')
+        return
+    mo_hinh = str(Path(rapidocr.__file__).parent / 'models')
+    print(f'\n== Khoanh vùng đọc mã bằng lệnh banin-ocr (tuyến doc-vung của cửa, GĐ G) — Python thuần vs banin-ocr, {luong} luồng hai bên')
+    toa_do.khung_dong = PY_KHUNG
+    vc = _vung_quanh_ma(b['gcn'], luong)
+    if not vc:
+        return
+    py_vung = _py_ham(goi_y_ma.doc_ma_vung)
+
+    def rs(x):
+        v = ','.join(str(min(max(float(t), 0.0), 1.0)) for t in x[1])
+        r = subprocess.run([tep, '--ort', ort, '--mo-hinh', mo_hinh, '--luong', str(luong), '--vung', v, '-'], input=x[0],
+                           capture_output=True, timeout=300)
+        d = json.loads(r.stdout.decode('utf-8').splitlines()[0]) if r.returncode == 0 and r.stdout else {'loi': 'không chạy'}
+        return d if 'ma' not in d else {'ma': d['ma'], 'ung_vien': d['ung_vien']}
+    kq, tg = _xen_ke(vc, {'py': lambda x: py_vung(x[0], x[1], luong), 'rs': rs})
+    dv = lambda ds: sum(gon(k.get('ma')) == gon(c) for k, (_, _, c) in zip(ds, vc))  # noqa: E731
+    nhuong = sum('nhuong' in r for r in kq['rs'])
+    loi = sum('loi' in r for r in kq['rs'])
+    print(f'| khoanh vùng {len(vc)} trang có khung | mã đúng Py {dv(kq["py"])} / lệnh {dv(kq["rs"])} | cùng kết quả '
+          f'{sum(p == r for p, r in zip(kq["py"], kq["rs"]))} | nhường {nhuong} | lỗi {loi} | s / lần Py / lệnh (kể cả nạp mô hình) '
+          f'{tg["py"]:.2f} / {tg["rs"]:.2f} |')
+
+
 def phan_doi_ten(data, so_file, luong, hat=20261124):
     import doi_ten_gcn as DT
     pdf = [p for p in sorted(Path(data).glob('*/*/dau_vao/ho_so_quet/**/*.pdf'))
@@ -423,6 +471,8 @@ def main():
         phan_ma(b, n.luong)
     if 'ma_rs' in phan:
         phan_ma_rs(b, n.luong)
+    if 'ma_vung' in phan:
+        phan_ma_vung_lenh(b, n.luong)
     if 'doi_ten' in phan:
         phan_doi_ten(n.data, n.so_file, n.luong)
 
