@@ -3038,6 +3038,7 @@ dependencies = [
 name = "tho"
 version = "0.1.0"
 dependencies = [
+ "anh",
  "base64 0.22.1",
  "cau_hinh",
  "chrono",
@@ -3047,6 +3048,7 @@ dependencies = [
  "llm_ocr",
  "loi",
  "lopdf",
+ "ocr",
  "pdfium-render",
  "regex",
  "reqwest",
