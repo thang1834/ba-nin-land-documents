@@ -733,6 +733,36 @@ def xu_ly_gt_nen(nha_may, kho, ho_so_id, trang_id):
         phat(phien, 'sua', h)
 
 
+# ------------------------------------------------------------------------------------------------------------ chạy song song trên máy thợ
+# GĐ B của *Đẩy xử lý ảnh / PDF / OCR sang máy thợ* (docs/ke-hoach-rust.md GĐ5, 01/12/2026): trước khi chuyển hẳn do_gt / doc_bia sang
+# máy thợ, chạy SONG SONG một tuần — máy làm việc của máy chủ vẫn làm và ghi như cũ, máy thợ (`banin-tho --loai anh_trang`) làm cùng ảnh
+# bằng Rust và chỉ ghi kết quả vào việc của nó (tuyến chỉ-Rust POST /tho/viec/{id}/anh-so), không đổi hồ sơ; so hai bên bằng
+# `python -m trung_tam.anh_so` (góc lệch ≤ 0,5 % cạnh, mã bìa trùng). Bật: TRUNG_TAM_ANH_SO = các mục cách nhau dấu phẩy — `gt` (dò thẻ
+# trang GT; cần cả TRUNG_TAM_NEN_HANG_VIEC=1 để có việc do_gt), `bia` (đọc mã bìa — máy thợ chưa làm được, để GĐ B phần sau), `1` = mọi
+# mục — và ít nhất một máy thợ chạy với --loai anh_trang: không thì việc so nằm chờ, kiem-tra báo sau 4 giờ.
+LOAI_VIEC_ANH = 'anh_trang'
+BIEN_ANH_SO = 'TRUNG_TAM_ANH_SO'
+
+
+def anh_so_bat(muc):
+    """Mục `muc` ('gt' | 'bia') có bật chạy song song không (TRUNG_TAM_ANH_SO: `1` hay danh sách mục). Đọc lúc gọi."""
+    bat = {x.strip() for x in os.environ.get(BIEN_ANH_SO, '').split(',')}
+    return '1' in bat or muc in bat
+
+
+def hen_so(phien, h, muc, t, them=None):
+    """Xếp việc `anh_trang` chế độ so (tham_so.so) cho máy thợ: `muc` 'gt' (dò thẻ trang GT `t`) / 'bia' (đọc mã bìa `t`), ảnh của trang
+    vào tham_so.tep (viec_tep lúc giao). Mỗi trang (bìa: mỗi bia_rev) một việc mở."""
+    sha = phien.get(M.Tep, t.tep_id).sha256
+    khoa = f'anh_so:{muc}:{t.id}' + (f':{h.bia_rev}' if muc == 'bia' else '')
+    try:
+        viec.tao(phien, None, h.dia_ban_id, LOAI_VIEC_ANH, {'so': True, 'muc': muc, 'ho_so_id': h.id, 'trang_id': t.id, 'tep': [sha], **(them or {})},
+                 khoa_trung=khoa)
+    except LoiApi as e:
+        if e.ma != DA_CO:
+            raise
+
+
 def hen_gt(phien, h, t):
     """Xếp việc LOAI_VIEC_GT cho trang GT `t` vừa nhận, trong giao dịch của yêu cầu (viec.nen_qua_hang bật — KT-5 phần 2): máy làm việc
     của máy chủ dò ở làn ngắn (lam_do_gt) thay BackgroundTasks của tiến trình API. Mỗi trang một việc (khoa_trung do_gt:<id trang>)."""
@@ -741,6 +771,8 @@ def hen_gt(phien, h, t):
     except LoiApi as e:
         if e.ma != DA_CO:
             raise
+    if anh_so_bat('gt'):
+        hen_so(phien, h, 'gt', t)
 
 
 def xoa_tep_anh(kho, sha):
@@ -880,6 +912,8 @@ def hen_doc_bia(phien, h):
     except LoiApi as e:
         if e.ma != DA_CO:
             raise
+    if anh_so_bat('bia') and (t := _bia(phien, h.id)) is not None:
+        hen_so(phien, h, 'bia', t, {'bia_rev': h.bia_rev, 'loai_trang': t.loai, 'goc': t.goc, 'xoay': t.xoay})
 
 
 def lam_doc_bia(nha_may, kho, viec_id, lan_nhan):
