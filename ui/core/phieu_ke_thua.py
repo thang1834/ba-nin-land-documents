@@ -293,7 +293,7 @@ def _goi_llm(img, prompt):
         f = Path(tm) / 'anh.jpg'
         img.save(f, format='JPEG', quality=90)
         try:
-            chu, _ = llm_ocr.transcribe(f, prompt=prompt)
+            chu, _ = llm_ocr.transcribe(f, prompt=prompt, loai_anh='phieu_ke_thua')
         except Exception:  # noqa: BLE001 — lỗi lạ của lối gọi: giữ kết quả RapidOCR, không 500
             return None, False
     return (chu, True) if chu else (None, False)

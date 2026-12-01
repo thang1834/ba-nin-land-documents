@@ -435,7 +435,7 @@ def test_r43_dung_sau_khi_ocr_lai_xong_lan_sau_khong_ocr_lai(b4, dia_ban_tam, mo
 def test_rv4_process_ho_so_danh_so_tiep_va_ghi_chu_theo_phien(b4, tmp_path, monkeypatch):
     """process_ho_so thật (đọc PDF giả): id_dau đánh số dòng tiếp và ghi vào JSON; ghi chú "Chưa OCR xong" ở phiên theo đơn vị bảo bấm
     OCR mới lần nữa, phiên theo ngày giữ lời cũ (mã phiên mới)."""
-    monkeypatch.setattr(b4.extract, 'read_pdf', lambda pdf, d, lang=None, alt_lang=None, engine=None, max_side=None: [
+    monkeypatch.setattr(b4.extract, 'read_pdf', lambda pdf, d, lang=None, alt_lang=None, engine=None, max_side=None, loai_anh=None: [
         extract.PageRead(file=pdf.name, page=1, engine='llm', status='loi', error=HET)])
     (tmp_path / 'nguon' / 'HS1').mkdir(parents=True)
     (tmp_path / 'nguon' / 'HS1' / 'HS1 - GCN.pdf').write_bytes(P('1g'))

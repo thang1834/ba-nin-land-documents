@@ -441,6 +441,10 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | UX-5 bước 4: tách `ra_soat_ocr.vue` 1.277 → 992 dòng (ảnh, đang làm, lịch sử thành composable; hàng nút bảng, hộp xóa dòng thành component) — hành vi giữ nguyên (#940) |
 | 29/11/2026 | Cửa máy chủ: thêm 3 tuyến bản Rust của Bước 1 (ngữ cảnh trang Chạy bước Excel, kiểm lựa chọn, xếp việc) (#910) |
 | 29/11/2026 | Cửa máy chủ: thêm bản Rust cho tình trạng Bước 4 của đơn vị (GET …/ocr/tinh-trang — ô số và câu như trang Chạy bước OCR) (#914) |
+| 29/11/2026 | Cửa máy chủ: thêm bản Rust cho xếp việc Bước 4 (POST …/ocr, chia lô cho nhiều máy thợ); phần tính tình trạng đơn vị dùng chung giữa cau_hinh và cửa máy chủ (#916) |
+| 29/11/2026 | Cửa máy chủ: thêm bản Rust cho bảng kế hoạch đổi tên tính lại theo ô sửa (POST /viec/{id}/doi-ten/ke-hoach, trang Đổi tên theo mã GCN) (#922) |
+| 01/12/2026 | BM-10: danh sách loại ảnh được gửi model `LLM_DUOC_GUI` (GCN / GT / đơn / phiếu kê thửa) ở cả Python và Rust, trang bị chặn có trạng thái `chan` riêng (không tính chưa OCR); đổi danh sách phải dựng lại `banin` + cập nhật máy thợ (#939) |
+| 01/12/2026 | Kiểm: bộ thu câu SQL Rust hiểu macro nhập bằng bí danh `use …::{chon as chon_may}` — `test_cau_sql_rust` hết đỏ sau chuỗi máy thợ (#944) |
 
 ---
 

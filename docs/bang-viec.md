@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **242 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 chưa làm · 6 chờ người dùng · 1 bỏ** (65); máy chủ **244 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
 
 ## 1. Cần người dùng
 
@@ -43,7 +43,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [x] `PUT dia-ban/{id}/da-lam` (ô Tổng hợp thửa đã xử lý — file phải qua LibreOffice thì Python).
 - [ ] Nhập đơn còn lại: `GET don/in`, nhóm `nhap-don` (ảnh, pdf, dựng đơn, lưu hồ sơ, mở đơn đã lưu, Word / PDF / đọc phiếu kê thửa — sinh PDF / xử lý ảnh không trùng byte, ở lại Python). Xong: Word đơn đã lưu, phiên đơn (hỏi / mở khi không còn ảnh phải xử lý), HTML phiếu kê thửa.
 - [x] Hai tuyến `nhap` còn lại: `PUT nhap/dia-ban`, `PUT nhap/dia-ban/{id}/don`.
-- [ ] 7 tuyến máy thợ còn ở `trung_tam/routers/tho.py` (Bước 0, xếp OCR, kế hoạch đổi tên, ZIP hồ sơ quét, gói việc, báo xong); đã chuyển 29/11/2026: `PUT …/ho-so-quet`, `PUT …/ban-do/dgn`, `GET …/tep/tai`, `GET /viec/{id}/anh/{sha256}`, `PUT …/tep-excel`, xếp việc `day-len`, `ocr/tao-lai`, `ban-do/doc`, `doi-ten/doc`, `doi-ten/doi`, Bước 1 `buoc-1/ngu-canh`, `buoc-1/kiem`, `buoc-1`, Bước 4 `ocr/tinh-trang`.
+- [ ] 5 tuyến máy thợ còn ở `trung_tam/routers/tho.py` (Bước 0, ZIP hồ sơ quét, gói việc, báo xong OCR / tệp); đã chuyển 29/11/2026: `PUT …/ho-so-quet`, `PUT …/ban-do/dgn`, `GET …/tep/tai`, `GET /viec/{id}/anh/{sha256}`, `PUT …/tep-excel`, xếp việc `day-len`, `ocr/tao-lai`, `ban-do/doc`, `doi-ten/doc`, `doi-ten/doi`, Bước 1 `buoc-1/ngu-canh`, `buoc-1/kiem`, `buoc-1`, Bước 4 `ocr/tinh-trang`, `ocr`, kế hoạch đổi tên `doi-ten/ke-hoach`.
 - [x] Đăng nhập Google và mã ghép bằng Rust (29/11/2026, `tuyen_ghi/dang_nhap_vao.rs`; giới hạn tần suất chung bảng `gioi_han_dang_nhap` với Python — #856).
 - [x] Lịch 23:00 đầy đủ: `banin-may-chu lich-nen bao-cao-ngay` cả lượt (timer `banin-bao-cao-ngay`, khóa lượt chung với Python, Google Sheet, địa bàn nhường gọi Python) — mặc định tắt, bật `banin-van-hanh rust bat lich` (#909); #783 là phần cập nhật từng địa bàn.
 - [ ] Ảnh: gửi trang và đọc vùng của Tiếp nhận, chuyển Tiếp nhận, ảnh tripod của hồ sơ, ảnh dòng rà soát — cách so đã đề xuất ở `docs/ke-hoach-rust.md` GĐ5 mục *Tuyến ảnh* (29/11/2026; ảnh tripod của đơn đang mở đã chuyển, `tripod_anh.rs`) — vướng: Pillow / OpenCV / RapidOCR và ghép PDF không trùng từng byte với bản Rust, cần chốt cách so trước khi làm.
@@ -76,7 +76,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [~] **PC-8** — đo chi phí LLM (#796 #850 #855); bước hai có mã sau ba cờ tắt sẵn (nhớ đệm câu lệnh, model nhỏ cho hỏi hướng / trang GT, dải cắt viết tay — 29/11/2026, số ước tính trên dữ liệu giả ở cac-buoc.md mục 5); còn lượt đo trên hồ sơ thật (người dùng cho phép, ≤ 200 trang / lượt) rồi mới bật.
 - [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI, đo lại bảng lớn (#836 #868; số đo ở nang-nuxt-ui-4-13.md mục 7); ô chọn hồ sơ của Rà soát OCR đã bật `virtualize` (#915).
 - [~] **BM-8** — phiên web trần tuyệt đối, xoay vòng, header cách ly (#833); còn cookie HttpOnly.
-- [~] **BM-10** — giảm ảnh gửi LLM (#850; #855 không đạt, cờ tắt); còn bảng văn bản cho phép.
+- [~] **BM-10** — giảm ảnh gửi LLM (#850; #855 không đạt, cờ tắt); danh sách loại ảnh được gửi `config.LLM_DUOC_GUI` + cổng ở mọi lời gọi model, hai bản (PR bảng loại ảnh, 01/12/2026). Còn việc tay: người quản trị điền số / ngày văn bản cho phép ([bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 7) và bớt loại ảnh văn bản không gồm.
 - [~] **VH-9** — sổ tay sự cố (#800); còn diễn tập khôi phục lên máy mới mỗi quý.
 
 ### 3.3 Chưa làm (chưa xếp lịch)

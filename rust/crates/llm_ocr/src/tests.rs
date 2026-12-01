@@ -498,3 +498,20 @@ fn dem_loi_goi_nhu_ghi_goi() {
         [("gem-x", false, false, 1, Some([9, 1, 12, 4]))]
     );
 }
+
+/// Cổng loại ảnh (BM-10): loại trong LLM_DUOC_GUI qua; thiếu / lạ → câu lý do trùng bản Python (tests/test_llm_duoc_gui.py)
+#[test]
+fn cong_loai_anh() {
+    for l in LLM_DUOC_GUI {
+        assert_eq!(ly_do_chan(Some(l)), None);
+    }
+    assert_eq!(
+        ly_do_chan(None).as_deref(),
+        Some("chặn gửi model: lời gọi không ghi loại ảnh (loai_anh=)")
+    );
+    assert_eq!(ly_do_chan(Some("")), ly_do_chan(None));
+    assert_eq!(
+        ly_do_chan(Some("so_do")).as_deref(),
+        Some("chặn gửi model: loại ảnh 'so_do' không có trong config.LLM_DUOC_GUI")
+    );
+}
