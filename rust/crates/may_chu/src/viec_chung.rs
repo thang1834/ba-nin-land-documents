@@ -13,6 +13,16 @@ use sqlx::PgConnection;
 pub(crate) const SO_LAN_TOI_DA: i32 = 3;
 /// viec.CHI_MAY_CHU — chỉ máy làm việc của máy chủ (không thiết bị) nhận.
 const CHI_MAY_CHU: &[&str] = &["buoc_1"];
+/// viec.LOAI_ANH — việc ảnh / PDF / OCR cho máy thợ: `tham_so.tep` (sha256) ghi vào viec_tep lúc giao (GĐ A, 01/12/2026).
+pub(crate) const LOAI_ANH: &[&str] = &["anh_trang", "doc_bia", "anh_ra_soat", "doc_phieu", "anh_don"];
+/// may_tho.DON_TEP_GOI: thay danh sách tệp của việc $1, dọn danh sách của việc đã thôi `dang_lam` (khóa theo thứ tự cố định, bỏ dòng đang
+/// bị lượt khác giữ).
+const DON_TEP_GOI: &str = "DELETE FROM viec_tep WHERE ctid = ANY (ARRAY(
+    SELECT ctid FROM viec_tep
+     WHERE viec_id = $1 OR viec_id IN (SELECT id FROM viec WHERE trang_thai <> 'dang_lam')
+     ORDER BY viec_id, sha256 FOR UPDATE SKIP LOCKED))";
+/// may_tho.ghi_tep_goi: thêm theo thứ tự sha256, trùng thì thôi.
+const THEM_TEP_GOI: &str = "INSERT INTO viec_tep (viec_id, sha256) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING";
 /// viec.TRA_SAU_GIAY
 pub(crate) const TRA_SAU_GIAY: i64 = 1800;
 /// viec.CAU_VE_HANG / CAU_DUNG
@@ -148,8 +158,39 @@ pub(crate) async fn nhan<P: PhatViec>(p: &mut P, hoi: &Hoi<'_>, giay_thue: i64) 
         .bind(giay_thue)
         .fetch_one(p.kn())
         .await?;
+    if LOAI_ANH.contains(&loai.as_str()) {
+        let tep = tep_viec_anh(p, id).await?;
+        if !tep.is_empty() {
+            sqlx::query(DON_TEP_GOI).bind(id).execute(p.kn()).await?;
+            sqlx::query(THEM_TEP_GOI).bind(id).bind(&tep).execute(p.kn()).await?;
+        }
+    }
     let ra = p.phat(id).await?;
     Ok(Some((DaNhan { id, lan_nhan, loai }, ra)))
+}
+
+/// viec.tep_viec_anh: `tham_so.tep` → sha256 (bỏ lặp, xếp tăng như `sorted(set(…))` của may_tho.ghi_tep_goi); không phải danh sách
+/// sha256 thường (64 hex chữ thường) → rỗng.
+async fn tep_viec_anh<P: PhatViec>(p: &mut P, id: i64) -> Result<Vec<String>, P::Loi> {
+    let chu: Option<String> = sqlx::query_scalar("SELECT (tham_so -> 'tep')::text FROM viec WHERE id = $1")
+        .bind(id)
+        .fetch_one(p.kn())
+        .await?;
+    let ds: Vec<serde_json::Value> = match chu.as_deref().map(serde_json::from_str::<serde_json::Value>) {
+        Some(Ok(serde_json::Value::Array(d))) => d,
+        _ => return Ok(Vec::new()),
+    };
+    let la_sha = |s: &str| s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    let mut tep: Vec<String> = Vec::with_capacity(ds.len());
+    for x in &ds {
+        match x.as_str() {
+            Some(s) if la_sha(s) => tep.push(s.to_string()),
+            _ => return Ok(Vec::new()),
+        }
+    }
+    tep.sort_unstable();
+    tep.dedup();
+    Ok(tep)
 }
 
 /// viec.gia_han sau khi đã kiểm máy còn giữ việc (viec._dang_giu — nơi gọi): lùi hạn thuê, ghi tiến độ / câu tiến độ khi có.

@@ -24,7 +24,9 @@ def test_ma_that_moi_tuyen_rust_khop_mot_tuyen_python():
     assert rust['GET', '/api/v1/nhat-ky/xuat'] == ('ghi', 'ghi') and rust['GET', '/api/v1/toi'] == ('đọc', 'đọc')
     chua = {(pt, d) for pt, d, _ in kq['chua']}
     assert {('GET', '/api/v1/suc-khoe'), ('POST', '/api/v1/tiep-nhan/{id_}/trang')} <= chua
-    assert len(dem_tuyen.markdown(kq).splitlines()) == 7 and dem_tuyen.bang_tuyen(kq).count('\n') == so['python'] + 1
+    # tuyến chỉ có bản Rust (bản Python không có): đếm riêng, không phải lệch
+    assert [(nhom, pt, d) for nhom, pt, d, _ in kq['chi_rust']] == [('ghi', 'POST', '/api/v1/tho/viec/{id}/anh-xong')] and so['chi_rust'] == 1
+    assert len(dem_tuyen.markdown(kq).splitlines()) == 8 and dem_tuyen.bang_tuyen(kq).count('\n') == so['python'] + 1
     assert dem_tuyen.tom_tat(kq).splitlines()[-1] == 'Tuyến Rust không khớp tuyến Python nào: 0'
 
 
@@ -49,7 +51,7 @@ def _cay(goc, ung_dung=UNG_DUNG, a=ROUTER_A, b=ROUTER_B, **bang):
 def test_cay_gia_dem_dung_va_khop_theo_phuong_thuc_duong_dan(tmp_path):
     kq = dem_tuyen.dem(_cay(tmp_path))
     assert kq['so'] == {'python': 4, 'python_GET': 2, 'python_POST': 1, 'python_PUT': 1, 'rust': 3, 'rust_đọc': 1, 'rust_ghi': 1,
-                        'rust_tệp': 1, 'chua': 1}
+                        'rust_tệp': 1, 'chi_rust': 0, 'chua': 1}
     assert kq['chua'] == [('POST', '/api/v1/chi-python', 'trung_tam/routers/a.py')] and kq['la'] == []
     assert kq['rust'] == [('đọc', 'GET', '/api/v1/x/{id}', 'đọc'), ('ghi', 'PUT', '/api/v1/x/{id}/quyen/{ma}', 'ghi'),
                           ('tệp', 'GET', '/lam-viec/{*}', 'ghi')]
@@ -81,9 +83,22 @@ def test_lenh_in_bang_va_ma_thoat(tmp_path, capsys):
     assert dem_tuyen.main(['markdown'], tmp_path) == 0
     assert capsys.readouterr().out.splitlines()[2:] == [
         '| Máy chủ Python (`trung_tam/routers/`) | 4 |', '| Cửa Rust — tuyến đọc (`tuyen::BANG`) | 1 |',
-        '| Cửa Rust — tuyến ghi (`tuyen_ghi::BANG`) | 1 |', '| Cửa Rust — tuyến tệp (`tep::BANG`) | 1 |', '| Tuyến Python chưa có bản Rust | 1 |']
+        '| Cửa Rust — tuyến ghi (`tuyen_ghi::BANG`) | 1 |', '| Cửa Rust — tuyến tệp (`tep::BANG`) | 1 |',
+        '| Cửa Rust — tuyến chỉ có bản Rust (không có bản Python) | 0 |', '| Tuyến Python chưa có bản Rust | 1 |']
     assert dem_tuyen.main(['tuyen'], tmp_path) == 0 and '| `PUT /api/v1/x/{id_}/quyen/{ma:path}` | ghi | Python |' in capsys.readouterr().out
     _cay(tmp_path, tuyen='pub const BANG: &[Tuyen] = &[\n    tuyen!("/api/v1/khong-co", x::xem),\n];\n')
     assert dem_tuyen.main([], tmp_path) == 1 and 'GET /api/v1/khong-co    (bảng đọc)' in capsys.readouterr().out
     _cay(tmp_path, tuyen='pub const BANG: &[Tuyen] = &[\n    khac!("/api/v1/x/{id}"),\n];\n')
     assert dem_tuyen.main([], tmp_path) == 2 and 'Không đếm được' in capsys.readouterr().err
+
+
+def test_tuyen_chi_rust_dem_rieng(tmp_path, capsys):
+    """Tuyến khai `chi_rust` (bản Python không có): đếm riêng, không tính lệch; bản Python cũng có tuyến đó thì dừng (mã thoát 2)."""
+    ghi = ('pub const BANG: &[TuyenGhi] = &[\n    tuyen_ghi!(PUT, "/api/v1/x/{id}/quyen/{ma}", x::cap_quyen, than TRAN),\n'
+           '    tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/anh-xong", tho_anh::anh_xong, than TRAN, tho, chi_rust),\n];\n')
+    kq = dem_tuyen.dem(_cay(tmp_path, tuyen_ghi=ghi))
+    assert kq['chi_rust'] == [('ghi', 'POST', '/api/v1/tho/viec/{id}/anh-xong', 'chỉ Rust')] and kq['la'] == []
+    assert kq['so']['chi_rust'] == 1 and kq['so']['rust'] == kq['so']['python'] - kq['so']['chua'] == 3
+    assert dem_tuyen.main([], tmp_path) == 0 and 'POST /api/v1/tho/viec/{id}/anh-xong    (bảng ghi)' in capsys.readouterr().out
+    _cay(tmp_path, tuyen_ghi=ghi.replace('"/api/v1/tho/viec/{id}/anh-xong"', '"/api/v1/chi-python"'))
+    assert dem_tuyen.main([], tmp_path) == 2 and 'chi_rust mà bản Python cũng có' in capsys.readouterr().err
