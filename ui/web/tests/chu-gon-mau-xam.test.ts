@@ -170,7 +170,7 @@ describe('câu ghép từ biểu thức không dài quá 100 ký tự', () => {
     }
     return [n, j, noiSuy]
   }
-  const NOI = /^\s*\+\s*(?:[\w$.?!\[\]]+(?:\([^()]*\))?(?:\.[\w$]+(?:\([^()]*\))?)*\s*\+\s*)?(?=['"`])/
+  const NOI = /^\s*\+\s*(?:[\w$.?![\]]+(?:\([^()]*\))?(?:\.[\w$]+(?:\([^()]*\))?)*\s*\+\s*)?(?=['"`])/
 
   /** Thay chú thích (// và /* *\/) bằng khoảng trắng, giữ nguyên chuỗi chứa `//` hay `/*` (https://…, "a // b"). Chuỗi mẫu lồng ${…} coi như một khối. */
   function boChuThich(ma: string): string {

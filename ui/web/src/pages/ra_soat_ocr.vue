@@ -297,6 +297,8 @@ const luaChonHoSo = computed(() => [...hoSo.value].map(([ma, ii]) => ({
 // 12/11/2026: dòng còn nháp chưa lưu (dòng đang mở: form khác bảng; dòng khác: có mục trong kho nháp) mang hậu tố "✎ chưa lưu"
 const luaChonDong = computed(() => (dong.value ? (hoSo.value.get(dong.value._ma_ho_so) ?? []) : []).map(i => view.value[i]!).map(r => ({
   label: nhanDong(r, r._id === dong.value!._id ? dangSua.value : nhapKhac.value.has(r._id)), value: r._id })))
+// virtualize: reka-ui tìm mục đang chọn để cuộn tới khi mở bằng so sánh mục với giá trị (chuỗi mã) — cần `by` vì mục là đối tượng
+const khopMaHoSo = (muc: unknown, ma: unknown) => (muc as { value: string }).value === ma
 function chonHoSo(ma: string) {                        // đổi hồ sơ → dòng đầu của hồ sơ đó (D.78)
   const i = hoSo.value.get(ma)?.[0]
   if (i !== undefined) curId.value = view.value[i]!._id
@@ -1099,7 +1101,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
         </UFormField>
         <UFormField class="min-w-0 max-w-[22rem] flex-[1_1_13rem]" :ui="NHAN_O">
           <template #label><span class="flex h-5 items-center gap-2">Hồ sơ <AvatarDangLam :nguoi="nguoiHoSoXem" :cau="cauHoSo" @click.prevent /></span></template>
-          <USelectMenu :model-value="dong?._ma_ho_so" :items="luaChonHoSo" value-key="value" :disabled="!dong" class="w-full"
+          <USelectMenu :model-value="dong?._ma_ho_so" :items="luaChonHoSo" value-key="value" :by="khopMaHoSo" :disabled="!dong" virtualize class="w-full"
                        @update:model-value="(v: string) => chonHoSo(v)">
             <template #item-trailing="{ item }"><AvatarDangLam :nguoi="item.nguoi" :cau="cauMucHoSo" size="3xs" /></template>
           </USelectMenu>
@@ -1124,7 +1126,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
                   <USelectMenu v-model="boLoc.tt" :items="DS_TT" multiple placeholder="Chọn trạng thái" class="w-full" />
                 </UFormField>
                 <UFormField label="Mã hồ sơ" :ui="NHAN_O">
-                  <USelectMenu v-model="boLoc.ma" :items="maHoSoLoc" class="w-full" />
+                  <USelectMenu v-model="boLoc.ma" :items="maHoSoLoc" virtualize class="w-full" />
                 </UFormField>
                 <UCheckbox v-model="boLoc.thieu" label="Chỉ dòng thiếu C/D/I/J" />
               </div>
