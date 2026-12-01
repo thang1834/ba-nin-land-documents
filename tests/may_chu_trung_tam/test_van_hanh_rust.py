@@ -820,6 +820,17 @@ def test_kiem_tra_bao_viec_ton(nhi_phan, tmp_path, ra, mong):
     so(py, rs)
 
 
+@pytest.mark.parametrize('ra, mong', [('2|anh\n', '2 việc ảnh / OCR chờ máy thợ quá 4 giờ'), ('0|anh\n', ''), ('2|x\n', ''), ('2\n', '')])
+def test_kiem_tra_bao_viec_anh_cho(nhi_phan, tmp_path, ra, mong):
+    """GĐ A đẩy ảnh sang máy thợ: việc ảnh / OCR (viec.LOAI_ANH) chờ quá 4 giờ → kiem-tra báo; psql trả lạ thì không báo, hai bản như nhau."""
+    py, rs = hai_ban(nhi_phan, tmp_path, lambda goc, dr, port: _the_gioi_kiem(goc, port), ['kiem-tra'],
+                     {'stat': [{'ra': '1000 600 4096\n'}], 'psql': [{'khop': "'anh' from viec", 'ra': ra}, {'khop': 'from viec', 'ra': '0|0|0|\n'}]})
+    assert py['ma'] == 0, py['stderr']
+    assert (mong in py['ra'][-1]) if mong else py['ra'][-1] == 'ổn', py['ra']
+    assert any("'anh' from viec" in g and "interval '4 hours'" in g for g in py['goi'])
+    so(py, rs)
+
+
 def test_kiem_tra_co_chuyen_nhac_lai_va_token_bi_tu_choi(nhi_phan, tmp_path):
     t = time.time() - 7 * 3600
     cb = {'dia': {'tu': t, 'gui': t, 'cau': 'đĩa cũ'}, 'cu': {'tu': t, 'gui': t, 'cau': 'vấn đề đã hết'}}
