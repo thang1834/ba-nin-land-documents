@@ -529,15 +529,21 @@ def ly_do_chan(loai_anh):
     return ''
 
 
+def ghi_chan(ly_do, log=None):
+    """Ghi một lần chặn của cổng loại ảnh: cảnh báo logger 'llm_ocr' (chỉ lý do — loại ảnh, không tên tệp / chữ), và vào log nếu có."""
+    _log.warning(ly_do)
+    if log is not None:
+        log.append([ly_do])
+
+
 def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None, *, loai_anh=None):
     """→ (text, 'tên:model') hoặc (None, lý do). Như _gui_anh (bản Python hay cầu Rust), nhưng chỉ gửi khi loai_anh — loại ảnh, khóa của
     config.LLM_LOAI_ANH ('gcn', 'gt', 'don', 'phieu_ke_thua') — có trong config.LLM_DUOC_GUI. Không ghi loai_anh hay loại không được phép:
     không gửi gì, ghi một cảnh báo (logger 'llm_ocr': chỉ loại ảnh và lý do, không tên tệp / chữ) rồi trả (None, lý do) như khi model
-    không đọc được — trang ghi "chưa OCR", log Bước 4 xếp vào "lỗi khác". Mọi nơi gọi trong mã nguồn ghi loai_anh= (test_llm_duoc_gui)."""
+    không đọc được. Bước 4 kiểm trước ở extract.read_pdf: file loại bị chặn không gọi tới đây, trang ghi trạng thái 'chan' (không tính là
+    chưa OCR, OCR mới không gửi lại). Mọi nơi gọi trong mã nguồn ghi loai_anh= (test_llm_duoc_gui)."""
     ly_do = ly_do_chan(loai_anh)
     if ly_do:
-        _log.warning(ly_do)
-        if log is not None:
-            log.append([ly_do])
+        ghi_chan(ly_do, log)
         return None, ly_do
     return _gui_anh(image_path, providers, log, rotation, prompt, max_side, model)
