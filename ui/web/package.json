@@ -21,7 +21,8 @@
     "type-check": "vue-tsc -p ./tsconfig.app.json",
     "test": "vitest run",
     "size": "node kiem-co-goi.mjs",
-    "check": "npm run build && npm run size && npm run type-check && npm run test"
+    "lint": "eslint . --max-warnings 0",
+    "check": "npm run build && npm run size && npm run type-check && npm run lint && npm run test"
   },
   "dependencies": {
     "@iconify/vue": "5.0.5",
@@ -36,6 +37,7 @@
     "vue-router": "5.4.0"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@iconify-json/lucide": "1.2.157",
     "@iconify-json/material-symbols-light": "1.2.102",
     "@types/leaflet": "1.9.22",
@@ -43,10 +45,15 @@
     "@types/sortablejs": "1.15.9",
     "@vitejs/plugin-vue": "6.0.10",
     "@vue/test-utils": "2.5.1",
+    "eslint": "10.15.0",
+    "eslint-plugin-better-tailwindcss": "4.11.0",
+    "eslint-plugin-vue": "10.12.1",
     "happy-dom": "21.0.4",
     "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0",
     "vite": "8.3.7",
     "vitest": "5.1.1",
+    "vue-eslint-parser": "10.4.2",
     "vue-tsc": "3.3.14"
   },
   "allowScripts": {

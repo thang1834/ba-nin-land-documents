@@ -1197,6 +1197,7 @@ fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong
         dia_ban: &kh.dia_ban,
         thu_muc_tam: &thu_muc_tam(),
         nam_nay: i64::from(chrono::Datelike::year(&Local::now()) % 100),
+        may: kh.may.as_ref(),
     };
     let id_dau: HashMap<String, i64> = HashMap::new();
     let kq = if groups.is_empty() {
