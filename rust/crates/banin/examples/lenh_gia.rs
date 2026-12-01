@@ -9,6 +9,7 @@
 //!   LENH_GIA_GH_DS / LENH_GIA_GH_CHAY  file: gh api …/artifacts / …/runs/<id> in ra
 //!   LENH_GIA_GH_BO     thư mục: gh run download … -D <đích> chép cả thư mục này sang đích
 //!   LENH_GIA_APK       gradlew: ghi chữ này vào app/build/outputs/apk/release/app-release.apk (thư mục hiện tại)
+//!   LENH_GIA_VAO       file: `ssh … sudo sh -c …` (không phải dang-chay / curl) ghi đầu vào chuẩn nhận được vào file này
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -108,6 +109,12 @@ fn main() -> ExitCode {
         "ssh" => {
             if noi.contains("curl") {
                 in_tep("LENH_GIA_CURL");
+            } else if noi.contains("sudo sh -c")
+                && let Some(f) = bien("LENH_GIA_VAO")
+            {
+                let mut vao = Vec::new();
+                let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut vao);
+                let _ = fs::write(f, vao);
             }
             Ok(())
         }
