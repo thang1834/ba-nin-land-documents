@@ -660,6 +660,19 @@ def test_khoa_may_tho_khong_goi_duoc_tuyen_ngoai_tuyen_tho(may_khach, vao, subte
                 _tu_choi(_goi(may_khach, khoa, ID_GIA, tho, kem_than=False))
 
 
+def test_khoa_may_tho_khong_tai_duoc_tep_ngoai_viec_dang_giu(may_khach, vao, tg):
+    """BM-6: GET /tho/tep/{sha256} của khóa máy thợ chỉ mở tệp trong gói của việc máy đang giữ — tệp có thật của địa bàn B (máy không giữ
+    việc nào) và tệp không có trong kho cùng một 403, không lộ nội dung; quản trị viên vẫn tải được (đối chứng)."""
+    admin = vao('qt@thu.vn', vai='admin')
+    r = may_khach.post('/api/v1/quan-tri/may-tho', json={'ten': 'Máy thợ thử'}, headers=admin)
+    tho = {'Authorization': f'Bearer {r.json()["khoa"]}'}
+    ra = [may_khach.get(f'/api/v1/tho/tep/{s}', headers=tho) for s in (tg['sha_b'], 'f' * 64)]
+    for r in ra:
+        _tu_choi(r)
+    assert ra[0].json() == ra[1].json()
+    assert may_khach.get(f'/api/v1/tho/tep/{tg["sha_b"]}', headers=admin).content == DS_HO_SO
+
+
 @pytest.mark.parametrize('muc_dich, loai', [('dien_thoai', 'android'), ('dien_thoai', 'windows'), ('dien_thoai', 'mac'),
                                              ('cai_may_tho', 'windows'), ('cai_may_tho', 'android')])
 def test_phien_ma_ghep_chi_goi_duoc_nhom_tuyen_cua_ma(may_khach, vao, phien, tg, subtests, muc_dich, loai):

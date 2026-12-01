@@ -58,14 +58,14 @@ describe('nguồn Chia / Gộp trên máy chủ trung tâm', () => {
 
   it('nạp: bảng đầu không dùng được thì thử bảng kế; bảng duy nhất hỏng / mất mạng giữa chừng thì trả lỗi kèm phần đã nạp', async () => {
     const hong = () => json({ ma: 'du_lieu_sai', loi: 'Không có bảng nào dùng được: rac.xlsx — không đọc được' }, 422)
-    let goi = datFetch((_g, lan) => (lan === 1 ? hong() : json(nap('tk2', ['tot.xlsx']))))
+    const goi = datFetch((_g, lan) => (lan === 1 ? hong() : json(nap('tk2', ['tot.xlsx']))))
     let kq = await taoNguonChiaGopTrungTam(() => 5).nap('ocr_a', '', [tep('rac.xlsx'), tep('tot.xlsx')])
     expect(goi[1]!.duong).toBe('/api/v1/phien-ocr/5/chia-gop/nap?ten=tot.xlsx')                 // lần nạp chưa mở: không kèm token
     expect([kq.loi, kq.ketQua[0]!.token, kq.ketQua[0]!.bo_qua.map(b => b.ten)]).toEqual([null, 'tk2', ['rac.xlsx']])
-    goi = datFetch(() => hong())
+    datFetch(() => hong())
     kq = await taoNguonChiaGopTrungTam(() => 5).nap('ocr_a', '', [tep('rac.xlsx')])
     expect([kq.ketQua, kq.loi instanceof LoiApi && kq.loi.status]).toEqual([[], 422])
-    goi = datFetch((_g, lan) => (lan === 1 ? json(nap('tk3', ['a.xlsx'])) : json({ ma: 'du_lieu_doi', loi: 'Lần nạp bảng này không còn' }, 409)))
+    datFetch((_g, lan) => (lan === 1 ? json(nap('tk3', ['a.xlsx'])) : json({ ma: 'du_lieu_doi', loi: 'Lần nạp bảng này không còn' }, 409)))
     kq = await taoNguonChiaGopTrungTam(() => 5).nap('ocr_a', '', [tep('a.xlsx'), tep('b.xlsx')])
     expect([kq.daGui, kq.ketQua[0]!.token, kq.loi?.status]).toEqual([1, 'tk3', 409])
   })

@@ -188,7 +188,8 @@ def test_dang_ky_go_lich_va_co_khong_di_chung(dia_ban_tam):
     assert D.main(['--go-lich'], chay_lenh=chay) == 0
     assert lenh[0][:10] == ['schtasks', '/Create', '/F', '/SC', 'MONTHLY', '/D', '1', '/ST', '02:00', '/TN']
     assert lenh[0][10] == D.TEN_LICH and lenh[0][-1].endswith('don_cu.py" --tu-dong')
-    assert lenh[1] == ['schtasks', '/Delete', '/F', '/TN', D.TEN_LICH]
+    assert lenh[1][0] == 'powershell' and 'StartWhenAvailable = $true' in lenh[1][-1] and D.TEN_LICH in lenh[1][-1]
+    assert lenh[2] == ['schtasks', '/Delete', '/F', '/TN', D.TEN_LICH]
     for sai in (['--tu-dong', '--xac-nhan'], ['--dang-ky-lich', '--dia-ban', 't/p'], ['--tu-dong', '--go-lich']):
         with pytest.raises(SystemExit):
             D.main(sai, chay_lenh=chay)

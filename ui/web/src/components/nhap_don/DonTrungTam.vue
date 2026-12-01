@@ -39,10 +39,11 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import type { DiaBanTtDung } from '../../api/dia-ban-tt'
 import { thongBao } from '../../api/thong-bao'
-import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
+import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
-import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
+import { nhanNgay } from '../tiep_nhan/trung-tam'
 import CotTheoNgay from '../chung/CotTheoNgay.vue'
+import HopGhepDienThoai from '../chung/HopGhepDienThoai.vue'
 import { idHang, KHONG_TYPEAHEAD, khoaDs, mucGiu, MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF, MUC_XUAT_WORD, tieuDeXem, UI_DS_COT, veHang,
   type XemPdf } from './da-luu'
 import LichSu from '../lich_su/LichSu.vue'
@@ -67,7 +68,7 @@ const ds = ref<DsDon | null>(null)
 const ngay = ref('')
 const dangGhi = ref(false)
 const hoi = ref<'' | 'chuyen' | number>('')               // số = id đơn đang hỏi Hủy
-const ghep = ref<MaGhep | null>(null)
+const hopGhep = ref<InstanceType<typeof HopGhepDienThoai> | null>(null)
 const moDoiChieu = ref(false)
 const diaBan = computed(() => props.db.tt.diaBanId)
 const donHuy = computed(() => (typeof hoi.value === 'number' ? ds.value?.ds.find(d => d.id === hoi.value) ?? null : null))
@@ -174,12 +175,8 @@ function bamDon(d: DonTt) {
   if (suaDuocDon(d, !!props.suaDuoc)) emit('mo', String(d.id))
   else if (d.tep.don) xemTep(tieuDeXem(d.ho_ten, d.ma, 'don'), duongPdf(d))
 }
-async function moGhep() {
-  try {
-    const p = await layPhien()
-    ghep.value = await trungTam.post<MaGhep>('/api/v1/ma-ghep', { dia_ban_id: diaBan.value, goc: p?.may_chu, trang: 'chup' })
-  } catch (e) { baoLoi(e) }
-}
+// Ghép điện thoại: mã QR một lần mở trang Điện thoại của bản web ở mục chụp CCCD + ký — chung/HopGhepDienThoai.vue
+const moGhep = () => hopGhep.value?.mo()
 defineExpose({ nap, moGhep })
 // Ghép chữ ký điện thoại gửi (ký bù) vào đơn đã lưu: dựng lại đơn trên máy bằng dữ liệu đã lưu (form.than) kèm chữ ký, giữ ngày lưu
 const dangGhep = ref<number | null>(null)
@@ -398,17 +395,8 @@ function chonDonMenu(e: MouseEvent) {
           </div>
         </template>
       </UModal>
-      <UModal :open="!!ghep" title="Ghép điện thoại với máy chủ trung tâm" :ui="{ content: 'max-w-sm' }" @update:open="(v: boolean) => { if (!v) ghep = null }">
-        <template #body>
-          <div v-if="ghep" class="flex flex-col items-center gap-3 text-sm">
-            <img v-if="ghep.qr" :src="ghep.qr" alt="Mã QR ghép nối" class="size-56">
-            <p>Quét mã bằng camera điện thoại để chụp CCCD và ký (mã dùng một lần, hạn 10 phút).</p>
-          </div>
-        </template>
-        <template #footer>
-          <div class="flex w-full justify-end"><UButton label="Xong" @click="ghep = null" /></div>
-        </template>
-      </UModal>
+      <HopGhepDienThoai ref="hopGhep" :dia-ban="diaBan" trang="chup" tieu-de="Ghép điện thoại với máy chủ trung tâm"
+                        cau="Quét mã bằng camera điện thoại để chụp CCCD và ký (mã dùng một lần, hạn 10 phút)." @loi="baoLoi" />
     </template>
   </CotTheoNgay>
 </template>

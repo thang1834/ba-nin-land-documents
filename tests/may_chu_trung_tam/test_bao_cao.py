@@ -81,7 +81,7 @@ def kho(goc_may_chu, app_thu):
     return k
 
 
-def _chay_gia(ma_thoat=0, log='BƯỚC 5 …\n📁 xong', ho_so=None):
+def _chay_gia(ma_thoat=0, log='BƯỚC 5 …\n📁 xong', ho_so=None, dat_kiem=True):
     """Bản giả của bo_chay.chay_buoc_5: ghi báo cáo + file kiểm vào đúng chỗ Bước 5 ghi trong vùng tạm. Nhiều phiên (ma_phien là danh
     sách — báo cáo gom): Bước 5 ghi vào bao_cao_ocr/ của địa bàn, file kiểm có "phien" và "ra_soat" từng phiên; `chay.dong` giữ số dòng
     bảng ra_soat của từng phiên đọc được trong vùng tạm."""
@@ -101,7 +101,7 @@ def _chay_gia(ma_thoat=0, log='BƯỚC 5 …\n📁 xong', ho_so=None):
             nk.mkdir(parents=True, exist_ok=True)
             (bc / TEN_BC).write_bytes(b'PK-bao-cao-gia')
             kiem = {'bao_cao': str(bc / TEN_BC), 'mau': 'C:/x/mau.xlsx', 'ra_soat': str(cac_td[0]['DOT'] / bang), 'dong': 3, 'chua_dat_chuan': 1,
-                    'kiem_cong_thuc': {'dat': True}, 'pham_vi': tham_so.get('pham_vi'),
+                    'kiem_cong_thuc': {'dat': dat_kiem}, 'pham_vi': tham_so.get('pham_vi'),
                     'ho_so': ho_so if ho_so is not None else {'HS1': {'phien': cac[0], 'thon': 'Thôn A', 'dong': 2, 'dau': 'bbbb'},
                                                               'HS2': {'phien': cac[-1], 'thon': 'Thôn A', 'dong': 1, 'dau': 'cccc'}}}
             if len(cac) > 1:
@@ -237,6 +237,82 @@ def test_xep_viec_lam_xong_tai_ve_danh_dau_ban_giao(phien, may_khach, app_thu, v
     assert ten == [TEN_BC[:-5] + ' (2).xlsx', TEN_BC]
     sk = [s for s in _su_kien(may_khach, xem) if s['doi_tuong'] == 'bao_cao']
     assert [s['du_lieu']['ten'] for s in sk] == [TEN_BC, TEN_BC[:-5] + ' (2).xlsx']
+
+
+def test_danh_dau_ban_giao_khi_xuat_xong(phien, may_khach, app_thu, vao, du_lieu, kho):
+    """CN-4: ô Đánh dấu đã bàn giao khi xuất xong → việc mang tham_so.ban_giao, lúc lưu báo cáo mọi hồ sơ BIEU 01 vào sổ bàn giao (người
+    xếp việc, ngày hôm nay giờ Việt Nam, ghi chú gửi kèm); chưa đạt kiểm công thức / không có hồ sơ → không đánh dấu, ket_qua nói lý do."""
+    from datetime import timedelta
+    db, po = du_lieu
+    sua, xem = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'})
+    duong = f'/api/v1/phien-ocr/{po.id}/bao-cao'
+    r = may_khach.post(duong, headers=sua, json={'ban_giao': {'ghi_chu': 'giao  VPĐK'}})
+    assert r.status_code == 201, r.text
+    assert r.json()['tham_so'] == {'bang': 'ra_soat.xlsx', 'tach_chua_dat': False, 'pham_vi': 'chua-ban-giao',
+                                   'ban_giao': {'ngay': None, 'ghi_chu': 'giao  VPĐK'}}
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, _chay_gia()) == 'xong'
+    hom_nay = datetime.now(timezone(timedelta(hours=7))).date().isoformat()
+    kq = may_khach.get(f'/api/v1/viec/{r.json()["id"]}', headers=xem).json()['ket_qua']
+    assert kq['ban_giao'] == {'so_ho_so': 2, 'ngay': hom_nay}
+    bc = may_khach.get(duong, headers=xem).json()[0]
+    assert (bc['ban_giao']['ngay'], bc['ban_giao']['ghi_chu'], bc['ban_giao']['so_ho_so']) == (hom_nay, 'giao VPĐK', 2)
+    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'a@gmail.com')).scalar_one()
+    dong = phien.execute(select(M.BanGiao).where(M.BanGiao.bao_cao == bc['duong_dan'])).scalars().all()
+    assert len(dong) == 2 and {(b.nguoi_dung_id, b.may) for b in dong} == {(nd.id, 'Máy chủ')}
+    dd = select(func.count()).select_from(M.NhatKy).where(M.NhatKy.hanh_dong == 'danh_dau')
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'danh_dau', M.NhatKy.sau['bao_cao'].astext == bc['duong_dan'])).scalar_one()
+    assert nk.nguoi_dung_id == nd.id and nk.sau['so_ho_so'] == 2
+    so_dd = phien.execute(dd).scalar()
+    # chưa đạt kiểm công thức / không có hồ sơ: không đánh dấu
+    for chay, cau in ((_chay_gia(dat_kiem=False), bo_chay.CAU_BO_BG_CHUA_DAT), (_chay_gia(ho_so={}), bo_chay.CAU_BO_BG_KHONG_HO_SO)):
+        r = may_khach.post(duong, headers=sua, json={'pham_vi': 'tat-ca', 'ban_giao': {'ngay': '2026-11-20'}})
+        assert r.status_code == 201, r.text
+        assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong'
+        assert may_khach.get(f'/api/v1/viec/{r.json()["id"]}', headers=xem).json()['ket_qua']['ban_giao'] == {'bo_qua': cau}
+        assert may_khach.get(duong, headers=xem).json()[0]['ban_giao'] is None
+    assert phien.execute(dd).scalar() == so_dd
+    # không tích ô: như cũ, ket_qua không có ban_giao
+    r = may_khach.post(duong, headers=sua, json={'pham_vi': 'tat-ca'})
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, _chay_gia()) == 'xong'
+    assert 'ban_giao' not in may_khach.get(f'/api/v1/viec/{r.json()["id"]}', headers=xem).json()['ket_qua']
+
+
+def test_danh_dau_khi_xuat_xong_het_quyen_loi_va_chay_lai(phien, may_khach, app_thu, vao, du_lieu, kho, monkeypatch):
+    """Kiểm chéo #920: người xếp việc bị thu quyền sửa trước khi việc chạy → không đánh dấu; danh_dau hỏng → báo cáo vẫn lưu (savepoint),
+    ket_qua nói lý do; đánh dấu lại cùng báo cáo (việc chạy lại) thay dấu cũ, không nhân đôi."""
+    db, po = du_lieu
+    sua, xem = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'})
+    duong = f'/api/v1/phien-ocr/{po.id}/bao-cao'
+    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'a@gmail.com')).scalar_one()
+    # thu quyền sửa giữa lúc xếp và lúc chạy
+    r = may_khach.post(duong, headers=sua, json={'ban_giao': {}})
+    q = phien.execute(select(M.QuyenDiaBan).where(M.QuyenDiaBan.nguoi_dung_id == nd.id)).scalar_one()
+    q.vai = 'xem'
+    phien.commit()
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, _chay_gia()) == 'xong'
+    kq = may_khach.get(f'/api/v1/viec/{r.json()["id"]}', headers=xem).json()['ket_qua']
+    assert kq['ban_giao'] == {'bo_qua': bo_chay.CAU_BO_BG_HET_QUYEN} and may_khach.get(duong, headers=xem).json()[0]['ban_giao'] is None
+    q.vai = 'sua'
+    phien.commit()
+    # danh_dau hỏng: báo cáo vẫn lưu, sổ không đổi
+    def hong(*a, **k):
+        raise RuntimeError('giả')
+    monkeypatch.setattr(SS, 'danh_dau', hong)
+    r = may_khach.post(duong, headers=sua, json={'pham_vi': 'tat-ca', 'ban_giao': {}})
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, _chay_gia()) == 'xong'
+    kq = may_khach.get(f'/api/v1/viec/{r.json()["id"]}', headers=xem).json()['ket_qua']
+    assert kq['ban_giao'] == {'bo_qua': bo_chay.CAU_BO_BG_LOI}
+    ds = may_khach.get(duong, headers=xem).json()
+    assert len(ds) == 2 and ds[0]['id'] == kq['bao_cao_id'] and ds[0]['ban_giao'] is None
+    monkeypatch.undo()
+    # đánh dấu lại cùng báo cáo hai lần: hai hồ sơ trong sổ, không bốn
+    bc = phien.get(M.BaoCao, kq['bao_cao_id'])
+    v = phien.get(M.Viec, r.json()['id'])
+    for _ in range(2):
+        assert bo_chay.tu_ban_giao(phien, bc, v, {})['so_ho_so'] == 2
+        phien.commit()
+    so = phien.execute(select(func.count()).select_from(M.BanGiao).where(M.BanGiao.bao_cao == bc.duong_dan)).scalar()
+    assert so == 2
 
 
 def _su_kien(kh, h):

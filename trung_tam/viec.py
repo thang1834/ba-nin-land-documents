@@ -23,6 +23,7 @@ Mọi chuyển trạng thái phát sự kiện `viec` (SSE) trong cùng giao d�
 Đây là bản chuẩn; bản Rust của quy tắc thuê (nhận / gia hạn / trả về hàng / quét) chỉ ở rust/crates/may_chu/src/viec_chung.rs (KT-3) — đổi
 quy tắc thì sửa cả hai."""
 
+import os
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -41,6 +42,16 @@ CHI_MAY_CHU = ('buoc_1',)                   # 18/11/2026: Bước 1 chạy trên
 TRA_SAU_GIAY = 1800                         # quét: quá hạn thuê chừng này giây mới trả về hàng (máy còn sống mà chậm báo vẫn giữ được việc)
 CAU_VE_HANG = 'Máy đang làm việc này mất liên lạc quá lâu — việc đã về hàng đợi, sẽ làm lại từ đầu.'
 CAU_DUNG = 'Máy làm việc dừng giữa chừng (khởi động lại dịch vụ) — việc đã về hàng đợi, sẽ làm lại từ đầu.'
+NEN_HANG_VIEC = 'TRUNG_TAM_NEN_HANG_VIEC'   # công tắc KT-5 phần 2 (nen_qua_hang)
+
+
+def nen_qua_hang():
+    """KT-5 phần 2 (29/11/2026): TRUNG_TAM_NEN_HANG_VIEC=1 → dò thẻ GT (tiep_nhan.LOAI_VIEC_GT), đồng bộ Google Sheet Báo cáo ngày
+    (tien_do_bao_cao_ngay.LOAI_VIEC_SHEET) và xóa khỏi đĩa ảnh Dọn ảnh cũ vừa bỏ (tiep_nhan.LOAI_VIEC_XOA_ANH) là việc trong hàng việc —
+    máy làm việc của máy chủ làm, tiến trình API chết giữa chừng không mất; báo máy tính tripod ghi ngay trong giao dịch của yêu cầu
+    nhận ảnh. Cửa Rust: tuyến Dọn ảnh cũ nhường Python khi cờ bật (tuyen_ghi/tiep_nhan_anh.rs). Không đặt (mặc định) = BackgroundTasks của tiến trình API
+    như trước. Đọc lúc gọi: đổi trong trung_tam.env thì khởi động lại banin-api."""
+    return os.environ.get(NEN_HANG_VIEC, '').strip() == '1'
 
 
 def _gio(t):

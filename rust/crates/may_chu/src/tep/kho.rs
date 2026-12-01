@@ -20,7 +20,7 @@ use super::{TraTep, YeuCau, file_response, gt, quote, response_tep, xong};
 use crate::bang_py::{CAU_XEM_GIAY_TO, KHOA_XEM_GIAY_TO};
 use crate::csdl::json;
 use crate::json_py::J;
-use crate::loi_api::{Kq, Loi, khong_co};
+use crate::loi_api::{Kq, Loi, cam, khong_co};
 use crate::tuyen::don::duoc_xem;
 use crate::tuyen::so_theo_doi as td;
 use crate::xac_thuc::{Ai, kiem_quyen};
@@ -42,7 +42,7 @@ fn sha_dung(sha: &str) -> bool {
 }
 
 /// KhoTep.mo: tệp trên đĩa, giờ sửa cũ quá một giờ thì đặt lại (os.utime — đặt cả giờ truy cập), rồi mở để đọc. Không có trên đĩa → nhường.
-pub(super) fn mo(goc: &std::path::Path, sha: &str) -> Kq<File> {
+pub(crate) fn mo(goc: &std::path::Path, sha: &str) -> Kq<File> {
     if !sha_dung(sha) {
         return Err(Loi::Nhuong("sha256 không hợp lệ"));
     }
@@ -260,16 +260,34 @@ pub async fn tep_ho_so(yc: &YeuCau<'_>) -> Kq<TraTep> {
     commit(gd, tl)
 }
 
-/// GET /api/v1/tho/tep/{sha256} — tho.tai_tep (quản trị viên / máy thợ)
+/// may_tho.CAU_TEP_KHONG_CUA_VIEC
+const CAU_TEP_KHONG_CUA_VIEC: &str = "Khóa máy thợ chỉ tải được tệp của việc máy này đang giữ.";
+
+/// Thiết bị là máy thợ mà tệp không nằm trong gói của việc nào nó đang giữ (đang làm, chưa hết hạn thuê) — may_tho.tep_cua_viec_dang_giu.
+const TEP_NGOAI_VIEC: &str = "SELECT t.loai = 'tho' AND NOT EXISTS (
+    SELECT 1 FROM viec_tep vt JOIN viec v ON v.id = vt.viec_id
+     WHERE vt.sha256 = $2 AND v.thiet_bi_nhan_id = t.id AND v.trang_thai = 'dang_lam' AND v.han_thue > now())
+  FROM thiet_bi t WHERE t.id = $1";
+
+/// GET /api/v1/tho/tep/{sha256} — tho.tai_tep (quản trị viên / máy thợ: chỉ tệp của việc đang giữ, BM-6)
 pub async fn tep_tho(yc: &YeuCau<'_>) -> Kq<TraTep> {
     yc.khong_range()?;
     let sha = yc.phan(0)?;
     if !sha_dung(sha) {
         return Err(Loi::Nhuong("sha256 sai dạng (Python trả 422)"));
     }
-    let (kn, ai) = yc.vao().await?;
+    let (mut kn, ai) = yc.vao().await?;
     ai.chi_admin()?;
-    let f = mo(&goc(yc)?, sha)?;
+    let goc = goc(yc)?;
+    let ngoai: bool = sqlx::query_scalar(TEP_NGOAI_VIEC)
+        .bind(ai.thiet_bi_id)
+        .bind(sha)
+        .fetch_one(&mut *kn)
+        .await?;
+    if ngoai {
+        return Err(cam(CAU_TEP_KHONG_CUA_VIEC));
+    }
+    let f = mo(&goc, sha)?;
     let tl = file_response(f, "application/octet-stream", None)?;
     xong(kn).await?;
     Ok(tl)

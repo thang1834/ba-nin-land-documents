@@ -3,8 +3,10 @@
   python -m trung_tam.han_luu [--thu]
 
 Một lượt rồi thoát (timer banin-han-luu, mỗi đêm 02:40 giờ Việt Nam — trung_tam/trien_khai/cai_van_hanh.sh). Ba luật, chỉ theo tuổi:
-  1. ảnh trang Tiếp nhận của hồ sơ đã chuyển / đã hủy nhận trước hôm nay NGAY_ANH ngày — như nút Dọn ảnh cũ (tiep_nhan.don_anh, không
-     xét người gửi): bỏ ảnh từng trang trên máy chủ, giữ hồ sơ (mã, thôn, ngày, lần chuyển), PDF đã ghép và kết quả OCR;
+  1. ảnh trang Tiếp nhận của hồ sơ đã chuyển / đã hủy quá NGAY_ANH ngày — tính cả từ ngày nhận lẫn từ lúc chuyển / hủy (chuyen.luc,
+     sua_luc) — như nút Dọn ảnh cũ (tiep_nhan.don_anh, không xét người gửi): bỏ ảnh từng trang trên máy chủ, giữ hồ sơ (mã, thôn, ngày,
+     lần chuyển), PDF đã ghép và kết quả OCR. CHỈ khi Drive giữ bản gốc kho tệp và mọi ảnh của hồ sơ đã có dấu lên Drive (kho.dau);
+     máy chủ không có Drive thì luật này không xóa gì (ghi lý do vào kết quả);
   2. dòng tn_lich_su (Lịch sử thao tác / Hoàn tác của trang Tiếp nhận) cũ hơn NGAY_TN_LICH_SU ngày — kể cả dòng mồ côi (hồ sơ không còn);
   3. dòng nhat_ky (kể cả lượt xem giấy tờ) cũ hơn THANG_NHAT_KY tháng — qua hàm CSDL nhat_ky_xoa_qua_han (migration 2c4f374671d6), đường
      xóa duy nhất mà trigger chỉ-thêm của bảng chấp nhận, và chỉ cho dòng quá hạn.
@@ -21,7 +23,7 @@ import logging
 import sys
 from datetime import timedelta
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import DateTime, delete, func, or_, select, text
 
 from trung_tam import lich_su, nhat_ky
 from trung_tam import mo_hinh as M
@@ -33,13 +35,30 @@ NGAY_TN_LICH_SU = 90
 THANG_NHAT_KY = 24                     # = hạn viết cứng trong trigger nhat_ky_chi_them (migration 2c4f374671d6)
 
 
-def anh_qua_han(phien, truoc):
-    """Hồ sơ Tiếp nhận đã chuyển / đã hủy nhận trước `truoc` còn ảnh trang → [(địa bàn id, mã địa bàn, mã hồ sơ, số trang)]."""
-    cau = (select(M.TnHoSo.dia_ban_id, M.DiaBan.ma, M.TnHoSo.ma, func.count(M.TnTrang.id))
-           .join(M.TnTrang, M.TnTrang.ho_so_id == M.TnHoSo.id).join(M.DiaBan, M.DiaBan.id == M.TnHoSo.dia_ban_id)
-           .where(M.TnHoSo.ngay < truoc, M.TnHoSo.trang_thai.in_(TN.XONG))
+def anh_qua_han(phien, truoc, kho=None):
+    """Hồ sơ Tiếp nhận đã chuyển / đã hủy quá hạn còn ảnh trang → [(địa bàn id, mã địa bàn, mã hồ sơ, số trang, id hồ sơ)]. Quá hạn = nhận
+    trước `truoc` VÀ lần chuyển / hủy (chuyen.luc nếu có, và lần sửa cuối sua_luc) cũng cũ hơn NGAY_ANH ngày — phía an toàn: hồ sơ nhận
+    lâu mà mới chuyển hôm qua chưa tới hạn. `kho` có Drive: chỉ hồ sơ mà MỌI ảnh trang đã có dấu đã lên Drive (kho.dau) — tệp chưa lên
+    Drive (token chết…) là bản duy nhất, không xóa."""
+    moc = func.now() - timedelta(days=NGAY_ANH)
+    luc_chuyen = M.TnHoSo.chuyen['luc'].astext.cast(DateTime(timezone=True))
+    cau = (select(M.TnHoSo.dia_ban_id, M.DiaBan.ma, M.TnHoSo.ma, func.count(M.TnTrang.id), M.TnHoSo.id, func.array_agg(M.Tep.sha256))
+           .join(M.TnTrang, M.TnTrang.ho_so_id == M.TnHoSo.id).join(M.Tep, M.Tep.id == M.TnTrang.tep_id)
+           .join(M.DiaBan, M.DiaBan.id == M.TnHoSo.dia_ban_id)
+           .where(M.TnHoSo.ngay < truoc, M.TnHoSo.trang_thai.in_(TN.XONG), M.TnHoSo.sua_luc < moc,
+                  or_(luc_chuyen.is_(None), luc_chuyen < moc))
            .group_by(M.TnHoSo.dia_ban_id, M.DiaBan.ma, M.TnHoSo.id, M.TnHoSo.ma).order_by(M.TnHoSo.dia_ban_id, M.TnHoSo.id))
-    return [tuple(d) for d in phien.execute(cau)]
+    out = []
+    for db_id, db_ma, ma, n, id_, shas in phien.execute(cau):
+        if kho is not None and not all(kho.dau(s).is_file() for s in shas):
+            continue
+        out.append((db_id, db_ma, ma, n, id_))
+    return out
+
+
+def co_drive(kho):
+    """Luật ảnh chỉ chạy khi Drive giữ bản gốc kho tệp (TRUNG_TAM_KHO_DRIVE_TOKEN): không có Drive thì ảnh trên đĩa là bản duy nhất."""
+    return kho is not None and kho.drive is not None
 
 
 def _tn_lich_su_cu():
@@ -60,27 +79,29 @@ def luot(app, thu=False):
     if cd == 'tat':
         return tom
     truoc = TN.hom_nay() - timedelta(days=NGAY_ANH)
+    kho = app.state.kho_tep
     with app.state.nha_may_phien() as phien:
-        anh = anh_qua_han(phien, truoc)
+        anh = anh_qua_han(phien, truoc, kho) if co_drive(kho) else []
         tom['anh_tiep_nhan'] = {'truoc_ngay': truoc.isoformat(), 'ho_so': len(anh), 'trang': sum(d[3] for d in anh),
                                 'ma': sorted({f'{d[1]}: {d[2] or "(chưa có mã)"}' for d in anh})}
+        if not co_drive(kho):
+            tom['anh_tiep_nhan']['bo_qua'] = 'máy chủ không có Drive giữ bản gốc kho tệp — ảnh trên đĩa là bản duy nhất, không xóa'
         tom['tn_lich_su'] = phien.execute(select(func.count()).select_from(M.TnLichSu).where(_tn_lich_su_cu())).scalar()
         tom['nhat_ky'] = phien.execute(text('SELECT nhat_ky_xoa_qua_han(true)')).scalar()
     if cd == 'thu':
         return tom
 
-    kho, xoa, so = app.state.kho_tep, [], {'ho_so': 0, 'trang': 0}
+    xoa, so = [], {'ho_so': 0, 'trang': 0}
     with app.state.nha_may_phien() as phien:
         lich_su.dat(phien, nguon='tu_dong')
         for db_id in sorted({d[0] for d in anh}):
-            t, x = TN.don_anh(phien, None, db_id, truoc)
+            t, x = TN.don_anh(phien, None, db_id, truoc, ids={d[4] for d in anh if d[0] == db_id})
             so, xoa = {k: so[k] + t[k] for k in so}, xoa + x
         phien.commit()
     tom['anh_tiep_nhan'].update(so)
-    for sha in xoa:
-        if kho is not None:
-            kho.duong(sha).unlink(missing_ok=True)
-            TN.xoa_lam_ro(kho, sha)
+    for sha in xoa:                                      # chỉ tệp đã có dấu lên Drive (anh_qua_han) — bản trên Drive còn nguyên
+        kho.duong(sha).unlink(missing_ok=True)
+        TN.xoa_lam_ro(kho, sha)
     tom['anh_tiep_nhan']['tep_xoa'] = len(xoa)
     with app.state.nha_may_phien() as phien:
         lich_su.dat(phien, nguon='tu_dong')
@@ -89,7 +110,7 @@ def luot(app, thu=False):
         if tom['anh_tiep_nhan']['ho_so'] or tom['tn_lich_su'] or tom['nhat_ky']:
             nhat_ky.ghi(phien, None, 'han_luu', 'csdl', sau={'anh_ho_so': tom['anh_tiep_nhan']['ho_so'],
                                                              'anh_trang': tom['anh_tiep_nhan']['trang'], 'tn_lich_su': tom['tn_lich_su'],
-                                                             'nhat_ky': tom['nhat_ky']})
+                                                             'nhat_ky': tom['nhat_ky'], 'ma': tom['anh_tiep_nhan']['ma']})
         phien.commit()
     return tom
 

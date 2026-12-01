@@ -38,6 +38,8 @@ DOI_TUONG = 'tn_ho_so'
 LOAI_VIEC_OCR = 'ocr'                            # việc OCR cho máy thợ (GĐ5) — tham_so: nguon, loai_ho_so, thon, ho_so [{id, ma, tep}];
                                                  # khoa_trung 'ocr:<mã phiên>' (khoa_ocr)
 LOAI_VIEC_BIA = 'doc_bia'                        # đọc mã từ bìa — máy làm việc của máy chủ (hen_doc_bia / lam_doc_bia); tham_so: ho_so_id
+LOAI_VIEC_GT = 'do_gt'                           # dò thẻ trang GT (viec.nen_qua_hang — hen_gt / lam_do_gt); tham_so: ho_so_id, trang_id
+LOAI_VIEC_XOA_ANH = 'xoa_anh'                    # xóa tệp ảnh đã dọn khỏi đĩa (viec.nen_qua_hang — hen_xoa_anh / lam_xoa_anh); tham_so: sha256
 TEN_TRANG_THAI = {'dang_chup': 'Đang chụp', 'cho_chuyen': 'Chờ chuyển', 'trung': 'Trùng mã', 'loi_chuyen': 'Lỗi chuyển',
                   'da_chuyen': 'Đã chuyển', 'huy': 'Đã hủy'}
 CHO = ('cho_chuyen', 'trung', 'loi_chuyen')      # đã Hoàn tất, chưa chuyển
@@ -246,10 +248,13 @@ def tep_id(phien, sha256, co):
 
 
 def _danh_so(phien, ho_so_id, loai):
-    """stt 1..n liên tục cho trang của một loại (sau xóa / thay)."""
+    """stt 1..n liên tục cho trang của một loại (sau xóa / thay) — chỉ ghi trang đổi số, lần lượt (như UPDATE … WHERE t.stt <> x.so
+    của cửa Rust)."""
     for i, t in enumerate(phien.execute(select(M.TnTrang).where(M.TnTrang.ho_so_id == ho_so_id, M.TnTrang.loai == loai)
-                                        .order_by(M.TnTrang.stt, M.TnTrang.id)).scalars(), 1):
-        t.stt = i
+                                        .order_by(M.TnTrang.stt, M.TnTrang.id)).scalars().all(), 1):
+        if t.stt != i:
+            t.stt = i
+            phien.flush()
     phien.flush()
 
 
@@ -418,13 +423,14 @@ def _xep_lai(phien, h, moi):
     """moi: {id trang: (loại, stt)} cho MỌI trang → ghi, giữ stt liên tục; hồ sơ đã Hoàn tất phải còn trang GCN (như KhoTam._con_gcn)."""
     if h.trang_thai in CHO and not any(l == 'GCN' for l, _ in moi.values()):
         raise LoiApi(422, 'can_gcn', 'Hồ sơ đã Hoàn tất phải còn ít nhất một trang GCN.')
-    cac = {t.id: t for t in cac_trang(phien, [h.id])[h.id]}
-    for i, t in enumerate(cac.values()):             # hai bước: tránh trùng (loại, stt) tạm thời — không có ràng buộc duy nhất nhưng
-        t.stt = -(i + 1)                              # giữ thứ tự xác định
-    phien.flush()
-    for tid, (loai, stt) in moi.items():
-        cac[tid].loai, cac[tid].stt = loai, stt
-    phien.flush()
+    # một bước, chỉ trang đổi, lần lượt theo thứ tự cac_trang — như xep_lai của cửa Rust (UPDATE … WHERE loai <> $2 OR stt <> $3): không
+    # có ràng buộc duy nhất trên (loại, stt) nên không cần bước stt âm tạm; trigger tn_lich_su_ghi (Hoàn tác, 29/11/2026) ghi đúng một
+    # dòng cho mỗi trang đổi, cùng thứ tự với bản Rust (test_cua_rust_tiep_nhan so từng dòng)
+    for t in cac_trang(phien, [h.id])[h.id]:
+        loai, stt = moi[t.id]
+        if (t.loai, t.stt) != (loai, stt):
+            t.loai, t.stt = loai, stt
+            phien.flush()
 
 
 def sua_trang(phien, ai, h, trang_id, viec):
@@ -609,6 +615,7 @@ def chep_gt(phien, ai, h, nguon_id):
     for i, t in enumerate(cac, 1):
         phien.add(M.TnTrang(ho_so_id=h.id, loai='GT', stt=i, tep_id=t.tep_id, rong=t.rong, cao=t.cao, xoay=t.xoay,
                             canh_bao=list(t.canh_bao or [])))
+    phien.flush()                                     # trang trước, gt_chep_tu sau — cùng thứ tự với cửa Rust (dòng tn_lich_su)
     h.gt_chep_tu = nguon_id
     phien.flush()
     _sua(h)
@@ -713,6 +720,83 @@ def xu_ly_gt_nen(nha_may, kho, ho_so_id, trang_id):
         nhat_ky.ghi(phien, None, 'tu_do_gt', DOI_TUONG, h.id, sau={'trang': t.id, **({'goc_tu_do': goc} if goc else {}),
                                                                   **({'xoay_tu_do': xoay} if xoay else {})}, dia_ban_id=h.dia_ban_id)
         phat(phien, 'sua', h)
+
+
+def hen_gt(phien, h, t):
+    """Xếp việc LOAI_VIEC_GT cho trang GT `t` vừa nhận, trong giao dịch của yêu cầu (viec.nen_qua_hang bật — KT-5 phần 2): máy làm việc
+    của máy chủ dò ở làn ngắn (lam_do_gt) thay BackgroundTasks của tiến trình API. Mỗi trang một việc (khoa_trung do_gt:<id trang>)."""
+    try:
+        viec.tao(phien, None, h.dia_ban_id, LOAI_VIEC_GT, {'ho_so_id': h.id, 'trang_id': t.id}, khoa_trung=f'do_gt:{t.id}')
+    except LoiApi as e:
+        if e.ma != DA_CO:
+            raise
+
+
+def xoa_tep_anh(kho, sha):
+    """Xóa ảnh `sha` khỏi đĩa kho tệp cùng các bản làm rõ của nó (bản trên Drive — nếu có — giữ, như trước)."""
+    kho.duong(sha).unlink(missing_ok=True)
+    xoa_lam_ro(kho, sha)
+
+
+def hen_xoa_anh(phien, dia_ban_id, cac_sha):
+    """Dọn ảnh cũ vừa xóa dòng `tep` của `cac_sha` (viec.nen_qua_hang bật): xếp việc LOAI_VIEC_XOA_ANH trong giao dịch của yêu cầu — máy
+    làm việc xóa tệp khỏi đĩa (lam_xoa_anh) thay BackgroundTasks của tiến trình API (chết giữa chừng là còn tệp thừa)."""
+    if cac_sha:
+        viec.tao(phien, None, dia_ban_id, LOAI_VIEC_XOA_ANH, {'sha256': list(cac_sha)})
+
+
+def lam_xoa_anh(nha_may, kho, viec_id, lan_nhan):
+    """Làm việc LOAI_VIEC_XOA_ANH: xóa từng tệp khỏi đĩa, TRỪ tệp đã có lại dòng `tep` (ảnh cùng nội dung được gửi lại sau lúc dọn — việc
+    chạy chậm hơn BackgroundTasks cũ nên phải xét; xét lại NGAY trước khi xóa từng tệp, không một lần cho cả việc), rồi XÓA việc khỏi
+    bảng. Một tệp xóa hỏng (PermissionError…) không chặn tệp sau; còn tệp hỏng thì báo lỗi, còn lượt thì về hàng (tệp đã xóa thì lần sau
+    bỏ qua), hết lượt thì `loi` (docs/loi-thuong-gap.md: tệp mồ côi). Còn một khe nhỏ giữa lần xét và lần xóa — khóa theo sha256 ở cả hai
+    phía để làm sau. → 'xong' | 'loi'."""
+    log = logging.getLogger(__name__)
+    hong = 0
+    try:
+        with nha_may() as p:
+            v = p.get(M.Viec, viec_id)
+            cac = [s for s in ((v.tham_so or {}).get('sha256') or []) if isinstance(s, str)] if v is not None else []
+            for sha in cac:
+                if p.execute(select(M.Tep.id).where(M.Tep.sha256 == sha)).first() is not None:
+                    continue
+                try:
+                    xoa_tep_anh(kho, sha)
+                except (OSError, ValueError):
+                    log.warning('không xóa được ảnh đã dọn %s…, việc %s', sha[:12], viec_id, exc_info=True)
+                    hong += 1
+    except Exception:                                  # noqa: BLE001 — lỗi không lường (CSDL…): việc không được treo ở "đang làm"
+        log.exception('lỗi khi xóa ảnh đã dọn, việc %s', viec_id)
+        hong = -1
+    if hong:
+        cau = ('Máy chủ gặp lỗi khi xóa ảnh đã dọn khỏi đĩa — báo quản trị viên.' if hong < 0 else
+               f'Máy chủ không xóa được {hong} tệp ảnh đã dọn khỏi đĩa — báo quản trị viên (docs/loi-thuong-gap.md).')
+        with nha_may.begin() as p:
+            viec.bao_loi(p, None, viec_id, lan_nhan, cau, thu_lai=True)
+        return 'loi'
+    with nha_may.begin() as p:
+        p.delete(viec.xong(p, None, viec_id, lan_nhan))
+    return 'xong'
+
+
+def lam_do_gt(nha_may, kho, viec_id, lan_nhan):
+    """Làm việc LOAI_VIEC_GT đã nhận: xu_ly_gt_nen (trang đã bị xóa / thay / chỉnh tay thì nó tự bỏ), rồi XÓA việc khỏi bảng như
+    lam_doc_bia. Hỏng bất ngờ → báo lỗi, còn lượt thì về hàng. → 'xong' | 'loi'; LoiApi mat_viec khi máy không còn giữ việc."""
+    with nha_may() as p:
+        v = p.get(M.Viec, viec_id)
+        ts = (v.tham_so or {}) if v is not None else {}
+    ho_so_id, trang_id = ts.get('ho_so_id'), ts.get('trang_id')
+    try:
+        if isinstance(ho_so_id, int) and isinstance(trang_id, int):
+            xu_ly_gt_nen(nha_may, kho, ho_so_id, trang_id)
+    except Exception:                                  # noqa: BLE001 — lỗi không lường (CSDL…): việc không được treo ở "đang làm"
+        logging.getLogger(__name__).exception('lỗi khi dò thẻ trang GT, việc %s', viec_id)
+        with nha_may.begin() as p:
+            viec.bao_loi(p, None, viec_id, lan_nhan, 'Máy chủ gặp lỗi khi dò thẻ trên trang GT — báo quản trị viên.', thu_lai=True)
+        return 'loi'
+    with nha_may.begin() as p:
+        p.delete(viec.xong(p, None, viec_id, lan_nhan))
+    return 'xong'
 
 
 def _the_lam_ro(kho, sha, du_lieu, goc):
@@ -1159,14 +1243,15 @@ def thu_hoi(phien, ai, h, tu_dong=False):
 NGAY_GIU_ANH = 30
 
 
-def don_anh(phien, ai, dia_ban_id, truoc_ngay):
+def don_anh(phien, ai, dia_ban_id, truoc_ngay, ids=None):
     """Dọn ảnh trang của hồ sơ đã chuyển / đã hủy nhận TRƯỚC truoc_ngay (như "Dọn ảnh cũ" của trang Tiếp nhận trên máy — may_chu/
     don_vung_cho): PDF đã ghép lúc chuyển + kết quả OCR giữ nguyên, chỉ bỏ ảnh từng trang. Hồ sơ giữ lại (mã, thôn, ngày, lần chuyển)
     với chuyen.don_anh; không thu hồi được nữa. → (tóm tắt, [sha256 có thể xóa khỏi kho]) — bên gọi xóa tệp SAU khi ghi xong. ai=None:
-    tự dọn theo hạn lưu (trung_tam/han_luu.py) — mọi hồ sơ, nhật ký không người."""
+    tự dọn theo hạn lưu (trung_tam/han_luu.py) — mọi hồ sơ, nhật ký không người; ids: chỉ các hồ sơ này (han_luu đã lọc tệp đã lên
+    Drive, lúc chuyển / hủy)."""
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.ngay < truoc_ngay,
                                                M.TnHoSo.trang_thai.in_(XONG)).with_for_update()).scalars().all()
-    cac = [h for h in cac if ai is None or xoa_duoc(ai, h)]          # nhân viên dọn ảnh hồ sơ của chính mình (xóa ảnh = như xóa)
+    cac = [h for h in cac if (ai is None or xoa_duoc(ai, h)) and (ids is None or h.id in ids)]          # nhân viên dọn ảnh hồ sơ của chính mình (xóa ảnh = như xóa)
     trang_cua = cac_trang(phien, [h.id for h in cac])
     luc = datetime.now(GIO_VN).isoformat(timespec='seconds')
     tep, so_ho_so, so_trang = set(), 0, 0

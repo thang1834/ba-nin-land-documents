@@ -1,5 +1,7 @@
 """Dựng app FastAPI của máy chủ trung tâm. Danh sách tuyến ghi tường minh (không quét thư mục) để biết chắc thứ gì đang mở ra mạng."""
 
+import os
+
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
@@ -42,7 +44,8 @@ def tao_ung_dung(cau_hinh=None, engine=None):
                        allow_headers=['Authorization', 'Content-Type', dong_bo.HEADER_KHOA_LAP, xac_thuc.HEADER_BAN, 'Last-Event-ID'],
                        max_age=600)
     # Ngoài cùng: mã yêu cầu (header X-Request-Id) trên mọi trả lời, kể cả 429 / 413 / CORS; ghi yêu cầu + truy vấn chậm (trung_tam/quan_sat.py)
-    app.state.so_do = quan_sat.SoDo()          # số đo của tiến trình — GET /api/v1/quan-tri/so-do (routers/so_do.py)
+    # số đo của tiến trình — GET /api/v1/quan-tri/so-do (routers/so_do.py); TRUNG_TAM_SO_DO_TEP đặt thì còn ghi ra tệp cho kiem-tra
+    app.state.so_do = quan_sat.SoDo(os.environ.get(quan_sat.BIEN_TEP) or None, lambda: app.state.cong.tong_tu_choi)
     app.add_middleware(quan_sat.GanMaYeuCau, cham_ms=cau_hinh.cham_ms, so_do=app.state.so_do)
     quan_sat.gan_truy_van_cham(engine, cau_hinh.cham_ms)
     for mod in CAC_ROUTER:

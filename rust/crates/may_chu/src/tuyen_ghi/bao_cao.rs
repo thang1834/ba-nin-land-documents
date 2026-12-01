@@ -3,7 +3,7 @@
 //! sự kiện `viec` rồi một dòng nhật ký `them viec` (sau: loai, phien, tham_so) — máy làm việc `lam_viec` (Python) vẫn chạy Bước 5.
 //!
 //! Chưa đặt kho tệp (bản Python 503) → nhường. Nhường thêm: ngày `tb_ngay` khác `yyyy-mm-dd`, số / có-không pydantic tự đổi kiểu, phần
-//! tử của `thon` không phải chữ.
+//! tử của `thon` không phải chữ, có trường `ban_giao` (Đánh dấu đã bàn giao khi xuất xong — CN-4, 29/11/2026, chưa có bản Rust).
 
 use hyper::StatusCode;
 use serde::Serialize;
@@ -55,6 +55,9 @@ impl CheDo {
         let tb_so_dau = so_khoang(t, "tb_so_dau", 1, 999_999);
         let tb_so_dau = Than::hay_rong(tb_so_dau).flatten();
         let tb_ngay = ngay_than(t, "tb_ngay")?;
+        if t.tho_gt("ban_giao").is_some() {
+            t.nhuong_vi("ban_giao (đánh dấu bàn giao khi xuất xong) chưa có bản Rust");
+        }
         Ok(Self {
             tach_chua_dat,
             pham_vi,
