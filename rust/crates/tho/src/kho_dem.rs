@@ -65,14 +65,20 @@ impl KhoDem {
     }
 }
 
-/// Thư mục tạm `<gốc>/banin_tho_<ngẫu nhiên>`, xóa khi drop (lỗi xóa thì bỏ qua).
+/// Thư mục tạm `<gốc>/banin_tho_<ngẫu nhiên>` (việc ảnh: `gtdd_anh_tho_<ngẫu nhiên>` — [`TamThoi::moi_tien_to`]), xóa khi drop (lỗi xóa thì
+/// bỏ qua).
 pub struct TamThoi(PathBuf);
 
 impl TamThoi {
     pub fn moi(goc: Option<&Path>) -> Kq<TamThoi> {
+        TamThoi::moi_tien_to(goc, "banin_tho_")
+    }
+
+    /// Như [`TamThoi::moi`] với tiền tố tên riêng.
+    pub fn moi_tien_to(goc: Option<&Path>, tien_to: &str) -> Kq<TamThoi> {
         let goc = goc.map_or_else(std::env::temp_dir, Path::to_path_buf);
         for _ in 0..100 {
-            let p = goc.join(format!("banin_tho_{}", py::ngau_nhien(4)?));
+            let p = goc.join(format!("{tien_to}{}", py::ngau_nhien(4)?));
             match fs::create_dir(&p) {
                 Ok(()) => return Ok(TamThoi(p)),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,

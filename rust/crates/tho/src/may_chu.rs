@@ -177,7 +177,27 @@ impl MayChu {
 
     /// Một lời gọi → thân JSON. `json` / `content`: thân gửi; `khoa_lap`: gửi Idempotency-Key (một khóa cho cả các lần thử lại).
     pub fn goi(&self, pt: Method, duong: &str, json: Option<&J>, content: Option<Vec<u8>>, khoa_lap: bool) -> Kq<J> {
-        let khoa = if khoa_lap { Some(py::uuid4()?) } else { None };
+        self.goi_dau(pt, duong, json, content, khoa_lap).map_err(|(e, _)| e)
+    }
+
+    /// Gọi tuyến CHỈ có ở cửa Rust (vd `POST /tho/viec/{id}/anh-xong`, Idempotency-Key): 404 mà trả lời có header `x-banin-cua` (cửa
+    /// Rust trả lời — việc / trang không còn) → [`Loi::Mat`] (thôi làm, không thử lại); 404 không có header (cửa chết hay chưa bật, Python
+    /// không có tuyến) → lỗi máy chủ như thường (việc báo lỗi kèm thử lại — số lần làm lại có trần `viec.SO_LAN_TOI_DA` của máy chủ).
+    pub fn goi_chi_rust(&self, pt: Method, duong: &str, json: &J) -> Kq<J> {
+        match self.goi_dau(pt, duong, Some(json), None, true) {
+            Ok(j) => Ok(j),
+            Err((Loi::MayChu { cau, ma: Some(404) }, true)) => Err(Loi::Mat(cau)),
+            Err((e, _)) => Err(e),
+        }
+    }
+
+    /// [`MayChu::goi`] kèm cờ: trả lời lỗi có header `x-banin-cua` (cửa Rust trả lời) không.
+    fn goi_dau(&self, pt: Method, duong: &str, json: Option<&J>, content: Option<Vec<u8>>, khoa_lap: bool) -> Result<J, (Loi, bool)> {
+        let khoa = if khoa_lap {
+            Some(py::uuid4().map_err(|e| (Loi::from(e), false))?)
+        } else {
+            None
+        };
         let than_gui = json.map(|j| json::ghi(j, None, false).into_bytes());
         let thu = 3;
         let mut kq = None;
@@ -194,29 +214,30 @@ impl MayChu {
             let r = self.rt.block_on(async {
                 let r = rb.send().await?;
                 let ma = r.status().as_u16();
+                let cua = r.headers().contains_key("x-banin-cua");
                 let b = r.bytes().await?;
-                Ok::<_, reqwest::Error>((ma, b))
+                Ok::<_, reqwest::Error>((ma, b, cua))
             });
             match r {
                 Err(e) => {
                     if lan == thu - 1 {
-                        return Err(Loi::may_chu(format!("không tới được máy chủ ({})", ten_loi_mang(&e))));
+                        return Err((Loi::may_chu(format!("không tới được máy chủ ({})", ten_loi_mang(&e))), false));
                     }
                     self.ngu(lan);
                 }
-                Ok((ma, _)) if (502..=504).contains(&ma) && lan < thu - 1 => self.ngu(lan),
+                Ok((ma, _, _)) if (502..=504).contains(&ma) && lan < thu - 1 => self.ngu(lan),
                 Ok(x) => {
                     kq = Some(x);
                     break;
                 }
             }
         }
-        let Some((ma, b)) = kq else {
-            return Err(Loi::may_chu("không tới được máy chủ (ConnectError)"));
+        let Some((ma, b, cua)) = kq else {
+            return Err((Loi::may_chu("không tới được máy chủ (ConnectError)"), false));
         };
         let than = doc_than(&b);
         if ma >= 400 {
-            return Err(loi_tu_than(ma, &than, true));
+            return Err((loi_tu_than(ma, &than, true), cua));
         }
         Ok(than)
     }

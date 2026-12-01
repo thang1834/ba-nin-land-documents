@@ -143,7 +143,7 @@ CA_D = [
     ('d_chi_kiem_chu', 'nv', D, {**DAT_O, 'chi_kiem': 'yes'}, None, 'python'),
     ('d_chi_kiem_1', 'nv', D, {**DAT_O, 'chi_kiem': 1}, None, 'python'),
     ('d_chi_kiem_true_chu', 'nv', D, {**DAT_O, 'chi_kiem': 'true'}, None, 'python'),
-    ('d_dung_pdf', 'nv', D, {**DAT_O, 'thon': 'Alpha'}, None, 'python'),
+    ('d_dung_pdf', 'nv', D, {**DAT_O, 'thon': 'Alpha'}, 200, 'rust'),
 ]
 
 
@@ -166,7 +166,7 @@ def test_nhu_python(may_nd, ten, ai, duong, than, ma, ben):  # noqa: F811
         ra.append((r, _anh(may_nd), _thu_muc_phien(may_nd)))
     (a, anh_a, tm_a), (b, anh_b, tm_b) = ra
     assert b.headers.get('x-banin-cua', 'python') == ben and (ma is None or b.status_code == ma), (a.status_code, b.status_code, b.text[:300])
-    bo = ('tep',) if ten == 'd_dung_pdf' else ()        # PDF Chromium in: mỗi lần một khác (giờ tạo, mã tài liệu) — cả hai lượt đều Python
+    bo = ('tep',) if ten == 'd_dung_pdf' else ()        # PDF Chromium in: mỗi lần một khác (so cấu trúc ở test_cua_rust_nhap_don_pdf)
     assert not (kq := _so_tra_loi(a, b, bo)), (kq, a.text[:300], b.text[:300])
     assert bo or a.content == b.content, (a.text[:300], b.text[:300])
     assert not (kq := _so_anh(anh_a, anh_b)), kq[:20]
