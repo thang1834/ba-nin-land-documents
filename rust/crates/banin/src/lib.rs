@@ -15,6 +15,7 @@ pub mod doi_ten_gcn;
 pub mod don_anh_trang;
 pub mod don_cu;
 pub mod ghi_xlsx;
+pub mod kho_dang_nhap;
 pub mod nhuong;
 pub mod phat_hanh_goi;
 pub mod so_theo_doi;

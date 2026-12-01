@@ -20,7 +20,7 @@ Máy chủ trung tâm ghi lên Drive của tài khoản kho (bản gốc kho t�
 | `to_ban_do.py` | luật trạng thái file .dgn: `ui/core/ban_do.py`, `trung_tam/quan_tri_ban_do.py` |
 | `__init__.py` | `ten_may()` — `scripts/bao_cao_ngay.py` |
 
-- Đăng nhập tài khoản kho trên máy quản trị: `python -X utf8 scripts/kho_dang_nhap.py --kho` (thêm `--trang-thai`, `--dang-xuat`, `--thu-hoi`). Token mã hóa DPAPI ở `.secrets/google_token_kho.dpapi`, chỉ dùng được trên đúng máy và tài khoản Windows đó.
+- Đăng nhập tài khoản kho trên máy quản trị: `python -X utf8 scripts/kho_dang_nhap.py --kho` (thêm `--trang-thai`, `--dang-xuat`, `--thu-hoi`; bản Rust `banin kho-dang-nhap`, bật bằng `BANIN_LENH_RUST=kho-dang-nhap` — [rust/README.md](../rust/README.md) mục *Công cụ một lần*). Token mã hóa DPAPI ở `.secrets/google_token_kho.dpapi`, chỉ dùng được trên đúng máy và tài khoản Windows đó.
 - Google Cloud project của tài khoản kho: bật Google Drive API và Google Sheets API; màn hình đồng ý *External*, *In production* (để *Testing* thì đăng nhập hết hạn sau 7 ngày); OAuth client loại *Desktop app*, JSON đặt ở `.secrets/google_client.json` (không kèm gói cài).
 
 ## 3. Máy còn đặt chế độ kho
