@@ -140,6 +140,11 @@ pub fn lam(mc: &MayChu, v: &Viec, thu_muc_tam: Option<&Path>, goc_du_an: &Path) 
         Some(J::Chu(s)) if s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) => s.clone(),
         _ => return Err(Loi::GoiLa("việc ảnh thiếu tệp ảnh gốc".into())),
     };
+    let so = ts.lay("so") == Some(&J::Dung(true));
+    if so && ts.lay("muc").and_then(J::chu) == Some("bia") {
+        // thiếu rapidocr / onnxruntime: từ chối trước khi tải ảnh — báo lỗi một lần, không thử lại tới trần
+        kiem_doc_bia(goc_du_an).map_err(|c| Loi::GoiLa(format!("không đọc được mã bìa: {c}")))?;
+    }
     let anh = {
         let tam = TamThoi::moi_tien_to(thu_muc_tam, TIEN_TO_TAM)?;
         let f = tam.duong().join("goc");
@@ -156,7 +161,7 @@ pub fn lam(mc: &MayChu, v: &Viec, thu_muc_tam: Option<&Path>, goc_du_an: &Path) 
     let Some((rong, cao)) = co_anh(&anh) else {
         return Err(Loi::GoiLa("không đọc được cỡ ảnh (không phải JPEG / PNG, hay cạnh quá lớn)".into()));
     };
-    if ts.lay("so") == Some(&J::Dung(true)) {
+    if so {
         return lam_so(mc, v, &ts, &anh, goc_du_an);
     }
     let kq = xu_ly(&anh);
@@ -220,7 +225,7 @@ const THE_DAI: f64 = 1012.0;
 
 /// `cccd.xoay_the` trên máy thợ: `anh::xoay_the`; nó không chắc (không có ba dòng MRZ rõ một phía, mã QR không giải được — bản máy chủ
 /// khi đó dùng `_vi_tri_qr` của Python: zxing-cpp thấy cả mã hỏng) thì xét lộn ngược theo vị trí mã QR dò được mà không cần giải
-/// (`anh::qr::vi_tri`); vẫn không thấy mã → None (không chắc — máy chủ giữ phần việc đó).
+/// (`anh::qr::vi_tri`); vẫn không thấy mã, hay mã ở vùng giữa thẻ ([`lon_nguoc_theo_qr`]) → None (không chắc — máy chủ giữ phần việc đó).
 pub fn xoay_the(the: &::anh::M8) -> Option<u32> {
     if let Some(x) = ::anh::xoay_the(the) {
         return Some(x);
@@ -241,14 +246,26 @@ pub fn xoay_the(the: &::anh::M8) -> Option<u32> {
     } else {
         the
     };
-    let q = ::anh::qr::vi_tri(&::anh::anh::xam(the))?;
-    let nguoc = q[0] < 0.45 && q[1] > 0.55;
+    let nguoc = lon_nguoc_theo_qr(::anh::qr::vi_tri(&::anh::anh::xam(the))?)?;
     Some(match (doc, nguoc) {
         (true, true) => 90,
         (true, false) => 270,
         (false, true) => 180,
         (false, false) => 0,
     })
+}
+
+/// Thẻ nằm ngang lộn ngược theo tâm mã QR (0–1): góc dưới trái → lộn ngược, góc trên phải → đúng chiều; mã ở vùng giữa (x hay y trong
+/// 0,45–0,55, hay hai góc còn lại) → None (không chắc). KHÁC bản Python có chủ ý (`cccd.py` coi mọi chỗ ngoài góc dưới trái là đúng
+/// chiều): chế độ so đếm nhóm này vào 'khong_chac' thay vì đoán.
+fn lon_nguoc_theo_qr(q: [f64; 2]) -> Option<bool> {
+    if q[0] < 0.45 && q[1] > 0.55 {
+        Some(true)
+    } else if q[0] > 0.55 && q[1] < 0.45 {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 /// Dò thẻ trang GT như máy chủ (`_goc_tu_do(jpeg, 'GT')` + `_nhan_gt`): góc 0–1 (None khi không chắc), số độ xoay đúng chiều (0 khi không
@@ -264,30 +281,52 @@ pub fn do_the_gt(anh: &[u8]) -> Kq<(Option<::anh::Tu>, Option<u32>)> {
     Ok((goc, xoay))
 }
 
-/// Máy đọc RapidOCR của máy thợ (một cho cả tiến trình — onnxruntime chỉ nạp một lần): onnxruntime + ba mô hình rapidocr của gói Python
-/// đang cài (`cau_hinh::python::site_packages`, như `banin` Bước 4), CPU 2 luồng. Không có rapidocr / onnxruntime → Err.
-fn may_doc(goc_du_an: &Path) -> Result<&'static std::sync::Mutex<ocr::MayDoc>, String> {
-    static MAY: std::sync::OnceLock<std::sync::Mutex<ocr::MayDoc>> = std::sync::OnceLock::new();
-    if let Some(m) = MAY.get() {
-        return Ok(m);
-    }
-    let sp = cau_hinh::python::site_packages(goc_du_an)
-        .into_iter()
+/// Cấu hình RapidOCR từ các thư mục site-packages: thư mục đầu có cả `rapidocr` lẫn `onnxruntime`, kèm thư viện onnxruntime và ba mô hình
+/// mặc định (`ocr::ocr::MO_HINH`), CPU 2 luồng. Thiếu thứ nào → Err nói thiếu gì (máy thợ không cài Python dự án / gói rapidocr).
+fn cau_hinh_doc(cac_sp: &[std::path::PathBuf]) -> Result<ocr::CauHinh, String> {
+    let sp = cac_sp
+        .iter()
         .find(|d| d.join("rapidocr").is_dir() && d.join("onnxruntime").is_dir())
         .ok_or("máy thợ không có rapidocr + onnxruntime")?;
     let ort = sp
         .join("onnxruntime")
         .join("capi")
         .join(if cfg!(windows) { "onnxruntime.dll" } else { "libonnxruntime.so" });
-    let ch = ocr::CauHinh {
+    if !ort.is_file() {
+        return Err("máy thợ thiếu thư viện onnxruntime".into());
+    }
+    let mo_hinh = sp.join("rapidocr").join("models");
+    if let Some(t) = ocr::ocr::MO_HINH.iter().find(|t| !mo_hinh.join(t).is_file()) {
+        return Err(format!("máy thợ thiếu mô hình rapidocr {t}"));
+    }
+    Ok(ocr::CauHinh {
         ort,
-        mo_hinh: sp.join("rapidocr").join("models"),
+        mo_hinh,
         may: ocr::May::Cpu,
         luong: 2,
         cuda: None,
         cudnn: None,
-    };
-    let may = ocr::MayDoc::nap(&ch).map_err(|e| format!("không nạp được RapidOCR bản Rust ({})", e.0))?;
+    })
+}
+
+/// Máy thợ có đọc được mã bìa không (kiểm một lần cho cả tiến trình, chỉ xem tệp — chưa nạp onnxruntime): Err = lý do. Gọi lúc khởi
+/// động (ghi cảnh báo) và trước khi tải ảnh của việc so bìa (từ chối ngay, không thử lại — `Loi::GoiLa`).
+pub fn kiem_doc_bia(goc_du_an: &Path) -> Result<&'static ocr::CauHinh, &'static str> {
+    static KQ: std::sync::OnceLock<Result<ocr::CauHinh, String>> = std::sync::OnceLock::new();
+    KQ.get_or_init(|| cau_hinh_doc(&cau_hinh::python::site_packages(goc_du_an)))
+        .as_ref()
+        .map_err(String::as_str)
+}
+
+/// Máy đọc RapidOCR của máy thợ (một cho cả tiến trình — onnxruntime chỉ nạp một lần): onnxruntime + ba mô hình rapidocr của gói Python
+/// đang cài (`cau_hinh::python::site_packages`, như `banin` Bước 4). Không có rapidocr / onnxruntime → Err.
+fn may_doc(goc_du_an: &Path) -> Result<&'static std::sync::Mutex<ocr::MayDoc>, String> {
+    static MAY: std::sync::OnceLock<std::sync::Mutex<ocr::MayDoc>> = std::sync::OnceLock::new();
+    if let Some(m) = MAY.get() {
+        return Ok(m);
+    }
+    let ch = kiem_doc_bia(goc_du_an)?;
+    let may = ocr::MayDoc::nap(ch).map_err(|e| format!("không nạp được RapidOCR bản Rust ({})", e.0))?;
     Ok(MAY.get_or_init(|| std::sync::Mutex::new(may)))
 }
 
@@ -304,7 +343,8 @@ pub fn doc_bia(goc_du_an: &Path, anh: &[u8], goc: Option<&::anh::Tu>, xoay: i64)
     }
     let a = ocr::Anh::moi(rgb.w, rgb.h, rgb.d).map_err(|e| Loi::GoiLa(e.0))?;
     let may = may_doc(goc_du_an).map_err(Loi::GoiLa)?;
-    let mut may = may.lock().map_err(|_| Loi::Khac("máy đọc hỏng (khóa)".into()))?;
+    // lượt trước panic giữa lúc giữ khóa (khong_sap bắt): phiên onnxruntime không giữ trạng thái giữa các lần chạy — dùng tiếp
+    let mut may = may.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut t = Tu::default();
     match ocr::ma_bia::doc_ma(&a, |x| may.khung_dong(x)) {
         Ok(k) => {
@@ -324,10 +364,17 @@ pub fn doc_bia(goc_du_an: &Path, anh: &[u8], goc: Option<&::anh::Tu>, xoay: i64)
 /// Việc chạy song song (`tham_so.so`, GĐ B): làm cùng phần việc với máy chủ trên ảnh đã tải rồi gửi kết quả bằng
 /// `POST /tho/viec/{id}/anh-so` — máy chủ chỉ ghi vào việc, không đổi hồ sơ. Mục 'gt': {goc, xoay}; 'bia': {ma, can_kiem, ung_vien,
 /// ly_do} (hay {ma: None, khong_chac}).
+/// Chạy phần xử lý ảnh (crate `anh` / `ocr`), panic (ảnh lạ làm thư viện sập) → `Loi::GoiLa`: việc báo lỗi không thử lại, máy thợ chạy
+/// tiếp. Chưa có trần thời gian: hàm treo thì việc treo theo (luồng gia hạn vẫn giữ việc) — xem PR #964.
+fn khong_sap<T>(f: impl FnOnce() -> Kq<T>) -> Kq<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+        .unwrap_or_else(|_| Err(Loi::GoiLa("xử lý ảnh hỏng giữa chừng (panic)".into())))
+}
+
 fn lam_so(mc: &MayChu, v: &Viec, ts: &J, anh: &[u8], goc_du_an: &Path) -> Kq<&'static str> {
     let ket_qua = match ts.lay("muc").and_then(J::chu) {
         Some("gt") => {
-            let (goc, xoay) = do_the_gt(anh)?;
+            let (goc, xoay) = khong_sap(|| do_the_gt(anh))?;
             let mut k = Tu::default();
             k.dat(
                 "goc",
@@ -369,7 +416,7 @@ fn lam_so(mc: &MayChu, v: &Viec, ts: &J, anh: &[u8], goc_du_an: &Path) -> Kq<&'s
                 Some(J::Nguyen(n)) => *n,
                 _ => 0,
             };
-            doc_bia(goc_du_an, anh, goc.as_ref(), xoay)?
+            khong_sap(|| doc_bia(goc_du_an, anh, goc.as_ref(), xoay))?
         }
         m => return Err(Loi::GoiLa(format!("máy thợ chưa làm được mục so {}", m.unwrap_or("?")))),
     };
@@ -596,6 +643,46 @@ mod tests {
         let sau = std::time::SystemTime::now() + std::time::Duration::from_secs(10);
         assert_eq!(don_tam_sot_truoc(Some(tmp.duong()), sau), 0);
         assert!(dich.join("con").is_dir());
+    }
+
+    #[test]
+    #[allow(clippy::panic)]
+    fn khong_sap_doi_panic_thanh_tu_choi() {
+        assert!(matches!(khong_sap(|| Ok(1)), Ok(1)));
+        let e = khong_sap::<()>(|| panic!("thử")).expect_err("phải lỗi");
+        assert!(matches!(&e, Loi::GoiLa(c) if c.contains("panic")), "{e:?}");
+    }
+
+    #[test]
+    fn lon_nguoc_theo_qr_vung_giua_la_khong_chac() {
+        assert_eq!(lon_nguoc_theo_qr([0.2, 0.8]), Some(true));
+        assert_eq!(lon_nguoc_theo_qr([0.8, 0.2]), Some(false));
+        for q in [[0.5, 0.5], [0.3, 0.5], [0.5, 0.8], [0.2, 0.2], [0.8, 0.8], [0.45, 0.6], [0.6, 0.45]] {
+            assert_eq!(lon_nguoc_theo_qr(q), None, "{q:?}");
+        }
+    }
+
+    #[test]
+    fn cau_hinh_doc_thieu_rapidocr_onnxruntime_la_loi() {
+        let tmp = TamThoi::moi(None).expect("tạm");
+        let sp = tmp.duong().join("site-packages");
+        let ds = vec![sp.clone()];
+        let loi = |ds: &[std::path::PathBuf]| cau_hinh_doc(ds).err().unwrap_or_default();
+        assert!(loi(&[]).contains("không có rapidocr"));
+        assert!(loi(&ds).contains("không có rapidocr"));
+        fs::create_dir_all(sp.join("rapidocr").join("models")).expect("tạo");
+        assert!(loi(&ds).contains("không có rapidocr"), "thiếu onnxruntime");
+        let capi = sp.join("onnxruntime").join("capi");
+        fs::create_dir_all(&capi).expect("tạo");
+        assert!(loi(&ds).contains("thư viện onnxruntime"));
+        fs::write(capi.join(if cfg!(windows) { "onnxruntime.dll" } else { "libonnxruntime.so" }), b"x").expect("ghi");
+        assert!(loi(&ds).contains("mô hình rapidocr"));
+        for t in ocr::ocr::MO_HINH {
+            fs::write(sp.join("rapidocr").join("models").join(t), b"x").expect("ghi");
+        }
+        let ch = cau_hinh_doc(&ds).expect("đủ tệp");
+        assert_eq!(ch.mo_hinh, sp.join("rapidocr").join("models"));
+        assert_eq!(ch.luong, 2);
     }
 
     #[test]
