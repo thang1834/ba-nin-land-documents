@@ -11,10 +11,12 @@ mod json;
 mod kiem_tra;
 mod lenh;
 mod loi;
+mod ma_hoa;
 mod moi;
 mod phan_rust;
 mod py;
 mod sao_luu;
+mod so_do;
 mod tar;
 
 use std::path::PathBuf;
@@ -30,9 +32,7 @@ const BIEN_NHUONG: &str = "BANIN_VAN_HANH_NHUONG";
 
 #[derive(Debug, PartialEq)]
 enum Lenh {
-    SaoLuu {
-        giu: Option<i64>,
-    },
+    SaoLuu,
     KhoiPhuc {
         liet_ke: bool,
         csdl: Option<String>,
@@ -125,15 +125,11 @@ fn doc_lenh(args: &[String]) -> Option<Lenh> {
     let (dau, sau) = args.split_first()?;
     match dau.as_str() {
         "sao-luu" => {
-            let (gt, _, vt) = tach(sau, &["--giu"], &[])?;
+            let (_, _, vt) = tach(sau, &[], &[])?;
             if !vt.is_empty() {
                 return None;
             }
-            let giu = match cuoi(&gt, "--giu") {
-                Some(v) => Some(int_py(v)?),
-                None => None,
-            };
-            Some(Lenh::SaoLuu { giu })
+            Some(Lenh::SaoLuu)
         }
         "khoi-phuc" => {
             let (gt, co, vt) = tach(sau, &["--csdl", "--ban", "--kho-tep", "--mau"], &["--liet-ke", "--thu"])?;
@@ -252,30 +248,7 @@ fn chay(moi: &Moi, lenh: Lenh) -> Kq<u8> {
     moi::tao_thu_muc(&moi.p(moi::THU_MUC_TT), 0o700)?;
     let ma_mac_dinh = || moi::hien(&moi.p(moi::APP));
     match lenh {
-        Lenh::SaoLuu { giu } => {
-            let giu_kq = match giu.filter(|g| *g != 0) {
-                Some(g) => Ok(g),
-                None => {
-                    let v = moi::lay(&env, "SAO_LUU_GIU").filter(|v| !v.is_empty()).unwrap_or("30");
-                    int_py(v).ok_or_else(|| Loi::nem("ValueError", format!("invalid literal for int() with base 10: {}", py::repr_str(v))))
-                }
-            };
-            match giu_kq {
-                Ok(g) => sao_luu::chay_sao_luu(moi, &env, g)?,
-                Err(e) => {
-                    // lỗi đọc SAO_LUU_GIU nằm trong khối try của bản Python: cũng ghi trạng thái + báo
-                    let tep = moi.p(moi::THU_MUC_TT).join("sao_luu.json");
-                    let mut tt = moi::doc_json(&tep).unwrap_or_else(json::Gt::doi);
-                    let mut lc = json::Gt::doi();
-                    lc.dat("luc", json::Gt::chuoi(gio::Luc::bay_gio().isoformat()));
-                    lc.dat("loi", json::Gt::chuoi(e.ten_cau()));
-                    tt.dat("loi_cuoi", lc);
-                    moi::ghi_json(&tep, &tt)?;
-                    bao::gui_ntfy(&env, "Bá Nin: sao lưu HỎNG", &e.ten_cau(), 4, &["warning"]);
-                    return Err(e);
-                }
-            }
-        }
+        Lenh::SaoLuu => sao_luu::chay_sao_luu(moi, &env)?,
         Lenh::KhoiPhuc {
             liet_ke,
             csdl,
@@ -285,11 +258,11 @@ fn chay(moi: &Moi, lenh: Lenh) -> Kq<u8> {
             mau,
         } => {
             if thu {
-                sao_luu::thu_khoi_phuc(moi, &env, mau)?;
+                sao_luu::chay_thu_khoi_phuc(moi, &env, mau)?;
             } else if liet_ke {
                 sao_luu::liet_ke(moi)?;
             } else {
-                sao_luu::khoi_phuc(moi, csdl.as_deref(), ban.as_deref(), kho_tep.as_deref())?;
+                sao_luu::khoi_phuc(moi, &env, csdl.as_deref(), ban.as_deref(), kho_tep.as_deref())?;
             }
         }
         Lenh::KiemTra => kiem_tra::kiem_tra(moi, &env)?,
@@ -400,10 +373,8 @@ mod tests {
 
     #[test]
     fn dong_lenh_nhu_argparse_hay_nhuong() {
-        assert_eq!(doc_lenh(&d("sao-luu")), Some(Lenh::SaoLuu { giu: None }));
-        assert_eq!(doc_lenh(&d("sao-luu --giu=7")), Some(Lenh::SaoLuu { giu: Some(7) }));
-        assert_eq!(doc_lenh(&d("sao-luu --giu 1_0")), Some(Lenh::SaoLuu { giu: Some(10) }));
-        assert_eq!(doc_lenh(&d("sao-luu --giu x")), None);
+        assert_eq!(doc_lenh(&d("sao-luu")), Some(Lenh::SaoLuu));
+        assert_eq!(doc_lenh(&d("sao-luu --giu 7")), None); // bỏ 29/11/2026 (Drive giữ mọi bản): bản Python báo lỗi tham số
         assert_eq!(doc_lenh(&d("sao-luu --gi 3")), None);
         assert_eq!(doc_lenh(&d("sao-luu -h")), None);
         assert_eq!(doc_lenh(&d("khoi-phuc")), None);
