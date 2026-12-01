@@ -18,6 +18,7 @@ describe('useManHep', () => {
   it('theo matchMedia mốc 859 px, đổi khi kéo / xoay cửa sổ, gỡ nghe khi gỡ thành phần', async () => {
     const g = gaMatchMedia(true)
     let hep = ref(false)
+    // eslint-disable-next-line vue/no-ref-as-operand -- gán lại biến (lấy ref của thành phần), không ghi vào ref
     const w = mount(defineComponent({ setup() { hep = useManHep(); return () => null } }))
     expect(window.matchMedia).toHaveBeenCalledWith('(max-width: 859px)')
     expect(hep.value).toBe(true)

@@ -1,4 +1,4 @@
-//! `kiem-tra` (dịch vụ, việc tồn trong hàng, API trong máy / qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, máy quản trị lâu chưa kéo bản sao, token Drive → ntfy +
+//! `kiem-tra` (dịch vụ, việc tồn trong hàng, API trong máy / qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, máy quản trị lâu chưa kéo bản sao, token Drive, số đo theo tuyến — `crate::so_do` → ntfy +
 //! Healthchecks) và `dang-chay`.
 
 use crate::bao;
@@ -8,6 +8,7 @@ use crate::http::{self, YeuCau};
 use crate::json::{self, Gt};
 use crate::lenh::{self, TuyChon};
 use crate::loi::{Kq, Loi};
+use crate::ma_hoa;
 use crate::moi::{self, Moi};
 use crate::phan_rust;
 use crate::py;
@@ -23,6 +24,8 @@ const THU_DRIVE_LAP: i64 = 2;
 const NHAC_TOKEN_NGAY: f64 = 5.0;
 /// = van_hanh.TUOI_BAN_SAO_NGAY
 const TUOI_BAN_SAO_NGAY: f64 = 3.0;
+/// = van_hanh.TUOI_THU_KHOI_PHUC_NGAY
+const TUOI_THU_KHOI_PHUC_NGAY: f64 = 8.0;
 /// = van_hanh.VIEC_CHO_PHUT
 const VIEC_CHO_PHUT: u64 = 60;
 pub const CACH_CAP_LAI: &str = "cấp lại ở máy quản trị: python trung_tam/trien_khai/dang_nhap_drive.py <người>@<máy> --khoa <khóa SSH>, \
@@ -133,6 +136,65 @@ pub fn danh_gia_sao_luu(tt: &Gt, luc: Luc) -> Kq<Option<String>> {
     if tuoi > TUOI_SAO_LUU_GIO {
         return Ok(Some(format!(
             "bản sao lưu mới nhất đã {tuoi:.0} giờ (lần chạy gần nhất hỏng? journalctl -u banin-sao-luu)"
+        )));
+    }
+    Ok(None)
+}
+
+/// `danh_gia_thu_khoi_phuc(tt, luc)`: lần thử khôi phục gần nhất không đạt / hỏng, hay quá TUOI_THU_KHOI_PHUC_NGAY ngày → câu báo.
+pub fn danh_gia_thu_khoi_phuc(tt: &Gt, luc: Luc) -> Kq<Option<String>> {
+    if !tt.lay("luc").is_some_and(Gt::dung) {
+        return Ok(None);
+    }
+    if !tt.lay("dat").is_some_and(Gt::dung) {
+        let loi: Vec<String> = match tt.lay("loi") {
+            Some(Gt::Mang(v)) => v.iter().map(Gt::str_py).collect(),
+            _ => Vec::new(),
+        };
+        return Ok(Some(format!(
+            "lần thử khôi phục gần nhất KHÔNG đạt: {} — bản sao lưu có thể không dùng được (sudo banin-van-hanh khoi-phuc --thu)",
+            loi.join("; ")
+        )));
+    }
+    let chu = tt.lay("luc").map(Gt::str_py).unwrap_or_default();
+    let truoc = match gio::tu_iso(&chu) {
+        Some(IsoDoc::CoMui(l)) => l,
+        Some(IsoDoc::KhongMui) => {
+            return Err(Loi::nem("TypeError", "can't subtract offset-naive and offset-aware datetimes"));
+        }
+        None => return Err(Loi::nem("ValueError", format!("Invalid isoformat string: {}", py::repr_str(&chu)))),
+    };
+    let ngay = (luc.0 - truoc.0) as f64 / 1e6 / 86400.0;
+    if ngay > TUOI_THU_KHOI_PHUC_NGAY {
+        return Ok(Some(format!(
+            "lần thử khôi phục gần nhất đã {} ngày (journalctl -u banin-thu-khoi-phuc)",
+            ngay as i64
+        )));
+    }
+    Ok(None)
+}
+
+/// `danh_gia_khoa(env)`: khóa mã hóa bản sao lưu thiếu / quyền rộng / dạng lạ (câu của doc_khoa), dấu vân tay khác `SAO_LUU_VAN_TAY`
+/// của van_hanh.env, hay chưa ghi `SAO_LUU_VAN_TAY` → câu báo.
+pub fn danh_gia_khoa(moi: &Moi, env: &[(String, String)]) -> Kq<Option<String>> {
+    let vt = match ma_hoa::doc_khoa(&ma_hoa::tep_khoa(moi, env)) {
+        Ok(k) => ma_hoa::hien_van_tay(&ma_hoa::van_tay(&k)),
+        Err(Loi::Thoat(c)) => return Ok(Some(c)),
+        Err(e) => return Err(e),
+    };
+    let mong = py::strip(moi::lay(env, "SAO_LUU_VAN_TAY").unwrap_or("")).to_string();
+    if mong.is_empty() {
+        return Ok(Some(format!(
+            "chưa ghi SAO_LUU_VAN_TAY={vt} vào /etc/banin/van_hanh.env — cất bản sao khóa mã hóa bản sao lưu ở máy quản trị rồi ghi \
+             dòng đó ({})",
+            ma_hoa::CACH_CO_KHOA
+        )));
+    }
+    if mong != vt {
+        return Ok(Some(format!(
+            "khóa mã hóa bản sao lưu đã đổi: dấu vân tay {vt}, SAO_LUU_VAN_TAY ghi {mong} — bản sao lưu mới không mở được bằng bản \
+             sao khóa đang cất; chép lại đúng khóa hoặc cất khóa mới ({})",
+            ma_hoa::CACH_CO_KHOA
         )));
     }
     Ok(None)
@@ -346,6 +408,13 @@ fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
     if let Some(cau) = danh_gia_sao_luu(&tt, Luc::bay_gio())? {
         vd.push(("sao_luu".into(), cau));
     }
+    let tt = moi::doc_json(&moi.p(moi::THU_MUC_TT).join("thu_khoi_phuc.json")).unwrap_or_else(Gt::doi);
+    if let Some(cau) = danh_gia_thu_khoi_phuc(&tt, Luc::bay_gio())? {
+        vd.push(("thu_khoi_phuc".into(), cau));
+    }
+    if let Some(cau) = danh_gia_khoa(moi, env)? {
+        vd.push(("khoa".into(), cau));
+    }
     if moi::lay(&moi::doc_env(&moi.p(moi::TEP_ENV_TT)), "TRUNG_TAM_KHO_DRIVE_TOKEN").is_some_and(|v| !v.is_empty()) {
         let n = sao_luu::chua_len_drive(&moi.p(moi::KHO_TEP), CHAM_DRIVE_GIO, gio::time());
         if n > 0 {
@@ -364,6 +433,7 @@ fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
     if let Some(cau) = kiem_token_drive(moi, Luc::bay_gio())? {
         vd.push(("token_drive".into(), cau));
     }
+    vd.extend(crate::so_do::kiem(moi, env, Luc::bay_gio())?);
     let hong = don_vi_hong()?;
     if !hong.is_empty() {
         vd.push(("hong".into(), format!("đơn vị systemd hỏng: {}", hong.join(", "))));
