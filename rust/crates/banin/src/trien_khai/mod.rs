@@ -9,6 +9,7 @@
 //! Gặp dạng chưa chắc sau khi đã gọi lệnh ngoài (phản hồi gh dạng lạ…) thì in một dòng ra stderr rồi thoát 75: lớp bọc chạy lại cả lượt
 //! bằng Python (các lệnh đã gửi tới lúc đó chỉ đọc hay chép lại cùng tệp).
 
+mod dang_nhap_drive;
 mod dua_len;
 mod goi_tar;
 mod phat_hanh;
@@ -24,10 +25,11 @@ use loi::py;
 use crate::nhuong::{MA_NHUONG, ghi_ly_do};
 
 /// Lệnh con và script Python cùng việc (main.rs in trong trợ giúp; scripts/lenh_rust.py LENH).
-pub const LENH: [(&str, &str); 3] = [
+pub const LENH: [(&str, &str); 4] = [
     ("dua-len", "trung_tam/trien_khai/dua_len.py"),
     ("phat-hanh-app", "trung_tam/trien_khai/phat_hanh_app.py"),
     ("phat-hanh-android", "trung_tam/trien_khai/phat_hanh_android.py"),
+    ("dang-nhap-drive", "trung_tam/trien_khai/dang_nhap_drive.py"),
 ];
 
 /// Dừng lượt.
@@ -53,6 +55,7 @@ pub fn main(ten: &str, argv: &[String]) -> u8 {
     let kq = match ten {
         "dua-len" => dua_len::chay(argv, &mut nx),
         "phat-hanh-app" => phat_hanh::chay_app(argv, &mut nx),
+        "dang-nhap-drive" => dang_nhap_drive::chay(argv, &mut nx),
         _ => phat_hanh::chay_android(argv, &mut nx),
     };
     match kq {
@@ -100,6 +103,23 @@ fn van_ban(s: &str) -> String {
 }
 
 impl Ngoai {
+    /// `subprocess.run(lenh, input=vao)` (stdout / stderr chung với tiến trình này) → mã thoát như `returncode`; không chạy được → nhường.
+    pub fn goi_vao(&mut self, lenh: &[String], vao: &[u8]) -> Kq<i64> {
+        let (dau, sau) = lenh.split_first().map_or(("", &[][..]), |(d, s)| (d.as_str(), s));
+        let mut c = Command::new(dau);
+        c.args(sau).stdin(Stdio::piped());
+        let Ok(mut con) = c.spawn() else {
+            return nhuong(format!("không chạy được {dau}"));
+        };
+        self.da_goi = true;
+        if let Some(mut vao_con) = con.stdin.take() {
+            use std::io::Write;
+            let _ = vao_con.write_all(vao);
+        }
+        let s = con.wait().map_err(|e| Dung::Vo(format!("OSError: {e}")))?;
+        Ok(ma_thoat(s).unwrap_or(-1))
+    }
+
     /// `subprocess.run(lenh, cwd=…, env=…[, capture_output=True, text=True])` → (mã thoát, chữ stdout; chết vì tín hiệu N: -N như
     /// Python — không nhường, vì sau lệnh ssh cuối nhường là chạy lại cả lượt đưa bản lên). Không chạy được (không có chương trình…:
     /// Python ném FileNotFoundError) → nhường.
