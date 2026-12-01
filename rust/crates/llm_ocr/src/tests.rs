@@ -100,6 +100,33 @@ fn doc_duoc_va_yeu_cau() {
     assert_eq!(than["messages"][0]["content"][1]["image_url"]["url"], "data:image/jpeg;base64,ANH0");
 }
 
+/// `config.LLM_NHO_DEM_PROMPT` (PC-8 bước hai): câu lệnh thành tin system đặt đầu, tin người dùng chỉ còn ảnh — như
+/// `test_nho_dem_prompt_tin_system` (tests/test_llm_so_token.py); tắt thì thân như cũ.
+#[test]
+fn nho_dem_cau_lenh_thanh_tin_system() {
+    let tc = TuyChon {
+        he_thong: true,
+        prompt: Some("P".into()),
+        ..TuyChon::default()
+    };
+    let (_, _, _, g) = chay(&[nha("c", Loai::OpenAi)], vec![ok("a")], &tc);
+    let than = g.da_gui.borrow()[0].2.clone().unwrap();
+    assert_eq!(
+        than["messages"],
+        serde_json::json!([{"role": "system", "content": "P"},
+            {"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,ANH0", "detail": "high"}}]}])
+    );
+    let gem = yeu_cau_doc(&nha("g", Loai::Gemini), "B", "P", 5.0, true).than.unwrap();
+    assert_eq!(gem["systemInstruction"], serde_json::json!({"parts": [{"text": "P"}]}));
+    assert_eq!(
+        gem["contents"],
+        serde_json::json!([{"parts": [{"inline_data": {"mime_type": "image/jpeg", "data": "B"}}]}])
+    );
+    let cu = yeu_cau_doc(&nha("g", Loai::Gemini), "B", "P", 5.0, false).than.unwrap();
+    assert!(cu.get("systemInstruction").is_none());
+    assert_eq!(cu["contents"][0]["parts"][0]["text"], "P");
+}
+
 #[test]
 fn thu_lai_429_5xx_roi_chuyen() {
     let tra = vec![
