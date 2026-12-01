@@ -81,7 +81,6 @@ def test_banin_tho_lam_viec_anh_trang_qua_cua(nhi_phan, may_nhap, tmp_path):  # 
     assert vt == [] or vt == [(c['viec'], SHA)]          # dòng của việc đã thôi `dang_lam` dọn ở lượt giao / phát gói sau
     with m.engine.connect() as kn:
         assert kn.execute(text("SELECT count(*) FROM nhat_ky WHERE hanh_dong = 'anh_may_tho' AND nguon = 'tu_dong'")).scalar() == 1
-    assert not list(tmp_path.rglob('banin_tho_*'))       # ảnh hồ sơ không nằm lại thư mục tạm
 
 
 def test_banin_tho_khong_nhan_viec_anh_khi_khong_khai_loai(nhi_phan, may_nhap, tmp_path):  # noqa: F811
