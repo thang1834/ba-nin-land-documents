@@ -1,45 +1,9 @@
 <script setup lang="ts">
 // Trang Nhập đơn đăng ký — máy chủ trung tâm: trung_tam/routers/nhap_don.py (giấy dựng trên máy chủ — don-tt.ts: goiWeb, dungDon,
-// napAnhDon; GĐ9-3). Form là trạng thái của trình duyệt (F5 = form trống); mỗi lần đổi ô,
-// sau 250 ms gửi cả form lấy bản xem trước (HTML của don_dang_ky.html_don dựng từ chính file Word đã điền), bỏ kết quả của lời gọi cũ về
-// muộn — logic ở components/nhap_don/don.ts. In đơn: lấy bản xem trước của ĐÚNG trạng thái form lúc bấm rồi mới gọi hộp in trên khung
-// (ND-02). Đổi mẫu giữ ô đã gõ (Q9); đổi địa bàn → đặt lại địa chỉ thôn / mã loại đất theo địa bàn mới và báo (Q9, ND-04).
-// PR #158: Kính gửi / địa danh / ngày theo địa bàn (không ô); ô chọn Mẫu đơn một dòng; giấy tờ (1)(2)(3) một dòng; hàng nút chỉ có biểu
-// tượng (tên ở tooltip): In đơn · Xuất file (Word / PDF — bỏ 18/11/2026, nay ở menu chuột phải từng đơn) · Lưu · Lưu vào hồ sơ · Đơn
-// mới. Ảnh CCCD + chữ ký điện thoại gửi chỉ hiện trong bản xem trước (máy chủ chèn theo don_id của thân).
-// Bố cục hai khung (port KEO_DOI_JS của PR #158): SplitPane — kéo khe đổi độ rộng, nhấp đúp về chia đôi, nút Đổi chỗ hai khung; lăn
-// chuột trong bản xem trước để phóng to / thu nhỏ (script của don_dang_ky, chỉ đổi hiển thị). 18/11/2026 bỏ cụm nút − % + (người dùng:
-// "không cần hiển thị cái thu nhỏ phóng to này, lăn chuột là được rồi").
-// Cột "Theo ngày" bên trái (components/nhap_don/DonTrungTam.vue — đơn đã lưu trên máy chủ theo ngày, Ghép điện thoại, In cả ngày,
-// Chuyển vào OCR, ghép chữ ký ký bù chờ): bấm một đơn → nạp vào form (don.moDaLuu) để sửa. Ký bù (12/11/2026): đơn đã lưu chưa ký đang
-// mở → nút Ký bù (sáng khi phiên đơn đã có chữ ký: người dân ký trên điện thoại, ký trên màn hình hoặc chọn file ảnh chữ ký) chỉ thêm chữ
-// ký vào đơn đã lưu (giữ ngày lưu đơn); xong về Đơn mới.
-// 12/11/2026: lưu xong form tự về Đơn mới (trước đó đơn vừa lưu thành đơn đang sửa) — sửa lại thì bấm đơn ở cột Theo ngày.
-// 12/11/2026: form đã có chữ / ảnh mà chưa lưu, chưa in thì bấm đơn khác, Đơn mới, Thôi sửa hay rời trang đều hỏi lại (truocKhiBo).
-// 12/11/2026: đang sửa đơn đã lưu thì không chuyển được loại đơn — hai tab mẫu kia khóa (don.mucMau), máy chủ cũng từ chối.
-// 12/11/2026: lưới nhiều thửa bỏ cột × cuối dòng (bấm trúng là mất dòng) — bấm chuột phải vào ô STT: Chèn dòng phía trên / Xóa dòng;
-// form về Đơn mới thì tiêu điểm vào ô Họ và tên (veDonMoi); Ctrl + P (⌘ + P) = nút In đơn (phimIn).
-// 16/11/2026 (thay máy chủ 8510): phiên đơn = đơn đang mở trên máy chủ — điện thoại ghép (Bá Nin Quét cùng tài khoản) gửi ảnh CCCD + chữ
-// ký, tripod chụp, ảnh chọn từ file / Ký trên màn hình đều vào đó, máy chủ xử lý ảnh. Nút Lưu (hộp Lưu lên máy chủ trung tâm) dựng đơn
-// trên máy chủ rồi tải tệp + bản ghi đơn lên; nút Lưu vào hồ sơ (18/11/2026, hộp "Lưu vào hồ sơ đơn ĐKĐĐ") lưu lên máy chủ rồi ghi thẳng
-// vào phiên ddk_<thôn>, dòng Biểu 01 Đã kiểm, không OCR (don-tt.ts: luuVaoHoSoTt); ô tích bản in gộp tải PDF từ máy chủ.
-// 17/11/2026 — sửa được đơn đã lưu trên máy chủ: bấm một đơn ở cột trái (DonTrungTam phát
-// `mo`) → don.moDaLuu qua goiWeb (POST …/nhap-don/mo-da-luu: ô nhập đã lưu + đơn đang mở mới chép sẵn chữ ký, hai mặt thẻ) → form ở chế
-// độ sửa (dải Đơn đã lưu …, Thôi sửa, tab loại đơn khác khóa); hộp Lưu lên máy chủ thành Lưu thay đổi: gửi lại ma_khach + phien_ban của
-// đơn (don-tt.ts: thanLuuDon) → máy chủ CẬP NHẬT đúng đơn đó, giữ ngày lưu; đơn đã chuyển vào OCR / người khác vừa sửa → câu của máy chủ.
-// Rời một đơn (Đơn mới, Thôi sửa, lưu xong, mở đơn đã lưu khác) thì đóng đơn đang mở cũ trên máy chủ (dongDonMo); 18/11/2026
-// cả lúc rời / tải lại trang (pagehide → don.dongDonKhiRoi) trừ khi bản nháp giữ đơn đó — máy chủ tự hết hạn đơn không đổi quá 24 giờ.
-// 17/11/2026 (lượt hai) — ký bù và bổ sung CCCD ngay tại máy tính: đơn đã lưu chưa ký đang sửa → Ký trên màn hình… /
-// Chọn ảnh chữ ký… / Ký bù (don-tt.ts: kyBuDonTt — dựng lại bằng dữ liệu đã lưu, giữ ngày); hộp Lưu lên máy chủ: thẻ
-// CCCD chọn được từ file PDF quét, mã đã có đơn lưu thiếu CCCD → nút Bổ sung CCCD (boSungCccdTt → POST /don/{id}/bo-sung-cccd).
-// 17/11/2026 (lượt ba) — đơn điện thoại gửi cũng sửa được: máy chủ đổi bản ghi của app sang ô nhập (tu_dien_thoai), dải Đơn đã lưu liệt
-// kê câu máy chủ báo (canh_bao); đơn đó chưa ký thì không có Ký bù (chưa có dữ liệu form đã lưu để dựng lại) — ký rồi Lưu lên máy chủ.
-// 18/11/2026 — phím tắt / nhập nhanh (người dùng: "gợi ý cải thiện để công việc thực hiện trơn chu hơn, ví dụ như thêm các Kbd…" → làm
-// cả ba đợt): Ctrl / ⌘ + S hoặc Ctrl / ⌘ + Enter mở hộp Lưu (vẫn qua hộp — nút chính của hộp có sẵn tiêu điểm, Enter là lưu); Alt + N =
-// Đơn mới; Enter ở ô gõ của form sang ô kế (Shift + Enter ô trước — components/nhap_don/phim-nhap.ts); phím của trang khai ở hộp Phím
-// tắt (`?`, api/phim-trang.ts) gồm cả nhóm Lưới thửa và Bản xem trước. Bỏ đơn MỚI đang gõ (Đơn mới, bấm một đơn đã lưu) không còn hộp
-// "Bỏ đơn đang nhập?": bỏ ngay, thông báo có nút Hoàn tác trả lại form + phiên đơn (don.ts: chupBo / hoanTacBo); đơn đã lưu đang sửa
-// vẫn hỏi. Đơn đã lưu đang sửa cũng có bản nháp (don.ts: KHOA_NHAP_SUA) — F5 rồi bấm lại đúng đơn đó thì các ô sửa dở về lại.
+// napAnhDon). Form là trạng thái của trình duyệt, logic form ở components/nhap_don/don.ts (bản xem trước 250 ms, bản nháp, Hoàn tác
+// bỏ đơn); cột Theo ngày = DonTrungTam.vue; lưới nhiều thửa = luoi-thua.ts; nhịp hỏi phiên đơn = hoi-phien-don.ts; khung xem PDF =
+// xem-pdf.ts; điện thoại tripod = tiep_nhan/dung-tripod.ts. Hành vi từng phần và lịch sử các đợt yêu cầu: docs/giao-dien.md mục 3c
+// (Trang Nhập đơn đăng ký) — chú thích lịch sử đầu tệp chuyển sang đó 29/11/2026 (UX-5).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { defineShortcuts } from '@nuxt/ui/composables'
@@ -67,24 +31,24 @@ import KhungCho from '../components/chung/KhungCho.vue'
 import OChon, { type MucChon } from '../components/chung/OChon.vue'
 import PrintFrame from '../components/chung/PrintFrame.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
-import {
-  chepVung, ghiVung, laNhieuO, moRongVung, TRUONG_COT, trongVung, type ViTriO, type VungO,
-  type CotDien, cotKe, cotThuaMacDinh, COT_THUA, danKhoi, dienDong, docCotThua, laKhoiDan, tachDan, doiCho, dongTaiY, ghiCotThua, huongLat, huongRoiO,
-  type KhoaCotThua, KHOA_DOI, KHOA_TRAI, laPhimIn,
-} from '../components/nhap_don/bo-cuc'
+import { cotThuaMacDinh, huongLat, KHOA_DOI, KHOA_TRAI, laPhimIn, trongVung } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import PhieuKeThua from '../components/nhap_don/PhieuKeThua.vue'
 import { apDungPhieu, cauDeThua, type DongPhieu, TIEU_DE_PHIEU } from '../components/nhap_don/phieu-ke-thua'
-import type { XemPdf } from '../components/nhap_don/da-luu'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
-  type BanBo, CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, HOI_DAY_MS, type MaMau, mucMau, NGAY_THANG_NAM,
-  nhipHoiPhien, SO_DONG_THEM_MAX, soDongThem, taoDon, type ThanhVien, tvTrong, SO_THANH_VIEN_TOI_DA, themDuocNguoi, COT_SAP, type CotSap,
+  type BanBo, CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, type MaMau, mucMau, NGAY_THANG_NAM,
+  SO_DONG_THEM_MAX, taoDon, type ThanhVien, tvTrong, SO_THANH_VIEN_TOI_DA, themDuocNguoi,
 } from '../components/nhap_don/don'
+import { useHoiPhienDon } from '../components/nhap_don/hoi-phien-don'
+import {
+  GOI_Y_SAP, GOI_Y_STT, GOI_Y_THOI_HAN, GOI_Y_VUNG, MUC_XOA_DONG, NAM_DONG, NAM_O, NHAN_SO_THEM, NUT_COT_MAC_DINH, useLuoiThua,
+} from '../components/nhap_don/luoi-thua'
+import { NUT_DONG_PDF, useXemPdf } from '../components/nhap_don/xem-pdf'
 import { enterSangO } from '../components/nhap_don/phim-nhap'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
-import { docTripodTt, type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
+import { useTripodTt } from '../components/tiep_nhan/dung-tripod'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 // 18/11/2026 (người dùng: "hover vào chỉ hiện là lưu thôi", "hover vào thì hiện đơn mới thôi"): tooltip hàng nút chỉ còn tên nút, phím
@@ -222,6 +186,9 @@ const moHopLuuTt = useHanhDong(async () => {
 const suaTt = computed(() => (sua.value?.ma_khach ? sua.value : null))
 const TIEU_DE_LUU_TT = 'Lưu lên máy chủ trung tâm'
 const TIEU_DE_LUU_SUA_TT = 'Lưu thay đổi lên máy chủ trung tâm'
+// tiêu đề hộp Lưu vào hồ sơ (hằng để bộ quét nhãn của tests/test_tai_lieu_khop_ma.py thấy — không đọc :title="biểu thức")
+const TIEU_DE_LUU_HS = 'Lưu vào hồ sơ đơn ĐKĐĐ'
+const TIEU_DE_LUU_HS_SUA = 'Lưu thay đổi vào hồ sơ đơn ĐKĐĐ'
 const luuTt = useHanhDong(async () => {
   const id = db.tt.diaBanId
   if (!thanTt || id == null) return
@@ -355,9 +322,7 @@ onMounted(() => window.addEventListener('pagehide', khiRoiTrang))
 onBeforeUnmount(() => window.removeEventListener('pagehide', khiRoiTrang))
 // Mẫu đơn là ba tab (11/11/2026, người dùng: "dùng tab thay vì dropdown cho thuận tiện"); UTabs nhận chuỗi
 const mauTab = computed({ get: () => f.mau as string, set: v => { f.mau = v as MaMau } })
-const CAU_PHAN_LOAI = 'Có trong danh sách phân loại Bước 1? ✓ có (tự điền Diện tích, Mục đích từ danh sách — sửa tay được), ✗ không — thửa còn phải xử lý'
 const NHAN_HOI_TO = 'Cách quy đổi số tờ bản đồ của địa bàn'
-const CAU_CHUA_BUOC1 = 'Địa bàn chưa có kết quả Bước 1 (danh sách phân loại) — không kiểm được thửa có trong danh sách hay không.'
 const GOI_Y_DT_CHUNG = 'Diện tích sử dụng chung (m²) — để trống nếu cả thửa sử dụng riêng; sử dụng riêng = diện tích − sử dụng chung'
 // hai nấc của nút gạt kiểu thời điểm (UToggleGroup): chữ ngắn trên nút, tên đầy đủ (giá trị gửi máy chủ) ở aria-label
 const KIEU_THOI_DIEM = [{ value: CHI_NAM, label: 'Năm', 'aria-label': CHI_NAM }, { value: NGAY_THANG_NAM, label: 'Ngày', 'aria-label': NGAY_THANG_NAM }]
@@ -369,52 +334,8 @@ watch(() => trangThai.lanDoiNguCanh, n => { void napMacDinh(lanNguCanh >= 0 && n
 // mặc định theo địa bàn trên máy chủ trung tâm — id địa bàn có sau khi trang đọc danh sách địa bàn (napDiaBanTt)
 watch(() => db.tt.diaBanId, (id, cu) => { if (id != null) void napMacDinh(cu != null && id !== cu) })
 
-// Phiên đơn điện thoại: hỏi khi tab đang hiện (rev đổi → bản xem trước tự lấy lại); tab được bấm vào → lấy lại quyền đơn đang mở của
-// máy nếu tab khác đã giữ. 18/11/2026: nhịp theo don.nhipHoiPhien — 2 giây khi đang chờ ảnh (có tiêu điểm, phiên chưa đủ ảnh, vừa có
-// động: đơn / rev đổi, gõ, bấm, quay lại tab), còn lại 20 giây, tab ẩn thì thôi; hiện lại / có tiêu điểm → hỏi ngay. Mỗi lượt hẹn sau
-// khi lượt trước xong (không chồng lời hỏi).
-let hen: ReturnType<typeof setTimeout> | undefined
-let henDen = 0
-let dangHoi = false
-let thoiHoi = false
-let lanDong = Date.now()
-function henHoi(ngay = false) {
-  clearTimeout(hen)
-  hen = undefined
-  const cho = nhipHoiPhien({ an: document.visibilityState !== 'visible', tieuDiem: document.hasFocus(), du: !!don.tt?.du,
-    tuLanDong: Date.now() - lanDong })
-  if (thoiHoi || cho == null) return
-  const tre = ngay ? 0 : cho
-  henDen = Date.now() + tre
-  hen = setTimeout(() => {
-    hen = undefined
-    dangHoi = true
-    void hoiPhien(document.hasFocus()).finally(() => { dangHoi = false; henHoi() })
-  }, tre)
-}
-/** Có động trên trang: đang hẹn thưa thì hẹn lại theo nhịp dày (không hỏi ngay mỗi phím gõ). */
-function coDong() {
-  lanDong = Date.now()
-  if (!dangHoi && hen !== undefined && henDen - Date.now() > HOI_DAY_MS) henHoi()
-}
-watch(() => [don.id, don.rev], coDong)
-const khiTieuDiem = () => { lanDong = Date.now(); if (!dangHoi) henHoi(true) }
-const khiHienAn = () => { if (!dangHoi) henHoi(document.visibilityState === 'visible') }
-onMounted(() => {
-  henHoi()
-  window.addEventListener('focus', khiTieuDiem)
-  document.addEventListener('visibilitychange', khiHienAn)
-  window.addEventListener('keydown', coDong, { passive: true })
-  window.addEventListener('pointerdown', coDong, { passive: true })
-})
-onBeforeUnmount(() => {
-  thoiHoi = true
-  clearTimeout(hen)
-  window.removeEventListener('focus', khiTieuDiem)
-  document.removeEventListener('visibilitychange', khiHienAn)
-  window.removeEventListener('keydown', coDong)
-  window.removeEventListener('pointerdown', coDong)
-})
+// Phiên đơn điện thoại: hỏi theo nhịp khi tab đang hiện, hỏi ngay khi có tiêu điểm / hiện lại — nhap_don/hoi-phien-don.ts
+useHoiPhienDon({ don, hoiPhien })
 
 // Mục đích sử dụng của mẫu một thửa (PR #138): nhiều mã theo thứ tự chọn ("ODT+CLN"). Ô chọn là ô "thêm mã": chọn một mã (hoặc gõ
 // mã / chữ ngoài danh sách rồi Enter) → thành một thẻ nằm trong khung ô (.nd-nhieu), chỗ gõ về trống ngay để chọn mã kế.
@@ -440,286 +361,14 @@ const dsThon = computed(() => md.value?.dia_chi_thon ?? [])
 // mã loại đất: ô và thẻ chỉ ghi mã, tên loại đất là chữ phụ trong danh sách (người dùng 11/11/2026: "ko để dấu -")
 const dsLoai = computed<MucChon[]>(() => (md.value?.loai_dat[f.mau] ?? []).map(([m, t]) => ({ value: m, label: m, phu: t })))
 const thonNgan = computed<MucChon[]>(() => dsThon.value.map(a => ({ value: a, label: a.split(',')[0]! })))
-const goiYLoai = computed(() => 'Mã loại đất: ' + (md.value?.loai_dat.nnN ?? []).map(([m, t]) => `${m} (${t})`).join(', '))
 const MAU_CHON = computed(() => mucMau(md.value?.mau ?? [], f.mau, !!sua.value))      // đang sửa đơn đã lưu: tab loại khác khóa
 
-// ---- lưới nhiều thửa: cột theo thứ tự đã nhớ, kéo tiêu đề để đổi chỗ (bo-cuc.ts); độ rộng theo % để lưới co theo khung
-const KEO_COT = ' — kéo tiêu đề để đổi vị trí cột'
-const NUT_COT_MAC_DINH = 'Đưa các cột về thứ tự ban đầu'
-// Hướng dẫn (8) của mẫu đơn PL01: "đến ngày …/…/…", "Lâu dài" hoặc "-/-" — gõ ngày thì đơn in "đến ngày …"
-const GOI_Y_THOI_HAN = 'Thời hạn đề nghị: Lâu dài, 50 năm, -/- (không xác định được), hoặc gõ ngày hết hạn 31/12/2073 — đơn in «đến ngày 31/12/2073»'
-const cotThua = computed(() => {
-  const dn: Record<KhoaCotThua, { nhan: string; goi_y: string; rong: string }> = {
-    thua: { nhan: 'Thửa', goi_y: 'Thửa đất số', rong: '9%' },
-    to: { nhan: 'Tờ', goi_y: `Tờ bản đồ số (tờ hiện hành, cấp 2)\n${md.value?.goi_y_to ?? ''}`, rong: '7.5%' },
-    // 27/11/2026 (người dùng: bỏ chữ xám dưới lưới): ý nghĩa cột PL và câu địa bàn chưa có Bước 1 chỉ còn ở tooltip tiêu đề cột này
-    pl: { nhan: 'PL', goi_y: phanLoai.co_buoc1 ? CAU_PHAN_LOAI : `${CAU_PHAN_LOAI}\n${phanLoai.loi || CAU_CHUA_BUOC1}`, rong: '26px' },
-    dia_chi: { nhan: 'Địa chỉ', goi_y: 'Địa chỉ thửa đất (chọn thôn)', rong: '17%' },
-    dien_tich: { nhan: 'DT (m²)', goi_y: 'Diện tích (m²)', rong: '11.5%' },
-    loai_dat: { nhan: 'Mục đích', goi_y: goiYLoai.value, rong: '13%' },
-    thoi_han: { nhan: 'Thời hạn', goi_y: GOI_Y_THOI_HAN, rong: '13%' },
-    nguon_goc: { nhan: 'Nguồn gốc', goi_y: 'Nguồn gốc sử dụng', rong: '' },                    // phần còn lại
-  }
-  return thuTuCot.value.map(k => ({ khoa: k, ...dn[k], goi_y: dn[k].goi_y + KEO_COT }))
-})
-const thuTuCot = ref<KhoaCotThua[]>(docCotThua())
-const keoCot = ref<KhoaCotThua | null>(null)
-const thaCot = ref<{ khoa: KhoaCotThua; sau: boolean } | null>(null)
-function batDauKeoCot(k: KhoaCotThua, e: DragEvent) {
-  keoCot.value = k
-  if (e.dataTransfer) {
-    e.dataTransfer.effectAllowed = 'move'
-    e.dataTransfer.setData('text/plain', k)             // Firefox chỉ bắt đầu kéo khi có dữ liệu
-  }
-}
-function keoQuaCot(k: KhoaCotThua, e: DragEvent) {
-  if (!keoCot.value) return
-  e.preventDefault()                                    // cho thả
-  const o = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  thaCot.value = keoCot.value === k ? null : { khoa: k, sau: e.clientX > o.left + o.width / 2 }
-}
-function thaVaoCot() {
-  const tu = keoCot.value
-  const den = thaCot.value
-  thoiKeoCot()
-  if (!tu || !den) return
-  thuTuCot.value = doiCho(thuTuCot.value, tu, den.khoa, den.sau)
-  ghiCotThua(thuTuCot.value)
-}
-// Bấm tiêu đề cột Thửa / Tờ / Địa chỉ / DT / Mục đích: sắp lưới theo cột đó, bấm lại giảm dần (27/11/2026); kéo tiêu đề vẫn là đổi chỗ cột
-const sapCot = ref<{ khoa: CotSap; giam: boolean } | null>(null)
-const laCotSap = (k: KhoaCotThua): k is CotSap => (COT_SAP as readonly string[]).includes(k)
-const GOI_Y_SAP = 'Bấm để sắp theo cột này (bấm lại: giảm dần) — Lưu tự sắp theo Tờ rồi Thửa'
-function sapTheo(k: KhoaCotThua) {
-  if (!laCotSap(k)) return
-  vung.value = null
-  const giam = sapCot.value?.khoa === k && !sapCot.value.giam
-  sapCot.value = { khoa: k, giam }
-  oDang.value = null
-  sapBang(k, giam)
-}
-function thoiKeoCot() {
-  keoCot.value = null
-  thaCot.value = null
-}
-function cotVeMacDinh() {
-  thuTuCot.value = [...COT_THUA]
-  ghiCotThua(thuTuCot.value)
-}
-
-// ---- lưới nhiều thửa như Excel: chép ô / cả dòng bằng ô vuông ở góc (kéo), Ctrl + D, Enter / ↓ ↑ sang dòng kế (bo-cuc.ts: dienDong)
-const NAM_O = 'Kéo xuống (hoặc lên) để chép ô này sang các dòng khác; Ctrl + D chép ô phía trên'
-const NAM_DONG = 'Kéo xuống (hoặc lên) để chép cả dòng này sang các dòng khác'
+// ---- lưới nhiều thửa (mẫu nnN): cột kéo đổi chỗ / sắp, gõ như Excel, bôi đen khối, menu chuột phải ô STT — nhap_don/luoi-thua.ts
 const bangThua = ref<HTMLTableElement | null>(null)
-const oDang = ref<{ dong: number; cot: KhoaCotThua } | null>(null)             // ô đang gõ: nơi hiện ô vuông để kéo
-const dien = ref<{ tu: number; den: number; cot: CotDien } | null>(null)      // đang kéo: dòng nguồn → dòng dưới con trỏ
-const dongLuoi = () => [...(bangThua.value?.tBodies[0]?.rows ?? [])]
-function roiLuoi(e: FocusEvent) {
-  if (!dien.value && !bangThua.value?.contains(e.relatedTarget as Node | null)) oDang.value = null
-}
-/** Ô (dòng i, cột) có nằm trong vùng sắp được chép không — tô nền khi đang kéo. */
-function seDien(i: number, cot: CotDien): boolean {
-  const d = dien.value
-  if (!d || i === d.tu || i < Math.min(d.tu, d.den) || i > Math.max(d.tu, d.den)) return false
-  return d.cot === '*' ? cot !== 'pl' : d.cot === cot
-}
-function chepDong(tu: number, den: number, cot: CotDien) {
-  const nhan = dienDong(f.bang, tu, den, cot)
-  if (cot === '*' || cot === 'thua' || cot === 'to') for (const i of nhan) dienDiaChiDong(f.bang[i]!)      // như khi tự gõ Thửa / Tờ
-}
-function batDauDien(i: number, cot: CotDien, e: PointerEvent) {
-  if (e.button !== 0) return                            // 12/11/2026: chuột phải vào ô vuông của cột STT là mở menu chèn / xóa dòng, không kéo chép
-  const nam = e.currentTarget as HTMLElement
-  nam.setPointerCapture?.(e.pointerId)                  // kéo ra ngoài ô vuông vẫn nhận pointermove
-  dien.value = { tu: i, den: i, cot }
-  const di = (ev: PointerEvent) => {
-    if (dien.value) dien.value = { ...dien.value, den: dongTaiY(dongLuoi().map(r => r.getBoundingClientRect().bottom), ev.clientY) }
-  }
-  const xong = (ev: PointerEvent) => {
-    nam.removeEventListener('pointermove', di)
-    nam.removeEventListener('pointerup', xong)
-    nam.removeEventListener('pointercancel', xong)
-    const d = dien.value
-    dien.value = null
-    if (d && ev.type === 'pointerup') chepDong(d.tu, d.den, d.cot)
-  }
-  nam.addEventListener('pointermove', di)
-  nam.addEventListener('pointerup', xong)
-  nam.addEventListener('pointercancel', xong)
-}
-function phimO(e: KeyboardEvent, i: number, cot: KhoaCotThua) {
-  if (e.isComposing) return                             // đang gõ dấu tiếng Việt: Enter là chốt chữ
-  if (phimVung(e, i, cot)) return
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') {
-    e.preventDefault()                                  // trình duyệt: Ctrl / ⌘ + D = đánh dấu trang
-    if (i > 0) chepDong(i - 1, i, cot)
-    return
-  }
-  if (e.ctrlKey || e.metaKey || e.altKey) return
-  const o = e.target as HTMLInputElement
-  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey && o.tagName === 'INPUT') {
-    // ← →: sang ô bên cạnh (cả ô chọn) khi con trỏ chữ đã ở mép ô hoặc cả ô đang bôi đen — còn lại là phím của con trỏ chữ
-    const ngang = huongRoiO(e.key, o.selectionStart, o.selectionEnd, o.value.length)
-    const ke = ngang ? cotKe(thuTuCot.value, cot, ngang) : null
-    if (!ke) return
-    e.preventDefault()
-    vung.value = null
-    vaoO(i, ke)
-    return
-  }
-  if (o.getAttribute('role') === 'combobox') return     // ô chọn tự dùng ↑ ↓ Enter
-  const huong = e.key === 'ArrowDown' || (e.key === 'Enter' && !e.shiftKey) ? 1 : e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey) ? -1 : 0
-  const j = i + huong
-  if (!huong || j < 0) return
-  e.preventDefault()
-  vung.value = null                                     // sang ô khác: thôi khối (giá trị gõ đã vào cả khối)
-  if (j >= f.bang.length) {
-    if (e.key !== 'Enter') return
-    themDong()                                          // Enter ở dòng cuối: thêm dòng rồi xuống
-  }
-  vaoO(j, cot)
-}
-/** Ctrl / ⌘ + V một khối ô chép từ Excel (nhiều ô — có Tab / xuống dòng): trải từ ô này sang phải theo thứ tự cột đang bày (bỏ PL) và
- *  xuống dưới, thiếu dòng thì thêm (14/11/2026, học từ CamScan_v2). Một ô thì để ô nhập tự dán như thường. */
-const SO_DONG_DAN_MAX = 1000
-function danO(e: ClipboardEvent, i: number, cot: KhoaCotThua) {
-  const khoi = tachDan(e.clipboardData?.getData('text/plain') ?? '')
-  if (!laKhoiDan(khoi)) {
-    if (laNhieuO(vung.value)) {                         // một ô dán vào khối đang bôi đen: mọi ô của khối nhận giá trị đó
-      e.preventDefault()
-      ghiKhoi(khoi[0]?.[0] ?? '')
-    }
-    return
-  }
-  e.preventDefault()
-  const can = Math.min(i + khoi.length, SO_DONG_DAN_MAX)
-  while (f.bang.length < can) themDong(Math.min(SO_DONG_THEM_MAX, can - f.bang.length))
-  const ghi = danKhoi(f.bang, i, cot, khoi.slice(0, can - i), thuTuCot.value)
-  for (const j of ghi) dienDiaChiDong(f.bang[j]!)                                // như khi tự gõ Thửa / Tờ
-  if (i + khoi.length > can) thongBao(`Chỉ dán ${can - i} dòng đầu — lưới tối đa ${SO_DONG_DAN_MAX} dòng.`, 'warning')
-}
-// ---- bôi đen khối ô để sửa nhiều dòng (27/11/2026, người dùng: "cho phép bôi đen để edit nhiều dòng" — bo-cuc.ts: VungO, ghiVung,
-// chepVung, moRongVung): kéo chuột từ ô này sang ô khác, Shift + bấm hay Shift + mũi tên mở rộng từ ô đang gõ (ô neo). Gõ / chọn giá trị
-// ở ô neo thì mọi ô của khối nhận ngay giá trị đó (dòng có Thửa / Tờ tự điền địa chỉ như khi gõ tay); Delete / Backspace xóa cả khối; dán
-// một ô → cả khối; Ctrl + C chép khối dạng bảng (dán sang Excel được). Bấm ô khác, mũi tên / Enter không Shift, Esc, bấm ra ngoài lưới →
-// thôi khối. Sắp / chèn / xóa dòng, nạp đơn khác → thôi khối.
-const vung = ref<VungO | null>(null)
-const GOI_Y_VUNG = 'Kéo chuột qua nhiều ô (hoặc Shift + bấm, Shift + mũi tên) để bôi đen, gõ hay chọn giá trị là điền cả vùng'
-function ghiKhoi(gt: string) {
-  const v = vung.value
-  if (!laNhieuO(v)) return
-  const ghi = ghiVung(f.bang, v, thuTuCot.value, gt)
-  for (const j of ghi) dienDiaChiDong(f.bang[j]!)                                // như khi tự gõ Thửa / Tờ
-}
-// giá trị ô neo đổi trong lúc có khối (gõ, chọn ở ô chọn) → cả khối nhận; khối mới / đổi khối thì chưa ghi gì
-const giaTriNeo = computed(() => {
-  const v = vung.value
-  if (!laNhieuO(v)) return null
-  const t = TRUONG_COT[v.dau.cot][0]
-  const r = f.bang[v.dau.dong]
-  return t && r ? { khoa: `${v.dau.dong}|${v.dau.cot}|${v.cuoi.dong}|${v.cuoi.cot}`, gt: r[t] } : null
-})
-watch(giaTriNeo, (moi, cu) => {
-  if (moi && cu && moi.khoa === cu.khoa && moi.gt !== cu.gt) ghiKhoi(moi.gt)
-})
-watch(() => f.bang, () => { vung.value = null })                                // nạp đơn khác, sắp lại
-/** Ô của lưới dưới điểm (x, y) — kéo chuột chọn khối. */
-function oTaiDiem(x: number, y: number): ViTriO | null {
-  const td = document.elementFromPoint(x, y)?.closest<HTMLTableCellElement>('td[data-cot]')
-  if (!td || !bangThua.value?.contains(td)) return null
-  return { dong: (td.parentElement as HTMLTableRowElement).sectionRowIndex, cot: td.dataset.cot as KhoaCotThua }
-}
-function vaoNeo() {
-  const v = vung.value
-  if (v) vaoO(v.dau.dong, v.dau.cot)
-}
-function batDauVung(i: number, cot: KhoaCotThua, e: PointerEvent) {
-  if (e.button !== 0 || (e.target as Element | null)?.closest('.nd-nam')) return   // ô vuông kéo chép: việc riêng (danh sách xổ vẽ ở cuối trang)
-  const neo = vung.value?.dau ?? oDang.value
-  // bấm lại vào ô neo khi đang có khối (mở danh sách của ô chọn, sửa chữ): giữ khối — giá trị chọn / gõ vào cả khối
-  if (!e.shiftKey && laNhieuO(vung.value) && vung.value.dau.dong === i && vung.value.dau.cot === cot) return
-  if (e.shiftKey && neo) {
-    e.preventDefault()                                  // giữ tiêu điểm ở ô neo
-    vung.value = { dau: neo, cuoi: { dong: i, cot } }
-    if (!laNhieuO(vung.value)) vung.value = null
-    vaoNeo()
-    return
-  }
-  vung.value = null
-  if (e.pointerType === 'touch') return                 // cảm ứng: kéo là cuộn
-  const dau = { dong: i, cot }
-  const di = (ev: PointerEvent) => {
-    const o = oTaiDiem(ev.clientX, ev.clientY)
-    if (!o || (!vung.value && o.dong === dau.dong && o.cot === dau.cot)) return
-    vung.value = { dau, cuoi: o }
-    window.getSelection()?.removeAllRanges()
-  }
-  const xong = () => {
-    document.removeEventListener('pointermove', di)
-    document.removeEventListener('pointerup', xong)
-    document.removeEventListener('pointercancel', xong)
-    if (laNhieuO(vung.value)) vaoNeo()
-    else vung.value = null
-  }
-  document.addEventListener('pointermove', di)
-  document.addEventListener('pointerup', xong)
-  document.addEventListener('pointercancel', xong)
-}
-/** Phím khi đang ở ô (dòng i, cột): Shift + mũi tên mở rộng khối; có khối thì Delete / Backspace xóa cả khối, Esc thôi khối. true khi đã xử lý. */
-function phimVung(e: KeyboardEvent, i: number, cot: KhoaCotThua): boolean {
-  if (e.ctrlKey || e.metaKey || e.altKey) return false
-  const doc = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
-  const ngang = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
-  if (e.shiftKey && (doc || ngang)) {
-    const o = e.target as HTMLInputElement
-    // Shift + ← → trong ô đang có chữ, chưa có khối: bôi đen chữ trong ô như thường (trừ khi cả ô đã bôi đen)
-    if (ngang && !laNhieuO(vung.value) && o.tagName === 'INPUT' && o.value && !(o.selectionStart === 0 && o.selectionEnd === o.value.length)) {
-      return false
-    }
-    e.preventDefault()
-    vung.value = moRongVung(vung.value, { dong: i, cot }, thuTuCot.value, f.bang.length, doc as -1 | 0 | 1, ngang as -1 | 0 | 1)
-    if (!laNhieuO(vung.value)) vung.value = null
-    return true
-  }
-  if (!laNhieuO(vung.value)) return false
-  if (e.key === 'Delete' || e.key === 'Backspace') {
-    e.preventDefault()
-    ghiKhoi('')
-    return true
-  }
-  if (e.key === 'Escape') {
-    vung.value = null
-    return true
-  }
-  return false
-}
-/** Ctrl / ⌘ + C khi có khối: chép cả khối dạng bảng thay cho chữ trong ô. */
-function chepKhoi(e: ClipboardEvent) {
-  const v = vung.value
-  if (!laNhieuO(v) || !e.clipboardData) return
-  e.preventDefault()
-  e.clipboardData.setData('text/plain', chepVung(f.bang, v, thuTuCot.value))
-}
-function ngoaiLuoi(e: PointerEvent) {
-  if (!bangThua.value?.contains(e.target as Node | null)) vung.value = null
-}
-watch(() => laNhieuO(vung.value), co => {
-  if (co) document.addEventListener('pointerdown', ngoaiLuoi, true)
-  else document.removeEventListener('pointerdown', ngoaiLuoi, true)
-})
-onBeforeUnmount(() => document.removeEventListener('pointerdown', ngoaiLuoi, true))
-/** Đưa tiêu điểm vào ô (dòng, cột) của lưới và bôi đen cả ô — như Excel: gõ là thay, ← → kế tiếp đi tiếp sang ô bên cạnh. */
-function vaoO(dong: number, cot: KhoaCotThua) {
-  void nextTick(() => {
-    const o = dongLuoi()[dong]?.querySelector<HTMLInputElement>(`td[data-cot="${cot}"] input`)
-    o?.focus()
-    o?.select()
-  })
-}
-// ---- menu chuột phải ở ô STT của một dòng (12/11/2026 — như Excel; thay nút × cuối dòng: bấm trúng là mất cả dòng, không hỏi)
-const MUC_CHEN_DONG = 'Chèn dòng phía trên'
-const MUC_XOA_DONG = 'Xóa dòng'
-const GOI_Y_STT = 'Bấm chuột phải để chèn / xóa dòng'
+const {
+  cotThua, thuTuCot, keoCot, thaCot, batDauKeoCot, keoQuaCot, thaVaoCot, thoiKeoCot, sapCot, laCotSap, sapTheo, cotVeMacDinh,
+  oDang, dien, roiLuoi, seDien, batDauDien, phimO, danO, vung, batDauVung, chepKhoi, mucDong, soThem, themNDong,
+} = useLuoiThua({ f, md, phanLoai, themDong, chenDong, xoaDong, dienDiaChiDong, sapBang }, bangThua)
 // ---- chung quyền (Mẫu số 15a, 27/11/2026, người dùng: form có ô tick "Có chung quyền", tick thì nhập danh sách thành viên, đơn in kèm
 // trang 15a): lưới gõ đơn giản cột (2)–(8) của mẫu; chuột phải vào ô STT → Xóa dòng; Enter sang ô kế như các ô khác của form.
 const NHAN_CHUNG_QUYEN = 'Có chung quyền'
@@ -740,18 +389,6 @@ const NUT_THEM_NGUOI = '＋ Thêm người'
 const CAU_DU_NGUOI = `Tối đa ${SO_THANH_VIEN_TOI_DA} người`
 function themNguoiCq() { if (themDuocNguoi(f.cq)) f.cq.push({ ...tvTrong(), loai_giay_to: 'CCCD' }) }
 
-const mucDong = (i: number) => [
-  { label: MUC_CHEN_DONG, icon: bieuTuong('add'), onSelect: () => { vung.value = null; chenDong(i) } },
-  { label: MUC_XOA_DONG, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { vung.value = null; xoaDong(i) } },
-]
-// ---- nút ＋ Thêm dòng + ô số dòng cạnh nút (mặc định 1): thêm ngần ấy dòng một lần; số ngoài 1–SO_DONG_THEM_MAX được kẹp lại và hiện lại
-const NHAN_SO_THEM = `Số dòng thêm mỗi lần bấm ＋ Thêm dòng (1–${SO_DONG_THEM_MAX})`
-const soThem = ref('1')
-function themNDong() {
-  const n = soDongThem(soThem.value)
-  soThem.value = String(n)
-  themDong(n)
-}
 
 // ---- Hai khung; phóng bản xem trước bằng lăn chuột trong khung (script của bản xem trước tự nhớ mức ở localStorage)
 const chia = ref<InstanceType<typeof SplitPane> | null>(null)
@@ -770,38 +407,9 @@ function chuyenPhim(e: KeyboardEvent) {
 }
 useBatPhim(chuyenPhim)
 
-// ---- Xem PDF trong khung bên phải (18/11/2026 — người dùng: "click vào đơn thì hiển thị nội dung đơn chứ sao lại mở trang mới xem pdf
-// ?"): đơn đã lưu (chuột phải → Xem PDF đơn / CCCD; đơn trên máy chủ không sửa được thì bấm) hiện ở khung xem trước, URL blob
-// thu lại khi đóng / đổi; In = hộp in của trình xem PDF trong khung.
-const NUT_DONG_PDF = 'Đóng'
-const xemPdf = ref<{ tieu_de: string; url: string } | null>(null)
+// ---- Xem PDF trong khung bên phải (đơn đã lưu: chuột phải → Xem PDF đơn / CCCD) — nhap_don/xem-pdf.ts
 const khungPdf = ref<HTMLIFrameElement | null>(null)
-let lanXem = 0
-function dongPdf() {
-  lanXem++
-  if (xemPdf.value) URL.revokeObjectURL(xemPdf.value.url)
-  xemPdf.value = null
-}
-async function hienPdf(x: XemPdf) {
-  dongPdf()
-  const l = lanXem
-  try {
-    const url = URL.createObjectURL(await x.lay())
-    if (l !== lanXem) { URL.revokeObjectURL(url); return }
-    xemPdf.value = { tieu_de: x.tieu_de, url }
-  } catch (e) {
-    if (l === lanXem) thongBao(e instanceof LoiApi ? e.loi : 'Không mở được file.', 'error')
-  }
-}
-function inPdf() {
-  try {
-    khungPdf.value?.contentWindow?.focus()
-    khungPdf.value?.contentWindow?.print()
-  } catch {
-    thongBao('Trình duyệt không in được khung PDF — chuột phải vào đơn → Xuất PDF rồi in file.', 'warning')
-  }
-}
-onBeforeUnmount(dongPdf)
+const { xemPdf, dongPdf, hienPdf, inPdf } = useXemPdf(khungPdf)
 
 // ---- In đơn
 const inDon = useHanhDong(async () => {
@@ -825,16 +433,9 @@ function phimIn(e: KeyboardEvent) {
 useBatPhim(phimIn)
 
 // ---- chế độ tripod (16/11/2026): điện thoại Bá Nin Quét cùng tài khoản ở chế độ tripod (trung_tam/routers/tripod.py); bấm Chụp mặt
-// trước / mặt sau (F8 / F9) ở đây thì nó chụp vào đơn đang mở trên máy chủ (phiên đơn của tab), máy chủ xử lý ảnh khi trang hỏi. Hai nút chỉ hiện khi máy chủ báo có điện thoại tripod sẵn sàng (hỏi mỗi 4 giây).
-const tripodTt = ref<TripodTt | null>(null)
-let henTripod: ReturnType<typeof setInterval> | undefined
-async function napTripodTt() {
-  if (db.tt.diaBanId == null || document.visibilityState === 'hidden') return
-  try { tripodTt.value = await docTripodTt(db.tt.diaBanId) } catch { tripodTt.value = null }
-}
-onMounted(() => { henTripod = setInterval(() => { void napTripodTt() }, 4000) })
-onBeforeUnmount(() => clearInterval(henTripod))
-const tripod = computed(() => tripodTuMayChu(tripodTt.value))
+// trước / mặt sau (F8 / F9) ở đây thì nó chụp vào đơn đang mở trên máy chủ (phiên đơn của tab), máy chủ xử lý ảnh khi trang hỏi. Hai nút
+// chỉ hiện khi máy chủ báo có điện thoại tripod sẵn sàng (hỏi mỗi 4 giây — tiep_nhan/dung-tripod.ts).
+const { tripod } = useTripodTt(() => db.tt.diaBanId)
 const matDangChup = ref<'' | 'truoc' | 'sau'>('')
 const TEN_MAT = { truoc: 'mặt trước', sau: 'mặt sau' } as const
 const chupMat = useHanhDong(async (mat: 'truoc' | 'sau') => {
@@ -1455,7 +1056,7 @@ usePhimTrang(() => [
       </UModal>
 
       <KhungKy v-model:open="moKy" :dang="kyManHinh.dang.value" @xong="anh => kyManHinh.chay(anh)" />
-      <UModal v-model:open="moLuu" :title="kiem?.sua ?'Lưu thay đổi vào hồ sơ đơn ĐKĐĐ' : 'Lưu vào hồ sơ đơn ĐKĐĐ'" :ui="{ content: 'max-w-md' }"
+      <UModal v-model:open="moLuu" :title="kiem?.sua ? TIEU_DE_LUU_HS_SUA : TIEU_DE_LUU_HS" :ui="{ content: 'max-w-md' }"
               :content="{ onCloseAutoFocus: khiHopDong, onOpenAutoFocus: (e: Event) => vaoNut(ID_NUT_LUU, e) }">
         <template #body>
           <div v-if="kiem" class="flex flex-col gap-3 text-sm">
