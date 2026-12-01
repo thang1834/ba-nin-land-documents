@@ -56,10 +56,10 @@ def _gieo(m):
     return c
 
 
-def _chay(nhi_phan, m, c, tmp_path, *argv):
+def _chay(nhi_phan, m, c, tmp_path, *argv, may_chu=None):
     bien = {**os.environ, 'LOCALAPPDATA': str(tmp_path), 'TRUNG_TAM_KHOA_THO': c['h']['tho']['Authorization'].removeprefix('Bearer '),
             'BANIN_PYTHON': sys.executable, 'BANIN_GOC': str(ROOT), 'PYTHONIOENCODING': 'utf-8'}
-    return subprocess.run([nhi_phan, 'chay', '--may-chu', m.cua.goc, '--mot-lan', *argv], env=bien, cwd=ROOT, capture_output=True,
+    return subprocess.run([nhi_phan, 'chay', '--may-chu', may_chu or m.cua.goc, '--mot-lan', *argv], env=bien, cwd=ROOT, capture_output=True,
                           text=True, encoding='utf-8', errors='replace', timeout=300)
 
 
@@ -90,6 +90,19 @@ def test_banin_tho_khong_nhan_viec_anh_khi_khong_khai_loai(nhi_phan, may_nhap, t
     r = _chay(nhi_phan, m, c, tmp_path)
     assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
     assert _doc(m, c)[:3] == ('cho', None, (100, 100))
+
+
+def test_banin_tho_cua_chet_404_la_loi_tam_thoi(nhi_phan, may_nhap, tmp_path):  # noqa: F811
+    """Máy thợ nói thẳng với Python (cửa chết): anh-xong 404 → báo lỗi kèm thử lại (việc về hàng / hết lượt thì lỗi), trang không đổi."""
+    m = may_nhap
+    c = _gieo(m)
+    r = _chay(nhi_phan, m, c, tmp_path, '--loai', 'anh_trang', may_chu=f'http://127.0.0.1:{m.cong_py}')
+    assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+    tt, kq, tr, _ = _doc(m, c)
+    assert tt in ('cho', 'loi') and kq is None and tr == (100, 100), (tt, kq, r.stdout[-1500:])
+    with m.engine.connect() as kn:
+        cau = kn.execute(text('SELECT coalesce(loi, thong_bao) FROM viec WHERE id = :i'), {'i': c['viec']}).scalar()
+    assert 'không đẩy được kết quả lên máy chủ' in cau or 'ngừng giữa chừng' in cau, cau
 
 
 def test_banin_tho_loai_anh_trang_hop_le_trong_tham_so(nhi_phan, tmp_path):
