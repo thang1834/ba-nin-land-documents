@@ -657,13 +657,19 @@ pub async fn don_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         // bản Python xóa tệp sau khi trả lời (BackgroundTasks); ở đây sau commit, trước khi trả lời — chạy hết dù khách đã ngắt; mỗi tệp
         // dưới khóa theo sha256 (xoa_tep_neu_bo)
         let (status, than) = (tl.status, std::mem::take(&mut tl.than));
-        let be = g.app.be.clone();
+        let (be, ma) = (g.app.be.clone(), crate::ma_yeu_cau::hien_tai());
         tl.sau = Some(Box::pin(async move {
-            let viec = tokio::spawn(async move {
+            let viec = tokio::spawn(crate::ma_yeu_cau::trong(ma, async move {
                 for sha in &xoa {
-                    let _ = xoa_tep_neu_bo(&be, &kho, sha).await;
+                    if let Err(e) = xoa_tep_neu_bo(&be, &kho, sha).await {
+                        // tệp để lại trên đĩa (mồ côi, như khi xóa hỏng); không in sha — chỉ loại lỗi
+                        crate::ghi!(
+                            "dọn ảnh cũ: bỏ qua một tệp, lỗi CSDL lúc xét / xóa ({})",
+                            crate::loi_api::loai_csdl(&e)
+                        );
+                    }
                 }
-            });
+            }));
             let _ = viec.await;
             Ok((status, than))
         }));

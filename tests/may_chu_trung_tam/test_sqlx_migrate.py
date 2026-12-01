@@ -1,8 +1,8 @@
 """Migration sqlx (rust/crates/csdl, nhị phân `banin-csdl`) dựng đúng lược đồ của Alembic head (và `danh-dau` đánh dấu CSDL do Alembic dựng): CSDL thử của gói này (engine_thu — vừa
 `alembic upgrade head`) so với CSDL thử riêng `<tên>_sqlx` dựng bằng `banin-csdl len` — bảng, cột (thứ tự, kiểu, NOT NULL, mặc định,
 identity, collation), ràng buộc, chỉ mục, trigger, hàm, sequence (và cột sở hữu), kiểu enum, domain (kiểu gốc, NOT NULL, mặc định, ràng
-buộc), view, rule, policy (kèm role, permissive), extension, chú thích, quyền (ACL của bảng / view / sequence, cột, hàm, schema ngoài
-public, quyền mặc định) — đọc từ pg_catalog, bỏ bảng ghi lượt của mỗi bên (alembic_version, _sqlx_migrations). Thêm revision Alembic mà chưa
+buộc), view, rule, policy (kèm role, permissive), extension, chú thích, quyền (ACL của bảng / view / sequence, cột, hàm, kiểu, schema
+ngoài public, quyền mặc định), chủ sở hữu (bảng, hàm, kiểu), FORCE RLS — đọc từ pg_catalog, bỏ bảng ghi lượt của mỗi bên (alembic_version, _sqlx_migrations). Thêm revision Alembic mà chưa
 thêm migration sqlx tương ứng (hay chưa đổi csdl::ALEMBIC_HEAD) thì đỏ. Alembic (env.py, include_object) không đề nghị xóa
 `_sqlx_migrations` khi autogenerate / check trên CSDL đã chạy sqlx.
 
@@ -29,7 +29,7 @@ BANG_SQLX = ('CREATE TABLE _sqlx_migrations (version BIGINT PRIMARY KEY, descrip
 # (tên mục, truy vấn) — mỗi dòng một chuỗi so được; schema public
 TRUY_VAN = {
     'bang': """SELECT c.relname || ' ' || c.relkind::text || ' ' || c.relpersistence::text || ' rls=' || c.relrowsecurity
-                      || ' opt=' || coalesce(array_to_string(c.reloptions, ','), '')
+                      || ' force=' || c.relforcerowsecurity || ' opt=' || coalesce(array_to_string(c.reloptions, ','), '')
                FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f') AND c.relname <> ALL(:bo)""",
     'cot': """SELECT c.relname || '.' || a.attname || ' #' || row_number() OVER (PARTITION BY c.oid ORDER BY a.attnum)
@@ -62,6 +62,7 @@ TRUY_VAN = {
                    WHERE n.nspname = 'public' AND c.relname <> ALL(:bo)""",
     'kieu': """SELECT t.typname || ' ' || t.typtype::text || ' ' || coalesce((SELECT string_agg(e.enumlabel, ',' ORDER BY e.enumsortorder)
                                                                       FROM pg_enum e WHERE e.enumtypid = t.oid), '')
+                      || ' acl=' || CASE WHEN t.typtype = 'd' THEN '' ELSE coalesce(t.typacl::text, '') END    -- domain: mục 'domain'
                FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
                WHERE n.nspname = 'public' AND t.typtype IN ('e', 'd', 'c', 'r')
                  AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = t.typrelid AND c.relkind <> 'c')""",
@@ -93,6 +94,15 @@ TRUY_VAN = {
     'quyen_mac_dinh': """SELECT pg_get_userbyid(d.defaclrole) || ' ' || coalesce(n.nspname, '*') || ' ' || d.defaclobjtype::text
                                 || ' ' || d.defaclacl::text
                          FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace""",
+    # chủ sở hữu: bảng / view / sequence, hàm, kiểu tự tạo (enum, domain, composite, range)
+    'chu': """SELECT 'rel ' || c.relname || ' ' || pg_get_userbyid(c.relowner) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f', 'c') AND c.relname <> ALL(:bo)
+              UNION ALL
+              SELECT 'ham ' || p.oid::regprocedure::text || ' ' || pg_get_userbyid(p.proowner) FROM pg_proc p
+              JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'
+              UNION ALL
+              SELECT 'kieu ' || t.typname || ' ' || pg_get_userbyid(t.typowner) FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+              WHERE n.nspname = 'public' AND t.typtype IN ('e', 'd', 'r')""",
     'extension': "SELECT extname || ' ' || extversion FROM pg_extension",
     'chu_thich': """SELECT c.relname || '.' || coalesce(a.attname, '') || ' ' || d.description FROM pg_description d
                     JOIN pg_class c ON c.oid = d.objoid AND d.classoid = 'pg_class'::regclass
@@ -189,30 +199,42 @@ def test_sqlx_dung_luoc_do_nhu_alembic_head(nhi_phan, engine_thu, csdl_sqlx):
 
 
 def test_so_luoc_do_bat_lech_quyen_policy_domain(engine_thu, csdl_sqlx):
-    """Các mục so thêm (quyền, policy kèm role, domain) bắt được lệch thật: CSDL thứ hai dựng bằng Alembic head (khớp hết), rồi đổi từng
-    thứ một → đúng mục đó lệch. Không cần nhị phân Rust."""
+    """Các mục so thêm (quyền, policy kèm role, domain, force RLS, typacl) bắt được lệch ở THUỘC TÍNH, không chỉ khi có đối tượng mới:
+    CSDL thứ hai dựng bằng Alembic head (khớp CSDL thử), tạo sẵn các đối tượng thử (schema, policy, domain, enum, quyền mặc định), chụp
+    lược đồ; rồi mỗi lần chỉ đổi một thuộc tính của đối tượng ĐÃ CÓ → đúng mục đó lệch. Bỏ phần đó khỏi câu so thì đỏ. Không cần nhị
+    phân Rust."""
     _url, engine = csdl_sqlx
     _alembic_head(engine)
-    goc = luoc_do(engine_thu)
-    assert luoc_do(engine) == goc
-    with engine.connect() as kn:
+    assert luoc_do(engine) == luoc_do(engine_thu)
+    with engine.begin() as kn:
         ham = kn.execute(text("SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
                               "WHERE n.nspname = 'public' AND p.prokind = 'f' ORDER BY 1 LIMIT 1")).scalar()
-    doi = {
-        'quyen_bang': 'GRANT SELECT ON TABLE dia_ban TO PUBLIC',
-        'quyen_cot': 'GRANT SELECT (ma) ON TABLE dia_ban TO PUBLIC',
-        'quyen_ham': f'REVOKE EXECUTE ON FUNCTION {ham} FROM PUBLIC',
-        'quyen_schema': 'CREATE SCHEMA thu_quyen; GRANT USAGE ON SCHEMA thu_quyen TO PUBLIC',
-        'quyen_mac_dinh': 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO PUBLIC',
-        'policy': 'CREATE POLICY thu ON dia_ban FOR SELECT TO PUBLIC USING (true)',
-        'domain': "CREATE DOMAIN ma_thu AS text NOT NULL DEFAULT 'x' CONSTRAINT ma_thu_khong_rong CHECK (VALUE <> '')",
-    }
-    for muc, cau in doi.items():
+        for cau in ('CREATE SCHEMA thu_quyen',
+                    'CREATE POLICY thu ON dia_ban FOR SELECT TO PUBLIC USING (true)',
+                    "CREATE DOMAIN ma_thu AS text NOT NULL DEFAULT 'x' CONSTRAINT ma_thu_khong_rong CHECK (VALUE <> '')",
+                    "CREATE TYPE kieu_thu AS ENUM ('a', 'b')",
+                    'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO PUBLIC'):
+            kn.execute(text(cau))
+    goc = luoc_do(engine)
+    doi = [
+        ('quyen_bang', 'GRANT SELECT ON TABLE dia_ban TO PUBLIC'),
+        ('quyen_cot', 'GRANT SELECT (ma) ON TABLE dia_ban TO PUBLIC'),
+        ('quyen_ham', f'REVOKE EXECUTE ON FUNCTION {ham} FROM PUBLIC'),
+        ('quyen_schema', 'GRANT USAGE ON SCHEMA thu_quyen TO PUBLIC'),
+        ('quyen_mac_dinh', 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT INSERT ON TABLES TO PUBLIC'),
+        ('policy', 'ALTER POLICY thu ON dia_ban TO CURRENT_USER'),
+        ('domain', 'ALTER DOMAIN ma_thu DROP NOT NULL'),
+        ('domain', "ALTER DOMAIN ma_thu SET DEFAULT 'y'"),
+        ('domain', 'ALTER DOMAIN ma_thu DROP CONSTRAINT ma_thu_khong_rong'),
+        ('domain', 'REVOKE USAGE ON DOMAIN ma_thu FROM PUBLIC'),
+        ('kieu', 'REVOKE USAGE ON TYPE kieu_thu FROM PUBLIC'),
+        ('bang', 'ALTER TABLE dia_ban FORCE ROW LEVEL SECURITY'),
+    ]
+    for muc, cau in doi:
         with engine.begin() as kn:
-            for c in cau.split('; '):
-                kn.execute(text(c))
+            kn.execute(text(cau))
         moi = luoc_do(engine)
-        assert moi[muc] != goc[muc], f'{muc}: không thấy lệch sau {cau!r}'
+        assert [k for k in moi if moi[k] != goc[k]] == [muc], f'{muc}: lệch sai mục sau {cau!r}'
         goc = moi                                       # lần đổi sau so với lược đồ đã đổi tới đây
 
 

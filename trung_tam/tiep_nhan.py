@@ -244,7 +244,10 @@ def tao(phien, ai, dia_ban_id, thon):
 def khoa_tep(phien, sha256):
     """Khóa giao dịch theo nội dung một tệp kho (pg_advisory_xact_lock, số khoa_chung.so('tep', sha256) — tính được bằng ngôn ngữ khác):
     bên GHI ảnh (nhan_trang) lấy trước khi ghi tệp lên đĩa và giữ tới khi dòng `tep` commit; bên XÓA ảnh đã dọn (xoa_tep_neu_bo) lấy
-    trước khi xét dòng `tep` và giữ tới khi xóa xong tệp. Hai bên loại trừ nhau: ảnh cùng nội dung gửi lại đúng lúc dọn không bị xóa mất."""
+    trước khi xét dòng `tep` và giữ tới khi xóa xong tệp. Hai bên loại trừ nhau: ảnh cùng nội dung gửi lại đúng lúc dọn không bị xóa mất.
+    Phạm vi: chỉ đường gửi ảnh Tiếp nhận (nhan_trang) giữ khóa. Đường khác thêm dòng `tep` (đơn mở / ký chờ, chữ ký đơn, nhập đơn, nhập
+    tệp, hồ sơ quét, tệp địa bàn, báo cáo ngày — Python lẫn Rust) không giữ: tệp bị xóa ở đây là ảnh trang đã mã hóa lại (chuan_hoa_anh),
+    trùng từng byte với tệp đường khác gần như không xảy ra."""
     phien.execute(text('SELECT pg_advisory_xact_lock(:k)'), {'k': khoa_chung.so('tep', sha256)})
 
 
