@@ -711,6 +711,60 @@ pub fn gan_o(rows: &[V], trang: &[TrangKhung<'_>], cot_bo: &[String]) -> Kq<Vec<
     Ok(ra)
 }
 
+/// CN-8: cột đối chiếu giá trị đọc với khung RapidOCR — ô chép thẳng từ giấy. Bỏ cột suy ra (V / W quy đổi tờ, Q địa chỉ 2 cấp, AB /
+/// AG / AL nguồn gốc đã chuẩn hóa) và cột không tìm (`COT_KHONG_TIM`).
+pub const COT_DOI_CHIEU: &[&str] = &[
+    "C", "D", "E", "H", "I", "J", "K", "L", "O", "P", "T", "U", "X", "Z", "AA", "AE", "AF", "AJ", "AK", "AZ",
+];
+
+/// Ô `cot` = `v` có trên dòng `g` không. Mã định danh (C, E, I, P, AZ) phải khớp tuyệt đối (chữ / số liền nhau, không cho sai ký tự
+/// như `_tim_gan`); ngày (D, J), số tờ / thửa, diện tích đã khớp đúng số ở [`khop_dong`]; cột chữ như [`khop_dong`] (cho sai vài ký tự,
+/// đủ phần lớn các từ).
+fn khop_dong_chat(cot: &str, v: &V, g: &[char]) -> Kq<bool> {
+    if COT_MA.contains(&cot) {
+        let mau: Ch = gon_gia(v)?.chars().filter(|&c| la_tu(c)).collect();
+        if mau.is_empty() {
+            return Ok(false);
+        }
+        if mau.len() < 4 {
+            return Ok(tu_rieng(g, &mau).is_some());
+        }
+        let so: Ch = g.iter().copied().filter(|&c| so_hoac_chu(c)).collect();
+        return Ok(tim(&so, &mau).is_some());
+    }
+    Ok(khop_dong(cot, v, g)?.is_some())
+}
+
+/// CN-8: các cột của dòng `r` (trong [`COT_DOI_CHIEU`], có giá trị) mà giá trị đã đọc không thấy trên dòng khung RapidOCR nào của
+/// `cac_khung` (khung các trang của hồ sơ, dạng `pages[].khung`). Không có dòng khung nào → không kết luận (danh sách rỗng).
+pub fn cot_can_xem(r: &Tu, cac_khung: &[&V]) -> Kq<Vec<&'static str>> {
+    let mut dong = Vec::new();
+    for k in cac_khung {
+        dong.extend(cac_dong(k)?);
+    }
+    if dong.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut ra = Vec::new();
+    for &c in COT_DOI_CHIEU {
+        let Some(v) = r.lay(c) else { continue };
+        if v.trong() {
+            continue;
+        }
+        let mut thay = false;
+        for d in &dong {
+            if khop_dong_chat(c, v, &d.g)? {
+                thay = true;
+                break;
+            }
+        }
+        if !thay {
+            ra.push(c);
+        }
+    }
+    Ok(ra)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -738,6 +792,36 @@ mod tests {
         let g = ky("so 0123 4567 8901");
         assert_eq!(khop_dong("I", &V::from("012345678901"), &g).ok().flatten(), Some((3, 17)));
         assert_eq!(khop_dong("I", &V::from("012345678909"), &g).ok().flatten(), Some((3, 17)));
+    }
+
+    #[test]
+    fn can_xem_dinh_danh_chat_chu_noi() {
+        let khung = V::Ds(vec![
+            d("Số CCCD: 0123 4567 8901", 0.1, 0.1, 0.5, 0.15),
+            d("Họ và tên: NGUYEN VAN AN", 0.1, 0.2, 0.5, 0.25),
+            d("Ngày sinh: 05/03/1960", 0.1, 0.3, 0.5, 0.35),
+            d("Thửa đất số: 12, tờ bản đồ số: 7", 0.1, 0.4, 0.5, 0.45),
+        ]);
+        let dong = |i: &str, h: &str, j: &str| {
+            let v = crate::gia::tu! { "I" => V::from(i), "H" => V::from(h), "J" => V::from(j), "U" => V::from("12"), "V" => V::from("99"), "_rel" => V::from("x") };
+            let V::Tu(t) = v else { panic!("tu! không ra dict") };
+            t
+        };
+        // đúng hết; V (quy đổi tờ) không đối chiếu
+        let r = dong("012345678901", "Nguyễn Văn An", "1960-03-05");
+        assert_eq!(cot_can_xem(&r, &[&khung]).ok(), Some(vec![]));
+        // định danh sai một chữ số → cần xem (khop_dong vẫn cho qua); họ tên sai một chữ vẫn qua; ngày sai năm → cần xem
+        let r = dong("012345678909", "Nguyễn Văn Anh", "1961-03-05");
+        assert!(
+            khop_dong("I", &V::from("012345678909"), &ky(&gon("Số CCCD: 0123 4567 8901")))
+                .ok()
+                .flatten()
+                .is_some()
+        );
+        assert_eq!(cot_can_xem(&r, &[&khung]).ok(), Some(vec!["I", "J"]));
+        // không có khung: không kết luận
+        assert_eq!(cot_can_xem(&r, &[]).ok(), Some(vec![]));
+        assert_eq!(cot_can_xem(&r, &[&V::Ds(vec![])]).ok(), Some(vec![]));
     }
 
     #[test]
