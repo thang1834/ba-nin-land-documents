@@ -1,4 +1,4 @@
-"""Migration sqlx (rust/crates/csdl, nhị phân `banin-csdl`) dựng đúng lược đồ của Alembic head: CSDL thử của gói này (engine_thu — vừa
+"""Migration sqlx (rust/crates/csdl, nhị phân `banin-csdl`) dựng đúng lược đồ của Alembic head (và `danh-dau` đánh dấu CSDL do Alembic dựng): CSDL thử của gói này (engine_thu — vừa
 `alembic upgrade head`) so với CSDL thử riêng `<tên>_sqlx` dựng bằng `banin-csdl len` — bảng, cột (thứ tự, kiểu, NOT NULL, mặc định,
 identity, collation), ràng buộc, chỉ mục, trigger, hàm, sequence (và cột sở hữu), kiểu enum, view, rule, policy, extension, chú thích —
 đọc từ pg_catalog, bỏ bảng ghi lượt của mỗi bên (alembic_version, _sqlx_migrations). Thêm revision Alembic mà chưa thêm migration sqlx
@@ -7,6 +7,7 @@ tương ứng (hay chưa đổi csdl::ALEMBIC_HEAD) thì đỏ.
 Cần nhị phân: BANIN_CSDL_RUST=<đường dẫn banin-csdl.exe> (`cargo build -p csdl`); không có thì bỏ qua. Tài khoản của TRUNG_TAM_DB_THU cần
 CREATEDB (tạo / xóa CSDL `<tên>_sqlx`)."""
 
+import hashlib
 import os
 import re
 import subprocess
@@ -115,6 +116,12 @@ def _chay(nhi_phan, *argv):
     return subprocess.run([nhi_phan, *argv], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300)
 
 
+def _cac_migration():
+    """[(số, mô tả)] của csdl::CAC_MIGRATION."""
+    lib = (ROOT / 'rust' / 'crates' / 'csdl' / 'src' / 'lib.rs').read_text(encoding='utf-8')
+    return [(int(so), mo_ta) for so, mo_ta in re.findall(r'\(\s*(\d+),\s*"(\w+)",\s*include_str!', lib)]
+
+
 def _so_migration():
     """Số migration ở csdl::CAC_MIGRATION (mỗi migration một include_str!)."""
     return (ROOT / 'rust' / 'crates' / 'csdl' / 'src' / 'lib.rs').read_text(encoding='utf-8').count('include_str!("../migrations/')
@@ -157,3 +164,94 @@ def test_sqlx_dung_luoc_do_nhu_alembic_head(nhi_phan, engine_thu, csdl_sqlx):
 def test_tham_so_sai_ma_2(nhi_phan):
     r = _chay(nhi_phan, 'len')
     assert r.returncode == 2 and r.stderr.startswith('dùng: banin-csdl')
+
+
+def _alembic_head(engine):
+    from alembic import command
+
+    from trung_tam.csdl import cau_hinh_alembic
+    with engine.begin() as kn:
+        command.upgrade(cau_hinh_alembic(kn), 'head')
+
+
+def test_danh_dau_csdl_alembic_roi_len_khong_chay_lai(nhi_phan, engine_thu, csdl_sqlx):
+    """Bước 2 của cách chuyển: CSDL do Alembic dựng → `danh-dau` ghi đủ `_sqlx_migrations` (không chạy SQL), `len` sau đó không làm gì,
+    lược đồ vẫn như Alembic head; chạy lại `danh-dau` thì báo đã đánh dấu."""
+    url, engine = csdl_sqlx
+    _alembic_head(engine)
+    r = _chay(nhi_phan, 'danh-dau', '--db', url)
+    assert r.returncode == 0, r.stderr
+    assert 'Đã đánh dấu' in r.stdout and '0001 goc: đã chạy' in r.stdout
+    with engine.connect() as kn:
+        dong = kn.execute(text('SELECT version, description, success, execution_time FROM _sqlx_migrations ORDER BY version')).all()
+    assert dong == [(so, mo_ta, True, 0) for so, mo_ta in _cac_migration()]
+    r = _chay(nhi_phan, 'len', '--db', url)                 # checksum khớp: sqlx không chạy lại, không báo lệch
+    assert r.returncode == 0 and '0001 goc: đã chạy' in r.stdout, r.stderr
+    r = _chay(nhi_phan, 'danh-dau', '--db', url)
+    assert r.returncode == 0 and 'đã đánh dấu — không ghi thêm' in r.stdout, r.stderr
+    assert luoc_do(engine) == luoc_do(engine_thu)
+    with engine.connect() as kn:
+        assert kn.execute(text('SELECT version_num FROM alembic_version')).scalar() is not None   # Alembic còn nguyên để quay về
+
+
+def test_danh_dau_tu_choi(nhi_phan, csdl_sqlx):
+    url, engine = csdl_sqlx
+    r = _chay(nhi_phan, 'danh-dau', '--db', url)            # CSDL trống: không có alembic_version
+    assert r.returncode == 1 and 'không có bảng alembic_version' in r.stderr
+    _alembic_head(engine)
+    with engine.begin() as kn:                              # Alembic ở revision khác head của bộ migration
+        kn.execute(text("UPDATE alembic_version SET version_num = 'cu0000000000'"))
+    r = _chay(nhi_phan, 'danh-dau', '--db', url)
+    assert r.returncode == 1 and 'cu0000000000' in r.stderr
+    with engine.connect() as kn:                            # từ chối thì không ghi gì
+        assert kn.execute(text("SELECT to_regclass('_sqlx_migrations')")).scalar() is None
+    with engine.begin() as kn:                              # bảng ghi lượt có dòng lạ
+        kn.execute(text("UPDATE alembic_version SET version_num = :h"), {'h': _head_crate()})
+        kn.execute(text('CREATE TABLE _sqlx_migrations (version BIGINT PRIMARY KEY, description TEXT NOT NULL, installed_on TIMESTAMPTZ '
+                        'NOT NULL DEFAULT now(), success BOOLEAN NOT NULL, checksum BYTEA NOT NULL, execution_time BIGINT NOT NULL)'))
+        kn.execute(text("INSERT INTO _sqlx_migrations VALUES (1, 'goc', now(), TRUE, decode('00', 'hex'), 0)"))
+    r = _chay(nhi_phan, 'danh-dau', '--db', url)
+    assert r.returncode == 1 and 'dòng khác bộ migration' in r.stderr
+    with engine.connect() as kn:                            # từ chối thì dòng cũ còn nguyên
+        assert kn.execute(text('SELECT version, description, success, checksum FROM _sqlx_migrations')).all() == [
+            (1, 'goc', True, bytes(1))]
+    with engine.begin() as kn:                              # đủ số, đúng checksum mà có dòng chưa chạy xong (success = false)
+        kn.execute(text('DELETE FROM _sqlx_migrations'))
+        for so, mo_ta in _cac_migration():
+            kn.execute(text('INSERT INTO _sqlx_migrations VALUES (:s, :m, now(), :x, :c, 0)'),
+                       {'s': so, 'm': mo_ta, 'x': so != 1, 'c': _checksum(so, mo_ta)})
+    r = _chay(nhi_phan, 'danh-dau', '--db', url)
+    assert r.returncode == 1 and 'dòng khác bộ migration' in r.stderr
+
+
+def _checksum(so, mo_ta):
+    """Checksum sqlx của một migration: SHA-384 của SQL."""
+    return hashlib.sha384((ROOT / 'rust' / 'crates' / 'csdl' / 'migrations' / f'{so:04}_{mo_ta}.sql').read_bytes()).digest()
+
+
+def test_len_tu_choi_csdl_alembic_chua_danh_dau(nhi_phan, csdl_sqlx):
+    """`len` trên CSDL do Alembic dựng mà chưa `danh-dau` (bảng ghi lượt chưa có, hay có mà trống) → từ chối, không chạy gì; bảng ghi
+    lượt có mà trống thì `danh-dau` vẫn đánh dấu được, sau đó `len` chạy bình thường."""
+    url, engine = csdl_sqlx
+    _alembic_head(engine)
+    r = _chay(nhi_phan, 'len', '--db', url)
+    assert r.returncode == 1 and 'chạy `banin-csdl danh-dau` trước' in r.stderr
+    with engine.connect() as kn:
+        assert kn.execute(text("SELECT to_regclass('_sqlx_migrations')")).scalar() is None
+    with engine.begin() as kn:
+        kn.execute(text('CREATE TABLE _sqlx_migrations (version BIGINT PRIMARY KEY, description TEXT NOT NULL, installed_on TIMESTAMPTZ '
+                        'NOT NULL DEFAULT now(), success BOOLEAN NOT NULL, checksum BYTEA NOT NULL, execution_time BIGINT NOT NULL)'))
+    r = _chay(nhi_phan, 'len', '--db', url)
+    assert r.returncode == 1 and 'chạy `banin-csdl danh-dau` trước' in r.stderr
+    r = _chay(nhi_phan, 'danh-dau', '--db', url)            # bảng ghi lượt có mà trống: đánh dấu được
+    assert r.returncode == 0 and 'Đã đánh dấu' in r.stdout, r.stderr
+    r = _chay(nhi_phan, 'len', '--db', url)
+    assert r.returncode == 0, r.stderr
+    with engine.connect() as kn:
+        assert [x[0] for x in kn.execute(text('SELECT version FROM _sqlx_migrations ORDER BY version'))] == [
+            so for so, _ in _cac_migration()]
+
+
+def _head_crate():
+    return re.search(r'pub const ALEMBIC_HEAD: &str = "(\w+)";',
+                     (ROOT / 'rust' / 'crates' / 'csdl' / 'src' / 'lib.rs').read_text(encoding='utf-8'))[1]
