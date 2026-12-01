@@ -41,9 +41,8 @@ def _dia_ban(phien, id_):
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
 
 
-def _sau(request, bg, xoa):
-    kho = request.app.state.kho_tep
-    bg.add_task(XH.xoa_dia, kho, xoa)
+def _sau(phien, request, bg, db_id, xoa):
+    XH.xoa_dia(phien, bg, request.app, db_id, xoa)
 
 
 @router.post('/dia-ban/{id_}/xoa-ho-so')
@@ -62,7 +61,7 @@ def xoa_ho_so(id_: int, vao: XoaHoSoVao, request: Request, bg: BackgroundTasks, 
     dem, xoa = XH.xoa_theo_yeu_cau(phien, ai, id_, ma, vao.ly_do.strip())
     if not any(v for v in dem.values()):
         raise LoiApi(404, KHONG_CO, f'Không thấy gì của hồ sơ "{ma}" ở địa bàn này.')
-    _sau(request, bg, xoa)
+    _sau(phien, request, bg, id_, xoa)
     giu = f' {dem["tep_giu"]} tệp còn hồ sơ / địa bàn khác dùng nên giữ.' if dem['tep_giu'] else ''
     return {'ma': ma, 'dem': dem, 'cau': f'Đã xóa dữ liệu cá nhân của hồ sơ "{ma}" trên máy chủ ({dem["tep_xoa"]} tệp).{giu} {XH.CAU_DRIVE}'}
 
@@ -75,5 +74,5 @@ def xoa_anh_ban_giao(id_: int, vao: XoaAnhVao, request: Request, bg: BackgroundT
     if vao.thu:
         return {'thang': XH.THANG_BAN_GIAO, **XH.xem_anh_ban_giao(phien, kho, id_)}
     tom, xoa = XH.xoa_anh_ban_giao(phien, ai, kho, id_)
-    _sau(request, bg, xoa)
+    _sau(phien, request, bg, id_, xoa)
     return {**tom, 'cau': f'Đã xóa {tom["tep_xoa"]} tệp của {tom["ho_so"]} hồ sơ trên máy chủ. {XH.CAU_DRIVE}'}

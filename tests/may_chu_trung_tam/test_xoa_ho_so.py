@@ -399,3 +399,33 @@ def test_dong_so_ghi_hai_ma_chi_bo_ma_nay(may_khach, phien, the_gioi):
     assert MA.lower() not in phien.get(M.TheoDoiThua, giu.id).khoa_tim.lower()
     ls_sau = dict(phien.execute(select(M.LichSu.id, M.LichSu.sau).where(M.LichSu.id.in_(ls_truoc))).all())
     assert ls_sau == ls_truoc                                                  # lịch sử của dòng hồ sơ kia không bị bỏ
+
+
+@pytest.mark.chi_python('đọc kho tệp trên đĩa của tiến trình này')
+def test_xoa_dia_duoi_khoa_tep_giu_tep_vua_gui_lai(may_khach, phien, the_gioi, kho, app_thu, monkeypatch):
+    """Tệp bỏ khỏi đĩa qua TN.xoa_tep_neu_bo (khóa theo sha256, xét lại dòng `tep`): tệp cùng nội dung vừa được gửi lại (có lại dòng
+    `tep` sau commit) thì giữ; tệp khác xóa."""
+    goc, giu = TN.xoa_tep_neu_bo, []
+
+    def xoa(nha_may, kho_, sha):
+        if not giu:                                                   # gửi lại đúng tệp này ngay trước lúc dọn
+            giu.append(sha)
+            with nha_may.begin() as p:
+                p.add(M.Tep(sha256=sha, co=1))
+        return goc(nha_may, kho_, sha)
+    monkeypatch.setattr(TN, 'xoa_tep_neu_bo', xoa)
+    assert _goi(may_khach, the_gioi['qt'], the_gioi['db'].id, thu=False).status_code == 200
+    assert kho.duong(giu[0]).is_file()
+    assert [kho.duong(s).is_file() for s in the_gioi['sha'] if s != giu[0]] == [False] * 4
+
+
+@pytest.mark.chi_python('đọc kho tệp trên đĩa của tiến trình này')
+def test_xoa_dia_qua_hang_viec_khi_bat(may_khach, phien, the_gioi, kho, monkeypatch):
+    """TRUNG_TAM_NEN_HANG_VIEC=1: lệnh không xóa tệp trong tiến trình API mà xếp một việc xoa_anh (máy làm việc xóa — TN.lam_xoa_anh)."""
+    from trung_tam import viec as V
+    monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
+    assert _goi(may_khach, the_gioi['qt'], the_gioi['db'].id, thu=False).status_code == 200
+    assert all(kho.duong(s).is_file() for s in the_gioi['sha'])
+    phien.expire_all()
+    v = phien.execute(select(M.Viec).where(M.Viec.loai == TN.LOAI_VIEC_XOA_ANH)).scalar_one()
+    assert sorted(v.tham_so['sha256']) == sorted(the_gioi['sha'])
