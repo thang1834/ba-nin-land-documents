@@ -92,7 +92,8 @@ def nhom_rong_doc_duoc(p):
             "{ try { $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch {} } }")
     try:
         r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', lenh], capture_output=True, text=True,
-                           env={**os.environ, 'BANIN_TEP_KHOA_KY': str(p)}, timeout=60)
+                           env={**{k: v for k, v in os.environ.items() if k.upper() != 'PSMODULEPATH'}, 'BANIN_TEP_KHOA_KY': str(p)},
+                           timeout=60)    # bỏ PSModulePath: gọi từ PowerShell 7 thì đường mô-đun của nó làm powershell 5.1 không nạp được Get-Acl
     except (OSError, subprocess.TimeoutExpired):
         return set()
     return {d.strip() for d in r.stdout.splitlines()} & SID_RONG
