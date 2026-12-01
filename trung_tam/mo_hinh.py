@@ -372,6 +372,14 @@ class Viec(Base):
     nhat_ky_truc_tiep: Mapped[dict | None] = mapped_column(JSONB)
 
 
+class ViecTep(Base):
+    """Tệp (sha256) của gói vùng tạm máy chủ phát cho một việc máy thợ (BM-6, 29/11/2026 — may_tho.ghi_tep_goi): khóa máy thợ chỉ tải
+    được tệp của việc nó đang giữ (GET /tho/tep/{sha256}). Ghi lại mỗi lần phát gói; dòng của việc đã thôi `dang_lam` dọn ở lần phát kế."""
+    __tablename__ = 'viec_tep'
+    viec_id: Mapped[int] = mapped_column(ForeignKey('viec.id', ondelete='CASCADE'), primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
 # ------------------------------------------------------------------------------------------------------------ hai sổ của địa bàn
 class DaLamNguon(Base):
     """Danh sách hồ sơ ĐÃ LÀM của địa bàn (Biểu 1 — scripts/da_lam.py): file nguồn đã nhập. Mỗi địa bàn một danh sách; nhập lại thì
@@ -653,7 +661,7 @@ class TnTrang(Base):
 
 class TnLichSu(Base):
     """Hàng trước / sau của mỗi lần một trang tiếp nhận được thêm / sửa / xóa, hồ sơ tiếp nhận được sửa — TRIGGER của CSDL ghi (migration
-    c5e1a9d3f7b2), mã không thêm tay; `luot` như nhat_ky.luot của thao tác. Hoàn tác ở trang Tiếp nhận đọc bảng này
+    c5e1a9d3f7b2; d2f6b8a4c1e9 bỏ phien_ban / sua_luc / bia_rev / ma_goi_y khỏi hàng chép), mã không thêm tay; `luot` như nhat_ky.luot của thao tác. Hoàn tác ở trang Tiếp nhận đọc bảng này
     (trung_tam/tiep_nhan_hoan_tac.py). Không khóa ngoại: dòng còn khi trang đã xóa."""
     __tablename__ = 'tn_lich_su'
     __table_args__ = (Index(None, 'ho_so_id', 'luot'),)

@@ -37,6 +37,13 @@ impl Luc {
     }
 }
 
+/// `thu_hai(luc)` của van_hanh: ngày thứ Hai (giờ Việt Nam) của tuần chứa `luc` — 'yyyy-mm-dd'.
+pub fn thu_hai(luc: Luc) -> String {
+    let ngay = (luc.0.div_euclid(1_000_000) + 7 * 3600).div_euclid(86400);
+    let (y, m, d) = lich(ngay - (ngay + 3).rem_euclid(7));
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 /// Giây từ 1970 → (năm, tháng, ngày, giờ, phút, giây) UTC.
 fn tach(giay: i64) -> (i64, i64, i64, i64, i64, i64) {
     let ngay = giay.div_euclid(86400);
