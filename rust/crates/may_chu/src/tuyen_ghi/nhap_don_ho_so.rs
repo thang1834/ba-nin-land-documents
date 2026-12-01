@@ -14,7 +14,9 @@
 //! - manifest / tổng kết gộp bằng `buoc_4_chung::gop_manifest` / `gop_tong_ket`; dòng bảng: `so_sach::ra_soat::tao` rồi `doc` (như
 //!   `review.write_review` rồi `read_review(full=True)`), đặt "Đã kiểm" + ghi chú, áp vào bảng bằng `tho_ocr_xong::ap_bang`.
 //!
-//! `tong_ket.dia_ban` = `config.DIA_BAN` của tiến trình Python (máy chủ không chọn địa bàn → None): bản Rust ghi null.
+//! `tong_ket.dia_ban` = `config.DIA_BAN` của tiến trình Python. Máy chủ không chọn địa bàn (None) → bản Rust ghi null; nguồn của
+//! `config.chon_dia_ban` (biến `GTDD_DIA_BAN`, `<GTDD_DATA_ROOT hay gốc dự án>/data/cau_hinh.json`) cho ra một địa bàn hay đọc không
+//! chắc → nhường Python trước lệnh ghi đầu tiên ([`co_dia_ban_chon`] — cửa chạy cùng thư mục và tệp biến môi trường với banin-api).
 //!
 //! Nhường Python (mọi chỗ đều TRƯỚC lệnh ghi đầu tiên có số id — trừ khóa gửi lại khoa_lap): đơn đang mở `don_id` còn ảnh phải xử lý
 //! hay chưa có phien.json (KhoDon cắt thẻ / đọc QR bằng OpenCV), kết quả đọc thẻ giữ kèm đơn không đúng số CCCD mà đơn có ảnh thẻ (bản
@@ -417,6 +419,44 @@ fn dem_trang(p: &Path) -> Option<u32> {
     (n > 0 && i64::from(n) == dem).then_some(n)
 }
 
+/// `config.chon_dia_ban(DATA_ROOT)` của tiến trình máy chủ Python (đọc lúc nạp config) có ra một địa bàn không — khi có, `config.DIA_BAN`
+/// (ghi vào `tong_ket.dia_ban`) khác None mà bản Rust không tự tính chắc được. `bien`: giá trị biến `GTDD_DIA_BAN`; `goc`: gốc dữ liệu
+/// (`GTDD_DATA_ROOT` hay gốc dự án). Biến có chữ → dùng nó (`.strip()`); không thì `<goc>/data/cau_hinh.json` khóa `dia_ban`. Không đọc chắc
+/// (tệp hỏng, khóa không phải chữ, không phải dict) → true (nhường: bản Python làm, đúng giá trị của nó).
+fn co_dia_ban_chon(bien: Option<&str>, goc: &Path) -> bool {
+    if let Some(v) = bien.filter(|v| !v.is_empty()) {
+        return !loi::py::cat(v).is_empty();
+    }
+    let Ok(b) = std::fs::read(goc.join("data").join("cau_hinh.json")) else {
+        return false; // OSError → None
+    };
+    match crate::tuyen::ban_do::json::doc(&b) {
+        Ok(J::Tu(t)) => match ph::lay(&t, "dia_ban") {
+            None => false,
+            Some(v) if !ph::dung(v) => false,
+            Some(J::Chu(s)) => !loi::py::cat(s).is_empty(),
+            Some(_) => true,
+        },
+        _ => true,
+    }
+}
+
+/// [`co_dia_ban_chon`] với môi trường của cửa: gốc dữ liệu = `GTDD_DATA_ROOT` hay thư mục chạy (cùng WorkingDirectory với banin-api — gốc
+/// dự án, `PROJECT_ROOT` của config); thư mục chạy không phải gốc dự án (không có scripts/config.py) → coi như có (nhường).
+fn may_chu_chon_dia_ban() -> bool {
+    let bien = std::env::var("GTDD_DIA_BAN").ok();
+    let goc = match std::env::var_os("GTDD_DATA_ROOT").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => {
+            if !Path::new("scripts").join("config.py").is_file() {
+                return true;
+            }
+            PathBuf::from(".")
+        }
+    };
+    co_dia_ban_chon(bien.as_deref(), &goc)
+}
+
 /// Thư mục tạm (tempfile.TemporaryDirectory): xóa khi xong.
 struct Tam(PathBuf);
 
@@ -720,7 +760,7 @@ fn tinh(v: &Vao<'_>) -> Kq<Ra> {
         &them,
         Some(&lan),
     ))?;
-    // config.DIA_BAN của tiến trình máy chủ (không chọn địa bàn) → None
+    // config.DIA_BAN của tiến trình máy chủ (không chọn địa bàn — chọn thì luu_ho_so đã nhường) → None
     tk.dat("dia_ban", cj::J::Rong);
     // ocr_lai cũ giữ (gop_tong_ket của crate chưa làm phần OCR lại)
     if let Some(cj::J::Tu(ol)) = tk_cu.and_then(|c| c.lay("ocr_lai")) {
@@ -1101,6 +1141,10 @@ pub async fn luu_ho_so(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         Some((_, m, t)) => (m.clone(), t.clone()),
         None => (None, None),
     };
+    // tong_ket.dia_ban = config.DIA_BAN của tiến trình Python: chỉ ghi được null — máy chủ chọn địa bàn thì để bản Python làm
+    if may_chu_chon_dia_ban() {
+        return Err(nhuong("máy chủ Python chọn địa bàn (config.DIA_BAN → tong_ket.dia_ban)"));
+    }
     let vao = Vao {
         ma: &ma,
         don_vi: &don_vi,
@@ -1267,6 +1311,37 @@ pub async fn luu_ho_so(g: &mut Ghi<'_>) -> Kq<TraLoi> {
 #[cfg(test)]
 mod thu {
     use super::*;
+
+    #[test]
+    fn dia_ban_chon_nhu_config() {
+        let goc = std::env::temp_dir().join(format!("banin_luu_ho_so_db_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&goc);
+        // không biến, không tệp → None
+        assert!(!co_dia_ban_chon(None, &goc));
+        // biến có chữ → địa bàn; biến chỉ khoảng trắng → '' (None); biến rỗng → đọc tệp
+        assert!(co_dia_ban_chon(Some(" bac_ninh/cam_ly "), &goc));
+        assert!(!co_dia_ban_chon(Some("  "), &goc));
+        let tep = goc.join("data").join("cau_hinh.json");
+        std::fs::create_dir_all(tep.parent().unwrap()).unwrap();
+        for (noi_dung, co) in [
+            (r#"{"dia_ban": "bac_ninh/cam_ly"}"#, true),
+            (r#"{"dia_ban": "  "}"#, false),
+            (r#"{"dia_ban": null, "khac": 1}"#, false),
+            (r#"{"khac": 1}"#, false),
+            (r#"{"dia_ban": 5}"#, true),
+            ("[1]", true),
+            ("{hỏng", true),
+        ] {
+            std::fs::write(&tep, noi_dung).unwrap();
+            assert_eq!(co_dia_ban_chon(None, &goc), co, "{noi_dung}");
+            assert_eq!(co_dia_ban_chon(Some(""), &goc), co, "{noi_dung}");
+        }
+        // biến khác rỗng thì không đọc tệp: chỉ khoảng trắng → '' (None) dù tệp có địa bàn
+        std::fs::write(&tep, r#"{"dia_ban": "x/y"}"#).unwrap();
+        assert!(!co_dia_ban_chon(Some(" "), &goc));
+        assert!(co_dia_ban_chon(Some("a/b"), &goc));
+        let _ = std::fs::remove_dir_all(&goc);
+    }
 
     #[test]
     fn ngay_sinh_nhu_strptime() {
