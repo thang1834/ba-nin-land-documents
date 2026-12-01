@@ -106,6 +106,7 @@ BANG = {
     # ---- dang_nhap
     'POST /api/v1/dang-nhap/google': CK('cửa đăng nhập: kiểm ID token Google, Gmail phải có sẵn'),
     'POST /api/v1/dang-xuat': CHUNG(_CUA_MINH),
+    'POST /api/v1/phien-web/cookie': CHUNG(_CUA_MINH),         # đổi chuỗi của chính phiên đang gọi sang cookie
     'GET /api/v1/toi': CHUNG(_CUA_MINH, loc=True),
     'POST /api/v1/ma-ghep': X(json=lambda tg: {'dia_ban_id': tg['b']}),
     'POST /api/v1/dang-nhap/ma-ghep': CK('cửa đăng nhập bằng mã ghép một lần'),

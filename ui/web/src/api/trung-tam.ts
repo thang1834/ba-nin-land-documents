@@ -1,10 +1,10 @@
 // Lời gọi MÁY CHỦ TRUNG TÂM (trung_tam/, docs/may-chu-trung-tam.md) — mọi lời gọi máy chủ của giao diện đi qua đây (giao diện cục bộ 8501
 // đã gỡ 24/11/2026). Trang chạy dưới /lam-viec/ của chính máy chủ trung tâm (web.ts) → địa chỉ máy chủ = nguồn gốc của trang (không cần
-// CORS); đăng nhập bằng chuỗi phiên trong header Authorization.
-// - Trình duyệt: phiên do trang đăng nhập web ghi (localStorage của máy; mã ghép: sessionStorage của thẻ), đọc lại ở MỖI lời gọi; trả
-//   lời mang chuỗi phiên mới (header X-BaNin-Phien-Moi — máy chủ đổi chuỗi mỗi 24 giờ) → ghi vào đúng nơi đó (web.ts doiPhienWeb), các
-//   thẻ khác dùng theo ở lời gọi sau; chỉ nhận khi X-BaNin-Phien-Cu khớp đầu băm chuỗi vừa gửi (trả lời bộ đệm phát lại thì bỏ). 401 → bỏ phiên, vỏ hiện lại màn đăng nhập — trừ khi nơi giữ phiên đã có chuỗi khác (thẻ khác vừa
-//   nhận chuỗi mới / đăng nhập lại): gọi lại một lần bằng chuỗi đó.
+// CORS).
+// - Trình duyệt (từ 01/12/2026, BM-8 bước hai): chuỗi phiên nằm trong cookie HttpOnly máy chủ đặt lúc đăng nhập — trang không đọc được,
+//   không gửi header Authorization; lời gọi cùng tên miền tự mang cookie (máy chủ đổi chuỗi mỗi 24 giờ bằng Set-Cookie, chống CSRF bằng
+//   Sec-Fetch-Site / Origin mà trình duyệt tự gắn). Trang chỉ đọc dấu đăng nhập (web.ts phienWeb) ở MỖI lời gọi. 401 → bỏ dấu, vỏ hiện lại
+//   màn đăng nhập — trừ khi dấu đã khác lúc gửi (thẻ khác vừa đăng nhập lại): gọi lại một lần.
 // - Trong cửa sổ app Bá Nin (app 0.7.0 trở đi mở thẳng /lam-viec/): phiên lấy từ app bằng lệnh `phien_trung_tam` (vo_app,
 //   capabilities/giao-dien.json) — không đăng nhập Google trên trang, không ghi localStorage / sessionStorage.
 // - Lệnh ghi mang Idempotency-Key (mỗi thao tác một khóa): mạng chập chờn gửi lại không ghi hai lần.
@@ -16,9 +16,10 @@
 import { LoiApi, luuFile } from './client'
 import { goiYBanWeb, HEADER_BAN } from './ban-web'
 import { dauLuu, docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
-import { datPhienWeb, doiPhienWeb, HEADER_PHIEN_CU, HEADER_PHIEN_MOI, phienWeb } from './web'
+import { datPhienWeb, phienWeb } from './web'
 
-export interface PhienTrungTam { may_chu: string; phien: string; ban: string }
+/** `phien`: chuỗi phiên của app (header Authorization); '' ở trình duyệt (cookie HttpOnly) — khi đó `dau` là dấu đăng nhập lúc đọc. */
+export interface PhienTrungTam { may_chu: string; phien: string; ban: string; dau?: string }
 /** Địa bàn của GET /api/v1/dia-ban; cap_tinh / cap_xa: chữ cấp thật ('Thành phố', 'Xã'… — '' chưa biết; máy chủ cũ không trả). */
 export interface DiaBanTt { id: number; ma: string; ten_tinh: string; ten_xa: string; cap_tinh?: string; cap_xa?: string }
 
@@ -64,8 +65,8 @@ function laPhien(v: unknown): v is PhienTrungTam {
 async function hoiApp(): Promise<PhienTrungTam | null> {
   const invoke = invokeHam()
   if (!invoke) {
-    const phien = phienWeb()
-    return phien ? { may_chu: location.origin, phien, ban: '' } : null
+    const dau = phienWeb()
+    return dau ? { may_chu: location.origin, phien: '', ban: '', dau } : null
   }
   try {
     const v = await invoke('phien_trung_tam')
@@ -84,25 +85,11 @@ export function layPhien(lamMoi = false): Promise<PhienTrungTam | null> {
   return nho
 }
 
-/** 16 ký tự đầu băm SHA-256 (hex) của chuỗi phiên — như xac_thuc.bam(chuoi)[:16]; trang không có crypto.subtle (không HTTPS) → null. */
-async function dauBam(chuoi: string): Promise<string | null> {
-  const s = globalThis.crypto?.subtle
-  if (!s) return null
-  const b = new Uint8Array(await s.digest('SHA-256', new TextEncoder().encode(chuoi)))
-  return Array.from(b.subarray(0, 8), x => x.toString(16).padStart(2, '0')).join('')
-}
+/** Header Authorization của phiên: chỉ trong app (phiên app); trình duyệt đi bằng cookie. */
+export const dauPhien = (p: PhienTrungTam): Record<string, string> => (p.phien ? { Authorization: `Bearer ${p.phien}` } : {})
 
-/** Trình duyệt: trả lời `r` của lời gọi bằng chuỗi `cu` mang chuỗi phiên mới → ghi lại (trong app không có: phiên app không đổi chuỗi).
- *  X-BaNin-Phien-Cu không khớp chuỗi vừa gửi = trả lời không phải của lời gọi này (bộ đệm trình duyệt phát lại trả lời cũ) → bỏ. */
-async function nhanPhienMoi(cu: string, r: Response) {
-  const moi = r.headers.get(HEADER_PHIEN_MOI)
-  if (!moi || invokeHam()) return
-  const dau = await dauBam(cu)
-  if (dau === null || r.headers.get(HEADER_PHIEN_CU) === dau) doiPhienWeb(cu, moi)
-}
-
-/** Trình duyệt: nơi giữ phiên đã có chuỗi khác `cu` (thẻ khác vừa nhận chuỗi mới / đăng nhập lại) — 401 của chuỗi cũ không phải hết phiên. */
-const daDoiPhien = (cu: string) => !invokeHam() && (phienWeb() ?? cu) !== cu
+/** Trình duyệt: dấu đăng nhập đã khác lúc gửi `p` (thẻ khác vừa đăng nhập lại — cookie mới) — 401 của lời gọi đó không phải hết phiên. */
+const daDoiPhien = (p: PhienTrungTam) => !invokeHam() && (phienWeb() ?? p.dau) !== p.dau
 
 function dungUrl(goc: string, duong: string, tham?: Tham) {
   const q = new URLSearchParams()
@@ -204,7 +191,7 @@ function goiChu(method: string, duong: string, tc: TuyChonGoi): Promise<string |
 async function goiMotLan(method: string, duong: string, tc: TuyChonGoi, goiLai = false): Promise<Response> {
   const p = await layPhien()
   if (!p) throw new LoiApi(401, 'chua_dang_nhap', CHUA_DANG_NHAP)
-  const h: Record<string, string> = { Authorization: `Bearer ${p.phien}`, Accept: 'application/json' }
+  const h: Record<string, string> = { ...dauPhien(p), Accept: 'application/json' }
   if (p.ban) h['X-BaNin-Ban'] = p.ban
   if (tc.than !== undefined) h['Content-Type'] = 'application/json'
   if (tc.tho !== undefined) h['Content-Type'] = 'application/octet-stream'
@@ -218,9 +205,8 @@ async function goiMotLan(method: string, duong: string, tc: TuyChonGoi, goiLai =
     throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
   }
   goiYBanWeb(r.headers.get(HEADER_BAN))                  // bản web: mã lệch (có thể từ bộ đệm) → hỏi lại máy chủ, khác thật mới là bản mới
-  await nhanPhienMoi(p.phien, r)
   if (r.ok) return r
-  if (r.status === 401 && !goiLai && daDoiPhien(p.phien)) return goiMotLan(method, duong, tc, true)
+  if (r.status === 401 && !goiLai && daDoiPhien(p)) return goiMotLan(method, duong, tc, true)
   let than: Record<string, unknown> = {}
   try {
     const v: unknown = await r.json()
@@ -262,6 +248,23 @@ async function goiCoLuu<T>(duong: string, tham: Tham, docLuu = true, tc: TuyChon
   return JSON.parse(than) as T
 }
 
+export const CAU_CHUA_DANG_XUAT = 'Chưa đăng xuất được — máy chủ chưa xác nhận. Kiểm mạng rồi bấm Đăng xuất lại.'
+
+/** Đăng xuất bản web trong trình duyệt: máy chủ kết thúc phiên và xóa cookie HttpOnly (trang không tự xóa được cookie đó). Chỉ bỏ dấu
+ *  đăng nhập khi máy chủ xác nhận, hoặc báo phiên đã hết (401 — máy chủ cũng đã xóa cookie). Lỗi khác (mất mạng, 5xx) → ném LoiApi
+ *  CAU_CHUA_DANG_XUAT, vẫn đăng nhập: bỏ dấu lúc đó là để lại cookie + phiên còn sống tới 30 ngày cho người ngồi sau trên máy dùng chung. */
+export async function dangXuatWeb(): Promise<void> {
+  try {
+    await trungTam.post('/api/v1/dang-xuat')
+  } catch (e) {
+    if (!(e instanceof LoiApi && e.status === 401)) {
+      throw new LoiApi(e instanceof LoiApi ? e.status : 0, 'chua_dang_xuat', CAU_CHUA_DANG_XUAT)
+    }
+  }
+  nho = null
+  datPhienWeb(null)
+}
+
 export const trungTam = {
   get: <T>(duong: string, tham?: Tham, tc?: TuyChonDoc) => goi<T>('GET', duong, { ...tc, tham }),
   /** GET đọc từ máy chủ, không bao giờ trả bản lưu khi mất mạng (vẫn lưu lời đáp nếu là đường được lưu) — tải sẵn bản đồ. */
@@ -273,7 +276,7 @@ export const trungTam = {
   del: <T>(duong: string, tham?: Tham) => goi<T>('DELETE', duong, { tham }),
   /** PUT thân là nội dung một file (tải file lên). */
   guiTep: <T>(duong: string, tep: Blob, tham?: Tham) => goi<T>('PUT', duong, { tham, tho: tep }),
-  /** GET nội dung nhị phân (ảnh trang): thẻ ảnh không gửi được header Authorization nên trang tải bằng fetch rồi dựng URL blob. */
+  /** GET nội dung nhị phân (ảnh trang): tải bằng fetch rồi dựng URL blob (trong app thẻ ảnh không gửi được header Authorization). */
   async blob(duong: string): Promise<Blob> {
     return (await goiTho('GET', duong)).blob()
   },
@@ -375,14 +378,13 @@ function moLuong(ngu: (ms: number) => Promise<void>) {
       let canh: ReturnType<typeof setTimeout> | undefined
       const conSong = () => { clearTimeout(canh); canh = setTimeout(boNoi, IM_TOI_DA_MS) }
       try {
-        const h: Record<string, string> = { Authorization: `Bearer ${p.phien}`, Accept: 'text/event-stream' }
+        const h: Record<string, string> = { ...dauPhien(p), Accept: 'text/event-stream' }
         if (p.ban) h['X-BaNin-Ban'] = p.ban
         conSong()
         const r = await fetchHam(`${p.may_chu}/api/v1/su-kien${conTroLuong === null ? '' : `?tu=${conTroLuong}`}`, { headers: h, signal: noi.signal })
         if (huy.signal.aborted) return
-        await nhanPhienMoi(p.phien, r)
         if (r.status === 401) {
-          if (daDoiPhien(p.phien)) continue noi          // chuỗi cũ, thẻ khác đã nhận chuỗi mới: nối lại ngay bằng chuỗi đó
+          if (daDoiPhien(p)) continue noi                // thẻ khác vừa đăng nhập lại: nối lại ngay bằng cookie mới
           nho = null
           hetLuong(true)
           return
@@ -390,9 +392,10 @@ function moLuong(ngu: (ms: number) => Promise<void>) {
         if (!r.ok || !r.body) throw new Error('luồng sự kiện không mở được')
         baoNoi(true)
         hong = 0
+        const moLuc = Date.now()
         const doc = r.body.getReader(), giai = new TextDecoder()
         let dem = ''
-        for (;;) {
+        nhan: for (;;) {
           const { done, value } = await doc.read()
           if (huy.signal.aborted) return
           if (done) break
@@ -402,7 +405,13 @@ function moLuong(ngu: (ms: number) => Promise<void>) {
             const sk = docKhoi(dem.slice(0, i))
             dem = dem.slice(i + 2)
             if (sk === 'het_phien') {
-              if (daDoiPhien(p.phien)) continue noi        // chuỗi luồng đang dùng hết 10 phút giữ sau lần đổi: nối lại bằng chuỗi mới
+              if (daDoiPhien(p)) continue noi
+              // trình duyệt: chuỗi luồng đang dùng hết 10 phút giữ sau lần đổi chuỗi — nối lại, trình duyệt gửi cookie mới; phiên hết thật
+              // thì lần nối trả 401 (dừng hẳn bên trên). Luồng vừa mở đã báo hết: nối lại theo nhịp chờ như khi đứt, không dồn.
+              if (!invokeHam()) {
+                if (Date.now() - moLuc > 60_000) continue noi
+                break nhan
+              }
               nho = null
               hetLuong(true)
               return
@@ -426,8 +435,8 @@ function moLuong(ngu: (ms: number) => Promise<void>) {
 }
 
 /** Nghe sự kiện từ sau sự kiện `tu` (con trỏ `su_kien_id` máy chủ trả kèm dữ liệu vừa đọc; null: từ lúc nối — nơi nghe phải chịu được sự
- *  kiện cũ phát lại và tự đọc lại dữ liệu mỗi lần `ketNoi(true)`). Thẻ EventSource không gửi được header Authorization nên đọc luồng bằng
- *  fetch. Đứt kết nối thì tự nối lại từ sự kiện cuối đã nhận — không mất, không lặp. Phiên hết hiệu lực (máy chủ gửi `het_phien` hoặc trả
+ *  kiện cũ phát lại và tự đọc lại dữ liệu mỗi lần `ketNoi(true)`). Đọc luồng bằng fetch (trong app thẻ EventSource không gửi được header
+ *  Authorization). Đứt kết nối thì tự nối lại từ sự kiện cuối đã nhận — không mất, không lặp. Phiên hết hiệu lực (máy chủ gửi `het_phien` hoặc trả
  *  401) thì báo mất kết nối rồi dừng hẳn. Trả hàm dừng. */
 export function ngheSuKien(tu: number | null, nhan: (sk: SuKien) => void, tc: TuyChonNghe = {}): () => void {
   const ng: NguoiNghe = { conTro: tu ?? conTroLuong ?? 0, nhan, tc }

@@ -43,7 +43,7 @@ def _khop_rust(mau, duong):
 # ------------------------------------------------------------------------------------------------------------ bảng tuyến
 def test_bang_tuyen_dien_thoai_khop_cua_rust_va_ton_tai():
     rs = _bang_rust()
-    assert len(rs) == len(set(rs)) == len(TUYEN_CUA_DIEN_THOAI) == 33
+    assert len(rs) == len(set(rs)) == len(TUYEN_CUA_DIEN_THOAI) == 34
     assert set(rs) == {(pt, _mau(d)) for pt, d in TUYEN_CUA_DIEN_THOAI}
     assert {(pt, d) for pt, d in TUYEN_CUA_DIEN_THOAI} <= {tuple(k.split(' ', 1)) for k in BANG}, 'tuyến điện thoại không còn trong app'
     # không tuyến nào của điện thoại chạm quản trị / mã ghép / máy thợ / nhập / sự kiện / tạo việc
