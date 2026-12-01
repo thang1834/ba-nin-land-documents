@@ -5,7 +5,7 @@ Python tăng phien_ban cùng lệnh UPDATE với ô đổi còn cửa Rust tăng
 trigger — bảng, trigger, dòng đã ghi giữ nguyên.
 
 Revision ID: d2f6b8a4c1e9
-Revises: c5e1a9d3f7b2
+Revises: 784e302166f0
 Create Date: 2026-11-29 16:00:00
 
 """
@@ -15,7 +15,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = 'd2f6b8a4c1e9'
-down_revision: Union[str, Sequence[str], None] = 'c5e1a9d3f7b2'
+down_revision: Union[str, Sequence[str], None] = '784e302166f0'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
