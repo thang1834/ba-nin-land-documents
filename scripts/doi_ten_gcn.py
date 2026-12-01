@@ -46,6 +46,7 @@ import time
 from collections import Counter
 from concurrent.futures import BrokenExecutor, ProcessPoolExecutor, as_completed
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 import openpyxl
@@ -381,10 +382,10 @@ def _chua_hoi_llm(muc):
 
 def doi_chieu_llm(anh, transcribe=None):
     """Ảnh cắt dòng mã (bytes JPEG) → mã LLM đọc ('CI 540198'), '' khi LLM trả lời nhưng không ra dạng mã, None khi LLM không trả lời
-    (mất kết nối, hết hạn mức…)."""
+    (mất kết nối, hết hạn mức…). Ảnh gửi đi là phần cắt của GCN: loại 'gcn' (config.LLM_DUOC_GUI)."""
     if transcribe is None:
         from ocr import llm_ocr
-        transcribe = llm_ocr.transcribe
+        transcribe = partial(llm_ocr.transcribe, loai_anh='gcn')
     fd, tam = tempfile.mkstemp(suffix='.jpg')
     try:
         with os.fdopen(fd, 'wb') as f:
