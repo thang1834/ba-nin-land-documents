@@ -404,3 +404,30 @@ def test_chay_lenh_tu_pythonw_khong_bat_cua_so(monkeypatch, tmp_path):
         monkeypatch.setattr(lenh_rust.sys, 'executable', str(tmp_path / exe))
         assert lenh_rust.chay_lenh('don-cu', ['--tu-dong']) == 0
         assert ('creationflags' in goi[-1]) == co, exe
+
+
+def test_kho_email_mac_dinh_khop_ban_rust():
+    """`banin kho-dang-nhap` chép Gmail kho mặc định từ config.KHO_EMAIL_MAC_DINH: sửa một bên thì sửa cả bên kia."""
+    rs = (GOC / 'rust' / 'crates' / 'banin' / 'src' / 'kho_dang_nhap.rs').read_text(encoding='utf-8')
+    # đọc từ mã nguồn: conftest đặt rỗng config.KHO_EMAIL_MAC_DINH trong lượt test
+    py = re.search(r"^KHO_EMAIL_MAC_DINH = '([^']*)'", (GOC / 'scripts' / 'config.py').read_text(encoding='utf-8'), re.M)
+    assert py and py.group(1) and f'const EMAIL_MAC_DINH: &str = "{py.group(1)}";' in rs
+
+
+def test_bang_loi_oauth_khop_oauthlib():
+    """`banin kho-dang-nhap` chép bảng mã lỗi → lớp lỗi của oauthlib.raise_from_error: so với bản oauthlib đang cài."""
+    import inspect
+
+    from oauthlib.oauth2.rfc6749 import errors as E
+    rs = (GOC / 'rust' / 'crates' / 'banin' / 'src' / 'kho_dang_nhap.rs').read_text(encoding='utf-8')
+    bang = rs[rs.index('const LOI_OAUTH'):]
+    bang = bang[:bang.index('];')]
+    cua_rust = re.findall(r'\(\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]*)",?\s*\)', bang)
+    ma = sorted({c.error for _, c in inspect.getmembers(E, inspect.isclass) if getattr(c, 'error', None)})
+    cua_py = []
+    for m in ma:
+        try:
+            E.raise_from_error(m, {'error': m})
+        except E.OAuth2Error as e:
+            cua_py.append((m, type(e).__name__, e.description or ''))
+    assert cua_rust == cua_py
