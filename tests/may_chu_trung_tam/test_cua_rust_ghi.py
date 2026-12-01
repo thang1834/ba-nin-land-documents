@@ -378,9 +378,13 @@ def _chay(m, kh):
     return ra, _anh(m)
 
 
+GIO_PHUT = re.compile(r'\d{2}:\d{2}')     # trường `gio` (HH:MM giờ VN, vd đơn ĐKĐĐ): hai lượt py / rs chạy cách nhau có thể qua ranh giới phút
+
+
 def _chuan(v, bo=()):
     if isinstance(v, dict):
-        return {k: ('BỎ' if k in bo else _chuan(x, bo)) for k, x in v.items()}
+        return {k: ('BỎ' if k in bo else 'GIỜ' if k == 'gio' and isinstance(x, str) and GIO_PHUT.fullmatch(x) else _chuan(x, bo))
+                for k, x in v.items()}
     if isinstance(v, list):
         return [_chuan(x, bo) for x in v]
     return GIO.sub('GIỜ', v) if isinstance(v, str) else v
