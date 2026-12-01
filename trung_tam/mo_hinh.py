@@ -661,7 +661,7 @@ class TnTrang(Base):
 
 class TnLichSu(Base):
     """Hàng trước / sau của mỗi lần một trang tiếp nhận được thêm / sửa / xóa, hồ sơ tiếp nhận được sửa — TRIGGER của CSDL ghi (migration
-    c5e1a9d3f7b2), mã không thêm tay; `luot` như nhat_ky.luot của thao tác. Hoàn tác ở trang Tiếp nhận đọc bảng này
+    c5e1a9d3f7b2; d2f6b8a4c1e9 bỏ phien_ban / sua_luc / bia_rev / ma_goi_y khỏi hàng chép), mã không thêm tay; `luot` như nhat_ky.luot của thao tác. Hoàn tác ở trang Tiếp nhận đọc bảng này
     (trung_tam/tiep_nhan_hoan_tac.py). Không khóa ngoại: dòng còn khi trang đã xóa."""
     __tablename__ = 'tn_lich_su'
     __table_args__ = (Index(None, 'ho_so_id', 'luot'),)
