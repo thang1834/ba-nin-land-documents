@@ -12,6 +12,7 @@ import { PHIM_RA_SOAT } from '../../api/bang-phim'
 import { bieuTuong } from '../../bieu-tuong'
 import OChon from '../chung/OChon.vue'
 import { cauDau, type DauDong } from '../lich_su/lich-su'
+import { canXemDong } from './can-xem'
 import { chuanNgay, CHUA, DA, LOAI, type DongRs, type NhapForm } from './ra-soat'
 
 type BoCuc = [string[], (number | string)[]][]
@@ -32,6 +33,8 @@ const hang = computed(() => props.boCuc.map(([cot, rong]) => ({
   cot,
   luoi: rong.includes('stretch') ? rong.map(w => (w === 'stretch' ? 'minmax(0,1fr)' : `${w}px`)).join(' ') : rong.map(w => `minmax(0,${w}fr)`).join(' '),
 })))
+
+const canXem = computed(() => canXemDong(props.dong))          // CN-8: ô cần xem theo RapidOCR (cờ TO_O_CAN_XEM, tắt sẵn)
 
 function nhan(c: string) {
   return `${c} · ${props.tenCot[c] ?? c}` + (props.dong._yellow.includes(c) ? ' 🟨' : '')
@@ -95,6 +98,7 @@ const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/m
             <span class="nhan--sua">{{ nhan(c) }}</span>
           </UTooltip>
           <template v-else>{{ nhan(c) }}</template>
+          <UBadge v-if="canXem.includes(c)" label="Cần xem" color="warning" variant="subtle" size="sm" class="ml-1" />
         </template>
         <!-- D: ô lịch dd/mm/yyyy, năm 1800–2100 -->
         <UTooltip v-if="c === 'D'" :text="dong._goi_y_D || undefined">
