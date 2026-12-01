@@ -148,6 +148,7 @@ def test_so_nhan_mo_toi_va_sat_nguong(phien):
     db, *_ = _ho_so(phien)
     ro = {'net': 300.0, 'sang': 200.0, 'nhan': []}
     _nhan(phien, db, ro, {**ro, 'net': 310.0}, datetime(2026, 11, 28, tzinfo=timezone.utc))             # trùng
+    _nhan(phien, db, ro, ro, datetime(2026, 11, 27, 18, tzinfo=timezone.utc))                         # 01:00 ngày 28/11 giờ VN: cùng ngày
     _nhan(phien, db, {'net': 20.0, 'sang': 200.0, 'nhan': ['ảnh mờ']}, {'net': 22.0, 'sang': 200.0, 'nhan': ['ảnh mờ']},
           datetime(2026, 11, 29, tzinfo=timezone.utc))                                                     # trùng (mờ hẳn)
     v_lech = _nhan(phien, db, ro, {'net': 300.0, 'sang': 60.0, 'nhan': ['ảnh tối']})                     # lệch hẳn
@@ -155,7 +156,7 @@ def test_so_nhan_mo_toi_va_sat_nguong(phien):
     _nhan(phien, db, {'net': 300.0, 'sang': 115.0, 'nhan': []}, {'net': 300.0, 'sang': 118.0, 'nhan': []})    # trùng, sát ngưỡng tối
     v_none = _nhan(phien, db, ro, None)                                                                  # Rust không giải được → lệch
     kq = anh_so.so(phien)
-    assert kq['nhan'] == {'dat': 3, 'lech': 3, 'sat': 2, 'ngay': 3}
+    assert kq['nhan'] == {'dat': 4, 'lech': 3, 'sat': 2, 'ngay': 3}                                     # theo UTC sẽ là 4 ngày
     assert sorted(c['viec_id'] for c in kq['ca_lech']) == [v_lech.id, v_none.id]                         # lệch sát ngưỡng kê riêng
     assert [c['viec_id'] for c in kq['ca_sat']][0] == v_sat.id and all(c['sat_nguong'] for c in kq['ca_sat'])
     assert anh_so.sat_nguong({'net': 50, 'sang': 200}) and not anh_so.sat_nguong({'net': 51, 'sang': 121})

@@ -299,6 +299,16 @@ def test_so_nhan_byte_goc_ban_rust_trung_nhan_python(m):
         assert abs(net - py['net']) <= 0.15 * py['net'] + 2, (ten, py, net)
     with pytest.raises(m.KhongChac):
         m.anh_do_anh_tep(b'khong phai anh')
+    # ảnh khai 100.000 × 100.000 điểm (chỉ phần đầu tệp — "bom giải nén"): từ chối trước khi giải nén, không cấp phát
+    import struct
+    import zlib
+
+    def khuc(loai, d):
+        return struct.pack('>I', len(d)) + loai + d + struct.pack('>I', zlib.crc32(loai + d))
+    dau = khuc(b'IHDR', struct.pack('>IIBBBBB', 100_000, 100_000, 8, 2, 0, 0, 0))
+    bom = bytes([0x89]) + b'PNG' + bytes([13, 10, 26, 10]) + dau + khuc(b'IEND', b'')
+    with pytest.raises(m.KhongChac):
+        m.anh_do_anh_tep(bom)
 
 
 def test_ocr_boc_khung_dong(monkeypatch, tmp_path):

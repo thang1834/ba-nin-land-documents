@@ -16,7 +16,7 @@ ket_qua.may_tho (tuyến chỉ-Rust POST /tho/viec/{id}/anh-so); kết quả c�
   (do_anh trên ảnh đã chuẩn hóa lưu trong kho) với bản Rust (banin_loi.anh_do_anh_tep trên BYTE GỐC gửi lên — như tuyến gửi trang bản
   Rust sẽ làm). Đạt khi cùng tập nhãn (ít điểm ảnh / mờ / tối); bản Rust không giải được ảnh → lệch. Số đo bên nào nằm sát ngưỡng
   (|net − NGUONG_NET| ≤ SAT_NET × NGUONG_NET hay |sang − NGUONG_TOI| ≤ SAT_SANG) thì việc còn được đếm / kê riêng ở 'sat' — lệch ở
-  đó là lật nhãn quanh ngưỡng, khác lệch hẳn. Đếm thêm số ngày có lượt so (điều kiện bật tuyến Rust: docs/ke-hoach-rust.md GĐ5).
+  đó là lật nhãn quanh ngưỡng, khác lệch hẳn. Đếm thêm số ngày (giờ Việt Nam) có lượt so (điều kiện bật tuyến Rust: docs/ke-hoach-rust.md GĐ5).
 
     python -m trung_tam.anh_so [--tu YYYY-MM-DD] [--chi-tiet]     tóm tắt (đạt / lệch / chờ / bỏ theo mục) + các ca lệch — chỉ đọc
     python -m trung_tam.anh_so --don NGAY                          xóa việc so đã kết thúc từ NGAY ngày trước (0: mọi việc so — sau tuần
@@ -27,6 +27,7 @@ import argparse
 import json
 import sys
 from datetime import date
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -39,6 +40,7 @@ NGUONG_GOC = 0.005
 LOAI_SO = 'anh_trang'
 NGUONG_NET, NGUONG_TOI = 40, 110             # = scripts/may_chu/anh.py (test_anh_so kiểm hai bên bằng nhau)
 SAT_NET = 0.25                               # 'net' trong ±25 % ngưỡng (30–50): sát ngưỡng mờ
+GIO_VN = ZoneInfo('Asia/Ho_Chi_Minh')         # đếm "số ngày có lượt so" theo ngày làm việc
 SAT_SANG = 10                                # 'sang' trong ±10 mức ngưỡng (100–120): sát ngưỡng tối
 
 
@@ -124,8 +126,8 @@ def so(phien, tu=None):
         if muc == 'nhan':
             tt, ct, sat = _nhan(v.ket_qua or {})
             kq['nhan'][tt] += 1
-            if v.xong_luc is not None:
-                ngay.add(v.xong_luc.date())
+            if v.xong_luc is not None:                   # ngày theo giờ Việt Nam: lượt 00:00–07:00 không tính sang ngày trước (UTC)
+                ngay.add(v.xong_luc.astimezone(GIO_VN).date())
             if sat:
                 kq['nhan']['sat'] += 1
                 ca_sat.append({**dong, **ct})

@@ -324,12 +324,12 @@ def _gui_trang(phien, ai, kho, request, bg, id_, vao):
         raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
     h = _ho_so(phien, ai, id_, 'sua', khoa=True)
     t, da_co, doi_bia = TN.nhan_trang(phien, kho, ai, h, loai, du_lieu, op, thay, may_tinh=may_tinh)
-    if not da_co:
-        TN.hen_so_nhan(bg, request.app.state.nha_may_phien, kho, t, du_lieu)
     if loai == 'GT' and not da_co:
         _hen_gt(request, bg, h, t, phien)
     if doi_bia:
         _hen_doc_bia(request, bg, phien, h)
+    if not da_co:                                  # sau cùng: BackgroundTasks chạy lần lượt — phần so không làm trễ dò GT / đọc bìa
+        TN.hen_so_nhan(bg, request.app.state.nha_may_phien, kho, t, du_lieu)
     kq = {'trang': TN.ra_trang(t), 'rev': h.phien_ban, 'da_co': da_co}
     return {**kq, 'ho_so': _json(phien, h, ai)} if may_tinh else kq
 

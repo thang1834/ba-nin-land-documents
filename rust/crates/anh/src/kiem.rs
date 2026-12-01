@@ -190,3 +190,15 @@ fn goc_tu_do_dai_hep_nhuong() {
         }
     }
 }
+
+#[test]
+fn mo_toi_da_tu_choi_truoc_khi_giai_nen() {
+    let mut b = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(4, 3, image::Rgb([10, 20, 30]))
+        .write_to(&mut b, image::ImageFormat::Png)
+        .expect("ghi png");
+    let b = b.into_inner();
+    assert!(matches!(pil::mo_toi_da(&b, 11), Err(image::ImageError::Limits(_))));
+    let m = pil::mo_toi_da(&b, 12).expect("đủ trần");
+    assert_eq!((m.w, m.h, &m.d[..3]), (4, 3, &[10u8, 20, 30][..]));
+}
