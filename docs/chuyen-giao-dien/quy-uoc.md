@@ -51,7 +51,9 @@ Không có `tests/api/conftest.py` (mục 7.4). Không đặt file `.py` nào d�
 cd ui/web && npm ci && npm run build
 ```
 
-Node 24.x, npm 11.x (`devEngines` chặn bản khác). `npm run check` = build + `vue-tsc` + `vitest run`. Không chạy `npm audit fix --force`.
+Node 24.x, npm 11.x (`devEngines` chặn bản khác). `npm run check` = build + kiểm cỡ gói + `vue-tsc` + ESLint (`npm run lint`) + `vitest run`. Không chạy `npm audit fix --force`.
+
+**ESLint** (29/11/2026, người dùng chốt có — câu hỏi 5 của [nang-nuxt-ui-4-13.md](nang-nuxt-ui-4-13.md)): `cd ui/web && npm run lint` (cấu hình `ui/web/eslint.config.js`). Chỉ bắt lỗi thật (bộ khuyên dùng của ESLint, typescript-eslint, `eslint-plugin-vue` mức *essential*) và lớp Tailwind lệch chủ đề của cấu hình `@nuxt/ui/eslint` (màu bảng viết thẳng như `text-gray-500` → `text-muted`, lớp đá nhau như `flex grid`); không có quy tắc kiểu dáng / định dạng — đừng thêm, đừng định dạng lại hàng loạt. Cảnh báo (mức `warn`) cũng làm `npm run lint` đỏ (script `lint` đặt số cảnh báo tối đa là 0). Quy tắc tắt có chủ đích và chỗ tắt theo dòng phải kèm lý do ngay cạnh.
 
 ### 2.2 Máy chủ thử ở cổng 8502 — luôn trên BẢN SAO dữ liệu, không trên `data/` thật
 
@@ -295,6 +297,7 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 | `useLogViec(soDong, thuoc)` — `src/api/log-viec.ts` | log tăng dần theo `dau_vet` của bộ hỏi chung (không hẹn giờ riêng); JobPanel và khối Log của Chạy bước dùng chung |
 | `kho_ui._loi` theo luồng (`_LoiTheoLuong`) | câu lỗi kho của lần đọc gần nhất mỗi luồng một bản — tuyến trang dùng `xoa_loi()` đầu yêu cầu / `loi_gan_nhat()` sau khi đọc (mẫu `chay_buoc.LoiKho`) mà không lẫn với yêu cầu song song |
 | `JobService.trang_thai` / `log` thêm (`ui/api/viec.py`) | `buoc: {luong, so, don_vi}` đọc từ argv (`commands.viec_thuoc` / `don_vi_cua_viec`, cả việc bọc bộ chạy kho, cả việc do trang khác khởi chạy); `tien_do.thanh_pha`; mỗi dòng log thêm `an` (nhiễu), `ma` + `nhom` (+ `err_tail`, `tong`) cho gom theo hồ sơ |
+| `HopGhepDienThoai` — `src/components/chung/HopGhepDienThoai.vue` (29/11/2026, UX-5) | Hộp mã QR ghép điện thoại một lần (`POST /api/v1/ma-ghep`): prop `dia-ban`, `trang` (`chup` của Nhập đơn / `ho_so` của Tiếp nhận), `tieu-de`, `cau`, `dem-nguoc` (đếm giờ, Chép liên kết, Tạo mã mới); mở bằng `mo()` qua ref; lỗi phát `loi`. Dùng ở `nhap_don/DonTrungTam.vue` và `tiep_nhan/TiepNhanTrungTam.vue` |
 
 Nhóm nào dựng thành phần dùng chung thì đặt ở `src/components/chung/` (Vue) hoặc `ui/api/<tên>.py` (máy chủ, kèm tên trong `docs/kien-truc.md` mục 5) và ghi thêm một dòng vào bảng này trong PR.
 

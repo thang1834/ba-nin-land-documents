@@ -356,7 +356,7 @@ Việc đáng làm trước, theo thứ tự (VH-1 để lại theo chốt 28/11
 | 3 | Máy chạy CI: tài khoản Windows riêng trên máy chính, máy / máy ảo riêng, hay giữ nguyên? | BM-3 | Tài khoản riêng |
 | 4 | Khi nào trả lại kiểm tự động mỗi PR (đang "theo đợt" tạm thời từ 25/11/2026)? | VH-6 | Sau BM-3 và PC-5, chỉ lượt nhanh |
 | 5 | Phiên của điện thoại chỉ được chụp / gửi / ký, không vào được trang khác? | BM-5 | Có |
-| 6 | Ghi nhật ký mỗi lượt xem ảnh CCCD / GCN? Hạn lưu ảnh và nhật ký là bao lâu? Ai điền bảng văn bản cho phép? | BM-7, BM-13, BM-10 | Có ghi; hạn theo quy định đơn vị |
+| 6 | Ghi nhật ký mỗi lượt xem ảnh CCCD / GCN? Hạn lưu ảnh và nhật ký là bao lâu? Ai điền bảng văn bản cho phép? | BM-7, BM-13, BM-10 | Có ghi; **hạn lưu chốt 29/11/2026** (BM-13): ảnh Tiếp nhận đã chuyển / hủy 30 ngày, bản cũ 90 ngày, `tn_lich_su` 90 ngày, nhật ký 24 tháng, Drive giữ tất cả — [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 5 |
 | 7 | Mã hóa bản dump: khóa để ở máy chủ hay chỉ ở máy quản trị? Bản sao thứ hai của kho tệp đặt ở đâu? | PC-2, KT-7 | Khóa ở máy chủ trước; bản sao ở ổ máy quản trị |
 | 8 | Ký số bộ cài Windows: mua chứng thư, phát qua Store, hay giữ như cũ? | VH-7 | **Chốt 28/11/2026: giữ như cũ** (không ký số); kênh thử vẫn làm |
 | 9 | Các phần thí điểm: Đổi tên theo mã GCN, cắt giấy / làm rõ PDF, Chia / Gộp — giữ, nối vào luồng chính hay gỡ? | CN-6 | Thử thật một lần rồi quyết |
