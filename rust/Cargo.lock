@@ -3046,6 +3046,7 @@ dependencies = [
  "llm_ocr",
  "loi",
  "lopdf",
+ "ocr",
  "pdfium-render",
  "regex",
  "reqwest",

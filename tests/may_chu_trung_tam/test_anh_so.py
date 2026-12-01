@@ -100,6 +100,7 @@ def test_so_ket_qua_may_tho_voi_may_chu(phien):
     _xong(phien, db, bia_ts, {'ma': 'AB 123456'})
     _xong(phien, db, bia_ts, {'ma': 'AB 123457'})
     _xong(phien, db, {**bia_ts, 'bia_rev': h.bia_rev + 1}, {'ma': 'X'})                                 # bìa đã đổi
+    _xong(phien, db, bia_ts, {'ma': None, 'khong_chac': True})                                            # máy thợ không chắc
     _, h3, gt3, _, _ = _ho_so(phien, 'HS3')
     phien.add(M.Viec(dia_ban_id=db.id, loai=TN.LOAI_VIEC_GT, trang_thai='cho', khoa_trung=f'do_gt:{gt3.id}'))
     _xong(phien, db, {'muc': 'gt', 'ho_so_id': h3.id, 'trang_id': gt3.id}, {'goc': GOC, 'xoay': 0})       # máy chủ chưa làm → chờ
@@ -121,7 +122,7 @@ def test_so_ket_qua_may_tho_voi_may_chu(phien):
     phien.flush()
     kq = anh_so.so(phien)
     assert kq['gt'] == {'dat': 2, 'lech': 4, 'khong_chac': 1, 'cho': 1, 'bia_doi': 0, 'bo_qua': 5}
-    assert kq['bia'] == {'dat': 1, 'lech': 1, 'khong_chac': 0, 'cho': 0, 'bia_doi': 1, 'bo_qua': 0}
+    assert kq['bia'] == {'dat': 1, 'lech': 1, 'khong_chac': 1, 'cho': 0, 'bia_doi': 1, 'bo_qua': 0}
     ca = {c['viec_id']: c for c in kq['ca_lech']}
     assert abs(ca[v_lech.id]['lech_goc'] - 0.006) < 1e-9
     assert anh_so.lech_goc(GOC, None) is None and anh_so.lech_goc(GOC, GOC) == 0
