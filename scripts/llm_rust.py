@@ -5,7 +5,8 @@ ke-hoach-rust.md GĐ5.
 
 Biến môi trường BANIN_LLM_RUST, đọc một lần lúc nạp (module tìm như scripts/loi_rust.py):
   0 / không đặt   bản Python (mặc định; hàm không bị bọc, không nạp gì)
-  1               bản Rust. Bản Python làm khi: không có module / module cũ; không nhà cung cấp nào có khóa; base_url không phải http://
+  1               bản Rust. Bản Python làm khi: không có module / module cũ; không nhà cung cấp nào có khóa; config.LLM_NHO_DEM_PROMPT
+                  bật (transcribe — cầu chưa đưa cờ câu lệnh thành tin system); base_url không phải http://
                   (bản Rust không có TLS — 9router ở http://127.0.0.1); kind / tên / tham số lạ; bản Rust báo KhongChac (phản hồi dạng
                   bản Python ném lỗi không bắt, bảng mã lạ / thân không Content-Type, thân nén, JSON có NaN… — yêu cầu khi đó được gửi
                   lại bằng bản Python)
@@ -66,11 +67,14 @@ def chon(transcribe, thu_model, kiem_ket_noi, m=None, che_do=None):
         _log.warning('%s bản Rust không chắc, dùng bản Python: %s', ten, type(e).__name__)
 
     @wraps(transcribe)
-    def tr(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None):
+    def tr(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None):
         ds = ns['available_providers'](providers)
-        nha = _nha(ds, ns, True) if ds else None
+        if model:                                   # config.LLM_MODEL_NHO: như transcribe, chỉ nhà cung cấp kind 'openai' (9router), đổi tên model
+            ds = [{**p, 'model': model} for p in ds if isinstance(p, dict) and p.get('kind') == 'openai']
+        # config.LLM_NHO_DEM_PROMPT (câu lệnh thành tin system): cầu Rust chưa đưa cờ này → bản Python làm
+        nha = _nha(ds, ns, True) if ds and not getattr(ns['config'], 'LLM_NHO_DEM_PROMPT', False) else None
         if not nha:
-            return transcribe(image_path, providers, log, rotation, prompt, max_side)
+            return transcribe(image_path, providers, log, rotation, prompt, max_side, model)
         t0 = monotonic()
         try:
             chu, ly_do, cac = m.llm_doc_trang(
@@ -78,7 +82,7 @@ def chon(transcribe, thu_model, kiem_ket_noi, m=None, che_do=None):
                 ns['_timeout'](), int(getattr(ns['config'], 'LLM_RETRY_MAX_SIDE', 1400)), list(ns['RETRY_WAIT']))
         except nhuong as e:
             bao('transcribe', e)
-            return transcribe(image_path, providers, log, rotation, prompt, max_side)
+            return transcribe(image_path, providers, log, rotation, prompt, max_side, model)
         # Số đếm lời gọi (llm_ocr.ghi_goi): bản Rust chưa trả khối usage và số lần thử lại → mỗi lượt đọc ghi MỘT lời gọi, số token
         # "không rõ" (đọc được) hoặc lỗi — không đoán
         p = next((x for x in ds if f"{x['name']}:{x['model']}" == ly_do), ds[0])
