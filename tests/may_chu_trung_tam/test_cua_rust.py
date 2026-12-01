@@ -519,6 +519,33 @@ def test_moi_tuyen_trung_ban_python_voi_moi_nguoi(may):
     assert not lech, lech[:10]
 
 
+def test_tiep_nhan_ho_so_trung_ma_theo_id_khong_theo_vi_tri_dong(may):
+    """GET /tiep-nhan/{id}: hồ sơ trùng mã được nêu trong `kiem` là hồ sơ id nhỏ nhất, ở cả hai bản — kể cả khi vị trí dòng trong bảng khác
+    thứ tự id (chèn A, C rồi B; dữ liệu không đổi). Trước 01/12/2026 bản Python đọc không ORDER BY (nêu C), bản Rust theo id (nêu B)."""
+    luc = datetime(2026, 11, 2, 1, 0, tzinfo=timezone.utc)
+    with may.nha_may.begin() as p:
+        db = M.DiaBan(ma=f'kc/tn_{secrets.token_hex(4)}', ten_tinh='Tỉnh', ten_xa='Xã')
+        p.add(db)
+        p.flush()
+        a, b, c = (p.execute(text("SELECT nextval('tn_ho_so_id_seq')")).scalar() for _ in range(3))
+        for i, tt, phut in ((a, 'cho_chuyen', 0), (c, 'cho_chuyen', 2), (b, 'da_chuyen', 1)):
+            p.add(M.TnHoSo(id=i, dia_ban_id=db.id, ngay=NGAY, thon='T', ma='AB 123456', khoa_ma='ab 123456', trang_thai=tt,
+                           tao_luc=luc + timedelta(minutes=phut)))
+            p.flush()
+        db_id = db.id
+    try:
+        with may.nha_may() as p:
+            assert list(p.execute(text('SELECT id FROM tn_ho_so WHERE dia_ban_id = :d ORDER BY ctid'), {'d': db_id}).scalars()) == [a, c, b]
+        ra, kq = _hai(may, f'/api/v1/tiep-nhan/{a}', _h(may.nguoi['admin']))
+        assert not kq and ra.headers.get('x-banin-cua') == 'rust', kq
+        trung = [k['cau'] for k in ra.json()['kiem'] if k['cau'].startswith('Trùng mã')]
+        assert len(trung) == 1 and trung[0].startswith('Trùng mã với hồ sơ chụp lúc 08:01 (T, Đã chuyển)'), ra.json()['kiem']
+    finally:
+        with may.nha_may.begin() as p:
+            http_that.cho_xoa_nhat_ky(p)
+            p.execute(text('DELETE FROM dia_ban WHERE id = :d'), {'d': db_id})
+
+
 def _tien_do_tam(may, dung):
     """Địa bàn tạm (nv được xem) có dữ liệu do dung(p, db_id, tep_id) thêm → [(người, đường dẫn, bản Rust trả lời, chỗ lệch)] của ba tuyến
     trang Tiến độ (so cả từng byte); xóa địa bàn khi xong."""
