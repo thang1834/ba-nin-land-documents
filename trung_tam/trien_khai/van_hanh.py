@@ -121,6 +121,12 @@ SQL_VIEC_TON = (
     "coalesce((select string_agg(distinct x, ', ' order by x) from (select case when may is not null then coalesce((select "
     "regexp_replace(t.ten, '[|[:cntrl:]]', ' ', 'g') from thiet_bi t where t.id::text = may), 'id ' || may) else "
     "'thợ của người dùng id ' || cua end as x from ton where may is not null or cua is not null) n), '')")
+# Việc ảnh / PDF / OCR cho máy thợ (= trung_tam/viec.LOAI_ANH — script này chạy độc lập, không nạp trung_tam) chờ quá ANH_CHO_GIO giờ →
+# kiem-tra báo (GĐ A đẩy ảnh sang máy thợ, 01/12/2026): máy thợ tắt lâu thì ảnh trang chưa được xử lý. Cột 'anh' để câu trả lời của psql
+# không lẫn với câu khác.
+ANH_CHO_GIO = 4
+SQL_VIEC_ANH_CHO = ("select count(*), 'anh' from viec where trang_thai = 'cho' and loai in ('anh_trang', 'doc_bia', 'anh_ra_soat', "
+                    f"'doc_phieu', 'anh_don') and coalesce(khong_truoc, tao_luc) < now() - interval '{ANH_CHO_GIO} hours'")
 NHAC_TOKEN_NGAY = 5                # app OAuth ở chế độ Testing: Google hủy token sau 7 ngày (22/11/2026 máy chủ mất token mà kiem-tra vẫn báo ổn)
 CACH_CAP_LAI = ('cấp lại ở máy quản trị: python trung_tam/trien_khai/dang_nhap_drive.py <người>@<máy> --khoa <khóa SSH>, chọn Gmail kho '
                 '(docs/quan-tri-may-chu.md mục 3)')
@@ -982,6 +988,17 @@ def viec_ton():
     return int(d[0][0]), int(d[0][1]), int(d[0][2]), d[0][3]
 
 
+def viec_anh_cho():
+    """Số việc ảnh chờ quá ANH_CHO_GIO giờ; không hỏi được CSDL hay câu trả lời lạ → None."""
+    try:
+        d = _psql(SQL_VIEC_ANH_CHO)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    if len(d) != 1 or len(d[0]) != 2 or d[0][1] != 'anh' or not (d[0][0].isascii() and d[0][0].isdigit()):
+        return None
+    return int(d[0][0])
+
+
 # ---------- số đo theo tuyến (PC-1): ảnh banin-api ghi (TRUNG_TAM_SO_DO_TEP — trung_tam/quan_sat.SoDo.ghi_tep) ----------
 def _la_nguyen(x):
     return type(x) is int and x >= 0
@@ -1145,7 +1162,8 @@ def kiem(env):
             vd[f'dv:{dv}'] = f'dịch vụ {dv} không chạy'
     if subprocess.run(['pg_isready', '-q']).returncode != 0:
         vd['dv:postgresql'] = 'PostgreSQL không nhận kết nối'
-    elif ton := viec_ton():
+    else:
+        ton = viec_ton() or (0, 0, 0, '')
         if ton[0]:
             vd['viec_cho'] = (f'{ton[0]} việc chờ quá {VIEC_CHO_PHUT} phút chưa máy nào nhận, không máy nào đang làm việc — máy thợ / '
                               'banin-tho có đang chạy không? (sudo banin-van-hanh dang-chay)')
@@ -1155,6 +1173,9 @@ def kiem(env):
         if ton[2]:
             vd['viec_het_thue'] = (f'{ton[2]} việc đang làm đã hết hạn thuê — máy đang làm mất liên lạc; quá 30 phút sau hạn thuê thì '
                                    'banin-tho trả việc về hàng đợi (banin-tho có đang chạy không?)')
+        if anh := viec_anh_cho():
+            vd['viec_anh_cho'] = (f'{anh} việc ảnh / OCR chờ máy thợ quá {ANH_CHO_GIO} giờ — ảnh trang chưa được xử lý; máy thợ (banin-tho) '
+                                  'có đang bật không?')
     try:
         if not _lay_json('http://127.0.0.1:8600/api/v1/suc-khoe', 5).get('ok'):
             vd['api'] = 'API trả lời nhưng báo không ổn (CSDL?)'

@@ -10,7 +10,8 @@ cùng phương thức và cùng đường dẫn sau khi bỏ tên tham số ({id
 `/` là việc của từng bảng Rust). Dạng khai báo lạ (router ngoài CAC_ROUTER, tiền tố không phải chuỗi, bảng BANG có phần tử không phải
 macro quen) thì dừng với câu báo (mã thoát 2), không đếm sai lặng lẽ. Mã thoát 1 khi có tuyến Rust không khớp tuyến Python nào — hiện
 chưa tuyến nào bỏ bản Python; khi bắt đầu xóa bản Python của tuyến đã xong (docs/may-chu-trung-tam.md mục 10, Tiêu chí xong của một
-tuyến) thì đổi quy tắc này cùng lúc.
+tuyến) thì đổi quy tắc này cùng lúc. Tuyến mới CHỈ có bản Rust (khai `chi_rust` trong tuyen_ghi! — vd POST /tho/viec/{id}/anh-xong,
+01/12/2026) đếm riêng (`chi_rust`), không tính là lệch; khai `chi_rust` mà bản Python lại có tuyến đó thì dừng (mã thoát 2).
 
 Công tắc mặc định (rust/crates/may_chu/src/cong_tac.rs): tuyến đọc chạy bản Rust khi cửa bật; tuyến ghi (và GET có ghi CSDL) về Python
 tới khi file công tắc có dòng `rust <tuyến>` / `rust ghi *`. Chế độ đang bật trên máy chủ thật nằm ở file công tắc của máy đó, script
@@ -134,24 +135,30 @@ def tuyen_rust(goc=GOC):
             pthuc = ts.pop(0) if co_pt and ts else 'GET'
             if not ts or pthuc not in PHUONG_THUC or not re.fullmatch(r'"/[^"\\]*"', ts[0]):
                 raise LoiDem(f'{tep}: phần tử của BANG không phải `{macro}!({"PHƯƠNG_THỨC, " if co_pt else ""}"/đường", …)`: {pt[:80]!r}')
-            kq.append((nhom, pthuc, ts[0][1:-1], 'ghi' if nhom == 'ghi' or 'ghi' in ts[1:] else 'đọc'))
+            ct = 'chỉ Rust' if 'chi_rust' in ts[1:] else 'ghi' if nhom == 'ghi' or 'ghi' in ts[1:] else 'đọc'
+            kq.append((nhom, pthuc, ts[0][1:-1], ct))
     return kq
 
 
 def dem(goc=GOC):
     """{'python': [(pt, đường, file)], 'rust': [(nhóm, pt, đường, công tắc)], 'chua': tuyến Python chưa có bản Rust, 'la': tuyến Rust
-    không khớp tuyến Python nào, 'so': các con số}."""
-    py, rs = tuyen_python(goc), tuyen_rust(goc)
+    không khớp tuyến Python nào, 'chi_rust': tuyến khai chỉ có bản Rust, 'so': các con số}."""
+    py, tat_ca = tuyen_python(goc), tuyen_rust(goc)
+    rs = [x for x in tat_ca if x[3] != 'chỉ Rust']
+    chi = [x for x in tat_ca if x[3] == 'chỉ Rust']
     khoa_py = Counter((pt, chuan(d)) for pt, d, _ in py)
     khoa_rs = Counter((pt, chuan(d)) for _, pt, d, _ in rs)
     trung = [f'{pt} {d}' for (pt, d), n in (khoa_py + khoa_rs).items() if max(khoa_py[pt, d], khoa_rs[pt, d]) > 1]
     if trung:
         raise LoiDem(f'tuyến khai hai lần trong cùng một bản (sau khi bỏ tên tham số): {sorted(trung)}')
+    co_py = [f'{pt} {d}' for _, pt, d, _ in chi if (pt, chuan(d)) in khoa_py]
+    if co_py:
+        raise LoiDem(f'tuyến khai chi_rust mà bản Python cũng có: {sorted(co_py)}')
     nhom = Counter(n for n, *_ in rs)
     so = {'python': len(py), **{f'python_{p}': n for p, n in sorted(Counter(pt for pt, *_ in py).items(), key=lambda x: PHUONG_THUC.index(x[0]))},
-          'rust': len(rs), **{f'rust_{n}': nhom[n] for n in BANG_RUST}}
+          'rust': len(rs), **{f'rust_{n}': nhom[n] for n in BANG_RUST}, 'chi_rust': len(chi)}
     kq = {'python': py, 'rust': rs, 'chua': [x for x in py if (x[0], chuan(x[1])) not in khoa_rs],
-          'la': [x for x in rs if (x[1], chuan(x[2])) not in khoa_py]}
+          'la': [x for x in rs if (x[1], chuan(x[2])) not in khoa_py], 'chi_rust': chi}
     so['chua'] = len(kq['chua'])
     return {**kq, 'so': so}
 
@@ -161,7 +168,7 @@ def markdown(kq):
     so = kq['so']
     dong = [('Máy chủ Python (`trung_tam/routers/`)', so['python'])]
     dong += [(f'Cửa Rust — tuyến {n} (`{Path(BANG_RUST[n][0]).parent.name}::BANG`)', so[f'rust_{n}']) for n in BANG_RUST]
-    dong += [('Tuyến Python chưa có bản Rust', so['chua'])]
+    dong += [('Cửa Rust — tuyến chỉ có bản Rust (không có bản Python)', so['chi_rust']), ('Tuyến Python chưa có bản Rust', so['chua'])]
     return '\n'.join(['| Nhóm | Số tuyến |', '|---|---:|'] + [f'| {a} | {b} |' for a, b in dong])
 
 
@@ -179,7 +186,9 @@ def tom_tat(kq):
     ra = [f'Tuyến máy chủ Python (trung_tam/routers): {so["python"]} — '
           + ', '.join(f'{p} {so[f"python_{p}"]}' for p in PHUONG_THUC if f'python_{p}' in so),
           f'Đã có bản Rust (cửa rust/crates/may_chu): {so["rust"]} — ' + ', '.join(f'{n} {so[f"rust_{n}"]}' for n in BANG_RUST),
-          f'Tuyến Python chưa có bản Rust: {so["chua"]}']
+          f'Tuyến chỉ có bản Rust: {so["chi_rust"]}']
+    ra += [f'  {pt} {d}    (bảng {nhom})' for nhom, pt, d, _ in kq['chi_rust']]
+    ra.append(f'Tuyến Python chưa có bản Rust: {so["chua"]}')
     ra += [f'  {pt} {d}    ({tep})' for pt, d, tep in sorted(kq['chua'], key=lambda x: (x[2], x[1], x[0]))]
     ra.append(f'Tuyến Rust không khớp tuyến Python nào: {len(kq["la"])}')
     ra += [f'  {pt} {d}    (bảng {nhom})' for nhom, pt, d, _ in kq['la']]
