@@ -1,8 +1,10 @@
 """Migration sqlx (rust/crates/csdl, nhị phân `banin-csdl`) dựng đúng lược đồ của Alembic head (và `danh-dau` đánh dấu CSDL do Alembic dựng): CSDL thử của gói này (engine_thu — vừa
 `alembic upgrade head`) so với CSDL thử riêng `<tên>_sqlx` dựng bằng `banin-csdl len` — bảng, cột (thứ tự, kiểu, NOT NULL, mặc định,
-identity, collation), ràng buộc, chỉ mục, trigger, hàm, sequence (và cột sở hữu), kiểu enum, view, rule, policy, extension, chú thích —
-đọc từ pg_catalog, bỏ bảng ghi lượt của mỗi bên (alembic_version, _sqlx_migrations). Thêm revision Alembic mà chưa thêm migration sqlx
-tương ứng (hay chưa đổi csdl::ALEMBIC_HEAD) thì đỏ.
+identity, collation), ràng buộc, chỉ mục, trigger, hàm, sequence (và cột sở hữu), kiểu enum, domain (kiểu gốc, NOT NULL, mặc định, ràng
+buộc), view, rule, policy (kèm role, permissive), extension, chú thích, quyền (ACL của bảng / view / sequence, cột, hàm, schema ngoài
+public, quyền mặc định) — đọc từ pg_catalog, bỏ bảng ghi lượt của mỗi bên (alembic_version, _sqlx_migrations). Thêm revision Alembic mà chưa
+thêm migration sqlx tương ứng (hay chưa đổi csdl::ALEMBIC_HEAD) thì đỏ. Alembic (env.py, include_object) không đề nghị xóa
+`_sqlx_migrations` khi autogenerate / check trên CSDL đã chạy sqlx.
 
 Cần nhị phân: BANIN_CSDL_RUST=<đường dẫn banin-csdl.exe> (`cargo build -p csdl`); không có thì bỏ qua. Tài khoản của TRUNG_TAM_DB_THU cần
 CREATEDB (tạo / xóa CSDL `<tên>_sqlx`)."""
@@ -21,6 +23,8 @@ from sqlalchemy.pool import NullPool
 ROOT = Path(__file__).resolve().parents[2]
 BIEN = 'BANIN_CSDL_RUST'
 BANG_GHI_LUOT = ('alembic_version', '_sqlx_migrations')
+BANG_SQLX = ('CREATE TABLE _sqlx_migrations (version BIGINT PRIMARY KEY, description TEXT NOT NULL, installed_on TIMESTAMPTZ NOT NULL '
+             'DEFAULT now(), success BOOLEAN NOT NULL, checksum BYTEA NOT NULL, execution_time BIGINT NOT NULL)')   # dạng sqlx tạo
 
 # (tên mục, truy vấn) — mỗi dòng một chuỗi so được; schema public
 TRUY_VAN = {
@@ -64,8 +68,31 @@ TRUY_VAN = {
     'view': """SELECT c.relname || ' ' || pg_get_viewdef(c.oid, true) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                WHERE n.nspname = 'public' AND c.relkind IN ('v', 'm')""",
     'rule': "SELECT tablename || ' ' || rulename || ' ' || definition FROM pg_rules WHERE schemaname = 'public'",
-    'policy': """SELECT tablename || ' ' || policyname || ' ' || cmd || ' ' || coalesce(qual, '') || ' ' || coalesce(with_check, '')
+    'policy': """SELECT tablename || ' ' || policyname || ' ' || permissive || ' ' || cmd || ' roles=' || array_to_string(roles, ',')
+                        || ' ' || coalesce(qual, '') || ' ' || coalesce(with_check, '')
                  FROM pg_policies WHERE schemaname = 'public'""",
+    'domain': """SELECT t.typname || ' ' || format_type(t.typbasetype, t.typtypmod) || ' notnull=' || t.typnotnull
+                        || ' default=' || coalesce(t.typdefault, '') || ' collation=' || coalesce(co.collname, '')
+                        || ' acl=' || coalesce(t.typacl::text, '')
+                        || ' ' || coalesce((SELECT string_agg(c.conname || ' ' || pg_get_constraintdef(c.oid, true), ',' ORDER BY c.conname)
+                                            FROM pg_constraint c WHERE c.contypid = t.oid), '')
+                 FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+                 LEFT JOIN pg_collation co ON co.oid = t.typcollation AND t.typcollation <> 0
+                 WHERE n.nspname = 'public' AND t.typtype = 'd'""",
+    'quyen_bang': """SELECT c.relname || ' ' || c.relkind::text || ' ' || coalesce(c.relacl::text, '')
+                     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f') AND c.relname <> ALL(:bo)""",
+    'quyen_cot': """SELECT c.relname || '.' || a.attname || ' ' || a.attacl::text
+                    FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public' AND a.attacl IS NOT NULL AND c.relname <> ALL(:bo)""",
+    'quyen_ham': """SELECT p.oid::regprocedure::text || ' ' || coalesce(p.proacl::text, '') || ' definer=' || p.prosecdef
+                    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'""",
+    # schema migration tạo (ngoài public — chủ / quyền của public do cách tạo CSDL quyết, trung_tam/trien_khai, không do migration)
+    'quyen_schema': """SELECT nspname || ' ' || pg_get_userbyid(nspowner) || ' ' || coalesce(nspacl::text, '')
+                       FROM pg_namespace WHERE nspname NOT IN ('public', 'information_schema') AND left(nspname, 3) <> 'pg_'""",
+    'quyen_mac_dinh': """SELECT pg_get_userbyid(d.defaclrole) || ' ' || coalesce(n.nspname, '*') || ' ' || d.defaclobjtype::text
+                                || ' ' || d.defaclacl::text
+                         FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace""",
     'extension': "SELECT extname || ' ' || extversion FROM pg_extension",
     'chu_thich': """SELECT c.relname || '.' || coalesce(a.attname, '') || ' ' || d.description FROM pg_description d
                     JOIN pg_class c ON c.oid = d.objoid AND d.classoid = 'pg_class'::regclass
@@ -161,6 +188,68 @@ def test_sqlx_dung_luoc_do_nhu_alembic_head(nhi_phan, engine_thu, csdl_sqlx):
         assert kn.execute(text("SELECT to_regclass('alembic_version')")).scalar() is not None
 
 
+def test_so_luoc_do_bat_lech_quyen_policy_domain(engine_thu, csdl_sqlx):
+    """Các mục so thêm (quyền, policy kèm role, domain) bắt được lệch thật: CSDL thứ hai dựng bằng Alembic head (khớp hết), rồi đổi từng
+    thứ một → đúng mục đó lệch. Không cần nhị phân Rust."""
+    _url, engine = csdl_sqlx
+    _alembic_head(engine)
+    goc = luoc_do(engine_thu)
+    assert luoc_do(engine) == goc
+    with engine.connect() as kn:
+        ham = kn.execute(text("SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+                              "WHERE n.nspname = 'public' AND p.prokind = 'f' ORDER BY 1 LIMIT 1")).scalar()
+    doi = {
+        'quyen_bang': 'GRANT SELECT ON TABLE dia_ban TO PUBLIC',
+        'quyen_cot': 'GRANT SELECT (ma) ON TABLE dia_ban TO PUBLIC',
+        'quyen_ham': f'REVOKE EXECUTE ON FUNCTION {ham} FROM PUBLIC',
+        'quyen_schema': 'CREATE SCHEMA thu_quyen; GRANT USAGE ON SCHEMA thu_quyen TO PUBLIC',
+        'quyen_mac_dinh': 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO PUBLIC',
+        'policy': 'CREATE POLICY thu ON dia_ban FOR SELECT TO PUBLIC USING (true)',
+        'domain': "CREATE DOMAIN ma_thu AS text NOT NULL DEFAULT 'x' CONSTRAINT ma_thu_khong_rong CHECK (VALUE <> '')",
+    }
+    for muc, cau in doi.items():
+        with engine.begin() as kn:
+            for c in cau.split('; '):
+                kn.execute(text(c))
+        moi = luoc_do(engine)
+        assert moi[muc] != goc[muc], f'{muc}: không thấy lệch sau {cau!r}'
+        goc = moi                                       # lần đổi sau so với lược đồ đã đổi tới đây
+
+
+def _alembic_khong_de_nghi(engine):
+    """`alembic check` qua env.py (gắn alembic_version = head trước) không thấy khác biệt nào; compare_metadata KHÔNG qua env.py thì có
+    đề nghị xóa `_sqlx_migrations` — include_object của env.py là thứ bỏ nó."""
+    from alembic import command
+    from alembic.autogenerate import compare_metadata
+    from alembic.runtime.migration import MigrationContext
+
+    from trung_tam import mo_hinh as M
+    from trung_tam.csdl import cau_hinh_alembic
+    with engine.begin() as kn:
+        assert kn.execute(text("SELECT to_regclass('_sqlx_migrations')")).scalar() is not None
+        command.stamp(cau_hinh_alembic(kn), 'head')
+        command.check(cau_hinh_alembic(kn))             # khác biệt → AutogenerateDiffsDetected
+        assert [(d[0], d[1].name) for d in compare_metadata(MigrationContext.configure(kn), M.Base.metadata)] == [
+            ('remove_table', '_sqlx_migrations')]
+
+
+def test_alembic_bo_qua_sqlx_migrations_sau_len(nhi_phan, csdl_sqlx):
+    """CSDL dựng bằng `banin-csdl len`: autogenerate / check của Alembic không đề nghị xóa bảng ghi lượt của sqlx."""
+    url, engine = csdl_sqlx
+    r = _chay(nhi_phan, 'len', '--db', url)
+    assert r.returncode == 0, r.stderr
+    _alembic_khong_de_nghi(engine)
+
+
+def test_alembic_bo_qua_sqlx_migrations(csdl_sqlx):
+    """Như trên, không cần nhị phân Rust: CSDL Alembic head + bảng `_sqlx_migrations` dựng tay (dạng sqlx tạo)."""
+    _url, engine = csdl_sqlx
+    _alembic_head(engine)
+    with engine.begin() as kn:
+        kn.execute(text(BANG_SQLX))
+    _alembic_khong_de_nghi(engine)
+
+
 def test_tham_so_sai_ma_2(nhi_phan):
     r = _chay(nhi_phan, 'len')
     assert r.returncode == 2 and r.stderr.startswith('dùng: banin-csdl')
@@ -207,8 +296,7 @@ def test_danh_dau_tu_choi(nhi_phan, csdl_sqlx):
         assert kn.execute(text("SELECT to_regclass('_sqlx_migrations')")).scalar() is None
     with engine.begin() as kn:                              # bảng ghi lượt có dòng lạ
         kn.execute(text("UPDATE alembic_version SET version_num = :h"), {'h': _head_crate()})
-        kn.execute(text('CREATE TABLE _sqlx_migrations (version BIGINT PRIMARY KEY, description TEXT NOT NULL, installed_on TIMESTAMPTZ '
-                        'NOT NULL DEFAULT now(), success BOOLEAN NOT NULL, checksum BYTEA NOT NULL, execution_time BIGINT NOT NULL)'))
+        kn.execute(text(BANG_SQLX))
         kn.execute(text("INSERT INTO _sqlx_migrations VALUES (1, 'goc', now(), TRUE, decode('00', 'hex'), 0)"))
     r = _chay(nhi_phan, 'danh-dau', '--db', url)
     assert r.returncode == 1 and 'dòng khác bộ migration' in r.stderr
@@ -239,8 +327,7 @@ def test_len_tu_choi_csdl_alembic_chua_danh_dau(nhi_phan, csdl_sqlx):
     with engine.connect() as kn:
         assert kn.execute(text("SELECT to_regclass('_sqlx_migrations')")).scalar() is None
     with engine.begin() as kn:
-        kn.execute(text('CREATE TABLE _sqlx_migrations (version BIGINT PRIMARY KEY, description TEXT NOT NULL, installed_on TIMESTAMPTZ '
-                        'NOT NULL DEFAULT now(), success BOOLEAN NOT NULL, checksum BYTEA NOT NULL, execution_time BIGINT NOT NULL)'))
+        kn.execute(text(BANG_SQLX))
     r = _chay(nhi_phan, 'len', '--db', url)
     assert r.returncode == 1 and 'chạy `banin-csdl danh-dau` trước' in r.stderr
     r = _chay(nhi_phan, 'danh-dau', '--db', url)            # bảng ghi lượt có mà trống: đánh dấu được
