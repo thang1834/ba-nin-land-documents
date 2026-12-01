@@ -4,8 +4,8 @@
 //! tên, lời dặn, mỗi trang một bảng 5 cột có STT in sẵn) bằng crate `docx`, HTML bằng `don::html_don` — cùng HTML từng byte; chữ và kích
 //! thước lấy từ mã Python (`bang_py.rs`).
 //!
-//! Ở lại Python: Word của phiếu (`…/word` — tài liệu dựng từ mẫu trắng chép nguyên, như Word của Thông báo, chỉ trùng bản Python sau chuẩn
-//! hóa XML), đọc phiếu đã ghi (`…/doc` — RapidOCR / model OCR). Nhường: so_trang pydantic tự đổi kiểu hay
+//! …/phieu-ke-thua/word: cùng tài liệu ghi ra .docx — từ mẫu trắng chép nguyên, nên chỉ trùng bản Python sau chuẩn hóa XML C14N (như Word
+//! của Thông báo); hai bản so theo cách đó. Ở lại Python: đọc phiếu đã ghi (`…/doc` — RapidOCR / model OCR). Nhường: so_trang pydantic tự đổi kiểu hay
 //! ngoài 1–10.
 
 use docx::bang::{bang, o};
@@ -196,6 +196,23 @@ pub async fn pdf(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         Ok((tl.status, tl.than))
     })))
 }
+
+/// POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/word → .docx của phiếu. Crate `docx` dựng từ mẫu trắng như python-docx
+/// (`Document()`): từng phần XML trùng bản Python sau chuẩn hóa C14N; byte nén của gói zip khác.
+pub async fn word(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+    let (ho_ten, so_trang) = doc_than(g)?;
+    let db = g.id()?;
+    g.dia_ban(db, false).await?;
+    let ten = noi_tu(&ho_ten).to_uppercase();
+    let (b, ten_f) = tokio::task::block_in_place(|| -> Kq<(Vec<u8>, String)> {
+        let tl = tao_phieu(&ten, so_trang)?;
+        Ok((tl.ghi().map_err(nhuong)?, ten_file(&ho_ten)))
+    })?;
+    Ok(super::nhap_don_giay::tai(b, MIME_DOCX, &ten_f, "Phieu_ke_thua.docx"))
+}
+
+/// DD.MIME_DOCX
+const MIME_DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 /// Thân `Phieu` {ho_ten, so_trang}.
 fn doc_than(g: &Ghi<'_>) -> Kq<(String, i64)> {
