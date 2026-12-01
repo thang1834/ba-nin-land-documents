@@ -34,7 +34,7 @@ kho_drive = { path = "../kho_drive" }
 hyper.workspace = true
 hyper-util.workspace = true
 loi = { path = "../loi" }
-# In cả ngày của trang Nhập đơn: ghép PDF đơn in hai mặt (tuyen_ghi/don_in.rs)
+# tách trang CCCD khỏi PDF đơn in bằng Chromium (tuyen_ghi/pdf_in.rs); In cả ngày: ghép PDF đơn in hai mặt (tuyen_ghi/don_in.rs)
 lopdf.workspace = true
 md-5.workspace = true
 regex.workspace = true
@@ -42,7 +42,7 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 sha2.workspace = true
 sqlx.workspace = true
-tokio = { workspace = true, features = ["fs", "sync"] }
+tokio = { workspace = true, features = ["fs", "process", "sync", "time"] }
 tower-service.workspace = true
 xlsx = { path = "../xlsx" }
 zip.workspace = true
