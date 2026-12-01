@@ -45,6 +45,8 @@ Lệnh `sudo banin-quan-tri …` (= `python -m trung_tam.quan_tri` với ngườ
 | Xem thiết bị | `sudo banin-quan-tri thiet-bi [--email ten@gmail.com] [--ca-da-thu-hoi]` — cột: số, Gmail, tên máy, loại, mã số bản app, lần dùng cuối |
 | Mất máy / máy cũ | `sudo banin-quan-tri thu-hoi-thiet-bi <số>` — mọi phiên của máy đó hết hiệu lực ngay; luồng sự kiện đang mở nhận `het_phien` rồi đóng. Người đó đăng nhập lại trên máy mới là thiết bị mới |
 
+**Khóa máy thợ** (thiết bị loại `tho`, từ 29/11/2026 — BM-6): hạn **90 ngày tính từ lần dùng cuối**, máy thợ đang chạy tự gia hạn (máy chủ đẩy hạn ra lại tối đa mỗi giờ một lần), không phải làm gì. Máy thợ tắt quá 90 ngày thì khóa hết hiệu lực — máy thợ báo phiên hết hạn / thiết bị bị thu hồi; cấp khóa mới trên máy đó (`python -X utf8 -m trung_tam.tho dang-ky --may-chu https://<máy chủ>` hoặc `banin-cai` với mã cài máy thợ — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5n) rồi thu hồi thiết bị cũ ở dòng trên cho gọn danh sách. Khóa cấp trước 29/11/2026 (hạn 10 năm) được rút về 90 ngày khi nâng CSDL lên bản có migration `784e302166f0`, nên máy thợ đang tắt lúc nâng còn 90 ngày để bật lại. Xem hạn còn lại: `sudo -u postgres psql banin -c "SELECT t.id, t.ten, t.dung_cuoi_luc, p.het_han_luc FROM thiet_bi t JOIN phien_dang_nhap p ON p.thiet_bi_id = t.id WHERE t.loai = 'tho' AND t.thu_hoi_luc IS NULL AND p.ket_thuc_luc IS NULL ORDER BY p.het_han_luc"`. Khóa thợ chỉ tải được tệp kho của việc máy đó đang giữ.
+
 Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ **Quản trị** (từ bản app 0.4.0 — [app-windows.md](app-windows.md) mục 5f), kể cả xem nhật ký; lệnh trên máy chủ vẫn dùng được khi chưa ai đăng nhập được app (tạo admin đầu tiên, mất hết máy quản trị).
 
 **Ai thử đăng nhập mà không được** (23/11/2026): nhật ký có dòng `dang_nhap_hong` (Gmail khi Google đã xác minh, lý do, IP, loại máy) — xem ở nhật ký của app hoặc `sudo -u postgres psql banin -c "SELECT luc, email, sau FROM nhat_ky WHERE hanh_dong = 'dang_nhap_hong' ORDER BY id DESC LIMIT 50"`.
@@ -413,6 +415,26 @@ Từ KT-5 (28/11/2026, [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md)) — để
 - `banin-tho` dừng thì mã bìa **chưa được đọc** (hồ sơ vẫn nhận ảnh bình thường, mã hiện khi `banin-tho` chạy lại — việc nằm chờ trong hàng). `banin-api` khởi động lại giữa lúc đọc thì không sao: việc nằm ở CSDL.
 - Mã hiện chậm hơn trước vài giây (làn ngắn hỏi hàng việc 5 giây một lần khi rảnh). Đọc thử trên máy chủ: chụp một bìa, rồi `journalctl -u banin-tho -S '-5min' | grep doc_bia` — dòng `nhận việc … loại doc_bia` rồi `việc …: xong`.
 - `BANIN_VIEC_RUST=1` (mục 7): vòng nhận việc bản Rust nhận cả `doc_bia`, mỗi việc mở một tiến trình Python (nạp RapidOCR mỗi lần, lâu hơn bản Python vài giây).
+
+**Dò thẻ GT, báo máy tính tripod, đưa Báo cáo ngày lên Google Sheet** (KT-5 phần 2, 29/11/2026) — mặc định vẫn chạy nền trong `banin-api` (`BackgroundTasks`: tiến trình chết đúng lúc đó là mất lượt — trang GT không được dò thẻ, máy tính tripod chờ tới hết giờ, Sheet chờ lần sửa sau). Công tắc `TRUNG_TAM_NEN_HANG_VIEC=1` trong `/etc/banin/trung_tam.env`:
+
+| Việc | Tắt (mặc định) | Bật |
+|---|---|---|
+| Dò thẻ trang GT vừa nhận (gửi trang, tripod) | nền trong `banin-api` | việc `do_gt` (mỗi trang một việc), `banin-tho` làn ngắn |
+| Báo máy tính tripod đã có ảnh | giao dịch riêng sau khi trả lời | ngay trong giao dịch nhận ảnh (cùng commit với trang mới) |
+| Đưa file Báo cáo ngày lên Google Sheet sau nút / file đẩy lên (máy chủ nối Drive) | nền trong `banin-api` | việc `sheet_bcn` (mỗi địa bàn một việc mở; file đổi trong lúc đưa thì tự xếp thêm lượt), `banin-tho` làn ngắn |
+
+```text
+# bật — sau khi bản có KT-5 phần 2 đã lên (banin-tho cũ / bộ Rust cũ với BANIN_VIEC_RUST=1 không biết hai loại việc mới: việc nằm chờ)
+echo 'TRUNG_TAM_NEN_HANG_VIEC=1' | sudo tee -a /etc/banin/trung_tam.env
+sudo systemctl restart banin-api                       # banin-tho không phải khởi động lại
+# kiểm: chụp một trang GT, rồi
+journalctl -u banin-tho -S '-5min' | grep -E 'do_gt|sheet_bcn'     # "nhận việc … loại do_gt" rồi "việc …: xong"
+# lùi: xóa dòng đó trong trung_tam.env rồi
+sudo systemctl restart banin-api                       # việc đã xếp vẫn được banin-tho làm cho xong
+```
+
+`banin-tho` dừng thì trang GT chưa được dò thẻ và Sheet chưa cập nhật tới khi nó chạy lại (việc nằm chờ trong hàng); việc xong thì xóa khỏi bảng như `doc_bia`, không hiện ở thanh bên.
 
 **Ba lịch nền** — Báo cáo ngày 23:00, đưa Sổ theo dõi theo thôn và Danh sách phân loại lên Google Sheet mỗi 5 phút — chạy được bằng timer systemd thay cho luồng trong `banin-api` (`python -m trung_tam.lich_nen <việc>`, một lượt rồi thoát; `--help` liệt kê):
 
