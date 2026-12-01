@@ -1073,6 +1073,7 @@ def _doc(m, x):
     ('web', '/api/v1/toi', 3600, 5000), ('web', '/api/v1/toi', 240, 5000),              # web: gia hạn cả khi chưa tới lượt ghi lần dùng cuối
     ('web', '/api/v1/toi', 3600, 168 * 3600 - 1800), ('web', '/api/v1/toi', 240, 168 * 3600 - 1800),    # hạn mới đẩy chưa tới một giờ: thôi
     ('tho', '/api/v1/toi', 3600, 5000), ('tho', '/api/v1/dia-ban', 3600, 5000),         # máy thợ: tuyến ngoài danh sách thì 403, không ghi
+    ('tho', '/api/v1/toi', 240, 3650 * 86400), ('tho', '/api/v1/toi', 240, 90 * 86400 - 1800),    # khóa thợ (BM-6): 10 năm rút về 90 ngày; vừa gia hạn: thôi
     ('khoa', '/api/v1/toi', 3600, 5000),                                                # người bị khóa: không ghi
     ('web', '/api/v1/viec/999999999', 3600, 5000), ('web', '/api/v1/quan-tri/nguoi-dung', 3600, 5000),    # 404, 403: hủy cả lệnh ghi
     ('web', '/api/v1/dia-ban/999999999/viec', 3600, 5000),

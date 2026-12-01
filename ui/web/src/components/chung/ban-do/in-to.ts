@@ -4,6 +4,7 @@
 // Nét ảnh: khung bản đồ dựng to gấp HE_SO lần rồi thu nhỏ bằng CSS (ảnh nền ~190 dpi thay vì 96 dpi) — trần TRAN_PX điểm ảnh để khổ A0
 // không xin quá ~600 ô ảnh.
 import L from 'leaflet'
+/* eslint-disable @typescript-eslint/no-explicit-any -- kiểu GeoJSON / tùy chọn lớp ảnh của Leaflet thiếu trường (như ban-do-leaflet.ts) */
 import { esc, type DuLieuTo } from './ban-do-leaflet'
 
 export const KHO_GIAY = { A0: [841, 1189], A1: [594, 841], A2: [420, 594], A3: [297, 420], A4: [210, 297] } as const

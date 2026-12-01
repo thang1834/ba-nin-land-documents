@@ -46,6 +46,7 @@ TEN_HANH_DONG = {
     'sua_thang': 'Sửa thẳng CSDL', 'bo_bo': 'Bỏ bộ bản đồ', 'xoa_to_khong_ro': 'Xóa tờ không rõ nguồn',
     'gui_anh': 'Gửi ảnh', 'xoa_anh': 'Xóa ảnh', 'ghi_ket_qua': 'Ghi kết quả đọc ảnh', 'dong': 'Đóng', 'bat': 'Bật', 'tat': 'Tắt',
     'ra_lenh_chup': 'Ra lệnh chụp', 'doc': 'Đọc', 'xem_giay_to': 'Xem giấy tờ', 'tim_cccd': 'Tìm theo số CCCD',
+    'han_luu': 'Dọn theo hạn lưu',
 }
 TEN_DOI_TUONG = {
     'ra_soat_dong': 'dòng rà soát', 'ra_soat_bang': 'bảng rà soát', 'ho_so_phien': 'hồ sơ đã OCR', 'phien_ocr': 'phiên OCR', 'don_dkdd': 'đơn ĐKĐĐ',

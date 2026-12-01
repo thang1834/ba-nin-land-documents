@@ -33,7 +33,6 @@ export interface DsTt {
   xem_tat_ca?: boolean; nguoi_lam?: { id: number; ten: string; so: number }[]
 }
 export interface KetQuaChuyen { ket_qua: { id: number; ma: string; thon: string; ket_qua: string; ghi_chu: string }[]; viec: { id: number; thon: string; so_ho_so: number }[] }
-export interface MaGhep { ma: string; het_han_luc: string; giay: number; lien_ket?: string; qr?: string }
 
 export const CHO = ['cho_chuyen', 'trung', 'loi_chuyen']
 
