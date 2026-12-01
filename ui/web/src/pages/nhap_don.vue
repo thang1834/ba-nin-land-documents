@@ -31,6 +31,7 @@ import KhungCho from '../components/chung/KhungCho.vue'
 import OChon, { type MucChon } from '../components/chung/OChon.vue'
 import PrintFrame from '../components/chung/PrintFrame.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
+import { NUT_CHAM } from '../components/chung/man-hep'
 import { cotThuaMacDinh, huongLat, KHOA_DOI, KHOA_TRAI, laPhimIn, trongVung } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import PhieuKeThua from '../components/nhap_don/PhieuKeThua.vue'
@@ -322,6 +323,10 @@ onMounted(() => window.addEventListener('pagehide', khiRoiTrang))
 onBeforeUnmount(() => window.removeEventListener('pagehide', khiRoiTrang))
 // Mẫu đơn là ba tab (11/11/2026, người dùng: "dùng tab thay vì dropdown cho thuận tiện"); UTabs nhận chuỗi
 const mauTab = computed({ get: () => f.mau as string, set: v => { f.mau = v as MaMau } })
+// 01/12/2026 (UX-6): cửa sổ dưới 1536 px, hàng tab không đủ chỗ (1024 px, ba cột) thì cuộn ngang trong khung, tên tab giữ đủ chữ (trước
+// bị cắt "Đấ…"); màn cảm ứng tab cao 40 px — như hàng tab Tiến độ
+const UI_TAB_MAU = { list: 'w-fit max-w-full self-center max-2xl:overflow-x-auto max-2xl:overflow-y-hidden max-2xl:[scrollbar-width:thin]',
+  trigger: 'max-2xl:shrink-0 pointer-coarse:min-h-10', indicator: 'max-2xl:bottom-0' }
 const NHAN_HOI_TO = 'Cách quy đổi số tờ bản đồ của địa bàn'
 const GOI_Y_DT_CHUNG = 'Diện tích sử dụng chung (m²) — để trống nếu cả thửa sử dụng riêng; sử dụng riêng = diện tích − sử dụng chung'
 // hai nấc của nút gạt kiểu thời điểm (UToggleGroup): chữ ngắn trên nút, tên đầy đủ (giá trị gửi máy chủ) ở aria-label
@@ -685,7 +690,7 @@ usePhimTrang(() => [
                fit theo đi") — list rộng theo nội dung, tự căn giữa; hàng hẹp thì không tràn. Hàng cao bằng hàng nút của khung xem trước. -->
           <UTooltip :text="CAU_KHOA_MAU" :disabled="!sua">
             <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="w-full"
-                   :ui="{ list: 'w-fit max-w-full self-center' }" aria-label="Mẫu đơn" />
+                   :ui="UI_TAB_MAU" aria-label="Mẫu đơn" />
           </UTooltip>
           <!-- Các ô trong một khung viền, tự cuộn, mép trên / dưới ngang khung xem trước (11/11/2026, người dùng: "đóng khung lại") -->
           <!-- Enter ở ô gõ sang ô kế, Shift + Enter ô trước (18/11/2026 — phim-nhap.ts: ô chọn và lưới nhiều thửa giữ phím của chúng) -->
@@ -699,7 +704,7 @@ usePhimTrang(() => [
           <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CAU_CHUA_DOC }}</p>
 
           <p class="mt-2 font-semibold">1. Người sử dụng đất</p>
-          <div class="grid grid-cols-6 gap-3">
+          <div class="nd-hang-nguoi grid grid-cols-6 gap-3">
             <UFormField :id="ID_HO_TEN" label="Họ và tên" class="col-span-3"><UInput v-model="f.ho_ten" class="w-full" :class="{ 'nd-so-lai': canSoLai('ho_ten') }" /></UFormField>
             <!-- Năm sinh (16/11/2026, PL01 (2): "họ và tên bằng chữ in hoa, năm sinh theo giấy tờ nhân thân") — đọc thẻ có mã QR thì tự điền -->
             <UFormField label="Năm sinh" class="col-span-1"><UInput v-model="f.nam_sinh" class="w-full" inputmode="numeric" /></UFormField>
@@ -810,7 +815,7 @@ usePhimTrang(() => [
             </div>
           </template>
           <template v-else>
-            <div class="grid grid-cols-4 gap-3">
+            <div class="nd-hang-thua grid grid-cols-4 gap-3">
               <UFormField>
                 <template #label><span class="flex items-center gap-1">Thửa đất số<DauPhanLoai :kq="dauThua(f.to, f.thua)" /></span></template>
                 <template #hint><CanhBaoTrung :dia-ban-id="db.tt.diaBanId" :to="f.to" :thua="f.thua" :bo-qua-don="sua?.id" /></template>
@@ -836,7 +841,7 @@ usePhimTrang(() => [
               </UFormField>
             </div>
             <UFormField label="Địa chỉ thửa đất"><OChon v-model="f.dia_chi_thua" :items="dsThon" aria-label="Địa chỉ thửa đất" /></UFormField>
-            <div class="grid grid-cols-2 gap-3">
+            <div class="nd-hang-muc grid grid-cols-2 gap-3">
               <div class="flex flex-col gap-1 text-sm">
                 <!-- Thẻ mã đã chọn nằm TRONG khung ô, chỗ gõ ngay sau thẻ cuối (người dùng 11/11/2026, thấy thẻ rơi xuống dưới ô: "sao cứ
                      cho ra ngoài vậy"); Backspace khi chỗ gõ trống bỏ thẻ cuối. Nhãn không bọc khung: bấm × của thẻ không nhảy vào ô. -->
@@ -865,7 +870,7 @@ usePhimTrang(() => [
                               @update:model-value="doiKieuThoiDiem" />
               </div>
             </div>
-            <div class="grid grid-cols-5 gap-3">
+            <div class="nd-hang-han grid grid-cols-5 gap-3">
               <div class="col-span-2 flex flex-col gap-3">
                 <UFormField>
                   <template #label><UTooltip :text="GOI_Y_THOI_HAN"><span>Thời hạn đề nghị</span></UTooltip></template>
@@ -911,10 +916,10 @@ usePhimTrang(() => [
             <UIcon :name="bieuTuong('picture_as_pdf')" class="size-4 shrink-0" />
             <span class="min-w-0 flex-1 truncate text-sm" :title="xemPdf.tieu_de">{{ xemPdf.tieu_de }}</span>
             <UTooltip :text="NUT_IN" :kbds="PHIM_IN">
-              <UButton :icon="bieuTuong('print')" color="primary" :aria-label="NUT_IN" @click="inPdf" />
+              <UButton :class="NUT_CHAM" :icon="bieuTuong('print')" color="primary" :aria-label="NUT_IN" @click="inPdf" />
             </UTooltip>
             <UTooltip :text="NUT_DONG_PDF">
-              <UButton :icon="bieuTuong('dong')" color="neutral" variant="ghost" :aria-label="NUT_DONG_PDF" @click="dongPdf" />
+              <UButton :class="NUT_CHAM" :icon="bieuTuong('dong')" color="neutral" variant="ghost" :aria-label="NUT_DONG_PDF" @click="dongPdf" />
             </UTooltip>
           </div>
           <iframe ref="khungPdf" :src="xemPdf.url" :title="xemPdf.tieu_de" class="nd-pdf min-h-0 w-full flex-1" />
@@ -943,18 +948,18 @@ usePhimTrang(() => [
                    Ký bù (đơn trên máy; đơn điện thoại gửi thì Lưu lên máy chủ) — chỉ biểu tượng, tên ở chú thích rê chuột -->
               <template v-if="sua && !sua.co_chu_ky">
                 <UTooltip :text="`${NUT_KY_MAN_HINH} — đơn này chưa ký`">
-                  <UButton :icon="bieuTuong('ky')" color="neutral" variant="ghost" :aria-label="NUT_KY_MAN_HINH" :disabled="!!dangNap" @click="moKy = true" />
+                  <UButton :class="NUT_CHAM" :icon="bieuTuong('ky')" color="neutral" variant="ghost" :aria-label="NUT_KY_MAN_HINH" :disabled="!!dangNap" @click="moKy = true" />
                 </UTooltip>
                 <UTooltip :text="`${NUT_ANH_CHU_KY} — ảnh JPG / PNG chỉ có chữ ký trên nền trắng`">
                   <label class="nd-chon-tep">
-                    <UButton :icon="bieuTuong('anh_chu_ky')" color="neutral" variant="ghost" :aria-label="NUT_ANH_CHU_KY" :loading="dangNap === 'chu_ky' && !moKy"
+                    <UButton :class="NUT_CHAM" :icon="bieuTuong('anh_chu_ky')" color="neutral" variant="ghost" :aria-label="NUT_ANH_CHU_KY" :loading="dangNap === 'chu_ky' && !moKy"
                              as="span" />
                     <input type="file" accept="image/jpeg,image/png" aria-label="Chữ ký từ file" @change="napTep.chay('chu_ky', $event)">
                   </label>
                 </UTooltip>
                 <UTooltip v-if="!suaTt?.tu_dien_thoai"
                           :text="coChuKyMoi ? `Ký bù — thêm chữ ký vừa có vào đơn đã lưu (giữ ngày ${sua.ngay_don}, không lưu ô đang sửa)` : 'Ký bù — chưa có chữ ký: ký trên màn hình hoặc chọn ảnh chữ ký trước'">
-                  <UButton :icon="bieuTuong('ky_bu')" :color="coChuKyMoi ? 'primary' : 'neutral'" :variant="coChuKyMoi ? 'solid' : 'ghost'" aria-label="Ký bù"
+                  <UButton :class="NUT_CHAM" :icon="bieuTuong('ky_bu')" :color="coChuKyMoi ? 'primary' : 'neutral'" :variant="coChuKyMoi ? 'solid' : 'ghost'" aria-label="Ký bù"
                            :disabled="!coChuKyMoi" :loading="kyBu.dang.value" @click="kyBu.chay()" />
                 </UTooltip>
                 <USeparator orientation="vertical" class="mx-1 h-5" />
@@ -962,27 +967,27 @@ usePhimTrang(() => [
               <!-- 17/11/2026: nút Ghép điện thoại ở đây (trước đó nằm dưới ô tìm của cột đơn — người dùng: "chuyển sang góc phải gần nút
                    đổi chỗ 2 khung"); hộp mã QR vẫn của DonTrungTam -->
               <UTooltip :text="NUT_GHEP_TEN">
-                <UButton :icon="bieuTuong('smartphone')" color="neutral" variant="ghost" :aria-label="NUT_GHEP_TEN" @click="cotTt?.moGhep()" />
+                <UButton :class="NUT_CHAM" :icon="bieuTuong('smartphone')" color="neutral" variant="ghost" :aria-label="NUT_GHEP_TEN" @click="cotTt?.moGhep()" />
               </UTooltip>
               <UTooltip :text="NUT_DOI">
-                <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" class="nd-doi" :aria-label="NUT_DOI" @click="chia?.doiBen()" />
+                <UButton :class="NUT_CHAM" :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" class="nd-doi" :aria-label="NUT_DOI" @click="chia?.doiBen()" />
               </UTooltip>
               <UTooltip :text="TIEU_DE_PHIEU">
-                <UButton :icon="bieuTuong('table_rows')" color="neutral" variant="ghost" :aria-label="TIEU_DE_PHIEU" @click="moPhieu = true" />
+                <UButton :class="NUT_CHAM" :icon="bieuTuong('table_rows')" color="neutral" variant="ghost" :aria-label="TIEU_DE_PHIEU" @click="moPhieu = true" />
               </UTooltip>
               <UTooltip :text="NUT_IN" :kbds="PHIM_IN">
-                <UButton :icon="bieuTuong('print')" color="primary" :aria-label="NUT_IN" :loading="inDon.dang.value" :disabled="!html" @click="inDon.chay()" />
+                <UButton :class="NUT_CHAM" :icon="bieuTuong('print')" color="primary" :aria-label="NUT_IN" :loading="inDon.dang.value" :disabled="!html" @click="inDon.chay()" />
               </UTooltip>
               <UTooltip :text="NUT_LUU" :kbds="PHIM_LUU">
-                <UButton :icon="bieuTuong('tai_len')" color="neutral" variant="ghost" :aria-label="NUT_LUU" :loading="moHopLuuTt.dang.value"
+                <UButton :class="NUT_CHAM" :icon="bieuTuong('tai_len')" color="neutral" variant="ghost" :aria-label="NUT_LUU" :loading="moHopLuuTt.dang.value"
                          @click="moHopLuuTt.chay()" />
               </UTooltip>
               <UTooltip :text="NUT_LUU_HO_SO">
-                <UButton :icon="bieuTuong('drive_file_move')" color="neutral" variant="ghost" :aria-label="NUT_LUU_HO_SO" :loading="moHopLuu.dang.value"
+                <UButton :class="NUT_CHAM" :icon="bieuTuong('drive_file_move')" color="neutral" variant="ghost" :aria-label="NUT_LUU_HO_SO" :loading="moHopLuu.dang.value"
                          @click="moHopLuu.chay()" />
               </UTooltip>
               <UTooltip :text="sua ? `${NUT_MOI} — thôi sửa đơn đã lưu, bỏ các thay đổi chưa lưu` : NUT_MOI" :kbds="PHIM_MOI">
-                <UButton :icon="bieuTuong('note_add')" color="neutral" variant="ghost" :aria-label="NUT_MOI" @click="truocKhiBo(veDonMoi)" />
+                <UButton :class="NUT_CHAM" :icon="bieuTuong('note_add')" color="neutral" variant="ghost" :aria-label="NUT_MOI" @click="truocKhiBo(veDonMoi)" />
               </UTooltip>
             </div>
             <div class="min-h-0 flex-1">
@@ -1237,8 +1242,20 @@ usePhimTrang(() => [
 .nd-so-lai :deep(input) { background: color-mix(in srgb, #f59e0b 22%, transparent); }
 .nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @container nd-form (max-width: 520px) { .nd-giay-to { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
+/* Khung form hẹp (01/12/2026, UX-6 — cửa sổ 1024 px ba cột, điện thoại): Họ và tên một hàng, Năm sinh + Số CCCD hàng dưới; bốn ô thửa
+   thành hai hàng; Mục đích + Thời điểm, Thời hạn + Nguồn gốc mỗi ô một hàng — trước đó ô Năm sinh còn khoảng 40 px */
+@container nd-form (max-width: 520px) {
+  .nd-hang-nguoi > :nth-child(1) { grid-column: span 6 / span 6; }
+  .nd-hang-nguoi > :nth-child(2) { grid-column: span 2 / span 2; }
+  .nd-hang-nguoi > :nth-child(3) { grid-column: span 4 / span 4; }
+  .nd-hang-thua { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nd-hang-muc, .nd-hang-han { grid-template-columns: minmax(0, 1fr); }
+  .nd-hang-han > * { grid-column: auto; }
+}
 /* cao 36 px = hàng Mẫu đơn (tab) bên form, để hai hàng đầu hai khung cùng một đường ngang */
-.nd-nut { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; min-height: 36px; background: var(--gtdd-nen); }
+.nd-nut { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 36px; background: var(--gtdd-nen); }
+/* flex-wrap (01/12/2026, UX-6): khung xem trước hẹp (cửa sổ 1024 px ba cột, điện thoại) thì nút xuống hàng — trước đó In, Lưu, Lưu vào
+   hồ sơ, Đơn mới nằm ngoài mép khung, không bấm được */
 .nd-doi { margin-left: 6px; }
 .nd-pdf { border: 1px solid var(--gtdd-vien); border-radius: 12px; background: #fff; }
 </style>

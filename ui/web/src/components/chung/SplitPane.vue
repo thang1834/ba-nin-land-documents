@@ -4,12 +4,15 @@
 // mặc định và xóa giá trị nhớ; doiBen() đổi bên (nhớ `<nho>_doi` '1' / '0') — USplitter dựng lại theo thứ tự mới, nên thứ tự phím Tab đi
 // theo thứ tự trên màn hình; dữ liệu đang gõ nằm ở trang nên không mất. Hai khối cao bằng nhau, tự cao vừa cửa sổ: từ đỉnh khung tới đáy
 // vùng nhìn, tối thiểu 420 px; tính lại khi cửa sổ đổi cỡ và khi phần phía trên đổi cao.
-// xep (trang Nhập đơn, như trang Streamlit): cửa sổ hẹp hơn 860 px thì hai khối xếp trên dưới (khối trái cao theo nội dung, khối phải
-// 78vh), không có khe; độ rộng / đổi bên đã nhớ giữ nguyên cho lúc cửa sổ rộng lại.
+// xep (trang Nhập đơn, như trang Streamlit; Rà soát OCR từ 01/12/2026 — UX-6): cửa sổ hẹp hơn 860 px thì hai khối xếp trên dưới (khối
+// trái cao theo nội dung, khối phải 78vh — `caoXep` đặt cao riêng từng khối), không có khe; độ rộng / đổi bên đã nhớ giữ nguyên cho lúc
+// cửa sổ rộng lại. Quy tắc xếp chỉ nhắm USplitter của khung này (con trực tiếp): trước 01/12/2026 nó bắt cả thành phần Nuxt UI lồng bên
+// trong (mọi `[data-slot="root"]`) — ô tích Có chung quyền của Nhập đơn bị dựng thành cột.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = withDefaults(defineProps<{ nhoTrai?: string; nhoDoi?: string; macDinh?: number; min?: number; max?: number; caoMin?: number;
-  xep?: boolean }>(), { nhoTrai: '', nhoDoi: '', macDinh: 40, min: 25, max: 70, caoMin: 420, xep: false })
+  xep?: boolean; caoXep?: [string, string] }>(), { nhoTrai: '', nhoDoi: '', macDinh: 40, min: 25, max: 70, caoMin: 420, xep: false,
+  caoXep: () => ['auto', '78vh'] })
 
 function docSo(k: string): number | null {
   if (!k) return null
@@ -81,7 +84,8 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
 </script>
 
 <template>
-  <div ref="khung" class="gtdd-chia" :class="{ 'gtdd-chia--keo': dangKeo, 'gtdd-chia--xep': xep }" :style="{ height: `${cao}px` }">
+  <div ref="khung" class="gtdd-chia" :class="{ 'gtdd-chia--keo': dangKeo, 'gtdd-chia--xep': xep }"
+       :style="{ height: `${cao}px`, '--gtdd-chia-cao-trai': caoXep[0], '--gtdd-chia-cao-phai': caoXep[1] }">
     <USplitter ref="chia" :key="doi ? 'doi' : 'thuong'" :items="khoi" class="size-full" :ui="{ panel: 'min-w-0', handle: 'w-3.5' }"
                @layout="boCuc" @dragging="(_i: number, dang: boolean) => keo(dang)">
       <template #trai><div class="gtdd-chia__khoi"><slot name="trai" /></div></template>
@@ -107,10 +111,10 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
 .gtdd-chia--keo :deep(iframe) { pointer-events: none; }        /* khung xem trước nuốt pointermove khi kéo khe qua nó */
 @media (max-width: 859px) {
   .gtdd-chia--xep { height: auto !important; }
-  .gtdd-chia--xep :deep([data-slot="root"]) { flex-direction: column !important; gap: 12px; height: auto !important; }
-  .gtdd-chia--xep :deep([data-slot="panel"]) { flex: none !important; overflow: visible !important; }
-  .gtdd-chia--xep :deep(.gtdd-chia__o-trai) { order: -1; }       /* đã đổi bên vẫn xếp khối trái (form) lên trên */
-  .gtdd-chia--xep :deep(.gtdd-chia__o-phai) { height: 78vh; }
-  .gtdd-chia--xep :deep([data-slot="handle"]) { display: none; }
+  .gtdd-chia--xep > :deep([data-slot="root"]) { flex-direction: column !important; gap: 12px; height: auto !important; }
+  .gtdd-chia--xep > :deep([data-slot="root"] > [data-slot="panel"]) { flex: none !important; overflow: visible !important; }
+  .gtdd-chia--xep > :deep([data-slot="root"] > .gtdd-chia__o-trai) { order: -1; height: var(--gtdd-chia-cao-trai); }   /* đã đổi bên vẫn xếp khối trái lên trên */
+  .gtdd-chia--xep > :deep([data-slot="root"] > .gtdd-chia__o-phai) { height: var(--gtdd-chia-cao-phai); }
+  .gtdd-chia--xep > :deep([data-slot="root"] > [data-slot="handle"]) { display: none; }
 }
 </style>
