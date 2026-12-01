@@ -182,9 +182,10 @@ def test_nhap_don_mac_dinh_va_giay(may_nd):
     # --- xem trước / Word trên địa bàn xã mới là phường
     DB = '/api/v1/dia-ban/{db0}/nhap-don'
     for ten, ai, than, mong in (
-            ('xt_don_nguoi_khac', 'nv3', {**DAT_O, 'don_id': str(c['mo'])}, 'python'),     # 27/11/2026: cùng địa bàn có quyền sửa → ảnh qua KhoDon
+            # đơn đang mở không còn ảnh phải xử lý (lượt Python chạy trước đã tạo phien.json): từ #963 cửa đọc ảnh của phiên, không nhường
+            ('xt_don_nguoi_khac', 'nv3', {**DAT_O, 'don_id': str(c['mo'])}, 'rust'),     # 27/11/2026: cùng địa bàn có quyền sửa
             ('xt_don_da_dong', 'nv', {**DAT_O, 'don_id': str(c['da_dong'])}, 'rust'),
-            ('xt_don_mo', 'nv', {**DAT_O, 'don_id': str(c['mo'])}, 'python'),
+            ('xt_don_mo', 'nv', {**DAT_O, 'don_id': str(c['mo'])}, 'rust'),
             ('xt_don_19', 'nv', {**DAT_O, 'don_id': '1' * 19}, 'rust'),
             ('xt_don_toan_hinh', 'nv', {**DAT_O, 'don_id': '１２'}, 'python'),
             ('xt_mau_so', 'nv', {**DAT_O, 'mau': 5}, 'rust'),
