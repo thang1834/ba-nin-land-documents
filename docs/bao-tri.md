@@ -448,6 +448,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Kiểm: bộ thu câu SQL Rust hiểu macro nhập bằng bí danh `use …::{chon as chon_may}` — `test_cau_sql_rust` hết đỏ sau chuỗi máy thợ (#944) |
 | 01/12/2026 | Củng cố sqlx theo kiểm chéo: Alembic bỏ qua bảng `_sqlx_migrations`, test so lược đồ thêm quyền / RLS / domain / chủ sở hữu; Dọn ảnh cũ khóa `tep:<sha>` chống xóa nhầm tệp vừa gửi lại (đường gửi ảnh Tiếp nhận) (#938) |
 | 01/12/2026 | Cửa Rust thêm Sửa đơn đã lưu (mo-da-luu) và lượt kiểm trước của hộp Lưu (dung-don chi_kiem) (246 / 282 tuyến có bản Rust); In cả ngày, PDF đơn / phiếu, dựng đơn ra PDF, nạp ảnh, Lưu vào hồ sơ, Word / đọc phiếu ở lại Python (PDF / ảnh / ingest + xlsx Bước 4 không trùng byte) (#942) |
+| 01/12/2026 | BM-8 bước hai: bản web giữ phiên trong cookie `__Host-banin_phien` (HttpOnly, Secure, SameSite=Strict) + chống CSRF theo `Sec-Fetch-Site` / `Origin` ở cả Python và cửa Rust; máy thợ / app giữ header; phiên cũ chuyển sang cookie một lần — sau khi đưa lên nhắc F5 mọi thẻ (#943) |
 
 ---
 
