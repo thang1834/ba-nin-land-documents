@@ -67,7 +67,6 @@ if [ ! -f /etc/banin/van_hanh.env ]; then
             echo "TEN_MIEN=${TEN_MIEN}"
             echo "NTFY_URL=https://ntfy.sh/banin-$(head -c 15 /dev/urandom | base32 | tr -d '=' | tr 'A-Z' 'a-z')"
             echo 'HC_URL='
-            echo 'SAO_LUU_GIU=30'
         } > /etc/banin/van_hanh.env
     )
 elif [ -n "$TEN_MIEN_DUA" ]; then
@@ -219,6 +218,22 @@ OnUnitInactiveSec=5min
 WantedBy=timers.target
 EOF
 done
+# Tự dọn theo hạn lưu (BM-13, trung_tam/han_luu.py): mỗi đêm 02:40. Timer luôn bật; việc chỉ làm theo TRUNG_TAM_HAN_LUU của trung_tam.env
+# (mặc định tat — không làm gì; thu — chỉ liệt kê vào nhật ký; bat — xóa). Không đụng Drive. Chỉ bản Python (không qua vỏ Rust).
+sed -e 's/kho tep len Drive, don bo dem/tu don theo han luu/' -e 's/TimeoutStartSec=6h/TimeoutStartSec=1h/' \
+    -e 's|^ExecStart=.*|ExecStart=/opt/banin/venv/bin/python -m trung_tam.han_luu|' \
+    /etc/systemd/system/banin-kho-drive.service > /etc/systemd/system/banin-han-luu.service
+cat > /etc/systemd/system/banin-han-luu.timer <<'EOF'
+[Unit]
+Description=Ba Nin - tu don theo han luu (lich)
+
+[Timer]
+OnCalendar=*-*-* 02:40:00 Asia/Ho_Chi_Minh
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
 KHO_DRIVE=$(sed -n 's/^TRUNG_TAM_KHO_DRIVE_TOKEN=//p' /etc/banin/trung_tam.env 2>/dev/null || true)
 if [ -n "$KHO_DRIVE" ] && [ -f "$KHO_DRIVE" ]; then
     chgrp banin "$KHO_DRIVE"
@@ -250,7 +265,7 @@ Unattended-Upgrade::Automatic-Reboot-Time "20:30";
 EOF
 
 systemctl daemon-reload
-systemctl enable -q --now banin-sao-luu.timer banin-thu-khoi-phuc.timer banin-kiem-tra.timer
+systemctl enable -q --now banin-sao-luu.timer banin-thu-khoi-phuc.timer banin-kiem-tra.timer banin-han-luu.timer
 if [ -n "$KHO_DRIVE" ]; then
     systemctl enable -q --now banin-kho-drive.timer banin-muc-luc.timer banin-ban-giao.timer
 else
