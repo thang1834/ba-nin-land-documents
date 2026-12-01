@@ -463,6 +463,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Kế hoạch Rust: người dùng chốt đẩy xử lý ảnh / PDF / OCR của máy chủ sang máy thợ (máy chủ chỉ nhận / lưu byte; mờ / tối + đọc vùng mã Rust trên máy chủ; không có máy thợ thì chỉ cảnh báo; CCCD / GCN qua máy thợ có điều kiện; In PDF Nhập đơn Rust gọi Chromium) — 7 giai đoạn A–G (#952) |
 | 01/12/2026 | Kiểm: bốn ca đỏ của lượt CI cuối 01/12 — `phat_hanh_tho` bỏ PSModulePath khi gọi powershell 5.1 (gọi từ PowerShell 7 thì Get-Acl không nạp, mất cảnh báo khóa ký); test so py/rs che `gio` HH:MM; bảng tệp có `/dia-ban/{id}/tep/tai`; `phien-web/cookie` vào MIEN (#955) |
 | 01/12/2026 | Kiểm phụ thuộc: npm audit ui/web sạch — ghi đè `cross-spawn` 7.1.0 (GHSA-ghv9-86vm-4v8m; ngoại lệ tuổi tối thiểu, người dùng duyệt), `minimatch` 11.0.9, `glob` 14.0.6 (#956) |
+| 01/12/2026 | Ảnh sang máy thợ GĐ A (máy chủ): loại việc ảnh + `viec_tep` lúc giao, tuyến chỉ-Rust `POST /tho/viec/{id}/anh-xong` (điều kiện ghi như `xu_ly_gt_nen`, cờ `chi_rust` ở cửa), thanh bên "N việc ảnh chờ", `kiem-tra` báo việc ảnh chờ quá 4 giờ — chưa xếp việc thật nào (#953) |
 
 ---
 
