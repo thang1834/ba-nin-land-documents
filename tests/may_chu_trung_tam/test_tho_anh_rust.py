@@ -168,7 +168,7 @@ def test_chay_song_song_do_the_gt_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_p
     assert nk == 3                                          # máy chủ dò ra cả ba thẻ
     # góc cả ba ảnh trùng máy chủ (lệch ≤ 0,5 % cạnh); thẻ giả không có MRZ / mã QR thật: bản Python cho chiều 0, anh::xoay_the của Rust
     # không quyết được (nhường — như kiểm chéo 23/11/2026 trên ảnh thẻ thật) → 'khong_chac', đếm riêng trong tuần chạy song song
-    assert kq['gt'] == {'dat': 0, 'lech': 0, 'khong_chac': 3, 'cho': 0, 'bia_doi': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
+    assert kq['gt'] == {'dat': 0, 'lech': 0, 'khong_chac': 3, 'cho': 0, 'bia_doi': 0, 'bo_qua': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
 
 
 def test_banin_tho_loai_anh_trang_hop_le_trong_tham_so(nhi_phan, tmp_path):

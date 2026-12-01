@@ -738,16 +738,20 @@ def xu_ly_gt_nen(nha_may, kho, ho_so_id, trang_id):
 # máy thợ, chạy SONG SONG một tuần — máy làm việc của máy chủ vẫn làm và ghi như cũ, máy thợ (`banin-tho --loai anh_trang`) làm cùng ảnh
 # bằng Rust và chỉ ghi kết quả vào việc của nó (tuyến chỉ-Rust POST /tho/viec/{id}/anh-so), không đổi hồ sơ; so hai bên bằng
 # `python -m trung_tam.anh_so` (góc lệch ≤ 0,5 % cạnh, mã bìa trùng). Bật: TRUNG_TAM_ANH_SO = các mục cách nhau dấu phẩy — `gt` (dò thẻ
-# trang GT; cần cả TRUNG_TAM_NEN_HANG_VIEC=1 để có việc do_gt), `bia` (đọc mã bìa — máy thợ chưa làm được, để GĐ B phần sau), `1` = mọi
-# mục — và ít nhất một máy thợ chạy với --loai anh_trang: không thì việc so nằm chờ, kiem-tra báo sau 4 giờ.
+# trang GT; cần cả TRUNG_TAM_NEN_HANG_VIEC=1 để có việc do_gt), `bia` (đọc mã bìa — chỉ đặt khi máy thợ đọc được bìa, không thì mỗi
+# lần đổi bìa một việc so lỗi), `1` = MUC_SO_MAC_DINH — và ít nhất một máy thợ chạy với --loai anh_trang: không thì việc so nằm chờ,
+# kiem-tra báo sau 4 giờ. Việc so đã xong dọn bằng `python -m trung_tam.anh_so --don NGAY`.
 LOAI_VIEC_ANH = 'anh_trang'
 BIEN_ANH_SO = 'TRUNG_TAM_ANH_SO'
 
 
+MUC_SO_MAC_DINH = ('gt',)                # `1` bật các mục này — bìa chỉ khi đặt tên (máy thợ chưa đọc được bìa thì việc so bìa lỗi)
+
+
 def anh_so_bat(muc):
-    """Mục `muc` ('gt' | 'bia') có bật chạy song song không (TRUNG_TAM_ANH_SO: `1` hay danh sách mục). Đọc lúc gọi."""
+    """Mục `muc` ('gt' | 'bia') có bật chạy song song không (TRUNG_TAM_ANH_SO: `1` = MUC_SO_MAC_DINH, hay danh sách mục). Đọc lúc gọi."""
     bat = {x.strip() for x in os.environ.get(BIEN_ANH_SO, '').split(',')}
-    return '1' in bat or muc in bat
+    return muc in bat or ('1' in bat and muc in MUC_SO_MAC_DINH)
 
 
 def hen_so(phien, h, muc, t, them=None):

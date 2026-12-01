@@ -3,14 +3,18 @@ docs/ke-hoach-rust.md GĐ5, 01/12/2026): việc `anh_trang` chế độ so (tiep
 ket_qua.may_tho (tuyến chỉ-Rust POST /tho/viec/{id}/anh-so); kết quả của máy chủ đọc lại từ CSDL:
 
 - 'gt' (dò thẻ trang GT): nhật ký `tu_do_gt` mới nhất của hồ sơ có `sau.trang` = trang (goc_tu_do / xoay_tu_do); việc do_gt của trang
-  còn mở → chưa so được ('cho'); không có nhật ký → máy chủ không ra thẻ (góc None, xoay 0). Đạt khi cùng có / không có góc, mọi tọa độ
+  còn mở → chưa so được ('cho'). Không có nhật ký: xu_ly_gt_nen không ghi gì cả khi máy chủ không ra thẻ lẫn khi nó BỎ QUA trang (trang
+  đã có góc / xoay người chỉnh, hồ sơ đã chuyển / hủy, trang bị thay ảnh / xóa) — chỉ coi là "máy chủ không ra thẻ" (góc None, xoay 0)
+  khi trang vẫn chưa có góc, chưa xoay, còn đúng ảnh của việc và hồ sơ chưa chuyển / hủy; còn lại 'bo_qua' (không tính). Đạt khi cùng có / không có góc, mọi tọa độ
   lệch ≤ NGUONG_GOC (0,5 % cạnh — góc lưu 0–1 theo ảnh) và cùng số độ xoay. Góc đạt mà máy thợ không quyết được chiều (xoay None —
   `anh::xoay_the` của Rust không giải được mã QR mà bản Python dựa vào) → 'khong_chac', đếm riêng: chuyển hẳn cần nhóm này gần 0.
 - 'bia' (đọc mã bìa): tn_ho_so.ma_goi_y khi bia_rev vẫn bằng lúc xếp và việc doc_bia của hồ sơ đã xong; bìa đổi → bỏ ('bia_doi'). Đạt
   khi cùng mã (None = '').
 
-    python -m trung_tam.anh_so [--tu YYYY-MM-DD] [--chi-tiet]     tóm tắt (đạt / lệch / chờ / bỏ theo mục) + các ca lệch
-Cần TRUNG_TAM_DB_URL như máy chủ. Chỉ đọc."""
+    python -m trung_tam.anh_so [--tu YYYY-MM-DD] [--chi-tiet]     tóm tắt (đạt / lệch / chờ / bỏ theo mục) + các ca lệch — chỉ đọc
+    python -m trung_tam.anh_so --don NGAY                          xóa việc so đã kết thúc từ NGAY ngày trước (0: mọi việc so — sau tuần
+                                                                   chạy song song / bước chuyển hẳn)
+Cần TRUNG_TAM_DB_URL như máy chủ."""
 
 import argparse
 import json
@@ -29,10 +33,13 @@ LOAI_SO = 'anh_trang'
 
 
 def lech_goc(a, b):
-    """Lệch lớn nhất giữa hai bộ góc [[x, y] × 4] (0–1); một bên None → None."""
+    """Lệch lớn nhất giữa hai bộ góc [[x, y] × 4] (0–1); một bên None → None; sai dạng → 1.0 (lệch hẳn)."""
     if not a or not b:
         return None
-    return max(abs(float(p[i]) - float(q[i])) for p, q in zip(a, b, strict=True) for i in (0, 1))
+    try:
+        return max(abs(float(p[i]) - float(q[i])) for p, q in zip(a, b, strict=True) for i in (0, 1))
+    except (TypeError, ValueError, IndexError):
+        return 1.0
 
 
 def _gt(phien, ts, mt):
@@ -43,6 +50,12 @@ def _gt(phien, ts, mt):
     nk = [x for x in phien.execute(select(M.NhatKy.sau).where(M.NhatKy.hanh_dong == 'tu_do_gt', M.NhatKy.doi_tuong == 'tn_ho_so',
                                                               M.NhatKy.doi_tuong_id == str(ts.get('ho_so_id')))
                                    .order_by(M.NhatKy.id.desc())).scalars() if isinstance(x, dict) and x.get('trang') == trang]
+    if not nk:
+        t, h = phien.get(M.TnTrang, trang), phien.get(M.TnHoSo, ts.get('ho_so_id'))
+        sha = phien.get(M.Tep, t.tep_id).sha256 if t is not None else None
+        if (h is None or t is None or h.trang_thai in ('da_chuyen', 'huy') or t.goc is not None or t.xoay
+                or sha != (ts.get('tep') or [None])[0]):
+            return 'bo_qua', {}
     py = nk[0] if nk else {}
     py_goc, py_xoay = py.get('goc_tu_do'), int(py.get('xoay_tu_do') or 0)
     mt_goc, mt_xoay = mt.get('goc'), mt.get('xoay')          # xoay None: máy thợ không chắc chiều thẻ (mã QR không giải được) → lệch
@@ -64,8 +77,8 @@ def _bia(phien, ts, mt):
 
 
 def so(phien, tu=None):
-    """→ {'gt' | 'bia': {'dat', 'lech', 'khong_chac', 'cho', 'bia_doi'}: số việc, 'ca_lech': [{viec_id, muc, ho_so_id, trang_id, …}]}."""
-    kq = {m: {'dat': 0, 'lech': 0, 'khong_chac': 0, 'cho': 0, 'bia_doi': 0} for m in ('gt', 'bia')}
+    """→ {'gt' | 'bia': {'dat', 'lech', 'khong_chac', 'cho', 'bia_doi', 'bo_qua'}: số việc, 'ca_lech': [{viec_id, muc, ho_so_id, trang_id, …}]}."""
+    kq = {m: {'dat': 0, 'lech': 0, 'khong_chac': 0, 'cho': 0, 'bia_doi': 0, 'bo_qua': 0} for m in ('gt', 'bia')}
     ca = []
     cau = select(M.Viec).where(M.Viec.loai == LOAI_SO, M.Viec.trang_thai == 'xong', M.Viec.tham_so['so'].as_boolean().is_(True))
     if tu is not None:
@@ -82,11 +95,29 @@ def so(phien, tu=None):
     return {**kq, 'ca_lech': ca}
 
 
+def don(phien, ngay):
+    """Xóa việc so (anh_trang, tham_so.so) đã xong / lỗi / hủy từ `ngay` ngày trước trở về trước → số việc đã xóa. Việc so chỉ để đếm
+    trong tuần chạy song song — mỗi trang GT / mỗi lần đổi bìa một dòng, không dọn thì bảng viec dài mãi."""
+    from datetime import timedelta
+
+    from sqlalchemy import delete, func
+    dk = [M.Viec.loai == LOAI_SO, M.Viec.tham_so['so'].as_boolean().is_(True), M.Viec.trang_thai.in_(('xong', 'loi', 'huy'))]
+    if ngay > 0:                                     # 0: mọi việc so đã kết thúc, không xét giờ
+        dk.append(func.coalesce(M.Viec.xong_luc, M.Viec.tao_luc) <= func.now() - timedelta(days=ngay))
+    return phien.execute(delete(M.Viec).where(*dk)).rowcount
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m trung_tam.anh_so', description='So kết quả ảnh của máy thợ với máy chủ (tuần chạy song song).')
     ap.add_argument('--tu', type=date.fromisoformat, help='chỉ việc xong từ ngày này (YYYY-MM-DD)')
     ap.add_argument('--chi-tiet', action='store_true', help='in từng ca lệch')
+    ap.add_argument('--don', type=int, metavar='NGAY', help='xóa việc so đã kết thúc từ NGAY ngày trước (0 = mọi việc so đã kết thúc — sau '
+                    'tuần chạy song song) rồi thoát')
     a = ap.parse_args(argv)
+    if a.don is not None:
+        with Session(tao_engine(CauHinh.tu_moi_truong().db_url)) as p, p.begin():
+            print(f'Đã xóa {don(p, max(a.don, 0))} việc so.')
+        return 0
     with Session(tao_engine(CauHinh.tu_moi_truong().db_url)) as p:
         kq = so(p, a.tu)
     for muc, ten in (('gt', 'Dò thẻ GT'), ('bia', 'Đọc mã bìa')):
@@ -94,7 +125,7 @@ def main(argv=None):
         tong = d['dat'] + d['lech']
         ty = f'{d["dat"] * 100 / tong:.1f} %' if tong else '—'
         print(f'{ten}: đạt {d["dat"]} / {tong} ({ty}), lệch {d["lech"]}, góc đạt mà máy thợ không chắc chiều {d["khong_chac"]}, '
-              f'chờ máy chủ {d["cho"]}, bìa đổi {d["bia_doi"]}')
+              f'chờ máy chủ {d["cho"]}, bìa đổi {d["bia_doi"]}, máy chủ bỏ qua trang {d["bo_qua"]}')
     if a.chi_tiet:
         for c in kq['ca_lech']:
             print(json.dumps(c, ensure_ascii=False))
