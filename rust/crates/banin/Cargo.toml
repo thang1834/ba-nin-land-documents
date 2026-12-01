@@ -30,6 +30,10 @@ cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
 don = { path = "../don" }
 flate2.workspace = true
+# dang-nhap-drive: URL / thân form OAuth, state + PKCE ngẫu nhiên, gọi Google (rustls + graviola) trên runtime một luồng
+form_urlencoded.workspace = true
+getrandom.workspace = true
+google = { path = "../google" }
 llm_ocr = { path = "../llm_ocr" }
 loi = { path = "../loi" }
 lopdf.workspace = true
@@ -41,6 +45,7 @@ serde_json.workspace = true
 sha1.workspace = true
 sha2.workspace = true
 so_sach = { path = "../so_sach" }
+tokio = { workspace = true, features = ["rt"] }
 xlsx = { path = "../xlsx" }
 # phat-hanh-goi: tách gói mã (đọc / ghi ZIP, deflate zlib-rs)
 zip.workspace = true
