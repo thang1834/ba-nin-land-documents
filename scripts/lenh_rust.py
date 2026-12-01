@@ -47,6 +47,10 @@ NHUONG.add('dang-nhap-drive')
 # Công cụ một lần chạy tay (scripts/doi_ten_bang_ra_soat.py): main() gọi chay_lenh() như dua_len.py; nhường khi data/ không đọc được
 LENH['doi_ten_bang_ra_soat.py'] = 'doi-ten-bang-ra-soat'
 NHUONG.add('doi-ten-bang-ra-soat')
+# scripts/don_anh_trang.py, scripts/don_cu.py (dọn ảnh trang / bản cũ, chạy tay): cùng cách; don-anh-trang nhường khi thiếu pdfium, don-cu
+# nhường lịch Task Scheduler và --tu-dong có ntfy
+LENH.update({'don_anh_trang.py': 'don-anh-trang', 'don_cu.py': 'don-cu'})
+NHUONG.update({'don-anh-trang', 'don-cu'})
 # trung_tam/trien_khai/phat_hanh_goi.py (máy quản trị phát gói mã): main() gọi nhi_phan('phat-hanh-goi'), mã 75 → bản Python
 LENH['phat_hanh_goi.py'] = 'phat-hanh-goi'
 NHUONG.add('phat-hanh-goi')
@@ -76,6 +80,13 @@ def nhi_phan(ten):
     return None
 
 
+def _khong_cua_so():
+    """Chạy bằng pythonw.exe (lịch Task Scheduler — don_cu.py --tu-dong): nhị phân console không bật cửa sổ đen (CREATE_NO_WINDOW)."""
+    if os.name == 'nt' and Path(sys.executable).name.lower() == 'pythonw.exe':
+        return {'creationflags': subprocess.CREATE_NO_WINDOW}
+    return {}
+
+
 def chay_lenh(ten, argv, goc=None):
     """Lệnh `ten` bật và có nhị phân: chạy `banin <ten> <argv>` (vào ra chuẩn chung với tiến trình gọi) → mã thoát; None khi tắt, nhị phân
     không chạy được (một dòng cảnh báo) hay lệnh Rust nhường (MA_NHUONG) — nơi gọi chạy bản Python. goc: gốc dự án của script gọi, đưa
@@ -86,7 +97,8 @@ def chay_lenh(ten, argv, goc=None):
     if not tep:
         return None
     try:
-        ma = subprocess.run([tep, ten, *argv], env={**os.environ, 'BANIN_PYTHON': sys.executable, **({'BANIN_GOC': str(goc)} if goc else {})}).returncode
+        ma = subprocess.run([tep, ten, *argv], env={**os.environ, 'BANIN_PYTHON': sys.executable, **({'BANIN_GOC': str(goc)} if goc else {})},
+                            **_khong_cua_so()).returncode
     except OSError as e:
         logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', tep, type(e).__name__)
         return None

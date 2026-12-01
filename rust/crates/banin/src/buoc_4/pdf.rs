@@ -56,6 +56,8 @@ enum YeuCau {
     CoTrang(PathBuf, Sender<Result<Vec<(f64, f64)>, Loi>>),
     /// Đổi tên theo mã GCN: dựng các trang (chỉ số từ 0) với cạnh dài ≈ canh
     CacTrang(PathBuf, Vec<usize>, f64, Sender<Result<Vec<Anh>, Loi>>),
+    /// Dọn ảnh trang: số trang như `len(pdfium.PdfDocument(f))` (không xét form)
+    SoTrang(PathBuf, Sender<Result<usize, Loi>>),
     /// Đổi tên theo mã GCN: chép các trang liền nhau [đầu, cuối] (từ 0) sang file PDF mới
     Tach(PathBuf, usize, usize, PathBuf, Sender<Result<(), Loi>>),
 }
@@ -86,6 +88,7 @@ pub fn nap(tep: &Path) -> Result<(), String> {
                         YeuCau::CoChu(f, tra) => drop(tra.send(co_chu_trong(&p, &f))),
                         YeuCau::CoTrang(f, tra) => drop(tra.send(co_trang_trong(&p, &f))),
                         YeuCau::CacTrang(f, cac, canh, tra) => drop(tra.send(cac_trang_trong(&p, &f, &cac, canh))),
+                        YeuCau::SoTrang(f, tra) => drop(tra.send(so_trang_trong(&p, &f))),
                         YeuCau::Tach(f, dau, cuoi, ra, tra) => drop(tra.send(tach_trong(&p, &f, dau, cuoi, &ra))),
                     }
                 }
@@ -242,6 +245,17 @@ fn co_trang_trong(p: &Pdfium, pdf: &Path) -> Result<Vec<(f64, f64)>, Loi> {
         .iter()
         .map(|t| (f64::from(t.width().value), f64::from(t.height().value)))
         .collect())
+}
+
+/// Số trang như `len(pdfium.PdfDocument(str(pdf)))` của pypdfium2 (`don_anh_trang._so_trang`): không mở được → `Loi::Pdf`. Chỉ đếm, không
+/// dựng trang nên PDF có form cũng đếm như pypdfium2.
+pub fn so_trang(pdf: &Path) -> Result<usize, Loi> {
+    hoi(|t| YeuCau::SoTrang(pdf.to_path_buf(), t))
+}
+
+fn so_trang_trong(p: &Pdfium, pdf: &Path) -> Result<usize, Loi> {
+    let doc = p.load_pdf_from_file(pdf, None).map_err(loi_pdf)?;
+    Ok(usize::try_from(doc.pages().len()).unwrap_or(0))
 }
 
 /// Dựng các trang `cac` (chỉ số từ 0) với cạnh dài ≈ `canh` (`doi_ten_gcn._dung_trang`: scale = canh / max(rộng, cao, 1)), một lần mở file.
