@@ -107,6 +107,73 @@ def test_banin_tho_cua_chet_404_la_loi_tam_thoi(nhi_phan, may_nhap, tmp_path):  
     assert 'không đẩy được kết quả lên máy chủ' in cau or 'ngừng giữa chừng' in cau, cau
 
 
+def _the_gia(goc_xoay, nen=(70, 72, 75), co=(1600, 1200)):
+    """Ảnh chụp giả một tấm thẻ (không phải ảnh thật): khung 85,6 : 54 sáng có khối chữ tối, xoay `goc_xoay` độ trên nền tối, JPEG q92."""
+    import io
+
+    from PIL import Image, ImageDraw, ImageFilter
+    the = Image.new('RGB', (856, 540), (235, 228, 210))
+    d = ImageDraw.Draw(the)
+    d.rectangle([30, 40, 230, 290], fill=(160, 150, 140))
+    for i in range(6):
+        d.rectangle([270, 60 + i * 55, 800, 80 + i * 55], fill=(40, 40, 60))
+    for i in range(3):
+        d.rectangle([40, 400 + i * 40, 820, 420 + i * 40], fill=(30, 30, 30))
+    the = the.rotate(goc_xoay, expand=True, fillcolor=nen, resample=Image.BICUBIC)
+    anh = Image.new('RGB', co, nen)
+    anh.paste(the, ((co[0] - the.width) // 2, (co[1] - the.height) // 2))
+    b = io.BytesIO()
+    anh.filter(ImageFilter.GaussianBlur(1)).save(b, 'JPEG', quality=92)
+    return b.getvalue()
+
+
+def test_chay_song_song_do_the_gt_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_path, monkeypatch):  # noqa: F811
+    """GĐ B: cùng ảnh trang GT — máy chủ (xu_ly_gt_nen thật, Python + OpenCV) ghi góc / xoay vào trang, máy thợ (banin-tho, Rust thuần,
+    việc so qua cửa → anh-so) chỉ ghi vào việc; trung_tam.anh_so so hai bên: góc mọi ảnh khớp (≤ 0,5 % cạnh)."""
+    from sqlalchemy.orm import sessionmaker
+
+    from trung_tam import anh_so
+    from trung_tam import tiep_nhan as TN
+    from trung_tam.kho_tep import KhoTep
+    m = may_nhap
+    c = _gieo_nhap(m)
+    monkeypatch.setenv(TN.BIEN_ANH_SO, 'gt')
+    nha_may = sessionmaker(m.engine)
+    kho = KhoTep(m.kho)
+    trang = []
+    with nha_may() as p:
+        h = M.TnHoSo(dia_ban_id=c['db0'], ngay=date(2026, 12, 1), thon='Alpha', ma='GTSO', nguoi_dung_id=c['id_nv'])
+        p.add(h)
+        p.flush()
+        for i, x in enumerate((0, 7, -12)):
+            j = _the_gia(x)
+            sha = hashlib.sha256(j).hexdigest()
+            f = m.kho / sha[:2] / sha[2:4] / sha
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(j)
+            t = M.Tep(sha256=sha, co=len(j))
+            p.add(t)
+            p.flush()
+            tr = M.TnTrang(ho_so_id=h.id, loai='GT', stt=i + 1, tep_id=t.id, rong=1600, cao=1200)
+            p.add(tr)
+            p.flush()
+            TN.hen_so(p, h, 'gt', tr)                       # việc so cho máy thợ (không xếp do_gt: máy chủ làm ngay dưới đây)
+            trang.append(tr.id)
+        p.commit()
+        h_id = h.id
+    for t in trang:
+        TN.xu_ly_gt_nen(nha_may, kho, h_id, t)
+    r = _chay(nhi_phan, m, c, tmp_path, '--loai', 'anh_trang')
+    assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+    with nha_may() as p:
+        kq = anh_so.so(p)
+        nk = p.execute(text("SELECT count(*) FROM nhat_ky WHERE hanh_dong = 'tu_do_gt'")).scalar()
+    assert nk == 3                                          # máy chủ dò ra cả ba thẻ
+    # góc cả ba ảnh trùng máy chủ (lệch ≤ 0,5 % cạnh); thẻ giả không có MRZ / mã QR thật: bản Python cho chiều 0, anh::xoay_the của Rust
+    # không quyết được (nhường — như kiểm chéo 23/11/2026 trên ảnh thẻ thật) → 'khong_chac', đếm riêng trong tuần chạy song song
+    assert kq['gt'] == {'dat': 0, 'lech': 0, 'khong_chac': 3, 'cho': 0, 'bia_doi': 0, 'bo_qua': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
+
+
 def test_banin_tho_loai_anh_trang_hop_le_trong_tham_so(nhi_phan, tmp_path):
     r = subprocess.run([nhi_phan, 'chay', '--may-chu', 'http://127.0.0.1:9', '--loai', 'anh_trang_khong_co'], capture_output=True, text=True,
                        encoding='utf-8', errors='replace', env={**os.environ, 'LOCALAPPDATA': str(tmp_path), 'TEMP': str(tmp_path),
