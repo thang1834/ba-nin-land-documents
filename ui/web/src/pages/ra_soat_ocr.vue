@@ -868,8 +868,9 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
         </UFormField>
         <!-- 20/11/2026 người dùng: thanh trạng thái xuống hàng nút "N vấn đề" (ThanhTrangThai.vue) -->
         <!-- nút biểu tượng của trang (19/11/2026 người dùng: "chuyển các button này lên dòng cùng dòng với phiên/Hồ sơ/Dòng"); đứng ngay sau
-             ô Dòng — đẩy sát mép phải thì màn rộng nằm tít góc, người dùng tưởng mất ("ủa mất mấy cái nút kia của tôi rồi") -->
-        <div v-if="bang && !loiBang && !bang.cau_trong" class="flex items-center gap-1">
+             ô Dòng — đẩy sát mép phải thì màn rộng nằm tít góc, người dùng tưởng mất ("ủa mất mấy cái nút kia của tôi rồi").
+             01/12/2026 (UX-6): màn cảm ứng nút cao / rộng 40 px, hàng hẹp thì xuống dòng -->
+        <div v-if="bang && !loiBang && !bang.cau_trong" class="flex flex-wrap items-center gap-1 pointer-coarse:[&_button]:size-10 pointer-coarse:[&_button]:justify-center">
           <UPopover>
             <!-- 12/11/2026: số trên nút = số điều kiện lọc đang khác mặc định (đang ẩn / thu hẹp dòng mà không thấy vì khung lọc đóng) -->
             <UTooltip text="Bộ lọc">
@@ -943,8 +944,10 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
           <UEmpty v-else-if="!view.length" :icon="bieuTuong('filter_alt')" variant="naked" title="Không có dòng khớp bộ lọc"
                   description="Đổi điều kiện ở nút Bộ lọc." />
           <template v-else-if="dong">
-            <!-- chế độ Bảng: khung trái mặc định rộng hơn, nhớ riêng (dựng lại khi đổi chế độ để đọc đúng giá trị nhớ) -->
-            <SplitPane ref="chia" :key="cheDo" :nho-trai="laBang ? 'gtdd_rs_trai_bang' : 'gtdd_rs_trai'" :mac-dinh="laBang ? 62 : 40" nho-doi="gtdd_rs_doi">
+            <!-- chế độ Bảng: khung trái mặc định rộng hơn, nhớ riêng (dựng lại khi đổi chế độ để đọc đúng giá trị nhớ). Cửa sổ hẹp hơn 860 px
+                 (01/12/2026, UX-6): form / lưới trên (62vh, tự cuộn), ảnh dưới (72vh) — cạnh nhau thì form chỉ còn khoảng 140 px ở 390 px -->
+            <SplitPane ref="chia" :key="cheDo" :nho-trai="laBang ? 'gtdd_rs_trai_bang' : 'gtdd_rs_trai'" :mac-dinh="laBang ? 62 : 40" nho-doi="gtdd_rs_doi"
+                       xep :cao-xep="['62vh', '72vh']">
               <template #trai>
                 <!-- chế độ Bảng: mọi dòng của hồ sơ, Đồng bộ thửa, Lưu cả hồ sơ (Đã kiểm, dòng Loại bỏ giữ) -->
                 <div v-if="laBang" class="flex h-full min-h-0 flex-col gap-2">
