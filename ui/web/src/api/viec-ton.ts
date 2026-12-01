@@ -14,7 +14,8 @@ export interface ViecCuaToi { id: number; loai: string; trang_thai: string; tien
 export interface ViecTon {
   may_tho: { song: boolean; nghe_luc: string | null }
   /** `so_cua_toi`: số việc đang mở của chính người này, đếm đủ; `cua_toi` chỉ vài việc mới nhất (máy chủ cắt) — đếm thì dùng số. */
-  viec: { cho: number; dang_lam: number; so_cua_toi?: number; cua_toi: ViecCuaToi[] }
+  /** `anh_cho`: việc ảnh / PDF / OCR cho máy thợ đang chờ (việc nền, không nằm trong `cho`; máy chủ cũ không gửi). */
+  viec: { cho: number; dang_lam: number; so_cua_toi?: number; cua_toi: ViecCuaToi[]; anh_cho?: number }
   ton: { tiep_nhan: number; tiep_nhan_tong: number; so_ngay: number; chua_kiem: number; bao_cao: number }
 }
 /** Nhắc ở một mục của thanh bên: `so` = chữ của huy hiệu ('' = không có số), `cham` = chấm máy thợ, `cau` = câu đọc được (tooltip, aria). */
@@ -40,9 +41,10 @@ export const soHuyHieu = (n: number | null | undefined): string => (!n || n < 0 
 /** Câu trạng thái máy thợ: "Máy thợ đang tắt — việc OCR sẽ chờ" / "Máy thợ đang chạy · N việc chờ" ('' khi chưa đọc được). */
 export function cauMayTho(vt: ViecTon | null): string {
   if (!vt) return ''
-  if (!vt.may_tho.song) return MAY_THO_TAT
+  if (!vt.may_tho.song) return MAY_THO_TAT + (vt.viec.anh_cho ? ` · ${vt.viec.anh_cho} việc ảnh chờ` : '')
   const toi = vt.viec.so_cua_toi ?? vt.viec.cua_toi.length
-  return `Máy thợ đang chạy${vt.viec.cho ? ` · ${vt.viec.cho} việc chờ` : ''}${toi ? ` · ${toi} việc của bạn` : ''}`
+  const anh = vt.viec.anh_cho ? ` · ${vt.viec.anh_cho} việc ảnh chờ` : ''
+  return `Máy thợ đang chạy${vt.viec.cho ? ` · ${vt.viec.cho} việc chờ` : ''}${anh}${toi ? ` · ${toi} việc của bạn` : ''}`
 }
 
 /** Nhắc của mục `ma` (mã trang); null = không có gì để nhắc. */
