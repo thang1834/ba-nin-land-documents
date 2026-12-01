@@ -461,6 +461,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Tiếp nhận + Bản đồ: thứ tự tất định, hai bản như nhau — `GET /tiep-nhan/{id}` (và tuyến ghi trả một hồ sơ) đọc hồ sơ cùng ngày theo id ở bản Python như bản Rust (trước đó Python không ORDER BY: sau khi bảng bị ghi xóa nhiều, hai bản nêu hai hồ sơ trùng mã khác nhau — `test_cua_rust.py` test_dau_vao_la / test_moi_tuyen đỏ trong lượt dài); bộ đang dùng của `ap_bo` / `nhap.rs` theo id ở cả hai bản; test tái hiện bằng vị trí dòng lệch thứ tự id |
 | 01/12/2026 | Tiếp nhận: `GET /tiep-nhan/{id}` (và tuyến ghi trả một hồ sơ) xét trùng mã theo id như bản Rust — hết lệch Python / Rust khi vị trí dòng đổi; bộ bản đồ đang dùng `ORDER BY id` ở cả hai bản (#951) |
 | 01/12/2026 | Kế hoạch Rust: người dùng chốt đẩy xử lý ảnh / PDF / OCR của máy chủ sang máy thợ (máy chủ chỉ nhận / lưu byte; mờ / tối + đọc vùng mã Rust trên máy chủ; không có máy thợ thì chỉ cảnh báo; CCCD / GCN qua máy thợ có điều kiện; In PDF Nhập đơn Rust gọi Chromium) — 7 giai đoạn A–G (#952) |
+| 01/12/2026 | Kiểm: bốn ca đỏ của lượt CI cuối 01/12 — `phat_hanh_tho` bỏ PSModulePath khi gọi powershell 5.1 (gọi từ PowerShell 7 thì Get-Acl không nạp, mất cảnh báo khóa ký); test so py/rs che `gio` HH:MM; bảng tệp có `/dia-ban/{id}/tep/tai`; `phien-web/cookie` vào MIEN (#955) |
 
 ---
 
