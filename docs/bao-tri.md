@@ -457,6 +457,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Công cụ một lần: `banin doi-ten-bang-ra-soat` = `scripts/doi_ten_bang_ra_soat.py` (mặc định tắt — `BANIN_LENH_RUST=doi-ten-bang-ra-soat`; nhường khi data/ không đọc được; đổi tên không ghi đè như Python); `test_doi_ten_bang_ra_soat_rust.py` so hai bản trên cây data/ giả; kiểm kê scripts/* ở mô tả PR (#947) |
 | 01/12/2026 | Cửa Rust: máy thợ báo xong OCR (`ocr-xong`) và báo xong tệp (`tep-xong`; gzip tờ bản đồ khác byte nhưng giải nén trùng — khác đã biết như `day_len`); Bước 0, ZIP hồ sơ quét, gói việc ở lại Python (248 / 285 tuyến có bản Rust) (#948) |
 | 01/12/2026 | Công cụ một lần: `banin don-anh-trang` = `scripts/don_anh_trang.py` (đếm trang bằng pdfium), `banin don-cu` = `scripts/don_cu.py` (chạy tay + `--tu-dong`), mặc định tắt (`BANIN_LENH_RUST`); gặp liên kết / junction / tệp chỉ-đọc, lịch Task Scheduler, ntfy thì nhường bản Python; `chuyen_cau_truc_du_lieu.py` bỏ (gỡ cùng Python); `test_cong_cu_don_rust.py` so hai bản trên cây data/ giả (#950) |
+| 01/12/2026 | UX-6: Rà soát OCR, Nhập đơn, Tiếp nhận dùng được ở 1024 / 768 / 390 px (khung chia xếp dọc dưới 860 px, hàng nút xuống dòng, form ba hàng xếp lại theo bề rộng khung, vùng chạm 40 px trên màn cảm ứng); 1920 px giữ nguyên (#949) |
 
 ---
 

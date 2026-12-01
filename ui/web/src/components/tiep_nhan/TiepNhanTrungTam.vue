@@ -14,6 +14,7 @@ import { thongBao } from '../../api/thong-bao'
 import { ngheSuKien } from '../../api/trung-tam'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { NUT_CHAM } from '../chung/man-hep'
 import { chuThon } from '../chung/cap-don-vi'
 import CanhBaoTrung from '../chung/CanhBaoTrung.vue'
 import CotTheoNgay from '../chung/CotTheoNgay.vue'
@@ -580,7 +581,7 @@ const nhanTrang = computed(() => {
         <template #canh-tim>
           <UDropdownMenu v-if="ds?.xem_tat_ca" :items="mucNguoi" :content="{ align: 'end' }" :ui="{ content: 'min-w-56 max-h-96 overflow-auto' }">
             <UTooltip :text="`${NHAN_NGUOI_LAM}: ${tenNguoiChon}`">
-              <UButton :icon="bieuTuong('group')" :aria-label="`${NHAN_NGUOI_LAM}: ${tenNguoiChon}`" color="neutral"
+              <UButton :class="NUT_CHAM" :icon="bieuTuong('group')" :aria-label="`${NHAN_NGUOI_LAM}: ${tenNguoiChon}`" color="neutral"
                        :variant="nguoi === MOI_NGUOI ? 'ghost' : 'soft'" />
             </UTooltip>
           </UDropdownMenu>
@@ -632,7 +633,7 @@ const nhanTrang = computed(() => {
                 </UTooltip>
               </span>
               <UDropdownMenu :items="MUC_THEM">
-                <UButton :icon="bieuTuong('more_horiz')" color="neutral" variant="ghost" size="xs" aria-label="Thêm" :disabled="dangGhi" />
+                <UButton :class="NUT_CHAM" :icon="bieuTuong('more_horiz')" color="neutral" variant="ghost" size="xs" aria-label="Thêm" :disabled="dangGhi" />
               </UDropdownMenu>
             </div>
             <UTooltip :text="khoiChuyen.cau">
@@ -660,7 +661,7 @@ const nhanTrang = computed(() => {
               </UTooltip>
             </UFieldGroup>
             <UTooltip v-if="goiY.length || ct.can_kiem" text="Khoanh vùng mã (khoanh quanh số phát hành)">
-              <UButton :icon="bieuTuong('crop_free')" aria-label="Khoanh vùng mã" color="neutral" variant="ghost" @click="khoanhVungMa" />
+              <UButton :class="NUT_CHAM" :icon="bieuTuong('crop_free')" aria-label="Khoanh vùng mã" color="neutral" variant="ghost" @click="khoanhVungMa" />
             </UTooltip>
             <CanhBaoTrung :dia-ban-id="diaBan" :ma="oMa" :bo-qua-tn="ct.id" />
           </template>
@@ -671,22 +672,22 @@ const nhanTrang = computed(() => {
             <template v-if="chuaChuyen">
               <USeparator orientation="vertical" class="mx-1 h-5" />
               <UTooltip :text="ct.xoa_duoc === false ? CAU_KHONG_XOA : 'Hủy hồ sơ'">
-                <UButton :icon="bieuTuong('delete')" aria-label="Hủy hồ sơ" color="error" variant="ghost"
+                <UButton :class="NUT_CHAM" :icon="bieuTuong('delete')" aria-label="Hủy hồ sơ" color="error" variant="ghost"
                          :disabled="dangGhi || ct.xoa_duoc === false" @click="hoi = 'huy'" />
               </UTooltip>
             </template>
             <!-- 20/11/2026 (người dùng: "chỉ dùng icon"): Thu hồi chỉ còn biểu tượng như các nút khác của hàng -->
             <UTooltip v-else-if="ct.trang_thai === 'da_chuyen'"
                       :text="ct.chuyen?.don_anh ? 'Ảnh đã dọn — không thu hồi được' : ct.xoa_duoc === false ? CAU_KHONG_XOA : 'Thu hồi — đưa về Chờ chuyển'">
-              <UButton :icon="bieuTuong('undo')" aria-label="Thu hồi" color="neutral" variant="ghost"
+              <UButton :class="NUT_CHAM" :icon="bieuTuong('undo')" aria-label="Thu hồi" color="neutral" variant="ghost"
                        :disabled="dangGhi || !!ct.chuyen?.don_anh || ct.xoa_duoc === false" @click="hoi = 'thu_hoi'" />
             </UTooltip>
           </template>
           <UTooltip v-if="ct" text="Lịch sử · Hoàn tác">
-            <UButton :icon="bieuTuong('lich_su')" aria-label="Lịch sử" color="neutral" variant="ghost" @click="moLichSu = true" />
+            <UButton :class="NUT_CHAM" :icon="bieuTuong('lich_su')" aria-label="Lịch sử" color="neutral" variant="ghost" @click="moLichSu = true" />
           </UTooltip>
           <UTooltip text="Ghép điện thoại">
-            <UButton :icon="bieuTuong('smartphone')" aria-label="Ghép điện thoại" color="neutral" variant="ghost" @click="moGhep" />
+            <UButton :class="NUT_CHAM" :icon="bieuTuong('smartphone')" aria-label="Ghép điện thoại" color="neutral" variant="ghost" @click="moGhep" />
           </UTooltip>
         </div>
         <p v-if="!ct" class="m-auto text-sm text-muted">Chọn một hồ sơ để xem</p>
@@ -739,14 +740,14 @@ const nhanTrang = computed(() => {
             </template>
             <template v-if="chuaChuyen && trangXem">
               <UTooltip text="Xoay trái" :kbds="['shift', 'r']">
-                <UButton :icon="bieuTuong('rotate_left')" color="neutral" variant="ghost" aria-label="Xoay trái" :disabled="dangGhi" @click="xoay(-90)" />
+                <UButton :class="NUT_CHAM" :icon="bieuTuong('rotate_left')" color="neutral" variant="ghost" aria-label="Xoay trái" :disabled="dangGhi" @click="xoay(-90)" />
               </UTooltip>
               <UTooltip text="Xoay phải" :kbds="['r']">
-                <UButton :icon="bieuTuong('rotate_right')" color="neutral" variant="ghost" aria-label="Xoay phải" :disabled="dangGhi" @click="xoay(90)" />
+                <UButton :class="NUT_CHAM" :icon="bieuTuong('rotate_right')" color="neutral" variant="ghost" aria-label="Xoay phải" :disabled="dangGhi" @click="xoay(90)" />
               </UTooltip>
               <UDropdownMenu :items="MUC_ANH">
                 <UTooltip text="Sửa trang">
-                  <UButton :icon="bieuTuong('edit')" aria-label="Sửa trang" color="neutral" variant="ghost" :disabled="dangGhi" />
+                  <UButton :class="NUT_CHAM" :icon="bieuTuong('edit')" aria-label="Sửa trang" color="neutral" variant="ghost" :disabled="dangGhi" />
                 </UTooltip>
               </UDropdownMenu>
             </template>

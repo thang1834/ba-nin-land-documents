@@ -7,6 +7,8 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 
 export const MOC_HEP = '(max-width: 859px)'
+/** Nút chỉ biểu tượng trên màn cảm ứng (`pointer: coarse`): cao / rộng 40 px, biểu tượng giữa nút (01/12/2026 — trang nhập liệu). */
+export const NUT_CHAM = 'pointer-coarse:size-10 pointer-coarse:justify-center'
 
 /** true khi cửa sổ hẹp hơn 860 px; theo dõi đổi bề rộng (xoay máy tính bảng, kéo cửa sổ). Không có matchMedia (test cũ) → false. */
 export function useManHep(): Ref<boolean> {
