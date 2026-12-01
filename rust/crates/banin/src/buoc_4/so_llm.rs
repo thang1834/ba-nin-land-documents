@@ -4,49 +4,10 @@
 //! `token_vao`, `token_ra`, `token_tong`, `token_nho_dem`, `giay`, `theo_model` {mô hình: cùng các khóa}. Không ghi câu lệnh, ảnh hay
 //! chữ trả lời; không quy ra tiền.
 
+use buoc_4_chung::cong_dem;
 use cau_hinh::json::{J, Tu as JTu};
 use llm_ocr::LoiGoi;
 use loi::py::lam_tron;
-
-/// `cong_dem(a, b)`: a += b — số cộng số (float làm tròn 1 chữ số như `round(x, 1)`), dict cộng đệ quy (`theo_model`); b không phải
-/// dict, giá trị không phải số / dict thì bỏ qua.
-pub fn cong_dem(a: &mut JTu, b: Option<&J>) {
-    let Some(J::Tu(b)) = b else { return };
-    for (k, v) in &b.0 {
-        match v {
-            J::Tu(_) => {
-                if a.lay(k).is_none() {
-                    a.dat(k, J::Tu(JTu::default()));
-                }
-                if let Some((_, J::Tu(con))) = a.0.iter_mut().find(|(x, _)| x == k) {
-                    cong_dem(con, Some(v));
-                }
-            }
-            J::Nguyen(n) => match a.lay(k) {
-                None => a.dat(k, J::Nguyen(*n)),
-                Some(J::Nguyen(c)) => {
-                    let t = c.saturating_add(*n);
-                    a.dat(k, J::Nguyen(t));
-                }
-                Some(J::Thuc(c)) => {
-                    let t = lam_tron(c + *n as f64, 1);
-                    a.dat(k, J::Thuc(t));
-                }
-                Some(_) => {}
-            },
-            J::Thuc(x) => {
-                let c = match a.lay(k) {
-                    None => 0.0,
-                    Some(J::Nguyen(c)) => *c as f64,
-                    Some(J::Thuc(c)) => *c,
-                    Some(_) => continue,
-                };
-                a.dat(k, J::Thuc(lam_tron(c + x, 1)));
-            }
-            _ => {}
-        }
-    }
-}
 
 /// `ghi_goi`: cộng MỘT lời gọi vào sổ — `cong_dem(so, {**dong, 'theo_model': {model: dong}})`.
 pub fn ghi_goi(so: &mut JTu, g: &LoiGoi) {
