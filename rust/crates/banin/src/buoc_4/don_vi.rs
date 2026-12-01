@@ -15,6 +15,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use buoc_4_chung::{Docs, LanMoi, Muc, gio, gop_manifest, gop_tong_ket, ingest_bo_sung, muc_tu_j, nhom_ho_so};
 use cau_hinh::json::{J, Tu as JTu};
 use cau_hinh::nguon::{self, BanOcr};
 use cau_hinh::{CauHinh, Loi, tep};
@@ -25,12 +26,11 @@ use loi::ma::khoa_ma_ho_so as khoa;
 
 use super::canh_bao::{CanhBaoDonDap, Muc as MucCb, gom_canh_bao, vi_du};
 use super::dia_ban::DiaBanOcr;
-use super::ho_so::{self, Chung, Docs, Tep, chuoi_nguyen_nhan, process_ho_so};
+use super::ho_so::{self, Chung, chuoi_nguyen_nhan, process_ho_so};
 use super::khung::{self, MayKhung};
 use super::so_llm;
-use super::tiep_nhan::{Muc, ingest_bo_sung};
 use super::trang::{Llm, in_dong};
-use super::{DiaBanCho, Nhom, TRANG_KEYS, dong_ho_so_loi, dong_tu_json, thu_muc_tam};
+use super::{DiaBanCho, Nhom, dong_ho_so_loi, dong_tu_json, thu_muc_tam};
 use crate::nhuong::{Kq, Ngung, nhuong};
 
 /// `DUNG_SOM`
@@ -76,76 +76,6 @@ fn dung(c: String) -> Ngung {
     Ngung::Loi(Loi::Dung(c))
 }
 
-fn gio(t: &DateTime<Local>) -> String {
-    t.format("%Y-%m-%dT%H:%M:%S").to_string()
-}
-
-/// Mục manifest JSON → Muc (`ManifestEntry(**…)`); thiếu ten_file / duong_dan hay giá trị không phải chữ / số → None
-fn muc_tu_j(e: &J) -> Option<Muc> {
-    let t = e.tu()?;
-    let chu = |k: &str| -> Option<String> {
-        match t.lay(k) {
-            None => Some(String::new()),
-            Some(J::Chu(s)) => Some(s.clone()),
-            _ => None,
-        }
-    };
-    let so = |k: &str| -> Option<i64> {
-        match t.lay(k) {
-            None => Some(0),
-            Some(J::Nguyen(n)) => Some(*n),
-            _ => None,
-        }
-    };
-    t.lay("ten_file")?;
-    t.lay("duong_dan")?;
-    Some(Muc {
-        ten_file: chu("ten_file")?,
-        duong_dan: chu("duong_dan")?,
-        sha256: chu("sha256")?,
-        kich_thuoc: so("kich_thuoc")?,
-        ma_ho_so: chu("ma_ho_so")?,
-        loai: chu("loai")?,
-        ghi_chu_ten: chu("ghi_chu_ten")?,
-        so_trang: so("so_trang")?,
-        trang_thai: chu("trang_thai")?,
-        ly_do: chu("ly_do")?,
-        canh_bao: match t.lay("canh_bao") {
-            None => Vec::new(),
-            Some(J::Ds(d)) => d.iter().map(|x| x.chu().map(str::to_string)).collect::<Option<_>>()?,
-            _ => return None,
-        },
-    })
-}
-
-/// `group_by_ho_so`: (mã, docs) theo thứ tự gặp
-fn nhom_ho_so(entries: &[Muc]) -> Vec<(String, Docs)> {
-    let mut ra: Vec<(String, Docs)> = Vec::new();
-    for e in entries
-        .iter()
-        .filter(|e| e.trang_thai == "ok" && (e.loai == "GCN" || e.loai == "GT"))
-    {
-        let t = Tep {
-            ten_file: e.ten_file.clone(),
-            duong_dan: e.duong_dan.clone(),
-            sha256: e.sha256.clone(),
-            ghi_chu_ten: e.ghi_chu_ten.clone(),
-            so_trang: e.so_trang,
-        };
-        let i = match ra.iter().position(|x| x.0 == e.ma_ho_so) {
-            Some(i) => i,
-            None => {
-                ra.push((e.ma_ho_so.clone(), Docs::default()));
-                ra.len() - 1
-            }
-        };
-        if let Some(x) = ra.get_mut(i) {
-            if e.loai == "GCN" { &mut x.1.gcn } else { &mut x.1.gt }.push(t);
-        }
-    }
-    ra
-}
-
 fn nhom_cua(g: &(String, Docs)) -> Nhom {
     Nhom {
         ma: g.0.clone(),
@@ -173,24 +103,6 @@ fn so_id(i: &str) -> i64 {
     match i.rsplit_once('#') {
         Some((_, x)) if !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()) => x.parse().unwrap_or(0),
         _ => 0,
-    }
-}
-
-/// `int(v or 0)` của tong_ket cũ; dạng bản Python chết / chưa chắc → None
-fn int_py(v: Option<&J>) -> Option<i64> {
-    match v {
-        None => Some(0),
-        Some(x) if !x.co() => Some(0),
-        Some(J::Nguyen(n)) => Some(*n),
-        Some(J::Dung(b)) => Some(i64::from(*b)),
-        Some(J::Thuc(x)) if x.is_finite() => Some(x.trunc() as i64),
-        Some(J::Chu(s)) => {
-            let t = s.trim();
-            t.parse::<i64>()
-                .ok()
-                .filter(|_| t.bytes().all(|b| b.is_ascii_digit() || b == b'-' || b == b'+'))
-        }
-        _ => None,
     }
 }
 
@@ -480,7 +392,7 @@ fn ocr_cac_ho_so(
             // báo luồng OCR khi rơi khỏi vòng này (đã cộng cảnh báo dồn dập)
             let _bao = BaoXong(xong);
             let Some((ma, docs)) = groups.get(i) else { continue };
-            so_llm::cong_dem(&mut kq.llm, Some(&J::Tu(so)));
+            buoc_4_chung::cong_dem(&mut kq.llm, Some(&J::Tu(so)));
             if let Some(x) = da.get_mut(i) {
                 *x = true;
             }
@@ -659,77 +571,6 @@ impl Drop for XongKhung<'_> {
     fn drop(&mut self) {
         self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
-}
-
-/// `tong_ket(...)` (một chỗ cho chạy OCR và dựng lại)
-#[allow(clippy::too_many_arguments)]
-pub(super) fn tong_ket(
-    dot: &str,
-    dia_ban: &str,
-    trang_thai: &[&str],
-    nhom: &[(bool, bool)],
-    rows: &[Tu],
-    stats: &[i64; 9],
-    llm: &JTu,
-    env: J,
-    t: Option<(DateTime<Local>, DateTime<Local>)>,
-    ghi_chu: &str,
-    ho_so_loi: &[(String, String)],
-) -> Kq<JTu> {
-    let dem_tt = |x: &str| J::Nguyen(i64::try_from(trang_thai.iter().filter(|s| **s == x).count()).unwrap_or(0));
-    let so = |n: usize| J::Nguyen(i64::try_from(n).unwrap_or(0));
-    let mut du_cdij = 0;
-    for r in rows {
-        du_cdij += usize::from(super::du(r)?);
-    }
-    let co_van_de = rows.iter().filter(|r| r.lay("_issues").is_some_and(V::co)).count();
-    let mut d = JTu::default();
-    d.dat("batch_id", dot);
-    d.dat("dot", dot);
-    d.dat("dia_ban", dia_ban);
-    d.dat("thoi_gian", gio(&Local::now()));
-    d.dat("moi_truong", env);
-    d.dat("pdf_hop_le", dem_tt("ok"));
-    d.dat("pdf_bo_qua", dem_tt("bo_qua"));
-    d.dat("pdf_loi", dem_tt("loi"));
-    d.dat("ho_so", so(nhom.len()));
-    for (k, v) in TRANG_KEYS.iter().zip(stats) {
-        d.dat(k, J::Nguyen(*v));
-    }
-    d.dat("ho_so_du_gcn_gt", so(nhom.iter().filter(|g| g.0 && g.1).count()));
-    d.dat("ho_so_chi_gcn", so(nhom.iter().filter(|g| g.0 && !g.1).count()));
-    d.dat("ho_so_chi_gt", so(nhom.iter().filter(|g| g.1 && !g.0).count()));
-    d.dat("ocr_bat_dau", t.map(|x| gio(&x.0)).unwrap_or_default());
-    d.dat("ocr_ket_thuc", t.map(|x| gio(&x.1)).unwrap_or_default());
-    // round((t1 - t0).total_seconds()): làm tròn nửa chẵn
-    let giay = t.map_or(0, |x| {
-        let s = (x.1 - x.0).num_microseconds().unwrap_or(0) as f64 / 1e6;
-        let r = s.round();
-        let r = if (s - s.trunc()).abs() == 0.5 && r % 2.0 != 0.0 {
-            r - s.signum()
-        } else {
-            r
-        };
-        r as i64
-    });
-    d.dat("ocr_tong_giay", J::Nguyen(giay));
-    d.dat("dong_sau_tach", so(rows.len()));
-    d.dat("du_CDIJ", so(du_cdij));
-    d.dat("can_bo_sung", so(rows.len() - du_cdij));
-    d.dat("dong_co_van_de", so(co_van_de));
-    if !llm.0.is_empty() {
-        d.dat("llm", J::Tu(llm.clone()));
-    }
-    if !ghi_chu.is_empty() {
-        d.dat("ghi_chu", ghi_chu);
-    }
-    if !ho_so_loi.is_empty() {
-        d.dat(
-            "ho_so_loi",
-            J::Tu(JTu(ho_so_loi.iter().map(|(k, v)| (k.clone(), J::Chu(v.clone()))).collect())),
-        );
-    }
-    Ok(d)
 }
 
 /// Phần đã kiểm của giai đoạn A, cho giai đoạn B.
@@ -1165,6 +1006,17 @@ fn sap_dong(rows: &mut [Tu]) {
     });
 }
 
+/// Kiểm pdfium của tiếp nhận (phần pdfium của `inspect_pdf`): không dựng được ảnh trang → câu lý do của mục manifest
+fn kiem_pdfium(p: &Path) -> Result<(), String> {
+    super::pdf::mo_duoc(p).map_err(|e| {
+        let c = match e {
+            super::pdf::Loi::Pdf(c) => c,
+            super::pdf::Loi::Nhuong(c) => c.to_string(),
+        };
+        format!("PDF lỗi (không dựng được ảnh trang): PdfiumError: {c}")
+    })
+}
+
 #[allow(clippy::too_many_lines)]
 fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong_dan::Phien, kh: KeHoach) -> Kq<u8> {
     let out_dir = &td.dot;
@@ -1181,7 +1033,7 @@ fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong
         kh.moi.len(),
         tep::chu(&td.ho_so)
     ));
-    let entries = ingest_bo_sung(&kh.nguon_dir, &td.ho_so, &chon).map_err(|e| Ngung::Loi(Loi::Khac("OSError", e)))?;
+    let entries = ingest_bo_sung(&kh.nguon_dir, &td.ho_so, &chon, &kiem_pdfium).map_err(|e| Ngung::Loi(Loi::Khac("OSError", e)))?;
     let groups = nhom_ho_so(&entries);
     let dem_tt = |x: &str| entries.iter().filter(|e| e.trang_thai == x).count();
     in_dong(&format!(
@@ -1266,157 +1118,27 @@ fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong
         lan.dat("llm", J::Tu(kq.llm.clone()));
     }
     let lan = J::Tu(lan);
-    // gop_manifest
-    let luc = gio(&Local::now());
-    let khoa_e = |e: &J| -> (String, String) {
-        (
-            loi::py::casefold(&J::str_hoac(e.lay("duong_dan")).replace('\\', "/")),
-            J::str_hoac(e.lay("ten_file")),
-        )
-    };
-    let moi_j: Vec<J> = entries.iter().map(Muc::json).collect();
-    let k_moi: HashSet<(String, String)> = moi_j.iter().filter(|e| e.lay("duong_dan").is_some_and(J::co)).map(khoa_e).collect();
-    let cu_j = mf_cu.clone().unwrap_or(J::Tu(JTu::default()));
-    let mut files: Vec<J> = cu_j
-        .lay("files")
-        .and_then(J::ds)
-        .unwrap_or_default()
-        .iter()
-        .filter(|e| e.lay("duong_dan").is_some_and(J::co) && !k_moi.contains(&khoa_e(e)))
-        .cloned()
-        .collect();
-    files.extend(moi_j);
-    files.extend(nguon_bo.iter().map(Muc::json));
-    let mut lan_chay: Vec<J> = cu_j.lay("lan_chay").and_then(J::ds).map(<[J]>::to_vec).unwrap_or_default();
-    let mut mf = JTu::default();
-    mf.dat("batch_id", ts.dot.as_str());
-    mf.dat("dot", ts.dot.as_str());
-    mf.dat("dia_ban", dia_ban_ten);
-    mf.dat("don_vi", ts.don_vi.as_str());
-    mf.dat("nguon", tep::chu(&kh.nguon_dir));
-    mf.dat("thu_muc", tep::chu(&td.ho_so));
-    mf.dat(
-        "thoi_gian",
-        cu_j.lay("thoi_gian").filter(|x| x.co()).cloned().unwrap_or(J::Chu(luc.clone())),
-    );
-    mf.dat("cap_nhat", luc);
-    mf.dat("moi_truong", kh.env.clone());
-    mf.dat("files", J::Ds(files.clone()));
     let lam = !groups.is_empty();
-    if lam {
-        lan_chay.push(lan.clone());
-    }
-    mf.dat("lan_chay", J::Ds(lan_chay));
+    let mf = gop_manifest(
+        mf_cu.as_ref(),
+        &entries,
+        &nguon_bo,
+        &ts.dot,
+        dia_ban_ten,
+        &ts.don_vi,
+        &tep::chu(&kh.nguon_dir),
+        &tep::chu(&td.ho_so),
+        kh.env.clone(),
+        lam.then_some(&lan),
+    );
     let mut entries_all = Vec::new();
-    for e in &files {
+    for e in mf.lay("files").and_then(J::ds).unwrap_or_default() {
         entries_all.push(muc_tu_j(e).ok_or(Ngung::Loi(Loi::Khac("TypeError", "mục manifest dạng lạ".into())))?);
     }
     let groups_all = nhom_ho_so(&entries_all);
-    let co_g = |m: &str| groups_all.iter().any(|g| g.0 == m);
-    // gop_tong_ket
-    let cu_tk = tk_cu.clone().unwrap_or(J::Tu(JTu::default()));
-    let da_thu: HashSet<&str> = groups.iter().map(|g| g.0.as_str()).collect();
-    let loi_cu: Vec<(String, J)> = cu_tk.lay("ho_so_loi").and_then(J::tu).map(|t| t.0.clone()).unwrap_or_default();
-    let mut loi: Vec<(String, String)> = Vec::new();
-    for (m, v) in &loi_cu {
-        if !da_thu.contains(m.as_str()) && co_g(m) {
-            loi.push((
-                m.clone(),
-                v.chu()
-                    .map(str::to_string)
-                    .ok_or(Ngung::Loi(Loi::Khac("TypeError", "ho_so_loi lạ".into())))?,
-            ));
-        }
-    }
-    for (m, v) in &kq.ho_so_loi {
-        match loi.iter_mut().find(|x| &x.0 == m) {
-            Some(x) => x.1 = v.clone(),
-            None => loi.push((m.clone(), v.clone())),
-        }
-    }
-    let tt: Vec<&str> = entries_all.iter().map(|e| e.trang_thai.as_str()).collect();
-    let nh: Vec<(bool, bool)> = groups_all.iter().map(|g| (!g.1.gcn.is_empty(), !g.1.gt.is_empty())).collect();
-    let mut tk = tong_ket(
-        &ts.dot,
-        dia_ban_ten,
-        &tt,
-        &nh,
-        &kq.rows,
-        &kq.dem,
-        &kq.llm,
-        kh.env.clone(),
-        Some((kq.t0, kq.t1)),
-        "",
-        &loi,
-    )?;
-    let mut tru = 0i64; // dòng chờ cũ của hồ sơ lần này thử lại
-    for (m, _) in &loi_cu {
-        if da_thu.contains(m.as_str()) && co_g(m) {
-            tru += 1;
-        }
-    }
-    for k in ["dong_sau_tach", "du_CDIJ", "can_bo_sung", "dong_co_van_de"]
-        .iter()
-        .chain(TRANG_KEYS.iter())
-    {
-        let a = match tk.lay(k) {
-            Some(J::Nguyen(n)) => *n,
-            _ => 0,
-        };
-        let b = int_py(cu_tk.lay(k)).ok_or(Ngung::Loi(Loi::Khac("ValueError", "tong_ket cũ có số dạng lạ".into())))?;
-        tk.dat(k, J::Nguyen(a + b));
-    }
-    // số đếm lời gọi model: cộng dồn mọi lần chạy của phiên (`cu.get('llm') or tk.get('llm')` của gop_tong_ket)
-    if cu_tk.lay("llm").is_some_and(J::co) || tk.lay("llm").is_some_and(J::co) {
-        let mut gop = JTu::default();
-        so_llm::cong_dem(&mut gop, cu_tk.lay("llm"));
-        so_llm::cong_dem(&mut gop, tk.lay("llm"));
-        tk.dat("llm", J::Tu(gop));
-    }
-    for k in ["dong_sau_tach", "can_bo_sung", "dong_co_van_de"] {
-        if let Some(J::Nguyen(n)) = tk.lay(k).cloned() {
-            tk.dat(k, J::Nguyen(n - tru));
-        }
-    }
-    if da_thu.is_empty() {
-        tk.dat(
-            "ocr_ket_thuc",
-            cu_tk
-                .lay("ocr_ket_thuc")
-                .filter(|x| x.co())
-                .cloned()
-                .unwrap_or(J::Chu(String::new())),
-        );
-    }
-    if let Some(x) = cu_tk.lay("ocr_bat_dau").filter(|x| x.co()) {
-        tk.dat("ocr_bat_dau", x.clone());
-    }
-    let giay_moi = match tk.lay("ocr_tong_giay") {
-        Some(J::Nguyen(n)) if !da_thu.is_empty() => *n,
-        _ => 0,
-    };
-    let giay_cu = int_py(cu_tk.lay("ocr_tong_giay")).ok_or(Ngung::Loi(Loi::Khac("ValueError", "ocr_tong_giay lạ".into())))?;
-    tk.dat("ocr_tong_giay", J::Nguyen(giay_cu + giay_moi));
-    let mut cx: Vec<(String, J)> = cu_tk
-        .lay("ho_so_chua_xong")
-        .and_then(J::tu)
-        .map(|t| {
-            t.0.iter()
-                .filter(|(m, _)| !da_thu.contains(m.as_str()) && co_g(m))
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default();
-    for (m, n) in &kq.chua_xong {
-        match cx.iter_mut().find(|x| &x.0 == m) {
-            Some(x) => x.1 = J::Nguyen(*n),
-            None => cx.push((m.clone(), J::Nguyen(*n))),
-        }
-    }
-    if !cx.is_empty() {
-        tk.dat("ho_so_chua_xong", J::Tu(JTu(cx)));
-    }
-    tk.dat("don_vi", ts.don_vi.as_str());
+    let da_thu: Vec<&str> = groups.iter().map(|g| g.0.as_str()).collect();
+    let mut them = JTu::default();
+    them.dat("don_vi", ts.don_vi.as_str());
     if !kh.da_lam_bo.is_empty() {
         let mut d = JTu::default();
         d.dat("file", kh.da_lam_ten.as_str());
@@ -1428,13 +1150,28 @@ fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong
                 .map(|(m, ds)| (m.clone(), J::Ds(ds.iter().map(|x| J::Nguyen(*x)).collect())))
                 .collect())),
         );
-        tk.dat("da_lam_bo_qua", J::Tu(d));
+        them.dat("da_lam_bo_qua", J::Tu(d));
     }
-    let mut lc: Vec<J> = cu_tk.lay("lan_chay").and_then(J::ds).map(<[J]>::to_vec).unwrap_or_default();
-    if lam {
-        lc.push(lan);
-    }
-    tk.dat("lan_chay", J::Ds(lc));
+    let (tk, loi) = gop_tong_ket(
+        tk_cu.as_ref(),
+        &ts.dot,
+        dia_ban_ten,
+        &entries_all,
+        &groups_all,
+        kh.env.clone(),
+        &LanMoi {
+            da_thu: &da_thu,
+            rows: &kq.rows,
+            dem: &kq.dem,
+            llm: &kq.llm,
+            t0: kq.t0,
+            t1: kq.t1,
+            ho_so_loi: &kq.ho_so_loi,
+            chua_xong: &kq.chua_xong,
+        },
+        &them,
+        lam.then_some(&lan),
+    )?;
     tep::ghi_json(&td.manifest, &J::Tu(mf), 1)?;
     tep::ghi_json(&td.tong_ket, &J::Tu(tk.clone()), 1)?;
     in_dong(&format!("   ✓ {} hồ sơ trong phiên (thêm {})", groups_all.len(), groups.len()));

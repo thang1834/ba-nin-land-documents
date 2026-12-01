@@ -94,6 +94,11 @@ def test_tripod_bao_may_tinh(may_khach, vao, nv, dia_ban, app_thu, phien, monkey
     goi_xong = []
     xong_cu = KT.xong
     monkeypatch.setattr(KT, 'xong', lambda *a, **k: (goi_xong.append(a[1]), xong_cu(*a, **k))[1])
+    import sys
+    import types
+    monkeypatch.setenv(TN.BIEN_ANH_SO, 'nhan')                       # so nhãn (GĐ C hướng A) cả ở ảnh tripod của hồ sơ
+    monkeypatch.setitem(sys.modules, 'banin_loi', types.SimpleNamespace(anh_do_anh_tep=lambda b: (300.0, 200.0, 4000, 3000),
+                                                                        KhongChac=ValueError))
     dt = vao('nv@gmail.com', thiet_bi={'ten': 'Điện thoại giá', 'loai': 'android'})
     hs = _tao(may_khach, nv, dia_ban.id)
     duong = f'/api/v1/dia-ban/{dia_ban.id}/tripod'
@@ -110,6 +115,8 @@ def test_tripod_bao_may_tinh(may_khach, vao, nv, dia_ban, app_thu, phien, monkey
     assert r.status_code == 200 and kq['r'].status_code == 200 and kq['r'].json()['trang']['loai'] == 'GT'
     assert goi_xong == ([] if bat else [l['id']])
     assert len(_viec(phien, TN.LOAI_VIEC_GT)) == (1 if bat else 0)
+    (so,) = _viec(phien, TN.LOAI_VIEC_ANH)
+    assert so.tham_so['muc'] == 'nhan' and so.tham_so['trang_id'] == kq['r'].json()['trang']['id'] and so.ket_qua['rust']['rong'] == 4000
 
 
 # ------------------------------------------------------------------------------------------------------------ Google Sheet Báo cáo ngày

@@ -263,6 +263,54 @@ class OcrGia:
         return self.tra
 
 
+def _ma_hoa(bgr, kieu='JPEG', exif_huong=None):
+    """Ảnh BGR → byte gửi lên như điện thoại: JPEG q92 (kèm EXIF Orientation nếu có — điểm ảnh lưu nằm ngang) hay PNG."""
+    import io
+    im = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+    b = io.BytesIO()
+    if exif_huong:
+        ex = Image.Exif()
+        ex[0x0112] = exif_huong
+        im.transpose(Image.Transpose.ROTATE_90).save(b, 'JPEG', quality=92, exif=ex)     # Orientation 6 = xoay 90° chiều kim đồng hồ khi xem
+    else:
+        im.save(b, kieu, **({'quality': 92} if kieu == 'JPEG' else {}))
+    return b.getvalue()
+
+
+def test_so_nhan_byte_goc_ban_rust_trung_nhan_python(m):
+    """GĐ C hướng A: banin_loi.anh_do_anh_tep (byte gốc, bộ giải của crate anh, xoay EXIF) với bản Python của tuyến gửi trang
+    (chuan_hoa_anh → do_anh trên JPEG đã lưu): cùng nhãn ít điểm ảnh / mờ / tối, số đo gần nhau, trên ảnh giả — trang sắc nét, tối, mờ
+    hẳn, lớn hơn cạnh thu 2.500 px, PNG, EXIF xoay. Ảnh không phải ảnh → KhongChac."""
+    from may_chu import anh as A
+    g = _giay()
+    to = cv2.resize(g, (2400, 3400), interpolation=cv2.INTER_CUBIC)                    # > MAY_CHU_CANH_ANH: Python thu về 2.500
+    ca = {
+        'nét': _ma_hoa(g), 'tối': _ma_hoa((g * 0.3).astype(np.uint8)), 'mờ': _ma_hoa(cv2.GaussianBlur(g, (0, 0), 8)),
+        'tối + mờ': _ma_hoa((cv2.GaussianBlur(g, (0, 0), 8) * 0.3).astype(np.uint8)), 'lớn': _ma_hoa(to), 'PNG': _ma_hoa(g, 'PNG'),
+        'EXIF xoay': _ma_hoa(g, exif_huong=6),
+    }
+    for ten, b in ca.items():
+        jpeg, rong, cao = A.chuan_hoa_anh(b)
+        py = A.do_anh(jpeg)
+        net, sang, r_rong, r_cao = m.anh_do_anh_tep(b)
+        assert (r_rong, r_cao) == ((2400, 3400) if ten == 'lớn' else (rong, cao)), ten                   # xoay EXIF như Python
+        assert A.nhan_anh({'net': net, 'sang': sang}, 'GT', r_rong, r_cao) == A.nhan_anh(py, 'GT', rong, cao), (ten, py, net, sang)
+        assert abs(sang - py['sang']) <= 3, (ten, py, sang)
+        assert abs(net - py['net']) <= 0.15 * py['net'] + 2, (ten, py, net)
+    with pytest.raises(m.KhongChac):
+        m.anh_do_anh_tep(b'khong phai anh')
+    # ảnh khai 100.000 × 100.000 điểm (chỉ phần đầu tệp — "bom giải nén"): từ chối trước khi giải nén, không cấp phát
+    import struct
+    import zlib
+
+    def khuc(loai, d):
+        return struct.pack('>I', len(d)) + loai + d + struct.pack('>I', zlib.crc32(loai + d))
+    dau = khuc(b'IHDR', struct.pack('>IIBBBBB', 100_000, 100_000, 8, 2, 0, 0, 0))
+    bom = bytes([0x89]) + b'PNG' + bytes([13, 10, 26, 10]) + dau + khuc(b'IEND', b'')
+    with pytest.raises(m.KhongChac):
+        m.anh_do_anh_tep(bom)
+
+
 def test_ocr_boc_khung_dong(monkeypatch, tmp_path):
     p = tmp_path / 'to.png'
     Image.new('RGB', (2800, 2100), 'white').save(p)

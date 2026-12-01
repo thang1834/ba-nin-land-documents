@@ -19,6 +19,7 @@ mod dia_ban;
 mod doi_ten_ke_hoach;
 mod don;
 mod don_chuyen;
+mod don_in;
 mod don_ky_cho;
 mod don_mo;
 mod don_tep;
@@ -204,6 +205,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/da-lam", da_lam_tep::luu),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tep/thieu", don::tep_thieu),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/don", don::luu),
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/don/in", don_in::in_ca_ngay, tep),
     tuyen_ghi!(POST, "/api/v1/don/{id}/ky-bu", don::ky_bu),
     tuyen_ghi!(POST, "/api/v1/don/{id}/bo-sung-cccd", don::bo_sung_cccd),
     tuyen_ghi!(DELETE, "/api/v1/don/{id}", don::huy, false),
@@ -286,6 +288,8 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/ocr-xong", tho_ocr_xong::ocr_xong, than TRAN_DAY_LEN, tho),
     // máy thợ báo xong việc ảnh một trang Tiếp nhận — CHỈ bản Rust, bản Python không có (tuyen_ghi/tho_anh.rs; GĐ A đẩy ảnh sang máy thợ)
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/anh-xong", tho_anh::anh_xong, than TRAN_THAN, tho, chi_rust),
+    // máy thợ gửi kết quả việc ảnh chạy song song (GĐ B) — chỉ ghi vào việc, không đổi hồ sơ; CHỈ bản Rust (tuyen_ghi/tho_anh.rs)
+    tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/anh-so", tho_anh::anh_so, than TRAN_THAN, tho, chi_rust),
     // máy thợ đọc bản đồ báo xong: file kết quả vào cây tệp, tờ vào bảng bản đồ (tuyen_ghi/tho_tep_xong.rs; việc Bước 1 nhường Python)
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/tep-xong", tho_tep_xong::tep_xong, than TRAN_DAY_LEN, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
@@ -359,6 +363,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phien", nhap_don_phien::mo, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua", nhap_don_phieu::phieu, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/pdf", nhap_don_phieu::pdf, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/word", nhap_don_phieu::word, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/mo-da-luu", nhap_don_luu::mo_da_luu, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/dung-don", nhap_don_luu::dung_don, than tep),
     // Mở trên Google Sheets + Chia sẻ: Sổ theo dõi theo thôn, Báo cáo ngày, Danh sách phân loại (tuyen_ghi/google_sheet.rs)
