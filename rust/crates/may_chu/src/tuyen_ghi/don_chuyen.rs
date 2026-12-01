@@ -68,7 +68,7 @@ fn khoa_ocr(thon: &str) -> Option<String> {
 }
 
 /// Việc OCR đang mở của phiên (tiep_nhan._viec_mo): cả các lô '<khoa>#<lô>', đang chạy trước → (id, trang_thai, tham_so).
-async fn viec_mo(g: &mut Ghi<'_>, db: i64, khoa: &str, khoa_hang: bool) -> Kq<Option<(i64, String, J)>> {
+pub(super) async fn viec_mo(g: &mut Ghi<'_>, db: i64, khoa: &str, khoa_hang: bool) -> Kq<Option<(i64, String, J)>> {
     let sql = if khoa_hang {
         "SELECT id, trang_thai, tham_so::text AS ts FROM viec WHERE dia_ban_id = $1 AND trang_thai IN ('cho', 'dang_lam')
            AND (khoa_trung = $2 OR starts_with(khoa_trung, $2 || '#')) ORDER BY trang_thai DESC, id FOR UPDATE"

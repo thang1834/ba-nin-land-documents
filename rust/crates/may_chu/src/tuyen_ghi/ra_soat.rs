@@ -150,7 +150,10 @@ pub(super) async fn chan_ep_chay_lai(g: &mut Ghi<'_>, po: &PhienOcr, bang: &str)
     let Some(v) = rd::ep_chay_lai(&mut *g.kn, po, bang).await? else {
         return Ok(None);
     };
-    Ok(Some(tra_tho(StatusCode::LOCKED, rd::than_423(&mut *g.kn, &v).await?, true)))
+    // viec.tham_so là chữ JSONB (`{"ghi_de": true}`): viết gọn như JSONResponse của bản Python
+    let than = rd::than_423(&mut *g.kn, &v).await?;
+    let than = super::than_gon(std::str::from_utf8(&than).map_err(|_| Loi::Nhuong("thân 423 không phải UTF-8"))?)?;
+    Ok(Some(tra_tho(StatusCode::LOCKED, than.into_bytes(), true)))
 }
 
 pub(super) async fn ma_xa(g: &mut Ghi<'_>, dia_ban_id: i64) -> Kq<String> {
