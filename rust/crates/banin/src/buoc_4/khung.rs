@@ -20,6 +20,76 @@ use super::python::site_packages;
 const CANH_ANH: f64 = 1400.0;
 /// `toa_do.COT_KHONG_TIM`
 const COT_KHONG_TIM: [&str; 5] = ["B", "M", "N", "R", "AY"];
+/// CN-8 (kế hoạch cải thiện, 01/12/2026 — TẮT sẵn tới khi có số đo tỷ lệ người sửa theo trường, `scripts/ty_le_sua.py`): tính tọa độ ô
+/// xong thì đối chiếu giá trị LLM đọc của từng ô với khung RapidOCR các trang của hồ sơ (`loi::toa_do::cot_can_xem` — mã định danh khớp
+/// tuyệt đối, cột chữ cho lệch); dòng có ô không thấy được thêm vấn đề [`CAN_XEM`] + các cột, vào JSON hồ sơ và bảng rà soát. Chỉ bản
+/// Rust (`banin buoc-4` OCR theo đơn vị); bản Python không làm.
+pub const DOI_CHIEU_TRUONG: bool = false;
+/// Đầu câu vấn đề "cần xem" của một dòng, sau là các cột nối bằng ", " (vd `Cần xem theo RapidOCR: C, I`). Trang Rà soát OCR đọc đầu
+/// câu này để tô ô — đổi thì đổi cả `ui/web`. Không chứa chữ khóa tô vàng hàng (`review.ISSUE_VANG`).
+pub const CAN_XEM: &str = "Cần xem theo RapidOCR: ";
+
+/// (ID dòng, câu vấn đề cần xem) của các dòng có ô cần xem.
+pub type CanXem = Vec<(String, String)>;
+
+/// Đối chiếu các dòng của một hồ sơ với khung mọi trang đã có khung. Dòng mà phần Rust không chắc (`KhongChac`) hay không có ID thì bỏ
+/// qua.
+fn doi_chieu(rows: &[V], tk: &[TrangKhung<'_>]) -> CanXem {
+    let khung: Vec<&V> = tk.iter().map(|t| t.khung).collect();
+    rows.iter()
+        .filter_map(|r| {
+            let V::Tu(t) = r.that() else { return None };
+            let id = t.lay("_id").and_then(V::chu)?.to_string();
+            let cot = loi::toa_do::cot_can_xem(t, &khung).ok()?;
+            (!cot.is_empty()).then(|| (id, format!("{CAN_XEM}{}", cot.join(", "))))
+        })
+        .collect()
+}
+
+/// `_issues` của một dòng JSON hồ sơ: bỏ câu cần xem cũ (tính lại), thêm `cau` nếu có. `_issues` không phải danh sách → để nguyên.
+fn dat_can_xem_j(r: &mut JTu, cau: Option<&str>) {
+    let mut ds = match r.lay("_issues") {
+        Some(J::Ds(d)) => d.clone(),
+        None => Vec::new(),
+        Some(_) => return,
+    };
+    let co = r.lay("_issues").is_some();
+    ds.retain(|x| !matches!(x, J::Chu(s) if s.starts_with(CAN_XEM)));
+    if let Some(c) = cau {
+        ds.push(J::Chu(c.to_string()));
+    }
+    if co || !ds.is_empty() {
+        r.dat("_issues", J::Ds(ds));
+    }
+}
+
+/// Thêm câu cần xem vào `_issues` của dòng bảng rà soát có ID trong `can` (dòng của lượt OCR, chưa có câu cũ).
+pub fn them_can_xem(rows: &mut [Tu], can: &[(String, String)]) {
+    if can.is_empty() {
+        return;
+    }
+    for r in rows.iter_mut() {
+        let Some(cau) = r
+            .lay("_id")
+            .and_then(V::chu)
+            .and_then(|id| can.iter().find(|x| x.0 == id))
+            .map(|x| x.1.clone())
+        else {
+            continue;
+        };
+        match r.0.iter_mut().find(|(k, _)| k == "_issues") {
+            Some((_, v)) => {
+                let mut d = match v.that() {
+                    V::Ds(d) => d.clone(),
+                    _ => continue,
+                };
+                d.push(V::Chu(cau));
+                *v = V::Ds(d);
+            }
+            None => r.0.push((Cow::Borrowed("_issues"), V::Ds(vec![V::Chu(cau)]))),
+        }
+    }
+}
 
 /// Một máy đọc cho cả lượt (một trang một lúc, như `toa_do._khoa`).
 pub struct MayKhung {
@@ -161,23 +231,19 @@ fn khung_trang(may: &MayKhung, pdf_path: &Path, trang: usize, goc: i64) -> Optio
     ))
 }
 
-/// `toa_do.tinh_json(json_path, pdf_cua=…, dem=…)` → (số trang vừa tính, số trang thử tính — `dem['thu']`); lỗi → tên loại lỗi (nơi
-/// gọi in "không tính được tọa độ ô").
-pub fn tinh_json(may: &MayKhung, json_path: &Path, pdf_cua: &[(String, PathBuf)]) -> Result<(usize, usize), &'static str> {
+/// `toa_do.tinh_json(json_path, pdf_cua=…, dem=…)` → (số trang vừa tính, số trang thử tính — `dem['thu']`, dòng cần xem khi
+/// `doi_chieu_truong` — [`DOI_CHIEU_TRUONG`]); lỗi → tên loại lỗi (nơi gọi in "không tính được tọa độ ô").
+pub fn tinh_json(
+    may: &MayKhung,
+    json_path: &Path,
+    pdf_cua: &[(String, PathBuf)],
+    doi_chieu_truong: bool,
+) -> Result<(usize, usize, CanXem), &'static str> {
     let b = std::fs::read(json_path).map_err(|_| "OSError")?;
     let mut hs = cau_hinh::json::doc_byte(&b).map_err(|_| "JSONDecodeError")?;
     let J::Tu(t) = &mut hs else { return Err("AttributeError") };
-    let la_khung = |pg: &JTu| matches!(pg.lay("khung"), Some(J::Ds(_)));
-    // thieu_khung
-    let thieu = t.lay("documents").and_then(J::ds).unwrap_or_default().iter().any(|d| {
-        d.lay("pages")
-            .and_then(J::ds)
-            .unwrap_or_default()
-            .iter()
-            .any(|p| !p.tu().is_some_and(la_khung))
-    });
-    if !thieu {
-        return Ok((0, 0));
+    if !thieu_khung(t) {
+        return Ok((0, 0, Vec::new()));
     }
     let (mut tinh, mut thu) = (0, 0);
     let mut trang: Vec<(V, V, V, V)> = Vec::new();
@@ -231,6 +297,31 @@ pub fn tinh_json(may: &MayKhung, json_path: &Path, pdf_cua: &[(String, PathBuf)]
             }
         }
     }
+    let can = gan_hop(t, &trang, doi_chieu_truong)?;
+    cau_hinh::tep::ghi_json(json_path, &hs, 1).map_err(|_| "OSError")?;
+    Ok((tinh, thu, can))
+}
+
+fn la_khung(pg: &JTu) -> bool {
+    matches!(pg.lay("khung"), Some(J::Ds(_)))
+}
+
+/// `toa_do.thieu_khung`: có trang (của `documents[].pages`) chưa có khung.
+fn thieu_khung(t: &JTu) -> bool {
+    t.lay("documents").and_then(J::ds).unwrap_or_default().iter().any(|d| {
+        d.lay("pages")
+            .and_then(J::ds)
+            .unwrap_or_default()
+            .iter()
+            .any(|p| !p.tu().is_some_and(la_khung))
+    })
+}
+
+/// Phần sau khi tính khung của [`tinh_json`]: hộp từng ô vào `_fields_src` của các dòng (`trang`: (file, page, loai, khung) các trang
+/// có khung). `doi_chieu_truong` thì đối chiếu từng trường và đặt lại câu cần xem trong `_issues` — chỉ khi MỌI trang của hồ sơ có khung
+/// (mức hồ sơ: trang tính khung lỗi hay thiếu thì không biết giá trị nằm ở trang nào, đối chiếu sẽ báo nhầm → không kết luận cả hồ sơ).
+fn gan_hop(t: &mut JTu, trang: &[(V, V, V, V)], doi_chieu_truong: bool) -> Result<CanXem, &'static str> {
+    let du_khung = !thieu_khung(t);
     let rows: Vec<V> = t
         .lay("rows")
         .and_then(J::ds)
@@ -250,6 +341,11 @@ pub fn tinh_json(may: &MayKhung, json_path: &Path, pdf_cua: &[(String, PathBuf)]
         .collect();
     let cot_bo: Vec<String> = COT_KHONG_TIM.iter().map(|x| (*x).to_string()).collect();
     let moi = gan_o(&rows, &tk, &cot_bo).map_err(|_| "KhongChac")?;
+    let can = if doi_chieu_truong && du_khung {
+        doi_chieu(&rows, &tk)
+    } else {
+        Vec::new()
+    };
     if let Some((_, J::Ds(jr))) = t.0.iter_mut().find(|(k, _)| k == "rows") {
         for (r, m) in jr.iter_mut().zip(moi) {
             let J::Tu(r) = r else { continue };
@@ -258,8 +354,200 @@ pub fn tinh_json(may: &MayKhung, json_path: &Path, pdf_cua: &[(String, PathBuf)]
                 Some((_, v)) => *v = m,
                 None => r.0.push(("_fields_src".into(), m)),
             }
+            if doi_chieu_truong {
+                let cau = r
+                    .lay("_id")
+                    .and_then(J::chu)
+                    .and_then(|id| can.iter().find(|x| x.0 == id))
+                    .map(|x| x.1.clone());
+                dat_can_xem_j(r, cau.as_deref());
+            }
         }
     }
-    cau_hinh::tep::ghi_json(json_path, &hs, 1).map_err(|_| "OSError")?;
-    Ok((tinh, thu))
+    Ok(can)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dong_khung(t: &str, y: f64) -> V {
+        V::Ds(vec![
+            V::from(t),
+            V::Thuc(0.1),
+            V::Thuc(y),
+            V::Thuc(0.6),
+            V::Thuc(y + 0.04),
+            V::Thuc(0.9),
+        ])
+    }
+
+    fn dong(id: &str, i: &str, h: &str) -> V {
+        V::Tu(Tu(vec![
+            (Cow::Borrowed("_id"), V::from(id)),
+            (Cow::Borrowed("H"), V::from(h)),
+            (Cow::Borrowed("I"), V::from(i)),
+            (Cow::Borrowed("V"), V::from("99")),
+        ]))
+    }
+
+    fn van_de(r: &Tu) -> Vec<String> {
+        match r.lay("_issues").map(V::that) {
+            Some(V::Ds(d)) => d.iter().map(|x| x.chu().unwrap_or_default().to_string()).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn doi_chieu_dinh_danh_chat() {
+        let khung = V::Ds(vec![
+            dong_khung("Số định danh: 001060012345", 0.1),
+            dong_khung("Họ và tên: TRẦN THỊ BÊ", 0.2),
+        ]);
+        let (f, p, l) = (V::from("gt.pdf"), V::So(1), V::from("GT"));
+        let tk = [TrangKhung {
+            file: &f,
+            page: &p,
+            loai: &l,
+            khung: &khung,
+        }];
+        let rows = [
+            dong("HS1#1", "001060012345", "Trần Thị Bê"),
+            dong("HS1#2", "001060012346", "Trần Thị Bé"), // sai một chữ số → I cần xem; tên lệch dấu vẫn qua; V (quy đổi) không xét
+            V::Tu(Tu(vec![(Cow::Borrowed("I"), V::from("1"))])), // không có ID: bỏ qua
+        ];
+        assert_eq!(doi_chieu(&rows, &tk), vec![("HS1#2".to_string(), format!("{CAN_XEM}I"))]);
+        assert!(doi_chieu(&rows, &[]).is_empty());
+    }
+
+    #[test]
+    fn van_de_can_xem_tinh_lai_trong_json() {
+        let mut r = JTu::default();
+        dat_can_xem_j(&mut r, None);
+        assert!(r.lay("_issues").is_none());
+        r.dat("_issues", J::Ds(vec![J::Chu("khác".into()), J::Chu(format!("{CAN_XEM}C"))]));
+        dat_can_xem_j(&mut r, Some(&format!("{CAN_XEM}I, J")));
+        assert_eq!(
+            r.lay("_issues"),
+            Some(&J::Ds(vec![J::Chu("khác".into()), J::Chu(format!("{CAN_XEM}I, J"))]))
+        );
+        dat_can_xem_j(&mut r, None);
+        assert_eq!(r.lay("_issues"), Some(&J::Ds(vec![J::Chu("khác".into())])));
+    }
+
+    /// Hồ sơ giả: GT trang 1 có khung (số định danh 001060012345), trang 2 khung `k2` (None = chưa có); dòng HS1#1 đọc I sai một chữ số,
+    /// đã có câu cần xem cũ + một vấn đề khác.
+    fn ho_so_gia(k2: Option<&str>) -> JTu {
+        let p2 = k2.map_or_else(|| r#"{"page": 2}"#.to_string(), |k| format!(r#"{{"page": 2, "khung": {k}}}"#));
+        let s = format!(
+            r#"{{"documents": [{{"file": "gt.pdf", "loai": "GT", "pages": [
+                {{"page": 1, "khung": [["Số định danh: 001060012345", 0.1, 0.1, 0.6, 0.14, 0.9]]}}, {p2}]}}],
+              "rows": [{{"_id": "HS1#1", "I": "001060012346", "_issues": ["khác", "{CAN_XEM}C"]}}]}}"#
+        );
+        match cau_hinh::json::doc(&s).unwrap() {
+            J::Tu(t) => t,
+            _ => panic!("hồ sơ giả không phải dict"),
+        }
+    }
+
+    /// `trang` như vòng tính khung của `tinh_json`: (file, page, loai, khung) các trang có khung.
+    fn trang_co_khung(t: &JTu) -> Vec<(V, V, V, V)> {
+        let mut ra = Vec::new();
+        for d in t.lay("documents").and_then(J::ds).unwrap_or_default() {
+            for p in d.lay("pages").and_then(J::ds).unwrap_or_default() {
+                if let (Some(k), Some(page)) = (p.lay("khung"), p.lay("page")) {
+                    let v = |j: Option<&J>| v_tu_j(j.unwrap()).unwrap();
+                    ra.push((v(d.lay("file")), v(Some(page)), v(d.lay("loai")), v(Some(k))));
+                }
+            }
+        }
+        ra
+    }
+
+    fn ghi(t: &JTu) -> String {
+        cau_hinh::json::ghi(&J::Tu(t.clone()), Some(1), false)
+    }
+
+    #[test]
+    fn doi_chieu_chi_khi_moi_trang_co_khung() {
+        // trang 2 thiếu khung (tính lỗi): không kết luận cả hồ sơ, câu cần xem cũ bỏ
+        let mut t = ho_so_gia(None);
+        let tr = trang_co_khung(&t);
+        assert!(gan_hop(&mut t, &tr, true).unwrap().is_empty());
+        let r = &t.lay("rows").and_then(J::ds).unwrap()[0];
+        assert_eq!(r.lay("_issues"), Some(&J::Ds(vec![J::Chu("khác".into())])));
+        // đủ khung (trang 2 trắng: khung rỗng vẫn là đã tính): I sai một chữ số → cần xem
+        let mut t = ho_so_gia(Some("[]"));
+        let tr = trang_co_khung(&t);
+        let cau = format!("{CAN_XEM}I");
+        assert_eq!(gan_hop(&mut t, &tr, true).unwrap(), vec![("HS1#1".to_string(), cau.clone())]);
+        let r = &t.lay("rows").and_then(J::ds).unwrap()[0];
+        assert_eq!(r.lay("_issues"), Some(&J::Ds(vec![J::Chu("khác".into()), J::Chu(cau)])));
+    }
+
+    #[test]
+    fn co_tat_giu_nguyen_dau_ra() {
+        // bản không có tính năng (trước CN-8): chỉ ghi hộp từng ô vào `_fields_src`
+        fn gan_hop_cu(t: &mut JTu, trang: &[(V, V, V, V)]) {
+            let rows: Vec<V> = t.lay("rows").and_then(J::ds).unwrap().iter().map(|r| v_tu_j(r).unwrap()).collect();
+            let tk: Vec<TrangKhung<'_>> = trang
+                .iter()
+                .map(|(f, p, l, k)| TrangKhung {
+                    file: f,
+                    page: p,
+                    loai: l,
+                    khung: k,
+                })
+                .collect();
+            let cot_bo: Vec<String> = COT_KHONG_TIM.iter().map(|x| (*x).to_string()).collect();
+            let moi = gan_o(&rows, &tk, &cot_bo).unwrap();
+            let Some((_, J::Ds(jr))) = t.0.iter_mut().find(|(k, _)| k == "rows") else {
+                panic!("thiếu rows")
+            };
+            for (r, m) in jr.iter_mut().zip(moi) {
+                let J::Tu(r) = r else { continue };
+                let m = super::super::ho_so::json_tu_v(&m);
+                match r.0.iter_mut().find(|(k, _)| k == "_fields_src") {
+                    Some((_, v)) => *v = m,
+                    None => r.0.push(("_fields_src".into(), m)),
+                }
+            }
+        }
+        for k2 in [None, Some("[]")] {
+            let (mut moi, mut cu) = (ho_so_gia(k2), ho_so_gia(k2));
+            let tr = trang_co_khung(&moi);
+            let can = gan_hop(&mut moi, &tr, false).unwrap();
+            gan_hop_cu(&mut cu, &tr);
+            assert!(can.is_empty());
+            assert_eq!(ghi(&moi), ghi(&cu)); // JSON hồ sơ: từng byte như cũ (câu cần xem cũ cũng để nguyên)
+            // bật cờ thì khác (để chắc phép so trên không trống nghĩa)
+            if k2.is_some() {
+                let mut bat = ho_so_gia(k2);
+                let _ = gan_hop(&mut bat, &tr, true);
+                assert_ne!(ghi(&bat), ghi(&cu));
+            }
+            // bảng rà soát: danh sách cần xem rỗng → dòng giữ nguyên
+            let mut rows = vec![Tu(vec![
+                (Cow::Borrowed("_id"), V::from("HS1#1")),
+                (Cow::Borrowed("_issues"), V::Ds(vec![V::from("khác")])),
+            ])];
+            let truoc = format!("{rows:?}");
+            them_can_xem(&mut rows, &can);
+            assert_eq!(format!("{rows:?}"), truoc);
+        }
+    }
+
+    #[test]
+    fn them_vao_dong_bang() {
+        let mut rows = vec![
+            Tu(vec![(Cow::Borrowed("_id"), V::from("A#1"))]),
+            Tu(vec![
+                (Cow::Borrowed("_id"), V::from("A#2")),
+                (Cow::Borrowed("_issues"), V::Ds(vec![V::from("x")])),
+            ]),
+        ];
+        them_can_xem(&mut rows, &[("A#2".into(), format!("{CAN_XEM}C")), ("B#1".into(), "y".into())]);
+        assert!(van_de(&rows[0]).is_empty());
+        assert_eq!(van_de(&rows[1]), vec!["x".to_string(), format!("{CAN_XEM}C")]);
+    }
 }
