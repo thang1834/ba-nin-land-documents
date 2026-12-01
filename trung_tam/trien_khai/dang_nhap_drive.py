@@ -57,7 +57,20 @@ def gmail_kho():
     return _email(kho.token)
 
 
+def chay_rust(argv):
+    """BANIN_LENH_RUST có `dang-nhap-drive` và có nhị phân: chạy bản Rust `banin dang-nhap-drive <argv>` (scripts/lenh_rust.py chay_lenh;
+    rust/README.md mục Đưa bản lên, phát hành app) → mã thoát; None (tắt — mặc định, hay bản Rust nhường mã 75) → bản Python này chạy."""
+    if str(GOC / 'scripts') not in sys.path:
+        sys.path.append(str(GOC / 'scripts'))
+    import lenh_rust
+    return lenh_rust.chay_lenh('dang-nhap-drive', argv, GOC)
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    ma = chay_rust(argv)
+    if ma is not None:
+        sys.exit(ma)
     p = argparse.ArgumentParser(prog='python trung_tam/trien_khai/dang_nhap_drive.py',
                                 description='Đăng nhập Drive (tài khoản kho, drive.file) cho sao lưu của máy chủ trung tâm')
     p.add_argument('may', help='<người>@<máy> sudo được không cần mật khẩu (máy Oracle: ubuntu@<IP>)')

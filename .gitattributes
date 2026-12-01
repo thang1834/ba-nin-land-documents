@@ -8,5 +8,8 @@ trung_tam/trien_khai/*.service text eol=lf
 trung_tam/trien_khai/banin-quan-tri text eol=lf
 trung_tam/trien_khai/banin-lam-viec text eol=lf
 trung_tam/trien_khai/banin-lich-nen text eol=lf
+# Migration sqlx (rust/crates/csdl): nhúng vào nhị phân bằng include_str! và sqlx kiểm checksum — luôn LF để bản dựng Windows / Linux ra
+# cùng checksum (CRLF là checksum khác: CSDL đã chạy migration báo lệch)
+rust/crates/csdl/migrations/*.sql text eol=lf
 # Bản dựng giao diện mới (chỉ phiên điều phối commit): không diff, không gộp, không đổi xuống dòng — xung đột thì dựng lại
 ui/web/dist/** binary

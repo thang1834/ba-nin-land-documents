@@ -79,6 +79,7 @@ fn llm_doc_trang(
         cho,
         canh_thu_lai,
         cho_thu_lai,
+        he_thong: false, // config.LLM_NHO_DEM_PROMPT bật: scripts/llm_rust.py để bản Python làm
     };
     let kq = tinh(py, move || {
         let mut nguon = AnhPy(anh);
