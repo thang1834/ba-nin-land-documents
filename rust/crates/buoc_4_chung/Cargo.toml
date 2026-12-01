@@ -1,0 +1,15 @@
+[package]
+name = "buoc_4_chung"
+description = "Phần dùng chung của Bước 4 OCR theo đơn vị: tiếp nhận bổ sung (chép PDF vào ho_so/<Mã>/ + mục manifest), gộp manifest.json / tong_ket.json của phiên"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cau_hinh = { path = "../cau_hinh" }
+chrono.workspace = true
+loi = { path = "../loi" }

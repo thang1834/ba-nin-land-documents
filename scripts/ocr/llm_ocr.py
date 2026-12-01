@@ -329,7 +329,7 @@ def _than_dem(raw):
 def cong_dem(a, b):
     """a += b cho số đếm lời gọi (sổ của dem_goi; 'llm' trong JSON hồ sơ / tong_ket.json): số cộng số, 'theo_model' cộng theo từng mô
     hình; b không phải dict thì bỏ qua. Phần hỏng kiểu (tong_ket.json cũ sửa tay: 'theo_model' là số, 'goi' là chữ…) bỏ qua như bản
-    Rust (so_llm::cong_dem) — số đếm không được làm hỏng một lượt OCR. → a."""
+    Rust (buoc_4_chung::cong_dem) — số đếm không được làm hỏng một lượt OCR. → a."""
     def so(x):
         return isinstance(x, (int, float)) and not isinstance(x, bool)
     for k, v in (b.items() if isinstance(b, dict) else ()):
