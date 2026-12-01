@@ -18,7 +18,8 @@ Kiểm trước khi ghi (như chuyen.kiem_trung ddk=True trên máy): mã đã O
 → 409 trung_ma; máy thợ đang OCR phiên đó → 409 dang_ocr; phiên đang chờ Ép chạy lại → 423. Mọi thứ trong giao dịch của bên gọi.
 
 Bản Rust (cửa máy chủ): rust/crates/may_chu/src/tuyen_ghi/nhap_don_ho_so.rs — cùng các bước, kiểm PDF / đếm trang bằng lopdf thay pdfium,
-đối chiếu sổ đọc thẳng theo_doi_thua thay file sổ tạm; đổi ở đây thì đổi ở đó."""
+đối chiếu sổ đọc thẳng theo_doi_thua thay file sổ tạm; tong_ket.dia_ban (config.DIA_BAN) chỉ ghi null — tiến trình chọn địa bàn
+(GTDD_DIA_BAN / data/cau_hinh.json) thì bản Rust nhường. Đổi ở đây thì đổi ở đó."""
 
 import shutil
 import tempfile

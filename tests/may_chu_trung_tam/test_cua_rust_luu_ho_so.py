@@ -8,13 +8,17 @@ mục phiên đơn và kho tệp trên đĩa. Ca bản Rust nhường có mong =
 
 import hashlib
 import io
+import json
 
+import httpx
 import pytest
 from pypdf import PdfWriter
 
 from trung_tam import mo_hinh as M
 from trung_tam import tiep_nhan as TN
 
+from . import so_cua
+from .test_cua_rust import Cua
 from .test_cua_rust_ghi import GIO, _anh, _so_anh, _so_tra_loi, sessionmaker_
 from .test_cua_rust_ghi_nhap_don import NGAY, S, TAO_LUC, may_nd  # noqa: F401 — fixture dùng chung
 from .test_cua_rust_nhap_don_giay import DAT_O, NN1, NNN
@@ -268,6 +272,32 @@ def test_ghi_dung_phien_ddk(may_nd):  # noqa: F811
                         ('ra_soat_moi_20261120_080000.xlsx', 'chuacogiay_07519_1_7#2', 'Đã kiểm')]
         assert po.tong_ket['ocr_lai'] == {'X': {'lan': 1}} and len(po.manifest['files']) == 3
         assert p.execute(select(M.Viec).where(M.Viec.loai == 'cap_nhat_so', M.Viec.phien_ocr_id == po.id)).scalar_one()
+
+
+@pytest.mark.parametrize('kieu', ['bien', 'tep'])
+def test_may_chu_chon_dia_ban_thi_nhuong(may_nd, tmp_path, kieu):  # noqa: F811
+    """config.DIA_BAN của tiến trình Python (ghi vào tong_ket.dia_ban) khác None khi biến GTDD_DIA_BAN hay data/cau_hinh.json dưới
+    GTDD_DATA_ROOT chọn một địa bàn: bản Rust không tự tính giá trị đó → nhường Python trước lệnh ghi đầu tiên (lỗi chưa tới bước ghi vẫn
+    do bản Rust trả lời). Cửa thứ hai chạy với môi trường đó, trước cùng máy chủ Python."""
+    m = may_nd
+    bien = {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *'}
+    if kieu == 'bien':
+        bien['GTDD_DIA_BAN'] = ' bac_ninh/cam_ly '
+    else:
+        (tmp_path / 'du_lieu' / 'data').mkdir(parents=True)
+        (tmp_path / 'du_lieu' / 'data' / 'cau_hinh.json').write_text(json.dumps({'dia_ban': 'bac_ninh/cam_ly'}), encoding='utf-8')
+        bien['GTDD_DATA_ROOT'] = str(tmp_path / 'du_lieu')
+    cua = Cua(m.cong_py, bien, tmp_path / 'cua.log')
+    kh = httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60)
+    try:
+        c = _gieo_hs(m)
+        r = kh.post(L.format(**c), headers=c['h']['nv'], json=_thay(B, c))
+        assert r.status_code == 200 and r.headers.get('x-banin-cua', 'python') == 'python', r.text[:300]
+        r = kh.post(L.format(**c), headers=c['h']['nv'], json={'id': '999999', 'phien_ban': 1})
+        assert r.status_code == 404 and r.headers.get('x-banin-cua') == 'rust', r.text[:300]
+    finally:
+        kh.close()
+        cua.dong()
 
 
 def test_moi_tuyen_co_trong_bang_va_co_ca_rust_thanh_cong():
