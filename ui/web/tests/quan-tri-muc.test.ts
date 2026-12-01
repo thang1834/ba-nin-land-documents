@@ -26,7 +26,7 @@ describe('mục của thanh bên quản trị', () => {
   it('nhóm Máy chủ trung tâm cuối, sau nhóm Bản đồ; không còn nhóm Kho Drive, Địa chỉ máy chủ, Đóng gói — đường dẫn cũ về Tổng quan', () => {
     // nhóm Máy chủ trung tâm (16/11/2026 — trước là thẻ Quản trị của cửa sổ app)
     expect(MUC.slice(6).map(m => [m.ma, m.nhom])).toEqual([['tt_nguoi_dung', 'Máy chủ trung tâm'], ['tt_thiet_bi', 'Máy chủ trung tâm'],
-      ['tt_nhat_ky', 'Máy chủ trung tâm']])
+      ['tt_nhat_ky', 'Máy chủ trung tâm'], ['tt_han_luu', 'Máy chủ trung tâm']])
     expect(['tt_may_chu', 'dong_goi'].map(mucTu)).toEqual(['tong_quan', 'tong_quan'])                 // gỡ cùng giao diện 8501 (24/11/2026)
     expect(['kho', 'kho_thanh_vien', 'kho_khoa'].map(mucTu)).toEqual(['tong_quan', 'tong_quan', 'tong_quan'])   // gỡ 22/11/2026
   })

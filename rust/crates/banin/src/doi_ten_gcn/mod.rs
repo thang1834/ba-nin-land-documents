@@ -13,7 +13,7 @@ mod doc;
 #[cfg(windows)]
 mod doi;
 #[cfg(windows)]
-mod doi_file;
+pub(crate) mod doi_file;
 #[cfg(windows)]
 mod ke_hoach;
 #[cfg(windows)]
