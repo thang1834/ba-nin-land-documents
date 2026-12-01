@@ -1521,12 +1521,12 @@ Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nh
 | Nhóm | Số tuyến |
 |---|---:|
 | Máy chủ Python (`trung_tam/routers/`) | 284 |
-| Cửa Rust — tuyến đọc (`tuyen::BANG`) | 71 |
+| Cửa Rust — tuyến đọc (`tuyen::BANG`) | 72 |
 | Cửa Rust — tuyến ghi (`tuyen_ghi::BANG`) | 148 |
 | Cửa Rust — tuyến tệp (`tep::BANG`) | 22 |
-| Tuyến Python chưa có bản Rust | 43 |
+| Tuyến Python chưa có bản Rust | 42 |
 
-**Tuyến GET đã chuyển** — **71 tuyến đọc** (`GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`) và **22 tuyến tệp** (bảng `BANG` ở `src/tep/mod.rs` — hai dòng cuối bảng):
+**Tuyến GET đã chuyển** — **72 tuyến đọc** (`GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`) và **22 tuyến tệp** (bảng `BANG` ở `src/tep/mod.rs` — hai dòng cuối bảng):
 
 | Nhóm | Tuyến |
 |---|---|
