@@ -160,7 +160,7 @@ fn ten_bo(ten: &str, ds: &[Bo], tru: Option<usize>) -> Kq<String> {
 }
 
 /// ban_do.bao_doi: nhật ký + sự kiện 'ban_do'.
-async fn bao_doi<T: Serialize + Sync>(g: &mut Ghi<'_>, db_id: i64, hanh_dong: &str, tom_tat: &T) -> Kq<()> {
+pub(super) async fn bao_doi<T: Serialize + Sync>(g: &mut Ghi<'_>, db_id: i64, hanh_dong: &str, tom_tat: &T) -> Kq<()> {
     #[derive(Serialize)]
     struct SuKien<'a, T> {
         hanh_dong: &'a str,
