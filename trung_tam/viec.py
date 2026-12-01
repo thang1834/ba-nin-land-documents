@@ -24,6 +24,7 @@ Mọi chuyển trạng thái phát sự kiện `viec` (SSE) trong cùng giao d�
 quy tắc thì sửa cả hai."""
 
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -43,6 +44,16 @@ TRA_SAU_GIAY = 1800                         # quét: quá hạn thuê chừng n�
 CAU_VE_HANG = 'Máy đang làm việc này mất liên lạc quá lâu — việc đã về hàng đợi, sẽ làm lại từ đầu.'
 CAU_DUNG = 'Máy làm việc dừng giữa chừng (khởi động lại dịch vụ) — việc đã về hàng đợi, sẽ làm lại từ đầu.'
 NEN_HANG_VIEC = 'TRUNG_TAM_NEN_HANG_VIEC'   # công tắc KT-5 phần 2 (nen_qua_hang)
+# Việc ảnh / PDF / OCR cho máy thợ (docs/ke-hoach-rust.md GĐ5 — Đẩy xử lý ảnh / PDF / OCR sang máy thợ; khung GĐ A 01/12/2026): `anh_trang`
+# (thay do_gt — chuẩn hóa / góc / thẻ GT / ảnh hiện của một trang Tiếp nhận, báo xong bằng tuyến chỉ-Rust POST /tho/viec/{id}/anh-xong),
+# `doc_bia` (cùng tên việc nền đọc bìa của máy chủ — GĐ B mới chuyển), `anh_ra_soat`, `doc_phieu`, `anh_don`. tham_so.tep = [sha256 …] các
+# tệp máy thợ cần tải: ghi vào viec_tep lúc giao việc (nhan) để GET /tho/tep/{sha256} cho tải (BM-6) — cửa Rust làm như vậy
+# (viec_chung.rs LOAI_ANH). Rust viết lại cùng danh sách: đổi thì đổi cả hai.
+LOAI_ANH = ('anh_trang', 'doc_bia', 'anh_ra_soat', 'doc_phieu', 'anh_don')
+# Việc ảnh tính là "chờ máy thợ" (thanh bên viec_ton.anh_cho, kiem-tra van_hanh.SQL_VIEC_ANH_CHO): doc_bia còn là việc nền của máy làm
+# việc máy chủ tới GĐ B — không đếm.
+LOAI_ANH_MAY_THO = tuple(x for x in LOAI_ANH if x != 'doc_bia')
+_SHA = re.compile(r'[0-9a-f]{64}')
 
 
 def nen_qua_hang():
@@ -141,7 +152,18 @@ def nhan(phien, thiet_bi_id, cac_loai, dia_ban_id=None, giay_thue=GIAY_THUE_MAC_
     v.trang_thai, v.thiet_bi_nhan_id, v.so_lan_nhan = 'dang_lam', thiet_bi_id, v.so_lan_nhan + 1
     v.han_thue, v.bat_dau_luc, v.tien_do, v.thong_bao = func.now() + timedelta(seconds=giay_thue), func.now(), 0, ''
     v.nhat_ky_truc_tiep = None                    # nhật ký đang chạy của lần nhận trước (máy cũ ngừng giữa chừng)
+    if v.loai in LOAI_ANH and (tep := tep_viec_anh(v.tham_so)):
+        from trung_tam import may_tho
+        may_tho.ghi_tep_goi(phien, v.id, tep)     # máy nhận được tải đúng các tệp của việc (GET /tho/tep/{sha256})
     return _phat(phien, v)
+
+
+def tep_viec_anh(tham_so):
+    """tham_so.tep của việc ảnh → [sha256]; không phải danh sách sha256 thường (64 hex chữ thường) → [] (không ghi viec_tep)."""
+    tep = tham_so.get('tep') if isinstance(tham_so, dict) else None
+    if not isinstance(tep, list) or not tep or not all(isinstance(s, str) and _SHA.fullmatch(s) for s in tep):
+        return []
+    return tep
 
 
 def _khoa(phien, id_):
