@@ -34,7 +34,7 @@ function hopLe(t: TepChon) {
   return !duoi.value.length || duoi.value.some(d => ten.endsWith(d))
 }
 
-async function gui(ds: TepChon[]) {
+async function guiTep(ds: TepChon[]) {
   if (!ds.length || props.khoa || dang.value) return
   dang.value = true
   emit('dangTai', true)
@@ -56,7 +56,7 @@ function chon(e: Event, thuMuc: boolean) {
   const o = e.target as HTMLInputElement
   const ds = tuInput(o.files).filter(t => !thuMuc || hopLe(t))    // thư mục: chỉ file đúng loại được gửi (như type= của Streamlit)
   o.value = ''
-  void gui(ds)
+  void guiTep(ds)
 }
 
 const menu = computed(() => [[
