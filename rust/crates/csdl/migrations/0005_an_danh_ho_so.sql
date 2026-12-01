@@ -1,5 +1,5 @@
 -- 0005 = Alembic dcb436a69fc2 (20261129_dcb436a69fc2_an_danh_ho_so.py): ẩn danh theo hồ sơ (BM-13, lệnh Xóa theo hồ sơ — trung_tam/xoa_ho_so.py).
--- Trigger nhat_ky_chi_them cho UPDATE chỉ đặt truoc / sau thành rỗng khi cờ banin.an_danh có giá trị; lich_su_ghi vẫn ghi mọi thay đổi (cả
+-- Trigger nhat_ky_chi_them cho UPDATE chỉ đặt truoc / sau thành rỗng ở dòng có id trong danh sách của cờ banin.an_danh; lich_su_ghi vẫn ghi (cả
 -- sua_thang), chỉ dòng có trong danh sách của cờ thì bỏ trước / sau. Thân nhat_ky_chi_them lấy nguyên văn từ revision; lich_su_ghi =
 -- pg_get_functiondef sau khi revision sửa tại chỗ.
 SET LOCAL lock_timeout = '5s';
@@ -17,7 +17,7 @@ CREATE OR REPLACE FUNCTION nhat_ky_chi_them() RETURNS trigger LANGUAGE plpgsql A
            END IF;
          END IF;
          IF TG_OP = 'UPDATE' THEN
-           IF lich_su_bien('an_danh') IS NOT NULL THEN
+           IF strpos(coalesce(lich_su_bien('an_danh'), ''), ',' || TG_TABLE_NAME || ':' || OLD.id || ',') > 0 THEN
              IF NEW.truoc IS NULL AND NEW.sau IS NULL AND (to_jsonb(NEW) - 'truoc' - 'sau') = (to_jsonb(OLD) - 'truoc' - 'sau') THEN
                RETURN NEW;
              END IF;

@@ -132,7 +132,7 @@ def test_chi_quan_tri_vien_va_mac_dinh_chi_dem(may_khach, phien, the_gioi):
     r = _goi(may_khach, the_gioi['qt'], db.id)                       # thu mặc định true: chỉ đếm
     assert r.status_code == 200, r.text
     assert r.json()['dem'] == {'ho_so_tiep_nhan': 1, 'trang_tiep_nhan': 1, 'ho_so_ocr': 1, 'ban_quet': 1, 'tep_cay': 1, 'don': 1,
-                               'don_mo': 0, 'dong_ra_soat': 1, 'dong_so_theo_doi': 1, 'dong_da_lam': 1, 'tep': 5,
+                               'don_mo': 0, 'dong_ra_soat': 1, 'dong_so_theo_doi': 1, 'dong_so_chung': 0, 'dong_da_lam': 1, 'tep': 5,
                                'dong_nhat_ky': 4}       # lich_su thêm dòng rà soát / đơn / sổ + nhat_ky sửa dòng rà soát
     phien.expire_all()
     assert _con(phien, TEN) and _con(phien, CCCD)                    # chưa xóa gì
@@ -185,13 +185,19 @@ def test_xoa_that_khong_con_ten_cccd_o_bang_nao(may_khach, phien, the_gioi, kho,
                                  "UPDATE nhat_ky SET sau = '{}'::jsonb", "UPDATE lich_su SET ma = 'x', truoc = NULL, sau = NULL",
                                  'DELETE FROM lich_su'])
 def test_trigger_chi_cho_bo_noi_dung_khi_co_co(phien, the_gioi, cau):
-    """Không cờ: mọi UPDATE bị chặn. Có cờ banin.an_danh: chỉ được đặt trước / sau thành rỗng, sửa khác / xóa vẫn bị chặn."""
+    """Không cờ: mọi UPDATE bị chặn. Cờ banin.an_danh liệt kê đủ id: chỉ được đặt trước / sau thành rỗng, sửa khác / xóa vẫn bị chặn.
+    Cờ chỉ liệt kê một phần (hay cờ chữ khác — "on"): dòng ngoài danh sách vẫn bị chặn."""
     phien.execute(text("SELECT set_config('banin.don_nhat_ky', '', true)"))
     bat = cau == 'UPDATE nhat_ky SET truoc = NULL, sau = NULL'
     with pytest.raises(DBAPIError) as e, phien.begin_nested():
         phien.execute(text(cau))
     assert 'chỉ thêm' in str(e.value)
-    phien.execute(text("SELECT set_config('banin.an_danh', 'on', true)"))
+    ds = [f'{b}:{i}' for b in ('nhat_ky', 'lich_su') for i in phien.execute(text(f'SELECT id FROM {b}')).scalars()]
+    for thieu in ('on', ',' + ','.join(ds[1:]) + ','):
+        phien.execute(text("SELECT set_config('banin.an_danh', :g, true)"), {'g': thieu})
+        with pytest.raises(DBAPIError), phien.begin_nested():
+            phien.execute(text(cau))
+    phien.execute(text("SELECT set_config('banin.an_danh', :g, true)"), {'g': ',' + ','.join(ds) + ','})
     if bat:
         assert phien.execute(text(cau)).rowcount > 0
     else:
@@ -335,7 +341,61 @@ def test_lich_su_van_ghi_khi_co_co(phien, the_gioi):
     phien.execute(text("SELECT set_config('banin.an_danh', :g, true)"), {'g': f',ra_soat_dong:{d.id},'})
     for r in (d, d_giu):
         phien.execute(text("UPDATE ra_soat_dong SET ghi_chu = 'đổi' WHERE id = :i"), {'i': r.id})
-    ls = dict(phien.execute(select(M.LichSu.ban_ghi_id, M.LichSu.sau).where(M.LichSu.bang == 'ra_soat_dong', M.LichSu.viec == 'sua')).all())
+    ls = dict(phien.execute(select(M.LichSu.ban_ghi_id, M.LichSu.sau).where(M.LichSu.bang == 'ra_soat_dong',
+                                                                         M.LichSu.viec == 'sua')).all())
     assert set(ls) == {d.id, d_giu.id} and ls[d.id] is None and ls[d_giu.id] == {'ghi_chu': 'đổi'}
     assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.hanh_dong == 'sua_thang')).scalar() >= 1
     phien.execute(text("SELECT set_config('banin.an_danh', '', true)"))
+
+
+def test_thong_tin_chu_don_da_tu_dien_bo_noi_dung(may_khach, phien, the_gioi):
+    """Đơn đã tự điền ô Thông tin chủ (don.dien_chu): các lần ghi ô đó ở thửa của đơn mà giá trị ĐÚNG BẰNG họ tên đơn (lich_su
+    quy_chu_sua, nhật ký quy_chu) bị bỏ nội dung; cùng thửa nhưng tên khác, và thửa khác cùng tên giữ nguyên."""
+    db = the_gioi['db']
+    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'qt@gmail.com')).scalar_one()
+    cot = 'Thông tin chủ'
+    q = M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='12_34', gia_tri={cot: 'Chủ cũ', 'Sheet': 'A'}, nguoi_dung_id=nd.id)
+    khac = M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='12_99', gia_tri={cot: TEN, 'Sheet': 'A'}, nguoi_dung_id=nd.id)
+    phien.add_all([q, khac])
+    phien.flush()
+    q.gia_tri, q.phien_ban = {cot: TEN, 'Sheet': 'A'}, 2                         # lần lưu đơn tự điền
+    phien.flush()
+    nhat_ky.ghi(phien, None, 'sua', 'quy_chu', '12_34', truoc={cot: 'Chủ trước nữa'}, sau={cot: 'Chủ cũ'}, dia_ban_id=db.id)
+    nhat_ky.ghi(phien, None, 'sua', 'quy_chu', '12_99', truoc={cot: ''}, sau={cot: TEN}, dia_ban_id=db.id)
+    nhat_ky.ghi(phien, None, 'sua', 'quy_chu', '12_34', truoc={cot: 'Chủ cũ'}, sau={cot: TEN}, dia_ban_id=db.id)
+    don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.ma == MA)).scalar_one()
+    don.dien_chu = {'ten': TEN, 'thua': {'12_34': 'Chủ cũ'}}
+    phien.commit()
+    ls = dict(phien.execute(select(M.LichSu.id, M.LichSu.sau).where(M.LichSu.bang == 'quy_chu_sua')).all())
+    co_ten = {i for i, v in ls.items() if v and v.get(cot) == TEN}
+    assert len(co_ten) == 2                                                    # 12_34 sửa thành TEN + 12_99 thêm với TEN
+    assert _goi(may_khach, the_gioi['qt'], db.id).json()['dem']['dong_nhat_ky'] == 4 + 2  # + lich_su 12_34 + nhật ký `bo`
+    assert _goi(may_khach, the_gioi['qt'], db.id, thu=False).status_code == 200
+    phien.expire_all()
+    nk = phien.execute(select(M.NhatKy.doi_tuong_id, M.NhatKy.truoc, M.NhatKy.sau).where(M.NhatKy.doi_tuong == 'quy_chu')
+                       .order_by(M.NhatKy.id)).all()
+    assert [(m, t is None, s is None) for m, t, s in nk] == [('12_34', False, False), ('12_99', False, False), ('12_34', True, True)]
+    sau = {i: (v, m) for i, v, m in phien.execute(select(M.LichSu.id, M.LichSu.sau, M.LichSu.ma).where(M.LichSu.id.in_(ls)))}
+    assert [m for i, (v, m) in sau.items() if v is None] == ['12_34']        # chỉ lần ghi TEN ở thửa của đơn
+    assert all(v is not None for i, (v, m) in sau.items() if m == '12_99')
+
+
+def test_dong_so_ghi_hai_ma_chi_bo_ma_nay(may_khach, phien, the_gioi):
+    """Dòng sổ ghi cả mã hồ sơ khác (cùng ô, hay mã đơn ở ô Đơn ĐKĐĐ): chỉ bỏ mã này khỏi ô; Chủ sử dụng xác minh / tên file và lịch sử
+    của dòng (thuộc hồ sơ kia) giữ nguyên."""
+    db = the_gioi['db']
+    giu = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.gia_tri['Hồ sơ GCN/GT'].astext == MA_GIU)).scalar_one()
+    giu.gia_tri = {**giu.gia_tri, 'Hồ sơ GCN/GT': f'{MA_GIU}; {MA}', 'Đơn ĐKĐĐ': MA, 'Tên file GCN': f'{MA_GIU} - GCN.pdf'}
+    giu.khoa_tim += f' {MA}'.lower()                                         # máy chủ tính lại khóa tìm mỗi lần ghi
+    phien.commit()
+    ls_truoc = dict(phien.execute(select(M.LichSu.id, M.LichSu.sau).where(M.LichSu.bang == 'theo_doi_thua',
+                                                                           M.LichSu.ban_ghi_id == giu.id)).all())
+    r = _goi(may_khach, the_gioi['qt'], db.id)
+    assert (r.json()['dem']['dong_so_theo_doi'], r.json()['dem']['dong_so_chung']) == (1, 1)
+    assert _goi(may_khach, the_gioi['qt'], db.id, thu=False).status_code == 200
+    phien.expire_all()
+    g = phien.get(M.TheoDoiThua, giu.id).gia_tri
+    assert g == {'Hồ sơ GCN/GT': MA_GIU, 'Chủ sử dụng xác minh': TEN_GIU, 'Diện tích': '100', 'Tên file GCN': f'{MA_GIU} - GCN.pdf'}
+    assert MA.lower() not in phien.get(M.TheoDoiThua, giu.id).khoa_tim.lower()
+    ls_sau = dict(phien.execute(select(M.LichSu.id, M.LichSu.sau).where(M.LichSu.id.in_(ls_truoc))).all())
+    assert ls_sau == ls_truoc                                                  # lịch sử của dòng hồ sơ kia không bị bỏ

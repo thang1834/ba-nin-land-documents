@@ -52,6 +52,8 @@ def xoa_ho_so(id_: int, vao: XoaHoSoVao, request: Request, bg: BackgroundTasks, 
     ma = vao.ma.strip()
     if not XH.ma_hop_le(ma):
         raise LoiApi(422, DU_LIEU_SAI, f'Mã hồ sơ "{ma}" không có chữ / số nào — gõ đúng mã.', truong='ma')
+    if not vao.thu:
+        XH.khoa_ocr(phien, id_)                           # không ai xếp OCR mới vào giữa lúc kiểm và lúc xóa
     if mo := XH.viec_ocr_mo(phien, id_, XH._khoa()(ma)):
         raise LoiApi(409, DA_CO, f'Địa bàn đang có việc OCR chờ / đang chạy có thể ghi lại hồ sơ "{ma}" — chờ xong (hoặc hủy) rồi xóa.',
                      hien_tai=V.ra_viec(mo[0]))
