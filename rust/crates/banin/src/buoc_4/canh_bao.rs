@@ -4,7 +4,6 @@
 use std::collections::VecDeque;
 use std::sync::LazyLock;
 
-use cau_hinh::json::repr_chu;
 use llm_ocr::QUA_TAI;
 use regex::Regex;
 
@@ -124,11 +123,6 @@ static LOAI_CANH_BAO: LazyLock<Vec<Loai>> = LazyLock::new(|| {
         ),
     ]
 });
-
-/// `repr(list[str])` của Python
-pub fn repr_ds(ds: &[String]) -> String {
-    format!("[{}]", ds.iter().map(|s| repr_chu(s)).collect::<Vec<_>>().join(", "))
-}
 
 /// `ast.literal_eval` của danh sách chuỗi do `repr_ds` viết (và mọi chuỗi Python dạng nháy đơn / kép với lối thoát thường gặp); dạng khác
 /// → None (bản Python: ValueError / SyntaxError → [tên]).
@@ -359,6 +353,8 @@ impl CanhBaoDonDap {
 
 #[cfg(test)]
 mod test {
+    use buoc_4_chung::repr_ds;
+
     use super::*;
 
     #[test]
