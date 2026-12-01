@@ -43,6 +43,11 @@ def _rel(p):
     return p.relative_to(ROOT).as_posix()
 
 
+def _py_ui():
+    """Mọi file .py của ui/ — bỏ ui/web/node_modules (gói npm như flatted của ESLint kèm file .py của chính nó)."""
+    return sorted(f for f in (ROOT / 'ui').rglob('*.py') if 'node_modules' not in f.parts)
+
+
 def _huong_dan():
     sys.path.insert(0, str(ROOT / 'ui'))
     from core import huong_dan
@@ -197,7 +202,7 @@ def _bien_the(n):
 
 def _nhan_ui():
     nhan = set()
-    for f in sorted((ROOT / 'ui').rglob('*.py')):
+    for f in _py_ui():
         t = ast.parse(f.read_text(encoding='utf-8'))
         manh_fstring = {id(v) for j in ast.walk(t) if isinstance(j, ast.JoinedStr) for v in j.values}
         for n in ast.walk(t):
@@ -456,7 +461,7 @@ def test_tham_chieu_muc_huong_dan_chi_tiet_dung_muc():
     (giao diện in 'bàn giao … Hướng dẫn chi tiết mục 7' — chữ cố định, đổi thứ tự MUC thì sửa chữ đó)."""
     muc = {t.split('.')[0]: t for _, t in _huong_dan().MUC}
     la = []
-    for p in TAI_LIEU + sorted((ROOT / 'ui').rglob('*.py')):
+    for p in TAI_LIEU + _py_ui():
         for i, line in enumerate(_doc(p).splitlines(), 1):
             for m in re.finditer(r'Hướng dẫn(?: chi tiết)?,? mục (\d+[a-z]?)', line):
                 if m.group(1) not in muc:
@@ -673,7 +678,7 @@ def test_docstring_script_khop_cau_truc_va_quy_tac_hien_tai():
 def test_cay_ma_kien_truc_neu_du_file_ui():
     """docs/kien-truc.md mục 5 (cây mã nguồn) nêu mọi file .py của ui/ (trừ __init__). Đỏ trước C3: thiếu ui/trang/nhung.py (T10-206)."""
     cay = _doc(ROOT / 'docs' / 'kien-truc.md').split('## 5. Cây mã nguồn')[1].split('\n## ')[0]
-    thieu = [_rel(f) for f in sorted((ROOT / 'ui').rglob('*.py')) if f.name != '__init__.py' and f.name not in cay]
+    thieu = [_rel(f) for f in _py_ui() if f.name != '__init__.py' and f.name not in cay]
     assert not thieu, f'docs/kien-truc.md mục 5 thiếu: {thieu}'
 
 

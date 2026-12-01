@@ -372,6 +372,14 @@ class Viec(Base):
     nhat_ky_truc_tiep: Mapped[dict | None] = mapped_column(JSONB)
 
 
+class ViecTep(Base):
+    """Tệp (sha256) của gói vùng tạm máy chủ phát cho một việc máy thợ (BM-6, 29/11/2026 — may_tho.ghi_tep_goi): khóa máy thợ chỉ tải
+    được tệp của việc nó đang giữ (GET /tho/tep/{sha256}). Ghi lại mỗi lần phát gói; dòng của việc đã thôi `dang_lam` dọn ở lần phát kế."""
+    __tablename__ = 'viec_tep'
+    viec_id: Mapped[int] = mapped_column(ForeignKey('viec.id', ondelete='CASCADE'), primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
 # ------------------------------------------------------------------------------------------------------------ hai sổ của địa bàn
 class DaLamNguon(Base):
     """Danh sách hồ sơ ĐÃ LÀM của địa bàn (Biểu 1 — scripts/da_lam.py): file nguồn đã nhập. Mỗi địa bàn một danh sách; nhập lại thì
