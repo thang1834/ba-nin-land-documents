@@ -44,6 +44,9 @@ NHUONG.update({'dua-len', 'phat-hanh-app', 'phat-hanh-android'})
 # trung_tam/trien_khai/dang_nhap_drive.py (máy quản trị cấp token Drive cho máy chủ): main() gọi chay_lenh() như dua_len.py
 LENH['dang_nhap_drive.py'] = 'dang-nhap-drive'
 NHUONG.add('dang-nhap-drive')
+# Công cụ một lần chạy tay (scripts/doi_ten_bang_ra_soat.py): main() gọi chay_lenh() như dua_len.py; nhường khi data/ không đọc được
+LENH['doi_ten_bang_ra_soat.py'] = 'doi-ten-bang-ra-soat'
+NHUONG.add('doi-ten-bang-ra-soat')
 # trung_tam/trien_khai/phat_hanh_goi.py (máy quản trị phát gói mã): main() gọi nhi_phan('phat-hanh-goi'), mã 75 → bản Python
 LENH['phat_hanh_goi.py'] = 'phat-hanh-goi'
 NHUONG.add('phat-hanh-goi')
