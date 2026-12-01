@@ -18,7 +18,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import func
+from sqlalchemy import func, text
 
 from trung_tam import mo_hinh as M
 from trung_tam.cau_hinh import CauHinh
@@ -91,9 +91,23 @@ TO5, TO5_MOI, TO6 = _to([{'so_thua': '1'}]), _to([{'so_thua': '1'}, {'so_thua': 
 TO_SAI = _to([], {'thua': {}})
 
 
+def _bang_trong(m):
+    """TRUNCATE mọi bảng trước khi gieo (don_bang của _gieo chỉ DELETE): dòng gieo và dòng hai bản máy chủ thêm nằm trong bảng đúng thứ tự
+    ghi ở cả hai lượt. Câu không ORDER BY (bộ đang dùng — ban_do.ap_bo / nhap.rs bo_dang_dung) trả theo vị trí vật lý của dòng; sau các module
+    gieo hàng trăm lần (test_cua_rust_tho_tep) bảng đầy dòng chết, autovacuum dọn lúc nào thì dòng mới rơi vào chỗ đó → lượt Python và lượt
+    cửa khác thứ tự 'xoa' của bo_ghi_de (01/12/2026)."""
+    with m.engine.begin() as kn:
+        if kn.execute(text('SELECT current_database()')).scalar() != m.ten:
+            raise SystemExit('kết nối không ở CSDL thử — dừng, không xóa gì')
+        kn.execute(text("SET LOCAL lock_timeout = '20s'"))
+        http_that.cho_xoa_nhat_ky(kn)
+        kn.execute(text('TRUNCATE ' + ', '.join(f'"{b.name}"' for b in M.Base.metadata.sorted_tables)))
+
+
 def _gieo_nhap(m):
-    """_gieo của test_cua_rust_ghi + kho tệp, phiên OCR có hồ sơ, bộ bản đồ (đang dùng + đã bỏ) có tờ, hồ sơ quét, cây tệp, mốc Tiến độ,
-    quy chủ sửa trên máy chủ."""
+    """_gieo của test_cua_rust_ghi (trên bảng trống thật — _bang_trong) + kho tệp, phiên OCR có hồ sơ, bộ bản đồ (đang dùng + đã bỏ) có tờ,
+    hồ sơ quét, cây tệp, mốc Tiến độ, quy chủ sửa trên máy chủ."""
+    _bang_trong(m)
     c = _gieo(m)
     for f in m.kho.rglob('*'):
         if f.is_file():
@@ -395,6 +409,7 @@ def test_day_len_that_qua_cua_ghi_nhu_python(may_nhap, mau, tmp_path, lenh):  # 
     nhat_ky_cua = m.tm / 'cua.log'
     for goc_url in (f'http://127.0.0.1:{m.cong_py}', m.cua.goc):
         dau_log = len(nhat_ky_cua.read_bytes()) if nhat_ky_cua.exists() else 0
+        _bang_trong(m)
         c = _gieo(m)
         for f in m.kho.rglob('*'):
             if f.is_file():
