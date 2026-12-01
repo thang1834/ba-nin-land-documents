@@ -162,11 +162,18 @@ def cho_lech(a, b, duong='$', khoa=None):
     return [f'{duong} ({type(a).__name__} / {type(b).__name__})']
 
 
-def _gan_giay(x, y):
-    from datetime import datetime
+def _gio_cua_minh(tl, x):
+    """tao_luc của /cau-hinh-app (giờ VN không múi, tới giây — như Python) là "lúc trả lời" theo header Date của CHÍNH trả lời đó (lệch dưới
+    10 giây). So từng bản với đồng hồ của nó, không so hai bản với nhau: Python và Rust gọi lần lượt, máy tải nặng thì hai lần gọi cách nhau
+    quá 2 giây (phép so cũ) dù cả hai đều đúng (01/12/2026)."""
+    from datetime import datetime, timedelta, timezone
+    from email.utils import parsedate_to_datetime
+    if not (isinstance(x, str) and re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d', x)):
+        return False
     try:
-        return abs((datetime.fromisoformat(x) - datetime.fromisoformat(y)).total_seconds()) <= 2
-    except (TypeError, ValueError):
+        gio = datetime.fromisoformat(x).replace(tzinfo=timezone(timedelta(hours=7)))
+        return abs((gio - parsedate_to_datetime(tl.headers['date'])).total_seconds()) < 10
+    except (KeyError, TypeError, ValueError):
         return False
 
 
@@ -192,8 +199,9 @@ def so(tl_py, tl_rs):
         a, b = json.loads(tl_py.content), json.loads(tl_rs.content)
     except ValueError:
         return lech + (['thân'] if tl_py.content != tl_rs.content else [])
-    if '/cau-hinh-app' in str(tl_py.request.url) and isinstance(a, dict) and isinstance(b, dict) and _gan_giay(a.get('tao_luc'), b.get('tao_luc')):
-        b = {**b, 'tao_luc': a['tao_luc']}           # giờ tạo của mỗi bản: lệch nhau dưới 2 giây là cùng một lúc
+    if ('/cau-hinh-app' in str(tl_py.request.url) and isinstance(a, dict) and isinstance(b, dict)
+            and _gio_cua_minh(tl_py, a.get('tao_luc')) and _gio_cua_minh(tl_rs, b.get('tao_luc'))):
+        b = {**b, 'tao_luc': a['tao_luc']}           # giờ tạo của mỗi bản: đúng dạng và đúng lúc nó trả lời
     lech += cho_lech(a, b)
     # 426 và ket_qua rút gọn của việc: cùng nội dung, thứ tự khóa do mỗi bản tự xếp
     if not lech and tl_py.status_code != 426 and 'gon=' not in str(tl_py.request.url) and json.dumps(a) != json.dumps(b):
