@@ -66,6 +66,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from trung_tam import dong_bo
+from trung_tam import viec as VIEC
 from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky
 from trung_tam import tai_len as TL
@@ -198,8 +199,12 @@ def _ghi(phien, ai, id_, lap, viec, rev=None, bg=None, request=None):
     return dong_bo.tra_loi(phien, lap, 200, _json(phien, h, ai))
 
 
-def _hen_gt(request, bg, h, t):
-    """Trang GT vừa nhận: dò thẻ / làm rõ / xoay chạy nền sau khi trả lời (TN.xu_ly_gt_nen) — điện thoại không phải chờ."""
+def _hen_gt(request, bg, h, t, phien=None):
+    """Trang GT vừa nhận: dò thẻ / làm rõ / xoay chạy nền sau khi trả lời (TN.xu_ly_gt_nen) — điện thoại không phải chờ.
+    TRUNG_TAM_NEN_HANG_VIEC=1 (viec.nen_qua_hang): một việc trong hàng việc, xếp trong giao dịch `phien` của yêu cầu (TN.hen_gt)."""
+    if phien is not None and VIEC.nen_qua_hang():
+        TN.hen_gt(phien, h, t)
+        return
     bg.add_task(TN.xu_ly_gt_nen, request.app.state.nha_may_phien, request.app.state.kho_tep, h.id, t.id)
 
 
@@ -317,7 +322,7 @@ def _gui_trang(phien, ai, kho, request, bg, id_, vao):
     h = _ho_so(phien, ai, id_, 'sua', khoa=True)
     t, da_co, doi_bia = TN.nhan_trang(phien, kho, ai, h, loai, du_lieu, op, thay, may_tinh=may_tinh)
     if loai == 'GT' and not da_co:
-        _hen_gt(request, bg, h, t)
+        _hen_gt(request, bg, h, t, phien)
     if doi_bia:
         _hen_doc_bia(request, bg, phien, h)
     kq = {'trang': TN.ra_trang(t), 'rev': h.phien_ban, 'da_co': da_co}
