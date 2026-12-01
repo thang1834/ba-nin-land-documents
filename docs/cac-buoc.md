@@ -671,6 +671,20 @@ Số đo để đặt ngưỡng "cần xem" theo từng trường ([ke-hoach-cai
 
 Đọc / ghi bảng rà soát xlsx (`review.read_review`, `cac_id_review`, `write_review`, `update_review`, `xoa_dong_review`, `noi_review`), tạo bảng đã lọc khi chia phiên (`chia_gop_ra_soat.loc_bang`), ghi nhật ký quy chủ và áp vào `PHAN_LOAI_DAT.xlsx` (`quy_chu.ghi_nhat_ky`, `ap_dung`) có bản Rust cùng kết quả từng ô, cùng câu lỗi (`rust/crates/so_sach`). Chỉ chạy khi đặt `BANIN_LOI_RUST=1` (và `BANIN_LOI_RUST_TEP` nếu module không cài sẵn) rồi khởi động lại chương trình gọi (dịch vụ máy chủ, máy thợ); `so`: chạy cả hai, bảng thật do bản Python ghi, bản Rust ghi bản chép rồi so từng ô, nhật ký chỉ có số chỗ lệch. Khóa ghi, kiểm "bảng đã đổi sau khi nạp", luồng ghi nền quy chủ vẫn ở bản Python. Đo 23/11/2026 trên dữ liệu thật của máy (bản chép): bảng rà soát lớn nhất (1.929 dòng): đọc 1,6 → 0,24 giây, lưu một dòng 3,3 → 0,26 giây, tạo bảng 8,9 → 0,2 giây, nối 20 dòng 4,0 → 0,3 giây, lọc nửa bảng khi chia phiên 45,7 → 0,26 giây; áp nhật ký vào `PHAN_LOAI_DAT.xlsx` (4,6 MB) 26,5 → 1,6 giây; ghi một dòng nhật ký 0,16 → 0,015 giây — [rust/README.md](../rust/README.md) mục *Sổ sách xlsx*.
 
+### Đối chiếu từng trường LLM ↔ RapidOCR (CN-8, 01/12/2026, mặc định tắt)
+
+Bước 4 bản Rust (`banin buoc-4`, OCR theo đơn vị — mục 5 *Bản Rust của Bước 4*) có cờ `DOI_CHIEU_TRUONG` trong `rust/crates/banin/src/buoc_4/khung.rs`, **tắt sẵn** tới khi có số đo tỷ lệ người sửa theo trường; bật = sửa hằng rồi dựng lại `banin`. Bật: tính tọa độ ô xong thì đối chiếu giá trị LLM đọc của từng ô với các dòng khung RapidOCR mọi trang của hồ sơ (`loi::toa_do::cot_can_xem`, so trên chữ đã bỏ dấu, chữ thường như phần tìm tọa độ):
+
+- Mã định danh C, E, I, P, AZ: chữ / số phải liền nhau đúng hệt trên một dòng (phần tìm tọa độ cho sai một ký tự với mã từ 10 ký tự — đối chiếu thì không). Ô mã không có chữ số nào ("Chết" ở ô I, "-", "?", chỉ ký hiệu) không phải mã thật → không đối chiếu.
+- Ngày D, J: đúng ngày, tháng, năm (giá trị dd/mm/yyyy hay yyyy-mm-dd đều so được với giấy ghi kiểu kia, số 0 đầu ngày / tháng không tính); số tờ / thửa T, U: đúng số, bỏ số 0 đầu cả hai bên ("07" ↔ "7"); diện tích AA, AF, AK: đúng số, dấu phẩy hay chấm thập phân như nhau ("120,5" ↔ "120.5", "300" ↔ "300,0").
+- Cột chữ H, K, L, O, X và loại đất Z, AE, AJ: như phần tìm tọa độ (cho lệch vài ký tự, đủ phần lớn các từ).
+- Ô trống phía LLM không báo. Không đối chiếu cột suy ra (V, W quy đổi tờ; Q địa chỉ 2 cấp; AB, AG, AL nguồn gốc đã chuẩn hóa) và cột không tìm (B, M, N, R, AY).
+- Chỉ đối chiếu khi **mọi trang** của hồ sơ có khung RapidOCR (khung rỗng của trang trắng vẫn tính là có). Một trang tính khung lỗi / chưa có khung (máy không có rapidocr, ảnh trang lỗi, góc xoay lẻ) thì không kết luận **cả hồ sơ** — chọn mức hồ sơ chứ không mức trang vì không biết giá trị LLM đọc từ trang nào; đối chiếu trên phần trang còn lại sẽ báo nhầm.
+
+**Trước khi bật cờ phải đo tỷ lệ báo giả trên lô thật**: mã định danh khớp tuyệt đối nên chỗ RapidOCR đọc nhầm (0 ↔ O, 1 ↔ l / I, 5 ↔ S, chữ số dính nhau) sẽ báo "cần xem" dù LLM đọc đúng. Cách đo: dựng `banin` có cờ bật, chạy Bước 4 bản Rust trên bản chép của một lô đã rà xong, đếm các ô bị báo mà giá trị LLM trùng giá trị người rà đã chốt (báo giả) so với tổng ô bị báo, theo từng cột; tỷ lệ báo giả cao ở cột nào thì nới cột đó (hoặc bỏ khỏi `COT_DOI_CHIEU`) trước khi bật.
+
+Dòng có ô không thấy được thêm vấn đề `Cần xem theo RapidOCR: <các cột>` vào `_issues` — cùng lúc vào JSON hồ sơ (tính lại thì thay câu cũ) và vào dòng nối vào bảng rà soát, đi theo cột *Vấn đề tự phát hiện* sẵn có tới máy chủ trung tâm (`may._issues`) nên không đổi định dạng bảng hay máy chủ. Câu này không có chữ khóa tô vàng hàng (`review.ISSUE_VANG`) nên màu hàng không đổi; số "dòng có vấn đề" của tổng kết tăng theo. Bản Python của Bước 4 không làm. Cờ tắt thì JSON hồ sơ và dòng bảng rà soát giữ nguyên từng byte như khi chưa có tính năng. Test Rust: `toa_do::tests::can_xem_*` (crate `loi`), `buoc_4::khung::tests` (crate `banin`, có `co_tat_giu_nguyen_dau_ra`).
+
 ---
 
 ## 7. Bước 5 — báo cáo Excel
