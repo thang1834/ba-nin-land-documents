@@ -420,6 +420,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Hai ô chọn hồ sơ của Rà soát OCR bật virtualize (ô Hồ sơ kèm by để vẫn cuộn tới mục đang chọn): 3.000 mục mở từ khoảng 2,1 giây còn dưới 0,1 giây (#915) |
 | 29/11/2026 | ESLint giao diện: npm run lint (cấu hình @nuxt/ui/eslint + bộ khuyên dùng, không quy tắc định dạng) chạy trong npm run check; mọi lệnh tắt quy tắc kèm lý do (#908) |
 | 29/11/2026 | BM-6 phần còn: khóa máy thợ chỉ tải tệp của việc đang giữ (bảng `viec_tep`), hạn khóa 90 ngày tự gia hạn (migration `784e302166f0`, lock_timeout 5s), chặn tên đơn vị bắt đầu bằng "-"; lúc bật BANIN_LOI_RUST phải dựng lại `banin_loi` (#923) |
+| 29/11/2026 | UX-5 bước 2: Nhập đơn tách lưới nhiều thửa (luoi-thua.ts), nhịp hỏi phiên đơn, khung xem PDF, tripod (dung-tripod.ts); nhap_don.vue 1.643 → 1.244 dòng, không đổi hành vi (#927) |
 
 ---
 
