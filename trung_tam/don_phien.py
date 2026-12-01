@@ -15,7 +15,10 @@ Không viết lại quy tắc: làm đúng những gì ui/core/don_phien.ghi_phi
     chuyển (routers/don_dkdd._go_ocr, _thay_don_ocr);
   - hẹn ghi sổ theo dõi nền (so_nen.hen) như trang Rà soát sau mỗi lần lưu.
 Kiểm trước khi ghi (như chuyen.kiem_trung ddk=True trên máy): mã đã OCR ở phiên nào của địa bàn, mã đã có trong hồ sơ quét đơn ĐKĐĐ
-→ 409 trung_ma; máy thợ đang OCR phiên đó → 409 dang_ocr; phiên đang chờ Ép chạy lại → 423. Mọi thứ trong giao dịch của bên gọi."""
+→ 409 trung_ma; máy thợ đang OCR phiên đó → 409 dang_ocr; phiên đang chờ Ép chạy lại → 423. Mọi thứ trong giao dịch của bên gọi.
+
+Bản Rust (cửa máy chủ): rust/crates/may_chu/src/tuyen_ghi/nhap_don_ho_so.rs — cùng các bước, kiểm PDF / đếm trang bằng lopdf thay pdfium,
+đối chiếu sổ đọc thẳng theo_doi_thua thay file sổ tạm; đổi ở đây thì đổi ở đó."""
 
 import shutil
 import tempfile

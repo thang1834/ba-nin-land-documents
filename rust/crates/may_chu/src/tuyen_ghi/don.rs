@@ -34,7 +34,7 @@ pub(super) const LOI_MA: &str = "Mã hồ sơ phải có chữ số, không ch�
 /// don_dang_ky.MAU
 const MAU: [(&str, &str); 3] = [("dat_o", "Đất ở"), ("nn1", "Nông nghiệp 1 thửa"), ("nnN", "Nông nghiệp nhiều thửa")];
 /// don_dkdd.O_THE
-const O_THE: [&str; 6] = ["so", "ho_ten", "ngay_sinh", "gioi_tinh", "dia_chi", "nguon"];
+pub(super) const O_THE: [&str; 6] = ["so", "ho_ten", "ngay_sinh", "gioi_tinh", "dia_chi", "nguon"];
 /// (khóa của `tep`, cột) — don_dkdd.LOAI_TEP
 const LOAI_TEP: [(&str, &str); 5] = [
     ("don", "tep_don_id"),
@@ -174,26 +174,26 @@ macro_rules! cot_don {
 }
 
 /// Một đơn đọc từ CSDL: ra_don dựng sẵn (dạng J) và các cột tuyến cần.
-struct Don {
-    id: i64,
+pub(super) struct Don {
+    pub(super) id: i64,
     dia_ban_id: i64,
-    ma: String,
+    pub(super) ma: String,
     khoa_ma: String,
-    thon: String,
+    pub(super) thon: String,
     ho_ten: String,
     mau: String,
     ngay_luu: String,
     ngay_vn: String,
-    trang_thai: String,
+    pub(super) trang_thai: String,
     nguon: String,
-    phien_ban: i32,
+    pub(super) phien_ban: i32,
     nguoi_dung_id: Option<i64>,
     co_gt: bool,
-    tep: [Option<i64>; 5],
-    form: J,
+    pub(super) tep: [Option<i64>; 5],
+    pub(super) form: J,
     /// ra_don(d, sha, form=True) — chỉ các phần dựng từ cột
     ra: Vec<(&'static str, J)>,
-    sha: [Option<String>; 5],
+    pub(super) sha: [Option<String>; 5],
 }
 
 fn chu_j(s: impl Into<Box<str>>) -> J {
@@ -288,13 +288,13 @@ fn kiem_gio_ro(form: &J) -> Kq<()> {
     Ok(())
 }
 
-fn in_j(v: &J) -> Kq<String> {
+pub(super) fn in_j(v: &J) -> Kq<String> {
     tra_v::in_ra(&v.v())
 }
 
 impl Don {
     /// don_dkdd.ra_don(d, sha?, form?) dạng J; `them`: các khóa thêm sau cùng.
-    fn ra_don(&self, co_sha: bool, co_form: bool, them: Vec<(&'static str, J)>) -> J {
+    pub(super) fn ra_don(&self, co_sha: bool, co_form: bool, them: Vec<(&'static str, J)>) -> J {
         let mut ra: Vec<(Box<str>, J)> = Vec::with_capacity(self.ra.len() + 4);
         for (k, v) in &self.ra {
             let v = if *k == "tep" {
@@ -325,7 +325,7 @@ impl Don {
     }
 }
 
-async fn doc(g: &mut Ghi<'_>, sql: &'static str, id: i64) -> Kq<Option<Don>> {
+pub(super) async fn doc(g: &mut Ghi<'_>, sql: &'static str, id: i64) -> Kq<Option<Don>> {
     sqlx::query(sql)
         .bind(id)
         .fetch_optional(&mut *g.kn)
@@ -334,7 +334,7 @@ async fn doc(g: &mut Ghi<'_>, sql: &'static str, id: i64) -> Kq<Option<Don>> {
         .transpose()
 }
 
-const MOT: &str = concat!("SELECT ", cot_don!(), " FROM don_dkdd d WHERE d.id = $1");
+pub(super) const MOT: &str = concat!("SELECT ", cot_don!(), " FROM don_dkdd d WHERE d.id = $1");
 
 /// _don(phien, ai, id_, 'sua'): không có → 404, không quyền sửa địa bàn → 403 (cùng địa bàn sửa đơn của nhau).
 async fn don_sua(g: &mut Ghi<'_>, id: i64) -> Kq<Don> {
@@ -350,7 +350,7 @@ fn tra_j(g_status: StatusCode, j: &J) -> Kq<(StatusCode, String)> {
 }
 
 /// dong_bo._phat của đơn: {'ngay_luu', 'trang_thai', 'phien_ban'}.
-async fn phat_don(g: &mut Ghi<'_>, loai: &str, d: &Don) -> Kq<()> {
+pub(super) async fn phat_don(g: &mut Ghi<'_>, loai: &str, d: &Don) -> Kq<()> {
     let du_lieu = in_j(&J::Tu(vec![
         ("ngay_luu".into(), chu_j(d.ngay_luu.as_str())),
         ("trang_thai".into(), chu_j(d.trang_thai.as_str())),
