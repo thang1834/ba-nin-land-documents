@@ -199,6 +199,42 @@ fn the_bgr(rgb: &::anh::M8, goc: Option<&::anh::Tu>) -> Option<::anh::M8> {
     (im.w > 0 && im.h > 0 && lech_ty_le(im.w, im.h) < LECH_THE).then(|| ::anh::pil::dao_kenh(im))
 }
 
+/// anh::the::THE_DAI (cạnh dài thẻ khi xét chiều — `cccd.THE_PX`).
+const THE_DAI: f64 = 1012.0;
+
+/// `cccd.xoay_the` trên máy thợ: `anh::xoay_the`; nó không chắc (không có ba dòng MRZ rõ một phía, mã QR không giải được — bản máy chủ
+/// khi đó dùng `_vi_tri_qr` của Python: zxing-cpp thấy cả mã hỏng) thì xét lộn ngược theo vị trí mã QR dò được mà không cần giải
+/// (`anh::qr::vi_tri`); vẫn không thấy mã → None (không chắc — máy chủ giữ phần việc đó).
+pub fn xoay_the(the: &::anh::M8) -> Option<u32> {
+    if let Some(x) = ::anh::xoay_the(the) {
+        return Some(x);
+    }
+    let k = THE_DAI / the.w.max(the.h) as f64;
+    let nho;
+    let mut the = the;
+    if k < 0.75 {
+        let co = |v: usize| ::anh::anh::tron(v as f64 * k) as usize;
+        nho = ::anh::anh::resize_area(the, co(the.w), co(the.h), Some(k));
+        the = &nho;
+    }
+    let doc = the.h > the.w;
+    let ngang;
+    let the = if doc {
+        ngang = the.xoay_90_nguoc();
+        &ngang
+    } else {
+        the
+    };
+    let q = ::anh::qr::vi_tri(&::anh::anh::xam(the))?;
+    let nguoc = q[0] < 0.45 && q[1] > 0.55;
+    Some(match (doc, nguoc) {
+        (true, true) => 90,
+        (true, false) => 270,
+        (false, true) => 180,
+        (false, false) => 0,
+    })
+}
+
 /// Dò thẻ trang GT như máy chủ (`_goc_tu_do(jpeg, 'GT')` + `_nhan_gt`): góc 0–1 (None khi không chắc), số độ xoay đúng chiều (0 khi không
 /// ra thẻ; None khi chiều thẻ dựa vào mã QR không giải được — bản máy chủ khi đó dùng bản Python).
 pub fn do_the_gt(anh: &[u8]) -> Kq<(Option<::anh::Tu>, Option<u32>)> {
@@ -207,7 +243,7 @@ pub fn do_the_gt(anh: &[u8]) -> Kq<(Option<::anh::Tu>, Option<u32>)> {
     let goc = ::anh::goc_tu_do(&bgr, true);
     let xoay = match the_bgr(&rgb, goc.as_ref()) {
         None => Some(0),
-        Some(the) => ::anh::xoay_the(&the),
+        Some(the) => xoay_the(&the),
     };
     Ok((goc, xoay))
 }
