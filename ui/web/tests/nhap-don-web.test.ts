@@ -74,7 +74,7 @@ describe('Nhập đơn trên bản web', () => {
     ])
     expect(new URLSearchParams(goi[0]!.duong.split('?')[1]).get('thon')).toBe('Thôn Một')
     expect(goi[1]!.than).toEqual({ mau: 'dat_o' })
-    expect(goi.every(x => x.auth === 'Bearer phien-web')).toBe(true)
+    expect(goi.every(x => x.auth === '')).toBe(true)                    // trình duyệt: phiên đi bằng cookie, không header
   })
 
   it('tra thửa Bước 1, phiên đơn (mở / hỏi) đi máy chủ trung tâm; tuyến chỉ có trong app → CHI_TRONG_APP; chưa có địa bàn → lỗi', async () => {

@@ -332,6 +332,7 @@ BAN_WEB = '''Từ 16/11/2026 các trang làm việc chạy trên **máy chủ tr
 
 - Trình duyệt: máy nhớ đăng nhập — mở thẻ mới hay tắt trình duyệt mở lại vẫn còn; chỉ hết khi bấm **Đăng xuất**, bỏ không dùng quá 7 ngày (đang dùng thì tự gia hạn), hoặc đã 30 ngày kể từ lần đăng nhập (dùng đều cũng phải đăng nhập lại mỗi 30 ngày). Máy dùng chung thì bấm **Đăng xuất** khi xong. Hết phiên thì trang về màn đăng nhập, đăng nhập lại là làm tiếp.
 - Máy dùng chung: xong việc mở thanh bên, bấm "Đăng xuất".
+- Một trình duyệt giữ một đăng nhập (từ 01/12/2026): mở liên kết của mã **Ghép điện thoại** trên trình duyệt đang đăng nhập Gmail thì trình duyệt đó chuyển sang đăng nhập của mã (chỉ chụp, gửi hồ sơ, ký) — muốn làm việc khác thì đăng nhập Gmail lại. Đăng nhập bằng mã hết khi tắt hẳn trình duyệt (hoặc sau 72 giờ không dùng).
 - App Bá Nin: giữ đăng nhập trên máy (30 ngày kể từ lần đăng nhập); đăng xuất ở trang **Cài đặt**.
 - Mất máy hoặc nghi lộ tài khoản: báo quản trị viên thu hồi thiết bị (trang Quản trị → Thiết bị) — thiết bị đó bị từ chối ngay ở lần gọi kế tiếp.
 - Cài máy thợ bằng `banin-cai.exe` (quản trị viên, từ 28/11/2026): trang Quản trị → Thiết bị, nút **＋** (*Mã cài máy thợ*) hiện mã dùng một lần, hạn 10 phút — bấm **Chép** rồi dán vào lệnh cài. Mã QR **Ghép điện thoại** của trang Tiếp nhận / Nhập đơn không cài được máy thợ.
@@ -350,6 +351,8 @@ BAN_WEB = '''Từ 16/11/2026 các trang làm việc chạy trên **máy chủ tr
 | "Máy chủ chưa bật đăng nhập bản web — báo quản trị viên." | Việc của quản trị viên (cấu hình máy chủ); trong lúc chờ dùng app Bá Nin |
 | "Thử quá nhiều lần — đợi … giây rồi thử lại." | Một mạng (một địa chỉ Internet) đăng nhập quá 10 lần trong một phút; đợi đủ số giây rồi đăng nhập lại |
 | "Không kết nối được máy chủ — kiểm mạng rồi thử lại." | Kiểm tra mạng; phần đã lưu không mất |
+| "Chưa đăng xuất được — máy chủ chưa xác nhận. Kiểm mạng rồi bấm Đăng xuất lại." | Bấm **Đăng xuất** lúc mất mạng / máy chủ bận: máy vẫn đăng nhập (từ 01/12/2026 phiên nằm trong cookie chỉ máy chủ xóa được — bỏ đăng nhập trên trang lúc đó là để lại phiên cho người ngồi sau). Có mạng lại thì bấm Đăng xuất lần nữa; máy dùng chung mà không có mạng thì đóng hẳn trình duyệt và báo quản trị viên thu hồi thiết bị |
+| "Yêu cầu không gửi từ trang Bá Nin — tải lại trang rồi thử lại." | Trình duyệt không cho biết thao tác đến từ trang của máy chủ (trình duyệt quá cũ, tiện ích trình duyệt chặn) hoặc thao tác do trang khác gửi tới: bấm F5 rồi làm lại; còn báo thì dùng Chrome / Edge / Safari bản mới, tắt tiện ích chặn quảng cáo / quyền riêng tư cho trang Bá Nin |
 | "Máy chủ đang bận hoặc đang cập nhật — đợi một lát rồi thử lại." | Máy chủ đang cập nhật bản mới hoặc đang bận: đợi vài giây rồi bấm lại; phần đã lưu không mất |
 | "Có lỗi ngoài dự kiến — tải lại trang (F5) rồi làm lại." | Bấm **Chép lỗi** trên thông báo rồi gửi quản trị viên; bấm F5 và làm lại thao tác vừa rồi |
 | "Việc này chưa làm được trên bản web — nhờ quản trị viên làm ở máy quản trị." | Việc đó cần app Bá Nin (ví dụ hộp chọn thư mục của Windows): mở trong app, hoặc nhờ quản trị viên |

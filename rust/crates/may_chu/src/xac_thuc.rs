@@ -5,8 +5,12 @@
 //! Phiên điện thoại (cột `chi_dien_thoai`, BM-5): tuyến ngoài [`TUYEN_CUA_DIEN_THOAI`] → 403 cùng câu, hạn 72 giờ tính từ lần dùng cuối.
 //! Phiên của mã cài máy thợ (cột `chi_cai_may_tho`): tuyến ngoài [`TUYEN_CUA_CAI_MAY_THO`] → 403 cùng câu (không gia hạn, như Python).
 //! Khóa máy thợ (thiết bị `tho`, BM-6): hạn 90 ngày tính từ lần dùng cuối ([`GIA_HAN_THO`]), khóa cũ hạn dài hơn rút về 90 ngày.
+//! Cookie phiên của bản web (BM-8 bước hai, 01/12/2026): không có header `Authorization: Bearer` thì đọc cookie [`TEN_COOKIE`] như Python
+//! ([`lay_chuoi`]); yêu cầu ghi đi bằng cookie mà không từ chính trang của máy chủ ([`cung_nguon`]) → 403 `khac_nguon`. Cửa không bao
+//! giờ tự đặt cookie: đăng nhập xin cookie, đổi chuỗi, đăng xuất có cookie đều nhường Python.
 
-use hyper::header::AUTHORIZATION;
+use hyper::HeaderMap;
+use hyper::header::{AUTHORIZATION, COOKIE};
 use hyper::http::request::Parts;
 use hyper::{Method, StatusCode};
 use sqlx::{PgConnection, Row};
@@ -14,7 +18,15 @@ use sqlx::{PgConnection, Row};
 use crate::UngDung;
 use crate::ban_web::bam_hex;
 use crate::csdl::KetNoi;
-use crate::loi_api::{CAN_CAP_NHAT, CHUA_DANG_NHAP, CHUA_DUOC_CAP, Kq, Loi, api, cam, khong_co};
+use crate::loi_api::{CAN_CAP_NHAT, CHUA_DANG_NHAP, CHUA_DUOC_CAP, KHAC_NGUON, Kq, Loi, api, cam, khong_co};
+
+/// bao_mat.TEN_COOKIE
+pub const TEN_COOKIE: &str = "__Host-banin_phien";
+/// xac_thuc.CAU_KHAC_NGUON
+const CAU_KHAC_NGUON: &str = "Yêu cầu không gửi từ trang Bá Nin — tải lại trang rồi thử lại.";
+/// bao_mat.TUYEN_DANG_XUAT: có cookie phiên thì Python trả lời (LopBaoMat gắn Set-Cookie xóa cookie).
+const TUYEN_DANG_XUAT: &str = "/api/v1/dang-xuat";
+const NHUONG_DANG_XUAT: &str = "đăng xuất có cookie phiên: Python xóa cookie";
 
 pub struct Ai {
     pub nguoi_id: i64,
@@ -83,6 +95,7 @@ const TUYEN_CUA_DIEN_THOAI: &[(Method, &str)] = &[
     (Method::GET, "/api/v1/dia-ban/{}/thon"),
     (Method::GET, "/api/v1/dia-ban/{}/cau-hinh-app"),
     (Method::POST, "/api/v1/dang-xuat"),
+    (Method::POST, "/api/v1/phien-web/cookie"),
     (Method::GET, "/api/v1/dia-ban/{}/tiep-nhan"),
     (Method::POST, "/api/v1/dia-ban/{}/tiep-nhan"),
     (Method::GET, "/api/v1/dia-ban/{}/tiep-nhan/bo-sung"),
@@ -230,10 +243,7 @@ pub async fn vao_moi_ban(app: &UngDung, dau: &Parts, cho_tho: bool) -> Kq<(KetNo
 }
 
 async fn vao_voi_ban(app: &UngDung, dau: &Parts, ban: Option<i32>, cho_tho: bool, chi_doc: bool) -> Kq<(KetNoi, Ai)> {
-    let chuoi = chuoi_phien(dau)?;
-    if chuoi.is_empty() {
-        return Err(api(StatusCode::UNAUTHORIZED, CHUA_DANG_NHAP, "Chưa đăng nhập.", None));
-    }
+    let chuoi = chuoi_da_kiem(dau)?;
     let bam = bam_hex(chuoi.as_bytes());
     let han = app.cau_hinh.han_phien_web_gio;
     let mut kn = KetNoi::Thuong(app.be.acquire().await?);
@@ -342,23 +352,94 @@ pub(crate) fn kiem_ban_app(dau: &Parts, toi_thieu: i64) -> Kq<Option<i32>> {
     Ok(ban)
 }
 
-/// xac_thuc.chuoi_phien: chuỗi sau "Bearer " → "" khi không có.
-fn chuoi_phien(dau: &Parts) -> Kq<&str> {
+/// xac_thuc.lay_chuoi → (chuỗi phiên, đi bằng cookie không): chuỗi sau "Bearer " nếu có; không thì cookie phiên ("" khi không có).
+fn lay_chuoi(dau: &Parts) -> Kq<(&str, bool)> {
     let v = chu(dau, AUTHORIZATION.as_str())?.unwrap_or_default();
-    Ok(match v.split_once(' ') {
+    let tu_header = match v.split_once(' ') {
         Some((loai, con)) if loai.eq_ignore_ascii_case("bearer") => con.trim(),
         _ => "",
+    };
+    if !tu_header.is_empty() {
+        return Ok((tu_header, false));
+    }
+    Ok(match cookie_cua(&dau.headers)? {
+        Some(c) => (c, true),
+        None => ("", false),
     })
+}
+
+/// xac_thuc.chuoi_phien cho luồng sự kiện (sau khi đã xác thực — header đã kiểm là ASCII).
+pub fn chuoi_phien(dau: &Parts) -> String {
+    lay_chuoi(dau).map(|(c, _)| c.to_string()).unwrap_or_default()
+}
+
+/// Phần đầu của xac_thuc._nguoi trước khi tìm phiên: đăng xuất có cookie phiên → Python (xóa cookie); không có chuỗi → 401; yêu cầu ghi
+/// đi bằng cookie không từ chính trang → 403 `khac_nguon`.
+fn chuoi_da_kiem(dau: &Parts) -> Kq<&str> {
+    if dau.method == Method::POST && dau.uri.path() == TUYEN_DANG_XUAT && cookie_cua(&dau.headers)?.is_some() {
+        return Err(Loi::Nhuong(NHUONG_DANG_XUAT));
+    }
+    let (chuoi, tu_cookie) = lay_chuoi(dau)?;
+    if chuoi.is_empty() {
+        return Err(api(StatusCode::UNAUTHORIZED, CHUA_DANG_NHAP, "Chưa đăng nhập.", None));
+    }
+    if tu_cookie && !matches!(dau.method, Method::GET | Method::HEAD | Method::OPTIONS) && !cung_nguon(&dau.headers)? {
+        return Err(api(StatusCode::FORBIDDEN, KHAC_NGUON, CAU_KHAC_NGUON, None));
+    }
+    Ok(chuoi)
+}
+
+/// bao_mat.cookie_cua: cookie phiên trong header Cookie đầu tiên — tách theo ';', tên trùng lấy lần cuối (như cookie_parser của Starlette).
+/// Header không phải ASCII, giá trị trong ngoặc kép (Python bỏ ngoặc, giải mã thoát) → Python.
+pub fn cookie_cua(h: &HeaderMap) -> Kq<Option<&str>> {
+    let Some(v) = h.get(COOKIE) else { return Ok(None) };
+    let v = v.to_str().map_err(|_| Loi::Nhuong("cookie không phải ASCII"))?;
+    let mut ra = None;
+    for khuc in v.split(';') {
+        if let Some((ten, gt)) = khuc.split_once('=')
+            && ten.trim() == TEN_COOKIE
+        {
+            ra = Some(gt.trim());
+        }
+    }
+    if ra.is_some_and(|g| g.len() >= 2 && g.starts_with('"') && g.ends_with('"')) {
+        return Err(Loi::Nhuong("cookie phiên trong ngoặc kép"));
+    }
+    Ok(ra)
+}
+
+/// Yêu cầu có mang phiên (header Authorization hay cookie phiên) — trần thân của bao_mat.LopBaoMat. Cookie không đọc được → coi như có
+/// (trần lớn hơn: cửa chuyển để Python xét, không tự trả 413 sai).
+pub fn co_phien(h: &HeaderMap) -> bool {
+    h.contains_key(AUTHORIZATION) || cookie_cua(h).map_or(true, |c| c.is_some())
+}
+
+/// bao_mat.cung_nguon: có Sec-Fetch-Site thì phải `same-origin`; không có thì Origin (`scheme://host[:cổng]`) phải trùng Host.
+pub fn cung_nguon(h: &HeaderMap) -> Kq<bool> {
+    let doc = |ten: &str| -> Kq<Option<&str>> {
+        h.get(ten)
+            .map(|v| v.to_str().map_err(|_| Loi::Nhuong("header không phải ASCII")))
+            .transpose()
+    };
+    if let Some(s) = doc("sec-fetch-site")? {
+        return Ok(s.trim().eq_ignore_ascii_case("same-origin"));
+    }
+    let (Some(goc), Some(host)) = (doc("origin")?, doc("host")?) else {
+        return Ok(false);
+    };
+    if goc.is_empty() || host.is_empty() {
+        return Ok(false);
+    }
+    Ok(goc
+        .split_once("://")
+        .is_some_and(|(_, sau)| sau.trim().eq_ignore_ascii_case(host.trim())))
 }
 
 /// xac_thuc.nguoi_hien_tai cho tuyến ghi (tuyen_ghi.rs): mọi thứ trên kết nối của giao dịch yêu cầu — lỗi ở bước sau thì hủy cả hai lệnh ghi
 /// lần dùng cuối / gia hạn như bản Python. `cho_tho`: tuyến nằm trong TUYEN_CUA_THO. → (người gọi, id phiên đăng nhập, là thiết bị máy thợ).
 pub async fn vao_ghi(app: &UngDung, dau: &Parts, kn: &mut PgConnection, cho_tho: bool) -> Kq<(Ai, i64, bool)> {
     let ban = kiem_ban_app(dau, app.cau_hinh.ban_toi_thieu)?;
-    let chuoi = chuoi_phien(dau)?;
-    if chuoi.is_empty() {
-        return Err(api(StatusCode::UNAUTHORIZED, CHUA_DANG_NHAP, "Chưa đăng nhập.", None));
-    }
+    let chuoi = chuoi_da_kiem(dau)?;
     let han = app.cau_hinh.han_phien_web_gio;
     let d = tim(&mut *kn, &bam_hex(chuoi.as_bytes()), han).await?;
     if d.khoa {
@@ -398,6 +479,63 @@ mod test {
 
     fn dau(ten: &str, gt: &[u8]) -> Parts {
         Request::builder().header(ten, gt).body(()).unwrap().into_parts().0
+    }
+
+    fn chuoi_phien(dau: &Parts) -> Kq<&str> {
+        lay_chuoi(dau).map(|(c, _)| c)
+    }
+
+    #[test]
+    fn cookie_phien_nhu_python() {
+        let c = |gt: &str| {
+            let d = dau("cookie", gt.as_bytes());
+            let (c, tu) = lay_chuoi(&d).unwrap();
+            (c.to_string(), tu)
+        };
+        assert_eq!(c("__Host-banin_phien=abc"), ("abc".into(), true));
+        assert_eq!(c("a=1; __Host-banin_phien = abc ;b=2"), ("abc".into(), true));
+        assert_eq!(c("__Host-banin_phien=x; __Host-banin_phien=y"), ("y".into(), true));
+        assert_eq!(c("__Host-banin_phien="), (String::new(), true));
+        assert_eq!(c("banin_phien=abc; __host-banin_phien=abc"), (String::new(), false));
+        assert_eq!(c("__Host-banin_phien"), (String::new(), false));
+        assert!(matches!(
+            lay_chuoi(&dau("cookie", b"__Host-banin_phien=\"a\"")),
+            Err(Loi::Nhuong(_))
+        ));
+        let ca_hai = Request::builder()
+            .header("authorization", "Bearer tu-header")
+            .header("cookie", "__Host-banin_phien=tu-cookie")
+            .body(())
+            .unwrap()
+            .into_parts()
+            .0;
+        assert_eq!(lay_chuoi(&ca_hai).unwrap(), ("tu-header", false));
+        assert!(co_phien(&dau("cookie", b"__Host-banin_phien=x").headers) && !co_phien(&dau("cookie", b"khac=x").headers));
+    }
+
+    #[test]
+    fn cung_nguon_nhu_python() {
+        let h = |cap: &[(&str, &str)]| {
+            let mut b = Request::builder();
+            for (t, g) in cap {
+                b = b.header(*t, *g);
+            }
+            cung_nguon(&b.body(()).unwrap().into_parts().0.headers).unwrap()
+        };
+        assert!(h(&[("sec-fetch-site", "same-origin")]));
+        assert!(h(&[("sec-fetch-site", " Same-Origin ")]));
+        for s in ["same-site", "cross-site", "none", ""] {
+            assert!(
+                !h(&[("sec-fetch-site", s), ("origin", "https://banin.id.vn"), ("host", "banin.id.vn")]),
+                "{s}"
+            );
+        }
+        assert!(h(&[("origin", "https://banin.id.vn"), ("host", "BANIN.id.vn")]));
+        assert!(h(&[("origin", "http://127.0.0.1:8600"), ("host", "127.0.0.1:8600")]));
+        assert!(!h(&[("origin", "https://ke-xau.vn"), ("host", "banin.id.vn")]));
+        assert!(!h(&[("origin", "null"), ("host", "banin.id.vn")]));
+        assert!(!h(&[("origin", "https://banin.id.vn")]));
+        assert!(!h(&[("host", "banin.id.vn")]));
     }
 
     #[test]

@@ -834,3 +834,49 @@ def test_hai_nguoi_sua_cung_ban_mot_thang_mot_409(may, dau, sau):
     assert _dem(may, "SELECT count(*) FROM nhat_ky WHERE doi_tuong = 'thon'") == 1
     assert _dem(may, "SELECT count(*) FROM su_kien WHERE doi_tuong = 'thon'") == 1
     _cho_cua_sach(may)
+
+
+def test_cookie_phien_web_chong_csrf_trung_ban_python(may):
+    """Cookie phiên của bản web (BM-8 bước hai — xac_thuc.rs lay_chuoi / cung_nguon): tuyến ghi của cửa đọc cookie như Python; yêu cầu ghi
+    đi bằng cookie không từ chính trang → 403 khac_nguon cùng thân ở hai bản, không ghi gì; từ chính trang thì cửa tự trả lời. Đăng xuất
+    có cookie nhường Python (xóa cookie), kể cả khi phiên đã hết."""
+    from trung_tam import bao_mat
+    c = _gieo(may)
+    chuoi = c['h']['nv_web']['Authorization'].split(' ', 1)[1]
+    ck = {'Cookie': f'a=1; {bao_mat.TEN_COOKIE}={chuoi}'}
+    truoc = _dem(may, 'SELECT count(*) FROM ma_ghep')
+    for dau in ({}, {'Sec-Fetch-Site': 'cross-site'}, {'Sec-Fetch-Site': 'same-site', 'Origin': 'http://x'}, {'Origin': 'https://ke-xau.vn'}):
+        a, b = (kh.post('/api/v1/ma-ghep', json={}, headers={**ck, **dau}) for kh in (may.py, may.rs))
+        assert (a.status_code, a.json()) == (b.status_code, b.json()) == (403, {'loi': 'Yêu cầu không gửi từ trang Bá Nin — tải lại trang rồi thử lại.',
+                                                                                 'ma': 'khac_nguon'}), dau
+        assert b.headers['x-banin-cua'] == 'rust', dau
+    assert _dem(may, 'SELECT count(*) FROM ma_ghep') == truoc
+    for dau in ({'Sec-Fetch-Site': 'same-origin'}, {'Origin': f'http://{so_cua.CUNG_HOST["Host"]}'}):
+        r = may.rs.post('/api/v1/ma-ghep', json={}, headers={**ck, **dau})
+        assert r.status_code == 201 and r.headers['x-banin-cua'] == 'rust', (dau, r.text)
+    r = may.rs.get('/api/v1/toi', headers={**ck, 'Sec-Fetch-Site': 'cross-site'})
+    assert r.status_code == 200 and r.headers['x-banin-cua'] == 'rust' and r.json()['nguoi']['id'] == c['id_nv']
+    cung = {**ck, 'Sec-Fetch-Site': 'same-origin'}
+    for ma in (200, 401):                                                   # lần hai: phiên đã hết, cookie chết vẫn bị xóa
+        r = may.rs.post('/api/v1/dang-xuat', headers=cung)
+        assert r.status_code == ma and 'x-banin-cua' not in r.headers
+        assert f'{bao_mat.TEN_COOKIE}=;' in r.headers['set-cookie'] and 'Max-Age=0' in r.headers['set-cookie']
+
+
+def test_cookie_phien_web_chong_csrf_tuyen_tep_va_xoa(may):
+    """Cửa: tuyến nhận tệp (don_tep, nhap_tep, tep_excel — trần thân theo co_phien) và tuyến DELETE đi bằng cookie từ trang lạ → 403
+    khac_nguon như bản Python, không ghi gì."""
+    from trung_tam import bao_mat
+    c = _gieo(may)
+    chuoi = c['h']['nv_web']['Authorization'].split(' ', 1)[1]
+    ck = {'Cookie': f'{bao_mat.TEN_COOKIE}={chuoi}', 'Sec-Fetch-Site': 'cross-site'}
+    sha = 'ab' * 32
+    ca = [('PUT', f'/api/v1/dia-ban/{c["db0"]}/tep/{sha}', b'x'), ('PUT', f'/api/v1/nhap/tep/{sha}', b'x'),
+          ('PUT', f'/api/v1/dia-ban/{c["db0"]}/tep-excel?ten=a.xlsx', b'x'), ('DELETE', '/api/v1/tiep-nhan/999999', None),
+          ('DELETE', f'/api/v1/don/{999999}', None)]
+    for pt, d, than in ca:
+        a, b = (kh.request(pt, d, headers={**ck, **({'Content-Type': 'application/octet-stream'} if than else {})}, content=than)
+                for kh in (may.py, may.rs))
+        assert (a.status_code, a.json()) == (b.status_code, b.json()), (pt, d)
+        # tep-excel: máy thử không đặt kho tệp → cửa nhường Python ở bước sau co_phien (cookie đã tính là có phiên), Python trả 403
+        assert (b.status_code, b.json()['ma'], b.headers.get('x-banin-cua')) == (403, 'khac_nguon', None if 'tep-excel' in d else 'rust'), (pt, d)

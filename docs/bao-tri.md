@@ -438,6 +438,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Cửa máy chủ: thêm 4 tuyến bản Rust — hồ sơ quét, file .dgn, tải tệp cây tệp, ảnh kế hoạch đổi tên; còn 17 tuyến máy thợ ở Python (#899) |
 | 29/11/2026 | Cửa máy chủ: thêm bản Rust cho đưa file TDP lên cây tệp (PUT …/tep-excel, trang Chạy bước Excel) (#917) |
 | 29/11/2026 | Cửa máy chủ: thêm 5 tuyến bản Rust xếp việc máy thợ (đẩy dữ liệu, Chỉ tạo lại bảng rà soát, đọc bản đồ, đọc mã / đổi tên) (#905) |
+| 01/12/2026 | BM-8 bước hai: bản web giữ phiên trong cookie HttpOnly `__Host-banin_phien` (Secure, SameSite=Strict, Path=/), trang chỉ nhớ dấu đăng nhập; yêu cầu ghi đi bằng cookie phải `Sec-Fetch-Site: same-origin` / `Origin` trùng `Host` (không thì 403 khac_nguon); phiên header cũ dùng tới khi hết hạn, giao diện mới tự đổi sang cookie (POST /phien-web/cookie); cửa Rust đọc cookie, nhường Python khi phải đặt / xóa cookie |
 | 01/12/2026 | UX-5 bước 4: tách `ra_soat_ocr.vue` 1.277 → 992 dòng (ảnh, đang làm, lịch sử thành composable; hàng nút bảng, hộp xóa dòng thành component) — hành vi giữ nguyên (#940) |
 | 29/11/2026 | Cửa máy chủ: thêm 3 tuyến bản Rust của Bước 1 (ngữ cảnh trang Chạy bước Excel, kiểm lựa chọn, xếp việc) (#910) |
 | 29/11/2026 | Cửa máy chủ: thêm bản Rust cho tình trạng Bước 4 của đơn vị (GET …/ocr/tinh-trang — ô số và câu như trang Chạy bước OCR) (#914) |
@@ -447,6 +448,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | Kiểm: bộ thu câu SQL Rust hiểu macro nhập bằng bí danh `use …::{chon as chon_may}` — `test_cau_sql_rust` hết đỏ sau chuỗi máy thợ (#944) |
 | 01/12/2026 | Củng cố sqlx theo kiểm chéo: Alembic bỏ qua bảng `_sqlx_migrations`, test so lược đồ thêm quyền / RLS / domain / chủ sở hữu; Dọn ảnh cũ khóa `tep:<sha>` chống xóa nhầm tệp vừa gửi lại (đường gửi ảnh Tiếp nhận) (#938) |
 | 01/12/2026 | Cửa Rust thêm Sửa đơn đã lưu (mo-da-luu) và lượt kiểm trước của hộp Lưu (dung-don chi_kiem) (246 / 282 tuyến có bản Rust); In cả ngày, PDF đơn / phiếu, dựng đơn ra PDF, nạp ảnh, Lưu vào hồ sơ, Word / đọc phiếu ở lại Python (PDF / ảnh / ingest + xlsx Bước 4 không trùng byte) (#942) |
+| 01/12/2026 | BM-8 bước hai: bản web giữ phiên trong cookie `__Host-banin_phien` (HttpOnly, Secure, SameSite=Strict) + chống CSRF theo `Sec-Fetch-Site` / `Origin` ở cả Python và cửa Rust; máy thợ / app giữ header; phiên cũ chuyển sang cookie một lần — sau khi đưa lên nhắc F5 mọi thẻ (#943) |
 | 01/12/2026 | Kiểm: chuỗi đẩy lên so Python / Rust (`test_cua_rust_ghi_nhap`) hết chập chờn — `_gieo_nhap` và lượt `day_len` TRUNCATE mọi bảng trước khi gieo: danh sách bộ đang dùng không `ORDER BY` (cả hai bản) trả theo vị trí vật lý, sau `test_cua_rust_tho_tep` bảng đầy dòng chết nên thứ tự `xoa` của hai lượt lệch theo lúc autovacuum dọn |
 
 ---
