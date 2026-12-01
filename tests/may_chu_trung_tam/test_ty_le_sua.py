@@ -23,10 +23,10 @@ def test_dem_o_may_dien_nguoi_sua_va_nguoi_them():
         (1, 'b', 'HS1#1', 'sua', 'tay', {'H': 'Nguyễn  Văn A'}, {'H': ' Nguyễn Văn A'}),     # chỉ khoảng trắng: không tính sửa
     ])
     assert dem.dong_tinh == 1
-    assert dem.so['C'] == {'dien': 1, 'sua': 1, 'them': 0}
-    assert dem.so['H'] == {'dien': 1, 'sua': 0, 'them': 0}
-    assert dem.so['I'] == {'dien': 0, 'sua': 0, 'them': 1}
-    assert dem.so['T'] == {'dien': 0, 'sua': 0, 'them': 0}
+    assert dem.so['C'] == {'dien': 1, 'sua': 1, 'them': 0, 'hoa': 0}
+    assert dem.so['H'] == {'dien': 1, 'sua': 0, 'them': 0, 'hoa': 0}
+    assert dem.so['I'] == {'dien': 0, 'sua': 0, 'them': 1, 'hoa': 0}
+    assert dem.so['T'] == {'dien': 0, 'sua': 0, 'them': 0, 'hoa': 0}
 
 
 def test_sua_roi_tra_lai_va_xoa_o():
@@ -36,8 +36,8 @@ def test_sua_roi_tra_lai_va_xoa_o():
         (1, 'b', 'HS1#1', 'sua', 'khoi_phuc', {'C': 'y'}, {'C': 'x'}),      # trả về giá trị máy: không còn là sửa
         (1, 'b', 'HS1#1', 'sua', 'gop', {'T': '5', 'trang_thai': 'Chưa kiểm'}, {'trang_thai': 'Đã kiểm'}),   # xóa ô T
     ])
-    assert dem.so['C'] == {'dien': 1, 'sua': 0, 'them': 0}
-    assert dem.so['T'] == {'dien': 1, 'sua': 1, 'them': 0}
+    assert dem.so['C'] == {'dien': 1, 'sua': 0, 'them': 0, 'hoa': 0}
+    assert dem.so['T'] == {'dien': 1, 'sua': 1, 'them': 0, 'hoa': 0}
 
 
 def test_chi_dong_da_kiem_va_dong_khong_may():
@@ -49,7 +49,7 @@ def test_chi_dong_da_kiem_va_dong_khong_may():
         (1, 'b', 'HS2#1', 'sua', 'nhap_don', {'C': 'a'}, {'C': 'b'}),                  # nguồn khác, không có máy đọc
     ])
     assert (dem.dong_tinh, dem.dong_chua_kiem, dem.dong_loai, dem.dong_khong_may) == (0, 1, 1, 2)
-    assert dem.so['C'] == {'dien': 0, 'sua': 0, 'them': 0}
+    assert dem.so['C'] == {'dien': 0, 'sua': 0, 'them': 0, 'hoa': 0}
 
 
 def test_may_doc_ghi_de_thi_chot_lan_truoc():
@@ -62,13 +62,57 @@ def test_may_doc_ghi_de_thi_chot_lan_truoc():
         (1, 'b', 'HS1#1', 'sua', 'ocr', {'C': 'y'}, {'C': 'w'}),           # máy đọc sửa một ô: giá trị máy mới, chưa ai sửa
     ])
     assert dem.dong_tinh == 2
-    assert dem.so['C'] == {'dien': 2, 'sua': 1, 'them': 0}
+    assert dem.so['C'] == {'dien': 2, 'sua': 1, 'them': 0, 'hoa': 0}
 
 
 def test_ngay_va_so_so_theo_json():
     assert T.chuan({'ngay': '2020-01-02'}) == T.chuan({'ngay': '2020-01-02'}) != T.chuan({'ngay': '2020-01-03'})
     assert T.chuan(12.5) != T.chuan(12) and T.chuan('') is None and T.chuan('  ') is None and T.chuan({}) is None
     assert T.chuan('Nguyễn') == T.chuan('Nguyễn')
+
+
+def test_moi_dang_trong_nhu_nhau():
+    for v in (None, '', '   ', {}, [], {'ngay': ''}, {'ngay': None}):
+        assert T.chuan(v) is None, v
+    assert T.chuan({'ngay': '2020-01-02'}) is not None
+    dem = _tinh([(1, 'b', 'HS1#1', 'them', 'ocr', None, {'C': '', 'H': 'x', 'T': '5', 'trang_thai': 'Chưa kiểm'}),
+                 (1, 'b', 'HS1#1', 'sua', 'tay', {'C': None, 'H': 'x', 'T': '5', 'trang_thai': 'Chưa kiểm'},
+                  {'C': {'ngay': None}, 'H': {'ngay': ''}, 'T': '  ', 'trang_thai': 'Đã kiểm'})])
+    assert dem.so['C'] == {'dien': 0, 'sua': 0, 'them': 0, 'hoa': 0}        # trống → trống: không phải sửa giả
+    assert dem.so['H']['sua'] == dem.so['T']['sua'] == 1                     # xóa ô thật vẫn là sửa
+
+
+def test_dong_bi_xoa_khong_vao_so():
+    dem = _tinh([
+        (1, 'b', 'HS1#1', 'them', 'ocr', None, {'C': 'x', 'trang_thai': 'Chưa kiểm'}),
+        (1, 'b', 'HS1#1', 'sua', 'tay', {'trang_thai': 'Chưa kiểm'}, {'trang_thai': 'Đã kiểm'}),
+        (1, 'b', 'HS1#1', 'xoa', 'gop', {'C': 'x', 'trang_thai': 'Đã kiểm'}, None),     # gộp bảng chia xóa dòng trùng
+        (1, 'b', 'HS1#2', 'them', 'ocr', None, {'C': 'x', 'trang_thai': 'Đã kiểm'}),
+        (1, 'b', 'HS1#2', 'xoa', 'tay', {'C': 'x', 'trang_thai': 'Đã kiểm'}, None),
+        (1, 'b', 'HS1#2', 'them', 'khoi_phuc', None, {'C': 'y', 'trang_thai': 'Đã kiểm'}),   # khôi phục: lại vào số
+        (1, 'b', 'HS1#3', 'them', 'ocr', None, {'C': 'x', 'trang_thai': 'Đã kiểm'}),
+    ])
+    assert (dem.dong_bi_xoa, dem.dong_tinh) == (1, 2)
+    assert dem.so['C'] == {'dien': 2, 'sua': 1, 'them': 0, 'hoa': 0}
+
+
+def test_chi_doi_hoa_thuong_dem_rieng_va_nfc():
+    nfd = 'Nguyễn'                      # Nguyễn dạng tổ hợp
+    dem = _tinh([
+        (1, 'b', 'HS1#1', 'them', 'ocr', None, {'H': 'Nguyễn', 'C': 'ab 1', 'T': '5', 'trang_thai': 'Chưa kiểm'}),
+        (1, 'b', 'HS1#1', 'sua', 'tay', {'H': 'Nguyễn', 'C': 'ab 1', 'trang_thai': 'Chưa kiểm'}, {'H': nfd, 'C': 'AB 1', 'trang_thai': 'Đã kiểm'}),
+    ])
+    assert dem.so['H'] == {'dien': 1, 'sua': 0, 'them': 0, 'hoa': 0}       # chỉ khác cách gõ dấu: không tính
+    assert dem.so['C'] == {'dien': 1, 'sua': 0, 'them': 0, 'hoa': 1}       # chỉ đổi hoa / thường: đếm riêng, không vào "sửa"
+
+
+def test_loai_bo_roi_da_kiem_lai_tinh():
+    dem = _tinh([
+        (1, 'b', 'HS1#1', 'them', 'ocr', None, {'C': 'x', 'trang_thai': 'Chưa kiểm'}),
+        (1, 'b', 'HS1#1', 'sua', 'tay', {'trang_thai': 'Chưa kiểm'}, {'trang_thai': 'Loại bỏ'}),
+        (1, 'b', 'HS1#1', 'sua', 'tay', {'trang_thai': 'Loại bỏ'}, {'trang_thai': 'Đã kiểm'}),
+    ])
+    assert (dem.dong_tinh, dem.dong_loai) == (1, 0)
 
 
 def test_bang_chi_co_so_khong_co_gia_tri():
@@ -95,6 +139,28 @@ def test_thieu_bien_ket_noi(monkeypatch, capsys):
     assert 'TRUNG_TAM_DB_URL' in capsys.readouterr().err
 
 
+def test_main_loi_khong_lo_chuoi_ket_noi(monkeypatch, capsys):
+    mat_khau = 'MatKhauBiMat123'
+    for url in (f'postgresql+psycopg://nguoi:{mat_khau}@may-khong-co:99999/khongcodb[',     # sai cú pháp
+                f'khonglapdriver+lạ://nguoi:{mat_khau}@may-khong-co/db',                      # driver lạ
+                f'postgresql+psycopg://nguoi:{mat_khau}@127.0.0.1:1/khong_co'):               # không nối được
+        monkeypatch.setenv('TRUNG_TAM_DB_URL', url)
+        assert T.main([]) == 1
+        ra = capsys.readouterr()
+        gop = ra.out + ra.err
+        assert mat_khau not in gop and 'may-khong-co' not in gop and '127.0.0.1' not in gop and 'Traceback' not in gop
+        assert 'Không đọc được CSDL (' in ra.err
+
+
+def test_doi_so_la_va_help(capsys):
+    with pytest.raises(SystemExit) as e:
+        T.main(['--khong-co-co-nay'])
+    assert e.value.code == 2 and 'unrecognized arguments' in capsys.readouterr().err
+    with pytest.raises(SystemExit) as e:
+        T.main(['--help'])
+    assert e.value.code == 0 and 'TRUNG_TAM_DB_URL' in capsys.readouterr().out
+
+
 # ------------------------------------------------------------------------------------------------------------ CSDL thử
 def test_doc_lich_su_do_trigger_ghi(phien):
     db = M.DiaBan(ma='bac_ninh/x', ten_tinh='Bắc Ninh', ten_xa='Xã X')
@@ -116,9 +182,9 @@ def test_doc_lich_su_do_trigger_ghi(phien):
     phien.flush()
     dem = T.tinh(T.doc(phien.connection()), T.cot_du_lieu())
     assert (dem.dong_tinh, dem.dong_chua_kiem) == (1, 1)
-    assert dem.so['H'] == {'dien': 1, 'sua': 1, 'them': 0}
-    assert dem.so['C'] == dem.so['I'] == {'dien': 1, 'sua': 0, 'them': 0}
-    assert dem.so['T'] == {'dien': 0, 'sua': 0, 'them': 1}
+    assert dem.so['H'] == {'dien': 1, 'sua': 1, 'them': 0, 'hoa': 0}
+    assert dem.so['C'] == dem.so['I'] == {'dien': 1, 'sua': 0, 'them': 0, 'hoa': 0}
+    assert dem.so['T'] == {'dien': 0, 'sua': 0, 'them': 1, 'hoa': 0}
 
 
 @pytest.mark.chi_python('chạy main() của script trên CSDL thử')
