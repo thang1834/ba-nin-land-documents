@@ -71,6 +71,14 @@ describe('huy hiệu và câu của từng mục', () => {
     expect(cauMayTho(nhieu)).toBe('Máy thợ đang chạy · 7 việc chờ · 5 việc của bạn')      // máy chủ bản cũ chưa trả số: theo danh sách
   })
 
+  it('việc ảnh chờ máy thợ (anh_cho) ghi thêm vào câu, cả khi máy thợ đang tắt', () => {
+    const v = vt({ cho: 2 })
+    expect(cauMayTho({ ...v, viec: { ...v.viec, anh_cho: 4 } })).toBe('Máy thợ đang chạy · 2 việc chờ · 4 việc ảnh chờ')
+    const tat = vt({ song: false })
+    expect(cauMayTho({ ...tat, viec: { ...tat.viec, anh_cho: 3 } })).toBe(`${MAY_THO_TAT} · 3 việc ảnh chờ`)
+    expect(cauMayTho({ ...v, viec: { ...v.viec, anh_cho: 0 } })).toBe('Máy thợ đang chạy · 2 việc chờ')
+  })
+
   it('Tiếp nhận: hồ sơ tồn quá hạn kèm tổng chưa chuyển; Rà soát OCR: huy hiệu chỉ là báo cáo chờ bàn giao, dòng chưa kiểm chỉ ở câu', () => {
     expect(nhacMuc('tiep_nhan', vt())).toBeNull()
     expect(nhacMuc('tiep_nhan', vt({ tiep_nhan: 4 }))).toEqual({ so: '4', cham: '', cau: '4 hồ sơ chưa chuyển quá 3 ngày (tổng 9 chưa chuyển)' })
