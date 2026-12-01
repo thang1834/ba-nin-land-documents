@@ -303,6 +303,11 @@ impl Than {
         }
     }
 
+    /// Chữ JSON của một đối tượng (dict đã lưu trong CSDL) đọc như thân của mô hình pydantic; không phải đối tượng → None.
+    pub fn tu_chu(s: &str) -> Option<Than> {
+        Self::doi_tuong(&serde_json::from_str::<Box<RawValue>>(s).ok()?)
+    }
+
     fn doi_tuong(v: &RawValue) -> Option<Than> {
         let truong = serde_json::from_str(v.get()).ok()?;
         Some(Self {

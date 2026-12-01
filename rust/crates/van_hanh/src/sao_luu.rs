@@ -8,8 +8,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Instant;
 
-use regex::Regex;
-
 use crate::bao;
 use crate::drive::{self, DriveRest, LoiKho};
 use crate::gio::Luc;
@@ -33,7 +31,6 @@ const GOI_HE_THONG: [&str; 6] = [
     "/opt/banin/app/BAN",
     "/var/lib/banin/ban_app",
 ];
-pub const GIU_GIO: usize = 48;
 const SO_LUONG_TAI_LEN: usize = 6;
 const MIME_THU_MUC: &str = "application/vnd.google-apps.folder";
 
@@ -151,43 +148,6 @@ fn ban_trong(dr: &mut DriveRest, thu_muc: &str) -> Result<Vec<Gt>, LoiKho> {
         "id,name,size,sha256Checksum,createdTime,properties",
         Some("name"),
     )
-}
-
-/// `chon_bo`: mỗi loại giữ `giu_gio` bản mới nhất + bản mới nhất của mỗi ngày trong `giu` ngày gần nhất.
-pub fn chon_bo(cac_ban: &[Gt], giu: i64, giu_gio: usize) -> Vec<Gt> {
-    let mau = Regex::new(r"(\d{4}-\d{2}-\d{2})_\d{4}").ok();
-    let mut theo_loai: Vec<(String, Vec<Gt>)> = Vec::new();
-    for b in cac_ban {
-        let l = loai(b).unwrap_or_else(|| "?".into());
-        match theo_loai.iter_mut().find(|(x, _)| *x == l) {
-            Some((_, v)) => v.push(b.clone()),
-            None => theo_loai.push((l, vec![b.clone()])),
-        }
-    }
-    let mut bo = Vec::new();
-    for (_, mut ds) in theo_loai {
-        // sorted(…, reverse=True) ổn định: bản trùng tên giữ thứ tự cũ (không đảo trước — Python không đảo nhóm bằng nhau)
-        ds.sort_by_key(|b| std::cmp::Reverse(ten(b)));
-        let mut ngay: Vec<String> = Vec::new();
-        for (i, b) in ds.iter().enumerate() {
-            let t = ten(b);
-            let n = mau
-                .as_ref()
-                .and_then(|m| m.captures(&t))
-                .and_then(|c| c.get(1))
-                .map_or(t.clone(), |m| m.as_str().into());
-            if !ngay.contains(&n) {
-                ngay.push(n);
-                if (ngay.len() as i64) <= giu {
-                    continue;
-                }
-            }
-            if i >= giu_gio {
-                bo.push(b.clone());
-            }
-        }
-    }
-    bo
 }
 
 /// `tep_kho`: {sha256: đường dẫn} các file `<2>/<2>/<sha256>` (tên tạm không tính).
@@ -372,7 +332,7 @@ fn goi_he_thong(moi: &Moi, dich: &Path) -> Kq<()> {
     crate::tar::goi(dich, &cac).os(dich)
 }
 
-pub fn sao_luu(moi: &Moi, env: &[(String, String)], giu: i64) -> Kq<()> {
+pub fn sao_luu(moi: &Moi, env: &[(String, String)]) -> Kq<()> {
     let bat_dau = Instant::now();
     let mut tt = Gt::doi();
     tt.dat("luc", Gt::chuoi(Luc::bay_gio().isoformat()));
@@ -420,11 +380,6 @@ pub fn sao_luu(moi: &Moi, env: &[(String, String)], giu: i64) -> Kq<()> {
     kho.dat("tai_len", Gt::nguyen(thieu.len() as i64));
     kho.dat("byte_tai_len", Gt::nguyen(so_byte as i64));
     tt.dat("kho_tep", kho);
-    let bo = chon_bo(&ban_trong(&mut dr, &tm_csdl)?, giu, GIU_GIO);
-    for b in &bo {
-        dr.vao_thung_rac(&id(b))?;
-    }
-    tt.dat("bo_vao_thung_rac", Gt::Mang(bo.iter().map(|b| Gt::chuoi(ten(b))).collect()));
     tt.dat("giay", Gt::So(py::tron_1(bat_dau.elapsed().as_secs_f64())));
     tt.dat("xong", Gt::Bool(true));
     moi::ghi_json(&moi.p(moi::THU_MUC_TT).join("sao_luu.json"), &tt)?;
@@ -447,8 +402,8 @@ fn meta_ban(p: &Path, thu_muc: &str, loai_ban: &str) -> Gt {
 }
 
 /// `main` của sao-luu: hỏng thì ghi `loi_cuoi` vào trạng thái, báo ntfy, rồi để lỗi đi tiếp.
-pub fn chay_sao_luu(moi: &Moi, env: &[(String, String)], giu: i64) -> Kq<()> {
-    let kq = sao_luu(moi, env, giu);
+pub fn chay_sao_luu(moi: &Moi, env: &[(String, String)]) -> Kq<()> {
+    let kq = sao_luu(moi, env);
     if let Err(e) = &kq {
         let tep = moi.p(moi::THU_MUC_TT).join("sao_luu.json");
         let mut tt = moi::doc_json(&tep).unwrap_or_else(Gt::doi);
@@ -824,29 +779,6 @@ mod tests {
         b
     }
 
-    #[test]
-    fn chon_bo_nhu_python() {
-        let mut ds: Vec<Gt> = (1..6)
-            .map(|i| ban(&format!("c{i}"), &format!("banin-2026-11-{i:02}_0200.dump"), "csdl"))
-            .collect();
-        ds.extend((1..4).map(|i| ban(&format!("h{i}"), &format!("he_thong-2026-11-{i:02}_0200.tar.gz"), "he_thong")));
-        let mut bo: Vec<String> = chon_bo(&ds, 2, 0).iter().map(id).collect();
-        bo.sort();
-        assert_eq!(bo, vec!["c1", "c2", "c3", "h1"]);
-        assert!(chon_bo(&ds, 30, 48).is_empty());
-        let ds: Vec<Gt> = (1..6)
-            .flat_map(|d| (0..24).map(move |h| (d, h)))
-            .map(|(d, h)| ban(&format!("{d}_{h:02}"), &format!("banin-2026-11-{d:02}_{h:02}05.dump"), "csdl"))
-            .collect();
-        let bo: BTreeSet<String> = chon_bo(&ds, 3, 30).iter().map(id).collect();
-        let giu: BTreeSet<String> = ds.iter().map(id).filter(|i| !bo.contains(i)).collect();
-        let mut mong: BTreeSet<String> = (0..24).map(|h| format!("5_{h:02}")).collect();
-        mong.extend((18..24).map(|h| format!("4_{h:02}")));
-        mong.insert("3_23".into());
-        assert_eq!(giu, mong);
-    }
-
-    /// Tên bảng / CSDL lạ (rà soát bảo mật 28/11/2026): chỉ chữ ASCII, số, `_` mới ghép vào câu SQL; `'`, `"`, `\'`, `|`, dấu cách,
     /// chữ có dấu, số đầu → dừng như SystemExit của bản Python.
     #[test]
     fn ten_sql_tu_choi_ten_la() {
@@ -930,20 +862,5 @@ mod tests {
             co("banin-2026-11-02_0205.dump", 12_500_000),
         ];
         assert!(kiem_co_ban(&ds, &ds[1]).is_ok());
-    }
-
-    /// Hai bản trùng tên (chạy hai lần trong một phút): `sorted(…, reverse=True)` của Python giữ thứ tự Drive trả về giữa bản
-    /// trùng tên — bản đứng trước là "bản mới nhất của ngày" được giữ, bản sau vào thùng rác (kiểm chéo 24/11/2026: bản Rust đảo).
-    #[test]
-    fn chon_bo_ban_trung_ten_giu_thu_tu_drive() {
-        let mut ds = vec![
-            ban("a", "banin-2026-11-01_0200.dump", "csdl"),
-            ban("b", "banin-2026-11-01_0200.dump", "csdl"),
-        ];
-        ds.push(ban("c", "banin-2026-11-02_0200.dump", "csdl"));
-        let bo: Vec<String> = chon_bo(&ds, 2, 0).iter().map(id).collect();
-        assert_eq!(bo, vec!["b"]);
-        let bo: Vec<String> = chon_bo(&ds, 1, 1).iter().map(id).collect();
-        assert_eq!(bo, vec!["a", "b"]);
     }
 }
