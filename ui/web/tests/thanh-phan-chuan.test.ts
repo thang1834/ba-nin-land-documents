@@ -4,6 +4,8 @@
 // trừ ô chọn tệp <input type="file" class="hidden"> mở bằng UButton. Chỗ buộc phải tự dựng khai ở GIU_RIENG kèm lý do (cùng danh sách
 // ngoại lệ ở docs/giao-dien.md mục 1); thêm thẻ thuần ở tệp khác, thêm loại thẻ ở tệp đã khai, hay gỡ hết thẻ của một tệp mà quên bỏ
 // dòng ở đây thì test đỏ.
+// Giới hạn: bộ quét chỉ đọc thẻ viết thẳng trong template — không bắt thẻ dựng động (`<component :is="'button'">`, `h('button')`
+// trong script / tệp .ts); danh sách giữ riêng khóa theo tệp + loại thẻ, không theo số lượng (thêm một ô cùng loại vào tệp đã khai không đỏ).
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'

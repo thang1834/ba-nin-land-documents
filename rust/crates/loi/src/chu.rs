@@ -130,6 +130,9 @@ pub fn loi_don_vi(ten: &str) -> String {
              {KY_TU_CAM_NOI}, không kết thúc bằng dấu chấm, không trùng tên thiết bị Windows (CON, NUL, COM1…)"
         );
     }
+    if t.starts_with('-') {
+        return format!("Tên đơn vị \"{t}\" không được bắt đầu bằng dấu \"-\" (dòng lệnh hiểu nhầm thành tham số) — bỏ dấu \"-\" ở đầu");
+    }
     if chuan_hoa_ten(&t).is_empty() {
         return format!("Tên đơn vị \"{t}\" không có chữ / số nào để đặt mã phiên ocr_<…>");
     }
