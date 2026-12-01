@@ -93,6 +93,18 @@ def _cay_anh(goc):
     _png(p2 / 'HS9_p1.png')
     _png(_dia_ban(goc) / 'dot' / '_bo' / 'ho_so' / 'X' / 'X_p1.png')     # thư mục "_…": không phải phiên
     (_dia_ban(goc) / 'dot' / 'p3').mkdir()
+    _pdf_ma_hoa(hs / 'HS4' / 'HS4-GCN.pdf')                     # PDF mã hóa: không mở được khi không có mật khẩu → giữ ảnh
+    _png(hs / 'HS4' / 'HS4-GCN_p1.png')
+
+
+def _pdf_ma_hoa(f):
+    import pypdf
+    w = pypdf.PdfWriter()
+    w.add_blank_page(60, 40)
+    w.encrypt('mat-khau-thu')
+    f.parent.mkdir(parents=True, exist_ok=True)
+    with open(f, 'wb') as g:
+        w.write(g)
 
 
 can_windows = pytest.mark.skipif(sys.platform != 'win32', reason='bản Rust đếm trang PDF bằng pdfium chỉ trên Windows')
@@ -100,6 +112,7 @@ can_windows = pytest.mark.skipif(sys.platform != 'win32', reason='bản Rust đ�
 
 @can_windows
 @pytest.mark.parametrize('doi_so', [('--tat-ca', '--thu'), ('--tat-ca',), ('--dot', 'p1'), ('--phien', 'p2', '--thu'),
+                                    ('--dot', '', '--tat-ca'), ('--phien=', '--tat-ca'), ('--dot', ''),
                                     ('--dot', 'khong_co'), ('--dot', '../x'), (), ('--dot', 'p1', '--tat-ca')])
 def test_don_anh_trang_hai_ban(tmp_path, doi_so):
     kq = _hai_ban(tmp_path, _cay_anh, 'don-anh-trang', '--dia-ban', 't/p', *doi_so)
@@ -233,3 +246,72 @@ def test_script_goi_ban_rust(tmp_path):
                         them={'BANIN_LENH_RUST': 'don-anh-trang', 'BANIN_LENH_RUST_TEP': BANIN, 'BANIN_LENH_NHUONG': str(ghi),
                               'BANIN_PDFIUM_TEP': str(tmp_path / 'khong.dll')})
     assert ma == 0 and ghi.read_text(encoding='utf-8').startswith('don-anh-trang\t') and 'Sẽ xóa 3 ảnh trang' in ra, loi
+
+
+# ---------------------------------------------------------------- ranh giới tuổi, chỉ-đọc, junction
+def test_don_cu_ranh_gioi_tuoi(tmp_path):
+    def dung(goc):
+        d = _dia_ban(goc)
+        for tuoi in (89.5, 90.5, 179.9, 180.1):
+            _file(d / 'dot' / 'p' / f'_cu_{tuoi}' / 'a.json', tuoi)
+    for doi_so in (('--dia-ban', 't/p'), ('--dia-ban', 't/p', '--cu-hon', '180', '--xac-nhan')):
+        kq = _hai_ban(tmp_path / doi_so[-1].strip('-'), dung, 'don-cu', *doi_so)
+        assert kq['python'] == kq['rust'] and kq['rust'][0] == 0
+    _, ra, _, _ = _hai_ban(tmp_path / 'lan2', dung, 'don-cu', '--dia-ban', 't/p')['rust']
+    assert '_cu_90.5' in ra and '_cu_89.5' not in ra
+
+
+def test_don_cu_thu_muc_chi_doc(tmp_path):
+    """Thư mục bản cũ chỉ-đọc: chỉ liệt kê thì hai bản như nhau; xóa thật thì bản Rust nhường, không xóa gì."""
+    kq = {}
+    for ban in ('python', 'rust'):
+        goc = tmp_path / ban
+        _cay_cu(goc)
+        d = goc / 'data/t/p/dot/ocr_x/_cu_phan_tich_lai_20260201_080000'
+        os.chmod(d, 0o444)
+        try:
+            kq[ban] = _chay(ban, 'don-cu', goc, '--dia-ban', 't/p')
+            if ban == 'rust':
+                truoc = _tep(goc)
+                ma, ra, _ = _chay('rust', 'don-cu', goc, '--dia-ban', 't/p', '--xac-nhan')
+                assert ma == 75 and ra == '' and _tep(goc) == truoc
+        finally:
+            os.chmod(d, 0o777)
+    assert kq['python'][:2] == kq['rust'][:2]
+
+
+def _junction(lk, dich):
+    import _winapi
+    lk.parent.mkdir(parents=True, exist_ok=True)
+    _winapi.CreateJunction(str(dich), str(lk))
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='junction chỉ có trên Windows')
+@pytest.mark.parametrize('noi', ['trong_ban_cu', 'duong_di', 'dia_ban'])
+def test_don_cu_junction_thi_nhuong(tmp_path, noi):
+    """Junction: os.walk của Python đi vào, Rust coi như liên kết — liệt kê / xóa / tự dọn đều nhường, cây giữ nguyên."""
+    _cay_cu(tmp_path, {'don_cu_tu_dong': 'bat'})
+    ngoai = tmp_path / 'ngoai'
+    _file(ngoai / 'f.txt', 300.5)
+    lk = {'trong_ban_cu': 'data/t/p/dot/ocr_x/_cu_20260101_120000/lk', 'duong_di': 'data/t/p/nhap_don/lk',
+          'dia_ban': 'data/t/r'}[noi]
+    if noi == 'dia_ban':
+        _junction(tmp_path / lk, tmp_path / 'data/t/p')          # hai địa bàn trỏ cùng đích
+        (tmp_path / lk / 'dau_vao').mkdir(exist_ok=True)
+    else:
+        _junction(tmp_path / lk, ngoai)
+    truoc = _tep(tmp_path)
+    cac = [('--tu-dong',)] if noi == 'dia_ban' else [('--dia-ban', 't/p'), ('--dia-ban', 't/p', '--xac-nhan'), ('--tu-dong',)]
+    for doi_so in cac:
+        ma, ra, _ = _chay('rust', 'don-cu', tmp_path, *doi_so)
+        assert ma == 75 and ra == '' and _tep(tmp_path) == truoc, doi_so
+
+
+@can_windows
+def test_don_anh_trang_phien_junction_thi_nhuong(tmp_path):
+    _cay_anh(tmp_path)
+    _junction(tmp_path / 'data/t/p/dot/p9', tmp_path / 'data/t/p/dot/p1')         # hai phiên trỏ cùng đích
+    truoc = _tep(tmp_path)
+    for doi_so in (('--tat-ca', '--thu'), ('--tat-ca',)):
+        ma, ra, _ = _chay('rust', 'don-anh-trang', tmp_path, '--dia-ban', 't/p', *doi_so)
+        assert ma == 75 and ra == '' and _tep(tmp_path) == truoc, doi_so

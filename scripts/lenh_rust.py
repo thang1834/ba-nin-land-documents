@@ -80,6 +80,13 @@ def nhi_phan(ten):
     return None
 
 
+def _khong_cua_so():
+    """Chạy bằng pythonw.exe (lịch Task Scheduler — don_cu.py --tu-dong): nhị phân console không bật cửa sổ đen (CREATE_NO_WINDOW)."""
+    if os.name == 'nt' and Path(sys.executable).name.lower() == 'pythonw.exe':
+        return {'creationflags': subprocess.CREATE_NO_WINDOW}
+    return {}
+
+
 def chay_lenh(ten, argv, goc=None):
     """Lệnh `ten` bật và có nhị phân: chạy `banin <ten> <argv>` (vào ra chuẩn chung với tiến trình gọi) → mã thoát; None khi tắt, nhị phân
     không chạy được (một dòng cảnh báo) hay lệnh Rust nhường (MA_NHUONG) — nơi gọi chạy bản Python. goc: gốc dự án của script gọi, đưa
@@ -90,7 +97,8 @@ def chay_lenh(ten, argv, goc=None):
     if not tep:
         return None
     try:
-        ma = subprocess.run([tep, ten, *argv], env={**os.environ, 'BANIN_PYTHON': sys.executable, **({'BANIN_GOC': str(goc)} if goc else {})}).returncode
+        ma = subprocess.run([tep, ten, *argv], env={**os.environ, 'BANIN_PYTHON': sys.executable, **({'BANIN_GOC': str(goc)} if goc else {})},
+                            **_khong_cua_so()).returncode
     except OSError as e:
         logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', tep, type(e).__name__)
         return None
