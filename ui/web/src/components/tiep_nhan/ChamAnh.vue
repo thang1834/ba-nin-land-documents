@@ -124,7 +124,7 @@ function xong() {
     </div>
     <div class="ca-thanh">
       <UIcon :name="bieuTuong(kieu === 'vung' ? 'crop_free' : 'crop')" class="shrink-0 text-[var(--gtdd-chu-phu)]" />
-      <span class="min-w-0 flex-1" :class="{ 'text-orange-700': kieu === 'goc' && diem.length === 4 && !!loi }" role="status">{{ goiY }}</span>
+      <span class="min-w-0 flex-1" :class="{ 'text-warning': kieu === 'goc' && diem.length === 4 && !!loi }" role="status">{{ goiY }}</span>
       <UTooltip text="Hủy (Esc)">
         <UButton label="Hủy" color="neutral" variant="outline" size="xs" :disabled="dang" @click="emit('thoi')" />
       </UTooltip>
