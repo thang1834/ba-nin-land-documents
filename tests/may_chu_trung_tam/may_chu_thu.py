@@ -67,7 +67,8 @@ def main(argv=None):
     cau_hinh.doc_env = lambda tep=None: {}                          # chỉ biến môi trường test đặt, không lẫn cấu hình máy dev
     tiep_nhan.loi()                                                 # nạp sys.path của scripts/
     from ocr import toa_do
-    toa_do.co_rapidocr = lambda: False                              # như tests/conftest.py: không chạy model thật dù máy có cài
+    if os.environ.get('BANIN_THU_RAPIDOCR') != '1':                 # test_cua_rust_doc_vung.py đặt 1: RapidOCR thật (so mã đọc với cửa Rust)
+        toa_do.co_rapidocr = lambda: False                          # như tests/conftest.py: không chạy model thật dù máy có cài
     gl = gia_lap.GiaLap(os.environ['BANIN_THU_GIA_LAP'])
     gia_lap.cai(gl, setattr)
 
