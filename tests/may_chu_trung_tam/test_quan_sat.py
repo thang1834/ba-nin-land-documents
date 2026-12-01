@@ -219,3 +219,25 @@ def test_bien_cham_ms_khai_trong_bang():
     from trung_tam import cau_hinh as CH
     b = next(b for b in CH.BANG if b.ten == 'TRUNG_TAM_CHAM_MS')
     assert (b.thuoc_tinh, b.mac_dinh, CauHinh(db_url='x').cham_ms) == ('cham_ms', 500, 500)
+
+
+def test_so_do_ghi_tep_cho_kiem_tra(tmp_path, monkeypatch):
+    """TRUNG_TAM_SO_DO_TEP (PC-1): sau một yêu cầu, tối đa GHI_TEP_GIAY giây một lần, ghi ảnh số đo (pid, tu_luc, tu_choi, tuyen: [số,
+    5xx, chậm, tổng ms, lớn nhất ms]) — dạng kiem-tra đọc; không đặt thì không ghi; thư mục không ghi được thì yêu cầu không hỏng."""
+    import json
+    import os
+    tep = tmp_path / 'so_do.json'
+    so_do = quan_sat.SoDo(str(tep), lambda: 2)
+    so_do.ghi('GET /a', 200, 12.5, False)
+    d = json.loads(tep.read_text(encoding='utf-8'))
+    assert d['pid'] == os.getpid() and d['tu_luc'] == so_do.tu_luc and d['tu_choi'] == 2 and d['tuyen'] == {'GET /a': [1, 0, 0, 12.5, 12.5]}
+    so_do.ghi('GET /a', 503, 7.5, True)
+    assert json.loads(tep.read_text(encoding='utf-8'))['tuyen'] == {'GET /a': [1, 0, 0, 12.5, 12.5]}        # chưa tới lượt ghi
+    monkeypatch.setattr(quan_sat, 'GHI_TEP_GIAY', 0)
+    so_do.ghi('POST /b', 200, 1.0, False)
+    assert json.loads(tep.read_text(encoding='utf-8'))['tuyen'] == {'GET /a': [2, 1, 1, 20.0, 12.5], 'POST /b': [1, 0, 0, 1.0, 1.0]}
+    assert not (tmp_path / 'so_do.json.tmp').exists()
+    quan_sat.SoDo(str(tmp_path / 'khong_co' / 'x.json')).ghi('GET /a', 200, 1.0, False)       # không ném lỗi
+    khong = quan_sat.SoDo()
+    khong.ghi('GET /a', 200, 1.0, False)
+    assert khong.tep is None and sorted(p.name for p in tmp_path.iterdir()) == ['so_do.json']

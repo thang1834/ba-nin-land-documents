@@ -11,7 +11,8 @@ POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc    quyền sửa — multip
                                                         Mỗi lúc tối đa DOC_CUNG_LUC lượt đọc; chờ quá DOC_CHO_GIAY → 503 ban.
 Không ghi gì vào CSDL / kho tệp ngoài một dòng nhật ký mỗi lượt đọc (số trang, số dòng — không nội dung, 27/11/2026), ảnh chỉ trong
 bộ nhớ + thư mục tạm của lần đọc; trả lời no-store.
-Tuyến mới chưa có ở cửa Rust (rust/crates/may_chu) — cửa chuyển tiếp tuyến lạ sang bản Python này."""
+Bản Rust (rust/crates/may_chu/src/tuyen_ghi/nhap_don_phieu.rs): phiếu HTML (tuyến đầu) — chữ / kích thước của phiếu lấy từ
+core/phieu_ke_thua qua bang_py.py (đổi hằng ở đó thì chạy lại); Word / PDF / đọc phiếu ở Python."""
 
 import threading
 
