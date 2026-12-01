@@ -494,13 +494,14 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_google_sheet import TUYEN as GOOGLE_SHEET      # Mở trên Google Sheets / Chia sẻ (Drive giả): file đó
     from .test_cua_rust_nhap_don_con_lai import TUYEN as DON_CON_LAI      # Chuyển vào OCR, chữ ký chờ, tải tệp đơn: file đó
     from .test_cua_rust_tiep_nhan_anh import _tuyen_cua_file as tuyen_tiep_nhan_anh      # Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ: file đó
+    from .test_cua_rust_tho_tep import TUYEN as THO_TEP      # tệp của trang máy thợ (hồ sơ quét, .dgn — kho tệp giả): file đó
     from .test_cua_rust_dang_nhap import TUYEN as DANG_NHAP      # đăng nhập Google / mã ghép (khóa ký giả, Google giả): file đó
     from .test_cua_rust_nhap_dia_ban_don import TUYEN as DB_DON      # khai báo địa bàn, sổ đơn máy quản trị, ô Tổng hợp thửa: file đó
     from .test_cua_rust_nhap_don_word_phien import TUYEN as WORD_PHIEN      # Word đơn đã lưu, phiên đơn, phiếu kê thửa: file đó
     from .test_cua_rust_nhap_don_luu import TUYEN as DON_LUU      # mở đơn đã lưu, dựng đơn chi_kiem: file đó
     from .test_cua_rust_tripod_anh import TUYEN as TRIPOD_ANH      # ảnh của lệnh tripod (ảnh thật do Pillow dựng): file đó
     rieng = (TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
-             | tuyen_tiep_nhan_anh() | DANG_NHAP | DB_DON | WORD_PHIEN | TRIPOD_ANH
+             | tuyen_tiep_nhan_anh() | DANG_NHAP | DB_DON | WORD_PHIEN | TRIPOD_ANH | THO_TEP
              | DON_LUU)
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
