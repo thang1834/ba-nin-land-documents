@@ -4,9 +4,11 @@
 //! - [`jpeg_nhung`]: luồng JPEG nhúng (DCTDecode) khi cả trang chỉ là MỘT ảnh phủ kín hộp trang — trình duyệt tự giải mã, thu nhỏ, xoay.
 //!
 //! Gặp gì không chắc pdfium cũng đọc như vậy (PDF mã hóa, cây trang lệch `/Count`, số trong hộp không phải số, `/Rotate` không phải số
-//! nguyên, tham chiếu hỏng…) → `None`: người gọi nhường Python.
+//! nguyên, tham chiếu hỏng…) → `None`: người gọi nhường Python. PDF do người dùng đưa lên: lopdf panic khi đọc → cũng `None` (bắt
+//! panic ở ba lối vào [`Pdf::mo`], [`Pdf::co_trang`], [`Pdf::jpeg_nhung`], như crate `anh` làm với rxing).
 
 use std::collections::HashSet;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use lopdf::content::Content;
 use lopdf::{Dictionary, Document, Object, ObjectId};
@@ -53,6 +55,10 @@ pub struct Pdf {
 
 impl Pdf {
     pub fn mo(b: &[u8]) -> Option<Pdf> {
+        catch_unwind(AssertUnwindSafe(|| Self::mo_(b))).ok().flatten()
+    }
+
+    fn mo_(b: &[u8]) -> Option<Pdf> {
         let doc = Document::load_mem(b).ok()?;
         if doc.is_encrypted() || doc.was_encrypted() {
             return None;
@@ -135,6 +141,10 @@ impl Pdf {
 
     /// (rộng, cao) của trang `so` (từ 1) như `PdfPage.get_size()`.
     pub fn co_trang(&self, so: i64) -> Option<(f32, f32)> {
+        catch_unwind(AssertUnwindSafe(|| self.co_trang_(so))).ok().flatten()
+    }
+
+    fn co_trang_(&self, so: i64) -> Option<(f32, f32)> {
         let t = self.trang(so)?;
         let h = self.hop_trang(t)?;
         let (r, c) = (h.phai - h.trai, h.tren - h.duoi);
@@ -142,11 +152,21 @@ impl Pdf {
     }
 
     /// Luồng JPEG nhúng của trang `so` khi trang không xoay và nội dung chỉ là `[q] a 0 0 d e f cm /Ảnh Do [Q]` vẽ một ảnh DCTDecode
-    /// (DeviceRGB / DeviceGray, 8 bit, không mặt nạ / Decode) phủ đúng hộp trang (lệch dưới nửa điểm); JPEG có hướng EXIF khác 1 → None.
+    /// (DeviceRGB / DeviceGray, 8 bit, không mặt nạ / Decode) phủ đúng hộp trang (lệch dưới nửa điểm); JPEG có hướng EXIF khác 1, trang
+    /// có chú thích (`/Annots` — dấu, chữ ký, ghi chú: pypdfium2 `render` vẽ chúng lên ảnh) → None.
     pub fn jpeg_nhung(&self, so: i64) -> Option<&[u8]> {
+        catch_unwind(AssertUnwindSafe(|| self.jpeg_nhung_(so))).ok().flatten()
+    }
+
+    fn jpeg_nhung_(&self, so: i64) -> Option<&[u8]> {
         let t = self.trang(so)?;
         if self.xoay(t)? != 0 {
             return None;
+        }
+        match t.get(b"Annots").ok().map(|o| self.doc.dereference(o).map(|x| x.1)) {
+            None | Some(Ok(Object::Null)) => {}
+            Some(Ok(Object::Array(a))) if a.is_empty() => {}
+            _ => return None,
         }
         let hop = self.hop_trang(t)?;
         let id = *self.trang.get(usize::try_from(so - 1).ok()?)?;
