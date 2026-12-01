@@ -515,7 +515,7 @@ describe('mã nguồn giao diện', () => {
   })
   it('chữ phím khai với sổ (kbds) / khóa defineShortcuts lấy từ api/bang-phim.ts, không viết thẳng — soát theo khối, cả biến / hằng riêng', () => {
     const co = Object.entries(nguon).filter(([, ma]) => /defineShortcuts\s*\(|\bkbds\s*:/.test(ma)).map(([f]) => f.split('/').pop()!)
-    for (const f of ['AppShell.vue', 'nhap_don.vue', 'DoiTenTrungTam.vue', 'phim-cot-don.ts', 'huong_dan.vue', 'ra_soat_ocr.vue']) expect(co).toContain(f)
+    for (const f of ['AppShell.vue', 'nhap_don.vue', 'DoiTenTrungTam.vue', 'phim-cot-don.ts', 'huong_dan.vue', 'phim-ra-soat.ts']) expect(co).toContain(f)
     const sai = Object.entries(nguon).filter(([f]) => !f.endsWith('/api/bang-phim.ts'))
       .flatMap(([f, ma]) => soatPhimTep(f, ma, CHO_KBDS[f.split('/').pop()!]))
     expect(sai).toEqual([])
