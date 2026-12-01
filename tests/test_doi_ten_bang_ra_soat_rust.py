@@ -129,3 +129,28 @@ def test_script_bat_ban_rust(tmp_path):
     ma, ra, loi = _chay('python', goc, '--chay', them={'BANIN_LENH_RUST': 'doi-ten-bang-ra-soat', 'BANIN_LENH_RUST_TEP': BANIN})
     assert ma == 0 and ra.splitlines()[-1] == 'Đã đổi 3 bảng, giữ 3.', loi
     assert 'data/bac_ninh/cam_ly/dot/ocr_an_duc/Rà soát An Đức.xlsx' in _tep(goc)
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='file đang mở chặn đổi tên chỉ trên Windows')
+def test_doi_ten_loi_giua_chung_ma_1(tmp_path):
+    """Bảng đang bị chương trình khác giữ (không cho xóa / đổi tên): phiên trước đã đổi, tới phiên này dừng mã 1 — PermissionError như
+    traceback của bản Python —, phiên sau chưa đụng."""
+    kq = {}
+    for ban in ('python', 'rust'):
+        goc = tmp_path / ban
+        _cay(goc)
+        giu = open(goc / 'data' / 'bac_ninh' / 'cam_ly' / 'dot' / 'ocr_an_duc' / 'ra_soat.xlsx', 'rb')       # noqa: SIM115
+        try:
+            ma, ra, loi = _chay(ban, goc, '--chay')
+        finally:
+            giu.close()
+        kq[ban] = (ma, ra, loi.strip().splitlines()[-1].split(':')[0], _tep(goc))
+    assert kq['python'] == kq['rust']
+    ma, ra, loai, cay = kq['rust']
+    assert ma == 1 and loai == 'PermissionError' and ra == '  ✓ bac_ninh/cam_ly/ddk_vu_xa: ra_soat.xlsx → Đơn ĐKĐĐ Vũ Xá.xlsx\n'
+    assert 'data/bac_ninh/cam_ly/dot/ocr_an_duc/ra_soat.xlsx' in cay and 'data/bac_ninh/viet_yen/dot/ocr_x/ra_soat.xlsx' in cay
+
+
+def test_duong_dan_co_dau(tmp_path):
+    kq = _hai_ban(tmp_path / 'Dữ liệu Bá Nin thử', '--chay')
+    assert kq['python'] == kq['rust'] and kq['rust'][1].splitlines()[-1] == 'Đã đổi 3 bảng, giữ 3.'
