@@ -222,7 +222,7 @@ pub fn vong(mt: &MoiTruong, mc: &Arc<MayChu>, cac_loai: &[String], kho: &KhoDem,
     // ảnh hồ sơ của việc ảnh sót lại từ lượt trước (máy thợ bị dừng giữa chừng / mất điện): xóa trước khi nhận việc
     let don = crate::anh::don_tam_sot(mt.thu_muc_tam.as_deref());
     if don > 0 {
-        nhat_ky::info(&format!("đã dọn {don} thư mục ảnh tạm sót lại (gtdd_anh_*)"));
+        nhat_ky::info(&format!("đã dọn {don} thư mục ảnh tạm sót lại (gtdd_anh_tho_*)"));
     }
     let mut cap_nhat = crate::cap_nhat::CapNhat::moi();
     bao_thong_tin(mt, mc, cac_loai);
