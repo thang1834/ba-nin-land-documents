@@ -34,6 +34,8 @@ kho_drive = { path = "../kho_drive" }
 hyper.workspace = true
 hyper-util.workspace = true
 loi = { path = "../loi" }
+# In cả ngày của trang Nhập đơn: ghép PDF đơn in hai mặt (tuyen_ghi/don_in.rs)
+lopdf.workspace = true
 md-5.workspace = true
 regex.workspace = true
 serde.workspace = true
