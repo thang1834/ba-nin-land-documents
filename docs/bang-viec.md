@@ -15,14 +15,16 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 
 - [ ] **BM-13** — hạn lưu hồ sơ (ảnh, PDF, dòng rà soát) và lệnh xóa theo hồ sơ.
 - [ ] **VH-6** — trả lại lượt kiểm nhanh tự chạy mỗi PR trên máy riêng (sau BM-3).
-- [ ] **Caddyfile** — sinh lại với HSTS `includeSubDomains` (#833) khi đưa lên; ảnh hưởng mọi tên miền con của banin.id.vn.
-- [ ] **GĐ7** (lõi chung cho app quét) và phần *Dọn cấu trúc sau GĐ6* của [ke-hoach-rust.md](ke-hoach-rust.md) — làm hay không.
 
 Đã chốt 29/11/2026 (chuyển xuống mục 3.1):
 
 - **KT-1** — người dùng: "khi những phần nào đã kiểm chứng, so sánh chạy ổn rồi thì chuyển từng phần sang chạy bằng rust luôn" — không chờ một ngày chung; từng tuyến đủ điều kiện thì chuyển.
 - **PC-2** — "Đặt khoá mã hoá bản sao lưu CSDL trước khi tải lên drive": khóa đặt ở máy chủ trước (gợi ý của kế hoạch, mục 11).
 - **BM-3** — "cách ly máy chạy CI khỏi dữ liệu thật": tài khoản Windows riêng cho máy chạy trên máy chính (gợi ý của kế hoạch). Tạo tài khoản cần quyền quản trị Windows — người dùng chạy script.
+- **Caddyfile HSTS** (29/11/2026 tối) — áp dụng ở lượt đưa lên tối 29/11, giữ `max-age=31536000; includeSubDomains` (#833): sinh lại Caddyfile bằng `cai_dat.sh --cai-dat`; trước đó kiểm banin.id.vn không có tên miền con nào chạy HTTP thuần.
+- **`pg_stat_statements`** (29/11/2026 tối) — bật ở lượt đưa lên tối 29/11 (`shared_preload_libraries`, khởi động lại PostgreSQL vài giây, rồi `CREATE EXTENSION`); phần còn của PC-1 (mục 3.1) không đổi.
+- **GĐ7** (29/11/2026 tối) — hoãn tới sau GĐ6 (gỡ Python); phần *Dọn cấu trúc sau GĐ6* vẫn làm sau khi gỡ Python như [ke-hoach-rust.md](ke-hoach-rust.md).
+- **Alembic → sqlx** (29/11/2026 tối) — duyệt cả 4 bước của `rust/README.md` mục *CSDL: migration sqlx* (#924): song song ngay khi gộp #924; sau 1–2 tuần không lệch thì `banin-csdl danh-dau` (#928) + `cap_nhat.sh` / `cai_dat.sh` gọi `banin-csdl len`, ngừng revision Alembic; gỡ Alembic cùng đợt gỡ Python.
 
 ### 1.2 Làm tay / thử trên máy thật
 
@@ -98,3 +100,4 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 Nhịp chốt 29/11/2026: ban ngày gộp PR liên tục (kiểm chéo + test liên quan trên máy); khi việc hòm hòm (thường buổi tối) báo người dùng, được đồng ý mới chạy một lượt CI đủ trên `main` mới nhất rồi đưa lên. Sửa gấp theo yêu cầu người dùng thì đưa lên ngay với test liên quan.
 
 - Máy chủ thật đang chạy `c6d103af` (29/11/2026 sáng). Lượt tới mang: #877 #879 #881 #882 #883 #884 #885 #886 #887 #888 #889 #890 #891 #892.
+- Lượt đưa lên tối 29/11/2026 làm thêm (người dùng chốt): sinh lại Caddyfile (HSTS) và bật `pg_stat_statements` — mục 1.1 *Đã chốt*.
