@@ -51,7 +51,9 @@ Không có `tests/api/conftest.py` (mục 7.4). Không đặt file `.py` nào d�
 cd ui/web && npm ci && npm run build
 ```
 
-Node 24.x, npm 11.x (`devEngines` chặn bản khác). `npm run check` = build + `vue-tsc` + `vitest run`. Không chạy `npm audit fix --force`.
+Node 24.x, npm 11.x (`devEngines` chặn bản khác). `npm run check` = build + kiểm cỡ gói + `vue-tsc` + ESLint (`npm run lint`) + `vitest run`. Không chạy `npm audit fix --force`.
+
+**ESLint** (29/11/2026, người dùng chốt có — câu hỏi 5 của [nang-nuxt-ui-4-13.md](nang-nuxt-ui-4-13.md)): `cd ui/web && npm run lint` (cấu hình `ui/web/eslint.config.js`). Chỉ bắt lỗi thật (bộ khuyên dùng của ESLint, typescript-eslint, `eslint-plugin-vue` mức *essential*) và lớp Tailwind lệch chủ đề của cấu hình `@nuxt/ui/eslint` (màu bảng viết thẳng như `text-gray-500` → `text-muted`, lớp đá nhau như `flex grid`); không có quy tắc kiểu dáng / định dạng — đừng thêm, đừng định dạng lại hàng loạt. Cảnh báo (mức `warn`) cũng làm `npm run lint` đỏ (script `lint` đặt số cảnh báo tối đa là 0). Quy tắc tắt có chủ đích và chỗ tắt theo dòng phải kèm lý do ngay cạnh.
 
 ### 2.2 Máy chủ thử ở cổng 8502 — luôn trên BẢN SAO dữ liệu, không trên `data/` thật
 
