@@ -25,8 +25,9 @@ tệp vào kho TRƯỚC lần bàn giao đó, hàng giữ nguyên (mã, tờ / t
 bàn một dòng nhat_ky `xoa_anh_ban_giao` (số hồ sơ, số tệp, danh sách mã).
 
 Cả hai KHÔNG gọi Drive: bản trên Drive còn nguyên (quản trị viên xóa tay nếu cần); bản trong data/ của máy quản trị và báo cáo Bước 5 đã
-xuất (một tệp nhiều hồ sơ) cũng không đổi. Bên gọi xóa tệp khỏi đĩa SAU khi giao dịch ghi xong (xoa_dia — chưa khóa theo sha256 như
-Dọn ảnh cũ của #938: làm sau khi #938 gộp)."""
+xuất (một tệp nhiều hồ sơ) cũng không đổi. Bên gọi xóa tệp khỏi đĩa SAU khi giao dịch ghi xong, như Dọn ảnh cũ (xoa_dia): từng tệp dưới
+khóa theo sha256 và chỉ khi không còn dòng `tep` nào (tiep_nhan.xoa_tep_neu_bo — tệp cùng nội dung vừa được gửi lại thì giữ), hay qua
+hàng việc của máy làm việc (tiep_nhan.hen_xoa_anh) khi TRUNG_TAM_NEN_HANG_VIEC bật."""
 
 import re
 from datetime import datetime, timedelta, timezone
@@ -274,12 +275,18 @@ def _bo_tep(phien, t, ids):
     return xoa
 
 
-def xoa_dia(kho, xoa):
-    """Sau khi giao dịch ghi xong: bỏ các tệp đã xóa khỏi đĩa máy chủ (không gọi Drive)."""
+def xoa_dia(phien, bg, app, db_id, xoa):
+    """Hẹn bỏ các tệp vừa xóa dòng `tep` khỏi đĩa máy chủ (không gọi Drive), như Dọn ảnh cũ: TRUNG_TAM_NEN_HANG_VIEC bật → một việc
+    xoa_anh trong giao dịch này (máy làm việc xóa — TN.lam_xoa_anh); không → BackgroundTasks `bg` chạy TN.xoa_tep_neu_bo từng tệp sau khi
+    phản hồi (giao dịch đã commit): giữ khóa theo sha256 từ lúc xét tới lúc xóa, còn dòng `tep` (gửi lại cùng nội dung) thì giữ tệp."""
+    from trung_tam import viec
+    if not xoa or app.state.kho_tep is None:
+        return
+    if viec.nen_qua_hang():
+        TN.hen_xoa_anh(phien, db_id, xoa)
+        return
     for sha in xoa:
-        if kho is not None:
-            kho.duong(sha).unlink(missing_ok=True)
-            TN.xoa_lam_ro(kho, sha)
+        bg.add_task(TN.xoa_tep_neu_bo, app.state.nha_may_phien, app.state.kho_tep, sha)
 
 
 def _xoa_vet(phien, t, dau, co):
