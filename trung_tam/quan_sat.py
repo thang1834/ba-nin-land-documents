@@ -10,11 +10,15 @@
 - Nhật ký truy cập của uvicorn (`uvicorn.access`, máy thật chạy mức info): AnTruyVanTrongNhatKy cắt chuỗi truy vấn `?…` của đường dẫn —
   `?q=<tên chủ>`, `?tim=`, `?token=` không nằm trong journald.
 - Số đo (29/11/2026, SoDo): đếm trong bộ nhớ của tiến trình, từ lúc khởi động — mỗi MẪU tuyến số yêu cầu, lỗi 5xx, số chậm, độ trễ trung
-  bình / lớn nhất. Quản trị viên đọc ở GET /api/v1/quan-tri/so-do (routers/so_do.py).
+  bình / lớn nhất. Quản trị viên đọc ở GET /api/v1/quan-tri/so-do (routers/so_do.py). TRUNG_TAM_SO_DO_TEP đặt (mặc định không): sau
+  một yêu cầu, tối đa GHI_TEP_GIAY giây một lần, ghi ảnh số đo ra tệp đó (ghi_tep) — `banin-van-hanh kiem-tra` (root) đọc để báo khi
+  vượt ngưỡng và gửi bảng 10 tuyến chậm nhất mỗi tuần (trung_tam/trien_khai/van_hanh.py so_do_kiem).
 Không ghi thân yêu cầu, truy vấn của đường dẫn, header nào khác."""
 
 import contextvars
+import json
 import logging
+import os
 import re
 import secrets
 import threading
@@ -39,6 +43,8 @@ _CHUOI_SQL = re.compile(r"\$(?P<the>(?:[A-Za-z_]\w*)?)\$.*?\$(?P=the)\$|\b[Ee]'(
 # Mã của yêu cầu đang chạy, cho dòng truy vấn chậm. uvicorn chạy mỗi yêu cầu trong một task riêng và nhóm luồng (tuyến sync) chạy trong
 # bản sao ngữ cảnh của task đó: không cần đặt lại sau yêu cầu; luồng nền dựng lúc khởi động không có mã.
 MA = contextvars.ContextVar('ma_yeu_cau', default='')
+BIEN_TEP = 'TRUNG_TAM_SO_DO_TEP'
+GHI_TEP_GIAY = 60
 
 
 def nhan_ma(gia_tri):
@@ -54,9 +60,11 @@ class SoDo:
     """Số đo của tiến trình API từ lúc khởi động: mỗi '<phương thức> <mẫu tuyến>' một dòng [số yêu cầu, số 5xx, số chậm, tổng ms, lớn
     nhất ms]. Mẫu tuyến (không id, không truy vấn) nên số dòng có trần = số tuyến; yêu cầu không khớp tuyến nào gom vào mẫu '?'."""
 
-    def __init__(self):
+    def __init__(self, tep=None, tu_choi=None):
+        """tep: đường dẫn ảnh số đo cho kiem-tra (ghi_tep) — None thì không ghi; tu_choi() → số yêu cầu cổng phiên CSDL đã từ chối."""
         self.tu_luc = time.time()
         self._khoa, self._tuyen = threading.Lock(), {}
+        self.tep, self._tu_choi, self._da_ghi = tep, tu_choi, None
 
     def ghi(self, tuyen, ma_tra_loi, ms, cham):
         with self._khoa:
@@ -66,6 +74,27 @@ class SoDo:
             d[2] += cham
             d[3] += ms
             d[4] = max(d[4], ms)
+            bay_gio = time.monotonic()
+            den_luot = self.tep and (self._da_ghi is None or bay_gio - self._da_ghi >= GHI_TEP_GIAY)
+            if den_luot:
+                self._da_ghi = bay_gio
+                tuyen_anh = {t: [x[0], x[1], x[2], float(x[3]), float(x[4])] for t, x in self._tuyen.items()}
+        if den_luot:
+            self.ghi_tep(tuyen_anh)
+
+    def ghi_tep(self, tuyen_anh):
+        """Ảnh số đo ra self.tep (ghi tệp tạm rồi thay — người đọc không thấy tệp dở): {pid, tu_luc, luc, tu_choi, tuyen: {mẫu tuyến: [số,
+        5xx, chậm, tổng ms, lớn nhất ms]}} — số cộng dồn từ lúc tiến trình khởi động (pid + tu_luc nhận ra tiến trình). Hỏng (thư mục không
+        ghi được…) chỉ ghi nhật ký: số đo không được làm hỏng yêu cầu."""
+        d = {'pid': os.getpid(), 'tu_luc': self.tu_luc, 'luc': time.time(), 'tu_choi': int(self._tu_choi()) if self._tu_choi else 0,
+             'tuyen': tuyen_anh}
+        tam = f'{self.tep}.tmp'
+        try:
+            with open(tam, 'w', encoding='utf-8') as f:
+                json.dump(d, f, ensure_ascii=False)
+            os.replace(tam, self.tep)
+        except OSError as e:
+            nhat_ky.warning('không ghi được ảnh số đo %s: %s', self.tep, type(e).__name__)
 
     def anh(self):
         """[{tuyen, so, loi_5xx, cham, tb_ms, lon_nhat_ms}] — tuyến tốn nhiều thời gian nhất (tổng ms) trước."""

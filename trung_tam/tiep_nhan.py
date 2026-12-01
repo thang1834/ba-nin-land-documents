@@ -1195,13 +1195,15 @@ def thu_hoi(phien, ai, h, tu_dong=False):
 NGAY_GIU_ANH = 30
 
 
-def don_anh(phien, ai, dia_ban_id, truoc_ngay):
+def don_anh(phien, ai, dia_ban_id, truoc_ngay, ids=None):
     """Dọn ảnh trang của hồ sơ đã chuyển / đã hủy nhận TRƯỚC truoc_ngay (như "Dọn ảnh cũ" của trang Tiếp nhận trên máy — may_chu/
     don_vung_cho): PDF đã ghép lúc chuyển + kết quả OCR giữ nguyên, chỉ bỏ ảnh từng trang. Hồ sơ giữ lại (mã, thôn, ngày, lần chuyển)
-    với chuyen.don_anh; không thu hồi được nữa. → (tóm tắt, [sha256 có thể xóa khỏi kho]) — bên gọi xóa tệp SAU khi ghi xong."""
+    với chuyen.don_anh; không thu hồi được nữa. → (tóm tắt, [sha256 có thể xóa khỏi kho]) — bên gọi xóa tệp SAU khi ghi xong. ai=None:
+    tự dọn theo hạn lưu (trung_tam/han_luu.py) — mọi hồ sơ, nhật ký không người; ids: chỉ các hồ sơ này (han_luu đã lọc tệp đã lên
+    Drive, lúc chuyển / hủy)."""
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.ngay < truoc_ngay,
                                                M.TnHoSo.trang_thai.in_(XONG)).with_for_update()).scalars().all()
-    cac = [h for h in cac if xoa_duoc(ai, h)]          # nhân viên dọn ảnh hồ sơ của chính mình (xóa ảnh = như xóa)
+    cac = [h for h in cac if (ai is None or xoa_duoc(ai, h)) and (ids is None or h.id in ids)]          # nhân viên dọn ảnh hồ sơ của chính mình (xóa ảnh = như xóa)
     trang_cua = cac_trang(phien, [h.id for h in cac])
     luc = datetime.now(GIO_VN).isoformat(timespec='seconds')
     tep, so_ho_so, so_trang = set(), 0, 0

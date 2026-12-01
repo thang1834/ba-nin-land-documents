@@ -424,6 +424,8 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Bảng việc: ghi chốt tối 29/11 — HSTS giữ 1 năm và bật `pg_stat_statements` ở lượt đưa lên tối nay, GĐ7 hoãn tới sau GĐ6, duyệt 4 bước chuyển Alembic → sqlx (#932) |
 | 29/11/2026 | Tiếp nhận: bản Python sắp lại trang một bước như cửa Rust, trigger tn_lich_su không chép phien_ban / sua_luc (migration d2f6b8a4c1e9) — lịch sử hoàn tác hai bản trùng từng dòng, main hết đỏ sau #903 (#933) |
 | 29/11/2026 | UX-5 bước 3: Tiếp nhận tách lời gọi máy chủ (api-tiep-nhan.ts), ảnh trang, tripod chung; hộp Ghép điện thoại một bản chung/HopGhepDienThoai.vue cho Tiếp nhận + Nhập đơn; TiepNhanTrungTam.vue 904 → 828 dòng (#929) |
+| 29/11/2026 | PC-1: `kiem-tra` (Python + Rust) đọc ảnh số đo `banin-api` ghi khi `TRUNG_TAM_SO_DO_TEP` đặt — báo 5xx / 503 quá ngưỡng (`SO_DO_5XX` / `SO_DO_TU_CHOI`), đầu tuần gửi bảng 10 tuyến chậm nhất; lệnh `tuyen-cham`; mặc định tắt, không cần pg_stat_statements (#935) |
+| 29/11/2026 | BM-13: tự dọn theo tuổi (ảnh Tiếp nhận 30 ngày — chỉ xóa ảnh đã có dấu lên Drive, hạn tính cả từ lúc chuyển / hủy; tn_lich_su 90 ngày; nhật ký 24 tháng qua hàm có kiểm soát; bản cũ máy quản trị 90 ngày + ntfy), mặc định tắt; sao lưu Drive giữ mọi bản (#930) |
 
 ---
 

@@ -61,7 +61,7 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 
 | Thứ | Cách | Giữ |
 |---|---|---|
-| CSDL `banin` | `pg_dump -Fc` **mỗi giờ** (người dùng chốt 18/11/2026) → mã hóa → `csdl/banin-<ngày>_<giờ>.dump.enc` (bản trước 29/11/2026: `.dump` thô, vẫn khôi phục được), so sha256 với bản Drive nhận | mọi bản của 48 lần gần nhất (≈ 2 ngày, `GIU_GIO` trong `van_hanh.py`) + bản cuối của mỗi ngày trong 30 ngày gần nhất (`SAO_LUU_GIU` trong `/etc/banin/van_hanh.env`); bản khác vào thùng rác Drive (Drive tự dọn sau 30 ngày). Mỗi bản ~25 MB (18/11/2026) |
+| CSDL `banin` | `pg_dump -Fc` **mỗi giờ** (người dùng chốt 18/11/2026) → mã hóa → `csdl/banin-<ngày>_<giờ>.dump.enc` (bản trước 29/11/2026: `.dump` thô, vẫn khôi phục được), so sha256 với bản Drive nhận | **mọi bản, không xóa** (người dùng chốt 29/11/2026, BM-13: "trên drive thì giữ alll" — trước đó chỉ giữ 48 bản gần nhất + bản cuối mỗi ngày trong 30 ngày, bản khác vào thùng rác Drive; dòng `SAO_LUU_GIU` còn trong `/etc/banin/van_hanh.env` cũ không còn tác dụng). Mỗi bản ~25 MB (18/11/2026) — khoảng 220 GB một năm trên 5,5 TB của tài khoản kho |
 | Cấu hình | `csdl/he_thong-<ngày>_<giờ>.tar.gz.enc` (gói `.tar.gz` mã hóa cùng khóa — có chuỗi kết nối CSDL): `/etc/banin/trung_tam.env`, `rust.env`, `cua_tuyen.txt`, Caddyfile, file `BAN` của bản mã đang chạy, `/var/lib/banin/ban_app` (bộ cài app máy chủ phát). **Không** có `van_hanh.env`, token Drive, tệp khóa | như trên |
 | Kho tệp (PDF hồ sơ, báo cáo) | **tăng dần**: tệp trên đĩa tên là sha256 nội dung, không bao giờ đổi — chỉ tải những tệp Drive chưa có (`kho_tep/<sha256>`); tệp trên Drive lệch nội dung thì tải lại. Khi Drive giữ bản gốc (dưới) thì thư mục này **chính là** bản gốc, timer `banin-kho-drive` đã đưa tệp lên trong vòng vài phút — lượt sao lưu thường không còn gì để tải | mọi tệp, không xóa |
 
@@ -71,7 +71,7 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 
 | Lệnh | Làm gì |
 |---|---|
-| `sao-luu [--giu N]` | Chạy một lượt sao lưu ngay (in tóm tắt; trạng thái ở `/var/lib/banin-van-hanh/sao_luu.json`) |
+| `sao-luu` | Chạy một lượt sao lưu ngay (in tóm tắt; trạng thái ở `/var/lib/banin-van-hanh/sao_luu.json`) |
 | `khoi-phuc --liet-ke` | Các bản CSDL / cấu hình trên Drive và số tệp kho |
 | `khoi-phuc --thu [--mau 20]` | **Chứng minh bản sao lưu dùng được:** tải bản CSDL mới nhất vào CSDL tạm `banin_khoi_phuc_thu`, so bản migration và số dòng từng bảng với CSDL đang chạy, tải thử `--mau` tệp kho ngẫu nhiên và kiểm sha256, rồi xóa CSDL tạm. Kết quả ở `/var/lib/banin-van-hanh/thu_khoi_phuc.json`; không đạt thì báo `Bá Nin: thử khôi phục KHÔNG đạt`; hỏng giữa chừng (sai / thiếu khóa, Drive, `pg_restore`…) thì tệp đó ghi `"dat": false` kèm câu lỗi (không để kết quả đạt tuần trước nằm lại) và báo `Bá Nin: thử khôi phục HỎNG`; `kiem-tra` báo khi lần gần nhất không đạt hay quá 8 ngày chưa thử lại (mục 4). Bảng tên lạ (không phải chữ ASCII, số, `_`) → dừng `Bảng tên lạ … — không ghép vào câu SQL`, không đếm |
 | `khoi-phuc --csdl <tên> [--ban <file>]` | Tải một bản (mặc định mới nhất) vào **CSDL mới** `<tên>` — CSDL đã có thì dừng, không bao giờ đè. `<tên>` chỉ gồm chữ ASCII, số, `_`, không bắt đầu bằng số (`banin_moi`, không phải `banin-moi`): tên khác thì dừng `CSDL tên lạ …` trước khi tải gì. Không đưa `--ban` mà bản mới nhất nhỏ chưa tới **một nửa** bản lớn nhất (28/11/2026) → dừng `Bản CSDL mới nhất … chưa bằng một nửa bản lớn nhất …`, không tải gì: máy mới dựng lại đã chạy `sao-luu` theo lịch thì bản mới nhất trên Drive là của CSDL **trống** — chọn rõ bằng `--ban` (xem `--liet-ke`) |
@@ -109,6 +109,27 @@ Rồi trên máy chủ làm như trên, bước 3 thay bằng `sudo banin-van-ha
 - **Mất khóa (cả máy chủ lẫn mọi bản sao khóa) là mất mọi bản sao lưu đã mã hóa** — không có cách nào mở lại. Chưa có lệnh xoay khóa: muốn đổi khóa thì giữ khóa cũ (bản sao lưu cũ chỉ mở bằng nó; dấu vân tay ghi trong đầu từng tệp cho biết bản nào cần khóa nào).
 
 Mất tối đa phần làm trong giờ gần nhất (từ lần sao lưu trước). Bản CSDL dump kèm bảng `alembic_version`: đưa bản mã cũ hơn bản dump lên thì `cap_nhat.sh` không hạ cấu trúc — luôn đưa bản `main` mới nhất.
+
+### Hạn lưu: tự dọn theo tuổi (mặc định tắt)
+
+Hạn đã chốt 29/11/2026 (BM-13 — bảng ở [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 5, *Hạn lưu đã chốt*): ảnh trang Tiếp nhận của hồ sơ đã chuyển / đã hủy 30 ngày, `tn_lich_su` 90 ngày, `nhat_ky` 24 tháng; bản cũ trong `data/` của máy quản trị 90 ngày. **Không phần nào xóa dữ liệu hay bản sao lưu trên Drive** (ngoại lệ, người dùng chốt giữ 29/11/2026: đồng bộ mục lục *Bá Nin — Dữ liệu* — `muc_luc_drive.py` / `kho_drive muc_luc.rs` — bỏ lối tắt và thư mục thừa của mục lục vào thùng rác Drive; bỏ một thư mục là bỏ luôn tệp người dùng tự thả vào trong đó, Drive xóa hẳn sau 30 ngày). Mọi phần đều tắt tới khi người dùng bật; nên chạy thử, đọc danh sách vài lượt rồi mới bật.
+
+**Trên máy chủ** — timer `banin-han-luu` (`cai_van_hanh.sh` sinh và bật; mỗi đêm 02:40 giờ Việt Nam, lỡ giờ vì máy tắt thì chạy khi máy lên) chạy `python -m trung_tam.han_luu` bằng người dùng `banin`, làm theo `TRUNG_TAM_HAN_LUU` trong `/etc/banin/trung_tam.env` (đọc lại mỗi lượt, không phải khởi động lại gì):
+
+| Giá trị | Mỗi đêm |
+|---|---|
+| không đặt / `tat` | không làm gì — nhật ký một dòng `"che_do": "tat"` |
+| `thu` | chỉ liệt kê vào nhật ký, không xóa gì |
+| `bat` | xóa phần quá hạn (ảnh: chỉ hồ sơ quá 30 ngày cả từ ngày nhận lẫn từ lúc chuyển / hủy, và mọi ảnh đã có dấu lên Drive — máy chủ không có Drive thì không xóa ảnh, kết quả ghi `bo_qua`); lượt có xóa để lại một dòng *Dọn theo hạn lưu* ở Quản trị → Nhật ký (chỉ số đếm) và mỗi địa bàn một dòng *Dọn ảnh* |
+| giá trị khác | như `tat`; `banin-api` lúc khởi động và `python -m trung_tam.cau_hinh` báo ĐÁNG NGỜ |
+
+1. **Chạy thử ngay** (không xóa gì, dù biến đặt gì): `sudo -u banin bash -c 'set -a; . /etc/banin/trung_tam.env; cd /opt/banin/app && /opt/banin/venv/bin/python -m trung_tam.han_luu --thu'`. Một dòng JSON: `anh_tiep_nhan` (`truoc_ngay`, số hồ sơ, số trang, danh sách `<địa bàn>: <mã hồ sơ>`), `tn_lich_su`, `nhat_ky` (số dòng sẽ xóa). Không có họ tên, số giấy.
+2. **Để timer liệt kê mỗi đêm:** thêm dòng `TRUNG_TAM_HAN_LUU=thu`, sáng hôm sau xem `journalctl -u banin-han-luu -S yesterday`.
+3. **Bật:** đổi thành `TRUNG_TAM_HAN_LUU=bat`. Chạy ngay một lượt: `sudo systemctl start banin-han-luu`. **Tắt:** xóa dòng hay đặt `tat`.
+
+Ảnh xóa ở đây chỉ là bản trên đĩa máy chủ — khi Drive giữ bản gốc kho tệp (dưới) thì bản trên Drive còn nguyên. Nhật ký chỉ xóa được qua hàm CSDL `nhat_ky_xoa_qua_han` và chỉ dòng cũ hơn 24 tháng: trigger chỉ-thêm vẫn chặn mọi lệnh sửa / xóa khác, kể cả từ psql. Việc này chỉ có bản Python (cửa Rust không có).
+
+**Trên máy quản trị** — bản cũ `_cu_<giờ>/`, `_xoa/`, `tiep_nhan/_thu_hoi/*` của mọi địa bàn trong `data/`: `python -X utf8 scripts/don_cu.py --dang-ky-lich` đăng ký tác vụ Task Scheduler *BaNin - don ban cu* chạy `--tu-dong` ngày 1 mỗi tháng lúc 02:00 (`--go-lich` gỡ). Việc làm theo khóa `"don_cu_tu_dong"` trong `data/cau_hinh.json`: không có / `"tat"` — không làm gì; `"thu"` — chỉ liệt kê; `"bat"` — xóa hẳn (không vào Thùng rác); giá trị khác — báo, coi như tắt. Thêm `"ntfy_url": "<NTFY_URL của máy chủ>"` (lấy ở `/etc/banin/van_hanh.env`) để nhận danh sách mục sẽ xóa / đã xóa qua ntfy — chỉ đường dẫn tương đối (`<địa bàn>: dot/<phiên>/_cu_<giờ>`…). Mỗi lượt ghi vào `data/_he_thong/don_cu/<năm-tháng>.log`; tác vụ đặt chạy bù khi máy tắt đúng giờ. `"bat"` xóa hẳn — bản cũ có thể là bản duy nhất (chưa đẩy lên máy chủ), nên để `"thu"` vài tháng và đọc danh sách trước. Chạy thử ngay bằng tay: `python -X utf8 scripts/don_cu.py` (địa bàn đang chọn, chỉ liệt kê) như trước.
 
 ### Bản sao thứ hai trên máy quản trị (kéo về mỗi đêm)
 
@@ -233,6 +254,7 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 
 - Đọc: mở bản web trong trình duyệt bằng tài khoản quản trị, `F12` → *Console*, gõ `await (await fetch('/api/v1/quan-tri/so-do', {headers: {Authorization: 'Bearer ' + localStorage.getItem('banin_web_phien')}})).json()` (đăng nhập bằng mã ghép thì phiên nằm ở `sessionStorage` thay `localStorage`). Đổi `so-do` thành `truy-van-cham` (câu SQL tốn nhiều thời gian nhất, tổng) hay `truy-van-cham?xep=tb&gioi_han=20` (chậm nhất mỗi lần).
 - `so-do` cho biết, từ lần khởi động `banin-api` gần nhất: số yêu cầu, số lỗi 5xx, số yêu cầu chậm và độ trễ trung bình / lớn nhất của từng tuyến (mẫu tuyến, không id; độ trễ tính tới lúc máy chủ bắt đầu trả lời, không tới khi gửi hết thân); bể kết nối CSDL (`dang_muon` gần 10 = bể sắp cạn); cổng phiên CSDL (`dang_cho` > 0 hay `tu_choi` tăng = quá tải, người dùng thấy "Máy chủ đang bận"); hàng việc (`cho`, `cho_lau_nhat_phut`, `qua_han_thue`). Cửa Rust đã bật thì tuyến cửa tự trả lời không tính ở đây.
+- **`kiem-tra` đọc số đo, bảng 10 tuyến chậm nhất mỗi tuần** (PC-1, mặc định tắt — không đặt thì `kiem-tra` như trước): thêm `TRUNG_TAM_SO_DO_TEP=/var/lib/banin/so_do.json` vào `/etc/banin/trung_tam.env` rồi `sudo systemctl restart banin-api` — API ghi ảnh số đo (tối đa một lần mỗi phút, chỉ số đếm theo mẫu tuyến). Từ đó mỗi lượt `kiem-tra` (5 phút): lỗi 5xx từ lần kiểm trước ≥ `SO_DO_5XX` (mặc định 5) hay số yêu cầu bị trả 503 vì hết chỗ phiên CSDL ≥ `SO_DO_TU_CHOI` (mặc định 1) → báo ntfy như mọi vấn đề (đặt trong `/etc/banin/van_hanh.env`; `0` = không báo mục đó); lần đầu chỉ ghi mốc. Đầu mỗi tuần (lượt đầu sau 0 giờ thứ Hai, giờ Việt Nam): tin ntfy *Bá Nin: 10 tuyến chậm nhất tuần từ …* — mỗi dòng: tuyến, số lần, trung bình / lớn nhất ms, số chậm, số 5xx. Xem lúc nào cũng được: `sudo banin-van-hanh tuyen-cham` (tuần trước + tuần này tới lượt kiểm gần nhất). Tắt: bỏ dòng đó, khởi động lại `banin-api` (tệp cũ còn thì `kiem-tra` đọc mãi ảnh cũ — không báo gì vì không có phần mới; xóa `/var/lib/banin/so_do.json` cho gọn). Số đếm trong bộ nhớ của `banin-api`, khởi động lại thì `kiem-tra` tự lấy cả ảnh mới làm phần mới (nhận ra tiến trình bằng pid + giờ khởi động).
 - **Bật `pg_stat_statements`** (một lần; sửa cấu hình PostgreSQL thật và **khởi động lại PostgreSQL** — API báo lỗi CSDL vài giây, chọn lúc vắng; người dùng quyết):
   1. Xem giá trị đang có: `sudo -u postgres psql -tAc 'show shared_preload_libraries'` — rỗng thì đặt như bước 2; có sẵn thư viện khác thì nối thêm, cách nhau dấu phẩy.
   2. `sudo -u postgres psql -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"` (ghi vào `postgresql.auto.conf`, không sửa `postgresql.conf`).
