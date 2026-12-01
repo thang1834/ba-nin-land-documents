@@ -191,6 +191,77 @@ def test_chay_song_song_do_the_gt_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_p
     assert kq['gt'] == {'dat': len(CA_THE) - 3, 'lech': 0, 'khong_chac': 3, 'cho': 0, 'bia_doi': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
 
 
+def _bia_gia(ma, quay=0):
+    """Trang bìa GCN giả (không phải ảnh thật): giấy kem, tiêu đề và số phát hành `ma` in to (font Arial của Windows), quay `quay` độ
+    ngược chiều kim đồng hồ (trang cần xoay `quay` độ theo chiều kim đồng hồ mới đúng chiều), JPEG q92."""
+    import io
+
+    from PIL import Image, ImageDraw, ImageFont
+    trang = Image.new('RGB', (1240, 1754), (246, 238, 220))
+    d = ImageDraw.Draw(trang)
+    to, vua = ImageFont.truetype('arial.ttf', 64), ImageFont.truetype('arial.ttf', 44)
+    d.text((170, 260), 'GIẤY CHỨNG NHẬN', font=to, fill=(160, 30, 30))
+    d.text((150, 360), 'QUYỀN SỬ DỤNG ĐẤT', font=vua, fill=(160, 30, 30))
+    d.text((430, 1450), ma, font=to, fill=(20, 20, 20))
+    if quay:
+        trang = trang.rotate(quay, expand=True)
+    b = io.BytesIO()
+    trang.save(b, 'JPEG', quality=92)
+    return b.getvalue()
+
+
+def test_chay_song_song_doc_bia_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_path, monkeypatch):  # noqa: F811
+    """GĐ B mục bìa: cùng trang bìa — máy chủ (doc_bia_nen thật, RapidOCR Python) ghi ma_goi_y, máy thợ (banin-tho, ocr::ma_bia bằng Rust
+    với onnxruntime + mô hình của gói Python đang cài) gửi anh-so; trung_tam.anh_so: cùng mã. Cần rapidocr trong Python của máy."""
+    import importlib.util
+
+    from sqlalchemy.orm import sessionmaker
+
+    from ocr import toa_do
+    goc_td = importlib.util.module_from_spec(spec := importlib.util.find_spec('ocr.toa_do'))
+    spec.loader.exec_module(goc_td)                   # conftest tắt RapidOCR thật cho mọi test — lấy lại bản gốc (như test_phieu_ke_thua)
+    if not goc_td.co_rapidocr():
+        pytest.skip('máy chưa cài RapidOCR')
+    for ten in ('co_rapidocr', 'ly_do_rapidocr', '_lay_engine'):
+        monkeypatch.setattr(toa_do, ten, getattr(goc_td, ten))
+
+    from trung_tam import anh_so
+    from trung_tam import tiep_nhan as TN
+    from trung_tam.kho_tep import KhoTep
+    m = may_nhap
+    c = _gieo_nhap(m)
+    monkeypatch.setenv(TN.BIEN_ANH_SO, 'bia')
+    nha_may = sessionmaker(m.engine)
+    kho = KhoTep(m.kho)
+    ho_so = []
+    with nha_may() as p:
+        for i, (ma, quay) in enumerate((('CI 540241', 0), ('AB 123456', 90), ('DE 778899', 0))):
+            j = _bia_gia(ma, quay)
+            sha = hashlib.sha256(j).hexdigest()
+            f = m.kho / sha[:2] / sha[2:4] / sha
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(j)
+            t = M.Tep(sha256=sha, co=len(j))
+            h = M.TnHoSo(dia_ban_id=c['db0'], ngay=date(2026, 12, 1), thon='Alpha', nguoi_dung_id=c['id_nv'])
+            p.add_all([t, h])
+            p.flush()
+            tr = M.TnTrang(ho_so_id=h.id, loai='GCN', stt=1, tep_id=t.id, rong=1240, cao=1754, xoay=quay)
+            p.add(tr)
+            p.flush()
+            TN.hen_so(p, h, 'bia', tr, {'bia_rev': h.bia_rev, 'loai_trang': 'GCN', 'goc': None, 'xoay': quay})
+            ho_so.append((h.id, h.bia_rev))
+        p.commit()
+    for h_id, rev in ho_so:
+        TN.doc_bia_nen(nha_may, kho, h_id, rev)
+    r = _chay(nhi_phan, m, c, tmp_path, '--loai', 'anh_trang')
+    assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+    with nha_may() as p:
+        kq = anh_so.so(p)
+        ma = [p.get(M.TnHoSo, h).ma_goi_y for h, _ in ho_so]
+    assert all(ma), ma                                      # máy chủ đọc ra mã cả ba bìa (chữ I của Arial có khi ra L — không sao: so hai bên)
+    assert kq['bia'] == {'dat': 3, 'lech': 0, 'khong_chac': 0, 'cho': 0, 'bia_doi': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
+
+
 def test_banin_tho_loai_anh_trang_hop_le_trong_tham_so(nhi_phan, tmp_path):
     r = subprocess.run([nhi_phan, 'chay', '--may-chu', 'http://127.0.0.1:9', '--loai', 'anh_trang_khong_co'], capture_output=True, text=True,
                        encoding='utf-8', errors='replace', env={**os.environ, 'LOCALAPPDATA': str(tmp_path)}, timeout=60)

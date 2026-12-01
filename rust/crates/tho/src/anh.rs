@@ -108,13 +108,13 @@ pub fn lam_anh_trang(mt: &MoiTruong, giu: &GiuViec) -> Kq<&'static str> {
         return Err(Loi::Mat("mất việc trước khi tải ảnh".into()));
     }
     let mc = Arc::clone(giu.mc());
-    lam(&mc, giu.viec(), mt.thu_muc_tam.as_deref())
+    lam(&mc, giu.viec(), mt.thu_muc_tam.as_deref(), &mt.goc_du_an)
 }
 
 /// Phần làm của việc `anh_trang` (không cần luồng gia hạn — test gọi thẳng). Gói lạ (thiếu trang_id / tệp, ảnh quá trần / không đúng
 /// sha256 / không đọc được cỡ) → Loi::GoiLa (máy thợ từ chối, báo lỗi không thử lại); máy chủ lỗi → Loi::MayChu (báo lỗi, thử lại); việc
 /// không còn (404 của cửa) → Loi::Mat.
-pub fn lam(mc: &MayChu, v: &Viec, thu_muc_tam: Option<&Path>) -> Kq<&'static str> {
+pub fn lam(mc: &MayChu, v: &Viec, thu_muc_tam: Option<&Path>, goc_du_an: &Path) -> Kq<&'static str> {
     let ts = v.tham_so();
     let trang_id = match ts.lay("trang_id") {
         Some(J::Nguyen(n)) if *n > 0 => *n,
@@ -141,7 +141,7 @@ pub fn lam(mc: &MayChu, v: &Viec, thu_muc_tam: Option<&Path>) -> Kq<&'static str
         return Err(Loi::GoiLa("không đọc được cỡ ảnh (không phải JPEG / PNG, hay cạnh quá lớn)".into()));
     };
     if ts.lay("so") == Some(&J::Dung(true)) {
-        return lam_so(mc, v, &ts, &anh);
+        return lam_so(mc, v, &ts, &anh, goc_du_an);
     }
     let kq = xu_ly(&anh);
     let mut t = Tu::default();
@@ -248,9 +248,67 @@ pub fn do_the_gt(anh: &[u8]) -> Kq<(Option<::anh::Tu>, Option<u32>)> {
     Ok((goc, xoay))
 }
 
+/// Máy đọc RapidOCR của máy thợ (một cho cả tiến trình — onnxruntime chỉ nạp một lần): onnxruntime + ba mô hình rapidocr của gói Python
+/// đang cài (`cau_hinh::python::site_packages`, như `banin` Bước 4), CPU 2 luồng. Không có rapidocr / onnxruntime → Err.
+fn may_doc(goc_du_an: &Path) -> Result<&'static std::sync::Mutex<ocr::MayDoc>, String> {
+    static MAY: std::sync::OnceLock<std::sync::Mutex<ocr::MayDoc>> = std::sync::OnceLock::new();
+    if let Some(m) = MAY.get() {
+        return Ok(m);
+    }
+    let sp = cau_hinh::python::site_packages(goc_du_an)
+        .into_iter()
+        .find(|d| d.join("rapidocr").is_dir() && d.join("onnxruntime").is_dir())
+        .ok_or("máy thợ không có rapidocr + onnxruntime")?;
+    let ort = sp
+        .join("onnxruntime")
+        .join("capi")
+        .join(if cfg!(windows) { "onnxruntime.dll" } else { "libonnxruntime.so" });
+    let ch = ocr::CauHinh {
+        ort,
+        mo_hinh: sp.join("rapidocr").join("models"),
+        may: ocr::May::Cpu,
+        luong: 2,
+        cuda: None,
+        cudnn: None,
+    };
+    let may = ocr::MayDoc::nap(&ch).map_err(|e| format!("không nạp được RapidOCR bản Rust ({})", e.0))?;
+    Ok(MAY.get_or_init(|| std::sync::Mutex::new(may)))
+}
+
+/// Đọc mã bìa như máy chủ (`doc_bia_nen`: `jpeg_trang` — nắn theo góc, xoay theo chiều kim đồng hồ — rồi `goi_y_ma.doc_ma`) bằng
+/// `ocr::ma_bia::doc_ma`. Bản Rust không chắc trùng bản Python → {ma: None, khong_chac: true} (máy chủ giữ phần việc đó).
+pub fn doc_bia(goc_du_an: &Path, anh: &[u8], goc: Option<&::anh::Tu>, xoay: i64) -> Kq<J> {
+    let mut rgb = ::anh::pil::mo(anh).map_err(|e| Loi::GoiLa(format!("không giải được ảnh ({e})")))?;
+    if let Some(g) = goc {
+        rgb = ::anh::nan(&rgb, g).ok_or_else(|| Loi::GoiLa("vùng nắn quá hẹp".into()))?;
+    }
+    // PIL rotate(-xoay, expand=True): xoay theo chiều kim đồng hồ = (360 - xoay) / 90 lần quay 90° ngược chiều
+    for _ in 0..((360 - xoay.rem_euclid(360)) % 360) / 90 {
+        rgb = rgb.xoay_90_nguoc();
+    }
+    let a = ocr::Anh::moi(rgb.w, rgb.h, rgb.d).map_err(|e| Loi::GoiLa(e.0))?;
+    let may = may_doc(goc_du_an).map_err(Loi::GoiLa)?;
+    let mut may = may.lock().map_err(|_| Loi::Khac("máy đọc hỏng (khóa)".into()))?;
+    let mut t = Tu::default();
+    match ocr::ma_bia::doc_ma(&a, |x| may.khung_dong(x)) {
+        Ok(k) => {
+            t.dat("ma", k.ma.map_or(J::Rong, J::Chu));
+            t.dat("can_kiem", J::Dung(k.can_kiem));
+            t.dat("ung_vien", J::Ds(k.ung_vien.into_iter().map(J::Chu).collect()));
+            t.dat("ly_do", J::Chu(k.ly_do.to_string()));
+        }
+        Err(_) => {
+            t.dat("ma", J::Rong);
+            t.dat("khong_chac", J::Dung(true));
+        }
+    }
+    Ok(J::Tu(t))
+}
+
 /// Việc chạy song song (`tham_so.so`, GĐ B): làm cùng phần việc với máy chủ trên ảnh đã tải rồi gửi kết quả bằng
-/// `POST /tho/viec/{id}/anh-so` — máy chủ chỉ ghi vào việc, không đổi hồ sơ. Mục 'gt': {goc, xoay}; mục khác (bìa) chưa làm được → GoiLa.
-fn lam_so(mc: &MayChu, v: &Viec, ts: &J, anh: &[u8]) -> Kq<&'static str> {
+/// `POST /tho/viec/{id}/anh-so` — máy chủ chỉ ghi vào việc, không đổi hồ sơ. Mục 'gt': {goc, xoay}; 'bia': {ma, can_kiem, ung_vien,
+/// ly_do} (hay {ma: None, khong_chac}).
+fn lam_so(mc: &MayChu, v: &Viec, ts: &J, anh: &[u8], goc_du_an: &Path) -> Kq<&'static str> {
     let ket_qua = match ts.lay("muc").and_then(J::chu) {
         Some("gt") => {
             let (goc, xoay) = do_the_gt(anh)?;
@@ -263,6 +321,39 @@ fn lam_so(mc: &MayChu, v: &Viec, ts: &J, anh: &[u8]) -> Kq<&'static str> {
             );
             k.dat("xoay", xoay.map_or(J::Rong, |x| J::Nguyen(i64::from(x))));
             J::Tu(k)
+        }
+        Some("bia") => {
+            let goc = match ts.lay("goc") {
+                None | Some(J::Rong) => None,
+                Some(J::Ds(d)) if d.len() == 4 => {
+                    let mut g = [[0.0; 2]; 4];
+                    for (i, p) in d.iter().enumerate() {
+                        let xy: Vec<f64> = p
+                            .ds()
+                            .map(|v| {
+                                v.iter()
+                                    .filter_map(|x| match x {
+                                        J::Thuc(f) => Some(*f),
+                                        J::Nguyen(n) => Some(*n as f64),
+                                        _ => None,
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let [x, y] = xy[..] else {
+                            return Err(Loi::GoiLa("góc bìa lạ".into()));
+                        };
+                        g[i] = [x, y];
+                    }
+                    Some(g)
+                }
+                Some(_) => return Err(Loi::GoiLa("góc bìa lạ".into())),
+            };
+            let xoay = match ts.lay("xoay") {
+                Some(J::Nguyen(n)) => *n,
+                _ => 0,
+            };
+            doc_bia(goc_du_an, anh, goc.as_ref(), xoay)?
         }
         m => return Err(Loi::GoiLa(format!("máy thợ chưa làm được mục so {}", m.unwrap_or("?")))),
     };
@@ -379,7 +470,7 @@ mod tests {
             (200, "x-banin-cua: rust\r\n", VIEC_XONG.as_bytes().to_vec(), None),
         ]);
         let mc = MayChu::moi(&dc, "khoa").expect("mc").khong_nghi();
-        assert_eq!(lam(&mc, &viec(&sha), Some(tmp.duong())).expect("lam"), "xong");
+        assert_eq!(lam(&mc, &viec(&sha), Some(tmp.duong()), Path::new(".")).expect("lam"), "xong");
         let da = da.lock().expect("khóa").clone();
         assert_eq!(da[0].0, format!("GET /api/v1/tho/tep/{sha} HTTP/1.1"));
         assert_eq!(da[1].0, "POST /api/v1/tho/viec/7/anh-xong HTTP/1.1");
@@ -412,7 +503,7 @@ mod tests {
         for (tra, kiem) in cac {
             let (dc, da) = may_gia(tra);
             let mc = MayChu::moi(&dc, "khoa").expect("mc").khong_nghi();
-            let e = lam(&mc, &viec(&sha), Some(tmp.duong())).expect_err("phải lỗi");
+            let e = lam(&mc, &viec(&sha), Some(tmp.duong()), Path::new(".")).expect_err("phải lỗi");
             assert!(kiem(&e), "{e:?}");
             assert_eq!(da.lock().expect("khóa").len(), 1); // không gửi anh-xong
             assert!(tam_rong(tmp.duong()));
@@ -428,7 +519,7 @@ mod tests {
         for (dau, mat) in [("x-banin-cua: rust\r\n", true), ("", false)] {
             let (dc, _) = may_gia(vec![(200, "", anh.clone(), None), (404, dau, loi.clone(), None)]);
             let mc = MayChu::moi(&dc, "khoa").expect("mc").khong_nghi();
-            let e = lam(&mc, &viec(&sha), Some(tmp.duong())).expect_err("phải lỗi");
+            let e = lam(&mc, &viec(&sha), Some(tmp.duong()), Path::new(".")).expect_err("phải lỗi");
             assert_eq!(matches!(e, Loi::Mat(_)), mat, "{e:?}");
             assert_eq!(matches!(e, Loi::MayChu { ma: Some(404), .. }), !mat, "{e:?}");
             assert!(tam_rong(tmp.duong()));
@@ -441,13 +532,13 @@ mod tests {
         let anh = jpeg();
         let sha = sha256_hex(&anh);
         let j = cau_hinh::json::doc(&format!(
-            r#"{{"id": 8, "lan_nhan": 1, "loai": "anh_trang", "tham_so": {{"so": true, "muc": "bia", "trang_id": 3, "tep": ["{sha}"]}}}}"#
+            r#"{{"id": 8, "lan_nhan": 1, "loai": "anh_trang", "tham_so": {{"so": true, "muc": "khac", "trang_id": 3, "tep": ["{sha}"]}}}}"#
         ))
         .expect("json");
         let (dc, da) = may_gia(vec![(200, "", anh, None)]);
         let mc = MayChu::moi(&dc, "khoa").expect("mc").khong_nghi();
-        let e = lam(&mc, &Viec::tu(j).expect("việc"), Some(tmp.duong())).expect_err("phải lỗi");
-        assert!(matches!(&e, Loi::GoiLa(c) if c.contains("bia")), "{e:?}");
+        let e = lam(&mc, &Viec::tu(j).expect("việc"), Some(tmp.duong()), Path::new(".")).expect_err("phải lỗi");
+        assert!(matches!(&e, Loi::GoiLa(c) if c.contains("khac")), "{e:?}");
         assert_eq!(da.lock().expect("khóa").len(), 1);
         assert!(tam_rong(tmp.duong()));
     }
