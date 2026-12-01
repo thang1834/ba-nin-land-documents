@@ -7,7 +7,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import DBAPIError
 
 from trung_tam import cau_hinh as CH
@@ -63,17 +63,25 @@ def du_lieu(phien, kho, goc_may_chu):
     phien.flush()
     hom_nay = TN.hom_nay()
     out = {'db': db.id, 'sha': {}}
-    for ten, trang_thai, tuoi, so_trang in (('a', 'da_chuyen', 40, 2), ('b', 'huy', 31, 1), ('c', 'da_chuyen', 10, 1),
-                                            ('d', 'cho_chuyen', 60, 1)):
-        h = M.TnHoSo(dia_ban_id=db.id, ngay=hom_nay - timedelta(days=tuoi), thon='Thôn Một', ma=f'AB 1000000{ten}', trang_thai=trang_thai)
+    # (tên, trạng thái, tuổi theo ngày nhận, số trang, tuổi lần chuyển / sửa cuối, có dấu lên Drive)
+    # e: quá hạn nhưng ảnh chưa lên Drive (token chết) → giữ; f: nhận 40 ngày trước, hôm qua mới chuyển → chưa tới hạn
+    for ten, trang_thai, tuoi, so_trang, tuoi_chuyen, len_drive in (
+            ('a', 'da_chuyen', 40, 2, 35, True), ('b', 'huy', 31, 1, 31, True), ('c', 'da_chuyen', 10, 1, 10, True),
+            ('d', 'cho_chuyen', 60, 1, 60, True), ('e', 'da_chuyen', 40, 1, 35, False), ('f', 'da_chuyen', 40, 1, 1, True)):
+        luc = BAY_GIO - timedelta(days=tuoi_chuyen)
+        h = M.TnHoSo(dia_ban_id=db.id, ngay=hom_nay - timedelta(days=tuoi), thon='Thôn Một', ma=f'AB 1000000{ten}', trang_thai=trang_thai,
+                     chuyen={'luc': luc.isoformat()} if trang_thai == 'da_chuyen' else None)
         phien.add(h)
         phien.flush()
         out[ten] = h.id
         for i in range(so_trang):
             t = _tep(phien, kho, goc_may_chu, f'anh {ten} {i}'.encode())
             out['sha'].setdefault(ten, []).append(t.sha256)
+            if len_drive:
+                kho.ghi_dau(t.sha256, f'id-{ten}-{i}')
             phien.add(M.TnTrang(ho_so_id=h.id, loai='GCN', stt=i + 1, tep_id=t.id, rong=10, cao=10))
         phien.flush()
+        phien.execute(update(M.TnHoSo).where(M.TnHoSo.id == h.id).values(sua_luc=luc))
     cu = BAY_GIO - timedelta(days=100)
     phien.add_all([M.TnLichSu(luc=cu, luot='l1', ho_so_id=out['c'], bang='tn_ho_so', viec='sua', ban_ghi_id=out['c'], truoc={}, sau={}),
                    M.TnLichSu(luc=cu, luot='l2', ho_so_id=987654321, bang='tn_trang', viec='xoa', ban_ghi_id=1, truoc={}),   # mồ côi
@@ -122,14 +130,15 @@ def test_bat_xoa_dung_phan_qua_han(app_thu, phien, du_lieu, kho, drive_cam):
     assert tom['che_do'] == 'bat' and (tom['anh_tiep_nhan']['ho_so'], tom['anh_tiep_nhan']['trang'], tom['anh_tiep_nhan']['tep_xoa']) == (2, 3, 3)
     assert (tom['tn_lich_su'], tom['nhat_ky']) == (2, 2)
     phien.expire_all()
-    con = {h: phien.execute(select(func.count()).select_from(M.TnTrang).where(M.TnTrang.ho_so_id == du_lieu[h])).scalar() for h in 'abcd'}
-    assert con == {'a': 0, 'b': 0, 'c': 1, 'd': 1}
-    assert [kho.duong(s).is_file() for h in 'abcd' for s in du_lieu['sha'][h]] == [False, False, False, True, True]
+    con = {h: phien.execute(select(func.count()).select_from(M.TnTrang).where(M.TnTrang.ho_so_id == du_lieu[h])).scalar() for h in 'abcdef'}
+    assert con == {'a': 0, 'b': 0, 'c': 1, 'd': 1, 'e': 1, 'f': 1}       # e chưa lên Drive, f mới chuyển hôm qua: giữ
+    assert [kho.duong(s).is_file() for h in 'abcdef' for s in du_lieu['sha'][h]] == [False, False, False, True, True, True, True]
     assert phien.get(M.TnHoSo, du_lieu['a']).chuyen['don_anh']                                  # hồ sơ giữ, đánh dấu đã dọn ảnh
     assert [x.luot for x in phien.execute(select(M.TnLichSu).where(M.TnLichSu.luot.in_(('l1', 'l2', 'l3')))).scalars()] == ['l3']
     assert [x.doi_tuong_id for x in phien.execute(select(M.NhatKy).where(M.NhatKy.luc < BAY_GIO - timedelta(days=600))).scalars()] == ['3']
     nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'han_luu')).scalar_one()
-    assert nk.nguoi_dung_id is None and nk.sau == {'anh_ho_so': 2, 'anh_trang': 3, 'tn_lich_su': 2, 'nhat_ky': 2}
+    assert nk.nguoi_dung_id is None and nk.sau == {'anh_ho_so': 2, 'anh_trang': 3, 'tn_lich_su': 2, 'nhat_ky': 2,
+                                                 'ma': ['tinh_t/xa_h: AB 1000000a', 'tinh_t/xa_h: AB 1000000b']}
     assert len(phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'don_anh')).all()) == 1          # một dòng mỗi địa bàn
     assert drive_cam.goi == []
     json.dumps(tom, ensure_ascii=False)                                                           # một dòng JSON in ra được
@@ -176,3 +185,15 @@ def test_bien_cau_hinh_kiem_luc_khoi_dong(monkeypatch):
     assert not loi and [(b.ten, vi_sao) for b, _, vi_sao in dang_ngo] == [
         ('TRUNG_TAM_HAN_LUU', 'phải là một trong `tat`, `thu`, `bat` — máy chủ vẫn chạy nhưng tự dọn theo hạn lưu không chạy (tính như `tat`)')]
     assert HL.che_do(CH.CauHinh(**gia_tri)) == 'tat'
+
+
+def test_khong_co_drive_thi_khong_xoa_anh(app_thu, phien, du_lieu, kho, goc_may_chu):
+    """Máy chủ không có Drive giữ bản gốc kho tệp: ảnh trên đĩa là bản duy nhất — luật ảnh không xóa gì, ghi lý do; luật khác vẫn chạy."""
+    app_thu.state.kho_tep = KhoTep(kho.goc)                             # cùng thư mục, không Drive
+    _che_do(app_thu, 'bat')
+    tom = HL.luot(app_thu)
+    assert tom['anh_tiep_nhan']['ho_so'] == 0 and 'không có Drive' in tom['anh_tiep_nhan']['bo_qua']
+    assert all(kho.duong(s).is_file() for ds in du_lieu['sha'].values() for s in ds)
+    phien.expire_all()
+    assert phien.execute(select(func.count()).select_from(M.TnTrang)).scalar() == 7
+    assert (tom['tn_lich_su'], tom['nhat_ky']) == (2, 2)

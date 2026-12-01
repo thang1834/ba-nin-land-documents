@@ -51,7 +51,7 @@ Hai chỗ đổi hành vi cần biết:
 
 `reka-ui` giữ 2.11.0 (cùng lớp nguyên thủy — rủi ro thấp). Đổi đáng để ý: `@nuxt/fonts` ^0.14.0 → **^1.2.0** (bản chính mới; plugin Vite của Nuxt UI ép `fonts: false` nên không chạy trong SPA — [00-cong-nghe.md](00-cong-nghe.md) mục phông — kiểm lại sau khi nâng), `@nuxt/icon` → ^2.6.3, `motion-v` → ^2.13.0, `@tanstack/vue-virtual` → ^3.13.52, `tailwind-variants` ghim cứng 3.2.2. Các gói kéo theo đều đã phát hành trước 23/11/2026, qua 7 ngày cùng lúc với 4.13.1.
 
-Cấu hình ESLint của 4.13 (bắt lớp Tailwind lệch chủ đề, như `text-gray-500` thay vì `text-muted`) cần thêm ESLint + `eslint-plugin-better-tailwindcss` — dự án chưa có ESLint. **Không làm trong đợt này**; ghi lại làm phương án cho UX-10 (14 mã xám viết cứng) nếu người dùng muốn.
+Cấu hình ESLint của 4.13 (bắt lớp Tailwind lệch chủ đề, như `text-gray-500` thay vì `text-muted`) cần thêm ESLint + `eslint-plugin-better-tailwindcss` — **đã thêm** 29/11/2026 sau khi người dùng chốt có (câu hỏi 5): `npm run lint`, nằm trong `npm run check` ([quy-uoc.md](quy-uoc.md) mục 2.1).
 
 ## 2. Thời điểm và cách nâng
 
@@ -165,7 +165,7 @@ Mỗi PR một nhóm file **không giao nhau** để nhiều tác nhân làm son
 2. Lớp phủ ký toàn màn hình (K1): đổi sang `UModal` (phải thử lại kỹ trên điện thoại) hay giữ ngoại lệ?
 3. Cho thử thay ô chọn gõ được `OChon` bằng `UInputMenu` (T2) không? Hành vi gõ hiện tại (tô sẵn mục khớp đầu, Tab nhận chữ ngoài danh sách) phải giữ nguyên.
 4. Danh sách đơn / hồ sơ ở Nhập đơn và Tiếp nhận: giữ như cũ hay thử `UListbox` (T4)?
-5. Có muốn thêm ESLint (cấu hình của Nuxt UI 4.13) để tự bắt màu / lớp Tailwind viết cứng (UX-10) không?
+5. Có muốn thêm ESLint (cấu hình của Nuxt UI 4.13) để tự bắt màu / lớp Tailwind viết cứng (UX-10) không? — **Có** (28/11/2026), đã làm 29/11/2026.
 
 ## 7. Số đo bảng lớn sau khi nâng 4.13.1 (PC-10, 29/11/2026)
 
@@ -207,7 +207,7 @@ Kết luận: nâng 4.13.1 làm đúng điều ghi ở 18/11/2026 cho bảng **�
 
 Ngưỡng coi là chậm: dựng hơn 1 giây hoặc tác vụ dài hơn 200 ms khi cuộn. Không bảng nào ở dòng "thật" vượt ngưỡng cuộn. Vượt ngưỡng:
 
-1. **Ô chọn hồ sơ của Rà soát OCR** (`pages/ra_soat_ocr.vue`, `USelectMenu` `luaChonHoSo`; cùng loại: `maHoSoLoc` ở bộ lọc, `USelect` `luaChonDong` không ảo hóa được): mở danh sách 3.000 mục mất khoảng 2,1 giây vì vẽ cả 3.000 mục (khoảng 12.000 phần tử); bật `virtualize` còn khoảng 50 ms và gõ lọc từ 313 xuống 37 ms. Số hồ sơ của một phiên vài nghìn là ca thường gặp (huy hiệu *Chưa kiểm* của Rà soát ở mức hàng nghìn — [giao-dien.md](../giao-dien.md) mục thanh bên). **Đề xuất PR sau**: thêm `virtualize` cho hai `USelectMenu` đó rồi thử lại bằng tay các phím (↑ ↓ Enter, gõ tìm, mục đang chọn cuộn vào khung nhìn) vì ảo hóa đổi cách Reka tìm mục.
+1. **Ô chọn hồ sơ của Rà soát OCR** (`pages/ra_soat_ocr.vue`, `USelectMenu` `luaChonHoSo`; cùng loại: `maHoSoLoc` ở bộ lọc, `USelect` `luaChonDong` không ảo hóa được): mở danh sách 3.000 mục mất khoảng 2,1 giây vì vẽ cả 3.000 mục (khoảng 12.000 phần tử); bật `virtualize` còn khoảng 50 ms và gõ lọc từ 313 xuống 37 ms. Số hồ sơ của một phiên vài nghìn là ca thường gặp (huy hiệu *Chưa kiểm* của Rà soát ở mức hàng nghìn — [giao-dien.md](../giao-dien.md) mục thanh bên). **Đã làm ở #915 (29/11/2026)**: hai `USelectMenu` đó bật `virtualize`. Thử tay trên trang dựng riêng cùng cấu hình, 3.000 mục: mở ô Hồ sơ 2.696 → 89 ms, ô Mã hồ sơ 2.179 → 36 ms; gõ lọc 1.325 → 95 ms và 3.023 → 62 ms; ↑ ↓ Enter, gõ tìm, Esc, End / Home đều đúng. Ô Hồ sơ phải thêm `by` (mục là đối tượng, giá trị là chuỗi mã), thiếu thì mở danh sách không cuộn tới hồ sơ đang chọn.
 2. **Lưới Rà soát OCR từ khoảng 100 dòng** (`LuoiHoSo.vue`, mỗi ô là phần tử thật, không ảo hóa): 100 dòng dựng 0,4 giây, 500 dòng dựng 2,1 giây và cuộn có tác vụ dài tới 98 ms. Lưới chỉ chứa các dòng của **một hồ sơ** (thường vài dòng tới vài chục), nên ca thật hiếm khi tới ngưỡng; không làm gì cho tới khi có hồ sơ nghìn dòng. Nếu cần: giới hạn số dòng hiện một lần hoặc dựng ảo — đổi lớn, ngoài PC-10.
 3. **`BangDuLieu` không chia trang** (`coTrang` 0) với hàng nghìn dòng dựng hơn 1,5 giây và sắp xếp cả giây. Hiện chỉ dùng cho bảng vài chục dòng hoặc bảng đã chia trang ở máy chủ, nên không có ca thật; ghi lại để ai đặt `coTrang` 0 cho bảng lớn thì biết (đề xuất: bật `virtualize` của `UTable` hay giữ chia trang).
 4. Bảng đã ảo hóa và các bảng `BangDuLieu` chia trang không cần làm gì thêm.

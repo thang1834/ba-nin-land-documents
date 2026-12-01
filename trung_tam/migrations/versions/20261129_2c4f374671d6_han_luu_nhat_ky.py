@@ -7,7 +7,7 @@
 Chỉ thay hàm của trigger + thêm một hàm — bản cũ chạy trên cấu trúc này vẫn được.
 
 Revision ID: 2c4f374671d6
-Revises: c5e1a9d3f7b2
+Revises: d2f6b8a4c1e9
 Create Date: 2026-11-29 20:00:00
 
 """
@@ -17,7 +17,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = '2c4f374671d6'
-down_revision: Union[str, Sequence[str], None] = 'c5e1a9d3f7b2'
+down_revision: Union[str, Sequence[str], None] = 'd2f6b8a4c1e9'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

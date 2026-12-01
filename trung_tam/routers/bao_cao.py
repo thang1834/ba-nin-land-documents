@@ -2,7 +2,8 @@
 báo cáo gom nhiều phiên của địa bàn ("(cả xã)", 17/11/2026) — mọi người tải về và đánh dấu đã bàn giao.
 
 POST   /api/v1/phien-ocr/{id}/bao-cao    quyền sửa — xếp việc xuất báo cáo: {bang?, tach_chua_dat?, pham_vi?, xuat_ho_so?, thong_bao?,
-                                         tb_so_dau?, tb_ngay?} → 201 việc (theo dõi ở
+                                         tb_so_dau?, tb_ngay?, ban_giao?: {ngay?, ghi_chu?}} → 201 việc (ban_giao: đánh dấu đã bàn giao
+                                         khi xuất xong — bo_chay.tu_ban_giao, CN-4; theo dõi ở
                                          GET /api/v1/viec/{id}; xong thì `ket_qua.bao_cao_id`). Phiên đang có việc xuất → 409 da_co
 GET    /api/v1/phien-ocr/{id}/bao-cao    quyền xem — báo cáo đã xuất của phiên (mới nhất trước) + trạng thái bàn giao từng báo cáo
 GET    /api/v1/phien-ocr/{id}/ban-giao   quyền xem — ?bang=: hồ sơ của bảng rà soát đối chiếu với sổ bàn giao của địa bàn — số hồ sơ
@@ -26,7 +27,7 @@ GET    /api/v1/dia-ban/{id}/ban-giao-drive  quyền xem — bàn giao tự độ
                                          chủ có nối Drive) + từng báo cáo của địa bàn đã lên Drive tới đâu: {id: {trang_thai cho | xong,
                                          url của thư mục báo cáo, so_tep, tong, so_thieu, loi}}
 POST   /api/v1/dia-ban/{id}/bao-cao-gom  quyền sửa — xếp việc xuất MỘT báo cáo gom nhiều phiên: {thon?, kem_ddk?, tach_chua_dat?, pham_vi?,
-                                         xuat_ho_so?, thong_bao?, tb_so_dau?, tb_ngay?} → 201 việc. `thon` trống = mọi thôn đã OCR xong; `kem_ddk` gom
+                                         xuat_ho_so?, thong_bao?, tb_so_dau?, tb_ngay?, ban_giao?} → 201 việc. `thon` trống = mọi thôn đã OCR xong; `kem_ddk` gom
                                          thêm phiên đơn ĐKĐĐ của các thôn chọn. Chỉ ra một phiên (một thôn, không kèm đơn) → việc của
                                          riêng phiên đó, như POST /phien-ocr/{id}/bao-cao. Đang có việc gom → 409 da_co
 
@@ -74,6 +75,11 @@ CAU_VE_TU_CHOI = 'Liên kết tải này không còn dùng được (tài khoả
 LOAI_VE = 'ho_so'
 
 
+class BanGiaoVao(BaseModel):
+    ngay: date | None = None
+    ghi_chu: str = Field(default='', max_length=1000)
+
+
 class _CheDoXuat(BaseModel):
     tach_chua_dat: bool = False
     pham_vi: Literal['chua-ban-giao', 'tat-ca', 'sua-sau-ban-giao'] = 'chua-ban-giao'
@@ -81,6 +87,7 @@ class _CheDoXuat(BaseModel):
     thong_bao: bool = False
     tb_so_dau: int | None = Field(default=None, ge=1, le=999_999)
     tb_ngay: date | None = None
+    ban_giao: BanGiaoVao | None = None           # Đánh dấu đã bàn giao khi xuất xong (CN-4 — bo_chay.tu_ban_giao); cửa Rust nhường
 
     def tham_so(self):
         ts = {'tach_chua_dat': self.tach_chua_dat, 'pham_vi': self.pham_vi}
@@ -88,6 +95,8 @@ class _CheDoXuat(BaseModel):
             ts['xuat_ho_so'] = self.xuat_ho_so
         if self.thong_bao:
             ts.update({'thong_bao': True, 'tb_so_dau': self.tb_so_dau, 'tb_ngay': self.tb_ngay.isoformat() if self.tb_ngay else None})
+        if self.ban_giao is not None:
+            ts['ban_giao'] = {'ngay': self.ban_giao.ngay.isoformat() if self.ban_giao.ngay else None, 'ghi_chu': self.ban_giao.ghi_chu}
         return ts
 
 
@@ -98,11 +107,6 @@ class XuatVao(_CheDoXuat):
 class XuatGomVao(_CheDoXuat):
     thon: list[str] | None = Field(default=None, max_length=500)
     kem_ddk: bool = False
-
-
-class BanGiaoVao(BaseModel):
-    ngay: date | None = None
-    ghi_chu: str = Field(default='', max_length=1000)
 
 
 def _phien_ocr(phien, ai, id_, can):

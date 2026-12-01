@@ -1,9 +1,10 @@
 """Phần máy chủ của chế độ MÁY THỢ (GĐ5): máy Windows quản trị (GPU, MicroStation, RapidOCR, khóa 9router) nhận việc nặng từ hàng đợi
 (trung_tam/viec.py) qua API, chạy nguyên script cũ trên một vùng tạm, rồi trả kết quả lên. Tiến trình thợ: trung_tam/tho.py.
 
-- KHÓA THỢ: quản trị viên cấp cho một máy một chuỗi phiên dài hạn gắn với thiết bị loại `tho` (bảng thiet_bi) — thu hồi bằng nút thu hồi
-  thiết bị như mọi thiết bị. Thiết bị `tho` chỉ gọi được các tuyến của máy thợ (xac_thuc.TUYEN_CUA_THO), không làm được việc khác của
-  quản trị viên dù khóa thuộc tài khoản quản trị.
+- KHÓA THỢ: quản trị viên cấp cho một máy một chuỗi phiên gắn với thiết bị loại `tho` (bảng thiet_bi), hạn xac_thuc.HAN_KHOA_THO tính
+  từ lần dùng cuối — thu hồi bằng nút thu hồi thiết bị như mọi thiết bị. Thiết bị `tho` chỉ gọi được các tuyến của máy thợ
+  (xac_thuc.TUYEN_CUA_THO), không làm được việc khác của quản trị viên dù khóa thuộc tài khoản quản trị; tải tệp kho chỉ được tệp của gói
+  việc nó đang giữ (ghi_tep_goi / tep_cua_viec_dang_giu).
 - Việc `ocr` (Bước 4): quản trị viên (từ 18/11/2026 — gọi 9router, xem mục "OCR qua 9router" dưới) xếp việc cho một đơn vị (thôn); máy thợ tải GÓI VÙNG TẠM (dung_goi_ocr) — cây data/
   của địa bàn mà Bước 4 đọc, dựng từ CSDL như Bước 5 trên máy chủ (bo_chay.dung_dia_ban …) + danh sách PDF cần kéo từ kho tệp — chạy
   scripts/4_ocr_processor.py KHÔNG ĐỔI, đẩy hồ sơ (JSON + PDF) qua các tuyến /nhap, rồi gửi phần khác nhau của bảng rà soát và thư mục
@@ -30,6 +31,7 @@ from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from sqlalchemy import func, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from trung_tam import bo_chay, csdl, dong_bo, lich_su, nhat_ky
 from trung_tam import ho_so_quet as HQ
@@ -42,7 +44,6 @@ from trung_tam.loi import DU_LIEU_SAI, LoiApi
 
 LOAI_OCR = 'ocr'
 GIAY_THUE_THO = 300                 # máy thợ gia hạn mỗi phút, thuê 5 phút: máy chết thì việc về hàng đợi sau tối đa 5 phút
-NAM_KHOA_THO = 10
 FILE_THO = '_tho.json'              # trong gói vùng tạm: thứ máy thợ cần biết (mã phiên, tệp cần kéo, bảng / nguồn lúc dựng)
 THU_MUC_NGUON = {'gcn': 'INPUT_HO_SO', 'ddk': 'INPUT_BIEU_MAU_DA_KY'}
 nhat_ky_may = logging.getLogger('trung_tam.may_tho')
@@ -55,7 +56,7 @@ def cap_khoa_tho(phien, ai, ten):
     phien.add(tb)
     phien.flush()
     chuoi = secrets.token_urlsafe(32)
-    phien.add(M.PhienDangNhap(thiet_bi_id=tb.id, bam=xac_thuc.bam(chuoi), het_han_luc=func.now() + timedelta(days=365 * NAM_KHOA_THO)))
+    phien.add(M.PhienDangNhap(thiet_bi_id=tb.id, bam=xac_thuc.bam(chuoi), het_han_luc=func.now() + xac_thuc.HAN_KHOA_THO))
     phien.flush()
     phien.refresh(tb)
     nhat_ky.ghi(phien, ai, 'cap_khoa_tho', 'thiet_bi', tb.id, sau={'ten': ten, 'loai': 'tho'})
@@ -71,6 +72,33 @@ def cac_may_tho(phien):
              'dung_cuoi_luc': tb.dung_cuoi_luc.isoformat(), 'viec': dang.get(tb.id, [])}
             for tb in phien.execute(select(M.ThietBi).where(M.ThietBi.loai == 'tho', M.ThietBi.thu_hoi_luc.is_(None))
                                     .order_by(M.ThietBi.id)).scalars()]
+
+
+DON_TEP_GOI = """DELETE FROM viec_tep WHERE ctid = ANY (ARRAY(
+    SELECT ctid FROM viec_tep
+     WHERE viec_id = :v OR viec_id IN (SELECT id FROM viec WHERE trang_thai <> 'dang_lam')
+     ORDER BY viec_id, sha256 FOR UPDATE SKIP LOCKED))"""
+
+
+def ghi_tep_goi(phien, viec_id, cac_sha):
+    """Gói vùng tạm của việc `viec_id` vừa phát với các tệp `cac_sha` (tep[].sha256 của _tho.json): thay danh sách tệp của việc (bảng
+    viec_tep), dọn luôn danh sách của các việc đã thôi `dang_lam` — bảng chỉ giữ việc đang làm. Nơi gọi commit.
+    Hai máy phát gói cùng lúc cùng dọn dòng của việc cũ: khóa dòng theo thứ tự cố định (viec_id, sha256) và bỏ dòng đang bị lượt kia giữ
+    (SKIP LOCKED — lượt kia đang xóa chính nó) thay vì xóa thẳng theo thứ tự quét bảng, không kẹt chéo (40P01). Thêm cũng theo thứ tự
+    sha256, trùng thì thôi (hai lượt phát gói của cùng việc)."""
+    phien.execute(text(DON_TEP_GOI), {'v': viec_id})
+    if cac_sha:
+        phien.execute(pg_insert(M.ViecTep).on_conflict_do_nothing(), [{'viec_id': viec_id, 'sha256': s} for s in sorted(set(cac_sha))])
+
+
+CAU_TEP_KHONG_CUA_VIEC = 'Khóa máy thợ chỉ tải được tệp của việc máy này đang giữ.'     # 403 (cửa Rust tep/kho.rs viết cùng câu)
+
+
+def tep_cua_viec_dang_giu(phien, thiet_bi_id, sha256):
+    """Tệp `sha256` có trong gói của một việc máy thợ này ĐANG GIỮ (đang làm, chưa hết hạn thuê) không (GET /tho/tep/{sha256})."""
+    return phien.execute(select(M.ViecTep.viec_id).join(M.Viec, M.Viec.id == M.ViecTep.viec_id)
+                         .where(M.ViecTep.sha256 == sha256, M.Viec.thiet_bi_nhan_id == thiet_bi_id, M.Viec.trang_thai == 'dang_lam',
+                                M.Viec.han_thue > func.now()).limit(1)).first() is not None
 
 
 # ------------------------------------------------------------------------------------------------------------ OCR qua 9router: chỉ quản trị viên

@@ -16,6 +16,7 @@ mod moi;
 mod phan_rust;
 mod py;
 mod sao_luu;
+mod so_do;
 mod tar;
 
 use std::path::PathBuf;

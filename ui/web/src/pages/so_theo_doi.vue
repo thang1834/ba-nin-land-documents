@@ -68,6 +68,7 @@ const nguon = taoNguonTrungTam(() => db.tt.diaBanId)
 /** Cả hai ô Hồ sơ GCN/GT, Đơn ĐKĐĐ đang lọc — mới hiện / áp ô tích Một trong hai. */
 const haiOLoc = computed(() => loc.gcn !== LOC_NOP[0] && loc.don !== LOC_NOP[0])
 const sheetHien = computed(() => so.value?.sheet ?? loc.sheet)
+// eslint-disable-next-line vue/no-side-effects-in-computed-properties -- tạo sẵn bộ đếm trống của sheet lần đầu xem, có chủ đích
 const dem = computed<DemSua>(() => (demTheoSheet[sheetHien.value] ??= {}))
 const soChuaLuu = computed(() => Object.keys(dem.value).length)
 
