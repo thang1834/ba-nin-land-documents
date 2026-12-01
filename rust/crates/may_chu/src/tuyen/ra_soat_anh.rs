@@ -350,17 +350,13 @@ pub(crate) fn trang_dong(d: &DuLieu) -> Kq<(Vec<Trang>, Tu, Tu, Tu)> {
     Ok((trang, nguon, khung, dong))
 }
 
-/// Đường dẫn tệp `sha256` trong kho; không có trên đĩa → nhường (KhoTep.mo tải từ Drive / KhongCoTep).
-pub(crate) fn duong_tep(kho: &Path, sha: &str) -> Kq<PathBuf> {
-    if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
-        return Err(LA);
-    }
-    let p = kho.join(&sha[..2]).join(&sha[2..4]).join(sha);
-    if std::fs::metadata(&p).is_ok_and(|m| m.is_file()) {
-        Ok(p)
-    } else {
-        Err(Loi::Nhuong("tệp không có trên đĩa"))
-    }
+/// Nội dung tệp `sha256` của kho: KhoTep.mo (tep/kho.rs `mo` — giờ sửa cũ quá một giờ thì đặt lại, giữ thứ tự dọn bộ đệm đĩa như bản
+/// Python) rồi đọc cả tệp; không có trên đĩa → nhường (bản Python tải từ Drive / KhongCoTep).
+pub(crate) fn doc_tep(kho: &Path, sha: &str) -> Kq<Vec<u8>> {
+    let mut f = crate::tep::kho::mo(kho, sha)?;
+    let mut b = Vec::new();
+    std::io::Read::read_to_end(&mut f, &mut b).map_err(|_| Loi::Nhuong("không đọc được tệp"))?;
+    Ok(b)
 }
 
 /// Cỡ JPEG bản Python dựng cho trang (thumb_bytes + Pillow rotate(expand=True)).
@@ -396,7 +392,7 @@ fn than_trang_anh(d: &DuLieu, kho: &Path, id: i64) -> Kq<Vec<u8>> {
     let mut ra = Vec::with_capacity(trang.len());
     for (i, t) in trang.iter().enumerate() {
         if !pdf.contains_key(t.sha256.as_str()) {
-            let b = std::fs::read(duong_tep(kho, &t.sha256)?).map_err(|_| Loi::Nhuong("không đọc được tệp"))?;
+            let b = doc_tep(kho, &t.sha256)?;
             pdf.insert(&t.sha256, Pdf::mo(&b).ok_or(Loi::Nhuong("lopdf không mở chắc PDF"))?);
         }
         let (w, h) = co_anh(&pdf[t.sha256.as_str()], t)?;

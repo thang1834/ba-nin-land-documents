@@ -37,7 +37,8 @@ def _jpeg(rong, cao, mau=(240, 235, 220), chu='GCN', q=85):
 
 def _pdf(trang, cha=''):
     """PDF từ danh sách trang. Mỗi trang: dict 'hop' (chuỗi thuộc tính hộp / Rotate ghi thẳng vào từ điển trang, vd
-    '/MediaBox [0 0 595.28 841.89] /Rotate 90'), và hoặc 'jpeg' + 'cm' (ảnh DCTDecode vẽ bằng `cm`) hoặc nội dung vector. `cha`: thuộc tính
+    '/MediaBox [0 0 595.28 841.89] /Rotate 90'), và hoặc 'jpeg' + 'cm' (ảnh DCTDecode vẽ bằng `cm`) hoặc nội dung vector; 'them': byte
+    thêm vào từ điển trang (vd /Annots). `cha`: thuộc tính
     đặt ở nút /Pages (trang kế thừa)."""
     obj = [b'', b'']                                               # 1 Catalog, 2 Pages
     kids = []
@@ -57,7 +58,7 @@ def _pdf(trang, cha=''):
         else:
             nd = b'q 0 0 1 rg 10 10 100 100 re f Q'
         c = them(f'<< /Length {len(nd)} >>\nstream\n'.encode() + nd + b'\nendstream')
-        kids.append(them(f'<< /Type /Page /Parent 2 0 R {t.get("hop", "")} /Contents {c} 0 R'.encode() + tai + b' >>'))
+        kids.append(them(f'<< /Type /Page /Parent 2 0 R {t.get("hop", "")} /Contents {c} 0 R'.encode() + tai + t.get('them', b'') + b' >>'))
     obj[0] = b'<< /Type /Catalog /Pages 2 0 R >>'
     obj[1] = f'<< /Type /Pages /Kids [{" ".join(f"{k} 0 R" for k in kids)}] /Count {len(kids)} {cha} >>'.encode()
     out = bytearray(b'%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')
@@ -106,11 +107,13 @@ TEP = {
                         {'hop': A4, 'jpeg': J_XAM, 'cm': '595.275590551 0 0 841.889763780 0 0', 'mau': '/DeviceGray'},
                         {'hop': '/MediaBox [0 0 841.89 595.28]', 'jpeg': J_NGANG, 'cm': '841.89 0 0 595.28 0 0'}]),
     'HS-GT.pdf': _pdf([{'hop': '/MediaBox [10 20 407.2 581.3]', 'jpeg': J_GT, 'cm': '397.2 0 0 561.3 10 20'}]),
-    # không đưa luồng nhúng được: vector, /Rotate của trang, CropBox nhỏ hơn ảnh, ảnh không phủ kín — bản Rust nhường ở /anh
+    # không đưa luồng nhúng được: vector, /Rotate của trang, CropBox nhỏ hơn ảnh, ảnh không phủ kín, có /Annots — bản Rust nhường ở /anh
     'HS-KHAC.pdf': _pdf([{'hop': A4},
                          {'hop': A4 + ' /Rotate 90', 'jpeg': J_GCN, 'cm': '595.275590551 0 0 841.889763780 0 0'},
                          {'hop': A4 + ' /CropBox [50 50 500 700]', 'jpeg': J_GCN, 'cm': '595.275590551 0 0 841.889763780 0 0'},
-                         {'hop': A4, 'jpeg': J_GCN, 'cm': '300 0 0 400 0 0'}]),
+                         {'hop': A4, 'jpeg': J_GCN, 'cm': '300 0 0 400 0 0'},
+                         {'hop': A4, 'jpeg': J_GCN, 'cm': '595.275590551 0 0 841.889763780 0 0',     # dấu / ghi chú: pdfium vẽ lên ảnh
+                          'them': b' /Annots [<< /Type /Annot /Subtype /Square /Rect [50 50 300 200] /C [1 0 0] /Border [0 0 4] >>]'}]),
     # kế thừa MediaBox / Rotate từ nút /Pages, trang tự ghi đè một phần
     'HS-KE-THUA.pdf': _pdf([{}, {'hop': '/Rotate 0'}, {'hop': '/MediaBox [0 0 200.5 100.25]'}], cha='/MediaBox [0 0 612.3 1008.7] /Rotate 270'),
     # bộ hộp ngẫu nhiên (cố định hạt giống)
@@ -118,14 +121,14 @@ TEP = {
     'HS-HONG.pdf': b'%PDF-1.4\nkhong phai PDF\n',
 }
 SHA = {k: hashlib.sha256(v).hexdigest() for k, v in TEP.items()}
-SO_TRANG = {'HS-GCN.pdf': 3, 'HS-GT.pdf': 1, 'HS-KHAC.pdf': 4, 'HS-KE-THUA.pdf': 3, 'HS-NGAU-NHIEN.pdf': 60, 'HS-HONG.pdf': 1, 'HS-MAT.pdf': 1}
+SO_TRANG = {'HS-GCN.pdf': 3, 'HS-GT.pdf': 1, 'HS-KHAC.pdf': 5, 'HS-KE-THUA.pdf': 3, 'HS-NGAU-NHIEN.pdf': 60, 'HS-HONG.pdf': 1, 'HS-MAT.pdf': 1}
 TEXT = 'Số phát hành AB 400400\nÔng NGUYỄN VĂN GIẢ, sinh năm 1960\nThửa đất số 12, tờ bản đồ số 5\nDiện tích 120,5 m2'
 KET_QUA = {
     'documents': [
         {'file': 'HS-GCN.pdf', 'pages': [{'page': 1, 'rotation': 90, 'text': TEXT, 'text_focus': 'AB 400400'},
                                          {'page': 2, 'rotation': -90, 'text': 'trang 2'}, {'page': 3.0, 'rotation': 450.7}]},
         {'file': 'HS-GT.pdf', 'pages': [{'page': 1, 'rotation': 180, 'text': 'CĂN CƯỚC CÔNG DÂN\nSố 012345678901', 'text_focus': 'vùng số'}]},
-        {'file': 'HS-KHAC.pdf', 'pages': [{'page': n, 'rotation': 270 if n == 4 else 0} for n in range(1, 5)]},
+        {'file': 'HS-KHAC.pdf', 'pages': [{'page': n, 'rotation': 270 if n == 4 else 0} for n in range(1, 6)]},
         {'file': 'HS-GCN.pdf', 'pages': [{'page': 2, 'rotation': 270, 'text': 'trang 2 sau cùng thắng'}]},
     ],
     'rows': [
@@ -148,7 +151,9 @@ DONG = [
     ('HSZ#1', 'HSZ', {'H': 'Chưa lên máy chủ'}, {'_file_gcn': 'HS-GCN.pdf'}),
     ('HSM#1', 'HSM', {'H': 'Tệp thiếu trên đĩa'}, {'_file_gcn': 'HS-MAT.pdf'}),
     ('HSH#1', 'HSH', {'H': 'PDF hỏng'}, {'_file_gcn': 'HS-HONG.pdf'}),
+    ('HSG#1', 'HSG', {'H': 'Góc 45'}, {'_file_gcn': 'HS-GT.pdf'}),                         # góc lẻ: Pillow mở rộng khung → nhường
 ]
+KQ_45 = {'documents': [{'file': 'HS-GT.pdf', 'pages': [{'page': 1, 'rotation': 45}]}]}
 
 
 def _gieo_anh(m):
@@ -171,9 +176,9 @@ def _gieo_anh(m):
         p.add(po)
         p.flush()
         cac_tep = {'HSA': ['HS-GCN.pdf', 'HS-GT.pdf'], 'HSK': ['HS-KHAC.pdf', 'HS-KE-THUA.pdf', 'HS-NGAU-NHIEN.pdf'],
-                   'CHUACOGIAY_07519_1_1': ['HS-GT.pdf'], 'HSM': ['HS-MAT.pdf'], 'HSH': ['HS-HONG.pdf']}
+                   'CHUACOGIAY_07519_1_1': ['HS-GT.pdf'], 'HSM': ['HS-MAT.pdf'], 'HSH': ['HS-HONG.pdf'], 'HSG': ['HS-GT.pdf']}
         for ma, ds in cac_tep.items():
-            hs = M.HoSo(phien_ocr_id=po.id, ma=ma, ket_qua=KET_QUA if ma == 'HSA' else {'documents': []})
+            hs = M.HoSo(phien_ocr_id=po.id, ma=ma, ket_qua={'HSA': KET_QUA, 'HSG': KQ_45}.get(ma, {'documents': []}))
             p.add(hs)
             p.flush()
             p.add_all([M.HoSoTep(ho_so_id=hs.id, ten=t, tep_id=tep[t], so_trang=SO_TRANG[t]) for t in ds])
@@ -214,7 +219,7 @@ def test_trang_anh_trung_tung_byte(may_nhap):
                                                                   ('GT 1/1', 1133, 1600)]
     assert (d['vi_tri']['C']['k'], d['vi_tri']['C']['bbox']) == ('HS-GCN.pdf#1', [0.1, 0.2, 0.3, 0.4])   # hộp thật từ JSON hồ sơ
     k = m.py.get(f'/api/v1/ra-soat-dong/{c["HSK#1"]}/trang-anh', headers=c['h']['nv']).json()
-    assert len(k['trang']) == 4 + 3 + 60 and not any(t['loi'] for t in k['trang'])
+    assert len(k['trang']) == 5 + 3 + 60 and not any(t['loi'] for t in k['trang'])
     loi = m.py.get(f'/api/v1/ra-soat-dong/{c["HSH#1"]}/trang-anh', headers=c['h']['nv']).json()
     assert loi['trang'][0]['loi'] and (loi['trang'][0]['w'], loi['trang'][0]['h']) == (1131, 1600)
 
@@ -230,8 +235,8 @@ def _giong(anh_py, anh_rs, xoay, nguong=6.0):
 
 def test_anh_luong_nhung_va_xoay_nhu_python(may_nhap):
     m = may_nhap
-    buoc = [('HSA#1', n) for n in range(4)] + [('HSA#1', 0), ('CHUACOGIAY_07519_1_1#1', 1)] + [('HSK#1', n) for n in range(7)] + [
-        ('HSA#1', 9), ('HSM#1', 0), ('HSH#1', 0)]
+    buoc = [('HSA#1', n) for n in range(4)] + [('HSA#1', 0), ('CHUACOGIAY_07519_1_1#1', 1)] + [('HSK#1', n) for n in range(8)] + [
+        ('HSG#1', 0), ('HSA#1', 9), ('HSM#1', 0), ('HSH#1', 0)]
     ket = {}
     for ten, kh in (('py', m.py), ('rs', m.rs)):
         c = _gieo_anh(m)
@@ -250,7 +255,8 @@ def test_anh_luong_nhung_va_xoay_nhu_python(may_nhap):
             assert int(b.headers['content-length']) == len(b.content)
         else:
             assert a.content == b.content and 'x-banin-xoay' not in b.headers, (d, n)
-    # trang ảnh quét → luồng nhúng (xám, ngang, GT lệch gốc tọa độ, dòng đơn); vector / /Rotate / CropBox / ảnh không phủ kín → nhường
+    # trang ảnh quét → luồng nhúng (xám, ngang, GT lệch gốc tọa độ, dòng đơn); vector / /Rotate / CropBox / ảnh không phủ kín / /Annots /
+    # góc 45 trong JSON hồ sơ → nhường
     assert rust == [('HSA#1', 0), ('HSA#1', 1), ('HSA#1', 2), ('HSA#1', 3), ('HSA#1', 0), ('CHUACOGIAY_07519_1_1#1', 1)], rust
     assert [b.headers.get('x-banin-xoay') for b in ra_rs[:4]] == ['90', '270', '90', '180']
     assert {a.status_code for a in ra_py[-3:]} == {422, 404}

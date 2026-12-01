@@ -26,6 +26,8 @@ export async function xoayAnh(anh: Blob, goc: number): Promise<Blob> {
     cv.height = k.canvasCao
     const ctx = cv.getContext('2d')
     if (!ctx) return anh
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'              // thu ảnh 300 dpi về 1600: mặc định 'low' làm răng cưa chữ nhỏ
     ctx.translate(k.canvasRong / 2, k.canvasCao / 2)
     ctx.rotate(k.quay)
     ctx.drawImage(bm, -k.rong / 2, -k.cao / 2, k.rong, k.cao)

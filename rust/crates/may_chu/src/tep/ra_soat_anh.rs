@@ -13,7 +13,7 @@ use super::kho::ghi_xem;
 use super::{TraTep, YeuCau};
 use crate::loi_api::{Kq, Loi};
 use crate::pdf_trang::Pdf;
-use crate::tuyen::ra_soat_anh::{doc, duong_tep, goc_kho, trang_dong};
+use crate::tuyen::ra_soat_anh::{doc, doc_tep, goc_kho, trang_dong};
 
 /// Góc (độ, ngược chiều kim đồng hồ) trình duyệt phải xoay ảnh; chỉ trả lời của bản Rust có — ảnh bản Python đã xoay sẵn.
 pub const DAU_XOAY: &str = "x-banin-xoay";
@@ -39,7 +39,12 @@ pub async fn anh(yc: &YeuCau<'_>) -> Kq<TraTep> {
     let (jpeg, kind, xoay) = tokio::task::block_in_place(|| -> Kq<_> {
         let (ds, ..) = trang_dong(&d)?;
         let t = ds.get(trang).ok_or(Loi::Nhuong("trang ngoài danh sách: 422 của bản Python"))?;
-        let b = std::fs::read(duong_tep(&kho, &t.sha256)?).map_err(|_| Loi::Nhuong("không đọc được tệp"))?;
+        if t.rotation % 90 != 0 {
+            return Err(Loi::Nhuong(
+                "góc không phải bội 90: Pillow mở rộng khung, trình duyệt không xoay được như vậy",
+            ));
+        }
+        let b = doc_tep(&kho, &t.sha256)?;
         let pdf = Pdf::mo(&b).ok_or(Loi::Nhuong("lopdf không mở chắc PDF"))?;
         let j = pdf
             .jpeg_nhung(t.page)
