@@ -81,6 +81,19 @@ fn f() { sqlx::query_as::<_, (i64, i32)>("SET LOCAL x = 1"); sqlx::query(X); let
     assert t.loi_goi == {'chuỗi tại chỗ': 1, 'tên (biến / hằng / phần tử mảng)': 1} and not t.la
 
 
+def test_macro_nhap_bang_bi_danh(tmp_path):
+    """`use crate::a::{chon as chon_a}` + `use crate::b::chon` trong cùng tệp: `chon_a!` mở macro của a, `chon!` mở macro của b (tho_xep.rs)."""
+    a, b, x = tmp_path / 'a.rs', tmp_path / 'b.rs', tmp_path / 'x.rs'
+    c = C.Crate('thu', {a: 'macro_rules! chon { ($dk:literal) => { concat!("SELECT 1 FROM a", $dk) }; }',
+                        b: 'macro_rules! chon { ($kq:expr, $dk:literal) => { concat!("SELECT ", $kq, " FROM b WHERE ", $dk) }; }',
+                        x: 'use crate::a::{MayTho, chon as chon_a};\nuse crate::b::{Viec, chon};\n'
+                           'fn f() { sqlx::query(chon_a!(" ORDER BY id")); sqlx::query(chon!("k", "id = $1")); }'})
+    t = C.Thu()
+    C._quet(c, t, c.tep[x], x, 'x.rs')
+    assert not t.la, t.la
+    assert list(t.tinh) == ['SELECT 1 FROM a ORDER BY id', 'SELECT k FROM b WHERE id = $1']
+
+
 def test_thu_du_cau(thu):
     """Mọi crate dùng sqlx đều được đọc; mọi lời gọi sqlx đọc được; câu động / đầu câu QueryBuilder đều có trong bảng của test này."""
     co_sqlx = {p.parent.name for p in (C.GOC / 'rust' / 'crates').glob('*/Cargo.toml')
