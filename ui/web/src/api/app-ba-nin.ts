@@ -42,7 +42,7 @@ async function goi<T>(lenh: string, tham?: Record<string, unknown>): Promise<T> 
   try {
     return (await invoke(lenh, tham)) as T
   } catch (e) {
-    throw new Error(typeof e === 'string' ? e : CAU_LOI)           // lệnh của app trả lỗi là một câu tiếng Việt
+    throw new Error(typeof e === 'string' ? e : CAU_LOI, { cause: e })           // lệnh của app trả lỗi là một câu tiếng Việt
   }
 }
 
