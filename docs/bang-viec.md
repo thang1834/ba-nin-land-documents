@@ -59,7 +59,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [~] **BM-3** — script `scripts/ci/cach_ly_may_chay.ps1` (#895: tài khoản `banin-ci`, dịch vụ, Deny hẹp ở `.secrets/` + `data/`, tự kiểm hồ sơ người dùng không đọc được; sửa theo kiểm chéo 10 điểm; [bao-tri.md](bao-tri.md) mục 3b). Còn: người dùng chạy script với quyền quản trị (xem trước bằng `-WhatIf`) rồi chạy lại một lượt CI để kiểm; phần (b)–(e) của BM-3 (khóa action, script cài đặt npm…) chưa làm. Sau đó mới tới **VH-6**.
 
 - [x] **PC-5** — lượt nhanh dưới 3 phút, chạy song song 4 tiến trình (cả bộ 30 phút), so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (#866 #877 #890 #894). Ghi chú: tên tệp tới giây của Bước 1 / 4 về lý thuyết cũng có thể chập chờn kiểu này, chưa gặp.
-- [~] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có): test `ui/web/tests/thanh-phan-chuan.test.ts` xong (#897); còn ESLint.
+- [x] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có): test `ui/web/tests/thanh-phan-chuan.test.ts` (#897), `npm run lint` trong `npm run check` (#908).
 - [x] **UX-10** — rút chữ dài (#889) + câu ghép động dài (17 câu rút, Vitest chặn câu ghép > 100 ký tự; hai câu của báo cáo Bước 5 giữ vì cùng chữ với Python / Rust) và gợi ý phím trong template lấy từ bảng phím (UX-4 sót; `TiepNhanTrungTam.vue` còn chờ).
 - [~] **UX-5** — tách tệp giao diện lớn: `LuoiHoSo.vue` 789 → 689 dòng (nhớ cột `cot-luoi.ts`, hoàn tác `hoan-tac-luoi.ts`, chú thích lịch sử sang [giao-dien.md](giao-dien.md)); còn `ra_soat_ocr.vue`, `nhap_don.vue`, `TiepNhanTrungTam.vue` (+ hộp Ghép điện thoại chung với `DonTrungTam.vue`).
 - [~] **UX-6** — bố cục màn hẹp và máy tính bảng: thanh bên thành ngăn trượt dưới 860 px, Tiến độ / Sổ theo dõi / Bản đồ dùng được ở 1024 / 768 / 390 px (#896); còn các trang nhập liệu nặng (Rà soát OCR, Nhập đơn, Tiếp nhận — làm sau UX-5).
@@ -72,8 +72,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [~] **CN-4** — bớt việc tay quản trị viên (#841); còn bàn giao đánh dấu tay.
 - [~] **PC-1** — quan sát tối thiểu (#819 #911): mã yêu cầu, yêu cầu / truy vấn chậm, việc tồn, tuyến số đo, top truy vấn `pg_stat_statements`, *Chép lỗi* kèm mã yêu cầu; còn bật `pg_stat_statements` trên máy chủ thật (khởi động lại PostgreSQL — người dùng quyết), bảng 10 tuyến chậm nhất mỗi tuần, `kiem-tra` đọc số đo.
 - [~] **PC-8** — đo chi phí LLM (#796 #850 #855); còn bước hai (nhớ đệm prompt, mô hình nhỏ cho trang dễ, chỉ gửi vùng cắt).
-- [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI, đo lại bảng lớn (#836 #868; số đo ở nang-nuxt-ui-4-13.md mục 7); còn bật `virtualize` cho ô chọn hồ sơ của Rà soát OCR.
-- [~] **BM-6** — khóa máy thợ (#791); còn chỉ tải tệp của việc đang giữ, hạn khóa ngắn.
+- [~] **PC-10** — ngân sách cỡ gói, nâng Nuxt UI, đo lại bảng lớn (#836 #868; số đo ở nang-nuxt-ui-4-13.md mục 7); ô chọn hồ sơ của Rà soát OCR đã bật `virtualize` (#915).
 - [~] **BM-8** — phiên web trần tuyệt đối, xoay vòng, header cách ly (#833); còn cookie HttpOnly.
 - [~] **BM-10** — giảm ảnh gửi LLM (#850; #855 không đạt, cờ tắt); còn bảng văn bản cho phép.
 - [~] **VH-9** — sổ tay sự cố (#800); còn diễn tập khôi phục lên máy mới mỗi quý.
@@ -90,7 +89,7 @@ Tổng 29/11/2026: kế hoạch cải thiện **39 xong · 12 một phần · 7 
 - [x] **CN-1** #799 · **CN-2** #811 · **CN-3** #799 · **CN-5** #869 #900 (Rà soát OCR, lưới nhiều thửa không gắn) · **CN-7** #808 · **CN-9** #795 · **CN-10** #846 (cờ tắt sẵn) · **CN-11** #903
 - [x] **PC-4** #837 #867 · **PC-6** #857 #797 #906 · **PC-7** #815 · **PC-11** #820 #838
 - [x] **UX-1** #792 · **UX-2** #885 #892 · **UX-3** #788 · **UX-4** #887 #891 · **UX-7** #788 · **UX-8** #828 · **UX-9** #814
-- [x] **BM-1** #791 · **BM-2** #797 · **BM-4** #816 #818 · **BM-5** #859 · **BM-7** #875 · **BM-9** #803 #809 · **BM-11** #861 · **BM-12** #802
+- [x] **BM-1** #791 · **BM-2** #797 · **BM-4** #816 #818 · **BM-5** #859 · **BM-6** #791 #923 · **BM-7** #875 · **BM-9** #803 #809 · **BM-11** #861 · **BM-12** #802
 - [x] **VH-2** #798 · **VH-3** #801 · **VH-4** #805 · **VH-5** #868 #870 · **VH-7** #872
 - Bỏ: **VH-1** (chuyển app OAuth sang In production — người dùng để lại 28/11/2026).
 
