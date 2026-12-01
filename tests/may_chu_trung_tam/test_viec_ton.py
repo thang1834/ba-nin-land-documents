@@ -34,7 +34,7 @@ def test_quyen_theo_dia_ban(may_khach, vao, hai_dia_ban):
     khac = vao('khac@gmail.com', quyen={b.id: 'sua'})
     # người chỉ có quyền xem vẫn đọc được; địa bàn trống: mọi số bằng 0, chưa có máy thợ
     assert _doc(may_khach, xem, a.id) == {
-        'may_tho': {'song': False, 'nghe_luc': None}, 'viec': {'cho': 0, 'dang_lam': 0, 'so_cua_toi': 0, 'cua_toi': []},
+        'may_tho': {'song': False, 'nghe_luc': None}, 'viec': {'cho': 0, 'dang_lam': 0, 'so_cua_toi': 0, 'cua_toi': [], 'anh_cho': 0},
         'ton': {'tiep_nhan': 0, 'tiep_nhan_tong': 0, 'so_ngay': viec_ton.NGAY_TON_TIEP_NHAN, 'chua_kiem': 0, 'bao_cao': 0}}
     r = may_khach.get(f'/api/v1/dia-ban/{a.id}/viec-ton', headers=khac)
     assert (r.status_code, r.json()['ma']) == (403, 'khong_du_quyen')
@@ -120,7 +120,7 @@ def test_hang_viec_va_viec_cua_toi(phien, may_khach, khach_moi, vao, hai_dia_ban
     kq = _doc(may_khach, toi, a.id)
     assert kq['viec'] == {'cho': 2, 'dang_lam': 1, 'so_cua_toi': 2,
                           'cua_toi': [{'id': v_b, 'loai': 'thu_b', 'trang_thai': 'cho', 'tien_do': 0},
-                                      {'id': v_a, 'loai': 'thu_a', 'trang_thai': 'dang_lam', 'tien_do': 40}]}
+                                      {'id': v_a, 'loai': 'thu_a', 'trang_thai': 'dang_lam', 'tien_do': 40}], 'anh_cho': 0}
     cua_khac = _doc(may_khach, khac, a.id)['viec']
     assert (cua_khac['so_cua_toi'], cua_khac['cua_toi']) == (1, [{'id': v_c, 'loai': 'thu_c', 'trang_thai': 'cho', 'tien_do': 0}])
     assert may_khach.post(f'/api/v1/viec/{v_b}/huy', headers=toi).status_code == 200
