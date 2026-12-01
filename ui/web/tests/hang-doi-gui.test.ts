@@ -8,7 +8,7 @@ import {
   type MucCho, type MucChoMoi, themCho, xoaHetCho,
 } from '../src/components/chup/hang-doi-gui'
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- IndexedDB giả trong test: chỉ dựng đủ phần mã dùng, không theo kiểu DOM */
 class IdbGia {
   cac = new Map<string, Map<number, unknown>>()
   moHong = false
