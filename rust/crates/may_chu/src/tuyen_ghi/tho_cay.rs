@@ -26,7 +26,7 @@ const SHA_MAU: Chu = Chu {
 };
 
 /// tho._kho: chưa đặt TRUNG_TAM_KHO_TEP → 503 (câu của routers/tho.py); đường dẫn tương đối → nhường.
-fn kho(g: &Ghi<'_>) -> Kq<PathBuf> {
+pub(super) fn kho(g: &Ghi<'_>) -> Kq<PathBuf> {
     match &g.app.cau_hinh.kho_tep {
         None => Err(api(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -216,7 +216,7 @@ pub async fn dgn(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .zip(&tep)
         .map(|(d, (_, s))| Ok((d.as_str(), s.as_str(), so_byte(&co, s)?)))
         .collect::<Kq<Vec<_>>>()?;
-    let kq = nhap::ghi_cay(g, db, &cac_tep).await?;
+    let kq = nhap::ghi_cay(g, db, &cac_tep, None).await?;
     if kq.them > 0 || kq.thay > 0 {
         let sau = Sau {
             bo: &bo,

@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 01/12/2026: kế hoạch cải thiện **49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ** (65); máy chủ **246 / 282** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 01/12/2026: kế hoạch cải thiện **49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ** (65); máy chủ **248 / 285** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
 
 ## 1. Cần người dùng
 
@@ -43,7 +43,7 @@ Tổng 01/12/2026: kế hoạch cải thiện **49 xong · 8 một phần · 5 c
 - [x] `PUT dia-ban/{id}/da-lam` (ô Tổng hợp thửa đã xử lý — file phải qua LibreOffice thì Python).
 - [ ] Nhập đơn còn lại: `GET don/in`, nhóm `nhap-don` (ảnh, pdf, dựng đơn, lưu hồ sơ, mở đơn đã lưu, Word / PDF / đọc phiếu kê thửa — sinh PDF / xử lý ảnh không trùng byte, ở lại Python). Xong: Word đơn đã lưu, phiên đơn (hỏi / mở khi không còn ảnh phải xử lý), HTML phiếu kê thửa, mở đơn đã lưu (trừ đơn điện thoại gửi / chỉ có GT.pdf), dựng đơn lượt `chi_kiem`. Ở lại Python: In cả ngày, PDF đơn / phiếu, dựng đơn ra PDF, nạp ảnh, lưu hồ sơ, Word / đọc phiếu.
 - [x] Hai tuyến `nhap` còn lại: `PUT nhap/dia-ban`, `PUT nhap/dia-ban/{id}/don`.
-- [ ] 5 tuyến máy thợ còn ở `trung_tam/routers/tho.py` (Bước 0, ZIP hồ sơ quét, gói việc, báo xong OCR / tệp); đã chuyển 29/11/2026: `PUT …/ho-so-quet`, `PUT …/ban-do/dgn`, `GET …/tep/tai`, `GET /viec/{id}/anh/{sha256}`, `PUT …/tep-excel`, xếp việc `day-len`, `ocr/tao-lai`, `ban-do/doc`, `doi-ten/doc`, `doi-ten/doi`, Bước 1 `buoc-1/ngu-canh`, `buoc-1/kiem`, `buoc-1`, Bước 4 `ocr/tinh-trang`, `ocr`, kế hoạch đổi tên `doi-ten/ke-hoach`.
+- [x] Tuyến máy thợ của `trung_tam/routers/tho.py` — đã chuyển 29/11/2026: `PUT …/ho-so-quet`, `PUT …/ban-do/dgn`, `GET …/tep/tai`, `GET /viec/{id}/anh/{sha256}`, `PUT …/tep-excel`, xếp việc `day-len`, `ocr/tao-lai`, `ban-do/doc`, `doi-ten/doc`, `doi-ten/doi`, Bước 1 `buoc-1/ngu-canh`, `buoc-1/kiem`, `buoc-1`, Bước 4 `ocr/tinh-trang`, `ocr`, kế hoạch đổi tên `doi-ten/ke-hoach`; 01/12/2026: báo xong OCR `ocr-xong`, báo xong tệp `tep-xong` (việc Bước 1 nhường Python). Ở lại Python có lý do: Bước 0 `buoc-0` (chạy script + LibreOffice), ZIP hồ sơ quét `ho-so-quet/zip` (đọc ZIP như `zipfile`), gói việc `tho/viec/{id}/goi` (dựng ZIP).
 - [x] Đăng nhập Google và mã ghép bằng Rust (29/11/2026, `tuyen_ghi/dang_nhap_vao.rs`; giới hạn tần suất chung bảng `gioi_han_dang_nhap` với Python — #856).
 - [x] Lịch 23:00 đầy đủ: `banin-may-chu lich-nen bao-cao-ngay` cả lượt (timer `banin-bao-cao-ngay`, khóa lượt chung với Python, Google Sheet, địa bàn nhường gọi Python) — mặc định tắt, bật `banin-van-hanh rust bat lich` (#909); #783 là phần cập nhật từng địa bàn.
 - [ ] Ảnh: gửi trang và đọc vùng của Tiếp nhận, chuyển Tiếp nhận, ảnh tripod của hồ sơ, ảnh dòng rà soát — cách so đã đề xuất ở `docs/ke-hoach-rust.md` GĐ5 mục *Tuyến ảnh* (29/11/2026; ảnh tripod của đơn đang mở đã chuyển, `tripod_anh.rs`) — vướng: Pillow / OpenCV / RapidOCR và ghép PDF không trùng từng byte với bản Rust, cần chốt cách so trước khi làm.
