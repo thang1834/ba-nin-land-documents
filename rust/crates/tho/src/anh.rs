@@ -5,9 +5,10 @@
 //! góc / thẻ GT / ảnh hiện là GĐ B / C — [`xu_ly`] trả "không đổi"), nên `anh_trang` KHÔNG nằm trong các loại máy thợ nhận mặc định: chỉ
 //! nhận khi khai `--loai anh_trang`.
 //!
-//! Ảnh hồ sơ (có thể là CCCD) chỉ nằm trong thư mục tạm `gtdd_anh_*` của lượt làm, xóa ngay khi đọc xong (docs/bao-mat-luu-tru.md mục 6);
-//! thư mục sót (máy thợ bị dừng giữa chừng, mất điện, phần mềm diệt virus giữ tệp) dọn lúc máy thợ khởi động ([`don_tam_sot`]). Không
-//! gọi LLM.
+//! Ảnh hồ sơ (có thể là CCCD) chỉ nằm trong thư mục tạm `gtdd_anh_tho_*` của lượt làm, xóa ngay khi đọc xong (docs/bao-mat-luu-tru.md
+//! mục 6); thư mục sót (máy thợ bị dừng giữa chừng, mất điện, phần mềm diệt virus giữ tệp) dọn lúc máy thợ khởi động ([`don_tam_sot`] —
+//! chỉ thư mục cũ hơn một giờ, như `config.don_thu_muc_tam_sot`). Tiền tố RIÊNG của máy thợ: `gtdd_anh_` trơn là thư mục ảnh trang của
+//! Bước 4 bản Python (scripts/4_ocr_processor.py) có thể đang chạy cùng máy — không được đụng. Không gọi LLM.
 
 use std::fs;
 use std::path::Path;
@@ -24,8 +25,10 @@ use crate::viec::MoiTruong;
 
 /// Loại việc ảnh máy thợ làm được — chỉ nhận khi khai `--loai` (GĐ A: chưa xử lý ảnh thật).
 pub const LAM_ANH: &[&str] = &["anh_trang"];
-/// Tiền tố thư mục tạm của việc ảnh.
-pub const TIEN_TO_TAM: &str = "gtdd_anh_";
+/// Tiền tố thư mục tạm của việc ảnh (riêng máy thợ — khác `gtdd_anh_` của Bước 4 bản Python).
+pub const TIEN_TO_TAM: &str = "gtdd_anh_tho_";
+/// = config.TAM_SOT_GIAY: thư mục tạm sót cũ hơn chừng này giây mới dọn (lượt đang chạy luôn trẻ hơn).
+pub const TAM_SOT_GIAY: u64 = 3600;
 /// Trần byte một ảnh gốc tải về (ảnh trang của máy chủ ≤ 60 MB).
 pub const TRAN_TAI: u64 = 64 * 1024 * 1024;
 /// Cạnh ảnh lớn nhất (px) — như tuyen_ghi/tho_anh.rs CANH_TOI_DA của máy chủ.
@@ -91,13 +94,26 @@ fn sha256_hex(b: &[u8]) -> String {
     Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// Dọn các thư mục `gtdd_anh_*` sót trong thư mục tạm (gốc `thu_muc_tam` hay thư mục tạm của hệ thống) → số thư mục đã xóa. Gọi lúc máy
-/// thợ khởi động (một bản chạy một lúc — khóa một bản — nên không đụng lượt đang làm).
+/// Dọn các thư mục `gtdd_anh_tho_*` sót trong thư mục tạm (gốc `thu_muc_tam` hay thư mục tạm của hệ thống) có giờ sửa cũ hơn
+/// [`TAM_SOT_GIAY`] → số thư mục đã xóa. Như `config.don_thu_muc_tam_sot`: chỉ THƯ MỤC thật (liên kết, tệp bỏ qua), đúng tiền tố;
+/// xóa không được thì bỏ qua. Gọi lúc máy thợ khởi động.
 pub fn don_tam_sot(thu_muc_tam: Option<&Path>) -> usize {
+    let han = std::time::SystemTime::now()
+        .checked_sub(std::time::Duration::from_secs(TAM_SOT_GIAY))
+        .unwrap_or(std::time::UNIX_EPOCH);
+    don_tam_sot_truoc(thu_muc_tam, han)
+}
+
+/// [`don_tam_sot`] với mốc `han`: chỉ xóa thư mục có giờ sửa trước mốc.
+pub fn don_tam_sot_truoc(thu_muc_tam: Option<&Path>, han: std::time::SystemTime) -> usize {
     let goc = thu_muc_tam.map_or_else(std::env::temp_dir, Path::to_path_buf);
     let Ok(ds) = fs::read_dir(&goc) else { return 0 };
     ds.flatten()
-        .filter(|d| d.file_name().to_str().is_some_and(|t| t.starts_with(TIEN_TO_TAM)) && d.path().is_dir())
+        .filter(|d| d.file_name().to_str().is_some_and(|t| t.starts_with(TIEN_TO_TAM)))
+        .filter(|d| {
+            // symlink_metadata: liên kết là liên kết (không theo tới thư mục đích)
+            fs::symlink_metadata(d.path()).is_ok_and(|m| m.file_type().is_dir() && m.modified().is_ok_and(|t| t < han))
+        })
         .filter(|d| fs::remove_dir_all(d.path()).is_ok())
         .count()
 }
@@ -417,20 +433,42 @@ mod tests {
     }
 
     #[test]
-    fn don_tam_sot_chi_xoa_gtdd_anh() {
+    fn don_tam_sot_chi_xoa_thu_muc_cua_may_tho_cu_hon_mot_gio() {
         let tmp = TamThoi::moi(None).expect("tạm");
-        for t in ["gtdd_anh_a", "gtdd_anh_b", "banin_tho_c"] {
+        for t in ["gtdd_anh_tho_a", "gtdd_anh_tho_b", "gtdd_anh_buoc4", "banin_tho_c"] {
             fs::create_dir_all(tmp.duong().join(t).join("con")).expect("tạo");
         }
-        fs::write(tmp.duong().join("gtdd_anh_tep"), b"x").expect("ghi");
-        assert_eq!(don_tam_sot(Some(tmp.duong())), 2);
-        let con: Vec<String> = fs::read_dir(tmp.duong())
-            .expect("đọc")
-            .flatten()
-            .map(|d| d.file_name().to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(con.len(), 2);
-        assert!(con.contains(&"banin_tho_c".to_string()) && con.contains(&"gtdd_anh_tep".to_string()));
+        fs::write(tmp.duong().join("gtdd_anh_tho_tep"), b"x").expect("ghi");
+        let ten = || -> Vec<String> {
+            let mut v: Vec<String> = fs::read_dir(tmp.duong())
+                .expect("đọc")
+                .flatten()
+                .map(|d| d.file_name().to_string_lossy().into_owned())
+                .collect();
+            v.sort();
+            v
+        };
+        // vừa tạo (< 1 giờ): không xóa gì — có thể là lượt đang chạy
+        assert_eq!(don_tam_sot(Some(tmp.duong())), 0);
+        assert_eq!(ten().len(), 5);
+        // mốc sau giờ sửa (như đã quá một giờ): chỉ thư mục gtdd_anh_tho_*; thư mục Bước 4 của Python (gtdd_anh_ trơn), tệp, tên khác giữ
+        let sau = std::time::SystemTime::now() + std::time::Duration::from_secs(10);
+        assert_eq!(don_tam_sot_truoc(Some(tmp.duong()), sau), 2);
+        assert_eq!(ten(), vec!["banin_tho_c", "gtdd_anh_buoc4", "gtdd_anh_tho_tep"]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn don_tam_sot_bo_qua_lien_ket() {
+        let tmp = TamThoi::moi(None).expect("tạm");
+        let dich = tmp.duong().join("that");
+        fs::create_dir_all(dich.join("con")).expect("tạo");
+        if std::os::windows::fs::symlink_dir(&dich, tmp.duong().join("gtdd_anh_tho_lk")).is_err() {
+            return; // máy không cho tạo liên kết (thiếu quyền / Developer Mode)
+        }
+        let sau = std::time::SystemTime::now() + std::time::Duration::from_secs(10);
+        assert_eq!(don_tam_sot_truoc(Some(tmp.duong()), sau), 0);
+        assert!(dich.join("con").is_dir());
     }
 
     #[test]
