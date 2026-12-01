@@ -37,7 +37,7 @@ Mục lục
 | R-04 | **Một máy chủ duy nhất** (Oracle gói miễn phí, Singapore). Máy mất, tài khoản Oracle bị đóng hay gói miễn phí đổi điều kiện thì cả hệ dừng. | Thấp | Cao | Sao lưu mỗi giờ; thử khôi phục mỗi Chủ nhật; sổ tay dựng máy mới. Thời gian dựng lại **chưa đo** — bảng diễn tập quý còn trống. | Quản trị |
 | R-05 | **Mất tới một giờ dữ liệu** khi mất CSDL (sao lưu mỗi giờ). | Thấp | Vừa | Chấp nhận với quy mô hiện tại (PC-3). Nhật ký `nhat_ky` / `lich_su` giúp biết phải nhập lại gì. | Người dùng |
 | R-06 | **Đĩa máy chủ đầy** (45 GB; kho tệp đã 11 GB ngày 18/11/2026). Đầy thì CSDL và tải lên dừng. | Vừa | Vừa | Bộ đệm trần 20 GB; tệp không dùng 24 giờ rời đĩa; tự kiểm báo ở 85 % / 95 %; sổ tay mục 4. | Quản trị |
-| R-07 | **Nhật ký và bản cũ chỉ lớn dần.** `nhat_ky`, `lich_su` giữ không hạn; `_cu_<giờ>/` chỉ dọn tay. | Cao | Thấp | Lệnh `scripts/don_cu.py` liệt kê rồi mới xóa; đề xuất chính sách hạn lưu theo hồ sơ (BM-13, chờ hạn của đơn vị). | Người dùng |
+| R-07 | **Nhật ký và bản cũ chỉ lớn dần.** `nhat_ky`, `lich_su` giữ không hạn; `_cu_<giờ>/` chỉ dọn tay. | Cao | Thấp | Hạn lưu đã chốt 29/11/2026 (BM-13): tự dọn theo tuổi ở máy chủ (`trung_tam/han_luu.py`) và máy quản trị (`scripts/don_cu.py --tu-dong`), mặc định tắt tới khi người dùng bật; `lich_su` và Drive vẫn giữ không hạn. | Người dùng |
 
 ### 1.2 Bảo mật và pháp lý
 
