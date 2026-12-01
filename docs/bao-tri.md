@@ -451,6 +451,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | BM-8 bước hai: bản web giữ phiên trong cookie `__Host-banin_phien` (HttpOnly, Secure, SameSite=Strict) + chống CSRF theo `Sec-Fetch-Site` / `Origin` ở cả Python và cửa Rust; máy thợ / app giữ header; phiên cũ chuyển sang cookie một lần — sau khi đưa lên nhắc F5 mọi thẻ (#943) |
 | 01/12/2026 | Kiểm: chuỗi đẩy lên so Python / Rust (`test_cua_rust_ghi_nhap`) hết chập chờn — `_gieo_nhap` và lượt `day_len` TRUNCATE mọi bảng trước khi gieo: danh sách bộ đang dùng không `ORDER BY` (cả hai bản) trả theo vị trí vật lý, sau `test_cua_rust_tho_tep` bảng đầy dòng chết nên thứ tự `xoa` của hai lượt lệch theo lúc autovacuum dọn |
 | 01/12/2026 | Kiểm: `test_chuoi_nhap_trung_ban_python` hết chập chờn — dọn bảng trước khi gieo (câu bộ đang dùng không ORDER BY nên thứ tự `xoa` theo vị trí vật lý dòng); hai test `test_cua_rust.py` còn đỏ là lệch thật `GET /tiep-nhan/{id}` (Python không ORDER BY, Rust có) — chưa sửa (#945) |
+| 01/12/2026 | Tiếp nhận + Bản đồ: thứ tự tất định, hai bản như nhau — `GET /tiep-nhan/{id}` (và tuyến ghi trả một hồ sơ) đọc hồ sơ cùng ngày theo id ở bản Python như bản Rust (trước đó Python không ORDER BY: sau khi bảng bị ghi xóa nhiều, hai bản nêu hai hồ sơ trùng mã khác nhau — `test_cua_rust.py` test_dau_vao_la / test_moi_tuyen đỏ trong lượt dài); bộ đang dùng của `ap_bo` / `nhap.rs` theo id ở cả hai bản; test tái hiện bằng vị trí dòng lệch thứ tự id |
 
 ---
 

@@ -1071,10 +1071,10 @@ pub async fn ban_do_bo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     tra(StatusCode::OK, &kq)
 }
 
-/// Các bộ đang dùng — cùng câu (không ORDER BY) với bản Python: thứ tự bộ bị xóa / giữ là thứ tự CSDL trả.
+/// Các bộ đang dùng theo id như bản Python (ban_do.ap_bo): thứ tự bộ bị xóa / giữ.
 async fn bo_dang_dung(g: &mut Ghi<'_>, db: i64) -> Kq<Vec<Bo>> {
     sqlx::query(
-        "SELECT id, ma, ten, mau, xa_cu, thu_tu, chinh, sua_web_luc IS NOT NULL AS web FROM bo_ban_do WHERE dia_ban_id = $1 AND bo_luc IS NULL",
+        "SELECT id, ma, ten, mau, xa_cu, thu_tu, chinh, sua_web_luc IS NOT NULL AS web FROM bo_ban_do WHERE dia_ban_id = $1 AND bo_luc IS NULL ORDER BY id",
     )
     .bind(db)
     .fetch_all(&mut *g.kn)
