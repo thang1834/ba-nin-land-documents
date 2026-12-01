@@ -13,7 +13,10 @@ use loi::buoc4::{TaiLieu, doc_ho_so};
 use loi::gia::{Tu, V};
 
 use super::dia_ban::DiaBanOcr;
-use super::trang::{LLM_MAX_SIDE_GCN, LLM_MAX_SIDE_GT, LLM_QR_THE, Llm, LoiHoSo, TrangDoc, in_dong, read_pdf};
+use super::khung::MayKhung;
+use super::trang::{
+    Giam, LLM_CAT_VUNG_VIET_TAY, LLM_MAX_SIDE_GCN, LLM_MAX_SIDE_GT, LLM_MODEL_NHO, LLM_QR_THE, Llm, LoiHoSo, TrangDoc, in_dong, read_pdf,
+};
 
 /// Một file của hồ sơ (mục manifest đủ cho việc OCR).
 #[derive(Clone, Debug)]
@@ -271,6 +274,8 @@ pub struct Chung<'a> {
     pub dia_ban: &'a DiaBanOcr,
     pub thu_muc_tam: &'a Path,
     pub nam_nay: i64,
+    /// máy đọc RapidOCR của lượt (dải cắt viết tay — `trang::LLM_CAT_VUNG_VIET_TAY`)
+    pub may: Option<&'a MayKhung>,
 }
 
 /// `process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr=False, engine='llm', id_dau, theo_don_vi)`. `so_llm`: sổ đếm lời gọi model
@@ -313,6 +318,13 @@ pub fn process_ho_so(
                 loai == "GCN",
                 Some(if loai == "GT" { LLM_MAX_SIDE_GT } else { LLM_MAX_SIDE_GCN }).filter(|v| *v != 0),
                 loai == "GT" && LLM_QR_THE,
+                Giam {
+                    doc_nho: loai == "GT",
+                    model_nho: LLM_MODEL_NHO,
+                    cat_vung: LLM_CAT_VUNG_VIET_TAY,
+                    nam_nay: ch.nam_nay,
+                    may: ch.may,
+                },
                 so_llm,
             )?;
             let mut ds_trang = Vec::new();
