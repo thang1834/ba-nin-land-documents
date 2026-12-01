@@ -19,6 +19,12 @@ BIEN_THE_DONG = {
     ('kho_drive/src/sheet/so_theo_doi.rs', 'SELECT {} FROM theo_doi_thua'):
         lambda m: [m.replace('{}', 'gia_tri ->> $3, gia_tri ->> $4')],
     ('kho_drive/src/sheet/so_theo_doi.rs', 'sqlx : : AssertSqlSafe ( sql )'): None,
+    # banin-csdl: bảng ghi lượt của sqlx (`_sqlx_migrations`) chỉ sqlx tạo, CSDL thử dựng bằng Alembic không có — chỉ liệt kê, không chuẩn bị
+    # (test_sqlx_migrate.py chạy thật hai câu này)
+    ('csdl/src/main.rs', 'sqlx : : AssertSqlSafe ( format ! ( SELECT version, checksum, success FROM {bang}'): None,
+    ('csdl/src/main.rs', 'SELECT version, checksum, success FROM {bang}'): None,
+    ('csdl/src/main.rs', 'sqlx : : AssertSqlSafe ( format ! ( INSERT INTO {} (version, description'): None,
+    ('csdl/src/main.rs', 'INSERT INTO {} (version, description'): None,
 }
 
 # Đầu câu QueryBuilder (và hằng làm đầu câu): (tệp, đuôi của đầu câu) → phần nối thêm tối thiểu cho đủ câu. Điều kiện lọc ghép lúc chạy
