@@ -6,6 +6,8 @@ use serde_json::{Map, Value};
 pub const CHUA_DANG_NHAP: &str = "chua_dang_nhap";
 pub const CHUA_DUOC_CAP: &str = "chua_duoc_cap";
 pub const KHONG_DU_QUYEN: &str = "khong_du_quyen";
+/// loi.KHAC_NGUON — yêu cầu ghi đi bằng cookie phiên không từ chính trang của máy chủ (403)
+pub const KHAC_NGUON: &str = "khac_nguon";
 pub const CAN_CAP_NHAT: &str = "can_cap_nhat";
 pub const KHONG_CO: &str = "khong_co";
 

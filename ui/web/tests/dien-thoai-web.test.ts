@@ -7,7 +7,7 @@ import ui from '@nuxt/ui/vue-plugin'
 import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
 import { TooltipProvider } from 'reka-ui'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { _datFetchWeb, KHOA_NGUOI, KHOA_PHIEN, web } from '../src/api/web'
+import { _datFetchWeb, KHOA_DAU, KHOA_NGUOI, web } from '../src/api/web'
 import { _datKhoCho } from '../src/components/chup/hang-doi-gui'
 import {
   cauDangGui, coKhung, dongHoSo, KHOA_DIA_BAN_CHUP, KHOA_MUC_CHUP, KHOA_THON_CHUP, khoaAnh, mucTuUrl, trangNhom,
@@ -152,8 +152,8 @@ describe('mục Hồ sơ', () => {
   })
 
   it('mất mạng → ảnh vào hàng đợi, hiện "1 ảnh đang chờ gửi"; có mạng lại → tự gửi tiếp cùng op', async () => {
-    sessionStorage.setItem(KHOA_PHIEN, 'p-dt')
-    sessionStorage.setItem(KHOA_NGUOI, 'a@gmail.com')
+    localStorage.setItem(KHOA_DAU, 'p-dt')
+    localStorage.setItem(KHOA_NGUOI, 'a@gmail.com')
     sessionStorage.setItem(KHOA_DIA_BAN_CHUP, '5')
     sessionStorage.setItem(KHOA_MUC_CHUP, 'ho_so')
     sessionStorage.setItem('banin_chup_ho_so', '7')
@@ -193,7 +193,7 @@ describe('mục Hồ sơ', () => {
   })
 
   it('hồ sơ vừa đổi ở máy tính (409 du_lieu_doi) → nạp bản mới, báo làm lại', async () => {
-    sessionStorage.setItem(KHOA_PHIEN, 'p-dt')
+    localStorage.setItem(KHOA_DAU, 'p-dt')
     sessionStorage.setItem(KHOA_DIA_BAN_CHUP, '5')
     sessionStorage.setItem(KHOA_MUC_CHUP, 'ho_so')
     sessionStorage.setItem('banin_chup_ho_so', '7')
@@ -223,7 +223,7 @@ describe('mục Hồ sơ', () => {
 
 describe('mục Ký bù', () => {
   it('danh sách đơn chưa ký → chạm đơn, ký → gửi chữ ký chờ, đơn rời danh sách', async () => {
-    sessionStorage.setItem(KHOA_PHIEN, 'p-dt')
+    localStorage.setItem(KHOA_DAU, 'p-dt')
     sessionStorage.setItem(KHOA_DIA_BAN_CHUP, '5')
     sessionStorage.setItem(KHOA_MUC_CHUP, 'ky_bu')
     history.replaceState(null, '', '/lam-viec/chup')
@@ -252,7 +252,7 @@ describe('mục Ký bù', () => {
 
 describe('mục Tripod', () => {
   it('Bật → báo máy chủ cỡ khung, chờ lệnh, có lệnh thì chụp gửi ảnh vào lệnh; Tắt → báo máy chủ', async () => {
-    sessionStorage.setItem(KHOA_PHIEN, 'p-dt')
+    localStorage.setItem(KHOA_DAU, 'p-dt')
     sessionStorage.setItem(KHOA_DIA_BAN_CHUP, '5')
     sessionStorage.setItem(KHOA_MUC_CHUP, 'tripod')
     history.replaceState(null, '', '/lam-viec/chup')

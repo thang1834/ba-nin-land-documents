@@ -234,6 +234,10 @@ fn doc_vao(dau: &Parts, than: &[u8], google: bool) -> Kq<Vao> {
     };
     let thiet_bi_id = t.so("thiet_bi_id", i64::MIN, i64::MAX);
     let thiet_bi_id = Than::hay_rong(thiet_bi_id).flatten();
+    if t.tho_gt("cookie").is_some() {
+        // bản web xin giữ phiên bằng cookie (BM-8 bước hai): Python kiểm cùng nguồn, đặt cookie — cửa không đặt cookie
+        t.nhuong_vi("đăng nhập giữ phiên bằng cookie");
+    }
     t.xong()?;
     Ok(Vao { bi_mat, tb, thiet_bi_id })
 }

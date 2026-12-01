@@ -57,7 +57,7 @@ pub fn khach() -> Khach {
 
 pub async fn chuyen(app: &UngDung, yeu_cau: Request<Body>) -> Response<Body> {
     let (dau, than) = yeu_cau.into_parts();
-    let co_dang_nhap = dau.headers.contains_key(header::AUTHORIZATION);
+    let co_dang_nhap = crate::xac_thuc::co_phien(&dau.headers);
     let tran = if co_dang_nhap { TRAN_THAN } else { TRAN_KHONG_DANG_NHAP };
     let dai = dau
         .headers

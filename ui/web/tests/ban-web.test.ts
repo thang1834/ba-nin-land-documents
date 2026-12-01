@@ -12,7 +12,7 @@ import { layHoiDap } from '../src/api/hoi-dap'
 import { datNguCanh, trangThai } from '../src/api/trang-thai'
 import { _datMoiTruong, layPhien, trungTam } from '../src/api/trung-tam'
 import {
-  _datFetchWeb, chonDiaBanDau, dangNhapGoogle, datPhienWeb, KHOA_DIA_BAN, KHOA_PHIEN, KHOA_THIET_BI, KHOA_THON, khoiDongWeb,
+  _datFetchWeb, chonDiaBanDau, dangNhapGoogle, datPhienWeb, KHOA_DAU, KHOA_DIA_BAN, KHOA_PHIEN_CU, KHOA_THIET_BI, KHOA_THON, khoiDongWeb,
   napNguoiWeb, nguCanhWeb, nhoThon, phienWeb, tenThietBi, themTrangCaiDat, thonDaNho, TRANG_WEB, web,
 } from '../src/api/web'
 import AppShell from '../src/components/chung/AppShell.vue'
@@ -48,7 +48,7 @@ afterEach(() => datBase(null))
 describe('chế độ web', () => {
   beforeEach(() => datBase('/lam-viec/'))
 
-  it('đăng nhập Google: thiết bị loại web, nhớ phiên và thiết bị trên máy (mọi thẻ, đóng trình duyệt vẫn còn)', async () => {
+  it('đăng nhập Google: thiết bị loại web, xin cookie; nhớ dấu đăng nhập và thiết bị trên máy (mọi thẻ, đóng trình duyệt vẫn còn)', async () => {
     const gui: unknown[] = []
     _datFetchWeb(async (url, init) => {
       gui.push([String(url), JSON.parse(String(init?.body))])
@@ -56,17 +56,18 @@ describe('chế độ web', () => {
     })
     web.canDangNhap = true
     await dangNhapGoogle('id-token')
-    expect(gui[0]).toEqual(['/api/v1/dang-nhap/google', { id_token: 'id-token', thiet_bi: { ten: tenThietBi(), loai: 'web' } }])
-    expect(localStorage.getItem(KHOA_PHIEN)).toBe('p-1')
-    expect(sessionStorage.getItem(KHOA_PHIEN)).toBeNull()
+    expect(gui[0]).toEqual(['/api/v1/dang-nhap/google', { id_token: 'id-token', thiet_bi: { ten: tenThietBi(), loai: 'web' }, cookie: true }])
+    const dau = localStorage.getItem(KHOA_DAU)
+    expect(dau).toBeTruthy()
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('p-1')     // chuỗi phiên (nếu máy chủ cũ trả) không được giữ
     expect(localStorage.getItem(KHOA_THIET_BI)).toBe('42')
     expect(web).toMatchObject({ canDangNhap: false, email: 'a@gmail.com' })
     sessionStorage.clear()                                                // thẻ mới / mở lại trình duyệt: phiên vẫn còn
     web.email = ''
     napNguoiWeb()
-    expect([phienWeb(), web.email]).toEqual(['p-1', 'a@gmail.com'])
+    expect([phienWeb(), web.email]).toEqual([dau, 'a@gmail.com'])
     datPhienWeb(null)                                                     // Đăng xuất / hết phiên: bỏ khỏi máy
-    expect([phienWeb(), localStorage.getItem(KHOA_PHIEN)]).toEqual([null, null])
+    expect([phienWeb(), localStorage.getItem(KHOA_DAU)]).toEqual([null, null])
     await dangNhapGoogle('id-token-2')
     expect((gui[1] as [string, { thiet_bi_id: number }])[1].thiet_bi_id).toBe(42)          // lần sau dùng lại thiết bị
   })
@@ -77,7 +78,7 @@ describe('chế độ web', () => {
     expect(phienWeb()).toBeNull()
   })
 
-  it('trung-tam.ts: phiên nhớ trên máy, địa chỉ = nguồn gốc trang, không gửi X-BaNin-Ban; 401 → bỏ phiên, về màn đăng nhập', async () => {
+  it('trung-tam.ts: dấu đăng nhập trên máy, địa chỉ = nguồn gốc trang, không header Authorization (cookie) / X-BaNin-Ban; 401 → bỏ dấu, về màn đăng nhập', async () => {
     datPhienWeb('p-2', 'a@gmail.com')
     const hdr: Record<string, string>[] = []
     let tra = json(DB)
@@ -86,9 +87,9 @@ describe('chế độ web', () => {
       hdr.push(init?.headers as Record<string, string>)
       return tra
     }, null)
-    expect(await layPhien()).toEqual({ may_chu: location.origin, phien: 'p-2', ban: '' })
+    expect(await layPhien()).toEqual({ may_chu: location.origin, phien: '', ban: '', dau: 'p-2' })
     expect(await trungTam.get('/api/v1/dia-ban')).toEqual(DB)
-    expect(hdr[0].Authorization).toBe('Bearer p-2')
+    expect(hdr[0].Authorization).toBeUndefined()
     expect(hdr[0]['X-BaNin-Ban']).toBeUndefined()
     tra = json({ ma: 'chua_dang_nhap', loi: 'Phiên đã hết.' }, 401)
     await expect(trungTam.get('/api/v1/dia-ban')).rejects.toMatchObject({ status: 401 })
@@ -137,7 +138,7 @@ describe('trong app Bá Nin (app 0.7.0 trở đi — cửa sổ app mở thẳng
   afterEach(() => _datInvoke(null))
 
   it('phiên lấy từ app (không sessionStorage), gọi chính máy chủ của trang kèm X-BaNin-Ban; app chưa có phiên → null', async () => {
-    sessionStorage.setItem(KHOA_PHIEN, 'p-the-cu')                       // phiên thẻ cũ (nếu có) không được dùng trong app
+    sessionStorage.setItem(KHOA_PHIEN_CU, 'p-the-cu')                    // phiên thẻ cũ (nếu có) không được dùng trong app
     const lenh: string[] = []
     const hdr: Record<string, string>[] = []
     _datMoiTruong(async (url, init) => {
@@ -149,7 +150,7 @@ describe('trong app Bá Nin (app 0.7.0 trở đi — cửa sổ app mở thẳng
     await trungTam.get('/api/v1/toi')
     expect(lenh).toEqual(['phien_trung_tam'])
     expect(hdr[0]).toMatchObject({ Authorization: 'Bearer p-app', 'X-BaNin-Ban': '700' })
-    expect(sessionStorage.getItem(KHOA_PHIEN)).toBe('p-the-cu')          // không ghi gì vào thẻ
+    expect(sessionStorage.getItem(KHOA_PHIEN_CU)).toBe('p-the-cu')       // không ghi gì vào thẻ
     _datMoiTruong(async () => json({}), async () => null)
     expect(await layPhien(true)).toBeNull()
   })
