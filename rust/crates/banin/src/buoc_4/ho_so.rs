@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Instant;
 
+use buoc_4_chung::{Docs, Tep};
 use cau_hinh::json::{J, Tu as JTu};
 use llm_ocr::{is_quota_error, mo_ta_nguyen_nhan, nguyen_nhan};
 use loi::buoc4::{TaiLieu, doc_ho_so};
@@ -17,23 +18,6 @@ use super::khung::MayKhung;
 use super::trang::{
     Giam, LLM_CAT_VUNG_VIET_TAY, LLM_MAX_SIDE_GCN, LLM_MAX_SIDE_GT, LLM_MODEL_NHO, LLM_QR_THE, Llm, LoiHoSo, TrangDoc, in_dong, read_pdf,
 };
-
-/// Một file của hồ sơ (mục manifest đủ cho việc OCR).
-#[derive(Clone, Debug)]
-pub struct Tep {
-    pub ten_file: String,
-    pub duong_dan: String,
-    pub sha256: String,
-    pub ghi_chu_ten: String,
-    pub so_trang: i64,
-}
-
-/// `{'GCN': [...], 'GT': [...]}`
-#[derive(Clone, Debug, Default)]
-pub struct Docs {
-    pub gcn: Vec<Tep>,
-    pub gt: Vec<Tep>,
-}
 
 /// Thống kê trang của một hồ sơ (`stats` của process_ho_so).
 #[derive(Clone, Debug, Default)]
