@@ -259,14 +259,59 @@ def _detect_rotation_tesseract(image_path, max_side=1100):
     return 0
 
 
+def huong_khung(khung, w, h):
+    """Hướng dòng chữ của trang theo khung RapidOCR (toa_do.khung_dong, tọa độ 0–1 theo ảnh rộng w, cao h): 'ngang' (trang đứng 0° / 180°)
+    khi ≥ 5 khung dài ngang (rộng ≥ 2 × cao) và gấp ≥ 4 lần số khung dựng đứng, 'doc' (90° / 270°) ngược lại; còn lại None (không chắc).
+    RapidOCR không phân biệt 0° với 180° — câu hỏi hướng vẫn do model trả lời (nhan_goc_nho)."""
+    ngang = doc = 0
+    for k in khung or ():
+        rong, cao = (float(k[3]) - float(k[1])) * w, (float(k[4]) - float(k[2])) * h
+        if rong >= 2 * cao:
+            ngang += 1
+        elif cao >= 2 * rong:
+            doc += 1
+    if ngang >= 5 and ngang >= 4 * doc:
+        return 'ngang'
+    if doc >= 5 and doc >= 4 * ngang:
+        return 'doc'
+    return None
+
+
+def nhan_goc_nho(goc, huong):
+    """Góc model nhỏ trả lời (None = không đọc được) chỉ được nhận khi cùng hướng với khung RapidOCR: 0 / 180 ↔ 'ngang', 90 / 270 ↔ 'doc'
+    (config.LLM_MODEL_NHO) — model nhỏ trả "0" cho trang quét nằm ngang thì bị bắt, model chính hỏi lại."""
+    return goc is not None and huong is not None and huong == ('ngang' if goc in (0, 180) else 'doc')
+
+
+def _huong_trang(image_path):
+    """huong_khung của ảnh trang (chưa xoay); không có RapidOCR / lỗi → None."""
+    try:
+        from ocr import toa_do
+        if not toa_do.co_rapidocr():
+            return None
+        with Image.open(image_path) as im0:
+            img = ImageOps.exif_transpose(im0).convert('RGB')
+        return huong_khung(toa_do.khung_dong(img), *img.size)
+    except Exception:  # noqa: BLE001 — không có tín hiệu thì model chính hỏi như cũ
+        return None
+
+
 def _detect_rotation_llm(image_path, ask=None):
     """Hỏi model (ảnh nhỏ 600 px, câu PROMPT_GOC) chữ đang nằm hướng nào → góc PIL để dựng thẳng; không trả lời được → 0.
-    Thử 22/10/2026: trang chữ in quay 90° → trả '270' đúng, 6 s."""
+    Thử 22/10/2026: trang chữ in quay 90° → trả '270' đúng, 6 s. config.LLM_MODEL_NHO (PC-8 bước hai, tắt sẵn): chỉ khi RapidOCR cho tín
+    hiệu hướng dòng chữ (_huong_trang) mới hỏi model nhỏ, và chỉ nhận góc của nó khi cùng hướng đó (nhan_goc_nho); không có tín hiệu,
+    trả lời không có góc hay ngược hướng → model chính hỏi như cũ."""
     try:
         if ask is None:
             from ocr import llm_ocr
 
             def ask(pth):
+                nho = getattr(config, 'LLM_MODEL_NHO', '')
+                if nho and (huong := _huong_trang(pth)):
+                    t = llm_ocr.transcribe(pth, prompt=llm_ocr.PROMPT_GOC, max_side=600, model=nho)[0]
+                    m = ROT_ANSWER_RE.search((t or '').strip())
+                    if nhan_goc_nho(int(m.group(1)) % 360 if m else None, huong):
+                        return t
                 return llm_ocr.transcribe(pth, prompt=llm_ocr.PROMPT_GOC, max_side=600)[0]
         m = ROT_ANSWER_RE.search((ask(image_path) or '').strip())
         return int(m.group(1)) % 360 if m else 0
@@ -340,10 +385,124 @@ def qr_the_trang(image_path):
     return van_ban_qr(q) if so_truong == 7 else None
 
 
-def llm_page(image_path, file_name, page_no, transcribe=None, doc_lai_viet_tay=True, max_side=None):
+def the_chac(text, file='', page=0):
+    """Ngưỡng giữ văn bản trang GT do model nhỏ đọc (config.LLM_MODEL_NHO, PC-8 bước hai): không có chỗ "[không đọc được]", có ít nhất
+    một mặt thẻ (parse_gt_page) và mặt nào cũng có số 12 chữ số tự kiểm được — mặt sau: MRZ qua số kiểm (mrz.so_kiem_hop_le); mặt trước:
+    có họ tên, ngày sinh (đủ ngày) và giới tính, chữ số thứ 4 của số (giới tính + thế kỷ sinh: 0 / 1 = nam / nữ sinh 1900–1999, 2 / 3 =
+    2000–2099…) và chữ số 5–6 (hai số cuối năm sinh) khớp hai ô đó. Không đạt → model chính đọc lại trang (thẻ CMND 9 số, mặt sau không
+    MRZ, trang chỉ có chữ khác, số lệch giới tính / năm sinh đều đọc lại)."""
+    if not text or '[khong doc duoc]' in fold(text):
+        return False
+    cards = parse_gt_page(PageRead(file=file, page=page, status='ok', text=text))
+
+    def dat(c):
+        so = str(c['so_dinh_danh'].get('value') or '')
+        if not re.fullmatch(r'[0-9]{12}', so):
+            return False
+        if c['mat'] == 'sau':
+            return bool((c.get('mrz') or {}).get('so_kiem_hop_le'))
+        ns, gt = c['ngay_sinh'].get('value'), c['gioi_tinh'].get('value')
+        if not (c['ho_ten'].get('value') and isinstance(ns, date) and gt in ('Nam', 'Nữ')):
+            return False
+        return so[3] == str((ns.year // 100 - 19) % 5 * 2 + (gt == 'Nữ')) and so[4:6] == f'{ns.year % 100:02d}'
+    return bool(cards) and all(dat(c) for c in cards)
+
+
+VIET_TAY_LE = 2.0                # dải cắt của lượt đọc lại viết tay: thêm trên / dưới dòng RapidOCR bằng 2 chiều cao dòng (chữ viết tay lệch dòng in)
+VIET_TAY_KHE = 12                # px trắng giữa hai dải ghép
+# Dòng RapidOCR mang nhãn — chịu được RapidOCR rụng chữ có dấu ("Số vào sổ cấp" → "S vào s cp", "ngày" → "ngy") mà không khớp dòng
+# khác: dòng ngày ký là "<địa danh>, ngày … tháng … năm" (có dấu phẩy trước "ngày" — không lấy "sinh ngày", "ngày cấp"); dòng vào sổ là
+# "Số vào sổ …" hay "Vào sổ cấp …" (không lấy "vào sử dụng")
+DONG_NGAY_KY_F = re.compile(r',\s*ng[a-z]?y[\s.:,]*\S{0,4}[\s.:,]*th[a-z]{0,3}ng[\s.:,]*\S{0,4}[\s.:,]*n[a-z]?m')
+DONG_VAO_SO_F = re.compile(r'\bs[o0]?\s*vao\s*s[o0]?\b|\bvao\s*s[o0]?\s*c[a-z]{0,2}p\b')
+
+
+def dai_viet_tay(khung, text):
+    """Các dải ngang (y0, y1) 0–1 cần gửi cho lượt đọc lại dòng viết tay (config.LLM_CAT_VUNG_VIET_TAY, PC-8 bước hai): mỗi dòng
+    RapidOCR (khung = toa_do.khung_dong: [[chữ, x0, y0, x1, y1, điểm], …]) mang nhãn dòng ngày ký (DONG_NGAY_KY_F) hay "vào sổ"
+    (DONG_VAO_SO_F) thành một dải nới VIET_TAY_LE chiều cao dòng mỗi phía, dải chồng nhau gộp lại, xếp từ trên xuống. Nhãn nào lượt đọc
+    cả trang (text: NGAY_KY_LABEL_F / "vao so") thấy mà khung không có dòng nào mang nó → None (gửi cả trang như cũ — không để model mất
+    dòng cần đọc)."""
+    ft = fold(text or '')
+    dai = []
+    for can, khop in ((NGAY_KY_LABEL_F.search(ft), DONG_NGAY_KY_F.search), ('vao so' in ft, DONG_VAO_SO_F.search)):
+        if not can:
+            continue
+        hop = [k for k in khung or () if khop(fold(str(k[0])))]
+        if not hop:
+            return None
+        for k in hop:
+            h = float(k[4]) - float(k[2])
+            dai.append([max(0.0, float(k[2]) - VIET_TAY_LE * h), min(1.0, float(k[4]) + VIET_TAY_LE * h)])
+    if not dai:
+        return None
+    dai.sort()
+    gop = [dai[0]]
+    for a, b in dai[1:]:
+        if a <= gop[-1][1]:
+            gop[-1][1] = max(gop[-1][1], b)
+        else:
+            gop.append([a, b])
+    return [(a, b) for a, b in gop]
+
+
+def dai_cat_du(text, t2):
+    """Lượt đọc lại bằng dải cắt cho đủ dòng: lượt đọc cả trang (text) có dòng ngày ký thì t2 phải khớp NGAY_CAP_F (đủ ngày / tháng /
+    năm bằng số), có "vào sổ" thì t2 phải khớp SO_VAO_SO_F. Không đủ (kể cả "[không đọc được]") → llm_page gửi lại cả trang."""
+    ft, f2 = fold(text or ''), fold(t2 or '')
+    if not f2:
+        return False
+    if NGAY_KY_LABEL_F.search(ft) and not NGAY_CAP_F.search(f2):
+        return False
+    return not ('vao so' in ft and not SO_VAO_SO_F.search(f2))
+
+
+def anh_dai(img, dai):
+    """Ghép các dải (dai_viet_tay) của ảnh trang thành một ảnh: cả bề ngang, hàng y từ sàn(y0 × cao) tới trần(y1 × cao), cách nhau
+    VIET_TAY_KHE px trắng."""
+    import math
+    w, h = img.size
+    phan = [img.crop((0, int(a * h), w, max(int(a * h) + 1, min(h, math.ceil(b * h))))) for a, b in dai]
+    out = Image.new('RGB', (w, sum(p.height for p in phan) + VIET_TAY_KHE * (len(phan) - 1)), (255, 255, 255))
+    y = 0
+    for p in phan:
+        out.paste(p, (0, y))
+        y += p.height + VIET_TAY_KHE
+    return out
+
+
+def _vung_viet_tay(image_path, rotation, text, max_side=None):
+    """Ảnh dải cắt cho lượt đọc lại dòng viết tay (config.LLM_CAT_VUNG_VIET_TAY): trang dựng thẳng theo rotation, thu về đúng tỉ lệ
+    ảnh trang gửi model (cạnh dài ≤ max_side / config.LLM_MAX_SIDE — chữ không nhỏ hơn lượt đọc cả trang), RapidOCR tìm dòng
+    (toa_do.khung_dong), ghép dải (anh_dai) → đường dẫn PNG cạnh ảnh trang (`<tên>_viet_tay.png`, thư mục tạm của hồ sơ). Không có
+    RapidOCR, không tìm thấy dòng (dai_viet_tay None), lỗi bất kỳ → None: gửi cả trang như cũ."""
+    try:
+        from ocr import toa_do
+        if not toa_do.co_rapidocr():
+            return None
+        with Image.open(image_path) as im0:
+            img = ImageOps.exif_transpose(im0).convert('RGB')
+        if rotation:
+            img = img.rotate(rotation, expand=True)
+        dai = dai_viet_tay(toa_do.khung_dong(img), text)
+        if not dai:
+            return None
+        limit = int(max_side or config.LLM_MAX_SIDE)
+        if max(img.size) > limit:                      # như llm_ocr._image_payload
+            r = limit / max(img.size)
+            img = img.resize((int(img.width * r), int(img.height * r)), Image.LANCZOS)
+        out = Path(image_path).with_name(Path(image_path).stem + '_viet_tay.png')
+        anh_dai(img, dai).save(out)
+        return str(out)
+    except Exception:  # noqa: BLE001 — dải cắt chỉ để bớt token: lỗi thì gửi cả trang
+        return None
+
+
+def llm_page(image_path, file_name, page_no, transcribe=None, doc_lai_viet_tay=True, max_side=None, doc_nho=False):
     """OCR một trang bằng LLM (ocr.llm_ocr). Trả PageRead không có tọa độ từ (rotation = góc đã xoay trước khi gửi);
     None nếu mọi nhà cung cấp lỗi. doc_lai_viet_tay=False: không gọi lượt đọc lại dòng viết tay (trang GT — xem read_pdf); max_side:
-    cạnh dài ảnh của lượt đọc trang (None = config.LLM_MAX_SIDE)."""
+    cạnh dài ảnh của lượt đọc trang (None = config.LLM_MAX_SIDE). doc_nho=True (trang GT của Bước 4) và có config.LLM_MODEL_NHO: model
+    nhỏ đọc trước, văn bản không đạt the_chac → model chính đọc lại (log thêm "model nhỏ chưa chắc")."""
     from ocr import llm_ocr   # import muộn: module này không cần khi chỉ dùng Tesseract
     t0 = time.time()
     rot = 0
@@ -352,7 +511,14 @@ def llm_page(image_path, file_name, page_no, transcribe=None, doc_lai_viet_tay=T
         rot = detect_rotation(image_path, ask=None if transcribe is None else (lambda _p: None))
     fn = transcribe or llm_ocr.transcribe
     kw = {k: v for k, v in (('rotation', rot), ('max_side', max_side)) if v}
-    text, how = fn(image_path, **kw)
+    nho = getattr(config, 'LLM_MODEL_NHO', '') if doc_nho else ''
+    text, roi = None, False
+    if nho:
+        text, how = fn(image_path, model=nho, **kw)
+        if text is None or not the_chac(unicodedata.normalize('NFC', text.replace('\r', '')), file_name, page_no):
+            text, roi = None, True
+    if text is None:
+        text, how = fn(image_path, **kw)
     if text is None:                  # một dòng · như trang đọc được (log gom vào khối hồ sơ); dòng ✗ của hồ sơ in ở Bước 4 (31/10/2026)
         print(f'   · {file_name} trang {page_no}: {time.time() - t0:.1f}s ✗ LLM không đọc được — '
               f'{llm_ocr.mo_ta_nguyen_nhan(llm_ocr.nguyen_nhan(how), [how])}', flush=True)
@@ -365,22 +531,35 @@ def llm_page(image_path, file_name, page_no, transcribe=None, doc_lai_viet_tay=T
                   text=text, mean_conf=0.0, rotation=rot)
     pr.offsets = []
     # Lượt đọc lại dòng viết tay (ngày ký, số vào sổ) bằng câu lệnh tập trung — chỉ trang GCN có các nhãn đó
+    # config.LLM_CAT_VUNG_VIET_TAY (PC-8 bước hai, tắt sẵn): chỉ gửi dải cắt quanh hai dòng đó (_vung_viet_tay), không được thì cả trang
+    vung, cat = None, ''
     if transcribe is None and doc_lai_viet_tay and getattr(config, 'LLM_DOC_LAI_VIET_TAY', False) and _co_dong_viet_tay(text):
-        t2, _ = llm_ocr.transcribe(image_path, rotation=rot, prompt=llm_ocr.PROMPT_VIET_TAY, max_side=max_side)
+        if getattr(config, 'LLM_CAT_VUNG_VIET_TAY', False):
+            vung = _vung_viet_tay(image_path, rot, text, max_side)
+        t2 = None
+        if vung:
+            t2, _ = llm_ocr.transcribe(vung, prompt=llm_ocr.PROMPT_VIET_TAY, max_side=max_side)
+            cat = ' (dải cắt)'
+            if not dai_cat_du(text, t2):          # dải cắt không cho đủ dòng cần đọc → gửi lại cả trang như cũ
+                t2, vung, cat = None, None, ' (dải cắt chưa đủ, đọc lại cả trang)'
+        if not vung:
+            t2, _ = llm_ocr.transcribe(image_path, rotation=rot, prompt=llm_ocr.PROMPT_VIET_TAY, max_side=max_side)
         pr.text_focus = unicodedata.normalize('NFC', (t2 or '').replace('\r', ''))
-    print(f'   · {file_name} trang {page_no}: {time.time() - t0:.1f}s {how}' + (f', xoay {rot}°' if rot else '')
-          + (' + đọc lại dòng viết tay' if pr.text_focus else ''), flush=True)
+    print(f'   · {file_name} trang {page_no}: {time.time() - t0:.1f}s {how}' + (' (model nhỏ chưa chắc, model chính đọc lại)' if roi else '')
+          + (f', xoay {rot}°' if rot else '')
+          + ((' + đọc lại dòng viết tay' + cat) if pr.text_focus else ''), flush=True)
     return pr, ''
 
 
 def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None, doc_lai_viet_tay=True, max_side=None,
-             qr_the=False):
+             qr_the=False, doc_nho=False):
     """Đọc toàn bộ trang: text layer nếu có chữ, còn lại OCR (engine 'llm' → Gemini/OpenAI, lỗi thì Tesseract;
     'tesseract' → Tesseract). Trả danh sách PageRead theo trang. doc_lai_viet_tay=False (file GT của Bước 4, 28/11/2026): không gọi
     lượt đọc lại dòng viết tay — chỉ phần đọc GCN dùng text_focus, mà thẻ CCCD có nhãn "Ngày, tháng, năm sinh" nên trước đây trang
     GT nào cũng bị gửi thêm một lần ảnh đủ cỡ vô ích. max_side: cạnh dài ảnh gửi model (None = config.LLM_MAX_SIDE; Bước 4: file GT
     config.LLM_MAX_SIDE_GT, file GCN config.LLM_MAX_SIDE_GCN). qr_the=True (file GT của Bước 4 khi bật config.LLM_QR_THE): trang có
-    đúng một mã QR CCCD đọc được trên máy thì lấy văn bản thẻ từ mã (engine 'qr'), không gửi model (qr_the_trang)."""
+    đúng một mã QR CCCD đọc được trên máy thì lấy văn bản thẻ từ mã (engine 'qr'), không gửi model (qr_the_trang). doc_nho=True (file
+    GT của Bước 4): có config.LLM_MODEL_NHO thì model nhỏ đọc trang trước (llm_page)."""
     engine = engine or config.OCR_ENGINE
     name = Path(pdf_path).name
     pages = []
@@ -405,7 +584,7 @@ def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcr
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=max(1, int(getattr(config, 'LLM_PAGE_WORKERS', 1)))) as ex:
             llm_results = dict(zip([p for p, _ in need],
-                                   ex.map(lambda a: llm_page(a[1], name, a[0], transcribe, doc_lai_viet_tay, max_side), need)))
+                                   ex.map(lambda a: llm_page(a[1], name, a[0], transcribe, doc_lai_viet_tay, max_side, doc_nho), need)))
     for page_no, image_path, w, h in rendered:
         layer = _layer(page_no)
         if len(layer) >= 40:
