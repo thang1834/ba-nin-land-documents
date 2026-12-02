@@ -50,6 +50,7 @@ mod nhieu_phan;
 mod pdf_in;
 mod quan_tri_ban_do;
 pub(crate) mod quan_tri_dia_ban;
+mod quan_tri_xoa;
 mod quy_chu;
 mod ra_soat;
 mod so_theo_doi;
@@ -267,6 +268,13 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/to", quan_tri_dia_ban::to_luu),
     tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/quy-doi-to", quan_tri_dia_ban::luu_quy_doi_to),
     tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/quy-doi-to/thu", quan_tri_dia_ban::thu_quy_doi_to),
+    // trang Quản trị → Hạn lưu (tuyen_ghi/quan_tri_xoa.rs): xem trước Xóa theo hồ sơ (xóa thật ở lại Python), Xóa ảnh đã bàn giao
+    tuyen_ghi!(POST, "/api/v1/quan-tri/dia-ban/{id}/xoa-ho-so", quan_tri_xoa::xoa_ho_so),
+    tuyen_ghi!(
+        POST,
+        "/api/v1/quan-tri/dia-ban/{id}/xoa-anh-ban-giao",
+        quan_tri_xoa::xoa_anh_ban_giao
+    ),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/quan-tri-ban-do/bo", quan_tri_ban_do::tao_bo),
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/quan-tri-ban-do/bo", quan_tri_ban_do::sua_bo),
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/quan-tri-ban-do/bo-chinh", quan_tri_ban_do::dat_bo_chinh),

@@ -86,7 +86,7 @@ async fn tra_ho_so(g: &mut Ghi<'_>, lap: &Lap, id: i64, sua: impl FnOnce(&mut Ve
     g.tra_lap(lap, StatusCode::OK, &ho_so).await
 }
 
-async fn luc_vn(g: &mut Ghi<'_>) -> Kq<String> {
+pub(super) async fn luc_vn(g: &mut Ghi<'_>) -> Kq<String> {
     Ok(sqlx::query_scalar(SQL_LUC).fetch_one(&mut *g.kn).await?)
 }
 
@@ -490,7 +490,7 @@ fn xoa_tep_kho(kho: &Path, sha: &str) {
 /// tiep_nhan.xoa_tep_neu_bo: xóa ảnh `sha` đã dọn khỏi kho tệp nếu không còn dòng `tep` nào của nó — một giao dịch riêng giữ khóa
 /// `tep:<sha256>` (tiep_nhan.khoa_tep, pg_advisory_xact_lock) từ lúc xét tới lúc xóa xong: ảnh cùng nội dung đang được gửi lại (bản Python
 /// giữ khóa đó từ trước khi ghi tệp tới khi dòng `tep` commit) thì chờ nó xong, thấy dòng `tep` thì giữ tệp.
-async fn xoa_tep_neu_bo(be: &sqlx::PgPool, kho: &Path, sha: &str) -> Result<bool, sqlx::Error> {
+pub(super) async fn xoa_tep_neu_bo(be: &sqlx::PgPool, kho: &Path, sha: &str) -> Result<bool, sqlx::Error> {
     let mut gd = be.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(crate::viec_nen::khoa_chung::so(&["tep", sha]))
