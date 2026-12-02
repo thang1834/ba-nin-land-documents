@@ -35,6 +35,7 @@ mod nhap_bao_cao;
 mod nhap_chung;
 mod nhap_da_lam;
 mod nhap_dia_ban;
+mod nhap_don_doc_phieu;
 mod nhap_don_giay;
 mod nhap_don_ho_so;
 mod nhap_don_luu;
@@ -299,6 +300,8 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/anh-xong", tho_anh::anh_xong, than TRAN_THAN, tho, chi_rust),
     // máy thợ gửi kết quả việc ảnh chạy song song (GĐ B) — chỉ ghi vào việc, không đổi hồ sơ; CHỈ bản Rust (tuyen_ghi/tho_anh.rs)
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/anh-so", tho_anh::anh_so, than TRAN_THAN, tho, chi_rust),
+    // máy thợ báo xong việc đọc phiếu kê thửa (`doc_phieu`) — tuyến CHỈ có bản Rust như anh-xong (nhap_don_doc_phieu.rs)
+    tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/doc-phieu-xong", nhap_don_doc_phieu::xong, than TRAN_THAN, tho, chi_rust),
     // máy thợ đọc bản đồ báo xong: file kết quả vào cây tệp, tờ vào bảng bản đồ (tuyen_ghi/tho_tep_xong.rs; việc Bước 1 nhường Python)
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/tep-xong", tho_tep_xong::tep_xong, than TRAN_DAY_LEN, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
@@ -373,6 +376,8 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua", nhap_don_phieu::phieu, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/pdf", nhap_don_phieu::pdf, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/word", nhap_don_phieu::word, than tep),
+    // đọc phiếu đã ghi: bản Rust xếp việc doc_phieu cho máy thợ (202 {viec}) — chỉ bật bằng dòng đích danh (CHI_DICH_DANH)
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc", nhap_don_doc_phieu::doc, form TRAN_ANH),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/mo-da-luu", nhap_don_luu::mo_da_luu, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/dung-don", nhap_don_luu::dung_don, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/luu-ho-so", nhap_don_ho_so::luu_ho_so),
@@ -397,6 +402,10 @@ pub const BANG: &[TuyenGhi] = &[
 ];
 
 /// Tuyến GET có trong bảng này (GET có ghi CSDL — lượt chờ lệnh tripod): công tắc coi là tuyến ghi (mặc định Python, `so` → Python).
+/// Tuyến ghi có bản Python mà trả lời KHÁC DẠNG (bản Rust xếp việc cho máy thợ thay vì làm ngay): chỉ bật bằng dòng đích danh
+/// `rust <tuyến>` trong file công tắc, không theo `rust ghi *` (cong_tac.rs) — bật sau khi đã cài máy thợ làm được việc đó.
+pub const CHI_DICH_DANH: &[&str] = &["POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc"];
+
 pub fn la_get_ghi(ten: &str) -> bool {
     ten.starts_with("GET ") && BANG.iter().any(|t| t.ten == ten)
 }

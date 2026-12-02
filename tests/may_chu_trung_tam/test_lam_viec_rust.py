@@ -20,6 +20,7 @@ from trung_tam import buoc_2 as B2
 from trung_tam import mo_hinh as M
 from trung_tam import tep_dia_ban as TDB
 from trung_tam import viec as V
+from trung_tam import viec_tam as VT
 from trung_tam.kho_tep import KhoTep
 
 from .http_that import don_bang, kiem_csdl_thu
@@ -27,6 +28,7 @@ from .test_buoc_2 import _ghi_nguon, _thua
 from .test_quan_tri_rust import GOC, _nhi_phan
 
 pytestmark = [pytest.mark.chi_python, pytest.mark.nhieu_ket_noi]
+PHIEU = ('a' * 64, 'b' * 64, 'c' * 64)
 GIO = ('han_thue', 'khong_truoc', 'tao_luc', 'bat_dau_luc', 'xong_luc')
 
 
@@ -84,7 +86,18 @@ def _dung(phien, kho, tmp_path):
                                   thong_bao='đang đọc'),
         'tho_qua_han_moi': M.Viec(dia_ban_id=db.id, loai='ocr', trang_thai='dang_lam', so_lan_nhan=2,
                                   han_thue=text("now() - interval '10 minutes'")),
+        # thư mục tạm của việc đọc phiếu (viec_tam, 02/12/2026): chờ / đang đọc quá 1 giờ → lỗi; việc mới giữ tệp; tệp mồ côi cũ → xóa
+        'phieu_cho_lau': M.Viec(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[0]]}, tao_luc=text("now() - interval '2 hours'")),
+        'phieu_dang_doc_lau': M.Viec(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[1]]}, trang_thai='dang_lam', so_lan_nhan=1,
+                                     han_thue=text("now() + interval '5 minutes'"), tao_luc=text("now() - interval '2 hours'")),
+        'phieu_moi': M.Viec(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[2]]}),
     }
+    cu = time.time() - 600
+    for sha in (*PHIEU, 'e' * 64):                              # 'e…': tệp mồ côi
+        f = VT.duong(kho, sha)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b'anh phieu')
+        os.utime(f, (cu, cu))
     for v in viec.values():                                     # thêm lần lượt: id tăng theo thứ tự trên (thứ tự nhận)
         phien.add(v)
         phien.flush()
@@ -138,6 +151,11 @@ def test_lam_viec_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     assert {viec[k]['trang_thai'] for k in ('hen_gio', 'nham_may_tho', 'nham_may_tho_cua', 'loai_khac')} == {'cho'}
     assert (viec['tho_qua_han_lau']['trang_thai'], viec['tho_qua_han_lau']['thong_bao']) == ('cho', V.CAU_VE_HANG)
     assert viec['tho_qua_han_moi']['trang_thai'] == 'dang_lam'
+    for k in ('phieu_cho_lau', 'phieu_dang_doc_lau'):
+        assert (viec[k]['trang_thai'], viec[k]['loi']) == ('loi', VT.CAU_QUA_GIO), k
+    assert viec['phieu_moi']['trang_thai'] == 'cho'
+    tam = [x for x in py['kho'] if x.startswith(VT.THU_MUC)]
+    assert tam == [f'{VT.THU_MUC}/cc/cc/{PHIEU[2]}'], tam               # tệp của việc lỗi + mồ côi xóa, việc còn chờ giữ
     assert 'doc_bia_khong_ho_so' not in viec and any('"doc_bia_khong_ho_so"' in s for s in py['su_kien'])
     assert len(py['theo_doi']) == 2 and len(py['su_kien']) > 10
     for k in py:
