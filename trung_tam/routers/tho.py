@@ -32,7 +32,8 @@ POST /api/v1/dia-ban/{id}/ocr/tao-lai          quyền sửa — {phien} → 201
                                                phiên đang có việc OCR → 409 da_co
 GET  /api/v1/tho/viec/{id}/goi?lan_nhan=       máy đang giữ việc — ZIP vùng tạm (cây data/ + _tho.json)
 GET  /api/v1/tho/tep/{sha256}                  quản trị viên / máy thợ — tải một tệp của kho tệp; khóa máy thợ chỉ tải được tệp trong
-                                               gói của việc nó đang giữ (đang làm, chưa hết hạn thuê — viec_tep), khác → 403
+                                               gói của việc nó đang giữ (đang làm, chưa hết hạn thuê — viec_tep), khác → 403; ảnh của
+                                               việc đọc phiếu `doc_phieu` đang làm lấy ở thư mục tạm <kho>/.viec_tam/ (trung_tam/viec_tam.py)
 POST /api/v1/tho/viec/{id}/ocr-xong            máy đang giữ việc — {lan_nhan, manifest?, tong_ket?, thay_bang?, bang?, nguon?, ket_qua?}:
                                                áp bảng rà soát + thư mục nguồn và báo xong trong một giao dịch (Idempotency-Key)
 POST /api/v1/tho/viec/{id}/tep-xong            máy đang giữ việc chạy script — {lan_nhan, tep: [{duong, sha256, truoc?}], ket_qua?}: ghi
@@ -107,6 +108,7 @@ from trung_tam import ho_so_quet as HQ
 from trung_tam import mo_hinh as M
 from trung_tam import may_tho as MT
 from trung_tam import viec as V
+from trung_tam import viec_tam
 from trung_tam.csdl import PHIEN, nha
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
@@ -490,12 +492,20 @@ def tai_tep(sha256: str, request: Request, ai: NguoiHienTai = ADMIN, phien: Sess
     kho = _kho(request)
     if ai.thiet_bi.loai == 'tho' and not MT.tep_cua_viec_dang_giu(phien, ai.thiet_bi.id, sha256):
         raise LoiApi(403, KHONG_DU_QUYEN, MT.CAU_TEP_KHONG_CUA_VIEC)       # không nói tệp có trong kho hay không
+    if ai.thiet_bi.loai == 'tho' and viec_tam.chi_qua_phieu(phien, ai.thiet_bi.id, sha256):
+        # việc đọc phiếu chỉ lấy ảnh người dùng vừa gửi (thư mục tạm), không bao giờ một tệp của kho tệp thường
+        p = viec_tam.duong(kho.goc, sha256)
+        if p is None or p.is_symlink() or not p.is_file():
+            raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.')
+        return FileResponse(p, media_type='application/octet-stream')
     try:
         duong = kho.mo(sha256)
     except ValueError:
         raise LoiApi(422, DU_LIEU_SAI, 'sha256 sai dạng.', truong='sha256') from None
     except KhongCoTep:
-        raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
+        # tệp của việc đọc phiếu đang làm nằm ở thư mục tạm <kho>/.viec_tam/ (trung_tam/viec_tam.py — không vào kho tệp thường)
+        if (duong := viec_tam.tep_cua_viec(phien, kho.goc, sha256)) is None:
+            raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
     return FileResponse(duong, media_type='application/octet-stream')
 
 

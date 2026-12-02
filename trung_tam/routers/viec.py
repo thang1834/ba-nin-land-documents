@@ -2,6 +2,7 @@
 gia hạn, báo xong / lỗi.
 
 POST /api/v1/dia-ban/{id}/viec         quyền sửa — {loai, tham_so?, phien_ocr_id?, khoa_trung?} → 201; trùng khoa_trung đang mở → 409 da_co;
+                                       loại việc ảnh của máy thợ (viec.LOAI_ANH: anh_trang, doc_phieu…) → 422 (chỉ máy chủ tự xếp);
                                        việc gọi 9router (may_tho.dung_llm) / nhắm máy thợ của quản trị viên: chỉ quản trị viên (403)
 GET  /api/v1/dia-ban/{id}/viec         quyền xem — việc của địa bàn, mới nhất trước (?trang_thai=, ?gioi_han= tối đa 200, ?gon=true:
                                        `ket_qua` bỏ các khóa nặng KHOA_NANG — kế hoạch đổi tên, hai nhật ký, kết quả từng file — và ghi tên
@@ -37,6 +38,9 @@ from trung_tam.xac_thuc import ADMIN, DANG_NHAP, NguoiHienTai, kiem_quyen
 router = APIRouter(prefix='/api/v1')
 MAU_LOAI = r'^[a-z0-9_]{1,40}$'
 GIAY_THUE = Field(default=V.GIAY_THUE_MAC_DINH, ge=30, le=3600)
+# 02/12/2026 (kiểm chéo #975): việc ảnh của máy thợ (viec.LOAI_ANH) nêu tệp kho trong tham_so.tep — tạo tay thì khóa thợ tải được tệp
+# bất kỳ (ảnh CCCD địa bàn khác) và kết quả đọc hiện ở GET /viec/{id}; chỉ máy chủ tự xếp. Cửa Rust (tuyen_ghi/viec.rs) cùng câu.
+CAU_LOAI_ANH = 'Việc ảnh / đọc phiếu của máy thợ chỉ máy chủ tự xếp — không tạo bằng tay được.'
 COT_NHAT_KY = ('loai', 'phien_ocr_id', 'khoa_trung', 'tham_so', 'trang_thai', 'thiet_bi_nhan_id', 'so_lan_nhan', 'loi')
 # Khóa nặng của `ket_qua` danh sách gọn bỏ đi (17/11/2026): việc Đổi tên theo mã GCN trả kế hoạch (mỗi file một dòng), tên trong _trung,
 # nhật ký đọc mã, nhật ký đổi tên (tới 500 dòng) và kết quả từng file của lần đổi — thư mục vài trăm file là vài trăm KB mỗi việc, trang
@@ -122,6 +126,8 @@ def tao_viec(id_: int, vao: ViecVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLa
         po = phien.get(M.PhienOcr, vao.phien_ocr_id)
         if po is None or po.dia_ban_id != id_:
             raise LoiApi(422, DU_LIEU_SAI, 'Phiên OCR này không thuộc địa bàn.', truong='phien_ocr_id')
+    if vao.loai in V.LOAI_ANH:                  # việc ảnh / đọc phiếu: chỉ máy chủ tự xếp (tham_so.tep cho khóa thợ tải tệp — 02/12/2026)
+        raise LoiApi(422, DU_LIEU_SAI, CAU_LOAI_ANH, truong='loai')
     if MT.dung_llm(vao.loai, vao.tham_so) or {'may_tho_cua', 'duong_dan'} & set(vao.tham_so):
         MT.kiem_quyen_llm(ai)                   # việc gọi 9router / nhắm máy thợ của quản trị viên: chỉ quản trị viên (như tuyến riêng)
     v = V.tao(phien, ai.nguoi.id, id_, vao.loai, vao.tham_so, vao.phien_ocr_id, vao.khoa_trung)
