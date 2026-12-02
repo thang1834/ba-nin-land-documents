@@ -4,7 +4,9 @@ ghi CSDL và kho tệp đúng như máy chủ Python.
 Cách so như test_cua_rust_ghi.py: cùng dữ liệu gieo, cùng chuỗi yêu cầu chạy lần lượt — lần một gọi thẳng Python, lần hai qua cửa (`rust ghi
 *`) — rồi so từng trả lời, ảnh chụp mọi bảng và các tệp trong kho tệp. Bước bản Rust phải nhường Python (bìa đổi → đọc mã bìa, hồ sơ đã
 chuyển → tự thu hồi, dạng thân lạ) nằm trong chuỗi với mong = 'python'. Hai lượt chờ của tripod (điện thoại hỏi lệnh, máy tính chờ ảnh)
-so riêng vì phải chạy song song. Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ, xem ảnh trang: test_cua_rust_tiep_nhan_anh.py. Bỏ qua khi chưa dựng
+so riêng vì phải chạy song song. Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ, xem ảnh trang: test_cua_rust_tiep_nhan_anh.py. Lịch sử / Hoàn tác (CN-11 — tuyen/tiep_nhan_lich_su.rs,
+tuyen_ghi/tiep_nhan_hoan_tac.rs): cuối chuỗi, bước GET lich-su lưu `luot` của thao tác sẽ hoàn tác cho bước POST hoan-tac ngay sau (lượt
+khác nhau giữa hai lần chạy nên không viết sẵn được). Bỏ qua khi chưa dựng
 nhị phân banin-may-chu hay đang chạy ở chế độ HTTP thật."""
 
 import hashlib
@@ -139,6 +141,17 @@ def _gieo_tn(m):
 TN_, HS = '/api/v1/dia-ban/{db0}/tiep-nhan', '/api/v1/tiep-nhan'
 DM, TP = '/api/v1/don-mo', '/api/v1/dia-ban/{db0}/tripod'
 GIO_HS = ('gio', 'dang_nhan')
+
+
+def _ls(ten, ai, ho_so, luu, duong=('hoan_tac', 'luot')):
+    """GET lich-su của hồ sơ; lưu giá trị ở `duong` của trả lời (mặc định lượt nút Hoàn tác sẽ trả) vào ngữ cảnh `luu` — không có thì
+    'khong-co' (bước POST sau nhận 409 như nhau ở hai bản)."""
+    return {**B(ten, ai, 'GET', HS + '/{' + ho_so + '}/lich-su', bo=('luot', 'luc')), 'luu_gia_tri': (luu, duong)}
+
+
+def _ht(ten, ai, ho_so, luot, mong='rust', khoa=None, rev=None):
+    du = {'luot': '{' + luot + '}', **({'rev': rev} if rev is not None else {})}
+    return B(ten, ai, 'POST', HS + '/{' + ho_so + '}/hoan-tac', mong, khoa=khoa, bo=GIO_HS, json=du)
 
 
 def _tep(du_lieu, loai, ten='a.jpg', kieu='image/jpeg'):
@@ -298,6 +311,47 @@ BUOC = [
     # --- hồ sơ đã chuyển mà điện thoại xóa trang / lấy GT: bản Python tự thu hồi (cuối chuỗi vì đổi hồ sơ h3)
     B('tn_xoa_trang_da_chuyen', 'nv', 'DELETE', HS + '/{h3}/trang/{h3_t0}', 'python'),
     B('tn_gt_tu_da_chuyen', 'nv', 'POST', HS + '/{h14}/gt-tu/{h10}', 'python', bo=GIO_HS, json={}),
+    # --- Lịch sử / Hoàn tác (CN-11): h1 lùi qua đổi loại / dời / xoay tới lần Mở lại không đổi gì (không có dòng tn_lich_su → không hoàn
+    # tác được); h6 lùi chép GT, đổi thôn, sửa mã (trùng mã về lại); h2 thêm lại trang đã xóa (ảnh có trong kho — _chay đặt); h13 bìa đổi
+    # mà máy chủ sẽ đọc mã → nhường; h12 trang xóa mà ảnh không có trên đĩa → nhường; h_moi hoàn tác lần Hủy (người gửi; người chỉ xem
+    # thấy lý do); h3 / h14 lượt có Thu hồi → không hoàn tác được
+    *[b for i in range(16) for b in (_ls(f'ls_h1_{i}', 'nv', 'h1', f'l_h1_{i}'), _ht(f'ht_h1_{i}', 'nv', 'h1', f'l_h1_{i}'))],
+    *[b for i in range(4) for b in (_ls(f'ls_h6_{i}', 'nv', 'h6', f'l_h6_{i}'), _ht(f'ht_h6_{i}', 'nv', 'h6', f'l_h6_{i}'))],
+    _ls('ls_h2', 'nv', 'h2', 'l_h2'),
+    _ht('ht_h2_them_lai_trang', 'nv', 'h2', 'l_h2', khoa='k-ht'),
+    _ht('ht_h2_lai', 'nv', 'h2', 'l_h2', khoa='k-ht'),
+    _ht('ht_h2_luot_cu', 'nv', 'h2', 'l_h2'),
+    _ls('ls_h13', 'nv', 'h13', 'l_h13'),
+    _ht('ht_h13_doc_bia', 'nv', 'h13', 'l_h13', 'python'),
+    B('tn_hoan_tat_h13', 'nv', 'POST', HS + '/{h13}/hoan-tat', json={}),
+    _ls('ls_h13_ht', 'nv', 'h13', 'l_h13_ht'),
+    _ht('ht_h13_hoan_tat', 'nv', 'h13', 'l_h13_ht'),
+    B('tn_mo_lai_h12', 'nv', 'POST', HS + '/{h12}/mo-lai', json={}),
+    _ls('ls_h12', 'nv', 'h12', 'l_h12'),
+    _ht('ht_h12_mo_lai', 'nv', 'h12', 'l_h12'),
+    _ls('ls_h12_xoa', 'nv', 'h12', 'l_h12_xoa'),
+    _ht('ht_h12_mat_anh', 'nv', 'h12', 'l_h12_xoa', 'python'),
+    _ls('ls_huy_xem', 'xem', 'h_moi', 'l_huy_xem', ('thao_tac', 0, 'luot')),
+    _ht('ht_huy_chi_xem', 'xem', 'h_moi', 'l_huy_xem'),
+    _ls('ls_huy', 'nv', 'h_moi', 'l_huy'),
+    _ht('ht_huy_rev_cu', 'nv', 'h_moi', 'l_huy', rev=1),
+    _ht('ht_huy', 'nv', 'h_moi', 'l_huy'),
+    _ls('ls_huy_sau', 'nv', 'h_moi', 'l_huy_sau', ('thao_tac', -1, 'luot')),
+    _ht('ht_tao_khong_duoc', 'nv', 'h_moi', 'l_huy_sau'),
+    _ls('ls_h3_thu_hoi', 'nv', 'h3', 'l_h3', ('thao_tac', 0, 'luot')),
+    _ht('ht_h3_thu_hoi', 'nv', 'h3', 'l_h3'),
+    _ls('ls_h14_thu_hoi', 'nv', 'h14', 'l_h14', ('thao_tac', 0, 'luot')),
+    _ht('ht_h14_thu_hoi', 'nv', 'h14', 'l_h14'),
+    _ls('ls_h11_chua_co', 'nv', 'h11', 'l_h11'),
+    _ls('ls_h5_admin', 'nv', 'h5', 'l_h5'),
+    B('ls_khong_co', 'nv', 'GET', HS + '/999999/lich-su'),
+    B('ls_khong_quyen', 'nv2', 'GET', HS + '/{h1}/lich-su'),
+    B('ht_khong_co', 'nv', 'POST', HS + '/999999/hoan-tac', json={'luot': 'x'}),
+    B('ht_khong_quyen', 'nv2', 'POST', HS + '/{h1}/hoan-tac', json={'luot': 'x'}),
+    B('ht_thieu_luot', 'nv', 'POST', HS + '/{h1}/hoan-tac', json={'rev': None}),
+    B('ht_luot_rong', 'nv', 'POST', HS + '/{h1}/hoan-tac', json={'luot': ''}),
+    B('ht_luot_dai', 'nv', 'POST', HS + '/{h1}/hoan-tac', json={'luot': 'x' * 61}),
+    B('ht_luot_so', 'nv', 'POST', HS + '/{h1}/hoan-tac', json={'luot': 5}),
 ]
 
 
@@ -307,6 +361,10 @@ def _kho(m):
 
 def _chay(m, kh):
     c = _gieo_tn(m)
+    anh = m.kho / hashlib.sha256(b'tep 4').hexdigest()[:2]          # ảnh của trang h2_t1 (Hoàn tác thêm lại trang đã xóa — ht_h2_…)
+    sha = hashlib.sha256(b'tep 4').hexdigest()
+    (anh / sha[2:4]).mkdir(parents=True, exist_ok=True)
+    (anh / sha[2:4] / sha).write_bytes(b'tep 4')
     ra = []
     for b in BUOC:
         dau = {**c['h'][b['ai']], **b['kw'].get('headers', {})}
@@ -319,8 +377,29 @@ def _chay(m, kh):
         if b['luu']:
             assert r.status_code in (200, 201), (b['ten'], r.status_code, r.text[:500])
             c[b['luu']] = r.json()['id']
+        if b.get('luu_gia_tri'):
+            ten, duong = b['luu_gia_tri']
+            v = r.json() if r.status_code == 200 else None
+            for k in duong:
+                try:
+                    v = v[k]
+                except (KeyError, IndexError, TypeError):
+                    v = None
+            c[ten] = v or 'khong-co'
         ra.append(r)
-    return ra, _anh(m), _kho(m)
+    return ra, _che_luot(_anh(m)), _kho(m)
+
+
+def _che_luot(anh):
+    """Mã lượt (uuid mỗi yêu cầu, như cột `luot` mà _anh đã che) còn nằm trong `nhat_ky.sau` của lần Hoàn tác (lượt đã trả) và trong băm
+    thân yêu cầu của khóa lặp `k-ht` (thân mang lượt) — che đúng hai chỗ đó."""
+    for d in anh['nhat_ky']:
+        if d['hanh_dong'] == 'hoan_tac' and d['sau']:
+            d['sau'] = re.sub(r'"luot": "[0-9a-f]{32}"', '"luot": "CHE"', d['sau'])
+    for d in anh['khoa_lap']:
+        if d['khoa'] == 'k-ht':
+            d['bam_than'] = 'CHE'
+    return anh
 
 
 def test_chuoi_yeu_cau_trung_ban_python(may):
@@ -343,7 +422,7 @@ def test_chuoi_yeu_cau_trung_ban_python(may):
     ma = {r.status_code for r in ra_rs}
     assert {200, 201, 401, 403, 404, 409, 415, 422} <= ma, ma
     phat_lai = [b['ten'] for b, r in zip(BUOC, ra_rs) if r.headers.get('idempotent-replayed') == 'true']
-    assert phat_lai == ['tn_tao_lai', 'tn_ma_lai', 'tn_xoay_lai', 'tn_huy_lai'], phat_lai
+    assert phat_lai == ['tn_tao_lai', 'tn_ma_lai', 'tn_xoay_lai', 'tn_huy_lai', 'ht_h2_lai'], phat_lai
     # mọi tuyến của ba trang trong bảng của cửa đều được bản Rust làm thành công ít nhất một lần
     da_lam = {(b['pt'], re.sub(r'\{\w+\}|(?<=/)\d+(?=/|$)', '{id}', b['duong'].split('?')[0]).replace('/{db0}', '/{id}'))
               for b, r in zip(BUOC, ra_rs) if r.headers.get('x-banin-cua') == 'rust' and r.status_code < 300}
@@ -358,7 +437,7 @@ def _tuyen_cua_trang():
     """(phương thức, mẫu) các tuyến ghi của ba trang trong bảng của cửa — test_cua_rust_ghi bỏ qua các tuyến này (phủ ở đây)."""
     chu = (Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs').read_text('utf-8')
     return {(pt, d) for pt, d, ham in re.findall(r'tuyen_ghi!\(\s*(\w+),\s*"([^"]+)",\s*(\w+)::', chu)
-            if ham in ('tiep_nhan', 'don_mo', 'tripod', 'tripod_loi')}
+            if ham in ('tiep_nhan', 'don_mo', 'tripod', 'tripod_loi', 'tiep_nhan_hoan_tac')}
 
 
 TUYEN = _tuyen_cua_trang()
