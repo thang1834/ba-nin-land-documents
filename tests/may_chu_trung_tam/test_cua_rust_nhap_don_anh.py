@@ -51,9 +51,27 @@ def _mo(m, c, kh):
     return r.json()['id']
 
 
-def _gui(m, c, kh, id_, loai, b, ten='anh.jpg'):
-    return kh.post(f'/api/v1/dia-ban/{c["db0"]}/nhap-don/anh', headers=c['h']['nv'], data={'don_id': id_, 'loai': loai},
-                   files={'tep': (ten, b, 'application/octet-stream')})
+def _gui(m, c, kh, id_, loai, b, ten='anh.jpg', qr=()):
+    tep = [('tep', (ten, b, 'application/octet-stream')), *(('qr', ('qr.jpg', v, 'image/jpeg')) for v in qr)]
+    return kh.post(f'/api/v1/dia-ban/{c["db0"]}/nhap-don/anh', headers=c['h']['nv'], data={'don_id': id_, 'loai': loai}, files=tep)
+
+
+def _the_goc(k=4):
+    """Thẻ chụp gốc độ phân giải cao (k lần 1012 × 638) có mã QR ô 3 px — thu về thẻ 1012 px thì ô còn ~0,75 px, không đọc được —
+    → (thẻ 1012 px JPEG, vùng phải trên 55 % như cat_trang.ts vungQr, JPEG)."""
+    segno = pytest.importorskip('segno')
+    W, H = 1012 * k, 638 * k
+    the = Image.new('RGB', (W, H), (236, 240, 246))
+    d = ImageDraw.Draw(the)
+    d.rectangle((40 * k, 180 * k, 260 * k, 500 * k), fill=(170, 180, 195))
+    q = io.BytesIO()
+    segno.make(QR, error='m').save(q, kind='png', scale=3, border=2)
+    q = Image.open(q).convert('RGB')
+    the.paste(q, (W - q.width - 60 * k, 40 * k))
+    nho, vung = io.BytesIO(), io.BytesIO()
+    the.resize((1012, 638), Image.Resampling.LANCZOS).save(nho, 'JPEG', quality=92)
+    the.crop((int(W * 0.45), 0, W, int(H * 0.55))).save(vung, 'JPEG', quality=92)
+    return nho.getvalue(), vung.getvalue()
 
 
 def _phien(m, id_):
@@ -251,3 +269,41 @@ def _ky_rong():
     b = io.BytesIO()
     im.save(b, 'PNG')
     return b.getvalue()
+
+
+# ------------------------------------------------------------------------------------------------------------ vùng mã QR gốc, máy thợ
+@pytest.mark.parametrize('ben', ['py', 'rs'])
+def test_vung_qr_goc_doc_duoc_khi_the_1012_khong_doc_duoc(may_nd, ben):  # noqa: F811
+    """Người dùng chốt 02/12/2026: trình duyệt gửi kèm vùng mã QR cắt từ ảnh gốc; cả hai bản đọc QR trên đó trước thẻ 1012 px."""
+    m = may_nd
+    kh = getattr(m, ben)
+    nho, vung = _the_goc()
+    c = _gieo_nd(m)
+    id_ = _mo(m, c, kh)
+    r = _gui(m, c, kh, id_, 'truoc', nho)                              # tiền đề: thẻ 1012 px một mình không đọc được mã
+    assert r.status_code == 200 and r.json()['cccd']['nguon'] != 'qr', r.text[:300]
+    id_ = _mo(m, c, kh)                                                # đơn mới: cùng byte thẻ thì bản Python không xử lý lại
+    r = _gui(m, c, kh, id_, 'truoc', nho, qr=[b'khong phai jpeg', vung])   # tệp lạ bỏ qua, vùng thật đọc được
+    assert (r.status_code, r.headers.get('x-banin-cua', 'python')) == (200, 'rust' if ben == 'rs' else 'python'), r.text[:300]
+    assert r.json()['cccd'] == {'so': '001090000001', 'ho_ten': 'Nguyễn Văn Thử', 'ngay_sinh': '01/01/1990', 'nguon': 'qr'}
+
+
+def _bat_may_tho(m, loai, phut=0):
+    """Máy thợ (thiết bị 'tho' của fixture) báo nhận `loai`, hỏi việc `phut` phút trước."""
+    with m.engine.begin() as kn:
+        kn.execute(text("UPDATE thiet_bi SET thong_tin = CAST(:t AS jsonb), dung_cuoi_luc = now() - make_interval(mins => :p) "
+                        "WHERE loai = 'tho'"), {'t': json.dumps({'loai': loai}), 'p': phut})
+
+
+def test_may_tho_trong_trang_thai_phien_hai_ban_nhu_nhau(may_nd):  # noqa: F811
+    m = may_nd
+    c = _gieo_nd(m)
+    id_ = _mo(m, c, m.rs)
+    q = f'/api/v1/dia-ban/{c["db0"]}/nhap-don/phien?id={id_}'
+    assert 'may_tho' not in m.rs.get(q, headers=c['h']['nv']).json()     # chưa có mặt thẻ chờ: không hỏi
+    assert _gui(m, c, m.rs, id_, 'truoc', _the(qr=None)).json()['may_tho'] is False
+    for loai, phut, mong in ((['ocr'], 0, False), (['ocr', 'anh_don'], 0, True), (['anh_don'], 30, False)):
+        _bat_may_tho(m, loai, phut)
+        a, b = m.py.get(q, headers=c['h']['nv']), m.rs.get(q, headers=c['h']['nv'])
+        assert b.headers.get('x-banin-cua') == 'rust' and a.json() == b.json(), (a.text[:300], b.text[:300])
+        assert b.json()['may_tho'] is mong, (loai, phut)

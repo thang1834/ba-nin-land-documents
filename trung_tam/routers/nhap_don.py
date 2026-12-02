@@ -13,8 +13,10 @@ GET  /api/v1/dia-ban/{id}/nhap-don/da-luu/{don}/word  quyền xem — .docx củ
 POST /api/v1/dia-ban/{id}/nhap-don/pdf              quyền xem — tệp PDF A4 (Chromium không giao diện, như Edge trên máy)
 POST /api/v1/dia-ban/{id}/nhap-don/thua             quyền xem — tờ / thửa có trong danh sách phân loại Bước 1 không (dấu ✓ / ✗ cạnh ô)
 POST /api/v1/dia-ban/{id}/nhap-don/phien            quyền sửa — {id?}: mở / nhận lại phiên đơn = đơn đang mở (don_mo) của người dùng
-GET  /api/v1/dia-ban/{id}/nhap-don/phien?id=        quyền sửa — trạng thái phiên (xử lý ảnh mới điện thoại / trang gửi); đã đóng → 404
-POST /api/v1/dia-ban/{id}/nhap-don/anh              quyền sửa — multipart don_id, loai (truoc | sau | chu_ky), tep (JPEG / PNG ≤ 25 MB;
+GET  /api/v1/dia-ban/{id}/nhap-don/phien?id=        quyền sửa — trạng thái phiên (xử lý ảnh mới điện thoại / trang gửi); đã đóng → 404;
+                                                    có mặt thẻ chờ việc anh_don → thêm may_tho (máy thợ đang chạy nhận việc đó)
+POST /api/v1/dia-ban/{id}/nhap-don/anh              quyền sửa — multipart don_id, loai (truoc | sau | chu_ky), qr (≤ 2 JPEG vùng mã QR cắt
+                                                    từ ảnh gốc, đọc QR trước thẻ), tep (JPEG / PNG ≤ 25 MB;
                                                     thẻ CCCD nhận cả PDF quét — lấy trang đầu): ảnh chọn từ file hoặc Ký trên màn hình
                                                     → đơn đang mở → trạng thái phiên
 POST /api/v1/dia-ban/{id}/nhap-don/dung-don         quyền sửa — dựng đơn để lưu (POST /dia-ban/{id}/don sau khi tải tệp lên theo
@@ -217,7 +219,7 @@ def _don_dang_mo(phien, db_id, id_, khoa=False):
     return phien.execute(cau.with_for_update() if khoa else cau).scalar()
 
 
-def _xu_ly(phien, kho, kd, d):
+def _xu_ly(phien, kho, kd, d, qr=None):
     """Ảnh gốc của đơn đang mở `d` chưa xử lý (sha256 khác ket_qua, hay thư mục xử lý đã dọn) → KhoDon.luu_anh như app máy tính; ảnh đã
     gỡ khỏi đơn → gỡ khỏi phiên. Có đổi thì ghi ket_qua (cùng khuôn PUT /don-mo/{id}/ket-qua — điện thoại hiện) → phiên KhoDon.
     Hai lượt cùng đơn đi lần lượt nhờ khóa HÀNG đơn trong CSDL (giữ tới commit), không khóa Python: lối ghi đơn (nap_anh, mo_phien,
@@ -252,7 +254,7 @@ def _xu_ly(phien, kho, kd, d):
                                  'loi': True}, True
             continue
         try:
-            p = kd.luu_anh(kid, loai, raw)
+            p = kd.luu_anh(kid, loai, raw, anh_qr=(qr or {}).get(loai) or ())
             a = p['anh'][loai]
             kq[loai] = {'sha256': goc['sha256'], 'cat': bool(a.get('cat')), 'canh_bao': list(a.get('canh_bao') or [])}
         except (ANH.AnhHong, ANH.AnhKhongHopLe, ANH.AnhQuaLon, cccd.ChuaKy, ValueError, OSError) as e:
@@ -277,7 +279,12 @@ def _tt(phien, ai, d, p):
     moi_nhat = phien.execute(select(M.DonMo.id).where(M.DonMo.dia_ban_id == d.dia_ban_id, M.DonMo.nguoi_dung_id == d.nguoi_dung_id,
                                                       M.DonMo.dong_luc.is_(None))
                              .order_by(M.DonMo.mo_luc.desc(), M.DonMo.id.desc()).limit(1)).scalar()
-    return loi()[1].trang_thai_phien(g, moi_nhat == d.id)
+    tt = loi()[1].trang_thai_phien(g, moi_nhat == d.id)
+    if any(v.get('cho') for v in g['anh'].values()):
+        # mặt thẻ chờ việc anh_don: có máy thợ nào sẽ đọc chữ in không (câu nhắc của trang khác nhau) — như cửa Rust
+        from trung_tam import may_tho as MT
+        tt['may_tho'] = MT.co_may_tho_nhan(phien, 'anh_don')
+    return tt
 
 
 def _trang_thai(phien, ai, d, p):
@@ -568,6 +575,13 @@ class _NapAnhVao(TL.Form):
     don_id: str = Field(..., max_length=40)
     loai: Literal['truoc', 'sau', 'chu_ky']
     tep: UploadFile
+    qr: list[UploadFile] = Field(default_factory=list)
+
+
+# vùng mã QR cắt từ ảnh chụp gốc trình duyệt gửi kèm mặt thẻ đã cắt (02/12/2026 — cat_anh/cat_trang.ts vungQr): đọc QR trên đó trước thẻ
+# 1012 px; tệp lạ / quá cỡ bỏ qua. Cửa Rust: nhap_don_anh.rs QR_SO_TOI_DA / QR_TOI_DA.
+QR_SO_TOI_DA = 2
+QR_TOI_DA = 8 * 1024 * 1024
 
 
 @router.post('/dia-ban/{id_}/nhap-don/anh')
@@ -579,10 +593,20 @@ async def nap_anh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phie
     await run_in_threadpool(_dia_ban, phien, ai, id_, 'sua')
     await run_in_threadpool(nha, phien)
     async with TL.nhan(request, _NapAnhVao) as vao:
-        return await run_in_threadpool(_nap_anh, phien, ai, request, id_, vao.don_id, vao.loai, vao.tep)
+        return await run_in_threadpool(_nap_anh, phien, ai, request, id_, vao.don_id, vao.loai, vao.tep, vao.qr)
 
 
-def _nap_anh(phien, ai, request, id_, don_id, loai, tep):
+def _vung_qr(cac):
+    """Các vùng mã QR gửi kèm (JPEG ≤ QR_TOI_DA, tối đa QR_SO_TOI_DA) → [bytes]."""
+    ra = []
+    for t in (cac or [])[:QR_SO_TOI_DA]:
+        b = t.file.read(QR_TOI_DA + 1)
+        if len(b) <= QR_TOI_DA and b[:3] == b'\xff\xd8\xff':
+            ra.append(b)
+    return ra
+
+
+def _nap_anh(phien, ai, request, id_, don_id, loai, tep, qr=()):
     du_lieu = tep.file.read(DM.ANH_TOI_DA + 1)
     if len(du_lieu) > DM.ANH_TOI_DA:
         raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
@@ -606,7 +630,7 @@ def _nap_anh(phien, ai, request, id_, don_id, loai, tep):
         raise LoiApi(404, KHONG_CO, 'Đơn điện thoại này đã đóng — tải lại trang (F5).')
     kho, kd = _kho_don(request)
     DM.nhan_anh(phien, kho, ai, d, loai, du_lieu)
-    return _trang_thai(phien, ai, d, _xu_ly(phien, kho, kd, d))
+    return _trang_thai(phien, ai, d, _xu_ly(phien, kho, kd, d, {loai: _vung_qr(qr)} if loai != 'chu_ky' else None))
 
 
 # ------------------------------------------------------------------------------------------------------------ sửa đơn đã lưu

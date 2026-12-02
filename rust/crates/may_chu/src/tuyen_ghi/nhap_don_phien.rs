@@ -150,6 +150,23 @@ pub(super) fn khong_xu_ly(anh_goc: &J, ket_qua: &J, anh_p: &[(Box<str>, J)], tru
     Ok(())
 }
 
+/// = may_tho.PHUT_HOAT_DONG: máy thợ không hỏi việc quá chừng này phút coi như chưa chạy.
+const PHUT_HOAT_DONG: i32 = 10;
+/// Có máy thợ còn hiệu lực, hỏi việc trong PHUT_HOAT_DONG phút, báo nhận loại việc $2 (`thong_tin.loai` của PUT /tho/thong-tin) — cùng
+/// câu với `may_tho.co_may_tho_nhan`. PR #975 (doc_phieu, chưa gộp lúc viết) có câu riêng cho `doc_phieu`: gộp hai chỗ khi gộp.
+const SQL_CO_MAY_THO: &str = "SELECT EXISTS (SELECT 1 FROM thiet_bi WHERE loai = 'tho' AND thu_hoi_luc IS NULL
+  AND dung_cuoi_luc >= clock_timestamp() - make_interval(mins => $1)
+  AND jsonb_typeof(thong_tin->'loai') = 'array' AND thong_tin->'loai' ? $2)";
+
+/// Có máy thợ đang chạy nhận việc `loai` không.
+pub(super) async fn co_may_tho_nhan(g: &mut Ghi<'_>, loai: &str) -> Kq<bool> {
+    Ok(sqlx::query_scalar(SQL_CO_MAY_THO)
+        .bind(PHUT_HOAT_DONG)
+        .bind(loai)
+        .fetch_one(&mut *g.kn)
+        .await?)
+}
+
 /// Cột JSONB đọc như json.loads (NULL → None).
 pub(super) fn cot(r: &sqlx::postgres::PgRow, ten: &str) -> Kq<J> {
     match r.try_get::<Option<String>, _>(ten)? {
@@ -181,6 +198,13 @@ pub(super) async fn trang_thai_v(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -
     let p = doc_phien(tm)?.ok_or(Loi::Nhuong("phiên chưa có phien.json (KhoDon.dam_bao tạo)"))?;
     let anh_p = anh_phien(&p)?;
     khong_xu_ly(&anh_goc, &ket_qua, anh_p, None)?;
+    // mặt thẻ chờ việc anh_don: trang cần biết có máy thợ nào sẽ đọc chữ in không (câu nhắc khác nhau) — chỉ hỏi khi có mặt đang chờ
+    let co_cho = anh_p.iter().any(|(_, v)| matches!(v, J::Tu(a) if lay(a, "cho").is_some_and(dung)));
+    let may_tho = if co_cho {
+        Some(co_may_tho_nhan(g, super::nhap_don_anh::LOAI_VIEC).await?)
+    } else {
+        None
+    };
     // gon(p) — id, rev thay bằng của đơn đang mở (_tt)
     let mut anh = Tu::default();
     if lay(&p, "id").is_none() {
@@ -225,6 +249,9 @@ pub(super) async fn trang_thai_v(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -
     ra.dat("du", V::Dung(co("chu_ky") && co("truoc") && co("sau")));
     ra.dat("co_cccd", V::Dung(co("truoc") || co("sau")));
     ra.dat("chua_doc", V::Dung(co("truoc") && !chu_hay_so));
+    if let Some(m) = may_tho {
+        ra.dat("may_tho", V::Dung(m));
+    }
     Ok(V::Tu(ra))
 }
 

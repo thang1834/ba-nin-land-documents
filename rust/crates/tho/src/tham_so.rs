@@ -2,6 +2,7 @@
 //! nargs='+', lặp thì lấy lần cuối; sai → trợ giúp ngắn + câu lỗi, mã thoát 2.
 
 use crate::anh::LAM_ANH;
+use crate::anh_don::LAM_ANH_DON;
 use crate::viec::{BO_LOAI_CU, LAM};
 
 pub const PROG: &str = "banin-tho";
@@ -43,8 +44,8 @@ const TUY_CHON: &[&str] = &[
 pub fn cach_dung() -> String {
     format!(
         "usage: {PROG} [-h] --may-chu MAY_CHU [--ten TEN] [--in-khoa] [--loai {{{}}} [{{{}}} ...]] [--workers WORKERS] [--mot-lan]\n                 [--nghi NGHI] [--thu-muc-doi-ten THƯ MỤC [THƯ MỤC ...]]\n                 {{{}}}\n",
-        [LAM, LAM_ANH, BO_LOAI_CU].concat().join(","),
-        [LAM, LAM_ANH, BO_LOAI_CU].concat().join(","),
+        [LAM, LAM_ANH_DON, LAM_ANH, BO_LOAI_CU].concat().join(","),
+        [LAM, LAM_ANH_DON, LAM_ANH, BO_LOAI_CU].concat().join(","),
         LENH.join(",")
     )
 }
@@ -53,7 +54,7 @@ pub fn tro_giup() -> String {
     format!(
         "{}\nMáy thợ: nhận việc nặng từ máy chủ trung tâm và làm (bản Rust của python -m trung_tam.tho)\n\n\
 positional arguments:\n  {{{}}}\n                        dang-ky: cấp khóa thợ cho máy này (một lần); chay: vòng nhận việc; cai-tu-chay / go-tu-chay: đăng ký /\n                        gỡ tác vụ Task Scheduler chạy máy thợ nền khi đăng nhập Windows; giu-chay: vỏ chạy nền mà tác vụ đó gọi\n\n\
-options:\n  -h, --help            show this help message and exit\n  --may-chu MAY_CHU     địa chỉ máy chủ trung tâm, vd https://may-chu.example\n  --ten TEN             dang-ky: tên máy thợ hiện ở trang quản trị (mặc định \"Máy thợ <tên máy>\")\n  --in-khoa             dang-ky: không lưu khóa vào Windows Credential Manager mà in ra màn hình một lần (máy không ghi được Credential\n                        Manager) — tự đặt vào biến TRUNG_TAM_KHOA_THO\n  --loai L [L ...]     loại việc máy này nhận (mặc định: mọi loại làm được, trừ việc ảnh anh_trang, anh_don — chỉ nhận khi khai)\n  --workers WORKERS     số hồ sơ Bước 4 OCR song song (mặc định 4)\n  --mot-lan             làm hết việc đang chờ rồi thoát\n  --nghi NGHI           số giây nghỉ khi hàng đợi trống (mặc định 10)\n  --thu-muc-doi-ten THƯ MỤC [THƯ MỤC ...]\n                        thư mục PDF quét trên máy này cho Đổi tên theo mã GCN từ app (app chọn thư mục này hoặc thư mục con một cấp)\n",
+options:\n  -h, --help            show this help message and exit\n  --may-chu MAY_CHU     địa chỉ máy chủ trung tâm, vd https://may-chu.example\n  --ten TEN             dang-ky: tên máy thợ hiện ở trang quản trị (mặc định \"Máy thợ <tên máy>\")\n  --in-khoa             dang-ky: không lưu khóa vào Windows Credential Manager mà in ra màn hình một lần (máy không ghi được Credential\n                        Manager) — tự đặt vào biến TRUNG_TAM_KHOA_THO\n  --loai L [L ...]     loại việc máy này nhận (mặc định: mọi loại làm được, trừ việc ảnh anh_trang — chỉ nhận khi khai)\n  --workers WORKERS     số hồ sơ Bước 4 OCR song song (mặc định 4)\n  --mot-lan             làm hết việc đang chờ rồi thoát\n  --nghi NGHI           số giây nghỉ khi hàng đợi trống (mặc định 10)\n  --thu-muc-doi-ten THƯ MỤC [THƯ MỤC ...]\n                        thư mục PDF quét trên máy này cho Đổi tên theo mã GCN từ app (app chọn thư mục này hoặc thư mục con một cấp)\n",
         cach_dung(),
         LENH.join(",")
     )
@@ -187,11 +188,11 @@ pub fn doc(argv: &[String]) -> Result<ThamSo, Thoat> {
                 let ds = nhieu(&mut i)?;
                 if let Some(x) = ds
                     .iter()
-                    .find(|x| !LAM.contains(&x.as_str()) && !LAM_ANH.contains(&x.as_str()) && !BO_LOAI_CU.contains(&x.as_str()))
+                    .find(|x| ![LAM, LAM_ANH_DON, LAM_ANH, BO_LOAI_CU].concat().contains(&x.as_str()))
                 {
                     return Err(sai(&format!(
                         "argument --loai: invalid choice: '{x}' (choose from {})",
-                        [LAM, LAM_ANH, BO_LOAI_CU]
+                        [LAM, LAM_ANH_DON, LAM_ANH, BO_LOAI_CU]
                             .concat()
                             .iter()
                             .map(|x| format!("'{x}'"))
@@ -219,7 +220,7 @@ pub fn doc(argv: &[String]) -> Result<ThamSo, Thoat> {
         may_chu: may_chu.unwrap_or_default(),
         ten,
         in_khoa,
-        loai: loai.unwrap_or_else(|| LAM.iter().map(|x| x.to_string()).collect()),
+        loai: loai.unwrap_or_else(|| [LAM, LAM_ANH_DON].concat().iter().map(|x| x.to_string()).collect()),
         workers,
         mot_lan,
         nghi,
@@ -257,6 +258,6 @@ mod tests {
         assert!(d("dang-ky --may-chu x --in-khoa").is_ok_and(|t| t.in_khoa) && d("dang-ky --may-chu x").is_ok_and(|t| !t.in_khoa));
         assert!(d("dang-ky --may-chu x --in-khoa=1").is_err_and(|e| e.chu.contains("argument --in-khoa: ignored explicit argument")));
         let t = d("chay --may-chu x").map(|t| t.loai);
-        assert!(t.is_ok_and(|l| l == ["ocr", "doc_ban_do", "doi_ten_doc", "doi_ten_doi"]));
+        assert!(t.is_ok_and(|l| l == ["ocr", "doc_ban_do", "doi_ten_doc", "doi_ten_doi", "anh_don"]));
     }
 }

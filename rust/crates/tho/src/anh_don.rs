@@ -7,7 +7,8 @@
 //! (thân có `don_id` — tuyến chỉ có bản Rust). Máy thợ không có rapidocr / onnxruntime: vẫn làm rõ, bỏ phần đọc chữ.
 //!
 //! Ảnh CCCD chỉ nằm trong thư mục tạm `gtdd_anh_tho_*` của lượt làm (xóa ngay khi đọc xong) và trong bộ nhớ (docs/bao-mat-luu-tru.md
-//! mục 6); không gọi LLM. Chỉ nhận khi khai `--loai anh_don` (như `anh_trang`).
+//! mục 6); không gọi LLM. Máy thợ Rust nhận MẶC ĐỊNH (người dùng chốt 02/12/2026 — khác `anh_trang`) và báo loại việc nhận ở
+//! PUT /tho/thong-tin: trang Nhập đơn dựa vào đó nói có / chưa có máy thợ đọc chữ in.
 
 use std::fs;
 use std::path::Path;
@@ -24,6 +25,8 @@ use crate::kho_dem::TamThoi;
 use crate::may_chu::{Kq, Loi, MayChu, Viec};
 use crate::viec::MoiTruong;
 
+/// Loại việc máy thợ Rust nhận mặc định ở file này.
+pub const LAM_ANH_DON: &[&str] = &["anh_don"];
 /// `cccd.quet_the`: JPEG thẻ chất lượng 92.
 const CHAT_LUONG: u8 = 92;
 

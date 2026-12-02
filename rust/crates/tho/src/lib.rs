@@ -64,7 +64,7 @@ pub fn chinh(argv: &[String]) -> i32 {
     let loai: Vec<String> = a
         .loai
         .iter()
-        .filter(|x| LAM.contains(&x.as_str()) || anh::LAM_ANH.contains(&x.as_str()))
+        .filter(|x| LAM.contains(&x.as_str()) || anh_don::LAM_ANH_DON.contains(&x.as_str()) || anh::LAM_ANH.contains(&x.as_str()))
         .cloned()
         .collect();
     if loai.is_empty() {

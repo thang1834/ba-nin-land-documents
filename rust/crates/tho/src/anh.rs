@@ -23,8 +23,8 @@ use crate::kho_dem::TamThoi;
 use crate::may_chu::{Kq, Loi, MayChu, Viec};
 use crate::viec::MoiTruong;
 
-/// Loại việc ảnh máy thợ làm được — chỉ nhận khi khai `--loai` (`anh_trang` GĐ A: chưa xử lý ảnh thật; `anh_don`: [`crate::anh_don`]).
-pub const LAM_ANH: &[&str] = &["anh_trang", "anh_don"];
+/// Loại việc ảnh máy thợ làm được — chỉ nhận khi khai `--loai` (GĐ A: chưa xử lý ảnh thật).
+pub const LAM_ANH: &[&str] = &["anh_trang"];
 /// Tiền tố thư mục tạm của việc ảnh (riêng máy thợ — khác `gtdd_anh_` của Bước 4 bản Python).
 pub const TIEN_TO_TAM: &str = "gtdd_anh_tho_";
 /// = config.TAM_SOT_GIAY: thư mục tạm sót cũ hơn chừng này giây mới dọn (lượt đang chạy luôn trẻ hơn).

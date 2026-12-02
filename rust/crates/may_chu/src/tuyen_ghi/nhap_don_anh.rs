@@ -3,7 +3,8 @@
 //! xử lý NGAY trên máy chủ phần nhẹ, không cần OpenCV:
 //!
 //! - **Mặt thẻ** (`truoc` / `sau`) mà trình duyệt đã cắt sẵn (`cat_trang.ts` chế độ GT: JPEG đúng 1012 × 638 — cỡ thẻ ra của bản Python):
-//!   ảnh thẻ của phiên = đúng byte đã nhận; đọc QR bằng `anh::doc_qr` (mặt vừa gửi, rồi mặt kia đã có trong phiên — như `doc_cccd`); lời
+//!   ảnh thẻ của phiên = đúng byte đã nhận; đọc QR bằng `anh::doc_qr` — vùng mã QR cắt từ ảnh chụp gốc trình duyệt gửi kèm (`qr`, ≤ 2
+//!   JPEG — như `anh_goc` của `doc_cccd`) trước, rồi thẻ 1012 px, rồi mặt kia đã có trong phiên; lời
 //!   hướng dẫn chụp lại tính được trên thẻ đã cắt (`anh::the::danh_gia_the`: mờ, lóa, tối). Làm rõ thẻ, xoay thẻ lộn ngược và đọc chữ in
 //!   khi không có QR là việc nền `anh_don` của máy thợ (tham_so {don_id, loai, sha_goc, tep, doc_chu}); mục ảnh của phiên mang `cho`
 //!   (trang hiện "đang chờ máy thợ") tới khi máy thợ báo xong (POST /tho/viec/{id}/anh-xong — tho_anh.rs). Không có máy thợ nào bật: đơn
@@ -18,6 +19,9 @@
 //! Nhường Python (trước mọi lần ghi): thân multipart thiếu / lạ (FastAPI báo 422), tệp quá 25 MB, PDF (lấy trang đầu trong tiến trình con
 //! giải mã), không phải JPEG / PNG (415), mặt thẻ KHÔNG phải JPEG 1012 × 638 (trình duyệt không cắt được — OpenCV của KhoDon cắt), chữ ký
 //! khai quá 60 triệu điểm / không giải mã được / 16 bit (Pillow), đơn còn ảnh KHÁC phải xử lý, phien.json hỏng.
+//!
+//! CHƯA BẬT trên máy chủ thật (người dùng chốt 02/12/2026): chỉ bật dòng công tắc của tuyến này sau khi đã đo tỉ lệ đọc QR (thẻ + vùng
+//! QR gốc) trên điện thoại thật; trạng thái phiên trả `may_tho` khi có mặt thẻ chờ (nhap_don_phien.rs `co_may_tho_nhan`).
 
 use std::io::Cursor;
 use std::path::Path;
@@ -41,6 +45,9 @@ const DIEM_TOI_DA: u64 = 60_000_000;
 const CHU_KY_RONG: usize = 1200;
 /// routers/don_dkdd.O_THE — kết quả đọc thẻ giữ trong ket_qua.cccd.
 const O_THE: [&str; 6] = ["so", "ho_ten", "ngay_sinh", "gioi_tinh", "dia_chi", "nguon"];
+/// Vùng mã QR gửi kèm thẻ (`qr`): số tệp tối đa, trần byte mỗi tệp (= routers/nhap_don.QR_SO_TOI_DA / QR_TOI_DA).
+pub const QR_SO_TOI_DA: usize = 2;
+pub const QR_TOI_DA: usize = 8 * 1024 * 1024;
 /// Loại việc nền của máy thợ (viec.LOAI_ANH).
 pub const LOAI_VIEC: &str = "anh_don";
 const CAU_DONG: &str = "Đơn điện thoại này đã đóng — tải lại trang (F5).";
@@ -345,6 +352,14 @@ pub async fn nap(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .filter(|p| p.la_tep)
         .ok_or(Loi::Nhuong("thiếu tệp: FastAPI báo 422"))?;
     let du_lieu = Bytes::copy_from_slice(tep.du_lieu);
+    // vùng mã QR cắt từ ảnh chụp gốc (trình duyệt gửi kèm thẻ — `qr`, tối đa QR_SO_TOI_DA tệp JPEG): đọc trước thẻ 1012 px như
+    // `doc_cccd(anh_goc=…)`; tệp lạ thì bỏ qua (như bản Python)
+    let vung_qr: Vec<Vec<u8>> = cac
+        .iter()
+        .filter(|p| p.ten == "qr" && p.la_tep && p.du_lieu.len() <= QR_TOI_DA && p.du_lieu.starts_with(b"\xff\xd8\xff"))
+        .take(QR_SO_TOI_DA)
+        .map(|p| p.du_lieu.to_vec())
+        .collect();
     if du_lieu.len() > don_mo::ANH_TOI_DA {
         return Err(Loi::Nhuong("ảnh quá 25 MB: bản Python trả 413"));
     }
@@ -393,8 +408,10 @@ pub async fn nap(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         }
         let bgr = bgr_jpeg(&b).ok_or(Loi::Nhuong("JPEG thẻ không giải mã được"))?;
         let canh_bao = anh::the::danh_gia_the(&bgr);
-        let qr = anh::doc_qr(&bgr)
-            .and_then(|s| tach_qr(&s))
+        let qr = vung_qr
+            .iter()
+            .find_map(|v| qr_cua(v))
+            .or_else(|| anh::doc_qr(&bgr).and_then(|s| tach_qr(&s)))
             .or_else(|| anh_khac.as_deref().and_then(qr_cua));
         Ok(XuLy::The { canh_bao, qr })
     })

@@ -73,7 +73,7 @@ onBeforeUnmount(() => {
   boXem()
 })
 
-async function gui(loai: LoaiAnh, tep: Blob, ten: string) {
+async function gui(loai: LoaiAnh, tep: Blob, ten: string, qr: Blob[] = []) {
   if (don.value?.id == null) return
   dangGui.value = loai
   try {
@@ -81,6 +81,7 @@ async function gui(loai: LoaiAnh, tep: Blob, ten: string) {
     f.append('don_id', String(don.value.id))
     f.append('loai', loai)
     f.append('tep', tep, ten)
+    for (const v of qr) f.append('qr', v, 'qr.jpg')       // vùng mã QR cắt từ ảnh gốc — máy chủ đọc mã trên đó trước thẻ đã cắt
     const moi = chuanDon(await trungTam.guiForm<DonMoDt & { id: string }>(`/api/v1/dia-ban/${props.diaBan}/nhap-don/anh`, f))
     don.value = moi
     if (xem[loai]) URL.revokeObjectURL(xem[loai]!)
@@ -111,13 +112,13 @@ function chonTep(loai: LoaiAnh, e: Event) {
 /** Cắt thẻ trên điện thoại rồi gửi; không thấy thẻ thì gửi cả ảnh thu nhỏ (máy chủ tự cắt). */
 async function catRoiGui(loai: LoaiAnh, tep: File) {
   dangGui.value = loai
-  let g: { anh: Blob; ten: string }
+  let g: { anh: Blob; ten: string; qr: Blob[] }
   try {
-    g = await anhDeGui(tep, 'GT')
+    g = await anhDeGui(tep, 'GT', true)
   } finally {
     dangGui.value = null
   }
-  await gui(loai, g.anh, g.ten)
+  await gui(loai, g.anh, g.ten, g.qr)
 }
 const nhanNut = (loai: LoaiAnh) => (loai === 'chu_ky' ? (trangThaiMuc(don.value, loai).co ? 'Ký lại' : 'Ký')
   : trangThaiMuc(don.value, loai).co ? 'Chụp lại' : `Chụp ${TEN_LOAI[loai].toLowerCase()}`)
