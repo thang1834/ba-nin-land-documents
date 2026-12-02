@@ -17,6 +17,8 @@ path = "src/main.rs"
 axum.workspace = true
 base64.workspace = true
 bao_cao_ngay = { path = "../bao_cao_ngay" }
+# Lưu vào hồ sơ đơn ĐKĐĐ (tuyen_ghi/nhap_don_ho_so.rs): tiếp nhận bổ sung + gộp manifest / tổng kết như Bước 4
+buoc_4_chung = { path = "../buoc_4_chung" }
 cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
 don = { path = "../don" }
@@ -42,6 +44,8 @@ regex.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 sha2.workspace = true
+# bảng rà soát ghi rồi đọc lại như write_review / read_review (tuyen_ghi/nhap_don_ho_so.rs)
+so_sach = { path = "../so_sach" }
 sqlx.workspace = true
 tokio = { workspace = true, features = ["fs", "process", "sync", "time"] }
 tower-service.workspace = true
