@@ -290,12 +290,10 @@ def ban_trong(dr, thu_muc_id):
 
 
 def tep_kho(goc=KHO_TEP):
-    """{sha256: đường dẫn} của kho tệp trên đĩa (<2>/<2>/<sha256>; tên tạm đang chép dở không tính). Thư mục chấm (.drive / .crc /
-    .ban_sao — dấu, .viec_tam — ảnh tạm của việc máy thợ, 02/12/2026) không phải tệp kho: Path.glob('*') vẫn khớp tên chấm nên bỏ ở đây —
-    trước đó dấu .drive/<2>/<2>/<sha> cũng bị đếm như tệp kho."""
+    """{sha256: đường dẫn} của kho tệp trên đĩa (<2>/<2>/<sha256>; tên tạm đang chép dở không tính)."""
     out = {}
     for p in Path(goc).glob('*/*/*'):
-        if p.is_file() and MAU_SHA.fullmatch(p.name) and not p.parent.parent.name.startswith('.'):
+        if p.is_file() and MAU_SHA.fullmatch(p.name):
             out[p.name] = p
     return out
 

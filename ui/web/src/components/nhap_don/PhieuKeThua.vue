@@ -7,7 +7,7 @@
 //     dụng vào đơn phát `ap` (trang điền vào form — phieu-ke-thua.ts: apDungPhieu). Diện tích, xứ đồng không đọc.
 //     Máy chủ bật đọc trên máy thợ (02/12/2026): trả việc `doc_phieu` → dải "Đang chờ máy thợ…" + nút Hủy lượt đọc, chờ việc xong (choDocPhieu)
 //     rồi hiện bảng như trên; đóng hộp / Đọc phiếu khác khi đang chờ thì hủy việc. Không có máy thợ đang chạy → báo nổi (409).
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { bieuTuong } from '../../bieu-tuong'
@@ -101,6 +101,8 @@ watch(mo, v => {
   if (v) ten.value = props.hoTen
   else huyDoc()                                             // đóng hộp khi máy thợ chưa đọc xong: hủy việc
 }, { immediate: true })
+// rời trang khi máy thợ chưa đọc xong: thôi chờ, hủy việc
+onBeforeUnmount(huyDoc)
 defineExpose({ datLai })
 </script>
 

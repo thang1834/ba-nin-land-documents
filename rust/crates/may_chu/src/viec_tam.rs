@@ -1,10 +1,12 @@
 //! Thư mục tạm của việc máy thợ trong kho tệp: `<kho>/.viec_tam/<2>/<2>/<sha256>` (02/12/2026 — người dùng chốt, docs/bao-mat-luu-tru.md
 //! mục 6). Ảnh Phiếu kê thửa tuyến xếp việc `doc_phieu` nhận (tuyen_ghi/nhap_don_doc_phieu.rs) nằm ở đây tới khi máy thợ đọc xong — KHÔNG
-//! vào kho tệp thường: thư mục chấm thì lượt đưa lên Drive (`kho_drive dong-bo`), sao lưu kho tệp (`banin-van-hanh sao-luu`, bản sao
-//! thứ hai của máy quản trị) đều bỏ qua. `GET /tho/tep/{sha256}` tìm thêm ở đây cho tệp của một việc `doc_phieu` đang làm (tep/kho.rs).
+//! vào kho tệp thường: thư mục chấm thì lượt đưa lên Drive (`kho_drive dong-bo`) bỏ qua; sao lưu kho tệp (`banin-van-hanh sao-luu`, bản
+//! sao thứ hai của máy quản trị) chỉ lấy `<2>/<2>/<sha>` ở gốc kho nên cũng không lấy. `GET /tho/tep/{sha256}` phát tệp ở đây cho việc
+//! `doc_phieu` đang làm — máy thợ giữ sha chỉ qua việc đó thì CHỈ từ đây, không bao giờ từ kho tệp thường (tep/kho.rs).
 //!
 //! Dọn (bản Python: trung_tam/viec_tam.py — cùng quy tắc): tuyến báo xong xóa tệp của việc ngay; lượt quét của máy làm việc máy chủ
-//! (mỗi phút, cạnh `viec.tra_qua_han`) đặt `loi` cho việc `doc_phieu` chờ quá [`GIU_GIAY`] (không máy thợ nào nhận) rồi xóa mọi tệp
+//! (mỗi phút, cạnh `viec.tra_qua_han`) đặt `loi` cho việc `doc_phieu` chờ / đang làm quá [`GIU_GIAY`] (không máy thợ nào nhận, hay
+//! máy thợ treo) rồi xóa mọi tệp
 //! không thuộc việc `doc_phieu` đang chờ / đang làm nào mà đã nằm quá [`MOI_GIAY`] giây (tuyến ghi tệp trước khi commit việc) — việc xong,
 //! lỗi, bị hủy hay tệp sót đều rời đĩa trong khoảng một phút.
 
@@ -15,7 +17,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::viec_chung::PhatViec;
 
-/// Tên thư mục tạm trong kho tệp (thư mục chấm: Drive / sao lưu bỏ qua).
+/// Tên thư mục tạm trong kho tệp (thư mục chấm: Drive bỏ qua; sâu bốn tầng: sao lưu không lấy).
 pub const THU_MUC: &str = ".viec_tam";
 /// Loại việc dùng thư mục này.
 pub const LOAI: &str = "doc_phieu";
@@ -24,11 +26,17 @@ pub const GIU_GIAY: i64 = 3600;
 /// Tệp không thuộc việc nào đang mở nằm quá chừng này giây thì xóa.
 pub const MOI_GIAY: u64 = 120;
 /// Câu lỗi của việc chờ quá giờ (trang Nhập đơn hiện câu này).
-pub const CAU_QUA_GIO: &str = "Quá 1 giờ chưa có máy thợ nhận đọc phiếu — chọn ảnh đọc lại, hoặc gõ tay Tờ / Thửa.";
+pub const CAU_QUA_GIO: &str =
+    "Quá 1 giờ chưa đọc xong phiếu (chưa có máy thợ nhận, hoặc máy thợ đọc quá lâu) — chọn ảnh đọc lại, hoặc gõ tay Tờ / Thửa.";
 
 /// Các sha256 của việc `doc_phieu` đang chờ / đang làm.
 pub const SQL_DANG_DUNG: &str = "SELECT DISTINCT jsonb_array_elements_text(tham_so->'tep') FROM viec
   WHERE loai = 'doc_phieu' AND trang_thai IN ('cho', 'dang_lam') AND jsonb_typeof(tham_so->'tep') = 'array'";
+/// Máy thợ `$2` giữ tệp `$1` CHỈ qua việc `doc_phieu` (không qua việc loại khác) → tệp chỉ phát từ thư mục tạm, không bao giờ từ kho tệp
+/// thường (kiểm chéo #975) — viec_tam.SQL_CHI_PHIEU.
+pub const SQL_CHI_PHIEU: &str = "SELECT coalesce(bool_or(v.loai = 'doc_phieu') AND NOT bool_or(v.loai <> 'doc_phieu'), false)
+  FROM viec_tep vt JOIN viec v ON v.id = vt.viec_id
+  WHERE vt.sha256 = $1 AND v.thiet_bi_nhan_id = $2 AND v.trang_thai = 'dang_lam' AND v.han_thue > now()";
 /// Tệp `$1` thuộc một việc `doc_phieu` đang làm (đã phát viec_tep lúc giao) — điều kiện tìm ở thư mục tạm của GET /tho/tep.
 pub const SQL_CUA_VIEC: &str = "SELECT EXISTS (SELECT 1 FROM viec_tep vt JOIN viec v ON v.id = vt.viec_id
   WHERE vt.sha256 = $1 AND v.loai = 'doc_phieu' AND v.trang_thai = 'dang_lam')";
@@ -75,10 +83,11 @@ pub fn don_tep(goc: &Path, giu: &HashSet<String>, bay_gio: SystemTime) -> usize 
     so
 }
 
-/// Việc `doc_phieu` chờ quá [`GIU_GIAY`] → `loi` ([`CAU_QUA_GIO`]) kèm sự kiện `viec`; dòng đang bị khóa bỏ qua (lượt sau) → số việc.
+/// Việc `doc_phieu` chờ / đang làm quá [`GIU_GIAY`] tính từ lúc tạo (không máy thợ nào nhận, hay máy thợ treo giữa lúc đọc) → `loi`
+/// ([`CAU_QUA_GIO`]) kèm sự kiện `viec`; dòng đang bị khóa bỏ qua (lượt sau) → số việc.
 pub(crate) async fn het_gio<P: PhatViec>(p: &mut P) -> Result<usize, P::Loi> {
     let ids: Vec<i64> = sqlx::query_scalar(
-        "SELECT id FROM viec WHERE loai = 'doc_phieu' AND trang_thai = 'cho' AND tao_luc < now() - make_interval(secs => $1::float8)
+        "SELECT id FROM viec WHERE loai = 'doc_phieu' AND trang_thai IN ('cho', 'dang_lam') AND tao_luc < now() - make_interval(secs => $1::float8)
           ORDER BY id FOR UPDATE SKIP LOCKED",
     )
     .bind(GIU_GIAY as f64)

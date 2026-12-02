@@ -53,6 +53,8 @@ export function docPhieu(diaBan: number | null, tep: File[]): Promise<TraLoiDoc>
 
 /** Nhịp hỏi lại việc đọc phiếu (lưới đỡ khi sự kiện `viec` không tới — luồng đứt). */
 export const NHIP_HOI_PHIEU_MS = 5000
+/** GET /viec/{id} hỏng (mạng / 5xx) liền chừng này lần thì thôi chờ, báo lỗi. */
+export const LAN_HONG_TOI_DA = 3
 
 /** Chờ việc đọc phiếu `id` thôi mở (xong / lỗi / hủy) → việc cuối; `capNhat` nhận việc mỗi lần đổi (đang chờ máy thợ → đang đọc).
  *  Sự kiện `viec` của việc này đánh thức ngay; không có thì hỏi lại mỗi NHIP_HOI_PHIEU_MS. `conTheoDoi()` false (đóng hộp, bấm Hủy) →
@@ -64,17 +66,34 @@ export async function choDocPhieu(id: number, tc: {
   nghe?: (nhan: (sk: SuKien) => void) => () => void
 }): Promise<ViecTho | null> {
   const ngu = tc.ngu ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)))
+  // sự kiện tới bất cứ lúc nào (cả lúc đang hỏi GET): ghi cờ, đánh thức lượt chờ đang có — lượt hỏi kế tiếp không chờ hết nhịp
+  const co = { suKien: false }
   let danhThuc: (() => void) | null = null
   const bo = (tc.nghe ?? (n => ngheSuKien(null, n)))(sk => {
-    if (sk.doi_tuong === 'viec' && sk.doi_tuong_id === String(id)) danhThuc?.()
+    if (sk.doi_tuong !== 'viec' || sk.doi_tuong_id !== String(id)) return
+    co.suKien = true
+    danhThuc?.()
   })
+  let hong = 0
   try {
     while (tc.conTheoDoi()) {
-      const v = await motViec(id)
+      co.suKien = false
+      let v: ViecTho
+      try {
+        v = await motViec(id)
+        hong = 0
+      } catch (e) {
+        // mạng chập chờn / máy chủ tạm lỗi: hỏi lại sau một nhịp (việc vẫn chạy trên máy thợ); lỗi khác hay hỏng liền LAN_HONG_TOI_DA lần → ném
+        if (!(e instanceof LoiApi) || !(e.status === 0 || e.status >= 500) || ++hong >= LAN_HONG_TOI_DA) throw e
+        await ngu(NHIP_HOI_PHIEU_MS)
+        continue
+      }
       if (!tc.conTheoDoi()) return null
       tc.capNhat?.(v)
       if (!dangMo(v)) return v
+      if (co.suKien) continue
       await Promise.race([ngu(NHIP_HOI_PHIEU_MS), new Promise<void>(r => { danhThuc = r })])
+      danhThuc = null
     }
     return null
   } finally {

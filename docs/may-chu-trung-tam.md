@@ -165,7 +165,7 @@ trung_tam/
   han_luu.py         python -m trung_tam.han_luu [--thu] — tự dọn theo hạn lưu mỗi đêm (timer banin-han-luu, TRUNG_TAM_HAN_LUU mặc định tat): ảnh Tiếp nhận 30 ngày, tn_lich_su 90 ngày, nhat_ky 24 tháng; không đụng Drive (BM-13) — quan-tri-may-chu.md mục 3
   viec.py            hàng đợi việc có hạn thuê: tao, nhan (SKIP LOCKED), gia_han, xong, bao_loi, huy — mục 5e
   viec_ton.py        việc tồn + trạng thái máy thợ cho thanh bên (chỉ đếm): máy thợ còn sống, việc chờ / đang làm, hồ sơ tiếp nhận tồn, dòng chưa kiểm, báo cáo chờ bàn giao — mục 5e
-  viec_tam.py        thư mục tạm <kho>/.viec_tam/ của việc máy thợ (ảnh phiếu kê thửa của việc doc_phieu): đường dẫn, GET /tho/tep tìm thêm ở đó, lượt dọn mỗi phút của lam_viec (việc chờ quá 1 giờ → lỗi, tệp không còn việc giữ → xóa) — bao-mat-luu-tru.md mục 6
+  viec_tam.py        thư mục tạm <kho>/.viec_tam/ của việc máy thợ (ảnh phiếu kê thửa của việc doc_phieu): đường dẫn, GET /tho/tep tìm thêm ở đó, lượt dọn mỗi phút của lam_viec (việc chờ / đang làm quá 1 giờ → lỗi, tệp không còn việc giữ → xóa) — bao-mat-luu-tru.md mục 6
   kiem_trung.py      kiểm trùng xuyên trang: mã GCN / tờ–thửa / số CCCD (khớp đủ) → nơi đã có ở Tiếp nhận, Nhập đơn, Rà soát, Sổ theo dõi, Đã làm; hỏi CCCD ghi nhật ký — mục 5u
   tim.py             tìm toàn cục của bảng lệnh Ctrl K: một chuỗi gõ (mã GCN / tờ–thửa / tên chủ) → nhóm Tiếp nhận, Nhập đơn, Rà soát OCR, Sổ theo dõi của một địa bàn (chỉ đọc, LIMIT mỗi nhóm) — mục 5u
   buoc_1.py          Bước 1 trên máy chủ (18/11/2026): vùng tạm theo kế hoạch của may_tho, chạy scripts/1_process_land_data.py không đổi, nhật ký gửi dần, kết quả như máy thợ báo xong — mục 5n
@@ -512,7 +512,7 @@ cho ──nhận──▶ dang_lam ──xong──▶ xong
 
 | Tuyến | Ai | Làm gì |
 |---|---|---|
-| `POST /api/v1/dia-ban/{id}/viec` | quyền sửa | `{loai, tham_so?, phien_ocr_id?, khoa_trung?}` → 201. `loai`: chữ thường / số / gạch dưới. Đã có việc cùng `khoa_trung` đang chờ / đang làm ở địa bàn → `409 da_co` kèm việc đó |
+| `POST /api/v1/dia-ban/{id}/viec` | quyền sửa | `{loai, tham_so?, phien_ocr_id?, khoa_trung?}` → 201. `loai`: chữ thường / số / gạch dưới. Đã có việc cùng `khoa_trung` đang chờ / đang làm ở địa bàn → `409 da_co` kèm việc đó. Loại việc ảnh của máy thợ (`viec.LOAI_ANH`: `anh_trang`, `doc_bia`, `anh_ra_soat`, `doc_phieu`, `anh_don`) → `422` (02/12/2026 — chỉ máy chủ tự xếp: `tham_so.tep` cho khóa thợ tải tệp kho) |
 | `GET /api/v1/dia-ban/{id}/viec` | quyền xem | Việc của địa bàn, mới nhất trước; `?trang_thai=`, `?gioi_han=` (tối đa 200); `?gon=true` (17/11/2026): `ket_qua` bỏ các khóa nặng — kế hoạch đổi tên `ke_hoach`, `trung_da_co`, hai nhật ký `nhat_ky_doc` / `nhat_ky_doi_ten`, kết quả từng file `ket_qua` — và ghi tên khóa đã bỏ vào `ket_qua.rut_gon`. Giao diện đọc bản gọn lúc mở rồi áp sự kiện `viec` (22/11/2026 — `ui/web/src/api/hang-viec.ts`; luồng sự kiện đứt mới hỏi mỗi 3–6 giây) (đo: 100 việc gồm một việc đổi tên thư mục 500 file, 380 KB → dưới 1 KB); trang cần kế hoạch thì đọc một việc |
 | `GET /api/v1/dia-ban/{id}/viec-ton` | quyền xem | Việc tồn + trạng thái máy thợ cho thanh bên (28/11/2026, `trung_tam/viec_ton.py`) — chỉ đếm: `{may_tho: {song, nghe_luc}, viec: {cho, dang_lam, so_cua_toi, cua_toi: [{id, loai, trang_thai, tien_do}]}, ton: {tiep_nhan, tiep_nhan_tong, so_ngay, chua_kiem, bao_cao}}` (xem dưới) |
 | `GET /api/v1/viec/{id}` | quyền xem | Một việc (`ket_qua` đầy đủ): trạng thái, `tien_do` 0–100, `thong_bao`, `ket_qua`, `loi`, `han_thue`, `qua_han`, `lan_nhan` |
