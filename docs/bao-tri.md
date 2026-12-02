@@ -483,6 +483,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 02/12/2026 | Kiểm: test kiểm chéo Nhập đơn theo cửa Rust đọc ảnh phiên đơn (#963) — main hết đỏ (#973) |
 | 02/12/2026 | Cửa Rust Lưu vào hồ sơ đơn ĐKĐĐ (`luu-ho-so`) — tiếp nhận / gộp manifest bằng `buoc_4_chung`, kiểm PDF bằng `lopdf`, đối chiếu sổ theo dõi từ CSDL; máy chủ có chọn địa bàn thì nhường Python (256 / 285 tuyến có bản Rust) (#972) |
 | 02/12/2026 | GĐ F (đẩy xử lý ảnh sang máy thợ): đọc phiếu kê thửa thành việc `doc_phieu` của máy thợ Rust (`tho/src/phieu.rs`); bản Rust của `…/phieu-ke-thua/doc` trả 202 `{viec}` / 409 `chua_co_may_tho`, chỉ bật bằng dòng đích danh (`rust ghi *` không bật); ảnh ở `<kho>/.viec_tam/` (không Drive / sao lưu — sao lưu kho chỉ lấy `<2>/<2>/<sha>` ở gốc kho), xóa khi xong + lượt dọn mỗi phút (việc chờ / đang làm quá 1 giờ → lỗi; loại việc ảnh không tạo tay được qua `POST /dia-ban/{id}/viec`). Người dùng chốt: riêng việc này nhân viên quyền sửa xếp được dù gọi model OCR qua 9router của máy thợ; mọi OCR khác vẫn chỉ quản trị viên |
+| 02/12/2026 | Đọc phiếu kê thửa chạy trên máy thợ (việc `doc_phieu`, tuyến chỉ bật đích danh, thư mục tạm ẩn, sao lưu kho bỏ thư mục chấm) (#975) |
 
 ---
 
