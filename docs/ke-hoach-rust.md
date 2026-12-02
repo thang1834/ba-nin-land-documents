@@ -176,7 +176,7 @@ Cơ chế: loại việc mới `anh_trang`, `doc_bia`, `anh_ra_soat`, `doc_phieu
 |---|---|---|---|
 | A | Khung: loại việc, `viec_tep` lúc giao, `anh-xong`, chỗ gắn việc trong `banin-tho`, đếm việc ảnh chờ + ntfy | 3–4 ngày | test hai bản trên máy chủ thử (`test_tho_rust.py`) |
 | B | `do_gt` + `doc_bia` sang máy thợ | 3 ngày | 1 tuần chạy song song: góc lệch ≤ 0,5 % cạnh, mã bìa trùng |
-| C | Gửi trang + tripod hồ sơ: tuyến Rust + `anh_trang` + ảnh hiện dự phòng trên trình duyệt | 5–7 ngày | bộ ảnh chuẩn có nhãn (nhãn mờ / tối trùng), không còn EXIF GPS trong kho, so nhãn trên lượt thật đạt (dưới bảng) |
+| C | Gửi trang + tripod hồ sơ: tuyến Rust + `anh_trang` + ảnh hiện dự phòng trên trình duyệt | 5–7 ngày | bộ ảnh chuẩn có nhãn (nhãn mờ / tối trùng), không còn EXIF GPS trong kho, so nhãn trên lượt thật đạt (dưới bảng) — C1a so nhãn (#971); **C1b mã xong 02/12/2026**: tuyến gửi trang bản Rust (`tuyen_ghi/tiep_nhan_trang.rs`, bóc siêu dữ liệu `anh_goc.rs`, xếp `anh_trang` / `do_gt` / `doc_bia`; test `test_cua_rust_gui_trang.py` — chuỗi GCN so theo cấu trúc, EXIF GPS bị bóc, EXIF xoay → `xoay`); còn C2 (máy thợ làm `anh_trang` thật), C3, C4 |
 | D | Chuyển không ghép PDF; máy thợ ghép trong việc `ocr` | 4–5 ngày | so PDF theo cấu trúc trên ≥ 50 hồ sơ thật; Bước 4 ra cùng bảng rà soát |
 | E | Rà soát: `trang-anh`, `anh`, dựng bù | 3 ngày | `trang-anh` trùng byte — 01/12/2026 xong hai tuyến (`tuyen/ra_soat_anh.rs`, `tep/ra_soat_anh.rs`, `pdf_trang.rs`; test `test_cua_rust_ra_soat_anh.py`), còn dựng bù `anh_ra_soat` chờ GĐ A |
 | F | Nhập đơn: Chromium từ Rust, `lopdf`, QR Rust, `doc_phieu` / `anh_don`, Word phiếu | 7–10 ngày | so cấu trúc PDF / Word; `nhap-don/anh` trên điện thoại thật |

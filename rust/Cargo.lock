@@ -1638,6 +1638,7 @@ dependencies = [
 name = "may_chu"
 version = "0.1.0"
 dependencies = [
+ "anh",
  "axum",
  "bao_cao_ngay",
  "base64 0.22.1",
