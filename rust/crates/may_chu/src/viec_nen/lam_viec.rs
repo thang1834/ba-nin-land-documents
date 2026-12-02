@@ -277,11 +277,25 @@ impl PhatViec for Nen<'_> {
     }
 }
 
-/// viec.tra_qua_han(phiên) trong một giao dịch → số việc đã đổi.
+/// viec.tra_qua_han(phiên) trong một giao dịch → số việc đã đổi; rồi dọn thư mục tạm của việc máy thợ (= viec_tam.don của bản Python:
+/// việc `doc_phieu` chờ quá giờ → `loi`, tệp `<kho>/.viec_tam/` không còn việc nào giữ thì xóa — `crate::viec_tam`).
 async fn quet(kn: &mut PgConnection) -> Result<usize, sqlx::Error> {
     let mut gd = kn.begin().await?;
     let n = viec_chung::tra_qua_han(&mut Nen(&mut gd), viec_chung::TRA_SAU_GIAY).await?;
+    let n = n + crate::viec_tam::het_gio(&mut Nen(&mut gd)).await?;
     gd.commit().await?;
+    if let Some(goc) = std::env::var_os("TRUNG_TAM_KHO_TEP")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+    {
+        let giu: std::collections::HashSet<String> = sqlx::query_scalar(crate::viec_tam::SQL_DANG_DUNG)
+            .fetch_all(&mut *kn)
+            .await?
+            .into_iter()
+            .collect();
+        let bay_gio = std::time::SystemTime::now();
+        let _ = tokio::task::spawn_blocking(move || crate::viec_tam::don_tep(&goc, &giu, bay_gio)).await;
+    }
     Ok(n)
 }
 

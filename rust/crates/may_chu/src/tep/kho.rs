@@ -287,7 +287,37 @@ pub async fn tep_tho(yc: &YeuCau<'_>) -> Kq<TraTep> {
     if ngoai {
         return Err(cam(CAU_TEP_KHONG_CUA_VIEC));
     }
-    let f = mo(&goc, sha)?;
+    // máy thợ giữ tệp chỉ qua việc đọc phiếu: chỉ phát ảnh người dùng vừa gửi (thư mục tạm), không bao giờ một tệp của kho tệp thường
+    let chi_phieu: bool = sqlx::query_scalar(crate::viec_tam::SQL_CHI_PHIEU)
+        .bind(sha)
+        .bind(ai.thiet_bi_id)
+        .fetch_one(&mut *kn)
+        .await?;
+    if chi_phieu {
+        let p = crate::viec_tam::duong(&goc, sha).ok_or(LA)?;
+        if !std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_file()) {
+            return Err(Loi::Nhuong("tệp của việc đọc phiếu không có ở thư mục tạm (Python trả 404)"));
+        }
+        let tl = file_response(File::open(&p).map_err(|_| LA)?, "application/octet-stream", None)?;
+        xong(kn).await?;
+        return Ok(tl);
+    }
+    // không có trong kho tệp: tệp của việc đọc phiếu đang làm thì lấy ở thư mục tạm `.viec_tam/` (crate::viec_tam — 02/12/2026)
+    let f = match mo(&goc, sha) {
+        Err(Loi::Nhuong(_))
+            if sqlx::query_scalar::<_, bool>(crate::viec_tam::SQL_CUA_VIEC)
+                .bind(sha)
+                .fetch_one(&mut *kn)
+                .await? =>
+        {
+            let p = crate::viec_tam::duong(&goc, sha).ok_or(LA)?;
+            if !std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_file()) {
+                return Err(Loi::Nhuong("tệp không có trên đĩa"));
+            }
+            File::open(&p).map_err(|_| LA)?
+        }
+        r => r?,
+    };
     let tl = file_response(f, "application/octet-stream", None)?;
     xong(kn).await?;
     Ok(tl)

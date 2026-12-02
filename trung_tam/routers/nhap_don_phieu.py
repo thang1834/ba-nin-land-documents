@@ -12,7 +12,10 @@ POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc    quyền sửa — multip
 Không ghi gì vào CSDL / kho tệp ngoài một dòng nhật ký mỗi lượt đọc (số trang, số dòng — không nội dung, 27/11/2026), ảnh chỉ trong
 bộ nhớ + thư mục tạm của lần đọc; trả lời no-store.
 Bản Rust (rust/crates/may_chu/src/tuyen_ghi/nhap_don_phieu.rs): phiếu HTML (tuyến đầu) và PDF (Chromium — pdf_in.rs) — chữ / kích
-thước của phiếu lấy từ core/phieu_ke_thua qua bang_py.py (đổi hằng ở đó thì chạy lại); Word (crate docx — trùng sau chuẩn hóa XML C14N); đọc phiếu ở Python."""
+thước của phiếu lấy từ core/phieu_ke_thua qua bang_py.py (đổi hằng ở đó thì chạy lại); Word (crate docx — trùng sau chuẩn hóa XML C14N).
+Đọc phiếu: bản Rust (tuyen_ghi/nhap_don_doc_phieu.rs, 02/12/2026) KHÁC bản này — không đọc mà xếp việc `doc_phieu` cho máy thợ Rust
+(202 {viec}; không có máy thợ đang chạy nhận việc đó → 409 chua_co_may_tho), ảnh ở <kho>/.viec_tam/ (trung_tam/viec_tam.py); chỉ bật bằng
+dòng đích danh `rust POST …/phieu-ke-thua/doc` trong cua_tuyen.txt. Không bật thì bản này đọc ngay như cũ."""
 
 import threading
 

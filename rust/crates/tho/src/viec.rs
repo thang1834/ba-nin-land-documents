@@ -956,7 +956,10 @@ pub const BO_LOAI_CU: &[&str] = &["buoc_1"];
 /// `tho.lam_mot_viec`: việc `v` vừa nhận → "xong" | "loi" | "mat_viec". Lỗi không lường trước → báo lỗi (thử lại được) để việc không
 /// treo. Loại việc lạ → Err (bản Python: KeyError làm dừng máy thợ).
 pub fn lam_mot_viec(mt: &MoiTruong, mc: &Arc<MayChu>, v: Viec, kho: &KhoDem, nghi_gia_han: f64) -> Kq<&'static str> {
-    if !LAM.contains(&v.loai.as_str()) && !crate::anh::LAM_ANH.contains(&v.loai.as_str()) {
+    if !LAM.contains(&v.loai.as_str())
+        && !crate::anh::LAM_ANH.contains(&v.loai.as_str())
+        && !crate::phieu::LAM_PHIEU.contains(&v.loai.as_str())
+    {
         return Err(khac(format!("KeyError: '{}'", v.loai)));
     }
     nhat_ky::info(&format!(
@@ -971,6 +974,7 @@ pub fn lam_mot_viec(mt: &MoiTruong, mc: &Arc<MayChu>, v: Viec, kho: &KhoDem, ngh
         "ocr" => lam_ocr(mt, &giu, kho),
         "doc_ban_do" => lam_buoc(mt, &giu, kho),
         "anh_trang" => crate::anh::lam_anh_trang(mt, &giu),
+        "doc_phieu" => crate::phieu::lam_doc_phieu(mt, &giu),
         _ => lam_doi_ten(mt, &giu),
     };
     let kq = match kq {

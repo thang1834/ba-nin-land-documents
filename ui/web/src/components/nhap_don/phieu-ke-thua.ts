@@ -1,8 +1,11 @@
 // Phiếu kê thửa của trang Nhập đơn (24/11/2026 — người dùng: phiếu in cho bà con tự ghi STT, Tờ, Thửa, Diện tích, Xứ đồng rồi đọc lại
 // để đỡ gõ Tờ / Thửa của đơn nhiều thửa). Máy chủ trung tâm: /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua*
 // (trung_tam/routers/nhap_don_phieu.py). Hộp: PhieuKeThua.vue.
+// Đọc phiếu (02/12/2026): bản Python của máy chủ đọc ngay ({dong, …}); bản Rust (bật bằng công tắc khi đã cài máy thợ Rust) xếp việc
+// `doc_phieu` cho máy thợ và trả 202 {viec} — trang chờ việc (sự kiện `viec` + hỏi GET /viec/{id}) rồi lấy kết quả ở `ket_qua` (choDocPhieu).
 import { LoiApi } from '../../api/client'
-import { trungTam } from '../../api/trung-tam'
+import { ngheSuKien, type SuKien, trungTam } from '../../api/trung-tam'
+import { dangMo, motViec, type ViecTho } from '../may_tho/may-tho'
 import { CAU_DOC_DIA_BAN } from './don-tt'
 import { type DongThua, dongCoChu, khoaThua, type MaMau } from './don'
 
@@ -36,13 +39,80 @@ export function taiPhieu(diaBan: number | null, kieu: 'word' | 'pdf', than: Than
   return trungTam.taiFilePost(d, than, ten)
 }
 
-/** Đọc các ảnh / PDF phiếu đã ghi → các dòng Tờ / Thửa. */
-export function docPhieu(diaBan: number | null, tep: File[]): Promise<KetQuaDoc> {
+/** Trả lời của POST …/phieu-ke-thua/doc: kết quả ngay (bản Python) hay việc `doc_phieu` máy thợ sẽ làm (bản Rust, 202). */
+export type TraLoiDoc = KetQuaDoc | { viec: ViecTho }
+
+/** Đọc các ảnh / PDF phiếu đã ghi → các dòng Tờ / Thửa, hoặc việc đọc trên máy thợ. Không có máy thợ đang chạy → LoiApi 409
+ *  `chua_co_may_tho` (câu của máy chủ — nút báo nổi). */
+export function docPhieu(diaBan: number | null, tep: File[]): Promise<TraLoiDoc> {
   const form = new FormData()
   for (const t of tep) form.append('tep', t, t.name)
   const d = duong(diaBan, '/doc')
-  return trungTam.guiForm<KetQuaDoc>(d, form)
+  return trungTam.guiForm<TraLoiDoc>(d, form)
 }
+
+/** Nhịp hỏi lại việc đọc phiếu (lưới đỡ khi sự kiện `viec` không tới — luồng đứt). */
+export const NHIP_HOI_PHIEU_MS = 5000
+/** GET /viec/{id} hỏng (mạng / 5xx) liền chừng này lần thì thôi chờ, báo lỗi. */
+export const LAN_HONG_TOI_DA = 3
+
+/** Chờ việc đọc phiếu `id` thôi mở (xong / lỗi / hủy) → việc cuối; `capNhat` nhận việc mỗi lần đổi (đang chờ máy thợ → đang đọc).
+ *  Sự kiện `viec` của việc này đánh thức ngay; không có thì hỏi lại mỗi NHIP_HOI_PHIEU_MS. `conTheoDoi()` false (đóng hộp, bấm Hủy) →
+ *  null. */
+export async function choDocPhieu(id: number, tc: {
+  conTheoDoi: () => boolean
+  capNhat?: (v: ViecTho) => void
+  ngu?: (ms: number) => Promise<void>
+  nghe?: (nhan: (sk: SuKien) => void) => () => void
+}): Promise<ViecTho | null> {
+  const ngu = tc.ngu ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)))
+  // sự kiện tới bất cứ lúc nào (cả lúc đang hỏi GET): ghi cờ, đánh thức lượt chờ đang có — lượt hỏi kế tiếp không chờ hết nhịp
+  const co = { suKien: false }
+  let danhThuc: (() => void) | null = null
+  const bo = (tc.nghe ?? (n => ngheSuKien(null, n)))(sk => {
+    if (sk.doi_tuong !== 'viec' || sk.doi_tuong_id !== String(id)) return
+    co.suKien = true
+    danhThuc?.()
+  })
+  let hong = 0
+  try {
+    while (tc.conTheoDoi()) {
+      co.suKien = false
+      let v: ViecTho
+      try {
+        v = await motViec(id)
+        hong = 0
+      } catch (e) {
+        // mạng chập chờn / máy chủ tạm lỗi: hỏi lại sau một nhịp (việc vẫn chạy trên máy thợ); lỗi khác hay hỏng liền LAN_HONG_TOI_DA lần → ném
+        if (!(e instanceof LoiApi) || !(e.status === 0 || e.status >= 500) || ++hong >= LAN_HONG_TOI_DA) throw e
+        await ngu(NHIP_HOI_PHIEU_MS)
+        continue
+      }
+      if (!tc.conTheoDoi()) return null
+      tc.capNhat?.(v)
+      if (!dangMo(v)) return v
+      if (co.suKien) continue
+      await Promise.race([ngu(NHIP_HOI_PHIEU_MS), new Promise<void>(r => { danhThuc = r })])
+      danhThuc = null
+    }
+    return null
+  } finally {
+    bo()
+  }
+}
+
+/** Việc đọc phiếu đã thôi mở → kết quả như bản Python trả; việc lỗi → LoiApi mang câu của máy thợ (mã của lỗi tệp — anh_khong_hop_le,
+ *  qua_nhieu_trang… — hay `doc_phieu_loi`); bị hủy → LoiApi `da_huy`. */
+export function ketQuaViec(v: ViecTho): KetQuaDoc {
+  if (v.trang_thai === 'xong' && v.ket_qua && Array.isArray(v.ket_qua.dong)) return v.ket_qua as unknown as KetQuaDoc
+  if (v.trang_thai === 'huy') throw new LoiApi(0, 'da_huy', 'Đã hủy lượt đọc phiếu.')
+  const ma = typeof v.ket_qua?.ma === 'string' ? v.ket_qua.ma : 'doc_phieu_loi'
+  throw new LoiApi(422, ma, v.loi || 'Máy thợ không đọc được phiếu — thử lại, hoặc gõ tay Tờ / Thửa.')
+}
+
+/** Câu trạng thái của việc đọc phiếu đang mở. */
+export const cauChoPhieu = (v: Pick<ViecTho, 'trang_thai'>) =>
+  v.trang_thai === 'dang_lam' ? 'Máy thợ đang đọc phiếu…' : 'Đang chờ máy thợ nhận việc đọc phiếu…'
 
 /** Ô (dòng, 'to' | 'thua') đọc không chắc → tô màu. Người nhập sửa ô thì thôi tô (giá trị khác lúc đọc). */
 export const nghiNgo = (d: DongPhieu, goc: DongPhieu | undefined, o: 'to' | 'thua'): boolean => !!goc && d.nghi.includes(o) && d[o] === goc[o]
