@@ -481,3 +481,41 @@ fn mac_dinh_nhan_doc_phieu() {
     let a = crate::tham_so::doc(&["chay".to_string(), "--may-chu".to_string(), "http://x".to_string()]).map(|a| a.loai);
     assert!(a.is_ok_and(|l| l.iter().any(|x| x == "doc_phieu")));
 }
+
+#[test]
+fn kep_vao_tran_may_chu_nhan() {
+    let dai = "1".repeat(TRAN_O + 5);
+    let mut dong: Vec<Dong> = (0..TRAN_DONG + 3)
+        .map(|i| Dong {
+            trang: 1,
+            stt: Some(i as i64),
+            to: "1".into(),
+            thua: "2".into(),
+            nghi: vec![],
+        })
+        .collect();
+    dong[0] = Dong {
+        trang: 1,
+        stt: Some(-1),
+        to: dai.clone(),
+        thua: "2".into(),
+        nghi: vec![],
+    };
+    dong[1].stt = Some(TRAN_STT + 1);
+    let kq = KetQua {
+        dong,
+        nguon: "llm",
+        canh_bao: vec!["x".repeat(TRAN_CAU + 9); 7],
+        so_trang: 1,
+    }
+    .kep();
+    assert_eq!(kq.dong.len(), TRAN_DONG);
+    assert_eq!(
+        (kq.dong[0].stt, kq.dong[0].to.chars().count(), kq.dong[0].nghi.clone()),
+        (None, TRAN_O, vec!["to"])
+    );
+    assert_eq!(kq.dong[1].stt, None);
+    assert_eq!(kq.dong[2].stt, Some(2));
+    assert_eq!(kq.canh_bao.len(), TRAN_CANH_BAO);
+    assert!(kq.canh_bao[0].starts_with("Phiếu đọc ra quá nhiều dòng") && kq.canh_bao.iter().all(|c| c.chars().count() <= TRAN_CAU));
+}

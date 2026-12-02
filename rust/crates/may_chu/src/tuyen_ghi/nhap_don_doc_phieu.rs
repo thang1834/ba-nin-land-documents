@@ -42,6 +42,13 @@ const CAU_KHONG_ANH: &str = "File không phải ảnh (JPG / PNG) hay PDF — ch
 pub(super) const CAU_CHUA_CO_MAY_THO: &str =
     "Chưa có máy thợ nào đang chạy để đọc phiếu — gõ tay Tờ / Thửa, hoặc nhờ quản trị viên bật máy thợ (bản Rust) rồi đọc lại.";
 const LO: (i64, i64) = (i64::MIN, i64::MAX);
+// Trần của `ket_qua` máy thợ gửi — máy thợ kẹp đúng các trần này trước khi gửi (tho/src/phieu.rs `KetQua::kep`, cùng tên hằng;
+// test_doc_phieu_rust.py so hai bên).
+const TRAN_O: usize = 40;
+const TRAN_STT: i64 = 9999;
+const TRAN_DONG: usize = 300;
+const TRAN_CANH_BAO: usize = 5;
+const TRAN_CAU: usize = 300;
 
 /// Có máy thợ còn hiệu lực, hỏi việc trong PHUT_HOAT_DONG phút, báo nhận `doc_phieu`.
 const SQL_CO_MAY_THO: &str = "SELECT EXISTS (SELECT 1 FROM thiet_bi WHERE loai = 'tho' AND thu_hoi_luc IS NULL
@@ -118,7 +125,9 @@ pub async fn doc(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .zip(&tep)
         .filter_map(|(s, b)| viec_tam::duong(&goc, s).map(|p| (p, b.to_vec())))
         .collect();
-    tokio::task::spawn_blocking(move || ghi_tam(&ghi))
+    let ghi = std::sync::Arc::new(ghi);
+    let lan_dau = std::sync::Arc::clone(&ghi);
+    tokio::task::spawn_blocking(move || ghi_tam(&lan_dau))
         .await
         .map_err(|_| Loi::Nhuong("không ghi được thư mục tạm"))??;
     let tham_so = jsonb(&J::Tu(vec![(
@@ -129,6 +138,11 @@ pub async fn doc(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         Ok(v) => v,
         Err(tl) => return Ok(tl),
     };
+    // lượt dọn của máy làm việc có thể vừa xóa tệp cùng sha (đọc giờ sửa cũ trước lần ghi trên, việc chưa commit nên chưa ai giữ): ghi /
+    // đặt lại giờ sửa lần nữa sau khi đã có việc — từ đây giờ sửa mới, lượt dọn kế tiếp bỏ qua tới khi việc commit (rồi việc giữ tệp)
+    tokio::task::spawn_blocking(move || ghi_tam(&ghi))
+        .await
+        .map_err(|_| Loi::Nhuong("không ghi được thư mục tạm"))??;
     g.nhat_ky(NhatKy {
         hanh_dong: "doc",
         doi_tuong: "phieu_ke_thua",
@@ -201,15 +215,15 @@ fn ket_qua_dung(kq: &J) -> bool {
     let dong = |x: &J| {
         matches!(x, J::Tu(d) if du_khoa(d, &["trang", "stt", "to", "thua", "nghi"], |k, v| match k {
             "trang" => so_trong(v, 1, 10),
-            "stt" => matches!(v, J::Rong) || so_trong(v, 0, 9999),
-            "to" | "thua" => chu_toi(v, 40),
+            "stt" => matches!(v, J::Rong) || so_trong(v, 0, TRAN_STT),
+            "to" | "thua" => chu_toi(v, TRAN_O),
             _ => matches!(v, J::Ds(n) if n.len() <= 2 && n.iter().all(|c| matches!(c, J::Chu(s) if &**s == "to" || &**s == "thua"))),
         }))
     };
     du_khoa(t, &["dong", "nguon", "canh_bao", "so_trang"], |k, v| match k {
-        "dong" => matches!(v, J::Ds(d) if d.len() <= 300 && d.iter().all(dong)),
+        "dong" => matches!(v, J::Ds(d) if d.len() <= TRAN_DONG && d.iter().all(dong)),
         "nguon" => matches!(v, J::Chu(s) if ["llm", "rapidocr", "ca_hai"].contains(&&**s)),
-        "canh_bao" => matches!(v, J::Ds(d) if d.len() <= 5 && d.iter().all(|c| chu_toi(c, 300))),
+        "canh_bao" => matches!(v, J::Ds(d) if d.len() <= TRAN_CANH_BAO && d.iter().all(|c| chu_toi(c, TRAN_CAU))),
         _ => so_trong(v, 1, 10),
     })
 }
@@ -222,7 +236,7 @@ fn loi_dung(l: &J) -> Option<(String, String, i64)> {
     let J::Tu(t) = l else { return None };
     let ok = du_khoa(t, &["ma", "cau", "trang_thai"], |k, v| match k {
         "ma" => matches!(v, J::Chu(s) if MA_LOI.contains(&&**s)),
-        "cau" => matches!(v, J::Chu(s) if !s.trim().is_empty() && s.chars().count() <= 300),
+        "cau" => matches!(v, J::Chu(s) if !s.trim().is_empty() && s.chars().count() <= TRAN_CAU),
         _ => matches!(v, J::So(413 | 415 | 422)),
     });
     let lay = |k: &str| t.iter().find(|(x, _)| &**x == k).map(|(_, v)| v);
@@ -346,6 +360,17 @@ mod test {
     fn kiem_ket_qua_va_loi() {
         let dung = r#"{"dong": [{"trang": 1, "stt": 2, "to": "12", "thua": "3a", "nghi": ["to"]}, {"trang": 2, "stt": null, "to": "", "thua": "4", "nghi": []}], "nguon": "ca_hai", "canh_bao": ["x"], "so_trang": 2}"#;
         assert!(ket_qua_dung(&j(dung)));
+        // đúng trần (máy thợ kẹp tới đây): nhận
+        let dong = format!(
+            r#"{{"trang": 10, "stt": 9999, "to": "{}", "thua": "1", "nghi": []}}"#,
+            "9".repeat(TRAN_O)
+        );
+        let bien = format!(
+            r#"{{"dong": [{}], "nguon": "llm", "canh_bao": [{}], "so_trang": 10}}"#,
+            vec![dong.as_str(); TRAN_DONG].join(", "),
+            vec![format!("\"{}\"", "x".repeat(TRAN_CAU)); TRAN_CANH_BAO].join(", ")
+        );
+        assert!(ket_qua_dung(&j(&bien)));
         for sai in [
             r#"{"dong": [], "nguon": "khac", "canh_bao": [], "so_trang": 1}"#,
             r#"{"dong": [], "nguon": "llm", "canh_bao": [], "so_trang": 11}"#,

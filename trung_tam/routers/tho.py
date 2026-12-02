@@ -492,6 +492,12 @@ def tai_tep(sha256: str, request: Request, ai: NguoiHienTai = ADMIN, phien: Sess
     kho = _kho(request)
     if ai.thiet_bi.loai == 'tho' and not MT.tep_cua_viec_dang_giu(phien, ai.thiet_bi.id, sha256):
         raise LoiApi(403, KHONG_DU_QUYEN, MT.CAU_TEP_KHONG_CUA_VIEC)       # không nói tệp có trong kho hay không
+    if ai.thiet_bi.loai == 'tho' and viec_tam.chi_qua_phieu(phien, ai.thiet_bi.id, sha256):
+        # việc đọc phiếu chỉ lấy ảnh người dùng vừa gửi (thư mục tạm), không bao giờ một tệp của kho tệp thường
+        p = viec_tam.duong(kho.goc, sha256)
+        if p is None or p.is_symlink() or not p.is_file():
+            raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.')
+        return FileResponse(p, media_type='application/octet-stream')
     try:
         duong = kho.mo(sha256)
     except ValueError:

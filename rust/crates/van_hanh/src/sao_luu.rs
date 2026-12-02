@@ -150,13 +150,11 @@ fn ban_trong(dr: &mut DriveRest, thu_muc: &str) -> Result<Vec<Gt>, LoiKho> {
     )
 }
 
-/// `tep_kho`: {sha256: đường dẫn} các file `<2>/<2>/<sha256>` (tên tạm không tính). Thư mục chấm (`.drive` / `.crc` / `.ban_sao` —
-/// dấu, `.viec_tam` — ảnh tạm của việc máy thợ, 02/12/2026) không phải tệp kho: bỏ qua.
+/// `tep_kho`: {sha256: đường dẫn} các file `<2>/<2>/<sha256>` (tên tạm không tính).
 pub fn tep_kho(goc: &Path) -> Vec<(String, PathBuf)> {
     let mut ra = Vec::new();
     let doc = |d: &Path| -> Vec<PathBuf> { fs::read_dir(d).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default() };
-    let cham = |p: &PathBuf| p.file_name().is_some_and(|t| t.to_string_lossy().starts_with('.'));
-    for a in doc(goc).into_iter().filter(|a| !cham(a)) {
+    for a in doc(goc) {
         for b in doc(&a) {
             for c in doc(&b) {
                 let t = c.file_name().map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();

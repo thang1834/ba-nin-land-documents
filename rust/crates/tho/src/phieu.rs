@@ -143,7 +143,50 @@ fn so_j(n: usize) -> J {
     J::Nguyen(i64::try_from(n).unwrap_or(i64::MAX))
 }
 
+/// Trần của `ket_qua` mà tuyến báo xong của máy chủ nhận (tuyen_ghi/nhap_don_doc_phieu.rs, cùng tên hằng — test_doc_phieu_rust.py so
+/// hai bên): vượt thì máy chủ trả 422 và việc bị đọc lại. [`KetQua::kep`] kẹp trước khi gửi.
+pub const TRAN_O: usize = 40;
+pub const TRAN_STT: i64 = 9999;
+pub const TRAN_DONG: usize = 300;
+pub const TRAN_CANH_BAO: usize = 5;
+pub const TRAN_CAU: usize = 300;
+const CAU_CAT_DONG: &str = "Phiếu đọc ra quá nhiều dòng — chỉ giữ 300 dòng đầu; soát lại với phiếu.";
+
+fn cat_chu(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
 impl KetQua {
+    /// Kẹp vào trần máy chủ nhận: ô Tờ / Thửa quá TRAN_O ký tự → cắt và đánh dấu không chắc; STT ngoài 0–TRAN_STT → không có; quá
+    /// TRAN_DONG dòng → giữ dòng đầu kèm cảnh báo; cảnh báo ≤ TRAN_CANH_BAO câu, mỗi câu ≤ TRAN_CAU ký tự.
+    #[must_use]
+    pub fn kep(mut self) -> Self {
+        if self.dong.len() > TRAN_DONG {
+            self.dong.truncate(TRAN_DONG);
+            self.canh_bao.insert(0, CAU_CAT_DONG.to_string());
+        }
+        for d in &mut self.dong {
+            d.stt = d.stt.filter(|s| (0..=TRAN_STT).contains(s));
+            d.trang = d.trang.clamp(1, SO_ANH_TOI_DA);
+            for (k, o) in [("to", &mut d.to), ("thua", &mut d.thua)] {
+                if o.chars().count() > TRAN_O {
+                    *o = cat_chu(o, TRAN_O);
+                    if !d.nghi.contains(&k) {
+                        d.nghi.push(k);
+                    }
+                }
+            }
+            d.nghi.sort_unstable();
+            d.nghi.dedup();
+        }
+        self.canh_bao.truncate(TRAN_CANH_BAO);
+        for c in &mut self.canh_bao {
+            *c = cat_chu(c, TRAN_CAU);
+        }
+        self.so_trang = self.so_trang.clamp(1, SO_ANH_TOI_DA);
+        self
+    }
+
     pub fn json(&self) -> J {
         let dong = self
             .dong
@@ -924,11 +967,11 @@ pub fn than_xong(lan_nhan: &J, kq: Result<KetQua, LoiPhieu>) -> J {
     let mut t = Tu::default();
     t.dat("lan_nhan", lan_nhan.clone());
     match kq {
-        Ok(k) => t.dat("ket_qua", k.json()),
+        Ok(k) => t.dat("ket_qua", k.kep().json()),
         Err(e) => {
             let mut l = Tu::default();
             l.dat("ma", J::Chu(e.ma.to_string()));
-            l.dat("cau", J::Chu(e.cau));
+            l.dat("cau", J::Chu(cat_chu(&e.cau, TRAN_CAU)));
             l.dat("trang_thai", J::Nguyen(i64::from(e.trang_thai)));
             t.dat("loi", J::Tu(l));
         }

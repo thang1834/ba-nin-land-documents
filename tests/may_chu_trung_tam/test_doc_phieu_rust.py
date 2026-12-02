@@ -140,6 +140,55 @@ def test_xep_viec_doc_phieu_qua_cua(may_nhap, cua_doc, tmp_path):  # noqa: F811
     assert k.post(f'/api/v1/tho/viec/{i}/doc-phieu-xong', headers=h, json={'lan_nhan': 1, 'ket_qua': kq}).status_code == 422
 
 
+def test_khong_tu_xep_viec_anh_va_viec_doc_phieu_chi_lay_thu_muc_tam(may_nhap, cua_doc):  # noqa: F811
+    """Kiểm chéo #975: (a) POST /dia-ban/{id}/viec không tạo được loại việc ảnh của máy thợ (doc_phieu, anh_trang…) — cả nhân viên quyền
+    sửa lẫn quản trị viên, cả bản Python lẫn cửa Rust; (b) việc doc_phieu nêu sha của một tệp kho tệp thường (không ở thư mục tạm):
+    khóa thợ đang giữ việc đó KHÔNG tải được tệp kho (404 — chỉ thư mục tạm), dù chính tệp đó máy thợ tải được qua việc loại khác."""
+    m, k = may_nhap, cua_doc
+    c = _gieo_nhap(m)
+    from trung_tam import viec as V
+    for kh in (m.py, k):
+        for ai in ('nv', 'admin'):
+            for loai in V.LOAI_ANH:
+                r = kh.post(f'/api/v1/dia-ban/{c["db0"]}/viec', headers=c['h'][ai], json={'loai': loai, 'tham_so': {'tep': ['0' * 64]}})
+                assert (r.status_code, r.json().get('truong')) == (422, 'loai'), (kh.base_url, ai, loai, r.text)
+    # tệp kho thường (như ảnh CCCD của một hồ sơ)
+    anh = bytes([0xFF, 0xD8, 0xFF]) + b" anh cccd"
+    sha = hashlib.sha256(anh).hexdigest()
+    f = m.kho / sha[:2] / sha[2:4] / sha
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(anh)
+    with m.engine.begin() as kn:
+        tb = kn.execute(text("SELECT id FROM thiet_bi WHERE loai = 'tho'")).scalar()
+        vid = kn.execute(text("INSERT INTO viec (dia_ban_id, loai, trang_thai, thiet_bi_nhan_id, so_lan_nhan, han_thue, tham_so) "
+                              "VALUES (:d, 'doc_phieu', 'dang_lam', :t, 1, now() + interval '5 minutes', CAST(:ts AS jsonb)) RETURNING id"),
+                         {'d': c['db0'], 't': tb, 'ts': '{"tep": ["%s"]}' % sha}).scalar()
+        kn.execute(text('INSERT INTO viec_tep (viec_id, sha256) VALUES (:v, :s)'), {'v': vid, 's': sha})
+    h = c['h']['tho']
+    for kh in (k, m.py):
+        r = kh.get(f'/api/v1/tho/tep/{sha}', headers=h)
+        assert (r.status_code, r.json()['ma']) == (404, 'chua_co_tep'), (kh.base_url, r.status_code)
+    # cùng tệp, máy thợ giữ thêm một việc loại khác nêu nó → tải được từ kho (đường cũ không đổi)
+    with m.engine.begin() as kn:
+        v2 = kn.execute(text("INSERT INTO viec (dia_ban_id, loai, trang_thai, thiet_bi_nhan_id, so_lan_nhan, han_thue) "
+                             "VALUES (:d, 'ocr', 'dang_lam', :t, 1, now() + interval '5 minutes') RETURNING id"), {'d': c['db0'], 't': tb}).scalar()
+        kn.execute(text('INSERT INTO viec_tep (viec_id, sha256) VALUES (:v, :s)'), {'v': v2, 's': sha})
+    for kh in (k, m.py):
+        r = kh.get(f'/api/v1/tho/tep/{sha}', headers=h)
+        assert (r.status_code, r.content) == (200, anh)
+
+
+def test_tran_ket_qua_hai_ben_khop():
+    """Trần `ket_qua` máy thợ kẹp (tho/src/phieu.rs) = trần tuyến báo xong của máy chủ nhận (nhap_don_doc_phieu.rs) — lệch thì máy chủ
+    trả 422, việc bị đọc lại tới hết lượt."""
+    import re
+    goc = ROOT / 'rust' / 'crates'
+    def tran(p):
+        return dict(re.findall(r'const (TRAN_[A-Z_]+): \w+ = (\d+);', p.read_text(encoding='utf-8')))
+    tho, may_chu = tran(goc / 'tho' / 'src' / 'phieu.rs'), tran(goc / 'may_chu' / 'src' / 'tuyen_ghi' / 'nhap_don_doc_phieu.rs')
+    assert set(may_chu) == {'TRAN_O', 'TRAN_STT', 'TRAN_DONG', 'TRAN_CANH_BAO', 'TRAN_CAU'} and {k: tho[k] for k in may_chu} == may_chu
+
+
 def test_don_thu_muc_tam(may_nhap, cua_doc):  # noqa: F811
     """Lượt dọn (viec_tam.don — máy làm việc của máy chủ mỗi phút): việc đọc phiếu chờ quá 1 giờ → lỗi kèm câu; tệp không còn việc nào
     giữ mà đã quá 2 phút thì xóa; tệp của việc đang chờ giữ lại."""
@@ -149,17 +198,22 @@ def test_don_thu_muc_tam(may_nhap, cua_doc):  # noqa: F811
     a, b = _png(10, 10), _png(20, 20)
     va = _gui(k, c, a).json()['viec']
     vb = _gui(k, c, b).json()['viec']
+    vc = _gui(k, c, _png(30, 30)).json()['viec']
     with m.engine.begin() as kn:
         kn.execute(text("UPDATE viec SET tao_luc = now() - interval '2 hours' WHERE id = :i"), {'i': va['id']})
+        # máy thợ treo giữa lúc đọc (RapidOCR chưa có trần thời gian): đang làm, còn hạn thuê, tạo quá 1 giờ → cũng lỗi
+        kn.execute(text("UPDATE viec SET tao_luc = now() - interval '2 hours', trang_thai = 'dang_lam', so_lan_nhan = 1, "
+                        "han_thue = now() + interval '5 minutes' WHERE id = :i"), {'i': vc['id']})
     cu = time.time() - 600
     for x in (a, b):
         os.utime(VT.duong(m.kho, hashlib.sha256(x).hexdigest()), (cu, cu))
     from trung_tam.csdl import tao_nha_may
-    assert VT.don(tao_nha_may(m.engine), m.kho) == 1
+    assert VT.don(tao_nha_may(m.engine), m.kho) == 2
     with m.engine.connect() as kn:
-        tt = dict(kn.execute(text('SELECT id, trang_thai FROM viec WHERE id IN (:a, :b)'), {'a': va['id'], 'b': vb['id']}).all())
+        tt = dict(kn.execute(text('SELECT id, trang_thai FROM viec WHERE id IN (:a, :b, :c)'),
+                             {'a': va['id'], 'b': vb['id'], 'c': vc['id']}).all())
         loi = kn.execute(text('SELECT loi FROM viec WHERE id = :a'), {'a': va['id']}).scalar()
-    assert tt == {va['id']: 'loi', vb['id']: 'cho'} and loi == VT.CAU_QUA_GIO
+    assert tt == {va['id']: 'loi', vb['id']: 'cho', vc['id']: 'loi'} and loi == VT.CAU_QUA_GIO
     assert not VT.duong(m.kho, hashlib.sha256(a).hexdigest()).exists() and VT.duong(m.kho, hashlib.sha256(b).hexdigest()).exists()
 
 
