@@ -166,7 +166,7 @@ Từng tuyến:
 | `doc_bia`, `do_gt` (đang chạy trên máy làm việc của máy chủ) | Chuyển sang máy thợ; mã gợi ý từ bìa tới trễ hơn, chỉ có khi máy thợ bật |
 | `POST /dia-ban/{id}/tiep-nhan/chuyen` | Chỉ đổi dữ liệu, ghi danh sách trang vào `tham_so` của việc OCR; máy thợ ghép PDF ở đầu việc `ocr` rồi báo `ocr-xong` (Thu hồi, hồ sơ quét, bàn giao Drive phải chấp nhận PDF chưa có) |
 | `GET /ra-soat-dong/{id}/trang-anh` / `…/anh` | `trang-anh` Rust trùng byte (tính cỡ từ cỡ trang PDF); `anh` lấy luồng JPEG nhúng của trang, trang không phải một ảnh thì máy thợ dựng sẵn + việc dựng bù |
-| Nhập đơn: `nhap-don/pdf`, `phieu-ke-thua/pdf`, `dung-don`, `GET don/in`, `luu-ho-so` | Rust gọi Chromium, `lopdf` ghép |
+| Nhập đơn: `nhap-don/pdf`, `phieu-ke-thua/pdf`, `dung-don`, `GET don/in`, `luu-ho-so` | Rust gọi Chromium, `lopdf` ghép (`luu-ho-so` xong 02/12/2026 — `nhap_don_ho_so.rs`, kiểm / đếm trang PDF bằng `lopdf`) |
 | `nhap-don/anh` | Cắt thẻ trên trình duyệt (`cat_trang.ts`), QR bằng `anh::qr` Rust trên máy chủ; làm rõ thẻ + OCR chữ in là việc nền `anh_don` của máy thợ |
 | `phieu-ke-thua/word` / `…/doc` | Word bằng `crates/docx`; đọc phiếu là việc `doc_phieu` của máy thợ (không có máy thợ chạy → 409 `chua_co_may_tho`) |
 

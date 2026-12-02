@@ -546,7 +546,7 @@ pub async fn ho_so(g: &mut Ghi<'_>) -> Kq<TraLoi> {
 }
 
 /// HS.ap_ho_so → 'them' | 'sua' | 'khong_doi'. `hs` = (id, ket_qua, phien_ban) đang có.
-async fn ap_ho_so(
+pub(super) async fn ap_ho_so(
     g: &mut Ghi<'_>,
     po: i64,
     hs: Option<&(i64, Option<J>, i32)>,

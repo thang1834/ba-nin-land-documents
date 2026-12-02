@@ -37,6 +37,7 @@ mod nhap_da_lam;
 mod nhap_dia_ban;
 mod nhap_don_doc_phieu;
 mod nhap_don_giay;
+mod nhap_don_ho_so;
 mod nhap_don_luu;
 mod nhap_don_may;
 mod nhap_don_phien;
@@ -351,7 +352,7 @@ pub const BANG: &[TuyenGhi] = &[
     // lặt vặt: xuất Excel nhật ký (GET có ghi nhật ký), chụp mốc Tiến độ
     tuyen_ghi!(GET, "/api/v1/nhat-ky/xuat", nhat_ky_xuat::xuat, tep),
     tuyen_ghi!(POST, "/api/v1/tien-do/moc", tien_do_moc::chup, false),
-    // Nhập đơn — dựng giấy không ghi gì (tuyen_ghi/nhap_don_giay.rs); PDF, dựng đơn, phiên ảnh, mở đơn đã lưu, lưu vào hồ sơ ở lại Python
+    // Nhập đơn — dựng giấy (tuyen_ghi/nhap_don_giay.rs), phiên ảnh, mở đơn đã lưu / dựng đơn (nhap_don_luu.rs), lưu vào hồ sơ đơn ĐKĐĐ (nhap_don_ho_so.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/xem-truoc", nhap_don_giay::xem_truoc, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/word", nhap_don_giay::word, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/pdf", nhap_don_giay::pdf, than tep),
@@ -371,6 +372,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc", nhap_don_doc_phieu::doc, form TRAN_ANH),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/mo-da-luu", nhap_don_luu::mo_da_luu, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/dung-don", nhap_don_luu::dung_don, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/luu-ho-so", nhap_don_ho_so::luu_ho_so),
     // Mở trên Google Sheets + Chia sẻ: Sổ theo dõi theo thôn, Báo cáo ngày, Danh sách phân loại (tuyen_ghi/google_sheet.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/so-theo-doi/google-sheet", google_sheet::so_mo, false),
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/so-theo-doi/chia-se", google_sheet::so_xem, false),

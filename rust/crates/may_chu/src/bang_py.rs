@@ -793,6 +793,9 @@ pub const DON_ANH_DA_LUU: &[(&str, &str)] = &[
     ("sau", "tep_sau_id"),
 ];
 pub const DON_CAU_DA_CHUYEN: &str = "Đơn đã chuyển vào OCR: Lưu thay đổi gỡ kết quả OCR cũ của đơn khỏi phiên (dòng rà soát Loại bỏ) và đưa đơn về Đã lưu — bấm Chuyển vào OCR để OCR lại.";
+pub const DON_CAU_DA_CHUYEN_HS: &str = "Đơn này đã ở trong phiên OCR đơn ĐKĐĐ (đã chuyển vào OCR) — không ghi lại.";
+pub const DON_GHI_CHU_NHAP_DON: &str = "Nhập từ trang Nhập đơn đăng ký (dữ liệu gõ, không OCR) — không cần rà soát";
+pub const DON_NGUON_NHAP_DON: &str = "nhap_don";
 pub const PDF_TRINH_DUYET: &[&str] = &[
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",

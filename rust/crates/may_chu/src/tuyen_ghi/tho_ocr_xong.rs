@@ -116,7 +116,7 @@ fn bang_o(a: Option<&J>, b: Option<&J>) -> Kq<bool> {
 }
 
 /// Một dòng sau `RS.dong_tu_json`, đã tính phần `_phang_dong` và phần `ap_bang` cần (không còn `V` — qua được điểm chờ).
-struct Dong {
+pub(super) struct Dong {
     phang: Phang,
     /// `_trang_thai`: J::Chu, J::Rong (thiếu / None), hay kiểu khác
     t: J,
@@ -130,6 +130,21 @@ struct Dong {
     may: J,
 }
 
+impl Dong {
+    /// Dòng thêm sẽ ghi được như bản Python (lệnh ghi lỗi giữa chừng → 500): nhường khi chưa ghi gì.
+    pub(super) fn kiem_them(&self) -> Kq<()> {
+        if self.id.contains('\0') || self.ma.contains('\0') {
+            return Err(nhuong("ID / mã hồ sơ của dòng thêm không phải chữ"));
+        }
+        vua_cot(&self.id, 300)?;
+        vua_cot(&self.ma, 250)?;
+        vua_cot(&self.ghi_chu, usize::MAX)?;
+        jsonb(&self.gia_tri)?;
+        jsonb(&self.may)?;
+        Ok(())
+    }
+}
+
 /// `d.get(k) or ''` rồi `str()`: falsy → ''; chữ → chính nó; kiểu khác → nhường.
 fn chu_hoac_rong(v: Option<&V>, vi: &'static str) -> Kq<String> {
     match v {
@@ -140,7 +155,7 @@ fn chu_hoac_rong(v: Option<&V>, vi: &'static str) -> Kq<String> {
     }
 }
 
-fn doc_dong(d: &J) -> Kq<Dong> {
+pub(super) fn doc_dong(d: &J) -> Kq<Dong> {
     let (o, vang) = match tu_json(d)? {
         Ok(x) => x,
         Err(()) => {
@@ -188,10 +203,10 @@ fn doc_dong(d: &J) -> Kq<Dong> {
 }
 
 /// Một bảng gửi lên (`DoiBang`), các dòng đã đọc.
-struct BangVao {
-    ten: String,
-    them: Vec<Dong>,
-    sua: Vec<(Dong, Dong)>,
+pub(super) struct BangVao {
+    pub(super) ten: String,
+    pub(super) them: Vec<Dong>,
+    pub(super) sua: Vec<(Dong, Dong)>,
 }
 
 /// `list[dict]` của pydantic: không gửi → []; danh sách các dict; khác → nhường (422 của pydantic).
@@ -257,14 +272,7 @@ fn doc_bang(tho: Option<&serde_json::value::RawValue>) -> Kq<Result<Vec<BangVao>
     // kiểm phần sẽ ghi (lệnh ghi Python lỗi giữa chừng → 500: nhường khi chưa ghi gì)
     for b in &ra {
         for d in &b.them {
-            if d.id.contains('\0') || d.ma.contains('\0') {
-                return Err(nhuong("ID / mã hồ sơ của dòng thêm không phải chữ"));
-            }
-            vua_cot(&d.id, 300)?;
-            vua_cot(&d.ma, 250)?;
-            vua_cot(&d.ghi_chu, usize::MAX)?;
-            jsonb(&d.gia_tri)?;
-            jsonb(&d.may)?;
+            d.kiem_them()?;
         }
         for (tr, sa) in &b.sua {
             match &sa.id_sua {
@@ -517,7 +525,7 @@ fn gop_tong_ket(goc: &J, lo: &J, hien: &J) -> Kq<J> {
 
 // ------------------------------------------------------------------------------------------------------------ trả lời / nhật ký
 #[derive(Serialize)]
-struct Dem {
+pub(super) struct Dem {
     them: i64,
     sua: i64,
     giu_cua_nguoi_khac: i64,
@@ -826,7 +834,7 @@ pub async fn ocr_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
 }
 
 /// `ap_bang`: dòng sửa so ba chiều theo ô (UPDATE theo id), rồi dòng thêm có ID chưa có (INSERT theo thứ tự gửi).
-async fn ap_bang(g: &mut Ghi<'_>, po_id: i64, b: &BangVao) -> Kq<Dem> {
+pub(super) async fn ap_bang(g: &mut Ghi<'_>, po_id: i64, b: &BangVao) -> Kq<Dem> {
     let mut kq = Dem {
         them: 0,
         sua: 0,
