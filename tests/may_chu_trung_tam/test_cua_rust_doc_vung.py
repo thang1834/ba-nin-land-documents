@@ -29,6 +29,7 @@ from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
 from .test_cua_rust_ghi import _anh, _bo_dem, _gieo, _so_anh, _so_tra_loi, _tra_bo_dem, sessionmaker_
 
+TUYEN = {('POST', '/api/v1/tiep-nhan/{id}/trang/{id}/doc-vung')}        # test_cua_rust_ghi.py: tuyến này phủ ở file này
 GOC_DU_AN = Path(__file__).resolve().parents[2]
 PHONG = Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts' / 'arial.ttf'
 EXE = '.exe' if os.name == 'nt' else ''
