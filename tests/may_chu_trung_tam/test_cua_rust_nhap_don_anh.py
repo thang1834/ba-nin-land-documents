@@ -8,10 +8,14 @@ import hashlib
 import io
 import json
 
+import httpx
+
 import pytest
 from PIL import Image, ImageDraw
 from sqlalchemy import text
 
+from . import so_cua
+from .test_cua_rust import Cua
 from .test_cua_rust_ghi_nhap_don import _gieo_nd, may_nd  # noqa: F401 — fixture dùng chung
 
 TUYEN = {('POST', '/api/v1/dia-ban/{id}/nhap-don/anh')}
@@ -307,3 +311,29 @@ def test_may_tho_trong_trang_thai_phien_hai_ban_nhu_nhau(may_nd):  # noqa: F811
         a, b = m.py.get(q, headers=c['h']['nv']), m.rs.get(q, headers=c['h']['nv'])
         assert b.headers.get('x-banin-cua') == 'rust' and a.json() == b.json(), (a.text[:300], b.text[:300])
         assert b.json()['may_tho'] is mong, (loai, phut)
+
+
+# ------------------------------------------------------------------------------------------------------------ cờ cho trang web
+def test_header_anh_don_chi_khi_tuyen_nap_anh_chay_rust(may_nd):  # noqa: F811
+    """Người dùng chốt 02/12/2026 "giữ ảnh gốc tới khi bật Rust": cửa gắn X-BaNin-Anh-Don: rust vào mọi trả lời (cả trả lời của bản
+    Python qua cửa, cả tuyến đọc) chỉ khi dòng công tắc làm POST …/nhap-don/anh chạy bản Rust; bản Python đứng một mình không gắn;
+    dòng công tắc khác (tuyến ghi khác, tuyến đọc) không bật cờ → trang gửi ảnh chụp gốc như trước."""
+    m = may_nd
+    c = _gieo_nd(m)
+    q = f'/api/v1/dia-ban/{c["db0"]}/don-mo'
+    assert m.rs.get(q, headers=c['h']['nv']).headers.get('x-banin-anh-don') == 'rust'        # 'rust ghi *' bật cả tuyến nạp ảnh
+    assert m.rs.get('/api/v1/web/ban').headers.get('x-banin-anh-don') == 'rust'
+    assert 'x-banin-anh-don' not in m.py.get(q, headers=c['h']['nv']).headers
+    for dong, mong in (('rust POST /api/v1/dia-ban/{id}/nhap-don/phien', None),
+                       ('rust ghi *,python POST /api/v1/dia-ban/{id}/nhap-don/anh', None),
+                       ('rust POST /api/v1/dia-ban/{id}/nhap-don/anh', 'rust')):
+        cua = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': dong}, m.tm / 'cua_anh_don.log')
+        m.ds_cua.append(cua)
+        with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60) as kh:
+            assert kh.get(q, headers=c['h']['nv']).headers.get('x-banin-anh-don') == mong, dong
+            if mong is None:                     # cờ tắt: trang gửi ảnh chụp gốc → bản Python cắt như trước (tuyến không chạy Rust)
+                id_ = _mo(m, c, kh)
+                r = _gui(m, c, kh, id_, 'truoc', _the(co=(1012, 638)))
+                assert r.status_code == 200 and r.headers.get('x-banin-cua', 'python') == 'python', r.text[:300]
+        cua.dong()
+        m.ds_cua.remove(cua)

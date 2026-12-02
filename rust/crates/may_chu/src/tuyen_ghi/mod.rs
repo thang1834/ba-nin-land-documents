@@ -442,6 +442,19 @@ fn so_thuan(s: &str) -> Option<i64> {
         .flatten()
 }
 
+/// Header cửa gắn vào MỌI trả lời khi `POST /api/v1/dia-ban/{id}/nhap-don/anh` đang chạy bản Rust theo file công tắc (người dùng chốt
+/// 02/12/2026 "giữ ảnh gốc tới khi bật Rust"): trang web chỉ cắt thẻ + gửi vùng mã QR khi thấy header này (`api/anh-don.ts`); không có
+/// (bản Python đứng một mình, hay dòng công tắc chưa bật) thì gửi ảnh chụp gốc như trước.
+pub const HEADER_ANH_DON: header::HeaderName = header::HeaderName::from_static("x-banin-anh-don");
+const TEN_NAP_ANH: &str = "POST /api/v1/dia-ban/{id}/nhap-don/anh";
+
+/// Tuyến nạp ảnh của Nhập đơn đang chạy bản Rust (file công tắc đọc lại khi đổi — không cần khởi động lại cửa).
+pub fn nap_anh_rust(app: &UngDung) -> bool {
+    static I: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    I.get_or_init(|| BANG.iter().position(|t| t.ten == TEN_NAP_ANH))
+        .is_some_and(|i| app.cong_tac.che_do(tuyen::BANG.len() + i) == crate::cong_tac::CheDo::Rust)
+}
+
 /// Yêu cầu không phải GET: tuyến ghi đang bật thì bản Rust làm, còn lại (kể cả chế độ `so`) chuyển Python.
 pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> {
     let Some((i, so, ma)) = tim(yeu_cau.method(), yeu_cau.uri().path()) else {

@@ -38,6 +38,7 @@ import PhieuKeThua from '../components/nhap_don/PhieuKeThua.vue'
 import { apDungPhieu, cauDeThua, type DongPhieu, TIEU_DE_PHIEU } from '../components/nhap_don/phieu-ke-thua'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
+import { anhDonRust } from '../api/anh-don'
 import { anhDeGui } from '../components/chup/cat_anh/gui_anh'
 import {
   type BanBo, CAU_KHOA_MAU, CAU_SO_LAI, cauChuaDoc, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, type MaMau,
@@ -547,9 +548,9 @@ const napTep = useHanhDong(async (loai: 'truoc' | 'sau' | 'chu_ky', e: Event) =>
   const f = o.files?.[0]
   o.value = ''
   if (!f) return
-  // 02/12/2026 (GĐ5 F): mặt thẻ cắt ngay trên trình duyệt như trang Điện thoại (cat_anh/gui_anh.ts) — máy chủ chỉ đọc QR, máy thợ làm rõ;
-  // PDF / ảnh không thấy thẻ gửi như cũ (máy chủ tự cắt)
-  const g = loai === 'chu_ky' ? { anh: f, ten: f.name, qr: [] } : await anhDeGui(f, 'GT', true)
+  // 02/12/2026 (GĐ5 F): máy chủ chạy bản Rust của nạp ảnh (api/anh-don.ts) → mặt thẻ cắt ngay trên trình duyệt kèm vùng mã QR gốc
+  // (cat_anh/gui_anh.ts); không thì gửi tệp gốc như trước (máy chủ tự cắt). PDF / ảnh không thấy thẻ gửi nguyên
+  const g = loai === 'chu_ky' || !anhDonRust() ? { anh: f, ten: f.name, qr: [] } : await anhDeGui(f, 'GT', true)
   await napAnh(loai, g.anh, g.ten, `từ file ${f.name}`, g.qr)
 })
 const moKy = ref(false)

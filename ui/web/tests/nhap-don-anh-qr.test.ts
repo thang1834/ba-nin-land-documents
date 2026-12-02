@@ -1,6 +1,9 @@
 // Ảnh thẻ của trang Nhập đơn (02/12/2026, GĐ5 F): vùng mã QR cắt từ ảnh gốc gửi kèm thẻ đã cắt (cat_trang.ts vungQr) và câu nhắc khi
-// chưa đọc được họ tên / số CCCD theo có / chưa có máy thợ nhận việc anh_don (don.ts cauChuaDoc).
+// chưa đọc được họ tên / số CCCD theo có / chưa có máy thợ nhận việc anh_don (don.ts cauChuaDoc); cờ "tuyến nạp ảnh đang chạy bản Rust"
+// (api/anh-don.ts) đọc từ header của mọi trả lời máy chủ trung tâm.
 import { describe, expect, it } from 'vitest'
+import { anhDonRust, HEADER_ANH_DON } from '../src/api/anh-don'
+import { _datMoiTruong, trungTam } from '../src/api/trung-tam'
 import { CARD_PX, QR_CANH, vungQr } from '../src/components/chup/cat_anh/cat_trang'
 import type { AnhRgba } from '../src/components/chup/cat_anh/nan_anh'
 import { pt } from '../src/components/chup/cat_anh/raster'
@@ -64,5 +67,22 @@ describe('cauChuaDoc', () => {
     expect(cauChuaDoc({ anh: the, may_tho: false })).toBe(CAU_CHUA_CO_MAY_THO)
     expect(cauChuaDoc({ anh: the })).toBe(CAU_CHUA_CO_MAY_THO)
     expect(CAU_CHUA_CO_MAY_THO).not.toMatch(/máy thợ đang đọc/)
+  })
+})
+
+describe('cờ tuyến nạp ảnh chạy bản Rust (header X-BaNin-Anh-Don)', () => {
+  const tl = (h: Record<string, string>) => async () => new Response(JSON.stringify({ ok: 1 }), { headers: h })
+  const phien = async () => ({ may_chu: 'https://may-chu.example', phien: 'p', ban: '' })
+  it('chỉ bật khi trả lời mang header = rust; trả lời sau không có header (bản Python / dòng công tắc tắt) → tắt lại', async () => {
+    expect(anhDonRust()).toBe(false)
+    _datMoiTruong(tl({ [HEADER_ANH_DON]: 'rust' }), phien)
+    await trungTam.get('/api/v1/dia-ban/1/don-mo')
+    expect(anhDonRust()).toBe(true)
+    _datMoiTruong(tl({}), phien)
+    await trungTam.get('/api/v1/dia-ban/1/don-mo')
+    expect(anhDonRust()).toBe(false)
+    _datMoiTruong(tl({ [HEADER_ANH_DON]: 'python' }), phien)
+    await trungTam.get('/api/v1/dia-ban/1/don-mo')
+    expect(anhDonRust()).toBe(false)
   })
 })

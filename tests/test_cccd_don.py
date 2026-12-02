@@ -586,3 +586,29 @@ def test_quet_the_xoay_dung_chieu_tu_anh_chup():
         goc_the = cv2.cvtColor(the, cv2.COLOR_BGR2GRAY).astype('float32')
         tuong_quan = lambda b: float(np.corrcoef(ra.ravel(), b.ravel())[0, 1])
         assert kq['cat'] and tuong_quan(goc_the) > 0.8 > tuong_quan(cv2.rotate(goc_the, cv2.ROTATE_180)), (mat, goc)
+
+
+# ---------------------------------------------------------------- thẻ trình duyệt đã cắt sẵn (02/12/2026)
+# Người dùng chốt "giữ ảnh gốc tới khi bật Rust": web chỉ gửi thẻ đã cắt (1012 × 638) + vùng mã QR khi tuyến nạp ảnh chạy bản Rust;
+# KhoDon chỉ rẽ nhánh khi ảnh đúng cỡ thẻ ra — ảnh chụp gốc (cờ tắt) đi đúng đường cũ.
+def test_anh_chup_goc_van_cat_bang_quet_the(tmp_path):
+    jpeg = the_gia()
+    assert not cccd.la_the_cat_san(jpeg)
+    kd = DON.KhoDon(tmp_path)
+    id_ = kd.tao_phien()
+    p = kd.luu_anh(id_, 'truoc', jpeg)
+    goc = ANH.chuan_hoa_anh(jpeg)[0]
+    assert kd.anh(id_, 'truoc') == cccd.quet_the(goc)['anh']                 # cùng byte đường cũ
+    assert set(p['anh']['truoc']) <= {'tep', 'rong', 'cao', 'luc', 'cat', 'canh_bao'} and p['cccd']['nguon'] == 'qr'
+    id2 = kd.tao_phien()
+    assert kd.luu_anh(id2, 'truoc', jpeg, anh_qr=())['cccd'] == p['cccd']    # anh_qr mặc định rỗng: như trước
+
+
+def test_the_cat_san_khong_tim_khung_lai():
+    the = Image.new('RGB', cccd.THE_PX, (236, 240, 246))
+    b = io.BytesIO()
+    the.save(b, 'JPEG', quality=92)
+    assert cccd.la_the_cat_san(b.getvalue())
+    kq = cccd.the_cat_san(b.getvalue())
+    assert kq['cat'] is True and Image.open(io.BytesIO(kq['anh'])).size == cccd.THE_PX
+    assert 'thẻ nhỏ quá, đưa máy lại gần' not in kq['canh_bao'] and 'thẻ chạm mép ảnh, chụp lùi ra' not in kq['canh_bao']

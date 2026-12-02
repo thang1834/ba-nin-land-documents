@@ -14,6 +14,7 @@
 // - Lệnh ĐỌC (GET) gặp lỗi tạm thời (mất mạng, 502 / 503 / 504) tự thử lại vài lần có giãn cách (28/11/2026 — choThuLai); lệnh ghi thì
 //   không (không biết máy chủ đã ghi chưa — nơi gọi tự quyết, vd gửi ảnh ở trang chụp gửi lại cùng `op`).
 import { LoiApi, luuFile } from './client'
+import { ghiCoAnhDon, HEADER_ANH_DON } from './anh-don'
 import { goiYBanWeb, HEADER_BAN } from './ban-web'
 import { dauLuu, docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
 import { datPhienWeb, phienWeb } from './web'
@@ -205,6 +206,7 @@ async function goiMotLan(method: string, duong: string, tc: TuyChonGoi, goiLai =
     throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
   }
   goiYBanWeb(r.headers.get(HEADER_BAN))                  // bản web: mã lệch (có thể từ bộ đệm) → hỏi lại máy chủ, khác thật mới là bản mới
+  ghiCoAnhDon(r.headers.get(HEADER_ANH_DON))             // tuyến nạp ảnh Nhập đơn đang chạy bản Rust? (api/anh-don.ts)
   if (r.ok) return r
   if (r.status === 401 && !goiLai && daDoiPhien(p)) return goiMotLan(method, duong, tc, true)
   let than: Record<string, unknown> = {}

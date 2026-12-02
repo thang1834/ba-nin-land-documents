@@ -19,7 +19,9 @@ import httpx
 # kiểm riêng (_lech_ma)
 HEADER_MA = 'x-request-id'
 MA_HOP_LE = re.compile(r'[A-Za-z0-9._-]{1,64}')     # = trung_tam/quan_sat.MA_HOP_LE
-BO_HEADER = {'date', 'server', 'content-length', 'connection', 'keep-alive', 'transfer-encoding', 'x-banin-cua', HEADER_MA}
+# x-banin-anh-don: cửa gắn khi tuyến nạp ảnh Nhập đơn chạy bản Rust (tuyen_ghi::HEADER_ANH_DON — cờ cho trang web), bản Python không có
+BO_HEADER = {'date', 'server', 'content-length', 'connection', 'keep-alive', 'transfer-encoding', 'x-banin-cua', 'x-banin-anh-don',
+             HEADER_MA}
 CUNG_HOST = {'Host': 'so-cua.test'}                  # Python ghi Host vào Location: hai bên phải nhận cùng một tên
 KHOA_CO_THU_TU = {'thon_cu'}
 LOAI_ID = ('phien_ocr', 'don', 'don_mo', 'tiep_nhan', 'tn_trang', 'theo_doi', 'nhat_ky', 'ra_soat_dong')
