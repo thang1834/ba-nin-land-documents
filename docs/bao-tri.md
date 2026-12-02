@@ -481,6 +481,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 01/12/2026 | GĐ E (đẩy xử lý ảnh sang máy thợ): Rà soát — `GET /ra-soat-dong/{id}/trang-anh` có bản Rust trùng từng byte (cỡ ảnh tính từ hộp trang PDF như pdfium bằng lopdf, làm tròn như pypdfium2 — không dựng ảnh); `GET …/anh` bản Rust trả nguyên luồng JPEG nhúng + `x-banin-xoay`, trình duyệt thu nhỏ / xoay; trang không phải một ảnh phủ kín → Python. Dựng bù `anh_ra_soat` trên máy thợ chờ GĐ A |
 | 01/12/2026 | GĐ G: khoanh vùng đọc mã `POST …/trang/{id}/doc-vung` qua cửa chạy `banin-ocr` ở chế độ đọc mã trong vùng (đích gnu) làm tiến trình con — hạn 12 s, 2 lượt đồng thời, env sạch; chưa đặt `BANIN_CUA_OCR*` thì Python, cài hỏng thì 409; `cai_ocr.sh` chuẩn bị onnxruntime aarch64 (kiểm sha256, chưa chạy) (#967) |
 | 02/12/2026 | Kiểm: test kiểm chéo Nhập đơn theo cửa Rust đọc ảnh phiên đơn (#963) — main hết đỏ (#973) |
+| 02/12/2026 | Cửa Rust Lưu vào hồ sơ đơn ĐKĐĐ (`luu-ho-so`) — tiếp nhận / gộp manifest bằng `buoc_4_chung`, kiểm PDF bằng `lopdf`, đối chiếu sổ theo dõi từ CSDL; máy chủ có chọn địa bàn thì nhường Python (256 / 285 tuyến có bản Rust) (#972) |
 
 ---
 

@@ -508,6 +508,8 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_nhap_dia_ban_don import TUYEN as DB_DON      # khai báo địa bàn, sổ đơn máy quản trị, ô Tổng hợp thửa: file đó
     from .test_cua_rust_nhap_don_word_phien import TUYEN as WORD_PHIEN      # Word đơn đã lưu, phiên đơn, phiếu kê thửa: file đó
     from .test_cua_rust_nhap_don_luu import TUYEN as DON_LUU      # mở đơn đã lưu, dựng đơn chi_kiem: file đó
+    from .test_cua_rust_luu_ho_so import TUYEN as LUU_HO_SO      # Lưu vào hồ sơ đơn ĐKĐĐ (PDF thật trong kho tệp giả): file đó
+    from .test_cua_rust_doc_vung import TUYEN as DOC_VUNG      # khoanh vùng đọc mã (banin-ocr giả / thật): file đó
     from .test_cua_rust_don_in import TUYEN as DON_IN      # In cả ngày (PDF ghép bằng lopdf, so cấu trúc): file đó
     from .test_cua_rust_nhap_don_pdf import TUYEN as DON_PDF      # PDF đơn / phiếu in bằng Chromium (so cấu trúc): file đó
     from .test_cua_rust_tripod_anh import TUYEN as TRIPOD_ANH      # ảnh của lệnh tripod (ảnh thật do Pillow dựng): file đó
@@ -516,7 +518,7 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_tho_tep_xong import TUYEN as TEP_XONG      # máy thợ đọc bản đồ báo xong (tờ JSON trong kho tệp giả): file đó
     rieng = (TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
              | tuyen_tiep_nhan_anh() | DANG_NHAP | DB_DON | WORD_PHIEN | TRIPOD_ANH | THO_TEP | TEP_EXCEL | THO_XEP | THO_BUOC_1 | THO_XEP_OCR | KE_HOACH_DOI_TEN
-             | DON_LUU | OCR_XONG | TEP_XONG | ANH_XONG | DON_PDF | DON_IN)
+             | DON_LUU | OCR_XONG | TEP_XONG | ANH_XONG | DON_PDF | DON_IN | LUU_HO_SO | DOC_VUNG)
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 
