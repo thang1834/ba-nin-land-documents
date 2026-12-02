@@ -5,14 +5,20 @@
 //  2. Đọc phiếu đã ghi: chọn ảnh chụp / PDF (điện thoại mở trang này thì chụp thẳng bằng máy ảnh) → máy chủ đọc Tờ / Thửa từng dòng (RapidOCR
 //     trước, ô không chắc mới nhờ model OCR — 27/11/2026) → bảng để soát / sửa: ô đọc không chắc tô vàng (sửa ô thì thôi tô), cột chọn dòng sẽ áp dụng → nút Áp
 //     dụng vào đơn phát `ap` (trang điền vào form — phieu-ke-thua.ts: apDungPhieu). Diện tích, xứ đồng không đọc.
-import { computed, nextTick, ref, watch } from 'vue'
+//     Máy chủ bật đọc trên máy thợ (02/12/2026): trả việc `doc_phieu` → dải "Đang chờ máy thợ…" + nút Hủy lượt đọc, chờ việc xong (choDocPhieu)
+//     rồi hiện bảng như trên; đóng hộp / Đọc phiếu khác khi đang chờ thì hủy việc. Không có máy thợ đang chạy → báo nổi (409).
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { bieuTuong } from '../../bieu-tuong'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import type { Cot } from '../chung/bang'
 import PrintFrame from '../chung/PrintFrame.vue'
-import { type DongPhieu, docPhieu, type KetQuaDoc, layPhieu, nghiNgo, SO_TRANG_MAC_DINH, SO_TRANG_TOI_DA, soDong, taiPhieu, TIEU_DE_PHIEU } from './phieu-ke-thua'
+import { huyViec, type ViecTho } from '../may_tho/may-tho'
+import {
+  cauChoPhieu, choDocPhieu, type DongPhieu, docPhieu, type KetQuaDoc, ketQuaViec, layPhieu, nghiNgo, SO_TRANG_MAC_DINH, SO_TRANG_TOI_DA, soDong,
+  taiPhieu, TIEU_DE_PHIEU,
+} from './phieu-ke-thua'
 
 // hoiDe: câu hỏi lại khi áp các dòng này sẽ thay / bỏ thửa đơn đang có (phieu-ke-thua.ts: cauDeThua) — '' thì áp ngay
 const props = defineProps<{ diaBan: number | null; hoTen: string; hoiDe?: (dong: DongPhieu[]) => string }>()
@@ -38,10 +44,23 @@ const kq = ref<KetQuaDoc | null>(null)
 const dong = ref<(DongPhieu & { khoa: string })[]>([])
 const goc = ref<Record<string, DongPhieu>>({})
 const chon = ref<string[]>([])
+// việc đọc phiếu trên máy thợ đang chờ (máy chủ bật bản Rust của tuyến đọc)
+const viecDoc = ref<ViecTho | null>(null)
 const doc = useHanhDong(async () => {
   const ds = tep.value ?? []
   if (!ds.length) throw new LoiApi(0, 'chua_chon', 'Chưa chọn ảnh phiếu — chụp hoặc chọn ảnh / PDF phiếu đã ghi.')
-  const r = await docPhieu(props.diaBan, ds)
+  const tl = await docPhieu(props.diaBan, ds)
+  let r: KetQuaDoc
+  if ('viec' in tl) {
+    const id = tl.viec.id
+    viecDoc.value = tl.viec
+    const v = await choDocPhieu(id, { conTheoDoi: () => mo.value && viecDoc.value?.id === id, capNhat: x => { viecDoc.value = x } })
+      .finally(() => { if (viecDoc.value?.id === id) viecDoc.value = null })
+    if (!v || v.trang_thai === 'huy') return                // đóng hộp / bấm Hủy lượt đọc: thôi, không báo
+    r = ketQuaViec(v)
+  } else {
+    r = tl
+  }
   kq.value = r
   dong.value = r.dong.map((d, i) => ({ ...d, khoa: String(i) }))
   goc.value = Object.fromEntries(r.dong.map((d, i) => [String(i), { ...d }]))
@@ -63,7 +82,14 @@ function apDung() {
   moHoi.value = false
   emit('ap', dongChon.value)
 }
+/** Hủy việc đọc phiếu đang chờ máy thợ (lặng lẽ: việc vừa xong / đã hủy thì thôi). */
+function huyDoc() {
+  const v = viecDoc.value
+  viecDoc.value = null
+  if (v) huyViec(v.id).catch(() => {})
+}
 function datLai() {
+  huyDoc()
   tep.value = null
   kq.value = null
   dong.value = []
@@ -71,7 +97,12 @@ function datLai() {
 }
 
 // Mở hộp: họ tên lấy theo ô Họ và tên đang gõ
-watch(mo, v => { if (v) ten.value = props.hoTen }, { immediate: true })
+watch(mo, v => {
+  if (v) ten.value = props.hoTen
+  else huyDoc()                                             // đóng hộp khi máy thợ chưa đọc xong: hủy việc
+}, { immediate: true })
+// rời trang khi máy thợ chưa đọc xong: thôi chờ, hủy việc
+onBeforeUnmount(huyDoc)
 defineExpose({ datLai })
 </script>
 
@@ -111,8 +142,11 @@ defineExpose({ datLai })
           <div class="flex flex-wrap gap-2">
             <UButton :icon="bieuTuong('document_scanner')" label="Đọc phiếu" :loading="doc.dang.value" :disabled="!tep?.length"
                      @click="doc.chay()" />
+            <UButton v-if="viecDoc" label="Hủy lượt đọc" color="neutral" variant="ghost" @click="huyDoc()" />
             <UButton v-if="kq" label="Đọc phiếu khác" color="neutral" variant="ghost" @click="datLai()" />
           </div>
+          <UAlert v-if="viecDoc" color="info" variant="subtle" :icon="bieuTuong('hourglass_top')" :title="cauChoPhieu(viecDoc)"
+                  description="Máy thợ đọc ảnh rồi trả kết quả về đây — giữ hộp này mở." />
           <template v-if="kq">
             <UAlert v-for="c in kq.canh_bao" :key="c" color="warning" variant="subtle" :icon="bieuTuong('warning')" :title="c" />
             <p class="text-sm text-muted">

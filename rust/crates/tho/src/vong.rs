@@ -123,7 +123,7 @@ fn trang_thai_may(mt: &MoiTruong, cac_loai: &[String]) -> J {
     for (k, v) in ten_may(mt) {
         t.dat(k, v);
     }
-    if cac_loai.iter().any(|x| x == "ocr" || x == "doi_ten_doc") {
+    if cac_loai.iter().any(|x| x == "ocr" || x == "doi_ten_doc" || x == "doc_phieu") {
         t.dat("llm", kiem_9router());
     }
     J::Tu(t)
@@ -224,7 +224,9 @@ pub fn vong(mt: &MoiTruong, mc: &Arc<MayChu>, cac_loai: &[String], kho: &KhoDem,
     if don > 0 {
         nhat_ky::info(&format!("đã dọn {don} thư mục ảnh tạm sót lại (gtdd_anh_tho_*)"));
     }
-    let nhan_anh = cac_loai.iter().any(|x| crate::anh::LAM_ANH.contains(&x.as_str()));
+    let nhan_anh = cac_loai
+        .iter()
+        .any(|x| crate::anh::LAM_ANH.contains(&x.as_str()) || crate::phieu::LAM_PHIEU.contains(&x.as_str()));
     if let Some(Err(c)) = nhan_anh.then(|| crate::anh::kiem_doc_bia(&mt.goc_du_an)) {
         nhat_ky::canh_bao(&format!("không đọc được mã bìa ({c}) — việc so bìa sẽ bị từ chối"));
     }
