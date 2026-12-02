@@ -83,7 +83,7 @@ struct AnhViec<'a> {
 }
 
 /// routers/viec._ghi: nhật ký của việc.
-async fn ghi_nhat_ky(g: &mut Ghi<'_>, hanh_dong: &str, v: &Viec) -> Kq<()> {
+pub(super) async fn ghi_nhat_ky(g: &mut Ghi<'_>, hanh_dong: &str, v: &Viec) -> Kq<()> {
     let sau = AnhViec {
         loai: &v.loai,
         phien_ocr_id: v.phien_ocr_id,
@@ -221,6 +221,15 @@ pub async fn tao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
                 Some(("truong", "phien_ocr_id".into())),
             ));
         }
+    }
+    if viec_chung::LOAI_ANH.contains(&loai.as_str()) {
+        // việc ảnh / đọc phiếu: chỉ máy chủ tự xếp (tham_so.tep cho khóa thợ tải tệp — routers/viec.CAU_LOAI_ANH, 02/12/2026)
+        return Err(api(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "du_lieu_sai",
+            "Việc ảnh / đọc phiếu của máy thợ chỉ máy chủ tự xếp — không tạo bằng tay được.",
+            Some(("truong", "loai".into())),
+        ));
     }
     let ts = J::doc(&tham_so)?;
     if (dung_llm(&loai, &ts) || ts.dict().iter().any(|(k, _)| k == "may_tho_cua" || k == "duong_dan")) && !g.ai.la_admin() {

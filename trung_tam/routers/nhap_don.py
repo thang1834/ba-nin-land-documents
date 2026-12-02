@@ -43,7 +43,7 @@ POST /api/v1/dia-ban/{id}/nhap-don/luu-ho-so        quyền sửa — {id, phien
 
 Bản Rust (rust/crates/may_chu): mac-dinh (src/tuyen/nhap_don_mac_dinh.rs), xem-truoc, word, thua, da-luu/{don}/word (src/tuyen_ghi/
 nhap_don_giay.rs — kèm pdf, in bằng Chromium ở src/tuyen_ghi/pdf_in.rs), phien GET / POST khi không còn ảnh phải xử lý (src/tuyen_ghi/nhap_don_phien.rs), mo-da-luu và dung-don
-(src/tuyen_ghi/nhap_don_luu.rs), anh khi mặt thẻ trình duyệt đã cắt sẵn (JPEG 1012 × 638) hay chữ ký (src/tuyen_ghi/nhap_don_anh.rs —
+(src/tuyen_ghi/nhap_don_luu.rs), luu-ho-so (src/tuyen_ghi/nhap_don_ho_so.rs — cùng trung_tam/don_phien.py), anh khi mặt thẻ trình duyệt đã cắt sẵn (JPEG 1012 × 638) hay chữ ký (src/tuyen_ghi/nhap_don_anh.rs —
 QR Rust, việc anh_don của máy thợ; GĐ5 F 02/12/2026) — đổi ở đây thì đổi ở đó.
 
 Dựng giấy không ghi gì vào CSDL hay kho tệp; form nằm trong thân POST (không lên URL), trả lời no-store, không ghi nhật ký nội dung.
@@ -784,7 +784,8 @@ def luu_ho_so(id_: int, vao: LuuHoSoVao, request: Request, ai: NguoiHienTai = DA
     kiểm" (không OCR, không rà soát), hồ sơ quét đơn ĐKĐĐ của thôn, hẹn ghi sổ theo dõi nền (trung_tam/don_phien.ghi_phien) — rồi đơn
     thành Đã chuyển như lúc Chuyển vào OCR xong (chuyen.nguon 'nhap_don', không việc máy thợ). Đơn không có ở địa bàn này → 404; đã
     hủy → 409 da_huy; đã chuyển → 409 da_chuyen; phien_ban lệch → 409 du_lieu_doi; mã đã OCR / đã có trong hồ sơ quét → 409 trung_ma;
-    máy thợ đang OCR phiên đó → 409 dang_ocr; chưa ghi gì khi bị từ chối. → đơn (ra_don) + 'phien' {phien, so_dong}."""
+    máy thợ đang OCR phiên đó → 409 dang_ocr; chưa ghi gì khi bị từ chối. → đơn (ra_don) + 'phien' {phien, so_dong}.
+    Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_don_ho_so.rs (đổi _cccd_cua / _du_the ở đây thì đổi ở đó)."""
     db = _dia_ban(phien, ai, id_, 'sua')
     kho = request.app.state.kho_tep
     if kho is None:

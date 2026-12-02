@@ -32,7 +32,8 @@ DUONG_TRUYEN = {
 NOI_GUI_PY = {'scripts/ocr/llm_ocr.py', 'scripts/llm_rust.py'}
 # Bản Rust: chỗ gọi doc_trang / doc_trang_dem ngoài crate llm_ocr → có tự kiểm cổng không (False: cầu Python, đã qua cổng của
 # transcribe bản Python)
-NOI_GUI_RUST = {'banin/src/buoc_4/trang.rs': True, 'py/src/llm.rs': False}
+NOI_GUI_RUST = {'banin/src/buoc_4/trang.rs': True, 'py/src/llm.rs': False,
+                'tho/src/phieu.rs': True}          # đọc phiếu kê thửa ở máy thợ (việc doc_phieu, 02/12/2026)
 
 
 def _tep_nguon():

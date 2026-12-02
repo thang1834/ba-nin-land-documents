@@ -321,10 +321,11 @@ def test_header_anh_don_chi_khi_tuyen_nap_anh_chay_rust(may_nd):  # noqa: F811
     m = may_nd
     c = _gieo_nd(m)
     q = f'/api/v1/dia-ban/{c["db0"]}/don-mo'
-    assert m.rs.get(q, headers=c['h']['nv']).headers.get('x-banin-anh-don') == 'rust'        # 'rust ghi *' bật cả tuyến nạp ảnh
+    assert m.rs.get(q, headers=c['h']['nv']).headers.get('x-banin-anh-don') == 'rust'        # fixture bật đích danh tuyến nạp ảnh
     assert m.rs.get('/api/v1/web/ban').headers.get('x-banin-anh-don') == 'rust'
     assert 'x-banin-anh-don' not in m.py.get(q, headers=c['h']['nv']).headers
     for dong, mong in (('rust POST /api/v1/dia-ban/{id}/nhap-don/phien', None),
+                       ('rust ghi *', None),                                   # chỉ dòng đích danh bật (CHI_DICH_DANH)
                        ('rust ghi *,python POST /api/v1/dia-ban/{id}/nhap-don/anh', None),
                        ('rust POST /api/v1/dia-ban/{id}/nhap-don/anh', 'rust')):
         cua = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': dong}, m.tm / 'cua_anh_don.log')

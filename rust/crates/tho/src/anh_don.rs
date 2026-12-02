@@ -172,7 +172,7 @@ fn qr(the: &::anh::M8) -> Option<Tu> {
 fn dong_ocr(goc_du_an: &Path, the: &::anh::M8) -> Option<Vec<String>> {
     let rgb = ::anh::pil::dao_kenh(the.clone());
     let a = ocr::Anh::moi(rgb.w, rgb.h, rgb.d).ok()?;
-    let may = crate::anh::may_doc_chung(goc_du_an).ok()?;
+    let may = crate::anh::may_doc(goc_du_an).ok()?;
     let mut may = may.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     may.khung_dong(&a).ok().map(|d| d.into_iter().map(|x| x.0).collect())
 }

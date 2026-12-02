@@ -38,6 +38,13 @@ def test_tep_thieu_theo_sha_va_bo_tep_drive_lech_noi_dung(tmp_path):
     (tmp_path / 'aa' / 'aa' / f'{a}.tam123').write_bytes(b'dang chep')     # tên tạm của kho tệp — không tính
     tren_dia = vh.tep_kho(tmp_path)
     assert set(tren_dia) == {a, b, c}
+    # ảnh tạm của việc đọc phiếu <kho>/.viec_tam/<2>/<2>/<sha> (sâu bốn tầng, 02/12/2026): sao lưu / bản sao chỉ lấy <2>/<2>/<sha> ở gốc
+    # kho nên không lấy — giữ nguyên bố cục thư mục tạm như vậy (trung_tam/viec_tam.py)
+    import trung_tam.viec_tam as VT
+    d = 'd' * 64
+    VT.duong(tmp_path, d).parent.mkdir(parents=True)
+    VT.duong(tmp_path, d).write_bytes(b'anh phieu')
+    assert set(vh.tep_kho(tmp_path)) == {a, b, c}
     drive = [{'name': a, 'sha256Checksum': a}, {'name': b, 'sha256Checksum': 'f' * 64}, {'name': 'khac'}]
     assert vh.tep_thieu(tren_dia, drive) == [b, c]     # b trên Drive lệch nội dung → tải lại
 

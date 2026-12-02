@@ -36,7 +36,9 @@ mod nhap_chung;
 mod nhap_da_lam;
 mod nhap_dia_ban;
 mod nhap_don_anh;
+mod nhap_don_doc_phieu;
 mod nhap_don_giay;
+mod nhap_don_ho_so;
 mod nhap_don_luu;
 mod nhap_don_may;
 mod nhap_don_phien;
@@ -296,6 +298,8 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/anh-xong", tho_anh::anh_xong, than TRAN_THAN, tho, chi_rust),
     // máy thợ gửi kết quả việc ảnh chạy song song (GĐ B) — chỉ ghi vào việc, không đổi hồ sơ; CHỈ bản Rust (tuyen_ghi/tho_anh.rs)
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/anh-so", tho_anh::anh_so, than TRAN_THAN, tho, chi_rust),
+    // máy thợ báo xong việc đọc phiếu kê thửa (`doc_phieu`) — tuyến CHỈ có bản Rust như anh-xong (nhap_don_doc_phieu.rs)
+    tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/doc-phieu-xong", nhap_don_doc_phieu::xong, than TRAN_THAN, tho, chi_rust),
     // máy thợ đọc bản đồ báo xong: file kết quả vào cây tệp, tờ vào bảng bản đồ (tuyen_ghi/tho_tep_xong.rs; việc Bước 1 nhường Python)
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/tep-xong", tho_tep_xong::tep_xong, than TRAN_DAY_LEN, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
@@ -354,7 +358,7 @@ pub const BANG: &[TuyenGhi] = &[
     // lặt vặt: xuất Excel nhật ký (GET có ghi nhật ký), chụp mốc Tiến độ
     tuyen_ghi!(GET, "/api/v1/nhat-ky/xuat", nhat_ky_xuat::xuat, tep),
     tuyen_ghi!(POST, "/api/v1/tien-do/moc", tien_do_moc::chup, false),
-    // Nhập đơn — dựng giấy không ghi gì (tuyen_ghi/nhap_don_giay.rs); PDF, dựng đơn, phiên ảnh, mở đơn đã lưu, lưu vào hồ sơ ở lại Python
+    // Nhập đơn — dựng giấy (tuyen_ghi/nhap_don_giay.rs), phiên ảnh, mở đơn đã lưu / dựng đơn (nhap_don_luu.rs), lưu vào hồ sơ đơn ĐKĐĐ (nhap_don_ho_so.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/xem-truoc", nhap_don_giay::xem_truoc, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/word", nhap_don_giay::word, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/pdf", nhap_don_giay::pdf, than tep),
@@ -371,8 +375,11 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua", nhap_don_phieu::phieu, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/pdf", nhap_don_phieu::pdf, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/word", nhap_don_phieu::word, than tep),
+    // đọc phiếu đã ghi: bản Rust xếp việc doc_phieu cho máy thợ (202 {viec}) — chỉ bật bằng dòng đích danh (CHI_DICH_DANH)
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc", nhap_don_doc_phieu::doc, form TRAN_ANH),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/mo-da-luu", nhap_don_luu::mo_da_luu, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/dung-don", nhap_don_luu::dung_don, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/luu-ho-so", nhap_don_ho_so::luu_ho_so),
     // Mở trên Google Sheets + Chia sẻ: Sổ theo dõi theo thôn, Báo cáo ngày, Danh sách phân loại (tuyen_ghi/google_sheet.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/so-theo-doi/google-sheet", google_sheet::so_mo, false),
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/so-theo-doi/chia-se", google_sheet::so_xem, false),
@@ -394,6 +401,15 @@ pub const BANG: &[TuyenGhi] = &[
 ];
 
 /// Tuyến GET có trong bảng này (GET có ghi CSDL — lượt chờ lệnh tripod): công tắc coi là tuyến ghi (mặc định Python, `so` → Python).
+/// Tuyến ghi chỉ bật bằng dòng đích danh `rust <tuyến>` trong file công tắc, không theo `rust ghi *` (cong_tac.rs):
+/// - đọc phiếu kê thửa: bản Rust trả lời KHÁC DẠNG bản Python (xếp việc cho máy thợ thay vì làm ngay) — bật sau khi đã cài máy thợ;
+/// - nạp ảnh Nhập đơn: bật thì trang web đổi cách gửi (cắt thẻ + vùng QR, HEADER_ANH_DON) — người dùng chốt 02/12/2026 chỉ bật sau
+///   khi đo trên điện thoại thật tỉ lệ đọc được mã QR không kém bản Python.
+pub const CHI_DICH_DANH: &[&str] = &[
+    "POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc",
+    "POST /api/v1/dia-ban/{id}/nhap-don/anh",
+];
+
 pub fn la_get_ghi(ten: &str) -> bool {
     ten.starts_with("GET ") && BANG.iter().any(|t| t.ten == ten)
 }

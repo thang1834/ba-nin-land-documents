@@ -20,6 +20,7 @@ pub mod may_chu;
 pub mod nen;
 pub mod nhat_ky;
 pub mod pdf;
+pub mod phieu;
 pub mod phu;
 pub mod py;
 pub mod tham_so;
@@ -50,6 +51,10 @@ pub fn chinh(argv: &[String]) -> i32 {
     if argv.first().map(String::as_str) == Some(pdf::LENH_AN) {
         return pdf::lenh_an(argv.get(1..).unwrap_or_default());
     }
+    // lệnh con ẩn: dựng trang PDF phiếu kê thửa của việc doc_phieu trong tiến trình riêng (phieu.rs)
+    if argv.first().map(String::as_str) == Some(phieu::LENH_AN) {
+        return phieu::lenh_an(argv.get(1..).unwrap_or_default());
+    }
     let a = match tham_so::doc(argv) {
         Ok(a) => a,
         Err(t) => {
@@ -64,7 +69,12 @@ pub fn chinh(argv: &[String]) -> i32 {
     let loai: Vec<String> = a
         .loai
         .iter()
-        .filter(|x| LAM.contains(&x.as_str()) || anh_don::LAM_ANH_DON.contains(&x.as_str()) || anh::LAM_ANH.contains(&x.as_str()))
+        .filter(|x| {
+            LAM.contains(&x.as_str())
+                || phieu::LAM_PHIEU.contains(&x.as_str())
+                || anh_don::LAM_ANH_DON.contains(&x.as_str())
+                || anh::LAM_ANH.contains(&x.as_str())
+        })
         .cloned()
         .collect();
     if loai.is_empty() {

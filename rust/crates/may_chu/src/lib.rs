@@ -21,6 +21,7 @@ pub mod tuyen;
 pub mod tuyen_ghi;
 pub mod viec_chung;
 pub mod viec_nen;
+pub mod viec_tam;
 pub mod xac_thuc;
 
 use std::net::IpAddr;

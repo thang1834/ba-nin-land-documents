@@ -34,17 +34,19 @@ chrono.workspace = true
 getrandom.workspace = true
 # kiểm chữ ký Ed25519 bộ nhị phân tự cập nhật (src/cap_nhat/ky.rs) — cùng crate TLS của kho, không thêm crate mới
 graviola.workspace = true
+# việc doc_phieu (src/phieu.rs): ảnh RGB gửi model OCR, bỏ dấu tiêu đề cột
+image.workspace = true
 llm_ocr = { path = "../llm_ocr" }
 loi = { path = "../loi" }
 # số trang PDF hồ sơ gửi máy chủ (lopdf chắc thì lấy luôn, còn lại pdfium — src/pdf.rs)
 lopdf.workspace = true
-image.workspace = true
 regex.workspace = true
 reqwest.workspace = true
 sha2.workspace = true
 # bảng rà soát của việc OCR trước / sau Bước 4 (src/phu.rs)
 so_sach = { path = "../so_sach" }
 tokio.workspace = true
+unicode-normalization.workspace = true
 xlsx = { path = "../xlsx" }
 zip.workspace = true
 

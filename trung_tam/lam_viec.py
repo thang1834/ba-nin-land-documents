@@ -35,7 +35,7 @@ import sys
 import threading
 import time
 
-from trung_tam import bo_chay, buoc_1, buoc_2, so_nen
+from trung_tam import bo_chay, buoc_1, buoc_2, so_nen, viec_tam
 from trung_tam import tiep_nhan as TN
 from trung_tam import mo_hinh as M
 from trung_tam import viec as V
@@ -127,11 +127,13 @@ def lam_da_nhan(nha_may, kho, viec_id, lan_nhan, loai, chay=None):
     return kq
 
 
-def quet(nha_may):
-    """Một lượt quét hàng đợi (viec.tra_qua_han) → số việc đã đổi; hỏng (CSDL bận…) thì ghi nhật ký, lượt sau quét lại."""
+def quet(nha_may, kho=None):
+    """Một lượt quét hàng đợi (viec.tra_qua_han) rồi dọn thư mục tạm của việc máy thợ (viec_tam.don: việc đọc phiếu chờ quá giờ → lỗi,
+    tệp <kho>/.viec_tam/ không còn việc nào giữ thì xóa) → số việc đã đổi; hỏng (CSDL bận…) thì ghi nhật ký, lượt sau quét lại."""
     try:
         with nha_may.begin() as p:
             n = V.tra_qua_han(p)
+        n += viec_tam.don(nha_may, getattr(kho, 'goc', None))
     except Exception:                                   # noqa: BLE001 — quét hỏng không được làm chết vòng nhận việc
         nhat_ky.exception('quét hàng đợi hỏng')
         return 0
@@ -146,7 +148,7 @@ def vong(nha_may, kho, cac_loai, mot_lan=False, nghi=5):
     lan_quet = None
     while True:
         if lan_quet is None or time.monotonic() - lan_quet >= QUET_GIAY:
-            quet(nha_may)
+            quet(nha_may, kho)
             lan_quet = time.monotonic()
         if lam_mot_viec(nha_may, kho, cac_loai=cac_loai) is None:
             if mot_lan:
