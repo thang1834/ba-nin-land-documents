@@ -26,7 +26,8 @@ def test_ma_that_moi_tuyen_rust_khop_mot_tuyen_python():
     assert {('GET', '/api/v1/suc-khoe'), ('POST', '/api/v1/tiep-nhan/{id_}/trang')} <= chua
     # tuyến chỉ có bản Rust (bản Python không có): đếm riêng, không phải lệch
     assert [(nhom, pt, d) for nhom, pt, d, _ in kq['chi_rust']] == [('ghi', 'POST', '/api/v1/tho/viec/{id}/anh-xong'),
-                                                                   ('ghi', 'POST', '/api/v1/tho/viec/{id}/anh-so')] and so['chi_rust'] == 2
+                                                                   ('ghi', 'POST', '/api/v1/tho/viec/{id}/anh-so'),
+                                                                   ('ghi', 'POST', '/api/v1/tho/viec/{id}/doc-phieu-xong')] and so['chi_rust'] == 3
     assert len(dem_tuyen.markdown(kq).splitlines()) == 8 and dem_tuyen.bang_tuyen(kq).count('\n') == so['python'] + 1
     assert dem_tuyen.tom_tat(kq).splitlines()[-1] == 'Tuyến Rust không khớp tuyến Python nào: 0'
 
