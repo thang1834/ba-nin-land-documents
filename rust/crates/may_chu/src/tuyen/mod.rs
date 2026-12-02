@@ -2,6 +2,7 @@
 //! [`Loi::Nhuong`], cửa chuyển sang Python.
 
 pub(crate) mod ban_do;
+mod ban_giao;
 pub(crate) mod bao_cao_ngay;
 pub(crate) mod buoc_1;
 pub(crate) mod cau_hinh_app;
@@ -10,6 +11,7 @@ mod dia_ban;
 mod doi_chieu_chu;
 pub(crate) mod don;
 mod hoi_dap;
+pub(crate) mod kiem_trung;
 mod lich_su;
 mod nguoi;
 mod nhap;
@@ -108,6 +110,9 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/dia-ban/{id}/da-lam", so_sach::da_lam),
     tuyen!("/api/v1/dia-ban/{id}/ban-giao", so_sach::ban_giao),
     tuyen!("/api/v1/phien-ocr/{id}/bao-cao", so_sach::bao_cao_cua_phien),
+    tuyen!("/api/v1/phien-ocr/{id}/ban-giao", ban_giao::cua_phien),
+    tuyen!("/api/v1/dia-ban/{id}/bao-cao-gom", ban_giao::bao_cao_gom),
+    tuyen!("/api/v1/dia-ban/{id}/ban-giao-drive", ban_giao::ban_giao_drive),
     tuyen!("/api/v1/dia-ban/{id}/so-theo-doi", so_theo_doi::danh_sach),
     tuyen!("/api/v1/so-theo-doi/{id}/ho-so", so_theo_doi::ho_so),
     tuyen!("/api/v1/dia-ban/{id}/tiep-nhan", tiep_nhan::danh_sach),
@@ -122,6 +127,7 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/dia-ban/{id}/don-mo", don::dang_mo),
     tuyen!("/api/v1/don-mo/{id}", don::xem_mo),
     tuyen!("/api/v1/dia-ban/{id}/tim", tim::tim),
+    tuyen!("/api/v1/dia-ban/{id}/kiem-trung", kiem_trung::kiem_trung),
     tuyen!("/api/v1/quan-tri/may-tho", tho::danh_sach),
     tuyen!("/api/v1/may-tho/doi-ten", tho::doi_ten),
     tuyen!("/api/v1/may-tho/cua-toi", tho::cua_toi),
@@ -236,6 +242,11 @@ impl TruyVan {
         } else {
             Ok(gt)
         }
+    }
+
+    /// `ten in request.query_params` (kể cả `?ten` không có giá trị).
+    pub(crate) fn co(&self, ten: &str) -> bool {
+        self.0.iter().any(|(k, _)| k == ten)
     }
 
     pub(crate) fn so(&self, ten: &str) -> Kq<Option<i64>> {

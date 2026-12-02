@@ -659,6 +659,18 @@ pub const TIM_BO_DAU: &[(&str, &str)] = &[
 ];
 pub const TIM_DAU_ROI: &str = "[\\u0300-\\u036f]*";
 pub const TIM_DUONG_THUA: &str = "'$.** ? ((@.to == $t || @.to == $tn || @.sheet == $t || @.sheet == $tn) && (@.thua == $n || @.thua == $nn || @.number == $n || @.number == $nn))'::jsonpath";
+pub const KT_NHOM: &[&str] = &[
+    "tiep_nhan",
+    "nhap_don",
+    "ra_soat_ocr",
+    "so_theo_doi",
+    "da_lam",
+];
+pub const KT_HAN_TRUY_VAN: &str = "3s";
+pub const KT_KHOA_CCCD: &[&str] = &[
+    "cccd",
+    "idNumber",
+];
 pub const HD_MO_DAU: &str = "Câu hỏi thường gặp, chia theo nhóm. Đường dẫn `data/…` nhắc trong câu trả lời là chỗ dữ liệu nằm trên máy chủ trung tâm — người dùng không phải đặt file vào, chỉ tải lên qua các trang.";
 pub const HD_NHOM: &[&str] = &[
     "Chung",

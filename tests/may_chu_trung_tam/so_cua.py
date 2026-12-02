@@ -47,6 +47,11 @@ THEO_DIA_BAN = {
     'don': ['?ngay=2026-11-03', '?ngay=', '?ngay=2026-11-03&nguoi=1', '?ngay=2026-11-03&nguoi=0', '?ngay=2026-W45-2', '?ngay=hom-nay', '?nguoi=x'],
     'don/tim': ['?tu=chuaco', '?tu=%E1%BA%A4+b', '?tu=%25', '?tu=%5C', '?tu=', '?tu=chuaco&nguoi=0', '?tu=' + 'x' * 61],
     'tim': ['?q=ab', '?q=AA+1', '?q=1%2F1', '?q=nguy%E1%BB%85n', '?q=%25_', '?q=a', '?q=', '?q=' + 'x' * 101, '?q=a&q=bc'],
+    # kiểm trùng xuyên trang (tuyen/kiem_trung.rs): không tham số / khóa sai → 422, cccd trong địa chỉ → 422, dạng lạ → Python
+    'kiem-trung': ['?ma=AB+1', '?to_thua=1%2F1&ma=a1', '?ma=x&to_thua=t%E1%BB%9D+12+th%E1%BB%ADa+3&bo_qua_don=1&bo_qua_tn=2', '?cccd=1', '?cccd',
+                   '?ma=%20', '?to_thua=abc', '?bo_qua_don=0', '?ma=a&ma=b', '?ma=' + 'x' * 101, '?ma=%C2%B2'],
+    # Bước 5 "(cả xã)" và bàn giao lên Drive (tuyen/ban_giao.rs)
+    'bao-cao-gom': ['?x=1'], 'ban-giao-drive': [],
     'ho-so-quet': ['?don_vi=Zeta', '?don_vi=Zeta&loai=ddk', '?don_vi=khong&loai=x', '?loai=ddk'],
     'tep': ['?tien_to=dau_vao/', '?tien_to=dau_vao/ban_do/a%25', '?tien_to=_'],
     'buoc-1/ngu-canh': ['?moi=dau_vao/excel/TDP%20Alpha_1.xlsx', '?moi=', '?moi=a%5Cb.xlsx', '?moi=' + 'x' * 601, '?moi=a&moi=b'],
@@ -90,6 +95,7 @@ def cac_tuyen(dia_ban, viec, ids=None):
         ds += [f'/api/v1/phien-ocr/{i}/{x}' for x in (
             'lich-su', 'lich-su?bang=ra_soat.xlsx', 'lich-su?ma_ho_so=m', 'lich-su?ma_dong=m%231&bang=ra_soat.xlsx', 'lich-su?truoc_id=999999999', 'lich-su?truoc_id=5',
             'lich-su?truoc_id=x', 'o-da-sua', 'o-da-sua?bang=', 'o-da-sua?bang=ra_soat.xlsx', 'dong-da-xoa', 'dong-da-xoa?bang=ra_soat.xlsx', 'dong-da-xoa?bang=khac', 'bao-cao',
+            'ban-giao', 'ban-giao?bang=zz.xlsx', 'ban-giao?bang=ra_soat.xlsx', 'ban-giao?bang=a&bang=b', 'ban-giao?bang=%00',
             'ra-soat', 'ra-soat?bang=zz.xlsx', 'ra-soat?bang=kh%C3%B4ng', 'ra-soat?bang=ra_soat.xlsx&bang=zz.xlsx', 'ra-soat?bang=%00', 'so-nen',
             'so-nen?bang=zz.xlsx')]
     ds += [f'/api/v1/don/{i}' for i in ids['don']] + [f'/api/v1/don-mo/{i}' for i in ids['don_mo']] + [f'/api/v1/so-theo-doi/{i}/ho-so' for i in ids['theo_doi']]

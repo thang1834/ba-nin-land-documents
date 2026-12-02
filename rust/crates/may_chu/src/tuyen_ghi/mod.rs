@@ -27,6 +27,7 @@ mod gioi_han;
 mod google_sheet;
 mod kho;
 mod khoi_phuc;
+mod kiem_trung;
 mod nguoi;
 mod nhap;
 mod nhap_ban_giao;
@@ -319,6 +320,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(DELETE, "/api/v1/bao-cao/{id}/ban-giao", ban_giao::bo_danh_dau_bao_cao, false),
     tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/bao-cao", bao_cao::xuat),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-gom", bao_cao::xuat_gom),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/kiem-trung", kiem_trung::kiem),
     tuyen_ghi!(POST, "/api/v1/bao-cao/{id}/ho-so/ve-tai", ve_tai::cap_ve_ho_so, false),
     // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap*.rs)
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban", nhap_dia_ban::dia_ban, than TRAN_DAY_LEN),
