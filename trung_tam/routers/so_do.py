@@ -1,5 +1,5 @@
 """Số đo của máy chủ cho quản trị viên (29/11/2026 — docs/ke-hoach-cai-thien.md PC-1, docs/may-chu-trung-tam.md mục 11a). Chỉ quản trị viên,
-chỉ đọc, không có dữ liệu hồ sơ. Chưa có bản Rust: cửa Rust chuyển tiếp cho Python.
+chỉ đọc, không có dữ liệu hồ sơ. Truy vấn chậm đã có bản Rust (07/12/2026, nhóm D); số đo vẫn chỉ có bản Python (cửa chuyển tiếp).
 
 GET /api/v1/quan-tri/so-do
     {tien_trinh: {tu_luc, giay_chay}, yeu_cau: {tong, loi_5xx, cham, nguong_cham_ms}, tuyen: [{tuyen, so, loi_5xx, cham, tb_ms,
