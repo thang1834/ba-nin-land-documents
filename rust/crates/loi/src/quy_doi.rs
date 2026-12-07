@@ -36,7 +36,15 @@ pub struct Bang {
     pub thon_xa_cu: Vec<(String, String)>,
 }
 
-/// `validate._xa_cu`: xã cũ có tên trong địa chỉ, ưu tiên tên đứng sau "xã"; không thấy hay thấy hai → None
+/// Trong các mục cùng tên xã cũ, lấy mục có khoảng chứa tờ `so`; không mục nào chứa → mục đầu tiên của tên đó.
+fn muc_cua_ten<'a>(bang: &'a Bang, ten: &str, so: i64) -> Option<&'a Muc> {
+    let ds: Vec<&Muc> = bang.xa_cu.iter().filter(|m| khoa_dia_danh(&m.ten) == khoa_dia_danh(ten)).collect();
+    ds.iter().find(|m| m.gom(so)).copied().or(ds.into_iter().next())
+}
+
+/// `validate._xa_cu`: xã cũ có tên trong địa chỉ, ưu tiên tên đứng sau "xã"; không thấy hay thấy hai tên khác nhau → None.
+/// Một xã cũ có nhiều khoảng (ví dụ Minh Đức) thì trả mục đầu tiên của tên đó — tờ đang xét thuộc khoảng nào do `to_thua_bddc`
+/// chọn sau (`muc_cua_ten`).
 fn xa_cu<'a>(dia_chi: &str, bang: &'a Bang) -> Option<&'a Muc> {
     let a = format!(" {} ", khoa_dia_danh(dia_chi));
     for dau in [" xa ", " "] {
@@ -45,11 +53,13 @@ fn xa_cu<'a>(dia_chi: &str, bang: &'a Bang) -> Option<&'a Muc> {
             .iter()
             .filter(|x| a.contains(&format!("{dau}{} ", khoa_dia_danh(&x.ten))))
             .collect();
-        match thay[..] {
-            [] => {}
-            [mot] => return Some(mot),
-            _ => return None,
+        if thay.is_empty() {
+            continue;
         }
+        let mut ten: Vec<String> = thay.iter().map(|x| khoa_dia_danh(&x.ten)).collect();
+        ten.sort();
+        ten.dedup();
+        return if ten.len() == 1 { Some(thay[0]) } else { None };
     }
     None
 }
@@ -128,9 +138,13 @@ pub fn to_thua_bddc(t: &str, u: &str, dia_chi: &str, bang: Option<&Bang>, don_vi
             ));
         }
         if let Some(xa) = xa {
+            let xa = muc_cua_ten(bang, &xa.ten, so).unwrap_or(xa);
             return Ok((xa.doi(so).to_string(), u, String::new()));
         }
-        let mut cac: Vec<i64> = bang.xa_cu.iter().map(|m| m.doi(so)).collect();
+        let mut ten: Vec<String> = bang.xa_cu.iter().map(|m| khoa_dia_danh(&m.ten)).collect();
+        ten.sort();
+        ten.dedup();
+        let mut cac: Vec<i64> = ten.iter().filter_map(|t| muc_cua_ten(bang, t, so)).map(|m| m.doi(so)).collect();
         cac.sort_unstable();
         cac.dedup();
         if let [mot] = cac[..] {
