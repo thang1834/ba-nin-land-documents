@@ -4,6 +4,17 @@ Tóm tắt cho người đọc nhanh: mỗi đợt làm việc một mục, vài
 
 Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc ghi các dòng mốc của đợt vào `bao-tri.md`). Không ghi gì không có dòng mốc nguồn.
 
+## Đợt 13 — 06–07/12/2026: gộp 5 PR Rust — Tiếp nhận, Quản trị, kiểm trùng bàn giao, Nhập đơn QR
+
+PR gộp: #978, #981 – #984 (thay #977, #979, #980, #974).
+
+- Tiếp nhận: xem lịch sử hồ sơ và hoàn tác CN-11 (mốc 06/12; #978).
+- Quản trị › Hạn lưu: xóa ảnh đã bàn giao, xem trước trước khi Xóa theo hồ sơ; việc xóa thật theo hồ sơ vẫn ở bản Python (mốc 07/12; #981).
+- Tiếp nhận gửi trang bản Rust: giữ nguyên byte ảnh gốc, bóc EXIF (kể cả GPS), xếp việc ảnh trang cho máy thợ (mốc 07/12; #982).
+- Kiểm trùng xuyên trang (GET/POST) và ba GET Bước 5 bàn giao: báo cáo gộp cả xã, bàn giao Drive (mốc 07/12; #983).
+- Nhập đơn: cắt thẻ trên trình duyệt, đọc QR bằng Rust, xếp việc ảnh đơn cho máy thợ; cửa Rust vẫn tắt mặc định, chỉ bật sau khi đo tỉ lệ đọc QR trên điện thoại thật (mốc 07/12; #984).
+- Tổng kết đợt: 268/285 tuyến có bản Rust (78 đọc, 167 ghi, 23 tệp, 3 chỉ-Rust, 17 chưa chuyển); README 4.911 test.
+
 ## Đợt 12 — 27–28/11/2026: kiểm chéo Rust, loạt yêu cầu 27/11, kế hoạch cải thiện, tài liệu nghiệp vụ
 
 PR gộp: #757 – #835.
