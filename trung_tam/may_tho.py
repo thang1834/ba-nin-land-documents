@@ -139,6 +139,18 @@ def _ten_cua(tb):
     return ten - {''}
 
 
+# Có máy thợ còn hiệu lực, hỏi việc trong PHUT_HOAT_DONG phút, báo nhận loại việc :loai (thong_tin.loai — PUT /tho/thong-tin). Cửa Rust:
+# nhap_don_phien.rs SQL_CO_MAY_THO (cùng câu). PR #975 (doc_phieu) có câu riêng cho doc_phieu — gộp hai chỗ khi gộp.
+SQL_CO_MAY_THO = text("SELECT EXISTS (SELECT 1 FROM thiet_bi WHERE loai = 'tho' AND thu_hoi_luc IS NULL "
+                      "AND dung_cuoi_luc >= clock_timestamp() - make_interval(mins => :phut) "
+                      "AND jsonb_typeof(thong_tin->'loai') = 'array' AND thong_tin->'loai' ? :loai)")
+
+
+def co_may_tho_nhan(phien, loai):
+    """Có máy thợ đang chạy (chưa thu hồi, hỏi việc trong PHUT_HOAT_DONG phút) báo nhận việc `loai` không."""
+    return bool(phien.execute(SQL_CO_MAY_THO, {'phut': PHUT_HOAT_DONG, 'loai': loai}).scalar())
+
+
 def _hoat_dong(tb, bay_gio=None):
     bay_gio = bay_gio or datetime.now(tb.dung_cuoi_luc.tzinfo)
     return tb.dung_cuoi_luc >= bay_gio - timedelta(minutes=PHUT_HOAT_DONG)

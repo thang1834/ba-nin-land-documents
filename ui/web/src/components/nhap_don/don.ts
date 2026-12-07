@@ -25,9 +25,12 @@ export interface MacDinh {
 }
 /** Trạng thái phiên đơn điện thoại (máy chủ: nhap_don.trang_thai_don — không đường dẫn). */
 export interface PhienDon {
-  id: string; rev: number; anh: Record<string, { cat: boolean; canh_bao?: string[] }>
+  // cho: thẻ trình duyệt cắt sẵn, máy chủ đã đọc QR, còn chờ máy thợ làm rõ / đọc chữ in (việc anh_don — 02/12/2026)
+  id: string; rev: number; anh: Record<string, { cat: boolean; canh_bao?: string[]; cho?: boolean }>
   cccd: { so: string; ho_ten: string; nguon: string; ngay_sinh?: string }     // ngay_sinh: dd/mm/yyyy của mã QR thẻ (16/11/2026)
   dang_mo: boolean; du: boolean; co_cccd: boolean; chua_doc: boolean
+  /** Chỉ có khi một mặt thẻ đang chờ việc anh_don: có máy thợ đang chạy nhận việc đó (máy chủ — may_tho.co_may_tho_nhan). */
+  may_tho?: boolean
 }
 /** Một dòng bảng mẫu nhiều thửa. Ô chọn (địa chỉ, mục đích, thời hạn, nguồn gốc) nhận cả chữ gõ tay ngoài danh sách (OChon). */
 export interface DongThua {
@@ -130,6 +133,19 @@ export const CAU_KHOA_MAU = 'Đang sửa đơn đã lưu — không đổi đư�
 export const CAU_DOI_DIA_BAN ='Địa bàn vừa đổi: địa chỉ theo thôn và mã loại đất đã đặt lại theo địa bàn mới (Kính gửi, địa danh dòng ký '
   + 'tự theo địa bàn) — kiểm lại trước khi in.'
 export const CAU_CHUA_DOC = 'Chưa đọc được họ tên / số CCCD từ ảnh — gõ tay, hoặc chụp lại mặt trước rõ hơn (đủ mã QR, không lóa).'
+/** Chưa đọc được mã QR, thẻ đang chờ việc nền anh_don và có máy thợ đang chạy nhận việc đó. */
+export const CAU_CHO_MAY_THO = 'Chưa đọc được mã QR — máy thợ đang đọc chữ in trên thẻ, họ tên / số CCCD tự điền khi xong '
+  + '(hoặc gõ tay ngay).'
+/** Chưa đọc được mã QR, thẻ đang chờ việc anh_don mà KHÔNG máy thợ nào đang chạy nhận việc đó — không có gì tự điền. */
+export const CAU_CHUA_CO_MAY_THO = 'Chưa đọc được mã QR và chưa có máy thợ nào đang chạy để đọc chữ in trên thẻ — gõ tay họ tên / '
+  + 'số CCCD, hoặc chụp lại mặt trước rõ hơn (đủ mã QR, không lóa).'
+/** Phiên còn mặt thẻ chờ máy thợ làm rõ / đọc chữ in. */
+export const choMayTho = (p: Pick<PhienDon, 'anh'> | null | undefined): boolean => !!p && Object.values(p.anh).some(a => a.cho)
+/** Câu nhắc khi chưa đọc được họ tên / số CCCD từ ảnh (phiên có `chua_doc`): thẻ chờ máy thợ → có / chưa có máy thợ nhận việc. */
+export function cauChuaDoc(p: Pick<PhienDon, 'anh' | 'may_tho'> | null | undefined): string {
+  if (!choMayTho(p)) return CAU_CHUA_DOC
+  return p?.may_tho ? CAU_CHO_MAY_THO : CAU_CHUA_CO_MAY_THO
+}
 export const CAU_DIEN_QR = 'Đã điền họ tên, số CCCD từ mã QR trên thẻ'
 export const CAU_DIEN_CHU = 'Đã điền họ tên, số CCCD từ chữ in trên thẻ'
 export const CAU_SO_LAI = 'Ô tô vàng đọc từ chữ in trên thẻ (không có mã QR) — so lại với ảnh thẻ.'

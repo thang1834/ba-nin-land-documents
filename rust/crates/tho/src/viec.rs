@@ -959,6 +959,7 @@ pub fn lam_mot_viec(mt: &MoiTruong, mc: &Arc<MayChu>, v: Viec, kho: &KhoDem, ngh
     if !LAM.contains(&v.loai.as_str())
         && !crate::anh::LAM_ANH.contains(&v.loai.as_str())
         && !crate::phieu::LAM_PHIEU.contains(&v.loai.as_str())
+        && !crate::anh_don::LAM_ANH_DON.contains(&v.loai.as_str())
     {
         return Err(khac(format!("KeyError: '{}'", v.loai)));
     }
@@ -975,6 +976,7 @@ pub fn lam_mot_viec(mt: &MoiTruong, mc: &Arc<MayChu>, v: Viec, kho: &KhoDem, ngh
         "doc_ban_do" => lam_buoc(mt, &giu, kho),
         "anh_trang" => crate::anh::lam_anh_trang(mt, &giu),
         "doc_phieu" => crate::phieu::lam_doc_phieu(mt, &giu),
+        "anh_don" => crate::anh_don::lam_anh_don(mt, &giu),
         _ => lam_doi_ten(mt, &giu),
     };
     let kq = match kq {

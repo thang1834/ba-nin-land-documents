@@ -37,6 +37,7 @@ mod nhap_bao_cao;
 mod nhap_chung;
 mod nhap_da_lam;
 mod nhap_dia_ban;
+mod nhap_don_anh;
 mod nhap_don_doc_phieu;
 mod nhap_don_giay;
 mod nhap_don_ho_so;
@@ -61,6 +62,7 @@ mod tep_excel;
 mod than;
 mod tho;
 mod tho_anh;
+mod tho_anh_don;
 mod tho_buoc_1;
 mod tho_cay;
 mod tho_ocr;
@@ -173,6 +175,10 @@ macro_rules! tuyen_ghi {
     // tuyến nhận tệp (multipart): thân không phải JSON, trần riêng
     ($pt:ident, $duong:literal, $lam:path, form $tran:expr) => {
         tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true, false, false, false)
+    };
+    // tuyến nhận tệp (multipart), trả lời có header riêng (tra_tep)
+    ($pt:ident, $duong:literal, $lam:path, form $tran:expr, tep) => {
+        tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true, false, true, false)
     };
     (@ $pt:ident, $duong:literal, $lam:path, $than:literal, $tran:expr, $form:literal, $tho:literal, $tep:literal, $chi:literal) => {
         TuyenGhi {
@@ -380,6 +386,7 @@ pub const BANG: &[TuyenGhi] = &[
     ),
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/nhap-don/phien", nhap_don_phien::hoi, tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phien", nhap_don_phien::mo, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/anh", nhap_don_anh::nap, form TRAN_ANH, tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua", nhap_don_phieu::phieu, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/pdf", nhap_don_phieu::pdf, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/word", nhap_don_phieu::word, than tep),
@@ -409,9 +416,14 @@ pub const BANG: &[TuyenGhi] = &[
 ];
 
 /// Tuyến GET có trong bảng này (GET có ghi CSDL — lượt chờ lệnh tripod): công tắc coi là tuyến ghi (mặc định Python, `so` → Python).
-/// Tuyến ghi có bản Python mà trả lời KHÁC DẠNG (bản Rust xếp việc cho máy thợ thay vì làm ngay): chỉ bật bằng dòng đích danh
-/// `rust <tuyến>` trong file công tắc, không theo `rust ghi *` (cong_tac.rs) — bật sau khi đã cài máy thợ làm được việc đó.
-pub const CHI_DICH_DANH: &[&str] = &["POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc"];
+/// Tuyến ghi chỉ bật bằng dòng đích danh `rust <tuyến>` trong file công tắc, không theo `rust ghi *` (cong_tac.rs):
+/// - đọc phiếu kê thửa: bản Rust trả lời KHÁC DẠNG bản Python (xếp việc cho máy thợ thay vì làm ngay) — bật sau khi đã cài máy thợ;
+/// - nạp ảnh Nhập đơn: bật thì trang web đổi cách gửi (cắt thẻ + vùng QR, HEADER_ANH_DON) — người dùng chốt 02/12/2026 chỉ bật sau
+///   khi đo trên điện thoại thật tỉ lệ đọc được mã QR không kém bản Python.
+pub const CHI_DICH_DANH: &[&str] = &[
+    "POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc",
+    "POST /api/v1/dia-ban/{id}/nhap-don/anh",
+];
 
 pub fn la_get_ghi(ten: &str) -> bool {
     ten.starts_with("GET ") && BANG.iter().any(|t| t.ten == ten)
@@ -459,6 +471,19 @@ fn so_thuan(s: &str) -> Option<i64> {
     (!s.is_empty() && s.len() <= 18 && s.bytes().all(|b| b.is_ascii_digit()))
         .then(|| s.parse().ok())
         .flatten()
+}
+
+/// Header cửa gắn vào MỌI trả lời khi `POST /api/v1/dia-ban/{id}/nhap-don/anh` đang chạy bản Rust theo file công tắc (người dùng chốt
+/// 02/12/2026 "giữ ảnh gốc tới khi bật Rust"): trang web chỉ cắt thẻ + gửi vùng mã QR khi thấy header này (`api/anh-don.ts`); không có
+/// (bản Python đứng một mình, hay dòng công tắc chưa bật) thì gửi ảnh chụp gốc như trước.
+pub const HEADER_ANH_DON: header::HeaderName = header::HeaderName::from_static("x-banin-anh-don");
+const TEN_NAP_ANH: &str = "POST /api/v1/dia-ban/{id}/nhap-don/anh";
+
+/// Tuyến nạp ảnh của Nhập đơn đang chạy bản Rust (file công tắc đọc lại khi đổi — không cần khởi động lại cửa).
+pub fn nap_anh_rust(app: &UngDung) -> bool {
+    static I: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    I.get_or_init(|| BANG.iter().position(|t| t.ten == TEN_NAP_ANH))
+        .is_some_and(|i| app.cong_tac.che_do(tuyen::BANG.len() + i) == crate::cong_tac::CheDo::Rust)
 }
 
 /// Yêu cầu không phải GET: tuyến ghi đang bật thì bản Rust làm, còn lại (kể cả chế độ `so`) chuyển Python.

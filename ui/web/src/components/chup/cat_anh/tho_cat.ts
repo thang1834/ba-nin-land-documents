@@ -3,17 +3,20 @@
 // đã cắt (chuyển quyền) hoặc { anh: null } khi không thấy, { loi } khi hỏng.
 import { catTrang, type LoaiTrang } from './cat_trang'
 
-interface Vao { width: number; height: number; data: Uint8ClampedArray; loai: LoaiTrang }
+interface Vao { width: number; height: number; data: Uint8ClampedArray; loai: LoaiTrang; kemQr?: boolean }
 const pham = self as unknown as {
   onmessage: ((e: MessageEvent<Vao>) => void) | null
   postMessage(m: unknown, chuyen?: Transferable[]): void
 }
 
 pham.onmessage = e => {
-  const { width, height, data, loai } = e.data
+  const { width, height, data, loai, kemQr } = e.data
   try {
-    const r = catTrang({ width, height, data }, loai)
-    if (r.anh) pham.postMessage({ anh: r.anh, chatLuong: r.chatLuong }, [r.anh.data.buffer])
+    const r = catTrang({ width, height, data }, loai, kemQr)
+    if (r.anh) {
+      const qr = r.qr ?? []
+      pham.postMessage({ anh: r.anh, chatLuong: r.chatLuong, qr }, [r.anh.data.buffer, ...qr.map(x => x.data.buffer)])
+    }
     else pham.postMessage({ anh: null })
   } catch (loi) {
     pham.postMessage({ loi: String(loi) })

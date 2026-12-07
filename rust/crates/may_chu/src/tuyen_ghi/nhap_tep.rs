@@ -61,7 +61,8 @@ async fn truoc(app: &UngDung, dau: &Parts, sha: &str) -> Option<Result<PathBuf, 
 }
 
 async fn kiem(app: &UngDung, dau: &Parts, sha: &str, kn: &mut sqlx::PgConnection) -> Kq<PathBuf> {
-    let (ai, _, _) = xac_thuc::vao_ghi(app, dau, kn, false).await?;
+    // tuyến nằm trong TUYEN_CUA_THO của bản Python: khóa máy thợ tải kết quả lên được (việc OCR, thẻ đã làm rõ của việc anh_don)
+    let (ai, _, _) = xac_thuc::vao_ghi(app, dau, kn, true).await?;
     ai.chi_admin()?;
     let goc = match &app.cau_hinh.kho_tep {
         None => {

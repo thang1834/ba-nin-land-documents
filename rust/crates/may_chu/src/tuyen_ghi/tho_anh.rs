@@ -13,6 +13,8 @@
 //! - ghi được: cột của trang, phiên bản hồ sơ + sự kiện `tn_ho_so` `sua`, nhật ký `anh_may_tho` (nguồn lịch sử `tu_dong` như dò thẻ GT
 //!   của máy chủ); rồi báo xong như `viec.xong` + sự kiện `viec`.
 //!
+//! Việc `anh_don` (một mặt thẻ của đơn đang mở, thân có `don_id` thay `trang_id` — GĐ F 02/12/2026) báo xong cùng tuyến: tho_anh_don.rs.
+//!
 //! Gửi lại cùng Idempotency-Key → phản hồi đã lưu. Tệp nêu trong thân phải có trong kho tệp (409 `thieu_tep`). Không có chỗ nhường Python:
 //! chỗ khung tuyến ghi nhường thì cửa trả 503 `chua_xu_ly_duoc` (tuyen_ghi/mod.rs `chi_rust`).
 
@@ -99,6 +101,10 @@ pub async fn anh_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         goc: Option<&'a [[f64; 2]]>,
         #[serde(skip_serializing_if = "Option::is_none")]
         xoay: Option<i64>,
+    }
+    if super::tho_anh_don::la_don(&g.than()?) {
+        // việc anh_don (một mặt thẻ của đơn đang mở — GĐ F): thân có don_id thay trang_id
+        return super::tho_anh_don::anh_xong(g).await;
     }
     g.ai.chi_admin()?;
     let id = g.id()?;

@@ -513,6 +513,7 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_don_in import TUYEN as DON_IN      # In cả ngày (PDF ghép bằng lopdf, so cấu trúc): file đó
     from .test_cua_rust_nhap_don_pdf import TUYEN as DON_PDF      # PDF đơn / phiếu in bằng Chromium (so cấu trúc): file đó
     from .test_cua_rust_tripod_anh import TUYEN as TRIPOD_ANH      # ảnh của lệnh tripod (ảnh thật do Pillow dựng): file đó
+    from .test_cua_rust_nhap_don_anh import TUYEN as DON_ANH      # ảnh Nhập đơn: thẻ trình duyệt cắt sẵn, QR, chữ ký — file đó
     from .test_anh_may_tho import TUYEN as ANH_XONG      # máy thợ báo xong việc ảnh — tuyến chỉ có bản Rust: file đó
     from .test_doc_phieu_rust import TUYEN_RUST as DOC_PHIEU      # đọc phiếu kê thửa trên máy thợ (trả lời khác bản Python): file đó
     from .test_cua_rust_quan_tri_xoa import TUYEN as QUAN_TRI_XOA      # Hạn lưu: Xóa ảnh đã bàn giao, xem trước Xóa theo hồ sơ: file đó
@@ -522,7 +523,7 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_ban_giao_kiem_trung import TUYEN as KIEM_TRUNG      # kiểm trùng có số CCCD (nhật ký tim_cccd): file đó
     rieng = (TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
              | tuyen_tiep_nhan_anh() | DANG_NHAP | DB_DON | WORD_PHIEN | TRIPOD_ANH | THO_TEP | TEP_EXCEL | THO_XEP | THO_BUOC_1 | THO_XEP_OCR | KE_HOACH_DOI_TEN
-             | DON_LUU | OCR_XONG | TEP_XONG | ANH_XONG | DON_PDF | DON_IN | LUU_HO_SO | DOC_VUNG | DOC_PHIEU | KIEM_TRUNG | QUAN_TRI_XOA | GUI_TRANG)
+             | DON_LUU | OCR_XONG | TEP_XONG | ANH_XONG | DON_PDF | DON_IN | LUU_HO_SO | DOC_VUNG | DOC_PHIEU | DON_ANH | KIEM_TRUNG | QUAN_TRI_XOA | GUI_TRANG)
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 
