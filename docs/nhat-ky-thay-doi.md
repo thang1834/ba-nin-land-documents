@@ -4,6 +4,14 @@ Tóm tắt cho người đọc nhanh: mỗi đợt làm việc một mục, vài
 
 Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc ghi các dòng mốc của đợt vào `bao-tri.md`). Không ghi gì không có dòng mốc nguồn.
 
+## Đợt 14 — 07/12/2026: VBDLIS Giai đoạn 0 + 1 — đưa bộ Điền Nhanh vào repo, cấu hình theo địa bàn
+
+PR gộp: #988, #991 (điền số PR Giai đoạn 1 khi mở PR).
+
+- Bộ công cụ VBDLIS Điền Nhanh (Cẩm Lý, extension MV3 v1.0.0 + skill Claude + file Excel mẫu) đưa nguyên vẹn vào `tools/vbdlis-dien-nhanh/`; workflow kiểm tra manifest + đóng gói zip (mốc 07/12; #988).
+- Cấu hình VBDLIS theo địa bàn: cột `dia_ban.cau_hinh_vbdlis` (JSONB), gieo Cẩm Lý (07519) + Việt Yên (07777) đúng giá trị hard-code cũ, Nghĩa Phương chờ kiểm lại; quản trị viên sửa ở trang Quản trị địa bàn (có nhật ký), máy thợ đọc qua `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh` (mốc 07/12; #991).
+- Tổng kết đợt: 287 tuyến Python (272 có bản Rust, 15 chưa chuyển); README 4.925 test.
+
 ## Đợt 13 — 06–07/12/2026: gộp 5 PR Rust — Tiếp nhận, Quản trị, kiểm trùng bàn giao, Nhập đơn QR
 
 PR gộp: #978, #981 – #984 (thay #977, #979, #980, #974).

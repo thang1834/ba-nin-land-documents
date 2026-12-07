@@ -16,6 +16,7 @@ PUT  /api/v1/quan-tri-dia-ban/thon               cùng thân — lưu CẢ bản
 GET | PUT /api/v1/quan-tri-dia-ban/to?dia_ban=           bảng tờ bản đồ nhìn từ phía tờ
 GET | PUT /api/v1/quan-tri-dia-ban/quy-doi-to?dia_ban=   bảng quy đổi tờ GCN → tờ BĐĐC
 POST /api/v1/quan-tri-dia-ban/quy-doi-to/thu?dia_ban=    tính thử bằng hàm của Bước 4
+PUT  /api/v1/quan-tri-dia-ban/vbdlis/cau-hinh       {dia_ban, cau_hinh} — sửa cấu hình VBDLIS của một xã (GĐ C, 07/12/2026)
 
 Cách ghi — "vùng tạm" như Bước 5 trên máy chủ (bo_chay.py) và cau_hinh_app (routers/don_dkdd.py): dựng dia_ban.json + thon.json của địa
 bàn từ CSDL vào thư mục tạm, sửa bằng CHÍNH các hàm của bản trên máy (config.luu_ten / luu_ma_xa / luu_dia_chi_2_cap / luu_thon /
@@ -36,7 +37,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -44,6 +45,7 @@ from trung_tam import ban_do as BD
 from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky
 from trung_tam import quan_tri as QTT
+from trung_tam import vbdlis_cau_hinh as VBDLIS
 from trung_tam.csdl import PHIEN
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.xac_thuc import ADMIN, NguoiHienTai
@@ -636,3 +638,31 @@ def thu_quy_doi_to(than: ThuQuyDoi, dia_ban: str = '', ai: NguoiHienTai = ADMIN,
     xa = cfg.ten_don_vi(than.xa_cu)
     v, _, ly_do = validate.to_thua_bddc(to, '', f'xã {xa}' if xa else '', bang)
     return {'to': v, 'ly_do': ly_do}
+
+
+# ------------------------------------------------------------------------------------------------------------ VBDLIS
+class SuaVbdlis(BaseModel):
+    dia_ban: str = ''
+    cau_hinh: dict = {}
+
+
+@router.put('/vbdlis/cau-hinh')
+def sua_vbdlis(than: SuaVbdlis, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Sửa cấu hình VBDLIS của một địa bàn (chỉ quản trị viên): ghi đè toàn bộ cột `dia_ban.cau_hinh_vbdlis` bằng khuôn
+    `trung_tam/vbdlis_cau_hinh.py` (khóa lạ, mã xã sai, ngày kiểm sai → 422, không ghi gì); `phien_ban_cau_hinh` tự tăng 1;
+    ghi nhật ký trước / sau (test_nhat_ky_du soát). Khóa dòng địa bàn (FOR UPDATE) như các lệnh ghi khác của file này."""
+    db = _dia_ban(phien, than.dia_ban, khoa=True)
+    try:
+        moi = VBDLIS.CauHinhVbdlis.model_validate(than.cau_hinh or {})
+    except ValidationError as e:
+        loi = '; '.join(f"{'.'.join(str(x) for x in err['loc'])}: {err['msg']}" for err in e.errors())
+        raise _sai(f'Cấu hình VBDLIS không đúng khuôn: {loi}', 'cau_hinh') from None
+    if moi.ma_dvhc and db.ma_xa and moi.ma_dvhc != db.ma_xa:
+        raise _sai(f"Mã ĐVHC trong cấu hình ({moi.ma_dvhc}) khác mã xã của địa bàn ({db.ma_xa}).", 'cau_hinh')
+    cu = db.cau_hinh_vbdlis or {}
+    moi.phien_ban_cau_hinh = (cu.get('phien_ban_cau_hinh') or 0) + 1
+    truoc = nhat_ky.anh(db, ('cau_hinh_vbdlis',))
+    db.cau_hinh_vbdlis = moi.model_dump()
+    db.phien_ban = (db.phien_ban or 1) + 1
+    nhat_ky.ghi(phien, ai, 'sua', 'dia_ban', db.id, truoc=truoc, sau=nhat_ky.anh(db, ('cau_hinh_vbdlis',)), dia_ban_id=db.id)
+    return {'ok': True, 'dia_ban': db.ma, 'phien_ban_cau_hinh': moi.phien_ban_cau_hinh}
