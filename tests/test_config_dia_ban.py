@@ -213,6 +213,7 @@ def test_cau_hinh_dia_ban_trong_file_thay_bang_trong_code(dia_ban_tam, monkeypat
     ({'mac_dinh': [{'to_tu': 1, 'to_den': 5, 'cong': 'x'}]}, 'số cộng "x" không phải số nguyên'),
     ({'xa_cu': [{'ten': ' ', 'to_tu': 1, 'to_den': 5}]}, 'Dòng 1: chưa có tên xã cũ'),
     ({'xa_cu': [{'ten': 'A', 'to_tu': 1, 'to_den': 5}, {'ten': 'a', 'to_tu': 1, 'to_den': 5}]}, 'khai hai lần'),
+    ({'xa_cu': [{'ten': 'A', 'to_tu': 1, 'to_den': 10}, {'ten': 'A', 'to_tu': 10, 'to_den': 20}]}, 'khai hai lần'),
     ({'xa_cu': [{'ten': 'A', 'to_tu': 1, 'to_den': 5, 'to_doi_thua': 'x-y'}]}, 'không phải số tờ'),
     ({'xa_cu': [{'ten': 'A', 'to_tu': 1, 'to_den': 5}], 'thon_xa_cu': {'T': 'B'}}, 'xã cũ "B" không có trong bảng xã cũ'),
 ])
@@ -220,6 +221,34 @@ def test_quy_doi_to_khai_sai(dia_ban_tam, bang, loi):
     with pytest.raises(ValueError, match=loi):
         dia_ban_tam.luu_quy_doi_to(bang)
     assert not dia_ban_tam.DIA_BAN_PATH.exists()
+
+
+def test_quy_doi_to_trung_ten_nhieu_khoang(dia_ban_tam):
+    """Một xã cũ nhiều khoảng không giao nhau (Việt Yên: Minh Đức 1–95 cộng 230, 101–106 cộng 225, 97 giữ số): lưu được, tờ
+    103 → 328, tờ 97 → 97, tờ 50 → 280; không rõ xã cũ mà các tên cho cùng một số thì vẫn tính được, khác số thì V trống."""
+    from ocr import validate
+    cfg = dia_ban_tam
+    bang = cfg.luu_quy_doi_to({'xa_moi': 'Việt Yên', 'xa_cu': [
+        {'ten': 'Minh Đức', 'to_tu': 1, 'to_den': 95, 'cong': 230},
+        {'ten': 'Minh Đức', 'to_tu': 101, 'to_den': 106, 'cong': 225},
+        {'ten': 'Minh Đức', 'to_tu': 97, 'to_den': 97, 'cong': 0}]})
+    assert bang == {'xa_moi': 'Việt Yên', 'xa_cu': [
+        {'ten': 'Minh Đức', 'to_tu': 1, 'to_den': 95, 'cong': 230},
+        {'ten': 'Minh Đức', 'to_tu': 101, 'to_den': 106, 'cong': 225},
+        {'ten': 'Minh Đức', 'to_tu': 97, 'to_den': 97, 'cong': 0}]}
+    assert cfg.quy_doi_to() == bang
+    for t, v in (('50', '280'), ('95', '325'), ('96', '96'), ('97', '97'), ('101', '326'), ('103', '328'), ('106', '331'), ('107', '107')):
+        assert validate.to_thua_bddc(t, '9', 'Thôn Ngân Xuân, xã Minh Đức') == (v, '9', ''), t
+    assert validate.to_thua_bddc('103', '9') == ('328', '9', '')                    # không rõ xã cũ: chỉ một tên → tính được
+    cfg.luu_quy_doi_to({'xa_cu': [
+        {'ten': 'Minh Đức', 'to_tu': 1, 'to_den': 95, 'cong': 230},
+        {'ten': 'Minh Đức', 'to_tu': 101, 'to_den': 106, 'cong': 225},
+        {'ten': 'Bích Động', 'to_tu': 1, 'to_den': 155, 'cong': 0}]})
+    assert validate.to_thua_bddc('103', '9') == ('', '9', 'Không rõ xã cũ trong địa chỉ thửa trên GCN để quy đổi tờ 103 '
+                                                        '(có thể là 103, 328): điền tay V theo bản đồ địa chính')
+    with pytest.raises(ValueError, match='khai hai lần'):
+        cfg.luu_quy_doi_to({'xa_cu': [{'ten': 'Minh Đức', 'to_tu': 1, 'to_den': 95, 'cong': 230},
+                                      {'ten': 'Minh Đức', 'to_tu': 95, 'to_den': 106, 'cong': 225}]})
 
 
 def test_dia_chi_2_cap_va_ten_khai_sai(dia_ban_tam):

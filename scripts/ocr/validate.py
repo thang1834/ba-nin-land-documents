@@ -774,14 +774,22 @@ def _k(s):
 
 def _xa_cu(dia_chi_goc, bang):
     """Mục xã cũ của bảng có tên trong địa chỉ thửa máy đọc trên GCN (so sau fold, theo cả từ; ưu tiên tên đứng sau "xã" — thôn mới
-    trùng tên xã cũ như "Thôn Vũ Xá, xã Cẩm Lý"). Không thấy, hoặc thấy hai xã khác nhau → None."""
+    trùng tên xã cũ như "Thôn Vũ Xá, xã Cẩm Lý"). Không thấy, hoặc thấy hai xã khác nhau → None. Một xã cũ có nhiều khoảng (ví dụ
+    Minh Đức) thì trả mục đầu tiên của tên đó — tờ đang xét thuộc khoảng nào do to_thua_bddc chọn sau (_muc_cua_ten)."""
     a = f' {_k(dia_chi_goc)} '
     ds = bang.get('xa_cu') or []
     for mau in (' xa {} ', ' {} '):
         thay = [x for x in ds if mau.format(_k(x['ten'])) in a]
         if thay:
-            return thay[0] if len(thay) == 1 else None
+            return thay[0] if len({_k(x['ten']) for x in thay}) == 1 else None
     return None
+
+
+def _muc_cua_ten(bang, ten, so):
+    """Trong các mục cùng tên xã cũ, lấy mục có khoảng chứa tờ `so`; không mục nào chứa → mục đầu tiên của tên đó (tờ ngoài mọi
+    khoảng giữ nguyên số). Tên không có trong bảng → None."""
+    ds = [m for m in bang.get('xa_cu') or [] if _k(m['ten']) == _k(ten)]
+    return next((m for m in ds if int(m['to_tu']) <= so <= int(m['to_den'])), ds[0] if ds else None)
 
 
 @loi_rust.chon('xa_ngoai')
@@ -825,9 +833,10 @@ def to_thua_bddc(t, u, dia_chi_goc='', bang=None):
     phải số → V trống.
     Có "xa_cu" (Cẩm Lý: Cẩm Lý cũ 1–129 giữ số, Vũ Xá cũ 1–47 cộng 129, Đan Hội cũ (Triệu, Bưởi) 1–74 cộng 176): chọn mục theo tên xã cũ
     trong địa chỉ thửa máy đọc trên GCN (dia_chi_goc) — phiên của thôn có xã cũ mặc định ("thon_xa_cu", dat_don_vi) theo chon_xa_cu; tờ
-    nằm ngoài khoảng của xã cũ đó (GCN mẫu mới đã in số tờ mới, ví dụ 231) → giữ nguyên. Thửa ở xã ngoài địa bàn (phiên có xã cũ mặc
-    định) → V trống kèm lý do. Không rõ xã cũ: mọi xã cũ cho cùng một số (tờ ngoài mọi khoảng có cộng, ví dụ tờ 100) → số đó; còn lại V
-    trống.
+    nằm ngoài khoảng của xã cũ đó (GCN mẫu mới đã in số tờ mới, ví dụ 231) → giữ nguyên. Một xã cũ có thể có nhiều khoảng không giao
+    nhau (Minh Đức: 1–95 cộng 230, 101–106 cộng 225, 97 giữ số): trong các mục cùng tên chỉ lấy mục có khoảng chứa tờ đang xét.
+    Thửa ở xã ngoài địa bàn (phiên có xã cũ mặc định) → V trống kèm lý do. Không rõ xã cũ: mỗi tên xã cũ cho một số (sau khi đã chọn
+    khoảng chứa tờ của tên đó; tờ ngoài mọi khoảng có cộng, ví dụ tờ 100) — mọi tên cho cùng một số → số đó; còn lại V trống.
     Không có "xa_cu": dùng "mac_dinh" (Việt Yên: tờ < 55 cộng 100, ngược lại giữ — quy tắc chốt 23/10/2026)."""
     t, u = str(t or '').strip(), str(u or '').strip()
     bang = bang_quy_doi_to() if bang is None else bang
@@ -845,8 +854,8 @@ def to_thua_bddc(t, u, dia_chi_goc='', bang=None):
         if ngoai:
             return '', u, f'{ngoai}: không quy đổi tờ {t} — điền tay V nếu thửa thuộc địa bàn'
         if xa is not None:
-            return theo_muc(xa), u, ''
-        cac = {theo_muc(m) for m in bang['xa_cu']}
+            return theo_muc(_muc_cua_ten(bang, xa['ten'], so) or xa), u, ''
+        cac = {theo_muc(_muc_cua_ten(bang, ten, so)) for ten in {_k(m['ten']) for m in bang['xa_cu']}}
         if len(cac) == 1:
             return cac.pop(), u, ''
         return '', u, (f'Không rõ xã cũ trong địa chỉ thửa trên GCN để quy đổi tờ {t} (có thể là {", ".join(sorted(cac, key=int))}): '

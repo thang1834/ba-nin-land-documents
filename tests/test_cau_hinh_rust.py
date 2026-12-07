@@ -426,12 +426,16 @@ def test_ghi_cau_hinh(so, tmp_path):
             {'xa_cu': xa_cu, 'xa_moi': ' Cẩm  Lý ', 'thon_xa_cu': {' An  Đức ': 'đan hội', '': 'x', 'y': ''}}, {'xa_cu': xa_cu, 'thon_xa_cu': {'a': 'không'}},
             {'xa_cu': [xa_cu[0], xa_cu[0]]}, {'xa_cu': [{}]}, {'xa_cu': ['x']}, {'xa_cu': [{'ten': 'a', 'to_tu': 1, 'to_den': 2, 'to_doi_thua': 'x!'}]},
             {'xa_cu': xa_cu, 'thon_xa_cu': [1]}, {'xa_cu': [{'ten': 'a', 'to_tu': True, 'to_den': 2}]},
-            {'xa_cu': [{'ten': 'a', 'to_tu': 1, 'to_den': 2, 'to_doi_thua': [1, '3-4', 'x']}]}]
+            {'xa_cu': [{'ten': 'a', 'to_tu': 1, 'to_den': 2, 'to_doi_thua': [1, '3-4', 'x']}]},
+            {'xa_cu': [{'ten': 'Minh Đức', 'to_tu': 1, 'to_den': 95, 'cong': 230}, {'ten': 'Minh Đức', 'to_tu': 101, 'to_den': 106, 'cong': 225},
+                       {'ten': 'Minh Đức', 'to_tu': 97, 'to_den': 97, 'cong': 0}], 'xa_moi': 'Việt Yên'},   # một xã cũ nhiều khoảng không giao nhau
+            {'xa_cu': [{'ten': 'A', 'to_tu': 1, 'to_den': 10}, {'ten': 'A', 'to_tu': 10, 'to_den': 20}]},    # cùng tên, khoảng giao nhau → lỗi
+            {'xa_cu': [{'ten': 'A', 'to_tu': 1, 'to_den': 95}, {'ten': 'A', 'to_tu': 96, 'to_den': 100}]}]  # cùng tên, khoảng kề nhau → được
     cfg = [{'xa_moi': ' xã  Cẩm Lý', 'tinh_moi': 'tỉnh BN', 'xa_cu': ['A', ' a ', 'B', 1, ''], 'thon_doi': {' T ': ['x', 'X ', 'y'], 'U': 'z', 'V': [], 'W': 5, '': 'q'}},
            {}, [], {'xa_moi': 'Cẩm Lý', 'tinh_moi': 'Tỉnh x'}, {'xa_moi': 'Xã a', 'tinh_moi': 'x'}, {'xa_moi': 'Xã a', 'tinh_moi': 'Tỉnh b', 'xa_cu': 'x'},
            {'xa_moi': 'Xã a', 'tinh_moi': 'Tỉnh b', 'thon_doi': [1]}, {'xa_moi': 'Đặc khu a', 'tinh_moi': 'Thành phố b'}]
     ds = [['chuan_quy_doi_to', b] for b in bang] + [['chuan_dia_chi_2_cap', c] for c in cfg]
-    ds += [['luu_quy_doi_to', b, f_db] for b in (bang[3], bang[12], bang[4], {}, None)]
+    ds += [['luu_quy_doi_to', b, f_db] for b in (bang[3], bang[12], bang[4], {}, None, bang[-3])]
     ds += [['luu_dia_chi_2_cap', c, f_db] for c in (cfg[0], cfg[3], None, cfg[7])]
     ds += [['luu_ma_xa', m, f_db] for m in ('07519', ' 12345 ', '', '1', 'abcde', '٠٧٥١٩')]
     ds += [['luu_ten', a, b, f_db] for a, b in ((' Bắc  Ninh', 'Cẩm Lý'), ('', 'x'))]

@@ -918,8 +918,9 @@ def _khoang_to(m, dong):
 
 def chuan_quy_doi_to(bang):
     """Bảng quy đổi tờ người khai → dạng ghi vào dia_ban.json; sai → ValueError nêu dòng. Hai kiểu, không dùng lẫn: "mac_dinh" (một
-    bảng cho cả địa bàn: các khoảng tờ từ–đến cộng thêm) hoặc "xa_cu" (mỗi xã cũ một khoảng + "to_doi_thua" tờ đã đánh lại số thửa,
-    kèm "xa_moi" tên xã mới và "thon_xa_cu" thôn → xã cũ mặc định). Không khoảng nào → {} ("không có bảng": V để trống)."""
+    bảng cho cả địa bàn: các khoảng tờ từ–đến cộng thêm) hoặc "xa_cu" (mỗi xã cũ một hoặc nhiều khoảng không giao nhau + "to_doi_thua"
+    tờ đã đánh lại số thửa, kèm "xa_moi" tên xã mới và "thon_xa_cu" thôn → xã cũ mặc định). Không khoảng nào → {} ("không có bảng":
+    V để trống)."""
     if not isinstance(bang, dict):
         raise ValueError('Bảng quy đổi tờ không đúng dạng')
     mac_dinh, xa_cu = bang.get('mac_dinh') or [], bang.get('xa_cu') or []
@@ -931,17 +932,19 @@ def chuan_quy_doi_to(bang):
         return {'mac_dinh': [_khoang_to(m, f'Dòng {i}') for i, m in enumerate(mac_dinh, 1)]}
     if not xa_cu:
         return {}
-    muc, da = [], set()
+    muc, khoang = [], {}
     for i, m in enumerate(xa_cu, 1):
         ten = ten_don_vi(m.get('ten') if isinstance(m, dict) else '')
         if not ten:
             raise ValueError(f'Dòng {i}: chưa có tên xã cũ')
-        if chuan_tdp(ten) in da:
-            raise ValueError(f'Dòng {i}: xã cũ "{ten}" khai hai lần')
-        da.add(chuan_tdp(ten))
+        dong = _khoang_to(m, f'Dòng {i} ({ten})')
+        for tu, den in khoang.setdefault(chuan_tdp(ten), []):
+            if dong['to_tu'] <= den and tu <= dong['to_den']:
+                raise ValueError(f'Dòng {i}: xã cũ "{ten}" khai hai lần với khoảng tờ giao nhau')
+        khoang[chuan_tdp(ten)].append((dong['to_tu'], dong['to_den']))
         doi = m.get('to_doi_thua') or []
         doi = doc_day_to(doi) if isinstance(doi, (str, list, tuple)) else []
-        muc.append({'ten': ten, **_khoang_to(m, f'Dòng {i} ({ten})'),
+        muc.append({'ten': ten, **dong,
                     **({'to_doi_thua': [int(t) if t.isdigit() else t for t in doi]} if doi else {})})
     out = {'xa_cu': muc}
     if ten_don_vi(bang.get('xa_moi') or ''):

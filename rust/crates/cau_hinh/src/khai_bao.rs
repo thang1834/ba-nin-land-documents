@@ -285,7 +285,8 @@ fn ten_khai(d: &J, k: &str) -> String {
     ten_don_vi(&J::str_hoac(d.lay(k)))
 }
 
-/// `chuan_quy_doi_to`: bảng quy đổi tờ người khai → dạng ghi vào dia_ban.json
+/// `chuan_quy_doi_to`: bảng quy đổi tờ người khai → dạng ghi vào dia_ban.json. Một xã cũ được nhiều khoảng không giao nhau
+/// (ví dụ Minh Đức); hai khoảng cùng tên giao nhau vẫn lỗi như khai hai lần.
 pub fn chuan_quy_doi_to(bang: &J) -> Kq<J> {
     const CAU: &str = "Bảng quy đổi tờ không đúng dạng";
     if bang.tu().is_none() {
@@ -308,16 +309,23 @@ pub fn chuan_quy_doi_to(bang: &J) -> Kq<J> {
     if xa_cu.is_empty() {
         return Ok(J::Tu(ra));
     }
-    let (mut muc, mut cac_ten) = (Vec::new(), Vec::<String>::new());
+    let (mut muc, mut cac_ten, mut khoang) = (Vec::new(), Vec::<String>::new(), Vec::<(String, i64, i64)>::new());
     for (i, m) in xa_cu.iter().enumerate() {
         let i = i + 1;
         let ten = ten_don_vi(&chu_j(m.lay("ten")));
         if ten.is_empty() {
             return gia_tri(format!("Dòng {i}: chưa có tên xã cũ"));
         }
-        if cac_ten.iter().any(|t| chuan_tdp(t) == chuan_tdp(&ten)) {
-            return gia_tri(format!("Dòng {i}: xã cũ \"{ten}\" khai hai lần"));
+        let kh = khoang_to(m, &format!("Dòng {i} ({ten})"))?;
+        let lay = |k: &str| kh.iter().find(|(n, _)| n.as_str() == k).and_then(|(_, v)| match v {
+            J::Nguyen(n) => Some(*n),
+            _ => None,
+        });
+        let (tu, den) = (lay("to_tu").unwrap_or(0), lay("to_den").unwrap_or(0));
+        if khoang.iter().any(|(t, a, b)| chuan_tdp(t) == chuan_tdp(&ten) && tu <= *b && *a <= den) {
+            return gia_tri(format!("Dòng {i}: xã cũ \"{ten}\" khai hai lần với khoảng tờ giao nhau"));
         }
+        khoang.push((ten.clone(), tu, den));
         cac_ten.push(ten.clone());
         let doi = match m.lay("to_doi_thua").filter(|v| v.co()) {
             Some(J::Chu(s)) => doc_day_to(s)?,
@@ -325,7 +333,7 @@ pub fn chuan_quy_doi_to(bang: &J) -> Kq<J> {
             _ => Vec::new(),
         };
         let mut dong = vec![("ten".to_string(), J::from(ten.as_str()))];
-        dong.extend(khoang_to(m, &format!("Dòng {i} ({ten})"))?);
+        dong.extend(kh);
         if !doi.is_empty() {
             let so = |t: String| py::so_nguyen(&t).filter(|_| py::isdigit(&t)).map_or(J::Chu(t), J::Nguyen);
             dong.push(("to_doi_thua".to_string(), J::Ds(doi.into_iter().map(so).collect())));
