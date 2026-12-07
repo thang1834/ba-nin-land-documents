@@ -1,7 +1,7 @@
 # Kế hoạch: Tích hợp bộ công cụ VBDLIS (Cẩm Lý) vào ba-nin-land-documents — làm cả A + B + C, dùng cho nhiều xã/phường, địa bàn tỉnh/thành phố
 
 Ngày: 2026-12-07 · Repo: `thang1834/ba-nin-land-documents` @ main `789ed490` (sau PR #988) · Bộ gốc: `Bo-cong-cu-Cam-Ly.zip`, extension v1.0.0 / panel `CL-1.0.0`
-Trạng thái: **Đang triển khai — Giai đoạn 0 xong (PR #988, 07/12/2026), Giai đoạn 1 xong (PR #TBD, 07/12/2026).** Mọi PR dừng trước merge để Walter review, theo đúng quy tắc đã chốt cho repo này — riêng Giai đoạn 0/1 Walter đã cho gộp luôn.
+Trạng thái: **Đang triển khai — Giai đoạn 0 xong (PR #988, 07/12/2026), Giai đoạn 1 xong (PR #991, 07/12/2026).** Mọi PR dừng trước merge để Walter review, theo đúng quy tắc đã chốt cho repo này — riêng Giai đoạn 0/1 Walter đã cho gộp luôn.
 
 ## 0. Kiểm tra VPS trước khi viết plan (đã làm 07/12/2026)
 
@@ -204,4 +204,4 @@ Thứ tự khuyến nghị: **0 → 1 → 2 → 3 → 4 → 5**. Nếu cần dù
 1. **Đồng ý plan này?** (đặc biệt thứ tự 0→1→2→3→4→5 và chuẩn CSV làm chuẩn chính cho exporter)
 2. **Trả lời 3 câu hỏi ở mục 2** (dữ liệu Cẩm Lý trong DB chưa? file ký số ở đâu? xã tiếp theo là xã nào?)
 3. **Phê duyệt truy cập VPS để kiểm tra sâu** (Tailscale — Lapis sẽ gửi link phê duyệt — hoặc cho cách SSH hiện tại), hay chỉ kiểm tra qua public API là đủ?
-4. **Bắt đầu từ Giai đoạn 0 luôn, hay làm gấp exporter Cẩm Lý (GĐ2 tạm) trước?** — Đã chốt 07/12/2026: làm Giai đoạn 0 rồi Giai đoạn 1 theo thứ tự (PR #988, PR #TBD).
+4. **Bắt đầu từ Giai đoạn 0 luôn, hay làm gấp exporter Cẩm Lý (GĐ2 tạm) trước?** — Đã chốt 07/12/2026: làm Giai đoạn 0 rồi Giai đoạn 1 theo thứ tự (PR #988, PR #991).
