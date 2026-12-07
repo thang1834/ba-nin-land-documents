@@ -346,7 +346,8 @@ async fn giai_nen(tep_zip: &Path, ten_dv: &str, goc: &Path) -> Result<KqZip, Gia
                 continue;
             }
             let ten = f.name().map_err(|_| GiaiNen::Loi500("không đọc được mục ZIP"))?;
-            let t = loi::py::nfc(&ten.replace('\\', "/"));
+            let ten_gach = ten.replace('\\', "/");
+            let t = loi::py::nfc(&ten_gach);
             let t = t.trim_matches('/').to_string();
             if t.split('/').any(|x| x.starts_with('.') || x == "__MACOSX") {
                 continue;
