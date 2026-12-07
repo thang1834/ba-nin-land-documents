@@ -1643,6 +1643,7 @@ dependencies = [
  "bao_cao_ngay",
  "base64 0.22.1",
  "buoc_4_chung",
+ "buoc_5",
  "cau_hinh",
  "chrono",
  "docx",

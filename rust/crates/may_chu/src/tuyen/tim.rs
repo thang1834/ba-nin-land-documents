@@ -28,7 +28,7 @@ use crate::xac_thuc::dia_ban_duoc_xem;
 const Q_TOI_DA: usize = 100;
 
 /// tim._TO_THUA (khi đã chắc mọi chữ số là ASCII)
-static TO_THUA: LazyLock<Option<Regex>> =
+pub(super) static TO_THUA: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"\A(?:to\s*)?([0-9]{1,5}[a-z]?)\s*,?\s*(?:[/_-]|thua)\s*([0-9]{1,5}[a-z]?)\z").ok());
 
 /// tim.doan_kieu
@@ -83,17 +83,17 @@ fn mau_tu(tu: &str) -> String {
 }
 
 /// `.contains(…, autoescape=True)` của SQLAlchemy: ký tự thoát `/`.
-fn thoat(s: &str) -> String {
+pub(super) fn thoat(s: &str) -> String {
     s.replace('/', "//").replace('%', "/%").replace('_', "/_")
 }
 
 /// tim._noi
-fn noi(phan: &[&str]) -> String {
+pub(super) fn noi(phan: &[&str]) -> String {
     phan.iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" · ")
 }
 
 /// tim._ngay: 'YYYY-MM-DD' → 'DD/MM/YYYY' (strftime %Y không đệm số 0 cho năm trước 1000 → nhường).
-fn ngay_vn(iso: &str) -> Kq<String> {
+pub(super) fn ngay_vn(iso: &str) -> Kq<String> {
     match (iso.get(0..4), iso.get(5..7), iso.get(8..10)) {
         (Some(y), Some(m), Some(d)) if iso.len() == 10 && !y.starts_with('0') => Ok(format!("{d}/{m}/{y}")),
         _ => Err(Loi::Nhuong("ngày dạng lạ")),
@@ -101,7 +101,7 @@ fn ngay_vn(iso: &str) -> Kq<String> {
 }
 
 /// tim._so: bỏ số 0 đầu ("012" ≡ "12").
-fn so(v: &str) -> String {
+pub(super) fn so(v: &str) -> String {
     match v.trim_start_matches('0') {
         "" => "0".into(),
         s => s.to_string(),
