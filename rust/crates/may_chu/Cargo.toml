@@ -21,6 +21,8 @@ base64.workspace = true
 bao_cao_ngay = { path = "../bao_cao_ngay" }
 # Lưu vào hồ sơ đơn ĐKĐĐ (tuyen_ghi/nhap_don_ho_so.rs): tiếp nhận bổ sung + gộp manifest / tổng kết như Bước 4
 buoc_4_chung = { path = "../buoc_4_chung" }
+# GET /phien-ocr/{id}/ban-giao, /dia-ban/{id}/bao-cao-gom (tuyen/ban_giao.rs): dấu nội dung hồ sơ, tệp GCN / GT theo manifest như Bước 5
+buoc_5 = { path = "../buoc_5" }
 cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
 don = { path = "../don" }
