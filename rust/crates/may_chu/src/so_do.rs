@@ -31,7 +31,8 @@ const KHOA_CHINH: &str = "chinh";
 
 /// Một dòng số đo: [số yêu cầu, 5xx, chậm, tổng ms, lớn nhất ms].
 #[derive(Clone, Copy, Default)]
-struct Dong {
+// pub vì SoDo::anh (pub) trả về Dong.
+pub struct Dong {
     so: u64,
     loi_5xx: u64,
     cham: u64,
@@ -171,13 +172,18 @@ pub fn iso(tu_luc: f64) -> String {
     let giay = tu_luc.floor() as i64;
     let nano = ((tu_luc - giay as f64) * 1_000_000_000.0).round() as u32;
     DateTime::from_timestamp(giay, nano)
-        .map(|d| d.to_rfc3339_opts(SecondsFormat::AutoSi, true))
+        // use_z = false: UTC in ra `+00:00` như Python, không phải `Z`.
+        .map(|d| d.to_rfc3339_opts(SecondsFormat::AutoSi, false))
         .unwrap_or_default()
 }
 
-/// `round(x, 1)` của Python (làm tròn nửa về chẵn — `round_ties_even`), khác `f64::round` (nửa ra xa 0).
+/// `round(x, 1)` của Python: làm tròn giá trị nhị phân đúng của `x` tới 1 chữ số thập phân, nửa về chẵn.
+/// Không nhân 10 rồi `round_ties_even` như trước — phép nhân làm mất thông tin: 0.05 * 10 ra đúng 0.5 nên
+/// bị làm tròn về 0.0, trong khi giá trị nhị phân của 0.05 hơi lớn hơn 0.05 nên Python cho 0.1.
+/// Định dạng `{:.1}` của Rust làm tròn đúng giá trị nhị phân (nửa về chẵn) — cùng cách `tuyen/so_do.rs`
+/// đã dùng — rồi đọc lại thành f64.
 pub fn lam_tron_1(x: f64) -> f64 {
-    (x * 10.0).round_ties_even() / 10.0
+    format!("{x:.1}").parse().unwrap_or(x)
 }
 
 /// Hàng của `so_do_meta` (khoa `chinh`) + các dòng `so_do_tuyen` của tiến trình đó → (pid, tu_luc, tu_choi, [(tuyen, so, 5xx, cham,
