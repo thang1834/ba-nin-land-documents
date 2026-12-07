@@ -7,7 +7,7 @@
 //! Dữ liệu dạng lạ (JSONB không phải dict, ngày không viết `yyyy-mm-dd`, số quá 18 chữ số trong mã dòng…) → nhường Python.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use hyper::StatusCode;
 use loi::gia::{Tu, V};
@@ -331,6 +331,283 @@ pub async fn doc_bang(kn: &mut PgConnection, phien_ocr_id: i64, bang: &str) -> K
     .fetch_all(kn)
     .await?;
     sap_xep(ds.iter().map(BanGhi::doc).collect::<Kq<_>>()?)
+}
+
+// MẢNH GHÉP — `dong_hien_tai` + hàm phụ nó cần, để ghép vào
+// `tuyen/ra_soat_dong.rs` (sau `doc_bang`).
+//
+// Khi ghép: đặt toàn bộ nội dung dưới đây vào cuối file `ra_soat_dong.rs`
+// (sau `doc_bang`), và thêm `HashMap` vào dòng import
+// `use std::collections::HashSet;` → `use std::collections::{HashMap, HashSet};`.
+// Mọi tên dùng trong mảnh (`BanGhi`, `PhienOcr`, `Kq`, `Loi`, `NHUONG`,
+// `cot_ban_ghi!`, `dong`, `KHONG_COT`, `rs::DATA_COLUMNS` / `DATE_COLS` /
+// `NUM_COLS` / `TEXT_COLS` / `nam_sinh`, `py`, `Ngay`, `Tu`, `V`,
+// `thanh_tap`, `doc_json`) đều đã có sẵn trong file đó.
+
+/// `chia_gop.dong_hien_tai`: bảng chính lúc này → ([bản ghi], [dòng ở đúng
+/// dạng đọc từ file], `{ID dòng: (bản ghi, dòng)}`).
+///
+/// `khoa=true`: giữ khóa mọi dòng của bảng tới hết giao dịch (lúc ghi kết
+/// quả gộp) — MỘT câu `SELECT ... FOR UPDATE` rồi sắp theo `id` như bản
+/// Python (`_dong_du_cot` sắp theo `id`, KHÁC `doc_bang` sắp theo `_thu_tu`).
+///
+/// Dòng ở dạng đọc từ file = `dong` (RS.dong_tu_ban_ghi) → điền cột `KHONG_COT`
+/// từ `HoSo.ket_qua` → chuẩn hóa từng ô theo `_cell_value` + `_norm_read`
+/// của `review.py` (xem `chuan_o`).
+pub async fn dong_hien_tai(
+    kn: &mut PgConnection,
+    po: &PhienOcr,
+    bang: &str,
+    khoa: bool,
+) -> Kq<(Vec<BanGhi>, Vec<Tu>, HashMap<String, (BanGhi, Tu)>)> {
+    let cau = if khoa {
+        format!(
+            "SELECT {} FROM ra_soat_dong WHERE phien_ocr_id = $1 AND bang = $2 FOR UPDATE ORDER BY id",
+            cot_ban_ghi!()
+        )
+    } else {
+        format!(
+            "SELECT {} FROM ra_soat_dong WHERE phien_ocr_id = $1 AND bang = $2 ORDER BY id",
+            cot_ban_ghi!()
+        )
+    };
+    let ds: Vec<BanGhi> = sqlx::query(&cau)
+        .bind(po.id)
+        .bind(bang)
+        .fetch_all(&mut *kn)
+        .await?
+        .iter()
+        .map(BanGhi::doc)
+        .collect::<Kq<_>>()?;
+    let dong = dong_nhu_buoc_5(kn, po.id, &ds).await?;
+    let mut theo_id = HashMap::new();
+    for (bg, d) in ds.iter().zip(dong.iter()) {
+        theo_id.insert(bg.ma_dong.clone(), (bg.clone(), d.clone()));
+    }
+    Ok((ds, dong, theo_id))
+}
+
+/// `bo_chay.dong_nhu_buoc_5`: `RS.doc_bang` (đã sắp theo `id` ở
+/// `dong_hien_tai`) → `_dong_du_cot` (điền cột `KHONG_COT` từ `HoSo.ket_qua`,
+/// ngày `D`/`J` dạng chuỗi → date) → `_norm_read` từng ô `DATA_COLUMNS`.
+async fn dong_nhu_buoc_5(
+    kn: &mut PgConnection,
+    phien_ocr_id: i64,
+    ds: &[BanGhi],
+) -> Kq<Vec<Tu>> {
+    let mut may_doc: Option<HashMap<String, Tu>> = None;
+    let mut ra = Vec::with_capacity(ds.len());
+    for bg in ds {
+        let mut d = dong(bg)?;
+        for c in bg.khong_cot()? {
+            if may_doc.is_none() {
+                may_doc = Some(may_doc_cua_bang(kn, phien_ocr_id).await?);
+            }
+            let v = may_doc
+                .as_ref()
+                .and_then(|m| m.get(bg.ma_dong.as_str()))
+                .and_then(|m| m.lay(c))
+                .cloned()
+                .unwrap_or_else(|| V::from(""));
+            d.0.push((Cow::Owned(c.to_string()), v));
+        }
+        // Chỉ chuẩn hóa cột đang có trong dòng (`if c in d` của bản Python) —
+        // sau `_dong_du_cot` mọi cột `DATA_COLUMNS` đều có mặt (từ `gia_tri`
+        // hoặc điền từ máy đọc), nên nhánh "thêm mới" không xảy ra.
+        for (c, _) in rs::DATA_COLUMNS {
+            if let Some((_, v)) = d.0.iter_mut().find(|(k, _)| k.as_ref() == c) {
+                let v2 = chuan_o(c, v.clone())?;
+                *v = v2;
+            }
+        }
+        ra.push(d);
+    }
+    Ok(ra)
+}
+
+/// `may_doc_cua_bang` của file A2 (`tuyen_ghi/chia_gop.rs`): JSON hồ sơ
+/// (`HoSo.ket_qua.rows`, mỗi dòng có `_id`) theo ID dòng — chỉ đọc khi bảng
+/// có dòng thiếu cột (bảng cũ). Ngày `D`/`J` dạng chuỗi `yyyy-mm-dd` → date.
+async fn may_doc_cua_bang(
+    kn: &mut PgConnection,
+    phien_ocr_id: i64,
+) -> Kq<HashMap<String, Tu>> {
+    let ds: Vec<(String, String)> =
+        sqlx::query_as("SELECT ma, ket_qua::text FROM ho_so WHERE phien_ocr_id = $1")
+            .bind(phien_ocr_id)
+            .fetch_all(&mut *kn)
+            .await?;
+    let mut ra: HashMap<String, Tu> = HashMap::new();
+    for (ma, chu) in ds {
+        let j = doc_json(&chu)?;
+        let Some(rows_j) = j.lay("rows") else {
+            continue;
+        };
+        let rows_v = rows_j.v();
+        let ds_rows = rows_v.ds()?;
+        for (n, r) in ds_rows.iter().enumerate() {
+            let V::Tu(t) = r else { continue };
+            let id = t
+                .lay("_id")
+                .and_then(V::chu)
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{ma}#{}", n + 1));
+            let mut d = Tu::default();
+            for (k, v) in &t.0 {
+                let v = match (k.as_ref(), v) {
+                    ("D" | "J", V::Chu(s))
+                        if s.len() == 10 && s.as_bytes().get(4) == Some(&b'-') =>
+                    {
+                        match Ngay::ngay(s) {
+                            Some(ng) => V::Ngay(ng),
+                            None => v.clone(),
+                        }
+                    }
+                    _ => v.clone(),
+                };
+                d.0.push((k.clone(), v));
+            }
+            ra.insert(id, d);
+        }
+    }
+    Ok(ra)
+}
+
+/// `review._chu`: `''` nếu None, còn lại NFC + strip.
+fn chu_cua(v: &V) -> Kq<String> {
+    if v.rong() {
+        Ok(String::new())
+    } else {
+        Ok(py::cat(&py::nfc(&v.str()?)).to_string())
+    }
+}
+
+/// `review.sach`: bỏ ký tự điều khiển theo `ILLEGAL_CHARACTERS_RE` của
+/// openpyxl (`\u{0}-\u{8}, \u{b}, \u{c}, \u{e}-\u{1f}, \u{7f}-\u{84},
+/// \u{86}-\u{9f}`) — chỉ áp cho chuỗi.
+fn sach(s: &str) -> String {
+    s.chars()
+        .filter(|c| {
+            let n = *c as u32;
+            !((0x00..=0x08).contains(&n)
+                || n == 0x0b
+                || n == 0x0c
+                || (0x0e..=0x1f).contains(&n)
+                || (0x7f..=0x84).contains(&n)
+                || (0x86..=0x9f).contains(&n))
+        })
+        .collect()
+}
+
+/// Ngày từ chuỗi theo `ocr.validate.ngay`: `dd/mm/yyyy` (ngày/tháng 1-2 chữ
+/// số, khoảng trắng quanh `/`) hoặc `yyyy-mm-dd`; khác → None.
+fn ngay_tu_chu(s: &str) -> Option<Ngay> {
+    let s = py::cat(s);
+    if s.contains('/') {
+        let mut p = s.split('/');
+        let (d, m, y) = (p.next()?, p.next()?, p.next()?);
+        if p.next().is_some() {
+            return None;
+        }
+        let (d, m, y) = (
+            py::cat(d).parse::<u32>().ok()?,
+            py::cat(m).parse::<u32>().ok()?,
+            py::cat(y).parse::<i64>().ok()?,
+        );
+        Ngay::moi(y, m, d)
+    } else {
+        Ngay::ngay(s)
+    }
+}
+
+/// `review._cell_value(c, v)`: giá trị ô thô → giá trị đã đổi kiểu theo cột.
+/// Thứ tự trong `dong_nhu_buoc_5` là `_norm_read(c, sach(_cell_value(c, d[c])))`
+/// — `sach` áp SAU `_cell_value`; `chuan_o` dưới đây làm đúng thứ tự đó.
+fn chuan_o(c: &str, v: V) -> Kq<V> {
+    // _cell_value
+    let v = if v.trong() {
+        V::Rong
+    } else if rs::DATE_COLS.contains(&c) {
+        match &v {
+            V::Ngay(_) => v,
+            V::Chu(s) => match ngay_tu_chu(s) {
+                Some(ng) => V::Ngay(ng),
+                None => V::from(""),
+            },
+            _ => match rs::nam_sinh(&v) {
+                s if !s.is_empty() => V::Chu(s),
+                _ => {
+                    if c == "J" {
+                        V::Chu(chu_cua(&v)?)
+                    } else {
+                        V::from("")
+                    }
+                }
+            },
+        }
+    } else if rs::NUM_COLS.contains(&c) {
+        match &v {
+            V::So(n) => V::Thuc(*n as f64),
+            V::Thuc(_) => v,
+            V::Chu(s) => {
+                // `float()` của Python nhận cả "1_0", "nan", "inf" — `parse`
+                // của Rust không; các chuỗi đó không xảy ra ở ô số rà soát.
+                match py::cat(s).parse::<f64>() {
+                    Ok(x) if x.is_finite() => V::Thuc(x),
+                    _ => V::Rong,
+                }
+            }
+            _ => V::Rong,
+        }
+    } else {
+        V::Chu(chu_cua(&v)?)
+    };
+    // sach (chỉ chuỗi)
+    let v = match v {
+        V::Chu(s) => V::Chu(sach(&s)),
+        v => v,
+    };
+    // _norm_read
+    Ok(match v {
+        V::Rong => V::from(""),
+        V::Ngay(_) => v,
+        V::Thuc(x) => V::Thuc(x),
+        V::So(n) => V::Thuc(n as f64),
+        V::Chu(s) => {
+            if rs::DATE_COLS.contains(&c) {
+                if c == "J" {
+                    match rs::nam_sinh(&V::Chu(s.clone())) {
+                        s2 if !s2.is_empty() => V::Chu(s2),
+                        _ => match ngay_tu_chu(&s) {
+                            Some(ng) => V::Ngay(ng),
+                            None => V::Chu(s),
+                        },
+                    }
+                } else {
+                    V::Chu(rs::nam_sinh(&V::Chu(s)))
+                }
+            } else if rs::NUM_COLS.contains(&c) {
+                match py::cat(&s).parse::<f64>() {
+                    Ok(x) if x.is_finite() => V::Thuc(x),
+                    _ => V::from(""),
+                }
+            } else if rs::TEXT_COLS.contains(&c) {
+                // chữ bỏ đuôi `.0` nếu toàn số
+                let t = s.strip_suffix(".0").unwrap_or(&s);
+                if !t.is_empty()
+                    && t.bytes().all(|b| b.is_ascii_digit())
+                    && t.parse::<f64>().is_ok()
+                {
+                    V::Chu(t.to_string())
+                } else {
+                    V::Chu(s)
+                }
+            } else {
+                V::Chu(s)
+            }
+        }
+        v => v,
+    })
 }
 
 /// Tên các bảng của phiên (RS.cac_bang): ra_soat.xlsx trước, còn lại theo tên.
