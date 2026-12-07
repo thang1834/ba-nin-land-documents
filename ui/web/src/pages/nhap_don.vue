@@ -38,8 +38,11 @@ import PhieuKeThua from '../components/nhap_don/PhieuKeThua.vue'
 import { apDungPhieu, cauDeThua, type DongPhieu, TIEU_DE_PHIEU } from '../components/nhap_don/phieu-ke-thua'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
+import { anhDonRust } from '../api/anh-don'
+import { anhDeGui } from '../components/chup/cat_anh/gui_anh'
 import {
-  type BanBo, CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, type MaMau, mucMau, NGAY_THANG_NAM,
+  type BanBo, CAU_KHOA_MAU, CAU_SO_LAI, cauChuaDoc, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, type MaMau,
+  mucMau, NGAY_THANG_NAM,
   SO_DONG_THEM_MAX, taoDon, type ThanhVien, tvTrong, SO_THANH_VIEN_TOI_DA, themDuocNguoi,
 } from '../components/nhap_don/don'
 import { useHoiPhienDon } from '../components/nhap_don/hoi-phien-don'
@@ -524,12 +527,13 @@ const NUT_KY_MAN_HINH = 'Ký trên màn hình…'
 // 16/11/2026 (bỏ máy chủ 8510): chữ ký của đơn MỚI cũng nạp ở hộp Lưu — chọn ảnh chữ ký, hoặc Ký trên màn hình
 // (components/nhap_don/KhungKy.vue: chuột / bút cảm ứng / ngón tay → PNG nền trong suốt) — vào đúng chỗ chữ ký điện thoại gửi trước đây.
 const dangNap = ref('')
-async function napAnh(loai: 'truoc' | 'sau' | 'chu_ky', anh: Blob, ten: string, nguon: string) {
+async function napAnh(loai: 'truoc' | 'sau' | 'chu_ky', anh: Blob, ten: string, nguon: string, qr: Blob[] = []) {
   if (!don.id) return
   const form = new FormData()
   form.append('don_id', don.id)
   form.append('loai', loai)
   form.append('tep', anh, ten)
+  for (const v of qr) form.append('qr', v, 'qr.jpg')        // vùng mã QR cắt từ ảnh gốc (cat_trang.ts vungQr)
   dangNap.value = loai
   try {
     await napAnhDon(db.tt.diaBanId, form)
@@ -543,7 +547,11 @@ const napTep = useHanhDong(async (loai: 'truoc' | 'sau' | 'chu_ky', e: Event) =>
   const o = e.target as HTMLInputElement
   const f = o.files?.[0]
   o.value = ''
-  if (f) await napAnh(loai, f, f.name, `từ file ${f.name}`)
+  if (!f) return
+  // 02/12/2026 (GĐ5 F): máy chủ chạy bản Rust của nạp ảnh (api/anh-don.ts) → mặt thẻ cắt ngay trên trình duyệt kèm vùng mã QR gốc
+  // (cat_anh/gui_anh.ts); không thì gửi tệp gốc như trước (máy chủ tự cắt). PDF / ảnh không thấy thẻ gửi nguyên
+  const g = loai === 'chu_ky' || !anhDonRust() ? { anh: f, ten: f.name, qr: [] } : await anhDeGui(f, 'GT', true)
+  await napAnh(loai, g.anh, g.ten, `từ file ${f.name}`, g.qr)
 })
 const moKy = ref(false)
 const kyManHinh = useHanhDong(async (anh: Blob) => {
@@ -701,7 +709,7 @@ usePhimTrang(() => [
           <ul v-if="sua && suaTt?.canh_bao?.length" class="list-disc pl-5 text-[13px] text-[var(--gtdd-chu-phu)]">
             <li v-for="c in suaTt.canh_bao" :key="c">{{ c }}</li>
           </ul>
-          <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CAU_CHUA_DOC }}</p>
+          <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ cauChuaDoc(don.tt) }}</p>
 
           <p class="mt-2 font-semibold">1. Người sử dụng đất</p>
           <div class="nd-hang-nguoi grid grid-cols-6 gap-3">

@@ -224,11 +224,15 @@ pub fn vong(mt: &MoiTruong, mc: &Arc<MayChu>, cac_loai: &[String], kho: &KhoDem,
     if don > 0 {
         nhat_ky::info(&format!("đã dọn {don} thư mục ảnh tạm sót lại (gtdd_anh_tho_*)"));
     }
-    let nhan_anh = cac_loai
-        .iter()
-        .any(|x| crate::anh::LAM_ANH.contains(&x.as_str()) || crate::phieu::LAM_PHIEU.contains(&x.as_str()));
+    let nhan_anh = cac_loai.iter().any(|x| {
+        crate::anh::LAM_ANH.contains(&x.as_str())
+            || crate::phieu::LAM_PHIEU.contains(&x.as_str())
+            || crate::anh_don::LAM_ANH_DON.contains(&x.as_str())
+    });
     if let Some(Err(c)) = nhan_anh.then(|| crate::anh::kiem_doc_bia(&mt.goc_du_an)) {
-        nhat_ky::canh_bao(&format!("không đọc được mã bìa ({c}) — việc so bìa sẽ bị từ chối"));
+        nhat_ky::canh_bao(&format!(
+            "không có RapidOCR bản Rust ({c}) — việc so bìa sẽ bị từ chối, việc ảnh đơn chỉ làm rõ thẻ (không đọc chữ in)"
+        ));
     }
     let mut cap_nhat = crate::cap_nhat::CapNhat::moi();
     bao_thong_tin(mt, mc, cac_loai);

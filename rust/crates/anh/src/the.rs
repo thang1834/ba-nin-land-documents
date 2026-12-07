@@ -824,3 +824,93 @@ pub fn xoay_the(the: &M8) -> Option<u32> {
     }
     lon_nguoc(the).map(|n| if n { 180 } else { 0 })
 }
+
+// ---------------------------------------------------------------- đánh giá ảnh thẻ đã cắt
+
+/// `cccd.NGUONG_NET`: phân vị 90 phương sai Laplacian theo ô dưới mức này → ảnh mờ.
+const NGUONG_NET: f64 = 25.0;
+/// `cccd.NGUONG_CHOI`: phần mặt thẻ cháy sáng thành mảng quá mức này → lóa đèn.
+const NGUONG_CHOI: f64 = 0.012;
+/// `cccd.NGUONG_TOI`: độ sáng trung bình mặt thẻ dưới mức này → ảnh tối.
+const NGUONG_TOI: f64 = 70.0;
+
+/// Phần của `cccd.danh_gia` tính được trên ẢNH THẺ ĐÃ CẮT (trình duyệt cắt sẵn — không có ảnh chụp gốc lẫn 4 góc): 'ảnh mờ', 'lóa đèn
+/// trên thẻ', 'ảnh tối' theo đúng thứ tự và ngưỡng của bản Python. Hai lời cần 4 góc trên ảnh chụp ('thẻ nhỏ quá…', 'thẻ chạm mép ảnh…')
+/// không tính. `the`: ảnh thẻ BGR.
+pub fn danh_gia_the(the: &M8) -> Vec<&'static str> {
+    let mut ra = vec![];
+    if the.c != 3 || the.w < 8 || the.h < 6 {
+        return ra;
+    }
+    let xam = anh::xam(the);
+    let (w, h) = (xam.w, xam.h);
+    let lap = anh::laplacian(&xam);
+    let mut o = Vec::with_capacity(24);
+    for r in 1..5 {
+        for c in 1..7 {
+            let (y0, y1, x0, x1) = (r * h / 6, (r + 1) * h / 6, c * w / 8, (c + 1) * w / 8);
+            let n = ((y1 - y0) * (x1 - x0)) as f64;
+            let (mut s, mut s2) = (0f64, 0f64);
+            for y in y0..y1 {
+                for &v in &lap.hang(y)[x0..x1] {
+                    let v = f64::from(v);
+                    s += v;
+                    s2 += v * v;
+                }
+            }
+            let tb = s / n;
+            o.push((s2 / n - tb * tb).max(0.0) as f32);
+        }
+    }
+    if phan_vi(&o, 90.0) < NGUONG_NET {
+        ra.push("ảnh mờ");
+    }
+    let mut chay = MF::moi(w, h, 1);
+    for (o, p) in chay.d.iter_mut().zip(the.d.as_chunks::<3>().0) {
+        *o = if p.iter().all(|&x| x >= 252) { 1.0 } else { 0.0 };
+    }
+    let mo = anh::blur_f32(&chay, 15, anh::Vien::Guong);
+    let phan = mo.d.iter().filter(|&&v| v >= 0.9).count() as f64 / mo.d.len() as f64;
+    if phan > NGUONG_CHOI {
+        ra.push("lóa đèn trên thẻ");
+    }
+    let sang = xam.d.iter().map(|&v| f64::from(v)).sum::<f64>() / xam.d.len() as f64;
+    if sang < NGUONG_TOI {
+        ra.push("ảnh tối");
+    }
+    ra
+}
+
+#[cfg(test)]
+mod danh_gia {
+    use super::danh_gia_the;
+    use crate::anh::M8;
+
+    fn phang(v: u8) -> M8 {
+        M8 {
+            w: 80,
+            h: 50,
+            c: 3,
+            d: vec![v; 80 * 50 * 3],
+        }
+    }
+
+    #[test]
+    fn the_toi_phang_la_mo_va_toi() {
+        assert_eq!(danh_gia_the(&phang(30)), vec!["ảnh mờ", "ảnh tối"]);
+    }
+
+    #[test]
+    fn the_trang_chay_la_loa() {
+        assert_eq!(danh_gia_the(&phang(255)), vec!["ảnh mờ", "lóa đèn trên thẻ"]);
+    }
+
+    #[test]
+    fn the_ro_khong_canh_bao() {
+        let mut a = phang(0);
+        for (i, p) in a.d.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+            p.fill(if (i % 80 + i / 80) % 2 == 0 { 200 } else { 60 });
+        }
+        assert!(danh_gia_the(&a).is_empty());
+    }
+}

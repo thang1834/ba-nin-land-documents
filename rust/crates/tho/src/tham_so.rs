@@ -2,6 +2,7 @@
 //! nargs='+', lặp thì lấy lần cuối; sai → trợ giúp ngắn + câu lỗi, mã thoát 2.
 
 use crate::anh::LAM_ANH;
+use crate::anh_don::LAM_ANH_DON;
 use crate::phieu::LAM_PHIEU;
 use crate::viec::{BO_LOAI_CU, LAM};
 
@@ -44,8 +45,8 @@ const TUY_CHON: &[&str] = &[
 pub fn cach_dung() -> String {
     format!(
         "usage: {PROG} [-h] --may-chu MAY_CHU [--ten TEN] [--in-khoa] [--loai {{{}}} [{{{}}} ...]] [--workers WORKERS] [--mot-lan]\n                 [--nghi NGHI] [--thu-muc-doi-ten THƯ MỤC [THƯ MỤC ...]]\n                 {{{}}}\n",
-        [LAM, LAM_PHIEU, LAM_ANH, BO_LOAI_CU].concat().join(","),
-        [LAM, LAM_PHIEU, LAM_ANH, BO_LOAI_CU].concat().join(","),
+        [LAM, LAM_PHIEU, LAM_ANH_DON, LAM_ANH, BO_LOAI_CU].concat().join(","),
+        [LAM, LAM_PHIEU, LAM_ANH_DON, LAM_ANH, BO_LOAI_CU].concat().join(","),
         LENH.join(",")
     )
 }
@@ -189,11 +190,11 @@ pub fn doc(argv: &[String]) -> Result<ThamSo, Thoat> {
                 let ds = nhieu(&mut i)?;
                 if let Some(x) = ds
                     .iter()
-                    .find(|x| ![LAM, LAM_PHIEU, LAM_ANH, BO_LOAI_CU].concat().contains(&x.as_str()))
+                    .find(|x| ![LAM, LAM_PHIEU, LAM_ANH_DON, LAM_ANH, BO_LOAI_CU].concat().contains(&x.as_str()))
                 {
                     return Err(sai(&format!(
                         "argument --loai: invalid choice: '{x}' (choose from {})",
-                        [LAM, LAM_PHIEU, LAM_ANH, BO_LOAI_CU]
+                        [LAM, LAM_PHIEU, LAM_ANH_DON, LAM_ANH, BO_LOAI_CU]
                             .concat()
                             .iter()
                             .map(|x| format!("'{x}'"))
@@ -221,7 +222,7 @@ pub fn doc(argv: &[String]) -> Result<ThamSo, Thoat> {
         may_chu: may_chu.unwrap_or_default(),
         ten,
         in_khoa,
-        loai: loai.unwrap_or_else(|| [LAM, LAM_PHIEU].concat().iter().map(|x| x.to_string()).collect()),
+        loai: loai.unwrap_or_else(|| [LAM, LAM_PHIEU, LAM_ANH_DON].concat().iter().map(|x| x.to_string()).collect()),
         workers,
         mot_lan,
         nghi,
@@ -259,6 +260,6 @@ mod tests {
         assert!(d("dang-ky --may-chu x --in-khoa").is_ok_and(|t| t.in_khoa) && d("dang-ky --may-chu x").is_ok_and(|t| !t.in_khoa));
         assert!(d("dang-ky --may-chu x --in-khoa=1").is_err_and(|e| e.chu.contains("argument --in-khoa: ignored explicit argument")));
         let t = d("chay --may-chu x").map(|t| t.loai);
-        assert!(t.is_ok_and(|l| l == ["ocr", "doc_ban_do", "doi_ten_doc", "doi_ten_doi", "doc_phieu"]));
+        assert!(t.is_ok_and(|l| l == ["ocr", "doc_ban_do", "doi_ten_doc", "doi_ten_doi", "doc_phieu", "anh_don"]));
     }
 }
