@@ -31,7 +31,7 @@ pub async fn chay(app: Arc<UngDung>, nghe: TcpListener, dung: impl Future<Output
             ung.so_do.ghi_xuong(&ung.be).await;
         }
     });
-    let router = router(app);
+    let router = router(app.clone());
     let em = GracefulShutdown::new();
     tokio::pin!(dung);
     loop {
