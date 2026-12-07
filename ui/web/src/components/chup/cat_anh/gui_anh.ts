@@ -6,19 +6,20 @@
 // Worker không chạy được (trình duyệt cũ) → cắt ở luồng chính. Lỗi khi cắt → gửi toàn ảnh thu về 2500 px (máy chủ tự dò); lỗi trước đó
 // (không có canvas, ảnh không giải mã được) → trả ảnh gốc như trước. Không bao giờ chặn việc gửi.
 import { type AnhRgba } from './nan_anh'
-import { CANH_GUI, CHAT_LUONG_GIAY, catTrang, coVua, type KetQuaCat, type LoaiTrang, MAX_SIDE } from './cat_trang'
+import { CANH_GUI, CHAT_LUONG_GIAY, CHAT_LUONG_QR, catTrang, coVua, type KetQuaCat, type LoaiTrang, MAX_SIDE } from './cat_trang'
 
 const CHO_GIAI_MA_MS = 20000
 const CHO_CAT_MS = 60000
 
-export interface AnhGui { anh: Blob; ten: string }
+/** `qr`: vùng mã QR cắt từ ảnh gốc gửi kèm thẻ (chỉ khi `kemQr` và thẻ trên ảnh gốc đủ lớn — cat_trang.ts `vungQr`). */
+export interface AnhGui { anh: Blob; ten: string; qr: Blob[] }
 
-/** Ảnh để gửi: đã cắt / thu nhỏ (`trang.jpg`), hoặc tệp gốc khi xử lý hỏng. */
-export async function anhDeGui(tep: File, loai: LoaiTrang): Promise<AnhGui> {
+/** Ảnh để gửi: đã cắt / thu nhỏ (`trang.jpg`), hoặc tệp gốc khi xử lý hỏng. `kemQr`: thẻ của Nhập đơn — kèm vùng mã QR gốc. */
+export async function anhDeGui(tep: File, loai: LoaiTrang, kemQr = false): Promise<AnhGui> {
   try {
-    return { anh: await xuLyAnh(tep, loai), ten: 'trang.jpg' }
+    return { ...(await xuLyAnh(tep, loai, kemQr)), ten: 'trang.jpg' }
   } catch {
-    return { anh: tep, ten: tep.name || 'anh.jpg' }
+    return { anh: tep, ten: tep.name || 'anh.jpg', qr: [] }
   }
 }
 
@@ -73,7 +74,7 @@ function diemAnh(img: HTMLImageElement): AnhRgba {
 }
 
 /** Cắt trong Web Worker (chuyển quyền bộ đệm ảnh sang worker). Worker không tạo / không chạy được → 'khong_tho'. */
-function catTrongTho(full: AnhRgba, loai: LoaiTrang): Promise<KetQuaCat | 'khong_tho'> {
+function catTrongTho(full: AnhRgba, loai: LoaiTrang, kemQr: boolean): Promise<KetQuaCat | 'khong_tho'> {
   return new Promise((ok, loi) => {
     let tho: Worker
     try {
@@ -85,32 +86,41 @@ function catTrongTho(full: AnhRgba, loai: LoaiTrang): Promise<KetQuaCat | 'khong
     let xong = false
     const het = (f: () => void) => { if (!xong) { xong = true; clearTimeout(gio); tho.terminate(); f() } }
     const gio = setTimeout(() => het(() => loi(new Error('cắt quá lâu'))), CHO_CAT_MS)
-    tho.onmessage = (e: MessageEvent<{ anh: AnhRgba | null; chatLuong?: number; loi?: string }>) => het(() => {
+    tho.onmessage = (e: MessageEvent<{ anh: AnhRgba | null; chatLuong?: number; qr?: AnhRgba[]; loi?: string }>) => het(() => {
       const d = e.data
       if (d.loi) loi(new Error(d.loi))
-      else ok(d.anh ? { anh: d.anh, chatLuong: d.chatLuong ?? CHAT_LUONG_GIAY } : { anh: null, lyDo: null })
+      else ok(d.anh ? { anh: d.anh, chatLuong: d.chatLuong ?? CHAT_LUONG_GIAY, qr: d.qr ?? [] } : { anh: null, lyDo: null })
     })
     tho.onerror = () => het(() => ok('khong_tho'))
-    tho.postMessage({ width: full.width, height: full.height, data: full.data, loai }, [full.data.buffer])
+    tho.postMessage({ width: full.width, height: full.height, data: full.data, loai, kemQr }, [full.data.buffer])
   })
 }
 
-async function xuLyAnh(tep: Blob, loai: LoaiTrang): Promise<Blob> {
+/** Điểm ảnh → JPEG chất lượng `q`. */
+async function maHoa(a: AnhRgba, q: number): Promise<Blob> {
+  const [c, g] = canvas(a.width, a.height)
+  const d = g.createImageData(a.width, a.height)
+  d.data.set(a.data)
+  g.putImageData(d, 0, 0)
+  try { return await jpeg(c, q) } finally { bo(c) }
+}
+
+async function xuLyAnh(tep: Blob, loai: LoaiTrang, kemQr: boolean): Promise<{ anh: Blob; qr: Blob[] }> {
   canvas(1, 1)                                            // không có canvas (trình duyệt cũ, môi trường thử) → ảnh gốc, khỏi giải mã
   const img = await moAnh(tep)
   let r: KetQuaCat | null = null
   try {
-    const t = await catTrongTho(diemAnh(img), loai)
+    const t = await catTrongTho(diemAnh(img), loai, kemQr)
     // Worker không chạy được: cắt ở luồng chính (bộ đệm cũ đã chuyển sang worker, đọc lại điểm ảnh).
-    r = t === 'khong_tho' ? catTrang(diemAnh(img), loai) : t
+    r = t === 'khong_tho' ? catTrang(diemAnh(img), loai, kemQr) : t
   } catch { /* cắt hỏng / quá lâu (thường là hết bộ nhớ): gửi toàn ảnh thu nhỏ, máy chủ tự dò */ }
   if (r?.anh) {
-    const [c, g] = canvas(r.anh.width, r.anh.height)
-    const d = g.createImageData(r.anh.width, r.anh.height)
-    d.data.set(r.anh.data)
-    g.putImageData(d, 0, 0)
-    try { return await jpeg(c, r.chatLuong) } finally { bo(c) }
+    const qr: Blob[] = []
+    for (const v of r.qr ?? []) {
+      try { qr.push(await maHoa(v, CHAT_LUONG_QR)) } catch { /* vùng QR chỉ để đọc mã chắc hơn: hỏng thì thôi */ }
+    }
+    return { anh: await maHoa(r.anh, r.chatLuong), qr }
   }
   const c = ve(img, CANH_GUI)
-  try { return await jpeg(c, CHAT_LUONG_GIAY) } finally { bo(c) }
+  try { return { anh: await jpeg(c, CHAT_LUONG_GIAY), qr: [] } } finally { bo(c) }
 }

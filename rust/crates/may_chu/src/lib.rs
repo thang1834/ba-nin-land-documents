@@ -103,6 +103,11 @@ async fn xu_ly(State(app): State<Arc<UngDung>>, mut yeu_cau: Request<Body>) -> R
         if let Some(v) = gia_tri {
             tl.headers_mut().insert(ma_yeu_cau::HEADER, v);
         }
+        if tuyen_ghi::nap_anh_rust(&app) {
+            // trang Nhập đơn / Điện thoại: tuyến nạp ảnh đang chạy bản Rust → cắt thẻ trên trình duyệt (tuyen_ghi::HEADER_ANH_DON)
+            tl.headers_mut()
+                .insert(tuyen_ghi::HEADER_ANH_DON, hyper::header::HeaderValue::from_static("rust"));
+        }
         let ms = bat_dau.elapsed().as_millis();
         if app.cau_hinh.cham_ms > 0 && ms >= u128::from(app.cau_hinh.cham_ms) {
             ghi!(

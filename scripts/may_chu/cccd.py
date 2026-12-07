@@ -997,6 +997,31 @@ def quet_the(jpeg, lam_ro=True):
     return {'anh': buf.tobytes(), 'cat': True, 'canh_bao': canh_bao} if ok else khong
 
 
+def la_the_cat_san(jpeg):
+    """Ảnh đúng cỡ thẻ ra THE_PX (ngang) — trình duyệt đã cắt sẵn (cat_anh/cat_trang.ts, 02/12/2026)."""
+    from PIL import Image
+    try:
+        return Image.open(io.BytesIO(jpeg)).size == THE_PX
+    except (OSError, ValueError):
+        return False
+
+
+def the_cat_san(jpeg, lam_ro=True):
+    """Thẻ trình duyệt đã cắt (la_the_cat_san) → như quet_the nhưng không tìm khung lại: xoay 180° nếu lộn ngược, đánh giá (cả khung ảnh
+    là thẻ — không có lời "thẻ nhỏ" / "chạm mép"), làm rõ, tô trắng ngoài góc bo."""
+    cv2, np = _cv()
+    img = _giai(jpeg) if cv2 is not None else None
+    if img is None:
+        return {'anh': jpeg, 'cat': True, 'canh_bao': []}
+    h, w = img.shape[:2]
+    ra = _xoay_dung(img)
+    canh_bao = danh_gia(img, [[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]], ra)
+    if lam_ro:
+        ra = lam_ro_the(ra)
+    ok, buf = cv2.imencode('.jpg', _bo_goc(ra), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    return {'anh': buf.tobytes() if ok else jpeg, 'cat': True, 'canh_bao': canh_bao}
+
+
 def cat_the(jpeg, lam_ro=True):
     """bytes JPEG ảnh chụp → (bytes JPEG thẻ 1012 × 638 như bản quét, True) hoặc (ảnh gốc, False) khi không tìm được thẻ (quet_the)."""
     kq = quet_the(jpeg, lam_ro)

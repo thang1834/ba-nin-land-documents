@@ -58,7 +58,7 @@ export const TEN_LOAI: Record<LoaiAnh, string> = { truoc: 'Mặt trước', sau:
 export interface DonMoDt {
   id: number | null
   rev?: number
-  anh?: Partial<Record<LoaiAnh, { cat: boolean; canh_bao?: string[] }>>
+  anh?: Partial<Record<LoaiAnh, { cat: boolean; canh_bao?: string[]; cho?: boolean }>>
   cccd?: { so?: string; ho_ten?: string }
 }
 

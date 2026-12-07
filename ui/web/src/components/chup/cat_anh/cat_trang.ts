@@ -19,7 +19,16 @@ export const CHAT_LUONG_THE = 0.92
 export const CHAT_LUONG_GIAY = 0.9
 
 export type LoaiTrang = 'GCN' | 'GT'
-export type KetQuaCat = { anh: AnhRgba; chatLuong: number } | { anh: null; lyDo: Reason | null }
+/** Vùng mã QR gửi kèm thẻ (Nhập đơn, 02/12/2026): cạnh dài thẻ trên ảnh gốc phải ≥ chừng này lần cỡ thẻ ra mới gửi (nhỏ hơn thì thẻ
+ *  1012 px đã đủ chi tiết). */
+export const QR_TOI_THIEU = 1.2
+/** Phần mỗi cạnh thẻ một vùng QR lấy (`cccd._bien_the_qr` cắt 55 % góc phải trên). */
+export const QR_PHAN = 0.55
+/** Cạnh dài tối đa một vùng QR gửi. */
+export const QR_CANH = 1600
+export const CHAT_LUONG_QR = 0.92
+
+export type KetQuaCat = { anh: AnhRgba; chatLuong: number; qr?: AnhRgba[] } | { anh: null; lyDo: Reason | null }
 
 /** Cỡ sau khi thu cạnh dài về ≤ `maxSide` (như `Images.fit`: cắt phần lẻ, không phóng to). */
 export function coVua(w: number, h: number, maxSide: number): [number, number] {
@@ -29,8 +38,8 @@ export function coVua(w: number, h: number, maxSide: number): [number, number] {
   return [Math.max(1, Math.trunc(w * k)), Math.max(1, Math.trunc(h * k))]
 }
 
-/** `full`: ảnh đã xoay đúng chiều, cạnh dài ≤ MAX_SIDE. */
-export function catTrang(full: AnhRgba, loai: LoaiTrang): KetQuaCat {
+/** `full`: ảnh đã xoay đúng chiều, cạnh dài ≤ MAX_SIDE. `kemQr` (thẻ của Nhập đơn): kèm các vùng mã QR cắt từ ảnh gốc (`vungQr`). */
+export function catTrang(full: AnhRgba, loai: LoaiTrang, kemQr = false): KetQuaCat {
   const [ww, wh] = coVua(full.width, full.height, WORK_PX)
   const rgb = rgbThuNho(full, ww, wh)
   const k = full.width / ww
@@ -38,7 +47,8 @@ export function catTrang(full: AnhRgba, loai: LoaiTrang): KetQuaCat {
   if (loai === 'GT') {
     const found = findCard(rgb)
     if (!found.quad) return { anh: null, lyDo: found.reason }
-    return { anh: boGocThe(nanThe(full, len(found.quad))), chatLuong: CHAT_LUONG_THE }
+    const q = len(found.quad)
+    return { anh: boGocThe(nanThe(full, q)), chatLuong: CHAT_LUONG_THE, ...(kemQr ? { qr: vungQr(full, q) } : {}) }
   }
   const found = findPaper(rgb)
   if (!found.quad) return { anh: null, lyDo: found.reason }
@@ -59,4 +69,19 @@ export function nanThe(full: AnhRgba, q: Pt[]): AnhRgba {
   // Quay −90°: cạnh phải lên thành cạnh trên — góc trên-phải của thẻ dọc thành góc trên-trái của ảnh ra.
   const goc = ch > cw ? [trong[1]!, trong[2]!, trong[3]!, trong[0]!] : trong
   return nan(full, goc, CARD_PX[0], CARD_PX[1])
+}
+
+/** Vùng mã QR ở độ phân giải gốc (Nhập đơn — máy chủ đọc QR trên đó trước thẻ 1012 px, như `doc_cccd` đọc ảnh chụp gốc trước): hai góc
+ *  chéo nhau của thẻ, mỗi góc QR_PHAN mỗi cạnh — thẻ nằm ngang: phải trên (thẻ đúng chiều) + trái dưới (lộn ngược); thẻ nằm dọc trong ảnh:
+ *  trái trên + phải dưới (mã QR quay theo thẻ; bộ đọc QR không cần ảnh đúng chiều). Thẻ trên ảnh gốc nhỏ (< QR_TOI_THIEU lần 1012 px) →
+ *  [] (thẻ 1012 px đã đủ). Mỗi vùng thu về cạnh dài ≤ QR_CANH. */
+export function vungQr(full: AnhRgba, q: Pt[]): AnhRgba[] {
+  const [rw, rh] = warpSize(q)
+  if (Math.max(rw, rh) < CARD_PX[0] * QR_TOI_THIEU) return []
+  const m = homography(khung(rw, rh), q)                       // thẻ cỡ gốc (rw × rh) → ảnh vào
+  const [vw, vh] = [rw * QR_PHAN, rh * QR_PHAN]
+  const dau: [number, number][] = rw >= rh ? [[rw - vw, 0], [0, rh - vh]] : [[0, 0], [rw - vw, rh - vh]]
+  const k = Math.min(1, QR_CANH / Math.max(vw, vh))
+  const [ow, oh] = [Math.max(1, Math.round(vw * k)), Math.max(1, Math.round(vh * k))]
+  return dau.map(([x, y]) => nan(full, [apDung(m, x, y), apDung(m, x + vw, y), apDung(m, x + vw, y + vh), apDung(m, x, y + vh)], ow, oh))
 }
