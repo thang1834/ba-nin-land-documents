@@ -10,7 +10,8 @@ POST /api/v1/quan-tri/dia-ban/{id}/xoa-anh-ban-giao {thu=true} — hồ sơ bàn
                                                     kho trước lần bàn giao, đã lên Drive) trên máy chủ, giữ hàng → {ho_so, tep_xoa, bo_qua, cau}
 
 Không đụng Drive (bản gốc kho tệp, sao lưu) — câu trả lời nói rõ để quản trị viên xóa tay nếu cần. Chi tiết: trung_tam/xoa_ho_so.py.
-Chỉ bản Python (cửa Rust không có hai tuyến này — chuyển sang Python như mọi tuyến chưa khai trong bảng của cửa)."""
+Bản Rust: rust/crates/may_chu/src/tuyen_ghi/quan_tri_xoa.rs (02/12/2026) — Xóa ảnh đã bàn giao và phần xem trước của Xóa theo hồ sơ; xóa
+thật của Xóa theo hồ sơ (thu=false) cửa nhường bản này."""
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
