@@ -18,6 +18,10 @@ use crate::{TuIp, UngDung, ghi, router, so_do};
 const HAN_DUNG: Duration = Duration::from_secs(5);
 /// Chờ dòng đầu của một yêu cầu, kể cả lúc kết nối đang rỗi.
 const HAN_DAU: Duration = Duration::from_secs(75);
+/// Chờ ghi số đo lần cuối khi tắt: CSDL chết thì bể kết nối chờ đủ HAN_KET_NOI (2 giây, csdl.rs) mới báo
+/// hết kết nối — cộng với 5 giây chờ kết nối mở mãi (HAN_DUNG) là tắt máy mất ~7 giây, vượt giới hạn
+/// test `tat_em` (< 7 giây). Ghi này chỉ là cố gắng lần cuối nên cắt ở 1 giây, tắt máy tối đa ~6 giây.
+const HAN_GHI_CUOI: Duration = Duration::from_secs(1);
 
 pub async fn chay(app: Arc<UngDung>, nghe: TcpListener, dung: impl Future<Output = ()>) {
     let su_kien = app.su_kien.clone();
@@ -31,7 +35,7 @@ pub async fn chay(app: Arc<UngDung>, nghe: TcpListener, dung: impl Future<Output
             ung.so_do.ghi_xuong(&ung.be).await;
         }
     });
-    let router = router(app);
+    let router = router(app.clone());
     let em = GracefulShutdown::new();
     tokio::pin!(dung);
     loop {
@@ -63,10 +67,10 @@ pub async fn chay(app: Arc<UngDung>, nghe: TcpListener, dung: impl Future<Output
     }
     drop(nghe);
     su_kien.tat(); // luồng sự kiện mở mãi: đóng ngay, không chờ hết hạn
-    app.so_do.ghi_xuong(&app.be).await; // số đo: ghi lần cuối (cố gắng) trước khi tắt
+    // Số đo: ghi lần cuối (cố gắng) trước khi tắt, tối đa HAN_GHI_CUOI — không để CSDL chậm/chết giữ máy lại.
+    let _ = tokio::time::timeout(HAN_GHI_CUOI, app.so_do.ghi_xuong(&app.be)).await;
     tokio::select! {
         () = em.shutdown() => {}
         () = tokio::time::sleep(HAN_DUNG) => ghi!("tắt khi còn kết nối mở"),
     }
 }
-

@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, SecondsFormat};
 use sqlx::postgres::PgPool;
@@ -31,7 +31,8 @@ const KHOA_CHINH: &str = "chinh";
 
 /// Một dòng số đo: [số yêu cầu, 5xx, chậm, tổng ms, lớn nhất ms].
 #[derive(Clone, Copy, Default)]
-struct Dong {
+// pub vì SoDo::anh (pub) trả về Dong.
+pub struct Dong {
     so: u64,
     loi_5xx: u64,
     cham: u64,
@@ -98,11 +99,12 @@ impl SoDo {
 
     /// Xóa mọi hàng số đo cũ (lúc khởi động): tiến trình mới đếm lại từ đầu. Bảng chưa có (migration chưa chạy) thì thôi.
     pub async fn xoa_cu(be: &PgPool) {
-        if let Err(e) = sqlx::query("DELETE FROM so_do_tuyen")
-            .execute(be)
-            .await
-            .and_then(|_| sqlx::query("DELETE FROM so_do_meta").execute(be).await)
-        {
+        let kq = async {
+            sqlx::query("DELETE FROM so_do_tuyen").execute(be).await?;
+            sqlx::query("DELETE FROM so_do_meta").execute(be).await
+        }
+        .await;
+        if let Err(e) = kq {
             ghi!("số đo: không xóa được hàng cũ ({}); số mới vẫn ghi theo tu_luc riêng", crate::loi_api::loai_csdl(&e));
         }
     }
@@ -165,18 +167,46 @@ pub fn gio_epoch() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
 }
 
-/// Giờ epoch (float) → chữ ISO như `datetime.fromtimestamp(…, UTC).isoformat()` của Python (bỏ phần giây lẻ khi bằng 0, `+00:00`).
+/// Giờ epoch (float) → chữ ISO như `datetime.fromtimestamp(…, UTC).isoformat()` của Python (bỏ phần giây lẻ khi bằng 0,
+/// bỏ các số 0 ở cuối phần giây lẻ, `+00:00`).
 pub fn iso(tu_luc: f64) -> String {
     let giay = tu_luc.floor() as i64;
     let nano = ((tu_luc - giay as f64) * 1_000_000_000.0).round() as u32;
-    DateTime::from_timestamp(giay, nano)
-        .map(|d| d.to_rfc3339_opts(SecondsFormat::AutoSi, true))
-        .unwrap_or_default()
+    let s = DateTime::from_timestamp(giay, nano)
+        // use_z = false: UTC in ra `+00:00` như Python, không phải `Z`.
+        .map(|d| d.to_rfc3339_opts(SecondsFormat::AutoSi, false))
+        .unwrap_or_default();
+    // `to_rfc3339_opts(AutoSi)` giữ 3/6/9 chữ số phần lẻ (.500), còn Python `isoformat()` bỏ các số 0
+    // ở cuối (.500 → .5); cắt thủ công cho khớp.
+    cat_so_0_cuoi_phan_le(&s)
 }
 
-/// `round(x, 1)` của Python (làm tròn nửa về chẵn — `round_ties_even`), khác `f64::round` (nửa ra xa 0).
+/// Bỏ các số 0 ở cuối phần giây lẻ của chuỗi ISO (`...16.500+00:00` → `...16.5+00:00`); bỏ luôn dấu
+/// chấm nếu phần lẻ thành rỗng (`...16.000+00:00` → `...16+00:00`).
+fn cat_so_0_cuoi_phan_le(s: &str) -> String {
+    let dau_cham = match s.find('.') {
+        Some(i) => i,
+        None => return s.to_string(),
+    };
+    let dau_mu = match s[dau_cham..].find(['+', '-']) {
+        Some(i) => dau_cham + i,
+        None => return s.to_string(),
+    };
+    let le = s[dau_cham + 1..dau_mu].trim_end_matches('0');
+    if le.is_empty() {
+        format!("{}{}", &s[..dau_cham], &s[dau_mu..])
+    } else {
+        format!("{}.{}{}", &s[..dau_cham], le, &s[dau_mu..])
+    }
+}
+
+/// `round(x, 1)` của Python: làm tròn giá trị nhị phân đúng của `x` tới 1 chữ số thập phân, nửa về chẵn.
+/// Không nhân 10 rồi `round_ties_even` như trước — phép nhân làm mất thông tin: 0.05 * 10 ra đúng 0.5 nên
+/// bị làm tròn về 0.0, trong khi giá trị nhị phân của 0.05 hơi lớn hơn 0.05 nên Python cho 0.1.
+/// Định dạng `{:.1}` của Rust làm tròn đúng giá trị nhị phân (nửa về chẵn) — cùng cách `tuyen/so_do.rs`
+/// đã dùng — rồi đọc lại thành f64.
 pub fn lam_tron_1(x: f64) -> f64 {
-    (x * 10.0).round_ties_even() / 10.0
+    format!("{x:.1}").parse().unwrap_or(x)
 }
 
 /// Hàng của `so_do_meta` (khoa `chinh`) + các dòng `so_do_tuyen` của tiến trình đó → (pid, tu_luc, tu_choi, [(tuyen, so, 5xx, cham,
@@ -231,6 +261,8 @@ mod test {
     fn iso_nhu_python() {
         assert_eq!(iso(1_765_123_456.0), "2025-12-07T16:04:16+00:00");
         assert_eq!(iso(1_765_123_456.5), "2025-12-07T16:04:16.5+00:00");
+        assert_eq!(iso(1_765_123_456.25), "2025-12-07T16:04:16.25+00:00");
+        assert_eq!(iso(1_765_123_456.125), "2025-12-07T16:04:16.125+00:00");
         assert!(!iso(1_765_123_456.0).contains('.'));
     }
 
