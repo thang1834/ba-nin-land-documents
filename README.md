@@ -118,7 +118,7 @@ python -X utf8 -m pytest tests/ -q
 cd ui/web && npm ci && npm run check
 ```
 
-4913 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
+4952 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
 
 - Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU`; không có thì tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7).
 - Lớp `ui/core/` test thuần Python; thêm / bỏ test thì sửa số ở trên cùng lần.
@@ -156,3 +156,4 @@ App **Bá Nin Quét** là app riêng (Swift, Kotlin, C#; không dùng chung mã,
 - Hồ sơ thật (họ tên, CCCD, GCN) nằm trong `data/` và trên máy chủ; không vào kho mã.
 - Không commit `data/` (trừ mẫu và README), `.secrets/` (khóa API, token Google).
 - Chi tiết: [docs/bao-mat-luu-tru.md](docs/bao-mat-luu-tru.md).
+
