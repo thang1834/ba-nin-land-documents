@@ -67,6 +67,11 @@ QUY_DOI_CAM_LY = {'xa_moi': 'Cẩm Lý', 'thon_xa_cu': {'An Đức': 'Đan Hội
                   'xa_cu': [{'ten': 'Cẩm Lý', 'to_tu': 1, 'to_den': 129, 'cong': 0}, {'ten': 'Vũ Xá', 'to_tu': 1, 'to_den': 47, 'cong': 129},
                             {'ten': 'Đan Hội', 'to_tu': 1, 'to_den': 74, 'cong': 176}]}
 QUY_DOI_VIET_YEN = {'mac_dinh': [{'to_tu': 1, 'to_den': 54, 'cong': 100}, {'to_tu': 155, 'to_den': 400, 'cong': 0}]}
+QUY_DOI_MINH_DUC = {'xa_moi': 'Việt Yên',
+                    'xa_cu': [{'ten': 'Minh Đức', 'to_tu': 1, 'to_den': 95, 'cong': 230},
+                              {'ten': 'Minh Đức', 'to_tu': 101, 'to_den': 106, 'cong': 225},
+                              {'ten': 'Minh Đức', 'to_tu': 97, 'to_den': 97, 'cong': 0}]}
+QUY_DOI_HAI_TEN = {'xa_cu': [*QUY_DOI_MINH_DUC['xa_cu'], {'ten': 'Bích Động', 'to_tu': 1, 'to_den': 155, 'cong': 0}]}
 HAI_CAP_CAM_LY = {'xa_moi': 'Xã Cẩm Lý', 'tinh_moi': 'Thành phố Bắc Ninh', 'xa_cu': ['Cẩm Lý', 'Vũ Xá', 'Đan Hội'],
                   'thon_doi': {'Triệu': 'An Đức', 'Bưởi': 'An Đức', 'Hoàng Lạt': ['Vũ Xá', 'Hoàng Lạt']}}
 
@@ -120,6 +125,12 @@ def ca_to(them):
         them('to_thua_bddc', '5', 0, dc, {}, None)
         for cfg in (None, HAI_CAP_CAM_LY, {**HAI_CAP_CAM_LY, 'thon_doi': {}}):
             them('hai_cap', dc, cfg, ['An Đức', 'Hố Trúc', 'Vũ Trù Trại', 'Trung Tâm'], {'my son': ['Liên Phong'], 'trai giua': ['Trung Tâm', 'Liên Phong']})
+    for dc in ('Thôn Ngân Xuân, xã Minh Đức', 'Thôn Thiết Sơn, xã Minh Đức', 'Thôn X', ''):   # một xã cũ nhiều khoảng không giao nhau
+        them('chon_xa_cu', dc, QUY_DOI_MINH_DUC, None)
+        for t in ('50', '95', '96', '97', '101', '103', '106', '107', '200'):
+            them('to_thua_bddc', t, '7', dc, QUY_DOI_MINH_DUC, None)
+    for t in ('50', '103', '200'):
+        them('to_thua_bddc', t, '7', '', QUY_DOI_HAI_TEN, None)
     to_thon = {'Vũ Xá': ['130', '131', '0132'], 'Hoàng Lạt': ['131', '133.0'], 'An Đức': [], 'Trung Tâm': ['5', 6]}
     thon_cu = {'Vũ Xá': {'Hoàng Lạt': ['2', '3'], 'Vũ Trù': ['1']}, 'Hoàng Lạt': {'Hoàng Lạt': ['3', '4']}, 'An Đức': {'Triệu': []}}
     them('thon_theo_to', to_thon)
