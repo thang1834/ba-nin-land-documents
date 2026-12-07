@@ -6,6 +6,7 @@
 
 GET    /api/v1/dia-ban                     địa bàn người này được xem (admin: tất cả), kèm số thôn và cap_tinh / cap_xa ('Thành phố',
                                            'Xã'… — '' khi chưa biết; ô Địa bàn làm việc của bản web)
+GET    /api/v1/dia-ban/{id}/vbdlis/cau-hinh    quyền xem — cấu hình VBDLIS của địa bàn (GĐ C, 07/12/2026)
 POST   /api/v1/dia-ban                     admin — {ma, ten_tinh, ten_xa, ma_xa?} → 201; mã đã có → 409 da_co
 PATCH  /api/v1/dia-ban/{id}                admin — {phien_ban, ten_tinh?, ten_xa?, ma_xa?}
 GET    /api/v1/dia-ban/{id}/thon           quyền xem — thôn theo thứ tự
@@ -23,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
+from trung_tam import vbdlis_cau_hinh as VBDLIS
 from trung_tam.csdl import PHIEN
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.loi import DA_CO, KHONG_CO, LoiApi
@@ -147,6 +149,16 @@ def sua_dia_ban(id_: int, vao: DiaBanSua, ai: NguoiHienTai = ADMIN, lap: YeuCauL
     nhat_ky.ghi(phien, ai, 'sua', 'dia_ban', db.id, truoc=truoc, sau=nhat_ky.anh(db, COT_DIA_BAN), dia_ban_id=db.id)
     dong_bo.phat(phien, 'sua', 'dia_ban', db.id, db.id, ra_dia_ban(db))
     return dong_bo.tra_loi(phien, lap, 200, ra_dia_ban(db))
+
+
+# ------------------------------------------------------------------------------------------------------------ VBDLIS
+@router.get('/dia-ban/{id_}/vbdlis/cau-hinh')
+def cau_hinh_vbdlis(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Cấu hình VBDLIS của địa bàn (GĐ C, 07/12/2026): đọc từ cột `dia_ban.cau_hinh_vbdlis` — quản trị viên + người có
+    quyền xem ở địa bàn. Extension (Giai đoạn 3) và exporter (Giai đoạn 2) đọc đúng cấu hình này, không hard-code xã."""
+    db = _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, db.id, 'xem')
+    return VBDLIS.ra_cau_hinh(db)
 
 
 # ------------------------------------------------------------------------------------------------------------ thôn
