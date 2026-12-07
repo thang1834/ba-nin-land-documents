@@ -1,0 +1,153 @@
+"""Exporter VBDLIS Giai đoạn 2: CSV nạp extension, số biên nhận, MĐSD đất ở, chia phần, chống trùng, loại TB thiếu dữ liệu.
+
+Thuần Python, không cần CSDL hay máy chủ — mọi dữ liệu trong test đều là dữ liệu giả (tên "Mẫu", CCCD giả
+nhưng đúng khuôn: 12 số, chữ số thứ 4 và 2 số năm khớp giới tính / năm sinh).
+"""
+
+import csv
+import io
+
+import pytest
+
+from trung_tam.vbdlis_xuat_du_lieu import (
+    COT_DANH_SACH, COT_XUAT, chia_phan, doi_mdsd_dat_o, hang_cua_tb, kiem_tra_tb,
+    tao_so_bien_nhan, viet_csv, xuat_dot,
+)
+
+CAM_LY = {
+    'ma_dvhc': '07519', 'ma_vbdlis': '7519', 'ten': 'Xã Cẩm Lý',
+    'so_bien_nhan': {'mau': 'KH2959.{ma_dvhc}.{to}.{thua}', 'che_do': 'thua_dau'},
+    'mdsd_dat_o': 'giu_ont',
+}
+VIET_YEN = {
+    'ma_dvhc': '07777', 'ma_vbdlis': 'Phường Việt Yên (Phường Bích Động - Thị xã Việt Yên cũ)',
+    'ten': 'Phường Việt Yên',
+    'so_bien_nhan': {'mau': 'KH2959.{ma_dvhc}.{to}.{thua}', 'che_do': 'noi_moi_thua'},
+    'mdsd_dat_o': 'doi_odt',
+}
+THUA_NN = {'soTo': '12', 'soThua': '45', 'dienTich': '56.5', 'mdsd': 'LUC', 'diaChi': 'Thôn Mẫu, xã Cẩm Lý'}
+THUA_O = {'soTo': '12', 'soThua': '46', 'dienTich': '120', 'mdsd': 'ONT', 'diaChi': 'Thôn Mẫu, xã Cẩm Lý'}
+THUA_O_CLN = {'soTo': '12', 'soThua': '47', 'dienTich': '80.25', 'mdsd': 'ONT+CLN',
+              'diaChi': 'Thôn Mẫu, xã Cẩm Lý'}
+CHU_NAM_1985 = {'hoTen': 'Nguyễn Văn Mẫu', 'ngaySinh': '01/01/1985', 'namSinh': '1985',
+                'gioiTinh': 'Nam', 'loaiGiayTo': 'Căn cước công dân', 'soGiayTo': '001085012345',
+                'diaChi': 'Thôn Mẫu, xã Cẩm Lý'}
+CHU_NU_1990 = {'hoTen': 'Trần Thị Mẫu', 'ngaySinh': '02/02/1990', 'namSinh': '1990',
+               'gioiTinh': 'Nữ', 'loaiGiayTo': 'Căn cước công dân', 'soGiayTo': '001190067890',
+               'diaChi': 'Thôn Mẫu, xã Cẩm Lý'}
+
+
+def _tb(so='1', chu=None, thua=None, **them):
+    tb = {'tb': so, 'thon': 'Thôn Mẫu', 'diaChiTaiSan': 'Thôn Mẫu, xã Cẩm Lý',
+          'giayTo': ['Đơn đăng ký', 'Thông báo xác nhận kết quả đăng ký'],
+          'nguoiNop': {'hoTen': (chu or [CHU_NAM_1985])[0]['hoTen'],
+                        'soGiayTo': (chu or [CHU_NAM_1985])[0]['soGiayTo'],
+                        'diaChi': 'Thôn Mẫu, xã Cẩm Lý'},
+          'chu': chu if chu is not None else [CHU_NAM_1985],
+          'thua': thua if thua is not None else [THUA_NN]}
+    tb.update(them)
+    return tb
+
+
+def test_cot_xuat_dung_19_cot_dung_thu_tu():
+    assert [k for k, _ in COT_XUAT] == ['tb', 'dong', 'hoTen', 'ngaySinh', 'namSinh', 'gioiTinh',
+                                        'loaiGiayTo', 'soGiayTo', 'soTo', 'soThua', 'dienTich', 'mdsd',
+                                        'nguonGoc', 'thoiHan', 'diaChi', 'soBienNhan', 'diaChiTaiSan',
+                                        'giayTo', 'ghiChu']
+    assert [nhan for _, nhan in COT_XUAT][0] == 'TB' and len(COT_XUAT) == 19
+    assert len(COT_DANH_SACH) == 12
+
+
+def test_so_bien_nhan_cam_ly_lay_thua_dau():
+    assert tao_so_bien_nhan(CAM_LY, [THUA_NN, THUA_O]) == 'KH2959.07519.12.45'
+
+
+def test_so_bien_nhan_viet_yen_noi_moi_thua():
+    # Dạng nối CHƯA XÁC MINH trên VBDLIS thật (không có code/ví dụ trong repo) — test khóa đúng định dạng
+    # tạm này để lần kiểm lại sau sửa một chỗ duy nhất (hàm + test này).
+    assert tao_so_bien_nhan(VIET_YEN, [THUA_NN, THUA_O]) == 'KH2959.07777.12.45-12.46'
+
+
+def test_so_bien_nhan_thieu_mau_tra_none():
+    assert tao_so_bien_nhan({'ma_dvhc': '07519', 'so_bien_nhan': {'mau': None}}, [THUA_NN]) is None
+    assert tao_so_bien_nhan({'ma_dvhc': '07519', 'so_bien_nhan': {'mau': 'KH2959'}}, [THUA_NN]) is None
+
+
+def test_mdsd_dat_o_giu_ont_va_doi_odt():
+    assert doi_mdsd_dat_o('ONT', CAM_LY) == 'ONT'
+    assert doi_mdsd_dat_o('ONT+CLN', CAM_LY) == 'ONT+CLN'
+    assert doi_mdsd_dat_o('ONT', VIET_YEN) == 'ODT'
+    assert doi_mdsd_dat_o('ONT+CLN', VIET_YEN) == 'ODT'
+    assert doi_mdsd_dat_o('LUC', VIET_YEN) == 'LUC'
+
+
+def test_hang_cua_tb_1_tb_2_chu_2_thua_ra_5_hang():
+    hang = hang_cua_tb(_tb(chu=[CHU_NAM_1985, CHU_NU_1990], thua=[THUA_NN, THUA_O]), CAM_LY)
+    assert [h['dong'] for h in hang] == ['Người nộp', 'Chủ 1', 'Chủ 2', 'Thửa 1', 'Thửa 2']
+    assert hang[0]['soBienNhan'] == 'KH2959.07519.12.45' and hang[0]['hoTen'] == 'Nguyễn Văn Mẫu'
+    assert hang[3]['soTo'] == '12' and hang[3]['dienTich'] == '56.5' and hang[4]['mdsd'] == 'ONT'
+    assert all(set(h) == {k for k, _ in COT_XUAT} for h in hang)
+
+
+def test_thieu_ngay_sinh_van_xuat_nhung_co_can_xem():
+    tb = _tb(chu=[{**CHU_NAM_1985, 'ngaySinh': ''}])
+    assert kiem_tra_tb(tb, CAM_LY, set(), set()) == []
+    assert 'Cần xem: chưa có ngày sinh' in hang_cua_tb(tb, CAM_LY)[0]['ghiChu']
+
+
+def test_thieu_dien_tich_va_thieu_so_thua_bi_loai():
+    tb = _tb(thua=[{**THUA_NN, 'dienTich': ''}])
+    assert any('diện tích' in x for x in kiem_tra_tb(tb, CAM_LY, set(), set()))
+    tb = _tb(thua=[{**THUA_NN, 'soThua': ''}])
+    assert any('số thửa' in x for x in kiem_tra_tb(tb, CAM_LY, set(), set()))
+    tb = _tb(thua=[{**THUA_NN, 'dienTich': '56,5'}])   # dấu phẩy: sai, sửa ở nguồn
+    assert any('diện tích' in x for x in kiem_tra_tb(tb, CAM_LY, set(), set()))
+    tb = _tb(thua=[{**THUA_NN, 'mdsd': ''}])
+    assert any('MĐSD' in x for x in kiem_tra_tb(tb, CAM_LY, set(), set()))
+
+
+def test_cccd_sai_dinh_dang_va_nam_sinh_khong_khop_bi_loai():
+    tb = _tb(chu=[{**CHU_NAM_1985, 'soGiayTo': '12345'}])
+    assert any('9 hoặc 12' in x for x in kiem_tra_tb(tb, CAM_LY, set(), set()))
+    tb = _tb(chu=[{**CHU_NAM_1985, 'namSinh': '1990'}])   # CCCD ...085... là sinh 1985
+    assert any('năm sinh không khớp' in x for x in kiem_tra_tb(tb, CAM_LY, set(), set()))
+    tb = _tb(chu=[{**CHU_NAM_1985, 'gioiTinh': 'Nữ'}])    # chữ số thứ 4 = 0 là Nam
+    assert any('giới tính không khớp' in x for x in kiem_tra_tb(tb, CAM_LY, set(), set()))
+
+
+def test_trung_so_tb_trong_dot_va_trung_dot_truoc_bi_loai():
+    tb = _tb()
+    assert any('trùng số TB' in x for x in kiem_tra_tb(tb, CAM_LY, {'1'}, set()))
+    truoc = {('001085012345', (('12', '45'),))}
+    assert any('đợt trước' in x for x in kiem_tra_tb(tb, CAM_LY, set(), truoc))
+
+
+def test_chia_phan_can_theo_so_thua_giu_thu_tu():
+    ds = [_tb(str(i), thua=[THUA_NN] * n) for i, n in enumerate([1, 5, 1, 5], 1)]
+    phan = chia_phan(ds, 2)
+    assert [[t['tb'] for t in p] for p in phan] == [['1', '2'], ['3', '4']]   # 6 thửa / 6 thửa
+    assert [sum(len(t['thua']) for t in p) for p in phan] == [6, 6]
+    with pytest.raises(ValueError):
+        chia_phan(ds, 5)
+
+
+def test_xuat_dot_dau_ra_csv_bom_giu_so_0_dau_va_danh_sach():
+    ds = [_tb('1', thua=[THUA_NN, THUA_O]), _tb('2', chu=[CHU_NU_1990], thua=[THUA_O_CLN]),
+          _tb('3', thua=[{**THUA_NN, 'dienTich': ''}])]
+    bao_cao = xuat_dot(ds, CAM_LY, 'Mau 01-12', 2, '/tmp/vbdlis-phase2-test')
+    assert bao_cao['so_tb'] == 2 and bao_cao['so_thua'] == 3 and bao_cao['so_tb_khong_xuat'] == 1
+    assert [p['so_tb'] for p in bao_cao['phan']] == [1, 1]
+    assert bao_cao['tb_khong_xuat'][0]['tb'] == '3'
+    van_ban = open('/tmp/vbdlis-phase2-test/du-lieu-Mau 01-12-Phan-1.csv', encoding='utf-8').read()
+    assert van_ban.startswith('\ufeffTB,Dòng,Họ tên')
+    doc = list(csv.reader(io.StringIO(van_ban)))
+    assert doc[1][7] == '001085012345' and doc[3][10] == '56.5'   # số 0 đầu + dấu chấm giữ nguyên
+    assert 'ONT+CLN' in open('/tmp/vbdlis-phase2-test/du-lieu-Mau 01-12-Phan-2.csv',
+                             encoding='utf-8').read()
+    ds_csv = open('/tmp/vbdlis-phase2-test/danh-sach-Mau 01-12.csv', encoding='utf-8').read()
+    assert 'KH2959.07519.12.45' in ds_csv and 'KH2959.07519.12.47' in ds_csv
+
+
+def test_xuat_dot_khong_tb_nao_duoc_thi_loi():
+    with pytest.raises(ValueError, match='không có TB nào xuất được'):
+        xuat_dot([_tb(thua=[])], CAM_LY, 'Rong', 1, '/tmp/vbdlis-phase2-test')

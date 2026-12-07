@@ -4,6 +4,18 @@ Tóm tắt cho người đọc nhanh: mỗi đợt làm việc một mục, vài
 
 Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc ghi các dòng mốc của đợt vào `bao-tri.md`). Không ghi gì không có dòng mốc nguồn.
 
+## Đợt 15 — 07/12/2026: VBDLIS Giai đoạn 2 — exporter CSV nạp extension
+
+PR gộp: (chưa mở — điền số PR sau khi mở PR).
+
+- Exporter mới `trung_tam/vbdlis_xuat_du_lieu.py`: xuất CSV 19 cột (chuẩn chính, utf-8-sig) từ danh sách TB + cấu hình `dia_ban.cau_hinh_vbdlis` (Giai đoạn 1); 1 dòng Người nộp + dòng Chủ + dòng Thửa mỗi TB, giống `json2xlsx.py` (mốc 07/12).
+- Số biên nhận theo cấu hình: `thua_dau` (Cẩm Lý) / `noi_moi_thua` (Việt Yên, dạng nối `-` — CHƯA XÁC MINH trên VBDLIS thật); MĐSD đất ở `giu_ont` / `doi_odt`; nguồn gốc / thời hạn để trống để extension tự điền, trừ khi hồ sơ ghi khác chuẩn (mốc 07/12).
+- Loại TB thiếu dữ liệu (thiếu số TB / thửa / diện tích / CCCD, CCCD không khớp năm sinh-giới tính, trùng TB hoặc trùng CCCD + bộ thửa) vào `khong-xuat-<đợt>.csv` kèm lý do; thiếu ngày sinh thì xuất kèm cờ `Cần xem` trong Ghi chú (mốc 07/12).
+- Chia phần liên tiếp, cân theo số thửa, giữ thứ tự TB (`--phan N`); kèm `danh-sach-<đợt>.csv` 12 cột (mốc 07/12).
+- CLI `scripts/vbdlis_xuat_du_lieu.py` (chạy trên máy quản trị); test mới 13 test (`tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py`, thuần Python, không cần CSDL) — 13 passed (mốc 07/12).
+- Chưa làm: nối CSDL (chưa rõ dữ liệu Cẩm Lý đã ở PostgreSQL chưa), thư mục `TB <số>/` (chưa rõ file ký số ở đâu), API `GET /api/v1/vbdlis/du-lieu`, kiểm parity với file skill của đợt Cẩm Lý thật. Xem `docs/vbdlis-xuat-du-lieu.md` mục 5 (mốc 07/12).
+- Tổng kết đợt: README 4.977 test.
+
 ## Đợt 14 — 07/12/2026: VBDLIS Giai đoạn 0 + 1 — đưa bộ Điền Nhanh vào repo, cấu hình theo địa bàn
 
 PR gộp: #988, #991 (điền số PR Giai đoạn 1 khi mở PR).
