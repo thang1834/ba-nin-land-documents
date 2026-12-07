@@ -106,6 +106,11 @@ def noi_dung():
     cap('TIM_BO_DAU', TIM.bang_bo_dau())
     hang('TIM_DAU_ROI', '&str', _chu(TIM._DAU_ROI))
     hang('TIM_DUONG_THUA', '&str', _chu(str(TIM._DUONG_THUA)))
+    # kiểm trùng xuyên trang (trung_tam/kiem_trung.py): nhóm, hạn câu SQL, khóa JSON chứa số CCCD trên đơn
+    from trung_tam import kiem_trung as KT
+    chu('KT_NHOM', KT.NHOM)
+    hang('KT_HAN_TRUY_VAN', '&str', _chu(KT.HAN_TRUY_VAN))
+    chu('KT_KHOA_CCCD', KT._KHOA_CCCD)
     # trang Hỏi đáp của bản web (ui/core/huong_dan.py, routers/hoi_dap.py): câu không phải của quản trị kèm chữ để tìm đã bỏ dấu (_khong_dau
     # của câu hỏi + trả lời); thân Hướng dẫn chi tiết viết sẵn như JSONResponse
     from core import huong_dan as HD

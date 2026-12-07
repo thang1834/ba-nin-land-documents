@@ -9,7 +9,8 @@ GET  /api/v1/dia-ban/{id}/kiem-trung?ma=&to_thua=&bo_qua_don=&bo_qua_tn=
                                     Số CCCD CHỈ nhận ở thân POST (29/11/2026): số định danh không nằm trong địa chỉ (nhật ký Caddy / proxy, lịch
                                     sử trình duyệt) — GET có `cccd` → 422 truong cccd, không tra, không ghi nhật ký.
 
-Chỉ có bản Python: cửa Rust không có tuyến này nên tự chuyển tiếp sang Python (tuyến mới, chưa viết lại bằng Rust)."""
+Cửa Rust (02/12/2026): GET — rust/crates/may_chu/src/tuyen/kiem_trung.rs; POST — tuyen_ghi/kiem_trung.rs (tuyến ghi: mặc định Python).
+Sửa quy tắc ở đây hay ở trung_tam/kiem_trung.py thì sửa bản Rust cùng lần (test: tests/may_chu_trung_tam/test_cua_rust_ban_giao_kiem_trung.py)."""
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
