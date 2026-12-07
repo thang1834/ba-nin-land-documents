@@ -23,6 +23,7 @@ mod quan_tri_thon;
 mod ra_soat;
 pub(crate) mod ra_soat_anh;
 pub(crate) mod ra_soat_dong;
+mod so_do;
 mod so_sach;
 pub(crate) mod so_theo_doi;
 pub(crate) mod tho;
@@ -83,6 +84,7 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/toi", nguoi::toi, true),
     tuyen!("/api/v1/quan-tri/nguoi-dung", nguoi::danh_sach),
     tuyen!("/api/v1/quan-tri/thiet-bi", nguoi::thiet_bi),
+    tuyen!("/api/v1/quan-tri/so-do", so_do::so_do),
     tuyen!("/api/v1/nhat-ky", nhat_ky::nhat_ky),
     tuyen!("/api/v1/dia-ban", dia_ban::danh_sach),
     tuyen!("/api/v1/dia-ban/{id}/thon", dia_ban::thon),
@@ -219,6 +221,11 @@ impl<'a> YeuCau<'a> {
         self.so.first().copied().ok_or(Loi::Nhuong("thiếu id"))
     }
 
+    /// Có đang chạy ở chế độ `so` (chạy kèm để so với Python) không — tuyến `so-do` dùng để bỏ qua lần tự ghi số đo trước khi đọc.
+    pub fn chi_doc(&self) -> bool {
+        self.chi_doc
+    }
+
     fn truy_van(&self) -> TruyVan {
         TruyVan::cua(self.dau)
     }
@@ -311,3 +318,4 @@ mod test {
         }
     }
 }
+
