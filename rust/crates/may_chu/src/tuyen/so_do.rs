@@ -330,7 +330,7 @@ pub async fn so_do(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         viec.try_get("dang_lam")?,
         viec.try_get("qua_han_thue")?,
     );
-    let be = app.be.status();
+    let be = &app.be;
     let (tong, loi_5xx, cham) = dong.iter().fold((0_i64, 0_i64, 0_i64), |(t, l, c), d| (t + d.1, l + d.2, c + d.3));
     let ra = RaSoDo {
         tien_trinh: TienTrinh {
@@ -349,15 +349,18 @@ pub async fn so_do(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
                 lon_nhat_ms: so_do::lam_tron_1(d.5),
             })
             .collect(),
+        // sqlx không có max_size/idle: size() là số kết nối hiện có trong bể (= pool.size() của bản Python),
+        // num_idle() là số rảnh (= checkedin()), dang_muon = size - ranh. Cửa không có cổng giới hạn như bản Python
+        // (Cong) nên so_cho lấy số kết nối tối đa đã cấu hình, dang_cho = 0, vuot = 0 (sqlx không có tràn bể).
         be_ket_noi: BeKetNoi {
-            so_ket_noi: i64::from(be.max_size()),
-            dang_muon: i64::from(be.size() - be.idle()),
-            ranh: i64::from(be.idle()),
+            so_ket_noi: i64::from(be.size()),
+            dang_muon: i64::from(be.size()) - be.num_idle() as i64,
+            ranh: be.num_idle() as i64,
             vuot: 0,
         },
         cong: Cong {
-            so_cho: i64::from(be.max_size()),
-            dang_giu: i64::from(be.size() - be.idle()),
+            so_cho: i64::from(app.cau_hinh.so_ket_noi),
+            dang_giu: i64::from(be.size()) - be.num_idle() as i64,
             dang_cho: 0,
             tu_choi,
         },
