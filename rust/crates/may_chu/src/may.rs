@@ -12,7 +12,7 @@ use hyper_util::server::graceful::GracefulShutdown;
 use tokio::net::TcpListener;
 use tower_service::Service;
 
-use crate::{TuIp, UngDung, ghi, router};
+use crate::{TuIp, UngDung, ghi, router, so_do};
 
 /// Chờ yêu cầu đang dở khi tắt — như timeout_graceful_shutdown của uvicorn (__main__.HAN_DUNG_GIAY): kết nối SSE mở mãi không giữ máy lại.
 const HAN_DUNG: Duration = Duration::from_secs(5);
@@ -21,6 +21,16 @@ const HAN_DAU: Duration = Duration::from_secs(75);
 
 pub async fn chay(app: Arc<UngDung>, nghe: TcpListener, dung: impl Future<Output = ()>) {
     let su_kien = app.su_kien.clone();
+    // Số đo (PC-1): tiến trình mới đếm lại từ đầu — xóa hàng cũ rồi ghi theo chu kỳ; ghi hỏng chỉ ghi nhật ký, không làm hỏng máy chủ.
+    let ung = app.clone();
+    tokio::spawn(async move {
+        so_do::SoDo::xoa_cu(&ung.be).await;
+        let mut moi = tokio::time::interval(Duration::from_secs(so_do::GHI_GIAY));
+        loop {
+            moi.tick().await;
+            ung.so_do.ghi_xuong(&ung.be).await;
+        }
+    });
     let router = router(app);
     let em = GracefulShutdown::new();
     tokio::pin!(dung);
@@ -53,8 +63,10 @@ pub async fn chay(app: Arc<UngDung>, nghe: TcpListener, dung: impl Future<Output
     }
     drop(nghe);
     su_kien.tat(); // luồng sự kiện mở mãi: đóng ngay, không chờ hết hạn
+    app.so_do.ghi_xuong(&app.be).await; // số đo: ghi lần cuối (cố gắng) trước khi tắt
     tokio::select! {
         () = em.shutdown() => {}
         () = tokio::time::sleep(HAN_DUNG) => ghi!("tắt khi còn kết nối mở"),
     }
 }
+

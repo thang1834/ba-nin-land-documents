@@ -74,6 +74,7 @@ def cac_tuyen(dia_ban, viec, ids=None):
     ids = {k: [*(ids or {}).get(k, ()), 0, 999999999] for k in LOAI_ID}
     ds = ['/api/v1/web/ban', '/api/v1/web/cau-hinh', '/api/v1/toi', '/api/v1/quan-tri/nguoi-dung', '/api/v1/quan-tri/thiet-bi',
           '/api/v1/quan-tri/thiet-bi?nguoi_dung_id=1', '/api/v1/quan-tri/thiet-bi?nguoi_dung_id=', '/api/v1/quan-tri/thiet-bi?nguoi_dung_id=x',
+          '/api/v1/quan-tri/so-do',     # số đo theo tiến trình (so-do): hai bên đếm riêng nên chỉ so phần ổn định (so())
           '/api/v1/dia-ban', '/api/v1/dia-ban?x=1&x=2',
           '/api/v1/nhat-ky', '/api/v1/nhat-ky?gioi_han=3', '/api/v1/nhat-ky?gioi_han=0', '/api/v1/nhat-ky?gioi_han=501',
           '/api/v1/nhat-ky?doi_tuong=viec&gioi_han=500', '/api/v1/nhat-ky?doi_tuong=', '/api/v1/nhat-ky?doi_tuong=%C4%91%C6%A1n+k%C3%BD',
@@ -209,6 +210,19 @@ def so(tl_py, tl_rs):
         return lech + (['thân'] if tl_py.content != tl_rs.content else [])
     if '/cau-hinh-app' in str(tl_py.request.url) and isinstance(a, dict) and isinstance(b, dict) and _gan_giay(a.get('tao_luc'), b.get('tao_luc')):
         b = {**b, 'tao_luc': a['tao_luc']}           # giờ tạo của mỗi bản: lệch nhau dưới 2 giây là cùng một lúc
+    if '/quan-tri/so-do' in str(tl_py.request.url) and isinstance(a, dict) and isinstance(b, dict):
+        # số đo theo tiến trình: giờ khởi động, số đếm theo tuyến, bể kết nối / cổng của mỗi bản khác nhau — chỉ so hình dạng + số việc
+        # (viec đếm từ CSDL chung nên phải trùng).
+        if set(a) != {'tien_trinh', 'yeu_cau', 'tuyen', 'be_ket_noi', 'cong', 'viec'} or set(b) != set(a):
+            return lech + ['so-do: thiếu khóa']
+        if a['viec'] != b['viec']:
+            return lech + ['so-do: viec']
+        if not (isinstance(a['tien_trinh'].get('tu_luc'), str) and isinstance(a['tien_trinh'].get('giay_chay'), (int, float))
+                and isinstance(a['yeu_cau'].get('tong'), int) and isinstance(a['tuyen'], list)
+                and all(set(d) == {'tuyen', 'so', 'loi_5xx', 'cham', 'tb_ms', 'lon_nhat_ms'} for d in a['tuyen'])
+                and all(set(d) == {'tuyen', 'so', 'loi_5xx', 'cham', 'tb_ms', 'lon_nhat_ms'} for d in b['tuyen'])):
+            return lech + ['so-do: sai dạng']
+        return lech
     lech += cho_lech(a, b)
     # 426 và ket_qua rút gọn của việc: cùng nội dung, thứ tự khóa do mỗi bản tự xếp
     if not lech and tl_py.status_code != 426 and 'gon=' not in str(tl_py.request.url) and json.dumps(a) != json.dumps(b):

@@ -81,6 +81,7 @@ mod tripod_anh;
 mod tripod_loi;
 mod ve_tai;
 mod viec;
+mod zip_ho_so_quet;
 
 use std::pin::Pin;
 use std::sync::Arc;
@@ -322,6 +323,8 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/quan-tri/may-tho", tho::cap_khoa),
     // người dùng đưa tệp đã tải lên địa bàn vào hồ sơ quét chờ OCR / cây tệp của bộ bản đồ (tuyen_ghi/tho_cay.rs)
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ho-so-quet", tho_cay::ho_so_quet, than TRAN_DAY_LEN),
+    // trang Chạy bước OCR đưa file .zip hồ sơ quét lên (tuyen_ghi/zip_ho_so_quet.rs) — thân là ZIP, nhận ở đó
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ho-so-quet/zip", zip_ho_so_quet::khong_dung, false),
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ban-do/dgn", tho_cay::dgn),
     // trang Chạy bước Excel đưa file TDP lên cây tệp — thân là tệp, nhận ở tuyen_ghi/tep_excel.rs
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/tep-excel", tep_excel::khong_dung, false),
@@ -509,6 +512,9 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
     }
     if BANG.get(i).is_some_and(|t| t.ten == don_tep::TEN) {
         return don_tep::xu_ly(&app, yeu_cau, so.first().copied(), ma.as_deref().unwrap_or_default()).await;
+    }
+    if BANG.get(i).is_some_and(|t| t.ten == zip_ho_so_quet::TEN) {
+        return zip_ho_so_quet::xu_ly(&app, yeu_cau, so.first().copied()).await; // thân là ZIP, không gom
     }
     let (dau, than) = yeu_cau.into_parts();
     // không có Authorization / cookie phiên thì trần của bản Python là 1 MB (bao_mat.TRAN_KHONG_DANG_NHAP): lớn hơn thì chuyển để Python
@@ -769,7 +775,7 @@ async fn truoc_commit(
     dau: &Parts,
     than: &[u8],
 ) -> Kq<(Transaction<'static, Postgres>, TraLoi)> {
-    let mut gd = app.be.begin().await?;
+    let mut gd = crate::csdl::bat_dau(&app.be, &app.so_do).await?;
     match lam(app, t, so, ma, dau, than, &mut gd).await {
         Ok(tl) => Ok((gd, tl)),
         Err(e) => {

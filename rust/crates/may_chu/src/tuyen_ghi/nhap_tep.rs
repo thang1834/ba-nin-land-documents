@@ -32,7 +32,7 @@ const CO_TEP_TOI_DA: u64 = 300 * 1024 * 1024;
 /// Phần trước commit: Ok(thư mục kho) — đi tiếp; Err(trả lời) — trả ngay; None — nhường Python.
 async fn truoc(app: &UngDung, dau: &Parts, sha: &str) -> Option<Result<PathBuf, Response<Body>>> {
     let kq = tokio::time::timeout(HAN_TUYEN, async {
-        let mut gd = app.be.begin().await?;
+        let mut gd = crate::csdl::bat_dau(&app.be, &app.so_do).await?;
         let kq = kiem(app, dau, sha, &mut gd).await;
         match kq {
             Ok(goc) => match gd.commit().await {
@@ -246,3 +246,4 @@ mod test {
         let _ = fs::remove_dir_all(&goc);
     }
 }
+

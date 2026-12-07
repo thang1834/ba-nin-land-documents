@@ -19,6 +19,32 @@ use crate::loi_api::{Kq, Loi};
 const HAN_KET_NOI: Duration = Duration::from_secs(2);
 const TUOI_KET_NOI: Duration = Duration::from_secs(600);
 
+/// Lấy một kết nối khỏi bể; quá hạn vì hết chỗ thì đếm vào số đo (PC-1: `tu_choi`) rồi trả lỗi như cũ.
+pub async fn lay(be: &PgPool, so_do: &crate::so_do::SoDo) -> Kq<PoolConnection<Postgres>> {
+    match be.acquire().await {
+        Ok(kn) => Ok(kn),
+        Err(e) => {
+            if matches!(e, sqlx::Error::PoolTimedOut) {
+                so_do.tang_tu_choi();
+            }
+            Err(Loi::Csdl(e))
+        }
+    }
+}
+
+/// Mở một giao dịch; quá hạn vì hết chỗ thì đếm vào số đo (PC-1: `tu_choi`) rồi trả lỗi như cũ.
+pub async fn bat_dau(be: &PgPool, so_do: &crate::so_do::SoDo) -> Kq<Transaction<'static, Postgres>> {
+    match be.begin().await {
+        Ok(gd) => Ok(gd),
+        Err(e) => {
+            if matches!(e, sqlx::Error::PoolTimedOut) {
+                so_do.tang_tu_choi();
+            }
+            Err(Loi::Csdl(e))
+        }
+    }
+}
+
 /// Bể kết nối: nối khi có yêu cầu đầu tiên, CSDL chưa lên thì cửa vẫn chạy (yêu cầu về Python).
 pub fn be(ch: &CauHinh) -> Result<PgPool, String> {
     let mui_gio = ch.mui_gio.clone();
@@ -164,3 +190,4 @@ mod test {
         );
     }
 }
+
