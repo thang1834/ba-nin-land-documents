@@ -146,7 +146,8 @@ async fn viec(kn: &mut sqlx::PgConnection, dia_ban_id: i64, nguoi_id: i64) -> Kq
 
 async fn ton(kn: &mut sqlx::PgConnection, dia_ban_id: i64) -> Kq<Ton> {
     let (_, hom_nay) = su_kien_hom_nay(kn).await?;
-    let (ton, tong): (i64, i64) = sqlx::query_as::<_, (i64, i64)>(
+    // Cột 1 = tổng chưa chuyển, cột 2 = tồn (nhận từ 3 ngày trước) — giữ đúng thứ tự này như Python (`tong, ton = ...`).
+    let (tong, ton): (i64, i64) = sqlx::query_as::<_, (i64, i64)>(
         "SELECT count(*), count(*) FILTER (WHERE ngay <= $2::date - 3) FROM tn_ho_so \
          WHERE dia_ban_id = $1 AND trang_thai = ANY($3)",
     )
