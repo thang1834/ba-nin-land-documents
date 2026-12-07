@@ -516,11 +516,12 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_anh_may_tho import TUYEN as ANH_XONG      # máy thợ báo xong việc ảnh — tuyến chỉ có bản Rust: file đó
     from .test_doc_phieu_rust import TUYEN_RUST as DOC_PHIEU      # đọc phiếu kê thửa trên máy thợ (trả lời khác bản Python): file đó
     from .test_cua_rust_quan_tri_xoa import TUYEN as QUAN_TRI_XOA      # Hạn lưu: Xóa ảnh đã bàn giao, xem trước Xóa theo hồ sơ: file đó
+    from .test_cua_rust_gui_trang import TUYEN as GUI_TRANG      # gửi trang Tiếp nhận (cố ý khác bản Python — so theo cấu trúc): file đó
     from .test_cua_rust_tho_ocr_xong import TUYEN as OCR_XONG      # máy thợ báo xong việc OCR (việc đang giữ, kho tệp giả): file đó
     from .test_cua_rust_tho_tep_xong import TUYEN as TEP_XONG      # máy thợ đọc bản đồ báo xong (tờ JSON trong kho tệp giả): file đó
     rieng = (TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
              | tuyen_tiep_nhan_anh() | DANG_NHAP | DB_DON | WORD_PHIEN | TRIPOD_ANH | THO_TEP | TEP_EXCEL | THO_XEP | THO_BUOC_1 | THO_XEP_OCR | KE_HOACH_DOI_TEN
-             | DON_LUU | OCR_XONG | TEP_XONG | ANH_XONG | DON_PDF | DON_IN | LUU_HO_SO | DOC_VUNG | DOC_PHIEU | QUAN_TRI_XOA)
+             | DON_LUU | OCR_XONG | TEP_XONG | ANH_XONG | DON_PDF | DON_IN | LUU_HO_SO | DOC_VUNG | DOC_PHIEU | QUAN_TRI_XOA | GUI_TRANG)
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 
