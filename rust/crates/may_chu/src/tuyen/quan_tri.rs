@@ -14,6 +14,8 @@ use crate::bang_py::{DIA_CHI_XA_CU, QUY_DOI_TO, TEN_TINH_CHUAN};
 use crate::csdl::{json, khoa_py};
 use crate::json_py::{J, chu_so};
 use crate::loi_api::{Kq, Loi, khong_co};
+use crate::tuyen_ghi::quan_tri_ban_do::{cac_bo, ds_dgn, tim_bo};
+use loi::ui_core::to_ban_do::CAN_DOC;
 
 #[derive(Serialize)]
 struct Xa {
@@ -273,4 +275,161 @@ pub async fn so_dgn(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     };
     let so = bo.iter().map(|ma| Ok((khoa_py(ma)?, cua(ma)))).collect::<Kq<Vec<_>>>()?;
     kn.tra(&Ra { so_dgn: Cap(&so) }).await
+}
+
+/// quan_tri_ban_do.QB.bang_file: bảng file .dgn của một bộ (xem trước khi đọc bản đồ).
+/// `ma` lạ / thiếu → nhường (bản Python viết 422); `ma` đúng mà không có bộ → 422 như `_bo` của bản ghi.
+pub async fn bang_file(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
+    let id = yc.id()?;
+    let tv = yc.truy_van();
+    let ma = match tv.chu("ma")? {
+        Some(m) if (1..=60).contains(&m.chars().count()) && !m.contains('\0') => m,
+        _ => return Err(Loi::Nhuong("ma lạ")),
+    };
+    let (mut kn, ai) = yc.vao().await?;
+    ai.chi_admin()?;
+    let co: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM dia_ban WHERE id = $1)")
+        .bind(id)
+        .fetch_one(&mut *kn)
+        .await?;
+    if !co {
+        return Err(khong_co("Không có địa bàn này."));
+    }
+    let ds_bo = cac_bo(&mut kn, id, false).await?;
+    let i = tim_bo(&ds_bo, ma)?;
+    let b = &ds_bo[i];
+    let (ds, khong_ro) = ds_dgn(&mut kn, id, b).await?;
+    let dang = dang_doc(&mut kn, id, &b.ma).await?;
+    let can_doc: Vec<String> = ds
+        .iter()
+        .filter(|f| CAN_DOC.contains(&f.trang_thai))
+        .map(|f| f.ten.clone())
+        .collect();
+    #[derive(Serialize)]
+    struct Tep {
+        ten: String,
+        trang_thai: String,
+        to: String,
+        so_to: usize,
+        thua: Option<i64>,
+        doc_luc: String,
+        dung_luong: String,
+        sua_luc: String,
+        loi: String,
+    }
+    #[derive(Serialize)]
+    struct KhongRo {
+        to: String,
+        nguon: String,
+    }
+    #[derive(Serialize)]
+    struct Ra {
+        ma: String,
+        ten: String,
+        file: Vec<Tep>,
+        can_doc: Vec<String>,
+        khong_ro: Vec<KhongRo>,
+        thu_muc: String,
+    }
+    let file = ds
+        .iter()
+        .map(|f| {
+            let to = if f.to.len() <= 8 {
+                f.to.join(", ")
+            } else {
+                format!("{} tờ: {} …", f.to.len(), f.to.iter().take(6).cloned().collect::<Vec<_>>().join(", "))
+            };
+            let doc_luc: String = f.doc_luc.replacen('T', " ", 1).chars().take(16).collect();
+            let dung_luong = if f.kich_thuoc >= 1024 * 1024 {
+                format!("{:.1} MB", f.kich_thuoc as f64 / (1024.0 * 1024.0))
+            } else {
+                format!("{:.0} KB", f.kich_thuoc as f64 / 1024.0)
+            };
+            let sua_luc: String = f.sua_luc.replacen('T', " ", 1).chars().take(16).collect();
+            let loi: String = f.loi.join("; ").chars().take(200).collect();
+            Tep {
+                ten: f.ten.clone(),
+                trang_thai: if dang.tat_ca || dang.ten.contains(&f.ten) {
+                    "Đang đọc…".to_string()
+                } else {
+                    f.trang_thai.to_string()
+                },
+                to,
+                so_to: f.to.len(),
+                thua: if f.so_thua == 0 { None } else { Some(f.so_thua) },
+                doc_luc,
+                dung_luong,
+                sua_luc,
+                loi,
+            }
+        })
+        .collect();
+    let khong_ro = khong_ro
+        .iter()
+        .map(|(t, nguon)| KhongRo {
+            to: t.to.clone(),
+            nguon: if nguon.is_empty() { "?".to_string() } else { nguon.clone() },
+        })
+        .collect();
+    kn.tra(&Ra {
+        ma: b.ma.clone(),
+        ten: b.ten.clone(),
+        file,
+        can_doc,
+        khong_ro,
+        thu_muc: String::new(),
+    })
+    .await
+}
+
+/// quan_tri_ban_do.viec_doc_dang_mo của bộ: việc đọc bản đồ đang chờ / đang chạy — file của nó hiện "Đang đọc…"
+/// (dgn rỗng = mọi file). Mới nhất trước; việc đầu tiên của bộ mà không ghi dgn thì mọi file đều đang đọc.
+struct DangDoc {
+    tat_ca: bool,
+    ten: HashSet<String>,
+}
+
+async fn dang_doc(kn: &mut sqlx::PgConnection, dia_ban_id: i64, ma_bo: &str) -> Kq<DangDoc> {
+    let hang = sqlx::query(
+        "SELECT tham_so FROM viec WHERE dia_ban_id = $1 AND loai = 'doc_ban_do' AND trang_thai IN ('cho', 'dang_lam') ORDER BY id DESC",
+    )
+    .bind(dia_ban_id)
+    .fetch_all(&mut *kn)
+    .await?;
+    let mut ra = DangDoc {
+        tat_ca: false,
+        ten: HashSet::new(),
+    };
+    for r in &hang {
+        let ts: Option<sqlx::types::Json<serde_json::Value>> = r.try_get("tham_so")?;
+        let ts = ts.map(|j| j.0).unwrap_or(serde_json::Value::Null);
+        if ts.is_null() {
+            continue;
+        }
+        let Some(ts) = ts.as_object() else {
+            return Err(Loi::Nhuong("tham_so việc đọc dạng lạ"));
+        };
+        if ts.get("bo").and_then(serde_json::Value::as_str) != Some(ma_bo) {
+            continue;
+        }
+        match ts.get("dgn") {
+            None | Some(serde_json::Value::Null) => {
+                ra.tat_ca = true;
+                break;
+            }
+            Some(serde_json::Value::Array(ds)) if ds.is_empty() => {
+                ra.tat_ca = true;
+                break;
+            }
+            Some(serde_json::Value::Array(ds)) => {
+                for d in ds {
+                    if let Some(s) = d.as_str() {
+                        ra.ten.insert(s.rsplit('/').next().unwrap_or(s).to_string());
+                    }
+                }
+            }
+            Some(_) => return Err(Loi::Nhuong("dgn của việc đọc dạng lạ")),
+        }
+    }
+    Ok(ra)
 }

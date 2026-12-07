@@ -7,11 +7,12 @@ use serde::Serialize;
 use sqlx::Row;
 
 use super::than::{CHU_TU_DO, Chu, Than, mau};
-use super::{Ghi, NhatKy, Rong, TraLoi, ngau_nhien, tra};
+use super::{Ghi, NhatKy, Rong, TraLoi, ngau_nhien, tra, tra_tep};
 use crate::ban_web::bam_hex;
 use crate::csdl::gio;
-use crate::loi_api::{Kq, Loi, khong_co};
+use crate::loi_api::{Kq, Loi, api, khong_co};
 use crate::sql_gio;
+use crate::xac_thuc::{TEN_COOKIE, chuoi_phien};
 
 /// dang_nhap.HAN_MA_GHEP (giây) — câu thêm ma_ghep ghi cùng hạn: interval '10 minutes'
 const HAN_MA_GHEP: i64 = 600;
@@ -111,4 +112,101 @@ pub async fn tao_ma_ghep(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             giay: HAN_MA_GHEP,
         },
     )
+}
+
+/// xac_thuc.GIAY_COOKIE_WEB = TRAN_PHIEN_WEB (30 ngày): Max-Age của cookie phiên web (hạn thật do CSDL quyết).
+const GIAY_COOKIE_WEB: i64 = 30 * 86_400;
+/// bao_mat._THUOC_TINH_COOKIE
+const THUOC_TINH_COOKIE: &str = "Path=/; Secure; HttpOnly; SameSite=Strict";
+
+/// bao_mat.cookie_phien: giá trị Set-Cookie giữ chuỗi phiên. `giay = None`: cookie của phiên trình duyệt
+/// (đóng trình duyệt là mất — phiên điện thoại ghép mã).
+fn cookie_phien(chuoi: &str, giay: Option<i64>) -> String {
+    match giay {
+        Some(g) => format!("{TEN_COOKIE}={chuoi}; {THUOC_TINH_COOKIE}; Max-Age={g}"),
+        None => format!("{TEN_COOKIE}={chuoi}; {THUOC_TINH_COOKIE}"),
+    }
+}
+
+/// POST /api/v1/phien-web/cookie — xac_thuc.doi_sang_cookie: phiên web cũ (chuỗi trong header, trước 01/12/2026) → đổi
+/// chuỗi mới, trả bằng cookie; chuỗi cũ còn GIU_CHUOI_CU như lần đổi định kỳ. Chỉ phiên web. Gửi bằng chuỗi vừa bị đổi
+/// (còn trong GIU_CHUOI_CU — thẻ khác cùng máy vừa đổi xong, cookie mới đã về trình duyệt): 409 da_chuyen_cookie.
+/// Trả qua `than tep` (`tra_tep`): thân JSON + Set-Cookie + `Cache-Control: no-store`; giao dịch commit trước khi trả lời
+/// (cửa commit sau khi tuyến trả — máy khách nhận cookie là chuỗi mới đã có trong CSDL).
+pub async fn doi_sang_cookie(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+    let r = sqlx::query(
+        "SELECT t.loai, p.chi_dien_thoai, p.chi_cai_may_tho, n.khoa, n.phien_ban FROM phien_dang_nhap p \
+         JOIN thiet_bi t ON t.id = p.thiet_bi_id JOIN nguoi_dung n ON n.id = t.nguoi_dung_id WHERE p.id = $1",
+    )
+    .bind(g.phien_id)
+    .fetch_one(&mut *g.kn)
+    .await?;
+    let loai: String = r.try_get("loai")?;
+    let chi_cai_may_tho: bool = r.try_get("chi_cai_may_tho")?;
+    if loai != "web" || chi_cai_may_tho {
+        return Err(api(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "du_lieu_sai",
+            "Chỉ bản web giữ phiên bằng cookie.",
+            None,
+        ));
+    }
+    let chi_dien_thoai: bool = r.try_get("chi_dien_thoai")?;
+    let khoa: bool = r.try_get("khoa")?;
+    let phien_ban: i32 = r.try_get("phien_ban")?;
+    let chuoi_cu = chuoi_phien(g.dau);
+    let moi = URL_SAFE_NO_PAD.encode(ngau_nhien::<32>()?); // secrets.token_urlsafe(32)
+    let kq = sqlx::query(
+        "UPDATE phien_dang_nhap SET bam_cu = bam, bam = $2, xoay_luc = now() WHERE id = $1 AND bam = $3",
+    )
+    .bind(g.phien_id)
+    .bind(bam_hex(moi.as_bytes()))
+    .bind(bam_hex(chuoi_cu.as_bytes()))
+    .execute(&mut *g.kn)
+    .await?;
+    if kq.rows_affected() == 0 {
+        return Err(api(
+            StatusCode::CONFLICT,
+            "da_chuyen_cookie",
+            "Phiên đã chuyển sang cookie ở thẻ khác.",
+            None,
+        ));
+    }
+    #[derive(Serialize)]
+    struct Ra {
+        ok: bool,
+        nguoi: Nguoi,
+    }
+    #[derive(Serialize)]
+    struct Nguoi {
+        id: i64,
+        email: String,
+        ho_ten: String,
+        vai: String,
+        khoa: bool,
+        phien_ban: i32,
+    }
+    let than = serde_json::to_vec(&Ra {
+        ok: true,
+        nguoi: Nguoi {
+            id: g.ai.nguoi_id,
+            email: g.ai.email.clone(),
+            ho_ten: g.ai.ho_ten.clone(),
+            vai: g.ai.vai.clone(),
+            khoa,
+            phien_ban,
+        },
+    })
+    .map_err(|_| Loi::Nhuong("JSON lạ"))?;
+    Ok(tra_tep(
+        vec![
+            ("content-type", "application/json".to_string()),
+            ("cache-control", "no-store".to_string()),
+            (
+                "set-cookie",
+                cookie_phien(&moi, if chi_dien_thoai { None } else { Some(GIAY_COOKIE_WEB) }),
+            ),
+        ],
+        than,
+    ))
 }
