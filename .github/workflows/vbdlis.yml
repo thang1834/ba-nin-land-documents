@@ -1,0 +1,51 @@
+# CI cho bộ công cụ VBDLIS Điền Nhanh (tools/vbdlis-dien-nhanh/).
+# Chỉ kiểm tra, không deploy: extension chạy trên máy thợ, không chạy trên server.
+name: vbdlis
+
+on:
+  push:
+    paths:
+      - "tools/vbdlis-dien-nhanh/**"
+      - ".github/workflows/vbdlis.yml"
+  pull_request:
+    paths:
+      - "tools/vbdlis-dien-nhanh/**"
+      - ".github/workflows/vbdlis.yml"
+
+jobs:
+  kiem-tra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Manifest hop le, version khop PANEL_VERSION
+        run: |
+          python3 - <<'PY'
+          import json, re
+          m = json.load(open("tools/vbdlis-dien-nhanh/extension/manifest.json"))
+          assert m["manifest_version"] == 3, "manifest_version phai la 3"
+          assert re.fullmatch(r"\d+\.\d+\.\d+", m["version"]), "version phai dang x.y.z"
+          panel = open("tools/vbdlis-dien-nhanh/extension/panel.js", encoding="utf-8").read()
+          pv = re.search(r"PANEL_VERSION = 'CL-([^']+)'", panel).group(1)
+          assert pv == m["version"], f"PANEL_VERSION {pv} khac manifest {m['version']}"
+          print("manifest", m["version"], "ok")
+          PY
+      - name: Khong co file du lieu that / cau hinh may
+        run: |
+          # Chi .gitkeep duoc o trong extension/data/; khong co cau-hinh.local.json;
+          # khong co file du lieu dot lam viec (du-lieu*, TB */) trong thu muc nay.
+          test -z "$(find tools/vbdlis-dien-nhanh/extension/data -type f ! -name .gitkeep)"
+          test -z "$(find tools/vbdlis-dien-nhanh -name 'cau-hinh.local.json')"
+          test -z "$(find tools/vbdlis-dien-nhanh -name 'du-lieu*.json' -o -name 'du-lieu*.csv' -o -name 'du-lieu*.xlsx' -o -name 'TB *' -type d)"
+          echo "khong co file du lieu that / cau hinh may"
+      - name: Dong goi extension (zip + sha256)
+        run: |
+          cd tools/vbdlis-dien-nhanh/extension
+          zip -r ../../vbdlis-dien-nhanh.zip . -x 'data/*' 'data/.gitkeep'
+          sha256sum ../../vbdlis-dien-nhanh.zip > ../../vbdlis-dien-nhanh.zip.sha256
+          ls -l ../../vbdlis-dien-nhanh.zip*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vbdlis-dien-nhanh
+          path: |
+            tools/vbdlis-dien-nhanh/vbdlis-dien-nhanh.zip
+            tools/vbdlis-dien-nhanh/vbdlis-dien-nhanh.zip.sha256
