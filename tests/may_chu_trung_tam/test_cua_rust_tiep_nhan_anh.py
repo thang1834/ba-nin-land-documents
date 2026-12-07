@@ -356,8 +356,8 @@ def test_bang_tuyen_khai_du():
     tep = (goc / 'tep/mod.rs').read_text('utf-8')
     assert 'tuyen_tep!("/api/v1/tiep-nhan/{id}/trang/{id}/anh", tiep_nhan::anh_trang, ghi)' in tep      # ghi nhật ký xem (BM-7)
     ghi = (goc / 'tuyen_ghi/mod.rs').read_text('utf-8')
-    for d in ('/tiep-nhan/{id}/trang"', '/tiep-nhan/chuyen"'):      # /tripod/lenh/{ten}/anh sang Rust ở #934; doc-vung: tiep_nhan_doc_vung.rs
-        assert d not in ghi, d
+    # /tripod/lenh/{ten}/anh sang Rust ở #934; doc-vung: tiep_nhan_doc_vung.rs; gửi trang: tiep_nhan_trang.rs (test_cua_rust_gui_trang.py)
+    assert '/tiep-nhan/chuyen"' not in ghi
 
 
 def test_hang_so_khop_ban_python():
