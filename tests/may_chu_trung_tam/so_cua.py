@@ -31,7 +31,9 @@ THEO_DIA_BAN = {
     'lich-su': ['?loai=theo_doi&ma=1_1', '?loai=theo_doi&ma=1_1&tab=THEO+D%C3%95I', '?loai=theo_doi&ma=1_1&tab=x&truoc_id=999999', '?loai=quy_chu&ma=1_1',
                 '?loai=don&ma=CHUACOGIAY_07519_1_1', '?loai=don&ma=x&don_id=1', '?loai=don&ma=', '?loai=khac&ma=1', '?ma=1', '?loai=don&ma=x&don_id=y'],
     'tien-do': [], 'tien-do/theo-thoi-gian': ['?ky=thang', '?ky=tuan&x=1', '?ky=x', '?ky=', '?ky=tuan&ky=thang'],
-    'da-lam': [], 'ban-giao': [], 'quan-tri-ban-do/bo': [], 'don-mo': [], 'don/chua-ky': [], 'tiep-nhan/bo-sung': [], 'tripod': [], 'cau-hinh-app': [],
+    'da-lam': [], 'ban-giao': [], 'quan-tri-ban-do/bo': [], 'quan-tri-ban-do/bo/file': ['?ma=cam_ly', '?ma=vu_xa', '?ma=khong', '?ma=', '?ma=' + 'x' * 61,
+                                                                                  '?ma=a&ma=b'],
+    'viec-ton': [], 'don-mo': [], 'don/chua-ky': [], 'tiep-nhan/bo-sung': [], 'tripod': [], 'cau-hinh-app': [],
     'nhap-don/doi-chieu-chu': ['?x=1'],
     'bao-cao-ngay/trang-thai': ['?x=1'], 'bao-cao-ngay/bao-cao': [],
     'nhap-don/mac-dinh': ['?thon=Alpha', '?thon=', '?thon=a&thon=b', '?thon=' + 'x' * 121],
@@ -87,7 +89,8 @@ def cac_tuyen(dia_ban, viec, ids=None):
                f'/api/v1/dia-ban/{i}/ban-giao/ho-so?bao_cao=dot/a/b%C3%A1o%20c%C3%A1o.xlsx', f'/api/v1/dia-ban/{i}/ban-giao/ho-so?bao_cao=',
                f'/api/v1/dia-ban/{i}/viec', f'/api/v1/dia-ban/{i}/viec?gon=true&gioi_han=200', f'/api/v1/dia-ban/{i}/viec?trang_thai=xong',
                f'/api/v1/dia-ban/{i}/viec?trang_thai=&gioi_han=0&gon=0', f'/api/v1/dia-ban/{i}/viec?trang_thai=sai', f'/api/v1/dia-ban/{i}/viec?gon=yes',
-               f'/api/v1/dia-ban/{i}/viec?gioi_han=-3', f'/api/v1/dia-ban/{i}/viec?gioi_han=1&gioi_han=2', f'/api/v1/dia-ban/{i}/viec?gioi_han=abc']
+               f'/api/v1/dia-ban/{i}/viec?gioi_han=-3', f'/api/v1/dia-ban/{i}/viec?gioi_han=1&gioi_han=2', f'/api/v1/dia-ban/{i}/viec?gioi_han=abc',
+               f'/api/v1/dia-ban/{i}/viec-ton']
     ds += [f'/api/v1/viec/{i}' for i in [*viec, 0, 999999999, 'nhan', '%31', '-1', '+1', '1.0', '99999999999999999999']]
     ds += cac_tuyen_ban_do(dia_ban)
     for n, i in enumerate([*dia_ban, 0, 999999999]):
@@ -115,6 +118,9 @@ def cac_tuyen(dia_ban, viec, ids=None):
     ds += ['/api/v1/su-kien' + x for x in ('?mot_lan=1', '?mot_lan=true&tu=999999999', '?tu=x&mot_lan=1', '?mot_lan=yes')]
     ds += [f'/api/v1/may-tho/cua-toi?{x}' for x in ('ten_may=may-a', 'ten_may=MAY-B&cung_may=true', 'ten_may=may-b', 'ten_may=may-c', 'ten_may=khong-co&cung_may=1', 'cung_may=x')]
     ds += ['/api/v1/quan-tri-dia-ban/quy-doi-to' + x for x in ('', '?dia_ban=bac_ninh/cam_ly', '?dia_ban=%20hue/d%20', '?dia_ban=ha_noi/c', '?dia_ban=khong')]
+    # truy vấn chậm (tuyen/so_do.rs): theo tổng / theo trung bình; ngoài 1–50, xep lạ, tham số lặp → Python viết 422
+    ds += ['/api/v1/quan-tri/truy-van-cham' + x for x in ('', '?gioi_han=3', '?gioi_han=1&xep=tb', '?gioi_han=0', '?gioi_han=51',
+                                                        '?gioi_han=x', '?xep=tb', '?xep=x', '?gioi_han=2&gioi_han=3', '?xep=tong&xep=tb')]
     ds += ['/api/v1/quan-tri-dia-ban/to' + x for x in ('', '?dia_ban=bac_ninh/cam_ly', '?dia_ban=%20hue/d%20', '?dia_ban=ha_noi/c', '?dia_ban=khong',
                                                      '?dia_ban=hue/da_cat', '?dia_ban=a&dia_ban=b')]
     ds += ['/api/v1/quan-tri-dia-ban/thon-moi-xa', '/api/v1/hoi-dap/huong-dan', '/api/v1/hoi-dap/huong-dan?x=1']

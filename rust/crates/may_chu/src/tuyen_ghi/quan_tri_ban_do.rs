@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::Row;
 use sqlx::postgres::PgRow;
+use sqlx::PgConnection;
 
 use super::than::{Chu, Co, Than};
 use super::{Ghi, NhatKy, TraLoi, tra};
@@ -37,15 +38,15 @@ fn sai(truong: &str, cau: &str) -> Loi {
     )
 }
 
-/// Một bộ đang dùng.
-struct Bo {
-    id: i64,
-    ma: String,
-    ten: String,
-    mau: String,
-    xa_cu: Option<String>,
-    chinh: bool,
-    thu_tu: i32,
+/// Một bộ đang dùng. Dùng chung với tuyến đọc `bo/file` (tuyen/quan_tri.rs).
+pub(crate) struct Bo {
+    pub(crate) id: i64,
+    pub(crate) ma: String,
+    pub(crate) ten: String,
+    pub(crate) mau: String,
+    pub(crate) xa_cu: Option<String>,
+    pub(crate) chinh: bool,
+    pub(crate) thu_tu: i32,
 }
 
 /// quan_tri_ban_do._anh
@@ -114,7 +115,7 @@ async fn khoa_va_kiem(g: &mut Ghi<'_>, db_id: i64) -> Kq<()> {
     Ok(())
 }
 
-async fn cac_bo(g: &mut Ghi<'_>, db_id: i64, khoa: bool) -> Kq<Vec<Bo>> {
+pub(crate) async fn cac_bo(kn: &mut PgConnection, db_id: i64, khoa: bool) -> Kq<Vec<Bo>> {
     let sql = if khoa {
         "SELECT id, ma, ten, mau, xa_cu, chinh, thu_tu FROM bo_ban_do WHERE dia_ban_id = $1 AND bo_luc IS NULL ORDER BY thu_tu, id FOR UPDATE"
     } else {
@@ -122,7 +123,7 @@ async fn cac_bo(g: &mut Ghi<'_>, db_id: i64, khoa: bool) -> Kq<Vec<Bo>> {
     };
     sqlx::query(sql)
         .bind(db_id)
-        .fetch_all(&mut *g.kn)
+        .fetch_all(&mut *kn)
         .await?
         .iter()
         .map(Bo::doc)
@@ -130,7 +131,7 @@ async fn cac_bo(g: &mut Ghi<'_>, db_id: i64, khoa: bool) -> Kq<Vec<Bo>> {
 }
 
 /// _bo: mã gửi lên (cắt trắng) phải là một bộ đang dùng → chỗ trong ds.
-fn tim_bo(ds: &[Bo], ma: &str) -> Kq<usize> {
+pub(crate) fn tim_bo(ds: &[Bo], ma: &str) -> Kq<usize> {
     let ma = py::cat(ma);
     ds.iter()
         .position(|b| b.ma == ma)
@@ -196,7 +197,7 @@ pub async fn tao_bo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let (db_id, _, _) = dia_ban(g).await?;
     kiem_mau(&mau)?;
     khoa_va_kiem(g, db_id).await?;
-    let ds = cac_bo(g, db_id, true).await?;
+    let ds = cac_bo(&mut *g.kn, db_id, true).await?;
     let ten = ten_bo(&ten, &ds, None)?;
     let da_co: Vec<&str> = ds.iter().map(|b| b.ma.as_str()).collect();
     let ma = match ma_bo_tu_ten(&ten, &da_co) {
@@ -261,7 +262,7 @@ pub async fn sua_bo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         x => x,
     };
     khoa_va_kiem(g, db_id).await?;
-    let mut ds = cac_bo(g, db_id, true).await?;
+    let mut ds = cac_bo(&mut *g.kn, db_id, true).await?;
     let i = tim_bo(&ds, &ma)?;
     let truoc = ds[i].anh();
     if let Some(ten) = ten {
@@ -332,7 +333,7 @@ pub async fn dat_bo_chinh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     t.xong()?;
     let (db_id, _, _) = dia_ban(g).await?;
     khoa_va_kiem(g, db_id).await?;
-    let ds = cac_bo(g, db_id, true).await?;
+    let ds = cac_bo(&mut *g.kn, db_id, true).await?;
     let i = tim_bo(&ds, &ma)?;
     let b = &ds[i];
     if !b.chinh {
@@ -396,7 +397,7 @@ pub async fn bo_bo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     t.xong()?;
     let (db_id, _, _) = dia_ban(g).await?;
     khoa_va_kiem(g, db_id).await?;
-    let ds = cac_bo(g, db_id, true).await?;
+    let ds = cac_bo(&mut *g.kn, db_id, true).await?;
     let i = tim_bo(&ds, &ma)?;
     let b = &ds[i];
     if b.chinh && ds.len() > 1 {
@@ -447,8 +448,8 @@ pub async fn bo_bo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     tra(StatusCode::OK, &Ra { ma: &ma, chinh })
 }
 
-/// ds_dgn: (file, tờ không rõ nguồn) của bộ theo luật của máy (kho.to_ban_do.xep_dgn).
-async fn ds_dgn(g: &mut Ghi<'_>, db_id: i64, bo: &Bo) -> Kq<XepDgn> {
+/// ds_dgn: (file, tờ không rõ nguồn) của bộ theo luật của máy (kho.to_ban_do.xep_dgn). Dùng chung với tuyến đọc `bo/file`.
+pub(crate) async fn ds_dgn(kn: &mut PgConnection, db_id: i64, bo: &Bo) -> Kq<XepDgn> {
     let mut theo_nguon: Vec<(String, Vec<ToNguon>)> = Vec::new();
     // goc NULL: tờ đẩy lên trước khi có cột nguồn — không tính cho file nào
     let hang = sqlx::query(
@@ -457,7 +458,7 @@ async fn ds_dgn(g: &mut Ghi<'_>, db_id: i64, bo: &Bo) -> Kq<XepDgn> {
            FROM to_ban_do WHERE bo_id = $1 AND goc IS NOT NULL AND jsonb_typeof(goc) <> 'null'",
     )
     .bind(bo.id)
-    .fetch_all(&mut *g.kn)
+    .fetch_all(&mut *kn)
     .await?;
     for r in &hang {
         if r.try_get::<Option<String>, _>("kieu")?.as_deref() != Some("object") {
@@ -494,7 +495,7 @@ async fn ds_dgn(g: &mut Ghi<'_>, db_id: i64, bo: &Bo) -> Kq<XepDgn> {
     )
     .bind(db_id)
     .bind(&goc)
-    .fetch_all(&mut *g.kn)
+    .fetch_all(&mut *kn)
     .await?;
     let mut files = Vec::new();
     for r in &hang {
@@ -548,10 +549,10 @@ pub async fn doc(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let (db_id, _, _) = dia_ban(g).await?;
     let mut so_to = so_to_doc(&so_to)?;
     khoa_va_kiem(g, db_id).await?;
-    let ds_bo = cac_bo(g, db_id, false).await?;
+    let ds_bo = cac_bo(&mut *g.kn, db_id, false).await?;
     let i = tim_bo(&ds_bo, &ma)?;
     let b = &ds_bo[i];
-    let (ds, _) = ds_dgn(g, db_id, b).await?;
+    let (ds, _) = ds_dgn(&mut *g.kn, db_id, b).await?;
     let chon: Vec<String> = match kieu.as_str() {
         "can_doc" => {
             so_to.clear();
@@ -675,10 +676,10 @@ pub async fn xoa_khong_ro(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     t.xong()?;
     let (db_id, _, _) = dia_ban(g).await?;
     khoa_va_kiem(g, db_id).await?;
-    let ds_bo = cac_bo(g, db_id, false).await?;
+    let ds_bo = cac_bo(&mut *g.kn, db_id, false).await?;
     let i = tim_bo(&ds_bo, &ma)?;
     let b = &ds_bo[i];
-    let (_, khong_ro) = ds_dgn(g, db_id, b).await?;
+    let (_, khong_ro) = ds_dgn(&mut *g.kn, db_id, b).await?;
     let so_moi = i64::try_from(khong_ro.len()).map_err(|_| Loi::Nhuong("quá nhiều tờ"))?;
     if so_moi != da_thay {
         let cau = format!(

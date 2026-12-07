@@ -4,9 +4,10 @@ Python đổi và gắn header X-BaNin-Phien-Moi. Header COOP / CORP so ở mọ
 
 from datetime import timedelta
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from trung_tam import bao_mat, xac_thuc
+from trung_tam import mo_hinh as M
 
 from .test_cua_rust import GOC, _doc, _h, _hai, may  # noqa: F401 (fixture)
 
@@ -92,5 +93,52 @@ def test_cookie_phien_web_doc_va_doi_chuoi_trung_ban_python(may):
         assert moi != x['chuoi'] and 'HttpOnly' in sc and 'SameSite=Strict' in sc and r.headers['cache-control'] == 'no-store'
         b, kq = _hai(may, '/api/v1/toi', {'Cookie': f'{bao_mat.TEN_COOKIE}={moi}'})
         assert kq == [] and b.status_code == 200 and b.headers['x-banin-cua'] == 'rust'
+    finally:
+        _tra_lai(may, x)
+
+
+def _bam_cu(m, x):
+    with m.nha_may.begin() as p:
+        return p.execute(select(M.PhienDangNhap.bam_cu).where(M.PhienDangNhap.id == x['pdn'])).scalar_one()
+
+
+def _cookie(r):
+    """{thuộc tính (chữ thường): giá trị} của Set-Cookie phiên; '' = chuỗi."""
+    sc = r.headers['set-cookie']
+    ten, _, gt = sc.split(';', 1)[0].partition('=')
+    assert ten.strip() == bao_mat.TEN_COOKIE
+    tt = {'': gt}
+    for p in sc.split(';')[1:]:
+        k, _, v = p.strip().partition('=')
+        tt[k.lower()] = v
+    return tt
+
+
+def test_phien_header_cu_doi_sang_cookie_trung_ban_python(may):
+    """POST /api/v1/phien-web/cookie (tuyen_ghi/dang_nhap.rs::doi_sang_cookie): phiên web cũ bằng header → đổi chuỗi mới, trả
+    bằng cookie (Set-Cookie + Cache-Control: no-store); gọi lại bằng chuỗi cũ → 409 da_chuyen_cookie. So hai bản phải đặt lại phiên
+    giữa hai lượt vì lượt đầu đã đổi chuỗi; chuỗi mới ngẫu nhiên nên chỉ so thuộc tính cookie, không so giá trị."""
+    x = may.nguoi['web']
+    cu = x['chuoi']
+    try:
+        ra = []
+        for kh in (may.py, may.rs):
+            _tra_lai(may, x)
+            r = kh.post('/api/v1/phien-web/cookie', headers=_h(x))
+            assert r.status_code == 200, r.text
+            c = _cookie(r)
+            assert len(c['']) >= 40 and c[''] != cu
+            assert {k: c.get(k) for k in ('path', 'secure', 'httponly', 'samesite', 'max-age')} == \
+                {'path': '/', 'secure': '', 'httponly': '', 'samesite': 'Strict', 'max-age': str(30 * 86400)}
+            assert r.headers['cache-control'] == 'no-store'
+            assert _bam_cu(may, x) == xac_thuc.bam(cu)
+            r2 = kh.post('/api/v1/phien-web/cookie', headers=_h(x))          # thẻ thứ hai gửi cùng chuỗi cũ: đã đổi rồi
+            assert (r2.status_code, r2.json()['ma']) == (409, 'da_chuyen_cookie') and 'set-cookie' not in r2.headers
+            assert _bam_cu(may, x) == xac_thuc.bam(cu)
+            ra.append(r.json())
+        assert ra[0] == ra[1] and ra[0]['ok'] is True and ra[0]['nguoi']['email'] == 'nv@gmail.com'
+        for kh in (may.py, may.rs):                                            # phiên app (không phải web): 422, không đổi gì
+            r = kh.post('/api/v1/phien-web/cookie', headers=_h(may.nguoi['admin']))
+            assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai' and 'set-cookie' not in r.headers
     finally:
         _tra_lai(may, x)
