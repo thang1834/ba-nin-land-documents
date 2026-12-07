@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, SecondsFormat};
 use sqlx::postgres::PgPool;
@@ -98,11 +98,12 @@ impl SoDo {
 
     /// Xóa mọi hàng số đo cũ (lúc khởi động): tiến trình mới đếm lại từ đầu. Bảng chưa có (migration chưa chạy) thì thôi.
     pub async fn xoa_cu(be: &PgPool) {
-        if let Err(e) = sqlx::query("DELETE FROM so_do_tuyen")
-            .execute(be)
-            .await
-            .and_then(|_| sqlx::query("DELETE FROM so_do_meta").execute(be).await)
-        {
+        let kq = async {
+            sqlx::query("DELETE FROM so_do_tuyen").execute(be).await?;
+            sqlx::query("DELETE FROM so_do_meta").execute(be).await
+        }
+        .await;
+        if let Err(e) = kq {
             ghi!("số đo: không xóa được hàng cũ ({}); số mới vẫn ghi theo tu_luc riêng", crate::loi_api::loai_csdl(&e));
         }
     }
