@@ -23,7 +23,7 @@ use hyper::{Request, Response, StatusCode};
 use serde::Serialize;
 use zip::ZipArchive;
 
-use super::{Ghi, TraLoi, dat_ngu_canh, kho, loi_500, nhap};
+use super::{Ghi, dat_ngu_canh, kho, loi_500, nhap};
 use crate::loi_api::{Kq, Loi, api};
 use crate::tuyen::TruyVan;
 use crate::{HAN_TUYEN, UngDung, chuyen_tiep, ghi, tra_loi, xac_thuc};
@@ -335,7 +335,8 @@ async fn giai_nen(tep_zip: &Path, ten_dv: &str, goc: &Path) -> Result<KqZip, Gia
         Ok(Some(loi)) => return Err(GiaiNen::Loi422(format!("ZIP bị từ chối: {}", loi.join("; ")))),
         Ok(None) => {}
     }
-    let mut luu = tokio::task::block_in_place(|| ZipArchive::new(File::open(tep_zip).map_err(|_| ()))).map_err(|_| GiaiNen::Loi500("không mở được file ZIP"))?;
+    let tep = File::open(tep_zip).map_err(|_| GiaiNen::Loi500("không mở được file ZIP"))?;
+    let mut luu = tokio::task::block_in_place(|| ZipArchive::new(tep)).map_err(|_| GiaiNen::Loi500("không mở được file ZIP"))?;
     // Mục cần đọc: (chỉ số, đường dẫn đã NFC + bỏ '/' hai đầu), bỏ thư mục, file ẩn, __MACOSX.
     let muc: Vec<(usize, String)> = {
         let mut muc = Vec::new();
@@ -344,7 +345,8 @@ async fn giai_nen(tep_zip: &Path, ten_dv: &str, goc: &Path) -> Result<KqZip, Gia
             if f.is_dir() {
                 continue;
             }
-            let t = loi::py::nfc(&f.name().replace('\\', "/"));
+            let ten = f.name().map_err(|_| GiaiNen::Loi500("không đọc được mục ZIP"))?;
+            let t = loi::py::nfc(&ten.replace('\\', "/"));
             let t = t.trim_matches('/').to_string();
             if t.split('/').any(|x| x.starts_with('.') || x == "__MACOSX") {
                 continue;
@@ -430,7 +432,7 @@ fn kiem_zip(tep: &Path) -> Result<Option<Vec<String>>, ()> {
     let mut da_thay: HashMap<String, String> = HashMap::new();
     for i in 0..n {
         let f = luu.by_index(i).map_err(|_| ())?;
-        let ten = f.name().to_string();
+        let ten = f.name().map_err(|_| ())?.to_string();
         if ten.starts_with('/') || ten.starts_with('\\') || ten.as_bytes().len() >= 2 && ten.as_bytes()[0].is_ascii_alphabetic() && ten.as_bytes()[1] == b':' {
             loi.push(format!("Đường dẫn tuyệt đối: {ten}"));
         }
