@@ -6,6 +6,8 @@ nên khi CSDL thử CÓ bật pg_stat_statements thì so từng byte hai bản k
 test_truy_van_cham_tren_csdl_thu (test_so_do.py); nội dung rút gọn câu (rut_gon, làm tròn 1 chữ số) kiểm bằng test đơn vị Rust
 trong tuyen/so_do.rs. CSDL thử thường không bật extension này nên ca so thường gặp {bat: false} ở cả hai bản."""
 
+from datetime import datetime, timedelta, timezone
+
 from trung_tam import mo_hinh as M
 
 from .test_cua_rust import _h, _hai, _id, may  # noqa: F401 (fixture)
@@ -25,6 +27,21 @@ def test_viec_ton_trung_ban_python(may):
     assert set(kq['viec']) == {'cho', 'dang_lam', 'so_cua_toi', 'cua_toi', 'anh_cho'}
     assert set(kq['ton']) == {'tiep_nhan', 'tiep_nhan_tong', 'so_ngay', 'chua_kiem', 'bao_cao'}
     assert kq['ton']['so_ngay'] == 3
+    ton_truoc = kq['ton']
+    # Hoán đổi tiep_nhan/tiep_nhan_tong không lộ khi cả hai đều 0 — gieo hồ sơ cũ + mới rồi đếm chênh lệch.
+    # Cũ = nhận từ 10 / 5 ngày trước (vẫn tồn dù lệch giờ ±1 ngày), mới = hôm nay; đã chuyển + địa bàn khác không được đếm.
+    hom_nay = datetime.now(timezone(timedelta(hours=7))).date()
+    with may.nha_may.begin() as p:
+        p.add_all([M.TnHoSo(dia_ban_id=db[0], ngay=hom_nay - timedelta(days=10), thon='Alpha', trang_thai='cho_chuyen'),
+                   M.TnHoSo(dia_ban_id=db[0], ngay=hom_nay - timedelta(days=5), thon='Alpha', trang_thai='dang_chup'),
+                   M.TnHoSo(dia_ban_id=db[0], ngay=hom_nay, thon='Alpha', trang_thai='dang_chup'),
+                   M.TnHoSo(dia_ban_id=db[0], ngay=hom_nay - timedelta(days=10), thon='Alpha', trang_thai='da_chuyen'),
+                   M.TnHoSo(dia_ban_id=db[1], ngay=hom_nay - timedelta(days=10), thon='Alpha', trang_thai='cho_chuyen')])
+    b, kq = _hai(may, f'/api/v1/dia-ban/{db[0]}/viec-ton', _h(may.nguoi['admin']))
+    assert kq == [] and b.status_code == 200 and b.headers['x-banin-cua'] == 'rust'
+    ton = b.json()['ton']
+    assert ton['tiep_nhan'] == ton_truoc['tiep_nhan'] + 2, ton
+    assert ton['tiep_nhan_tong'] == ton_truoc['tiep_nhan_tong'] + 3, ton
 
 
 def test_bo_file_trung_ban_python(may):
