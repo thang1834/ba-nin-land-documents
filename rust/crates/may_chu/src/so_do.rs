@@ -167,14 +167,37 @@ pub fn gio_epoch() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
 }
 
-/// Giờ epoch (float) → chữ ISO như `datetime.fromtimestamp(…, UTC).isoformat()` của Python (bỏ phần giây lẻ khi bằng 0, `+00:00`).
+/// Giờ epoch (float) → chữ ISO như `datetime.fromtimestamp(…, UTC).isoformat()` của Python (bỏ phần giây lẻ khi bằng 0,
+/// bỏ các số 0 ở cuối phần giây lẻ, `+00:00`).
 pub fn iso(tu_luc: f64) -> String {
     let giay = tu_luc.floor() as i64;
     let nano = ((tu_luc - giay as f64) * 1_000_000_000.0).round() as u32;
-    DateTime::from_timestamp(giay, nano)
+    let s = DateTime::from_timestamp(giay, nano)
         // use_z = false: UTC in ra `+00:00` như Python, không phải `Z`.
         .map(|d| d.to_rfc3339_opts(SecondsFormat::AutoSi, false))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // `to_rfc3339_opts(AutoSi)` giữ 3/6/9 chữ số phần lẻ (.500), còn Python `isoformat()` bỏ các số 0
+    // ở cuối (.500 → .5); cắt thủ công cho khớp.
+    cat_so_0_cuoi_phan_le(&s)
+}
+
+/// Bỏ các số 0 ở cuối phần giây lẻ của chuỗi ISO (`...16.500+00:00` → `...16.5+00:00`); bỏ luôn dấu
+/// chấm nếu phần lẻ thành rỗng (`...16.000+00:00` → `...16+00:00`).
+fn cat_so_0_cuoi_phan_le(s: &str) -> String {
+    let dau_cham = match s.find('.') {
+        Some(i) => i,
+        None => return s.to_string(),
+    };
+    let dau_mu = match s[dau_cham..].find(['+', '-']) {
+        Some(i) => dau_cham + i,
+        None => return s.to_string(),
+    };
+    let le = s[dau_cham + 1..dau_mu].trim_end_matches('0');
+    if le.is_empty() {
+        format!("{}{}", &s[..dau_cham], &s[dau_mu..])
+    } else {
+        format!("{}.{}{}", &s[..dau_cham], le, &s[dau_mu..])
+    }
 }
 
 /// `round(x, 1)` của Python: làm tròn giá trị nhị phân đúng của `x` tới 1 chữ số thập phân, nửa về chẵn.
@@ -238,6 +261,8 @@ mod test {
     fn iso_nhu_python() {
         assert_eq!(iso(1_765_123_456.0), "2025-12-07T16:04:16+00:00");
         assert_eq!(iso(1_765_123_456.5), "2025-12-07T16:04:16.5+00:00");
+        assert_eq!(iso(1_765_123_456.25), "2025-12-07T16:04:16.25+00:00");
+        assert_eq!(iso(1_765_123_456.125), "2025-12-07T16:04:16.125+00:00");
         assert!(!iso(1_765_123_456.0).contains('.'));
     }
 
