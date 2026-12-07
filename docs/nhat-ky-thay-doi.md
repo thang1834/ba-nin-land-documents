@@ -6,7 +6,7 @@ Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc 
 
 ## Đợt 15 — 07/12/2026: VBDLIS Giai đoạn 2 — exporter CSV nạp extension
 
-PR gộp: (chưa mở — điền số PR sau khi mở PR).
+PR gộp: #994.
 
 - Exporter mới `trung_tam/vbdlis_xuat_du_lieu.py`: xuất CSV 19 cột (chuẩn chính, utf-8-sig) từ danh sách TB + cấu hình `dia_ban.cau_hinh_vbdlis` (Giai đoạn 1); 1 dòng Người nộp + dòng Chủ + dòng Thửa mỗi TB, giống `json2xlsx.py` (mốc 07/12).
 - Số biên nhận theo cấu hình: `thua_dau` (Cẩm Lý) / `noi_moi_thua` (Việt Yên, dạng nối `-` — CHƯA XÁC MINH trên VBDLIS thật); MĐSD đất ở `giu_ont` / `doi_odt`; nguồn gốc / thời hạn để trống để extension tự điền, trừ khi hồ sơ ghi khác chuẩn (mốc 07/12).
