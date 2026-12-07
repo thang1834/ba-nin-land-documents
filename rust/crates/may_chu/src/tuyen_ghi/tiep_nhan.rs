@@ -6,8 +6,9 @@
 //! - bìa (trang GCN 1) đổi hình mà máy chủ sẽ đọc lại mã từ bìa (`_hen_doc_bia` xếp việc `doc_bia` vào hàng việc — KT-5);
 //! - điện thoại xóa trang / lấy GT cho hồ sơ ĐÃ CHUYỂN (`_mo_cho_dien_thoai` tự Thu hồi: gỡ việc OCR, gỡ kết quả OCR khỏi phiên).
 //!
-//! Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ: `tiep_nhan_anh.rs` (dùng chung các hàm `pub(super)` ở đây); xem ảnh trang: `tep/tiep_nhan.rs`. Ở lại
-//! Python cả tuyến: gửi trang (chuẩn hóa ảnh, tự dò góc ngay trong tuyến), đọc vùng (RapidOCR), Chuyển (ghép PDF).
+//! Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ: `tiep_nhan_anh.rs` (dùng chung các hàm `pub(super)` ở đây); gửi trang (giữ byte gốc, việc ảnh cho máy
+//! thợ — cố ý khác bản Python): `tiep_nhan_trang.rs`; đọc vùng: `tiep_nhan_doc_vung.rs`; xem ảnh trang: `tep/tiep_nhan.rs`. Ở lại Python
+//! cả tuyến: Chuyển (ghép PDF).
 
 use hyper::StatusCode;
 use loi::ma::{khoa_ma_ho_so, ma_tu_thu_muc};
@@ -131,7 +132,7 @@ pub(super) fn kiem_xoa(g: &Ghi<'_>, h: &Hs, viec: &str) -> Kq<()> {
 }
 
 /// routers/tiep_nhan._ho_so(…, 'sua'): hồ sơ (404), quyền sửa ở địa bàn (403) — cùng địa bàn sửa hồ sơ của nhau.
-async fn ho_so_sua(g: &mut Ghi<'_>, id: i64, khoa: bool) -> Kq<Hs> {
+pub(super) async fn ho_so_sua(g: &mut Ghi<'_>, id: i64, khoa: bool) -> Kq<Hs> {
     let h = doc(g, id, khoa).await?;
     g.kiem_quyen(h.dia_ban_id, true).await?;
     Ok(h)
@@ -610,15 +611,34 @@ pub(super) fn trang_id(g: &Ghi<'_>) -> Kq<i64> {
 
 /// tiep_nhan._phai_sua_duoc
 pub(super) fn phai_sua_duoc(h: &Hs) -> Kq<()> {
+    phai_sua_duoc_viec(h, "sửa trang")
+}
+
+/// tiep_nhan._phai_sua_duoc(h, viec)
+pub(super) fn phai_sua_duoc_viec(h: &Hs, viec: &str) -> Kq<()> {
     if la_xong(&h.trang_thai) {
         let them = if h.trang_thai == "da_chuyen" {
             " (Thu hồi trước)."
         } else {
             "."
         };
-        let cau = format!("Hồ sơ đã {} — không sửa trang được{them}", ten_thuong(&h.trang_thai));
+        let cau = format!("Hồ sơ đã {} — không {viec} được{them}", ten_thuong(&h.trang_thai));
         return Err(loi_409("khong_sua_duoc", &cau));
     }
+    Ok(())
+}
+
+/// tiep_nhan._danh_so: stt 1..n liên tục cho các trang còn lại của loại đó.
+pub(super) async fn danh_so(g: &mut Ghi<'_>, ho_so_id: i64, loai: &str) -> Kq<()> {
+    sqlx::query(
+        "UPDATE tn_trang t SET stt = x.so FROM (
+             SELECT id, row_number() OVER (ORDER BY stt, id) AS so FROM tn_trang WHERE ho_so_id = $1 AND loai = $2) x
+          WHERE t.id = x.id AND t.stt <> x.so",
+    )
+    .bind(ho_so_id)
+    .bind(loai)
+    .execute(&mut *g.kn)
+    .await?;
     Ok(())
 }
 
@@ -752,16 +772,7 @@ pub async fn xoa_trang(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .bind(trang_id)
         .execute(&mut *g.kn)
         .await?;
-    // tiep_nhan._danh_so: stt 1..n liên tục cho các trang còn lại của loại đó
-    sqlx::query(
-        "UPDATE tn_trang t SET stt = x.so FROM (
-             SELECT id, row_number() OVER (ORDER BY stt, id) AS so FROM tn_trang WHERE ho_so_id = $1 AND loai = $2) x
-          WHERE t.id = x.id AND t.stt <> x.so",
-    )
-    .bind(id)
-    .bind(&tr.loai)
-    .execute(&mut *g.kn)
-    .await?;
+    danh_so(g, id, &tr.loai).await?;
     let doi_bia = sau_doi_bia(g, id, &bia).await?;
     // trước nhật ký / sự kiện: nhường sau khi đã thêm dòng thì bộ đếm id của bản Rust lệch bản Python
     nhuong_neu_doc_bia(g, id, doi_bia).await?;

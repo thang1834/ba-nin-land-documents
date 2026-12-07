@@ -155,31 +155,42 @@ async fn kem_trang(kn: &mut PgConnection, hang: &[PgRow]) -> Kq<Vec<HoSo>> {
     .fetch_all(kn)
     .await?
     {
-        let xoay: i32 = r.try_get("xoay")?;
-        let goc = json(&r, "goc")?;
-        let trang = Trang {
-            id: r.try_get("id")?,
-            loai: r.try_get("loai")?,
-            stt: r.try_get("stt")?,
-            rong: r.try_get("rong")?,
-            cao: r.try_get("cao")?,
-            xoay,
-            goc_hien: goc_hien(goc.as_deref(), xoay)?,
-            goc,
-            canh_bao: match J::cot(json(&r, "canh_bao")?)? {
-                J::Trong => Vec::new(),
-                J::Ds(ds) => ds
-                    .iter()
-                    .map(|c| c.chu().map(String::from).ok_or(Loi::Nhuong("lời nhắc ảnh dạng lạ")))
-                    .collect::<Kq<_>>()?,
-                _ => return Err(Loi::Nhuong("lời nhắc ảnh dạng lạ")),
-            },
-        };
+        let trang = trang_cua_hang(&r)?;
         if let Some(h) = o_dau.get(&r.try_get("ho_so_id")?).and_then(|i| cac.get_mut(*i)) {
             h.trang.push(trang);
         }
     }
     Ok(cac)
+}
+
+/// Dòng có các cột id, loai, stt, rong, cao, xoay, goc, canh_bao của tn_trang → trang như TN.ra_trang.
+fn trang_cua_hang(r: &PgRow) -> Kq<Trang> {
+    let xoay: i32 = r.try_get("xoay")?;
+    let goc = json(r, "goc")?;
+    Ok(Trang {
+        id: r.try_get("id")?,
+        loai: r.try_get("loai")?,
+        stt: r.try_get("stt")?,
+        rong: r.try_get("rong")?,
+        cao: r.try_get("cao")?,
+        xoay,
+        goc_hien: goc_hien(goc.as_deref(), xoay)?,
+        goc,
+        canh_bao: match J::cot(json(r, "canh_bao")?)? {
+            J::Trong => Vec::new(),
+            J::Ds(ds) => ds
+                .iter()
+                .map(|c| c.chu().map(String::from).ok_or(Loi::Nhuong("lời nhắc ảnh dạng lạ")))
+                .collect::<Kq<_>>()?,
+            _ => return Err(Loi::Nhuong("lời nhắc ảnh dạng lạ")),
+        },
+    })
+}
+
+/// TN.ra_trang cho tuyến ghi (gửi trang — tuyen_ghi/tiep_nhan_trang.rs): dòng có các cột như [`kem_trang`] đọc → JSON một trang.
+pub(crate) fn json_trang(r: &PgRow) -> Kq<Box<RawValue>> {
+    let than = serde_json::to_string(&trang_cua_hang(r)?).map_err(|_| Loi::Nhuong("không viết được JSON"))?;
+    RawValue::from_string(than).map_err(|_| Loi::Nhuong("không viết được JSON"))
 }
 
 /// nan.doi_khung(goc, xoay, ve_goc=False): góc theo ảnh đang hiện. Số nguyên giữ là số nguyên như bản Python.
