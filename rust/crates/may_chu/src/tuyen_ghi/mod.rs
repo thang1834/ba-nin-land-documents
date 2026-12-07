@@ -52,7 +52,7 @@ mod nhap_tep;
 mod nhat_ky_xuat;
 mod nhieu_phan;
 mod pdf_in;
-mod quan_tri_ban_do;
+pub(crate) mod quan_tri_ban_do;
 pub(crate) mod quan_tri_dia_ban;
 mod quan_tri_xoa;
 mod quy_chu;
@@ -210,6 +210,8 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(DELETE, "/api/v1/thon/{id}", dia_ban::xoa_thon, false),
     tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/cat", dia_ban::cat),
     tuyen_ghi!(POST, "/api/v1/dang-xuat", dang_nhap::dang_xuat, false),
+    // phiên web cũ (chuỗi trong header) đổi sang cookie (than tep: thân JSON + Set-Cookie + Cache-Control: no-store)
+    tuyen_ghi!(POST, "/api/v1/phien-web/cookie", dang_nhap::doi_sang_cookie, than tep),
     tuyen_ghi!(POST, "/api/v1/ma-ghep", dang_nhap::tao_ma_ghep),
     // đăng nhập (không cần phiên; giới hạn tần suất chung bảng gioi_han_dang_nhap với Python): chạy ở dang_nhap_vao::xu_ly
     tuyen_ghi!(POST, "/api/v1/dang-nhap/google", dang_nhap_vao::khong_dung, false),

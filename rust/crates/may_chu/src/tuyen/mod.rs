@@ -23,6 +23,7 @@ mod quan_tri_thon;
 mod ra_soat;
 pub(crate) mod ra_soat_anh;
 pub(crate) mod ra_soat_dong;
+mod so_do;
 mod so_sach;
 pub(crate) mod so_theo_doi;
 pub(crate) mod tho;
@@ -32,6 +33,7 @@ pub(crate) mod tiep_nhan_lich_su;
 mod tim;
 mod tripod;
 pub(crate) mod viec;
+mod viec_ton;
 mod web;
 
 use std::pin::Pin;
@@ -87,6 +89,7 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/dia-ban", dia_ban::danh_sach),
     tuyen!("/api/v1/dia-ban/{id}/thon", dia_ban::thon),
     tuyen!("/api/v1/dia-ban/{id}/viec", viec::danh_sach),
+    tuyen!("/api/v1/dia-ban/{id}/viec-ton", viec_ton::tinh),
     tuyen!("/api/v1/dia-ban/{id}/phien-ocr", ra_soat::danh_sach_phien),
     tuyen!("/api/v1/phien-ocr/{id}/ra-soat", ra_soat_dong::bang),
     tuyen!("/api/v1/phien-ocr/{id}/so-nen", ra_soat_dong::so_nen),
@@ -140,6 +143,8 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/quan-tri-dia-ban/tong-quan", quan_tri::tong_quan),
     tuyen!("/api/v1/quan-tri-dia-ban/quy-doi-to", quan_tri::quy_doi_to),
     tuyen!("/api/v1/dia-ban/{id}/quan-tri-ban-do/bo", quan_tri::so_dgn),
+    tuyen!("/api/v1/dia-ban/{id}/quan-tri-ban-do/bo/file", quan_tri::bang_file),
+    tuyen!("/api/v1/quan-tri/truy-van-cham", so_do::truy_van_cham),
     tuyen!("/api/v1/dia-ban/{id}/tien-do", tien_do::dia_ban),
     tuyen!("/api/v1/dia-ban/{id}/tien-do/theo-thoi-gian", tien_do::theo_thoi_gian_tuyen),
     tuyen!("/api/v1/tien-do/tong-quan", tien_do::tong_quan),
