@@ -490,3 +490,58 @@ def test_tai_kho_tep_ten_sha_khop_ca_chuoi(monkeypatch, tmp_path):
                                                         {'id': 'c', 'name': 'AB' * 32}, {'id': 'd', 'name': sha + '0'}])
     monkeypatch.setattr(vh, 'drive', Dr)
     assert vh.tai_kho_tep(Dr(), tmp_path) == (1, 4) and tai == [('a', sha, sha)]
+
+
+
+# --- số đo từ PostgreSQL (PC-1: cửa ghi so_do_tuyen / so_do_meta; tệp cũ chỉ còn là đường lui) ---
+
+def _psql_so_do(monkeypatch, vh, hang):
+    """Giả _psql: trả meta + các dòng so_do_tuyen cho câu SELECT tương ứng."""
+    def gia(sql, csdl=None):
+        if 'so_do_meta' in sql:
+            return [hang['meta']]
+        return hang['dong']
+    monkeypatch.setattr(vh, '_psql', gia)
+
+
+def test_doc_so_do_tu_postgresql(monkeypatch):
+    vh = _vh()
+    _psql_so_do(monkeypatch, vh, {'meta': ['123', '1765123456.5', '2'],
+                                  'dong': [['GET /api/v1/toi', '10', '1', '0', '250.5', '80.0'],
+                                           ['GET /api/v1/quan-tri/so-do', '3', '0', '1', '30.0', '12.5']]})
+    assert vh.doc_so_do() == {'pid': 123, 'tu_luc': 1765123456.5, 'tu_choi': 2,
+                              'tuyen': {'GET /api/v1/toi': [10, 1, 0, 250.5, 80.0],
+                                        'GET /api/v1/quan-tri/so-do': [3, 0, 1, 30.0, 12.5]}}
+
+
+def test_doc_so_do_ve_tep_khi_postgresql_hong(monkeypatch, tmp_path):
+    vh = _vh()
+    monkeypatch.setattr(vh, '_psql', lambda sql, csdl=None: (_ for _ in ()).throw(RuntimeError('CSDL chưa lên')))
+    tep = tmp_path / 'so_do.json'
+    tep.write_text('{"pid": 7, "tu_luc": 100.0, "tu_choi": 0, "tuyen": {"GET /a": [1, 0, 0, 5.0, 5.0]}}', encoding='utf-8')
+    monkeypatch.setattr(vh, 'TEP_SO_DO', tep)
+    assert vh.doc_so_do() == {'pid': 7, 'tu_luc': 100.0, 'tu_choi': 0, 'tuyen': {'GET /a': [1, 0, 0, 5.0, 5.0]}}
+
+
+def test_doc_so_do_hang_sai_dang_ve_tep(monkeypatch, tmp_path):
+    vh = _vh()
+    _psql_so_do(monkeypatch, vh, {'meta': ['123', '1765123456.5', '2'], 'dong': [['GET /a', 'khong-phai-so', '0', '0', '1.0', '1.0']]})
+    tep = tmp_path / 'so_do.json'
+    tep.write_text('{"pid": 7, "tu_luc": 100.0, "tu_choi": 0, "tuyen": {}}', encoding='utf-8')
+    monkeypatch.setattr(vh, 'TEP_SO_DO', tep)
+    assert vh.doc_so_do() == {'pid': 7, 'tu_luc': 100.0, 'tu_choi': 0, 'tuyen': {}}
+
+
+def test_so_do_kiem_tu_postgresql(monkeypatch, tmp_path):
+    vh = _vh()
+    monkeypatch.setattr(vh, 'THU_MUC_TT', tmp_path)
+    hang = {'meta': ['123', '1765123456.5', '0'],
+            'dong': [['GET /api/v1/toi', '10', '0', '0', '250.0', '80.0']]}
+    _psql_so_do(monkeypatch, vh, hang)
+    luc = datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc)
+    assert vh.so_do_kiem({'SO_DO_5XX': '1', 'SO_DO_TU_CHOI': '1'}, luc) == {}     # lần đầu: chỉ ghi mốc
+    hang['dong'] = [['GET /api/v1/toi', '12', '2', '0', '300.0', '90.0']]
+    vd = vh.so_do_kiem({'SO_DO_5XX': '1', 'SO_DO_TU_CHOI': '1'}, luc)
+    assert 'so_do_5xx' in vd and '2 yêu cầu lỗi 5xx' in vd['so_do_5xx']
+    tt = vh.doc_tt_so_do()
+    assert tt['cong']['GET /api/v1/toi'] == [2, 2, 0, 50.0, 90.0]

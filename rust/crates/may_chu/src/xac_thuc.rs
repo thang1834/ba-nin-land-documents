@@ -246,12 +246,12 @@ async fn vao_voi_ban(app: &UngDung, dau: &Parts, ban: Option<i32>, cho_tho: bool
     let chuoi = chuoi_da_kiem(dau)?;
     let bam = bam_hex(chuoi.as_bytes());
     let han = app.cau_hinh.han_phien_web_gio;
-    let mut kn = KetNoi::Thuong(app.be.acquire().await?);
+    let mut kn = KetNoi::Thuong(crate::csdl::lay(&app.be, &app.so_do).await?);
     let mut d = tim(&mut kn, &bam, han).await?;
     if (d.can_ghi || d.can_gia_han || d.can_gia_han_tho) && !d.khoa && !chi_doc {
         // phải ghi (vài phút một lần): đọc lại trong giao dịch, ghi cùng câu điều kiện như bản Python
         drop(kn);
-        kn = KetNoi::GiaoDich(app.be.begin().await?);
+        kn = KetNoi::GiaoDich(crate::csdl::bat_dau(&app.be, &app.so_do).await?);
         d = tim(&mut kn, &bam, han).await?;
     }
     if d.khoa {
@@ -617,3 +617,4 @@ mod test {
         }
     }
 }
+

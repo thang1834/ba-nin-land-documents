@@ -253,8 +253,7 @@ pub(super) async fn phat<T: Serialize + Sync>(
 }
 
 /// `ho_so_quet.tep_id`: id của tệp trong bảng `tep` (thêm dòng nếu chưa có).
-pub(super) async fn tep_id(g: &mut Ghi<'_>, sha: &str, co: i64) -> Kq<i64> {
-    let id: Option<i64> = sqlx::query_scalar("SELECT id FROM tep WHERE sha256 = $1")
+pub(super) async fn tep_id(g: &mut Ghi<'_>, sha: &str, co: i64) -> Kq<i64> {    let id: Option<i64> = sqlx::query_scalar("SELECT id FROM tep WHERE sha256 = $1")
         .bind(sha)
         .fetch_optional(&mut *g.kn)
         .await?;
@@ -266,6 +265,18 @@ pub(super) async fn tep_id(g: &mut Ghi<'_>, sha: &str, co: i64) -> Kq<i64> {
         .bind(co)
         .fetch_one(&mut *g.kn)
         .await?)
+}
+
+/// `routers/don_dkdd._ghi_tai_len`: ghi một dòng `tep_tai_len` cho tệp vừa tải lên (đã có thì thôi).
+pub(super) async fn ghi_tai_len(g: &mut Ghi<'_>, db: i64, sha: &str, co: i64) -> Kq<()> {
+    let tid = tep_id(g, sha, co).await?;
+    sqlx::query("INSERT INTO tep_tai_len (dia_ban_id, tep_id, nguoi_dung_id) VALUES ($1, $2, $3) ON CONFLICT (dia_ban_id, tep_id) DO NOTHING")
+        .bind(db)
+        .bind(tid)
+        .bind(g.ai.nguoi_id)
+        .execute(&mut *g.kn)
+        .await?;
+    Ok(())
 }
 
 /// `ho_so_quet.chuan_duong`: → 'a/b.pdf'; đường dẫn bản Python từ chối (câu lỗi có `repr` của Python) → nhường.
@@ -1509,3 +1520,4 @@ mod test {
         assert!(mo_goi_to(b"khong").is_err());
     }
 }
+
