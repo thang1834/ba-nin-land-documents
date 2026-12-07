@@ -1,6 +1,6 @@
 //! Số đo của cửa cho quản trị viên (docs/ke-hoach-cai-thien.md PC-1, docs/may-chu-trung-tam.md mục 11a): đếm mọi yêu cầu qua cửa
 //! (như `trung_tam/quan_sat.SoDo` của bản Python — mỗi `<phương thức> <mẫu tuyến>` một dòng [số, 5xx, chậm, tổng ms, lớn nhất ms]) rồi
-//! ghi xuống PostgreSQL (bảng `so_do_tuyen` / `so_do_meta`, migration sqlx `0006_so_do_postgresql.sql` + Alembic
+//! ghi xuống PostgreSQL (bảng `so_do_tuyen` / `so_do_meta`, migration sqlx `0007_so_do_postgresql.sql` + Alembic
 //! `20261207_25a9fd3e1aa9_so_do_postgresql.py`), không giữ theo tiến trình như bản Python nữa (người dùng chốt 07/12/2026).
 //!
 //! - Đếm trong bộ nhớ (khởi động lại cửa là về 0, như bản Python); ghi (flush) xuống CSDL mỗi 60 giây (`GHI_GIAY`, như

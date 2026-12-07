@@ -96,6 +96,7 @@ class DiaBan(CoPhienBan, Base):
     ten_xa: Mapped[str] = mapped_column(String(200), nullable=False)
     ma_xa: Mapped[str | None] = mapped_column(String(10))                  # mã ĐVHC cấp xã (dia_ban.json "ma_xa")
     cau_hinh: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')    # nguyên nội dung dia_ban.json (quy đổi tờ, địa chỉ 2 cấp…)
+    cau_hinh_vbdlis: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')    # cấu hình VBDLIS theo địa bàn (GĐ C, 07/12/2026 — trung_tam/vbdlis_cau_hinh.py; không nằm trong dia_ban.json)
     cat_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

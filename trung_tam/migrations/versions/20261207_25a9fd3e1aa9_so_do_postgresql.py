@@ -8,7 +8,7 @@ ghi tệp `TRUNG_TAM_SO_DO_TEP` — bỏ tệp từ đợt này, người dùng 
 07/12/2026: số đo đưa xuống PostgreSQL).
 
 Revision ID: 25a9fd3e1aa9
-Revises: dcb436a69fc2
+Revises: 8a88e8244fb0
 Create Date: 2026-12-07
 """
 
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 
 
 revision = '25a9fd3e1aa9'
-down_revision = 'dcb436a69fc2'
+down_revision = '8a88e8244fb0'
 branch_labels = None
 depends_on = None
 

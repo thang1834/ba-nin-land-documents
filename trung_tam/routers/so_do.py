@@ -1,5 +1,7 @@
 """Số đo của máy chủ cho quản trị viên (29/11/2026 — docs/ke-hoach-cai-thien.md PC-1, docs/may-chu-trung-tam.md mục 11a). Chỉ quản trị viên,
-chỉ đọc, không có dữ liệu hồ sơ. Truy vấn chậm đã có bản Rust (07/12/2026, nhóm D); số đo vẫn chỉ có bản Python (cửa chuyển tiếp).
+chỉ đọc, không có dữ liệu hồ sơ. Truy vấn chậm đã có bản Rust (07/12/2026, nhóm D); số đo cũng đã có bản Rust (07/12/2026, nhóm E+B,
+rust/crates/may_chu/src/tuyen/so_do.rs): số đo do cửa đếm, ghi xuống PostgreSQL (so_do_tuyen / so_do_meta) thay vì giữ theo tiến trình
+Python — bản Python này chỉ còn là đường lui khi cửa nhường.
 
 GET /api/v1/quan-tri/so-do
     {tien_trinh: {tu_luc, giay_chay}, yeu_cau: {tong, loi_5xx, cham, nguong_cham_ms}, tuyen: [{tuyen, so, loi_5xx, cham, tb_ms,

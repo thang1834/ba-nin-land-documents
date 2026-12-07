@@ -1001,7 +1001,7 @@ def viec_anh_cho():
     return int(d[0][0])
 
 
-# ---------- số đo theo tuyến (PC-1): ảnh banin-api ghi (TRUNG_TAM_SO_DO_TEP — trung_tam/quan_sat.SoDo.ghi_tep) ----------
+# ---------- số đo theo tuyến (PC-1): cửa ghi xuống PostgreSQL (so_do_tuyen / so_do_meta); ảnh tệp cũ chỉ còn là đường lui ----------
 def _la_nguyen(x):
     return type(x) is int and x >= 0
 
@@ -1039,7 +1039,21 @@ def _dau_so_do(d):
 
 
 def doc_so_do():
-    """Ảnh số đo mới nhất của banin-api (TEP_SO_DO) | None: chưa bật / chưa có yêu cầu nào / sai dạng — kiem-tra bỏ qua phần này."""
+    """Ảnh số đo mới nhất của banin-api | None: chưa bật / chưa có yêu cầu nào / sai dạng — kiem-tra bỏ qua phần này.
+    Đọc từ PostgreSQL (so_do_meta + so_do_tuyen — cửa ghi mỗi 60 giây, PC-1); CSDL chưa có bảng / không đọc được / hàng sai dạng
+    thì về ảnh tệp cũ (TEP_SO_DO, bản Python ghi khi còn TRUNG_TAM_SO_DO_TEP)."""
+    try:
+        meta = _psql("SELECT pid, tu_luc, tu_choi FROM so_do_meta WHERE khoa = 'chinh'")
+        if meta:
+            pid, tu_luc, tu_choi = meta[0]
+            tuyen = {d[0]: [int(d[1]), int(d[2]), int(d[3]), float(d[4]), float(d[5])]
+                     for d in _psql('SELECT tuyen, so_yeu_cau, loi_5xx, cham, tong_ms, lon_nhat_ms FROM so_do_tuyen '
+                                    f'WHERE tu_luc = {float(tu_luc)} ORDER BY tong_ms DESC, tuyen ASC')}
+            anh = _dau_so_do({'pid': int(pid), 'tu_luc': float(tu_luc), 'tu_choi': int(tu_choi), 'tuyen': tuyen})
+            if anh is not None:
+                return anh
+    except Exception:          # CSDL chưa lên / chưa chạy migration / hàng sai dạng: về tệp cũ, không làm hỏng kiem-tra
+        pass
     return _dau_so_do(doc_json(TEP_SO_DO, None))
 
 
@@ -1144,7 +1158,7 @@ def tuyen_cham(in_ra=print):
     """`tuyen-cham`: bảng tuyến chậm nhất tuần trước (đã gửi ntfy) và tuần này tới lần kiem-tra gần nhất."""
     tt = doc_tt_so_do()
     if tt is None:
-        in_ra(f'Chưa có số đo — đặt TRUNG_TAM_SO_DO_TEP={TEP_SO_DO.as_posix()} trong /etc/banin/trung_tam.env, khởi động lại banin-api; '
+        in_ra('Chưa có số đo — cửa ghi số đo xuống PostgreSQL mỗi 60 giây (so_do_tuyen / so_do_meta); '
               'kiem-tra (5 phút / lần) gom số theo tuần (docs/quan-tri-may-chu.md mục 4)')
         return 0
     cac = [('Tuần trước, từ', tt['tuan_truoc']['tuan'], tt['tuan_truoc']['bang'])] if 'tuan_truoc' in tt else []
@@ -1985,3 +1999,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     main()
+

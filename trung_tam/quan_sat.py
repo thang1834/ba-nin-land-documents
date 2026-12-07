@@ -32,6 +32,9 @@ nhat_ky = logging.getLogger('trung_tam')
 
 HEADER = 'X-Request-Id'
 _TEN = HEADER.lower().encode()
+# Header nội bộ: mẫu tuyến của yêu cầu (`<phương thức> <mẫu tuyến>`) để cửa Rust đếm số đo của tuyến chuyển tiếp (PC-1: số đo xuống
+# PostgreSQL — rust/crates/may_chu/src/so_do.rs); cửa đọc rồi bỏ trước khi trả cho người gọi.
+_TEN_TUYEN = b'x-banin-tuyen'
 KHOA = 'banin.ma_yeu_cau'                   # khóa của scope ASGI (loi.py đọc lại ở lỗi 500 — lớp bắt lỗi nằm ngoài mọi middleware)
 MA_HOP_LE = re.compile(r'[A-Za-z0-9._-]{1,64}')   # = rust/crates/may_chu/src/ma_yeu_cau.rs, tests/may_chu_trung_tam/so_cua.py
 DAI_CAU = 200
@@ -130,7 +133,8 @@ class GanMaYeuCau:
 
         async def gui(tin):
             if tin['type'] == 'http.response.start':
-                tin['headers'] = [*(h for h in tin.get('headers') or () if h[0].lower() != _TEN), (_TEN, ma.encode())]
+                tin['headers'] = [*(h for h in tin.get('headers') or () if h[0].lower() not in (_TEN, _TEN_TUYEN)),
+                                  (_TEN, ma.encode()), (_TEN_TUYEN, f"{scope['method'] if scope['method'] in PHUONG_THUC else 'KHÁC'} {_tuyen(scope)}".encode())]
                 ms, cham = dem(tin['status'])
                 if cham:
                     nhat_ky.warning('yêu cầu chậm %d ms · %s %s → %d · mã %s', ms, scope['method'], _tuyen(scope), tin['status'], ma)
@@ -184,3 +188,4 @@ def gan_truy_van_cham(engine, cham_ms):
         event.listen(engine, 'before_cursor_execute', _truoc)
         event.listen(engine, 'after_cursor_execute', _sau)
     _NGUONG[engine] = cham_ms
+

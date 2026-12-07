@@ -14,6 +14,7 @@ pub mod ma_yeu_cau;
 pub mod may;
 pub mod pdf_trang;
 pub mod so;
+pub mod so_do;
 pub mod su_kien;
 pub mod tep;
 pub mod tra_loi;
@@ -57,6 +58,8 @@ pub struct UngDung {
     pub ban_web: ban_web::BanWeb,
     /// Tác vụ canh chung của các luồng sự kiện (GET /api/v1/su-kien).
     pub su_kien: Arc<su_kien::Chuong>,
+    /// Số đo của tiến trình cửa (PC-1: ghi xuống PostgreSQL, xem `so_do`).
+    pub so_do: so_do::SoDo,
 }
 
 /// IP của kết nối tới cửa (Caddy trên cùng máy: 127.0.0.1).
@@ -79,6 +82,7 @@ impl UngDung {
             ),
             ban_web: ban_web::BanWeb::moi(cau_hinh.web_dist.clone()),
             su_kien: Arc::default(),
+            so_do: so_do::SoDo::moi(),
             cau_hinh,
         }))
     }
@@ -97,6 +101,16 @@ async fn xu_ly(State(app): State<Arc<UngDung>>, mut yeu_cau: Request<Body>) -> R
         yeu_cau.headers_mut().insert(ma_yeu_cau::HEADER, v.clone());
     }
     let (pt, duong) = (yeu_cau.method().clone(), yeu_cau.uri().path().to_string());
+    // Mẫu tuyến để đếm số đo (PC-1): tuyến có trong bảng thì lấy mẫu của bảng; tuyến chuyển tiếp thì lấy từ header nội bộ mà bản Python
+    // gắn vào trả lời (`quan_sat.GanMaYeuCau`); không có thì '?'. Đếm một lần ở đây, sau khi trả lời xong.
+    let ten_tuyen = if pt == Method::GET {
+        tuyen_ghi::tim(&pt, &duong)
+            .map(|(i, _, _)| format!("{pt} {}", tuyen_ghi::BANG[i].duong))
+            .or_else(|| tep::tim(&duong).map(|(i, _)| format!("{pt} {}", tep::BANG[i].duong)))
+            .or_else(|| tuyen::tim(&duong).map(|(i, _)| format!("{pt} {}", BANG[i].duong)))
+    } else {
+        tuyen_ghi::tim(&pt, &duong).map(|(i, _, _)| format!("{pt} {}", tuyen_ghi::BANG[i].duong))
+    };
     let bat_dau = tokio::time::Instant::now();
     ma_yeu_cau::trong(ma, async move {
         let mut tl = xu_ly_trong(app.clone(), yeu_cau).await;
@@ -109,13 +123,19 @@ async fn xu_ly(State(app): State<Arc<UngDung>>, mut yeu_cau: Request<Body>) -> R
                 .insert(tuyen_ghi::HEADER_ANH_DON, hyper::header::HeaderValue::from_static("rust"));
         }
         let ms = bat_dau.elapsed().as_millis();
-        if app.cau_hinh.cham_ms > 0 && ms >= u128::from(app.cau_hinh.cham_ms) {
+        let cham = app.cau_hinh.cham_ms > 0 && ms >= u128::from(app.cau_hinh.cham_ms);
+        if cham {
             ghi!(
                 "yêu cầu chậm {ms} ms · {pt} {} → {}",
                 chuyen_tiep::an_ve(&duong),
                 tl.status().as_u16()
             );
         }
+        let ten = ten_tuyen
+            .or_else(|| tl.headers().get(so_do::HEADER_TUYEN).and_then(|v| v.to_str().ok()).map(str::to_string))
+            .unwrap_or_else(|| "?".to_string());
+        tl.headers_mut().remove(so_do::HEADER_TUYEN); // header nội bộ, không trả ra ngoài
+        app.so_do.ghi(&ten, tl.status().as_u16(), ms as f64, cham);
         tl
     })
     .await
@@ -171,3 +191,4 @@ pub async fn chay(app: &UngDung, i: usize, so: Vec<i64>, dau: &Parts, chi_doc: b
     ghi!("{} nhường Python: {ly_do}", t.ten);
     None
 }
+
