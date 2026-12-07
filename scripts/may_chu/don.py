@@ -117,9 +117,11 @@ class KhoDon:
         except (OSError, KhongCoPhien):
             return None
 
-    def luu_anh(self, id_, loai, du_lieu):
-        """Ảnh điện thoại gửi → chuẩn hóa (mặt CCCD: xoay EXIF, cắt thẻ; chữ ký: nét đen nền trong suốt), ghi file, đọc lại họ tên + số
-        CCCD khi là mặt thẻ → phien.json mới. ANH.AnhKhongHopLe / AnhHong / cccd.ChuaKy / ValueError khi ảnh không dùng được."""
+    def luu_anh(self, id_, loai, du_lieu, anh_qr=()):
+        """Ảnh điện thoại gửi → chuẩn hóa (mặt CCCD: xoay EXIF, cắt thẻ — thẻ trình duyệt đã cắt sẵn thì không tìm khung lại,
+        cccd.the_cat_san; chữ ký: nét đen nền trong suốt), ghi file, đọc lại họ tên + số CCCD khi là mặt thẻ → phien.json mới. anh_qr:
+        vùng mã QR cắt từ ảnh chụp gốc trình duyệt gửi kèm (bytes JPEG) — đọc QR trên đó trước. ANH.AnhKhongHopLe / AnhHong /
+        cccd.ChuaKy / ValueError khi ảnh không dùng được."""
         tm = self._thu_muc(id_)
         self.doc(id_)
         from PIL import Image
@@ -128,7 +130,7 @@ class KhoDon:
             ra, cat = cccd.chuan_chu_ky(du_lieu), False
         elif loai in ('truoc', 'sau'):
             goc = ANH.chuan_hoa_anh(du_lieu)[0]
-            kq = cccd.quet_the(goc)
+            kq = cccd.the_cat_san(goc) if cccd.la_the_cat_san(goc) else cccd.quet_the(goc)
             ra, cat, canh_bao = kq['anh'], kq['cat'], kq['canh_bao']
         else:
             raise ValueError(f'Loại ảnh "{loai}" không có (chỉ: {", ".join(LOAI)})')
@@ -138,7 +140,7 @@ class KhoDon:
         with _DOC_THE:
             khac = 'sau' if loai == 'truoc' else 'truoc'
             hai = {loai: ra, khac: self.anh(id_, khac)}
-            doc_lai = cccd.doc_cccd(hai['truoc'], hai['sau'], anh_goc=(goc,)) or {}
+            doc_lai = cccd.doc_cccd(hai['truoc'], hai['sau'], anh_goc=(*anh_qr, goc)) or {}
             if loai == 'sau' and doc_lai.get('nguon') != 'qr':
                 # mã QR đọc từ ảnh GỐC mặt trước (độ phân giải cao) lúc gửi mặt trước chắc hơn đọc lại ảnh đã cắt 1012 px (mã QR dày
                 # ở ngưỡng giải được — nén lại một lần là hỏng, ảnh thật 11/11/2026): giữ, không hạ xuống chữ in
@@ -223,7 +225,9 @@ def gon(p):
     if not p:
         return {'id': None}
     c = p.get('cccd') or {}
-    anh = {k: {'cat': v.get('cat', False), **({'canh_bao': v['canh_bao']} if v.get('canh_bao') else {})}
+    # cho: thẻ trình duyệt cắt sẵn, máy chủ Rust đã đọc QR, còn chờ máy thợ làm rõ / đọc chữ in (việc anh_don — 02/12/2026)
+    anh = {k: {'cat': v.get('cat', False), **({'canh_bao': v['canh_bao']} if v.get('canh_bao') else {}),
+               **({'cho': True} if v.get('cho') else {})}
            for k, v in (p.get('anh') or {}).items()}
     return {'id': p['id'], 'rev': p.get('rev', 0), 'anh': anh,
             'cccd': {k: c.get(k, '') for k in ('so', 'ho_ten', 'ngay_sinh', 'nguon')}}

@@ -1657,6 +1657,7 @@ dependencies = [
  "httpdate",
  "hyper",
  "hyper-util",
+ "image",
  "kho_drive",
  "loi",
  "lopdf",

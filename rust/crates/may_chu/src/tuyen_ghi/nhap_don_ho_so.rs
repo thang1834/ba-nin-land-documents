@@ -854,7 +854,7 @@ async fn the_phien(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<Dict> {
         .fetch_one(&mut *g.kn)
         .await?;
     let p = ph::doc_phien(&tm)?.ok_or(nhuong("phiên chưa có phien.json (KhoDon.dam_bao tạo)"))?;
-    ph::khong_xu_ly(&ph::cot(&r, "anh")?, &ph::cot(&r, "ket_qua")?, ph::anh_phien(&p)?)?;
+    ph::khong_xu_ly(&ph::cot(&r, "anh")?, &ph::cot(&r, "ket_qua")?, ph::anh_phien(&p)?, None)?;
     match ph::lay(&p, "cccd") {
         Some(J::Tu(t)) => Ok(t.clone()),
         Some(x) if ph::dung(x) => Err(nhuong("cccd của phiên không phải dict")),

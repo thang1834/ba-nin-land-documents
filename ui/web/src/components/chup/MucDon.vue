@@ -3,7 +3,9 @@
 // - Đơn đang mở của người đó ở địa bàn: GET /api/v1/dia-ban/{id}/don-mo, đọc lại mỗi vài giây khi trang đang hiện — máy tính bấm Đơn mới
 //   thì trang tự sang đơn mới.
 // - Chụp mặt trước / mặt sau (input file capture=environment — máy ảnh của điện thoại), Ký (KyToanMan) → POST /api/v1/dia-ban/{id}/
-//   nhap-don/anh vào đơn đang mở: máy chủ cắt thẻ, đọc thẻ, chuẩn hóa chữ ký ngay rồi trả kết quả; trang máy tính kéo về như ảnh khác.
+//   nhap-don/anh vào đơn đang mở: khi máy chủ chạy bản Rust của tuyến đó (header X-BaNin-Anh-Don — api/anh-don.ts) mặt thẻ cắt ngay
+//   trên điện thoại kèm vùng mã QR gốc (cat_anh/gui_anh.ts, 02/12/2026), không thì gửi ảnh chụp gốc như trước; máy chủ đọc mã QR,
+//   chuẩn hóa chữ ký ngay rồi trả kết quả (làm rõ thẻ / đọc chữ in là việc của máy thợ); trang máy tính kéo về như ảnh khác.
 // Ảnh CCCD là dữ liệu cá nhân: không ghi log, không nhớ ở trình duyệt (ảnh xem lại chỉ là URL blob trong bộ nhớ của trang).
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { LoiApi } from '../../api/client'
@@ -12,6 +14,8 @@ import { trungTam } from '../../api/trung-tam'
 import { phienWeb } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import KyToanMan from './KyToanMan.vue'
+import { anhDonRust } from '../../api/anh-don'
+import { anhDeGui } from './cat_anh/gui_anh'
 import { cauDaGui, chuanDon, type DonMoDt, type LoaiAnh, TEN_LOAI, trangThaiMuc } from './chup'
 
 const props = defineProps<{ diaBan: number }>()
@@ -71,7 +75,7 @@ onBeforeUnmount(() => {
   boXem()
 })
 
-async function gui(loai: LoaiAnh, tep: Blob, ten: string) {
+async function gui(loai: LoaiAnh, tep: Blob, ten: string, qr: Blob[] = []) {
   if (don.value?.id == null) return
   dangGui.value = loai
   try {
@@ -79,6 +83,7 @@ async function gui(loai: LoaiAnh, tep: Blob, ten: string) {
     f.append('don_id', String(don.value.id))
     f.append('loai', loai)
     f.append('tep', tep, ten)
+    for (const v of qr) f.append('qr', v, 'qr.jpg')       // vùng mã QR cắt từ ảnh gốc — máy chủ đọc mã trên đó trước thẻ đã cắt
     const moi = chuanDon(await trungTam.guiForm<DonMoDt & { id: string }>(`/api/v1/dia-ban/${props.diaBan}/nhap-don/anh`, f))
     don.value = moi
     if (xem[loai]) URL.revokeObjectURL(xem[loai]!)
@@ -104,7 +109,21 @@ function chonTep(loai: LoaiAnh, e: Event) {
   const o = e.target as HTMLInputElement
   const tep = o.files?.[0]
   o.value = ''
-  if (tep) void gui(loai, tep, tep.name || `${loai}.jpg`)
+  if (!tep) return
+  // cắt thẻ trên điện thoại chỉ khi máy chủ chạy bản Rust của nạp ảnh (api/anh-don.ts); không thì gửi ảnh chụp gốc như trước
+  if (anhDonRust()) void catRoiGui(loai, tep)
+  else void gui(loai, tep, tep.name || `${loai}.jpg`)
+}
+/** Cắt thẻ trên điện thoại rồi gửi; không thấy thẻ thì gửi cả ảnh thu nhỏ (máy chủ tự cắt). */
+async function catRoiGui(loai: LoaiAnh, tep: File) {
+  dangGui.value = loai
+  let g: { anh: Blob; ten: string; qr: Blob[] }
+  try {
+    g = await anhDeGui(tep, 'GT', true)
+  } finally {
+    dangGui.value = null
+  }
+  await gui(loai, g.anh, g.ten, g.qr)
 }
 const nhanNut = (loai: LoaiAnh) => (loai === 'chu_ky' ? (trangThaiMuc(don.value, loai).co ? 'Ký lại' : 'Ký')
   : trangThaiMuc(don.value, loai).co ? 'Chụp lại' : `Chụp ${TEN_LOAI[loai].toLowerCase()}`)

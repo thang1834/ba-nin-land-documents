@@ -162,6 +162,10 @@ mod test {
         // tuyến đọc phiếu kê thửa trên máy thợ: chỉ dòng đích danh bật
         let doc = [crate::tuyen_ghi::CHI_DICH_DANH[0]];
         assert_eq!(tinh("rust ghi *", &doc), [Python]);
+        // tuyến nạp ảnh Nhập đơn: cũng chỉ dòng đích danh bật (đo trên điện thoại thật trước)
+        let anh = [crate::tuyen_ghi::CHI_DICH_DANH[1]];
+        assert_eq!(tinh("rust ghi *", &anh), [Python]);
+        assert_eq!(tinh(&format!("rust ghi *\nrust {}", anh[0]), &anh), [Rust]);
         assert_eq!(
             tinh(
                 &format!(

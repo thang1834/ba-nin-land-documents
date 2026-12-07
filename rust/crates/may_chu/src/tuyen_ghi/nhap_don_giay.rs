@@ -229,7 +229,7 @@ pub(super) async fn anh_cua(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<AnhPhi
         .await?;
     let p = ph::doc_phien(&tm)?.ok_or(Loi::Nhuong("phiên chưa có phien.json (KhoDon.dam_bao tạo)"))?;
     let anh_p = ph::anh_phien(&p)?;
-    ph::khong_xu_ly(&ph::cot(&r, "anh")?, &ph::cot(&r, "ket_qua")?, anh_p)?;
+    ph::khong_xu_ly(&ph::cot(&r, "anh")?, &ph::cot(&r, "ket_qua")?, anh_p, None)?;
     let mut ra = Vec::new();
     for (loai, _) in anh_p {
         // kd.anh(kid, loai): loại ngoài TEP → ValueError của bản Python; tệp chưa có / rỗng → không ảnh

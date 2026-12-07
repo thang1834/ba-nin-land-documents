@@ -103,7 +103,7 @@ fn con_mo(d: &Don) -> Kq<()> {
 }
 
 /// routers/don_mo._sua: rev + 1, sự kiện don_mo (mo_luc: lần mở lại).
-async fn sua(g: &mut Ghi<'_>, id: i64, mo_lai: bool) -> Kq<()> {
+pub(super) async fn sua(g: &mut Ghi<'_>, id: i64, mo_lai: bool) -> Kq<()> {
     #[derive(Serialize)]
     struct DuLieu {
         phien_ban: i32,
