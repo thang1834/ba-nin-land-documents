@@ -53,3 +53,17 @@ vo_app/components.d.ts
 
 # Đồ dựng của rust/ (CARGO_TARGET_DIR đặt chỗ khác thì không có thư mục này)
 rust/target/
+
+# VBDLIS Dien Nhanh (tools/vbdlis-dien-nhanh/): du lieu dot lam viec va cau hinh
+# may (tai khoan, CCCD thay) KHONG len kho ma. Chi giu code + file mau trong.
+tools/vbdlis-dien-nhanh/**/cau-hinh.local.json
+tools/vbdlis-dien-nhanh/**/data/*
+!tools/vbdlis-dien-nhanh/**/data/.gitkeep
+tools/vbdlis-dien-nhanh/**/du-lieu*.json
+tools/vbdlis-dien-nhanh/**/du-lieu*.csv
+tools/vbdlis-dien-nhanh/**/du-lieu*.xlsx
+tools/vbdlis-dien-nhanh/**/TB */
+tools/vbdlis-dien-nhanh/**/tien-do-vbdlis-*
+tools/vbdlis-dien-nhanh/**/tb-loi-vbdlis-*
+tools/vbdlis-dien-nhanh/**/vbdlis-ghi-thao-tac-*
+tools/vbdlis-dien-nhanh/**/cau-hinh-truong-vbdlis-*.json
