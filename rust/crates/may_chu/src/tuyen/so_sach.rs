@@ -15,23 +15,23 @@ use crate::xac_thuc::{dia_ban_duoc_xem, kiem_quyen};
 use crate::{sql_gio, sql_gio_vn};
 
 #[derive(Serialize)]
-struct Dong {
-    ma: String,
-    phien: String,
-    thon: String,
-    bao_cao: String,
-    ngay: String,
-    ghi_chu: String,
-    dong: String,
-    dau: String,
+pub(super) struct Dong {
+    pub(super) ma: String,
+    pub(super) phien: String,
+    pub(super) thon: String,
+    pub(super) bao_cao: String,
+    pub(super) ngay: String,
+    pub(super) ghi_chu: String,
+    pub(super) dong: String,
+    pub(super) dau: String,
     /// Giờ Việt Nam không kèm múi (so_sach.GIO_VN).
-    luc: String,
-    may: String,
-    nguoi_dung_id: Option<i64>,
+    pub(super) luc: String,
+    pub(super) may: String,
+    pub(super) nguoi_dung_id: Option<i64>,
 }
 
 /// so_sach.doc_so
-async fn doc_so(kn: &mut PgConnection, dia_ban_id: i64, bao_cao: Option<&str>) -> Kq<Vec<Dong>> {
+pub(super) async fn doc_so(kn: &mut PgConnection, dia_ban_id: i64, bao_cao: Option<&str>) -> Kq<Vec<Dong>> {
     sqlx::query(concat!(
         "SELECT ma_ho_so, phien, thon, bao_cao, to_char(ngay, 'YYYY-MM-DD') AS ngay, ghi_chu, coalesce(so_dong::text, '') AS dong, dau, ",
         sql_gio_vn!("tao_luc"),
@@ -72,14 +72,14 @@ pub async fn ho_so_ban_giao(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
 
 /// ban_giao.cac_bao_cao
 #[derive(Serialize, Clone)]
-struct DaGiao {
+pub(super) struct DaGiao {
     ngay: String,
     ghi_chu: String,
     so_ho_so: i64,
     luc: String,
 }
 
-fn cac_bao_cao(dong: &[Dong]) -> Vec<(String, DaGiao)> {
+pub(super) fn cac_bao_cao(dong: &[Dong]) -> Vec<(String, DaGiao)> {
     let mut vi_tri: HashMap<&str, usize> = HashMap::new();
     let mut ra: Vec<(String, DaGiao)> = Vec::new();
     for d in dong {
@@ -231,26 +231,94 @@ fn ho_so_kem(xh: &J) -> Kq<Option<HoSoKem>> {
     }))
 }
 
+/// Một báo cáo đã xuất (bo_chay.ra_bao_cao).
+#[derive(Serialize)]
+pub(super) struct BaoCao {
+    id: i64,
+    phien_ocr_id: Option<i64>,
+    cac_phien: Option<Box<RawValue>>,
+    ten: String,
+    duong_dan: String,
+    tao_luc: String,
+    nguoi_tao_id: Option<i64>,
+    tham_so: Option<Box<RawValue>>,
+    so_dong: Option<Box<RawValue>>,
+    chua_dat_chuan: Option<Box<RawValue>>,
+    so_ho_so: i64,
+    dat_kiem_cong_thuc: J,
+    pham_vi: Option<Box<RawValue>>,
+    ban_giao: Option<DaGiao>,
+    thong_bao: Option<ThongBao>,
+    ho_so_kem: Option<HoSoKem>,
+}
+
+/// Câu đọc báo cáo cho bo_chay.ra_bao_cao; `kiem` không phải dict (hay "ho_so" trong đó) → so_ho_so âm, nhường.
+macro_rules! cau_bao_cao {
+    ($dk:literal) => {
+        concat!(
+            "SELECT id, phien_ocr_id, CASE WHEN jsonb_typeof(cac_phien) = 'array' THEN cac_phien END AS cac_phien, ten, duong_dan, ",
+            sql_gio!("tao_luc"),
+            " AS tao_luc, nguoi_tao_id, tham_so, kiem -> 'dong' AS so_dong, kiem -> 'chua_dat_chuan' AS chua_dat_chuan,
+               CASE WHEN jsonb_typeof(kiem) <> 'object' THEN -1
+                    WHEN coalesce(jsonb_typeof(kiem -> 'ho_so'), 'null') = 'null' THEN 0
+                    WHEN jsonb_typeof(kiem -> 'ho_so') = 'object' THEN (SELECT count(*) FROM jsonb_object_keys(kiem -> 'ho_so')) ELSE -1 END AS so_ho_so,
+               kiem -> 'kiem_cong_thuc' AS kiem_cong_thuc, kiem -> 'pham_vi' AS pham_vi, kiem -> 'thong_bao' AS thong_bao,
+               kiem -> 'xuat_ho_so' AS xuat_ho_so
+          FROM bao_cao WHERE ",
+            $dk,
+            " ORDER BY id DESC"
+        )
+    };
+}
+/// Báo cáo của một phiên ($1 id phiên).
+const BAO_CAO_PHIEN: &str = cau_bao_cao!("phien_ocr_id = $1");
+/// Báo cáo gom "(cả xã)" của địa bàn ($1 id địa bàn).
+pub(super) const BAO_CAO_GOM: &str = cau_bao_cao!("dia_ban_id = $1 AND phien_ocr_id IS NULL");
+
+/// `[bo_chay.ra_bao_cao(bc, da_giao.get(bc.duong_dan)) for bc in …]` của câu `cau` ([`BAO_CAO_PHIEN`] / [`BAO_CAO_GOM`]).
+pub(super) async fn cac_bao_cao_ra(
+    kn: &mut PgConnection,
+    cau: &'static str,
+    id: i64,
+    da_giao: &HashMap<String, DaGiao>,
+) -> Kq<Vec<BaoCao>> {
+    sqlx::query(cau)
+        .bind(id)
+        .fetch_all(&mut *kn)
+        .await?
+        .iter()
+        .map(|r| {
+            let duong_dan: String = r.try_get("duong_dan")?;
+            let so_ho_so: i64 = r.try_get("so_ho_so")?;
+            let cac_phien = json(r, "cac_phien")?.ok_or(KIEM_LA)?;
+            let kct = J::cot(json(r, "kiem_cong_thuc")?)?;
+            kct.dict_hay_trong()?;
+            if so_ho_so < 0 {
+                return Err(KIEM_LA);
+            }
+            Ok(BaoCao {
+                id: r.try_get("id")?,
+                phien_ocr_id: r.try_get("phien_ocr_id")?,
+                cac_phien: Some(cac_phien),
+                ten: r.try_get("ten")?,
+                tao_luc: gio(r, "tao_luc")?,
+                nguoi_tao_id: r.try_get("nguoi_tao_id")?,
+                tham_so: json(r, "tham_so")?,
+                so_dong: json(r, "so_dong")?,
+                chua_dat_chuan: json(r, "chua_dat_chuan")?,
+                so_ho_so,
+                dat_kiem_cong_thuc: kct.lay("dat").clone(),
+                pham_vi: json(r, "pham_vi")?,
+                ban_giao: da_giao.get(&duong_dan).cloned(),
+                thong_bao: thong_bao(&J::cot(json(r, "thong_bao")?)?)?,
+                ho_so_kem: ho_so_kem(&J::cot(json(r, "xuat_ho_so")?)?)?,
+                duong_dan,
+            })
+        })
+        .collect()
+}
+
 pub async fn bao_cao_cua_phien(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
-    #[derive(Serialize)]
-    struct BaoCao {
-        id: i64,
-        phien_ocr_id: Option<i64>,
-        cac_phien: Option<Box<RawValue>>,
-        ten: String,
-        duong_dan: String,
-        tao_luc: String,
-        nguoi_tao_id: Option<i64>,
-        tham_so: Option<Box<RawValue>>,
-        so_dong: Option<Box<RawValue>>,
-        chua_dat_chuan: Option<Box<RawValue>>,
-        so_ho_so: i64,
-        dat_kiem_cong_thuc: J,
-        pham_vi: Option<Box<RawValue>>,
-        ban_giao: Option<DaGiao>,
-        thong_bao: Option<ThongBao>,
-        ho_so_kem: Option<HoSoKem>,
-    }
     let id = yc.id()?;
     let (mut kn, ai) = yc.vao().await?;
     let Some(db): Option<i64> = sqlx::query_scalar("SELECT dia_ban_id FROM phien_ocr WHERE id = $1")
@@ -262,51 +330,7 @@ pub async fn bao_cao_cua_phien(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     };
     kiem_quyen(&mut kn, &ai, db, false).await?;
     let da_giao: HashMap<String, DaGiao> = cac_bao_cao(&doc_so(&mut kn, db, None).await?).into_iter().collect();
-    // bo_chay.ra_bao_cao; `kiem` không phải dict (hay "ho_so" trong đó) → so_ho_so âm, nhường
-    let ra = sqlx::query(concat!(
-        "SELECT id, phien_ocr_id, CASE WHEN jsonb_typeof(cac_phien) = 'array' THEN cac_phien END AS cac_phien, ten, duong_dan, ",
-        sql_gio!("tao_luc"),
-        " AS tao_luc, nguoi_tao_id, tham_so, kiem -> 'dong' AS so_dong, kiem -> 'chua_dat_chuan' AS chua_dat_chuan,
-               CASE WHEN jsonb_typeof(kiem) <> 'object' THEN -1
-                    WHEN coalesce(jsonb_typeof(kiem -> 'ho_so'), 'null') = 'null' THEN 0
-                    WHEN jsonb_typeof(kiem -> 'ho_so') = 'object' THEN (SELECT count(*) FROM jsonb_object_keys(kiem -> 'ho_so')) ELSE -1 END AS so_ho_so,
-               kiem -> 'kiem_cong_thuc' AS kiem_cong_thuc, kiem -> 'pham_vi' AS pham_vi, kiem -> 'thong_bao' AS thong_bao,
-               kiem -> 'xuat_ho_so' AS xuat_ho_so
-          FROM bao_cao WHERE phien_ocr_id = $1 ORDER BY id DESC"
-    ))
-    .bind(id)
-    .fetch_all(&mut *kn)
-    .await?
-    .iter()
-    .map(|r| {
-        let duong_dan: String = r.try_get("duong_dan")?;
-        let so_ho_so: i64 = r.try_get("so_ho_so")?;
-        let cac_phien = json(r, "cac_phien")?.ok_or(KIEM_LA)?;
-        let kct = J::cot(json(r, "kiem_cong_thuc")?)?;
-        kct.dict_hay_trong()?;
-        if so_ho_so < 0 {
-            return Err(KIEM_LA);
-        }
-        Ok(BaoCao {
-            id: r.try_get("id")?,
-            phien_ocr_id: r.try_get("phien_ocr_id")?,
-            cac_phien: Some(cac_phien),
-            ten: r.try_get("ten")?,
-            tao_luc: gio(r, "tao_luc")?,
-            nguoi_tao_id: r.try_get("nguoi_tao_id")?,
-            tham_so: json(r, "tham_so")?,
-            so_dong: json(r, "so_dong")?,
-            chua_dat_chuan: json(r, "chua_dat_chuan")?,
-            so_ho_so,
-            dat_kiem_cong_thuc: kct.lay("dat").clone(),
-            pham_vi: json(r, "pham_vi")?,
-            ban_giao: da_giao.get(&duong_dan).cloned(),
-            thong_bao: thong_bao(&J::cot(json(r, "thong_bao")?)?)?,
-            ho_so_kem: ho_so_kem(&J::cot(json(r, "xuat_ho_so")?)?)?,
-            duong_dan,
-        })
-    })
-    .collect::<Kq<Vec<_>>>()?;
+    let ra = cac_bao_cao_ra(&mut kn, BAO_CAO_PHIEN, id, &da_giao).await?;
     kn.tra(&ra).await
 }
 
