@@ -1,7 +1,7 @@
 //! Giá trị kiểu Python cho kết quả đọc giấy tờ: dict lồng nhau giữ thứ tự khóa như bản Python (JSON hồ sơ, dòng rà soát).
 
 use std::borrow::Cow;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::loi::{Kq, khong_chac};
 use crate::ngay::Ngay;
@@ -20,7 +20,7 @@ pub enum V {
     Bo(Vec<V>),
     Tu(Tu),
     /// Một đối tượng Python nằm ở nhiều chỗ của kết quả.
-    Chung(Rc<V>),
+    Chung(Arc<V>),
 }
 
 /// dict khóa chuỗi.
