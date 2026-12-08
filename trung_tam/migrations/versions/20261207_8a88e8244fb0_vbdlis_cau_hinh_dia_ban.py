@@ -11,6 +11,8 @@ Create Date: 2026-12-07 19:15:00
 """
 from typing import Sequence, Union
 
+import json
+
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy import text
@@ -33,7 +35,7 @@ def upgrade() -> None:
     kn = op.get_bind()
     for ma_xa, ch in (('07519', CAM_LY), ('07777', VIET_YEN)):
         kn.execute(text('UPDATE dia_ban SET cau_hinh_vbdlis = CAST(:ch AS jsonb) WHERE ma_xa = :ma'),
-                   {'ch': ch, 'ma': ma_xa})
+                   {'ch': json.dumps(ch, ensure_ascii=False), 'ma': ma_xa})
 
 
 def downgrade() -> None:
