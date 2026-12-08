@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use ::loi as lo;
 use lo::gia::{Tu, V};
@@ -107,7 +107,7 @@ impl<'py> Ra<'py> {
                 d.into_any()
             }
             V::Chung(x) => {
-                let khoa = Rc::as_ptr(x);
+                let khoa = Arc::as_ptr(x);
                 if let Some(da_co) = self.chung.get(&khoa) {
                     return Ok(da_co.clone());
                 }
