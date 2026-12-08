@@ -373,7 +373,7 @@ pub async fn dong_hien_tai(
     };
     // Câu SQL chỉ ghép danh sách cột cố định nội bộ (`cot_ban_ghi!()`), không có
     // input người dùng nên bọc `AssertSqlSafe` là an toàn.
-    let ds: Vec<BanGhi> = sqlx::query(sqlx::AssertSqlSafe(&cau))
+    let ds: Vec<BanGhi> = sqlx::query(sqlx::AssertSqlSafe(cau))
         .bind(po.id)
         .bind(bang)
         .fetch_all(&mut *kn)

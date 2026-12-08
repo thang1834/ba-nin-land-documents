@@ -61,7 +61,6 @@ use crate::tuyen::ra_soat_dong::{self as rd, BanGhi, PhienOcr};
 use crate::xac_thuc::Ai;
 use crate::{HAN_TUYEN, UngDung, chuyen_tiep, ghi, tra_loi, xac_thuc};
 use loi::gia::{Tu, V};
-use loi::ngay::Ngay;
 use loi::py;
 use loi::ui_core::chia_gop;
 use loi::ui_core::gio::{self as gio, Gio};
@@ -167,7 +166,7 @@ pub async fn chia(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         may_doc = may_doc_cua_bang(&mut *g.kn, po.id).await?;
     }
     // Dựng goc.xlsx + chia.json rồi nhập vào kho (đồng bộ, ghi tệp).
-    let (sha_goc, co_goc, sha_chia, co_chia, kq) = tokio::task::block_in_place(|| {
+    let (sha_goc, co_goc, sha_chia, co_chia, kq) = tokio::task::block_in_place(|| -> Kq<(String, i64, String, i64, Tu)> {
         let (goc_bytes, chia_bytes, kq) = dung_chia(
             &ds, &po, &ten, &phan, &so_dong, &co_ho_so, &ma_chia, &luc_iso, &may_doc,
         )?;
@@ -1445,7 +1444,7 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, id: Option<i64>) -> Re
     let hoi: Vec<(String, String)> = form_urlencoded::parse(dau.uri.query().unwrap_or_default().as_bytes())
         .map(|(k, v)| (k.into_owned(), v.into_owned()))
         .collect();
-    let mut lay = |k: &str| -> (Option<String>, bool) {
+    let lay = |k: &str| -> (Option<String>, bool) {
         let mut it = hoi.iter().filter(|(kk, _)| kk == k);
         let v = it.next().map(|(_, v)| v.clone());
         (v, it.next().is_some())
@@ -1477,7 +1476,7 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, id: Option<i64>) -> Re
     } else {
         None
     };
-    let (Some(id), Some(goc), None) = (id, goc, ly_do) else {
+    let (Some(id), Some(_goc), None) = (id, goc, ly_do) else {
         ghi!("{TEN} nhường Python: {}", ly_do.unwrap_or_default());
         return chuyen_tiep::chuyen(app, Request::from_parts(dau, than)).await;
     };
@@ -1893,7 +1892,7 @@ async fn ap_dung(
     chon: &Tu,
 ) -> Kq<KetQuaGop> {
     let (ban_ghi, dong, theo_id) = rd::dong_hien_tai(&mut *g.kn, po, bang, true).await?;
-    let lua = |it: &Tu| o::hoac(o::get(chon, o::o_chu(it, "khoa").unwrap_or_default()), o::get(it, "chon"));
+    let lua = |it: &Tu| o::hoac(o::get(chon, o::o_chu(it, "khoa").unwrap_or_default()), o::get(it, "chon")).clone();
     let mut ds_xoa: Vec<Tu> = Vec::new();
     for x in o::get(kq, "xoa").ds()? {
         let x = o::tu(x)?;
