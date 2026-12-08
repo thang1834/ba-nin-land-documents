@@ -9,7 +9,7 @@
 mod ban_app;
 mod ban_tho;
 mod bao_cao;
-mod chia;
+pub(crate) mod chia;
 pub(crate) mod goi_zip;
 pub(crate) mod ho_so;
 pub(crate) mod kho;
@@ -96,6 +96,7 @@ pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/api/v1/bao-cao/{id}/ho-so", ho_so::tai_ho_so, ghi),
     tuyen_tep!("/api/v1/tai-zip-ho-so/{chu}", ho_so::tai_bang_ve, ghi),
     tuyen_tep!("/api/v1/tai-zip-chia/{chu}", chia::tai_bang_ve, ghi),
+    tuyen_tep!("/api/v1/phien-ocr/{id}/chia-gop/{chu}/zip", chia::tai_zip, ghi),
     tuyen_tep!("/api/v1/tiep-nhan/{id}/trang/{id}/anh", tiep_nhan::anh_trang, ghi),
     tuyen_tep!("/api/v1/ra-soat-dong/{id}/anh", ra_soat_anh::anh, ghi),
     tuyen_tep!("/api/v1/viec/{id}/anh/{chu}", tho::anh_ke_hoach),

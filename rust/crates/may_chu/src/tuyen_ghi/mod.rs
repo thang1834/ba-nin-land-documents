@@ -12,6 +12,7 @@ mod anh_goc;
 mod ban_giao;
 mod bao_cao;
 pub(crate) mod bao_cao_ngay;
+mod chia_gop;
 pub(crate) mod chu_don;
 mod da_lam_tep;
 mod dang_nhap;
@@ -274,6 +275,11 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/ra-soat-dong/{id}/khoi-phuc", khoi_phuc::khoi_phuc_o),
     tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/khoi-phuc-dong", khoi_phuc::khoi_phuc_dong),
     tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/khoi-phuc-luot", khoi_phuc::khoi_phuc_luot),
+    tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/chia-gop/chia", chia_gop::chia),
+    tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/chia-gop/{ten}/ve-tai", chia_gop::cap_ve_tai),
+    tuyen_ghi!(PUT, "/api/v1/phien-ocr/{id}/chia-gop/nap", chia_gop::khong_dung, false),
+    tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/chia-gop/so-sanh", chia_gop::so_sanh),
+    tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/chia-gop/ghi", chia_gop::ghi),
     tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/tinh", quan_tri_dia_ban::them_tinh),
     tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/tinh", quan_tri_dia_ban::luu_tinh),
     tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/kiem-ten", quan_tri_dia_ban::kiem),
@@ -515,6 +521,9 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
     }
     if BANG.get(i).is_some_and(|t| t.ten == zip_ho_so_quet::TEN) {
         return zip_ho_so_quet::xu_ly(&app, yeu_cau, so.first().copied()).await; // thân là ZIP, không gom
+    }
+    if BANG.get(i).is_some_and(|t| t.ten == chia_gop::TEN) {
+        return chia_gop::xu_ly(&app, yeu_cau, so.first().copied()).await; // thân là .xlsx, không gom
     }
     let (dau, than) = yeu_cau.into_parts();
     // không có Authorization / cookie phiên thì trần của bản Python là 1 MB (bao_mat.TRAN_KHONG_DANG_NHAP): lớn hơn thì chuyển để Python

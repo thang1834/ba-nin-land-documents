@@ -6,6 +6,7 @@ mod ban_giao;
 pub(crate) mod bao_cao_ngay;
 pub(crate) mod buoc_1;
 pub(crate) mod cau_hinh_app;
+mod chia_gop;
 mod chung;
 mod dia_ban;
 mod doi_chieu_chu;
@@ -94,6 +95,7 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/dia-ban/{id}/phien-ocr", ra_soat::danh_sach_phien),
     tuyen!("/api/v1/phien-ocr/{id}/ra-soat", ra_soat_dong::bang),
     tuyen!("/api/v1/phien-ocr/{id}/so-nen", ra_soat_dong::so_nen),
+    tuyen!("/api/v1/phien-ocr/{id}/chia-gop", chia_gop::tong_quan),
     tuyen!("/api/v1/ra-soat-dong/{id}/trang-anh", ra_soat_anh::trang_anh),
     tuyen!("/api/v1/dia-ban/{id}/ban-giao/ho-so", so_sach::ho_so_ban_giao),
     tuyen!("/api/v1/viec/{id}", viec::xem),
