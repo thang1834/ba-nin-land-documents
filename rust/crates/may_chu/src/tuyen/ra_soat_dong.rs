@@ -532,20 +532,25 @@ fn chuan_o(c: &str, v: V) -> Kq<V> {
     } else if rs::DATE_COLS.contains(&c) {
         match &v {
             V::Ngay(_) => v,
-            V::Chu(s) => match ngay_tu_chu(s) {
-                Some(ng) => V::Ngay(ng),
-                None => V::from(""),
-            },
-            _ => match rs::nam_sinh(&v) {
-                s if !s.is_empty() => V::Chu(s),
-                _ => {
-                    if c == "J" {
-                        V::Chu(chu_cua(&v)?)
+            // `review._cell_value`: ngày → datetime; còn lại `nam_sinh(v)` trước
+            // (năm trơn '1955' giữ nguyên chuỗi năm — KHÔNG thử đọc ngày đủ trước
+            // rồi bỏ khi không đọc được, như bản cũ làm), rồi J giữ chữ thô,
+            // D bỏ. `_norm_read` phía dưới mới đổi chữ ngày đủ → date.
+            _ => {
+                let nam = rs::nam_sinh(&v);
+                if !nam.is_empty() {
+                    V::Chu(nam)
+                } else if c == "J" {
+                    let t = chu_cua(&v)?;
+                    if t.is_empty() {
+                        V::Rong
                     } else {
-                        V::from("")
+                        V::Chu(t)
                     }
+                } else {
+                    V::Rong
                 }
-            },
+            }
         }
     } else if rs::NUM_COLS.contains(&c) {
         match &v {
