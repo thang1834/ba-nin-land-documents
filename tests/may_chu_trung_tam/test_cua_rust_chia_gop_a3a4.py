@@ -120,6 +120,12 @@ def _bang_xlsx(b):
         os.unlink(ten)
 
 
+def _bo_ma(t):
+    """(dòng, AA, đầu _CHIA) → bỏ mã lần chia ở đầu: mã là giờ chia theo giây nên hai lượt gieo khác nhau là đúng."""
+    dong, aa, dau = t
+    return dong, aa, (None, *dau[1:]) if dau else None
+
+
 def _so_zip(a, b):
     """So hai gói ZIP theo cấu trúc (quyết định đã chốt — không so sha256 cả gói): danh sách file,
     nội dung JSON / PDF từng byte, bảng lọc (dòng + tab _CHIA)."""
@@ -130,7 +136,7 @@ def _so_zip(a, b):
     for ten in za.namelist():
         x, y = za.read(ten), zb.read(ten)
         if ten.endswith('.xlsx'):
-            if _bang_xlsx(x) != _bang_xlsx(y):
+            if _bo_ma(_bang_xlsx(x)) != _bo_ma(_bang_xlsx(y)):
                 lech.append(f'{ten}: bảng lọc khác')
         elif x != y:
             lech.append(f'{ten}: nội dung khác')
@@ -312,7 +318,9 @@ def test_a4_cap_ve_200(may_nhap):
         assert not [n for n in z.namelist() if '/HS3/' in n]    # HS3 chưa có hồ sơ trên máy chủ
         assert z.read(f'{GOC_ZIP}/ho_so/HS2/HS2-GCN.pdf') == TEP['s2']
         dong, aa, dau = _bang_xlsx(z.read(f'{GOC_ZIP}/{BANG}'))
-        assert dong == [('HS2#1', 'HS2', 'LÊ VĂN C')] and aa == {'HS2#1': 120.0} and dau[3] == ['HS2', 'HS3']
+        # Phần 2 giao cả HS2 và HS3 (dau[3]) nên bảng lọc có cả hai hồ sơ, không chỉ HS2
+        assert dong == [('HS2#1', 'HS2', 'LÊ VĂN C'), ('HS3#1', 'HS3', 'PHẠM THỊ D')] and aa == {'HS2#1': 120.0, 'HS3#1': ''} \
+            and dau[3] == ['HS2', 'HS3']
         with sessionmaker_(may_nhap) as p:
             vt = p.execute(select(M.VeTai).where(M.VeTai.loai == 'zip_chia')).scalar_one()
             assert (vt.du_lieu['ma_chia'], vt.du_lieu['phan']) == (c['lan']['id'], 'Phần 2')
