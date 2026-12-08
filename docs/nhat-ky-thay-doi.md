@@ -4,6 +4,16 @@ Tóm tắt cho người đọc nhanh: mỗi đợt làm việc một mục, vài
 
 Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc ghi các dòng mốc của đợt vào `bao-tri.md`). Không ghi gì không có dòng mốc nguồn.
 
+## Đợt 16 — 07/12/2026: Nhóm A — chia/gộp bảng rà soát sang Rust (7 tuyến)
+
+PR gộp: #996.
+
+- Cả 7 tuyến `trung_tam/routers/ra_soat_chia_gop.py` có bản Rust, 1 PR: A1 `GET …/chia-gop` (`tuyen/chia_gop.rs::tong_quan`, liệt kê lần chia qua CSDL `tep_dia_ban` như bản Python), A2 `POST …/chia`, A3 `GET …/{mã}/zip` (`tep/chia.rs::tai_zip`, cờ `ghi`), A4 `POST …/ve-tai` (`tuyen_ghi/chia_gop.rs::cap_ve_tai`), A5 `PUT …/nap` (thân .xlsx ≤ 30 MB, tối đa 30 bảng, nhánh rẽ riêng không gom thân), A6 `POST …/so-sanh` (`gop_ket_qua_so` UNLOGGED), A7 `POST …/ghi` (kiểm từng ô, khóa `FOR UPDATE`, `_ap_dung` bản máy chủ — ô người khác vừa sửa thì giữ của họ + cảnh báo, dòng vừa bị sửa thì không xóa).
+- Lõi dùng lại: `loi::ui_core::chia_gop`, `so_sach::chia` (thêm `cac_lan_chia`, `ke_hoach_zip`, `danh_dau_da_gop`, `ung_vien_goc`, `doc_bang_tra_ve` + cầu nối `doc_json` / `thu_muc_phien` cho `may_chu`, 12 unit test Rust) và `tep/goi_zip.rs`; thêm `dong_hien_tai` vào `tuyen/ra_soat_dong.rs`; không migration mới.
+- Quyết định đã chốt (07/12): parity ZIP so theo **cấu trúc sau giải nén** (danh sách file, tên sheet, số dòng, giá trị ô, manifest), không đòi trùng sha256 cả gói — riêng đường vé-tai phát lại đúng từng byte đã giữ; cửa Rust **tắt mặc định** (tuyến ghi ở lại Python); CN-6 nghiệm thu tay trên máy quản trị do Walter chạy, sau khi gộp và trước khi bật tuyến ghi nào; A1 bật riêng sau khi parity test đậu (KT-1).
+- Test mới 47 test (`test_cua_rust_chia_gop_a1a2.py` 3, `test_cua_rust_chia_gop_a3a4.py` 12, `test_cua_rust_chia_gop_a5a6a7.py` 32 — kể cả ca ô người khác sửa sau lúc so ở A7, bài học #989); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
+- Tổng kết đợt: 281/287 tuyến có bản Rust (83 đọc / 174 ghi / 24 tệp, 6 chưa chuyển: VBDLIS `cau-hinh` ×2, sức khỏe, `buoc-0`, `goi`, `chuyen`); README 5.024 test.
+
 ## Đợt 15 — 07/12/2026: VBDLIS Giai đoạn 2 — exporter CSV nạp extension
 
 PR gộp: #994.
