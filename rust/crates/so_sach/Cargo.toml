@@ -14,5 +14,6 @@ cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
 loi = { path = "../loi" }
 regex.workspace = true
+sha2.workspace = true
 xlsx = { path = "../xlsx" }
 zip.workspace = true
