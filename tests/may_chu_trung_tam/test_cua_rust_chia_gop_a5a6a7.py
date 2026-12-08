@@ -16,12 +16,14 @@ Bỏ qua khi chưa dựng nhị phân banin-may-chu hay đang chạy ở chế �
 """
 
 import dataclasses
+import http.client
 import io
 import json
 import re
 import zipfile
 
 import httpx
+import openpyxl
 import pytest
 from sqlalchemy import select, text
 
@@ -127,6 +129,7 @@ def _bang_tra_ve(z, tmp_path, ten='tra_ve.xlsx', sua=None, them=(), xoa=()):
     """Bảng trong ZIP của một phần → file người nhận trả về sau khi sửa."""
     _, review = RS.loi()
     bang = next(n for n in z.namelist() if n.endswith('/ra_soat.xlsx'))
+    tmp_path.mkdir(parents=True, exist_ok=True)      # _so_hai_ban chạy trong tmp_path/'py' và 'rs' chưa có sẵn
     f = tmp_path / ten
     f.write_bytes(z.read(bang))
     if sua or them:
@@ -134,6 +137,15 @@ def _bang_tra_ve(z, tmp_path, ten='tra_ve.xlsx', sua=None, them=(), xoa=()):
     for _id in xoa:
         review.xoa_dong_review(f, _id)
     return f
+
+
+def _bo_tab_chia(f):
+    """Xóa tab ẩn `_CHIA` khỏi bảng: update_review giữ nguyên tab nên chỉ chép bảng lúc chia
+    rồi sửa thì tab vẫn còn — muốn thử đường "bảng không có tab _CHIA" phải xóa tay."""
+    wb = openpyxl.load_workbook(f)
+    if '_CHIA' in wb.sheetnames:
+        del wb['_CHIA']
+    wb.save(f)
 
 
 def _nap(kh, h, po, tep, token='', ten=None, bang='ra_soat.xlsx'):
@@ -306,7 +318,9 @@ def test_a5_nap_file_hong(may, tmp_path):
 def test_a5_nap_token_nguoi_khac_409(may, tmp_path):
     def chay(kh):
         c = _gieo_chia(may)
-        h, h2, po = c['h']['nv'], c['h']['nv2'], c['po_a']
+        # người thứ hai phải có quyền sửa ở địa bàn (nv2 không có quyền nào ở đây nên cả hai bên
+        # đều 403 vì kiểm quyền trước, không tới được bước kiểm token) — admin dùng token của nv phải ra 409
+        h, h2, po = c['h']['nv'], c['h']['admin'], c['po_a']
         lan = _chia(kh, h, po)
         tv = _bang_tra_ve(_zip(kh, h, po, lan['id'], 'Phần 1'), tmp_path, 'mot.xlsx')
         r = _nap(kh, h, po, tv)
@@ -348,17 +362,29 @@ def test_a5_nap_don_lan_nap_qua_2_ngay(may, tmp_path):
 
 
 def test_a5_nap_413_khi_content_length_lon(may, tmp_path):
-    # httpx giữ nguyên Content-Length do người gọi đặt (không ghi đè bằng cỡ thân thật);
-    # máy chủ trả 413 chỉ từ header, trước khi đọc thân.
+    # Máy chủ trả 413 chỉ từ header Content-Length, trước khi đọc thân — nên chỉ cần gửi
+    # header khai 30 MB + 1 byte thân. httpx/h11 hiện tại từ chối gửi kiểu này (thân thật ngắn
+    # hơn Content-Length đã khai → LocalProtocolError) nên dùng http.client, vốn không kiểm tra.
     def chay(kh):
         c = _gieo_chia(may)
         h, po = c['h']['nv'], c['po_a']
         _chia(kh, h, po)
-        return kh.put(f'{PO}/{po}/chia-gop/nap', headers={**h, 'Content-Length': '31457281'},
-                      params={'bang': 'ra_soat.xlsx', 'ten': 'lon.xlsx', 'token': ''}, content=b'x')
-    a, b = chay(may.py), chay(may.rs)
-    assert a.status_code == b.status_code == 413
-    assert a.json()['ma'] == b.json()['ma'] == 'tep_qua_lon'
+        conn = http.client.HTTPConnection(kh.base_url.host, kh.base_url.port, timeout=30)
+        try:
+            conn.putrequest('PUT', f'{PO}/{po}/chia-gop/nap?bang=ra_soat.xlsx&ten=lon.xlsx&token=',
+                            skip_host=True)
+            conn.putheader('Host', 'so-cua.test')
+            conn.putheader('Authorization', h['Authorization'])
+            conn.putheader('Content-Length', '31457281')
+            conn.endheaders()
+            conn.send(b'x')
+            r = conn.getresponse()
+            return r.status, json.loads(r.read())
+        finally:
+            conn.close()
+    (a_ma, a_json), (b_ma, b_json) = chay(may.py), chay(may.rs)
+    assert a_ma == b_ma == 413
+    assert a_json['ma'] == b_json['ma'] == 'tep_qua_lon'
 
 
 # ------------------------------------------------------------------------------------------------------------ A6: so sánh
@@ -403,6 +429,7 @@ def test_a6_so_thang_hai_chieu(may, tmp_path):
         bang = next(n for n in z.namelist() if n.endswith('/ra_soat.xlsx'))
         f = tmp_path / 'chep.xlsx'
         f.write_bytes(z.read(bang))
+        _bo_tab_chia(f)
         review.update_review(f, {'HS1#2': {'H': 'TRẦN THỊ GIẢ C'}})
         r = _nap(kh, h, po, f)
         assert r.status_code == 200, r.text
@@ -450,6 +477,7 @@ def test_a6_so_chua_chon_ban_goc_422(may, tmp_path):
         bang = next(n for n in z.namelist() if n.endswith('/ra_soat.xlsx'))
         f = tmp_path / 'chep.xlsx'
         f.write_bytes(z.read(bang))
+        _bo_tab_chia(f)
         review.update_review(f, {'HS1#2': {'H': 'TRẦN THỊ GIẢ C'}})
         r = _nap(kh, h, po, f)
         assert r.status_code == 200, r.text
@@ -703,9 +731,14 @@ def test_a7_ghi_hen_so_nen_khi_co_o_trang_thai(may, tmp_path):
 
 
 def test_a7_ghi_423_ep_chay_lai(may, tmp_path):
+    # Việc Ép chạy lại chặn cả chia lẫn ghi (chan_khi_ep_chay_lai) nên muốn thử riêng 423 ở ghi
+    # thì phải gỡ việc ép lúc gieo trước, chia/nạp/so xong rồi đặt lại việc ép rồi mới ghi.
     def chay(kh):
         c = _gieo_chia(may)
         h, po = c['h']['nv'], c['po_ep']
+        with sessionmaker_(may) as p:
+            p.execute(text("DELETE FROM viec WHERE khoa_trung = 'ocr:ocr_ep'"))
+            p.commit()
         lan = _chia(kh, h, po, [{'ten': 'Phần E', 'ma': ['EP']}])
         tv = _bang_tra_ve(_zip(kh, h, po, lan['id'], 'Phần E'), tmp_path, 'mot.xlsx',
                           sua={'EP#1': {'H': 'Ép Mới'}})
@@ -713,6 +746,10 @@ def test_a7_ghi_423_ep_chay_lai(may, tmp_path):
         assert r.status_code == 200, r.text
         token = r.json()['token']
         assert _so(kh, h, po, token).status_code == 200
+        with sessionmaker_(may) as p:
+            p.add(M.Viec(dia_ban_id=c['db0'], loai='ocr', trang_thai='cho', khoa_trung='ocr:ocr_ep',
+                         tham_so={'ghi_de': True}))
+            p.commit()
         return _ghi(kh, h, po, token, {}, 'k-ghi-ep')
     a, b = chay(may.py), chay(may.rs)
     assert a.status_code == b.status_code == 423
