@@ -251,7 +251,10 @@ def _chay_thanh_cong(m, kh):
         f = _kho_tep(m, t.sha256)
         assert f.is_file(), f'tệp {d.duong} không có trong kho'
         if d.duong.endswith('goc.xlsx'):
-            goc.append(review.read_review(f))
+            # tệp trong kho tên là sha256 không đuôi — openpyxl chỉ mở file có đuôi .xlsx
+            tam = m.tm / f'goc_{len(goc)}.xlsx'
+            tam.write_bytes(f.read_bytes())
+            goc.append(review.read_review(tam))
         else:
             chia_json.append(json.loads(f.read_text('utf-8')))
     return {
