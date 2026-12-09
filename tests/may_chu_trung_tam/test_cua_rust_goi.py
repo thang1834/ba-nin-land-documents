@@ -55,6 +55,11 @@ def _gieo_goi(m):
         po_khac = M.PhienOcr(dia_ban_id=db0, ma='ocr_khac', manifest={'don_vi': 'Beta'}, tong_ket={'ho_so': 1})
         p.add(po_khac)
         p.flush()
+        # phiên mà chuan_hoa_viec_ocr tính ra cho đơn vị Alpha ('ocr_' + tên đơn vị không dấu, thường) —
+        # để ca chuẩn hóa kiểm được phien_ocr_id được gán đúng phiên đó
+        po_alpha = M.PhienOcr(dia_ban_id=db0, ma='ocr_alpha', manifest=None, tong_ket=None)
+        p.add(po_alpha)
+        p.flush()
         hs0 = p.execute(select(M.HoSo).where(M.HoSo.ma == 'HS0')).scalar_one()
         hs0.ket_qua = {'ma_ho_so': 'HS0', 'so': 1, 'rows': [
             {'_id': 'HS0#1', 'D': '2003-10-06', 'J': '1974-11-02', 'H': 'NGUYỄN VĂN A'},
@@ -86,7 +91,7 @@ def _gieo_goi(m):
         ts_ocr = {'don_vi': 'Alpha', 'loai': 'gcn', 'ma_phien': 'ocr_cu', 'thon': 'Alpha',
                   'ghi_de': False, 'ocr_lai': [], 'ke_ca_da_lam': False}
         c.update({
-            'tb_tho': tb_tho, 'po_cu': po_cu.id, 'po_khac': po_khac.id,
+            'tb_tho': tb_tho, 'po_cu': po_cu.id, 'po_khac': po_khac.id, 'po_alpha': po_alpha.id,
             'v_ocr': viec('ocr', dict(ts_ocr), phien_ocr_id=po_cu.id),
             'v_nhom': viec('ocr', {**ts_ocr, 'nhom': ['hs9']}, phien_ocr_id=po_cu.id),
             'v_chuan_hoa': viec('ocr', {'thon': 'Alpha', 'loai_ho_so': 'gcn', 'ho_so': [
@@ -176,8 +181,11 @@ def test_goi_ocr_thuong(may_nhap):
         assert sorted(z.namelist()) == sorted([
             '_tho.json', f'{DIA_BAN}/dia_ban.json', f'{DIA_BAN}/thon.json', f'{DIA_BAN}/dau_vao/excel/bieu_01.xlsx',
             f'{DOT_CU}/manifest.json', f'{DOT_CU}/tong_ket.json', f'{DOT_CU}/ho_so/HS0/HS0.json', f'{DOT_CU}/ra_soat.xlsx',
-            f'{DOT_KHAC}/ho_so/HS9/HS9.json', f'{DOT_KHAC}/ho_so/HS9/HS9-GCN.pdf'])
-        assert z.read(f'{DOT_KHAC}/ho_so/HS9/HS9-GCN.pdf') == TEP['s3']
+            f'{DOT_KHAC}/ho_so/HS9/HS9.json'])
+        # HS9-GCN.pdf chỉ ghi tên vào _tho.json['tep'] (máy thợ kéo sau qua /tho/tep/{sha256}), không nằm trong ZIP —
+        # dung_goi_ocr chỉ ghi JSON / xlsx xuống cây tạm, như bản Python. Kiểm nội dung PDF qua tuyến kéo tệp thay cho đọc ZIP.
+        t3 = kh.get(f"/api/v1/tho/tep/{S['s3']}", headers=c['h']['tho'])
+        assert t3.status_code == 200 and t3.content == TEP['s3'], t3.text
         assert json.loads(z.read(f'{DOT_CU}/manifest.json')) == {'don_vi': 'Alpha', 'n': 1}
         assert json.loads(z.read(f'{DOT_CU}/tong_ket.json')) == {'ho_so': 1}
         assert json.loads(z.read(f'{DOT_CU}/ho_so/HS0/HS0.json'))['rows'][0]['H'] == 'NGUYỄN VĂN A'
@@ -231,8 +239,10 @@ def test_goi_ocr_nhom_goc_lo(may_nhap):
             v = p.get(M.Viec, c['v_nhom'])
             goc_lo = v.tham_so['goc_lo']
             assert goc_lo['lan_nhan'] == 1
-        than = json.dumps({'manifest': {'don_vi': 'Alpha', 'n': 1}, 'tong_ket': {'ho_so': 1}},
-                          ensure_ascii=False).encode()
+            # manifest / tong_ket lấy từ CSDL sau vòng qua JSONB (PostgreSQL xếp lại khóa theo độ dài rồi theo
+            # thứ tự abc — {'n': 1, 'don_vi': 'Alpha'}) rồi mới dumps: tính sha từ đúng chuỗi đó, như ghi_goc_lo.
+            po = p.get(M.PhienOcr, v.phien_ocr_id)
+            than = json.dumps({'manifest': po.manifest, 'tong_ket': po.tong_ket}, ensure_ascii=False).encode()
         assert goc_lo['sha256'] == hashlib.sha256(than).hexdigest()
         kho_tep = may_nhap.kho / goc_lo['sha256'][:2] / goc_lo['sha256'][2:4] / goc_lo['sha256']
         assert kho_tep.read_bytes() == than
@@ -247,10 +257,10 @@ def test_goi_ocr_chuan_hoa(may_nhap):
         _lay_goi(c, kh, ben, c['v_chuan_hoa'])
         with sessionmaker_(may_nhap) as p:
             v = p.get(M.Viec, c['v_chuan_hoa'])
-            assert v.phien_ocr_id == c['po_cu']
+            assert v.phien_ocr_id == c['po_alpha']
             assert v.tham_so == {'thon': 'Alpha', 'loai_ho_so': 'gcn', 'ho_so': [
                 {'ma': 'HS9', 'tep': [{'ten': 'a.pdf', 'sha256': S['s1']}, {'ten': 'b.pdf', 'sha256': S['s3']}]}],
-                'don_vi': 'Alpha', 'loai': 'gcn', 'ma_phien': 'ocr_cu', 'ghi_de': False, 'ocr_lai': [],
+                'don_vi': 'Alpha', 'loai': 'gcn', 'ma_phien': 'ocr_alpha', 'ghi_de': False, 'ocr_lai': [],
                 'ke_ca_da_lam': False}
             assert sorted(h.duong for h in p.execute(
                 select(M.HoSoQuet).where(M.HoSoQuet.dia_ban_id == c['db0'], M.HoSoQuet.loai == 'gcn',
@@ -307,8 +317,10 @@ def test_goi_buoc1_da_lam(may_nhap):
     def lam(c, kh, ben):
         z = zipfile.ZipFile(io.BytesIO(_lay_goi(c, kh, ben, c['v_buoc1_dalam'])))
         tho = _tho_json(z)
-        assert tho['doi_so'] == ['--dot', 'd1', '--da-xu-ly-sheet', 'S1', '--da-xu-ly',
-                                 '{dia_ban}/dau_vao/excel/bieu_01.xlsx', '--da-xu-ly-sheet', 'Biểu 1']
+        # ke_hoach thêm '--da-xu-ly <file>' cho chính file da_xu_ly ('x.xlsx') trước cặp '--da-xu-ly-sheet S1',
+        # rồi mới thêm cặp của danh sách đã làm của địa bàn
+        assert tho['doi_so'] == ['--dot', 'd1', '--da-xu-ly', '{dia_ban}/x.xlsx', '--da-xu-ly-sheet', 'S1',
+                                 '--da-xu-ly', '{dia_ban}/dau_vao/excel/bieu_01.xlsx', '--da-xu-ly-sheet', 'Biểu 1']
         return _lay_goi(c, kh, ben, c['v_buoc1_dalam'])
 
     a, b = _doi(may_nhap, lam)
