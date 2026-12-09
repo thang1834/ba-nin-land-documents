@@ -211,9 +211,11 @@ def test_goi_ocr_thuong(may_nhap):
         assert tho['viec_id'] == c['v_ocr'] and tho['ma_phien'] == 'ocr_cu' and tho['don_vi'] == 'Alpha' and tho['loai'] == 'gcn'
         assert tho['thu_muc_nguon'] == f'{DIA_BAN}/dau_vao/ho_so_quet/Alpha'
         assert tho['nguon'] == {'HS9/a.pdf': S['s1'], 'cu.pdf': S['s2']}
+        # Thứ tự tep theo ORDER BY duong của PostgreSQL (collation xếp theo alphabet, 'c' < 'h' nên cu.pdf
+        # trước HS9/a.pdf) — không phải thứ tự sorted() của Python (theo byte, 'H' < 'c').
         assert tho['tep'] == [
-            {'duong': f'{DIA_BAN}/dau_vao/ho_so_quet/Alpha/HS9/a.pdf', 'sha256': S['s1'], 'co': len(TEP['s1'])},
             {'duong': f'{DIA_BAN}/dau_vao/ho_so_quet/Alpha/cu.pdf', 'sha256': S['s2'], 'co': len(TEP['s2'])},
+            {'duong': f'{DIA_BAN}/dau_vao/ho_so_quet/Alpha/HS9/a.pdf', 'sha256': S['s1'], 'co': len(TEP['s1'])},
             {'duong': f'{DOT_KHAC}/ho_so/HS9/HS9-GCN.pdf', 'sha256': S['s3'], 'co': len(TEP['s3'])}]
         assert tho['bang'] == ['ra_soat.xlsx']
         assert _viec_tep(may_nhap, c['v_ocr']) == sorted({t['sha256'] for t in tho['tep']})
