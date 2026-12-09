@@ -15,7 +15,7 @@ import io
 import json
 import re
 import zipfile
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import openpyxl
@@ -82,6 +82,9 @@ def _gieo_goi(m):
 
         def viec(loai, tham_so, **kw):
             kw.setdefault('thiet_bi_nhan_id', tb_tho)
+            # việc đang giữ ngoài đời luôn có hạn thuê (nhan_viec đặt han_thue = bây giờ + số giây thuê);
+            # GET /tho/tep/{sha256} kiểm han_thue > now() nên fixture phải có hạn thuê trong tương lai
+            kw.setdefault('han_thue', datetime.now(timezone.utc) + timedelta(hours=1))
             v = M.Viec(dia_ban_id=db0, loai=loai, trang_thai='dang_lam', so_lan_nhan=1,
                        tham_so=tham_so, **kw)
             p.add(v)
