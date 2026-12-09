@@ -985,7 +985,7 @@ async fn ke_hoach(kn: &mut PgConnection, dia_ban_id: i64, ts: &[(String, Jp)]) -
 /// `TDB.doc` (tep_dia_ban.py): các tệp của địa bàn dưới một tiền tố — chỉ tệp có hàng tep (JOIN trong, không có hàng thì loại).
 async fn doc_tep_dia_ban(kn: &mut PgConnection, dia_ban_id: i64, tien_to: &str) -> Kq<Vec<String>> {
     let hang = sqlx::query(
-        "SELECT d.duong FROM tep_dia_ban d JOIN tep t ON t.sha256 = d.sha256 WHERE d.dia_ban_id = $1 AND left(d.duong, char_length($2)) = $2 ORDER BY d.duong",
+        "SELECT d.duong FROM tep_dia_ban d JOIN tep t ON t.id = d.tep_id WHERE d.dia_ban_id = $1 AND left(d.duong, char_length($2)) = $2 ORDER BY d.duong",
     )
     .bind(dia_ban_id)
     .bind(tien_to)
@@ -1001,7 +1001,7 @@ async fn doc_tep_dia_ban(kn: &mut PgConnection, dia_ban_id: i64, tien_to: &str) 
 /// `TDB.mot` (tep_dia_ban.py): một tệp của địa bàn — None nếu không có (bản Python bỏ qua).
 async fn mot_tep_dia_ban(kn: &mut PgConnection, dia_ban_id: i64, duong: &str) -> Kq<Option<(String, i64)>> {
     let r = sqlx::query(
-        "SELECT t.sha256, t.co FROM tep_dia_ban d JOIN tep t ON t.sha256 = d.sha256 WHERE d.dia_ban_id = $1 AND d.duong = $2",
+        "SELECT t.sha256, t.co FROM tep_dia_ban d JOIN tep t ON t.id = d.tep_id WHERE d.dia_ban_id = $1 AND d.duong = $2",
     )
     .bind(dia_ban_id)
     .bind(duong)
