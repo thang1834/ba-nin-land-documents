@@ -6,7 +6,7 @@ Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc 
 
 ## Đợt 17 — 09/12/2026: Gói vùng tạm cho máy thợ sang Rust (1 tuyến)
 
-PR gộp: (điền số PR sau khi mở PR).
+PR gộp: #1000.
 
 - `GET /api/v1/tho/viec/{id}/goi` (`tep/goi.rs`, cờ `ghi` — tuyến tệp có ghi, mặc định Python) có bản Rust: khóa việc đang giữ (409 `mat_viec` kèm việc hiện tại), chuẩn hóa việc OCR (tệp kèm việc → hồ sơ quét của thôn, `chuan_hoa_viec_ocr`), dựng cây địa bàn (`dia_ban.json` + Biểu 1 + `thon.json`), JSON hồ sơ + bảng rà soát của phiên, lô OCR thì cất bản gốc manifest / tong_ket vào kho (`ghi_goc_lo`), ZIP cả cây rồi khóa máy thợ chỉ tải được đúng các tệp này (`ghi_tep_goi`, `GET /tho/tep/{sha256}`).
 - Lõi dùng lại: `tep/goi_zip.rs` (`GoiZip`, `Nguon::Byte`), `rd::dong` / `rd::cac_bang` / `rd::doc_bang` + `so_sach::ra_soat::{tao, sua}` (nhóm A đã cổng RS / review), `cau_hinh::duong_dan` (`cua_dia_ban`, `thu_muc_dot`), `loi::ma::ten_thu_muc_ho_so`; không migration mới; `tuyen_ghi::kho` mở `pub(crate)` cho `kho::nhan`, hai hằng `DON_TEP_GOI` / `THEM_TEP_GOI` mở `pub(crate)`.
