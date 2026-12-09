@@ -17,12 +17,12 @@ const CHI_MAY_CHU: &[&str] = &["buoc_1"];
 pub(crate) const LOAI_ANH: &[&str] = &["anh_trang", "doc_bia", "anh_ra_soat", "doc_phieu", "anh_don"];
 /// may_tho.DON_TEP_GOI: thay danh sách tệp của việc $1, dọn danh sách của việc đã thôi `dang_lam` (khóa theo thứ tự cố định, bỏ dòng đang
 /// bị lượt khác giữ).
-const DON_TEP_GOI: &str = "DELETE FROM viec_tep WHERE ctid = ANY (ARRAY(
+pub(crate) const DON_TEP_GOI: &str = "DELETE FROM viec_tep WHERE ctid = ANY (ARRAY(
     SELECT ctid FROM viec_tep
      WHERE viec_id = $1 OR viec_id IN (SELECT id FROM viec WHERE trang_thai <> 'dang_lam')
      ORDER BY viec_id, sha256 FOR UPDATE SKIP LOCKED))";
 /// may_tho.ghi_tep_goi: thêm theo thứ tự sha256, trùng thì thôi.
-const THEM_TEP_GOI: &str = "INSERT INTO viec_tep (viec_id, sha256) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING";
+pub(crate) const THEM_TEP_GOI: &str = "INSERT INTO viec_tep (viec_id, sha256) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING";
 /// viec.TRA_SAU_GIAY
 pub(crate) const TRA_SAU_GIAY: i64 = 1800;
 /// viec.CAU_VE_HANG / CAU_DUNG
