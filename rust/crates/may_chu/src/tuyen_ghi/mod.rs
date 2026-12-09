@@ -27,7 +27,7 @@ mod don_mo;
 mod don_tep;
 mod gioi_han;
 mod google_sheet;
-mod kho;
+pub(crate) mod kho;
 mod khoi_phuc;
 mod kiem_trung;
 mod nguoi;
@@ -290,6 +290,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/to", quan_tri_dia_ban::to_luu),
     tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/quy-doi-to", quan_tri_dia_ban::luu_quy_doi_to),
     tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/quy-doi-to/thu", quan_tri_dia_ban::thu_quy_doi_to),
+    tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/vbdlis/cau-hinh", quan_tri_dia_ban::sua_vbdlis),
     // trang Quản trị → Hạn lưu (tuyen_ghi/quan_tri_xoa.rs): xem trước Xóa theo hồ sơ (xóa thật ở lại Python), Xóa ảnh đã bàn giao
     tuyen_ghi!(POST, "/api/v1/quan-tri/dia-ban/{id}/xoa-ho-so", quan_tri_xoa::xoa_ho_so),
     tuyen_ghi!(
