@@ -128,7 +128,7 @@ def _lay_goi(c, kh, ben, vid, **params):
     assert r.status_code == 200, r.text
     _la_rust(r, ben)
     assert r.headers['content-type'] == 'application/zip'
-    assert r.headers.get('accept-ranges') == 'none'
+    assert r.headers.get('accept-ranges') == 'bytes'
     assert 'attachment' in r.headers['content-disposition'] and f'viec_{vid}.zip' in r.headers['content-disposition']
     return r.content
 
