@@ -112,7 +112,9 @@ def _gieo_chia(m):
                 {'_id': 'HS1#2', 'H': 'Trần Thị B'},
                 {'_id': 'HS1#tay1', 'H': 'Thêm Tay'}]}),
             M.HoSo(phien_ocr_id=po_a, ma='HS2', ket_qua={'rows': [
-                {'_id': 'HS2#1', 'AJ': 'AJ-máy', 'AK': 'AK-máy', 'AL': 'AL-máy', 'AZ': 'AZ-máy'},
+                # AK là cột số (diện tích 3, NUM_COLS): giá trị phải là số thì write_review mới ghi
+                # được vào goc.xlsx — chuỗi 'AK-máy' bị bỏ thành rỗng ở CẢ 2 phía (đợt 3).
+                {'_id': 'HS2#1', 'AJ': 'AJ-máy', 'AK': 12.5, 'AL': 'AL-máy', 'AZ': 'AZ-máy'},
                 {'_id': 'HS2#0'}]}),
         ])
         p.commit()
@@ -251,7 +253,10 @@ def _chay_thanh_cong(m, kh):
         f = _kho_tep(m, t.sha256)
         assert f.is_file(), f'tệp {d.duong} không có trong kho'
         if d.duong.endswith('goc.xlsx'):
-            goc.append(review.read_review(f))
+            # tệp trong kho tên là sha256 không đuôi — openpyxl chỉ mở file có đuôi .xlsx
+            tam = m.tm / f'goc_{len(goc)}.xlsx'
+            tam.write_bytes(f.read_bytes())
+            goc.append(review.read_review(tam))
         else:
             chia_json.append(json.loads(f.read_text('utf-8')))
     return {
@@ -299,7 +304,7 @@ def test_chia_201_nhat_ky_va_goc(may):
         ('HS1#1', 'Chưa kiểm'), ('HS1#2', 'Chưa kiểm'), ('HS1#tay1', 'Đã kiểm'),
         ('HS2#1', 'Chưa kiểm'), ('HS2#0', 'Chưa kiểm'), ('CHUACOGIAY_07519_1_1#1', 'Chưa kiểm')]
     assert [(r['_id'], r.get('AJ'), r.get('AK')) for r in a['goc'][0] if r['_id'] == 'HS2#1'] == [
-        ('HS2#1', 'AJ-máy', 'AK-máy')]
+        ('HS2#1', 'AJ-máy', 12.5)]
 
 
 # ------------------------------------------------------------------------------------------------------------ test 3: 503 chưa đặt kho

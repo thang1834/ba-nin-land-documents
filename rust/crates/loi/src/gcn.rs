@@ -1,6 +1,6 @@
 //! Đọc trường của GCN từ chữ các trang (scripts/ocr/extract.py: parse_gcn_pages).
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::bang_gcn::{COT, Dong2003, Dong2009, bang_2003, bang_2009, dau_2003};
 use crate::chu::{fold, norm_name};
@@ -615,7 +615,7 @@ impl Gcn {
             f.dat("dien_tich", area);
             f.dat("ky_hieu_cu", true);
             f.dat("quy_doi", moi.is_some());
-            let f = V::Chung(Rc::new(f));
+            let f = V::Chung(Arc::new(f));
             self.muc_dich.push(f.clone());
             if let Some(V::Ds(ds)) = self.thua.get_mut(vt).and_then(|t| t.sua("muc_dich_ds")) {
                 ds.push(f); // loại đất theo thửa: cùng đối tượng với mục trong muc_dich

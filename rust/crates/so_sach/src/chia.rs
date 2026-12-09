@@ -668,7 +668,7 @@ mod tests {
             }
             so.dat_trang_thai(j, "hidden")?;
         }
-        so.xong()
+        Ok(so.xong()?)
     }
 
     #[test]
