@@ -375,8 +375,14 @@ fn dung_chia(
     let kq = (|| {
         // Dòng đủ cột: `rd::dong` đã bỏ cột bảng không có; điền lại từ máy đọc
         // (`_dong_du_cot`: thiếu thì ô trống), thêm vào cuối như bản Python.
+        // Thứ tự dòng của goc.xlsx: theo `id` như `_dong_du_cot` của bản Python
+        // (thứ tự ghi file gốc) — KHÔNG theo `_thu_tu` của `doc_bang` (sắp
+        // theo mã hồ sơ, CHUACOGIAY lên đầu): goc.xlsx lúc chia phải trùng
+        // đúng thứ tự bảng chính.
+        let mut ds_sap: Vec<&BanGhi> = ds.iter().collect();
+        ds_sap.sort_by_key(|b| b.id);
         let mut rows: Vec<Tu> = Vec::with_capacity(ds.len());
-        for bg in ds {
+        for bg in ds_sap {
             let mut d = rd::dong(bg)?;
             for c in bg.khong_cot()? {
                 let v = may_doc
@@ -740,7 +746,12 @@ fn goi(v: &V) -> Kq<serde_json::Value> {
         V::So(n) => JV::from(*n),
         V::Thuc(x) => serde_json::Number::from_f64(*x).map_or(JV::Null, JV::Number),
         V::Chu(s) => JV::String(s.clone()),
-        V::Ngay(n) => JV::from(n.iso()),
+        // Ngày → {"__ngay": iso} như `_goi` của bản Python (đọc lại bằng
+        // `mo_goi`); chuỗi trơn làm mất kiểu ngày khi đọc lại từ bảng kết quả so.
+        V::Ngay(n) => JV::Object(serde_json::Map::from_iter([(
+            "__ngay".to_string(),
+            JV::from(n.iso()),
+        )])),
         V::Ds(ds) => JV::Array(ds.iter().map(goi).collect::<Kq<Vec<_>>>()?),
         V::Bo(ds) => {
             let mut chu: Vec<String> = ds.iter().map(|x| x.str().map_err(Loi::from)).collect::<Kq<_>>()?;
@@ -843,6 +854,15 @@ fn dong_ra_json(r: &Tu) -> Kq<String> {
                 }
                 _ => goi(v)?,
             }
+        } else if let V::Ngay(n) = v {
+            // Ngày trong dòng nạp: {"ngay": iso} như `ma_hoa` của bản Python
+            // (KHÔNG dùng `goi` — `goi` viết {"__ngay": iso} cho bảng kết quả
+            // so, còn `dong_tu_json` bên đọc chờ khóa "ngay"). Viết chuỗi trơn
+            // làm mất kiểu ngày: so sánh ô ngày luôn lệch, sinh ô 'tu_gop' giả.
+            serde_json::Value::Object(serde_json::Map::from_iter([(
+                "ngay".to_string(),
+                serde_json::Value::String(n.iso()),
+            )]))
         } else {
             goi(v)?
         };
