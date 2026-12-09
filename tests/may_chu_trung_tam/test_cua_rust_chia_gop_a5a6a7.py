@@ -190,7 +190,7 @@ def _anh_gop(m, po):
             'dong': [(r.ma_dong, r.trang_thai, json.dumps(r.gia_tri, ensure_ascii=False, sort_keys=True))
                      for r in kn.execute(text(
                          "SELECT ma_dong, trang_thai, gia_tri FROM ra_soat_dong ORDER BY ma_dong"))],
-            'ls_gop': dem('tn_lich_su', "WHERE nguon = 'gop' AND bang = 'ra_soat_dong'"),
+            'ls_gop': dem('lich_su', "WHERE nguon = 'gop' AND bang = 'ra_soat_dong'"),  # cột `nguon` chỉ có ở `lich_su`; `tn_lich_su` không có cột này
             'viec_so_nen': dem('viec', f"WHERE khoa_trung = 'so_nen:{po}:ra_soat.xlsx'"
                                        " AND trang_thai IN ('cho', 'dang_lam')"),
         }
@@ -716,7 +716,8 @@ def test_a7_ghi_token_dung_lai_409(may, tmp_path):
         return _ghi(kh, h, po, token, {}, 'k-ghi-2')
     a, b = chay(may.py), chay(may.rs)
     assert a.status_code == b.status_code == 409
-    assert a.json()['ma'] == b.json()['ma'] == 'chua_so_sanh'
+    # Ghi lần 1 đã xóa cả dòng nạp lẫn kết quả so nên ghi lần 2 (khóa khác) chạm kiểm tra nạp trước → 409 du_lieu_doi ở cả hai phía.
+    assert a.json()['ma'] == b.json()['ma'] == 'du_lieu_doi'
 
 
 def test_a7_ghi_hen_so_nen_khi_co_o_trang_thai(may, tmp_path):
