@@ -260,7 +260,8 @@ def test_a3_mot_dong_nhat_ky_moi_luot_tai(may_nhap):
         return nk
 
     a, b = _doi(may_nhap, lam)
-    assert a == b
+    # `lan_chia` là mã theo giờ chia nên hai lượt gieo (Python rồi cửa) khác nhau là đúng — chuẩn hóa trước khi so.
+    assert [{**s, 'lan_chia': 'LAN_CHIA'} for s in a] == [{**s, 'lan_chia': 'LAN_CHIA'} for s in b]
 
 
 def test_a3_tep_thieu_trong_kho_bo_qua_va_ghi_nhat_ky(may_nhap):
