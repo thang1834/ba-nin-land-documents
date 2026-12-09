@@ -144,7 +144,7 @@ pub async fn goi(yc: &YeuCau<'_>) -> Kq<TraTep> {
             gt(&format!("attachment; filename=\"viec_{id}.zip\""))?,
         )
         .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store, no-transform"))
-        .dau(header::ACCEPT_RANGES, HeaderValue::from_static("none"))
+        .dau(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"))
         .dau(header::CONTENT_LENGTH, HeaderValue::from(co))
         .dau(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
     tl.than = Than::Goi(goi_zip.phat(kho.unwrap_or_default(), 0, co.saturating_sub(1)));
