@@ -4,6 +4,16 @@ Tóm tắt cho người đọc nhanh: mỗi đợt làm việc một mục, vài
 
 Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc ghi các dòng mốc của đợt vào `bao-tri.md`). Không ghi gì không có dòng mốc nguồn.
 
+## Đợt 17 — 09/12/2026: Gói vùng tạm cho máy thợ sang Rust (1 tuyến)
+
+PR gộp: (điền số PR sau khi mở PR).
+
+- `GET /api/v1/tho/viec/{id}/goi` (`tep/goi.rs`, cờ `ghi` — tuyến tệp có ghi, mặc định Python) có bản Rust: khóa việc đang giữ (409 `mat_viec` kèm việc hiện tại), chuẩn hóa việc OCR (tệp kèm việc → hồ sơ quét của thôn, `chuan_hoa_viec_ocr`), dựng cây địa bàn (`dia_ban.json` + Biểu 1 + `thon.json`), JSON hồ sơ + bảng rà soát của phiên, lô OCR thì cất bản gốc manifest / tong_ket vào kho (`ghi_goc_lo`), ZIP cả cây rồi khóa máy thợ chỉ tải được đúng các tệp này (`ghi_tep_goi`, `GET /tho/tep/{sha256}`).
+- Lõi dùng lại: `tep/goi_zip.rs` (`GoiZip`, `Nguon::Byte`), `rd::dong` / `rd::cac_bang` / `rd::doc_bang` + `so_sach::ra_soat::{tao, sua}` (nhóm A đã cổng RS / review), `cau_hinh::duong_dan` (`cua_dia_ban`, `thu_muc_dot`), `loi::ma::ten_thu_muc_ho_so`; không migration mới; `tuyen_ghi::kho` mở `pub(crate)` cho `kho::nhan`, hai hằng `DON_TEP_GOI` / `THEM_TEP_GOI` mở `pub(crate)`.
+- Quyết định đã chốt: ZIP parity so theo **cấu trúc sau giải nén** (như nhóm A đã chốt 07/12) — gói Rust STORED thay vì DEFLATED, mọi mục cùng mốc giờ 1980; cửa Rust **tắt mặc định** (công tắc `ghi`), bật sau khi test parity pass trên máy quản trị với dữ liệu thật (KT-1 / CN-6).
+- Test mới 12 test (`tests/may_chu_trung_tam/test_cua_rust_goi.py` — OCR thường / lô + `goc_lo` / chuẩn hóa / chỉ tạo rà soát / Bước 1 phân loại + đã làm + tách thôn cũ / đọc bản đồ ± ghi đè / dgn cho sẵn / lỗi 422-409-403-404-401); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
+- Tổng kết đợt: 282/287 tuyến có bản Rust (83 đọc / 174 ghi / 25 tệp, 5 chưa chuyển: VBDLIS `cau-hinh` ×2, sức khỏe, `buoc-0`, `chuyen`); README 5.036 test.
+
 ## Đợt 16 — 07/12/2026: Nhóm A — chia/gộp bảng rà soát sang Rust (7 tuyến)
 
 PR gộp: #997.
