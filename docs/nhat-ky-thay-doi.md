@@ -4,8 +4,7 @@ Tóm tắt cho người đọc nhanh: mỗi đợt làm việc một mục, vài
 
 Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc ghi các dòng mốc của đợt vào `bao-tri.md`). Không ghi gì không có dòng mốc nguồn.
 
-<<<<<<< HEAD
-## Đợt 17 — 09/12/2026: VBDLIS `cau-hinh` ×2 sang Rust (2 tuyến)
+## Đợt 18 — 09/12/2026: VBDLIS `cau-hinh` ×2 sang Rust (2 tuyến)
 
 PR gộp: #1001.
 
@@ -13,8 +12,7 @@ PR gộp: #1001.
 - Khuôn kiểm viết lại đúng câu pydantic 2.13.5 (bản ghim của repo, đã đo bằng probe): lỗi theo thứ tự khai của mô hình, khóa lạ sau cùng theo thứ tự gửi lên (kể cả mô hình con `nguon_goc` / `thoi_han` / `so_bien_nhan`); ngày kiểm lại kiểm mẫu rồi mới ngày thật (năm, tháng, ngày); số phải đổi kiểu (`"5"` / 5.0 / true, số ngoài i64, -1, 1.5) thì nhường Python; cấu hình rỗng `{}` hợp lệ (mọi trường cho None, về mặc định).
 - Không migration mới (cột JSONB đã có từ #991); cửa Rust **tắt mặc định** (tuyến ghi ở lại Python); bật tuyến ghi chỉ sau khi parity test đậu trên máy quản trị với dữ liệu thật.
 - Test mới 2 test (`test_cua_rust_vbdlis_cau_hinh.py` 2 — chuỗi GET + PUT so trả lời và ảnh chụp mọi bảng, PUT thành công so nhật ký trước/sau và phiên bản) + 3 unit test Rust (`kiem_cau_hinh` đúng câu lỗi / ngày / số nhường, thứ tự khóa trả lời GET); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
-- Tổng kết đợt: 283/287 tuyến có bản Rust (84 đọc / 175 ghi / 24 tệp, 4 chưa chuyển: sức khỏe, `buoc-0`, `goi`, `chuyen`); README 5.026 test.
-=======
+- Tổng kết đợt: 284/287 tuyến có bản Rust (84 đọc / 175 ghi / 25 tệp, 3 chưa chuyển: sức khỏe, `buoc-0`, `chuyen`); README 5.038 test.
 ## Đợt 17 — 09/12/2026: Gói vùng tạm cho máy thợ sang Rust (1 tuyến)
 
 PR gộp: #1000.
@@ -24,7 +22,6 @@ PR gộp: #1000.
 - Quyết định đã chốt: ZIP parity so theo **cấu trúc sau giải nén** (như nhóm A đã chốt 07/12) — gói Rust STORED thay vì DEFLATED, mọi mục cùng mốc giờ 1980; cửa Rust **tắt mặc định** (công tắc `ghi`), bật sau khi test parity pass trên máy quản trị với dữ liệu thật (KT-1 / CN-6).
 - Test mới 12 test (`tests/may_chu_trung_tam/test_cua_rust_goi.py` — OCR thường / lô + `goc_lo` / chuẩn hóa / chỉ tạo rà soát / Bước 1 phân loại + đã làm + tách thôn cũ / đọc bản đồ ± ghi đè / dgn cho sẵn / lỗi 422-409-403-404-401); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
 - Tổng kết đợt: 282/287 tuyến có bản Rust (83 đọc / 174 ghi / 25 tệp, 5 chưa chuyển: VBDLIS `cau-hinh` ×2, sức khỏe, `buoc-0`, `chuyen`); README 5.036 test.
->>>>>>> origin/main
 
 ## Đợt 16 — 07/12/2026: Nhóm A — chia/gộp bảng rà soát sang Rust (7 tuyến)
 
