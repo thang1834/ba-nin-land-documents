@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 01/12/2026: kế hoạch cải thiện **49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ** (65); máy chủ **281 / 287** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 01/12/2026: kế hoạch cải thiện **49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ** (65); máy chủ **283 / 287** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
 
 ## 1. Cần người dùng
 
