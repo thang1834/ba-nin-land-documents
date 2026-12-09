@@ -55,15 +55,19 @@ def _sha(b):
 def _gieo_chuyen(m, cac_ho_so=(), viec_mo=()):
     """_gieo_nhap + hồ sơ chờ chuyển của NGAY. Mỗi hồ sơ: (thon, ma, trang_thai, nguoi, can_kiem,
     [(loai, rong, cao, xoay, goc, tuoi_trang_phut, co_tep)], ...). `co_tep=False` = có dòng Tep nhưng
-    không có tệp trong kho (thiếu ảnh trang). `viec_mo`: [(khoa_trung, trang_thai, tham_so)]."""
+    không có tệp trong kho (thiếu ảnh trang). Phần tử thứ 7 (không bắt buộc): ngày của hồ sơ, mặc định
+    NGAY — để gieo hồ sơ đã chuyển ngày khác mà `_da_co_ma` vẫn thấy (trùng mã qua `da_co`), còn
+    `kiem_lo` chỉ xét trùng mã trong cùng ngày. `viec_mo`: [(khoa_trung, trang_thai, tham_so)]."""
     c = _gieo_nhap(m)
     luc = datetime.now(timezone.utc)
     with sessionmaker_(m) as p:
         db0, admin, nv = c['db0'], c['id_admin'], c['id_nv']
         nguoi = {'nv': nv, 'admin': admin, None: None}
         c['ho_so'] = {}
-        for i, (thon, ma, tt, nd, ck, trang) in enumerate(cac_ho_so):
-            h = M.TnHoSo(dia_ban_id=db0, ngay=NGAY, thon=thon, ma=ma,
+        for i, hs in enumerate(cac_ho_so):
+            thon, ma, tt, nd, ck, trang = hs[:6]
+            ngay_hs = hs[6] if len(hs) > 6 else NGAY
+            h = M.TnHoSo(dia_ban_id=db0, ngay=ngay_hs, thon=thon, ma=ma,
                          khoa_ma=ma.lower() if ma else None, trang_thai=tt,
                          nguoi_dung_id=nguoi[nd], can_kiem=ck,
                          tao_luc=luc - timedelta(hours=1, minutes=i))
@@ -293,10 +297,15 @@ def test_chuyen_loc_ids_va_nguoi(may_nhap):
 
 
 def test_chuyen_trung_ma_va_thieu_ma(may_nhap):
-    """Trùng mã với hồ sơ đã chuyển cùng ngày → trung; trùng trong cùng lô → hồ sơ sau trung; chưa có mã → loi_chuyen."""
+    """Trùng mã qua `_da_co_ma` → trung; trùng mã CÙNG NGÀY thì `kiem_lo` đã loại ở mức LOI nên hồ sơ
+    ở lại, không có trong `ket_qua` (cả hai hồ sơ trùng nhau trong lô cũng vậy); chưa có mã → loi_chuyen.
+    Hành vi thật của Python (`scripts/may_chu/kiem_lo.py`, `tiep_nhan._da_co_ma`): nhánh `da_co` trong
+    `chuyen` chỉ bắt được mã đã chuyển NGÀY KHÁC (hoặc đã OCR ở phiên khác) — mã trùng cùng ngày thì
+    `kiem_lo` chặn trước, không tới được nhánh đó."""
     m = may_nhap
+    hom_qua = NGAY - timedelta(days=1)
     ho_so = (
-        ('Alpha', 'FF 111111', 'da_chuyen', 'nv', False, (('GCN', 1000, 1400, 0, None, 200, True),)),
+        ('Alpha', 'FF 111111', 'da_chuyen', 'nv', False, (('GCN', 1000, 1400, 0, None, 200, True),), hom_qua),
         ('Alpha', 'FF 111111', 'cho_chuyen', 'nv', False, (('GCN', 1000, 1400, 0, None, 200, True),)),
         ('Beta', None, 'cho_chuyen', 'nv', False, (('GCN', 1000, 1400, 0, None, 200, True),)),
         ('Alpha', 'FF 222222', 'cho_chuyen', 'nv', False, (('GCN', 1000, 1400, 0, None, 200, True),)),
@@ -306,12 +315,16 @@ def test_chuyen_trung_ma_va_thieu_ma(may_nhap):
     _so_kq(ra, rb)
     assert ra.status_code == 200
     kq = ra.json()['ket_qua']
+    # trùng mã đã chuyển ngày khác → trung qua da_co
     assert [k['ket_qua'] for k in kq if k['ma'] == 'FF 111111'] == ['trung']
+    assert [k for k in kq if k['ma'] == 'FF 111111'][0]['ghi_chu'] == \
+        f"Trùng mã với hồ sơ đã chuyển ngày {hom_qua.strftime('%d/%m/%Y')}"
     assert [k for k in kq if k['ma'] == ''][0]['ket_qua'] == 'loi_chuyen'
     assert [k for k in kq if k['ma'] == ''][0]['ghi_chu'] == 'Chưa có mã hồ sơ hợp lệ — sửa mã rồi chuyển lại'
-    assert [k['ket_qua'] for k in kq if k['ma'] == 'FF 222222'] == ['da_chuyen', 'trung']
-    assert kq[-1]['ghi_chu'].startswith('Trùng mã với hồ sơ đã chuyển ngày ')
-    assert ra.json()['viec'] and ra.json()['viec'][0]['so_ho_so'] == 1
+    # trùng mã cùng ngày trong lô: cả hai đều LOI ở kiem_lo → ở lại, không có trong ket_qua
+    assert [k for k in kq if k['ma'] == 'FF 222222'] == []
+    # không hồ sơ nào chuyển thật nên không xếp việc OCR
+    assert ra.json()['viec'] == []
     _so_anh(aa, ab)
 
 
