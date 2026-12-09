@@ -15,15 +15,17 @@ use loi::ma::loi_ma_xa;
 use loi::py;
 use loi::quy_doi::{Bang, Muc};
 use loi::ui_core::quan_tri_dia_ban::{self as qt, CAP_TINH, CAU_TEN_SAI, DiaChi, DongThon};
+use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
 use serde_json::value::RawValue;
 use sqlx::Row;
 use sqlx::postgres::PgRow;
 
-use super::than::Than;
+use super::than::{CHU_TU_DO, Co, Than, mau};
 use super::{Ghi, NhatKy, TraLoi, tra};
 use crate::bang_py::{DIA_CHI_2_CAP, QUY_DOI_TO, TEN_TINH_CHUAN};
+use crate::json_py::J as Jp;
 use crate::loi_api::{Kq, Loi, api, khong_co};
 use crate::sql_gio;
 
@@ -1752,6 +1754,356 @@ pub async fn thu_quy_doi_to(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     tra(StatusCode::OK, &Ra { to: v, ly_do })
 }
 
+// ------------------------------------------------------------------------------------------------------------ VBDLIS
+/// routers/quan_tri_dia_ban.py `sua_vbdlis` (GĐ C, 07/12/2026): sửa cấu hình VBDLIS của một địa bàn — ghi đè toàn bộ cột
+/// `dia_ban.cau_hinh_vbdlis` bằng khuôn `trung_tam/vbdlis_cau_hinh.py` (CauHinhVbdlis); `phien_ban_cau_hinh` tự tăng 1 (giá trị
+/// gửi lên bị ghi đè); ghi nhật ký trước / sau; khóa dòng địa bàn (FOR UPDATE). Chỉ quản trị viên; không Idempotency-Key,
+/// không sự kiện, không khóa lạc quan.
+pub async fn sua_vbdlis(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+    g.ai.chi_admin()?;
+    let mut t = g.than()?;
+    let ma = match t.chu("dia_ban", &CHU_TU_DO) {
+        Co::Gt(s) => s,
+        Co::Thieu => String::new(),
+        Co::Rong => {
+            t.sai("dia_ban");
+            String::new()
+        }
+        Co::Loi => String::new(),
+    };
+    let ch = match t.tho_gt("cau_hinh") {
+        None => None,
+        Some(r) => {
+            if r.get().trim_start().starts_with('{') {
+                Some(Jp::doc(r.get()).map_err(|_| Loi::Nhuong("cau_hinh đọc không được"))?)
+            } else {
+                t.sai("cau_hinh");
+                None
+            }
+        }
+    };
+    t.xong()?;
+    let r = sqlx::query(
+        "SELECT id, ma, ma_xa, phien_ban, cau_hinh_vbdlis::text AS cau_hinh_vbdlis FROM dia_ban WHERE ma = $1 FOR UPDATE",
+    )
+    .bind(py::cat(&ma))
+    .fetch_optional(&mut *g.kn)
+    .await?
+    .ok_or_else(|| khong_co(CAU_KHONG_CO))?;
+    let id: i64 = r.try_get("id")?;
+    let ma_db: String = r.try_get("ma")?;
+    let ma_xa: Option<String> = r.try_get("ma_xa")?;
+    let phien_ban: Option<i32> = r.try_get("phien_ban")?;
+    let cu_ch: Option<String> = r.try_get("cau_hinh_vbdlis")?;
+    let cu = match cu_ch.as_deref() {
+        None => Jp::Dict(Vec::new()),
+        Some(s) => Jp::doc(s).map_err(|_| Loi::Nhuong("cau_hinh_vbdlis cũ trong CSDL không phải JSON"))?,
+    };
+    let cu_cap = cap_theo_thu_tu(&cu).ok_or(Loi::Nhuong("cau_hinh_vbdlis cũ không phải đối tượng"))?;
+    let cu_phien = match lay(&cu_cap, "phien_ban_cau_hinh") {
+        None | Some(Jp::Trong) => 0i64,
+        Some(Jp::So(raw)) => match so_nguyen(raw) {
+            Some(n) => n,
+            None => return Err(Loi::Nhuong("phien_ban_cau_hinh cũ không phải số nguyên vừa i64")),
+        },
+        Some(_) => return Err(Loi::Nhuong("phien_ban_cau_hinh cũ không phải số")),
+    };
+    let mut moi = kiem_cau_hinh(ch.as_ref().unwrap_or(&Jp::Dict(Vec::new())))?;
+    if let (Some(m), Some(x)) = (lay_chu(&moi, "ma_dvhc"), ma_xa.as_deref()) {
+        if m != x {
+            return Err(sai(
+                &format!("Mã ĐVHC trong cấu hình ({m}) khác mã xã của địa bàn ({x})."),
+                "cau_hinh",
+            ));
+        }
+    }
+    let phien_moi = cu_phien.checked_add(1).ok_or(Loi::Nhuong("phien_ban_cau_hinh cũ quá lớn"))?;
+    if let Jp::Dict(ds) = &mut moi {
+        if let Some((_, v)) = ds.iter_mut().find(|(k, _)| k == "phien_ban_cau_hinh") {
+            *v = Jp::So(phien_moi.to_string());
+        }
+    }
+    let moi_chu = serde_json::to_string(&moi).map_err(|_| Loi::Nhuong("không viết được JSON cấu hình"))?;
+    let truoc = Jp::Dict(vec![("cau_hinh_vbdlis".to_string(), cu)]);
+    let sau = Jp::Dict(vec![("cau_hinh_vbdlis".to_string(), moi.clone())]);
+    let phien_ban_moi = phien_ban
+        .filter(|n| *n != 0)
+        .unwrap_or(1)
+        .checked_add(1)
+        .ok_or(Loi::Nhuong("phien_ban địa bàn quá lớn"))?;
+    sqlx::query("UPDATE dia_ban SET cau_hinh_vbdlis = $1::jsonb, phien_ban = $2 WHERE id = $3")
+        .bind(&moi_chu)
+        .bind(phien_ban_moi)
+        .bind(id)
+        .execute(&mut *g.kn)
+        .await?;
+    g.nhat_ky(NhatKy {
+        hanh_dong: "sua",
+        doi_tuong: "dia_ban",
+        doi_tuong_id: Some(id.to_string()),
+        truoc: Some(truoc),
+        sau: Some(sau),
+        dia_ban_id: Some(id),
+    })
+    .await?;
+    #[derive(Serialize)]
+    struct Tra {
+        ok: bool,
+        dia_ban: String,
+        phien_ban_cau_hinh: i64,
+    }
+    tra(StatusCode::OK, &Tra { ok: true, dia_ban: ma_db, phien_ban_cau_hinh: phien_moi })
+}
+
+mau!(MAU_MA_DVHC, r"^\d{5}$");
+mau!(MAU_CHE_DO_SBN, r"^(thua_dau|noi_moi_thua)$");
+mau!(MAU_KIEU_CHU, r"^(ho_gia_dinh_chu_ho|ca_nhan)$");
+mau!(MAU_MDSD_DAT_O, r"^(giu_ont|doi_odt)$");
+mau!(MAU_NGAY_KIEM_LAI, r"^\d{4}-\d{2}-\d{2}$");
+
+/// Các trường của CauHinhVbdlis theo thứ tự khai (model_dump cũng theo thứ tự này).
+const CAC_TRUONG_CAU_HINH: [&str; 13] = [
+    "ma_dvhc",
+    "ma_vbdlis",
+    "ten",
+    "quy_trinh",
+    "dieu_kien",
+    "nguon_goc",
+    "thoi_han",
+    "so_bien_nhan",
+    "kieu_chu",
+    "mdsd_dat_o",
+    "ghi_chu_kiem_lai",
+    "phien_ban_cau_hinh",
+    "ngay_kiem_lai",
+];
+
+/// Đối tượng JSON theo thứ tự gửi lên, khóa lặp: giá trị sau, chỗ của lần đầu (dict của Python). Không phải đối tượng → None.
+fn cap_theo_thu_tu(ch: &Jp) -> Option<Vec<(&str, &Jp)>> {
+    if !ch.la_dict() {
+        return None;
+    }
+    let mut ra: Vec<(&str, &Jp)> = Vec::new();
+    for (k, v) in ch.dict() {
+        match ra.iter_mut().find(|(x, _)| x == k) {
+            Some(x) => x.1 = v,
+            None => ra.push((k, v)),
+        }
+    }
+    Some(ra)
+}
+
+fn lay<'a>(cap: &'a [(&'a str, &'a Jp)], ten: &str) -> Option<&'a Jp> {
+    cap.iter().find(|(k, _)| *k == ten).map(|(_, v)| *v)
+}
+
+/// Chữ của một trường trong đối tượng đã kiểm; không phải chữ → None.
+fn lay_chu<'a>(ch: &'a Jp, ten: &str) -> Option<&'a str> {
+    match ch.lay(ten) {
+        Jp::Chu(s) => Some(s),
+        _ => None,
+    }
+}
+
+/// Số nguyên viết thường vừa i64 ("-0" → 0); số thực, chữ, bool, null → None.
+fn so_nguyen(raw: &str) -> Option<i64> {
+    let nguyen = !raw.is_empty() && raw.trim_start_matches('-').bytes().all(|b| b.is_ascii_digit());
+    nguyen.then(|| raw.parse::<i64>().ok()).flatten()
+}
+
+/// Kết quả đọc một trường `str | None`.
+enum ChuHayRong {
+    /// Không gửi hay null → mặc định None.
+    Trong,
+    /// Chữ đã qua mẫu kiểm.
+    Chu(String),
+    /// Lỗi đã ghi vào danh sách.
+    Loi,
+}
+
+/// Trường `str | None` (mẫu kiểm chỉ khi là chữ): lỗi theo câu của pydantic.
+fn chu_khuon(
+    cap: &[(&str, &Jp)],
+    ten: &str,
+    loc: &str,
+    mau: Option<&Regex>,
+    loi: &mut Vec<String>,
+) -> ChuHayRong {
+    let Some(v) = lay(cap, ten) else { return ChuHayRong::Trong };
+    match v {
+        Jp::Trong => ChuHayRong::Trong,
+        Jp::Chu(s) => {
+            if let Some(m) = mau {
+                if !m.is_match(s) {
+                    loi.push(format!("{loc}: String should match pattern '{}'", m.as_str()));
+                    return ChuHayRong::Loi;
+                }
+            }
+            ChuHayRong::Chu(s.clone())
+        }
+        _ => {
+            loi.push(format!("{loc}: Input should be a valid string"));
+            ChuHayRong::Loi
+        }
+    }
+}
+
+/// Giá trị chuẩn của một trường `str | None` (None → null); lỗi đã ghi vào `loi`.
+fn chu_chuan(cap: &[(&str, &Jp)], ten: &str, loc: &str, mau: Option<&Regex>, loi: &mut Vec<String>) -> Jp {
+    match chu_khuon(cap, ten, loc, mau, loi) {
+        ChuHayRong::Trong | ChuHayRong::Loi => Jp::Trong,
+        ChuHayRong::Chu(s) => Jp::Chu(s),
+    }
+}
+
+/// Mô hình con của CauHinhVbdlis (`NguonGoc` / `ThoiHan` / `SoBienNhan`): các trường đều `str | None`, lỗi theo thứ tự khai,
+/// khóa lạ sau cùng theo thứ tự gửi lên. Không gửi → mặc định (mọi trường None); null hay kiểu khác → lỗi cả mô hình.
+fn mo_hinh_con(
+    cap: &[(&str, &Jp)],
+    ten: &str,
+    ten_mo_hinh: &str,
+    cac: &[(&str, Option<&Regex>)],
+    loi: &mut Vec<String>,
+) -> Vec<(String, Jp)> {
+    let mac_dinh = || cac.iter().map(|(t, _)| (t.to_string(), Jp::Trong)).collect();
+    let Some(v) = lay(cap, ten) else { return mac_dinh() };
+    let Some(cap_con) = cap_theo_thu_tu(v) else {
+        loi.push(format!("{ten}: Input should be a valid dictionary or instance of {ten_mo_hinh}"));
+        return mac_dinh();
+    };
+    let mut ra = Vec::with_capacity(cac.len());
+    for (t, mau) in cac {
+        let loc = format!("{ten}.{t}");
+        ra.push((t.to_string(), chu_chuan(&cap_con, t, &loc, *mau, loi)));
+    }
+    for (k, _) in &cap_con {
+        if !cac.iter().any(|(t, _)| t == k) {
+            loi.push(format!("{ten}.{k}: Extra inputs are not permitted"));
+        }
+    }
+    ra
+}
+
+/// `date.fromisoformat` của validator `ngay_kiem_lai`: mẫu đã khớp; ngày không thật → câu của Python (năm, rồi tháng, rồi ngày).
+fn kiem_ngay(s: &str, loc: &str, loi: &mut Vec<String>) {
+    let b = s.as_bytes();
+    let so = |a: usize, z: usize| s.get(a..z).and_then(|t| t.parse::<u32>().ok());
+    let (y, m, d) = match (so(0, 4), so(5, 7), so(8, 10)) {
+        (Some(y), Some(m), Some(d)) if s.is_ascii() && b.len() == 10 && b[4] == b'-' && b[7] == b'-' => (y, m, d),
+        _ => {
+            loi.push(format!("{loc}: Value error, Invalid isoformat string: '{s}'"));
+            return;
+        }
+    };
+    if y == 0 {
+        loi.push(format!("{loc}: Value error, year 0 is out of range"));
+    } else if !(1..=12).contains(&m) {
+        loi.push(format!("{loc}: Value error, month must be in 1..12"));
+    } else {
+        let cuoi = match m {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29,
+            _ => 28,
+        };
+        if d == 0 || d > cuoi {
+            loi.push(format!("{loc}: Value error, day is out of range for month"));
+        }
+    }
+}
+
+/// `CauHinhVbdlis.model_validate` — trả về cấu hình chuẩn (đúng thứ tự khai, đủ trường, mặc định đã điền) hay lỗi 422 đúng câu
+/// của bản Python; số phải đổi kiểu (pydantic tự đổi "5" / 5.0 / true, số ngoài i64) thì nhường Python — đã đo bằng pydantic
+/// 2.13.5, bản ghim của repo.
+fn kiem_cau_hinh(ch: &Jp) -> Result<Jp, Loi> {
+    let ma_dvhc_mau = (*MAU_MA_DVHC).as_ref().ok_or(Loi::Nhuong("mẫu mã ĐVHC không dịch được"))?;
+    let che_do_mau = (*MAU_CHE_DO_SBN).as_ref().ok_or(Loi::Nhuong("mẫu chế độ số biên nhận không dịch được"))?;
+    let kieu_chu_mau = (*MAU_KIEU_CHU).as_ref().ok_or(Loi::Nhuong("mẫu kiểu chủ không dịch được"))?;
+    let mdsd_mau = (*MAU_MDSD_DAT_O).as_ref().ok_or(Loi::Nhuong("mẫu MĐSD đất ở không dịch được"))?;
+    let ngay_mau = (*MAU_NGAY_KIEM_LAI).as_ref().ok_or(Loi::Nhuong("mẫu ngày kiểm lại không dịch được"))?;
+    let cap = cap_theo_thu_tu(ch).ok_or(Loi::Nhuong("cau_hinh không phải đối tượng"))?;
+    let mut loi: Vec<String> = Vec::new();
+    let mut nhuong: Option<&'static str> = None;
+    let mut ra: Vec<(String, Jp)> = Vec::with_capacity(CAC_TRUONG_CAU_HINH.len());
+    ra.push(("ma_dvhc".to_string(), chu_chuan(&cap, "ma_dvhc", "ma_dvhc", Some(ma_dvhc_mau), &mut loi)));
+    ra.push(("ma_vbdlis".to_string(), chu_chuan(&cap, "ma_vbdlis", "ma_vbdlis", None, &mut loi)));
+    ra.push(("ten".to_string(), chu_chuan(&cap, "ten", "ten", None, &mut loi)));
+    ra.push(("quy_trinh".to_string(), chu_chuan(&cap, "quy_trinh", "quy_trinh", None, &mut loi)));
+    ra.push(("dieu_kien".to_string(), chu_chuan(&cap, "dieu_kien", "dieu_kien", None, &mut loi)));
+    ra.push((
+        "nguon_goc".to_string(),
+        Jp::Dict(mo_hinh_con(&cap, "nguon_goc", "NguonGoc", &[("dat_nn", None), ("dat_o", None)], &mut loi)),
+    ));
+    ra.push((
+        "thoi_han".to_string(),
+        Jp::Dict(mo_hinh_con(&cap, "thoi_han", "ThoiHan", &[("dat_nn", None), ("dat_o", None)], &mut loi)),
+    ));
+    ra.push((
+        "so_bien_nhan".to_string(),
+        Jp::Dict(mo_hinh_con(
+            &cap,
+            "so_bien_nhan",
+            "SoBienNhan",
+            &[("mau", None), ("che_do", Some(che_do_mau))],
+            &mut loi,
+        )),
+    ));
+    ra.push(("kieu_chu".to_string(), chu_chuan(&cap, "kieu_chu", "kieu_chu", Some(kieu_chu_mau), &mut loi)));
+    ra.push(("mdsd_dat_o".to_string(), chu_chuan(&cap, "mdsd_dat_o", "mdsd_dat_o", Some(mdsd_mau), &mut loi)));
+    let ghi_chu = match lay(&cap, "ghi_chu_kiem_lai") {
+        None => Vec::new(),
+        Some(Jp::Ds(ds)) => {
+            let mut ra = Vec::with_capacity(ds.len());
+            for (i, x) in ds.iter().enumerate() {
+                match x {
+                    Jp::Chu(s) => ra.push(Jp::Chu(s.clone())),
+                    _ => loi.push(format!("ghi_chu_kiem_lai.{i}: Input should be a valid string")),
+                }
+            }
+            ra
+        }
+        Some(_) => {
+            loi.push("ghi_chu_kiem_lai: Input should be a valid list".to_string());
+            Vec::new()
+        }
+    };
+    ra.push(("ghi_chu_kiem_lai".to_string(), Jp::Ds(ghi_chu)));
+    let mut phien: i64 = 1;
+    match lay(&cap, "phien_ban_cau_hinh") {
+        None => {}
+        Some(Jp::So(raw)) => match so_nguyen(raw) {
+            Some(n) if n >= 0 => phien = n,
+            _ => {
+                nhuong.get_or_insert("phien_ban_cau_hinh pydantic tự đổi kiểu hay ngoài i64");
+            }
+        },
+        Some(_) => {
+            nhuong.get_or_insert("phien_ban_cau_hinh không phải số nguyên viết thường");
+        }
+    }
+    ra.push(("phien_ban_cau_hinh".to_string(), Jp::So(phien.to_string())));
+    let ngay = match chu_khuon(&cap, "ngay_kiem_lai", "ngay_kiem_lai", Some(ngay_mau), &mut loi) {
+        ChuHayRong::Chu(s) => {
+            kiem_ngay(&s, "ngay_kiem_lai", &mut loi);
+            Jp::Chu(s)
+        }
+        ChuHayRong::Trong | ChuHayRong::Loi => Jp::Trong,
+    };
+    ra.push(("ngay_kiem_lai".to_string(), ngay));
+    for (k, _) in &cap {
+        if !CAC_TRUONG_CAU_HINH.contains(k) {
+            loi.push(format!("{k}: Extra inputs are not permitted"));
+        }
+    }
+    if !loi.is_empty() {
+        return Err(sai(&format!("Cấu hình VBDLIS không đúng khuôn: {}", loi.join("; ")), "cau_hinh"));
+    }
+    if let Some(vi) = nhuong {
+        return Err(Loi::Nhuong(vi));
+    }
+    Ok(Jp::Dict(ra))
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -1836,5 +2188,103 @@ mod test {
         assert_eq!((d.ten.as_str(), d.thon_cu.unwrap()[0].0.as_str()), ("A", "B"));
         assert!(dong_thon(&serde_json::json!({"ten": null})).is_err());
         assert!(dong_thon(&serde_json::json!(["A"])).is_err());
+    }
+
+    // ------------------------------------------------------------------------------------------------------------ VBDLIS
+    fn cau_hinh(s: &str) -> Jp {
+        Jp::doc(s).unwrap()
+    }
+
+    fn loi_422(kq: Result<Jp, Loi>) -> String {
+        match kq {
+            Err(Loi::Api { than, .. }) => than["loi"].as_str().unwrap_or_default().to_string(),
+            _ => panic!("mong lỗi 422, được {kq:?}"),
+        }
+    }
+
+    #[test]
+    fn vbdlis_cau_hinh_chuan() {
+        let ra = kiem_cau_hinh(&cau_hinh(
+            r#"{"ma_dvhc": "07519", "ma_vbdlis": "7519", "ten": "Xã Cẩm Lý", "quy_trinh": "BNI_XA_KH2959_DK_KCG", "dieu_kien": "3", "nguon_goc": {"dat_nn": "3", "dat_o": "2"}, "thoi_han": {"dat_nn": "năm 2076", "dat_o": "Lâu dài"}, "so_bien_nhan": {"mau": "KH2959.{ma_dvhc}.{to}.{thua}", "che_do": "thua_dau"}, "kieu_chu": "ho_gia_dinh_chu_ho", "mdsd_dat_o": "giu_ont", "ghi_chu_kiem_lai": ["a"], "phien_ban_cau_hinh": 5, "ngay_kiem_lai": "2026-01-15"}"#,
+        ))
+        .unwrap();
+        assert_eq!(
+            serde_json::to_string(&ra).unwrap(),
+            r#"{"ma_dvhc":"07519","ma_vbdlis":"7519","ten":"Xã Cẩm Lý","quy_trinh":"BNI_XA_KH2959_DK_KCG","dieu_kien":"3","nguon_goc":{"dat_nn":"3","dat_o":"2"},"thoi_han":{"dat_nn":"năm 2076","dat_o":"Lâu dài"},"so_bien_nhan":{"mau":"KH2959.{ma_dvhc}.{to}.{thua}","che_do":"thua_dau"},"kieu_chu":"ho_gia_dinh_chu_ho","mdsd_dat_o":"giu_ont","ghi_chu_kiem_lai":["a"],"phien_ban_cau_hinh":5,"ngay_kiem_lai":"2026-01-15"}"#
+        );
+        // {} → toàn mặc định, đúng thứ tự khai
+        let ra = kiem_cau_hinh(&cau_hinh("{}")).unwrap();
+        assert_eq!(
+            serde_json::to_string(&ra).unwrap(),
+            r#"{"ma_dvhc":null,"ma_vbdlis":null,"ten":null,"quy_trinh":null,"dieu_kien":null,"nguon_goc":{"dat_nn":null,"dat_o":null},"thoi_han":{"dat_nn":null,"dat_o":null},"so_bien_nhan":{"mau":null,"che_do":null},"kieu_chu":null,"mdsd_dat_o":null,"ghi_chu_kiem_lai":[],"phien_ban_cau_hinh":1,"ngay_kiem_lai":null}"#
+        );
+        // khóa lặp: giá trị sau, chỗ của lần đầu; null là giá trị hợp lệ của trường chữ
+        let ra = kiem_cau_hinh(&cau_hinh(r#"{"ma_dvhc": "1234", "ma_dvhc": null, "ten": "A"}"#)).unwrap();
+        assert_eq!(ra.lay("ma_dvhc"), &Jp::Trong);
+    }
+
+    #[test]
+    fn vbdlis_cau_hinh_loi_nhu_pydantic() {
+        // lỗi theo thứ tự khai, khóa lạ sau cùng theo thứ tự gửi lên
+        assert_eq!(
+            loi_422(kiem_cau_hinh(&cau_hinh(r#"{"ma_dvhc": "1234", "kieu_chu": "x", "zz": 1, "aa": 2}"#))),
+            "Cấu hình VBDLIS không đúng khuôn: ma_dvhc: String should match pattern '^\\d{5}$'; kieu_chu: String should match pattern '^(ho_gia_dinh_chu_ho|ca_nhan)$'; zz: Extra inputs are not permitted; aa: Extra inputs are not permitted"
+        );
+        // lỗi lồng: vị trí lồng + khóa lạ của mô hình con
+        assert_eq!(
+            loi_422(kiem_cau_hinh(&cau_hinh(r#"{"nguon_goc": {"dat_nn": 5, "zz": 1}, "so_bien_nhan": {"che_do": "x"}}"#))),
+            "Cấu hình VBDLIS không đúng khuôn: nguon_goc.dat_nn: Input should be a valid string; nguon_goc.zz: Extra inputs are not permitted; so_bien_nhan.che_do: String should match pattern '^(thua_dau|noi_moi_thua)$'"
+        );
+        // mô hình con không phải đối tượng; danh sách sai kiểu / phần tử sai kiểu (ghi đủ lỗi từng phần tử)
+        assert_eq!(
+            loi_422(kiem_cau_hinh(&cau_hinh(r#"{"nguon_goc": "x", "thoi_han": null}"#))),
+            "Cấu hình VBDLIS không đúng khuôn: nguon_goc: Input should be a valid dictionary or instance of NguonGoc; thoi_han: Input should be a valid dictionary or instance of ThoiHan"
+        );
+        assert_eq!(
+            loi_422(kiem_cau_hinh(&cau_hinh(r#"{"ghi_chu_kiem_lai": "x"}"#))),
+            "Cấu hình VBDLIS không đúng khuôn: ghi_chu_kiem_lai: Input should be a valid list"
+        );
+        assert_eq!(
+            loi_422(kiem_cau_hinh(&cau_hinh(r#"{"ghi_chu_kiem_lai": [1, "a", 2]}"#))),
+            "Cấu hình VBDLIS không đúng khuôn: ghi_chu_kiem_lai.0: Input should be a valid string; ghi_chu_kiem_lai.2: Input should be a valid string"
+        );
+        // ngày kiểm lại: mẫu rồi mới ngày thật (năm, tháng, ngày); chữ toàn chiều rộng khớp mẫu nhưng fromisoformat từ chối
+        for (ngay, cau) in [
+            ("2026-1-5", "ngay_kiem_lai: String should match pattern '^\\d{4}-\\d{2}-\\d{2}$'"),
+            ("2026-13-01", "ngay_kiem_lai: Value error, month must be in 1..12"),
+            ("2026-02-30", "ngay_kiem_lai: Value error, day is out of range for month"),
+            ("0000-01-01", "ngay_kiem_lai: Value error, year 0 is out of range"),
+            ("1900-02-29", "ngay_kiem_lai: Value error, day is out of range for month"),
+        ] {
+            assert_eq!(
+                loi_422(kiem_cau_hinh(&cau_hinh(&format!(r#"{{"ngay_kiem_lai": "{ngay}"}}"#)))),
+                format!("Cấu hình VBDLIS không đúng khuôn: {cau}"),
+                "{ngay}"
+            );
+        }
+        assert_eq!(
+            loi_422(kiem_cau_hinh(&cau_hinh(r#"{"ngay_kiem_lai": "２０２６-０１-１５"}"#))),
+            "Cấu hình VBDLIS không đúng khuôn: ngay_kiem_lai: Value error, Invalid isoformat string: '２０２６-０１-１５'"
+        );
+        assert!(kiem_cau_hinh(&cau_hinh(r#"{"ngay_kiem_lai": "2024-02-29"}"#)).is_ok()); // năm nhuận
+        assert!(kiem_cau_hinh(&cau_hinh(r#"{"ma_dvhc": "１２３４５"}"#)).is_ok()); // \d khớp chữ số toàn chiều rộng như re của Python
+        // số phải đổi kiểu thì nhường Python (pydantic tự đổi "5" / 5.0 / true; ngoài i64; -1 là lỗi nhưng cũng nhường)
+        for s in [
+            r#"{"phien_ban_cau_hinh": "5"}"#,
+            r#"{"phien_ban_cau_hinh": 5.0}"#,
+            r#"{"phien_ban_cau_hinh": true}"#,
+            r#"{"phien_ban_cau_hinh": 1.5}"#,
+            r#"{"phien_ban_cau_hinh": "abc"}"#,
+            r#"{"phien_ban_cau_hinh": -1}"#,
+            r#"{"phien_ban_cau_hinh": null}"#,
+            r#"{"phien_ban_cau_hinh": 1180591620717411303424}"#,
+            r#"{"phien_ban_cau_hinh": [1]}"#,
+        ] {
+            assert!(matches!(kiem_cau_hinh(&cau_hinh(s)), Err(Loi::Nhuong(_))), "{s}");
+        }
+        assert_eq!(
+            kiem_cau_hinh(&cau_hinh(r#"{"phien_ban_cau_hinh": 0}"#)).unwrap().lay("phien_ban_cau_hinh"),
+            &Jp::So("0".to_string())
+        );
     }
 }
