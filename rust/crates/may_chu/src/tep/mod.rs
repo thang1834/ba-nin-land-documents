@@ -10,6 +10,7 @@ mod ban_app;
 mod ban_tho;
 mod bao_cao;
 pub(crate) mod chia;
+mod goi;
 pub(crate) mod goi_zip;
 pub(crate) mod ho_so;
 pub(crate) mod kho;
@@ -63,6 +64,10 @@ macro_rules! tuyen_tep {
     ($duong:literal, $lam:expr, ghi) => {
         tuyen_tep!(@ $duong, $lam, false, true)
     };
+    // GET có ghi CSDL, chỉ thiết bị máy thợ được gọi (goi)
+    ($duong:literal, $lam:expr, $cho_tho:literal, ghi) => {
+        tuyen_tep!(@ $duong, $lam, $cho_tho, true)
+    };
     (@ $duong:literal, $lam:expr, $cho_tho:literal, $ghi:literal) => {
         TuyenTep {
             duong: $duong,
@@ -91,6 +96,7 @@ pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/api/v1/tho/tep/{chu}", kho::tep_tho, true),
     tuyen_tep!("/api/v1/tho/ban-rust", ban_tho::ban_rust, true),
     tuyen_tep!("/api/v1/tho/ban-rust/{chu}/tep/{chu}", ban_tho::tep, true),
+    tuyen_tep!("/api/v1/tho/viec/{id}/goi", goi::goi, true, ghi),
     tuyen_tep!("/api/v1/bao-cao/{id}/tai", bao_cao::tai, ghi),
     tuyen_tep!("/api/v1/bao-cao/{id}/thong-bao", bao_cao::thong_bao, ghi),
     tuyen_tep!("/api/v1/bao-cao/{id}/ho-so", ho_so::tai_ho_so, ghi),
