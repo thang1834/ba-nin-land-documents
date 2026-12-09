@@ -408,7 +408,9 @@ def test_a6_so_dong_them(may, tmp_path):
     a, _ = _so_hai_ban(may, tmp_path,
                        them1=[{'_ma_ho_so': 'HS1', '_trang_thai': 'Chưa kiểm', 'H': 'NGƯỜI THÊM', 'J': '1990'}])
     assert a['so']['thong_ke']['them'] == 1
-    assert a['so']['them'][0]['ma'] == 'HS1' and a['so']['them'][0]['id'] is None
+    # update_review sinh ID "<mã>#tay<n>" cho dòng thêm (HS1 đã có #tay1 nên dòng này là
+    # #tay2) — so_sanh giữ nguyên id đó trong them[0]; kỳ vọng cũ "id is None" là sai (đợt 3).
+    assert a['so']['them'][0]['ma'] == 'HS1' and a['so']['them'][0]['id'] == 'HS1#tay2'
 
 
 def test_a6_so_dong_de_xuat_xoa(may, tmp_path):
@@ -464,7 +466,9 @@ def test_a6_so_voi_bang_luc_chia(may, tmp_path):
     assert a.status_code == b.status_code == 200
     assert _chuan(a.json(), a.json()['token']) == _chuan(b.json(), b.json()['token'])
     assert a.json()['so_thang'] is False and a.json()['thong_ke']['xung_dot'] == 1
-    assert a.json()['o'][0]['goc'] == 'TRẦN THỊ B'
+    # 'goc' là giá trị lúc chia, lấy nguyên từ seed (_gieo_ra_soat: HS1#2 H='Trần Thị B');
+    # không có bước chuẩn hoá hoa/thường nào — kỳ vọng cũ 'TRẦN THỊ B' là sai (đợt 3).
+    assert a.json()['o'][0]['goc'] == 'Trần Thị B'
 
 
 def test_a6_so_chua_chon_ban_goc_422(may, tmp_path):
