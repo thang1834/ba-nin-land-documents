@@ -30,7 +30,6 @@ use crate::ban_web::bam_hex;
 use crate::csdl::json;
 use crate::json_py::{J, ngay_thuong};
 use crate::loi_api::{Kq, Loi, api};
-use crate::sql_gio_vn;
 use crate::tep::ghep_pdf;
 use crate::tep::kho::mo as mo_kho;
 use crate::tep::tiep_nhan::{THU_MUC_LAM_RO, la_the};
@@ -128,9 +127,6 @@ pub async fn chuyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     if let Some(cu) = g.lap_lai(&mut lap).await? {
         return Ok(cu);
     }
-    let hom_nay: String = sqlx::query_scalar(concat!("SELECT ", sql_gio_vn!("clock_timestamp()", "YYYY-MM-DD")))
-        .fetch_one(&mut *g.kn)
-        .await?;
     let cac = ho_so_ngay_khoa(&mut *g.kn, id, &ngay).await?;
     let kiem = kiem_ngay(&cac)?;
     let mut da_co = da_co_ma(&mut *g.kn, id).await?;
@@ -165,7 +161,7 @@ pub async fn chuyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         };
         let mut tep = Vec::new();
         if ly_do.is_empty() {
-            match dung_pdf(g, &goc_kho, h, &ma, &sha_trang, &hom_nay).await {
+            match dung_pdf(g, &goc_kho, h, &ma, &sha_trang).await {
                 Ok(t) => tep = t,
                 Err(DungLoi::KhongDungDuoc) => {
                     ly_do = "Không dựng được hồ sơ: thiếu ảnh trang trong kho tệp".to_string();
@@ -458,14 +454,15 @@ async fn xep_viec_ocr(
 // ------------------------------------------------------------------------------------------------------------ dựng PDF
 
 /// `tiep_nhan.dung_pdf`: ghép `"<Mã> - GCN.pdf"`, `"<Mã> - GT.pdf"` (ảnh đã xoay) vào kho tệp
-/// → [{ten, sha256, so_trang}]. Loại nào không có trang thì bỏ qua.
+/// → [{ten, sha256, so_trang}]. Loại nào không có trang thì bỏ qua. Như bản Python: chỉ nhập kho
+/// (`kho.nhap`) + ghi dòng `tep` (`tep_id`) — không ghi bảng nào khác (bản cũ từng INSERT vào
+/// `tn_chuyen`, bảng không tồn tại, làm cả tuyến nhường Python mỗi khi dựng PDF).
 async fn dung_pdf(
     g: &mut Ghi<'_>,
     goc_kho: &Path,
     h: &HoSo,
     ma: &str,
     sha_trang: &HashMap<i64, Option<String>>,
-    hom_nay: &str,
 ) -> Result<Vec<TepChuyen>, DungLoi> {
     let mut ra = Vec::new();
     for loai in ["GCN", "GT"] {
@@ -482,15 +479,7 @@ async fn dung_pdf(
         let sha = bam_hex(&pdf);
         let co = i64::try_from(pdf.len()).map_err(|_| Loi::Nhuong("cỡ tệp"))?;
         nhan_kho(goc_kho, &sha, Bytes::from(pdf)).await.map_err(|_| DungLoi::KhongDungDuoc)?;
-        let tep_id = tep_id(g, &sha, co).await?;
-        sqlx::query("INSERT INTO tn_chuyen (ho_so_id, tep_id, loai, ngay) VALUES ($1, $2, $3, $4::text::date)")
-            .bind(h.id)
-            .bind(tep_id)
-            .bind(loai)
-            .bind(hom_nay)
-            .execute(&mut *g.kn)
-            .await
-            .map_err(|e| DungLoi::Nhuong(e.into()))?;
+        tep_id(g, &sha, co).await?;
         ra.push(TepChuyen { ten: format!("{ma} - {loai}.pdf"), sha256: sha, so_trang: trang.len() });
     }
     Ok(ra)
