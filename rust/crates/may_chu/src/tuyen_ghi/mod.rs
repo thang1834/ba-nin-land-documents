@@ -27,7 +27,7 @@ mod don_mo;
 mod don_tep;
 mod gioi_han;
 mod google_sheet;
-mod kho;
+pub(crate) mod kho;
 mod khoi_phuc;
 mod kiem_trung;
 mod nguoi;
