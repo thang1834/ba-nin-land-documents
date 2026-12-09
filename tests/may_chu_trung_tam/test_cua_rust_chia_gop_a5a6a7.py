@@ -187,9 +187,16 @@ def _anh_gop(m, po):
         return {
             'nap': dem('gop_nap_bang'),
             'so': dem('gop_ket_qua_so'),
+            # ma_dong KHÔNG duy nhất: EP#1 có 2 dòng (cùng phiên ep, khác bảng ra_soat.xlsx /
+            # ra_soat_cu_20261101.xlsx, gia_tri 'Ép' vs 'Cũ'). ORDER BY chỉ ma_dong thì thứ tự
+            # 2 dòng này không xác định — bảng bị DELETE + gieo lại trước mỗi lượt (_gieo/don_bang)
+            # nên layout heap đổi theo lịch sử suite + autovacuum, py và rs có thể thấy thứ tự khác
+            # nhau → so 'anh' lúc đậu lúc đỏ, test đỏ đổi giữa các lần chạy (đợt 4). Thêm bang, id
+            # làm tiebreaker để thứ tự luôn xác định (bang 'ra_soat.xlsx' < 'ra_soat_cu...' nên
+            # giữ đúng thứ tự thường thấy trước đây).
             'dong': [(r.ma_dong, r.trang_thai, json.dumps(r.gia_tri, ensure_ascii=False, sort_keys=True))
                      for r in kn.execute(text(
-                         "SELECT ma_dong, trang_thai, gia_tri FROM ra_soat_dong ORDER BY ma_dong"))],
+                         "SELECT ma_dong, trang_thai, gia_tri FROM ra_soat_dong ORDER BY ma_dong, bang, id"))],
             'ls_gop': dem('lich_su', "WHERE nguon = 'gop' AND bang = 'ra_soat_dong'"),  # cột `nguon` chỉ có ở `lich_su`; `tn_lich_su` không có cột này
             'viec_so_nen': dem('viec', f"WHERE khoa_trung = 'so_nen:{po}:ra_soat.xlsx'"
                                        " AND trang_thai IN ('cho', 'dang_lam')"),
