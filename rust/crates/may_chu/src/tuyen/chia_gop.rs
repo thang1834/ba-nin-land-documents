@@ -12,7 +12,7 @@
 //! theo nghĩa không thêm dòng nào vào file công tắc — xem GHI-CHU.md §5.
 
 use std::borrow::Cow;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use hyper::StatusCode;
 use sqlx::{PgConnection, Row};
@@ -69,8 +69,9 @@ pub async fn tong_quan(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         _ => return Err(Loi::Nhuong("chưa đặt kho tệp (Python trả 503)")),
     };
     let lan = cac_lan_chia(&mut kn, &kho, po.dia_ban_id, &po.ma).await?;
-    kn.tra(&()).await?;
-    tokio::task::block_in_place(|| {
+    // `lan` chứa `Rc` nên không để sống qua await: làm phần JSON đồng bộ xong
+    // rồi mới trả kết nối (tuyến chỉ đọc nên commit sau cũng an toàn).
+    let ra = tokio::task::block_in_place(|| {
         let dong = rd::cac_dong(&ds)?;
         let ho_so = chia_gop::ho_so_cua_bang(&dong)?;
         let mut lan_chia = Vec::with_capacity(lan.len());
@@ -85,7 +86,9 @@ pub async fn tong_quan(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             (Cow::Borrowed("lan_chia"), V::Ds(lan_chia)),
         ]));
         json::in_ra(&than)
-    })
+    })?;
+    kn.tra(&()).await?;
+    Ok(ra)
 }
 
 /// Các lần chia của phiên, mới nhất trước — như Python
