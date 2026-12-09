@@ -40,7 +40,7 @@ struct Don {
 
 /// `list[int] | None`: không gửi / null → None; chỉ nhận mảng số nguyên viết thường, tối đa 2000 phần tử — dạng khác pydantic tự đổi
 /// kiểu hay báo lỗi lồng: nhường.
-fn ds_so(t: &Than, ten: &str) -> Kq<Option<Vec<i64>>> {
+pub(super) fn ds_so(t: &Than, ten: &str) -> Kq<Option<Vec<i64>>> {
     let Some(v) = t.tho_gt(ten) else { return Ok(None) };
     if v.get().trim() == "null" {
         return Ok(None);
