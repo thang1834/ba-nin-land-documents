@@ -90,6 +90,7 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/nhat-ky", nhat_ky::nhat_ky),
     tuyen!("/api/v1/dia-ban", dia_ban::danh_sach),
     tuyen!("/api/v1/dia-ban/{id}/thon", dia_ban::thon),
+    tuyen!("/api/v1/dia-ban/{id}/vbdlis/cau-hinh", dia_ban::cau_hinh_vbdlis),
     tuyen!("/api/v1/dia-ban/{id}/viec", viec::danh_sach),
     tuyen!("/api/v1/dia-ban/{id}/viec-ton", viec_ton::tinh),
     tuyen!("/api/v1/dia-ban/{id}/phien-ocr", ra_soat::danh_sach_phien),

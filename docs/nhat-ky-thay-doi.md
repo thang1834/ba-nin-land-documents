@@ -4,6 +4,15 @@ Tóm tắt cho người đọc nhanh: mỗi đợt làm việc một mục, vài
 
 Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc ghi các dòng mốc của đợt vào `bao-tri.md`). Không ghi gì không có dòng mốc nguồn.
 
+## Đợt 18 — 09/12/2026: VBDLIS `cau-hinh` ×2 sang Rust (2 tuyến)
+
+PR gộp: #1001.
+
+- Cả 2 tuyến cấu hình VBDLIS theo địa bàn có bản Rust, 1 PR: `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh` (`tuyen/dia_ban.rs::cau_hinh_vbdlis` — đọc cột `dia_ban.cau_hinh_vbdlis`, giữ nguyên chữ JSONB và thứ tự khóa của `ra_cau_hinh`) và `PUT /api/v1/quan-tri-dia-ban/vbdlis/cau-hinh` (`tuyen_ghi/quan_tri_dia_ban.rs::sua_vbdlis` — chỉ quản trị viên, khóa dòng địa bàn `FOR UPDATE` trước khi kiểm khuôn, ghi đè toàn bộ cột, `phien_ban_cau_hinh` tự tăng 1, nhật ký trước/sau, không Idempotency-Key / sự kiện như bản Python).
+- Khuôn kiểm viết lại đúng câu pydantic 2.13.5 (bản ghim của repo, đã đo bằng probe): lỗi theo thứ tự khai của mô hình, khóa lạ sau cùng theo thứ tự gửi lên (kể cả mô hình con `nguon_goc` / `thoi_han` / `so_bien_nhan`); ngày kiểm lại kiểm mẫu rồi mới ngày thật (năm, tháng, ngày); số phải đổi kiểu (`"5"` / 5.0 / true, số ngoài i64, -1, 1.5) thì nhường Python; cấu hình rỗng `{}` hợp lệ (mọi trường cho None, về mặc định).
+- Không migration mới (cột JSONB đã có từ #991); cửa Rust **tắt mặc định** (tuyến ghi ở lại Python); bật tuyến ghi chỉ sau khi parity test đậu trên máy quản trị với dữ liệu thật.
+- Test mới 2 test (`test_cua_rust_vbdlis_cau_hinh.py` 2 — chuỗi GET + PUT so trả lời và ảnh chụp mọi bảng, PUT thành công so nhật ký trước/sau và phiên bản) + 3 unit test Rust (`kiem_cau_hinh` đúng câu lỗi / ngày / số nhường, thứ tự khóa trả lời GET); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
+- Tổng kết đợt: 284/287 tuyến có bản Rust (84 đọc / 175 ghi / 25 tệp, 3 chưa chuyển: sức khỏe, `buoc-0`, `chuyen`); README 5.038 test.
 ## Đợt 17 — 09/12/2026: Gói vùng tạm cho máy thợ sang Rust (1 tuyến)
 
 PR gộp: #1000.

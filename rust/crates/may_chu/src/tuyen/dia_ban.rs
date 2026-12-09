@@ -220,6 +220,37 @@ pub async fn thon(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     kn.tra(&ra).await
 }
 
+// ------------------------------------------------------------------------------------------------------------ VBDLIS
+/// routers/dia_ban.py `cau_hinh_vbdlis`: cấu hình VBDLIS của địa bàn, đọc từ cột `dia_ban.cau_hinh_vbdlis` — quản trị viên +
+/// người có quyền xem ở địa bàn. Thứ tự khóa của trả lời như `vbdlis_cau_hinh.ra_cau_hinh`; `cau_hinh` giữ nguyên chữ JSONB
+/// (PostgreSQL đã xếp khóa khi lưu, như `json.loads` rồi `json.dumps` của bản Python).
+#[derive(Serialize)]
+struct CauHinhVbdlisTra {
+    dia_ban_id: i64,
+    ma: String,
+    ma_xa: Option<String>,
+    cau_hinh: Box<RawValue>,
+}
+
+pub async fn cau_hinh_vbdlis(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
+    let id = yc.id()?;
+    let (mut kn, ai) = yc.vao().await?;
+    dia_ban_duoc_xem(&mut kn, &ai, id).await?;
+    let r = sqlx::query("SELECT id, ma, ma_xa, cau_hinh_vbdlis::text AS cau_hinh FROM dia_ban WHERE id = $1")
+        .bind(id)
+        .fetch_one(&mut *kn)
+        .await?;
+    let ch: Option<String> = r.try_get("cau_hinh")?;
+    kn.tra(&CauHinhVbdlisTra {
+        dia_ban_id: r.try_get("id")?,
+        ma: r.try_get("ma")?,
+        ma_xa: r.try_get("ma_xa")?,
+        cau_hinh: RawValue::from_string(ch.unwrap_or_else(|| "{}".into()))
+            .map_err(|_| Loi::Nhuong("cau_hinh_vbdlis trong CSDL không phải JSON"))?,
+    })
+    .await
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -251,5 +282,19 @@ mod test {
         );
         assert_eq!(ra(r#"{"B": ["2"]}"#), r#"{"B": ["2"]}"#);
         assert_eq!(ra("null"), "{}");
+    }
+
+    #[test]
+    fn cau_hinh_vbdlis_giu_thu_tu_khoa() {
+        let tra = CauHinhVbdlisTra {
+            dia_ban_id: 1,
+            ma: "bac_ninh/cam_ly".into(),
+            ma_xa: Some("07519".into()),
+            cau_hinh: RawValue::from_string("{}".into()).unwrap(),
+        };
+        assert_eq!(
+            serde_json::to_string(&tra).unwrap(),
+            r#"{"dia_ban_id":1,"ma":"bac_ninh/cam_ly","ma_xa":"07519","cau_hinh":{}}"#
+        );
     }
 }
