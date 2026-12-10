@@ -6,7 +6,7 @@ Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc 
 
 ## Đợt 19 — 09/12/2026: Chuyển hồ sơ vào OCR sang Rust (1 tuyến)
 
-PR gộp: (chưa mở — nhánh `claude/rust-nhom-c-chuyen`).
+PR gộp: #1002 (chưa gộp).
 
 - `POST /api/v1/dia-ban/{id}/tiep-nhan/chuyen` (`tuyen_ghi/tiep_nhan_chuyen.rs` + `tep/ghep_pdf.rs` — ghép PDF bằng lopdf, không migration mới): khóa hồ sơ trong ngày `FOR UPDATE`, lọc hồ sơ chuyển được (chờ chuyển, hoặc đang chụp mà 120 giây không có trang mới; kiểm lô; lọc `ids` / `nguoi`), chặn `409 dang_ocr` khi thôn đang chạy OCR, mỗi hồ sơ ghép `"<Mã> - GCN.pdf"` / `"<Mã> - GT.pdf"` từ ảnh trang trong kho rồi xếp 1 việc OCR mỗi thôn.
 - Quyết định đã chốt (người dùng 09/12/2026, lật quyết định cũ "Ở lại Python cả tuyến: Chuyển" với điều kiện Rust đủ tốt): chuẩn parity PDF và warp/xoay — cái nào tốt hơn thì dùng cái đó; thiếu cache `.lam_ro_gt` thì chuyển qua Rust nếu làm được. Đánh giá giai đoạn 1: Rust dùng cho toàn tuyến, không nhường Python ở đâu — ghép PDF Rust tốt hơn hoặc bằng Python (trang không cần biến đổi thì nhúng nguyên byte JPEG gốc, không tái mã hóa; trang biến đổi tái mã hóa JPEG quality 92, ≥ 90 của Python), warp/xoay tương đương (nắn phối cảnh `anh::nan` = Pillow PERSPECTIVE+BICUBIC đã kiểm trên 860 ảnh thật; xoay 90° là hoán vị điểm ảnh chính xác), thiếu cache GT làm được tương đương trong Rust (đủ các bước: giải mã + EXIF, nắn, resize Lanczos, làm rõ thẻ, JPEG quality 92, khóa cache trùng Python). Kiểm chứng trên 9 PDF thật (5 GCN + 4 GT, 26 trang): số trang / khổ trang / kích thước ảnh trùng hệt Python; ảnh Rust trùng từng byte với ảnh gốc (lệch điểm ảnh 0), Python tái mã hóa lệch trung bình 0,12–0,21/kênh; file Rust nhỏ hơn Python ~35–40%.
