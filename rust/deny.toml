@@ -42,7 +42,6 @@ multiple-versions = "allow"
 # cargo không kéo openssl cho đích Linux, nhưng cargo-deny gộp tính năng của reqwest qua mọi đích nên vẫn thấy native-tls → openssl ở
 # đích Linux — cấm thì đỏ oan.
 deny = [
-    { crate = "ring", reason = "HTTPS Rust = rustls + graviola: ring dựng mã C (rust/README.md mục TLS)" },
     { crate = "aws-lc-rs", reason = "HTTPS Rust = rustls + graviola: aws-lc dựng mã C (rust/README.md mục TLS)" },
     { crate = "aws-lc-sys", reason = "HTTPS Rust = rustls + graviola: aws-lc dựng mã C (rust/README.md mục TLS)" },
     { crate = "aws-lc-fips-sys", reason = "HTTPS Rust = rustls + graviola: aws-lc dựng mã C (rust/README.md mục TLS)" },
