@@ -337,7 +337,11 @@ pub async fn bang_file(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             let to = if f.to.len() <= 8 {
                 f.to.join(", ")
             } else {
-                format!("{} tờ: {} …", f.to.len(), f.to.iter().take(6).cloned().collect::<Vec<_>>().join(", "))
+                format!(
+                    "{} tờ: {} …",
+                    f.to.len(),
+                    f.to.iter().take(6).cloned().collect::<Vec<_>>().join(", ")
+                )
             };
             let doc_luc: String = f.doc_luc.replacen('T', " ", 1).chars().take(16).collect();
             let dung_luong = if f.kich_thuoc >= 1024 * 1024 {
