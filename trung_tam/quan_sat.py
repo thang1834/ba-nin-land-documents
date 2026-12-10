@@ -126,7 +126,7 @@ class GanMaYeuCau:
         def dem(ma_tra_loi):
             ms = (time.perf_counter() - bat_dau) * 1000
             cham = 0 < self.cham_ms <= ms
-            pt = scope['method'] if scope['method'] in PHUONG_THUC else 'KHÁC'     # phương thức lạ của máy quét không làm phình SoDo
+            pt = scope['method'] if scope['method'] in PHUONG_THUC else 'KHAC'     # phương thức lạ của máy quét không làm phình SoDo (nhãn phải ASCII: header x-banin-tuyen không nhận ký tự có dấu)
             self.so_do.ghi(f'{pt} {_tuyen(scope)}', ma_tra_loi, ms, cham)
             da_tra.append(ma_tra_loi)
             return ms, cham
@@ -134,7 +134,7 @@ class GanMaYeuCau:
         async def gui(tin):
             if tin['type'] == 'http.response.start':
                 tin['headers'] = [*(h for h in tin.get('headers') or () if h[0].lower() not in (_TEN, _TEN_TUYEN)),
-                                  (_TEN, ma.encode()), (_TEN_TUYEN, f"{scope['method'] if scope['method'] in PHUONG_THUC else 'KHÁC'} {_tuyen(scope)}".encode())]
+                                  (_TEN, ma.encode()), (_TEN_TUYEN, f"{scope['method'] if scope['method'] in PHUONG_THUC else 'KHAC'} {_tuyen(scope)}".encode())]
                 ms, cham = dem(tin['status'])
                 if cham:
                     nhat_ky.warning('yêu cầu chậm %d ms · %s %s → %d · mã %s', ms, scope['method'], _tuyen(scope), tin['status'], ma)
