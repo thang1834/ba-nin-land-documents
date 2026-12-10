@@ -392,11 +392,7 @@ pub async fn dong_hien_tai(
 /// `bo_chay.dong_nhu_buoc_5`: `RS.doc_bang` (đã sắp theo `id` ở
 /// `dong_hien_tai`) → `_dong_du_cot` (điền cột `KHONG_COT` từ `HoSo.ket_qua`,
 /// ngày `D`/`J` dạng chuỗi → date) → `_norm_read` từng ô `DATA_COLUMNS`.
-async fn dong_nhu_buoc_5(
-    kn: &mut PgConnection,
-    phien_ocr_id: i64,
-    ds: &[BanGhi],
-) -> Kq<Vec<Tu>> {
+async fn dong_nhu_buoc_5(kn: &mut PgConnection, phien_ocr_id: i64, ds: &[BanGhi]) -> Kq<Vec<Tu>> {
     let mut may_doc: Option<HashMap<String, Tu>> = None;
     let mut ra = Vec::with_capacity(ds.len());
     for bg in ds {
@@ -430,15 +426,11 @@ async fn dong_nhu_buoc_5(
 /// `may_doc_cua_bang` của file A2 (`tuyen_ghi/chia_gop.rs`): JSON hồ sơ
 /// (`HoSo.ket_qua.rows`, mỗi dòng có `_id`) theo ID dòng — chỉ đọc khi bảng
 /// có dòng thiếu cột (bảng cũ). Ngày `D`/`J` dạng chuỗi `yyyy-mm-dd` → date.
-async fn may_doc_cua_bang(
-    kn: &mut PgConnection,
-    phien_ocr_id: i64,
-) -> Kq<HashMap<String, Tu>> {
-    let ds: Vec<(String, String)> =
-        sqlx::query_as("SELECT ma, ket_qua::text FROM ho_so WHERE phien_ocr_id = $1")
-            .bind(phien_ocr_id)
-            .fetch_all(&mut *kn)
-            .await?;
+async fn may_doc_cua_bang(kn: &mut PgConnection, phien_ocr_id: i64) -> Kq<HashMap<String, Tu>> {
+    let ds: Vec<(String, String)> = sqlx::query_as("SELECT ma, ket_qua::text FROM ho_so WHERE phien_ocr_id = $1")
+        .bind(phien_ocr_id)
+        .fetch_all(&mut *kn)
+        .await?;
     let mut ra: HashMap<String, Tu> = HashMap::new();
     for (ma, chu) in ds {
         let j = doc_json(&chu)?;
@@ -457,14 +449,10 @@ async fn may_doc_cua_bang(
             let mut d = Tu::default();
             for (k, v) in &t.0 {
                 let v = match (k.as_ref(), v) {
-                    ("D" | "J", V::Chu(s))
-                        if s.len() == 10 && s.as_bytes().get(4) == Some(&b'-') =>
-                    {
-                        match loi::ngay::ngay(s) {
-                            Some(ng) => V::Ngay(ng),
-                            None => v.clone(),
-                        }
-                    }
+                    ("D" | "J", V::Chu(s)) if s.len() == 10 && s.as_bytes().get(4) == Some(&b'-') => match loi::ngay::ngay(s) {
+                        Some(ng) => V::Ngay(ng),
+                        None => v.clone(),
+                    },
                     _ => v.clone(),
                 };
                 d.0.push((k.clone(), v));
@@ -542,11 +530,7 @@ fn chuan_o(c: &str, v: V) -> Kq<V> {
                     V::Chu(nam)
                 } else if c == "J" {
                     let t = chu_cua(&v)?;
-                    if t.is_empty() {
-                        V::Rong
-                    } else {
-                        V::Chu(t)
-                    }
+                    if t.is_empty() { V::Rong } else { V::Chu(t) }
                 } else {
                     V::Rong
                 }
@@ -601,10 +585,7 @@ fn chuan_o(c: &str, v: V) -> Kq<V> {
             } else if rs::TEXT_COLS.contains(&c) {
                 // chữ bỏ đuôi `.0` nếu toàn số
                 let t = s.strip_suffix(".0").unwrap_or(&s);
-                if !t.is_empty()
-                    && t.bytes().all(|b| b.is_ascii_digit())
-                    && t.parse::<f64>().is_ok()
-                {
+                if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) && t.parse::<f64>().is_ok() {
                     V::Chu(t.to_string())
                 } else {
                     V::Chu(s)
