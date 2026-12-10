@@ -38,17 +38,17 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 
 use axum::body::{Body, Bytes};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use http_body::Body as _;
 use hyper::header;
 use hyper::{Request, Response, StatusCode};
 use serde::Serialize;
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::value::RawValue;
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
-use sqlx::types::Json;
 use sqlx::Row;
+use sqlx::types::Json;
 
 use super::than::{CHU_TU_DO, Chu, Co};
 use super::{Ghi, NhatKy, Rong, TraLoi, dat_ngu_canh, loi_500, ngau_nhien, tra};
@@ -119,12 +119,7 @@ pub async fn chia(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let ma_bang: HashSet<&str> = ds.iter().map(|b| b.ma_ho_so.as_str()).collect();
     let giao_chuan: Vec<(String, Vec<String>)> = giao_tho
         .iter()
-        .map(|(ten, ma)| {
-            (
-                ten.clone(),
-                ma.iter().map(|m| py::cat(&py::nfc(m)).to_string()).collect(),
-            )
-        })
+        .map(|(ten, ma)| (ten.clone(), ma.iter().map(|m| py::cat(&py::nfc(m)).to_string()).collect()))
         .collect();
     let giao_ref: Vec<(String, Vec<&str>)> = giao_chuan
         .iter()
@@ -159,17 +154,12 @@ pub async fn chia(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let luc_iso = luc.format("%Y-%m-%dT%H:%M:%S").to_string();
     // Dòng máy đọc để điền cột bảng gốc không có — chỉ đọc khi bảng có dòng thiếu cột (bảng cũ).
     let mut may_doc = HashMap::new();
-    if ds
-        .iter()
-        .any(|b| matches!(b.khong_cot(), Ok(v) if !v.is_empty()))
-    {
+    if ds.iter().any(|b| matches!(b.khong_cot(), Ok(v) if !v.is_empty())) {
         may_doc = may_doc_cua_bang(&mut *g.kn, po.id).await?;
     }
     // Dựng goc.xlsx + chia.json rồi nhập vào kho (đồng bộ, ghi tệp).
     let (sha_goc, co_goc, sha_chia, co_chia, kq) = tokio::task::block_in_place(|| -> Kq<(String, i64, String, i64, Tu)> {
-        let (goc_bytes, chia_bytes, kq) = dung_chia(
-            &ds, &po, &ten, &phan, &so_dong, &co_ho_so, &ma_chia, &luc_iso, &may_doc,
-        )?;
+        let (goc_bytes, chia_bytes, kq) = dung_chia(&ds, &po, &ten, &phan, &so_dong, &co_ho_so, &ma_chia, &luc_iso, &may_doc)?;
         let (sha_goc, co_goc) = nhap_noi_dung(&kho, &goc_bytes)?;
         let (sha_chia, co_chia) = nhap_noi_dung(&kho, &chia_bytes)?;
         Ok((sha_goc, co_goc, sha_chia, co_chia, kq))
@@ -198,13 +188,7 @@ pub async fn chia(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         phien: &po.ma,
         bang: &ten,
         lan_chia: &ma_chia,
-        phan: phan
-            .iter()
-            .map(|(ten, _, ma)| PhanSau {
-                ten,
-                so_ho_so: ma.len(),
-            })
-            .collect(),
+        phan: phan.iter().map(|(ten, _, ma)| PhanSau { ten, so_ho_so: ma.len() }).collect(),
     };
     g.nhat_ky(NhatKy {
         hanh_dong: "chia",
@@ -332,19 +316,14 @@ fn tra_tho(status: StatusCode, than: Vec<u8>, huy: bool) -> TraLoi {
 /// Mã các lần chia đã có của phiên (tên thư mục con của `dot/<mã phiên>/chia/`).
 async fn ma_lan_chia(kn: &mut PgConnection, dia_ban_id: i64, ma_po: &str) -> Kq<HashSet<String>> {
     let tien_to = format!("dot/{ma_po}/chia/");
-    let ds: Vec<String> = sqlx::query_scalar(
-        "SELECT duong FROM tep_dia_ban WHERE dia_ban_id = $1 AND left(duong, char_length($2)) = $2",
-    )
-    .bind(dia_ban_id)
-    .bind(&tien_to)
-    .fetch_all(&mut *kn)
-    .await?;
+    let ds: Vec<String> = sqlx::query_scalar("SELECT duong FROM tep_dia_ban WHERE dia_ban_id = $1 AND left(duong, char_length($2)) = $2")
+        .bind(dia_ban_id)
+        .bind(&tien_to)
+        .fetch_all(&mut *kn)
+        .await?;
     let mut ra = HashSet::new();
     for d in &ds {
-        if let Some(p) = d
-            .strip_prefix(&tien_to)
-            .and_then(|r| r.strip_suffix("/chia.json"))
-        {
+        if let Some(p) = d.strip_prefix(&tien_to).and_then(|r| r.strip_suffix("/chia.json")) {
             ra.insert(p.to_string());
         }
     }
@@ -396,58 +375,36 @@ fn dung_chia(
             rows.push(d);
         }
         let goc_path = tam.join("goc.xlsx");
-        so_sach::ra_soat::tao(&goc_path, None, &rows, &[], &[])
-            .map_err(|_| Loi::Nhuong("không dựng được goc.xlsx"))?;
+        so_sach::ra_soat::tao(&goc_path, None, &rows, &[], &[]).map_err(|_| Loi::Nhuong("không dựng được goc.xlsx"))?;
         // Dòng đã kiểm / có ghi chú: `tao` ghi mặc định Chưa kiểm / trống.
         let doi: Vec<(String, Tu)> = rows
             .iter()
             .filter(|r| {
-                r.lay("_trang_thai").and_then(V::chu) != Some(rd::STATUS_CHUA)
-                    || r.lay("_ghi_chu_kiem").is_some_and(|v| !v.trong())
+                r.lay("_trang_thai").and_then(V::chu) != Some(rd::STATUS_CHUA) || r.lay("_ghi_chu_kiem").is_some_and(|v| !v.trong())
             })
             .map(|r| {
                 let mut c = Tu::default();
-                c.dat(
-                    "_trang_thai",
-                    r.lay("_trang_thai").cloned().unwrap_or_else(|| V::from("")),
-                );
-                c.dat(
-                    "_ghi_chu",
-                    r.lay("_ghi_chu_kiem").cloned().unwrap_or_else(|| V::from("")),
-                );
-                (
-                    r.lay("_id").and_then(V::chu).unwrap_or_default().to_string(),
-                    c,
-                )
+                c.dat("_trang_thai", r.lay("_trang_thai").cloned().unwrap_or_else(|| V::from("")));
+                c.dat("_ghi_chu", r.lay("_ghi_chu_kiem").cloned().unwrap_or_else(|| V::from("")));
+                (r.lay("_id").and_then(V::chu).unwrap_or_default().to_string(), c)
             })
             .collect();
         if !doi.is_empty() {
-            so_sach::ra_soat::sua(&goc_path, None, &doi, &[], None)
-                .map_err(|_| Loi::Nhuong("không dựng được goc.xlsx"))?;
+            so_sach::ra_soat::sua(&goc_path, None, &doi, &[], None).map_err(|_| Loi::Nhuong("không dựng được goc.xlsx"))?;
         }
         let goc_bytes = std::fs::read(&goc_path).map_err(|_| Loi::Nhuong("không đọc được goc.xlsx"))?;
         // Nội dung chia.json — thứ tự khóa như bản Python.
         let mut nguoi = Vec::with_capacity(phan.len());
         for (ten, tep, ma) in phan {
-            let thieu: Vec<V> = ma
-                .iter()
-                .filter(|m| !co_ho_so.contains(*m))
-                .map(|m| V::from(m.as_str()))
-                .collect();
+            let thieu: Vec<V> = ma.iter().filter(|m| !co_ho_so.contains(*m)).map(|m| V::from(m.as_str())).collect();
             nguoi.push(V::Tu(Tu(vec![
                 (Cow::Borrowed("ten"), V::from(ten.as_str())),
-                (
-                    Cow::Borrowed("ma"),
-                    V::Ds(ma.iter().map(|m| V::from(m.as_str())).collect()),
-                ),
+                (Cow::Borrowed("ma"), V::Ds(ma.iter().map(|m| V::from(m.as_str())).collect())),
                 (
                     Cow::Borrowed("so_dong"),
                     V::So(ma.iter().map(|m| so_dong.get(m.as_str()).copied().unwrap_or(0)).sum()),
                 ),
-                (
-                    Cow::Borrowed("zip"),
-                    V::from(format!("{}__{tep}.zip", po.ma)),
-                ),
+                (Cow::Borrowed("zip"), V::from(format!("{}__{tep}.zip", po.ma))),
                 (Cow::Borrowed("thieu_ho_so"), V::Ds(thieu)),
                 (Cow::Borrowed("gop"), V::Rong),
             ])));
@@ -476,11 +433,7 @@ fn chuan_van_de(d: &mut Tu) {
     let V::Chu(s) = d.0[i].1.clone() else {
         return;
     };
-    let ds: Vec<V> = s
-        .split(" | ")
-        .filter(|x| !x.is_empty())
-        .map(V::from)
-        .collect();
+    let ds: Vec<V> = s.split(" | ").filter(|x| !x.is_empty()).map(V::from).collect();
     d.0[i].1 = V::Ds(ds);
 }
 
@@ -490,11 +443,10 @@ fn chuan_van_de(d: &mut Tu) {
 /// giữ nguyên chuỗi). Nhánh này chưa có parity test (dữ liệu thử không có bảng cũ) — cần
 /// kiểm với bảng cũ thật trên máy quản trị.
 async fn may_doc_cua_bang(kn: &mut PgConnection, phien_ocr_id: i64) -> Kq<HashMap<String, Tu>> {
-    let ds: Vec<(String, String)> =
-        sqlx::query_as("SELECT ma, ket_qua::text FROM ho_so WHERE phien_ocr_id = $1")
-            .bind(phien_ocr_id)
-            .fetch_all(&mut *kn)
-            .await?;
+    let ds: Vec<(String, String)> = sqlx::query_as("SELECT ma, ket_qua::text FROM ho_so WHERE phien_ocr_id = $1")
+        .bind(phien_ocr_id)
+        .fetch_all(&mut *kn)
+        .await?;
     let mut ra: HashMap<String, Tu> = HashMap::new();
     for (ma, chu) in ds {
         let j = rd::doc_json(&chu)?;
@@ -513,14 +465,10 @@ async fn may_doc_cua_bang(kn: &mut PgConnection, phien_ocr_id: i64) -> Kq<HashMa
             let mut d = Tu::default();
             for (k, v) in &t.0 {
                 let v = match (k.as_ref(), v) {
-                    ("D" | "J", V::Chu(s))
-                        if s.len() == 10 && s.as_bytes().get(4) == Some(&b'-') =>
-                    {
-                        match loi::ngay::ngay(s) {
-                            Some(ng) => V::Ngay(ng),
-                            None => v.clone(),
-                        }
-                    }
+                    ("D" | "J", V::Chu(s)) if s.len() == 10 && s.as_bytes().get(4) == Some(&b'-') => match loi::ngay::ngay(s) {
+                        Some(ng) => V::Ngay(ng),
+                        None => v.clone(),
+                    },
                     _ => v.clone(),
                 };
                 d.0.push((k.clone(), v));
@@ -540,9 +488,7 @@ fn viet_json_1(v: &V, ra: &mut String, muc: usize) -> Kq<()> {
         V::Dung(b) => ra.push_str(if *b { "true" } else { "false" }),
         V::So(n) => ra.push_str(&n.to_string()),
         V::Thuc(_) => return Err(Loi::Nhuong("chia.json có số thực")),
-        V::Chu(s) => ra.push_str(
-            &serde_json::to_string(s).map_err(|_| Loi::Nhuong("không viết được JSON"))?,
-        ),
+        V::Chu(s) => ra.push_str(&serde_json::to_string(s).map_err(|_| Loi::Nhuong("không viết được JSON"))?),
         V::Ds(ds) => {
             if ds.is_empty() {
                 ra.push_str("[]");
@@ -568,10 +514,7 @@ fn viet_json_1(v: &V, ra: &mut String, muc: usize) -> Kq<()> {
             ra.push_str("{\n");
             for (i, (k, x)) in t.0.iter().enumerate() {
                 ra.push_str(&" ".repeat(muc + 1));
-                ra.push_str(
-                    &serde_json::to_string(k.as_ref())
-                        .map_err(|_| Loi::Nhuong("không viết được JSON"))?,
-                );
+                ra.push_str(&serde_json::to_string(k.as_ref()).map_err(|_| Loi::Nhuong("không viết được JSON"))?);
                 ra.push_str(": ");
                 viet_json_1(x, ra, muc + 1)?;
                 if i + 1 < t.0.len() {
@@ -597,8 +540,7 @@ fn nhap_noi_dung(kho: &Path, nd: &[u8]) -> Kq<(String, i64)> {
     let co = i64::try_from(nd.len()).map_err(|_| Loi::Nhuong("tệp quá lớn"))?;
     let giong = std::fs::metadata(&p).is_ok_and(|m| m.is_file() && m.len() == nd.len() as u64);
     if !giong {
-        std::fs::create_dir_all(p.parent().ok_or(Loi::Nhuong("đường kho lạ"))?)
-            .map_err(|_| Loi::Nhuong("không tạo được thư mục kho"))?;
+        std::fs::create_dir_all(p.parent().ok_or(Loi::Nhuong("đường kho lạ"))?).map_err(|_| Loi::Nhuong("không tạo được thư mục kho"))?;
         let tam = p.with_file_name(format!(".{sha}.tam-{}", super::uuid4_hex()?));
         std::fs::write(&tam, nd).map_err(|_| Loi::Nhuong("không ghi được tệp vào kho"))?;
         std::fs::rename(&tam, &p).map_err(|_| Loi::Nhuong("không ghi được tệp vào kho"))?;
@@ -615,13 +557,11 @@ async fn tep_id(kn: &mut PgConnection, sha: &str, co: i64) -> Kq<i64> {
     if let Some(id) = co_id {
         return Ok(id);
     }
-    let moi: Option<i64> = sqlx::query_scalar(
-        "INSERT INTO tep (sha256, co) VALUES ($1, $2) ON CONFLICT (sha256) DO NOTHING RETURNING id",
-    )
-    .bind(sha)
-    .bind(co)
-    .fetch_optional(&mut *kn)
-    .await?;
+    let moi: Option<i64> = sqlx::query_scalar("INSERT INTO tep (sha256, co) VALUES ($1, $2) ON CONFLICT (sha256) DO NOTHING RETURNING id")
+        .bind(sha)
+        .bind(co)
+        .fetch_optional(&mut *kn)
+        .await?;
     match moi {
         Some(id) => Ok(id),
         None => sqlx::query_scalar("SELECT id FROM tep WHERE sha256 = $1")
@@ -634,31 +574,21 @@ async fn tep_id(kn: &mut PgConnection, sha: &str, co: i64) -> Kq<i64> {
 
 /// `tep_dia_ban.ghi` cho một dòng: chưa có thì thêm (phien_ban 1), có rồi mà tep_id đổi
 /// thì tăng phien_ban + ghi người sửa / việc / giờ sửa, có rồi mà giống thì để nguyên.
-async fn ghi_tep_dia_ban(
-    kn: &mut PgConnection,
-    dia_ban_id: i64,
-    duong: &str,
-    tep_id: i64,
-    nguoi_id: Option<i64>,
-) -> Kq<()> {
-    let cu: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT id, tep_id FROM tep_dia_ban WHERE dia_ban_id = $1 AND duong = $2 FOR UPDATE",
-    )
-    .bind(dia_ban_id)
-    .bind(duong)
-    .fetch_optional(&mut *kn)
-    .await?;
+async fn ghi_tep_dia_ban(kn: &mut PgConnection, dia_ban_id: i64, duong: &str, tep_id: i64, nguoi_id: Option<i64>) -> Kq<()> {
+    let cu: Option<(i64, i64)> = sqlx::query_as("SELECT id, tep_id FROM tep_dia_ban WHERE dia_ban_id = $1 AND duong = $2 FOR UPDATE")
+        .bind(dia_ban_id)
+        .bind(duong)
+        .fetch_optional(&mut *kn)
+        .await?;
     match cu {
         None => {
-            sqlx::query(
-                "INSERT INTO tep_dia_ban (dia_ban_id, duong, tep_id, nguoi_sua_id) VALUES ($1, $2, $3, $4)",
-            )
-            .bind(dia_ban_id)
-            .bind(duong)
-            .bind(tep_id)
-            .bind(nguoi_id)
-            .execute(&mut *kn)
-            .await?;
+            sqlx::query("INSERT INTO tep_dia_ban (dia_ban_id, duong, tep_id, nguoi_sua_id) VALUES ($1, $2, $3, $4)")
+                .bind(dia_ban_id)
+                .bind(duong)
+                .bind(tep_id)
+                .bind(nguoi_id)
+                .execute(&mut *kn)
+                .await?;
         }
         Some((id, cu_tep)) if cu_tep != tep_id => {
             sqlx::query(
@@ -676,8 +606,8 @@ async fn ghi_tep_dia_ban(
 }
 
 /* =========================================================================
-   A5 / A6 / A7 — nạp bảng trả về, so sánh, ghi gộp.
-   ========================================================================= */
+A5 / A6 / A7 — nạp bảng trả về, so sánh, ghi gộp.
+========================================================================= */
 
 /// Tên trong file công tắc / BANG.
 pub const TEN: &str = "PUT /api/v1/phien-ocr/{id}/chia-gop/nap";
@@ -748,10 +678,7 @@ fn goi(v: &V) -> Kq<serde_json::Value> {
         V::Chu(s) => JV::String(s.clone()),
         // Ngày → {"__ngay": iso} như `_goi` của bản Python (đọc lại bằng
         // `mo_goi`); chuỗi trơn làm mất kiểu ngày khi đọc lại từ bảng kết quả so.
-        V::Ngay(n) => JV::Object(serde_json::Map::from_iter([(
-            "__ngay".to_string(),
-            JV::from(n.iso()),
-        )])),
+        V::Ngay(n) => JV::Object(serde_json::Map::from_iter([("__ngay".to_string(), JV::from(n.iso()))])),
         V::Ds(ds) => JV::Array(ds.iter().map(goi).collect::<Kq<Vec<_>>>()?),
         V::Bo(ds) => {
             let mut chu: Vec<String> = ds.iter().map(|x| x.str().map_err(Loi::from)).collect::<Kq<_>>()?;
@@ -767,11 +694,7 @@ fn goi(v: &V) -> Kq<serde_json::Value> {
                 let iso = t.0[0].1.str()?;
                 JV::Object(serde_json::Map::from_iter([("__luc".to_string(), JV::String(iso))]))
             } else {
-                JV::Object(
-                    t.0.iter()
-                        .map(|(k, w)| Ok((k.to_string(), goi(w)?)))
-                        .collect::<Kq<_>>()?,
-                )
+                JV::Object(t.0.iter().map(|(k, w)| Ok((k.to_string(), goi(w)?))).collect::<Kq<_>>()?)
             }
         }
         V::Chung(rc) => goi(rc)?,
@@ -799,19 +722,11 @@ fn mo_goi(j: &J) -> Kq<V> {
             if ds.len() == 1 {
                 match ds[0].0.as_str() {
                     "__ngay" => {
-                        let s = ds[0]
-                            .1
-                            .chu()
-                            .ok_or_else(|| Loi::Nhuong("thẻ __ngay không phải chữ"))?;
-                        return Ok(V::Ngay(
-                            loi::ngay::ngay(s).ok_or_else(|| Loi::Nhuong("thẻ __ngay sai ngày"))?,
-                        ));
+                        let s = ds[0].1.chu().ok_or_else(|| Loi::Nhuong("thẻ __ngay không phải chữ"))?;
+                        return Ok(V::Ngay(loi::ngay::ngay(s).ok_or_else(|| Loi::Nhuong("thẻ __ngay sai ngày"))?));
                     }
                     "__luc" => {
-                        let s = ds[0]
-                            .1
-                            .chu()
-                            .ok_or_else(|| Loi::Nhuong("thẻ __luc không phải chữ"))?;
+                        let s = ds[0].1.chu().ok_or_else(|| Loi::Nhuong("thẻ __luc không phải chữ"))?;
                         let (g, _) = Gio::doc(s)?.ok_or_else(|| Loi::Nhuong("thẻ __luc sai giờ"))?;
                         return Ok(V::Ngay(g.ngay));
                     }
@@ -824,11 +739,10 @@ fn mo_goi(j: &J) -> Kq<V> {
                     _ => {}
                 }
             }
-            V::Tu(Tu(
-                ds.iter()
-                    .map(|(k, w)| Ok((Cow::Owned(k.clone()), mo_goi(w)?)))
-                    .collect::<Kq<Vec<_>>>()?,
-            ))
+            V::Tu(Tu(ds
+                .iter()
+                .map(|(k, w)| Ok((Cow::Owned(k.clone()), mo_goi(w)?)))
+                .collect::<Kq<Vec<_>>>()?))
         }
     })
 }
@@ -885,9 +799,7 @@ fn dong_tu_json(j: &J) -> Kq<Tu> {
                 _ => mo_goi(v)?,
             }
         } else if let Some(ng) = v.ngay() {
-            let s = ng
-                .chu()
-                .ok_or_else(|| Loi::Nhuong("ngày trong dòng không phải chữ"))?;
+            let s = ng.chu().ok_or_else(|| Loi::Nhuong("ngày trong dòng không phải chữ"))?;
             V::Ngay(loi::ngay::ngay(s).ok_or_else(|| Loi::Nhuong("ngày trong dòng sai"))?)
         } else {
             mo_goi(v)?
@@ -953,10 +865,7 @@ async fn cac_lan_chia(kn: &mut PgConnection, kho: &Path, dia_ban_id: i64, ma_po:
 fn ung_vien_goc(lan_chia: &[Tu]) -> Vec<Tu> {
     let mut ra = vec![Tu(vec![
         (Cow::Borrowed("khoa"), V::from(NGUON_CHINH)),
-        (
-            Cow::Borrowed("nhan"),
-            V::from("Bảng chính hiện tại (so thẳng hai bảng)"),
-        ),
+        (Cow::Borrowed("nhan"), V::from("Bảng chính hiện tại (so thẳng hai bảng)")),
     ])];
     for lan in lan_chia {
         if !matches!(o::get(lan, "_goc"), V::Chu(s) if !s.is_empty()) {
@@ -1002,8 +911,8 @@ fn cot_so() -> Vec<&'static str> {
 }
 
 /* -------------------------------------------------------------------------
-   A5 — PUT /api/v1/phien-ocr/{id}/chia-gop/nap
-   ------------------------------------------------------------------------- */
+A5 — PUT /api/v1/phien-ocr/{id}/chia-gop/nap
+------------------------------------------------------------------------- */
 
 /// Một bảng trong một lần nạp (`GopNapBang` + `thong_tin`).
 struct BanNap {
@@ -1049,11 +958,7 @@ async fn lan_nap(g: &mut Ghi<'_>, po: &PhienOcr, token: &str) -> Kq<LanNap> {
         let nguoi = tt.lay("nguoi").chu().unwrap_or("").to_string();
         let chia = tt.lay("chia").chu().map(|s| s.to_string());
         let ma = match tt.lay("ma") {
-            J::Ds(ds2) => Some(
-                ds2.iter()
-                    .filter_map(|x| x.chu().map(|s| s.to_string()))
-                    .collect(),
-            ),
+            J::Ds(ds2) => Some(ds2.iter().filter_map(|x| x.chu().map(|s| s.to_string())).collect()),
             _ => None,
         };
         let da_gop = tt.lay("da_gop").chu().unwrap_or("").to_string();
@@ -1189,11 +1094,7 @@ async fn nap_trong(
         match doc_bang_tra_ve(du_lieu) {
             Err(_) => bo_qua.push((ten_tep.clone(), CAU_KHONG_DOC_DUOC.to_string())),
             Ok((rows, dau)) => {
-                let phien_dau = dau
-                    .as_ref()
-                    .and_then(|d| d.lay("phien"))
-                    .and_then(|p| p.chu())
-                    .unwrap_or("None");
+                let phien_dau = dau.as_ref().and_then(|d| d.lay("phien")).and_then(|p| p.chu()).unwrap_or("None");
                 if dau.is_some() && phien_dau != po.ma {
                     bo_qua.push((
                         ten_tep.clone(),
@@ -1207,15 +1108,9 @@ async fn nap_trong(
                     let mut da_gop = String::new();
                     let mut nguoi = String::new();
                     if let Some(d) = &dau {
-                        nguoi = d
-                            .lay("nguoi")
-                            .and_then(|v| v.chu())
-                            .unwrap_or("")
-                            .to_string();
+                        nguoi = d.lay("nguoi").and_then(|v| v.chu()).unwrap_or("").to_string();
                         if let Some(id) = d.lay("id").and_then(|v| v.chu()) {
-                            if let Some(lc) =
-                                lan_chia.iter().find(|lan| o::get(lan, "id").chu() == Some(id))
-                            {
+                            if let Some(lc) = lan_chia.iter().find(|lan| o::get(lan, "id").chu() == Some(id)) {
                                 if !o::get(lc, "_goc").trong() {
                                     chia = Some(id.to_string());
                                 }
@@ -1236,24 +1131,16 @@ async fn nap_trong(
                         ma = d
                             .lay("ma")
                             .and_then(|v| v.ds())
-                            .map(|ds2| {
-                                ds2.iter()
-                                    .filter_map(|x| x.chu().map(|s| s.to_string()))
-                                    .collect()
-                            });
+                            .map(|ds2| ds2.iter().filter_map(|x| x.chu().map(|s| s.to_string())).collect());
                     }
                     // Dọn lần nạp bỏ dở quá 2 ngày, rồi INSERT.
-                    sqlx::query(
-                        "DELETE FROM gop_nap_bang WHERE tao_luc < now() - interval '2 days'",
-                    )
-                    .execute(&mut *g.kn)
-                    .await?;
-                    sqlx::query(
-                        "DELETE FROM gop_ket_qua_so WHERE tao_luc < now() - interval '2 days' OR token = $1",
-                    )
-                    .bind(&n.token)
-                    .execute(&mut *g.kn)
-                    .await?;
+                    sqlx::query("DELETE FROM gop_nap_bang WHERE tao_luc < now() - interval '2 days'")
+                        .execute(&mut *g.kn)
+                        .await?;
+                    sqlx::query("DELETE FROM gop_ket_qua_so WHERE tao_luc < now() - interval '2 days' OR token = $1")
+                        .bind(&n.token)
+                        .execute(&mut *g.kn)
+                        .await?;
                     let mut dong = String::from("[");
                     for (i, r) in rows.iter().enumerate() {
                         if i > 0 {
@@ -1264,11 +1151,7 @@ async fn nap_trong(
                     dong.push(']');
                     let mut thong_tin = Tu::default();
                     o::dat(&mut thong_tin, "nguoi", nguoi.as_str());
-                    o::dat(
-                        &mut thong_tin,
-                        "chia",
-                        chia.clone().map_or(V::Rong, V::Chu),
-                    );
+                    o::dat(&mut thong_tin, "chia", chia.clone().map_or(V::Rong, V::Chu));
                     o::dat(
                         &mut thong_tin,
                         "ma",
@@ -1328,12 +1211,7 @@ async fn nap_trong(
 
 /// Bước (1) trong một giao dịch: xác thực, phiên, quyền sửa, kho → (người gọi,
 /// id phiên đăng nhập, kho). Thứ tự kiểm như bản Python: 404/403 trước 503.
-async fn kiem_nap(
-    app: &UngDung,
-    dau: &hyper::http::request::Parts,
-    id: i64,
-    kn: &mut PgConnection,
-) -> Kq<(Ai, i64, PathBuf)> {
+async fn kiem_nap(app: &UngDung, dau: &hyper::http::request::Parts, id: i64, kn: &mut PgConnection) -> Kq<(Ai, i64, PathBuf)> {
     let (ai, phien_id, tho) = xac_thuc::vao_ghi(app, dau, &mut *kn, false).await?;
     let ai2 = chep(&ai);
     let mut g = Ghi {
@@ -1545,16 +1423,9 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, id: Option<i64>) -> Re
         DocThan::Ngat => return tra_499(),
     };
     // bước (3)
-    match tokio::time::timeout(
-        HAN_TUYEN,
-        nap_ghi(app, &dau, id, ai, phien_id, kho, bang, ten, token, du_lieu),
-    )
-    .await
-    {
+    match tokio::time::timeout(HAN_TUYEN, nap_ghi(app, &dau, id, ai, phien_id, kho, bang, ten, token, du_lieu)).await {
         Ok(Ok(than)) => tra_loi::cua_tuyen(app, &dau, StatusCode::OK, than),
-        Ok(Err(Loi::Api { status, than: t })) => {
-            tra_loi::cua_tuyen(app, &dau, status, t.to_string().into_bytes())
-        }
+        Ok(Err(Loi::Api { status, than: t })) => tra_loi::cua_tuyen(app, &dau, status, t.to_string().into_bytes()),
         Ok(Err(e)) => {
             let vi = match &e {
                 Loi::Csdl(e) => crate::loi_api::loai_csdl(e),
@@ -1567,8 +1438,8 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, id: Option<i64>) -> Re
 }
 
 /* -------------------------------------------------------------------------
-   A6 — POST /api/v1/phien-ocr/{id}/chia-gop/so-sanh
-   ------------------------------------------------------------------------- */
+A6 — POST /api/v1/phien-ocr/{id}/chia-gop/so-sanh
+------------------------------------------------------------------------- */
 
 /// `SoSanhVao`: `token` bắt buộc; `goc` là dict thứ tự bảng → khóa bản gốc
 /// (mặc định rỗng — bảng nào cũng chưa chọn gốc).
@@ -1587,8 +1458,7 @@ fn doc_so_sanh(g: &mut Ghi<'_>) -> Kq<(String, HashMap<String, String>)> {
 async fn doc_goc(kho: &Path, sha: &str) -> Kq<Vec<V>> {
     let mut f = mo_kho(kho, sha)?;
     let mut b = Vec::new();
-    std::io::Read::read_to_end(&mut f, &mut b)
-        .map_err(|_| Loi::Nhuong("không đọc được goc.xlsx"))?;
+    std::io::Read::read_to_end(&mut f, &mut b).map_err(|_| Loi::Nhuong("không đọc được goc.xlsx"))?;
     let rows = doc_byte(b, "goc.xlsx", true).map_err(|_| Loi::Nhuong("không đọc được goc.xlsx"))?;
     Ok(rows.into_iter().map(V::Tu).collect())
 }
@@ -1636,11 +1506,7 @@ pub async fn so_sanh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let mut hai_luu: Vec<bool> = Vec::new();
     let mut nhan_luu: Vec<String> = Vec::new();
     for (i, b) in n.ban.iter().enumerate() {
-        let nhan = if b.nguoi.is_empty() {
-            b.ten_tep.clone()
-        } else {
-            b.nguoi.clone()
-        };
+        let nhan = if b.nguoi.is_empty() { b.ten_tep.clone() } else { b.nguoi.clone() };
         let khoa = goc.get(&i.to_string()).map(|s| s.as_str()).unwrap_or("");
         let hai = b.chia.is_none() && khoa == NGUON_CHINH;
         let goc_rows = if hai {
@@ -1688,10 +1554,7 @@ pub async fn so_sanh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             nhan: &nhan_luu[i],
             rows: &rows_luu[i],
             goc: if hai_luu[i] { &chinh_v } else { &goc_luu[i] },
-            ma: n.ban[i]
-                .ma
-                .as_ref()
-                .map(|m| m.iter().map(|s| s.as_str()).collect()),
+            ma: n.ban[i].ma.as_ref().map(|m| m.iter().map(|s| s.as_str()).collect()),
             hai_chieu: hai_luu[i],
         });
     }
@@ -1753,8 +1616,8 @@ pub async fn so_sanh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
 }
 
 /* -------------------------------------------------------------------------
-   A7 — POST /api/v1/phien-ocr/{id}/chia-gop/ghi
-   ------------------------------------------------------------------------- */
+A7 — POST /api/v1/phien-ocr/{id}/chia-gop/ghi
+------------------------------------------------------------------------- */
 
 /// Kết quả `_ap_dung`: thứ tự khóa khi serialize làm `tom_tat` là
 /// `o, dong, them, xoa, giu_cua_nguoi_khac, co_trang_thai` (như bản Python
@@ -1780,11 +1643,8 @@ fn doc_ghi(g: &mut Ghi<'_>) -> Kq<(String, Tu)> {
     let token = t.bat_buoc("token", token_co);
     let mut chon = Tu::default();
     if let Some(tho) = t.tho_gt("chon") {
-        let v: serde_json::Value = serde_json::from_str(tho.get())
-            .map_err(|_| Loi::Nhuong("chon không phải đối tượng JSON"))?;
-        let m = v
-            .as_object()
-            .ok_or_else(|| Loi::Nhuong("chon không phải đối tượng"))?;
+        let v: serde_json::Value = serde_json::from_str(tho.get()).map_err(|_| Loi::Nhuong("chon không phải đối tượng JSON"))?;
+        let m = v.as_object().ok_or_else(|| Loi::Nhuong("chon không phải đối tượng"))?;
         for (k, w) in m {
             if k.contains('\0') {
                 return Err(Loi::Nhuong("khóa chon có NUL"));
@@ -1805,12 +1665,10 @@ fn doc_ghi(g: &mut Ghi<'_>) -> Kq<(String, Tu)> {
 /// None khi không còn. Trả `(kq, chinh)`: `kq` là kết quả `so_sanh` của lõi,
 /// `chinh` là `{id dòng: dòng lúc so}` của các dòng đề xuất xóa.
 async fn lay_ket_qua_so(g: &mut Ghi<'_>, token: &str) -> Kq<Option<(Tu, HashMap<String, Tu>)>> {
-    let kq: Option<String> = sqlx::query_scalar(
-        "DELETE FROM gop_ket_qua_so WHERE token = $1 RETURNING kq::text",
-    )
-    .bind(token)
-    .fetch_optional(&mut *g.kn)
-    .await?;
+    let kq: Option<String> = sqlx::query_scalar("DELETE FROM gop_ket_qua_so WHERE token = $1 RETURNING kq::text")
+        .bind(token)
+        .fetch_optional(&mut *g.kn)
+        .await?;
     let Some(kq) = kq else { return Ok(None) };
     let j = J::doc(&kq)?;
     let v = mo_goi(&j)?;
@@ -1830,12 +1688,7 @@ async fn lay_ket_qua_so(g: &mut Ghi<'_>, token: &str) -> Kq<Option<(Tu, HashMap<
 /// `chia_gop.danh_dau_da_gop` bản máy chủ: ghi giờ gộp (`luc`, giờ ISO không
 /// phần lẻ giây) vào `chia.json` của các lần chia vừa gộp (bỏ khóa `_goc`
 /// trước khi ghi lại — dựng lại `Tu` mới vì `Tu` không có hàm xóa khóa).
-async fn danh_dau_da_gop(
-    g: &mut Ghi<'_>,
-    kho: &Path,
-    po: &PhienOcr,
-    da_gop: &HashSet<(String, String)>,
-) -> Kq<()> {
+async fn danh_dau_da_gop(g: &mut Ghi<'_>, kho: &Path, po: &PhienOcr, da_gop: &HashSet<(String, String)>) -> Kq<()> {
     let luc = bay_gio().format("%Y-%m-%dT%H:%M:%S").to_string();
     for c in cac_lan_chia(&mut *g.kn, kho, po.dia_ban_id, &po.ma).await? {
         let Some(id) = o::get(&c, "id").chu().map(|s| s.to_string()) else {
@@ -1903,14 +1756,7 @@ async fn danh_dau_da_gop(
 /// `rd::dong_hien_tai(..., khoa=true)` — mọi dòng đã khóa `FOR UPDATE` nên
 /// không còn lệch `phien_ban` (khác `_ghi_thay_doi` của tuyến lưu thường).
 #[allow(clippy::too_many_lines)]
-async fn ap_dung(
-    g: &mut Ghi<'_>,
-    po: &PhienOcr,
-    bang: &str,
-    kq: &Tu,
-    chinh_luc_so: &HashMap<String, Tu>,
-    chon: &Tu,
-) -> Kq<KetQuaGop> {
+async fn ap_dung(g: &mut Ghi<'_>, po: &PhienOcr, bang: &str, kq: &Tu, chinh_luc_so: &HashMap<String, Tu>, chon: &Tu) -> Kq<KetQuaGop> {
     let (ban_ghi, dong, theo_id) = rd::dong_hien_tai(&mut *g.kn, po, bang, true).await?;
     let lua = |it: &Tu| o::hoac(o::get(chon, o::o_chu(it, "khoa").unwrap_or_default()), o::get(it, "chon")).clone();
     let mut ds_xoa: Vec<Tu> = Vec::new();
@@ -1920,10 +1766,7 @@ async fn ap_dung(
             ds_xoa.push(x.clone());
         }
     }
-    let bo: HashSet<&str> = ds_xoa
-        .iter()
-        .filter_map(|x| o::o_chu(x, "id").ok())
-        .collect();
+    let bo: HashSet<&str> = ds_xoa.iter().filter_map(|x| o::o_chu(x, "id").ok()).collect();
     let (mut canh_bao, mut giu, mut co_tt) = (Vec::new(), 0_i64, false);
     // --- ô sửa: gom theo dòng, chỉ ô mà CSDL còn đúng giá trị lúc so
     let mut thay: HashMap<String, Tu> = HashMap::new();
@@ -1936,9 +1779,7 @@ async fn ap_dung(
             continue;
         }
         let ban_it = o::tu(o::get(it, "ban"))?;
-        let hop_le = c.chu() == Some(NGUON_GOC)
-            || c.chu()
-                .is_some_and(|k| ban_it.0.iter().any(|(kk, _)| kk.as_ref() == k));
+        let hop_le = c.chu() == Some(NGUON_GOC) || c.chu().is_some_and(|k| ban_it.0.iter().any(|(kk, _)| kk.as_ref() == k));
         if !hop_le {
             return Err(api(
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -1956,10 +1797,7 @@ async fn ap_dung(
             continue;
         }
         let Some((_, hien_dong)) = theo_id.get(id) else {
-            canh_bao.push(format!(
-                "Không sửa {id} · {}: dòng vừa bị xóa khỏi bảng.",
-                nhan_cot(cot)
-            ));
+            canh_bao.push(format!("Không sửa {id} · {}: dòng vừa bị xóa khỏi bảng.", nhan_cot(cot)));
             continue;
         };
         let dang_co = chia_gop::gia_tri(hien_dong, cot);
@@ -2001,10 +1839,7 @@ async fn ap_dung(
     // --- dòng thêm
     let mut ma_dong_co: HashMap<String, Vec<String>> = HashMap::new();
     for b in &ban_ghi {
-        ma_dong_co
-            .entry(b.ma_ho_so.clone())
-            .or_default()
-            .push(b.ma_dong.clone());
+        ma_dong_co.entry(b.ma_ho_so.clone()).or_default().push(b.ma_dong.clone());
     }
     let mut so_them = 0_i64;
     for t in o::get(kq, "them").ds()? {
@@ -2065,7 +1900,10 @@ async fn ap_dung(
         co_tt = co_tt || tt != rd::STATUS_CHUA;
     }
     // --- dòng xóa: không xóa dòng vừa bị sửa sau lúc so, không xóa dòng máy đọc cuối cùng của hồ sơ
-    let mut con: HashMap<String, V> = dong.iter().map(|d| (o::o_chu(d, "_id").unwrap_or_default().to_string(), V::Tu(d.clone()))).collect();
+    let mut con: HashMap<String, V> = dong
+        .iter()
+        .map(|d| (o::o_chu(d, "_id").unwrap_or_default().to_string(), V::Tu(d.clone())))
+        .collect();
     let mut so_xoa = 0_i64;
     for x in &ds_xoa {
         let id = o::o_chu(x, "id")?;
@@ -2074,10 +1912,9 @@ async fn ap_dung(
         };
         let cu = chinh_luc_so.get(id);
         let vua_sua = cu.is_none()
-            || cot_so().iter().any(|c| {
-                !chia_gop::bang_nhau(chia_gop::gia_tri(hien_dong, c), chia_gop::gia_tri(cu.unwrap(), c))
-                    .unwrap_or(false)
-            });
+            || cot_so()
+                .iter()
+                .any(|c| !chia_gop::bang_nhau(chia_gop::gia_tri(hien_dong, c), chia_gop::gia_tri(cu.unwrap(), c)).unwrap_or(false));
         if vua_sua {
             giu += 1;
             canh_bao.push(format!("Không xóa dòng {id}: {CAU_NGUOI_KHAC}."));
@@ -2099,8 +1936,7 @@ async fn ap_dung(
             dia_ban_id: Some(po.dia_ban_id),
         })
         .await?;
-        g.phat("xoa", rd::DOI_TUONG, bg.id, po.dia_ban_id, &SuKien::moi(&bg, None))
-            .await?;
+        g.phat("xoa", rd::DOI_TUONG, bg.id, po.dia_ban_id, &SuKien::moi(&bg, None)).await?;
         con.remove(id);
         so_xoa += 1;
     }
@@ -2295,12 +2131,12 @@ struct BanSau<'a> {
 }
 
 /* -------------------------------------------------------------------------
-   Bản sao từ `tuyen_ghi/ra_soat.rs` (không dùng chung được: `GhiDong` /
-   `SuKien` có trường không pub; tác giả A2 cũng sao `chan_ep_chay_lai` /
-   `tra_tho` với cùng lý do). Các hàm chỉ cần gọi, không cần đọc trường
-   (`rd::dong_hien_tai` dùng thẳng `rd::ra_dong` + `rd::chu_json` +
-   `rd::tho`), xem GHI-CHU.md §4.1.
-   ------------------------------------------------------------------------- */
+Bản sao từ `tuyen_ghi/ra_soat.rs` (không dùng chung được: `GhiDong` /
+`SuKien` có trường không pub; tác giả A2 cũng sao `chan_ep_chay_lai` /
+`tra_tho` với cùng lý do). Các hàm chỉ cần gọi, không cần đọc trường
+(`rd::dong_hien_tai` dùng thẳng `rd::ra_dong` + `rd::chu_json` +
+`rd::tho`), xem GHI-CHU.md §4.1.
+------------------------------------------------------------------------- */
 
 /// Bản ghi `bg` như vừa đọc lại cùng các dòng của hồ sơ (identity map của
 /// SQLAlchemy: câu đọc `cung_ho_so` làm mới cả `bg`).
