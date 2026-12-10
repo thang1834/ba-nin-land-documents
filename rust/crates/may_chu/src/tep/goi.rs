@@ -22,8 +22,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use axum::body::Bytes;
-use hyper::header::{self, HeaderValue};
 use hyper::StatusCode;
+use hyper::header::{self, HeaderValue};
 use sha2::{Digest, Sha256};
 use sqlx::types::Json;
 use sqlx::{PgConnection, Row};
@@ -35,7 +35,7 @@ use super::{Than, TraTep, YeuCau, gt};
 use crate::json_py::J as Jp;
 use crate::loi_api::{Kq, Loi, api, cam, khong_co};
 use crate::tuyen::ra_soat_dong::{self as rd};
-use crate::tuyen::viec::{MOT, ra_viec, Viec};
+use crate::tuyen::viec::{MOT, Viec, ra_viec};
 use crate::tuyen_ghi::kho::nhan as kho_nhan;
 use crate::tuyen_ghi::{KHOA_SU_KIEN, dat_ngu_canh, uuid4_hex};
 use crate::viec_chung::{DON_TEP_GOI, THEM_TEP_GOI};
@@ -47,7 +47,8 @@ use loi::gia::{Tu, V};
 use loi::ma::{khoa_ma_ho_so, ten_thu_muc_ho_so};
 
 /// viec.MAT_VIEC — câu 409 khi máy này không còn giữ việc.
-const CAU_MAT_VIEC: &str = "Máy này không còn giữ việc đó (việc đã bị hủy, đã xong, hoặc hết hạn thuê và máy khác đã nhận) — dừng làm, không gửi kết quả.";
+const CAU_MAT_VIEC: &str =
+    "Máy này không còn giữ việc đó (việc đã bị hủy, đã xong, hoặc hết hạn thuê và máy khác đã nhận) — dừng làm, không gửi kết quả.";
 /// may_tho.FILE_THO — _tho.json trong gói vùng tạm.
 const FILE_THO: &str = "_tho.json";
 /// may_tho.DAT — chỗ giữ thư mục địa bàn trong đối số script.
@@ -139,10 +140,7 @@ pub async fn goi(yc: &YeuCau<'_>) -> Kq<TraTep> {
     ghi_tep_goi(&mut tx3, id, &dung.tep).await?;
     let co = goi_zip.co;
     let mut tl = TraTep::byte(StatusCode::OK, Vec::new())
-        .dau(
-            header::CONTENT_DISPOSITION,
-            gt(&format!("attachment; filename=\"viec_{id}.zip\""))?,
-        )
+        .dau(header::CONTENT_DISPOSITION, gt(&format!("attachment; filename=\"viec_{id}.zip\""))?)
         .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store, no-transform"))
         .dau(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"))
         .dau(header::CONTENT_LENGTH, HeaderValue::from(co))
@@ -153,8 +151,10 @@ pub async fn goi(yc: &YeuCau<'_>) -> Kq<TraTep> {
 
 /// Thiết bị gọi có phải máy thợ không (để đặt ngữ cảnh `banin.nguon` cho các giao dịch sau, như giao_dich).
 async fn thiet_bi_tho(kn: &mut PgConnection, thiet_bi_id: i64) -> Kq<bool> {
-    let loai: Option<String> =
-        sqlx::query_scalar("SELECT loai FROM thiet_bi WHERE id = $1").bind(thiet_bi_id).fetch_optional(&mut *kn).await?;
+    let loai: Option<String> = sqlx::query_scalar("SELECT loai FROM thiet_bi WHERE id = $1")
+        .bind(thiet_bi_id)
+        .fetch_optional(&mut *kn)
+        .await?;
     Ok(loai.as_deref() == Some("tho"))
 }
 
@@ -246,7 +246,11 @@ fn ghi_tam(duong: &Path, noi_dung: &[u8]) -> Kq<()> {
 /// Đường dẫn trong cây tạm, dạng posix tương đối goc (như `Path.relative_to(goc).as_posix()`).
 fn tuong_doi(goc: &Path, duong: &Path) -> Kq<String> {
     let rel = duong.strip_prefix(goc).map_err(|_| Loi::Nhuong("đường dẫn ngoài cây tạm"))?;
-    Ok(rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"))
+    Ok(rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/"))
 }
 
 /// Thu thập mọi tệp dưới cây tạm (chỉ tệp, không thư mục), xếp theo đường tương đối như `sorted(goc.rglob('*'))` của bản Python.
@@ -286,8 +290,10 @@ fn chuan_duong(duong: &str) -> Kq<String> {
 
 /// `tep_id` (nhap.rs): id của tep theo sha256, chưa có thì thêm.
 async fn tep_id(kn: &mut PgConnection, sha: &str, co: i64) -> Kq<i64> {
-    let id: Option<i64> =
-        sqlx::query_scalar("SELECT id FROM tep WHERE sha256 = $1").bind(sha).fetch_optional(&mut *kn).await?;
+    let id: Option<i64> = sqlx::query_scalar("SELECT id FROM tep WHERE sha256 = $1")
+        .bind(sha)
+        .fetch_optional(&mut *kn)
+        .await?;
     if let Some(id) = id {
         return Ok(id);
     }
@@ -317,18 +323,21 @@ async fn ghi_ho_so_quet(
     nguoi_tao_id: Option<i64>,
 ) -> Kq<Kq4> {
     let mut co: HashMap<String, (i64, i64)> = HashMap::new();
-    for r in sqlx::query(
-        "SELECT id, duong, tep_id FROM ho_so_quet WHERE dia_ban_id = $1 AND loai = $2 AND don_vi = $3",
-    )
-    .bind(db)
-    .bind(loai)
-    .bind(ten_dv)
-    .fetch_all(&mut *kn)
-    .await?
+    for r in sqlx::query("SELECT id, duong, tep_id FROM ho_so_quet WHERE dia_ban_id = $1 AND loai = $2 AND don_vi = $3")
+        .bind(db)
+        .bind(loai)
+        .bind(ten_dv)
+        .fetch_all(&mut *kn)
+        .await?
     {
         co.insert(r.try_get("duong")?, (r.try_get("id")?, r.try_get("tep_id")?));
     }
-    let mut kq = Kq4 { them: 0, thay: 0, giu: 0, bo: 0 };
+    let mut kq = Kq4 {
+        them: 0,
+        thay: 0,
+        giu: 0,
+        bo: 0,
+    };
     let mut da = HashSet::new();
     for (duong, sha, so_byte) in cac_tep {
         let duong = chuan_duong(duong)?;
@@ -376,7 +385,11 @@ async fn chuan_hoa_viec_ocr(kn: &mut PgConnection, v: &mut Viec) -> Kq<()> {
         Jp::Chu(s) if !s.is_empty() => s.clone(),
         _ => return Ok(()),
     };
-    let loai = if matches!(lay(&ts, "loai_ho_so"), Jp::Chu(s) if s == "ddk") { "ddk" } else { "gcn" };
+    let loai = if matches!(lay(&ts, "loai_ho_so"), Jp::Chu(s) if s == "ddk") {
+        "ddk"
+    } else {
+        "gcn"
+    };
     let don_vi = ten_don_vi(&thon);
     let mut cac_tep: Vec<(String, String)> = Vec::new();
     let mut cac_sha: Vec<String> = Vec::new();
@@ -432,13 +445,11 @@ async fn chuan_hoa_viec_ocr(kn: &mut PgConnection, v: &mut Viec) -> Kq<()> {
     } else {
         phien_ocr_cua(&don_vi).map_err(|_| Loi::Nhuong("đơn vị lạ"))?
     };
-    let phien_id: Option<i64> = sqlx::query_scalar(
-        "SELECT id FROM phien_ocr WHERE dia_ban_id = $1 AND ma = $2",
-    )
-    .bind(v.dia_ban_id)
-    .bind(&ma_phien)
-    .fetch_optional(&mut *kn)
-    .await?;
+    let phien_id: Option<i64> = sqlx::query_scalar("SELECT id FROM phien_ocr WHERE dia_ban_id = $1 AND ma = $2")
+        .bind(v.dia_ban_id)
+        .bind(&ma_phien)
+        .fetch_optional(&mut *kn)
+        .await?;
     dat(&mut ts, "don_vi", Jp::Chu(don_vi.clone()));
     dat(&mut ts, "loai", Jp::Chu(loai.to_string()));
     dat(&mut ts, "ma_phien", Jp::Chu(ma_phien.clone()));
@@ -474,14 +485,12 @@ async fn chuan_hoa_viec_ocr(kn: &mut PgConnection, v: &mut Viec) -> Kq<()> {
             .bind(KHOA_SU_KIEN)
             .execute(&mut *kn)
             .await?;
-        sqlx::query(
-            "INSERT INTO su_kien (dia_ban_id, loai, doi_tuong, doi_tuong_id, du_lieu) VALUES ($1, 'sua', 'ho_so_quet', $2, $3)",
-        )
-        .bind(v.dia_ban_id)
-        .bind(v.dia_ban_id.to_string())
-        .bind(Json(&du_lieu))
-        .execute(&mut *kn)
-        .await?;
+        sqlx::query("INSERT INTO su_kien (dia_ban_id, loai, doi_tuong, doi_tuong_id, du_lieu) VALUES ($1, 'sua', 'ho_so_quet', $2, $3)")
+            .bind(v.dia_ban_id)
+            .bind(v.dia_ban_id.to_string())
+            .bind(Json(&du_lieu))
+            .execute(&mut *kn)
+            .await?;
     }
     Ok(())
 }
@@ -536,12 +545,10 @@ async fn doc_da_lam(kn: &mut PgConnection, dia_ban_id: i64) -> Kq<Option<(Vec<Do
     };
     let ten: String = nguon.try_get("ten")?;
     let sheet: String = nguon.try_get("sheet")?;
-    let hang = sqlx::query(
-        "SELECT dong, ma, to_thua, chu, dia_chi FROM da_lam_dong WHERE dia_ban_id = $1 ORDER BY dong",
-    )
-    .bind(dia_ban_id)
-    .fetch_all(&mut *kn)
-    .await?;
+    let hang = sqlx::query("SELECT dong, ma, to_thua, chu, dia_chi FROM da_lam_dong WHERE dia_ban_id = $1 ORDER BY dong")
+        .bind(dia_ban_id)
+        .fetch_all(&mut *kn)
+        .await?;
     let mut dong = Vec::new();
     for r in hang {
         dong.push(DongDaLam {
@@ -583,13 +590,11 @@ fn thon_cu_dict(text: &str) -> Kq<Vec<(String, Jp)>> {
 /// `bo_chay.dung_dia_ban`: cây địa bàn của gói — dia_ban.json (kèm Biểu 1 nếu có danh sách đã làm), thon.json; trả về đường dẫn
 /// của địa bàn và mã địa bàn (cho _tho.json).
 async fn dung_dia_ban(kn: &mut PgConnection, goc: &Path, dia_ban_id: i64) -> Kq<(CuaDiaBan, String)> {
-    let (ma, cau_hinh_text): (String, String) = sqlx::query_as(
-        "SELECT ma, cau_hinh::text FROM dia_ban WHERE id = $1",
-    )
-    .bind(dia_ban_id)
-    .fetch_one(&mut *kn)
-    .await
-    .map_err(|_| Loi::Nhuong("không có địa bàn này"))?;
+    let (ma, cau_hinh_text): (String, String) = sqlx::query_as("SELECT ma, cau_hinh::text FROM dia_ban WHERE id = $1")
+        .bind(dia_ban_id)
+        .fetch_one(&mut *kn)
+        .await
+        .map_err(|_| Loi::Nhuong("không có địa bàn này"))?;
     let dd = cua_dia_ban(goc, &ma).map_err(|_| Loi::Nhuong("mã địa bàn lạ"))?;
     let mut cau_hinh = match Jp::doc(&cau_hinh_text)? {
         Jp::Dict(ds) => ds.into_iter().filter(|(k, _)| k != "da_lam").collect::<Vec<_>>(),
@@ -601,19 +606,14 @@ async fn dung_dia_ban(kn: &mut PgConnection, goc: &Path, dia_ban_id: i64) -> Kq<
         ghi_bieu_1(&duong, &dl, &sheet)?;
         cau_hinh.push((
             "da_lam".to_string(),
-            Jp::Dict(vec![
-                ("file".to_string(), Jp::Chu(ten)),
-                ("sheet".to_string(), Jp::Chu(sheet)),
-            ]),
+            Jp::Dict(vec![("file".to_string(), Jp::Chu(ten)), ("sheet".to_string(), Jp::Chu(sheet))]),
         ));
     }
     ghi_tam(&dd.dia_ban, dumps(&cau_hinh)?.as_bytes())?;
-    let hang = sqlx::query(
-        "SELECT ten, to_ban_do::text, thon_cu::text FROM thon WHERE dia_ban_id = $1 ORDER BY thu_tu, id",
-    )
-    .bind(dia_ban_id)
-    .fetch_all(&mut *kn)
-    .await?;
+    let hang = sqlx::query("SELECT ten, to_ban_do::text, thon_cu::text FROM thon WHERE dia_ban_id = $1 ORDER BY thu_tu, id")
+        .bind(dia_ban_id)
+        .fetch_all(&mut *kn)
+        .await?;
     let mut ten_ds = Vec::new();
     let mut to_ban_do = Vec::new();
     let mut thon_cu = Vec::new();
@@ -679,7 +679,11 @@ fn ghi_bieu_1(duong: &Path, dl: &[DongDaLam], sheet: &str) -> Kq<()> {
             if gia_tri.is_empty() {
                 continue;
             }
-            let cot = COT_BIEU_1.iter().find(|(k, _, _)| *k == khoa).map(|(_, c, _)| *c).ok_or_else(|| Loi::Nhuong("cột Biểu 1"))?;
+            let cot = COT_BIEU_1
+                .iter()
+                .find(|(k, _, _)| *k == khoa)
+                .map(|(_, c, _)| *c)
+                .ok_or_else(|| Loi::Nhuong("cột Biểu 1"))?;
             ws.dat(k, dong as u32, cot, xlsx::GiaTri::Chu(gia_tri.to_string()))
                 .map_err(|_| Loi::Nhuong("không dựng được Biểu 1"))?;
         }
@@ -714,7 +718,11 @@ async fn ghi_bang(duong: &Path, kn: &mut PgConnection, phien_id: i64, ten_bang: 
     for b in &hang {
         let mut d = rd::dong(b)?;
         for c in b.khong_cot()? {
-            let v = may_doc.get(b.ma_dong.as_str()).and_then(|m| m.lay(c)).cloned().unwrap_or_else(|| V::from(""));
+            let v = may_doc
+                .get(b.ma_dong.as_str())
+                .and_then(|m| m.lay(c))
+                .cloned()
+                .unwrap_or_else(|| V::from(""));
             d.0.push((Cow::Owned(c.to_string()), v));
         }
         chuan_van_de(&mut d);
@@ -726,18 +734,12 @@ async fn ghi_bang(duong: &Path, kn: &mut PgConnection, phien_id: i64, ten_bang: 
     so_sach::ra_soat::tao(duong, None, &rows, &[], &[]).map_err(|_| Loi::Nhuong("không dựng được bảng rà soát"))?;
     let doi: Vec<(String, Tu)> = rows
         .iter()
-        .filter(|r| {
-            r.lay("_trang_thai").and_then(V::chu) != Some(rd::STATUS_CHUA)
-                || r.lay("_ghi_chu_kiem").is_some_and(|v| !v.trong())
-        })
+        .filter(|r| r.lay("_trang_thai").and_then(V::chu) != Some(rd::STATUS_CHUA) || r.lay("_ghi_chu_kiem").is_some_and(|v| !v.trong()))
         .map(|r| {
             let mut c = Tu::default();
             c.dat("_trang_thai", r.lay("_trang_thai").cloned().unwrap_or_else(|| V::from("")));
             c.dat("_ghi_chu", r.lay("_ghi_chu_kiem").cloned().unwrap_or_else(|| V::from("")));
-            (
-                r.lay("_id").and_then(V::chu).unwrap_or_default().to_string(),
-                c,
-            )
+            (r.lay("_id").and_then(V::chu).unwrap_or_default().to_string(), c)
         })
         .collect();
     if !doi.is_empty() {
@@ -822,14 +824,10 @@ async fn gom_may_doc(kn: &mut PgConnection, phien_id: i64, chi_ma: Option<&[Stri
             let mut d = Tu::default();
             for (k, v) in &t.0 {
                 let v = match (k.as_ref(), v) {
-                    ("D" | "J", V::Chu(s))
-                        if s.len() == 10 && s.as_bytes().get(4) == Some(&b'-') =>
-                    {
-                        match loi::ngay::ngay(s) {
-                            Some(ng) => V::Ngay(ng),
-                            None => v.clone(),
-                        }
-                    }
+                    ("D" | "J", V::Chu(s)) if s.len() == 10 && s.as_bytes().get(4) == Some(&b'-') => match loi::ngay::ngay(s) {
+                        Some(ng) => V::Ngay(ng),
+                        None => v.clone(),
+                    },
                     _ => v.clone(),
                 };
                 d.0.push((k.clone(), v));
@@ -843,7 +841,11 @@ async fn gom_may_doc(kn: &mut PgConnection, phien_id: i64, chi_ma: Option<&[Stri
 /// `may_tho.ke_hoach`: kế hoạch chạy trên máy thợ — script, đối số, danh sách tệp cần kéo, thư mục cần xem, mẫu bỏ qua.
 /// doc_ban_do lấy tệp .dgn (và .json bản đồ khi không ghi đè); buoc_1 phan_loai lấy các tệp phân loại / đã xử lý, tách_thon_*
 /// lấy thêm lịch quy chuẩn bản đồ.
-async fn ke_hoach(kn: &mut PgConnection, dia_ban_id: i64, ts: &[(String, Jp)]) -> Kq<(String, Vec<String>, Vec<String>, Vec<String>, Vec<String>)> {
+async fn ke_hoach(
+    kn: &mut PgConnection,
+    dia_ban_id: i64,
+    ts: &[(String, Jp)],
+) -> Kq<(String, Vec<String>, Vec<String>, Vec<String>, Vec<String>)> {
     let loai = match lay(ts, "loai") {
         Jp::Chu(s) => s.clone(),
         _ => String::new(),
@@ -1000,13 +1002,11 @@ async fn doc_tep_dia_ban(kn: &mut PgConnection, dia_ban_id: i64, tien_to: &str) 
 
 /// `TDB.mot` (tep_dia_ban.py): một tệp của địa bàn — None nếu không có (bản Python bỏ qua).
 async fn mot_tep_dia_ban(kn: &mut PgConnection, dia_ban_id: i64, duong: &str) -> Kq<Option<(String, i64)>> {
-    let r = sqlx::query(
-        "SELECT t.sha256, t.co FROM tep_dia_ban d JOIN tep t ON t.id = d.tep_id WHERE d.dia_ban_id = $1 AND d.duong = $2",
-    )
-    .bind(dia_ban_id)
-    .bind(duong)
-    .fetch_optional(&mut *kn)
-    .await?;
+    let r = sqlx::query("SELECT t.sha256, t.co FROM tep_dia_ban d JOIN tep t ON t.id = d.tep_id WHERE d.dia_ban_id = $1 AND d.duong = $2")
+        .bind(dia_ban_id)
+        .bind(duong)
+        .fetch_optional(&mut *kn)
+        .await?;
     match r {
         Some(r) => Ok(Some((r.try_get("sha256")?, r.try_get("co")?))),
         None => Ok(None),
@@ -1087,12 +1087,10 @@ async fn dung_goi_ocr(kn: &mut PgConnection, v: &Viec, goc: &Path) -> Kq<Tho> {
         nguon.iter().flat_map(|(d, _, _)| ma_ung_vien(d)).collect()
     };
     let mut cac_bang: Vec<String> = Vec::new();
-    let cac_phien = sqlx::query(
-        "SELECT id, ma, manifest::text, tong_ket::text FROM phien_ocr WHERE dia_ban_id = $1",
-    )
-    .bind(v.dia_ban_id)
-    .fetch_all(&mut *kn)
-    .await?;
+    let cac_phien = sqlx::query("SELECT id, ma, manifest::text, tong_ket::text FROM phien_ocr WHERE dia_ban_id = $1")
+        .bind(v.dia_ban_id)
+        .fetch_all(&mut *kn)
+        .await?;
     for po in cac_phien {
         let po_id: i64 = po.try_get("id")?;
         let po_ma: String = po.try_get("ma")?;
@@ -1154,10 +1152,7 @@ async fn dung_goi_ocr(kn: &mut PgConnection, v: &Viec, goc: &Path) -> Kq<Tho> {
     tho_ds.push(("ma_phien".to_string(), Jp::Chu(ma_phien)));
     tho_ds.push(("don_vi".to_string(), Jp::Chu(don_vi)));
     tho_ds.push(("loai".to_string(), Jp::Chu(loai)));
-    tho_ds.push((
-        "thu_muc_nguon".to_string(),
-        Jp::Chu(tuong_doi(goc, &thu_muc_nguon)?),
-    ));
+    tho_ds.push(("thu_muc_nguon".to_string(), Jp::Chu(tuong_doi(goc, &thu_muc_nguon)?)));
     let nguon_ds: Vec<(String, Jp)> = nguon.iter().map(|(d, s, _)| (d.clone(), Jp::Chu(s.clone()))).collect();
     tho_ds.push(("nguon".to_string(), Jp::Dict(nguon_ds)));
     let tep_ds: Vec<Jp> = tep
@@ -1171,10 +1166,7 @@ async fn dung_goi_ocr(kn: &mut PgConnection, v: &Viec, goc: &Path) -> Kq<Tho> {
         })
         .collect();
     tho_ds.push(("tep".to_string(), Jp::Ds(tep_ds)));
-    tho_ds.push((
-        "bang".to_string(),
-        Jp::Ds(cac_bang.into_iter().map(Jp::Chu).collect()),
-    ));
+    tho_ds.push(("bang".to_string(), Jp::Ds(cac_bang.into_iter().map(Jp::Chu).collect())));
     ghi_tam(&goc.join(FILE_THO), dumps(&tho_ds)?.as_bytes())?;
     Ok(Tho {
         tep: tep.into_iter().map(|(_, s, _)| s).collect(),
@@ -1205,22 +1197,10 @@ async fn dung_goi_buoc(kn: &mut PgConnection, v: &Viec, goc: &Path) -> Kq<Tho> {
     tho_ds.push(("ma_dia_ban".to_string(), Jp::Chu(ma_dia_ban)));
     tho_ds.push(("dia_ban_id".to_string(), Jp::So(v.dia_ban_id.to_string())));
     tho_ds.push(("script".to_string(), Jp::Chu(script)));
-    tho_ds.push((
-        "doi_so".to_string(),
-        Jp::Ds(doi_so.into_iter().map(Jp::Chu).collect()),
-    ));
-    tho_ds.push((
-        "day".to_string(),
-        Jp::Ds(day.into_iter().map(Jp::Chu).collect()),
-    ));
-    tho_ds.push((
-        "bo_qua".to_string(),
-        Jp::Ds(bo_qua.into_iter().map(Jp::Chu).collect()),
-    ));
-    tho_ds.push((
-        "thu_muc_dia_ban".to_string(),
-        Jp::Chu(tuong_doi(goc, &thu_muc)?),
-    ));
+    tho_ds.push(("doi_so".to_string(), Jp::Ds(doi_so.into_iter().map(Jp::Chu).collect())));
+    tho_ds.push(("day".to_string(), Jp::Ds(day.into_iter().map(Jp::Chu).collect())));
+    tho_ds.push(("bo_qua".to_string(), Jp::Ds(bo_qua.into_iter().map(Jp::Chu).collect())));
+    tho_ds.push(("thu_muc_dia_ban".to_string(), Jp::Chu(tuong_doi(goc, &thu_muc)?)));
     let tep_ds: Vec<Jp> = tep
         .iter()
         .map(|(d, s, c)| {
@@ -1250,7 +1230,10 @@ async fn ghi_goc_lo(kn: &mut PgConnection, kho: &Path, v: &Viec) -> Kq<()> {
                 .fetch_optional(&mut *kn)
                 .await?;
             match r {
-                Some(r) => (r.try_get::<Option<String>, _>("manifest")?, r.try_get::<Option<String>, _>("tong_ket")?),
+                Some(r) => (
+                    r.try_get::<Option<String>, _>("manifest")?,
+                    r.try_get::<Option<String>, _>("tong_ket")?,
+                ),
                 None => (None, None),
             }
         }
