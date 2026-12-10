@@ -22,8 +22,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use hyper::header::{self, HeaderValue};
 use hyper::StatusCode;
+use hyper::header::{self, HeaderValue};
 use sha2::{Digest, Sha256};
 use sqlx::types::Json;
 use sqlx::{PgConnection, Row};
@@ -235,12 +235,10 @@ pub(crate) struct PhienChia {
 
 /// `phien_ocr` theo id → None khi không có phiên.
 pub(crate) async fn doc_phien_chia(kn: &mut PgConnection, id: i64) -> Kq<Option<PhienChia>> {
-    let r = sqlx::query(
-        "SELECT id, dia_ban_id, ma, manifest::text AS manifest, tong_ket::text AS tong_ket FROM phien_ocr WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_optional(kn)
-    .await?;
+    let r = sqlx::query("SELECT id, dia_ban_id, ma, manifest::text AS manifest, tong_ket::text AS tong_ket FROM phien_ocr WHERE id = $1")
+        .bind(id)
+        .fetch_optional(kn)
+        .await?;
     r.map(|r| {
         let manifest: Option<String> = r.try_get("manifest")?;
         let tong_ket: Option<String> = r.try_get("tong_ket")?;
@@ -286,13 +284,7 @@ fn tren_drive(kho: &Path, sha: &str) -> bool {
 /// `chia_gop.ke_hoach_zip` + `GoiZip::moi` cho một phần của một lần chia — dùng chung cho A3 (dựng lại mỗi lần gọi)
 /// và A4 (dựng một lần lúc cấp vé). Tệp chỉ còn trên Drive → nhường Python; tệp thiếu thật → bỏ khỏi gói, ghi vào `thieu`.
 /// Phần / bảng gốc không còn → 404 như `_phan_cua_lan_chia`; mọi lỗi khác của kế hoạch → nhường Python.
-pub(crate) async fn goi_chia(
-    kn: &mut PgConnection,
-    kho: &Path,
-    po: &PhienChia,
-    ma_chia: &str,
-    phan: &str,
-) -> Kq<GoiChia> {
+pub(crate) async fn goi_chia(kn: &mut PgConnection, kho: &Path, po: &PhienChia, ma_chia: &str, phan: &str) -> Kq<GoiChia> {
     let (lan, lan_chu, goc_sha) = tim_lan_chia(kn, kho, po.dia_ban_id, &po.ma, ma_chia).await?;
     let (ng, ten_phan, ten_zip) = phan_cua_lan(&lan, &po.ma, phan)?;
     let Some(goc_sha) = goc_sha else {
@@ -432,9 +424,7 @@ pub(crate) async fn goi_chia(
 pub async fn tai_zip(yc: &YeuCau<'_>) -> Kq<TraTep> {
     let id = yc.so(0)?;
     let ma_chia = yc.phan(1)?.to_string();
-    let phan = yc
-        .tham_so("phan")?
-        .ok_or(Loi::Nhuong("thiếu tham số phan"))?;
+    let phan = yc.tham_so("phan")?.ok_or(Loi::Nhuong("thiếu tham số phan"))?;
     let (mut gd, ai) = giao_dich(yc).await?;
     let Some(po) = doc_phien_chia(&mut gd, id).await? else {
         return Err(khong_co("Không có phiên OCR này."));
