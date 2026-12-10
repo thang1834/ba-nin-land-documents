@@ -12,8 +12,8 @@ PR gộp: #1002 (chưa gộp).
 - Quyết định đã chốt (người dùng 09/12/2026, lật quyết định cũ "Ở lại Python cả tuyến: Chuyển" với điều kiện Rust đủ tốt): chuẩn parity PDF và warp/xoay — cái nào tốt hơn thì dùng cái đó; thiếu cache `.lam_ro_gt` thì chuyển qua Rust nếu làm được. Đánh giá giai đoạn 1: Rust dùng cho toàn tuyến, không nhường Python ở đâu — ghép PDF Rust tốt hơn hoặc bằng Python (trang không cần biến đổi thì nhúng nguyên byte JPEG gốc, không tái mã hóa; trang biến đổi tái mã hóa JPEG quality 92, ≥ 90 của Python), warp/xoay tương đương (nắn phối cảnh `anh::nan` = Pillow PERSPECTIVE+BICUBIC đã kiểm trên 860 ảnh thật; xoay 90° là hoán vị điểm ảnh chính xác), thiếu cache GT làm được tương đương trong Rust (đủ các bước: giải mã + EXIF, nắn, resize Lanczos, làm rõ thẻ, JPEG quality 92, khóa cache trùng Python). Kiểm chứng trên 9 PDF thật (5 GCN + 4 GT, 26 trang): số trang / khổ trang / kích thước ảnh trùng hệt Python; ảnh Rust trùng từng byte với ảnh gốc (lệch điểm ảnh 0), Python tái mã hóa lệch trung bình 0,12–0,21/kênh; file Rust nhỏ hơn Python ~35–40%.
 - Parity PDF so theo cấu trúc (số trang, khổ trang, nội dung ảnh xấp xỉ) chứ không so sha256 byte — JPEG Rust khác Pillow từng byte ở trang tái mã hóa; `MAY_CHU_LAM_RO_PDF = False` nên cả hai bên cùng bỏ nhánh làm nét khi ghép PDF; `luc` trong `chuyen` chỉ khác giờ gọi nên test không so từng giây.
 - Cửa Rust **tắt mặc định**; bật sau khi parity test đậu trên máy quản trị với dữ liệu thật.
-- Test mới 9 test (`tests/may_chu_trung_tam/test_cua_rust_chuyen.py` — thường có xoay/nắn + đang chụp cũ, thẻ GT thiếu cache, rỗng → 409, thôn đang OCR → 409, lọc `ids`/`nguoi`, trùng mã + thiếu mã, `can_kiem`, đang chụp mới, thiếu ảnh trang) + 10 unit test Rust (`tep/ghep_pdf.rs` 4, `tuyen_ghi/tiep_nhan_chuyen.rs` 6); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
-- Tổng kết đợt: 285/287 tuyến có bản Rust (84 đọc / 176 ghi / 25 tệp, 2 chưa chuyển: sức khỏe, `buoc-0`); README 5.047 test.
+- Test mới 9 test (09/12/2026) (`tests/may_chu_trung_tam/test_cua_rust_chuyen.py` — thường có xoay/nắn + đang chụp cũ, thẻ GT thiếu cache, rỗng → 409, thôn đang OCR → 409, lọc `ids`/`nguoi`, trùng mã + thiếu mã, `can_kiem`, đang chụp mới, thiếu ảnh trang) + 10 unit test Rust (`tep/ghep_pdf.rs` 4, `tuyen_ghi/tiep_nhan_chuyen.rs` 6); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
+- Tổng kết đợt: 285/287 tuyến có bản Rust (84 đọc / 176 ghi / 25 tệp, 2 chưa chuyển: sức khỏe, `buoc-0`); README 5.047 test (09/12/2026).
 
 ## Đợt 18 — 09/12/2026: VBDLIS `cau-hinh` ×2 sang Rust (2 tuyến)
 
@@ -22,8 +22,8 @@ PR gộp: #1001.
 - Cả 2 tuyến cấu hình VBDLIS theo địa bàn có bản Rust, 1 PR: `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh` (`tuyen/dia_ban.rs::cau_hinh_vbdlis` — đọc cột `dia_ban.cau_hinh_vbdlis`, giữ nguyên chữ JSONB và thứ tự khóa của `ra_cau_hinh`) và `PUT /api/v1/quan-tri-dia-ban/vbdlis/cau-hinh` (`tuyen_ghi/quan_tri_dia_ban.rs::sua_vbdlis` — chỉ quản trị viên, khóa dòng địa bàn `FOR UPDATE` trước khi kiểm khuôn, ghi đè toàn bộ cột, `phien_ban_cau_hinh` tự tăng 1, nhật ký trước/sau, không Idempotency-Key / sự kiện như bản Python).
 - Khuôn kiểm viết lại đúng câu pydantic 2.13.5 (bản ghim của repo, đã đo bằng probe): lỗi theo thứ tự khai của mô hình, khóa lạ sau cùng theo thứ tự gửi lên (kể cả mô hình con `nguon_goc` / `thoi_han` / `so_bien_nhan`); ngày kiểm lại kiểm mẫu rồi mới ngày thật (năm, tháng, ngày); số phải đổi kiểu (`"5"` / 5.0 / true, số ngoài i64, -1, 1.5) thì nhường Python; cấu hình rỗng `{}` hợp lệ (mọi trường cho None, về mặc định).
 - Không migration mới (cột JSONB đã có từ #991); cửa Rust **tắt mặc định** (tuyến ghi ở lại Python); bật tuyến ghi chỉ sau khi parity test đậu trên máy quản trị với dữ liệu thật.
-- Test mới 2 test (`test_cua_rust_vbdlis_cau_hinh.py` 2 — chuỗi GET + PUT so trả lời và ảnh chụp mọi bảng, PUT thành công so nhật ký trước/sau và phiên bản) + 3 unit test Rust (`kiem_cau_hinh` đúng câu lỗi / ngày / số nhường, thứ tự khóa trả lời GET); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
-- Tổng kết đợt: 284/287 tuyến có bản Rust (84 đọc / 175 ghi / 25 tệp, 3 chưa chuyển: sức khỏe, `buoc-0`, `chuyen`); README 5.038 test.
+- Test mới 2 test (09/12/2026) (`test_cua_rust_vbdlis_cau_hinh.py` 2 — chuỗi GET + PUT so trả lời và ảnh chụp mọi bảng, PUT thành công so nhật ký trước/sau và phiên bản) + 3 unit test Rust (`kiem_cau_hinh` đúng câu lỗi / ngày / số nhường, thứ tự khóa trả lời GET); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
+- Tổng kết đợt: 284/287 tuyến có bản Rust (84 đọc / 175 ghi / 25 tệp, 3 chưa chuyển: sức khỏe, `buoc-0`, `chuyen`); README 5.038 test (09/12/2026).
 ## Đợt 17 — 09/12/2026: Gói vùng tạm cho máy thợ sang Rust (1 tuyến)
 
 PR gộp: #1000.
@@ -31,8 +31,8 @@ PR gộp: #1000.
 - `GET /api/v1/tho/viec/{id}/goi` (`tep/goi.rs`, cờ `ghi` — tuyến tệp có ghi, mặc định Python) có bản Rust: khóa việc đang giữ (409 `mat_viec` kèm việc hiện tại), chuẩn hóa việc OCR (tệp kèm việc → hồ sơ quét của thôn, `chuan_hoa_viec_ocr`), dựng cây địa bàn (`dia_ban.json` + Biểu 1 + `thon.json`), JSON hồ sơ + bảng rà soát của phiên, lô OCR thì cất bản gốc manifest / tong_ket vào kho (`ghi_goc_lo`), ZIP cả cây rồi khóa máy thợ chỉ tải được đúng các tệp này (`ghi_tep_goi`, `GET /tho/tep/{sha256}`).
 - Lõi dùng lại: `tep/goi_zip.rs` (`GoiZip`, `Nguon::Byte`), `rd::dong` / `rd::cac_bang` / `rd::doc_bang` + `so_sach::ra_soat::{tao, sua}` (nhóm A đã cổng RS / review), `cau_hinh::duong_dan` (`cua_dia_ban`, `thu_muc_dot`), `loi::ma::ten_thu_muc_ho_so`; không migration mới; `tuyen_ghi::kho` mở `pub(crate)` cho `kho::nhan`, hai hằng `DON_TEP_GOI` / `THEM_TEP_GOI` mở `pub(crate)`.
 - Quyết định đã chốt: ZIP parity so theo **cấu trúc sau giải nén** (như nhóm A đã chốt 07/12) — gói Rust STORED thay vì DEFLATED, mọi mục cùng mốc giờ 1980; cửa Rust **tắt mặc định** (công tắc `ghi`), bật sau khi test parity pass trên máy quản trị với dữ liệu thật (KT-1 / CN-6).
-- Test mới 12 test (`tests/may_chu_trung_tam/test_cua_rust_goi.py` — OCR thường / lô + `goc_lo` / chuẩn hóa / chỉ tạo rà soát / Bước 1 phân loại + đã làm + tách thôn cũ / đọc bản đồ ± ghi đè / dgn cho sẵn / lỗi 422-409-403-404-401); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
-- Tổng kết đợt: 282/287 tuyến có bản Rust (83 đọc / 174 ghi / 25 tệp, 5 chưa chuyển: VBDLIS `cau-hinh` ×2, sức khỏe, `buoc-0`, `chuyen`); README 5.036 test.
+- Test mới 12 test (09/12/2026) (`tests/may_chu_trung_tam/test_cua_rust_goi.py` — OCR thường / lô + `goc_lo` / chuẩn hóa / chỉ tạo rà soát / Bước 1 phân loại + đã làm + tách thôn cũ / đọc bản đồ ± ghi đè / dgn cho sẵn / lỗi 422-409-403-404-401); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
+- Tổng kết đợt: 282/287 tuyến có bản Rust (83 đọc / 174 ghi / 25 tệp, 5 chưa chuyển: VBDLIS `cau-hinh` ×2, sức khỏe, `buoc-0`, `chuyen`); README 5.036 test (09/12/2026).
 
 ## Đợt 16 — 07/12/2026: Nhóm A — chia/gộp bảng rà soát sang Rust (7 tuyến)
 
@@ -41,8 +41,8 @@ PR gộp: #997.
 - Cả 7 tuyến `trung_tam/routers/ra_soat_chia_gop.py` có bản Rust, 1 PR: A1 `GET …/chia-gop` (`tuyen/chia_gop.rs::tong_quan`, liệt kê lần chia qua CSDL `tep_dia_ban` như bản Python), A2 `POST …/chia`, A3 `GET …/{mã}/zip` (`tep/chia.rs::tai_zip`, cờ `ghi`), A4 `POST …/ve-tai` (`tuyen_ghi/chia_gop.rs::cap_ve_tai`), A5 `PUT …/nap` (thân .xlsx ≤ 30 MB, tối đa 30 bảng, nhánh rẽ riêng không gom thân), A6 `POST …/so-sanh` (`gop_ket_qua_so` UNLOGGED), A7 `POST …/ghi` (kiểm từng ô, khóa `FOR UPDATE`, `_ap_dung` bản máy chủ — ô người khác vừa sửa thì giữ của họ + cảnh báo, dòng vừa bị sửa thì không xóa).
 - Lõi dùng lại: `loi::ui_core::chia_gop`, `so_sach::chia` (thêm `cac_lan_chia`, `ke_hoach_zip`, `danh_dau_da_gop`, `ung_vien_goc`, `doc_bang_tra_ve` + cầu nối `doc_json` / `thu_muc_phien` cho `may_chu`, 12 unit test Rust) và `tep/goi_zip.rs`; thêm `dong_hien_tai` vào `tuyen/ra_soat_dong.rs`; không migration mới.
 - Quyết định đã chốt (07/12): parity ZIP so theo **cấu trúc sau giải nén** (danh sách file, tên sheet, số dòng, giá trị ô, manifest), không đòi trùng sha256 cả gói — riêng đường vé-tai phát lại đúng từng byte đã giữ; cửa Rust **tắt mặc định** (tuyến ghi ở lại Python); CN-6 nghiệm thu tay trên máy quản trị do Walter chạy, sau khi gộp và trước khi bật tuyến ghi nào; A1 bật riêng sau khi parity test đậu (KT-1).
-- Test mới 47 test (`test_cua_rust_chia_gop_a1a2.py` 3, `test_cua_rust_chia_gop_a3a4.py` 12, `test_cua_rust_chia_gop_a5a6a7.py` 32 — kể cả ca ô người khác sửa sau lúc so ở A7, bài học #989); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
-- Tổng kết đợt: 281/287 tuyến có bản Rust (83 đọc / 174 ghi / 24 tệp, 6 chưa chuyển: VBDLIS `cau-hinh` ×2, sức khỏe, `buoc-0`, `goi`, `chuyen`); README 5.024 test.
+- Test mới 47 test (07/12/2026) (`test_cua_rust_chia_gop_a1a2.py` 3, `test_cua_rust_chia_gop_a3a4.py` 12, `test_cua_rust_chia_gop_a5a6a7.py` 32 — kể cả ca ô người khác sửa sau lúc so ở A7, bài học #989); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
+- Tổng kết đợt: 281/287 tuyến có bản Rust (83 đọc / 174 ghi / 24 tệp, 6 chưa chuyển: VBDLIS `cau-hinh` ×2, sức khỏe, `buoc-0`, `goi`, `chuyen`); README 5.024 test (07/12/2026).
 
 ## Đợt 15 — 07/12/2026: VBDLIS Giai đoạn 2 — exporter CSV nạp extension
 
@@ -52,9 +52,9 @@ PR gộp: #994.
 - Số biên nhận theo cấu hình: `thua_dau` (Cẩm Lý) / `noi_moi_thua` (Việt Yên, dạng nối `-` — CHƯA XÁC MINH trên VBDLIS thật); MĐSD đất ở `giu_ont` / `doi_odt`; nguồn gốc / thời hạn để trống để extension tự điền, trừ khi hồ sơ ghi khác chuẩn (mốc 07/12).
 - Loại TB thiếu dữ liệu (thiếu số TB / thửa / diện tích / CCCD, CCCD không khớp năm sinh-giới tính, trùng TB hoặc trùng CCCD + bộ thửa) vào `khong-xuat-<đợt>.csv` kèm lý do; thiếu ngày sinh thì xuất kèm cờ `Cần xem` trong Ghi chú (mốc 07/12).
 - Chia phần liên tiếp, cân theo số thửa, giữ thứ tự TB (`--phan N`); kèm `danh-sach-<đợt>.csv` 12 cột (mốc 07/12).
-- CLI `scripts/vbdlis_xuat_du_lieu.py` (chạy trên máy quản trị); test mới 13 test (`tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py`, thuần Python, không cần CSDL) — 13 passed (mốc 07/12).
+- CLI `scripts/vbdlis_xuat_du_lieu.py` (chạy trên máy quản trị); test mới 13 test (`tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py`, thuần Python, không cần CSDL) — 13 passed (mốc 07/12/2026).
 - Chưa làm: nối CSDL (chưa rõ dữ liệu Cẩm Lý đã ở PostgreSQL chưa), thư mục `TB <số>/` (chưa rõ file ký số ở đâu), API `GET /api/v1/vbdlis/du-lieu`, kiểm parity với file skill của đợt Cẩm Lý thật. Xem `docs/vbdlis-xuat-du-lieu.md` mục 5 (mốc 07/12).
-- Tổng kết đợt: README 4.977 test.
+- Tổng kết đợt: README 4.977 test (07/12/2026).
 
 ## Đợt 14 — 07/12/2026: VBDLIS Giai đoạn 0 + 1 — đưa bộ Điền Nhanh vào repo, cấu hình theo địa bàn
 
@@ -62,7 +62,7 @@ PR gộp: #988, #991 (điền số PR Giai đoạn 1 khi mở PR).
 
 - Bộ công cụ VBDLIS Điền Nhanh (Cẩm Lý, extension MV3 v1.0.0 + skill Claude + file Excel mẫu) đưa nguyên vẹn vào `tools/vbdlis-dien-nhanh/`; workflow kiểm tra manifest + đóng gói zip (mốc 07/12; #988).
 - Cấu hình VBDLIS theo địa bàn: cột `dia_ban.cau_hinh_vbdlis` (JSONB), gieo Cẩm Lý (07519) + Việt Yên (07777) đúng giá trị hard-code cũ, Nghĩa Phương chờ kiểm lại; quản trị viên sửa ở trang Quản trị địa bàn (có nhật ký), máy thợ đọc qua `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh` (mốc 07/12; #991).
-- Tổng kết đợt: 287 tuyến Python (272 có bản Rust, 15 chưa chuyển); README 4.925 test.
+- Tổng kết đợt: 287 tuyến Python (272 có bản Rust, 15 chưa chuyển); README 4.925 test (07/12/2026).
 
 ## Đợt 13 — 06–07/12/2026: gộp 5 PR Rust — Tiếp nhận, Quản trị, kiểm trùng bàn giao, Nhập đơn QR
 
@@ -73,7 +73,7 @@ PR gộp: #978, #981 – #984 (thay #977, #979, #980, #974).
 - Tiếp nhận gửi trang bản Rust: giữ nguyên byte ảnh gốc, bóc EXIF (kể cả GPS), xếp việc ảnh trang cho máy thợ (mốc 07/12; #982).
 - Kiểm trùng xuyên trang (GET/POST) và ba GET Bước 5 bàn giao: báo cáo gộp cả xã, bàn giao Drive (mốc 07/12; #983).
 - Nhập đơn: cắt thẻ trên trình duyệt, đọc QR bằng Rust, xếp việc ảnh đơn cho máy thợ; cửa Rust vẫn tắt mặc định, chỉ bật sau khi đo tỉ lệ đọc QR trên điện thoại thật (mốc 07/12; #984).
-- Tổng kết đợt: 268/285 tuyến có bản Rust (78 đọc, 167 ghi, 23 tệp, 3 chỉ-Rust, 17 chưa chuyển); README 4.911 test.
+- Tổng kết đợt: 268/285 tuyến có bản Rust (78 đọc, 167 ghi, 23 tệp, 3 chỉ-Rust, 17 chưa chuyển); README 4.911 test (lúc đó).
 
 ## Đợt 12 — 27–28/11/2026: kiểm chéo Rust, loạt yêu cầu 27/11, kế hoạch cải thiện, tài liệu nghiệp vụ
 
