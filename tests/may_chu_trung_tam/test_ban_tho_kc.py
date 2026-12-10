@@ -63,8 +63,14 @@ def test_cua_rust_khong_mo_cho_tho_tuyen_nao_ngoai_bang_python():
         assert not re.search(r'cho_tho:\s*true', chu), f
         if f.name != 'xac_thuc.rs':
             goi_thang += [(f.name, m[1]) for m in re.finditer(r'xac_thuc::vao(?:_moi_ban|_ghi)?\(([^;]*?)\)\s*(?:\.await|\))', chu)]
-    # tuyến tự gọi xác thực (không qua YeuCau::vao): tham số "cho thợ" chỉ là `false` hay cờ của bảng — gói mã, sự kiện, nhập tệp gõ cứng false
-    assert len(goi_thang) >= 7 and all(re.search(r'\bfalse\b|cho_tho', d) and not re.search(r'\btrue\b', d) for _, d in goi_thang), goi_thang
+    # tuyến tự gọi xác thực (không qua YeuCau::vao): tham số "cho thợ" chỉ là `false` hay cờ của bảng — gói mã, sự kiện, nhập tệp gõ cứng false.
+    # Ngoại lệ duy nhất: nhap_tep.rs gọi vao_ghi(..., true) vì tuyến PUT /api/v1/nhap/tep/{sha} nằm trong TUYEN_CUA_THO
+    # (khóa thợ tải kết quả lên được) nhưng chạy ở xu_ly riêng (thân dạng luồng, không qua YeuCau::vao nên không lấy được cờ của bảng);
+    # khóa thợ vẫn bị chặn sau đó bởi chi_admin() vì chủ khóa phải là quản trị viên — đổi thành false sẽ làm rớt test_cua_rust_nhap_don_anh
+    assert len(goi_thang) >= 7 and all(
+        (ten == 'nhap_tep.rs' and re.search(r'\btrue\b', d))
+        or (re.search(r'\bfalse\b|cho_tho', d) and not re.search(r'\btrue\b', d))
+        for ten, d in goi_thang), goi_thang
     assert [d for ten, d in goi_thang if ten == 'ban_app.rs'] == ['yc.app, yc.dau, false'] * 2, goi_thang
     # gói mã ở cửa Rust: không cho thợ
     assert re.search(r'tuyen_tep!\("/api/v1/goi-ma/\{chu\}",\s*[\w:]+\)', (RUST / 'tep' / 'mod.rs').read_text('utf-8'))
