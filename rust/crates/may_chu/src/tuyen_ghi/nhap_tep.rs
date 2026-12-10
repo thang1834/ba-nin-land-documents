@@ -246,4 +246,3 @@ mod test {
         let _ = fs::remove_dir_all(&goc);
     }
 }
-
