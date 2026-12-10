@@ -128,13 +128,11 @@ async fn viec(kn: &mut sqlx::PgConnection, dia_ban_id: i64, nguoi_id: i64) -> Kq
     cua_toi.truncate(SO_VIEC_CUA_TOI);
     // viec.LOAI_ANH_MAY_THO = LOAI_ANH trừ doc_bia (việc nền máy chủ).
     let anh_may_tho: Vec<&str> = LOAI_ANH.iter().copied().filter(|l| *l != "doc_bia").collect();
-    let anh_cho: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM viec WHERE dia_ban_id = $1 AND trang_thai = 'cho' AND loai = ANY($2)",
-    )
-    .bind(dia_ban_id)
-    .bind(&anh_may_tho)
-    .fetch_one(&mut *kn)
-    .await?;
+    let anh_cho: i64 = sqlx::query_scalar("SELECT count(*) FROM viec WHERE dia_ban_id = $1 AND trang_thai = 'cho' AND loai = ANY($2)")
+        .bind(dia_ban_id)
+        .bind(&anh_may_tho)
+        .fetch_one(&mut *kn)
+        .await?;
     Ok(Viec {
         cho,
         dang_lam,
@@ -187,27 +185,19 @@ async fn bao_cao_cho(kn: &mut sqlx::PgConnection, dia_ban_id: i64) -> Kq<i64> {
     .await?;
     let mut ma_cua: HashMap<i64, Vec<String>> = HashMap::new();
     for r in &hang {
-        ma_cua
-            .entry(r.try_get("id")?)
-            .or_default()
-            .push(r.try_get("ma")?);
+        ma_cua.entry(r.try_get("id")?).or_default().push(r.try_get("ma")?);
     }
     if ma_cua.is_empty() {
         return Ok(0);
     }
-    let da_giao: HashSet<String> =
-        sqlx::query_scalar::<_, String>("SELECT khoa_ma FROM ban_giao WHERE dia_ban_id = $1")
-            .bind(dia_ban_id)
-            .fetch_all(&mut *kn)
-            .await?
-            .into_iter()
-            .collect();
+    let da_giao: HashSet<String> = sqlx::query_scalar::<_, String>("SELECT khoa_ma FROM ban_giao WHERE dia_ban_id = $1")
+        .bind(dia_ban_id)
+        .fetch_all(&mut *kn)
+        .await?
+        .into_iter()
+        .collect();
     Ok(ma_cua
         .values()
-        .filter(|cac_ma| {
-            cac_ma
-                .iter()
-                .any(|m| !da_giao.contains(&loi::ma::khoa_ma_ho_so(m)))
-        })
+        .filter(|cac_ma| cac_ma.iter().any(|m| !da_giao.contains(&loi::ma::khoa_ma_ho_so(m))))
         .count() as i64)
 }
