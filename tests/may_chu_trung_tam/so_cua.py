@@ -212,7 +212,9 @@ def so(tl_py, tl_rs):
         return lech + (['thân'] if tl_py.content != tl_rs.content else [])
     if '/cau-hinh-app' in str(tl_py.request.url) and isinstance(a, dict) and isinstance(b, dict) and _gan_giay(a.get('tao_luc'), b.get('tao_luc')):
         b = {**b, 'tao_luc': a['tao_luc']}           # giờ tạo của mỗi bản: lệch nhau dưới 2 giây là cùng một lúc
-    if '/quan-tri/so-do' in str(tl_py.request.url) and isinstance(a, dict) and isinstance(b, dict):
+    # Chỉ khi trả lời thành công mới có 6 khóa; lỗi (403/401) có thân lỗi như mọi tuyến khác — để so như thường ở dưới.
+    if ('/quan-tri/so-do' in str(tl_py.request.url) and isinstance(a, dict) and isinstance(b, dict)
+            and tl_py.status_code == tl_rs.status_code == 200):
         # số đo theo tiến trình: giờ khởi động, số đếm theo tuyến, bể kết nối / cổng của mỗi bản khác nhau — chỉ so hình dạng + số việc
         # (viec đếm từ CSDL chung nên phải trùng).
         if set(a) != {'tien_trinh', 'yeu_cau', 'tuyen', 'be_ket_noi', 'cong', 'viec'} or set(b) != set(a):
