@@ -26,6 +26,12 @@ use serde_json::json;
 use serde_json::value::RawValue;
 use sqlx::{PgConnection, Row};
 
+use super::don_chuyen::ds_so;
+use super::kho::nhan as nhan_kho;
+use super::than::{CHU_TU_DO, Than};
+use super::tiep_nhan::{DOI_TUONG, dia_ban_sua, loi_409};
+use super::viec::{phat_viec, them as them_viec};
+use super::{Ghi, NhatKy, TraLoi};
 use crate::ban_web::bam_hex;
 use crate::csdl::json;
 use crate::json_py::{J, ngay_thuong};
@@ -36,12 +42,6 @@ use crate::tep::tiep_nhan::{THU_MUC_LAM_RO, la_the};
 use crate::tuyen::bao_cao_ngay::cap_xa;
 use crate::tuyen::tiep_nhan::{HoSo, Trang, chuyen_duoc, ho_so_ngay_khoa, kiem_ngay};
 use crate::tuyen::viec::Viec;
-use super::don_chuyen::ds_so;
-use super::tiep_nhan::{DOI_TUONG, dia_ban_sua, loi_409};
-use super::viec::{phat_viec, them as them_viec};
-use super::{Ghi, NhatKy, TraLoi};
-use super::kho::nhan as nhan_kho;
-use super::than::{CHU_TU_DO, Than};
 
 /// tiep_nhan.LECH_THE_GOC: trang GT có góc, ảnh nắn lệch tỉ lệ thẻ dưới 25%: thẻ bị kéo giãn — đưa về tỉ lệ thẻ.
 const LECH_THE_GOC: f64 = 0.25;
@@ -144,8 +144,15 @@ pub async fn chuyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
                 && chuyen_duoc(kiem.get(&h.id).map(Vec::as_slice).unwrap_or(&[]), ca_chua_kiem)
         })
         .collect();
-    kiem_dang_ocr(g, id, duoc.iter().filter(|h| h.ma.as_deref().is_some_and(|m| !m.is_empty())).map(|h| h.thon.as_str()).collect())
-        .await?;
+    kiem_dang_ocr(
+        g,
+        id,
+        duoc.iter()
+            .filter(|h| h.ma.as_deref().is_some_and(|m| !m.is_empty()))
+            .map(|h| h.thon.as_str())
+            .collect(),
+    )
+    .await?;
     let sha_trang = sha_cac_trang(&mut *g.kn, &cac).await?;
     let mut ket_qua = Vec::new();
     // (thôn, hồ sơ đã chuyển) theo thứ tự thôn xuất hiện lần đầu — như dict `theo_thon` của bản Python.
@@ -177,7 +184,11 @@ pub async fn chuyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             .to_string();
         let mut chuyen_json = json!({ "luc": luc, "ly_do": ly_do });
         if ly_do.is_empty() {
-            chuyen_json["tep"] = json!(tep.iter().map(|t| json!({ "ten": t.ten, "sha256": t.sha256, "so_trang": t.so_trang })).collect::<Vec<_>>());
+            chuyen_json["tep"] = json!(
+                tep.iter()
+                    .map(|t| json!({ "ten": t.ten, "sha256": t.sha256, "so_trang": t.so_trang }))
+                    .collect::<Vec<_>>()
+            );
         }
         let chu_chuyen = serde_json::to_string(&chuyen_json).map_err(|_| Loi::Nhuong("không viết được JSON"))?;
         let dang_chup = truoc == "dang_chup";
@@ -224,10 +235,20 @@ pub async fn chuyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             DOI_TUONG,
             h.id,
             id,
-            &DuLieu { ngay: r.try_get("ngay")?, trang_thai: r.try_get("trang_thai")?, phien_ban: r.try_get("phien_ban")? },
+            &DuLieu {
+                ngay: r.try_get("ngay")?,
+                trang_thai: r.try_get("trang_thai")?,
+                phien_ban: r.try_get("phien_ban")?,
+            },
         )
         .await?;
-        ket_qua.push(KetQua { id: h.id, ma, thon: h.thon.clone(), ket_qua: moi.to_string(), ghi_chu: ly_do });
+        ket_qua.push(KetQua {
+            id: h.id,
+            ma,
+            thon: h.thon.clone(),
+            ket_qua: moi.to_string(),
+            ghi_chu: ly_do,
+        });
     }
     if ket_qua.is_empty() {
         return Err(loi_409(
@@ -254,7 +275,11 @@ pub async fn chuyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
                 .execute(&mut *g.kn)
                 .await?;
         }
-        cac_viec.push(ViecRa { id: v.id, thon: thon.clone(), so_ho_so: ds.len() });
+        cac_viec.push(ViecRa {
+            id: v.id,
+            thon: thon.clone(),
+            so_ho_so: ds.len(),
+        });
     }
     g.tra_lap(&lap, StatusCode::OK, &Ra { ket_qua, viec: cac_viec }).await
 }
@@ -263,7 +288,10 @@ pub async fn chuyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
 fn ngay_dd_mm_yyyy(ngay: &str) -> String {
     match ngay.as_bytes() {
         [y1, y2, y3, y4, b'-', m1, m2, b'-', d1, d2] => {
-            format!("{}{}/{}{}/{}{}{}{}", *d1 as char, *d2 as char, *m1 as char, *m2 as char, *y1 as char, *y2 as char, *y3 as char, *y4 as char)
+            format!(
+                "{}{}/{}{}/{}{}{}{}",
+                *d1 as char, *d2 as char, *m1 as char, *m2 as char, *y1 as char, *y2 as char, *y3 as char, *y4 as char
+            )
         }
         _ => ngay.to_string(),
     }
@@ -272,17 +300,14 @@ fn ngay_dd_mm_yyyy(ngay: &str) -> String {
 /// `tiep_nhan._da_co_ma`: {khóa mã: câu} của mã đã có ở địa bàn — hồ sơ của các phiên OCR + hồ sơ tiếp nhận đã chuyển.
 async fn da_co_ma(kn: &mut PgConnection, dia_ban_id: i64) -> Kq<HashMap<String, String>> {
     let mut ra = HashMap::new();
-    for r in sqlx::query(
-        "SELECT h.ma, p.ma AS phien FROM ho_so h JOIN phien_ocr p ON p.id = h.phien_ocr_id WHERE p.dia_ban_id = $1",
-    )
-    .bind(dia_ban_id)
-    .fetch_all(&mut *kn)
-    .await?
+    for r in sqlx::query("SELECT h.ma, p.ma AS phien FROM ho_so h JOIN phien_ocr p ON p.id = h.phien_ocr_id WHERE p.dia_ban_id = $1")
+        .bind(dia_ban_id)
+        .fetch_all(&mut *kn)
+        .await?
     {
         let (ma, phien): (String, String) = (r.try_get("ma")?, r.try_get("phien")?);
-        ra.entry(loi::ma::khoa_ma_ho_so(&ma)).or_insert_with(|| {
-            format!("Mã {ma} đã OCR ở phiên {phien} — hồ sơ chụp trùng hoặc đọc sai mã")
-        });
+        ra.entry(loi::ma::khoa_ma_ho_so(&ma))
+            .or_insert_with(|| format!("Mã {ma} đã OCR ở phiên {phien} — hồ sơ chụp trùng hoặc đọc sai mã"));
     }
     for r in sqlx::query(
         "SELECT khoa_ma, to_char(ngay, 'DD/MM/YYYY') AS ngay FROM tn_ho_so
@@ -293,7 +318,8 @@ async fn da_co_ma(kn: &mut PgConnection, dia_ban_id: i64) -> Kq<HashMap<String, 
     .await?
     {
         let (khoa, ngay): (String, String) = (r.try_get("khoa_ma")?, r.try_get("ngay")?);
-        ra.entry(khoa).or_insert_with(|| format!("Trùng mã với hồ sơ đã chuyển ngày {ngay}"));
+        ra.entry(khoa)
+            .or_insert_with(|| format!("Trùng mã với hồ sơ đã chuyển ngày {ngay}"));
     }
     Ok(ra)
 }
@@ -305,12 +331,10 @@ async fn sha_cac_trang(kn: &mut PgConnection, cac: &[HoSo]) -> Kq<HashMap<i64, O
     if ids.is_empty() {
         return Ok(ra);
     }
-    for r in sqlx::query(
-        "SELECT t.id, p.sha256 FROM tn_trang t LEFT JOIN tep p ON p.id = t.tep_id WHERE t.id = ANY($1)",
-    )
-    .bind(&ids)
-    .fetch_all(&mut *kn)
-    .await?
+    for r in sqlx::query("SELECT t.id, p.sha256 FROM tn_trang t LEFT JOIN tep p ON p.id = t.tep_id WHERE t.id = ANY($1)")
+        .bind(&ids)
+        .fetch_all(&mut *kn)
+        .await?
     {
         ra.insert(r.try_get("id")?, r.try_get("sha256")?);
     }
@@ -325,12 +349,7 @@ fn khoa_ocr(thon: &str) -> Option<String> {
 
 /// `tiep_nhan._viec_mo`: việc OCR đang mở của phiên — cả các lô khi phiên chia cho nhiều máy thợ
 /// (khóa '<khoa>#<lô>'); đang chạy trước. `khoa_hang`: khóa hàng việc (FOR UPDATE).
-async fn viec_mo(
-    kn: &mut PgConnection,
-    dia_ban_id: i64,
-    khoa: &str,
-    khoa_hang: bool,
-) -> Kq<Option<(i64, String, J)>> {
+async fn viec_mo(kn: &mut PgConnection, dia_ban_id: i64, khoa: &str, khoa_hang: bool) -> Kq<Option<(i64, String, J)>> {
     // Hai câu SQL tĩnh (sqlx từ chối chuỗi động): chỉ khác `FOR UPDATE`.
     let r = if khoa_hang {
         sqlx::query(
@@ -362,10 +381,7 @@ async fn viec_mo(
 /// `tiep_nhan._gop_duoc`: việc OCR đang mở mà lần chuyển này gộp thêm hồ sơ vào được — còn chờ (chưa máy thợ
 /// nào nhận) và là việc tiếp nhận / nhập đơn cùng loại.
 fn gop_duoc(trang_thai: &str, ts: &J) -> bool {
-    trang_thai == "cho"
-        && !ts.lay("don_vi").dung()
-        && ts.lay("loai_ho_so").chu() == Some("gcn")
-        && matches!(ts.lay("ho_so"), J::Ds(_))
+    trang_thai == "cho" && !ts.lay("don_vi").dung() && ts.lay("loai_ho_so").chu() == Some("gcn") && matches!(ts.lay("ho_so"), J::Ds(_))
 }
 
 /// `tiep_nhan.kiem_dang_ocr`: gọi TRƯỚC khi đổi gì — thôn nào đang chạy OCR (hay có việc OCR khác đang chờ)
@@ -397,12 +413,7 @@ async fn kiem_dang_ocr(g: &mut Ghi<'_>, dia_ban_id: i64, cac_thon: Vec<&str>) ->
 
 /// `tiep_nhan.xep_viec_ocr`: một việc OCR cho các hồ sơ vừa chuyển của một thôn. Phiên đã có việc còn chờ
 /// → gộp hồ sơ vào việc đó; việc đó vừa được máy thợ nhận → 409 `dang_ocr` (cả lượt chuyển hủy).
-async fn xep_viec_ocr(
-    g: &mut Ghi<'_>,
-    dia_ban_id: i64,
-    thon: &str,
-    ds: &[(i64, String, Vec<TepChuyen>)],
-) -> Kq<Result<Viec, TraLoi>> {
+async fn xep_viec_ocr(g: &mut Ghi<'_>, dia_ban_id: i64, thon: &str, ds: &[(i64, String, Vec<TepChuyen>)]) -> Kq<Result<Viec, TraLoi>> {
     let ho_so: Vec<serde_json::Value> = ds
         .iter()
         .map(|(id, ma, tep)| {
@@ -428,7 +439,12 @@ async fn xep_viec_ocr(
                 _ => Vec::new(),
             };
             let co: HashSet<i64> = cu.iter().filter_map(|v| v.get("id").and_then(serde_json::Value::as_i64)).collect();
-            cu.extend(ho_so.iter().filter(|v| v.get("id").and_then(serde_json::Value::as_i64).is_none_or(|i| !co.contains(&i))).cloned());
+            cu.extend(
+                ho_so
+                    .iter()
+                    .filter(|v| v.get("id").and_then(serde_json::Value::as_i64).is_none_or(|i| !co.contains(&i)))
+                    .cloned(),
+            );
             let mut ts_moi = serde_json::Map::new();
             if let J::Dict(ds) = &ts {
                 for (k, v) in ds {
@@ -478,9 +494,15 @@ async fn dung_pdf(
         let pdf = ghep_pdf::ghep(&format!("_{loai}"), &trang)?;
         let sha = bam_hex(&pdf);
         let co = i64::try_from(pdf.len()).map_err(|_| Loi::Nhuong("cỡ tệp"))?;
-        nhan_kho(goc_kho, &sha, Bytes::from(pdf)).await.map_err(|_| DungLoi::KhongDungDuoc)?;
+        nhan_kho(goc_kho, &sha, Bytes::from(pdf))
+            .await
+            .map_err(|_| DungLoi::KhongDungDuoc)?;
         tep_id(g, &sha, co).await?;
-        ra.push(TepChuyen { ten: format!("{ma} - {loai}.pdf"), sha256: sha, so_trang: trang.len() });
+        ra.push(TepChuyen {
+            ten: format!("{ma} - {loai}.pdf"),
+            sha256: sha,
+            so_trang: trang.len(),
+        });
     }
     Ok(ra)
 }
@@ -528,7 +550,10 @@ fn jpeg_trang(goc_kho: &Path, t: &Trang, sha: Option<&String>) -> Result<(Vec<u8
     if t.xoay != 0 {
         im = xoay_im(im, t.xoay);
     }
-    let (rong, cao) = (u32::try_from(im.w).map_err(|_| DungLoi::KhongDungDuoc)?, u32::try_from(im.h).map_err(|_| DungLoi::KhongDungDuoc)?);
+    let (rong, cao) = (
+        u32::try_from(im.w).map_err(|_| DungLoi::KhongDungDuoc)?,
+        u32::try_from(im.h).map_err(|_| DungLoi::KhongDungDuoc)?,
+    );
     Ok((ma_jpeg(&im)?, rong, cao))
 }
 
@@ -543,13 +568,17 @@ fn doc_goc(t: &Trang) -> Result<Option<anh::Tu>, DungLoi> {
     if !j.dung() {
         return Ok(None);
     }
-    let J::Ds(ds) = &j else { return Err(DungLoi::Nhuong(Loi::Nhuong("góc nắn dạng lạ"))) };
+    let J::Ds(ds) = &j else {
+        return Err(DungLoi::Nhuong(Loi::Nhuong("góc nắn dạng lạ")));
+    };
     if ds.len() != 4 {
         return Err(DungLoi::Nhuong(Loi::Nhuong("góc nắn dạng lạ")));
     }
     let mut ra = [[0.0; 2]; 4];
     for (o, p) in ra.iter_mut().zip(ds) {
-        let J::Ds(xy) = p else { return Err(DungLoi::Nhuong(Loi::Nhuong("góc nắn dạng lạ"))) };
+        let J::Ds(xy) = p else {
+            return Err(DungLoi::Nhuong(Loi::Nhuong("góc nắn dạng lạ")));
+        };
         if xy.len() != 2 {
             return Err(DungLoi::Nhuong(Loi::Nhuong("góc nắn dạng lạ")));
         }
@@ -569,7 +598,7 @@ fn doc_goc(t: &Trang) -> Result<Option<anh::Tu>, DungLoi> {
 /// Xoay ảnh theo `xoay` độ theo chiều kim đồng hồ (PIL `im.rotate(-xoay, expand=True)`).
 /// Góc khác 90/180/270 (không thể có — model chỉ cho 4 giá trị) thì giữ nguyên ảnh.
 fn xoay_im(im: anh::M8, xoay: i32) -> anh::M8 {
-    use image::imageops::{rotate180, rotate270, rotate90};
+    use image::imageops::{rotate90, rotate180, rotate270};
     let anh::M8 { w, h, c: _, d } = im;
     if !matches!(xoay, 90 | 180 | 270) {
         return anh::M8 { w, h, c: 3, d };
@@ -586,7 +615,12 @@ fn xoay_im(im: anh::M8, xoay: i32) -> anh::M8 {
         180 => rotate180(&anh),
         _ => rotate270(&anh),
     };
-    anh::M8 { w: usize::try_from(ra.width()).unwrap_or(0), h: usize::try_from(ra.height()).unwrap_or(0), c: 3, d: ra.into_raw() }
+    anh::M8 {
+        w: usize::try_from(ra.width()).unwrap_or(0),
+        h: usize::try_from(ra.height()).unwrap_or(0),
+        c: 3,
+        d: ra.into_raw(),
+    }
 }
 
 /// Mã hóa ảnh RGB thành JPEG quality 92 (như `jpeg_trang` khi không thu nhỏ).
@@ -618,13 +652,7 @@ fn jpeg_kich_thuoc(du_lieu: &[u8]) -> Result<(u32, u32), DungLoi> {
 /// `tiep_nhan._the_lam_ro`: bytes JPEG tấm thẻ đã nắn + làm rõ (đọc bản đã làm sẵn, chưa có thì làm và ghi
 /// lại) hoặc None khi ảnh không ra hình thẻ / lỗi — khi đó trang dùng ảnh gốc, giữ nguyên góc.
 /// `goc_tho` là JSON góc đã lưu (khóa cache = sha256 của `json.dumps(goc)` như bản Python — giữ nguyên text).
-fn the_lam_ro(
-    goc_kho: &Path,
-    sha: &str,
-    du_lieu: &[u8],
-    goc: Option<&anh::Tu>,
-    goc_tho: Option<&RawValue>,
-) -> Option<Vec<u8>> {
+fn the_lam_ro(goc_kho: &Path, sha: &str, du_lieu: &[u8], goc: Option<&anh::Tu>, goc_tho: Option<&RawValue>) -> Option<Vec<u8>> {
     let p = duong_lam_ro(goc_kho, sha, goc_tho)?;
     if p.is_file() {
         return std::fs::read(&p).ok();
@@ -688,7 +716,14 @@ fn ghi_lam_ro(goc_kho: &Path, sha: &str, goc_tho: Option<&RawValue>, bgr: &anh::
     let jpeg = ma_jpeg(&rgb).ok()?;
     let dich = duong_lam_ro(goc_kho, sha, goc_tho)?;
     std::fs::create_dir_all(dich.parent()?).ok()?;
-    let tam = dich.with_file_name(format!("tmp{}.tam", super::ngau_nhien::<6>().ok()?.iter().map(|b| format!("{b:02x}")).collect::<String>()));
+    let tam = dich.with_file_name(format!(
+        "tmp{}.tam",
+        super::ngau_nhien::<6>()
+            .ok()?
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    ));
     {
         use std::io::Write;
         let mut mo = std::fs::OpenOptions::new();
@@ -750,7 +785,10 @@ mod test {
         // sha256(json.dumps([[0.1, 0.2], [0.9, 0.2], [0.9, 0.8], [0.1, 0.8]]))[:12] = dc5f313e55ca (tính bằng Python).
         let goc = RawValue::from_string("[[0.1, 0.2], [0.9, 0.2], [0.9, 0.8], [0.1, 0.8]]".to_string()).unwrap();
         let p = duong_lam_ro(Path::new("/kho"), &"a".repeat(64), Some(&goc)).unwrap();
-        assert_eq!(p.file_name().unwrap().to_str().unwrap(), format!("{}_{}.jpg", "a".repeat(64), "dc5f313e55ca"));
+        assert_eq!(
+            p.file_name().unwrap().to_str().unwrap(),
+            format!("{}_{}.jpg", "a".repeat(64), "dc5f313e55ca")
+        );
         let p = duong_lam_ro(Path::new("/kho"), &"a".repeat(64), None).unwrap();
         assert!(p.to_str().unwrap().ends_with("_nguyen.jpg"));
         // JSON null (Python None lưu thành `null`) → khóa 'nguyen' như bản Python, không phải sha256("null").
@@ -761,7 +799,12 @@ mod test {
 
     #[test]
     fn xoay_bon_lan_ve_ban_dau() {
-        let im = anh::M8 { w: 4, h: 2, c: 3, d: (0..24).collect() };
+        let im = anh::M8 {
+            w: 4,
+            h: 2,
+            c: 3,
+            d: (0..24).collect(),
+        };
         let r1 = xoay_im(im.clone(), 90);
         assert_eq!((r1.w, r1.h), (2, 4));
         let r2 = xoay_im(r1, 90);
@@ -774,7 +817,12 @@ mod test {
 
     #[test]
     fn ma_jpeg_doc_lai_dung_co() {
-        let im = anh::M8 { w: 32, h: 16, c: 3, d: vec![128; 32 * 16 * 3] };
+        let im = anh::M8 {
+            w: 32,
+            h: 16,
+            c: 3,
+            d: vec![128; 32 * 16 * 3],
+        };
         let jpeg = ma_jpeg(&im).unwrap();
         assert_eq!(jpeg_kich_thuoc(&jpeg).unwrap(), (32, 16));
         assert!(jpeg_kich_thuoc(b"khong phai jpeg").is_err());
