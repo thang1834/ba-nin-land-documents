@@ -136,6 +136,7 @@ BANG = {
     'GET /api/v1/quan-tri-dia-ban/quy-doi-to': QT(),
     'PUT /api/v1/quan-tri-dia-ban/quy-doi-to': QT(),
     'POST /api/v1/quan-tri-dia-ban/quy-doi-to/thu': QT(),
+    'PUT /api/v1/quan-tri-dia-ban/vbdlis/cau-hinh': QT(),
     # ---- quan_tri_ban_do
     'GET /api/v1/dia-ban/{id_}/quan-tri-ban-do/bo': QT(),
     'GET /api/v1/dia-ban/{id_}/quan-tri-ban-do/bo/file': QT(),
@@ -149,6 +150,7 @@ BANG = {
     'GET /api/v1/dia-ban': CHUNG(_LOC, loc=True),
     'POST /api/v1/dia-ban': QT(),
     'PATCH /api/v1/dia-ban/{id_}': QT(),
+    'GET /api/v1/dia-ban/{id_}/vbdlis/cau-hinh': X(),
     'GET /api/v1/dia-ban/{id_}/thon': X(),
     'POST /api/v1/dia-ban/{id_}/thon': S(json={'ten': 'Thôn Thêm'}),
     'PATCH /api/v1/thon/{id_}': S(json={'phien_ban': 1, 'ten': 'Thôn Đổi'}),
