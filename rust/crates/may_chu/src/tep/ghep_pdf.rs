@@ -1,5 +1,5 @@
-//! Ghép ảnh JPEG thành PDF (ingest._ghep_pdf): mỗi ảnh một trang, khổ trang theo dpi =
-//! max(72, cạnh dài nhất / 11.69) (cạnh dài ≈ khổ A4), title = stem, không ghi ngày tạo.
+//! Ghép ảnh JPEG thành PDF (ingest._ghep_pdf): mỗi ảnh một trang, MỘT dpi cho cả PDF =
+//! max(72, cạnh dài nhất của MỌI trang / 11.69) (cạnh dài ≈ khổ A4), title = stem, không ghi ngày tạo.
 //!
 //! Khác bản Python ở một điểm có lợi cho Rust: Pillow giải mã rồi tái mã hóa mọi trang (JPEG quality 90);
 //! bản Rust nhúng nguyên byte JPEG gốc làm XObject ảnh `DCTDecode` — trang không cần biến đổi thì giữ nguyên
@@ -22,8 +22,13 @@ pub(crate) fn ghep(tieu_de: &str, trang: &[(Vec<u8>, u32, u32)]) -> Kq<Vec<u8>> 
     let mut doc = Document::new();
     let pages_id = doc.new_object_id();
     let mut kids: Vec<Object> = Vec::with_capacity(trang.len());
+    // dpi CHUNG cho cả PDF như bản Python (`_ghep_pdf`: dpi = max(72, cạnh dài nhất của MỌI trang / 11.69),
+    // rồi Pillow áp dpi đó cho mọi trang) — không tính dpi riêng từng trang: trang nhỏ hơn trong PDF có
+    // trang lớn sẽ ra khổ nhỏ hơn nếu tính riêng (vd trang 1500×1000 trong PDF có trang 1200×1600:
+    // dpi chung 136,87 → 789,1×526,0; dpi riêng 128,32 → 841,7×561,1 — sai).
+    let dpi = trang.iter().map(|(_, r, c)| f64::from((*r).max(*c)) / 11.69).fold(72.0, f64::max);
     for (jpeg, rong, cao) in trang {
-        let (rong_pt, cao_pt) = kho_trang(*rong, *cao);
+        let (rong_pt, cao_pt) = kho_trang(*rong, *cao, dpi);
         let mut anh = Dictionary::new();
         anh.set("Type", Object::Name(b"XObject".to_vec()));
         anh.set("Subtype", Object::Name(b"Image".to_vec()));
@@ -70,10 +75,8 @@ pub(crate) fn ghep(tieu_de: &str, trang: &[(Vec<u8>, u32, u32)]) -> Kq<Vec<u8>> 
     Ok(ra)
 }
 
-/// Khổ trang (điểm) theo quy tắc dpi của `_ghep_pdf`: dpi = max(72, cạnh dài / 11.69), điểm = px / dpi × 72.
-fn kho_trang(rong: u32, cao: u32) -> (f32, f32) {
-    let dpi = f64::from(rong.max(cao)) / 11.69;
-    let dpi = if dpi > 72.0 { dpi } else { 72.0 };
+/// Khổ trang (điểm) với dpi CHUNG của cả PDF: điểm = px / dpi × 72.
+fn kho_trang(rong: u32, cao: u32, dpi: f64) -> (f32, f32) {
     ((f64::from(rong) / dpi * 72.0) as f32, (f64::from(cao) / dpi * 72.0) as f32)
 }
 
@@ -99,8 +102,8 @@ mod test {
         let doc = Document::load_mem(&pdf).unwrap();
         let trang = doc.get_pages();
         assert_eq!(trang.len(), 2);
-        let (w1, h1) = kho_trang(100, 50);
-        let (w2, h2) = kho_trang(60, 80);
+        let (w1, h1) = kho_trang(100, 50, 72.0);
+        let (w2, h2) = kho_trang(60, 80, 72.0);
         let kich = [(100, 50), (60, 80)];
         for (id, ((rong, cao), (w, h))) in trang.values().zip(kich.iter().zip([(w1, h1), (w2, h2)])) {
             let d = doc.get_dictionary(*id).unwrap();
@@ -122,10 +125,35 @@ mod test {
 
     #[test]
     fn kho_trang_theo_dpi_python() {
-        // cạnh dài 1170 px → dpi = 100,09…; cạnh dài 100 px → dpi = 72.
-        let (w, h) = kho_trang(1170, 800);
+        // dpi chung = cạnh dài nhất của MỌI trang / 11.69: trang (1170, 800) + (100, 50) → dpi = 100,09…
+        let dpi = 1170.0 / 11.69;
+        let (w, h) = kho_trang(1170, 800, dpi);
         assert!((w - 841.89).abs() < 0.5 && (h - 575.6).abs() < 0.5);
-        assert_eq!(kho_trang(100, 50), (100.0, 50.0));
+        // trang nhỏ dùng cùng dpi chung, không phải dpi 72 riêng của nó.
+        let (w, h) = kho_trang(100, 50, dpi);
+        assert!((w - 71.9).abs() < 0.5 && (h - 36.0).abs() < 0.5);
+        assert_eq!(kho_trang(100, 50, 72.0), (100.0, 50.0));
+    }
+
+    #[test]
+    fn ghep_dpi_chung_ca_pdf() {
+        // Hồi quy ca test_chuyen_thuong: PDF GCN có trang 1200×1600 và trang 1500×1000 (xoay 90°);
+        // dpi chung = 1600/11,69 = 136,87 → trang 2 là 789,1×526,0 như bản Python (dpi riêng từng
+        // trang sẽ cho 841,7×561,1 — sai).
+        let pdf = ghep(
+            "_GCN",
+            &[(jpeg(1200, 1600, [200, 0, 0]), 1200, 1600), (jpeg(1500, 1000, [0, 0, 200]), 1500, 1000)],
+        )
+        .unwrap();
+        let doc = Document::load_mem(&pdf).unwrap();
+        let mut mb = Vec::new();
+        for id in doc.get_pages().values() {
+            let d = doc.get_dictionary(*id).unwrap();
+            let Object::Array(m) = d.get(b"MediaBox").unwrap() else { panic!("MediaBox không phải mảng") };
+            mb.push((m[2].as_float().unwrap(), m[3].as_float().unwrap()));
+        }
+        assert!((mb[0].0 - 631.3).abs() < 0.5 && (mb[0].1 - 841.7).abs() < 0.5, "{mb:?}");
+        assert!((mb[1].0 - 789.1).abs() < 0.5 && (mb[1].1 - 526.0).abs() < 0.5, "{mb:?}");
     }
 }
 
