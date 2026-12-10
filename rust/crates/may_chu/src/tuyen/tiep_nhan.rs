@@ -24,44 +24,44 @@ const KHONG_CO: &str = "Không có hồ sơ tiếp nhận này (có thể đã b
 const CHO: [&str; 3] = ["cho_chuyen", "trung", "loi_chuyen"];
 
 // ------------------------------------------------------------------------------------------------------------ hồ sơ, trang
-struct HoSo {
-    id: i64,
-    dia_ban_id: i64,
-    ngay: String,
-    thon: String,
-    ma: Option<String>,
-    ma_goi_y: Option<String>,
-    ma_ung_vien: Box<RawValue>,
-    bia_rev: i32,
-    can_kiem: bool,
-    ly_do_kiem: String,
-    ma_nguon: String,
-    trang_thai: String,
-    phien_ban: i32,
-    mo_lai: bool,
-    gt_chep_tu: Option<i64>,
-    ten_thiet_bi: String,
-    gio: String,
-    tao_luc: String,
-    chuyen: Option<Box<RawValue>>,
-    nguoi_dung_id: Option<i64>,
-    thiet_bi_id: Option<i64>,
+pub(crate) struct HoSo {
+    pub(crate) id: i64,
+    pub(crate) dia_ban_id: i64,
+    pub(crate) ngay: String,
+    pub(crate) thon: String,
+    pub(crate) ma: Option<String>,
+    pub(crate) ma_goi_y: Option<String>,
+    pub(crate) ma_ung_vien: Box<RawValue>,
+    pub(crate) bia_rev: i32,
+    pub(crate) can_kiem: bool,
+    pub(crate) ly_do_kiem: String,
+    pub(crate) ma_nguon: String,
+    pub(crate) trang_thai: String,
+    pub(crate) phien_ban: i32,
+    pub(crate) mo_lai: bool,
+    pub(crate) gt_chep_tu: Option<i64>,
+    pub(crate) ten_thiet_bi: String,
+    pub(crate) gio: String,
+    pub(crate) tao_luc: String,
+    pub(crate) chuyen: Option<Box<RawValue>>,
+    pub(crate) nguoi_dung_id: Option<i64>,
+    pub(crate) thiet_bi_id: Option<i64>,
     /// tiep_nhan.dang_nhan: đang chụp, vừa nhận trang (hay vừa tạo) trong YEN_GIAY = 120 giây.
-    dang_nhan: bool,
-    trang: Vec<Trang>,
+    pub(crate) dang_nhan: bool,
+    pub(crate) trang: Vec<Trang>,
 }
 
 #[derive(Serialize)]
-struct Trang {
-    id: i64,
-    loai: String,
-    stt: i32,
-    rong: i32,
-    cao: i32,
-    xoay: i32,
-    goc: Option<Box<RawValue>>,
-    goc_hien: Option<J>,
-    canh_bao: Vec<String>,
+pub(crate) struct Trang {
+    pub(crate) id: i64,
+    pub(crate) loai: String,
+    pub(crate) stt: i32,
+    pub(crate) rong: i32,
+    pub(crate) cao: i32,
+    pub(crate) xoay: i32,
+    pub(crate) goc: Option<Box<RawValue>>,
+    pub(crate) goc_hien: Option<J>,
+    pub(crate) canh_bao: Vec<String>,
 }
 
 impl HoSo {
@@ -74,7 +74,8 @@ impl HoSo {
     }
 
     /// tiep_nhan.thay_duoc: mọi hồ sơ của địa bàn, hoặc của người `nguoi` khi lọc.
-    fn thay_duoc(&self, nguoi: Option<i64>) -> bool {
+    /// (Nhánh phiên điện thoại của `thay_duoc` nằm ở tuyến gọi — xem `tuyen_ghi::tiep_nhan_chuyen`.)
+    pub(crate) fn thay_duoc(&self, nguoi: Option<i64>) -> bool {
         nguoi.is_none() || self.nguoi_dung_id == nguoi
     }
 
@@ -233,25 +234,25 @@ fn goc_hien(goc: Option<&RawValue>, xoay: i32) -> Kq<Option<J>> {
 // ------------------------------------------------------------------------------------------------------------ kiểm lô
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
-enum Muc {
+pub(crate) enum Muc {
     Loi,
     Kiem,
     CanhBao,
 }
 
 #[derive(Serialize, Clone)]
-struct Nhac {
-    muc: Muc,
-    cau: String,
+pub(crate) struct Nhac {
+    pub(crate) muc: Muc,
+    pub(crate) cau: String,
 }
 
-type Kiem = HashMap<i64, Vec<Nhac>>;
+pub(crate) type Kiem = HashMap<i64, Vec<Nhac>>;
 
 fn muc(ds: &[Nhac]) -> Option<Muc> {
     ds.iter().map(|x| x.muc).min()
 }
 
-fn chuyen_duoc(ds: &[Nhac], ca_chua_kiem: bool) -> bool {
+pub(crate) fn chuyen_duoc(ds: &[Nhac], ca_chua_kiem: bool) -> bool {
     let m = muc(ds);
     m != Some(Muc::Loi) && (ca_chua_kiem || m != Some(Muc::Kiem))
 }
@@ -323,7 +324,7 @@ fn kiem_ho_so(h: &HoSo, trang_thai: &str, can_kiem: bool, trung: Option<String>)
 }
 
 /// tiep_nhan.kiem_ngay: mọi hồ sơ chưa chuyển của MỘT ngày (đang chụp kiểm như đã Hoàn tất).
-fn kiem_ngay(cac: &[HoSo]) -> Kq<Kiem> {
+pub(crate) fn kiem_ngay(cac: &[HoSo]) -> Kq<Kiem> {
     let trang_thai = |h: &HoSo| {
         if h.trang_thai == "dang_chup" {
             "cho_chuyen".to_string()
@@ -510,6 +511,17 @@ struct DanhSach<'a> {
 
 async fn ho_so_ngay(kn: &mut PgConnection, dia_ban_id: i64, ngay: &str) -> Kq<Vec<HoSo>> {
     let hang = sqlx::query(chon!("h.dia_ban_id = $1 AND h.ngay = $2::text::date ORDER BY h.id"))
+        .bind(dia_ban_id)
+        .bind(ngay)
+        .fetch_all(&mut *kn)
+        .await?;
+    kem_trang(kn, &hang).await
+}
+
+/// Như [`ho_so_ngay`] nhưng khóa hàng mọi hồ sơ của ngày (`FOR UPDATE`) — tuyến Chuyển giữ khóa để hai người
+/// bấm Chuyển cùng lúc không chuyển một hồ sơ hai lần (tiep_nhan.chuyen).
+pub(crate) async fn ho_so_ngay_khoa(kn: &mut PgConnection, dia_ban_id: i64, ngay: &str) -> Kq<Vec<HoSo>> {
+    let hang = sqlx::query(chon!("h.dia_ban_id = $1 AND h.ngay = $2::text::date ORDER BY h.id FOR UPDATE"))
         .bind(dia_ban_id)
         .bind(ngay)
         .fetch_all(&mut *kn)

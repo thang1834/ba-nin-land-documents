@@ -22,7 +22,7 @@ pub(crate) const THU_MUC_LAM_RO: &str = ".lam_ro_gt";
 const LECH_THE: f64 = 0.08;
 
 /// tiep_nhan._la_the: cỡ ảnh ra tỉ lệ tấm thẻ 85,6 : 54 (lệch dưới LECH_THE).
-fn la_the(rong: i32, cao: i32) -> bool {
+pub(crate) fn la_the(rong: i32, cao: i32) -> bool {
     if rong == 0 || cao == 0 {
         return false;
     }
