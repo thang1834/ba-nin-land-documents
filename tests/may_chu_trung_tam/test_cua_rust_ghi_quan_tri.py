@@ -247,6 +247,15 @@ BUOC = [
     B('bo_them_sau_bo', 'admin', 'POST', QB + '/bo', json={'ten': 'Vũ Xá'}),
     B('qd_luu_cam_ly', 'admin', 'PUT', QD + '/quy-doi-to?dia_ban=bac_ninh/cam_ly&dia_ban=bac_ninh/cam_ly',
       json={'bang': {'mac_dinh': [{'to_tu': 1, 'to_den': 5, 'cong': 0}, {'to_tu': 6, 'to_den': 9, 'cong': -5}]}}),
+    # --- cấu hình VBDLIS (GĐ C, PR #1001)
+    B('vbdlis_luu', 'admin', 'PUT', QD + '/vbdlis/cau-hinh',
+      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {'ma_dvhc': '07519', 'ten': 'Xã Cẩm Lý'}}),
+    B('vbdlis_luu_sai', 'admin', 'PUT', QD + '/vbdlis/cau-hinh',
+      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {'ma_dvhc': '123'}}),
+    B('vbdlis_luu_nv', 'nv', 'PUT', QD + '/vbdlis/cau-hinh',
+      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {'ma_dvhc': '07519', 'ten': 'Xã Cẩm Lý'}}),
+    B('vbdlis_luu_khong_co', 'admin', 'PUT', QD + '/vbdlis/cau-hinh',
+      json={'dia_ban': 'zz/zz', 'cau_hinh': {}}),
 ]
 
 
