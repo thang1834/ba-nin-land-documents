@@ -2,7 +2,7 @@
 
 Ngày: 2026-12-07 · Trạng thái: **đã vào repo** (Giai đoạn 2, PR #994).
 Code: `trung_tam/vbdlis_xuat_du_lieu.py` · CLI: `scripts/vbdlis_xuat_du_lieu.py` ·
-test: `tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py` (13 test, thuần Python, không cần CSDL).
+test: `tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py` (13 test — 07/12/2026, thuần Python, không cần CSDL).
 
 ## 1. Định dạng: CSV là chính
 
