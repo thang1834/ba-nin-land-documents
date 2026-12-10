@@ -362,7 +362,7 @@ pub async fn dong_hien_tai(
 ) -> Kq<(Vec<BanGhi>, Vec<Tu>, HashMap<String, (BanGhi, Tu)>)> {
     let cau = if khoa {
         format!(
-            "SELECT {} FROM ra_soat_dong WHERE phien_ocr_id = $1 AND bang = $2 FOR UPDATE ORDER BY id",
+            "SELECT {} FROM ra_soat_dong WHERE phien_ocr_id = $1 AND bang = $2 ORDER BY id FOR UPDATE",
             cot_ban_ghi!()
         )
     } else {
