@@ -61,9 +61,7 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, id: Option<i64>) -> Re
         .and_then(|v| v.parse::<u64>().ok());
     // Không có phiên: chỉ nhường Python khi không rõ cỡ thân hoặc thân > 1 MB (trần của bản Python cho yêu cầu chưa đăng
     // nhập — để Python trả 413); thân nhỏ thì bản Rust tự trả 401 như các tuyến ghi khác, không đọc thân trước.
-    let ly_do = if !crate::xac_thuc::co_phien(&dau.headers)
-        && (dai.is_none() || dai.is_some_and(|d| d > super::TRAN_THAN as u64))
-    {
+    let ly_do = if !crate::xac_thuc::co_phien(&dau.headers) && (dai.is_none() || dai.is_some_and(|d| d > super::TRAN_THAN as u64)) {
         Some("không có Authorization / cookie phiên và (không có Content-Length hoặc thân > 1 MB)")
     } else if dau.headers.contains_key(header::TRANSFER_ENCODING) {
         Some("Transfer-Encoding")
