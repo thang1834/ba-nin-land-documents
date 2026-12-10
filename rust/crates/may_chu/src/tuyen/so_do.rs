@@ -56,14 +56,23 @@ pub async fn truy_van_cham(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     };
     let (mut kn, ai) = yc.vao().await?;
     ai.chi_admin()?;
-    sqlx::query("SAVEPOINT truy_van_cham").execute(&mut *kn).await?;
+    // `kn` thường là kết nối thường (autocommit): SAVEPOINT ngoài khối giao dịch lỗi 25001 — chỉ dùng savepoint khi
+    // `kn` là giao dịch thật (phiên cần ghi); kết nối thường thì câu hỏng không làm hỏng gì, không cần savepoint.
+    let trong_gd = matches!(&kn, crate::csdl::KetNoi::GiaoDich(_));
+    if trong_gd {
+        sqlx::query("SAVEPOINT truy_van_cham").execute(&mut *kn).await?;
+    }
     let dong = match sqlx::query(cau).bind(gioi_han).fetch_all(&mut *kn).await {
         Ok(dong) => {
-            sqlx::query("RELEASE SAVEPOINT truy_van_cham").execute(&mut *kn).await?;
+            if trong_gd {
+                sqlx::query("RELEASE SAVEPOINT truy_van_cham").execute(&mut *kn).await?;
+            }
             dong
         }
         Err(e) => {
-            sqlx::query("ROLLBACK TO SAVEPOINT truy_van_cham").execute(&mut *kn).await?;
+            if trong_gd {
+                sqlx::query("ROLLBACK TO SAVEPOINT truy_van_cham").execute(&mut *kn).await?;
+            }
             let ma = match &e {
                 sqlx::Error::Database(d) => d.code().map(|c| c.to_string()),
                 _ => None,
