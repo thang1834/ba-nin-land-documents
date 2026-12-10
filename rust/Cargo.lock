@@ -2726,6 +2726,7 @@ dependencies = [
  "chrono",
  "loi",
  "regex",
+ "sha2",
  "xlsx",
  "zip",
 ]
