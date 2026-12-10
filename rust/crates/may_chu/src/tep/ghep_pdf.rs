@@ -47,10 +47,7 @@ pub(crate) fn ghep(tieu_de: &str, trang: &[(Vec<u8>, u32, u32)]) -> Kq<Vec<u8>> 
         let mut trang_pdf = Dictionary::new();
         trang_pdf.set("Type", Object::Name(b"Page".to_vec()));
         trang_pdf.set("Parent", Object::Reference(pages_id));
-        trang_pdf.set(
-            "MediaBox",
-            vec![0.into(), 0.into(), Object::Real(rong_pt), Object::Real(cao_pt)],
-        );
+        trang_pdf.set("MediaBox", vec![0.into(), 0.into(), Object::Real(rong_pt), Object::Real(cao_pt)]);
         trang_pdf.set("Resources", Object::Dictionary(tai_nguyen));
         trang_pdf.set("Contents", Object::Reference(noi_dung_id));
         kids.push(Object::Reference(doc.add_object(trang_pdf)));
@@ -98,7 +95,11 @@ mod test {
 
     #[test]
     fn ghep_hai_trang_doc_lai_duoc() {
-        let pdf = ghep("_GCN", &[(jpeg(100, 50, [200, 0, 0]), 100, 50), (jpeg(60, 80, [0, 0, 200]), 60, 80)]).unwrap();
+        let pdf = ghep(
+            "_GCN",
+            &[(jpeg(100, 50, [200, 0, 0]), 100, 50), (jpeg(60, 80, [0, 0, 200]), 60, 80)],
+        )
+        .unwrap();
         let doc = Document::load_mem(&pdf).unwrap();
         let trang = doc.get_pages();
         assert_eq!(trang.len(), 2);
@@ -107,13 +108,17 @@ mod test {
         let kich = [(100, 50), (60, 80)];
         for (id, ((rong, cao), (w, h))) in trang.values().zip(kich.iter().zip([(w1, h1), (w2, h2)])) {
             let d = doc.get_dictionary(*id).unwrap();
-            let Object::Array(mb) = d.get(b"MediaBox").unwrap() else { panic!("MediaBox không phải mảng") };
+            let Object::Array(mb) = d.get(b"MediaBox").unwrap() else {
+                panic!("MediaBox không phải mảng")
+            };
             assert_eq!((mb[2].as_float().unwrap(), mb[3].as_float().unwrap()), (w, h));
             let anh = doc.get_page_images(*id).unwrap();
             assert_eq!(anh.len(), 1);
             assert_eq!((anh[0].width, anh[0].height), (i64::from(*rong), i64::from(*cao)));
         }
-        let Object::Reference(info) = doc.trailer.get(b"Info").unwrap() else { panic!("Info không phải tham chiếu") };
+        let Object::Reference(info) = doc.trailer.get(b"Info").unwrap() else {
+            panic!("Info không phải tham chiếu")
+        };
         let info = doc.get_dictionary(*info).unwrap();
         assert_eq!(info.get(b"Title").unwrap().as_str().unwrap(), b"_GCN");
     }
@@ -142,18 +147,22 @@ mod test {
         // trang sẽ cho 841,7×561,1 — sai).
         let pdf = ghep(
             "_GCN",
-            &[(jpeg(1200, 1600, [200, 0, 0]), 1200, 1600), (jpeg(1500, 1000, [0, 0, 200]), 1500, 1000)],
+            &[
+                (jpeg(1200, 1600, [200, 0, 0]), 1200, 1600),
+                (jpeg(1500, 1000, [0, 0, 200]), 1500, 1000),
+            ],
         )
         .unwrap();
         let doc = Document::load_mem(&pdf).unwrap();
         let mut mb = Vec::new();
         for id in doc.get_pages().values() {
             let d = doc.get_dictionary(*id).unwrap();
-            let Object::Array(m) = d.get(b"MediaBox").unwrap() else { panic!("MediaBox không phải mảng") };
+            let Object::Array(m) = d.get(b"MediaBox").unwrap() else {
+                panic!("MediaBox không phải mảng")
+            };
             mb.push((m[2].as_float().unwrap(), m[3].as_float().unwrap()));
         }
         assert!((mb[0].0 - 631.3).abs() < 0.5 && (mb[0].1 - 841.7).abs() < 0.5, "{mb:?}");
         assert!((mb[1].0 - 789.1).abs() < 0.5 && (mb[1].1 - 526.0).abs() < 0.5, "{mb:?}");
     }
 }
-
