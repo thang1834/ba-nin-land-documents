@@ -172,7 +172,7 @@ def _anh_chup(m, c):
             ts = v.tham_so or {}
             viec.append((v.trang_thai, v.khoa_trung,
                          [(d['ma'], [t['ten'] for t in d.get('tep', [])]) for d in ts.get('ho_so', [])]))
-    cache = sorted(str(f.relative_to(m.kho)) for f in (m.kho / '.lam_ro_gt').rglob('*.jpg')) \
+    cache = sorted(f.relative_to(m.kho).as_posix() for f in (m.kho / '.lam_ro_gt').rglob('*.jpg')) \
         if (m.kho / '.lam_ro_gt').exists() else []
     return out, viec, cache
 
