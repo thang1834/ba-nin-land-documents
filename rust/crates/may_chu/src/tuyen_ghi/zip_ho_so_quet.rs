@@ -59,8 +59,12 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, id: Option<i64>) -> Re
         .and_then(|v| v.to_str().ok())
         .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
         .and_then(|v| v.parse::<u64>().ok());
-    let ly_do = if !crate::xac_thuc::co_phien(&dau.headers) {
-        Some("không có Authorization / cookie phiên")
+    // Không có phiên: chỉ nhường Python khi không rõ cỡ thân hoặc thân > 1 MB (trần của bản Python cho yêu cầu chưa đăng
+    // nhập — để Python trả 413); thân nhỏ thì bản Rust tự trả 401 như các tuyến ghi khác, không đọc thân trước.
+    let ly_do = if !crate::xac_thuc::co_phien(&dau.headers)
+        && (dai.is_none() || dai.is_some_and(|d| d > super::TRAN_THAN as u64))
+    {
+        Some("không có Authorization / cookie phiên và (không có Content-Length hoặc thân > 1 MB)")
     } else if dau.headers.contains_key(header::TRANSFER_ENCODING) {
         Some("Transfer-Encoding")
     } else if dai.is_none() {
@@ -444,16 +448,18 @@ fn kiem_zip(tep: &Path) -> Result<Option<Vec<String>>, ()> {
     for i in 0..n {
         let f = luu.by_index(i).map_err(|_| ())?;
         let ten = f.name().map_err(|_| ())?.to_string();
-        if ten.starts_with('/')
-            || ten.starts_with('\\')
-            || ten.as_bytes().len() >= 2 && ten.as_bytes()[0].is_ascii_alphabetic() && ten.as_bytes()[1] == b':'
-        {
+        // Chỉ '/...' hay '\...' là tuyệt đối như `ingest.check_zip` của bản Python; "a:b.pdf" là tên tệp thường
+        // (kho tệp ghi theo SHA, tên không thành đường dẫn) nên bản Python chấp nhận.
+        if ten.starts_with('/') || ten.starts_with('\\') {
             loi.push(format!("Đường dẫn tuyệt đối: {ten}"));
         }
         if ten.replace('\\', "/").split('/').any(|x| x == "..") {
             loi.push(format!("Path traversal: {ten}"));
         }
-        if f.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000) {
+        // `unix_mode()` chỉ có khi `version_made_by` là Unix; ZIP nén trên Windows (create_system = 0, như `zipfile`
+        // của Python) cũng mang mode symlink ở 16 bit cao của external_attr — đọc trực tiếp như bản Python.
+        let mode = f.external_attributes() >> 16;
+        if mode & 0o170000 == 0o120000 {
             loi.push(format!("Symlink không được phép: {ten}"));
         }
         if !f.is_dir() {
