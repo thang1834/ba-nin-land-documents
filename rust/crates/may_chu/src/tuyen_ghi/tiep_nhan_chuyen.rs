@@ -533,10 +533,16 @@ fn jpeg_trang(goc_kho: &Path, t: &Trang, sha: Option<&String>) -> Result<(Vec<u8
 }
 
 /// Góc nắn đã lưu của trang (`t.goc`, khung ảnh gốc) → 4 điểm 0–1 cho `anh::nan`. Không có góc → None.
-/// Góc dạng lạ (không thể có vì tuyến nắn đã kiểm) → nhường Python.
+/// JSON null / [] / {} / false / 0 / "" cũng là "không nắn": CSDL lưu Python None thành JSON null
+/// (không phải SQL NULL — SQLAlchemy + psycopg3 ghi `null` vào cột JSONB), và bản Python coi mọi giá
+/// trị falsy là không nắn (`if goc:`); `goc_hien` cũng bỏ qua dạng này. Chỉ nhường Python khi có giá
+/// trị thật mà sai hình (không phải danh sách 4 điểm [x, y]).
 fn doc_goc(t: &Trang) -> Result<Option<anh::Tu>, DungLoi> {
     let Some(goc) = t.goc.as_deref() else { return Ok(None) };
     let j = J::doc(goc.get()).map_err(|_| DungLoi::Nhuong(Loi::Nhuong("góc nắn dạng lạ")))?;
+    if !j.dung() {
+        return Ok(None);
+    }
     let J::Ds(ds) = &j else { return Err(DungLoi::Nhuong(Loi::Nhuong("góc nắn dạng lạ"))) };
     if ds.len() != 4 {
         return Err(DungLoi::Nhuong(Loi::Nhuong("góc nắn dạng lạ")));
@@ -633,11 +639,18 @@ fn the_lam_ro(
 fn duong_lam_ro(goc_kho: &Path, sha: &str, goc_tho: Option<&RawValue>) -> Option<std::path::PathBuf> {
     let khoa = match goc_tho {
         Some(g) => {
-            let chu = J::doc(g.get()).ok()?.dumps().ok()?;
-            if !chu.is_ascii() {
-                return None;
+            let j = J::doc(g.get()).ok()?;
+            // JSON null (Python None lưu thành `null` trong JSONB) → khóa 'nguyen' như bản Python
+            // (`k = sha256(json.dumps(goc))[:12] if goc else 'nguyen'`); goc falsy thì không nắn.
+            if !j.dung() {
+                "nguyen".to_string()
+            } else {
+                let chu = j.dumps().ok()?;
+                if !chu.is_ascii() {
+                    return None;
+                }
+                bam_hex(chu.as_bytes()).get(..12).unwrap_or_default().to_string()
             }
-            bam_hex(chu.as_bytes()).get(..12).unwrap_or_default().to_string()
         }
         None => "nguyen".to_string(),
     };
@@ -722,6 +735,12 @@ mod test {
         assert_eq!(doc_goc(&t).unwrap(), Some([[0.1, 0.2], [0.9, 0.2], [0.9, 0.8], [0.1, 0.8]]));
         t.goc = Some(RawValue::from_string("[[0.1, 0.2]]".to_string()).unwrap());
         assert!(doc_goc(&t).is_err());
+        // CSDL lưu Python None thành JSON null (không phải SQL NULL): vẫn là "không nắn", không nhường.
+        // [] / {} cũng falsy như bản Python (`if goc:`) và như `goc_hien`.
+        for goc in ["null", "[]", "{}", "false", "0", "\"\""] {
+            t.goc = Some(RawValue::from_string(goc.to_string()).unwrap());
+            assert_eq!(doc_goc(&t).unwrap(), None, "goc falsy {goc} phải là không nắn");
+        }
         t.goc = None;
         assert_eq!(doc_goc(&t).unwrap(), None);
     }
@@ -733,6 +752,10 @@ mod test {
         let p = duong_lam_ro(Path::new("/kho"), &"a".repeat(64), Some(&goc)).unwrap();
         assert_eq!(p.file_name().unwrap().to_str().unwrap(), format!("{}_{}.jpg", "a".repeat(64), "dc5f313e55ca"));
         let p = duong_lam_ro(Path::new("/kho"), &"a".repeat(64), None).unwrap();
+        assert!(p.to_str().unwrap().ends_with("_nguyen.jpg"));
+        // JSON null (Python None lưu thành `null`) → khóa 'nguyen' như bản Python, không phải sha256("null").
+        let goc_null = RawValue::from_string("null".to_string()).unwrap();
+        let p = duong_lam_ro(Path::new("/kho"), &"a".repeat(64), Some(&goc_null)).unwrap();
         assert!(p.to_str().unwrap().ends_with("_nguyen.jpg"));
     }
 
