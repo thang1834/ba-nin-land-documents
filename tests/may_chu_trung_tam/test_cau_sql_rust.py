@@ -19,6 +19,21 @@ BIEN_THE_DONG = {
     ('kho_drive/src/sheet/so_theo_doi.rs', 'SELECT {} FROM theo_doi_thua'):
         lambda m: [m.replace('{}', 'gia_tri ->> $3, gia_tri ->> $4')],
     ('kho_drive/src/sheet/so_theo_doi.rs', 'sqlx : : AssertSqlSafe ( sql )'): None,
+    # goi.rs: khóa một việc đang giữ (MOT + FOR UPDATE) — ghép hằng nội bộ, không có input người dùng
+    ('may_chu/src/tep/goi.rs', 'sqlx : : AssertSqlSafe ( cau )'):
+        lambda m: ['SELECT id, dia_ban_id, phien_ocr_id, loai, khoa_trung, tham_so, trang_thai, tien_do, thong_bao, '
+                   'ket_qua AS ket_qua, loi, nguoi_tao_id, thiet_bi_nhan_id, so_lan_nhan, '
+                   'to_char(han_thue, \'YYYY-MM-DD"T"HH24:MI:SS.USTZH:TZM\') AS han_thue, '
+                   'to_char(khong_truoc, \'YYYY-MM-DD"T"HH24:MI:SS.USTZH:TZM\') AS khong_truoc, '
+                   'trang_thai = \'dang_lam\' AND han_thue IS NOT NULL AND han_thue < clock_timestamp() AS qua_han, '
+                   'to_char(tao_luc, \'YYYY-MM-DD"T"HH24:MI:SS.USTZH:TZM\') AS tao_luc, '
+                   'to_char(bat_dau_luc, \'YYYY-MM-DD"T"HH24:MI:SS.USTZH:TZM\') AS bat_dau_luc, '
+                   'to_char(xong_luc, \'YYYY-MM-DD"T"HH24:MI:SS.USTZH:TZM\') AS xong_luc FROM viec WHERE id = $1 FOR UPDATE'],
+    # ra_soat_dong.rs: danh sách cột cố định nội bộ (cot_ban_ghi!()) — hai biến thể khóa / không khóa
+    ('may_chu/src/tuyen/ra_soat_dong.rs', 'SELECT {} FROM ra_soat_dong'):
+        lambda m: [m.replace('{}', 'id, phien_ocr_id, bang, ma_dong, ma_ho_so, trang_thai, ghi_chu, '
+                                   'gia_tri::text AS gia_tri, may::text AS may, phien_ban')],
+    ('may_chu/src/tuyen/ra_soat_dong.rs', 'sqlx : : AssertSqlSafe ( cau )'): None,
     # banin-csdl: bảng ghi lượt của sqlx (`_sqlx_migrations`) chỉ sqlx tạo, CSDL thử dựng bằng Alembic không có — chỉ liệt kê, không chuẩn bị
     # (test_sqlx_migrate.py chạy thật hai câu này)
     ('csdl/src/main.rs', 'sqlx : : AssertSqlSafe ( format ! ( SELECT version, checksum, success FROM {bang}'): None,
@@ -40,7 +55,12 @@ DUOI_QB = {
 }
 
 # Câu đã biết không chuẩn bị được: (tệp, đoạn trong câu) → lý do. Để trống — câu hỏng thật thì sửa ở Rust.
-BIET_HONG = {}
+# Ngoại lệ: so_do.rs đọc pg_stat_statements (extension tùy chọn, chỉ phục vụ tuyến truy-vấn-chậm); CSDL thử chạy bằng
+# role banin_dev (chỉ CREATEDB, không superuser — xem trung_tam/tao_csdl_dev.ps1) nên không cài được extension, hai câu này
+# không PREPARE được ở đây. Tuyến chạy thật đã tự hủy savepoint khi extension chưa bật (so_do.rs) nên không phải lỗi code.
+BIET_HONG = {
+    ('may_chu/src/tuyen/so_do.rs', 'FROM pg_stat_statements'): 'extension pg_stat_statements chưa bật trên CSDL thử',
+}
 
 KIEU_TEXT = 25          # oid của text
 
