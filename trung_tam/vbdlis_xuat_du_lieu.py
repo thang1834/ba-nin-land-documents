@@ -249,6 +249,13 @@ def viet_csv(hang, cot):
     return '\ufeff' + buf.getvalue()
 
 
+def _ghi_csv(duong, hang, cot):
+    """Ghi CSV dạng text ra tệp: mở với newline='' để không nhân đôi \r\n trên Windows (Path.write_text dùng newline=None
+    nên '\r\n' trong text thành '\r\r\n' khi ghi, đọc lại thành dòng trống)."""
+    with open(duong, 'w', encoding='utf-8', newline='') as f:
+        f.write(viet_csv(hang, cot))
+
+
 def xuat_dot(ds_tb, cau_hinh, ten_dot, so_phan, thu_muc_ra, da_xuat=None):
     """Xuất cả đợt: `du-lieu-<đợt>-Phan-k.csv` cho từng phần + `danh-sach-<đợt>.csv` + `khong-xuat-<đợt>.csv`.
 
@@ -279,7 +286,7 @@ def xuat_dot(ds_tb, cau_hinh, ten_dot, so_phan, thu_muc_ra, da_xuat=None):
     for k, ds in enumerate(phan, 1):
         hang = [r for tb in ds for r in hang_cua_tb(tb, cau_hinh)]
         ten = f'du-lieu-{ten_dot}-Phan-{k}.csv'
-        (thu_muc_ra / ten).write_text(viet_csv(hang, COT_XUAT), encoding='utf-8')
+        _ghi_csv(thu_muc_ra / ten, hang, COT_XUAT)
         tep_phan.append({'phan': k, 'tep': ten, 'so_tb': len(ds),
                          'so_thua': sum(len(t.get('thua') or []) for t in ds)})
         for tb in ds:
@@ -294,11 +301,10 @@ def xuat_dot(ds_tb, cau_hinh, ten_dot, so_phan, thu_muc_ra, da_xuat=None):
                 'tep_tbxn': _chuoi(tb.get('tep_tbxn')), 'tep_ddk': _chuoi(tb.get('tep_ddk')),
                 'ghiChu': _chuoi(tb.get('ghiChu'))})
     ten_ds = f'danh-sach-{ten_dot}.csv'
-    (thu_muc_ra / ten_ds).write_text(viet_csv(hang_danh_sach, COT_DANH_SACH), encoding='utf-8')
+    _ghi_csv(thu_muc_ra / ten_ds, hang_danh_sach, COT_DANH_SACH)
     ten_khong = f'khong-xuat-{ten_dot}.csv'
-    (thu_muc_ra / ten_khong).write_text(
-        viet_csv([{'tb': k['tb'], 'ly_do': k['ly_do']} for k in khong],
-                 [('tb', 'TB'), ('ly_do', 'Lý do')]), encoding='utf-8')
+    _ghi_csv(thu_muc_ra / ten_khong, [{'tb': k['tb'], 'ly_do': k['ly_do']} for k in khong],
+             [('tb', 'TB'), ('ly_do', 'Lý do')])
     return {'dot': ten_dot, 'so_tb': len(duoc), 'so_thua': sum(len(t.get('thua') or []) for t in duoc),
             'so_tb_khong_xuat': len(khong), 'phan': tep_phan, 'danh_sach': ten_ds,
             'khong_xuat': ten_khong, 'tb_khong_xuat': khong}
