@@ -1783,13 +1783,11 @@ pub async fn sua_vbdlis(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         }
     };
     t.xong()?;
-    let r = sqlx::query(
-        "SELECT id, ma, ma_xa, phien_ban, cau_hinh_vbdlis::text AS cau_hinh_vbdlis FROM dia_ban WHERE ma = $1 FOR UPDATE",
-    )
-    .bind(py::cat(&ma))
-    .fetch_optional(&mut *g.kn)
-    .await?
-    .ok_or_else(|| khong_co(CAU_KHONG_CO))?;
+    let r = sqlx::query("SELECT id, ma, ma_xa, phien_ban, cau_hinh_vbdlis::text AS cau_hinh_vbdlis FROM dia_ban WHERE ma = $1 FOR UPDATE")
+        .bind(py::cat(&ma))
+        .fetch_optional(&mut *g.kn)
+        .await?
+        .ok_or_else(|| khong_co(CAU_KHONG_CO))?;
     let id: i64 = r.try_get("id")?;
     let ma_db: String = r.try_get("ma")?;
     let ma_xa: Option<String> = r.try_get("ma_xa")?;
@@ -1852,7 +1850,14 @@ pub async fn sua_vbdlis(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         dia_ban: String,
         phien_ban_cau_hinh: i64,
     }
-    tra(StatusCode::OK, &Tra { ok: true, dia_ban: ma_db, phien_ban_cau_hinh: phien_moi })
+    tra(
+        StatusCode::OK,
+        &Tra {
+            ok: true,
+            dia_ban: ma_db,
+            phien_ban_cau_hinh: phien_moi,
+        },
+    )
 }
 
 mau!(MAU_MA_DVHC, r"^\d{5}$");
@@ -1922,13 +1927,7 @@ enum ChuHayRong {
 }
 
 /// Trường `str | None` (mẫu kiểm chỉ khi là chữ): lỗi theo câu của pydantic.
-fn chu_khuon(
-    cap: &[(&str, &Jp)],
-    ten: &str,
-    loc: &str,
-    mau: Option<&Regex>,
-    loi: &mut Vec<String>,
-) -> ChuHayRong {
+fn chu_khuon(cap: &[(&str, &Jp)], ten: &str, loc: &str, mau: Option<&Regex>, loi: &mut Vec<String>) -> ChuHayRong {
     let Some(v) = lay(cap, ten) else { return ChuHayRong::Trong };
     match v {
         Jp::Trong => ChuHayRong::Trong,
@@ -2017,26 +2016,45 @@ fn kiem_ngay(s: &str, loc: &str, loi: &mut Vec<String>) {
 /// 2.13.5, bản ghim của repo.
 fn kiem_cau_hinh(ch: &Jp) -> Result<Jp, Loi> {
     let ma_dvhc_mau = (*MAU_MA_DVHC).as_ref().ok_or(Loi::Nhuong("mẫu mã ĐVHC không dịch được"))?;
-    let che_do_mau = (*MAU_CHE_DO_SBN).as_ref().ok_or(Loi::Nhuong("mẫu chế độ số biên nhận không dịch được"))?;
+    let che_do_mau = (*MAU_CHE_DO_SBN)
+        .as_ref()
+        .ok_or(Loi::Nhuong("mẫu chế độ số biên nhận không dịch được"))?;
     let kieu_chu_mau = (*MAU_KIEU_CHU).as_ref().ok_or(Loi::Nhuong("mẫu kiểu chủ không dịch được"))?;
     let mdsd_mau = (*MAU_MDSD_DAT_O).as_ref().ok_or(Loi::Nhuong("mẫu MĐSD đất ở không dịch được"))?;
-    let ngay_mau = (*MAU_NGAY_KIEM_LAI).as_ref().ok_or(Loi::Nhuong("mẫu ngày kiểm lại không dịch được"))?;
+    let ngay_mau = (*MAU_NGAY_KIEM_LAI)
+        .as_ref()
+        .ok_or(Loi::Nhuong("mẫu ngày kiểm lại không dịch được"))?;
     let cap = cap_theo_thu_tu(ch).ok_or(Loi::Nhuong("cau_hinh không phải đối tượng"))?;
     let mut loi: Vec<String> = Vec::new();
     let mut nhuong: Option<&'static str> = None;
     let mut ra: Vec<(String, Jp)> = Vec::with_capacity(CAC_TRUONG_CAU_HINH.len());
-    ra.push(("ma_dvhc".to_string(), chu_chuan(&cap, "ma_dvhc", "ma_dvhc", Some(ma_dvhc_mau), &mut loi)));
+    ra.push((
+        "ma_dvhc".to_string(),
+        chu_chuan(&cap, "ma_dvhc", "ma_dvhc", Some(ma_dvhc_mau), &mut loi),
+    ));
     ra.push(("ma_vbdlis".to_string(), chu_chuan(&cap, "ma_vbdlis", "ma_vbdlis", None, &mut loi)));
     ra.push(("ten".to_string(), chu_chuan(&cap, "ten", "ten", None, &mut loi)));
     ra.push(("quy_trinh".to_string(), chu_chuan(&cap, "quy_trinh", "quy_trinh", None, &mut loi)));
     ra.push(("dieu_kien".to_string(), chu_chuan(&cap, "dieu_kien", "dieu_kien", None, &mut loi)));
     ra.push((
         "nguon_goc".to_string(),
-        Jp::Dict(mo_hinh_con(&cap, "nguon_goc", "NguonGoc", &[("dat_nn", None), ("dat_o", None)], &mut loi)),
+        Jp::Dict(mo_hinh_con(
+            &cap,
+            "nguon_goc",
+            "NguonGoc",
+            &[("dat_nn", None), ("dat_o", None)],
+            &mut loi,
+        )),
     ));
     ra.push((
         "thoi_han".to_string(),
-        Jp::Dict(mo_hinh_con(&cap, "thoi_han", "ThoiHan", &[("dat_nn", None), ("dat_o", None)], &mut loi)),
+        Jp::Dict(mo_hinh_con(
+            &cap,
+            "thoi_han",
+            "ThoiHan",
+            &[("dat_nn", None), ("dat_o", None)],
+            &mut loi,
+        )),
     ));
     ra.push((
         "so_bien_nhan".to_string(),
@@ -2048,8 +2066,14 @@ fn kiem_cau_hinh(ch: &Jp) -> Result<Jp, Loi> {
             &mut loi,
         )),
     ));
-    ra.push(("kieu_chu".to_string(), chu_chuan(&cap, "kieu_chu", "kieu_chu", Some(kieu_chu_mau), &mut loi)));
-    ra.push(("mdsd_dat_o".to_string(), chu_chuan(&cap, "mdsd_dat_o", "mdsd_dat_o", Some(mdsd_mau), &mut loi)));
+    ra.push((
+        "kieu_chu".to_string(),
+        chu_chuan(&cap, "kieu_chu", "kieu_chu", Some(kieu_chu_mau), &mut loi),
+    ));
+    ra.push((
+        "mdsd_dat_o".to_string(),
+        chu_chuan(&cap, "mdsd_dat_o", "mdsd_dat_o", Some(mdsd_mau), &mut loi),
+    ));
     let ghi_chu = match lay(&cap, "ghi_chu_kiem_lai") {
         None => Vec::new(),
         Some(Jp::Ds(ds)) => {
@@ -2227,12 +2251,16 @@ mod test {
     fn vbdlis_cau_hinh_loi_nhu_pydantic() {
         // lỗi theo thứ tự khai, khóa lạ sau cùng theo thứ tự gửi lên
         assert_eq!(
-            loi_422(kiem_cau_hinh(&cau_hinh(r#"{"ma_dvhc": "1234", "kieu_chu": "x", "zz": 1, "aa": 2}"#))),
+            loi_422(kiem_cau_hinh(&cau_hinh(
+                r#"{"ma_dvhc": "1234", "kieu_chu": "x", "zz": 1, "aa": 2}"#
+            ))),
             "Cấu hình VBDLIS không đúng khuôn: ma_dvhc: String should match pattern '^\\d{5}$'; kieu_chu: String should match pattern '^(ho_gia_dinh_chu_ho|ca_nhan)$'; zz: Extra inputs are not permitted; aa: Extra inputs are not permitted"
         );
         // lỗi lồng: vị trí lồng + khóa lạ của mô hình con
         assert_eq!(
-            loi_422(kiem_cau_hinh(&cau_hinh(r#"{"nguon_goc": {"dat_nn": 5, "zz": 1}, "so_bien_nhan": {"che_do": "x"}}"#))),
+            loi_422(kiem_cau_hinh(&cau_hinh(
+                r#"{"nguon_goc": {"dat_nn": 5, "zz": 1}, "so_bien_nhan": {"che_do": "x"}}"#
+            ))),
             "Cấu hình VBDLIS không đúng khuôn: nguon_goc.dat_nn: Input should be a valid string; nguon_goc.zz: Extra inputs are not permitted; so_bien_nhan.che_do: String should match pattern '^(thua_dau|noi_moi_thua)$'"
         );
         // mô hình con không phải đối tượng; danh sách sai kiểu / phần tử sai kiểu (ghi đủ lỗi từng phần tử)
@@ -2283,7 +2311,9 @@ mod test {
             assert!(matches!(kiem_cau_hinh(&cau_hinh(s)), Err(Loi::Nhuong(_))), "{s}");
         }
         assert_eq!(
-            kiem_cau_hinh(&cau_hinh(r#"{"phien_ban_cau_hinh": 0}"#)).unwrap().lay("phien_ban_cau_hinh"),
+            kiem_cau_hinh(&cau_hinh(r#"{"phien_ban_cau_hinh": 0}"#))
+                .unwrap()
+                .lay("phien_ban_cau_hinh"),
             &Jp::So("0".to_string())
         );
     }
