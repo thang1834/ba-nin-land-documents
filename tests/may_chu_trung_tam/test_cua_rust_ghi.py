@@ -423,11 +423,18 @@ def _xep_luot(dong, luot):
     return [{**dong[j], 'id': str(k)} for k, j in enumerate(thu_tu, 1)]
 
 
+# Số đo theo tiến trình (so_do_meta / so_do_tuyen): mỗi tiến trình (Python / cửa Rust) đếm và ghi xuống theo lịch riêng
+# (60 giây / khi đọc so-do / khi tắt) nên hai lượt chạy không so trực tiếp được — test_cua_rust_so_do.py kiểm riêng.
+_BO_ANH = {'so_do_meta', 'so_do_tuyen'}
+
+
 def _anh(m):
     """{bảng: [dòng]} — mọi cột dạng chữ của PostgreSQL (NULL → None, JSON null → 'null'), theo khóa chính."""
     ra = {}
     with m.engine.connect() as kn:
         for b in M.Base.metadata.sorted_tables:
+            if b.name in _BO_ANH:
+                continue
             cot = list(b.columns)
             sql = (f'SELECT {", ".join(f"{chr(34)}{c.name}{chr(34)}::text" for c in cot)} FROM "{b.name}" ORDER BY '
                    + ', '.join(f'"{c.name}"' for c in b.primary_key.columns))
