@@ -337,6 +337,35 @@ def _doc_xlsx(p):
         wb.close()
 
 
+def _xep_cap_phan_loai(yc):
+    """Đưa hai cặp yêu cầu PHAN_LOAI kề nhau về thứ tự theo tên thư mục (b1_chua_gan trước b1_thon_a).
+
+    Thứ tự phien sau keo lấy theo mtime file PHAN_LOAI (mới nhất trước); hai file có thể bằng mtime đúng lúc so sánh
+    nên lượt Python và lượt Rust có thể ra thứ tự ngược nhau — cùng nội dung, chỉ khác thứ tự upload, máy chủ lưu theo
+    đường dẫn/sha nên không ảnh hưởng ngữ nghĩa. Chỉ đổi chỗ hai cặp kề nhau đúng mẫu [phan_loai.json, PHAN_LOAI_DAT.xlsx]
+    của hai thư mục khác nhau, giữ nguyên mọi thứ khác (kể cả vị trí đoạn upload so với các yêu cầu còn lại).
+    """
+    ra = list(yc)
+    for i in range(len(ra) - 3):
+        khoi, ok = [], True
+        for x in ra[i:i + 4]:
+            if x[0] != 'PUT' or not x[1].startswith('/api/v1/nhap/tep/<') or not x[1].endswith('>'):
+                ok = False
+                break
+            phan = x[1][len('/api/v1/nhap/tep/<'):-1].split('/')
+            if len(phan) != 2:
+                ok = False
+                break
+            khoi.append((phan[0], phan[1]))
+        if not ok or len(khoi) != 4:
+            continue
+        (a1, f1), (a2, f2), (b1, f3), (b2, f4) = khoi
+        if f1 == 'phan_loai.json' and f2 == 'PHAN_LOAI_DAT.xlsx' and f3 == 'phan_loai.json' and f4 == 'PHAN_LOAI_DAT.xlsx' \
+                and a1 == a2 and b1 == b2 and a1 != b1 and a1 > b1:
+            ra[i:i + 4] = ra[i + 2:i + 4] + ra[i:i + 2]
+    return ra
+
+
 def test_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(mau, tmp_path):
     """Quy chủ sửa trên máy chủ → dòng nhật ký mới (một dòng đã có thì bỏ) + ô của file phân loại TDP; TDP không có phiên Bước 1 → ✗."""
     ds = [{'ma': '5_1', 'nguoi': 'Người Web', 'gia_tri': {'Tên chủ': 'Chủ Web', 'Ghi chú': 'gc web', 'TDP': 'Thôn A', 'Phiên': 'b1_thon_a',
@@ -357,14 +386,16 @@ def test_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(mau, tmp_path):
         import hashlib
         db = noi / 'data' / 'tinh_t' / 'xa_p'
         tep = [db / 'ban_do' / 'nhat_ky_quy_chu.xlsx'] + [db / 'dot' / p / 'phan_loai' / 'PHAN_LOAI_DAT.xlsx' for p in ('b1_thon_a', 'b1_chua_gan')]
+        # Hai file phan_loai.json là fixture (keo không ghi lại) nhưng sha của chúng hiện thô trong yêu cầu → cũng thay bằng tên.
+        tep_json = [db / 'dot' / p / 'phan_loai' / 'phan_loai.json' for p in ('b1_thon_a', 'b1_chua_gan')]
         return {'o': [_doc_xlsx(f) for f in tep], 'sha': {hashlib.sha256(f.read_bytes()).hexdigest(): f'<{f.parent.parent.name}/{f.name}>'
-                                                          for f in tep}}
+                                                          for f in tep + tep_json}}
     may = MayGia(doi)
     try:
         py, rs = _hai_luot(mau, tmp_path / 'chay', may, [], {'GTDD_MAY': 'MAY-THU'}, sau)
     finally:
         may.dong()
-    # ba file xlsx lượt này ghi: ô như nhau (so ở 'o'), byte khác (openpyxl / crate xlsx) → sha trong yêu cầu thay bằng tên file
+    # Ba file xlsx lượt này ghi: ô như nhau (so ở 'o'), byte khác (openpyxl / crate xlsx); hai file phan_loai.json là fixture → sha trong yêu cầu thay bằng tên file
     for kq in (py, rs):
         doi_sha = kq['sau'].pop('sha')
         yc = []
@@ -375,6 +406,9 @@ def test_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(mau, tmp_path):
                 duong, than = duong.replace(sha, ten), than.replace(sha.encode(), ten.encode('utf-8'))
             yc.append((method, duong, loai, xt, than))
         kq['yc'] = yc
+    # Thứ tự hai cặp thư mục PHAN_LOAI có thể đổi chỗ giữa hai lượt: chuẩn hóa trước khi so.
+    for kq in (py, rs):
+        kq['yc'] = _xep_cap_phan_loai(kq['yc'])
     assert '✓ quy chủ trên máy chủ: kéo về 5 ô của 4 thửa' in py['ra'] and 'TDP thôn z không có phiên Bước 1' in py['ra'], py['ra']
     _so(py, rs)
 
