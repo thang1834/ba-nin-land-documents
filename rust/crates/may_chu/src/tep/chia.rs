@@ -129,6 +129,9 @@ fn phan_cua_lan<'a>(c: &'a J, ma_po: &str, phan: &str) -> Kq<(&'a J, String, Str
     Ok((ng, phan, zip))
 }
 
+/// Một hồ sơ trong lần chia: (chỉ số hồ sơ, tên tệp, kho chứa tệp — `None` là chưa có trên kho).
+type TepChia = (usize, String, Option<(String, u64)>);
+
 /// chia_gop.cac_lan_chia + routers/ra_soat_chia_gop._phan_cua_lan_chia → (mã lần chia, tên phần, tên file ZIP của phần).
 async fn phan_cua_lan_chia(
     kn: &mut PgConnection,
@@ -320,7 +323,7 @@ pub(crate) async fn goi_chia(kn: &mut PgConnection, kho: &Path, po: &PhienChia, 
     .await?;
     let mut mas: Vec<String> = Vec::new();
     let mut kqs: Vec<_> = Vec::new(); // ket_qua đã parse (kiểu J của so_sach, suy ra từ doc_json), cùng thứ tự với mas
-    let mut tep_ds: Vec<(usize, String, Option<(String, u64)>)> = Vec::new(); // (chỉ số hồ sơ, tên tệp, kho)
+    let mut tep_ds: Vec<TepChia> = Vec::new(); // (chỉ số hồ sơ, tên tệp, kho)
     let mut sha_theo_tep: HashMap<(String, String), String> = HashMap::new(); // (mã, tên) -> sha256 (để kiểm dấu .drive)
     for r in &dong {
         let ma_hs: String = r.try_get("ma")?;
