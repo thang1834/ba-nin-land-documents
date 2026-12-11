@@ -263,10 +263,13 @@ fn loi_422(cau: &str) -> Loi {
     )
 }
 
+/// Kết quả đọc thân `ChiaVao`: (tên bảng, [(tên giao, [mã])]).
+type KetQuaChia = (String, Vec<(String, Vec<String>)>);
+
 /// Thân `ChiaVao` (`bang`, `giao: [Giao{ten, ma}]`) — như pydantic.
 /// Lỗi trong mô hình con (`ten`/`ma` của một phần) → nhường Python: bản Python báo 422
 /// với `truong` dạng `giao.0.ma` mà `Than` không viết lại được (xem `Than::nhan_con`).
-fn doc_chia(g: &Ghi<'_>) -> Kq<(String, Vec<(String, Vec<String>)>)> {
+fn doc_chia(g: &Ghi<'_>) -> Kq<KetQuaChia> {
     let mut t = g.than()?;
     let bang_co = t.chu("bang", &CHU_200);
     let bang = t.mac_dinh("bang", bang_co, String::new());
@@ -1255,6 +1258,7 @@ fn chep(ai: &Ai) -> Ai {
 }
 
 /// Bước (3): `nap_trong` trong giao dịch mới → thân trả lời.
+#[allow(clippy::too_many_arguments)]
 async fn nap_ghi(
     app: &UngDung,
     dau: &hyper::http::request::Parts,
@@ -1911,10 +1915,12 @@ async fn ap_dung(g: &mut Ghi<'_>, po: &PhienOcr, bang: &str, kq: &Tu, chinh_luc_
             continue;
         };
         let cu = chinh_luc_so.get(id);
-        let vua_sua = cu.is_none()
-            || cot_so()
+        let vua_sua = match cu {
+            None => true,
+            Some(cu) => cot_so()
                 .iter()
-                .any(|c| !chia_gop::bang_nhau(chia_gop::gia_tri(hien_dong, c), chia_gop::gia_tri(cu.unwrap(), c)).unwrap_or(false));
+                .any(|c| !chia_gop::bang_nhau(chia_gop::gia_tri(hien_dong, c), chia_gop::gia_tri(cu, c)).unwrap_or(false)),
+        };
         if vua_sua {
             giu += 1;
             canh_bao.push(format!("Không xóa dòng {id}: {CAU_NGUOI_KHAC}."));
