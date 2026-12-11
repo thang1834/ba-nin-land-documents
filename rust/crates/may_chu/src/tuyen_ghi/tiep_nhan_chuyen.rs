@@ -99,6 +99,9 @@ struct Ra {
     viec: Vec<ViecRa>,
 }
 
+/// Hồ sơ đã chuyển theo thôn: [(tên thôn, [(id hồ sơ, mã, [tệp chuyển])])].
+type TheoThon = Vec<(String, Vec<(i64, String, Vec<TepChuyen>)>)>;
+
 /// POST /api/v1/dia-ban/{id_}/tiep-nhan/chuyen {ngay, ca_chua_kiem?, ids?, nguoi?}
 pub async fn chuyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let id = g.id()?;
@@ -156,7 +159,7 @@ pub async fn chuyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let sha_trang = sha_cac_trang(&mut *g.kn, &cac).await?;
     let mut ket_qua = Vec::new();
     // (thôn, hồ sơ đã chuyển) theo thứ tự thôn xuất hiện lần đầu — như dict `theo_thon` của bản Python.
-    let mut theo_thon: Vec<(String, Vec<(i64, String, Vec<TepChuyen>)>)> = Vec::new();
+    let mut theo_thon: TheoThon = Vec::new();
     for h in &duoc {
         let ma = h.ma.clone().unwrap_or_default();
         let (mut ly_do, mut tt) = if ma.is_empty() {
@@ -598,6 +601,8 @@ fn doc_goc(t: &Trang) -> Result<Option<anh::Tu>, DungLoi> {
 
 /// Xoay ảnh theo `xoay` độ theo chiều kim đồng hồ (PIL `im.rotate(-xoay, expand=True)`).
 /// Góc khác 90/180/270 (không thể có — model chỉ cho 4 giá trị) thì giữ nguyên ảnh.
+// `expect` ở dưới an toàn: cỡ ảnh đã kiểm (`d.len() == w*h*3`) ngay trước đó.
+#[allow(clippy::expect_used)]
 fn xoay_im(im: anh::M8, xoay: i32) -> anh::M8 {
     use image::imageops::{rotate90, rotate180, rotate270};
     let anh::M8 { w, h, c: _, d } = im;
