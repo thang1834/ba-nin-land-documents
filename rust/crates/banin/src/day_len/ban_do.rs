@@ -209,11 +209,7 @@ pub fn list_tdp(dot_dir: &Path) -> Kq<Vec<(String, Vec<String>)>> {
     let giam = |a: f64, b: f64| b.partial_cmp(&a).unwrap_or(Ordering::Equal);
     // Mới nhất trước; khi mtime bằng nhau (hai file ghi liền nhau trong cùng một lượt day) thì
     // dùng tên phiên làm tiêu chí phụ để thứ tự luôn xác định và khớp với Python (tránh chập chờn).
-    ds.sort_by(|a, b| {
-        giam(a.moc, b.moc)
-            .then_with(|| giam(a.gio, b.gio))
-            .then_with(|| b.ten.cmp(&a.ten))
-    });
+    ds.sort_by(|a, b| giam(a.moc, b.moc).then_with(|| giam(a.gio, b.gio)).then_with(|| b.ten.cmp(&a.ten)));
     let mut ten: Vec<(String, String)> = Vec::new();
     let mut ra: Vec<(String, Vec<String>)> = Vec::new();
     for d in ds.iter().filter(|d| d.co) {
