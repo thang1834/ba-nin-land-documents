@@ -1,4 +1,5 @@
-//! Số đo theo tuyến trong `kiem-tra` (PC-1) = `so_do_kiem` của bản Python: ảnh `banin-api` ghi ra `/var/lib/banin/so_do.json`
+//! Số đo theo tuyến trong `kiem-tra` (PC-1) = `so_do_kiem` của bản Python: ảnh mới nhất đọc từ PostgreSQL (`so_do_meta` +
+//! `so_do_tuyen`, cửa ghi mỗi 60 giây), chưa có / không đọc được thì về tệp cũ `/var/lib/banin/so_do.json`
 //! (`TRUNG_TAM_SO_DO_TEP` — `trung_tam/quan_sat.SoDo.ghi_tep`), so với ảnh lần trước giữ ở `<THU_MUC_TT>/so_do.json` → lỗi 5xx / 503 của
 //! cổng phiên CSDL từ lần kiểm trước vượt ngưỡng thì báo; cộng phần mới vào số của tuần (thứ Hai giờ Việt Nam); sang tuần mới thì gửi
 //! ntfy bảng 10 tuyến chậm nhất tuần trước. Cùng kiểm dạng, cùng câu, cùng byte tệp trạng thái với bản Python. Lệnh `tuyen-cham` (in
@@ -9,6 +10,8 @@ use crate::gio::{self, Luc};
 use crate::json::Gt;
 use crate::loi::Kq;
 use crate::moi::{self, Moi};
+use crate::py;
+use crate::sao_luu;
 
 /// = van_hanh.TEP_SO_DO
 const TEP_SO_DO: &str = "/var/lib/banin/so_do.json";
@@ -129,6 +132,57 @@ fn doc_tt(moi: &Moi) -> Option<TrangThai> {
     })
 }
 
+/// `doc_so_do` (bản Python): ảnh số đo mới nhất — PostgreSQL trước, tệp cũ (`TEP_SO_DO`) sau khi CSDL chưa có /
+/// không đọc được / hàng sai dạng.
+fn doc_so_do(moi: &Moi) -> Option<Dau> {
+    doc_so_do_psql().or_else(|| moi::doc_json(&moi.p(TEP_SO_DO)).as_ref().and_then(dau))
+}
+
+/// `doc_so_do` qua PostgreSQL (`so_do_meta` rồi `so_do_tuyen`, như `_psql` + `_dau_so_do` của bản Python);
+/// None khi không đọc được / sai dạng (về tệp cũ).
+fn doc_so_do_psql() -> Option<Dau> {
+    let meta = sao_luu::psql("SELECT pid, tu_luc, tu_choi FROM so_do_meta WHERE khoa = 'chinh'", sao_luu::CSDL).ok()?;
+    let dong = meta.first()?;
+    let [pid, tu_luc, tu_choi] = dong.as_slice() else {
+        return None;
+    };
+    let tu_luc: f64 = tu_luc.trim().parse().ok()?;
+    let hang = sao_luu::psql(
+        &format!(
+            "SELECT tuyen, so_yeu_cau, loi_5xx, cham, tong_ms, lon_nhat_ms FROM so_do_tuyen \
+             WHERE tu_luc = {} ORDER BY tong_ms DESC, tuyen ASC",
+            py::repr_f64(tu_luc)
+        ),
+        sao_luu::CSDL,
+    )
+    .ok()?;
+    let mut tuyen = Vec::new();
+    for d in &hang {
+        let [ten, so, loi, cham, tong, lon] = d.as_slice() else {
+            return None;
+        };
+        tuyen.push((
+            ten.clone(),
+            Dong {
+                so: so.trim().parse().ok()?,
+                loi: loi.trim().parse().ok()?,
+                cham: cham.trim().parse().ok()?,
+                tong: tong.trim().parse().ok()?,
+                lon: lon.trim().parse().ok()?,
+            },
+        ));
+    }
+    dau(&Gt::Doi(vec![
+        ("pid".to_string(), Gt::nguyen(pid.trim().parse().ok()?)),
+        ("tu_luc".to_string(), Gt::thuc(tu_luc)),
+        ("tu_choi".to_string(), Gt::nguyen(tu_choi.trim().parse().ok()?)),
+        (
+            "tuyen".to_string(),
+            Gt::Doi(tuyen.into_iter().map(|(t, d)| (t, gt_dong(&d))).collect()),
+        ),
+    ]))
+}
+
 fn gt_dong(d: &Dong) -> Gt {
     Gt::Mang(vec![
         Gt::nguyen(d.so),
@@ -211,7 +265,7 @@ fn nguong(env: &[(String, String)], k: &str) -> u64 {
 
 /// `so_do_kiem(env, luc)` → [(khóa, câu)] vấn đề.
 pub fn kiem(moi: &Moi, env: &[(String, String)], luc: Luc) -> Kq<Vec<(String, String)>> {
-    let Some(cur) = moi::doc_json(&moi.p(TEP_SO_DO)).as_ref().and_then(dau) else {
+    let Some(cur) = doc_so_do(moi) else {
         return Ok(Vec::new());
     };
     let tt = doc_tt(moi);
