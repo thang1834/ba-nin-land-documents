@@ -1320,4 +1320,5 @@ def test_tuyen_cham_in_bang_ban_rust_nhuong(nhi_phan, tmp_path):
                         'Truy vấn SQL chậm nhất: GET /api/v1/quan-tri/truy-van-cham (cần pg_stat_statements — docs/quan-tri-may-chu.md mục 4).']
     (tmp_path / 'trong').mkdir()
     py2, _ = hai_ban(nhi_phan, tmp_path / 'trong', lambda goc, dr, port: _the_gioi_kiem(goc, port), ['tuyen-cham'])
-    assert py2['ra'][0].startswith('Chưa có số đo — đặt TRUNG_TAM_SO_DO_TEP=') and '/var/lib/banin/so_do.json trong' in py2['ra'][0]
+    assert py2['ra'] == ['Chưa có số đo — cửa ghi số đo xuống PostgreSQL mỗi 60 giây (so_do_tuyen / so_do_meta); '
+                         'kiem-tra (5 phút / lần) gom số theo tuần (docs/quan-tri-may-chu.md mục 4)']
