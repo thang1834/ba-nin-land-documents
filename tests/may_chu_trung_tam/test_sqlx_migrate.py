@@ -175,6 +175,13 @@ def test_alembic_head_khop_migration_sqlx():
                           'cùng lược đồ và đổi ALEMBIC_HEAD (rust/README.md mục CSDL: migration sqlx)')
 
 
+def _chuan_mac_dinh(s):
+    """'cot': PostgreSQL ghi cùng mặc định theo hai dạng tùy DDL viết — Alembic server_default='0' (chuỗi) cho
+    '0'::bigint / '0'::double precision, sqlx DEFAULT 0 (số) cho 0. Cùng giá trị, chỉ khác chữ; chuẩn hóa về dạng số
+    để so sánh lược đồ không báo lệch giả (giá trị khác nhau thật vẫn lệch)."""
+    return re.sub(r"default='([0-9]+(?:\.[0-9]+)?)'::(?:bigint|double precision)", r'default=\1', s)
+
+
 def test_sqlx_dung_luoc_do_nhu_alembic_head(nhi_phan, engine_thu, csdl_sqlx):
     url, engine = csdl_sqlx
     r = _chay(nhi_phan, 'xem', '--db', url)
@@ -186,6 +193,8 @@ def test_sqlx_dung_luoc_do_nhu_alembic_head(nhi_phan, engine_thu, csdl_sqlx):
     assert '0001 goc: đã chạy' in r.stdout
     assert _chay(nhi_phan, 'len', '--db', url).returncode == 0        # chạy lại: không làm gì
     a, b = luoc_do(engine_thu), luoc_do(engine)
+    a['cot'] = [_chuan_mac_dinh(x) for x in a['cot']]
+    b['cot'] = [_chuan_mac_dinh(x) for x in b['cot']]
     for muc in TRUY_VAN:
         thieu, thua = sorted(set(a[muc]) - set(b[muc])), sorted(set(b[muc]) - set(a[muc]))
         assert not thieu and not thua, f'{muc}: chỉ Alembic có {thieu[:5]}; chỉ sqlx có {thua[:5]}'
