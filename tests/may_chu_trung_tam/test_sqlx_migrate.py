@@ -182,6 +182,13 @@ def _chuan_mac_dinh(s):
     return re.sub(r"default='([0-9]+(?:\.[0-9]+)?)'::(?:bigint|double precision)", r'default=\1', s)
 
 
+def _chuan_rang_buoc(s):
+    """'rang_buoc': tên ràng buộc PRIMARY KEY khác nhau tùy DDL viết — Alembic đặt tên tường minh pk_<bảng>, sqlx để
+    PostgreSQL đặt tên mặc định <bảng>_pkey. Cùng ràng buộc, chỉ khác tên; chuẩn hóa về dạng <bảng>_pkey để so sánh
+    lược đồ không báo lệch giả (cột/ràng buộc khác nhau thật vẫn lệch)."""
+    return re.sub(r"^(\S+) pk_(\S+) p PRIMARY KEY ", r"\g<1> \g<2>_pkey p PRIMARY KEY ", s)
+
+
 def test_sqlx_dung_luoc_do_nhu_alembic_head(nhi_phan, engine_thu, csdl_sqlx):
     url, engine = csdl_sqlx
     r = _chay(nhi_phan, 'xem', '--db', url)
@@ -195,6 +202,8 @@ def test_sqlx_dung_luoc_do_nhu_alembic_head(nhi_phan, engine_thu, csdl_sqlx):
     a, b = luoc_do(engine_thu), luoc_do(engine)
     a['cot'] = [_chuan_mac_dinh(x) for x in a['cot']]
     b['cot'] = [_chuan_mac_dinh(x) for x in b['cot']]
+    a['rang_buoc'] = [_chuan_rang_buoc(x) for x in a['rang_buoc']]
+    b['rang_buoc'] = [_chuan_rang_buoc(x) for x in b['rang_buoc']]
     for muc in TRUY_VAN:
         thieu, thua = sorted(set(a[muc]) - set(b[muc])), sorted(set(b[muc]) - set(a[muc]))
         assert not thieu and not thua, f'{muc}: chỉ Alembic có {thieu[:5]}; chỉ sqlx có {thua[:5]}'
