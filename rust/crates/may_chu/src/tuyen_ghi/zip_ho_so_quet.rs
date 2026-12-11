@@ -94,7 +94,7 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, id: Option<i64>) -> Re
     let ten: String = ten.chars().take(200).collect();
     match truoc(app, &dau, id, loai, don_vi).await {
         None => return chuyen_tiep::chuyen(app, Request::from_parts(dau, than)).await,
-        Some(Err(tl)) => return tl,
+        Some(Err(tl)) => tl,
         Some(Ok(ctx)) => {
             return chay(app, &dau, than, id, loai, &ctx.ten_dv, &ctx.goc, &ten).await;
         }
@@ -567,7 +567,7 @@ async fn ghi_db(app: &UngDung, dau: &Parts, id: i64, loai: &str, ten_dv: &str, t
         }
         Ok(Err(Loi::Nhuong(vi))) => {
             ghi!("{TEN} lỗi 500 (không nhường được nữa): {vi}");
-            return loi_500(app, dau, TEN, &vi);
+            return loi_500(app, dau, TEN, vi);
         }
         Ok(Err(Loi::Csdl(e))) => {
             let vi = crate::loi_api::loai_csdl(&e);

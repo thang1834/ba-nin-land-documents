@@ -99,7 +99,7 @@ pub async fn goi(yc: &YeuCau<'_>) -> Kq<TraTep> {
     let tho = thiet_bi_tho(&mut gd, ai.thiet_bi_id).await?;
     let mut v = match dang_giu(&mut gd, ai.thiet_bi_id, id, lan_nhan).await? {
         Giu::Co(v) => v,
-        Giu::Mat(v) => return Ok(mat_viec(v)?),
+        Giu::Mat(v) => return mat_viec(v),
     };
     if !matches!(v.loai.as_str(), "ocr" | "buoc_1" | "doc_ban_do") {
         return Err(api(
@@ -127,11 +127,11 @@ pub async fn goi(yc: &YeuCau<'_>) -> Kq<TraTep> {
     } else {
         dung_goi_buoc(&mut tx2, &v2, &goc_tam).await?
     };
-    if dung.nhom {
-        if let Some(kho) = &kho {
-            ghi_goc_lo(&mut tx2, kho, &v2).await?;
-            tx2.commit().await?;
-        }
+    if dung.nhom
+        && let Some(kho) = &kho
+    {
+        ghi_goc_lo(&mut tx2, kho, &v2).await?;
+        tx2.commit().await?;
     }
     let muc = thu_thap(&goc_tam)?;
     let goi_zip = GoiZip::moi(muc.into_iter().map(|(t, b)| (t, Nguon::Byte(b))).collect(), None)?;
@@ -621,12 +621,11 @@ async fn dung_dia_ban(kn: &mut PgConnection, goc: &Path, dia_ban_id: i64) -> Kq<
         let t: String = r.try_get("ten")?;
         ten_ds.push(Jp::Chu(t.clone()));
         let to: Option<String> = r.try_get("to_ban_do")?;
-        if let Some(to) = to {
-            if let Jp::Ds(ds) = Jp::doc(&to)? {
-                if !ds.is_empty() {
-                    to_ban_do.push((t.clone(), Jp::Ds(ds)));
-                }
-            }
+        if let Some(to) = to
+            && let Jp::Ds(ds) = Jp::doc(&to)?
+            && !ds.is_empty()
+        {
+            to_ban_do.push((t.clone(), Jp::Ds(ds)));
         }
         let cu: Option<String> = r.try_get("thon_cu")?;
         if let Some(cu) = cu {
@@ -638,7 +637,7 @@ async fn dung_dia_ban(kn: &mut PgConnection, goc: &Path, dia_ban_id: i64) -> Kq<
     }
     ghi_tam(
         &dd.thon,
-        dumps(&vec![
+        dumps(&[
             ("thon".to_string(), Jp::Ds(ten_ds)),
             ("to_ban_do".to_string(), Jp::Dict(to_ban_do)),
             ("thon_cu".to_string(), Jp::Dict(thon_cu)),
@@ -920,12 +919,12 @@ async fn ke_hoach(
         let mut doi_so = vec!["--dot".to_string(), dot.clone()];
         if kieu == "phan_loai" {
             for (ten, co) in [("moi", "--moi"), ("cu", "--cu"), ("da_xu_ly", "--da-xu-ly")] {
-                if let Jp::Chu(duong) = lay(ts, ten) {
-                    if !duong.is_empty() {
-                        keo.push(duong.clone());
-                        doi_so.push(co.to_string());
-                        doi_so.push(format!("{DAT}/{duong}"));
-                    }
+                if let Jp::Chu(duong) = lay(ts, ten)
+                    && !duong.is_empty()
+                {
+                    keo.push(duong.clone());
+                    doi_so.push(co.to_string());
+                    doi_so.push(format!("{DAT}/{duong}"));
                 }
             }
             if truthy(lay(ts, "da_xu_ly_sheet")) && truthy(lay(ts, "da_xu_ly")) {
@@ -945,11 +944,11 @@ async fn ke_hoach(
                     doi_so.push(sheet);
                 }
             }
-            if let Jp::Chu(tdp) = lay(ts, "tdp") {
-                if !tdp.is_empty() {
-                    doi_so.push("--tdp".to_string());
-                    doi_so.push(tdp.clone());
-                }
+            if let Jp::Chu(tdp) = lay(ts, "tdp")
+                && !tdp.is_empty()
+            {
+                doi_so.push("--tdp".to_string());
+                doi_so.push(tdp.clone());
             }
             keo.extend(doc_tep_dia_ban(kn, dia_ban_id, "ban_do/nhat_ky_quy_chu.xlsx").await?);
         } else {

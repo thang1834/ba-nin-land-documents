@@ -1807,19 +1807,19 @@ pub async fn sua_vbdlis(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         Some(_) => return Err(Loi::Nhuong("phien_ban_cau_hinh cũ không phải số")),
     };
     let mut moi = kiem_cau_hinh(ch.as_ref().unwrap_or(&Jp::Dict(Vec::new())))?;
-    if let (Some(m), Some(x)) = (lay_chu(&moi, "ma_dvhc"), ma_xa.as_deref()) {
-        if m != x {
-            return Err(sai(
-                &format!("Mã ĐVHC trong cấu hình ({m}) khác mã xã của địa bàn ({x})."),
-                "cau_hinh",
-            ));
-        }
+    if let (Some(m), Some(x)) = (lay_chu(&moi, "ma_dvhc"), ma_xa.as_deref())
+        && m != x
+    {
+        return Err(sai(
+            &format!("Mã ĐVHC trong cấu hình ({m}) khác mã xã của địa bàn ({x})."),
+            "cau_hinh",
+        ));
     }
     let phien_moi = cu_phien.checked_add(1).ok_or(Loi::Nhuong("phien_ban_cau_hinh cũ quá lớn"))?;
-    if let Jp::Dict(ds) = &mut moi {
-        if let Some((_, v)) = ds.iter_mut().find(|(k, _)| k == "phien_ban_cau_hinh") {
-            *v = Jp::So(phien_moi.to_string());
-        }
+    if let Jp::Dict(ds) = &mut moi
+        && let Some((_, v)) = ds.iter_mut().find(|(k, _)| k == "phien_ban_cau_hinh")
+    {
+        *v = Jp::So(phien_moi.to_string());
     }
     let moi_chu = serde_json::to_string(&moi).map_err(|_| Loi::Nhuong("không viết được JSON cấu hình"))?;
     let truoc = Jp::Dict(vec![("cau_hinh_vbdlis".to_string(), cu)]);
@@ -1932,11 +1932,11 @@ fn chu_khuon(cap: &[(&str, &Jp)], ten: &str, loc: &str, mau: Option<&Regex>, loi
     match v {
         Jp::Trong => ChuHayRong::Trong,
         Jp::Chu(s) => {
-            if let Some(m) = mau {
-                if !m.is_match(s) {
-                    loi.push(format!("{loc}: String should match pattern '{}'", m.as_str()));
-                    return ChuHayRong::Loi;
-                }
+            if let Some(m) = mau
+                && !m.is_match(s)
+            {
+                loi.push(format!("{loc}: String should match pattern '{}'", m.as_str()));
+                return ChuHayRong::Loi;
             }
             ChuHayRong::Chu(s.clone())
         }
