@@ -63,7 +63,7 @@ const COT_BIEU_1: [(&str, u32, &str); 5] = [
 ];
 /// Nhóm E+B đã hoãn tuyến này (PR #990) vì RS/review chưa có bản Rust — nay nhóm A đã port xong nên không còn chặn (xem khảo sát
 /// ~/workspace/nhom-goi/KHAO-SAT-GOI.md).
-
+///
 /// Kết quả của viec._dang_giu: việc đã khóa, hoặc việc đó nhưng máy này không giữ (409 kèm việc hiện tại).
 enum Giu {
     Co(Viec),
@@ -1143,14 +1143,15 @@ async fn dung_goi_ocr(kn: &mut PgConnection, v: &Viec, goc: &Path) -> Kq<Tho> {
             }
         }
     }
-    let mut tho_ds: Vec<(String, Jp)> = Vec::new();
-    tho_ds.push(("viec_id".to_string(), Jp::So(v.id.to_string())));
-    tho_ds.push(("tham_so".to_string(), Jp::Dict(ts)));
-    tho_ds.push(("ma_dia_ban".to_string(), Jp::Chu(ma_dia_ban)));
-    tho_ds.push(("dia_ban_id".to_string(), Jp::So(v.dia_ban_id.to_string())));
-    tho_ds.push(("ma_phien".to_string(), Jp::Chu(ma_phien)));
-    tho_ds.push(("don_vi".to_string(), Jp::Chu(don_vi)));
-    tho_ds.push(("loai".to_string(), Jp::Chu(loai)));
+    let mut tho_ds: Vec<(String, Jp)> = vec![
+        ("viec_id".to_string(), Jp::So(v.id.to_string())),
+        ("tham_so".to_string(), Jp::Dict(ts)),
+        ("ma_dia_ban".to_string(), Jp::Chu(ma_dia_ban)),
+        ("dia_ban_id".to_string(), Jp::So(v.dia_ban_id.to_string())),
+        ("ma_phien".to_string(), Jp::Chu(ma_phien)),
+        ("don_vi".to_string(), Jp::Chu(don_vi)),
+        ("loai".to_string(), Jp::Chu(loai)),
+    ];
     tho_ds.push(("thu_muc_nguon".to_string(), Jp::Chu(tuong_doi(goc, &thu_muc_nguon)?)));
     let nguon_ds: Vec<(String, Jp)> = nguon.iter().map(|(d, s, _)| (d.clone(), Jp::Chu(s.clone()))).collect();
     tho_ds.push(("nguon".to_string(), Jp::Dict(nguon_ds)));
@@ -1190,15 +1191,16 @@ async fn dung_goi_buoc(kn: &mut PgConnection, v: &Viec, goc: &Path) -> Kq<Tho> {
         tep.push((duong_tuong_doi, sha256.clone(), co));
         truoc.push((duong.clone(), Jp::Chu(sha256)));
     }
-    let mut tho_ds: Vec<(String, Jp)> = Vec::new();
-    tho_ds.push(("viec_id".to_string(), Jp::So(v.id.to_string())));
-    tho_ds.push(("tham_so".to_string(), Jp::Dict(ts)));
-    tho_ds.push(("ma_dia_ban".to_string(), Jp::Chu(ma_dia_ban)));
-    tho_ds.push(("dia_ban_id".to_string(), Jp::So(v.dia_ban_id.to_string())));
-    tho_ds.push(("script".to_string(), Jp::Chu(script)));
-    tho_ds.push(("doi_so".to_string(), Jp::Ds(doi_so.into_iter().map(Jp::Chu).collect())));
-    tho_ds.push(("day".to_string(), Jp::Ds(day.into_iter().map(Jp::Chu).collect())));
-    tho_ds.push(("bo_qua".to_string(), Jp::Ds(bo_qua.into_iter().map(Jp::Chu).collect())));
+    let mut tho_ds: Vec<(String, Jp)> = vec![
+        ("viec_id".to_string(), Jp::So(v.id.to_string())),
+        ("tham_so".to_string(), Jp::Dict(ts)),
+        ("ma_dia_ban".to_string(), Jp::Chu(ma_dia_ban)),
+        ("dia_ban_id".to_string(), Jp::So(v.dia_ban_id.to_string())),
+        ("script".to_string(), Jp::Chu(script)),
+        ("doi_so".to_string(), Jp::Ds(doi_so.into_iter().map(Jp::Chu).collect())),
+        ("day".to_string(), Jp::Ds(day.into_iter().map(Jp::Chu).collect())),
+        ("bo_qua".to_string(), Jp::Ds(bo_qua.into_iter().map(Jp::Chu).collect())),
+    ];
     tho_ds.push(("thu_muc_dia_ban".to_string(), Jp::Chu(tuong_doi(goc, &thu_muc)?)));
     let tep_ds: Vec<Jp> = tep
         .iter()
