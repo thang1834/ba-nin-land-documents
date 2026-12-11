@@ -17,7 +17,7 @@ def _goi_rs(m, ai, duong=DUONG):
 
 
 def test_so_do_rust_hinh_dang_va_so_viec(may):
-    """Trả lời qua cửa: mã 200, x-banin-cua rust, đủ 6 khóa, số việc đúng dữ liệu giả (1 chờ, 2 đang làm, 1 quá hạn thuê)."""
+    """Trả lời qua cửa: mã 200, x-banin-cua rust, đủ 6 khóa, số việc đúng dữ liệu giả (3 chờ, 4 đang làm, 1 quá hạn thuê)."""
     r = _goi_rs(may, 'admin')
     assert r.status_code == 200, r.text[:300]
     assert r.headers.get('x-banin-cua') == 'rust'
@@ -29,7 +29,9 @@ def test_so_do_rust_hinh_dang_va_so_viec(may):
     assert isinstance(b['tuyen'], list) and all(set(d) == {'tuyen', 'so', 'loi_5xx', 'cham', 'tb_ms', 'lon_nhat_ms'} for d in b['tuyen'])
     assert set(b['be_ket_noi']) == {'so_ket_noi', 'dang_muon', 'ranh', 'vuot'}
     assert set(b['cong']) == {'so_cho', 'dang_giu', 'dang_cho', 'tu_choi'}
-    assert b['viec'] == {'cho': 1, 'cho_lau_nhat_phut': pytest.approx(0, abs=2), 'dang_lam': 2, 'qua_han_thue': 1}
+    # Dữ liệu giả _du_lieu/_du_lieu_doc (test_cua_rust.py): chờ = 1 (ds_viec) + 1 (xa_khac, db[1]) + 1 (nhật ký việc);
+    # đang làm = 2 (ds_viec, 1 quá hạn thuê 2026-01-02) + 2 (nhật ký việc, han_thue NULL nên không quá hạn).
+    assert b['viec'] == {'cho': 3, 'cho_lau_nhat_phut': pytest.approx(0, abs=2), 'dang_lam': 4, 'qua_han_thue': 1}
 
 
 def test_so_do_dem_duoc_yeu_cau_qua_cua(may):
