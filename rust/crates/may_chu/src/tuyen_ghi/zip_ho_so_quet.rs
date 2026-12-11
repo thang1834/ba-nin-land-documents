@@ -446,9 +446,13 @@ fn kiem_zip(tep: &Path) -> Result<Option<Vec<String>>, ()> {
     for i in 0..n {
         let f = luu.by_index(i).map_err(|_| ())?;
         let ten = f.name().map_err(|_| ())?.to_string();
-        // Chỉ '/...' hay '\...' là tuyệt đối như `ingest.check_zip` của bản Python; "a:b.pdf" là tên tệp thường
-        // (kho tệp ghi theo SHA, tên không thành đường dẫn) nên bản Python chấp nhận.
-        if ten.starts_with('/') || ten.starts_with('\\') {
+        // Như `ingest.check_zip` của bản Python: '/...', '\...' hay 'X:...' (ổ đĩa) đều là tuyệt đối.
+        // "a:b.pdf" trông như tên thường nhưng Python từ chối cả dạng ổ đĩa — đừng lẫn với đường kho ghi
+        // (ghi theo SHA, tên không thành đường dẫn) vốn chấp nhận mọi tên.
+        let o_dia = ten.len() >= 2
+            && ten.as_bytes()[0].is_ascii_alphabetic()
+            && ten.as_bytes()[1] == b':';
+        if ten.starts_with('/') || ten.starts_with('\\') || o_dia {
             loi.push(format!("Đường dẫn tuyệt đối: {ten}"));
         }
         if ten.replace('\\', "/").split('/').any(|x| x == "..") {
