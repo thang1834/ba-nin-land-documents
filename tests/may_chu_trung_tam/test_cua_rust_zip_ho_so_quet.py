@@ -66,7 +66,7 @@ CA = [
     ('zip_tep_qua_lon', 'nv', 'PUT', Z + '?don_vi=Alpha', _zip(('a.pdf', TEP['s3']), ('lon.bin', LON, None, zipfile.ZIP_STORED)), {}, 200, 'rust'),
     ('zip_ty_le_nen', 'nv', 'PUT', Z + '?don_vi=Alpha', _zip(('lon.bin', LON)), {}, 422, 'rust'),
     ('zip_file_an', 'nv', 'PUT', Z + '?don_vi=Alpha', _zip(('.hidden/a.pdf', TEP['s3']), ('__MACOSX/a.pdf', TEP['s3']), ('HS1/a.pdf', TEP['s3'])), {}, 200, 'rust'),
-    ('zip_duong_dan_sai', 'nv', 'PUT', Z + '?don_vi=Alpha', _zip(('a:b.pdf', TEP['s3']), ('b.pdf', TEP['s3'])), {}, 200, 'rust'),
+    ('zip_duong_dan_sai', 'nv', 'PUT', Z + '?don_vi=Alpha', _zip(('a:b.pdf', TEP['s3']), ('b.pdf', TEP['s3'])), {}, 422, 'rust'),
     ('zip_ten_co_dau', 'nv', 'PUT', Z + '?don_vi=++alpha+++moi+&ten=ket-qua.zip', _zip(('a.pdf', TEP['s3'])), {}, 200, 'rust'),
     ('zip_rong', 'nv', 'PUT', Z + '?don_vi=Alpha', _zip(('b.txt', TEP['s1'])), {}, 422, 'rust'),
     ('zip_rong_khong_file', 'nv', 'PUT', Z + '?don_vi=Alpha', _zip(), {}, 422, 'rust'),
