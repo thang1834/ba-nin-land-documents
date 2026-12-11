@@ -463,6 +463,7 @@ pub struct HoSoZip<'a> {
 /// lọc từ `goc.xlsx` + manifest / tổng kết + JSON và mọi tệp của từng hồ sơ. `goc`: byte của `goc.xlsx` lúc chia (None = lần chia
 /// không còn bản gốc → KeyError như bản Python). `manifest` / `tong_ket`: JSON của phiên (None = chưa có). `tien_to`:
 /// `data/<địa bàn>/dot/<phiên>`; `phien`: mã phiên. Phần / bảng gốc không có → KeyError.
+#[allow(clippy::too_many_arguments)]
 pub fn ke_hoach_zip(
     td: &Phien,
     lan: &J,
