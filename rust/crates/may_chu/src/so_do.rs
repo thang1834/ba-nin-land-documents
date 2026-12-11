@@ -226,11 +226,7 @@ pub async fn doc(be: &PgPool, so_do: &SoDo) -> crate::loi_api::Kq<(i64, f64, i64
         .fetch_optional(&mut *kn)
         .await?;
     let (pid, tu_luc, tu_choi) = match meta {
-        Some(r) => (
-            i64::from(r.try_get::<i32, _>("pid")?),
-            r.try_get("tu_luc")?,
-            r.try_get("tu_choi")?,
-        ),
+        Some(r) => (i64::from(r.try_get::<i32, _>("pid")?), r.try_get("tu_luc")?, r.try_get("tu_choi")?),
         None => (i32::try_from(std::process::id()).unwrap_or(i32::MAX) as i64, 0.0, 0),
     };
     let dong = sqlx::query(
