@@ -262,7 +262,7 @@ mod test {
 
 const SQL_VIEC: &str = "SELECT
     COUNT(*) FILTER (WHERE trang_thai = 'cho' AND coalesce(khong_truoc, tao_luc) <= now()) AS cho,
-    COALESCE((EXTRACT(epoch FROM now() - MIN(coalesce(khong_truoc, tao_luc)) FILTER (WHERE trang_thai = 'cho' AND coalesce(khong_truoc, tao_luc) <= now())) / 60)::bigint, 0) AS cho_lau_nhat_phut,
+    COALESCE(trunc(EXTRACT(epoch FROM now() - MIN(coalesce(khong_truoc, tao_luc)) FILTER (WHERE trang_thai = 'cho' AND coalesce(khong_truoc, tao_luc) <= now())) / 60)::bigint, 0) AS cho_lau_nhat_phut,
     COUNT(*) FILTER (WHERE trang_thai = 'dang_lam') AS dang_lam,
     COUNT(*) FILTER (WHERE trang_thai = 'dang_lam' AND han_thue < now()) AS qua_han_thue
     FROM viec";
