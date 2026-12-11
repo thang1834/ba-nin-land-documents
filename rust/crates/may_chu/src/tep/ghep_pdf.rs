@@ -86,7 +86,7 @@ mod test {
         use image::codecs::jpeg::JpegEncoder;
         use image::{ExtendedColorType, ImageEncoder};
         let mut buf = Vec::new();
-        let px = vec![mau[0], mau[1], mau[2]].repeat((rong * cao) as usize);
+        let px = [mau[0], mau[1], mau[2]].repeat((rong * cao) as usize);
         JpegEncoder::new_with_quality(&mut buf, 90)
             .write_image(&px, rong, cao, ExtendedColorType::Rgb8)
             .unwrap();

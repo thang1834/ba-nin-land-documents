@@ -1109,21 +1109,21 @@ async fn nap_trong(
                     let mut nguoi = String::new();
                     if let Some(d) = &dau {
                         nguoi = d.lay("nguoi").and_then(|v| v.chu()).unwrap_or("").to_string();
-                        if let Some(id) = d.lay("id").and_then(|v| v.chu()) {
-                            if let Some(lc) = lan_chia.iter().find(|lan| o::get(lan, "id").chu() == Some(id)) {
-                                if !o::get(lc, "_goc").trong() {
-                                    chia = Some(id.to_string());
-                                }
-                                if let Ok(ds2) = o::get(lc, "nguoi").ds() {
-                                    for x in ds2 {
-                                        let Ok(ng) = o::tu(x) else { continue };
-                                        if o::get_chu(ng, "ten").chu().as_deref() == Some(nguoi.as_str()) {
-                                            let gop = o::get(ng, "gop");
-                                            if gop.co() {
-                                                da_gop = chia_gop::gio_hien(gop).unwrap_or_default();
-                                            }
-                                            break;
+                        if let Some(id) = d.lay("id").and_then(|v| v.chu())
+                            && let Some(lc) = lan_chia.iter().find(|lan| o::get(lan, "id").chu() == Some(id))
+                        {
+                            if !o::get(lc, "_goc").trong() {
+                                chia = Some(id.to_string());
+                            }
+                            if let Ok(ds2) = o::get(lc, "nguoi").ds() {
+                                for x in ds2 {
+                                    let Ok(ng) = o::tu(x) else { continue };
+                                    if o::get_chu(ng, "ten").chu() == Some(nguoi.as_str()) {
+                                        let gop = o::get(ng, "gop");
+                                        if gop.co() {
+                                            da_gop = chia_gop::gio_hien(gop).unwrap_or_default();
                                         }
+                                        break;
                                     }
                                 }
                             }
@@ -1491,10 +1491,10 @@ pub async fn so_sanh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let lan_chia = cac_lan_chia(&mut *g.kn, &kho, po.dia_ban_id, &po.ma).await?;
     let mut goc_cua_lan: HashMap<String, String> = HashMap::new();
     for c in &lan_chia {
-        if let (Some(id_c), Some(goc_s)) = (o::get(c, "id").chu(), o::get(c, "_goc").chu()) {
-            if !goc_s.is_empty() {
-                goc_cua_lan.insert(id_c.to_string(), goc_s.to_string());
-            }
+        if let (Some(id_c), Some(goc_s)) = (o::get(c, "id").chu(), o::get(c, "_goc").chu())
+            && !goc_s.is_empty()
+        {
+            goc_cua_lan.insert(id_c.to_string(), goc_s.to_string());
         }
     }
     drop(lan_chia);
@@ -1567,10 +1567,10 @@ pub async fn so_sanh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let mut chinh_map = Tu::default();
     for r in &chinh_v {
         let Ok(t) = o::tu(r) else { continue };
-        if let Ok(id) = o::o_chu(t, "_id") {
-            if can.contains(id) {
-                o::dat(&mut chinh_map, id, r.clone());
-            }
+        if let Ok(id) = o::o_chu(t, "_id")
+            && can.contains(id)
+        {
+            o::dat(&mut chinh_map, id, r.clone());
         }
     }
     let mut goi_kq = Tu::default();
@@ -1712,26 +1712,26 @@ async fn danh_dau_da_gop(g: &mut Ghi<'_>, kho: &Path, po: &PhienOcr, da_gop: &Ha
             if k.as_ref() == "_goc" {
                 continue;
             }
-            if k.as_ref() == "nguoi" {
-                if let Ok(ds) = v.ds() {
-                    let mut nguoi: Vec<V> = Vec::new();
-                    for x in ds {
-                        let Ok(ng) = o::tu(x) else {
-                            nguoi.push(x.clone());
-                            continue;
-                        };
-                        let mut ng_moi = ng.clone();
-                        if o::get_chu(ng, "ten")
-                            .chu()
-                            .is_some_and(|ten| da_gop.contains(&(id.clone(), ten.to_string())))
-                        {
-                            o::dat(&mut ng_moi, "gop", luc.as_str());
-                        }
-                        nguoi.push(V::Tu(ng_moi));
+            if k.as_ref() == "nguoi"
+                && let Ok(ds) = v.ds()
+            {
+                let mut nguoi: Vec<V> = Vec::new();
+                for x in ds {
+                    let Ok(ng) = o::tu(x) else {
+                        nguoi.push(x.clone());
+                        continue;
+                    };
+                    let mut ng_moi = ng.clone();
+                    if o::get_chu(ng, "ten")
+                        .chu()
+                        .is_some_and(|ten| da_gop.contains(&(id.clone(), ten.to_string())))
+                    {
+                        o::dat(&mut ng_moi, "gop", luc.as_str());
                     }
-                    o::dat(&mut moi, "nguoi", V::Ds(nguoi));
-                    continue;
+                    nguoi.push(V::Tu(ng_moi));
                 }
+                o::dat(&mut moi, "nguoi", V::Ds(nguoi));
+                continue;
             }
             o::dat(&mut moi, k.as_ref(), v.clone());
         }

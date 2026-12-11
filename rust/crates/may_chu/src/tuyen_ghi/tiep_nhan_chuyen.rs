@@ -393,10 +393,10 @@ async fn kiem_dang_ocr(g: &mut Ghi<'_>, dia_ban_id: i64, cac_thon: Vec<&str>) ->
     let mut ban = Vec::new();
     for t in thon {
         let Some(khoa) = khoa_ocr(t) else { continue };
-        if let Some((_, tt, ts)) = viec_mo(&mut *g.kn, dia_ban_id, &khoa, false).await? {
-            if !gop_duoc(&tt, &ts) {
-                ban.push(t.to_string());
-            }
+        if let Some((_, tt, ts)) = viec_mo(&mut *g.kn, dia_ban_id, &khoa, false).await?
+            && !gop_duoc(&tt, &ts)
+        {
+            ban.push(t.to_string());
         }
     }
     if ban.is_empty() {
@@ -421,44 +421,44 @@ async fn xep_viec_ocr(g: &mut Ghi<'_>, dia_ban_id: i64, thon: &str, ds: &[(i64, 
         })
         .collect();
     let khoa = khoa_ocr(thon);
-    if let Some(k) = &khoa {
-        if let Some((id, tt, ts)) = viec_mo(&mut *g.kn, dia_ban_id, k, true).await? {
-            if !gop_duoc(&tt, &ts) {
-                let cap = cap_xa(&mut *g.kn, dia_ban_id).await?.2;
-                let cau = format!(
-                    "{} {thon} vừa bắt đầu chạy OCR — chờ xong rồi chuyển.",
-                    loi::thon::chu_thon_dau(cap)
-                );
-                return Err(api(StatusCode::CONFLICT, "dang_ocr", &cau, Some(("thon", json!([thon])))));
-            }
-            let mut cu: Vec<serde_json::Value> = match ts.lay("ho_so") {
-                J::Ds(ds) => ds
-                    .iter()
-                    .map(|v| serde_json::to_value(v).map_err(|_| Loi::Nhuong("không viết được JSON")))
-                    .collect::<Result<_, _>>()?,
-                _ => Vec::new(),
-            };
-            let co: HashSet<i64> = cu.iter().filter_map(|v| v.get("id").and_then(serde_json::Value::as_i64)).collect();
-            cu.extend(
-                ho_so
-                    .iter()
-                    .filter(|v| v.get("id").and_then(serde_json::Value::as_i64).is_none_or(|i| !co.contains(&i)))
-                    .cloned(),
+    if let Some(k) = &khoa
+        && let Some((id, tt, ts)) = viec_mo(&mut *g.kn, dia_ban_id, k, true).await?
+    {
+        if !gop_duoc(&tt, &ts) {
+            let cap = cap_xa(&mut *g.kn, dia_ban_id).await?.2;
+            let cau = format!(
+                "{} {thon} vừa bắt đầu chạy OCR — chờ xong rồi chuyển.",
+                loi::thon::chu_thon_dau(cap)
             );
-            let mut ts_moi = serde_json::Map::new();
-            if let J::Dict(ds) = &ts {
-                for (k, v) in ds {
-                    ts_moi.insert(k.clone(), serde_json::to_value(v).map_err(|_| Loi::Nhuong("không viết được JSON"))?);
-                }
-            }
-            ts_moi.insert("ho_so".into(), serde_json::Value::Array(cu));
-            sqlx::query("UPDATE viec SET tham_so = $2::jsonb WHERE id = $1")
-                .bind(id)
-                .bind(serde_json::to_string(&ts_moi).map_err(|_| Loi::Nhuong("không viết được JSON"))?)
-                .execute(&mut *g.kn)
-                .await?;
-            return Ok(Ok(phat_viec(g, id, "sua").await?));
+            return Err(api(StatusCode::CONFLICT, "dang_ocr", &cau, Some(("thon", json!([thon])))));
         }
+        let mut cu: Vec<serde_json::Value> = match ts.lay("ho_so") {
+            J::Ds(ds) => ds
+                .iter()
+                .map(|v| serde_json::to_value(v).map_err(|_| Loi::Nhuong("không viết được JSON")))
+                .collect::<Result<_, _>>()?,
+            _ => Vec::new(),
+        };
+        let co: HashSet<i64> = cu.iter().filter_map(|v| v.get("id").and_then(serde_json::Value::as_i64)).collect();
+        cu.extend(
+            ho_so
+                .iter()
+                .filter(|v| v.get("id").and_then(serde_json::Value::as_i64).is_none_or(|i| !co.contains(&i)))
+                .cloned(),
+        );
+        let mut ts_moi = serde_json::Map::new();
+        if let J::Dict(ds) = &ts {
+            for (k, v) in ds {
+                ts_moi.insert(k.clone(), serde_json::to_value(v).map_err(|_| Loi::Nhuong("không viết được JSON"))?);
+            }
+        }
+        ts_moi.insert("ho_so".into(), serde_json::Value::Array(cu));
+        sqlx::query("UPDATE viec SET tham_so = $2::jsonb WHERE id = $1")
+            .bind(id)
+            .bind(serde_json::to_string(&ts_moi).map_err(|_| Loi::Nhuong("không viết được JSON"))?)
+            .execute(&mut *g.kn)
+            .await?;
+        return Ok(Ok(phat_viec(g, id, "sua").await?));
     }
     let tham_so = serde_json::to_string(&json!({
         "nguon": "tiep_nhan", "loai_ho_so": "gcn", "thon": thon, "ho_so": ho_so,
@@ -533,11 +533,12 @@ fn jpeg_trang(goc_kho: &Path, t: &Trang, sha: Option<&String>) -> Result<(Vec<u8
     let mut du_lieu = Vec::new();
     f.read_to_end(&mut du_lieu).map_err(|_| DungLoi::KhongDungDuoc)?;
     let mut goc = doc_goc(t)?;
-    if t.loai == "GT" && (goc.is_some() || la_the(t.rong, t.cao)) {
-        if let Some(the) = the_lam_ro(goc_kho, sha, &du_lieu, goc.as_ref(), t.goc.as_deref()) {
-            du_lieu = the;
-            goc = None;
-        }
+    if t.loai == "GT"
+        && (goc.is_some() || la_the(t.rong, t.cao))
+        && let Some(the) = the_lam_ro(goc_kho, sha, &du_lieu, goc.as_ref(), t.goc.as_deref())
+    {
+        du_lieu = the;
+        goc = None;
     }
     if t.xoay == 0 && goc.is_none() {
         let (rong, cao) = jpeg_kich_thuoc(&du_lieu)?;
@@ -658,7 +659,7 @@ fn the_lam_ro(goc_kho: &Path, sha: &str, du_lieu: &[u8], goc: Option<&anh::Tu>, 
         return std::fs::read(&p).ok();
     }
     let bgr = the_bgr(du_lieu, goc)?;
-    Some(ghi_lam_ro(goc_kho, sha, goc_tho, &bgr)?)
+    ghi_lam_ro(goc_kho, sha, goc_tho, &bgr)
 }
 
 /// `tiep_nhan._duong_lam_ro`: bản làm rõ của ảnh `sha` nắn theo `goc` — mỗi bộ góc một tệp.
