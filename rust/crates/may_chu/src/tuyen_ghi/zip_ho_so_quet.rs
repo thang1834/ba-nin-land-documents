@@ -180,6 +180,7 @@ async fn kiem(app: &UngDung, dau: &Parts, id: i64, loai: &str, don_vi: &str, kn:
 }
 
 /// Nhận thân theo khúc ra file tạm (như `tempfile.NamedTemporaryFile(prefix='banin_zip_')`); trả đường dẫn file tạm.
+#[allow(clippy::result_large_err)]
 async fn nhan_than(app: &UngDung, dau: &Parts, mut than: Body) -> Result<Option<PathBuf>, Response<Body>> {
     let tam_p = std::env::temp_dir().join(format!(
         "banin_zip_{}.zip",
@@ -248,6 +249,7 @@ impl Drop for Tam {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn chay(app: &UngDung, dau: &Parts, than: Body, id: i64, loai: &str, ten_dv: &str, goc: &Path, ten: &str) -> Response<Body> {
     let tam = match nhan_than(app, dau, than).await {
         Ok(Some(p)) => p,
@@ -302,9 +304,7 @@ async fn chay(app: &UngDung, dau: &Parts, than: Body, id: i64, loai: &str, ten_d
             Err(_) => loi_500(app, dau, TEN, "không viết được JSON"),
         };
     }
-    match ghi_db(app, dau, id, loai, ten_dv, ten, &kq).await {
-        tl => tl,
-    }
+    ghi_db(app, dau, id, loai, ten_dv, ten, &kq).await
 }
 
 /// Kết quả giải nén: tệp đã vào kho + tệp đã bỏ.
