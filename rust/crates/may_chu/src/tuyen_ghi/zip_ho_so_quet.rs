@@ -449,9 +449,7 @@ fn kiem_zip(tep: &Path) -> Result<Option<Vec<String>>, ()> {
         // Như `ingest.check_zip` của bản Python: '/...', '\...' hay 'X:...' (ổ đĩa) đều là tuyệt đối.
         // "a:b.pdf" trông như tên thường nhưng Python từ chối cả dạng ổ đĩa — đừng lẫn với đường kho ghi
         // (ghi theo SHA, tên không thành đường dẫn) vốn chấp nhận mọi tên.
-        let o_dia = ten.len() >= 2
-            && ten.as_bytes()[0].is_ascii_alphabetic()
-            && ten.as_bytes()[1] == b':';
+        let o_dia = ten.len() >= 2 && ten.as_bytes()[0].is_ascii_alphabetic() && ten.as_bytes()[1] == b':';
         if ten.starts_with('/') || ten.starts_with('\\') || o_dia {
             loi.push(format!("Đường dẫn tuyệt đối: {ten}"));
         }
