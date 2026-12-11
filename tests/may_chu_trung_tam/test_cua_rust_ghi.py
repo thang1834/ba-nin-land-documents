@@ -423,11 +423,18 @@ def _xep_luot(dong, luot):
     return [{**dong[j], 'id': str(k)} for k, j in enumerate(thu_tu, 1)]
 
 
+# Số đo theo tiến trình (so_do_meta / so_do_tuyen): mỗi tiến trình (Python / cửa Rust) đếm và ghi xuống theo lịch riêng
+# (60 giây / khi đọc so-do / khi tắt) nên hai lượt chạy không so trực tiếp được — test_cua_rust_so_do.py kiểm riêng.
+_BO_ANH = {'so_do_meta', 'so_do_tuyen'}
+
+
 def _anh(m):
     """{bảng: [dòng]} — mọi cột dạng chữ của PostgreSQL (NULL → None, JSON null → 'null'), theo khóa chính."""
     ra = {}
     with m.engine.connect() as kn:
         for b in M.Base.metadata.sorted_tables:
+            if b.name in _BO_ANH:
+                continue
             cot = list(b.columns)
             sql = (f'SELECT {", ".join(f"{chr(34)}{c.name}{chr(34)}::text" for c in cot)} FROM "{b.name}" ORDER BY '
                    + ', '.join(f'"{c.name}"' for c in b.primary_key.columns))
@@ -521,9 +528,16 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_tho_ocr_xong import TUYEN as OCR_XONG      # máy thợ báo xong việc OCR (việc đang giữ, kho tệp giả): file đó
     from .test_cua_rust_tho_tep_xong import TUYEN as TEP_XONG      # máy thợ đọc bản đồ báo xong (tờ JSON trong kho tệp giả): file đó
     from .test_cua_rust_ban_giao_kiem_trung import TUYEN as KIEM_TRUNG      # kiểm trùng có số CCCD (nhật ký tim_cccd): file đó
+    from .test_cua_rust_chuyen import TUYEN as CHUYEN      # chuyển hồ sơ Tiếp nhận sang OCR (#1002): file đó
+    from .test_cua_rust_chia_gop_a1a2 import TUYEN as CHIA_GOP_A1A2      # chia phiên (A1/A2): file đó
+    from .test_cua_rust_chia_gop_a3a4 import TUYEN as CHIA_GOP_A3A4      # cấp vé tải ZIP phần đã chia (A4): file đó
+    from .test_cua_rust_chia_gop_a5a6a7 import TUYEN as CHIA_GOP_A5A6A7      # nạp / so sánh / ghi bảng gộp (A5/A6/A7): file đó
+    from .test_cua_rust_phien_web import TUYEN as PHIEN_WEB      # phiên web cũ đổi sang cookie: file đó
+    from .test_cua_rust_zip_ho_so_quet import TUYEN as ZIP_HO_SO_QUET      # giải nén ZIP hồ sơ quét vào kho: file đó
     rieng = (TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
              | tuyen_tiep_nhan_anh() | DANG_NHAP | DB_DON | WORD_PHIEN | TRIPOD_ANH | THO_TEP | TEP_EXCEL | THO_XEP | THO_BUOC_1 | THO_XEP_OCR | KE_HOACH_DOI_TEN
-             | DON_LUU | OCR_XONG | TEP_XONG | ANH_XONG | DON_PDF | DON_IN | LUU_HO_SO | DOC_VUNG | DOC_PHIEU | DON_ANH | KIEM_TRUNG | QUAN_TRI_XOA | GUI_TRANG)
+             | DON_LUU | OCR_XONG | TEP_XONG | ANH_XONG | DON_PDF | DON_IN | LUU_HO_SO | DOC_VUNG | DOC_PHIEU | DON_ANH | KIEM_TRUNG | QUAN_TRI_XOA | GUI_TRANG
+             | CHUYEN | CHIA_GOP_A1A2 | CHIA_GOP_A3A4 | CHIA_GOP_A5A6A7 | PHIEN_WEB | ZIP_HO_SO_QUET)
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 

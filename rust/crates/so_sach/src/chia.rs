@@ -32,8 +32,7 @@ pub const TEP_GOC: &str = "goc.xlsx";
 pub const TEP_CHIA: &str = "chia.json";
 
 /// Câu `ValueError` của `chia_gop.doc_bang_tra_ve` khi không đọc được bảng trả về.
-pub const CAU_KHONG_DOC_DUOC: &str =
-    "không đọc được — không phải bảng rà soát (thiếu tab Rà soát / cột ID dòng) hoặc file hỏng";
+pub const CAU_KHONG_DOC_DUOC: &str = "không đọc được — không phải bảng rà soát (thiếu tab Rà soát / cột ID dòng) hoặc file hỏng";
 
 /// Khóa bản gốc "bảng chính hiện tại" của `ung_vien_goc` (`chia_gop_ra_soat.NGUON_CHINH`, bản `loi` giữ hằng này riêng).
 pub const NGUON_CHINH: &str = "chinh";
@@ -372,7 +371,9 @@ pub fn danh_dau_da_gop(td: &Phien, da_gop: &BTreeSet<(String, String)>, luc: Nai
         let f = td.dot.join(THU_MUC).join(ma_chia).join(TEP_CHIA);
         let Ok(chu) = fs::read_to_string(&f) else { continue };
         let Ok(J::Tu(mut c)) = json::doc(&chu) else { continue };
-        let Some((_, J::Ds(nguoi))) = c.0.iter_mut().find(|(k, _)| k.as_str() == "nguoi") else { continue };
+        let Some((_, J::Ds(nguoi))) = c.0.iter_mut().find(|(k, _)| k.as_str() == "nguoi") else {
+            continue;
+        };
         let mut doi = false;
         for ng in nguoi.iter_mut() {
             let J::Tu(t) = ng else { continue };
@@ -475,9 +476,15 @@ pub fn ke_hoach_zip(
 ) -> Kq<KeHoachZip> {
     let ds_nguoi: &[J] = lan.lay("nguoi").and_then(J::ds).unwrap_or(&[]);
     let ng = ds_nguoi.iter().find(|n| n.lay("ten").and_then(J::chu) == Some(ten_phan));
-    let (Some(ng), Some(goc)) = (ng, goc) else { return khoa_loi(ten_phan.to_string()) };
-    let Some(id) = lan.lay("id").and_then(J::chu) else { return khoa_loi("id".to_string()) };
-    let Some(bang) = lan.lay("bang").and_then(J::chu) else { return khoa_loi("bang".to_string()) };
+    let (Some(ng), Some(goc)) = (ng, goc) else {
+        return khoa_loi(ten_phan.to_string());
+    };
+    let Some(id) = lan.lay("id").and_then(J::chu) else {
+        return khoa_loi("id".to_string());
+    };
+    let Some(bang) = lan.lay("bang").and_then(J::chu) else {
+        return khoa_loi("bang".to_string());
+    };
     let ma: Vec<&str> = match ng.lay("ma").and_then(J::ds) {
         Some(ds) => ds.iter().filter_map(J::chu).collect(),
         None => return khoa_loi("ma".to_string()),
@@ -499,7 +506,10 @@ pub fn ke_hoach_zip(
     })();
     let _ = fs::remove_dir_all(&tam);
     let bang_bytes = bang_bytes?;
-    let mut muc = vec![MucZip { duong: format!("{tien_to}/{bang}"), nguon: NguonMuc::Bytes(bang_bytes) }];
+    let mut muc = vec![MucZip {
+        duong: format!("{tien_to}/{bang}"),
+        nguon: NguonMuc::Bytes(bang_bytes),
+    }];
     if let Some(m) = manifest {
         muc.push(MucZip {
             duong: format!("{tien_to}/{}", ten(&td.manifest)),
@@ -527,7 +537,10 @@ pub fn ke_hoach_zip(
             match &t.kho {
                 Some((sha, co)) => muc.push(MucZip {
                     duong: format!("{d}/{}", t.ten),
-                    nguon: NguonMuc::Kho { sha256: sha.clone(), co: *co },
+                    nguon: NguonMuc::Kho {
+                        sha256: sha.clone(),
+                        co: *co,
+                    },
                 }),
                 None => chi_tren_drive.push(format!("{}/{}", hs.ma, t.ten)),
             }
@@ -590,7 +603,6 @@ pub fn ghi_gop(path: &Path, g: &Gop<'_>, ly_do: LyDo<'_>) -> Kq<(usize, Vec<Stri
     Ok((da_xoa, canh_bao))
 }
 
-
 /// Cầu nối cho `may_chu`: module `cau_hinh` cục bộ của nó che mất crate `cau_hinh`
 /// ngoài, nên code `may_chu` không đặt tên `cau_hinh::json::J` / `cau_hinh::duong_dan::Phien`
 /// được mà gọi hai hàm này (A3/A4 dùng cho `tep/chia.rs::goi_chia`).
@@ -609,8 +621,10 @@ mod tests {
     /// Thư mục tạm riêng cho một test (tên + giờ nano + pid), dọn sau khi xong.
     fn tam_rieng(ten: &str) -> PathBuf {
         let goc = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        let tam = std::env::temp_dir()
-            .join(format!("banin_chia_test_{ten}_{:x}", (goc ^ (u128::from(std::process::id()) << 64)) & 0xffff_ffff_ffff));
+        let tam = std::env::temp_dir().join(format!(
+            "banin_chia_test_{ten}_{:x}",
+            (goc ^ (u128::from(std::process::id()) << 64)) & 0xffff_ffff_ffff
+        ));
         let _ = fs::remove_dir_all(&tam);
         fs::create_dir_all(&tam).unwrap();
         tam
@@ -648,7 +662,10 @@ mod tests {
         let mut so = So::moi(SHEET)?;
         {
             let (ws, k) = so.sua(0)?;
-            for (c, t) in ["ID dòng", "Mã hồ sơ", "Trạng thái rà soát", "Ghi chú người kiểm"].iter().enumerate() {
+            for (c, t) in ["ID dòng", "Mã hồ sơ", "Trạng thái rà soát", "Ghi chú người kiểm"]
+                .iter()
+                .enumerate()
+            {
                 ws.dat(k, 1, c as u32 + 1, GiaTri::tu_chu(t)?)?;
             }
             for (r, (id, ma)) in [("AA 1#1", "AA 1"), ("AA 2#1", "AA 2")].iter().enumerate() {
@@ -764,7 +781,9 @@ mod tests {
         da_gop.insert(("20261116_120000".to_string(), "An".to_string()));
         danh_dau_da_gop(&td, &da_gop, luc)?;
         let chu = fs::read_to_string(d.join(TEP_CHIA)).unwrap();
-        let Ok(c) = json::doc(&chu) else { panic!("chia.json sau khi ghi không đọc được") };
+        let Ok(c) = json::doc(&chu) else {
+            panic!("chia.json sau khi ghi không đọc được")
+        };
         let nguoi = c.lay("nguoi").and_then(J::ds).unwrap();
         assert_eq!(nguoi[0].lay("gop").and_then(J::chu), Some("2026-11-17T09:30:00"));
         assert!(matches!(nguoi[1].lay("gop"), Some(J::Rong)));
@@ -781,7 +800,17 @@ mod tests {
         lan.dat("bang", "ra_soat.xlsx");
         lan.dat("nguoi", J::Ds(vec![]));
         let lan = J::Tu(lan);
-        let r = ke_hoach_zip(&td, &lan, "KhongCo", "ocr_x", "data/bac_ninh/viet_yen/dot/ocr_x", Some(b"goc"), None, None, &[]);
+        let r = ke_hoach_zip(
+            &td,
+            &lan,
+            "KhongCo",
+            "ocr_x",
+            "data/bac_ninh/viet_yen/dot/ocr_x",
+            Some(b"goc"),
+            None,
+            None,
+            &[],
+        );
         assert!(matches!(r, Err(Loi::Py(cau_hinh::Loi::Khac("KeyError", _)))));
         let _ = fs::remove_dir_all(&tam);
         Ok(())
@@ -828,11 +857,24 @@ mod tests {
             ma: "AA 1",
             ket_qua: &kq,
             tep: vec![
-                TepHoSo { ten: "gcn.pdf", kho: Some(("0".repeat(64), 10)) },
+                TepHoSo {
+                    ten: "gcn.pdf",
+                    kho: Some(("0".repeat(64), 10)),
+                },
                 TepHoSo { ten: "gt.pdf", kho: None },
             ],
         };
-        let kh = ke_hoach_zip(&td, &lan, "An", "ocr_x", "data/bac_ninh/viet_yen/dot/ocr_x", Some(&goc), Some(&manifest), None, &[hs])?;
+        let kh = ke_hoach_zip(
+            &td,
+            &lan,
+            "An",
+            "ocr_x",
+            "data/bac_ninh/viet_yen/dot/ocr_x",
+            Some(&goc),
+            Some(&manifest),
+            None,
+            &[hs],
+        )?;
         assert_eq!(kh.chi_tren_drive, vec!["AA 1/gt.pdf".to_string()]);
         let duong: Vec<&str> = kh.muc.iter().map(|m| m.duong.as_str()).collect();
         assert!(duong.iter().any(|d| d.ends_with("/ra_soat.xlsx")));
@@ -841,7 +883,9 @@ mod tests {
         assert!(duong.iter().any(|d| d.ends_with("/ho_so/AA 1/gcn.pdf")));
         assert!(!duong.iter().any(|d| d.ends_with("gt.pdf")));
         let bang = kh.muc.iter().find(|m| m.duong.ends_with("/ra_soat.xlsx")).unwrap();
-        let NguonMuc::Bytes(b) = &bang.nguon else { panic!("bảng lọc phải là Bytes") };
+        let NguonMuc::Bytes(b) = &bang.nguon else {
+            panic!("bảng lọc phải là Bytes")
+        };
         let dong = ra_soat::doc::doc_byte(b.clone(), "bang.xlsx", false)?;
         assert_eq!(dong.len(), 1);
         assert_eq!(dong[0].lay("_ma_ho_so").and_then(loi::gia::V::chu), Some("AA 1"));

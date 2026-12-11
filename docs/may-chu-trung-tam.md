@@ -78,7 +78,7 @@ Thư viện riêng của `trung_tam/` nằm ở `trung_tam/requirements.txt` (b�
 | `TRUNG_TAM_HAN_LUU` | chuỗi · mặc định `tat` (tắt) · một trong `tat`, `thu`, `bat` | Tự dọn theo hạn lưu mỗi đêm (`python -m trung_tam.han_luu`, timer `banin-han-luu` — BM-13, [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 3, *Hạn lưu*): `tat` = không làm gì, `thu` = chỉ liệt kê những gì quá hạn vào nhật ký, `bat` = xóa thật. Không đụng gì trên Drive |
 | `TRUNG_TAM_PHU_RUST` | chuỗi · mặc định `/opt/banin/rust/banin-phu-phan-loai` | Nhị phân Rust phủ danh sách phân loại (mục 5n; có thì dùng). `0` = luôn dùng bản Python. Máy chủ thật: đặt ở `/etc/banin/rust.env` (trỏ `/opt/banin/rust/hien_tai/…`), đổi bằng `banin-van-hanh rust bat\|tat phu` — [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 7; cùng cách cho các biến `BANIN_…_RUST` ở bảng dưới. Đọc tại `trung_tam/phan_loai_sheet.py`, không qua bảng kiểm |
 | `TRUNG_TAM_SO_NEN_CU` | chuỗi · không đặt | `1` = máy làm việc ghi sổ theo dõi nền theo đường cũ (vùng tạm xlsx + script Bước 5, chậm) — đường lùi của mục 5h. Không đặt thì đi thẳng trên CSDL. Đọc tại `trung_tam/so_nen.py`, không qua bảng kiểm |
-| `TRUNG_TAM_SO_DO_TEP` | chuỗi · không đặt | Đường lui cũ: `banin-api` (Python) ghi ảnh số đo theo tuyến ra tệp đó (tối đa một lần mỗi phút) cho `banin-van-hanh kiem-tra` đọc khi chưa có bảng `so_do_tuyen` / `so_do_meta` (PC-1, [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 4). Từ 07/12/2026 cửa Rust ghi số đo xuống PostgreSQL, không cần đặt biến này nữa. Đọc tại `trung_tam/quan_sat.py`, không qua bảng kiểm |
+| `TRUNG_TAM_SO_DO_TEP` | chuỗi · không đặt | Tệp `banin-api` ghi ảnh số đo theo tuyến (tối đa một lần mỗi phút) cho `banin-van-hanh kiem-tra` báo khi vượt ngưỡng và gửi bảng 10 tuyến chậm nhất mỗi tuần (PC-1, [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 4). Máy chủ thật: `/var/lib/banin/so_do.json` (chỗ kiem-tra đọc). Không đặt thì không ghi. Đọc tại `trung_tam/quan_sat.py`, không qua bảng kiểm |
 | `TRUNG_TAM_NEN_HANG_VIEC` | chuỗi · không đặt | `1` = dò thẻ trang GT, đưa file Báo cáo ngày lên Google Sheet và xóa khỏi đĩa ảnh Dọn ảnh cũ vừa bỏ là việc trong hàng việc (máy làm việc `banin-tho` làm — tiến trình API chết giữa chừng không mất), báo máy tính tripod ghi cùng giao dịch nhận ảnh (KT-5 phần 2, [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 8). Không đặt thì chạy nền trong tiến trình API như trước. Đọc tại `trung_tam/viec.py`, không qua bảng kiểm |
 | `TRUNG_TAM_ANH_SO` | chuỗi · không đặt | Chạy song song việc ảnh trên máy thợ (GĐ B của *Đẩy xử lý ảnh / PDF / OCR sang máy thợ*, [ke-hoach-rust.md](ke-hoach-rust.md) GĐ5 — 01/12/2026): `gt` (dò thẻ trang GT — cần cả `TRUNG_TAM_NEN_HANG_VIEC=1`), `bia` (đọc mã bìa — máy thợ cần rapidocr + onnxruntime trong Python của máy, chỉ đặt khi có), `nhan` (so nhãn mờ / tối — GĐ C: mỗi trang vừa nhận, sau khi trả lời, bản Rust `banin_loi.anh_do_anh_tep` tính trên byte gốc cạnh bản Python, ghi một việc so đã xong; cần `libbanin_loi.so` có hàm đó), `1` = chỉ `gt`, nhiều mục cách dấu phẩy. Mỗi việc `do_gt` / `doc_bia` xếp thêm việc `anh_trang` chế độ so cho máy thợ (`banin-tho --loai anh_trang`): máy chủ vẫn làm và ghi như cũ, máy thợ chỉ ghi kết quả vào việc của nó (`POST /tho/viec/{id}/anh-so`); so bằng `python -m trung_tam.anh_so` (mục 10, đoạn *Tuyến chỉ có bản Rust*). Không đặt thì như trước. Đọc tại `trung_tam/tiep_nhan.py`, không qua bảng kiểm |
 | `TRUNG_TAM_PHIEN` | chuỗi, bí mật · không đặt | Chuỗi phiên đăng nhập cho lệnh `day_len` và `tho dang-ky` chạy ở **máy quản trị** (mục 5i) khi không dùng phiên của app Bá Nin — không phải biến của máy chủ. Đọc tại `trung_tam/day_len.py`, không qua bảng kiểm |
@@ -1543,10 +1543,10 @@ Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nh
 |---|---:|
 | Máy chủ Python (`trung_tam/routers/`) | 287 |
 | Cửa Rust — tuyến đọc (`tuyen::BANG`) | 84 |
-| Cửa Rust — tuyến ghi (`tuyen_ghi::BANG`) | 175 |
+| Cửa Rust — tuyến ghi (`tuyen_ghi::BANG`) | 176 |
 | Cửa Rust — tuyến tệp (`tep::BANG`) | 25 |
 | Cửa Rust — tuyến chỉ có bản Rust (không có bản Python) | 3 |
-| Tuyến Python chưa có bản Rust | 3 |
+| Tuyến Python chưa có bản Rust | 2 |
 
 **Tuyến GET đã chuyển** — **84 tuyến đọc** (`GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`) và **25 tuyến tệp** (bảng `BANG` ở `src/tep/mod.rs` — hai dòng cuối bảng):
 

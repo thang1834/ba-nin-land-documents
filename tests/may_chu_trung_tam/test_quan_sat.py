@@ -109,7 +109,7 @@ def test_so_do_dem_mau_tuyen_loi_500_va_cham():
         kh.get('/khong-co')
         kh.request('BIMAT1', '/khong-co')
     ds = {t['tuyen']: t for t in so_do.anh()}
-    assert set(ds) == {'GET /cham/{ma_ho_so}', 'GET /hong', 'GET ?', 'KHÁC ?'}, ds           # mẫu tuyến: không mã hồ sơ, không truy vấn
+    assert set(ds) == {'GET /cham/{ma_ho_so}', 'GET /hong', 'GET ?', 'KHAC ?'}, ds           # mẫu tuyến: không mã hồ sơ, không truy vấn
     assert ds['GET /cham/{ma_ho_so}']['so'] == 2 and ds['GET /cham/{ma_ho_so}']['cham'] == 2 and ds['GET /cham/{ma_ho_so}']['loi_5xx'] == 0
     assert ds['GET /cham/{ma_ho_so}']['lon_nhat_ms'] >= ds['GET /cham/{ma_ho_so}']['tb_ms'] >= 10
     assert (ds['GET /hong']['so'], ds['GET /hong']['loi_5xx']) == (1, 1)            # lỗi chưa bắt: Starlette trả 500 ngoài middleware

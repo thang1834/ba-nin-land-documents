@@ -69,7 +69,8 @@ jobs:
       # không có thì các ca đó bỏ qua. Cùng lệnh dựng Windows của rust.yml, cùng thư mục dựng (máy chạy riêng mỗi lúc một việc): rust.yml
       # vừa dựng cùng cây rust/ thì gần như không dựng lại; đổi vài crate thì vài phút. Ví dụ (examples) trùng tên giữa hai crate —
       # goi (bao_cao_ngay, cau_hinh), lenh_gia (banin, van_hanh) — dựng từng crate, bản của crate trước chép ra %RUNNER_TEMP%\banin-vi-du
-      # trước khi crate sau ghi đè. Cuối bước ghi biến môi trường trỏ test vào đúng tệp (GITHUB_ENV — bước pytest đọc); dựng hỏng thì
+      # trước khi crate sau ghi đè; goi của cau_hinh dựng sau cùng cũng chép ra đó (goi-cau-hinh.exe) để lần dựng bao_cao_ngay sau đó
+      # không ghi đè. Cuối bước ghi biến môi trường trỏ test vào đúng tệp (GITHUB_ENV — bước pytest đọc); dựng hỏng thì
       # pytest vẫn chạy, ca Rust bỏ qua và hiện ở bảng ca bỏ qua.
       # banin-csdl (crate csdl, trong default-members nên --workspace đã dựng): tests/may_chu_trung_tam/test_sqlx_migrate.py.
       - name: Nhị phân Rust cho test so hai bản
@@ -87,6 +88,7 @@ jobs:
           copy /y "%R%\examples\goi.exe" "%V%\goi.exe" || exit /b 1
           copy /y "%R%\examples\lenh_gia.exe" "%V%\lenh_gia.exe" || exit /b 1
           cargo +stable build --release --locked --target x86_64-pc-windows-msvc -p cau_hinh -p van_hanh -p xlsx --examples || exit /b 1
+          copy /y "%R%\examples\goi.exe" "%V%\goi-cau-hinh.exe" || exit /b 1
           >>"%GITHUB_ENV%" echo CARGO_TARGET_DIR=%RUNNER_TOOL_CACHE%\banin-rust-target\x86_64-pc-windows-msvc
           >>"%GITHUB_ENV%" echo BANIN_THO_RUST=%R%\banin-tho.exe
           >>"%GITHUB_ENV%" echo BANIN_VAN_HANH_RUST=%R%\banin-van-hanh.exe
@@ -94,6 +96,7 @@ jobs:
           >>"%GITHUB_ENV%" echo BANIN_LENH_RUST_TEP=%R%\banin.exe
           >>"%GITHUB_ENV%" echo BANIN_LENH_GIA=%V%\lenh_gia.exe
           >>"%GITHUB_ENV%" echo BANIN_BAO_CAO_NGAY_GOI=%V%\goi.exe
+          >>"%GITHUB_ENV%" echo BANIN_CAU_HINH_GOI=%V%\goi-cau-hinh.exe
       # CSDL thử: secret TRUNG_TAM_DB_THU của kho (vắng thì rỗng — ca cần CSDL bỏ qua). Cuối lượt tests/conftest.py in bảng ca bỏ qua theo
       # lý do; BANIN_TRAN_BO_QUA = số ca được phép bỏ qua vì thiếu CSDL thử / thiếu nhị phân Rust, vượt thì bước này đỏ: biến của kho
       # (Settings → Variables) cùng tên nếu có, không thì 0 khi kho đã có secret; chưa có secret thì rỗng = chỉ cảnh báo.

@@ -4,12 +4,17 @@ Python đổi và gắn header X-BaNin-Phien-Moi. Header COOP / CORP so ở mọ
 
 from datetime import timedelta
 
+import httpx
 from sqlalchemy import select, text
 
 from trung_tam import bao_mat, xac_thuc
 from trung_tam import mo_hinh as M
 
+from . import so_cua
 from .test_cua_rust import GOC, _doc, _h, _hai, may  # noqa: F401 (fixture)
+
+TUYEN = {('POST', '/api/v1/phien-web/cookie')}      # test_cua_rust_ghi.py: tuyến này phủ ở file này —
+        # test_phien_header_cu_doi_sang_cookie_trung_ban_python gọi qua cửa và khẳng định x-banin-cua == 'rust'
 
 
 def test_hang_so_chep_tay_khop_ban_python():
@@ -140,5 +145,21 @@ def test_phien_header_cu_doi_sang_cookie_trung_ban_python(may):
         for kh in (may.py, may.rs):                                            # phiên app (không phải web): 422, không đổi gì
             r = kh.post('/api/v1/phien-web/cookie', headers=_h(may.nguoi['admin']))
             assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai' and 'set-cookie' not in r.headers
+    finally:
+        _tra_lai(may, x)
+    # Bằng chứng cho TUYEN: cửa mặc định của fixture `may` để tuyến ghi về Python (cong_tac.rs — tuyến ghi chỉ chạy bản Rust khi
+    # có dòng `rust ghi *`), nên vòng trên không chứng minh được phía trả lời; gọi riêng qua cửa `rust ghi *` và khẳng định
+    # x-banin-cua == 'rust' ở cả 200, 409 và 422.
+    cua = may.bat_cua(BANIN_CUA_TAT='rust ghi *')
+    try:
+        with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60) as kh:
+            _tra_lai(may, x)
+            r = kh.post('/api/v1/phien-web/cookie', headers=_h(x))
+            assert r.status_code == 200 and r.headers.get('x-banin-cua') == 'rust', (r.status_code, r.text[:300])
+            assert _cookie(r)[''] != cu
+            r2 = kh.post('/api/v1/phien-web/cookie', headers=_h(x))
+            assert r2.status_code == 409 and r2.headers.get('x-banin-cua') == 'rust', (r2.status_code, r2.text[:300])
+            r3 = kh.post('/api/v1/phien-web/cookie', headers=_h(may.nguoi['admin']))
+            assert r3.status_code == 422 and r3.headers.get('x-banin-cua') == 'rust', (r3.status_code, r3.text[:300])
     finally:
         _tra_lai(may, x)

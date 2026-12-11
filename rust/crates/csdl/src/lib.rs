@@ -28,7 +28,11 @@ pub const CAC_MIGRATION: &[(i64, &str, &str)] = &[
     ),
     (4, "han_luu_nhat_ky", include_str!("../migrations/0004_han_luu_nhat_ky.sql")),
     (5, "an_danh_ho_so", include_str!("../migrations/0005_an_danh_ho_so.sql")),
-    (6, "vbdlis_cau_hinh_dia_ban", include_str!("../migrations/0006_vbdlis_cau_hinh_dia_ban.sql")),
+    (
+        6,
+        "vbdlis_cau_hinh_dia_ban",
+        include_str!("../migrations/0006_vbdlis_cau_hinh_dia_ban.sql"),
+    ),
     (7, "so_do_postgresql", include_str!("../migrations/0007_so_do_postgresql.sql")),
 ];
 
@@ -84,4 +88,3 @@ mod tests {
         assert_eq!(url_sqlx("postgres://a@h/x"), "postgres://a@h/x");
     }
 }
-

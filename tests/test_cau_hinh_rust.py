@@ -1,7 +1,9 @@
 """Cấu hình địa bàn bằng Rust (rust/crates/cau_hinh) trùng scripts/config.py, da_lam.py, ban_giao.py, tinh_trang.py và phần tên file của
 ocr/ingest.py: cùng lời gọi trên cùng cây dữ liệu giả ra cùng kết quả, cùng câu lỗi, cùng byte mọi file ghi ra. Dữ liệu giả.
 
-Gọi bản Rust qua ví dụ `goi` (`cargo build --release -p cau_hinh --examples` trong rust/); chưa dựng thì bỏ qua."""
+Gọi bản Rust qua ví dụ `goi` (`cargo build --release -p cau_hinh --examples` trong rust/); chưa dựng thì bỏ qua. Ví dụ `goi` của
+bao_cao_ngay cùng tên, cùng thư mục dựng nên dựng crate sau ghi đè bản của crate trước: đặt BANIN_CAU_HINH_GOI trỏ tới bản của cau_hinh
+đã chép ra riêng (như BANIN_BAO_CAO_NGAY_GOI của test_bao_cao_ngay) thì test dùng đúng binary dù thư mục dựng đang giữ bản kia."""
 
 import hashlib
 import json
@@ -30,7 +32,10 @@ TEN = 'goi.exe' if os.name == 'nt' else 'goi'
 
 
 def tep_goi():
-    """Ví dụ `goi` đã dựng: thư mục dựng của cargo."""
+    """Ví dụ `goi` của cau_hinh đã dựng: biến BANIN_CAU_HINH_GOI trỏ tới bản đã chép ra riêng trước (CI chép ở kiem.yml), rồi mới
+    tới thư mục dựng của cargo — ở đó chỉ có một tệp goi.exe nên bản dựng sau cùng (cau_hinh hay bao_cao_ngay) thắng."""
+    if (p := os.environ.get('BANIN_CAU_HINH_GOI')) and Path(p).is_file():
+        return Path(p)
     ung = [Path(g) / k / 'examples' / TEN for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g for k in ('release', 'debug')]
     ung = [u for u in ung if u.is_file()]
     return max(ung, key=lambda u: u.stat().st_mtime, default=None)
@@ -217,7 +222,7 @@ def goi_py(ds):
 def goi_rust(ds, root, bien=None, goc=GOC):
     tep = tep_goi()
     if tep is None:
-        pytest.skip('chưa dựng ví dụ goi (cargo build --release -p cau_hinh --examples trong rust/)')
+        pytest.skip('chưa dựng ví dụ goi của cau_hinh (cargo build --release -p cau_hinh --examples trong rust/; nếu goi.exe đang là bản của bao_cao_ngay thì dựng lại cau_hinh hoặc đặt BANIN_CAU_HINH_GOI)')
     bo = {config.DATA_ROOT_ENV, 'GTDD_DIA_BAN', 'GTDD_TDP', 'KHO_BACKEND', 'BANIN_GOC', 'NINE_ROUTER_API_KEY'}
     env = {**{k: v for k, v in os.environ.items() if k not in bo}, 'BANIN_GOC': str(goc), config.DATA_ROOT_ENV: str(root), **(bien or {})}
     p = subprocess.run([str(tep)], input='\n'.join(json.dumps(x, ensure_ascii=False) for x in ds) + '\n', capture_output=True, text=True,
@@ -234,7 +239,7 @@ def _cay(goc):
 def so(tmp_path, monkeypatch):
     """so(dung_cay, lời gọi): chạy Python trên cây dung_cay(root), dựng lại đúng cây đó rồi chạy Rust; so kết quả từng lời gọi và mọi byte
     của cây sau khi chạy."""
-    tep_goi() or pytest.skip('chưa dựng ví dụ goi (cargo build --release -p cau_hinh --examples trong rust/)')
+    tep_goi() or pytest.skip('chưa dựng ví dụ goi của cau_hinh (cargo build --release -p cau_hinh --examples trong rust/; nếu goi.exe đang là bản của bao_cao_ngay thì dựng lại cau_hinh hoặc đặt BANIN_CAU_HINH_GOI)')
     for b in ('GTDD_DIA_BAN', 'GTDD_TDP', 'KHO_BACKEND'):
         monkeypatch.delenv(b, raising=False)
     giu = {k: v for k, v in vars(config).items() if k.isupper()}
@@ -582,7 +587,7 @@ def goi_hai(so, dung, ds, xa):
 def test_da_lam_dung_chung_file_dem(tmp_path, monkeypatch):
     """File đệm data/_he_thong/da_lam/ của hai bản trùng byte: bản này ghi, bản kia đọc được."""
     if tep_goi() is None:
-        pytest.skip('chưa dựng ví dụ goi')
+        pytest.skip('chưa dựng ví dụ goi của cau_hinh (cargo build --release -p cau_hinh --examples trong rust/; nếu goi.exe đang là bản của bao_cao_ngay thì dựng lại cau_hinh hoặc đặt BANIN_CAU_HINH_GOI)')
     xa = tmp_path / 'data' / DB
     ghi(xa / 'dia_ban.json', {'da_lam': {'file': 'Bieu 1.xlsx', 'sheet': 'BIEU 01'}})
     bieu_1(xa / 'dau_vao/excel/Bieu 1.xlsx')
