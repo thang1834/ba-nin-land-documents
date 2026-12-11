@@ -51,6 +51,9 @@ MA_CHIA = re.compile(r'^\d{8}_\d{6}(_\d+)?$')
 TOKEN = re.compile(r'^[A-Za-z0-9_-]{16}$')
 GIAO = [{'ten': 'Phần 1', 'ma': ['HS1']},
         {'ten': 'Phần 2', 'ma': ['HS2', 'CHUACOGIAY_07519_1_1']}]
+TUYEN = {('PUT', '/api/v1/phien-ocr/{id}/chia-gop/nap'), ('POST', '/api/v1/phien-ocr/{id}/chia-gop/so-sanh'),
+         ('POST', '/api/v1/phien-ocr/{id}/chia-gop/ghi')}      # test_cua_rust_ghi.py: các tuyến này phủ ở file này — thân trả lời
+        # so py/rs ở các ca A5/A6/A7, test_chia_nap_so_ghi_deu_do_ban_rust_tra_loi khẳng định phía trả lời là bản Rust
 
 
 class May:
@@ -787,3 +790,28 @@ def test_a7_ghi_idempotency_gui_lai(may, tmp_path):
     assert a2.headers.get('idempotent-replayed') == b2.headers.get('idempotent-replayed') == 'true'
     assert a2.json() == a1.json() and b2.json() == b1.json()
     assert _chuan(a1.json(), '') == _chuan(b1.json(), '')
+
+
+def test_chia_nap_so_ghi_deu_do_ban_rust_tra_loi(may, tmp_path):
+    """Bằng chứng cho TUYEN của file này (+ chia của A1/A2): toàn luồng chuẩn chỉ chạy qua cửa, mỗi tuyến ghi đều có
+    x-banin-cua == 'rust'. Thân trả lời so py/rs đã có ở các ca A5/A6/A7; ở đây chỉ khẳng định phía trả lời là bản Rust
+    (không nhường Python) — không khẳng định nội dung (bảng trả về giữ nguyên, không sửa gì)."""
+    m = may
+    c = _gieo_chia(m)
+    h, po = c['h']['nv'], c['po_a']
+    kh = m.rs
+    r = kh.post(f'{PO}/{po}/chia-gop/chia', headers=h, json={'bang': 'ra_soat.xlsx', 'giao': GIAO})
+    assert r.status_code == 201 and r.headers.get('x-banin-cua') == 'rust', (r.status_code, r.text[:300])
+    lan = r.json()['lan_chia']
+    tv1 = _bang_tra_ve(_zip(kh, h, po, lan['id'], 'Phần 1'), tmp_path, 'phan1.xlsx')
+    tv2 = _bang_tra_ve(_zip(kh, h, po, lan['id'], 'Phần 2'), tmp_path, 'phan2.xlsx')
+    r1 = _nap(kh, h, po, tv1)
+    assert r1.status_code == 200 and r1.headers.get('x-banin-cua') == 'rust', (r1.status_code, r1.text[:300])
+    token = r1.json()['token']
+    assert TOKEN.fullmatch(token)
+    r2 = _nap(kh, h, po, tv2, token=token)
+    assert r2.status_code == 200 and r2.headers.get('x-banin-cua') == 'rust', (r2.status_code, r2.text[:300])
+    r_so = _so(kh, h, po, token)
+    assert r_so.status_code == 200 and r_so.headers.get('x-banin-cua') == 'rust', (r_so.status_code, r_so.text[:300])
+    r_ghi = _ghi(kh, h, po, token, {}, 'k-ghi-rust')
+    assert r_ghi.status_code == 200 and r_ghi.headers.get('x-banin-cua') == 'rust', (r_ghi.status_code, r_ghi.text[:300])
