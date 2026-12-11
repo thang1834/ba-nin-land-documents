@@ -37,12 +37,11 @@ allow = [
 [bans]
 # Nhiều bản cùng một crate: không kiểm (đồ thị đã có vài cặp như windows-sys, base64 — chỉ làm nhiễu nhật ký).
 multiple-versions = "allow"
-# Quy tắc HTTPS Rust = rustls + rustls-graviola + webpki-roots (người dùng chốt 25/11/2026, rust/README.md mục TLS): không ring / aws-lc
+# Quy tắc HTTPS Rust = rustls + rustls-graviola + webpki-roots (người dùng chốt 25/11/2026, rust/README.md mục TLS): không aws-lc làm provider (ring nới lệnh cấm 10/12/2026 — chỉ trong lock, không biên dịch vào binary)
 # (dựng mã C, hỏng dựng chéo musl ARM64 trên Windows). Không cấm openssl-sys: máy thợ / day-len trên Windows dùng native-tls (SChannel),
 # cargo không kéo openssl cho đích Linux, nhưng cargo-deny gộp tính năng của reqwest qua mọi đích nên vẫn thấy native-tls → openssl ở
 # đích Linux — cấm thì đỏ oan.
 deny = [
-    { crate = "ring", reason = "HTTPS Rust = rustls + graviola: ring dựng mã C (rust/README.md mục TLS)" },
     { crate = "aws-lc-rs", reason = "HTTPS Rust = rustls + graviola: aws-lc dựng mã C (rust/README.md mục TLS)" },
     { crate = "aws-lc-sys", reason = "HTTPS Rust = rustls + graviola: aws-lc dựng mã C (rust/README.md mục TLS)" },
     { crate = "aws-lc-fips-sys", reason = "HTTPS Rust = rustls + graviola: aws-lc dựng mã C (rust/README.md mục TLS)" },

@@ -53,11 +53,7 @@ pub async fn tong_quan(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             None,
         ));
     }
-    let ten = if hoi.is_empty() {
-        rd::BANG_MAC_DINH.to_string()
-    } else {
-        hoi
-    };
+    let ten = if hoi.is_empty() { rd::BANG_MAC_DINH.to_string() } else { hoi };
     if !cac.contains(&ten) {
         return Err(khong_co("Phiên này không có bảng rà soát tên đó."));
     }
@@ -99,12 +95,7 @@ pub async fn tong_quan(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
 /// Quy tắc lệch (theo bản Python):
 /// - tệp không có trên đĩa, đọc hỏng, không phải UTF-8, JSON parse hỏng → bỏ lần đó;
 /// - JSON parse được nhưng không phải dict → NHƯỜNG Python (bản Python xử lý đúng hành vi gốc).
-async fn cac_lan_chia(
-    kn: &mut PgConnection,
-    kho: &Path,
-    dia_ban_id: i64,
-    ma_po: &str,
-) -> Kq<Vec<Tu>> {
+async fn cac_lan_chia(kn: &mut PgConnection, kho: &Path, dia_ban_id: i64, ma_po: &str) -> Kq<Vec<Tu>> {
     let tien_to = format!("dot/{ma_po}/{THU_MUC}/");
     let ds = sqlx::query(
         "SELECT d.duong, t.sha256 FROM tep_dia_ban d JOIN tep t ON t.id = d.tep_id

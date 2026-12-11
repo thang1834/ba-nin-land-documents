@@ -56,14 +56,23 @@ pub async fn truy_van_cham(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     };
     let (mut kn, ai) = yc.vao().await?;
     ai.chi_admin()?;
-    sqlx::query("SAVEPOINT truy_van_cham").execute(&mut *kn).await?;
+    // `kn` thường là kết nối thường (autocommit): SAVEPOINT ngoài khối giao dịch lỗi 25001 — chỉ dùng savepoint khi
+    // `kn` là giao dịch thật (phiên cần ghi); kết nối thường thì câu hỏng không làm hỏng gì, không cần savepoint.
+    let trong_gd = matches!(&kn, crate::csdl::KetNoi::GiaoDich(_));
+    if trong_gd {
+        sqlx::query("SAVEPOINT truy_van_cham").execute(&mut *kn).await?;
+    }
     let dong = match sqlx::query(cau).bind(gioi_han).fetch_all(&mut *kn).await {
         Ok(dong) => {
-            sqlx::query("RELEASE SAVEPOINT truy_van_cham").execute(&mut *kn).await?;
+            if trong_gd {
+                sqlx::query("RELEASE SAVEPOINT truy_van_cham").execute(&mut *kn).await?;
+            }
             dong
         }
         Err(e) => {
-            sqlx::query("ROLLBACK TO SAVEPOINT truy_van_cham").execute(&mut *kn).await?;
+            if trong_gd {
+                sqlx::query("ROLLBACK TO SAVEPOINT truy_van_cham").execute(&mut *kn).await?;
+            }
             let ma = match &e {
                 sqlx::Error::Database(d) => d.code().map(|c| c.to_string()),
                 _ => None,
@@ -71,10 +80,7 @@ pub async fn truy_van_cham(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             let ly_do = match ma.as_deref() {
                 Some("42P01") => CAU_CHUA_CAI.to_string(),
                 Some("55000") => CAU_CHUA_NAP.to_string(),
-                _ => format!(
-                    "Không đọc được pg_stat_statements: {}.",
-                    ma.as_deref().unwrap_or("lỗi lạ")
-                ),
+                _ => format!("Không đọc được pg_stat_statements: {}.", ma.as_deref().unwrap_or("lỗi lạ")),
             };
             let ra = Ra {
                 bat: false,
@@ -225,8 +231,14 @@ mod test {
 
     #[test]
     fn gon_nhu_python() {
-        assert_eq!(rut_gon("select * from t where ma = $1 and ten = 'Nguyễn Văn A'"), "select * from t where ma = $1 and ten = '?'");
-        assert_eq!(rut_gon("  WITH a as (select 1) select * from a"), "WITH a as (select 1) select * from a");
+        assert_eq!(
+            rut_gon("select * from t where ma = $1 and ten = 'Nguyễn Văn A'"),
+            "select * from t where ma = $1 and ten = '?'"
+        );
+        assert_eq!(
+            rut_gon("  WITH a as (select 1) select * from a"),
+            "WITH a as (select 1) select * from a"
+        );
         assert_eq!(rut_gon("select 12345, 1234 from t"), "select ?, 1234 from t");
         assert_eq!(rut_gon("select $tag$chuỗi $tag$"), "select '?'");
         assert_eq!(rut_gon("select E'a\\'b'"), "select '?'");
@@ -250,7 +262,7 @@ mod test {
 
 const SQL_VIEC: &str = "SELECT
     COUNT(*) FILTER (WHERE trang_thai = 'cho' AND coalesce(khong_truoc, tao_luc) <= now()) AS cho,
-    COALESCE((EXTRACT(epoch FROM now() - MIN(coalesce(khong_truoc, tao_luc)) FILTER (WHERE trang_thai = 'cho' AND coalesce(khong_truoc, tao_luc) <= now())) / 60)::bigint, 0) AS cho_lau_nhat_phut,
+    COALESCE(trunc(EXTRACT(epoch FROM now() - MIN(coalesce(khong_truoc, tao_luc)) FILTER (WHERE trang_thai = 'cho' AND coalesce(khong_truoc, tao_luc) <= now())) / 60)::bigint, 0) AS cho_lau_nhat_phut,
     COUNT(*) FILTER (WHERE trang_thai = 'dang_lam') AS dang_lam,
     COUNT(*) FILTER (WHERE trang_thai = 'dang_lam' AND han_thue < now()) AS qua_han_thue
     FROM viec";
@@ -337,7 +349,12 @@ pub async fn so_do(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             tu_luc: so_do::iso(if tu_luc == 0.0 { app.so_do.tu_luc } else { tu_luc }),
             giay_chay: so_do::gio_epoch() - app.so_do.tu_luc,
         },
-        yeu_cau: YeuCauSo { tong, loi_5xx, cham, nguong_cham_ms: app.cau_hinh.cham_ms as i64 },
+        yeu_cau: YeuCauSo {
+            tong,
+            loi_5xx,
+            cham,
+            nguong_cham_ms: app.cau_hinh.cham_ms as i64,
+        },
         tuyen: dong
             .iter()
             .map(|d| Tuyen {
@@ -364,7 +381,12 @@ pub async fn so_do(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             dang_cho: 0,
             tu_choi,
         },
-        viec: Viec { cho, cho_lau_nhat_phut, dang_lam, qua_han_thue },
+        viec: Viec {
+            cho,
+            cho_lau_nhat_phut,
+            dang_lam,
+            qua_han_thue,
+        },
     };
     kn.tra(&ra).await
 }

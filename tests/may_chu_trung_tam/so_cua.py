@@ -93,7 +93,7 @@ def cac_tuyen(dia_ban, viec, ids=None):
                f'/api/v1/dia-ban/{i}/viec', f'/api/v1/dia-ban/{i}/viec?gon=true&gioi_han=200', f'/api/v1/dia-ban/{i}/viec?trang_thai=xong',
                f'/api/v1/dia-ban/{i}/viec?trang_thai=&gioi_han=0&gon=0', f'/api/v1/dia-ban/{i}/viec?trang_thai=sai', f'/api/v1/dia-ban/{i}/viec?gon=yes',
                f'/api/v1/dia-ban/{i}/viec?gioi_han=-3', f'/api/v1/dia-ban/{i}/viec?gioi_han=1&gioi_han=2', f'/api/v1/dia-ban/{i}/viec?gioi_han=abc',
-               f'/api/v1/dia-ban/{i}/viec-ton']
+               f'/api/v1/dia-ban/{i}/viec-ton', f'/api/v1/dia-ban/{i}/vbdlis/cau-hinh']     # cấu hình VBDLIS (tuyen/dia_ban.rs, #1001)
     ds += [f'/api/v1/viec/{i}' for i in [*viec, 0, 999999999, 'nhan', '%31', '-1', '+1', '1.0', '99999999999999999999']]
     ds += cac_tuyen_ban_do(dia_ban)
     for n, i in enumerate([*dia_ban, 0, 999999999]):
@@ -105,7 +105,8 @@ def cac_tuyen(dia_ban, viec, ids=None):
             'lich-su?truoc_id=x', 'o-da-sua', 'o-da-sua?bang=', 'o-da-sua?bang=ra_soat.xlsx', 'dong-da-xoa', 'dong-da-xoa?bang=ra_soat.xlsx', 'dong-da-xoa?bang=khac', 'bao-cao',
             'ban-giao', 'ban-giao?bang=zz.xlsx', 'ban-giao?bang=ra_soat.xlsx', 'ban-giao?bang=a&bang=b', 'ban-giao?bang=%00',
             'ra-soat', 'ra-soat?bang=zz.xlsx', 'ra-soat?bang=kh%C3%B4ng', 'ra-soat?bang=ra_soat.xlsx&bang=zz.xlsx', 'ra-soat?bang=%00', 'so-nen',
-            'so-nen?bang=zz.xlsx')]
+            'so-nen?bang=zz.xlsx',
+            'chia-gop', 'chia-gop?bang=', 'chia-gop?bang=ra_soat.xlsx', 'chia-gop?bang=zz.xlsx', 'chia-gop?bang=khong', 'chia-gop?bang=%00')]     # tổng quan chia/gộp (tuyen/chia_gop.rs, nhóm A1)
     ds += [f'/api/v1/don/{i}' for i in ids['don']] + [f'/api/v1/don-mo/{i}' for i in ids['don_mo']] + [f'/api/v1/so-theo-doi/{i}/ho-so' for i in ids['theo_doi']]
     ds += [f'/api/v1/dia-ban/{i}/lich-su?loai=don&ma=x&don_id={d}' for i in dia_ban[:1] for d in ids['don']]
     ds += [f'/api/v1/tiep-nhan/{i}{x}' for i in ids['tiep_nhan'] for x in ('', '/nguon-gt', '/lich-su')] + [f'/api/v1/nhat-ky/{i}/chi-tiet' for i in ids['nhat_ky']]
@@ -212,7 +213,9 @@ def so(tl_py, tl_rs):
         return lech + (['thân'] if tl_py.content != tl_rs.content else [])
     if '/cau-hinh-app' in str(tl_py.request.url) and isinstance(a, dict) and isinstance(b, dict) and _gan_giay(a.get('tao_luc'), b.get('tao_luc')):
         b = {**b, 'tao_luc': a['tao_luc']}           # giờ tạo của mỗi bản: lệch nhau dưới 2 giây là cùng một lúc
-    if '/quan-tri/so-do' in str(tl_py.request.url) and isinstance(a, dict) and isinstance(b, dict):
+    # Chỉ khi trả lời thành công mới có 6 khóa; lỗi (403/401) có thân lỗi như mọi tuyến khác — để so như thường ở dưới.
+    if ('/quan-tri/so-do' in str(tl_py.request.url) and isinstance(a, dict) and isinstance(b, dict)
+            and tl_py.status_code == tl_rs.status_code == 200):
         # số đo theo tiến trình: giờ khởi động, số đếm theo tuyến, bể kết nối / cổng của mỗi bản khác nhau — chỉ so hình dạng + số việc
         # (viec đếm từ CSDL chung nên phải trùng).
         if set(a) != {'tien_trinh', 'yeu_cau', 'tuyen', 'be_ket_noi', 'cong', 'viec'} or set(b) != set(a):

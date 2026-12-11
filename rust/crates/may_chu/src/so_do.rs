@@ -16,8 +16,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, SecondsFormat};
-use sqlx::postgres::PgPool;
 use sqlx::Row;
+use sqlx::postgres::PgPool;
 
 use crate::ghi;
 
@@ -93,7 +93,12 @@ impl SoDo {
             .lock()
             .map(|b| b.iter().map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>())
             .unwrap_or_default();
-        ds.sort_by(|a, b| b.1.tong_ms.partial_cmp(&a.1.tong_ms).unwrap_or(std::cmp::Ordering::Equal).then(a.0.cmp(&b.0)));
+        ds.sort_by(|a, b| {
+            b.1.tong_ms
+                .partial_cmp(&a.1.tong_ms)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.0.cmp(&b.0))
+        });
         ds
     }
 
@@ -105,7 +110,10 @@ impl SoDo {
         }
         .await;
         if let Err(e) = kq {
-            ghi!("số đo: không xóa được hàng cũ ({}); số mới vẫn ghi theo tu_luc riêng", crate::loi_api::loai_csdl(&e));
+            ghi!(
+                "số đo: không xóa được hàng cũ ({}); số mới vẫn ghi theo tu_luc riêng",
+                crate::loi_api::loai_csdl(&e)
+            );
         }
     }
 
@@ -218,7 +226,7 @@ pub async fn doc(be: &PgPool, so_do: &SoDo) -> crate::loi_api::Kq<(i64, f64, i64
         .fetch_optional(&mut *kn)
         .await?;
     let (pid, tu_luc, tu_choi) = match meta {
-        Some(r) => (r.try_get("pid")?, r.try_get("tu_luc")?, r.try_get("tu_choi")?),
+        Some(r) => (i64::from(r.try_get::<i32, _>("pid")?), r.try_get("tu_luc")?, r.try_get("tu_choi")?),
         None => (i32::try_from(std::process::id()).unwrap_or(i32::MAX) as i64, 0.0, 0),
     };
     let dong = sqlx::query(

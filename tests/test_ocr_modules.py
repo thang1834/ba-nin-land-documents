@@ -1341,25 +1341,31 @@ def test_to_thua_bddc_theo_thon_cua_phien(monkeypatch):
     assert validate.to_thua_bddc('56', '222', '', cl)[0] == ''
 
 
-def test_to_thua_bddc_va_xem_lai(monkeypatch):
+def test_to_thua_bddc_va_xem_lai():
     import config
-    monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/viet_yen')
-    row = {'C': 'a', 'D': date(2020, 1, 1), 'I': 'b', 'J': date(1990, 1, 1), 'T': '08', 'U': '128',
-           'X': 'thường trú: Thôn Đông, TT Bích Động, huyện Việt Yên, Tỉnh Bắc Giang.', 'Z': 'ODT', 'AA': 94.0}
-    validate.ap_dung_dia_chi_bddc(row)
-    # X giữ địa chỉ như GCN (cachnhap 05/11/2026), chỉ bỏ nhãn / dấu chấm cuối; B vẫn tra theo phường
-    assert (row['X'], row['B'], row['V'], row['W']) == ('Thôn Đông, TT Bích Động, huyện Việt Yên, Tỉnh Bắc Giang', '07777', '108', '128')
-    assert validate.ly_do_xem_lai(row) == []
-    row.update(V='9', W='9', T='01')                      # người kiểm đã điền V/W → giữ, không tính lại
-    validate.ap_dung_dia_chi_bddc(row)
-    assert (row['V'], row['W']) == ('9', '9')
-    assert validate.ly_do_xem_lai({**row, 'X': ''}) == ['Thiếu địa chỉ thửa đất (X)']
-    assert validate.ly_do_xem_lai({**row, 'AA': ''}) == ['Chỉ có một trong hai cột Z/AA (loại đất / diện tích)']
-    assert validate.ly_do_xem_lai({**row, 'AE': 'CLN'}) == ['Chỉ có một trong hai cột AE/AF (loại đất / diện tích)']
-    assert validate.ly_do_xem_lai({**row, 'AJ': '', 'AK': ''}) == []               # cả hai trống: không xem lại
-    assert validate.ly_do_xem_lai({**row, 'D': ''})[0] == 'Thiếu D'
-    bad = validate.ap_dung_dia_chi_bddc({**row, 'X': 'Thôn Sen Hồ, xã Quảng Minh, huyện Việt Yên, tỉnh Bắc Giang', 'V': '', 'W': ''})
-    assert bad['B'] == '' and bad['X'] == 'Thôn Sen Hồ, xã Quảng Minh, huyện Việt Yên, tỉnh Bắc Giang' and validate.ly_do_xem_lai(bad) == []
+    # Chỉ đổi tên DIA_BAN thì DIA_BAN_PATH vẫn trỏ file Cẩm Lý: máy có dia_ban.json Cẩm Lý cục bộ thì bảng Cẩm Lý "che"
+    # bảng Việt Yên (B/V trống thay vì 07777/108) — đổi bằng dat_dia_ban để mọi hằng theo đúng địa bàn, xong trả lại địa bàn cũ.
+    cu_root, cu_mau, cu_db = config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN
+    config.dat_dia_ban('bac_ninh/viet_yen')
+    try:
+        row = {'C': 'a', 'D': date(2020, 1, 1), 'I': 'b', 'J': date(1990, 1, 1), 'T': '08', 'U': '128',
+               'X': 'thường trú: Thôn Đông, TT Bích Động, huyện Việt Yên, Tỉnh Bắc Giang.', 'Z': 'ODT', 'AA': 94.0}
+        validate.ap_dung_dia_chi_bddc(row)
+        # X giữ địa chỉ như GCN (cachnhap 05/11/2026), chỉ bỏ nhãn / dấu chấm cuối; B vẫn tra theo phường
+        assert (row['X'], row['B'], row['V'], row['W']) == ('Thôn Đông, TT Bích Động, huyện Việt Yên, Tỉnh Bắc Giang', '07777', '108', '128')
+        assert validate.ly_do_xem_lai(row) == []
+        row.update(V='9', W='9', T='01')                      # người kiểm đã điền V/W → giữ, không tính lại
+        validate.ap_dung_dia_chi_bddc(row)
+        assert (row['V'], row['W']) == ('9', '9')
+        assert validate.ly_do_xem_lai({**row, 'X': ''}) == ['Thiếu địa chỉ thửa đất (X)']
+        assert validate.ly_do_xem_lai({**row, 'AA': ''}) == ['Chỉ có một trong hai cột Z/AA (loại đất / diện tích)']
+        assert validate.ly_do_xem_lai({**row, 'AE': 'CLN'}) == ['Chỉ có một trong hai cột AE/AF (loại đất / diện tích)']
+        assert validate.ly_do_xem_lai({**row, 'AJ': '', 'AK': ''}) == []               # cả hai trống: không xem lại
+        assert validate.ly_do_xem_lai({**row, 'D': ''})[0] == 'Thiếu D'
+        bad = validate.ap_dung_dia_chi_bddc({**row, 'X': 'Thôn Sen Hồ, xã Quảng Minh, huyện Việt Yên, tỉnh Bắc Giang', 'V': '', 'W': ''})
+        assert bad['B'] == '' and bad['X'] == 'Thôn Sen Hồ, xã Quảng Minh, huyện Việt Yên, tỉnh Bắc Giang' and validate.ly_do_xem_lai(bad) == []
+    finally:
+        config.dat_dia_ban(cu_db, root=cu_root, root_mau=cu_mau)
 
 
 def test_dia_chi_thua_khong_lay_thuong_tru():

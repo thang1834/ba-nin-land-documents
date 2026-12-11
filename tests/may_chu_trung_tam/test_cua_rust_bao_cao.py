@@ -363,7 +363,9 @@ def test_ban_giao_bao_cao_trung_ban_python(may_bc):
     tep = set(re.findall(r'tuyen_tep!\("([^"]+)",\s*[\w:]+,\s*ghi\)', (GOC / 'rust/crates/may_chu/src/tep/mod.rs').read_text('utf-8')))
     xem = {'/api/v1/don/{id}/tep/{chu}', '/api/v1/don-mo/{id}/anh/{chu}', '/api/v1/so-theo-doi/{id}/ho-so/tep/{id}',
            '/api/v1/tiep-nhan/{id}/trang/{id}/anh',       # xem giấy tờ (BM-7): test_cua_rust_tep.py, test_cua_rust_tiep_nhan_anh.py
-           '/api/v1/dia-ban/{id}/tep/tai'}                # tải tệp cây (#899): test_cua_rust_tho_tep.py
+           '/api/v1/dia-ban/{id}/tep/tai',                # tải tệp cây (#899): test_cua_rust_tho_tep.py
+           '/api/v1/phien-ocr/{id}/chia-gop/{chu}/zip',   # tải ZIP phần đã chia (A3, bản Rust trả 200): test_cua_rust_chia_gop_a3a4.py
+           '/api/v1/ra-soat-dong/{id}/anh'}               # ảnh trang hồ sơ (bản Rust trả luồng nhúng): test_cua_rust_ra_soat_anh.py
     assert tep == TUYEN_TEP | xem, tep
 
 

@@ -132,7 +132,12 @@ async fn xu_ly(State(app): State<Arc<UngDung>>, mut yeu_cau: Request<Body>) -> R
             );
         }
         let ten = ten_tuyen
-            .or_else(|| tl.headers().get(so_do::HEADER_TUYEN).and_then(|v| v.to_str().ok()).map(str::to_string))
+            .or_else(|| {
+                tl.headers()
+                    .get(so_do::HEADER_TUYEN)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string)
+            })
             .unwrap_or_else(|| "?".to_string());
         tl.headers_mut().remove(so_do::HEADER_TUYEN); // header nội bộ, không trả ra ngoài
         app.so_do.ghi(&ten, tl.status().as_u16(), ms as f64, cham);
@@ -191,4 +196,3 @@ pub async fn chay(app: &UngDung, i: usize, so: Vec<i64>, dau: &Parts, chi_doc: b
     ghi!("{} nhường Python: {ly_do}", t.ten);
     None
 }
-

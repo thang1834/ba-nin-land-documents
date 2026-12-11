@@ -101,7 +101,7 @@ def _phan(r):
 
 def _so_xlsx(a, b):
     lech = [f'mã {a.status_code} / {b.status_code}'] if a.status_code != b.status_code else []
-    bo = {'content-length', 'date', 'server', 'x-banin-cua', 'x-banin-anh-don', 'x-request-id'}     # mã yêu cầu: so_cua._lech_ma
+    bo = {'content-length', 'date', 'server', 'x-banin-cua', 'x-banin-anh-don', 'x-banin-tuyen', 'x-request-id'}     # mã yêu cầu: so_cua._lech_ma; x-banin-tuyen: header nội bộ, bản Python gắn / cửa Rust bỏ (so_cua.BO_HEADER)
     h = [{k: GIO_XLSX.sub('GIỜ', v) for k, v in t.headers.items() if k not in bo} for t in (a, b)]
     lech += [f'header {k}: {h[0].get(k)!r} / {h[1].get(k)!r}' for k in sorted(set(h[0]) | set(h[1])) if h[0].get(k) != h[1].get(k)]
     pa, pb = _phan(a), _phan(b)

@@ -317,12 +317,17 @@ pub fn chuan_quy_doi_to(bang: &J) -> Kq<J> {
             return gia_tri(format!("Dòng {i}: chưa có tên xã cũ"));
         }
         let kh = khoang_to(m, &format!("Dòng {i} ({ten})"))?;
-        let lay = |k: &str| kh.iter().find(|(n, _)| n.as_str() == k).and_then(|(_, v)| match v {
-            J::Nguyen(n) => Some(*n),
-            _ => None,
-        });
+        let lay = |k: &str| {
+            kh.iter().find(|(n, _)| n.as_str() == k).and_then(|(_, v)| match v {
+                J::Nguyen(n) => Some(*n),
+                _ => None,
+            })
+        };
         let (tu, den) = (lay("to_tu").unwrap_or(0), lay("to_den").unwrap_or(0));
-        if khoang.iter().any(|(t, a, b)| chuan_tdp(t) == chuan_tdp(&ten) && tu <= *b && *a <= den) {
+        if khoang
+            .iter()
+            .any(|(t, a, b)| chuan_tdp(t) == chuan_tdp(&ten) && tu <= *b && *a <= den)
+        {
             return gia_tri(format!("Dòng {i}: xã cũ \"{ten}\" khai hai lần với khoảng tờ giao nhau"));
         }
         khoang.push((ten.clone(), tu, den));

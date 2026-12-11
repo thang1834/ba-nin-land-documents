@@ -156,14 +156,12 @@ pub async fn doi_sang_cookie(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let phien_ban: i32 = r.try_get("phien_ban")?;
     let chuoi_cu = chuoi_phien(g.dau);
     let moi = URL_SAFE_NO_PAD.encode(ngau_nhien::<32>()?); // secrets.token_urlsafe(32)
-    let kq = sqlx::query(
-        "UPDATE phien_dang_nhap SET bam_cu = bam, bam = $2, xoay_luc = now() WHERE id = $1 AND bam = $3",
-    )
-    .bind(g.phien_id)
-    .bind(bam_hex(moi.as_bytes()))
-    .bind(bam_hex(chuoi_cu.as_bytes()))
-    .execute(&mut *g.kn)
-    .await?;
+    let kq = sqlx::query("UPDATE phien_dang_nhap SET bam_cu = bam, bam = $2, xoay_luc = now() WHERE id = $1 AND bam = $3")
+        .bind(g.phien_id)
+        .bind(bam_hex(moi.as_bytes()))
+        .bind(bam_hex(chuoi_cu.as_bytes()))
+        .execute(&mut *g.kn)
+        .await?;
     if kq.rows_affected() == 0 {
         return Err(api(
             StatusCode::CONFLICT,

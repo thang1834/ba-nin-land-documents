@@ -59,8 +59,10 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, id: Option<i64>) -> Re
         .and_then(|v| v.to_str().ok())
         .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
         .and_then(|v| v.parse::<u64>().ok());
-    let ly_do = if !crate::xac_thuc::co_phien(&dau.headers) {
-        Some("không có Authorization / cookie phiên")
+    // Không có phiên: chỉ nhường Python khi không rõ cỡ thân hoặc thân > 1 MB (trần của bản Python cho yêu cầu chưa đăng
+    // nhập — để Python trả 413); thân nhỏ thì bản Rust tự trả 401 như các tuyến ghi khác, không đọc thân trước.
+    let ly_do = if !crate::xac_thuc::co_phien(&dau.headers) && (dai.is_none() || dai.is_some_and(|d| d > super::TRAN_THAN as u64)) {
+        Some("không có Authorization / cookie phiên và (không có Content-Length hoặc thân > 1 MB)")
     } else if dau.headers.contains_key(header::TRANSFER_ENCODING) {
         Some("Transfer-Encoding")
     } else if dai.is_none() {
@@ -136,14 +138,7 @@ async fn truoc(app: &UngDung, dau: &Parts, id: i64, loai: &str, don_vi: &str) ->
     None
 }
 
-async fn kiem(
-    app: &UngDung,
-    dau: &Parts,
-    id: i64,
-    loai: &str,
-    don_vi: &str,
-    kn: &mut sqlx::PgConnection,
-) -> Kq<Truoc> {
+async fn kiem(app: &UngDung, dau: &Parts, id: i64, loai: &str, don_vi: &str, kn: &mut sqlx::PgConnection) -> Kq<Truoc> {
     // Tuyến này không nằm trong TUYEN_CUA_THO của bản Python: thiết bị máy thợ không gọi được.
     let (ai, phien_id, tho) = xac_thuc::vao_ghi(app, dau, kn, false).await?;
     let mut g = Ghi {
@@ -178,7 +173,10 @@ async fn kiem(
         ));
     }
     let goc = nhap::kho(&g)?;
-    Ok(Truoc { goc, ten_dv: loi::chu::ten_don_vi(&dv200) })
+    Ok(Truoc {
+        goc,
+        ten_dv: loi::chu::ten_don_vi(&dv200),
+    })
 }
 
 /// Nhận thân theo khúc ra file tạm (như `tempfile.NamedTemporaryFile(prefix='banin_zip_')`); trả đường dẫn file tạm.
@@ -206,7 +204,13 @@ async fn nhan_than(app: &UngDung, dau: &Parts, mut than: Body) -> Result<Option<
     let mut co: u64 = 0;
     while let Some(khuc) = std::future::poll_fn(|cx| std::pin::Pin::new(&mut than).poll_frame(cx)).await {
         let Ok(f) = khuc else {
-            return Err(tra_loi::loi(app, &dau.headers, StatusCode::BAD_REQUEST, "du_lieu_sai", "Yêu cầu không hợp lệ."));
+            return Err(tra_loi::loi(
+                app,
+                &dau.headers,
+                StatusCode::BAD_REQUEST,
+                "du_lieu_sai",
+                "Yêu cầu không hợp lệ.",
+            ));
         };
         if let Some(b) = f.data_ref() {
             co += b.len() as u64;
@@ -244,16 +248,7 @@ impl Drop for Tam {
     }
 }
 
-async fn chay(
-    app: &UngDung,
-    dau: &Parts,
-    than: Body,
-    id: i64,
-    loai: &str,
-    ten_dv: &str,
-    goc: &Path,
-    ten: &str,
-) -> Response<Body> {
+async fn chay(app: &UngDung, dau: &Parts, than: Body, id: i64, loai: &str, ten_dv: &str, goc: &Path, ten: &str) -> Response<Body> {
     let tam = match nhan_than(app, dau, than).await {
         Ok(Some(p)) => p,
         Ok(None) => {
@@ -261,7 +256,9 @@ async fn chay(
                 app,
                 dau,
                 StatusCode::UNPROCESSABLE_ENTITY,
-                serde_json::json!({"loi": "File rỗng.", "ma": "du_lieu_sai"}).to_string().into_bytes(),
+                serde_json::json!({"loi": "File rỗng.", "ma": "du_lieu_sai"})
+                    .to_string()
+                    .into_bytes(),
             );
         }
         Err(tl) => return tl,
@@ -274,7 +271,9 @@ async fn chay(
                 app,
                 dau,
                 StatusCode::UNPROCESSABLE_ENTITY,
-                serde_json::json!({"loi": cau, "ma": "du_lieu_sai", "truong": "zip"}).to_string().into_bytes(),
+                serde_json::json!({"loi": cau, "ma": "du_lieu_sai", "truong": "zip"})
+                    .to_string()
+                    .into_bytes(),
             );
         }
         Err(GiaiNen::Loi500(vi)) => return loi_500(app, dau, TEN, vi),
@@ -360,13 +359,18 @@ async fn giai_nen(tep_zip: &Path, ten_dv: &str, goc: &Path) -> Result<KqZip, Gia
     let dau: std::collections::HashSet<&str> = muc.iter().map(|(_, t)| t.split('/').next().unwrap_or_default()).collect();
     let bo_goc = dau.len() == 1
         && muc.iter().all(|(_, t)| t.contains('/'))
-        && dau.iter().next().is_some_and(|d| {
-            loi::py::casefold(d) == loi::py::casefold(loi::py::cat(&loi::py::nfc(ten_dv)))
-        });
+        && dau
+            .iter()
+            .next()
+            .is_some_and(|d| loi::py::casefold(d) == loi::py::casefold(loi::py::cat(&loi::py::nfc(ten_dv))));
     let mut tep = Vec::new();
     let mut bo = Vec::new();
     for (i, t) in &muc {
-        let duong = if bo_goc { t.split_once('/').map_or(t.as_str(), |(_, s)| s).to_string() } else { t.clone() };
+        let duong = if bo_goc {
+            t.split_once('/').map_or(t.as_str(), |(_, s)| s).to_string()
+        } else {
+            t.clone()
+        };
         let thap = duong.to_lowercase();
         if !DUOI_HO_SO.iter().any(|d| thap.ends_with(d)) {
             bo.push(BoQua {
@@ -382,13 +386,19 @@ async fn giai_nen(tep_zip: &Path, ten_dv: &str, goc: &Path) -> Result<KqZip, Gia
         let co_tep = tokio::task::block_in_place(|| luu.by_index(*i).map(|f| f.size()).map_err(|_| ()))
             .map_err(|_| GiaiNen::Loi500("không đọc được mục ZIP"))?;
         if co_tep > CO_TEP_TRONG_ZIP {
-            bo.push(BoQua { ten: t.clone(), ly_do: "lớn hơn 60 MB".to_string() });
+            bo.push(BoQua {
+                ten: t.clone(),
+                ly_do: "lớn hơn 60 MB".to_string(),
+            });
             continue;
         }
         let duong = match nhap::chuan_duong(&duong) {
             Ok(d) => d,
             Err(_) => {
-                bo.push(BoQua { ten: t.clone(), ly_do: "đường dẫn không hợp lệ".to_string() });
+                bo.push(BoQua {
+                    ten: t.clone(),
+                    ly_do: "đường dẫn không hợp lệ".to_string(),
+                });
                 continue;
             }
         };
@@ -401,7 +411,9 @@ async fn giai_nen(tep_zip: &Path, ten_dv: &str, goc: &Path) -> Result<KqZip, Gia
         .map_err(|_| GiaiNen::Loi500("không đọc được mục ZIP"))?;
         let sha = crate::ban_web::bam_hex(&du_lieu);
         let co = du_lieu.len() as i64;
-        kho::nhan(goc, &sha, Bytes::from(du_lieu)).await.map_err(|_| GiaiNen::Loi500("không ghi được vào kho tệp"))?;
+        kho::nhan(goc, &sha, Bytes::from(du_lieu))
+            .await
+            .map_err(|_| GiaiNen::Loi500("không ghi được vào kho tệp"))?;
         tep.push((duong, sha, co));
     }
     Ok(KqZip { tep, bo })
@@ -434,13 +446,20 @@ fn kiem_zip(tep: &Path) -> Result<Option<Vec<String>>, ()> {
     for i in 0..n {
         let f = luu.by_index(i).map_err(|_| ())?;
         let ten = f.name().map_err(|_| ())?.to_string();
-        if ten.starts_with('/') || ten.starts_with('\\') || ten.as_bytes().len() >= 2 && ten.as_bytes()[0].is_ascii_alphabetic() && ten.as_bytes()[1] == b':' {
+        // Như `ingest.check_zip` của bản Python: '/...', '\...' hay 'X:...' (ổ đĩa) đều là tuyệt đối.
+        // "a:b.pdf" trông như tên thường nhưng Python từ chối cả dạng ổ đĩa — đừng lẫn với đường kho ghi
+        // (ghi theo SHA, tên không thành đường dẫn) vốn chấp nhận mọi tên.
+        let o_dia = ten.len() >= 2 && ten.as_bytes()[0].is_ascii_alphabetic() && ten.as_bytes()[1] == b':';
+        if ten.starts_with('/') || ten.starts_with('\\') || o_dia {
             loi.push(format!("Đường dẫn tuyệt đối: {ten}"));
         }
         if ten.replace('\\', "/").split('/').any(|x| x == "..") {
             loi.push(format!("Path traversal: {ten}"));
         }
-        if f.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000) {
+        // `unix_mode()` chỉ có khi `version_made_by` là Unix; ZIP nén trên Windows (create_system = 0, như `zipfile`
+        // của Python) cũng mang mode symlink ở 16 bit cao của external_attr — đọc trực tiếp như bản Python.
+        let mode = f.external_attributes() >> 16;
+        if mode & 0o170000 == 0o120000 {
             loi.push(format!("Symlink không được phép: {ten}"));
         }
         if !f.is_dir() {
@@ -464,15 +483,7 @@ fn khoa_trung(ten: &str) -> String {
 
 /// Ghi một giao dịch: `tep_tai_len` cho từng tệp → `ho_so_quet` → nhật ký + sự kiện (khi có thêm / thay) → trả lời.
 /// Lỗi CSDL / không chắc ở đây không nhường Python được nữa (thân đã đọc hết, tệp đã vào kho — bản Python gặp lỗi này cũng trả 500).
-async fn ghi_db(
-    app: &UngDung,
-    dau: &Parts,
-    id: i64,
-    loai: &str,
-    ten_dv: &str,
-    ten: &str,
-    kq: &KqZip,
-) -> Response<Body> {
+async fn ghi_db(app: &UngDung, dau: &Parts, id: i64, loai: &str, ten_dv: &str, ten: &str, kq: &KqZip) -> Response<Body> {
     let kq_ghi = tokio::time::timeout(HAN_TUYEN, async {
         let mut gd = crate::csdl::bat_dau(&app.be, &app.so_do).await?;
         let kq_ghi = async {
@@ -510,10 +521,28 @@ async fn ghi_db(
                     #[serde(flatten)]
                     kq: &'a nhap::Kq4,
                 }
-                let sau_nk = SauNhatKy { loai, don_vi: ten_dv, zip: ten, kq: &ghi };
+                let sau_nk = SauNhatKy {
+                    loai,
+                    don_vi: ten_dv,
+                    zip: ten,
+                    kq: &ghi,
+                };
                 let chu_sau = serde_json::to_string(&sau_nk).map_err(|_| Loi::Nhuong("không viết được JSON"))?;
-                g.nhat_ky_v("tai_len", "ho_so_quet", Some(id.to_string()), None, Some(chu_sau), Some(id)).await?;
-                nhap::phat(&mut g, "sua", "ho_so_quet", id, id, &SauPhat { loai, don_vi: ten_dv, kq: &ghi }).await?;
+                g.nhat_ky_v("tai_len", "ho_so_quet", Some(id.to_string()), None, Some(chu_sau), Some(id))
+                    .await?;
+                nhap::phat(
+                    &mut g,
+                    "sua",
+                    "ho_so_quet",
+                    id,
+                    id,
+                    &SauPhat {
+                        loai,
+                        don_vi: ten_dv,
+                        kq: &ghi,
+                    },
+                )
+                .await?;
             }
             Ok::<nhap::Kq4, Loi>(ghi)
         }

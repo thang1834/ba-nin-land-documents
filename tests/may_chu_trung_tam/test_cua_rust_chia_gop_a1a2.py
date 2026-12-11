@@ -51,6 +51,8 @@ PO = '/api/v1/phien-ocr'
 CG = PO + '/{po_a}/chia-gop'
 CGC = CG + '/chia'
 EP_CGC = PO + '/{po_ep}/chia-gop/chia'
+TUYEN = {('POST', '/api/v1/phien-ocr/{id}/chia-gop/chia')}      # test_cua_rust_ghi.py: tuyến này phủ ở file này — chuỗi BUOC
+        # dưới đây khẳng định từng trả lời lỗi do bản Rust trả (mong = 'rust'), test_chia_201 khẳng định 201 cũng vậy
 MA_CHIA = re.compile(r'^\d{8}_\d{6}(_\d+)?$')
 
 
@@ -225,6 +227,8 @@ def _chay_thanh_cong(m, kh):
                       {'ten': 'Phần 2', 'ma': ['HS2', 'CHUACOGIAY_07519_1_1']}]}
     r1 = kh.post(f'{PO}/{po}/chia-gop/chia', headers={**h, 'Idempotency-Key': 'k-chia-1'}, json=giao1)
     assert r1.status_code == 201, (r1.status_code, r1.text[:500])
+    if kh is m.rs:
+        assert r1.headers.get('x-banin-cua') == 'rust', r1.headers      # chia 201 phải do bản Rust trả lời, không phải nhường Python
     r1_lai = kh.post(f'{PO}/{po}/chia-gop/chia', headers={**h, 'Idempotency-Key': 'k-chia-1'}, json=giao1)
     assert r1_lai.status_code == 201, (r1_lai.status_code, r1_lai.text[:500])
     assert r1_lai.headers.get('idempotent-replayed') == 'true'
@@ -234,6 +238,8 @@ def _chay_thanh_cong(m, kh):
     r2 = kh.post(f'{PO}/{po}/chia-gop/chia', headers={**h, 'Idempotency-Key': 'k-chia-2'},
                  json={'giao': [{'ten': 'Phần A', 'ma': ['HS2']}]})
     assert r2.status_code == 201, (r2.status_code, r2.text[:500])
+    if kh is m.rs:
+        assert r2.headers.get('x-banin-cua') == 'rust', r2.headers
     lan2 = _lan_chia(kh, h, po)
     assert [x['id'] for x in lan2] == [r2.json()['lan_chia']['id'], r1.json()['lan_chia']['id']], \
         'lan_chia mới nhất trước'

@@ -39,6 +39,8 @@ GOC = Path(__file__).resolve().parents[2]
 PHIEN_MAY = 'ocr_chia'
 BANG = 'ra_soat.xlsx'
 GOC_ZIP = 'data/bac_ninh/cam_ly/dot/ocr_chia'
+TUYEN = {('POST', '/api/v1/phien-ocr/{id}/chia-gop/{ten}/ve-tai')}      # test_cua_rust_ghi.py: tuyến này phủ ở file này (A4 gọi qua
+        # cửa và khẳng định x-banin-cua == 'rust'); GET .../chia-gop/{chu}/zip phủ ở đây (A3) cho test_cua_rust_bao_cao.py
 
 
 def _dong(_id, ma, **kw):

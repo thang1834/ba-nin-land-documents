@@ -451,6 +451,13 @@ def _quet(c, thu, tk, p, ten_noi, dong_goi=None):
     while i < len(tk):
         t = tk[i]
         noi = f'{ten_noi}:{dong_goi or t.dong}'
+        if (la(tk, i, 'dau', '#') and la(tk, i + 1, 'dau', '[') and la(tk, i + 2, 'ten', 'cfg')
+                and la(tk, i + 3, 'dau', '(') and la(tk, i + 4, 'ten', 'test') and la(tk, i + 5, 'dau', ')')
+                and la(tk, i + 6, 'dau', ']') and la(tk, i + 7, 'ten', 'mod')
+                and la(tk, i + 8, 'ten') and la(tk, i + 9, 'dau', '{')):
+            # khối #[cfg(test)] mod … { … }: chuỗi ví dụ trong test (so_do.rs: rut_gon) không phải câu SQL thật
+            i = dong_ngoac(tk, i + 9) + 1
+            continue
         if la(tk, i, 'ten', 'macro_rules') and la(tk, i + 1, 'dau', '!'):
             i = doc_macro(tk, i, p)[1]
             continue

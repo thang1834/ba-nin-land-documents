@@ -10,7 +10,7 @@ Quy ước:
 
 from datetime import date, datetime
 
-from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, MetaData, String, Text,
+from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, MetaData, String, Text,
                         UniqueConstraint, func, text)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -874,3 +874,26 @@ class GioiHanDangNhap(Base):
     ip: Mapped[str] = mapped_column(Text, primary_key=True)
     lan: Mapped[list[datetime]] = mapped_column(ARRAY(DateTime(timezone=True)), nullable=False, server_default='{}')
     luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class SoDoTuyen(Base):
+    """Số đo tuyệt đối của tiến trình cửa đang chạy, mỗi `<phương thức> <mẫu tuyến>` một dòng (PC-1, revision 25a9fd3e1aa9, 07/12/2026 — số đo của cửa xuống PostgreSQL, thay tệp TRUNG_TAM_SO_DO_TEP). Cửa xóa hết hàng cũ khi khởi động rồi ghi lại mỗi 60 giây."""
+    __tablename__ = 'so_do_tuyen'
+    tuyen: Mapped[str] = mapped_column(Text, primary_key=True)
+    tu_luc: Mapped[float] = mapped_column(Float, nullable=False)
+    so_yeu_cau: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
+    loi_5xx: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
+    cham: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
+    tong_ms: Mapped[float] = mapped_column(Float, nullable=False, server_default='0')
+    lon_nhat_ms: Mapped[float] = mapped_column(Float, nullable=False, server_default='0')
+    cap_nhat: Mapped[datetime] = _luc()
+
+
+class SoDoMeta(Base):
+    """Hàng duy nhất (khóa `chinh`) nhận ra tiến trình cửa đang chạy: pid + giờ khởi động + số lần hết chỗ (PC-1, revision 25a9fd3e1aa9, 07/12/2026)."""
+    __tablename__ = 'so_do_meta'
+    khoa: Mapped[str] = mapped_column(Text, primary_key=True)
+    pid: Mapped[int | None] = mapped_column(Integer)
+    tu_luc: Mapped[float | None] = mapped_column(Float)
+    tu_choi: Mapped[int | None] = mapped_column(BigInteger)
+    cap_nhat: Mapped[datetime] = _luc()
