@@ -72,7 +72,9 @@ jobs:
       # trước khi crate sau ghi đè; goi của cau_hinh dựng sau cùng cũng chép ra đó (goi-cau-hinh.exe) để lần dựng bao_cao_ngay sau đó
       # không ghi đè. Cuối bước ghi biến môi trường trỏ test vào đúng tệp (GITHUB_ENV — bước pytest đọc); dựng hỏng thì
       # pytest vẫn chạy, ca Rust bỏ qua và hiện ở bảng ca bỏ qua.
-      # banin-csdl (crate csdl, trong default-members nên --workspace đã dựng): tests/may_chu_trung_tam/test_sqlx_migrate.py.
+      # banin-csdl (crate csdl, trong default-members nên --workspace đã dựng): fixture `engine_thu`
+      # (tests/may_chu_trung_tam/conftest.py) dựng CSDL thử bằng `banin-csdl len` — test so lược đồ Alembic↔sqlx
+      # (test_sqlx_migrate.py) đã xóa cùng Alembic, kiểm lược đồ↔models nay ở test_nen.py.
       - name: Nhị phân Rust cho test so hai bản
         working-directory: rust
         run: |
