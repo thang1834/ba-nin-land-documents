@@ -27,6 +27,7 @@ pub(crate) mod ra_soat_dong;
 mod so_do;
 mod so_sach;
 pub(crate) mod so_theo_doi;
+mod suc_khoe;
 pub(crate) mod tho;
 pub(crate) mod tien_do;
 pub(crate) mod tiep_nhan;
@@ -78,11 +79,13 @@ macro_rules! tuyen {
     };
 }
 
-/// Chỉ tuyến GET, chỉ đọc. GET /api/v1/suc-khoe cố ý KHÔNG có ở đây: cap_nhat.sh và tự kiểm 5 phút / lần dùng nó để biết máy chủ còn phục vụ
-/// được, mà phần lớn tuyến còn ở Python — nó phải đi hết đường qua Python.
+/// Chỉ tuyến GET, chỉ đọc. GET /api/v1/suc-khoe vào đây từ đợt cắt Alembic→sqlx (12/12/2026): trước đó nó cố ý ở lại Python
+/// để cap_nhat.sh và tự kiểm biết máy chủ còn phục vụ được, nhưng cap_nhat.sh gọi thẳng Python ở 127.0.0.1:8600 nên việc đưa
+/// tuyến này sang Rust không đổi đường kiểm đó; tự kiểm qua Caddy vẫn thấy CSDL qua cùng câu SQL.
 pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/web/ban", web::ban),
     tuyen!("/api/v1/web/cau-hinh", web::cau_hinh),
+    tuyen!("/api/v1/suc-khoe", suc_khoe::suc_khoe),
     tuyen!("/api/v1/toi", nguoi::toi, true),
     tuyen!("/api/v1/quan-tri/nguoi-dung", nguoi::danh_sach),
     tuyen!("/api/v1/quan-tri/thiet-bi", nguoi::thiet_bi),
@@ -288,6 +291,7 @@ mod test {
     fn khop_duong_dan() {
         let tim = |d| tim(d).map(|(i, so)| (BANG[i].ten, so));
         assert_eq!(tim("/api/v1/toi"), Some(("GET /api/v1/toi", vec![])));
+        assert_eq!(tim("/api/v1/suc-khoe"), Some(("GET /api/v1/suc-khoe", vec![])));
         assert_eq!(tim("/api/v1/dia-ban/12/viec"), Some(("GET /api/v1/dia-ban/{id}/viec", vec![12])));
         for d in [
             "/api/v1/toi/",
@@ -307,7 +311,6 @@ mod test {
             "/api/v1/tiep-nhan/1/trang/2/anh",
             "//api/v1/toi",
             "/",
-            "/api/v1/suc-khoe",
         ] {
             assert_eq!(tim(d), None, "{d}");
         }
