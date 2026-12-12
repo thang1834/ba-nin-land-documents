@@ -145,10 +145,15 @@ fn dong_goi_to(goc_kho: &Path, sha: &str, so_to: &str) -> Kq<To> {
         Some(x) if that(x) => x.clone(),
         _ => J::Chu("".into()),
     };
+    let xu_dong = match lay(&t, "xu_dong") {
+        Some(x) if that(x) => x.clone(),
+        _ => J::Ds(vec![]),
+    };
     let gon = J::Tu(vec![
         ("to".into(), lay(&t, "to").cloned().unwrap_or(J::Rong)),
         ("loi".into(), loi_to),
         ("thua".into(), J::Ds(thua)),
+        ("xu_dong".into(), xu_dong),
     ]);
     let b = bj::in_ra(&gon.v())?;
     let goc = J::Tu(vec![
