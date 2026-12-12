@@ -142,11 +142,12 @@ function toCuaBo(ma: string): string[] {
     : (tq.value?.to ?? []).filter(t => t.co_o_bo.includes(ma)).map(t => t.to)
 }
 // mục theo bộ: chỉ khi từ hai bộ có tờ ở cách xem đang chọn (một bộ thì trùng Cả xã); bộ chưa có tờ nào không có trong ô (bộ đang chọn
-// vẫn giữ — dòng dưới ô báo không có tờ). Tên bộ đã mở đầu bằng "Bộ" thì không thêm chữ "Bộ".
+// vẫn giữ — dòng dưới ô báo không có tờ). Tên bộ đã mở đầu bằng "Bộ" thì không thêm chữ "Bộ". Ở chế độ 2 cấp, n là số tờ 2 cấp có bộ đó
+// trong nguồn nên nhãn thêm "2 cấp (theo nguồn)" cho khỏi nhầm với số tờ của chính bộ đó (người dùng chốt 12/12/2026: giữ mục bộ, đổi nhãn).
 const lcBoPv = computed(() => {
   const ds = dsBo.value.map(b => ({ b, n: toCuaBo(b.ma).length }))
   return ds.filter(x => x.n).length < 2 && !boPv.value ? [] : ds.filter(x => x.n || boPv.value === x.b.ma)
-    .map(({ b, n }) => ({ value: BO_PV + b.ma, label: `${/^bộ /i.test(b.ten) ? '' : 'Bộ '}${b.ten} · ${n} tờ` }))
+    .map(({ b, n }) => ({ value: BO_PV + b.ma, label: `${/^bộ /i.test(b.ten) ? '' : 'Bộ '}${b.ten} · ${n} tờ${laHaiCap.value ? ' 2 cấp (theo nguồn)' : ''}` }))
 })
 const lcPhamVi = computed(() => [{ value: KHONG_PV, label: 'Không (xem lẻ từng tờ)' }, { value: CA_XA, label: 'Cả xã' },
   ...toThon.value.map(t => ({ value: t.ten, label: `${t.ten} · ${t.to.length} tờ` })), ...lcBoPv.value])
