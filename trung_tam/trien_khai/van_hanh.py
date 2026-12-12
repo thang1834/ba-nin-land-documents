@@ -789,8 +789,8 @@ def thu_khoi_phuc(env, mau):
         dump = ban_de_khoi_phuc(dump, kq['ban'], env)
         try:
             khoi_phuc_csdl(dump, CSDL_THU)
-            ban_thu = _psql('select version_num from alembic_version', CSDL_THU)
-            ban_that = _psql('select version_num from alembic_version')
+            ban_thu = _psql("SELECT 'sqlx-' || lpad(max(version)::text, 4, '0') FROM _sqlx_migrations WHERE success", CSDL_THU)
+            ban_that = _psql("SELECT 'sqlx-' || lpad(max(version)::text, 4, '0') FROM _sqlx_migrations WHERE success")
             dem_thu, dem_that = dem_dong(CSDL_THU), dem_dong(CSDL)
         finally:
             if co_csdl(CSDL_THU):
@@ -1529,7 +1529,7 @@ def thu_cua(f, ma=APP):
         env = {**doc_env(TEP_ENV_TT), 'BANIN_CUA_TUYEN': str(tuyen), 'TZ': 'Asia/Ho_Chi_Minh', 'HOME': '/var/lib/banin'}
         lenh = [str(f), '--dia-chi', '127.0.0.1', '--cong', str(cong), '--python', f'http://127.0.0.1:{CONG_API}']
         if _la_root():
-            # biến (trung_tam.env có khóa) qua môi trường — runuser giữ, như banin-quan-tri / alembic trong cap_nhat.sh — không qua dòng
+            # biến (trung_tam.env có khóa) qua môi trường — runuser giữ, như banin-quan-tri trong cap_nhat.sh — không qua dòng
             # lệnh: /proc/<pid>/cmdline của runuser người dùng nào trên máy cũng đọc được suốt lúc chạy thử
             lenh = ['runuser', '-u', 'banin', '--', *lenh]
         nhat_ky = tm / 'nhat_ky.txt'          # ra file, không ra ống: ống đầy thì cửa đứng
