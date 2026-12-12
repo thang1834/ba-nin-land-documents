@@ -4,13 +4,11 @@ email / nguồn / lượt / mã, hai bảng chỉ thêm, nối lịch sử cũ k
 from datetime import date
 
 import pytest
-from alembic import command
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import DBAPIError
 
 from trung_tam import lich_su, nhat_ky
 from trung_tam import mo_hinh as M
-from trung_tam.csdl import cau_hinh_alembic
 
 from . import http_that
 
@@ -146,13 +144,52 @@ def test_xoa_nguoi_va_dia_ban_khong_mat_ten_trong_nhat_ky(phien, po):
     assert (nk.email, nk.nguoi_dung_id, nk.dia_ban_id) == ('mat@gmail.com', nd.id, po.dia_ban_id)
 
 
+# Hai câu chép dữ liệu cũ của migration c4f8a1e6d2b7
+# (trung_tam/migrations/versions/20261123_c4f8a1e6d2b7_lich_su_nhat_ky_chi_them.py, đã xóa trong đợt cắt Alembic→sqlx) —
+# chép nguyên văn; phần tạo bảng / trigger / cột của migration KHÔNG chép vì CSDL thử đã ở head.
+CHEP_RA_SOAT = """
+INSERT INTO lich_su (luc, bang, viec, ban_ghi_id, dia_ban_id, phien_ocr_id, nhom, ma, ma_ho_so, truoc, sau, nguoi_dung_id, email,
+                     thiet_bi_id, nguon, luot)
+SELECT n.luc, 'ra_soat_dong', n.hanh_dong, n.doi_tuong_id::bigint, n.dia_ban_id, coalesce(d.phien_ocr_id, m.phien_ocr_id),
+       coalesce(d.bang, m.bang), x.ma_dong, coalesce(d.ma_ho_so, n.sau ->> 'ma_ho_so', n.truoc ->> 'ma_ho_so', split_part(x.ma_dong, '#', 1)),
+       CASE n.hanh_dong WHEN 'them' THEN NULL WHEN 'sua' THEN jsonb_strip_nulls(n.truoc - 'ma_dong')
+            ELSE jsonb_strip_nulls((n.truoc - 'gia_tri' - 'may') || coalesce(n.truoc -> 'gia_tri', '{}') || coalesce(n.truoc -> 'may', '{}')) END,
+       CASE n.hanh_dong WHEN 'xoa' THEN NULL WHEN 'sua' THEN jsonb_strip_nulls(n.sau)
+            ELSE jsonb_strip_nulls((n.sau - 'gia_tri' - 'may') || coalesce(n.sau -> 'gia_tri', '{}') || coalesce(n.sau -> 'may', '{}')) END,
+       n.nguoi_dung_id, n.email, n.thiet_bi_id, n.nguon, n.luot
+FROM nhat_ky n
+CROSS JOIN LATERAL (SELECT coalesce(n.truoc ->> 'ma_dong', n.sau ->> 'ma_dong') AS ma_dong) x
+LEFT JOIN ra_soat_dong d ON d.id::text = n.doi_tuong_id
+LEFT JOIN LATERAL (SELECT min(r.phien_ocr_id) AS phien_ocr_id, min(r.bang) AS bang FROM ra_soat_dong r JOIN phien_ocr p ON p.id = r.phien_ocr_id
+                   WHERE d.id IS NULL AND p.dia_ban_id = n.dia_ban_id AND r.ma_dong = x.ma_dong HAVING count(*) = 1) m ON true
+WHERE n.doi_tuong = 'ra_soat_dong' AND n.hanh_dong IN ('them', 'sua', 'xoa') AND x.ma_dong IS NOT NULL ORDER BY n.id"""
+CHEP_THUA = """
+INSERT INTO lich_su (luc, bang, viec, ban_ghi_id, dia_ban_id, nhom, ma, truoc, sau, nguoi_dung_id, email, thiet_bi_id, nguon, luot)
+SELECT n.luc, b.ten, n.hanh_dong, coalesce(t.id, q.id), n.dia_ban_id, t.tab, b.ma, jsonb_strip_nulls(n.truoc - 'ma_to_thua'),
+       jsonb_strip_nulls(n.sau), n.nguoi_dung_id, n.email, n.thiet_bi_id, n.nguon, n.luot
+FROM nhat_ky n
+CROSS JOIN LATERAL (SELECT CASE n.doi_tuong WHEN 'quy_chu' THEN 'quy_chu_sua' ELSE 'theo_doi_thua' END AS ten,
+                           CASE n.doi_tuong WHEN 'quy_chu' THEN n.doi_tuong_id ELSE n.truoc ->> 'ma_to_thua' END AS ma) b
+LEFT JOIN theo_doi_thua t ON n.doi_tuong = 'theo_doi_thua' AND t.id::text = n.doi_tuong_id
+LEFT JOIN quy_chu_sua q ON n.doi_tuong = 'quy_chu' AND q.dia_ban_id = n.dia_ban_id AND q.ma_to_thua = n.doi_tuong_id
+WHERE n.doi_tuong IN ('quy_chu', 'theo_doi_thua') AND n.hanh_dong = 'sua' AND b.ma IS NOT NULL ORDER BY n.id"""
+
+
 def test_nang_cap_noi_lich_su_cu(phien, po, ket_noi):
-    """Dữ liệu trước 23/11/2026: nhat_ky không có email / lượt; lần sửa của dòng còn, dòng đã thay (mã còn ở một bảng), dòng không còn đâu."""
+    """Dữ liệu trước 23/11/2026: nhat_ky không có email / lượt; lần sửa của dòng còn, dòng đã thay (mã còn ở một bảng), dòng không còn đâu.
+
+    Không còn downgrade (sqlx không hạ cấp): CSDL thử đã ở head nên gieo thẳng 6 dòng nhat_ky cũ bằng tay rồi chạy trực tiếp hai câu
+    CHEP_RA_SOAT / CHEP_THUA của migration c4f8a1e6d2b7 (đã xóa) — chỉ còn kiểm phần CHÉP dữ liệu cũ sang lich_su, không kiểm phần tạo
+    bảng / trigger / cột của migration nữa (phần đó do `banin-csdl len` dựng, kiểm ở test_nen.py). Trước khi tạo `d`, đặt bo_them để
+    trigger lich_su_ghi bỏ qua dòng THÊM của `d` — bản cũ xóa dòng này nhờ DROP TABLE lich_su khi downgrade. Trên lược đồ hiện tại
+    trigger nhat_ky_dien tự điền email='cu@gmail.com', nguon='tay', luot='x'||txid cho 6 dòng gieo (bản cũ điền bằng câu UPDATE của
+    migration: email/nguon trùng, luot khác dạng 'nk'||id — test KHÔNG assert luot nên không ảnh hưởng). INSERT vào lich_su trực tiếp
+    không chạm trigger lich_su_ghi (trigger đó chỉ gắn trên ra_soat_dong / theo_doi_thua / quy_chu_sua / don_dkdd)."""
+    _quen(phien)
+    lich_su.dat(phien, bo_them=True)
     d = _dong(phien, po)
     phien.flush()
     phien.commit()
-    cfg = cau_hinh_alembic(ket_noi)
-    command.downgrade(cfg, 'b6e2d9a4c7f1')
     db = po.dia_ban_id
     ket_noi.execute(text("INSERT INTO nguoi_dung (email) VALUES ('cu@gmail.com')"))
     nd = ket_noi.execute(text("SELECT id FROM nguoi_dung WHERE email = 'cu@gmail.com'")).scalar()
@@ -168,7 +205,8 @@ def test_nang_cap_noi_lich_su_cu(phien, po, ket_noi):
     them('sua', 'quy_chu', '5_6', '{"Tên chủ": "x"}', '{"Tên chủ": "y"}')
     them('sua', 'dia_ban', 'abc', 'null', 'null')
     them('them', 'ra_soat_dong', str(d.id + 902), 'null', '{"ma_dong": "HS8#1", "ma_ho_so": "HS8", "gia_tri": {"C": "t"}, "may": {}}')
-    command.upgrade(cfg, 'head')
+    ket_noi.execute(text(CHEP_RA_SOAT))
+    ket_noi.execute(text(CHEP_THUA))
     phien.expire_all()
     ls = _ls(phien)
     assert [(x.viec, x.ma, x.phien_ocr_id, x.nhom, x.ma_ho_so, x.truoc, x.sau) for x in ls] == [

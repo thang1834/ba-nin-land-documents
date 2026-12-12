@@ -298,15 +298,26 @@ def test_phien_dien_thoai_chi_mo_ho_so_cua_minh_hoac_hom_nay(phien, may_khach, v
 
 
 # ------------------------------------------------------------------------------------------------------------ migration
-@pytest.mark.chi_python('đổi bản migration trong giao dịch của test')
+# Câu UPDATE backfill của migration b8e4d2a6f9c3
+# (trung_tam/migrations/versions/20261128_b8e4d2a6f9c3_phien_dien_thoai.py, đã xóa trong đợt cắt Alembic→sqlx) — chép nguyên
+# văn; phần thêm cột chi_dien_thoai / chi_cai_may_tho / ma_ghep.muc_dich của migration KHÔNG chép vì CSDL thử đã ở head (các cột
+# đã có sẵn, mặc định false / 'dien_thoai'). `now()` trong PostgreSQL là mốc giao dịch nên dung_luc = tao_luc khớp đúng từng micro
+# giây như bản cũ (cùng giao dịch ket_noi).
+GAN_CO_DIEN_THOAI = """UPDATE phien_dang_nhap p
+                     SET chi_dien_thoai = true, het_han_luc = least(p.het_han_luc, now() + interval '72 hours')
+                    FROM ma_ghep m
+                   WHERE m.thiet_bi_id = p.thiet_bi_id AND m.dung_luc = p.tao_luc
+                     AND p.ket_thuc_luc IS NULL AND p.het_han_luc > now()"""
+
+
+@pytest.mark.chi_python('chạy tay câu SQL backfill của migration b8e4d2a6f9c3 trong giao dịch của test')
 def test_migration_gan_co_dien_thoai_cho_phien_ma_ghep_cu(ket_noi):
     """b8e4d2a6f9c3: phiên mã ghép cấp trước bản này còn hiệu lực → phiên điện thoại, hạn ≤ 72 giờ; phiên Google, phiên đã đăng xuất / hết
-    hạn, phiên khác của cùng máy giữ nguyên."""
-    from alembic import command
+    hạn, phiên khác của cùng máy giữ nguyên.
 
-    from trung_tam.csdl import cau_hinh_alembic
-    ch = cau_hinh_alembic(ket_noi)
-    command.downgrade(ch, 'a7d3f1c9e5b2')
+    Không còn downgrade/upgrade (sqlx không hạ cấp): CSDL thử đã ở head nên gieo thẳng 4 phiên + 2 dòng ma_ghep bằng tay (cột
+    chi_dien_thoai / chi_cai_may_tho mặc định false, ma_ghep.muc_dich mặc định 'dien_thoai') rồi chạy trực tiếp câu UPDATE backfill của
+    migration (GAN_CO_DIEN_THOAI) — chỉ còn kiểm phần GÁN CỜ dữ liệu, không kiểm phần thêm cột của migration nữa."""
     q = lambda c, **k: ket_noi.execute(text(c), k)     # noqa: E731
     nd = q("INSERT INTO nguoi_dung (email) VALUES ('mg-cu@thu.vn') RETURNING id").scalar()
     tb = q("INSERT INTO thiet_bi (nguoi_dung_id, ten, loai) VALUES (:n, 'Điện thoại', 'android') RETURNING id", n=nd).scalar()
@@ -323,8 +334,7 @@ def test_migration_gan_co_dien_thoai_cho_phien_ma_ghep_cu(ket_noi):
     for t, tao in ((tb, luc), (tb, "now() - interval '3 days'")):
         q(f"INSERT INTO ma_ghep (bam, nguoi_dung_id, het_han_luc, dung_luc, thiet_bi_id) VALUES (md5(random()::text) || md5(random()::text), "
           f":n, {tao}, {tao}, :t)", n=nd, t=t)
-    command.upgrade(ch, 'b8e4d2a6f9c3')
+    q(GAN_CO_DIEN_THOAI)
     ra = {r[0]: (r[1], r[2]) for r in q("SELECT id, chi_dien_thoai, extract(epoch FROM het_han_luc - now()) / 3600 FROM phien_dang_nhap")}
     assert ra[ghep][0] and 71.9 < ra[ghep][1] <= 72
     assert [ra[x][0] for x in (google, da_xuat, may_tinh)] == [False, False, False] and ra[google][1] > 600
-    command.upgrade(ch, 'head')

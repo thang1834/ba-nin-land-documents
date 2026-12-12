@@ -113,15 +113,27 @@ def test_don_vi_bat_dau_bang_gach_bi_tu_choi(phien, may_khach, vao, goc, kho):  
     assert [d for (d,) in phien.execute(select(M.HoSoQuet.don_vi).distinct())] == ['Thôn A']
 
 
-@pytest.mark.chi_python('đổi bản migration trong giao dịch của test')
+# Hai câu UPDATE dữ liệu của migration 784e302166f0
+# (trung_tam/migrations/versions/20261129_784e302166f0_khoa_tho_theo_viec.py, đã xóa trong đợt cắt Alembic→sqlx) —
+# chép nguyên văn (câu nâng cấp + câu hạ cấp, kể cả mệnh đề WHERE PHIEN_THO); bỏ `SET LOCAL lock_timeout` (chỉ cần khi tạo
+# bảng viec_tep kèm khóa FK — ở đây chỉ UPDATE dữ liệu) và phần tạo / xóa bảng viec_tep (bảng đã có sẵn ở head, test này
+# chỉ assert het_han_luc, không chạm viec_tep).
+RUT_HAN_90_NGAY = """UPDATE phien_dang_nhap p SET het_han_luc = least(p.het_han_luc, now() + interval '90 days') FROM thiet_bi t
+                WHERE t.id = p.thiet_bi_id AND t.loai = 'tho' AND NOT p.chi_cai_may_tho
+                  AND p.ket_thuc_luc IS NULL AND p.het_han_luc > now()"""
+TRA_HAN_10_NAM = """UPDATE phien_dang_nhap p SET het_han_luc = greatest(p.het_han_luc, p.tao_luc + interval '3650 days') FROM thiet_bi t
+                WHERE t.id = p.thiet_bi_id AND t.loai = 'tho' AND NOT p.chi_cai_may_tho
+                  AND p.ket_thuc_luc IS NULL AND p.het_han_luc > now()"""
+
+
+@pytest.mark.chi_python('chạy tay câu SQL nâng/hạ của migration 784e302166f0 trong giao dịch của test')
 def test_migration_rut_han_khoa_tho_ve_90_ngay(ket_noi):
     """784e302166f0: khóa máy thợ còn hiệu lực hạn dài → 90 ngày kể từ lúc nâng; khóa đã hết hạn / đăng xuất, phiên của thiết bị khác giữ
-    nguyên; downgrade trả khóa còn hiệu lực về 10 năm từ lúc cấp (bản cũ không gia hạn khóa thợ)."""
-    from alembic import command
+    nguyên; downgrade trả khóa còn hiệu lực về 10 năm từ lúc cấp (bản cũ không gia hạn khóa thợ).
 
-    from trung_tam.csdl import cau_hinh_alembic
-    ch = cau_hinh_alembic(ket_noi)
-    command.downgrade(ch, 'c5e1a9d3f7b2')
+    Không còn downgrade/upgrade (sqlx không hạ cấp): CSDL thử đã ở head nên gieo thẳng 4 phiên bằng tay rồi chạy trực tiếp hai câu
+    UPDATE nâng cấp / hạ cấp của migration (RUT_HAN_90_NGAY / TRA_HAN_10_NAM) — chỉ còn kiểm phần ĐỔI HẠN dữ liệu, không kiểm phần
+    tạo / xóa bảng viec_tep của migration nữa (bảng đã có sẵn ở head)."""
     q = lambda c, **k: ket_noi.execute(text(c), k)     # noqa: E731
     nd = q("INSERT INTO nguoi_dung (email, vai) VALUES ('tho-cu@thu.vn', 'admin') RETURNING id").scalar()
     tho = q("INSERT INTO thiet_bi (nguoi_dung_id, ten, loai) VALUES (:n, 'Máy thợ', 'tho') RETURNING id", n=nd).scalar()
@@ -138,12 +150,11 @@ def test_migration_rut_han_khoa_tho_ve_90_ngay(ket_noi):
     def han():
         return {r[0]: round(float(r[1]), 2) for r in q('SELECT id, extract(epoch FROM het_han_luc - now()) / 86400 FROM phien_dang_nhap')}
     truoc = han()
-    command.upgrade(ch, '784e302166f0')
+    q(RUT_HAN_90_NGAY)
     sau = han()
     assert sau[khoa] == 90 and [sau[x] for x in (het, xuat, app)] == [truoc[x] for x in (het, xuat, app)]
-    command.downgrade(ch, 'c5e1a9d3f7b2')
+    q(TRA_HAN_10_NAM)
     assert han() == {**sau, khoa: 3648}
-    command.upgrade(ch, 'head')
 
 
 @pytest.mark.chi_python('hai giao dịch thật song song trên CSDL thử')
@@ -202,7 +213,8 @@ def test_hai_may_phat_goi_cung_luc_khong_ket_cheo(engine_thu):
     """Số 90 ngày viết thẳng trong cửa Rust (xác thực, cấp khóa) và migration; câu 403 của cửa trùng bản Python."""
     src = ROOT / 'rust/crates/may_chu/src'
     xt, cap, kho_rs = ((src / t).read_text('utf-8') for t in ('xac_thuc.rs', 'tuyen_ghi/tho.rs', 'tep/kho.rs'))
-    mig = (ROOT / 'trung_tam/migrations/versions/20261129_784e302166f0_khoa_tho_theo_viec.py').read_text('utf-8')
+    # (không đọc file migration 784e302166f0 nữa: file đã xóa trong đợt cắt Alembic→sqlx; số 90 ngày của migration nay kiểm bằng câu
+    # UPDATE chạy tay ở test_migration_rut_han_khoa_tho_ve_90_ngay — RUT_HAN_90_NGAY chép nguyên văn từ file đó)
     assert xac_thuc.HAN_KHOA_THO == timedelta(days=90) and xac_thuc.CHAM_GIA_HAN == timedelta(hours=1)
-    assert xt.count("interval '90 days'") == 5 and "now() + interval '90 days')\")" in cap and "now() + interval '90 days')" in mig
+    assert xt.count("interval '90 days'") == 5 and "now() + interval '90 days')\")" in cap
     assert f'const CAU_TEP_KHONG_CUA_VIEC: &str = "{MT.CAU_TEP_KHONG_CUA_VIEC}";' in kho_rs

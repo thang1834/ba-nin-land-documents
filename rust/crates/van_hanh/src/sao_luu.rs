@@ -645,8 +645,14 @@ fn thu_khoi_phuc(moi: &Moi, env: &[(String, String)], mau: i64) -> Kq<bool> {
         let dump = ma_hoa::ban_de_khoi_phuc(moi, env, &dump, &ten_ban, None)?;
         let ben_trong = (|| -> Kq<_> {
             khoi_phuc_csdl(&dump, CSDL_THU)?;
-            let a = psql("select version_num from alembic_version", CSDL_THU)?;
-            let b = psql("select version_num from alembic_version", CSDL)?;
+            let a = psql(
+                "SELECT 'sqlx-' || lpad(max(version)::text, 4, '0') FROM _sqlx_migrations WHERE success",
+                CSDL_THU,
+            )?;
+            let b = psql(
+                "SELECT 'sqlx-' || lpad(max(version)::text, 4, '0') FROM _sqlx_migrations WHERE success",
+                CSDL,
+            )?;
             Ok((a, b, dem_dong(CSDL_THU)?, dem_dong(CSDL)?))
         })();
         // try / finally: lỗi khi dọn thay lỗi bên trong (như Python)
