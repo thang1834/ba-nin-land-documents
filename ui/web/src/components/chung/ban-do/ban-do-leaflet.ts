@@ -163,9 +163,51 @@ export function dangGo(el: any): boolean {
   return !/^(checkbox|radio|button|submit|reset|range|color|file)$/i.test(el.type)
 }
 
-export function moTa(p: ThuocTinh, tenBo: string, bo: DuLieuTo['bo']): string {
+// Xứ đồng của một thửa (12/12/2026 — hiện trong tooltip / thẻ thửa, cùng tên với nhãn đang vẽ): ranh vùng chứa tâm thửa thì
+// lấy tên đó (tờ đã xuất lại, nguồn A); không có ranh thì khớp tên trong thửa với tên trong danh sách (tờ cũ, nguồn B) theo
+// đúng quy tắc máy chủ (ui/core/ban_do.py: _la_xu_dong / _khoa_xu_dong). Không khớp thì '' — khung thông tin không hiện dòng.
+const HO_XD = ['nguyễn', 'trần', 'lê', 'phạm', 'vũ', 'đỗ', 'đặng', 'bùi', 'hoàng', 'ngô', 'dương', 'đinh', 'lý']
+function laXuDong(v: string): boolean {
+  const s = v.trim()
+  if (!s) return false
+  const low = s.toLowerCase()
+  if (HO_XD.some(h => low.startsWith(h))) return false
+  return /^(xứ đồng|đồng|xứ)\b/i.test(low) || low === 'giữa đồng'
+}
+function khoaXuDong(ten: string): string {
+  return ten.normalize('NFC').toLowerCase().replace(/^(xứ đồng|đồng|xứ)\b\s*/i, '').split(/\s+/).join(' ').trim()
+}
+/** Điểm [kinh độ, vĩ độ] có trong vòng đa giác không (tia ngang — như hinh_hoc.diem_trong_da_giac bên Python). */
+export function diemTrongDaGiac(x: number, y: number, vong: number[][]): boolean {
+  let trong = false
+  for (let i = 0, j = vong.length - 1; i < vong.length; j = i++) {
+    const xi = vong[i]![0]!, yi = vong[i]![1]!, xj = vong[j]![0]!, yj = vong[j]![1]!
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) trong = !trong
+  }
+  return trong
+}
+export function xuDongCuaThua(p: ThuocTinh, xuDong: XuDong[]): string {
+  if (!xuDong || !xuDong.length) return ''
+  const x = p.tam_lon, y = p.tam_lat
+  if (typeof x === 'number' && typeof y === 'number') {
+    for (const e of xuDong) if (e.ranh && e.ranh.length >= 3 && diemTrongDaGiac(x, y, e.ranh)) return e.ten
+  }
+  const khoa = new Map(xuDong.map(e => [khoaXuDong(e.ten), e.ten]))
+  const vals: string[] = []
+  for (const v of String(p.ghi_chu || '').split(';')) if (v.trim()) vals.push(v.trim())
+  for (const k of ['chu_ban_do', 'dia_chi']) if (String(p[k] || '').trim()) vals.push(String(p[k]).trim())
+  for (const v of vals) {
+    if (!laXuDong(v)) continue
+    const ten = khoa.get(khoaXuDong(v))
+    if (ten) return ten
+  }
+  return ''
+}
+
+export function moTa(p: ThuocTinh, tenBo: string, bo: DuLieuTo['bo'], xuDong = ''): string {
   return '<b>Thửa ' + esc(p.so_thua || '?') + '</b> · tờ ' + esc(p.to) + (tenBo ? ' · <span style="color:' + esc(bo.phu ? bo.phu.mau : '#999') + '">' + esc(tenBo) + '</span>' : '')
     + '<br>' + esc(p.chu || '(chưa có chủ)') + '<br>' + esc(p.loai_dat || '') + ' ' + esc(p.dien_tich || p.dien_tich_tinh || '') + ' m²'
+    + (xuDong ? '<br>Xứ đồng: ' + esc(xuDong) : '')
     + (tenBo ? (p.doi_ung ? (p.khac ? '<br>Khác ' + esc(bo.chinh.ten) + ': ' + esc(p.khac) : '<br>Giống ' + esc(bo.chinh.ten)) : '<br>Không có ở ' + esc(bo.chinh.ten))
       : ' · ' + esc(p.trang_thai) + (p.tdp ? ' · TDP ' + esc(p.tdp) : '') + (p.da_cap_nhat ? ' · đã cập nhật ' + esc(p.cap_nhat_luc) : '')
         + (bo.phu ? (p.doi_ung ? (p.khac ? '<br>Khác ' + esc(bo.phu.ten) + ': ' + esc(p.khac) : '') : '<br>Không có ở ' + esc(bo.phu.ten)) : ''))
@@ -243,7 +285,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     lopPhu = L.geoJSON(D!.phu as any, {
       pane: 'pPhu', renderer: rPhu, style: kieuPhu,
       onEachFeature: (f: any, l: any) => {
-        l.bindTooltip(moTa(f.properties, BOI.phu ? BOI.phu.ten : '', BOI), { sticky: true })
+        l.bindTooltip(moTa(f.properties, BOI.phu ? BOI.phu.ten : '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
         l.on('mouseover', () => l.setStyle({ weight: 4 }))
         l.on('mouseout', () => l.setStyle(kieuPhu()))
         l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'phu') })
@@ -252,7 +294,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     lop = L.geoJSON(D!.chinh as any, {
       pane: 'pChinh', renderer: rChinh, style: kieuChinh,
       onEachFeature: (f: any, l: any) => {
-        l.bindTooltip(moTa(f.properties, '', BOI), { sticky: true })
+        l.bindTooltip(moTa(f.properties, '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
         l.on('mouseover', () => { if (l !== noiBat) l.setStyle({ stroke: true, weight: 4, color: '#ffeb3b' }) })
         l.on('mouseout', () => { if (l !== noiBat) l.setStyle(kieuChinh(l.feature)) })
         l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'chinh') })
@@ -556,14 +598,6 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     }
   }
   // ---- chuột trên lớp tất cả tờ: sự kiện của bản đồ (canvas không nhận chuột); phần tử tương tác khác (thửa tờ đang mở, bộ phụ, nút) đi trước
-  function trongDaGiac(x: number, y: number, vong: number[][]) {
-    let trong = false
-    for (let i = 0, j = vong.length - 1; i < vong.length; j = i++) {
-      const xi = vong[i]![0]!, yi = vong[i]![1]!, xj = vong[j]![0]!, yj = vong[j]![1]!
-      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) trong = !trong
-    }
-    return trong
-  }
   function timTc(ll: L.LatLng) {
     const x = ll.lng, y = ll.lat
     let kq: { v: ToVe; t: ThuaVe } | null = null
@@ -572,7 +606,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       for (const t of v.thua) {
         const b = t.b
         if (x < b[0] || x > b[2] || y < b[1] || y > b[3] || !hienTc(t.f.properties)) continue
-        if (trongDaGiac(x, y, t.f.geometry.coordinates[0])) kq = { v, t }
+        if (diemTrongDaGiac(x, y, t.f.geometry.coordinates[0])) kq = { v, t }
       }
     }
     return kq
@@ -1032,7 +1066,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         if (l.feature.properties.ma_to_thua !== ma) return
         const cu = l.feature.properties
         l.feature.properties = { ...cu, ...p, doi_ung: cu.doi_ung, khac: cu.khac, bo: cu.bo }
-        l.setTooltipContent(moTa(l.feature.properties, '', BOI))
+        l.setTooltipContent(moTa(l.feature.properties, '', BOI, xuDongCuaThua(l.feature.properties, D?.xu_dong || [])))
       })
       cacTo.forEach(v => {                                          // bản ở lớp tất cả tờ: hiện lại đúng khi chuyển sang tờ khác
         const t = v.thua.find(x => x.f.properties.ma_to_thua === ma)

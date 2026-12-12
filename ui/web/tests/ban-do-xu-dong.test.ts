@@ -2,7 +2,7 @@
 // phím X), lớp Leaflet riêng không tương tác — nhãn divIcon tại tâm mỗi xứ đồng, ranh vùng vẽ mờ nếu có đa giác.
 // Dữ liệu giả (tờ có xu_dong từ mot_to; ranh null = nhãn tính từ tên trong thửa, ranh có = tờ đã xuất lại).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { taoBanDo, type DuLieuTo } from '../src/components/chung/ban-do/ban-do-leaflet'
+import { moTa, taoBanDo, xuDongCuaThua, type DuLieuTo } from '../src/components/chung/ban-do/ban-do-leaflet'
 
 // ---- tờ giả: một thửa vuông, tâm (21.27, 106.1); xứ đồng: một có ranh, một chỉ có tên
 const LAT = 21.27, LON = 106.1
@@ -82,5 +82,51 @@ describe('hiện xứ đồng (ban-do-leaflet)', () => {
     bd.datDuLieu(toGia(undefined))
     expect(nhanXuDong(el)).toEqual([])
     bd.huy()
+  })
+})
+
+// Xứ đồng trong tooltip / thẻ thửa (12/12/2026): thửa hiện tên xứ đồng của nó (cùng tên với nhãn đang vẽ);
+// không có thì không hiện dòng. Khớp ranh trước (tờ đã xuất lại), rồi khớp tên trong thửa (tờ cũ).
+describe('xứ đồng của thửa (xuDongCuaThua / moTa)', () => {
+  const BO = { chinh: { ma: 'a', ten: 'Bộ A', mau: '#000000' }, phu: null }
+  const thua = (them: Record<string, unknown> = {}) => ({
+    to: '1', so_thua: 1, chu: 'Chủ', loai_dat: 'ODT', dien_tich: 100, trang_thai: 'Có chủ',
+    tam_lat: LAT + 0.01, tam_lon: LON + 0.01, ...them,   // ngoài ranh 'Đồng Cửa' (±0.004) — chỉ khớp theo tên
+  })
+
+  it('tâm thửa trong ranh thì lấy tên vùng đó (nguồn A)', () => {
+    expect(xuDongCuaThua({ ...thua(), tam_lat: LAT, tam_lon: LON }, XU_DONG)).toBe('Đồng Cửa')
+  })
+
+  it('ranh thắng tên: trong ranh vùng này nhưng ghi_chu tên vùng khác', () => {
+    expect(xuDongCuaThua({ ...thua({ ghi_chu: 'xứ đồng Năm Sống' }), tam_lat: LAT, tam_lon: LON }, XU_DONG)).toBe('Đồng Cửa')
+  })
+
+  it('khớp tên trong thửa: ghi_chu tách ";" / chu_ban_do / dia_chi, chuẩn hóa tiền tố + hoa thường', () => {
+    expect(xuDongCuaThua(thua({ ghi_chu: 'ghi khác; xứ đồng Năm Sống' }), XU_DONG)).toBe('xứ đồng Năm Sống')
+    expect(xuDongCuaThua(thua({ chu_ban_do: 'ĐỒNG NĂM SỐNG' }), XU_DONG)).toBe('xứ đồng Năm Sống')
+    expect(xuDongCuaThua(thua({ dia_chi: 'Đồng Cửa' }), XU_DONG)).toBe('Đồng Cửa')
+    expect(xuDongCuaThua(thua({ ghi_chu: 'Xứ đồng  Năm   Sống' }), XU_DONG)).toBe('xứ đồng Năm Sống')
+  })
+
+  it('tên người không khớp: chủ / địa chỉ mở đầu bằng họ không phải tên xứ đồng', () => {
+    expect(xuDongCuaThua(thua({ chu_ban_do: 'Nguyễn Văn Tam' }), XU_DONG)).toBe('')
+    expect(xuDongCuaThua(thua({ ghi_chu: 'Nguyễn Văn Tam' }), XU_DONG)).toBe('')
+    expect(xuDongCuaThua(thua({ chu: 'Nguyễn Văn Tam' }), XU_DONG)).toBe('')   // chu (chủ) không dùng để khớp
+  })
+
+  it('không khớp thì rỗng; danh sách rỗng thì rỗng', () => {
+    expect(xuDongCuaThua(thua({ ghi_chu: 'Đồng Không Có' }), XU_DONG)).toBe('')
+    expect(xuDongCuaThua(thua({ ghi_chu: 'xứ đồng Năm Sống' }), [])).toBe('')
+    expect(xuDongCuaThua(thua(), undefined as unknown as DuLieuTo['xu_dong'])).toBe('')
+  })
+
+  it('moTa hiện dòng Xứ đồng khi có, không hiện khi không có; tên esc như dữ liệu khác', () => {
+    const p = { so_thua: 5, to: 81, chu: 'Chủ', loai_dat: 'ODT', dien_tich: 100, trang_thai: 'Có chủ', tdp: '', doi_ung: null }
+    expect(moTa(p, '', BO, 'Đồng Cửa')).toContain('<br>Xứ đồng: Đồng Cửa')
+    expect(moTa(p, '', BO)).not.toContain('Xứ đồng')
+    expect(moTa(p, '', BO, '')).not.toContain('Xứ đồng')
+    expect(moTa(p, '', BO, '<img onerror=x>')).toContain('Xứ đồng: &lt;img onerror=x&gt;')
+    expect(moTa(p, '', BO, '<img onerror=x>')).not.toContain('<img')
   })
 })
