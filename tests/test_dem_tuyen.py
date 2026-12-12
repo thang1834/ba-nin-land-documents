@@ -23,7 +23,7 @@ def test_ma_that_moi_tuyen_rust_khop_mot_tuyen_python():
     assert rust['GET', '/lam-viec/{*}'] == ('tệp', 'đọc') and rust['GET', '/api/v1/bao-cao/{id}/tai'] == ('tệp', 'ghi')
     assert rust['GET', '/api/v1/nhat-ky/xuat'] == ('ghi', 'ghi') and rust['GET', '/api/v1/toi'] == ('đọc', 'đọc')
     chua = {(pt, d) for pt, d, _ in kq['chua']}
-    assert chua == {('POST', '/api/v1/dia-ban/{id}/buoc-0')}      # chỉ còn Bước 0 chưa chuyển (suc-khoe sang Rust 12/12/2026)
+    assert chua == {('POST', '/api/v1/dia-ban/{id_}/buoc-0')}      # chỉ còn Bước 0 chưa chuyển (suc-khoe sang Rust 12/12/2026)
     assert rust['POST', '/api/v1/tiep-nhan/{id}/trang'] == ('ghi', 'ghi')        # GĐ C1b: cố ý khác bản Python, mặc định vẫn Python
     # tuyến chỉ có bản Rust (bản Python không có): đếm riêng, không phải lệch
     assert [(nhom, pt, d) for nhom, pt, d, _ in kq['chi_rust']] == [('ghi', 'POST', '/api/v1/tho/viec/{id}/anh-xong'),
