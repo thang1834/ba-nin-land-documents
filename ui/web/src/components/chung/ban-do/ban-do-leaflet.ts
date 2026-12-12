@@ -14,6 +14,8 @@ import type { DuLieuIn } from './in-to'
 /* eslint-disable @typescript-eslint/no-explicit-any -- thuộc tính thửa GeoJSON và đối tượng Leaflet không có kiểu đủ trường */
 export type ThuocTinh = Record<string, any>
 export interface BoBd { ma: string; ten: string; mau: string }
+/** Một xứ đồng của tờ (GET /api/ban-do/to): tên vùng, tâm nhãn và đa giác ranh (nếu có nét ranh) — tọa độ [kinh độ, vĩ độ] như wgs84 của thửa. */
+export interface XuDong { ten: string; tam: [number, number]; ranh: [number, number][] | null }
 export interface DuLieuTo {
   to: string
   dia_ban: string
@@ -22,6 +24,7 @@ export interface DuLieuTo {
   tam: [number, number]
   chinh: { type: 'FeatureCollection'; features: any[] }
   phu: { type: 'FeatureCollection'; features: any[] }
+  xu_dong?: XuDong[]
   mau_trang_thai: Record<string, string>
   ds_to: string[]
   cach?: string                          // 'hai_cap': to là tờ 2 cấp (bản vẽ bộ xã cũ); '' / thiếu: tờ theo bộ
@@ -66,7 +69,7 @@ export const PHIM: [string, string][] = [
   ['Space', 'Về trọn tờ đang mở'], ['T', 'Về thửa vừa bấm (bấm chỗ trống: thửa gần nhất)'], ['F', 'Toàn màn hình'], ['P', 'Ẩn / hiện bảng thửa bên phải (khi toàn màn hình)'],
   ['/', 'Nhập ô tìm thửa (số thửa, tờ_thửa hoặc tên chủ)'], ['L', 'Bảng lớp: bật/tắt từng bộ bản đồ, chỉ thửa khác nhau'], ['W', 'Bật / tắt gạt so sánh hai bộ'],
   ['B', 'Chọn nền bản đồ'], ['M', 'Đổi cách tô màu trạng thái'],
-  ['N', 'Bật / tắt số thửa'], ['H', 'Bật / tắt tên chủ'], ['U', 'Chỉ thửa chưa cập nhật'],
+  ['N', 'Bật / tắt số thửa'], ['H', 'Bật / tắt tên chủ'], ['X', 'Bật / tắt xứ đồng'], ['U', 'Chỉ thửa chưa cập nhật'],
   ['S', 'Bật / tắt bảng cài đặt'], ['Esc', 'Đóng hộp đang mở, bỏ tô đỏ thửa tìm'],
   ['+ / −', 'Phóng to / thu nhỏ (Leaflet)'], ['← ↑ → ↓', 'Dịch bản đồ (Leaflet)'],
 ]
@@ -95,14 +98,14 @@ export const Z_VIEN_DU = 17              // từ mức này viền như lớp ch
 export const LE_TAT_CA = 0.3             // canvas của lớp tất cả tờ rộng thêm ngần này lần khung nhìn mỗi phía: kéo trong lề không vẽ lại
 
 export interface Cai {
-  nen: string; mau: string; nhan: boolean; ten: boolean; an: string[]; view: { lat: number; lng: number; z: number; to: string } | null
+  nen: string; mau: string; nhan: boolean; ten: boolean; xuDong: boolean; an: string[]; view: { lat: number; lng: number; z: number; to: string } | null
   bang: boolean; chuaCN: boolean; lop: { chinh: boolean; phu: boolean }; nhanPhu: boolean; chiKhac: boolean; swipe: boolean
   swipeX: number; full: boolean; cot: boolean; timSau?: string
 }
 const KHOA_LUU = 'gtdd_ban_do'
 
 export function caiMacDinh(): Cai {
-  return { nen: NEN[0]!.ten, mau: 'to', nhan: true, ten: false, an: [], view: null, bang: false, chuaCN: false, lop: { chinh: true, phu: true },
+  return { nen: NEN[0]!.ten, mau: 'to', nhan: true, ten: false, xuDong: false, an: [], view: null, bang: false, chuaCN: false, lop: { chinh: true, phu: true },
     nhanPhu: true, chiKhac: false, swipe: false, swipeX: 50, full: false, cot: true }
 }
 
@@ -218,6 +221,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   const rPhu = L.svg({ pane: 'pPhu' }), rChinh = L.svg({ pane: 'pChinh' })
   let chon: any = null, diemBam: L.LatLng | null = null, noiBat: any = null
   const nhanLop = L.layerGroup().addTo(map), nhanLopPhu = L.layerGroup().addTo(map)
+  const xuDongLop = L.layerGroup().addTo(map)   // nhãn + ranh xứ đồng: lớp riêng không tương tác, vẽ lại cùng veLai
   function kieu(f: any): L.PathOptions {
     const vt = veTinh(), p = f.properties, m = p.mau, d = p.da_cap_nhat ? '6 4' : undefined   // nét đứt = đã cập nhật từ bản đồ
     if (p.trang_thai === 'TDP khác') return { color: vt ? '#e0e0e0' : '#b0bec5', weight: 1, fillColor: m, fillOpacity: CAI.mau === 'to' ? 0.12 : 0.04, dashArray: undefined }
@@ -274,6 +278,20 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     if (CAI.ten && p.chu && p.trang_thai !== 'TDP khác') dong.push('<span style="font-weight:normal;font-size:.91em">' + esc(p.chu) + '</span>')
     return dong
   }
+  /** Nhãn xứ đồng của tờ đang mở (đã esc): tên vùng ở tâm, chữ nghiêng khác nhãn thửa; ranh vùng vẽ mờ nếu có đa giác. */
+  function veXuDong(mau: string, bong: string) {
+    xuDongLop.clearLayers()
+    if (!D || !CAI.xuDong) return
+    for (const e of D.xu_dong || []) {
+      if (e.ranh && e.ranh.length >= 3) {
+        L.polygon(e.ranh.map(p => [p[1], p[0]] as [number, number]), { interactive: false, color: '#8d6e63', weight: 1, dashArray: '4 3', fill: false }).addTo(xuDongLop)
+      }
+      L.marker([e.tam[1], e.tam[0]], { interactive: false, keyboard: false, icon: L.divIcon({
+        className: 'nhan-xu-dong', iconSize: [160, 20], iconAnchor: [80, 10],
+        html: '<div style="color:' + esc(mau) + ';text-shadow:0 0 3px ' + esc(bong) + '">' + esc(e.ten) + '</div>',
+      }) }).addTo(xuDongLop)
+    }
+  }
   function veLai() {
     xinVeTc()
     if (!D) return
@@ -282,6 +300,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     // tất cả tờ đang bật: nhãn tờ đang mở cũng chỉ hiện khi đủ chỗ (nhìn cả xã thì vài trăm nhãn dồn thành một đốm; lớp kia ghi "Tờ N")
     const coNhan = !cacTo.size || duChoSoThua(D.khung ? L.latLngBounds(D.khung) : null, lop.getLayers().length)
     nhanLop.clearLayers(); nhanLopPhu.clearLayers()
+    veXuDong(vt ? '#fff' : '#000', vt ? '#000' : '#fff')
     lop.eachLayer((l: any) => {
       const p = l.feature.properties
       dem[p.trang_thai] = (dem[p.trang_thai] || 0) + 1
@@ -660,6 +679,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         + '<div class="bdk-chugiai" style="margin-top:4px"></div>'
         + '<label class="hang" style="margin-top:8px"><input type="checkbox" class="bdk-nhan"> Hiện số thửa</label>'
         + '<label class="hang" style="margin-top:4px"><input type="checkbox" class="bdk-ten"> Hiện tên chủ</label>'
+        + '<label class="hang" style="margin-top:4px"><input type="checkbox" class="bdk-xudong"> Hiện xứ đồng</label>'
         + '<label class="hang" style="margin-top:4px"><input type="checkbox" class="bdk-chuacn"> Chỉ thửa chưa cập nhật</label>'
         + '<div style="margin-top:6px;color:#555">Viền nét đứt: thửa đã cập nhật từ bản đồ.</div>'
         + '</div>'
@@ -834,6 +854,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     else if (k === 'm' || k === 'M') { CAI.mau = ({ to: 'vien', vien: 'tat', tat: 'to' } as Record<string, string>)[CAI.mau] || 'to'; q<HTMLSelectElement>('.bdk-mau')!.value = CAI.mau; ghi(); veLai() }
     else if (k === 'n' || k === 'N') { CAI.nhan = !CAI.nhan; q<HTMLInputElement>('.bdk-nhan')!.checked = CAI.nhan; ghi(); veLai() }
     else if (k === 'h' || k === 'H') { CAI.ten = !CAI.ten; q<HTMLInputElement>('.bdk-ten')!.checked = CAI.ten; ghi(); veLai() }
+    else if (k === 'x' || k === 'X') { CAI.xuDong = !CAI.xuDong; q<HTMLInputElement>('.bdk-xudong')!.checked = CAI.xuDong; ghi(); veLai() }
     else if (k === 'u' || k === 'U') { CAI.chuaCN = !CAI.chuaCN; q<HTMLInputElement>('.bdk-chuacn')!.checked = CAI.chuaCN; ghi(); veLai() }
     else if (k === 's' || k === 'S') { CAI.bang = !CAI.bang; ghi(); veBang() }
     else return false
@@ -868,12 +889,13 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   // ---- khởi tạo theo lựa chọn đã lưu
   const selMau = el.querySelector<HTMLSelectElement>('.bdk-mau')!, cbNhan = el.querySelector<HTMLInputElement>('.bdk-nhan')!
   const oTim = el.querySelector<HTMLInputElement>('.bdk-tim')!, cbTen = el.querySelector<HTMLInputElement>('.bdk-ten')!
-  const cbChuaCN = el.querySelector<HTMLInputElement>('.bdk-chuacn')!
-  selMau.value = CAI.mau; cbNhan.checked = !!CAI.nhan; cbTen.checked = !!CAI.ten; cbChuaCN.checked = !!CAI.chuaCN
+  const cbChuaCN = el.querySelector<HTMLInputElement>('.bdk-chuacn')!, cbXuDong = el.querySelector<HTMLInputElement>('.bdk-xudong')!
+  selMau.value = CAI.mau; cbNhan.checked = !!CAI.nhan; cbTen.checked = !!CAI.ten; cbChuaCN.checked = !!CAI.chuaCN; cbXuDong.checked = !!CAI.xuDong
   selMau.onchange = () => { CAI.mau = selMau.value; ghi(); veLai() }
   cbNhan.onchange = () => { CAI.nhan = cbNhan.checked; ghi(); veLai() }
   cbTen.onchange = () => { CAI.ten = cbTen.checked; ghi(); veLai() }
   cbChuaCN.onchange = () => { CAI.chuaCN = cbChuaCN.checked; ghi(); veLai() }
+  cbXuDong.onchange = () => { CAI.xuDong = cbXuDong.checked; ghi(); veLai() }
   // ---- tìm theo tên chủ (14/11/2026): gõ chữ → danh sách thửa của chủ đó ở cả xã (máy chủ, Bước 1 + tên đã quy chủ), bấm dòng → mở thửa
   const dsDiv = el.querySelector<HTMLElement>('.bdk-ds')!
   let kqTen: KetQuaTimChu['ds'] = [], dongChon = -1, lanTen = 0, henTen = 0

@@ -81,6 +81,7 @@
   font: 13px "Segoe UI", sans-serif; color: #222; white-space: nowrap; pointer-events: none; }
 .gtdd-ban-do .bdk-dang-nap[hidden] { display: none; }
 .gtdd-ban-do .nhan-thua { font: bold 11px sans-serif; text-align: center; white-space: nowrap; }
+.gtdd-ban-do .nhan-xu-dong { font: italic 600 12px sans-serif; text-align: center; white-space: nowrap; }
 .gtdd-ban-do .nhan-to { display: flex; align-items: center; justify-content: center; }      /* "Tờ N" của tờ đang mở khi bật tất cả tờ */
 .gtdd-ban-do .nhan-to span { padding: 1px 7px; border-radius: 8px; background: rgba(0,0,0,.62); color: #fff; font: 600 11px "Segoe UI", sans-serif;
   white-space: nowrap; }

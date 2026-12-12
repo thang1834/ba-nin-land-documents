@@ -83,9 +83,11 @@ def trong(v, ds, truong, cau='Không có trong danh sách — tải lại trang.
 # ------------------------------------------------------------------------------------------------------------ tờ gọn
 def to_gon(tj):
     """JSON tờ đọc từ .dgn → dạng gọn trên máy chủ: chỉ số tờ, lỗi đọc và các khóa thửa trang Bản đồ dùng (BD.ghep / geojson /
-    ghep_hai_bo); bỏ thống kê, nguồn, tờ ứng viên… (máy quản trị vẫn giữ file đủ)."""
+    ghep_hai_bo) + lớp xứ đồng (tên + tâm + ranh vùng, không phải thuộc tính thửa); bỏ thống kê, nguồn, tờ ứng viên…
+    (máy quản trị vẫn giữ file đủ)."""
     return {'to': tj.get('to'), 'loi': tj.get('loi') or '',
-            'thua': [{k: t[k] for k in COT_THUA if k in t} for t in tj.get('thua') or []]}
+            'thua': [{k: t[k] for k in COT_THUA if k in t} for t in tj.get('thua') or []],
+            'xu_dong': tj.get('xu_dong') or []}
 
 
 def dong_goi_to(tj):
@@ -342,12 +344,15 @@ def mot_to(phien, db, so_to, bo_phu='', cach='', tdp=''):
     if to_phu is not None:
         thua_phu = BD.ghep(nap(phu, to_phu), {}, {})
         BD.ghep_hai_bo(thua, thua_phu)
+    # xứ đồng: tờ đã xuất lại có sẵn lớp (tên + ranh) thì dùng; tờ cũ chưa có thì tính nhãn từ tên trong thửa
+    xu_dong = tj.get('xu_dong') or BD.xu_dong_tu_thua(tj.get('thua') or [])
     khung = BD.khung_bao_wgs84(thua) or BD.khung_bao_wgs84(thua_phu)
     tam = [(khung[0][0] + khung[1][0]) / 2, (khung[0][1] + khung[1][1]) / 2] if khung else [21.27, 106.1]
     b_chinh = {'ma': chinh, 'ten': BD.ten_bo(bo, chinh), 'mau': bo['bo'][chinh]['mau']}
     b_phu = {'ma': phu, 'ten': BD.ten_bo(bo, phu), 'mau': bo['bo'][phu]['mau']} if thua_phu else None
     return _json({'dia_ban': db.ma, 'to': so_to, 'bo': {'chinh': b_chinh, 'phu': b_phu}, 'khung': khung, 'tam': tam,
                   'co_o_chinh': to_chinh is not None, 'chinh': BD.geojson(thua, chinh), 'phu': BD.geojson(thua_phu, phu or ''),
+                  'xu_dong': xu_dong,
                   'mau_trang_thai': BD.TRANG_THAI, 'loi': loi_to, 'tdp': dl['tdp'], 'cach': CACH_HAI_CAP if hc else '',
                   'nguon': nguon, 'canh_bao': canh_bao})
 

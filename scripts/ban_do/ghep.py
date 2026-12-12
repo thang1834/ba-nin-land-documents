@@ -18,6 +18,12 @@ from . import hinh_hoc, nhan
 
 _DIA_CHI = re.compile(r'^(thôn|tdp|tổ|khu|phố|xóm|xã|phường|thị trấn|tt\.|ấp|làng)\b', re.I)
 _KHONG_PHAI_CHU = re.compile(r'^(đường|đg\.|tl\.?|ql\.?|ao|hồ|mương|rãnh|kênh|sông|ngòi|suối|ngõ|tim đường|sửa ranh|tách thửa|gộp thửa)\b', re.I)
+# Tên thôn / xã (để loại khỏi tên xứ đồng): cố ý KHÔNG gồm khu / tổ / phố — tên xứ đồng có thể mở đầu bằng "Khu"
+# ("Khu Sau Làng" ở Cẩm Lý). "Xóm" vẫn loại (tên xóm, không phải tên đồng).
+_THON = re.compile(r'^(thôn|tdp|xã|phường|thị trấn|tt\.|ấp|làng|xóm)\b', re.I)
+# Level mang tên + ranh xứ đồng (phân tích 12/12/2026, docs/phan-tich-level-ban-do-viet-yen.md).
+# ĐIỀN SAU khi có bảng phân tích 4 bộ Việt Yên — tập rỗng = chưa trích xứ đồng.
+LEVEL_XU_DONG = frozenset()
 LECH_DIEN_TICH_M2 = 1.0
 LECH_DIEN_TICH_TY_LE = 0.01
 GAN_NHAN_DT = 10.0         # m: nhãn diện tích cách số thửa tối đa từng này (cùng level) thì coi là của số đó
@@ -242,3 +248,50 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None, tong_so_thua=None):
         'ghep_nhan_dat_nho': dat_nho,
     }
     return thua, thong_ke
+
+
+def _so_level(ten):
+    """'Level 45' / '45' → '45'; tên level không phải số → tên đã strip (như xuat_ban_do.so_level)."""
+    m = re.fullmatch(r'\s*(?:level\s*)?(\d+)\s*', ten or '', re.I)
+    return m.group(1) if m else (ten or '').strip()
+
+
+def xu_dong(texts, doan, ma_loai_dat, level_xu_dong=None):
+    """Chữ + ranh xứ đồng của tờ → [{'ten', 'tam', 'ranh'}] (tọa độ VN-2000; xu_ly đổi sang WGS84).
+    texts: [{'level', 'lines', 'x', 'y'}] (đã Unicode qua nhan.giai_ma_texts); doan: [{'level', 'kind', 'pts'}];
+    level_xu_dong: tập tên level mang tên + ranh xứ đồng (so theo số level, 'Level 45' = '45'); None = LEVEL_XU_DONG.
+    - Tên: chữ trên level xứ đồng, phân loại 'ten' (có chữ cái); bỏ số / diện tích / mã đất / tên thôn / tên
+      đường-mương. Tên xứ đồng là tên vùng, thường nằm ngoài đa giác thửa nên ghep() đã bỏ — ở đây xét riêng.
+    - Ranh: đa giác dựng từ nét trên level xứ đồng (hinh_hoc.dung_da_giac); tên nào có điểm chèn trong đa giác
+      nào thì gắn ranh đó; không đa giác nào chứa thì ranh None (chỉ có tên + tâm).
+    - Gom theo (tên, ranh): cùng tên trong một vùng → một mục (tam = điểm chèn đầu tiên); cùng tên ở hai
+      vùng rời nhau → hai mục. Sắp xếp theo (tên, tam) để hai bản ra cùng thứ tự.
+    """
+    if level_xu_dong is None:
+        level_xu_dong = LEVEL_XU_DONG
+    lv_xd = {_so_level(lv) for lv in level_xu_dong}
+    if not lv_xd:
+        return []
+    ten_ds = []
+    for t in nhan.giai_ma_texts(texts):
+        if _so_level(t['level']) not in lv_xd:
+            continue
+        dong = [unicodedata.normalize('NFC', d) for d in nhan.tach_dong(t['lines'])]
+        ten = ' '.join(dong).strip()
+        if not ten:
+            continue
+        loai, _ = nhan.phan_loai(ten, ma_loai_dat)
+        if loai != 'ten' or _THON.match(ten) or _KHONG_PHAI_CHU.match(ten):
+            continue
+        ten_ds.append((ten, t['x'], t['y']))
+    net = [s['pts'] for s in doan if _so_level(s['level']) in lv_xd and len(s['pts']) >= 2]
+    da_giac = hinh_hoc.dung_da_giac(net, tach_cat=True)[0] if net else []
+    khung = [hinh_hoc.khung_bao(p) for p in da_giac]
+    dt = [abs(hinh_hoc.dien_tich(p)) for p in da_giac]
+    gom = {}
+    for ten, x, y in ten_ds:
+        i = _tim_da_giac((x, y), da_giac, khung, dt)
+        k = (ten, i)
+        if k not in gom:
+            gom[k] = {'ten': ten, 'tam': (x, y), 'ranh': da_giac[i] if i is not None else None}
+    return sorted(gom.values(), key=lambda e: (e['ten'], e['tam'][0], e['tam'][1]))
