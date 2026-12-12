@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Đổi sang bản mã mới trên máy chủ trung tâm (docs/may-chu-trung-tam.md mục 9). Chạy bằng root, sau khi dua_len.py đã giải nén
 # bản mới vào /opt/banin/moi:  bash cap_nhat.sh <mã bản> [<sha256 của banin-phu-phan-loai gửi một mình — dua_len.py --rust>]
-# Thứ tự: đọc head Alembic của bản mới (trước mọi thay đổi), cài thư viện, cài phần Rust nếu gửi kèm (/opt/banin/moi/rust — dịch vụ cũ
-# vẫn chạy) → dừng dịch vụ → đổi thư mục → nâng cấu trúc CSDL → rust.env → chạy lại (cửa Rust chỉ khi đang bật) → kiểm khói → đánh dấu
-# bản đã qua kiểm khói → phần vận hành (cai_van_hanh.sh).
+# Thứ tự: đếm migration sqlx của bản mới (trước mọi thay đổi), cài thư viện, cài phần Rust nếu gửi kèm (/opt/banin/moi/rust — dịch vụ cũ
+# vẫn chạy) → dừng dịch vụ → đổi thư mục → nâng cấu trúc CSDL (`banin-csdl len`, đọc TRUNG_TAM_DB_URL) → rust.env → chạy lại (cửa Rust
+# chỉ khi đang bật) → kiểm khói → đánh dấu bản đã qua kiểm khói → phần vận hành (cai_van_hanh.sh).
 # Bản cũ nằm lại /opt/banin/cu tới lần cập nhật sau. Việc đang làm dở của máy làm việc hết hạn thuê thì được nhận lại (mục 5e).
 # Mọi thứ in ra đi vào /var/log/banin-cap-nhat.log (lượt trước: .truoc) và được chép ra màn hình: mất phiên ssh giữa chừng thì script vẫn
 # chạy tới cùng, kết quả đọc lại ở tệp đó.
 #
-# Bản mới không lên (alembic lỗi, systemd không chạy được, kiểm khói không đạt) thì TỰ LÙI — hàm lui_ban: bản cũ về lại /opt/banin/app và
+# Bản mới không lên (banin-csdl len lỗi, systemd không chạy được, kiểm khói không đạt) thì TỰ LÙI — hàm lui_ban: bản cũ về lại /opt/banin/app và
 # chạy lại, bản hỏng giữ ở /opt/banin/hong tới lần đưa lên sau. KHÔNG hạ cấu trúc CSDL: bản cũ chạy trên cấu trúc mới, nên migration
 # chỉ được thêm (mục 6). Mã thoát:
 #    0  bản mới đang chạy
@@ -67,13 +67,14 @@ van_hanh() {
     fi
 }
 
-# /api/v1/suc-khoe trả 200 → thân trả lời ở $SUC_KHOE. Tuyến này đọc bảng alembic_version: API sống và tới được CSDL.
+# /api/v1/suc-khoe trả 200 → thân trả lời ở $SUC_KHOE. Tuyến này đọc bảng _sqlx_migrations (`ban_csdl` dạng sqlx-NNNN):
+# API sống và tới được CSDL.
 suc_khoe() {
     SUC_KHOE=$(curl -fsS -m 2 "$API/api/v1/suc-khoe" 2>/dev/null)
 }
 
-# Một lượt kiểm khói, không cần đăng nhập: kiem_khoi <head Alembic của bản mã>. Chưa đạt → trả 1, lý do ở $LY_DO.
-# Head trống = không so cấu trúc (bản cũ sau khi lùi: cấu trúc có thể đã nâng lên bản mới).
+# Một lượt kiểm khói, không cần đăng nhập: kiem_khoi <bản sqlx của bản mã, dạng sqlx-NNNN>. Chưa đạt → trả 1, lý do ở $LY_DO.
+# Bản trống = không so cấu trúc (bản cũ sau khi lùi: cấu trúc có thể đã nâng lên bản mới).
 kiem_khoi() {
     local dau=$1 goc=${TRUNG_TAM_WEB_GOC:-} ten=() trang
     LY_DO='/api/v1/suc-khoe không trả lời'
@@ -107,9 +108,22 @@ cho() {
     done
 }
 
-# Head Alembic của bản mã ở thư mục $1 (không cần CSDL) — nhiều head thì cách nhau dấu cách
+# Số migration sqlx kỳ vọng của bản mã ở thư mục $1 (không cần CSDL): đếm file trong rust/crates/csdl/migrations
+# (dua_len.py gói thư mục này theo bản mã). In "sqlx-NNNN" (NNNN lpad 4, số file). Thư mục thiếu, không có file, tên không
+# dạng NNNN_<mô tả>.sql hay số không liền từ 0001 → in câu ra stderr, trả 1 (dừng khi chưa đụng gì, như kiem_dau cũ).
 doc_dau() {
-    (cd "$1" && runuser -u banin -- "$PY" -m alembic -c trung_tam/alembic.ini heads) | awk 'NF { printf "%s%s", (n++ ? " " : ""), $1 }'
+    local dir=$1/rust/crates/csdl/migrations f ten so=0 so_truoc=0
+    [ -d "$dir" ] || { echo "cap_nhat: không thấy thư mục migration sqlx $dir trong bản mã" >&2; return 1; }
+    for f in "$dir"/*.sql; do
+        [ -e "$f" ] || { echo "cap_nhat: không có file migration nào trong $dir" >&2; return 1; }
+        ten=${f##*/}
+        [[ "$ten" =~ ^([0-9]{4})_[a-z0-9_]+\.sql$ ]] || { echo "cap_nhat: tên migration lạ: $ten (cần dạng NNNN_<mô tả>.sql)" >&2; return 1; }
+        so=$((10#${BASH_REMATCH[1]}))
+        [ "$so" -eq $((so_truoc + 1)) ] || { echo "cap_nhat: migration không liền nhau: $ten (cần số $((so_truoc + 1)) sau file trước)" >&2; return 1; }
+        so_truoc=$so
+    done
+    [ "$so_truoc" -ge 1 ] || { echo "cap_nhat: không có file migration nào trong $dir" >&2; return 1; }
+    printf 'sqlx-%04d' "$so_truoc"
 }
 
 # Số lần systemd đã phải tự chạy lại hai dịch vụ (đổi giữa hai lần hỏi = có dịch vụ vừa chết rồi sống lại)
@@ -137,16 +151,18 @@ kiem_khoi_du() {
     fi
 }
 
-# Đọc + kiểm head Alembic của bản mới: kiem_dau <câu tả máy chủ đang ở trạng thái nào>. Lệnh alembic lỗi → trả 1, $DAU trống.
-# Đọc được mà không đúng một head → in câu rồi thoát 1.
+# Đọc + kiểm số migration sqlx của bản mới: kiem_dau <câu tả máy chủ đang ở trạng thái nào>. Đếm file lỗi → trả 1, $DAU trống.
+# Đếm được mà không dạng sqlx-NNNN → in câu rồi thoát 1.
 kiem_dau() {
     DAU=$(doc_dau "$MOI") || {
         DAU=
         return 1
     }
     case "$DAU" in
-        '' | *[[:space:]]*)
-            echo "cap_nhat: bản mới phải có đúng một head Alembic (đang có: ${DAU:-không có}) — $1"
+        sqlx-[0-9][0-9][0-9][0-9])
+            ;;
+        *)
+            echo "cap_nhat: bản mới phải có số migration sqlx dạng sqlx-NNNN (đang có: ${DAU:-không có}) — $1"
             exit 1
             ;;
     esac
@@ -251,7 +267,7 @@ if [ "$BAN" = kiem-khoi ]; then
     set -a
     . /etc/banin/trung_tam.env
     set +a
-    DAU=$(doc_dau "$APP")
+    DAU=$(doc_dau "$APP") || { echo "cap_nhat: không đếm được migration sqlx của bản đang chạy ở $APP (lỗi in ở trên) — kiểm khói không so được cấu trúc CSDL"; exit 1; }
     if kiem_khoi "$DAU"; then
         echo "cap_nhat: kiểm khói ĐẠT trên bản $(cat "$APP/BAN") đang chạy — $SUC_KHOE; số lần systemd tự chạy lại: $(dem_chay_lai)"
         exit 0
@@ -287,12 +303,14 @@ echo "cap_nhat: $(date '+%F %T') đưa bản $BAN — nhật ký lượt này �
 CHUA_DUNG='dịch vụ chưa dừng, mã đang chạy chưa đổi (thư viện trong venv chung có thể đã cài dở)'
 trap 'echo "cap_nhat: hỏng ở dòng $LINENO trước khi dừng dịch vụ — $CHUA_DUNG"' ERR
 
-# Head Alembic của bản mới đọc TRƯỚC mọi thay đổi (venv chung, bộ Rust): file migration hỏng hay hai head thì dừng khi chưa đụng gì.
-# Lần cài đầu chưa có venv, hoặc thư viện đang cài không nạp nổi migration của bản mới: cài thư viện rồi mới đọc (trước phần Rust).
+# Số migration sqlx của bản mới đọc TRƯỚC mọi thay đổi (không cần CSDL, không cần venv): file migration thiếu / tên lạ / số
+# không liền thì dừng khi chưa đụng gì.
+# Lần cài đầu chưa có venv, hoặc thư viện đang cài không nạp nổi mã của bản mới: cài thư viện rồi mới đọc lại (trước phần Rust) —
+# giữ thứ tự cũ: đọc lại chỉ để chắc, số đã có thì không đọc lại.
 DA_CAI='thư viện của bản mới đã cài vào venv chung; dịch vụ chưa dừng, mã đang chạy chưa đổi'
 if [ -x "$PY" ]; then
     kiem_dau 'chưa đổi gì, bản đang chạy giữ nguyên' \
-        || echo 'cap_nhat: thư viện đang cài chưa đọc được head Alembic của bản mới (lỗi in ở trên) — cài thư viện của bản mới rồi đọc lại'
+        || echo 'cap_nhat: chưa đếm được migration sqlx của bản mới (lỗi in ở trên) — cài thư viện của bản mới rồi đếm lại'
 else
     python3 -m venv $GOC/venv
 fi
@@ -302,10 +320,13 @@ fi
 "$PY" -m compileall -q "$MOI/trung_tam" "$MOI/scripts" "$MOI/ui" >/dev/null   # thư mục mã thuộc root, dịch vụ không ghi .pyc được
 if [ -z "$DAU" ]; then
     kiem_dau "$DA_CAI" || {
-        echo "cap_nhat: không đọc được head Alembic của bản mới (lỗi in ở trên) — $DA_CAI"
+        echo "cap_nhat: không đếm được migration sqlx của bản mới (lỗi in ở trên) — $DA_CAI"
         exit 1
     }
 fi
+# Nâng cấu trúc CSDL cần `banin-csdl len` — thiếu thì dừng TRƯỚC khi dừng dịch vụ (dịch vụ chưa dừng, mã đang chạy chưa đổi).
+# Lần cài đầu máy chủ chưa có nhị phân này: dựng từ rust/crates/csdl rồi chép vào /usr/local/bin/banin-csdl trước khi đưa bản lên.
+command -v banin-csdl >/dev/null || { echo 'cap_nhat: không thấy lệnh banin-csdl (/usr/local/bin/banin-csdl) — chưa nâng được cấu trúc CSDL; dựng từ rust/crates/csdl rồi chép vào /usr/local/bin/banin-csdl, sau đó chạy lại cap_nhat.sh'; exit 1; }
 # Chromium + phông in PDF đơn (trang Nhập đơn trên bản web). Hỏng (mạng, kho gói) thì vẫn cập nhật: tuyến PDF trả 503 thieu_trinh_duyet,
 # lần cập nhật sau cài lại.
 bash "$MOI/trung_tam/trien_khai/cai_trinh_duyet.sh" || echo 'cap_nhat: CẢNH BÁO — chưa cài được trình duyệt in PDF (cai_trinh_duyet.sh)'
@@ -314,13 +335,26 @@ bash "$MOI/trung_tam/trien_khai/cai_trinh_duyet.sh" || echo 'cap_nhat: CẢNH B�
 # banin-van-hanh rust lui). Hỏng thì GIỮ bản Rust đang dùng và vẫn đưa phần Python lên (công tắc Rust mặc định tắt). Không gửi kèm: giữ.
 RUST_CU=$(readlink "$GOC/rust/hien_tai" 2>/dev/null || true)
 CANH_BAO_RUST=
-if [ -d "$MOI/rust" ]; then
+# Dời thư mục migration sqlx ra khỏi $MOI/rust TRƯỚC khi `rust cai`: lệnh đó chép MỌI file trong $MOI/rust vào bộ Rust cài
+# (/opt/banin/rust/<bản>/, kèm SHA256SUMS) — file migration không thuộc bộ đó. Số kỳ vọng đã ở $DAU nên dời đi không mất gì.
+if [ -d "$MOI/rust/crates/csdl/migrations" ]; then
+    mkdir -p "$MOI/.migrations_csdl" && mv "$MOI/rust/crates/csdl/migrations" "$MOI/.migrations_csdl/"
+fi
+# Gói deploy luôn có rust/crates/csdl/migrations nên $MOI/rust luôn tồn tại — chỉ chạy `rust cai` khi thư mục còn file thật
+# (bộ Rust gửi kèm đã giải nén vào đó); lượt không gửi kèm thì bỏ qua, không in cảnh báo "bộ Rust KHÔNG cài" oan.
+if [ -d "$MOI/rust" ] && [ -n "$(find "$MOI/rust" -type f -print -quit)" ]; then
     if ! van_hanh "$MOI/trung_tam/trien_khai/van_hanh.py" rust cai "$MOI/rust" --ma "$MOI" ${2:+--sha256 "$2"}; then
         CANH_BAO_RUST='cap_nhat: CẢNH BÁO — bộ Rust gửi kèm KHÔNG cài (xem dòng rust cai ở trên), máy chủ giữ bản Rust đang dùng'
         echo "$CANH_BAO_RUST"
     fi
 fi
 rm -rf "$MOI/rust"
+# Trả thư mục migration về chỗ trong bản mã ($APP/rust/crates/csdl/migrations sau khi đổi thư mục) để `cap_nhat.sh kiem-khoi`
+# đếm lại được và lần đưa lên sau đối chiếu.
+if [ -d "$MOI/.migrations_csdl/migrations" ]; then
+    mkdir -p "$MOI/rust/crates/csdl" && mv "$MOI/.migrations_csdl/migrations" "$MOI/rust/crates/csdl/migrations"
+    rmdir "$MOI/.migrations_csdl"
+fi
 RUST_MOI=$(readlink "$GOC/rust/hien_tai" 2>/dev/null || true)
 echo "$BAN" > "$MOI/BAN"
 CSDL_CU=$(curl -fsS -m 2 "$API/api/v1/suc-khoe" 2>/dev/null | sed -n 's/.*"ban_csdl": *"\([^"]*\)".*/\1/p' || true)
@@ -329,7 +363,7 @@ CSDL_CU=$(curl -fsS -m 2 "$API/api/v1/suc-khoe" 2>/dev/null | sed -n 's/.*"ban_c
 if [ -n "$CSDL_CU" ] && [ -d "$APP" ] && [ ! -f "$APP/$DAU_KIEM" ] && [ ! -f "$CU/$DAU_KIEM" ]; then
     touch "$APP/$DAU_KIEM"
 fi
-# Biến của dịch vụ (alembic cần chuỗi kết nối, kiểm khói cần TRUNG_TAM_WEB_GOC) — nạp khi dịch vụ còn chạy: hỏng thì chưa đụng gì
+# Biến của dịch vụ (`banin-csdl len` đọc TRUNG_TAM_DB_URL, kiểm khói cần TRUNG_TAM_WEB_GOC) — nạp khi dịch vụ còn chạy: hỏng thì chưa đụng gì
 set -a
 . /etc/banin/trung_tam.env
 set +a
@@ -364,10 +398,13 @@ fi
 trap 'lui_ban "lệnh ở dòng $LINENO của cap_nhat.sh hỏng: $BASH_COMMAND"' ERR
 mv "$MOI" "$APP"
 
-# Cả lượt nâng chạy trong MỘT giao dịch (migrations/env.py không đặt transaction_per_migration, PostgreSQL có DDL trong giao dịch):
-# lỗi ở bản nào thì cấu trúc về nguyên như trước lượt này
-(cd "$APP" && runuser -u banin -- "$PY" -m alembic -c trung_tam/alembic.ini upgrade head) \
-    || lui_ban 'alembic upgrade head lỗi (cả lượt nâng nằm trong một giao dịch: cấu trúc CSDL giữ như trước)'
+# Nâng cấu trúc CSDL bằng sqlx (không --db — TRUNG_TAM_DB_URL đã nạp ở trên bằng set -a). Mỗi migration chạy trong một giao dịch
+# riêng (không phải cả lượt trong một giao dịch như Alembic trước đây): lỗi ở migration nào thì các migration đã chạy trước nó giữ
+# nguyên, cấu trúc không về như trước lượt này — chiến lược lùi không đổi (bản cũ chạy trên cấu trúc mới, không hạ cấu trúc).
+# Chạy bằng runuser -u banin (như Alembic trước đây): TRUNG_TAM_DB_URL không có người dùng / mật khẩu, xác thực peer qua socket
+# theo người dùng hệ điều hành — chạy bằng root thì lỗi `role "root" does not exist` (chỉ có role banin / postgres).
+runuser -u banin -- banin-csdl len \
+    || lui_ban 'banin-csdl len lỗi (các migration đã chạy giữ nguyên; bản cũ chạy trên cấu trúc mới)'
 DA_NANG=1
 
 chep_don_vi || lui_ban 'không chép được đơn vị systemd của bản mới'
@@ -379,7 +416,7 @@ systemctl enable -q banin-api banin-tho
 systemctl restart banin-api banin-tho
 chay_lai_cua
 
-# Kiểm khói: /api/v1/suc-khoe (API + CSDL), cấu trúc CSDL đúng head của bản mã, trang /lam-viec/ của bản web, banin-tho đang chạy
+# Kiểm khói: /api/v1/suc-khoe (API + CSDL), cấu trúc CSDL đúng bản sqlx của bản mã, trang /lam-viec/ của bản web, banin-tho đang chạy
 kiem_khoi_du "$DAU" || lui_ban "$LY_DO"
 trap - ERR
 touch "$APP/$DAU_KIEM" \

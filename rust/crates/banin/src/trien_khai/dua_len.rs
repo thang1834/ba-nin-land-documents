@@ -15,7 +15,7 @@ use super::goi_tar::{self, LoiGoi};
 use super::tham_so::{self, Kieu};
 use super::{Dung, Kq, Ngoai, ThuMucTam, bang, cau_called, co_tren_path, dau, doc_chu, nhuong, shlex_join, ten_kieu};
 
-const PHAN_MA: [&str; 11] = [
+const PHAN_MA: [&str; 12] = [
     "trung_tam",
     "scripts",
     "ui",
@@ -27,6 +27,7 @@ const PHAN_MA: [&str; 11] = [
     "requirements.txt",
     "requirements-cpu.txt",
     "constraints.txt",
+    "rust/crates/csdl/migrations",
 ];
 const GOI: &str = "/tmp/banin-ma.tar.gz";
 const GOI_RUST: &str = "/tmp/banin-rust.tar.gz";

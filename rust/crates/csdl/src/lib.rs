@@ -1,12 +1,13 @@
-//! Lược đồ CSDL của máy chủ trung tâm bằng migration sqlx — phần nền của việc thay Alembic (`trung_tam/migrations`), chưa dùng trên
-//! máy chủ thật (cách cài / cập nhật vẫn `alembic upgrade head`; kế hoạch chuyển: rust/README.md mục *CSDL: migration sqlx*).
+//! Lược đồ CSDL của máy chủ trung tâm bằng migration sqlx — từ đợt cắt 12/12/2026 là nơi duy nhất đổi cấu trúc CSDL trên máy
+//! chủ thật (`banin-csdl len`, `cap_nhat.sh` đếm file migration trong gói deploy rồi so `ban_csdl` dạng `sqlx-NNNN`).
 //!
 //! - `migrations/0001_goc.sql`: lược đồ của Alembic `c5e1a9d3f7b2` (`pg_dump --schema-only`, sinh một lần bằng `sinh_goc.py`);
 //!   `0002`–`0007` viết tay theo các revision sau đó (`784e302166f0`, `d2f6b8a4c1e9`, `2c4f374671d6`, `dcb436a69fc2`,
-//!   `8a88e8244fb0`, `25a9fd3e1aa9`).
-//! - Thêm migration: file `migrations/<NNNN>_<mo_ta>.sql` (số liền sau, chữ thường không dấu) + một dòng ở [`CAC_MIGRATION`]; đã chạy
-//!   trên máy chủ thì không sửa file (sqlx kiểm checksum). Thời gian chạy song song với Alembic: mỗi revision Alembic mới có đúng một
-//!   migration sqlx cho cùng lược đồ, đổi [`ALEMBIC_HEAD`] — `tests/may_chu_trung_tam/test_sqlx_migrate.py` so hai bên.
+//!   `8a88e8244fb0`, `25a9fd3e1aa9`) — mỗi migration ghi revision tương ứng ở [`CAC_MIGRATION`], để `danh-dau` nhận cả CSDL
+//!   đang ở revision giữa chừng (chỉ đánh dấu tới đó).
+//! - Thêm migration: file `migrations/<NNNN>_<mo_ta>.sql` (số liền sau, chữ thường không dấu) + một dòng ở [`CAC_MIGRATION`];
+//!   đã chạy trên máy chủ thì không sửa file (sqlx kiểm checksum). Không còn viết revision Alembic kèm theo; [`ALEMBIC_HEAD`]
+//!   chỉ còn là mốc lịch sử = revision của migration cuối (`25a9fd3e1aa9`).
 //! - Bảng ghi lượt: `_sqlx_migrations` (mặc định của sqlx); khóa advisory của sqlx giữ khi chạy (hai máy chủ cùng chạy thì lần lượt).
 
 use std::borrow::Cow;
@@ -14,33 +15,62 @@ use std::borrow::Cow;
 use sqlx::SqlSafeStr;
 use sqlx::migrate::{Migration, MigrationType, Migrator};
 
-/// Revision Alembic có cùng lược đồ với toàn bộ [`CAC_MIGRATION`].
+/// Revision Alembic có cùng lược đồ với toàn bộ [`CAC_MIGRATION`] — mốc lịch sử, không còn là đích của `danh-dau`
+/// (CSDL ở revision giữa chừng vẫn đánh dấu được, xem [`revision_to_so`]).
 pub const ALEMBIC_HEAD: &str = "25a9fd3e1aa9";
 
-/// (số, mô tả, SQL) theo thứ tự chạy; số = tiền tố tên file.
-pub const CAC_MIGRATION: &[(i64, &str, &str)] = &[
-    (1, "goc", include_str!("../migrations/0001_goc.sql")),
-    (2, "khoa_tho_theo_viec", include_str!("../migrations/0002_khoa_tho_theo_viec.sql")),
+/// (số, mô tả, revision Alembic có cùng lược đồ, SQL) theo thứ tự chạy; số = tiền tố tên file.
+pub const CAC_MIGRATION: &[(i64, &str, &str, &str)] = &[
+    (1, "goc", "c5e1a9d3f7b2", include_str!("../migrations/0001_goc.sql")),
+    (
+        2,
+        "khoa_tho_theo_viec",
+        "784e302166f0",
+        include_str!("../migrations/0002_khoa_tho_theo_viec.sql"),
+    ),
     (
         3,
         "tn_lich_su_bo_cot_nhieu",
+        "d2f6b8a4c1e9",
         include_str!("../migrations/0003_tn_lich_su_bo_cot_nhieu.sql"),
     ),
-    (4, "han_luu_nhat_ky", include_str!("../migrations/0004_han_luu_nhat_ky.sql")),
-    (5, "an_danh_ho_so", include_str!("../migrations/0005_an_danh_ho_so.sql")),
+    (
+        4,
+        "han_luu_nhat_ky",
+        "2c4f374671d6",
+        include_str!("../migrations/0004_han_luu_nhat_ky.sql"),
+    ),
+    (
+        5,
+        "an_danh_ho_so",
+        "dcb436a69fc2",
+        include_str!("../migrations/0005_an_danh_ho_so.sql"),
+    ),
     (
         6,
         "vbdlis_cau_hinh_dia_ban",
+        "8a88e8244fb0",
         include_str!("../migrations/0006_vbdlis_cau_hinh_dia_ban.sql"),
     ),
-    (7, "so_do_postgresql", include_str!("../migrations/0007_so_do_postgresql.sql")),
+    (
+        7,
+        "so_do_postgresql",
+        "25a9fd3e1aa9",
+        include_str!("../migrations/0007_so_do_postgresql.sql"),
+    ),
 ];
+
+/// Revision Alembic → số migration có cùng lược đồ; `None` khi revision không có trong ánh xạ (vd. revision mới hơn
+/// bộ migration của nhị phân này, hay revision trước `0001_goc.sql`).
+pub fn revision_to_so(rev: &str) -> Option<i64> {
+    CAC_MIGRATION.iter().find(|(_, _, r, _)| *r == rev).map(|(so, _, _, _)| *so)
+}
 
 /// Bộ migration (nhúng trong nhị phân, không đọc thư mục lúc chạy).
 pub fn migrator() -> Migrator {
     let cac: Vec<Migration> = CAC_MIGRATION
         .iter()
-        .map(|(so, mo_ta, sql)| Migration::new(*so, Cow::Borrowed(*mo_ta), MigrationType::Simple, sql.into_sql_str(), false))
+        .map(|(so, mo_ta, _, sql)| Migration::new(*so, Cow::Borrowed(*mo_ta), MigrationType::Simple, sql.into_sql_str(), false))
         .collect();
     Migrator {
         migrations: Cow::Owned(cac),
@@ -67,9 +97,12 @@ mod tests {
             .map(|r| r.flatten().map(|x| x.file_name().to_string_lossy().into_owned()).collect())
             .unwrap_or_default();
         ten.sort();
-        let mong: Vec<String> = CAC_MIGRATION.iter().map(|(so, mo_ta, _)| format!("{so:04}_{mo_ta}.sql")).collect();
+        let mong: Vec<String> = CAC_MIGRATION
+            .iter()
+            .map(|(so, mo_ta, _, _)| format!("{so:04}_{mo_ta}.sql"))
+            .collect();
         assert_eq!(ten, mong);
-        for (i, (so, _, sql)) in CAC_MIGRATION.iter().enumerate() {
+        for (i, (so, _, _, sql)) in CAC_MIGRATION.iter().enumerate() {
             assert_eq!(*so, i as i64 + 1);
             let f = d.join(format!("{so:04}_{}.sql", CAC_MIGRATION[i].1));
             assert_eq!(std::fs::read_to_string(f).ok().as_deref(), Some(*sql));
@@ -77,6 +110,29 @@ mod tests {
             assert!(!sql.contains('\r'), "migration {so} có CRLF");
         }
         assert_eq!(migrator().migrations.len(), CAC_MIGRATION.len());
+    }
+
+    #[test]
+    fn anh_xa_revision() {
+        assert_eq!(
+            CAC_MIGRATION.iter().map(|(_, _, r, _)| *r).collect::<Vec<_>>(),
+            [
+                "c5e1a9d3f7b2",
+                "784e302166f0",
+                "d2f6b8a4c1e9",
+                "2c4f374671d6",
+                "dcb436a69fc2",
+                "8a88e8244fb0",
+                "25a9fd3e1aa9"
+            ]
+        );
+        for (so, _, rev, _) in CAC_MIGRATION {
+            assert_eq!(revision_to_so(rev), Some(*so));
+        }
+        assert_eq!(revision_to_so(ALEMBIC_HEAD), Some(CAC_MIGRATION.len() as i64));
+        assert_eq!(revision_to_so("45cae9d17be0"), None); // revision gốc Alembic, trước 0001_goc.sql
+        assert_eq!(revision_to_so("000000000000"), None);
+        assert_eq!(revision_to_so(""), None);
     }
 
     #[test]
