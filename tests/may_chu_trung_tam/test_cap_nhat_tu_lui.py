@@ -1,10 +1,11 @@
 """cap_nhat.sh: kiểm khói và tự lùi khi bản mới không lên (trung_tam/trien_khai/cap_nhat.sh, docs/may-chu-trung-tam.md mục 9).
 Không chạm máy thật: cả script chạy bằng bash của máy (Git Bash trên Windows) trên một cây thư mục máy chủ giả dưới tmp_path, với
-systemctl / curl / runuser / readlink / sleep / python của venv / banin-van-hanh giả — mỗi lệnh ghi một dòng vào nhat_ky.txt và giữ
-"trạng thái máy" trong thư mục gia/ (bản nào đang chạy, CSDL ở bản cấu trúc nào, bộ Rust nào). Kịch bản hỏng bật bằng biến GIA_*.
+systemctl / curl / runuser / readlink / sleep / python của venv / banin-van-hanh / banin-csdl giả — mỗi lệnh ghi một dòng vào nhat_ky.txt
+và giữ "trạng thái máy" trong thư mục gia/ (bản nào đang chạy, CSDL ở bản cấu trúc nào, bộ Rust nào). Kịch bản hỏng bật bằng biến GIA_*.
+Số cấu trúc CSDL là sqlx-NNNN: cap_nhat.sh đếm file migration trong rust/crates/csdl/migrations của bản mã (hàm doc_dau, không cần
+CSDL), rồi chạy `runuser -u banin -- banin-csdl len` để nâng; kiểm khói so ban_csdl với số đó.
 Thêm: quy tắc migration chỉ thêm (mục 6) — tự lùi mã dựa vào nó."""
 
-import ast
 import os
 import re
 import shutil
@@ -29,17 +30,14 @@ doc() { REPLY=; [ -f "$1" ] && read -r REPLY < "$1"; }
 dem() { doc "$GIA/$1"; REPLY=$((${REPLY:-0} + 1)); echo "$REPLY" > "$GIA/$1"; }
 echo "${0##*/} $*" >> "$GIA/nhat_ky.txt"
 """
-# python của venv và banin-van-hanh: pip / compileall / alembic / van_hanh.py rust … (thư mục đang đứng = bản mã: BAN, trung_tam/dau.txt)
-# GIA_HEADS_LOI=N: N lần `alembic heads` đầu thoát mã 1 (thư viện đang cài chưa nạp nổi migration của bản mới)
+# python của venv và banin-van-hanh: pip / compileall / van_hanh.py rust … (thư mục đang đứng = bản mã: BAN, trung_tam/…)
+# GIA_DEM_LOI=1: lần cài thư viện đầu dựng lại thư mục migration của bản mới (xem test_dem_chua_duoc_thi_cai_thu_vien_roi_dem_lai)
 LENH_PY = DAU + r"""case " $* " in
-    *' -m pip '*) [ "${GIA_PIP_LOI:-}" != 1 ] || exit 1 ;;
-    *' alembic '*' heads '*) dem so_heads
-        [ "$REPLY" -gt "${GIA_HEADS_LOI:-0}" ] || exit 1
-        while read -r dong; do echo "$dong"; done < trung_tam/dau.txt ;;
-    *' alembic '*' upgrade head '*)
-        [ "${GIA_ALEMBIC_LOI:-}" != 1 ] || exit 1
-        read -r dau _ < trung_tam/dau.txt
-        echo "${GIA_CSDL_GHI:-$dau}" > "$GIA/csdl" ;;
+    *' -m pip '*) [ "${GIA_PIP_LOI:-}" != 1 ] || exit 1
+        if [ "${GIA_DEM_LOI:-}" = 1 ] && [ ! -d "$GIA/../opt/moi/rust/crates/csdl/migrations" ]; then
+            mkdir -p "$GIA/../opt/moi/rust/crates/csdl/migrations"
+            for n in 1 2 3 4 5 6 7; do printf -- '-- migration gia\n' > "$GIA/../opt/moi/rust/crates/csdl/migrations/000${n}_gia.sql"; done
+        fi ;;
     *' rust cai '*) [ -z "${GIA_RUST_CAI:-}" ] || echo "$GIA_RUST_CAI" > "$GIA/rust_hien_tai" ;;
     *' rust lui '*) echo rust-cu > "$GIA/rust_hien_tai" ;;
 esac
@@ -51,6 +49,18 @@ LENH = {
     'sleep': DAU,
     # flock: Git Bash không có lệnh thật. GIA_FLOCK_MA=1: khóa đang do lượt khác giữ; mã khác: flock hỏng
     'flock': DAU + 'exit "${GIA_FLOCK_MA:-0}"\n',
+    # banin-csdl len: nâng CSDL lên số migration trong rust/crates/csdl/migrations của bản ở app/ (đã đổi thư mục lúc này).
+    # GIA_LEN_LOI=1: lỗi ở migration cuối — các migration đã chạy trước nó GIỮ NGUYÊN (mỗi migration một giao dịch riêng),
+    # ghi GIA_LEN_GHI (nếu có) rồi thoát 1. GIA_CSDL_GHI: ép số ghi vào gia/csdl (mô phỏng nhị phân cũ / lệch với bản mã).
+    'banin-csdl': DAU + r"""[ "$1" = len ] || exit 2
+so=0
+for f in "$GIA/../opt/app/rust/crates/csdl/migrations"/*.sql; do [ -e "$f" ] && so=$((so + 1)); done
+if [ "${GIA_LEN_LOI:-}" = 1 ]; then
+    [ -n "${GIA_LEN_GHI:-}" ] && echo "${GIA_LEN_GHI}" > "$GIA/csdl"
+    exit 1
+fi
+if [ -n "${GIA_CSDL_GHI:-}" ]; then echo "$GIA_CSDL_GHI" > "$GIA/csdl"; else printf 'sqlx-%04d\n' "$so" > "$GIA/csdl"; fi
+""",
     # systemctl: restart = bản ở app/ thành bản đang chạy; is-active / show (NRestarts) theo bản đang chạy. …_SAU_LUI: chỉ từ khi đã lùi
     # (có hong/)
     'systemctl': DAU + r"""doc "$GIA/../opt/app/BAN"; ban=$REPLY
@@ -93,6 +103,10 @@ LENH_MV = DAU + r"""[ "${1##*/}:${2##*/}" != "${GIA_MV_LOI:-}" ] || exit 1
 PATH=${PATH#*:}
 exec mv "$@"
 """
+# Tên file migration sqlx thật 0001–0007 của repo (0008_moi.sql / 0009_moi.sql thêm khi cần số lớn hơn)
+TEN_MIGRATION = ('0001_goc.sql', '0002_khoa_tho_theo_viec.sql', '0003_tn_lich_su_bo_cot_nhieu.sql', '0004_han_luu_nhat_ky.sql',
+                 '0005_an_danh_ho_so.sql', '0006_vbdlis_cau_hinh_dia_ban.sql', '0007_so_do_postgresql.sql', '0008_moi.sql',
+                 '0009_moi.sql')
 
 
 def _ghi(tep, noi_dung):
@@ -101,9 +115,13 @@ def _ghi(tep, noi_dung):
     os.chmod(tep, 0o755)
 
 
-def _ban(d, ban, dau, thu_vien='a==1\n', don_vi=DON_VI, ghi_ban=True, da_kiem=False):
-    """Một bản mã giả: file thư viện, đơn vị systemd (dòng đầu ghi mã bản), hai script con, head Alembic ở trung_tam/dau.txt;
-    da_kiem: có tệp dấu đã qua kiểm khói."""
+def _ban(d, ban, so_moi=7, thu_vien='a==1\n', don_vi=DON_VI, ghi_ban=True, da_kiem=False, tep_migration=None, co_migration=True,
+         gui_rust=False):
+    """Một bản mã giả: file thư viện, đơn vị systemd (dòng đầu ghi mã bản), hai script con, thư mục migration sqlx
+    rust/crates/csdl/migrations/ (so_moi file đầu của TEN_MIGRATION, hoặc đúng danh sách tep_migration; co_migration=False: không có
+    thư mục migration); da_kiem: có tệp dấu đã qua kiểm khói. gui_rust: gửi kèm bộ Rust giả — một file thật dưới rust/
+    (banin-phu-phan-loai, ngoài thư mục migration) để `find "$MOI/rust" -type f` của cap_nhat.sh thấy mà chạy `rust cai`;
+    mặc định False (đa số lượt đưa lên không kèm bộ Rust)."""
     tk = d / 'trung_tam' / 'trien_khai'
     for t in ('scripts', 'ui'):
         (d / t).mkdir(parents=True)
@@ -111,7 +129,13 @@ def _ban(d, ban, dau, thu_vien='a==1\n', don_vi=DON_VI, ghi_ban=True, da_kiem=Fa
     _ghi(d / 'requirements-cpu.txt', 'onnxruntime\n')
     _ghi(d / 'trung_tam' / 'requirements.txt', 'a\n')
     _ghi(d / 'constraints.txt', thu_vien)
-    _ghi(d / 'trung_tam' / 'dau.txt', ''.join(f'{x} (head)\n' for x in dau.split()))
+    if co_migration:
+        mig = d / 'rust' / 'crates' / 'csdl' / 'migrations'
+        mig.mkdir(parents=True, exist_ok=True)
+        for ten in (tep_migration if tep_migration is not None else TEN_MIGRATION[:so_moi]):
+            _ghi(mig / ten, f'-- migration gia {ten}\n')
+    if gui_rust:
+        _ghi(d / 'rust' / 'banin-phu-phan-loai', 'bo Rust gia\n')
     for t in don_vi:
         _ghi(tk / t, f'# {ban}\n')
     for t in ('cai_trinh_duyet.sh', 'cai_van_hanh.sh'):
@@ -124,28 +148,32 @@ def _ban(d, ban, dau, thu_vien='a==1\n', don_vi=DON_VI, ghi_ban=True, da_kiem=Fa
 
 class May:
     """Máy chủ giả: opt/ (= /opt/banin), etc/, systemd/ (= /etc/systemd/system), bin/ (lệnh giả), gia/ (trạng thái + nhật ký),
-    cap-nhat.log (= /var/log/banin-cap-nhat.log). Mặc định: bản CU đang chạy ở app/, chưa có tệp dấu (bản đưa lên bằng script cũ)."""
+    cap-nhat.log (= /var/log/banin-cap-nhat.log). Mặc định: bản CU đang chạy ở app/ (sqlx-0007), chưa có tệp dấu (bản đưa lên bằng
+    script cũ). Bản mới MOI có so_moi migration (mặc định 7, bằng bản cũ). gui_rust: bản mới gửi kèm bộ Rust giả (xem _ban);
+    mặc định False — khớp thực tế: đa số lượt đưa lên không kèm bộ Rust nên `rust cai` không chạy."""
 
-    def __init__(self, goc, co_cu=True, dau_moi='aaa111', rust_cu='', gui_rust=False, vo_rust=False, thu_vien_moi='a==1\n', don_vi_moi=DON_VI,
-                 co_venv=True, lenh_them=()):
+    def __init__(self, goc, co_cu=True, so_moi=7, rust_cu='', vo_rust=False, thu_vien_moi='a==1\n', don_vi_moi=DON_VI,
+                 co_venv=True, lenh_them=(), co_banin_csdl=True, moi_tep_migration=None, moi_co_migration=True,
+                 app_tep_migration=None, gui_rust=False):
         self.goc, self.opt, self.gia, self.tep_nhat_ky = goc, goc / 'opt', goc / 'gia', goc / 'cap-nhat.log'
         for t in ('gia', 'systemd', 'etc'):
             (goc / t).mkdir()
         _ghi(goc / 'etc' / 'trung_tam.env', 'TRUNG_TAM_WEB_GOC=https://banin.id.vn\n')
         for ten, ma in {**LENH, **dict(lenh_them)}.items():
+            if ten == 'banin-csdl' and not co_banin_csdl:
+                continue
             _ghi(goc / 'bin' / ten, ma)
         if co_venv:
             _ghi(self.opt / 'venv' / 'bin' / 'python', LENH_PY)
         else:
             _ghi(self.gia / 'python_gia', LENH_PY)
             _ghi(goc / 'bin' / 'python3', LENH_PYTHON3)
-        _ban(self.opt / 'moi', MOI, dau_moi, thu_vien_moi, don_vi_moi, ghi_ban=False)
-        if gui_rust:
-            (self.opt / 'moi' / 'rust').mkdir()
+        _ban(self.opt / 'moi', MOI, so_moi, thu_vien_moi, don_vi_moi, ghi_ban=False, tep_migration=moi_tep_migration,
+             co_migration=moi_co_migration, gui_rust=gui_rust)
         if co_cu:
-            _ban(self.opt / 'app', CU, 'aaa111')
+            _ban(self.opt / 'app', CU, 7, tep_migration=app_tep_migration)
             _ghi(self.gia / 'dang_chay', CU + '\n')
-            _ghi(self.gia / 'csdl', 'aaa111\n')
+            _ghi(self.gia / 'csdl', 'sqlx-0007\n')
         if rust_cu:
             _ghi(self.gia / 'rust_hien_tai', rust_cu + '\n')
         if vo_rust:                              # bản Rust của lệnh vận hành đã bật: cap_nhat.sh gọi qua vỏ banin-van-hanh
@@ -183,7 +211,10 @@ class May:
     def nhat_ky(self, bo=('sleep 0.1', KHOA_LUOT)):
         """Các lời gọi lệnh giả theo thứ tự, đường dẫn máy giả rút về /opt/… (bỏ `sleep 0.1` của bước chờ tee lúc thoát và lời gọi
         lấy khóa một lượt ở đầu mọi lượt đưa lên — bo=() để xem cả)"""
-        nk = (self.gia / 'nhat_ky.txt').read_text(encoding='utf-8').replace(self.goc.as_posix(), '').splitlines()
+        nk = (self.gia / 'nhat_ky.txt')
+        if not nk.is_file():
+            return []                       # chưa lệnh giả nào chạy (vd. kiem-khoi dừng ở doc_dau) thì chưa có nhật ký
+        nk = nk.read_text(encoding='utf-8').replace(self.goc.as_posix(), '').splitlines()
         return [d for d in nk if d not in bo]
 
     def ban(self, ten):
@@ -207,9 +238,6 @@ PIP_MOI = ('python -m pip install -q --disable-pip-version-check -r /opt/moi/req
 PIP_CU = ('python -m pip install -q --disable-pip-version-check --retries 1 --timeout 15 -r /opt/app/requirements.txt '
           '-r /opt/app/requirements-cpu.txt -r /opt/app/trung_tam/requirements.txt -c /opt/app/constraints.txt')
 BIEN_DICH = 'python -m compileall -q /opt/moi/trung_tam /opt/moi/scripts /opt/moi/ui'
-ALEMBIC = 'python -m alembic -c trung_tam/alembic.ini '
-RUNUSER = 'runuser -u banin -- /opt/venv/bin/' + ALEMBIC
-DOC_DAU = [RUNUSER + 'heads', ALEMBIC + 'heads']
 SUC_KHOE = 'curl -fsS -m 2 http://127.0.0.1:8600/api/v1/suc-khoe'
 KHOI = [SUC_KHOE, 'curl -fsS -m 5 -H Host: banin.id.vn -H X-Forwarded-Proto: https http://127.0.0.1:8600/lam-viec/',
         'systemctl is-active --quiet banin-tho']
@@ -218,40 +246,53 @@ KHOI_DU = [DEM, *KHOI, 'sleep 6', *KHOI, DEM]               # kiem_khoi_du khi �
 DUNG, CHAY, CUA = 'systemctl stop banin-api banin-tho', 'systemctl restart banin-api banin-tho', 'systemctl try-restart banin-cua'
 CHUAN_BI = 'python -X utf8 /opt/app/trung_tam/trien_khai/van_hanh.py rust chuan-bi'
 LUI_RUST = 'python -X utf8 /opt/app/trung_tam/trien_khai/van_hanh.py rust lui --bat-chap-viec'
-DOC_RUST = ['readlink /opt/rust/hien_tai'] * 2
-# head đọc TRƯỚC mọi thay đổi (cài thư viện, bộ Rust)
-TRUOC_DUNG = [*DOC_DAU, PIP_MOI, BIEN_DICH, 'cai_trinh_duyet.sh', *DOC_RUST, SUC_KHOE]
-LEN = [DUNG, RUNUSER + 'upgrade head', ALEMBIC + 'upgrade head', CHUAN_BI, 'systemctl daemon-reload', 'systemctl enable -q banin-api banin-tho',
+RUST_CAI = 'python -X utf8 /opt/moi/trung_tam/trien_khai/van_hanh.py rust cai /opt/moi/rust --ma /opt/moi'
+# Đếm migration là hàm bash trong script (doc_dau, cap_nhat.sh dòng 114) nên không để lại dòng nào trong nhật ký; `command -v banin-csdl`
+# cũng vậy (lệnh có sẵn của shell). Gói deploy luôn chứa rust/crates/csdl/migrations nên $MOI/rust luôn tồn tại, nhưng thư mục
+# migration đã dời ra khỏi $MOI/rust TRƯỚC khi xét `rust cai`, nên `find "$MOI/rust" -type f` chỉ thấy file thật của bộ Rust gửi kèm
+# (cap_nhat.sh dòng 343-345): mặc định không gửi kèm thì `rust cai` KHÔNG chạy — TRUOC_DUNG không có RUST_CAI. Chỉ lượt gửi kèm
+# (gui_rust=True) mới dùng TRUOC_DUNG_RUST. Hai dòng readlink kề nhau: đọc bộ đang dùng trước, đọc lại sau khi (có thể) cài.
+# TRUOC_DUNG: cài thư viện → cai_trinh_duyet.sh → đọc bộ Rust đang dùng → đọc lại → hỏi CSDL cũ — rồi mới dừng dịch vụ
+TRUOC_DUNG = [PIP_MOI, BIEN_DICH, 'cai_trinh_duyet.sh', 'readlink /opt/rust/hien_tai', 'readlink /opt/rust/hien_tai', SUC_KHOE]
+TRUOC_DUNG_RUST = [PIP_MOI, BIEN_DICH, 'cai_trinh_duyet.sh', 'readlink /opt/rust/hien_tai', RUST_CAI, 'readlink /opt/rust/hien_tai',
+                   SUC_KHOE]
+LEN_CSDL = 'runuser -u banin -- banin-csdl len'
+LEN = [DUNG, LEN_CSDL, 'banin-csdl len', CHUAN_BI, 'systemctl daemon-reload', 'systemctl enable -q banin-api banin-tho',
        CHAY, CUA]
 LUI = [DUNG, 'systemctl daemon-reload', CHAY, CUA, *KHOI_DU]  # bước lùi khi bản cũ đạt ngay (không đổi thư viện, bộ Rust)
 DA_LUI = (f'cap_nhat: ĐÃ TỰ LÙI — bản {CU} đang chạy lại — {{"ok":true,"ban_csdl":"%s"}}. Mã của bản {MOI} giữ ở %s/opt/hong; '
           'nhật ký: journalctl -u banin-api -u banin-tho -n 100')
 
 
-@pytest.mark.parametrize('dau_moi', ['aaa111', 'bbb222'])
-def test_len_binh_thuong_chuoi_loi_goi_va_kiem_khoi(tmp_path, dau_moi):
-    """Bản tốt: đọc head trước mọi thay đổi, rồi chuỗi lời gọi như trước (cài thư viện → … → dừng → đổi thư mục → alembic → rust
-    chuan-bi → chạy lại), kiểm khói hai lượt cách nhau 6 giây, rồi mới cai_van_hanh.sh. Bản cũ ở cu/, không có hong/; cả hai bản mang
-    tệp dấu đã qua kiểm khói (bản cũ đưa lên bằng script trước: đang trả lời /suc-khoe thì được coi là tốt). Mọi dòng in ra có trong
-    tệp nhật ký; nhật ký lượt trước sang .truoc."""
-    may = May(tmp_path, dau_moi=dau_moi)
+@pytest.mark.parametrize('so_moi', [7, 8])
+def test_len_binh_thuong_chuoi_loi_goi_va_kiem_khoi(tmp_path, so_moi):
+    """Bản tốt: đếm migration trước mọi thay đổi (không để lại dòng gọi lệnh), rồi chuỗi lời gọi như trước (cài thư viện → … → dừng →
+    đổi thư mục → banin-csdl len → rust chuan-bi → chạy lại), kiểm khói hai lượt cách nhau 6 giây, rồi mới cai_van_hanh.sh. Bản cũ ở
+    cu/, không có hong/; cả hai bản mang tệp dấu đã qua kiểm khói (bản cũ đưa lên bằng script trước: đang trả lời /suc-khoe thì được
+    coi là tốt). Thư mục migration dời ra khỏi $MOI/rust trước chỗ xét `rust cai` rồi trả về đủ (không còn .migrations_csdl) — lượt này
+    mặc định không gửi kèm bộ Rust nên `rust cai` không chạy (TRUOC_DUNG không có RUST_CAI). Mọi dòng in ra có
+    trong tệp nhật ký; nhật ký lượt trước sang .truoc."""
+    may = May(tmp_path, so_moi=so_moi)
     _ghi(may.tep_nhat_ky, 'luot truoc\n')
     r = may.chay()
     assert r.returncode == 0, r.stdout + r.stderr
     assert may.nhat_ky() == [*TRUOC_DUNG, *LEN, *KHOI_DU, 'cai_van_hanh.sh']
     assert may.trang_thai() == (MOI, CU, None, MOI, MOI) and may.da_kiem('app') and may.da_kiem('cu')
-    assert r.dong[-1] == f'cap_nhat: bản {MOI} đang chạy — {{"ok":true,"ban_csdl":"{dau_moi}"}}'
-    assert (f'cap_nhat: lượt này nâng cấu trúc CSDL aaa111 → {dau_moi}' in r.dong) == (dau_moi != 'aaa111')
+    assert r.dong[-1] == f'cap_nhat: bản {MOI} đang chạy — {{"ok":true,"ban_csdl":"sqlx-000{so_moi}"}}'
+    assert (f'cap_nhat: lượt này nâng cấu trúc CSDL sqlx-0007 → sqlx-000{so_moi}' in r.dong) == (so_moi != 7)
     assert may.tep_nhat_ky.read_text(encoding='utf-8') == r.stdout and r.stderr == ''
     assert r.dong[0].endswith(f'đưa bản {MOI} — nhật ký lượt này ở {tmp_path.as_posix()}/cap-nhat.log')
     assert may.tep_nhat_ky.with_name('cap-nhat.log.truoc').read_text(encoding='utf-8') == 'luot truoc\n'
+    mig = may.opt / 'app' / 'rust' / 'crates' / 'csdl' / 'migrations'
+    assert sorted(p.name for p in mig.glob('*.sql')) == list(TEN_MIGRATION[:so_moi])
+    assert not (may.opt / 'app' / '.migrations_csdl').exists()
 
 
 @pytest.mark.parametrize('gia, ly_do', [
     ({'GIA_API_CHET': MOI}, 'kiểm khói không đạt sau 1 giây: /api/v1/suc-khoe không trả lời'),
     ({'GIA_WEB_HONG': MOI}, 'kiểm khói không đạt sau 1 giây: trang /lam-viec/ của bản web không trả 200 kèm HTML'),
     ({'GIA_THO_CHET': MOI}, 'kiểm khói không đạt sau 1 giây: banin-tho không chạy'),
-    ({'GIA_CSDL_GHI': 'zzz999'}, 'kiểm khói không đạt sau 1 giây: cấu trúc CSDL chưa ở bản bbb222 của bản mã'),
+    ({'GIA_CSDL_GHI': 'sqlx-0006'}, 'kiểm khói không đạt sau 1 giây: cấu trúc CSDL chưa ở bản sqlx-0008 của bản mã'),
     ({'GIA_CHET_SONG': MOI}, 'banin-api / banin-tho chết rồi được systemd chạy lại trong lúc kiểm khói'),
     # trả lời lượt đầu rồi thôi hẳn: lượt kiểm lại thử hết hạn của nó mới lùi
     ({'GIA_CHET_TU_LAN': '3', 'GIA_CHET_TU_BAN': MOI}, 'kiểm khói lần hai (sau 6 giây, thử tới 3 giây) không đạt: /api/v1/suc-khoe không trả lời'),
@@ -259,20 +300,20 @@ def test_len_binh_thuong_chuoi_loi_goi_va_kiem_khoi(tmp_path, dau_moi):
 ])
 def test_ban_moi_khong_len_thi_tu_lui_ve_ban_cu(tmp_path, gia, ly_do):
     """Bản mới không qua kiểm khói (hay systemd không chạy được nó): dừng, bản hỏng sang hong/, bản cũ về app/, đơn vị systemd của bản
-    cũ, chạy lại, bản cũ qua kiểm khói đủ (không so head) — thoát 41. Cấu trúc CSDL đã nâng thì không hạ, chỉ cảnh báo. Không chạy
+    cũ, chạy lại, bản cũ qua kiểm khói đủ (không so số migration) — thoát 41. Cấu trúc CSDL đã nâng thì không hạ, chỉ cảnh báo. Không chạy
     cai_van_hanh.sh; bản hỏng không được đánh dấu đã qua kiểm khói."""
-    may = May(tmp_path, dau_moi='bbb222')
+    may = May(tmp_path, so_moi=8)
     r = may.chay(**gia)
     assert r.returncode == 41, r.stdout + r.stderr
     assert may.trang_thai() == (CU, None, MOI, CU, CU) and may.da_kiem('app') and not may.da_kiem('hong')
-    assert r.dong[-1] == DA_LUI % (gia.get('GIA_CSDL_GHI', 'bbb222'), tmp_path.as_posix())
+    assert r.dong[-1] == DA_LUI % (gia.get('GIA_CSDL_GHI', 'sqlx-0008'), tmp_path.as_posix())
     assert [d for d in r.dong if d.startswith(f'cap_nhat: bản {MOI} KHÔNG LÊN — ') and ly_do in d]
-    assert ('cap_nhat: CẢNH BÁO — cấu trúc CSDL đã nâng lên bản bbb222 (trước: aaa111) và không hạ lại; bản cũ chạy trên cấu trúc mới'
+    assert ('cap_nhat: CẢNH BÁO — cấu trúc CSDL đã nâng lên bản sqlx-0008 (trước: sqlx-0007) và không hạ lại; bản cũ chạy trên cấu trúc mới'
             in r.dong)
     nk = may.nhat_ky()
     assert nk[-len(LUI):] == LUI
     assert 'cai_van_hanh.sh' not in nk and LUI_RUST not in nk and nk.count(PIP_MOI) == 1 and PIP_CU not in nk
-    assert not (may.gia / 'csdl').read_text(encoding='utf-8').startswith('aaa111')          # không hạ cấu trúc
+    assert (may.gia / 'csdl').read_text(encoding='utf-8').strip() != 'sqlx-0007'          # không hạ cấu trúc
 
 
 def test_kiem_lai_cham_mot_lan_khong_lui_nham(tmp_path):
@@ -294,19 +335,36 @@ def test_cua_rust_khong_khoi_dong_lai_duoc_chi_canh_bao(tmp_path):
             in r.dong)
 
 
-def test_alembic_loi_thi_lui_ngay_khong_chay_ban_moi(tmp_path):
-    """alembic upgrade head lỗi: lùi ngay — bản mới không được khởi động lần nào, cấu trúc CSDL giữ như trước (không cảnh báo cấu trúc)."""
-    may = May(tmp_path, dau_moi='bbb222')
-    r = may.chay(GIA_ALEMBIC_LOI='1')
+def test_banin_csdl_len_loi_thi_lui_ngay_khong_chay_ban_moi(tmp_path):
+    """`banin-csdl len` lỗi ở migration cuối (bản mới có 9 migration, CSDL cũ ở sqlx-0007): lùi ngay — bản mới không được khởi động lần
+    nào. Khác cơ chế cũ ở chỗ mỗi migration chạy trong một giao dịch riêng, nên migration 0008 đã chạy TRƯỚC điểm lỗi GIỮ NGUYÊN
+    (CSDL ở sqlx-0008, không về sqlx-0007 như trước); câu lùi nói đúng ý này: "các migration đã chạy giữ nguyên; bản cũ chạy trên cấu
+    trúc mới". (Lưu ý: dòng cảnh báo riêng "CẢNH BÁO — cấu trúc CSDL đã nâng lên bản …" KHÔNG in ở ca này, vì cap_nhat.sh chỉ gán
+    DA_NANG=1 sau khi `len` chạy xong (dòng 406) — xem MANIFEST-TU-LUI; test này không khẳng định có dòng đó.)"""
+    may = May(tmp_path, so_moi=9)
+    r = may.chay(GIA_LEN_LOI='1', GIA_LEN_GHI='sqlx-0008')
     assert r.returncode == 41, r.stdout + r.stderr
     assert may.trang_thai() == (CU, None, MOI, CU, CU)
-    assert may.nhat_ky()[len(TRUOC_DUNG):] == [DUNG, RUNUSER + 'upgrade head', ALEMBIC + 'upgrade head', *LUI]
-    assert (f'cap_nhat: bản {MOI} KHÔNG LÊN — alembic upgrade head lỗi (cả lượt nâng nằm trong một giao dịch: cấu trúc CSDL giữ như trước)'
+    assert may.nhat_ky()[len(TRUOC_DUNG):] == [DUNG, LEN_CSDL, 'banin-csdl len', *LUI]
+    assert (f'cap_nhat: bản {MOI} KHÔNG LÊN — banin-csdl len lỗi (các migration đã chạy giữ nguyên; bản cũ chạy trên cấu trúc mới)'
             in r.dong)
-    assert not [d for d in r.dong if 'đã nâng lên' in d] and r.dong[-1] == DA_LUI % ('aaa111', tmp_path.as_posix())
+    assert (may.gia / 'csdl').read_text(encoding='utf-8').strip() == 'sqlx-0008'      # migration trước điểm lỗi giữ nguyên
+    assert r.dong[-1] == DA_LUI % ('sqlx-0008', tmp_path.as_posix())
 
 
-@pytest.mark.parametrize('gia', [{'GIA_API_CHET': MOI}, {'GIA_ALEMBIC_LOI': '1'}])
+def test_thieu_banin_csdl_thi_dung_truoc_khi_dung_dich_vu(tmp_path):
+    """Chưa có nhị phân banin-csdl trên máy chủ (lần cài đầu chưa dựng): `command -v banin-csdl` (cap_nhat.sh dòng 329) không thấy thì
+    dừng TRƯỚC khi dừng dịch vụ — thoát 1, bản đang chạy giữ nguyên, không đổi thư mục. Kiểm tra này nằm TRƯỚC phần Rust, và lượt này
+    mặc định không gửi kèm bộ Rust, nên `rust cai` cũng không chạy lần nào."""
+    may = May(tmp_path, co_banin_csdl=False)
+    r = may.chay()
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert may.trang_thai() == (CU, None, None, CU, None) and DUNG not in may.nhat_ky()
+    assert r.dong[-1] == ('cap_nhat: không thấy lệnh banin-csdl (/usr/local/bin/banin-csdl) — chưa nâng được cấu trúc CSDL; '
+                          'dựng từ rust/crates/csdl rồi chép vào /usr/local/bin/banin-csdl, sau đó chạy lại cap_nhat.sh')
+
+
+@pytest.mark.parametrize('gia', [{'GIA_API_CHET': MOI}, {'GIA_LEN_LOI': '1'}])
 def test_chua_co_ban_cu_thi_khong_lui(tmp_path, gia):
     """Lần đưa lên đầu (chưa có app/ nên không có cu/): không có gì để lùi — báo, thoát 42, bản mới nằm nguyên ở app/."""
     may = May(tmp_path, co_cu=False)
@@ -319,12 +377,14 @@ def test_chua_co_ban_cu_thi_khong_lui(tmp_path, gia):
 
 @pytest.mark.parametrize('co_venv', [True, False])
 def test_lan_dau_ban_tot_van_len(tmp_path, co_venv):
-    """Lần đưa lên đầu. Chưa có venv (máy mới): tạo venv, cài thư viện rồi mới đọc được head — thứ tự cũ; phần Rust vẫn sau head."""
+    """Lần đưa lên đầu. Chưa có venv (máy mới): tạo venv, cài thư viện rồi mới đếm được migration — thứ tự cũ; mặc định không gửi kèm
+    bộ Rust nên phần Rust chỉ còn hai lần đọc bộ đang dùng, không có `rust cai`."""
     may = May(tmp_path, co_cu=False, co_venv=co_venv)
     r = may.chay()
     assert r.returncode == 0, r.stdout + r.stderr
-    assert may.trang_thai() == (MOI, None, None, MOI, MOI) and 'cap_nhat: lượt này nâng cấu trúc CSDL (không rõ) → aaa111' in r.dong
-    dau = TRUOC_DUNG if co_venv else ['python3 -m venv /opt/venv', PIP_MOI, BIEN_DICH, *DOC_DAU, 'cai_trinh_duyet.sh', *DOC_RUST, SUC_KHOE]
+    assert may.trang_thai() == (MOI, None, None, MOI, MOI) and 'cap_nhat: lượt này nâng cấu trúc CSDL (không rõ) → sqlx-0007' in r.dong
+    dau = TRUOC_DUNG if co_venv else ['python3 -m venv /opt/venv', PIP_MOI, BIEN_DICH, 'cai_trinh_duyet.sh',
+                                      'readlink /opt/rust/hien_tai', 'readlink /opt/rust/hien_tai', SUC_KHOE]
     assert may.nhat_ky()[:len(dau) + 1] == [*dau, DUNG] and may.da_kiem('app')
 
 
@@ -343,24 +403,30 @@ def test_ban_cu_cung_khong_qua_kiem_khoi_thi_bao_to(tmp_path, gia, ly_do):
     assert may.trang_thai() == (CU, None, MOI, CU, CU)
     assert r.dong[-1] == (f'cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — đã đổi về bản {CU} nhưng nó cũng không qua kiểm khói ({ly_do}); máy chủ đang '
                           f'KHÔNG phục vụ đủ. Mã của bản {MOI} ở {tmp_path.as_posix()}/opt/hong; xem: journalctl -u banin-api -u banin-tho -n 100')
-    assert not [d for d in r.dong if 'đã nâng lên' in d or 'ĐÃ TỰ LÙI' in d]                # bản mới cùng head aaa111: cấu trúc không đổi
+    assert not [d for d in r.dong if 'đã nâng lên' in d or 'ĐÃ TỰ LÙI' in d]                # bản mới cùng số sqlx-0007: cấu trúc không đổi
 
 
 @pytest.mark.parametrize('vo_rust, rust_cu, rust_cai, lui', [
     (False, 'rust-cu', 'rust-moi', True), (True, 'rust-cu', 'rust-moi', True), (False, 'rust-cu', '', False), (True, 'rust-cu', 'rust-cu', False),
     (False, '', 'rust-moi', False)])
 def test_lui_ca_bo_rust_vua_doi_bang_rust_lui(tmp_path, vo_rust, rust_cu, rust_cai, lui):
-    """Bộ Rust gửi kèm: `rust cai` trước khi dừng như cũ (qua vỏ banin-van-hanh khi bản Rust của lệnh vận hành đã bật, không thì
-    van_hanh.py của bản mới). Bản mới không lên: lượt này vừa đổi hien_tai thì `rust lui` (lệnh sẵn có, của bản cũ) trước khi chạy lại;
-    bộ Rust không đổi (rust cai hỏng / cùng bản) thì không gọi; cài lần đầu (chưa có bộ trước) thì giữ và cảnh báo."""
-    may = May(tmp_path, rust_cu=rust_cu, gui_rust=True, vo_rust=vo_rust)
+    """Bộ Rust gửi kèm (gui_rust=True: có file thật dưới $MOI/rust nên điều kiện `find` của script thỏa): `rust cai` trước khi dừng
+    như cũ (qua vỏ banin-van-hanh khi bản Rust của lệnh vận hành đã bật, không thì van_hanh.py của bản mới). Bản mới không lên: lượt
+    này vừa đổi hien_tai thì `rust lui` (lệnh sẵn có, của bản cũ) trước khi chạy lại;
+    bộ Rust không đổi (rust cai hỏng / cùng bản) thì không gọi; cài lần đầu (chưa có bộ trước) thì giữ và cảnh báo. Thư mục migration
+    vẫn còn đủ trong bản hỏng ở hong/ (đã dời ra trước chỗ xét `rust cai` rồi trả về)."""
+    may = May(tmp_path, rust_cu=rust_cu, vo_rust=vo_rust, gui_rust=True)
     r = may.chay(GIA_API_CHET=MOI, GIA_RUST_CAI=rust_cai)
     assert r.returncode == 41, r.stdout + r.stderr
     nk = may.nhat_ky()
     dau = 'banin-van-hanh ' if vo_rust else 'python -X utf8 /opt/moi/trung_tam/trien_khai/van_hanh.py '
     cai, lui_rust = dau + 'rust cai /opt/moi/rust --ma /opt/moi', dau.replace('/opt/moi/', '/opt/app/') + 'rust lui --bat-chap-viec'
-    assert nk.index(ALEMBIC + 'heads') < nk.index(cai) < nk.index(DUNG) and nk.count(dau.replace('/opt/moi/', '/opt/app/') + 'rust chuan-bi') == 1
-    assert (lui_rust in nk) == lui and not (may.opt / 'hong' / 'rust').exists()
+    chuan_bi = dau.replace('/opt/moi/', '/opt/app/') + 'rust chuan-bi'
+    if not vo_rust:
+        assert nk[:len(TRUOC_DUNG_RUST)] == TRUOC_DUNG_RUST
+    assert nk.index(cai) < nk.index(DUNG) < nk.index(chuan_bi) and nk.count(chuan_bi) == 1
+    assert (lui_rust in nk) == lui
+    assert (may.opt / 'hong' / 'rust' / 'crates' / 'csdl' / 'migrations').is_dir() and not (may.opt / 'hong' / '.migrations_csdl').exists()
     if lui:
         assert nk[-len(LUI):] == ['systemctl daemon-reload', lui_rust, *LUI[2:]]
         assert (may.gia / 'rust_hien_tai').read_text(encoding='utf-8').strip() == 'rust-cu'
@@ -368,11 +434,14 @@ def test_lui_ca_bo_rust_vua_doi_bang_rust_lui(tmp_path, vo_rust, rust_cu, rust_c
 
 
 def test_len_binh_thuong_co_bo_rust_gui_kem(tmp_path):
+    """Lượt gửi kèm bộ Rust (gui_rust=True) kèm sha256 ở $2: `rust cai` chạy trước khi dừng, với `--sha256 ab12`."""
     may = May(tmp_path, rust_cu='rust-cu', gui_rust=True)
     r = may.chay('ab12', GIA_RUST_CAI='rust-moi')
     assert r.returncode == 0, r.stdout + r.stderr
     nk = may.nhat_ky()
     cai = 'python -X utf8 /opt/moi/trung_tam/trien_khai/van_hanh.py rust cai /opt/moi/rust --ma /opt/moi --sha256 ab12'
+    truoc = [cai if d == RUST_CAI else d for d in TRUOC_DUNG_RUST]
+    assert nk[:len(truoc)] == truoc
     assert nk.index(cai) < nk.index(DUNG) < nk.index(CHUAN_BI) < nk.index(CHAY) and LUI_RUST not in nk and nk[-1] == 'cai_van_hanh.sh'
 
 
@@ -405,39 +474,44 @@ def test_thieu_don_vi_systemd_cua_ban_moi_thi_lui(tmp_path):
     assert f'cap_nhat: bản {MOI} KHÔNG LÊN — không chép được đơn vị systemd của bản mới' in r.dong and CHUAN_BI not in may.nhat_ky()
 
 
-GIU_NGUYEN = 'chưa đổi gì, bản đang chạy giữ nguyên'
 DA_CAI = 'thư viện của bản mới đã cài vào venv chung; dịch vụ chưa dừng, mã đang chạy chưa đổi'
 
 
-@pytest.mark.parametrize('kw, gia, cau, nhat_ky', [
-    # hai head / không có head: dừng TRƯỚC khi cài thư viện và bộ Rust
-    ({'dau_moi': 'bbb222 ccc333'}, {}, f'cap_nhat: bản mới phải có đúng một head Alembic (đang có: bbb222 ccc333) — {GIU_NGUYEN}', DOC_DAU),
-    ({'dau_moi': ''}, {}, f'cap_nhat: bản mới phải có đúng một head Alembic (đang có: không có) — {GIU_NGUYEN}', DOC_DAU),
+@pytest.mark.parametrize('kw, gia, cau, nhat_ky, bao_loi', [
+    # số migration không liền / tên lạ / không có file: đếm lỗi, cài thư viện, đếm lại vẫn lỗi → dừng TRƯỚC khi dừng dịch vụ
+    ({'moi_tep_migration': ['0001_goc.sql', '0003_moi.sql']}, {}, f'cap_nhat: không đếm được migration sqlx của bản mới (lỗi in ở trên) — {DA_CAI}',
+     [PIP_MOI, BIEN_DICH], 'cap_nhat: migration không liền nhau: 0003_moi.sql (cần số 2 sau file trước)'),
+    ({'moi_tep_migration': []}, {}, f'cap_nhat: không đếm được migration sqlx của bản mới (lỗi in ở trên) — {DA_CAI}',
+     [PIP_MOI, BIEN_DICH], 'cap_nhat: không có file migration nào trong'),
+    ({'moi_tep_migration': ['0001_goc.sql', '0002_BAD-NAME.sql']}, {}, f'cap_nhat: không đếm được migration sqlx của bản mới (lỗi in ở trên) — {DA_CAI}',
+     [PIP_MOI, BIEN_DICH], 'cap_nhat: tên migration lạ: 0002_BAD-NAME.sql (cần dạng NNNN_<mô tả>.sql)'),
     ({}, {'GIA_PIP_LOI': '1'}, 'trước khi dừng dịch vụ — dịch vụ chưa dừng, mã đang chạy chưa đổi (thư viện trong venv chung có thể đã cài dở)',
-     [*DOC_DAU, PIP_MOI]),
-    # thư viện đang cài không đọc nổi head, cài xong vẫn không đọc được / đọc ra hai head: câu báo nói thật là thư viện đã cài
-    ({}, {'GIA_HEADS_LOI': '2'}, f'cap_nhat: không đọc được head Alembic của bản mới (lỗi in ở trên) — {DA_CAI}',
-     [*DOC_DAU, PIP_MOI, BIEN_DICH, *DOC_DAU]),
-    ({'dau_moi': 'bbb222 ccc333'}, {'GIA_HEADS_LOI': '1'}, f'cap_nhat: bản mới phải có đúng một head Alembic (đang có: bbb222 ccc333) — {DA_CAI}',
-     [*DOC_DAU, PIP_MOI, BIEN_DICH, *DOC_DAU]),
+     [PIP_MOI], None),
 ])
-def test_hong_truoc_khi_dung_thi_ma_dang_chay_giu_nguyen(tmp_path, kw, gia, cau, nhat_ky):
-    """Bản mới có hai head / không đọc được head, cài thư viện hỏng: dừng trước khi đụng dịch vụ — không stop, không đổi thư mục, không
-    cài bộ Rust gửi kèm (lượt đưa lại không coi bộ Rust mới là "cũ"); hai head thì cả venv chung cũng chưa bị đụng."""
-    may = May(tmp_path, gui_rust=True, rust_cu='rust-cu', **kw)
+def test_hong_truoc_khi_dung_thi_ma_dang_chay_giu_nguyen(tmp_path, kw, gia, cau, nhat_ky, bao_loi):
+    """Đếm migration lỗi, hay cài thư viện hỏng: dừng trước khi đụng dịch vụ — không stop, không đổi thư mục, không cài bộ Rust gửi kèm
+    (lượt đưa lại không coi bộ Rust mới là "cũ")."""
+    may = May(tmp_path, rust_cu='rust-cu', **kw)
     r = may.chay(GIA_RUST_CAI='rust-moi', **gia)
     assert r.returncode == 1, r.stdout + r.stderr
     assert may.trang_thai() == (CU, None, None, CU, None) and may.nhat_ky() == nhat_ky and (may.opt / 'moi' / 'rust').is_dir()
     assert cau in r.dong[-1] and (may.gia / 'rust_hien_tai').read_text(encoding='utf-8').strip() == 'rust-cu'
+    assert bao_loi is None or any(bao_loi in d for d in r.dong)
 
 
-def test_thu_vien_dang_cai_chua_doc_duoc_head_thi_cai_roi_doc_lai(tmp_path):
-    """Migration của bản mới cần thư viện bản mới mới nạp được: lần đọc head đầu lỗi → cài thư viện → đọc lại → đi tiếp như thường."""
-    may = May(tmp_path)
-    r = may.chay(GIA_HEADS_LOI='1')
+def test_dem_chua_duoc_thi_cai_thu_vien_roi_dem_lai(tmp_path):
+    """Đếm migration lần đầu chưa được (bản mới chưa có thư mục migration) → cài thư viện → đếm lại được → đi tiếp như thường.
+    Đường thử lại trong cap_nhat.sh (dòng 313 rồi 323): lần đếm đầu lỗi thì in câu rồi cài thư viện, đếm lại mà được thì không dừng.
+    Lưu ý mô phỏng: đếm file vốn không phụ thuộc thư viện, nên ở máy giả lần đếm đầu chỉ "chưa được" vì thư mục chưa có — pip giả dựng
+    lại thư mục đó (GIA_DEM_LOI=1); đường thử lại của script thì là đường thật."""
+    may = May(tmp_path, moi_co_migration=False)
+    r = may.chay(GIA_DEM_LOI='1')
     assert r.returncode == 0, r.stdout + r.stderr
-    assert may.nhat_ky()[:10] == [*DOC_DAU, PIP_MOI, BIEN_DICH, *DOC_DAU, 'cai_trinh_duyet.sh', *DOC_RUST, SUC_KHOE]
+    assert may.nhat_ky()[:len(TRUOC_DUNG)] == TRUOC_DUNG
     assert may.trang_thai() == (MOI, CU, None, MOI, MOI)
+    assert 'cap_nhat: chưa đếm được migration sqlx của bản mới (lỗi in ở trên) — cài thư viện của bản mới rồi đếm lại' in r.dong
+    assert f'cap_nhat: không thấy thư mục migration sqlx {tmp_path.as_posix()}/opt/moi/rust/crates/csdl/migrations trong bản mã' in r.dong
+    assert not [d for d in r.dong if d.startswith('cap_nhat: không đếm được migration sqlx của bản mới')]
 
 
 def test_cai_van_hanh_hong_sau_khi_ban_moi_da_chay(tmp_path):
@@ -451,7 +525,7 @@ def test_cai_van_hanh_hong_sau_khi_ban_moi_da_chay(tmp_path):
 
 def test_ban_hong_lan_truoc_bi_don_o_lan_dua_len_sau(tmp_path):
     may = May(tmp_path)
-    _ban(may.opt / 'hong', 'hong000', 'aaa111')
+    _ban(may.opt / 'hong', 'hong000')
     assert may.chay().returncode == 0 and may.trang_thai() == (MOI, CU, None, MOI, MOI)
 
 
@@ -459,7 +533,7 @@ def test_ban_hong_lan_truoc_bi_don_o_lan_dua_len_sau(tmp_path):
 def test_mat_dau_ra_giua_chung_van_lui_xong(tmp_path):
     """Mất phiên ssh sau dòng đầu (đầu ra của script bị đóng) mà bản mới hỏng: script không được chết vì SIGPIPE / lỗi ghi — vẫn lùi
     xong, thoát 41, và tệp nhật ký có đủ từ đầu tới dòng kết quả."""
-    may = May(tmp_path, dau_moi='bbb222')
+    may = May(tmp_path, so_moi=8)
     lenh, env = may.lenh(GIA_API_CHET=MOI)
     p = subprocess.Popen(lenh, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
     try:
@@ -471,7 +545,7 @@ def test_mat_dau_ra_giua_chung_van_lui_xong(tmp_path):
     assert ma == 41 and dau.startswith('cap_nhat: ') and f'đưa bản {MOI}' in dau
     assert may.trang_thai() == (CU, None, MOI, CU, CU) and may.nhat_ky()[-len(LUI):] == LUI
     nk = may.tep_nhat_ky.read_text(encoding='utf-8').splitlines()
-    assert nk[0] == dau.rstrip('\r\n') and nk[-1] == DA_LUI % ('bbb222', tmp_path.as_posix())
+    assert nk[0] == dau.rstrip('\r\n') and nk[-1] == DA_LUI % ('sqlx-0008', tmp_path.as_posix())
     assert f'cap_nhat: bản {MOI} KHÔNG LÊN — kiểm khói không đạt sau 1 giây: /api/v1/suc-khoe không trả lời' in nk
 
 
@@ -486,16 +560,16 @@ def test_mat_dau_ra_giua_chung_ban_tot_van_len(tmp_path):
     finally:
         p.kill()
     assert ma == 0 and may.trang_thai() == (MOI, CU, None, MOI, MOI) and may.nhat_ky()[-1] == 'cai_van_hanh.sh'
-    assert may.tep_nhat_ky.read_text(encoding='utf-8').splitlines()[-1] == f'cap_nhat: bản {MOI} đang chạy — {{"ok":true,"ban_csdl":"aaa111"}}'
+    assert may.tep_nhat_ky.read_text(encoding='utf-8').splitlines()[-1] == f'cap_nhat: bản {MOI} đang chạy — {{"ok":true,"ban_csdl":"sqlx-0007"}}'
 
 
 def _luot_truoc_bi_ngat(tmp_path, ban_do_song):
     """Lượt đưa lên trước bị ngắt giữa chừng: app/ = bản dở DO chưa qua kiểm khói (đang chạy, có thể vẫn trả lời /suc-khoe),
     cu/ = bản tốt CU có tệp dấu."""
     may = May(tmp_path, co_cu=False)
-    _ban(may.opt / 'cu', CU, 'aaa111', da_kiem=True)
-    _ban(may.opt / 'app', DO, 'aaa111')
-    _ghi(may.gia / 'csdl', 'aaa111\n')
+    _ban(may.opt / 'cu', CU, da_kiem=True)
+    _ban(may.opt / 'app', DO)
+    _ghi(may.gia / 'csdl', 'sqlx-0007\n')
     if ban_do_song:
         _ghi(may.gia / 'dang_chay', DO + '\n')
     return may
@@ -512,7 +586,7 @@ def test_chay_lai_sau_luot_bi_ngat_khong_xoa_ban_tot(tmp_path, ban_do_song):
     p = tmp_path.as_posix()
     assert (f'cap_nhat: bản {DO} ở {p}/opt/app chưa từng qua kiểm khói (lượt đưa lên trước bị ngắt) — chuyển sang {p}/opt/hong; '
             f'giữ bản {CU} ở {p}/opt/cu làm bản cũ để lùi về') in r.dong
-    assert r.dong[-1] == DA_LUI % ('aaa111', p)
+    assert r.dong[-1] == DA_LUI % ('sqlx-0007', p)
 
 
 def test_chay_lai_sau_luot_bi_ngat_ban_moi_tot(tmp_path):
@@ -563,7 +637,7 @@ def test_dang_co_luot_khac_chay_thi_khong_lam_gi(tmp_path, ma_flock, ma, cau):
 
 def test_luot_binh_thuong_lay_khoa_truoc_het(tmp_path):
     may = May(tmp_path)
-    assert may.chay().returncode == 0 and may.nhat_ky(bo=('sleep 0.1',))[:3] == [KHOA_LUOT, *DOC_DAU]
+    assert may.chay().returncode == 0 and may.nhat_ky(bo=('sleep 0.1',))[:3] == [KHOA_LUOT, PIP_MOI, BIEN_DICH]
 
 
 APP4 = 'app4444'
@@ -581,13 +655,13 @@ def test_bang_quyet_dinh_ban_cu(tmp_path, app, cu, ma, ve_ban):
     — đặc biệt app không có mà cu còn (sau một lượt 42 "không đổi được thư mục", hay script chết giữa hai lần đổi tên) thì cu phải
     còn nguyên để lùi về, không bị xóa rồi báo "lần đưa lên đầu"."""
     may = May(tmp_path, co_cu=False)
-    _ghi(may.gia / 'csdl', 'aaa111\n')
+    _ghi(may.gia / 'csdl', 'sqlx-0007\n')
     if app != '0':
-        _ban(may.opt / 'app', APP4, 'aaa111', da_kiem=app == 'T')
+        _ban(may.opt / 'app', APP4, da_kiem=app == 'T')
         if app == 'T':
             _ghi(may.gia / 'dang_chay', APP4 + '\n')
     if cu != '0':
-        _ban(may.opt / 'cu', CU, 'aaa111', da_kiem=cu == 'T')
+        _ban(may.opt / 'cu', CU, da_kiem=cu == 'T')
     r = may.chay(GIA_API_CHET=MOI)
     assert r.returncode == ma, r.stdout + r.stderr
     if ma == 41:
@@ -602,8 +676,8 @@ def test_bang_quyet_dinh_ban_cu(tmp_path, app, cu, ma, ve_ban):
 
 def test_app_khong_co_cu_tot_ban_moi_tot_van_giu_cu(tmp_path):
     may = May(tmp_path, co_cu=False)
-    _ghi(may.gia / 'csdl', 'aaa111\n')
-    _ban(may.opt / 'cu', CU, 'aaa111', da_kiem=True)
+    _ghi(may.gia / 'csdl', 'sqlx-0007\n')
+    _ban(may.opt / 'cu', CU, da_kiem=True)
     r = may.chay()
     assert r.returncode == 0, r.stdout + r.stderr
     assert may.trang_thai() == (MOI, CU, None, MOI, MOI) and may.da_kiem('cu') and may.da_kiem('app')
@@ -633,35 +707,42 @@ def test_bi_giet_sau_khi_dung_dich_vu_van_chay_toi_cung(tmp_path):
     assert may.trang_thai() == (MOI, CU, None, MOI, MOI) and may.da_kiem('app') and may.nhat_ky()[-1] == 'cai_van_hanh.sh'
 
 
-def test_alembic_heads_that_in_mot_dong_khong_can_csdl():
-    """cap_nhat.sh đọc head của bản mới bằng `alembic heads` TRƯỚC khi dừng dịch vụ, lấy chữ đầu mỗi dòng: lệnh thật phải in đúng một
-    dòng `<head> (head)` ra stdout và không cần chuỗi kết nối CSDL (lúc đó script chưa nạp trung_tam.env)."""
-    import sys
-
-    from alembic.config import Config
-    from alembic.script import ScriptDirectory
-
+def test_doc_dau_dem_file_khong_can_csdl():
+    """Số migration sqlx của bản mã đếm từ file trong rust/crates/csdl/migrations (hàm doc_dau, cap_nhat.sh dòng 114), không cần CSDL
+    (lúc đó script chưa nạp trung_tam.env) và không gọi tiến trình con nào: chạy đúng hàm đó trên thư mục migration thật của repo
+    (7 file) thì in `sqlx-0007`. Script mới cũng không còn gọi lệnh đếm cũ nữa (hai chuỗi dưới chỉ dùng để khẳng định điều đó —
+    tham chiếu lịch sử, xem MANIFEST-TU-LUI)."""
+    ma = (TK / 'cap_nhat.sh').read_text(encoding='utf-8')
+    assert 'doc_dau() {' in ma and 'alembic heads' not in ma and 'alembic upgrade head' not in ma
+    ham = _ham('doc_dau')
+    assert 'rust/crates/csdl/migrations' in ham and "printf 'sqlx-%04d'" in ham
     env = {k: v for k, v in os.environ.items() if not k.startswith('TRUNG_TAM_')}
-    r = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'alembic', '-c', 'trung_tam/alembic.ini', 'heads'], cwd=GOC, env=env,
-                       capture_output=True, text=True, encoding='utf-8', timeout=120)
+    r = subprocess.run([_bash(), '-c', ham + '\ndoc_dau "$1"', 'bash', GOC.as_posix()], capture_output=True, text=True,
+                       encoding='utf-8', env=env, timeout=120)
     assert r.returncode == 0, r.stderr
-    assert r.stdout.split() == [ScriptDirectory.from_config(Config(str(GOC / 'trung_tam' / 'alembic.ini'))).get_current_head(), '(head)']
-    assert "-m alembic -c trung_tam/alembic.ini heads) | awk 'NF {" in (TK / 'cap_nhat.sh').read_text(encoding='utf-8')
+    assert r.stdout.strip() == 'sqlx-0007'
 
 
-@pytest.mark.parametrize('gia, ma, cau', [
-    ({}, 0, f'cap_nhat: kiểm khói ĐẠT trên bản {CU} đang chạy — {{"ok":true,"ban_csdl":"aaa111"}}; số lần systemd tự chạy lại: 0'),
-    ({'GIA_WEB_HONG': CU}, 1, f'cap_nhat: kiểm khói KHÔNG ĐẠT trên bản {CU} đang chạy: trang /lam-viec/ của bản web không trả 200 kèm HTML'),
+@pytest.mark.parametrize('kw, gia, ma, cau, so_dong, nk_mong', [
+    ({}, {}, 0, f'cap_nhat: kiểm khói ĐẠT trên bản {CU} đang chạy — {{"ok":true,"ban_csdl":"sqlx-0007"}}; số lần systemd tự chạy lại: 0', 1,
+     [*KHOI, DEM]),
+    ({}, {'GIA_WEB_HONG': CU}, 1, f'cap_nhat: kiểm khói KHÔNG ĐẠT trên bản {CU} đang chạy: trang /lam-viec/ của bản web không trả 200 kèm HTML', 1,
+     KHOI[:2]),
+    # đếm migration của bản đang chạy lỗi thì thoát 1 ngay, không lặng lẽ bỏ qua so cấu trúc như trước
+    ({'app_tep_migration': ['0001_goc.sql', '0003_moi.sql']}, {}, 1,
+     'cap_nhat: không đếm được migration sqlx của bản đang chạy ở', 1, []),
 ])
-def test_che_do_kiem_khoi_chi_kiem_ban_dang_chay_khong_doi_gi(tmp_path, gia, ma, cau):
-    """`cap_nhat.sh kiem-khoi`: bốn phép kiểm khói trên bản đang chạy ở app/ (head đọc từ chính bản đó) — không cài, không dừng, không đổi
-    thư mục, không ghi tệp nhật ký hay tệp dấu. Để thử trên máy chủ thật trước lượt đưa lên đầu có tự lùi."""
-    may = May(tmp_path)
+def test_che_do_kiem_khoi_chi_kiem_ban_dang_chay_khong_doi_gi(tmp_path, kw, gia, ma, cau, so_dong, nk_mong):
+    """`cap_nhat.sh kiem-khoi`: bốn phép kiểm khói trên bản đang chạy ở app/ (số migration đếm từ chính bản đó) — không cài, không dừng,
+    không đổi thư mục, không ghi tệp nhật ký hay tệp dấu. Để thử trên máy chủ thật trước lượt đưa lên đầu có tự lùi."""
+    may = May(tmp_path, **kw)
     r = may.chay(ban='kiem-khoi', **gia)
-    assert r.returncode == ma and r.dong == [cau], r.stdout + r.stderr
+    assert r.returncode == ma and len(r.dong) == so_dong and r.dong[-1].startswith(cau), r.stdout + r.stderr
+    if kw:
+        # chế độ kiem-khoi chạy trước khi script chuyển đầu ra vào tệp nhật ký, nên câu lỗi của doc_dau nằm ở stderr, không ở stdout
+        assert 'cap_nhat: migration không liền nhau: 0003_moi.sql (cần số 2 sau file trước)' in r.stderr
     nk = may.nhat_ky()
-    assert nk[:4] == [*DOC_DAU, *KHOI[:2]] and not [d for d in nk if d.split()[0] in ('python', 'systemctl') and
-                                                    d not in (ALEMBIC + 'heads', KHOI[2], DEM)]
+    assert nk == nk_mong and not [d for d in nk if d.startswith('python')]
     assert may.trang_thai() == (CU, None, None, CU, None) and may.ban('moi') is None and (may.opt / 'moi').is_dir()
     assert not may.tep_nhat_ky.exists() and not may.da_kiem('app')
 
@@ -719,64 +800,112 @@ def test_kiem_khoi_goi_trang_web_nhu_caddy(tmp_path, goc_bash, dat):
 
 
 # ------------------------------------------------------------------------------------------------ migration chỉ thêm (mục 6)
-# Các bản có trước quy tắc 28/11/2026 — không rà lại quá khứ. Bản mới KHÔNG thêm vào đây.
-MOC_MIGRATION = frozenset("""45cae9d17be0 00885c44580a 0493de8608f3 15b7b6145be3 3ae75fd504f7 3cf40db869bc 8274b38cf1e7 84ba1749f8e4 86bb5cfd30a0
-9451d3cf27bf a3c1e4b2d9f0 e0b1a81bece5 f7e8a85c4236 423f68349ca1 5c0d7e2a91b4 5c1e9b7a3d20 6b2d0e7c51aa 7d3a9c5e1f42 8e3f1c6d2b47 9a4c2e7b1d53
-b6f1d3a8c920 c4e8a1f5d073 c7a2e4f9d1b3 d2b7f4a9c6e1 e7a1c5d9b3f2 a3d8f6c2b9e4 b6e2d9a4c7f1 c4f8a1e6d2b7 d7b3e9f2a5c8 e9c4a7d1f5b3""".split())
-LENH_BO = ('drop_column', 'drop_table', 'rename_table')
+# Không còn mốc miễn trừ: mọi file sqlx đều phải chỉ thêm. Quy tắc cũ rà migration mới bằng AST (chỉ bắt được lệnh gọi op.*);
+# nay migration là SQL thô nên rà bằng regex trên câu lệnh. Dòng bỏ phải ghi `# cho-phep-bo: <lý do>` trong chú thích -- cùng dòng
+# (SQL không có chú thích #; chuỗi `# cho-phep-bo:` vẫn phải xuất hiện nguyên văn để lưới bắt được).
 DAU_CHO_PHEP = '# cho-phep-bo:'
+MAU_CAM = (
+    (re.compile(r'\bDROP\s+TABLE\b', re.I), 'drop_table'),
+    (re.compile(r'\bDROP\s+COLUMN\b', re.I), 'drop_column'),
+    (re.compile(r'\bRENAME\s+(?:TO|COLUMN)\b', re.I), 'rename'),
+    (re.compile(r'\bALTER\s+COLUMN\s+\S+\s+(?:SET\s+DATA\s+)?TYPE\b', re.I), 'doi_kieu_cot'),
+    (re.compile(r'\bALTER\s+COLUMN\s+\S+\s+SET\s+NOT\s+NULL\b', re.I), 'set_not_null'),
+    (re.compile(r'\bADD\s+CONSTRAINT\s+\S+\s+CHECK\b', re.I), 'add_check'),
+    (re.compile(r'\bADD\s+CHECK\b', re.I), 'add_check'),
+)
+MAU_THEM_COT = re.compile(r'\bADD\s+COLUMN\b', re.I)
 
 
-def bo_trong_upgrade(ma_nguon):
-    """Các dòng trong upgrade() của một file migration bỏ / đổi tên bảng hay cột mà không có chú thích `# cho-phep-bo: <lý do>` cùng dòng.
-    Bắt lời gọi op.drop_column / drop_table / rename_table (cả trong batch_alter_table) và alter_column(…, new_column_name=…) viết
-    thẳng trong thân upgrade(). KHÔNG bắt được: câu SQL viết tay (op.execute('ALTER TABLE … DROP …')), lệnh bỏ nằm trong hàm phụ mà
-    upgrade() gọi, siết ràng buộc / đổi kiểu cột — những thứ đó người viết và người kiểm chéo tự soát."""
-    dong = ma_nguon.splitlines()
+def _khoang(tr):
+    return ''.join('\n' if c == '\n' else ' ' for c in tr)
+
+
+def _lam_sach_sql(ma_sql):
+    """SQL để rà: thay nội dung chuỗi '…' / $$…$$ và chú thích -- bằng khoảng trắng (giữ nguyên số dòng) để regex không bắt nhầm chữ
+    trong chuỗi hay chú thích; dòng chú thích chứa `# cho-phep-bo:` vẫn đọc từ bản gốc."""
+    sach = re.sub(r'\$([A-Za-z_0-9]*)\$.*?\$\1\$', lambda m: _khoang(m.group(0)), ma_sql, flags=re.S)
+    sach = re.sub(r"'(?:[^']|'')*'", lambda m: _khoang(m.group(0)), sach, flags=re.S)
+    sach = re.sub(r'--[^\n]*', lambda m: _khoang(m.group(0)), sach)
+    return sach
+
+
+def bo_trong_sql(ma_sql):
+    """Các lệnh bỏ / đổi tên / siết trong một file migration sqlx mà không có chú thích `# cho-phep-bo: <lý do>` trên một dòng của câu
+    lệnh đó. Cho qua: thêm bảng, thêm cột cho phép trống hoặc có mặc định, thêm chỉ mục, CREATE OR REPLACE FUNCTION, UPDATE dữ liệu,
+    ALTER COLUMN … SET DEFAULT, và ràng buộc viết sẵn trong CREATE TABLE (kể cả CHECK nội tuyến hay ADD CONSTRAINT PRIMARY KEY /
+    UNIQUE của bảng mới tạo trong cùng file — lưới chỉ bắt ADD CONSTRAINT … CHECK và ADD CHECK đứng riêng).
+    Lưới thô (như quy tắc cũ): không thấy lệnh bỏ nằm trong thân hàm gọi bằng EXECUTE, hay câu SQL dựng bằng nối chuỗi — những thứ đó
+    người viết và người kiểm chéo tự soát."""
+    dong_goc = ma_sql.splitlines()
+    sach = _lam_sach_sql(ma_sql)
+
+    def dong_cua(vi_tri):
+        return sach.count('\n', 0, vi_tri) + 1
+
+    def co_cho_phep(dau, cuoi):
+        for n in range(dong_cua(dau), dong_cua(cuoi) + 1):
+            dong = dong_goc[n - 1]
+            if DAU_CHO_PHEP in dong and dong.split(DAU_CHO_PHEP, 1)[1].strip():
+                return True
+        return False
+
     sai = []
-    for ham in ast.parse(ma_nguon).body:
-        if not (isinstance(ham, ast.FunctionDef) and ham.name == 'upgrade'):
-            continue
-        for nut in ast.walk(ham):
-            if not (isinstance(nut, ast.Call) and isinstance(nut.func, ast.Attribute)):
-                continue
-            ten = nut.func.attr
-            if ten in LENH_BO or (ten == 'alter_column' and any(k.arg == 'new_column_name' for k in nut.keywords)):
-                cho_phep = [d.split(DAU_CHO_PHEP, 1)[1].strip() for d in dong[nut.lineno - 1:nut.end_lineno] if DAU_CHO_PHEP in d]
-                if not any(cho_phep):
-                    sai.append((nut.lineno, ten))
+    for mau, ten in MAU_CAM:
+        for m in mau.finditer(sach):
+            if not co_cho_phep(m.start(), m.end() - 1):
+                sai.append((dong_cua(m.start()), ten))
+    for m in MAU_THEM_COT.finditer(sach):
+        ket = len(sach)
+        for dung in (sach.find(',', m.start()), sach.find(';', m.start())):
+            if dung != -1:
+                ket = min(ket, dung)
+        menh = sach[m.start():ket]
+        if re.search(r'\bNOT\s+NULL\b', menh, re.I) and not re.search(r'\bDEFAULT\b', menh, re.I):
+            if not co_cho_phep(m.start(), ket):
+                sai.append((dong_cua(m.start()), 'add_column_not_null_khong_mac_dinh'))
     return [f'dòng {n}: {ten}' for n, ten in sorted(sai)]
 
 
 def test_migration_moi_chi_them():
-    """Tự lùi mã không hạ cấu trúc CSDL — bản cũ phải chạy được trên cấu trúc mới. Migration mới hơn mốc 28/11/2026 không bỏ / đổi tên
-    bảng, cột trong upgrade(); thật sự cần (lần đưa lên thứ hai của việc bỏ cột, mục 6) thì ghi `# cho-phep-bo: <lý do>` cùng dòng.
-    Ca này là lưới thô (xem bo_trong_upgrade: không thấy SQL viết tay, hàm phụ), không thay việc đọc lại migration."""
-    thu_muc = GOC / 'trung_tam' / 'migrations' / 'versions'
-    co, sai = set(), []
-    for f in sorted(thu_muc.glob('*.py')):
-        ma = f.read_text(encoding='utf-8')
-        ban = re.search(r'''^revision(?:: str)? = ['"]([^'"]+)['"]''', ma, re.M).group(1)
-        co.add(ban)
-        if ban not in MOC_MIGRATION:
-            sai += [f'{f.name} {s}' for s in bo_trong_upgrade(ma)]
-    assert MOC_MIGRATION <= co, 'bảng mốc ghi bản không còn trong versions/'
+    """Tự lùi mã không hạ cấu trúc CSDL — bản cũ phải chạy được trên cấu trúc mới. Mọi file migration sqlx (tên NNNN_<mô tả>.sql, số
+    liền từ 0001) chỉ được thêm: không bỏ / đổi tên bảng, cột, không đổi kiểu cột, không siết ràng buộc lên cột đã có; thật sự cần
+    (lần đưa lên thứ hai của việc bỏ cột, mục 6) thì ghi `-- # cho-phep-bo: <lý do>` cùng dòng. Đã xác minh cả 7 file hiện tại đều đạt,
+    không cần mốc miễn trừ."""
+    thu_muc = GOC / 'rust' / 'crates' / 'csdl' / 'migrations'
+    tep = sorted(thu_muc.glob('*.sql'))
+    assert tep, 'không thấy file migration sqlx nào'
+    so, sai = [], []
+    for f in tep:
+        m = re.fullmatch(r'([0-9]{4})_[a-z0-9_]+\.sql', f.name)
+        assert m, f'tên migration lạ: {f.name} (cần dạng NNNN_<mô tả>.sql)'
+        so.append(int(m.group(1)))
+        sai += [f'{f.name} {s}' for s in bo_trong_sql(f.read_text(encoding='utf-8'))]
+    assert so == list(range(1, len(so) + 1)), 'migration sqlx phải liền nhau từ 0001'
     assert not sai, ('migration chỉ được thêm (docs/may-chu-trung-tam.md mục 6) — tách hai lần đưa lên, lần bỏ ghi '
-                     f'"{DAU_CHO_PHEP} <lý do>" cùng dòng: ' + '; '.join(sai))
+                     f'"-- {DAU_CHO_PHEP} <lý do>" cùng dòng: ' + '; '.join(sai))
 
 
 def test_ra_migration_bat_dung_lenh_bo():
-    ma = ("revision = 'x'\n"
-          "def upgrade():\n"
-          "    op.add_column('a', sa.Column('b', sa.Text(), nullable=True))\n"
-          "    op.drop_column('a', 'c')\n"
-          "    op.drop_table('d')  # cho-phep-bo: lần hai, mã bỏ đọc bảng d từ bản 1a2b3c\n"
-          "    op.drop_column('a', 'e')  # cho-phep-bo:\n"
-          "    with op.batch_alter_table('a') as b:\n"
-          "        b.alter_column('f',\n"
-          "                       new_column_name='g')\n"
-          "        b.alter_column('h', nullable=True)\n"
-          "    op.rename_table('i', 'k')\n"
-          "def downgrade():\n"
-          "    op.drop_column('a', 'b')\n")
-    assert bo_trong_upgrade(ma) == ['dòng 4: drop_column', 'dòng 6: drop_column', 'dòng 8: alter_column', 'dòng 11: rename_table']
+    ma = """-- migration gia: chỉ thêm thì qua, bỏ / siết thì đỏ
+CREATE TABLE a (b text);
+ALTER TABLE a ADD COLUMN c text;
+ALTER TABLE a ADD COLUMN d jsonb DEFAULT '{}'::jsonb NOT NULL;
+ALTER TABLE a DROP COLUMN e;
+DROP TABLE f;
+ALTER TABLE a DROP COLUMN g;  -- # cho-phep-bo: lần hai, mã bỏ đọc bảng g từ bản 1a2b3c
+ALTER TABLE a DROP COLUMN h;  -- # cho-phep-bo:
+ALTER TABLE a RENAME TO i;
+ALTER TABLE a RENAME COLUMN j TO k;
+ALTER TABLE a ALTER COLUMN l TYPE integer;
+ALTER TABLE a ALTER COLUMN m SET NOT NULL;
+ALTER TABLE a ADD CONSTRAINT ck_n CHECK (n > 0);
+ALTER TABLE a ALTER COLUMN o SET DEFAULT 1;
+CREATE OR REPLACE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+UPDATE a SET b = 'x';
+ALTER TABLE a ADD COLUMN p text NOT NULL;
+ALTER TABLE ONLY public.x
+    ADD CONSTRAINT ck_y CHECK (z > 0);
+"""
+    assert bo_trong_sql(ma) == ['dòng 5: drop_column', 'dòng 6: drop_table', 'dòng 8: drop_column', 'dòng 9: rename',
+                                'dòng 10: rename', 'dòng 11: doi_kieu_cot', 'dòng 12: set_not_null', 'dòng 13: add_check',
+                                'dòng 17: add_column_not_null_khong_mac_dinh', 'dòng 19: add_check']
