@@ -14,7 +14,7 @@ use loi::nhan::{Nhan, giai_ma_texts};
 use loi::py;
 use regex::Regex;
 
-use crate::ghep::{ThongKe, Thua, ghep};
+use crate::ghep::{LEVEL_XU_DONG, ThongKe, Thua, XuDong, ghep, xu_dong};
 use crate::khung_to::{Khung, chu_nhat, thuoc_khung};
 use crate::loi::{Kq, khong_chac};
 use crate::tho::{Chu, Diem, Doan, Tho};
@@ -313,6 +313,7 @@ pub struct To {
     pub level_ranh: String,
     pub kinh_tuyen_truc: f64,
     pub thua: Vec<Thua>,
+    pub xu_dong: Vec<XuDong>,
     pub thong_ke: ThongKeTo,
     pub loi: String,
 }
@@ -499,6 +500,18 @@ pub fn xu_ly(raw: &Tho, ts: &ThamSo) -> Kq<To> {
         t.wgs84 = t.vn2000.iter().map(|&p| bay_so(bo.wgs84(p)?)).collect::<Kq<_>>()?;
         t.tam = Some(bay_so(bo.wgs84(tam(&t.vn2000)?)?)?);
     }
+    // xứ đồng: tên + ranh vùng (không phải thuộc tính thửa) — dùng dữ liệu thô (chưa bỏ lưới / khung) như bản
+    // Python; tách từ file tổng thì chỉ giữ xứ đồng có tâm trong khung (cùng luật như thửa)
+    let mut xu_dong_ds = xu_dong(&raw.texts, &raw.doan, ts.ma_loai_dat, LEVEL_XU_DONG)?;
+    if let Some((k0, cac)) = ts.khung_giu {
+        xu_dong_ds.retain(|e| thuoc_khung(e.tam, k0, cac));
+    }
+    for e in &mut xu_dong_ds {
+        e.tam = bay_so(bo.wgs84(e.tam)?)?;
+        if let Some(r) = &e.ranh {
+            e.ranh = Some(r.iter().map(|&p| bay_so(bo.wgs84(p)?)).collect::<Kq<_>>()?);
+        }
+    }
     let mut loi = String::new();
     if co_net.is_empty() {
         loi = "Bản vẽ không có đoạn nào làm ranh thửa được (đã bỏ lưới km và khung tờ): file .dgn trống hoặc không phải bản đồ địa chính"
@@ -519,6 +532,7 @@ pub fn xu_ly(raw: &Tho, ts: &ThamSo) -> Kq<To> {
         level_ranh,
         kinh_tuyen_truc: ts.kinh_tuyen_truc,
         thua,
+        xu_dong: xu_dong_ds,
         thong_ke: ThongKeTo {
             dinh: hinh[0],
             canh: hinh[1],
@@ -583,6 +597,22 @@ impl Thua {
     }
 }
 
+impl XuDong {
+    /// dict xứ đồng như bản Python
+    pub fn json(&self) -> J {
+        let mut t = Tu::default();
+        t.dat("ten", self.ten.as_str());
+        t.dat("tam", diem_j(self.tam));
+        t.dat(
+            "ranh",
+            self.ranh
+                .as_ref()
+                .map_or(J::Rong, |r| J::Ds(r.iter().map(|&p| diem_j(p)).collect())),
+        );
+        J::Tu(t)
+    }
+}
+
 impl ThongKeTo {
     pub fn json(&self) -> J {
         let g = &self.ghep;
@@ -631,7 +661,7 @@ impl ThongKeTo {
 }
 
 impl To {
-    /// dict tờ: 'to', 'level_ranh', 'xuat_luc', 'kinh_tuyen_truc', 'thua', 'thong_ke', 'loi' (lệnh thêm khóa sau)
+    /// dict tờ: 'to', 'level_ranh', 'xuat_luc', 'kinh_tuyen_truc', 'thua', 'xu_dong', 'thong_ke', 'loi' (lệnh thêm khóa sau)
     pub fn json(&self, xuat_luc: &str) -> Tu {
         let mut t = Tu::default();
         t.dat("to", J::Nguyen(self.to));
@@ -639,6 +669,7 @@ impl To {
         t.dat("xuat_luc", xuat_luc);
         t.dat("kinh_tuyen_truc", J::Thuc(self.kinh_tuyen_truc));
         t.dat("thua", J::Ds(self.thua.iter().map(Thua::json).collect()));
+        t.dat("xu_dong", J::Ds(self.xu_dong.iter().map(XuDong::json).collect()));
         t.dat("thong_ke", self.thong_ke.json());
         t.dat("loi", self.loi.as_str());
         t

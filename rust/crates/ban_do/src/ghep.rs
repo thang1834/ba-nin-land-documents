@@ -5,13 +5,13 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
-use loi::hinh_hoc::{diem_trong_da_giac, dien_tich, khung_bao};
+use loi::hinh_hoc::{diem_trong_da_giac, dien_tich, dung_da_giac, khung_bao};
 use loi::nhan::{LoaiNhan, Nhan, giai_ma_texts, phan_loai, tach_dong};
 use loi::py;
 use regex::Regex;
 
 use crate::loi::{Kq, khong_chac};
-use crate::tho::{Chu, Diem};
+use crate::tho::{Chu, Diem, Doan};
 use crate::toan::{dist, hypot};
 
 static DIA_CHI: LazyLock<Option<Regex>> =
@@ -19,7 +19,14 @@ static DIA_CHI: LazyLock<Option<Regex>> =
 static KHONG_PHAI_CHU: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:đường|đg\.|tl\.?|ql\.?|ao|hồ|mương|rãnh|kênh|sông|ngòi|suối|ngõ|tim đường|sửa ranh|tách thửa|gộp thửa)\b").ok()
 });
+/// Tên thôn / xã (để loại khỏi tên xứ đồng): cố ý KHÔNG gồm khu / tổ / phố — tên xứ đồng có thể mở đầu bằng "Khu"
+/// ("Khu Sau Làng" ở Cẩm Lý). "Xóm" vẫn loại (tên xóm, không phải tên đồng).
+static THON: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"(?i)^(?:thôn|tdp|xã|phường|thị trấn|tt\.|ấp|làng|xóm)\b").ok());
 static SO: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"\d+").ok());
+
+/// Level mang tên + ranh xứ đồng (phân tích 12/12/2026, docs/phan-tich-level-ban-do-viet-yen.md).
+/// ĐIỀN SAU khi có bảng phân tích 4 bộ Việt Yên — rỗng = chưa trích xứ đồng.
+pub const LEVEL_XU_DONG: &[&str] = &[];
 
 const LECH_DIEN_TICH_M2: f64 = 1.0;
 const LECH_DIEN_TICH_TY_LE: f64 = 0.01;
@@ -47,6 +54,14 @@ pub struct Thua {
     pub canh_bao: String,
     pub wgs84: Vec<Diem>,
     pub tam: Option<Diem>,
+}
+
+/// Một xứ đồng: tên, điểm chèn nhãn, đa giác ranh (VN-2000; `xu_ly` đổi sang WGS84).
+#[derive(Clone, Debug, PartialEq)]
+pub struct XuDong {
+    pub ten: String,
+    pub tam: Diem,
+    pub ranh: Option<Vec<Diem>>,
 }
 
 /// Thống kê của `ghep`, thứ tự khóa như bản Python.
@@ -509,6 +524,78 @@ pub fn ghep(
     Ok((thua, tk))
 }
 
+/// 'Level 45' / '45' → "45"; tên level không phải số → tên đã strip (như bản Python `_so_level`).
+fn chuan_level(ten: &str) -> String {
+    crate::xu_ly::so_level(ten).unwrap_or_else(|| ten.trim().to_string())
+}
+
+/// `xu_dong(texts, doan, ma_loai_dat, level_xu_dong)` — chữ + ranh xứ đồng của tờ (bản Python `ghep.xu_dong`).
+pub fn xu_dong(texts: &[Chu], doan: &[Doan], ma_loai_dat: &HashSet<String>, level_xu_dong: &[&str]) -> Kq<Vec<XuDong>> {
+    let lv_xd: HashSet<String> = level_xu_dong.iter().map(|l| chuan_level(l)).collect();
+    if lv_xd.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (Some(re_thon), Some(re_khong_chu)) = (THON.as_ref(), KHONG_PHAI_CHU.as_ref()) else {
+        return Err(khong_chac("mẫu không dựng được"));
+    };
+    let nhan: Vec<Nhan> = texts
+        .iter()
+        .map(|t| Nhan {
+            level: Some(t.level.clone()),
+            lines: t.lines.clone(),
+        })
+        .collect();
+    let giai = giai_ma_texts(&nhan)?;
+    let mut ten_ds: Vec<(String, f64, f64)> = Vec::new();
+    for (t, l) in texts.iter().zip(giai) {
+        if !lv_xd.contains(&chuan_level(&t.level)) {
+            continue;
+        }
+        let dong: Vec<String> = tach_dong(&l).iter().map(|d| py::nfc(d).into_owned()).collect();
+        let ten = dong.join(" ").trim().to_string();
+        if ten.is_empty() {
+            continue;
+        }
+        if !matches!(phan_loai(&ten, ma_loai_dat)?, LoaiNhan::Ten(_)) {
+            continue;
+        }
+        if re_thon.is_match(&ten) || re_khong_chu.is_match(&ten) {
+            continue;
+        }
+        ten_ds.push((ten, t.x, t.y));
+    }
+    let net: Vec<Vec<Diem>> = doan
+        .iter()
+        .filter(|s| lv_xd.contains(&chuan_level(&s.level)) && s.pts.len() >= 2)
+        .map(|s| s.pts.clone())
+        .collect();
+    let da_giac = if net.is_empty() {
+        Vec::new()
+    } else {
+        dung_da_giac(&net, true)?.da_giac
+    };
+    let khung: Vec<[f64; 4]> = da_giac.iter().map(khung_bao).collect();
+    let dt: Vec<f64> = da_giac.iter().map(|p| dien_tich(p).abs()).collect();
+    let mut gom: HashMap<(String, Option<usize>), XuDong> = HashMap::new();
+    for (ten, x, y) in ten_ds {
+        let i = tim_da_giac([x, y], &da_giac, &khung, &dt);
+        let k = (ten.clone(), i);
+        gom.entry(k).or_insert_with(|| XuDong {
+            ten,
+            tam: [x, y],
+            ranh: i.map(|j| da_giac[j].clone()),
+        });
+    }
+    let mut ra: Vec<XuDong> = gom.into_values().collect();
+    ra.sort_by(|a, b| {
+        a.ten
+            .cmp(&b.ten)
+            .then(so_sanh(a.tam[0], b.tam[0]))
+            .then(so_sanh(a.tam[1], b.tam[1]))
+    });
+    Ok(ra)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -544,6 +631,70 @@ mod tests {
         assert_eq!(thua[1].so_thua, Some(15));
         assert_eq!(thua[1].canh_bao, "nhiều loại đất: ['LUC', 'CLN']");
         assert_eq!(tk.level_so_thua.as_deref(), Some("Level 13"));
+        Ok(())
+    }
+
+    fn doan(level: &str, pts: &[Diem]) -> Doan {
+        Doan {
+            level: level.into(),
+            kind: "line".into(),
+            pts: pts.to_vec(),
+        }
+    }
+
+    fn vuong_doan(level: &str, x: f64, y: f64, r: f64) -> Vec<Doan> {
+        let p = [[x, y], [x + r, y], [x + r, y + r], [x, y + r]];
+        (0..4).map(|i| doan(level, &[p[i], p[(i + 1) % 4]])).collect()
+    }
+
+    /// Level xứ đồng dùng trong dữ liệu giả (không phải level thật của Việt Yên).
+    const LV_XD: &[&str] = &["45"];
+
+    #[test]
+    fn xu_dong_ten_va_ranh() -> Kq<()> {
+        let ma: HashSet<String> = ["ONT", "LUC", "CLN"].iter().map(|s| (*s).to_string()).collect();
+        let texts = [
+            chu("Level 45", &["Khu Sau Làng"], 5.0, 5.0),
+            chu("45", &["Cống Đá"], 25.0, 5.0),
+            chu("Level 45", &["12"], 5.0, 25.0),
+            chu("Level 45", &["LUC"], 25.0, 25.0),
+            chu("Level 45", &["Thôn Đông"], 5.0, 45.0),
+            chu("Level 10", &["Khu Ngoài"], 5.0, 65.0),
+        ];
+        let kq = xu_dong(&texts, &vuong_doan("Level 45", 0.0, 0.0, 10.0), &ma, LV_XD)?;
+        assert_eq!(kq.len(), 2);
+        assert_eq!(kq[0].ten, "Cống Đá");
+        assert_eq!(kq[0].ranh, None);
+        assert_eq!(kq[1].ten, "Khu Sau Làng");
+        assert_eq!(kq[1].tam, [5.0, 5.0]);
+        assert!(kq[1].ranh.is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn xu_dong_gom_trung_ten_va_hai_vung() -> Kq<()> {
+        let ma: HashSet<String> = ["ONT", "LUC", "CLN"].iter().map(|s| (*s).to_string()).collect();
+        let texts = [
+            chu("45", &["Đồng Lầy"], 5.0, 5.0),
+            chu("45", &["Đồng Lầy"], 6.0, 6.0),
+            chu("45", &["Đồng Lầy"], 25.0, 5.0),
+        ];
+        let mut net = vuong_doan("45", 0.0, 0.0, 10.0);
+        net.extend(vuong_doan("45", 20.0, 0.0, 10.0));
+        let kq = xu_dong(&texts, &net, &ma, LV_XD)?;
+        assert_eq!(kq.len(), 2);
+        assert!(kq.iter().all(|e| e.ten == "Đồng Lầy"));
+        assert_eq!(kq[0].tam, [5.0, 5.0]);
+        assert_eq!(kq[1].tam, [25.0, 5.0]);
+        Ok(())
+    }
+
+    #[test]
+    fn xu_dong_khong_level_thi_rong() -> Kq<()> {
+        let ma: HashSet<String> = ["ONT", "LUC", "CLN"].iter().map(|s| (*s).to_string()).collect();
+        let texts = [chu("45", &["Đồng Lầy"], 5.0, 5.0)];
+        assert!(xu_dong(&texts, &[], &ma, &[])?.is_empty());
+        assert!(xu_dong(&[], &[], &ma, LV_XD)?.is_empty());
         Ok(())
     }
 }

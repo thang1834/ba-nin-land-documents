@@ -10,6 +10,7 @@ import json
 import re
 import shutil
 import unicodedata
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -517,6 +518,64 @@ def so_to_json(so_to):
 def to_2_cap(tj, so_to):
     """JSON tờ của bộ xã cũ mang số tờ 2 cấp (bản sao nông — JSON nhớ đệm giữ nguyên)."""
     return {**tj, 'to': so_to_json(so_to)}
+
+
+_HO_XD = ('nguyễn', 'trần', 'lê', 'phạm', 'vũ', 'đỗ', 'đặng', 'bùi', 'hoàng', 'ngô', 'dương', 'đinh', 'lý')
+_XD = re.compile(r'^(xứ đồng|đồng|xứ)\b', re.I)
+_TIEN_TO_XD = re.compile(r'^(xứ đồng|đồng|xứ)\b\s*', re.I)
+
+
+def _la_xu_dong(v):
+    """Giá trị thửa có phải tên xứ đồng không (quy tắc khảo sát 12/12/2026 trên 313 tờ Việt Yên):
+    bắt đầu bằng 'xứ đồng' / 'đồng' / 'xứ' hoặc đúng 'giữa đồng'; loại tên người mở đầu bằng họ thường."""
+    s = (v or '').strip()
+    if not s:
+        return False
+    low = s.lower()
+    if low.startswith(_HO_XD):
+        return False
+    return bool(_XD.match(low)) or low == 'giữa đồng'
+
+
+def _khoa_xu_dong(ten):
+    """Khóa gom tên xứ đồng: NFC, chữ thường, bỏ tiền tố 'xứ đồng' / 'đồng' / 'xứ', gộp khoảng trắng."""
+    s = _TIEN_TO_XD.sub('', unicodedata.normalize('NFC', ten.strip().casefold()))
+    return ' '.join(s.split())
+
+
+def xu_dong_tu_thua(thua):
+    """Tên xứ đồng từ thửa của tờ đã xuất → [{'ten', 'tam', 'ranh'}] (ranh None: chưa có ranh đa giác).
+    Tên lấy từ ghi_chu (tách ';'), chu, dia_chi của thửa — cùng quy tắc khảo sát 12/12/2026; gom theo khóa chuẩn hóa
+    (hoa/thường + tiền tố, vd 'Đồng Thóc' / 'ĐỒNG THÓC' / 'Xứ đồng Bãi Cháy' / 'Đồng Bãi Cháy' là một); tên hiện là
+    dạng viết thường gặp nhất trong nhóm; tam = tâm có trọng số diện tích của các thửa mang tên (WGS84 [kinh độ, vĩ độ]);
+    sắp xếp theo khóa chuẩn hóa để thứ tự ổn định. Dùng khi tờ chưa có lớp xứ đồng từ bộ xuất (tờ xuất trước bản mới)."""
+    gom = {}
+    for t in thua or []:
+        tam = t.get('tam')
+        if not tam:
+            continue
+        vals = [p.strip() for p in (t.get('ghi_chu') or '').split(';') if p.strip()]
+        for k in ('chu', 'dia_chi'):
+            if (t.get(k) or '').strip():
+                vals.append(t[k].strip())
+        dt = t.get('dien_tich_tinh') or 0
+        w = dt if isinstance(dt, (int, float)) and dt > 0 else 1.0
+        for v in vals:
+            if not _la_xu_dong(v):
+                continue
+            k = _khoa_xu_dong(v)
+            if not k:
+                continue
+            g = gom.setdefault(k, {'ten': Counter(), 'x': 0.0, 'y': 0.0, 'w': 0.0})
+            g['ten'][v.strip()] += 1
+            g['x'] += tam[0] * w
+            g['y'] += tam[1] * w
+            g['w'] += w
+    ra = []
+    for k, g in gom.items():
+        ten = sorted(g['ten'].items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+        ra.append({'ten': ten, 'tam': (round(g['x'] / g['w'], 7), round(g['y'] / g['w'], 7)), 'ranh': None})
+    return sorted(ra, key=lambda e: _khoa_xu_dong(e['ten']))
 
 
 def nhan_to(t, bo, theo_bo, tdp, so_thua_to):
