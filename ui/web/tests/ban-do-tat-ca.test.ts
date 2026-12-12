@@ -407,6 +407,8 @@ describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn / bộ)', (
     const goc = hamGet
     hamGet = (url, tham) => (url.endsWith('/tong-quan') ? (goi.push({ url, tham }), Promise.resolve(tq)) : goc(url, tham))
     const w = await dung()
+    expect(oPv(w).props('items')).toEqual([{ value: KHONG, label: 'Không (xem lẻ từng tờ)' }, { value: CA_XA, label: 'Cả xã' },
+      { value: '__bo__:a', label: 'Bộ A · 2 tờ 2 cấp (theo nguồn)' }, { value: '__bo__:b', label: 'Bộ B · 2 tờ 2 cấp (theo nguồn)' }])
     expect((ban(w).props('duLieu') as DuLieuTo).to).toBe('1')
     goi = []
     await chonPv(w, '__bo__:b')
