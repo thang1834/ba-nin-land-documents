@@ -1,5 +1,5 @@
-"""Mọi câu SQL tĩnh của cửa Rust (rust/crates/may_chu, rust/crates/kho_drive) phải chuẩn bị được (PREPARE) trên CSDL thử ở đầu migration
-Alembic — bắt sai tên bảng / cột / kiểu ngay sau khi đổi lược đồ, không cần gọi từng tuyến. Câu thu từ mã nguồn (cau_sql_rust.py).
+"""Mọi câu SQL tĩnh của cửa Rust (rust/crates/may_chu, rust/crates/kho_drive) phải chuẩn bị được (PREPARE) trên CSDL thử do `banin-csdl len`
+dựng — bắt sai tên bảng / cột / kiểu ngay sau khi đổi lược đồ, không cần gọi từng tuyến. Câu thu từ mã nguồn (cau_sql_rust.py).
 
 PREPARE chỉ phân tích và lập kế hoạch câu, không chạy; xong câu nào DEALLOCATE câu đó. Tham số PostgreSQL không tự đoán được kiểu
 (`$1 IS NULL` đứng riêng — sqlx gửi kèm kiểu của giá trị bind) thì khai `text` cho riêng tham số đó rồi chuẩn bị lại.
@@ -34,12 +34,19 @@ BIEN_THE_DONG = {
         lambda m: [m.replace('{}', 'id, phien_ocr_id, bang, ma_dong, ma_ho_so, trang_thai, ghi_chu, '
                                    'gia_tri::text AS gia_tri, may::text AS may, phien_ban')],
     ('may_chu/src/tuyen/ra_soat_dong.rs', 'sqlx : : AssertSqlSafe ( cau )'): None,
-    # banin-csdl: bảng ghi lượt của sqlx (`_sqlx_migrations`) chỉ sqlx tạo, CSDL thử dựng bằng Alembic không có — chỉ liệt kê, không chuẩn bị
-    # (test_sqlx_migrate.py chạy thật hai câu này)
-    ('csdl/src/main.rs', 'sqlx : : AssertSqlSafe ( format ! ( SELECT version, checksum, success FROM {bang}'): None,
-    ('csdl/src/main.rs', 'SELECT version, checksum, success FROM {bang}'): None,
-    ('csdl/src/main.rs', 'sqlx : : AssertSqlSafe ( format ! ( INSERT INTO {} (version, description'): None,
-    ('csdl/src/main.rs', 'INSERT INTO {} (version, description'): None,
+    # banin-csdl: hai câu đọc/ghi bảng ghi lượt của sqlx (`_sqlx_migrations`) — CSDL thử do `banin-csdl len` dựng nên bảng đã có,
+    # chuẩn bị thật với tên bảng thật (trước đợt cắt Alembic: bảng chưa có nên chỉ liệt kê; test_sqlx_migrate.py chạy thật hai câu
+    # này — file đó đã xóa cùng đợt cắt vì mục đích so Alembic↔sqlx chết cùng Alembic)
+    ('csdl/src/main.rs', 'sqlx : : AssertSqlSafe ( format ! ( SELECT version, checksum, success FROM {bang}'):
+        lambda m: ['SELECT version, checksum, success FROM _sqlx_migrations ORDER BY version'],
+    ('csdl/src/main.rs', 'SELECT version, checksum, success FROM {bang}'):
+        lambda m: ['SELECT version, checksum, success FROM _sqlx_migrations ORDER BY version'],
+    ('csdl/src/main.rs', 'sqlx : : AssertSqlSafe ( format ! ( INSERT INTO {} (version, description'):
+        lambda m: ['INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) '
+                   'VALUES ($1, $2, TRUE, $3, 0)'],
+    ('csdl/src/main.rs', 'INSERT INTO {} (version, description'):
+        lambda m: ['INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) '
+                   'VALUES ($1, $2, TRUE, $3, 0)'],
 }
 
 # Đầu câu QueryBuilder (và hằng làm đầu câu): (tệp, đuôi của đầu câu) → phần nối thêm tối thiểu cho đủ câu. Điều kiện lọc ghép lúc chạy
