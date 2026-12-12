@@ -146,14 +146,3 @@ def tra_cho(phien):
     """Trả chỗ của cổng (Cong) giữa yêu cầu — gọi ngay sau khi phiên đã nhả kết nối (rollback / commit) mà yêu cầu còn làm việc dài ngoài
     CSDL (chạy script, chờ lâu). Câu SQL sau đó của phiên mượn kết nối ngoài cổng; phiên không của yêu cầu (việc nền, test) thì không làm gì."""
     phien.info.pop('tra_cho', lambda: None)()
-
-
-def cau_hinh_alembic(ket_noi=None):
-    """Config Alembic của trung_tam/alembic.ini; ket_noi: chạy migration trên kết nối sẵn có (test, lệnh quản trị) thay vì tự mở."""
-    from pathlib import Path
-
-    from alembic.config import Config
-    cfg = Config(str(Path(__file__).resolve().parent / 'alembic.ini'))
-    if ket_noi is not None:
-        cfg.attributes['connection'] = ket_noi
-    return cfg

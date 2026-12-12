@@ -1,16 +1,14 @@
 """Nền máy chủ trung tâm (GĐ1, PR 1): sức khỏe, dạng lỗi, ràng buộc bảng, migration khớp mô hình, không vào gói Windows."""
 
+import re
 from pathlib import Path
 
 import pytest
-from alembic.autogenerate import compare_metadata
-from alembic.runtime.migration import MigrationContext
-from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, text
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 
 from trung_tam import mo_hinh as M
-from trung_tam.csdl import cau_hinh_alembic
 
 from .conftest import KHOA_LUOT, cho_luot
 from .http_that import kiem_csdl_thu
@@ -20,13 +18,20 @@ ROOT = Path(__file__).resolve().parents[2]
 BANG_NEN = {'nguoi_dung', 'dia_ban', 'thon', 'quyen_dia_ban', 'thiet_bi', 'phien_dang_nhap', 'nhat_ky', 'khoa_lap', 'su_kien'}
 
 
-def _head():
-    return ScriptDirectory.from_config(cau_hinh_alembic()).get_current_head()
+def _so_migration_sqlx():
+    """Số migration ở csdl::CAC_MIGRATION (mỗi migration một include_str!)."""
+    return (ROOT / 'rust' / 'crates' / 'csdl' / 'src' / 'lib.rs').read_text(encoding='utf-8').count('include_str!("../migrations/')
+
+
+def _ban_csdl_mong_doi():
+    """`ban_csdl` của /api/v1/suc-khoe sau khi cắt sang sqlx (phương án (b): "sqlx-NNNN" theo max(version) của
+    _sqlx_migrations WHERE success — 0007 là cao nhất hiện tại)."""
+    return f"sqlx-{_so_migration_sqlx():04d}"
 
 
 def test_suc_khoe_bao_ban_csdl(may_khach):
     r = may_khach.get('/api/v1/suc-khoe')
-    assert r.status_code == 200 and r.json() == {'ok': True, 'ban_csdl': _head()}
+    assert r.status_code == 200 and r.json() == {'ok': True, 'ban_csdl': _ban_csdl_mong_doi()}
 
 
 def test_dia_chi_la_tra_loi_dung_dang(may_khach):
@@ -75,26 +80,78 @@ def test_thon_khong_trung_ten_trong_mot_dia_ban(phien):
     lop.rollback()
 
 
+def _chuan_kieu(kieu):
+    """Chuỗi kiểu đã chuẩn hóa để so: VARCHAR(320), JSONB, TIMESTAMP WITH TIME ZONE… (bỏ khoảng trắng thừa / sau dấu phẩy)."""
+    from sqlalchemy.types import TypeDecorator
+    while isinstance(kieu, TypeDecorator):
+        kieu = kieu.impl
+    # PostgreSQL: FLOAT không ghi độ chính xác chính là DOUBLE PRECISION (kiểu Float của SQLAlchemy biên dịch ra
+    # FLOAT, còn inspector đọc lại từ CSDL là DOUBLE PRECISION) — chuẩn hóa để hai bên khớp (12/12/2026).
+    return re.sub(r'\bFLOAT\b', 'DOUBLE PRECISION',
+                  re.sub(r'\s+', ' ', str(kieu.compile(dialect=postgresql.dialect()))).strip().upper().replace(', ', ','))
+
+
+def _luoc_do(ket_noi):
+    """{bảng: {'cot': {tên: (kiểu, nullable, khóa chính)}, 'duy_nhat': {(cột…)}, 'khoa_ngoai': {(cột…, bảng đích, cột đích…)}}}
+    của schema public qua inspector — bỏ bảng ghi lượt của sqlx."""
+    insp = inspect(ket_noi)
+    ra = {}
+    for ten in sorted(insp.get_table_names()):
+        if ten == '_sqlx_migrations':
+            continue
+        # SQLAlchemy 2.1: get_columns() không còn trả khóa 'primary_key' (chỉ còn name/type/nullable/default/
+        # autoincrement/comment) — khóa chính lấy qua get_pk_constraint (12/12/2026).
+        khoa_chinh = set(insp.get_pk_constraint(ten)['constrained_columns'])
+        ra[ten] = {
+            'cot': {c['name']: (_chuan_kieu(c['type']), bool(c['nullable']), c['name'] in khoa_chinh)
+                    for c in insp.get_columns(ten)},
+            'duy_nhat': sorted(tuple(u['column_names']) for u in insp.get_unique_constraints(ten)),
+            'khoa_ngoai': sorted((tuple(f['constrained_columns']), f['referred_table'], tuple(f['referred_columns']))
+                                 for f in insp.get_foreign_keys(ten)),
+        }
+    return ra
+
+
+def _luoc_do_mo_hinh():
+    """Lược đồ kỳ vọng từ metadata SQLAlchemy của mo_hinh.py, cùng dạng với _luoc_do (không so mặc định: cùng giá trị mà DDL viết
+    khác chữ thì PostgreSQL ghi khác — vd server_default='0' (chuỗi) cho '0'::bigint, sqlx DEFAULT 0 (số) cho 0 — so chữ là lệch giả)."""
+    ra = {}
+    for ten, bang in M.Base.metadata.tables.items():
+        ra[ten] = {
+            'cot': {c.name: (_chuan_kieu(c.type), bool(c.nullable), bool(c.primary_key)) for c in bang.columns},
+            'duy_nhat': sorted(tuple(c.name for c in u.columns) for u in bang.constraints
+                               if u.__class__.__name__ == 'UniqueConstraint'),
+            'khoa_ngoai': sorted((tuple(c.name for c in fk.columns), fk.referred_table.name,
+                                  tuple(e.column.name for e in fk.elements)) for fk in bang.foreign_key_constraints),
+        }
+    return ra
+
+
+def _kiem_luoc_do_khop_mo_hinh(ket_noi):
+    """Lược đồ CSDL thử do `banin-csdl len` dựng khớp metadata của mo_hinh.py: đủ bảng, đủ cột (kiểu / nullable / khóa chính),
+    ràng buộc duy nhất và khóa ngoại (so theo cột, không theo tên — tên ràng buộc tùy DDL viết)."""
+    assert _luoc_do(ket_noi) == _luoc_do_mo_hinh()
+    assert BANG_NEN <= set(inspect(ket_noi).get_table_names())
+
+
 def test_migration_khop_mo_hinh_va_xuong_len_sach(ket_noi):
-    """Bản migration mới nhất tạo đúng các bảng của mo_hinh.py (autogenerate không thấy khác gì); downgrade base xóa sạch, upgrade
-    head dựng lại — chạy trong giao dịch của test (PostgreSQL đổi cấu trúc có giao dịch) nên không ảnh hưởng test khác."""
-    assert compare_metadata(MigrationContext.configure(ket_noi), M.Base.metadata) == []
-    assert BANG_NEN <= set(inspect(ket_noi).get_table_names())
-    from alembic import command
-    command.downgrade(cau_hinh_alembic(ket_noi), 'base')
-    assert set(inspect(ket_noi).get_table_names()) <= {'alembic_version'}
-    command.upgrade(cau_hinh_alembic(ket_noi), 'head')
-    assert BANG_NEN <= set(inspect(ket_noi).get_table_names())
-    assert ket_noi.execute(text('SELECT version_num FROM alembic_version')).scalar() == _head()
+    """Lược đồ do `banin-csdl len` dựng khớp mo_hinh.py (inspector so với metadata, thay cho autogenerate của Alembic); xóa sạch mọi
+    bảng rồi dựng lại từ metadata thì lược đồ vẫn khớp — chạy trong giao dịch của test (PostgreSQL đổi cấu trúc có giao dịch) nên không
+    ảnh hưởng test khác. Không còn downgrade: sqlx không hạ cấp, và dựng lại từ đầu bằng DROP SCHEMA + `len` không làm được trong giao
+    dịch của test (DROP chưa commit thì tiến trình `len` không thấy; commit thì phá CSDL thử chung của gói) — xóa bảng rồi dựng lại từ
+    metadata là cùng ý định (trống → dựng lại → khớp), còn đường `len` thì conftest đã chạy cho mọi test của gói."""
+    _kiem_luoc_do_khop_mo_hinh(ket_noi)
+    M.Base.metadata.drop_all(ket_noi)
+    assert set(inspect(ket_noi).get_table_names()) <= {'_sqlx_migrations'}
+    M.Base.metadata.create_all(ket_noi)
+    _kiem_luoc_do_khop_mo_hinh(ket_noi)
 
 
 def test_migration_thon_cu_chuyen_sang_danh_sach_giu_thu_tu(ket_noi):
     """e7a1c5d9b3f2 (17/11/2026): thon.thon_cu từ JSONB dạng object sang danh sách [{ten, to}] — dòng đang có chuyển đủ (theo thứ tự
-    JSONB đang giữ: khóa ngắn trước), mã đọc ra dict đúng thứ tự đã ghi; downgrade đưa về lại dạng object."""
-    from alembic import command
-    from sqlalchemy.orm import Session
-    ch = cau_hinh_alembic(ket_noi)
-    command.downgrade(ch, 'd2b7f4a9c6e1')
+    JSONB đang giữ: khóa ngắn trước), mã đọc ra dict đúng thứ tự đã ghi; ghi dict thì CSDL lưu dạng danh sách đúng thứ tự gán. Không còn
+    downgrade (sqlx không hạ cấp) nên không hạ cấu trúc để gieo dữ liệu cũ nữa: gieo thẳng dữ liệu dạng object cũ bằng tay rồi kiểm đường
+    đọc / ghi — phần chuyển ngược danh sách về object của downgrade cũ không còn cách nào kiểm, cũng không còn ý nghĩa sau khi cắt."""
     db_id = ket_noi.execute(text("INSERT INTO dia_ban (ma, ten_tinh, ten_xa) VALUES ('tinh_t/xa_p', 'T', 'P') RETURNING id")).scalar()
     ket_noi.execute(text("""INSERT INTO thon (dia_ban_id, ten, thon_cu) VALUES (:d, 'Có thôn cũ', CAST(:cu AS jsonb)), (:d, 'Rỗng', '{}')"""),
                     {'d': db_id, 'cu': '{"Xóm Dài Hơn": ["3", "4"], "Giữa": [], "Cũ": ["1"]}'})
@@ -103,25 +160,23 @@ def test_migration_thon_cu_chuyen_sang_danh_sach_giu_thu_tu(ket_noi):
     def tho():
         return dict(ket_noi.execute(text('SELECT ten, thon_cu FROM thon')).all())
 
-    assert tho()['Mặc định'] == {}
-    command.upgrade(ch, 'e7a1c5d9b3f2')
-    assert tho() == {'Có thôn cũ': [{'ten': 'Cũ', 'to': ['1']}, {'ten': 'Giữa', 'to': []}, {'ten': 'Xóm Dài Hơn', 'to': ['3', '4']}],
-                     'Rỗng': [], 'Mặc định': []}
-    ket_noi.execute(text("INSERT INTO thon (dia_ban_id, ten) VALUES (:d, 'Mặc định mới')"), {'d': db_id})
+    assert tho()['Mặc định'] == []    # đọc thô thấy dạng lưu (danh sách, server_default='[]'); {} chỉ là dạng nhìn qua ORM
+    assert tho()['Có thôn cũ'] == {'Xóm Dài Hơn': ['3', '4'], 'Giữa': [], 'Cũ': ['1']}      # dữ liệu cũ dạng object, gieo bằng tay
+    from sqlalchemy.orm import Session
     with Session(bind=ket_noi, join_transaction_mode='create_savepoint') as p:
         thon = {t.ten: t for t in p.query(M.Thon)}
         assert list(thon['Có thôn cũ'].thon_cu.items()) == [('Cũ', ['1']), ('Giữa', []), ('Xóm Dài Hơn', ['3', '4'])]
-        assert thon['Rỗng'].thon_cu == thon['Mặc định mới'].thon_cu == {}
+        assert thon['Rỗng'].thon_cu == thon['Mặc định'].thon_cu == {}
         thon['Rỗng'].thon_cu = {'Xóm Dài Hơn': ['9'], 'Cũ': []}             # ghi dict → danh sách đúng thứ tự gán
         thon['Có thôn cũ'].thon_cu = {'Xóm Dài Hơn': ['3', '4'], 'Giữa': [], 'Cũ': ['1']}       # chỉ đổi thứ tự cũng được ghi lại
         p.commit()
     assert tho()['Rỗng'] == [{'ten': 'Xóm Dài Hơn', 'to': ['9']}, {'ten': 'Cũ', 'to': []}]
     assert [x['ten'] for x in tho()['Có thôn cũ']] == ['Xóm Dài Hơn', 'Giữa', 'Cũ']
-    command.downgrade(ch, 'd2b7f4a9c6e1')
-    assert tho() == {'Có thôn cũ': {'Xóm Dài Hơn': ['3', '4'], 'Giữa': [], 'Cũ': ['1']}, 'Rỗng': {'Xóm Dài Hơn': ['9'], 'Cũ': []},
-                     'Mặc định': {}, 'Mặc định mới': {}}
-    command.upgrade(ch, 'head')
-    assert ket_noi.execute(text('SELECT version_num FROM alembic_version')).scalar() == _head()
+    ket_noi.execute(text("INSERT INTO thon (dia_ban_id, ten) VALUES (:d, 'Mặc định mới')"), {'d': db_id})
+    with Session(bind=ket_noi, join_transaction_mode='create_savepoint') as p:
+        thon = {t.ten: t for t in p.query(M.Thon)}
+        assert list(thon['Có thôn cũ'].thon_cu) == ['Xóm Dài Hơn', 'Giữa', 'Cũ']
+        assert thon['Mặc định mới'].thon_cu == {}
 
 
 def test_thu_vien_da_ghim():
@@ -201,7 +256,7 @@ def test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh(monkeypatch):
 
 def test_moi_csdl_thu_chi_mot_luot_pytest_dung_mot_luc(engine_thu):
     """Nhiều phiên làm việc cùng chạy pytest trên một CSDL thử (15/11/2026: hai lần một lượt xóa bảng dưới chân lượt khác): lượt đang
-    chạy giữ khóa của CSDL, lượt sau chờ — hết hạn thì dừng kèm câu rõ ràng, lượt trước xong thì vào được."""
+    chạy giữ khóa của CSDL, lượt trước xong thì vào được."""
     khoa = 'SELECT pg_try_advisory_lock(:k)'
     a = engine_thu.connect().execution_options(isolation_level='AUTOCOMMIT')
     b = engine_thu.connect().execution_options(isolation_level='AUTOCOMMIT')

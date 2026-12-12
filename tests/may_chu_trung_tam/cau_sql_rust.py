@@ -1,5 +1,5 @@
 """Thu mọi câu SQL tĩnh của cửa Rust từ MÃ NGUỒN (crate dùng sqlx: rust/crates/may_chu, rust/crates/kho_drive) — test_cau_sql_rust.py
-cho PostgreSQL của CSDL thử chuẩn bị (PREPARE) từng câu để bắt sai tên bảng / cột / kiểu sau mỗi migration Alembic.
+cho PostgreSQL của CSDL thử chuẩn bị (PREPARE) từng câu để bắt sai tên bảng / cột / kiểu sau mỗi migration sqlx.
 
 Rust viết SQL dạng chuỗi (`sqlx::query("…")`, `concat!(…)`, macro tự viết như `chon!(…)`, `cot_don!()`, `sql_gio!(…)`), không có macro kiểm
 lúc dựng. Ở đây đọc mã Rust thành token (bỏ chú thích), tự mở `concat!` và macro_rules của crate (dạng không lặp `$(…)*`, mảnh literal /

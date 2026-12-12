@@ -534,7 +534,7 @@ PSQL_KHOI_PHUC = [
     {'khop': "-d banin_khoi_phuc_thu -c select 'alembic_version'", 'ra': 'alembic_version|1\nho_so|7\nviec|2\n'},
     {'khop': "-d moi -c select 'alembic_version'", 'ra': 'alembic_version|1\nho_so|7\nviec|2\n'},
     {'khop': "-d banin -c select 'alembic_version'", 'ra': 'alembic_version|1\nho_so|9\nviec|2\n'},
-    {'khop': 'version_num', 'ra': 'abc123\n'},
+    {'khop': '_sqlx_migrations', 'ra': 'sqlx-0007\n'},
 ]
 
 
@@ -714,7 +714,7 @@ def test_thu_khoi_phuc_dat_va_khong_dat(nhi_phan, tmp_path):
     shutil.rmtree(tmp_path / 'py')
     shutil.rmtree(tmp_path / 'rs')
     psql = [{'khop': 'datname', 'ra': ''}, {'khop': '-d banin_khoi_phuc_thu', 'ra': ''}, {'khop': 'from pg_tables', 'ra': 'ho_so\n'},
-            {'khop': "select 'ho_so'", 'ra': 'ho_so|3\n'}, {'khop': 'version_num', 'ra': 'x\n'}]
+            {'khop': "select 'ho_so'", 'ra': 'ho_so|3\n'}, {'khop': '_sqlx_migrations', 'ra': 'sqlx-0007\n'}]
     py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--thu', '--mau', '0'], {'psql': psql, 'pg_restore': [{'doc_vao': True}]})
     assert py['ma'] == 1 and any('KHÔNG đạt' in x for x in py['http'])
     so(py, rs)
@@ -731,7 +731,7 @@ def test_thu_khoi_phuc_tu_choi_ten_bang_la(nhi_phan, tmp_path, ten):
         _, csdl, _ = drive_he_thong(dr)
         ban_cu(dr, csdl)
     psql = [{'khop': 'datname', 'ra': ''}, {'khop': 'from pg_tables', 'ra': f'ho_so\n{ten}\n'}, {'khop': 'count(*)', 'ra': 'ho_so|3\n'},
-            {'khop': 'version_num', 'ra': 'x\n'}]
+            {'khop': '_sqlx_migrations', 'ra': 'sqlx-0007\n'}]
     py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--thu', '--mau', '0'], {'psql': psql, 'pg_restore': [{'doc_vao': True}]})
     assert py['ma'] == 1 and 'Bảng tên lạ' in py['loi'], (py['loi'], py['goi'])
     assert not any('count(*)' in g for g in py['goi'])
@@ -750,7 +750,7 @@ def test_thu_khoi_phuc_ten_bang_la_cau_bao_trung_tung_ky_tu(nhi_phan, tmp_path, 
         token(goc)
         _, csdl, _ = drive_he_thong(dr)
         ban_cu(dr, csdl)
-    psql = [{'khop': 'datname', 'ra': ''}, {'khop': 'from pg_tables', 'ra': f'{ten}\nho_so\n'}, {'khop': 'version_num', 'ra': 'x\n'}]
+    psql = [{'khop': 'datname', 'ra': ''}, {'khop': 'from pg_tables', 'ra': f'{ten}\nho_so\n'}, {'khop': '_sqlx_migrations', 'ra': 'sqlx-0007\n'}]
     py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--thu', '--mau', '0'], {'psql': psql, 'pg_restore': [{'doc_vao': True}]})
     so(py, rs)
     cau = f'Bảng tên lạ {ascii(ten)} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)'
