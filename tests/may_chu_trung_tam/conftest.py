@@ -1,8 +1,8 @@
 """Fixture của máy chủ trung tâm (tests/may_chu_trung_tam/) — cần PostgreSQL thử: TRUNG_TAM_DB_THU (biến môi trường hoặc
 .secrets/trung_tam.env, tạo bằng trung_tam/tao_csdl_dev.ps1). Không có → mọi test dùng CSDL bỏ qua kèm lý do; test không cần CSDL vẫn chạy.
 
-CSDL thử bị XÓA SẠCH (schema public) đầu mỗi lượt pytest rồi `alembic upgrade head` — đừng trỏ TRUNG_TAM_DB_THU vào CSDL thật (tên CSDL
-không có khúc "thu" là dừng ngay: http_that.kiem_csdl_thu).
+CSDL thử bị XÓA SẠCH (schema public) đầu mỗi lượt pytest rồi `banin-csdl len` dựng lại bằng migration sqlx — đừng trỏ TRUNG_TAM_DB_THU
+vào CSDL thật (tên CSDL không có khúc "thu" là dừng ngay: http_that.kiem_csdl_thu).
 Mỗi CSDL thử chỉ MỘT lượt pytest dùng một lúc (cho_luot — khóa của PostgreSQL): nhiều phiên làm việc cùng chạy test trên một máy thì
 lượt sau chờ lượt trước chạy xong các test của gói này, không xóa bảng dưới chân nhau. Chạy song song (pytest-xdist `-n`): mỗi tiến trình
 một CSDL thử riêng `<tên>_gw0`… (http_that.csdl_cua_tien_trinh), cùng các quy tắc trên.
@@ -20,7 +20,9 @@ Test viết mới: dựng dữ liệu bằng `phien` hay qua API, gọi bằng m
 giả qua gia_lap — là chạy được cả hai chế độ."""
 
 import dataclasses
+import os
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -32,15 +34,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 sqlalchemy = pytest.importorskip('sqlalchemy', reason='thiếu thư viện máy chủ trung tâm (pip install -r trung_tam/requirements.txt)')
-pytest.importorskip('alembic')
 pytest.importorskip('psycopg')
 
-from alembic import command                                   # noqa: E402
 from sqlalchemy import create_engine, text                    # noqa: E402
 from sqlalchemy.orm import sessionmaker                       # noqa: E402
 
 from trung_tam.cau_hinh import CauHinh, lay                   # noqa: E402
-from trung_tam.csdl import cau_hinh_alembic                   # noqa: E402
 
 from . import gia_lap as GL                                   # noqa: E402
 from . import http_that                                       # noqa: E402
@@ -103,10 +102,22 @@ def _bao(config, cau):
             man_hinh.write_line(cau)
 
 
+BIEN_CSDL_RUST = 'BANIN_CSDL_RUST'
+
+
+def _nhi_phan_banin_csdl():
+    """Đường dẫn nhị phân `banin-csdl` (cargo build -p csdl); không có thì bỏ qua như test_sqlx_migrate.py cũ đã làm."""
+    p = os.environ.get(BIEN_CSDL_RUST, '')
+    if not p or not Path(p).is_file():
+        pytest.skip(f'chưa có nhị phân banin-csdl ({BIEN_CSDL_RUST}=<đường dẫn>, cargo build -p csdl)')
+    return p
+
+
 @pytest.fixture(scope='package')
 def engine_thu(url_thu, request):
     """Phạm vi là GÓI test này (không phải cả lượt pytest): chạy cả bộ `pytest tests/` thì khóa nhả ngay khi xong các test máy chủ
     trung tâm, không giữ tới hết lượt."""
+    nhi_phan = _nhi_phan_banin_csdl()
     engine = create_engine(url_thu)
     giu = engine.connect().execution_options(isolation_level='AUTOCOMMIT')      # kết nối riêng chỉ để giữ khóa
     try:
@@ -114,7 +125,9 @@ def engine_thu(url_thu, request):
         with engine.begin() as kn:
             kn.execute(text('DROP SCHEMA public CASCADE'))
             kn.execute(text('CREATE SCHEMA public'))
-            command.upgrade(cau_hinh_alembic(kn), 'head')
+        r = subprocess.run([nhi_phan, 'len', '--db', url_thu], capture_output=True, text=True, encoding='utf-8',
+                           errors='replace', timeout=300)
+        assert r.returncode == 0, f'banin-csdl len lỗi trên CSDL thử: {r.stderr}'
         yield engine
     finally:
         giu.execute(text('SELECT pg_advisory_unlock_all()'))     # kết nối trả về bể vẫn mở — phải nhả khóa tường minh

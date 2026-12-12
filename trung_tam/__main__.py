@@ -1,6 +1,6 @@
 """python -m trung_tam [--dia-chi 127.0.0.1] [--cong 8600] — chạy máy chủ trung tâm bằng uvicorn.
 
-Trên máy chủ thật đặt sau Caddy (HTTPS) và nghe 127.0.0.1; trước khi chạy bản mới: `alembic -c trung_tam/alembic.ini upgrade head`."""
+Trên máy chủ thật đặt sau Caddy (HTTPS) và nghe 127.0.0.1; trước khi chạy bản mới: `banin-csdl len` (chuỗi kết nối từ TRUNG_TAM_DB_URL)."""
 
 import argparse
 import logging
