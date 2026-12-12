@@ -61,12 +61,17 @@ DUOI_QB = {
     ('may_chu/src/tuyen_ghi/nhat_ky_xuat.rs', 'FROM nhat_ky WHERE true'): ' ORDER BY id DESC LIMIT $1',
 }
 
-# Câu đã biết không chuẩn bị được: (tệp, đoạn trong câu) → lý do. Để trống — câu hỏng thật thì sửa ở Rust.
-# Ngoại lệ: so_do.rs đọc pg_stat_statements (extension tùy chọn, chỉ phục vụ tuyến truy-vấn-chậm); CSDL thử chạy bằng
+# Câu đã biết không chuẩn bị được: (tệp, đoạn trong câu) → lý do. Câu hỏng thật thì sửa ở Rust, trừ các ngoại lệ dưới đây —
+# chúng chỉ chạy được trên CSDL có đúng thứ nó đọc, mà CSDL thử do `banin-csdl len` dựng không có.
+# so_do.rs đọc pg_stat_statements (extension tùy chọn, chỉ phục vụ tuyến truy-vấn-chậm); CSDL thử chạy bằng
 # role banin_dev (chỉ CREATEDB, không superuser — xem trung_tam/tao_csdl_dev.ps1) nên không cài được extension, hai câu này
 # không PREPARE được ở đây. Tuyến chạy thật đã tự hủy savepoint khi extension chưa bật (so_do.rs) nên không phải lỗi code.
+# csdl/src/main.rs đọc alembic_version trong lệnh `danh-dau` (chỉ chạy trên CSDL do Alembic dựng, sau khi đã kiểm tra bảng có
+# tồn tại); CSDL thử do `banin-csdl len` dựng nên không có bảng này — trước đợt cắt, CSDL thử dựng bằng Alembic nên câu này
+# PREPARE được, sau đợt cắt thì không (12/12/2026).
 BIET_HONG = {
     ('may_chu/src/tuyen/so_do.rs', 'FROM pg_stat_statements'): 'extension pg_stat_statements chưa bật trên CSDL thử',
+    ('csdl/src/main.rs', 'FROM alembic_version'): 'chỉ chạy trên CSDL do Alembic dựng (lệnh danh-dau); CSDL thử do sqlx dựng không có bảng này',
 }
 
 KIEU_TEXT = 25          # oid của text
