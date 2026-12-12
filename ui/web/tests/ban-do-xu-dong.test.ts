@@ -118,7 +118,7 @@ describe('xứ đồng của thửa (xuDongCuaThua / moTa)', () => {
   it('không khớp thì rỗng; danh sách rỗng thì rỗng', () => {
     expect(xuDongCuaThua(thua({ ghi_chu: 'Đồng Không Có' }), XU_DONG)).toBe('')
     expect(xuDongCuaThua(thua({ ghi_chu: 'xứ đồng Năm Sống' }), [])).toBe('')
-    expect(xuDongCuaThua(thua(), undefined as unknown as DuLieuTo['xu_dong'])).toBe('')
+    expect(xuDongCuaThua(thua(), undefined as unknown as NonNullable<DuLieuTo['xu_dong']>)).toBe('')
   })
 
   it('moTa hiện dòng Xứ đồng khi có, không hiện khi không có; tên esc như dữ liệu khác', () => {
