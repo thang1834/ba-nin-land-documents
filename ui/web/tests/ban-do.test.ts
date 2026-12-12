@@ -106,7 +106,7 @@ describe('bản đồ: phím', () => {
     expect(spaceCuaPhanTu(el('div'))).toBe(false)
   })
   it('bảng phím tắt đủ các phím của bản cũ (bỏ ? 19/11/2026 — ? mở hộp Phím tắt chung)', () => {
-    expect(PHIM.map(p => p[0])).toEqual(['Space', 'T', 'F', 'P', '/', 'L', 'W', 'B', 'M', 'N', 'H', 'U', 'S', 'Esc', '+ / −', '← ↑ → ↓'])
+    expect(PHIM.map(p => p[0])).toEqual(['Space', 'T', 'F', 'P', '/', 'L', 'W', 'B', 'M', 'N', 'H', 'X', 'U', 'S', 'Esc', '+ / −', '← ↑ → ↓'])
   })
 })
 

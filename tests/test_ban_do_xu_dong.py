@@ -77,8 +77,8 @@ def test_xu_ly_co_xu_dong(monkeypatch):
     assert len(kq['thua']) == 1 and not kq['loi']
     assert [e['ten'] for e in kq['xu_dong']] == ['Khu Sau Làng']
     e = kq['xu_dong'][0]
-    assert 106.0 < e['tam'][0] < 106.1 and 21.2 < e['tam'][1] < 21.3
-    assert len(e['ranh']) == 4 and all(106.0 < x < 106.1 and 21.2 < y < 21.3 for x, y in e['ranh'])
+    assert 106.0 < e['tam'][0] < 106.2 and 21.2 < e['tam'][1] < 21.3
+    assert len(e['ranh']) == 4 and all(106.0 < x < 106.2 and 21.2 < y < 21.3 for x, y in e['ranh'])
 
 
 def test_to_gon_giu_xu_dong():

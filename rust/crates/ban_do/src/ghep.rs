@@ -536,7 +536,7 @@ pub fn xu_dong(texts: &[Chu], doan: &[Doan], ma_loai_dat: &HashSet<String>, leve
         return Ok(Vec::new());
     }
     let (Some(re_thon), Some(re_khong_chu)) = (THON.as_ref(), KHONG_PHAI_CHU.as_ref()) else {
-        return Err(khong_chac("mẫu không dựng được"));
+        return khong_chac("mẫu không dựng được");
     };
     let nhan: Vec<Nhan> = texts
         .iter()
@@ -545,7 +545,7 @@ pub fn xu_dong(texts: &[Chu], doan: &[Doan], ma_loai_dat: &HashSet<String>, leve
             lines: t.lines.clone(),
         })
         .collect();
-    let giai = giai_ma_texts(&nhan)?;
+    let giai = giai_ma_texts(&nhan);
     let mut ten_ds: Vec<(String, f64, f64)> = Vec::new();
     for (t, l) in texts.iter().zip(giai) {
         if !lv_xd.contains(&chuan_level(&t.level)) {
@@ -556,7 +556,7 @@ pub fn xu_dong(texts: &[Chu], doan: &[Doan], ma_loai_dat: &HashSet<String>, leve
         if ten.is_empty() {
             continue;
         }
-        if !matches!(phan_loai(&ten, ma_loai_dat)?, LoaiNhan::Ten(_)) {
+        if !matches!(phan_loai(&ten, ma_loai_dat), LoaiNhan::Ten(_)) {
             continue;
         }
         if re_thon.is_match(&ten) || re_khong_chu.is_match(&ten) {
@@ -574,7 +574,7 @@ pub fn xu_dong(texts: &[Chu], doan: &[Doan], ma_loai_dat: &HashSet<String>, leve
     } else {
         dung_da_giac(&net, true)?.da_giac
     };
-    let khung: Vec<[f64; 4]> = da_giac.iter().map(khung_bao).collect();
+    let khung: Vec<[f64; 4]> = da_giac.iter().map(|p| khung_bao(p)).collect::<loi::Kq<_>>()?;
     let dt: Vec<f64> = da_giac.iter().map(|p| dien_tich(p).abs()).collect();
     let mut gom: HashMap<(String, Option<usize>), XuDong> = HashMap::new();
     for (ten, x, y) in ten_ds {
