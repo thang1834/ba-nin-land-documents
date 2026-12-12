@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 01/12/2026: kế hoạch cải thiện **49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ** (65); máy chủ **285 / 287** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`).
+Tổng 01/12/2026: kế hoạch cải thiện **49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ** (65); máy chủ **286 / 287** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`; lên 286 ngày 12/12/2026 sau #1004).
 
 ## 1. Cần người dùng
 
@@ -101,6 +101,6 @@ Tổng 01/12/2026: kế hoạch cải thiện **49 xong · 8 một phần · 5 c
 
 Nhịp chốt 29/11/2026: ban ngày gộp PR liên tục (kiểm chéo + test liên quan trên máy); khi việc hòm hòm (thường buổi tối) báo người dùng, được đồng ý mới chạy một lượt CI đủ trên `main` mới nhất rồi đưa lên. Sửa gấp theo yêu cầu người dùng thì đưa lên ngay với test liên quan.
 
-- Máy chủ thật đang chạy `c6d103af` (29/11/2026 sáng). Lượt tới mang: #877 #879 #881 #882 #883 #884 #885 #886 #887 #888 #889 #890 #891 #892.
+- Máy chủ thật đang chạy `a34207c94` (12/12/2026 tối). Lượt này mang #1004 (cắt Alembic→sqlx + tuyến suc-khoe, 286/287); CI Kiểm #659 + Rust #197 xanh trên main trước khi đưa lên. Lượt đầu tự lùi (mã 41) vì `banin-csdl` trên máy chủ còn bản cũ bắt buộc `--db` mà `cap_nhat.sh` mới gọi `len` không `--db` — dựng lại nhị phân từ `a34207c` trên máy chủ rồi đưa lại thì lên, kiểm khói `sqlx-0007` đạt.
 - Lượt đưa lên tối 29/11/2026 làm thêm (người dùng chốt): sinh lại Caddyfile (HSTS) và bật `pg_stat_statements` — mục 1.1 *Đã chốt*.
 
