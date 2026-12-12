@@ -96,8 +96,11 @@ def _luoc_do(ket_noi):
     for ten in sorted(insp.get_table_names()):
         if ten == '_sqlx_migrations':
             continue
+        # SQLAlchemy 2.1: get_columns() không còn trả khóa 'primary_key' (chỉ còn name/type/nullable/default/
+        # autoincrement/comment) — khóa chính lấy qua get_pk_constraint (12/12/2026).
+        khoa_chinh = set(insp.get_pk_constraint(ten)['constrained_columns'])
         ra[ten] = {
-            'cot': {c['name']: (_chuan_kieu(c['type']), bool(c['nullable']), bool(c['primary_key']))
+            'cot': {c['name']: (_chuan_kieu(c['type']), bool(c['nullable']), c['name'] in khoa_chinh)
                     for c in insp.get_columns(ten)},
             'duy_nhat': sorted(tuple(u['column_names']) for u in insp.get_unique_constraints(ten)),
             'khoa_ngoai': sorted((tuple(f['constrained_columns']), f['referred_table'], tuple(f['referred_columns']))
@@ -154,7 +157,7 @@ def test_migration_thon_cu_chuyen_sang_danh_sach_giu_thu_tu(ket_noi):
     def tho():
         return dict(ket_noi.execute(text('SELECT ten, thon_cu FROM thon')).all())
 
-    assert tho()['Mặc định'] == {}
+    assert tho()['Mặc định'] == []    # đọc thô thấy dạng lưu (danh sách, server_default='[]'); {} chỉ là dạng nhìn qua ORM
     assert tho()['Có thôn cũ'] == {'Xóm Dài Hơn': ['3', '4'], 'Giữa': [], 'Cũ': ['1']}      # dữ liệu cũ dạng object, gieo bằng tay
     from sqlalchemy.orm import Session
     with Session(bind=ket_noi, join_transaction_mode='create_savepoint') as p:

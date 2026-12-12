@@ -366,6 +366,30 @@ def _xep_cap_phan_loai(yc):
     return ra
 
 
+def _chuan_thu_tu_phan_loai(yc):
+    """Sắp xếp mảng `tdp` trong body PUT phan-loai theo (tdp, phien) trước khi so.
+
+    Cùng gốc với _xep_cap_phan_loai: thứ tự mảng đi theo mtime file PHAN_LOAI, mà keo ghi lại 2 file theo thứ tự
+    khác nhau giữa 2 bản nên mảng có thể đảo (lượt Python Thôn A trước, lượt Rust TDP trống trước) — máy chủ lưu
+    theo đường dẫn nên không ảnh hưởng ngữ nghĩa. Chỉ chạm body PUT phan-loai, giữ nguyên mọi thứ khác.
+    """
+    import json
+    ra = []
+    for method, duong, loai, xt, than in yc:
+        if method == 'PUT' and duong.endswith('/ban-do/phan-loai'):
+            try:
+                obj = json.loads(than.decode('utf-8'))
+            except (ValueError, UnicodeDecodeError):
+                ra.append((method, duong, loai, xt, than))
+                continue
+            tdp = obj.get('tdp')
+            if isinstance(tdp, list):
+                obj['tdp'] = sorted(tdp, key=lambda t: (t.get('tdp', ''), t.get('phien', '')))
+                than = json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        ra.append((method, duong, loai, xt, than))
+    return ra
+
+
 def test_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(mau, tmp_path):
     """Quy chủ sửa trên máy chủ → dòng nhật ký mới (một dòng đã có thì bỏ) + ô của file phân loại TDP; TDP không có phiên Bước 1 → ✗."""
     ds = [{'ma': '5_1', 'nguoi': 'Người Web', 'gia_tri': {'Tên chủ': 'Chủ Web', 'Ghi chú': 'gc web', 'TDP': 'Thôn A', 'Phiên': 'b1_thon_a',
@@ -406,9 +430,10 @@ def test_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(mau, tmp_path):
                 duong, than = duong.replace(sha, ten), than.replace(sha.encode(), ten.encode('utf-8'))
             yc.append((method, duong, loai, xt, than))
         kq['yc'] = yc
-    # Thứ tự hai cặp thư mục PHAN_LOAI có thể đổi chỗ giữa hai lượt: chuẩn hóa trước khi so.
+    # Thứ tự hai cặp thư mục PHAN_LOAI có thể đổi chỗ giữa hai lượt: chuẩn hóa trước khi so (cả thứ tự yêu cầu
+    # lẫn thứ tự mảng `tdp` trong body PUT phan-loai — cùng gốc mtime).
     for kq in (py, rs):
-        kq['yc'] = _xep_cap_phan_loai(kq['yc'])
+        kq['yc'] = _chuan_thu_tu_phan_loai(_xep_cap_phan_loai(kq['yc']))
     assert '✓ quy chủ trên máy chủ: kéo về 5 ô của 4 thửa' in py['ra'] and 'TDP thôn z không có phiên Bước 1' in py['ra'], py['ra']
     _so(py, rs)
 
