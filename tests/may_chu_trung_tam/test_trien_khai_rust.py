@@ -611,6 +611,9 @@ def test_cap_nhat_doan_rust_bang_bash_gia(tmp_path, sha, ma_py):
     bash = _bash()
     moi, py, ghi = tmp_path / 'moi', tmp_path / 'py', tmp_path / 'goi.txt'
     (moi / 'rust').mkdir(parents=True)
+    # Đoạn `rust cai` của cap_nhat.sh mới chỉ chạy khi $MOI/rust còn file thật (gói deploy luôn có rust/crates/csdl/migrations
+    # nên thư mục luôn tồn tại; lượt không gửi kèm bộ Rust thì bỏ qua, không in cảnh báo oan) — đặt một file giả làm bộ gửi kèm.
+    (moi / 'rust' / 'banin').write_text('nhi phan gia', encoding='utf-8')
     _lenh_gia(py, ghi, ma_py)
     ma = (f'set -euo pipefail\nset -- x "$SHA_THU"\nMOI="{moi.as_posix()}"\nPY="{py.as_posix()}"\n'
           f'VH_RUST="{(tmp_path / "khong_co").as_posix()}"\n'
@@ -632,6 +635,8 @@ def test_cap_nhat_lenh_van_hanh_qua_vo_khi_da_bat_rust(tmp_path, rust, vo, ma_le
     bash = _bash()
     moi, app, bin_, ghi = tmp_path / 'moi', tmp_path / 'app', tmp_path / 'bin', tmp_path / 'goi.txt'
     (moi / 'rust').mkdir(parents=True)
+    # Như trên: đoạn `rust cai` mới chỉ chạy khi $MOI/rust còn file thật — đặt một file giả làm bộ gửi kèm.
+    (moi / 'rust' / 'banin').write_text('nhi phan gia', encoding='utf-8')
     bin_.mkdir()
     py, vh_rust, thang = tmp_path / 'py', tmp_path / 'banin-van-hanh-rust', tmp_path / 'goi_thang.txt'
     _lenh_gia(py, ghi, ma_lenh)
