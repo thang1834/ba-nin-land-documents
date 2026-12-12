@@ -62,10 +62,10 @@ describe('hiện xứ đồng (ban-do-leaflet)', () => {
     expect(cb.checked).toBe(false)
     cb.checked = true; cb.dispatchEvent(new Event('change'))
     expect(nhanXuDong(el)).toEqual(['Đồng Cửa', 'xứ đồng Năm Sống'])
-    expect(el.querySelectorAll('.leaflet-overlay-pane path').length).toBe(2)   // 1 thửa + 1 ranh xứ đồng
+    expect(el.querySelectorAll('.leaflet-pane path').length).toBe(2)   // 1 thửa (pane bộ chính) + 1 ranh xứ đồng (pane phủ)
     cb.checked = false; cb.dispatchEvent(new Event('change'))
     expect(nhanXuDong(el)).toEqual([])
-    expect(el.querySelectorAll('.leaflet-overlay-pane path').length).toBe(1)
+    expect(el.querySelectorAll('.leaflet-pane path').length).toBe(1)
     bd.huy()
   })
 
