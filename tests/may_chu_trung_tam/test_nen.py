@@ -85,7 +85,10 @@ def _chuan_kieu(kieu):
     from sqlalchemy.types import TypeDecorator
     while isinstance(kieu, TypeDecorator):
         kieu = kieu.impl
-    return re.sub(r'\s+', ' ', str(kieu.compile(dialect=postgresql.dialect()))).strip().upper().replace(', ', ',')
+    # PostgreSQL: FLOAT không ghi độ chính xác chính là DOUBLE PRECISION (kiểu Float của SQLAlchemy biên dịch ra
+    # FLOAT, còn inspector đọc lại từ CSDL là DOUBLE PRECISION) — chuẩn hóa để hai bên khớp (12/12/2026).
+    return re.sub(r'\bFLOAT\b', 'DOUBLE PRECISION',
+                  re.sub(r'\s+', ' ', str(kieu.compile(dialect=postgresql.dialect()))).strip().upper().replace(', ', ','))
 
 
 def _luoc_do(ket_noi):
