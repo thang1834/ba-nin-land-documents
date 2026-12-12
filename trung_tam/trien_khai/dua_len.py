@@ -4,7 +4,8 @@ python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--b
                                                                     [--bat-chap-viec] [--rust-ci [THƯ_MỤC] | --rust <banin-phu-phan-loai>]
                                                                     [--rust-ci-repo OWNER/REPO] [--chi-in]
 
-Đóng gói đúng phần máy chủ cần từ một commit (`git archive`: trung_tam/, scripts/, ui/ (của ui/web chỉ dist/), data/templates, hai file thư viện)
+Đóng gói đúng phần máy chủ cần từ một commit (`git archive`: trung_tam/, scripts/, ui/ (của ui/web chỉ dist/), data/templates, hai file thư viện,
+rust/crates/csdl/migrations/ (file migration sqlx — cap_nhat.sh đếm làm số kỳ vọng cho kiểm khói))
 — thay đổi chưa commit không đi theo — chép sang bằng scp, giải nén vào /opt/banin/moi rồi gọi cap_nhat.sh trên máy chủ.
 --cai-dat: lần đầu (hay khi đổi tên miền) chạy thêm cai_dat.sh trước đó — nhiều tên miền thì phân cách dấu phẩy, tên đầu là tên chính
 (16/11/2026: --cai-dat app.banin.id.vn,129-221-140-229.sslip.io). Máy chủ không cần quyền đọc kho GitHub.
@@ -44,7 +45,8 @@ from trung_tam import cau_hinh  # noqa: E402
 
 # ui/web: chỉ bản dựng dist/ (bản web /lam-viec/ — trung_tam/routers/web.py); bỏ mã nguồn Vue, test, tệp cấu hình dựng ở gốc ui/web
 PHAN_MA = ['trung_tam', 'scripts', 'ui', ':(exclude,glob)ui/web/*', ':(exclude)ui/web/src', ':(exclude)ui/web/tests', ':(exclude)ui/web/public',
-           'data/templates', 'requirements.txt', 'requirements-cpu.txt', 'constraints.txt']
+           'data/templates', 'requirements.txt', 'requirements-cpu.txt', 'constraints.txt',
+           'rust/crates/csdl/migrations']  # file migration sqlx: cap_nhat.sh đếm làm số kỳ vọng (sqlx-NNNN) cho kiểm khói
 GOI = '/tmp/banin-ma.tar.gz'
 GOI_RUST = '/tmp/banin-rust.tar.gz'
 MOI = '/opt/banin/moi'
