@@ -36,6 +36,7 @@ import { cotThuaMacDinh, huongLat, KHOA_DOI, KHOA_TRAI, laPhimIn, trongVung } fr
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import PhieuKeThua from '../components/nhap_don/PhieuKeThua.vue'
 import { apDungPhieu, cauDeThua, type DongPhieu, TIEU_DE_PHIEU } from '../components/nhap_don/phieu-ke-thua'
+import { docDienNhanh, GOI_Y_DIEN_NHANH, NUT_DIEN_NHANH } from '../components/nhap_don/dien-nhanh'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import { anhDonRust } from '../api/anh-don'
@@ -162,6 +163,21 @@ function apPhieu(dong: DongPhieu[]) {
   try {
     thongBao(apDungPhieu({ f, dangSua: !!sua.value, themDong: () => themDong(), dienDiaChiDong }, dong).cau, 'success')
     moPhieu.value = false
+  } catch (e) {
+    if (!(e instanceof LoiApi)) throw e
+    thongBao(e.loi, 'warning')
+  }
+}
+// 14/12/2026 — Điền nhanh tờ thửa (components/nhap_don/dien-nhanh.ts): như bản mobile, mỗi dòng một thửa "tờ thửa"
+// ("1 2" hay "1_2" là tờ 1 thửa 2, thêm diện tích nếu có) gõ/dán vào hộp dưới lưới rồi áp vào bảng như phiếu kê thửa.
+const moDienNhanh = ref(false)
+const chuDienNhanh = ref('')
+const dongDienNhanh = computed(() => docDienNhanh(chuDienNhanh.value))
+function apDienNhanh() {
+  try {
+    thongBao(apDungPhieu({ f, dangSua: !!sua.value, themDong: () => themDong(), dienDiaChiDong }, dongDienNhanh.value).cau, 'success')
+    chuDienNhanh.value = ''
+    moDienNhanh.value = false
   } catch (e) {
     if (!(e instanceof LoiApi)) throw e
     thongBao(e.loi, 'warning')
@@ -820,6 +836,17 @@ usePhimTrang(() => [
                       :title="NHAN_SO_THEM" @keydown.enter.prevent="themNDong" />
               <UButton v-if="!cotThuaMacDinh(thuTuCot)" label="Thứ tự cột mặc định" :icon="bieuTuong('undo')" color="neutral" variant="ghost" size="sm"
                        :title="NUT_COT_MAC_DINH" @click="cotVeMacDinh" />
+              <UButton :label="NUT_DIEN_NHANH" color="neutral" variant="ghost" size="sm" :title="GOI_Y_DIEN_NHANH"
+                       @click="moDienNhanh = !moDienNhanh" />
+            </div>
+            <div v-if="moDienNhanh" class="mt-1">
+              <UTextarea v-model="chuDienNhanh" :rows="6" autoresize class="w-full" :placeholder="GOI_Y_DIEN_NHANH"
+                         :aria-label="NUT_DIEN_NHANH" />
+              <div class="mt-1 flex items-center gap-2">
+                <UButton :label="`Đưa ${dongDienNhanh.length} thửa vào bảng`" size="sm" :disabled="!dongDienNhanh.length"
+                         @click="apDienNhanh" />
+                <span class="text-sm text-[var(--gtdd-chu-phu)]">{{ GOI_Y_DIEN_NHANH }}</span>
+              </div>
             </div>
           </template>
           <template v-else>
