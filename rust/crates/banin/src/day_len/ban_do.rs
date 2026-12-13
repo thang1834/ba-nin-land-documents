@@ -127,6 +127,10 @@ fn dong_goi(tj: &J) -> Kq<(String, Vec<u8>, J)> {
     g.dat("to", t.lay("to").cloned().unwrap_or_default());
     g.dat("loi", t.lay("loi").filter(|v| v.co()).cloned().unwrap_or_else(|| J::from("")));
     g.dat("thua", J::Ds(thua));
+    g.dat(
+        "xu_dong",
+        t.lay("xu_dong").filter(|v| v.co()).cloned().unwrap_or_else(|| J::Ds(vec![])),
+    );
     let b = gon(&J::Tu(g)).or_else(|_| nhuong("số NaN trong tờ"))?.into_bytes();
     let mut goc = Tu::default();
     goc.dat("nguon", chu(t, "nguon"));
@@ -598,7 +602,7 @@ mod tests {
         let tj =
             json::doc(r#"{"to": 5, "nguon": "a.dgn", "thua": [{"so_thua": "1", "x": 2, "chu": "A"}], "loi": null}"#).unwrap_or_default();
         let (sha, _, goc) = dong_goi(&tj).unwrap_or_else(|_| (String::new(), Vec::new(), J::Rong));
-        assert_eq!(sha, sha256(br#"{"to":5,"loi":"","thua":[{"so_thua":"1","chu":"A"}]}"#));
+        assert_eq!(sha, sha256(br#"{"to":5,"loi":"","thua":[{"so_thua":"1","chu":"A"}],"xu_dong":[]}"#));
         assert_eq!(goc.lay("nguon"), Some(&J::from("a.dgn")));
     }
 }
