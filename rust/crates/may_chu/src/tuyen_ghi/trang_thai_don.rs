@@ -143,7 +143,7 @@ pub async fn luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             return tra_v::loi(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "du_lieu_sai",
-                &cau_gia_tri(k, cac),
+                &cau_gia_tri(k, &cac[1..]),
                 vec![("truong", V::from("gia_tri"))],
             );
         }
