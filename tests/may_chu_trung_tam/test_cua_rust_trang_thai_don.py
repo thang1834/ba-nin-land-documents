@@ -50,6 +50,11 @@ HL = BD + '/trang-thai-don/hang-loat'
 MA_205 = [f'3_{i}' for i in range(1, 206)]
 MA_5001 = [f'x_{i}' for i in range(5001)]
 
+TUYEN = {
+    ('PUT', '/api/v1/dia-ban/{id}/ban-do/trang-thai-don'),
+    ('PUT', '/api/v1/dia-ban/{id}/ban-do/trang-thai-don/hang-loat'),
+}      # test_cua_rust_ghi.py: hai tuyến này phủ ở file này
+
 
 class May:
     pass
