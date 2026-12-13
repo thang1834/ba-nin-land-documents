@@ -235,6 +235,8 @@ BANG = {
     'GET /api/v1/dia-ban/{id_}/ban-do/tim-chu': X(params={'q': 'x'}),
     'GET /api/v1/dia-ban/{id_}/ban-do/thua': X(params={'so_to': '1', 'ma': '1'}),
     'PUT /api/v1/dia-ban/{id_}/ban-do/quy-chu': S(json={'so_to': '1', 'ma': '1', 'gia_tri': {}, 'goc': {}}),
+    'PUT /api/v1/dia-ban/{id_}/ban-do/trang-thai-don': S(json={'so_to': '1', 'ma': '1', 'gia_tri': {}, 'goc': {}}),
+    'PUT /api/v1/dia-ban/{id_}/ban-do/trang-thai-don/hang-loat': S(json={'ma': ['1_1'], 'trang_thai': 'đã thu đơn'}),
     'GET /api/v1/dia-ban/{id_}/ban-do/dien-thoai': X(),
     'GET /api/v1/dia-ban/{id_}/ban-do/dien-thoai/to': X(params={'so_to': '1'}),
     # ---- nhap (lệnh day_len của máy quản trị; vài tuyến máy thợ cũng gọi)

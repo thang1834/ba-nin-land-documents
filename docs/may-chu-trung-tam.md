@@ -1543,9 +1543,9 @@ Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nh
 
 | Nhóm | Số tuyến |
 |---|---:|
-| Máy chủ Python (`trung_tam/routers/`) | 287 |
+| Máy chủ Python (`trung_tam/routers/`) | 289 |
 | Cửa Rust — tuyến đọc (`tuyen::BANG`) | 85 |
-| Cửa Rust — tuyến ghi (`tuyen_ghi::BANG`) | 176 |
+| Cửa Rust — tuyến ghi (`tuyen_ghi::BANG`) | 178 |
 | Cửa Rust — tuyến tệp (`tep::BANG`) | 25 |
 | Cửa Rust — tuyến chỉ có bản Rust (không có bản Python) | 3 |
 | Tuyến Python chưa có bản Rust | 1 |

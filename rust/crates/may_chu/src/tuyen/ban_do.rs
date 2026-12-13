@@ -36,7 +36,11 @@ const TIM_CHU_TOI_DA: usize = 200;
 const CHUA_CO_BO: &str = "Chưa có bộ bản đồ nào trên máy chủ trung tâm — quản trị viên đẩy bản đồ lên bằng lệnh day_len.";
 const O_QUY_CHU: [(&str, &str); 2] = [("chu", "Tên chủ"), ("ghi_chu", "Ghi chú")];
 /// Ô tab Tiến độ đơn → cột (ban_do.O_TRANG_THAI_DON, 13/12/2026).
-pub(crate) const O_TRANG_THAI_DON: [(&str, &str); 3] = [("trang_thai", "Trạng thái đơn"), ("in_lai", "In lại"), ("ghi_chu_don", "Ghi chú đơn")];
+pub(crate) const O_TRANG_THAI_DON: [(&str, &str); 3] = [
+    ("trang_thai", "Trạng thái đơn"),
+    ("in_lai", "In lại"),
+    ("ghi_chu_don", "Ghi chú đơn"),
+];
 /// Trạng thái đơn cho phép (ban_do.TRANG_THAI_DON).
 pub(crate) const TRANG_THAI_DON: [&str; 6] = ["", "đã thu đơn", "đã thu hồi", "đã scan gcn", "đã kiểm, chưa ký", "bán"];
 /// In lại cho phép (ban_do.IN_LAI).
