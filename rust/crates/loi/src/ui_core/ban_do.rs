@@ -852,3 +852,295 @@ pub fn khung_bao_wgs84(thua: &[V]) -> Kq<V> {
     let cap = |x: (f64, &V), y: (f64, &V)| V::Ds(vec![x.1.clone(), y.1.clone()]);
     Ok(V::Ds(vec![cap(a, b), cap(c, d)]))
 }
+
+// ---------------------------------------------------------------- xứ đồng từ tên thửa (tờ cũ, chưa xuất lại)
+/// Họ mở đầu tên người (`_HO_XD` của `ban_do.py`): tên bắt đầu bằng một họ này không phải xứ đồng.
+const HO_XD: [&str; 13] = [
+    "nguyễn", "trần", "lê", "phạm", "vũ", "đỗ", "đặng", "bùi", "hoàng", "ngô", "dương", "đinh", "lý",
+];
+/// Tiền tố xứ đồng, dài trước (`_XD` / `_TIEN_TO_XD`: `^(xứ đồng|đồng|xứ)\\b`).
+const TIEN_TO_XD: [&str; 3] = ["xứ đồng", "đồng", "xứ"];
+
+/// `ban_do._la_xu_dong`: giá trị thửa có phải tên xứ đồng không (quy tắc khảo sát 12/12/2026 trên 313 tờ Việt Yên):
+/// bắt đầu bằng 'xứ đồng' / 'đồng' / 'xứ' hoặc đúng 'giữa đồng'; loại tên người mở đầu bằng họ thường.
+fn la_xu_dong(v: &str) -> bool {
+    let s = py::cat(v);
+    if s.is_empty() {
+        return false;
+    }
+    let low = s.to_lowercase();
+    if HO_XD.iter().any(|h| low.starts_with(h)) {
+        return false;
+    }
+    TIEN_TO_XD.iter().any(|t| py::dau_la_tu(&low, t)) || low == "giữa đồng"
+}
+
+/// `ban_do._khoa_xu_dong`: khóa gom tên xứ đồng — NFC, chữ thường, bỏ tiền tố 'xứ đồng' / 'đồng' / 'xứ', gộp khoảng trắng.
+fn khoa_xu_dong(ten: &str) -> String {
+    let gap = py::casefold(py::cat(ten));
+    let s = py::nfc(&gap);
+    let s: &str = match TIEN_TO_XD.iter().find(|t| py::dau_la_tu(&s, t)) {
+        Some(t) => py::cat(&s[t.len()..]),
+        None => s.as_ref(),
+    };
+    py::noi_tu(s)
+}
+
+/// `str(t.get(k) or '')`: thiếu / rỗng / None → ''; chuỗi → nguyên văn; kiểu khác mà có giá trị thật → KhongChac.
+fn lay_chu(t: &Tu, k: &str) -> Kq<String> {
+    let v = get(t, k);
+    if !v.co() {
+        return Ok(String::new());
+    }
+    match v.that() {
+        V::Chu(s) => Ok(s.clone()),
+        _ => khong_chac("ô không phải chuỗi"),
+    }
+}
+
+/// Một nhóm tên xứ đồng đã gom: các dạng viết của tên, tổng có trọng số diện tích.
+struct GomXd {
+    ten: Vec<(String, usize)>,
+    x: f64,
+    y: f64,
+    w: f64,
+}
+
+/// `ban_do.xu_dong_tu_thua` — tên xứ đồng từ thửa của tờ đã xuất → `[{'ten', 'tam', 'ranh': None}]`
+/// (ranh None: chưa có ranh đa giác). Tên lấy từ ghi_chu (tách ';'), chu, dia_chi của thửa — cùng quy tắc
+/// khảo sát 12/12/2026; gom theo khóa chuẩn hóa (hoa/thường + tiền tố); tên hiện là dạng viết thường gặp
+/// nhất trong nhóm; tam = tâm có trọng số diện tích của các thửa mang tên (WGS84 [kinh độ, vĩ độ]); sắp xếp
+/// theo khóa chuẩn hóa để thứ tự ổn định. Dùng khi tờ chưa có lớp xứ đồng từ bộ xuất (tờ xuất trước bản mới).
+///
+/// Khác bản Python, dữ liệu lạ thì [`Loi::KhongChac`] để người gọi dùng bản Python thay vì đoán: tâm không
+/// phải hai số, ghi_chu / chu / dia_chi có giá trị thật mà không phải chuỗi.
+pub fn xu_dong_tu_thua(thua: &[V]) -> Kq<V> {
+    let mut gom: Vec<(String, GomXd)> = Vec::new();
+    for t in thua {
+        let t = tu(t)?;
+        let tam = get(t, "tam");
+        if !tam.co() {
+            continue;
+        }
+        let tam = tam.ds()?;
+        let [lon, lat, ..] = tam else {
+            return khong_chac("tâm thiếu tọa độ");
+        };
+        let (Some(lon), Some(lat)) = (o::so(lon), o::so(lat)) else {
+            return khong_chac("tâm không phải số");
+        };
+        let mut vals: Vec<String> = Vec::new();
+        for p in lay_chu(t, "ghi_chu")?.split(';') {
+            let p = py::cat(p);
+            if !p.is_empty() {
+                vals.push(p.to_string());
+            }
+        }
+        for k in ["chu", "dia_chi"] {
+            let v = lay_chu(t, k)?;
+            if !py::cat(&v).is_empty() {
+                vals.push(py::cat(&v).to_string());
+            }
+        }
+        // `dt = t.get('dien_tich_tinh') or 0; w = dt nếu là số > 0, không thì 1.0`
+        let w = o::so(get(t, "dien_tich_tinh")).filter(|w| *w > 0.0).unwrap_or(1.0);
+        for v in &vals {
+            if !la_xu_dong(v) {
+                continue;
+            }
+            let k = khoa_xu_dong(v);
+            if k.is_empty() {
+                continue;
+            }
+            let i = match gom.iter().position(|(kk, _)| *kk == k) {
+                Some(i) => i,
+                None => {
+                    gom.push((
+                        k,
+                        GomXd {
+                            ten: Vec::new(),
+                            x: 0.0,
+                            y: 0.0,
+                            w: 0.0,
+                        },
+                    ));
+                    gom.len() - 1
+                }
+            };
+            let g = &mut gom[i].1;
+            match g.ten.iter_mut().find(|(ten, _)| ten == v) {
+                Some((_, n)) => *n += 1,
+                None => g.ten.push((v.clone(), 1)),
+            }
+            g.x += lon * w;
+            g.y += lat * w;
+            g.w += w;
+        }
+    }
+    let mut ra: Vec<(String, V)> = Vec::new();
+    for (k, g) in gom {
+        let mut ten = g.ten;
+        ten.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let ten = ten.into_iter().next().map_or_else(String::new, |(t, _)| t);
+        let mut e = Tu::default();
+        e.dat("ten", ten);
+        e.dat(
+            "tam",
+            V::Ds(vec![V::Thuc(py::lam_tron(g.x / g.w, 7)), V::Thuc(py::lam_tron(g.y / g.w, 7))]),
+        );
+        e.dat("ranh", V::Rong);
+        ra.push((k, V::Tu(e)));
+    }
+    // Khóa gom bằng `_khoa_xu_dong(tên hiện)` của Python (tên hiện là một dạng viết trong nhóm nên khóa bằng nhau).
+    ra.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(V::Ds(ra.into_iter().map(|(_, v)| v).collect()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Thửa giả như `_thua_xd` của `tests/test_ban_do_xu_dong.py`.
+    fn thua(so: i64, tam: Option<(f64, f64)>, dt: V, ghi_chu: &str, chu: &str, dia_chi: &str) -> V {
+        let mut t = Tu::default();
+        t.dat("so_thua", so);
+        if let Some((lon, lat)) = tam {
+            t.dat("tam", V::Ds(vec![V::Thuc(lon), V::Thuc(lat)]));
+        }
+        t.dat("dien_tich_tinh", dt);
+        t.dat("ghi_chu", ghi_chu);
+        t.dat("chu", chu);
+        t.dat("dia_chi", dia_chi);
+        V::Tu(t)
+    }
+
+    /// Chạy rồi lấy kết quả; lỗi thì rớt test (không `unwrap` để clippy `--all-targets` khỏi báo thêm).
+    fn chay(thua: &[V]) -> V {
+        let kq = xu_dong_tu_thua(thua);
+        assert!(kq.is_ok(), "xu_dong_tu_thua báo lỗi: {kq:?}");
+        let Ok(v) = kq else { return V::Ds(Vec::new()) };
+        v
+    }
+
+    /// Một mục kết quả: `(tên, tâm, ranh có hay không)`.
+    type Muc = (String, Option<(f64, f64)>, bool);
+
+    /// Các mục kết quả, để so gọn.
+    fn tom_tat(kq: &V) -> Vec<Muc> {
+        let mut ra = Vec::new();
+        if let Ok(ds) = kq.ds() {
+            for e in ds {
+                if let Ok(e) = tu(e) {
+                    let ten = get(e, "ten").chu().unwrap_or("").to_string();
+                    let tam = match get(e, "tam").ds() {
+                        Ok([lon, lat, ..]) => match (o::so(lon), o::so(lat)) {
+                            (Some(x), Some(y)) => Some((x, y)),
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    ra.push((ten, tam, get(e, "ranh").co()));
+                }
+            }
+        }
+        ra
+    }
+
+    #[test]
+    fn xu_dong_tu_thua_gom_theo_ten() {
+        let thua = vec![
+            thua(1, Some((106.05, 21.25)), V::So(100), "xứ đồng Năm Sống", "", ""),
+            thua(2, Some((106.06, 21.26)), V::So(200), "xứ đồng Năm Sống; BHK", "", ""),
+            thua(3, Some((106.07, 21.27)), V::So(300), "", "Đồng Cửa", ""),
+            thua(4, Some((106.08, 21.28)), V::So(400), "", "Nguyễn Văn A", "Thôn Trại Đồi"),
+            thua(5, Some((106.09, 21.29)), V::So(500), "BHK", "", ""),
+        ];
+        assert_eq!(
+            tom_tat(&chay(&thua)),
+            vec![
+                ("Đồng Cửa".to_string(), Some((106.07, 21.27)), false),
+                ("xứ đồng Năm Sống".to_string(), Some((106.0566667, 21.2566667)), false),
+            ]
+        );
+    }
+
+    #[test]
+    fn xu_dong_tu_thua_chuan_hoa_hoa_thuong_va_tien_to() {
+        let thua = vec![
+            thua(1, Some((106.05, 21.25)), V::So(100), "Đồng Thóc", "", ""),
+            thua(2, Some((106.06, 21.26)), V::So(100), "Đồng Thóc", "", ""),
+            thua(3, Some((106.07, 21.27)), V::So(100), "ĐỒNG THÓC", "", ""),
+            thua(4, Some((106.08, 21.28)), V::So(100), "ĐỒNG THÓC", "", ""),
+            thua(5, Some((106.09, 21.29)), V::So(100), "ĐỒNG THÓC", "", ""),
+            thua(6, Some((106.10, 21.30)), V::So(100), "Xứ đồng Bãi Cháy", "", ""),
+            thua(7, Some((106.11, 21.31)), V::So(100), "Đồng Bãi Cháy", "", ""),
+        ];
+        let ten: Vec<String> = tom_tat(&chay(&thua)).into_iter().map(|(t, _, _)| t).collect();
+        assert_eq!(ten, vec!["Xứ đồng Bãi Cháy".to_string(), "ĐỒNG THÓC".to_string()]);
+    }
+
+    #[test]
+    fn xu_dong_tu_thua_bo_thua_khong_tam_va_rong() {
+        assert!(tom_tat(&chay(&[])).is_empty());
+        let t = thua(1, None, V::So(100), "Đồng Cửa", "", "");
+        assert!(tom_tat(&chay(&[t])).is_empty());
+    }
+
+    #[test]
+    fn xu_dong_tu_thua_trong_so_dien_tich() {
+        // diện tích 0 / chuỗi / âm → trọng số 1.0 như Python (`dt > 0` mới lấy)
+        let thua = vec![
+            thua(1, Some((1.0, 2.0)), V::So(0), "Đồng A", "", ""),
+            thua(2, Some((3.0, 4.0)), V::Chu("100".to_string()), "Đồng A", "", ""),
+        ];
+        assert_eq!(tom_tat(&chay(&thua)), vec![("Đồng A".to_string(), Some((2.0, 3.0)), false)]);
+    }
+
+    #[test]
+    fn xu_dong_tu_thua_bo_ten_tro_va_dem_trung() {
+        // 'Đồng' trơ một mình: là xứ đồng nhưng khóa rỗng nên bị bỏ khi gom
+        let ds = vec![thua(1, Some((1.0, 2.0)), V::So(10), "Đồng", "", "")];
+        assert!(tom_tat(&chay(&ds)).is_empty());
+        // cùng tên ở cả ghi_chu và chu của một thửa được đếm hai lần như Python
+        let ds = vec![
+            thua(1, Some((1.0, 2.0)), V::So(10), "Đồng A", "Đồng A", ""),
+            thua(2, Some((3.0, 4.0)), V::So(10), "đồng a", "", ""),
+        ];
+        assert_eq!(
+            tom_tat(&chay(&ds)),
+            vec![("Đồng A".to_string(), Some((1.6666667, 2.6666667)), false)]
+        );
+    }
+
+    #[test]
+    fn la_va_khoa_xu_dong() {
+        assert!(la_xu_dong("Đồng Cửa"));
+        assert!(la_xu_dong("giữa đồng"));
+        assert!(la_xu_dong("Giữa Đồng"));
+        assert!(la_xu_dong("Đồng"));
+        assert!(!la_xu_dong("Nguyễn Văn A"));
+        assert!(!la_xu_dong("nguyễn đồng"));
+        assert!(!la_xu_dong("xứđồng"));
+        assert!(!la_xu_dong("ĐồngX"));
+        assert!(!la_xu_dong(""));
+        assert_eq!(khoa_xu_dong("Đồng Thóc"), "thóc");
+        assert_eq!(khoa_xu_dong("ĐỒNG THÓC"), "thóc");
+        assert_eq!(khoa_xu_dong("Xứ đồng Bãi Cháy"), "bãi cháy");
+        assert_eq!(khoa_xu_dong("Đồng  Bãi   Cháy"), "bãi cháy");
+        assert_eq!(khoa_xu_dong("xứ  đồng   A"), "đồng a");
+        assert_eq!(khoa_xu_dong("giữa đồng"), "giữa đồng");
+        assert_eq!(khoa_xu_dong("Đồng"), "");
+    }
+
+    #[test]
+    fn xu_dong_tu_thua_du_lieu_la_thi_nhuong() {
+        let mut t = Tu::default();
+        t.dat("tam", V::Ds(vec![V::Thuc(1.0)]));
+        t.dat("ghi_chu", "Đồng A");
+        assert!(xu_dong_tu_thua(&[V::Tu(t)]).is_err());
+        let mut t = Tu::default();
+        t.dat("tam", V::Ds(vec![V::Thuc(1.0), V::Thuc(2.0)]));
+        t.dat("ghi_chu", V::So(5));
+        assert!(xu_dong_tu_thua(&[V::Tu(t)]).is_err());
+    }
+}
