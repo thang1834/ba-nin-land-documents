@@ -4,10 +4,11 @@
 //! - `migrations/0001_goc.sql`: lược đồ của Alembic `c5e1a9d3f7b2` (`pg_dump --schema-only`, sinh một lần bằng `sinh_goc.py`);
 //!   `0002`–`0007` viết tay theo các revision sau đó (`784e302166f0`, `d2f6b8a4c1e9`, `2c4f374671d6`, `dcb436a69fc2`,
 //!   `8a88e8244fb0`, `25a9fd3e1aa9`) — mỗi migration ghi revision tương ứng ở [`CAC_MIGRATION`], để `danh-dau` nhận cả CSDL
-//!   đang ở revision giữa chừng (chỉ đánh dấu tới đó).
+//!   đang ở revision giữa chừng (chỉ đánh dấu tới đó). `0008` (trạng thái đơn, 13/12/2026) không có revision Alembic
+//!   (Alembic đã bỏ): revision của nó là `""`, [`revision_to_so`] bỏ qua.
 //! - Thêm migration: file `migrations/<NNNN>_<mo_ta>.sql` (số liền sau, chữ thường không dấu) + một dòng ở [`CAC_MIGRATION`];
 //!   đã chạy trên máy chủ thì không sửa file (sqlx kiểm checksum). Không còn viết revision Alembic kèm theo; [`ALEMBIC_HEAD`]
-//!   chỉ còn là mốc lịch sử = revision của migration cuối (`25a9fd3e1aa9`).
+//!   chỉ còn là mốc lịch sử = revision của migration cuối có revision Alembic (`25a9fd3e1aa9`, tức `0007`).
 //! - Bảng ghi lượt: `_sqlx_migrations` (mặc định của sqlx); khóa advisory của sqlx giữ khi chạy (hai máy chủ cùng chạy thì lần lượt).
 
 use std::borrow::Cow;
@@ -58,11 +59,16 @@ pub const CAC_MIGRATION: &[(i64, &str, &str, &str)] = &[
         "25a9fd3e1aa9",
         include_str!("../migrations/0007_so_do_postgresql.sql"),
     ),
+    (8, "trang_thai_don", "", include_str!("../migrations/0008_trang_thai_don.sql")),
 ];
 
 /// Revision Alembic → số migration có cùng lược đồ; `None` khi revision không có trong ánh xạ (vd. revision mới hơn
-/// bộ migration của nhị phân này, hay revision trước `0001_goc.sql`).
+/// bộ migration của nhị phân này, hay revision trước `0001_goc.sql`). Revision rỗng (migration không có revision Alembic,
+/// từ `0008`) không ánh xạ.
 pub fn revision_to_so(rev: &str) -> Option<i64> {
+    if rev.is_empty() {
+        return None;
+    }
     CAC_MIGRATION.iter().find(|(_, _, r, _)| *r == rev).map(|(so, _, _, _)| *so)
 }
 
@@ -123,13 +129,17 @@ mod tests {
                 "2c4f374671d6",
                 "dcb436a69fc2",
                 "8a88e8244fb0",
-                "25a9fd3e1aa9"
+                "25a9fd3e1aa9",
+                "" // 0008 không có revision Alembic
             ]
         );
         for (so, _, rev, _) in CAC_MIGRATION {
+            if rev.is_empty() {
+                continue;
+            }
             assert_eq!(revision_to_so(rev), Some(*so));
         }
-        assert_eq!(revision_to_so(ALEMBIC_HEAD), Some(CAC_MIGRATION.len() as i64));
+        assert_eq!(revision_to_so(ALEMBIC_HEAD), Some(7)); // revision của 0007; 0008 không có revision Alembic
         assert_eq!(revision_to_so("45cae9d17be0"), None); // revision gốc Alembic, trước 0001_goc.sql
         assert_eq!(revision_to_so("000000000000"), None);
         assert_eq!(revision_to_so(""), None);

@@ -212,7 +212,7 @@ pub fn phu_nhat_ky(gd1: &Tu, moi: &Tu) -> Kq<V> {
         let (t, t_cu) = (get(d, "TDP"), get(cu, "TDP"));
         let mut r = cu.clone();
         if !(t.co() && t_cu.co() && tdp(t)? != tdp(t_cu)?) {
-            for c in ["Tên chủ", "Ghi chú", "Thông tin chủ"] {
+            for c in ["Tên chủ", "Ghi chú", "Thông tin chủ", "Trạng thái đơn", "In lại", "Ghi chú đơn"] {
                 if let Some(v) = d.lay(c) {
                     dat(&mut r, c, v.clone());
                 }
@@ -329,6 +329,9 @@ pub fn ghep<'a>(to_json: &Tu, gd1: &'a Tu, cap_nhat: &'a Tu, tdp_chon: &V) -> Kq
             ("dien_thoai", get_chu(c, "Số điện thoại")),
             ("ghi_chu_cap_nhat", get_chu(c, "Ghi chú")),
             ("cap_nhat_luc", get_chu(c, "Cập nhật lúc")),
+            ("trang_thai_don", get_chu(r, "Trạng thái đơn")),
+            ("in_lai", get_chu(r, "In lại")),
+            ("ghi_chu_don", get_chu(r, "Ghi chú đơn")),
         ] {
             dat(&mut x, k, v);
         }
@@ -389,7 +392,7 @@ pub fn tim_theo_chu<'a, R, E: From<Loi>>(
     thua: impl Iterator<Item = Result<ThuaTim<'a, R>, E>>,
     chuoi: &str,
     toi_da: usize,
-    chi_tiet: impl Fn(&R) -> Result<[V; 3], E>,
+    chi_tiet: impl Fn(&R) -> Result<[V; 6], E>,
 ) -> Result<(Vec<V>, i64), E> {
     let khoa = khong_dau_gon(chuoi);
     let tu: Vec<&str> = py::cac_tu(&khoa).collect();
@@ -414,7 +417,10 @@ pub fn tim_theo_chu<'a, R, E: From<Loi>>(
         d.dat("to", so_to);
         d.dat("thua", so_thua);
         d.dat("chu", ten.iter().find(|x| !x.is_empty()).map_or("", |x| x.as_ref()));
-        for (k, v) in ["loai_dat", "dien_tich", "tdp"].into_iter().zip(chi_tiet(&r)?) {
+        for (k, v) in ["loai_dat", "dien_tich", "tdp", "trang_thai_don", "in_lai", "ghi_chu_don"]
+            .into_iter()
+            .zip(chi_tiet(&r)?)
+        {
             d.dat(k, v);
         }
         ra.push(V::Tu(d));
@@ -424,7 +430,7 @@ pub fn tim_theo_chu<'a, R, E: From<Loi>>(
 
 /// Cột của ba tên và của chi tiết trong [`tim_theo_chu`].
 pub const COT_TEN: [&str; 3] = ["Chủ sử dụng xác minh", "Tên chủ", "Thông tin chủ"];
-pub const COT_CHI_TIET: [&str; 3] = ["Mã loại đất", "Diện tích", "TDP"];
+pub const COT_CHI_TIET: [&str; 6] = ["Mã loại đất", "Diện tích", "TDP", "Trạng thái đơn", "In lại", "Ghi chú đơn"];
 
 /// Thửa cho [`tim_theo_chu`] từ dict của bản Python.
 pub fn thua_tim<'a>(gd1: &'a Tu, cap_nhat: &'a Tu) -> impl Iterator<Item = Kq<ThuaTim<'a, &'a Tu>>> {
@@ -450,8 +456,8 @@ pub fn thua_tim<'a>(gd1: &'a Tu, cap_nhat: &'a Tu) -> impl Iterator<Item = Kq<Th
     })
 }
 
-/// Loại đất, diện tích, TDP của thửa (mỗi ô `or ''`).
-pub fn chi_tiet(r: &&Tu) -> Kq<[V; 3]> {
+/// Loại đất, diện tích, TDP, trạng thái đơn của thửa (mỗi ô `or ''`).
+pub fn chi_tiet(r: &&Tu) -> Kq<[V; 6]> {
     Ok(COT_CHI_TIET.map(|k| o::hoac_chu(get(r, k))))
 }
 
@@ -707,6 +713,9 @@ pub fn geojson(thua: &[V], bo: &V) -> Kq<V> {
             "dien_thoai",
             "ghi_chu_cap_nhat",
             "cap_nhat_luc",
+            "trang_thai_don",
+            "in_lai",
+            "ghi_chu_don",
         ] {
             p.dat(k, nguyen_ven(k)?);
         }

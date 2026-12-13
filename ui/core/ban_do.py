@@ -264,16 +264,17 @@ def ngoai_pham_vi(rec, tdp_chon=''):
 
 # ---------------------------------------------------------------- quy chủ chế độ máy: nhật ký → file phân loại (scripts/quy_chu.py)
 def phu_nhat_ky(gd1, moi):
-    """gd1 phủ giá trị mới nhất trong nhật ký quy chủ (moi = quy_chu.moi_nhat): cột Tên chủ / Ghi chú (sửa trên bản đồ) và Thông tin
-    chủ (lưu đơn ở trang Nhập đơn đăng ký — core/don_chu) của thửa cùng TDP (dòng nhật ký hay thửa chưa gắn TDP coi là khớp) — trang
-    thấy ngay ô vừa sửa, không chờ luồng nền ghi xong file phân loại. Không sửa gd1."""
+    """gd1 phủ giá trị mới nhất trong nhật ký quy chủ (moi = quy_chu.moi_nhat): cột Tên chủ / Ghi chú (sửa trên bản đồ), Trạng thái đơn /
+    In lại / Ghi chú đơn (tab Tiến độ đơn, 13/12/2026) và Thông tin chủ (lưu đơn ở trang Nhập đơn đăng ký — core/don_chu) của thửa cùng
+    TDP (dòng nhật ký hay thửa chưa gắn TDP coi là khớp) — trang thấy ngay ô vừa sửa, không chờ luồng nền ghi xong file phân loại. Không
+    sửa gd1."""
     cfg = paths.config
     out = dict(gd1)
     for khoa, d in moi.items():
         r = out.get(khoa)
         if r is None or (d.get('TDP') and r.get('TDP') and cfg.chuan_tdp(d['TDP']) != cfg.chuan_tdp(r['TDP'])):
             continue
-        out[khoa] = {**r, **{c: d[c] for c in ('Tên chủ', 'Ghi chú', 'Thông tin chủ') if c in d}}
+        out[khoa] = {**r, **{c: d[c] for c in ('Tên chủ', 'Ghi chú', 'Thông tin chủ', 'Trạng thái đơn', 'In lại', 'Ghi chú đơn') if c in d}}
     return out
 
 
@@ -335,6 +336,7 @@ def ghep(to_json, gd1, cap_nhat=None, tdp_chon=''):
             'chu_xac_minh': c.get('Chủ sử dụng xác minh', ''), 'xac_minh': c.get('Xác minh chủ', ''),
             'tinh_trang_gcn': c.get('Tình trạng cấp GCN', ''), 'dien_thoai': c.get('Số điện thoại', ''),
             'ghi_chu_cap_nhat': c.get('Ghi chú', ''), 'cap_nhat_luc': c.get('Cập nhật lúc', ''),
+            'trang_thai_don': r.get('Trạng thái đơn', ''), 'in_lai': r.get('In lại', ''), 'ghi_chu_don': r.get('Ghi chú đơn', ''),
         })
     return out
 
@@ -380,7 +382,7 @@ def khong_dau(s):
 def tim_theo_chu(gd1, cap_nhat=None, chuoi='', toi_da=200):
     """Thửa Bước 1 (mọi TDP) có tên chủ chứa mọi từ của chuoi — không phân biệt dấu / hoa thường, một phần tên ("van tuan") được. Tên so
     gồm chủ xác minh (bảng cập nhật), Tên chủ, Thông tin chủ (gd1 chế độ máy đã phủ nhật ký quy chủ). → (tối đa toi_da dòng theo tờ, thửa,
-    tổng số khớp); mỗi dòng {'ma', 'to', 'thua', 'chu', 'loai_dat', 'dien_tich', 'tdp'} — 'chu' là tên như thẻ thửa hiện. Thửa không có
+    tổng số khớp); mỗi dòng {'ma', 'to', 'thua', 'chu', 'loai_dat', 'dien_tich', 'tdp', 'trang_thai_don', 'in_lai', 'ghi_chu_don'} — 'chu' là tên như thẻ thửa hiện. Thửa không có
     trong gd1 mà có tên quy chủ trong cap_nhat (thửa ngoài danh sách phân loại — cap_nhat_may) cũng tìm được."""
     tu = khong_dau(chuoi).split()
     if not tu:
@@ -396,7 +398,9 @@ def tim_theo_chu(gd1, cap_nhat=None, chuoi='', toi_da=200):
             continue
         to, _, thua = khoa.partition('_')                               # khóa đã chuẩn hóa (make_key) — số tờ khớp danh sách tờ bản đồ
         out.append({'ma': khoa, 'to': to, 'thua': thua, 'chu': next((x for x in ten if x), ''),
-                    'loai_dat': r.get('Mã loại đất') or '', 'dien_tich': r.get('Diện tích') or '', 'tdp': r.get('TDP') or ''})
+                    'loai_dat': r.get('Mã loại đất') or '', 'dien_tich': r.get('Diện tích') or '', 'tdp': r.get('TDP') or '',
+                    'trang_thai_don': r.get('Trạng thái đơn') or '', 'in_lai': r.get('In lại') or '',
+                    'ghi_chu_don': r.get('Ghi chú đơn') or ''})
     out.sort(key=lambda d: _khoa_sap(d['ma']))
     return out[:toi_da], len(out)
 
@@ -482,7 +486,8 @@ def geojson(thua, bo=''):
                 'canh_bao': t['canh_bao'] or '', 'tam_lon': t['tam'][0], 'tam_lat': t['tam'][1],
                 'da_cap_nhat': t['da_cap_nhat'], 'chu_xac_minh': t['chu_xac_minh'], 'xac_minh': t['xac_minh'],
                 'tinh_trang_gcn': t['tinh_trang_gcn'], 'dien_thoai': t['dien_thoai'], 'ghi_chu_cap_nhat': t['ghi_chu_cap_nhat'],
-                'cap_nhat_luc': t['cap_nhat_luc'],
+                'cap_nhat_luc': t['cap_nhat_luc'], 'trang_thai_don': t.get('trang_thai_don', ''), 'in_lai': t.get('in_lai', ''),
+                'ghi_chu_don': t.get('ghi_chu_don', ''),
             },
         })
     return {'type': 'FeatureCollection', 'features': feats}
