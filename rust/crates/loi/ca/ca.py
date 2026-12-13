@@ -267,14 +267,40 @@ def ket_qua(ham, *vao):
         return _loi(e)
 
 
+def _co_surrogate_le(v):
+    """Case có ký tự surrogate lẻ (U+D800..U+DFFF) không ghi được: json.dumps(ensure_ascii=False) + write_text(utf-8) ném
+    UnicodeEncodeError, và serde_json cũng từ chối surrogate lẻ trong chuỗi JSON — case đó vốn không parity-test được
+    (chuỗi Rust không chứa được surrogate lẻ)."""
+    if isinstance(v, str):
+        return any(0xD800 <= ord(c) <= 0xDFFF for c in v)
+    if isinstance(v, list):
+        return any(_co_surrogate_le(x) for x in v)
+    if isinstance(v, dict):
+        return any(_co_surrogate_le(k) or _co_surrogate_le(x) for k, x in v.items())
+    return False
+
+
 def ghi_ca(tep, theo_ham):
-    """Mỗi ca một dòng để git diff đọc được."""
-    khoi = []
+    """Mỗi ca một dòng để git diff đọc được. Bỏ ca chứa surrogate lẻ, kèm dòng in số ca đã bỏ cho từng hàm: ghi
+    "\\udc80" dạng escape cũng bị serde_json từ chối, thay ký tự thì làm sai lệch so sánh (ra đã ghi từ vào gốc), nên bỏ là
+    cách duy nhất giữ tính đúng đắn của các ca còn lại. Trả về số ca đã ghi."""
+    khoi, da_ghi = [], 0
     for ten in HAM:
         if theo_ham.get(ten):
-            dong = (json.dumps(c, ensure_ascii=False, separators=(',', ':')) for c in theo_ham[ten])
-            khoi.append(json.dumps(ten) + ': [\n' + ',\n'.join(dong) + '\n]')
+            giu, bo = [], 0
+            for c in theo_ham[ten]:
+                if _co_surrogate_le(c):
+                    bo += 1
+                else:
+                    giu.append(c)
+            if bo:
+                print(f'[ca] bỏ {bo} ca chứa ký tự surrogate lẻ ở {ten}')
+            if giu:
+                dong = (json.dumps(c, ensure_ascii=False, separators=(',', ':')) for c in giu)
+                khoi.append(json.dumps(ten) + ': [\n' + ',\n'.join(dong) + '\n]')
+                da_ghi += len(giu)
     (DAY / tep).write_text('{\n' + ',\n'.join(khoi) + '\n}\n', encoding='utf-8', newline='\n')
+    return da_ghi
 
 
 # ---------------------------------------------------------------- chạy lại ca bằng module Rust
@@ -371,8 +397,8 @@ def pytest_unconfigure(config):
         dai = sum(len(k) + len(json.dumps(v)) for k, v in ds)
         ra[ten] = [[json.loads(k), v] for k, v in ds[::max(1, math.ceil(len(ds) / TOI_DA_MOI_HAM), math.ceil(dai / TOI_DA_TONG))]]
     tep = 'thu_ui.json' if _THU_UI else 'thu.json'
-    ghi_ca(tep, ra)
-    print(f'Đã ghi {sum(map(len, ra.values()))} ca vào {tep}')
+    da_ghi = ghi_ca(tep, ra)
+    print(f'Đã ghi {da_ghi} ca vào {tep}')
 
 
 if __name__ == '__main__':
