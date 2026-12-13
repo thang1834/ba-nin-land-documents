@@ -69,7 +69,7 @@ export const PHIM: [string, string][] = [
   ['Space', 'Về trọn tờ đang mở'], ['T', 'Về thửa vừa bấm (bấm chỗ trống: thửa gần nhất)'], ['F', 'Toàn màn hình'], ['P', 'Ẩn / hiện bảng thửa bên phải (khi toàn màn hình)'],
   ['/', 'Nhập ô tìm thửa (số thửa, tờ_thửa hoặc tên chủ)'], ['L', 'Bảng lớp: bật/tắt từng bộ bản đồ, chỉ thửa khác nhau'], ['W', 'Bật / tắt gạt so sánh hai bộ'],
   ['B', 'Chọn nền bản đồ'], ['M', 'Đổi cách tô màu trạng thái'],
-  ['N', 'Bật / tắt số thửa'], ['H', 'Bật / tắt tên chủ'], ['X', 'Bật / tắt xứ đồng'], ['U', 'Chỉ thửa chưa cập nhật'],
+  ['N', 'Bật / tắt số thửa'], ['H', 'Bật / tắt tên chủ'], ['X', 'Bật / tắt xứ đồng'],
   ['S', 'Bật / tắt bảng cài đặt'], ['Esc', 'Đóng hộp đang mở, bỏ tô đỏ thửa tìm'],
   ['+ / −', 'Phóng to / thu nhỏ (Leaflet)'], ['← ↑ → ↓', 'Dịch bản đồ (Leaflet)'],
 ]
@@ -99,13 +99,13 @@ export const LE_TAT_CA = 0.3             // canvas của lớp tất cả tờ r
 
 export interface Cai {
   nen: string; mau: string; nhan: boolean; ten: boolean; xuDong: boolean; an: string[]; view: { lat: number; lng: number; z: number; to: string } | null
-  bang: boolean; chuaCN: boolean; lop: { chinh: boolean; phu: boolean }; nhanPhu: boolean; chiKhac: boolean; swipe: boolean
+  bang: boolean; lop: { chinh: boolean; phu: boolean }; nhanPhu: boolean; chiKhac: boolean; swipe: boolean
   swipeX: number; full: boolean; cot: boolean; timSau?: string
 }
 const KHOA_LUU = 'gtdd_ban_do'
 
 export function caiMacDinh(): Cai {
-  return { nen: NEN[0]!.ten, mau: 'to', nhan: true, ten: false, xuDong: false, an: [], view: null, bang: false, chuaCN: false, lop: { chinh: true, phu: true },
+  return { nen: NEN[0]!.ten, mau: 'to', nhan: true, ten: false, xuDong: false, an: [], view: null, bang: false, lop: { chinh: true, phu: true },
     nhanPhu: true, chiKhac: false, swipe: false, swipeX: 50, full: false, cot: true }
 }
 
@@ -304,7 +304,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   function hienCotKhiBam() { if (CAI.full && !CAI.cot) { CAI.cot = true; ghi(); datFull(true) } }
   function hienThi(l: any) {
     const p = l.feature.properties
-    return CAI.lop.chinh && CAI.an.indexOf(p.trang_thai) < 0 && !(CAI.chuaCN && p.da_cap_nhat) && !(CAI.chiKhac && BOI.phu && !khac(p))
+    return CAI.lop.chinh && CAI.an.indexOf(p.trang_thai) < 0 && !(CAI.chiKhac && BOI.phu && !khac(p))
   }
   function hienThiPhu(l: any) { return !!BOI.phu && CAI.lop.phu && !(CAI.chiKhac && !khac(l.feature.properties)) }
   function nhan(p: ThuocTinh, mau: string, bong: string, lech: number, dong: string[]) {
@@ -367,6 +367,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     if (cg) {
       cg.innerHTML = ''
       Object.keys(MAU).forEach(tt => {
+        if (tt === 'Đã xác minh' || tt === 'TDP khác') return        // chú giải không hiện 2 trạng thái này (12/12/2026, theo yêu cầu)
         const s = document.createElement('span')
         s.className = 'chip' + (CAI.an.indexOf(tt) >= 0 ? ' an' : ''); s.style.background = MAU[tt]!
         s.textContent = tt + ': ' + (dem[tt] || 0); s.title = 'Bấm để ẩn / hiện'
@@ -416,7 +417,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   // nghìn L.Polygon — nạp lâu, mỗi lần phóng chiếu lại + vẽ từng thửa nên giật): một canvas tự vẽ, thửa của mỗi tờ gộp theo nhóm cùng
   // kiểu (trạng thái + màu + đã cập nhật) thành một Path2D ở hệ tọa độ cố định (px mức Z_GOC quanh gốc `goc`) — vẽ lại chỉ là đặt phép
   // biến đổi rồi tô / viền vài trăm đường, không chiếu lại đỉnh nào. Chuột tự dò (khung tờ → khung thửa → điểm trong đa giác), nhãn vẽ
-  // thẳng lên canvas. Tô màu, ẩn trạng thái, "chỉ thửa chưa cập nhật" như lớp chính; nhìn xa thì viền mảnh rồi viền mang màu trạng thái
+  // thẳng lên canvas. Tô màu, ẩn trạng thái như lớp chính; nhìn xa thì viền mảnh rồi viền mang màu trạng thái
   // (vẫn thấy vùng màu cả xã). Nhãn theo chỗ trống: tờ đủ chỗ thì số thửa / tên chủ, không thì "Tờ N" giữa tờ. Bấm thửa → trang mở tờ
   // đó (giữ khung nhìn) và chọn thửa.
   interface ThuaVe { f: any; b: [number, number, number, number] }      // feature + khung kinh / vĩ độ (dò chuột)
@@ -498,7 +499,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     dungNhom(v)
     return v
   }
-  function hienTc(p: ThuocTinh) { return CAI.an.indexOf(p.trang_thai) < 0 && !(CAI.chuaCN && p.da_cap_nhat) }
+  function hienTc(p: ThuocTinh) { return CAI.an.indexOf(p.trang_thai) < 0 }
 
   // canvas của lớp: mượn khung của L.Renderer (đặt chỗ theo khung nhìn + lề, co giãn theo lúc phóng có hoạt ảnh), phần vẽ tự làm
   const lopTc: any = new ((L.Renderer as any).extend({
@@ -546,7 +547,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       hien.push(kv)
       if (k === toMo) continue                              // tờ đang mở vẽ ở lớp chính
       for (const g of v.nhom) {
-        if (CAI.an.indexOf(g.tt) >= 0 || (CAI.chuaCN && g.daCn)) continue
+        if (CAI.an.indexOf(g.tt) >= 0) continue
         const kg = kieuTc({ properties: { mau: g.mau, trang_thai: g.tt, da_cap_nhat: g.daCn } })
         ctx.globalAlpha = kg.fillOpacity ?? 0
         ctx.fillStyle = kg.fillColor ?? '#fff'
@@ -714,7 +715,6 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         + '<label class="hang" style="margin-top:8px"><input type="checkbox" class="bdk-nhan"> Hiện số thửa</label>'
         + '<label class="hang" style="margin-top:4px"><input type="checkbox" class="bdk-ten"> Hiện tên chủ</label>'
         + '<label class="hang" style="margin-top:4px"><input type="checkbox" class="bdk-xudong"> Hiện xứ đồng</label>'
-        + '<label class="hang" style="margin-top:4px"><input type="checkbox" class="bdk-chuacn"> Chỉ thửa chưa cập nhật</label>'
         + '<div style="margin-top:6px;color:#555">Viền nét đứt: thửa đã cập nhật từ bản đồ.</div>'
         + '</div>'
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d)
@@ -889,7 +889,6 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     else if (k === 'n' || k === 'N') { CAI.nhan = !CAI.nhan; q<HTMLInputElement>('.bdk-nhan')!.checked = CAI.nhan; ghi(); veLai() }
     else if (k === 'h' || k === 'H') { CAI.ten = !CAI.ten; q<HTMLInputElement>('.bdk-ten')!.checked = CAI.ten; ghi(); veLai() }
     else if (k === 'x' || k === 'X') { CAI.xuDong = !CAI.xuDong; q<HTMLInputElement>('.bdk-xudong')!.checked = CAI.xuDong; ghi(); veLai() }
-    else if (k === 'u' || k === 'U') { CAI.chuaCN = !CAI.chuaCN; q<HTMLInputElement>('.bdk-chuacn')!.checked = CAI.chuaCN; ghi(); veLai() }
     else if (k === 's' || k === 'S') { CAI.bang = !CAI.bang; ghi(); veBang() }
     else return false
     ev.preventDefault()
@@ -923,12 +922,11 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   // ---- khởi tạo theo lựa chọn đã lưu
   const selMau = el.querySelector<HTMLSelectElement>('.bdk-mau')!, cbNhan = el.querySelector<HTMLInputElement>('.bdk-nhan')!
   const oTim = el.querySelector<HTMLInputElement>('.bdk-tim')!, cbTen = el.querySelector<HTMLInputElement>('.bdk-ten')!
-  const cbChuaCN = el.querySelector<HTMLInputElement>('.bdk-chuacn')!, cbXuDong = el.querySelector<HTMLInputElement>('.bdk-xudong')!
-  selMau.value = CAI.mau; cbNhan.checked = !!CAI.nhan; cbTen.checked = !!CAI.ten; cbChuaCN.checked = !!CAI.chuaCN; cbXuDong.checked = !!CAI.xuDong
+  const cbXuDong = el.querySelector<HTMLInputElement>('.bdk-xudong')!
+  selMau.value = CAI.mau; cbNhan.checked = !!CAI.nhan; cbTen.checked = !!CAI.ten; cbXuDong.checked = !!CAI.xuDong
   selMau.onchange = () => { CAI.mau = selMau.value; ghi(); veLai() }
   cbNhan.onchange = () => { CAI.nhan = cbNhan.checked; ghi(); veLai() }
   cbTen.onchange = () => { CAI.ten = cbTen.checked; ghi(); veLai() }
-  cbChuaCN.onchange = () => { CAI.chuaCN = cbChuaCN.checked; ghi(); veLai() }
   cbXuDong.onchange = () => { CAI.xuDong = cbXuDong.checked; ghi(); veLai() }
   // ---- tìm theo tên chủ (14/11/2026): gõ chữ → danh sách thửa của chủ đó ở cả xã (máy chủ, Bước 1 + tên đã quy chủ), bấm dòng → mở thửa
   const dsDiv = el.querySelector<HTMLElement>('.bdk-ds')!
