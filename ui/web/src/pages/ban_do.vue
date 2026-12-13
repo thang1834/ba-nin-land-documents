@@ -49,7 +49,7 @@ import HangDiaBanTt from '../components/chung/HangDiaBanTt.vue'
 import TheThua from '../components/chung/TheThua.vue'
 import LichSu from '../components/lich_su/LichSu.vue'
 import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
-import type { DuLieuTo, ThuocTinh, ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
+import { xuDongCuaThua, type DuLieuTo, type ThuocTinh, type ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
 import { cungQuery } from '../components/chung/nho-phien'
 
 const KHONG = '__khong__'
@@ -544,7 +544,7 @@ const chuaCo = computed(() => {
               <TheCanQuyChu v-if="qc && qc.co_buoc_1" ref="theQc" :dl="qc" :to-dang-xem="to" @mo-thua="moThua" />
               <div class="rounded-xl border border-[var(--gtdd-vien)] p-4">
                 <TheThua :p="chon" :phu-rieng="phuRieng" :bo="duLieu?.bo ?? null" :co-bo-phu="!!duLieu?.bo.phu" :cach="cachGui"
-                         :chi-xem="!quyChuDuoc" :dich="nguon.dichQuyChu" co-lich-su @da-luu="onDaLuu"
+                         :xu-dong="chon ? xuDongCuaThua(chon, duLieu?.xu_dong ?? []) : ''" :chi-xem="!quyChuDuoc" :dich="nguon.dichQuyChu" co-lich-su @da-luu="onDaLuu"
                          @lich-su="xemLichSu" />
                 <LichSu v-if="lichSuThua" v-model:open="moLichSu" :tieu-de="`Lịch sử quy chủ — thửa ${lichSuThua.ma}`" :pham-vi="lichSuThua.phamVi" />
               </div>

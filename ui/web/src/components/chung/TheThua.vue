@@ -13,7 +13,7 @@ import { useTuLuuQuyChu, type DichQuyChu } from './ban-do/tu-luu-quy-chu'
 // dich: nơi đọc thẻ / lưu ô (máy chủ trung tâm — components/ban_do/nguon.ts)
 // coLichSu: nút Lịch sử cuối tab Quy chủ (máy chủ trung tâm, chỉ xem — trang mở khung lich_su/LichSu.vue)
 const props = defineProps<{ p: ThuocTinh | null; phuRieng: ThuocTinh | null; bo: { chinh: BoBd; phu: BoBd | null } | null; coBoPhu: boolean; cach?: string
-  chiXem?: boolean; dich: DichQuyChu; coLichSu?: boolean }>()
+  xuDong?: string; chiXem?: boolean; dich: DichQuyChu; coLichSu?: boolean }>()
 const emit = defineEmits<{ daLuu: [ma: string, p: ThuocTinh]; lichSu: [ma: string] }>()
 
 const tab = ref('thong_tin')
@@ -62,7 +62,8 @@ const banVe = computed(() => {
   const gop = dtGop([p.dien_tich, p.dien_tich_tinh], ...(d ? [[d.dien_tich, d.dien_tich_tinh] as [unknown, unknown]] : []))
   const dtChinh: [string, unknown][] = gop ? [['Diện tích', m2(p.dien_tich)]] : [['Diện tích nhãn', m2(p.dien_tich)], ['Diện tích tính', m2(p.dien_tich_tinh)]]
   const dongChinh: [string, unknown][] = [['Số thửa', p.so_thua], ['Chủ ghi trên bản đồ', p.chu_ban_do], ['Loại đất', p.loai_dat], ...dtChinh,
-    ['Số khác', p.so_khac], ['Cảnh báo', p.canh_bao]]
+    ['Số khác', p.so_khac], ['Cảnh báo', p.canh_bao], ['Xứ đồng', props.xuDong || '']]
+  // 'Xứ đồng' ở cuối để bảng hai bộ vẫn ghép đúng vị trí: dòng này chỉ có ở cột bộ chính (bộ so sánh không tính xứ đồng), trống thì lọc bỏ
   const luon = (n: string) => n === 'Chủ ghi trên bản đồ' || n === 'Loại đất'
   if (!props.coBoPhu || !props.bo.phu) {
     return { mot: true, tieuDe: `Bản đồ · ${props.bo.chinh.ten}`, dong: dongChinh.filter(([n, v]) => chu(v) || luon(n)).map(([n, v]) => [n, chu(v)]) }

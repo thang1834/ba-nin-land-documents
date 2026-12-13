@@ -321,6 +321,21 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
         cx, cy = hinh_hoc.tam(t['vn2000'])
         lo, la = toa_do.vn2000_sang_wgs84([cx], [cy], kinh_tuyen_truc)
         t['tam'] = (round(lo[0], 7), round(la[0], 7))
+    # xứ đồng: tên + ranh vùng (không phải thuộc tính thửa) — chỉ khi có level xứ đồng; tách từ file tổng thì
+    # chỉ giữ xứ đồng có tâm trong khung (cùng luật như thửa)
+    xu_dong_ds = []
+    for e in ghep.xu_dong(raw['texts'], raw['doan'], ma_loai_dat):
+        if khung_giu and not khung_to.thuoc_khung(e['tam'], *khung_giu):
+            continue
+        lo, la = toa_do.vn2000_sang_wgs84([e['tam'][0]], [e['tam'][1]], kinh_tuyen_truc)
+        ranh = None
+        if e['ranh']:
+            xs, ys = zip(*e['ranh'])
+            lons, lats = toa_do.vn2000_sang_wgs84(xs, ys, kinh_tuyen_truc)
+            ranh = [(round(x, 7), round(y, 7)) for x, y in zip(lons, lats)]
+        xu_dong_ds.append({'ten': e['ten'], 'tam': (round(lo[0], 7), round(la[0], 7)), 'ranh': ranh})
+    if xu_dong_ds:
+        log(f'  xứ đồng: {len(xu_dong_ds)} vùng')
     loi = ''
     if not co_net:
         loi = ('Bản vẽ không có đoạn nào làm ranh thửa được (đã bỏ lưới km và khung tờ): file .dgn trống hoặc không phải '
@@ -330,7 +345,7 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
                f'(đang {kinh_tuyen_truc}) trong scripts/config.py')
     return {
         'to': so_to, 'level_ranh': level, 'xuat_luc': datetime.now().isoformat(timespec='seconds'),
-        'kinh_tuyen_truc': kinh_tuyen_truc, 'thua': thua,
+        'kinh_tuyen_truc': kinh_tuyen_truc, 'thua': thua, 'xu_dong': xu_dong_ds,
         'thong_ke': {**tk_hinh, **tk}, 'loi': loi,
     }
 
