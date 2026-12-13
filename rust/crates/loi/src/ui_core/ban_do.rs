@@ -62,11 +62,14 @@ fn muc_xa_cu(quy_doi: &V) -> Kq<&[V]> {
     tu(quy_doi)?.lay("xa_cu").map_or(Ok(&[]), V::ds)
 }
 
-/// `ban_do.xa_cu_cua_bo` → [(mã bộ, mục xã cũ)]
+/// `ban_do.xa_cu_cua_bo` → [(mã bộ, mục xã cũ)]; một xã cũ nhiều mục (nhiều khoảng tờ) thì mục ĐẦU TIÊN
 pub fn xa_cu_cua_bo<'a>(bo: &'a Tu, quy_doi: &'a V) -> Kq<Vec<(&'a str, Option<&'a V>)>> {
     let mut muc: Dict<&V> = Dict::default();
     for m in muc_xa_cu(quy_doi)? {
-        muc.dat(o_chu(tu(m)?, "ten")?, m);
+        let ten = o_chu(tu(m)?, "ten")?;
+        if !muc.co(ten) {
+            muc.dat(ten, m);
+        }
     }
     let mut khoa: Vec<(String, &V)> = muc.ds.iter().map(|(t, m)| (chuan_hoa_ten(t), *m)).collect();
     khoa.sort_by_key(|x| std::cmp::Reverse(x.0.len())); // tên dài xét trước
@@ -87,27 +90,38 @@ pub fn xa_cu_cua_bo<'a>(bo: &'a Tu, quy_doi: &'a V) -> Kq<Vec<(&'a str, Option<&
     Ok(ra)
 }
 
-/// `ban_do.to_hai_cap` → {tờ 2 cấp: [{'bo', 'to_cu', 'xa_cu'}]}
+/// `ban_do.to_hai_cap` → {tờ 2 cấp: [{'bo', 'to_cu', 'xa_cu'}]}; một xã cũ nhiều khoảng tờ thì xét từng khoảng
 pub fn to_hai_cap(bo: &Tu, theo_bo: &Tu, quy_doi: &V) -> Kq<V> {
+    let mut cac_muc: Dict<Vec<&V>> = Dict::default();
+    for m in muc_xa_cu(quy_doi)? {
+        cac_muc.mac_dinh(o_chu(tu(m)?, "ten")?, Vec::new).push(m);
+    }
     let mut ra: Dict<Vec<V>> = Dict::default();
-    for (ma, m) in xa_cu_cua_bo(bo, quy_doi)? {
-        let Some(m) = m.filter(|m| m.co()) else { continue };
-        let m = tu(m)?;
-        let (tu_so, den) = (nguyen(lay_o(m, "to_tu")?)?, nguyen(lay_o(m, "to_den")?)?);
-        let cong = o::nguyen_hoac(get(m, "cong"))?;
+    for (ma, m0) in xa_cu_cua_bo(bo, quy_doi)? {
+        let Some(m0) = m0.filter(|m| m.co()) else { continue };
+        let ten = lay_o(tu(m0)?, "ten")?.clone();
+        let ds_mac_dinh = [m0];
+        let ds: &[&V] = match cac_muc.lay(ten.chu().unwrap_or("")) {
+            Some(ds) if !ds.is_empty() => ds,
+            _ => &ds_mac_dinh,
+        };
         for t in theo_bo.lay(ma).map_or(Ok(&[][..]), V::ds)? {
             let t = t.str()?;
             let mut moi = t.clone();
             if py::isdigit(&t) {
                 let n = o::int_chu(&t)?;
-                if (tu_so..=den).contains(&n) {
-                    moi = o::cong_so(n, cong)?.to_string();
+                for m in ds {
+                    let m = tu(m)?;
+                    if (nguyen(lay_o(m, "to_tu")?)?..=nguyen(lay_o(m, "to_den")?)?).contains(&n) {
+                        moi = o::cong_so(n, o::nguyen_hoac(get(m, "cong"))?)?.to_string();
+                        break;
+                    }
                 }
             }
             let mut d = Tu::default();
             d.dat("bo", ma);
             d.dat("to_cu", t);
-            d.dat("xa_cu", lay_o(m, "ten")?.clone());
+            d.dat("xa_cu", ten.clone());
             ra.mac_dinh(&moi, Vec::new).push(V::Tu(d));
         }
     }
@@ -1053,6 +1067,43 @@ mod tests {
             }
         }
         ra
+    }
+
+    #[test]
+    fn to_hai_cap_xa_cu_nhieu_khoang() {
+        // Minh Đức (Việt Yên): một xã cũ ba khoảng tờ — 6 → 236, 97 → 97, 103 → 328, 50 → 280 (14/12/2026)
+        let mut bo_md = Tu::default();
+        bo_md.dat("ten", "Minh Đức");
+        let mut cac_bo = Tu::default();
+        cac_bo.dat("minh_duc", V::Tu(bo_md));
+        let mut bo = Tu::default();
+        bo.dat("bo", V::Tu(cac_bo));
+        let mut theo_bo = Tu::default();
+        theo_bo.dat(
+            "minh_duc",
+            V::Ds(vec![V::from("6"), V::from("97"), V::from("103"), V::from("50")]),
+        );
+        let muc = |tu_so: i64, den: i64, cong: i64| {
+            let mut m = Tu::default();
+            m.dat("ten", "Minh Đức");
+            m.dat("to_tu", tu_so);
+            m.dat("to_den", den);
+            m.dat("cong", cong);
+            V::Tu(m)
+        };
+        let mut qd = Tu::default();
+        qd.dat("xa_cu", V::Ds(vec![muc(1, 95, 230), muc(101, 106, 225), muc(97, 97, 0)]));
+        let hc = to_hai_cap(&bo, &theo_bo, &V::Tu(qd));
+        assert!(hc.is_ok(), "to_hai_cap báo lỗi: {hc:?}");
+        let Ok(hc) = hc else { return };
+        let Ok(hc) = tu(&hc) else { return };
+        for (moi, cu) in [("236", "6"), ("97", "97"), ("328", "103"), ("280", "50")] {
+            let nguon = hc.lay(moi).and_then(|v| v.ds().ok());
+            assert_eq!(nguon.map(<[V]>::len), Some(1), "tờ {moi}");
+            let n = nguon.and_then(|ds| ds.first()).and_then(|v| tu(v).ok());
+            assert_eq!(n.and_then(|n| get(n, "to_cu").chu()), Some(cu), "tờ {moi}");
+            assert_eq!(n.and_then(|n| get(n, "xa_cu").chu()), Some("Minh Đức"), "tờ {moi}");
+        }
     }
 
     #[test]
