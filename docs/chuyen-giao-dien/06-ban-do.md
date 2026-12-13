@@ -129,7 +129,7 @@ Lỗi hiện ở **đầu cột bản đồ**: *Không đọc được kết qu�
 - **Màu trạng thái** (BD 35–44, thứ tự này cũng là thứ tự chú giải): Đã xác minh `#2962ff` · Có chủ `#00c853` · Chưa có chủ `#ff9100` · Đất UBND `#aa00ff` · Cần rà soát `#e91e63` · Khác `#8d6e63` · Không có trong danh sách phân loại `#9e9e9e` · TDP khác `#cfd8dc`.
 - **Nhãn trên thửa** (`nhan`, 253–258; `veLai`, 259–297): `divIcon` lớp `nhan-thua` đặt ở tâm thửa, không bắt chuột. Dòng 1 số thửa (đậm 11 px) khi bật *Hiện số thửa*; dòng 2 tên chủ (thường 10 px) khi bật *Hiện tên chủ* và thửa không phải "TDP khác". Chữ trắng bóng đen trên nền vệ tinh, đen bóng trắng nền khác. Nhãn bộ phụ: chỉ số thửa, màu của bộ, đặt lệch lên trên 12 px so với nhãn bộ chính (để hai số không đè nhau).
 - **Tooltip** (`moTa`, 221–227; `sticky`): `Thửa <số|?> · tờ <tờ>[ · <tên bộ phụ>]` / `<chủ | (chưa có chủ)>` / `<loại đất> <diện tích nhãn | diện tích tính> m²` rồi với bộ chính: ` · <trạng thái>[ · TDP <tdp>][ · đã cập nhật <lúc>]` và nếu có bộ phụ: `Khác <bộ phụ>: <lý do>` hoặc `Không có ở <bộ phụ>`; với bộ phụ: `Khác <bộ chính>: …` / `Giống <bộ chính>` / `Không có ở <bộ chính>`. "Chủ" = chủ xác minh → chủ Bước 1 → chủ ghi trên bản vẽ (BD 654).
-- **Thửa hiện / ẩn** (`hienThi`, 248–252): bộ chính hiện khi lớp chính bật **và** trạng thái không bị ẩn ở chú giải **và** không (bật *Chỉ thửa chưa cập nhật* mà thửa đã cập nhật) **và** không (bật *Chỉ thửa khác nhau* mà thửa giống bộ phụ). Bộ phụ hiện khi có bộ phụ, lớp phụ bật và không bị lọc "chỉ khác nhau". "Khác" = không có thửa đối ứng, hoặc có mà có lý do khác (`khac`, 247).
+- **Thửa hiện / ẩn** (`hienThi`, 248–252): bộ chính hiện khi lớp chính bật **và** trạng thái không bị ẩn ở chú giải **và** không (bật *Chỉ thửa khác nhau* mà thửa giống bộ phụ). Bộ phụ hiện khi có bộ phụ, lớp phụ bật và không bị lọc "chỉ khác nhau". "Khác" = không có thửa đối ứng, hoặc có mà có lý do khác (`khac`, 247).
 
 **Điều khiển trên bản đồ** (nhãn / title nguyên văn):
 
@@ -138,7 +138,7 @@ Lỗi hiện ở **đầu cột bản đồ**: *Không đọc được kết qu�
 | Trên-phải | Ô tìm | chữ đệm *Số thửa hoặc tờ_thửa (145_74)*, rộng 270 px, kính lúp bên phải; Enter để tìm; xóa hết chữ thì bỏ tô đỏ | 392, 693–694 |
 | Trên-phải | Nút tròn cài đặt | title *Cài đặt bản đồ (S)*; bật / tắt bảng dưới | 393, 404 |
 | Trên-phải | Dòng báo đỏ dưới ô tìm | xem "Tìm thửa" bên dưới | 394 |
-| Trên-phải | Bảng cài đặt (mặc định ẩn) | nhãn *Màu trạng thái (<tên bộ chính>)* + ô chọn *Tô trong thửa* / *Viền thửa* / *Tắt*; **chú giải**: mỗi trạng thái một chip màu `<trạng thái>: <số thửa trên tờ>`, title *Bấm để ẩn / hiện* (ẩn thì gạch ngang, mờ); ô đánh dấu *Hiện số thửa*, *Hiện tên chủ*, *Chỉ thửa chưa cập nhật*; câu *Viền nét đứt: thửa đã cập nhật từ bản đồ.* | 395–402, 285–294 |
+| Trên-phải | Bảng cài đặt (mặc định ẩn) | nhãn *Màu trạng thái (<tên bộ chính>)* + ô chọn *Tô trong thửa* / *Viền thửa* / *Tắt*; **chú giải**: mỗi trạng thái một chip màu `<trạng thái>: <số thửa trên tờ>`, title *Bấm để ẩn / hiện* (ẩn thì gạch ngang, mờ); ô đánh dấu *Hiện số thửa*, *Hiện tên chủ*; câu *Viền nét đứt: thửa đã cập nhật từ bản đồ.* | 395–402, 285–294 |
 | Trên-trái (dưới nút zoom) | Thanh 4 nút biểu tượng | *Toàn màn hình (F, Esc để thoát)* · *Bảng thửa bên phải khi toàn màn hình (P): ẩn để xem trọn bản đồ, bấm thửa thì tự hiện* · *Về trọn tờ đang mở* · *Về thửa vừa bấm (bấm chỗ trống: thửa gần nhất)* | 594–623 |
 | Trên-trái | Nút *Lớp bản đồ (L)* → hộp **Bộ bản đồ** | Mỗi bộ một dòng: nút mắt (title *Ẩn / hiện*), ô màu, tên, `N thửa · bộ chính` / `N thửa · chỉ viền`. Có bộ phụ: ô đánh dấu *Số thửa của <bộ phụ>*, *Chỉ thửa khác nhau (N)*, *Gạt so sánh: trái <bộ phụ>, phải <bộ chính> (W)*. Không có bộ phụ của tờ: *Chưa có bộ bản đồ thứ hai của tờ này để so sánh. Thêm bộ ở tab "Quản lý bản đồ".* Nút sáng khi đang gạt / lọc / tắt một lớp | 427–457, 414–426 |
 | Trên-trái | Nút *Loại bản đồ (B)* → hộp chọn nền | 5 mục kèm ảnh mẫu (tile mức 15 tại tâm tờ, `tileMau` 461–467); mục đang chọn viền xanh | 469–492 |
@@ -166,7 +166,6 @@ Bấm vào chỗ trống bản đồ đóng các hộp Lớp / Nền / Hướng 
 | M | Đổi cách tô màu trạng thái (to → vien → tat → to) |
 | N | Bật / tắt số thửa |
 | H | Bật / tắt tên chủ |
-| U | Chỉ thửa chưa cập nhật |
 | S | Bật / tắt bảng cài đặt |
 | ? | Bảng hướng dẫn |
 | Esc | Đóng hộp đang mở; đang gõ trong ô thì rời ô; đang toàn màn hình thì thoát; không thì bỏ tô đỏ thửa tìm |
@@ -294,7 +293,7 @@ Tìm chuỗi `st.toggle` trong V ra 16 chỗ khớp, nhưng **15 chỗ là `clas
 | 673 | nút Toàn màn hình `.bat` | Nút sáng khi đang toàn màn hình |
 | 674 | nút Bảng thửa `.bat` | Nút sáng khi cột phải đang hiện lúc toàn màn hình |
 
-**Công tắc người dùng thấy trên bản đồ (bật / tắt, lưu trong `CAI`)**: Hiện số thửa (`nhan`) · Hiện tên chủ (`ten`) · Chỉ thửa chưa cập nhật (`chuaCN`) · mắt bộ chính (`lop.chinh`) · mắt bộ phụ (`lop.phu`) · Số thửa của bộ phụ (`nhanPhu`) · Chỉ thửa khác nhau (`chiKhac`) · Gạt so sánh (`swipe`) · Toàn màn hình (`full`) · Bảng thửa khi toàn màn hình (`cot`) · Bảng cài đặt (`bang`) · chip chú giải từng trạng thái (`an[]`).
+**Công tắc người dùng thấy trên bản đồ (bật / tắt, lưu trong `CAI`)**: Hiện số thửa (`nhan`) · Hiện tên chủ (`ten`) · mắt bộ chính (`lop.chinh`) · mắt bộ phụ (`lop.phu`) · Số thửa của bộ phụ (`nhanPhu`) · Chỉ thửa khác nhau (`chiKhac`) · Gạt so sánh (`swipe`) · Toàn màn hình (`full`) · Bảng thửa khi toàn màn hình (`cot`) · Bảng cài đặt (`bang`) · chip chú giải từng trạng thái (`an[]`).
 
 ---
 
@@ -361,7 +360,7 @@ Chuỗi `st.cache_data` xuất hiện trên 14 dòng: **10 dòng là decorator t
 
 ### 4.4 Trạng thái trong trình duyệt hiện có — `localStorage['gtdd_ban_do']` (V 168–185)
 
-`{nen: 'Vệ tinh (Google)', mau: 'to', nhan: true, ten: false, an: [], view: null, bang: false, chuaCN: false, lop: {chinh: true, phu: true}, nhanPhu: true, chiKhac: false, swipe: false, swipeX: 50, full: false, cot: true}` + khóa tạm `timSau` (thửa tìm tiếp sau khi đổi tờ) và `timDaXong` (đã phóng tới thửa nào, để không phóng lại mỗi lượt vẽ). Không có bộ phụ thì `swipe` và `chiKhac` bị ép tắt (184). Giữ nguyên cấu trúc và mặc định này ở bản mới (cùng tên khóa cũng được; origin đổi thì lựa chọn cũ không theo sang).
+`{nen: 'Vệ tinh (Google)', mau: 'to', nhan: true, ten: false, an: [], view: null, bang: false, lop: {chinh: true, phu: true}, nhanPhu: true, chiKhac: false, swipe: false, swipeX: 50, full: false, cot: true}` + khóa tạm `timSau` (thửa tìm tiếp sau khi đổi tờ) và `timDaXong` (đã phóng tới thửa nào, để không phóng lại mỗi lượt vẽ). Không có bộ phụ thì `swipe` và `chiKhac` bị ép tắt (184). Giữ nguyên cấu trúc và mặc định này ở bản mới (cùng tên khóa cũng được; origin đổi thì lựa chọn cũ không theo sang).
 
 ---
 
@@ -483,7 +482,7 @@ Giữ đúng hình dạng `BD.geojson` hiện có (BD 639–666) để chuyển 
 - `properties` (bộ phụ): như trên nhưng không có dữ liệu Bước 1; `doi_ung` = `{so_thua, cach, khac}` hoặc null.
 - Kèm theo: `bo` (`{chinh: {ma, ten, mau}, phu hoặc null}` — `phu` là null khi **tờ này** không có ở bộ phụ, V 1417–1418), `mau_trang_thai` (bảng `TRANG_THAI` theo thứ tự), `khung` (`[[lat_min, lon_min], [lat_max, lon_max]]`), `tam`, danh sách tờ (cho ô tìm `tờ_thửa`).
 - Thêm so với hiện nay: khối `qc` cho ô Quy chủ (giá trị cột Tên chủ / Ghi chú hiện hành, sheet, phiên, TDP, lý do không sửa được) — hiện Python lấy thẳng từ `gd1`, không nằm trong feature.
-- Sau khi lưu quy chủ, phản hồi trả thuộc tính mới của **một** thửa để trình duyệt vá tại chỗ (viền nét đứt "đã cập nhật", tên chủ trong nhãn / tooltip, bộ lọc *Chỉ thửa chưa cập nhật*) — không tải lại cả tờ.
+- Sau khi lưu quy chủ, phản hồi trả thuộc tính mới của **một** thửa để trình duyệt vá tại chỗ (viền nét đứt "đã cập nhật", tên chủ trong nhãn / tooltip) — không tải lại cả tờ.
 - Trình duyệt **không** tự tính trạng thái / màu / ghép hai bộ: các luật đó ở BD và có test.
 
 ---
@@ -629,7 +628,7 @@ V và BD **không có nhánh nào** theo `BAN_PHAT_HANH`. Tác động gián ti�
 1. Mỗi lần chỉ vẽ một tờ; ô Tờ là hợp tờ mọi bộ; nhãn `81 (cả 2 bộ)` / `82 (chỉ …)` / ` · N thửa <TDP>`.
 2. Năm nền, thứ tự và mặc định; không ghi nguồn; thước chỉ mét; `maxZoom` 22 với `maxNativeZoom` theo nền.
 3. Màu tám trạng thái, ba cách tô, kiểu "TDP khác", nét đứt thửa đã cập nhật, kiểu bộ phụ, nhãn và tooltip đúng nội dung.
-4. Chú giải đếm theo tờ, bấm chip để ẩn / hiện; lọc *Chỉ thửa chưa cập nhật*, *Chỉ thửa khác nhau (N)*, mắt từng bộ, gạt so sánh trái phụ – phải chính.
+4. Chú giải đếm theo tờ, bấm chip để ẩn / hiện; lọc *Chỉ thửa khác nhau (N)*, mắt từng bộ, gạt so sánh trái phụ – phải chính.
 5. Ô tìm: cú pháp, năm câu báo, tự mở tờ khác rồi tìm tiếp.
 6. Toàn bộ phím tắt và các luật bỏ qua; bảng hướng dẫn `?` liệt kê đúng `NUT` + `PHIM`.
 7. Lựa chọn bản đồ và khung nhìn theo tờ được nhớ giữa các lần mở.
@@ -1023,7 +1022,7 @@ Nhãn đầu dòng: **[BĐ]** tab Bản đồ (xem + thẻ thửa + quy chủ) �
 62. [BĐ] Nhãn thửa: số thửa khi bật *Hiện số thửa*; tên chủ khi bật *Hiện tên chủ* và không phải TDP khác; nhãn bộ phụ màu bộ, lệch lên 12 px; màu chữ theo nền vệ tinh / không (V:253–283).
 63. [BĐ] Tooltip đúng nội dung và thứ tự (V:221–227); "chủ" = chủ xác minh → chủ Bước 1 → chủ ghi trên bản vẽ (BD:654).
 64. [BĐ] Mọi chữ dữ liệu (chủ, TDP, tên / màu bộ, số thửa…) trong tooltip, nhãn, bảng lớp, gạt so sánh, thẻ thửa đều được escape — `<b>`, `<img onerror>` hiện thành chữ (V:216–220, 1464–1466; `tests/test_rs_ban_do.py:300, 453, 464`).
-65. [BĐ] Chú giải: tám chip theo thứ tự `TRANG_THAI`, đếm trên MỌI thửa bộ chính của tờ, bấm để ẩn / hiện; lọc *Chỉ thửa chưa cập nhật*; *Chỉ thửa khác nhau (N)* với N = thửa bộ chính khác hoặc không có đối ứng + thửa bộ phụ không ghép được (V:247–252, 259–295).
+65. [BĐ] Chú giải: tám chip theo thứ tự `TRANG_THAI`, đếm trên MỌI thửa bộ chính của tờ, bấm để ẩn / hiện; lọc *Chỉ thửa khác nhau (N)* với N = thửa bộ chính khác hoặc không có đối ứng + thửa bộ phụ không ghép được (V:247–252, 259–295).
 66. [BĐ] Ghép hai bộ tính ở máy chủ: cùng số thửa trước, còn lại theo vị trí; "khác" = loại đất, chủ (không phân biệt hoa thường / khoảng trắng), diện tích tính lệch > 1 m² và > 1 %, hoặc tâm dịch > 0,5 m khi diện tích không lệch (BD:567–617; `tests/test_ban_do.py:705`).
 67. [BĐ] Gạt so sánh: trái bộ phụ, phải bộ chính, thanh kéo 2–98 %, nhãn ẩn theo bên, vị trí được lưu (V:332–377).
 68. [BĐ] Năm nền đúng tên, thứ tự, URL, zoom gốc; mặc định Vệ tinh (Google); `maxZoom` 22; không ghi nguồn; thước chỉ mét; hộp chọn nền có ảnh mẫu tile mức 15 (V:41–48, 193, 461–492, 680, 1420).
