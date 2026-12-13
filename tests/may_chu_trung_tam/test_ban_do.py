@@ -205,7 +205,7 @@ def test_dong_goi_to_gon_va_on_dinh():
     sha, nen = BDT.dong_goi_to(tj)
     assert (sha, nen) == BDT.dong_goi_to(json.loads(json.dumps(tj)))
     sha2, gon = BDT.mo_goi_to(nen)
-    assert sha2 == sha and set(gon) == {'to', 'loi', 'thua'} and 'la' not in gon['thua'][0] and gon['thua'][0]['so_thua'] == 1
+    assert sha2 == sha and set(gon) == {'to', 'loi', 'thua', 'xu_dong'} and 'la' not in gon['thua'][0] and gon['thua'][0]['so_thua'] == 1
     with pytest.raises(ValueError):
         BDT.mo_goi_to(b'abc')
 

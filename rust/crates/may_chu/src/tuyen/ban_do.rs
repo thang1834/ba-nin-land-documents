@@ -905,6 +905,12 @@ pub async fn mot_to(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         out.dat("co_o_chinh", to_chinh.is_some());
         out.dat("chinh", nhuong(bd::geojson(&thua, &V::from(chinh.as_str())))?);
         out.dat("phu", nhuong(bd::geojson(&thua_phu, &V::from(phu.as_deref().unwrap_or_default())))?);
+        // xứ đồng: lấy từ tờ, không có thì rỗng (bản Python còn tính nhãn từ tên thửa cho tờ cũ)
+        let xu_dong = match tj.lay("xu_dong") {
+            Some(v) if v.co() => v.clone(),
+            _ => V::Ds(vec![]),
+        };
+        out.dat("xu_dong", xu_dong);
         out.dat("mau_trang_thai", mau_trang_thai());
         out.dat("loi", V::Rong);
         out.dat("tdp", V::Rong);
