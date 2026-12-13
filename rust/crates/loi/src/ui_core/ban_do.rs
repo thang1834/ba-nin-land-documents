@@ -1079,10 +1079,7 @@ mod tests {
         let mut bo = Tu::default();
         bo.dat("bo", V::Tu(cac_bo));
         let mut theo_bo = Tu::default();
-        theo_bo.dat(
-            "minh_duc",
-            V::Ds(vec![V::from("6"), V::from("97"), V::from("103"), V::from("50")]),
-        );
+        theo_bo.dat("minh_duc", V::Ds(vec![V::from("6"), V::from("97"), V::from("103"), V::from("50")]));
         let muc = |tu_so: i64, den: i64, cong: i64| {
             let mut m = Tu::default();
             m.dat("ten", "Minh Đức");
