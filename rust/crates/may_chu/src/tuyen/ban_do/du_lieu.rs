@@ -29,7 +29,7 @@ pub const NHO_GON_TOI_DA: usize = 2000;
 pub const NHO_GON_BYTE: usize = 128 << 20;
 /// = scripts/quy_chu.NGOAI_DS
 pub const NGOAI_DS: &str = "Ngoài danh sách phân loại";
-const COT_QUY_CHU: [&str; 3] = ["Tên chủ", "Ghi chú", "Thông tin chủ"];
+const COT_QUY_CHU: [&str; 6] = ["Tên chủ", "Ghi chú", "Thông tin chủ", "Trạng thái đơn", "In lại", "Ghi chú đơn"];
 
 /// (số dòng, id lớn nhất) của phan_loai_thua, của quy_chu_thua; (số dòng, id lớn nhất, tổng phien_ban) của quy_chu_sua.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

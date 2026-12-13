@@ -35,6 +35,16 @@ const NHIEU_TO_TOI_DA: usize = 40;
 const TIM_CHU_TOI_DA: usize = 200;
 const CHUA_CO_BO: &str = "Chưa có bộ bản đồ nào trên máy chủ trung tâm — quản trị viên đẩy bản đồ lên bằng lệnh day_len.";
 const O_QUY_CHU: [(&str, &str); 2] = [("chu", "Tên chủ"), ("ghi_chu", "Ghi chú")];
+/// Ô tab Tiến độ đơn → cột (ban_do.O_TRANG_THAI_DON, 13/12/2026).
+pub(crate) const O_TRANG_THAI_DON: [(&str, &str); 3] = [
+    ("trang_thai", "Trạng thái đơn"),
+    ("in_lai", "In lại"),
+    ("ghi_chu_don", "Ghi chú đơn"),
+];
+/// Trạng thái đơn cho phép (ban_do.TRANG_THAI_DON).
+pub(crate) const TRANG_THAI_DON: [&str; 6] = ["", "đã thu đơn", "đã thu hồi", "đã scan gcn", "đã kiểm, chưa ký", "bán"];
+/// In lại cho phép (ban_do.IN_LAI).
+pub(crate) const IN_LAI: [&str; 3] = ["", "đã in", "chưa in"];
 /// config.BAN_DO_BO_MAU
 const BAN_DO_BO_MAU: [&str; 5] = ["#e53935", "#1e88e5", "#43a047", "#fb8c00", "#8e24aa"];
 /// ban_do.TRANG_THAI (thứ tự là thứ tự chú giải)
@@ -1271,8 +1281,8 @@ fn thua_tim(dl: &DuLieu) -> impl Iterator<Item = loi::Kq<bd::ThuaTim<'_, Option<
     })
 }
 
-/// Loại đất, diện tích, TDP (`r.get(k) or ''`).
-fn chi_tiet(r: Option<&J>) -> [V; 3] {
+/// Loại đất, diện tích, TDP, trạng thái đơn (`r.get(k) or ''`).
+fn chi_tiet(r: Option<&J>) -> [V; 6] {
     bd::COT_CHI_TIET.map(|k| match r.and_then(|r| r.lay(k)) {
         Some(v) if du_lieu::co(v) => v.v(),
         _ => V::from(""),
@@ -1428,6 +1438,14 @@ fn the(tj: &Tu, t: V, dl: &DuLieu, sua: Option<&(Option<String>, String, J)>) ->
         t.dat("o", V::Tu(x));
     };
     o_trong(&mut out);
+    let don_trong = |t: &mut Tu| {
+        let mut x = Tu::default();
+        x.dat("trang_thai", "");
+        x.dat("in_lai", "");
+        x.dat("ghi_chu_don", "");
+        t.dat("don", V::Tu(x));
+    };
+    don_trong(&mut out);
     out.dat("ghi_nen", V::Rong);
     out.dat("sua_boi", "");
     out.dat("ngoai_ds", r.is_none());
@@ -1442,10 +1460,22 @@ fn the(tj: &Tu, t: V, dl: &DuLieu, sua: Option<&(Option<String>, String, J)>) ->
         }
         Ok(V::Tu(x))
     };
+    let don_tu = |d: Option<&J>| -> Kq<V> {
+        if d.is_some_and(|d| du_lieu::co(d) && !matches!(d, J::Tu(_))) {
+            return Err(Loi::Nhuong("quy chủ không phải dict"));
+        }
+        let mut x = Tu::default();
+        for (k, c) in O_TRANG_THAI_DON {
+            let v = d.and_then(|d| d.lay(c)).map(J::v);
+            x.dat(k, chuan_so(v.as_ref())?);
+        }
+        Ok(V::Tu(x))
+    };
     if gg("trang_thai")?.chu() == Some("TDP khác") {
         out.dat("ly_do", "tdp_khac");
     } else if r.is_none() {
         out.dat("o", o_tu(dl.ngoai.lay(&ma).filter(|v| du_lieu::co(v)))?);
+        out.dat("don", don_tu(dl.ngoai.lay(&ma).filter(|v| du_lieu::co(v)))?);
     } else {
         // dot.get(r.get('TDP', ''), ''): khóa của dot là chuỗi — TDP kiểu khác không trùng khóa nào
         let tdp = match r.and_then(|r| r.lay("TDP")) {
@@ -1455,6 +1485,7 @@ fn the(tj: &Tu, t: V, dl: &DuLieu, sua: Option<&(Option<String>, String, J)>) ->
         };
         out.dat("phien", tdp.as_deref().map_or("", |t| dl.phien_cua(t)));
         out.dat("o", o_tu(r)?);
+        out.dat("don", don_tu(r)?);
     }
     if let Some((ho_ten, email, gt)) = sua {
         let bang = if r.is_none() { &dl.ngoai } else { &dl.moi_nk };

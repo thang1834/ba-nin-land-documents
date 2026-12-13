@@ -78,6 +78,7 @@ mod tiep_nhan_doc_vung;
 mod tiep_nhan_hoan_tac;
 mod tiep_nhan_trang;
 mod tra_v;
+mod trang_thai_don;
 mod tripod;
 mod tripod_anh;
 mod tripod_loi;
@@ -231,6 +232,12 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/don/{id}/chu-ky-cho", don_ky_cho::chu_ky_cho, form TRAN_ANH),
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/tep/{ten}", don_tep::khong_dung, false),
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ban-do/quy-chu", quy_chu::luu),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ban-do/trang-thai-don", trang_thai_don::luu),
+    tuyen_ghi!(
+        PUT,
+        "/api/v1/dia-ban/{id}/ban-do/trang-thai-don/hang-loat",
+        trang_thai_don::hang_loat
+    ),
     tuyen_ghi!(
         POST,
         "/api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu/dung-ten-don",

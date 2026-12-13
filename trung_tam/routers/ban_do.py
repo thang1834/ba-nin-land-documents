@@ -12,6 +12,8 @@ GET /api/v1/dia-ban/{id}/ban-do/tim-chu?q=                       thửa Bước 
 GET /api/v1/dia-ban/{id}/ban-do/thua?so_to=&ma=&cach=&tdp=       tab Quy chủ của thẻ thửa (giá trị lúc mở thẻ)
 PUT /api/v1/dia-ban/{id}/ban-do/quy-chu                          quyền sửa — {so_to, ma, gia_tri, goc, cach?, tdp?}: tự lưu ô đổi (mẫu tuyến
                                                                  ghi: Idempotency-Key, khóa theo thửa, nhật ký, sự kiện 'quy_chu')
+PUT /api/v1/dia-ban/{id}/ban-do/trang-thai-don                   quyền sửa — như /quy-chu cho tab Tiến độ đơn: {so_to, ma, gia_tri, goc, cach?, tdp?}
+PUT /api/v1/dia-ban/{id}/ban-do/trang-thai-don/hang-loat         quyền sửa — {ma: [...], trang_thai}: chỉ thửa đang 'đã kiểm, chưa ký' mới chuyển
 GET /api/v1/dia-ban/{id}/ban-do/dien-thoai?cach=&bo=             app Bá Nin Quét: cách xem có + danh sách tờ kèm phien_ban (mặc định tờ 2 cấp)
 GET /api/v1/dia-ban/{id}/ban-do/dien-thoai/to?so_to=&cach=&bo=   app Bá Nin Quét: tờ kèm tọa độ VN-2000 + chủ đã ghép (tối đa 40 tờ)"""
 
@@ -100,6 +102,41 @@ def quy_chu(id_: int, vao: QuyChuVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauL
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
     kq = BDT.luu_quy_chu(phien, ai, db, vao.so_to, vao.ma, vao.gia_tri, vao.goc, vao.cach, vao.tdp)
+    return dong_bo.tra_loi(phien, lap, 200, kq)
+
+
+class TrangThaiDonVao(BaseModel):
+    so_to: str = Field(max_length=30)
+    ma: str = Field(max_length=80)
+    gia_tri: dict[str, str]                 # {'trang_thai': …, 'in_lai': …, 'ghi_chu_don': …} — ô tab Tiến độ đơn
+    goc: dict[str, str]                     # giá trị các ô lúc mở thẻ
+    cach: str = Field('', max_length=20)
+    tdp: str = Field('', max_length=200)
+
+
+@router.put('/trang-thai-don')
+def trang_thai_don(id_: int, vao: TrangThaiDonVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    db = _db(phien, ai, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    kq = BDT.luu_trang_thai_don(phien, ai, db, vao.so_to, vao.ma, vao.gia_tri, vao.goc, vao.cach, vao.tdp)
+    return dong_bo.tra_loi(phien, lap, 200, kq)
+
+
+class TrangThaiDonHangLoatVao(BaseModel):
+    ma: list[str]                           # mã tờ-thửa, tối đa BDT.HANG_LOAT_TOI_DA (kiểm trong hàm)
+    trang_thai: str = Field(max_length=30)
+
+
+@router.put('/trang-thai-don/hang-loat')
+def trang_thai_don_hang_loat(id_: int, vao: TrangThaiDonHangLoatVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP,
+                             phien: Session = PHIEN):
+    db = _db(phien, ai, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    kq = BDT.chuyen_trang_thai_don_hang_loat(phien, ai, db, vao.ma, vao.trang_thai)
     return dong_bo.tra_loi(phien, lap, 200, kq)
 
 

@@ -148,8 +148,8 @@ fn tim_theo_chu<'py>(
         .iter()
         .filter(|(ma, _)| !gd1.contains(ma).unwrap_or(false))
         .map(|(ma, _)| mot(&ma, None));
-    let chi_tiet = |r: &Option<Dict<'py>>| -> Result<[V; 3], Vo> {
-        let mut ra = [V::from(""), V::from(""), V::from("")];
+    let chi_tiet = |r: &Option<Dict<'py>>| -> Result<[V; 6], Vo> {
+        let mut ra = [V::from(""), V::from(""), V::from(""), V::from(""), V::from(""), V::from("")];
         for (x, k) in ra.iter_mut().zip(COT_CHI_TIET) {
             if let Some(v) = o(r.as_ref(), k)?
                 && v.is_truthy()?
