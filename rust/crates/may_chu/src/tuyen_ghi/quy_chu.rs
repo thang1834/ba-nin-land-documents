@@ -13,6 +13,8 @@ use crate::tuyen::ban_do::ghi::{self as bdg, O_QUY_CHU};
 use crate::tuyen::ban_do::json::J;
 
 const O_QUY_CHU_DAI: usize = 2000;
+/// Ba cột trạng thái đơn trong quy_chu_sua.gia_tri (ban_do.O_TRANG_THAI_DON): tiến độ đơn không phụ thuộc quy chủ / danh sách.
+pub(crate) const COT_TRANG_THAI_DON: [&str; 3] = ["Trạng thái đơn", "In lại", "Ghi chú đơn"];
 const CHU_TO: Chu = Chu {
     it: 0,
     nhieu: 30,
@@ -76,7 +78,25 @@ pub(super) async fn ghi_quy_chu_sua(
     let sheet_cu = gt.iter().find(|(k, _)| &**k == "Sheet").map(|x| &x.1);
     let sheet_moi = noi.iter().find(|(k, _)| *k == "Sheet").map(|x| &x.1);
     if la_ngoai(sheet_cu) != la_ngoai(sheet_moi) {
+        // Trạng thái đơn không phụ thuộc quy chủ / danh sách: giữ lại ba cột đó (cả 'luc' của chúng) khi thửa đổi phía.
+        let giu: Vec<(Box<str>, J)> = gt
+            .iter()
+            .filter(|(k, _)| COT_TRANG_THAI_DON.contains(&&**k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let luc_giu: Vec<(Box<str>, J)> = match gt.iter().find(|(k, _)| &**k == "luc").map(|x| &x.1) {
+            Some(J::Tu(c)) => c
+                .iter()
+                .filter(|(k, _)| COT_TRANG_THAI_DON.contains(&&**k))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+            _ => Vec::new(),
+        };
         gt.clear();
+        gt.extend(giu);
+        if !luc_giu.is_empty() {
+            gt.push(("luc".into(), J::Tu(luc_giu)));
+        }
     }
     let mut luc_cot: Vec<(Box<str>, J)> = match gt.iter().find(|(k, _)| &**k == "luc").map(|x| &x.1) {
         None | Some(J::Rong) => Vec::new(),
