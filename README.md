@@ -106,6 +106,7 @@ Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.
 | Trang Bá Nin · Điện thoại (`/lam-viec/chup`) | Mới · 18/11/2026 |
 | Bản đồ không cần mạng trong app | Mới · 19/11/2026 |
 | Đổi tên PDF hồ sơ quét theo mã GCN | Thí điểm · 10/11/2026 |
+| Đồng bộ trạng thái đơn CSDL → sheet TDP (D2, mới dry-run) | Thí điểm · 15/12/2026 |
 | Máy chủ tiếp nhận LAN cổng 8510 | Đã gỡ · 16/11/2026 |
 | Giao diện cục bộ 8501, gói đóng gói Nuitka | Đã gỡ · 24/11/2026 |
 
@@ -118,7 +119,7 @@ python -X utf8 -m pytest tests/ -q
 cd ui/web && npm ci && npm run check
 ```
 
-5068 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
+5089 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
 
 - Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU`; không có thì tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7).
 - Lớp `ui/core/` test thuần Python; thêm / bỏ test thì sửa số ở trên cùng lần.
