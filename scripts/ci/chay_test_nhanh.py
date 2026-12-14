@@ -1,0 +1,30 @@
+"""VH-6: chạy phần test chon_test_nhanh.py đã chọn. can_kiem_tong -> đỏ kèm lý do."""
+import glob, json, subprocess, sys
+
+def chay(cmd, **kw):
+    print("+", " ".join(cmd), flush=True)
+    return subprocess.run(cmd, **kw).returncode
+
+def main(path):
+    r = json.load(open(path, encoding="utf-8"))
+    if r["can_kiem_tong"]:
+        print("CẦN KIỂM TỔNG:", "; ".join(r["ly_do"])); return 1
+    rc = 0
+    files = sorted({f for p in r["pytest"] for f in glob.glob(p, recursive=True)})
+    if files:
+        rc |= chay([sys.executable, "-X", "utf8", "-m", "pytest", *files,
+                    "-q", "-p", "no:cacheprovider", "-n", "4", "--dist", "loadgroup"])
+    elif r["pytest"]:
+        print("Không khớp file test nào cho:", r["pytest"])
+    if r["vitest"]:
+        rc |= chay(["npm", "ci"], cwd="ui/web")
+        rc |= chay(["npm", "run", "check"], cwd="ui/web")
+    for crate in r["cargo"]:
+        rc |= chay(["cargo", "+stable", "test", "--release", "--locked", "-p", crate],
+                   cwd="rust")
+    if not (files or r["vitest"] or r["cargo"] or r["phu_thuoc"]):
+        print("Không có test nào cần chạy cho phần thay đổi này.")
+    return rc
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1]))

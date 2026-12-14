@@ -1492,6 +1492,7 @@ def _ket_qua(lenh, **kw):
 
 def _lay(url, gioi_han=2):
     """(mã HTTP, header) của GET url; (None, {}) khi không nối được."""
+    import http.client
     import urllib.error
     import urllib.request
     try:
@@ -1499,7 +1500,9 @@ def _lay(url, gioi_han=2):
             return r.status, dict(r.headers)
     except urllib.error.HTTPError as e:
         return e.code, dict(e.headers or {})
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
+        # máy ở đầu kia nhận kết nối rồi đóng / trả dòng không phải HTTP (BadStatusLine — không phải OSError):
+        # coi như không trả lời, như bản Rust (lay trả None với mọi lỗi không có phản hồi)
         return None, {}
 
 
