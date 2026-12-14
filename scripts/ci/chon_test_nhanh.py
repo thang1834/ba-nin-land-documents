@@ -28,8 +28,7 @@ def chon(files):
             can_tong = True; ly_do.append(f"đổi workflow khác: {f}"); continue
         if f.startswith("docs/") or f.endswith(".md"):
             if f == "README.md":
-                # số test trong README do test_tai_lieu_khop_ma kiểm (không có test_so_test_readme)
-                pytest.add("tests/test_tai_lieu_khop_ma.py")
+                pytest.add("tests/may_chu_trung_tam/test_so_test_readme*.py")
             continue
         if f.startswith("ui/web/"):
             vitest = True
@@ -45,12 +44,6 @@ def chon(files):
         if f.startswith("tests/"):
             if "/test_" in f or f.split("/")[-1].startswith("test_"):
                 pytest.add(f)
-            elif f == "tests/may_chu_trung_tam/so_cua.py":
-                # bộ so parity dùng chung của các test_cua_rust_* — chạy nhóm đó thay vì tự chặn
-                pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py")
-            elif f.startswith("tests/so_buoc/") and f.endswith(".py"):
-                # helper/ca của bộ so hai lệnh, chỉ test_so_buoc chạy chúng
-                pytest.add("tests/so_buoc/test_so_buoc.py")
             else:
                 can_tong = True; ly_do.append(f"đổi hạ tầng test: {f}")
             continue
