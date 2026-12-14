@@ -69,7 +69,7 @@
 .gtdd-ban-do .bdk .tb { color: #b71c1c; font-weight: 600; min-height: 14px; margin-top: 3px; font-size: 12px; max-width: 232px; text-align: right; }
 .gtdd-ban-do .bdk .tb:not(:empty) { background: rgba(255,255,255,.92); border-radius: 8px; padding: 2px 8px; }
 /* danh sách tìm theo tên chủ (ô tìm gõ chữ): dưới ô tìm, tự cuộn */
-.gtdd-ban-do .bdk .ds-ten { background: rgba(255,255,255,.95); width: 270px; max-height: 320px; overflow-y: auto; padding: 4px; box-sizing: border-box; }
+.gtdd-ban-do .bdk .ds-ten { background: rgba(255,255,255,.98); width: 270px; max-height: 320px; overflow-y: auto; padding: 4px; box-sizing: border-box; }
 .gtdd-ban-do .bdk .ds-ten[hidden] { display: none; }
 .gtdd-ban-do .bdk .ds-ten .ds-dau { padding: 2px 8px 4px; color: #444; font-weight: 600; font-size: 12px; }
 .gtdd-ban-do .bdk .ds-ten .ds-dong { display: block; width: 100%; padding: 5px 8px; border: none; border-radius: 8px; background: transparent;
