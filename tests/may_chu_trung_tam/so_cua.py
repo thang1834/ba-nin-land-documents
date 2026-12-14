@@ -216,12 +216,17 @@ def so(tl_py, tl_rs):
     # Chỉ khi trả lời thành công mới có 6 khóa; lỗi (403/401) có thân lỗi như mọi tuyến khác — để so như thường ở dưới.
     if ('/quan-tri/so-do' in str(tl_py.request.url) and isinstance(a, dict) and isinstance(b, dict)
             and tl_py.status_code == tl_rs.status_code == 200):
-        # số đo theo tiến trình: giờ khởi động, số đếm theo tuyến, bể kết nối / cổng của mỗi bản khác nhau — chỉ so hình dạng + số việc
-        # (viec đếm từ CSDL chung nên phải trùng).
+        # số đo theo tiến trình: giờ khởi động, số đếm theo tuyến, bể kết nối / cổng của mỗi bản khác nhau — chỉ so hình dạng.
+        # viec đếm từ CSDL chung nhưng là số sống: luồng nền của hai máy chủ thử (xử lý việc, hết hạn thuê) đổi trạng thái
+        # việc giữa hai lần gọi py/rs là hai số lệch nhau — flake dau_vao_la[admin] Kiểm #679. Chỉ kiểm hình dạng của
+        # viec (đủ khóa, số nguyên không âm) như các số đo tiến trình khác; tuyến viec/viec-ton riêng vẫn so đủ nội dung.
         if set(a) != {'tien_trinh', 'yeu_cau', 'tuyen', 'be_ket_noi', 'cong', 'viec'} or set(b) != set(a):
             return lech + ['so-do: thiếu khóa']
-        if a['viec'] != b['viec']:
-            return lech + ['so-do: viec']
+        def _dang_viec(v):
+            return (isinstance(v, dict) and set(v) == {'cho', 'cho_lau_nhat_phut', 'dang_lam', 'qua_han_thue'}
+                    and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in v.values()))
+        if not (_dang_viec(a['viec']) and _dang_viec(b['viec'])):
+            return lech + ['so-do: viec sai dạng']
         if not (isinstance(a['tien_trinh'].get('tu_luc'), str) and isinstance(a['tien_trinh'].get('giay_chay'), (int, float))
                 and isinstance(a['yeu_cau'].get('tong'), int) and isinstance(a['tuyen'], list)
                 and all(set(d) == {'tuyen', 'so', 'loi_5xx', 'cham', 'tb_ms', 'lon_nhat_ms'} for d in a['tuyen'])
