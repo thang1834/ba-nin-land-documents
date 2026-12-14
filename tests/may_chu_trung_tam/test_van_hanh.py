@@ -545,3 +545,28 @@ def test_so_do_kiem_tu_postgresql(monkeypatch, tmp_path):
     assert 'so_do_5xx' in vd and '2 yêu cầu lỗi 5xx' in vd['so_do_5xx']
     tt = vh.doc_tt_so_do()
     assert tt['cong']['GET /api/v1/toi'] == [2, 2, 0, 50.0, 90.0]
+
+
+def test_lay_dau_kia_tra_dong_khong_phai_http():
+    """#1023: cổng bị tiến trình khác chiếm, đầu kia nhận kết nối rồi trả dòng không phải HTTP
+    (BadStatusLine — kế thừa HTTPException, không phải OSError) → _lay coi như không trả lời
+    (None, {}) như bản Rust, để cho_suc_khoe hỏi lại rồi bat_cua tắt lại banin-cua thay vì sập."""
+    import socket
+    import threading
+
+    vh = _vh()
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        s.listen(1)
+        cong = s.getsockname()[1]
+
+        def tra_rac():
+            c, _ = s.accept()
+            c.recv(4096)
+            c.sendall(b'GET /api/v1/suc-khoe HTTP/1.1\r\n\r\n')
+            c.close()
+
+        t = threading.Thread(target=tra_rac, daemon=True)
+        t.start()
+        assert vh._lay(f'http://127.0.0.1:{cong}/api/v1/suc-khoe') == (None, {})
+        t.join(timeout=5)
