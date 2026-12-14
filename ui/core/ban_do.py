@@ -119,8 +119,11 @@ def doi_bo(ma, ten=None, mau=None, xa_cu=None):
 def xa_cu_cua_bo(bo, quy_doi):
     """{mã bộ: mục xã cũ của config.QUY_DOI_TO[địa bàn]['xa_cu'] ({'ten', 'to_tu', 'to_den', 'cong'…}) hoặc None}. Bộ đã ghi "xa_cu" trong
     bo_ban_do.json thì theo đó ('' = không thuộc xã cũ nào); chưa ghi thì nhận theo tên: tên bộ bỏ dấu là tên xã cũ hoặc bắt đầu bằng tên
-    xã cũ ("Đan hội-NN" → Đan Hội; tên dài xét trước)."""
-    muc = {m['ten']: m for m in (quy_doi or {}).get('xa_cu', ())}
+    xã cũ ("Đan hội-NN" → Đan Hội; tên dài xét trước). Một xã cũ có thể có nhiều mục (nhiều khoảng tờ, vd Minh Đức 1–95 +230,
+    101–106 +225, 97 +0): hàm này trả mục ĐẦU TIÊN của xã cũ đó (đủ để lấy tên), to_hai_cap xét mọi mục cùng tên (14/12/2026)."""
+    muc = {}
+    for m in (quy_doi or {}).get('xa_cu', ()):
+        muc.setdefault(m['ten'], m)
     khoa = sorted(((paths.config.chuan_hoa_ten(t), t) for t in muc), key=lambda x: -len(x[0]))
     out = {}
     for ma, b in bo['bo'].items():
@@ -134,15 +137,23 @@ def xa_cu_cua_bo(bo, quy_doi):
 
 def to_hai_cap(bo, theo_bo, quy_doi):
     """{tờ 2 cấp: [{'bo': mã bộ, 'to_cu': số tờ trong bộ, 'xa_cu': tên xã cũ}, …]} — tờ sau sáp nhập ← bản vẽ của các bộ xã cũ. Tờ 2 cấp
-    = tờ cũ + 'cong' khi tờ cũ trong [to_tu, to_den] của xã cũ, ngoài khoảng / không phải số thì giữ nguyên (như validate.to_thua_bddc).
+    = tờ cũ + 'cong' khi tờ cũ trong [to_tu, to_den] của một mục xã cũ cùng tên (một xã cũ nhiều khoảng tờ thì xét từng khoảng,
+    khoảng đầu khớp thắng), ngoài mọi khoảng / không phải số thì giữ nguyên (như validate.to_thua_bddc).
     Nguồn xếp theo thứ tự bộ trong bo_ban_do.json: nguồn đầu là lớp chính của tờ, các nguồn sau để so sánh. theo_bo: {mã bộ: [tờ]}.
     {} khi địa bàn không có bảng xã cũ hoặc không bộ nào thuộc xã cũ."""
+    cac_muc = {}
+    for m in (quy_doi or {}).get('xa_cu', ()):
+        cac_muc.setdefault(m['ten'], []).append(m)
     out = {}
-    for ma, m in xa_cu_cua_bo(bo, quy_doi).items():
-        for t in theo_bo.get(ma, ()) if m else ():
+    for ma, m0 in xa_cu_cua_bo(bo, quy_doi).items():
+        if not m0:
+            continue
+        ds = cac_muc.get(m0['ten'], [m0])
+        for t in theo_bo.get(ma, ()):
             t = str(t)
-            moi = str(int(t) + int(m.get('cong') or 0)) if t.isdigit() and int(m['to_tu']) <= int(t) <= int(m['to_den']) else t
-            out.setdefault(moi, []).append({'bo': ma, 'to_cu': t, 'xa_cu': m['ten']})
+            m = next((x for x in ds if int(x['to_tu']) <= int(t) <= int(x['to_den'])), None) if t.isdigit() else None
+            moi = str(int(t) + int(m.get('cong') or 0)) if m else t
+            out.setdefault(moi, []).append({'bo': ma, 'to_cu': t, 'xa_cu': m0['ten']})
     return out
 
 
