@@ -6,7 +6,9 @@
 import { computed, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import type { BoBd, ThuocTinh } from './ban-do/ban-do-leaflet'
-import { useTuLuuQuyChu, type DichQuyChu } from './ban-do/tu-luu-quy-chu'
+import { IN_LAI, TRANG_THAI_DON, useTuLuuQuyChu, type DichQuyChu, type KetQuaHangLoat } from './ban-do/tu-luu-quy-chu'
+import { thongBao } from '../../api/thong-bao'
+import { LoiApi } from '../../api/client'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
 // chiXem: không có tab Quy chủ (máy chủ trung tâm, người chỉ có quyền xem địa bàn)
@@ -25,7 +27,7 @@ function googleMaps(p: ThuocTinh) { return `https://www.google.com/maps?q=${p.ta
 
 const khoaThua = computed(() => (props.p ? `${props.cach ?? ''}|${props.p.to}|${props.p.ma_to_thua || `tam:${props.p.tam_lon},${props.p.tam_lat}`}` : ''))
 // tự lưu (tu-luu-quy-chu.ts): phản hồi đến sau khi đã sang thửa khác bị bỏ; ô sửa trong lúc đang lưu được lưu tiếp, không bị đặt lại
-const { the, loiThe, o, canhBao, loiLuu, dangLuu, nap, luu } = useTuLuuQuyChu(() => khoaThua.value, (ma, p) => emit('daLuu', ma, p),
+const { the, loiThe, o, oDon, canhBao, loiLuu, dangLuu, nap, luu, luuDon } = useTuLuuQuyChu(() => khoaThua.value, (ma, p) => emit('daLuu', ma, p),
   () => props.dich)
 
 // mở thửa khác → về tab Thông tin, nạp giá trị lúc mở thẻ (key theo cả tâm cho thửa không số — L14)
@@ -93,7 +95,55 @@ const phuRieng = computed(() => {
     ...(gop ? [['Diện tích', m2(t.dien_tich)]] : [['Diện tích nhãn', m2(t.dien_tich)], ['Diện tích tính', m2(t.dien_tich_tinh)]]),
     ['Địa chỉ', chu(t.dia_chi)], ...(t.canh_bao ? [['Cảnh báo', chu(t.canh_bao)]] : [])] as [string, string][]
 })
-const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') }, { label: 'Quy chủ', value: 'quy_chu', icon: bieuTuong('edit') }]
+const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') }, { label: 'Quy chủ', value: 'quy_chu', icon: bieuTuong('edit') },
+  { label: 'Tiến độ đơn', value: 'tien_do', icon: bieuTuong('checklist') }]
+const CHUA = '__chua__'   // USelect không nhận value rỗng
+const LC_TRANG_THAI_DON = TRANG_THAI_DON.map(v => ({ value: v || CHUA, label: v || '— chưa đánh dấu —' }))
+const LC_IN_LAI = IN_LAI.map(v => ({ value: v || CHUA, label: v || '— chưa đánh dấu —' }))
+function doiDon(o: 'trang_thai' | 'in_lai', v: string) { oDon.value = { ...oDon.value, [o]: v === CHUA ? '' : v }; void luuDon() }
+const chipDon = computed(() => the.value?.don?.trang_thai || chu(props.p?.trang_thai_don))
+
+// ---- Thửa của chủ này + chuyển hàng loạt (D4: chỉ thửa 'đã kiểm, chưa ký' chuyển sang 'đã thu đơn')
+interface DongChu { ma: string; to: string; thua: string; chu: string; trang_thai_don?: string; in_lai?: string }
+const moHangLoat = ref(false)
+const dangTimChu = ref(false)
+const dsChu = ref<DongChu[]>([])
+const tongChu = ref(0)
+const loiHangLoat = ref('')
+const kqHangLoat = ref<KetQuaHangLoat | null>(null)
+const dangChuyen = ref(false)
+const seChuyen = computed(() => dsChu.value.filter(d => d.trang_thai_don === 'đã kiểm, chưa ký'))
+const giuNguyen = computed(() => dsChu.value.filter(d => d.trang_thai_don !== 'đã kiểm, chưa ký'))
+async function moThuaCuaChu() {
+  const chuTen = chu(the.value?.o.chu) || chu(props.p?.chu)
+  if (!chuTen) { thongBao('Thửa chưa có tên chủ để tìm các thửa cùng chủ.', 'error'); return }
+  moHangLoat.value = true
+  dangTimChu.value = true
+  loiHangLoat.value = ''
+  kqHangLoat.value = null
+  dsChu.value = []
+  try {
+    const kq = await props.dich.timChu(chuTen)
+    dsChu.value = kq.ds.filter(d => chu(d.chu).toLowerCase() === chuTen.toLowerCase())
+    tongChu.value = kq.tong
+  } catch (e) {
+    loiHangLoat.value = e instanceof LoiApi ? e.loi : 'Không tìm được thửa của chủ này.'
+  } finally { dangTimChu.value = false }
+}
+async function chuyenHangLoat() {
+  if (!seChuyen.value.length || dangChuyen.value) return
+  dangChuyen.value = true
+  loiHangLoat.value = ''
+  try {
+    kqHangLoat.value = await props.dich.chuyenHangLoat(seChuyen.value.map(d => d.ma), 'đã thu đơn')
+    thongBao(kqHangLoat.value.cau, kqHangLoat.value.bo_qua.length ? 'error' : 'success')
+    const xong = new Set(kqHangLoat.value.da_chuyen)
+    dsChu.value = dsChu.value.map(d => (xong.has(d.ma) ? { ...d, trang_thai_don: 'đã thu đơn' } : d))
+    if (the.value && xong.has(the.value.ma)) oDon.value = { ...oDon.value, trang_thai: 'đã thu đơn' }
+  } catch (e) {
+    loiHangLoat.value = e instanceof LoiApi ? e.loi : 'Không chuyển được hàng loạt.'
+  } finally { dangChuyen.value = false }
+}
 </script>
 
 <template>
@@ -122,7 +172,8 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
     <template v-else>
       <div class="flex items-center justify-between gap-2">
         <h4 class="text-lg font-semibold">Tờ {{ p.to }} · thửa {{ p.so_thua !== '' ? p.so_thua : '(không số)' }}
-          <span class="tt-chip" :style="{ background: p.mau }">{{ p.trang_thai }}</span></h4>
+          <span class="tt-chip" :style="{ background: p.mau }">{{ p.trang_thai }}</span>
+          <span v-if="chipDon" class="tt-chip tt-chip-don">Đơn: {{ chipDon }}</span></h4>
         <UTooltip text="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)">
           <UButton :to="googleMaps(p)" target="_blank" :icon="bieuTuong('location_on')" color="neutral" variant="ghost" aria-label="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)" />
         </UTooltip>
@@ -155,7 +206,7 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
         </template>
       </div>
 
-      <div v-else class="flex flex-col gap-2 pt-2">
+      <div v-else-if="tab === 'quy_chu'" class="flex flex-col gap-2 pt-2">
         <UAlert v-if="!p.ma_to_thua" color="neutral" variant="subtle" :icon="bieuTuong('info')"
                 description="Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ bản đồ." />
         <UAlert v-else-if="p.trang_thai === 'TDP khác'" color="neutral" variant="subtle" :icon="bieuTuong('info')"
@@ -190,11 +241,75 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
           </div>
         </template>
       </div>
+      <div v-else class="flex flex-col gap-2 pt-2">
+        <UAlert v-if="!p.ma_to_thua" color="neutral" variant="subtle" :icon="bieuTuong('info')"
+                description="Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ bản đồ." />
+        <UAlert v-else-if="p.trang_thai === 'TDP khác'" color="neutral" variant="subtle" :icon="bieuTuong('info')"
+                :description="`Thửa thuộc TDP ${p.tdp} — ngoài phạm vi đang làm. Đổi Thôn / TDP đầu trang để cập nhật.`" />
+        <UAlert v-else-if="loiThe" color="error" variant="subtle" :description="loiThe" />
+        <template v-else-if="the">
+          <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="c" />
+          <UFormField label="Trạng thái đơn">
+            <USelect :model-value="oDon.trang_thai || CHUA" :items="LC_TRANG_THAI_DON" class="w-full" :loading="dangLuu" @update:model-value="v => doiDon('trang_thai', String(v))" />
+          </UFormField>
+          <UFormField label="In lại">
+            <USelect :model-value="oDon.in_lai || CHUA" :items="LC_IN_LAI" class="w-full" :loading="dangLuu" @update:model-value="v => doiDon('in_lai', String(v))" />
+          </UFormField>
+          <UFormField label="Ghi chú đơn">
+            <UTextarea v-model="oDon.ghi_chu_don" :rows="3" class="w-full" placeholder="Ghi chú riêng trên bản đồ, không đồng bộ vào sheet"
+                       @change="luuDon" />
+          </UFormField>
+          <UAlert v-if="loiLuu" color="error" variant="subtle" :description="loiLuu" />
+          <div class="flex items-center gap-1">
+            <p class="tt-phu min-w-0 flex-1">{{ dongCuoi }}</p>
+            <UTooltip v-if="coLichSu" text="Lịch sử thửa">
+              <UButton :icon="bieuTuong('lich_su')" color="neutral" variant="ghost" size="xs" aria-label="Lịch sử thửa"
+                       @click="emit('lichSu', the.ma)" />
+            </UTooltip>
+          </div>
+          <UButton :icon="bieuTuong('group')" color="neutral" variant="outline" block @click="moThuaCuaChu">Thửa của chủ này</UButton>
+        </template>
+      </div>
+
+      <UModal v-model:open="moHangLoat" title="Thửa của chủ này" :dismissible="!dangChuyen"
+              description="Chuyển hàng loạt chỉ áp dụng cho thửa đang “đã kiểm, chưa ký” sang “đã thu đơn”; thửa khác giữ nguyên.">
+        <template #body>
+          <div class="flex flex-col gap-2">
+            <p v-if="dangTimChu" class="tt-phu">Đang tìm thửa của chủ…</p>
+            <UAlert v-if="loiHangLoat" color="error" variant="subtle" :description="loiHangLoat" />
+            <template v-if="!dangTimChu && dsChu.length">
+              <p class="text-sm"><b>{{ seChuyen.length }}</b> thửa đang “đã kiểm, chưa ký” sẽ chuyển sang “đã thu đơn”;
+                <b>{{ giuNguyen.length }}</b> thửa giữ nguyên.</p>
+              <p v-if="tongChu > dsChu.length" class="tt-phu">Danh sách tìm theo tên bị giới hạn, tổng khớp {{ tongChu }} dòng —
+                kiểm tra kỹ trước khi chuyển.</p>
+              <div class="tt-hang-loat">
+                <div v-for="d in dsChu" :key="d.ma" class="tt-dong">
+                  <span>{{ d.ma }}</span><b>{{ d.trang_thai_don || 'chưa đánh dấu' }}{{ d.in_lai ? ' · ' + d.in_lai : '' }}</b>
+                </div>
+              </div>
+            </template>
+            <p v-else-if="!dangTimChu && !loiHangLoat" class="tt-phu">Không thấy thửa nào của chủ này trong danh sách phân loại.</p>
+            <UAlert v-if="kqHangLoat" :color="kqHangLoat.bo_qua.length ? 'warning' : 'success'" variant="subtle"
+                    :description="kqHangLoat.cau + (kqHangLoat.bo_qua.length
+                      ? ' — ' + kqHangLoat.bo_qua.map(b => `${b.ma}: ${b.ly_do}`).join('; ') : '')" />
+          </div>
+        </template>
+        <template #footer>
+          <div class="flex w-full justify-end gap-2">
+            <UButton color="neutral" variant="ghost" :disabled="dangChuyen" @click="moHangLoat = false">Đóng</UButton>
+            <UButton :loading="dangChuyen" :disabled="!seChuyen.length" @click="chuyenHangLoat">
+              Chuyển {{ seChuyen.length }} thửa sang đã thu đơn
+            </UButton>
+          </div>
+        </template>
+      </UModal>
     </template>
   </div>
 </template>
 
 <style scoped>
+.tt-chip-don { background: #455a64; }
+.tt-hang-loat { max-height: 40vh; overflow-y: auto; }
 .tt-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 500; vertical-align: middle; }
 .tt-dong { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
 .tt-dong:last-child { border-bottom: none; }

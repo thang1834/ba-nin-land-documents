@@ -49,7 +49,8 @@ export interface GoiLai {
 /** GET /api/ban-do/tim-chu: thửa Bước 1 có tên chủ khớp (tối đa 200 dòng theo tờ, thửa; tong = tổng số khớp). */
 export interface KetQuaTimChu {
   co_buoc_1: boolean; loi: string; tong: number
-  ds: { ma: string; to: string; thua: string; chu: string; loai_dat: string; dien_tich: string; tdp: string }[]
+  ds: { ma: string; to: string; thua: string; chu: string; loai_dat: string; dien_tich: string; tdp: string
+    trang_thai_don?: string; in_lai?: string; ghi_chu_don?: string }[]
 }
 
 // gui_goc: máy chủ ảnh nền đòi biết trang nào gọi (OpenStreetMap trả ảnh "Access blocked" khi yêu cầu không có Referer — 28/11/2026;
@@ -208,6 +209,7 @@ export function moTa(p: ThuocTinh, tenBo: string, bo: DuLieuTo['bo'], xuDong = '
   return '<b>Thửa ' + esc(p.so_thua || '?') + '</b> · tờ ' + esc(p.to) + (tenBo ? ' · <span style="color:' + esc(bo.phu ? bo.phu.mau : '#999') + '">' + esc(tenBo) + '</span>' : '')
     + '<br>' + esc(p.chu || '(chưa có chủ)') + '<br>' + esc(p.loai_dat || '') + ' ' + esc(p.dien_tich || p.dien_tich_tinh || '') + ' m²'
     + (xuDong ? '<br>Xứ đồng: ' + esc(xuDong) : '')
+    + (p.trang_thai_don ? '<br>Đơn: ' + esc(p.trang_thai_don) + (p.in_lai ? ' · ' + esc(p.in_lai) : '') : '')
     + (tenBo ? (p.doi_ung ? (p.khac ? '<br>Khác ' + esc(bo.chinh.ten) + ': ' + esc(p.khac) : '<br>Giống ' + esc(bo.chinh.ten)) : '<br>Không có ở ' + esc(bo.chinh.ten))
       : ' · ' + esc(p.trang_thai) + (p.tdp ? ' · TDP ' + esc(p.tdp) : '') + (p.da_cap_nhat ? ' · đã cập nhật ' + esc(p.cap_nhat_luc) : '')
         + (bo.phu ? (p.doi_ung ? (p.khac ? '<br>Khác ' + esc(bo.phu.ten) + ': ' + esc(p.khac) : '') : '<br>Không có ở ' + esc(bo.phu.ten)) : ''))
