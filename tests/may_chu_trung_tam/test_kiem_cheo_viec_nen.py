@@ -93,7 +93,7 @@ def _hang_doi(phien):
     phien.flush()
     qua = text("now() - interval '2 hours'")
     viec = {
-        # giờ cố định: một có phần giây lẻ, một không; một giữa mùa hè (múi -07), một mùa đông (-08) của CSDL thử America/Los_Angeles
+        # giờ cố định: một có phần giây lẻ, một không; một giữa mùa hè, một mùa đông — kỳ vọng tính theo múi giờ phiên CSDL thử (đổi 14/12/2026 sang Asia/Ho_Chi_Minh, #1037)
         'cho_qua_gio': M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', tham_so={'bang': 'ra_soat.xlsx', 'lon': 12345678901234567890,
                                                                              'rong': None, 'chu': 'Tên có dấu'},
                               tao_luc=text("'2026-07-01 12:00:00+00'::timestamptz"),
@@ -161,7 +161,10 @@ def test_lam_viec_gio_su_kien_va_nhanh_loc_trung_python(rust, phien, engine_thu,
     assert viec['may_tho_null']['so_lan_nhan'] == 1 and viec['qua_han_lan_2']['so_lan_nhan'] == 3
     assert {viec[k]['trang_thai'] for k in ('qua_han_4_lan', 'qua_han_5_lan')} == {'loi'} and '5 lần' in viec['qua_han_5_lan']['loi']
     gio = [json.loads(s[2]) for s in py['su_kien'] if json.loads(s[2])['id'] == 'cho_qua_gio']
-    assert (gio[0]['tao_luc'], gio[0]['khong_truoc']) == ('2026-07-01T05:00:00-07:00', '2026-01-01T19:04:05.123456-08:00'), gio
+    # kỳ vọng = đúng hai mốc UTC đã gieo, diễn đạt theo múi giờ phiên của CSDL thử (không ghim offset: #1037)
+    ky_vong = tuple(phien.execute(text(f"SELECT '{moc}'::timestamptz")).scalar().isoformat()
+                    for moc in ('2026-07-01 12:00:00+00', '2026-01-02 03:04:05.123456+00'))
+    assert (gio[0]['tao_luc'], gio[0]['khong_truoc']) == ky_vong, gio
     assert rs['viec'] == py['viec']
     # thứ tự sự kiện của hai việc quá hạn ≥ 3 lần cùng lượt: câu SELECT không ORDER BY ở cả hai bản — so như tập trong từng nhóm liền nhau
     assert sorted(rs['su_kien']) == sorted(py['su_kien'])
