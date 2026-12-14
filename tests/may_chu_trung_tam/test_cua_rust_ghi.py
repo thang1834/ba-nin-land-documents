@@ -428,6 +428,32 @@ def _xep_luot(dong, luot):
 _BO_ANH = {'so_do_meta', 'so_do_tuyen'}
 
 
+def _chuan_lich_su(v):
+    """Chuẩn hóa `truoc` / `sau` của bảng lich_su trước khi so hai lượt py / rs.
+
+    Trigger quy_chu_sua_lich_su ghi diff các khóa gia_tri thay đổi, trong đó có khóa 'luc' ({cột: giờ sửa, độ phân giải
+    1 giây}) mỗi khi dict luc đổi. Cùng một chuỗi yêu cầu, lượt nhanh cập nhật một cột trong cùng giây với lần sửa trước
+    thì dict luc không đổi nên 'luc' vắng mặt trong diff, lượt chậm qua ranh giới giây thì 'luc' có mặt — hiện diện của
+    khóa này là hệ quả tốc độ chạy, không phải lệch nghiệp vụ (CI Kiểm #682, test_trang_thai_don_trung_ban_python:
+    lich_su[212] bulk 1_1 và lich_su[419] put_khoa, phía Python có 'luc', phía Rust không). Bỏ khóa 'luc' khi mọi giá
+    trị của nó là giờ (đã thay bằng 'GIỜ' ở _anh); luc chứa thứ khác giờ thì giữ nguyên để lệch thật vẫn bị bắt. Trạng
+    thái cuối của gia_tri (kể cả khóa luc và các cột trong đó) vẫn được so đầy đủ ở bảng quy_chu_sua. Mọi truoc / sau
+    dạng dict đều in lại cùng một kiểu (sort_keys) để phía bị bỏ luc so được với phía vốn không có luc.
+    """
+    if not isinstance(v, str):
+        return v
+    try:
+        d = json.loads(v)
+    except ValueError:
+        return v
+    if not isinstance(d, dict):
+        return v
+    luc = d.get('luc')
+    if isinstance(luc, dict) and luc and all(x == 'GIỜ' for x in luc.values()):
+        del d['luc']
+    return json.dumps(d, ensure_ascii=False, sort_keys=True)
+
+
 def _anh(m):
     """{bảng: [dòng]} — mọi cột dạng chữ của PostgreSQL (NULL → None, JSON null → 'null'), theo khóa chính."""
     ra = {}
@@ -445,7 +471,8 @@ def _anh(m):
                 for c, v in zip(cot, r):
                     if v is not None and (isinstance(c.type, DateTime) or c.name in CHE):
                         v = 'CHE'
-                    d[c.name] = GIO.sub('GIỜ', v) if isinstance(v, str) else v
+                    v = GIO.sub('GIỜ', v) if isinstance(v, str) else v
+                    d[c.name] = _chuan_lich_su(v) if b.name == 'lich_su' and c.name in ('truoc', 'sau') else v
                 dong.append(d)
             if b.name in ID_THEO_THU_TU:
                 cap = sorted(zip(dong, luot), key=lambda x: int(x[0]['id']))
@@ -466,6 +493,18 @@ def _so_anh(a, b):
 
 
 # ------------------------------------------------------------------------------------------------------------ test
+def test_chuan_lich_su_bo_luc_gio():
+    """_chuan_lich_su: bỏ khóa luc toàn giờ (hiện diện tùy ranh giới giây), giữ nguyên mọi lệch khác."""
+    co_luc = '{"luc": {"In lại": "GIỜ", "Ghi chú đơn": "GIỜ", "Trạng thái đơn": "GIỜ"}, "Trạng thái đơn": "đã thu đơn"}'
+    khong_luc = '{"Trạng thái đơn": "đã thu đơn"}'
+    assert _chuan_lich_su(co_luc) == _chuan_lich_su(khong_luc)
+    # luc chứa giá trị không phải giờ: không bỏ, lệch vẫn lộ
+    assert '"luc"' in _chuan_lich_su('{"luc": {"Trạng thái đơn": "x"}, "Trạng thái đơn": "đã thu đơn"}')
+    # khóa khác vẫn so như cũ; không phải dict / không phải JSON thì giữ nguyên
+    assert _chuan_lich_su('{"Tên chủ": "A"}') != _chuan_lich_su('{"Tên chủ": "B"}')
+    assert _chuan_lich_su('null') == 'null' and _chuan_lich_su(None) is None and _chuan_lich_su('không phải json') == 'không phải json'
+
+
 def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     t0 = time.perf_counter()
     ra_py, anh_py = _chay(may, may.py)
