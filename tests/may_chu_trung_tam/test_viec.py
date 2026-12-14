@@ -277,7 +277,7 @@ def test_gui_lai_cung_khoa(phien, may_khach, dia_ban, nguoi):
     assert x1.status_code == x2.status_code == 200 and x1.json() == x2.json() and x2.headers['Idempotent-Replayed'] == 'true'
 
 
-def test_danh_sach_gon_bo_khoa_nang_cua_ket_qua(may_khach, dia_ban, nguoi):
+def test_danh_sach_gon_bo_khoa_nang_cua_ket_qua(may_khach, dia_ban, nguoi, phien):
     """?gon=true: bỏ kế hoạch / hai nhật ký / kết quả từng file của việc Đổi tên (thư mục 500 file), giữ khóa nhỏ bảng Việc cần; đọc một
     việc vẫn đủ. Đo cỡ trả lời trước / sau."""
     ke_hoach = [{'ten': f'{i:04d}.pdf', 'khoa': f'{i:04d}.pdf', 'tach': False, 'trang': '', 'ma_may': 'CI 540241', 'anh': 'a' * 64, 'doi': True,
@@ -291,7 +291,9 @@ def test_danh_sach_gon_bo_khoa_nang_cua_ket_qua(may_khach, dia_ban, nguoi):
           'nhat_ky_doi_ten': {'dong': nhat_ky_doi, 'so_dong': 500, 'so_lan': 1}, 'ket_qua': [[f'{i:04d}.pdf', 'CI540241.pdf', ''] for i in range(500)],
           'so_luong': {'goi_y': 4, 'toi_da': 8}, 'llm_hong': 0, 'nhat_ky': 'nhat_ky_doc_ma_20261117.xlsx', 'canh_bao': '', 'may': 'MAY-THO', 'giay': 95,
           'thu_muc': 'Ho so/Thon A'}
-    v = _tao(may_khach, nguoi['nv'], dia_ban.id, loai='doi_ten_doc').json()
+    v = _tao(may_khach, nguoi['nv'], dia_ban.id, loai='ocr').json()   # doi_ten không tạo qua tuyến generic nữa (#1027): gieo rồi đổi loại thẳng CSDL
+    phien.execute(text("UPDATE viec SET loai = 'doi_ten_doc' WHERE id = :i"), {'i': v['id']})
+    phien.commit()
     _nhan(may_khach, nguoi['tho1'], loai=('doi_ten_doc',))
     assert may_khach.post(f'/api/v1/viec/{v["id"]}/xong', headers=nguoi['tho1'], json={'lan_nhan': 1, 'ket_qua': kq}).status_code == 200
     _tao(may_khach, nguoi['nv'], dia_ban.id, loai='ocr')                      # việc chưa có kết quả: bản gọn như bản đủ
