@@ -22,6 +22,10 @@ def chon(files):
         f = f.replace("\\", "/").strip()
         if not f:
             continue
+        if f in (".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"):
+            pytest.add("tests/test_chon_test_nhanh.py"); continue
+        if f.startswith(".github/workflows/"):
+            can_tong = True; ly_do.append(f"đổi workflow khác: {f}"); continue
         if f.startswith("docs/") or f.endswith(".md"):
             if f == "README.md":
                 pytest.add("tests/may_chu_trung_tam/test_so_test_readme*.py")

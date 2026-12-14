@@ -18,3 +18,9 @@ def test_router_chon_test_may_chu():
 def test_rust_crate_va_file_la():
     r = chon.chon(["rust/crates/may_chu/src/lib.rs", "file-la.xyz"])
     assert r["cargo"] == ["may_chu"] and r["can_kiem_tong"]
+
+def test_workflow_kiem_nhanh_khong_tu_chan():
+    r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])
+    assert r["pytest"] == ["tests/test_chon_test_nhanh.py"] and not r["can_kiem_tong"]
+    r = chon.chon([".github/workflows/kiem.yml"])
+    assert r["can_kiem_tong"]
