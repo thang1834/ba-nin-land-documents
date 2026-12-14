@@ -47,7 +47,7 @@ CHUA_CO_BO = 'Chưa có bộ bản đồ nào trên máy chủ trung tâm — qu
 NHO_DL_TOI_DA = 4                       # số (địa bàn, TDP) giữ dữ liệu ghép / bản gọn trong nhớ (Cẩm Lý một bản ~ vài chục MB)
 O_QUY_CHU = {'chu': 'Tên chủ', 'ghi_chu': 'Ghi chú'}          # ô trên thẻ → cột (như ui/api/routers/ban_do.COT_MAY)
 O_TRANG_THAI_DON = {'trang_thai': 'Trạng thái đơn', 'in_lai': 'In lại', 'ghi_chu_don': 'Ghi chú đơn'}  # ô tab Tiến độ đơn → cột (13/12/2026)
-TRANG_THAI_DON = ('', 'đã thu đơn', 'đã thu hồi', 'đã scan gcn', 'đã kiểm, chưa ký', 'bán')  # '' = chưa đánh dấu
+TRANG_THAI_DON = ('', 'đã thu đơn', 'đã thu hồi', 'đã scan gcn', 'đã kiểm, chưa ký', 'bán', 'đất đấu thầu')  # '' = chưa đánh dấu
 IN_LAI = ('', 'đã in', 'chưa in')                                       # '' = chưa đánh dấu
 HANG_LOAT_TOI_DA = 5000                   # số thửa tối đa một lần chuyển hàng loạt (D4: không giới hạn 200)
 COT_QUY_CHU = (*O_QUY_CHU.values(), 'Thông tin chủ', *O_TRANG_THAI_DON.values())  # cột giữ ở quy_chu_sua (= quy_chu.COT_SUA + ba cột trạng thái đơn)
