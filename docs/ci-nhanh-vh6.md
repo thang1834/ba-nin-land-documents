@@ -6,7 +6,8 @@ không chạy lại cho từng PR.
 
 ## Ánh xạ phần thay đổi -> test
 
-`scripts/ci/chon_test_nhanh.py --tu-git origin/main...HEAD` in JSON:
+`scripts/ci/chon_test_nhanh.py` nhận khoảng commit git
+(`origin/main...HEAD`) hoặc danh sách file đổi, in JSON:
 
 | File đổi | Chạy |
 |---|---|
