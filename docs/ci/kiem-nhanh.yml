@@ -1,0 +1,31 @@
+# VH-6 Kiểm nhanh mỗi PR — tạo file này thành .github/workflows/kiem-nhanh.yml qua web UI.
+# Chỉ test phần thay đổi; Kiểm tổng kiem.yml chạy tay trước deploy/gộp đợt.
+name: Kiểm nhanh
+on:
+  pull_request:
+    paths-ignore: ['ba-nin-quet/**']
+concurrency:
+  group: kiem-nhanh-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  nhanh:
+    name: Kiểm nhanh phần thay đổi
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Windows]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Chọn test theo phần thay đổi
+        id: chon
+        run: |
+          python -X utf8 scripts/ci/chon_test_nhanh.py --tu-git origin/${{ github.base_ref }}...HEAD > %RUNNER_TEMP%\chon.json
+          type %RUNNER_TEMP%\chon.json
+      - name: Chạy phần đã chọn
+        run: python -X utf8 scripts/ci/chay_test_nhanh.py %RUNNER_TEMP%\chon.json
