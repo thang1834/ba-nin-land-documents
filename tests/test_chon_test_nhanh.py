@@ -24,3 +24,15 @@ def test_workflow_kiem_nhanh_khong_tu_chan():
     assert r["pytest"] == ["tests/test_chon_test_nhanh.py"] and not r["can_kiem_tong"]
     r = chon.chon([".github/workflows/kiem.yml"])
     assert r["can_kiem_tong"]
+
+def test_helper_test_va_readme_khong_tu_chan():
+    # so_cua/ca_kiem_cheo_b5 là helper dùng chung (PR #1016): ánh xạ tới nhóm test dùng
+    # chúng, không can_kiem_tong; README -> test đếm số test thật.
+    r = chon.chon(["tests/may_chu_trung_tam/so_cua.py",
+                   "tests/so_buoc/ca_kiem_cheo_b5.py", "README.md"])
+    assert not r["can_kiem_tong"], r["ly_do"]
+    assert "tests/may_chu_trung_tam/test_cua_rust*.py" in r["pytest"]
+    assert "tests/so_buoc/test_so_buoc.py" in r["pytest"]
+    assert "tests/test_tai_lieu_khop_ma.py" in r["pytest"]
+    # helper lạ vẫn tự chặn như cũ
+    assert chon.chon(["tests/conftest.py"])["can_kiem_tong"]
