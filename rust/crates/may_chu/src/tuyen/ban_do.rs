@@ -42,7 +42,7 @@ pub(crate) const O_TRANG_THAI_DON: [(&str, &str); 3] = [
     ("ghi_chu_don", "Ghi chú đơn"),
 ];
 /// Trạng thái đơn cho phép (ban_do.TRANG_THAI_DON).
-pub(crate) const TRANG_THAI_DON: [&str; 6] = ["", "đã thu đơn", "đã thu hồi", "đã scan gcn", "đã kiểm, chưa ký", "bán"];
+pub(crate) const TRANG_THAI_DON: [&str; 7] = ["", "đã thu đơn", "đã thu hồi", "đã scan gcn", "đã kiểm, chưa ký", "bán", "đất đấu thầu"];
 /// In lại cho phép (ban_do.IN_LAI).
 pub(crate) const IN_LAI: [&str; 3] = ["", "đã in", "chưa in"];
 /// config.BAN_DO_BO_MAU
