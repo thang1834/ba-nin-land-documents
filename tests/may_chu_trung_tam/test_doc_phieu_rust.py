@@ -263,3 +263,26 @@ def test_banin_tho_doc_phieu_qua_cua(nhi_phan_tho, may_nhap, cua_doc, tmp_path, 
         assert v['ket_qua']['so_trang'] == 1 and all(not d['nghi'] for d in v['ket_qua']['dong'])
     assert not VT.duong(m.kho, hashlib.sha256(anh).hexdigest()).exists()
     assert not list(tam.glob('gtdd_anh_tho_*'))                # ảnh phiếu không nằm lại thư mục tạm của máy thợ
+
+
+def test_khong_lach_tuyen_rieng_day_len_doi_ten_qua_viec_generic(may_nhap, cua_doc):  # noqa: F811
+    """#1027: POST /dia-ban/{id}/viec không lách được tuyến riêng — doi_ten_doc/doi_ten_doi bị 422 cả nhân viên lẫn
+    quản trị viên; day_len nhân viên quyền sửa bị 403, quản trị viên tạo được nhưng tham_so.ma bị máy chủ ghi đè
+    bằng mã địa bàn của việc (không đẩy được địa bàn khác). Cả bản Python lẫn cửa Rust."""
+    m, k = may_nhap, cua_doc
+    c = _gieo_nhap(m)
+    with m.engine.begin() as kn:
+        ma_db = kn.execute(text("SELECT ma FROM dia_ban WHERE id = :i"), {'i': c['db0']}).scalar()
+    for kh in (m.py, k):
+        for ai in ('nv', 'admin'):
+            for loai in ('doi_ten_doc', 'doi_ten_doi'):
+                r = kh.post(f'/api/v1/dia-ban/{c["db0"]}/viec', headers=c['h'][ai],
+                            json={'loai': loai, 'tham_so': {'goc': 'x', 'thu_muc': 'y', 'sua': []}})
+                assert (r.status_code, r.json().get('truong')) == (422, 'loai'), (kh.base_url, ai, loai, r.text)
+        r = kh.post(f'/api/v1/dia-ban/{c["db0"]}/viec', headers=c['h']['nv'],
+                    json={'loai': 'day_len', 'tham_so': {'ma': 'tinh_khac/xa_khac'}})
+        assert r.status_code == 403, (kh.base_url, r.text)
+        r = kh.post(f'/api/v1/dia-ban/{c["db0"]}/viec', headers=c['h']['admin'],
+                    json={'loai': 'day_len', 'tham_so': {'ma': 'tinh_khac/xa_khac'}})
+        assert r.status_code == 201, (kh.base_url, r.text)
+        assert r.json()['tham_so']['ma'] == ma_db, (kh.base_url, r.text)
