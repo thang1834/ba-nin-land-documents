@@ -1,0 +1,83 @@
+"""VH-6: chọn test theo phần thay đổi cho lượt kiểm nhanh mỗi PR.
+
+Đọc danh sách file đổi (mỗi dòng một đường dẫn, hoặc --tu-git <base>..<head>),
+in JSON: pytest (danh sách đường dẫn/glob), vitest (bool), cargo (crate),
+phu_thuoc (bool), can_kiem_tong (bool + lý do). Không chắc thì can_kiem_tong
+thay vì đoán thiếu. Kiểm tổng kiem.yml vẫn chạy tay trước deploy/gộp đợt.
+"""
+import argparse, json, subprocess, sys
+
+# trung_tam/routers/<ten>.py -> từ khóa tìm test trong tests/may_chu_trung_tam/
+TU_KHOA = {
+    "ban_do": ["ban_do", "trang_thai_don"], "viec": ["viec", "cua_rust"],
+    "tho": ["tho", "cua_rust"], "tiep_nhan": ["tiep_nhan"],
+    "nhap_don": ["nhap_don"], "dia_ban": ["dia_ban", "vbdlis"],
+    "quan_tri": ["quan_tri", "vbdlis"],
+}
+
+def chon(files):
+    pytest, cargo, ly_do = set(), set(), []
+    vitest = phu_thuoc = can_tong = False
+    for f in files:
+        f = f.replace("\\", "/").strip()
+        if not f:
+            continue
+        if f.startswith("docs/") or f.endswith(".md"):
+            if f == "README.md":
+                pytest.add("tests/may_chu_trung_tam/test_so_test_readme*.py")
+            continue
+        if f.startswith("ui/web/"):
+            vitest = True
+            continue
+        if f.startswith("rust/crates/"):
+            crate = f.split("/")[2]
+            cargo.add(crate)
+            pytest.add(f"tests/**/test_*{crate}*.py")
+            pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py")
+            continue
+        if f.startswith("rust/"):
+            can_tong = True; ly_do.append(f"đổi nền Rust: {f}"); continue
+        if f.startswith("tests/"):
+            if "/test_" in f or f.split("/")[-1].startswith("test_"):
+                pytest.add(f)
+            else:
+                can_tong = True; ly_do.append(f"đổi hạ tầng test: {f}")
+            continue
+        if f in ("requirements.txt", "requirements-cpu.txt", "constraints.txt",
+                 "trung_tam/requirements.txt", "ui/web/package.json",
+                 "ui/web/package-lock.json"):
+            phu_thuoc = True; vitest = vitest or f.startswith("ui/")
+            continue
+        if "migrations" in f or f.endswith(".sql"):
+            pytest.add("tests/may_chu_trung_tam/test_nen*.py")
+            pytest.add("tests/may_chu_trung_tam/test_*trang_thai_don*.py")
+            continue
+        if f.startswith("trung_tam/"):
+            stem = f.split("/")[-1].removesuffix(".py")
+            for kw in TU_KHOA.get(stem, [stem]):
+                pytest.add(f"tests/may_chu_trung_tam/test_*{kw}*.py")
+            continue
+        if f.endswith(".py"):
+            stem = f.split("/")[-1].removesuffix(".py")
+            pytest.add(f"tests/test_*{stem}*.py")
+            pytest.add(f"tests/**/test_*{stem}*.py")
+            continue
+        can_tong = True; ly_do.append(f"không ánh xạ được: {f}")
+    return {"pytest": sorted(pytest), "vitest": vitest, "cargo": sorted(cargo),
+            "phu_thuoc": phu_thuoc, "can_kiem_tong": can_tong, "ly_do": ly_do}
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tu-git", help="khoảng commit, vd origin/main...HEAD")
+    ap.add_argument("files", nargs="*")
+    a = ap.parse_args()
+    files = a.files
+    if a.tu_git:
+        files = subprocess.check_output(
+            ["git", "diff", "--name-only", a.tu_git], text=True).splitlines()
+    if not files:
+        files = sys.stdin.read().splitlines()
+    print(json.dumps(chon(files), ensure_ascii=False, indent=1))
+
+if __name__ == "__main__":
+    main()
