@@ -1,0 +1,22 @@
+name: "🛠 Vận hành / deploy"
+description: Deploy VPS, timer kho Drive, runner CI, sao lưu, khóa máy thợ, việc làm tay trên máy quản trị
+title: "[vận hành] "
+labels: ["van-hanh"]
+body:
+  - type: textarea
+    id: viec
+    attributes:
+      label: Việc cần làm
+      description: Làm gì, ở đâu (VPS, máy quản trị, Drive), ai làm.
+    validations:
+      required: true
+  - type: textarea
+    id: rui-ro
+    attributes:
+      label: Rủi ro & đường lui
+      description: Sao lưu trước, cách rollback, việc phải kiểm tra ngay sau (timer kho Drive, suc-khoe, bản đồ).
+  - type: textarea
+    id: kiem-chung
+    attributes:
+      label: Kiểm chứng sau khi làm
+      description: Lệnh/số liệu xác nhận đã xong; comment kết quả vào issue.

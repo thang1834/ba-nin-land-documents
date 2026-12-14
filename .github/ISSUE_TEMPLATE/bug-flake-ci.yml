@@ -1,0 +1,32 @@
+name: "🐛 Bug / flake CI"
+description: Lỗi sản phẩm hoặc test đỏ ngẫu nhiên trong CI Kiểm/Rust
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: hien-tuong
+    attributes:
+      label: Hiện tượng
+      description: Test/luồng nào đỏ, thông điệp lỗi nguyên văn, tần suất.
+    validations:
+      required: true
+  - type: input
+    id: run
+    attributes:
+      label: Run CI / PR liên quan
+      placeholder: "Kiểm #690, PR #1014, commit abc1234"
+  - type: textarea
+    id: co-che
+    attributes:
+      label: Cơ chế nguyên nhân
+      description: Vì sao xảy ra, bằng chứng file:dòng. Phân biệt chắc chắn / suy luận.
+  - type: textarea
+    id: anh-huong
+    attributes:
+      label: Ảnh hưởng
+      description: Đỏ CI không thuộc diff, sai dữ liệu, chặn deploy, rủi ro vận hành…
+  - type: textarea
+    id: giai-quyet
+    attributes:
+      label: Cách giải quyết đề xuất
+      description: Sửa ở đâu, vì sao không che lỗi thật. Khi xong, comment kết quả vào issue này.
