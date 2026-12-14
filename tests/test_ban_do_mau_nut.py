@@ -28,4 +28,4 @@ def test_nen_kinh_du_dac_doc_tren_anh_ve_tinh():
         m = re.search(r'rgba\(255,255,255,\.(\d+)\)', _quy_tac(css, chon))
         assert m and int(m.group(1)) >= 85, chon
     m = re.search(r'rgba\(255,255,255,\.(\d+)\)', _quy_tac(css, '.gtdd-ban-do .bdk .ds-ten'))
-    assert m and int(m.group(1)) >= 95
+    assert m and int(m.group(1)) >= 98
