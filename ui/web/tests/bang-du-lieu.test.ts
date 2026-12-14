@@ -94,17 +94,17 @@ describe('BangDuLieu (dựng thật)', () => {
     w.unmount()
   })
 
-  it('120 dòng: trang đầu 50 dòng; sang trang 2 STT bắt đầu 51; câu số dòng đúng', async () => {
+  it('120 dòng: trang đầu 15 dòng; sang trang 2 STT bắt đầu 16; câu số dòng đúng', async () => {
     const dong = Array.from({ length: 120 }, (_, i) => ({ ten: `T${i + 1}`, so: i + 1 }))
     const w = mount(Vo({ cot: COT, dong }), { global, attachTo: document.body })
     await nextTick()
     await nextTick()
-    expect(w.findAll('tbody tr').length).toBe(50)
-    expect(w.text()).toContain('Dòng 1–50 / 120')
+    expect(w.findAll('tbody tr').length).toBe(15)
+    expect(w.text()).toContain('Dòng 1–15 / 120')
     await w.findAll('button').find(b => b.text() === '2')!.trigger('click')
     await nextTick()
-    expect(cotDau(w)[0]![0]).toBe('51')
-    expect(w.text()).toContain('Dòng 51–100 / 120')
+    expect(cotDau(w)[0]![0]).toBe('16')
+    expect(w.text()).toContain('Dòng 16–30 / 120')
     w.unmount()
   })
 

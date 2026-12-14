@@ -156,7 +156,7 @@ describe('thiết bị và nhật ký', () => {
     expect([qt.tt.nhatKy.length, qt.tt.tongNhatKy, qt.tt.trangNhatKy, qt.tt.nhatKy[0]!.id]).toEqual([TRANG_NHAT_KY, 120, 1, 120])
     expect(Object.fromEntries(hoiCuoi())).toEqual({ trang: '1', gioi_han: String(TRANG_NHAT_KY), nguoi_dung_id: '1', thiet_bi_id: '11' })
     await qt.napNhatKy(3)
-    expect([qt.tt.nhatKy.length, qt.tt.trangNhatKy, qt.tt.nhatKy[0]!.id]).toEqual([20, 3, 20])
+    expect([qt.tt.nhatKy.length, qt.tt.trangNhatKy, qt.tt.nhatKy[0]!.id]).toEqual([15, 3, 90])
     expect(hoiCuoi().get('trang')).toBe('3')
     qt.tt.coTrangNhatKy = 100
     qt.tt.loc = locTrong()
