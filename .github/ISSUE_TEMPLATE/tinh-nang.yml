@@ -1,0 +1,29 @@
+name: "✨ Tính năng / cải tiến"
+description: Việc mới hoặc cải tiến cho Việt Yên, bản đồ, TDP, VBDLIS, Rust, giao diện
+title: "[tính năng] "
+labels: ["tinh-nang"]
+body:
+  - type: textarea
+    id: nhu-cau
+    attributes:
+      label: Nhu cầu / vấn đề
+      description: Ai cần, đang vướng gì, dữ liệu thật liên quan (địa bàn, TDP, số thửa…).
+    validations:
+      required: true
+  - type: textarea
+    id: de-xuat
+    attributes:
+      label: Đề xuất
+      description: Cách làm dự kiến, phương án đã loại và lý do.
+  - type: textarea
+    id: tieu-chi
+    attributes:
+      label: Tiêu chí xong
+      description: Kiểm chứng bằng gì (test parity, số liệu thật, nghiệm thu tay CN-6…).
+    validations:
+      required: true
+  - type: input
+    id: bang-viec
+    attributes:
+      label: Mục bảng việc liên quan
+      placeholder: "docs/bang-viec.md — KT-1, VH-6…"
