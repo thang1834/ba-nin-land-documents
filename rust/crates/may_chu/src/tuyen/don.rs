@@ -9,7 +9,7 @@ use sqlx::{PgConnection, Row};
 
 use super::YeuCau;
 use super::chung::{NguoiLam, ngay, su_kien_hom_nay, ten_cac_nguoi, ten_cua, ten_nguoi, ten_thon, vua_dai, xep_nguoi_lam};
-use crate::csdl::{gio, gio_hay_trong, json};
+use crate::csdl::{gio, gio_hay_trong, json, thoat_like};
 use crate::json_py::{J, chu_so};
 use crate::loi_api::{Kq, Loi, khong_co};
 use crate::xac_thuc::{Ai, dia_ban_duoc_sua, dia_ban_duoc_xem, kiem_quyen};
@@ -49,7 +49,7 @@ macro_rules! chon {
 macro_rules! cua_nguoi {
     () => {
         "CASE WHEN $2::bigint IS NULL THEN true
-              WHEN $2 = 0 THEN d.nguoi_dung_id IS NULL AND d.ma_khach LIKE 'may_quan_tri:%' ELSE d.nguoi_dung_id = $2 END"
+              WHEN $2 = 0 THEN d.nguoi_dung_id IS NULL AND d.ma_khach LIKE 'may\\_quan\\_tri:%' ESCAPE '\\' ELSE d.nguoi_dung_id = $2 END"
     };
 }
 
@@ -365,7 +365,7 @@ async fn cac_nguoi_lam(kn: &mut PgConnection, dia_ban_id: i64, ngay: &str) -> Kq
     xep_nguoi_lam(&mut ds);
     let may = sqlx::query(
         "SELECT count(*) AS tong, count(*) FILTER (WHERE ngay_luu = $2::text::date) AS so FROM don_dkdd
-          WHERE dia_ban_id = $1 AND trang_thai <> 'huy' AND nguoi_dung_id IS NULL AND ma_khach LIKE 'may_quan_tri:%'",
+          WHERE dia_ban_id = $1 AND trang_thai <> 'huy' AND nguoi_dung_id IS NULL AND ma_khach LIKE 'may\\_quan\\_tri:%' ESCAPE '\\'",
     )
     .bind(dia_ban_id)
     .bind(ngay)
@@ -398,12 +398,12 @@ pub async fn tim(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         concat!(
             "d.dia_ban_id = $1 AND ",
             cua_nguoi!(),
-            " AND d.trang_thai <> 'huy' AND (d.ma ILIKE $3 OR d.ho_ten ILIKE $3) ORDER BY d.ngay_luu DESC, d.id DESC LIMIT 100"
+            " AND d.trang_thai <> 'huy' AND (d.ma ILIKE $3 ESCAPE '\\' OR d.ho_ten ILIKE $3 ESCAPE '\\') ORDER BY d.ngay_luu DESC, d.id DESC LIMIT 100"
         )
     ))
     .bind(id)
     .bind(nguoi)
-    .bind(format!("%{chu}%"))
+    .bind(format!("%{}%", thoat_like(&chu))) // % _ \\ trong chữ tìm là chữ thật (#1031)
     .fetch_all(&mut *kn)
     .await?;
     let ds = ra_ds(&mut kn, &ai, &hang).await?;

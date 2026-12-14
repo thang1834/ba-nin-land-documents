@@ -239,13 +239,29 @@ def chia_phan(ds_tb, so_phan):
     return [ds_tb[cat[i]:cat[i + 1]] for i in range(so_phan)]
 
 
+_SO_AM = re.compile(r'-\d+(?:[.,]\d+)?\Z')
+
+
+def trung_hoa_o_csv(o):
+    """Ô chữ bắt đầu (sau khoảng trắng / tab / xuống dòng đầu) bằng `= + - @` → thêm tiền tố `'` để Excel đọc là
+    chữ, không chạy công thức / DDE khi người nhận mở file (CSV formula injection, #1030). Số âm hợp lệ
+    (`-5`, `-1,5`) giữ nguyên; ô không phải chữ giữ nguyên."""
+    if not isinstance(o, str):
+        return o
+    cat = o.lstrip(' \t\r\n')
+    if cat[:1] in ('=', '+', '-', '@') and not _SO_AM.match(cat):
+        return "'" + o
+    return o
+
+
 def viet_csv(hang, cot):
-    """Một file CSV hoàn chỉnh dạng text: utf-8-sig (Excel Windows mở đúng tiếng Việt), CRLF, mọi ô là chuỗi."""
+    """Một file CSV hoàn chỉnh dạng text: utf-8-sig (Excel Windows mở đúng tiếng Việt), CRLF, mọi ô là chuỗi;
+    ô nguy hiểm công thức qua trung_hoa_o_csv (#1030)."""
     buf = io.StringIO(newline='')
     viet = csv.writer(buf, lineterminator='\r\n')
-    viet.writerow([nhan for _, nhan in cot])
+    viet.writerow([trung_hoa_o_csv(nhan) for _, nhan in cot])
     for r in hang:
-        viet.writerow([r.get(k, '') for k, _ in cot])
+        viet.writerow([trung_hoa_o_csv(r.get(k, '')) for k, _ in cot])
     return '\ufeff' + buf.getvalue()
 
 

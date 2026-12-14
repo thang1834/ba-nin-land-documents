@@ -148,6 +148,17 @@ def test_xuat_dot_dau_ra_csv_bom_giu_so_0_dau_va_danh_sach():
     assert 'KH2959.07519.12.45' in ds_csv and 'KH2959.07519.12.47' in ds_csv
 
 
+def test_viet_csv_trung_hoa_o_cong_thuc():
+    # #1030: ô bắt đầu = + - @ (kể cả sau khoảng trắng/tab) thành chữ; số âm hợp lệ giữ nguyên
+    cot = [('a', 'A'), ('b', 'B')]
+    hang = [{'a': x, 'b': 'Nguyễn Văn A'} for x in
+            ('=2+5', '+cmd', '@SUM(A1:A9)', '-2+5', ' =HYPERLINK("x")', '\t=DDE', '-5', '-1,5', '56.5', '')]
+    doc = list(csv.reader(io.StringIO(viet_csv(hang, cot))))
+    assert [r[0] for r in doc[1:]] == ["'=2+5", "'+cmd", "'@SUM(A1:A9)", "'-2+5", "' =HYPERLINK(\"x\")",
+                                        "'\t=DDE", '-5', '-1,5', '56.5', '']
+    assert all(r[1] == 'Nguyễn Văn A' for r in doc[1:])
+
+
 def test_xuat_dot_khong_tb_nao_duoc_thi_loi():
     with pytest.raises(ValueError, match='không có TB nào xuất được'):
         xuat_dot([_tb(thua=[])], CAM_LY, 'Rong', 1, '/tmp/vbdlis-phase2-test')
