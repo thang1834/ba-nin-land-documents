@@ -147,8 +147,8 @@ export function cauDeThua(o: Pick<FormPhieu, 'f' | 'dangSua'>, dong: Pick<DongPh
  *  nhiều thửa (đơn đã lưu đang sửa thì không đổi được mẫu → lỗi) và từng dòng vào dòng trống kế tiếp của bảng thửa (thiếu thì thêm dòng),
  *  bỏ dòng có tờ + thửa đã có trong bảng. Ô địa chỉ dòng điền như khi gõ tay (dienDiaChiDong); diện tích, mục đích do trang tự điền theo
  *  danh sách phân loại (tra thửa) như khi gõ tay. Dòng thiếu tờ hoặc thửa không áp. → câu báo kết quả. */
-export function apDungPhieu(o: FormPhieu, dong: Pick<DongPhieu, 'to' | 'thua'>[]): { them: number; trung: number; doiMau: boolean; cau: string } {
-  const ds = dong.map(d => ({ to: d.to.trim(), thua: d.thua.trim() })).filter(d => d.to && d.thua)
+export function apDungPhieu(o: FormPhieu, dong: (Pick<DongPhieu, 'to' | 'thua'> & { dien_tich?: string })[]): { them: number; trung: number; doiMau: boolean; cau: string } {
+  const ds = dong.map(d => ({ to: d.to.trim(), thua: d.thua.trim(), dien_tich: d.dien_tich?.trim() ?? '' })).filter(d => d.to && d.thua)
   if (!ds.length) throw new LoiApi(0, 'khong_co_dong', 'Chưa có dòng nào đủ cả Tờ và Thửa để áp dụng.')
   const { f } = o
   if (f.mau !== 'nnN' && ds.length === 1) {
@@ -174,6 +174,7 @@ export function apDungPhieu(o: FormPhieu, dong: Pick<DongPhieu, 'to' | 'thua'>[]
     const r = i < f.bang.length ? f.bang[i]! : o.themDong()
     r.to = d.to
     r.thua = d.thua
+    if (d.dien_tich) r.dien_tich = d.dien_tich
     o.dienDiaChiDong(r)
     them++
     i++
