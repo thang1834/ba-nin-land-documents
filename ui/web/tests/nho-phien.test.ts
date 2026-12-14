@@ -117,8 +117,8 @@ describe('luoi-dan: dán khối ô vào lưới Sổ theo dõi', () => {
 
 describe('bang-du-lieu: nhớ tìm / lọc / trang (nhoLoc)', () => {
   it('chỉ giữ lọc của cột có lọc, trang ≥ 0, cỡ trang hợp lệ', () => {
-    expect(docNhoLoc({ tim: 'x', loc: [{ id: 'thon', value: ['A'] }, { id: 'la', value: 'y' }, { id: 'thon2', value: 3 }], trang: 2, co_trang: 20 },
-      ['thon', 'thon2'])).toEqual({ tim: 'x', loc: [{ id: 'thon', value: ['A'] }], trang: 2, coTrang: 20 })
+    expect(docNhoLoc({ tim: 'x', loc: [{ id: 'thon', value: ['A'] }, { id: 'la', value: 'y' }, { id: 'thon2', value: 3 }], trang: 2, co_trang: 30 },
+      ['thon', 'thon2'])).toEqual({ tim: 'x', loc: [{ id: 'thon', value: ['A'] }], trang: 2, coTrang: 30 })
     expect(docNhoLoc({ trang: -1, co_trang: 7 }, [])).toEqual({ tim: '', loc: [], trang: 0 })
     expect(docNhoLoc('hỏng', [])).toBeNull()
   })
