@@ -2,6 +2,9 @@ import importlib.util, pathlib
 _p = pathlib.Path(__file__).parents[1] / "scripts/ci/chon_test_nhanh.py"
 _s = importlib.util.spec_from_file_location("chon", _p)
 chon = importlib.util.module_from_spec(_s); _s.loader.exec_module(chon)
+_q = pathlib.Path(__file__).parents[1] / "scripts/ci/chay_test_nhanh.py"
+_t = importlib.util.spec_from_file_location("chay", _q)
+chay = importlib.util.module_from_spec(_t); _t.loader.exec_module(chay)
 
 def test_docs_khong_chay_test():
     r = chon.chon(["docs/bang-viec.md"])
@@ -24,3 +27,11 @@ def test_workflow_kiem_nhanh_khong_tu_chan():
     assert r["pytest"] == ["tests/test_chon_test_nhanh.py"] and not r["can_kiem_tong"]
     r = chon.chon([".github/workflows/kiem.yml"])
     assert r["can_kiem_tong"]
+
+def test_chay_nhanh_dung_npm_cmd_tren_windows(monkeypatch):
+    # 14/12/2026: ["npm","ci"] trên Windows runner -> FileNotFoundError WinError 2
+    thay = {"npm.cmd": r"C:\nodejs\npm.cmd", "npm": "/usr/bin/npm"}
+    monkeypatch.setattr(chay.shutil, "which", thay.get)
+    assert chay._npm() == r"C:\nodejs\npm.cmd"
+    r = chon.chon(["scripts/ci/chay_test_nhanh.py"])
+    assert r["pytest"] == ["tests/test_chon_test_nhanh.py"] and not r["can_kiem_tong"]
