@@ -22,6 +22,24 @@ def _co_excel():
     return True
 
 
+def _com_lai(viec, lan=20):
+    """Gọi một lệnh COM, Excel bận thì chờ rồi gọi lại: nhiều worker xdist cùng DispatchEx trên một máy, Excel đang xử lý
+    lệnh khác trả RPC_E_CALL_REJECTED (0x80010001, "Call was rejected by callee") / RPC_E_SERVERCALL_RETRYLATER
+    (0x8001010A) / RPC_E_DISCONNECTED (0x80010108, tiến trình vừa thoát) — flake Kiểm #687/#689, Quit cũng bị từ chối
+    nên Excel còn sống giữ file. Chỉ thử lại đúng ba mã bận/mất kết nối đó, tối đa ~10 giây; lỗi khác, hoặc hết lượt
+    thử lại, vẫn ném ra như cũ — không che lỗi thật của ca kiểm."""
+    import time
+
+    import pythoncom
+    for i in range(lan):
+        try:
+            return viec()
+        except pythoncom.com_error as e:
+            if e.hresult not in (-2147418111, -2147417846, -2147417848) or i == lan - 1:
+                raise
+            time.sleep(0.5)
+
+
 def excel(ten, *viec):
     """Mở db/ten bằng Excel thật, làm các việc rồi lưu (Excel ghi lại toàn bộ gói). viec: ('o', sheet, ô, giá trị) | ('them', tên sheet)
     | ('xoa', sheet) | ('luu',) chỉ lưu."""
@@ -29,22 +47,30 @@ def excel(ten, *viec):
         import pythoncom
         import win32com.client
         pythoncom.CoInitialize()
-        xl = win32com.client.DispatchEx('Excel.Application')
-        xl.Visible = False
-        xl.DisplayAlerts = False
         try:
-            wb = xl.Workbooks.Open(str((db / ten).resolve()), 0, False)
-            for v in viec:
-                if v[0] == 'o':
-                    wb.Worksheets(v[1]).Range(v[2]).Value = v[3]
-                elif v[0] == 'them':
-                    wb.Worksheets.Add(After=wb.Worksheets(wb.Worksheets.Count)).Name = v[1]
-                elif v[0] == 'xoa':
-                    wb.Worksheets(v[1]).Delete()
-            wb.Save()
-            wb.Close(False)
+            xl = _com_lai(lambda: win32com.client.DispatchEx('Excel.Application'))
+            try:
+                _com_lai(lambda: setattr(xl, 'Visible', False))
+                _com_lai(lambda: setattr(xl, 'DisplayAlerts', False))
+                wb = _com_lai(lambda: xl.Workbooks.Open(str((db / ten).resolve()), 0, False))
+                for v in viec:
+                    if v[0] == 'o':
+                        _com_lai(lambda v=v: setattr(wb.Worksheets(v[1]).Range(v[2]), 'Value', v[3]))
+                    elif v[0] == 'them':
+                        _com_lai(lambda v=v: setattr(wb.Worksheets.Add(After=wb.Worksheets(wb.Worksheets.Count)), 'Name', v[1]))
+                    elif v[0] == 'xoa':
+                        _com_lai(lambda v=v: wb.Worksheets(v[1]).Delete())
+                _com_lai(wb.Save)
+                _com_lai(lambda: wb.Close(False))
+            except BaseException:
+                try:
+                    _com_lai(xl.Quit)      # đóng Excel để không giữ file, nhưng không che lỗi gốc ở trên
+                except Exception:
+                    pass
+                raise
+            _com_lai(xl.Quit)
         finally:
-            xl.Quit()
+            pythoncom.CoUninitialize()
     return f
 
 

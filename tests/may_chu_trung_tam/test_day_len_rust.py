@@ -163,6 +163,15 @@ def _them_ban_do_va_nguon(db):
     (db / 'dau_vao' / 'ban_do' / 'nam' / 'DC5.dgn').write_bytes(b'dgn gia')
     _phan_loai_gia(db / 'dot' / 'b1_thon_a' / 'phan_loai', 'Thôn A', [('5_1', 'Đất ở - Có chủ', 'Chủ Giả Một'), ('5_2', 'NN - Chưa có chủ', '')])
     _phan_loai_gia(db / 'dot' / 'b1_chua_gan' / 'phan_loai', '', [('12_3', 'Đất khác', ''), ('5_1', 'Đất UBND', 'Trùng')])
+    # Thứ tự phiên sau keo lấy theo mtime file PHAN_LOAI (mới nhất trước): hai file dựng nối tiếp có thể bằng mtime
+    # (độ phân giải giờ file) nên lượt Python/Rust ra thứ tự ngược nhau, kéo theo thứ tự upload + danh sách sha
+    # tep/thieu đảo nhau — flake keo_quy_chu Kiểm #682. Đặt mtime lệch nhau rõ ràng (chua_gan mới hơn thon_a một
+    # ngày) để thứ tự xác định ở cả hai lượt; copytree giữ nguyên mtime. Nội dung file không đổi.
+    for phien, moc in (('b1_thon_a', 1761955200), ('b1_chua_gan', 1761955200 + 86400)):   # 2025-11-01 / 2025-11-02 UTC
+        for ten in ('PHAN_LOAI_DAT.xlsx', 'phan_loai.json'):
+            tep = db / 'dot' / phien / 'phan_loai' / ten
+            if tep.exists():
+                os.utime(tep, (moc, moc))
     QC.ghi_nhat_ky(db / 'ban_do' / 'nhat_ky_quy_chu.xlsx', [
         {'Thời điểm': '2026-11-01 08:00:00', 'Máy': 'MAY-GIA', 'TDP': 'Thôn A', 'Phiên': 'b1_thon_a', 'Sheet': 'Đất ở - Có chủ',
          'Mã tờ-thửa': '5_1', 'Cột': 'Tên chủ', 'Cũ': 'Chủ Giả Một', 'Mới': 'Chủ Sửa'},
