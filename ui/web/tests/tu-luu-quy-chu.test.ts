@@ -8,7 +8,7 @@ import { useTuLuuQuyChu, type DichQuyChu, type KetQuaLuu, type The } from '../sr
 
 function the(ma: string, chu = '', ghi_chu = ''): The {
   return { ma, to: '81', so_thua: Number(ma.split('_')[1]), trang_thai: 'Chưa có chủ', tdp: '', che_do: 'may', chu_b1: '', sheet: 'NN - Chưa có chủ',
-    ly_do: '', sua_luc: '', phien: 'p1', o: { chu, ghi_chu }, ghi_nen: null }
+    ly_do: '', sua_luc: '', phien: 'p1', o: { chu, ghi_chu }, don: { trang_thai: '', in_lai: '', ghi_chu_don: '' }, ghi_nen: null }
 }
 function json(than: unknown, status = 200) {
   return new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -26,6 +26,9 @@ function goi<T>(url: string, than: Record<string, unknown> | null): Promise<T> {
 const DICH: DichQuyChu = {
   the: tham => goi<The>(`/ban-do/thua?${new URLSearchParams(tham)}`, null),
   luu: than => goi<KetQuaLuu>('/ban-do/quy-chu', than),
+  luuDon: than => goi<KetQuaLuu>('/ban-do/trang-thai-don', than),
+  chuyenHangLoat: (ma, trangThai) => goi('/ban-do/trang-thai-don/hang-loat', { ma, trang_thai: trangThai }),
+  timChu: q => goi(`/ban-do/tim-chu?q=${q}`, null),
 }
 
 describe('tự lưu quy chủ', () => {
@@ -156,6 +159,9 @@ describe('tự lưu quy chủ', () => {
         goi.push(`luu ${than.ma} ${JSON.stringify(than.gia_tri)}`)
         throw new LoiApi(409, 'du_lieu_doi', 'Không lưu "Tên chủ": người khác vừa sửa', { the: { ...the('25_2', 'Tên Người Khác'), che_do: 'trung_tam' } })
       },
+      luuDon: async () => { throw new Error('không gọi luuDon trong ca này') },
+      chuyenHangLoat: async () => ({ da_chuyen: [], bo_qua: [], cau: '' }),
+      timChu: async () => ({ tong: 0, ds: [] }),
     }
     const t = useTuLuuQuyChu(() => '25|25_2', () => undefined, () => dich)
     await t.nap('25', '25_2', 'hai_cap')
@@ -164,5 +170,25 @@ describe('tự lưu quy chủ', () => {
     expect(goi).toEqual(['the 25_2 hai_cap', 'luu 25_2 {"chu":"Tên Của Tôi","ghi_chu":""}'])
     expect(cho).toEqual([])                                  // không gọi nơi đọc / lưu khác
     expect([t.the.value!.o.chu, t.o.value.chu, t.canhBao.value]).toEqual(['Tên Người Khác', 'Tên Người Khác', ['Không lưu "Tên chủ": người khác vừa sửa']])
+  })
+
+  it('tự lưu Tiến độ đơn: gửi gia_tri/goc ba ô, 409 nạp giá trị mới', async () => {
+    const khoa = ref('81|81_2')
+    const t = useTuLuuQuyChu(() => khoa.value, () => undefined, () => DICH)
+    void t.nap('81', '81_2')
+    cho.shift()!.tra(json(the('81_2')))
+    await xong()
+    t.oDon.value = { trang_thai: 'đã kiểm, chưa ký', in_lai: 'chưa in', ghi_chu_don: 'in lại vì sai diện tích' }
+    const luu = t.luuDon()
+    const put = cho.shift()!
+    expect(put.url).toBe('/ban-do/trang-thai-don')
+    expect(put.than).toMatchObject({ ma: '81_2', gia_tri: { trang_thai: 'đã kiểm, chưa ký', in_lai: 'chưa in' },
+      goc: { trang_thai: '', in_lai: '', ghi_chu_don: '' } })
+    const theMoi = the('81_2')
+    theMoi.don = { trang_thai: 'đã thu đơn', in_lai: 'chưa in', ghi_chu_don: '' }
+    put.tra(json({ loi: 'Không lưu "Trạng thái đơn": người khác vừa sửa', ma: 'du_lieu_doi', the: theMoi }, 409))
+    await luu
+    expect(t.oDon.value.trang_thai).toBe('đã thu đơn')
+    expect(t.canhBao.value.length).toBe(1)
   })
 })

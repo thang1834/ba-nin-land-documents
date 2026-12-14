@@ -211,6 +211,11 @@ BUOC = [
     # PUT 1_2 → 'đã thu đơn' (từ 'đã kiểm, chưa ký')
     B('put_1_2', 'nv', 'PUT', PUT, json={'so_to': '1', 'ma': '1_2', 'gia_tri': {'trang_thai': 'đã thu đơn'},
                                           'goc': {'trang_thai': 'đã kiểm, chưa ký', 'in_lai': '', 'ghi_chu_don': ''}}),
+    # PUT 1_2 → 'đất đấu thầu' (trạng thái thứ sáu, 14/12/2026) rồi về 'đã thu đơn'
+    B('put_1_2_dau_thau', 'nv', 'PUT', PUT, json={'so_to': '1', 'ma': '1_2', 'gia_tri': {'trang_thai': 'đất đấu thầu'},
+                                                  'goc': {'trang_thai': 'đã thu đơn', 'in_lai': '', 'ghi_chu_don': ''}}),
+    B('put_1_2_ve_thu_don', 'nv', 'PUT', PUT, json={'so_to': '1', 'ma': '1_2', 'gia_tri': {'trang_thai': 'đã thu đơn'},
+                                                     'goc': {'trang_thai': 'đất đấu thầu', 'in_lai': '', 'ghi_chu_don': ''}}),
     # PUT 1_1: in_lai → 'chưa in' (D6: đánh dấu in lại)
     B('put_1_1_in_lai', 'nv', 'PUT', PUT, json={'so_to': '1', 'ma': '1_1', 'gia_tri': {'in_lai': 'chưa in'},
                                                  'goc': {'trang_thai': 'đã kiểm, chưa ký', 'in_lai': '', 'ghi_chu_don': 'chờ ký'}}),

@@ -1,0 +1,43 @@
+# Quy ước đặt tên file và file xuất
+
+Chốt 14/12/2026 sau rà soát toàn repo (issue #1041). Quy ước này ghi lại
+hiện trạng đang nhất quán và chuẩn cho file xuất; đổi mẫu tên file người
+dùng đã quen phải hỏi Walter trước.
+
+## Trong repo
+
+- Không dấu tiếng Việt, không khoảng trắng.
+- Python và Rust: `snake_case`. Component Vue: `PascalCase`. TypeScript,
+  trang và tài liệu: `kebab-case`.
+- Nhánh: `claude/<kebab-case>`; tiêu đề PR/issue tiếng Việt có dấu.
+- Script một lần: `build_<yyyy-mm-dd>_<việc>.py`, xong việc chuyển vào
+  thư mục lưu trữ theo tháng, không chồng hậu tố `_v2`, `_v3` vô hạn.
+
+## File xuất cho máy đọc (CLI, CSV, nhật ký, sao lưu)
+
+- Không dấu, một kiểu `snake_case` hoặc `kebab-case` trong cùng một luồng.
+- Ngày giờ ISO ở cuối tên để sắp xếp theo thời gian:
+  `<tên>_<yyyy-mm-dd>_<HHmm>.<đuôi>`. Không xuất file không ngày khi file
+  có thể nằm lẫn bản cũ trong thư mục Downloads.
+- Tên đợt do người dùng đặt (ví dụ CSV VBDLIS) phải làm sạch khi tạo file:
+  bỏ ký tự cấm của Windows, khoảng trắng thành `-`, giới hạn độ dài;
+  tên hiển thị đầy đủ giữ trong nội dung file.
+
+## File xuất cho người đọc (đơn, bảng rà soát theo thôn)
+
+- Tên hiển thị giữ dấu và khoảng trắng, ví dụ
+  `<thôn> phân loại đất.xlsx`.
+- Header tải xuống luôn mã hóa chuẩn RFC 5987: kèm bản ASCII bỏ dấu đúng
+  (không cụt chữ) trong `filename="..."` và tên đầy đủ trong
+  `filename*=UTF-8''<percent-encoded>`. Không đặt tên có dấu thẳng vào
+  `filename=` không mã hóa — trình duyệt và proxy có thể làm mojibake.
+- Đơn ĐKĐĐ giao in: một PDF gộp tên
+  `Don_DKDD_<TDP>_<yyyy-mm-dd>_<HHmm>_<n>_don.pdf`; bản sửa lại thêm
+  `_ban2`, `_ban3` thay vì `_v2` không rõ giờ.
+
+## File TDP trên Drive
+
+- Mỗi TDP một file chính duy nhất: `TDP_<Tên>.xlsx`.
+- Bản làm việc để thư mục riêng, hậu tố `_lam-<yyyy-mm-dd>`; không dùng
+  hậu tố trạng thái rời rạc kiểu `work`, `move`, `print` cạnh bản chính
+  để tránh mở nhầm bản.
