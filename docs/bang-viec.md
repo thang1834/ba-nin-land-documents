@@ -7,13 +7,13 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây.
 
-Tổng 01/12/2026: kế hoạch cải thiện **49 xong · 8 một phần · 5 chưa làm · 2 chờ người dùng · 1 bỏ** (65); máy chủ **286 / 287** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`; lên 286 ngày 12/12/2026 sau #1004).
+Tổng 15/12/2026 (đếm lại theo dấu trạng thái của 65 mục trong file này): kế hoạch cải thiện **51 xong · 8 một phần · 4 chưa làm · 1 chờ người dùng · 1 bỏ** (65); máy chủ **286 / 287** tuyến có bản Rust (đếm bằng `scripts/dem_tuyen.py`; lên 286 ngày 12/12/2026 sau #1004).
 
 ## 1. Cần người dùng
 
 ### 1.1 Cần chốt
 
-- [ ] **VH-6** — trả lại lượt kiểm nhanh tự chạy mỗi PR trên máy riêng (sau BM-3).
+(Không còn mục nào — VH-6 đã xong, xem mục 3.4.)
 
 Đã chốt 29/11/2026 (chuyển xuống mục 3.1):
 
@@ -61,7 +61,7 @@ Tổng 01/12/2026: kế hoạch cải thiện **49 xong · 8 một phần · 5 c
 - [~] **KT-1** — chuyển cửa Rust sang `rust` từng tuyến (đọc trước, ghi sau). Điều kiện một tuyến: bật `so` ít nhất 3 ngày, ít nhất 20 lần so, không lệch, không lỗi 5xx của cửa. Phiên đưa lên làm ở mỗi lần đưa lên: đọc số so / lệch trên máy chủ, thêm dòng `rust <tuyến>` vào `cua_tuyen.txt`, ghi danh sách tuyến đã chuyển vào đây. Lùi: bỏ dòng hay `banin-van-hanh rust tat cua`. **Đã bật 3 tuyến ghi 12/12/2026 20:56** (người dùng chốt: tuyến ghi bật trực tiếp sau kiểm chẵn trên máy quản trị, không chờ `so` — vì chế độ `so` với tuyến ghi vẫn trả Python, không chạy Rust kèm): `rust GET /api/v1/tho/viec/{id}/goi`, `rust PUT /api/v1/quan-tri-dia-ban/vbdlis/cau-hinh`, `rust POST /api/v1/dia-ban/{id}/tiep-nhan/chuyen` (kiểm chẵn trên máy quản trị: goi 12, PUT cau-hinh 2, chuyen 9). Bộ Rust cửa mới `ee0517876fdf` (đưa lên `--rust-ci` 20:40 cùng ngày, arm64 run #1, `cay_rust a35416f5af6f`); log cửa sau bật: `3 tuyến Rust, 97 chạy kèm để so, 189 về Python`; kiểm chứng bằng header `x-banin-cua: rust` (PUT cau-hinh + POST chuyen trực tiếp; goi gián tiếp — 401 không mang header vì xác thực lỗi trước handler tuyến tệp). Tuyến đọc (GET cau-hinh, suc-khoe, A1) vẫn `so`, chưa có lượt so thật nào. Chưa có lượt gọi thật nào qua 3 tuyến ghi — lượt thật đầu tiên mới là kiểm chứng cuối; cửa nhường Python nếu lỗi.
 - [~] **PC-2** — mã hóa bản dump trước khi lên Drive, khóa ở máy chủ (root, 600); khôi phục giải mã được; lượt thử khôi phục Chủ nhật đạt với bản đã mã hóa. Mã xong (bản dump + gói cấu hình mã hóa, lệnh `khoa`, hai bản Python / Rust). Còn: chờ sinh khóa trên Oracle khi đưa lên (`cai_van_hanh.sh`; dựng lại `banin-van-hanh-rust` trước nếu bản Rust đang bật), cất bản sao khóa ở máy quản trị rồi ghi `SAO_LUU_VAN_TAY` vào `van_hanh.env`, `sao-luu` + `khoi-phuc --thu` đạt với bản mã hóa.
 - [x] **BM-13** — tự dọn theo tuổi, mặc định tắt (#930): máy chủ `python -m trung_tam.han_luu` (timer `banin-han-luu` 02:40, `TRUNG_TAM_HAN_LUU` = `tat` / `thu` / `bat`) — ảnh Tiếp nhận 30 ngày, `tn_lich_su` 90 ngày, `nhat_ky` 24 tháng qua hàm `nhat_ky_xoa_qua_han` (trigger chỉ-thêm nhận đúng đường đó); máy quản trị `scripts/don_cu.py --tu-dong` mỗi tháng + ntfy; sao lưu thôi bỏ bản cũ vào thùng rác Drive. Lệnh xóa theo hồ sơ (ẩn danh, không xóa Drive) và xóa ảnh 12 tháng sau bàn giao ở trang Quản trị → Hạn lưu, mặc định chỉ đếm, hỏi lại hai bước, mỗi lần xóa một dòng nhật ký (#941: tuyến `routers/quan_tri_xoa.py`, migration Alembic `dcb436a69fc2` + sqlx `0005_an_danh_ho_so.sql`; cửa Rust `tuyen_ghi/quan_tri_xoa.rs` (02/12/2026) làm Xóa ảnh đã bàn giao + xem trước, xóa thật của Xóa theo hồ sơ ở Python; sửa theo kiểm chéo: nhật ký chỉ bỏ dòng gắn với hồ sơ, xóa ảnh bàn giao cần Drive + tệp có trước lần bàn giao, chặn khi có việc OCR mở; lịch sử Thông tin chủ đơn đã tự điền; dòng sổ hai mã chỉ bỏ mã; trigger theo danh sách id). Tệp bỏ khỏi đĩa dưới khóa theo sha256 như Dọn ảnh cũ (#938). Còn (người dùng): bật công tắc trên Oracle và máy quản trị.
-- [~] **BM-3** — script `scripts/ci/cach_ly_may_chay.ps1` (#895: tài khoản `banin-ci`, dịch vụ, Deny hẹp ở `.secrets/` + `data/`, tự kiểm hồ sơ người dùng không đọc được; sửa theo kiểm chéo 10 điểm; [bao-tri.md](bao-tri.md) mục 3b). Còn: người dùng chạy script với quyền quản trị (xem trước bằng `-WhatIf`) rồi chạy lại một lượt CI để kiểm; phần (b)–(e) của BM-3 (khóa action, script cài đặt npm…) chưa làm. Sau đó mới tới **VH-6**.
+- [~] **BM-3** — script `scripts/ci/cach_ly_may_chay.ps1` (#895: tài khoản `banin-ci`, dịch vụ, Deny hẹp ở `.secrets/` + `data/`, tự kiểm hồ sơ người dùng không đọc được; sửa theo kiểm chéo 10 điểm; [bao-tri.md](bao-tri.md) mục 3b). Còn: người dùng chạy script với quyền quản trị (xem trước bằng `-WhatIf`) rồi chạy lại một lượt CI để kiểm; phần (b)–(e) của BM-3 (khóa action, script cài đặt npm…) chưa làm. (VH-6 không còn chờ BM-3 — đã xong, mục 3.4.)
 
 - [x] **PC-5** — lượt nhanh dưới 3 phút, chạy song song 4 tiến trình (cả bộ 30 phút), so Bước 5 hai lượt so được cả tệp kiểm lượt 1 (#866 #877 #890 #894). Ghi chú: tên tệp tới giây của Bước 1 / 4 về lý thuyết cũng có thể chập chờn kiểu này, chưa gặp.
 - [x] Test chặn thẻ HTML thuần, ESLint cấu hình Nuxt UI (cuối đợt Nuxt UI 2; người dùng đã chốt có): test `ui/web/tests/thanh-phan-chuan.test.ts` (#897), `npm run lint` trong `npm run check` (#908).
@@ -70,6 +70,7 @@ Tổng 01/12/2026: kế hoạch cải thiện **49 xong · 8 một phần · 5 c
 - [x] **UX-6** — bố cục màn hẹp và máy tính bảng: thanh bên thành ngăn trượt dưới 860 px, Tiến độ / Sổ theo dõi / Bản đồ dùng được ở 1024 / 768 / 390 px (#896); trang nhập liệu (#949): Rà soát OCR xếp form / lưới trên, ảnh dưới dưới 860 px; Nhập đơn hàng nút xem trước xuống dòng (1024 px trước đó mất nút In / Lưu), hàng ô form giãn khi khung hẹp, tab mẫu đơn cuộn ngang; Tiếp nhận chỉ thêm nút 40 px trên màn cảm ứng; sửa quy tắc xếp của `SplitPane` bắt nhầm thành phần lồng bên trong. Chưa thử máy tính bảng / điện thoại thật, Safari iOS; trang Quản trị (thanh bên riêng 248 px) chưa làm.
 - [x] **VH-8** — máy thợ một tệp Rust tự cập nhật (#782 #787 #812 #883), kiểm chữ ký Ed25519 bộ cập nhật + không lùi bản + bộ cài dừng bản cũ theo PID (#912); việc tay ở mục 1.2.
 - [ ] **CN-8** — độ tin cậy theo từng trường để giảm rà tay (sau PC-8 bước hai). Đã có: số đo tỷ lệ người sửa theo trường từ lịch sử Rà soát `scripts/ty_le_sua.py` (#958; chỉ đọc, chỉ số tổng hợp; số thật chưa chạy); đối chiếu LLM ↔ RapidOCR từng trường trong Bước 4 Rust, ghi vấn đề "Cần xem theo RapidOCR" (cờ `DOI_CHIEU_TRUONG` tắt sẵn, #960); tô ô "cần xem" ở form / lưới Rà soát OCR (cờ `TO_O_CAN_XEM` tắt sẵn). Còn: chạy số đo thật, chốt ngưỡng rồi bật hai cờ.
+- [~] **Trạng thái đơn trên bản đồ** — backend #1012, giao diện tab Tiến độ đơn + chuyển hàng loạt theo chủ #1038, thêm trạng thái "đất đấu thầu" vào backend / Rust + migration sqlx `0009` #1040: đã gộp vào `main`. Còn #1053 (thêm "đất đấu thầu" vào ô chọn Trạng thái đơn) đang mở; cả đợt chưa đưa lên máy chủ thật (mục 4).
 
 ### 3.2 Một phần — phần còn lại
 
@@ -94,14 +95,15 @@ Tổng 01/12/2026: kế hoạch cải thiện **49 xong · 8 một phần · 5 c
 - [x] **PC-4** #837 #867 · **PC-6** #857 #797 #906 · **PC-7** #815 · **PC-11** #820 #838
 - [x] **UX-1** #792 · **UX-2** #885 #892 · **UX-3** #788 · **UX-4** #887 #891 · **UX-7** #788 · **UX-8** #828 · **UX-9** #814
 - [x] **BM-1** #791 · **BM-2** #797 · **BM-4** #816 #818 · **BM-5** #859 · **BM-6** #791 #923 · **BM-7** #875 · **BM-9** #803 #809 · **BM-11** #861 · **BM-12** #802
-- [x] **VH-2** #798 · **VH-3** #801 · **VH-4** #805 · **VH-5** #868 #870 · **VH-7** #872
+- [x] **VH-2** #798 · **VH-3** #801 · **VH-4** #805 · **VH-5** #868 #870 · **VH-6** #1044 #1051 (kiểm nhanh tự chạy mỗi PR theo phần thay đổi; Kiểm tổng chạy tay trước khi đưa lên) · **VH-7** #872
 - Bỏ: **VH-1** (chuyển app OAuth sang In production — người dùng để lại 28/11/2026).
 
 ## 4. Đưa lên máy chủ thật
 
 Nhịp chốt 29/11/2026: ban ngày gộp PR liên tục (kiểm chéo + test liên quan trên máy); khi việc hòm hòm (thường buổi tối) báo người dùng, được đồng ý mới chạy một lượt CI đủ trên `main` mới nhất rồi đưa lên. Sửa gấp theo yêu cầu người dùng thì đưa lên ngay với test liên quan.
 
-- Máy chủ thật đang chạy `a34207c94` (12/12/2026 tối). Lượt này mang #1004 (cắt Alembic→sqlx + tuyến suc-khoe, 286/287); CI Kiểm #659 + Rust #197 xanh trên main trước khi đưa lên. Lượt đầu tự lùi (mã 41) vì `banin-csdl` trên máy chủ còn bản cũ bắt buộc `--db` mà `cap_nhat.sh` mới gọi `len` không `--db` — dựng lại nhị phân từ `a34207c` trên máy chủ rồi đưa lại thì lên, kiểm khói `sqlx-0007` đạt.
+- **15/12/2026:** `main` ở `bb8a616`, vượt bản máy chủ thật (VPS) đang chạy `c89333f92` — phần vượt chưa đưa lên, trong đó có trạng thái đơn trên bản đồ #1038 / #1040 (còn #1053 đang mở, mục 3.1). Đợt đưa lên tới nhớ dựng lại `banin-csdl` trên máy chủ cho migration sqlx `0009` của #1040.
+- Lượt 12/12/2026 tối đưa lên `a34207c94`. Lượt này mang #1004 (cắt Alembic→sqlx + tuyến suc-khoe, 286/287); CI Kiểm #659 + Rust #197 xanh trên main trước khi đưa lên. Lượt đầu tự lùi (mã 41) vì `banin-csdl` trên máy chủ còn bản cũ bắt buộc `--db` mà `cap_nhat.sh` mới gọi `len` không `--db` — dựng lại nhị phân từ `a34207c` trên máy chủ rồi đưa lại thì lên, kiểm khói `sqlx-0007` đạt.
 - Đưa lên `--rust-ci` 12/12/2026 20:40: cùng bản `a34207c94`, chỉ đổi bộ Rust — bộ cửa mới `ee0517876fdf` (arm64 run #1, `cay_rust a35416f5af6f`; bản cũ `c0d292db5f9e` giữ ở `truoc` để `rust lui`); log khởi động 85 tuyến Rust (trước 72). Sau đó bật 3 tuyến ghi theo KT-1 (mục 3.1).
 - Lượt đưa lên tối 29/11/2026 làm thêm (người dùng chốt): sinh lại Caddyfile (HSTS) và bật `pg_stat_statements` — mục 1.1 *Đã chốt*.
 

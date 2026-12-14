@@ -98,10 +98,16 @@ def may(engine_thu, url_thu, tmp_path_factory):
 
 
 # ------------------------------------------------------------------------------------------------------------ trợ giúp
+GIO_PHUT = re.compile(r'\d{2}:\d{2}')     # luc/gio HH:MM: hai lượt py/rs cách nhau có thể qua ranh giới phút (flake a6/a7)
+
+
 def _chuan(v, token=''):
-    """Chuẩn hóa trước khi so py/rs: token ngẫu nhiên, mã lần chia theo giây, giờ ISO."""
+    """Chuẩn hóa trước khi so py/rs: token ngẫu nhiên, mã lần chia theo giây, giờ ISO, luc/gio HH:MM."""
     if isinstance(v, dict):
-        return {k: _chuan(x, token) for k, x in v.items()}
+        return {k: ('GIỜ' if k in ('gio', 'luc') and isinstance(x, str) and GIO_PHUT.fullmatch(x)
+                    else {c: ('GIỜ' if isinstance(g, str) and GIO_PHUT.fullmatch(g) else _chuan(g, token))
+                          for c, g in x.items()} if k == 'luc' and isinstance(x, dict)
+                    else _chuan(x, token)) for k, x in v.items()}
     if isinstance(v, list):
         return [_chuan(x, token) for x in v]
     if isinstance(v, str):

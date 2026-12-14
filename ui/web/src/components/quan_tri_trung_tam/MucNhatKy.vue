@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Mục Nhật ký của máy chủ trung tâm ở trang Quản trị (chỉ quản trị viên — máy chủ tự kiểm): 50 dòng mới nhất (giờ Việt Nam, Gmail + số máy,
-// địa bàn, nguồn, việc đã làm), nút Xem cũ hơn tải tiếp 50 dòng trước dòng cuối đang có. 23/11/2026 (người dùng: "Lên Plan thực hiện phần
+// Mục Nhật ký của máy chủ trung tâm ở trang Quản trị (chỉ quản trị viên — máy chủ tự kiểm): 15 dòng mới nhất (giờ Việt Nam, Gmail + số máy,
+// địa bàn, nguồn, việc đã làm), nút Xem cũ hơn tải tiếp theo cỡ trang đang chọn trước dòng cuối đang có. 23/11/2026 (người dùng: "Lên Plan thực hiện phần
 // auditlog luôn"): hàng lọc theo người, địa bàn, loại, việc, nguồn, mã, ngày; bấm dòng mở khung chi tiết từng ô cũ → mới (lịch sử do CSDL
 // ghi, trung_tam/nhat_ky_xem.py); nút Xuất Excel theo bộ lọc. Trước app 0.5.0 là phần Nhật ký của thẻ Quản trị trong cửa sổ vỏ; gọi thẳng
 // máy chủ trung tâm (quan-tri-trung-tam.ts). 27/11/2026 (người dùng chốt làm cả bốn: lọc / tìm + phân trang, xem trước / sau rõ hơn, ghi
