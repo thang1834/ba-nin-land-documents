@@ -831,6 +831,16 @@ def test_xa_cu_cua_bo_va_to_hai_cap():
     assert BD.to_hai_cap(bo, theo_bo, None) == {} and BD.to_hai_cap(bo, theo_bo, {'mac_dinh': []}) == {}
     assert BD.to_doi_thua(QUY_DOI_GIA) == {'11', '12'} and BD.to_doi_thua(None) == set()
 
+    # một xã cũ nhiều khoảng tờ (Minh Đức, Việt Yên — 14/12/2026): xét từng khoảng; xa_cu_cua_bo trả mục đầu tiên
+    qd_md = {'xa_cu': [{'ten': 'Minh Đức', 'to_tu': 1, 'to_den': 95, 'cong': 230},
+                       {'ten': 'Minh Đức', 'to_tu': 101, 'to_den': 106, 'cong': 225},
+                       {'ten': 'Minh Đức', 'to_tu': 97, 'to_den': 97, 'cong': 0}]}
+    bo_md = {'chinh': 'minh_duc', 'bo': {'minh_duc': {'ten': 'Minh Đức'}}}
+    assert BD.xa_cu_cua_bo(bo_md, qd_md)['minh_duc']['cong'] == 230
+    hc = BD.to_hai_cap(bo_md, {'minh_duc': ['6', '97', '103', '50']}, qd_md)
+    assert {t: n[0]['to_cu'] for t, n in hc.items()} == {'236': '6', '97': '97', '328': '103', '280': '50'}
+    assert all(n[0]['xa_cu'] == 'Minh Đức' for n in hc.values())
+
 
 def test_doi_bo_ghi_xa_cu(dia_ban_tam):
     from core import ban_do as BD
