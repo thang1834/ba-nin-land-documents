@@ -13,7 +13,7 @@ export interface GhiNen { cho: number; dang: string; loi: string; xong_luc: stri
 export interface O { chu: string; ghi_chu: string }
 /** Ba ô tab Tiến độ đơn (D1–D6, 14/12/2026): trạng thái đơn / In lại / ghi chú riêng của bản đồ. */
 export interface ODon { trang_thai: string; in_lai: string; ghi_chu_don: string }
-export const TRANG_THAI_DON = ['', 'đã thu đơn', 'đã thu hồi', 'đã scan gcn', 'đã kiểm, chưa ký', 'bán'] as const
+export const TRANG_THAI_DON = ['', 'đã thu đơn', 'đã thu hồi', 'đã scan gcn', 'đã kiểm, chưa ký', 'bán', 'đất đấu thầu'] as const
 export const IN_LAI = ['', 'đã in', 'chưa in'] as const
 export interface KetQuaHangLoat { da_chuyen: string[]; bo_qua: { ma: string; ly_do: string }[]; cau: string }
 export interface The {
