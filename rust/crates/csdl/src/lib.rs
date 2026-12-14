@@ -136,7 +136,8 @@ mod tests {
                 "dcb436a69fc2",
                 "8a88e8244fb0",
                 "25a9fd3e1aa9",
-                "" // 0008 không có revision Alembic
+                "", // 0008 không có revision Alembic
+                ""  // 0009 không có revision Alembic
             ]
         );
         for (so, _, rev, _) in CAC_MIGRATION {
