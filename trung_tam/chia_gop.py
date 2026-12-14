@@ -30,6 +30,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from trung_tam import bo_chay
+from trung_tam.kiem_office import kiem_office_zip
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
@@ -170,6 +171,7 @@ def ke_hoach_zip(phien, kho, po, dia_ban, lan, ten_phan):
 # ------------------------------------------------------------------------------------------------------------ gộp: đọc
 def doc_bang_tra_ve(du_lieu):
     """Nội dung một file .xlsx trả về → (dòng read_review(full=True), đầu chia | None). Không đọc được → ValueError (câu cho người dùng)."""
+    kiem_office_zip(du_lieu)          # chặn zip-bomb trước khi openpyxl nạp vào RAM tiến trình API (#1028)
     cg, review, _ = loi()
     with tempfile.TemporaryDirectory(prefix='banin_gop_') as tam:
         f = Path(tam) / 'bang.xlsx'
