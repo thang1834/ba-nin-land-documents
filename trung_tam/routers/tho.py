@@ -91,7 +91,9 @@ DELETE /api/v1/dia-ban/{id}/buoc-1/google-sheet/chia-se?dot=&email=   quyền s�
 import hashlib
 import re
 import tempfile
+import unicodedata
 import zipfile
+from urllib.parse import quote
 from pathlib import Path
 from typing import Annotated
 
@@ -562,6 +564,15 @@ def cay_tep(id_: int, tien_to: str = '', ai: NguoiHienTai = DANG_NHAP, phien: Se
 PHAN_LOAI_RE = re.compile(r'^dot/([^/]+)/phan_loai/PHAN_LOAI_DAT\.xlsx$')
 
 
+def _dau_tai_ve(ten: str) -> str:
+    """Content-Disposition chuẩn RFC 5987 (docs/quy-uoc-ten-file.md): filename ASCII bỏ dấu đúng
+    cho trình duyệt cũ, filename* UTF-8 giữ nguyên tên có dấu. Không đặt tên có dấu thẳng vào filename=."""
+    ascii_ten = unicodedata.normalize('NFD', ten.replace('đ', 'd').replace('Đ', 'D'))
+    ascii_ten = ''.join(c for c in ascii_ten if not unicodedata.combining(c))
+    ascii_ten = ascii_ten.encode('ascii', 'ignore').decode().replace('"', '') or 'tai_ve'
+    return f'attachment; filename="{ascii_ten}"; filename*=UTF-8\'\'{quote(ten)}'
+
+
 @router.get('/dia-ban/{id_}/tep/tai')
 def tai_tep_dia_ban(id_: int, duong: str, request: Request, phu_quy_chu: bool = False, ai: NguoiHienTai = DANG_NHAP,
                     phien: Session = PHIEN):
@@ -580,7 +591,7 @@ def tai_tep_dia_ban(id_: int, duong: str, request: Request, phu_quy_chu: bool = 
             from trung_tam import phan_loai_sheet as PLS
             b = PLS.ban_phu(_kho(request), phien, db, m.group(1), r[1])
             return Response(b, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                            headers={'Content-Disposition': f'attachment; filename="{Path(r[0]).name}"'})
+                            headers={'Content-Disposition': _dau_tai_ve(Path(r[0]).name)})
         f = _kho(request).mo(r[1])
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
