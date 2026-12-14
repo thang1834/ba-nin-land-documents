@@ -1,0 +1,26 @@
+import importlib.util, pathlib
+_p = pathlib.Path(__file__).parents[1] / "scripts/ci/chon_test_nhanh.py"
+_s = importlib.util.spec_from_file_location("chon", _p)
+chon = importlib.util.module_from_spec(_s); _s.loader.exec_module(chon)
+
+def test_docs_khong_chay_test():
+    r = chon.chon(["docs/bang-viec.md"])
+    assert not r["pytest"] and not r["vitest"] and not r["can_kiem_tong"]
+
+def test_ui_chay_vitest():
+    r = chon.chon(["ui/web/src/pages/ban_do.vue"])
+    assert r["vitest"] and not r["pytest"]
+
+def test_router_chon_test_may_chu():
+    r = chon.chon(["trung_tam/routers/ban_do.py"])
+    assert any("ban_do" in p for p in r["pytest"])
+
+def test_rust_crate_va_file_la():
+    r = chon.chon(["rust/crates/may_chu/src/lib.rs", "file-la.xyz"])
+    assert r["cargo"] == ["may_chu"] and r["can_kiem_tong"]
+
+def test_workflow_kiem_nhanh_khong_tu_chan():
+    r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])
+    assert r["pytest"] == ["tests/test_chon_test_nhanh.py"] and not r["can_kiem_tong"]
+    r = chon.chon([".github/workflows/kiem.yml"])
+    assert r["can_kiem_tong"]
