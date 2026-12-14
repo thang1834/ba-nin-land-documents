@@ -6,7 +6,7 @@
 //   - bấm tiêu đề cột để sắp xếp (tăng → giảm → thứ tự gốc; chữ theo tiếng Việt, số theo giá trị, ô trống luôn xuống cuối);
 //   - ô Tìm trong bảng (khi hơn NGUONG_TIM dòng; không phân biệt dấu) và ô lọc riêng của cột khai `loc` ('chon' / 'chu');
 //   - menu Ẩn / hiện cột (khi hơn NGUONG_AN_COT cột; nhớ theo trình duyệt nếu có `nhoCot`); nút Tải CSV (dòng / cột đang hiện);
-//   - phân trang 20 / 50 / 100 dòng (mặc định CO_TRANG_MAC_DINH; `coTrang` 0 = không chia trang; trang chia ở máy chủ: `coTrang` 0 +
+//   - phân trang 15 / 30 / 50 / 100 dòng (mặc định CO_TRANG_MAC_DINH; `coTrang` 0 = không chia trang; trang chia ở máy chủ: `coTrang` 0 +
 //     `sttTu` = số dòng của các trang trước để STT đánh tiếp);
 //   - tiêu đề dính khi bảng có chiều cao tối đa (`cao`), dòng tô khi rê chuột, trạng thái đang nạp (`dangTai`), khung trống.
 // Tùy bảng:
