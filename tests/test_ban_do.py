@@ -712,6 +712,8 @@ def test_bo_ban_do_tao_doi_xoa(dia_ban_tam):
     assert ma == 'truoc_quy_hoach' and cfg['chinh'] == 'truoc_quy_hoach' and cfg['bo']['truoc_quy_hoach']['ten'] == 'Trước quy hoạch'
     tm = dia_ban_tam.thu_muc_bo_ban_do('truoc_quy_hoach')
     assert tm['DGN'].is_dir() and tm['JSON'].is_dir()
+    with pytest.raises(ValueError):
+        BD.tao_bo('Màu Lạ', 'red;position:fixed')       # #1032: màu ghép vào style, chỉ nhận #rrggbb
     ma, cfg = BD.tao_bo('Sau Quy Hoạch', '#123456')
     assert ma == 'sau_quy_hoach' and cfg['bo']['sau_quy_hoach'] == {'ten': 'Sau Quy Hoạch', 'mau': '#123456'}
     assert cfg['chinh'] == 'truoc_quy_hoach'            # 13/11/2026: không mã nào tự giành bộ chính — bộ tạo đầu tiên giữ, đổi bằng tay
@@ -722,6 +724,8 @@ def test_bo_ban_do_tao_doi_xoa(dia_ban_tam):
     BD.xoa_bo('sau_quy_hoach_2')
     assert BD.dat_bo_chinh('sau_quy_hoach')['chinh'] == 'sau_quy_hoach' and BD.bo_chinh() == 'sau_quy_hoach'
     assert BD.doi_bo('sau_quy_hoach', ten='Sau quy hoạch')['bo']['sau_quy_hoach']['ten'] == 'Sau quy hoạch'
+    with pytest.raises(ValueError):
+        BD.doi_bo('sau_quy_hoach', mau='#fff;position:fixed')
     with pytest.raises(ValueError):
         BD.xoa_bo('sau_quy_hoach')                       # đang là bộ chính, còn bộ khác
     (tm['JSON'] / '81.json').write_text('{"to": 81}')

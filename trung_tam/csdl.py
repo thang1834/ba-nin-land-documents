@@ -36,6 +36,12 @@ def tao_nha_may(engine):
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 
+def thoat_like(chu):
+    """Thoát ký tự đại diện của LIKE / ILIKE (dấu chéo ngược, `%`, `_`) trong chữ người dùng gõ, dùng kèm escape là dấu chéo ngược
+    (#1031): tìm `tu=%` chỉ khớp ô có dấu % thật, không liệt kê cả địa bàn. Bản Rust: csdl::thoat_like."""
+    return chu.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+
+
 class Cong:
     """Tối đa `so_cho` yêu cầu giữ phiên CSDL cùng lúc; yêu cầu tới sau xếp hàng (vào trước ra trước) tối đa `cho_giay` giây rồi nhận 503.
     Không có cổng thì quá 40 yêu cầu cùng lúc là kẹt: yêu cầu đang giữ kết nối chờ một luồng của nhóm luồng chung, mà mọi luồng đang ngồi

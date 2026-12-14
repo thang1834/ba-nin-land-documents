@@ -246,13 +246,13 @@ pub async fn chuyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     if let Some(tl) = g.lap_lai(&mut lap).await? {
         return Ok(tl);
     }
-    // loc_nguoi: nguoi = 0 → đơn sổ đơn máy quản trị đẩy lên (startswith không thoát ký tự: `_` của LIKE như bản Python)
+    // loc_nguoi: nguoi = 0 → đơn sổ đơn máy quản trị đẩy lên (thoát `_` của tiền tố như startswith(autoescape=True), #1031)
     let hang = sqlx::query(
         "SELECT d.id, d.ma, d.thon, to_char(d.ngay_luu, 'YYYY-MM-DD') AS ngay_luu, d.phien_ban, d.tep_don_id, d.tep_cccd_id
            FROM don_dkdd d
           WHERE d.dia_ban_id = $1 AND d.trang_thai = 'da_luu' AND d.tep_don_id IS NOT NULL
             AND ($2::date IS NULL OR d.ngay_luu = $2::date) AND ($3::bigint[] IS NULL OR d.id = ANY($3))
-            AND ($4::bigint IS NULL OR CASE WHEN $4 = 0 THEN d.nguoi_dung_id IS NULL AND d.ma_khach LIKE 'may_quan_tri:' || '%'
+            AND ($4::bigint IS NULL OR CASE WHEN $4 = 0 THEN d.nguoi_dung_id IS NULL AND d.ma_khach LIKE 'may\\_quan\\_tri:' || '%' ESCAPE '\\'
                                             ELSE d.nguoi_dung_id = $4 END)
           ORDER BY d.id FOR UPDATE",
     )
