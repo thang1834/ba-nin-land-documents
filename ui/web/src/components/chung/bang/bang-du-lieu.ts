@@ -6,8 +6,8 @@ import type { Cot } from '../bang'
 export type Dong = Record<string, unknown>
 
 /** Cỡ trang chọn được; mặc định CO_TRANG_MAC_DINH. Bảng ít dòng hơn cỡ nhỏ nhất thì không hiện thanh phân trang. */
-export const CO_TRANG = [20, 50, 100] as const
-export const CO_TRANG_MAC_DINH = 50
+export const CO_TRANG = [15, 30, 50, 100] as const
+export const CO_TRANG_MAC_DINH = 15
 /** Bảng có hơn chừng này dòng thì hiện ô Tìm trong bảng; hơn chừng này cột thì hiện menu Ẩn / hiện cột. */
 export const NGUONG_TIM = 10
 export const NGUONG_AN_COT = 5
