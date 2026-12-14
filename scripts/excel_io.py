@@ -259,6 +259,19 @@ def convert_with_libreoffice(path, out_dir, timeout=LO_TIMEOUT):
     return out
 
 
+def _kiem_zip_office(path):
+    """Chặn zip-bomb xlsx/xlsm trước khi openpyxl nạp vào RAM (#1028): chỉ đọc mục lục ZIP.
+    Trần khớp trung_tam/kiem_office.py (tổng 200 MB, một mục 100 MB, 10.000 mục)."""
+    import zipfile
+    if not zipfile.is_zipfile(path):
+        return
+    with zipfile.ZipFile(path) as z:
+        muc = z.infolist()
+    if len(muc) > 10_000 or sum(m.file_size for m in muc) > 200 * 1024 * 1024 or \
+            any(m.file_size > 100 * 1024 * 1024 for m in muc):
+        raise SystemExit(f'✗ {Path(path).name}: file Office giải nén phình bất thường — nghi zip-bomb, không đọc')
+
+
 def load_values(path, log=None):
     """
     Trả về openpyxl Workbook (data_only=True) với giá trị đúng. `log` (dict, tùy chọn) nhận
@@ -267,6 +280,7 @@ def load_values(path, log=None):
     path = Path(path)
     if not path.exists():
         raise SystemExit(f'✗ Không thấy file: {path}')
+    _kiem_zip_office(path)
     print(f'   · {path.name} ({path.stat().st_size / 1e6:.1f} MB): đang đọc…', flush=True)
     reason = None
     if path.suffix.lower() not in OPENPYXL_SUFFIXES:

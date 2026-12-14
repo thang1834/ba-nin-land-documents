@@ -18,6 +18,8 @@ describe('bản đồ: escape', () => {
     expect(h).toContain('TDP &lt;b&gt;T&lt;/b&gt;')
     expect(h).toContain('<br>Không có ở Trước')
     expect(moTa({ ...p, doi_ung: { so_thua: 5 }, khac: '' }, 'Trước', BO)).toContain('Giống Sau &lt;b&gt;QH&lt;/b&gt;')
+    expect(moTa({ ...p, trang_thai_don: 'đã kiểm, chưa ký', in_lai: 'chưa in' }, '', BO)).toContain('Đơn: đã kiểm, chưa ký · chưa in')
+    expect(moTa(p, '', BO)).not.toContain('Đơn:')
   })
 })
 
