@@ -41,6 +41,11 @@ GIAY_THUE = Field(default=V.GIAY_THUE_MAC_DINH, ge=30, le=3600)
 # 02/12/2026 (kiểm chéo #975): việc ảnh của máy thợ (viec.LOAI_ANH) nêu tệp kho trong tham_so.tep — tạo tay thì khóa thợ tải được tệp
 # bất kỳ (ảnh CCCD địa bàn khác) và kết quả đọc hiện ở GET /viec/{id}; chỉ máy chủ tự xếp. Cửa Rust (tuyen_ghi/viec.rs) cùng câu.
 CAU_LOAI_ANH = 'Việc ảnh / đọc phiếu của máy thợ chỉ máy chủ tự xếp — không tạo bằng tay được.'
+# 14/12/2026 (#1027): đổi tên nhắm thư mục máy thợ phải qua tuyến riêng doi-ten (kiểm nhắm máy/chủ máy) — tạo tay qua
+# tuyến generic bỏ qua các kiểm đó. Cửa Rust (tuyen_ghi/viec.rs) cùng câu.
+LOAI_DOI_TEN = ('doi_ten_doc', 'doi_ten_doi')
+CAU_DOI_TEN = 'Việc đổi tên chỉ xếp qua trang Đổi tên — không tạo bằng tay được.'
+CAU_DAY_LEN = 'Đẩy dữ liệu từ máy quản trị chỉ quản trị viên xếp được — nhờ quản trị viên chạy.'
 COT_NHAT_KY = ('loai', 'phien_ocr_id', 'khoa_trung', 'tham_so', 'trang_thai', 'thiet_bi_nhan_id', 'so_lan_nhan', 'loi')
 # Khóa nặng của `ket_qua` danh sách gọn bỏ đi (17/11/2026): việc Đổi tên theo mã GCN trả kế hoạch (mỗi file một dòng), tên trong _trung,
 # nhật ký đọc mã, nhật ký đổi tên (tới 500 dòng) và kết quả từng file của lần đổi — thư mục vài trăm file là vài trăm KB mỗi việc, trang
@@ -117,7 +122,8 @@ def _ghi(phien, ai, hanh_dong, v):
 # ------------------------------------------------------------------------------------------------------------ người dùng
 @router.post('/dia-ban/{id_}/viec')
 def tao_viec(id_: int, vao: ViecVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    if phien.get(M.DiaBan, id_) is None:
+    db = phien.get(M.DiaBan, id_)
+    if db is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
     kiem_quyen(phien, ai, id_, 'sua')
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
@@ -128,9 +134,15 @@ def tao_viec(id_: int, vao: ViecVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLa
             raise LoiApi(422, DU_LIEU_SAI, 'Phiên OCR này không thuộc địa bàn.', truong='phien_ocr_id')
     if vao.loai in V.LOAI_ANH:                  # việc ảnh / đọc phiếu: chỉ máy chủ tự xếp (tham_so.tep cho khóa thợ tải tệp — 02/12/2026)
         raise LoiApi(422, DU_LIEU_SAI, CAU_LOAI_ANH, truong='loai')
-    if MT.dung_llm(vao.loai, vao.tham_so) or {'may_tho_cua', 'duong_dan'} & set(vao.tham_so):
+    if vao.loai in LOAI_DOI_TEN:                # đổi tên: chỉ tuyến riêng doi-ten (kiểm nhắm máy/chủ máy — #1027)
+        raise LoiApi(422, DU_LIEU_SAI, CAU_DOI_TEN, truong='loai')
+    tham_so = vao.tham_so
+    if vao.loai == 'day_len':                   # đẩy dữ liệu: như tuyến riêng day-len, chỉ quản trị viên; mã địa bàn máy chủ tự suy (#1027)
+        MT.kiem_quyen_llm(ai, CAU_DAY_LEN)
+        tham_so = {**tham_so, 'ma': db.ma}
+    if MT.dung_llm(vao.loai, tham_so) or {'may_tho_cua', 'duong_dan'} & set(tham_so):
         MT.kiem_quyen_llm(ai)                   # việc gọi 9router / nhắm máy thợ của quản trị viên: chỉ quản trị viên (như tuyến riêng)
-    v = V.tao(phien, ai.nguoi.id, id_, vao.loai, vao.tham_so, vao.phien_ocr_id, vao.khoa_trung)
+    v = V.tao(phien, ai.nguoi.id, id_, vao.loai, tham_so, vao.phien_ocr_id, vao.khoa_trung)
     _ghi(phien, ai, 'them', v)
     return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
 
