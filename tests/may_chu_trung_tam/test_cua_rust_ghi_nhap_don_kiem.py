@@ -12,7 +12,7 @@ from collections import Counter
 import pytest
 from sqlalchemy import text
 
-from .test_cua_rust_ghi import GIO, B, _anh, _dien, _so_anh, _so_tra_loi
+from .test_cua_rust_ghi import GIO, GIO_PHUT, B, _anh, _dien, _so_anh, _so_tra_loi
 from .test_cua_rust_ghi_nhap_don import DB, DCC, S, _bo_luc, _don, _gieo_nd, may_nd  # noqa: F401 — fixture dùng lại
 
 D = '/api/v1/don/{%s}'
@@ -123,7 +123,7 @@ def test_chuoi_kiem_cheo(may_nd):
     for b, a, r in zip(BUOC, ra_py, ra_rs):
         if kq := _so_tra_loi(a, r, b['bo']):
             lech.append(f'{b["ten"]}: {", ".join(kq[:6])} | py {a.text[:200]} | rs {r.text[:200]}')
-        elif not b['bo'] and 'idempotent-replayed' not in r.headers and GIO.sub('GIỜ', a.text) != GIO.sub('GIỜ', r.text):
+        elif not b['bo'] and 'idempotent-replayed' not in r.headers and GIO_PHUT.sub('GIỜ', GIO.sub('GIỜ', a.text)) != GIO_PHUT.sub('GIỜ', GIO.sub('GIỜ', r.text)):
             lech.append(f'{b["ten"]}: thân khác byte')
         if (ai := r.headers.get('x-banin-cua', 'python')) != b['mong']:
             lech.append(f'{b["ten"]}: {ai} trả lời, mong {b["mong"]}')

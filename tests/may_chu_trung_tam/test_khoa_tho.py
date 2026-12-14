@@ -86,13 +86,16 @@ def _dat_han(phien, tb_id, gan):
 def test_khoa_tho_han_90_ngay_gia_han_khi_dung(phien, tho_khach):  # noqa: F811
     _, kh, tb_id = tho_khach
     assert xac_thuc.HAN_KHOA_THO == timedelta(days=90)
-    assert 89.99 < _con_lai_ngay(phien, tb_id) <= 90                       # khóa mới cấp: 90 ngày, không còn 10 năm
+    # 90 ngày lịch: timestamptz + interval '90 days' giữ giờ tường theo TimeZone của phiên CSDL, qua mốc DST
+    # (vd phiên America/New_York, cấp tháng 12) thì epoch chỉ còn 89 ngày 23 giờ — dung sai 0,05 ngày (1,2 giờ)
+    # vẫn bắt được hạn 10 năm / hạn sai hẳn. Kiểm #690 đỏ đúng 89,9583 ngày vì cơ chế này.
+    assert 89.95 < _con_lai_ngay(phien, tb_id) <= 90.05                    # khóa mới cấp: 90 ngày, không còn 10 năm
     for gan, sau in (("now() + interval '3650 days'", 90),                   # khóa cũ (trước 29/11/2026): rút về 90 ngày ở lần dùng kế
                      ("now() + interval '1 day'", 90),                       # máy thợ bật lại sau một thời gian: gia hạn đủ 90 ngày
                      ("now() + interval '90 days' - interval '30 minutes'", 89.98)):    # vừa gia hạn trong giờ: không ghi lại
         _dat_han(phien, tb_id, gan)
         assert kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).status_code == 200
-        assert sau - 0.01 < _con_lai_ngay(phien, tb_id) <= sau + 0.01, gan
+        assert sau - 0.05 < _con_lai_ngay(phien, tb_id) <= sau + 0.05, gan   # dung sai DST như trên
     _dat_han(phien, tb_id, "now() - interval '1 second'")                   # quá 90 ngày không dùng: hết hiệu lực, không tự sống lại
     assert kh.get('/api/v1/toi').status_code == 401
     assert _con_lai_ngay(phien, tb_id) < 0
@@ -152,9 +155,11 @@ def test_migration_rut_han_khoa_tho_ve_90_ngay(ket_noi):
     truoc = han()
     q(RUT_HAN_90_NGAY)
     sau = han()
-    assert sau[khoa] == 90 and [sau[x] for x in (het, xuat, app)] == [truoc[x] for x in (het, xuat, app)]
+    assert abs(sau[khoa] - 90) <= 0.05 and [sau[x] for x in (het, xuat, app)] == [truoc[x] for x in (het, xuat, app)]  # ±1 giờ DST
     q(TRA_HAN_10_NAM)
-    assert han() == {**sau, khoa: 3648}
+    cuoi = han()
+    assert {k: v for k, v in cuoi.items() if k != khoa} == {k: v for k, v in sau.items() if k != khoa} \
+        and abs(cuoi[khoa] - 3648) <= 0.05   # 3650-2 ngày, ±1 giờ DST
 
 
 @pytest.mark.chi_python('hai giao dịch thật song song trên CSDL thử')
