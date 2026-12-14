@@ -60,6 +60,12 @@ pub const CAC_MIGRATION: &[(i64, &str, &str, &str)] = &[
         include_str!("../migrations/0007_so_do_postgresql.sql"),
     ),
     (8, "trang_thai_don", "", include_str!("../migrations/0008_trang_thai_don.sql")),
+    (
+        9,
+        "trang_thai_don_dat_dau_thau",
+        "",
+        include_str!("../migrations/0009_trang_thai_don_dat_dau_thau.sql"),
+    ),
 ];
 
 /// Revision Alembic → số migration có cùng lược đồ; `None` khi revision không có trong ánh xạ (vd. revision mới hơn
