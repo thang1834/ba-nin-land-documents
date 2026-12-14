@@ -11,9 +11,14 @@ import type { ThuocTinh } from './ban-do-leaflet'
 
 export interface GhiNen { cho: number; dang: string; loi: string; xong_luc: string }
 export interface O { chu: string; ghi_chu: string }
+/** Ba ô tab Tiến độ đơn (D1–D6, 14/12/2026): trạng thái đơn / In lại / ghi chú riêng của bản đồ. */
+export interface ODon { trang_thai: string; in_lai: string; ghi_chu_don: string }
+export const TRANG_THAI_DON = ['', 'đã thu đơn', 'đã thu hồi', 'đã scan gcn', 'đã kiểm, chưa ký', 'bán'] as const
+export const IN_LAI = ['', 'đã in', 'chưa in'] as const
+export interface KetQuaHangLoat { da_chuyen: string[]; bo_qua: { ma: string; ly_do: string }[]; cau: string }
 export interface The {
   ma: string; to: string; so_thua: unknown; trang_thai: string; tdp: string; che_do: 'may' | 'trung_tam'; chu_b1: string; sheet: string
-  ly_do: '' | 'tdp_khac'; sua_luc: string; phien: string; o: O
+  ly_do: '' | 'tdp_khac'; sua_luc: string; phien: string; o: O; don?: ODon
   /** Thửa không có trong danh sách phân loại Bước 1: vẫn quy chủ được, tên chỉ để nhận diện (không vào danh sách — 18/11/2026). */
   ngoai_ds?: boolean
   ghi_nen: GhiNen | null
@@ -23,10 +28,13 @@ export interface The {
 export interface KetQuaLuu {
   da_luu: string[]; cau: string; the: The; thua: ThuocTinh | null; xung_dot: { cot: string; ly_do: string; hien_tai?: string }[]
 }
-/** Hai lời gọi của tab Quy chủ trên máy chủ trung tâm (components/ban_do/nguon.ts). */
+/** Lời gọi của tab Quy chủ + Tiến độ đơn trên máy chủ trung tâm (components/ban_do/nguon.ts). */
 export interface DichQuyChu {
   the(tham: Record<string, string>): Promise<The>
   luu(than: Record<string, unknown>): Promise<KetQuaLuu>
+  luuDon(than: Record<string, unknown>): Promise<KetQuaLuu>
+  chuyenHangLoat(ma: string[], trangThai: string): Promise<KetQuaHangLoat>
+  timChu(q: string): Promise<{ tong: number; ds: { ma: string; to: string; thua: string; chu: string; trang_thai_don?: string; in_lai?: string }[] }>
 }
 
 const O_KHOA = ['chu', 'ghi_chu'] as const
@@ -36,6 +44,7 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
   const the = ref<The | null>(null)
   const loiThe = ref('')
   const o = ref<O>({ chu: '', ghi_chu: '' })
+  const oDon = ref<ODon>({ trang_thai: '', in_lai: '', ghi_chu_don: '' })
   const canhBao = ref<string[]>([])
   const loiLuu = ref('')
   const dangLuu = ref(false)
@@ -54,6 +63,7 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
       if (khoa() !== k) return
       the.value = t
       o.value = { ...t.o }
+      oDon.value = { trang_thai: '', in_lai: '', ghi_chu_don: '', ...t.don }
     } catch (e) {
       if (khoa() === k) loiThe.value = e instanceof LoiApi ? e.loi : ''
     }
@@ -101,5 +111,45 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
     }
   }
 
-  return { the, loiThe, o, canhBao, loiLuu, dangLuu, nap, luu }
+const O_DON_KHOA = ['trang_thai', 'in_lai', 'ghi_chu_don'] as const
+  /** Tự lưu tab Tiến độ đơn — cùng chốt chống ghi nhầm như luu(): phản hồi của thửa cũ bị bỏ, 409 nạp giá trị mới. */
+  async function luuDon() {
+    const t = the.value
+    if (!t) return
+    if (dangLuu.value) { luuLai = true; return }
+    const gocDon: ODon = { trang_thai: '', in_lai: '', ghi_chu_don: '', ...t.don }
+    const gui: ODon = { ...oDon.value }
+    if (O_DON_KHOA.every(c => gui[c].trim() === gocDon[c])) return
+    const k = khoa()
+    dangLuu.value = true
+    loiLuu.value = ''
+    try {
+      const kq = await dich().luuDon({ so_to: t.to, ma: t.ma, gia_tri: gui, goc: gocDon,
+        ...(cachThe ? { cach: cachThe } : {}) })
+      if (kq.thua) daLuu(t.ma, kq.thua)
+      if (khoa() !== k) return
+      the.value = kq.the
+      const moi: ODon = { trang_thai: '', in_lai: '', ghi_chu_don: '', ...kq.the.don }
+      oDon.value = { trang_thai: oDon.value.trang_thai === gui.trang_thai ? moi.trang_thai : oDon.value.trang_thai,
+        in_lai: oDon.value.in_lai === gui.in_lai ? moi.in_lai : oDon.value.in_lai,
+        ghi_chu_don: oDon.value.ghi_chu_don === gui.ghi_chu_don ? moi.ghi_chu_don : oDon.value.ghi_chu_don }
+      canhBao.value = kq.xung_dot.map(x => `Không lưu "${x.cot}": ${x.ly_do}` + (x.hien_tai !== undefined ? ` — giờ là "${x.hien_tai}"` : '')
+        + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
+      if (kq.cau) thongBao(kq.cau, kq.xung_dot.length ? 'error' : 'success')
+    } catch (e) {
+      if (khoa() !== k) return
+      if (e instanceof LoiApi && e.ma === 'du_lieu_doi' && e.than.the) {
+        the.value = e.than.the as The
+        oDon.value = { trang_thai: '', in_lai: '', ghi_chu_don: '', ...the.value.don }
+        canhBao.value = [e.loi]
+      } else if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') {
+        loiLuu.value = e.loi
+      }
+    } finally {
+      dangLuu.value = false
+      if (luuLai) { luuLai = false; void luu() }
+    }
+  }
+
+  return { the, loiThe, o, oDon, canhBao, loiLuu, dangLuu, nap, luu, luuDon }
 }
