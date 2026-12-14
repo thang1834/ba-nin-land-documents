@@ -1,5 +1,9 @@
 """VH-6: chạy phần test chon_test_nhanh.py đã chọn. can_kiem_tong -> đỏ kèm lý do."""
-import glob, json, subprocess, sys
+import glob, json, shutil, subprocess, sys
+
+def _npm():
+    # Windows: subprocess không tự thêm .cmd (WinError 2 với "npm"), phải đưa đường dẫn thật
+    return shutil.which("npm.cmd") or shutil.which("npm") or "npm.cmd"
 
 def chay(cmd, **kw):
     print("+", " ".join(cmd), flush=True)
@@ -17,8 +21,8 @@ def main(path):
     elif r["pytest"]:
         print("Không khớp file test nào cho:", r["pytest"])
     if r["vitest"]:
-        rc |= chay(["npm", "ci"], cwd="ui/web")
-        rc |= chay(["npm", "run", "check"], cwd="ui/web")
+        rc |= chay([_npm(), "ci"], cwd="ui/web")
+        rc |= chay([_npm(), "run", "check"], cwd="ui/web")
     for crate in r["cargo"]:
         rc |= chay(["cargo", "+stable", "test", "--release", "--locked", "-p", crate],
                    cwd="rust")
