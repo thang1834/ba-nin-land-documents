@@ -1,0 +1,28 @@
+name: "🔒 Bảo mật"
+description: Lỗ hổng xác thực, phân quyền IDOR, rò rỉ dữ liệu, bí mật trong repo
+title: "[bảo mật] "
+labels: ["bao-mat"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Chỉ ghi ở mức mô tả, không dán bí mật/token/dữ liệu người dân thật vào issue.
+  - type: textarea
+    id: lo-hong
+    attributes:
+      label: Lỗ hổng
+      description: Lớp lỗ hổng, file:dòng, điều kiện khai thác ở mức mô tả.
+    validations:
+      required: true
+  - type: dropdown
+    id: muc-do
+    attributes:
+      label: Mức độ
+      options: ["P0 — khai thác được ngay, dữ liệu thật", "P1 — cần điều kiện", "P2 — phòng thủ chiều sâu", "P3 — ghi nhận"]
+    validations:
+      required: true
+  - type: textarea
+    id: sua
+    attributes:
+      label: Cách sửa đề xuất
+      description: Sửa ở đâu, test nào chứng minh đã vá.
