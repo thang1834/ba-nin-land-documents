@@ -148,7 +148,7 @@ JSON = {'Content-Type': 'application/json'}
 MA_GHEP = ('ma', 'lien_ket', 'qr')
 V_DB, NHAN, TT, MT = '/api/v1/dia-ban/{db0}/viec', '/api/v1/viec/nhan', '/api/v1/tho/thong-tin', '/api/v1/quan-tri/may-tho'
 VA, VB, VC, NK = '/api/v1/viec/{id_viec_a}', '/api/v1/viec/{id_viec_b}', '/api/v1/viec/{id_viec_c}', '/api/v1/tho/viec/{id_viec_a}/nhat-ky'
-VIEC_A = b'{"loai": "doi_ten_doi", "tham_so": {"a": 1.10, "b": 1e2, "c": [true, null, -0], "d": "\\u00e9", "a": 2.50}}'
+VIEC_A = b'{"loai": "buoc_1", "tham_so": {"a": 1.10, "b": 1e2, "c": [true, null, -0], "d": "\\u00e9", "a": 2.50}}'
 THU_MUC = [{'goc': 'D:/Quét', 'so_pdf': 3, 'con': [{'ten': 'Thôn A', 'so_pdf': 2}]}]
 MAY_A = {'loai': ['doi_ten_doi', 'buoc_1'], 'dia_ban_id': '{db0}', 'giay_thue': 60, 'may': {'ten_may': 'MAY-A', 'llm': {'ok': True}}}
 
