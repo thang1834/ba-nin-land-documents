@@ -45,6 +45,9 @@ export function taoNguonTrungTam(diaBanId: () => number | null, tdp: () => strin
     dichQuyChu: {
       the: async tham => trungTam.get<The>(`${goc()}/thua`, theoTdp(tham)),
       luu: async than => trungTam.put<KetQuaLuu>(`${goc()}/quy-chu`, { ...than, tdp: tdp() }),
+      luuDon: async than => trungTam.put<KetQuaLuu>(`${goc()}/trang-thai-don`, { ...than, tdp: tdp() }),
+      chuyenHangLoat: async (ma, trangThai) => trungTam.put(`${goc()}/trang-thai-don/hang-loat`, { ma, trang_thai: trangThai }),
+      timChu: async q => trungTam.get(`${goc()}/tim-chu`, { q }),
     },
     tongQuan: async () => trungTam.get<TongQuan>(`${goc()}/tong-quan`),
     to: async tham => trungTam.get<MotTo>(`${goc()}/to`, theoTdp(tham)),
