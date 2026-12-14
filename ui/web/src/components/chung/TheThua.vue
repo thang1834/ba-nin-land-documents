@@ -272,7 +272,7 @@ async function chuyenHangLoat() {
       </div>
 
       <UModal v-model:open="moHangLoat" title="Thửa của chủ này" :dismissible="!dangChuyen"
-              description="Chuyển hàng loạt chỉ áp dụng cho thửa đang “đã kiểm, chưa ký” sang “đã thu đơn”; thửa khác giữ nguyên.">
+              description="Chuyển hàng loạt: chỉ “đã kiểm, chưa ký” sang “đã thu đơn”; thửa khác giữ nguyên.">
         <template #body>
           <div class="flex flex-col gap-2">
             <p v-if="dangTimChu" class="tt-phu">Đang tìm thửa của chủ…</p>
