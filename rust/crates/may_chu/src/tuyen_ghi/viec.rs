@@ -197,13 +197,13 @@ pub async fn tao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let khoa_trung = t.chu("khoa_trung", &CHU_KHOA_TRUNG);
     let khoa_trung = Than::hay_rong(khoa_trung).flatten();
     t.xong()?;
-    let co: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM dia_ban WHERE id = $1)")
+    let ma_db: Option<String> = sqlx::query_scalar("SELECT ma FROM dia_ban WHERE id = $1")
         .bind(id)
-        .fetch_one(&mut *g.kn)
+        .fetch_optional(&mut *g.kn)
         .await?;
-    if !co {
+    let Some(ma_db) = ma_db else {
         return Err(khong_co("Không có địa bàn này."));
-    }
+    };
     g.kiem_quyen(id, true).await?;
     if let Some(cu) = g.lap_lai(&mut lap).await? {
         return Ok(cu);
@@ -231,7 +231,35 @@ pub async fn tao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             Some(("truong", "loai".into())),
         ));
     }
-    let ts = J::doc(&tham_so)?;
+    if loai == "doi_ten_doc" || loai == "doi_ten_doi" {
+        // đổi tên: chỉ tuyến riêng doi-ten (kiểm nhắm máy/chủ máy — #1027, routers/viec.CAU_DOI_TEN)
+        return Err(api(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "du_lieu_sai",
+            "Việc đổi tên chỉ xếp qua trang Đổi tên — không tạo bằng tay được.",
+            Some(("truong", "loai".into())),
+        ));
+    }
+    let mut ts = J::doc(&tham_so)?;
+    let mut tham_so = tham_so;
+    if loai == "day_len" {
+        // đẩy dữ liệu: như tuyến riêng day-len, chỉ quản trị viên; mã địa bàn máy chủ tự suy (#1027)
+        if !g.ai.la_admin() {
+            return Err(api(
+                StatusCode::FORBIDDEN,
+                "chi_quan_tri_llm",
+                "Đẩy dữ liệu từ máy quản trị chỉ quản trị viên xếp được — nhờ quản trị viên chạy.",
+                None,
+            ));
+        }
+        if let J::Dict(ds) = &mut ts {
+            match ds.iter_mut().find(|(k, _)| k == "ma") {
+                Some((_, v)) => *v = J::Chu(ma_db),
+                None => ds.push(("ma".to_string(), J::Chu(ma_db))),
+            }
+            tham_so = ts.dumps()?;
+        }
+    }
     if (dung_llm(&loai, &ts) || ts.dict().iter().any(|(k, _)| k == "may_tho_cua" || k == "duong_dan")) && !g.ai.la_admin() {
         return Err(api(
             StatusCode::FORBIDDEN,
