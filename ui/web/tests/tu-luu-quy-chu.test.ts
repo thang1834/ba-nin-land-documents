@@ -159,6 +159,9 @@ describe('tự lưu quy chủ', () => {
         goi.push(`luu ${than.ma} ${JSON.stringify(than.gia_tri)}`)
         throw new LoiApi(409, 'du_lieu_doi', 'Không lưu "Tên chủ": người khác vừa sửa', { the: { ...the('25_2', 'Tên Người Khác'), che_do: 'trung_tam' } })
       },
+      luuDon: async () => { throw new Error('không gọi luuDon trong ca này') },
+      chuyenHangLoat: async () => ({ da_chuyen: [], bo_qua: [], cau: '' }),
+      timChu: async () => ({ tong: 0, ds: [] }),
     }
     const t = useTuLuuQuyChu(() => '25|25_2', () => undefined, () => dich)
     await t.nap('25', '25_2', 'hai_cap')
