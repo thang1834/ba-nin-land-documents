@@ -42,8 +42,8 @@ export interface LocNhatKy {
 /** GET /api/v1/nhat-ky?trang=…: một trang + tổng số dòng khớp bộ lọc. */
 export interface TrangNhatKy { dong: DongNhatKy[]; tong: number }
 
-/** Cỡ trang nhật ký lúc đầu (đổi được 20 / 50 / 100 như các bảng khác). */
-export const TRANG_NHAT_KY = 50
+/** Cỡ trang nhật ký lúc đầu (đổi được 15 / 30 / 50 / 100 như các bảng khác). */
+export const TRANG_NHAT_KY = 15
 export const TEN_VAI: Record<VaiNguoi, string> = { admin: 'Quản trị viên', nhan_vien: 'Nhân viên' }
 export const TEN_QUYEN: Record<VaiDiaBan, string> = { sua: 'sửa', xem: 'chỉ xem' }
 export const KHONG_TU_KHOA = 'Không tự khóa hay tự bỏ quyền quản trị của chính mình.'

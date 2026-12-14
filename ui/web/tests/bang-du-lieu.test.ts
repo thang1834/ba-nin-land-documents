@@ -7,7 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { TooltipProvider } from 'reka-ui'
 import ui from '@nuxt/ui/vue-plugin'
 import BangDuLieu from '../src/components/chung/bang/BangDuLieu.vue'
-import { boDau, cauSoDong, doiCho, giaTriKhac, giaTriSap, khop, noiDungCsv, soSanh, soThuTu } from '../src/components/chung/bang/bang-du-lieu'
+import { boDau, cauSoDong, CO_TRANG, CO_TRANG_MAC_DINH, docNhoLoc, doiCho, giaTriKhac, giaTriSap, khop, noiDungCsv, soSanh, soThuTu } from '../src/components/chung/bang/bang-du-lieu'
 import type { Cot } from '../src/components/chung/bang'
 
 const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
@@ -45,6 +45,13 @@ describe('bang-du-lieu (logic thuần)', () => {
     expect(cauSoDong(1, 50, 120, 120)).toBe('Dòng 51–100 / 120')
     expect(cauSoDong(0, 50, 3, 120)).toBe('Dòng 1–3 / 3 (lọc từ 120)')
     expect(cauSoDong(0, 50, 0, 120)).toBe('Không có dòng nào khớp (120 dòng)')
+  })
+
+  it('cỡ trang mặc định 15, chọn 15/30/50/100; nhớ lựa chọn, cỡ cũ không còn thì bỏ', () => {
+    expect(CO_TRANG).toEqual([15, 30, 50, 100])
+    expect(CO_TRANG_MAC_DINH).toBe(15)
+    expect(docNhoLoc({ tim: '', loc: [], trang: 0, co_trang: 30 }, [])?.coTrang).toBe(30)
+    expect(docNhoLoc({ tim: '', loc: [], trang: 0, co_trang: 20 }, [])?.coTrang).toBeUndefined()
   })
 
   it('giaTriKhac và CSV (BOM, CRLF, cột STT, nháy kép)', () => {
@@ -87,17 +94,17 @@ describe('BangDuLieu (dựng thật)', () => {
     w.unmount()
   })
 
-  it('120 dòng: trang đầu 50 dòng; sang trang 2 STT bắt đầu 51; câu số dòng đúng', async () => {
+  it('120 dòng: trang đầu 15 dòng; sang trang 2 STT bắt đầu 16; câu số dòng đúng', async () => {
     const dong = Array.from({ length: 120 }, (_, i) => ({ ten: `T${i + 1}`, so: i + 1 }))
     const w = mount(Vo({ cot: COT, dong }), { global, attachTo: document.body })
     await nextTick()
     await nextTick()
-    expect(w.findAll('tbody tr').length).toBe(50)
-    expect(w.text()).toContain('Dòng 1–50 / 120')
+    expect(w.findAll('tbody tr').length).toBe(15)
+    expect(w.text()).toContain('Dòng 1–15 / 120')
     await w.findAll('button').find(b => b.text() === '2')!.trigger('click')
     await nextTick()
-    expect(cotDau(w)[0]![0]).toBe('51')
-    expect(w.text()).toContain('Dòng 51–100 / 120')
+    expect(cotDau(w)[0]![0]).toBe('16')
+    expect(w.text()).toContain('Dòng 16–30 / 120')
     w.unmount()
   })
 
