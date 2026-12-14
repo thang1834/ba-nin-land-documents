@@ -379,6 +379,9 @@ def _chay(m, kh):
 
 
 GIO_PHUT = re.compile(r'\d{2}:\d{2}')     # trường `gio` (HH:MM giờ VN, vd đơn ĐKĐĐ): hai lượt py / rs chạy cách nhau có thể qua ranh giới phút
+# Câu kiểm trùng mã nhúng giờ chụp HH:MM ("Trùng mã với hồ sơ chụp lúc 19:05 (Alpha, ...)"): tao_luc gieo theo now()-1h ở mỗi
+# lượt, hai lượt gieo cách nhau qua ranh giới phút là câu lệch đúng một phút — chuẩn hóa riêng cụm này, phần còn lại vẫn so đủ.
+GIO_TRONG_CAU = re.compile(r'(chụp lúc )\d{2}:\d{2}')
 
 
 def _chuan(v, bo=()):
@@ -387,7 +390,7 @@ def _chuan(v, bo=()):
                 for k, x in v.items()}
     if isinstance(v, list):
         return [_chuan(x, bo) for x in v]
-    return GIO.sub('GIỜ', v) if isinstance(v, str) else v
+    return GIO_TRONG_CAU.sub(r'\1GIỜ', GIO.sub('GIỜ', v)) if isinstance(v, str) else v
 
 
 def _so_tra_loi(a, b, bo):
