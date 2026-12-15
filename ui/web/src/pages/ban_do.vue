@@ -52,6 +52,7 @@ import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import { xuDongCuaThua, type DuLieuTo, type ThuocTinh, type ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
 import { cungQuery } from '../components/chung/nho-phien'
 import { nenVeChoTv } from '../components/ban_do/tv-kiosk'
+import { useBatPhim } from '../api/phim-trang'
 
 // tv: tab TV/kiosk cho bà con tự xem (15/12/2026) — chỉ xem, chữ to, mặc định Cả xã, không chạm 3 phút thì về màn hình chờ
 const props = defineProps<{ tv?: boolean }>()
@@ -372,18 +373,17 @@ function nghe() {
 }
 const choTv = ref(false)
 let chamCuoi = Date.now(), henCho: ReturnType<typeof setInterval> | null = null
-function chamTv() { chamCuoi = Date.now(); choTv.value = false }
+function chamTv() { if (!props.tv) return; chamCuoi = Date.now(); choTv.value = false }
+useBatPhim(chamTv)   // gõ phím cũng tính là có người dùng (qua sổ phím chung, không tự gắn keydown)
 onMounted(() => {
   if (!props.tv) return
-  window.addEventListener('pointerdown', chamTv); window.addEventListener('keydown', chamTv)
   henCho = setInterval(() => {
     if (!choTv.value && nenVeChoTv(chamCuoi, Date.now())) {
       choTv.value = true; chon.value = null; phuRieng.value = null; ban.value?.xemTatCa()
     }
   }, 5000)
 })
-onBeforeUnmount(() => { dungNghe?.(); if (henQc) clearTimeout(henQc); if (henCho) clearInterval(henCho)
-  window.removeEventListener('pointerdown', chamTv); window.removeEventListener('keydown', chamTv) })
+onBeforeUnmount(() => { dungNghe?.(); if (henQc) clearTimeout(henQc); if (henCho) clearInterval(henCho) })
 
 // ---- máy chủ trung tâm: thửa vừa được quy chủ (người khác, tab khác, hay chính trang này) → đọc lại thuộc tính của thửa đó (tờ đang mở:
 // GET /to; tờ khác ở lớp tất cả tờ: GET /nhieu-to) rồi vá như sau khi lưu; gom các sự kiện trong 0,5 giây vào một lượt
@@ -516,7 +516,7 @@ const chuaCo = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4" :class="{ 'bdk-tv': tv }">
+  <div class="flex flex-col gap-4" :class="{ 'bdk-tv': tv }" @pointerdown="chamTv">
     <HangDiaBanTt v-if="!tv" :co-loi="!!loiTt" @doi="boDuLieuCu(true)" @thu-lai="thuLai" />
     <HopThongBao v-if="loiTt" muc="error" :cau="loiTt" />
     <template v-else-if="tq">
