@@ -48,6 +48,7 @@ export function taoNguonTrungTam(diaBanId: () => number | null, tdp: () => strin
       luuDon: async than => trungTam.put<KetQuaLuu>(`${goc()}/trang-thai-don`, { ...than, tdp: tdp() }),
       chuyenHangLoat: async (ma, trangThai) => trungTam.put(`${goc()}/trang-thai-don/hang-loat`, { ma, trang_thai: trangThai }),
       timChu: async q => trungTam.get(`${goc()}/tim-chu`, { q }),
+      sheetDrive: async tdp => trungTam.get(`${goc()}/sheet-drive`, { tdp }),
     },
     tongQuan: async () => trungTam.get<TongQuan>(`${goc()}/tong-quan`),
     to: async tham => trungTam.get<MotTo>(`${goc()}/to`, theoTdp(tham)),

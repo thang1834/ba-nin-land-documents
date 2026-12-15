@@ -113,6 +113,24 @@ def test_moi_tuyen(tren_may_chu):
     assert get('tim-chu', q='dong cua')['xu_dong'] == [{'ten': 'Đồng Cửa Giả', 'to': '25', 'tam': [106.1, 21.23]}]
 
 
+
+def test_sheet_drive_theo_tdp(tren_may_chu, may_khach, vao):
+    admin, db_id, get = tren_may_chu
+    kq = get('sheet-drive', tdp='Mỏ Thổ')
+    assert kq == {'tdp': 'Mỏ Thổ', 'ten_file': 'TDP Mỏ Thổ',
+                  'url': 'https://drive.google.com/file/d/1Acd0b974ybLI6IBg3r0imycEsJQ023EN/view'}
+    for tdp in ('Đức Liễn', 'TDP Lạ', ''):      # chưa ánh xạ / lạ / trống: rõ chưa có file, không 500
+        assert get('sheet-drive', tdp=tdp) == {'tdp': tdp, 'ten_file': None, 'url': None}
+    xem = vao('xem-sheet@gmail.com', quyen={db_id: 'xem'})
+    assert may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/sheet-drive', params={'tdp': 'Mỏ Thổ'},
+                         headers=xem).status_code == 200
+    la = vao('la-sheet@gmail.com')
+    assert may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/sheet-drive', params={'tdp': 'Mỏ Thổ'},
+                         headers=la).status_code == 403
+    assert may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/sheet-drive',
+                         params={'tdp': 'Mỏ Thổ'}).status_code == 401
+
+
 def test_nhieu_to_theo_bo(tren_may_chu):
     """Ô Phạm vi "Bộ …" (27/11/2026, người dùng: "cho phép xem toàn bộ tờ bản đồ theo bộ"): nhieu-to?bo= vẽ bản của bộ đó — theo bộ:
     các tờ của bộ; 2 cấp: tờ 2 cấp có bộ đó trong nguồn. Bộ là lớp chính của tờ (bộ chính / nguồn đầu) → như không có bo; bộ khác chỉ

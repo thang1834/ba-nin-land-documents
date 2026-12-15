@@ -6,7 +6,7 @@
 import { computed, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import type { BoBd, ThuocTinh } from './ban-do/ban-do-leaflet'
-import { IN_LAI, TRANG_THAI_DON, useTuLuuQuyChu, type DichQuyChu, type KetQuaHangLoat } from './ban-do/tu-luu-quy-chu'
+import { IN_LAI, TRANG_THAI_DON, useTuLuuQuyChu, type DichQuyChu, type KetQuaHangLoat, type SheetDrive } from './ban-do/tu-luu-quy-chu'
 import { thongBao } from '../../api/thong-bao'
 import { LoiApi } from '../../api/client'
 
@@ -102,6 +102,17 @@ const LC_TRANG_THAI_DON = TRANG_THAI_DON.map(v => ({ value: v || CHUA, label: v 
 const LC_IN_LAI = IN_LAI.map(v => ({ value: v || CHUA, label: v || '— chưa đánh dấu —' }))
 function doiDon(o: 'trang_thai' | 'in_lai', v: string) { oDon.value = { ...oDon.value, [o]: v === CHUA ? '' : v }; void luuDon() }
 const chipDon = computed(() => the.value?.don?.trang_thai || chu(props.p?.trang_thai_don))
+
+// ---- nút "Mở sheet Drive" (tab Tiến độ đơn): hỏi máy chủ theo TDP của thửa đang chọn, UI không giữ Drive ID
+const sheetDrive = ref<SheetDrive | null>(null)
+watch(() => chu(props.p?.tdp), async (tdp) => {
+  sheetDrive.value = null
+  if (!tdp || props.chiXem) return
+  try {
+    const kq = await props.dich.sheetDrive(tdp)
+    if (chu(props.p?.tdp) === tdp) sheetDrive.value = kq
+  } catch { /* không lấy được link thì ẩn nút, không chặn tab */ }
+}, { immediate: true })
 
 // ---- Thửa của chủ này + chuyển hàng loạt (D4: chỉ thửa 'đã kiểm, chưa ký' chuyển sang 'đã thu đơn')
 interface DongChu { ma: string; to: string; thua: string; chu: string; trang_thai_don?: string; in_lai?: string }
@@ -267,6 +278,9 @@ async function chuyenHangLoat() {
                        @click="emit('lichSu', the.ma)" />
             </UTooltip>
           </div>
+          <UButton v-if="sheetDrive?.url" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline" block
+                   :to="sheetDrive.url" target="_blank">Mở sheet Drive{{ sheetDrive.ten_file ? ` · ${sheetDrive.ten_file}` : '' }}</UButton>
+          <p v-else-if="sheetDrive" class="tt-phu">TDP {{ sheetDrive.tdp }} chưa có file sheet trên Drive.</p>
           <UButton :icon="bieuTuong('group')" color="neutral" variant="outline" block @click="moThuaCuaChu">Thửa của chủ này</UButton>
         </template>
       </div>

@@ -49,7 +49,7 @@ Mã thoát: `0` không có mục bỏ qua; `3` có bỏ qua/xung đột cần xe
 
 ### Ánh xạ TDP → file
 
-Mặc định trong code (`FILE_TDP_MAC_DINH`, xem bằng `--liet-ke-file`): Mỏ Thổ, Ngân Xuân, Minh Đức,
+Một nguồn duy nhất ở `trung_tam/sheet_tdp.py` (`FILE_TDP_MAC_DINH`, script D2 nhập chung, xem bằng `--liet-ke-file`): Mỏ Thổ, Ngân Xuân, Minh Đức,
 Dục Quang, Như Thiết — 5 TDP đã có file sheet trạng thái riêng trên Drive. TDP khác (kể cả Đức Liễn đã
 nhập CSDL nhưng chưa có file sheet trạng thái) **chưa ánh xạ**: thửa của chúng bị bỏ qua và liệt kê
 (`tdp_chua_co_file`), không ghi nhầm sang file TDP khác. Thêm TDP mới bằng `--cau-hinh` sau khi có file.
@@ -103,3 +103,12 @@ nhập CSDL nhưng chưa có file sheet trạng thái) **chưa ánh xạ**: th�
 4. **Mở rộng ánh xạ**: Đức Liễn và các TDP còn lại chỉ thêm khi có file sheet trạng thái riêng và đã
    dry-run sạch; cân nhắc thêm `đất đấu thầu` vào danh sách chọn trên bản đồ (CSDL đã nhận từ migration
    0009, giao diện hiện chưa liệt kê).
+
+## 5. Nút "Mở sheet Drive" trên bản đồ (15/12/2026)
+
+Tab Tiến độ đơn của thẻ thửa có nút **Mở sheet Drive** mở tab mới đúng file sheet của TDP thửa đang
+chọn, qua `GET /api/v1/dia-ban/{id}/ban-do/sheet-drive?tdp=` (quyền xem địa bàn; TDP chưa ánh xạ trả
+`url: null`, giao diện hiện ghi chú chưa có file). Tuyến mới chạy Python qua gateway như các tuyến bản
+đồ chưa chuyển Rust. **Chưa có nút đẩy trạng thái lên Drive**: đẩy cần service account được cấp quyền
+Editor trên cả 5 file TDP — token kho hiện tại scope `drive.file` không ghi được file TDP không do nó
+tạo. Tới lúc đó đồng bộ vẫn theo mục 2–4 (dry-run/ghi bản sao tại máy).
