@@ -15,6 +15,8 @@ export interface O { chu: string; ghi_chu: string }
 export interface ODon { trang_thai: string; in_lai: string; ghi_chu_don: string }
 export const TRANG_THAI_DON = ['', 'đã thu đơn', 'đã thu hồi', 'đã scan gcn', 'đã kiểm, chưa ký', 'bán', 'đất đấu thầu'] as const
 export const IN_LAI = ['', 'đã in', 'chưa in'] as const
+/** File sheet TDP trên Drive (nút "Mở sheet Drive"); TDP chưa ánh xạ → ten_file/url null. */
+export interface SheetDrive { tdp: string; ten_file: string | null; url: string | null }
 export interface KetQuaHangLoat { da_chuyen: string[]; bo_qua: { ma: string; ly_do: string }[]; cau: string }
 export interface The {
   ma: string; to: string; so_thua: unknown; trang_thai: string; tdp: string; che_do: 'may' | 'trung_tam'; chu_b1: string; sheet: string
@@ -34,6 +36,7 @@ export interface DichQuyChu {
   luu(than: Record<string, unknown>): Promise<KetQuaLuu>
   luuDon(than: Record<string, unknown>): Promise<KetQuaLuu>
   chuyenHangLoat(ma: string[], trangThai: string): Promise<KetQuaHangLoat>
+  sheetDrive(tdp: string): Promise<SheetDrive>
   timChu(q: string): Promise<{ tong: number; ds: { ma: string; to: string; thua: string; chu: string; trang_thai_don?: string; in_lai?: string }[] }>
 }
 

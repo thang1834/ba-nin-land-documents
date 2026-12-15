@@ -29,6 +29,7 @@ const DICH: DichQuyChu = {
   luuDon: than => goi<KetQuaLuu>('/ban-do/trang-thai-don', than),
   chuyenHangLoat: (ma, trangThai) => goi('/ban-do/trang-thai-don/hang-loat', { ma, trang_thai: trangThai }),
   timChu: q => goi(`/ban-do/tim-chu?q=${q}`, null),
+  sheetDrive: tdp => goi(`/ban-do/sheet-drive?tdp=${tdp}`, null),
 }
 
 describe('tự lưu quy chủ', () => {
@@ -162,6 +163,7 @@ describe('tự lưu quy chủ', () => {
       luuDon: async () => { throw new Error('không gọi luuDon trong ca này') },
       chuyenHangLoat: async () => ({ da_chuyen: [], bo_qua: [], cau: '' }),
       timChu: async () => ({ tong: 0, ds: [] }),
+      sheetDrive: async (tdp: string) => ({ tdp, ten_file: null, url: null }),
     }
     const t = useTuLuuQuyChu(() => '25|25_2', () => undefined, () => dich)
     await t.nap('25', '25_2', 'hai_cap')

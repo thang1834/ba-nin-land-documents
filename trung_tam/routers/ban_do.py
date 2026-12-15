@@ -9,6 +9,7 @@ GET /api/v1/dia-ban/{id}/ban-do/to?so_to=&bo_phu=&cach=          một tờ: l�
 GET /api/v1/dia-ban/{id}/ban-do/nhieu-to?so_to=a,b,…&cach=&bo=   lớp tất cả tờ (thuộc tính gọn, tối đa 40 tờ mỗi lần; bo: bản của bộ đó)
 GET /api/v1/dia-ban/{id}/ban-do/can-quy-chu?cach=                thửa Bước 1 cần quy chủ (cả xã)
 GET /api/v1/dia-ban/{id}/ban-do/tim-chu?q=                       thửa Bước 1 có tên chủ khớp (không dấu cũng được)
+GET /api/v1/dia-ban/{id}/ban-do/sheet-drive?tdp=                 file sheet TDP trên Drive {tdp, ten_file, url} (chưa ánh xạ → url None)
 GET /api/v1/dia-ban/{id}/ban-do/thua?so_to=&ma=&cach=&tdp=       tab Quy chủ của thẻ thửa (giá trị lúc mở thẻ)
 PUT /api/v1/dia-ban/{id}/ban-do/quy-chu                          quyền sửa — {so_to, ma, gia_tri, goc, cach?, tdp?}: tự lưu ô đổi (mẫu tuyến
                                                                  ghi: Idempotency-Key, khóa theo thửa, nhật ký, sự kiện 'quy_chu')
@@ -28,6 +29,7 @@ from trung_tam import mo_hinh as M
 from trung_tam.csdl import PHIEN
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.loi import KHONG_CO, LoiApi
+from trung_tam.sheet_tdp import sheet_drive
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1/dia-ban/{id_}/ban-do')
@@ -78,6 +80,12 @@ def can_quy_chu(id_: int, cach: str = Query('', max_length=20), tdp: str = TDP, 
 @router.get('/tim-chu')
 def tim_chu(id_: int, q: str = Query(..., max_length=100), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     return BDT.tim_chu(phien, _db(phien, ai, id_), q)
+
+
+@router.get('/sheet-drive')
+def sheet_drive_tdp(id_: int, tdp: str = TDP, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    _db(phien, ai, id_)          # quyền xem địa bàn như các tuyến đọc bản đồ khác
+    return sheet_drive(tdp)
 
 
 @router.get('/thua')

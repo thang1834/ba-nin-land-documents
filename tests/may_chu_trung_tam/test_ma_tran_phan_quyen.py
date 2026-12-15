@@ -234,6 +234,7 @@ BANG = {
     'GET /api/v1/dia-ban/{id_}/ban-do/can-quy-chu': X(),
     'GET /api/v1/dia-ban/{id_}/ban-do/tim-chu': X(params={'q': 'x'}),
     'GET /api/v1/dia-ban/{id_}/ban-do/thua': X(params={'so_to': '1', 'ma': '1'}),
+    'GET /api/v1/dia-ban/{id_}/ban-do/sheet-drive': X(params={'tdp': 'Mỏ Thổ'}),
     'PUT /api/v1/dia-ban/{id_}/ban-do/quy-chu': S(json={'so_to': '1', 'ma': '1', 'gia_tri': {}, 'goc': {}}),
     'PUT /api/v1/dia-ban/{id_}/ban-do/trang-thai-don': S(json={'so_to': '1', 'ma': '1', 'gia_tri': {}, 'goc': {}}),
     'PUT /api/v1/dia-ban/{id_}/ban-do/trang-thai-don/hang-loat': S(json={'ma': ['1_1'], 'trang_thai': 'đã thu đơn'}),
