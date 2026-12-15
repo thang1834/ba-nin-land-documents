@@ -121,6 +121,27 @@ don_vi banin-kiem-tra 'Ba Nin - tu kiem may chu' kiem-tra $'OnBootSec=2min\nOnUn
 
 # Kho tệp: Drive giữ bản gốc, đĩa là bộ đệm (trung_tam/kho_drive.py) — chỉ bật khi trung_tam.env có TRUNG_TAM_KHO_DRIVE_TOKEN (cách bật:
 # docs/quan-tri-may-chu.md mục 3). Dùng chung token với sao lưu: nhóm banin đọc được (API tải tệp đã bị dọn, timer đưa tệp lên).
+# Timer banin-kho-drive tắt có chủ đích thì deploy không bật lại (#1078): có tệp dấu /etc/banin/kho-drive-tat, hoặc timer đã có từ
+# trước mà đang disabled/masked, đều giữ tắt (muc-luc / ban-giao vẫn theo token như cũ). Đọc trạng thái TRƯỚC khi ghi đè unit ở dưới;
+# cài lần đầu (chưa có unit) thì bật như trước. Bật lại: xóa tệp dấu rồi systemctl enable --now banin-kho-drive.timer.
+KHO_DRIVE_TAT="${BANIN_KHO_DRIVE_TAT:-/etc/banin/kho-drive-tat}"
+KHO_TIMER_TRUOC=''
+if [ -f /etc/systemd/system/banin-kho-drive.timer ]; then
+    KHO_TIMER_TRUOC=$(systemctl is-enabled banin-kho-drive.timer 2>/dev/null || true)
+fi
+bat_timer_drive() {
+    if [ -z "$KHO_DRIVE" ]; then
+        systemctl disable -q --now banin-kho-drive.timer banin-muc-luc.timer banin-ban-giao.timer 2>/dev/null || true
+        return
+    fi
+    systemctl enable -q --now banin-muc-luc.timer banin-ban-giao.timer
+    if [ -e "$KHO_DRIVE_TAT" ] || [ "$KHO_TIMER_TRUOC" = disabled ] || [ "$KHO_TIMER_TRUOC" = masked ]; then
+        systemctl disable -q --now banin-kho-drive.timer
+        echo "cai_van_hanh: banin-kho-drive.timer đang tắt có chủ đích — giữ tắt (bật lại: rm -f $KHO_DRIVE_TAT && systemctl enable --now banin-kho-drive.timer)"
+    else
+        systemctl enable -q --now banin-kho-drive.timer
+    fi
+}
 cat > /etc/systemd/system/banin-kho-drive.service <<'EOF'
 [Unit]
 Description=Ba Nin - kho tep len Drive, don bo dem
@@ -266,11 +287,7 @@ EOF
 
 systemctl daemon-reload
 systemctl enable -q --now banin-sao-luu.timer banin-thu-khoi-phuc.timer banin-kiem-tra.timer banin-han-luu.timer
-if [ -n "$KHO_DRIVE" ]; then
-    systemctl enable -q --now banin-kho-drive.timer banin-muc-luc.timer banin-ban-giao.timer
-else
-    systemctl disable -q --now banin-kho-drive.timer banin-muc-luc.timer banin-ban-giao.timer 2>/dev/null || true
-fi
+bat_timer_drive
 BAN_LENH=Python
 [ -x /opt/banin/van_hanh/banin-van-hanh-rust ] && BAN_LENH=Rust
 echo "cai_van_hanh: xong (${TEN_MIEN:-chưa có tên miền}; lệnh banin-van-hanh: bản $BAN_LENH)"
