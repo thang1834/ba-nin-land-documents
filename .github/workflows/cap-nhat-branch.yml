@@ -1,0 +1,71 @@
+# Tự cập nhật branch PR claude/* khi main tiến — Walter chốt 16/12/2026.
+# LƯU Ý TOKEN: cập nhật bằng GITHUB_TOKEN mặc định KHÔNG kích hoạt Kiểm nhanh
+# (GitHub chặn vòng lặp workflow). Muốn CI tự chạy lại rồi tu-gop-pr tự gộp,
+# cần secret TU_DONG_HOA_PAT (fine-grained PAT của thang1834, quyền
+# Contents + Pull requests read/write trên repo này). Chưa có secret thì
+# workflow vẫn cập nhật branch nhưng comment nhắc chạy CI tay.
+name: Tự cập nhật branch PR
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+concurrency:
+  group: cap-nhat-branch
+  cancel-in-progress: false
+jobs:
+  cap-nhat:
+    name: Cập nhật branch PR claude/* theo main
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          CO_PAT: ${{ secrets.TU_DONG_HOA_PAT != '' }}
+        with:
+          github-token: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const coPat = process.env.CO_PAT === 'true';
+            const { data: prs } = await github.rest.pulls.list({
+              owner, repo, state: 'open', base: 'main', per_page: 50,
+            });
+            for (const pr of prs) {
+              if (!pr.head.ref.startsWith('claude/') || pr.draft) continue;
+              if (pr.user.login !== 'thang1834') continue;
+              const { data: cmp } = await github.rest.repos.compareCommits({
+                owner, repo, base: 'main', head: pr.head.ref,
+              });
+              if (cmp.behind_by === 0) continue;
+              // mergeable null = đang tính; chỉ bỏ qua khi chắc chắn xung đột.
+              const { data: detail } = await github.rest.pulls.get({
+                owner, repo, pull_number: pr.number,
+              });
+              if (detail.mergeable === false) {
+                core.info(`PR #${pr.number}: xung đột với main, không tự cập nhật.`);
+                continue;
+              }
+              try {
+                await github.rest.pulls.updateBranch({
+                  owner, repo, pull_number: pr.number,
+                  expected_head_sha: pr.head.sha,
+                });
+                core.info(`PR #${pr.number}: đã cập nhật branch (+${cmp.behind_by} commit main).`);
+                if (!coPat) {
+                  const marker = `<!-- cap-nhat-branch:${context.sha} -->`;
+                  const { data: comments } = await github.rest.issues.listComments({
+                    owner, repo, issue_number: pr.number, per_page: 100,
+                  });
+                  if (!comments.some(c => c.body && c.body.includes(marker))) {
+                    await github.rest.issues.createComment({
+                      owner, repo, issue_number: pr.number,
+                      body: `${marker}\n🤖 Đã tự cập nhật branch theo main \`${context.sha.slice(0, 7)}\`. Chưa có secret \`TU_DONG_HOA_PAT\` nên Kiểm nhanh không tự chạy lại — cần chạy tay hoặc thêm secret (xem docs/ci/tu-dong-hoa.md).`,
+                    });
+                  }
+                }
+              } catch (e) {
+                core.warning(`PR #${pr.number}: cập nhật branch lỗi: ${e.message}`);
+              }
+            }
