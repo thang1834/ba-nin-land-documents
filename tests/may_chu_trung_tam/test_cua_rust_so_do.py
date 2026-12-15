@@ -54,3 +54,17 @@ def test_so_do_chi_quan_tri(may):
     assert (r.status_code, r.headers.get('x-banin-cua')) == (403, 'rust'), r.text[:200]
     r = may.rs.get(DUONG)
     assert (r.status_code, r.headers.get('x-banin-cua')) == (401, 'rust'), r.text[:200]
+
+
+def test_so_do_goi_lien_tiep_khong_nhuong_python(may):
+    """#1052: mỗi lần đọc so-do đều ghi số đo xuống CSDL đồng bộ trước khi đọc. Gọi liên tiếp nhiều lần phải
+    luôn do Rust trả lời (không nhường Python vì chậm/khóa ghi) và tổng số yêu cầu không giảm. Không khẳng
+    định thời gian (tránh flake mới) — ngưỡng timeout giữ nguyên, phần sửa là ghi một câu INSERT cho mọi
+    mẫu tuyến thay vì một câu cho mỗi dòng (rust/crates/may_chu/src/so_do.rs ghi_xuong)."""
+    tong_truoc = -1
+    for _ in range(20):
+        r = _goi_rs(may, 'admin')
+        assert (r.status_code, r.headers.get('x-banin-cua')) == (200, 'rust'), r.text[:200]
+        tong = r.json()['yeu_cau']['tong']
+        assert tong >= tong_truoc
+        tong_truoc = tong
