@@ -103,6 +103,41 @@ NGUONG_CAT = 3                        # bỏ một level mà thêm từng này t
 KHOP_DT = 0.02                        # thửa "khớp diện tích nhãn": lệch ≤ 2 % (thửa dựng đúng: 98 % lệch < 0,5 %)
 LEVEL_RANH_CHUAN = ('10', '23', '31', '32')   # phân lớp bản đồ địa chính: ranh thửa, mép đường giao thông, mép nước, kênh mương
 TY_LE_CHUAN = 0.5                     # level chuẩn dựng được ≥ từng này phần số thửa khớp của mọi level → tờ theo phân lớp chuẩn
+CANH_KHUNG_TOI_DA = 5000.0            # m: cạnh khung bao (rộng hoặc cao) tối đa của một level / của cả tờ — xem khung_bao_level
+DT_TO_TOI_DA = 1000.0                 # ha: tổng diện tích thửa tối đa của một tờ — xem loi_khung_khong_lo
+
+
+def khung_bao_level(doan):
+    """Khung bao của từng level → {level: (rộng m, cao m)}. Guard chống bbox khổng lồ (14/12/2026, Nghĩa Trung tờ 12 = tờ 2 cấp
+    167): file DC12-167.dgn dùng level quy hoạch giao thông HTKT_GT_* + level 0 trải 10–18 km, exporter tự chọn lấy mọi level
+    làm ranh → 1.217 đa giác, 21.911,7 ha phủ cả xã; sửa tay bằng --level 5 level ranh thật ra 176 thửa, 20,6 ha. Đối chiếu
+    313 tờ Việt Yên đã xuất: trừ tờ hỏng đó, tờ thật rộng nhất 2,58 km, cao nhất 1,61 km, tổng diện tích lớn nhất 88,9 ha —
+    ngưỡng CANH_KHUNG_TOI_DA = 5 km tách rõ hai nhóm mà vẫn chừa chỗ cho tờ tỉ lệ nhỏ (1:5000 khung ~2,5 km)."""
+    bao = {}
+    for s in doan:
+        for x, y in s['pts']:
+            b = bao.setdefault(s['level'], [x, y, x, y])
+            b[0], b[1] = min(b[0], x), min(b[1], y)
+            b[2], b[3] = max(b[2], x), max(b[3], y)
+    return {lv: (b[2] - b[0], b[3] - b[1]) for lv, b in bao.items()}
+
+
+def loi_khung_khong_lo(thua):
+    """Hậu kiểm sau khi dựng thửa → câu lỗi nếu khung bao mọi thửa hoặc tổng diện tích khổng lồ so với một tờ địa chính, '' nếu
+    bình thường. Lưới an toàn thứ hai sau guard bỏ level ở xu_ly: bắt cả trường hợp --level chỉ định tay vẫn gồm level quy
+    hoạch, hoặc mọi level đều khổng lồ nên guard không bỏ được level nào. Không bỏ thửa nào — JSON vẫn ghi để xem lại, nhưng
+    'loi' hiện trên trang Bản đồ / Quản trị và lượt xuất tính là lỗi, không lặng lẽ đưa tờ hỏng lên bản đồ như tờ 167."""
+    if not thua:
+        return ''
+    xs = [p[0] for t in thua for p in t['vn2000']]
+    ys = [p[1] for t in thua for p in t['vn2000']]
+    rong, cao = max(xs) - min(xs), max(ys) - min(ys)
+    tong_ha = sum(t['dien_tich_tinh'] for t in thua) / 10000
+    if max(rong, cao) <= CANH_KHUNG_TOI_DA and tong_ha <= DT_TO_TOI_DA:
+        return ''
+    return (f'Khung bao thửa {rong / 1000:.1f}×{cao / 1000:.1f} km, tổng diện tích {tong_ha:,.1f} ha — khổng lồ so với một tờ '
+            f'địa chính (tờ 167 hỏng: 18,1×16,2 km, 21.911,7 ha do level quy hoạch HTKT_GT_* + level 0 bị lấy làm ranh): '
+            f'kiểm tra level ranh, xuất lại với --level chỉ gồm level ranh thật')
 
 
 def _khop_dt(t):
@@ -214,9 +249,11 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
     Trước đó dùng MỌI level có nét (05/11/2026): khung trong vẽ bằng 4 nét rời (Level 62 tờ 117 Cẩm Lý) thành "thửa" 49 ha phủ cả tờ,
     ranh khu bao thổ cư / xứ đồng (Level 45, 60) thành thửa 9 ha, cả một tờ khác dán đè (Level 49 tờ 41) chồng lên thửa thật. Tờ không
     theo phân lớp chuẩn (level chuẩn dựng < TY_LE_CHUAN số thửa khớp — Đan Hội-Ở tờ 48–58) vẫn dùng mọi level có nét. Cả hai cách đều
-    bỏ level ký hiệu / đồng mức (level_khong_ranh), cạnh khung / lưới / bảng (bo_net_khung) và level cắt ngang thửa khớp diện tích nhãn
+    bỏ level ký hiệu / đồng mức (level_khong_ranh), cạnh khung / lưới / bảng (bo_net_khung), level khung bao khổng lồ nghi quy
+    hoạch/toàn xã (khung_bao_level, sự cố tờ 167) và level cắt ngang thửa khớp diện tích nhãn
     (NGUONG_CAT); tách nét tại chỗ cắt chéo; giữ mọi đa giác kể cả không nhãn (thửa chưa quy chủ). Nhãn độ cao (tờ có đồng mức) không
-    ghép vào thửa. --level "A+B": chỉ dùng đúng các level đó.
+    ghép vào thửa. --level "A+B": chỉ dùng đúng các level đó (không qua guard khung bao, nhưng hậu kiểm loi_khung_khong_lo vẫn báo
+    nếu kết quả khổng lồ).
     khung_giu: (khung tờ, [mọi khung tờ]) VN-2000 — chỉ giữ thửa có tâm trong khung và gần tâm khung này nhất (tách từ file tổng).
     Bản vẽ không có đoạn nào làm ranh được (trống, chỉ còn lưới km / khung tờ) → tờ không có thửa, 'loi' nói rõ lý do.
     """
@@ -229,6 +266,18 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
     net_khung = {}
     if not level:
         doan, net_khung = bo_net_khung(doan, bo_level)
+        # guard bbox khổng lồ: level khung bao > CANH_KHUNG_TOI_DA nghi là level quy hoạch / toàn xã dán kèm (tờ 167), không
+        # phải ranh của tờ này → bỏ như level không ranh, ghi lý do vào bo_level. Chỉ bỏ khi còn level ứng viên khác: mọi level
+        # đều khổng lồ (file tổng chưa tách khung?) thì giữ nguyên, hậu kiểm loi_khung_khong_lo sẽ báo. --level chỉ định tay
+        # là quyết định của người xuất nên không qua guard này.
+        bao = khung_bao_level(doan)
+        ung_vien = {lv for lv in bao if lv not in bo_level}
+        khong_lo = {lv for lv in ung_vien if max(bao[lv]) > CANH_KHUNG_TOI_DA}
+        if khong_lo and khong_lo != ung_vien:
+            for lv in sorted(khong_lo):
+                bo_level[lv] = (f'khung bao {bao[lv][0] / 1000:.1f}×{bao[lv][1] / 1000:.1f} km — nghi level quy hoạch/toàn xã '
+                                f'(tờ 167), --level để ép dùng')
+            doan = [s for s in doan if s['level'] not in khong_lo]
     do_cao = level_nhan_do_cao(raw['texts']) if 'đồng mức' in bo_level.values() else set()
     texts = [t for t in raw['texts'] if t['level'] not in do_cao]
     tong = tong_so_thua_ghi(raw['texts'])
@@ -340,6 +389,8 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
     if not co_net:
         loi = ('Bản vẽ không có đoạn nào làm ranh thửa được (đã bỏ lưới km và khung tờ): file .dgn trống hoặc không phải '
                'bản đồ địa chính')
+    elif loi_khung_khong_lo(thua):
+        loi = loi_khung_khong_lo(thua)
     elif thua and not toa_do.kiem_tra_khung(*thua[0]['tam'], khung):
         loi = (f'Tọa độ WGS84 {thua[0]["tam"]} nằm ngoài khung {khung}: kiểm tra VN2000_KINH_TUYEN_TRUC '
                f'(đang {kinh_tuyen_truc}) trong scripts/config.py')
