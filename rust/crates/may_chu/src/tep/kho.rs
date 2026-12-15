@@ -186,6 +186,8 @@ pub async fn tep_don(yc: &YeuCau<'_>) -> Kq<TraTep> {
     ghi_xem(&mut gd, &ai, r.try_get("dia_ban_id")?, "don_dkdd", id, giay_tep(loai), Some(&ma)).await?;
     let tl = response_tep(f, kieu)?
         .dau(header::CACHE_CONTROL, HeaderValue::from_static(luu))
+        .dau(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"))
+        .dau(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox"))
         .dau(
             header::CONTENT_DISPOSITION,
             gt(&format!("inline; filename*=UTF-8''{}", quote(&ten, b"/")))?,
