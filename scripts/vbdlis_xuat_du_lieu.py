@@ -30,7 +30,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='Xuất file CSV nạp extension VBDLIS (Giai đoạn 2).')
     ap.add_argument('--tu-json', required=True, help='file JSON danh sách TB (hình dạng skill)')
     ap.add_argument('--cau-hinh', required=True, help='file JSON cấu hình VBDLIS của địa bàn')
-    ap.add_argument('--dot', required=True, help='tên đợt (dùng trong tên file)')
+    ap.add_argument('--dot', required=True, help='tên đợt (ghép vào tên file sau khi làm sạch: bỏ dấu, khoảng trắng thành -, docs/quy-uoc-ten-file.md)')
     ap.add_argument('--phan', type=int, default=1, help='số phần chia (cân theo số thửa)')
     ap.add_argument('--ra', required=True, help='thư mục ra')
     ap.add_argument('--da-xuat', help='file JSON chống trùng các đợt trước (tùy chọn)')

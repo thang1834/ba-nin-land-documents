@@ -20,8 +20,12 @@ dùng đã quen phải hỏi Walter trước.
   `<tên>_<yyyy-mm-dd>_<HHmm>.<đuôi>`. Không xuất file không ngày khi file
   có thể nằm lẫn bản cũ trong thư mục Downloads.
 - Tên đợt do người dùng đặt (ví dụ CSV VBDLIS) phải làm sạch khi tạo file:
-  bỏ ký tự cấm của Windows, khoảng trắng thành `-`, giới hạn độ dài;
-  tên hiển thị đầy đủ giữ trong nội dung file.
+  bỏ dấu, bỏ ký tự cấm của Windows, khoảng trắng thành `-`, giới hạn độ
+  dài; tên hiển thị đầy đủ giữ trong báo cáo/nội dung file. Đã áp dụng cho
+  CSV VBDLIS (`clean_batch_name` trong `trung_tam/vbdlis_xuat_du_lieu.py`).
+
+Tên định danh trong mã mới theo [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-tieng-anh.md)
+(issue #1045 giai đoạn 1); đổi tên hàng loạt mã cũ làm theo đợt riêng.
 
 ## File xuất cho người đọc (đơn, bảng rà soát theo thôn)
 
