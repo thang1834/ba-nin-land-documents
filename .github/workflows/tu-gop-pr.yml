@@ -1,0 +1,104 @@
+# Tự gộp PR khi Kiểm nhanh xanh — Walter chốt 16/12/2026.
+# Chỉ gộp PR của Lapis: tác giả thang1834, branch claude/*, không draft,
+# head đúng commit CI xanh, branch đã chứa main mới nhất (không behind).
+# Selector chặn/yêu cầu Kiểm tổng thì Kiểm nhanh không success nên không gộp.
+# Tắt khẩn cấp: Actions → "Tự gộp PR" → ⋯ → Disable workflow.
+name: Tự gộp PR
+on:
+  workflow_run:
+    workflows: ["Kiểm nhanh"]
+    types: [completed]
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+concurrency:
+  group: tu-gop-pr
+  cancel-in-progress: false
+jobs:
+  gop:
+    name: Gộp PR khi Kiểm nhanh xanh
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { owner, repo } = context.repo;
+            const headSha = run.head_sha;
+            const headBranch = run.head_branch;
+            core.info(`Kiểm nhanh xanh: branch=${headBranch} sha=${headSha}`);
+
+            if (!headBranch || !headBranch.startsWith('claude/')) {
+              core.info('Bỏ qua: branch không phải claude/* (không phải PR của Lapis).');
+              return;
+            }
+
+            const { data: prs } = await github.rest.pulls.list({
+              owner, repo, state: 'open', base: 'main',
+              head: `${owner}:${headBranch}`, per_page: 10,
+            });
+            const pr = prs.find(p => p.head.sha === headSha);
+            if (!pr) {
+              core.info('Bỏ qua: không có PR mở nào có head đúng commit CI xanh (PR đã đóng/gộp hoặc head đã đổi).');
+              return;
+            }
+            if (pr.draft) { core.info(`Bỏ qua PR #${pr.number}: đang draft.`); return; }
+            if (pr.user.login !== 'thang1834') {
+              core.info(`Bỏ qua PR #${pr.number}: tác giả ${pr.user.login} không phải thang1834.`);
+              return;
+            }
+
+            async function commentOnce(reason) {
+              const marker = `<!-- tu-gop-pr:${headSha} -->`;
+              const { data: comments } = await github.rest.issues.listComments({
+                owner, repo, issue_number: pr.number, per_page: 100,
+              });
+              if (comments.some(c => c.body && c.body.includes(marker))) return;
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: pr.number,
+                body: `${marker}\n🤖 Tự gộp PR: Kiểm nhanh đã xanh ở \`${headSha.slice(0, 7)}\` nhưng chưa gộp — ${reason}`,
+              });
+            }
+
+            // Branch phải chứa main mới nhất: CI xanh trên base cũ chưa đủ,
+            // tránh gộp khi main đã tiến (cập nhật branch sẽ chạy CI lại rồi tự gộp).
+            const { data: cmp } = await github.rest.repos.compareCommits({
+              owner, repo, base: 'main', head: headBranch,
+            });
+            if (cmp.behind_by > 0) {
+              await commentOnce(`main đã tiến ${cmp.behind_by} commit so với branch. Cập nhật branch để Kiểm nhanh chạy lại trên main mới nhất, xanh xong sẽ tự gộp.`);
+              core.info(`Bỏ qua PR #${pr.number}: behind main ${cmp.behind_by} commit.`);
+              return;
+            }
+
+            // mergeable có thể null khi GitHub đang tính — chờ ngắn rồi đọc lại.
+            let detail = null;
+            for (let i = 0; i < 6; i++) {
+              ({ data: detail } = await github.rest.pulls.get({ owner, repo, pull_number: pr.number }));
+              if (detail.mergeable !== null) break;
+              await new Promise(r => setTimeout(r, 5000));
+            }
+            if (detail.head.sha !== headSha) {
+              core.info(`Bỏ qua PR #${pr.number}: head đã đổi trong lúc chờ.`);
+              return;
+            }
+            if (!detail.mergeable) {
+              await commentOnce(`PR đang xung đột với main (mergeable_state=${detail.mergeable_state}). Xử lý xung đột xong, Kiểm nhanh xanh sẽ tự gộp.`);
+              core.info(`Bỏ qua PR #${pr.number}: không mergeable (${detail.mergeable_state}).`);
+              return;
+            }
+
+            const { data: merged } = await github.rest.pulls.merge({
+              owner, repo, pull_number: pr.number,
+              merge_method: 'merge', sha: headSha,
+            });
+            core.info(`Đã gộp PR #${pr.number}: ${merged.message} (${merged.sha})`);
+            await github.rest.issues.createComment({
+              owner, repo, issue_number: pr.number,
+              body: `🤖 Đã tự gộp khi Kiểm nhanh xanh ở \`${headSha.slice(0, 7)}\` — merge commit \`${merged.sha.slice(0, 7)}\`. Branch \`${headBranch}\` giữ nguyên, không xóa.`,
+            });
