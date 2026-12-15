@@ -37,15 +37,18 @@ def _db(phien, id_):
     return db
 
 
+MAU_BO = r'^(#[0-9a-fA-F]{6}\n?)?$'     # '' = màu mặc định; chặn CSS injection qua màu bộ (#1032), lõi _kiem_mau kiểm lại
+
+
 class TaoBo(BaseModel):
     ten: str = Field(max_length=200)
-    mau: str = Field('', max_length=20)
+    mau: str = Field('', max_length=20, pattern=MAU_BO)
 
 
 class SuaBo(BaseModel):
     ma: str = Field(max_length=60)
     ten: str | None = Field(None, max_length=200)
-    mau: str | None = Field(None, max_length=20)
+    mau: str | None = Field(None, max_length=20, pattern=MAU_BO)
     xa_cu: str | None = Field(None, max_length=200)     # '' = không thuộc xã cũ nào; None = giữ nguyên
 
 

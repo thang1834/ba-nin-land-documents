@@ -12,7 +12,7 @@ use sqlx::types::Json;
 use sqlx::{PgConnection, Row};
 
 use super::YeuCau;
-use crate::csdl::json;
+use crate::csdl::{json, thoat_like};
 use crate::loi_api::{Kq, Loi};
 use crate::xac_thuc::dia_ban_duoc_xem;
 
@@ -97,8 +97,8 @@ async fn bu_cap_tinh(kn: &mut PgConnection, ds: &mut [DiaBan]) -> Kq<()> {
 
 /// quan_tri_dia_ban._cap_tinh_khac
 async fn cap_tinh_khac(kn: &mut PgConnection, ma_tinh: &str) -> Kq<&'static str> {
-    for r in sqlx::query("SELECT ma, cau_hinh -> 'dia_chi_2_cap' AS dc FROM dia_ban WHERE ma LIKE $1 ORDER BY ma")
-        .bind(format!("{ma_tinh}/%"))
+    for r in sqlx::query("SELECT ma, cau_hinh -> 'dia_chi_2_cap' AS dc FROM dia_ban WHERE ma LIKE $1 ESCAPE '\\' ORDER BY ma")
+        .bind(format!("{}/%", thoat_like(ma_tinh)))
         .fetch_all(kn)
         .await?
     {

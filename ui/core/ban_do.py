@@ -79,10 +79,19 @@ def _sua_bo(ham):
     return paths.config.sua_bo_ban_do(ham)
 
 
+def _kiem_mau(mau):
+    """Màu bộ phải dạng #rrggbb (như trung_tam/quan_tri_ban_do._kiem_mau) — màu ghép vào style của bản đồ,
+    không nhận chữ tự do kiểu `red;position:fixed` (CSS injection, #1032). Rỗng/None = màu mặc định."""
+    if mau and not re.fullmatch(r'#[0-9a-fA-F]{6}\n?', mau):
+        raise ValueError('Màu phải dạng #rrggbb.')
+    return mau
+
+
 def tao_bo(ten, mau=None):
     """Tạo bộ mới từ TÊN HIỂN THỊ (mã thư mục tự sinh bằng ma_bo_tu_ten), thư mục .dgn + JSON, ghi cấu hình;
     bộ đầu tiên thành bộ chính (đổi được trên trang). → (mã bộ, cấu hình mới).
     Tên lưu dạng NFC gọn khoảng trắng; trùng tên xét bằng config.chuan_tdp (không phân biệt hoa/thường, cách gõ dấu)."""
+    _kiem_mau(mau)
     ten = ' '.join(paths.config.nfc(ten).split())
     khoa_ten = paths.config.chuan_tdp(ten)
 
@@ -103,6 +112,7 @@ def tao_bo(ten, mau=None):
 
 def doi_bo(ma, ten=None, mau=None, xa_cu=None):
     """Sửa tên / màu / xã cũ của bộ (None = giữ nguyên; xa_cu '' = bộ không thuộc xã cũ nào)."""
+    _kiem_mau(mau)
     def sua(cfg):
         if ma not in cfg['bo']:
             raise KeyError(ma)

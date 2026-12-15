@@ -130,7 +130,7 @@ describe('câu ghép từ biểu thức không dài quá 100 ký tự', () => {
   /** Câu ghép dài được giữ: khóa = tệp, giá trị = [mở đầu câu, lý do]. Thêm chỗ mới phải kèm lý do. */
   const GIU_GHEP: Record<string, [string, string][]> = {
     'components/chung/bang/bang-du-lieu.ts': [
-      ['`"${chu(v).replace(', 'bộ dò hiểu nhầm regex /"/g trong ${…} là mở chuỗi: dòng mã xuất CSV, không phải câu hiển thị'],
+      ['`"${trungHoaOCsv(v).replace(', 'bộ dò hiểu nhầm regex /"/g trong ${…} là mở chuỗi: dòng mã xuất CSV, không phải câu hiển thị'],
     ],
     'components/nhap_don/don-tt.ts': [
       ['`${dau}, đã vào OCR', 'hơn giới hạn 5 ký tự (cả hai nhánh cộng lại); người kiểm chéo #907 yêu cầu giữ "rồi Lưu thay đổi" — nút bấm tiếp'],

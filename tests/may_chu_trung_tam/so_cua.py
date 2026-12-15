@@ -51,7 +51,7 @@ THEO_DIA_BAN = {
                   '?ngay=2026-02-30', '?ngay=', '?ngay=2026-11-03&nguoi=x', '?nguoi=-1'],
     'tiep-nhan/tim': ['?tu=ab', '?tu=A+b+1', '?tu=%25', '?tu=_', '?tu=', '?tu=%20&nguoi=1', '?tu=' + 'x' * 61],
     'don': ['?ngay=2026-11-03', '?ngay=', '?ngay=2026-11-03&nguoi=1', '?ngay=2026-11-03&nguoi=0', '?ngay=2026-W45-2', '?ngay=hom-nay', '?nguoi=x'],
-    'don/tim': ['?tu=chuaco', '?tu=%E1%BA%A4+b', '?tu=%25', '?tu=%5C', '?tu=', '?tu=chuaco&nguoi=0', '?tu=' + 'x' * 61],
+    'don/tim': ['?tu=chuaco', '?tu=%E1%BA%A4+b', '?tu=%25', '?tu=%5F', '?tu=%5C', '?tu=', '?tu=chuaco&nguoi=0', '?tu=' + 'x' * 61],  # % _ \\ là chữ thật (#1031)
     'tim': ['?q=ab', '?q=AA+1', '?q=1%2F1', '?q=nguy%E1%BB%85n', '?q=%25_', '?q=a', '?q=', '?q=' + 'x' * 101, '?q=a&q=bc'],
     # kiểm trùng xuyên trang (tuyen/kiem_trung.rs): không tham số / khóa sai → 422, cccd trong địa chỉ → 422, dạng lạ → Python
     'kiem-trung': ['?ma=AB+1', '?to_thua=1%2F1&ma=a1', '?ma=x&to_thua=t%E1%BB%9D+12+th%E1%BB%ADa+3&bo_qua_don=1&bo_qua_tn=2', '?cccd=1', '?cccd',

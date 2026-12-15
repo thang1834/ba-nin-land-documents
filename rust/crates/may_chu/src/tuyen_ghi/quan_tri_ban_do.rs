@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 use sqlx::Row;
 use sqlx::postgres::PgRow;
 
-use super::than::{Chu, Co, Than};
+use super::than::{Chu, Co, Than, mau};
 use super::{Ghi, NhatKy, TraLoi, tra};
 use crate::bang_py::QUY_DOI_TO;
 use crate::loi_api::{Kq, Loi, api, khong_co};
@@ -28,6 +28,10 @@ const BAN_DO_BO_MAU: [&str; 5] = ["#e53935", "#1e88e5", "#43a047", "#fb8c00", "#
 const fn chu(nhieu: usize) -> Chu {
     Chu { it: 0, nhieu, mau: None }
 }
+
+// routers/quan_tri_ban_do.MAU_BO: '' = màu mặc định; chặn CSS injection qua màu bộ (#1032), kiem_mau kiểm lại
+mau!(MAU_BO, r"^(#[0-9a-fA-F]{6}\n?)?$");
+const CHU_MAU_BO: Chu = Chu { it: 0, nhieu: 20, mau: Some(&MAU_BO) };
 
 fn sai(truong: &str, cau: &str) -> Loi {
     api(
@@ -191,7 +195,7 @@ pub async fn tao_bo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let mut t = g.than()?;
     let ten = t.chu("ten", &chu(200));
     let ten = t.bat_buoc("ten", ten);
-    let mau = t.chu("mau", &chu(20));
+    let mau = t.chu("mau", &CHU_MAU_BO);
     let mau = t.mac_dinh("mau", mau, String::new());
     t.xong()?;
     let (db_id, _, _) = dia_ban(g).await?;
@@ -244,7 +248,7 @@ pub async fn sua_bo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let ma = t.chu("ma", &chu(60));
     let ma = t.bat_buoc("ma", ma);
     let ten = Than::hay_rong(t.chu("ten", &chu(200))).flatten();
-    let mau = Than::hay_rong(t.chu("mau", &chu(20))).flatten();
+    let mau = Than::hay_rong(t.chu("mau", &CHU_MAU_BO)).flatten();
     let xa_cu = Than::hay_rong(t.chu("xa_cu", &chu(200))).flatten();
     t.xong()?;
     let (db_id, ma_db, qd) = dia_ban(g).await?;
@@ -733,6 +737,7 @@ mod test {
         assert!(kiem_mau("").is_ok() && kiem_mau("#A0b1C2").is_ok());
         assert!(kiem_mau("#aabbcc\n").is_ok() && kiem_mau("#aabbcc\n\n").is_err());
         assert!(kiem_mau("#abc").is_err() && kiem_mau("a0b1c2#").is_err());
+        assert!(kiem_mau("red;position:fixed").is_err() && kiem_mau("#fff;position:fixed").is_err()); // #1032
         assert_eq!(so_to_doc(" 85 ").unwrap(), "85");
         assert_eq!(so_to_doc("").unwrap(), "");
         assert!(so_to_doc("0").is_err() && so_to_doc("8a").is_err());
