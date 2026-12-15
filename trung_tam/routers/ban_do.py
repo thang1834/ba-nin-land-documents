@@ -10,6 +10,7 @@ GET /api/v1/dia-ban/{id}/ban-do/nhieu-to?so_to=a,b,…&cach=&bo=   lớp tất c
 GET /api/v1/dia-ban/{id}/ban-do/can-quy-chu?cach=                thửa Bước 1 cần quy chủ (cả xã)
 GET /api/v1/dia-ban/{id}/ban-do/tim-chu?q=                       thửa Bước 1 có tên chủ khớp (không dấu cũng được)
 GET /api/v1/dia-ban/{id}/ban-do/sheet-drive?tdp=                 file sheet TDP trên Drive {tdp, ten_file, url} (chưa ánh xạ → url None)
+POST /api/v1/dia-ban/{id}/ban-do/dong-bo-sheet                   ADMIN — {tdp, che_do: thu|ghi, ma_ke_hoach?}: đẩy trạng thái đơn CSDL lên sheet TDP Drive (D2, Python qua gateway)
 GET /api/v1/dia-ban/{id}/ban-do/thua?so_to=&ma=&cach=&tdp=       tab Quy chủ của thẻ thửa (giá trị lúc mở thẻ)
 PUT /api/v1/dia-ban/{id}/ban-do/quy-chu                          quyền sửa — {so_to, ma, gia_tri, goc, cach?, tdp?}: tự lưu ô đổi (mẫu tuyến
                                                                  ghi: Idempotency-Key, khóa theo thửa, nhật ký, sự kiện 'quy_chu')
@@ -21,6 +22,7 @@ GET /api/v1/dia-ban/{id}/ban-do/dien-thoai/to?so_to=&cach=&bo=   app Bá Nin Qu�
 from fastapi import APIRouter, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from trung_tam import ban_do as BDT
@@ -29,8 +31,9 @@ from trung_tam import mo_hinh as M
 from trung_tam.csdl import PHIEN
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.loi import KHONG_CO, LoiApi
+from trung_tam import dong_bo_tdp, nhat_ky
 from trung_tam.sheet_tdp import sheet_drive
-from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+from trung_tam.xac_thuc import ADMIN, DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1/dia-ban/{id_}/ban-do')
 TDP = Query('', max_length=200)
@@ -86,6 +89,43 @@ def tim_chu(id_: int, q: str = Query(..., max_length=100), ai: NguoiHienTai = DA
 def sheet_drive_tdp(id_: int, tdp: str = TDP, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _db(phien, ai, id_)          # quyền xem địa bàn như các tuyến đọc bản đồ khác
     return sheet_drive(tdp)
+
+
+class DongBoSheetVao(BaseModel):
+    tdp: str = Field(max_length=200)
+    che_do: str = Field(max_length=10)          # 'thu' xem diff | 'ghi' ghi thật theo ma_ke_hoach của lượt thử
+    ma_ke_hoach: str = Field('', max_length=100)
+
+
+@router.post('/dong-bo-sheet')
+def dong_bo_sheet(id_: int, vao: DongBoSheetVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Đẩy trạng thái đơn CSDL → sheet TDP trên Drive (D2, DB thắng; service account Editor 5 file).
+    Tuyến Python qua gateway có chủ đích: ghi .xlsx giữ autoFilter/filter views bằng openpyxl, Rust chưa có
+    tương đương. 'thu' chỉ đọc + diff + ma_ke_hoach; 'ghi' kiểm lại md5/ma_ke_hoach rồi mới upload + lưu mốc."""
+    db = _db(phien, ai, id_)
+    tdp = vao.tdp.strip()
+    phia_csdl = {}
+    for ma, g in phien.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri)
+                               .where(M.QuyChuSua.dia_ban_id == db.id)):
+        g = g or {}
+        if (g.get('TDP') or '').strip() != tdp:
+            continue
+        o = {cot: str(g[cot]).strip() for cot in dong_bo_tdp.COT_DONG_BO if cot in g and g[cot] is not None}
+        if o:
+            phia_csdl[(tdp, ma)] = o
+    try:
+        if vao.che_do == 'thu':
+            return dong_bo_tdp.thu_day_drive(tdp, phia_csdl)
+        if vao.che_do != 'ghi':
+            raise LoiApi(422, 'du_lieu_sai', 'che_do phải là "thu" hoặc "ghi".')
+        kq = dong_bo_tdp.ghi_day_drive(tdp, phia_csdl, vao.ma_ke_hoach)
+    except dong_bo_tdp.DongBoLoi as e:
+        raise LoiApi(e.status, 'dong_bo_sheet', e.cau) from None
+    if kq['da_ghi']:
+        nhat_ky.ghi(phien, ai, 'sua', 'sheet_tdp_drive', tdp, dia_ban_id=db.id,
+                    truoc={'md5': kq['md5_truoc']},
+                    sau={'md5': kq['md5_sau'], 'so_o': kq['da_ghi'], 'sao_luu': kq['sao_luu']})
+    return kq
 
 
 @router.get('/thua')
