@@ -148,12 +148,15 @@ JSON = {'Content-Type': 'application/json'}
 MA_GHEP = ('ma', 'lien_ket', 'qr')
 V_DB, NHAN, TT, MT = '/api/v1/dia-ban/{db0}/viec', '/api/v1/viec/nhan', '/api/v1/tho/thong-tin', '/api/v1/quan-tri/may-tho'
 VA, VB, VC, NK = '/api/v1/viec/{id_viec_a}', '/api/v1/viec/{id_viec_b}', '/api/v1/viec/{id_viec_c}', '/api/v1/tho/viec/{id_viec_a}/nhat-ky'
-VIEC_A = b'{"loai": "buoc_1", "tham_so": {"a": 1.10, "b": 1e2, "c": [true, null, -0], "d": "\\u00e9", "a": 2.50}}'
+# Việc A phải là loại máy thợ nhận được: doi_ten_doi bị chặn tạo qua tuyến generic (#1027), buoc_1 thuộc CHI_MAY_CHU
+# (chỉ máy chủ nhận) — đổi sang buoc_1 ở 41ef436 làm bước nhan không nhận được việc A, xong/xong_lai cùng 409 mat_viec
+# hai bên nên không có phản hồi lưu để phát lại (Kiểm #705, #1060). Loại tự đặt viec_thu: không ai khác trong chuỗi nhận.
+VIEC_A = b'{"loai": "viec_thu", "tham_so": {"a": 1.10, "b": 1e2, "c": [true, null, -0], "d": "\\u00e9", "a": 2.50}}'
 THU_MUC = [{'goc': 'D:/Quét', 'so_pdf': 3, 'con': [{'ten': 'Thôn A', 'so_pdf': 2}]}]
 # giay_thue 3600 (trần) ở mọi bước nhận thành công: chuỗi ~300 yêu cầu dưới tải Kiểm tổng có thể chạy quá hạn thuê
 # 60–300 giây, việc đang giữ hết hạn giữa chuỗi bị giao lại ở bước nhận sau → thêm su_kien/lan_nhan lệch hai lượt
 # (flake #1060, Kiểm #702/#704). Hạn thuê không phải thứ chuỗi này kiểm (test_viec kiểm riêng); han_thue đã che giờ.
-MAY_A = {'loai': ['doi_ten_doi', 'buoc_1'], 'dia_ban_id': '{db0}', 'giay_thue': 3600, 'may': {'ten_may': 'MAY-A', 'llm': {'ok': True}}}
+MAY_A = {'loai': ['doi_ten_doi', 'viec_thu'], 'dia_ban_id': '{db0}', 'giay_thue': 3600, 'may': {'ten_may': 'MAY-A', 'llm': {'ok': True}}}
 
 BUOC = [
     # --- quản trị người dùng
