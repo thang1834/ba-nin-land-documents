@@ -190,6 +190,35 @@ def test_xu_ly_ban_ve_gan_nhu_trong():
             assert kq['loi'].startswith('Bản vẽ không có đoạn nào làm ranh thửa được')
 
 
+def test_xu_ly_guard_khung_bao_khong_lo_to_167():
+    """14/12/2026 (Nghĩa Trung tờ 12 = tờ 2 cấp 167): .dgn dùng level quy hoạch HTKT_GT_* + level 0 trải 10–18 km, exporter tự
+    chọn lấy mọi level làm ranh → 1.217 đa giác, 21.911,7 ha phủ cả xã, phải sửa tay bằng --level 5 level ranh thật. Guard:
+    tự chọn thì bỏ level khung bao > 5 km (còn level khác) và ghi lý do vào bo_level; --level ép dùng level khổng lồ thì hậu
+    kiểm vẫn đặt 'loi' khổng lồ thay vì lặng lẽ ghi tờ hỏng. Tờ thật 313 tờ Việt Yên: rộng nhất 2,58 km, 88,9 ha — không chạm ngưỡng."""
+    import xuat_ban_do as X
+    x0, y0 = 406503, 2351807
+    def o(x, y, canh=100):
+        return [[(x, y), (x + canh, y)], [(x + canh, y), (x + canh, y + canh)],
+                [(x + canh, y + canh), (x, y + canh)], [(x, y + canh), (x, y)]]
+    doan = [{'level': 'TRANHCHAP', 'kind': 'line', 'pts': [(x + x0, y + y0) for x, y in p]}
+            for p in o(0, 0) + o(100, 0)]
+    # level quy hoạch: khung 15×12 km bao cả hai thửa thật, nét chéo cắt ngang tờ
+    doan += [{'level': 'HTKT_GT_DUONG', 'kind': 'line',          # ngũ giác lệch góc: không phải khung tờ chữ nhật bị bỏ sẵn
+              'pts': [(x0 - 7000, y0 - 6000), (x0 + 8000, y0 - 6000), (x0 + 8000, y0 + 6000), (x0 - 6500, y0 + 6500),
+                      (x0 - 7000, y0 - 6000)]},
+             {'level': 'HTKT_GT_DUONG', 'kind': 'line', 'pts': [(x0 - 7000, y0 - 6000), (x0 + 8000, y0 + 6000)]}]
+    texts = [{'level': 'L1', 'lines': ['5', '10000', 'LUC'], 'x': x0 + 50, 'y': y0 + 50},
+             {'level': 'L1', 'lines': ['6', '10000', 'LUC'], 'x': x0 + 150, 'y': y0 + 50}]
+    assert X.khung_bao_level(doan)['HTKT_GT_DUONG'] == (15000, 12500)
+    kq = X.xu_ly({'doan': doan, 'texts': texts}, 167, MA)
+    assert kq['level_ranh'] == 'TRANHCHAP' and len(kq['thua']) == 2 and not kq['loi']
+    assert 'khung bao 15.0×12.5 km' in kq['thong_ke']['bo_level']['HTKT_GT_DUONG']
+    # ép dùng đúng level khổng lồ: không qua guard bỏ level, nhưng hậu kiểm báo lỗi (thửa vẫn ghi để xem lại)
+    kq2 = X.xu_ly({'doan': doan, 'texts': texts}, 167, MA, level='HTKT_GT_DUONG')
+    assert kq2['thua'] and 'khổng lồ so với một tờ địa chính' in kq2['loi'] and '--level' in kq2['loi']
+    assert X.loi_khung_khong_lo(kq['thua']) == '' and X.loi_khung_khong_lo([]) == ''
+
+
 def test_tach_giao_cat_khep_mat_khi_duong_cat_cheo_khong_dinh():
     """04/11/2026 (Cẩm Lý tờ 13: Level 25 cắt Level 10 ở 229 chỗ không có đỉnh chung): đường cắt ngang hình vuông, hai đầu vẽ lố
     ra ngoài, không có đỉnh ở chỗ cắt → không tách: một mặt (đường bị tỉa); tach_cat: hai mặt, đoạn lố bị tỉa."""
