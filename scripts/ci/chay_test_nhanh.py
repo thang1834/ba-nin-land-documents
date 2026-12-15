@@ -35,7 +35,11 @@ def main(path):
         if node_files:
             rc |= chay([_node(), "--test", *node_files])
         else:
-            print("Không có file test node nào ở tools/vbdlis-dien-nhanh/tests/")
+            # selector đã chọn node_test mà không thấy file test: ánh xạ/đường dẫn
+            # sai thì phải đỏ, không im lặng xanh (kiểu "không đoán thiếu" của selector)
+            print("ĐỎ: selector chọn node_test nhưng không có file test node nào "
+                  "ở tools/vbdlis-dien-nhanh/tests/")
+            rc |= 1
     if not (files or r["vitest"] or r["cargo"] or r.get("node_test") or r["phu_thuoc"]):
         print("Không có test nào cần chạy cho phần thay đổi này.")
     return rc
