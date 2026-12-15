@@ -393,3 +393,133 @@ def test_tep_can_giu_theo_trang_thai_ho_so(phien):
     mong = {tep[t].sha256 for t in ('pdf_a', 'pdf_c', 'quet_e', 'tn_cho', 'don_luu', 'don_mo')}
     khong = {tep[t].sha256 for t in ('pdf_b', 'pdf_d', 'quet_b', 'tn_xong', 'don_chuyen', 'bao_cao')}
     assert mong <= giu and not (khong & giu)
+
+
+# ------------------------------------------------------------------------------------------------------------ dấu chết (#1078)
+def _dau_chet_gia(tmp_path):
+    """Kho giả: 1 dấu sống, 1 dấu chết còn tệp trên đĩa, 1 dấu chết chỉ còn dấu, 1 dấu lệch id, 1 dấu không hợp lệ."""
+    dr = GiaDrive()
+    kho = KT.KhoTep(tmp_path / 'kho', drive=lambda: dr)
+    song = _nap(kho, b'S' * 10, tmp_path, 's')
+    chet_dia = _nap(kho, b'C' * 10, tmp_path, 'c')
+    lech = _nap(kho, b'L' * 10, tmp_path, 'l')
+    KD.dua_len(kho, lambda: dr, KD.chua_len(kho, KD.tep_tren_dia(kho)), so_luong=1)   # cả ba lên Drive tuần tự (Drive giả cấp id theo số tệp)
+    # bản Drive của chet_dia bị xóa mất (sự cố #1078); dấu vẫn còn, tệp trên đĩa vẫn còn
+    del dr.tep[kho.id_drive(chet_dia)]
+    chi_dau = hashlib.sha256(b'chi con dau').hexdigest()           # tệp đã rời đĩa, bản Drive cũng mất: chỉ còn dấu chết
+    kho.ghi_dau(chi_dau, 'id-da-mat')
+    id_lech_cu = kho.id_drive(lech)
+    kho.ghi_dau(lech, 'id-cu-da-mat')                              # Drive còn đúng nội dung nhưng dấu trỏ id cũ
+    hong = kho.goc / KT.THU_MUC_DAU / 'zz' / 'zz' / 'khong-phai-sha'
+    hong.parent.mkdir(parents=True, exist_ok=True)
+    hong.write_text('id-nao-do', encoding='ascii')
+    return dr, kho, {'song': song, 'chet_dia': chet_dia, 'chi_dau': chi_dau, 'lech': lech, 'id_lech_cu': id_lech_cu, 'hong': hong}
+
+
+def test_don_dau_chet_mac_dinh_chi_liet_ke_khong_xoa_khong_ghi(tmp_path):
+    dr, kho, x = _dau_chet_gia(tmp_path)
+    truoc_drive, truoc_dau = dict(dr.tep), {p: p.read_bytes() for p in (kho.goc / KT.THU_MUC_DAU).rglob('*') if p.is_file()}
+    kq = KD.don_dau_chet(kho, lambda: dr)
+    assert kq['che_do'] == 'thu' and kq['da_xoa'] == 0 and kq['sao_luu'] is None
+    assert (kq['tong_dau'], kq['dau_song'], kq['dau_chet'], kq['dau_chet_lech_id']) == (4, 1, 3, 1)
+    assert (kq['dau_chet_con_tep_tren_dia'], kq['dau_chet_chi_con_dau'], kq['dau_khong_hop_le']) == (2, 1, 1)
+    assert kq['danh_sach_dau_chet'] == sorted([x['chet_dia'], x['chi_dau'], x['lech']])
+    assert kq['cau_xac_nhan'] == 'XOA 3 DAU CHET'
+    # chạy thử không ghi gì: dấu, tệp dữ liệu, Drive nguyên vẹn; không sinh tệp sao lưu
+    assert dr.tep == truoc_drive
+    assert {p: p.read_bytes() for p in (kho.goc / KT.THU_MUC_DAU).rglob('*') if p.is_file()} == truoc_dau
+    assert not list(kho.goc.glob('*.tar.gz')) and kho.duong(x['chet_dia']).is_file()
+
+
+def test_don_dau_chet_xoa_can_co_va_xac_nhan_dung_so_sao_luu_truoc(tmp_path):
+    import tarfile
+    dr, kho, x = _dau_chet_gia(tmp_path)
+    # --xoa mà xác nhận sai / thiếu số: dừng, không xóa, không sao lưu
+    for xac_nhan in ('', 'XOA DAU CHET', 'XOA 2 DAU CHET', 'xoa 3 dau chet'):
+        with pytest.raises(KD.LoiThuMucHeThong, match='Chưa xóa gì'):
+            KD.don_dau_chet(kho, lambda: dr, xoa=True, xac_nhan=xac_nhan)
+    assert all(kho.dau(x[k]).is_file() for k in ('song', 'chet_dia', 'chi_dau', 'lech'))
+    assert not list(kho.goc.glob('*.tar.gz'))
+
+    kq = KD.don_dau_chet(kho, lambda: dr, xoa=True, xac_nhan='XOA 3 DAU CHET')
+    assert kq['da_xoa'] == 3
+    assert kho.dau(x['song']).is_file() and x['hong'].is_file()               # dấu sống + dấu không hợp lệ: không đụng
+    assert not any(kho.dau(x[k]).is_file() for k in ('chet_dia', 'chi_dau', 'lech'))
+    assert kho.duong(x['chet_dia']).is_file() and kho.duong(x['lech']).is_file()   # tệp dữ liệu không bao giờ bị xóa
+    # bản sao .drive/ có trước khi xóa: chứa đủ mọi dấu lúc liệt kê, kể cả dấu vừa xóa
+    sao_luu = Path(kq['sao_luu'])
+    assert sao_luu.parent == kho.goc and sao_luu.name.startswith('.drive-sao-luu-')
+    with tarfile.open(sao_luu, 'r:gz') as tar:
+        ten = {Path(m.name).name for m in tar.getmembers() if m.isfile()}
+    assert {x['song'], x['chet_dia'], x['chi_dau'], x['lech'], 'khong-phai-sha'} <= ten
+    # lượt sau: không còn dấu chết; xóa nữa cũng không xóa gì, không sinh bản sao thứ hai
+    kq2 = KD.don_dau_chet(kho, lambda: dr, xoa=True, xac_nhan='XOA 0 DAU CHET')
+    assert (kq2['dau_chet'], kq2['da_xoa'], kq2['sao_luu']) == (0, 0, None)
+    assert len(list(kho.goc.glob('*.tar.gz'))) == 1
+
+
+def test_don_dau_chet_sau_xoa_dong_bo_tai_lai_va_ghi_dau_moi(tmp_path):
+    """Mục đích của việc dọn: tệp còn trên đĩa mà dấu chết được dong-bo tải lại; dấu lệch id được ghi lại id đang có."""
+    dr, kho, x = _dau_chet_gia(tmp_path)
+    KD.don_dau_chet(kho, lambda: dr, xoa=True, xac_nhan='XOA 3 DAU CHET')
+    tai_truoc = dr.so_tai_len
+    kq = KD.dong_bo(kho, lambda: dr, tran_byte=0)
+    assert kq['tai_len'] == 1 and dr.so_tai_len == tai_truoc + 1              # chỉ chet_dia phải tải lại
+    assert kq['co_san_tren_drive'] == 1 and kho.id_drive(x['lech']) == x['id_lech_cu']
+    assert kho.id_drive(x['chet_dia']) and kho.id_drive(x['chi_dau']) is None  # chi_dau: mất thật, không còn dấu dối
+    assert KD.don_dau_chet(kho, lambda: dr)['dau_chet'] == 0
+
+
+def test_don_dau_chet_drive_trong_hoac_thieu_thu_muc_thi_dung_khong_tao(tmp_path):
+    # thư mục kho_tep trên Drive rỗng mà đĩa có dấu: nghi sai tài khoản/thư mục — dừng kể cả khi có --xoa + xác nhận
+    dr, kho, x = _dau_chet_gia(tmp_path)
+    _, tm = _he_thong(dr)
+    for i in [i for i, f in dr.tep.items() if tm in (f.get('parents') or ())]:
+        del dr.tep[i]
+    # _he_thong tạo hệ thống thứ hai -> dùng Drive riêng cho ca rỗng
+    dr2 = GiaDrive()
+    _he_thong(dr2)
+    with pytest.raises(KD.LoiThuMucHeThong, match='0 tệp'):
+        KD.don_dau_chet(kho, lambda: dr2, xoa=True, xac_nhan='XOA 4 DAU CHET')
+    assert all(kho.dau(x[k]).is_file() for k in ('song', 'chet_dia', 'chi_dau', 'lech'))
+    # chưa có thư mục hệ thống: dừng, không tự tạo thư mục trên Drive (khác dong-bo/danh-dau-lai)
+    dr3 = GiaDrive()
+    with pytest.raises(KD.LoiThuMucHeThong, match='chưa có thư mục hệ thống'):
+        KD.don_dau_chet(kho, lambda: dr3)
+    assert dr3.tep == {}
+
+
+def test_don_dau_chet_sao_luu_da_ton_tai_thi_khong_xoa(tmp_path):
+    dr, kho, x = _dau_chet_gia(tmp_path)
+    dich = tmp_path / 'sao-luu.tar.gz'
+    dich.write_bytes(b'ban sao cu')
+    with pytest.raises(KD.LoiThuMucHeThong, match='đã tồn tại'):
+        KD.don_dau_chet(kho, lambda: dr, xoa=True, xac_nhan='XOA 3 DAU CHET', sao_luu=dich)
+    assert dich.read_bytes() == b'ban sao cu'                                  # không ghi đè bản sao cũ
+    assert all(kho.dau(x[k]).is_file() for k in ('chet_dia', 'chi_dau', 'lech'))
+    # chạy thử kèm --sao-luu: chỉ sao lưu, vẫn không xóa
+    dich2 = tmp_path / 'sao-luu-thu.tar.gz'
+    kq = KD.don_dau_chet(kho, lambda: dr, sao_luu=dich2)
+    assert kq['sao_luu'] == str(dich2) and dich2.is_file() and kq['da_xoa'] == 0
+    assert all(kho.dau(x[k]).is_file() for k in ('chet_dia', 'chi_dau', 'lech'))
+
+
+def test_lenh_don_dau_chet_mac_dinh_thu_xoa_can_xac_nhan(monkeypatch, tmp_path, capsys):
+    import json
+    dr, kho, x = _dau_chet_gia(tmp_path)
+    monkeypatch.setenv('TRUNG_TAM_DB_URL', 'postgresql+psycopg://x@127.0.0.1:1/x')
+    monkeypatch.setenv('TRUNG_TAM_KHO_TEP', str(kho.goc))
+    monkeypatch.setenv('TRUNG_TAM_KHO_DRIVE_TOKEN', str(tmp_path / 't.json'))
+    monkeypatch.setattr('trung_tam.cau_hinh.doc_env', lambda tep=None: {})
+    monkeypatch.setattr(KD, 'tao_drive', lambda tep: lambda: dr)
+    assert KD.main(['don-dau-chet']) == 0
+    kq = json.loads(capsys.readouterr().out)
+    assert (kq['che_do'], kq['dau_chet'], kq['da_xoa']) == ('thu', 3, 0)
+    assert kho.dau(x['chet_dia']).is_file()
+    with pytest.raises(SystemExit, match='Chưa xóa gì'):
+        KD.main(['don-dau-chet', '--xoa'])
+    assert kho.dau(x['chet_dia']).is_file()
+    assert KD.main(['don-dau-chet', '--xoa', '--xac-nhan', 'XOA 3 DAU CHET']) == 0
+    kq = json.loads(capsys.readouterr().out)
+    assert (kq['che_do'], kq['da_xoa']) == ('xoa', 3) and Path(kq['sao_luu']).is_file()
+    assert not kho.dau(x['chet_dia']).is_file() and kho.duong(x['chet_dia']).is_file()
