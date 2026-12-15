@@ -151,3 +151,47 @@ def test_han_luu_moi_dem_timer_bat_viec_theo_bien():
     timer = timer[:timer.index('\nEOF')]
     assert 'OnCalendar=*-*-* 02:40:00 Asia/Ho_Chi_Minh' in timer and 'Persistent=true' in timer
     assert any('enable' in d and 'banin-han-luu.timer' in d for d in sh.splitlines())
+
+
+def test_timer_kho_drive_tat_co_chu_dich_thi_deploy_khong_bat_lai(tmp_path):
+    """#1078: cai_van_hanh.sh tôn trọng timer banin-kho-drive tắt có chủ đích — tệp dấu /etc/banin/kho-drive-tat hoặc trạng thái
+    disabled/masked sẵn có đều giữ tắt qua deploy; cài lần đầu (chưa có unit) và đang enabled thì bật như trước; không token thì
+    tắt cả ba timer Drive. Chạy hàm bat_timer_drive trích từ script với systemctl giả, không chạm systemd thật."""
+    import shutil
+    import subprocess
+
+    import pytest
+    bash = shutil.which('bash')
+    if not bash:
+        pytest.skip('không có bash')
+    sh = (TK / 'cai_van_hanh.sh').read_text(encoding='utf-8')
+    assert 'BANIN_KHO_DRIVE_TAT:-/etc/banin/kho-drive-tat' in sh
+    # trạng thái cũ phải đọc trước khi unit bị ghi đè, không thì cài lần đầu và tắt có chủ đích trông như nhau
+    assert sh.index('KHO_TIMER_TRUOC=$(systemctl is-enabled banin-kho-drive.timer') < \
+        sh.index('cat > /etc/systemd/system/banin-kho-drive.timer')
+    ham = sh[sh.index('bat_timer_drive() {'):]
+    ham = ham[:ham.index('\n}\n') + 3]
+    dau = tmp_path / 'kho-drive-tat'
+
+    def chay(kho_drive, truoc, co_dau):
+        if co_dau:
+            dau.touch()
+        elif dau.exists():
+            dau.unlink()
+        script = ('systemctl() { echo "systemctl $*"; }\n' + ham +
+                  f'KHO_DRIVE={kho_drive!r}\nKHO_TIMER_TRUOC={truoc!r}\nKHO_DRIVE_TAT={str(dau)!r}\nbat_timer_drive\n')
+        kq = subprocess.run([bash, '-c', script], capture_output=True, text=True, encoding='utf-8')
+        assert kq.returncode == 0, kq.stderr
+        return [d for d in kq.stdout.splitlines() if d.startswith('systemctl ')]
+
+    tat_kho = ['systemctl enable -q --now banin-muc-luc.timer banin-ban-giao.timer',
+               'systemctl disable -q --now banin-kho-drive.timer']
+    assert chay('/etc/banin/sao_luu_drive.json', 'enabled', True) == tat_kho        # có dấu: khóa cứng
+    assert chay('/etc/banin/sao_luu_drive.json', 'disabled', False) == tat_kho      # đã disable sẵn (máy chủ hiện tại)
+    assert chay('/etc/banin/sao_luu_drive.json', 'masked', False) == tat_kho
+    bat_kho = ['systemctl enable -q --now banin-muc-luc.timer banin-ban-giao.timer',
+               'systemctl enable -q --now banin-kho-drive.timer']
+    assert chay('/etc/banin/sao_luu_drive.json', '', False) == bat_kho              # cài lần đầu
+    assert chay('/etc/banin/sao_luu_drive.json', 'enabled', False) == bat_kho
+    assert chay('', 'enabled', False) == [
+        'systemctl disable -q --now banin-kho-drive.timer banin-muc-luc.timer banin-ban-giao.timer']
