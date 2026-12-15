@@ -277,7 +277,7 @@ def test_gia_tri_la_chi_nhac(mt, monkeypatch):
     assert not loi and not dang_ngo and (gia_tri['yeu_cau_cung_luc'], gia_tri['ban_toi_thieu'], gia_tri['cho_cong_giay']) == (10, -1, -2)
     assert [c.split(':')[0] for c in canh_bao] == [
         'TRUNG_TAM_YEU_CAU_CUNG_LUC=10', 'TRUNG_TAM_BAN_TOI_THIEU=-1', 'TRUNG_TAM_CHO_CONG_GIAY=-2',
-        'TRUNG_TAM_NGUON_GOC có "https', 'TRUNG_TAM_NGUON_GOC có "tauri.localhost"', 'Không có client ID Google nào (TRUNG_TAM_GOOGLE_CLIENT_IDS, '
+        'TRUNG_TAM_NGUON_GOC chứa "*"', 'TRUNG_TAM_NGUON_GOC có "https', 'TRUNG_TAM_NGUON_GOC có "tauri.localhost"', 'Không có client ID Google nào (TRUNG_TAM_GOOGLE_CLIENT_IDS, '
         'TRUNG_TAM_GOOGLE_WEB_CLIENT_ID trống và không có .secrets/google_client.json) — không ai đăng nhập mới được']
     mt(YEU_CAU_CUNG_LUC='0')
     gia_tri, _, loi, dang_ngo, canh_bao = CH.doc_bang()
