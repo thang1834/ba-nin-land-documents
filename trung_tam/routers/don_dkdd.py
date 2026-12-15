@@ -660,7 +660,9 @@ def in_ca_ngay(id_: int, request: Request, ngay: date, nguoi: int | None = None,
     from core import don_dang_ky as DD
     nhat_ky.ghi(phien, ai, 'tai_ve', DOI_TUONG, sau={'in_ca_ngay': ngay.isoformat(), 'so_tep': len(tep), 'nguoi': nguoi}, dia_ban_id=id_)
     return Response(DD.ghep_in_hai_mat(tep), media_type='application/pdf',
-                    headers={'X-BaNin-Thieu': str(thieu), 'Content-Disposition': f'inline; filename="don_{ngay.isoformat()}.pdf"'})
+                    headers={'X-BaNin-Thieu': str(thieu), 'X-Content-Type-Options': 'nosniff',
+                             'Content-Security-Policy': 'sandbox',
+                             'Content-Disposition': f'inline; filename="don_{ngay.isoformat()}.pdf"'})
 
 
 @router.get('/don/{id_}')
@@ -689,7 +691,8 @@ def tep_don(id_: int, loai: Literal['don', 'cccd', 'chu_ky', 'truoc', 'sau', 'ch
     if loai in ('don', 'cccd') and d.nguoi_dung_id != ai.nguoi.id:      # PDF đơn của người khác (27/11/2026)
         luu = 'private, no-store'                                       # không đệm: lần xem lại cũng tới máy chủ, vào nhật ký
     nhat_ky.ghi_xem(phien, ai, DOI_TUONG, d.id, GIAY_TEP[loai], d.dia_ban_id, d.ma)      # mọi lượt xem, gộp theo giờ (BM-7)
-    return Response(du_lieu, media_type=kieu, headers={'Cache-Control': luu,
+    return Response(du_lieu, media_type=kieu, headers={'Cache-Control': luu, 'X-Content-Type-Options': 'nosniff',
+                                                      'Content-Security-Policy': 'sandbox',
                                                       'Content-Disposition': f"inline; filename*=UTF-8''{_ten_url(ten)}"})
 
 

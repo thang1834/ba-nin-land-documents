@@ -114,6 +114,7 @@ def extract_zip(zpath, dest):
     errors = check_zip(zpath)
     if errors:
         raise SystemExit('✗ ZIP bị từ chối:\n  - ' + '\n  - '.join(errors))
+    da_ghi = 0
     with zipfile.ZipFile(zpath) as z:
         for info in z.infolist():
             if info.is_dir():
@@ -123,7 +124,14 @@ def extract_zip(zpath, dest):
                 raise SystemExit(f'✗ Mục nằm ngoài thư mục đích: {info.filename}')
             target.parent.mkdir(parents=True, exist_ok=True)
             with z.open(info) as src, open(target, 'wb') as out:
-                shutil.copyfileobj(src, out)
+                while True:
+                    khuc = src.read(1024 * 1024)
+                    if not khuc:
+                        break
+                    da_ghi += len(khuc)
+                    if da_ghi > config.ZIP_MAX_TOTAL_BYTES:
+                        raise SystemExit('✗ ZIP giải nén vượt trần dung lượng')
+                    out.write(khuc)
     return dest
 
 

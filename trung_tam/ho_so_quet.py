@@ -166,7 +166,11 @@ def giai_nen_zip(zip_path, don_vi, kho):
             except ValueError:
                 bo.append({'ten': t, 'ly_do': 'đường dẫn không hợp lệ'})
                 continue
-            than = z.read(info)
+            with z.open(info) as nguon:
+                than = nguon.read(CO_TEP_TRONG_ZIP + 1)
+            if len(than) > CO_TEP_TRONG_ZIP:
+                bo.append({'ten': t, 'ly_do': f'lớn hơn {CO_TEP_TRONG_ZIP // (1024 * 1024)} MB'})
+                continue
             sha = hashlib.sha256(than).hexdigest()
             co, _ = kho.nhan(sha, [than])
             out.append((duong, sha, co))

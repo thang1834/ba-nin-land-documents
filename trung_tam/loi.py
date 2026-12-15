@@ -117,6 +117,9 @@ def gan_bo_bat_loi(app):
         ma_yc = req.scope.get(quan_sat.KHOA, '')
         nhat_ky.error('lỗi %s · %s %s · mã %s', ma, req.method, route, ma_yc or '-', exc_info=exc)
         tl = _json(500, {'loi': f'Máy chủ gặp lỗi không lường trước — mã lỗi {ma}', 'ma': LOI_CHUONG_TRINH, 'ma_loi': ma})
+        tl.headers.update({'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
+                           'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+                           'Cross-Origin-Resource-Policy': 'same-origin', 'Cache-Control': 'no-store'})
         if ma_yc:
             tl.headers[quan_sat.HEADER] = ma_yc
         return tl
