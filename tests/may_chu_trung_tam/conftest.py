@@ -3,6 +3,8 @@
 
 CSDL thử bị XÓA SẠCH (schema public) đầu mỗi lượt pytest rồi `banin-csdl len` dựng lại bằng migration sqlx — đừng trỏ TRUNG_TAM_DB_THU
 vào CSDL thật (tên CSDL không có khúc "thu" là dừng ngay: http_that.kiem_csdl_thu).
+Múi giờ CSDL thử + máy chủ thử ghim cố định Asia/Ho_Chi_Minh (http_that.MUI_GIO_THU, issue #1036): kết quả parity không tùy cấu hình
+timezone/log_timezone của PostgreSQL trên máy chạy.
 Mỗi CSDL thử chỉ MỘT lượt pytest dùng một lúc (cho_luot — khóa của PostgreSQL): nhiều phiên làm việc cùng chạy test trên một máy thì
 lượt sau chờ lượt trước chạy xong các test của gói này, không xóa bảng dưới chân nhau. Chạy song song (pytest-xdist `-n`): mỗi tiến trình
 một CSDL thử riêng `<tên>_gw0`… (http_that.csdl_cua_tien_trinh), cùng các quy tắc trên.
@@ -45,6 +47,10 @@ from . import gia_lap as GL                                   # noqa: E402
 from . import http_that                                       # noqa: E402
 
 HTTP = http_that.bat()
+# Mọi tiến trình Rust test bật trực tiếp (tho, việc nền… ngoài bien_may_chu) thừa hưởng biến này: phiên CSDL của bản Rust ghim cùng
+# múi với CSDL thử thay vì log_timezone của cụm (http_that.MUI_GIO_THU, issue #1036). Đặt cứng, không tôn trọng giá trị sẵn có —
+# ghim là để mọi máy chạy ra cùng một múi.
+os.environ['BANIN_CUA_MUI_GIO'] = http_that.MUI_GIO_THU
 
 
 def pytest_collection_modifyitems(items):
@@ -122,6 +128,13 @@ def engine_thu(url_thu, request):
     giu = engine.connect().execution_options(isolation_level='AUTOCOMMIT')      # kết nối riêng chỉ để giữ khóa
     try:
         cho_luot(giu, lambda cau: _bao(request.config, cau))
+        # Ghim múi giờ ở mức database NGAY sau khi lấy khóa lượt, trước kết nối dữ liệu đầu tiên của lượt (kết nối giữ khóa `giu`
+        # mở trước nên giữ múi cũ — nó chỉ giữ khóa, không đọc/ghi dữ liệu; mọi kết nối mở sau nhận múi đã ghim). Kiểm chứng bằng
+        # một kết nối mới: ghim không ăn (thiếu quyền chủ CSDL…) thì đỏ ngay tại đây, không để parity lệch âm thầm (issue #1036).
+        http_that.ghim_mui_gio_csdl_thu(giu, http_that.kiem_csdl_thu(url_thu))
+        with engine.connect() as kn:
+            mui = kn.execute(text("SELECT current_setting('TimeZone')")).scalar()
+        assert mui == http_that.MUI_GIO_THU, f'CSDL thử chưa ghim được múi giờ: TimeZone={mui!r}, cần {http_that.MUI_GIO_THU!r}'
         with engine.begin() as kn:
             kn.execute(text('DROP SCHEMA public CASCADE'))
             kn.execute(text('CREATE SCHEMA public'))
