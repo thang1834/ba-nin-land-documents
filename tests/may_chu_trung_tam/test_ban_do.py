@@ -31,11 +31,11 @@ def _thua(so, x0, ma='ODT', chu='A'):
             'tam': (106.1 + (x0 + 5) / 1e4, 21.23)}
 
 
-def _ghi_to(cfg, ma_bo, so, thua, loi=''):
+def _ghi_to(cfg, ma_bo, so, thua, loi='', xu_dong=None):
     tm = cfg.thu_muc_bo_ban_do(ma_bo)
     tm['JSON'].mkdir(parents=True, exist_ok=True)
     tj = {'to': so, 'nguon': f'DC{so}.dgn', 'xuat_luc': '2026-10-24T08:00:00', 'level_ranh': '10', 'loi': loi, 'to_ung_vien': [so],
-          'thong_ke': {'so_da_giac': len(thua)}, 'thua': thua}
+          'thong_ke': {'so_da_giac': len(thua)}, 'thua': thua, **({'xu_dong': xu_dong} if xu_dong else {})}
     (tm['JSON'] / f'{so}.json').write_text(json.dumps(tj), encoding='utf-8')
 
 
@@ -49,7 +49,7 @@ def ban_do_gia(dia_ban_tam):
         BD.tao_bo(ten)
     BD.dat_bo_chinh('xa_moi')
     _ghi_to(cfg, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)])
-    _ghi_to(cfg, 'xa_moi', 25, [_thua(3, 40, chu='')])
+    _ghi_to(cfg, 'xa_moi', 25, [_thua(3, 40, chu='')], xu_dong=[{'ten': 'Đồng Cửa Giả', 'tam': [106.1, 21.23], 'ranh': None}])
     _ghi_to(cfg, 'bac_gia', 1, [_thua(1, 0, chu=''), _thua(2, 20)])
     _ghi_to(cfg, 'nam_gia_o', 5, [_thua(1, 0), _thua(2, 20, chu=''), _thua(3, 40, chu='')])
     _ghi_to(cfg, 'nam_gia_nn', 5, [_thua(1, 0, 'CLN'), _thua(2, 20, chu='')])
@@ -110,6 +110,7 @@ def test_moi_tuyen(tren_may_chu):
     for tham in ({'so_to': '1,25'}, {'so_to': '1,11,25,26', 'cach': 'hai_cap'}):
         assert get('nhieu-to', **tham) == get('nhieu-to', **tham), tham
     assert [r['ma'] for r in get('tim-chu', q='dong them')['ds']] == ['25_3']
+    assert get('tim-chu', q='dong cua')['xu_dong'] == [{'ten': 'Đồng Cửa Giả', 'to': '25', 'tam': [106.1, 21.23]}]
 
 
 def test_nhieu_to_theo_bo(tren_may_chu):

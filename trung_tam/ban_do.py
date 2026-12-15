@@ -446,7 +446,17 @@ def tim_chu(phien, db, q):
     BD, _, _ = loi()
     dl = du_lieu(phien, db.id)
     ds, tong = BD.tim_theo_chu(dl['gd1'], dl['cap_nhat'], q, TIM_CHU_TOI_DA)
-    return {'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'tong': tong, 'ds': ds}
+    bo, theo_bo, tep = cac_bo(phien, db.id)
+    hc = BD.to_hai_cap(bo, theo_bo, quy_doi(db))
+    to_hien = {(n['bo'], n['to_cu']): t for t, nguon in hc.items() for n in nguon}
+    cac_to = []
+    for ma_bo in bo['bo']:
+        for so_to in theo_bo[ma_bo]:
+            tj = doc_to(phien, *tep[(ma_bo, so_to)])
+            cac_to.append((to_hien.get((ma_bo, so_to), so_to),
+                           tj.get('xu_dong') or BD.xu_dong_tu_thua(tj.get('thua') or [])))
+    return {'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'tong': tong, 'ds': ds,
+            'xu_dong': BD.tim_xu_dong(cac_to, q)}
 
 
 # ------------------------------------------------------------------------------------------------------------ app điện thoại

@@ -51,6 +51,7 @@ export interface KetQuaTimChu {
   co_buoc_1: boolean; loi: string; tong: number
   ds: { ma: string; to: string; thua: string; chu: string; loai_dat: string; dien_tich: string; tdp: string
     trang_thai_don?: string; in_lai?: string; ghi_chu_don?: string }[]
+  xu_dong?: { ten: string; to: string; tam: [number, number] }[]
 }
 
 // gui_goc: máy chủ ảnh nền đòi biết trang nào gọi (OpenStreetMap trả ảnh "Access blocked" khi yêu cầu không có Referer — 28/11/2026;
@@ -707,7 +708,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     onAdd() {
       const d = L.DomUtil.create('div', 'bdk')
       d.innerHTML = '<div class="thanh">'
-        + '<div class="tim kinh"><input type="text" class="bdk-tim" aria-label="Tìm thửa" placeholder="Số thửa, tờ_thửa hoặc tên chủ">' + SVG.kinhLup + '</div>'
+        + '<div class="tim kinh"><input type="text" class="bdk-tim" aria-label="Tìm thửa" placeholder="Số thửa, tờ_thửa, tên chủ hoặc xứ đồng">' + SVG.kinhLup + '</div>'
         + '<button class="nut-tron kinh nut-caidat" title="Cài đặt bản đồ (S)">' + SVG.caiDat + '</button></div>'
         + '<div class="tb bdk-tb"></div>'
         + '<div class="ds-ten kinh bdk-ds" hidden></div>'
@@ -932,27 +933,38 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   cbXuDong.onchange = () => { CAI.xuDong = cbXuDong.checked; ghi(); veLai() }
   // ---- tìm theo tên chủ (14/11/2026): gõ chữ → danh sách thửa của chủ đó ở cả xã (máy chủ, Bước 1 + tên đã quy chủ), bấm dòng → mở thửa
   const dsDiv = el.querySelector<HTMLElement>('.bdk-ds')!
-  let kqTen: KetQuaTimChu['ds'] = [], dongChon = -1, lanTen = 0, henTen = 0
+  let kqTen: KetQuaTimChu['ds'] = [], kqXd: NonNullable<KetQuaTimChu['xu_dong']> = [], dongChon = -1, lanTen = 0, henTen = 0
+  let xdCho: { to: string; tam: [number, number] } | null = null
   function datO(v: string) { if (dsDiv.hidden) oTim.value = v }               // danh sách tên đang mở: giữ chữ người dùng gõ
-  function anDs() { lanTen++; window.clearTimeout(henTen); dsDiv.hidden = true; dsDiv.innerHTML = ''; kqTen = []; dongChon = -1 }
+  function anDs() { lanTen++; window.clearTimeout(henTen); dsDiv.hidden = true; dsDiv.innerHTML = ''; kqTen = []; kqXd = []; dongChon = -1 }
   function moDuoc(t: string) { return !!D && D.ds_to.some(x => String(x) === String(t)) }
   function veDs(dau: string) {
-    dsDiv.innerHTML = '<div class="ds-dau">' + esc(dau) + '</div>' + kqTen.map((r, i) => '<button type="button" class="ds-dong'
+    dsDiv.innerHTML = '<div class="ds-dau">' + esc(dau) + '</div>' + kqXd.map((r, i) => '<button type="button" class="ds-dong'
+      + (i === dongChon ? ' chon' : '') + (moDuoc(r.to) ? '' : ' khong') + '" data-i="' + i + '"><b>' + esc(r.ten)
+      + '</b><span>Xứ đồng · Tờ ' + esc(r.to) + (moDuoc(r.to) ? '' : ' · tờ chưa có bản đồ') + '</span></button>').join('')
+      + kqTen.map((r, j) => { const i = j + kqXd.length; return '<button type="button" class="ds-dong'
       + (i === dongChon ? ' chon' : '') + (moDuoc(r.to) ? '' : ' khong') + '" data-i="' + i + '"><b>Tờ ' + esc(r.to) + ' · Thửa ' + esc(r.thua)
       + '</b><span>' + esc([r.chu || '(chưa có tên)', r.dien_tich ? soVn(String(r.dien_tich)) + ' m²' : '', r.loai_dat].filter(Boolean).join(' · '))
-      + (moDuoc(r.to) ? '' : ' · tờ chưa có bản đồ') + '</span></button>').join('')
+      + (moDuoc(r.to) ? '' : ' · tờ chưa có bản đồ') + '</span></button>' }).join('')
     dsDiv.hidden = false
     dsDiv.querySelector('.ds-dong.chon')?.scrollIntoView({ block: 'nearest' })
   }
   function chonDong(i: number) {
-    const r = kqTen[i]
-    if (!r) return
+    const xd = kqXd[i], r = kqTen[i - kqXd.length]
+    if (!xd && !r) return
     dongChon = i
     dsDiv.querySelectorAll('.ds-dong').forEach((b, j) => b.classList.toggle('chon', j === i))
     const tb = el.querySelector<HTMLElement>('.bdk-tb')!
-    if (!moDuoc(r.to)) { tb.textContent = 'Tờ ' + r.to + ' chưa có bản đồ'; return }
+    const to = String((xd || r).to)
+    if (!moDuoc(to)) { tb.textContent = 'Tờ ' + to + ' chưa có bản đồ'; return }
     tb.textContent = ''
-    goi.moThua(String(r.to), r.ma)
+    if (xd) {
+      if (!CAI.xuDong) { CAI.xuDong = true; cbXuDong.checked = true; ghi() }
+      if (D && String(D.to) === to) { veLai(); map.setView([xd.tam[1], xd.tam[0]], Math.max(map.getZoom(), 17)) }
+      else { xdCho = { to, tam: xd.tam }; goi.doiTo(to) }
+      return
+    }
+    goi.moThua(to, r.ma)
   }
   dsDiv.onclick = ev => { const b = (ev.target as HTMLElement).closest<HTMLElement>('.ds-dong'); if (b) chonDong(Number(b.dataset.i)) }
   async function timTen(q: string) {
@@ -965,14 +977,14 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     try { kq = await goi.timChu(q) } catch { if (lan === lanTen) tb.textContent = 'Không tìm được — thử lại'; return }
     if (lan !== lanTen) return
     tb.textContent = kq.loi || (!kq.co_buoc_1 ? 'Chưa có kết quả Bước 1 để tìm theo tên' : '')
-    kqTen = kq.ds; dongChon = -1
-    if (!kq.ds.length) { dsDiv.hidden = true; dsDiv.innerHTML = ''; if (!tb.textContent) tb.textContent = 'Không thấy chủ nào tên "' + q.trim() + '"'; return }
-    veDs(kq.tong > kq.ds.length ? kq.ds.length + ' / ' + kq.tong + ' thửa đầu — gõ thêm tên để thu hẹp' : kq.tong + ' thửa')
+    kqTen = kq.ds; kqXd = kq.xu_dong || []; dongChon = -1
+    if (!kq.ds.length && !kqXd.length) { dsDiv.hidden = true; dsDiv.innerHTML = ''; if (!tb.textContent) tb.textContent = 'Không thấy chủ / xứ đồng nào tên "' + q.trim() + '"'; return }
+    veDs([kqXd.length ? kqXd.length + ' xứ đồng' : '', kq.tong > kq.ds.length ? kq.ds.length + ' / ' + kq.tong + ' thửa đầu — gõ thêm tên để thu hẹp' : kq.tong + ' thửa'].filter(Boolean).join(' · '))
   }
   oTim.onkeydown = ev => {
-    if (!dsDiv.hidden && kqTen.length && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
+    if (!dsDiv.hidden && (kqTen.length + kqXd.length) && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
       ev.preventDefault()
-      chonDong(Math.max(0, Math.min(kqTen.length - 1, dongChon + (ev.key === 'ArrowDown' ? 1 : -1))))
+      chonDong(Math.max(0, Math.min(kqTen.length + kqXd.length - 1, dongChon + (ev.key === 'ArrowDown' ? 1 : -1))))
       return
     }
     if (ev.key !== 'Enter') return
@@ -1006,6 +1018,8 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     veKhiCoCo(() => {
       if (CAI.timSau && toMoi) {                                   // vừa đổi tờ từ ô tìm "tờ_thửa" → tìm tiếp thửa đó
         const ts = CAI.timSau; delete CAI.timSau; ghi(); datO(d.to + '_' + ts); timThua(ts)
+      } else if (xdCho && String(xdCho.to) === String(d.to)) {
+        const tam = xdCho.tam; xdCho = null; map.setView([tam[1], tam[0]], Math.max(map.getZoom(), 17))
       } else if (timCho && String(timCho.to) === String(d.to)) {
         const t = timCho.thua; timCho = null; datO(d.to + '_' + t); timThua(t)
       } else if (toMoi) {
