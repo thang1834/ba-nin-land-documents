@@ -96,6 +96,7 @@ Tổng 15/12/2026 (đếm lại theo dấu trạng thái của 65 mục trong fi
 - [x] **UX-1** #792 · **UX-2** #885 #892 · **UX-3** #788 · **UX-4** #887 #891 · **UX-7** #788 · **UX-8** #828 · **UX-9** #814
 - [x] **BM-1** #791 · **BM-2** #797 · **BM-4** #816 #818 · **BM-5** #859 · **BM-6** #791 #923 · **BM-7** #875 · **BM-9** #803 #809 · **BM-11** #861 · **BM-12** #802
 - [x] **VH-2** #798 · **VH-3** #801 · **VH-4** #805 · **VH-5** #868 #870 · **VH-6** #1044 #1051 (kiểm nhanh tự chạy mỗi PR theo phần thay đổi; Kiểm tổng chạy tay trước khi đưa lên) · **VH-7** #872
+- [x] Guard khung bao khổng lồ của exporter bản đồ (#1079): tự chọn level thì bỏ level khung bao > 5 km nghi quy hoạch/toàn xã (sự cố tờ 167) khi còn level khác, ghi lý do `bo_level`; hậu kiểm khung bao > 5 km / tổng diện tích > 1000 ha đặt `loi` thay vì lặng lẽ ghi tờ hỏng; `--level` ép dùng vẫn được. Phần còn của #1079 (`.dgn` Minh Đức 97, 101–106, xứ đồng, quy chủ) cần Walter/máy thật — xem comment gate trên issue.
 - Bỏ: **VH-1** (chuyển app OAuth sang In production — người dùng để lại 28/11/2026).
 
 ## 4. Đưa lên máy chủ thật
