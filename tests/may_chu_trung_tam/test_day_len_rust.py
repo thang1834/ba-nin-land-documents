@@ -321,6 +321,13 @@ def test_mot_muc_loi_khong_dung_cac_muc_sau(mau, tmp_path, hong):
             'cay': d == '/nhap/dia-ban/7/tep'}[hong]:
             return 502, {'chi_tiet': 'cổng hỏng'}
         return None
+    # chuẩn hóa thứ tự (#1064): khối PUT tep đảo + sha256 đảo → cùng dạng; khác tập phần tử vẫn khác
+    _yc = [('POST', '/api/v1/nhap/tep/thieu', None, None, b'{"sha256":["b","a"]}'),
+           ('PUT', '/api/v1/nhap/tep/<b1_thon_a/phan_loai.json>', None, None, b'1'),
+           ('PUT', '/api/v1/nhap/tep/<b1_chua_gan/PHAN_LOAI_DAT.xlsx>', None, None, b'2')]
+    assert _chuan_thu_tu_phan_loai(_xep_cap_phan_loai(_yc)) == _chuan_thu_tu_phan_loai(_xep_cap_phan_loai([_yc[0], _yc[2], _yc[1]]))
+    assert _chuan_thu_tu_phan_loai([_yc[0]]) != _chuan_thu_tu_phan_loai(
+        [('POST', '/api/v1/nhap/tep/thieu', None, None, b'{"sha256":["a","c"]}')])
     may = MayGia(doi)
     try:
         py, rs = _hai_luot(mau, tmp_path / 'chay', may, ['--phien', PHIEN_MAY, '--don-ddk', 'Thôn A', '--luu-tru'])
@@ -347,54 +354,49 @@ def _doc_xlsx(p):
 
 
 def _xep_cap_phan_loai(yc):
-    """Đưa hai cặp yêu cầu PHAN_LOAI kề nhau về thứ tự theo tên thư mục (b1_chua_gan trước b1_thon_a).
+    """Sắp mỗi khối PUT /nhap/tep/<...> liên tiếp theo đường dẫn trước khi so.
 
-    Thứ tự phien sau keo lấy theo mtime file PHAN_LOAI (mới nhất trước); hai file có thể bằng mtime đúng lúc so sánh
-    nên lượt Python và lượt Rust có thể ra thứ tự ngược nhau — cùng nội dung, chỉ khác thứ tự upload, máy chủ lưu theo
-    đường dẫn/sha nên không ảnh hưởng ngữ nghĩa. Chỉ đổi chỗ hai cặp kề nhau đúng mẫu [phan_loai.json, PHAN_LOAI_DAT.xlsx]
-    của hai thư mục khác nhau, giữ nguyên mọi thứ khác (kể cả vị trí đoạn upload so với các yêu cầu còn lại).
+    Thứ tự upload đi theo thứ tự phiên (mtime file PHAN_LOAI, keo ghi lại file làm mtime đổi) nên hai lượt
+    Python/Rust có thể upload cùng một tập file theo thứ tự khác nhau — máy chủ lưu theo sha/đường dẫn nên
+    thứ tự trong khối không có ngữ nghĩa (#1064, Kiểm #704; trước chỉ đổi chỗ hai cặp kề đúng mẫu nên
+    khối lệch dạng khác vẫn đỏ). Chỉ sắp trong khối PUT tep liên tiếp, giữ nguyên vị trí khối và mọi
+    yêu cầu khác; nội dung từng yêu cầu vẫn so đủ.
     """
-    ra = list(yc)
-    for i in range(len(ra) - 3):
-        khoi, ok = [], True
-        for x in ra[i:i + 4]:
-            if x[0] != 'PUT' or not x[1].startswith('/api/v1/nhap/tep/<') or not x[1].endswith('>'):
-                ok = False
-                break
-            phan = x[1][len('/api/v1/nhap/tep/<'):-1].split('/')
-            if len(phan) != 2:
-                ok = False
-                break
-            khoi.append((phan[0], phan[1]))
-        if not ok or len(khoi) != 4:
-            continue
-        (a1, f1), (a2, f2), (b1, f3), (b2, f4) = khoi
-        if f1 == 'phan_loai.json' and f2 == 'PHAN_LOAI_DAT.xlsx' and f3 == 'phan_loai.json' and f4 == 'PHAN_LOAI_DAT.xlsx' \
-                and a1 == a2 and b1 == b2 and a1 != b1 and a1 > b1:
-            ra[i:i + 4] = ra[i + 2:i + 4] + ra[i:i + 2]
+    ra, i = list(yc), 0
+    while i < len(ra):
+        if ra[i][0] == 'PUT' and ra[i][1].startswith('/api/v1/nhap/tep/<'):
+            j = i
+            while j < len(ra) and ra[j][0] == 'PUT' and ra[j][1].startswith('/api/v1/nhap/tep/<'):
+                j += 1
+            ra[i:j] = sorted(ra[i:j], key=lambda x: x[1])
+            i = j
+        else:
+            i += 1
     return ra
 
 
 def _chuan_thu_tu_phan_loai(yc):
-    """Sắp xếp mảng `tdp` trong body PUT phan-loai theo (tdp, phien) trước khi so.
+    """Sắp mảng `tdp` trong body PUT phan-loai theo (tdp, phien) và danh sách `sha256` trong body
+    POST tep/thieu trước khi so.
 
-    Cùng gốc với _xep_cap_phan_loai: thứ tự mảng đi theo mtime file PHAN_LOAI, mà keo ghi lại 2 file theo thứ tự
-    khác nhau giữa 2 bản nên mảng có thể đảo (lượt Python Thôn A trước, lượt Rust TDP trống trước) — máy chủ lưu
-    theo đường dẫn nên không ảnh hưởng ngữ nghĩa. Chỉ chạm body PUT phan-loai, giữ nguyên mọi thứ khác.
+    Cùng gốc với _xep_cap_phan_loai: thứ tự mảng/danh sách đi theo mtime file PHAN_LOAI, mà keo ghi lại
+    2 file theo thứ tự khác nhau giữa 2 bản nên có thể đảo — máy chủ lưu theo đường dẫn/sha nên không
+    ảnh hưởng ngữ nghĩa. Chỉ chạm hai body đó, giữ nguyên mọi thứ khác; tập phần tử vẫn so đủ.
     """
     import json
     ra = []
     for method, duong, loai, xt, than in yc:
-        if method == 'PUT' and duong.endswith('/ban-do/phan-loai'):
+        if duong.endswith('/ban-do/phan-loai') or duong.endswith('/nhap/tep/thieu'):
             try:
                 obj = json.loads(than.decode('utf-8'))
             except (ValueError, UnicodeDecodeError):
                 ra.append((method, duong, loai, xt, than))
                 continue
-            tdp = obj.get('tdp')
-            if isinstance(tdp, list):
-                obj['tdp'] = sorted(tdp, key=lambda t: (t.get('tdp', ''), t.get('phien', '')))
-                than = json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+            if isinstance(obj.get('tdp'), list):
+                obj['tdp'] = sorted(obj['tdp'], key=lambda t: (t.get('tdp', ''), t.get('phien', '')))
+            if isinstance(obj.get('sha256'), list):
+                obj['sha256'] = sorted(obj['sha256'])
+            than = json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
         ra.append((method, duong, loai, xt, than))
     return ra
 
@@ -423,6 +425,13 @@ def test_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(mau, tmp_path):
         tep_json = [db / 'dot' / p / 'phan_loai' / 'phan_loai.json' for p in ('b1_thon_a', 'b1_chua_gan')]
         return {'o': [_doc_xlsx(f) for f in tep], 'sha': {hashlib.sha256(f.read_bytes()).hexdigest(): f'<{f.parent.parent.name}/{f.name}>'
                                                           for f in tep + tep_json}}
+    # chuẩn hóa thứ tự (#1064): khối PUT tep đảo + sha256 đảo → cùng dạng; khác tập phần tử vẫn khác
+    _yc = [('POST', '/api/v1/nhap/tep/thieu', None, None, b'{"sha256":["b","a"]}'),
+           ('PUT', '/api/v1/nhap/tep/<b1_thon_a/phan_loai.json>', None, None, b'1'),
+           ('PUT', '/api/v1/nhap/tep/<b1_chua_gan/PHAN_LOAI_DAT.xlsx>', None, None, b'2')]
+    assert _chuan_thu_tu_phan_loai(_xep_cap_phan_loai(_yc)) == _chuan_thu_tu_phan_loai(_xep_cap_phan_loai([_yc[0], _yc[2], _yc[1]]))
+    assert _chuan_thu_tu_phan_loai([_yc[0]]) != _chuan_thu_tu_phan_loai(
+        [('POST', '/api/v1/nhap/tep/thieu', None, None, b'{"sha256":["a","c"]}')])
     may = MayGia(doi)
     try:
         py, rs = _hai_luot(mau, tmp_path / 'chay', may, [], {'GTDD_MAY': 'MAY-THU'}, sau)
