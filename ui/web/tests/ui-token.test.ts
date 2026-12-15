@@ -1,11 +1,15 @@
 // Token giao diện đợt 2 (#1049): bo góc / bóng / thời gian / tầng xếp / màu bản đồ-bảng khai một lần ở
 // src/assets/main.css với đúng giá trị đang dùng (token hoá không đổi hình); ban-do.css ngoài phần in
 // không còn literal tương ứng. Tương phản chữ phụ / chữ bản đồ / đỏ lỗi đạt AA ≥ 4,5 : 1.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const nguon = import.meta.glob('../src/**/*.{css,vue}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
-const mainCss = nguon['../src/assets/main.css']!
-const banDoCss = nguon['../src/components/chung/ban-do/ban-do.css']!
+// Đọc thẳng từ đĩa: Vitest thay nội dung file .css bằng chuỗi rỗng, kể cả khi nhập kèm ?raw
+// (cùng cách tests/kha-nang-truy-cap.test.ts đọc main.css).
+const doc = (...phan: string[]) => readFileSync(join(__dirname, '..', ...phan), 'utf8')
+const mainCss = doc('src', 'assets', 'main.css')
+const banDoCss = doc('src', 'components', 'chung', 'ban-do', 'ban-do.css')
 
 const TOKEN: Record<string, string> = {
   '--gtdd-bo-goc-nho': '6px',
