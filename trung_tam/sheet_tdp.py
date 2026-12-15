@@ -1,0 +1,24 @@
+"""Ánh xạ TDP Việt Yên → file sheet trạng thái trên Drive (15/12/2026).
+
+Một nguồn duy nhất cho cả máy chủ (nút "Mở sheet Drive" ở tab Tiến độ đơn, routers/ban_do.py) lẫn
+script đồng bộ trên máy quản trị (scripts/dong_bo_trang_thai_don.py D2) — không chép hai bản.
+Chỉ 5 TDP đã có file sheet trạng thái riêng; TDP khác (kể cả Đức Liễn đã nhập CSDL nhưng chưa có
+file) chưa ánh xạ: nơi gọi phải báo rõ "chưa có file", không đoán sang file TDP khác.
+"""
+
+FILE_TDP_MAC_DINH = {
+    'Mỏ Thổ': {'drive_id': '1Acd0b974ybLI6IBg3r0imycEsJQ023EN', 'ten_file': 'TDP Mỏ Thổ'},
+    'Ngân Xuân': {'drive_id': '1iXdlaLrjHU1CK_aQwtLLWZXFm7dPEC5B', 'ten_file': 'TDP Ngân Xuân'},
+    'Minh Đức': {'drive_id': '14fy2EkkWdFXs0xmfQYq733UiSOk3tOww', 'ten_file': 'TDP Minh Đức'},
+    'Dục Quang': {'drive_id': '185YdS3swuVwnVXUNt5kG3WaH0Zu53R-f', 'ten_file': 'TDP Dục Quang'},
+    'Như Thiết': {'drive_id': '1E7IV45sOH8hAEpmFKC-XL_Kx1_iwrLt2', 'ten_file': 'TDP Như Thiết'},
+}
+
+
+def sheet_drive(tdp):
+    """TDP → {tdp, ten_file, url} mở file sheet trên Drive; chưa ánh xạ → ten_file/url None (không lỗi)."""
+    tdp = (tdp or '').strip()
+    f = FILE_TDP_MAC_DINH.get(tdp)
+    if not f:
+        return {'tdp': tdp, 'ten_file': None, 'url': None}
+    return {'tdp': tdp, 'ten_file': f['ten_file'], 'url': f"https://drive.google.com/file/d/{f['drive_id']}/view"}

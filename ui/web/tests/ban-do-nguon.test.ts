@@ -55,6 +55,19 @@ describe('nguồn Bản đồ trên máy chủ trung tâm', () => {
     expect(goi.every(g => g.method === 'GET' && g.auth === 'Bearer chuoi-phien')).toBe(true)
   })
 
+  it('sheetDrive: hỏi máy chủ theo TDP của thửa, trả nguyên {tdp, ten_file, url} (chưa ánh xạ → url null)', async () => {
+    const goi = datFetch(d => json(d.includes('Mỏ+Thổ')
+      ? { tdp: 'Mỏ Thổ', ten_file: 'TDP Mỏ Thổ', url: 'https://drive.google.com/file/d/abc/view' }
+      : { tdp: 'Đức Liễn', ten_file: null, url: null }))
+    const n = taoNguonTrungTam(() => 3)
+    expect((await n.dichQuyChu.sheetDrive('Mỏ Thổ')).url).toContain('drive.google.com')
+    expect((await n.dichQuyChu.sheetDrive('Đức Liễn')).url).toBeNull()
+    expect(goi.map(g => g.duong)).toEqual([
+      '/api/v1/dia-ban/3/ban-do/sheet-drive?tdp=Mỏ+Thổ',
+      '/api/v1/dia-ban/3/ban-do/sheet-drive?tdp=Đức+Liễn',
+    ])
+  })
+
   it('chưa chọn địa bàn → câu rõ, không gọi máy chủ; lỗi máy chủ thành LoiApi mang câu của máy chủ', async () => {
     const goi = datFetch(() => json({ loi: 'Bạn không có quyền ở địa bàn này.', ma: 'khong_du_quyen' }, 403))
     const e1 = await taoNguonTrungTam(() => null).tongQuan().catch(x => x) as LoiApi
