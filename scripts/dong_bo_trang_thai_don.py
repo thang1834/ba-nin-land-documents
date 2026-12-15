@@ -1,12 +1,15 @@
-"""Đồng bộ trạng thái đơn CSDL → sheet TDP Việt Yên (D2, 15/12/2026) — bước đầu: CHỈ chạy thử (dry-run).
+"""Đồng bộ trạng thái đơn CSDL → sheet TDP Việt Yên (D2, 15/12/2026).
+
+Mặc định CHỈ chạy thử (dry-run). Ghi thật chỉ khi truyền --ghi-that kèm --xac-nhan-ghi-that, và chỉ ghi
+vào bản sao .xlsx tại máy (tải tươi từ Drive trước, tải lên lại sau là bước tay có kiểm chứng riêng).
 
 Trạng thái đơn đánh dấu trên bản đồ nằm ở bảng quy_chu_sua của máy chủ trung tâm (gia_tri: 'Trạng thái đơn',
 'In lại', 'Ghi chú đơn' — trung_tam/ban_do.py O_TRANG_THAI_DON, migration 0008/0009). Lệnh day_len kéo các ô
 này về nhật ký quy chủ của máy quản trị (ban_do/nhat_ky_quy_chu.xlsx) cùng quy chủ, nhưng quy_chu.moi_nhat
 bỏ qua chúng (COT_SUA không có hai cột này) nên sheet TDP trên Drive không tự đổi theo. Module này lập
-KẾ HOẠCH ghi từ trạng thái phía CSDL sang sheet TDP để người quản trị xem trước; nó không ghi Drive, không
-ghi sheet, không sửa file đầu vào. Phần ghi thật (tải tươi → ghi sheet nguồn → tải lại kiểm chứng → lưu mốc)
-là bước sau, chỉ bật sau khi dry-run trên dữ liệu thật được duyệt (docs/dong-bo-trang-thai-don-sheet.md).
+KẾ HOẠCH ghi từ trạng thái phía CSDL sang sheet TDP để người quản trị xem trước. Ghi thật (khi được xác
+nhận): sao lưu bản sao tại máy → kiểm ô chưa đổi từ lúc lập kế hoạch → ghi sheet nguồn → khôi phục
+autoFilter/filter views nguyên văn → đọc lại đối chiếu → mới lưu mốc (docs/dong-bo-trang-thai-don-sheet.md).
 
 Luật an toàn (kế hoạch D2 + chốt khi triển khai):
 - Chỉ đồng bộ 'Trạng thái đơn' → cột 'Trạng thái' và 'In lại' → cột 'In lại' của sheet NGUỒN ('Đất ở',
@@ -16,17 +19,24 @@ Luật an toàn (kế hoạch D2 + chốt khi triển khai):
   cột Q ở các file TDP còn lại. Tờ/thửa lấy cặp 'Số tờ bản đồ'/'Số thứ tự thửa đất' đầu tiên (2 cấp).
 - Ô phía CSDL trống ('chưa đánh dấu') mà chưa có mốc đồng bộ thì BỎ QUA, không xóa trạng thái sẵn có trên
   sheet: sheet đang là nơi giữ trạng thái của hàng trăm thửa chưa từng đánh dấu trên bản đồ.
-- Có mốc (giá trị sheet ở lần đồng bộ trước): chỉ ghi đè khi ô sheet hiện tại vẫn bằng mốc; khác mốc =
-  đã sửa tay từ lần trước → bỏ qua + liệt kê xung đột, không đè.
-- Chưa có mốc (lần đầu): chỉ đề xuất ghi vào ô sheet đang trống; ô sheet đã có giá trị khác phía CSDL thì
-  bỏ qua + liệt kê (cần người chốt hoặc gieo mốc), ô đã giống nhau thì ghi nhận để gieo mốc.
+- DB THẮNG khi xung đột (Walter chốt 15/12/2026): giá trị phía CSDL đã đánh dấu (khác trống) ghi đè ô
+  sheet kể cả khi chưa có mốc hay ô sheet đã sửa tay từ lần đồng bộ trước; các ô đè như vậy vẫn liệt kê
+  trong kế hoạch với 'xung_dot' để duyệt diff trước khi ghi thật. Ô đã giống nhau thì ghi nhận để gieo mốc.
+- DB thắng không áp cho ô CSDL trống chưa có mốc (chưa đánh dấu ≠ lệnh xóa, xem trên) và không áp cho
+  lệnh xóa trắng khi ô sheet đã sửa tay khác mốc: hai trường hợp đó vẫn bỏ qua + liệt kê.
 - Thửa không thấy ở sheet nguồn, thấy ở từ hai dòng nguồn trở lên, TDP chưa có file, giá trị phía CSDL
   ngoài danh mục, ô sheet là công thức: đều bỏ qua + liệt kê lý do, không đoán.
 """
 
 import argparse
+import hashlib
+import io
 import json
+import shutil
 import sys
+import zipfile
+from datetime import datetime
+from xml.etree import ElementTree as ET
 import unicodedata
 from pathlib import Path
 
@@ -206,30 +216,146 @@ def lap_ke_hoach(phia_csdl, sheet_theo_tdp, moc=None, file_tdp=None):
             elif cu == moi:
                 giong += 1
                 moc_moi[khoa] = cu
-            elif khoa in moc_o and cu == moc_o[khoa]:
-                se_ghi.append({'tdp': tdp, 'ma': ma, **chung})
-                moc_moi[khoa] = moi
-            elif khoa in moc_o:
-                bo(tdp, ma, 'xung_dot_sua_tay',
-                   f'Ô sheet đã sửa tay từ lần đồng bộ trước (mốc {moc_o[khoa]!r}, nay {cu!r}) — giữ nguyên, xử lý tay.', **chung)
-            elif not moi:
+            elif not moi and khoa not in moc_o:
                 bo(tdp, ma, 'chua_danh_dau',
                    'Phía CSDL chưa đánh dấu và chưa có mốc — giữ trạng thái sẵn có trên sheet, không xóa.', **chung)
-            elif not cu:
-                se_ghi.append({'tdp': tdp, 'ma': ma, **chung})
-                moc_moi[khoa] = moi
+            elif not moi and cu != moc_o[khoa]:
+                bo(tdp, ma, 'xung_dot_xoa_trang',
+                   f'Phía CSDL xóa trắng nhưng ô sheet đã sửa tay từ lần đồng bộ trước (mốc {moc_o[khoa]!r}, '
+                   f'nay {cu!r}) — DB thắng không áp cho lệnh xóa, giữ nguyên xử lý tay.', **chung)
             else:
-                bo(tdp, ma, 'xung_dot_chua_co_moc',
-                   f'Chưa có mốc mà sheet đã có {cu!r} khác phía CSDL {moi!r} — cần chốt tay hoặc gieo mốc trước.', **chung)
+                # DB thắng: giá trị đã đánh dấu ghi đè kể cả chưa mốc / đã sửa tay; vẫn đánh dấu xung đột
+                # trong kế hoạch để bảng diff duyệt trước khi ghi thật thấy rõ ô nào bị đè.
+                xung_dot = ''
+                if cu and khoa not in moc_o:
+                    xung_dot = 'chua_co_moc'
+                elif khoa in moc_o and cu != moc_o[khoa]:
+                    xung_dot = 'sua_tay_sau_moc'
+                se_ghi.append({'tdp': tdp, 'ma': ma, **chung, **({'xung_dot': xung_dot} if xung_dot else {})})
+                moc_moi[khoa] = moi
     return {'se_ghi': se_ghi, 'bo_qua': bo_qua, 'giong_nhau': giong,
             'moc_de_xuat': {'phien_ban': 1, 'o': moc_moi}}
 
+
+# ------------------------------------------------------------------ ghi thật (bản sao tại máy)
+# openpyxl mở-lưu làm mất/méo autoFilter, filter views (customSheetViews) và extLst của sheet TDP;
+# khôi phục nguyên văn ba phần tử này từ file gốc ở tầng XML sau khi ghi ô.
+_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+_R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+_PHAN_TU_GIU = ('autoFilter', 'customSheetViews', 'extLst')
+# Thứ tự phần tử con của <worksheet> theo lược đồ OOXML (rút gọn các phần tử hay gặp) để chèn đúng chỗ.
+_THU_TU_WS = ('sheetPr', 'dimension', 'sheetViews', 'sheetFormatPr', 'cols', 'sheetData', 'sheetCalcPr',
+              'sheetProtection', 'protectedRanges', 'scenarios', 'autoFilter', 'sortState', 'dataConsolidate',
+              'customSheetViews', 'mergeCells', 'phoneticPr', 'conditionalFormatting', 'dataValidations',
+              'hyperlinks', 'printOptions', 'pageMargins', 'pageSetup', 'headerFooter', 'rowBreaks',
+              'colBreaks', 'customSheetProps', 'cellWatches', 'ignoredErrors', 'smartTags', 'drawing',
+              'legacyDrawing', 'drawingHF', 'picture', 'oleObjects', 'controls', 'webPublishItems',
+              'tableParts', 'extLst')
+
+
+def _ten_cuc_bo(tag):
+    return tag.rsplit('}', 1)[-1]
+
+
+def _duong_sheet_trong_zip(zf):
+    """{tên sheet: đường dẫn xl/worksheets/*.xml} qua workbook.xml + quan hệ, không đoán sheet1/2/3."""
+    ET.register_namespace('', _NS)
+    ET.register_namespace('r', _R_NS)
+    wb = ET.fromstring(zf.read('xl/workbook.xml'))
+    rels = ET.fromstring(zf.read('xl/_rels/workbook.xml.rels'))
+    dich = {r.get('Id'): r.get('Target') for r in rels}
+    out = {}
+    for sh in wb.iter(f'{{{_NS}}}sheet'):
+        target = dich.get(sh.get(f'{{{_R_NS}}}id'), '')
+        target = target.lstrip('/')
+        out[sh.get('name')] = target if target.startswith('xl/') else 'xl/' + target
+    return out
+
+
+def _khoi_phuc_phan_tu_giu(goc_bytes, moi_bytes):
+    """Bytes .xlsx sau openpyxl → bytes đã khôi phục autoFilter/customSheetViews/extLst nguyên văn từ gốc."""
+    ET.register_namespace('', _NS)
+    ET.register_namespace('r', _R_NS)
+    with zipfile.ZipFile(io.BytesIO(goc_bytes)) as zg, zipfile.ZipFile(io.BytesIO(moi_bytes)) as zm:
+        duong_goc, duong_moi = _duong_sheet_trong_zip(zg), _duong_sheet_trong_zip(zm)
+        thay = {}
+        for ten, duong in duong_moi.items():
+            if ten not in duong_goc:
+                continue
+            goc = ET.fromstring(zg.read(duong_goc[ten]))
+            giu = { _ten_cuc_bo(e.tag): e for e in goc if _ten_cuc_bo(e.tag) in _PHAN_TU_GIU }
+            if not giu:
+                continue
+            moi = ET.fromstring(zm.read(duong))
+            for e in list(moi):
+                if _ten_cuc_bo(e.tag) in _PHAN_TU_GIU:
+                    moi.remove(e)
+            for ten_pt, e in giu.items():
+                vi_tri = len(moi)
+                for i, con in enumerate(moi):
+                    if _THU_TU_WS.index(_ten_cuc_bo(con.tag)) > _THU_TU_WS.index(ten_pt) \
+                            if _ten_cuc_bo(con.tag) in _THU_TU_WS else False:
+                        vi_tri = i
+                        break
+                moi.insert(vi_tri, e)
+            thay[duong] = ET.tostring(moi, encoding='UTF-8', xml_declaration=True)
+        if not thay:
+            return moi_bytes
+        dem = io.BytesIO()
+        with zipfile.ZipFile(dem, 'w', zipfile.ZIP_DEFLATED) as zd:
+            for muc in zm.infolist():
+                zd.writestr(muc, thay.get(muc.filename, zm.read(muc.filename)))
+        return dem.getvalue()
+
+
+def ghi_that(path, se_ghi, thu_muc_sao_luu, luc=None):
+    """Ghi các ô se_ghi (của đúng một TDP/file) vào bản sao .xlsx tại máy. Trả dict kết quả.
+
+    Hàng rào: (1) ô hiện tại phải còn đúng 'tren_sheet' của kế hoạch — đổi từ lúc dry-run thì dừng,
+    không ghi ô nào; (2) sao lưu file gốc (hậu tố ngày-giờ + checksum) trước khi ghi; (3) chỉ ghi
+    sheet nguồn trong kế hoạch; (4) khôi phục autoFilter/filter views nguyên văn; (5) đọc lại đối
+    chiếu từng ô đã ghi — lệch thì khôi phục từ sao lưu và báo lỗi. Tải lên Drive là bước tay riêng."""
+    path = Path(path)
+    goc_bytes = path.read_bytes()
+    hien_tai = doc_sheet_tdp(path)
+    for x in se_ghi:
+        dong_ds = hien_tai.get(x['ma']) or []
+        if len(dong_ds) != 1 or dong_ds[0]['sheet'] != x['sheet'] \
+                or dong_ds[0]['o'][x['cot']]['dia_chi'] != x['dia_chi'] \
+                or dong_ds[0]['o'][x['cot']]['gia_tri'] != x['tren_sheet'] \
+                or dong_ds[0]['o'][x['cot']]['cong_thuc']:
+            raise ValueError(f'{x["ma"]} {x["sheet"]}!{x["dia_chi"]} đã đổi từ lúc lập kế hoạch '
+                             f'(kế hoạch {x["tren_sheet"]!r}) — dừng, chạy dry-run lại.')
+    thu_muc_sao_luu = Path(thu_muc_sao_luu)
+    thu_muc_sao_luu.mkdir(parents=True, exist_ok=True)
+    dau = (luc or datetime.now()).strftime('%Y%m%d-%H%M%S')
+    sao_luu = thu_muc_sao_luu / f'{path.stem}-truoc-d2-{dau}{path.suffix}'
+    sao_luu.write_bytes(goc_bytes)
+    wb = openpyxl.load_workbook(path)
+    try:
+        for x in se_ghi:
+            wb[x['sheet']][x['dia_chi']] = x['phia_csdl'] or None
+        dem = io.BytesIO()
+        wb.save(dem)
+    finally:
+        wb.close()
+    path.write_bytes(_khoi_phuc_phan_tu_giu(goc_bytes, dem.getvalue()))
+    sau = doc_sheet_tdp(path)
+    lech = [x for x in se_ghi
+            if (sau.get(x['ma']) or [{}])[0].get('o', {}).get(x['cot'], {}).get('gia_tri') != x['phia_csdl']]
+    if lech:
+        path.write_bytes(goc_bytes)
+        raise ValueError(f'Đối chiếu sau ghi lệch {len(lech)} ô — đã khôi phục file gốc từ sao lưu {sao_luu}.')
+    return {'da_ghi': len(se_ghi), 'sao_luu': str(sao_luu),
+            'sha256_truoc': hashlib.sha256(goc_bytes).hexdigest(),
+            'sha256_sau': hashlib.sha256(path.read_bytes()).hexdigest()}
 
 def in_bao_cao(bc, gioi_han=200):
     print(f'DRY-RUN đồng bộ trạng thái đơn CSDL → sheet TDP: sẽ ghi {len(bc["se_ghi"])} ô, '
           f'giống nhau {bc["giong_nhau"]} ô, bỏ qua {len(bc["bo_qua"])} mục. Chưa ghi gì vào sheet/Drive.')
     for x in bc['se_ghi'][:gioi_han]:
-        print(f'  GHI {x["tdp"]} {x["ma"]} {x["sheet"]}!{x["dia_chi"]} {x["cot"]}: {x["tren_sheet"]!r} → {x["phia_csdl"]!r}')
+        dau = f' [XUNG ĐỘT {x["xung_dot"]}: DB thắng]' if x.get('xung_dot') else ''
+        print(f'  GHI {x["tdp"]} {x["ma"]} {x["sheet"]}!{x["dia_chi"]} {x["cot"]}: {x["tren_sheet"]!r} → {x["phia_csdl"]!r}{dau}')
     for x in bc['bo_qua'][:gioi_han]:
         noi = f' {x["sheet"]}!{x["dia_chi"]} {x["cot"]}' if 'dia_chi' in x else ''
         print(f'  BỎ QUA [{x["loai"]}] {x["tdp"] or "(không rõ TDP)"} {x["ma"]}{noi}: {x["ly_do"]}')
@@ -239,8 +365,8 @@ def in_bao_cao(bc, gioi_han=200):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description='Dry-run đồng bộ trạng thái đơn CSDL → sheet TDP Việt Yên (D2). '
-                                            'Chỉ lập kế hoạch, không ghi Drive/sheet.')
+    p = argparse.ArgumentParser(description='Đồng bộ trạng thái đơn CSDL → sheet TDP Việt Yên (D2), DB thắng khi xung đột. '
+                                            'Mặc định dry-run; --ghi-that mới ghi bản sao tại máy, không ghi Drive.')
     p.add_argument('--nhat-ky', help='nhật ký quy chủ máy quản trị sau day_len (ban_do/nhat_ky_quy_chu.xlsx)')
     p.add_argument('--json-may-chu', help='bản xuất quy_chu_sua dạng JSON (thay --nhat-ky)')
     p.add_argument('--tep', action='append', default=[], metavar='TDP=DUONG_DAN',
@@ -250,6 +376,13 @@ def main(argv=None):
     p.add_argument('--tdp', action='append', default=[], help='chỉ xét TDP này (lặp lại được)')
     p.add_argument('--bao-cao', help='ghi báo cáo kế hoạch đầy đủ (JSON) vào đường dẫn này')
     p.add_argument('--liet-ke-file', action='store_true', help='in ánh xạ TDP → file Drive rồi thoát')
+    p.add_argument('--ma', action='append', default=[], help='chỉ xét mã tờ-thửa này (lặp lại được; thử một chủ)')
+    p.add_argument('--ghi-that', action='store_true',
+                   help='ghi thật vào bản sao .xlsx tại máy theo kế hoạch (DB thắng); mặc định chỉ dry-run')
+    p.add_argument('--xac-nhan-ghi-that', action='store_true',
+                   help='xác nhận đã duyệt bảng diff dry-run; bắt buộc kèm --ghi-that')
+    p.add_argument('--thu-muc-sao-luu', help='thư mục sao lưu file trước ghi (bắt buộc khi --ghi-that)')
+    p.add_argument('--moc-ra', help='ghi moc_de_xuat thành file mốc sau khi ghi thật + đối chiếu đạt')
     a = p.parse_args(argv)
 
     file_tdp = dict(FILE_TDP_MAC_DINH)
@@ -276,8 +409,32 @@ def main(argv=None):
     if a.tdp:
         chon = {chuan(t) for t in a.tdp}
         phia_csdl = {k: v for k, v in phia_csdl.items() if k[0] in chon}
+    if a.ma:
+        chon_ma = {chuan(m) for m in a.ma}
+        phia_csdl = {k: v for k, v in phia_csdl.items() if k[1] in chon_ma}
+    # Đường dẫn bản sao theo TDP để ghi thật (sheet_theo_tdp chỉ giữ dữ liệu đã đọc).
+    duong_theo_tdp = {}
+    for muc in a.tep:
+        tdp, _, duong = muc.partition('=')
+        duong_theo_tdp[chuan(tdp)] = duong
     bc = lap_ke_hoach(phia_csdl, sheet_theo_tdp, moc, file_tdp)
     in_bao_cao(bc)
+    if a.ghi_that:
+        if not a.xac_nhan_ghi_that or not a.thu_muc_sao_luu:
+            p.error('--ghi-that cần --xac-nhan-ghi-that (đã duyệt diff) và --thu-muc-sao-luu')
+        try:
+            for tdp in sorted({x['tdp'] for x in bc['se_ghi']}):
+                kq = ghi_that(duong_theo_tdp[tdp], [x for x in bc['se_ghi'] if x['tdp'] == tdp],
+                              a.thu_muc_sao_luu)
+                print(f'ĐÃ GHI {tdp}: {kq["da_ghi"]} ô vào {duong_theo_tdp[tdp]}; sao lưu {kq["sao_luu"]}; '
+                      f'đối chiếu sau ghi đạt. Chưa tải lên Drive — bước tay riêng.')
+        except (OSError, ValueError) as e:
+            print(f'✗ {e}', file=sys.stderr)
+            return 2
+        if a.moc_ra:
+            Path(a.moc_ra).write_text(json.dumps(bc['moc_de_xuat'], ensure_ascii=False, indent=1),
+                                       encoding='utf-8')
+            print(f'Đã lưu mốc: {a.moc_ra}')
     if a.bao_cao:
         Path(a.bao_cao).write_text(json.dumps(bc, ensure_ascii=False, indent=1), encoding='utf-8')
         print(f'Báo cáo đầy đủ: {a.bao_cao} (moc_de_xuat chỉ lưu thành mốc sau khi ghi thật + kiểm chứng).')

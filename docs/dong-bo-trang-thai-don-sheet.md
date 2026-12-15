@@ -1,6 +1,6 @@
 # Đồng bộ trạng thái đơn CSDL → sheet TDP Việt Yên (D2)
 
-Trạng thái: **thí điểm — mới có lõi chạy thử (dry-run), chưa ghi sheet thật** (15/12/2026).
+Trạng thái: **thí điểm — lõi dry-run + ghi thật vào bản sao tại máy; chưa ghi sheet thật trên Drive** (15/12/2026). Walter chốt 15/12/2026: **DB thắng khi xung đột**.
 Kế hoạch gốc: đánh dấu trạng thái đơn trên bản đồ (D1–D6 đã chốt 13/12/2026); tài liệu này là giai đoạn 4
 (đồng bộ CSDL → sheet, Hướng 2: job trên máy quản trị kèm lượt kéo `day_len`).
 
@@ -18,9 +18,9 @@ Kế hoạch gốc: đánh dấu trạng thái đơn trên bản đồ (D1–D6 
   (`COT_SUA` chỉ có Tên chủ / Ghi chú / Thông tin chủ) nên chúng chưa đi đâu tiếp. Job D2 đọc chính nhật
   ký đó — không cần tuyến máy chủ mới, không cần quyền Sheets trên máy chủ.
 
-## 2. Lõi dry-run hiện có: `scripts/dong_bo_trang_thai_don.py`
+## 2. Lõi hiện có: `scripts/dong_bo_trang_thai_don.py`
 
-Chỉ lập **kế hoạch ghi** và in báo cáo; không ghi Drive, không ghi sheet, không sửa file đầu vào.
+Mặc định lập **kế hoạch ghi** (dry-run) và in báo cáo, không sửa file đầu vào. `--ghi-that` (kèm `--xac-nhan-ghi-that` + `--thu-muc-sao-luu`) mới ghi vào bản sao .xlsx tại máy; không ghi thẳng Drive.
 
 ```powershell
 python -X utf8 scripts/dong_bo_trang_thai_don.py --liet-ke-file
@@ -39,6 +39,11 @@ Tham số của `dong_bo_trang_thai_don.py`:
 | `--tdp` | Chỉ xét TDP này (lặp lại được) |
 | `--bao-cao` | Ghi báo cáo kế hoạch đầy đủ (JSON, gồm `moc_de_xuat`) vào đường dẫn này |
 | `--liet-ke-file` | In ánh xạ TDP → file Drive rồi thoát |
+| `--ma` | Chỉ xét mã tờ-thửa này (lặp lại được; thử một chủ) |
+| `--ghi-that` | Ghi thật vào bản sao .xlsx tại máy theo kế hoạch; mặc định chỉ dry-run |
+| `--xac-nhan-ghi-that` | Xác nhận đã duyệt bảng diff; bắt buộc kèm `--ghi-that` |
+| `--thu-muc-sao-luu` | Thư mục sao lưu file trước ghi (bắt buộc khi `--ghi-that`) |
+| `--moc-ra` | Lưu `moc_de_xuat` thành file mốc sau ghi thật + đối chiếu đạt |
 
 Mã thoát: `0` không có mục bỏ qua; `3` có bỏ qua/xung đột cần xem; `2` lỗi đầu vào.
 
@@ -59,12 +64,12 @@ nhập CSDL nhưng chưa có file sheet trạng thái) **chưa ánh xạ**: th�
   còn lại. Tờ/thửa lấy cặp `Số tờ bản đồ`/`Số thứ tự thửa đất` đầu tiên (2 cấp), khớp mã tờ-thửa của CSDL.
 - **Ô phía CSDL trống** (chưa đánh dấu trên bản đồ) mà chưa có mốc thì bỏ qua (`chua_danh_dau`), **không
   xóa** trạng thái sẵn có trên sheet — sheet đang giữ trạng thái của hàng trăm thửa chưa từng đánh dấu.
-- **Có mốc** (giá trị sheet ở lần đồng bộ trước): chỉ ghi đè khi ô sheet hiện tại vẫn bằng mốc; khác mốc
-  nghĩa là đã sửa tay từ lần trước → bỏ qua, liệt kê `xung_dot_sua_tay`, giữ nguyên cho người xử lý tay.
-  Có mốc thì phía CSDL xóa trắng cũng đồng bộ được (xóa ô sheet).
-- **Chưa có mốc** (lần đầu): chỉ đề xuất ghi vào ô sheet đang trống; ô đã có giá trị khác phía CSDL →
-  `xung_dot_chua_co_moc` (cần chốt tay hoặc gieo mốc); ô đã giống nhau → đếm `giong_nhau` và đưa vào
-  `moc_de_xuat` để gieo mốc.
+- **DB thắng khi xung đột** (Walter chốt 15/12/2026): giá trị phía CSDL đã đánh dấu ghi đè ô sheet kể cả
+  chưa có mốc hay ô sheet đã sửa tay từ lần đồng bộ trước. Ô bị đè vẫn đánh dấu `xung_dot`
+  (`chua_co_moc` / `sua_tay_sau_moc`) trong kế hoạch để bảng diff duyệt trước ghi thật thấy rõ.
+  Ô đã giống nhau → đếm `giong_nhau`, đưa vào `moc_de_xuat` để gieo mốc.
+- DB thắng **không** áp cho lệnh xóa trắng khi ô sheet đã sửa tay khác mốc (`xung_dot_xoa_trang`, giữ
+  nguyên xử lý tay); có mốc và ô sheet còn bằng mốc thì CSDL xóa trắng đồng bộ được.
 - Thửa không thấy ở sheet nguồn (`khong_thay_tren_sheet`), trùng từ hai dòng nguồn (`trung_dong_nguon`),
   TDP chưa có file / chưa cung cấp bản sao, không rõ TDP, giá trị phía CSDL ngoài danh mục
   (`gia_tri_la`), ô sheet là công thức (`o_cong_thuc`): bỏ qua + liệt kê lý do, không đoán.
@@ -73,8 +78,9 @@ nhập CSDL nhưng chưa có file sheet trạng thái) **chưa ánh xạ**: th�
 
 ## 3. Đã kiểm chứng (15/12/2026)
 
-- `tests/test_dong_bo_trang_thai_don.py`: 21 ca dữ liệu giả (ghi ô trống, cột P/Q theo tiêu đề, không đè
-  giá trị sẵn có khi chưa mốc, CSDL trống không xóa, có mốc ghi đè/xóa, sửa tay xung đột, gieo mốc, không
+- `tests/test_dong_bo_trang_thai_don.py`: 26 ca dữ liệu giả (ghi ô trống, cột P/Q theo tiêu đề, DB thắng
+  khi chưa mốc/sửa tay, CSDL trống không xóa, xóa trắng khi sửa tay thì giữ, gieo mốc, ghi thật sao lưu/
+  dừng khi ô đổi/giữ autoFilter, không
   ghi Chi tiết/sheet trùng, trùng dòng nguồn, Đất khác là sheet nguồn, giá trị lạ/ô công thức, TDP chưa có
   file, đọc nhật ký lấy mới nhất + bỏ Ghi chú đơn, đọc JSON máy chủ, CLI dry-run không sửa file đầu vào).
 - Đọc thử bản sao tại máy của cả 5 file TDP thật (bản 14/12/2026, chỉ đọc): Mỏ Thổ 3.779 thửa, Ngân Xuân
@@ -83,16 +89,15 @@ nhập CSDL nhưng chưa có file sheet trạng thái) **chưa ánh xạ**: th�
   `Chi tiết`/`Đã loại bỏ`/`Đất NN trừ tờ 126` không bị tính trùng.
 - Chưa kiểm: dry-run với nhật ký thật sau `day_len` (cần máy quản trị), và toàn bộ phần ghi thật ở mục 4.
 
-## 4. Bước tiếp theo — ghi thật (chưa làm, cần duyệt riêng)
+## 4. Ghi thật — đã có phần ghi bản sao tại máy, chờ deploy + duyệt chủ thử
 
-1. **Dry-run trên dữ liệu thật trước**: chạy `day_len` kéo nhật ký, tải tươi 5 file TDP từ Drive, chạy
-   dry-run, duyệt báo cáo (đặc biệt các `xung_dot_chua_co_moc` lần đầu — chốt từng nhóm: lấy phía CSDL,
-   lấy phía sheet, hay gieo mốc bằng giá trị sheet hiện tại).
-2. **Phần ghi** (PR sau): với từng TDP có ô sẽ ghi — tải tươi từ Drive, kiểm tra lại kế hoạch trên bản vừa
-   tải (ô nào đổi từ lúc dry-run thì bỏ qua), sao lưu bản gốc, ghi đúng các ô sheet nguồn trong kế hoạch,
-   khôi phục nguyên văn `autoFilter`/`customSheetViews`/`extLst` mà openpyxl làm mất, tải lên Drive, tải
-   lại kiểm chứng từng ô + kiểm Chi tiết không có ô ghi thẳng, rồi mới lưu `moc_de_xuat` thành file mốc.
-   Một TDP lỗi thì dừng TDP đó, các TDP đã xong giữ nguyên; báo cáo từng TDP.
+1. **Dry-run trên dữ liệu thật trước**: chạy `day_len` kéo nhật ký, tải tươi file TDP từ Drive, chạy
+   dry-run giới hạn một TDP/một chủ (`--tdp` + `--ma`), duyệt bảng diff (ô `xung_dot` bị DB đè liệt kê rõ).
+2. **Phần ghi** (`ghi_that`): kiểm ô hiện tại còn đúng kế hoạch (đổi từ lúc dry-run thì dừng cả TDP),
+   sao lưu bản gốc kèm checksum, ghi đúng các ô sheet nguồn, khôi phục nguyên văn
+   `autoFilter`/`customSheetViews`/`extLst`, đọc lại đối chiếu từng ô (lệch thì khôi phục gốc), rồi mới
+   lưu mốc qua `--moc-ra`. Tải lên Drive + tải lại kiểm chứng Chi tiết là bước tay riêng sau đó.
+   Chưa ghi sheet thật cho tới khi deploy xong và Walter duyệt chủ thử.
 3. **Nhịp chạy**: kèm lượt `day_len` trên máy quản trị hoặc chạy tay trước mỗi đợt làm đơn/báo cáo; chưa
    đặt lịch tự động cho tới khi vài lượt ghi thật sạch xung đột.
 4. **Mở rộng ánh xạ**: Đức Liễn và các TDP còn lại chỉ thêm khi có file sheet trạng thái riêng và đã
