@@ -1,4 +1,5 @@
-"""Chạy song song (pytest-xdist, PC-5 29/11/2026): CSDL thử riêng mỗi tiến trình — http_that.csdl_cua_tien_trinh / tao_csdl_neu_chua_co."""
+"""Chạy song song (pytest-xdist, PC-5 29/11/2026): CSDL thử riêng mỗi tiến trình — http_that.csdl_cua_tien_trinh / tao_csdl_neu_chua_co;
+ghim múi giờ CSDL thử (issue #1036) — http_that.ghim_mui_gio_csdl_thu."""
 
 import pytest
 
@@ -39,6 +40,19 @@ def test_thieu_quyen_createdb_bo_qua_ro_ly_do():
         http_that.tao_csdl_neu_chua_co(kn, 'banin_thu_gw0', 'gw0')
     assert kn.tao == [] and 'ALTER ROLE' in str(e.value) and '"banin_thu_gw0"' in str(e.value)
     assert bo_qua.phan_loai(str(e.value)) == bo_qua.CSDL
+
+
+def test_ghim_mui_gio_csdl_thu():
+    """Issue #1036: ghim timezone ở mức database về Asia/Ho_Chi_Minh — đúng một câu ALTER DATABASE, tên CSDL trích dẫn an toàn."""
+    cau = []
+
+    class _Kn:
+        def execute(self, c, tham_so=None):
+            cau.append(str(c))
+
+    http_that.ghim_mui_gio_csdl_thu(_Kn(), 'banin_thu_gw1')
+    assert cau == ['ALTER DATABASE "banin_thu_gw1" SET timezone = \'Asia/Ho_Chi_Minh\'']
+    assert http_that.MUI_GIO_THU == 'Asia/Ho_Chi_Minh'
 
 
 def test_khong_song_song_giu_nguyen(monkeypatch):
