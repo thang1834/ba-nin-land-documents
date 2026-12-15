@@ -455,12 +455,12 @@ pub fn tim_xu_dong(cac_to: &[(String, V)], chuoi: &str, toi_da: usize) -> Kq<V> 
         for e in ds.ds()? {
             let ten = match e.lay("ten") {
                 Some(v) if v.co() => v.str()?,
-                _ => "",
+                _ => String::new(),
             };
-            if !tu.iter().all(|t| khong_dau_gon(ten).contains(t)) {
+            if !tu.iter().all(|t| khong_dau_gon(&ten).contains(t)) {
                 continue;
             }
-            if !thay.insert((to.clone(), khoa_xu_dong(ten))) {
+            if !thay.insert((to.clone(), khoa_xu_dong(&ten))) {
                 continue;
             }
             let tam = match e.lay("tam") {
@@ -468,10 +468,10 @@ pub fn tim_xu_dong(cac_to: &[(String, V)], chuoi: &str, toi_da: usize) -> Kq<V> 
                 _ => V::Ds(Vec::new()),
             };
             let mut d = Tu::default();
-            d.dat("ten", ten);
+            d.dat("ten", ten.as_str());
             d.dat("to", to.as_str());
             d.dat("tam", tam);
-            ra.push(((khoa_sap_to_thua(&format!("{to}_0"))?, khong_dau_gon(ten)), V::Tu(d)));
+            ra.push(((khoa_sap_to_thua(&format!("{to}_0"))?, khong_dau_gon(&ten)), V::Tu(d)));
         }
     }
     ra.sort_by(|a, b| a.0.cmp(&b.0));
