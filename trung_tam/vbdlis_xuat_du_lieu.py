@@ -49,6 +49,7 @@ import csv
 import io
 import json
 import re
+import unicodedata
 from pathlib import Path
 
 # 19 cột, đúng thứ tự + đúng tên cột như json2xlsx.py COLS và skill §5. Đổi thứ tự ở đây là đổi file nạp.
@@ -272,8 +273,26 @@ def _ghi_csv(duong, hang, cot):
         f.write(viet_csv(hang, cot))
 
 
+def clean_batch_name(ten_dot):
+    """Làm sạch tên đợt để ghép vào tên file CSV (docs/quy-uoc-ten-file.md, issue #1041).
+
+    Tên đợt do người dùng đặt tự do (có dấu, khoảng trắng, ký tự cấm của Windows, thậm chí
+    `../`) không được đi thẳng vào đường dẫn file: bỏ dấu, mọi ký tự ngoài `[A-Za-z0-9._-]`
+    thành `-`, gộp `-` liên tiếp, cắt đầu/cuối `-` và `.`, giới hạn 60 ký tự. Tên rỗng sau
+    làm sạch thành `dot`. Tên hiển thị đầy đủ vẫn giữ ở báo cáo trả về (`dot`), chỉ tên file
+    dùng bản đã làm sạch. Tên đã sạch (vd `Cam-Ly-01-12`) giữ nguyên.
+    """
+    khong_dau = unicodedata.normalize('NFKD', str(ten_dot or '').replace('đ', 'd').replace('Đ', 'D'))
+    ascii_ = ''.join(c for c in khong_dau if not unicodedata.combining(c))
+    sach = re.sub(r'[^A-Za-z0-9._-]+', '-', ascii_)
+    sach = re.sub(r'-{2,}', '-', sach).strip('-.')[:60].strip('-.')
+    return sach or 'dot'
+
+
 def xuat_dot(ds_tb, cau_hinh, ten_dot, so_phan, thu_muc_ra, da_xuat=None):
     """Xuất cả đợt: `du-lieu-<đợt>-Phan-k.csv` cho từng phần + `danh-sach-<đợt>.csv` + `khong-xuat-<đợt>.csv`.
+
+    `<đợt>` trong tên file là `clean_batch_name(ten_dot)`; báo cáo trả về vẫn giữ `ten_dot` gốc.
 
     `da_xuat`: `{'tb': [...], 'cccd_thua': [[cccd, [[to, thua], ...]], ...]}` — số TB và CCCD + bộ thửa của
     các đợt trước cùng địa bàn, để chống trùng (skill §2). Trả về báo cáo dict (số TB / thửa từng phần,
@@ -296,12 +315,13 @@ def xuat_dot(ds_tb, cau_hinh, ten_dot, so_phan, thu_muc_ra, da_xuat=None):
     if not duoc:
         raise ValueError('không có TB nào xuất được: ' + '; '.join(k['tb'] + ': ' + k['ly_do'] for k in khong))
     phan = chia_phan(duoc, so_phan)
+    ten_dot_sach = clean_batch_name(ten_dot)
     thu_muc_ra = Path(thu_muc_ra)
     thu_muc_ra.mkdir(parents=True, exist_ok=True)
     tep_phan, hang_danh_sach = [], []
     for k, ds in enumerate(phan, 1):
         hang = [r for tb in ds for r in hang_cua_tb(tb, cau_hinh)]
-        ten = f'du-lieu-{ten_dot}-Phan-{k}.csv'
+        ten = f'du-lieu-{ten_dot_sach}-Phan-{k}.csv'
         _ghi_csv(thu_muc_ra / ten, hang, COT_XUAT)
         tep_phan.append({'phan': k, 'tep': ten, 'so_tb': len(ds),
                          'so_thua': sum(len(t.get('thua') or []) for t in ds)})
@@ -316,9 +336,9 @@ def xuat_dot(ds_tb, cau_hinh, ten_dot, so_phan, thu_muc_ra, da_xuat=None):
                 'soBienNhan': tao_so_bien_nhan(cau_hinh, tb.get('thua') or []) or '',
                 'tep_tbxn': _chuoi(tb.get('tep_tbxn')), 'tep_ddk': _chuoi(tb.get('tep_ddk')),
                 'ghiChu': _chuoi(tb.get('ghiChu'))})
-    ten_ds = f'danh-sach-{ten_dot}.csv'
+    ten_ds = f'danh-sach-{ten_dot_sach}.csv'
     _ghi_csv(thu_muc_ra / ten_ds, hang_danh_sach, COT_DANH_SACH)
-    ten_khong = f'khong-xuat-{ten_dot}.csv'
+    ten_khong = f'khong-xuat-{ten_dot_sach}.csv'
     _ghi_csv(thu_muc_ra / ten_khong, [{'tb': k['tb'], 'ly_do': k['ly_do']} for k in khong],
              [('tb', 'TB'), ('ly_do', 'Lý do')])
     return {'dot': ten_dot, 'so_tb': len(duoc), 'so_thua': sum(len(t.get('thua') or []) for t in duoc),
