@@ -1231,15 +1231,46 @@ pub async fn tim_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let q = tham_buoc(&tv, "q", 100)?.to_string();
     let (mut kn, _, db) = vao(yc).await?;
     let dl = du_lieu(&mut kn, db.id, "").await?;
+    let cb = cac_bo(&mut kn, db.id).await?;
+    let mut tep_to: Vec<(String, Arc<Vec<u8>>)> = Vec::new();
+    {
+        let hc = to_hai_cap(&cb, &db.quy_doi.v())?;
+        let mut to_hien: HashMap<(String, String), String> = HashMap::new();
+        for (t, nguon) in &hc.to.0 {
+            for n in nhuong(nguon.ds())? {
+                to_hien.insert(
+                    (nhuong(n.o("bo").and_then(V::str))?.to_string(), nhuong(n.o("to_cu").and_then(V::str))?.to_string()),
+                    t.to_string(),
+                );
+            }
+        }
+        for (i, (ma_bo, ..)) in cb.bo.iter().enumerate() {
+            for so_to in &cb.theo_bo[i] {
+                let (id, sha) = cb.tep.get(&(ma_bo.clone(), so_to.clone())).ok_or(Loi::Nhuong("thiếu tệp tờ"))?;
+                let b = doc_to(&mut kn, *id, sha).await?;
+                tep_to.push((to_hien.get(&(ma_bo.clone(), so_to.clone())).cloned().unwrap_or_else(|| so_to.clone()), b));
+            }
+        }
+    }
     let than = tinh(|| -> Kq<Vec<u8>> {
         let (ds, tong) = nhuong(bd::tim_theo_chu(thua_tim(&dl), &q, TIM_CHU_TOI_DA, |r: &Option<&J>| {
             Ok(chi_tiet(*r))
         }))?;
+        let mut cac_to: Vec<(String, V)> = Vec::new();
+        for (to, b) in &tep_to {
+            let tj = to_v(b)?;
+            let xd = match tj.lay("xu_dong") {
+                Some(v) if v.co() => v.clone(),
+                _ => nhuong(bd::xu_dong_tu_thua(tj.lay("thua").map_or(Ok(&[][..]), V::ds)?))?,
+            };
+            cac_to.push((to.clone(), xd));
+        }
         let mut out = Tu::default();
         out.dat("co_buoc_1", !dl.dot.is_empty());
         out.dat("loi", "");
         out.dat("tong", tong);
         out.dat("ds", ds);
+        out.dat("xu_dong", nhuong(bd::tim_xu_dong(&cac_to, &q, 50))?);
         in_v(&V::Tu(out))
     })?;
     xong(kn, than).await
