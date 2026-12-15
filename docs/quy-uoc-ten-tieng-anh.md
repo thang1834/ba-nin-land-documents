@@ -1,0 +1,63 @@
+# Quy ước tên tiếng Anh trong mã (issue #1045)
+
+Walter chốt 14/12/2026: chuyển dần tên biến, hàm và comment sang tiếng
+Anh chuyên nghiệp. Tài liệu này là **giai đoạn 1**: chốt quy ước cho mã
+mới và công cụ kiểm tra tên mới. Chưa đổi tên hàng loạt mã hiện có —
+đổi tên chạm parity Python/Rust, golden `sinh.json`, khóa API/JSON và
+tên cột CSDL, nên phải làm theo đợt nhỏ có Kiểm tổng trước deploy.
+
+## Mã mới viết từ nay
+
+- Định danh (biến, hàm, lớp, tham số, mô-đun, file mã mới): tiếng Anh
+  chuyên nghiệp, đúng kiểu theo ngôn ngữ — Python/Rust `snake_case`,
+  component Vue `PascalCase`, TypeScript/tài liệu `kebab-case`
+  (xem thêm [quy-uoc-ten-file.md](quy-uoc-ten-file.md)).
+- Comment và docstring của mã mới: tiếng Anh, giải thích *vì sao* chứ
+  không nhắc lại mã làm gì; `TODO` kèm chủ việc hoặc số issue.
+- Chuỗi hiển thị cho người dùng, thông báo lỗi nghiệp vụ, dữ liệu
+  nghiệp vụ và tài liệu hướng dẫn: giữ tiếng Việt có dấu như hiện nay.
+  Đây không phải định danh, không đổi theo quy ước này.
+- Thuật ngữ nghiệp vụ không có bản dịch gọn (GCN, CCCD, ĐKĐĐ, VBDLIS)
+  giữ nguyên dạng viết tắt không dấu trong định danh khi cần, ví dụ
+  `gcn_number`, `vbdlis_batch_id`; giải thích ở docstring lần đầu.
+
+## Không đổi trong giai đoạn này
+
+- Khóa API/JSON, tên tuyến, tên cột/bảng CSDL, migration sqlx đã
+  deploy: đổi là vỡ tương thích — cần quyết định riêng của Walter,
+  kèm kế hoạch tương thích ngược, không gộp vào đợt đổi tên thường.
+- Tên đã ghim trong golden/parity test: chỉ đổi khi sửa cả hai phía
+  Python và Rust cùng lúc trong một PR, kèm Kiểm tổng.
+- File đã xuất bản/đang dùng chung (docs viết hoa của #1041, file TDP
+  trên Drive): không đổi tên khi chưa chắc chắn về link/tham chiếu.
+
+## Công cụ kiểm tra tên mới
+
+`scripts/check_new_identifiers.py` quét định danh Python (hàm, lớp,
+tham số, biến gán) và báo tên trông như tiếng Việt không dấu hoặc có
+dấu. Chuỗi hiển thị và comment không bị quét. Công cụ chỉ báo, không
+tự sửa mã; mặc định thoát 0 (tư vấn), `--strict` mới thoát 1.
+
+```bash
+# Kiểm các file sắp commit; --base chỉ báo tên mới so với bản cũ,
+# không báo lại toàn bộ tên cũ trong file legacy vừa chạm vào.
+python -X utf8 scripts/check_new_identifiers.py --base HEAD <file.py>...
+# Tên đã ghim bởi API/golden thì cho qua tường minh:
+python -X utf8 scripts/check_new_identifiers.py --allow vbdlis_id <file.py>
+```
+
+Giới hạn đã biết: mới quét Python; Rust/Vue kiểm bằng mắt theo quy
+ước trên cho tới khi có đợt riêng. Danh sách token trong script là
+từ miền đất đai hay gặp, không phải từ điển đầy đủ — tên không bị báo
+không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
+
+## Lộ trình các đợt sau (chưa làm)
+
+1. Đợt theo mô-đun nhỏ, ít chạm parity trước (script độc lập, test),
+   mỗi đợt một PR, chạy Kiểm tổng trước khi gộp/deploy.
+2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
+   golden trong cùng lần, ghi rõ trong mô tả PR.
+3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
+   khi chạm vào chúng; migration đã deploy không sửa.
+4. Mở rộng công cụ kiểm tra sang Rust/Vue khi đợt đầu tiên của hai
+   ngôn ngữ đó bắt đầu.
