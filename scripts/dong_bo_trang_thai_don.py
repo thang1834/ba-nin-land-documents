@@ -43,6 +43,9 @@ from pathlib import Path
 import openpyxl
 from openpyxl.utils import get_column_letter
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # gốc repo: ánh xạ TDP dùng chung với máy chủ
+from trung_tam.sheet_tdp import FILE_TDP_MAC_DINH  # noqa: E402
+
 # Cùng danh mục với trung_tam/ban_do.py TRANG_THAI_DON / IN_LAI (gồm 'đất đấu thầu' từ migration 0009);
 # '' = chưa đánh dấu. Test giữ khớp bằng cách đọc hai hằng này, không nhập trung_tam (script máy quản trị).
 TRANG_THAI_DON = ('', 'đã thu đơn', 'đã thu hồi', 'đã scan gcn', 'đã kiểm, chưa ký', 'bán', 'đất đấu thầu')
@@ -52,16 +55,8 @@ COT_DONG_BO = {'Trạng thái đơn': ('Trạng thái', TRANG_THAI_DON), 'In l�
 SHEET_NGUON = ('Đất ở', 'Đất NN', 'Đất khác')
 NGOAI_DS = 'Ngoài danh sách phân loại'   # = quy_chu.NGOAI_DS: thửa ngoài danh sách phân loại, TDP thường trống
 
-# Ánh xạ TDP Việt Yên → file sheet trên Drive (15/12/2026). Chỉ 5 TDP đã có file trạng thái riêng; TDP khác
-# (kể cả Đức Liễn đã nhập CSDL nhưng chưa có file sheet trạng thái) chưa ánh xạ — thửa của chúng bị bỏ qua
-# và liệt kê, không ghi nhầm sang file TDP khác. Ghi đè/thêm bằng --cau-hinh (JSON cùng dạng).
-FILE_TDP_MAC_DINH = {
-    'Mỏ Thổ': {'drive_id': '1Acd0b974ybLI6IBg3r0imycEsJQ023EN', 'ten_file': 'TDP Mỏ Thổ'},
-    'Ngân Xuân': {'drive_id': '1iXdlaLrjHU1CK_aQwtLLWZXFm7dPEC5B', 'ten_file': 'TDP Ngân Xuân'},
-    'Minh Đức': {'drive_id': '14fy2EkkWdFXs0xmfQYq733UiSOk3tOww', 'ten_file': 'TDP Minh Đức'},
-    'Dục Quang': {'drive_id': '185YdS3swuVwnVXUNt5kG3WaH0Zu53R-f', 'ten_file': 'TDP Dục Quang'},
-    'Như Thiết': {'drive_id': '1E7IV45sOH8hAEpmFKC-XL_Kx1_iwrLt2', 'ten_file': 'TDP Như Thiết'},
-}
+# Ánh xạ TDP → file Drive: trung_tam/sheet_tdp.py (dùng chung với nút "Mở sheet Drive" trên bản đồ).
+# Ghi đè/thêm bằng --cau-hinh (JSON cùng dạng).
 
 
 def chuan(v):
