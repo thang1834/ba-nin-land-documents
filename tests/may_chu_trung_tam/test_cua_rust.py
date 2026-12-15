@@ -1227,7 +1227,10 @@ def test_hang_so_chep_tay_khop_ban_python():
     for tep, ten, gt in (('don.rs', 'MA_KHACH_MAY', don_dkdd.MA_KHACH_MAY), ('don.rs', 'TEN_MAY_QUAN_TRI', don_dkdd.TEN_MAY_QUAN_TRI)):
         assert hang(tep, ten) == f'"{gt}"', ten
     assert re.findall(r'"([^"]+)"', hang('tiep_nhan.rs', 'CHO')) == list(tiep_nhan.CHO)
-    assert f"LIKE '{don_dkdd.MA_KHACH_MAY}%'" in (tuyen / 'don.rs').read_text('utf-8')
+    from trung_tam.csdl import thoat_like
+    # #1031: tiền tố thoát _ của LIKE kèm ESCAPE, như startswith(autoescape=True) bên Python
+    mau = thoat_like(don_dkdd.MA_KHACH_MAY).replace('\\', '\\\\')   # trong chuỗi Rust, mỗi dấu chéo viết gấp đôi
+    assert f"LIKE '{mau}%' ESCAPE '\\\\'" in (tuyen / 'don.rs').read_text('utf-8')
     assert re.findall(r'"([^"]+)"', re.search(r'contains\(&trang_thai\.as_str\(\)\)', (tuyen / 'tho.rs').read_text('utf-8')) and
                       re.search(r'\[("cho", "dang_lam")\]', (tuyen / 'tho.rs').read_text('utf-8'))[1]) == list(__import__('trung_tam.viec').viec.DANG_MO)
 
