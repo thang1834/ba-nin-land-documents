@@ -450,7 +450,7 @@ pub fn tim_xu_dong(cac_to: &[(String, V)], chuoi: &str, toi_da: usize) -> Kq<V> 
         return Ok(V::Ds(Vec::new()));
     }
     let mut thay = std::collections::HashSet::new();
-    let mut ra: Vec<((Vec<(bool, i64, String)>, String), V)> = Vec::new();
+    let mut ra = Vec::new();
     for (to, ds) in cac_to {
         for e in ds.ds()? {
             let ten = match e.lay("ten") {
