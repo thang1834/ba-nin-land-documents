@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue'
-import { vi } from '@nuxt/ui/locale'
+import { computed, defineAsyncComponent } from 'vue'
+import { en, vi } from '@nuxt/ui/locale'
+import { ngonNgu } from './ngon-ngu'
 import AppShell from './components/chung/AppShell.vue'
 import { laTrangChup } from './components/chup/chup'
 
@@ -9,13 +10,15 @@ import { laTrangChup } from './components/chup/chup'
 const TrangChup = defineAsyncComponent(() => import('./components/chup/TrangChup.vue'))
 const chup = laTrangChup()
 
-// Thông báo nổi góc trên phải, kiểu tối (01 mục 9); không gọi useColorMode() ở đâu (chỉ giao diện sáng — 00 mục 1).
+// Thông báo nổi góc trên phải (01 mục 9); sáng/tối do sang-toi.ts gắn lớp .dark (#1047), ngôn ngữ của thành phần
+// Nuxt UI (lịch, phân trang…) theo lựa chọn vi/en (#1046) — chuỗi của mình qua chu() ở ngon-ngu.ts.
 // Trang Chụp (điện thoại): dưới giữa, không che phần đầu trang.
+const locale = computed(() => (ngonNgu.value === 'en' ? en : vi))
 const toaster = { position: chup ? 'bottom-center' as const : 'top-right' as const, duration: 5000, max: chup ? 2 : 5 }
 </script>
 
 <template>
-  <UApp :locale="vi" :toaster="toaster" :tooltip="{ delayDuration: 150 }">
+  <UApp :locale="locale" :toaster="toaster" :tooltip="{ delayDuration: 150 }">
     <TrangChup v-if="chup" />
     <AppShell v-else />
   </UApp>

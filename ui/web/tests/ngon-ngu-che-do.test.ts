@@ -1,0 +1,123 @@
+// Nền tảng i18n vi/en + sáng/tối (15/12/2026 — #1046/#1047): bảng chuỗi đủ khóa hai ngôn ngữ, đổi ngôn ngữ lưu lại và
+// gắn lang; chế độ sáng/tối theo hệ thống mặc định, chọn tay lưu lại và gắn lớp .dark; token tối trong main.css đủ
+// tương phản như token sáng (kha-nang-truy-cap.test.ts lo bản sáng).
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CHU, chu, datNgonNgu, ganNgonNgu, ngonNgu } from '../src/ngon-ngu'
+import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
+
+const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
+
+beforeEach(() => {
+  localStorage.clear()
+  document.documentElement.classList.remove('dark')
+  document.documentElement.removeAttribute('style')
+  datNgonNgu('vi')
+  localStorage.clear()                       // datNgonNgu vừa lưu 'vi': xóa để mỗi ca tự đặt trạng thái lưu của nó
+})
+afterEach(() => { vi.unstubAllGlobals() })
+
+describe('i18n vi/en (#1046)', () => {
+  it('bảng en đủ đúng mọi khóa của vi và không chuỗi nào rỗng', () => {
+    expect(Object.keys(CHU.en).sort()).toEqual(Object.keys(CHU.vi).sort())
+    for (const nn of ['vi', 'en'] as const)
+      for (const [khoa, s] of Object.entries(CHU[nn])) expect(s.trim().length, `${nn} ${khoa}`).toBeGreaterThan(0)
+  })
+
+  it('mặc định tiếng Việt; chu() thay tham số, thiếu tham số thì giữ {ten}', () => {
+    expect(ganNgonNgu()).toBe('vi')
+    expect(chu('vo.tim_trang')).toBe('Tìm trang')
+    expect(chu('vo.khong_thay', { tu: 'abc' })).toBe('Không thấy gì khớp “abc”')
+    expect(chu('vo.khong_thay')).toContain('{tu}')
+  })
+
+  it('đổi sang en: chuỗi đổi ngay, lang gắn en, lựa chọn lưu lại cho lần mở sau', () => {
+    datNgonNgu('en')
+    expect(chu('vo.tim_trang')).toBe('Find page')
+    expect(document.documentElement.lang).toBe('en')
+    expect(localStorage.getItem('gtdd_ngon_ngu')).toBe('en')
+    datNgonNgu('vi')                         // giả lập tải lại trang: ganNgonNgu đọc lại lựa chọn đã lưu
+    localStorage.setItem('gtdd_ngon_ngu', 'en')
+    expect(ganNgonNgu()).toBe('en')
+    expect(ngonNgu.value).toBe('en')
+  })
+
+  it('giá trị lưu lạ → về tiếng Việt', () => {
+    localStorage.setItem('gtdd_ngon_ngu', 'fr')
+    expect(ganNgonNgu()).toBe('vi')
+  })
+})
+
+/** Giả lập prefers-color-scheme của hệ thống. */
+function heThongToi(toi: boolean) {
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: toi && q.includes('dark'), media: q, addEventListener: () => {}, removeEventListener: () => {},
+  }))
+}
+
+describe('sáng/tối (#1047)', () => {
+  it('mặc định theo hệ thống: hệ thống tối → lớp .dark, hệ thống sáng → không', () => {
+    heThongToi(true)
+    expect(ganCheDo()).toBe('he-thong')
+    expect(dangToi.value).toBe(true)
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(document.documentElement.style.colorScheme).toBe('dark')
+    heThongToi(false)
+    ganCheDo()
+    expect(dangToi.value).toBe(false)
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    expect(document.documentElement.style.colorScheme).toBe('light')
+  })
+
+  it('chọn tay thắng hệ thống và lưu lại; giá trị lưu lạ → theo hệ thống', () => {
+    heThongToi(true)
+    ganCheDo()
+    datCheDo('sang')
+    expect(dangToi.value).toBe(false)
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    expect(localStorage.getItem('gtdd_che_do')).toBe('sang')
+    expect(ganCheDo()).toBe('sang')          // tải lại trang vẫn sáng dù hệ thống tối
+    localStorage.setItem('gtdd_che_do', 'xanh')
+    expect(ganCheDo()).toBe('he-thong')
+    expect(dangToi.value).toBe(true)
+  })
+
+  it('nút chuyển đi vòng theo hệ thống → sáng → tối → theo hệ thống', () => {
+    expect(cheDoKeTiep('he-thong')).toBe('sang')
+    expect(cheDoKeTiep('sang')).toBe('toi')
+    expect(cheDoKeTiep('toi')).toBe('he-thong')
+    expect(cheDo.value).toBeDefined()
+  })
+
+  it('main.css có khối .dark khai đủ token --gtdd-* và --ui-* mà :root đè', () => {
+    const khoi = /\.dark\s*\{([\s\S]*?)\n\}/.exec(mainCss)?.[1] ?? ''
+    expect(khoi.length).toBeGreaterThan(0)
+    for (const bien of ['--ui-primary', '--ui-bg', '--ui-text', '--ui-border', '--ui-success', '--ui-warning', '--ui-error',
+      '--ui-text-muted', '--ui-text-dimmed', '--gtdd-chinh', '--gtdd-nen', '--gtdd-nen-phu', '--gtdd-chu', '--gtdd-vien',
+      '--gtdd-thanh-ben', '--gtdd-thanh-ben-vien', '--gtdd-muc-re', '--gtdd-muc-mo', '--gtdd-chu-phu', '--gtdd-bieu-tuong',
+      '--gtdd-nhan-noi', '--gtdd-toast'])
+      expect(khoi, bien).toContain(`${bien}:`)
+  })
+
+  it('chữ phụ và chữ chính bản tối đủ tương phản ≥ 4,5 : 1 trên mọi nền tối', () => {
+    const khoi = /\.dark\s*\{([\s\S]*?)\n\}/.exec(mainCss)![1]!
+    const bien = (ten: string) => new RegExp(`--${ten}:\\s*(#[0-9a-fA-F]{6})\\b`).exec(khoi)![1]!
+    const kenh = (v: number) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
+    const doSang = (m: string) => {
+      const [r, g, b] = [1, 3, 5].map(i => kenh(parseInt(m.slice(i, i + 2), 16))) as [number, number, number]
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const tuongPhan = (a: string, b: string) => {
+      const [sang, toi] = [doSang(a), doSang(b)].sort((x, y) => y - x) as [number, number]
+      return (sang + 0.05) / (toi + 0.05)
+    }
+    for (const chuMau of ['gtdd-chu', 'gtdd-chu-phu', 'ui-text-dimmed'])
+      for (const nen of ['gtdd-nen', 'gtdd-nen-phu', 'gtdd-thanh-ben', 'gtdd-muc-re', 'gtdd-muc-mo'])
+        expect(tuongPhan(bien(chuMau), bien(nen)), `${chuMau} trên ${nen}`).toBeGreaterThanOrEqual(4.5)
+    // màu trạng thái giữ ý nghĩa, đủ đọc trên nền trang tối
+    for (const mau of ['ui-success', 'ui-warning', 'ui-error'])
+      expect(tuongPhan(bien(mau), bien('gtdd-nen')), mau).toBeGreaterThanOrEqual(4.5)
+  })
+})
