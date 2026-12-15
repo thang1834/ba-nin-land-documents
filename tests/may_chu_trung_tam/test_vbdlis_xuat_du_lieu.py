@@ -11,7 +11,7 @@ import pytest
 
 from trung_tam.vbdlis_xuat_du_lieu import (
     COT_DANH_SACH, COT_XUAT, chia_phan, doi_mdsd_dat_o, hang_cua_tb, kiem_tra_tb,
-    tao_so_bien_nhan, viet_csv, xuat_dot,
+    clean_batch_name, tao_so_bien_nhan, viet_csv, xuat_dot,
 )
 
 CAM_LY = {
@@ -138,13 +138,13 @@ def test_xuat_dot_dau_ra_csv_bom_giu_so_0_dau_va_danh_sach():
     assert bao_cao['so_tb'] == 2 and bao_cao['so_thua'] == 3 and bao_cao['so_tb_khong_xuat'] == 1
     assert [p['so_tb'] for p in bao_cao['phan']] == [1, 1]
     assert bao_cao['tb_khong_xuat'][0]['tb'] == '3'
-    van_ban = open('/tmp/vbdlis-phase2-test/du-lieu-Mau 01-12-Phan-1.csv', encoding='utf-8').read()
+    van_ban = open('/tmp/vbdlis-phase2-test/du-lieu-Mau-01-12-Phan-1.csv', encoding='utf-8').read()
     assert van_ban.startswith('\ufeffTB,Dòng,Họ tên')
     doc = list(csv.reader(io.StringIO(van_ban)))
     assert doc[1][7] == '001085012345' and doc[3][10] == '56.5'   # số 0 đầu + dấu chấm giữ nguyên
-    assert 'ONT+CLN' in open('/tmp/vbdlis-phase2-test/du-lieu-Mau 01-12-Phan-2.csv',
+    assert 'ONT+CLN' in open('/tmp/vbdlis-phase2-test/du-lieu-Mau-01-12-Phan-2.csv',
                              encoding='utf-8').read()
-    ds_csv = open('/tmp/vbdlis-phase2-test/danh-sach-Mau 01-12.csv', encoding='utf-8').read()
+    ds_csv = open('/tmp/vbdlis-phase2-test/danh-sach-Mau-01-12.csv', encoding='utf-8').read()
     assert 'KH2959.07519.12.45' in ds_csv and 'KH2959.07519.12.47' in ds_csv
 
 
@@ -162,3 +162,23 @@ def test_viet_csv_trung_hoa_o_cong_thuc():
 def test_xuat_dot_khong_tb_nao_duoc_thi_loi():
     with pytest.raises(ValueError, match='không có TB nào xuất được'):
         xuat_dot([_tb(thua=[])], CAM_LY, 'Rong', 1, '/tmp/vbdlis-phase2-test')
+
+
+def test_clean_batch_name_lam_sach_ten_dot():
+    # #1041: tên đợt tự do không đi thẳng vào tên file (dấu, khoảng trắng, ký tự cấm, ../)
+    assert clean_batch_name('Cẩm Lý 01-12') == 'Cam-Ly-01-12'
+    assert clean_batch_name('Đợt 1: Việt/Yên*?') == 'Dot-1-Viet-Yen'
+    assert clean_batch_name('../../etc') == 'etc'
+    assert clean_batch_name('  --..--  ') == 'dot'
+    assert clean_batch_name('') == 'dot'
+    assert clean_batch_name('Cam-Ly-01-12') == 'Cam-Ly-01-12'   # tên đã sạch giữ nguyên
+    assert len(clean_batch_name('x' * 200)) == 60
+
+
+def test_xuat_dot_ten_dot_ban_thi_ten_file_sach_bao_cao_giu_ten_goc(tmp_path):
+    bao_cao = xuat_dot([_tb('1', thua=[THUA_NN])], CAM_LY, 'Cẩm Lý 01/12', 1, tmp_path)
+    assert bao_cao['dot'] == 'Cẩm Lý 01/12'
+    assert bao_cao['phan'][0]['tep'] == 'du-lieu-Cam-Ly-01-12-Phan-1.csv'
+    assert bao_cao['danh_sach'] == 'danh-sach-Cam-Ly-01-12.csv'
+    assert bao_cao['khong_xuat'] == 'khong-xuat-Cam-Ly-01-12.csv'
+    assert (tmp_path / bao_cao['phan'][0]['tep']).is_file()

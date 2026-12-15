@@ -29,6 +29,8 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [cac-buoc.md](cac-buoc.md) | Bước 0, 1, 2, 4, 5 chi tiết (tham số, quy tắc đã chốt; Bước 3 đã gỡ), rà soát OCR, tình trạng toàn trình, báo cáo ngày, chấm điểm OCR, đọc bản đồ DGN | Kỹ thuật |
 | [giao-dien.md](giao-dien.md) | Giao diện (SPA trên máy chủ trung tâm): khởi động, thanh bên, từng trang | Kỹ thuật |
 | [may-chu-trung-tam.md](may-chu-trung-tam.md) | Máy chủ trung tâm `trung_tam/` (API + PostgreSQL cho app Windows / Mac / Android / iPhone, từ 14/11/2026): chạy trên máy dev, cấu hình, bảng nền, dạng lỗi, đăng nhập, đồng bộ, bảng rà soát OCR trong CSDL (GĐ3), tiếp nhận hồ sơ quét + đơn ĐKĐĐ (GĐ6–7), máy thợ nhận việc OCR (GĐ5), Alembic, test, các giai đoạn, dựng và cập nhật máy chủ thật | Kỹ thuật, Quản trị |
+| [quy-uoc-ten-file.md](quy-uoc-ten-file.md) | Quy ước đặt tên file trong repo và file xuất (ngày ISO, header UTF-8 RFC 5987, làm sạch tên đợt VBDLIS) — issue #1041 | Kỹ thuật |
+| [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-tieng-anh.md) | Quy ước tên biến/hàm/comment tiếng Anh cho mã mới + công cụ kiểm tra tên mới, lộ trình đổi tên theo đợt — issue #1045 giai đoạn 1 | Kỹ thuật |
 | [vbdlis-xuat-du-lieu.md](vbdlis-xuat-du-lieu.md) | Exporter VBDLIS Giai đoạn 2 (07/12/2026): xuất CSV 19 cột nạp extension Điền Nhanh từ danh sách TB + cấu hình địa bàn; bảng ánh xạ từng cột, quy tắc thiếu dữ liệu, số biên nhận, chia phần | Kỹ thuật |
 | [bao-mat-luu-tru.md](bao-mat-luu-tru.md) | Dữ liệu cá nhân, kho mã, OCR bằng LLM, khóa API | Kỹ thuật, Quản trị |
 | [bao-tri.md](bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, CI, mốc quyết định nghiệp vụ (từ 21/11/2026; mốc cũ hơn ở [luu-tru/](luu-tru/moc-quyet-dinh-2026-10-11.md)) | Kỹ thuật |

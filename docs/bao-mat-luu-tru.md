@@ -105,7 +105,7 @@ Hai việc đưa dữ liệu cá nhân ra ngoài máy (mục 2 và 3) đều ghi
 | OCR bằng LLM qua 9router (mục 2, dùng từ 22/10/2026) | Ảnh GCN, thẻ CCCD, hồ sơ đơn ĐKĐĐ, Phiếu kê thửa (cả trang hay phần cắt) gửi tới nhà cung cấp model — đúng các loại `config.LLM_DUOC_GUI` | *chưa ghi* | *chưa ghi* | *chưa ghi* | *chưa ghi* |
 | Kho Google Drive + Sheets (mục 3, kế hoạch duyệt 26/10/2026) | Hồ sơ quét, sổ theo dõi, bảng rà soát trên Drive của Gmail kho | *chưa ghi* | *chưa ghi* | *chưa ghi* | *chưa ghi* |
 
-Khi đổi nhà cung cấp model, đổi tài khoản kho hay mở rộng sang địa bàn khác, xem lại phạm vi của văn bản đã ghi và sửa dòng tương ứng.
+Khi đổi nhà cung cấp model, đổi tài khoản kho hay mở rộng sang địa bàn khác, xem lại phạm vi của văn bản đã ghi và sửa dòng tương ứng. Thứ tự điền (BM-10, #1077): (1) quản trị ghi số / ký hiệu, ngày, người ký, phạm vi và thời hạn từ văn bản thật — không điền số đoán; (2) đối chiếu phạm vi với `config.LLM_DUOC_GUI`, bớt loại ảnh văn bản không gồm (cả hằng Rust cùng tên, dựng lại và cập nhật máy thợ); (3) chạy cổng kiểm khô `scripts/kiem_cong_van_hanh.py` mục BM-10 để xác nhận bảng không còn ô chưa ghi.
 
 ---
 
