@@ -237,14 +237,24 @@ export interface BanDo {
   huy: () => void
 }
 
-export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
+export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean }): BanDo {
+  // tv: màn hình trưng bày chỉ xem (16/12/2026) — không tương tác, không ô tìm/nút, nhãn số thửa + xứ đồng,
+  // không tên chủ, không tooltip thông tin chủ, không ghi lựa chọn vào localStorage của trang thường
+  const TV = !!tuyChon?.tv
   const map = L.map(el, { center: [21.27, 106.1], zoom: 17, maxZoom: 22, attributionControl: false, zoomControl: false })
   let D: DuLieuTo | null = null
   let BOI: DuLieuTo['bo'] = { chinh: { ma: '', ten: '', mau: '#333' }, phu: null }
   let MAU: Record<string, string> = {}
   const CAI = docCai()
+  if (TV) {
+    Object.assign(CAI, { mau: 'to', nhan: true, ten: false, xuDong: true, an: [], view: null, bang: false,
+      lop: { chinh: true, phu: false }, nhanPhu: false, chiKhac: false, swipe: false, full: false })
+    delete CAI.timSau
+    map.dragging.disable(); map.scrollWheelZoom.disable(); map.doubleClickZoom.disable()
+    map.touchZoom.disable(); map.boxZoom.disable(); map.keyboard.disable()
+  }
   let timCho: { to: string; thua: string } | null = null
-  function ghi() { try { localStorage.setItem(KHOA_LUU, JSON.stringify(CAI)) } catch { /* bỏ qua */ } }
+  function ghi() { if (TV) return; try { localStorage.setItem(KHOA_LUU, JSON.stringify(CAI)) } catch { /* bỏ qua */ } }
 
   // ---- nền
   let lopNen: L.TileLayer | null = null
@@ -288,19 +298,19 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     lopPhu = L.geoJSON(D!.phu as any, {
       pane: 'pPhu', renderer: rPhu, style: kieuPhu,
       onEachFeature: (f: any, l: any) => {
-        l.bindTooltip(moTa(f.properties, BOI.phu ? BOI.phu.ten : '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
+        if (!TV) l.bindTooltip(moTa(f.properties, BOI.phu ? BOI.phu.ten : '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
         l.on('mouseover', () => l.setStyle({ weight: 4 }))
         l.on('mouseout', () => l.setStyle(kieuPhu()))
-        l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'phu') })
+        if (!TV) l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'phu') })
       },
     } as any).addTo(map)
     lop = L.geoJSON(D!.chinh as any, {
       pane: 'pChinh', renderer: rChinh, style: kieuChinh,
       onEachFeature: (f: any, l: any) => {
-        l.bindTooltip(moTa(f.properties, '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
+        if (!TV) l.bindTooltip(moTa(f.properties, '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
         l.on('mouseover', () => { if (l !== noiBat) l.setStyle({ stroke: true, weight: 4, color: '#ffeb3b' }) })
         l.on('mouseout', () => { if (l !== noiBat) l.setStyle(kieuChinh(l.feature)) })
-        l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'chinh') })
+        if (!TV) l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'chinh') })
       },
     } as any).addTo(map)
   }
@@ -871,6 +881,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
 
   // ---- phím tắt (chỉ khi bản đồ đang hiện và không gõ trong ô nhập)
   function phim(ev: KeyboardEvent, trongO: boolean): boolean {
+    if (TV) return false   // remote do trang TV xử lý (tờ trước/sau, dừng/tiếp)
     if (ev.key === 'Escape') {
       dongHop(); anDs()
       if (trongO) (ev.target as HTMLElement).blur(); else if (CAI.full) datFull(false); else timThua('')

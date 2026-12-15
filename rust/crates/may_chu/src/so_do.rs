@@ -136,18 +136,25 @@ impl SoDo {
                 .bind(self.tu_luc)
                 .execute(&mut *gd)
                 .await?;
-            for (tuyen, d) in &ds {
+            // Một câu INSERT cho mọi mẫu tuyến (UNNEST) thay vì một câu cho mỗi dòng: mỗi lần đọc
+            // so-do đều ghi xuống đồng bộ trong lúc giữ khoa_ghi, và số mẫu tuyến lên tới vài trăm —
+            // ghi từng dòng là vài trăm vòng đi-về CSDL nối tiếp trong giao dịch, trên máy chạy CI
+            // đang tải (4 worker xdist) đủ chậm để chạm ngưỡng timeout của test so-do-viec (#1052).
+            if !ds.is_empty() {
+                let (tuyen, so, loi_5xx, cham, tong_ms, lon_nhat_ms) = mang_ghi(&ds);
                 sqlx::query(
                     "INSERT INTO so_do_tuyen (tuyen, tu_luc, so_yeu_cau, loi_5xx, cham, tong_ms, lon_nhat_ms)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                     SELECT t.tuyen, $1, t.so_yeu_cau, t.loi_5xx, t.cham, t.tong_ms, t.lon_nhat_ms
+                     FROM UNNEST($2::text[], $3::bigint[], $4::bigint[], $5::bigint[], $6::float8[], $7::float8[])
+                          AS t(tuyen, so_yeu_cau, loi_5xx, cham, tong_ms, lon_nhat_ms)",
                 )
-                .bind(tuyen)
                 .bind(self.tu_luc)
-                .bind(i64::try_from(d.so).unwrap_or(i64::MAX))
-                .bind(i64::try_from(d.loi_5xx).unwrap_or(i64::MAX))
-                .bind(i64::try_from(d.cham).unwrap_or(i64::MAX))
-                .bind(d.tong_ms)
-                .bind(d.lon_nhat_ms)
+                .bind(tuyen)
+                .bind(so)
+                .bind(loi_5xx)
+                .bind(cham)
+                .bind(tong_ms)
+                .bind(lon_nhat_ms)
                 .execute(&mut *gd)
                 .await?;
             }
@@ -168,6 +175,20 @@ impl SoDo {
             ghi!("số đo: không ghi được xuống PostgreSQL ({})", crate::loi_api::loai_csdl(&e));
         }
     }
+}
+
+/// Ảnh số đo → các mảng cột cho câu INSERT ... UNNEST của `ghi_xuong` (thứ tự giữ nguyên như `anh`).
+#[allow(clippy::type_complexity)]
+fn mang_ghi(ds: &[(String, Dong)]) -> (Vec<String>, Vec<i64>, Vec<i64>, Vec<i64>, Vec<f64>, Vec<f64>) {
+    let kep = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+    (
+        ds.iter().map(|(t, _)| t.clone()).collect(),
+        ds.iter().map(|(_, d)| kep(d.so)).collect(),
+        ds.iter().map(|(_, d)| kep(d.loi_5xx)).collect(),
+        ds.iter().map(|(_, d)| kep(d.cham)).collect(),
+        ds.iter().map(|(_, d)| d.tong_ms).collect(),
+        ds.iter().map(|(_, d)| d.lon_nhat_ms).collect(),
+    )
 }
 
 /// Giây epoch (float) lúc này.
@@ -287,5 +308,20 @@ mod test {
         assert_eq!(ds[1].1.tong_ms, 40.0);
         assert_eq!(ds[1].1.lon_nhat_ms, 30.0);
         assert_eq!(sd.tu_choi(), 1);
+    }
+
+    #[test]
+    fn mang_ghi_giu_thu_tu_va_kep_so_lon() {
+        let sd = SoDo::moi();
+        sd.ghi("GET /a", 200, 10.0, false);
+        sd.ghi("GET /b", 500, 30.0, true);
+        let (tuyen, so, loi_5xx, cham, tong_ms, lon_nhat_ms) = mang_ghi(&sd.anh());
+        assert_eq!(tuyen, ["GET /b", "GET /a"]);
+        assert_eq!(so, [1, 1]);
+        assert_eq!(loi_5xx, [1, 0]);
+        assert_eq!(cham, [1, 0]);
+        assert_eq!(tong_ms, [30.0, 10.0]);
+        assert_eq!(lon_nhat_ms, [30.0, 10.0]);
+        assert!(mang_ghi(&[]).0.is_empty());
     }
 }
