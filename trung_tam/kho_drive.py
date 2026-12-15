@@ -6,6 +6,7 @@ mục 5d, docs/quan-tri-may-chu.md mục 3).
   python -m trung_tam.kho_drive muc-luc [--thu]
   python -m trung_tam.kho_drive ban-giao
   python -m trung_tam.kho_drive doi-ten-he-thong [--thu]
+  python -m trung_tam.kho_drive don-dau-chet [--liet-ke] [--sao-luu ĐƯỜNG_DẪN] [--xoa --xac-nhan "XOA <số> DAU CHET"]
 
 `ban-giao`: chép báo cáo Bước 5 vừa xuất trên máy chủ (kèm Thông báo, gói hồ sơ GCN / GT) vào thư mục "Bàn giao tự động — <xã>" trên
 Drive (trung_tam/ban_giao_drive.py, timer banin-ban-giao 2 phút / lần).
@@ -15,6 +16,13 @@ timer banin-muc-luc 15 phút / lần). `--thu`: chỉ in số mục sẽ thêm /
 
 `doi-ten-he-thong`: đổi tên TẠI CHỖ (giữ ID, không đụng gì bên trong) thư mục hệ thống — nơi giữ bản gốc kho tệp + bản sao lưu — từ
 "Bá Nin — sao lưu máy chủ" thành "Bá Nin — hệ thống (không sửa)". Chỉ chạy tay, một lần. `--thu`: chỉ in thư mục tìm thấy.
+
+`don-dau-chet`: dấu .drive/ trỏ tới tệp Drive không còn (sha không còn trong kho_tep trên Drive, hay id trong dấu lệch id đang có —
+sự cố 12/2026, #1078: dấu chết làm dong-bo tưởng tệp đã lên Drive rồi dọn bản trên đĩa). Mặc định chỉ LIỆT KÊ (chạy thử): không xóa,
+không ghi gì, không tạo thư mục trên Drive. Chỉ xóa khi có cả `--xoa` và `--xac-nhan "XOA <số dấu chết> DAU CHET"` khớp số vừa liệt kê;
+trước khi xóa sao lưu toàn bộ .drive/ thành .tar.gz và kiểm lại bản sao. Không bao giờ đụng tệp dữ liệu trên đĩa hay tệp trên Drive;
+dấu không hợp lệ (tên không phải sha256, id rỗng) chỉ báo, không xóa. Chạy tay khi timer banin-kho-drive đang tắt — quy trình đầy đủ
+(dry-run → Walter duyệt → xóa → dong-bo tải lại → kiểm → mới bật timer) ở docs/quan-tri-may-chu.md mục Kho tệp.
 
 `danh-dau-lai`: ghi dấu cho mọi tệp kho đang có trên Drive — dựng lại máy chủ từ bản sao lưu (khôi phục CSDL) thì chạy lệnh này thay vì
 tải cả kho về: tệp được tải về dần khi có người mở.
@@ -43,6 +51,8 @@ in, mã thoát, dấu .drive/ và lệnh ghi Drive; bản Rust nhường (mã 75
 
 import argparse
 import json
+import re
+import tarfile
 import os
 import sys
 import threading
@@ -305,6 +315,128 @@ def dong_bo(kho, tao_dr, tran_byte, giu=None, in_ra=print):
     return kq
 
 
+_SHA256 = re.compile(r'^[0-9a-f]{64}$')
+
+
+def dau_tren_dia(kho):
+    """({sha256: id Drive ghi trong dấu}, [đường dẫn dấu không hợp lệ]) — quét .drive/<2>/<2>/<sha256>. Dấu không hợp lệ: tên không
+    phải sha256 đúng tiền tố thư mục, hay nội dung (id) rỗng / không đọc được; chỉ báo, không bao giờ tự xóa."""
+    goc = kho.goc / THU_MUC_DAU
+    dau, hong = {}, []
+    if not goc.is_dir():
+        return dau, hong
+    for c1 in sorted(os.scandir(goc), key=lambda e: e.name):
+        if not c1.is_dir():
+            hong.append(c1.path)
+            continue
+        for c2 in sorted(os.scandir(c1.path), key=lambda e: e.name):
+            if not c2.is_dir():
+                hong.append(c2.path)
+                continue
+            for f in sorted(os.scandir(c2.path), key=lambda e: e.name):
+                if not f.is_file() or not _SHA256.match(f.name) or not f.name.startswith(c1.name + c2.name):
+                    hong.append(f.path)
+                    continue
+                try:
+                    id_drive = Path(f.path).read_text(encoding='ascii').strip()
+                except (OSError, UnicodeDecodeError):
+                    id_drive = ''
+                if id_drive:
+                    dau[f.name] = id_drive
+                else:
+                    hong.append(f.path)
+    return dau, hong
+
+
+def _thu_muc_kho_chi_doc(dr):
+    """id thư mục kho_tep trên Drive, CHỈ ĐỌC: chưa có thư mục hệ thống / kho_tep thì dừng báo — không tạo (khác thu_muc_kho).
+    don-dau-chet dựa vào liệt kê này để kết luận dấu chết; tạo thư mục trống rồi kết luận mọi dấu đều chết là xóa nhầm."""
+    goc, con = goc_he_thong(dr)
+    if goc is None:
+        raise LoiThuMucHeThong('Drive chưa có thư mục hệ thống nào — không kết luận được dấu chết; dừng, không xóa gì.')
+    kho = [f for f in con if f['name'] == TEN_KHO]
+    if not kho:
+        raise LoiThuMucHeThong(f'Thư mục hệ thống "{goc["name"]}" không có thư mục con {TEN_KHO} — không kết luận được dấu chết; '
+                               'dừng, không xóa gì, không tạo thư mục.')
+    return kho[0]['id']
+
+
+def _sao_luu_dau(kho, dich, so_dau):
+    """Nén toàn bộ .drive/ thành .tar.gz ở `dich` (chưa tồn tại) rồi mở lại đếm tệp dấu trong bản sao; lệch → xóa bản sao dở, dừng.
+    Ghi qua tệp tạm cùng thư mục rồi đổi tên, để bản sao dở không trông như bản sao xong."""
+    dich = Path(dich)
+    if dich.exists():
+        raise LoiThuMucHeThong(f'Đường dẫn sao lưu {dich} đã tồn tại — không ghi đè; chọn đường dẫn khác.')
+    dich.parent.mkdir(parents=True, exist_ok=True)
+    tam = dich.with_name(dich.name + '.tam')
+    try:
+        with tarfile.open(tam, 'w:gz') as tar:
+            tar.add(kho.goc / THU_MUC_DAU, arcname=THU_MUC_DAU)
+        with tarfile.open(tam, 'r:gz') as tar:
+            trong_ban_sao = sum(1 for m in tar.getmembers() if m.isfile())
+        if trong_ban_sao < so_dau:
+            raise LoiThuMucHeThong(f'Bản sao .drive/ chỉ có {trong_ban_sao} tệp, ít hơn {so_dau} dấu hợp lệ — dừng, không xóa gì.')
+        os.replace(tam, dich)
+    except BaseException:
+        tam.unlink(missing_ok=True)
+        raise
+    return dich
+
+
+def don_dau_chet(kho, tao_dr, xoa=False, xac_nhan='', sao_luu=None, bay_gio=None):
+    """Liệt kê (mặc định) hay xóa dấu .drive/ chết: sha không còn trong kho_tep trên Drive (tên = sha256 = sha256Checksum), hay id
+    trong dấu lệch id của tệp đang có trên Drive (mở tệp theo id cũ sẽ hỏng; xóa dấu để dong-bo ghi lại / tải lại).
+
+    Chỉ xóa khi xoa=True VÀ xac_nhan == 'XOA <số dấu chết> DAU CHET' đúng số của lượt liệt kê này; trước khi xóa sao lưu toàn bộ
+    .drive/ (sao_luu, mặc định <gốc kho>/.drive-sao-luu-<ngày giờ>.tar.gz) và kiểm bản sao. Liệt kê Drive rỗng mà vẫn có dấu →
+    dừng (nghi sai tài khoản / thư mục / phạm vi token) thay vì kết luận mọi dấu đều chết. Không đụng tệp dữ liệu, không ghi Drive.
+    Trả dict tóm tắt kèm danh_sach_dau_chet (sha, xếp thứ tự) và cau_xac_nhan cần gõ nếu muốn xóa."""
+    dr = tao_dr()
+    tm = _thu_muc_kho_chi_doc(dr)
+    tren_drive = {}
+    for f in dr.files_list(f"'{tm}' in parents and trashed = false", fields='id,name,sha256Checksum'):
+        if f.get('sha256Checksum') == f['name'] and _SHA256.match(f['name'] or ''):
+            tren_drive.setdefault(f['name'], f['id'])
+    dau, hong = dau_tren_dia(kho)
+    if dau and not tren_drive:
+        raise LoiThuMucHeThong(f'Thư mục {TEN_KHO} trên Drive liệt kê được 0 tệp mà đĩa có {len(dau)} dấu — nghi sai tài khoản / '
+                               'thư mục / phạm vi token; dừng, không xóa gì.')
+    chet = sorted(sha for sha, id_dau in dau.items() if tren_drive.get(sha) != id_dau)
+    lech_id = [sha for sha in chet if sha in tren_drive]
+    tren_dia = tep_tren_dia(kho)
+    kq = {'che_do': 'xoa' if xoa else 'thu', 'tong_dau': len(dau), 'dau_khong_hop_le': len(hong),
+          'tep_tren_drive': len(tren_drive), 'dau_song': len(dau) - len(chet), 'dau_chet': len(chet),
+          'dau_chet_lech_id': len(lech_id),
+          'dau_chet_con_tep_tren_dia': sum(1 for sha in chet if sha in tren_dia),
+          'dau_chet_chi_con_dau': sum(1 for sha in chet if sha not in tren_dia),
+          'danh_sach_dau_chet': chet, 'cau_xac_nhan': f'XOA {len(chet)} DAU CHET',
+          'sao_luu': None, 'da_xoa': 0}
+    if not xoa:
+        if sao_luu:                                     # chạy thử vẫn sao lưu được khi chỉ rõ đường dẫn; mặc định không ghi gì
+            kq['sao_luu'] = str(_sao_luu_dau(kho, sao_luu, len(dau)))
+        return kq
+    if xac_nhan != kq['cau_xac_nhan']:
+        raise LoiThuMucHeThong(f'Chưa xóa gì: --xac-nhan phải đúng "{kq["cau_xac_nhan"]}" (số dấu chết của lượt này); '
+                               'chạy không --xoa trước để liệt kê rồi mới quyết.')
+    if not chet:
+        return kq
+    if sao_luu is None:
+        luc = time.strftime('%Y%m%d-%H%M%S', time.localtime(bay_gio))
+        sao_luu = kho.goc / f'{THU_MUC_DAU}-sao-luu-{luc}.tar.gz'
+    kq['sao_luu'] = str(_sao_luu_dau(kho, sao_luu, len(dau)))
+    for sha in chet:
+        # quét lại từng dấu ngay trước khi xóa: dấu vừa được ghi lại (id đổi) từ lúc liệt kê thì để yên, lượt sau xét lại
+        if kho.id_drive(sha) != dau[sha]:
+            continue
+        try:
+            kho.dau(sha).unlink()
+            kq['da_xoa'] += 1
+        except FileNotFoundError:
+            pass
+    return kq
+
+
+
 def danh_dau_lai(kho, tao_dr):
     """Ghi dấu cho mọi tệp kho có trên Drive (tên = sha256 = sha256Checksum) → (số tệp trên Drive, số dấu mới ghi)."""
     dr = tao_dr()
@@ -360,6 +492,13 @@ def main(argv=None):
     sub.add_parser('ban-giao', help='chép báo cáo Bước 5 vừa xuất vào thư mục "Bàn giao tự động — <xã>" trên Drive')
     h = sub.add_parser('doi-ten-he-thong', help=f'đổi tên thư mục hệ thống trên Drive thành "{TEN_GOC}" (chạy tay, một lần)')
     h.add_argument('--thu', action='store_true', help='chỉ in thư mục hệ thống tìm thấy, không đổi tên')
+    c = sub.add_parser('don-dau-chet', help='liệt kê dấu .drive/ chết (mặc định chỉ liệt kê); xóa chỉ khi --xoa kèm --xac-nhan đúng số')
+    c.add_argument('--liet-ke', action='store_true', help='in kèm danh sách đầy đủ sha của dấu chết (mặc định chỉ in 20 sha đầu)')
+    c.add_argument('--sao-luu', metavar='ĐƯỜNG_DẪN', help='đường dẫn .tar.gz sao lưu toàn bộ .drive/ (xóa thật: bắt buộc có bản sao, '
+                                                          'không chỉ định thì đặt cạnh gốc kho; chạy thử: chỉ sao lưu khi có cờ này)')
+    c.add_argument('--xoa', action='store_true', help='xóa thật dấu chết sau khi sao lưu .drive/ — phải kèm --xac-nhan')
+    c.add_argument('--xac-nhan', default='', metavar='"XOA <số> DAU CHET"',
+                   help='câu xác nhận đúng số dấu chết của lượt liệt kê, vd "XOA 19499 DAU CHET"')
     a = p.parse_args(argv)
     from trung_tam.cau_hinh import CauHinh
     ch = CauHinh.tu_moi_truong()
@@ -369,6 +508,15 @@ def main(argv=None):
         raise SystemExit('Chưa đặt TRUNG_TAM_KHO_DRIVE_TOKEN (token Drive của tài khoản kho) — kho tệp chỉ ở trên đĩa.')
     kho = KhoTep(ch.kho_tep)
     tao_dr = tao_drive(ch.kho_drive_token)
+    if a.lenh == 'don-dau-chet':
+        try:
+            kq = don_dau_chet(kho, tao_dr, xoa=a.xoa, xac_nhan=a.xac_nhan, sao_luu=a.sao_luu)
+        except LoiThuMucHeThong as e:
+            raise SystemExit(str(e)) from None
+        if not a.liet_ke:
+            kq['danh_sach_dau_chet'] = kq['danh_sach_dau_chet'][:20]
+        print(json.dumps(kq, ensure_ascii=False), flush=True)
+        return 0
     if a.lenh == 'danh-dau-lai':
         tong, moi = danh_dau_lai(kho, tao_dr)
         print(json.dumps({'tren_drive': tong, 'dau_moi': moi}, ensure_ascii=False), flush=True)
