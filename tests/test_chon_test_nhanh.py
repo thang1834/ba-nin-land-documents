@@ -61,3 +61,25 @@ def test_helper_test_va_readme_khong_tu_chan():
     assert r["node_test"] and not r["can_kiem_tong"] and not r["pytest"]
     r = chon.chon(["tools/vbdlis-dien-nhanh/README.md"])
     assert not r["node_test"] and not r["can_kiem_tong"]
+
+def test_chay_nhanh_node_test_extension(monkeypatch, tmp_path):
+    # Nhánh node_test của chay_test_nhanh (PR #1100): phải gọi đúng
+    # node --test <file đã sắp xếp>; chọn node_test mà không có file test thì đỏ
+    import json
+    goi = []
+    monkeypatch.setattr(chay, "chay", lambda cmd, **kw: goi.append(cmd) or 0)
+    monkeypatch.setattr(chay.shutil, "which", lambda ten: "/usr/bin/node")
+    chon_json = tmp_path / "chon.json"
+    chon_json.write_text(json.dumps(
+        {"pytest": [], "vitest": False, "cargo": [], "node_test": True,
+         "phu_thuoc": False, "can_kiem_tong": False, "ly_do": []}),
+        encoding="utf-8")
+    monkeypatch.setattr(chay.glob, "glob", lambda p, **kw: [
+        "tools/vbdlis-dien-nhanh/tests/b.test.js",
+        "tools/vbdlis-dien-nhanh/tests/a.test.js"])
+    assert chay.main(str(chon_json)) == 0
+    assert goi == [["/usr/bin/node", "--test",
+                    "tools/vbdlis-dien-nhanh/tests/a.test.js",
+                    "tools/vbdlis-dien-nhanh/tests/b.test.js"]]
+    monkeypatch.setattr(chay.glob, "glob", lambda p, **kw: [])
+    assert chay.main(str(chon_json)) == 1
