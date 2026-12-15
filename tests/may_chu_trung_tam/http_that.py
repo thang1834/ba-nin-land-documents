@@ -26,6 +26,13 @@ from sqlalchemy.orm import sessionmaker
 
 ROOT = Path(__file__).resolve().parents[2]
 BIEN_HTTP, BIEN_LENH = 'BANIN_THU_HTTP', 'BANIN_THU_LENH'
+# Múi giờ ghim cho mọi CSDL thử + máy chủ thử (issue #1036): Kiểm #693 đỏ 16 test parity vì timezone PostgreSQL của máy chạy đổi
+# America/Los_Angeles → Asia/Ho_Chi_Minh giữa run, kết nối mới nhận múi mới nên tao_luc Python/Rust lệch offset. Ghim cố định
+# Asia/Ho_Chi_Minh (khớp máy quản trị hiện tại + kỳ vọng sẵn trong bộ test) để kết quả không tùy cấu hình máy: phía Python bằng
+# ALTER DATABASE … SET timezone (ghim_mui_gio_csdl_thu, conftest gọi đầu lượt), phía Rust bằng BANIN_CUA_MUI_GIO — bản Rust không
+# đọc timezone của CSDL mà đọc log_timezone của cụm (rust/crates/may_chu/src/csdl.rs), không ghim cả hai thì hai bản vẫn lệch nhau
+# trên máy có log_timezone khác.
+MUI_GIO_THU = 'Asia/Ho_Chi_Minh'
 HAN_BAT_GIAY = 90
 SO_MAY_TOI_DA = 4                   # tiến trình máy chủ cùng lúc; cần thêm thì tắt cái lâu không dùng nhất
 
@@ -42,6 +49,15 @@ def kiem_csdl_thu(url):
     if u.host not in ('127.0.0.1', 'localhost', '::1') or 'thu' not in (u.database or '').split('_'):
         raise SystemExit(f'CSDL "{u.database}" ở {u.host} không phải CSDL thử (tên phải có khúc "thu", trên máy này) — dừng, không xóa gì')
     return u.database
+
+
+def ghim_mui_gio_csdl_thu(kn, ten_csdl):
+    """Ghim timezone của CSDL thử `ten_csdl` (đã qua kiem_csdl_thu) về MUI_GIO_THU ở mức database: mọi kết nối Python mở sau đó
+    nhận múi này bất kể cấu hình cụm PostgreSQL của máy (issue #1036). Chạy trên kết nối AUTOCOMMIT `kn` (ALTER DATABASE không
+    chạy trong giao dịch) và chỉ khi đang giữ khóa lượt (conftest.cho_luot) — đổi giữa lúc lượt khác đang chạy là đúng sự cố #693.
+    Kết nối đã mở trước đó giữ múi cũ tới khi nối lại; conftest gọi hàm này trước khi mở kết nối dữ liệu đầu tiên của lượt."""
+    # ALTER DATABASE không nhận tham số bind — nhúng thẳng hằng MUI_GIO_THU (chuỗi cố định trong mã, không phải dữ liệu ngoài)
+    kn.execute(text(f'ALTER DATABASE "{ten_csdl.replace(chr(34), chr(34) * 2)}" SET timezone = \'{MUI_GIO_THU}\''))
 
 
 class ThieuQuyenTaoCsdl(Exception):
@@ -121,7 +137,8 @@ def bien_may_chu(cau_hinh, thu_muc):
         'TRUNG_TAM_GOOGLE_CLIENT_IDS': 'thu', 'TRUNG_TAM_GOOGLE_WEB_CLIENT_ID': cau_hinh.google_web_client_id,
         'TRUNG_TAM_WEB_DIST': cau_hinh.web_dist, 'TRUNG_TAM_WEB_DIST_CU': cau_hinh.web_dist_cu, 'TRUNG_TAM_WEB_GOC': cau_hinh.web_goc,
         'TRUNG_TAM_CHAM_MS': str(cau_hinh.cham_ms),
-        'BANIN_THU_GIA_LAP': str(thu_muc / 'gia_lap'), 'GTDD_DATA_ROOT': str(thu_muc / 'du_lieu'), 'PYTHONUTF8': '1'})
+        'BANIN_THU_GIA_LAP': str(thu_muc / 'gia_lap'), 'GTDD_DATA_ROOT': str(thu_muc / 'du_lieu'), 'PYTHONUTF8': '1',
+        'BANIN_CUA_MUI_GIO': MUI_GIO_THU})       # cửa Rust ghim cùng múi với CSDL thử (MUI_GIO_THU), không đọc log_timezone của máy
     if cau_hinh.kho_drive_token:            # Drive tài khoản kho: test có máy chủ Google giả (GOOGLE_GIA — may_chu_thu.py), test_cua_rust_tep (Drive hỏng)
         bien['TRUNG_TAM_KHO_DRIVE_TOKEN'] = cau_hinh.kho_drive_token
     return bien
