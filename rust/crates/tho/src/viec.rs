@@ -294,6 +294,18 @@ fn tien_do(d: &str) -> Option<(f64, f64, String, String)> {
 fn giai_nen(zip_path: &Path, dich: &Path) -> Kq<()> {
     let f = fs::File::open(zip_path)?;
     let mut z = zip::ZipArchive::new(f).map_err(|e| khac(format!("BadZipFile ({e})")))?;
+    // Trần chống zip bomb (#1029), cùng số với trung_tam/tho.py giai_nen.
+    let (mut tong, mut nen) = (0u64, 0u64);
+    for i in 0..z.len() {
+        let muc = z.by_index(i).map_err(|e| khac(format!("BadZipFile ({e})")))?;
+        tong += muc.size();
+        nen += muc.compressed_size();
+    }
+    if z.len() > 50000 || tong > 2 * 1024 * 1024 * 1024
+        || (tong as f64 / nen.max(1) as f64 > 200.0 && tong > 50 * 1024 * 1024)
+    {
+        return Err(khac("gói vùng tạm quá lớn hoặc nghi zip bomb"));
+    }
     fs::create_dir_all(dich)?;
     for i in 0..z.len() {
         let ten = match z.name_for_index(i) {
@@ -302,6 +314,7 @@ fn giai_nen(zip_path: &Path, dich: &Path) -> Kq<()> {
         };
         noi_may_chu(dich, &ten)?;
     }
+    let mut da_ghi = 0u64;
     for i in 0..z.len() {
         let mut muc = z.by_index(i).map_err(|e| khac(format!("BadZipFile ({e})")))?;
         let ten = muc.name().map_err(|e| khac(format!("BadZipFile ({e})")))?.into_owned();
@@ -314,7 +327,13 @@ fn giai_nen(zip_path: &Path, dich: &Path) -> Kq<()> {
             fs::create_dir_all(cha)?;
         }
         let mut ra = fs::File::create(&p)?;
-        std::io::copy(&mut muc, &mut ra)?;
+        da_ghi += std::io::copy(
+            &mut std::io::Read::take(&mut muc, 2 * 1024 * 1024 * 1024 + 1 - da_ghi),
+            &mut ra,
+        )?;
+        if da_ghi > 2 * 1024 * 1024 * 1024 {
+            return Err(khac("gói vùng tạm giải nén vượt trần"));
+        }
     }
     Ok(())
 }

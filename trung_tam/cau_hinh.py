@@ -350,6 +350,9 @@ def doc_bang(khoi_dong=False):
         canh_bao.append(f'TRUNG_TAM_CHO_CONG_GIAY={gia_tri["cho_cong_giay"]:g}: số âm, cổng đầy là trả 503 ngay (như 0)')
     if 'TRUNG_TAM_KHO_DRIVE_TOKEN' in dat and gia_tri['kho_tep_tran_gb'] <= 0:
         canh_bao.append(f'TRUNG_TAM_KHO_TEP_TRAN_GB={gia_tri["kho_tep_tran_gb"]:g}: không dọn bộ đệm kho tệp — đĩa đầy dần')
+    if '*' in gia_tri['nguon_goc']:
+        canh_bao.append('TRUNG_TAM_NGUON_GOC chứa "*": mọi trang web đều gọi được API từ trình duyệt — chỉ dùng khi thật cần, '
+                        'nên liệt kê nguồn gốc cụ thể')
     for x in gia_tri['nguon_goc']:
         if x != '*' and ('://' not in x or x.endswith('/')):
             canh_bao.append(f'TRUNG_TAM_NGUON_GOC có "{x}": nguồn gốc phải dạng http://máy[:cổng], không có "/" cuối — trình duyệt sẽ không '
