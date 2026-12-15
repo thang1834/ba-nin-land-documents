@@ -1,1 +1,0 @@
-import{Bt as e,Mt as t,in as n}from"./Button-Dt-MBBZW.js";import{t as r}from"./ban_do-Do2jlNg2.js";var i=e({__name:`ban_do_tv`,setup(e){return(e,i)=>(n(),t(r,{tv:``}))}});export{i as default};
