@@ -514,3 +514,21 @@ Lùi: `sudo banin-van-hanh rust tat lich` — timer chạy bản Python từ lư
 
 Quay lại luồng trong API: `sudo systemctl disable` rồi `sudo systemctl stop` ba timer đó (`banin-so-theo-doi-sheet.timer banin-phan-loai-sheet.timer banin-bao-cao-ngay.timer`) — luồng trong `banin-api` chạy lại từ lượt kế (Sheet: ≤ 5 phút; Báo cáo ngày: 23:00 tới). Một lượt timer hỏng cả lượt (CSDL không nối được…) thì thoát lỗi, `banin-kiem-tra` báo đơn vị hỏng (mục 4), lượt sau tự chạy lại; lỗi của một địa bàn chỉ ghi nhật ký như trước. Xem: `journalctl -u banin-<việc> -n 100`.
 
+## 9. Cổng vận hành còn lại (#1076, #1077) — kiểm khô trước khi bật
+
+`scripts/kiem_cong_van_hanh.py` gom các mục mã đã xong nhưng còn chờ máy chủ thật / số đo thật / người quản trị thành một báo cáo cổng: PC-1 (`pg_stat_statements`), PC-2 (khóa mã hóa sao lưu), BM-3 (cách ly CI), BM-13 (hạn lưu), VH-9 (diễn tập khôi phục), KT-5 (timer lịch nền + lịch 23:00 Rust), PC-8, CN-8, BM-10 và PaddleOCR-VL-1.8 (hoãn theo chốt). Script **chỉ đọc, chạy khô**: không chạm máy chủ thật, không bật hạn lưu hay timer, không sinh / đặt khóa, không in bí mật. Trạng thái máy chủ thật không suy đoán từ kho mã — thiếu khai báo thì mục đó báo `cho_nguoi` kèm việc tay còn lại, không báo đạt.
+
+```text
+python -X utf8 scripts/kiem_cong_van_hanh.py
+python -X utf8 scripts/kiem_cong_van_hanh.py --tep-env /etc/banin/trung_tam.env --tep-env /etc/banin/van_hanh.env --trang-thai trang-thai-may-chu.json
+python -X utf8 scripts/kiem_cong_van_hanh.py --chi PC-1,BM-13,KT-5 --json --ngat
+```
+
+- `--goc` — gốc kho mã (mặc định thư mục cha của `scripts/`).
+- `--tep-env` — tệp env để xét công tắc không bí mật (`TRUNG_TAM_HAN_LUU`, `TRUNG_TAM_NEN_HANG_VIEC`, `BANIN_LICH_RUST`) và sự có mặt / dạng của `SAO_LUU_VAN_TAY`; lặp lại được, khóa khác bị bỏ hẳn, vân tay không in ra.
+- `--trang-thai` — tệp JSON người vận hành khai trạng thái thật (chỉ boolean, ngày, tên timer; không bí mật): `pg_stat_statements`, `timer_bat`, `dien_tap_khoi_phuc`, `van_ban_cho_phep_llm`, `so_do_ty_le_sua`, `nguong_cn8_chot`, `model_nho_9router`, `dai_cat_lap_lai`.
+- `--chi` — chỉ kiểm các mã nêu ra, cách nhau dấu phẩy.
+- `--json` — in JSON thay vì bảng chữ.
+- `--ngat` — thoát mã 1 nếu còn mục chưa đạt / lỗi / chờ người; dùng làm cổng trước deploy, không tự sửa gì.
+
+Gate giữ nguyên theo chốt, script chỉ nhắc: PC-1 bật lúc deploy (khởi động lại PostgreSQL vài giây); PC-2 sinh khóa trên Oracle, cất bản sao ở máy quản trị, ghi `SAO_LUU_VAN_TAY`, kiểm sao lưu + khôi phục thử với bản đã mã hóa; BM-13 chuyển `thu` kiểm lượt chạy thử rồi mới `bat`, Drive giữ tất cả; KT-5 bật ba timer + `TRUNG_TAM_NEN_HANG_VIEC=1` trên máy chủ thật, lịch 23:00 Rust bật riêng khi sẵn sàng; PC-8 (a) không bật, (b) chờ model nhỏ cùng nhà cung cấp trong 9router, (c) chờ lượt lặp lại trên hồ sơ thật; CN-8 chạy số đo thật + chốt ngưỡng rồi mới bật `DOI_CHIEU_TRUONG` và `TO_O_CAN_XEM`; BM-10 điền văn bản cho phép ở [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 7 rồi bớt loại ảnh văn bản không gồm.
