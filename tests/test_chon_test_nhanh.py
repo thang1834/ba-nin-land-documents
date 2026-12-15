@@ -53,3 +53,11 @@ def test_helper_test_va_readme_khong_tu_chan():
     # ui/core/ban_do.py chỉ kéo test gốc, không kéo test máy chủ trùng tên (Kiểm nhanh #55)
     r = chon.chon(["ui/core/ban_do.py"])
     assert r["pytest"] == ["tests/test_*ban_do*.py"] and not r["can_kiem_tong"]
+    # extension VBDLIS (tools/vbdlis-dien-nhanh/): chạy node --test của extension,
+    # không can_kiem_tong (PR #1087 bị chặn vì chưa ánh xạ); .md của extension không chạy test
+    r = chon.chon(["tools/vbdlis-dien-nhanh/extension/panel.js",
+                   "tools/vbdlis-dien-nhanh/extension/manifest.json",
+                   "tools/vbdlis-dien-nhanh/tests/cau-hinh-dia-ban.test.js"])
+    assert r["node_test"] and not r["can_kiem_tong"] and not r["pytest"]
+    r = chon.chon(["tools/vbdlis-dien-nhanh/README.md"])
+    assert not r["node_test"] and not r["can_kiem_tong"]
