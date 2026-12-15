@@ -33,7 +33,7 @@
 // riêng ở khung phải (người dùng: "có mỗi cả xã và cẩm lý là sao, loại bỏ đi" — thôn đã chọn ở ô đầu trang, tờ theo thôn ở ô Phạm vi).
 // 18/11/2026: tờ / thửa đang chọn nằm trên địa chỉ (?to=<số tờ>&thua=<mã tờ-thửa>) — F5 hay mở địa chỉ chép được là mở lại tờ đó, chọn
 // + phóng tới thửa đó (như bấm ở Cần quy chủ). Số tờ theo cách xem đang chọn; tờ không có trong danh sách thì bỏ qua (về tờ đã nhớ).
-import { computed, inject, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, inject, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { LoiApi } from '../api/client'
 import { useDiaBanTt } from '../api/dia-ban-tt'
@@ -51,6 +51,10 @@ import LichSu from '../components/lich_su/LichSu.vue'
 import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import { xuDongCuaThua, type DuLieuTo, type ThuocTinh, type ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
 import { cungQuery } from '../components/chung/nho-phien'
+import { nenVeChoTv } from '../components/ban_do/tv-kiosk'
+
+// tv: tab TV/kiosk cho bà con tự xem (15/12/2026) — chỉ xem, chữ to, mặc định Cả xã, không chạm 3 phút thì về màn hình chờ
+const props = defineProps<{ tv?: boolean }>()
 
 const KHONG = '__khong__'
 const NHO = 'gtdd_ban_do_trang'          // cách xem / tờ / bộ so sánh / tất cả tờ đang xem, nhớ trong phiên trình duyệt theo địa bàn
@@ -86,7 +90,7 @@ const ban = ref<InstanceType<typeof MapView> | null>(null)
 const theQc = ref<InstanceType<typeof TheCanQuyChu> | null>(null)
 const KHONG_PV = '__khong_pv__'          // ô Phạm vi "Không": xem lẻ từng tờ (mặc định)
 const BO_PV = '__bo__:'                  // ô Phạm vi "Bộ …": BO_PV + mã bộ
-const phamVi = ref(KHONG_PV)             // ô Phạm vi: KHONG_PV, CA_XA, tên thôn hoặc BO_PV + mã bộ
+const phamVi = ref(props.tv ? CA_XA : KHONG_PV)             // ô Phạm vi: KHONG_PV, CA_XA, tên thôn hoặc BO_PV + mã bộ
 const tatCa = computed(() => phamVi.value !== KHONG_PV)   // lớp tất cả tờ (Cả xã / một thôn / một bộ)
 const boPv = computed(() => (phamVi.value.startsWith(BO_PV) ? phamVi.value.slice(BO_PV.length) : ''))   // mã bộ của ô Phạm vi
 const toTatCa = shallowRef<ToTatCa[]>([])           // tờ đã nạp của lớp tất cả tờ (markRaw: hàng chục nghìn thửa, không theo dõi sâu)
@@ -366,7 +370,20 @@ function nghe() {
     dungNghe = nguon.nghe(tq.value.su_kien_id, { banDo: () => { void napLai() }, quyChu: nhanQuyChu })
   }
 }
-onBeforeUnmount(() => { dungNghe?.(); if (henQc) clearTimeout(henQc) })
+const choTv = ref(false)
+let chamCuoi = Date.now(), henCho: ReturnType<typeof setInterval> | null = null
+function chamTv() { chamCuoi = Date.now(); choTv.value = false }
+onMounted(() => {
+  if (!props.tv) return
+  window.addEventListener('pointerdown', chamTv); window.addEventListener('keydown', chamTv)
+  henCho = setInterval(() => {
+    if (!choTv.value && nenVeChoTv(chamCuoi, Date.now())) {
+      choTv.value = true; chon.value = null; phuRieng.value = null; ban.value?.xemTatCa()
+    }
+  }, 5000)
+})
+onBeforeUnmount(() => { dungNghe?.(); if (henQc) clearTimeout(henQc); if (henCho) clearInterval(henCho)
+  window.removeEventListener('pointerdown', chamTv); window.removeEventListener('keydown', chamTv) })
 
 // ---- máy chủ trung tâm: thửa vừa được quy chủ (người khác, tab khác, hay chính trang này) → đọc lại thuộc tính của thửa đó (tờ đang mở:
 // GET /to; tờ khác ở lớp tất cả tờ: GET /nhieu-to) rồi vá như sau khi lưu; gom các sự kiện trong 0,5 giây vào một lượt
@@ -499,8 +516,8 @@ const chuaCo = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <HangDiaBanTt :co-loi="!!loiTt" @doi="boDuLieuCu(true)" @thu-lai="thuLai" />
+  <div class="flex flex-col gap-4" :class="{ 'bdk-tv': tv }">
+    <HangDiaBanTt v-if="!tv" :co-loi="!!loiTt" @doi="boDuLieuCu(true)" @thu-lai="thuLai" />
     <HopThongBao v-if="loiTt" muc="error" :cau="loiTt" />
     <template v-else-if="tq">
       <!-- bố cục phẳng cũ / chưa có bộ / chưa có tờ: khung trống + lối sang mục Bộ bản đồ của trang Quản trị (không có trang đó: chỉ câu nhờ) -->
@@ -520,13 +537,13 @@ const chuaCo = computed(() => {
               <HopThongBao v-for="(l, i) in loiTo" :key="i" muc="error" :cau="l" />
               <HopThongBao v-for="(l, i) in canhBaoTo" :key="`cb${i}`" muc="warning" :cau="l" />
               <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
-              <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" :dang-nap="dangTo ? `Đang đọc tờ ${to}…` : ''" :tat-ca-to="toTatCa"
+              <MapView v-else ref="ban" :du-lieu="duLieu" :cao="tv ? 780 : 560" :dang-nap="dangTo ? `Đang đọc tờ ${to}…` : ''" :tat-ca-to="toTatCa"
                        :tim-chu="timChu" :ten-dia-ban="tenDiaBan" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" @mo-thua="moThua" />
             </div>
-            <div class="bdk-cot-phai flex min-w-0 flex-col gap-3 lg:col-span-3 lg:max-h-[560px] lg:overflow-y-auto lg:pr-1">
+            <div class="bdk-cot-phai flex min-w-0 flex-col gap-3 lg:col-span-3 lg:max-h-[780px] lg:overflow-y-auto lg:pr-1">
               <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
                        title="Ẩn bảng thửa (P) — bấm thửa hoặc nút bảng trên bản đồ để hiện lại" aria-label="Ẩn bảng thửa (P)" @click="ban?.datCot(false)" />
-              <div class="grid items-end gap-3" :class="phuList.length ? 'grid-cols-5' : 'grid-cols-1'">
+              <div v-if="!tv" class="grid items-end gap-3" :class="phuList.length ? 'grid-cols-5' : 'grid-cols-1'">
                 <UFormField v-if="haiCap" label="Cách xem" :class="phuList.length ? 'col-span-5' : ''">
                   <USelect v-model="cach" :items="LC_CACH" class="w-full" />
                 </UFormField>
@@ -541,10 +558,10 @@ const chuaCo = computed(() => {
                   <USelect :model-value="phamVi" :items="lcPhamVi" class="w-full" @update:model-value="doiPhamVi" />
                 </UFormField>
               </div>
-              <TheCanQuyChu v-if="qc && qc.co_buoc_1" ref="theQc" :dl="qc" :to-dang-xem="to" @mo-thua="moThua" />
+              <TheCanQuyChu v-if="!tv && qc && qc.co_buoc_1" ref="theQc" :dl="qc" :to-dang-xem="to" @mo-thua="moThua" />
               <div class="rounded-xl border border-[var(--gtdd-vien)] p-4">
                 <TheThua :p="chon" :phu-rieng="phuRieng" :bo="duLieu?.bo ?? null" :co-bo-phu="!!duLieu?.bo.phu" :cach="cachGui"
-                         :xu-dong="chon ? xuDongCuaThua(chon, duLieu?.xu_dong ?? []) : ''" :chi-xem="!quyChuDuoc" :dich="nguon.dichQuyChu" co-lich-su @da-luu="onDaLuu"
+                         :xu-dong="chon ? xuDongCuaThua(chon, duLieu?.xu_dong ?? []) : ''" :chi-xem="tv || !quyChuDuoc" :dich="nguon.dichQuyChu" :co-lich-su="!tv" @da-luu="onDaLuu"
                          @lich-su="xemLichSu" />
                 <LichSu v-if="lichSuThua" v-model:open="moLichSu" :tieu-de="`Lịch sử quy chủ — thửa ${lichSuThua.ma}`" :pham-vi="lichSuThua.phamVi" />
               </div>
@@ -554,9 +571,18 @@ const chuaCo = computed(() => {
       </template>
     </template>
     <KhungCho v-else kieu="chia" cau="Đang đọc bản đồ trên máy chủ trung tâm…" />
+    <div v-if="tv && choTv" class="bdk-cho" @pointerdown="chamTv">
+      <div class="bdk-cho-hop"><h1>Tra cứu thửa đất</h1><p>Chạm màn hình, rồi gõ số thửa, tờ_thửa, tên chủ hoặc xứ đồng</p></div>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .bdk-dong { position: absolute; top: 6px; right: 10px; z-index: 1; }
+.bdk-tv { font-size: 20px; }
+.bdk-tv :deep(.tt-trong), .bdk-tv .bdk-cot-phai { font-size: 20px; line-height: 1.5; }
+.bdk-cho { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgb(0 0 0 / 45%); cursor: pointer; }
+.bdk-cho-hop { background: var(--gtdd-nen, #fff); color: var(--gtdd-chu, #111); border-radius: 24px; padding: 48px 64px; text-align: center; max-width: 80vw; }
+.bdk-cho-hop h1 { font-size: 56px; font-weight: 700; margin-bottom: 16px; }
+.bdk-cho-hop p { font-size: 28px; }
 </style>
