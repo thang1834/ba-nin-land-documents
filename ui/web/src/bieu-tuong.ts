@@ -129,6 +129,11 @@ export const BIEU_TUONG = {
   id_card: 'material-symbols-light:id-card-outline',                // Nhập đơn: đơn thiếu CCCD ở dòng đáy cột (20/11/2026)
   wrong_location: 'material-symbols-light:wrong-location-outline',  // Nhập đơn: thửa ngoài danh sách phân khai ở dòng đáy cột (20/11/2026)
   lich_su: 'material-symbols-light:history',                       // khung Lịch sử (23/11/2026)
+  // nút chuyển ngôn ngữ / sáng tối ở vỏ (NutNgonNguCheDo — #1046/#1047)
+  ngon_ngu: 'material-symbols-light:language',
+  che_do_he_thong: 'material-symbols-light:monitor-outline',
+  che_do_sang: 'material-symbols-light:light-mode-outline',
+  che_do_toi: 'material-symbols-light:dark-mode-outline',
   restore_page: 'material-symbols-light:restore-page-outline',     // Lịch sử: khôi phục cả lượt
   group: 'material-symbols-light:group-outline',                   // Rà soát OCR: người khác cũng đang mở hồ sơ (20/11/2026)
 } as const
@@ -148,6 +153,4 @@ export const BIEU_TUONG_NUXT_UI = [
   'lucide:arrow-up-narrow-wide', 'lucide:arrow-down-wide-narrow', 'lucide:search', 'lucide:minus', 'lucide:plus', 'lucide:ellipsis',
   'lucide:menu', 'lucide:chevrons-left', 'lucide:chevrons-right', 'lucide:eye', 'lucide:eye-off', 'lucide:copy', 'lucide:upload',
   'lucide:file', 'lucide:grip-vertical',
-  // nút chuyển ngôn ngữ / sáng tối ở vỏ (NutNgonNguCheDo — #1046/#1047)
-  'lucide:languages', 'lucide:monitor', 'lucide:sun', 'lucide:moon',
 ]
