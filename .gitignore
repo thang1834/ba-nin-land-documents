@@ -67,3 +67,13 @@ tools/vbdlis-dien-nhanh/**/tien-do-vbdlis-*
 tools/vbdlis-dien-nhanh/**/tb-loi-vbdlis-*
 tools/vbdlis-dien-nhanh/**/vbdlis-ghi-thao-tac-*
 tools/vbdlis-dien-nhanh/**/cau-hinh-truong-vbdlis-*.json
+
+# Bí mật / khóa riêng (phòng thủ chiều sâu #1034)
+*.env
+!*.env.example
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+google_client.json
+*google_token*.dpapi
