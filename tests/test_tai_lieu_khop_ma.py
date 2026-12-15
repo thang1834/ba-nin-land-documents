@@ -151,6 +151,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--in-khoa': 'tham số của gói cài banin-cai (Rust — rust/crates/tho/src/cai.rs; cùng tên với cờ của dang-ky ở #791)',
     '--nd-cao': 'biến CSS chiều cao hai khung trang Nhập đơn đăng ký (docs/giao-dien.md), không phải cờ dòng lệnh',
     '--nd-trai': 'biến CSS độ rộng khung đầu trang Nhập đơn đăng ký (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
+    '--now': 'tham số của systemctl enable/disable --now (docs/quan-tri-may-chu.md mục kho tệp: tắt/bật timer kho Drive)',
 }
 
 
