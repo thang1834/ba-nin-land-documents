@@ -28,6 +28,21 @@ def test_workflow_kiem_nhanh_khong_tu_chan():
     r = chon.chon([".github/workflows/kiem.yml"])
     assert r["can_kiem_tong"]
 
+def test_workflow_phu_va_cau_hinh_github_khong_tu_chan():
+    # PR #1099: quét bảo mật/nhãn/Dependabot bị chặn CẦN KIỂM TỔNG dù Kiểm tổng
+    # không kiểm được YAML của chúng -> ánh xạ tới test cấu hình .github.
+    r = chon.chon([".github/dependabot.yml", ".github/labeler.yml",
+                   ".github/workflows/gan-nhan-pr.yml",
+                   ".github/workflows/quet-bao-mat.yml",
+                   "docs/ci/github-flow.md"])
+    assert r["pytest"] == ["tests/test_cau_hinh_github.py"], r
+    assert not r["can_kiem_tong"], r["ly_do"]
+    # workflow cổng/dựng và workflow lạ vẫn tự chặn như cũ
+    for f in (".github/workflows/rust.yml", ".github/workflows/dung-dist.yml",
+              ".github/workflows/arm64.yml", ".github/workflows/vbdlis.yml",
+              ".github/workflows/la-chua-khai.yml"):
+        assert chon.chon([f])["can_kiem_tong"], f
+
 def test_chay_nhanh_dung_npm_cmd_tren_windows(monkeypatch):
     # 14/12/2026: ["npm","ci"] trên Windows runner -> FileNotFoundError WinError 2
     thay = {"npm.cmd": r"C:\nodejs\npm.cmd", "npm": "/usr/bin/npm"}
