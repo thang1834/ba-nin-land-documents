@@ -53,7 +53,10 @@ def may(engine_thu, url_thu, tmp_path_factory):
     bo_dem_dau = _bo_dem(engine_thu)
     try:
         m.cong_py = cum.cong(m.cau_hinh)
-        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60)
+        # Tắt keep-alive: kết nối pool bị Windows/máy chủ đóng giữa chuỗi dài gây ReadError 10054 (#1092);
+        # mỗi yêu cầu một kết nối localhost mới, không retry yêu cầu ghi không idempotent.
+        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60,
+                            limits=httpx.Limits(max_keepalive_connections=0))
 
         def bat_cua(**bien):
             c = Cua(m.cong_py, {**m.bien, **bien}, tm / f'cua_{len(m.ds_cua)}.log')
@@ -61,7 +64,8 @@ def may(engine_thu, url_thu, tmp_path_factory):
             return c
         m.bat_cua = bat_cua
         m.cua = bat_cua(BANIN_CUA_TAT='rust ghi *')
-        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60)
+        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60,
+                            limits=httpx.Limits(max_keepalive_connections=0))
         yield m
         m.py.close()
         m.rs.close()
