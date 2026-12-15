@@ -405,7 +405,12 @@ async fn giai_nen(tep_zip: &Path, ten_dv: &str, goc: &Path) -> Result<KqZip, Gia
         let du_lieu = tokio::task::block_in_place(|| {
             let mut f = luu.by_index(*i).map_err(|_| ())?;
             let mut buf = Vec::with_capacity(co_tep as usize);
-            f.read_to_end(&mut buf).map_err(|_| ())?;
+            std::io::Read::take(&mut f, CO_TEP_TRONG_ZIP + 1)
+                .read_to_end(&mut buf)
+                .map_err(|_| ())?;
+            if buf.len() as u64 > CO_TEP_TRONG_ZIP {
+                return Err(());
+            }
             Ok::<Vec<u8>, ()>(buf)
         })
         .map_err(|_| GiaiNen::Loi500("không đọc được mục ZIP"))?;

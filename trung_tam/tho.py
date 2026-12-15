@@ -456,14 +456,39 @@ def kiem_goi(goc, tho, ts=None):
 
 
 # ------------------------------------------------------------------------------------------------------------ việc OCR
+TRAN_GOI_MUC = 50000
+TRAN_GOI_GIAI_NEN = 2 * 1024 ** 3
+TRAN_GOI_TY_LE = 200
+
+
 def giai_nen(zip_path, dich):
     dich = Path(dich).resolve()
     with zipfile.ZipFile(zip_path) as z:
+        muc = z.infolist()
+        tong = sum(i.file_size for i in muc)
+        nen = sum(i.compress_size for i in muc) or 1
+        if len(muc) > TRAN_GOI_MUC or tong > TRAN_GOI_GIAI_NEN or (tong / nen > TRAN_GOI_TY_LE and tong > 50 * 1024 * 1024):
+            raise GoiLa('gói vùng tạm quá lớn hoặc nghi zip bomb')
         for ten in z.namelist():
             p = trong_vung(dich, ten).resolve()
-            if dich not in p.parents:
+            if dich not in p.parents and p != dich:
                 raise GoiLa(f'gói vùng tạm có đường dẫn lạ: {ten}')
-        z.extractall(dich)
+        da_ghi = 0
+        for info in muc:
+            p = trong_vung(dich, info.filename).resolve()
+            if info.is_dir():
+                p.mkdir(parents=True, exist_ok=True)
+                continue
+            p.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(info) as nguon, open(p, 'wb') as ra:
+                while True:
+                    khuc = nguon.read(1024 * 1024)
+                    if not khuc:
+                        break
+                    da_ghi += len(khuc)
+                    if da_ghi > TRAN_GOI_GIAI_NEN:
+                        raise GoiLa('gói vùng tạm giải nén vượt trần')
+                    ra.write(khuc)
 
 
 def doc_cac_bang(dot):
