@@ -57,7 +57,7 @@ TEN_DOI_TUONG = {
     'thon': 'thôn', 'tinh': 'tỉnh', 'so_theo_doi_chia_se': 'chia sẻ Sheet sổ theo dõi', 'phan_loai_chia_se': 'chia sẻ Sheet phân loại',
     'bao_cao_ngay_chia_se': 'chia sẻ Sheet báo cáo ngày', 'nhat_ky': 'nhật ký',
     'csdl': 'cơ sở dữ liệu', 'dang_nhap': 'đăng nhập', 'don_mo': 'đơn đang mở', 'tripod': 'điện thoại tripod', 'phieu_ke_thua': 'phiếu kê thửa',
-    'kiem_trung': 'kiểm trùng', 'ho_so': 'hồ sơ',
+    'kiem_trung': 'kiểm trùng', 'ho_so': 'hồ sơ', 'sheet_tdp_drive': 'sheet TDP trên Drive',
 }
 # loại của dòng nhat_ky về đúng một bản ghi → bảng của lich_su
 BANG_CUA = {'ra_soat_dong': 'ra_soat_dong', 'theo_doi_thua': 'theo_doi_thua', 'quy_chu': 'quy_chu_sua', 'don_dkdd': 'don_dkdd'}
@@ -76,7 +76,7 @@ TEN_O = {
     '_phan_loai': 'Phân loại C, D, I, J (OCR)', '_rel': 'Quan hệ theo tài liệu', '_issues': 'Vấn đề tự phát hiện', '_file_gcn': 'File GCN',
     '_file_gt': 'File GT', '_so_trang': 'Trang GCN / GT', '_yellow': 'Ô tô vàng', '_khong_cot': 'Cột bảng không có',
     'anh': 'Ảnh', 'doc_the': 'Đọc được thẻ', 'dien_thoai': 'Điện thoại', 'thay': 'Thay điện thoại', 'chup': 'Chụp', 'tu_don': 'Từ đơn đã lưu',
-    'tep': 'Tệp', 'so_trang': 'Số trang', 'giay': 'Giấy tờ',
+    'tep': 'Tệp', 'so_trang': 'Số trang', 'giay': 'Giấy tờ', 'md5': 'MD5 file sheet', 'so_o': 'Số ô đã ghi', 'sao_luu': 'Bản sao lưu trước ghi',
 }
 
 
