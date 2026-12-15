@@ -148,4 +148,6 @@ export const BIEU_TUONG_NUXT_UI = [
   'lucide:arrow-up-narrow-wide', 'lucide:arrow-down-wide-narrow', 'lucide:search', 'lucide:minus', 'lucide:plus', 'lucide:ellipsis',
   'lucide:menu', 'lucide:chevrons-left', 'lucide:chevrons-right', 'lucide:eye', 'lucide:eye-off', 'lucide:copy', 'lucide:upload',
   'lucide:file', 'lucide:grip-vertical',
+  // nút chuyển ngôn ngữ / sáng tối ở vỏ (NutNgonNguCheDo — #1046/#1047)
+  'lucide:languages', 'lucide:monitor', 'lucide:sun', 'lucide:moon',
 ]
