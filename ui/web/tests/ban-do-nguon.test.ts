@@ -68,6 +68,18 @@ describe('nguồn Bản đồ trên máy chủ trung tâm', () => {
     ])
   })
 
+  it('dongBoSheet: POST thử/ghi kèm mã kế hoạch', async () => {
+    const goi = datFetch(() => json({ tdp: 'Mỏ Thổ', se_ghi: 1, giong_nhau: 0, bo_qua: 0, xung_dot: 0,
+      ma_ke_hoach: 'abc', chi_tiet_ghi: [], chi_tiet_bo_qua: [] }))
+    const n = taoNguonTrungTam(() => 3)
+    await n.dichQuyChu.dongBoSheet('Mỏ Thổ', 'thu')
+    await n.dichQuyChu.dongBoSheet('Mỏ Thổ', 'ghi', 'abc')
+    expect(goi.map(g => [g.method, g.duong])).toEqual([
+      ['POST', '/api/v1/dia-ban/3/ban-do/dong-bo-sheet'],
+      ['POST', '/api/v1/dia-ban/3/ban-do/dong-bo-sheet'],
+    ])
+  })
+
   it('chưa chọn địa bàn → câu rõ, không gọi máy chủ; lỗi máy chủ thành LoiApi mang câu của máy chủ', async () => {
     const goi = datFetch(() => json({ loi: 'Bạn không có quyền ở địa bàn này.', ma: 'khong_du_quyen' }, 403))
     const e1 = await taoNguonTrungTam(() => null).tongQuan().catch(x => x) as LoiApi

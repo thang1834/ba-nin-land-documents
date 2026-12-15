@@ -30,6 +30,7 @@ const DICH: DichQuyChu = {
   chuyenHangLoat: (ma, trangThai) => goi('/ban-do/trang-thai-don/hang-loat', { ma, trang_thai: trangThai }),
   timChu: q => goi(`/ban-do/tim-chu?q=${q}`, null),
   sheetDrive: tdp => goi(`/ban-do/sheet-drive?tdp=${tdp}`, null),
+  dongBoSheet: (tdp, cheDo, maKeHoach) => goi('/ban-do/dong-bo-sheet', { tdp, che_do: cheDo, ma_ke_hoach: maKeHoach ?? null }),
 }
 
 describe('tự lưu quy chủ', () => {
@@ -164,6 +165,7 @@ describe('tự lưu quy chủ', () => {
       chuyenHangLoat: async () => ({ da_chuyen: [], bo_qua: [], cau: '' }),
       timChu: async () => ({ tong: 0, ds: [] }),
       sheetDrive: async (tdp: string) => ({ tdp, ten_file: null, url: null }),
+      dongBoSheet: async () => { throw new Error('không gọi dongBoSheet trong ca này') },
     }
     const t = useTuLuuQuyChu(() => '25|25_2', () => undefined, () => dich)
     await t.nap('25', '25_2', 'hai_cap')
@@ -192,5 +194,21 @@ describe('tự lưu quy chủ', () => {
     await luu
     expect(t.oDon.value.trang_thai).toBe('đã thu đơn')
     expect(t.canhBao.value.length).toBe(1)
+  })
+
+  it('đẩy lên Drive: thử xem diff rồi ghi kèm mã kế hoạch', async () => {
+    const thu = DICH.dongBoSheet('Mỏ Thổ', 'thu')
+    const goiThu = cho.shift()!
+    expect(goiThu.url).toBe('/ban-do/dong-bo-sheet')
+    expect(goiThu.than).toMatchObject({ tdp: 'Mỏ Thổ', che_do: 'thu' })
+    goiThu.tra(json({ tdp: 'Mỏ Thổ', se_ghi: 2, giong_nhau: 0, bo_qua: 0, xung_dot: 0, ma_ke_hoach: 'abc',
+      chi_tiet_ghi: [], chi_tiet_bo_qua: [] }))
+    expect((await thu).ma_ke_hoach).toBe('abc')
+    const ghi = DICH.dongBoSheet('Mỏ Thổ', 'ghi', 'abc')
+    const goiGhi = cho.shift()!
+    expect(goiGhi.than).toMatchObject({ che_do: 'ghi', ma_ke_hoach: 'abc' })
+    goiGhi.tra(json({ tdp: 'Mỏ Thổ', se_ghi: 0, giong_nhau: 2, bo_qua: 0, xung_dot: 0, da_ghi: 2,
+      cau: 'Đã đẩy 2 ô', chi_tiet_ghi: [], chi_tiet_bo_qua: [] }))
+    expect((await ghi).da_ghi).toBe(2)
   })
 })
