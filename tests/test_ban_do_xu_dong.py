@@ -131,3 +131,13 @@ def test_xu_dong_tu_thua_bo_thua_khong_tam_va_rong():
     assert BD.xu_dong_tu_thua([]) == []
     assert BD.xu_dong_tu_thua([{'so_thua': 1, 'ghi_chu': 'Đồng Cửa'}]) == []
     assert BD.xu_dong_tu_thua(None) == []
+
+
+def test_tim_xu_dong_khong_dau_va_trung():
+    cac_to = [('25', [{'ten': 'Đồng Cửa', 'tam': (106.1, 21.23)}, {'ten': 'Đồng Thóc', 'tam': (106.2, 21.24)}]),
+              ('25', [{'ten': 'ĐỒNG CỬA', 'tam': (106.3, 21.25)}]),
+              ('11', [{'ten': 'Xứ đồng Cửa Làng', 'tam': (106.4, 21.26)}])]
+    kq = BD.tim_xu_dong(cac_to, 'dong cua')
+    assert [(e['ten'], e['to']) for e in kq] == [('Xứ đồng Cửa Làng', '11'), ('Đồng Cửa', '25')]
+    assert kq[1]['tam'] == [106.1, 21.23]
+    assert BD.tim_xu_dong(cac_to, '') == []

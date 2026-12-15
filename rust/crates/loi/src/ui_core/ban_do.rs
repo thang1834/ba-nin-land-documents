@@ -442,6 +442,42 @@ pub fn tim_theo_chu<'a, R, E: From<Loi>>(
     Ok((ra, n))
 }
 
+/// `ban_do.tim_xu_dong`: xứ đồng khớp mọi từ (không dấu) trong [(tờ hiện, [{'ten','tam'}])], trùng (tờ, khóa tên) lấy mục đầu.
+pub fn tim_xu_dong(cac_to: &[(String, V)], chuoi: &str, toi_da: usize) -> Kq<V> {
+    let khoa = khong_dau_gon(chuoi);
+    let tu: Vec<&str> = py::cac_tu(&khoa).collect();
+    if tu.is_empty() {
+        return Ok(V::Ds(Vec::new()));
+    }
+    let mut thay = std::collections::HashSet::new();
+    let mut ra: Vec<((Vec<(bool, i64, String)>, String), V)> = Vec::new();
+    for (to, ds) in cac_to {
+        for e in ds.ds()? {
+            let ten = match e.lay("ten") {
+                Some(v) if v.co() => v.str()?,
+                _ => "",
+            };
+            if !tu.iter().all(|t| khong_dau_gon(ten).contains(t)) {
+                continue;
+            }
+            if !thay.insert((to.clone(), khoa_xu_dong(ten))) {
+                continue;
+            }
+            let tam = match e.lay("tam") {
+                Some(v) if v.co() => v.clone(),
+                _ => V::Ds(Vec::new()),
+            };
+            let mut d = Tu::default();
+            d.dat("ten", ten);
+            d.dat("to", to.as_str());
+            d.dat("tam", tam);
+            ra.push(((khoa_sap_to_thua(&format!("{to}_0"))?, khong_dau_gon(ten)), V::Tu(d)));
+        }
+    }
+    ra.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(V::Ds(ra.into_iter().take(toi_da).map(|(_, v)| v).collect()))
+}
+
 /// Cột của ba tên và của chi tiết trong [`tim_theo_chu`].
 pub const COT_TEN: [&str; 3] = ["Chủ sử dụng xác minh", "Tên chủ", "Thông tin chủ"];
 pub const COT_CHI_TIET: [&str; 6] = ["Mã loại đất", "Diện tích", "TDP", "Trạng thái đơn", "In lại", "Ghi chú đơn"];

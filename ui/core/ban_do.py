@@ -426,6 +426,27 @@ def tim_theo_chu(gd1, cap_nhat=None, chuoi='', toi_da=200):
     return out[:toi_da], len(out)
 
 
+def tim_xu_dong(cac_to, chuoi='', toi_da=50):
+    """Xứ đồng khớp mọi từ của chuoi (không dấu cũng được) trong [(tờ hiện, [{'ten', 'tam'}])] → tối đa toi_da
+    [{'ten', 'to', 'tam': [kinh độ, vĩ độ]}] theo tờ rồi tên; trùng (tờ, tên chuẩn hóa) chỉ lấy mục đầu."""
+    tu = khong_dau(chuoi).split()
+    if not tu:
+        return []
+    thay, out = set(), []
+    for to, ds in cac_to:
+        for e in ds or []:
+            ten = e.get('ten') or ''
+            if not all(t in khong_dau(ten) for t in tu):
+                continue
+            khoa = (str(to), _khoa_xu_dong(ten))
+            if khoa in thay:
+                continue
+            thay.add(khoa)
+            out.append({'ten': ten, 'to': str(to), 'tam': list(e.get('tam') or [])})
+    out.sort(key=lambda d: (_khoa_sap(d['to'] + '_0'), khong_dau(d['ten'])))
+    return out[:toi_da]
+
+
 # ---------------------------------------------------------------- hai bộ bản đồ: ghép thửa, so sánh
 DICH_TAM_M = 0.5          # m: tâm thửa dịch quá mức này coi là ranh khác
 
