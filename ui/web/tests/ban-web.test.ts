@@ -168,7 +168,7 @@ describe('trong app Bá Nin (app 0.7.0 trở đi — cửa sổ app mở thẳng
 describe('khung trang của bản web', () => {
   it('danh sách trang cố định, không có trang chỉ chạy trên máy', () => {
     const kd = khoiDongWeb()
-    expect(kd.trang.map(t => t.duong_dan)).toEqual(['/tien_do', '/', '/so_theo_doi', '/ban_do', '/nhap_don', '/tiep_nhan', '/doi_ten_gcn', '/luong_ocr',
+    expect(kd.trang.map(t => t.duong_dan)).toEqual(['/tien_do', '/', '/so_theo_doi', '/ban_do', '/ban_do_tv', '/nhap_don', '/tiep_nhan', '/doi_ten_gcn', '/luong_ocr',
       '/ra_soat_ocr', '/huong_dan'])
     expect(kd.trang[0]).toMatchObject({ ma: 'tien_do', tieu_de: 'Tiến độ', nhom: 'Tổng quan', can_dia_ban: true })   // đứng đầu như bản trên máy
     expect(kd.trang.filter(t => t.mac_dinh).map(t => t.ma)).toEqual(['luong_excel'])
