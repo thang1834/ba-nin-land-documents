@@ -1,6 +1,6 @@
 # Đồng bộ trạng thái đơn CSDL → sheet TDP Việt Yên (D2)
 
-Trạng thái: **thí điểm — lõi dry-run + ghi thật vào bản sao tại máy; chưa ghi sheet thật trên Drive** (15/12/2026). Walter chốt 15/12/2026: **DB thắng khi xung đột**.
+Trạng thái: **nút "Đẩy lên Drive" trên bản đồ (15/12/2026) — thử thật một chủ sau deploy theo gate D2; chưa ghi sheet thật trong PR**. Walter chốt 15/12/2026: **DB thắng khi xung đột**.
 Kế hoạch gốc: đánh dấu trạng thái đơn trên bản đồ (D1–D6 đã chốt 13/12/2026); tài liệu này là giai đoạn 4
 (đồng bộ CSDL → sheet, Hướng 2: job trên máy quản trị kèm lượt kéo `day_len`).
 
@@ -112,3 +112,23 @@ chọn, qua `GET /api/v1/dia-ban/{id}/ban-do/sheet-drive?tdp=` (quyền xem đ�
 đồ chưa chuyển Rust. **Chưa có nút đẩy trạng thái lên Drive**: đẩy cần service account được cấp quyền
 Editor trên cả 5 file TDP — token kho hiện tại scope `drive.file` không ghi được file TDP không do nó
 tạo. Tới lúc đó đồng bộ vẫn theo mục 2–4 (dry-run/ghi bản sao tại máy).
+
+## 5. Nút "Đẩy lên Drive" trên bản đồ (15/12/2026)
+
+Lõi dùng chung `trung_tam/dong_bo_tdp.py` (script CLI là wrapper, một bản logic). Endpoint
+`POST /api/v1/dia-ban/{id}/ban-do/dong-bo-sheet` (ADMIN, tuyến Python qua gateway có chủ đích — ghi
+.xlsx giữ autoFilter/filter views bằng openpyxl, Rust chưa có tương đương):
+
+- `che_do: "thu"`: khóa theo TDP, đọc `modifiedTime`/`md5Checksum`/`capabilities.canEdit`, tải .xlsx
+  tươi, lập kế hoạch D2 với mốc máy chủ (`/var/lib/banin/dong-bo-tdp/moc-<tdp>.json`), trả tóm tắt
+  diff + `ma_ke_hoach` (hash md5 nguồn + diff). Không ghi gì.
+- `che_do: "ghi"` kèm `ma_ke_hoach`: kiểm lại md5 + kế hoạch, lệch (sheet bị sửa sau lượt thử) thì
+  dừng 409 yêu cầu xem diff mới; ghi bản tạm + sao lưu `sao-luu/`, upload thay nội dung cùng file ID,
+  tải lại kiểm chứng ô nguồn + Chi tiết còn công thức lookup, rồi mới lưu mốc + nhật ký hệ thống
+  (người bấm, TDP, số ô, md5 trước/sau).
+- Drive bằng service account riêng: khóa JSON ở `BANIN_TDP_DRIVE_KHOA` (mặc định
+  `/etc/banin/tdp_drive.json`, root:banin 640), JWT RS256 tự ký bằng `cryptography` + `httpx` sẵn có,
+  scope `drive`; 5 file TDP chia sẻ Editor cho service account (token kho `drive.file` không ghi được
+  file của tài khoản khác). Thư mục mốc/sao lưu đổi bằng `BANIN_DONG_BO_TDP_THU_MUC`.
+- UI tab Tiến độ đơn: nút "Đẩy lên Drive" cạnh "Mở sheet Drive" (TDP chưa ánh xạ như Đức Liễn không
+  hiện nút), bấm → hộp diff → xác nhận mới ghi; lỗi/hết quyền hiện rõ trong hộp.

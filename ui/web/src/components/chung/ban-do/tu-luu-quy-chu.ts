@@ -17,6 +17,13 @@ export const TRANG_THAI_DON = ['', 'đã thu đơn', 'đã thu hồi', 'đã sca
 export const IN_LAI = ['', 'đã in', 'chưa in'] as const
 /** File sheet TDP trên Drive (nút "Mở sheet Drive"); TDP chưa ánh xạ → ten_file/url null. */
 export interface SheetDrive { tdp: string; ten_file: string | null; url: string | null }
+/** Diff/kết quả đẩy trạng thái đơn lên sheet Drive (D2): 'thu' xem diff, 'ghi' theo ma_ke_hoach. */
+export interface KetQuaDongBo {
+  tdp: string; ten_file?: string; se_ghi: number; giong_nhau: number; bo_qua: number; xung_dot: number
+  ma_ke_hoach?: string; da_ghi?: number; cau?: string
+  chi_tiet_ghi: { ma: string; cot: string; tren_sheet: string; phia_csdl: string; xung_dot?: string }[]
+  chi_tiet_bo_qua: { ma: string; loai: string; ly_do: string }[]
+}
 export interface KetQuaHangLoat { da_chuyen: string[]; bo_qua: { ma: string; ly_do: string }[]; cau: string }
 export interface The {
   ma: string; to: string; so_thua: unknown; trang_thai: string; tdp: string; che_do: 'may' | 'trung_tam'; chu_b1: string; sheet: string
@@ -37,6 +44,7 @@ export interface DichQuyChu {
   luuDon(than: Record<string, unknown>): Promise<KetQuaLuu>
   chuyenHangLoat(ma: string[], trangThai: string): Promise<KetQuaHangLoat>
   sheetDrive(tdp: string): Promise<SheetDrive>
+  dongBoSheet(tdp: string, cheDo: 'thu' | 'ghi', maKeHoach?: string): Promise<KetQuaDongBo>
   timChu(q: string): Promise<{ tong: number; ds: { ma: string; to: string; thua: string; chu: string; trang_thai_don?: string; in_lai?: string }[] }>
 }
 
