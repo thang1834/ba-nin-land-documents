@@ -249,7 +249,7 @@ Lượt thử khôi phục tự động đã có: `banin-thu-khoi-phuc` 03:30 Ch
 1. Tạo một máy thử, tên miền thử riêng (không trỏ tên miền thật), làm mục 1.D bước 1–7 rồi bước 10; bấm giờ từ lúc tạo máy tới lúc `/api/v1/suc-khoe` của máy thử trả `ok`.
 2. Máy thử **không được ghi lên Drive thật**: giữ `banin-sao-luu.timer` dừng suốt buổi (bước 2 của 1.D), **không** thêm `TRUNG_TAM_KHO_DRIVE_TOKEN` vào cấu hình của nó, không chạy lại `cai_van_hanh.sh` (bỏ bước 8, 9). Diễn tập trọn cả phần kho tệp mà không đụng Drive thật: **chưa có quy trình — cần bổ sung**.
 3. Trên máy thử: `sudo banin-quan-tri thiet-bi` phải in danh sách thiết bị như máy thật. Xong thì xóa máy thử (nó giữ một bản dữ liệu thật).
-4. Ghi kết quả vào bảng dưới; bước nào sổ tay tả sai hay thiếu thì sửa sổ tay trong cùng lần.
+4. Ghi kết quả vào bảng dưới; bước nào sổ tay tả sai hay thiếu thì sửa sổ tay trong cùng lần. Trước và sau buổi diễn tập chạy cổng kiểm khô `scripts/kiem_cong_van_hanh.py` (mục VH-9; [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 9) — script chỉ đọc, không bật timer hay hạn lưu trên máy thử.
 
 | Ngày | Người làm | Bản CSDL dùng | Thời gian thật (tạo máy → `suc-khoe` ok) | Kết quả, chỗ vướng |
 |---|---|---|---|---|

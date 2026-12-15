@@ -6,7 +6,7 @@ test: `tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py` (13 test — 07/12/2
 
 ## 1. Định dạng: CSV là chính
 
-- Một file CSV cho mỗi phần: `du-lieu-<đợt>-Phan-k.csv` (utf-8-sig để Excel Windows mở đúng tiếng
+- Một file CSV cho mỗi phần: `du-lieu-<đợt>-Phan-k.csv` (`<đợt>` đã làm sạch khi ghép tên file: bỏ dấu, khoảng trắng/ký tự cấm thành `-`, xem [quy-uoc-ten-file.md](quy-uoc-ten-file.md)) (utf-8-sig để Excel Windows mở đúng tiếng
   Việt, xuống dòng CRLF, mọi ô là chuỗi — số 0 đầu CCCD và diện tích `56.5` giữ nguyên).
 - Kèm `danh-sach-<đợt>.csv` (12 cột, đúng skill §6) và `khong-xuat-<đợt>.csv` (TB bị loại + lý do).
 - XLSX giữ lại qua `tools/vbdlis-dien-nhanh/skill/du-lieu-tool-cam-ly/scripts/json2xlsx.py` đã có

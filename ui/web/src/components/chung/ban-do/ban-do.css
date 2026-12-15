@@ -151,8 +151,8 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 
   html.dang-in-ban-do #in-ban-do { position: static; }
 }
 
-/* Tab TV/kiosk (15/12/2026): ô tìm kiếm lớn, chữ to cho bà con tự xem trên TV */
-.bdk-tv .gtdd-ban-do .bdk .tim { width: min(560px, 70vw); height: 64px; border-radius: 32px; }
-.bdk-tv .gtdd-ban-do .bdk .tim input[type="text"] { padding: 0 56px 0 24px; font-size: 24px; }
-.bdk-tv .gtdd-ban-do .bdk .tim svg { right: 20px; top: 18px; width: 28px; height: 28px; }
-.bdk-tv .gtdd-ban-do .bdk .ds-ten { width: min(560px, 70vw); font-size: 20px; }
+/* Tab Bản đồ TV (16/12/2026): màn hình trưng bày chỉ xem — ẩn mọi nút/ô tìm/chú thích, nhãn số thửa thật lớn đọc từ xa */
+.bdk-tv .gtdd-ban-do .leaflet-control-container, .bdk-tv .gtdd-ban-do .leaflet-tooltip { display: none !important; }
+.bdk-tv .gtdd-ban-do .nhan-thua { font-size: 20px; }
+.bdk-tv .gtdd-ban-do .nhan-xu-dong { font-size: 22px; }
+.bdk-tv .gtdd-ban-do .bdk-dang-nap { font-size: 28px; padding: 20px 36px; border-radius: 16px; }

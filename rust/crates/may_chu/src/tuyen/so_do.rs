@@ -265,7 +265,7 @@ const SQL_VIEC: &str = "SELECT
     COALESCE(trunc(EXTRACT(epoch FROM now() - MIN(coalesce(khong_truoc, tao_luc)) FILTER (WHERE trang_thai = 'cho' AND coalesce(khong_truoc, tao_luc) <= now())) / 60)::bigint, 0) AS cho_lau_nhat_phut,
     COUNT(*) FILTER (WHERE trang_thai = 'dang_lam') AS dang_lam,
     COUNT(*) FILTER (WHERE trang_thai = 'dang_lam' AND han_thue < now()) AS qua_han_thue
-    FROM viec";
+    FROM viec WHERE trang_thai IN ('cho', 'dang_lam')";   // như SQL_VIEC của bản Python: dùng ix_viec_trang_thai_id, không quét cả bảng việc đã xong
 
 #[derive(Serialize)]
 struct TienTrinh {
