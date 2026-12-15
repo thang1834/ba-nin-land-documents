@@ -26,6 +26,10 @@ def chon(files):
             pytest.add("tests/test_chon_test_nhanh.py"); continue
         if f.startswith(".github/workflows/"):
             can_tong = True; ly_do.append(f"đổi workflow khác: {f}"); continue
+        if f == ".gitignore" or f.endswith("/.gitignore"):
+            # chỉ quy tắc bỏ qua file của git, không mã chạy: như docs, không chạy test
+            # (PR #1062 thêm mẫu bí mật vào .gitignore bị chặn CẦN KIỂM TỔNG); Kiểm tổng trước deploy vẫn bắt nếu lỡ bỏ qua file cần thiết
+            continue
         if f.startswith("docs/") or f.endswith(".md"):
             if f == "README.md":
                 # số test trong README do test_tai_lieu_khop_ma kiểm (không có test_so_test_readme)

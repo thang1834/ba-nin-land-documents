@@ -150,7 +150,10 @@ V_DB, NHAN, TT, MT = '/api/v1/dia-ban/{db0}/viec', '/api/v1/viec/nhan', '/api/v1
 VA, VB, VC, NK = '/api/v1/viec/{id_viec_a}', '/api/v1/viec/{id_viec_b}', '/api/v1/viec/{id_viec_c}', '/api/v1/tho/viec/{id_viec_a}/nhat-ky'
 VIEC_A = b'{"loai": "buoc_1", "tham_so": {"a": 1.10, "b": 1e2, "c": [true, null, -0], "d": "\\u00e9", "a": 2.50}}'
 THU_MUC = [{'goc': 'D:/Quét', 'so_pdf': 3, 'con': [{'ten': 'Thôn A', 'so_pdf': 2}]}]
-MAY_A = {'loai': ['doi_ten_doi', 'buoc_1'], 'dia_ban_id': '{db0}', 'giay_thue': 60, 'may': {'ten_may': 'MAY-A', 'llm': {'ok': True}}}
+# giay_thue 3600 (trần) ở mọi bước nhận thành công: chuỗi ~300 yêu cầu dưới tải Kiểm tổng có thể chạy quá hạn thuê
+# 60–300 giây, việc đang giữ hết hạn giữa chuỗi bị giao lại ở bước nhận sau → thêm su_kien/lan_nhan lệch hai lượt
+# (flake #1060, Kiểm #702/#704). Hạn thuê không phải thứ chuỗi này kiểm (test_viec kiểm riêng); han_thue đã che giờ.
+MAY_A = {'loai': ['doi_ten_doi', 'buoc_1'], 'dia_ban_id': '{db0}', 'giay_thue': 3600, 'may': {'ten_may': 'MAY-A', 'llm': {'ok': True}}}
 
 BUOC = [
     # --- quản trị người dùng
@@ -289,8 +292,8 @@ BUOC = [
     B('nhan', 'tho', 'POST', NHAN, khoa='k-nhan', json=MAY_A),
     B('nhan_lai', 'tho', 'POST', NHAN, khoa='k-nhan', json=MAY_A),
     B('nhan_het', 'tho', 'POST', NHAN, json={'loai': ['doi_ten_doi'], 'dia_ban_id': '{db0}'}),
-    B('nhan_qua_han', 'tho', 'POST', NHAN, json={'loai': ['doc_ban_do'], 'may': {'ten_may': 'MAY-A', 'ten_may_nb': 'may-a', 'llm': None}}),
-    B('nhan_admin', 'admin', 'POST', NHAN, json={'loai': ['ocr'], 'dia_ban_id': '{db0}', 'may': {'ten_may': 'X'}}),
+    B('nhan_qua_han', 'tho', 'POST', NHAN, json={'loai': ['doc_ban_do'], 'giay_thue': 3600, 'may': {'ten_may': 'MAY-A', 'ten_may_nb': 'may-a', 'llm': None}}),
+    B('nhan_admin', 'admin', 'POST', NHAN, json={'loai': ['ocr'], 'dia_ban_id': '{db0}', 'giay_thue': 3600, 'may': {'ten_may': 'X'}}),
     B('nhan_nv', 'nv', 'POST', NHAN, json={'loai': ['ocr']}),
     B('nhan_sai', 'tho', 'POST', NHAN, json={'loai': [], 'giay_thue': 10}),
     B('nhan_thieu', 'tho', 'POST', NHAN, json={}),
@@ -319,10 +322,10 @@ BUOC = [
     B('xong_sai', 'tho', 'POST', VA + '/xong', json={'ket_qua': []}),
     B('xong_so_chu', 'tho', 'POST', VA + '/xong', 'python', json={'lan_nhan': '1'}),
     B('xong_viec_qh', 'tho', 'POST', '/api/v1/viec/{id_viec_qh}/xong', json={'lan_nhan': 2}),
-    B('nhan_c', 'tho', 'POST', NHAN, json={'loai': ['ocr'], 'dia_ban_id': '{db0}'}),
+    B('nhan_c', 'tho', 'POST', NHAN, json={'loai': ['ocr'], 'dia_ban_id': '{db0}', 'giay_thue': 3600}),
     B('loi_thu_lai', 'tho', 'POST', VC + '/loi', khoa='k-loi', json={'lan_nhan': 1, 'loi': 'Hỏng mạng', 'thu_lai': True, 'ket_qua': {'nhat_ky': 'a'}}),
     B('loi_thu_lai_lai', 'tho', 'POST', VC + '/loi', khoa='k-loi', json={'lan_nhan': 1, 'loi': 'Hỏng mạng', 'thu_lai': True, 'ket_qua': {'nhat_ky': 'a'}}),
-    B('nhan_c2', 'tho', 'POST', NHAN, json={'loai': ['ocr'], 'dia_ban_id': '{db0}'}),
+    B('nhan_c2', 'tho', 'POST', NHAN, json={'loai': ['ocr'], 'dia_ban_id': '{db0}', 'giay_thue': 3600}),
     B('loi_het', 'tho', 'POST', VC + '/loi', json={'lan_nhan': 2, 'loi': 'Hỏng hẳn', 'ket_qua': {'nhat_ky': 'b', 's': 0.1}}),
     B('loi_mat', 'tho', 'POST', VC + '/loi', json={'lan_nhan': 2, 'loi': 'x'}),
     B('loi_sai', 'tho', 'POST', VC + '/loi', json={'lan_nhan': 2, 'loi': '', 'thu_lai': None}),
