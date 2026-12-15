@@ -479,6 +479,10 @@ def _anh(m):
                     v = GIO_JSON.sub(r'\1GIỜ\2', GIO_TRONG_CAU.sub(r'\1GIỜ', GIO.sub('GIỜ', v))) if isinstance(v, str) else v
                     d[c.name] = _chuan_lich_su(v) if b.name == 'lich_su' and c.name in ('truoc', 'sau') else v
                 dong.append(d)
+            if b.name == 'su_kien':
+                # Sự kiện việc nền (quét việc quá hạn thuê) có thể chen vào giữa hai lượt py/rs ở vị trí khác nhau:
+                # id/thứ tự của su_kien không cố định theo chuỗi yêu cầu — so theo nội dung, id đánh lại theo thứ tự đã xếp.
+                dong = [{**d, 'id': str(k)} for k, d in enumerate(sorted(dong, key=lambda d: json.dumps({x: y for x, y in d.items() if x != 'id'}, ensure_ascii=False, sort_keys=True)), 1)]
             if b.name in ID_THEO_THU_TU:
                 cap = sorted(zip(dong, luot), key=lambda x: int(x[0]['id']))
                 dong = _xep_luot([d for d, _ in cap], [l for _, l in cap])
