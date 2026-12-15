@@ -82,7 +82,8 @@ def mau(im):
 
 def may_llm():
     """Máy LLM giả kiểu OpenAI: GET /models, yêu cầu thử chỉ chữ → 'OK', ảnh → theo màu (TRA)."""
-    dem = {'n': 0}
+    dem = {'n': 0, 'ds': []}          # ds: (màu trang, loại prompt) mọi yêu cầu ảnh tới được handler — chẩn đoán khi số đếm lệch
+    khoa = threading.Lock()
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -104,18 +105,29 @@ def may_llm():
             content = body['messages'][0]['content']
             if isinstance(content, str):
                 return self._tra(200, {'choices': [{'message': {'content': 'OK'}}]})
-            dem['n'] += 1
             prompt, url = content[0]['text'], content[1]['image_url']['url']
             m = mau(Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))))
+            loai = 'goc' if prompt == llm_ocr.PROMPT_GOC else 'viet_tay' if prompt == llm_ocr.PROMPT_VIET_TAY else 'doc'
+            with khoa:
+                dem['n'] += 1
+                dem['ds'].append((m, loai))
             t = TRA[m]
             if t[0] == 'loi':
                 return self._tra(t[1], t[2])
             if prompt == llm_ocr.PROMPT_VIET_TAY:
-                dem[('viet_tay', m)] = dem.get(('viet_tay', m), 0) + 1
+                with khoa:
+                    dem[('viet_tay', m)] = dem.get(('viet_tay', m), 0) + 1
             chu = t[1] if prompt == llm_ocr.PROMPT_GOC else VIET_TAY if prompt == llm_ocr.PROMPT_VIET_TAY else t[0]
             return self._tra(200, {'choices': [{'message': {'content': chu}}], **USAGE.get(m, {})})
 
-    s = ThreadingHTTPServer(('127.0.0.1', 0), H)
+    class May(ThreadingHTTPServer):
+        # Kiểm #705 (#1068): hàng đợi accept mặc định của socketserver là 5, mỗi file gửi tới 4 trang song song trên runner
+        # nặng → kết nối bị reset, một bên net-retry thừa đúng 1 gọi/1 lỗi (cùng trang, cùng token). Hàng đợi sâu để máy
+        # giả không tự gây lỗi mạng; assert so số đếm hai bên giữ nguyên chặt.
+        daemon_threads = True
+        request_queue_size = 128
+
+    s = May(('127.0.0.1', 0), H)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     return s, dem
 
