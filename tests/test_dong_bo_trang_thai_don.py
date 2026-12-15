@@ -1,7 +1,8 @@
-"""Đồng bộ trạng thái đơn CSDL → sheet TDP (D2): lõi dry-run scripts/dong_bo_trang_thai_don.py.
+"""Đồng bộ trạng thái đơn CSDL → sheet TDP (D2): scripts/dong_bo_trang_thai_don.py.
 
 Chỉ dữ liệu giả. Trọng tâm an toàn: không ghi Chi tiết, ô trống phía CSDL không xóa trạng thái trên sheet,
-sửa tay sau mốc thì xung đột chứ không đè, chưa có mốc thì không đè giá trị sẵn có khác phía CSDL.
+DB thắng khi xung đột (Walter chốt 15/12/2026) nhưng vẫn đánh dấu ô bị đè trong kế hoạch, ghi thật có
+sao lưu + dừng khi ô đổi từ lúc dry-run + đối chiếu sau ghi.
 """
 
 import hashlib
@@ -57,10 +58,11 @@ def test_cot_in_lai_theo_tieu_de_khong_ghim_chu_cai(tmp_path):
     assert [x['dia_chi'] for x in bc['se_ghi']] == ['Q3']
 
 
-def test_chua_co_moc_khong_de_gia_tri_san_co_khac_csdl(tmp_path):
+def test_chua_co_moc_db_thang_de_gia_tri_san_co(tmp_path):
     bc = _ke_hoach(tmp_path, {('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'đã thu đơn'}},
                    {'Đất NN': [_dong(251, 10, trang_thai='đã thu hồi')]})
-    assert bc['se_ghi'] == [] and [x['loai'] for x in bc['bo_qua']] == ['xung_dot_chua_co_moc']
+    assert [(x['tren_sheet'], x['phia_csdl'], x['xung_dot']) for x in bc['se_ghi']] == [
+        ('đã thu hồi', 'đã thu đơn', 'chua_co_moc')] and bc['bo_qua'] == []
 
 
 def test_csdl_trong_khong_xoa_trang_thai_tren_sheet(tmp_path):
@@ -79,12 +81,20 @@ def test_co_moc_thi_ghi_de_va_xoa_duoc(tmp_path):
     assert [(x['ma'], x['phia_csdl']) for x in bc['se_ghi']] == [('251_10', 'đã thu đơn'), ('251_11', '')]
 
 
-def test_sua_tay_sau_moc_thi_xung_dot_khong_de(tmp_path):
+def test_sua_tay_sau_moc_db_thang_van_de(tmp_path):
     moc = {'o': {'Mỏ Thổ|251_10|Trạng thái': 'đã kiểm, chưa ký'}}
     bc = _ke_hoach(tmp_path, {('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'đã thu đơn'}},
                    {'Đất NN': [_dong(251, 10, trang_thai='bán')]}, moc=moc)
-    assert bc['se_ghi'] == [] and [x['loai'] for x in bc['bo_qua']] == ['xung_dot_sua_tay']
-    assert bc['moc_de_xuat']['o']['Mỏ Thổ|251_10|Trạng thái'] == 'đã kiểm, chưa ký'  # mốc không tự nhảy qua xung đột
+    assert [(x['tren_sheet'], x['phia_csdl'], x['xung_dot']) for x in bc['se_ghi']] == [
+        ('bán', 'đã thu đơn', 'sua_tay_sau_moc')]
+    assert bc['moc_de_xuat']['o']['Mỏ Thổ|251_10|Trạng thái'] == 'đã thu đơn'
+
+
+def test_xoa_trang_khi_sua_tay_sau_moc_thi_khong_de(tmp_path):
+    moc = {'o': {'Mỏ Thổ|251_10|Trạng thái': 'đã kiểm, chưa ký'}}
+    bc = _ke_hoach(tmp_path, {('Mỏ Thổ', '251_10'): {'Trạng thái đơn': ''}},
+                   {'Đất NN': [_dong(251, 10, trang_thai='bán')]}, moc=moc)
+    assert bc['se_ghi'] == [] and [x['loai'] for x in bc['bo_qua']] == ['xung_dot_xoa_trang']
 
 
 def test_giong_nhau_thi_gieo_moc(tmp_path):
@@ -167,13 +177,13 @@ def test_cli_dry_run_khong_sua_file_va_ghi_bao_cao(tmp_path, capsys):
     assert json.loads(bao_cao.read_text(encoding='utf-8'))['se_ghi'][0]['dia_chi'] == 'C3'
 
 
-def test_cli_xung_dot_thoat_3_va_liet_ke_file(tmp_path, capsys):
+def test_cli_bo_qua_thoat_3_va_liet_ke_file(tmp_path, capsys):
     assert DB.main(['--liet-ke-file']) == 0
     out = capsys.readouterr().out
     assert 'Mỏ Thổ' in out and 'Như Thiết' in out and 'Đức Liễn' not in out
     tep = _file_tdp(tmp_path, {'Đất NN': [_dong(251, 10, trang_thai='bán')]})
     js = tmp_path / 'csdl.json'
-    js.write_text(json.dumps([{'ma': '251_10', 'gia_tri': {'TDP': 'Mỏ Thổ', 'Trạng thái đơn': 'đã thu đơn'}}]),
+    js.write_text(json.dumps([{'ma': '251_99', 'gia_tri': {'TDP': 'Mỏ Thổ', 'Trạng thái đơn': 'đã thu đơn'}}]),
                   encoding='utf-8')
     assert DB.main(['--json-may-chu', str(js), '--tep', f'Mỏ Thổ={tep}']) == 3
 
@@ -181,3 +191,57 @@ def test_cli_xung_dot_thoat_3_va_liet_ke_file(tmp_path, capsys):
 @pytest.mark.parametrize('tdp', ['Mỏ Thổ', 'Ngân Xuân', 'Minh Đức', 'Dục Quang', 'Như Thiết'])
 def test_anh_xa_mac_dinh_du_5_tdp(tdp):
     assert DB.FILE_TDP_MAC_DINH[tdp]['drive_id']
+
+
+def test_ghi_that_sao_luu_ghi_va_doi_chieu(tmp_path):
+    tep = _file_tdp(tmp_path, {'Đất NN': [_dong(251, 10, trang_thai='bán'), _dong(251, 11)]})
+    bc = DB.lap_ke_hoach({('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'đã thu đơn'}},
+                         {'Mỏ Thổ': DB.doc_sheet_tdp(tep)})
+    kq = DB.ghi_that(tep, bc['se_ghi'], tmp_path / 'sao-luu')
+    assert kq['da_ghi'] == 1 and hashlib.sha256(open(kq['sao_luu'], 'rb').read()).hexdigest() == kq['sha256_truoc']
+    sau = DB.doc_sheet_tdp(tep)
+    assert sau['251_10'][0]['o']['Trạng thái']['gia_tri'] == 'đã thu đơn'
+    assert sau['251_11'][0]['o']['Trạng thái']['gia_tri'] == ''  # ngoài kế hoạch không bị chạm
+
+
+def test_ghi_that_dung_khi_o_doi_tu_luc_dry_run(tmp_path):
+    tep = _file_tdp(tmp_path, {'Đất NN': [_dong(251, 10, trang_thai='bán')]})
+    bc = DB.lap_ke_hoach({('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'đã thu đơn'}},
+                         {'Mỏ Thổ': DB.doc_sheet_tdp(tep)})
+    wb = openpyxl.load_workbook(tep)
+    wb['Đất NN']['C3'] = 'đã thu hồi'  # ai đó sửa tay sau dry-run
+    wb.save(tep)
+    with pytest.raises(ValueError, match='đã đổi từ lúc lập kế hoạch'):
+        DB.ghi_that(tep, bc['se_ghi'], tmp_path / 'sao-luu')
+    assert DB.doc_sheet_tdp(tep)['251_10'][0]['o']['Trạng thái']['gia_tri'] == 'đã thu hồi'
+
+
+def test_ghi_that_giu_auto_filter_nguyen_van(tmp_path):
+    tep = _file_tdp(tmp_path, {'Đất NN': [_dong(251, 10), _dong(251, 11, trang_thai='bán')]})
+    wb = openpyxl.load_workbook(tep)
+    ws = wb['Đất NN']
+    ws.auto_filter.ref = 'A2:P4'
+    ws.auto_filter.add_filter_column(2, ['bán'])
+    wb.save(tep)
+    bc = DB.lap_ke_hoach({('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'đã thu đơn'}},
+                         {'Mỏ Thổ': DB.doc_sheet_tdp(tep)})
+    DB.ghi_that(tep, bc['se_ghi'], tmp_path / 'sao-luu')
+    wb2 = openpyxl.load_workbook(tep)
+    assert wb2['Đất NN'].auto_filter.ref == 'A2:P4'
+    cot_loc = wb2['Đất NN'].auto_filter.filterColumn
+    assert cot_loc and cot_loc[0].filters.filter == ['bán']
+
+
+def test_cli_ghi_that_can_xac_nhan_va_luu_moc(tmp_path, capsys):
+    tep = _file_tdp(tmp_path, {'Đất NN': [_dong(251, 10, trang_thai='bán')]})
+    js = tmp_path / 'csdl.json'
+    js.write_text(json.dumps([{'ma': '251_10', 'gia_tri': {'TDP': 'Mỏ Thổ', 'Trạng thái đơn': 'đã thu đơn'}}]),
+                  encoding='utf-8')
+    with pytest.raises(SystemExit):  # thiếu --xac-nhan-ghi-that/--thu-muc-sao-luu: argparse từ chối
+        DB.main(['--json-may-chu', str(js), '--tep', f'Mỏ Thổ={tep}', '--ghi-that'])
+    moc_ra = tmp_path / 'moc.json'
+    ma_thoat = DB.main(['--json-may-chu', str(js), '--tep', f'Mỏ Thổ={tep}', '--ghi-that',
+                        '--xac-nhan-ghi-that', '--thu-muc-sao-luu', str(tmp_path / 'sao-luu'),
+                        '--moc-ra', str(moc_ra)])
+    assert ma_thoat == 0 and 'ĐÃ GHI' in capsys.readouterr().out
+    assert json.loads(moc_ra.read_text(encoding='utf-8'))['o']['Mỏ Thổ|251_10|Trạng thái'] == 'đã thu đơn'
