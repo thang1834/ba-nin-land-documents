@@ -130,9 +130,9 @@ Cấu hình địa bàn (một nguồn, dùng chung cho cả ba):
 
 ### Giai đoạn 3 — (C) Extension đọc cấu hình địa bàn (bỏ hard-code)
 
-- [ ] Thay `XA_DEF` hard-code trong `panel.js` bằng cấu hình nạp theo địa bàn: extension gọi `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh` (khi có mạng tới máy chủ) hoặc đọc file `cau-hinh-dia-ban.json` kèm theo gói (khi làm offline); `isNP()` luôn-`true` bị xóa, thay bằng `dia_ban_hien_tai` người dùng chọn ở đầu bảng. Tài khoản chuyên viên/lãnh đạo vẫn nằm trong `cau-hinh.local.json` trên máy, **không** đưa lên server, **không** đưa lên git.
+- [~] Thay `XA_DEF` hard-code trong `panel.js` bằng cấu hình nạp theo địa bàn (15/12/2026, issue #1080, bản 1.1.0): `extension/cau-hinh-dia-ban.js` cùng lược đồ máy chủ, mặc định Cẩm Lý + Việt Yên, chọn địa bàn ở đầu bảng, ghi đè offline qua khóa `diaBan` trong `cau-hinh.local.json` / khóa lưu trữ `tbCauHinhDiaBan`; `isNP()` luôn-`true` đã xóa. **Còn gate:** extension tự gọi `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh` (chốt cách xác thực máy thợ trước). Tài khoản chuyên viên/lãnh đạo vẫn nằm trong `cau-hinh.local.json` trên máy, **không** đưa lên server, **không** đưa lên git.
 - [ ] Tab “Trường” (mẫu ô/nút): mẫu đã lưu theo xã cũ phải tách theo địa bàn (khóa mẫu thêm `dia_ban`), xuất/nhập cấu hình JSON (`cau-hinh-truong-vbdlis-….json`) kèm mã địa bàn; nạp cấu hình của xã khác không đè mẫu xã này.
-- [ ] Đổi tên/version: `manifest.json` version tăng theo semver (`1.1.0` cho bản đọc cấu hình), `PANEL_VERSION` đổi tương ứng (`CL-1.1.0`); tên extension giữ “VBDLIS Điền Nhanh” + tên địa bàn đang chọn hiển thị trong bảng (không còn “– Cẩm Lý” gắn chết trong tên).
+- [x] Đổi tên/version (15/12/2026): manifest `1.1.0`, `PANEL_VERSION` `CL-1.1.0`, tên extension “VBDLIS Điền Nhanh” + tên địa bàn đang chọn hiển thị ở đầu bảng.
 - [ ] Kiểm thử: chạy thử trên VBDLIS thật với 2 địa bàn (Cẩm Lý + Việt Yên) ở chế độ Chạy thử, kiểm lại checklist DOC-TRUOC §4 cho từng xã (ô Phường/Xã, quy trình, điều kiện, nguồn gốc, thời hạn). VBDLIS đổi giao diện thì dùng nút “Kiểm tra trang” + ghi thao tác để sửa mẫu, như hiện tại.
 - [ ] Tiêu chí xong: cùng một bản extension, đổi địa bàn ở đầu bảng → số biên nhận, quy trình, nguồn gốc, thời hạn đổi theo đúng cấu hình; Cẩm Lý chạy lại không lệch.
 
