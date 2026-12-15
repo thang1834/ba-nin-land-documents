@@ -6,7 +6,7 @@
 import { computed, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import type { BoBd, ThuocTinh } from './ban-do/ban-do-leaflet'
-import { IN_LAI, TRANG_THAI_DON, useTuLuuQuyChu, type DichQuyChu, type KetQuaHangLoat, type SheetDrive } from './ban-do/tu-luu-quy-chu'
+import { IN_LAI, TRANG_THAI_DON, useTuLuuQuyChu, type DichQuyChu, type KetQuaDongBo, type KetQuaHangLoat, type SheetDrive } from './ban-do/tu-luu-quy-chu'
 import { thongBao } from '../../api/thong-bao'
 import { LoiApi } from '../../api/client'
 
@@ -113,6 +113,40 @@ watch(() => chu(props.p?.tdp), async (tdp) => {
     if (chu(props.p?.tdp) === tdp) sheetDrive.value = kq
   } catch { /* không lấy được link thì ẩn nút, không chặn tab */ }
 }, { immediate: true })
+
+// ---- nút "Đẩy lên Drive" (D2): bấm → xem diff (che_do thu) → xác nhận mới ghi; lỗi/hết quyền hiện rõ trong hộp
+const moDongBo = ref(false)
+const dangDongBo = ref(false)
+const diffDongBo = ref<KetQuaDongBo | null>(null)
+const loiDongBo = ref('')
+const kqDongBo = ref<KetQuaDongBo | null>(null)
+async function moDayDrive() {
+  const tdp = chu(props.p?.tdp)
+  if (!tdp) return
+  moDongBo.value = true
+  dangDongBo.value = true
+  loiDongBo.value = ''
+  diffDongBo.value = null
+  kqDongBo.value = null
+  try {
+    diffDongBo.value = await props.dich.dongBoSheet(tdp, 'thu')
+  } catch (e) {
+    loiDongBo.value = e instanceof LoiApi ? e.loi : 'Không xem được diff đồng bộ — thử lại sau.'
+  } finally { dangDongBo.value = false }
+}
+async function xacNhanDayDrive() {
+  const tdp = chu(props.p?.tdp)
+  if (!tdp || !diffDongBo.value?.ma_ke_hoach) return
+  dangDongBo.value = true
+  loiDongBo.value = ''
+  try {
+    kqDongBo.value = await props.dich.dongBoSheet(tdp, 'ghi', diffDongBo.value.ma_ke_hoach)
+    diffDongBo.value = null
+    thongBao(kqDongBo.value.cau || 'Đã đẩy lên Drive.')
+  } catch (e) {
+    loiDongBo.value = e instanceof LoiApi ? e.loi : 'Đẩy lên Drive lỗi — chưa ghi, thử lại sau.'
+  } finally { dangDongBo.value = false }
+}
 
 // ---- Thửa của chủ này + chuyển hàng loạt (D4: chỉ thửa 'đã kiểm, chưa ký' chuyển sang 'đã thu đơn')
 interface DongChu { ma: string; to: string; thua: string; chu: string; trang_thai_don?: string; in_lai?: string }
@@ -281,6 +315,8 @@ async function chuyenHangLoat() {
           <UButton v-if="sheetDrive?.url" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline" block
                    :to="sheetDrive.url" target="_blank">Mở sheet Drive{{ sheetDrive.ten_file ? ` · ${sheetDrive.ten_file}` : '' }}</UButton>
           <p v-else-if="sheetDrive" class="tt-phu">TDP {{ sheetDrive.tdp }} chưa có file sheet trên Drive.</p>
+          <UButton v-if="sheetDrive?.url" :icon="bieuTuong('upload')" color="neutral" variant="outline" block
+                   @click="moDayDrive">Đẩy lên Drive</UButton>
           <UButton :icon="bieuTuong('group')" color="neutral" variant="outline" block @click="moThuaCuaChu">Thửa của chủ này</UButton>
         </template>
       </div>
@@ -313,6 +349,38 @@ async function chuyenHangLoat() {
             <UButton color="neutral" variant="ghost" :disabled="dangChuyen" @click="moHangLoat = false">Đóng</UButton>
             <UButton :loading="dangChuyen" :disabled="!seChuyen.length" @click="chuyenHangLoat">
               Chuyển {{ seChuyen.length }} thửa sang đã thu đơn
+            </UButton>
+          </div>
+        </template>
+      </UModal>
+
+      <UModal v-model:open="moDongBo" title="Đẩy trạng thái đơn lên Drive" :dismissible="!dangDongBo"
+              description="CSDL thắng khi xung đột. Xem diff trước, xác nhận mới ghi vào sheet TDP trên Drive.">
+        <template #body>
+          <div class="flex flex-col gap-2">
+            <p v-if="dangDongBo && !diffDongBo && !kqDongBo" class="tt-phu">Đang đọc sheet trên Drive để lập diff…</p>
+            <UAlert v-if="loiDongBo" color="error" variant="subtle" :description="loiDongBo" />
+            <template v-if="diffDongBo">
+              <p class="text-sm">Sẽ ghi <b>{{ diffDongBo.se_ghi }}</b> ô<span v-if="diffDongBo.xung_dot"> ({{ diffDongBo.xung_dot }} ô đè giá trị trên sheet)</span>;
+                {{ diffDongBo.giong_nhau }} ô đã khớp; bỏ qua {{ diffDongBo.bo_qua }} mục.</p>
+              <div v-if="diffDongBo.chi_tiet_ghi.length" class="tt-hang-loat">
+                <div v-for="(x, i) in diffDongBo.chi_tiet_ghi" :key="i" class="tt-dong">
+                  <span>{{ x.ma }} · {{ x.cot }}</span><b>{{ x.tren_sheet || '(trống)' }} → {{ x.phia_csdl || '(trống)' }}</b>
+                </div>
+              </div>
+              <p v-if="diffDongBo.se_ghi > diffDongBo.chi_tiet_ghi.length" class="tt-phu">
+                … còn {{ diffDongBo.se_ghi - diffDongBo.chi_tiet_ghi.length }} ô nữa chưa liệt kê.</p>
+              <UAlert v-for="(x, i) in diffDongBo.chi_tiet_bo_qua" :key="'b' + i" color="warning" variant="subtle"
+                      :description="`${x.ma}: ${x.ly_do}`" />
+            </template>
+            <UAlert v-if="kqDongBo" color="success" variant="subtle" :description="kqDongBo.cau || 'Đã đẩy lên Drive.'" />
+          </div>
+        </template>
+        <template #footer>
+          <div class="flex w-full justify-end gap-2">
+            <UButton color="neutral" variant="ghost" :disabled="dangDongBo" @click="moDongBo = false">Đóng</UButton>
+            <UButton v-if="diffDongBo" :loading="dangDongBo" :disabled="!diffDongBo.se_ghi" @click="xacNhanDayDrive">
+              Ghi {{ diffDongBo.se_ghi }} ô lên Drive
             </UButton>
           </div>
         </template>
