@@ -67,8 +67,8 @@ def S(**kw):
     return {'nhom': 'dia_ban', 'can': 'sua', **kw}
 
 
-def QT():
-    return {'nhom': 'quan_tri'}
+def QT(**kw):
+    return {'nhom': 'quan_tri', **kw}
 
 
 def THO():
@@ -235,6 +235,7 @@ BANG = {
     'GET /api/v1/dia-ban/{id_}/ban-do/tim-chu': X(params={'q': 'x'}),
     'GET /api/v1/dia-ban/{id_}/ban-do/thua': X(params={'so_to': '1', 'ma': '1'}),
     'GET /api/v1/dia-ban/{id_}/ban-do/sheet-drive': X(params={'tdp': 'Mỏ Thổ'}),
+    'POST /api/v1/dia-ban/{id_}/ban-do/dong-bo-sheet': QT(json={'tdp': 'Mỏ Thổ', 'che_do': 'thu'}),
     'PUT /api/v1/dia-ban/{id_}/ban-do/quy-chu': S(json={'so_to': '1', 'ma': '1', 'gia_tri': {}, 'goc': {}}),
     'PUT /api/v1/dia-ban/{id_}/ban-do/trang-thai-don': S(json={'so_to': '1', 'ma': '1', 'gia_tri': {}, 'goc': {}}),
     'PUT /api/v1/dia-ban/{id_}/ban-do/trang-thai-don/hang-loat': S(json={'ma': ['1_1'], 'trang_thai': 'đã thu đơn'}),
