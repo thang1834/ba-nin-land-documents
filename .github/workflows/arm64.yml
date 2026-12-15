@@ -8,16 +8,20 @@ name: Bộ Oracle ARM64
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['rust/**']
 
 permissions:
   contents: read
-
+concurrency:
+  group: arm64-oracle
+  cancel-in-progress: true
 jobs:
   # Module Python banin_loi cho máy Oracle (Ubuntu 24.04 ARM64, Python 3.12): phải cùng glibc nên dựng trên đúng hệ đó, không dùng musl.
   # Cùng job dựng nhị phân musl tĩnh rồi gói cả bộ cho máy Oracle, chạy thử ngay trên máy ARM64 này.
   python-arm64:
     name: module Python ARM64, bộ Oracle
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     defaults:

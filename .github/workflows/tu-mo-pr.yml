@@ -1,0 +1,23 @@
+name: Tự mở PR
+on:
+  push:
+    branches: ['claude/**']
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: tu-mo-pr-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  mo-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mở PR nếu chưa có
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+        run: |
+          branch="${GITHUB_REF_NAME}"
+          existing=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json number --jq 'length')
+          if [ "$existing" != "0" ]; then echo "Đã có PR mở cho $branch"; exit 0; fi
+          title=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' | head -n 1)
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title "$title" --body "PR tự mở khi đẩy branch \`$branch\`. Kiểm nhanh xanh sẽ tự gộp (workflow Tự gộp PR)."
