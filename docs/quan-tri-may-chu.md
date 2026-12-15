@@ -173,6 +173,8 @@ Cùng token cho máy chủ giữ **bản Google Sheet cố định** của Báo 
 3. `sudo systemctl restart banin-api banin-tho` (dịch vụ đọc biến mới).
 4. Xem lượt đầu: `journalctl -u banin-kho-drive -n 20` — tệp có sẵn đã lên Drive qua sao lưu đêm nên chỉ ghi dấu, không tải lại.
 
+**Tắt riêng timer kho Drive mà vẫn giữ token** (vd chờ xử lý marker chết — #1078): `sudo touch /etc/banin/kho-drive-tat && sudo systemctl disable --now banin-kho-drive.timer`. `cai_van_hanh.sh` mỗi lần đưa bản tôn trọng dấu này — cũng như trạng thái `disabled`/`masked` sẵn có của timer — nên deploy không tự bật lại; `banin-muc-luc` / `banin-ban-giao` vẫn chạy theo token. **Bật lại** khi đã xử lý xong: `sudo rm -f /etc/banin/kho-drive-tat && sudo systemctl enable --now banin-kho-drive.timer` (chỉ `enable` mà còn tệp dấu thì lần đưa bản sau lại tắt).
+
 Tắt: **trước tiên** tải về mọi tệp đã bị dọn — `sudo banin-van-hanh khoi-phuc --kho-tep /var/lib/banin/kho_tep` rồi `sudo chown -R banin:banin /var/lib/banin/kho_tep` (đĩa phải đủ chỗ cho cả kho) — rồi bỏ dòng ở bước 1, chạy lại bước 2 và 3. Không có token thì máy chủ không tải được tệp đã bị dọn.
 
 **Lệnh** (chạy bằng người dùng dịch vụ, trong `/opt/banin/app`, với biến của `trung_tam.env`; timer chạy sẵn lệnh đầu):
