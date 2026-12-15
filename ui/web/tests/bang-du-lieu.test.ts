@@ -60,6 +60,9 @@ describe('bang-du-lieu (logic thuần)', () => {
     const csv = noiDungCsv(cot, [{ ten: 'a"b', so: 3 }, { ten: 'c', so: null }])
     expect(csv.startsWith('﻿"STT","Tên","Số"\r\n')).toBe(true)
     expect(csv).toContain('"1","a""b","3"\r\n"2","c",""')
+    // #1030: ô công thức thành chữ (tiền tố '), số âm hợp lệ giữ nguyên
+    const csv2 = noiDungCsv(cot, [{ ten: '=2+5', so: -5 }, { ten: ' @SUM(A1)', so: '-1,5' }, { ten: '+cmd', so: '-2+5' }])
+    expect(csv2).toContain('"1","\'=2+5","-5"\r\n"2","\' @SUM(A1)","-1,5"\r\n"3","\'+cmd","\'-2+5"')
   })
 })
 

@@ -25,6 +25,7 @@ use sqlx::postgres::PgRow;
 use super::than::{CHU_TU_DO, Co, Than, mau};
 use super::{Ghi, NhatKy, TraLoi, tra};
 use crate::bang_py::{DIA_CHI_2_CAP, QUY_DOI_TO, TEN_TINH_CHUAN};
+use crate::csdl::thoat_like;
 use crate::json_py::J as Jp;
 use crate::loi_api::{Kq, Loi, api, khong_co};
 use crate::sql_gio;
@@ -321,10 +322,10 @@ async fn ds_tinh(g: &mut Ghi<'_>) -> Kq<(Vec<(String, String, String)>, Vec<Stri
     Ok((rieng, ma_tinh))
 }
 
-/// _cap_tinh_khac: cấp tỉnh theo xã đầu tiên cùng tỉnh đã khai Địa chỉ 2 cấp (LIKE như bản Python: '_' của mã là ký tự đại diện).
+/// _cap_tinh_khac: cấp tỉnh theo xã đầu tiên cùng tỉnh đã khai Địa chỉ 2 cấp (thoát ký tự đại diện của mã tỉnh, #1031).
 async fn cap_tinh_khac(g: &mut Ghi<'_>, ma_tinh: &str) -> Kq<&'static str> {
-    let ds: Vec<DiaBan> = sqlx::query(concat!("SELECT ", cot_db!(), " FROM dia_ban WHERE ma LIKE $1 ORDER BY ma"))
-        .bind(format!("{ma_tinh}/%"))
+    let ds: Vec<DiaBan> = sqlx::query(concat!("SELECT ", cot_db!(), " FROM dia_ban WHERE ma LIKE $1 ESCAPE '\\' ORDER BY ma"))
+        .bind(format!("{}/%", thoat_like(ma_tinh)))
         .fetch_all(&mut *g.kn)
         .await?
         .iter()
@@ -890,9 +891,9 @@ pub async fn luu_tinh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let cua: Vec<DiaBan> = sqlx::query(concat!(
         "SELECT ",
         cot_db!(),
-        " FROM dia_ban WHERE ma LIKE $1 ORDER BY ma FOR UPDATE"
+        " FROM dia_ban WHERE ma LIKE $1 ESCAPE '\\' ORDER BY ma FOR UPDATE"
     ))
-    .bind(format!("{tinh}/%"))
+    .bind(format!("{}/%", thoat_like(&tinh)))
     .fetch_all(&mut *g.kn)
     .await?
     .iter()
@@ -1015,8 +1016,8 @@ async fn kiem_ten(g: &mut Ghi<'_>, tinh_ma: &str, phuong: &str, ma_xa: &str) -> 
     let tinh = if co_tinh {
         let rieng_ten = rieng.iter().find(|x| x.0 == tinh_ma).map(|x| x.1.clone()).unwrap_or_default();
         if rieng_ten.is_empty() {
-            let xa_dau: Option<String> = sqlx::query_scalar("SELECT ten_tinh FROM dia_ban WHERE ma LIKE $1 ORDER BY ma LIMIT 1")
-                .bind(format!("{tinh_ma}/%"))
+            let xa_dau: Option<String> = sqlx::query_scalar("SELECT ten_tinh FROM dia_ban WHERE ma LIKE $1 ESCAPE '\\' ORDER BY ma LIMIT 1")
+                .bind(format!("{}/%", thoat_like(&tinh_ma)))
                 .fetch_optional(&mut *g.kn)
                 .await?;
             xa_dau.unwrap_or_else(|| {

@@ -179,13 +179,13 @@ pub async fn in_ca_ngay(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     if kho.is_relative() {
         return Err(Loi::Nhuong("kho tệp là đường dẫn tương đối"));
     }
-    // loc_nguoi: nguoi = 0 → đơn sổ đơn máy quản trị đẩy lên (startswith không thoát ký tự: `_` của LIKE như bản Python)
+    // loc_nguoi: nguoi = 0 → đơn sổ đơn máy quản trị đẩy lên (thoát `_` của tiền tố như startswith(autoescape=True), #1031)
     let hang = sqlx::query(
         "SELECT (SELECT sha256 FROM tep WHERE id = d.tep_don_id) AS don, (SELECT sha256 FROM tep WHERE id = d.tep_cccd_id) AS cccd,
                 d.tep_don_id IS NOT NULL AS co_don, d.tep_cccd_id IS NOT NULL AS co_cccd
            FROM don_dkdd d
           WHERE d.dia_ban_id = $1 AND d.ngay_luu = $2::date AND d.trang_thai <> 'huy'
-            AND ($3::bigint IS NULL OR CASE WHEN $3 = 0 THEN d.nguoi_dung_id IS NULL AND d.ma_khach LIKE 'may_quan_tri:' || '%'
+            AND ($3::bigint IS NULL OR CASE WHEN $3 = 0 THEN d.nguoi_dung_id IS NULL AND d.ma_khach LIKE 'may\\_quan\\_tri:' || '%' ESCAPE '\\'
                                             ELSE d.nguoi_dung_id = $3 END)
           ORDER BY d.id DESC",
     )

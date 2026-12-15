@@ -76,7 +76,7 @@ from trung_tam import viec as V
 from trung_tam import ra_soat as RS
 from trung_tam import tai_len as TL
 from trung_tam import tiep_nhan as TN
-from trung_tam.csdl import PHIEN, nha
+from trung_tam.csdl import PHIEN, nha, thoat_like
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
@@ -171,7 +171,7 @@ def loc_nguoi(cau, ai, nguoi=None):
     """Lọc câu truy vấn đơn theo người làm: mọi đơn của địa bàn (24/11/2026 — cùng địa bàn xem đơn của nhau), hoặc đơn của người
     `nguoi` (id) khi lọc; nguoi = ID_MAY_QUAN_TRI (0) → đơn sổ đơn trên máy quản trị đẩy lên. `ai` giữ trong chữ ký cho các nơi gọi."""
     if nguoi == ID_MAY_QUAN_TRI:
-        return cau.where(M.DonDkdd.nguoi_dung_id.is_(None), M.DonDkdd.ma_khach.startswith(MA_KHACH_MAY))
+        return cau.where(M.DonDkdd.nguoi_dung_id.is_(None), M.DonDkdd.ma_khach.startswith(MA_KHACH_MAY, autoescape=True))
     return cau.where(M.DonDkdd.nguoi_dung_id == nguoi) if nguoi is not None else cau
 
 
@@ -624,8 +624,9 @@ def cau_hinh_app(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN)
 def tim(id_: int, tu: str = Query(min_length=1, max_length=60), nguoi: int | None = None, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_, 'xem')
     chu = ' '.join(tu.split())
+    mau = f'%{thoat_like(chu)}%'     # % _ \\ trong chữ tìm là chữ thật, không phải ký tự đại diện (#1031)
     cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy',
-                                  or_(M.DonDkdd.ma.ilike(f'%{chu}%'), M.DonDkdd.ho_ten.ilike(f'%{chu}%')))
+                                  or_(M.DonDkdd.ma.ilike(mau, escape='\\'), M.DonDkdd.ho_ten.ilike(mau, escape='\\')))
     cac = phien.execute(loc_nguoi(cau, ai, nguoi).order_by(M.DonDkdd.ngay_luu.desc(), M.DonDkdd.id.desc()).limit(100)).scalars().all()
     sha = _sha_cua(phien, cac)
     ten = _nguoi_lam(phien, cac)

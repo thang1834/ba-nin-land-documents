@@ -46,7 +46,7 @@ from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky
 from trung_tam import quan_tri as QTT
 from trung_tam import vbdlis_cau_hinh as VBDLIS
-from trung_tam.csdl import PHIEN
+from trung_tam.csdl import PHIEN, thoat_like
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.xac_thuc import ADMIN, NguoiHienTai
 
@@ -136,7 +136,7 @@ def _ds_tinh(phien):
 
 def _cap_tinh_khac(cfg, phien, ma_tinh):
     """Cấp của tỉnh theo một xã cùng tỉnh đã khai Địa chỉ 2 cấp (như config.cap_tinh) → '' khi chưa xã nào khai."""
-    for db in phien.execute(select(M.DiaBan).where(M.DiaBan.ma.like(f'{ma_tinh}/%')).order_by(M.DiaBan.ma)).scalars():
+    for db in phien.execute(select(M.DiaBan).where(M.DiaBan.ma.like(f'{thoat_like(ma_tinh)}/%', escape='\\')).order_by(M.DiaBan.ma)).scalars():
         cap = cfg._cap_dau(_dc(cfg, db).get('tinh_moi'), cfg.CAP_TINH)
         if cap:
             return cap
@@ -329,7 +329,7 @@ def luu_tinh(than: TinhSua, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     if not ok:
         raise _sai(QT.CAU_TEN_SAI, 'ten')
     cap = (than.cap or '').strip()
-    cua = phien.execute(select(M.DiaBan).where(M.DiaBan.ma.like(f'{tinh}/%')).order_by(M.DiaBan.ma).with_for_update()).scalars().all()
+    cua = phien.execute(select(M.DiaBan).where(M.DiaBan.ma.like(f'{thoat_like(tinh)}/%', escape='\\')).order_by(M.DiaBan.ma).with_for_update()).scalars().all()
     with _vung_tam(phien, cua) as (tam, dd):
         try:
             kq = QT.doi_tinh(tam, [d.ma for d in cua], ten, cap)
@@ -362,7 +362,7 @@ def _kiem_ten(phien, than):
     rieng, ma_tinh = _ds_tinh(phien)
     tinh_ma = (than.tinh_ma or '').strip()
     co_tinh = tinh_ma in ma_tinh
-    xa_dau = phien.execute(select(M.DiaBan).where(M.DiaBan.ma.like(f'{tinh_ma}/%')).order_by(M.DiaBan.ma)).scalars().first() if co_tinh else None
+    xa_dau = phien.execute(select(M.DiaBan).where(M.DiaBan.ma.like(f'{thoat_like(tinh_ma)}/%', escape='\\')).order_by(M.DiaBan.ma)).scalars().first() if co_tinh else None
     tinh = ((rieng[tinh_ma].ten if tinh_ma in rieng else '') or (xa_dau.ten_tinh if xa_dau else cfg.TEN_TINH_CHUAN.get(tinh_ma, tinh_ma))) if co_tinh else ''
     phuong, ok = QT.ten_go(than.phuong)
     ma_xa = (than.ma_xa or '').strip()

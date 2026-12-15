@@ -92,9 +92,18 @@ export function giaTriKhac<T>(dong: readonly T[], c: Cot<T>): string[] {
   return [...s].sort((a, b) => soSanh(giaTriSap(a, c.so) as string | number, giaTriSap(b, c.so) as string | number))
 }
 
-/** Nội dung CSV (UTF-8 có BOM để Excel mở thẳng, CRLF): cột STT + các cột đang hiện, theo đúng thứ tự dòng đang hiện (đã lọc, đã sắp). */
+/** Ô CSV bắt đầu (sau khoảng trắng / tab / xuống dòng đầu) bằng `= + - @` → thêm tiền tố `'` để Excel đọc là chữ,
+ *  không chạy công thức / DDE khi mở file (CSV formula injection, #1030); số âm hợp lệ (`-5`, `-1,5`) giữ nguyên. */
+export function trungHoaOCsv(v: unknown): string {
+  const s = chu(v)
+  const cat = s.replace(/^[ \t\r\n]+/, '')
+  return /^[=+\-@]/.test(cat) && !/^-\d+([.,]\d+)?$/.test(cat) ? `'${s}` : s
+}
+
+/** Nội dung CSV (UTF-8 có BOM để Excel mở thẳng, CRLF): cột STT + các cột đang hiện, theo đúng thứ tự dòng đang hiện (đã lọc, đã sắp);
+ *  mọi ô qua trungHoaOCsv (#1030). */
 export function noiDungCsv<T>(cot: Cot<T>[], dong: readonly T[]): string {
-  const o = (v: unknown) => `"${chu(v).replace(/"/g, '""')}"`
+  const o = (v: unknown) => `"${trungHoaOCsv(v).replace(/"/g, '""')}"`
   const dau = ['STT', ...cot.map(c => c.nhan)].map(o).join(',')
   return '﻿' + [dau, ...dong.map((d, i) => [i + 1, ...cot.map(c => giaTriCot(d, c))].map(o).join(','))].join('\r\n')
 }

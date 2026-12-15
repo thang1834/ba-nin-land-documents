@@ -33,7 +33,7 @@ def test_quan_tri_bo_ban_do_tren_may_chu(phien, may_khach, vao, goc, kho, tho_kh
 
     # Thêm bộ: mã từ tên, bộ đầu tiên là bộ chính; trùng tên / tên không chữ / màu sai → 422
     assert may_khach.post(f'{url}/bo', headers=admin, json={'ten': ' Bộ   A '}).json() == {'ma': 'bo_a'}
-    for than in ({'ten': 'bộ a'}, {'ten': '!!!'}, {'ten': 'Bộ C', 'mau': 'xanh'}):
+    for than in ({'ten': 'bộ a'}, {'ten': '!!!'}, {'ten': 'Bộ C', 'mau': 'xanh'}, {'ten': 'Bộ C', 'mau': 'red;position:fixed'}):  # #1032
         assert may_khach.post(f'{url}/bo', headers=admin, json=than).status_code == 422, than
     assert may_khach.post(f'{url}/bo', headers=admin, json={'ten': 'Bộ B', 'mau': '#123456'}).json() == {'ma': 'bo_b'}
     tq = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/tong-quan', headers=admin).json()
@@ -93,6 +93,7 @@ def test_quan_tri_bo_ban_do_tren_may_chu(phien, may_khach, vao, goc, kho, tho_kh
     # Sửa bộ: tên trùng / xã cũ ngoài bảng quy đổi tờ → 422; lưu tên + màu; Đặt bộ chính
     assert may_khach.put(f'{url}/bo', headers=admin, json={'ma': 'bo_b', 'ten': 'bộ A'}).status_code == 422
     assert may_khach.put(f'{url}/bo', headers=admin, json={'ma': 'bo_b', 'xa_cu': 'Xã Lạ'}).status_code == 422
+    assert may_khach.put(f'{url}/bo', headers=admin, json={'ma': 'bo_b', 'mau': '#fff;position:fixed'}).status_code == 422  # #1032
     assert may_khach.put(f'{url}/bo', headers=admin, json={'ma': 'bo_b', 'ten': 'Bộ B mới', 'mau': '#00ff00', 'xa_cu': ''}).json() == {'ma': 'bo_b'}
     assert may_khach.put(f'{url}/bo-chinh', headers=admin, json={'ma': 'bo_b'}).json() == {'ma': 'bo_b'}
     tq = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/tong-quan', headers=admin).json()

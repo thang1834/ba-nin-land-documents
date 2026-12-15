@@ -102,6 +102,11 @@ fn bo_giay_le(s: String) -> String {
     }
 }
 
+/// csdl.thoat_like: thoát ký tự đại diện của LIKE / ILIKE trong chữ người dùng gõ, dùng kèm `ESCAPE '\\'` (#1031).
+pub fn thoat_like(chu: &str) -> String {
+    chu.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
+}
+
 pub fn gio(r: &PgRow, cot: &str) -> Kq<String> {
     Ok(bo_giay_le(r.try_get::<String, _>(cot)?))
 }
@@ -172,13 +177,20 @@ impl DerefMut for KetNoi {
 
 #[cfg(test)]
 mod test {
-    use super::{bo_giay_le, co_chu_sa, khoa_py};
+    use super::{bo_giay_le, co_chu_sa, khoa_py, thoat_like};
 
     #[test]
     fn khoa_fastapi_bo() {
         assert!(co_chu_sa(r#"{"a": {"_sau": 1}}"#) && co_chu_sa(r#"["_sach"]"#));
         assert!(!co_chu_sa(r#"{"_s": 1, "x_sa": "_Sa"}"#));
         assert!(khoa_py("_sa#1").is_err() && khoa_py("m#_sa").is_ok());
+    }
+
+    #[test]
+    fn thoat_ky_tu_dai_dien_like() {
+        assert_eq!(thoat_like(r"a%b_c\d"), r"a\%b\_c\\d");
+        assert_eq!(thoat_like("bac_ninh"), r"bac\_ninh");
+        assert_eq!(thoat_like("Nguyễn"), "Nguyễn");
     }
 
     #[test]

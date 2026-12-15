@@ -70,8 +70,10 @@ def chon(files):
             continue
         if f.endswith(".py"):
             stem = f.split("/")[-1].removesuffix(".py")
+            # chỉ test ở gốc tests/: glob đệ quy kéo cả test máy chủ trùng tên (ui/core/ban_do.py
+            # -> tests/may_chu_trung_tam/test_ban_do.py, lỗi fixture phien ở Kiểm nhanh #55);
+            # mã máy chủ đã có nhánh trung_tam/ ở trên ánh xạ riêng
             pytest.add(f"tests/test_*{stem}*.py")
-            pytest.add(f"tests/**/test_*{stem}*.py")
             continue
         can_tong = True; ly_do.append(f"không ánh xạ được: {f}")
     return {"pytest": sorted(pytest), "vitest": vitest, "cargo": sorted(cargo),
