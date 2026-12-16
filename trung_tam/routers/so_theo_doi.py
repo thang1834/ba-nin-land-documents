@@ -236,8 +236,10 @@ def tep_ho_so(id_: int, tep_id: int, request: Request, ai: NguoiHienTai = DANG_N
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'File này của hồ sơ chưa có trên máy chủ.') from None
     nhat_ky.ghi_xem(phien, ai, DOI_TUONG, id_, 'PDF hồ sơ', phien.get(M.TheoDoiThua, id_).dia_ban_id, ma)
+    # PDF hồ sơ là tệp người dùng đưa lên, hiện inline: CSP sandbox + nosniff như tệp đơn (#1033, don_dkdd.tep_don)
     return FileResponse(duong, media_type='application/pdf', filename=tep[1], content_disposition_type='inline',
-                        headers={'Cache-Control': 'private, max-age=600'})
+                        headers={'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff',
+                                 'Content-Security-Policy': 'sandbox'})
 
 
 @router.patch('/so-theo-doi/{id_}')
