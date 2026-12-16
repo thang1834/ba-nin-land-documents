@@ -25,8 +25,10 @@ def test_file_luot_nhanh_con_ton_tai():
 
 @pytest.mark.skipif(not os.environ.get(BIEN_NHOM), reason=f'chỉ chạy trong tiến trình con của test_loadgroup_moi_file_mot_nhom ({BIEN_NHOM})')
 def test_nhom_cua_ca_o_tien_trinh_con(request):
-    """Chạy ở tiến trình con của xdist (`--dist loadgroup`): pytest-xdist thêm hậu tố @<nhóm> vào nodeid — nhóm là chính file này."""
-    assert os.environ.get('PYTEST_XDIST_WORKER') and request.node.nodeid.endswith('@test_luot_nhanh.py'), request.node.nodeid
+    """Chạy ở tiến trình con của xdist (`--dist loadgroup`): nhãn xdist_group của ca là chính file này (pytest 9.2 không còn
+    hậu tố @<nhóm> trong nodeid ở tiến trình con — Kiểm #709)."""
+    nhom = request.node.get_closest_marker('xdist_group')
+    assert os.environ.get('PYTEST_XDIST_WORKER') and nhom is not None and nhom.args == ('test_luot_nhanh.py',), request.node.nodeid
 
 
 @pytest.mark.skipif(importlib.util.find_spec('xdist') is None, reason='chưa cài pytest-xdist (requirements.txt)')

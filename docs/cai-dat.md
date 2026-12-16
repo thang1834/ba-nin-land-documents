@@ -26,7 +26,7 @@ Máy **dùng GPU** cho RapidOCR (mục *Chạy bằng GPU* dưới): cùng lện
 pip install -r requirements.txt -r trung_tam/requirements.txt -c constraints.txt
 ```
 
-**Vì sao tách `requirements-cpu.txt`** (28/11/2026): ba gói `onnxruntime` (CPU), `onnxruntime-gpu` (CUDA), `onnxruntime-directml` cùng ghi vào một thư mục `onnxruntime` — chỉ được cài **một**. Trước đó `requirements.txt` ghi `onnxruntime>=1.20`, nên máy GPU chạy lại `pip install -r requirements.txt` bị bản CPU cài đè lên bản GPU (28/11/2026 máy chính bị như vậy: RapidOCR Python lặng lẽ chạy CPU, bản Rust nạp CUDA lỗi). Nay `requirements.txt` không còn gói onnxruntime nào; máy CPU cài kèm `requirements-cpu.txt` (đúng một dòng `onnxruntime>=1.20`), máy GPU không bao giờ cài file đó. `constraints.txt` vẫn ghim cả `onnxruntime` lẫn `onnxruntime-gpu` (cùng số) — ràng buộc chỉ áp cho gói được cài, không tự cài thêm gói nào.
+**Vì sao tách `requirements-cpu.txt`** (28/11/2026): ba gói `onnxruntime` (CPU), `onnxruntime-gpu` (CUDA), `onnxruntime-directml` cùng ghi vào một thư mục `onnxruntime` — chỉ được cài **một**. Trước đó `requirements.txt` ghi `onnxruntime>=1.20`, nên máy GPU chạy lại `pip install -r requirements.txt` bị bản CPU cài đè lên bản GPU (28/11/2026 máy chính bị như vậy: RapidOCR Python lặng lẽ chạy CPU, bản Rust nạp CUDA lỗi). Nay `requirements.txt` không còn gói onnxruntime nào; máy CPU cài kèm `requirements-cpu.txt` (đúng một dòng `onnxruntime>=1.32.0`), máy GPU không bao giờ cài file đó. `constraints.txt` vẫn ghim cả `onnxruntime` lẫn `onnxruntime-gpu` (cùng số) — ràng buộc chỉ áp cho gói được cài, không tự cài thêm gói nào.
 
 Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
 

@@ -33,11 +33,12 @@ def tao_ung_dung(cau_hinh=None, engine=None):
     app.state.nen = khoa_chung.MotMinh(engine, 'nen')    # các luồng nền (Sheet 5 phút, Báo cáo ngày 23:00): chỉ một tiến trình chạy
     app.state.chuong_su_kien = su_kien.Chuong(lambda: app.state.nha_may_phien())
     gan_bo_bat_loi(app)
-    # Mã bản dựng của bản web trên mọi trả lời /api/v1/* (header X-BaNin-Ban-Web — trung_tam/routers/web.py): tab mở bản trước biết có bản mới
-    app.add_middleware(web.GanMaBanWeb)
     # Giới hạn tần suất, chặn thân quá lớn, header bảo mật (trung_tam/bao_mat.py). Gắn TRƯỚC CORS (= nằm trong CORS): trả lời 429 / 413
     # của nó vẫn có header CORS, trang trong app đọc được câu báo.
     app.add_middleware(bao_mat.LopBaoMat)
+    # Mã bản dựng của bản web trên mọi trả lời /api/v1/* (header X-BaNin-Ban-Web — trung_tam/routers/web.py): tab mở bản trước biết có bản mới.
+    # Gắn SAU LopBaoMat (= nằm ngoài nó) để trả lời 429/413 của lớp bảo mật cũng mang header này như bản Rust (Kiểm #709).
+    app.add_middleware(web.GanMaBanWeb)
     # Trang giao diện trong app gọi thẳng máy chủ (fetch kèm Authorization): chỉ các nguồn gốc của app được trình duyệt cho đọc trả lời.
     # Không dùng cookie nên không bật allow_credentials — trang lạ không có chuỗi phiên thì CORS mở cũng không gọi được gì.
     app.add_middleware(CORSMiddleware, allow_origins=list(cau_hinh.nguon_goc), allow_methods=['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],

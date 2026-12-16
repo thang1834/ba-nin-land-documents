@@ -654,7 +654,7 @@ def test_help_buoc4_khong_con_tesseract_du_phong():
     assert not [g for g in goi if g.lower().startswith('onnxruntime')], 'requirements.txt không ghi onnxruntime (requirements-cpu.txt)'
     cpu = [ln.strip() for ln in (ROOT / 'requirements-cpu.txt').read_text(encoding='utf-8').splitlines()
            if ln.strip() and not ln.lstrip().startswith('#')]
-    assert cpu == ['onnxruntime>=1.20'], cpu
+    assert cpu == ['onnxruntime>=1.32.0'], cpu
 
 
 def test_docstring_script_khop_cau_truc_va_quy_tac_hien_tai():
