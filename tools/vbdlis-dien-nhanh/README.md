@@ -17,7 +17,8 @@ liệu từ TBXN + đơn đăng ký đã ký số.
 
 | Mục | Dùng để |
 |---|---|
-| `extension/` | Chrome extension Manifest V3 “VBDLIS Điền Nhanh” (bản Cẩm Lý 1.0.0, panel `CL-1.0.0`) |
+| `extension/` | Chrome extension Manifest V3 “VBDLIS Điền Nhanh” (bản 1.1.0, panel `CL-1.1.0`, cấu hình theo địa bàn) |
+| `tests/` | Test node cho module cấu hình địa bàn (`node --test tools/vbdlis-dien-nhanh/tests/cau-hinh-dia-ban.test.js`) |
 | `skill/du-lieu-tool-cam-ly/` | Skill cho Claude: xử lý TBXN + đơn đăng ký đã ký thành data nạp tool |
 | `mau/mau-du-lieu-cam-ly.xlsx` | File Excel mẫu đúng cột tool đọc (**dòng mẫu xóa trước khi nạp**; số CCCD trong file là số mẫu) |
 | `DOC-TRUOC.md` | Hướng dẫn riêng xã Cẩm Lý (cài đặt, quy trình mỗi đợt, mục cần kiểm lại lần chạy đầu) |
@@ -53,15 +54,27 @@ theo dõi tiến độ, thửa trùng…): `extension/HUONG-DAN.md`.
 file CSV/XLSX nạp cho extension từ dữ liệu hồ sơ trong PostgreSQL; skill
 chỉ còn là đường dự phòng cho đợt chưa có trong hệ thống.
 
-## Cấu hình theo xã (hiện tại: chỉ Cẩm Lý)
+## Cấu hình theo địa bàn (Giai đoạn 3, bản 1.1.0)
 
-Bản này hard-code xã Cẩm Lý (mã ĐVHC `07519`, ô Phường/Xã `7519`, số biên
-nhận `KH2959.07519.<tờ>.<thửa>` của thửa đầu, quy trình
-`BNI_XA_KH2959_DK_KCG`, điều kiện `3`, nguồn gốc NN `3` / đất ở `2`,
-thời hạn NN năm `2076` / đất ở Lâu dài). Giai đoạn C của kế hoạch sẽ tách
-các giá trị này thành cấu hình theo địa bàn để cùng một bản extension chạy
-được nhiều xã/phường — **chưa làm trong PR này**; PR này chỉ đưa nguyên
-vẹn bộ đang chạy vào repo.
+Extension không còn hard-code Cẩm Lý: bộ giá trị tự điền (ô Phường/Xã, quy
+trình, điều kiện, nguồn gốc, thời hạn, kiểu chủ, MĐSD đất ở, mẫu/chế độ số
+biên nhận) lấy từ **cấu hình địa bàn** chọn ở đầu bảng. Mặc định có sẵn
+**Xã Cẩm Lý** (`07519`, chọn sẵn như bản 1.0.0) và **Phường Việt Yên**
+(`07777`) trong `extension/cau-hinh-dia-ban.js` — cùng lược đồ JSON với máy
+chủ (`trung_tam/vbdlis_cau_hinh.py`, cột `dia_ban.cau_hinh_vbdlis`, đọc qua
+`GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh`).
+
+Ghi đè/thêm địa bàn trên máy thợ (offline, không lên git): khóa `"diaBan"`
+trong `extension/cau-hinh.local.json`, hoặc khóa lưu trữ
+`tbCauHinhDiaBan` — một mảng cấu hình cùng lược đồ, khóa theo `ma_dvhc`
+(trùng mã thì thay, mã mới thì thêm; mục sai bị bỏ qua). Tài khoản chuyên
+viên/lãnh đạo vẫn chỉ nằm trong `cau-hinh.local.json` trên máy.
+
+Chưa làm/gate (issue #1080, chờ Walter trả lời): extension tự gọi API máy
+chủ lấy cấu hình (cần chốt cách xác thực máy thợ), dạng nối số biên nhận
+mọi thửa của Việt Yên (hiện giữ nguyên số trong dữ liệu), tách mẫu tab
+“Trường” theo địa bàn, chạy thử trên VBDLIS thật với 2 địa bàn, đồng bộ
+tiến độ lên máy chủ (Giai đoạn 4) và phát hành release (Giai đoạn 5).
 
 ## Dữ liệu thật không lên git
 
