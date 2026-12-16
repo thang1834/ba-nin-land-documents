@@ -16,7 +16,7 @@ jobs:
   kiem-tra:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Manifest hop le, version khop PANEL_VERSION
         run: |
           python3 - <<'PY'
@@ -43,7 +43,7 @@ jobs:
           zip -r ../../vbdlis-dien-nhanh.zip . -x 'data/*' 'data/.gitkeep'
           sha256sum ../../vbdlis-dien-nhanh.zip > ../../vbdlis-dien-nhanh.zip.sha256
           ls -l ../../vbdlis-dien-nhanh.zip*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vbdlis-dien-nhanh
           path: |
