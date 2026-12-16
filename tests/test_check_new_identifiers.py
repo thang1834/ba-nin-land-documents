@@ -51,3 +51,35 @@ def test_allow_bo_qua_ten_da_ghim():
     nguon = "def tai_csv_vbdlis(dot_id):\n    return dot_id\n"
     assert check.check_source(nguon) != []
     assert check.check_source(nguon, allow=frozenset({"tai_csv_vbdlis"})) == []
+
+
+def test_rust_ten_viet_bi_bao_chuoi_va_comment_khong():
+    nguon = (
+        "// xuat danh sach thua\n"
+        "pub fn xuat_danh_sach_thua() { let label = \"Danh sách thửa\"; }\n"
+        "pub struct ParcelRow { pub area: f64 }\n"
+        "fn export_parcels<'a>(owner: &'a str) -> &'a str { owner }\n"
+    )
+    ten_bi_bao = {ten for ten, _ in check.check_source(nguon, suffix=".rs")}
+    assert ten_bi_bao == {"xuat_danh_sach_thua"}
+
+
+def test_vue_ts_ten_viet_bi_bao_template_va_chuoi_khong():
+    nguon = (
+        "<script setup lang=\"ts\">\n"
+        "const danhSachThua = ref([])\n"
+        "const label = 'Danh sách thửa'\n"
+        "function exportParcels() { return danhSachThua }\n"
+        "</script>\n<template><div>Danh sách thửa đất</div></template>\n"
+    )
+    ten_bi_bao = {ten for ten, _ in check.check_source(nguon, suffix=".vue")}
+    assert ten_bi_bao == {"danhSachThua"}
+    ts = "export interface HoSo { id: string }\nexport const totalArea = 0\n"
+    assert {t for t, _ in check.check_source(ts, suffix=".ts")} == {"HoSo"}
+
+
+def test_rust_vue_chi_bao_ten_moi_so_voi_ban_cu():
+    cu = "fn xuat_thua() {}\n"
+    moi = cu + "fn nhap_ho_so() {}\n"
+    ten = {t for t, _ in check.check_new_identifiers(cu, moi, suffix=".rs")}
+    assert ten == {"nhap_ho_so"}
