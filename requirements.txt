@@ -6,7 +6,7 @@
 # Tesseract OCR 5.x (UB-Mannheim) + tools/tessdata/vie.traineddata: tùy chọn, đang tắt (config.TESSERACT_ENABLED = False, 22/10/2026).
 
 # Xử lý dữ liệu và Excel
-pandas>=2.2
+pandas>=3.1.2
 openpyxl>=3.1
 
 # Tạo biểu mẫu Word
@@ -14,7 +14,7 @@ python-docx>=1.1
 
 # Đọc PDF, render trang, OCR cục bộ
 pypdf>=6.21.4
-pypdfium2>=5          # 28/11/2026: bản Rust (pdfium_7881) dựa pdfium của gói 5.x
+pypdfium2>=5.15.2          # 28/11/2026: bản Rust (pdfium_7881) dựa pdfium của gói 5.x
 Pillow>=10.0
 pytesseract>=0.3.10
 
@@ -31,14 +31,14 @@ requests>=2.31
 # onnxruntime-directml mới nhất trên PyPI là 1.24.x, OCR bản Rust (ort api-31 — banin-ocr, BANIN_OCR_RUST, banin buoc-4) không nạp
 # được; máy chạy OCR bản Rust cần onnxruntime CPU hoặc onnxruntime-gpu 1.31.1. toa_do tự chạy GPU
 # (config.RAPIDOCR_GPU); không có thì CPU, tối đa nửa số luồng CPU (config.RAPIDOCR_LUONG_CPU).
-rapidocr>=3.10
+rapidocr>=3.10.1
 
 # TÙY CHỌN — đọc mã QR trên CCCD gắn chip ở trang Nhập đơn đăng ký (scripts/may_chu/cccd.py, 10/11/2026): zxing-cpp đọc được mã QR dày
 # của thẻ chụp bằng điện thoại (bộ đọc QR của OpenCV thường không). Thiếu gói này vẫn chạy: thử OpenCV rồi đọc chữ in bằng RapidOCR.
-zxing-cpp>=2.2
+zxing-cpp>=3.2.1
 
 # Google Drive của tài khoản kho (scripts/kho/, máy chủ trung tâm): đăng nhập OAuth; gọi API bằng REST trên AuthorizedSession
-google-auth>=2.30
+google-auth>=2.63.4
 google-auth-oauthlib>=1.2
 
 # Máy chủ trung tâm (trung_tam/): FastAPI chạy uvicorn, phục vụ SPA Vue đã dựng sẵn trong ui/web/dist (không cần Node khi chạy);
@@ -46,8 +46,8 @@ google-auth-oauthlib>=1.2
 # mã ghép điện thoại của máy chủ trung tâm, scripts/may_chu/mang.py). cryptography (chứng chỉ HTTPS tự ký của máy chủ tiếp nhận 8510) bỏ
 # cùng máy chủ đó 16/11/2026; từ 29/11/2026 cần lại: trung_tam/requirements.txt (mã hóa bản sao lưu) và ký Ed25519 bộ nhị phân máy thợ
 # (trung_tam/trien_khai/phat_hanh_tho.py, máy quản trị — VH-8); bản ghim ở constraints.txt.
-fastapi>=0.121
-uvicorn>=0.30
+fastapi>=0.166.0
+uvicorn>=0.56.0
 python-multipart>=0.0.20
 segno>=1.6
 cryptography>=42
@@ -59,7 +59,7 @@ ezdxf>=1.3
 
 # Kiểm thử (httpx: kiểm thử API hai máy chủ qua TestClient; ruff: lint chỉ bắt lỗi thật theo ruff.toml, không định dạng lại;
 # pytest-xdist: chạy song song `-n`, mỗi tiến trình một CSDL thử riêng — docs/bao-tri.md mục 3)
-pytest>=8.0
+pytest>=9.2.0
 pytest-xdist>=3.8
-httpx>=0.27
+httpx>=0.29.0
 ruff>=0.17
