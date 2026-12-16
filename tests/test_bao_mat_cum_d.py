@@ -68,3 +68,9 @@ def test_json_api_no_store_va_cua_rust_parity():
     assert rs.count('gan_du(app, &mut tl)') == 2
     for dau_rs in ('REFERRER_POLICY', 'CACHE_CONTROL', '"no-store"', 'HEADER_CUA'):
         assert dau_rs in rs
+
+
+    # JSON qua đường tệp (tep::ra) cũng phải no-store như bao_mat — sót chỗ này
+    # làm 39 test parity đỏ ở Kiểm tổng #708 (lỗi/JSON của tuyến tệp thiếu header)
+    tep = (GOC / 'rust/crates/may_chu/src/tep/mod.rs').read_text(encoding='utf-8')
+    assert 'starts_with(b"application/json")' in tep and 'header::CACHE_CONTROL' in tep

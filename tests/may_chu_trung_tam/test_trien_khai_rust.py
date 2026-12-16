@@ -677,7 +677,7 @@ def test_ci_dung_bo_oracle_khi_chay_tay_va_danh_sach_tep_khop():
     # 28/11/2026: bộ Oracle ở workflow riêng arm64.yml (chạy được ở kho phụ); rust.yml không còn việc trên máy GitHub
     assert list(wf['jobs']) == ['may-rieng']
     a64 = _wf('arm64.yml')
-    assert (a64.get('on') or a64[True]) == {'workflow_dispatch': None} and a64['permissions'] == {'contents': 'read'}
+    assert (a64.get('on') or a64[True]) == {'workflow_dispatch': None, 'push': {'branches': ['main'], 'paths': ['rust/**']}} and a64['permissions'] == {'contents': 'read'}
     assert list(a64['jobs']) == ['python-arm64'] and a64['jobs']['python-arm64']['runs-on'] == 'ubuntu-24.04-arm'
     assert dl.WORKFLOW_ARM64 == '.github/workflows/arm64.yml'
     # kho phụ không có máy chạy riêng: dung-dist.yml (tự chạy khi đẩy main) chỉ chạy ở kho chính
@@ -690,9 +690,10 @@ def test_ci_dung_bo_oracle_khi_chay_tay_va_danh_sach_tep_khop():
     assert dl.TEN_BO.format('x') == 'banin-rust-oracle-x'
     tai = next(b for b in buoc if b.get('with', {}).get('name') == '${{ steps.goi.outputs.ten }}')
     assert tai['if'] == "github.event_name != 'pull_request'" and tai['with']['retention-days'] == 90
-    # 23/11/2026: kiểm chạy trên máy chạy riêng (mọi sự kiện); bộ Oracle cần máy ARM của GitHub (tính phí) nên chỉ khi bấm tay
+    # 16/12/2026 Walter chốt: main chạm rust/** thì tự dựng bộ Oracle (vẫn bấm tay được), concurrency hủy lượt cũ
     assert wf['jobs']['may-rieng']['runs-on'] == ['self-hosted', 'Windows']
-    assert a64['jobs']['python-arm64']['if'] == "github.event_name == 'workflow_dispatch'"
+    assert 'if' not in a64['jobs']['python-arm64']
+    assert a64['concurrency'] == {'group': 'arm64-oracle', 'cancel-in-progress': True}
     # main: mỗi lần chạy một nhóm — cùng nhóm thì GitHub hủy lượt đang chờ, cây rust/ của lần gộp ở giữa không có bộ
     assert 'github.run_id' in wf['concurrency']['group'] and 'github.ref' in wf['concurrency']['group']
 

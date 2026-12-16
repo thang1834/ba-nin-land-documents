@@ -26,7 +26,7 @@ CAU_HINH_GITHUB = {
     ".github/workflows/tu-mo-pr.yml", ".github/workflows/tu-gop-pr.yml",
     ".github/workflows/cap-nhat-branch.yml", ".github/workflows/bao-ci-pr.yml",
     ".github/workflows/dong-bo-project.yml", ".github/workflows/dong-issue.yml",
-    ".github/workflows/tao-issue-flake.yml",
+    ".github/workflows/tao-issue-flake.yml", ".github/workflows/vbdlis.yml",
 }
 
 def chon(files):
@@ -66,6 +66,11 @@ def chon(files):
             pytest.add(f"tests/**/test_*{crate}*.py")
             pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py")
             continue
+        if f in ("rust/Cargo.toml", "rust/Cargo.lock"):
+            # Dependabot crates: dựng/test crate chính + parity cửa thay vì tự chặn;
+            # Kiểm tổng trước deploy vẫn là cổng cuối cho nâng phụ thuộc
+            phu_thuoc = True; cargo.add("may_chu")
+            pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py"); continue
         if f.startswith("rust/"):
             can_tong = True; ly_do.append(f"đổi nền Rust: {f}"); continue
         if f.startswith("tests/"):
@@ -80,7 +85,7 @@ def chon(files):
             else:
                 can_tong = True; ly_do.append(f"đổi hạ tầng test: {f}")
             continue
-        if f in ("requirements.txt", "requirements-cpu.txt", "constraints.txt",
+        if f in ("requirements.txt", "requirements-cpu.txt", "requirements-e2e.txt", "constraints.txt",
                  "trung_tam/requirements.txt", "ui/web/package.json",
                  "ui/web/package-lock.json"):
             phu_thuoc = True; vitest = vitest or f.startswith("ui/")
