@@ -29,7 +29,7 @@ jobs:
           cd /tmp && unzip -o -q logs.zip -d logs 2>/dev/null || exit 0
           grep -rh . logs 2>/dev/null | head -c 20000000 > /tmp/log.txt || true
           wc -c /tmp/log.txt
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@v9
         env:
           RUN_URL: ${{ github.event.workflow_run.html_url }}
           WORKFLOW: ${{ github.event.workflow_run.name }}
