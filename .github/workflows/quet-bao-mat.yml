@@ -1,0 +1,66 @@
+# Quét bảo mật/phụ thuộc hằng tuần (Walter chốt 16/12/2026).
+# CodeQL trên repo private cần GitHub Advanced Security (trả phí) nên KHÔNG dùng;
+# thay bằng bộ quét mã nguồn mở chạy được trên ubuntu hosted nhẹ:
+# gitleaks (bí mật trong lịch sử git), cargo audit (crate), pip-audit (pip),
+# npm audit (npm), Semgrep (mẫu mã Python/JS/TS — thay vai trò quét mã tĩnh của CodeQL).
+# Chỉ lịch tuần + chạy tay, KHÔNG chặn PR (cổng gộp vẫn là Kiểm nhanh; Kiểm tổng chạy tay).
+# Lỗ hổng phụ thuộc cũng đã có trong job "Kiểm phụ thuộc" của kiem.yml — workflow này
+# chạy đều hằng tuần kể cả khi không chạy Kiểm tổng, để lỗ hổng mới công bố lộ sớm.
+name: Quét bảo mật
+on:
+  schedule:
+    - cron: '17 2 * * 1' # thứ Hai 02:17 UTC = 09:17 giờ Việt Nam
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: quet-bao-mat
+  cancel-in-progress: false
+jobs:
+  quet:
+    name: gitleaks + cargo/pip/npm audit + Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: gitleaks — bí mật trong lịch sử git
+        if: ${{ !cancelled() }}
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks git --redact --no-banner .
+      - name: crate — lỗ hổng (cargo audit)
+        if: ${{ !cancelled() }}
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ github.token }}
+          working-directory: rust
+      - name: pip — lỗ hổng (pip-audit)
+        if: ${{ !cancelled() }}
+        run: |
+          pipx install pip-audit==2.10.1
+          pip-audit --disable-pip --no-deps --progress-spinner off -r constraints.txt
+      - name: npm — lỗ hổng mức cao (npm audit)
+        if: ${{ !cancelled() }}
+        working-directory: ui/web
+        run: npm audit --audit-level=high
+      - name: Semgrep — quét mã tĩnh Python/JS/TS (thay CodeQL)
+        if: ${{ !cancelled() }}
+        run: |
+          pipx install semgrep
+          semgrep scan --config p/python --config p/javascript --config p/typescript \
+            --error --metrics=off --exclude node_modules --exclude rust/target \
+            trung_tam ui/web/src scripts
+      - name: Mở issue khi quét đỏ (lịch tuần)
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+        run: |
+          title="Quét bảo mật hằng tuần đỏ ($(date -u +%F))"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "Quét bảo mật hằng tuần đỏ in:title" --json number --jq 'length')
+          if [ "$existing" = "0" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+              --body "Workflow Quét bảo mật đỏ: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID — xem bước đỏ (gitleaks/cargo audit/pip-audit/npm audit/Semgrep), xử lý theo docs/bao-tri.md mục 3c (tuổi tối thiểu 7 ngày khi nâng bản; bí mật lộ thì xoay vòng ngay)."
+          fi
