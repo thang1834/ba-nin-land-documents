@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "VBDLIS Điền Nhanh – Cẩm Lý",
-  "version": "1.0.0",
-  "description": "Điền nhanh hồ sơ VBDLIS từ dữ liệu Excel (TBXN) – Xã Cẩm Lý (flow Nghĩa Phương); vai trò Chuyên viên / Lãnh đạo.",
+  "name": "VBDLIS Điền Nhanh",
+  "version": "1.1.0",
+  "description": "Điền nhanh hồ sơ VBDLIS từ dữ liệu Excel/CSV (TBXN) theo cấu hình địa bàn (Cẩm Lý, Việt Yên…); vai trò Chuyên viên / Lãnh đạo.",
   "permissions": [
     "activeTab",
     "scripting",
@@ -14,7 +14,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "VBDLIS Điền Nhanh – Cẩm Lý (Alt+W) – bấm để mở/ẩn bảng điền",
+    "default_title": "VBDLIS Điền Nhanh (Alt+W) – bấm để mở/ẩn bảng điền",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
