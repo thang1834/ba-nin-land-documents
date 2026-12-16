@@ -140,6 +140,26 @@ def loi_khung_khong_lo(thua):
             f'kiểm tra level ranh, xuất lại với --level chỉ gồm level ranh thật')
 
 
+def loi_trung_so_thua(thua):
+    """Hậu kiểm sau khi dựng thửa → câu lỗi nếu một số thửa chiếm đa số tờ, '' nếu bình thường (16/12/2026 #1115:
+    Bích Động tờ 100 có 183/194 đa giác cùng so_thua=19, số đúng nằm ở so_khac — tờ hỏng mà vẫn lên bản đồ lặng lẽ).
+    Trùng vài thửa là chuyện thường (chỉnh lý, nhãn đặt nhờ) nên chỉ chặn khi ≥20 đa giác và ≥1/2 số đa giác có số
+    cùng một số: không tờ thật nào như vậy. Như loi_khung_khong_lo: JSON vẫn ghi để xem lại, 'loi' hiện trên trang
+    Bản đồ / Quản trị và lượt xuất tính là lỗi — đọc lại .dgn trên máy quản trị rồi đẩy lại, không sửa tay DB."""
+    dem = {}
+    for t in thua:
+        if t['so_thua'] is not None:
+            dem[t['so_thua']] = dem.get(t['so_thua'], 0) + 1
+    if not dem:
+        return ''
+    so, n = max(dem.items(), key=lambda kv: kv[1])
+    tong = sum(dem.values())
+    if n < 20 or n * 2 < tong:
+        return ''
+    return (f'{n}/{tong} đa giác cùng số thửa {so} — tờ hỏng (nhãn số tờ cũ / level nhãn sai như Bích Động tờ 100: '
+            f'183/194 đa giác cùng số 19): kiểm tra số tờ trong tên file và level nhãn, đọc lại .dgn rồi đẩy lại')
+
+
 def _khop_dt(t):
     return bool(t['dien_tich']) and abs(t['dien_tich_tinh'] - t['dien_tich']) <= max(1.0, KHOP_DT * t['dien_tich'])
 
@@ -391,6 +411,8 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
                'bản đồ địa chính')
     elif loi_khung_khong_lo(thua):
         loi = loi_khung_khong_lo(thua)
+    elif loi_trung_so_thua(thua):
+        loi = loi_trung_so_thua(thua)
     elif thua and not toa_do.kiem_tra_khung(*thua[0]['tam'], khung):
         loi = (f'Tọa độ WGS84 {thua[0]["tam"]} nằm ngoài khung {khung}: kiểm tra VN2000_KINH_TUYEN_TRUC '
                f'(đang {kinh_tuyen_truc}) trong scripts/config.py')
