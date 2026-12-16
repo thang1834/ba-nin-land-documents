@@ -321,7 +321,8 @@ def tai_bao_cao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien:
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'File báo cáo này không còn trên máy chủ — xuất lại báo cáo.') from None
     nhat_ky.ghi(phien, ai, 'tai_ve', 'bao_cao', bc.id, sau={'bao_cao': bc.ten}, dia_ban_id=bc.dia_ban_id)
-    return FileResponse(duong, media_type=XLSX, filename=bc.ten)
+    # #1034: file báo cáo chứa dữ liệu hồ sơ — không đệm, như gói ZIP hồ sơ (goi_zip)
+    return FileResponse(duong, media_type=XLSX, filename=bc.ten, headers={'Cache-Control': 'private, no-store'})
 
 
 @router.get('/bao-cao/{id_}/thong-bao')
@@ -336,7 +337,7 @@ def tai_thong_bao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phie
         raise LoiApi(404, 'chua_co_tep', 'File thông báo này không còn trên máy chủ — xuất lại báo cáo.') from None
     ten = tb.get('ten') or 'ThongBao_KetQua.docx'
     nhat_ky.ghi(phien, ai, 'tai_ve', 'bao_cao', bc.id, sau={'bao_cao': bc.ten, 'tep': ten}, dia_ban_id=bc.dia_ban_id)
-    return FileResponse(duong, media_type=DOCX, filename=ten)
+    return FileResponse(duong, media_type=DOCX, filename=ten, headers={'Cache-Control': 'private, no-store'})
 
 
 # ------------------------------------------------------------------------------------------------------------ gói hồ sơ GCN / GT xuất kèm

@@ -8,6 +8,8 @@
 use sqlx::types::Json;
 use sqlx::{PgConnection, Postgres, Row, Transaction};
 
+use axum::http::{HeaderValue, header};
+
 use super::kho::{goc, mo};
 use super::{TraTep, YeuCau, file_response};
 use crate::json_py::J;
@@ -74,7 +76,9 @@ pub async fn tai(yc: &YeuCau<'_>) -> Kq<TraTep> {
     let (dia_ban_id, ten, sha, _) = bao_cao_xem(&mut gd, &ai, id).await?;
     let f = mo(&goc(yc)?, &sha.ok_or(Loi::Nhuong("tệp của báo cáo không có trong bảng tep"))?)?;
     ghi_nhat_ky(&mut gd, &ai, id, dia_ban_id, &serde_json::json!({ "bao_cao": ten })).await?;
-    let tl = file_response(f, XLSX, Some(("attachment", &ten)))?;
+    // #1034: file báo cáo chứa dữ liệu hồ sơ — không đệm (bao_cao.tai_bao_cao)
+    let tl = file_response(f, XLSX, Some(("attachment", &ten)))?
+        .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
     commit(gd, tl)
 }
 
@@ -115,6 +119,7 @@ pub async fn thong_bao(yc: &YeuCau<'_>) -> Kq<TraTep> {
     };
     let sau = serde_json::json!({ "bao_cao": ten_bc, "tep": ten });
     ghi_nhat_ky(&mut gd, &ai, id, dia_ban_id, &sau).await?;
-    let tl = file_response(f, DOCX, Some(("attachment", &ten)))?;
+    let tl = file_response(f, DOCX, Some(("attachment", &ten)))?
+        .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
     commit(gd, tl)
 }
