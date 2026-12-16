@@ -68,3 +68,17 @@ def test_quet_bao_mat_chi_lich_tuan_va_chay_tay():
     # không chặn PR: cổng gộp vẫn là Kiểm nhanh, Kiểm tổng chạy tay
     assert set(_kich_hoat(cfg)) == {"schedule", "workflow_dispatch"}
     assert cfg["permissions"]["contents"] == "read"
+
+
+def test_moi_workflow_co_permissions_va_cong_cu_quet_ghim_ban():
+    # BM-3 (#1076): không workflow nào chạy với quyền mặc định của kho;
+    # công cụ quét tải về phải ghim bản + kiểm sha256 trước khi chạy.
+    for f in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        cfg = yaml.safe_load(f.read_text(encoding="utf-8"))
+        assert cfg.get("permissions"), f.name
+    assert _doc(".github/workflows/vbdlis.yml")["permissions"] == {"contents": "read"}
+    quet = (ROOT / ".github/workflows/quet-bao-mat.yml").read_text(encoding="utf-8")
+    assert "sha256sum -c -" in quet and "gitleaks_8.28.0_linux_x64.tar.gz" in quet
+    assert "curl -fsSL -o gitleaks.tar.gz" in quet and "| tar" not in quet
+    assert re.search(r"pipx install semgrep==\d+\.\d+\.\d+", quet)
+    assert re.search(r"pipx install pip-audit==\d+\.\d+\.\d+", quet)
