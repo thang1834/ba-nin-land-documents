@@ -177,12 +177,13 @@ pub async fn luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         }
     }
     if !xd.is_empty() {
-        let cau = xd
-            .iter()
-            .map(|(_, c, h)| format!("Không lưu \"{c}\": người khác vừa sửa — giờ là \"{h}\""))
-            .collect::<Vec<_>>()
-            .join("; ")
-            + ". Ô đã nạp lại giá trị mới, sửa lại nếu cần.";
+        let cau = format!(
+            "{}. Ô đã nạp lại giá trị mới, sửa lại nếu cần.",
+            xd.iter()
+                .map(|(_, c, h)| format!("Không lưu \"{c}\": người khác vừa sửa — giờ là \"{h}\""))
+                .collect::<Vec<_>>()
+                .join("; ")
+        );
         let ds = xd
             .iter()
             .map(|(k, c, h)| {
@@ -338,13 +339,15 @@ pub async fn hang_loat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         qc::ghi_quy_chu_sua(g, db, ma, noi, &truoc, &sau).await?;
         da_chuyen.push(V::from(ma.as_str()));
     }
-    let cau = format!("Đã chuyển {} thửa sang \"{trang_thai}\"", da_chuyen.len())
-        + (if bo_qua.is_empty() {
+    let cau = format!(
+        "Đã chuyển {} thửa sang \"{trang_thai}\"{}",
+        da_chuyen.len(),
+        if bo_qua.is_empty() {
             String::new()
         } else {
             format!(", bỏ qua {} thửa", bo_qua.len())
-        })
-        .as_str();
+        }
+    );
     let than = tra_v::in_ra(&{
         let mut t = Tu::default();
         t.dat("da_chuyen", V::Ds(da_chuyen));

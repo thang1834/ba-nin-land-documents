@@ -24,9 +24,9 @@ const HAN_DAU: Duration = Duration::from_secs(75);
 const HAN_GHI_CUOI: Duration = Duration::from_secs(1);
 
 pub async fn chay(app: Arc<UngDung>, nghe: TcpListener, dung: impl Future<Output = ()>) {
-    let su_kien = app.su_kien.clone();
+    let su_kien = Arc::clone(&app.su_kien);
     // Số đo (PC-1): tiến trình mới đếm lại từ đầu — xóa hàng cũ rồi ghi theo chu kỳ; ghi hỏng chỉ ghi nhật ký, không làm hỏng máy chủ.
-    let ung = app.clone();
+    let ung = Arc::clone(&app);
     tokio::spawn(async move {
         so_do::SoDo::xoa_cu(&ung.be).await;
         let mut moi = tokio::time::interval(Duration::from_secs(so_do::GHI_GIAY));
@@ -35,7 +35,7 @@ pub async fn chay(app: Arc<UngDung>, nghe: TcpListener, dung: impl Future<Output
             ung.so_do.ghi_xuong(&ung.be).await;
         }
     });
-    let router = router(app.clone());
+    let router = router(Arc::clone(&app));
     let em = GracefulShutdown::new();
     tokio::pin!(dung);
     loop {

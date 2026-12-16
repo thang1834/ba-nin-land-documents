@@ -269,7 +269,7 @@ mod tests {
              <w:hyperlink><w:r><w:t>b</w:t></w:r></w:hyperlink><w:ins><w:r><w:t>c</w:t></w:r></w:ins></w:p>",
         );
         assert_eq!(chu_doan(&p), "a\n\t-\nb");
-        assert_eq!(chu_o(&The::gom("w:tc", vec![p.clone(), the("<w:p/>")])), "a\n\t-\nb\n");
+        assert_eq!(chu_o(&The::gom("w:tc", vec![p, the("<w:p/>")])), "a\n\t-\nb\n");
     }
 
     #[test]

@@ -193,7 +193,7 @@ pub fn rut_gon(ds: &[&str], n: usize) -> String {
     } else {
         String::new()
     };
-    dau.join(", ") + &con
+    format!("{}{con}", dau.join(", "))
 }
 
 // ---------------------------------------------------------------- so ba chiều

@@ -202,7 +202,7 @@ impl<T: NguonToken> Clone for Drive<T> {
     fn clone(&self) -> Self {
         Drive {
             http: self.http.clone(),
-            token: self.token.clone(),
+            token: Arc::clone(&self.token),
             thu_lai: self.thu_lai.clone(),
         }
     }
