@@ -43,7 +43,8 @@ fn gan_du(app: &UngDung, tl: &mut Response<Body>) {
     for (ten, gt) in [COOP, CORP] {
         h.insert(ten, gt);
     }
-    // JSON API không nằm lại bộ nhớ đệm (bao_mat gắn no-store cho application/json — #1034); 204 không thân/kiểu như Python
+    // JSON API không nằm lại bộ nhớ đệm (bao_mat gắn no-store chỉ cho application/json — #1034); 204 không thân/kiểu như Python.
+    // Thân ở đây luôn JSON; đường đổi sang tệp không JSON (tra_loi_tep, bao_cao_ngay::dau_tep) tự bỏ header này nếu tuyến không đặt.
     if tl.status() != StatusCode::NO_CONTENT {
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
