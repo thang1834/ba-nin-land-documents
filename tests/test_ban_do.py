@@ -272,6 +272,17 @@ def test_ghep_nhieu_so_chon_so_khop_dien_tich():
     texts = [{'level': 'L13', 'lines': [s], 'x': x, 'y': y} for s, x, y in (('70', 5, 20), ('342.5', 4.2, 16.6), ('82', 4.1, 13.4),
                                                                             ('36.7', 3.2, 10))]
     assert ghep.ghep(da_giac, texts, MA, 116)[0][0]['so_thua'] == 70
+    # 16/12/2026 (Hồng Thái tờ 27 = tờ 345): đa giác CLN 473,5 m² chứa nhãn leader "246" của thửa nhỏ bên cạnh và node
+    # "249 / 473.5 / CLN" ở level khác level chủ đạo — trước gán 246, đúng là 249 (345_249 trong phân loại, không có 345_246)
+    da_giac = [[(0, 0), (20, 0), (20, 23.675), (0, 23.675)]]                     # 473,5 m²
+    texts = [{'level': 'L13', 'lines': ['246'], 'x': 2, 'y': 5},
+             {'level': 'L99', 'lines': ['249', '473.5', 'CLN'], 'x': 10, 'y': 15}]
+    t = ghep.ghep(da_giac, texts, MA, 27)[0][0]
+    assert t['so_thua'] == 249 and t['so_khac'] == [246] and t['dien_tich'] == 473.5, t
+    # nhiều số mà diện tích không chọn được → cảnh báo riêng để rà soát sau import
+    texts[1] = {**texts[1], 'lines': ['249', '999.0', 'CLN']}
+    t = ghep.ghep(da_giac, texts, MA, 27)[0][0]
+    assert 'nhiều số thửa chưa chọn được theo diện tích: [246, 249]' in t['canh_bao'], t
 
 
 def test_ghep_nhan_dat_nho_vao_thua_khong_so():

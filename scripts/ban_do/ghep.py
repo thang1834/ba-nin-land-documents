@@ -51,7 +51,30 @@ def _chon_theo_dien_tich(ung_vien, vi_tri, dt_tinh, level_chu_dao):
             lech = abs(a - dt_tinh) / a
             if lech <= KHOP_CHON_SO and (tot is None or lech < tot[0]):
                 tot = (lech, v)
-    return tot[1] if tot else None
+    if tot:
+        return tot[1]
+    # 16/12/2026 (Hồng Thái tờ 27 = tờ 345): nhãn "246" của thửa nhỏ (leader) nằm trong đa giác CLN 473,5 m² của thửa 249;
+    # cặp 249/473,5 ở level khác level chủ đạo nên vòng trên bỏ qua và giữ số đầu 246. Cặp số–diện tích trong CÙNG text node
+    # là bằng chứng chắc nhất (không phụ thuộc level/khoảng cách): số nào có diện tích node khớp diện tích tính thì chọn số đó,
+    # chỉ khi khớp duy nhất tốt nhất để không đoán khi hai số cùng khớp.
+    khop = sorted((abs(a - dt_tinh) / a, v) for v, a in vi_tri.get('cap_node', []) if v in ung_vien and a
+                  and abs(a - dt_tinh) / a <= KHOP_CHON_SO)
+    if khop and (len(khop) == 1 or khop[0][0] < khop[1][0] or khop[0][1] == khop[1][1]):
+        return khop[0][1]
+    # Nhãn rời: nới sang cặp số–diện tích cùng level với nhau (không nhất thiết level chủ đạo), vẫn ghép 1–1 theo khoảng cách
+    # và chỉ nhận khi một số khớp duy nhất tốt nhất.
+    khop = []
+    for a, lv2, x2, y2 in vi_tri['dien_tich']:
+        cung = [(v, x, y) for v, lv, x, y in vi_tri['so'] if v in ung_vien and lv == lv2]
+        if not a or not cung:
+            continue
+        d, v = min((math.dist((x, y), (x2, y2)) + (0 if y2 < y else PHAT_NHAN_TREN), v) for v, x, y in cung)
+        if d <= GAN_NHAN_DT and abs(a - dt_tinh) / a <= KHOP_CHON_SO:
+            khop.append((abs(a - dt_tinh) / a, v))
+    khop.sort()
+    if khop and (len(khop) == 1 or khop[0][0] < khop[1][0] or khop[0][1] == khop[1][1]):
+        return khop[0][1]
+    return None
 
 
 def _tim_da_giac(p, da_giac, khung, dien_tich):
@@ -170,6 +193,8 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None, tong_so_thua=None):
             elif loai == 'loai_dat' and j > 0:
                 cua_node.setdefault('loai_dat', gia_tri)
             truoc = loai
+        if i is not None and phan_loai and phan_loai[0][0] == 'so' and cua_node.get('dien_tich'):
+            vi_tri[i]['cap_node'].append((phan_loai[0][1], cua_node['dien_tich']))
         if phan_loai and phan_loai[0][0] == 'so':
             nhan_so.append({'so': phan_loai[0][1], 'level': t['level'], 'x': t['x'], 'y': t['y'], 'i': i, **cua_node})
         elif phan_loai and phan_loai[0][0] == 'dien_tich' and not la_node:
@@ -201,11 +226,15 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None, tong_so_thua=None):
         # ứng viên chọn theo diện tích gồm cả số trên level chủ đạo: khối chữ nhiều dòng của thửa tí hon đặt trong thửa bên cạnh
         # chiếm ưu tiên "dòng đầu" (tờ 44: khối "65 / 8.6 / BCS" trong thửa "51 / 685.4" 685 m²)
         chon = set(uu_tien) | {v for v, lv, dau in so if lv == level_chu_dao and v != so_to}
-        if len(chon) > 1:
-            so_thua = _chon_theo_dien_tich(chon, vt, dt_tinh, level_chu_dao) or so_thua
+        chon_dt = _chon_theo_dien_tich(chon, vt, dt_tinh, level_chu_dao) if len(chon) > 1 else None
+        if chon_dt is not None:
+            so_thua = chon_dt
         so_khac = sorted({v for v, lv, dau in so if v != so_thua and v != so_to})
         if so_thua is None:
             canh_bao.append('không có số thửa')
+        elif len(chon) > 1 and chon_dt is None:
+            # kiểm tra sau import: nhiều số mà diện tích không chọn được → số đang gán có thể là nhãn đặt nhờ của thửa bên cạnh
+            canh_bao.append(f'nhiều số thửa chưa chọn được theo diện tích: {sorted(chon)}')
         elif len(set(uu_tien)) > 1:
             canh_bao.append(f'nhiều số thửa trong một thửa: {sorted(set(uu_tien))}')
         dts = [v for v, lv, dau in g['dien_tich']]
