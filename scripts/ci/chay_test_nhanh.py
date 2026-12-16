@@ -5,6 +5,9 @@ def _npm():
     # Windows: subprocess không tự thêm .cmd (WinError 2 với "npm"), phải đưa đường dẫn thật
     return shutil.which("npm.cmd") or shutil.which("npm") or "npm.cmd"
 
+def _node():
+    return shutil.which("node") or "node"
+
 def chay(cmd, **kw):
     print("+", " ".join(cmd), flush=True)
     return subprocess.run(cmd, **kw).returncode
@@ -26,7 +29,18 @@ def main(path):
     for crate in r["cargo"]:
         rc |= chay(["cargo", "+stable", "test", "--release", "--locked", "-p", crate],
                    cwd="rust")
-    if not (files or r["vitest"] or r["cargo"] or r["phu_thuoc"]):
+    if r.get("node_test"):
+        # extension VBDLIS: node --test các file tests/*.test.js của extension
+        node_files = sorted(glob.glob("tools/vbdlis-dien-nhanh/tests/*.test.js"))
+        if node_files:
+            rc |= chay([_node(), "--test", *node_files])
+        else:
+            # selector đã chọn node_test mà không thấy file test: ánh xạ/đường dẫn
+            # sai thì phải đỏ, không im lặng xanh (kiểu "không đoán thiếu" của selector)
+            print("ĐỎ: selector chọn node_test nhưng không có file test node nào "
+                  "ở tools/vbdlis-dien-nhanh/tests/")
+            rc |= 1
+    if not (files or r["vitest"] or r["cargo"] or r.get("node_test") or r["phu_thuoc"]):
         print("Không có test nào cần chạy cho phần thay đổi này.")
     return rc
 
