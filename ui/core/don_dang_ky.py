@@ -1353,6 +1353,23 @@ def tim_trinh_duyet():
 LINUX_THEM = ['--no-sandbox', '--disable-dev-shm-usage'] if sys.platform.startswith('linux') else []
 CHO_GHI_PDF_GIAY = 15                # sau khi lệnh trình duyệt thoát, chờ tối đa bấy nhiêu giây để file PDF ghi xong
 
+# CSP của bản HTML đem in (#1033): sandbox của Chromium tắt trên Linux (trên) và JS phải bật (vuaTrang co trang cho vừa tờ) nên
+# chặn ở tầng trang — chỉ script/style nội tuyến và ảnh data: của chính html_don, không tải gì từ mạng / file khác. Chỉ chèn lúc
+# in (pdf_tu_html), không đổi html_don (bản xem trước trên web giữ nguyên từng byte, so với bản Rust).
+CSP_IN = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
+          "font-src data:; base-uri 'none'; form-action 'none'")
+
+
+def _html_in(h):
+    """HTML của html_don + thẻ meta CSP_IN ngay sau <head> (trước <style>/<script> mới có tác dụng). Không có <head> thì đặt
+    thẻ lên đầu — trình duyệt vẫn nhận. Đã có CSP thì giữ nguyên, không chèn hai lần."""
+    the = f'<meta http-equiv="Content-Security-Policy" content="{CSP_IN}">'
+    if 'Content-Security-Policy' in h:
+        return h
+    if '<head>' in h:
+        return h.replace('<head>', '<head>' + the, 1)
+    return the + h
+
 
 def _cho_file_xong(f, het_han, nhip=0.25, on_dinh=2):
     """Chờ file f có và cỡ đứng yên on_dinh nhịp liền (trình duyệt ghi xong) trước het_han (time.monotonic) → True / False."""
@@ -1382,8 +1399,11 @@ def pdf_tu_html(h, cho_giay=90):
         raise LoiPdf('Không thấy Microsoft Edge / Google Chrome trên máy để tạo PDF — bấm In đơn rồi chọn máy in "Lưu dưới dạng PDF"')
     with tempfile.TemporaryDirectory(prefix='gtdd_don_', ignore_cleanup_errors=True) as tm:   # tiến trình con của trình duyệt còn giữ file
         vao, ra = Path(tm) / 'don.html', Path(tm) / 'don.pdf'
-        vao.write_text(h, encoding='utf-8')
+        vao.write_text(_html_in(h), encoding='utf-8')
+        # cờ tắt mạng nền / đồng bộ / cập nhật thành phần / ping liên kết (#1033): lượt in không cần mạng, cùng danh sách với
+        # bản Rust (tuyen_ghi/pdf_in.rs)
         lenh = [exe, '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
+                '--disable-background-networking', '--disable-sync', '--disable-component-update', '--no-pings',
                 *LINUX_THEM, f'--user-data-dir={Path(tm) / "ho_so_trinh_duyet"}', '--no-pdf-header-footer', f'--print-to-pdf={ra}',
                 vao.as_uri()]
         try:
