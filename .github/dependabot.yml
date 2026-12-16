@@ -1,12 +1,48 @@
-# Dependabot (BM-4, docs/bao-tri.md mục 3c): chỉ khai action của GitHub (.github/workflows/*.yml). Không mở PR nâng bản định kỳ
-# (open-pull-requests-limit: 0 — tắt phần "version updates", không đụng tới cảnh báo / PR bảo mật).
-# Cảnh báo lỗ hổng (Dependabot alerts — cả action, crate, pip, npm qua đồ thị phụ thuộc) không khai được ở đây: bật ở
-# Settings → Advanced Security (Code security) của kho. PR vá bảo mật tự động (Dependabot security updates) để TẮT — nâng bản theo
-# quy ước tuổi tối thiểu 7 ngày, qua PR thường.
+# Dependabot (BM-4, docs/bao-tri.md mục 3c; mở rộng 16/12/2026 theo chốt của Walter):
+# nâng bản định kỳ hằng tháng cho action, crate, pip, npm — gom nhóm, chờ bản mới đủ
+# 7 ngày tuổi (cooldown, đúng quy ước tuổi tối thiểu mục 3c) mới mở PR.
+# PR Dependabot ở branch dependabot/* nên KHÔNG tự gộp (workflow Tự gộp chỉ nhận claude/*)
+# — người duyệt xem rồi gộp. Cảnh báo lỗ hổng (Dependabot alerts) bật ở
+# Settings → Advanced Security (Code security) của kho, không khai được ở đây.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
-    open-pull-requests-limit: 0
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: cargo
+    directory: /rust
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      crates:
+        patterns: ['*']
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      pip:
+        patterns: ['*']
+  - package-ecosystem: npm
+    directory: /ui/web
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      npm:
+        patterns: ['*']

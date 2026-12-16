@@ -241,6 +241,35 @@ describe('BangDuLieu: cột ghép, cột thao tác, ghim, mở rộng, bấm dò
 // Bước 5 kế hoạch bảng (13/11/2026): bảng mới phải đi qua BangDuLieu (STT + đủ công cụ) — không viết UTable / <table> thẳng trong trang.
 // Danh sách dưới là các chỗ được giữ riêng kèm lý do; thêm bảng viết thẳng ở file khác (hoặc bỏ bảng ở file trong danh sách mà quên xóa
 // khỏi đây) thì test này đỏ.
+describe('BangDuLieu: trạng thái lỗi / tải (#1049 đợt 2)', () => {
+  it('loi hiện role=alert thắng khung trống; nút Thử lại phát thu-lai khi có listener', async () => {
+    const thuLai: number[] = []
+    const w = mount(Vo({ cot: COT, dong: [], trong: 'Chưa có thôn nào', loi: 'Không tải được danh sách', onThuLai: () => thuLai.push(1) }),
+      { global, attachTo: document.body })
+    await nextTick()
+    const alert = w.find('[role="alert"]')
+    expect(alert.exists()).toBe(true)
+    expect(alert.text()).toContain('Không tải được danh sách')
+    expect(w.text()).not.toContain('Chưa có thôn nào')
+    await alert.find('button').trigger('click')
+    expect(thuLai).toEqual([1])
+    w.unmount()
+  })
+
+  it('loi không có listener thì không nút Thử lại; không loi thì khung trống như cũ, aria-busy theo dangTai', async () => {
+    const w = mount(Vo({ cot: COT, dong: [], loi: 'Hỏng mạng' }), { global, attachTo: document.body })
+    await nextTick()
+    expect(w.find('[role="alert"]').text()).toContain('Hỏng mạng')
+    expect(w.find('[role="alert"] button').exists()).toBe(false)
+    w.unmount()
+    const r = mount(Vo({ cot: COT, dong: [], trong: 'Chưa có thôn nào', dangTai: true }), { global, attachTo: document.body })
+    await nextTick()
+    expect(r.find('[role="alert"]').exists()).toBe(false)
+    expect(r.find('.gtdd-bdl').attributes('aria-busy')).toBe('true')
+    r.unmount()
+  })
+})
+
 describe('mã nguồn giao diện: bảng', () => {
   const GIU_RIENG = [
     '../src/components/chung/bang/BangDuLieu.vue',        // chính bảng dùng chung

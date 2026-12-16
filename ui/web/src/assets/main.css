@@ -36,6 +36,26 @@
   --gtdd-dai-thu-gon: 60px;
   --gtdd-thanh-ben-rong: 280px;
   --gtdd-quan-tri-rong: 248px;           /* thanh bên của giao diện quản trị địa bàn (pages/quan_tri_dia_ban.vue) */
+  /* Token đợt 2 (#1049): bo góc / bóng / thời gian / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
+     token hoá không đổi hình. Pill chip/ô tìm (10/19/20/32 px) và phần in #in-ban-do giữ literal. */
+  --gtdd-bo-goc-nho: 6px;
+  --gtdd-bo-goc: 8px;
+  --gtdd-bo-goc-lon: 12px;
+  --gtdd-bong-noi: 0 4px 16px rgba(0,0,0,.18);
+  --gtdd-bong-cot: -4px 0 16px rgba(0,0,0,.12);
+  --gtdd-thoi-gian-nhanh: 120ms;
+  --gtdd-thoi-gian: 180ms;
+  --gtdd-tang-keo: 650;
+  --gtdd-tang-dang-nap: 750;
+  --gtdd-tang-toan-man: 40;
+  --gtdd-tang-cot-phai: 41;
+  --gtdd-chu-ban-do: #222;
+  --gtdd-nen-kinh: rgba(255,255,255,.88);
+  --gtdd-vien-kinh: rgba(255,255,255,.65);
+  --gtdd-nen-bat: rgba(0,0,0,.14);
+  --gtdd-nen-re-kinh: rgba(255,255,255,.6);
+  --gtdd-do-loi: #b71c1c;
+  --gtdd-nen-re-bang: #fafafa;
 }
 
 /* Chế độ tối (15/12/2026 — #1047): lớp .dark trên thẻ html do src/sang-toi.ts gắn (theo hệ thống / chọn tay, lưu
