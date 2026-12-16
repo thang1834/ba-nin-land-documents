@@ -38,6 +38,7 @@ pub fn loi(app: &UngDung, headers: &HeaderMap, status: StatusCode, ma: &str, cau
 }
 
 fn gan_du(app: &UngDung, tl: &mut Response<Body>) {
+    let status = tl.status();
     let h = tl.headers_mut();
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("same-origin"));
     for (ten, gt) in [COOP, CORP] {
@@ -45,7 +46,7 @@ fn gan_du(app: &UngDung, tl: &mut Response<Body>) {
     }
     // JSON API không nằm lại bộ nhớ đệm (bao_mat gắn no-store chỉ cho application/json — #1034); 204 không thân/kiểu như Python.
     // Thân ở đây luôn JSON; đường đổi sang tệp không JSON (tra_loi_tep, bao_cao_ngay::dau_tep) tự bỏ header này nếu tuyến không đặt.
-    if tl.status() != StatusCode::NO_CONTENT {
+    if status != StatusCode::NO_CONTENT {
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
     h.insert(HEADER_CUA, HeaderValue::from_static("rust"));
