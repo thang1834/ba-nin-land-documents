@@ -29,7 +29,7 @@ requests>=2.31
 # Máy không dùng GPU: cài kèm -r requirements-cpu.txt. Máy GPU: cài "onnxruntime-gpu[cuda,cudnn]" (chỉ NVIDIA, kèm CUDA / cuDNN
 # ~2 GB) hoặc "onnxruntime-directml" (card bất kỳ có DirectX 12, ~25 MB) — docs/cai-dat.md mục 1. DirectML CHỈ cho bản Python:
 # onnxruntime-directml mới nhất trên PyPI là 1.24.x, OCR bản Rust (ort api-31 — banin-ocr, BANIN_OCR_RUST, banin buoc-4) không nạp
-# được; máy chạy OCR bản Rust cần onnxruntime CPU hoặc onnxruntime-gpu 1.31.1. toa_do tự chạy GPU
+# được; máy chạy OCR bản Rust cần onnxruntime CPU hoặc onnxruntime-gpu 1.32.0. toa_do tự chạy GPU
 # (config.RAPIDOCR_GPU); không có thì CPU, tối đa nửa số luồng CPU (config.RAPIDOCR_LUONG_CPU).
 rapidocr>=3.10.1
 

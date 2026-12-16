@@ -159,7 +159,10 @@ def cac_trang(phien, ho_so_ids):
 
 def doc(phien, id_, khoa=False):
     cau = select(M.TnHoSo).where(M.TnHoSo.id == id_)
-    h = phien.execute(cau.with_for_update() if khoa else cau).scalar()
+    # khoa: populate_existing để đối tượng đã nạp ở lần doc() trước (kiểm quyền) được làm mới theo hàng vừa khóa —
+    # không thì kiem_rev so với phien_ban cũ trong identity map, hai người cùng rev đều qua (Kiểm #709; bản Rust trả 409 đúng).
+    h = phien.execute(cau.with_for_update() if khoa else cau,
+                      execution_options={'populate_existing': True} if khoa else {}).scalar()
     if h is None:
         raise LoiApi(404, KHONG_CO, 'Không có hồ sơ tiếp nhận này (có thể đã bị xóa).')
     return h
