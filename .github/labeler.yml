@@ -1,0 +1,27 @@
+# Nhãn PR tự động theo thư mục (actions/labeler, workflow gan-nhan-pr.yml).
+rust:
+  - changed-files:
+      - any-glob-to-any-file: ['rust/**']
+python:
+  - changed-files:
+      - any-glob-to-any-file: ['trung_tam/**', 'scripts/**', 'tests/**', '*.py']
+giao-dien:
+  - changed-files:
+      - any-glob-to-any-file: ['ui/**']
+tai-lieu:
+  - changed-files:
+      - any-glob-to-any-file: ['docs/**', '*.md']
+ci:
+  - changed-files:
+      - any-glob-to-any-file: ['.github/**']
+ban-do:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'ui/web/src/pages/ban_do*'
+          - 'ui/web/src/components/ban_do/**'
+          - 'trung_tam/routers/ban_do.py'
+          - 'trung_tam/sheet_tdp.py'
+          - 'trung_tam/dong_bo_tdp.py'
+vbdlis:
+  - changed-files:
+      - any-glob-to-any-file: ['**/*vbdlis*', '**/*VBDLIS*']
