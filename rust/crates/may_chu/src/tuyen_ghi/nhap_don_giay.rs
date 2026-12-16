@@ -359,9 +359,13 @@ pub async fn xem_truoc(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     Ok(json_khong_luu(than))
 }
 
-/// `_tai`: Content-Disposition attachment, tên ASCII + filename* UTF-8.
+/// `_tai`: Content-Disposition attachment, tên ASCII + filename* UTF-8. Tên có chữ người dùng gõ: bỏ dấu nháy / gạch chéo
+/// ngược / ký tự điều khiển khỏi `filename=` ASCII (#1033; `filename*` đã qua quote nên giữ nguyên tên).
 pub(super) fn tai(noi_dung: Vec<u8>, kieu: &str, ten: &str, du_phong: &str) -> TraLoi {
-    let ascii: String = ten.chars().filter(char::is_ascii).collect();
+    let ascii: String = ten
+        .chars()
+        .filter(|c| c.is_ascii() && !matches!(c, '"' | '\\') && !c.is_control())
+        .collect();
     let ascii = if ascii.is_empty() { du_phong.to_string() } else { ascii };
     tra_tep(
         vec![
