@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VBDLIS Điền Nhanh",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Điền nhanh hồ sơ VBDLIS từ dữ liệu Excel/CSV (TBXN) theo cấu hình địa bàn (Cẩm Lý, Việt Yên…); vai trò Chuyên viên / Lãnh đạo.",
   "permissions": [
     "activeTab",
