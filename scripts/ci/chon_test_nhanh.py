@@ -2,7 +2,8 @@
 
 Đọc danh sách file đổi (mỗi dòng một đường dẫn, hoặc --tu-git <base>..<head>),
 in JSON: pytest (danh sách đường dẫn/glob), vitest (bool), cargo (crate),
-phu_thuoc (bool), can_kiem_tong (bool + lý do). Không chắc thì can_kiem_tong
+node_test (bool: test node của extension VBDLIS), phu_thuoc (bool),
+can_kiem_tong (bool + lý do). Không chắc thì can_kiem_tong
 thay vì đoán thiếu. Kiểm tổng kiem.yml vẫn chạy tay trước deploy/gộp đợt.
 """
 import argparse, json, subprocess, sys
@@ -17,7 +18,7 @@ TU_KHOA = {
 
 def chon(files):
     pytest, cargo, ly_do = set(), set(), []
-    vitest = phu_thuoc = can_tong = False
+    vitest = phu_thuoc = can_tong = node_test = False
     for f in files:
         f = f.replace("\\", "/").strip()
         if not f:
@@ -37,6 +38,12 @@ def chon(files):
             continue
         if f.startswith("ui/web/"):
             vitest = True
+            continue
+        if f.startswith("tools/vbdlis-dien-nhanh/"):
+            # extension MV3 (JS thuần, không build): test bằng node --test ở
+            # tools/vbdlis-dien-nhanh/tests/*.test.js (chay_test_nhanh chạy);
+            # .md của extension đã qua nhánh docs/.md ở trên
+            node_test = True
             continue
         if f.startswith("rust/crates/"):
             crate = f.split("/")[2]
@@ -81,6 +88,7 @@ def chon(files):
             continue
         can_tong = True; ly_do.append(f"không ánh xạ được: {f}")
     return {"pytest": sorted(pytest), "vitest": vitest, "cargo": sorted(cargo),
+            "node_test": node_test,
             "phu_thuoc": phu_thuoc, "can_kiem_tong": can_tong, "ly_do": ly_do}
 
 def main():
