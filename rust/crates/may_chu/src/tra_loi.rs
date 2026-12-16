@@ -25,10 +25,29 @@ pub const CORP: (HeaderName, HeaderValue) = (
 /// Trả lời của một tuyến Rust.
 pub fn cua_tuyen(app: &UngDung, dau: &Parts, status: StatusCode, than: Vec<u8>) -> Response<Body> {
     let mut tl = tho(app, &dau.headers, status, than);
+    gan_du(app, &mut tl);
+    tl
+}
+
+/// Lỗi của chính cửa (thân quá lớn, Python không trả lời) — đủ header như trả lời tuyến (#1034: đường lỗi
+/// trước thiếu Referrer-Policy/COOP/CORP/Cache-Control/x-banin-cua so với Python bao_mat.LopBaoMat).
+pub fn loi(app: &UngDung, headers: &HeaderMap, status: StatusCode, ma: &str, cau: &str) -> Response<Body> {
+    let mut tl = tho(app, headers, status, json!({"loi": cau, "ma": ma}).to_string().into_bytes());
+    gan_du(app, &mut tl);
+    tl
+}
+
+fn gan_du(app: &UngDung, tl: &mut Response<Body>) {
+    let status = tl.status();
     let h = tl.headers_mut();
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("same-origin"));
     for (ten, gt) in [COOP, CORP] {
         h.insert(ten, gt);
+    }
+    // JSON API không nằm lại bộ nhớ đệm (bao_mat gắn no-store chỉ cho application/json — #1034); 204 không thân/kiểu như Python.
+    // Thân ở đây luôn JSON; đường đổi sang tệp không JSON (tra_loi_tep, bao_cao_ngay::dau_tep) tự bỏ header này nếu tuyến không đặt.
+    if status != StatusCode::NO_CONTENT {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
     h.insert(HEADER_CUA, HeaderValue::from_static("rust"));
     if let Ok(ma) = HeaderValue::from_str(&app.ban_web.ma())
@@ -36,12 +55,6 @@ pub fn cua_tuyen(app: &UngDung, dau: &Parts, status: StatusCode, than: Vec<u8>) 
     {
         h.insert(HeaderName::from_static("x-banin-ban-web"), ma);
     }
-    tl
-}
-
-/// Lỗi của chính cửa (thân quá lớn, Python không trả lời).
-pub fn loi(app: &UngDung, headers: &HeaderMap, status: StatusCode, ma: &str, cau: &str) -> Response<Body> {
-    tho(app, headers, status, json!({"loi": cau, "ma": ma}).to_string().into_bytes())
 }
 
 fn tho(app: &UngDung, headers: &HeaderMap, status: StatusCode, than: Vec<u8>) -> Response<Body> {

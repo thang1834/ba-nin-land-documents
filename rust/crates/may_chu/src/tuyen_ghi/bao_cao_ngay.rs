@@ -70,8 +70,10 @@ fn khong_chac(_: &loi::Loi) -> Loi {
 }
 
 /// Đổi header của trả lời GET …/tai-file: Response(nd, media_type=MIME_XLSX, headers={'Content-Disposition': …}).
+/// Không phải JSON nên bao_mat không gắn Cache-Control (#1034 chỉ cho application/json) — bỏ cái gan_du đã gắn.
 pub fn dau_tep(r: &mut Response<axum::body::Body>) {
     let h = r.headers_mut();
+    h.remove(header::CACHE_CONTROL);
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static(MIME_XLSX));
     h.insert(
         header::CONTENT_DISPOSITION,

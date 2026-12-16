@@ -163,7 +163,7 @@ fn ly_do(e: &Loi) -> String {
     }
 }
 
-/// Trả lời của lớp giới hạn (bao_mat._tra_json, trước các lớp trong của app): không Referrer-Policy / COOP / CORP, có Retry-After.
+/// Trả lời của lớp giới hạn (bao_mat._tra_json): đủ Referrer-Policy / COOP / CORP / Cache-Control như lỗi tuyến (#1034), thêm Retry-After.
 fn tra_som(app: &UngDung, dau: &Parts, status: StatusCode, than: Value, giay: i64) -> Response<Body> {
     let mut r = tra_loi::loi(app, &dau.headers, status, "", "");
     *r.body_mut() = Body::from(than.to_string());
