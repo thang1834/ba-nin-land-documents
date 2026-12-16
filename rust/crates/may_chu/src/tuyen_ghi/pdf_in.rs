@@ -128,18 +128,40 @@ pub(super) async fn pdf_tu_html(html: &str) -> Kq<Vec<u8>> {
     in_pdf(&exe, tm, html, Duration::from_secs(PDF_CHO_GHI_GIAY)).await
 }
 
+/// `CSP_IN` của `core/don_dang_ky.py` (#1033): sandbox tắt trên Linux, JS phải bật (co trang) nên chặn ở tầng trang — chỉ
+/// script/style nội tuyến và ảnh data: của chính html_don, không tải gì từ mạng / tệp khác.
+const CSP_IN: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; \
+                      font-src data:; base-uri 'none'; form-action 'none'";
+
+/// `_html_in` của bản Python: chèn thẻ meta CSP ngay sau `<head>` (không có thì đặt lên đầu; đã có CSP thì giữ nguyên).
+fn html_in(h: &str) -> String {
+    if h.contains("Content-Security-Policy") {
+        return h.to_string();
+    }
+    let the = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{CSP_IN}\">");
+    match h.find("<head>") {
+        Some(i) => format!("{}<head>{the}{}", &h[..i], &h[i + "<head>".len()..]),
+        None => format!("{the}{h}"),
+    }
+}
+
 async fn in_pdf(exe: &Path, tm: PathBuf, html: &str, cho_ghi: Duration) -> Kq<Vec<u8>> {
     let tm = ThuMucTam::tao(tm)?;
     let hong = |_| Loi::Nhuong("không ghi được thư mục tạm để in PDF");
     let (vao, ra) = (tm.0.join("don.html"), tm.0.join("don.pdf"));
-    tokio::fs::write(&vao, html).await.map_err(hong)?;
+    tokio::fs::write(&vao, html_in(html)).await.map_err(hong)?;
     let mut lenh = tokio::process::Command::new(exe);
+    // cờ tắt mạng nền / đồng bộ / cập nhật thành phần / ping liên kết (#1033), cùng danh sách với bản Python
     lenh.args([
         "--headless=new",
         "--disable-gpu",
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-extensions",
+        "--disable-background-networking",
+        "--disable-sync",
+        "--disable-component-update",
+        "--no-pings",
     ]);
     if cfg!(target_os = "linux") {
         // Ubuntu 24.04 chặn không gian tên người dùng mà sandbox của Chromium cần (đơn vị banin-cua còn RestrictNamespaces=true — hai chỗ đi
@@ -194,6 +216,19 @@ pub(super) fn tach(pdf: &[u8]) -> Kq<(Vec<u8>, Option<Vec<u8>>)> {
 #[cfg(test)]
 mod thu {
     use super::*;
+
+    /// CSP in (#1033) chèn ngay sau `<head>`, trước style/script; đã có CSP thì không chèn hai lần.
+    #[test]
+    fn html_in_chen_csp() {
+        let h = html_in("<!doctype html><html><head><meta charset=\"utf-8\"><style>x</style></head><body>y</body></html>");
+        assert!(
+            h.contains("<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';"),
+            "{h}"
+        );
+        assert!(h.find("Content-Security-Policy") < h.find("<style>"));
+        assert_eq!(html_in(&h), h);
+        assert!(html_in("<p>x</p>").starts_with("<meta http-equiv=\"Content-Security-Policy\""));
+    }
 
     fn tm_thu(ten: &str) -> PathBuf {
         std::env::temp_dir().join(format!("banin_don_thu_{}_{ten}", std::process::id()))

@@ -337,7 +337,10 @@ def _pdf(h):
 
 
 def _tai(noi_dung, kieu, ten, du_phong):
-    ascii_ten = ten.encode('ascii', 'ignore').decode() or du_phong
+    # tên có chữ người dùng gõ (họ tên chủ đơn): bỏ dấu nháy / gạch chéo ngược / ký tự điều khiển khỏi filename= ASCII
+    # (#1033 — như tho._dau_tai_ve; filename* UTF-8 đã qua quote nên giữ nguyên tên)
+    ascii_ten = ''.join(c for c in ten.encode('ascii', 'ignore').decode()
+                        if c not in '"\\' and 32 <= ord(c) != 127) or du_phong
     return Response(noi_dung, media_type=kieu, headers={
         **KHONG_LUU, 'Content-Disposition': f'attachment; filename="{ascii_ten}"; filename*=utf-8\'\'{quote(ten)}'})
 
