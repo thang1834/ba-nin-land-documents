@@ -17,7 +17,7 @@ liệu từ TBXN + đơn đăng ký đã ký số.
 
 | Mục | Dùng để |
 |---|---|
-| `extension/` | Chrome extension Manifest V3 “VBDLIS Điền Nhanh” (bản 1.1.0, panel `CL-1.1.0`, cấu hình theo địa bàn) |
+| `extension/` | Chrome extension Manifest V3 “VBDLIS Điền Nhanh” (bản 1.2.0, panel `CL-1.2.0`, cấu hình + mẫu tab Trường theo địa bàn) |
 | `tests/` | Test node cho module cấu hình địa bàn (`node --test tools/vbdlis-dien-nhanh/tests/cau-hinh-dia-ban.test.js`) |
 | `skill/du-lieu-tool-cam-ly/` | Skill cho Claude: xử lý TBXN + đơn đăng ký đã ký thành data nạp tool |
 | `mau/mau-du-lieu-cam-ly.xlsx` | File Excel mẫu đúng cột tool đọc (**dòng mẫu xóa trước khi nạp**; số CCCD trong file là số mẫu) |
@@ -70,11 +70,15 @@ trong `extension/cau-hinh.local.json`, hoặc khóa lưu trữ
 (trùng mã thì thay, mã mới thì thêm; mục sai bị bỏ qua). Tài khoản chuyên
 viên/lãnh đạo vẫn chỉ nằm trong `cau-hinh.local.json` trên máy.
 
+Mẫu tab “Trường” cũng tách theo địa bàn (bản 1.2.0): kho mẫu bọc theo
+`ma_dvhc`, xuất/nạp cấu hình kèm mã địa bàn — nạp file của xã khác bị chặn,
+không đè mẫu xã đang chọn (file cũ không ghi mã vẫn nạp như trước).
+
 Chưa làm/gate (issue #1080, chờ Walter trả lời): extension tự gọi API máy
 chủ lấy cấu hình (cần chốt cách xác thực máy thợ), dạng nối số biên nhận
-mọi thửa của Việt Yên (hiện giữ nguyên số trong dữ liệu), tách mẫu tab
-“Trường” theo địa bàn, chạy thử trên VBDLIS thật với 2 địa bàn, đồng bộ
-tiến độ lên máy chủ (Giai đoạn 4) và phát hành release (Giai đoạn 5).
+mọi thửa của Việt Yên (hiện giữ nguyên số trong dữ liệu), chạy thử trên
+VBDLIS thật với 2 địa bàn, đồng bộ tiến độ lên máy chủ (Giai đoạn 4) và
+phát hành release (Giai đoạn 5).
 
 ## Dữ liệu thật không lên git
 

@@ -2,7 +2,7 @@
 // Chuỗi hiển thị tách thành khóa trong bảng CHU dưới đây; tiếng Việt là mặc định và là bản gốc (khóa mới thêm ở vi trước,
 // en thiếu khóa thì TypeScript báo ngay vì en phải đủ mọi khóa của vi). Lựa chọn lưu ở localStorage của trình duyệt này
 // (gtdd_ngon_ngu); đổi ngôn ngữ không tải lại trang — chu() đọc ref ngonNgu nên chỗ nào gọi trong template/computed
-// tự vẽ lại. Phạm vi đợt này: vỏ ứng dụng (AppShell) + nút chuyển; các trang còn lại chuyển dần theo khóa, thông báo
+// tự vẽ lại. Phạm vi: vỏ ứng dụng (AppShell) + nút chuyển + thanh bên + trang 404; các trang còn lại chuyển dần theo khóa, thông báo
 // lỗi từ máy chủ vẫn tiếng Việt (cần mã lỗi dịch được ở máy chủ — việc riêng, ghi ở #1046).
 import { ref } from 'vue'
 
@@ -41,6 +41,18 @@ const CHU_VI = {
   'nut.che_do_he_thong': 'theo hệ thống',
   'nut.che_do_sang': 'sáng',
   'nut.che_do_toi': 'tối',
+  // thanh bên (components/chung/ThanhBen.vue; tên trang/nhóm + nhãn việc từ máy chủ vẫn tiếng Việt)
+  'tb.mo_thanh_ben': 'Mở thanh bên',
+  'tb.thu_thanh_ben': 'Thu gọn thanh bên',
+  'tb.dang_chay': 'Đang chạy: {nhan} ({thoi_gian})',
+  'tb.viec_gan_nhat': 'Việc gần nhất: {nhan} — {ket_qua}',
+  'tb.xong': 'xong',
+  'tb.dung_loi': 'dừng / có lỗi',
+  // trang không có / chưa có giao diện (pages/[...duong_dan].vue)
+  'trang404.chua_co_giao_dien': 'Trang này chưa có trên giao diện — báo người bảo trì.',
+  'trang404.khong_co_trang': 'Không có trang này',
+  'trang404.chon_trang': 'Chọn trang ở thanh bên.',
+  'trang404.ve_trang_dau': 'Về trang đầu',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -74,6 +86,16 @@ const CHU_EN: Record<KhoaChu, string> = {
   'nut.che_do_he_thong': 'system',
   'nut.che_do_sang': 'light',
   'nut.che_do_toi': 'dark',
+  'tb.mo_thanh_ben': 'Open sidebar',
+  'tb.thu_thanh_ben': 'Collapse sidebar',
+  'tb.dang_chay': 'Running: {nhan} ({thoi_gian})',
+  'tb.viec_gan_nhat': 'Latest job: {nhan} — {ket_qua}',
+  'tb.xong': 'done',
+  'tb.dung_loi': 'stopped / failed',
+  'trang404.chua_co_giao_dien': 'This page is not in the interface yet — tell the maintainer.',
+  'trang404.khong_co_trang': 'Page not found',
+  'trang404.chon_trang': 'Pick a page in the sidebar.',
+  'trang404.ve_trang_dau': 'Back to home page',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
