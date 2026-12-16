@@ -19,6 +19,8 @@
 // sáng/tối và luôn hiện khi đã khởi động (trừ trang Quản trị) để nút luôn với tới được.
 // 29/11/2026 (UX-6 — man-hep.ts): cửa sổ dưới 860 px thì vùng trang không chừa lề thanh bên, đệm hai bên 16 px; hàng đầu luôn hiện, đầu
 // hàng là nút ☰ "Mở danh sách trang" (mở ngăn trượt của ThanhBen); đổi bề rộng qua mốc thì thanh bên / ngăn trượt đóng lại.
+// 16/12/2026 (UX-6): trang Quản trị cũng vậy — thanh bên riêng 248 px thành ngăn trượt của chính trang (pages/quan_tri.vue), vùng
+// trang bỏ lề trái ở màn hẹp như mọi trang.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { defineShortcuts, useToast } from '@nuxt/ui/composables'
@@ -274,9 +276,10 @@ function taiLai() {
 .gtdd-vo__dau { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-height: 28px; min-width: 0; }
 .gtdd-vo__trang--mo { margin-left: var(--gtdd-thanh-ben-rong); }
 .gtdd-vo__trang--quan-tri { margin-left: var(--gtdd-quan-tri-rong); }
-/* màn hẹp (man-hep.ts): không có dải thanh bên — vùng trang sát mép, đệm 16 px; hàng đầu cao 40 px (nút ☰) */
+/* màn hẹp (man-hep.ts): không có dải thanh bên (kể cả thanh bên Quản trị 248 px — thành ngăn trượt) — vùng trang sát mép, đệm 16 px;
+   hàng đầu cao 40 px (nút ☰) */
 @media (max-width: 859px) {
-  .gtdd-vo__trang:not(.gtdd-vo__trang--quan-tri) { margin-left: 0; padding-left: 1rem; padding-right: 1rem; }
+  .gtdd-vo__trang { margin-left: 0; padding-left: 1rem; padding-right: 1rem; }
   .gtdd-vo__dau { min-height: 40px; gap: .5rem; }
 }
 </style>
