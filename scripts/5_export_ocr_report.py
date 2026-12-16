@@ -80,7 +80,7 @@ import ban_giao  # noqa: E402
 import config  # noqa: E402
 import da_lam  # noqa: E402
 import thong_bao_kq  # noqa: E402
-from ocr import don_dkdd, excel_report, review, validate  # noqa: E402
+from ocr import ban_giao_hai_bo, don_dkdd, excel_report, review, validate  # noqa: E402
 
 REPORT_KEYS = [c for c, _ in review.DATA_COLUMNS]
 
@@ -740,6 +740,11 @@ def main():
                     help='Xuất cả hồ sơ đã có trong sổ bàn giao (ban_giao/so_ban_giao.xlsx). Mặc định hồ sơ đã bàn giao không xuất lại')
     bg.add_argument('--chi-sua-sau-ban-giao', action='store_true',
                     help='Bản bổ sung: chỉ xuất hồ sơ đã bàn giao mà bảng rà soát đổi sau lần bàn giao đó')
+    parser.add_argument('--excel-dia-chinh', default=None,
+                        help='Excel địa chính đối chiếu theo mã GCN (dò cột mã phát hành; điền V/W 2 cấp, '
+                             'báo CHENH_SO_THUA/CHENH_DIEN_TICH/MA_KHONG_KHOP)')
+    parser.add_argument('--ban-giao-hai-bo', action='store_true',
+                        help='Đóng gói thêm hai bộ ĐẠT/CHƯA CHUẨN cạnh báo cáo: Excel chỉ BIEU 01 + ZIP PDF khớp mã + lỗi .txt')
     args = parser.parse_args()
     if not args.cac_dot and not args.ca_xa:
         parser.error('cần --dot <mã phiên> hoặc --ca-xa')
@@ -898,6 +903,10 @@ def main():
         ten = f'{ten}_bo_sung' if ten else 'bo_sung'
     elif pham_vi == 'chua-ban-giao' and (n_dot := len({d['bao_cao'] for d in so_bg_dong if d.get('phien') in cac_phien})):
         ten = f'{ten}_dot{n_dot + 1}' if ten else f'dot{n_dot + 1}'
+    doi_chieu_dc = None
+    if args.excel_dia_chinh:
+        doi_chieu_dc = ban_giao_hai_bo.doi_chieu_excel_dia_chinh(rows + chua_dat, args.excel_dia_chinh)
+        print(f'   Đối chiếu Excel địa chính: {doi_chieu_dc}')
     out_path = out_dir / f'BaoCao_ThuThap_OCR_{ten + "_" if ten else ""}{datetime.now().strftime("%d-%m-%Y_%Hh%M")}.xlsx'
     print(f'\n[3] Ghi báo cáo: {out_path}')
     out_path, extra = excel_report.write_report(template, rows, out_path, nhan_phien, stats, chua_dat)
@@ -911,6 +920,15 @@ def main():
     for e in check['loi']:
         print(f'   ✗ {e}')
 
+    hai_bo = None
+    if args.ban_giao_hai_bo:
+        tep_ho_so_all = {}
+        for ho_so_dir, manifest, ma, *con in nguon_ho_so:
+            tep_ho_so(manifest, ho_so_dir, list(dict.fromkeys(
+                [r['_ma_ho_so'] for r in rows + chua_dat])), tep_ho_so_all)
+        hai_bo = ban_giao_hai_bo.dong_goi_hai_bo(template, rows, chua_dat, tep_ho_so_all,
+                                                 out_path.parent / f'{out_path.stem}_ban_giao', out_path.stem)
+        print(f'   Đóng gói hai bộ ĐẠT/CHƯA CHUẨN: {hai_bo}')
     so = _cap_nhat_so(rows, args.khong_cap_nhat_so)
     thu_muc_ho_so, xuat_hs = _xuat_ho_so(args.xuat_ho_so, nguon_ho_so, out_path) if args.xuat_ho_so else (None, None)
     tep_tb, thong_bao = thong_bao_kq.xuat(rows, out_path, ngay_tb, args.tb_so_dau) if args.thong_bao else (None, None)
@@ -921,6 +939,10 @@ def main():
               'thong_ke': {k: v for k, v in stats.items() if k != 'bo_qua'}, 'dong': extra['dong'], 'du_CDIJ': extra['du_CDIJ'],
               'can_bo_sung': extra['can_bo_sung'], 'loai_bo_khi_ra_soat': len(removed), 'chua_kiem': unreviewed,
               'chua_dat_chuan': len(chua_dat), 'kiem_cong_thuc': check, 'cap_nhat_so': so}
+    if doi_chieu_dc:
+        result['doi_chieu_excel_dia_chinh'] = doi_chieu_dc
+    if hai_bo:
+        result['ban_giao_hai_bo'] = hai_bo
     if xuat_hs:
         result['xuat_ho_so'] = xuat_hs
     if thong_bao:
