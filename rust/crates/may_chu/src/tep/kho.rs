@@ -257,8 +257,11 @@ pub async fn tep_ho_so(yc: &YeuCau<'_>) -> Kq<TraTep> {
         .fetch_one(&mut *gd)
         .await?;
     ghi_xem(&mut gd, &ai, dia_ban_id, "theo_doi_thua", id, "PDF hồ sơ", Some(&ma)).await?;
+    // PDF hồ sơ hiện inline: CSP sandbox + nosniff như tệp đơn (#1033, so_theo_doi.tep_ho_so)
     let tl = file_response(f, "application/pdf", Some(("inline", &t.ten)))?
-        .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=600"));
+        .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=600"))
+        .dau(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"))
+        .dau(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox"));
     commit(gd, tl)
 }
 
