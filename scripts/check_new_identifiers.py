@@ -1,4 +1,4 @@
-"""Advisory checker for new identifiers (issue #1045, phase 1).
+"""Advisory checker for new identifiers (issue #1045, phases 1-2).
 
 New variables, functions, classes and parameters should use professional
 English names. Existing Vietnamese identifiers are not renamed in bulk:
@@ -13,6 +13,11 @@ even when it finds something (advisory mode for legacy files). Pass
 Usage:
     python -X utf8 scripts/check_new_identifiers.py path/to/file.py [...]
     python -X utf8 scripts/check_new_identifiers.py --base HEAD~1 file.py
+    python -X utf8 scripts/check_new_identifiers.py file.rs Component.vue module.ts
+
+Python is parsed with ``ast``. Rust and Vue/TypeScript/JavaScript are
+scanned with definition patterns after comments and string literals are
+blanked out, so Vietnamese display text and comments never trigger it.
     python -X utf8 scripts/check_new_identifiers.py --strict --allow vbdlis_id file.py
 
 With ``--base <git-ref>`` only identifiers that did not exist in that
@@ -87,12 +92,88 @@ def flag_reason(name: str) -> str | None:
     return None
 
 
-def defined_identifiers(source: str) -> set[str]:
+_IDENT = r"[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*"
+
+# Definition patterns for the regex-scanned languages. Only names being
+# defined are collected (fn/struct/let, function/const/class ...), never
+# usages, property accesses or template text.
+_RUST_PATTERNS = (
+    re.compile(rf"\bfn\s+({_IDENT})"),
+    re.compile(rf"\b(?:struct|enum|trait|union|mod)\s+({_IDENT})"),
+    re.compile(rf"\btype\s+({_IDENT})\s*[=<]"),
+    re.compile(rf"\b(?:const|static)\s+(?:mut\s+)?({_IDENT})\s*:"),
+    re.compile(rf"\blet\s+(?:mut\s+)?({_IDENT})\b"),
+)
+_TS_PATTERNS = (
+    re.compile(rf"\bfunction\s*\*?\s*({_IDENT})"),
+    re.compile(rf"\bclass\s+({_IDENT})"),
+    re.compile(rf"\b(?:const|let|var)\s+({_IDENT})\b"),
+    re.compile(rf"\b(?:interface|enum|namespace)\s+({_IDENT})"),
+    re.compile(rf"\btype\s+({_IDENT})\s*[=<]"),
+)
+
+
+def _blank_comments_and_strings(source: str) -> str:
+    """Replace comments/string literals with spaces (newlines kept).
+
+    Covers //, /* */, '...', "..." and template literals. Rust lifetimes
+    ('a) are not string starts: a single-quoted span only counts when it
+    closes on the same line with at most a few characters inside.
+    """
+    out: list[str] = []
+    i, n = 0, len(source)
+    while i < n:
+        pair = source[i:i + 2]
+        if pair == "//":
+            end = source.find("\n", i)
+            end = n if end < 0 else end
+            out.append(" " * (end - i)); i = end
+        elif pair == "/*":
+            end = source.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            out.append("".join("\n" if c == "\n" else " " for c in source[i:end])); i = end
+        elif source[i] in "\"`" or (source[i] == "'" and re.match(r"'(?:\\.|[^'\\\n]){1,4}'", source[i:])):
+            quote = source[i]
+            j = i + 1
+            while j < n:
+                if source[j] == "\\":
+                    j += 2; continue
+                if source[j] == quote:
+                    j += 1; break
+                if source[j] == "\n" and quote != "`":
+                    break
+                j += 1
+            out.append("".join("\n" if c == "\n" else " " for c in source[i:j])); i = j
+        else:
+            out.append(source[i]); i += 1
+    return "".join(out)
+
+
+def _regex_defined(source: str, patterns: tuple[re.Pattern, ...]) -> set[str]:
+    cleaned = _blank_comments_and_strings(source)
+    names: set[str] = set()
+    for pattern in patterns:
+        names.update(pattern.findall(cleaned))
+    return names
+
+
+def defined_identifiers(source: str, suffix: str = ".py") -> set[str]:
     """Names defined in Python source: defs, classes, params, assignments.
 
     String literals and comments are ignored by construction (AST), so
-    Vietnamese user-facing text never triggers the checker.
+    Vietnamese user-facing text never triggers the checker. Rust (.rs)
+    and Vue/TypeScript/JavaScript (.vue/.ts/.js/.mts/.mjs) use definition
+    patterns over comment/string-blanked source; for .vue only <script>
+    blocks are scanned.
     """
+    suffix = suffix.lower()
+    if suffix == ".rs":
+        return _regex_defined(source, _RUST_PATTERNS)
+    if suffix in (".ts", ".js", ".mts", ".mjs", ".tsx", ".jsx"):
+        return _regex_defined(source, _TS_PATTERNS)
+    if suffix == ".vue":
+        blocks = re.findall(r"<script[^>]*>(.*?)</script>", source, re.S | re.I)
+        return _regex_defined("\n".join(blocks), _TS_PATTERNS)
     names: set[str] = set()
     tree = ast.parse(source)
     for node in ast.walk(tree):
@@ -107,10 +188,11 @@ def defined_identifiers(source: str) -> set[str]:
     return names
 
 
-def check_source(source: str, allow: frozenset[str] = frozenset()) -> list[tuple[str, str]]:
+def check_source(source: str, allow: frozenset[str] = frozenset(),
+                 suffix: str = ".py") -> list[tuple[str, str]]:
     """Return sorted (name, reason) pairs for flagged identifiers."""
     flagged = []
-    for name in sorted(defined_identifiers(source)):
+    for name in sorted(defined_identifiers(source, suffix)):
         if name in allow:
             continue
         reason = flag_reason(name)
@@ -120,9 +202,11 @@ def check_source(source: str, allow: frozenset[str] = frozenset()) -> list[tuple
 
 
 def check_new_identifiers(old_source: str, new_source: str,
-                          allow: frozenset[str] = frozenset()) -> list[tuple[str, str]]:
+                          allow: frozenset[str] = frozenset(),
+                          suffix: str = ".py") -> list[tuple[str, str]]:
     """Flag only identifiers introduced between two revisions of a file."""
-    introduced = defined_identifiers(new_source) - defined_identifiers(old_source)
+    introduced = (defined_identifiers(new_source, suffix)
+                  - defined_identifiers(old_source, suffix))
     flagged = []
     for name in sorted(introduced):
         if name in allow:
@@ -143,7 +227,8 @@ def _source_at_ref(ref: str, path: Path) -> str | None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Report new identifiers that look Vietnamese (#1045 phase 1).")
-    parser.add_argument("paths", nargs="+", type=Path, help="Python files to check")
+    parser.add_argument("paths", nargs="+", type=Path,
+                        help="files to check (.py, .rs, .vue, .ts, .js)")
     parser.add_argument("--base", metavar="GIT_REF",
                         help="only check identifiers new since this revision")
     parser.add_argument("--allow", action="append", default=[], metavar="NAME",
@@ -157,10 +242,10 @@ def main(argv: list[str] | None = None) -> int:
         source = path.read_text(encoding="utf-8")
         if args.base:
             old = _source_at_ref(args.base, path)
-            flagged = (check_new_identifiers(old, source, allow)
-                       if old is not None else check_source(source, allow))
+            flagged = (check_new_identifiers(old, source, allow, path.suffix)
+                       if old is not None else check_source(source, allow, path.suffix))
         else:
-            flagged = check_source(source, allow)
+            flagged = check_source(source, allow, path.suffix)
         for name, reason in flagged:
             print(f"{path}: {name}: {reason} -- rename to English or --allow {name}")
             total += 1

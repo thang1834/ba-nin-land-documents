@@ -44,6 +44,14 @@ describe('i18n vi/en (#1046)', () => {
     expect(ngonNgu.value).toBe('en')
   })
 
+  it('khóa thanh bên + trang 404 dịch được cả hai ngôn ngữ', () => {
+    expect(chu('tb.dang_chay', { nhan: 'OCR', thoi_gian: '1 phút' })).toBe('Đang chạy: OCR (1 phút)')
+    datNgonNgu('en')
+    expect(chu('tb.mo_thanh_ben')).toBe('Open sidebar')
+    expect(chu('trang404.khong_co_trang')).toBe('Page not found')
+    expect(chu('tb.viec_gan_nhat', { nhan: 'OCR', ket_qua: chu('tb.xong') })).toBe('Latest job: OCR — done')
+  })
+
   it('giá trị lưu lạ → về tiếng Việt', () => {
     localStorage.setItem('gtdd_ngon_ngu', 'fr')
     expect(ganNgonNgu()).toBe('vi')

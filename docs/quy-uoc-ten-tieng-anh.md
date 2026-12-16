@@ -33,9 +33,13 @@ tên cột CSDL, nên phải làm theo đợt nhỏ có Kiểm tổng trước d
 
 ## Công cụ kiểm tra tên mới
 
-`scripts/check_new_identifiers.py` quét định danh Python (hàm, lớp,
-tham số, biến gán) và báo tên trông như tiếng Việt không dấu hoặc có
-dấu. Chuỗi hiển thị và comment không bị quét. Công cụ chỉ báo, không
+`scripts/check_new_identifiers.py` quét định danh và báo tên trông như
+tiếng Việt không dấu hoặc có dấu: Python qua AST (hàm, lớp, tham số,
+biến gán); Rust (`.rs`: `fn`/`struct`/`enum`/`trait`/`type`/`const`/
+`static`/`let`) và Vue/TypeScript/JavaScript (`.vue` chỉ khối
+`<script>`, `.ts`/`.js`: `function`/`class`/`const`/`let`/`var`/
+`interface`/`enum`/`type`) qua mẫu định nghĩa sau khi xóa comment và
+chuỗi. Chuỗi hiển thị và comment không bị quét. Công cụ chỉ báo, không
 tự sửa mã; mặc định thoát 0 (tư vấn), `--strict` mới thoát 1.
 
 ```bash
@@ -46,8 +50,9 @@ python -X utf8 scripts/check_new_identifiers.py --base HEAD <file.py>...
 python -X utf8 scripts/check_new_identifiers.py --allow vbdlis_id <file.py>
 ```
 
-Giới hạn đã biết: mới quét Python; Rust/Vue kiểm bằng mắt theo quy
-ước trên cho tới khi có đợt riêng. Danh sách token trong script là
+Giới hạn đã biết: Rust/Vue quét bằng mẫu định nghĩa (không phải trình
+phân tích cú pháp đầy đủ — tham số hàm và tên destructure chưa quét).
+Danh sách token trong script là
 từ miền đất đai hay gặp, không phải từ điển đầy đủ — tên không bị báo
 không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
 
@@ -59,5 +64,6 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
    khi chạm vào chúng; migration đã deploy không sửa.
-4. Mở rộng công cụ kiểm tra sang Rust/Vue khi đợt đầu tiên của hai
-   ngôn ngữ đó bắt đầu.
+4. ~~Mở rộng công cụ kiểm tra sang Rust/Vue~~ — xong 16/12/2026
+   (quét định nghĩa `.rs`/`.vue`/`.ts`/`.js`, cùng `--base`/`--allow`/
+   `--strict`).
