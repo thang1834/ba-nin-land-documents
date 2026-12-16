@@ -146,7 +146,7 @@ async fn phia_sau() -> (SocketAddr, Arc<Thay>) {
         .route(
             "/cho",
             get(|State(t): State<Arc<Thay>>| async move {
-                let _k = KhiBo(t.clone());
+                let _k = KhiBo(Arc::clone(&t));
                 t.so_lan.fetch_add(1, Ordering::SeqCst);
                 std::future::pending::<()>().await;
             }),
@@ -211,7 +211,7 @@ async fn phia_sau() -> (SocketAddr, Arc<Thay>) {
                     .unwrap()
             }),
         )
-        .with_state(thay.clone());
+        .with_state(Arc::clone(&thay));
     let nghe = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let dia_chi = nghe.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(nghe, r).await.unwrap() });

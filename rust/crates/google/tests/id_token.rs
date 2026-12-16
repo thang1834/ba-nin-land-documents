@@ -191,7 +191,7 @@ async fn thuat_toan_va_dang_sai() {
 #[tokio::test]
 async fn nho_bo_khoa_theo_cache_control() {
     let bo = Arc::new(Mutex::new(json!({"keys": [jwk(&khoa_thu()[0], "k1")]})));
-    let may = may_khoa(bo.clone(), "public, max-age=19800, must-revalidate, no-transform").await;
+    let may = may_khoa(Arc::clone(&bo), "public, max-age=19800, must-revalidate, no-transform").await;
     let k = KiemIdToken::moi(may.https());
     for _ in 0..3 {
         k.kiem(&token(&claims()), &[CLIENT.into()]).await.unwrap();
@@ -210,7 +210,7 @@ async fn nho_bo_khoa_theo_cache_control() {
 async fn kid_la_thi_tai_lai_mot_lan() {
     // bộ đang nhớ chỉ có k0; Google xoay khóa sang k1
     let bo = Arc::new(Mutex::new(json!({"keys": [jwk(&khoa_thu()[1], "k0")]})));
-    let may = may_khoa(bo.clone(), "max-age=19800").await;
+    let may = may_khoa(Arc::clone(&bo), "max-age=19800").await;
     let k = KiemIdToken::moi(may.https());
     let t0 = ky(&khoa_thu()[1], &json!({"alg": "RS256", "kid": "k0"}), &claims());
     k.kiem(&t0, &[CLIENT.into()]).await.unwrap();
@@ -234,7 +234,7 @@ async fn kid_la_lan_dau_tai_lai_rieng_khong_bat_kid_da_biet_cho() {
     // bộ khóa trả chậm: lượt kid lạ đang chờ tải lại, lượt kid đã biết không phải chờ theo
     let bo = Arc::new(Mutex::new(json!({"keys": [jwk(&khoa_thu()[0], "k1")]})));
     let cham = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let (bo2, cham2) = (bo.clone(), cham.clone());
+    let (bo2, cham2) = (Arc::clone(&bo), Arc::clone(&cham));
     let may = chay(move |_, _| {
         if cham2.load(std::sync::atomic::Ordering::SeqCst) {
             std::thread::sleep(std::time::Duration::from_millis(1500));
@@ -245,7 +245,7 @@ async fn kid_la_lan_dau_tai_lai_rieng_khong_bat_kid_da_biet_cho() {
     let k = Arc::new(KiemIdToken::moi(may.https()));
     k.kiem(&token(&claims()), &[CLIENT.into()]).await.unwrap();
     cham.store(true, std::sync::atomic::Ordering::SeqCst);
-    let (k2, t9) = (k.clone(), ky(&khoa_thu()[0], &json!({"alg": "RS256", "kid": "k9"}), &claims()));
+    let (k2, t9) = (Arc::clone(&k), ky(&khoa_thu()[0], &json!({"alg": "RS256", "kid": "k9"}), &claims()));
     let la = tokio::spawn(async move { k2.kiem(&t9, &[CLIENT.into()]).await });
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     let bat_dau = std::time::Instant::now();
@@ -363,7 +363,7 @@ async fn nhieu_luot_cung_luc_chi_tai_khoa_mot_lan() {
     let t = token(&claims());
     let mut viec = Vec::new();
     for _ in 0..8 {
-        let (k, t) = (k.clone(), t.clone());
+        let (k, t) = (Arc::clone(&k), t.clone());
         viec.push(tokio::spawn(async move { k.kiem(&t, &[CLIENT.into()]).await.is_ok() }));
     }
     for v in viec {

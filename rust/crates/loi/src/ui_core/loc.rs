@@ -78,7 +78,7 @@ fn so(s: &str) -> Kq<Option<String>> {
     } else if cac.len() == 1 {
         let (a, b) = tach(dau_i);
         if t.len() - dau_i - 1 == 3 && dau_i <= 3 && t.first() != Some(&'0') {
-            a + &b // 1.410 = một nghìn bốn trăm mười
+            format!("{a}{b}") // 1.410 = một nghìn bốn trăm mười
         } else {
             format!("{a}.{b}")
         }

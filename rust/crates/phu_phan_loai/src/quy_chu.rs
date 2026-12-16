@@ -65,7 +65,7 @@ pub fn repr(f: f64) -> String {
     let mu: i32 = mu.parse().unwrap_or(0);
     if (-4..16).contains(&mu) {
         let t = format!("{f}");
-        return if t.contains('.') { t } else { t + ".0" };
+        return if t.contains('.') { t } else { format!("{t}.0") };
     }
     format!("{so}e{}{:02}", if mu < 0 { '-' } else { '+' }, mu.abs())
 }

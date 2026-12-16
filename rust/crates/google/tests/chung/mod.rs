@@ -102,11 +102,11 @@ pub async fn chay(xu_ly: impl Fn(&YeuCauGia, usize) -> TraLoi + Send + Sync + 's
     let goc = format!("http://{}", nghe.local_addr().unwrap());
     let da_nhan = Arc::new(Mutex::new(Vec::new()));
     let xu_ly: Arc<XuLy> = Arc::new(xu_ly);
-    let dn = da_nhan.clone();
+    let dn = Arc::clone(&da_nhan);
     tokio::spawn(async move {
         loop {
             let Ok((s, _)) = nghe.accept().await else { return };
-            let (dn, xu_ly) = (dn.clone(), xu_ly.clone());
+            let (dn, xu_ly) = (Arc::clone(&dn), Arc::clone(&xu_ly));
             tokio::spawn(async move {
                 let _ = phuc_vu(s, dn, xu_ly).await;
             });
@@ -178,7 +178,7 @@ async fn phuc_vu(mut s: TcpStream, dn: Arc<Mutex<Vec<YeuCauGia>>>, xu_ly: Arc<Xu
 /// Hàm ngủ không chờ thật, ghi lại thời gian xin chờ.
 pub fn ngu_ghi() -> (Ngu, Arc<Mutex<Vec<Duration>>>) {
     let ghi = Arc::new(Mutex::new(Vec::new()));
-    let g = ghi.clone();
+    let g = Arc::clone(&ghi);
     let ngu: Ngu = Arc::new(move |d| {
         g.lock().unwrap().push(d);
         Box::pin(async {})

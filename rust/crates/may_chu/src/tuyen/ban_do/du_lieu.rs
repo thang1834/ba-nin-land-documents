@@ -434,7 +434,7 @@ pub fn cat_b1(db: i64, moc: &Moc, b: Arc<Buoc1>) {
 /// chủ) thì một lượt tính, các lượt khác chờ rồi lấy bản đã nhớ — không tính song song cùng một thứ (bộ nhớ đỉnh nhân theo số người).
 pub fn khoa_tinh(db: i64, tdp: &str) -> Arc<tokio::sync::Mutex<()>> {
     let mut k = KHOA_TINH.lock().unwrap_or_else(PoisonError::into_inner);
-    k.entry((db, tdp.to_string())).or_default().clone()
+    Arc::clone(k.entry((db, tdp.to_string())).or_default())
 }
 
 /// (địa bàn, TDP đã qua chon_tdp) → khóa tính: số mục theo số TDP có thật, không theo đầu vào.

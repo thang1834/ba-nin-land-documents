@@ -247,7 +247,7 @@ mod test {
         assert_eq!(rut_gon("select 123456"), "select ?");
         assert_eq!(rut_gon("select x12345"), "select x12345");
         assert_eq!(rut_gon("select 12345x"), "select 12345x");
-        let dai = "select ".to_string() + &"a".repeat(300);
+        let dai = format!("select {}", "a".repeat(300));
         assert_eq!(rut_gon(&dai).chars().count(), 201);
         assert!(rut_gon(&dai).ends_with('…'));
     }

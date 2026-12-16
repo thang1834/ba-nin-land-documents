@@ -818,7 +818,7 @@ mod test {
         let r4 = xoay_im(r3, 90);
         assert_eq!((r4.w, r4.h), (4, 2));
         assert_eq!(r4.d, im.d);
-        assert_eq!(xoay_im(im.clone(), 180).d, xoay_im(xoay_im(im.clone(), 90), 90).d);
+        assert_eq!(xoay_im(im.clone(), 180).d, xoay_im(xoay_im(im, 90), 90).d);
     }
 
     #[test]

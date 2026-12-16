@@ -231,7 +231,7 @@ impl KiemIdToken {
             return Ok(bo);
         }
         let bo = Arc::new(self.tai_khoa().await?);
-        self.nho().bo = Some(bo.clone());
+        self.nho().bo = Some(Arc::clone(&bo));
         Ok(bo)
     }
 

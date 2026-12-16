@@ -91,10 +91,10 @@ impl Chuong {
             bao: Notify::new(),
         });
         let mut t = self.khoa();
-        t.nghe.push(n.clone());
+        t.nghe.push(Arc::clone(&n));
         if !t.dang_canh {
             t.dang_canh = true;
-            tokio::spawn(canh(self.clone(), be.clone()));
+            tokio::spawn(canh(Arc::clone(self), be.clone()));
         }
         n
     }
@@ -263,7 +263,7 @@ async fn mo(app: &Arc<UngDung>, dau: &Parts) -> Kq<Response<Body>> {
     };
     let chuoi = xac_thuc::chuoi_phien(dau);
     let (tx, rx) = mpsc::channel(4);
-    tokio::spawn(luong(app.clone(), chuoi, tu, mot_lan, tx));
+    tokio::spawn(luong(Arc::clone(app), chuoi, tu, mot_lan, tx));
     let (mut tl, _) = tra_loi::cua_tuyen(app, dau, StatusCode::OK, Vec::new()).into_parts();
     tl.headers
         .insert(header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream; charset=utf-8"));
@@ -308,7 +308,7 @@ impl Drop for Ra<'_> {
 const PING_KHUC: &[u8] = b": ping\n\n";
 
 async fn luong(app: Arc<UngDung>, chuoi: String, tu: i64, mot_lan: bool, tx: mpsc::Sender<Khuc>) {
-    let ch = app.su_kien.clone();
+    let ch = Arc::clone(&app.su_kien);
     let mut tat = ch.tat.subscribe();
     let nghe = (!mot_lan).then(|| ch.vao(&app.be, bam_hex(chuoi.as_bytes())));
     let _ra = Ra(&ch, nghe.clone());
@@ -505,9 +505,9 @@ mod test {
             co: AtomicBool::new(false),
             bao: Notify::new(),
         });
-        ch.khoa().nghe.push(n.clone());
+        ch.khoa().nghe.push(Arc::clone(&n));
         {
-            let _ra = Ra(&ch, Some(n.clone()));
+            let _ra = Ra(&ch, Some(Arc::clone(&n)));
             assert_eq!(ch.so_luong(), 1);
         }
         assert_eq!(ch.so_luong(), 0);

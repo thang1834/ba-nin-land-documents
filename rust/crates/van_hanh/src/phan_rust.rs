@@ -491,14 +491,7 @@ impl<'a> Rust<'a> {
             let l = vec![py_may.clone(), "-I".into(), "-c".into(), MA_NAP_MODULE.into(), so.clone()];
             ket("libbanin_loi.so: nạp", self.ket_qua(l, &[], None, 120.0));
             if d.join("ca").join("ca.py").is_file() {
-                let l = vec![
-                    py_may.clone(),
-                    "-X".into(),
-                    "utf8".into(),
-                    s(&d.join("ca").join("ca.py")),
-                    "so".into(),
-                    so,
-                ];
+                let l = vec![py_may, "-X".into(), "utf8".into(), s(&d.join("ca").join("ca.py")), "so".into(), so];
                 ket("libbanin_loi.so: ca.py so", self.ket_qua(l, &[], None, 900.0));
             }
         }
