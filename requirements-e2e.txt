@@ -2,4 +2,4 @@
 # Không thuộc bộ cài thường (máy chính, máy thợ, máy chủ không cần) — chỉ máy chạy lượt kiểm này. Cách chạy: docs/bao-tri.md mục 3.
 # Cài: pip install -r requirements-e2e.txt -c constraints.txt, rồi một lần tải Chromium không giao diện của nó: python -m playwright install
 # (xem docs/bao-tri.md mục 3 — chỉ bản headless shell, khoảng 100 MB).
-playwright>=1.65
+playwright>=1.65.3
