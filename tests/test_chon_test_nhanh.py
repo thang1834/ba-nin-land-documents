@@ -21,6 +21,14 @@ def test_router_chon_test_may_chu():
 def test_rust_crate_va_file_la():
     r = chon.chon(["rust/crates/may_chu/src/lib.rs", "file-la.xyz"])
     assert r["cargo"] == ["may_chu"] and r["can_kiem_tong"]
+    # crate cau_hinh (PR #1116): không kéo test máy chủ thường trùng tên crate
+    # (test_vbdlis_cau_hinh.py lỗi fixture may_khach), chỉ test gốc + parity *_rust + cửa
+    r = chon.chon(["rust/crates/cau_hinh/src/cau_hinh.rs", "rust/crates/loi/src/dong.rs"])
+    assert r["cargo"] == ["cau_hinh", "loi"] and not r["can_kiem_tong"]
+    assert "tests/test_*cau_hinh*.py" in r["pytest"]
+    assert "tests/may_chu_trung_tam/test_*cau_hinh_rust*.py" in r["pytest"]
+    assert "tests/may_chu_trung_tam/test_cua_rust*.py" in r["pytest"]
+    assert not any(p.startswith("tests/**/") for p in r["pytest"]), r["pytest"]
 
 def test_workflow_kiem_nhanh_khong_tu_chan():
     r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])

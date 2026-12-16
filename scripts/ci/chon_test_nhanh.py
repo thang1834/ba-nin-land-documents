@@ -63,7 +63,12 @@ def chon(files):
         if f.startswith("rust/crates/"):
             crate = f.split("/")[2]
             cargo.add(crate)
-            pytest.add(f"tests/**/test_*{crate}*.py")
+            # chỉ test gốc + parity *_rust ở máy chủ: glob đệ quy kéo cả test máy chủ
+            # thường trùng tên crate (crate cau_hinh -> test_vbdlis_cau_hinh.py,
+            # 6 lỗi fixture may_khach ở Kiểm nhanh PR #1116; cùng kiểu Kiểm nhanh #55);
+            # parity cửa đã có dòng test_cua_rust* riêng ở dưới
+            pytest.add(f"tests/test_*{crate}*.py")
+            pytest.add(f"tests/may_chu_trung_tam/test_*{crate}_rust*.py")
             pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py")
             continue
         if f in ("rust/Cargo.toml", "rust/Cargo.lock"):
