@@ -1,0 +1,1 @@
+import{Oa as e,ua as t}from"./index-DqUDP_Cv.js";function n(n,r){return t(n)?!1:Array.isArray(n)?n.some(t=>e(t,r)):e(n,r)}export{n as t};
