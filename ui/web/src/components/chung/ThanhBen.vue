@@ -27,6 +27,7 @@ import type { TrangThaiViec } from '../../api/viec'
 import { nhacMuc, useViecTon, type NhacMuc } from '../../api/viec-ton'
 import { useViecWeb } from '../../api/viec-web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import HuyHieuMuc from './HuyHieuMuc.vue'
 import ThanhBenMuc from './ThanhBenMuc.vue'
 
@@ -66,8 +67,8 @@ const motTrang = computed(() => (trangThai.khoiDong?.trang.length ?? 0) <= 1)
 const dongViec = computed(() => {
   const t = v.tt
   if (!t || !t.nhan) return null
-  if (t.dang_chay) return { muc: 'chay', cau: `Đang chạy: ${t.nhan} (${t.da_chay})` }
-  if (t.ket_qua) return { muc: 'xong', cau: `Việc gần nhất: ${t.nhan} — ${t.ket_qua === 'xong' ? 'xong' : 'dừng / có lỗi'}` }
+  if (t.dang_chay) return { muc: 'chay', cau: chu('tb.dang_chay', { nhan: t.nhan, thoi_gian: t.da_chay }) }
+  if (t.ket_qua) return { muc: 'xong', cau: chu('tb.viec_gan_nhat', { nhan: t.nhan, ket_qua: chu(t.ket_qua === 'xong' ? 'tb.xong' : 'tb.dung_loi') }) }
   return null
 })
 const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang ?? []))
@@ -87,9 +88,9 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
     </USlideover>
   </div>
   <aside v-else class="gtdd-tb" :class="{ 'gtdd-tb--mo': mo }">
-    <UButton v-if="!mo" class="gtdd-tb__mo" :icon="bieuTuong('mo_thanh_ben')" color="neutral" variant="ghost" aria-label="Mở thanh bên"
+    <UButton v-if="!mo" class="gtdd-tb__mo" :icon="bieuTuong('mo_thanh_ben')" color="neutral" variant="ghost" :aria-label="chu('tb.mo_thanh_ben')"
              @click="mo = true" />
-    <UButton v-else class="gtdd-tb__thu" :icon="bieuTuong('thu_thanh_ben')" color="neutral" variant="ghost" aria-label="Thu gọn thanh bên"
+    <UButton v-else class="gtdd-tb__thu" :icon="bieuTuong('thu_thanh_ben')" color="neutral" variant="ghost" :aria-label="chu('tb.thu_thanh_ben')"
              @click="mo = false" />
 
     <nav v-show="!mo" class="gtdd-tb__dai">
