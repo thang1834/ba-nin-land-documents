@@ -115,6 +115,7 @@ fn ky_hieu_cu(khoa: &str) -> Option<(&'static str, &'static str)> {
         "ao" => ("ao (nuôi trồng thủy sản)", "NTS"),
         "mau" => ("đất màu (cây hàng năm)", "HNK"),
         "rts" => ("rừng trồng sản xuất", "RSX"),
+        "drm" => ("đất trồng lúa còn lại (ĐRM)", "LUK"),
         _ => return None,
     })
 }

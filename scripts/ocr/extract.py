@@ -1122,11 +1122,11 @@ BANG_2003_THOI_HAN_RE = re.compile(r'\s*\|?\s*(?:lau\s*dai|den\s+|\d{1,2}/\d{4})
 # "Tờ 114 TH 59", "Tờ 57 - Thửa 94", "tờ 57 / thửa 74", "Tờ số 64 Thửa 130", "Tờ 66 TH14" (text đã fold)
 GHI_THEM_TO_THUA_F = re.compile(r'\bto\s*(?:ban\s*do\s*)?(?:so\s*)?[.:]?\s*(\d{1,3})\s*[-–—/,;.]?\s*'
                                 r'(?:thua|th)\s*(?:dat\s*)?(?:so\s*)?[.:]?\s*(\d{1,5})\b')
-KY_HIEU_CU = {'t': 'đất ở (thổ cư)', 'vuon': 'đất vườn (cây lâu năm)', 'lnk': 'cây lâu năm khác', 'lua': 'đất lúa',
+KY_HIEU_CU = {'t': 'đất ở (thổ cư)', 'vuon': 'đất vườn (cây lâu năm)', 'lnk': 'cây lâu năm khác', 'lua': 'đất lúa', 'drm': 'đất trồng lúa còn lại (ĐRM)',
               'ao': 'ao (nuôi trồng thủy sản)', 'mau': 'đất màu (cây hàng năm)', 'rts': 'rừng trồng sản xuất'}
 # Ký hiệu cũ → mã hiện hành (người dùng chốt 02/11/2026 "tự quy đổi sang mã mới"; Lúa không rõ LUC/LUK → LUC). Ô Z/AE quy đổi
 # được tô vàng + ghi chú để người kiểm xem lại; ký hiệu ngoài bảng để trống mã
-KY_HIEU_CU_MA = {'t': 'ONT', 'vuon': 'CLN', 'lnk': 'CLN', 'rts': 'RSX', 'lua': 'LUC', 'mau': 'HNK', 'ao': 'NTS'}
+KY_HIEU_CU_MA = {'t': 'ONT', 'vuon': 'CLN', 'lnk': 'CLN', 'rts': 'RSX', 'lua': 'LUC', 'mau': 'HNK', 'ao': 'NTS', 'drm': 'LUK'}  # ĐRM → LUK (skill OCR Việt Yên, 16/12/2026); T → ONT, riêng TDP Dục Quang → ODT ở validate
 
 
 @loi_rust.chon('khoa_ky_hieu_cu')
