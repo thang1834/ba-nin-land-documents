@@ -1,4 +1,6 @@
-"""Phòng thủ chiều sâu #1029/#1033/#1034: trần giải nén gói máy thợ, header tệp inline/lỗi 500, cảnh báo CORS *, .gitignore."""
+"""Phòng thủ chiều sâu #1029/#1033/#1034: trần giải nén gói máy thợ, header tệp inline/lỗi 500, cảnh báo CORS *, .gitignore.
+Đợt còn lại (#1033): CSP cho HTML in PDF Chromium + cờ tắt mạng nền, header PDF hồ sơ inline, filename= bỏ dấu nháy."""
+import sys
 import zipfile
 from pathlib import Path
 
@@ -37,3 +39,44 @@ def test_cors_sao_canh_bao_va_gitignore_bi_mat():
     mau = (GOC / '.gitignore').read_text(encoding='utf-8').splitlines()
     for dong in ('*.env', '!*.env.example', '*.pem', '*.key', 'id_rsa*', 'google_client.json'):
         assert dong in mau
+
+
+def test_html_in_csp_va_co_chromium_tat_mang():
+    sys.path.insert(0, str(GOC / 'ui'))
+    from core import don_dang_ky as DD
+    h = DD._html_in('<!doctype html><html><head><meta charset="utf-8"><style>x</style></head>'
+                    '<body><img src="data:image/png;base64,AA"><script>y</script></body></html>')
+    # CSP ngay sau <head>, trước style/script; script/style nội tuyến + ảnh data: vẫn chạy (JS co trang), mạng bị chặn
+    assert h.index('<head>') < h.index('Content-Security-Policy') < h.index('<style>')
+    for phan in ("default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", 'img-src data:'):
+        assert phan in DD.CSP_IN
+    assert DD._html_in(h) == h                      # không chèn hai lần
+    assert DD._html_in('<p>x</p>').startswith('<meta http-equiv="Content-Security-Policy"')
+    # cờ tắt mạng nền / đồng bộ / cập nhật / ping có ở cả hai bản gọi Chromium; --no-sandbox Linux giữ nguyên
+    # (AppArmor + RestrictNamespaces của đơn vị systemd — test_don_vi_systemd.py)
+    py = (GOC / 'ui/core/don_dang_ky.py').read_text(encoding='utf-8')
+    rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/pdf_in.rs').read_text(encoding='utf-8')
+    for co in ('--disable-background-networking', '--disable-sync', '--disable-component-update', '--no-pings'):
+        assert f"'{co}'" in py and f'"{co}"' in rs, co
+    assert "default-src 'none'" in rs and 'html_in(html)' in rs and '_html_in(h)' in py
+
+
+def test_pdf_ho_so_inline_co_csp_sandbox():
+    py = (GOC / 'trung_tam/routers/so_theo_doi.py').read_text(encoding='utf-8')
+    assert "'Content-Security-Policy': 'sandbox'" in py and "'X-Content-Type-Options': 'nosniff'" in py
+    rs = (GOC / 'rust/crates/may_chu/src/tep/kho.rs').read_text(encoding='utf-8')
+    doan = rs[rs.index('tep_ho_so'):]
+    assert 'CONTENT_SECURITY_POLICY' in doan and '"sandbox"' in doan and '"nosniff"' in doan
+
+
+def test_tai_filename_ascii_bo_dau_nhay_va_dieu_khien():
+    from trung_tam.routers.nhap_don import _tai
+    tl = _tai(b'x', 'application/pdf', 'Don "Nguyen"\\\r\nA.pdf', 'Don_dang_ky.pdf')
+    dau = tl.headers['content-disposition']
+    # filename= ASCII không còn dấu nháy/gạch chéo/xuống dòng phá header; filename* giữ tên đã mã hóa %
+    assert dau.startswith('attachment; filename="Don NguyenA.pdf"; filename*=utf-8\'\'')
+    assert '%22' in dau and '\r' not in dau and '\n' not in dau
+    # tên toàn ký tự lạ → tên dự phòng; bản Rust lọc cùng tập ký tự
+    assert 'filename="Don_dang_ky.pdf"' in _tai(b'x', 'application/pdf', '"\\\r\n', 'Don_dang_ky.pdf').headers['content-disposition']
+    rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/nhap_don_giay.rs').read_text(encoding='utf-8')
+    assert "!matches!(c, '\"' | '\\\\')" in rs and 'is_control()' in rs
