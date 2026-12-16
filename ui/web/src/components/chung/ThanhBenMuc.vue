@@ -56,6 +56,6 @@ const LOGO = 'favicon.svg'
 .gtdd-tb__muc:hover { background: var(--gtdd-muc-re); }
 .gtdd-tb__muc.dang-mo { background: var(--gtdd-muc-mo); font-weight: 500; }
 .gtdd-tb__muc.dang-mo :deep(svg) { color: var(--gtdd-chu); }
-.gtdd-tb__chay { background: #fef9c3; border-radius: 8px; padding: 6px 10px; }
+.gtdd-tb__chay { background: var(--gtdd-nen-dang-chay); border-radius: 8px; padding: 6px 10px; }
 @media (pointer: coarse) { .gtdd-tb__muc { min-height: 40px; } }
 </style>

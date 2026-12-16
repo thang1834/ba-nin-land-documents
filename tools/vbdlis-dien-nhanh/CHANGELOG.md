@@ -1,5 +1,20 @@
 # Changelog — VBDLIS Điền Nhanh
 
+## 1.2.0 — 2026-12-16 (mẫu tab “Trường” tách theo địa bàn, issue #1080)
+
+- Kho mẫu `tbTpl`/`tbTplDel` bọc theo `ma_dvhc`: sửa/xóa mẫu xã này không
+  đè mẫu xã kia; đổi Xã/Phường ở đầu bảng nạp đúng bảng mẫu của địa bàn đó.
+  Kho phẳng của bản ≤1.1.0 thuộc về địa bàn đang chọn lúc nâng cấp (không
+  mất mẫu), chuẩn hóa ngay lần mở đầu.
+- Xuất cấu hình tab “Trường”/sao lưu tiến độ kèm `ma_dvhc` + `ten_dia_ban`,
+  tên file cấu hình kèm mã (`cau-hinh-truong-vbdlis-<mã>-….json`); nạp file
+  của địa bàn khác bị chặn kèm hướng dẫn đổi địa bàn rồi nạp lại (sao lưu
+  tiến độ: tiến độ vẫn nạp, chỉ bỏ qua phần mẫu). File cũ không ghi mã vẫn
+  nạp như trước.
+- Test: `node --test tools/vbdlis-dien-nhanh/tests/cau-hinh-dia-ban.test.js`
+  (11 test). Chưa gồm: gọi API máy chủ lấy cấu hình/đồng bộ tiến độ, chạy
+  thử VBDLIS thật — gate ở issue #1080.
+
 ## 1.1.0 — 2026-12-15 (Giai đoạn 3: cấu hình theo địa bàn, issue #1080)
 
 - Bỏ hard-code Cẩm Lý (`XA_DEF`, `isNP()` luôn true): panel đọc cấu hình

@@ -6,6 +6,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
+import { chu } from '../ngon-ngu'
 
 const route = useRoute()
 const trang = computed(() => trangThai.khoiDong?.trang.find(t => t.duong_dan === route.path))
@@ -14,12 +15,12 @@ const trangDau = computed(() => trangThai.khoiDong?.trang.find(t => t.mac_dinh)?
 
 <template>
   <UEmpty v-if="trang" :icon="bieuTuong(trang.bieu_tuong)" :title="trang.tieu_de" variant="naked" class="min-h-[50vh]"
-          description="Trang này chưa có trên giao diện — báo người bảo trì." />
+          :description="chu('trang404.chua_co_giao_dien')" />
   <UError v-else as="section" :icon="bieuTuong('link_off')" :clear="false" class="min-h-[60vh]"
-          :error="{ statusCode: 404, statusMessage: 'Không có trang này', message: 'Chọn trang ở thanh bên.' }"
+          :error="{ statusCode: 404, statusMessage: chu('trang404.khong_co_trang'), message: chu('trang404.chon_trang') }"
           :ui="{ statusMessage: 'text-2xl sm:text-3xl', message: 'text-base max-w-2xl' }">
     <template #links>
-      <UButton label="Về trang đầu" :icon="bieuTuong('home')" :to="trangDau" color="primary" size="lg" />
+      <UButton :label="chu('trang404.ve_trang_dau')" :icon="bieuTuong('home')" :to="trangDau" color="primary" size="lg" />
     </template>
   </UError>
 </template>
