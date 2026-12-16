@@ -20,17 +20,17 @@ export default defineConfig({
     vueRouter({ dts: 'src/route-map.d.ts', routesFolder: 'src/pages' }),
     vue(),
     ui({
-      colorMode: false,                                  // chỉ giao diện sáng (01 mục 9); không gọi useColorMode() ở đâu cả
+      colorMode: false,                                  // sáng/tối tự quản bằng lớp .dark (src/sang-toi.ts — #1047); không gọi useColorMode() của plugin
       icon: { clientBundle: { icons: [...Object.values(BIEU_TUONG), ...BIEU_TUONG_NUXT_UI] } },
       ui: {
         colors: { primary: 'neutral', neutral: 'neutral' },
         button: { slots: { base: 'rounded-full' } },
         // thông báo nổi kiểu sonner (port #131 — ui/app.py 10/11/2026 thay kiểu tối 03/11): thẻ trắng rộng 356 px, viền 1 px #ececec,
         // bo 12 px, bóng 0 4px 12px 10 %, chữ đen 13,5 px đậm vừa, biểu tượng đen 18 px, nút × xám; biểu tượng, chữ, nút thẳng tâm
-        toast: { slots: { root: 'bg-white ring-1 ring-[#ececec] rounded-xl shadow-[0_4px_12px_rgba(0,0,0,.1)] w-[356px] max-w-[92vw] items-center',
-          title: 'text-[#0d0d0d] text-[13.5px] font-medium leading-normal', description: 'text-[#5d5d5d]', icon: 'text-[#0d0d0d] size-[18px]',
-          close: 'text-[#b4b4b4] hover:text-[#0d0d0d] self-center' } },
-        tooltip: { slots: { content: 'bg-[#1f2937] text-white ring-0 rounded-md' } },
+        toast: { slots: { root: 'bg-white dark:bg-[#2f2f2f] ring-1 ring-[#ececec] dark:ring-[#424242] rounded-xl shadow-[0_4px_12px_rgba(0,0,0,.1)] w-[356px] max-w-[92vw] items-center',
+          title: 'text-[#0d0d0d] dark:text-[#ececec] text-[13.5px] font-medium leading-normal', description: 'text-[#5d5d5d] dark:text-[#b4b4b4]', icon: 'text-[#0d0d0d] dark:text-[#ececec] size-[18px]',
+          close: 'text-[#b4b4b4] hover:text-[#0d0d0d] dark:text-[#8a8a8a] dark:hover:text-[#ececec] self-center' } },
+        tooltip: { slots: { content: 'bg-[#1f2937] text-white dark:bg-[#ececec] dark:text-[#0d0d0d] ring-0 rounded-md' } },
       },
     }),
   ],
