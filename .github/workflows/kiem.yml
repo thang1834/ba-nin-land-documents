@@ -37,8 +37,10 @@ jobs:
         shell: cmd
         working-directory: ui/web
     steps:
-      - uses: actions/checkout@v7
-      - run: npm ci
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # BM-3 (c): không chạy script cài đặt của gói trên máy chạy riêng — esbuild/vue-demi
+      # trong allowScripts không cần script để dựng (đã kiểm cài kiểu này rồi dựng đạt)
+      - run: npm ci --ignore-scripts
       - run: npm run check
 
   pytest:
@@ -52,7 +54,7 @@ jobs:
       run:
         shell: cmd
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Môi trường Python riêng của CI, giữ giữa các lần chạy; mỗi lần cài lại theo constraints.txt (không đổi gì thì vài giây).
       # Kèm thư viện của máy chủ trung tâm (trung_tam/requirements.txt): test tests/may_chu_trung_tam/ cần CSDL thử TRUNG_TAM_DB_THU
       # (secret của kho, docs/bao-tri.md mục 3b) — kho chưa có secret thì các ca đó bỏ qua, phần không cần CSDL vẫn chạy
@@ -153,7 +155,7 @@ jobs:
       run:
         shell: cmd
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # cargo-deny cài một lần vào thư mục cargo của tài khoản máy chạy (lần đầu dựng vài phút; cùng bản thì cargo install bỏ qua).
       # Cấu hình rust/deny.toml: lỗ hổng + crate bị rút, nguồn chỉ crates.io, cấm ring / aws-lc (HTTPS = rustls + graviola)
       - name: crate — lỗ hổng, nguồn, crate cấm (cargo-deny)
