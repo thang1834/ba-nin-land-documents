@@ -1,9 +1,17 @@
 // Màn hẹp (UX-6, components/chung/man-hep.ts): bề rộng theo matchMedia, ngăn trượt đóng khi đổi bề rộng qua mốc 860 px và khi chọn trang
-// ở màn hẹp; màn rộng chuyển trang không thu thanh bên đang mở.
+// ở màn hẹp; màn rộng chuyển trang không thu thanh bên đang mở. Trang Quản trị (16/12/2026): thanh bên riêng 248 px thành ngăn trượt
+// USlideover dưới 860 px (nút ☰ ở hàng đầu trang, chọn mục thì đóng, vùng trang bỏ lề trái — AppShell).
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import ui from '@nuxt/ui/vue-plugin'
 import { defineComponent, nextTick, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { ganDongNganTruot, MOC_HEP, useManHep } from '../src/components/chung/man-hep'
+import ThanhBenQuanTri from '../src/components/quan_tri_dia_ban/ThanhBenQuanTri.vue'
+import { bocGoiY } from './boc-goi-y'
+
+const nguon = import.meta.glob('../src/**/*.vue', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const tep = (ten: string) => Object.entries(nguon).find(([f]) => f.endsWith(`/${ten}`))![1]
 
 function gaMatchMedia(hep: boolean) {
   const nghe = new Set<(e: MediaQueryListEvent) => void>()
@@ -56,5 +64,41 @@ describe('ganDongNganTruot', () => {
     hep.value = false
     await nextTick()
     expect(mo.value).toBe(false)
+  })
+})
+
+describe('trang Quản trị ở màn hẹp (UX-6)', () => {
+  it('ruột thanh bên: bấm một mục (hay Về chương trình) phát chon để ngăn trượt đóng; bấm chỗ không phải liên kết thì không', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+    await router.push('/quan_tri')
+    const w = mount(bocGoiY(ThanhBenQuanTri), {
+      props: { menu: [{ label: 'Tổng quan', to: '/quan_tri', active: true }, { label: 'Xã / phường', to: '/quan_tri/xa' }], chayWeb: '' },
+      global: { plugins: [router, ui] }, attachTo: document.body,
+    })
+    const ben = w.findComponent(ThanhBenQuanTri)
+    await w.find('.gtdd-qtb__ten').trigger('click')
+    expect(ben.emitted('chon')).toBeUndefined()
+    const muc = w.findAll('a').find(a => a.text().includes('Xã / phường'))!
+    await muc.trigger('click')
+    expect(ben.emitted('chon')).toHaveLength(1)
+    await w.find('a[aria-label="Về chương trình"]').trigger('click')
+    expect(ben.emitted('chon')).toHaveLength(2)
+    w.unmount()
+  })
+  it('dưới 860 px: ngăn trượt USlideover bên trái + nút ☰ mở, đóng khi chọn mục / đổi đường dẫn; màn rộng thanh bên cố định như cũ', () => {
+    const qt = tep('quan_tri.vue')
+    expect(qt).toContain('const hep = useManHep()')
+    expect(qt).toContain('ganDongNganTruot(moBen, hep, () => route.path)')
+    expect(qt).toMatch(/<USlideover v-if="hep" v-model:open="moBen" side="left"/)
+    expect(qt).toContain('<ThanhBenQuanTri :menu="menu" :chay-web="chayWeb" an-ten @chon="moBen = false" />')
+    expect(qt).toMatch(/<aside v-else class="gtdd-qt__ben" aria-label="Quản trị">/)
+    expect(qt).toMatch(/v-if="hep"[^>]*aria-label="Mở danh sách mục quản trị" @click="moBen = true"/)
+  })
+  it('AppShell: màn hẹp bỏ lề trái 248 px của trang Quản trị như mọi trang', () => {
+    const vo = tep('AppShell.vue')
+    const hep = /@media \(max-width: 859px\) \{([\s\S]*?)\n\}/.exec(vo)![1]!
+    expect(hep).toContain('.gtdd-vo__trang { margin-left: 0;')
+    expect(hep).not.toContain(':not(.gtdd-vo__trang--quan-tri)')
+    expect(vo).toContain('.gtdd-vo__trang--quan-tri { margin-left: var(--gtdd-quan-tri-rong); }')   // màn rộng giữ lề 248 px
   })
 })
