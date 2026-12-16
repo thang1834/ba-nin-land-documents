@@ -32,7 +32,7 @@
   let CCCD_THAY = []; // cau-hinh.local.json: "cccdThay": ["<số>"] (không đưa số CCCD vào mã nguồn / git)
   const KHONG_DOI = '(không đổi)';
   const DEAD_MSG = 'Tiện ích vừa được tải lại nên bảng này đã mất kết nối. Bấm biểu tượng tiện ích (Alt+Q) để mở bảng mới – dữ liệu vẫn còn nguyên.';
-  const PANEL_VERSION = 'CL-1.1.0'; // tăng mỗi lần sửa bảng – bảng khác phiên bản sẽ bị thay bằng bảng mới
+  const PANEL_VERSION = 'CL-1.2.0'; // tăng mỗi lần sửa bảng – bảng khác phiên bản sẽ bị thay bằng bảng mới
   // bảng đang hiện hay bạn đã ẩn (×) – trang tải lại khi bật Tự động hết thì chỉ mở lại bảng nếu bạn không ẩn
   const noteShown = (on) => {
     try {
@@ -1181,8 +1181,17 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     }
     return ch;
   }
+  // mẫu tab Trường tách theo địa bàn (#1080): S.tpl là bảng mẫu của địa bàn đang chọn,
+  // S.tplKho là toàn bộ kho tbTpl (bọc theo ma_dvhc — cau-hinh-dia-ban.js). Mọi lần ghi
+  // tbTpl phải qua tplGhiKho để không đè mẫu của địa bàn khác.
+  const tplMa = () => diaBanHienTai().ma_dvhc;
+  const tplCuaKho = (raw, ma) => (CH ? CH.mauCuaDiaBan(raw, ma || tplMa(), ma || tplMa()) : raw && typeof raw === 'object' ? { ...raw } : {});
+  function tplGhiKho(mau) {
+    S.tplKho = CH ? CH.khoMauCapNhat(S.tplKho, tplMa(), mau, tplMa()) : mau;
+    return S.tplKho;
+  }
   function tplRec(d) {
-    return { key: d.key, name: d.name, base: d.secKey || '', scope: d.scope, titleKey: d.titleKey, dlg: !!d.dlg, items: d.items, btns: d.btns || [], at: Date.now(), kv: 2 };
+    return { key: d.key, name: d.name, base: d.secKey || '', scope: d.scope, titleKey: d.titleKey, dlg: !!d.dlg, items: d.items, btns: d.btns || [], at: Date.now(), kv: 2, dia_ban: tplMa() };
   }
   // tab Trường: bạn tích / sửa là LƯU MẪU LUÔN – 🤖 / ▶ dùng ngay, lần sau mở lại không phải tích lại.
   // Lưu vào bộ nhớ bảng ngay; ghi kho → true / false (tiện ích vừa tải lại thì false)
@@ -1195,7 +1204,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     S.tpl = n;
     S.tplWrote = { key: d.key, at: n[d.key].at };
     try {
-      return Promise.resolve(store.set({ tbTpl: n })).then(
+      return Promise.resolve(store.set({ tbTpl: tplGhiKho(n) })).then(
         () => true,
         () => false
       );
@@ -1553,16 +1562,19 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         }));
       // tên mẫu (chỉ để hiện) có tên người / tài khoản → tên trung tính theo cửa sổ / màn hình
       const name = badS(t.name) ? (t.scope === 'page' ? 'Màn hình (tên đã ẩn)' : 'Cửa sổ (tên đã ẩn)') : t.name;
-      out[k] = { key: t.key, name, base: t.base || '', scope: t.scope, titleKey: t.titleKey || '', dlg: !!t.dlg, items, btns, at: t.at || 0, kv: t.kv || 1 };
+      out[k] = { key: t.key, name, base: t.base || '', scope: t.scope, titleKey: t.titleKey || '', dlg: !!t.dlg, items, btns, at: t.at || 0, kv: t.kv || 1, ...(t.dia_ban ? { dia_ban: t.dia_ban } : {}) };
     }
     return { out, dropped, droppedTpl };
   }
   // nạp file sao lưu: chỉ THÊM mẫu máy này chưa có (mẫu đang có giữ nguyên; mẫu bạn đã xóa sau lúc sao lưu không sống lại)
-  async function tplRestore(inc) {
+  async function tplRestore(inc, file) {
     if (!inc || typeof inc !== 'object' || Array.isArray(inc)) return { tplAdd: 0, tplKeep: 0 };
+    // file sao lưu của địa bàn khác: không nạp mẫu vào địa bàn đang chọn (tiến độ vẫn nạp như cũ)
+    if (CH && file && !CH.fileMauKhopDiaBan(file, tplMa()).khop) return { tplAdd: 0, tplKeep: 0, tplSkipDiaBan: file.ma_dvhc };
     const r = await store.get(['tbTpl', 'tbTplDel']);
-    const cur = { ...(r.tbTpl || {}) };
-    const del = r.tbTplDel || {};
+    S.tplKho = r.tbTpl;
+    const cur = tplCuaKho(r.tbTpl);
+    const del = tplCuaKho(r.tbTplDel);
     let tplAdd = 0;
     let tplKeep = 0;
     for (const [k, t] of Object.entries(inc)) {
@@ -1579,7 +1591,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     if (tplAdd) {
       tplMigrateAll(cur);
       S.tpl = cur;
-      await store.set({ tbTpl: cur });
+      await store.set({ tbTpl: tplGhiKho(cur) });
     }
     return { tplAdd, tplKeep };
   }
@@ -1587,14 +1599,16 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // Xuất: một file JSON gồm mọi mẫu (đã lọc như file sao lưu). Nạp: cho xem mẫu thêm mới / đã có, hỏi trước khi thay mẫu đang có
   function tplExport() {
     const mt = tplForBackup(S.tpl);
-    const obj = { loai: 'vbdlis-cl-cau-hinh-truong', phienBan: PANEL_VERSION, luc: new Date().toISOString(), soMau: Object.keys(mt.out).length, mauTruong: mt.out };
-    const name = saveFile(`cau-hinh-truong-vbdlis-cl-${stamp()}.json`, new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' }));
+    const obj = { loai: 'vbdlis-cl-cau-hinh-truong', phienBan: PANEL_VERSION, luc: new Date().toISOString(), ma_dvhc: tplMa(), ten_dia_ban: diaBanHienTai().ten, soMau: Object.keys(mt.out).length, mauTruong: mt.out };
+    const name = saveFile(`cau-hinh-truong-vbdlis-${tplMa()}-${stamp()}.json`, new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' }));
     return { name, n: obj.soMau, dropped: mt.dropped, droppedTpl: mt.droppedTpl };
   }
   // mẫu hợp lệ trong file cấu hình (hoặc file sao lưu tiến độ có mẫu), đã chuyển sang khóa bản 1.20
   function tplParseImport(j) {
     const inc = j && (j.loai === 'vbdlis-cl-cau-hinh-truong' || j.loai === 'vbdlis-cl-tien-do') ? j.mauTruong : null;
-    if (!inc || typeof inc !== 'object' || Array.isArray(inc)) throw new Error('không phải file cấu hình tab Trường của tiện ích (cau-hinh-truong-vbdlis-cl-….json)');
+    if (!inc || typeof inc !== 'object' || Array.isArray(inc)) throw new Error('không phải file cấu hình tab Trường của tiện ích (cau-hinh-truong-vbdlis-….json)');
+    if (CH && !CH.fileMauKhopDiaBan(j, tplMa()).khop)
+      throw new Error(`file cấu hình của địa bàn khác (mã ${j.ma_dvhc}${j.ten_dia_ban ? ' – ' + j.ten_dia_ban : ''}), đang chọn ${diaBanHienTai().ten} (mã ${tplMa()}) — đổi Xã/Phường ở đầu bảng rồi nạp lại; mẫu của địa bàn đang chọn không bị đè`);
     const map = {};
     for (const [k, t] of Object.entries(inc)) {
       if (/^(__proto__|constructor|prototype)$/.test(k) || !t || typeof t !== 'object' || t.key !== k || !Array.isArray(t.items) || !Array.isArray(t.btns || [])) continue;
@@ -1642,7 +1656,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     }
     S.tpl = n;
     S.cfgImp = null;
-    await store.set({ tbTpl: n });
+    await store.set({ tbTpl: tplGhiKho(n) });
     setResult(
       `<div class="ok">✓ Đã nạp cấu hình: thêm ${c.add.length} mẫu${all && c.repl.length ? `, thay ${c.repl.length} mẫu` : c.repl.length ? `, giữ nguyên ${c.repl.length} mẫu đang có` : ''}.</div>`
     );
@@ -7477,8 +7491,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       }
       // mẫu tab Trường đổi (tab khác, hoặc chính tab này vừa ghi)
       if (ch.tbTpl) {
-        const nv = { ...(ch.tbTpl.newValue || {}) };
-        const ov = ch.tbTpl.oldValue || {};
+        S.tplKho = ch.tbTpl.newValue;
+        const nv = tplCuaKho(ch.tbTpl.newValue);
+        const ov = tplCuaKho(ch.tbTpl.oldValue);
         Object.values(nv).forEach(tplFix);
         S.tpl = nv;
         const d = S.tplDraft;
@@ -8481,7 +8496,16 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           return;
         }
       }
+      if (v !== cu) {
+        // mẫu tab Trường theo địa bàn: lưu nốt mẫu địa bàn cũ, đóng bảng tích, nạp bảng mẫu của địa bàn mới
+        tplFlush();
+        clearTimeout(S.tplSaveT);
+        S.tplSaveT = null;
+        S.tplDraft = null;
+        safeSet({ tbTpl: tplGhiKho(S.tpl) });
+      }
       S.opts = { ...S.opts, xa: v, ...(offAuto ? { tuDong: false } : {}) };
+      if (v !== cu) S.tpl = tplCuaKho(S.tplKho, v);
       chuanHoaBienNhan(S.data);
       if (offAuto && S.running) S.stopReq = true;
       safeSet({ tbOpts: S.opts });
@@ -9025,12 +9049,13 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
             const n = { ...S.tpl };
             delete n[t.key];
             S.tpl = n;
-            safeSet({ tbTpl: S.tpl });
-            // ghi lúc xóa: nạp lại file sao lưu cũ không làm mẫu này sống lại
+            safeSet({ tbTpl: tplGhiKho(S.tpl) });
+            // ghi lúc xóa (theo địa bàn): nạp lại file sao lưu cũ không làm mẫu này sống lại
             try {
-              const del = (await store.get('tbTplDel')).tbTplDel || {};
+              const rawDel = (await store.get('tbTplDel')).tbTplDel;
+              const del = tplCuaKho(rawDel);
               del[t.key] = Date.now();
-              await store.set({ tbTplDel: del });
+              await store.set({ tbTplDel: CH ? CH.khoMauCapNhat(rawDel, tplMa(), del, tplMa()) : del });
             } catch (e) {}
           }
         }
@@ -13241,7 +13266,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     // kèm mẫu tab Trường (tích, thứ tự nút, giá trị mẫu bạn đặt – không lấy giá trị có thể là dữ liệu cá nhân)
     const mt = tplForBackup(S.tpl);
     S.bakTpl = { n: Object.keys(mt.out).length, dropped: mt.dropped, droppedTpl: mt.droppedTpl };
-    const obj = { loai: 'vbdlis-cl-tien-do', phienBan: PANEL_VERSION, luc: new Date().toISOString(), soTB: Object.keys(S.stage).length, tienDo: S.stage, soMau: S.bakTpl.n, mauTruong: mt.out };
+    const obj = { loai: 'vbdlis-cl-tien-do', phienBan: PANEL_VERSION, luc: new Date().toISOString(), ma_dvhc: tplMa(), ten_dia_ban: diaBanHienTai().ten, soTB: Object.keys(S.stage).length, tienDo: S.stage, soMau: S.bakTpl.n, mauTruong: mt.out };
     const name = saveFile(`tien-do-vbdlis-cl-${stamp()}.json`, new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' }));
     safeSet({ tbBakAt: Date.now() });
     return name;
@@ -13296,7 +13321,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     S.stage = latest;
     await store.set({ tbStage: latest });
     renderTop();
-    const mt = await tplRestore(j.mauTruong); // mẫu tab Trường: chỉ thêm mẫu máy này chưa có
+    const mt = await tplRestore(j.mauTruong, j); // mẫu tab Trường: chỉ thêm mẫu máy này chưa có
     return { add, upd, luc: j.luc, ...mt };
   }
   // hộp đang mở che bảng → khóa phần bên dưới (Tab / Enter không tới được nút bị che)
@@ -13856,7 +13881,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       try {
         const r = await restoreStage(file);
         draw();
-        msg(`Đã nạp tiến độ (bản sao lưu ${r.luc ? fmtTime(Date.parse(r.luc)) : ''}): thêm ${r.add} TB, bổ sung ${r.upd} TB${r.tplAdd || r.tplKeep ? `; mẫu tab Trường: thêm ${r.tplAdd}, giữ ${r.tplKeep} mẫu đang có` : ''}.`);
+        msg(`Đã nạp tiến độ (bản sao lưu ${r.luc ? fmtTime(Date.parse(r.luc)) : ''}): thêm ${r.add} TB, bổ sung ${r.upd} TB${r.tplSkipDiaBan ? `; mẫu tab Trường của địa bàn khác (mã ${r.tplSkipDiaBan}) không nạp vào địa bàn đang chọn` : r.tplAdd || r.tplKeep ? `; mẫu tab Trường: thêm ${r.tplAdd}, giữ ${r.tplKeep} mẫu đang có` : ''}.`);
       } catch (err) {
         msg('Không nạp được: ' + friendly(err), true);
       }
@@ -14918,10 +14943,13 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // ---------- khởi động ----------
   (async () => {
     const r = await store.get(['tbData', 'tbDone', 'tbCur', 'tbRecv', 'tbCurBy', 'tbTab', 'tbOpts', 'tbBox', 'tbStage', 'tbTpl', 'tbAutoTab', 'tbRecvUrl', 'tbListUrl', 'tbGoList', 'tbCauHinhDiaBan']);
-    // mẫu tab Trường: nhận ngay (trước các bước chờ – thay đổi từ tab khác đến sau đó không bị bản cũ đè); chuyển sang khóa bản 1.20
-    S.tpl = r.tbTpl && typeof r.tbTpl === 'object' ? { ...r.tbTpl } : {};
-    if (tplMigrateAll(S.tpl)) safeSet({ tbTpl: S.tpl });
     S.opts = r.tbOpts || {};
+    // mẫu tab Trường: nhận ngay (trước các bước chờ – thay đổi từ tab khác đến sau đó không bị bản cũ đè); chuyển sang khóa bản 1.20.
+    // Kho tách theo địa bàn (#1080): bảng phẳng cũ thuộc địa bàn đang chọn; chuẩn hóa kho ngay để đổi địa bàn không lẫn mẫu.
+    S.tplKho = r.tbTpl;
+    S.tpl = tplCuaKho(r.tbTpl);
+    const tplCanChuanHoa = CH && r.tbTpl && typeof r.tbTpl === 'object' && !CH.laKhoTheoDiaBan(r.tbTpl);
+    if (tplMigrateAll(S.tpl) || tplCanChuanHoa) safeSet({ tbTpl: tplGhiKho(S.tpl) });
     // Cấu hình địa bàn ghi đè từ lưu trữ (cùng lược đồ máy chủ, khóa theo ma_dvhc) — mục sai bị bỏ qua
     if (CH && Array.isArray(r.tbCauHinhDiaBan) && r.tbCauHinhDiaBan.length) CAU_HINH_DS = CH.gop(CAU_HINH_DS, r.tbCauHinhDiaBan).danhSach;
     S.autoTab = r.tbAutoTab == null ? null : r.tbAutoTab;
@@ -14955,6 +14983,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         safeSet({ tbOpts: S.opts });
       }
     } catch (e) {}
+    S.tpl = tplCuaKho(S.tplKho); // địa bàn ghi đè vừa nạp có thể đổi địa bàn đang chọn → lấy đúng bảng mẫu của nó
     veLaiDiaBan();
     applyBox(r.tbBox);
     S.data = chuanHoaBienNhan((r.tbData || []).sort(byTb));

@@ -56,6 +56,7 @@
   --gtdd-nen-re-kinh: rgba(255,255,255,.6);
   --gtdd-do-loi: #b71c1c;
   --gtdd-nen-re-bang: #fafafa;
+  --gtdd-nen-dang-chay: #fef9c3;          /* dòng việc đang chạy ở thanh bên (ThanhBenMuc) */
 }
 
 /* Chế độ tối (15/12/2026 — #1047): lớp .dark trên thẻ html do src/sang-toi.ts gắn (theo hệ thống / chọn tay, lưu
@@ -87,6 +88,7 @@
   --gtdd-bieu-tuong: #b4b4b4;
   --gtdd-nhan-noi: #ececec;
   --gtdd-toast: #2f2f2f;
+  --gtdd-nen-dang-chay: #3a3413;          /* vàng trầm: chữ #ececec trên nền này ≥ 9 : 1 */
 }
 
 html, body {
