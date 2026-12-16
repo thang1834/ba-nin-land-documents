@@ -100,6 +100,12 @@ expect_used = "deny"
 panic = "deny"
 todo = "deny"
 unimplemented = "deny"
+# BeautifulRust (morganlinton/BeautifulRust): bắt debug sót và clone/cộng chuỗi thừa
+# (idiomatic Rust — mượn thay vì sao chép, dựng chuỗi bằng format!/push_str có chủ đích)
+dbg_macro = "deny"
+redundant_clone = "warn"
+clone_on_ref_ptr = "warn"
+string_add = "warn"
 
 [profile.release]
 lto = "thin"

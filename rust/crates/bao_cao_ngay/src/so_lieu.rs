@@ -408,7 +408,7 @@ pub fn so_lieu_thon<N: Nguon + ?Sized, S: AsRef<str>>(ng: &N, thon: &[S], cau: &
             }
             let loai = crate::vi_tri_loai(loai_cua(&b)).unwrap_or(0);
             b1_vt.insert(m.clone(), b1.len());
-            b1.push((m.clone(), (cac.clone(), loai)));
+            b1.push((m, (cac.clone(), loai)));
             if cac.is_empty() {
                 match chua_gan.iter_mut().find(|(t, _)| *t == to_m) {
                     Some(x) => x.1 += 1,

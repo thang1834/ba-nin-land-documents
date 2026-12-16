@@ -83,7 +83,7 @@ fn doc_don(r: &PgRow) -> Kq<DonChu> {
             if mau == "nnN" {
                 ds_cua(tdl.lay("cac_thua"))?
             } else {
-                vec![tdl.clone()]
+                vec![tdl]
             },
             "to",
             "thua",
