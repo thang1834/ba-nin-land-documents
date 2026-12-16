@@ -16,6 +16,19 @@ TU_KHOA = {
     "quan_tri": ["quan_tri", "vbdlis"],
 }
 
+# Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
+# không phải cổng kiểm/dựng: Kiểm tổng không kiểm được YAML của chúng nên ánh xạ
+# tới test kiểm cấu hình .github. Workflow cổng/dựng (kiem, kiem-nhanh riêng ở
+# dưới, rust, dung-dist, arm64, vbdlis) và workflow lạ vẫn can_kiem_tong.
+CAU_HINH_GITHUB = {
+    ".github/dependabot.yml", ".github/labeler.yml",
+    ".github/workflows/gan-nhan-pr.yml", ".github/workflows/quet-bao-mat.yml",
+    ".github/workflows/tu-mo-pr.yml", ".github/workflows/tu-gop-pr.yml",
+    ".github/workflows/cap-nhat-branch.yml", ".github/workflows/bao-ci-pr.yml",
+    ".github/workflows/dong-bo-project.yml", ".github/workflows/dong-issue.yml",
+    ".github/workflows/tao-issue-flake.yml",
+}
+
 def chon(files):
     pytest, cargo, ly_do = set(), set(), []
     vitest = phu_thuoc = can_tong = node_test = False
@@ -25,6 +38,8 @@ def chon(files):
             continue
         if f.startswith("scripts/ci/") or f in (".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"):
             pytest.add("tests/test_chon_test_nhanh.py"); continue
+        if f in CAU_HINH_GITHUB:
+            pytest.add("tests/test_cau_hinh_github.py"); continue
         if f.startswith(".github/workflows/"):
             can_tong = True; ly_do.append(f"đổi workflow khác: {f}"); continue
         if f == ".gitignore" or f.endswith("/.gitignore"):
