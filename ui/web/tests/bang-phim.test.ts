@@ -501,7 +501,6 @@ function phimThangTrongMau(nguon: string): string[] {
 /** Tệp được giữ gợi ý phím viết thẳng trong template — kèm lý do. */
 const CHO_PHIM_MAU: Record<string, string> = {
   'HopPhimTat.vue': 'chữ g của chuỗi "g rồi chữ" nhảy trang: chuỗi do vỏ dựng (PHIM_NHAY_TRANG), hộp chỉ vẽ chữ g đứng trước chữ của trang',
-  'TiepNhanTrungTam.vue': 'đang được một phiên khác sửa (29/11/2026) — đổi sang KT.* khi phiên đó gộp xong, rồi bỏ dòng này',
 }
 
 describe('mã nguồn giao diện', () => {
