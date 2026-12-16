@@ -38,7 +38,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 const VBDLIS_HOME = 'https://bgi.mplis.gov.vn/dc/';
 const isVbdlis = (u) => /^https:\/\/bgi\.mplis\.gov\.vn\//i.test(String(u || ''));
 async function openPanelIn(tabId) {
-  await chrome.scripting.executeScript({ target: { tabId }, files: ['panel.js'] });
+  await chrome.scripting.executeScript({ target: { tabId }, files: ['cau-hinh-dia-ban.js', 'panel.js'] });
 }
 chrome.action.onClicked.addListener(async (tab) => {
   try {
@@ -101,7 +101,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     // bảng đang có trên trang → không đụng (chạy lại panel.js sẽ ẩn / hiện bảng)
     const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: () => !!document.getElementById('vbdlis-cl-dien-nhanh-host') });
     if (r && r.result) return;
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['panel.js'] });
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['cau-hinh-dia-ban.js', 'panel.js'] });
   } catch (e) {
     console.warn('Không mở lại được bảng điền:', e);
   } finally {
