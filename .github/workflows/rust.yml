@@ -33,7 +33,7 @@ jobs:
         shell: cmd
         working-directory: rust
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # thư mục dựng giữ giữa các lượt (chỉ dựng lại phần đổi), đường dẫn không dấu
       - run: echo CARGO_TARGET_DIR=%RUNNER_TOOL_CACHE%\banin-rust-target>> "%GITHUB_ENV%"
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target aarch64-unknown-linux-musl --no-self-update
@@ -70,7 +70,7 @@ jobs:
           [IO.File]::WriteAllText("$D\SHA256SUMS", -join $dong)
           [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "ten=banin-rust-windows-$($cay.Substring(0, 12))`n")
           Get-Content "$D\SHA256SUMS"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:
           name: ${{ steps.goi_tho.outputs.ten }}

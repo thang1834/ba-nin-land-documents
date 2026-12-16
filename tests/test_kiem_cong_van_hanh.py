@@ -136,3 +136,31 @@ def test_main_ngat_va_chi_loc_ma(tmp_path, capsys):
     assert "PC-1" in ra and "BM-10" not in ra
     assert K.main(["--goc", str(goc), "--chi", "PADDLEOCR", "--ngat", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)[0]["trang_thai"] == "hoan"
+
+
+def test_bm3_pull_request_may_github_khong_bao_ho_fork(tmp_path):
+    # (e) chỉ máy chạy tự quản mới hở máy chính; workflow ubuntu-latest có
+    # pull_request (đồng bộ project, đóng issue...) không phải điểm hở BM-3.
+    sha = "a" * 40
+    wf = (f"on:\n  pull_request:\njobs:\n  x:\n    runs-on: ubuntu-latest\n"
+          f"    steps:\n      - uses: actions/checkout@{sha}\n")
+    goc = _goc_gia(tmp_path, wf=wf)
+    (goc / "scripts/ci").mkdir()
+    (goc / "scripts/ci/cach_ly_may_chay.ps1").write_text("# giả\n", encoding="utf-8")
+    assert _theo_ma(K.kiem(goc, {}, {}, HOM_NAY))["BM-3"]["trang_thai"] == "cho_nguoi"
+
+
+def test_bm3_may_tu_quan_thieu_chan_fork_bao_chua_dat(tmp_path):
+    sha = "a" * 40
+    wf = (f"on:\n  pull_request:\njobs:\n  x:\n    runs-on: [self-hosted, Windows]\n"
+          f"    steps:\n      - uses: actions/checkout@{sha}\n")
+    goc = _goc_gia(tmp_path, wf=wf)
+    (goc / "scripts/ci").mkdir()
+    (goc / "scripts/ci/cach_ly_may_chay.ps1").write_text("# giả\n", encoding="utf-8")
+    bm3 = _theo_ma(K.kiem(goc, {}, {}, HOM_NAY))["BM-3"]
+    assert bm3["trang_thai"] == "chua_dat" and "fork" in bm3["chi_tiet"]
+    # thêm điều kiện chặn fork thì hết hở
+    (goc / ".github/workflows/kiem.yml").write_text(
+        wf.replace("runs-on:", "if: github.event.pull_request.head.repo.full_name == github.repository\n    runs-on:"),
+        encoding="utf-8")
+    assert _theo_ma(K.kiem(goc, {}, {}, HOM_NAY))["BM-3"]["trang_thai"] == "cho_nguoi"

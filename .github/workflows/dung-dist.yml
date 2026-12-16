@@ -32,7 +32,7 @@ jobs:
       run:
         shell: cmd
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # package.json (devEngines) đòi đúng dải npm; bản dựng phải trùng bản dựng tay trên máy chính
       - name: Kiểm bản Node / npm
         run: |
@@ -41,7 +41,8 @@ jobs:
           echo Node %NODEV%, npm %NPMV%
           if not "%NODEV%"=="v24.16.0" (echo Can Node v24.16.0 & exit /b 1)
           if not "%NPMV%"=="11.17.0" (echo Can npm 11.17.0 & exit /b 1)
-      - run: call npm ci --no-audit --no-fund
+      # BM-3 (c): không chạy script cài đặt của gói trên máy chạy riêng (xem kiem.yml)
+      - run: call npm ci --ignore-scripts --no-audit --no-fund
         working-directory: ui/web
       - run: call npm run build
         working-directory: ui/web

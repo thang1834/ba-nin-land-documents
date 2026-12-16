@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: gitleaks — bí mật trong lịch sử git
@@ -33,7 +33,7 @@ jobs:
           ./gitleaks git --redact --no-banner .
       - name: crate — lỗ hổng (cargo audit)
         if: ${{ !cancelled() }}
-        uses: rustsec/audit-check@v2
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
         with:
           token: ${{ github.token }}
           working-directory: rust
