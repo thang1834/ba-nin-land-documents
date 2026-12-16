@@ -1,13 +1,16 @@
 """KT-1 (#1073): đếm lượt so/lệch của cửa Rust từ nhật ký + tạo lượt so có kiểm soát (chỉ đọc).
 
 Bối cảnh: cửa Rust ở chế độ `so` chạy kèm bản Rust rồi chỉ ghi nhật ký khi LỆCH
-(`cửa: LỆCH <METHOD> <tuyến>: ...`); lượt so khớp không được đếm ở đâu bền vững
-(`so_do_tuyen` đếm yêu cầu nhưng reset mỗi lần cửa khởi động, và tuyến suc-khoe
-chủ yếu là health-check của Caddy — không tính là lượt thật). Vì vậy điều kiện
-KT-1 (bật `so` ≥ 3 ngày, ≥ 20 lượt so, 0 lệch, 0 lỗi 5xx của cửa) không chứng
-minh được chỉ từ nhật ký: kịch bản này báo đúng phần chứng minh được (lệch /
-nhường Python / 5xx ghi trong nhật ký, theo tuyến và theo ngày) và kết luận
-"chưa đủ bằng chứng" thay vì suy diễn số lượt khớp.
+(`cửa: LỆCH <METHOD> <tuyến>: ...`). Từ migration sqlx `0010` (#1073) mỗi lần so
+có kết luận còn được cộng vào bảng `kt1_so_ngay` theo (tuyến, ngày giờ Việt Nam,
+nguồn `that`/`kiem_soat`) — không reset khi cửa khởi động lại, khác `so_do_tuyen`
+(đếm yêu cầu, reset mỗi lần khởi động; tuyến suc-khoe chủ yếu là health-check của
+Caddy nên hàng `that` của nó không tính là lượt thật). Kịch bản này báo đúng phần
+chứng minh được: nhật ký cho lệch / nhường Python / 5xx, còn `--kt1-csv` (xuất từ
+`kt1_so_ngay`) cho số lượt khớp/lệch/5xx theo ngày để kết luận điều kiện KT-1
+(≥ 20 lượt so trải ≥ 3 ngày, 0 lệch, 0 lỗi 5xx) trên chuỗi ngày sạch kể từ ngày
+lệch/5xx gần nhất. Chưa có CSV thì vẫn kết luận "chưa đủ bằng chứng" thay vì suy
+diễn số lượt khớp từ số yêu cầu.
 
 Hai việc, tách hẳn nhau:
 
@@ -15,7 +18,8 @@ Hai việc, tách hẳn nhau:
    `journalctl -u banin-cua -o short-iso`) và in bảng theo tuyến. Có thể kèm
    `--so-do-csv` (xuất từ bảng `so_do_tuyen`: tuyen,so_yeu_cau,loi_5xx) để đối
    chiếu số yêu cầu từ lần cửa khởi động gần nhất — ghi rõ đó không phải số
-   lượt so khớp.
+   lượt so khớp; và `--kt1-csv` (xuất từ `kt1_so_ngay`:
+   tuyen,ngay,nguon,so_khop,so_lech,so_5xx) để kết luận gate theo bộ đếm bền.
 
 2. Tạo lượt so có kiểm soát (`--tao-luot`): CHỈ khi Walter đã chốt (issue #1073
    còn để ngỏ quyết định này). Mặc định chỉ in kế hoạch (dry-run); muốn gọi
@@ -116,8 +120,9 @@ def ket_luan_kt1(tk: ThongKeTuyen, so_luot_so_khop) -> str:
     """Kết luận gate KT-1 cho một tuyến.
 
     `so_luot_so_khop` là số lượt so khớp 0 lệch đã chứng minh được, hoặc None
-    khi không có bộ đếm (trạng thái hiện tại của cửa). Không suy diễn từ số
-    yêu cầu: health-check và yêu cầu nhường Python đều không phải lượt so khớp.
+    khi chưa có số của bộ đếm kt1_so_ngay (--kt1-csv; kết luận đầy đủ ở
+    ket_luan_kt1_csv). Không suy diễn từ số yêu cầu: health-check và yêu cầu
+    nhường Python đều không phải lượt so khớp.
     """
     if tk.lech > 0:
         return f"KHÔNG ĐẠT — còn {tk.lech} lượt LỆCH trong nhật ký"
@@ -125,7 +130,7 @@ def ket_luan_kt1(tk: ThongKeTuyen, so_luot_so_khop) -> str:
         return f"KHÔNG ĐẠT — còn {tk.loi_5xx_ghi_log} lỗi 5xx ghi trong nhật ký"
     if so_luot_so_khop is None:
         return (
-            "CHƯA ĐỦ BẰNG CHỨNG — 0 lệch trong nhật ký nhưng cửa không đếm lượt so khớp, "
+            "CHƯA ĐỦ BẰNG CHỨNG — 0 lệch trong nhật ký nhưng chưa có số bộ đếm kt1_so_ngay (--kt1-csv), "
             f"chưa chứng minh được ≥{DIEU_KIEN_LUOT} lượt / ≥{DIEU_KIEN_NGAY} ngày"
         )
     if so_luot_so_khop < DIEU_KIEN_LUOT:
@@ -133,12 +138,16 @@ def ket_luan_kt1(tk: ThongKeTuyen, so_luot_so_khop) -> str:
     return "ĐẠT phần lượt so (vẫn cần Walter chốt trước khi thêm dòng rust)"
 
 
-def in_bao_cao(kq: KetQuaDem, so_do: dict | None = None) -> str:
+def in_bao_cao(kq: KetQuaDem, so_do: dict | None = None, kt1: dict | None = None) -> str:
     ra = io.StringIO()
     print(f"Nhật ký cửa: {kq.dong_dau} … {kq.dong_cuoi}", file=ra)
     if kq.cong_tac_cuoi:
         print(f"Công tắc gần nhất: {kq.cong_tac_cuoi}", file=ra)
-    print("Lưu ý: cửa chỉ ghi LỆCH/nhường/yêu cầu chậm; lượt so khớp không được đếm bền vững.", file=ra)
+    print("Lưu ý: nhật ký chỉ ghi LỆCH/nhường/yêu cầu chậm; lượt khớp lấy từ kt1_so_ngay (--kt1-csv).", file=ra)
+    if kt1:
+        print("Bộ đếm kt1_so_ngay (gate KT-1 theo chuỗi ngày sạch; suc-khoe chỉ tính nguồn kiem_soat):", file=ra)
+        for tuyen in sorted(kt1):
+            print(f"  {tuyen}: {ket_luan_kt1_csv(kt1[tuyen])}", file=ra)
     if so_do:
         print("Số yêu cầu so_do_tuyen (từ lần cửa khởi động gần nhất, KHÔNG phải số lượt so khớp):", file=ra)
         for tuyen in sorted(so_do):
@@ -160,6 +169,58 @@ def doc_so_do_csv(noi_dung: str) -> dict:
         if tuyen:
             so_do[tuyen] = int(hang.get("so_yeu_cau") or 0)
     return so_do
+
+
+# Tuyến mà hàng nguồn `that` không phải lượt thật (health-check của Caddy 5 giây/lần):
+# gate chỉ tính hàng `kiem_soat` cho các tuyến này.
+TUYEN_CHI_KIEM_SOAT = frozenset({"GET /api/v1/suc-khoe"})
+
+
+def doc_kt1_csv(noi_dung: str) -> dict:
+    """CSV xuất từ kt1_so_ngay: tuyen,ngay,nguon,so_khop,so_lech,so_5xx.
+
+    Trả {tuyen: {ngay: (so_khop, so_lech, so_5xx)}} đã gộp nguồn tính vào gate
+    (suc-khoe bỏ hàng `that` — health-check; tuyến khác gộp cả hai nguồn).
+    """
+    theo_tuyen: dict = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
+    for hang in csv.DictReader(io.StringIO(noi_dung)):
+        tuyen = (hang.get("tuyen") or "").strip()
+        ngay = (hang.get("ngay") or "").strip()
+        nguon = (hang.get("nguon") or "").strip()
+        if not tuyen or not ngay or nguon not in ("that", "kiem_soat"):
+            continue
+        if tuyen in TUYEN_CHI_KIEM_SOAT and nguon != "kiem_soat":
+            continue
+        o = theo_tuyen[tuyen][ngay]
+        o[0] += int(hang.get("so_khop") or 0)
+        o[1] += int(hang.get("so_lech") or 0)
+        o[2] += int(hang.get("so_5xx") or 0)
+    return {t: {n: tuple(v) for n, v in sorted(ngay.items())} for t, ngay in theo_tuyen.items()}
+
+
+def ket_luan_kt1_csv(theo_ngay: dict) -> str:
+    """Kết luận gate KT-1 từ bộ đếm kt1_so_ngay của một tuyến ({ngay: (khop, lech, 5xx)}).
+
+    Chỉ tính chuỗi ngày sạch SAU ngày lệch/5xx gần nhất: một ngày có lệch làm lại
+    từ đầu, không kết tội vĩnh viễn; ngày sạch phải có ít nhất một lượt khớp.
+    """
+    ngay_sach = []
+    for ngay in sorted(theo_ngay):
+        khop, lech, loi_5xx = theo_ngay[ngay]
+        if lech > 0 or loi_5xx > 0:
+            ngay_sach = []
+        elif khop > 0:
+            ngay_sach.append((ngay, khop))
+    tong_khop = sum(k for _, k in ngay_sach)
+    if tong_khop >= DIEU_KIEN_LUOT and len(ngay_sach) >= DIEU_KIEN_NGAY:
+        return (
+            f"ĐẠT gate đếm — {tong_khop} lượt khớp / {len(ngay_sach)} ngày sạch "
+            f"({ngay_sach[0][0]}…{ngay_sach[-1][0]}), 0 lệch, 0 5xx (vẫn cần Walter chốt trước khi thêm dòng rust)"
+        )
+    return (
+        f"CHƯA ĐỦ — chuỗi sạch hiện tại {tong_khop}/{DIEU_KIEN_LUOT} lượt khớp, "
+        f"{len(ngay_sach)}/{DIEU_KIEN_NGAY} ngày (kể từ sau ngày lệch/5xx gần nhất)"
+    )
 
 
 def ke_hoach_tao_luot(goc: str, dia_ban: int | None, so_lan: int) -> list:
@@ -206,6 +267,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--nhat-ky", help="Tệp nhật ký cửa (mặc định đọc stdin)")
     p.add_argument("--so-do-csv", help="Tệp CSV xuất từ so_do_tuyen để đối chiếu")
+    p.add_argument("--kt1-csv", help="Tệp CSV xuất từ kt1_so_ngay (tuyen,ngay,nguon,so_khop,so_lech,so_5xx) để kết luận gate")
     p.add_argument("--tao-luot", action="store_true", help="In kế hoạch tạo lượt so có kiểm soát (chỉ GET cho phép)")
     p.add_argument("--chay", action="store_true", help="Gọi thật (cần thêm BANIN_KT1_CHOT=1 — Walter đã chốt)")
     p.add_argument("--goc", default="https://banin.id.vn", help="Gốc máy chủ")
@@ -237,7 +299,8 @@ def main(argv=None) -> int:
     dong_list = open(a.nhat_ky, encoding="utf-8") if a.nhat_ky else sys.stdin
     kq = dem_nhat_ky(dong_list)
     so_do = doc_so_do_csv(open(a.so_do_csv, encoding="utf-8").read()) if a.so_do_csv else None
-    print(in_bao_cao(kq, so_do), end="")
+    kt1 = doc_kt1_csv(open(a.kt1_csv, encoding="utf-8").read()) if a.kt1_csv else None
+    print(in_bao_cao(kq, so_do, kt1), end="")
     return 0
 
 
