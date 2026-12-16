@@ -39,7 +39,7 @@ def test_workflow_phu_va_cau_hinh_github_khong_tu_chan():
     assert not r["can_kiem_tong"], r["ly_do"]
     # workflow cổng/dựng và workflow lạ vẫn tự chặn như cũ
     for f in (".github/workflows/rust.yml", ".github/workflows/dung-dist.yml",
-              ".github/workflows/arm64.yml", ".github/workflows/vbdlis.yml",
+              ".github/workflows/arm64.yml",
               ".github/workflows/la-chua-khai.yml"):
         assert chon.chon([f])["can_kiem_tong"], f
 
@@ -98,3 +98,14 @@ def test_chay_nhanh_node_test_extension(monkeypatch, tmp_path):
                     "tools/vbdlis-dien-nhanh/tests/b.test.js"]]
     monkeypatch.setattr(chay.glob, "glob", lambda p, **kw: [])
     assert chay.main(str(chon_json)) == 1
+
+
+def test_dependabot_khong_tu_chan():
+    # 16/12/2026: 4 PR Dependabot đỏ nhanh do selector can_kiem_tong
+    # (vbdlis.yml, Cargo.*, requirements-e2e) — ánh xạ tới kiểm phụ thuộc thật
+    r = chon.chon([".github/workflows/vbdlis.yml", ".github/workflows/tu-gop-pr.yml"])
+    assert r["pytest"] == ["tests/test_cau_hinh_github.py"] and not r["can_kiem_tong"]
+    r = chon.chon(["rust/Cargo.toml", "rust/Cargo.lock"])
+    assert r["cargo"] == ["may_chu"] and r["phu_thuoc"] and not r["can_kiem_tong"]
+    r = chon.chon(["requirements.txt", "requirements-e2e.txt", "constraints.txt"])
+    assert r["phu_thuoc"] and not r["can_kiem_tong"]
