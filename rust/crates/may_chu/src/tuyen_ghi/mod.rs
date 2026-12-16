@@ -723,13 +723,25 @@ fn tra_loi_tep(app: &UngDung, dau: &Parts, status: StatusCode, than: &[u8]) -> R
         dau_rieng.push(dong);
     }
     let mut r = tra_loi::cua_tuyen(app, dau, status, con.to_vec());
+    let mut co_cache = false;
     for dong in dau_rieng {
         let mut tach = dong.splitn(2, |b| *b == b':');
         if let (Some(ten), Some(gt)) = (tach.next(), tach.next())
             && let (Ok(ten), Ok(gt)) = (header::HeaderName::from_bytes(ten), HeaderValue::from_bytes(gt.trim_ascii()))
         {
+            co_cache |= ten == header::CACHE_CONTROL;
             r.headers_mut().insert(ten, gt);
         }
+    }
+    // bao_mat chỉ gắn no-store cho application/json (#1034): tệp không JSON mà tuyến không tự đặt Cache-Control
+    // (PDF in cả ngày) thì bỏ cái gan_du đã gắn lúc thân còn mang kiểu JSON mặc định, khớp bản Python.
+    let la_json = r
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("application/json"));
+    if !co_cache && !la_json {
+        r.headers_mut().remove(header::CACHE_CONTROL);
     }
     r
 }
