@@ -80,3 +80,16 @@ def test_tai_filename_ascii_bo_dau_nhay_va_dieu_khien():
     assert 'filename="Don_dang_ky.pdf"' in _tai(b'x', 'application/pdf', '"\\\r\n', 'Don_dang_ky.pdf').headers['content-disposition']
     rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/nhap_don_giay.rs').read_text(encoding='utf-8')
     assert "!matches!(c, '\"' | '\\\\')" in rs and 'is_control()' in rs
+
+
+def test_tai_bao_cao_khong_dem_hai_ban():
+    # #1034 còn lại: file báo cáo / Thông báo / báo cáo ngày chứa dữ liệu hồ sơ,
+    # tải về không đệm ở cả Python lẫn Rust (gói ZIP hồ sơ đã no-store từ trước).
+    bc = (GOC / 'trung_tam/routers/bao_cao.py').read_text(encoding='utf-8')
+    assert bc.count("headers={'Cache-Control': 'private, no-store'}") >= 2
+    ngay = (GOC / 'trung_tam/routers/tien_do_bao_cao_ngay.py').read_text(encoding='utf-8')
+    assert "'Cache-Control': 'private, no-store'" in ngay
+    rs = (GOC / 'rust/crates/may_chu/src/tep/bao_cao.rs').read_text(encoding='utf-8')
+    assert rs.count('"private, no-store"') >= 2
+    rs_ngay = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/bao_cao_ngay.rs').read_text(encoding='utf-8')
+    assert 'insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"))' in rs_ngay
