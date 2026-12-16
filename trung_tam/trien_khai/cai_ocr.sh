@@ -12,7 +12,7 @@
 #   1. chép banin-ocr vào /opt/banin/ocr/banin-ocr;
 #   2. lấy thư viện onnxruntime aarch64 (libonnxruntime.so*) từ wheel onnxruntime CÙNG BẢN GHIM của constraints.txt (ort api-31 cần
 #      onnxruntime từ 1.31) và thư mục mô hình của wheel rapidocr cùng bản ghim — pip download --require-hashes theo sha256 ghi sẵn
-#      dưới (băm mọi wheel aarch64 / py3-none-any của bản ghim trên PyPI, đọc 01/12/2026), không cài gói nào vào Python của máy;
+#      dưới (băm mọi wheel aarch64 / py3-none-any của bản ghim trên PyPI, đọc 16/12/2026), không cài gói nào vào Python của máy;
 #      constraints.txt nâng bản mà bảng băm chưa sửa thì dừng;
 #   3. chạy thử: banin-ocr nạp onnxruntime + mô hình (không đọc ảnh) — hỏng thì dừng, không ghi cấu hình;
 #   4. ghi BANIN_CUA_OCR / BANIN_CUA_OCR_ORT / BANIN_CUA_OCR_MO_HINH vào /etc/banin/trung_tam.env (dịch vụ banin-cua đọc qua
@@ -37,22 +37,22 @@ ban() { grep -E "^$1==" "$RANG_BUOC" | head -n1 | cut -d= -f3; }
 ORT_BAN="$(ban onnxruntime)"
 OCR_BAN="$(ban rapidocr)"
 [ -n "$ORT_BAN" ] && [ -n "$OCR_BAN" ] || { echo "Dừng: constraints.txt thiếu bản ghim onnxruntime / rapidocr"; exit 1; }
-# sha256 các wheel của bản ghim (https://pypi.org/pypi/<gói>/<bản>/json, đọc 01/12/2026)
-BAN_BAM_ORT=1.31.1
-BAN_BAM_OCR=3.10.0
+# sha256 các wheel của bản ghim (https://pypi.org/pypi/<gói>/<bản>/json, đọc 16/12/2026)
+BAN_BAM_ORT=1.32.0
+BAN_BAM_OCR=3.10.1
 if [ "$ORT_BAN" != "$BAN_BAM_ORT" ] || [ "$OCR_BAN" != "$BAN_BAM_OCR" ]; then
     echo "Dừng: constraints.txt ghim onnxruntime $ORT_BAN / rapidocr $OCR_BAN, bảng băm của script là $BAN_BAM_ORT / $BAN_BAM_OCR — sửa bảng băm"
     exit 1
 fi
 BAM_ORT=(
-    da05378364c44d4407e463982d2bf8d5e4cfea873283757e48beeb41df97b7f3   # cp311 manylinux_2_28_aarch64
-    0b9a492176886992e0e875f06bc0367e333f5fff11711a2d642e18b02f3009cc   # cp312
-    dcaedc50333876f3829ab966b242147f0e548229e29c36fe44622ecf748c25ee   # cp313
-    ae0987aedb9ae589f3395615c58b22aad2eae6657b14508cec70c24b367cfad1   # cp313t
-    c878686b75cade1ed59131aa018ab004b1e64368b0d54041912450b9642cf04f   # cp314
-    564d7b83fb3e94fb3d18629c6b339e9bce10966dd29a8442c433175aac3d60fd   # cp314t
+    2303372a85299b6757b0e11e1cbf13e410ddf7e10c37f4b37e99d1c90e7daf7c   # cp311 manylinux_2_28_aarch64
+    e36c187006e7a7c8b8d6d57f1a209dd63f52430dca6c282b177718ad6b841054   # cp312
+    54d02baff2df38777b4c3cc7af326406fe8b8a48f54720f4c446d2d327920a79   # cp313
+    b01314ab8aa8176919818b19b899cd1cd72b5e4fc33e1127396f043206b6ceed   # cp313t
+    4135431395c1f37de0811f452c20a8b774f51812fda6c49611ed9899bbdbeeb4   # cp314
+    2c4338c899144fd055a86c1d89424001db60e48a474e198c0fd0d1d577e4b663   # cp314t
 )
-BAM_OCR=(2fc34e26cd0f48514804a94f8832283039c7334076bff60768b1fed9ad068050)   # py3-none-any
+BAM_OCR=(2ee479ab844a802aaffb22b8dd3ae05b5a5f73094578cfdd533c16bf8431a31d)   # py3-none-any
 
 TAM="$(mktemp -d)"
 trap 'rm -rf "$TAM"' EXIT
