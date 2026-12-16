@@ -8,46 +8,31 @@
       return false;
     }
   };
-  // Giá trị tự điền khi thửa chưa ghi riêng – theo Xã/Phường chọn ở đầu bảng (S.opts.xa: 'vy' Phường Việt Yên | 'np' Xã Cẩm Lý)
-  // Cẩm Lý: các ô thả xuống chọn theo value (Phường/Xã 7519, Điều kiện 3, nguồn gốc 3 / 2) như bộ máy Cẩm Lý cũ
-  const XA_DEF = {
-    vy: {
-      ten: 'Phường Việt Yên',
-      thoiHan: '50 năm',
-      phuong: 'Phường Việt Yên (Phường Bích Động - Thị xã Việt Yên cũ)',
-      quyTrinh: 'XA_KH2959',
-      nguonGoc: 'Công nhận QSDĐ như giao đất không thu tiền sử dụng đất',
-      // thửa ĐẤT Ở (MĐSD ONT / ODT – bạn yêu cầu 23/11): nguồn gốc “có thu tiền”, thời hạn “Lâu dài”
-      datONguonGoc: 'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất',
-      datOThoiHan: 'Lâu dài',
-      // cửa sổ "Nhập đơn đăng ký" (bước xử lý hồ sơ)
-      dieuKien: 'Chưa đủ điều kiện cấp giấy',
-    },
-    // (bản Cẩm Lý) theo flow Nghĩa Phương: Phường/Xã 7519 (mã ĐVHC xã Cẩm Lý 07519 – QĐ 19/2025/QĐ-TTg), các giá trị khác như Nghĩa Phương –
-    // kiểm lại trên trang thật (ô Phường/Xã, Quy trình, Điều kiện, Nguồn gốc, Thời hạn)
-    np: {
-      ten: 'Xã Cẩm Lý',
-      thoiHan: 'năm 2076',
-      phuong: '7519',
-      quyTrinh: 'BNI_XA_KH2959_DK_KCG',
-      nguonGoc: '3',
-      datONguonGoc: '2',
-      datOThoiHan: 'Lâu dài',
-      dieuKien: '3',
-    },
-  };
-  let CCCD_THAY = []; // cau-hinh.local.json: "cccdThay": ["<số>"] (không đưa số CCCD vào mã nguồn / git)
-  const isNP = () => {
+  // Cấu hình theo địa bàn (Giai đoạn 3, issue #1080): giá trị tự điền + các bước riêng theo xã/phường
+  // chọn ở đầu bảng (S.opts.xa = ma_dvhc; lựa chọn cũ 'np'/'vy' vẫn nhận). Nguồn: cau-hinh-dia-ban.js
+  // (nạp trước panel.js, cùng lược đồ với máy chủ trung_tam/vbdlis_cau_hinh.py); máy thợ ghi đè/thêm
+  // địa bàn bằng khóa "diaBan" trong cau-hinh.local.json hoặc khóa lưu trữ tbCauHinhDiaBan.
+  // Thiếu module (nạp lẻ panel.js) thì lùi về đúng một địa bàn Cẩm Lý như bản 1.0.0 — không đổi luồng đang chạy.
+  const CH = typeof VBDLIS_CAU_HINH !== 'undefined' ? VBDLIS_CAU_HINH : null;
+  let CAU_HINH_DS = CH
+    ? CH.MAC_DINH
+    : [{ ma_dvhc: '07519', ma_vbdlis: '7519', ten: 'Xã Cẩm Lý', quy_trinh: 'BNI_XA_KH2959_DK_KCG', dieu_kien: '3', nguon_goc: { dat_nn: '3', dat_o: '2' }, thoi_han: { dat_nn: 'năm 2076', dat_o: 'Lâu dài' }, so_bien_nhan: { mau: 'KH2959.{ma_dvhc}.{to}.{thua}', che_do: 'thua_dau' }, kieu_chu: 'ho_gia_dinh_chu_ho', mdsd_dat_o: 'giu_ont' }];
+  const diaBanHienTai = () => {
     try {
-      return true; // bản Cẩm Lý: luôn chạy theo flow Nghĩa Phương (Hộ gia đình + Chủ hộ, số biên nhận thửa đầu…)
+      return CH ? CH.timDiaBan(CAU_HINH_DS, S.opts.xa) : CAU_HINH_DS[0];
     } catch (e) {
-      return false; // bảng chưa khởi tạo xong
+      return CAU_HINH_DS[0]; // bảng chưa khởi tạo xong (S chưa có) → địa bàn mặc định
     }
   };
-  const XD = () => XA_DEF[isNP() ? 'np' : 'vy'];
+  const XD = () => (CH ? CH.sangPanel(diaBanHienTai()) : { maDvhc: '07519', ten: 'Xã Cẩm Lý', phuong: '7519', quyTrinh: 'BNI_XA_KH2959_DK_KCG', dieuKien: '3', nguonGoc: '3', datONguonGoc: '2', thoiHan: 'năm 2076', datOThoiHan: 'Lâu dài', kieuChu: 'ho_gia_dinh_chu_ho', mdsdDatO: 'giu_ont', cheDoBienNhan: 'thua_dau', mauBienNhan: 'KH2959.{ma_dvhc}.{to}.{thua}' });
+  // Các bước riêng suy từ cấu hình địa bàn (thay isNP() luôn-true của bản Cẩm Lý):
+  const laHoGiaDinh = () => diaBanHienTai().kieu_chu === 'ho_gia_dinh_chu_ho'; // chủ 1 = Hộ gia đình + Chủ hộ, Ngày sinh đầy đủ
+  const giuOnt = () => diaBanHienTai().mdsd_dat_o === 'giu_ont'; // xã: giữ ONT; phường: ONT/ONT+CLN → ODT
+  const bienNhanThuaDau = () => (diaBanHienTai().so_bien_nhan || {}).che_do === 'thua_dau';
+  let CCCD_THAY = []; // cau-hinh.local.json: "cccdThay": ["<số>"] (không đưa số CCCD vào mã nguồn / git)
   const KHONG_DOI = '(không đổi)';
   const DEAD_MSG = 'Tiện ích vừa được tải lại nên bảng này đã mất kết nối. Bấm biểu tượng tiện ích (Alt+Q) để mở bảng mới – dữ liệu vẫn còn nguyên.';
-  const PANEL_VERSION = 'CL-1.0.0'; // tăng mỗi lần sửa bảng – bảng khác phiên bản sẽ bị thay bằng bảng mới
+  const PANEL_VERSION = 'CL-1.1.0'; // tăng mỗi lần sửa bảng – bảng khác phiên bản sẽ bị thay bằng bảng mới
   // bảng đang hiện hay bạn đã ẩn (×) – trang tải lại khi bật Tự động hết thì chỉ mở lại bảng nếu bạn không ẩn
   const noteShown = (on) => {
     try {
@@ -616,9 +601,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${CSS}</style>
 <div class="pn">
-  <div class="hd"><b>VBDLIS Điền Nhanh – Cẩm Lý <small style="font-weight:400;opacity:.8">v${PANEL_VERSION}</small></b><button id="miniAuto" title="🤖 Tự động hết: bấm để bật (tự chạy luôn màn hình đang mở) / tắt">🤖</button><button id="rec" title="Ghi thao tác: ghi lại những gì bạn làm trên VBDLIS rồi xuất ra file để gửi người hỗ trợ">●</button><button id="dock" title="Gắn bảng sát cạnh phải, cao hết màn hình (trang VBDLIS dồn sang trái nhường chỗ)">📌</button><button id="min" title="Thu nhỏ">–</button><button id="close" title="Ẩn (Alt+Q để mở lại)">×</button></div>
+  <div class="hd"><b>VBDLIS Điền Nhanh – <span id="tenDiaBan">${esc(diaBanHienTai().ten)}</span> <small style="font-weight:400;opacity:.8">v${PANEL_VERSION}</small></b><button id="miniAuto" title="🤖 Tự động hết: bấm để bật (tự chạy luôn màn hình đang mở) / tắt">🤖</button><button id="rec" title="Ghi thao tác: ghi lại những gì bạn làm trên VBDLIS rồi xuất ra file để gửi người hỗ trợ">●</button><button id="dock" title="Gắn bảng sát cạnh phải, cao hết màn hình (trang VBDLIS dồn sang trái nhường chỗ)">📌</button><button id="min" title="Thu nhỏ">–</button><button id="close" title="Ẩn (Alt+Q để mở lại)">×</button></div>
   <div class="bd">
-    <div class="row" id="xaRow"><span class="muted" style="flex:none">Xã/Phường:</span><select id="optXa" title="Phường Việt Yên: như trước. Xã Cẩm Lý: Phường/Xã 7519, quy trình BNI_XA_KH2959_DK_KCG, Điều kiện 3, chủ 1 = Hộ gia đình + Chủ hộ, Ngày sinh đầy đủ, nguồn gốc 3 / 2, thời hạn năm 2076 / Lâu dài, giữ ONT, số biên nhận chỉ thửa đầu"><option value="np">Xã Cẩm Lý</option></select></div>
+    <div class="row" id="xaRow"><span class="muted" style="flex:none">Xã/Phường:</span><select id="optXa" title="Địa bàn quyết định bộ giá trị tự điền: ô Phường/Xã, quy trình, điều kiện, kiểu chủ, nguồn gốc, thời hạn, MĐSD đất ở, mẫu số biên nhận (cấu hình theo địa bàn — cau-hinh-dia-ban.js). Đổi địa bàn khi 🤖 đang chạy sẽ tắt 🤖.">${CAU_HINH_DS.map((c) => `<option value="${esc(c.ma_dvhc)}"${c.ma_dvhc === diaBanHienTai().ma_dvhc ? ' selected' : ''}>${esc(c.ten)}</option>`).join('')}</select></div>
     <div class="row" id="roleRow"><span class="muted" style="flex:none">Vai trò:</span><select id="optVaiTro" title="Chuyên viên: tiếp nhận → nhập đơn → chuyển lãnh đạo → trả hồ sơ (như trước). Lãnh đạo: máy đăng nhập tài khoản lãnh đạo – 🤖 ký duyệt hồ sơ, chuyển bước 4 (như bản 0.9.3)."><option value="cv">Chuyên viên (tiếp nhận → nhập đơn → trả hồ sơ)</option><option value="ld">Lãnh đạo (ký duyệt → chuyển bước 4)</option></select></div>
     <div class="row" id="tbRow"><button class="btn" id="prev" title="TB trước">‹</button><select id="tbSel"></select><button class="btn" id="next" title="TB sau">›</button></div>
     <div class="row" id="stageRow"><span class="muted" style="flex:none">Trạng thái:</span><select id="tbStage" title="Tiện ích tự đánh dấu: ○ Chưa xong tới khi Thực thi chuyển lãnh đạo (đã tiếp nhận, đã nhập đơn vẫn là Chưa xong – dòng bên cạnh ghi giờ từng bước); ◐ Đã nhập nhưng chưa xong khi đã chuyển lãnh đạo; ✓ Xong khi Trả hồ sơ xong (đã ở bước Trả kết quả mà chưa trả xong vẫn là ◐). Sai thì sửa tay ở đây."><option value="chua">○ Chưa xong</option><option value="tn">◐ Đã nhập nhưng chưa xong (đã chuyển lãnh đạo)</option><option value="xong">✓ Xong</option><option value="hoan">⏸ Tạm hoãn</option></select><span id="stageInfo" class="muted"></span></div>
@@ -638,6 +623,16 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   <div class="rz l" title="Kéo để phóng to / thu nhỏ bảng (bấm đúp: về cỡ mặc định)">◣</div><div class="rz r" title="Kéo để phóng to / thu nhỏ bảng (bấm đúp: về cỡ mặc định)">◢</div><div class="dz" title="Kéo để đổi bề rộng bảng (bấm đúp: về mặc định)"></div>
 </div>`;
   const $ = (s) => root.querySelector(s);
+  // Đổ lại danh sách địa bàn + tên trên đầu bảng (sau khi nạp cấu hình ghi đè từ máy/lưu trữ)
+  const veLaiDiaBan = () => {
+    const xs = $('#optXa');
+    if (xs) {
+      xs.innerHTML = CAU_HINH_DS.map((c) => `<option value="${esc(c.ma_dvhc)}">${esc(c.ten)}</option>`).join('');
+      xs.value = diaBanHienTai().ma_dvhc;
+    }
+    const td = $('#tenDiaBan');
+    if (td) td.textContent = diaBanHienTai().ten;
+  };
   const pn = $('.pn');
 
   // Không để phím/tiêu điểm trong bảng lọt ra trang (tránh cửa sổ VBDLIS giành lại con trỏ)
@@ -2162,8 +2157,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       return {
         loaiDoiTuong: p.loaiDoiTuong || 'Cá nhân trong nước',
         hoTen: p.hoTen,
-        // Ngày sinh: không điền (VBDLIS chỉ cần Năm sinh) – Xã Cẩm Lý: điền đủ Ngày sinh khi dữ liệu có (dd/mm/yyyy)
-        ngaySinh: isNP() && /^\d{2}\/\d{2}\/\d{4}$/.test(String(p.ngaySinh || '').trim()) ? String(p.ngaySinh).trim() : undefined,
+        // Ngày sinh: không điền (VBDLIS chỉ cần Năm sinh) – địa bàn kiểu Hộ gia đình + Chủ hộ: điền đủ Ngày sinh khi dữ liệu có (dd/mm/yyyy)
+        ngaySinh: laHoGiaDinh() && /^\d{2}\/\d{2}\/\d{4}$/.test(String(p.ngaySinh || '').trim()) ? String(p.ngaySinh).trim() : undefined,
         namSinh: p.namSinh || (/(\d{4})$/.exec(p.ngaySinh || '') || [])[1],
         danToc: p.danToc || 'Kinh',
         gioiTinhNam: p.gioiTinh ? norm(p.gioiTinh) === 'nam' : undefined,
@@ -2205,14 +2200,17 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     return {};
   }
 
-  // Xã Cẩm Lý: số biên nhận = KH2959.07519.<tờ>.<thửa> của THỬA ĐẦU (không dấu cách) – dữ liệu làm theo mẫu Việt Yên
-  // (KH 2959.07777.… nối mọi thửa) được đổi khi nạp vào bảng lúc đang chọn Cẩm Lý
-  function npData(arr) {
-    if (!isNP() || !Array.isArray(arr)) return arr;
+  // Số biên nhận theo cấu hình địa bàn, chế độ thửa đầu (vd. Cẩm Lý KH2959.07519.<tờ>.<thửa>, không dấu cách):
+  // dữ liệu làm theo mẫu xã khác được đổi khi nạp vào bảng lúc đang chọn địa bàn này.
+  // Chế độ nối mọi thửa: dạng nối chưa xác minh (issue #1080) → giữ nguyên số trong dữ liệu, không tự đoán.
+  function chuanHoaBienNhan(arr) {
+    if (!bienNhanThuaDau() || !Array.isArray(arr)) return arr;
+    const cfg = diaBanHienTai();
+    const maRe = new RegExp('2959\\s*\\.\\s*' + cfg.ma_dvhc + '\\b');
     for (const x of arr) {
       if (!x || typeof x !== 'object') continue;
       const sb = String(x.soBienNhan || '');
-      if (sb && !/2959\s*\.\s*07519\b/.test(sb)) continue; // số của xã khác (vd. 07777) – không đụng
+      if (sb && !maRe.test(sb)) continue; // số của xã khác (vd. 07777) – không đụng
       const t0 = (x.thua || []).find((t) => t && t.soTo && t.soThua);
       let to = t0 && String(t0.soTo).trim(),
         th = t0 && String(t0.soThua).trim();
@@ -2220,10 +2218,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         const m = /kh\s*2959\.\d{5}\.(\d+[A-Za-z]?)\.(\d+[A-Za-z]?)/i.exec(String(x.soBienNhan || ''));
         if (m) [to, th] = [m[1], m[2]];
       }
-      if (to && th) {
-        const want = `KH2959.07519.${to}.${th}`;
-        if (x.soBienNhan !== want) x.soBienNhan = want;
-      }
+      const want = CH ? CH.soBienNhanThuaDau(cfg, { soTo: to, soThua: th }) : to && th ? `KH2959.${cfg.ma_dvhc}.${to}.${th}` : null;
+      if (want && x.soBienNhan !== want) x.soBienNhan = want;
     }
     return arr;
   }
@@ -2239,7 +2235,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // (bạn yêu cầu 23/11: “ont+cln, ont thì thành odt hết”)
   function thuaMdsd(t) {
     const m = String((t && t.mdsd) || '').trim();
-    if (isNP()) return m; // Xã Cẩm Lý (xã – đất ở nông thôn): giữ nguyên ONT, không đổi ODT
+    if (giuOnt()) return m; // địa bàn mdsd_dat_o = giu_ont (xã – đất ở nông thôn): giữ nguyên ONT, không đổi ODT
     if (/^(ONT|ONT\s*[+,\/;&]\s*CLN|CLN\s*[+,\/;&]\s*ONT)$/i.test(m)) return 'ODT';
     return m;
   }
@@ -2251,17 +2247,21 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // nguồn gốc / thời hạn sẽ điền cho thửa. Đất ở mà dữ liệu để trống hoặc để mặc định của đất nông nghiệp
   // (“… không thu tiền …”, “50 năm”) → “Công nhận QSDĐ như giao đất có thu tiền sử dụng đất”, “Lâu dài”.
   // Dữ liệu ghi riêng giá trị khác (theo TBXN) thì giữ nguyên
-  // Cẩm Lý: dữ liệu làm theo mẫu Việt Yên (chữ “… thu tiền …”, “50 năm”) coi như để trống → lấy giá trị của Cẩm Lý
-  const npVyDefault = (v) => isNP() && [XA_DEF.vy.nguonGoc, XA_DEF.vy.datONguonGoc, XA_DEF.vy.thoiHan].some((x) => norm(x).replace(/\s+/g, '') === norm(v).replace(/\s+/g, ''));
+  // Dữ liệu làm theo mẫu địa bàn khác (nguồn gốc / thời hạn mặc định của xã khác) coi như để trống → lấy giá trị của địa bàn đang chọn
+  const macDinhXaKhac = (v) =>
+    CAU_HINH_DS.filter((c) => c.ma_dvhc !== diaBanHienTai().ma_dvhc).some((c) => {
+      const x = CH ? CH.sangPanel(c) : {};
+      return [x.nguonGoc, x.datONguonGoc, x.thoiHan].some((y) => y && norm(y).replace(/\s+/g, '') === norm(v).replace(/\s+/g, ''));
+    });
   function thuaNguonGoc(t) {
     let v = String((t && t.nguonGoc) || '').trim();
-    if (npVyDefault(v)) v = '';
+    if (macDinhXaKhac(v)) v = '';
     if (isDatO(t) && (!v || norm(v) === norm(XD().nguonGoc))) return XD().datONguonGoc;
     return v || XD().nguonGoc;
   }
   function thuaThoiHan(t) {
     let v = String((t && t.thoiHan) || '').trim();
-    if (npVyDefault(v)) v = '';
+    if (macDinhXaKhac(v)) v = '';
     const k = (s) => norm(s).replace(/\s+/g, '');
     if (isDatO(t) && (!v || k(v) === k(XD().thoiHan))) return XD().datOThoiHan;
     return v || XD().thoiHan;
@@ -3367,7 +3367,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       const skippedThua = () => items.filter((it) => it.kind === 'thua' && (it.sk || skippedNow.has(it.key)));
       // Xã Cẩm Lý: chủ thứ nhất = “Thêm → Hộ gia đình” → Tổ dân phố theo thôn → “+ Chủ hộ” → Lưu (bước của tool Cẩm Lý cũ,
       // np-lib.js); người đồng sử dụng sau đó vẫn “Thêm → Cá nhân”. Đơn đã có CCCD chủ 1 → bỏ qua (chạy lại không thêm trùng)
-      const hgdIt = isNP() ? items.find((x) => x.key === 'chu0') : null;
+      const hgdIt = laHoGiaDinh() ? items.find((x) => x.key === 'chu0') : null;
       if (hgdIt && !(hgdIt.gaps && hgdIt.gaps.length)) {
         stopIf();
         await waitDialogs(cur);
@@ -6697,8 +6697,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       // 1. Phường/Xã (đã có quy trình trong bảng thì coi như đã chọn). Mẫu tab Trường: ô bỏ tích → tiện ích không chọn (bạn chọn tay;
       // trước khi 🤖 Lưu hồ sơ phải đúng dữ liệu TB); ô giá trị mẫu → chọn giá trị đó
       const qtR = rp.quyTrinh.use === 'fix' ? rp.quyTrinh.value : qt; // quy trình sẽ chọn
-      // bảng quy trình đã có quy trình chưa: Việt Yên – ô có chữ mã quy trình; Xã Cẩm Lý – bảng ghi tên (không ghi mã) → có dòng là được
-      const qtHas = async () => (isNP() ? anyOk(await act('qtRows')) : anyOk(await act('hasCellText', { text: qtR })));
+      // bảng quy trình đã có quy trình chưa: địa bàn cá nhân – ô có chữ mã quy trình; địa bàn Hộ gia đình (Cẩm Lý) – bảng ghi tên (không ghi mã) → có dòng là được
+      const qtHas = async () => (laHoGiaDinh() ? anyOk(await act('qtRows')) : anyOk(await act('hasCellText', { text: qtR })));
       cur = step('Chọn Phường/Xã');
       if ((await qtHas())) cur.skip('đã chọn từ trước');
       else if (rp.phuongXa.use === 'off') cur.skip('bỏ tích ở mẫu tab Trường – tiện ích không chọn (bạn chọn tay)');
@@ -7457,7 +7457,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   }
   function adoptData(nv) {
     S.pendingData = null;
-    S.data = npData((nv || []).slice().sort(byTb));
+    S.data = chuanHoaBienNhan((nv || []).slice().sort(byTb));
     render();
     setStatus('Dữ liệu vừa được cập nhật (từ tab khác).');
   }
@@ -7588,7 +7588,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         .forEach((k) => delete S.done[k]);
     });
     const latest = (await store.get('tbData')).tbData || S.data; // xóa trên bản mới nhất (tab khác có thể vừa nạp thêm)
-    S.data = npData(all ? [] : latest.filter((x) => !gone.includes(String(x.tb))).sort(byTb));
+    S.data = chuanHoaBienNhan(all ? [] : latest.filter((x) => !gone.includes(String(x.tb))).sort(byTb));
     if (!S.data.some((x) => String(x.tb) === String(S.cur))) {
       const next = S.data[Math.min(Math.max(k0, 0), S.data.length - 1)];
       S.cur = next ? next.tb : null;
@@ -7636,7 +7636,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       deletedTbs.delete(String(x.tb)); // nạp lại TB đã xóa → cho lưu bình thường
       delete del[String(x.tb)];
     });
-    S.data = npData(arr);
+    S.data = chuanHoaBienNhan(arr);
     setPtr(items[0].tb);
     await store.set({ tbData: S.data, tbDeleted: del });
     saveUi();
@@ -8469,21 +8469,24 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       return;
     }
     if (e.target.id === 'optXa') {
-      // Xã/Phường: đổi bộ giá trị mặc định + các bước riêng (Cẩm Lý: Hộ gia đình + Chủ hộ…). 🤖 đang chạy → tắt (bật lại khi đã chọn đúng)
-      const v = e.target.value === 'np' ? 'np' : 'vy';
-      const offAuto = v !== (isNP() ? 'np' : 'vy') && AUTO();
-      if (v === 'np') {
-        const other = S.data.filter((x) => /2959\s*\.\s*\d{5}/.test(String(x.soBienNhan || '')) && !/2959\s*\.\s*07519\b/.test(String(x.soBienNhan || '')));
-        if (other.length && !confirm(`${other.length}/${S.data.length} TB đang có số biên nhận của xã/phường khác (vd. ${other[0].soBienNhan}). Vẫn chọn Xã Cẩm Lý?`)) {
-          e.target.value = 'vy';
+      // Xã/Phường: đổi cấu hình địa bàn (bộ giá trị mặc định + các bước riêng). 🤖 đang chạy → tắt (bật lại khi đã chọn đúng)
+      const v = CAU_HINH_DS.some((c) => c.ma_dvhc === e.target.value) ? e.target.value : diaBanHienTai().ma_dvhc;
+      const cu = diaBanHienTai().ma_dvhc;
+      const offAuto = v !== cu && AUTO();
+      if (v !== cu) {
+        const other = S.data.filter((x) => /2959\s*\.\s*\d{5}/.test(String(x.soBienNhan || '')) && !new RegExp('2959\\s*\\.\\s*' + v + '\\b').test(String(x.soBienNhan || '')));
+        const tenMoi = (CAU_HINH_DS.find((c) => c.ma_dvhc === v) || {}).ten || v;
+        if (other.length && !confirm(`${other.length}/${S.data.length} TB đang có số biên nhận của xã/phường khác (vd. ${other[0].soBienNhan}). Vẫn chọn ${tenMoi}?`)) {
+          e.target.value = cu;
           return;
         }
       }
       S.opts = { ...S.opts, xa: v, ...(offAuto ? { tuDong: false } : {}) };
-      npData(S.data);
+      chuanHoaBienNhan(S.data);
       if (offAuto && S.running) S.stopReq = true;
       safeSet({ tbOpts: S.opts });
       S.autoSig = '';
+      veLaiDiaBan();
       render();
       setStatus(`Xã/Phường: ${XD().ten}${offAuto ? ' – đã tắt 🤖 Tự động hết, bật lại khi sẵn sàng' : ''}.`);
       return;
@@ -9700,7 +9703,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       const where = dirTb ? `TB ${dirTb}/${f.name}` : f.name;
       const kind = scanKindOf(f.name);
       let pairs = uniq(khPairs(f.name) || []);
-      if (isNP() && pairs.length > 1) pairs = pairs.slice(0, 1); // Cẩm Lý: số biên nhận chỉ có thửa đầu → file nhận theo thửa đầu
+      if (bienNhanThuaDau() && pairs.length > 1) pairs = pairs.slice(0, 1); // số biên nhận chỉ có thửa đầu → file nhận theo thửa đầu
       if (!kind && SHORT83.test(f.name)) {
         // tên dài thật (KH 2959.07777…DDK.pdf) đã mất – không đoán DDK / TBXN (gắn nhầm còn tệ hơn)
         bad.push(`${where} – Windows chỉ đưa tên rút gọn “${f.name}” vì ${LONG_PATH}: không biết số biên nhận, DDK hay TBXN`);
@@ -12912,7 +12915,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     const sel = $('#optVaiTro');
     if (sel && sel.value !== (on ? 'ld' : 'cv')) sel.value = on ? 'ld' : 'cv';
     const xs = $('#optXa');
-    if (xs && xs.value !== (isNP() ? 'np' : 'vy')) xs.value = isNP() ? 'np' : 'vy';
+    if (xs && xs.value !== diaBanHienTai().ma_dvhc) xs.value = diaBanHienTai().ma_dvhc;
     ['#tbRow', '#stageRow', '#progRow', '#resetDone'].forEach((s) => {
       const e = $(s);
       if (e) e.style.display = on ? 'none' : '';
@@ -14914,11 +14917,13 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
 
   // ---------- khởi động ----------
   (async () => {
-    const r = await store.get(['tbData', 'tbDone', 'tbCur', 'tbRecv', 'tbCurBy', 'tbTab', 'tbOpts', 'tbBox', 'tbStage', 'tbTpl', 'tbAutoTab', 'tbRecvUrl', 'tbListUrl', 'tbGoList']);
+    const r = await store.get(['tbData', 'tbDone', 'tbCur', 'tbRecv', 'tbCurBy', 'tbTab', 'tbOpts', 'tbBox', 'tbStage', 'tbTpl', 'tbAutoTab', 'tbRecvUrl', 'tbListUrl', 'tbGoList', 'tbCauHinhDiaBan']);
     // mẫu tab Trường: nhận ngay (trước các bước chờ – thay đổi từ tab khác đến sau đó không bị bản cũ đè); chuyển sang khóa bản 1.20
     S.tpl = r.tbTpl && typeof r.tbTpl === 'object' ? { ...r.tbTpl } : {};
     if (tplMigrateAll(S.tpl)) safeSet({ tbTpl: S.tpl });
     S.opts = r.tbOpts || {};
+    // Cấu hình địa bàn ghi đè từ lưu trữ (cùng lược đồ máy chủ, khóa theo ma_dvhc) — mục sai bị bỏ qua
+    if (CH && Array.isArray(r.tbCauHinhDiaBan) && r.tbCauHinhDiaBan.length) CAU_HINH_DS = CH.gop(CAU_HINH_DS, r.tbCauHinhDiaBan).danhSach;
     S.autoTab = r.tbAutoTab == null ? null : r.tbAutoTab;
     S.recvUrl = r.tbRecvUrl || '';
     S.listUrl = r.tbListUrl || '';
@@ -14940,6 +14945,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       const c = await send({ type: 'vbdlis-cl-config' });
       const cfg = (c && c.ok && c.config) || {};
       if (Array.isArray(cfg.cccdThay)) CCCD_THAY = cfg.cccdThay.map((x) => String(x).replace(/\D/g, '')).filter(Boolean);
+      // cau-hinh.local.json: "diaBan": [ {cấu hình địa bàn…} ] — ghi đè/thêm địa bàn offline, không lên git
+      if (CH && Array.isArray(cfg.diaBan) && cfg.diaBan.length) CAU_HINH_DS = CH.gop(CAU_HINH_DS, cfg.diaBan).danhSach;
       const add = {};
       if (S.opts.ctCV === undefined && typeof cfg.ctCV === 'string' && cfg.ctCV.trim()) add.ctCV = cfg.ctCV.replace(/\s+/g, '');
       if (S.opts.ctLD === undefined && typeof cfg.ctLD === 'string' && cfg.ctLD.trim()) add.ctLD = cfg.ctLD.replace(/\s+/g, '');
@@ -14948,8 +14955,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         safeSet({ tbOpts: S.opts });
       }
     } catch (e) {}
+    veLaiDiaBan();
     applyBox(r.tbBox);
-    S.data = npData((r.tbData || []).sort(byTb));
+    S.data = chuanHoaBienNhan((r.tbData || []).sort(byTb));
     S.done = r.tbDone || {};
     doneBase = { ...S.done };
     S.stage = r.tbStage || {};
@@ -15009,7 +15017,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     try {
       sync = await syncFromFolder();
     } catch (e) {}
-    if (sync && sync.data) S.data = npData(sync.data.slice().sort(byTb));
+    if (sync && sync.data) S.data = chuanHoaBienNhan(sync.data.slice().sort(byTb));
     // TB vừa được cập nhật từ file (chủ / thửa có thể đổi thứ tự) → bỏ dấu ✓ từng mục cũ, giữ tiến độ tiếp nhận / nhập đơn
     if (sync && sync.updated && sync.updated.length) {
       sync.updated.forEach(clearDone);
