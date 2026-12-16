@@ -15,6 +15,8 @@
 // tắt, nút Tải lại (19/11/2026).
 // 28/11/2026 (tìm toàn cục — tim-toan-cuc.ts): đã chọn địa bàn mà gõ từ 2 ký tự thì Ctrl K hiện thêm nhóm hồ sơ (Tiếp nhận, Nhập đơn, Rà
 // soát OCR, Sổ theo dõi) theo mã GCN / tờ–thửa / tên chủ dưới các nhóm trang; chọn một dòng là sang đúng trang, mở đúng mục.
+// 15/12/2026 (#1046/#1047): chuỗi của vỏ qua khóa i18n (ngon-ngu.ts, khu vực mẫu), hàng đầu có nút chuyển ngôn ngữ +
+// sáng/tối và luôn hiện khi đã khởi động (trừ trang Quản trị) để nút luôn với tới được.
 // 29/11/2026 (UX-6 — man-hep.ts): cửa sổ dưới 860 px thì vùng trang không chừa lề thanh bên, đệm hai bên 16 px; hàng đầu luôn hiện, đầu
 // hàng là nút ☰ "Mở danh sách trang" (mở ngăn trượt của ThanhBen); đổi bề rộng qua mốc thì thanh bên / ngăn trượt đóng lại.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -42,7 +44,9 @@ import { khongDau } from './chu'
 import { gonChu, type KetQuaTim, nhomKetQua, taoBoTim, TIM_TOI_THIEU } from './tim-toan-cuc'
 import { conViecDo } from './hoi-roi-trang'
 import { ganDongNganTruot, useManHep } from './man-hep'
+import { chu } from '../../ngon-ngu'
 import HopPhimTat from './HopPhimTat.vue'
+import NutNgonNguCheDo from './NutNgonNguCheDo.vue'
 import KhungCho from './KhungCho.vue'
 import ThanhBen from './ThanhBen.vue'
 import TrangKhongCo from '../../pages/[...duong_dan].vue'
@@ -76,7 +80,7 @@ const nhomTim = computed(() => {
   // lệnh của trang đang mở (bấm = bấm nút của trang) đứng đầu
   const lenh = phimTrang.value.filter(p => p.chay).map((p): MucTim => ({ label: p.nhan, khong_dau: khongDau(p.nhan), icon: p.icon, kbds: hienPhim(p.kbds ?? []),
     onSelect: () => { moTim.value = false; p.chay!() } }))
-  if (lenh.length) out.push({ id: '_trang_nay', label: 'Trang này', items: lenh })
+  if (lenh.length) out.push({ id: '_trang_nay', label: chu('vo.trang_nay'), items: lenh })
   for (const t of dsTrang.value) {
     const muc: MucTim = { label: t.tieu_de, khong_dau: khongDau(t.tieu_de), icon: bieuTuong(t.bieu_tuong), to: t.duong_dan, kbds: hienPhim(PHIM_NHAY_TRANG[t.ma] ?? []) }
     const n = out.find(x => x.id === t.nhom)
@@ -132,7 +136,7 @@ async function khoiDongBanWeb() {
     try {
       await chuyenPhienCu()
     } catch (e) {
-      loi.value = e instanceof LoiApi ? e.loi : 'Không tới được máy chủ — kiểm mạng rồi tải lại trang (F5).'
+      loi.value = e instanceof LoiApi ? e.loi : chu('vo.khong_toi_duoc_may_chu')
       maLoi.value = e instanceof LoiApi ? e.status : 0
       return
     }
@@ -160,7 +164,7 @@ async function khoiDongBanWeb() {
     sanSang.value = true
   } catch (e) {
     if (e instanceof LoiApi && e.status === 401) return     // trung-tam.ts đã bỏ phiên → màn đăng nhập
-    loi.value = e instanceof LoiApi ? e.loi : 'Không tới được máy chủ — kiểm mạng rồi tải lại trang (F5).'
+    loi.value = e instanceof LoiApi ? e.loi : chu('vo.khong_toi_duoc_may_chu')
     maLoi.value = e instanceof LoiApi ? e.status : 0
   }
 }
@@ -199,9 +203,9 @@ const thoiTheoDoiBan = ganTheoDoiBanWeb({ conViecDo })
 onBeforeUnmount(thoiTheoDoiBan)
 watch(() => banWeb.bao, bao => {
   if (!bao) return
-  toast.add({ id: 'ban-web-moi', title: 'Có bản mới', description: 'Tải lại trang để dùng bản mới (thao tác chưa lưu sẽ mất).',
+  toast.add({ id: 'ban-web-moi', title: chu('vo.co_ban_moi'), description: chu('vo.co_ban_moi_mo_ta'),
     icon: 'material-symbols-light:autorenew', duration: 0,
-    actions: [{ label: 'Tải lại', color: 'neutral', variant: 'outline', size: 'sm', onClick: () => taiLai() }] })
+    actions: [{ label: chu('vo.tai_lai'), color: 'neutral', variant: 'outline', size: 'sm', onClick: () => taiLai() }] })
 })
 
 onMounted(() => { void khoiDongBanWeb() })
@@ -216,44 +220,45 @@ function taiLai() {
   <div v-else class="gtdd-vo">
     <ThanhBen v-if="sanSang" v-show="!voQuanTri" v-model:mo="moThanhBen" :hep="hep" />
     <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen && !voQuanTri && !hep, 'gtdd-vo__trang--quan-tri': voQuanTri }">
-      <header v-if="sanSang && (coODiaBan || coTim || hep) && !voQuanTri" class="gtdd-vo__dau">
+      <header v-if="sanSang && !voQuanTri" class="gtdd-vo__dau">
         <UButton v-if="hep" :icon="bieuTuong('menu')" color="neutral" variant="ghost" square class="mr-auto size-10 justify-center"
-                 aria-label="Mở danh sách trang" @click="moThanhBen = true" />
+                 :aria-label="chu('vo.mo_danh_sach_trang')" @click="moThanhBen = true" />
         <ChonDiaBanWeb v-if="coODiaBan" />
-        <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
+        <UButton v-if="coTim" :label="chu('vo.tim_trang')" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
                  @click="moTim = true">
           <template #trailing><span class="flex items-center gap-0.5"><UKbd v-for="k in hienPhim(PHIM_CHUNG_K.tim)" :key="k" :value="k" size="sm" /></span></template>
         </UButton>
+        <NutNgonNguCheDo />
       </header>
-      <UAlert v-if="ngoaiTuyen.luc" color="warning" variant="subtle" :icon="bieuTuong('link_off')" title="Không có mạng"
-              :description="`Đang xem bản đồ lưu trên máy${lucLuu ? ` lúc ${lucLuu}` : ''}. Có mạng lại thì bấm F5 để đọc bản mới.`" />
+      <UAlert v-if="ngoaiTuyen.luc" color="warning" variant="subtle" :icon="bieuTuong('link_off')" :title="chu('vo.khong_co_mang')"
+              :description="chu('vo.xem_ban_do_luu', { luc: lucLuu ? chu('vo.xem_ban_do_luu_luc', { luc: lucLuu }) : '' })" />
       <UError v-if="loi" as="section" :icon="bieuTuong('error')" :clear="false" class="min-h-[60vh]"
-              :error="{ statusCode: maLoi || undefined, statusMessage: 'Không mở được giao diện', message: loi }"
+              :error="{ statusCode: maLoi || undefined, statusMessage: chu('vo.khong_mo_duoc'), message: loi }"
               :ui="{ statusMessage: 'text-2xl sm:text-3xl', message: 'text-base max-w-2xl' }">
         <template #links>
-          <UButton label="Tải lại trang" :icon="bieuTuong('doc_lai')" color="primary" size="lg" @click="taiLai" />
+          <UButton :label="chu('vo.tai_lai_trang')" :icon="bieuTuong('doc_lai')" color="primary" size="lg" @click="taiLai" />
           <TaiKhoanWeb />
         </template>
       </UError>
-      <KhungCho v-else-if="!sanSang" kieu="bang" cau="Đang mở giao diện…" />
+      <KhungCho v-else-if="!sanSang" kieu="bang" :cau="chu('vo.dang_mo')" />
       <TrangKhongCo v-if="sanSang && khongCoTrang" />
-      <UEmpty v-else-if="chuaCoDiaBanWeb" :icon="bieuTuong('add_location_alt')" title="Máy chủ chưa có địa bàn nào"
-              description="Thêm xã / phường đầu tiên ở trang Quản trị." variant="naked" class="min-h-[60vh]">
+      <UEmpty v-else-if="chuaCoDiaBanWeb" :icon="bieuTuong('add_location_alt')" :title="chu('vo.chua_co_dia_ban')"
+              :description="chu('vo.them_xa_dau')" variant="naked" class="min-h-[60vh]">
         <template #actions>
-          <UButton label="Mở trang Quản trị" color="primary" to="/quan_tri/xa" />
+          <UButton :label="chu('vo.mo_quan_tri')" color="primary" to="/quan_tri/xa" />
         </template>
       </UEmpty>
       <RouterView v-else-if="sanSang" />
     </main>
     <HopPhimTat v-if="sanSang" v-model:mo="moHopPhim" :ds-trang="dsTrang" :ten-trang="trang?.tieu_de" />
-    <UModal v-if="coTim" v-model:open="moTim" title="Tìm trang" description="Gõ tên trang, mã GCN, tên chủ hoặc tờ / thửa rồi Enter"
+    <UModal v-if="coTim" v-model:open="moTim" :title="chu('vo.tim_trang')" :description="chu('vo.tim_trang_mo_ta')"
             :ui="{ content: 'sm:max-w-xl' }">
       <template #content>
         <UCommandPalette v-model:search-term="tuTim" :groups="nhomTimDu" :fuse="TIM" :loading="timHoSo && boTim.tt.dang"
-                         :placeholder="diaBanTim != null ? 'Tìm trang, mã GCN, tên chủ, tờ / thửa…' : 'Tìm trang…'" :icon="bieuTuong('search')"
+                         :placeholder="chu(diaBanTim != null ? 'vo.tim_day' : 'vo.tim_ngan')" :icon="bieuTuong('search')"
                          close class="h-96" @update:model-value="moTim = false" @update:open="moTim = $event">
           <template v-if="timHoSo" #empty>
-            <p class="py-6 text-center text-sm text-muted">{{ boTim.tt.dang ? 'Đang tìm…' : `Không thấy gì khớp “${gonChu(tuTim)}”` }}</p>
+            <p class="py-6 text-center text-sm text-muted">{{ boTim.tt.dang ? chu('vo.dang_tim') : chu('vo.khong_thay', { tu: gonChu(tuTim) }) }}</p>
           </template>
         </UCommandPalette>
       </template>
