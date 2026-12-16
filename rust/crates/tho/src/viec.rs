@@ -505,7 +505,7 @@ pub fn lam_ocr(mt: &MoiTruong, giu: &GiuViec, kho: &KhoDem) -> Kq<&'static str> 
             mc.bao_loi(
                 &v,
                 "Máy thợ không đọc được bảng rà soát sau Bước 4 — việc không tự làm lại (tránh OCR lại); báo quản trị viên.",
-                tu([("nhat_ky", J::Chu(log_gon.clone())), ("ma_thoat", J::Nguyen(ma_thoat))]),
+                tu([("nhat_ky", J::Chu(log_gon)), ("ma_thoat", J::Nguyen(ma_thoat))]),
                 false,
             )?;
             return Ok("loi");
@@ -769,7 +769,7 @@ pub fn cac_goc_doi_ten(duong_dan: &[String]) -> Vec<(String, PathBuf)> {
             .map(|x| x.to_string_lossy().into_owned())
             .filter(|x| !x.is_empty())
             .unwrap_or_else(|| tep::chu(&p));
-        let (mut ten, mut n) = (ten_goc.clone(), 1);
+        let (mut ten, mut n) = (ten_goc, 1);
         while ra.iter().any(|x| x.0 == ten) {
             n += 1;
             ten = format!("{} ({n})", tep::ten(&p));

@@ -1239,7 +1239,7 @@ pub async fn tim_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         for (t, nguon) in &hc.to.0 {
             for n in nhuong(nguon.ds())? {
                 to_hien.insert(
-                    (nhuong(n.o("bo").and_then(V::str))?.to_string(), nhuong(n.o("to_cu").and_then(V::str))?.to_string()),
+                    (nhuong(n.o("bo").and_then(V::str))?, nhuong(n.o("to_cu").and_then(V::str))?),
                     t.to_string(),
                 );
             }

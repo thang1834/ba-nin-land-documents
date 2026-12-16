@@ -430,7 +430,7 @@ fn chay(ten: &str, vao: &[V]) -> Ra {
             };
             let (chinh, phu) = (gan(chinh, g.chinh)?, gan(phu, g.phu)?);
             let con = g.con.iter().filter_map(|&i| phu.get(i)).cloned().collect();
-            bo([V::Ds(chinh), V::Ds(phu.clone()), V::Ds(con)])
+            bo([V::Ds(chinh), V::Ds(phu), V::Ds(con)])
         }
         "geojson" => ban_do::geojson(ds(0)?, mac_dinh(1, o::CHU_TRONG))?,
         "geojson_gon" => ban_do::geojson_gon(ds(0)?)?,

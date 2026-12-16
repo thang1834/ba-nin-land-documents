@@ -351,7 +351,7 @@ fn chay(v: &VaoPhanLoai, dm: &DanhMuc, kq: &mut KetQua) -> Kq<Result<(), Thoat>>
                 Err(t) => return Ok(Err(t)),
             };
             review.push((
-                dong.clone(),
+                dong,
                 format!("Giá trị lạ ở cột \"{COL_THU_HOI}\": {gt} (không coi là thu hồi)"),
             ));
         }

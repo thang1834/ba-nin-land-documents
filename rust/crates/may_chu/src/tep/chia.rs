@@ -342,7 +342,7 @@ pub(crate) async fn goi_chia(kn: &mut PgConnection, kho: &Path, po: &PhienChia, 
         let co: Option<i64> = r.try_get("co")?;
         let Some((sha, co)) = sha.zip(co) else { continue };
         let co = u64::try_from(co).map_err(|_| Loi::Nhuong("số byte của tệp lạ"))?;
-        sha_theo_tep.insert((ma_hs.clone(), ten.clone()), sha.clone());
+        sha_theo_tep.insert((ma_hs, ten.clone()), sha.clone());
         tep_ds.push((i, ten, tren_dia(kho, &sha).then_some((sha, co))));
     }
     let mut ho_so: Vec<so_sach::chia::HoSoZip<'_>> = Vec::new();
