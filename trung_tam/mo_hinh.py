@@ -897,3 +897,18 @@ class SoDoMeta(Base):
     tu_luc: Mapped[float | None] = mapped_column(Float)
     tu_choi: Mapped[int | None] = mapped_column(BigInteger)
     cap_nhat: Mapped[datetime] = _luc()
+
+
+class Kt1SoNgay(Base):
+    """Bộ đếm lượt so của cửa Rust theo ngày (KT-1, #1073, migration sqlx 0010): mỗi (tuyến, ngày giờ Việt Nam, nguồn) một hàng,
+    cửa cộng dồn sau mỗi lần so có kết luận; không xóa khi cửa khởi động lại (khác so_do_tuyen). nguon 'kiem_soat' = lượt tạo có
+    kiểm soát mang header X-Banin-KT1, còn lại 'that' (riêng suc-khoe gồm cả health-check của Caddy)."""
+    __tablename__ = 'kt1_so_ngay'
+    __table_args__ = (_trong('nguon', ('that', 'kiem_soat')),)
+    tuyen: Mapped[str] = mapped_column(Text, primary_key=True)
+    ngay: Mapped[date] = mapped_column(Date, primary_key=True)
+    nguon: Mapped[str] = mapped_column(Text, primary_key=True)
+    so_khop: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
+    so_lech: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
+    so_5xx: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
+    cap_nhat: Mapped[datetime] = _luc()

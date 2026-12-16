@@ -84,3 +84,36 @@ def test_doc_so_do_csv():
     assert kt1.doc_so_do_csv("tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,980,1\n") == {
         "GET /api/v1/suc-khoe": 980
     }
+
+
+def test_doc_kt1_csv_suc_khoe_bo_hang_that_health_check():
+    csv_kt1 = (
+        "tuyen,ngay,nguon,so_khop,so_lech,so_5xx\n"
+        "GET /api/v1/suc-khoe,2026-12-16,that,17280,0,0\n"  # health-check Caddy: không tính
+        "GET /api/v1/suc-khoe,2026-12-16,kiem_soat,7,0,0\n"
+        "GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh,2026-12-16,that,3,0,0\n"
+        "GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh,2026-12-16,kiem_soat,7,0,0\n"
+    )
+    theo = kt1.doc_kt1_csv(csv_kt1)
+    assert theo["GET /api/v1/suc-khoe"] == {"2026-12-16": (7, 0, 0)}
+    assert theo["GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh"] == {"2026-12-16": (10, 0, 0)}
+
+
+def test_gate_csv_chuoi_sach_reset_sau_ngay_lech():
+    # Lệch ngày 14 làm lại chuỗi: chỉ 15+16+17 sạch, đủ 20 lượt / 3 ngày.
+    theo_ngay = {
+        "2026-12-13": (50, 0, 0),
+        "2026-12-14": (9, 1, 0),
+        "2026-12-15": (7, 0, 0),
+        "2026-12-16": (7, 0, 0),
+        "2026-12-17": (6, 0, 0),
+    }
+    assert kt1.ket_luan_kt1_csv(theo_ngay).startswith("ĐẠT gate đếm — 20 lượt khớp / 3 ngày sạch")
+    # 5xx cũng reset chuỗi như lệch.
+    theo_ngay["2026-12-16"] = (7, 0, 1)
+    assert kt1.ket_luan_kt1_csv(theo_ngay).startswith("CHƯA ĐỦ — chuỗi sạch hiện tại 6/20")
+
+
+def test_gate_csv_du_luot_nhung_thieu_ngay_chua_dat():
+    theo_ngay = {"2026-12-16": (25, 0, 0), "2026-12-17": (25, 0, 0)}
+    assert kt1.ket_luan_kt1_csv(theo_ngay).startswith("CHƯA ĐỦ — chuỗi sạch hiện tại 50/20 lượt khớp, 2/3 ngày")
