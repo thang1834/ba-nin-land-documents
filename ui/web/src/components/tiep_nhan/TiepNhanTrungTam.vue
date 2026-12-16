@@ -563,7 +563,7 @@ const nhanTrang = computed(() => {
       <UIcon :name="bieuTuong('photo_camera')" class="size-4 text-success" />
       <span class="truncate" :title="nhanTripod(tripod)">Tripod: {{ nhanTripod(tripod) }}</span>
       <!-- 18/11/2026: phím chụp hiện bằng UKbd (trước là chữ trong tooltip) -->
-      <span class="flex items-center gap-1 text-xs text-muted"><UKbd value="F8" size="sm" /> GCN <UKbd value="F9" size="sm" /> GT</span>
+      <span class="flex items-center gap-1 text-xs text-muted"><UKbd :value="KT.chup_gcn[0]" size="sm" /> GCN <UKbd :value="KT.chup_gt[0]" size="sm" /> GT</span>
       <USelect v-model="thonMoi" :items="ds?.thon ?? []" :placeholder="chuThon(capXaDangChon())" size="sm" class="ml-auto w-40" />
       <UButton label="Hồ sơ mới" :icon="bieuTuong('add')" size="sm" :disabled="!thonMoi" :loading="dangTao" @click="hoSoMoi" />
     </div>
@@ -655,7 +655,7 @@ const nhanTrang = computed(() => {
             <UFieldGroup>
               <UInput :id="ID_O_MA" v-model="oMa" placeholder="Mã hồ sơ (ví dụ AB 00305474)" class="w-64 font-mono" @update:model-value="daSuaMa = true"
                       @keydown.enter="luuMa" @keydown="phimOMa" />
-              <UTooltip :text="nhanLuuMa" :kbds="['enter']">
+              <UTooltip :text="nhanLuuMa" :kbds="KT.luu_ma">
                 <UButton :icon="bieuTuong(ct.can_kiem && ct.ma ? 'check_circle' : 'save')" :aria-label="nhanLuuMa" :disabled="!oMa.trim() || dangGhi"
                          @click="luuMa" />
               </UTooltip>
@@ -728,10 +728,10 @@ const nhanTrang = computed(() => {
             <span v-if="trangXem?.canh_bao.length" class="text-xs text-warning">{{ trangXem.canh_bao.join(', ') }}</span>
             <span class="ml-auto" />
             <template v-if="chupDuoc">
-              <UTooltip text="Chụp GCN" :kbds="['F8']">
+              <UTooltip text="Chụp GCN" :kbds="KT.chup_gcn">
                 <UButton label="Chụp GCN" :icon="bieuTuong('add_a_photo')" size="sm" :loading="dangChup" :disabled="dangChup" @click="chupTripod('GCN')" />
               </UTooltip>
-              <UTooltip text="Chụp GT" :kbds="['F9']">
+              <UTooltip text="Chụp GT" :kbds="KT.chup_gt">
                 <UButton label="Chụp GT" :icon="bieuTuong('add_a_photo')" color="neutral" variant="outline" size="sm" :disabled="dangChup"
                          @click="chupTripod('GT')" />
               </UTooltip>
@@ -739,10 +739,10 @@ const nhanTrang = computed(() => {
                        title="Chụp lại trang này" @click="chupTripod('GCN', true)" />
             </template>
             <template v-if="chuaChuyen && trangXem">
-              <UTooltip text="Xoay trái" :kbds="['shift', 'r']">
+              <UTooltip text="Xoay trái" :kbds="KT.xoay_trai">
                 <UButton :class="NUT_CHAM" :icon="bieuTuong('rotate_left')" color="neutral" variant="ghost" aria-label="Xoay trái" :disabled="dangGhi" @click="xoay(-90)" />
               </UTooltip>
-              <UTooltip text="Xoay phải" :kbds="['r']">
+              <UTooltip text="Xoay phải" :kbds="KT.xoay_phai">
                 <UButton :class="NUT_CHAM" :icon="bieuTuong('rotate_right')" color="neutral" variant="ghost" aria-label="Xoay phải" :disabled="dangGhi" @click="xoay(90)" />
               </UTooltip>
               <UDropdownMenu :items="MUC_ANH">

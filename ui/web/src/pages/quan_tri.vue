@@ -19,6 +19,9 @@
 // nên lưu ở mục này thì mục kia dựng lại. Trang miễn cổng địa bàn (máy chủ chưa có địa bàn).
 // 18/11/2026 — dải "Đang chạy: …" theo việc mở của địa bàn đang chọn trên máy chủ trung tâm (api/viec-web.ts); việc ở máy thợ / máy chủ
 // không khóa sửa nên dải không kèm "chờ xong mới sửa được" và không khóa nút.
+// 16/12/2026 (UX-6 — chung/man-hep.ts): cửa sổ dưới 860 px không có thanh bên cố định 248 px, ruột thanh bên
+// (quan_tri_dia_ban/ThanhBenQuanTri.vue) thành ngăn trượt USlideover bên trái mở bằng nút ☰ ở hàng đầu của trang; chọn một mục /
+// Esc / chạm ngoài thì đóng, vùng trang không chừa lề trái (AppShell). Màn rộng giữ như cũ.
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
@@ -27,12 +30,14 @@ import { trangThai } from '../api/trang-thai'
 import { useViecWeb } from '../api/viec-web'
 import { bieuTuong } from '../bieu-tuong'
 import ChonDiaBanWeb from '../components/chung/ChonDiaBanWeb.vue'
+import { ganDongNganTruot, useManHep } from '../components/chung/man-hep'
 import HopThemDiaBan from '../components/quan_tri_dia_ban/HopThemDiaBan.vue'
 import MucThon from '../components/quan_tri_dia_ban/MucThon.vue'
 import MucTinh from '../components/quan_tri_dia_ban/MucTinh.vue'
 import MucTo from '../components/quan_tri_dia_ban/MucTo.vue'
 import MucTongQuan from '../components/quan_tri_dia_ban/MucTongQuan.vue'
 import MucXa from '../components/quan_tri_dia_ban/MucXa.vue'
+import ThanhBenQuanTri from '../components/quan_tri_dia_ban/ThanhBenQuanTri.vue'
 import { duongMuc, MUC, mucTu, type DiaBan, type MaMuc, type TinhTq } from '../components/quan_tri_dia_ban/quan-tri'
 import KhungDiaBanTt from '../components/may_tho/KhungDiaBanTt.vue'
 import MucBoBanDo from '../components/quan_tri_ban_do/MucBoBanDo.vue'
@@ -78,6 +83,11 @@ const theoDiaBan = computed(() => muc.value === 'to' || muc.value === 'bo_ban_do
 const daMo = reactive(new Set<MaMuc>())
 watch(muc, m => { daMo.add(m) }, { immediate: true })
 
+// màn hẹp (dưới 860 px): thanh bên thành ngăn trượt, mở bằng nút ☰ ở hàng đầu; chọn mục / đổi bề rộng qua mốc thì đóng (man-hep.ts)
+const hep = useManHep()
+const moBen = ref(false)
+ganDongNganTruot(moBen, hep, () => route.path)
+
 const dangChon = computed(() => ds.value.find(d => d.ma === nc.value?.dia_ban))
 const capXa = computed(() => dangChon.value?.cap_xa ?? '')
 const menu = computed<NavigationMenuItem[]>(() => {
@@ -108,26 +118,21 @@ function them() {
 
 <template>
   <div class="gtdd-qt">
-    <aside class="gtdd-qt__ben" aria-label="Quản trị">
-      <div class="gtdd-qt__ten">
-        <UIcon :name="bieuTuong('admin_panel_settings')" class="size-6" />
-        <div>
-          <div class="text-sm font-semibold leading-tight">Quản trị</div>
-          <div class="text-xs text-[var(--gtdd-chu-phu)]">Bá Nin · quản trị viên</div>
-        </div>
-      </div>
-      <UNavigationMenu orientation="vertical" :items="menu" color="neutral" class="gtdd-qt__menu" />
-      <div class="mt-auto flex flex-col gap-2">
-        <div v-if="chayWeb" class="gtdd-qt__chay" role="status">Đang chạy: {{ chayWeb }}</div>
-        <USeparator />
-        <!-- 28/11/2026, người dùng "bỏ text đi": chỉ mũi tên, tên ở tooltip / aria-label -->
-        <UTooltip text="Về chương trình">
-          <UButton :icon="bieuTuong('arrow_back')" to="/" color="neutral" variant="ghost" class="self-start" aria-label="Về chương trình" />
-        </UTooltip>
-      </div>
+    <!-- màn hẹp (dưới 860 px — man-hep.ts): không có thanh bên cố định, ruột thanh bên nằm trong ngăn trượt bên trái, mở bằng nút ☰
+         ở hàng đầu; chọn một mục thì đóng -->
+    <USlideover v-if="hep" v-model:open="moBen" side="left" title="Quản trị"
+                :ui="{ content: 'max-w-[280px] bg-[var(--gtdd-thanh-ben)]', body: 'flex p-3 sm:p-3' }">
+      <template #body>
+        <ThanhBenQuanTri :menu="menu" :chay-web="chayWeb" an-ten @chon="moBen = false" />
+      </template>
+    </USlideover>
+    <aside v-else class="gtdd-qt__ben" aria-label="Quản trị">
+      <ThanhBenQuanTri :menu="menu" :chay-web="chayWeb" />
     </aside>
 
     <header class="gtdd-qt__dau">
+      <UButton v-if="hep" :icon="bieuTuong('menu')" color="neutral" variant="ghost" square class="mr-auto size-10 justify-center"
+               aria-label="Mở danh sách mục quản trị" @click="moBen = true" />
       <ChonDiaBanWeb />
     </header>
 
@@ -177,8 +182,6 @@ function them() {
 .gtdd-qt { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
 .gtdd-qt__ben { position: fixed; inset: 0 auto 0 0; z-index: 20; display: flex; flex-direction: column; gap: 12px; width: var(--gtdd-quan-tri-rong);
   padding: 14px 12px 12px; overflow: hidden auto; background: var(--gtdd-thanh-ben); border-right: 1px solid var(--gtdd-thanh-ben-vien); }
-.gtdd-qt__ten { display: flex; align-items: center; gap: 10px; padding: 2px 8px 10px; border-bottom: 1px solid var(--gtdd-thanh-ben-vien); }
-.gtdd-qt__chay { padding: 6px 10px; border-radius: 8px; background: #fef9c3; font-size: 13px; }
 .gtdd-qt__dau { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-height: 28px; min-width: 0; }
 </style>
 
