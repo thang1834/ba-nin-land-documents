@@ -1,6 +1,7 @@
 # Dependabot (BM-4, docs/bao-tri.md mục 3c; mở rộng 16/12/2026 theo chốt của Walter):
 # nâng bản định kỳ hằng tháng cho action, crate, pip, npm — gom nhóm, chờ bản mới đủ
 # 7 ngày tuổi (cooldown, đúng quy ước tuổi tối thiểu mục 3c) mới mở PR.
+# Chỉ gom minor/patch: nâng major (pandas 3, TypeScript 7...) là việc riêng có kiểm chứng, không trộn vào PR tháng.
 # PR Dependabot ở branch dependabot/* nên KHÔNG tự gộp (workflow Tự gộp chỉ nhận claude/*)
 # — người duyệt xem rồi gộp. Cảnh báo lỗ hổng (Dependabot alerts) bật ở
 # Settings → Advanced Security (Code security) của kho, không khai được ở đây.
@@ -16,6 +17,7 @@ updates:
     groups:
       actions:
         patterns: ['*']
+        update-types: ['minor', 'patch']
   - package-ecosystem: cargo
     directory: /rust
     schedule:
@@ -26,6 +28,7 @@ updates:
     groups:
       crates:
         patterns: ['*']
+        update-types: ['minor', 'patch']
   - package-ecosystem: pip
     directory: /
     schedule:
@@ -36,6 +39,7 @@ updates:
     groups:
       pip:
         patterns: ['*']
+        update-types: ['minor', 'patch']
   - package-ecosystem: npm
     directory: /ui/web
     schedule:
@@ -46,3 +50,4 @@ updates:
     groups:
       npm:
         patterns: ['*']
+        update-types: ['minor', 'patch']

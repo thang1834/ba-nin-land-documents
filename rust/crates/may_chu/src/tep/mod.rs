@@ -450,6 +450,11 @@ fn ra(app: &UngDung, dau: &Parts, tl: TraTep) -> Response<Body> {
     for (ten, gt) in [crate::tra_loi::COOP, crate::tra_loi::CORP] {
         h.entry(ten).or_insert(gt);
     }
+    // bao_mat gắn no-store cho mọi JSON chưa tự đặt Cache-Control (#1034) — kể cả lỗi/JSON của tuyến tệp
+    if h.get(header::CONTENT_TYPE).is_some_and(|k| k.as_bytes().starts_with(b"application/json")) {
+        h.entry(header::CACHE_CONTROL)
+            .or_insert(HeaderValue::from_static("no-store"));
+    }
     if h.get(header::CONTENT_TYPE).is_some_and(|k| k.as_bytes().starts_with(b"text/html"))
         && !h.contains_key(header::CONTENT_SECURITY_POLICY)
     {
