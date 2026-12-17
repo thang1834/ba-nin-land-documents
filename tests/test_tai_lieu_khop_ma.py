@@ -119,7 +119,7 @@ def test_co_argparse_cua_tung_script_co_trong_tai_lieu():
 CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--help': 'cờ có sẵn của argparse',
     '--khong-ocr': 'cờ dong_goi.py đã bỏ 16/11/2026 (gói mặc định không kèm OCR) — tài liệu nhắc để nói về gói loại BaNin_KhongOCR cũ',
-    '--che-do': 'cờ dong_goi.py đã bỏ 22/11/2026 cùng chế độ kho Drive — docs/dong-goi.md (đã xoá 17/12/2026), bảng mốc docs/bao-tri.md còn nhắc',
+    '--che-do': 'cờ dong_goi.py đã bỏ 22/11/2026 cùng chế độ kho Drive — docs/dong-goi.md, bảng mốc docs/bao-tri.md còn nhắc',
     '--tham-gia': 'cờ đã bỏ (29/10/2026) — bảng mốc docs/bao-tri.md còn nhắc',
     '--chi-doi-ten': 'cờ dong_goi.py — đóng gói gỡ 24/11/2026; bảng mốc docs/bao-tri.md còn nhắc',
     '--chi-ra-soat': 'cờ dong_goi.py — đóng gói gỡ 24/11/2026; bảng mốc docs/bao-tri.md còn nhắc',
@@ -153,7 +153,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--nd-cao': 'biến CSS chiều cao hai khung trang Nhập đơn đăng ký (docs/giao-dien.md), không phải cờ dòng lệnh',
     '--nd-trai': 'biến CSS độ rộng khung đầu trang Nhập đơn đăng ký (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--now': 'tham số của systemctl enable/disable --now (docs/quan-tri-may-chu.md mục kho tệp: tắt/bật timer kho Drive)',
-    '--no-pager': 'tham số của journalctl (docs/kt1-so-rust.md: đọc nhật ký cửa banin-cua)',
+    '--no-pager': 'tham số của journalctl (docs/kt1-so-rust.md: xuất nhật ký cửa banin-cua ra cua.log)',
 }
 
 
