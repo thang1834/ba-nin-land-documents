@@ -1,4 +1,4 @@
-// ESLint của giao diện (người dùng chốt 28/11/2026 — câu hỏi 5 của docs/chuyen-giao-dien/nang-nuxt-ui-4-13.md). Chỉ bắt lỗi thật và
+// ESLint của giao diện (người dùng chốt 28/11/2026 — câu hỏi 5 của docs/chuyen-giao-dien/nang-nuxt-ui-4-13.md (đã xoá 17/12/2026)). Chỉ bắt lỗi thật và
 // lớp Tailwind lệch chủ đề (cấu hình @nuxt/ui/eslint: `text-gray-500` thay vì `text-muted`…); không có quy tắc kiểu dáng / định dạng.
 // Chạy: `npm run lint` (nằm trong `npm run check`). Quy tắc tắt có chủ đích ghi lý do ngay cạnh.
 import { fileURLToPath } from 'node:url'

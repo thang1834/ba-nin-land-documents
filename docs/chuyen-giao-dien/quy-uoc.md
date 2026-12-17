@@ -4,7 +4,7 @@
 
 > 16/11/2026: máy chủ tiếp nhận 8510 (và cầu `ui/api/cau_tiep_nhan.py`, trang Tiếp nhận chế độ trên máy) đã bỏ — tiếp nhận điện thoại qua máy chủ trung tâm ([docs/may-chu-trung-tam.md](../may-chu-trung-tam.md)). Các đoạn dưới về 8510 là ghi chép lúc đó.
 
-Tài liệu cho các phiên trang (đợt 2: C1–C5) và phiên điều phối. Viết theo mã nền móng ở nhánh `claude/giao-dien-nen-mong` (10/11/2026). Chỗ nào khác [ke-hoach.md](ke-hoach.md) hay [10-tong-hop.md](10-tong-hop.md) thì **tài liệu này thắng** (đã chốt khi dựng nền móng, lý do ghi ở mục 11).
+Tài liệu cho các phiên trang (đợt 2: C1–C5) và phiên điều phối. Viết theo mã nền móng ở nhánh `claude/giao-dien-nen-mong` (10/11/2026). Chỗ nào khác `ke-hoach.md` (đã xoá 17/12/2026) hay `10-tong-hop.md` (đã xoá 17/12/2026) thì **tài liệu này thắng** (đã chốt khi dựng nền móng, lý do ghi ở mục 11).
 
 Trang mẫu để chép: **Báo cáo ngày** (từ 11/11/2026 là một tab của trang Tiến độ) — máy chủ `ui/api/routers/tien_do_bao_cao_ngay.py`, giao diện `ui/web/src/components/tien_do/BaoCaoNgay.vue`, test `tests/api/test_api_bao_cao_ngay.py`.
 
@@ -53,7 +53,7 @@ cd ui/web && npm ci && npm run build
 
 Node 24.x, npm 11.x (`devEngines` chặn bản khác). `npm run check` = build + kiểm cỡ gói + `vue-tsc` + ESLint (`npm run lint`) + `vitest run`. Không chạy `npm audit fix --force`.
 
-**ESLint** (29/11/2026, người dùng chốt có — câu hỏi 5 của [nang-nuxt-ui-4-13.md](nang-nuxt-ui-4-13.md)): `cd ui/web && npm run lint` (cấu hình `ui/web/eslint.config.js`). Chỉ bắt lỗi thật (bộ khuyên dùng của ESLint, typescript-eslint, `eslint-plugin-vue` mức *essential*) và lớp Tailwind lệch chủ đề của cấu hình `@nuxt/ui/eslint` (màu bảng viết thẳng như `text-gray-500` → `text-muted`, lớp đá nhau như `flex grid`); không có quy tắc kiểu dáng / định dạng — đừng thêm, đừng định dạng lại hàng loạt. Cảnh báo (mức `warn`) cũng làm `npm run lint` đỏ (script `lint` đặt số cảnh báo tối đa là 0). Quy tắc tắt có chủ đích và chỗ tắt theo dòng phải kèm lý do ngay cạnh.
+**ESLint** (29/11/2026, người dùng chốt có — câu hỏi 5 của `nang-nuxt-ui-4-13.md` (đã xoá 17/12/2026)): `cd ui/web && npm run lint` (cấu hình `ui/web/eslint.config.js`). Chỉ bắt lỗi thật (bộ khuyên dùng của ESLint, typescript-eslint, `eslint-plugin-vue` mức *essential*) và lớp Tailwind lệch chủ đề của cấu hình `@nuxt/ui/eslint` (màu bảng viết thẳng như `text-gray-500` → `text-muted`, lớp đá nhau như `flex grid`); không có quy tắc kiểu dáng / định dạng — đừng thêm, đừng định dạng lại hàng loạt. Cảnh báo (mức `warn`) cũng làm `npm run lint` đỏ (script `lint` đặt số cảnh báo tối đa là 0). Quy tắc tắt có chủ đích và chỗ tắt theo dòng phải kèm lý do ngay cạnh.
 
 ### 2.2 Máy chủ thử ở cổng 8502 — luôn trên BẢN SAO dữ liệu, không trên `data/` thật
 
@@ -147,7 +147,7 @@ Quy tắc:
 - Cổng: lần tải đầu của trang bắt `LoiApi`; `laCong(e)` → `<BlockedPageNotice :loi="e" />` thay thân trang.
 - Nạp lại khi ngữ cảnh đổi: `watch(() => trangThai.lanDoiNguCanh, napLai, { immediate: true })`. Việc vừa xong: `useViec(() => napLai())`. Ô đang gõ / đệm chưa lưu KHÔNG được mất vì nạp lại do nguồn khác (05 mục 5 điểm 21) — trang có form tự giữ bản nháp.
 - Việc của trang: nút ▶ của trang (khóa khi `viec.tt?.dang_chay`, câu lý do đúng chữ) + `<JobPanel nhan="<nhãn việc>" canh-bao-dung="…" />` (đang chạy: câu + log + ⏹ Dừng → Xác nhận dừng; xong: hộp kết quả + khối gập log). Câu riêng: prop `cau-dang-chay`, `cau-ket-qua`.
-- **Thành phần: chỉ dùng component Nuxt UI v4** (28/11/2026, người dùng: "chúng ta dùng các component chuẩn nuxt 4 nhé không dùng nuxt 3 đâu"). Dự án dùng Nuxt UI v4 qua plugin Vite, không dùng framework Nuxt — "chuẩn Nuxt 4" = component / composable / API của Nuxt UI v4 bản đang ghim ở `ui/web/package.json` (4.13.1 từ khi PR N0 gộp — [nang-nuxt-ui-4-13.md](nang-nuxt-ui-4-13.md)). Nút `UButton` (gợi ý `UTooltip`, phím `UKbd`), ô nhập `UInput` / `UInputNumber` / `UTextarea`, ô chọn `USelect` / `USelectMenu` / `UInputMenu`, nhãn ô `UFormField`, tích / gạt `UCheckbox` / `USwitch`, nhóm nút chọn một / nhiều `UToggleGroup` (từ 4.13) hoặc `URadioGroup` / `UCheckboxGroup`, gập mở `UCollapsible` / `UAccordion`, vạch `USeparator`, hộp `UModal` / `USlideover` / `UPopover` (hỏi lại = `useHoiRoiTrang` / `ConfirmPopover`), báo = thông báo nổi (`thongBao` / `baoLoi`) hoặc `HopThongBao` (`UAlert`), chờ `USkeleton` (`KhungCho`), trống `UEmpty`, chia trang `UPagination` (`Paginator`), tab `UTabs`, bảng = `BangDuLieu` (`UTable`). Không viết `<button>`, `<input>` (trừ `type="file"` ẩn mở bằng nút), `<select>`, `<textarea>`, `<details>`, `<hr>`, lớp phủ `role="dialog"` tự dựng, gợi ý bằng thuộc tính `title` ngoài ô lưới; không dùng tên / prop của Nuxt UI v2 / v3 (`UButtonGroup`, `UDivider`, `UFormGroup`, `options`, `value-attribute`, `prevent-close`, `timeout`, `color="gray"`…). Chỗ buộc phải tự dựng (lưới gõ như Excel, ô chọn gõ được `OChon`, phần tử nội dung như `iframe` / `canvas`) ghi vào danh sách ngoại lệ ở [giao-dien.md](../giao-dien.md) mục 1 kèm lý do trong cùng PR. Vitest `ui/web/tests/thanh-phan-chuan.test.ts` (29/11/2026, T1) quét phần template của `src/**/*.vue` và đỏ khi có thẻ thuần ở trên (trừ `<input type="file" class="hidden">`) ngoài danh sách `GIU_RIENG` của test — chỗ giữ riêng khai ở cả hai nơi.
+- **Thành phần: chỉ dùng component Nuxt UI v4** (28/11/2026, người dùng: "chúng ta dùng các component chuẩn nuxt 4 nhé không dùng nuxt 3 đâu"). Dự án dùng Nuxt UI v4 qua plugin Vite, không dùng framework Nuxt — "chuẩn Nuxt 4" = component / composable / API của Nuxt UI v4 bản đang ghim ở `ui/web/package.json` (4.13.1 từ khi PR N0 gộp — `nang-nuxt-ui-4-13.md` (đã xoá 17/12/2026)). Nút `UButton` (gợi ý `UTooltip`, phím `UKbd`), ô nhập `UInput` / `UInputNumber` / `UTextarea`, ô chọn `USelect` / `USelectMenu` / `UInputMenu`, nhãn ô `UFormField`, tích / gạt `UCheckbox` / `USwitch`, nhóm nút chọn một / nhiều `UToggleGroup` (từ 4.13) hoặc `URadioGroup` / `UCheckboxGroup`, gập mở `UCollapsible` / `UAccordion`, vạch `USeparator`, hộp `UModal` / `USlideover` / `UPopover` (hỏi lại = `useHoiRoiTrang` / `ConfirmPopover`), báo = thông báo nổi (`thongBao` / `baoLoi`) hoặc `HopThongBao` (`UAlert`), chờ `USkeleton` (`KhungCho`), trống `UEmpty`, chia trang `UPagination` (`Paginator`), tab `UTabs`, bảng = `BangDuLieu` (`UTable`). Không viết `<button>`, `<input>` (trừ `type="file"` ẩn mở bằng nút), `<select>`, `<textarea>`, `<details>`, `<hr>`, lớp phủ `role="dialog"` tự dựng, gợi ý bằng thuộc tính `title` ngoài ô lưới; không dùng tên / prop của Nuxt UI v2 / v3 (`UButtonGroup`, `UDivider`, `UFormGroup`, `options`, `value-attribute`, `prevent-close`, `timeout`, `color="gray"`…). Chỗ buộc phải tự dựng (lưới gõ như Excel, ô chọn gõ được `OChon`, phần tử nội dung như `iframe` / `canvas`) ghi vào danh sách ngoại lệ ở [giao-dien.md](../giao-dien.md) mục 1 kèm lý do trong cùng PR. Vitest `ui/web/tests/thanh-phan-chuan.test.ts` (29/11/2026, T1) quét phần template của `src/**/*.vue` và đỏ khi có thẻ thuần ở trên (trừ `<input type="file" class="hidden">`) ngoài danh sách `GIU_RIENG` của test — chỗ giữ riêng khai ở cả hai nơi.
 - Hộp thông báo: `<HopThongBao muc="info|warning|error|success" cau="…" />` (markdown nhẹ an toàn). Dữ liệu người dùng (tên thôn, sheet, tên người gửi…) chỉ hiện dạng văn bản (`{{ }}`), không `v-html`, không ghép vào chuỗi markdown chưa thoát.
 - Bảng: mọi bảng đi qua bảng dùng chung `components/chung/bang/BangDuLieu.vue` (13/11/2026 — cột STT, sắp xếp, tìm, lọc cột, ẩn / hiện cột, phân trang, tải CSV; [giao-dien.md](../giao-dien.md) mục 1), không viết `UTable` / `<table>` thẳng trong trang (test `mã nguồn giao diện: bảng` của `ui/web/tests/bang-du-lieu.test.ts` chặn; chỗ giữ riêng khai ở `GIU_RIENG` trong test kèm lý do). Bảng chỉ đọc: `<BangChiDoc :cot :dong ten-csv="…" :cao="400" />` (vỏ của BangDuLieu, Q12).
 - Biểu tượng: thêm vào `src/bieu-tuong.ts` (khóa = tên Material như `ui/app.py ICON`, giá trị `material-symbols-light:<tên>`; kiểm tên có trong `node_modules/@iconify-json/material-symbols-light/icons.json`), dùng `bieuTuong('ten')`. Không ghép tên biểu tượng lúc chạy, không dùng bộ biểu tượng chưa cài (build lỗi là đúng).
@@ -253,7 +253,7 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 
 **Kiểm**
 - [ ] `python -X utf8 -m pytest tests/ -q`, `cd ui/web && npm ci && npm run check` xanh; README số test đã sửa.
-- [ ] Đã port thay đổi của trang Streamlit sau `87b3579` (`git diff 87b3579 origin/main -- <file trang>`, `thay-doi-trong-khi-chuyen.md`).
+- [ ] Đã port thay đổi của trang Streamlit sau `87b3579` (`git diff 87b3579 origin/main -- <file trang>`, `thay-doi-trong-khi-chuyen.md` (đã xoá 17/12/2026)).
 - [ ] Danh sách kiểm mục D của trang đánh dấu đủ.
 - [ ] Không commit `ui/web/dist`.
 
@@ -379,7 +379,7 @@ Kết quả thử ở mục 12 (gói `api` và `core` biên dịch và chạy đ
 
 ## 11. Lệch kế hoạch / quyết định của nền móng
 
-1. **Bận = 423** (theo bảng 10-tong-hop 4b), không giữ 409 cho bận.
+1. **Bận = 423** (theo bảng 10-tong-hop 4b, `10-tong-hop.md` đã xoá 17/12/2026), không giữ 409 cho bận.
 2. **Thêm mã:** `loi_nghiep_vu` (SystemExit của lõi → 422), `file_hong`, `qua_lon` (413), `loi_kho` (502), `khong_co` / `sai_phuong_thuc`, `chi_che_do_may`, `da_co`.
 3. **Chế độ kho, đọc danh sách địa bàn lỗi** ở cổng 2 → 502 `loi_kho` với câu lỗi kho (Streamlit gộp vào câu "đăng nhập Gmail"; tách để người dùng thấy đúng nguyên nhân).
 4. **Header ngữ cảnh so cả ở GET** khi có (SPA luôn gửi), không chỉ ở lệnh ghi.
@@ -388,7 +388,7 @@ Kết quả thử ở mục 12 (gói `api` và `core` biên dịch và chạy đ
 7. **Không sửa `ui/core/runner.py`**: số thứ tự dòng log làm bằng cách thay bộ đệm dòng của runner bằng deque đếm (`api/viec.py` `_DemDong`) — phiên sửa lõi có thể đưa bộ đếm vào runner sau.
 8. **Fixture test ở `tests/co_dinh_api.py`** thay vì `tests/api/conftest.py` (mục 7.4).
 9. **Router có thể khai `khoi_tao(dv)`** để đăng ký với dịch vụ khi dựng app.
-10. **Bỏ `min-release-age`** khỏi `.npmrc`: Vite 8.3.7 (bản 00-cong-nghe chọn) mới phát hành 1 ngày.
+10. **Bỏ `min-release-age`** khỏi `.npmrc`: Vite 8.3.7 (bản `00-cong-nghe.md` chọn, đã xoá 17/12/2026) mới phát hành 1 ngày.
 
 ---
 

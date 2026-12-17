@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Thẻ "Cần quy chủ" (06-ban-do.md mục 3.1.2 điểm 3, D.50, D.80): còn / tổng, Ẩn đã quy chủ (mặc định bật), ô Tờ theo tờ đang xem (tự chọn
+// Thẻ "Cần quy chủ" (06-ban-do.md mục 3.1.2 điểm 3, đã xoá 17/12/2026, D.50, D.80): còn / tổng, Ẩn đã quy chủ (mặc định bật), ô Tờ theo tờ đang xem (tự chọn
 // tờ khác thì giữ tới lần tờ đang xem đổi), ô Thửa. Chọn thửa → trang mở tờ, tô đỏ + phóng tới, mở thẻ (cảnh báo khi tờ chưa đọc ở bộ chính).
 import { computed, ref, watch } from 'vue'
 

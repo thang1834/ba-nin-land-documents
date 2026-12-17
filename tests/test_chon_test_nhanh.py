@@ -77,8 +77,8 @@ def test_helper_test_va_readme_khong_tu_chan():
     assert "tests/test_tai_lieu_khop_ma.py" in r["pytest"]
     # helper lạ vẫn tự chặn như cũ
     assert chon.chon(["tests/conftest.py"])["can_kiem_tong"]
-    # .gitignore (PR #1062) không tự chặn: không mã chạy, không cần Kiểm tổng
-    r = chon.chon([".gitignore", "ui/web/.gitignore"])
+    # .gitignore (PR #1062) / .editorconfig (PR #1126) không tự chặn: không mã chạy, không cần Kiểm tổng
+    r = chon.chon([".gitignore", "ui/web/.gitignore", ".editorconfig"])
     assert not r["can_kiem_tong"] and not r["pytest"] and not r["vitest"]
     # ui/core/ban_do.py chỉ kéo test gốc, không kéo test máy chủ trùng tên (Kiểm nhanh #55)
     r = chon.chon(["ui/core/ban_do.py"])
