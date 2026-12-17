@@ -1363,7 +1363,9 @@ def test_to_thua_bddc_va_xem_lai():
         assert validate.ly_do_xem_lai({**row, 'AJ': '', 'AK': ''}) == []               # cả hai trống: không xem lại
         assert validate.ly_do_xem_lai({**row, 'D': ''})[0] == 'Thiếu D'
         bad = validate.ap_dung_dia_chi_bddc({**row, 'X': 'Thôn Sen Hồ, xã Quảng Minh, huyện Việt Yên, tỉnh Bắc Giang', 'V': '', 'W': ''})
-        assert bad['B'] == '' and bad['X'] == 'Thôn Sen Hồ, xã Quảng Minh, huyện Việt Yên, tỉnh Bắc Giang' and validate.ly_do_xem_lai(bad) == []
+        # địa chỉ không tra được phường nhưng địa bàn Việt Yên có mã ĐVHC mặc định 07777 (Walter chốt 16/12/2026)
+        assert bad['B'] == '07777' and bad['X'] == 'Thôn Sen Hồ, xã Quảng Minh, huyện Việt Yên, tỉnh Bắc Giang' \
+            and validate.ly_do_xem_lai(bad) == []
     finally:
         config.dat_dia_ban(cu_db, root=cu_root, root_mau=cu_mau)
 
