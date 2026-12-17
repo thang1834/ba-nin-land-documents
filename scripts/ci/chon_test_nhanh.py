@@ -42,9 +42,10 @@ def chon(files):
             pytest.add("tests/test_cau_hinh_github.py"); continue
         if f.startswith(".github/workflows/"):
             can_tong = True; ly_do.append(f"đổi workflow khác: {f}"); continue
-        if f == ".gitignore" or f.endswith("/.gitignore"):
-            # chỉ quy tắc bỏ qua file của git, không mã chạy: như docs, không chạy test
-            # (PR #1062 thêm mẫu bí mật vào .gitignore bị chặn CẦN KIỂM TỔNG); Kiểm tổng trước deploy vẫn bắt nếu lỡ bỏ qua file cần thiết
+        if f in (".gitignore", ".editorconfig") or f.endswith(("/.gitignore", "/.editorconfig")):
+            # chỉ quy tắc bỏ qua file của git / định dạng editor, không mã chạy: như docs, không chạy test
+            # (PR #1062 thêm mẫu bí mật vào .gitignore bị chặn CẦN KIỂM TỔNG; PR #1126 thêm .editorconfig
+            # cũng bị chặn như vậy ở Kiểm nhanh #215); Kiểm tổng trước deploy vẫn bắt nếu lỡ bỏ qua file cần thiết
             continue
         if f.startswith("docs/") or f.endswith(".md"):
             if f == "README.md":
