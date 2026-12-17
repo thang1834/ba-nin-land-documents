@@ -329,6 +329,34 @@ def test_ghep_nhan_dat_nho_vao_thua_khong_so():
     assert ghep.ghep([lon, nho, dai, xa], texts, MA, 44)[0][1]['so_thua'] is None
 
 
+def test_ghep_guard_so_thua_0_va_don_canh_bao_sau_ghep_dat_nho():
+    """17/12/2026 (#1115): số thửa đánh từ 1 — nhãn "0" không phải số thửa (Minh Đức tờ 48 = 278: 278_0, đúng 276).
+    Trước: đa giác chỉ có nhãn "0" mang so_thua=0 không cảnh báo; "0" lọt vào so_khac / cảnh báo nhiều số.
+    Kèm: nhãn đất nhỏ đã ghép về thửa của nó thì thửa chứa nhãn bỏ cả cảnh báo "chưa chọn được theo diện tích"
+    (trước chỉ bỏ so_khac + cảnh báo "nhiều số thửa trong một thửa", cảnh báo mới của #1114 sót lại)."""
+    dg = [[(0, 0), (20, 0), (20, 10.6), (0, 10.6)]]                       # 212 m²
+    t, tk = ghep.ghep(dg, [{'level': 'L13', 'lines': ['0'], 'x': 2, 'y': 5}], MA, so_to=48)
+    assert t[0]['so_thua'] is None and 'không có số thửa' in t[0]['canh_bao'] and tk['co_so_thua'] == 0, t
+    texts = [{'level': 'L13', 'lines': ['0'], 'x': 2, 'y': 5},
+             {'level': 'L99', 'lines': ['276', '212.0', 'ONT'], 'x': 10, 'y': 5}]
+    t = ghep.ghep(dg, texts, MA, so_to=48)[0][0]
+    assert t['so_thua'] == 276 and t['so_khac'] == [] and 'nhiều số thửa' not in t['canh_bao'], t
+    # node "0 / diện tích khớp" cũng không thắng số thật rời
+    texts = [{'level': 'L13', 'lines': ['0', '212.0', 'ONT'], 'x': 2, 'y': 5},
+             {'level': 'L13', 'lines': ['276'], 'x': 10, 'y': 5}]
+    assert ghep.ghep(dg, texts, MA, so_to=48)[0][0]['so_thua'] == 276
+    # tờ 1 thửa 1 (số trùng số tờ, không còn số nào khác) vẫn giữ
+    assert ghep.ghep(_hai_o()[:1], [{'level': 'L1', 'lines': ['1'], 'x': 5, 'y': 5}], MA, so_to=1)[0][0]['so_thua'] == 1
+    # cảnh báo "chưa chọn được" dọn sau khi nhãn đất nhỏ về thửa của nó
+    lon = [(0, 0), (40, 0), (40, 17.135), (0, 17.135)]                    # 685.4 m², nhãn diện tích không khớp
+    nho = [(40, 0), (42, 0), (42, 4.3), (40, 4.3)]                        # 8.6 m², không nhãn
+    texts = [{'level': 'L13', 'lines': ['51', '999.0', 'LUC'], 'x': 10, 'y': 8},
+             {'level': 'L13', 'lines': ['65', '8.6', 'DGT'], 'x': 37, 'y': 3}]
+    thua, tk = ghep.ghep([lon, nho], texts, MA, so_to=44)
+    assert thua[1]['so_thua'] == 65 and tk['ghep_nhan_dat_nho'] == 1
+    assert thua[0]['so_khac'] == [] and 'nhiều số thửa' not in thua[0]['canh_bao'], thua[0]
+
+
 def test_xu_ly_level_ranh_chuan_va_level_chinh_ly():
     """14/11/2026 (ảnh người dùng: Cẩm Lý tờ 117 khung trong Level 62 vẽ bằng 4 nét rời thành "thửa" 49 ha phủ cả tờ; tờ 80 / 83 ranh
     xứ đồng Level 45; tờ 41 cả một tờ khác ở Level 49 dán đè): dựng từ level ranh chuẩn 10 / 23 / 31 / 32, giữ thửa không nhãn trên

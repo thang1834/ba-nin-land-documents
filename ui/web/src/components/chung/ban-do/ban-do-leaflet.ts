@@ -1,4 +1,4 @@
-// Bản đồ Leaflet của trang Bản đồ — chép gần nguyên văn JS của BanDoTuongTac (ui/views/5_ban_do.py:157–703, 06-ban-do.md mục 3.1.1),
+// Bản đồ Leaflet của trang Bản đồ — chép gần nguyên văn JS của BanDoTuongTac (ui/views/5_ban_do.py:157–703, 06-ban-do.md mục 3.1.1, đã xoá 17/12/2026),
 // đổi từ "dựng lại cả iframe mỗi lượt Streamlit" sang MỘT bản đồ sống suốt trang: đổi tờ chỉ thay hai lớp thửa + bảng lớp + ảnh mẫu nền
 // (không nháy, giữ toàn màn hình), lưu quy chủ chỉ vá thuộc tính một thửa. Lựa chọn lưu localStorage['gtdd_ban_do'] như cũ (mục 4.4).
 // Lớp tất cả tờ (13/11/2026; từ 18/11/2026 bật bằng ô Phạm vi Cả xã / thôn của trang): mọi tờ cùng lúc dưới tờ đang mở, một canvas tự vẽ gộp theo nhóm

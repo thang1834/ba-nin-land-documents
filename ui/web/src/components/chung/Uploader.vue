@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Tải file lên (03 mục 8, 10-tong-hop mục 3 Uploader): kiểu `menu` = nút 📎 mở menu "Chọn File" (nhiều file) / "Chọn Thư mục" (cả thư mục,
+// Tải file lên (03 mục 8, 10-tong-hop mục 3 Uploader, đã xoá 17/12/2026): kiểu `menu` = nút 📎 mở menu "Chọn File" (nhiều file) / "Chọn Thư mục" (cả thư mục,
 // giữ đường dẫn tương đối) — chọn xong là tải luôn; kiểu `mot_nut` = một nút có
 // nhãn `nhanNut` mở hộp chọn file, chọn xong là tải luôn (`chinh` = nút chính màu đậm). Lọc đuôi theo `accept` ở trình
 // duyệt (máy chủ lọc lại), thanh tiến độ. `khoa` (lý do) → nút tắt, file lỡ chọn không gửi. `gui` (16/11/2026): hàm gửi của trang (máy
