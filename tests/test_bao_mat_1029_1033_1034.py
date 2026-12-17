@@ -93,3 +93,26 @@ def test_tai_bao_cao_khong_dem_hai_ban():
     assert rs.count('"private, no-store"') >= 2
     rs_ngay = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/bao_cao_ngay.rs').read_text(encoding='utf-8')
     assert 'insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"))' in rs_ngay
+
+
+def test_tai_tep_ho_so_khong_dem_hai_ban():
+    # #1034 còn lại: PDF in cả ngày (đơn + CCCD), gói việc máy thợ, tệp kho qua
+    # khóa thợ và file cây tệp địa bàn đều chứa dữ liệu hồ sơ — không đệm,
+    # nosniff, ở cả Python lẫn Rust (gói việc bản Rust đã no-store từ trước,
+    # bản Python thiếu nên lệch parity).
+    don = (GOC / 'trung_tam/routers/don_dkdd.py').read_text(encoding='utf-8')
+    doan = don[don.index('in_ca_ngay'):]
+    assert "'Cache-Control': 'private, no-store'" in doan[:doan.index("@router.get('/don/{id_}')")]
+    tho = (GOC / 'trung_tam/routers/tho.py').read_text(encoding='utf-8')
+    assert tho.count("'Cache-Control': 'private, no-store, no-transform'") >= 1
+    assert tho.count("'Cache-Control': 'private, no-store'") >= 4   # tho/tep x2 + tep/tai x2
+    assert tho.count("'X-Content-Type-Options': 'nosniff'") >= 5
+    rs_don = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/don_in.rs').read_text(encoding='utf-8')
+    assert '("cache-control", "private, no-store".to_string())' in rs_don
+    for tep_rs, so in (('rust/crates/may_chu/src/tep/kho.rs', 2),
+                       ('rust/crates/may_chu/src/tep/tho.rs', 1),
+                       ('rust/crates/may_chu/src/tep/goi.rs', 1)):
+        rs = (GOC / tep_rs).read_text(encoding='utf-8')
+        assert rs.count('header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")') >= so, tep_rs
+    assert (GOC / 'rust/crates/may_chu/src/tep/kho.rs').read_text(encoding='utf-8').count(
+        'header::CACHE_CONTROL, HeaderValue::from_static("private, no-store")') >= 2
