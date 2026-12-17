@@ -24,6 +24,13 @@ function m2(v: unknown) { return v !== null && v !== undefined && v !== '' ? `${
 function chu(v: unknown) { return v === null || v === undefined ? '' : String(v).trim() }
 function dtGop(...cap: [unknown, unknown][]) { return cap.every(([a, b]) => a !== null && a !== undefined && a !== '' && a === b) }
 function googleMaps(p: ThuocTinh) { return `https://www.google.com/maps?q=${p.tam_lat},${p.tam_lon}&t=k` }
+// bấm dòng thông tin → chép giá trị (dòng trống không chép)
+async function chep(v: unknown) {
+  const t = chu(v)
+  if (!t || t === '—') return
+  try { await navigator.clipboard.writeText(t); thongBao(`Đã chép: ${t}`, 'success') }
+  catch { thongBao('Không chép được — trình duyệt chặn chép.', 'error') }
+}
 
 const khoaThua = computed(() => (props.p ? `${props.cach ?? ''}|${props.p.to}|${props.p.ma_to_thua || `tam:${props.p.tam_lon},${props.p.tam_lat}`}` : ''))
 // tự lưu (tu-luu-quy-chu.ts): phản hồi đến sau khi đã sang thửa khác bị bỏ; ô sửa trong lúc đang lưu được lưu tiếp, không bị đặt lại
@@ -204,7 +211,7 @@ async function chuyenHangLoat() {
       </div>
       <p class="tt-phu">Không ghép được với thửa nào của {{ bo.chinh.ten }}; không cập nhật được ở đây.</p>
       <div class="tt-khoi">Bản đồ · {{ bo.phu.ten }}</div>
-      <div v-for="[n, v] in phuRieng" :key="n" class="tt-dong"><span>{{ n }}</span><b>{{ v || '—' }}</b></div>
+      <div v-for="[n, v] in phuRieng" :key="n" class="tt-dong" :class="{ 'tt-chep': chu(v) }" :title="chu(v) ? 'Bấm để chép' : undefined" @click="chep(v)"><span>{{ n }}</span><b>{{ v || '—' }}</b></div>
     </template>
 
     <!-- chưa chọn thửa -->
@@ -229,13 +236,13 @@ async function chuyenHangLoat() {
         <UAlert v-if="p.ly_do_ra_soat" color="warning" variant="subtle" :description="String(p.ly_do_ra_soat)" class="mb-2" />
         <div class="tt-khoi">Bước 1</div>
         <template v-if="buoc1">
-          <div v-for="[n, v] in buoc1" :key="n" class="tt-dong"><span>{{ n }}</span><b>{{ chu(v) || '—' }}</b></div>
+          <div v-for="[n, v] in buoc1" :key="n" class="tt-dong" :class="{ 'tt-chep': chu(v) }" :title="chu(v) ? 'Bấm để chép' : undefined" @click="chep(v)"><span>{{ n }}</span><b>{{ chu(v) || '—' }}</b></div>
         </template>
         <div v-else class="tt-dong"><span>Không có trong danh sách phân loại</span><b /></div>
         <template v-if="banVe">
           <template v-if="banVe.mot">
             <div class="tt-khoi">{{ banVe.tieuDe }}</div>
-            <div v-for="[n, v] in banVe.dong" :key="String(n)" class="tt-dong"><span>{{ n }}</span><b>{{ v || '—' }}</b></div>
+            <div v-for="[n, v] in banVe.dong" :key="String(n)" class="tt-dong" :class="{ 'tt-chep': chu(v) }" :title="chu(v) ? 'Bấm để chép' : undefined" @click="chep(v)"><span>{{ n }}</span><b>{{ v || '—' }}</b></div>
           </template>
           <template v-else>
             <div class="tt-khoi">Bản đồ · <b v-if="banVe.khongCo" class="kc">{{ banVe.ghep }}</b><template v-else>{{ banVe.ghep }}
@@ -243,7 +250,7 @@ async function chuyenHangLoat() {
             <table class="tt-2c">
               <tr><th /><th :style="{ color: banVe.phu!.mau }">{{ banVe.phu!.ten }}</th><th>{{ banVe.chinh!.ten }}</th></tr>
               <tr v-for="h in banVe.hang" :key="h.n">
-                <td>{{ h.n }}</td><td :class="{ khac: h.a !== h.b }">{{ h.a || '—' }}</td><td :class="{ khac: h.a !== h.b }">{{ h.b || '—' }}</td>
+                <td>{{ h.n }}</td><td :class="{ khac: h.a !== h.b, 'tt-chep': h.a }" :title="h.a ? 'Bấm để chép' : undefined" @click="chep(h.a)">{{ h.a || '—' }}</td><td :class="{ khac: h.a !== h.b, 'tt-chep': h.b }" :title="h.b ? 'Bấm để chép' : undefined" @click="chep(h.b)">{{ h.b || '—' }}</td>
               </tr>
             </table>
             <div class="tt-phu">Chữ ghi trên bản vẽ của từng bộ, không phải kết quả Bước 1.</div>
@@ -396,6 +403,8 @@ async function chuyenHangLoat() {
 .tt-dong { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
 .tt-dong:last-child { border-bottom: none; }
 .tt-dong span { color: var(--gtdd-chu-phu); flex: none; }
+.tt-chep { cursor: pointer; }
+.tt-chep:hover { background: var(--ui-bg-muted, #f5f5f5); }
 .tt-dong b { font-weight: 500; color: #0d0d0d; text-align: right; word-break: break-word; }
 .tt-khoi { font-size: 12px; font-weight: 600; color: var(--gtdd-chu-phu); text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 4px; }
 .tt-khoi .kc { color: #b71c1c; }
