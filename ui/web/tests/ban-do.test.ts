@@ -32,6 +32,26 @@ describe('bản đồ: nền', () => {
   })
 })
 
+describe('bản đồ: la bàn', () => {
+  it('mũi tên Bắc + chữ B ở góc trên-trái, trên cùng cột trái (17/12/2026)', () => {
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {}, timChu: async () => ({ co_buoc_1: true, loi: '', tong: 0, ds: [] }), moThua: () => {}, moIn: () => {} })
+    try {
+      const laBan = el.querySelector<HTMLElement>('.leaflet-top.leaflet-left .bdk-la-ban')!
+      expect(laBan).not.toBeNull()
+      expect(laBan.querySelector('svg path')).not.toBeNull()
+      expect(laBan.querySelector('svg text')!.textContent).toBe('B')
+      expect(laBan.getAttribute('aria-label')).toContain('hướng Bắc')
+      // trên cùng cột trái: phần tử đầu của góc trên-trái, trước thanh nút
+      expect(el.querySelector('.leaflet-top.leaflet-left')!.firstElementChild).toBe(laBan)
+    } finally {
+      bd.huy()
+      el.remove()
+    }
+  })
+})
+
 describe('bản đồ: ô tìm', () => {
   it('tờ_thửa, tờ-thửa, "tờ 145 thửa 74", một số', () => {
     expect(tachToThua('145_74')).toEqual(['145', '74'])
