@@ -1,5 +1,5 @@
 // Biểu tượng của giao diện: khóa là tên Material Symbols như ui/app.py ICON (máy chủ trả khóa này trong danh sách trang),
-// giá trị là tên Iconify của bộ material-symbols-light (nét mảnh, wght 300 — kiểu ChatGPT, 01-vo-ung-dung.md mục 9).
+// giá trị là tên Iconify của bộ material-symbols-light (nét mảnh, wght 300 — kiểu ChatGPT, 01-vo-ung-dung.md mục 9, đã xoá 17/12/2026).
 // Mọi biểu tượng phải nằm ở đây: vite.config.ts đóng gói sẵn đúng danh sách này (icon.clientBundle) để chạy không mạng;
 // tên ghép lúc chạy không được quét tự động. tests/api/test_he_thong.py kiểm mọi khóa máy chủ trả có ở đây.
 export const BIEU_TUONG = {

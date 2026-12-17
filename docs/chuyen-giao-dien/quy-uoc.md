@@ -4,7 +4,7 @@
 
 > 16/11/2026: máy chủ tiếp nhận 8510 (và cầu `ui/api/cau_tiep_nhan.py`, trang Tiếp nhận chế độ trên máy) đã bỏ — tiếp nhận điện thoại qua máy chủ trung tâm ([docs/may-chu-trung-tam.md](../may-chu-trung-tam.md)). Các đoạn dưới về 8510 là ghi chép lúc đó.
 
-Tài liệu cho các phiên trang (đợt 2: C1–C5) và phiên điều phối. Viết theo mã nền móng ở nhánh `claude/giao-dien-nen-mong` (10/11/2026). Chỗ nào khác `ke-hoach.md` hay `10-tong-hop.md` (đã xoá 17/12/2026) thì **tài liệu này thắng** (đã chốt khi dựng nền móng, lý do ghi ở mục 11).
+Tài liệu cho các phiên trang (đợt 2: C1–C5) và phiên điều phối. Viết theo mã nền móng ở nhánh `claude/giao-dien-nen-mong` (10/11/2026). Chỗ nào khác `ke-hoach.md` (đã xoá 17/12/2026) hay `10-tong-hop.md` (đã xoá 17/12/2026) thì **tài liệu này thắng** (đã chốt khi dựng nền móng, lý do ghi ở mục 11).
 
 Trang mẫu để chép: **Báo cáo ngày** (từ 11/11/2026 là một tab của trang Tiến độ) — máy chủ `ui/api/routers/tien_do_bao_cao_ngay.py`, giao diện `ui/web/src/components/tien_do/BaoCaoNgay.vue`, test `tests/api/test_api_bao_cao_ngay.py`.
 
@@ -253,7 +253,7 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 
 **Kiểm**
 - [ ] `python -X utf8 -m pytest tests/ -q`, `cd ui/web && npm ci && npm run check` xanh; README số test đã sửa.
-- [ ] Đã port thay đổi của trang Streamlit sau `87b3579` (`git diff 87b3579 origin/main -- <file trang>`, `thay-doi-trong-khi-chuyen.md`).
+- [ ] Đã port thay đổi của trang Streamlit sau `87b3579` (`git diff 87b3579 origin/main -- <file trang>`, `thay-doi-trong-khi-chuyen.md` (đã xoá 17/12/2026)).
 - [ ] Danh sách kiểm mục D của trang đánh dấu đủ.
 - [ ] Không commit `ui/web/dist`.
 
@@ -379,7 +379,7 @@ Kết quả thử ở mục 12 (gói `api` và `core` biên dịch và chạy đ
 
 ## 11. Lệch kế hoạch / quyết định của nền móng
 
-1. **Bận = 423** (theo bảng 10-tong-hop 4b), không giữ 409 cho bận.
+1. **Bận = 423** (theo bảng 10-tong-hop 4b, `10-tong-hop.md` đã xoá 17/12/2026), không giữ 409 cho bận.
 2. **Thêm mã:** `loi_nghiep_vu` (SystemExit của lõi → 422), `file_hong`, `qua_lon` (413), `loi_kho` (502), `khong_co` / `sai_phuong_thuc`, `chi_che_do_may`, `da_co`.
 3. **Chế độ kho, đọc danh sách địa bàn lỗi** ở cổng 2 → 502 `loi_kho` với câu lỗi kho (Streamlit gộp vào câu "đăng nhập Gmail"; tách để người dùng thấy đúng nguyên nhân).
 4. **Header ngữ cảnh so cả ở GET** khi có (SPA luôn gửi), không chỉ ở lệnh ghi.
@@ -388,7 +388,7 @@ Kết quả thử ở mục 12 (gói `api` và `core` biên dịch và chạy đ
 7. **Không sửa `ui/core/runner.py`**: số thứ tự dòng log làm bằng cách thay bộ đệm dòng của runner bằng deque đếm (`api/viec.py` `_DemDong`) — phiên sửa lõi có thể đưa bộ đếm vào runner sau.
 8. **Fixture test ở `tests/co_dinh_api.py`** thay vì `tests/api/conftest.py` (mục 7.4).
 9. **Router có thể khai `khoi_tao(dv)`** để đăng ký với dịch vụ khi dựng app.
-10. **Bỏ `min-release-age`** khỏi `.npmrc`: Vite 8.3.7 (bản 00-cong-nghe chọn) mới phát hành 1 ngày.
+10. **Bỏ `min-release-age`** khỏi `.npmrc`: Vite 8.3.7 (bản `00-cong-nghe.md` chọn, đã xoá 17/12/2026) mới phát hành 1 ngày.
 
 ---
 
