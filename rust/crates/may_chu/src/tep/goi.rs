@@ -805,7 +805,7 @@ async fn gom_may_doc(kn: &mut PgConnection, phien_id: i64, chi_ma: Option<&[Stri
         };
         let j = rd::doc_json(&text)?;
         let ma_ho_so = j.lay("ma_ho_so").and_then(|x| x.chu()).unwrap_or(ma.as_str()).to_string();
-        let ma_ho_so = if ma_ho_so.is_empty() { ma.clone() } else { ma_ho_so };
+        let ma_ho_so = if ma_ho_so.is_empty() { ma } else { ma_ho_so };
         let Some(rows_j) = j.lay("rows") else {
             continue;
         };

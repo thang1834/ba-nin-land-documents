@@ -394,7 +394,7 @@ async fn du_lieu(kn: &mut PgConnection, db: i64, tdp: &str) -> Kq<Arc<DuLieu>> {
                 ));
             }
             let b = Arc::new(tinh(|| du_lieu::nhom_b1(dong)));
-            du_lieu::cat_b1(db, &m, b.clone());
+            du_lieu::cat_b1(db, &m, Arc::clone(&b));
             b
         }
     };
@@ -411,7 +411,7 @@ async fn du_lieu(kn: &mut PgConnection, db: i64, tdp: &str) -> Kq<Arc<DuLieu>> {
     )
     .await?;
     let d = Arc::new(tinh(|| du_lieu::tinh(m, tdp, &b1, &qt, &qs))?);
-    du_lieu::cat_dl(db, d.clone());
+    du_lieu::cat_dl(db, Arc::clone(&d));
     Ok(d)
 }
 
@@ -430,7 +430,7 @@ async fn doc_to(kn: &mut PgConnection, id: i64, sha: &str) -> Kq<Arc<Vec<u8>>> {
     })
     .map_err(|_| Loi::Nhuong("tờ không phải gzip"))?;
     let b = Arc::new(b);
-    du_lieu::cat_to(id, sha, b.clone());
+    du_lieu::cat_to(id, sha, Arc::clone(&b));
     Ok(b)
 }
 
@@ -1117,7 +1117,7 @@ pub async fn nhieu_to(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
                 du_lieu::Ban {
                     ma: Arc::new(ma),
                     dau,
-                    than: than.clone(),
+                    than: Arc::clone(&than),
                 },
             );
         }
@@ -1239,7 +1239,7 @@ pub async fn tim_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         for (t, nguon) in &hc.to.0 {
             for n in nhuong(nguon.ds())? {
                 to_hien.insert(
-                    (nhuong(n.o("bo").and_then(V::str))?.to_string(), nhuong(n.o("to_cu").and_then(V::str))?.to_string()),
+                    (nhuong(n.o("bo").and_then(V::str))?, nhuong(n.o("to_cu").and_then(V::str))?),
                     t.to_string(),
                 );
             }

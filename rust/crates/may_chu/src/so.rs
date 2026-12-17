@@ -69,7 +69,7 @@ async fn dem_kt1(app: &UngDung, tuyen: &str, nguon: &str, khop: bool, ma_py: Sta
 
 pub async fn chay_kem(app: Arc<UngDung>, i: usize, so: Vec<i64>, yeu_cau: Request<Body>) -> Response<Body> {
     let (dau, than) = yeu_cau.into_parts();
-    let (a, d, s) = (app.clone(), dau.clone(), so.clone());
+    let (a, d, s) = (Arc::clone(&app), dau.clone(), so.clone());
     // tác vụ mới không mang mã yêu cầu theo: gắn lại để dòng nhường Python của lần chạy song song cũng có mã
     let ma_yc = crate::ma_yeu_cau::hien_tai();
     let rust = tokio::spawn(crate::ma_yeu_cau::trong(ma_yc.clone(), async move {

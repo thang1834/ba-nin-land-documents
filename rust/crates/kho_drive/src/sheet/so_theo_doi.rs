@@ -362,7 +362,7 @@ fn ten_tab(t: &str, da_dung: &mut Vec<String>) -> String {
     let (mut ten_t, mut i) = (goc.clone(), 2);
     while da_dung.contains(&loi::py::casefold(&ten_t)) {
         let hau = format!(" ({i})");
-        ten_t = goc.chars().take(31 - hau.chars().count()).collect::<String>() + &hau;
+        ten_t = format!("{}{hau}", goc.chars().take(31 - hau.chars().count()).collect::<String>());
         i += 1;
     }
     da_dung.push(loi::py::casefold(&ten_t));

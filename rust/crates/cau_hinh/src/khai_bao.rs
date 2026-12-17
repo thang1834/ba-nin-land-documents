@@ -370,7 +370,7 @@ pub fn chuan_quy_doi_to(bang: &J) -> Kq<J> {
 /// `_cap_dau`: chữ cấp đơn vị đứng đầu chuỗi; không có → ''
 pub fn cap_dau(chu: &str, cac_cap: &[&'static str]) -> &'static str {
     let t = py::noi_tu(&nfc(chu)).to_lowercase();
-    let co = |c: &&&str| t.starts_with(&(c.to_lowercase() + " "));
+    let co = |c: &&&str| t.starts_with(&format!("{} ", c.to_lowercase()));
     cac_cap.iter().find(co).copied().unwrap_or_default()
 }
 

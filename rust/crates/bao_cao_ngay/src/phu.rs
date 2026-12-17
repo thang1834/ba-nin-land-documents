@@ -53,7 +53,7 @@ pub fn cau_phan_khai(tk: &ThongKe) -> String {
     if tk.chua_gan != 0 {
         cau.push(format!("{} thửa ở tờ chưa gán thôn chưa tính cho thôn nào", so_viet(tk.chua_gan)));
     }
-    let mut cau = cau.join("; ") + ".";
+    let mut cau = format!("{}.", cau.join("; "));
     if tk.ngoai != 0 {
         let chi_tiet: Vec<String> = CAU_LY_DO_CHUA_KHOP
             .iter()

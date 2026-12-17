@@ -293,7 +293,7 @@ fn bo_o_chu_ky(nd: &str) -> String {
                 bo += trang + tu;
                 con = con.char_indices().nth(trang + tu).map_or("", |(i, _)| con.get(i..).unwrap_or(""));
             }
-            *x = " ".repeat(bo) + con;
+            *x = format!("{}{con}", " ".repeat(bo));
         }
     }
     o.join(" ")
@@ -591,7 +591,7 @@ fn nguoi_sd(p: Option<&V>, db: &DiaBan) -> Kq<[String; 4]> {
     let mot = |w: &str| {
         let mut k = w.chars();
         let dau: String = k.next().map_or(String::new(), |c| c.to_uppercase().collect());
-        dau + &k.as_str().to_lowercase()
+        format!("{dau}{}", k.as_str().to_lowercase())
     };
     let t = p.gia_tri("ho_ten")?.str_hoac()?;
     let o = py::cac_tu(&t).map(mot).collect::<Vec<_>>().join(" ");
@@ -954,7 +954,7 @@ pub fn build_rows(ma: &str, persons: &[V], orphans: &[V], cert: Option<&V>, file
         }
     }
     let mo_ta = |ds: &[&V]| {
-        let mot = |p: &&V| Ok::<_, crate::Loi>(the_gt(p)? + &goi_y(p, owners)?);
+        let mot = |p: &&V| Ok::<_, crate::Loi>(format!("{}{}", the_gt(p)?, goi_y(p, owners)?));
         Ok::<_, crate::Loi>(ds.iter().map(mot).collect::<Kq<Vec<String>>>()?.join("; "))
     };
     let mut sd_hien_tai: Vec<&V> = Vec::new();

@@ -39,13 +39,13 @@ async fn may_gia(ban: &'static str, tra: impl Fn(&Nhan, usize) -> Vec<u8> + Send
     let nghe = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let goc = format!("http://{}", nghe.local_addr().unwrap());
     let da_nhan = Arc::new(Mutex::new(Vec::new()));
-    let dn = da_nhan.clone();
+    let dn = Arc::clone(&da_nhan);
     let tra: Arc<TraLoi> = Arc::new(tra);
     let dem = Arc::new(AtomicUsize::new(0));
     tokio::spawn(async move {
         loop {
             let Ok((mut s, _)) = nghe.accept().await else { return };
-            let (dn, tra, dem) = (dn.clone(), tra.clone(), dem.clone());
+            let (dn, tra, dem) = (Arc::clone(&dn), Arc::clone(&tra), Arc::clone(&dem));
             tokio::spawn(async move {
                 let mut buf = Vec::new();
                 let mut tam = [0u8; 4096];
@@ -123,7 +123,7 @@ impl NguonToken for TokenDoi {
 
 fn ngu_ghi() -> (Ngu, Arc<Mutex<Vec<Duration>>>) {
     let ghi = Arc::new(Mutex::new(Vec::new()));
-    let g = ghi.clone();
+    let g = Arc::clone(&ghi);
     let ngu: Ngu = Arc::new(move |d| {
         g.lock().unwrap().push(d);
         Box::pin(async {})
