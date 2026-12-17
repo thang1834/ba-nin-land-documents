@@ -385,7 +385,7 @@ async function chuyenHangLoat() {
           <p v-else-if="sheetDrive" class="tt-phu">TDP {{ sheetDrive.tdp }} chưa có file sheet trên Drive.</p>
           <UButton v-if="sheetDrive?.url" :icon="bieuTuong('upload')" color="neutral" variant="outline" block
                    :loading="dangTuDongBo" @click="moDayDrive">Đẩy lên Drive</UButton>
-          <p v-if="sheetDrive?.url" class="tt-phu">Sheet Drive đồng bộ hai chiều: sửa trên web tự đẩy sang sheet,
+          <p v-if="sheetDrive?.url" class="tt-phu">Đồng bộ hai chiều: sửa trên web tự đẩy sang sheet,
             sửa trên sheet tự kéo về khi mở tab này.</p>
           <UButton :icon="bieuTuong('group')" color="neutral" variant="outline" block @click="moThuaCuaChu">Thửa của chủ này</UButton>
         </template>
