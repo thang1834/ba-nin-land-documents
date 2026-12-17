@@ -59,6 +59,7 @@ _KHOA = threading.Lock()
 _NHO_TO = OrderedDict()                 # (id tờ, sha256) → JSON tờ
 _NHO_DL = OrderedDict()                 # (id địa bàn, TDP) → (mốc, dữ liệu ghép)
 _NHO_GON = OrderedDict()                # (id địa bàn, TDP) → {'moc', 'to': {khóa: bytes}}
+_NHO_XD = OrderedDict()                 # (id địa bàn, dấu vân tay danh sách tờ) → [(tờ hiện, xứ đồng)] cho tim_chu
 
 
 def loi():
@@ -449,12 +450,24 @@ def tim_chu(phien, db, q):
     bo, theo_bo, tep = cac_bo(phien, db.id)
     hc = BD.to_hai_cap(bo, theo_bo, quy_doi(db))
     to_hien = {(n['bo'], n['to_cu']): t for t, nguon in hc.items() for n in nguon}
-    cac_to = []
-    for ma_bo in bo['bo']:
-        for so_to in theo_bo[ma_bo]:
-            tj = doc_to(phien, *tep[(ma_bo, so_to)])
-            cac_to.append((to_hien.get((ma_bo, so_to), so_to),
-                           tj.get('xu_dong') or BD.xu_dong_tu_thua(tj.get('thua') or [])))
+    # Xứ đồng của mọi tờ chỉ đổi khi bản vẽ đổi: nhớ theo dấu vân tay (bộ, tờ, id, sha256, tờ hiện) — không nhớ thì mỗi lượt
+    # gõ tìm lại đọc + giải nén + phân tích JSON của cả ~313 tờ (nhớ tờ chỉ giữ 60) rồi tính lại xu_dong_tu_thua, vài giây/lượt.
+    ds_to = [(ma_bo, so_to, *tep[(ma_bo, so_to)], to_hien.get((ma_bo, so_to), so_to))
+             for ma_bo in bo['bo'] for so_to in theo_bo[ma_bo]]
+    khoa = (db.id, hashlib.sha256(repr(ds_to).encode()).hexdigest())
+    with _KHOA:
+        cac_to = _NHO_XD.get(khoa)
+        if cac_to is not None:
+            _NHO_XD.move_to_end(khoa)
+    if cac_to is None:
+        cac_to = []
+        for ma_bo, so_to, id_, sha, hien in ds_to:
+            tj = doc_to(phien, id_, sha)
+            cac_to.append((hien, tj.get('xu_dong') or BD.xu_dong_tu_thua(tj.get('thua') or [])))
+        with _KHOA:
+            _NHO_XD[khoa] = cac_to
+            while len(_NHO_XD) > NHO_DL_TOI_DA:
+                _NHO_XD.popitem(last=False)
     return {'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'tong': tong, 'ds': ds,
             'xu_dong': BD.tim_xu_dong(cac_to, q)}
 
