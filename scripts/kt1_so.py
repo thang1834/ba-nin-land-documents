@@ -46,7 +46,9 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
+from datetime import date
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -144,10 +146,13 @@ def in_bao_cao(kq: KetQuaDem, so_do: dict | None = None, kt1: dict | None = None
     if kq.cong_tac_cuoi:
         print(f"Công tắc gần nhất: {kq.cong_tac_cuoi}", file=ra)
     print("Lưu ý: nhật ký chỉ ghi LỆCH/nhường/yêu cầu chậm; lượt khớp lấy từ kt1_so_ngay (--kt1-csv).", file=ra)
-    if kt1:
+    if kt1 is not None:
         print("Bộ đếm kt1_so_ngay (gate KT-1 theo chuỗi ngày sạch; suc-khoe chỉ tính nguồn kiem_soat):", file=ra)
         for tuyen in sorted(kt1):
             print(f"  {tuyen}: {ket_luan_kt1_csv(kt1[tuyen])}", file=ra)
+        for tuyen in TUYEN_CHO_PHEP:
+            if tuyen not in kt1:
+                print(f"  {tuyen}: CHƯA ĐỦ — chưa có hàng nào trong kt1_so_ngay (0/{DIEU_KIEN_LUOT} lượt, 0/{DIEU_KIEN_NGAY} ngày)", file=ra)
     if so_do:
         print("Số yêu cầu so_do_tuyen (từ lần cửa khởi động gần nhất, KHÔNG phải số lượt so khớp):", file=ra)
         for tuyen in sorted(so_do):
@@ -155,10 +160,21 @@ def in_bao_cao(kq: KetQuaDem, so_do: dict | None = None, kt1: dict | None = None
     print(f"{'Tuyến':55} {'Lệch':>5} {'Nhường':>7} {'5xx log':>8}  Kết luận KT-1", file=ra)
     for tuyen in sorted(kq.theo_tuyen, key=lambda t: -kq.theo_tuyen[t].lech):
         tk = kq.theo_tuyen[tuyen]
-        print(f"{tuyen:55} {tk.lech:>5} {tk.nhuong:>7} {tk.loi_5xx_ghi_log:>8}  {ket_luan_kt1(tk, None)}", file=ra)
+        ket_luan = ket_luan_kt1_csv(kt1[tuyen]) if kt1 and tuyen in kt1 else ket_luan_kt1(tk, None)
+        print(f"{tuyen:55} {tk.lech:>5} {tk.nhuong:>7} {tk.loi_5xx_ghi_log:>8}  {ket_luan}", file=ra)
         for mau in tk.mau_lech:
             print(f"    mẫu lệch: {mau}", file=ra)
     return ra.getvalue()
+
+
+def _so_khong_am(gia_tri, cot: str) -> int:
+    try:
+        so = int(gia_tri or 0)
+    except (TypeError, ValueError):
+        raise ValueError(f"Cột {cot} không phải số nguyên: {gia_tri!r}") from None
+    if so < 0:
+        raise ValueError(f"Cột {cot} âm ({so}) — CSV đếm hỏng, không kết luận gate từ số âm.")
+    return so
 
 
 def doc_so_do_csv(noi_dung: str) -> dict:
@@ -167,7 +183,7 @@ def doc_so_do_csv(noi_dung: str) -> dict:
     for hang in csv.DictReader(io.StringIO(noi_dung)):
         tuyen = (hang.get("tuyen") or "").strip()
         if tuyen:
-            so_do[tuyen] = int(hang.get("so_yeu_cau") or 0)
+            so_do[tuyen] = _so_khong_am(hang.get("so_yeu_cau"), "so_yeu_cau")
     return so_do
 
 
@@ -189,12 +205,16 @@ def doc_kt1_csv(noi_dung: str) -> dict:
         nguon = (hang.get("nguon") or "").strip()
         if not tuyen or not ngay or nguon not in ("that", "kiem_soat"):
             continue
+        try:
+            date.fromisoformat(ngay)
+        except ValueError:
+            raise ValueError(f"Cột ngay không phải ngày ISO (YYYY-MM-DD): {ngay!r}") from None
         if tuyen in TUYEN_CHI_KIEM_SOAT and nguon != "kiem_soat":
             continue
         o = theo_tuyen[tuyen][ngay]
-        o[0] += int(hang.get("so_khop") or 0)
-        o[1] += int(hang.get("so_lech") or 0)
-        o[2] += int(hang.get("so_5xx") or 0)
+        o[0] += _so_khong_am(hang.get("so_khop"), "so_khop")
+        o[1] += _so_khong_am(hang.get("so_lech"), "so_lech")
+        o[2] += _so_khong_am(hang.get("so_5xx"), "so_5xx")
     return {t: {n: tuple(v) for n, v in sorted(ngay.items())} for t, ngay in theo_tuyen.items()}
 
 
@@ -228,10 +248,15 @@ def ke_hoach_tao_luot(goc: str, dia_ban: int | None, so_lan: int) -> list:
     if not (goc.startswith("https://") or goc.startswith("http://127.0.0.1") or goc.startswith("http://localhost")):
         raise ValueError("Gốc phải là https:// hoặc localhost — không gọi HTTP thuần ra ngoài.")
     if so_lan < 1 or so_lan > SO_LAN_TOI_DA:
-        raise ValueError(f"Số lần mỗi lượt chạy phải trong 1..{SO_LAN_TOI_DA} (KT-1 cần trải ≥{DIEU_KIEN_NGAY} ngày).")
+        raise ValueError(f"Số lần mỗi tuyến phải trong 1..{SO_LAN_TOI_DA} (KT-1 cần trải ≥{DIEU_KIEN_NGAY} ngày).")
     duong = ["/api/v1/suc-khoe"]
     if dia_ban is not None:
         duong.append(f"/api/v1/dia-ban/{dia_ban}/vbdlis/cau-hinh")
+    # Trần là tổng số yêu cầu của một lần chạy (không phải mỗi tuyến): 2 tuyến x 10 = 20 là dồn quá mức đã hứa.
+    if len(duong) * so_lan > SO_LAN_TOI_DA:
+        raise ValueError(
+            f"Tổng {len(duong)} tuyến x {so_lan} lần vượt trần {SO_LAN_TOI_DA} yêu cầu/lần chạy; giảm --so-lan."
+        )
     for d in duong:
         mau = "GET " + re.sub(r"/dia-ban/\d+/", "/dia-ban/{id}/", d)
         if mau not in TUYEN_CHO_PHEP:
@@ -256,7 +281,13 @@ def chay_tao_luot(url_list, cookie: str | None, mo_url=None, ngu=time.sleep) -> 
         yeu_cau.add_header("X-Banin-KT1", "so-co-kiem-soat")
         if cookie:
             yeu_cau.add_header("Cookie", cookie)
-        ma = mo_url(yeu_cau)
+        try:
+            ma = mo_url(yeu_cau)
+        except urllib.error.HTTPError as loi:
+            # urlopen thật ném HTTPError cho 4xx/5xx thay vì trả mã: vẫn ghi mã rồi dừng như mã khác 200.
+            ma = loi.code
+        except (urllib.error.URLError, TimeoutError, OSError):
+            ma = 0  # không tới được máy chủ: dừng, không gọi tiếp các lượt còn lại
         ket_qua.append((url, ma))
         if ma != 200:
             break
@@ -298,8 +329,12 @@ def main(argv=None) -> int:
 
     dong_list = open(a.nhat_ky, encoding="utf-8") if a.nhat_ky else sys.stdin
     kq = dem_nhat_ky(dong_list)
-    so_do = doc_so_do_csv(open(a.so_do_csv, encoding="utf-8").read()) if a.so_do_csv else None
-    kt1 = doc_kt1_csv(open(a.kt1_csv, encoding="utf-8").read()) if a.kt1_csv else None
+    try:
+        so_do = doc_so_do_csv(open(a.so_do_csv, encoding="utf-8").read()) if a.so_do_csv else None
+        kt1 = doc_kt1_csv(open(a.kt1_csv, encoding="utf-8").read()) if a.kt1_csv else None
+    except ValueError as loi:
+        print(f"Từ chối CSV: {loi}", file=sys.stderr)
+        return 2
     print(in_bao_cao(kq, so_do, kt1), end="")
     return 0
 
