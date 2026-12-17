@@ -7,7 +7,7 @@ so với máy chủ Python (trung_tam/ban_do.py `luu_trang_thai_don`, `chuyen_tr
    (thuộc tính GeoJSON có trạng thái đơn), tìm theo chủ (dòng có trạng thái đơn), PUT từng thửa
    (đổi ô, không đổi, 409, 422 giá trị / ô lạ / thửa không có trên tờ, 403, 404), PUT quy-chu
    làm thửa đổi phía ngoài-danh-sách → trong-danh-sách (trạng thái đơn giữ lại, tên cũ bỏ),
-   chuyển hàng loạt (chỉ thửa đang 'đã kiểm, chưa ký', thửa khác + thửa không có thì bỏ qua
+   đổi hàng loạt các thửa đã chọn (trạng thái đơn + In lại; đã đúng giá trị / không có thì bỏ qua
    với lý do, 205 thửa một lần — quá 200, 422 rỗng / quá 5000 / trạng thái sai, 403),
    Idempotency-Key.
 2. `test_trang_thai_don_ghi_chu_don_dai` — ghi chú đơn quá dài → 422 cả hai bên (rành mạch hơn
@@ -225,8 +225,12 @@ BUOC = [
     B('put_quy_chu_1_3', 'nv', 'PUT', BD + '/quy-chu', json={'so_to': '1', 'ma': '1_3', 'gia_tri': {'chu': 'Tên Mới Ba'},
                                                               'goc': {'chu': 'Trần Thị Ba', 'ghi_chu': ''}}),
     B('get_the_1_3_sau', 'admin', 'GET', THE + '1_3'),
-    # Chuyển hàng loạt: 1_1 + 1_3 chuyển, 1_2 đã 'đã thu đơn' thì giữ, 9_9 không có thì bỏ qua
+    # Đổi hàng loạt các thửa đã chọn (17/12/2026): 1_1 + 1_3 chuyển, 1_2 đã đúng giá trị thì bỏ qua, 9_9 không có
     B('bulk', 'nv', 'PUT', HL, json={'ma': ['1_1', '1_2', '1_3', '9_9'], 'trang_thai': 'đã thu đơn'}),
+    # Đổi riêng In lại cho thửa đã chọn; không chọn cột nào → 422; In lại sai → 422
+    B('bulk_in_lai', 'nv', 'PUT', HL, json={'ma': ['1_2'], 'in_lai': 'đã in'}),
+    B('bulk_khong_cot', 'nv', 'PUT', HL, json={'ma': ['1_1']}),
+    B('bulk_sai_in_lai', 'nv', 'PUT', HL, json={'ma': ['1_1'], 'in_lai': 'x'}),
     # Chuyển hàng loạt 205 thửa một lần (quá 200)
     B('bulk_205', 'nv', 'PUT', HL, json={'ma': MA_205, 'trang_thai': 'đã thu đơn'}),
     # 422 hàng loạt: trạng thái sai, rỗng, quá 5000; 403
