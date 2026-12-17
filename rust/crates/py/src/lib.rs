@@ -542,9 +542,10 @@ fn cau_hinh(v: &Vat<'_>) -> PyResult<lo::dia_chi::CauHinh> {
 
 // ---------------------------------------------------------------- dòng rà soát
 const KHOA_LOAI: [&str; 3] = ["_loai_ho_so", "C", "_ma_ho_so"];
-const KHOA_DU: [&str; 8] = ["_loai_ho_so", "_ma_ho_so", "C", "D", "I", "J", "T", "U"];
-const KHOA_XEM_LAI: [&str; 15] = [
+const KHOA_DU: [&str; 9] = ["_loai_ho_so", "_loai_ca_ho_so", "_ma_ho_so", "C", "D", "I", "J", "T", "U"];
+const KHOA_XEM_LAI: [&str; 16] = [
     "_loai_ho_so",
+    "_loai_ca_ho_so",
     "_ma_ho_so",
     "C",
     "D",
