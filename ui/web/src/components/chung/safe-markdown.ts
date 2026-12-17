@@ -1,4 +1,4 @@
-// Bộ dựng Markdown an toàn (SafeMarkdown — 10-tong-hop mục 3): GFM của markdown-it (bảng, khối mã, mã trong dòng, danh sách, gạch
+// Bộ dựng Markdown an toàn (SafeMarkdown — 10-tong-hop mục 3, đã xoá 17/12/2026): GFM của markdown-it (bảng, khối mã, mã trong dòng, danh sách, gạch
 // ngang), TẮT HTML thô (chữ giữ chỗ `<Mã hồ sơ>` hiện nguyên như Streamlit — 07 D.88), tự nhận URL trần (không nuốt `**` / `)` — 07
 // B.30), không ảnh (không tải gì từ mạng). Liên kết: url cũ của trang (`ra_soat_ocr`, `/so_theo_doi`) → chuyển trang trong ứng dụng;
 // http(s) → mở tab mới; còn lại (mailto:, //host, javascript:, data:, file:…) thành chữ thường (validateLink, linkify).

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Khung in (PrintFrame — 10-tong-hop mục 3): khung `srcdoc` chứa nguyên HTML máy chủ dựng (đơn ĐKĐĐ: don_dang_ky.html_don, chữ đã
+// Khung in (PrintFrame — 10-tong-hop mục 3, đã xoá 17/12/2026): khung `srcdoc` chứa nguyên HTML máy chủ dựng (đơn ĐKĐĐ: don_dang_ky.html_don, chữ đã
 // thoát ở máy chủ — không ghép thêm chuỗi). Script nội tuyến của HTML tự thu nhỏ tờ A4 vừa bề rộng khung; ở đây đo lại chiều cao theo
 // nội dung (nạp xong, khung đổi rộng). `inKhung()` chờ khung nạp xong đúng HTML hiện tại rồi gọi hộp in của trình duyệt trên khung
 // (@media print của HTML đưa zoom về 1). sandbox phải có allow-scripts + allow-same-origin + allow-modals (B24: thiếu thì mất tự co và
