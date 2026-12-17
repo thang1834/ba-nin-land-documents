@@ -443,7 +443,7 @@ pub fn ghep(
         let mut so_khac: Vec<i64> = g.so.iter().map(|x| x.0).filter(|&v| Some(v) != so_thua && v != so_to).collect();
         so_khac.sort_unstable();
         so_khac.dedup();
-        let mut uu: Vec<i64> = uu_tien.clone();
+        let mut uu: Vec<i64> = uu_tien;
         uu.sort_unstable();
         uu.dedup();
         if so_thua.is_none() {

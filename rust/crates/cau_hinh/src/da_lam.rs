@@ -261,7 +261,7 @@ fn tep_dem(c: &CauHinh, path: &Path) -> Option<PathBuf> {
             .take(8)
             .map(|b| format!("{b:02x}"))
             .collect();
-        du_lieu.join("_he_thong").join("da_lam").join(bam + ".json")
+        du_lieu.join("_he_thong").join("da_lam").join(format!("{bam}.json"))
     })
 }
 

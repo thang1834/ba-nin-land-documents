@@ -226,7 +226,13 @@ fn song_song<T: Send + Sync + 'static, R: Send + 'static>(
     let (tx, rx) = mpsc::channel::<(usize, Kq<R>)>();
     let mut luong = Vec::new();
     for _ in 0..so_luong.min(n) {
-        let (viec, ke, tx, mo_drive, lam) = (viec.clone(), ke.clone(), tx.clone(), mo_drive.clone(), lam.clone());
+        let (viec, ke, tx, mo_drive, lam) = (
+            Arc::clone(&viec),
+            Arc::clone(&ke),
+            tx.clone(),
+            Arc::clone(&mo_drive),
+            Arc::clone(&lam),
+        );
         luong.push(std::thread::spawn(move || {
             let mut dr: Option<DriveRest> = None;
             loop {
@@ -303,7 +309,7 @@ fn tai_len_song_song(moi: &Moi, tm_kho: &str, viec: Vec<(String, PathBuf)>) -> K
     let mo = Arc::new(move || drive::mo(&tep_token, &google));
     let tong = Arc::new(Mutex::new(0u64));
     let bat_dau = Instant::now();
-    let t2 = tong.clone();
+    let t2 = Arc::clone(&tong);
     song_song(viec, SO_LUONG_TAI_LEN, mo, lam, move |i, so: &u64| {
         let mut t = t2.lock().unwrap_or_else(|e| e.into_inner());
         *t += *so;

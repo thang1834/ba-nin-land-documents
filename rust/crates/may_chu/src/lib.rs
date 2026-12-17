@@ -113,7 +113,7 @@ async fn xu_ly(State(app): State<Arc<UngDung>>, mut yeu_cau: Request<Body>) -> R
     };
     let bat_dau = tokio::time::Instant::now();
     ma_yeu_cau::trong(ma, async move {
-        let mut tl = xu_ly_trong(app.clone(), yeu_cau).await;
+        let mut tl = xu_ly_trong(Arc::clone(&app), yeu_cau).await;
         if let Some(v) = gia_tri {
             tl.headers_mut().insert(ma_yeu_cau::HEADER, v);
         }

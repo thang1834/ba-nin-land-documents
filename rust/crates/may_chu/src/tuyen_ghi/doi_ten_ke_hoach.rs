@@ -66,7 +66,7 @@ fn chuan_ma(s: &str) -> String {
 
 /// doi_ten_gcn.ten_theo_ma
 fn ten_theo_ma(ma: &str, gcn: bool) -> String {
-    ma.replace(' ', "") + if gcn { "-GCN.pdf" } else { ".pdf" }
+    format!("{}{}", ma.replace(' ', ""), if gcn { "-GCN.pdf" } else { ".pdf" })
 }
 
 /// Một dòng kế hoạch: khóa NEN đọc từ ket_qua.ke_hoach + phần tinh_lai thêm.

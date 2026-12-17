@@ -1138,7 +1138,7 @@ fn bao_cao_gan(bc: &V) -> Kq<String> {
     } else {
         ""
     };
-    Ok(gio_hien(o(bc, "luc")?)? + duoi)
+    Ok(format!("{}{duoi}", gio_hien(o(bc, "luc")?)?))
 }
 
 fn thon_hien(kq: &Tu) -> Kq<V> {
@@ -1245,7 +1245,7 @@ fn phien_hien(kq: &Tu) -> Kq<V> {
                 gio_hien(o(p, "ocr_luc")?)?,
             )
         };
-        let xong = xong + if o(p, "dang_chay")?.co() { " (đang chạy)" } else { "" };
+        let xong = format!("{xong}{}", if o(p, "dang_chay")?.co() { " (đang chạy)" } else { "" });
         let rs = o(p, "ra_soat")?;
         let ra_soat = if rs.co() {
             let rs = tu(rs)?;

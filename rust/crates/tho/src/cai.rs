@@ -350,7 +350,7 @@ fn cai(a: &ThamSo) -> Result<(), String> {
     let cd = tu([
         ("may_chu", J::Chu(may_chu.clone())),
         ("goc", J::Chu(tep::chu(&goc))),
-        ("ten", J::Chu(ten.clone())),
+        ("ten", J::Chu(ten)),
         ("ban", J::Chu(ban)),
     ]);
     fs::write(thu_muc.join(TEN_CAI_DAT), json::ghi(&cd, Some(1), false)).map_err(|e| format!("Không ghi được {TEN_CAI_DAT} ({e})"))?;

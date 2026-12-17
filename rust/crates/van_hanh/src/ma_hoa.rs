@@ -254,7 +254,7 @@ mod tests {
             let sai = giai_ma_tep(&d.join("a.enc"), &d.join("c"), &[8u8; 32], "a.enc");
             assert!(matches!(sai, Err(Loi::Thoat(c)) if c.starts_with("a.enc: mã hóa bằng khóa dấu vân tay")));
             assert!(!d.join("c").exists());
-            let mut hong = ma.clone();
+            let mut hong = ma;
             let i = hong.len() - 1;
             hong[i] ^= 1;
             fs::write(d.join("h.enc"), &hong).ok();

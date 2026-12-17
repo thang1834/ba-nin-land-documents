@@ -227,7 +227,7 @@ pub(crate) fn so_thuc(f: f64, json: bool) -> String {
         let dinh = if so.len() > 1 {
             format!("{}.{}", &so[..1], &so[1..])
         } else {
-            so.clone()
+            so
         };
         format!("{dinh}e{}{:02}", if mu < 0 { '-' } else { '+' }, mu.abs())
     } else if decpt <= 0 {

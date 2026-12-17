@@ -145,12 +145,12 @@ pub fn don_vi_ocr(tdp: &str, dia_ban: Option<&str>, tdp_ds: &[String]) -> Kq<Str
 
 /// `phien_ocr_cua`: 'Bích Động' → 'ocr_bich_dong'
 pub fn phien_ocr_cua(don_vi: &str) -> Kq<String> {
-    Ok(PHIEN_OCR_TIEN_TO.to_string() + &chuan_hoa_ten(&can_don_vi(don_vi)?))
+    Ok(format!("{PHIEN_OCR_TIEN_TO}{}", chuan_hoa_ten(&can_don_vi(don_vi)?)))
 }
 
 /// `phien_ddk_cua`: 'An Đức' → 'ddk_an_duc'
 pub fn phien_ddk_cua(don_vi: &str) -> Kq<String> {
-    Ok(PHIEN_DDK_TIEN_TO.to_string() + &chuan_hoa_ten(&can_don_vi(don_vi)?))
+    Ok(format!("{PHIEN_DDK_TIEN_TO}{}", chuan_hoa_ten(&can_don_vi(don_vi)?)))
 }
 
 /// `don_vi_khac_cua_phien`: phiên đã là của đơn vị khác → tên đơn vị đó, không thì ''

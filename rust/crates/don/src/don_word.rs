@@ -220,7 +220,7 @@ pub fn bang_thua(tl: &mut TaiLieu, ds: &[Thua], ngay: Ngay, dia_danh: &str, mau_
         &DoanPr {
             trai: Some(twip(mm(KHOI_KY_THUT_MM))),
             truoc: Some(twip(pt(KHOI_KY_CACH_PT))),
-            ..giua.clone()
+            ..giua
         },
         vec![
             run(&dong_ngay(dia_danh, ngay), nghieng)?,
