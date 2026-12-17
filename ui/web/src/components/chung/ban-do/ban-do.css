@@ -13,6 +13,12 @@
    "màu của button này khi active bị xấu, hãy đồng bộ") */
 .gtdd-ban-do .leaflet-bar a.bat { background: var(--gtdd-nen-bat) !important; }
 .gtdd-ban-do .leaflet-bar a svg { width: 18px; height: 18px; fill: none; stroke: var(--gtdd-chu-ban-do); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* la bàn chỉ hướng Bắc góc trên-trái (17/12/2026): vòng kính mờ trên cùng cột trái, mũi tên + chữ B như bản in tờ */
+.gtdd-ban-do .bdk-la-ban { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: var(--gtdd-chu-ban-do); }
+.gtdd-ban-do .bdk-la-ban svg { width: 22px; height: 33px; }
+.gtdd-ban-do .bdk-la-ban path { fill: currentColor; }
+.gtdd-ban-do .bdk-la-ban text { fill: currentColor; font: 700 9px "Segoe UI", sans-serif; }
 .gtdd-ban-do .bdk { background: none; font: 12px/1.35 "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); display: flex; flex-direction: column;
   align-items: flex-end; gap: 8px; }
 /* nền kính đặc .88 (14/12/2026 Walter: tên trong dropdown tìm mờ trên ảnh vệ tinh — .55 cũ chữ phụ chìm) */
