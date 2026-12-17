@@ -486,6 +486,7 @@ def goi_vung_tam(id_: int, lan_nhan: int, request: Request, ai: NguoiHienTai = A
     MT.ghi_tep_goi(phien, id_, [t['sha256'] for t in tho['tep']])     # khóa máy thợ chỉ tải được đúng các tệp này (GET /tho/tep/{sha256})
     phien.commit()
     return FileResponse(fd.name, media_type='application/zip', filename=f'viec_{id_}.zip',
+                        headers={'Cache-Control': 'private, no-store, no-transform', 'X-Content-Type-Options': 'nosniff'},
                         background=BackgroundTask(Path(fd.name).unlink, missing_ok=True))
 
 
@@ -499,7 +500,8 @@ def tai_tep(sha256: str, request: Request, ai: NguoiHienTai = ADMIN, phien: Sess
         p = viec_tam.duong(kho.goc, sha256)
         if p is None or p.is_symlink() or not p.is_file():
             raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.')
-        return FileResponse(p, media_type='application/octet-stream')
+        return FileResponse(p, media_type='application/octet-stream',
+                            headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
     try:
         duong = kho.mo(sha256)
     except ValueError:
@@ -508,7 +510,8 @@ def tai_tep(sha256: str, request: Request, ai: NguoiHienTai = ADMIN, phien: Sess
         # tệp của việc đọc phiếu đang làm nằm ở thư mục tạm <kho>/.viec_tam/ (trung_tam/viec_tam.py — không vào kho tệp thường)
         if (duong := viec_tam.tep_cua_viec(phien, kho.goc, sha256)) is None:
             raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
-    return FileResponse(duong, media_type='application/octet-stream')
+    return FileResponse(duong, media_type='application/octet-stream',
+                        headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
 @router.post('/tho/viec/{id_}/ocr-xong')
@@ -591,11 +594,13 @@ def tai_tep_dia_ban(id_: int, duong: str, request: Request, phu_quy_chu: bool = 
             from trung_tam import phan_loai_sheet as PLS
             b = PLS.ban_phu(_kho(request), phien, db, m.group(1), r[1])
             return Response(b, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                            headers={'Content-Disposition': _dau_tai_ve(Path(r[0]).name)})
+                            headers={'Content-Disposition': _dau_tai_ve(Path(r[0]).name),
+                                     'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
         f = _kho(request).mo(r[1])
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
-    return FileResponse(f, media_type='application/octet-stream', filename=Path(r[0]).name)
+    return FileResponse(f, media_type='application/octet-stream', filename=Path(r[0]).name,
+                        headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
 TEP_EXCEL = re.compile(r'[^/\\:*?"<>|\x00-\x1f]{1,200}\.(xlsx|xlsm|xls)', re.I)
