@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Trang Bản đồ (06-ban-do.md) — máy chủ trung tâm: trung_tam/routers/ban_do.py (xem, quy chủ — components/ban_do/nguon.ts). Quản lý bản đồ
+// Trang Bản đồ (06-ban-do.md, đã xoá 17/12/2026) — máy chủ trung tâm: trung_tam/routers/ban_do.py (xem, quy chủ — components/ban_do/nguon.ts). Quản lý bản đồ
 // (bộ, file .dgn, đọc) từ 13/11/2026 là mục Bộ bản đồ của trang Quản trị (người dùng: "chuyển phần quản lý bản đồ vào /quan_tri luôn",
 // chỉ quản trị viên) — trang này chỉ xem và quy chủ. Bố cục phẳng cũ / chưa có bộ / chưa có tờ → khung trống kèm nút mở mục Bộ bản đồ
 // (người không có trang Quản trị: câu nhờ quản trị viên).

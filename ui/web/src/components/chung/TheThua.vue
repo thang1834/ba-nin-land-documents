@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Thẻ thửa của trang Bản đồ (thành phần dùng chung, quy-uoc.md mục 6; 06-ban-do.md mục 3.1.2 điểm 4). Ba dạng: chưa chọn thửa; thửa chỉ
+// Thẻ thửa của trang Bản đồ (thành phần dùng chung, quy-uoc.md mục 6; 06-ban-do.md mục 3.1.2 điểm 4, đã xoá 17/12/2026). Ba dạng: chưa chọn thửa; thửa chỉ
 // có ở bộ phụ (không tab, không ô nhập); thửa bộ chính — tiêu đề + nhãn trạng thái + 📍, hai tab Thông tin (mở sẵn mỗi khi sang thửa khác)
 // → Quy chủ. Tab Quy chủ tự lưu khi rời ô / Enter (không có nút Lưu): gửi giá trị lúc mở thẻ để máy chủ chỉ ghi ô đổi (409 khi tab khác
 // vừa sửa cùng ô — ô nạp lại giá trị mới); lưu xong giữ nguyên thửa và tab, ô nạp lại giá trị vừa lưu. Chữ dữ liệu chỉ qua {{ }}.
