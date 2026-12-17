@@ -1,4 +1,4 @@
-"""Cổng vận hành #1076/#1077 (scripts/kiem_cong_van_hanh.py): chạy khô, chỉ đọc,
+"""Cổng vận hành #1072/#1074/#1075/#1076/#1077/#1078/#1081 (scripts/kiem_cong_van_hanh.py): chạy khô, chỉ đọc,
 không bật hạn lưu/timer, không đặt khóa, không in bí mật. Dữ liệu giả trong tmp."""
 import importlib.util
 import json
@@ -27,6 +27,7 @@ def _goc_gia(tmp_path, *, cai_extra="", config_extra="", wf="uses: actions/check
     (tmp_path / "docs/so-tay-su-co.md").write_text("## Diễn tập mỗi quý\n| | |\n", encoding="utf-8")
     (tmp_path / "trung_tam/trien_khai/cai_van_hanh.sh").write_text(
         "SAO_LUU_VAN_TAY\nbanin-bao-cao-ngay\nbanin-so-theo-doi-sheet\nbanin-phan-loai-sheet\n"
+        "kho-drive-tat banin-kho-drive.timer\n"
         "systemctl enable -q --now banin-sao-luu.timer banin-han-luu.timer\n" + cai_extra,
         encoding="utf-8")
     (tmp_path / "scripts/config.py").write_text(
@@ -34,6 +35,8 @@ def _goc_gia(tmp_path, *, cai_extra="", config_extra="", wf="uses: actions/check
         "LLM_NHO_DEM_PROMPT = False\nLLM_MODEL_NHO = ''\nLLM_CAT_VUNG_VIET_TAY = False\n"
         + config_extra, encoding="utf-8")
     (tmp_path / "scripts/ty_le_sua.py").write_text("# chỉ đọc\n", encoding="utf-8")
+    (tmp_path / "trung_tam/kho_drive.py").write_text("# don-dau-chet\n", encoding="utf-8")
+    (tmp_path / "trung_tam/anh_so.py").write_text("LOAI_SO = 'anh_trang'\n", encoding="utf-8")
     (tmp_path / ".github/workflows/kiem.yml").write_text(wf, encoding="utf-8")
     (tmp_path / "ui/web/package.json").write_text('{"allowScripts": {"esbuild@0.27.7": true}}',
                                                   encoding="utf-8")
@@ -53,6 +56,9 @@ def test_mac_dinh_moi_muc_can_may_chu_deu_cho_nguoi_khong_bao_dat(tmp_path):
     assert ket["CN-8"]["trang_thai"] == "cho_nguoi"
     assert ket["BM-10"]["trang_thai"] == "cho_nguoi"
     assert ket["PADDLEOCR"]["trang_thai"] == "hoan"
+    for ma in ("1072", "1072-D2", "1074", "1075", "1078"):
+        assert ket[ma]["trang_thai"] == "cho_nguoi", ma
+    assert ket["1081"]["trang_thai"] == "hoan"
 
 
 def test_bm3_action_ghim_the_va_npm_ci_bao_chua_dat(tmp_path):
@@ -136,3 +142,54 @@ def test_main_ngat_va_chi_loc_ma(tmp_path, capsys):
     assert "PC-1" in ra and "BM-10" not in ra
     assert K.main(["--goc", str(goc), "--chi", "PADDLEOCR", "--ngat", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)[0]["trang_thai"] == "hoan"
+
+
+def test_1072_deploy_can_kiem_tong_dung_commit_va_walter_chot(tmp_path):
+    goc = _goc_gia(tmp_path)
+    lech = {"commit_deploy": "cb05596", "kiem_tong_xanh_commit": "b122d3f",
+            "walter_chot_deploy": True}
+    assert _theo_ma(K.kiem(goc, {}, lech, HOM_NAY))["1072"]["trang_thai"] == "loi"
+    du = {"commit_deploy": "cb0559605", "kiem_tong_xanh_commit": "cb05596",
+          "walter_chot_deploy": True}
+    assert _theo_ma(K.kiem(goc, {}, du, HOM_NAY))["1072"]["trang_thai"] == "dat"
+    thieu_chot = dict(du, walter_chot_deploy=False)
+    assert _theo_ma(K.kiem(goc, {}, thieu_chot, HOM_NAY))["1072"]["trang_thai"] == "cho_nguoi"
+
+
+def test_1072_d2_duyet_diff_truoc_chu_thu_la_loi(tmp_path):
+    goc = _goc_gia(tmp_path)
+    sai_thu_tu = {"d2_diff_duyet": True}
+    assert _theo_ma(K.kiem(goc, {}, sai_thu_tu, HOM_NAY))["1072-D2"]["trang_thai"] == "loi"
+    du = {"d2_chu_thu_duyet": True, "d2_diff_duyet": True}
+    assert _theo_ma(K.kiem(goc, {}, du, HOM_NAY))["1072-D2"]["trang_thai"] == "dat"
+
+
+def test_1074_1075_chi_dat_khi_khai_du(tmp_path):
+    goc = _goc_gia(tmp_path)
+    tt = {"gd5_hoan_tat": True,
+          "may_that": {khoa: True for khoa, _ in K.MAY_THAT}}
+    ket = _theo_ma(K.kiem(goc, {}, tt, HOM_NAY))
+    assert ket["1074"]["trang_thai"] == "dat" and ket["1075"]["trang_thai"] == "dat"
+    thieu = _theo_ma(K.kiem(goc, {}, {"may_that": {"cn6": True}}, HOM_NAY))["1075"]
+    assert thieu["trang_thai"] == "cho_nguoi" and "MicroStation" in thieu["viec_tay"]
+
+
+def test_1078_timer_bat_som_la_loi_tat_dung_chot_cho_duyet(tmp_path):
+    goc = _goc_gia(tmp_path)
+    bat_som = _theo_ma(K.kiem(goc, {}, {"kho_timer": "enabled"}, HOM_NAY))["1078"]
+    assert bat_som["trang_thai"] == "loi" and "tắt lại" in bat_som["chi_tiet"]
+    bat_con_dau = {"kho_timer": "enabled", "kho_dau_chet": 15764}
+    assert _theo_ma(K.kiem(goc, {}, bat_con_dau, HOM_NAY))["1078"]["trang_thai"] == "loi"
+    tat = _theo_ma(K.kiem(goc, {}, {"kho_timer": "disabled"}, HOM_NAY))["1078"]
+    assert tat["trang_thai"] == "cho_nguoi" and "Walter duyệt" in tat["viec_tay"]
+    sach = {"kho_timer": "enabled", "kho_dau_chet": 0}
+    assert _theo_ma(K.kiem(goc, {}, sach, HOM_NAY))["1078"]["trang_thai"] == "dat"
+
+
+def test_1081_kich_hoat_va_chi_ma_la(tmp_path, capsys):
+    goc = _goc_gia(tmp_path)
+    kich = _theo_ma(K.kiem(goc, {}, {"backlog_kich_hoat": ["pc-9"]}, HOM_NAY))["1081"]
+    assert kich["trang_thai"] == "cho_nguoi" and "PC-9" in kich["chi_tiet"]
+    assert K.main(["--goc", str(goc), "--chi", "1078,9999"]) == 2
+    assert "9999" in capsys.readouterr().err
+    assert K.main(["--goc", str(goc), "--chi", "1081", "--ngat"]) == 0
