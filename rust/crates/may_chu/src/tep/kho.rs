@@ -303,7 +303,9 @@ pub async fn tep_tho(yc: &YeuCau<'_>) -> Kq<TraTep> {
         if !std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_file()) {
             return Err(Loi::Nhuong("tệp của việc đọc phiếu không có ở thư mục tạm (Python trả 404)"));
         }
-        let tl = file_response(File::open(&p).map_err(|_| LA)?, "application/octet-stream", None)?;
+        let tl = file_response(File::open(&p).map_err(|_| LA)?, "application/octet-stream", None)?
+            .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"))
+            .dau(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
         xong(kn).await?;
         return Ok(tl);
     }
@@ -323,7 +325,9 @@ pub async fn tep_tho(yc: &YeuCau<'_>) -> Kq<TraTep> {
         }
         r => r?,
     };
-    let tl = file_response(f, "application/octet-stream", None)?;
+    let tl = file_response(f, "application/octet-stream", None)?
+        .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"))
+        .dau(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     xong(kn).await?;
     Ok(tl)
 }

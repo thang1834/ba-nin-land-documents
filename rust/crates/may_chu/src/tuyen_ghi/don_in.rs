@@ -225,6 +225,7 @@ pub async fn in_ca_ngay(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             ("x-banin-thieu", thieu.to_string()),
             ("x-content-type-options", "nosniff".to_string()),
             ("content-security-policy", "sandbox".to_string()),
+            ("cache-control", "private, no-store".to_string()),
             ("content-disposition", format!("inline; filename=\"don_{ngay}.pdf\"")),
         ],
         pdf,

@@ -660,7 +660,7 @@ def in_ca_ngay(id_: int, request: Request, ngay: date, nguoi: int | None = None,
     from core import don_dang_ky as DD
     nhat_ky.ghi(phien, ai, 'tai_ve', DOI_TUONG, sau={'in_ca_ngay': ngay.isoformat(), 'so_tep': len(tep), 'nguoi': nguoi}, dia_ban_id=id_)
     return Response(DD.ghep_in_hai_mat(tep), media_type='application/pdf',
-                    headers={'X-BaNin-Thieu': str(thieu), 'X-Content-Type-Options': 'nosniff',
+                    headers={'X-BaNin-Thieu': str(thieu), 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store',
                              'Content-Security-Policy': 'sandbox',
                              'Content-Disposition': f'inline; filename="don_{ngay.isoformat()}.pdf"'})
 
