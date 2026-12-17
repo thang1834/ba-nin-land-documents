@@ -1232,8 +1232,10 @@ pub async fn tim_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let (mut kn, _, db) = vao(yc).await?;
     let dl = du_lieu(&mut kn, db.id, "").await?;
     let cb = cac_bo(&mut kn, db.id).await?;
+    // Xứ đồng mọi tờ chỉ đổi khi bản vẽ đổi: nhớ theo dấu vân tay danh sách tờ (bộ, tờ, id, sha256, tờ hiện) — không nhớ thì
+    // mỗi lượt gõ tìm lại đọc + giải nén + phân tích JSON cả ~313 tờ (nhớ tờ chỉ giữ 60) rồi tính lại xu_dong_tu_thua.
     let mut tep_to: Vec<(String, Arc<Vec<u8>>)> = Vec::new();
-    {
+    let (dau_xd, xd_nho) = {
         let hc = to_hai_cap(&cb, &db.quy_doi.v())?;
         let mut to_hien: HashMap<(String, String), String> = HashMap::new();
         for (t, nguon) in &hc.to.0 {
@@ -1244,27 +1246,45 @@ pub async fn tim_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
                 );
             }
         }
+        let mut ds_to: Vec<(String, i64, String)> = Vec::new();
         for (i, (ma_bo, ..)) in cb.bo.iter().enumerate() {
             for so_to in &cb.theo_bo[i] {
                 let (id, sha) = cb.tep.get(&(ma_bo.clone(), so_to.clone())).ok_or(Loi::Nhuong("thiếu tệp tờ"))?;
-                let b = doc_to(&mut kn, *id, sha).await?;
-                tep_to.push((to_hien.get(&(ma_bo.clone(), so_to.clone())).cloned().unwrap_or_else(|| so_to.clone()), b));
+                let hien = to_hien.get(&(ma_bo.clone(), so_to.clone())).cloned().unwrap_or_else(|| so_to.clone());
+                ds_to.push((hien, *id, sha.clone()));
             }
         }
-    }
+        let mut bam = std::collections::hash_map::DefaultHasher::new();
+        std::hash::Hash::hash(&ds_to, &mut bam);
+        let dau = std::hash::Hasher::finish(&bam);
+        let nho = du_lieu::lay_xd(db.id, dau);
+        if nho.is_none() {
+            for (hien, id, sha) in &ds_to {
+                tep_to.push((hien.clone(), doc_to(&mut kn, *id, sha).await?));
+            }
+        }
+        (dau, nho)
+    };
     let than = tinh(|| -> Kq<Vec<u8>> {
         let (ds, tong) = nhuong(bd::tim_theo_chu(thua_tim(&dl), &q, TIM_CHU_TOI_DA, |r: &Option<&J>| {
             Ok(chi_tiet(*r))
         }))?;
-        let mut cac_to: Vec<(String, V)> = Vec::new();
-        for (to, b) in &tep_to {
-            let tj = to_v(b)?;
-            let xd = match tj.lay("xu_dong") {
-                Some(v) if v.co() => v.clone(),
-                _ => nhuong(bd::xu_dong_tu_thua(tj.lay("thua").map_or(Ok(&[][..]), V::ds)?))?,
-            };
-            cac_to.push((to.clone(), xd));
-        }
+        let cac_to: Vec<(String, V)> = match &xd_nho {
+            Some(x) => (**x).clone(),
+            None => {
+                let mut cac_to: Vec<(String, V)> = Vec::new();
+                for (to, b) in &tep_to {
+                    let tj = to_v(b)?;
+                    let xd = match tj.lay("xu_dong") {
+                        Some(v) if v.co() => v.clone(),
+                        _ => nhuong(bd::xu_dong_tu_thua(tj.lay("thua").map_or(Ok(&[][..]), V::ds)?))?,
+                    };
+                    cac_to.push((to.clone(), xd));
+                }
+                du_lieu::cat_xd(db.id, dau_xd, Arc::new(cac_to.clone()));
+                cac_to
+            }
+        };
         let mut out = Tu::default();
         out.dat("co_buoc_1", !dl.dot.is_empty());
         out.dat("loi", "");
