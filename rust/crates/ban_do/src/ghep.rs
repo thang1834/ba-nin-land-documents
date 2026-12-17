@@ -268,7 +268,7 @@ fn ghep_nhan_dat_nho(
     let mut cap: Vec<(f64, usize, usize, f64)> = Vec::new();
     let dt_level: Vec<&(f64, &str, f64, f64)> = nhan_dt.iter().filter(|d| d.1 == chu_dao).collect();
     for (k, n) in nhan_so.iter().enumerate() {
-        if n.level != chu_dao || da_co.contains(&n.so) || n.so == so_to {
+        if n.level != chu_dao || da_co.contains(&n.so) || n.so == 0 || n.so == so_to {
             continue;
         }
         let a = match n.dien_tich {
@@ -330,10 +330,13 @@ fn ghep_nhan_dat_nho(
             let mut cb = Vec::new();
             if !t.canh_bao.is_empty() {
                 for c in t.canh_bao.split("; ") {
-                    if c.starts_with("nhiều số thửa trong một thửa: ") {
+                    if let Some(dau_cau) = ["nhiều số thửa trong một thửa: ", "nhiều số thửa chưa chọn được theo diện tích: "]
+                        .into_iter()
+                        .find(|d| c.starts_with(d))
+                    {
                         let con: Vec<i64> = so_trong(c)?.into_iter().filter(|v| !dung_so.contains(v)).collect();
                         cb.push(if con.len() > 1 {
-                            format!("nhiều số thửa trong một thửa: {}", ds_so(&con))
+                            format!("{dau_cau}{}", ds_so(&con))
                         } else {
                             String::new()
                         });
@@ -458,12 +461,13 @@ pub fn ghep(
             truoc_so = matches!(l, LoaiNhan::So(_));
         }
         if let (Some(i), Some(LoaiNhan::So(v)), Some(a)) = (i, pl.first(), cua_dt)
+            && *v != 0
             && a != 0.0
         {
             gom[i].cap_node.push((*v, a));
         }
         match pl.first() {
-            Some(LoaiNhan::So(v)) => nhan_so.push(NhanSo {
+            Some(LoaiNhan::So(v)) if *v != 0 => nhan_so.push(NhanSo {
                 so: *v,
                 level: lv,
                 x: t.x,
@@ -481,7 +485,7 @@ pub fn ghep(
     for g in &gom {
         let cac: HashSet<&str> =
             g.so.iter()
-                .filter(|&&(v, _, _)| v != so_to && Some(v) != so_to_cu && tong_so_thua.is_none_or(|t| t == 0 || v <= t))
+                .filter(|&&(v, _, _)| v != 0 && v != so_to && Some(v) != so_to_cu && tong_so_thua.is_none_or(|t| t == 0 || v <= t))
                 .map(|x| x.1)
                 .collect();
         for lv in cac {
@@ -506,9 +510,14 @@ pub fn ghep(
     for (pts, g) in da_giac.iter().zip(&gom) {
         let dt_tinh = dien_tich(pts).abs();
         let mut canh_bao: Vec<String> = Vec::new();
-        let mut uu_tien: Vec<i64> = g.so.iter().filter(|x| x.2).map(|x| x.0).collect();
+        // số thửa đánh từ 1: nhãn "0" (Minh Đức tờ 48 = 278, rà soát #1115: 278_0 → đúng 276) không phải số thửa
+        let mut uu_tien: Vec<i64> = g.so.iter().filter(|x| x.2 && x.0 != 0).map(|x| x.0).collect();
         if uu_tien.is_empty() {
-            let khac_to: Vec<i64> = g.so.iter().map(|x| x.0).filter(|&v| v != so_to && Some(v) != so_to_cu).collect();
+            let khac_to: Vec<i64> =
+                g.so.iter()
+                    .map(|x| x.0)
+                    .filter(|&v| v != 0 && v != so_to && Some(v) != so_to_cu)
+                    .collect();
             let tren: Vec<i64> =
                 g.so.iter()
                     .filter(|x| Some(x.1) == chu_dao && khac_to.contains(&x.0))
@@ -519,14 +528,14 @@ pub fn ghep(
             } else if !khac_to.is_empty() {
                 khac_to
             } else {
-                g.so.iter().map(|x| x.0).collect()
+                g.so.iter().map(|x| x.0).filter(|&v| v != 0).collect()
             };
         }
         let mut so_thua = uu_tien.first().copied();
         let mut chon: HashSet<i64> = uu_tien.iter().copied().collect();
         chon.extend(
             g.so.iter()
-                .filter(|x| Some(x.1) == chu_dao && x.0 != so_to && Some(x.0) != so_to_cu)
+                .filter(|x| Some(x.1) == chu_dao && x.0 != 0 && x.0 != so_to && Some(x.0) != so_to_cu)
                 .map(|x| x.0),
         );
         let chon_dt = if chon.len() > 1 {
@@ -540,7 +549,7 @@ pub fn ghep(
         let mut so_khac: Vec<i64> =
             g.so.iter()
                 .map(|x| x.0)
-                .filter(|&v| Some(v) != so_thua && v != so_to && Some(v) != so_to_cu)
+                .filter(|&v| Some(v) != so_thua && v != 0 && v != so_to && Some(v) != so_to_cu)
                 .collect();
         so_khac.sort_unstable();
         so_khac.dedup();
@@ -756,6 +765,36 @@ mod tests {
 
     /// Level xứ đồng dùng trong dữ liệu giả (không phải level thật của Việt Yên).
     const LV_XD: &[&str] = &["45"];
+
+    #[test]
+    fn guard_so_thua_0_va_don_canh_bao_dat_nho() -> Kq<()> {
+        // 17/12/2026 (#1115): nhãn "0" không phải số thửa (278_0 → đúng 276); cảnh báo "chưa chọn được"
+        // dọn khỏi thửa chứa nhãn sau khi nhãn đất nhỏ ghép về thửa của nó (parity bản Python).
+        let ma: HashSet<String> = ["ONT", "LUC", "DGT"].iter().map(|s| (*s).to_string()).collect();
+        let dg = [vec![[0.0, 0.0], [20.0, 0.0], [20.0, 10.6], [0.0, 10.6]]]; // 212 m²
+        let (thua, tk) = ghep(&dg, &[chu("L13", &["0"], 2.0, 5.0)], &ma, 48, None)?;
+        assert_eq!(thua[0].so_thua, None);
+        assert!(thua[0].canh_bao.contains("không có số thửa") && tk.co_so_thua == 0);
+        let texts = [chu("L13", &["0"], 2.0, 5.0), chu("L99", &["276", "212.0", "ONT"], 10.0, 5.0)];
+        let (thua, _) = ghep(&dg, &texts, &ma, 48, None)?;
+        assert_eq!(thua[0].so_thua, Some(276));
+        assert!(thua[0].so_khac.is_empty() && !thua[0].canh_bao.contains("nhiều số thửa"));
+        let lon = vec![[0.0, 0.0], [40.0, 0.0], [40.0, 17.135], [0.0, 17.135]];
+        let nho = vec![[40.0, 0.0], [42.0, 0.0], [42.0, 4.3], [40.0, 4.3]];
+        let texts = [
+            chu("L13", &["51", "999.0", "LUC"], 10.0, 8.0),
+            chu("L13", &["65", "8.6", "DGT"], 37.0, 3.0),
+        ];
+        let (thua, tk) = ghep(&[lon, nho], &texts, &ma, 44, None)?;
+        assert_eq!(thua[1].so_thua, Some(65));
+        assert_eq!(tk.ghep_nhan_dat_nho, 1);
+        assert!(
+            thua[0].so_khac.is_empty() && !thua[0].canh_bao.contains("nhiều số thửa"),
+            "{}",
+            thua[0].canh_bao
+        );
+        Ok(())
+    }
 
     #[test]
     fn xu_dong_ten_va_ranh() -> Kq<()> {
