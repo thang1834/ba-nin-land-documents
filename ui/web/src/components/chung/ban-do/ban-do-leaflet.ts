@@ -826,6 +826,23 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
   }
   map.on('click', (e: L.LeafletMouseEvent) => { dongHop(); diemBam = e.latlng })
 
+  // ---- la bàn góc trên-trái (17/12/2026, người dùng: "thêm 1 cái la bàn chỉ hướng vào góc trái"): Leaflet không xoay bản đồ nên
+  // hướng Bắc luôn ở trên — mũi tên + chữ B như bản in tờ (in-to.ts .in-bac), đặt trên cùng cột trái, trước thanh nút
+  const LaBan = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const d = L.DomUtil.create('div', 'bdk-la-ban kinh')
+      d.title = 'Hướng Bắc — trên bản đồ là hướng Bắc'
+      d.setAttribute('role', 'img')
+      d.setAttribute('aria-label', 'La bàn: hướng Bắc ở phía trên')
+      d.innerHTML = '<svg viewBox="0 0 24 36" aria-hidden="true"><path d="M12 2 L20 26 L12 21 L4 26 Z"/>'
+        + '<text x="12" y="35" text-anchor="middle">B</text></svg>'
+      L.DomEvent.disableClickPropagation(d)
+      return d
+    },
+  })
+  map.addControl(new LaBan())
+
   // ---- thanh 4 nút góc trên-trái
   const nutBar: Record<string, HTMLElement> = {}
   function veThuaVuaBam() {
