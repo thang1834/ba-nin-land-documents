@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Trang Rà soát OCR (05-ra-soat-so-theo-doi.md phần Rà soát + "Bổ sung sau soát" D.1) trên máy chủ trung tâm: bảng trong CSDL chung,
+// Trang Rà soát OCR (05-ra-soat-so-theo-doi.md phần Rà soát, đã xoá 17/12/2026 + "Bổ sung sau soát" D.1) trên máy chủ trung tâm: bảng trong CSDL chung,
 // khóa theo dòng, tự cập nhật khi người khác lưu (components/ra_soat_ocr/nguon.ts). Bản nháp form theo (phiên, bảng, ID dòng) + kho nháp
 // theo dòng (`khoNhap`), giữ qua lần tải lại (nhap-nho.ts); chế độ Bảng = lưới cả hồ sơ (luoi-ra-soat.ts, bang-ho-so.ts, HangNutBang.vue,
 // HopXoaDongLuoi.vue); ảnh trang = anh-ra-soat.ts; lịch sử từng ô = lich-su-ra-soat.ts; ai đang làm = dang-lam.ts; phím của trang =

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Trang Sổ theo dõi (05-ra-soat-so-theo-doi.md phần Sổ + "Bổ sung sau soát" D.2) trên máy chủ trung tâm (sổ trong CSDL chung, lưu theo
+// Trang Sổ theo dõi (05-ra-soat-so-theo-doi.md phần Sổ, đã xoá 17/12/2026 + "Bổ sung sau soát" D.2) trên máy chủ trung tâm (sổ trong CSDL chung, lưu theo
 // từng dòng — components/so_theo_doi/nguon.ts; 16/11/2026: dòng người khác vừa sửa tự hiện; thửa của phiên Bước 1 vào sổ nhờ Bước 2 máy chủ tự chạy sau Bước 1 phân loại — không có nút;
 // 17/11/2026: cột Xem hồ sơ — bấm ô Xem là mở hộp xem PDF của hồ sơ trong kho tệp máy chủ, XemHoSo.vue).
 // Lọc / tìm / phân trang 500 dòng ở máy chủ; bảng sửa được theo Mã tờ-thửa (EditableGrid); đệm ô chưa lưu giữ ở trình duyệt theo SHEET

@@ -1749,7 +1749,7 @@ MAY_CHU_LAM_RO_PDF = False              # làm rõ màu ảnh lúc ghép PDF khi
 
 
 KHO_BACKEND_ENV = 'KHO_BACKEND'                   # chế độ kho Drive gỡ 22/11/2026: 'drive' → loi_kho_drive_da_go; 'local' = như không đặt
-# Bản đóng gói phát cho người dùng (dong_goi/dong_goi.py ghi PHIEN_BAN.txt ở gốc; 28/10/2026). Đóng gói gỡ 24/11/2026 (docs/dong-goi.md):
+# Bản đóng gói phát cho người dùng (dong_goi/dong_goi.py ghi PHIEN_BAN.txt ở gốc; 28/10/2026). Đóng gói gỡ 24/11/2026 (docs/dong-goi.md, đã xoá 17/12/2026):
 # không còn gì ghi PHIEN_BAN.txt nên ở mã nguồn các cờ dưới đây luôn False. Còn giữ vì mã (cau_khai_dia_ban, loi_kho_drive_da_go,
 # ui/core/commands.py), test và bản Rust (rust/crates/cau_hinh) còn đọc, trung_tam/goi_ma.py dùng cùng các dòng dấu — gỡ thì gỡ cả hai bản.
 # Các chú thích dưới tả gói lúc còn dựng.
