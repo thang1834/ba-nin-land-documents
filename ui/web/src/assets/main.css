@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
-/* Kiểu ChatGPT đen / trắng / xám (01-vo-ung-dung.md mục 9 — người dùng chốt 03–04/11/2026): không màu nhấn, nút viên thuốc,
+/* Kiểu ChatGPT đen / trắng / xám (01-vo-ung-dung.md mục 9, đã xoá 17/12/2026 — người dùng chốt 03–04/11/2026): không màu nhấn, nút viên thuốc,
    ô và khung bo 12 px, sáng/tối theo hệ thống hoặc chọn tay (#1047). Phông hệ thống (không tải phông từ mạng). */
 :root {
   --ui-primary: #0d0d0d;

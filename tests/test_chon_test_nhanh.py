@@ -29,6 +29,13 @@ def test_rust_crate_va_file_la():
     assert "tests/may_chu_trung_tam/test_*cau_hinh_rust*.py" in r["pytest"]
     assert "tests/may_chu_trung_tam/test_cua_rust*.py" in r["pytest"]
     assert not any(p.startswith("tests/**/") for p in r["pytest"]), r["pytest"]
+    # crate py (Kiểm nhanh #212, PR #1128): thư mục py là package banin_loi_py,
+    # đưa "py" vào cargo -p đỏ "did not match any packages"; cầu PyO3 kiểm
+    # bằng tests/test_loi_rust.py chứ không phải glob test_*py* (không khớp file nào)
+    r = chon.chon(["rust/crates/py/src/lib.rs"])
+    assert r["cargo"] == ["banin_loi_py"] and not r["can_kiem_tong"]
+    assert "tests/test_loi_rust.py" in r["pytest"]
+    assert not any("*py*" in p for p in r["pytest"]), r["pytest"]
 
 def test_workflow_kiem_nhanh_khong_tu_chan():
     r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])
@@ -70,8 +77,8 @@ def test_helper_test_va_readme_khong_tu_chan():
     assert "tests/test_tai_lieu_khop_ma.py" in r["pytest"]
     # helper lạ vẫn tự chặn như cũ
     assert chon.chon(["tests/conftest.py"])["can_kiem_tong"]
-    # .gitignore (PR #1062) không tự chặn: không mã chạy, không cần Kiểm tổng
-    r = chon.chon([".gitignore", "ui/web/.gitignore"])
+    # .gitignore (PR #1062) / .editorconfig (PR #1126) không tự chặn: không mã chạy, không cần Kiểm tổng
+    r = chon.chon([".gitignore", "ui/web/.gitignore", ".editorconfig"])
     assert not r["can_kiem_tong"] and not r["pytest"] and not r["vitest"]
     # ui/core/ban_do.py chỉ kéo test gốc, không kéo test máy chủ trùng tên (Kiểm nhanh #55)
     r = chon.chon(["ui/core/ban_do.py"])
@@ -117,3 +124,4 @@ def test_dependabot_khong_tu_chan():
     assert r["cargo"] == ["may_chu"] and r["phu_thuoc"] and not r["can_kiem_tong"]
     r = chon.chon(["requirements.txt", "requirements-e2e.txt", "constraints.txt"])
     assert r["phu_thuoc"] and not r["can_kiem_tong"]
+

@@ -50,7 +50,7 @@ File raw chỉ có trên máy quản trị, ở `data/bac_ninh/viet_yen/ban_do/<
 
 ### Cách xác định (máy quản trị)
 
-Script `scripts/ban_do/phan_tich_level_xu_dong.py` (chạy bằng cùng môi trường Python với `xuat_ban_do.py`):
+Script `scripts/ban_do/phan_tich_level_xu_dong.py` (đã xoá 17/12/2026 sau khi phân tích xong; cần chạy lại thì lấy từ git, cùng môi trường Python với `xuat_ban_do.py`):
 đọc mọi `*.raw.json` của một bộ, giải mã chữ TCVN3, thống kê chữ + nét theo level, đếm chữ khớp tên xứ đồng,
 gợi ý level ứng viên. Chạy trên nhánh PR (script chưa có trên main):
 
