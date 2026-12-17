@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Biểu đồ dùng chung (Chart — 10-tong-hop mục 3): UChart của Nuxt UI 4.12 + @tanstack/charts (ghim chính xác), định nghĩa dựng ở
+// Biểu đồ dùng chung (Chart — 10-tong-hop mục 3, đã xoá 17/12/2026): UChart của Nuxt UI 4.12 + @tanstack/charts (ghim chính xác), định nghĩa dựng ở
 // bieu-do.ts. Thay Altair / Vega-Lite của Streamlit: cột chồng ngang / dọc, đường + điểm (trục loại hoặc trục ngày); bảng màu xám do máy
 // chủ trả; chú giải dưới (HTML, không nằm trong SVG); tooltip của UChart (tiêu đề = nhóm, mỗi loại một dòng). Không có dữ liệu → không vẽ gì.
 import { computed } from 'vue'

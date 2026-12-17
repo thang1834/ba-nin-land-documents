@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Bảng lớn sửa được (EditableGrid — 10-tong-hop mục 2; thay st.data_editor của trang Sổ theo dõi). UTable cuộn ảo (chỉ vẽ các dòng
+// Bảng lớn sửa được (EditableGrid — 10-tong-hop mục 2, đã xoá 17/12/2026; thay st.data_editor của trang Sổ theo dõi). UTable cuộn ảo (chỉ vẽ các dòng
 // đang thấy — 500 dòng × 30 cột vẫn nhẹ), sửa theo KHÓA dòng (không theo vị trí), ô sửa bằng phần tử gốc <input> / <select> (nhận giá trị
 // khi rời ô; ô gõ: Enter / ↓ sang ô cùng cột ở dòng kế, Shift+Enter / ↑ dòng trước — luoi-phim.ts; ô chọn giữ phím của nó), ô đã sửa
 // chưa lưu tô nền và phủ lên giá trị sổ, cột khóa chỉ đọc, cột ghim trái, ẩn / hiện cột (menu ⫼, nhớ

@@ -37,10 +37,17 @@ fn nguon_kt1(dau: &hyper::http::request::Parts) -> &'static str {
 
 static DA_BAO_LOI_DEM: AtomicBool = AtomicBool::new(false);
 
-/// Cộng một lần so có kết luận vào `kt1_so_ngay` (ngày giờ Việt Nam). Không kết luận được thì nơi gọi không gọi hàm này.
-async fn dem_kt1(app: &UngDung, tuyen: &str, nguon: &str, khop: bool, ma_py: StatusCode) {
+/// (khớp, lệch, 5xx) của một lần so có kết luận. 5xx tính cả hai phía: Python 200 mà Rust 502
+/// là lỗi 5xx của cửa (điều kiện KT-1), không chỉ là một lượt lệch thường.
+fn tinh_dem(khop: bool, ma_py: StatusCode, ma_rust: StatusCode) -> (i64, i64, i64) {
     let (so_khop, so_lech) = if khop { (1_i64, 0_i64) } else { (0, 1) };
-    let so_5xx = i64::from(ma_py.as_u16() >= 500);
+    let so_5xx = i64::from(ma_py.as_u16() >= 500 || ma_rust.as_u16() >= 500);
+    (so_khop, so_lech, so_5xx)
+}
+
+/// Cộng một lần so có kết luận vào `kt1_so_ngay` (ngày giờ Việt Nam). Không kết luận được thì nơi gọi không gọi hàm này.
+async fn dem_kt1(app: &UngDung, tuyen: &str, nguon: &str, khop: bool, ma_py: StatusCode, ma_rust: StatusCode) {
+    let (so_khop, so_lech, so_5xx) = tinh_dem(khop, ma_py, ma_rust);
     let kq = sqlx::query(
         "INSERT INTO kt1_so_ngay (tuyen, ngay, nguon, so_khop, so_lech, so_5xx)
          VALUES ($1, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, $2, $3, $4, $5)
@@ -96,9 +103,11 @@ pub async fn chay_kem(app: Arc<UngDung>, i: usize, so: Vec<i64>, yeu_cau: Reques
     let nguon = nguon_kt1(&dau);
     tokio::spawn(crate::ma_yeu_cau::trong(ma_yc, async move {
         let Some(t) = tuyen::BANG.get(i) else { return };
-        let lech_1 = rust.await.ok().flatten().map(|r| so_hai(ma_py, &tl_py, r.0, &r.1));
-        if lech_1.as_ref().is_some_and(Vec::is_empty) {
-            dem_kt1(&app, t.ten, nguon, true, ma_py).await;
+        let lan_1 = rust.await.ok().flatten();
+        if let Some((ma_rust, than_rust)) = &lan_1
+            && so_hai(ma_py, &tl_py, *ma_rust, than_rust).is_empty()
+        {
+            dem_kt1(&app, t.ten, nguon, true, ma_py, *ma_rust).await;
             return;
         }
         // Lần một lệch hoặc không chạy được: chạy lại sau khi Python xong mới kết luận (không kết luận được thì không đếm).
@@ -107,10 +116,10 @@ pub async fn chay_kem(app: Arc<UngDung>, i: usize, so: Vec<i64>, yeu_cau: Reques
         };
         let lech = so_hai(ma_py, &tl_py, ma, &than);
         if lech.is_empty() {
-            dem_kt1(&app, t.ten, nguon, true, ma_py).await;
+            dem_kt1(&app, t.ten, nguon, true, ma_py, ma).await;
         } else {
             ghi!("LỆCH {}: {}", t.ten, lech.join(", "));
-            dem_kt1(&app, t.ten, nguon, false, ma_py).await;
+            dem_kt1(&app, t.ten, nguon, false, ma_py, ma).await;
         }
     }));
     Response::from_parts(dau_tl, Body::from(b))
@@ -232,6 +241,16 @@ mod test {
         );
         assert_eq!(s("[1]", "[]"), ["$ dài 1 / 0"]);
         assert_eq!(so_hai(StatusCode::OK, b"", StatusCode::NOT_FOUND, b""), ["mã 200 / 404"]);
+    }
+
+    #[test]
+    fn dem_5xx_ca_hai_phia() {
+        // Rust 502 trong khi Python 200: lệch + 5xx (trước đây chỉ lệch, gate thiếu bằng chứng 5xx của cửa).
+        assert_eq!(tinh_dem(false, StatusCode::OK, StatusCode::BAD_GATEWAY), (0, 1, 1));
+        assert_eq!(tinh_dem(false, StatusCode::BAD_GATEWAY, StatusCode::OK), (0, 1, 1));
+        // Cả hai cùng 502 giống hệt nhau: khớp nhưng vẫn là ngày có 5xx, chuỗi sạch phải reset.
+        assert_eq!(tinh_dem(true, StatusCode::BAD_GATEWAY, StatusCode::BAD_GATEWAY), (1, 0, 1));
+        assert_eq!(tinh_dem(true, StatusCode::OK, StatusCode::OK), (1, 0, 0));
     }
 
     #[test]

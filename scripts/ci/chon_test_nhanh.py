@@ -29,6 +29,13 @@ CAU_HINH_GITHUB = {
     ".github/workflows/tao-issue-flake.yml", ".github/workflows/vbdlis.yml",
 }
 
+# Thư mục crate khác tên package cargo: crates/py là package banin_loi_py
+# (lib test=false, cầu PyO3 kiểm bằng tests/test_loi_rust.py). Đưa thẳng tên
+# thư mục vào cargo -p làm Kiểm nhanh #212 (PR #1128) đỏ "package ID
+# specification `py` did not match any packages", glob tests/test_*py*.py
+# cũng không khớp file nào.
+CRATE_DAC_BIET = {"py": ("banin_loi_py", ["tests/test_loi_rust.py"])}
+
 def chon(files):
     pytest, cargo, ly_do = set(), set(), []
     vitest = phu_thuoc = can_tong = node_test = False
@@ -42,9 +49,10 @@ def chon(files):
             pytest.add("tests/test_cau_hinh_github.py"); continue
         if f.startswith(".github/workflows/"):
             can_tong = True; ly_do.append(f"đổi workflow khác: {f}"); continue
-        if f == ".gitignore" or f.endswith("/.gitignore"):
-            # chỉ quy tắc bỏ qua file của git, không mã chạy: như docs, không chạy test
-            # (PR #1062 thêm mẫu bí mật vào .gitignore bị chặn CẦN KIỂM TỔNG); Kiểm tổng trước deploy vẫn bắt nếu lỡ bỏ qua file cần thiết
+        if f in (".gitignore", ".editorconfig") or f.endswith(("/.gitignore", "/.editorconfig")):
+            # chỉ quy tắc bỏ qua file của git / định dạng editor, không mã chạy: như docs, không chạy test
+            # (PR #1062 thêm mẫu bí mật vào .gitignore bị chặn CẦN KIỂM TỔNG; PR #1126 thêm .editorconfig
+            # cũng bị chặn như vậy ở Kiểm nhanh #215); Kiểm tổng trước deploy vẫn bắt nếu lỡ bỏ qua file cần thiết
             continue
         if f.startswith("docs/") or f.endswith(".md"):
             if f == "README.md":
@@ -62,13 +70,16 @@ def chon(files):
             continue
         if f.startswith("rust/crates/"):
             crate = f.split("/")[2]
-            cargo.add(crate)
+            goi, pytest_crate = CRATE_DAC_BIET.get(crate, (crate, [
+                f"tests/test_*{crate}*.py",
+                f"tests/may_chu_trung_tam/test_*{crate}_rust*.py",
+            ]))
+            cargo.add(goi)
             # chỉ test gốc + parity *_rust ở máy chủ: glob đệ quy kéo cả test máy chủ
             # thường trùng tên crate (crate cau_hinh -> test_vbdlis_cau_hinh.py,
             # 6 lỗi fixture may_khach ở Kiểm nhanh PR #1116; cùng kiểu Kiểm nhanh #55);
             # parity cửa đã có dòng test_cua_rust* riêng ở dưới
-            pytest.add(f"tests/test_*{crate}*.py")
-            pytest.add(f"tests/may_chu_trung_tam/test_*{crate}_rust*.py")
+            pytest.update(pytest_crate)
             pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py")
             continue
         if f in ("rust/Cargo.toml", "rust/Cargo.lock"):
