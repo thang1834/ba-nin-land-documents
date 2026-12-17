@@ -1,5 +1,5 @@
 // Chỉ dùng component Nuxt UI v4 (28/11/2026, người dùng: "chúng ta dùng các component chuẩn nuxt 4 nhé không dùng nuxt 3 đâu";
-// T1 của docs/chuyen-giao-dien/nang-nuxt-ui-4-13.md). Quét phần template của src/**/*.vue (bỏ <script>, <style>, chú thích HTML):
+// T1 của docs/chuyen-giao-dien/nang-nuxt-ui-4-13.md (đã xoá 17/12/2026)). Quét phần template của src/**/*.vue (bỏ <script>, <style>, chú thích HTML):
 // không viết thẳng <button> / <select> / <textarea> / <dialog> / <details> / <hr> / <input> hay lớp phủ role="dialog" tự dựng —
 // trừ ô chọn tệp <input type="file" class="hidden"> mở bằng UButton. Chỗ buộc phải tự dựng khai ở GIU_RIENG kèm lý do (cùng danh sách
 // ngoại lệ ở docs/giao-dien.md mục 1); thêm thẻ thuần ở tệp khác, thêm loại thẻ ở tệp đã khai, hay gỡ hết thẻ của một tệp mà quên bỏ

@@ -1,6 +1,6 @@
 # Cài đặt (Windows)
 
-Cài đặt đầy đủ cho một máy chạy bộ công cụ **từ mã nguồn**: Python và thư viện, công cụ ngoài, khóa OCR, những thứ phải tự đặt vào sau khi clone kho mã, kiểm tra môi trường. Người chỉ làm việc trên giao diện không cần cài gì: mở https://banin.id.vn hoặc app Bá Nin ([app-windows.md](app-windows.md)); gói ZIP đóng gói Nuitka đã gỡ 24/11/2026 ([dong-goi.md](dong-goi.md)). Bản rút gọn ở [README](../README.md); cấu hình `scripts/config.py` ở [kien-truc.md](kien-truc.md) mục 6.
+Cài đặt đầy đủ cho một máy chạy bộ công cụ **từ mã nguồn**: Python và thư viện, công cụ ngoài, khóa OCR, những thứ phải tự đặt vào sau khi clone kho mã, kiểm tra môi trường. Người chỉ làm việc trên giao diện không cần cài gì: mở https://banin.id.vn hoặc app Bá Nin ([app-windows.md](app-windows.md)); gói ZIP đóng gói Nuitka đã gỡ 24/11/2026 (`dong-goi.md` (đã xoá 17/12/2026)). Bản rút gọn ở [README](../README.md); cấu hình `scripts/config.py` ở [kien-truc.md](kien-truc.md) mục 6.
 
 Mục lục
 
