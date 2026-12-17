@@ -142,6 +142,7 @@ pub async fn goi(yc: &YeuCau<'_>) -> Kq<TraTep> {
     let mut tl = TraTep::byte(StatusCode::OK, Vec::new())
         .dau(header::CONTENT_DISPOSITION, gt(&format!("attachment; filename=\"viec_{id}.zip\""))?)
         .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store, no-transform"))
+        .dau(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"))
         .dau(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"))
         .dau(header::CONTENT_LENGTH, HeaderValue::from(co))
         .dau(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));

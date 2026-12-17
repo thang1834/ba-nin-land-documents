@@ -128,7 +128,9 @@ pub async fn tai_tep_dia_ban(yc: &YeuCau<'_>) -> Kq<TraTep> {
     if ten.is_empty() || ten == "." || ten == ".." {
         return Err(Loi::Nhuong("tên file lạ"));
     }
-    let tl = file_response(f, "application/octet-stream", Some(("attachment", ten)))?;
+    let tl = file_response(f, "application/octet-stream", Some(("attachment", ten)))?
+        .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"))
+        .dau(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     commit(gd, tl)
 }
 
