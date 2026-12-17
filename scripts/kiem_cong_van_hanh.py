@@ -1,7 +1,9 @@
-"""Kiểm cổng vận hành còn lại của #1076 / #1077 — CHẠY KHÔ, chỉ đọc, không bật gì.
+"""Kiểm cổng vận hành còn lại của #1072 / #1074 / #1075 / #1076 / #1077 / #1078 / #1081 — CHẠY KHÔ, chỉ đọc, không bật gì.
 
 Gom các mục mã đã xong nhưng còn chờ máy chủ thật / số đo thật / người quản trị
-(PC-1, PC-2, BM-3, BM-13, VH-9, KT-5, PC-8, CN-8, BM-10, PaddleOCR-VL-1.8 hoãn)
+(PC-1, PC-2, BM-3, BM-13, VH-9, KT-5, PC-8, CN-8, BM-10, PaddleOCR-VL-1.8 hoãn,
+cộng cổng deploy/D2 #1072, GĐ5 máy thợ #1074, việc máy thật #1075, kho Drive
+dấu chết/timer #1078 và điều kiện kích hoạt backlog #1081)
 thành một báo cáo cổng (gate) trước khi đưa lên: mục nào đã đạt, mục nào chờ
 người, mục nào chưa đạt. Script này KHÔNG chạm máy chủ thật, KHÔNG bật hạn lưu
 hay timer, KHÔNG sinh / đặt khóa mã hóa, KHÔNG in giá trị bí mật — tệp env chỉ
@@ -13,7 +15,16 @@ JSON --trang-thai (chỉ boolean / ngày / danh sách tên timer, không bí m�
   {"pg_stat_statements": true, "timer_bat": ["banin-bao-cao-ngay.timer"],
    "dien_tap_khoi_phuc": "2026-12-20", "van_ban_cho_phep_llm": false,
    "so_do_ty_le_sua": false, "nguong_cn8_chot": false,
-   "model_nho_9router": false, "dai_cat_lap_lai": false}
+   "model_nho_9router": false, "dai_cat_lap_lai": false,
+   "commit_deploy": "cb05596", "kiem_tong_xanh_commit": "cb05596",
+   "walter_chot_deploy": false, "d2_chu_thu_duyet": false, "d2_diff_duyet": false,
+   "gd5_hoan_tat": false, "may_that": {"cn6": false, "microstation": false,
+   "cai_tu_chay": false, "vh8_khoa_ky": false, "tho_cap_nhat": false},
+   "kho_timer": "disabled", "kho_dau_chet": null, "kho_xoa_da_duyet": false,
+   "backlog_kich_hoat": []}
+Commit trong tệp trạng thái chỉ là mã ngắn công khai của kho; script không tự
+chạy Kiểm tổng, không deploy, không ghi Drive/sheet, không xóa dấu chết và
+không bật timer kho Drive — các mục đó chỉ đối chiếu khai báo với cổng đã chốt.
 Thiếu tệp đó thì các mục cần máy chủ thật báo "cho_nguoi" kèm việc tay còn lại,
 không báo đạt. Cách dùng đầy đủ: docs/quan-tri-may-chu.md mục 9.
 """
@@ -29,7 +40,17 @@ CONG_TAC_IN_DUOC = ("TRUNG_TAM_HAN_LUU", "TRUNG_TAM_NEN_HANG_VIEC", "BANIN_LICH_
 TIMER_LICH_NEN = ("banin-bao-cao-ngay.timer", "banin-so-theo-doi-sheet.timer",
                   "banin-phan-loai-sheet.timer")
 MA_MUC = ("PC-1", "PC-2", "BM-3", "BM-13", "VH-9", "KT-5",
-          "PC-8", "CN-8", "BM-10", "PADDLEOCR")
+          "PC-8", "CN-8", "BM-10", "PADDLEOCR",
+          "1072", "1072-D2", "1074", "1075", "1078", "1081")
+# Việc máy thật #1075: khóa khai trong "may_that" -> nhãn việc tay còn lại.
+MAY_THAT = (("cn6", "CN-6 nghiệm thu Chia/Gộp, chụp iPhone, phiếu viết tay, đổi tên GCN, cắt/làm rõ PDF"),
+            ("microstation", "đọc bản đồ trên máy có MicroStation thật"),
+            ("cai_tu_chay", "máy quản trị git pull + cai-tu-chay, KT-7 BitLocker/kéo sao lưu/lịch 01:30"),
+            ("vh8_khoa_ky", "VH-8 sinh khóa ký máy thợ, cất khóa bí mật ngoại tuyến, phát bộ đầu có chữ ký"),
+            ("tho_cap_nhat", "cập nhật các máy thợ + thử tự cập nhật nhị phân trên máy thợ thật"))
+# Backlog #1081: chỉ làm khi điều kiện kích hoạt thật xuất hiện (khai trong
+# "backlog_kich_hoat"); chưa kích hoạt thì "hoan", không coi là chưa đạt.
+BACKLOG = ("KT-11", "PC-3", "PC-9", "PC-10", "GD6-GO-PYTHON")
 
 
 def _doc(goc, duong):
@@ -220,6 +241,104 @@ def kiem(goc, env=None, trang_thai=None, hom_nay=None):
                         f"bảng văn bản cho phép còn {chua_ghi} ô chưa ghi; LLM_DUOC_GUI = ({loai_gui})",
                         "quản trị điền số/ngày văn bản ở bao-mat-luu-tru.md mục 7; bớt loại ảnh văn bản không gồm khỏi config.LLM_DUOC_GUI (và hằng Rust cùng tên)"))
 
+    # 1072 deploy: Kiểm tổng phải xanh trên đúng commit deploy + Walter chốt.
+    # Script không chạy Kiểm tổng/deploy; chỉ đối chiếu khai báo.
+    commit_deploy = str(tt.get("commit_deploy") or "").strip().lower()
+    kiem_xanh = str(tt.get("kiem_tong_xanh_commit") or "").strip().lower()
+    if commit_deploy and kiem_xanh and not (
+            commit_deploy.startswith(kiem_xanh) or kiem_xanh.startswith(commit_deploy)):
+        out.append(_muc("1072", "loi",
+                        f"Kiểm tổng xanh trên {kiem_xanh} nhưng commit deploy khai {commit_deploy} — không khớp, không deploy"))
+    elif commit_deploy and kiem_xanh and tt.get("walter_chot_deploy") is True:
+        out.append(_muc("1072", "dat",
+                        f"Kiểm tổng xanh đúng commit deploy {commit_deploy} + Walter đã chốt; sau deploy kiểm BAN/suc-khoe/gateway/timer kho Drive vẫn tắt"))
+    else:
+        thieu = []
+        if not commit_deploy:
+            thieu.append("commit_deploy")
+        if not kiem_xanh:
+            thieu.append("kiem_tong_xanh_commit (đọc trực tiếp head + conclusion của lượt Kiểm tổng)")
+        if tt.get("walter_chot_deploy") is not True:
+            thieu.append("walter_chot_deploy")
+        out.append(_muc("1072", "cho_nguoi", "chưa đủ cổng deploy, thiếu: " + ", ".join(thieu),
+                        "chạy Kiểm tổng trên đúng commit định deploy, Walter chốt deploy, artifact ARM64 đúng cây rust/ của commit đó; giữ bản cũ để lui"))
+
+    # 1072-D2: thử ghi một chủ lên sheet — duyệt chủ thử trước, duyệt diff sau.
+    if tt.get("d2_diff_duyet") is True and tt.get("d2_chu_thu_duyet") is not True:
+        out.append(_muc("1072-D2", "loi", "khai đã duyệt diff D2 nhưng chưa duyệt TDP/chủ thử — thứ tự cổng sai"))
+    elif tt.get("d2_chu_thu_duyet") is True and tt.get("d2_diff_duyet") is True:
+        out.append(_muc("1072-D2", "dat",
+                        "đã duyệt chủ thử + diff từng ô; ghi thật chỉ phạm vi chủ thử, sao lưu + checksum, đối chiếu sau ghi diff = 0"))
+    else:
+        out.append(_muc("1072-D2", "cho_nguoi",
+                        "chưa duyệt đủ chủ thử/diff D2 (DB thắng khi xung đột, không ghi ô Chi tiết lookup, giữ autoFilter/filter views)",
+                        "Walter duyệt TDP + chủ thử (3–10 thửa, không ghi chú Không biết, không đã thu hồi), dry-run ra diff từng ô, Walter duyệt diff rồi mới ghi"))
+
+    # 1074 GĐ5 máy thợ: khung anh_trang đã có trong mã; phần còn là C2–F, cài/đo
+    # GĐ G và đo thật (QR điện thoại, nhãn mờ/tối) — không bật tuyến khi chưa đo.
+    co_anh_trang = "anh_trang" in _doc(goc, "trung_tam/anh_so.py") or "anh_trang" in bang_viec
+    if not co_anh_trang:
+        out.append(_muc("1074", "chua_dat", "không thấy khung việc anh_trang (GĐ5) trong mã/bảng việc"))
+    elif tt.get("gd5_hoan_tat") is True:
+        out.append(_muc("1074", "dat", "đã khai GĐ5 hoàn tất (C2–F + cài/đo GĐ G + đo thật đạt ngưỡng chốt)"))
+    else:
+        out.append(_muc("1074", "cho_nguoi",
+                        "khung anh_trang/GĐ A–B đã có; còn GĐ C2–F, cài + đo GĐ G (banin-ocr trên ARM/bìa thật), đo QR điện thoại trước khi bật nhap-don/anh",
+                        "làm theo docs/ke-hoach-rust.md GĐ5; không thêm dòng rust cho tuyến gửi trang/nhap-don/anh khi chưa đủ số đo chốt"))
+
+    # 1075 việc máy thật: chỉ đạt khi khai đủ từng việc; thiếu khóa = chưa làm.
+    may_that = tt.get("may_that") if isinstance(tt.get("may_that"), dict) else {}
+    con_thieu = [nhan for khoa, nhan in MAY_THAT if may_that.get(khoa) is not True]
+    if con_thieu:
+        out.append(_muc("1075", "cho_nguoi",
+                        f"còn {len(con_thieu)}/{len(MAY_THAT)} việc máy thật chưa khai xong",
+                        "; ".join(con_thieu)))
+    else:
+        out.append(_muc("1075", "dat", "đã khai xong đủ việc máy thật #1075"))
+
+    # 1078 kho Drive: timer phải giữ disabled tới khi dấu chết = 0 sau lượt xóa
+    # đã duyệt + dong-bo sạch. Bật sớm là lỗi cổng, không phải việc tay.
+    co_guard = "kho-drive-tat" in cai and "banin-kho-drive.timer" in cai
+    co_don = "don-dau-chet" in _doc(goc, "trung_tam/kho_drive.py") or "don-dau-chet" in quan_tri
+    kho_timer = str(tt.get("kho_timer") or "").strip().lower()
+    dau_chet = tt.get("kho_dau_chet")
+    dau_chet = dau_chet if isinstance(dau_chet, int) and not isinstance(dau_chet, bool) else None
+    if not (co_guard and co_don):
+        out.append(_muc("1078", "chua_dat",
+                        "thiếu guard kho-drive-tat trong cai_van_hanh.sh hoặc lệnh don-dau-chet — deploy có thể bật lại timer"))
+    elif kho_timer == "enabled" and dau_chet != 0:
+        out.append(_muc("1078", "loi",
+                        "timer kho Drive đang enabled khi dấu chết chưa khai bằng 0 — tắt lại ngay (kho-drive-tat + disable --now), chưa xóa dấu khi Walter chưa duyệt"))
+    elif kho_timer == "enabled" and dau_chet == 0:
+        out.append(_muc("1078", "dat", "dấu chết = 0 và timer kho Drive đã bật lại sau dong-bo sạch"))
+    elif kho_timer in ("disabled", "masked"):
+        buoc = ("liệt kê don-dau-chet, Walter duyệt số, xóa đúng câu xác nhận kèm sao lưu .drive/, "
+                "liệt kê lại dau_chet=0, dong-bo tay sạch, mới rm kho-drive-tat + enable timer")
+        if dau_chet is not None:
+            buoc = f"dấu chết khai {dau_chet}; " + buoc
+        if tt.get("kho_xoa_da_duyet") is True:
+            buoc = "Walter đã duyệt lượt xóa; " + buoc
+        out.append(_muc("1078", "cho_nguoi",
+                        f"timer kho Drive {kho_timer} đúng chốt (deploy không tự bật lại nhờ guard kho-drive-tat)",
+                        buoc))
+    else:
+        out.append(_muc("1078", "cho_nguoi",
+                        "chưa khai trạng thái timer kho Drive — trước deploy phải kiểm systemctl is-enabled banin-kho-drive.timer là disabled",
+                        "khai kho_timer/kho_dau_chet từ lượt kiểm thật; giữ timer tắt, không xóa dấu chết khi Walter chưa duyệt số liệu liệt kê"))
+
+    # 1081 backlog: chưa có điều kiện kích hoạt thì hoãn có chủ đích.
+    kich = tt.get("backlog_kich_hoat")
+    kich = [str(x).upper() for x in kich] if isinstance(kich, list) else []
+    dang_kich = [x for x in BACKLOG if x in kich]
+    if dang_kich:
+        out.append(_muc("1081", "cho_nguoi",
+                        "backlog đã có điều kiện kích hoạt: " + ", ".join(dang_kich),
+                        "xếp lịch riêng cho mục đã kích hoạt; mục chưa kích hoạt giữ nguyên, không làm sớm"))
+    else:
+        out.append(_muc("1081", "hoan",
+                        "backlog chưa kích hoạt (KT-11 khi đụng file lớn/tuyến mới, PC-3 khi cần WAL+S3, PC-9 khi có xã thứ hai, PC-10 khi nâng Nuxt UI/bảng lớn chậm thật, gỡ Python sau 30 ngày Rust ổn + Walter chốt)"))
+
+
     # PaddleOCR-VL-1.8: hoãn theo chốt — chỉ nhắc, không coi là chưa đạt.
     if "PaddleOCR" in bang_viec or "PaddleOCR" in _doc(goc, "docs/ke-hoach-cai-thien.md"):
         out.append(_muc("PADDLEOCR", "hoan", "PaddleOCR-VL-1.8 hoãn sau backlog theo chốt; chỉ thử Bước 4 / phiếu viết tay khi Walter đưa lên"))
@@ -229,7 +348,7 @@ def kiem(goc, env=None, trang_thai=None, hom_nay=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Kiểm cổng vận hành #1076/#1077 — chạy khô, chỉ đọc, không bật gì.")
+    ap = argparse.ArgumentParser(description="Kiểm cổng vận hành #1072/#1074/#1075/#1076/#1077/#1078/#1081 — chạy khô, chỉ đọc, không bật gì.")
     ap.add_argument("--goc", default=str(Path(__file__).resolve().parent.parent),
                     help="gốc kho mã (mặc định: thư mục cha của scripts/)")
     ap.add_argument("--tep-env", action="append", default=[],
@@ -246,6 +365,10 @@ def main(argv=None):
     ket = kiem(a.goc, doc_env(a.tep_env), tt)
     if a.chi:
         muon = {x.strip().upper() for x in a.chi.split(",") if x.strip()}
+        la = sorted(muon - set(MA_MUC))
+        if la:
+            print(f"mã cổng không có: {', '.join(la)} (có: {', '.join(MA_MUC)})", file=sys.stderr)
+            return 2
         ket = [k for k in ket if k["ma"] in muon]
     if a.json:
         print(json.dumps(ket, ensure_ascii=False, indent=1))
