@@ -86,9 +86,6 @@ data/          mẫu Word / Excel, bộ chuẩn OCR; dữ liệu thật theo đ�
 tests/         pytest, chỉ dữ liệu giả
 docs/          tài liệu kỹ thuật và hướng dẫn sử dụng
 ba-nin-quet/   app Bá Nin Quét riêng (Mac / iPhone / Android / Windows)
-tools/         công cụ kèm theo (extension VBDLIS Điền Nhanh)
-mau/           mẫu cấu hình / dữ liệu mẫu (VBDLIS)
-.github/       CI, tự mở/gộp PR, nhãn, Dependabot
 ```
 
 Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.md) mục 4 và 5.
@@ -122,7 +119,7 @@ python -X utf8 -m pytest tests/ -q
 cd ui/web && npm ci && npm run check
 ```
 
-5178 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
+5183 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
 
 - Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU`; không có thì tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7).
 - Lớp `ui/core/` test thuần Python; thêm / bỏ test thì sửa số ở trên cùng lần.
@@ -139,7 +136,7 @@ Mục lục đầy đủ, mỗi file một dòng: [docs/README.md](docs/README.m
 |---|---|
 | Vận hành | [HUONG_DAN_SU_DUNG.md](docs/HUONG_DAN_SU_DUNG.md), [loi-thuong-gap.md](docs/loi-thuong-gap.md), [ban-web.md](docs/ban-web.md) |
 | Quản trị máy chủ | [quan-tri-may-chu.md](docs/quan-tri-may-chu.md), [so-tay-su-co.md](docs/so-tay-su-co.md), [app-windows.md](docs/app-windows.md) |
-| Kỹ thuật | [kien-truc.md](docs/kien-truc.md), [cac-buoc.md](docs/cac-buoc.md), [giao-dien.md](docs/giao-dien.md), [may-chu-trung-tam.md](docs/may-chu-trung-tam.md), [bao-tri.md](docs/bao-tri.md), [trang-thai.md](docs/trang-thai.md), [nhat-ky-thay-doi.md](docs/nhat-ky-thay-doi.md) (thay đổi theo đợt) |
+| Kỹ thuật | [kien-truc.md](docs/kien-truc.md), [cac-buoc.md](docs/cac-buoc.md), [giao-dien.md](docs/giao-dien.md), [may-chu-trung-tam.md](docs/may-chu-trung-tam.md), [bao-tri.md](docs/bao-tri.md), [trang-thai.md](docs/trang-thai.md), [CHANGELOG.md](CHANGELOG.md) (thay đổi theo đợt), [nhat-ky-thay-doi.md](docs/nhat-ky-thay-doi.md) |
 | Nghiệp vụ | [docs/nghiep-vu/](docs/nghiep-vu/README.md) — tài liệu nghiệp vụ (BA): tổng quan dự án, thuật ngữ, vai trò, quy trình, quy tắc nghiệp vụ… |
 | Kế hoạch | [bang-viec.md](docs/bang-viec.md) (bảng việc chung, đánh dấu khi xong), [ke-hoach-cai-thien.md](docs/ke-hoach-cai-thien.md), [ke-hoach-rust.md](docs/ke-hoach-rust.md) |
 
