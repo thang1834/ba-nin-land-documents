@@ -38,6 +38,7 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [dong-bo-trang-thai-don-sheet.md](dong-bo-trang-thai-don-sheet.md) | Đồng bộ trạng thái đơn CSDL → sheet TDP Việt Yên (D2, 15/12/2026): lõi dry-run `scripts/dong_bo_trang_thai_don.py`, ánh xạ TDP → file, luật xung đột/mốc, bước ghi thật còn chờ duyệt | Kỹ thuật, Quản trị |
 | [kho-drive.md](kho-drive.md) | Chế độ kho Drive đã gỡ 22/11/2026: dữ liệu ở đâu, lấy lại thế nào, phần `scripts/kho/` còn dùng | Kỹ thuật |
 | [phan-tich-level-ban-do.md](phan-tich-level-ban-do.md) | Bản đồ DGN các bộ Cẩm Lý: từng level dùng làm gì (ranh, thủy hệ, nhà, đồng mức, ký hiệu, nhãn, khung / bảng) và app dùng hay bỏ level đó | Kỹ thuật |
+| [de-xuat-don-repo.md](de-xuat-don-repo.md) | Rà soát cấu trúc kho 17/12/2026: hiện trạng, nhóm file/nhánh đề xuất xoá chờ duyệt từng nhóm, phần không nên xoá | Kỹ thuật |
 | [dong-goi.md](dong-goi.md) | Đóng gói Nuitka phát máy khác — **đã gỡ 24/11/2026** cùng giao diện cục bộ 8501 (ghi lại lý do, phần còn lại liên quan) | Kỹ thuật |
 
 ## Nghiệp vụ

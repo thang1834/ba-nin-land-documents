@@ -86,6 +86,9 @@ data/          mẫu Word / Excel, bộ chuẩn OCR; dữ liệu thật theo đ�
 tests/         pytest, chỉ dữ liệu giả
 docs/          tài liệu kỹ thuật và hướng dẫn sử dụng
 ba-nin-quet/   app Bá Nin Quét riêng (Mac / iPhone / Android / Windows)
+tools/         công cụ kèm theo (extension VBDLIS Điền Nhanh)
+mau/           mẫu cấu hình / dữ liệu mẫu (VBDLIS)
+.github/       CI, tự mở/gộp PR, nhãn, Dependabot
 ```
 
 Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.md) mục 4 và 5.
