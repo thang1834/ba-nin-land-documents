@@ -107,7 +107,13 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
 const CHUA = '__chua__'   // USelect không nhận value rỗng
 const LC_TRANG_THAI_DON = TRANG_THAI_DON.map(v => ({ value: v || CHUA, label: v || '— chưa đánh dấu —' }))
 const LC_IN_LAI = IN_LAI.map(v => ({ value: v || CHUA, label: v || '— chưa đánh dấu —' }))
-function doiDon(o: 'trang_thai' | 'in_lai', v: string) { oDon.value = { ...oDon.value, [o]: v === CHUA ? '' : v }; void luuDon() }
+async function doiDon(o: 'trang_thai' | 'in_lai', v: string) {
+  const moi = v === CHUA ? '' : v
+  if (oDon.value[o] === moi) return
+  oDon.value = { ...oDon.value, [o]: moi }
+  await luuDon()
+  if (!loiLuu.value) void tuDongBoDrive()
+}
 const chipDon = computed(() => the.value?.don?.trang_thai || chu(props.p?.trang_thai_don))
 
 // ---- nút "Mở sheet Drive" (tab Tiến độ đơn): hỏi máy chủ theo TDP của thửa đang chọn, UI không giữ Drive ID
@@ -155,45 +161,100 @@ async function xacNhanDayDrive() {
   } finally { dangDongBo.value = false }
 }
 
-// ---- Thửa của chủ này + chuyển hàng loạt (D4: chỉ thửa 'đã kiểm, chưa ký' chuyển sang 'đã thu đơn')
+// ---- Đồng bộ Drive realtime hai chiều (17/12/2026): web lưu xong → tự kéo sửa trên sheet về + đẩy CSDL lên;
+// mở tab Tiến độ đơn → kéo sửa trên sheet về (ghìm 60 giây/TDP để không tải file liên tục khi bấm qua thửa).
+const dangTuDongBo = ref(false)
+async function tuDongBoDrive(bao = true) {
+  const tdp = chu(props.p?.tdp)
+  if (!tdp || !sheetDrive.value?.url || dangTuDongBo.value) return
+  dangTuDongBo.value = true
+  try {
+    const kq = await props.dich.dongBoSheet(tdp, 'tu_dong')
+    if (bao && (kq.da_keo?.length || kq.da_ghi || kq.xung_dot_keo?.length)) thongBao(kq.cau || 'Đã đồng bộ sheet Drive.')
+    if (kq.da_keo?.length && the.value && kq.da_keo.includes(the.value.ma) && props.p)
+      void nap(String(props.p.to), props.p.ma_to_thua, props.cach ?? '')
+    return kq
+  } catch (e) {
+    if (bao) thongBao(e instanceof LoiApi ? e.loi : 'Đồng bộ sheet Drive lỗi — dữ liệu trên web đã lưu, thử Đẩy lên Drive sau.', 'error')
+  } finally { dangTuDongBo.value = false }
+}
+watch(tab, (t) => {
+  if (t !== 'tien_do') return
+  const tdp = chu(props.p?.tdp)
+  if (!tdp || !sheetDrive.value?.url) return
+  const khoa = `banin-tu-dong-bo-${tdp}`
+  const lanTruoc = Number(sessionStorage.getItem(khoa) || 0)
+  if (Date.now() - lanTruoc < 60000) return
+  sessionStorage.setItem(khoa, String(Date.now()))
+  void tuDongBoDrive()
+})
+
+// ---- Thửa của chủ này: hiện tên chủ, tick từng thửa / chọn tất cả, đổi trạng thái đơn + In lại áp thật
 interface DongChu { ma: string; to: string; thua: string; chu: string; trang_thai_don?: string; in_lai?: string }
+const GIU = '__giu__'   // lựa chọn "giữ nguyên cột này" trong hộp đổi hàng loạt
+const LC_DOI_TRANG_THAI = [{ value: GIU, label: '— giữ nguyên trạng thái —' }, ...LC_TRANG_THAI_DON]
+const LC_DOI_IN_LAI = [{ value: GIU, label: '— giữ nguyên In lại —' }, ...LC_IN_LAI]
 const moHangLoat = ref(false)
 const dangTimChu = ref(false)
+const tenChu = ref('')
 const dsChu = ref<DongChu[]>([])
+const chonChu = ref<Set<string>>(new Set())
+const moiTrangThai = ref(GIU)
+const moiInLai = ref(GIU)
 const tongChu = ref(0)
 const loiHangLoat = ref('')
 const kqHangLoat = ref<KetQuaHangLoat | null>(null)
 const dangChuyen = ref(false)
-const seChuyen = computed(() => dsChu.value.filter(d => d.trang_thai_don === 'đã kiểm, chưa ký'))
-const giuNguyen = computed(() => dsChu.value.filter(d => d.trang_thai_don !== 'đã kiểm, chưa ký'))
+const tatCaChon = computed(() => dsChu.value.length > 0 && chonChu.value.size === dsChu.value.length)
+const apDuoc = computed(() => chonChu.value.size > 0 && (moiTrangThai.value !== GIU || moiInLai.value !== GIU))
+function tichChu(ma: string, v: boolean) {
+  const s = new Set(chonChu.value)
+  if (v) s.add(ma); else s.delete(ma)
+  chonChu.value = s
+}
+function tichTatCa(v: boolean) { chonChu.value = v ? new Set(dsChu.value.map(d => d.ma)) : new Set() }
 async function moThuaCuaChu() {
-  const chuTen = chu(the.value?.o.chu) || chu(props.p?.chu)
+  const chuTen = chu(the.value?.o.chu) || chu(props.p?.chu) || chu(props.p?.chu_gd1) || chu(props.p?.chu_ban_do)
   if (!chuTen) { thongBao('Thửa chưa có tên chủ để tìm các thửa cùng chủ.', 'error'); return }
+  tenChu.value = chuTen
   moHangLoat.value = true
   dangTimChu.value = true
   loiHangLoat.value = ''
   kqHangLoat.value = null
   dsChu.value = []
+  chonChu.value = new Set()
+  moiTrangThai.value = GIU
+  moiInLai.value = GIU
   try {
     const kq = await props.dich.timChu(chuTen)
     dsChu.value = kq.ds.filter(d => chu(d.chu).toLowerCase() === chuTen.toLowerCase())
     tongChu.value = kq.tong
+    chonChu.value = new Set(dsChu.value.map(d => d.ma))   // mặc định chọn tất cả, bỏ tick thửa không muốn đổi
   } catch (e) {
     loiHangLoat.value = e instanceof LoiApi ? e.loi : 'Không tìm được thửa của chủ này.'
   } finally { dangTimChu.value = false }
 }
 async function chuyenHangLoat() {
-  if (!seChuyen.value.length || dangChuyen.value) return
+  if (!apDuoc.value || dangChuyen.value) return
   dangChuyen.value = true
   loiHangLoat.value = ''
+  const doi: { trang_thai?: string; in_lai?: string } = {}
+  if (moiTrangThai.value !== GIU) doi.trang_thai = moiTrangThai.value === CHUA ? '' : moiTrangThai.value
+  if (moiInLai.value !== GIU) doi.in_lai = moiInLai.value === CHUA ? '' : moiInLai.value
   try {
-    kqHangLoat.value = await props.dich.chuyenHangLoat(seChuyen.value.map(d => d.ma), 'đã thu đơn')
+    kqHangLoat.value = await props.dich.chuyenHangLoat([...chonChu.value], doi)
     thongBao(kqHangLoat.value.cau, kqHangLoat.value.bo_qua.length ? 'error' : 'success')
     const xong = new Set(kqHangLoat.value.da_chuyen)
-    dsChu.value = dsChu.value.map(d => (xong.has(d.ma) ? { ...d, trang_thai_don: 'đã thu đơn' } : d))
-    if (the.value && xong.has(the.value.ma)) oDon.value = { ...oDon.value, trang_thai: 'đã thu đơn' }
+    dsChu.value = dsChu.value.map(d => (xong.has(d.ma)
+      ? { ...d, ...(doi.trang_thai !== undefined ? { trang_thai_don: doi.trang_thai } : {}),
+          ...(doi.in_lai !== undefined ? { in_lai: doi.in_lai } : {}) }
+      : d))
+    if (the.value && xong.has(the.value.ma))
+      oDon.value = { ...oDon.value, ...(doi.trang_thai !== undefined ? { trang_thai: doi.trang_thai } : {}),
+        ...(doi.in_lai !== undefined ? { in_lai: doi.in_lai } : {}) }
+    if (xong.size) void tuDongBoDrive()   // đổi trên web xong tự đẩy sang sheet Drive
   } catch (e) {
-    loiHangLoat.value = e instanceof LoiApi ? e.loi : 'Không chuyển được hàng loạt.'
+    loiHangLoat.value = e instanceof LoiApi ? e.loi : 'Không đổi được các thửa đã chọn.'
   } finally { dangChuyen.value = false }
 }
 </script>
@@ -323,29 +384,41 @@ async function chuyenHangLoat() {
                    :to="sheetDrive.url" target="_blank">Mở sheet Drive{{ sheetDrive.ten_file ? ` · ${sheetDrive.ten_file}` : '' }}</UButton>
           <p v-else-if="sheetDrive" class="tt-phu">TDP {{ sheetDrive.tdp }} chưa có file sheet trên Drive.</p>
           <UButton v-if="sheetDrive?.url" :icon="bieuTuong('upload')" color="neutral" variant="outline" block
-                   @click="moDayDrive">Đẩy lên Drive</UButton>
+                   :loading="dangTuDongBo" @click="moDayDrive">Đẩy lên Drive</UButton>
+          <p v-if="sheetDrive?.url" class="tt-phu">Sheet Drive đồng bộ hai chiều: sửa trên web tự đẩy sang sheet,
+            sửa trên sheet tự kéo về khi mở tab này.</p>
           <UButton :icon="bieuTuong('group')" color="neutral" variant="outline" block @click="moThuaCuaChu">Thửa của chủ này</UButton>
         </template>
       </div>
 
-      <UModal v-model:open="moHangLoat" title="Thửa của chủ này" :dismissible="!dangChuyen"
-              description="Chuyển hàng loạt: chỉ “đã kiểm, chưa ký” sang “đã thu đơn”; thửa khác giữ nguyên.">
+      <UModal v-model:open="moHangLoat" :title="`Thửa của ${tenChu}`" :dismissible="!dangChuyen"
+              description="Tick các thửa muốn đổi (mặc định chọn tất cả), chọn trạng thái đơn / In lại mới rồi bấm Áp dụng.">
         <template #body>
           <div class="flex flex-col gap-2">
-            <p v-if="dangTimChu" class="tt-phu">Đang tìm thửa của chủ…</p>
+            <p v-if="dangTimChu" class="tt-phu">Đang tìm thửa của {{ tenChu }}…</p>
             <UAlert v-if="loiHangLoat" color="error" variant="subtle" :description="loiHangLoat" />
             <template v-if="!dangTimChu && dsChu.length">
-              <p class="text-sm"><b>{{ seChuyen.length }}</b> thửa đang “đã kiểm, chưa ký” sẽ chuyển sang “đã thu đơn”;
-                <b>{{ giuNguyen.length }}</b> thửa giữ nguyên.</p>
+              <p class="text-sm">Chủ <b>{{ tenChu }}</b> có <b>{{ dsChu.length }}</b> thửa; đang chọn <b>{{ chonChu.size }}</b> thửa.</p>
               <p v-if="tongChu > dsChu.length" class="tt-phu">Danh sách tìm theo tên bị giới hạn, tổng khớp {{ tongChu }} dòng —
-                kiểm tra kỹ trước khi chuyển.</p>
+                kiểm tra kỹ trước khi đổi.</p>
+              <div class="grid grid-cols-2 gap-2">
+                <UFormField label="Trạng thái đơn mới">
+                  <USelect v-model="moiTrangThai" :items="LC_DOI_TRANG_THAI" class="w-full" />
+                </UFormField>
+                <UFormField label="In lại mới">
+                  <USelect v-model="moiInLai" :items="LC_DOI_IN_LAI" class="w-full" />
+                </UFormField>
+              </div>
+              <UCheckbox :model-value="tatCaChon" label="Chọn tất cả" @update:model-value="v => tichTatCa(v === true)" />
               <div class="tt-hang-loat">
-                <div v-for="d in dsChu" :key="d.ma" class="tt-dong">
-                  <span>{{ d.ma }}</span><b>{{ d.trang_thai_don || 'chưa đánh dấu' }}{{ d.in_lai ? ' · ' + d.in_lai : '' }}</b>
+                <div v-for="d in dsChu" :key="d.ma" class="tt-dong tt-dong-chon">
+                  <UCheckbox :model-value="chonChu.has(d.ma)" :aria-label="`Chọn thửa ${d.ma}`"
+                             @update:model-value="v => tichChu(d.ma, v === true)" />
+                  <span class="flex-1">{{ d.ma }}</span><b>{{ d.trang_thai_don || 'chưa đánh dấu' }}{{ d.in_lai ? ' · ' + d.in_lai : '' }}</b>
                 </div>
               </div>
             </template>
-            <p v-else-if="!dangTimChu && !loiHangLoat" class="tt-phu">Không thấy thửa nào của chủ này trong danh sách phân loại.</p>
+            <p v-else-if="!dangTimChu && !loiHangLoat" class="tt-phu">Không thấy thửa nào của {{ tenChu }} trong danh sách phân loại.</p>
             <UAlert v-if="kqHangLoat" :color="kqHangLoat.bo_qua.length ? 'warning' : 'success'" variant="subtle"
                     :description="kqHangLoat.cau + (kqHangLoat.bo_qua.length
                       ? ' — ' + kqHangLoat.bo_qua.map(b => `${b.ma}: ${b.ly_do}`).join('; ') : '')" />
@@ -354,8 +427,8 @@ async function chuyenHangLoat() {
         <template #footer>
           <div class="flex w-full justify-end gap-2">
             <UButton color="neutral" variant="ghost" :disabled="dangChuyen" @click="moHangLoat = false">Đóng</UButton>
-            <UButton :loading="dangChuyen" :disabled="!seChuyen.length" @click="chuyenHangLoat">
-              Chuyển {{ seChuyen.length }} thửa sang đã thu đơn
+            <UButton :loading="dangChuyen" :disabled="!apDuoc" @click="chuyenHangLoat">
+              Áp dụng cho {{ chonChu.size }} thửa đã chọn
             </UButton>
           </div>
         </template>
@@ -399,6 +472,7 @@ async function chuyenHangLoat() {
 <style scoped>
 .tt-chip-don { background: #455a64; }
 .tt-hang-loat { max-height: 40vh; overflow-y: auto; }
+.tt-dong-chon { align-items: center; }
 .tt-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 500; vertical-align: middle; }
 .tt-dong { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
 .tt-dong:last-child { border-bottom: none; }

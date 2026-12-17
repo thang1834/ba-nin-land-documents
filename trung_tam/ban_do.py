@@ -714,15 +714,25 @@ def luu_trang_thai_don(phien, ai, db, so_to, ma, gia_tri, goc, cach='', tdp=''):
             'thua': _props(dl2, tj, t), 'xung_dot': []}
 
 
-def chuyen_trang_thai_don_hang_loat(phien, ai, db, ma_ds, trang_thai):
-    """Chuyển hàng loạt trạng thái đơn (D4, 13/12/2026): chỉ thửa đang 'đã kiểm, chưa ký' mới chuyển sang `trang_thai`; thửa khác giữ
-    nguyên + lý do từng thửa. Không cần thửa có trên bản đồ (không qua tim_thua — danh sách mã có thể dài hơn 200, vd. chủ 228 thửa);
-    thửa không có trong địa bàn cũng bỏ qua với lý do riêng. Mỗi thửa khóa tư vấn riêng theo thứ tự mã đã sắp — tránh chết khóa khi hai
-    lượt chuyển trùng thửa; lỗi từng thửa thì bỏ qua thửa đó, còn lại vẫn chuyển. Một giao dịch cho cả lượt. → {'da_chuyen', 'bo_qua',
-    'cau'}."""
+def chuyen_trang_thai_don_hang_loat(phien, ai, db, ma_ds, trang_thai=None, in_lai=None):
+    """Đổi trạng thái đơn / In lại cho các thửa ĐÃ CHỌN (17/12/2026, thay luật D4 chỉ 'đã kiểm, chưa ký' →
+    'đã thu đơn' khiến hộp "Thửa của chủ này" không ấn được khi không thửa nào ở trạng thái đó): áp đúng giá trị
+    người dùng chọn cho từng thửa được tick (một thửa hay hàng loạt như nhau), thửa đã đúng giá trị thì bỏ qua
+    kèm lý do, thửa không có trong địa bàn bỏ qua. trang_thai/in_lai = None nghĩa là không đổi cột đó; '' = xóa
+    đánh dấu. Mỗi thửa khóa tư vấn riêng theo thứ tự mã đã sắp; một giao dịch cho cả lượt.
+    → {'da_chuyen', 'bo_qua', 'cau'}."""
     BD, _, _ = loi()
-    if trang_thai not in TRANG_THAI_DON[1:]:
-        raise sai('trang_thai', f'Trạng thái đơn phải là một trong: {", ".join(repr(x) for x in TRANG_THAI_DON[1:])}.')
+    doi = {}
+    if trang_thai is not None:
+        if trang_thai not in TRANG_THAI_DON:
+            raise sai('trang_thai', f'Trạng thái đơn phải là một trong: {", ".join(repr(x) for x in TRANG_THAI_DON[1:])}.')
+        doi['Trạng thái đơn'] = trang_thai
+    if in_lai is not None:
+        if in_lai not in IN_LAI:
+            raise sai('in_lai', f'In lại phải là một trong: {", ".join(repr(x) for x in IN_LAI[1:])}.')
+        doi['In lại'] = in_lai
+    if not doi:
+        raise sai('trang_thai', 'Chưa chọn trạng thái đơn hay In lại để đổi.')
     if not ma_ds:
         raise sai('ma', 'Chưa chọn thửa nào.')
     if len(ma_ds) > HANG_LOAT_TOI_DA:
@@ -738,18 +748,47 @@ def chuyen_trang_thai_don_hang_loat(phien, ai, db, ma_ds, trang_thai):
         if rec is None:
             bo_qua.append({'ma': ma, 'ly_do': 'Không có thửa này trong địa bàn.'})
             continue
-        hien = BD.T.chuan_so(rec.get('Trạng thái đơn'))
-        if hien != 'đã kiểm, chưa ký':
-            bo_qua.append({'ma': ma, 'ly_do': f'Đang ở trạng thái "{hien or "chưa đánh dấu"}" — chỉ chuyển thửa đang "đã kiểm, chưa ký".'})
+        truoc = {cot: BD.T.chuan_so(rec.get(cot)) for cot in doi}
+        sau = {cot: v for cot, v in doi.items() if truoc[cot] != v}
+        if not sau:
+            bo_qua.append({'ma': ma, 'ly_do': 'Đã đúng giá trị đã chọn — không cần đổi.'})
             continue
         sheet = rec.get('Sheet nguồn') or rec.get('Sheet') or NGOAI_DS
         ghi_quy_chu_sua(phien, ai, db.id, ma,
                         {'TDP': rec.get('TDP', ''), 'Phiên': dl['dot'].get(rec.get('TDP', ''), ''), 'Sheet': sheet},
-                        truoc={'Trạng thái đơn': hien}, sau={'Trạng thái đơn': trang_thai})
+                        truoc={cot: truoc[cot] for cot in sau}, sau=sau)
         da_chuyen.append(ma)
+    mo_ta = ', '.join(f'{cot} = "{v or "chưa đánh dấu"}"' for cot, v in doi.items())
     return {'da_chuyen': da_chuyen, 'bo_qua': bo_qua,
-            'cau': f'Đã chuyển {len(da_chuyen)} thửa sang "{trang_thai}"' + (f', bỏ qua {len(bo_qua)} thửa' if bo_qua else '')}
+            'cau': f'Đã đổi {len(da_chuyen)} thửa ({mo_ta})' + (f', bỏ qua {len(bo_qua)} thửa' if bo_qua else '')}
 
+
+def ap_dung_keo_sheet(phien, ai, db, tdp, se_keo):
+    """Áp các ô kéo từ sheet TDP Drive về CSDL (đồng bộ hai chiều 17/12/2026): se_keo từ
+    dong_bo_tdp.ke_hoach_keo_sheet [{ma, cot_csdl, tren_sheet, phia_csdl}]. Chỉ ghi thửa có trong danh sách
+    phân loại thuộc đúng TDP; khóa từng thửa, ghi quy_chu_sua + nhật ký + sự kiện như sửa trên bản đồ.
+    → {'da_keo': [mã], 'bo_qua': [{ma, ly_do}]}."""
+    BD, _, _ = loi()
+    dl = du_lieu(phien, db.id, '', nho=False)
+    theo_ma = {}
+    for x in se_keo:
+        theo_ma.setdefault(x['ma'], {})[x['cot_csdl']] = x
+    da_keo, bo_qua = [], []
+    for ma in sorted(theo_ma):
+        khoa_thua(phien, db.id, ma)
+        rec = dl['gd1'].get(ma)
+        if rec is None or BD.T.chuan_so(rec.get('TDP')) != tdp:
+            bo_qua.append({'ma': ma, 'ly_do': f'Thửa không thuộc TDP {tdp} trong danh sách phân loại — không kéo về.'})
+            continue
+        truoc = {cot: BD.T.chuan_so(rec.get(cot)) for cot in theo_ma[ma]}
+        sau = {cot: x['tren_sheet'] for cot, x in theo_ma[ma].items() if truoc[cot] != x['tren_sheet']}
+        if not sau:
+            continue
+        ghi_quy_chu_sua(phien, ai, db.id, ma,
+                        {'TDP': tdp, 'Phiên': dl['dot'].get(tdp, ''), 'Sheet': rec.get('Sheet nguồn', '')},
+                        truoc={cot: truoc[cot] for cot in sau}, sau=sau)
+        da_keo.append(ma)
+    return {'da_keo': da_keo, 'bo_qua': bo_qua}
 
 def ds_quy_chu_sua(phien, db):
     """Quy chủ sửa trên máy chủ của địa bàn (bảng quy_chu_sua) cho day_len kéo về máy quản trị: [{'ma', 'gia_tri' (cột, 'luc', TDP,
