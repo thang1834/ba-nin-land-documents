@@ -363,10 +363,10 @@ async function chuyenHangLoat() {
         <template v-else-if="the">
           <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="c" />
           <UFormField label="Trạng thái đơn">
-            <USelect :model-value="oDon.trang_thai || CHUA" :items="LC_TRANG_THAI_DON" class="w-full" :loading="dangLuu" @update:model-value="v => doiDon('trang_thai', String(v))" />
+            <USelect :model-value="oDon.trang_thai || CHUA" :items="LC_TRANG_THAI_DON" class="w-full" :loading="dangLuu" @update:model-value="(v: unknown) => doiDon('trang_thai', String(v))" />
           </UFormField>
           <UFormField label="In lại">
-            <USelect :model-value="oDon.in_lai || CHUA" :items="LC_IN_LAI" class="w-full" :loading="dangLuu" @update:model-value="v => doiDon('in_lai', String(v))" />
+            <USelect :model-value="oDon.in_lai || CHUA" :items="LC_IN_LAI" class="w-full" :loading="dangLuu" @update:model-value="(v: unknown) => doiDon('in_lai', String(v))" />
           </UFormField>
           <UFormField label="Ghi chú đơn">
             <UTextarea v-model="oDon.ghi_chu_don" :rows="3" class="w-full" placeholder="Ghi chú riêng trên bản đồ, không đồng bộ vào sheet"
@@ -409,11 +409,11 @@ async function chuyenHangLoat() {
                   <USelect v-model="moiInLai" :items="LC_DOI_IN_LAI" class="w-full" />
                 </UFormField>
               </div>
-              <UCheckbox :model-value="tatCaChon" label="Chọn tất cả" @update:model-value="v => tichTatCa(v === true)" />
+              <UCheckbox :model-value="tatCaChon" label="Chọn tất cả" @update:model-value="(v: unknown) => tichTatCa(v === true)" />
               <div class="tt-hang-loat">
                 <div v-for="d in dsChu" :key="d.ma" class="tt-dong tt-dong-chon">
                   <UCheckbox :model-value="chonChu.has(d.ma)" :aria-label="`Chọn thửa ${d.ma}`"
-                             @update:model-value="v => tichChu(d.ma, v === true)" />
+                             @update:model-value="(v: unknown) => tichChu(d.ma, v === true)" />
                   <span class="flex-1">{{ d.ma }}</span><b>{{ d.trang_thai_don || 'chưa đánh dấu' }}{{ d.in_lai ? ' · ' + d.in_lai : '' }}</b>
                 </div>
               </div>
