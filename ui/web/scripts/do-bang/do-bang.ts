@@ -1,4 +1,4 @@
-// Trang đo bảng lớn (PC-10 — docs/chuyen-giao-dien/nang-nuxt-ui-4-13.md mục 7): gắn đúng các thành phần bảng của giao diện với dữ liệu giả
+// Trang đo bảng lớn (PC-10 — docs/chuyen-giao-dien/nang-nuxt-ui-4-13.md mục 7 (đã xoá 17/12/2026)): gắn đúng các thành phần bảng của giao diện với dữ liệu giả
 // cỡ thật, đo trong trình duyệt. Địa chỉ ?kieu=<so|luoi|bao|bao0|dt>&n=<số dòng> tự chạy một lượt và đặt kết quả ở window.__kq.
 //   so   — EditableGrid (lưới Sổ theo dõi, UTable cuộn ảo, 33 cột; máy chủ chia 500 dòng / trang)
 //   luoi — LuoiHoSo (lưới chế độ Bảng của Rà soát OCR, 30 cột, không cuộn ảo)

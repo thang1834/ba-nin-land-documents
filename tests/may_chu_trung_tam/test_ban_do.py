@@ -114,6 +114,20 @@ def test_moi_tuyen(tren_may_chu):
 
 
 
+def test_tim_chu_nho_xu_dong(tren_may_chu, monkeypatch):
+    """tim-chu nhớ xứ đồng mọi tờ theo dấu vân tay danh sách tờ: lượt tìm thứ hai không đọc lại tờ nào (trước đây mỗi lượt
+    đọc + giải nén + phân tích JSON cả ~313 tờ nên ô tìm bản đồ chậm vài giây)."""
+    _, _, get = tren_may_chu
+    BDT._NHO_XD.clear()
+    doc_that, dem = BDT.doc_to, []
+    monkeypatch.setattr(BDT, 'doc_to', lambda *a: dem.append(a) or doc_that(*a))
+    assert get('tim-chu', q='dong cua')['xu_dong'] == [{'ten': 'Đồng Cửa Giả', 'to': '25', 'tam': [106.1, 21.23]}]
+    assert dem
+    dem.clear()
+    assert get('tim-chu', q='dong cua')['xu_dong'] == [{'ten': 'Đồng Cửa Giả', 'to': '25', 'tam': [106.1, 21.23]}]
+    assert not dem
+
+
 def test_sheet_drive_theo_tdp(tren_may_chu, may_khach, vao):
     admin, db_id, get = tren_may_chu
     kq = get('sheet-drive', tdp='Mỏ Thổ')

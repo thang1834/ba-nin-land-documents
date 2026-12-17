@@ -119,7 +119,7 @@ def test_co_argparse_cua_tung_script_co_trong_tai_lieu():
 CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--help': 'cờ có sẵn của argparse',
     '--khong-ocr': 'cờ dong_goi.py đã bỏ 16/11/2026 (gói mặc định không kèm OCR) — tài liệu nhắc để nói về gói loại BaNin_KhongOCR cũ',
-    '--che-do': 'cờ dong_goi.py đã bỏ 22/11/2026 cùng chế độ kho Drive — docs/dong-goi.md, bảng mốc docs/bao-tri.md còn nhắc',
+    '--che-do': 'cờ dong_goi.py đã bỏ 22/11/2026 cùng chế độ kho Drive — docs/dong-goi.md (đã xoá 17/12/2026), bảng mốc docs/bao-tri.md còn nhắc',
     '--tham-gia': 'cờ đã bỏ (29/10/2026) — bảng mốc docs/bao-tri.md còn nhắc',
     '--chi-doi-ten': 'cờ dong_goi.py — đóng gói gỡ 24/11/2026; bảng mốc docs/bao-tri.md còn nhắc',
     '--chi-ra-soat': 'cờ dong_goi.py — đóng gói gỡ 24/11/2026; bảng mốc docs/bao-tri.md còn nhắc',
