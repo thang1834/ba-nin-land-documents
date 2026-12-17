@@ -117,3 +117,55 @@ def test_gate_csv_chuoi_sach_reset_sau_ngay_lech():
 def test_gate_csv_du_luot_nhung_thieu_ngay_chua_dat():
     theo_ngay = {"2026-12-16": (25, 0, 0), "2026-12-17": (25, 0, 0)}
     assert kt1.ket_luan_kt1_csv(theo_ngay).startswith("CHƯA ĐỦ — chuỗi sạch hiện tại 50/20 lượt khớp, 2/3 ngày")
+
+
+def test_tran_10_la_tong_moi_lan_chay_khong_phai_moi_tuyen():
+    # 2 tuyến x 6 = 12 yêu cầu: vượt trần 10/lần chạy đã hứa trong docstring.
+    with pytest.raises(ValueError):
+        kt1.ke_hoach_tao_luot("https://banin.id.vn", 9, 6)
+    assert len(kt1.ke_hoach_tao_luot("https://banin.id.vn", 9, 5)) == 10
+    assert len(kt1.ke_hoach_tao_luot("https://banin.id.vn", None, 10)) == 10
+
+
+def test_chay_that_http_error_va_mat_mang_deu_dung():
+    import urllib.error
+
+    def mo_503(yeu_cau):
+        raise urllib.error.HTTPError(yeu_cau.full_url, 503, "busy", None, None)
+
+    assert kt1.chay_tao_luot(["https://x/api/v1/suc-khoe"] * 3, None, mo_url=mo_503, ngu=lambda _: None) == [
+        ("https://x/api/v1/suc-khoe", 503)
+    ]
+
+    def mo_mat_mang(yeu_cau):
+        raise urllib.error.URLError("khong toi duoc")
+
+    assert kt1.chay_tao_luot(["https://x/api/v1/suc-khoe"] * 3, None, mo_url=mo_mat_mang, ngu=lambda _: None) == [
+        ("https://x/api/v1/suc-khoe", 0)
+    ]
+
+
+def test_csv_hong_bi_tu_choi_thay_vi_ket_luan_sai():
+    dau = "tuyen,ngay,nguon,so_khop,so_lech,so_5xx\n"
+    with pytest.raises(ValueError):
+        kt1.doc_kt1_csv(dau + "GET /api/v1/suc-khoe,17/12/2026,kiem_soat,7,0,0\n")
+    with pytest.raises(ValueError):
+        kt1.doc_kt1_csv(dau + "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,7,-1,0\n")
+    with pytest.raises(ValueError):
+        kt1.doc_kt1_csv(dau + "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,bay,0,0\n")
+
+
+def test_bao_cao_kt1_csv_khong_con_ket_luan_mau_thuan_va_liet_ke_tuyen_thieu():
+    kq = kt1.dem_nhat_ky(NHAT_KY_MAU)
+    theo = kt1.doc_kt1_csv(
+        "tuyen,ngay,nguon,so_khop,so_lech,so_5xx\n"
+        "GET /api/v1/suc-khoe,2026-12-15,kiem_soat,7,0,0\n"
+        "GET /api/v1/suc-khoe,2026-12-16,kiem_soat,7,0,0\n"
+        "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,6,0,0\n"
+    )
+    bao_cao = kt1.in_bao_cao(kq, kt1=theo)
+    # Bảng nhật ký dùng kết luận CSV cho suc-khoe, không còn "chưa có kt1-csv" mâu thuẫn với dòng ĐẠT ở trên.
+    dong_suc_khoe = [d for d in bao_cao.splitlines() if d.startswith("GET /api/v1/suc-khoe")][0]
+    assert "ĐẠT gate đếm" in dong_suc_khoe
+    # Tuyến ứng viên chưa có hàng đếm vẫn hiện rõ 0/20 thay vì biến mất khỏi báo cáo.
+    assert "GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh: CHƯA ĐỦ — chưa có hàng nào" in bao_cao
