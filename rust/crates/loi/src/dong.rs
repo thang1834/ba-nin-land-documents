@@ -293,7 +293,7 @@ fn bo_o_chu_ky(nd: &str) -> String {
                 bo += trang + tu;
                 con = con.char_indices().nth(trang + tu).map_or("", |(i, _)| con.get(i..).unwrap_or(""));
             }
-            *x = " ".repeat(bo) + con;
+            *x = format!("{}{con}", " ".repeat(bo));
         }
     }
     o.join(" ")
@@ -591,7 +591,7 @@ fn nguoi_sd(p: Option<&V>, db: &DiaBan) -> Kq<[String; 4]> {
     let mot = |w: &str| {
         let mut k = w.chars();
         let dau: String = k.next().map_or(String::new(), |c| c.to_uppercase().collect());
-        dau + &k.as_str().to_lowercase()
+        format!("{dau}{}", k.as_str().to_lowercase())
     };
     let t = p.gia_tri("ho_ten")?.str_hoac()?;
     let o = py::cac_tu(&t).map(mot).collect::<Vec<_>>().join(" ");
@@ -954,7 +954,7 @@ pub fn build_rows(ma: &str, persons: &[V], orphans: &[V], cert: Option<&V>, file
         }
     }
     let mo_ta = |ds: &[&V]| {
-        let mot = |p: &&V| Ok::<_, crate::Loi>(the_gt(p)? + &goi_y(p, owners)?);
+        let mot = |p: &&V| Ok::<_, crate::Loi>(format!("{}{}", the_gt(p)?, goi_y(p, owners)?));
         Ok::<_, crate::Loi>(ds.iter().map(mot).collect::<Kq<Vec<String>>>()?.join("; "))
     };
     let mut sd_hien_tai: Vec<&V> = Vec::new();
@@ -1037,6 +1037,7 @@ pub fn build_rows(ma: &str, persons: &[V], orphans: &[V], cert: Option<&V>, file
     for n in &nguoi {
         d.cua_nguoi(n, &mut rows)?;
     }
+    ap_dung_skill_viet_yen(&mut rows, owners, &gt_cua, cert, co_nhan, db.don_vi, &mut issues)?;
     Ok((rows, issues))
 }
 
@@ -1249,4 +1250,95 @@ impl DungDong<'_> {
         }
         Ok(())
     }
+}
+
+/// Nhãn lỗi chuẩn (skill OCR Việt Yên, 16/12/2026) — `validate.NHAN_LOI` / `gan_nhan_loi`.
+const NHAN_LOI: [&str; 6] = [
+    "THIEU_GIAY_TO_DONG_CHU",
+    "THUA_KE_CAN_XAC_MINH",
+    "CHUYEN_NHUONG_MOT_PHAN",
+    "MA_KHONG_KHOP",
+    "CHENH_THUA",
+    "THIEU_GT",
+];
+
+/// `validate._ap_dung_skill_viet_yen`: T theo TDP (Dục Quang ODT, còn lại ONT); chủ đã mất chưa đăng ký thừa kế →
+/// I = Chết, R = Thừa kế khi có O, nhãn THUA_KE_CAN_XAC_MINH; đồng chủ thiếu GT → loại cả hồ sơ.
+fn ap_dung_skill_viet_yen(
+    rows: &mut [V],
+    owners: &[V],
+    gt_cua: &[Option<(&V, &'static str)>],
+    cert: &V,
+    co_nhan: bool,
+    don_vi: Option<&str>,
+    issues: &mut Vec<String>,
+) -> Kq<()> {
+    let don_vi = fold(don_vi.unwrap_or_default());
+    let mut bien_dong = String::new();
+    if let Some(ds) = cert.lay("bien_dong") {
+        for b in ds.ds()? {
+            bien_dong.push_str(&fold(b.chu_khoa("noi_dung")?));
+            bien_dong.push(' ');
+        }
+    }
+    let chu_mat = (bien_dong.contains("da chet") || bien_dong.contains("da mat") || bien_dong.contains("qua doi"))
+        && (!co_nhan || bien_dong.contains("chua dang ky") || bien_dong.contains("chua lam"));
+    let thieu = owners.len() >= 2 && !chu_mat && gt_cua.iter().any(Option::is_none);
+    for r in rows.iter_mut() {
+        let mut ghi: Vec<String> = match r.lay("_issues") {
+            Some(v) => v.ds()?.iter().map(|x| x.str()).collect::<Kq<Vec<_>>>()?,
+            None => Vec::new(),
+        };
+        let mut nhan: Vec<&str> = Vec::new();
+        if r.chu_khoa("_muc_dich_raw")?.trim().eq_ignore_ascii_case("T")
+            && r.chu_khoa("Z")? == "ONT"
+            && (don_vi.contains("duc quang") || fold(r.chu_khoa("X")?).contains("duc quang"))
+        {
+            r.dat("Z", "ODT");
+            ghi.push("Cột Z = ODT: ký hiệu cũ \"T\" (đất ở) ở TDP Dục Quang ra ODT theo phân loại địa bàn (TDP khác ONT)".to_string());
+        }
+        if chu_mat && !r.chu_khoa("H")?.is_empty() {
+            r.dat("I", "Chết");
+            if !r.chu_khoa("O")?.is_empty() {
+                r.dat("R", "Thừa kế");
+            }
+            nhan.push("THUA_KE_CAN_XAC_MINH");
+            ghi.push(
+                "CẦN SOÁT: chủ trên GCN đã mất, chưa thấy đăng ký thừa kế — I ghi Chết, O/P/Q người nhận, R Thừa kế; xác minh quyền thừa kế trước khi đạt chuẩn"
+                    .to_string(),
+            );
+        }
+        if thieu {
+            r.dat("_loai_ca_ho_so", true);
+            ghi.push(
+                "Đồng chủ thiếu giấy tờ của một người: loại cả hồ sơ sang Chưa đạt chuẩn (không giữ dòng người đủ giấy tờ)".to_string(),
+            );
+        }
+        let noi = ghi.join("\n");
+        for (n, mau) in [
+            ("CHUYEN_NHUONG_MOT_PHAN", "chuyển quyền MỘT PHẦN"),
+            ("MA_KHONG_KHOP", "KHÁC mã hồ sơ"),
+            ("CHENH_THUA", "bộ thửa/tờ/diện tích"),
+            ("THIEU_GT", "Không có GT hợp lệ"),
+        ] {
+            if noi.contains(mau) {
+                nhan.push(n);
+            }
+        }
+        if thieu {
+            nhan.push("THIEU_GIAY_TO_DONG_CHU");
+        }
+        let nhan: Vec<String> = NHAN_LOI.iter().filter(|n| nhan.contains(n)).map(|n| n.to_string()).collect();
+        if !nhan.is_empty() {
+            r.dat("_nhan_loi", nhan);
+        }
+        r.dat("_issues", ghi);
+    }
+    if thieu {
+        issues.push("THIEU_GIAY_TO_DONG_CHU: đồng chủ thiếu GT — cả hồ sơ chưa đạt chuẩn".to_string());
+    }
+    if chu_mat {
+        issues.push("THUA_KE_CAN_XAC_MINH: chủ đã mất, cần xác minh thừa kế".to_string());
+    }
+    Ok(())
 }

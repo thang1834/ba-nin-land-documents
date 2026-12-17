@@ -12,6 +12,10 @@ on:
       - "tools/vbdlis-dien-nhanh/**"
       - ".github/workflows/vbdlis.yml"
 
+# BM-3: quyền tối thiểu — chỉ đọc mã + tải artifact lên (upload-artifact không cần quyền ghi kho)
+permissions:
+  contents: read
+
 jobs:
   kiem-tra:
     runs-on: ubuntu-latest

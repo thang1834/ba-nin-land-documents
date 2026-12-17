@@ -196,6 +196,50 @@
       .replace(/\{thua\}/g, thua);
   }
 
+  // ---- mẫu tab "Trường" tách theo địa bàn (issue #1080) ----
+  // Kho lưu trữ tbTpl/tbTplDel: bản cũ là một bảng phẳng {khóaMẫu: mẫu} dùng
+  // chung mọi xã; bản mới bọc theo địa bàn {__theoDiaBan:1, theoDiaBan:{ma_dvhc:{…}}}
+  // để sửa mẫu xã này không đè mẫu xã kia. Bảng phẳng cũ thuộc về địa bàn đang
+  // chọn lúc nâng cấp (maCu) — đúng hành vi trước khi tách, không mất mẫu.
+  function maAnToan(ma) {
+    var m = chuoi(ma);
+    return m && /^\d{5}$/.test(m) ? m : MA_MAC_DINH;
+  }
+  function laKhoTheoDiaBan(raw) {
+    return !!(raw && typeof raw === 'object' && !Array.isArray(raw) && raw.__theoDiaBan === 1 &&
+      raw.theoDiaBan && typeof raw.theoDiaBan === 'object' && !Array.isArray(raw.theoDiaBan));
+  }
+  // Bảng mẫu của một địa bàn từ giá trị kho (bản mới hoặc phẳng cũ).
+  function mauCuaDiaBan(raw, ma, maCu) {
+    var m = maAnToan(ma);
+    if (laKhoTheoDiaBan(raw)) {
+      var b = raw.theoDiaBan[m];
+      return b && typeof b === 'object' && !Array.isArray(b) ? Object.assign({}, b) : {};
+    }
+    if (raw && typeof raw === 'object' && !Array.isArray(raw) && m === maAnToan(maCu)) return Object.assign({}, raw);
+    return {};
+  }
+  // Giá trị kho mới sau khi ghi bảng mẫu của một địa bàn; địa bàn khác giữ nguyên.
+  function khoMauCapNhat(raw, ma, mau, maCu) {
+    var m = maAnToan(ma);
+    var theo = {};
+    if (laKhoTheoDiaBan(raw)) {
+      Object.keys(raw.theoDiaBan).forEach(function (k) {
+        if (/^\d{5}$/.test(k)) theo[k] = raw.theoDiaBan[k];
+      });
+    } else if (raw && typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).length) {
+      theo[maAnToan(maCu)] = Object.assign({}, raw);
+    }
+    theo[m] = mau && typeof mau === 'object' ? mau : {};
+    return { __theoDiaBan: 1, theoDiaBan: theo };
+  }
+  // File xuất mẫu/sao lưu có ghi ma_dvhc thì chỉ nạp vào đúng địa bàn đó;
+  // file cũ không ghi mã vẫn nạp như trước (không rõ của xã nào).
+  function fileMauKhopDiaBan(j, ma) {
+    var maFile = j && typeof j === 'object' ? chuoi(j.ma_dvhc) : null;
+    return { khop: !maFile || maFile === maAnToan(ma), maFile: maFile };
+  }
+
   var api = {
     MAC_DINH: MAC_DINH,
     MA_MAC_DINH: MA_MAC_DINH,
@@ -208,6 +252,10 @@
     timDiaBan: timDiaBan,
     sangPanel: sangPanel,
     soBienNhanThuaDau: soBienNhanThuaDau,
+    laKhoTheoDiaBan: laKhoTheoDiaBan,
+    mauCuaDiaBan: mauCuaDiaBan,
+    khoMauCapNhat: khoMauCapNhat,
+    fileMauKhopDiaBan: fileMauKhopDiaBan,
   };
   goc.VBDLIS_CAU_HINH = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

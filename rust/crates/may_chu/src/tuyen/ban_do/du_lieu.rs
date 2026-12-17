@@ -374,6 +374,8 @@ struct Nho {
     gon: Lru<(i64, String), HashMap<String, Ban>>,
     /// thân GET …/ban-do/to theo khóa đầu vào
     mot: Lru<String, Ban>,
+    /// xứ đồng mọi tờ cho tim_chu theo (địa bàn, dấu vân tay danh sách tờ)
+    xd: Lru<(i64, u64), Arc<Vec<(String, V)>>>
 }
 
 /// (số dòng, id lớn nhất) của phan_loai_thua
@@ -389,6 +391,7 @@ static NHO: LazyLock<Mutex<Nho>> = LazyLock::new(|| {
         dl: Vec::new(),
         gon: Vec::new(),
         mot: Vec::new(),
+        xd: Vec::new(),
     })
 });
 
@@ -434,7 +437,7 @@ pub fn cat_b1(db: i64, moc: &Moc, b: Arc<Buoc1>) {
 /// chủ) thì một lượt tính, các lượt khác chờ rồi lấy bản đã nhớ — không tính song song cùng một thứ (bộ nhớ đỉnh nhân theo số người).
 pub fn khoa_tinh(db: i64, tdp: &str) -> Arc<tokio::sync::Mutex<()>> {
     let mut k = KHOA_TINH.lock().unwrap_or_else(PoisonError::into_inner);
-    k.entry((db, tdp.to_string())).or_default().clone()
+    Arc::clone(k.entry((db, tdp.to_string())).or_default())
 }
 
 /// (địa bàn, TDP đã qua chon_tdp) → khóa tính: số mục theo số TDP có thật, không theo đầu vào.
@@ -487,6 +490,15 @@ pub fn lay_mot(k: &str) -> Option<Ban> {
 
 pub fn cat_mot(k: String, b: Ban) {
     cat(&mut nho().mot, k, b, NHO_MOT);
+}
+
+/// Xứ đồng của mọi tờ (tim_chu) đã tính theo dấu vân tay danh sách tờ — bản vẽ đổi thì dấu đổi, không bao giờ cũ.
+pub fn lay_xd(db: i64, dau: u64) -> Option<Arc<Vec<(String, V)>>> {
+    lay(&mut nho().xd, &(db, dau))
+}
+
+pub fn cat_xd(db: i64, dau: u64, v: Arc<Vec<(String, V)>>) {
+    cat(&mut nho().xd, (db, dau), v, NHO_DL);
 }
 
 #[cfg(test)]

@@ -60,6 +60,8 @@ const QUY_DOI_TO: [(&str, &str); 2] = [
             {"ten": "Đan Hội", "to_tu": 1, "to_den": 74, "cong": 176, "to_doi_thua": [226, 227, 228, 230, 231, 232, 234]}]}"#,
     ),
 ];
+/// `config.MA_XA_MAC_DINH`: Việt Yên 07777 (Walter chốt 16/12/2026).
+const MA_XA_MAC_DINH: [(&str, &str); 1] = [("bac_ninh/viet_yen", "07777")];
 const DIA_CHI_2_CAP: [(&str, &str); 1] = [(
     "bac_ninh/cam_ly",
     r#"{"ma_xa": "07519", "xa_moi": "Xã Cẩm Lý", "tinh_moi": "Thành phố Bắc Ninh", "xa_cu": ["Cẩm Lý", "Vũ Xá", "Đan Hội"],
@@ -397,7 +399,12 @@ impl CauHinh {
             return s.to_string();
         }
         let db = dia_ban.filter(|d| !d.is_empty()).or(self.dia_ban.as_deref()).unwrap_or_default();
-        J::str_hoac(bang_trong_ma(&DIA_CHI_2_CAP, db).as_ref().and_then(|d| d.lay("ma_xa")))
+        let ma = J::str_hoac(bang_trong_ma(&DIA_CHI_2_CAP, db).as_ref().and_then(|d| d.lay("ma_xa")));
+        if ma.is_empty() {
+            MA_XA_MAC_DINH.iter().find(|(k, _)| *k == db).map_or(ma, |(_, v)| v.to_string())
+        } else {
+            ma
+        }
     }
 
     /// `ten_dia_ban`: tên có dấu nhớ trong data/cau_hinh.json

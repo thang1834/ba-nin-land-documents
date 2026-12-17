@@ -25,7 +25,7 @@ pub fn chu_cot(mut n: u32) -> String {
 
 /// (hàng, cột) → "B12".
 pub fn ten_o(hang: u32, cot: u32) -> String {
-    chu_cot(cot) + &hang.to_string()
+    format!("{}{hang}", chu_cot(cot))
 }
 
 /// "B12" / "$B$12" → (hàng, cột).

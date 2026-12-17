@@ -171,7 +171,7 @@ async fn lam_vong(args: &[String]) -> Kq<()> {
     let kn_ngan = if ts.mot_lan { None } else { Some(ket_noi().await?) };
     let (bao, dung) = watch::channel(false);
     let bao = Arc::new(bao);
-    let b = bao.clone();
+    let b = Arc::clone(&bao);
     tokio::spawn(async move {
         tin_hieu.await;
         b.send_replace(true);
@@ -179,7 +179,7 @@ async fn lam_vong(args: &[String]) -> Kq<()> {
     // làn chính (mọi loại / làn dài) thôi (hỏng / dừng) thì báo làn ngắn dừng đúng cách: chờ việc đang làm, trả việc về hàng
     let ts = &ts;
     let chinh = |loai: &'static [&'static str], kn: PgConnection| {
-        let (bao, dung) = (bao.clone(), dung.clone());
+        let (bao, dung) = (Arc::clone(&bao), dung.clone());
         async move {
             let kq = vong(loai, ts, dung, kn).await;
             bao.send_replace(true);

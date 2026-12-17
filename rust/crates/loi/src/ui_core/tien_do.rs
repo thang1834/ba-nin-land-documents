@@ -406,7 +406,7 @@ pub fn chuoi_to3(to3: &ToThon) -> Kq<String> {
     let mut ra = Vec::new();
     for (xa, ds) in to3 {
         let dau = if xa.is_empty() { String::new() } else { format!("{xa}: ") };
-        ra.push(dau + &chuoi_day_to(ds)?);
+        ra.push(format!("{dau}{}", chuoi_day_to(ds)?));
     }
     Ok(ra.join("; "))
 }

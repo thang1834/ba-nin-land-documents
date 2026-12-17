@@ -296,7 +296,7 @@ mod tests {
         let nghe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let goc = format!("http://{}", nghe.local_addr().unwrap());
         let ghi = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let g = ghi.clone();
+        let g = Arc::clone(&ghi);
         std::thread::spawn(move || {
             for (i, s) in nghe.incoming().enumerate() {
                 let Ok(mut s) = s else { return };
@@ -351,7 +351,7 @@ mod tests {
         assert_eq!(*ghi.lock().unwrap(), ["/drive/v3/about Bearer cu"]);
 
         // không có expiry = hết hạn (google-auth) → làm mới trước; about 401 mãi → làm mới 2 lần rồi báo token
-        let m = moi.clone();
+        let m = moi;
         let (g, ghi) = may_gia(move |d, _| Some(if d == "/token" { (200, m.clone()) } else { (401, "{}".into()) }));
         let t = tep_token("401", THE_HET_HAN);
         assert_eq!(thu_drive(&t, &g), ("token", "HTTP 401".to_string()));

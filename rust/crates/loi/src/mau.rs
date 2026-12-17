@@ -302,7 +302,8 @@ impl Mau {
             ra += thay;
             i = b;
         }
-        Ok(ra + s.get(i..).unwrap_or(""))
+        ra.push_str(s.get(i..).unwrap_or(""));
+        Ok(ra)
     }
 }
 

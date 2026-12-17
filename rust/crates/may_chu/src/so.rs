@@ -1,9 +1,17 @@
 //! Chạy kèm để so (chế độ `so` của công tắc): người dùng nhận trả lời của Python; bản Rust chạy song song, không ghi gì, chỗ lệch ghi nhật ký
 //! (chỉ tuyến, mã, đường dẫn trong JSON — không ghi giá trị). Lệch ở lần chạy song song thì chạy lại sau khi Python xong: cả hai lần lệch mới
 //! báo (dữ liệu đổi đúng lúc đọc thì lần sau khớp).
+//!
+//! Mỗi lần so CÓ KẾT LUẬN (khớp, hoặc lệch cả hai lần) cộng một vào bảng `kt1_so_ngay` (migration sqlx `0010`, KT-1 #1073):
+//! trước đây lượt khớp không được đếm ở đâu bền vững nên điều kiện KT-1 (≥ 20 lượt trải ≥ 3 ngày, 0 lệch, 0 lỗi 5xx) không
+//! chứng minh được. Lần so không kết luận được (bản Rust nhường Python / quá giờ / trả lời quá lớn) không đếm — không phải
+//! bằng chứng khớp. Nguồn `kiem_soat` khi yêu cầu mang header `X-Banin-KT1: so-co-kiem-soat` (scripts/kt1_so.py --tao-luot,
+//! chỉ chạy khi Walter chốt), còn lại `that`. Ghi hỏng (kể cả bảng chưa có vì migration chưa chạy) chỉ ghi nhật ký một lần,
+//! không làm hỏng yêu cầu và không tự bật tuyến Rust nào.
 
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 
 use axum::body::{Body, Bytes, to_bytes};
@@ -15,10 +23,53 @@ use crate::{UngDung, chay, chuyen_tiep, ghi, tuyen};
 
 const TRAN_SO: usize = 16 * 1024 * 1024;
 const SO_CHO_LECH: usize = 8;
+/// Header nhãn lượt so có kiểm soát (scripts/kt1_so.py gắn; phân biệt với lượt thật khi đếm KT-1).
+pub const HEADER_KT1: &str = "x-banin-kt1";
+pub const NHAN_KIEM_SOAT: &str = "so-co-kiem-soat";
+
+/// Nguồn của một lần so để đếm KT-1: `kiem_soat` chỉ khi header nhãn đúng nguyên văn, còn lại `that`.
+fn nguon_kt1(dau: &hyper::http::request::Parts) -> &'static str {
+    match dau.headers.get(HEADER_KT1).and_then(|v| v.to_str().ok()) {
+        Some(NHAN_KIEM_SOAT) => "kiem_soat",
+        _ => "that",
+    }
+}
+
+static DA_BAO_LOI_DEM: AtomicBool = AtomicBool::new(false);
+
+/// Cộng một lần so có kết luận vào `kt1_so_ngay` (ngày giờ Việt Nam). Không kết luận được thì nơi gọi không gọi hàm này.
+async fn dem_kt1(app: &UngDung, tuyen: &str, nguon: &str, khop: bool, ma_py: StatusCode) {
+    let (so_khop, so_lech) = if khop { (1_i64, 0_i64) } else { (0, 1) };
+    let so_5xx = i64::from(ma_py.as_u16() >= 500);
+    let kq = sqlx::query(
+        "INSERT INTO kt1_so_ngay (tuyen, ngay, nguon, so_khop, so_lech, so_5xx)
+         VALUES ($1, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, $2, $3, $4, $5)
+         ON CONFLICT (tuyen, ngay, nguon) DO UPDATE SET
+             so_khop = kt1_so_ngay.so_khop + EXCLUDED.so_khop,
+             so_lech = kt1_so_ngay.so_lech + EXCLUDED.so_lech,
+             so_5xx = kt1_so_ngay.so_5xx + EXCLUDED.so_5xx,
+             cap_nhat = now()",
+    )
+    .bind(tuyen)
+    .bind(nguon)
+    .bind(so_khop)
+    .bind(so_lech)
+    .bind(so_5xx)
+    .execute(&app.be)
+    .await;
+    if let Err(e) = kq
+        && !DA_BAO_LOI_DEM.swap(true, Ordering::Relaxed)
+    {
+        ghi!(
+            "KT-1: không đếm được lượt so vào kt1_so_ngay ({}); lượt so vẫn chạy, chỉ thiếu bằng chứng đếm",
+            crate::loi_api::loai_csdl(&e)
+        );
+    }
+}
 
 pub async fn chay_kem(app: Arc<UngDung>, i: usize, so: Vec<i64>, yeu_cau: Request<Body>) -> Response<Body> {
     let (dau, than) = yeu_cau.into_parts();
-    let (a, d, s) = (app.clone(), dau.clone(), so.clone());
+    let (a, d, s) = (Arc::clone(&app), dau.clone(), so.clone());
     // tác vụ mới không mang mã yêu cầu theo: gắn lại để dòng nhường Python của lần chạy song song cũng có mã
     let ma_yc = crate::ma_yeu_cau::hien_tai();
     let rust = tokio::spawn(crate::ma_yeu_cau::trong(ma_yc.clone(), async move {
@@ -42,18 +93,24 @@ pub async fn chay_kem(app: Arc<UngDung>, i: usize, so: Vec<i64>, yeu_cau: Reques
         }
     };
     let (ma_py, tl_py) = (dau_tl.status, b.clone());
+    let nguon = nguon_kt1(&dau);
     tokio::spawn(crate::ma_yeu_cau::trong(ma_yc, async move {
         let Some(t) = tuyen::BANG.get(i) else { return };
         let lech_1 = rust.await.ok().flatten().map(|r| so_hai(ma_py, &tl_py, r.0, &r.1));
         if lech_1.as_ref().is_some_and(Vec::is_empty) {
+            dem_kt1(&app, t.ten, nguon, true, ma_py).await;
             return;
         }
+        // Lần một lệch hoặc không chạy được: chạy lại sau khi Python xong mới kết luận (không kết luận được thì không đếm).
         let Some((ma, than)) = doc(chay(&app, i, so, &dau, true).await).await else {
             return;
         };
         let lech = so_hai(ma_py, &tl_py, ma, &than);
-        if !lech.is_empty() {
+        if lech.is_empty() {
+            dem_kt1(&app, t.ten, nguon, true, ma_py).await;
+        } else {
             ghi!("LỆCH {}: {}", t.ten, lech.join(", "));
+            dem_kt1(&app, t.ten, nguon, false, ma_py).await;
         }
     }));
     Response::from_parts(dau_tl, Body::from(b))
@@ -175,5 +232,19 @@ mod test {
         );
         assert_eq!(s("[1]", "[]"), ["$ dài 1 / 0"]);
         assert_eq!(so_hai(StatusCode::OK, b"", StatusCode::NOT_FOUND, b""), ["mã 200 / 404"]);
+    }
+
+    #[test]
+    fn nguon_kt1_chi_kiem_soat_khi_nhan_dung_nguyen_van() {
+        let dau = |nhan: Option<&str>| {
+            let mut yc = Request::builder().uri("/api/v1/suc-khoe");
+            if let Some(n) = nhan {
+                yc = yc.header(HEADER_KT1, n);
+            }
+            yc.body(Body::empty()).unwrap().into_parts().0
+        };
+        assert_eq!(nguon_kt1(&dau(Some(NHAN_KIEM_SOAT))), "kiem_soat");
+        assert_eq!(nguon_kt1(&dau(None)), "that");
+        assert_eq!(nguon_kt1(&dau(Some("khac"))), "that");
     }
 }

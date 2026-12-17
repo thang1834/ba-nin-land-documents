@@ -812,3 +812,49 @@ def quick_env_check():
         'libreoffice': str(config.find_libreoffice() or ''),
         'cwd_trusted': os.getcwd(),
     }
+
+
+# ---------------------------------------------------------------- sửa tên file theo nội dung (skill OCR Việt Yên, 16/12/2026)
+UUID_RE = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', re.IGNORECASE)
+
+
+def ke_hoach_sua_ten_theo_noi_dung(muc, ma_excel=None):
+    """Kế hoạch sửa tên theo nội dung thật, KHÔNG tự đổi file: muc = [{'ten_file','loai_ruot' ('GCN'|'GT'|'CCCD'|''),
+    'ma_doc' (mã đọc trên phôi), 'sha256'}]; ma_excel = tập mã trong Excel địa chính (None = không đối chiếu).
+    Quy tắc: bỏ UUID Android khỏi tên; hậu tố GCN mà ruột là CCCD/GT → chuyển loại GT; tên đích trùng mà
+    khác nội dung → giữ hậu tố _CAN_SOAT_n; mã đọc trên phôi lệch Excel → dừng gán (ten_moi None, can_soat).
+    → [{'ten_cu','ten_moi'|None,'ly_do','can_soat'}]."""
+    ma_excel_chuan = {re.sub(r'[^A-Z0-9]', '', str(m).upper()) for m in ma_excel} if ma_excel is not None else None
+    da_dung = {}
+    out = []
+    for m in muc:
+        ten = str(m.get('ten_file') or '')
+        goc, duoi = Path(ten).stem, Path(ten).suffix or '.pdf'
+        ly_do = []
+        sach = UUID_RE.sub('', goc).strip(' -_')
+        if sach != goc:
+            ly_do.append('bỏ UUID Android khỏi tên')
+        loai_ten = (NAME_RE.match(ten).group('loai').upper() if NAME_RE.match(ten) else '')
+        ruot = str(m.get('loai_ruot') or '').upper()
+        loai = 'GT' if ruot in ('CCCD', 'GT') else ruot or loai_ten
+        if loai_ten == 'GCN' and loai == 'GT':
+            ly_do.append('hậu tố GCN nhưng ruột là CCCD/GT → chuyển GT')
+        ma_doc = re.sub(r'[^A-Z0-9]', '', str(m.get('ma_doc') or '').upper())
+        if ma_doc and ma_excel_chuan is not None and ma_doc not in ma_excel_chuan:
+            out.append({'ten_cu': ten, 'ten_moi': None, 'can_soat': True,
+                        'ly_do': f'mã đọc trên phôi {m.get("ma_doc")} lệch Excel địa chính — dừng gán, cần soát'})
+            continue
+        ma = str(m.get('ma_doc') or '').strip() or (NAME_RE.match(ten).group('ma').strip() if NAME_RE.match(ten) else sach)
+        ten_moi = f'{ma}-{loai}{duoi}' if ma and loai else f'{sach or goc}{duoi}'
+        khoa = ten_moi.casefold()
+        if khoa in da_dung and da_dung[khoa] != m.get('sha256'):
+            n = 1
+            while f'{Path(ten_moi).stem}_CAN_SOAT_{n}{duoi}'.casefold() in da_dung:
+                n += 1
+            ten_moi = f'{Path(ten_moi).stem}_CAN_SOAT_{n}{duoi}'
+            ly_do.append('tên trùng khác nội dung → giữ _CAN_SOAT')
+            khoa = ten_moi.casefold()
+        da_dung[khoa] = m.get('sha256')
+        out.append({'ten_cu': ten, 'ten_moi': ten_moi, 'can_soat': any('CAN_SOAT' in x for x in ly_do),
+                    'ly_do': '; '.join(ly_do) or 'giữ nguyên'})
+    return out

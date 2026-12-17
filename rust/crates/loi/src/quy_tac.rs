@@ -163,6 +163,9 @@ pub fn ly_do_xem_lai(row: &Tu) -> Kq<Vec<String>> {
         .filter(|k| trong(row, k))
         .map(|k| format!("Thiếu {k}"))
         .collect();
+    if row.lay("_loai_ca_ho_so").is_some_and(V::co) {
+        ra.push("Đồng chủ thiếu giấy tờ: loại cả hồ sơ (THIEU_GIAY_TO_DONG_CHU)".to_string());
+    }
     if j_chi_nam(row) {
         let j = row.lay("J").unwrap_or(&V::Rong).str()?;
         ra.push(if nam_sinh(&j).is_empty() {
@@ -184,6 +187,9 @@ pub fn ly_do_xem_lai(row: &Tu) -> Kq<Vec<String>> {
 
 /// `validate.classify`
 pub fn classify(row: &Tu) -> Kq<String> {
+    if row.lay("_loai_ca_ho_so").is_some_and(V::co) {
+        return Ok("Thiếu GT đồng chủ (loại cả hồ sơ)".to_string());
+    }
     let cot = cot_bat_buoc(row)?;
     let thieu: Vec<&str> = cot
         .iter()

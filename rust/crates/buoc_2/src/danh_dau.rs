@@ -135,7 +135,7 @@ pub fn so_m2(v: &O) -> Option<f64> {
 /// `_m2(v)`
 pub fn m2(v: &O) -> String {
     match so_m2(v) {
-        Some(x) => py::dang_g(x).replace('.', ",") + " m²",
+        Some(x) => format!("{} m²", py::dang_g(x).replace('.', ",")),
         None => "? m²".to_string(),
     }
 }

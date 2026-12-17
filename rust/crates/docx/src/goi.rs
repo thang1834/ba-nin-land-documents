@@ -216,7 +216,7 @@ impl Goi {
 
     pub fn lay(&self, ten: &str) -> Kq<Arc<[u8]>> {
         match self.phan.iter().find(|(t, _)| t == ten) {
-            Some((_, NoiDung::Moi(b))) => Ok(b.clone()),
+            Some((_, NoiDung::Moi(b))) => Ok(Arc::clone(b)),
             Some((_, NoiDung::Cu(i))) => {
                 let mut z = self.zip.clone();
                 let f = z.by_index(*i).map_err(zip_hong)?;

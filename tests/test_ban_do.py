@@ -219,6 +219,27 @@ def test_xu_ly_guard_khung_bao_khong_lo_to_167():
     assert X.loi_khung_khong_lo(kq['thua']) == '' and X.loi_khung_khong_lo([]) == ''
 
 
+def test_ghep_so_to_cu_dau_node_va_guard_trung_so_thua_to_100():
+    """16/12/2026 (#1115): Bích Động tờ 100 (dc100-19.dgn) có 183/194 đa giác cùng so_thua=19, số đúng ở so_khac.
+    Node kiểu cũ [tờ cũ, thửa, …] mà so_to lấy từ tên file là số tờ mới (100) thì đầu node 19 không bị bỏ như số tờ.
+    ĐÚNG: đầu node lặp ở đa số node + dòng hai không trùng → số tờ cũ, bỏ đi, thửa lấy dòng hai; tờ vẫn hỏng kiểu
+    khác (một số chiếm đa số) thì hậu kiểm loi_trung_so_thua đặt 'loi', không lặng lẽ lên bản đồ."""
+    import xuat_ban_do as X
+    dg = [[(i * 10, 0), (i * 10 + 10, 0), (i * 10 + 10, 10), (i * 10, 10)] for i in range(12)]
+    texts = [{'level': 'L1', 'lines': ['19', str(100 + i), 'ODT'], 'x': i * 10 + 5, 'y': 5} for i in range(12)]
+    thua, tk = ghep.ghep(dg, texts, MA, so_to=100)
+    assert [t['so_thua'] for t in thua] == list(range(100, 112)) and tk['so_to_cu_trong_node'] == 19
+    assert not tk['trung_so_thua'] and X.loi_trung_so_thua(thua) == ''
+    # ít node lặp đầu thì không đoán là số tờ cũ (giữ cách chọn cũ)
+    thua2, tk2 = ghep.ghep(dg[:2], texts[:2], MA, so_to=100)
+    assert 'so_to_cu_trong_node' not in tk2 and [t['so_thua'] for t in thua2] == [19, 19]
+    # guard: ≥20 đa giác và ≥1/2 cùng một số → lỗi; trùng ít thì không
+    hong = [{'so_thua': 19}] * 183 + [{'so_thua': i} for i in range(11)]
+    assert '183/194 đa giác cùng số thửa 19' in X.loi_trung_so_thua(hong)
+    assert X.loi_trung_so_thua([{'so_thua': 7}] * 19 + [{'so_thua': i} for i in range(30)]) == ''
+    assert X.loi_trung_so_thua([]) == '' and X.loi_trung_so_thua([{'so_thua': None}] * 30) == ''
+
+
 def test_tach_giao_cat_khep_mat_khi_duong_cat_cheo_khong_dinh():
     """04/11/2026 (Cẩm Lý tờ 13: Level 25 cắt Level 10 ở 229 chỗ không có đỉnh chung): đường cắt ngang hình vuông, hai đầu vẽ lố
     ra ngoài, không có đỉnh ở chỗ cắt → không tách: một mặt (đường bị tỉa); tach_cat: hai mặt, đoạn lố bị tỉa."""
@@ -272,6 +293,17 @@ def test_ghep_nhieu_so_chon_so_khop_dien_tich():
     texts = [{'level': 'L13', 'lines': [s], 'x': x, 'y': y} for s, x, y in (('70', 5, 20), ('342.5', 4.2, 16.6), ('82', 4.1, 13.4),
                                                                             ('36.7', 3.2, 10))]
     assert ghep.ghep(da_giac, texts, MA, 116)[0][0]['so_thua'] == 70
+    # 16/12/2026 (Hồng Thái tờ 27 = tờ 345): đa giác CLN 473,5 m² chứa nhãn leader "246" của thửa nhỏ bên cạnh và node
+    # "249 / 473.5 / CLN" ở level khác level chủ đạo — trước gán 246, đúng là 249 (345_249 trong phân loại, không có 345_246)
+    da_giac = [[(0, 0), (20, 0), (20, 23.675), (0, 23.675)]]                     # 473,5 m²
+    texts = [{'level': 'L13', 'lines': ['246'], 'x': 2, 'y': 5},
+             {'level': 'L99', 'lines': ['249', '473.5', 'CLN'], 'x': 10, 'y': 15}]
+    t = ghep.ghep(da_giac, texts, MA, 27)[0][0]
+    assert t['so_thua'] == 249 and t['so_khac'] == [246] and t['dien_tich'] == 473.5, t
+    # nhiều số mà diện tích không chọn được → cảnh báo riêng để rà soát sau import
+    texts[1] = {**texts[1], 'lines': ['249', '999.0', 'CLN']}
+    t = ghep.ghep(da_giac, texts, MA, 27)[0][0]
+    assert 'nhiều số thửa chưa chọn được theo diện tích: [246, 249]' in t['canh_bao'], t
 
 
 def test_ghep_nhan_dat_nho_vao_thua_khong_so():

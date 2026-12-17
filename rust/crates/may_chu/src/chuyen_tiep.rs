@@ -83,8 +83,8 @@ pub async fn chuyen(app: &UngDung, yeu_cau: Request<Body>) -> Response<Body> {
             // có Content-Length thì hyper đã chặn thân dài hơn: chỉ đếm khi không khai độ dài
             con: if dai.is_none() { tran } else { u64::MAX },
             bo: DOC_BO,
-            qua: qua.clone(),
-            nhip: nhip.clone(),
+            qua: Arc::clone(&qua),
+            nhip: Arc::clone(&nhip),
         })
     };
     // GET / HEAD không thân gặp kết nối giữ sẵn vừa bị Python đóng: gửi lại một lần
