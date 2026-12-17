@@ -396,7 +396,7 @@ pub(crate) async fn tinh(
         ra.ma_ocr_lai = Some(xep_casefold(lai_duoc));
         ra.ma_pdf_moi = Some(xep_casefold(thay));
         ra.o_so = Some(o_so);
-        ra.cau = Some(cau + ".");
+        ra.cau = Some(format!("{cau}."));
     }
     Ok(TinhTrang {
         ra: Ra::Gcn(ra),

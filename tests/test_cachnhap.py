@@ -599,3 +599,43 @@ def test_bang_ra_soat_cu_them_cot_moi_khi_luu(tmp_path):
     assert (doc['AZ'], doc['AK'], doc.get('AJ', '')) == ('120000001', 12.5, '')
     tieu_de = [c.value for c in openpyxl.load_workbook(p)[review.SHEET][1]]
     assert review.data_header('AZ', 'Số CMND trên GCN') in tieu_de and review.data_header('AJ', 'Loại đất 3') not in tieu_de
+
+
+# ---------------------------------------------------------------- Skill OCR Việt Yên (16/12/2026)
+def test_ky_hieu_drm_ra_luk_va_t_theo_tdp(monkeypatch):
+    """ĐRM → LUK; T (đất ở cũ): TDP Dục Quang → ODT, TDP khác → ONT (phân loại địa bàn 9)."""
+    assert extract.KY_HIEU_CU_MA['drm'] == 'LUK'
+    mau = ('I- Tên người sử dụng đất\nÔng: Nguyễn Văn Giả Sinh năm: 1960\n'
+           'II- Thửa đất\nSố tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng\n'
+           '9 | 108 | 300 | T | Lâu dài\nĐịa chỉ thửa đất: TDP Dục Quang, Phường Việt Yên\n'
+           'Ngày 25 Tháng 12 năm 2006\n')
+    rows, _ = _rows(mau)
+    assert rows[0]['Z'] == 'ODT'
+    monkeypatch.setenv(validate.DON_VI_ENV, 'Mỏ Thổ')
+    rows, _ = _rows(mau.replace('TDP Dục Quang', 'TDP Mỏ Thổ'))
+    assert rows[0]['Z'] == 'ONT'
+
+
+def test_dong_chu_thieu_gt_loai_ca_ho_so():
+    """GCN hai người, GT chỉ có một người → cả hồ sơ chưa đạt, nhãn THIEU_GIAY_TO_DONG_CHU."""
+    gt = _gt(('NGUYỄN VĂN GIẢ', '012345678901', '02/11/1974', 'Nam', 'Thôn C\nXã D, Tỉnh E'))
+    rows, issues = _rows(MAU_2006.replace('Ngô Văn Thử', 'Nguyễn Văn Giả'), gt)
+    assert len(rows) == 2 and all(r['_loai_ca_ho_so'] for r in rows)
+    assert all('THIEU_GIAY_TO_DONG_CHU' in r['_nhan_loi'] for r in rows)
+    assert validate.classify(rows[0]) == 'Thiếu GT đồng chủ (loại cả hồ sơ)'
+    assert any('THIEU_GIAY_TO_DONG_CHU' in i for i in issues)
+
+
+def test_chu_da_mat_thua_ke_can_xac_minh():
+    """Biến động ghi chủ đã chết, chưa đăng ký thừa kế → I = Chết, nhãn THUA_KE_CAN_XAC_MINH, CẦN SOÁT."""
+    text = MAU_2006 + ('IV- Những thay đổi sau khi cấp giấy chứng nhận\n'
+                       '05/5/2025: Ông Ngô Văn Thử đã chết, gia đình chưa đăng ký thừa kế.\n')
+    rows, _ = _rows(text)
+    assert rows[0]['I'] == validate.I_CHET
+    assert 'THUA_KE_CAN_XAC_MINH' in rows[0]['_nhan_loi']
+    assert any('CẦN SOÁT' in i for i in rows[0]['_issues'])
+
+
+def test_ma_xa_viet_yen_07777():
+    assert config.MA_XA_MAC_DINH['bac_ninh/viet_yen'] == '07777'
+    assert config.doc_ma_xa(dia_ban='bac_ninh/viet_yen') == '07777'

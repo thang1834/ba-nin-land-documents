@@ -542,7 +542,7 @@ mod tests {
         }
         let cha = "0\nBLOCK\n2\nA\n10\n0\n20\n0\n0\nINSERT\n8\n0\n2\nK\n10\n1\n20\n1\n0\nENDBLK\n";
         assert!(nhuong(
-            &(khoi(&lw("0.5")) + cha),
+            &format!("{}{cha}", khoi(&lw("0.5"))),
             "0\nINSERT\n8\n0\n2\nA\n10\n0\n20\n0\n41\n1\n42\n4\n"
         ));
         Ok(())

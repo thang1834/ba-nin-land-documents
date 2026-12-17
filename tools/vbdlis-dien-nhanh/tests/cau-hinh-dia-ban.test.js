@@ -93,13 +93,41 @@ test('MAC_DINH khớp mẫu gieo sẵn phía máy chủ (trung_tam/vbdlis_cau_hi
   }
 });
 
-test('panel không còn XA_DEF/isNP, manifest khớp PANEL_VERSION 1.1.0', () => {
+test('mẫu tab Trường tách theo địa bàn: ghi xã này không đè xã kia, bảng phẳng cũ thuộc địa bàn đang chọn', () => {
+  const mauCL = { chu: { key: 'chu', items: [] } };
+  const mauVY = { chu: { key: 'chu', items: [{ label: 'x' }] } };
+  // kho phẳng cũ (trước 1.2.0) đang chọn Cẩm Lý → mẫu thuộc Cẩm Lý, Việt Yên trống
+  assert.deepEqual(CH.mauCuaDiaBan(mauCL, '07519', '07519'), mauCL);
+  assert.deepEqual(CH.mauCuaDiaBan(mauCL, '07777', '07519'), {});
+  // ghi mẫu Việt Yên: Cẩm Lý giữ nguyên; ghi tiếp Cẩm Lý: Việt Yên giữ nguyên
+  let kho = CH.khoMauCapNhat(mauCL, '07777', mauVY, '07519');
+  assert.equal(CH.laKhoTheoDiaBan(kho), true);
+  assert.deepEqual(CH.mauCuaDiaBan(kho, '07519', '07519'), mauCL);
+  assert.deepEqual(CH.mauCuaDiaBan(kho, '07777', '07519'), mauVY);
+  kho = CH.khoMauCapNhat(kho, '07519', {}, '07519');
+  assert.deepEqual(CH.mauCuaDiaBan(kho, '07519', '07519'), {});
+  assert.deepEqual(CH.mauCuaDiaBan(kho, '07777', '07519'), mauVY);
+  // kho rỗng/hỏng/mã lạ không vỡ, mã lạ về mặc định Cẩm Lý
+  assert.deepEqual(CH.mauCuaDiaBan(null, '07777', '07519'), {});
+  assert.deepEqual(CH.mauCuaDiaBan(kho, '__proto__', '07519'), {});
+  assert.deepEqual(CH.mauCuaDiaBan(CH.khoMauCapNhat(null, '__proto__', mauCL, '07519'), '07519', '07519'), mauCL);
+});
+
+test('file mẫu có ma_dvhc chỉ khớp đúng địa bàn; file cũ không mã vẫn nạp', () => {
+  assert.deepEqual(CH.fileMauKhopDiaBan({ ma_dvhc: '07777' }, '07519'), { khop: false, maFile: '07777' });
+  assert.deepEqual(CH.fileMauKhopDiaBan({ ma_dvhc: '07519' }, '07519'), { khop: true, maFile: '07519' });
+  assert.deepEqual(CH.fileMauKhopDiaBan({}, '07519'), { khop: true, maFile: null });
+  assert.deepEqual(CH.fileMauKhopDiaBan(null, '07519'), { khop: true, maFile: null });
+});
+
+test('panel không còn XA_DEF/isNP, manifest khớp PANEL_VERSION 1.2.0', () => {
   const panel = fs.readFileSync(path.join(__dirname, '../extension/panel.js'), 'utf8');
   assert.ok(!panel.includes('XA_DEF'));
   assert.ok(!/const isNP/.test(panel));
-  assert.ok(panel.includes("PANEL_VERSION = 'CL-1.1.0'"));
+  assert.ok(panel.includes("PANEL_VERSION = 'CL-1.2.0'"));
+  assert.ok(panel.includes('tplGhiKho'));
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../extension/manifest.json'), 'utf8'));
-  assert.equal(manifest.version, '1.1.0');
+  assert.equal(manifest.version, '1.2.0');
   assert.equal(manifest.name, 'VBDLIS Điền Nhanh');
   const bg = fs.readFileSync(path.join(__dirname, '../extension/background.js'), 'utf8');
   assert.equal(bg.split("files: ['cau-hinh-dia-ban.js', 'panel.js']").length - 1, 2);

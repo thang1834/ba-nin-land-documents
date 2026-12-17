@@ -52,7 +52,7 @@ fn so_tep(tep: &str) -> (usize, usize) {
                     lech.push(format!("{tep}#{i} {ham}:\n  rust: …{}\n  py:   …{}", cat(&a), cat(&b)));
                 }
                 if let (Some(vao_so), Some(ra_so)) = (kq.so_vao, kq.so_ra) {
-                    let mut lai = vao_so.clone();
+                    let mut lai = vao_so;
                     for s in ra_so.cac_sua() {
                         lai.ap(s.clone()).unwrap();
                     }

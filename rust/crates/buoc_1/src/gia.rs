@@ -68,7 +68,8 @@ impl Gio {
         if self.micro != 0 {
             s += &format!(", {}", self.micro);
         }
-        s + ")"
+        s.push(')');
+        s
     }
 }
 
@@ -136,7 +137,8 @@ impl NgayGio {
         if self.micro != 0 {
             s += &format!(", {}", self.micro);
         }
-        s + ")"
+        s.push(')');
+        s
     }
 }
 

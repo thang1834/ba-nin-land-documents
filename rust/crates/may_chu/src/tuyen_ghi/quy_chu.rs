@@ -277,12 +277,13 @@ pub async fn luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         }
     }
     if !xd.is_empty() {
-        let cau = xd
-            .iter()
-            .map(|(_, c, h)| format!("Không lưu \"{c}\": người khác vừa sửa — giờ là \"{h}\""))
-            .collect::<Vec<_>>()
-            .join("; ")
-            + ". Ô đã nạp lại giá trị mới, sửa lại nếu cần.";
+        let cau = format!(
+            "{}. Ô đã nạp lại giá trị mới, sửa lại nếu cần.",
+            xd.iter()
+                .map(|(_, c, h)| format!("Không lưu \"{c}\": người khác vừa sửa — giờ là \"{h}\""))
+                .collect::<Vec<_>>()
+                .join("; ")
+        );
         let ds = xd
             .iter()
             .map(|(k, c, h)| {

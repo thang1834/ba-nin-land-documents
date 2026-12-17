@@ -184,7 +184,7 @@ fn dat_chu_ky(tl: &mut TaiLieu, png: &[u8], ten: &str) -> Kq<()> {
         };
         let pr_anh = DoanPr {
             truoc: Some(twip(mm(1.0))),
-            ..giua.clone()
+            ..giua
         };
         c.them(doan(&pr_anh, vec![r]));
         if !ten.is_empty() {

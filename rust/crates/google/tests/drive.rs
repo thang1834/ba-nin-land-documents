@@ -23,7 +23,7 @@ async fn dut_giua_than_khong_gui_lai() {
     let nghe = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let cong = nghe.local_addr().unwrap().port();
     let so_lan = Arc::new(AtomicUsize::new(0));
-    let dem = so_lan.clone();
+    let dem = Arc::clone(&so_lan);
     tokio::spawn(async move {
         loop {
             let Ok((mut s, _)) = nghe.accept().await else { return };

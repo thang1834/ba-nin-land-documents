@@ -497,7 +497,7 @@ fn kep_vao_tran_may_chu_nhan() {
     dong[0] = Dong {
         trang: 1,
         stt: Some(-1),
-        to: dai.clone(),
+        to: dai,
         thua: "2".into(),
         nghi: vec![],
     };

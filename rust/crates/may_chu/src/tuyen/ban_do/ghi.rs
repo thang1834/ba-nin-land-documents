@@ -128,7 +128,7 @@ pub(crate) async fn du_lieu_ghi(kn: &mut PgConnection, db: i64, tdp: &str) -> Kq
             }
             // phan_loai_thua không đổi trong tuyến ghi quy chủ: bản theo mốc của nó cất được như lượt đọc
             let b = Arc::new(tinh(|| du_lieu::nhom_b1(dong)));
-            du_lieu::cat_b1(db, &m, b.clone());
+            du_lieu::cat_b1(db, &m, Arc::clone(&b));
             b
         }
     };

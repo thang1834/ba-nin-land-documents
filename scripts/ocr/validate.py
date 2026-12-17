@@ -157,6 +157,24 @@ def la_cccd(v):
 # như đã ghi; I đã có giá trị nên dòng không thiếu I, BC / BD / BE để trống (không phải CCCD 12 số)
 I_CHET = 'Chết'
 
+# Nhãn lỗi chuẩn (skill OCR Việt Yên, 16/12/2026): gắn kèm issue tự do ở '_nhan_loi' để thống kê/lọc
+NHAN_LOI = ('THIEU_GIAY_TO_DONG_CHU', 'THUA_KE_CAN_XAC_MINH', 'CHUYEN_NHUONG_MOT_PHAN', 'MA_KHONG_KHOP', 'CHENH_THUA', 'THIEU_GT')
+_MAU_NHAN_LOI = (('CHUYEN_NHUONG_MOT_PHAN', 'chuyển quyền MỘT PHẦN'), ('MA_KHONG_KHOP', 'KHÁC mã hồ sơ'),
+                 ('CHENH_THUA', 'bộ thửa/tờ/diện tích'), ('THIEU_GT', 'Không có GT hợp lệ'))
+
+
+def gan_nhan_loi(row):
+    """Nhãn lỗi chuẩn của một dòng từ cờ hồ sơ + issue tự do → row['_nhan_loi'] (không trùng, giữ thứ tự NHAN_LOI)."""
+    co = set(row.get('_nhan_loi') or [])
+    if row.get('_loai_ca_ho_so'):
+        co.add('THIEU_GIAY_TO_DONG_CHU')
+    noi = '\n'.join(row.get('_issues') or [])
+    co |= {nhan for nhan, mau in _MAU_NHAN_LOI if mau in noi}
+    nhan = [n for n in NHAN_LOI if n in co]
+    if nhan:
+        row['_nhan_loi'] = nhan
+    return nhan
+
 
 @loi_rust.chon('la_cmnd')
 def la_cmnd(v):
@@ -741,7 +759,41 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
             if r['_ly_do_vw']:
                 r['_issues'].append(r['_ly_do_vw'])
             rows.append(r)
+    _ap_dung_skill_viet_yen(rows, owners, gt_cua, cert, nhan, issues)
     return rows, issues
+
+
+def _ap_dung_skill_viet_yen(rows, owners, gt_cua, cert, nhan, issues):
+    """Quy tắc skill OCR Việt Yên (16/12/2026): (1) T (đất ở cũ) theo TDP — Dục Quang ODT, còn lại ONT (phân loại địa bàn 9:
+    Dục Quang 612/613 ODT, TDP khác gần như toàn ONT); (2) chủ đã mất chưa đăng ký thừa kế → I = Chết, O/P/Q người nhận (đã ghép
+    theo thẻ GT người khác), R = Thừa kế, nhãn THUA_KE_CAN_XAC_MINH + CẦN SOÁT; (3) đồng chủ (≥2 người) thiếu GT của một người →
+    loại CẢ hồ sơ (_loai_ca_ho_so, classify/ly_do_xem_lai tính chưa đạt), trừ khi đã chuyển toàn bộ quyền cho một người (nhan 1 người)
+    hoặc chủ đã mất theo (2). Mọi dòng gắn nhãn lỗi chuẩn."""
+    import os
+    don_vi = fold(os.environ.get(DON_VI_ENV) or '')
+    bien_dong = ' '.join(fold(b.get('noi_dung', '')) for b in (cert or {}).get('bien_dong', []))
+    chu_mat = bool(re.search(r'da\s*(chet|mat)\b|qua\s*doi', bien_dong)) and (not nhan or 'chua dang ky' in bien_dong or 'chua lam' in bien_dong)
+    thieu_gt_dong_chu = len(owners) >= 2 and not chu_mat and any(id(o) not in gt_cua for o in owners)
+    for r in rows:
+        if str(r.get('_muc_dich_raw') or '').strip().upper() == 'T' and r.get('Z') == 'ONT' \
+                and ('duc quang' in don_vi or 'duc quang' in fold(r.get('X') or '')):
+            r['Z'] = 'ODT'
+            r['_issues'].append('Cột Z = ODT: ký hiệu cũ "T" (đất ở) ở TDP Dục Quang ra ODT theo phân loại địa bàn (TDP khác ONT)')
+        if chu_mat and r.get('H'):
+            r['I'] = I_CHET
+            if r.get('O'):
+                r['R'] = 'Thừa kế'
+            r.setdefault('_nhan_loi', []).append('THUA_KE_CAN_XAC_MINH')
+            r['_issues'].append('CẦN SOÁT: chủ trên GCN đã mất, chưa thấy đăng ký thừa kế — I ghi Chết, O/P/Q người nhận, R Thừa kế; '
+                                'xác minh quyền thừa kế trước khi đạt chuẩn')
+        if thieu_gt_dong_chu:
+            r['_loai_ca_ho_so'] = True
+            r['_issues'].append('Đồng chủ thiếu giấy tờ của một người: loại cả hồ sơ sang Chưa đạt chuẩn (không giữ dòng người đủ giấy tờ)')
+        gan_nhan_loi(r)
+    if thieu_gt_dong_chu:
+        issues.append('THIEU_GIAY_TO_DONG_CHU: đồng chủ thiếu GT — cả hồ sơ chưa đạt chuẩn')
+    if chu_mat:
+        issues.append('THUA_KE_CAN_XAC_MINH: chủ đã mất, cần xác minh thừa kế')
 
 
 def bang_quy_doi_to():
@@ -908,6 +960,8 @@ def ly_do_xem_lai(row):
     """Lý do dòng báo cáo cần bổ sung (tô vàng trong BIEU 01; rỗng = hoàn chỉnh): thiếu C/D/I/J (dòng đơn: C/I/J/T/U); J chỉ có năm
     hoặc chữ chưa phải ngày đủ; thiếu địa chỉ thửa (X); bộ loại đất/diện tích (Z/AA, AE/AF, AJ/AK) chỉ có một bên."""
     out = [f'Thiếu {k}' for k in cot_bat_buoc(row) if row.get(k) in ('', None)]
+    if row.get('_loai_ca_ho_so'):
+        out.append('Đồng chủ thiếu giấy tờ: loại cả hồ sơ (THIEU_GIAY_TO_DONG_CHU)')
     if _j_chi_nam(row):
         out.append(f'J chỉ có năm sinh {row["J"]} (GCN không ghi ngày tháng)' if re.fullmatch(r'(18|19|20)\d\d', str(row['J']).strip())
                    else f'J chưa phải ngày đủ dd/mm/yyyy: "{row["J"]}"')
@@ -922,6 +976,8 @@ def ly_do_xem_lai(row):
 def classify(row):
     """'Đủ C, D, I, J' hoặc 'Thiếu ...' — chỉ xét các cột bắt buộc (cot_bat_buoc; dòng đơn ĐKĐĐ: 'Đủ C, I, J, T, U'), giá trị rỗng (J chỉ
     có năm sinh) coi là thiếu. Mọi chuỗi "Đủ" đều bắt đầu bằng 'Đủ' (bộ lọc trang Rà soát, tong_ket)."""
+    if row.get('_loai_ca_ho_so'):
+        return 'Thiếu GT đồng chủ (loại cả hồ sơ)'
     cot = cot_bat_buoc(row)
     missing = [k for k in cot if row.get(k) in ('', None) or (k == 'J' and _j_chi_nam(row))]
     return 'Đủ ' + ', '.join(cot) if not missing else 'Thiếu ' + ', '.join(missing)

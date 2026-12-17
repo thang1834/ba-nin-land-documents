@@ -74,6 +74,8 @@ pub struct ThongKe {
     pub nhan_ngoai_da_giac: Vec<(String, usize)>,
     pub level_so_thua: Option<String>,
     pub ghep_nhan_dat_nho: usize,
+    /// số tờ cũ đầu node kiểu cũ (khóa chỉ có khi khác số tờ xuất)
+    pub so_to_cu_trong_node: Option<i64>,
 }
 
 /// Nhãn của một đa giác, theo loại: (giá trị, level, là dòng đầu text node)
@@ -86,6 +88,8 @@ struct Gom<'a> {
     /// vị trí số thửa / diện tích: (giá trị, level, x, y)
     vt_so: Vec<(i64, &'a str, f64, f64)>,
     vt_dt: Vec<(f64, &'a str, f64, f64)>,
+    /// cặp số–diện tích trong cùng text node: (số thửa, diện tích)
+    cap_node: Vec<(i64, f64)>,
 }
 
 /// Nhãn số thửa của tờ (cả ngoài đa giác)
@@ -136,7 +140,53 @@ fn chon_theo_dien_tich(ung_vien: &HashSet<i64>, g: &Gom, dt_tinh: f64, chu_dao: 
             }
         }
     }
-    tot.map(|t| t.1)
+    if let Some(t) = tot {
+        return Some(t.1);
+    }
+    // 16/12/2026 (Hồng Thái tờ 27 = tờ 345): cặp số–diện tích trong CÙNG text node là bằng chứng chắc nhất
+    // (không phụ thuộc level/khoảng cách), chỉ khi khớp duy nhất tốt nhất để không đoán khi hai số cùng khớp.
+    let mut khop: Vec<(f64, i64)> = g
+        .cap_node
+        .iter()
+        .filter(|&&(v, a)| ung_vien.contains(&v) && a != 0.0 && (a - dt_tinh).abs() / a <= KHOP_CHON_SO)
+        .map(|&(v, a)| ((a - dt_tinh).abs() / a, v))
+        .collect();
+    khop.sort_by(|x, y| so_sanh(x.0, y.0).then(x.1.cmp(&y.1)));
+    if !khop.is_empty() && (khop.len() == 1 || khop[0].0 < khop[1].0 || khop[0].1 == khop[1].1) {
+        return Some(khop[0].1);
+    }
+    // Nhãn rời: cặp số–diện tích cùng level với nhau (không nhất thiết level chủ đạo), ghép 1–1 theo khoảng
+    // cách và chỉ nhận khi một số khớp duy nhất tốt nhất.
+    let mut khop: Vec<(f64, i64)> = Vec::new();
+    for &(a, lv2, x2, y2) in &g.vt_dt {
+        let cung: Vec<(i64, f64, f64)> = g
+            .vt_so
+            .iter()
+            .filter(|&&(v, lv, _, _)| ung_vien.contains(&v) && lv == lv2)
+            .map(|&(v, _, x, y)| (v, x, y))
+            .collect();
+        if a == 0.0 || cung.is_empty() {
+            continue;
+        }
+        let mut gan: Option<(f64, i64)> = None;
+        for &(v, x, y) in &cung {
+            let d = dist([x, y], [x2, y2]) + phat(y2, y);
+            if gan.is_none_or(|(d0, v0)| so_sanh(d, d0).then(v.cmp(&v0)) == Ordering::Less) {
+                gan = Some((d, v));
+            }
+        }
+        if let Some((d, v)) = gan
+            && d <= GAN_NHAN_DT
+            && (a - dt_tinh).abs() / a <= KHOP_CHON_SO
+        {
+            khop.push(((a - dt_tinh).abs() / a, v));
+        }
+    }
+    khop.sort_by(|x, y| so_sanh(x.0, y.0).then(x.1.cmp(&y.1)));
+    if !khop.is_empty() && (khop.len() == 1 || khop[0].0 < khop[1].0 || khop[0].1 == khop[1].1) {
+        return Some(khop[0].1);
+    }
+    None
 }
 
 /// `_tim_da_giac`: đa giác NHỎ NHẤT chứa điểm
@@ -322,13 +372,48 @@ pub fn ghep(
             lines: t.lines.clone(),
         })
         .collect();
-    for (t, lines) in texts.iter().zip(giai_ma_texts(&nhan)) {
+    let giai = giai_ma_texts(&nhan);
+    // Số tờ CŨ đứng đầu node kiểu cũ [tờ cũ, thửa, …] khi số tờ xuất là số tờ MỚI (Bích Động tờ 100,
+    // 16/12/2026 #1115): đầu node lặp ở đa số node mà dòng hai gần như không trùng thì đầu node là số tờ.
+    // Ngưỡng cao để không đoán: ≥10 node, ≥1/2 số node hai dòng đầu là số, ≥80 % dòng hai khác nhau.
+    let cap_dau: Vec<(i64, i64)> = giai
+        .iter()
+        .filter_map(|lines| {
+            let p: Vec<LoaiNhan> = tach_dong(lines).iter().map(|d| phan_loai(d, ma_loai_dat)).collect();
+            match p.as_slice() {
+                [LoaiNhan::So(a), LoaiNhan::So(b), ..] => Some((*a, *b)),
+                _ => None,
+            }
+        })
+        .collect();
+    let mut so_to_cu: Option<i64> = None;
+    if !cap_dau.is_empty() {
+        // Counter.most_common(1): hòa → gặp trước
+        let mut dem: Vec<(i64, usize)> = Vec::new();
+        for &(d, _) in &cap_dau {
+            match dem.iter_mut().find(|x| x.0 == d) {
+                Some(x) => x.1 += 1,
+                None => dem.push((d, 1)),
+            }
+        }
+        let (dau, n_dau) = dem.into_iter().fold((0, 0), |tot, x| if x.1 > tot.1 { x } else { tot });
+        let hai: Vec<i64> = cap_dau.iter().filter(|x| x.0 == dau).map(|x| x.1).collect();
+        let khac: HashSet<i64> = hai.iter().copied().collect();
+        if n_dau >= 10 && n_dau * 2 >= cap_dau.len() && khac.len() * 5 >= n_dau * 4 {
+            so_to_cu = Some(dau);
+        }
+    }
+    for (t, lines) in texts.iter().zip(&giai) {
         let lv = t.level.as_str();
         let i = tim_da_giac([t.x, t.y], da_giac, &khung, &dt);
-        let dong: Vec<String> = tach_dong(&lines).iter().map(|d| py::nfc(d).into_owned()).collect();
+        let dong: Vec<String> = tach_dong(lines).iter().map(|d| py::nfc(d).into_owned()).collect();
         let la_node = lines.len() > 1 || dong.len() > 1;
         let mut pl: Vec<LoaiNhan> = dong.iter().map(|d| phan_loai(d, ma_loai_dat)).collect();
-        if la_node && pl.len() > 1 && pl[0] == LoaiNhan::So(so_to) && matches!(pl[1], LoaiNhan::So(_)) {
+        if la_node
+            && pl.len() > 1
+            && matches!(pl[0], LoaiNhan::So(v) if v == so_to || Some(v) == so_to_cu)
+            && matches!(pl[1], LoaiNhan::So(_))
+        {
             pl.remove(0);
         }
         if i.is_none() && (lines.len() > 1 || pl.iter().any(|l| matches!(l, LoaiNhan::So(_)))) {
@@ -372,6 +457,11 @@ pub fn ghep(
             }
             truoc_so = matches!(l, LoaiNhan::So(_));
         }
+        if let (Some(i), Some(LoaiNhan::So(v)), Some(a)) = (i, pl.first(), cua_dt)
+            && a != 0.0
+        {
+            gom[i].cap_node.push((*v, a));
+        }
         match pl.first() {
             Some(LoaiNhan::So(v)) => nhan_so.push(NhanSo {
                 so: *v,
@@ -391,7 +481,7 @@ pub fn ghep(
     for g in &gom {
         let cac: HashSet<&str> =
             g.so.iter()
-                .filter(|&&(v, _, _)| v != so_to && tong_so_thua.is_none_or(|t| t == 0 || v <= t))
+                .filter(|&&(v, _, _)| v != so_to && Some(v) != so_to_cu && tong_so_thua.is_none_or(|t| t == 0 || v <= t))
                 .map(|x| x.1)
                 .collect();
         for lv in cac {
@@ -418,7 +508,7 @@ pub fn ghep(
         let mut canh_bao: Vec<String> = Vec::new();
         let mut uu_tien: Vec<i64> = g.so.iter().filter(|x| x.2).map(|x| x.0).collect();
         if uu_tien.is_empty() {
-            let khac_to: Vec<i64> = g.so.iter().map(|x| x.0).filter(|&v| v != so_to).collect();
+            let khac_to: Vec<i64> = g.so.iter().map(|x| x.0).filter(|&v| v != so_to && Some(v) != so_to_cu).collect();
             let tren: Vec<i64> =
                 g.so.iter()
                     .filter(|x| Some(x.1) == chu_dao && khac_to.contains(&x.0))
@@ -434,20 +524,36 @@ pub fn ghep(
         }
         let mut so_thua = uu_tien.first().copied();
         let mut chon: HashSet<i64> = uu_tien.iter().copied().collect();
-        chon.extend(g.so.iter().filter(|x| Some(x.1) == chu_dao && x.0 != so_to).map(|x| x.0));
-        if chon.len() > 1
-            && let Some(v) = chon_theo_dien_tich(&chon, g, dt_tinh, chu_dao).filter(|&v| v != 0)
-        {
+        chon.extend(
+            g.so.iter()
+                .filter(|x| Some(x.1) == chu_dao && x.0 != so_to && Some(x.0) != so_to_cu)
+                .map(|x| x.0),
+        );
+        let chon_dt = if chon.len() > 1 {
+            chon_theo_dien_tich(&chon, g, dt_tinh, chu_dao)
+        } else {
+            None
+        };
+        if let Some(v) = chon_dt {
             so_thua = Some(v);
         }
-        let mut so_khac: Vec<i64> = g.so.iter().map(|x| x.0).filter(|&v| Some(v) != so_thua && v != so_to).collect();
+        let mut so_khac: Vec<i64> =
+            g.so.iter()
+                .map(|x| x.0)
+                .filter(|&v| Some(v) != so_thua && v != so_to && Some(v) != so_to_cu)
+                .collect();
         so_khac.sort_unstable();
         so_khac.dedup();
-        let mut uu: Vec<i64> = uu_tien.clone();
+        let mut uu: Vec<i64> = uu_tien;
         uu.sort_unstable();
         uu.dedup();
         if so_thua.is_none() {
             canh_bao.push("không có số thửa".into());
+        } else if chon.len() > 1 && chon_dt.is_none() {
+            // nhiều số mà diện tích không chọn được → số đang gán có thể là nhãn đặt nhờ của thửa bên cạnh
+            let mut ds: Vec<i64> = chon.iter().copied().collect();
+            ds.sort_unstable();
+            canh_bao.push(format!("nhiều số thửa chưa chọn được theo diện tích: {}", ds_so(&ds)));
         } else if uu.len() > 1 {
             canh_bao.push(format!("nhiều số thửa trong một thửa: {}", ds_so(&uu)));
         }
@@ -520,6 +626,7 @@ pub fn ghep(
         nhan_ngoai_da_giac: nhan_ngoai,
         level_so_thua: chu_dao.map(str::to_string),
         ghep_nhan_dat_nho: dat_nho,
+        so_to_cu_trong_node: so_to_cu.filter(|&v| v != so_to),
     };
     Ok((thua, tk))
 }

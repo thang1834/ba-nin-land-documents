@@ -144,7 +144,7 @@ pub fn ma_loai_anh(rel: &str) -> Result<(String, String, String), String> {
     let (cha, ten) = tach(rel);
     let goc = nfc(ten.rsplit_once('.').map_or(ten.as_str(), |x| x.0));
     let ma_tm = cha.last().map_or_else(String::new, |x| ma_tu_thu_muc(x));
-    let ten_pdf = goc + ".pdf";
+    let ten_pdf = format!("{goc}.pdf");
     if let Some((loai, _)) = ten_ngan(&ten_pdf).filter(|_| !ma_tm.is_empty()) {
         return Ok((cha.join("/"), ma_tm, loai.to_uppercase()));
     }

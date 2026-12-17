@@ -384,12 +384,12 @@ impl May<'_> {
             tao = true;
         }
         let the_cu = &self.x[the];
-        Ok(match xml::doc(the_cu, 0).tiep()?.1 {
+        let dau = match xml::doc(the_cu, 0).tiep()?.1 {
             // ô mới có thể nằm ngoài spans (gợi ý tối ưu, không bắt buộc)
             Event::Start(e) if tao => xml::the_moi(&e, &[("spans", None)], false)?,
             _ => the_cu.to_string(),
-        } + &than
-            + "</row>")
+        };
+        Ok(format!("{dau}{than}</row>"))
     }
 }
 

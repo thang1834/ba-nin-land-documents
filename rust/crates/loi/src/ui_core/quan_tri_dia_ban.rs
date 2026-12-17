@@ -43,7 +43,7 @@ pub fn cap_dau(chu: &str, cac_cap: &[&'static str]) -> &'static str {
     let t = py::noi_tu(&nfc(chu)).to_lowercase();
     cac_cap
         .iter()
-        .find(|c| t.starts_with(&(c.to_lowercase() + " ")))
+        .find(|c| t.starts_with(&format!("{} ", c.to_lowercase())))
         .copied()
         .unwrap_or_default()
 }

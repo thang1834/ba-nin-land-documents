@@ -87,6 +87,8 @@ QUY_DOI_TO = {
 # 'tinh_moi' của Cẩm Lý là "Thành phố Bắc Ninh" (người dùng 11/11/2026: "Bắc Ninh giờ là thành phố rồi" — địa chỉ ghi "Thôn Hố Trúc, Xã
 # Cẩm Lý, Thành phố Bắc Ninh"; trước đó "Tỉnh Bắc Ninh"). Chữ cấp ở đầu 'xa_moi' / 'tinh_moi' ("Xã", "Thành phố") cũng là nguồn cho chữ
 # cấp đơn vị ở ô Địa bàn làm việc đầu trang (cap_xa, cap_tinh).
+# Mã ĐVHC mặc định theo địa bàn khi dia_ban.json chưa khai (Việt Yên 07777 — Walter chốt 16/12/2026, không phải 077777)
+MA_XA_MAC_DINH = {'bac_ninh/viet_yen': '07777'}
 DIA_CHI_2_CAP = {
     'bac_ninh/cam_ly': {'ma_xa': '07519', 'xa_moi': 'Xã Cẩm Lý', 'tinh_moi': 'Thành phố Bắc Ninh', 'xa_cu': ['Cẩm Lý', 'Vũ Xá', 'Đan Hội'],
                         'thon_doi': {'Triệu': 'An Đức', 'Bưởi': 'An Đức'}},
@@ -828,7 +830,7 @@ def doc_ma_xa(dia_ban_path=None, dia_ban=None):
     if s and not loi_ma_xa(s):
         return s
     db = dia_ban or globals().get('DIA_BAN')
-    return str((DIA_CHI_2_CAP.get(db) or {}).get('ma_xa') or '')
+    return str((DIA_CHI_2_CAP.get(db) or {}).get('ma_xa') or MA_XA_MAC_DINH.get(db) or '')
 
 
 def luu_ma_xa(ma, dia_ban_path=None):

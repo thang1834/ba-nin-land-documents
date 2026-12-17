@@ -330,6 +330,72 @@ pub struct ThamSo<'a> {
     pub khung_giu: Option<(Khung, &'a [Khung])>,
 }
 
+/// m: cạnh khung bao tối đa của một tờ; ha: tổng diện tích thửa tối đa của một tờ
+const CANH_KHUNG_TOI_DA: f64 = 5000.0;
+const DT_TO_TOI_DA: f64 = 1000.0;
+
+/// `loi_khung_khong_lo`: hậu kiểm khung bao / tổng diện tích khổng lồ so với một tờ địa chính
+fn loi_khung_khong_lo(thua: &[Thua]) -> String {
+    if thua.is_empty() {
+        return String::new();
+    }
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for t in thua {
+        for p in &t.vn2000 {
+            x0 = x0.min(p[0]);
+            y0 = y0.min(p[1]);
+            x1 = x1.max(p[0]);
+            y1 = y1.max(p[1]);
+        }
+    }
+    let (rong, cao) = (x1 - x0, y1 - y0);
+    let tong_ha: f64 = thua.iter().map(|t| t.dien_tich_tinh).sum::<f64>() / 10000.0;
+    if rong.max(cao) <= CANH_KHUNG_TOI_DA && tong_ha <= DT_TO_TOI_DA {
+        return String::new();
+    }
+    // f'{tong_ha:,.1f}' của Python
+    let s = format!("{tong_ha:.1}");
+    let (nguyen, le) = s.split_once('.').unwrap_or((s.as_str(), "0"));
+    let mut nhom = String::new();
+    for (i, c) in nguyen.chars().enumerate() {
+        if i > 0 && (nguyen.len() - i) % 3 == 0 {
+            nhom.push(',');
+        }
+        nhom.push(c);
+    }
+    format!(
+        "Khung bao thửa {:.1}×{:.1} km, tổng diện tích {nhom}.{le} ha — khổng lồ so với một tờ địa chính \
+         (tờ 167 hỏng: 18,1×16,2 km, 21.911,7 ha do level quy hoạch HTKT_GT_* + level 0 bị lấy làm ranh): \
+         kiểm tra level ranh, xuất lại với --level chỉ gồm level ranh thật",
+        rong / 1000.0,
+        cao / 1000.0
+    )
+}
+
+/// `loi_trung_so_thua`: một số thửa chiếm đa số tờ (Bích Động tờ 100: 183/194 cùng số 19, 16/12/2026 #1115)
+fn loi_trung_so_thua(thua: &[Thua]) -> String {
+    let mut dem: Vec<(i64, usize)> = Vec::new();
+    for v in thua.iter().filter_map(|t| t.so_thua) {
+        match dem.iter_mut().find(|x| x.0 == v) {
+            Some(x) => x.1 += 1,
+            None => dem.push((v, 1)),
+        }
+    }
+    if dem.is_empty() {
+        return String::new();
+    }
+    // max(dem.items(), key=số lượng): hòa → gặp trước
+    let (so, n) = dem.into_iter().fold((0, 0), |tot, x| if x.1 > tot.1 { x } else { tot });
+    let tong: usize = thua.iter().filter(|t| t.so_thua.is_some()).count();
+    if n < 20 || n * 2 < tong {
+        return String::new();
+    }
+    format!(
+        "{n}/{tong} đa giác cùng số thửa {so} — tờ hỏng (nhãn số tờ cũ / level nhãn sai như Bích Động tờ 100: \
+         183/194 đa giác cùng số 19): kiểm tra số tờ trong tên file và level nhãn, đọc lại .dgn rồi đẩy lại"
+    )
+}
+
 /// `xu_ly(raw, so_to, ma_loai_dat, level, …)` (bản Python không ghi log khi chạy trong lệnh: `log` mặc định)
 pub fn xu_ly(raw: &Tho, ts: &ThamSo) -> Kq<To> {
     if raw.doan.iter().any(|s| s.pts.is_empty()) {
@@ -516,6 +582,10 @@ pub fn xu_ly(raw: &Tho, ts: &ThamSo) -> Kq<To> {
     if co_net.is_empty() {
         loi = "Bản vẽ không có đoạn nào làm ranh thửa được (đã bỏ lưới km và khung tờ): file .dgn trống hoặc không phải bản đồ địa chính"
             .to_string();
+    } else if !loi_khung_khong_lo(&thua).is_empty() {
+        loi = loi_khung_khong_lo(&thua);
+    } else if !loi_trung_so_thua(&thua).is_empty() {
+        loi = loi_trung_so_thua(&thua);
     } else if let Some([lo, la]) = thua.first().and_then(|t| t.tam)
         && !kiem_tra_khung(lo, la, ts.khung)
     {
@@ -629,6 +699,9 @@ impl ThongKeTo {
         );
         t.dat("level_so_thua", g.level_so_thua.as_deref().map_or(J::Rong, J::from));
         t.dat("ghep_nhan_dat_nho", so_j(g.ghep_nhan_dat_nho));
+        if let Some(v) = g.so_to_cu_trong_node {
+            t.dat("so_to_cu_trong_node", J::Nguyen(v));
+        }
         t.dat("bo_manh_vun", so_j(self.bo_manh_vun));
         t.dat(
             "bo_level",

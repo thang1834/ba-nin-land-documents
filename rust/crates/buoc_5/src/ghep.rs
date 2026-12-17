@@ -237,7 +237,7 @@ pub fn merge_review(json_rows: &[Tu], reviewed: &[Tu], db: &DiaBan, don_vi: Opti
                 ly_do.push(STATUS_CHUA.to_string());
             } else {
                 lech.trang_thai_la
-                    .push((if id.is_empty() { ma.clone() } else { id.clone() }, tt.clone()));
+                    .push((if id.is_empty() { ma } else { id.clone() }, tt.clone()));
                 ly_do.push(format!("Trạng thái \"{tt}\" không hợp lệ (chỉ nhận {})", STATUSES.join(" / ")));
             }
         }

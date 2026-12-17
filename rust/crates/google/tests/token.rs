@@ -4,6 +4,7 @@
 
 mod chung;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{TimeDelta, Utc};
@@ -371,7 +372,7 @@ async fn nhieu_luot_401_cung_luc_chi_lam_moi_mot_lan() {
     let url = format!("{}/drive/v3/about", may.goc);
     let mut viec = Vec::new();
     for _ in 0..6 {
-        let (t, h, url) = (t.clone(), h.clone(), url.clone());
+        let (t, h, url) = (Arc::clone(&t), h.clone(), url.clone());
         viec.push(tokio::spawn(async move { h.gui_token(&*t, YeuCau::get(url)).await.unwrap().ma }));
     }
     for v in viec {
@@ -387,7 +388,7 @@ async fn nhieu_luot_token_het_han_cung_luc_chi_lam_moi_mot_lan() {
     let t = std::sync::Arc::new(t);
     let mut viec = Vec::new();
     for _ in 0..6 {
-        let t = t.clone();
+        let t = Arc::clone(&t);
         viec.push(tokio::spawn(async move { t.token(None).await.unwrap() }));
     }
     for v in viec {
