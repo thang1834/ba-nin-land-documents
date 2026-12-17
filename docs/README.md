@@ -38,8 +38,7 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [dong-bo-trang-thai-don-sheet.md](dong-bo-trang-thai-don-sheet.md) | Đồng bộ trạng thái đơn CSDL → sheet TDP Việt Yên (D2, 15/12/2026): lõi dry-run `scripts/dong_bo_trang_thai_don.py`, ánh xạ TDP → file, luật xung đột/mốc, bước ghi thật còn chờ duyệt | Kỹ thuật, Quản trị |
 | [kho-drive.md](kho-drive.md) | Chế độ kho Drive đã gỡ 22/11/2026: dữ liệu ở đâu, lấy lại thế nào, phần `scripts/kho/` còn dùng | Kỹ thuật |
 | [phan-tich-level-ban-do.md](phan-tich-level-ban-do.md) | Bản đồ DGN các bộ Cẩm Lý: từng level dùng làm gì (ranh, thủy hệ, nhà, đồng mức, ký hiệu, nhãn, khung / bảng) và app dùng hay bỏ level đó | Kỹ thuật |
-| [de-xuat-don-repo.md](de-xuat-don-repo.md) | Rà soát cấu trúc kho 17/12/2026: hiện trạng, nhóm file/nhánh đề xuất xoá chờ duyệt từng nhóm, phần không nên xoá | Kỹ thuật |
-| [dong-goi.md](dong-goi.md) | Đóng gói Nuitka phát máy khác — **đã gỡ 24/11/2026** cùng giao diện cục bộ 8501 (ghi lại lý do, phần còn lại liên quan) | Kỹ thuật |
+| [de-xuat-don-repo.md](de-xuat-don-repo.md) | Rà soát cấu trúc kho 17/12/2026: hiện trạng, nhóm file/nhánh đã duyệt xoá 17/12/2026, phần không nên xoá | Kỹ thuật |
 
 ## Nghiệp vụ
 
@@ -55,7 +54,6 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md) | Kế hoạch cải thiện toàn dự án (duyệt 28/11/2026; trạng thái từng mục ở [bang-viec.md](bang-viec.md)): kiến trúc, chức năng, phi chức năng, UI/UX, bảo mật và kiểm thử bảo mật, vận hành; lộ trình theo đợt hai tuần, việc cần người dùng chốt, nguồn tra cứu 30 ngày | Kỹ thuật, Quản trị |
 | [rust-idiomatic.md](rust-idiomatic.md) | Quy tắc Rust idiomatic + lint clippy (tham khảo BeautifulRust) | Kỹ thuật |
 | [ke-hoach-rust.md](ke-hoach-rust.md) | Kế hoạch chuyển toàn bộ sang Rust (duyệt 22/11/2026): các giai đoạn, thử nghiệm, số đo, đợt đang làm | Kỹ thuật |
-| [ke-hoach-tiep-nhan-giai-doan-2.md](ke-hoach-tiep-nhan-giai-doan-2.md) | Kế hoạch cải tiến tiếp nhận hồ sơ từ điện thoại (đọc mã chắc hơn, kiểm lô trước khi chuyển, luồng chụp, cắt ảnh) đối chiếu app Bá Nin Quét (khi đó tên SmartDoc Scanner) — ghi chép lịch sử: viết cho máy chủ tiếp nhận 8510, đã bỏ 16/11/2026 | Kỹ thuật |
 
 ## Lưu trữ (`luu-tru/`)
 
@@ -67,23 +65,11 @@ Tài liệu đã đóng, giữ nguyên văn để tra; không sửa, mốc mới
 
 ## Chuyển giao diện (`chuyen-giao-dien/`)
 
-Đợt chuyển giao diện Streamlit → FastAPI + Vue 3 / Nuxt UI (xong 11/2026). Phần lớn là ghi chép lịch sử; riêng `quy-uoc.md` còn dùng.
+Đợt chuyển giao diện Streamlit → FastAPI + Vue 3 / Nuxt UI (xong 11/2026). Ghi chép lịch sử của đợt chuyển đã xoá 17/12/2026 (git còn giữ); riêng `quy-uoc.md` còn dùng.
 
 | File | Nội dung | Người đọc |
 |---|---|---|
-| [chuyen-giao-dien/README.md](chuyen-giao-dien/README.md) | Mục lục của đợt chuyển: kế hoạch, đặc tả từng trang, đo hiệu năng và so kết quả với Streamlit | Kỹ thuật |
 | [chuyen-giao-dien/quy-uoc.md](chuyen-giao-dien/quy-uoc.md) | **Quy ước của giao diện**: chạy thử ở cổng 8502 trên bản sao dữ liệu, thêm một trang, quy ước API, dựng `dist` | Kỹ thuật |
-| [chuyen-giao-dien/ke-hoach.md](chuyen-giao-dien/ke-hoach.md) | Kế hoạch chuyển giao diện Streamlit → FastAPI + Vue 3 / Nuxt UI | Kỹ thuật |
-| [chuyen-giao-dien/00-cong-nghe.md](chuyen-giao-dien/00-cong-nghe.md) | Ghi chú công nghệ cho giao diện mới (FastAPI + Vue + Nuxt UI) | Kỹ thuật |
-| [chuyen-giao-dien/01-vo-ung-dung.md](chuyen-giao-dien/01-vo-ung-dung.md) | Đặc tả: vỏ ứng dụng, thanh bên, trạng thái chung | Kỹ thuật |
-| [chuyen-giao-dien/02-ha-tang.md](chuyen-giao-dien/02-ha-tang.md) | Đặc tả: hạ tầng chạy | Kỹ thuật |
-| [chuyen-giao-dien/03-chay-buoc.md](chuyen-giao-dien/03-chay-buoc.md) | Đặc tả: Chạy bước Excel / Chạy bước OCR | Kỹ thuật |
-| [chuyen-giao-dien/04-tiep-nhan-nhap-don-doi-ten.md](chuyen-giao-dien/04-tiep-nhan-nhap-don-doi-ten.md) | Đặc tả: Tiếp nhận hồ sơ, Nhập đơn đăng ký, Đổi tên theo mã GCN | Kỹ thuật |
-| [chuyen-giao-dien/05-ra-soat-so-theo-doi.md](chuyen-giao-dien/05-ra-soat-so-theo-doi.md) | Đặc tả: Rà soát OCR, Sổ theo dõi | Kỹ thuật |
-| [chuyen-giao-dien/06-ban-do.md](chuyen-giao-dien/06-ban-do.md) | Đặc tả: Bản đồ | Kỹ thuật |
-| [chuyen-giao-dien/07-tien-do-bao-cao-hoi-dap-quan-tri.md](chuyen-giao-dien/07-tien-do-bao-cao-hoi-dap-quan-tri.md) | Đặc tả: Tiến độ, Báo cáo ngày, Hỏi đáp, Quản trị kho | Kỹ thuật |
-| [chuyen-giao-dien/10-tong-hop.md](chuyen-giao-dien/10-tong-hop.md) | Tổng hợp bảy bản đặc tả | Kỹ thuật |
-| [chuyen-giao-dien/thay-doi-trong-khi-chuyen.md](chuyen-giao-dien/thay-doi-trong-khi-chuyen.md) | Thay đổi thêm vào giao diện Streamlit trong lúc chuyển | Kỹ thuật |
 
 ## Ngoài `docs/`
 

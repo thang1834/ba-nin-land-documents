@@ -1,7 +1,7 @@
 # Đề xuất dọn repo (rà soát 17/12/2026)
 
 Rà soát cấu trúc kho mã để nhìn chuyên nghiệp hơn và tìm script/test thừa cũ.
-**Chưa xoá gì trong đợt này** — xoá file cần người phụ trách duyệt từng nhóm dưới đây.
+Người phụ trách đã duyệt xoá cả bốn nhóm A–D ngày 17/12/2026; A–C đã xoá trong đợt này, D (nhánh đã gộp) xoá trên GitHub cùng đợt.
 
 ## Hiện trạng (main `f97177c`)
 
@@ -16,11 +16,11 @@ hoặc code khác nhắc tới — không có script mồ côi rõ ràng để x
 test cũ (từ 10–11/2026) vẫn canh hành vi đang chạy (Bước 1, Excel, OCR), xoá test
 chỉ vì cũ sẽ mất lưới an toàn mà không gọn được bao nhiêu.
 
-## Nhóm đề xuất xoá — chờ duyệt từng nhóm
+## Nhóm đã duyệt xoá (17/12/2026)
 
 | Nhóm | Nội dung | Lý do | Rủi ro |
 |---|---|---|---|
-| A. Tài liệu lịch sử đợt chuyển giao diện | `docs/chuyen-giao-dien/` trừ `quy-uoc.md` (12 file, đặc tả Streamlit → Vue đã xong 11/2026) | Đợt chuyển đã xong; đặc tả từng trang nay ở `docs/giao-dien.md` | Mất ghi chép lịch sử (git vẫn giữ); phải sửa mục lục `docs/README.md` và chỗ nhắc tới |
+| A. Tài liệu lịch sử đợt chuyển giao diện | `docs/chuyen-giao-dien/` trừ `quy-uoc.md` (13 file, đặc tả Streamlit → Vue đã xong 11/2026) | Đợt chuyển đã xong; đặc tả từng trang nay ở `docs/giao-dien.md` | Mất ghi chép lịch sử (git vẫn giữ); phải sửa mục lục `docs/README.md` và chỗ nhắc tới |
 | B. Tài liệu phần đã gỡ | `docs/dong-goi.md` (Nuitka, gỡ 24/11/2026), `docs/ke-hoach-tiep-nhan-giai-doan-2.md` (máy chủ LAN 8510, bỏ 16/11/2026) | Tính năng không còn; README đã ghi "Đã gỡ" | Mất lý do gỡ đã ghi trong file; cân nhắc chuyển vào `docs/luu-tru/` thay vì xoá |
 | C. Script phân tích một lần | `scripts/ban_do/phan_tich_level_xu_dong.py` (chỉ còn tài liệu phân tích nhắc tới) | Việc phân tích level xứ đồng đã xong, kết quả ở `docs/phan-tich-level-ban-do-viet-yen.md` | Muốn phân tích lại phải lấy từ git |
 | D. Nhánh đã gộp | 268 nhánh trên GitHub, phần lớn `claude/*` đã gộp | Danh sách nhánh gọn, đỡ nhầm khi chọn nhánh | Xoá nhánh không khôi phục dễ như file; duyệt theo đợt, giữ nhánh đang mở PR (#1113, #1124) |
