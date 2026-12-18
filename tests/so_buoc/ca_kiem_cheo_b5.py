@@ -3,8 +3,10 @@ mở, sửa, lưu trong Excel (chuỗi dùng chung, kiểu ô, calcChain, phần
 thôn (chỉ trên Windows cài Excel — COM qua pywin32); và ca bản Rust nhường SAU khi đã ghi sổ / báo cáo (file tóm tắt bị một thư mục
 chiếm chỗ): hoàn tác phải trả cây về như cũ trước khi bản Python chạy lại. Nạp ở cuối ca_buoc.py."""
 
+import contextlib
 import os
 import re
+import tempfile
 import zipfile
 
 from ca_buoc import AP, BA, BC, DK, N, SO, co_bao_cao, noi, them, thay_json, xa, _bg_ngay
@@ -40,6 +42,40 @@ def _com_lai(viec, lan=20):
             time.sleep(0.5)
 
 
+@contextlib.contextmanager
+def _khoa_excel():
+    """Một Excel COM tại một thời điểm trên cả máy, kể cả 4 worker xdist: flake Kiểm #687/#689
+    (RPC_E_CALL_REJECTED / RPC_E_DISCONNECTED khi nhiều worker cùng DispatchEx) và Kiểm #717 treo
+    ở ~60% với Windows fatal exception 0x80010108 rồi đứng yên gần 2 giờ — lệnh COM kẹt không ném
+    lỗi nên _com_lai không cứu được, chỉ còn cách không cho các Excel giẫm nhau. Khóa file qua
+    msvcrt (Windows), chờ tối đa 600 giây rồi ném lỗi rõ ràng thay vì treo vô hạn; máy không phải
+    Windows thì không có ca Excel thật nên khóa là no-op."""
+    if os.name != 'nt':
+        yield
+        return
+    import msvcrt
+    import time
+    tep = open(os.path.join(tempfile.gettempdir(), 'banin-test-excel-com.lock'), 'a+b')
+    try:
+        han = time.monotonic() + 600
+        while True:
+            try:
+                tep.seek(0)
+                msvcrt.locking(tep.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if time.monotonic() >= han:
+                    raise TimeoutError('Chờ khóa Excel COM quá 600 giây — một worker khác đang giữ Excel (treo?)')
+                time.sleep(0.5)
+        try:
+            yield
+        finally:
+            tep.seek(0)
+            msvcrt.locking(tep.fileno(), msvcrt.LK_UNLCK, 1)
+    finally:
+        tep.close()
+
+
 def excel(ten, *viec):
     """Mở db/ten bằng Excel thật, làm các việc rồi lưu (Excel ghi lại toàn bộ gói). viec: ('o', sheet, ô, giá trị) | ('them', tên sheet)
     | ('xoa', sheet) | ('luu',) chỉ lưu."""
@@ -48,27 +84,33 @@ def excel(ten, *viec):
         import win32com.client
         pythoncom.CoInitialize()
         try:
-            xl = _com_lai(lambda: win32com.client.DispatchEx('Excel.Application'))
-            try:
-                _com_lai(lambda: setattr(xl, 'Visible', False))
-                _com_lai(lambda: setattr(xl, 'DisplayAlerts', False))
-                wb = _com_lai(lambda: xl.Workbooks.Open(str((db / ten).resolve()), 0, False))
-                for v in viec:
-                    if v[0] == 'o':
-                        _com_lai(lambda v=v: setattr(wb.Worksheets(v[1]).Range(v[2]), 'Value', v[3]))
-                    elif v[0] == 'them':
-                        _com_lai(lambda v=v: setattr(wb.Worksheets.Add(After=wb.Worksheets(wb.Worksheets.Count)), 'Name', v[1]))
-                    elif v[0] == 'xoa':
-                        _com_lai(lambda v=v: wb.Worksheets(v[1]).Delete())
-                _com_lai(wb.Save)
-                _com_lai(lambda: wb.Close(False))
-            except BaseException:
+            with _khoa_excel():
+                xl = _com_lai(lambda: win32com.client.DispatchEx('Excel.Application'))
                 try:
-                    _com_lai(xl.Quit)      # đóng Excel để không giữ file, nhưng không che lỗi gốc ở trên
-                except Exception:
-                    pass
-                raise
-            _com_lai(xl.Quit)
+                    _com_lai(lambda: setattr(xl, 'Visible', False))
+                    _com_lai(lambda: setattr(xl, 'DisplayAlerts', False))
+                    # không hộp thoại modal nào được chặn Workbooks.Open/Save vô hạn (macro, link ngoài,
+                    # sự kiện workbook) — DisplayAlerts=False chưa đủ cho các hộp này (Kiểm #717)
+                    _com_lai(lambda: setattr(xl, 'AutomationSecurity', 3))   # msoAutomationSecurityForceDisable
+                    _com_lai(lambda: setattr(xl, 'AskToUpdateLinks', False))
+                    _com_lai(lambda: setattr(xl, 'EnableEvents', False))
+                    wb = _com_lai(lambda: xl.Workbooks.Open(str((db / ten).resolve()), 0, False))
+                    for v in viec:
+                        if v[0] == 'o':
+                            _com_lai(lambda v=v: setattr(wb.Worksheets(v[1]).Range(v[2]), 'Value', v[3]))
+                        elif v[0] == 'them':
+                            _com_lai(lambda v=v: setattr(wb.Worksheets.Add(After=wb.Worksheets(wb.Worksheets.Count)), 'Name', v[1]))
+                        elif v[0] == 'xoa':
+                            _com_lai(lambda v=v: wb.Worksheets(v[1]).Delete())
+                    _com_lai(wb.Save)
+                    _com_lai(lambda: wb.Close(False))
+                except BaseException:
+                    try:
+                        _com_lai(xl.Quit)      # đóng Excel để không giữ file, nhưng không che lỗi gốc ở trên
+                    except Exception:
+                        pass
+                    raise
+                _com_lai(xl.Quit)
         finally:
             pythoncom.CoUninitialize()
     return f
