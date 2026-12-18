@@ -15,6 +15,8 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Dịch thông báo lỗi máy chủ theo mã ổn định `ma` (#1046, 18/12/2026): English có bản dịch cho nhóm lỗi chung (phiên/quyền/dữ liệu/xung đột/quá tải/mất mạng…), tiếng Việt giữ nguyên chi tiết gốc, mã chưa dịch fallback câu gốc hoặc suy theo HTTP status.
+
 - Thêm `CHANGELOG.md` ở gốc repo (17/12/2026), gom nhật ký thay đổi theo đợt 1–19
   (22/10–09/12/2026) từ `docs/nhat-ky-thay-doi.md`.
 
