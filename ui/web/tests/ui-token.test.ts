@@ -44,10 +44,21 @@ function tuongPhan(hexA: string, hexB: string): number {
 }
 
 describe('token giao diện đợt 2 (#1049)', () => {
-  it('đủ token khai đúng một lần ở main.css với giá trị nguyên trạng', () => {
+  it('đủ token sáng nguyên trạng; token bản đồ/bảng có thêm bản tối ở .dark (#1047)', () => {
+    const toi: Record<string, string> = {
+      '--gtdd-chu-ban-do': '#ececec',
+      '--gtdd-nen-kinh': 'rgba(33,33,33,.92)',
+      '--gtdd-vien-kinh': 'rgba(255,255,255,.18)',
+      '--gtdd-nen-bat': 'rgba(255,255,255,.16)',
+      '--gtdd-nen-re-kinh': 'rgba(255,255,255,.10)',
+      '--gtdd-do-loi': '#fca5a5',
+      '--gtdd-nen-re-bang': '#2a2a2a',
+    }
     for (const [ten, giaTri] of Object.entries(TOKEN)) {
       const khai = mainCss.match(new RegExp(`${ten}:\\s*([^;]+);`, 'g')) ?? []
-      expect(khai, ten).toEqual([`${ten}: ${giaTri};`])
+      expect(khai, ten).toEqual(toi[ten]
+        ? [`${ten}: ${giaTri};`, `${ten}: ${toi[ten]};`]
+        : [`${ten}: ${giaTri};`])
     }
   })
 
@@ -66,5 +77,33 @@ describe('token giao diện đợt 2 (#1049)', () => {
     expect(tuongPhan('#6b6b6b', '#fafafa')).toBeGreaterThanOrEqual(4.5)
     expect(tuongPhan('#222222', '#ffffff')).toBeGreaterThanOrEqual(4.5)
     expect(tuongPhan('#b71c1c', '#ffffff')).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+// Phần đợt 2 còn thiếu (18/12/2026): touch coarse ≥ 40 px mới có ở BangDuLieu (#1096) — ba lưới sửa viết thẳng
+// (EditableGrid của Sổ theo dõi, LuoiHoSo của Rà soát OCR, lưới thửa / chung quyền của Nhập đơn) ô nhập còn 31–33 px;
+// kèm token bo góc và nền ô theo --gtdd-nen (chế độ tối không còn ô trắng #fff), EditableGrid aria-busy như BangDuLieu.
+describe('lưới sửa viết thẳng: touch coarse + token (#1049)', () => {
+  const luoiSua = doc('src', 'components', 'chung', 'EditableGrid.vue')
+  const luoiHoSo = doc('src', 'components', 'ra_soat_ocr', 'LuoiHoSo.vue')
+  const nhapDon = doc('src', 'pages', 'nhap_don.vue')
+
+  it('cả ba lưới có khối pointer: coarse nâng ô nhập lên 40 px', () => {
+    for (const ma of [luoiSua, luoiHoSo, nhapDon]) {
+      const khoi = ma.split('@media (pointer: coarse)')[1] ?? ''
+      expect(khoi).toContain('40px')
+    }
+    expect(luoiSua).toContain('.gtdd-o { height: 40px; line-height: 40px; }')
+    expect(luoiHoSo).toContain('.rs-luoi td > input')
+    expect(nhapDon).toContain('.gtdd-bang-thua :deep(.nd-o input)')
+    expect(nhapDon).toContain('.nd-bang-cq :deep(.nd-o input)')
+  })
+
+  it('không còn bo góc literal 8/12 px; nền ô theo token, EditableGrid có aria-busy', () => {
+    for (const ma of [luoiSua, luoiHoSo, nhapDon]) expect(ma).not.toMatch(/border-radius: (8|12)px/)
+    expect(luoiSua).toContain(':aria-busy="dangTai || undefined"')
+    expect(luoiSua).not.toContain('#dc2626')
+    expect(luoiHoSo).toContain('background: var(--gtdd-nen)')
+    expect(nhapDon).toContain('background: var(--gtdd-nen)')
   })
 })

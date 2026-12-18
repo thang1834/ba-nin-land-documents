@@ -569,10 +569,13 @@ PHAN_LOAI_RE = re.compile(r'^dot/([^/]+)/phan_loai/PHAN_LOAI_DAT\.xlsx$')
 
 def _dau_tai_ve(ten: str) -> str:
     """Content-Disposition chuẩn RFC 5987 (docs/quy-uoc-ten-file.md): filename ASCII bỏ dấu đúng
-    cho trình duyệt cũ, filename* UTF-8 giữ nguyên tên có dấu. Không đặt tên có dấu thẳng vào filename=."""
+    cho trình duyệt cũ, filename* UTF-8 giữ nguyên tên có dấu. Không đặt tên có dấu thẳng vào filename=.
+    Bản ASCII bỏ thêm dấu nháy / gạch chéo ngược / ký tự điều khiển (tên file do người dùng đặt —
+    không để vỡ header); filename* qua quote nên giữ nguyên tên hiển thị. Bản Rust: tep/mod.rs dau_tai_ve."""
     ascii_ten = unicodedata.normalize('NFD', ten.replace('đ', 'd').replace('Đ', 'D'))
     ascii_ten = ''.join(c for c in ascii_ten if not unicodedata.combining(c))
-    ascii_ten = ascii_ten.encode('ascii', 'ignore').decode().replace('"', '') or 'tai_ve'
+    ascii_ten = ''.join(c for c in ascii_ten.encode('ascii', 'ignore').decode()
+                        if c not in '"\\' and 32 <= ord(c) != 127) or 'tai_ve'
     return f'attachment; filename="{ascii_ten}"; filename*=UTF-8\'\'{quote(ten)}'
 
 
@@ -599,8 +602,11 @@ def tai_tep_dia_ban(id_: int, duong: str, request: Request, phu_quy_chu: bool = 
         f = _kho(request).mo(r[1])
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
-    return FileResponse(f, media_type='application/octet-stream', filename=Path(r[0]).name,
-                        headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
+    # Không dùng filename= của FileResponse (chỉ filename* khi tên có dấu, thiếu bản ASCII dự phòng
+    # theo docs/quy-uoc-ten-file.md — ví dụ "<thôn> phân loại đất.xlsx" của Bước 1 tách theo thôn).
+    return FileResponse(f, media_type='application/octet-stream',
+                        headers={'Content-Disposition': _dau_tai_ve(Path(r[0]).name),
+                                 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
 TEP_EXCEL = re.compile(r'[^/\\:*?"<>|\x00-\x1f]{1,200}\.(xlsx|xlsm|xls)', re.I)

@@ -220,7 +220,7 @@ def test_buoc_1_xong_ghi_bang_phan_loai(phien, may_khach, vao, goc, kho, tho_kha
             out[k] = out.get(k, 0) + 1
         return out
     kq = lam({'dot': 'p1', 'moi': 'dau_vao/excel/TDP Thôn A.xlsx', 'tdp': 'Thôn A'}, _chay_phan_loai('p1', 'Thôn A'))
-    assert kq['phan_loai'] == {'so_thua': 110, 'tdp': 'Thôn A', 'phien': 'p1'}
+    assert kq['phan_loai'] == {'so_thua': 110, 'tdp': 'Thôn A', 'phien': 'p1', 'canh_bao_nham_so_thua': {'so': 0, 'ds': []}}
     assert kq['dong_thong_ke'] == ['📊 TỔNG HỢP 110 dòng (UBND riêng 10; cần rà soát 0)'] and kq['dong_loi'] == []   # bỏ dòng 📁 / 📄 (đường dẫn vùng tạm)
     # phiên vừa chạy thay phần của TDP "thôn a" (so theo chuan_tdp) và đứng đầu; Thôn B + quy chủ đã đẩy giữ nguyên
     assert bang() == {(0, 'Thôn A', 'p1'): 110, (1, 'Thôn B', 'p_cu'): 1}
@@ -566,7 +566,7 @@ def test_lam_viec_chay_buoc_1_that(phien, may_khach, vao, goc, kho, tho_khach, a
     v = may_khach.get(f'/api/v1/viec/{r.json()["id"]}', headers=nv).json()
     kq = v['ket_qua']
     assert v['trang_thai'] == 'xong' and kq['ma_thoat'] == 0, kq.get('nhat_ky')
-    assert 'dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx' in kq['tep'] and kq['phan_loai'] == {'so_thua': 2, 'tdp': 'Thôn A', 'phien': 'p1'}
+    assert 'dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx' in kq['tep'] and kq['phan_loai'] == {'so_thua': 2, 'tdp': 'Thôn A', 'phien': 'p1', 'canh_bao_nham_so_thua': {'so': 0, 'ds': []}}
     assert 'banin_buoc1_' not in kq['nhat_ky'] and kq['dong_thong_ke']
     assert phien.query(M.PhanLoaiThua).filter_by(dia_ban_id=db_id).count() == 2
     r = may_khach.get(f'/api/v1/dia-ban/{db_id}/tep/tai', params={'duong': 'dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx'}, headers=nv)

@@ -821,17 +821,28 @@ fn mo_goi_to(noi_dung: &[u8]) -> Kq<Result<(String, usize), &'static str>> {
     })
 }
 
-/// PUT /api/v1/nhap/dia-ban/{id}/ban-do/to {to: [{bo, so_to, sha256, noi_dung (base64 gzip), goc?}]} → {them, sua, khong_doi}
-/// (BDT.ap_to từng tờ, BDT.bao_doi).
+/// PUT /api/v1/nhap/dia-ban/{id}/ban-do/to {to: [{bo, so_to, sha256, noi_dung (base64 gzip), goc?}]} →
+/// {them, sua, khong_doi, canh_bao_nham_so_thua} (BDT.ap_to từng tờ, hậu kiểm #1115 trên tờ vừa đẩy, BDT.bao_doi).
 pub async fn ban_do_to(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     #[derive(Serialize)]
     struct TomTat<'a> {
         to: &'a Dem3,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        canh_bao_nham_so_thua: Option<&'a super::nhap_hau_kiem::CanhBao>,
     }
     #[derive(Serialize)]
     struct SuKien<'a> {
         hanh_dong: &'static str,
         to: &'a Dem3,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        canh_bao_nham_so_thua: Option<&'a super::nhap_hau_kiem::CanhBao>,
+    }
+    #[derive(Serialize)]
+    struct Ra<'a> {
+        them: i64,
+        sua: i64,
+        khong_doi: i64,
+        canh_bao_nham_so_thua: &'a super::nhap_hau_kiem::CanhBao,
     }
     day_len(g).await?;
     let db = g.id()?;
@@ -869,19 +880,34 @@ pub async fn ban_do_to(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     for (x, (noi_dung, goi, goc)) in lo.iter().zip(&doc) {
         kq.tang(ap_to(g, db, &x.bo, &x.so_to, &x.sha, noi_dung, goi, goc.as_ref()).await?);
     }
+    let cac_to: Vec<(String, String)> = lo.iter().map(|x| (x.bo.clone(), x.so_to.clone())).collect();
+    let canh_bao = super::nhap_hau_kiem::canh_bao_nham_so_thua(g, db, Some(&cac_to)).await?;
+    let cb = (canh_bao.so > 0).then_some(&canh_bao);
     if kq.them > 0 || kq.sua > 0 {
         ghi_ban_do(
             g,
             db,
-            &TomTat { to: &kq },
+            &TomTat {
+                to: &kq,
+                canh_bao_nham_so_thua: cb,
+            },
             &SuKien {
                 hanh_dong: "day_len",
                 to: &kq,
+                canh_bao_nham_so_thua: cb,
             },
         )
         .await?;
     }
-    tra(StatusCode::OK, &kq)
+    tra(
+        StatusCode::OK,
+        &Ra {
+            them: kq.them,
+            sua: kq.sua,
+            khong_doi: kq.khong_doi,
+            canh_bao_nham_so_thua: &canh_bao,
+        },
+    )
 }
 
 /// BDT.bao_doi(phien, ai, db, 'day_len', tom_tat): nhật ký + sự kiện 'ban_do'.

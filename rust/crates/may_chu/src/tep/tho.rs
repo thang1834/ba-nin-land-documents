@@ -11,7 +11,7 @@ use sqlx::types::Json;
 
 use super::bao_cao::{commit, giao_dich};
 use super::kho::{goc, mo};
-use super::{TraTep, YeuCau, file_response, xong};
+use super::{TraTep, YeuCau, dau_tai_ve, file_response, gt, xong};
 use crate::csdl::json;
 use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, khong_co};
@@ -128,7 +128,10 @@ pub async fn tai_tep_dia_ban(yc: &YeuCau<'_>) -> Kq<TraTep> {
     if ten.is_empty() || ten == "." || ten == ".." {
         return Err(Loi::Nhuong("tên file lạ"));
     }
-    let tl = file_response(f, "application/octet-stream", Some(("attachment", ten)))?
+    // Header tải về như bản Python `_dau_tai_ve` (filename ASCII + filename* UTF-8), không chép
+    // FileResponse(filename=…) chỉ có filename* khi tên có dấu (docs/quy-uoc-ten-file.md, #1041).
+    let tl = file_response(f, "application/octet-stream", None)?
+        .dau(header::CONTENT_DISPOSITION, gt(&dau_tai_ve(ten))?)
         .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"))
         .dau(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     commit(gd, tl)
@@ -167,6 +170,24 @@ mod test {
         ] {
             assert!(co_anh(&j(v), &s).is_err(), "{v}");
         }
+    }
+
+    #[test]
+    fn dau_tai_ve_rfc5987_nhu_python() {
+        // Cùng kỳ vọng với tests/may_chu_trung_tam/test_dau_tai_ve.py (routers/tho._dau_tai_ve).
+        assert_eq!(
+            dau_tai_ve("Mỏ Thổ phân loại đất.xlsx"),
+            "attachment; filename=\"Mo Tho phan loai dat.xlsx\"; filename*=UTF-8''M%E1%BB%8F%20Th%E1%BB%95%20ph%C3%A2n%20lo%E1%BA%A1i%20%C4%91%E1%BA%A5t.xlsx"
+        );
+        assert_eq!(
+            dau_tai_ve("PHAN_LOAI_DAT.xlsx"),
+            "attachment; filename=\"PHAN_LOAI_DAT.xlsx\"; filename*=UTF-8''PHAN_LOAI_DAT.xlsx"
+        );
+        assert_eq!(
+            dau_tai_ve("Tờ \"a\" b.xlsx"),
+            "attachment; filename=\"To a b.xlsx\"; filename*=UTF-8''T%E1%BB%9D%20%22a%22%20b.xlsx"
+        );
+        assert!(dau_tai_ve("\"\\\r\n").starts_with("attachment; filename=\"tai_ve\";"));
     }
 
     #[test]
