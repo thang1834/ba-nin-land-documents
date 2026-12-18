@@ -620,7 +620,7 @@ const mucDong = (d: DongBang) => {
 /* Kiểu sheet Excel như lưới thửa trang Nhập đơn (.gtdd-bang-thua): viền phải / dưới ở ô, viền trên / trái ở bảng → bo bốn góc. */
 .rs-luoi-khung { flex: 1 1 0; min-height: 0; overflow: auto; }
 .rs-luoi { table-layout: fixed; width: max-content; border-collapse: separate; border-spacing: 0; font-size: 13px;
-  border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: 8px; }
+  border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: var(--gtdd-bo-goc); }
 .rs-luoi th, .rs-luoi td { border: solid #e0e0e0; border-width: 0 1px 1px 0; }
 .rs-luoi tr > :last-child { border-right-color: #d4d4d4; }
 .rs-luoi tbody tr:last-child td { border-bottom-color: #d4d4d4; }
@@ -630,7 +630,7 @@ const mucDong = (d: DongBang) => {
 .rs-luoi tbody tr:last-child td:last-child { border-bottom-right-radius: 7px; }
 .rs-luoi th { position: sticky; top: 0; z-index: 5; height: 30px; padding: 3px 5px; background: var(--gtdd-nen-phu); text-align: left;
   font-weight: 500; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rs-luoi td { position: relative; height: 32px; padding: 0; vertical-align: top; background: #fff; }
+.rs-luoi td { position: relative; height: 32px; padding: 0; vertical-align: top; background: var(--gtdd-nen); }
 /* cột STT + ID ghim trái khi cuộn ngang */
 .rs-luoi .rs-stt { position: sticky; left: 0; z-index: 4; padding: 0; background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu);
   text-align: center; font-size: 12px; line-height: 32px; font-variant-numeric: tabular-nums; }
@@ -661,7 +661,7 @@ const mucDong = (d: DongBang) => {
 .rs-luoi .rs-cot-dang-keo { opacity: .45; }
 .rs-luoi:not(.rs-luoi--doc) .rs-tha-truoc { box-shadow: inset 3px 0 0 var(--gtdd-chinh); }
 .rs-luoi--doc .rs-tha-truoc { box-shadow: inset 0 3px 0 var(--gtdd-chinh); }
-.rs-luoi .rs-cot-an { margin-left: 6px; padding: 0 5px; border-radius: 8px; background: #e0e7ff; color: #3730a3; font-size: 12px; line-height: 16px; cursor: pointer; }
+.rs-luoi .rs-cot-an { margin-left: 6px; padding: 0 5px; border-radius: var(--gtdd-bo-goc); background: #e0e7ff; color: #3730a3; font-size: 12px; line-height: 16px; cursor: pointer; }
 /* dòng đang chọn (để xóa): đầu dòng xanh đậm, các ô xanh nhạt — ô đã sửa / lệch giữ màu vàng / cam */
 .rs-luoi .rs-dau-dong { cursor: pointer; user-select: none; }
 .rs-luoi tr.rs-dong-chon > td { background: #e8f0fe; }
@@ -690,4 +690,11 @@ const mucDong = (d: DongBang) => {
 .rs-luoi :deep(.o-chon .o-chon__o:focus) { box-shadow: none; padding-right: 16px; }
 .rs-luoi :deep(.o-chon__mui) { display: none; right: 4px; }
 .rs-luoi td.rs-o-dang :deep(.o-chon__mui) { display: block; }
+/* Màn cảm ứng (#1049 đợt 2 còn thiếu): ô nhập / ô chọn cao 40 px cho dễ chạm (ô bảng 41 = ô nhập 40 + viền dưới 1). */
+@media (pointer: coarse) {
+  .rs-luoi td { height: 41px; }
+  .rs-luoi td > input, .rs-luoi :deep(.o-chon .o-chon__o) { height: 40px; }
+  .rs-luoi .rs-chu, .rs-luoi .rs-stt, .rs-luoi .rs-id { line-height: 40px; }
+  .rs-luoi--doc tbody th { height: 41px; }
+}
 </style>
