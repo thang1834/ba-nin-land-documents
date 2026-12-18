@@ -15,6 +15,14 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Header tải file cây tệp địa bàn đúng RFC 5987 (#1041, 18/12/2026): `GET /dia-ban/{id}/tep/tai`
+  nhánh thường (cả Python `routers/tho.py` và Rust `tep/tho.rs`) thôi dùng `filename=` của
+  FileResponse (tên có dấu như `<thôn> phân loại đất.xlsx` chỉ có `filename*`, thiếu bản ASCII dự
+  phòng) — nay luôn kèm `filename="…"` bỏ dấu đúng + `filename*=UTF-8''…` giữ nguyên tên hiển thị,
+  bản ASCII lọc dấu nháy/gạch chéo ngược/ký tự điều khiển. Web: tên dự phòng khi thiếu header đổi
+  `tai_ve` → `tai_ve.bin`, đọc tên từ header không vỡ vì `%` không hợp lệ. Không đổi mẫu tên file
+  xuất người dùng đang quen (báo cáo ngày, nhật ký, OCR, đơn in giữ nguyên chờ chốt riêng).
+
 - Dịch thông báo lỗi máy chủ theo mã ổn định `ma` (#1046, 18/12/2026): English có bản dịch cho nhóm lỗi chung (phiên/quyền/dữ liệu/xung đột/quá tải/mất mạng…), tiếng Việt giữ nguyên chi tiết gốc, mã chưa dịch fallback câu gốc hoặc suy theo HTTP status.
 
 - Chế độ tối cho bản đồ Leaflet và biểu đồ (#1047, 18/12/2026): token kính/chữ bản đồ có bản tối, ảnh nền giảm sáng, nhãn/viền thửa tự đổi sáng khi đổi chế độ, tooltip/ghi nguồn Leaflet và tooltip biểu đồ theo nền tối; in tờ vẫn nền trắng.
