@@ -42,9 +42,11 @@ PUT  /api/v1/nhap/dia-ban/{id}/ban-do/bo          {chinh, bo: [{ma, ten, mau, xa
                                                    trừ khi ghi_de (ban_do.ap_bo)
 POST /api/v1/nhap/dia-ban/{id}/ban-do/to-khac      {theo_bo: {mã bộ: {tờ: sha256}}} → {khac: {mã bộ: [tờ]}}: tờ nào máy chủ chưa có / khác
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/to           {to: [{bo, so_to, sha256, noi_dung (base64 của JSON gọn nén gzip)}]} (tối đa 40 tờ)
+                                                   → {them, sua, khong_doi, canh_bao_nham_so_thua} (hậu kiểm #1115 trên tờ vừa đẩy)
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai    {tdp: [{tdp, phien, luc?, dong: {mã: dòng}}], quy_chu: {mã: giá trị}} → thay Bước 1 + quy chủ;
                                                    TDP mà Bước 1 chạy ở máy thợ mới hơn bản gửi lên thì giữ bản máy chủ ('giu_may_chu');
-                                                   `luc` của các phiên đã ghi vào dòng nhật ký — cột Xong lúc của trang Tiến độ
+                                                   `luc` của các phiên đã ghi vào dòng nhật ký — cột Xong lúc của trang Tiến độ;
+                                                   kèm canh_bao_nham_so_thua (hậu kiểm #1115 toàn bộ tờ lớp chính)
 GET  /api/v1/nhap/dia-ban/{id}/ban-do/quy-chu-sua  → [{ma, gia_tri, nguoi}]: quy chủ sửa trên máy chủ (bảng quy_chu_sua) để day_len kéo
                                                    về nhật ký + file phân loại của máy quản trị (chỉ đọc)
 
@@ -753,9 +755,11 @@ def ban_do_to(id_: int, vao: LoToVao, ai: NguoiHienTai = DAY_LEN, phien: Session
         goc = {k: str((t.goc or {}).get(k) or '')[:300] for k in ('nguon', 'xuat_luc', 'sha_nguon', 'loi')} if t.goc is not None else None
         kq[BDT.ap_to(phien, db, t.bo, t.so_to, t.sha256, noi_dung, goc)] += 1
     phien.flush()
+    # hậu kiểm nhầm số thửa (#1115) trên các tờ vừa đẩy, đối chiếu phân loại đang có — chỉ cảnh báo, không chặn import
+    canh_bao = BDT.canh_bao_nham_so_thua(phien, db, [(t.bo, t.so_to) for t in vao.to])
     if kq['them'] or kq['sua']:
-        BDT.bao_doi(phien, ai, db, 'day_len', {'to': kq})
-    return kq
+        BDT.bao_doi(phien, ai, db, 'day_len', {'to': kq, **({'canh_bao_nham_so_thua': canh_bao} if canh_bao['so'] else {})})
+    return {**kq, 'canh_bao_nham_so_thua': canh_bao}
 
 
 @router.put('/dia-ban/{id_}/ban-do/phan-loai')
@@ -767,11 +771,14 @@ def ban_do_phan_loai(id_: int, vao: PhanLoaiVao, ai: NguoiHienTai = DAY_LEN, phi
         raise LoiApi(422, DU_LIEU_SAI, 'Một TDP có hai lần trong danh sách.', truong='tdp')
     cac_tdp, giu = BDT.giu_buoc_1_may_tho(phien, db, [t.model_dump() for t in vao.tdp])
     kq = BDT.ap_phan_loai(phien, db, cac_tdp, vao.quy_chu)
+    # hậu kiểm nhầm số thửa (#1115) toàn bộ tờ lớp chính với phân loại vừa thay — lượt cuối của day_len, trạng thái chốt để báo
+    canh_bao = BDT.canh_bao_nham_so_thua(phien, db)
     # 'luc' {phiên: lúc Bước 1 chạy trên máy quản trị} của các phiên vừa ghi (TDP giữ bản máy thợ không có khóa 'luc'): bảng không có
     # cột giờ — cột Xong lúc của trang Tiến độ đọc ở dòng nhật ký này (routers/tien_do._luc_buoc_1)
     BDT.bao_doi(phien, ai, db, 'day_len', {'phan_loai': kq, 'luc': {d['phien']: d['luc'] for d in cac_tdp if d.get('luc')},
-                                           **({'giu_may_chu': giu} if giu else {})})
-    return {**kq, 'giu_may_chu': giu}
+                                           **({'giu_may_chu': giu} if giu else {}),
+                                           **({'canh_bao_nham_so_thua': canh_bao} if canh_bao['so'] else {})})
+    return {**kq, 'giu_may_chu': giu, 'canh_bao_nham_so_thua': canh_bao}
 
 
 @router.get('/dia-ban/{id_}/ban-do/quy-chu-sua')

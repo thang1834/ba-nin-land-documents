@@ -601,6 +601,21 @@ def keo_quy_chu(gui, goc, ma, db_id, thu, hong, in_ra=print):
         in_ra(f'✗ quy chủ trên máy chủ: {cau} — nhật ký đã có, chạy lại day_len (hoặc chạy lại Bước 1) để ghi vào file phân loại')
 
 
+def _in_canh_bao_nham(canh_bao, in_ra):
+    """In hậu kiểm nhầm số thửa (#1115) máy chủ trả kèm lượt import: tối đa 20 dòng đầu, còn lại đếm gộp. Máy chủ bản cũ không trả
+    trường này thì không in gì."""
+    if not isinstance(canh_bao, dict) or not canh_bao.get('so'):
+        return
+    in_ra(f'⚠ bản đồ — hậu kiểm nhầm số thửa: {canh_bao["so"]} đa giác so_thua không có trong phân loại nhưng so_khac khớp diện tích '
+          '— đọc lại .dgn các tờ dưới đây rồi đẩy lại, không sửa tay CSDL')
+    ds = canh_bao.get('ds') or []
+    for d in ds[:20]:
+        in_ra(f'• tờ {d["to"]} (bộ {d["bo"]} tờ {d["to_bo"]}): đang gán thửa {d["so_thua"]}, số khớp phân loại + diện tích '
+              f'{d["so_khac"]} ({d["dien_tich"]} m²)')
+    if canh_bao['so'] > min(len(ds), 20):
+        in_ra(f'• … còn {canh_bao["so"] - min(len(ds), 20)} đa giác nữa (danh sách đầy đủ ở nhật ký day_len trên máy chủ)')
+
+
 def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print, ghi_de_bo_ban_do=False):
     """Bản đồ: quy chủ sửa trên máy chủ kéo về máy này (keo_quy_chu) → danh sách bộ (kèm tờ đang có — tờ máy này đã bỏ thì máy chủ xóa)
     → hỏi máy chủ tờ nào khác sha256 → tải các tờ đó theo lô → kết quả Bước 1 + nhật ký quy chủ (thay cả bảng). → các phiên Bước 1
@@ -634,6 +649,7 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print, ghi_de_bo_ban_do=Fal
         khac = thu('bản đồ — tờ', lambda: gui('POST', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/to-khac', json={'theo_bo': theo_bo}))
         tong = {'them': 0, 'sua': 0, 'khong_doi': 0}
         byte_tai = 0
+        canh_bao_to = {'so': 0, 'ds': []}          # gộp hậu kiểm từng lô tờ; chỉ in khi không đẩy phân loại (bước đó hậu kiểm toàn bộ)
         if khac is not None:
             can = [(m, t) for m, ds in khac['khac'].items() for t in ds]
             lo, co_lo = [], 0
@@ -647,10 +663,15 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print, ghi_de_bo_ban_do=Fal
                         break
                     for k in tong:
                         tong[k] += kq[k]
+                    cb = kq.get('canh_bao_nham_so_thua') or {}
+                    canh_bao_to['so'] += cb.get('so') or 0
+                    canh_bao_to['ds'] += (cb.get('ds') or [])[:20 - len(canh_bao_to['ds'])]
                     byte_tai += co_lo
                     lo, co_lo = [], 0
             in_ra(f'✓ bản đồ: {len(bd["bo"])} bộ, {len(goi)} tờ — tải {tong["them"] + tong["sua"]} tờ ({byte_tai / 1e6:.1f} MB nén), '
                   f'{len(goi) - len(can)} tờ không đổi')
+    else:
+        canh_bao_to = {'so': 0, 'ds': []}
     if bd['phan_loai'] or bd['quy_chu']:
         kq = thu('bản đồ — Bước 1', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/phan-loai',
                                                json={'tdp': bd['phan_loai'], 'quy_chu': bd['quy_chu']}))
@@ -659,8 +680,10 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print, ghi_de_bo_ban_do=Fal
             for g in kq.get('giu_may_chu') or []:
                 in_ra(f'• bản đồ — Bước 1: TDP {g["tdp"] or "(chưa gắn)"} giữ bản chạy trên máy chủ (bản web — phiên {g["phien"]}, '
                       f'{g["luc"].replace("T", " ")}) — mới hơn bản của máy này')
+            _in_canh_bao_nham(kq.get('canh_bao_nham_so_thua'), in_ra)
             giu = {g['tdp'] for g in kq.get('giu_may_chu') or []}
             return [t['phien'] for t in bd['phan_loai'] if t['tdp'] not in giu]
+    _in_canh_bao_nham(canh_bao_to, in_ra)
     return []
 
 

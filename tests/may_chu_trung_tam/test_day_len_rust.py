@@ -287,7 +287,9 @@ def _tu_choi(method, duong, j):
                       'loi': [{'ma': 'CL 4', 'cau': 'thôn lạ'}]}),
         'ban-do/bo': (200, {'giu_may_chu': [{'ten': 'Bắc Giả', 'ma': 'bac', 'ly_do': 'sua'}, {'ten': 'X', 'ma': 'x', 'ly_do': 'la'}]}),
         'ban-do/phan-loai': (200, {'so_thua': 3, 'so_tdp': 2, 'so_quy_chu': 2,
-                                   'giu_may_chu': [{'tdp': 'Thôn A', 'phien': 'web_1', 'luc': '2026-11-18T10:00:00'}]}),
+                                   'giu_may_chu': [{'tdp': 'Thôn A', 'phien': 'web_1', 'luc': '2026-11-18T10:00:00'}],
+                                   'canh_bao_nham_so_thua': {'so': 1, 'ds': [{'bo': 'nam', 'to': '345', 'to_bo': '27', 'so_thua': 246,
+                                                                             'so_khac': 249, 'dien_tich': 473.5}]}}),
         'tep': (200, {'them': 1, 'thay': 2, 'giu': 3, 'giu_may_chu': {'nguoi': None, 'tep': ['bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx']}}),
         'bao-cao': (200, {'them': 0, 'sua': 1, 'khong_doi': 1, 'giu_may_chu': ['a.xlsx']}),
         'tien-do-moc': (403, {'loi': 'Chỉ quản trị viên'}),
@@ -308,6 +310,7 @@ def test_may_chu_tu_choi_va_giu_ban_cua_no(mau, tmp_path):
     finally:
         may.dong()
     assert py['ma'] == 1 and '• bản đồ — bộ "Bắc Giả" (bac)' in py['ra'] and '✗ Báo cáo ngày:' in py['ra'], py['ra']
+    assert '⚠ bản đồ — hậu kiểm nhầm số thửa: 1 đa giác' in py['ra'] and 'tờ 345 (bộ nam tờ 27): đang gán thửa 246' in py['ra'], py['ra']
     _so(py, rs)
 
 
