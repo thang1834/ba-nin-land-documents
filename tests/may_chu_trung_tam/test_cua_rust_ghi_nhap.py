@@ -88,6 +88,7 @@ S['s9'] = _sha(b'chua tai len')
 MOI = b'noi dung tep moi'
 S['moi'] = _sha(MOI)
 TO5, TO5_MOI, TO6 = _to([{'so_thua': '1'}]), _to([{'so_thua': '1'}, {'so_thua': '2'}]), _to([], {'x': 1.5})
+TO_NHAM = _to([{'so_thua': 9, 'so_khac': [2], 'dien_tich': 100.0}])     # #1115: 5_9 không có trong phân loại, 5_2 khớp diện tích
 TO_SAI = _to([], {'thua': {}})
 
 
@@ -150,6 +151,7 @@ def _gieo_nhap(m):
                    for d, k in (('HS9/a.pdf', 's1'), ('cu.pdf', 's2'))])
         p.add(M.TepDiaBan(dia_ban_id=db0, duong='dau_vao/excel/a.xlsx', tep_id=tep['s1'], nguoi_sua_id=nv))
         p.add(M.TienDoMoc(dia_ban_id=db0, ngay=date(2026, 11, 1), du_lieu={'tong': {'a': 0}}))
+        p.add(M.PhanLoaiThua(dia_ban_id=db0, tdp='', thu_tu_tdp=0, phien='p0', ma_to_thua='5_2', gia_tri={'Diện tích': '100'}))
         p.add_all([M.QuyChuSua(dia_ban_id=db0, ma_to_thua=ma, gia_tri=g, nguoi_dung_id=n) for ma, g, n in (
             ('5_2', {'Tên chủ': 'Hai', 'luc': {'Tên chủ': '2026-11-02 08:00:00'}, 'TDP': 'Alpha', 'so': 1.0}, admin),
             ('5_10', {'Ghi chú': 'g'}, None), ('5_1', {'Tên chủ': 'Một'}, nv))])
@@ -271,6 +273,8 @@ BUOC = [
     B('to_sua', 'admin', 'PUT', DB + '/ban-do/to', json={'to': [{'bo': 'nam', 'so_to': '5', 'sha256': TO5_MOI[0], 'noi_dung': TO5_MOI[1]},
                                                                {'bo': 'nam', 'so_to': '7', 'sha256': TO6[0], 'noi_dung': TO6[1], 'goc': {}}]}),
     B('to_lai', 'admin', 'PUT', DB + '/ban-do/to', json={'to': [{'bo': 'nam', 'so_to': '6', 'sha256': TO6[0], 'noi_dung': TO6[1]}]}),
+    B('to_nham', 'admin', 'PUT', DB + '/ban-do/to', json={'to': [{'bo': 'nam', 'so_to': '5', 'sha256': TO_NHAM[0],
+                                                               'noi_dung': TO_NHAM[1]}]}),
     B('to_bo_khong', 'admin', 'PUT', DB + '/ban-do/to', json={'to': [{'bo': 'bo_cu', 'so_to': '1', 'sha256': TO6[0], 'noi_dung': TO6[1]}]}),
     B('to_sha_sai', 'admin', 'PUT', DB + '/ban-do/to', json={'to': [{'bo': 'nam', 'so_to': '8', 'sha256': TO5[0], 'noi_dung': TO6[1]}]}),
     B('to_thua_sai', 'admin', 'PUT', DB + '/ban-do/to', json={'to': [{'bo': 'nam', 'so_to': '8', 'sha256': TO_SAI[0], 'noi_dung': TO_SAI[1]}]}),

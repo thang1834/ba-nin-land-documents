@@ -1287,8 +1287,10 @@ def ghi_phan_loai_sau_buoc_1(phien, ai, v, kho):
             khac.setdefault(t, {'tdp': t, 'phien': ma_phien, 'dong': {}})['dong'][ma] = gt
     quy_chu = dict(phien.execute(select(M.QuyChuThua.ma_to_thua, M.QuyChuThua.gia_tri).where(M.QuyChuThua.dia_ban_id == db.id)).all())
     BDT.ap_phan_loai(phien, db, [{'tdp': tdp, 'phien': dot, 'dong': dong}, *khac.values()], quy_chu)
-    kq = {'so_thua': len(dong), 'tdp': tdp, 'phien': dot}
-    BDT.bao_doi(phien, ai, db, 'tho_buoc_1', {'phan_loai': kq, 'viec_id': v.id})
+    canh_bao = BDT.canh_bao_nham_so_thua(phien, db)     # hậu kiểm nhầm số thửa (#1115) với phân loại vừa ghi
+    kq = {'so_thua': len(dong), 'tdp': tdp, 'phien': dot, 'canh_bao_nham_so_thua': canh_bao}
+    BDT.bao_doi(phien, ai, db, 'tho_buoc_1', {'phan_loai': {k: kq[k] for k in ('so_thua', 'tdp', 'phien')}, 'viec_id': v.id,
+                                              **({'canh_bao_nham_so_thua': canh_bao} if canh_bao['so'] else {})})
     return kq
 
 
@@ -1471,11 +1473,13 @@ def ke_hoach_doi_ten(v, gcn=False, sua=None):
 
 def ap_to_ban_do(phien, ai, v, kho, cac_tep):
     """Tờ bản đồ máy thợ vừa đọc (ban_do/<bộ>/<tờ>.json trong kết quả) → bảng to_ban_do của GĐ4 bằng chính hàm nhập của GĐ4
-    (ban_do.dong_goi_to + ap_to: JSON gọn nén gzip, tờ không đổi thì bỏ). → {'them', 'sua', 'khong_doi', 'loi': [câu]}."""
+    (ban_do.dong_goi_to + ap_to: JSON gọn nén gzip, tờ không đổi thì bỏ). → {'them', 'sua', 'khong_doi', 'loi': [câu],
+    'canh_bao_nham_so_thua'} (hậu kiểm #1115 trên các tờ vừa đọc)."""
     from trung_tam import ban_do as BDT
     db = phien.get(M.DiaBan, v.dia_ban_id)
     bo = v.tham_so['bo']
     kq = {'them': 0, 'sua': 0, 'khong_doi': 0, 'loi': []}
+    cac_to = []
     for duong, sha256, *_ in cac_tep:
         p = PurePosixPath(HQ.chuan_duong(duong))
         if p.parent.as_posix() != f'ban_do/{bo}' or p.suffix != '.json' or p.stem.startswith('_'):
@@ -1484,8 +1488,12 @@ def ap_to_ban_do(phien, ai, v, kho, cac_tep):
             tj = json.loads(kho.mo(sha256).read_text(encoding='utf-8'))
             sha, nen = BDT.dong_goi_to(tj)
             kq[BDT.ap_to(phien, db, bo, p.stem, sha, nen, BDT.goc_to(tj))] += 1
+            cac_to.append((bo, p.stem))
         except (OSError, ValueError, KeyError, TypeError) as e:
             kq['loi'].append(f'tờ {p.stem}: {type(e).__name__}')
+    phien.flush()
+    canh_bao = BDT.canh_bao_nham_so_thua(phien, db, cac_to)
     if kq['them'] or kq['sua']:
-        BDT.bao_doi(phien, ai, db, 'tho_ban_do', {'bo': bo, 'to': {k: kq[k] for k in ('them', 'sua', 'khong_doi')}})
-    return kq
+        BDT.bao_doi(phien, ai, db, 'tho_ban_do', {'bo': bo, 'to': {k: kq[k] for k in ('them', 'sua', 'khong_doi')},
+                                                  **({'canh_bao_nham_so_thua': canh_bao} if canh_bao['so'] else {})})
+    return {**kq, 'canh_bao_nham_so_thua': canh_bao}
