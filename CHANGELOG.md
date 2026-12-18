@@ -15,6 +15,11 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Kiểm: sửa flake biên phút `test_a6_so_nhieu_bang` (Kiểm tổng #715 đỏ duy nhất test này, lệch
+  trường `luc` 22:26/22:27) — `_chuan` trong `test_cua_rust_chia_gop_a5a6a7.py` nay chuẩn hóa cả
+  giờ hiện `DD/MM/YYYY HH:MM` của `gio_hien` (`luc`/`gop`/`da_gop`, nhãn "Bảng lúc chia …") theo
+  mẫu `PHUT` của `test_cua_rust_bao_cao_ngay.py`, không chỉ `HH:MM` trần như lượt sửa flake trước.
+
 - Bản đồ: danh sách tên dropdown tìm lấy lại nền kính đặc .98 (token `--gtdd-nen-kinh-dac`, sáng
   `rgba(255,255,255,.98)` / tối `rgba(33,33,33,.98)`) — chế độ tối bản đồ (#1047) từng gộp vào kính
   thường .88 khiến tên lại mờ trên ảnh vệ tinh; kính thường giữ .88. Sửa test nền kính tra token cho
