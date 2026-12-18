@@ -18,6 +18,7 @@ import { ghiCoAnhDon, HEADER_ANH_DON } from './anh-don'
 import { goiYBanWeb, HEADER_BAN } from './ban-web'
 import { dauLuu, docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
 import { datPhienWeb, phienWeb } from './web'
+import { cauLoiMayChu } from '../ngon-ngu'
 
 /** `phien`: chuỗi phiên của app (header Authorization); '' ở trình duyệt (cookie HttpOnly) — khi đó `dau` là dấu đăng nhập lúc đọc. */
 export interface PhienTrungTam { may_chu: string; phien: string; ban: string; dau?: string }
@@ -119,12 +120,13 @@ export const CAU_LOI_KHAC = 'Máy chủ trung tâm báo lỗi — thử lại.'
 /** Câu cho một trả lời lỗi KHÔNG mang câu của máy chủ (thân không phải JSON lỗi chuẩn — trang của Caddy lúc máy chủ khởi động lại,
  *  máy chủ cũ…); có câu của máy chủ thì hiện nguyên câu đó (đã kèm trần cỡ tệp, số giây đợi, mã lỗi). `doi`: số giây của Retry-After. */
 export function cauTheoMa(status: number, than: Record<string, unknown> = {}, doi: number | null = null): string {
-  if (status === 403) return CAU_KHONG_QUYEN
-  if (status === 413) return CAU_QUA_LON
-  if (status === 429) return `Thao tác quá nhanh — đợi ${doi ? `${doi} giây` : 'một lát'} rồi thử lại.`
-  if (status === 502 || status === 503 || status === 504) return CAU_MAY_CHU_BAN
-  if (status >= 500) return `Máy chủ gặp lỗi (mã lỗi ${String(than.ma_loi || status)}) — thử lại, còn lỗi thì báo quản trị viên.`
-  return CAU_LOI_KHAC
+  let cau = CAU_LOI_KHAC
+  if (status === 403) cau = CAU_KHONG_QUYEN
+  else if (status === 413) cau = CAU_QUA_LON
+  else if (status === 429) cau = `Thao tác quá nhanh — đợi ${doi ? `${doi} giây` : 'một lát'} rồi thử lại.`
+  else if (status === 502 || status === 503 || status === 504) cau = CAU_MAY_CHU_BAN
+  else if (status >= 500) cau = `Máy chủ gặp lỗi (mã lỗi ${String(than.ma_loi || status)}) — thử lại, còn lỗi thì báo quản trị viên.`
+  return cauLoiMayChu('loi_http', status, cau, than, doi)
 }
 
 /** Header Retry-After (số giây, hoặc ngày giờ HTTP) → số giây phải đợi; không có / không đọc được → null. */
