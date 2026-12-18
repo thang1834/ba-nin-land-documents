@@ -8,6 +8,7 @@ bao_cao.tao_luc) so riêng. Ca bản Python lỗi 500 (mã lỗi ngẫu nhiên) 
 tệp chỉ còn trên Drive) so thêm bộ đếm id: nhường phải xảy ra trước lần ghi đầu. Bỏ qua khi chưa dựng nhị phân banin-may-chu
 hay đang chạy ở chế độ HTTP thật."""
 
+import base64
 from datetime import date
 
 import httpx
@@ -19,7 +20,7 @@ from trung_tam import mo_hinh as M
 from . import so_cua
 from .test_cua_rust import Cua
 from .test_cua_rust_ghi import GIO, JSON, _anh, _bo_dem, _so_anh, _so_tra_loi, sessionmaker_
-from .test_cua_rust_ghi_nhap import S, _gieo_nhap, may_nhap  # noqa: F401 — fixture máy chủ Python + cửa `rust ghi *`
+from .test_cua_rust_ghi_nhap import S, TO_NHAM, _gieo_nhap, may_nhap  # noqa: F401 — fixture máy chủ Python + cửa `rust ghi *`
 
 TUYEN = {('PUT', '/api/v1/nhap/dia-ban/{id}/ban-giao'), ('PUT', '/api/v1/nhap/dia-ban/{id}/so-theo-doi'),
          ('PUT', '/api/v1/nhap/phien-ocr/{id}/bang/{ten}'), ('GET', '/api/v1/nhap/phien-ocr/{id}/bang/{ten}'),
@@ -54,6 +55,11 @@ def _gieo_cl(m, trang_thai):
                                 tao_luc=text("'2026-11-17T10:00:00+07:00'")),
                        M.BaoCao(dia_ban_id=db, phien_ocr_id=po, ten='web.xlsx', duong_dan='dot/ocr_cu/bao_cao/web.xlsx', tep_id=tep[S['s1']],
                                 tham_so={'viec': 1}, kiem={})])
+        if trang_thai == 'nham':
+            # #1115: tờ 5 bộ chính mang đa giác gán 9, so_khac 2 — phân loại gửi lên có 5_2 khớp diện tích → cảnh báo hậu kiểm
+            bo = p.execute(select(M.BoBanDo.id).where(M.BoBanDo.dia_ban_id == db, M.BoBanDo.ma == 'nam')).scalar_one()
+            to = p.execute(select(M.ToBanDo).where(M.ToBanDo.bo_id == bo, M.ToBanDo.so_to == '5')).scalar_one()
+            to.sha256, to.noi_dung = TO_NHAM[0], base64.b64decode(TO_NHAM[1])
         if trang_thai == 'cu':
             p.add(M.RaSoatDong(phien_ocr_id=po, bang='ra_soat_cu.xlsx', ma_dong='HS0#1', ma_ho_so='HS0', gia_tri={'C': 'x'},
                                may={'_khong_cot': ['AJ', 'AK']}))
@@ -214,6 +220,7 @@ CA = [
     ('pl_moi', 'trong', 'admin', 'PUT', PL, {'tdp': [_tdp(luc='2026-11-17T08:00:00'), _tdp('Beta', 'p2', dong={'2_1': {}, '2_2': {'a': [1, None]}})],
                                             'quy_chu': {'1_1': {'Tên chủ': 'A', 'luc': {'Tên chủ': '2026'}}, '1_2': {}}}, 200, 'rust'),
     ('pl_rong', 'trong', 'admin', 'PUT', PL, {'tdp': []}, 200, 'rust'),
+    ('pl_nham', 'nham', 'admin', 'PUT', PL, {'tdp': [_tdp(dong={'5_2': {'Diện tích': '100'}})]}, 200, 'rust'),
     ('pl_giu_tho', 'co', 'admin', 'PUT', PL, {'tdp': [_tdp(luc=''), _tdp('Gamma', 'p3', luc='2026-11-17T08:00:00')]}, 200, 'rust'),
     ('pl_moi_hon_tho', 'co', 'admin', 'PUT', PL, {'tdp': [_tdp('alpha', luc='2999-01-01T00:00:00')]}, 200, 'rust'),
     ('pl_khong_gui_tdp_tho', 'co', 'admin', 'PUT', PL, {'tdp': [_tdp('Beta', 'p9')], 'quy_chu': {'5_5': {'x': 1}}}, 200, 'rust'),

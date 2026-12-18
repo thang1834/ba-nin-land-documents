@@ -15,6 +15,13 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Hậu kiểm nhầm số thửa sau import bản đồ (#1115, 18/12/2026): đối chiếu tờ lớp
+  chính với `phan_loai_thua` — đa giác `so_thua` không có trong phân loại nhưng
+  `so_khac` có và diện tích nhãn khớp cột Diện tích (lệch ≤ 1 m² hoặc ≤ 1 %) thì
+  trả `canh_bao_nham_so_thua` {so, ds} kèm `PUT ban-do/to` / `PUT ban-do/phan-loai`
+  và kết quả máy thợ đọc bản đồ / Bước 1, ghi nhật ký khi có, `day_len` in cảnh
+  báo (hai bản Python/Rust). Chỉ cảnh báo, không chặn import; đọc lại `.dgn`
+  các tờ bị cảnh báo rồi đẩy lại, không sửa tay CSDL.
 - Thêm `CHANGELOG.md` ở gốc repo (17/12/2026), gom nhật ký thay đổi theo đợt 1–19
   (22/10–09/12/2026) từ `docs/nhat-ky-thay-doi.md`.
 
