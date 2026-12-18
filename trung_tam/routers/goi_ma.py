@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse
 from starlette.requests import Request
 
 from trung_tam.ban_tho import doc_bo
+from trung_tam.dau_tep import dau_ten_file
 from trung_tam.goi_ma import PHAN, doc_goi
 from trung_tam.loi import KHONG_CO, LoiApi
 from trung_tam.xac_thuc import ADMIN, DANG_NHAP_MOI_BAN
@@ -44,7 +45,7 @@ def tep_goi_ma(loai: str, ten: str, request: Request, _ai=DANG_NHAP_MOI_BAN):
     co = doc_goi(request.app.state.cau_hinh.goi_ma, loai)
     if not co or ten not in co[1]:
         raise LoiApi(404, KHONG_CO, 'Không có tệp này trong gói mã đang phát.')
-    return FileResponse(co[1][ten], media_type='application/zip', filename=ten)
+    return FileResponse(co[1][ten], media_type='application/zip', headers={'Content-Disposition': dau_ten_file(ten)})
 
 
 @router.get('/api/v1/tho/ban-rust')
@@ -61,4 +62,5 @@ def tep_ban_rust(ban: str, ten: str, request: Request, _ai=ADMIN):
     co = doc_bo(request.app.state.cau_hinh.goi_ma, ban)
     if not co or ten not in co[1]:
         raise LoiApi(404, KHONG_CO, 'Không có tệp này trong bộ nhị phân Rust của máy thợ.')
-    return FileResponse(co[1][ten], media_type='application/octet-stream', filename=ten)
+    return FileResponse(co[1][ten], media_type='application/octet-stream',
+                        headers={'Content-Disposition': dau_ten_file(ten)})

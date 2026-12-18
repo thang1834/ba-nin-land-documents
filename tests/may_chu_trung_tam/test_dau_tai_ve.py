@@ -1,6 +1,7 @@
 """Header tải file có dấu phải mã hóa RFC 5987 (docs/quy-uoc-ten-file.md, issue #1041)."""
 from urllib.parse import unquote
 
+from trung_tam.dau_tep import dau_ten_file
 from trung_tam.routers.tho import _dau_tai_ve
 
 
@@ -20,3 +21,24 @@ def test_dau_tai_ve_ten_co_dau_ma_hoa_rfc5987():
     dau = _dau_tai_ve('Tờ "a" b.xlsx')
     assert dau == 'attachment; filename="To a b.xlsx"; filename*=UTF-8\'\'T%E1%BB%9D%20%22a%22%20b.xlsx'
     assert _dau_tai_ve('"\\\r\n').startswith('attachment; filename="tai_ve";')
+
+
+def test_dau_ten_file_bao_cao_thong_bao_pdf_ho_so_co_ban_ascii():
+    # Báo cáo (bao_cao.tai_bao_cao), thông báo (bao_cao.tai_thong_bao), bộ cài / gói mã
+    # (ban_app.tep_ban_app, goi_ma.tep_goi_ma / tep_ban_rust) attachment và PDF hồ sơ sổ theo dõi
+    # (so_theo_doi.tep_ho_so) inline trước dùng filename= của FileResponse — tên có dấu chỉ có
+    # filename*, thiếu bản ASCII dự phòng; nay cùng mẫu dau_ten_file (#1041). Cùng kỳ vọng với
+    # test Rust dau_ten_file_rfc5987_nhu_python (tep/tho.rs, qua file_response).
+    assert dau_ten_file('Báo cáo Mỏ Thổ.xlsx') == (
+        'attachment; filename="Bao cao Mo Tho.xlsx"; '
+        "filename*=UTF-8''B%C3%A1o%20c%C3%A1o%20M%E1%BB%8F%20Th%E1%BB%95.xlsx")
+    assert dau_ten_file('Thông báo kết quả ĐKĐĐ.docx') == (
+        'attachment; filename="Thong bao ket qua DKDD.docx"; '
+        "filename*=UTF-8''Th%C3%B4ng%20b%C3%A1o%20k%E1%BA%BFt%20qu%E1%BA%A3%20%C4%90K%C4%90%C4%90.docx")
+    assert dau_ten_file('Hồ sơ GCN - Nguyễn Văn Đức.pdf', 'inline') == (
+        'inline; filename="Ho so GCN - Nguyen Van Duc.pdf"; '
+        "filename*=UTF-8''H%E1%BB%93%20s%C6%A1%20GCN%20-%20Nguy%E1%BB%85n%20V%C4%83n%20%C4%90%E1%BB%A9c.pdf")
+    # Tên ASCII (bộ cài / gói mã thường không dấu) cũng đủ hai bản, filename* giữ nguyên tên.
+    assert dau_ten_file('BaNin_0.2.0_x64-setup.exe') == (
+        'attachment; filename="BaNin_0.2.0_x64-setup.exe"; '
+        "filename*=UTF-8''BaNin_0.2.0_x64-setup.exe")
