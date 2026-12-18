@@ -33,6 +33,25 @@
   --gtdd-bieu-tuong: #5d5d5d;
   --gtdd-nhan-noi: #1f2937;
   --gtdd-toast: #2f2f2f;
+  /* Token màu còn lại (#1047 đợt 2): nền / viền / chữ trạng thái viết cứng ở CotTheoNgay, TheThua, FormDong,
+     ThanhTrangThai, LichSu, SplitPane, MapView, SafeMarkdown/ChuTo — giá trị sáng chép nguyên trạng đang dùng,
+     bản tối khai ở khối .dark. Màu trên ảnh / bản đồ / phần in / chữ ký giấy trắng / bảng màu biểu đồ-phân loại
+     giữ literal: đọc được ở cả hai chế độ hoặc là dữ liệu, không phải nền giao diện. */
+  --gtdd-vien-nhat: #f0f0f0;             /* vạch ngăn dòng bảng thẻ thửa / báo cáo ngày */
+  --gtdd-vien-ro: #d9d9d9;               /* khe kéo cột + viền chip loại (CotTheoNgay) */
+  --gtdd-vien-nhan: #b4b4b4;             /* viền nút dấu hỏi (TheThua) */
+  --gtdd-khe-keo: #cbd5e1;               /* tay nắm khe kéo hai khối (SplitPane) */
+  --gtdd-nen-cho: #e8e8e8;               /* nền chờ bản đồ nạp (MapView) */
+  --gtdd-nen-trang-thai: #f3f6fb;        /* thanh trạng thái rà soát + thanh Nam/Nữ-trạng thái (FormDong) */
+  --gtdd-vien-trang-thai: #dbe3ef;
+  --gtdd-nen-danh-dau: #fde68a;          /* đoạn chữ được tô khớp tìm (mark) */
+  --gtdd-nen-khac: #fff7d6;              /* ô số lệch bản đồ (TheThua) */
+  --gtdd-nen-chip-don: #455a64;          /* chip "Đơn:" trên thẻ thửa, chữ trắng */
+  --gtdd-chu-canh: #c2410c;              /* chữ thiếu / cảnh báo cam (CotTheoNgay) */
+  --gtdd-chu-canh-vang: #b26a00;         /* chữ sắp hết hạn (TheThua) */
+  --gtdd-chu-xoa: #9f1239;               /* giá trị cũ bị xoá trong lịch sử (LichSu del) */
+  --gtdd-chu-them: #166534;              /* giá trị mới trong lịch sử (LichSu ins) */
+  --gtdd-cham-sua: #3b82f6;              /* chấm ô đã có người sửa (FormDong) */
   --gtdd-dai-thu-gon: 60px;
   --gtdd-thanh-ben-rong: 280px;
   --gtdd-quan-tri-rong: 248px;           /* thanh bên của giao diện quản trị địa bàn (pages/quan_tri_dia_ban.vue) */
@@ -88,6 +107,23 @@
   --gtdd-bieu-tuong: #b4b4b4;
   --gtdd-nhan-noi: #ececec;
   --gtdd-toast: #2f2f2f;
+  /* Bản tối của token màu còn lại (#1047 đợt 2): nền trầm cùng họ màu, chữ trạng thái lấy bậc sáng đủ
+     tương phản trên nền #212121 (cam/vàng/đỏ/xanh ≥ 8,5 : 1; chữ #ececec trên nền đánh dấu ≥ 7,3 : 1). */
+  --gtdd-vien-nhat: #2c2c2c;
+  --gtdd-vien-ro: #3d3d3d;
+  --gtdd-vien-nhan: #6b6b6b;
+  --gtdd-khe-keo: #454545;
+  --gtdd-nen-cho: #2a2a2a;
+  --gtdd-nen-trang-thai: #232a35;
+  --gtdd-vien-trang-thai: #374151;
+  --gtdd-nen-danh-dau: #713f12;
+  --gtdd-nen-khac: #3a3413;
+  --gtdd-nen-chip-don: #546e7a;          /* sáng hơn một bậc để tách khỏi nền tối, chữ trắng ≥ 5,4 : 1 */
+  --gtdd-chu-canh: #fdba74;
+  --gtdd-chu-canh-vang: #fbbf24;
+  --gtdd-chu-xoa: #fda4af;
+  --gtdd-chu-them: #86efac;
+  --gtdd-cham-sua: #60a5fa;
   --gtdd-chu-ban-do: #ececec;
   --gtdd-nen-kinh: rgba(33,33,33,.92);
   --gtdd-vien-kinh: rgba(255,255,255,.18);

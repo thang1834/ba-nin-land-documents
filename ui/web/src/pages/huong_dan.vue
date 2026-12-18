@@ -341,5 +341,5 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 
 /* câu vừa mở bằng liên kết #…: nháy nền một lần rồi tắt */
 .gtdd-cau-den { animation: gtdd-cau-den 2.4s ease-out 1; border-radius: 6px; }
-@keyframes gtdd-cau-den { from { background: #fde68a; } to { background: transparent; } }
+@keyframes gtdd-cau-den { from { background: var(--gtdd-nen-danh-dau); } to { background: transparent; } }
 </style>
