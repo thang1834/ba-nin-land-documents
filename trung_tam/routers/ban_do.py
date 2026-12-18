@@ -10,12 +10,12 @@ GET /api/v1/dia-ban/{id}/ban-do/nhieu-to?so_to=a,b,…&cach=&bo=   lớp tất c
 GET /api/v1/dia-ban/{id}/ban-do/can-quy-chu?cach=                thửa Bước 1 cần quy chủ (cả xã)
 GET /api/v1/dia-ban/{id}/ban-do/tim-chu?q=                       thửa Bước 1 có tên chủ khớp (không dấu cũng được)
 GET /api/v1/dia-ban/{id}/ban-do/sheet-drive?tdp=                 file sheet TDP trên Drive {tdp, ten_file, url} (chưa ánh xạ → url None)
-POST /api/v1/dia-ban/{id}/ban-do/dong-bo-sheet                   ADMIN — {tdp, che_do: thu|ghi, ma_ke_hoach?}: đẩy trạng thái đơn CSDL lên sheet TDP Drive (D2, Python qua gateway)
+POST /api/v1/dia-ban/{id}/ban-do/dong-bo-sheet                   quyền sửa — {tdp, che_do: thu|ghi|tu_dong, ma_ke_hoach?}: tu_dong = kéo sửa trên sheet về CSDL rồi đẩy CSDL lên sheet (hai chiều, Python qua gateway)
 GET /api/v1/dia-ban/{id}/ban-do/thua?so_to=&ma=&cach=&tdp=       tab Quy chủ của thẻ thửa (giá trị lúc mở thẻ)
 PUT /api/v1/dia-ban/{id}/ban-do/quy-chu                          quyền sửa — {so_to, ma, gia_tri, goc, cach?, tdp?}: tự lưu ô đổi (mẫu tuyến
                                                                  ghi: Idempotency-Key, khóa theo thửa, nhật ký, sự kiện 'quy_chu')
 PUT /api/v1/dia-ban/{id}/ban-do/trang-thai-don                   quyền sửa — như /quy-chu cho tab Tiến độ đơn: {so_to, ma, gia_tri, goc, cach?, tdp?}
-PUT /api/v1/dia-ban/{id}/ban-do/trang-thai-don/hang-loat         quyền sửa — {ma: [...], trang_thai}: chỉ thửa đang 'đã kiểm, chưa ký' mới chuyển
+PUT /api/v1/dia-ban/{id}/ban-do/trang-thai-don/hang-loat         quyền sửa — {ma: [...], trang_thai?, in_lai?}: đổi các thửa đã chọn
 GET /api/v1/dia-ban/{id}/ban-do/dien-thoai?cach=&bo=             app Bá Nin Quét: cách xem có + danh sách tờ kèm phien_ban (mặc định tờ 2 cấp)
 GET /api/v1/dia-ban/{id}/ban-do/dien-thoai/to?so_to=&cach=&bo=   app Bá Nin Quét: tờ kèm tọa độ VN-2000 + chủ đã ghép (tối đa 40 tờ)"""
 
@@ -33,7 +33,7 @@ from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.loi import KHONG_CO, LoiApi
 from trung_tam import dong_bo_tdp, nhat_ky
 from trung_tam.sheet_tdp import sheet_drive
-from trung_tam.xac_thuc import ADMIN, DANG_NHAP, NguoiHienTai, kiem_quyen
+from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1/dia-ban/{id_}/ban-do')
 TDP = Query('', max_length=200)
@@ -93,40 +93,65 @@ def sheet_drive_tdp(id_: int, tdp: str = TDP, ai: NguoiHienTai = DANG_NHAP, phie
 
 class DongBoSheetVao(BaseModel):
     tdp: str = Field(max_length=200)
-    che_do: str = Field(max_length=10)          # 'thu' xem diff | 'ghi' ghi thật theo ma_ke_hoach của lượt thử
+    che_do: str = Field(max_length=10)          # 'thu' xem diff | 'ghi' ghi theo ma_ke_hoach | 'tu_dong' kéo về + đẩy lên
     ma_ke_hoach: str = Field('', max_length=100)
 
 
 @router.post('/dong-bo-sheet')
-def dong_bo_sheet(id_: int, vao: DongBoSheetVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    """Đẩy trạng thái đơn CSDL → sheet TDP trên Drive (D2, DB thắng; service account Editor 5 file).
-    Tuyến Python qua gateway có chủ đích: ghi .xlsx giữ autoFilter/filter views bằng openpyxl, Rust chưa có
-    tương đương. 'thu' chỉ đọc + diff + ma_ke_hoach; 'ghi' kiểm lại md5/ma_ke_hoach rồi mới upload + lưu mốc."""
+def dong_bo_sheet(id_: int, vao: DongBoSheetVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Đồng bộ trạng thái đơn CSDL ↔ sheet TDP trên Drive (service account Editor 5 file). Tuyến Python qua
+    gateway có chủ đích: ghi .xlsx giữ autoFilter/filter views bằng openpyxl, Rust chưa có tương đương.
+    'thu' chỉ đọc + diff đẩy + ma_ke_hoach; 'ghi' kiểm lại md5/ma_ke_hoach rồi mới upload + lưu mốc;
+    'tu_dong' (17/12/2026, realtime hai chiều): kéo sửa tay trên sheet về CSDL theo mốc (sheet đổi mà CSDL
+    chưa đổi), rồi đẩy CSDL lên sheet (DB thắng khi cả hai cùng sửa) — web lưu xong / mở tab Tiến độ là gọi,
+    không cần bấm Đẩy tay. Quyền sửa địa bàn (người sửa được trạng thái trên web thì đồng bộ được sheet)."""
     db = _db(phien, ai, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
     tdp = vao.tdp.strip()
-    phia_csdl = {}
-    for ma, g in phien.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri)
-                               .where(M.QuyChuSua.dia_ban_id == db.id)):
-        g = g or {}
-        if (g.get('TDP') or '').strip() != tdp:
-            continue
-        o = {cot: str(g[cot]).strip() for cot in dong_bo_tdp.COT_DONG_BO if cot in g and g[cot] is not None}
-        if o:
-            phia_csdl[(tdp, ma)] = o
+
+    def phia_csdl():
+        out = {}
+        for ma, g in phien.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri)
+                                   .where(M.QuyChuSua.dia_ban_id == db.id)):
+            g = g or {}
+            if (g.get('TDP') or '').strip() != tdp:
+                continue
+            o = {cot: str(g[cot]).strip() for cot in dong_bo_tdp.COT_DONG_BO if cot in g and g[cot] is not None}
+            if o:
+                out[(tdp, ma)] = o
+        return out
+
     try:
         if vao.che_do == 'thu':
-            return dong_bo_tdp.thu_day_drive(tdp, phia_csdl)
-        if vao.che_do != 'ghi':
-            raise LoiApi(422, 'du_lieu_sai', 'che_do phải là "thu" hoặc "ghi".')
-        kq = dong_bo_tdp.ghi_day_drive(tdp, phia_csdl, vao.ma_ke_hoach)
+            return dong_bo_tdp.thu_day_drive(tdp, phia_csdl())
+        if vao.che_do == 'tu_dong':
+            dl = BDT.du_lieu(phien, db.id, '', nho=False)
+            day_du = {ma: {cot: rec.get(cot, '') for cot in dong_bo_tdp.COT_DONG_BO}
+                      for ma, rec in dl['gd1'].items() if (rec.get('TDP') or '').strip() == tdp}
+            keo = dong_bo_tdp.keo_tu_drive(tdp, day_du)
+            ap = BDT.ap_dung_keo_sheet(phien, ai, db, tdp, keo['se_keo'])
+            phien.flush()
+            thu = dong_bo_tdp.thu_day_drive(tdp, phia_csdl())
+            kq = dong_bo_tdp.ghi_day_drive(tdp, phia_csdl(), thu['ma_ke_hoach'])
+            if not kq['da_ghi']:
+                dong_bo_tdp.luu_moc(tdp, keo['moc_de_xuat'])
+            kq = {**kq, 'da_keo': ap['da_keo'], 'keo_bo_qua': ap['bo_qua'] + keo['bo_qua'],
+                  'xung_dot_keo': keo['xung_dot'],
+                  'cau': f"Kéo {len(ap['da_keo'])} thửa từ sheet về, đẩy {kq['da_ghi']} ô lên sheet"
+                         + (f", {len(keo['xung_dot'])} ô xung đột giữ giá trị trên web" if keo['xung_dot'] else '')
+                         + '.'}
+        elif vao.che_do == 'ghi':
+            kq = dong_bo_tdp.ghi_day_drive(tdp, phia_csdl(), vao.ma_ke_hoach)
+        else:
+            raise LoiApi(422, 'du_lieu_sai', 'che_do phải là "thu", "ghi" hoặc "tu_dong".')
     except dong_bo_tdp.DongBoLoi as e:
         raise LoiApi(e.status, 'dong_bo_sheet', e.cau) from None
-    if kq['da_ghi']:
+    if kq.get('da_ghi') or kq.get('da_keo'):
         nhat_ky.ghi(phien, ai, 'sua', 'sheet_tdp_drive', tdp, dia_ban_id=db.id,
-                    truoc={'md5': kq['md5_truoc']},
-                    sau={'md5': kq['md5_sau'], 'so_o': kq['da_ghi'], 'sao_luu': kq['sao_luu']})
+                    truoc={'md5': kq.get('md5_truoc')},
+                    sau={'md5': kq.get('md5_sau'), 'so_o': kq.get('da_ghi', 0),
+                         'da_keo': kq.get('da_keo', []), 'sao_luu': kq.get('sao_luu')})
     return kq
-
 
 @router.get('/thua')
 def the_thua(id_: int, so_to: str = Query(..., max_length=30), ma: str = Query(..., max_length=80), cach: str = Query('', max_length=20),
@@ -173,8 +198,9 @@ def trang_thai_don(id_: int, vao: TrangThaiDonVao, ai: NguoiHienTai = DANG_NHAP,
 
 
 class TrangThaiDonHangLoatVao(BaseModel):
-    ma: list[str]                           # mã tờ-thửa, tối đa BDT.HANG_LOAT_TOI_DA (kiểm trong hàm)
-    trang_thai: str = Field(max_length=30)
+    ma: list[str]                           # mã tờ-thửa đã chọn, tối đa BDT.HANG_LOAT_TOI_DA (kiểm trong hàm)
+    trang_thai: str | None = Field(None, max_length=30)   # None = không đổi cột này; '' = xóa đánh dấu
+    in_lai: str | None = Field(None, max_length=30)
 
 
 @router.put('/trang-thai-don/hang-loat')
@@ -184,7 +210,7 @@ def trang_thai_don_hang_loat(id_: int, vao: TrangThaiDonHangLoatVao, ai: NguoiHi
     kiem_quyen(phien, ai, id_, 'sua')
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
-    kq = BDT.chuyen_trang_thai_don_hang_loat(phien, ai, db, vao.ma, vao.trang_thai)
+    kq = BDT.chuyen_trang_thai_don_hang_loat(phien, ai, db, vao.ma, vao.trang_thai, vao.in_lai)
     return dong_bo.tra_loi(phien, lap, 200, kq)
 
 

@@ -21,6 +21,8 @@ export interface SheetDrive { tdp: string; ten_file: string | null; url: string 
 export interface KetQuaDongBo {
   tdp: string; ten_file?: string; se_ghi: number; giong_nhau: number; bo_qua: number; xung_dot: number
   ma_ke_hoach?: string; da_ghi?: number; cau?: string
+  /** tu_dong hai chiều: thửa đã kéo từ sheet về CSDL + ô xung đột giữ giá trị web. */
+  da_keo?: string[]; xung_dot_keo?: { ma: string; cot: string; tren_sheet: string; phia_csdl: string; ly_do: string }[]
   chi_tiet_ghi: { ma: string; cot: string; tren_sheet: string; phia_csdl: string; xung_dot?: string }[]
   chi_tiet_bo_qua: { ma: string; loai: string; ly_do: string }[]
 }
@@ -42,9 +44,9 @@ export interface DichQuyChu {
   the(tham: Record<string, string>): Promise<The>
   luu(than: Record<string, unknown>): Promise<KetQuaLuu>
   luuDon(than: Record<string, unknown>): Promise<KetQuaLuu>
-  chuyenHangLoat(ma: string[], trangThai: string): Promise<KetQuaHangLoat>
+  chuyenHangLoat(ma: string[], doi: { trang_thai?: string; in_lai?: string }): Promise<KetQuaHangLoat>
   sheetDrive(tdp: string): Promise<SheetDrive>
-  dongBoSheet(tdp: string, cheDo: 'thu' | 'ghi', maKeHoach?: string): Promise<KetQuaDongBo>
+  dongBoSheet(tdp: string, cheDo: 'thu' | 'ghi' | 'tu_dong', maKeHoach?: string): Promise<KetQuaDongBo>
   timChu(q: string): Promise<{ tong: number; ds: { ma: string; to: string; thua: string; chu: string; trang_thai_don?: string; in_lai?: string }[] }>
 }
 
