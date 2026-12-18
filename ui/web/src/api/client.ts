@@ -33,10 +33,18 @@ export class LoiApi extends Error {
   }
 }
 
-function tenTuHeader(cd: string | null, macDinh: string) {
+/** Tên file từ Content-Disposition: ưu tiên `filename*=UTF-8''…` (tên có dấu, RFC 5987 — #1041),
+ * thiếu/hỏng thì `filename="…"` ASCII, không có nữa thì `macDinh`. `%` không hợp lệ trong tên thường
+ * (ví dụ `100%.xlsx`) giữ nguyên văn thay vì để decodeURIComponent ném lỗi làm hỏng lượt tải. */
+export function tenTuHeader(cd: string | null, macDinh: string) {
   if (!cd) return macDinh
   const m = /filename\*=utf-8''([^;]+)/i.exec(cd) ?? /filename="?([^";]+)"?/i.exec(cd)
-  return m ? decodeURIComponent(m[1]!) : macDinh
+  if (!m) return macDinh
+  try {
+    return decodeURIComponent(m[1]!) || macDinh
+  } catch {
+    return m[1]! || macDinh
+  }
 }
 
 /** Lưu phản hồi tải file bằng tên máy chủ đặt (Content-Disposition), không có thì `macDinh`. */
