@@ -15,6 +15,15 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Test nền thôi để luồng thật chạy với app giả (19/12/2026): `test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh`
+  mock `tao_ung_dung` → `'app'` nhưng chỉ mock `lich_bao_cao_ngay.bat_dau`, thiếu
+  `so_theo_doi_sheet.bat_dau`/`phan_loai_sheet.bat_dau` nên hai luồng nền thật chạy với `app='app'`,
+  ngủ 300 giây rồi log traceback `AttributeError: 'str' object has no attribute 'state'`
+  (`so_theo_doi_sheet._vong`/`phan_loai_sheet._vong`) mỗi 5 phút suốt lượt Kiểm (thấy ở Kiểm #717;
+  nhiễu log, không đỏ test). Nay mock cả ba `bat_dau` và khẳng định cả ba nhận đúng app; rà soát:
+  `test_quan_sat` đã mock đủ ba, các test mock `tao_ung_dung` còn lại gọi `lich_nen.main` (không bật
+  luồng nền) nên không thiếu.
+
 - Header tải file cây tệp địa bàn đúng RFC 5987 (#1041, 18/12/2026): `GET /dia-ban/{id}/tep/tai`
   nhánh thường (cả Python `routers/tho.py` và Rust `tep/tho.rs`) thôi dùng `filename=` của
   FileResponse (tên có dấu như `<thôn> phân loại đất.xlsx` chỉ có `filename*`, thiếu bản ASCII dự
