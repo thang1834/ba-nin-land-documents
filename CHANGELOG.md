@@ -23,6 +23,8 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
   `tai_ve` → `tai_ve.bin`, đọc tên từ header không vỡ vì `%` không hợp lệ. Không đổi mẫu tên file
   xuất người dùng đang quen (báo cáo ngày, nhật ký, OCR, đơn in giữ nguyên chờ chốt riêng).
 
+- UI đợt 2 phần còn thiếu (#1049, 18/12/2026): ba lưới sửa viết thẳng (Sổ theo dõi, Rà soát OCR chế độ Bảng, Nhập đơn) có touch target 40 px trên màn cảm ứng như BangDuLieu, bo góc theo token, nền ô theo token nền (chế độ tối không còn ô trắng), EditableGrid thêm `aria-busy` khi đang tải.
+
 - Dịch thông báo lỗi máy chủ theo mã ổn định `ma` (#1046, 18/12/2026): English có bản dịch cho nhóm lỗi chung (phiên/quyền/dữ liệu/xung đột/quá tải/mất mạng…), tiếng Việt giữ nguyên chi tiết gốc, mã chưa dịch fallback câu gốc hoặc suy theo HTTP status.
 
 - Chế độ tối cho bản đồ Leaflet và biểu đồ (#1047, 18/12/2026): token kính/chữ bản đồ có bản tối, ảnh nền giảm sáng, nhãn/viền thửa tự đổi sáng khi đổi chế độ, tooltip/ghi nguồn Leaflet và tooltip biểu đồ theo nền tối; in tờ vẫn nền trắng.
