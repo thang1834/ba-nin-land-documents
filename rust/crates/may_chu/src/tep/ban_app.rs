@@ -6,6 +6,7 @@ use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
 use hyper::StatusCode;
+use hyper::header::{self, HeaderValue};
 
 use super::{TraTep, YeuCau, file_response, xong};
 use crate::UngDung;
@@ -362,7 +363,9 @@ pub async fn tep_goi_ma(yc: &YeuCau<'_>) -> Kq<TraTep> {
         ));
     };
     let f = std::fs::File::open(&duong).map_err(|_| LA)?;
-    let tl = file_response(f, "application/zip", Some(("attachment", ten)))?;
+    // #1034: gói mã tải có đăng nhập không đệm, như routers/goi_ma.py tep_goi_ma
+    let tl = file_response(f, "application/zip", Some(("attachment", ten)))?
+        .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
     xong(kn).await?;
     Ok(tl)
 }
