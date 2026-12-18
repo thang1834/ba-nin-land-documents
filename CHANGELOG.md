@@ -15,6 +15,8 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Chế độ tối cho bản đồ Leaflet và biểu đồ (#1047, 18/12/2026): token kính/chữ bản đồ có bản tối, ảnh nền giảm sáng, nhãn/viền thửa tự đổi sáng khi đổi chế độ, tooltip/ghi nguồn Leaflet và tooltip biểu đồ theo nền tối; in tờ vẫn nền trắng.
+
 - Thêm `CHANGELOG.md` ở gốc repo (17/12/2026), gom nhật ký thay đổi theo đợt 1–19
   (22/10–09/12/2026) từ `docs/nhat-ky-thay-doi.md`.
 

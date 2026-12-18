@@ -3,7 +3,7 @@
 // biến thể dark: theo lớp đó (kiểm trên @nuxt/ui 4.13.1), token --gtdd-*/--ui-* của mình khai bản tối ở khối .dark
 // trong assets/main.css. vite.config.ts vẫn colorMode: false (không dùng useColorMode của plugin, không thêm script
 // của @nuxtjs/color-mode): lớp .dark do tệp này quản duy nhất. Màu trạng thái thửa / chip nghiệp vụ không đổi ý
-// nghĩa; bản đồ Leaflet và biểu đồ còn nền sáng — việc riêng, ghi ở #1047.
+// nghĩa; bản đồ Leaflet và biểu đồ dùng cùng token tối (#1047).
 import { computed, ref } from 'vue'
 
 export type CheDo = 'he-thong' | 'sang' | 'toi'
