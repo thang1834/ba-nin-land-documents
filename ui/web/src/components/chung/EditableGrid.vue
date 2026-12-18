@@ -170,7 +170,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
 </script>
 
 <template>
-  <div ref="khung" class="gtdd-luoi flex flex-col gap-1">
+  <div ref="khung" class="gtdd-luoi flex flex-col gap-1" :aria-busy="dangTai || undefined">
     <div class="flex justify-end">
       <UDropdownMenu :items="menuCot" :content="{ align: 'end' }" :ui="{ content: 'max-h-96 overflow-auto' }">
         <UTooltip text="Ẩn / hiện cột">
@@ -225,12 +225,16 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
 
 <style scoped>
 /* scroll-padding-top: ô nhận tiêu điểm bằng phím ↑ không nằm khuất dưới hàng tiêu đề dính (12/11/2026) */
-.gtdd-luoi__khung { border: 1px solid var(--gtdd-vien); border-radius: 12px; scroll-padding-top: 36px; }
+.gtdd-luoi__khung { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); scroll-padding-top: 36px; }
 .gtdd-o { display: block; width: 100%; min-width: 7rem; height: 33px; padding: 0 8px; background: transparent; border: 0; outline: 0;
   font: inherit; color: inherit; line-height: 33px; overflow: hidden; text-overflow: ellipsis; }
-.gtdd-o:focus { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); background: #fff; }
+.gtdd-o:focus { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); background: var(--gtdd-nen); }
 .gtdd-o--khoa { color: var(--gtdd-bieu-tuong); }
 :deep(.gtdd-o-stt) { padding: 0 8px; text-align: right; color: var(--gtdd-chu-phu); font-variant-numeric: tabular-nums; }
 .gtdd-o--da-sua { background: #fef3c7; }
-.gtdd-o--loi { box-shadow: inset 0 0 0 2px #dc2626; }
+.gtdd-o--loi { box-shadow: inset 0 0 0 2px var(--ui-error); }
+/* Màn cảm ứng (#1049 đợt 2 còn thiếu): ô nhập / ô chọn trong lưới cao 40 px cho dễ chạm, như BangDuLieu. */
+@media (pointer: coarse) {
+  .gtdd-o { height: 40px; line-height: 40px; }
+}
 </style>
