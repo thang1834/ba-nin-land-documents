@@ -227,7 +227,7 @@ def test_to_sai_bi_tu_choi(tren_may_chu, may_khach):
     assert gui(noi_dung='@@').status_code == 422
     assert gui(noi_dung=base64.b64encode(gzip.compress(b'[1, 2]')).decode()).status_code == 422
     assert gui(bo='bo_khong_co').status_code == 404
-    assert gui().json() == {'them': 0, 'sua': 1, 'khong_doi': 0} and gui().json()['khong_doi'] == 1
+    assert gui().json() == {'them': 0, 'sua': 1, 'khong_doi': 0, 'canh_bao_nham_so_thua': {'so': 0, 'ds': []}} and gui().json()['khong_doi'] == 1
     assert may_khach.put(f'/api/v1/nhap/dia-ban/{db_id}/ban-do/bo', headers=admin,
                          json={'chinh': 'x', 'bo': [{'ma': 'y', 'ten': 'Y', 'mau': '#000'}]}).status_code == 422
 
@@ -241,6 +241,32 @@ def test_dong_goi_to_gon_va_on_dinh():
     assert sha2 == sha and set(gon) == {'to', 'loi', 'thua', 'xu_dong'} and 'la' not in gon['thua'][0] and gon['thua'][0]['so_thua'] == 1
     with pytest.raises(ValueError):
         BDT.mo_goi_to(b'abc')
+
+
+def test_hau_kiem_nham_so_thua_trong_to():
+    """Không cần CSDL (#1115): mẫu Hồng Thái tờ 27 = tờ 345 — đa giác 473,5 m² gán 246, phân loại chỉ có 345_249 cùng diện tích
+    (cột Diện tích dấu phẩy) → cảnh báo; so_thua đã khớp phân loại / diện tích lệch / so_khac không có trong phân loại → không."""
+    pl = {'345_249': {'Diện tích': '473,5'}}
+    thua = [{**_thua(246, 0), 'so_khac': [249], 'dien_tich': 473.5}]
+    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', thua, pl) == [
+        {'bo': 'hong_thai', 'to': '345', 'to_bo': '27', 'so_thua': 246, 'so_khac': 249, 'dien_tich': 473.5}]
+    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', thua, {**pl, '345_246': {'Diện tích': '100'}}) == []
+    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**thua[0], 'dien_tich': 200.0}], pl) == []
+    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**thua[0], 'so_khac': [250]}], pl) == []
+    # lệch trong ngưỡng 1 m² vẫn khớp; so_khac lặp / bằng so_thua không nhân đôi cảnh báo
+    assert len(BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_khac': [246, 249, 249], 'dien_tich': 474.4}], pl)) == 1
+
+
+def test_day_len_hau_kiem_nham_so_thua_canh_bao(tren_may_chu, ban_do_gia, tmp_path, may_khach, phien):
+    """#1115: tờ 5 bộ Nam Giả-Ở (tờ 2 cấp 25, nguồn đầu) đa giác gán 99, so_khac 2 khớp phân loại 25_2 + diện tích 100 → day_len in
+    cảnh báo, nhật ký day_len mang danh sách; import vẫn xong (chỉ cảnh báo, không chặn)."""
+    admin, db_id, _ = tren_may_chu
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [{**_thua(99, 0), 'so_khac': [2]}, _thua(3, 40, chu='')])
+    da_in = _day(may_khach, admin, tmp_path)
+    assert any('hậu kiểm nhầm số thửa: 1 đa giác' in s for s in da_in), da_in
+    assert any('tờ 25 (bộ nam_gia_o tờ 5): đang gán thửa 99, số khớp phân loại + diện tích 2 (100.0 m²)' in s for s in da_in), da_in
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ban_do', M.NhatKy.hanh_dong == 'day_len')).scalars().all()
+    assert any((n.sau or {}).get('canh_bao_nham_so_thua', {}).get('so') == 1 for n in nk), [n.sau for n in nk]
 
 
 # ------------------------------------------------------------------------------------------------ quy chủ trên máy chủ (16/11/2026)

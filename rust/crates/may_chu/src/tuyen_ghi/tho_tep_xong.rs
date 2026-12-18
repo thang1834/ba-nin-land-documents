@@ -210,6 +210,7 @@ struct ToKq {
     #[serde(flatten)]
     dem: Dem3To,
     loi: Vec<String>,
+    canh_bao_nham_so_thua: super::nhap_hau_kiem::CanhBao,
 }
 
 #[derive(Serialize)]
@@ -235,6 +236,8 @@ pub async fn tep_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     struct TomBanDo<'a> {
         bo: &'a str,
         to: &'a Dem3To,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        canh_bao_nham_so_thua: Option<&'a super::nhap_hau_kiem::CanhBao>,
     }
     g.ai.chi_admin()?;
     let id = g.id()?;
@@ -366,10 +369,26 @@ pub async fn tep_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             _ => dem.khong_doi += 1,
         }
     }
+    let cac_to_hk: Vec<(String, String)> = cac_to.iter().map(|t| (bo.clone(), t.so_to.clone())).collect();
+    let canh_bao = super::nhap_hau_kiem::canh_bao_nham_so_thua(g, v.dia_ban_id, Some(&cac_to_hk)).await?;
     if dem.them > 0 || dem.sua > 0 {
-        quan_tri_ban_do::bao_doi(g, v.dia_ban_id, "tho_ban_do", &TomBanDo { bo: &bo, to: &dem }).await?;
+        quan_tri_ban_do::bao_doi(
+            g,
+            v.dia_ban_id,
+            "tho_ban_do",
+            &TomBanDo {
+                bo: &bo,
+                to: &dem,
+                canh_bao_nham_so_thua: (canh_bao.so > 0).then_some(&canh_bao),
+            },
+        )
+        .await?;
     }
-    tom.to = Some(ToKq { dem, loi: Vec::new() });
+    tom.to = Some(ToKq {
+        dem,
+        loi: Vec::new(),
+        canh_bao_nham_so_thua: canh_bao,
+    });
     if !tep.is_empty() {
         let sau = CoViec { viec_id: v.id, tom: &tom };
         g.nhat_ky(NhatKy {
