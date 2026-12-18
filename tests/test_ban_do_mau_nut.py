@@ -36,5 +36,6 @@ def test_nen_kinh_du_dac_doc_tren_anh_ve_tinh():
     for chon in ('.gtdd-ban-do .kinh', '.gtdd-ban-do .leaflet-bar'):
         m = re.search(r'rgba\(255,255,255,\.(\d+)\)', _gia_tri(css, _quy_tac(css, chon)))
         assert m and int(m.group(1)) >= 85, chon
-    m = re.search(r'rgba\(255,255,255,\.(\d+)\)', _quy_tac(css, '.gtdd-ban-do .bdk .ds-ten'))
+    # danh sách tên đặc hơn kính thường: token --gtdd-nen-kinh-dac .98 (chế độ tối bản đồ từng gộp vào --gtdd-nen-kinh .88)
+    m = re.search(r'rgba\(255,255,255,\.(\d+)\)', _gia_tri(css, _quy_tac(css, '.gtdd-ban-do .bdk .ds-ten')))
     assert m and int(m.group(1)) >= 98

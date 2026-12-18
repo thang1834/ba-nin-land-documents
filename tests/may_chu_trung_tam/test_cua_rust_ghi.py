@@ -25,6 +25,13 @@ from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan, _phien
 
 KHOA_SU_KIEN = 731_420_001                      # dong_bo.KHOA_SU_KIEN
+# Đếm phiên đang CHỜ đúng khóa sự kiện ở đúng CSDL này: pg_locks là của cả cụm PostgreSQL, chạy song song (-n, mỗi tiến trình một
+# CSDL _gw*) thì khóa advisory bất kỳ ở CSDL khác cũng lọt vào câu đếm không lọc — _cho tưởng lần gửi đầu đã tới chỗ chờ khóa, thả
+# lần hai ra đua giữ chỗ khoa_lap, phía đến sau thành phía gốc, idempotent-replayed đảo phía (rs-py, Kiểm tổng #714). Khóa bigint
+# một số: (classid << 32) | objid, objsubid = 1.
+CHO_KHOA_SU_KIEN = ("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 "
+                    f"AND ((classid::bigint << 32) | objid::bigint) = {KHOA_SU_KIEN} "
+                    "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")
 GIO = re.compile(r'\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}(?::?\d{2})?)?')
 BO_HEADER = so_cua.BO_HEADER
 
@@ -639,9 +646,11 @@ def test_hai_lan_gui_cung_luc(may, dau, sau):
                  for i, kh in enumerate((getattr(may, dau), getattr(may, sau)))]
         try:
             luong[0].start()
-            _cho(may, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted", 1)
+            _cho(may, CHO_KHOA_SU_KIEN, 1)
             luong[1].start()
-            _cho(may, "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()", 2)
+            # lần sau đứng ở câu giữ chỗ khoa_lap (speculative insertion của ràng buộc duy nhất), không phải khóa Lock bất kỳ nào khác
+            _cho(may, "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() "
+                      "AND query ILIKE '%insert into khoa_lap%'", 1)
         finally:
             giu.execute(text('SELECT pg_advisory_unlock(:k)'), {'k': KHOA_SU_KIEN})
         for t in luong:
@@ -824,7 +833,7 @@ def test_khoa_lap_qua_48_gio_thi_lam_lai(may):
 def test_python_va_rust_cung_cho_mot_khoa_su_kien(may):
     """dong_bo.phat: Python và cửa giữ CÙNG khóa tư vấn tới commit — hai giao dịch phát sự kiện xếp hàng, id sự kiện theo thứ tự commit."""
     c = _gieo(may)
-    cho_khoa = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+    cho_khoa = CHO_KHOA_SU_KIEN          # lọc đúng khóa + đúng CSDL như test_hai_lan_gui_cung_luc, không đếm khóa của tiến trình song song
     kq = {}
     with may.engine.connect().execution_options(isolation_level='AUTOCOMMIT') as giu:
         giu.execute(text('SELECT pg_advisory_lock(:k)'), {'k': KHOA_SU_KIEN})
