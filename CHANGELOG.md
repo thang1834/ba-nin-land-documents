@@ -15,6 +15,15 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt đầu theo mô-đun (#1045, 19/12/2026): `scripts/dem_tuyen.py`
+  và `tests/test_dem_tuyen.py` chuyển định danh, comment, docstring sang tiếng
+  Anh chuyên nghiệp (`count_routes`/`python_routes`/`rust_routes`/`route_table`/
+  `summary`, khóa nội bộ `counts`/`python_only`/`unmatched_rust`/`rust_only`);
+  chỗ gọi còn lại trong `tests/test_tai_lieu_khop_ma.py` cập nhật cùng lúc.
+  Không đổi tên file, tham số CLI (`tom-tat`/`markdown`/`tuyen`), chuỗi in ra,
+  câu báo lỗi, tuyến API, khóa JSON hay cột CSDL — output ba chế độ + `--help`
+  giống hệt từng byte trước/sau.
+
 - Header tải file cây tệp địa bàn đúng RFC 5987 (#1041, 18/12/2026): `GET /dia-ban/{id}/tep/tai`
   nhánh thường (cả Python `routers/tho.py` và Rust `tep/tho.rs`) thôi dùng `filename=` của
   FileResponse (tên có dấu như `<thôn> phân loại đất.xlsx` chỉ có `filename*`, thiếu bản ASCII dự
