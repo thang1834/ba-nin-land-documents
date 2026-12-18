@@ -877,6 +877,36 @@ fn ap_dung(f: &Path, p_nk: &Path, tdp: &str) -> Result<usize, Loi2> {
 }
 
 /// `day_ban_do(gui, goc, ma, db_id, thu, hong, ghi_de_bo_ban_do)` → các phiên Bước 1 máy chủ đã nhận
+/// `day_len._in_canh_bao_nham`: in hậu kiểm nhầm số thửa (#1115) máy chủ trả kèm lượt import, tối đa 20 dòng đầu.
+fn in_canh_bao_nham(l: &Luot<'_>, so: i64, ds: &[J]) -> Kq<()> {
+    if so == 0 {
+        return Ok(());
+    }
+    l.in_ra(&format!(
+        "⚠ bản đồ — hậu kiểm nhầm số thửa: {so} đa giác so_thua không có trong phân loại nhưng so_khac khớp diện tích \
+         — đọc lại .dgn các tờ dưới đây rồi đẩy lại, không sửa tay CSDL"
+    ));
+    for d in ds.iter().take(20) {
+        l.in_ra(&format!(
+            "• tờ {} (bộ {} tờ {}): đang gán thửa {}, số khớp phân loại + diện tích {} ({} m²)",
+            s(lay(d, "to")?),
+            s(lay(d, "bo")?),
+            s(lay(d, "to_bo")?),
+            s(lay(d, "so_thua")?),
+            s(lay(d, "so_khac")?),
+            s(lay(d, "dien_tich")?)
+        ));
+    }
+    let da_in = ds.len().min(20) as i64;
+    if so > da_in {
+        l.in_ra(&format!(
+            "• … còn {} đa giác nữa (danh sách đầy đủ ở nhật ký day_len trên máy chủ)",
+            so - da_in
+        ));
+    }
+    Ok(())
+}
+
 fn day_ban_do(l: &mut Luot<'_>, dd: &CuaDiaBan, db_id: &str, mut bd: ban_do::BanDo, ghi_de_bo: bool) -> Kq<Vec<String>> {
     let mut hoan = HoanTac::default();
     let keo = keo_quy_chu(l, dd, db_id, &mut hoan).and_then(|moi| if moi { ban_do::buoc_1(dd).map(Some) } else { Ok(None) });
@@ -890,6 +920,8 @@ fn day_ban_do(l: &mut Luot<'_>, dd: &CuaDiaBan, db_id: &str, mut bd: ban_do::Ban
             return Err(e);
         }
     }
+    // gộp hậu kiểm từng lô tờ; chỉ in khi không đẩy phân loại (bước đó hậu kiểm toàn bộ) — như bản Python
+    let (mut canh_bao_so, mut canh_bao_ds) = (0i64, Vec::new());
     if !bd.bo.is_empty() {
         let ds_bo: Vec<J> = bd
             .bo
@@ -975,6 +1007,14 @@ fn day_ban_do(l: &mut Luot<'_>, dd: &CuaDiaBan, db_id: &str, mut bd: ban_do::Ban
                     them += so(&kq, "them")?;
                     sua += so(&kq, "sua")?;
                     so(&kq, "khong_doi")?;
+                    if let Some(cb) = kq.lay("canh_bao_nham_so_thua") {
+                        canh_bao_so += so(cb, "so")?;
+                        for d in cac(cb, "ds")? {
+                            if canh_bao_ds.len() < 20 {
+                                canh_bao_ds.push(d.clone());
+                            }
+                        }
+                    }
                     byte_tai += co_lo;
                     co_lo = 0;
                 }
@@ -1015,6 +1055,9 @@ fn day_ban_do(l: &mut Luot<'_>, dd: &CuaDiaBan, db_id: &str, mut bd: ban_do::Ban
                 ));
                 giu.push(tdp.clone());
             }
+            if let Some(cb) = kq.lay("canh_bao_nham_so_thua") {
+                in_canh_bao_nham(l, so(cb, "so")?, cac(cb, "ds")?)?;
+            }
             return Ok(bd
                 .b1
                 .phan_loai
@@ -1024,6 +1067,7 @@ fn day_ban_do(l: &mut Luot<'_>, dd: &CuaDiaBan, db_id: &str, mut bd: ban_do::Ban
                 .collect());
         }
     }
+    in_canh_bao_nham(l, canh_bao_so, &canh_bao_ds)?;
     Ok(Vec::new())
 }
 

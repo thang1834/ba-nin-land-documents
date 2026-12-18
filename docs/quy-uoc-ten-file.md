@@ -35,6 +35,10 @@ Tên định danh trong mã mới theo [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-ti
   (không cụt chữ) trong `filename="..."` và tên đầy đủ trong
   `filename*=UTF-8''<percent-encoded>`. Không đặt tên có dấu thẳng vào
   `filename=` không mã hóa — trình duyệt và proxy có thể làm mojibake.
+  Tuyến tải file cây tệp địa bàn (`GET /dia-ban/{id}/tep/tai`, hai bản
+  Python/Rust) áp dụng mẫu này từ 18/12/2026 (#1041). Phía web, thiếu
+  header thì tên dự phòng phải có đuôi (`tai_ve.bin`), không để file
+  không đuôi trong thư mục Downloads.
 - Đơn ĐKĐĐ giao in: một PDF gộp tên
   `Don_DKDD_<TDP>_<yyyy-mm-dd>_<HHmm>_<n>_don.pdf`; bản sửa lại thêm
   `_ban2`, `_ban3` thay vì `_v2` không rõ giờ.

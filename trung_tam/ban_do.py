@@ -23,6 +23,7 @@ của ba bảng; bản gọn đã đóng gói của lớp tất cả tờ theo m
 import gzip
 import hashlib
 import json
+import math
 import threading
 import unicodedata
 from collections import OrderedDict
@@ -1011,6 +1012,116 @@ def ap_phan_loai(phien, db, cac_tdp, quy_chu):
     for dau in range(0, len(qc), 2000):
         phien.execute(insert(M.QuyChuThua), qc[dau:dau + 2000])
     return {'so_thua': len(dong), 'so_tdp': len(cac_tdp), 'so_quy_chu': len(qc)}
+
+
+# ------------------------------------------------------------------------------------------------------------ hậu kiểm nhầm số thửa (#1115)
+CANH_BAO_NHAM_TOI_DA = 100              # số dòng cảnh báo trả kèm một lượt import (tổng vẫn đếm đủ ở 'so')
+LECH_DIEN_TICH_M2 = 1.0                 # như ui/core/ban_do.LECH_DIEN_TICH_*: diện tích coi là khớp khi lệch không quá 1 m² hoặc 1 %
+LECH_DIEN_TICH_TY_LE = 0.01
+
+
+def _so_thua_nguyen(v):
+    """Số thửa của đa giác / so_khac → int; dạng lạ (chữ không phải số, số thập phân, bool) → None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float) and v.is_integer() and abs(v) < 2**53:
+        return int(v)
+    if isinstance(v, str) and v.strip().isascii() and v.strip().isdigit():
+        return int(v.strip())
+    return None
+
+
+def _dien_tich_so(v):
+    """Diện tích nhãn của đa giác / cột Diện tích của phân loại → float dương; chữ '473,5' / '1.234,5' đọc như số thập phân Việt;
+    dạng lạ / không dương / không hữu hạn → None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, str):
+        s = ''.join(v.split())
+        if '_' in s:
+            return None
+        if ',' in s and '.' in s:
+            s = s.replace('.', '').replace(',', '.')
+        elif ',' in s:
+            s = s.replace(',', '.')
+        try:
+            v = float(s)
+        except ValueError:
+            return None
+    if not isinstance(v, (int, float)):
+        return None
+    v = float(v)
+    return v if math.isfinite(v) and v > 0 else None
+
+
+def nham_so_thua_trong_to(bo, to, to_bo, thua_ds, phan_loai):
+    """Đa giác nghi gán nhầm số thửa trong một tờ lớp chính (#1115, rà soát Việt Yên 16/12/2026: 48 mẫu chắc chắn, vd tờ 345 đa giác
+    473,5 m² gán 246 trong khi phân loại chỉ có 345_249): so_thua KHÔNG có trong phan_loai ({Mã tờ-thửa: dòng Bước 1}) nhưng một số
+    trong so_khac có trong phan_loai và diện tích nhãn của đa giác khớp cột Diện tích của số đó (lệch ≤ 1 m² hoặc ≤ 1 %). so_thua đã
+    khớp phân loại thì không cảnh báo dù so_khac cũng khớp. → [{'bo', 'to' (tờ hiện / 2 cấp), 'to_bo' (tờ trong bộ), 'so_thua',
+    'so_khac' (số khớp), 'dien_tich'}] theo thứ tự đa giác / so_khac. Bản Rust: tuyen_ghi/nhap_hau_kiem.rs."""
+    BD = loi()[0]
+    out = []
+    for t in thua_ds or []:
+        if not isinstance(t, dict):
+            continue
+        so = _so_thua_nguyen(t.get('so_thua'))
+        if so is None or BD.ma_to_thua(to, so) in phan_loai:
+            continue
+        dt = _dien_tich_so(t.get('dien_tich'))
+        if dt is None or not isinstance(t.get('so_khac'), list):
+            continue
+        da_xet = set()
+        for khac in t['so_khac']:
+            k = _so_thua_nguyen(khac)
+            if k is None or k == so or k in da_xet:
+                continue
+            da_xet.add(k)
+            dong = phan_loai.get(BD.ma_to_thua(to, k))
+            dt_pl = _dien_tich_so(dong.get('Diện tích')) if isinstance(dong, dict) else None
+            if dt_pl is not None and (abs(dt - dt_pl) <= LECH_DIEN_TICH_M2
+                                      or abs(dt - dt_pl) <= LECH_DIEN_TICH_TY_LE * max(dt, dt_pl)):
+                out.append({'bo': bo, 'to': str(to), 'to_bo': str(to_bo), 'so_thua': so, 'so_khac': k, 'dien_tich': dt})
+    return out
+
+
+def canh_bao_nham_so_thua(phien, db, cac_to=None):
+    """Hậu kiểm sau import bản đồ / phân loại (#1115): đối chiếu tờ lớp chính (nguồn đầu của tờ 2 cấp khi địa bàn xem hai cấp, không thì
+    bộ chính — đúng lớp ghép Bước 1 ở mot_to) với phan_loai_thua đang có. cac_to = [(mã bộ, tờ trong bộ)] vừa import thì chỉ xét các
+    tờ đó thuộc lớp chính; None = mọi tờ lớp chính (lượt thay phân loại). Chỉ cảnh báo, không chặn import: số đúng nằm ở so_khac thì
+    đọc lại .dgn rồi đẩy lại, không sửa tay CSDL. Tờ hỏng không giải nén được thì bỏ qua (lỗi tờ đã báo ở trang Bản đồ).
+    → {'so': tổng số đa giác nghi nhầm, 'ds': tối đa CANH_BAO_NHAM_TOI_DA dòng của nham_so_thua_trong_to, xếp theo tờ / bộ / số}."""
+    phan_loai = {}
+    for ma, gt in phien.execute(select(M.PhanLoaiThua.ma_to_thua, M.PhanLoaiThua.gia_tri)
+                                .where(M.PhanLoaiThua.dia_ban_id == db.id)
+                                .order_by(M.PhanLoaiThua.thu_tu_tdp, M.PhanLoaiThua.id)):
+        phan_loai.setdefault(ma, gt)
+    if not phan_loai:
+        return {'so': 0, 'ds': []}
+    BD = loi()[0]
+    bo, theo_bo, tep = cac_bo(phien, db.id)
+    hc = BD.to_hai_cap(bo, theo_bo, quy_doi(db))
+    if hc:
+        lop_chinh = [(ng[0]['bo'], ng[0]['to_cu'], to_hien) for to_hien, ng in hc.items()]
+    elif bo['chinh']:
+        lop_chinh = [(bo['chinh'], t, t) for t in theo_bo[bo['chinh']]]
+    else:
+        lop_chinh = []
+    if cac_to is not None:
+        can = {(str(b), str(t)) for b, t in cac_to}
+        lop_chinh = [x for x in lop_chinh if (x[0], str(x[1])) in can]
+    khoa_to = lambda t: (0, int(t), '') if str(t).isascii() and str(t).isdigit() else (1, 0, str(t))  # noqa: E731 — tờ số trước, tờ chữ sau
+    ds = []
+    for ma_bo, to_bo, to_hien in sorted(lop_chinh, key=lambda x: (khoa_to(x[2]), x[0])):
+        try:
+            tj = doc_to(phien, *tep[(ma_bo, str(to_bo))])
+        except (KeyError, ValueError, OSError):
+            continue
+        ds += nham_so_thua_trong_to(ma_bo, to_hien, to_bo, tj.get('thua'), phan_loai)
+    ds.sort(key=lambda d: (khoa_to(d['to']), d['bo'], d['so_thua'], d['so_khac']))
+    return {'so': len(ds), 'ds': ds[:CANH_BAO_NHAM_TOI_DA]}
 
 
 def giu_buoc_1_may_tho(phien, db, cac_tdp):
