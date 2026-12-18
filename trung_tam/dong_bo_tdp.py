@@ -543,3 +543,81 @@ def ghi_day_drive(tdp, phia_csdl, ma_ke_hoach, drive=None, thu_muc=None, luc=Non
                 'cau': f'Đã đẩy {kq["da_ghi"]} ô lên sheet {f["ten_file"]} và kiểm chứng đạt.'}
     finally:
         khoa.release()
+
+
+# ------------------------------------------------------------------ kéo sheet → CSDL (hai chiều, 17/12/2026)
+def ke_hoach_keo_sheet(tdp, phia_csdl_day_du, sheet, moc=None):
+    """Kế hoạch kéo sửa tay trên sheet về CSDL theo mốc lần đồng bộ trước (không ghi gì).
+
+    phia_csdl_day_du = {mã: {cột CSDL: giá trị hiện tại}} cho MỌI thửa của TDP (kể cả trống);
+    sheet = doc_sheet_tdp(...). Luật theo từng ô, so với mốc:
+    - sheet == CSDL → khớp, gieo/cập nhật mốc.
+    - sheet đổi so mốc, CSDL còn bằng mốc (hoặc chưa có mốc mà CSDL trống) → kéo sheet về CSDL.
+    - CSDL đổi so mốc, sheet còn bằng mốc → không kéo (lượt đẩy sẽ ghi CSDL lên sheet).
+    - cả hai cùng đổi khác nhau → xung đột, DB thắng (Walter chốt 15/12): không kéo, liệt kê.
+    - chưa có mốc, cả hai có giá trị khác nhau → xung đột DB thắng như trên.
+    - giá trị sheet ngoài danh mục / ô công thức / trùng dòng nguồn → bỏ qua + lý do.
+    → {'se_keo', 'xung_dot', 'bo_qua', 'giong_nhau', 'moc_de_xuat'}; mốc đề xuất chỉ lưu sau khi
+    đã áp kéo + đẩy xong (router), để lần sau phân biệt được phía nào vừa sửa."""
+    moc_o = dict((moc or {}).get('o') or {})
+    moc_moi = dict(moc_o)
+    se_keo, xung_dot, bo_qua, giong = [], [], [], 0
+    for ma in sorted(sheet):
+        dong_ds = sheet[ma]
+        if ma not in phia_csdl_day_du:
+            continue                       # thửa trên sheet không thuộc TDP/danh sách này — không đoán
+        if len(dong_ds) > 1:
+            bo_qua.append({'ma': ma, 'loai': 'trung_dong_nguon',
+                           'ly_do': f'Thửa {ma} có {len(dong_ds)} dòng nguồn trên sheet — không kéo.'})
+            continue
+        dong = dong_ds[0]
+        for cot_csdl, (cot_sheet, danh_muc) in COT_DONG_BO.items():
+            o = dong['o'][cot_sheet]
+            tren, csdl = o['gia_tri'], chuan(phia_csdl_day_du[ma].get(cot_csdl))
+            khoa = khoa_moc(tdp, ma, cot_sheet)
+            chung = {'ma': ma, 'cot_csdl': cot_csdl, 'cot': cot_sheet, 'sheet': dong['sheet'],
+                     'dia_chi': o['dia_chi'], 'tren_sheet': tren, 'phia_csdl': csdl, 'moc': moc_o.get(khoa)}
+            if o['cong_thuc']:
+                bo_qua.append({**chung, 'loai': 'o_cong_thuc', 'ly_do': 'Ô sheet là công thức — không kéo.'})
+            elif tren not in danh_muc:
+                bo_qua.append({**chung, 'loai': 'gia_tri_la',
+                               'ly_do': f'Giá trị trên sheet {tren!r} ngoài danh mục cột {cot_sheet} — không kéo.'})
+            elif tren == csdl:
+                giong += 1
+                moc_moi[khoa] = tren
+            elif khoa in moc_o and tren != moc_o[khoa] and csdl == moc_o[khoa]:
+                se_keo.append(chung)
+                moc_moi[khoa] = tren
+            elif khoa not in moc_o and not csdl:
+                se_keo.append(chung)       # chưa mốc, CSDL trống: sheet là nơi giữ trạng thái → kéo về
+                moc_moi[khoa] = tren
+            elif khoa in moc_o and tren == moc_o[khoa]:
+                pass                       # chỉ CSDL đổi — lượt đẩy lo, mốc cập nhật ở kế hoạch đẩy
+            else:
+                xung_dot.append({**chung, 'loai': 'ca_hai_cung_sua',
+                                 'ly_do': 'Cả sheet và CSDL cùng đổi khác nhau — DB thắng, giữ giá trị trên web.'})
+    return {'se_keo': se_keo, 'xung_dot': xung_dot, 'bo_qua': bo_qua, 'giong_nhau': giong,
+            'moc_de_xuat': {'phien_ban': 1, 'o': moc_moi}}
+
+
+def keo_tu_drive(tdp, phia_csdl_day_du, drive=None, thu_muc=None):
+    """Đọc sheet TDP trên Drive + lập kế hoạch kéo về (không ghi CSDL, không lưu mốc — router áp dụng
+    rồi đẩy ngược và mới lưu mốc gộp). Trả kế hoạch kèm md5/modified_time của file đã đọc."""
+    drive = drive or DriveServiceAccount()
+    f = FILE_TDP_MAC_DINH.get(tdp)
+    if not f:
+        raise DongBoLoi(422, f'TDP {tdp} chưa có file sheet trên Drive — chưa đồng bộ được.')
+    tt = drive.thong_tin(f['drive_id'])
+    noi_dung = drive.tai(f['drive_id'])
+    md5 = hashlib.md5(noi_dung).hexdigest()
+    if tt.get('md5Checksum') and tt['md5Checksum'] != md5:
+        raise DongBoLoi(502, 'File tải về không khớp md5 Drive báo — dừng, thử lại.')
+    kh = ke_hoach_keo_sheet(tdp, phia_csdl_day_du, doc_sheet_tdp(noi_dung), doc_moc(tdp, thu_muc))
+    return {'tdp': tdp, 'ten_file': f['ten_file'], 'modified_time': tt.get('modifiedTime'), 'md5': md5, **kh}
+
+
+def luu_moc(tdp, moc, thu_muc=None):
+    """Lưu mốc đồng bộ (sau khi kéo + đẩy đều xong và kiểm chứng đạt)."""
+    thu_muc = Path(thu_muc or os.environ.get('BANIN_DONG_BO_TDP_THU_MUC', THU_MUC_MAC_DINH))
+    thu_muc.mkdir(parents=True, exist_ok=True)
+    duong_moc(tdp, thu_muc).write_text(json.dumps(moc, ensure_ascii=False, indent=1), encoding='utf-8')

@@ -109,3 +109,34 @@ def test_khong_co_o_nao_can_ghi_thi_khong_upload(tmp_path):
     assert thu['se_ghi'] == 0 and thu['giong_nhau'] == 2
     kq = DB.ghi_day_drive('Mỏ Thổ', PHIA, thu['ma_ke_hoach'], drive=drive, thu_muc=tmp_path)
     assert kq['da_ghi'] == 0 and drive.da_upload == 0
+
+
+# ------------------------------------------------------------------ kéo sheet → CSDL (hai chiều 17/12/2026)
+DAY_DU = {'251_10': {'Trạng thái đơn': '', 'In lại': ''}}
+
+
+def test_keo_sheet_sua_tay_ve_csdl_theo_moc():
+    sheet = DB.doc_sheet_tdp(_xlsx(trang_thai='đã thu đơn', in_lai='chưa in'))
+    moc = {'o': {'Mỏ Thổ|251_10|Trạng thái': '', 'Mỏ Thổ|251_10|In lại': ''}}
+    kh = DB.ke_hoach_keo_sheet('Mỏ Thổ', DAY_DU, sheet, moc)
+    assert [(x['cot_csdl'], x['tren_sheet']) for x in kh['se_keo']] == [
+        ('Trạng thái đơn', 'đã thu đơn'), ('In lại', 'chưa in')]
+    assert not kh['xung_dot']
+
+
+def test_keo_chua_moc_csdl_trong_thi_lay_sheet_ca_hai_co_gia_tri_thi_db_thang():
+    sheet = DB.doc_sheet_tdp(_xlsx(trang_thai='đã thu đơn'))
+    kh = DB.ke_hoach_keo_sheet('Mỏ Thổ', DAY_DU, sheet, None)
+    assert [x['tren_sheet'] for x in kh['se_keo']] == ['đã thu đơn']
+    kh2 = DB.ke_hoach_keo_sheet('Mỏ Thổ', {'251_10': {'Trạng thái đơn': 'bán', 'In lại': ''}}, sheet, None)
+    assert not kh2['se_keo'] and len(kh2['xung_dot']) == 1
+
+
+def test_keo_ca_hai_cung_sua_thi_xung_dot_csdl_doi_sheet_nguyen_thi_khong_keo():
+    sheet = DB.doc_sheet_tdp(_xlsx(trang_thai='đã thu hồi'))
+    moc = {'o': {'Mỏ Thổ|251_10|Trạng thái': 'đã kiểm, chưa ký'}}
+    kh = DB.ke_hoach_keo_sheet('Mỏ Thổ', {'251_10': {'Trạng thái đơn': 'đã thu đơn', 'In lại': ''}}, sheet, moc)
+    assert not kh['se_keo'] and len(kh['xung_dot']) == 1
+    sheet2 = DB.doc_sheet_tdp(_xlsx(trang_thai='đã kiểm, chưa ký'))
+    kh2 = DB.ke_hoach_keo_sheet('Mỏ Thổ', {'251_10': {'Trạng thái đơn': 'đã thu đơn', 'In lại': ''}}, sheet2, moc)
+    assert not kh2['se_keo'] and not kh2['xung_dot']      # chỉ CSDL đổi → lượt đẩy lo
