@@ -15,6 +15,15 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Kiểm: tắt keep-alive cho mọi `httpx.Client` socket thật trong `tests/` (73 chỗ còn lại +
+  transport của `http_that.may_khach`; 4 chỗ đã tắt từ #1092/#714) — máy khách sống qua khoảng
+  nghỉ gieo/so ảnh/chạy tiến trình con vượt hạn keep-alive của uvicorn (5 giây) thì kết nối pool
+  đã bị đóng, yêu cầu ghi kế tiếp vỡ `WinError 10053` (`test_dau_vao_la_nhu_python`, Kiểm tổng
+  #716; trước đó #714 đỏ cùng họ ở file khác). Kèm lọc đúng khóa + đúng CSDL cho 3 chỗ soi
+  `pg_locks` còn lại (`test_cua_rust_tiep_nhan_anh`, `test_lich_bao_cao_ngay_rust`,
+  `test_nen_hang_viec`) theo mẫu `CHO_KHOA_SU_KIEN` — `pg_locks` là của cả cụm PostgreSQL, tiến
+  trình song song ở CSDL thử khác chờ cùng khóa cũng lọt vào câu đếm không lọc.
+
 - Kiểm: sửa flake biên phút `test_a6_so_nhieu_bang` (Kiểm tổng #715 đỏ duy nhất test này, lệch
   trường `luc` 22:26/22:27) — `_chuan` trong `test_cua_rust_chia_gop_a5a6a7.py` nay chuẩn hóa cả
   giờ hiện `DD/MM/YYYY HH:MM` của `gio_hien` (`luc`/`gop`/`da_gop`, nhãn "Bảng lúc chia …") theo
