@@ -15,6 +15,12 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- UI đợt 2 phần còn lại (#1049, 19/12/2026): màu trạng thái viết thẳng ở lưới Rà soát OCR, lưới Nhập đơn,
+  Sổ theo dõi và khung xem ảnh chuyển sang token `--gtdd-*` với đúng giá trị cũ (chưa đổi màu chế độ tối);
+  màu trạng thái bản đồ Leaflet thành hằng số JS dùng chung; bỏ token thời gian `--gtdd-thoi-gian*` không
+  nơi nào dùng và prop `loi`/`onThuLai` của BangDuLieu không nơi gọi nào dùng (các trang vẫn hiện lỗi bằng
+  cảnh báo riêng như trước). Không đổi hình hay hành vi.
+
 - Header tải file cây tệp địa bàn đúng RFC 5987 (#1041, 18/12/2026): `GET /dia-ban/{id}/tep/tai`
   nhánh thường (cả Python `routers/tho.py` và Rust `tep/tho.rs`) thôi dùng `filename=` của
   FileResponse (tên có dấu như `<thôn> phân loại đất.xlsx` chỉ có `filename*`, thiếu bản ASCII dự
