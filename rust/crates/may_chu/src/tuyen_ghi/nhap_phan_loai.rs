@@ -216,8 +216,15 @@ async fn giu_buoc_1_may_tho(g: &mut Ghi<'_>, db: i64, cac: Vec<Tdp>) -> Kq<(Vec<
     Ok((ra, giu))
 }
 
-/// Chữ JSON (V có Rc, không qua điểm chờ): dòng nhật ký `bao_doi`, sự kiện `ban_do`, trả lời `{**kq, 'giu_may_chu'}`.
-fn in_ket_qua(cac: &[Tdp], giu: &[Giu], so_thua: usize, so_quy_chu: usize) -> Kq<(String, String, String)> {
+/// Chữ JSON (V có Rc, không qua điểm chờ): dòng nhật ký `bao_doi`, sự kiện `ban_do`, trả lời
+/// `{**kq, 'giu_may_chu', 'canh_bao_nham_so_thua'}` (hậu kiểm #1115 vào nhật ký chỉ khi có cảnh báo).
+fn in_ket_qua(
+    cac: &[Tdp],
+    giu: &[Giu],
+    so_thua: usize,
+    so_quy_chu: usize,
+    canh_bao: &super::nhap_hau_kiem::CanhBao,
+) -> Kq<(String, String, String)> {
     let so = |n: usize| V::So(i64::try_from(n).unwrap_or(i64::MAX));
     let mut kq = Tu::default();
     kq.dat("so_thua", so(so_thua));
@@ -246,11 +253,15 @@ fn in_ket_qua(cac: &[Tdp], giu: &[Giu], so_thua: usize, so_quy_chu: usize) -> Kq
     if !giu.is_empty() {
         tom_tat.dat("giu_may_chu", giu_v.clone());
     }
+    if canh_bao.so > 0 {
+        tom_tat.dat("canh_bao_nham_so_thua", canh_bao.v());
+    }
     let sau = in_ra(&V::Tu(tom_tat.clone()))?;
     let mut su_kien = Tu::default();
     su_kien.dat("hanh_dong", V::Chu("day_len".into()));
     su_kien.0.extend(tom_tat.0);
     kq.dat("giu_may_chu", giu_v);
+    kq.dat("canh_bao_nham_so_thua", canh_bao.v());
     Ok((sau, in_ra(&V::Tu(su_kien))?, in_ra(&V::Tu(kq))?))
 }
 
@@ -323,7 +334,9 @@ pub async fn phan_loai(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .execute(&mut *g.kn)
         .await?;
     }
-    let (sau, su_kien, than) = in_ket_qua(&cac, &giu, ma.len(), qc_ma.len())?;
+    // hậu kiểm nhầm số thửa (#1115) toàn bộ tờ lớp chính với phân loại vừa thay — như bản Python
+    let canh_bao = super::nhap_hau_kiem::canh_bao_nham_so_thua(g, db, None).await?;
+    let (sau, su_kien, than) = in_ket_qua(&cac, &giu, ma.len(), qc_ma.len(), &canh_bao)?;
     g.nhat_ky_v("day_len", "ban_do", Some(db.to_string()), None, Some(sau), Some(db))
         .await?;
     g.phat_v("sua", "ban_do", &db.to_string(), db, su_kien).await?;

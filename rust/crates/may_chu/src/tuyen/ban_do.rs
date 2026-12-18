@@ -141,7 +141,7 @@ async fn vao(yc: &YeuCau<'_>) -> Kq<(KetNoi, Ai, DiaBan)> {
 }
 
 /// trung_tam/ban_do.quy_doi(db): "quy_doi_to" của cột cau_hinh (chữ JSON), không thì bảng của chương trình, không thì None.
-pub(super) fn quy_doi(ma: &str, cau_hinh: Option<String>) -> Kq<J> {
+pub(crate) fn quy_doi(ma: &str, cau_hinh: Option<String>) -> Kq<J> {
     let ch = match cau_hinh {
         Some(s) => json::doc(s.as_bytes())?,
         None => J::Rong,
@@ -175,11 +175,11 @@ async fn su_kien_id(kn: &mut PgConnection) -> Kq<i64> {
 }
 
 /// cac_bo: bộ đang dùng theo thứ tự, bộ chính, tờ của từng bộ (xếp như paths.sap_xep_to), (mã bộ, tờ) → (id, sha256).
-pub(super) struct CacBo {
+pub(crate) struct CacBo {
     /// (mã, tên, màu, xã cũ)
-    pub(super) bo: Vec<(String, String, String, Option<String>)>,
-    chinh: Option<String>,
-    pub(super) theo_bo: Vec<Vec<String>>,
+    pub(crate) bo: Vec<(String, String, String, Option<String>)>,
+    pub(crate) chinh: Option<String>,
+    pub(crate) theo_bo: Vec<Vec<String>>,
     tep: HashMap<(String, String), (i64, String)>,
 }
 
@@ -197,7 +197,7 @@ impl CacBo {
     }
 
     /// `{'chinh', 'bo': {mã: {'ten', 'mau'[, 'xa_cu']}}}`
-    fn v(&self) -> Tu {
+    pub(crate) fn v(&self) -> Tu {
         let mut cac = Tu::default();
         for (ma, ten, mau, xa_cu) in &self.bo {
             let mut b = Tu::default();
@@ -214,7 +214,7 @@ impl CacBo {
         t
     }
 
-    fn theo_bo_v(&self) -> Tu {
+    pub(crate) fn theo_bo_v(&self) -> Tu {
         let mut t = Tu::default();
         for ((ma, ..), ds) in self.bo.iter().zip(&self.theo_bo) {
             o::dat(&mut t, ma, V::from(ds.clone()));
@@ -265,7 +265,7 @@ pub(super) fn sap_xep_to(mut ds: Vec<String>) -> Kq<Vec<String>> {
     Ok(k.into_iter().map(|x| x.1).collect())
 }
 
-pub(super) async fn cac_bo(kn: &mut PgConnection, db: i64) -> Kq<CacBo> {
+pub(crate) async fn cac_bo(kn: &mut PgConnection, db: i64) -> Kq<CacBo> {
     let mut cb = CacBo {
         bo: Vec::new(),
         chinh: None,

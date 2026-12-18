@@ -44,10 +44,21 @@ function tuongPhan(hexA: string, hexB: string): number {
 }
 
 describe('token giao diện đợt 2 (#1049)', () => {
-  it('đủ token khai đúng một lần ở main.css với giá trị nguyên trạng', () => {
+  it('đủ token sáng nguyên trạng; token bản đồ/bảng có thêm bản tối ở .dark (#1047)', () => {
+    const toi: Record<string, string> = {
+      '--gtdd-chu-ban-do': '#ececec',
+      '--gtdd-nen-kinh': 'rgba(33,33,33,.92)',
+      '--gtdd-vien-kinh': 'rgba(255,255,255,.18)',
+      '--gtdd-nen-bat': 'rgba(255,255,255,.16)',
+      '--gtdd-nen-re-kinh': 'rgba(255,255,255,.10)',
+      '--gtdd-do-loi': '#fca5a5',
+      '--gtdd-nen-re-bang': '#2a2a2a',
+    }
     for (const [ten, giaTri] of Object.entries(TOKEN)) {
       const khai = mainCss.match(new RegExp(`${ten}:\\s*([^;]+);`, 'g')) ?? []
-      expect(khai, ten).toEqual([`${ten}: ${giaTri};`])
+      expect(khai, ten).toEqual(toi[ten]
+        ? [`${ten}: ${giaTri};`, `${ten}: ${toi[ten]};`]
+        : [`${ten}: ${giaTri};`])
     }
   })
 

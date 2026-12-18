@@ -63,7 +63,7 @@
    localStorage). Nuxt UI đã có biến tối riêng, nhưng :root ở trên đè --ui-bg/--ui-text/… cả khi tối (cùng độ ưu tiên,
    đứng sau @import) nên phải khai lại đúng các biến đó ở đây. Kiểu ChatGPT tối: nền #212121, thanh bên #171717, chữ
    #ececec, chữ phụ #b4b4b4 (≥ 5,9 : 1 trên mọi nền dưới — tests/ngon-ngu-che-do.test.ts). Màu trạng thái giữ nguyên ý
-   nghĩa, chỉ lấy bậc sáng hơn cho đủ tương phản trên nền tối. Bản đồ / biểu đồ chưa theo (việc riêng ở #1047). */
+   nghĩa, chỉ lấy bậc sáng hơn cho đủ tương phản trên nền tối. Bản đồ / biểu đồ theo cùng token này (#1047). */
 .dark {
   --ui-primary: #ececec;
   --ui-bg: #212121;
@@ -88,6 +88,13 @@
   --gtdd-bieu-tuong: #b4b4b4;
   --gtdd-nhan-noi: #ececec;
   --gtdd-toast: #2f2f2f;
+  --gtdd-chu-ban-do: #ececec;
+  --gtdd-nen-kinh: rgba(33,33,33,.92);
+  --gtdd-vien-kinh: rgba(255,255,255,.18);
+  --gtdd-nen-bat: rgba(255,255,255,.16);
+  --gtdd-nen-re-kinh: rgba(255,255,255,.10);
+  --gtdd-do-loi: #fca5a5;
+  --gtdd-nen-re-bang: #2a2a2a;
   --gtdd-nen-dang-chay: #3a3413;          /* vàng trầm: chữ #ececec trên nền này ≥ 9 : 1 */
 }
 

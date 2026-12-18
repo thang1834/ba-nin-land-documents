@@ -44,6 +44,6 @@ def test_doc_ban_do_tren_may_tho_vao_bang_ban_do(phien, may_khach, vao, goc, kho
                             nghi_gia_han=3600) == 'xong'
     assert da == [['--bo', 'bo_a', '--dgn', '{dia_ban}/dau_vao/ban_do/bo_a/DC81.dgn']]
     v = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nv).json()
-    assert v['ket_qua']['tep'] == ['ban_do/bo_a/81.json'] and v['ket_qua']['to'] == {'them': 1, 'sua': 0, 'khong_doi': 0, 'loi': []}
+    assert v['ket_qua']['tep'] == ['ban_do/bo_a/81.json'] and v['ket_qua']['to'] == {'them': 1, 'sua': 0, 'khong_doi': 0, 'loi': [], 'canh_bao_nham_so_thua': {'so': 0, 'ds': []}}
     to = phien.execute(select(M.ToBanDo).join(M.BoBanDo, M.BoBanDo.id == M.ToBanDo.bo_id).where(M.BoBanDo.dia_ban_id == db_id)).scalar_one()
     assert (to.so_to, to.so_thua) == ('81', 2)
