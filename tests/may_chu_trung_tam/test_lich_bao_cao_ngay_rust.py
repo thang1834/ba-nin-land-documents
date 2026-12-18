@@ -129,8 +129,11 @@ def _chet_khi_cho_khoa(m, id_khoa):
             p = subprocess.Popen(lenh, stdout=subprocess.PIPE)
             try:
                 han = time.monotonic() + 90
-                while not xem.execute(text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND classid = :a "
-                                           'AND objid = :b'), khoa).scalar():
+                # Lọc đúng CSDL này + khóa hai số (objsubid = 2): pg_locks là của cả cụm, tiến trình song song (-n) ở CSDL _gw* khác
+                # chờ khóa cùng (a, id địa bàn gieo lại từ đầu) cũng lọt vào nếu không lọc (mẫu CHO_KHOA_SU_KIEN của test_cua_rust_ghi).
+                while not xem.execute(text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objsubid = 2 "
+                                           'AND classid = :a AND objid = :b '
+                                           'AND database = (SELECT oid FROM pg_database WHERE datname = current_database())'), khoa).scalar():
                     assert p.poll() is None, f'bản Rust thoát (mã {p.returncode}) mà không chờ khóa của nút'
                     assert time.monotonic() < han, 'bản Rust không tới chỗ chờ khóa của nút'
                     time.sleep(0.1)
