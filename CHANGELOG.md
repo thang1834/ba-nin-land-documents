@@ -15,6 +15,11 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Bản đồ: danh sách tên dropdown tìm lấy lại nền kính đặc .98 (token `--gtdd-nen-kinh-dac`, sáng
+  `rgba(255,255,255,.98)` / tối `rgba(33,33,33,.98)`) — chế độ tối bản đồ (#1047) từng gộp vào kính
+  thường .88 khiến tên lại mờ trên ảnh vệ tinh; kính thường giữ .88. Sửa test nền kính tra token cho
+  danh sách tên (Kiểm tổng #714).
+
 - Header tải file cây tệp địa bàn đúng RFC 5987 (#1041, 18/12/2026): `GET /dia-ban/{id}/tep/tai`
   nhánh thường (cả Python `routers/tho.py` và Rust `tep/tho.rs`) thôi dùng `filename=` của
   FileResponse (tên có dấu như `<thôn> phân loại đất.xlsx` chỉ có `filename*`, thiếu bản ASCII dự

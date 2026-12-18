@@ -122,7 +122,7 @@ describe('sáng/tối (#1047)', () => {
     for (const bien of ['--ui-primary', '--ui-bg', '--ui-text', '--ui-border', '--ui-success', '--ui-warning', '--ui-error',
       '--ui-text-muted', '--ui-text-dimmed', '--gtdd-chinh', '--gtdd-nen', '--gtdd-nen-phu', '--gtdd-chu', '--gtdd-vien',
       '--gtdd-thanh-ben', '--gtdd-thanh-ben-vien', '--gtdd-muc-re', '--gtdd-muc-mo', '--gtdd-chu-phu', '--gtdd-bieu-tuong',
-      '--gtdd-nhan-noi', '--gtdd-toast', '--gtdd-chu-ban-do', '--gtdd-nen-kinh', '--gtdd-vien-kinh',
+      '--gtdd-nhan-noi', '--gtdd-toast', '--gtdd-chu-ban-do', '--gtdd-nen-kinh', '--gtdd-nen-kinh-dac', '--gtdd-vien-kinh',
       '--gtdd-nen-bat', '--gtdd-nen-re-kinh', '--gtdd-do-loi', '--gtdd-nen-re-bang'])
       expect(khoi, bien).toContain(`${bien}:`)
   })

@@ -1256,7 +1256,8 @@ def ghi_phan_loai_sau_buoc_1(phien, ai, v, kho):
     của phiên trong cây tệp bằng BD.nap_gd1, TDP lấy ở phan_loai.json của phiên (paths.tdp_tu_log; không có thì tham_so.tdp), rồi THAY
     phần của TDP đó — phiên vừa chạy là phiên Bước 1 mới nhất của TDP nên đứng đầu (thu_tu_tdp 0, như paths.list_tdp), các TDP khác và
     quy chủ đã đẩy (quy_chu_thua) giữ nguyên, ghi lại bằng chính ap_phan_loai. Tách theo thôn / thôn cũ / lọc chủ không qua đây (không
-    đổi danh sách phân loại). → {'so_thua', 'tdp', 'phien'}; không đọc được file → {'loi': câu} (việc vẫn xong, bảng giữ như cũ)."""
+    đổi danh sách phân loại). → {'so_thua', 'tdp', 'phien', 'canh_bao_nham_so_thua'} (hậu kiểm #1115 luôn có trong kết quả;
+    nhật ký/sự kiện tho_buoc_1 chỉ mang canh_bao_nham_so_thua ở cấp ngoài khi so > 0, như các đường import bản đồ/phân loại khác); không đọc được file → {'loi': câu} (việc vẫn xong, bảng giữ như cũ)."""
     from trung_tam import ban_do as BDT
     from trung_tam import tep_dia_ban as TDB
     BD, cfg, paths = BDT.loi()

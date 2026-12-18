@@ -392,7 +392,11 @@ def test_chuoi_nhap_trung_ban_python(may_nhap):
     assert (j['tep_moi']['moi'], j['tep_lai']['moi'], j['tep_sai_bam']['ma']) == (True, False, 'sai_sha256')
     assert (j['hs_them'], j['hs_lai'], j['hs_sua']) == ({'them': 2, 'sua': 0, 'khong_doi': 0}, {'them': 0, 'sua': 0, 'khong_doi': 2},
                                                        {'them': 0, 'sua': 2, 'khong_doi': 0})
-    assert j['to_khac'] == {'khac': {'nam': ['6', '7']}} and j['to_them'] == {'them': 2, 'sua': 0, 'khong_doi': 0}
+    assert j['to_khac'] == {'khac': {'nam': ['6', '7']}}
+    # trả lời ban-do/to luôn mang canh_bao_nham_so_thua (#1115) kể cả so = 0; nhật ký/sự kiện chỉ mang khi so > 0 (so ở _anh hai lượt)
+    assert j['to_them'] == {'them': 2, 'sua': 0, 'khong_doi': 0, 'canh_bao_nham_so_thua': {'so': 0, 'ds': []}}
+    assert j['to_nham'] == {'them': 0, 'sua': 1, 'khong_doi': 0, 'canh_bao_nham_so_thua': {'so': 1, 'ds': [
+        {'bo': 'nam', 'to': '5', 'to_bo': '5', 'so_thua': 9, 'so_khac': 2, 'dien_tich': 100.0}]}}
     assert j['hq_them'] == {'them': 1, 'thay': 0, 'giu': 1, 'bo': 0} and j['hq_thay'] == {'them': 0, 'thay': 1, 'giu': 1, 'bo': 1}
     assert j['bo_them'] == {'them': ['bac'], 'sua': [], 'xoa': ['xoa_di'], 'xoa_to': 1, 'giu_may_chu': [
         {'ma': 'web_them', 'ten': 'Web Thêm', 'ly_do': 'them'}, {'ma': 'bo_web', 'ten': 'Bỏ Web', 'ly_do': 'bo'},
