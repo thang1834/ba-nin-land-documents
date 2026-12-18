@@ -111,7 +111,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     os.environ['BANIN_THU_RAPIDOCR'] = '1'                    # may_chu_thu.py: máy chủ Python thử đọc bằng RapidOCR thật
     try:
         m.cong_py = cum.cong(m.cau_hinh)
-        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=180)
+        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=180, limits=httpx.Limits(max_keepalive_connections=0))
         ghi = {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *'}
         la = str(Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'whoami.exe')       # chương trình thoát lỗi ≠ 2
         cac = {'rs': {**ghi, **ocr}, 'rs_chua': ghi, 'rs_hong': {**ghi, **ocr, 'BANIN_CUA_OCR_ORT': str(tm / 'khong_co_onnxruntime.dll')},
@@ -119,7 +119,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
         for ten, bien in cac.items():
             c = Cua(m.cong_py, bien, tm / f'cua_{ten}.log')
             m.ds_cua.append(c)
-            setattr(m, ten, httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=180))
+            setattr(m, ten, httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=180, limits=httpx.Limits(max_keepalive_connections=0)))
         yield m
         for k in ('py', *cac):
             getattr(m, k).close()

@@ -52,8 +52,8 @@ def _cum(m, cau_hinh, google):
     bien = {**http_that.bien_may_chu(cau_hinh, m.tm), 'BANIN_CUA_TAT': 'rust ghi *', 'BANIN_GOOGLE_GOC_THU': m.dia}
     cua = Cua(cong, bien, m.tm / f'cua_{len(m.ds_cua)}.log')
     m.ds_cua.append(cua)
-    return (httpx.Client(base_url=f'http://127.0.0.1:{cong}', headers=so_cua.CUNG_HOST, timeout=120),
-            httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=120))
+    return (httpx.Client(base_url=f'http://127.0.0.1:{cong}', headers=so_cua.CUNG_HOST, timeout=120, limits=httpx.Limits(max_keepalive_connections=0)),
+            httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=120, limits=httpx.Limits(max_keepalive_connections=0)))
 
 
 @pytest.fixture(scope='module')
