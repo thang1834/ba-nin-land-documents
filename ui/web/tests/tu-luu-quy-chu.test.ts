@@ -27,7 +27,7 @@ const DICH: DichQuyChu = {
   the: tham => goi<The>(`/ban-do/thua?${new URLSearchParams(tham)}`, null),
   luu: than => goi<KetQuaLuu>('/ban-do/quy-chu', than),
   luuDon: than => goi<KetQuaLuu>('/ban-do/trang-thai-don', than),
-  chuyenHangLoat: (ma, trangThai) => goi('/ban-do/trang-thai-don/hang-loat', { ma, trang_thai: trangThai }),
+  chuyenHangLoat: (ma, doi) => goi('/ban-do/trang-thai-don/hang-loat', { ma, ...doi }),
   timChu: q => goi(`/ban-do/tim-chu?q=${q}`, null),
   sheetDrive: tdp => goi(`/ban-do/sheet-drive?tdp=${tdp}`, null),
   dongBoSheet: (tdp, cheDo, maKeHoach) => goi('/ban-do/dong-bo-sheet', { tdp, che_do: cheDo, ma_ke_hoach: maKeHoach ?? null }),
