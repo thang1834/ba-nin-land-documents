@@ -79,3 +79,31 @@ describe('token giao diện đợt 2 (#1049)', () => {
     expect(tuongPhan('#b71c1c', '#ffffff')).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+// Phần đợt 2 còn thiếu (18/12/2026): touch coarse ≥ 40 px mới có ở BangDuLieu (#1096) — ba lưới sửa viết thẳng
+// (EditableGrid của Sổ theo dõi, LuoiHoSo của Rà soát OCR, lưới thửa / chung quyền của Nhập đơn) ô nhập còn 31–33 px;
+// kèm token bo góc và nền ô theo --gtdd-nen (chế độ tối không còn ô trắng #fff), EditableGrid aria-busy như BangDuLieu.
+describe('lưới sửa viết thẳng: touch coarse + token (#1049)', () => {
+  const luoiSua = doc('src', 'components', 'chung', 'EditableGrid.vue')
+  const luoiHoSo = doc('src', 'components', 'ra_soat_ocr', 'LuoiHoSo.vue')
+  const nhapDon = doc('src', 'pages', 'nhap_don.vue')
+
+  it('cả ba lưới có khối pointer: coarse nâng ô nhập lên 40 px', () => {
+    for (const ma of [luoiSua, luoiHoSo, nhapDon]) {
+      const khoi = ma.split('@media (pointer: coarse)')[1] ?? ''
+      expect(khoi).toContain('40px')
+    }
+    expect(luoiSua).toContain('.gtdd-o { height: 40px; line-height: 40px; }')
+    expect(luoiHoSo).toContain('.rs-luoi td > input')
+    expect(nhapDon).toContain('.gtdd-bang-thua :deep(.nd-o input)')
+    expect(nhapDon).toContain('.nd-bang-cq :deep(.nd-o input)')
+  })
+
+  it('không còn bo góc literal 8/12 px; nền ô theo token, EditableGrid có aria-busy', () => {
+    for (const ma of [luoiSua, luoiHoSo, nhapDon]) expect(ma).not.toMatch(/border-radius: (8|12)px/)
+    expect(luoiSua).toContain(':aria-busy="dangTai || undefined"')
+    expect(luoiSua).not.toContain('#dc2626')
+    expect(luoiHoSo).toContain('background: var(--gtdd-nen)')
+    expect(nhapDon).toContain('background: var(--gtdd-nen)')
+  })
+})
