@@ -326,12 +326,13 @@ fn file_response(tep: std::fs::File, kieu: &str, ten: Option<(&str, &str)>) -> K
         .dau(header::ETAG, gt(&etag)?))
 }
 
-/// Content-Disposition chuẩn RFC 5987 của `routers/tho._dau_tai_ve` (docs/quy-uoc-ten-file.md):
+/// Content-Disposition chuẩn RFC 5987 của `trung_tam/dau_tep.py` (docs/quy-uoc-ten-file.md, #1041):
 /// `filename` ASCII bỏ dấu đúng cho trình duyệt cũ + `filename*` UTF-8 giữ nguyên tên hiển thị có dấu.
+/// `cach` là `attachment` (tải file cây tệp, gói ZIP) hay `inline` (xem tệp của một đơn).
 /// Khác `file_response` (chép Starlette: tên có dấu chỉ có `filename*`, thiếu bản ASCII dự phòng).
-fn dau_tai_ve(ten: &str) -> String {
+fn dau_ten_file(ten: &str, cach: &str) -> String {
     format!(
-        "attachment; filename=\"{}\"; filename*=UTF-8''{}",
+        "{cach}; filename=\"{}\"; filename*=UTF-8''{}",
         loi::chu::ten_ascii_tai_ve(ten),
         quote(ten, b"/")
     )
