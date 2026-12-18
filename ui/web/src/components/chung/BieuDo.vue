@@ -11,12 +11,13 @@ const props = withDefaults(defineProps<{ kieu: KieuBieuDo; duLieu: DuLieuBieuDo;
 const dn = computed(() => dinhNghia(props.kieu, props.duLieu, props.thoiGian))
 const cao = computed(() => caoBieuDo(props.kieu, props.duLieu))
 const mau = computed(() => mauHienThi(props.duLieu))
-// 18/11/2026: hộp số khi trỏ chuột nền trắng chữ đậm — trước đó nền tối, dòng loại màu xám mờ, không đọc được số
+// 18/11/2026: hộp số khi trỏ chuột nền trắng chữ đậm — trước đó nền tối, dòng loại màu xám mờ, không đọc được số.
+// Chế độ tối (#1047) đảo sang nền xám đậm/chữ sáng bằng biến thể dark: theo lớp .dark của sang-toi.ts.
 const UI_TOOLTIP = {
-  tooltip: 'bg-white text-neutral-900 ring ring-neutral-200 shadow-md',
-  tooltipTitle: 'text-neutral-900 font-semibold',
-  tooltipRow: 'text-neutral-800 data-[active=true]:text-neutral-950 data-[active=true]:font-semibold',
-  tooltipValue: 'text-neutral-950',
+  tooltip: 'bg-white text-neutral-900 ring ring-neutral-200 shadow-md dark:bg-neutral-800 dark:text-neutral-100 dark:ring-neutral-700',
+  tooltipTitle: 'text-neutral-900 font-semibold dark:text-neutral-100',
+  tooltipRow: 'text-neutral-800 data-[active=true]:text-neutral-950 data-[active=true]:font-semibold dark:text-neutral-200 dark:data-[active=true]:text-white',
+  tooltipValue: 'text-neutral-950 dark:text-white',
 }
 </script>
 
@@ -33,5 +34,5 @@ const UI_TOOLTIP = {
 .gtdd-bieu-do { width: 100%; min-width: 0; }     /* trong ô grid: không nở theo bề rộng tối thiểu của SVG, không tràn cột */
 .gtdd-chu-giai { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; font-size: 12px; color: var(--gtdd-chu-phu); margin-top: 4px; }
 .gtdd-chu-giai li { display: inline-flex; align-items: center; gap: 6px; }
-.gtdd-chu-giai .o { width: 10px; height: 10px; border-radius: 2px; border: 1px solid #d4d4d4; }
+.gtdd-chu-giai .o { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--gtdd-vien); }
 </style>

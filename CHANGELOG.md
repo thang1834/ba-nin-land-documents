@@ -15,6 +15,8 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Chế độ tối cho bản đồ Leaflet và biểu đồ (#1047, 18/12/2026): token kính/chữ bản đồ có bản tối, ảnh nền giảm sáng, nhãn/viền thửa tự đổi sáng khi đổi chế độ, tooltip/ghi nguồn Leaflet và tooltip biểu đồ theo nền tối; in tờ vẫn nền trắng.
+
 - Hậu kiểm nhầm số thửa sau import bản đồ (#1115, 18/12/2026): đối chiếu tờ lớp
   chính với `phan_loai_thua` — đa giác `so_thua` không có trong phân loại nhưng
   `so_khac` có và diện tích nhãn khớp cột Diện tích (lệch ≤ 1 m² hoặc ≤ 1 %) thì

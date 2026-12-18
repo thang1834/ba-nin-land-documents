@@ -10,6 +10,8 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import './ban-do.css'
 import type { DuLieuIn } from './in-to'
+import { dangToi } from '../../../sang-toi'
+import { watch } from 'vue'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- thuộc tính thửa GeoJSON và đối tượng Leaflet không có kiểu đủ trường */
 export type ThuocTinh = Record<string, any>
@@ -255,16 +257,19 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
   }
   let timCho: { to: string; thua: string } | null = null
   function ghi() { if (TV) return; try { localStorage.setItem(KHOA_LUU, JSON.stringify(CAI)) } catch { /* bỏ qua */ } }
+  const dungNgheToi = watch(dangToi, () => { veLai(); xinVeTc() })
 
   // ---- nền
   let lopNen: L.TileLayer | null = null
   const ghiNguon = L.control.attribution({ prefix: false, position: 'bottomright' })      // chỉ gắn vào bản đồ khi nền đang dùng có `nguon`
   function veTinh() { const n = NEN.find(x => x.ten === CAI.nen); return !!(n && n.ve_tinh) }
+  // Nền tối để chọn chữ/viền sáng: ảnh vệ tinh luôn tối; chế độ tối lọc giảm sáng mọi ảnh nền (#1047).
+  function nenToi() { return veTinh() || dangToi.value }
   function datNen() {
     if (lopNen) { map.removeLayer(lopNen); lopNen = null }
     const n = NEN.find(x => x.ten === CAI.nen) || NEN[0]!
     if (n.nguon) ghiNguon.addTo(map); else ghiNguon.remove()
-    if (n.url) lopNen = L.tileLayer(n.url, { maxZoom: 22, maxNativeZoom: n.native, referrerPolicy: n.gui_goc ? GUI_GOC : false, attribution: n.nguon })
+    if (n.url) lopNen = L.tileLayer(n.url, { maxZoom: 22, maxNativeZoom: n.native, referrerPolicy: n.gui_goc ? GUI_GOC : false, attribution: n.nguon, className: 'lop-nen-ban-do' })
       .addTo(map)
     veLai()
   }
@@ -278,7 +283,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
   const nhanLop = L.layerGroup().addTo(map), nhanLopPhu = L.layerGroup().addTo(map)
   const xuDongLop = L.layerGroup().addTo(map)   // nhãn + ranh xứ đồng: lớp riêng không tương tác, vẽ lại cùng veLai
   function kieu(f: any): L.PathOptions {
-    const vt = veTinh(), p = f.properties, m = p.mau, d = p.da_cap_nhat ? '6 4' : undefined   // nét đứt = đã cập nhật từ bản đồ
+    const vt = nenToi(), p = f.properties, m = p.mau, d = p.da_cap_nhat ? '6 4' : undefined   // nét đứt = đã cập nhật từ bản đồ
     if (p.trang_thai === 'TDP khác') return { color: vt ? '#e0e0e0' : '#b0bec5', weight: 1, fillColor: m, fillOpacity: CAI.mau === 'to' ? 0.12 : 0.04, dashArray: undefined }
     if (CAI.mau === 'to') return { color: vt ? '#ffffff' : '#333333', weight: 1.5, fillColor: m, fillOpacity: 0.35, dashArray: d }
     if (CAI.mau === 'vien') return { color: m, weight: 2.5, fillColor: m, fillOpacity: 0.08, dashArray: d }
@@ -350,7 +355,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
   function veLai() {
     xinVeTc()
     if (!D) return
-    const vt = veTinh(), dem: Record<string, number> = {}
+    const vt = nenToi(), dem: Record<string, number> = {}
     let demKhac = 0
     // tất cả tờ đang bật: nhãn tờ đang mở cũng chỉ hiện khi đủ chỗ (nhìn cả xã thì vài trăm nhãn dồn thành một đốm; lớp kia ghi "Tờ N")
     const coNhan = !cacTo.size || duChoSoThua(D.khung ? L.latLngBounds(D.khung) : null, lop.getLayers().length)
@@ -579,7 +584,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
     ctx.setTransform(m, 0, 0, m, 0, 0)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    const vt = veTinh(), tay = vung.getWest(), dong = vung.getEast(), nam = vung.getSouth(), bac = vung.getNorth()
+    const vt = nenToi(), tay = vung.getWest(), dong = vung.getEast(), nam = vung.getSouth(), bac = vung.getNorth()
     for (const [k, v] of hien) {
       if (duChoSoThua(v.khung, v.thua.length)) {
         if (k === toMo || (!CAI.nhan && !CAI.ten)) continue  // tờ đang mở có nhãn riêng (veLai)
@@ -1135,7 +1140,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
       document.removeEventListener('touchmove', diChuot)
       document.removeEventListener('mouseup', thaChuot)
       document.removeEventListener('touchend', thaChuot)
-      ro?.disconnect()
+      ro?.disconnect(); dungNgheToi()
       document.documentElement.classList.remove('bdk-full', 'bdk-full-cot')
       map.remove()
     },
