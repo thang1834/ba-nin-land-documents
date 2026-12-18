@@ -132,3 +132,21 @@ Lõi dùng chung `trung_tam/dong_bo_tdp.py` (script CLI là wrapper, một bản
   file của tài khoản khác). Thư mục mốc/sao lưu đổi bằng `BANIN_DONG_BO_TDP_THU_MUC`.
 - UI tab Tiến độ đơn: nút "Đẩy lên Drive" cạnh "Mở sheet Drive" (TDP chưa ánh xạ như Đức Liễn không
   hiện nút), bấm → hộp diff → xác nhận mới ghi; lỗi/hết quyền hiện rõ trong hộp.
+
+## 6. Đồng bộ realtime hai chiều (17/12/2026)
+
+Walter hỏi link Drive có realtime không: trước đây **không** — web sửa chỉ vào CSDL, phải bấm
+"Đẩy lên Drive" xem diff rồi xác nhận mới ghi sheet; sửa trên sheet không tự về web. Nay:
+
+- `POST …/dong-bo-sheet` thêm `che_do: "tu_dong"` (quyền sửa địa bàn): **kéo trước** — ô sheet đổi so mốc
+  mà CSDL chưa đổi thì kéo về CSDL (chưa có mốc mà CSDL trống cũng kéo, sheet là nơi giữ trạng thái);
+  cả hai cùng đổi khác nhau thì xung đột, **DB thắng** giữ giá trị web và liệt kê; **đẩy sau** — ghi CSDL
+  lên sheet như lượt `ghi` (sao lưu, kiểm chứng, lưu mốc). Giá trị sheet ngoài danh mục / ô công thức /
+  trùng dòng nguồn: bỏ qua + lý do, không đoán.
+- Giao diện tự gọi `tu_dong`: sau khi đổi trạng thái đơn/In lại trên web (một thửa hay hộp "Thửa của chủ
+  này"), và khi mở tab Tiến độ đơn (ghìm 60 giây/TDP/phiên trình duyệt để không tải file liên tục).
+  Nút "Đẩy lên Drive" xem diff tay vẫn giữ.
+- Hộp "Thửa của chủ này" (cùng ngày): hiện tên chủ, tick từng thửa (mặc định tất cả), chọn trạng thái đơn
+  và/hoặc In lại mới rồi Áp dụng thật cho các thửa đã chọn — bỏ luật cũ chỉ chuyển thửa "đã kiểm, chưa ký"
+  sang "đã thu đơn" (không thửa nào ở trạng thái đó là nút chết). Tuyến hàng loạt nhận
+  `{ma, trang_thai?, in_lai?}`, Python + Rust parity.
