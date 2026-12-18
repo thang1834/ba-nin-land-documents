@@ -9,6 +9,8 @@ import { CHU, chu, datNgonNgu, ganNgonNgu, ngonNgu } from '../src/ngon-ngu'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
+const banDoCss = readFileSync(join(process.cwd(), 'src/components/chung/ban-do/ban-do.css'), 'utf8')
+const bieuDoVue = readFileSync(join(process.cwd(), 'src/components/chung/BieuDo.vue'), 'utf8')
 
 beforeEach(() => {
   localStorage.clear()
@@ -105,7 +107,8 @@ describe('sáng/tối (#1047)', () => {
     for (const bien of ['--ui-primary', '--ui-bg', '--ui-text', '--ui-border', '--ui-success', '--ui-warning', '--ui-error',
       '--ui-text-muted', '--ui-text-dimmed', '--gtdd-chinh', '--gtdd-nen', '--gtdd-nen-phu', '--gtdd-chu', '--gtdd-vien',
       '--gtdd-thanh-ben', '--gtdd-thanh-ben-vien', '--gtdd-muc-re', '--gtdd-muc-mo', '--gtdd-chu-phu', '--gtdd-bieu-tuong',
-      '--gtdd-nhan-noi', '--gtdd-toast'])
+      '--gtdd-nhan-noi', '--gtdd-toast', '--gtdd-chu-ban-do', '--gtdd-nen-kinh', '--gtdd-vien-kinh',
+      '--gtdd-nen-bat', '--gtdd-nen-re-kinh', '--gtdd-do-loi', '--gtdd-nen-re-bang'])
       expect(khoi, bien).toContain(`${bien}:`)
   })
 
@@ -127,5 +130,22 @@ describe('sáng/tối (#1047)', () => {
     // màu trạng thái giữ ý nghĩa, đủ đọc trên nền trang tối
     for (const mau of ['ui-success', 'ui-warning', 'ui-error'])
       expect(tuongPhan(bien(mau), bien('gtdd-nen')), mau).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+
+describe('bản đồ + biểu đồ tối (#1047)', () => {
+  it('Leaflet tối: lọc ảnh nền, tooltip/ghi nguồn theo token kính, phần in giữ nền trắng', () => {
+    expect(banDoCss).toContain('.dark .gtdd-ban-do .lop-nen-ban-do')
+    expect(banDoCss).toContain('filter: brightness(.72)')
+    expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-tooltip')
+    expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-control-attribution')
+    expect(banDoCss.split('/* In tờ')[1]).toContain('background: #fff')
+  })
+
+  it('tooltip biểu đồ có biến thể dark, chú giải dùng viền token', () => {
+    expect(bieuDoVue).toContain('dark:bg-neutral-800')
+    expect(bieuDoVue).toContain('dark:text-neutral-100')
+    expect(bieuDoVue).toContain('border: 1px solid var(--gtdd-vien)')
   })
 })
