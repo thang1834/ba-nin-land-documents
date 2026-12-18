@@ -5,7 +5,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CHU, chu, datNgonNgu, ganNgonNgu, ngonNgu } from '../src/ngon-ngu'
+import { CHU, cauLoiMayChu, chu, datNgonNgu, ganNgonNgu, ngonNgu } from '../src/ngon-ngu'
+import { LoiApi } from '../src/api/client'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -52,6 +53,20 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('tb.mo_thanh_ben')).toBe('Open sidebar')
     expect(chu('trang404.khong_co_trang')).toBe('Page not found')
     expect(chu('tb.viec_gan_nhat', { nhan: 'OCR', ket_qua: chu('tb.xong') })).toBe('Latest job: OCR — done')
+  })
+
+  it('lỗi máy chủ dịch theo mã ổn định, tiếng Việt giữ chi tiết gốc (#1046)', () => {
+    const e = new LoiApi(409, 'du_lieu_doi', 'Không lưu: người khác vừa sửa thửa 81_2')
+    expect(e.loi).toBe('Không lưu: người khác vừa sửa thửa 81_2')
+    datNgonNgu('en')
+    expect(e.loi).toBe('Someone else changed this data — reload and try again.')
+    expect(e.message).toBe(e.loi)
+    expect(e.loiGoc).toContain('81_2')
+    expect(cauLoiMayChu('du_lieu_sai', 422, 'Dữ liệu sai', { truong: ['ten', 'ma'] }))
+      .toBe('Submitted data is missing or has the wrong type: ten, ma')
+    expect(cauLoiMayChu('qua_nhieu_lan', 429, 'Đợi', {}, 7)).toBe('Too many attempts — wait 7 seconds and try again.')
+    expect(cauLoiMayChu('ma_chua_dich', 400, 'Chi tiết nghiệp vụ chưa dịch')).toBe('Chi tiết nghiệp vụ chưa dịch')
+    expect(cauLoiMayChu('loi_http', 503, 'Máy chủ bận')).toContain('server is busy')
   })
 
   it('giá trị lưu lạ → về tiếng Việt', () => {

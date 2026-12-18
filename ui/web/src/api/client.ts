@@ -1,10 +1,12 @@
 // Lỗi gọi máy chủ dùng chung cho SPA: mọi lời gọi đi qua máy chủ trung tâm (trung-tam.ts) — giao diện cục bộ 8501 (máy chủ giao diện
 // trên máy) đã gỡ 24/11/2026. Lỗi luôn thành LoiApi {status, ma, loi} — câu `loi` do máy chủ dựng (tiếng Việt, không lộ code); trang hiện
-// nguyên văn.
+// nguyên văn ở tiếng Việt; English dịch theo mã `ma` ổn định (#1046, cauLoiMayChu), mã chưa dịch giữ câu gốc.
+import { cauLoiMayChu } from '../ngon-ngu'
 export class LoiApi extends Error {
   status: number
   ma: string
-  loi: string
+  /** Câu gốc tiếng Việt của máy chủ/nơi gọi — giữ để chép lỗi và fallback mã chưa dịch. */
+  loiGoc: string
   than: Record<string, unknown>
   /** Số giây máy chủ bảo đợi (header Retry-After) — null: không gửi. */
   doi: number | null = null
@@ -15,8 +17,19 @@ export class LoiApi extends Error {
     super(loi)
     this.status = status
     this.ma = ma
-    this.loi = loi
+    this.loiGoc = loi
     this.than = than
+    // Error tự tạo message riêng; bỏ để getter message/loi luôn theo ngôn ngữ hiện tại.
+    delete (this as { message?: string }).message
+  }
+
+  /** Câu hiển thị theo ngôn ngữ hiện tại; đổi ngôn ngữ sau khi lỗi đã tạo vẫn đọc đúng bản dịch. */
+  get loi(): string {
+    return cauLoiMayChu(this.ma, this.status, this.loiGoc, this.than, this.doi)
+  }
+
+  override get message(): string {
+    return this.loi
   }
 }
 
