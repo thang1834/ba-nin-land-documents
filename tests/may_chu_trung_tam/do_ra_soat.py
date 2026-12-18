@@ -80,8 +80,8 @@ def hai(engine_thu, url_thu, tmp_path_factory):
         cua = Cua(cong, {**http_that.bien_may_chu(ch, tm), 'BANIN_CUA_TAT': 'rust ghi *'}, tm / 'cua.log')
         dau = {**so_cua.CUNG_HOST, **_h(ai)}
         pid_py = next(iter(cum._may.values())).tt.pid
-        with httpx.Client(base_url=f'http://127.0.0.1:{cong}', headers=dau, timeout=600) as py, \
-                httpx.Client(base_url=cua.goc, headers=dau, timeout=600) as rs:
+        with httpx.Client(base_url=f'http://127.0.0.1:{cong}', headers=dau, timeout=600, limits=httpx.Limits(max_keepalive_connections=0)) as py, \
+                httpx.Client(base_url=cua.goc, headers=dau, timeout=600, limits=httpx.Limits(max_keepalive_connections=0)) as rs:
             yield db_id, po_id, ids, py, rs, pid_py, cua.tt.pid, tm / 'cua.log'
     finally:
         if cua:
@@ -105,7 +105,7 @@ def _cung_luc(kh, viec):
 
     def mot(i):
         pt, d, kw = viec[i]
-        with httpx.Client(base_url=kh.base_url, headers=kh.headers, timeout=600) as k:
+        with httpx.Client(base_url=kh.base_url, headers=kh.headers, timeout=600, limits=httpx.Limits(max_keepalive_connections=0)) as k:
             rao.wait()
             a = time.perf_counter()
             r = k.request(pt, d, **kw)

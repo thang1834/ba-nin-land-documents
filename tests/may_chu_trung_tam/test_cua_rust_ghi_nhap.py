@@ -57,10 +57,13 @@ def may_nhap(engine_thu, url_thu, tmp_path_factory):
     m.ds_cua = []
     try:
         m.cong_py = cum.cong(m.cau_hinh)
-        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60)
+        # Tắt keep-alive (max_keepalive_connections=0, như test_cua_rust_ghi #1092): máy khách sống suốt module, khoảng nghỉ gieo/so
+        # ảnh giữa hai chuỗi vượt hạn keep-alive của uvicorn (5 giây) thì yêu cầu ghi kế tiếp vỡ WinError 10053 — test_dau_vao_la_nhu_python,
+        # Kiểm tổng #716 (trước đó #714 đỏ cùng họ ở test_cua_rust_ghi_nhap_don). Rà soát 19/12: mọi httpx.Client socket thật trong tests đều tắt.
+        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
         m.cua = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *'}, tm / 'cua.log')
         m.ds_cua.append(m.cua)
-        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60)
+        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
         yield m
         m.py.close()
         m.rs.close()

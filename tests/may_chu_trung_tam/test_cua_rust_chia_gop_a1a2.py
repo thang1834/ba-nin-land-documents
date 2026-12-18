@@ -82,7 +82,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     bo_dem_dau = _bo_dem(engine_thu)
     try:
         m.cong_py = cum.cong(m.cau_hinh)
-        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60)
+        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
 
         def bat_cua(**bien):
             c = Cua(m.cong_py, {**m.bien, **bien}, tm / f'cua_{len(m.ds_cua)}.log')
@@ -91,7 +91,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
 
         m.bat_cua = bat_cua
         m.cua = bat_cua(BANIN_CUA_TAT='rust ghi *')
-        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60)
+        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
         yield m
         m.py.close()
         m.rs.close()
@@ -320,8 +320,8 @@ def test_chia_503_khi_chua_dat_kho(may):
     cua2 = Cua(cong2, {**may.bien, 'TRUNG_TAM_KHO_TEP': '', 'BANIN_CUA_TAT': 'rust ghi *'},
                may.tm / 'cua_khong_kho.log')
     may.ds_cua.append(cua2)
-    py2 = httpx.Client(base_url=f'http://127.0.0.1:{cong2}', headers=so_cua.CUNG_HOST, timeout=60)
-    rs2 = httpx.Client(base_url=cua2.goc, headers=so_cua.CUNG_HOST, timeout=60)
+    py2 = httpx.Client(base_url=f'http://127.0.0.1:{cong2}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+    rs2 = httpx.Client(base_url=cua2.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
     try:
         c = _gieo_chia(may)
         h = c['h']['nv']

@@ -127,7 +127,7 @@ def cua_nen(may):  # noqa: F811
     """Cửa thứ hai có TRUNG_TAM_NEN_HANG_VIEC=1 (trang GT: bản Rust xếp do_gt thay vì nhường)."""
     c = Cua(may.cong_py, {**may.bien, 'BANIN_CUA_TAT': 'rust ghi *', 'TRUNG_TAM_NEN_HANG_VIEC': '1'}, may.tm / 'cua_nen.log')
     may.ds_cua.append(c)
-    with httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60) as kh:
+    with httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as kh:
         yield kh
 
 

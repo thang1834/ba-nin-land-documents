@@ -118,8 +118,8 @@ def may(engine_thu, url_thu, tmp_path_factory):
         bien = http_that.bien_may_chu(cau_hinh, tm)
         c = Cua(m.cum.cong(cau_hinh), bien, tm / f'cua_{len(m.ds_cua)}.log')
         m.ds_cua.append(c)
-        return (httpx.Client(base_url=f'http://127.0.0.1:{m.cum.cong(cau_hinh)}', headers=so_cua.CUNG_HOST, timeout=60),
-                httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60))
+        return (httpx.Client(base_url=f'http://127.0.0.1:{m.cum.cong(cau_hinh)}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)),
+                httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)))
     m.bat = bat
     try:
         with m.nha_may.begin() as p:
@@ -246,7 +246,7 @@ def test_xem_giay_to_ghi_nhat_ky_nhu_python(may):
     duong = [d for d in _dang_nhap(may) if any(r.match(d) for r in mau)]
     ds = [(d, _h(may.nguoi[ten]) if ten else {}) for _ in range(2) for ten in ('nv', 'admin', 'nv2', 'khoa', None) for d in duong]
     ds += [(f'/api/v1/don/{_id(may, M.DonDkdd)[0]}/tep/don', {'Range': 'bytes=0-1', **_h(may.nguoi['nv'])})]
-    with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60) as rs:
+    with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as rs:
         ra_py, dong_py = _chay_xem(may, may.py, ds)
         ra_rs, dong_rs = _chay_xem(may, rs, ds)
     # 500 cả hai phía mà cửa chuyển nguyên (Python lỗi với `anh` dạng lạ của dữ liệu gieo): mã lỗi ngẫu nhiên mỗi lần, như _so
@@ -425,7 +425,7 @@ def test_nguoi_tai_ngat_thi_dong_tep(may):
     _ghi(p, os.urandom(1024 * 1024) * 64)
     pid = may.ds_cua[0].tt.pid
     try:
-        with httpx.Client(base_url=str(may.rs.base_url), timeout=60) as kh:
+        with httpx.Client(base_url=str(may.rs.base_url), timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as kh:
             with kh.stream('GET', f'/api/v1/tho/tep/{SHA[7]}', headers=_h(may.nguoi['admin'])) as r:
                 assert r.status_code == 200 and r.headers['x-banin-cua'] == 'rust' and r.headers['content-length'] == str(64 << 20)
                 khuc = r.iter_bytes(65536)                       # giữ bộ lặp: bỏ nó là httpx đóng kết nối ngay
