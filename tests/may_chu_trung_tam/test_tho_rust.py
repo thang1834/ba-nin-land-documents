@@ -456,7 +456,7 @@ def test_doc_ban_do_python_rust(kich_ban, nhi_phan, tmp_path, phien, may_khach, 
             assert v['ket_qua']['ma_thoat'] == 2 and v['ket_qua']['dong_loi'][0] == '✗ Không mở được MicroStation — kiểm bản cài trên máy thợ'
             return
         assert v['trang_thai'] == 'xong', v
-        assert v['ket_qua']['tep'] == ['ban_do/bo_a/81.json'] and v['ket_qua']['to'] == {'them': 1, 'sua': 0, 'khong_doi': 0, 'loi': []}
+        assert v['ket_qua']['tep'] == ['ban_do/bo_a/81.json'] and v['ket_qua']['to'] == {'them': 1, 'sua': 0, 'khong_doi': 0, 'loi': [], 'canh_bao_nham_so_thua': {'so': 0, 'ds': []}}
         phien.expire_all()
         to = phien.execute(select(M.ToBanDo).join(M.BoBanDo, M.BoBanDo.id == M.ToBanDo.bo_id)
                            .where(M.BoBanDo.dia_ban_id == st['db_id'])).scalar_one()
