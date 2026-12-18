@@ -17,7 +17,7 @@ use sqlx::{PgConnection, Row};
 use super::bao_cao::{commit, giao_dich};
 use super::goi_zip::{GoiZip, Nguon, chon_khoang};
 use super::kho::goc;
-use super::{Than, TraTep, YeuCau, gt, quote};
+use super::{Than, TraTep, YeuCau, dau_ten_file, gt};
 use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, api, khong_co};
 use crate::xac_thuc::kiem_quyen;
@@ -223,7 +223,7 @@ pub(super) async fn tra_goi(
     let mut tl = TraTep::byte(StatusCode::OK, Vec::new())
         .dau(
             header::CONTENT_DISPOSITION,
-            gt(&format!("attachment; filename*=UTF-8''{}", quote(ten, b"/")))?,
+            gt(&dau_ten_file(ten, "attachment"))?, // filename ASCII + filename* UTF-8 (#1041)
         )
         .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store, no-transform"))
         .dau(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"))
