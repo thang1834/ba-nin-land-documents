@@ -40,6 +40,12 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
   nơi nào dùng và prop `loi`/`onThuLai` của BangDuLieu không nơi gọi nào dùng (các trang vẫn hiện lỗi bằng
   cảnh báo riêng như trước). Không đổi hình hay hành vi.
 
+- Kiểm tổng #717 treo pytest ở ~60% (19/12/2026): worker in Windows fatal exception
+  0x80010108 (RPC_E_DISCONNECTED, COM) rồi đứng yên gần 2 giờ không rõ test nào. Chó canh
+  faulthandler trong tests/conftest.py in stack mọi luồng khi một test chạy quá 240 giây
+  (BANIN_TEST_TREO_GIAY), và ca Excel COM thật (so_buoc) nay khóa một Excel tại một thời điểm
+  trên cả máy qua file lock + tắt macro/link/sự kiện để không hộp thoại modal chặn Open/Save.
+
 - Header tải file cây tệp địa bàn đúng RFC 5987 (#1041, 18/12/2026): `GET /dia-ban/{id}/tep/tai`
   nhánh thường (cả Python `routers/tho.py` và Rust `tep/tho.rs`) thôi dùng `filename=` của
   FileResponse (tên có dấu như `<thôn> phân loại đất.xlsx` chỉ có `filename*`, thiếu bản ASCII dự

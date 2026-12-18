@@ -1,5 +1,6 @@
 """Fixture dùng chung: chỉ dữ liệu giả lập, không dùng hồ sơ thật."""
 
+import faulthandler
 import importlib
 import os
 import shutil
@@ -139,6 +140,26 @@ def pytest_terminal_summary(terminalreporter, config):
         terminalreporter.write_line(d)
     if thieu and os.environ.get('GITHUB_ACTIONS') == 'true':
         terminalreporter.write_line(f'::{"error" if vuot else "warning"} title=Ca bỏ qua::{dong[-1]}')
+
+
+# Kiểm tổng #717 (19/12/2026): pytest dừng ở ~60%, một worker in "Windows fatal exception: code
+# 0x80010108" (RPC_E_DISCONNECTED — COM Excel/MicroStation) rồi cả lượt đứng yên gần 2 giờ, log
+# không cho biết test nào đang treo vì -q chỉ in dấu chấm. Chó canh: test nào chạy quá ngưỡng
+# (mặc định 240 giây, BANIN_TEST_TREO_GIAY đổi được, 0 = tắt) thì faulthandler in stack của mọi
+# luồng ra stderr mỗi ngưỡng giây — lần treo sau đọc log là biết đúng test/lệnh COM đang kẹt, thay
+# vì chờ hết timeout-minutes của job. Chỉ in stack, không giết test (test dài hợp lệ vẫn chạy tiếp).
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    try:
+        nguong = float(os.environ.get('BANIN_TEST_TREO_GIAY', '240'))
+    except ValueError:
+        nguong = 240.0
+    if nguong > 0:
+        faulthandler.dump_traceback_later(nguong, repeat=True)
+    try:
+        return (yield)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 def load_script(name):
