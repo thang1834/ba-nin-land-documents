@@ -133,7 +133,7 @@ class Ghi:
                 n = int(self.headers.get('Content-Length') or 0)
                 than = self.rfile.read(n) if n else b''
                 hd = {k: v for k, v in self.headers.items() if k.lower() in ('authorization', 'idempotency-key', 'content-type')}
-                with httpx.Client(base_url=dich, timeout=300) as kh:
+                with httpx.Client(base_url=dich, timeout=300, limits=httpx.Limits(max_keepalive_connections=0)) as kh:
                     r = kh.request(self.command, self.path, content=than, headers=hd)
                 try:
                     j = json.loads(than) if than else None

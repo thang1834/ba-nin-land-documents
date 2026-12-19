@@ -15,6 +15,18 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Sửa Kiểm tổng #723 (19/12/2026): đưa bản quét tắt keep-alive mọi
+  `httpx.Client` socket thật trong tests + lọc `pg_locks` đúng khóa/CSDL
+  (trước nằm trên nhánh #1113 đang gác) lên main, bổ sung nốt
+  `test_cua_rust_ghi_nhap_don.py` — họ flake WinError 10053/connection reset
+  #1139/#1140 tái phát ở `test_buoc_1_xong_ghi_bang_phan_loai` và
+  `test_chuoi_nhap_trung_ban_python`. Dropdown tìm tên bản đồ dùng lại nền
+  kính đặc `--gtdd-nen-kinh-dac` .98 (token hoá #1135 làm tụt xuống .88,
+  `test_nen_kinh_du_dac_doc_tren_anh_ve_tinh` đỏ xác định; test nay tra token
+  qua `_gia_tri` như các nút khác). Test no-store báo cáo đếm chính header
+  `Cache-Control` thay vì nguyên dict (dict nay kèm `Content-Disposition`
+  #1041) — hành vi no-store hai bản không đổi.
+
 - KT-11 tách mô-đun nhập hồ sơ quét (#1081, 19/12/2026): khối hồ sơ quét/cây
   tệp chuyển từ `rust/crates/may_chu/src/tuyen_ghi/nhap.rs` sang file mới
   `nhap_ho_so_quet.rs`, re-export giữ nguyên đường `nhap::…` ở

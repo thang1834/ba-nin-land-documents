@@ -47,8 +47,8 @@ def may(engine_thu, url_thu, tmp_path_factory):
         m.cong_py = cum.cong(cau_hinh)
         m.py_goc = f'http://127.0.0.1:{m.cong_py}'
         m.cua = Cua(m.cong_py, {**bien, 'BANIN_CUA_TAT': 'rust ghi *'}, tm / 'cua.log')
-        m.py = httpx.Client(base_url=m.py_goc, headers=so_cua.CUNG_HOST, timeout=60)
-        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60)
+        m.py = httpx.Client(base_url=m.py_goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
         yield m
         m.py.close()
         m.rs.close()
@@ -303,7 +303,7 @@ def test_may_tho_that_mot_vong_qua_cua(may, du, monkeypatch):
     ai_tra_loi = []
     kh = httpx.Client(base_url=may.cua.goc, headers={**so_cua.CUNG_HOST, 'Authorization': f'Bearer {du["chuoi"]["tho"]}'}, timeout=60,
                       event_hooks={'response': [lambda r: ai_tra_loi.append((r.request.method, r.request.url.path, r.status_code,
-                                                                               r.headers.get('x-banin-cua', 'python')))]})
+                                                                               r.headers.get('x-banin-cua', 'python')))]}, limits=httpx.Limits(max_keepalive_connections=0))
     with kh:
         assert tho.vong(tho.MayChu(kh), ['thu_tho'], None, mot_lan=True) == 0
     assert all(ai == 'rust' and ma < 400 for _, _, ma, ai in ai_tra_loi), ai_tra_loi

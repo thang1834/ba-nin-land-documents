@@ -45,7 +45,7 @@ def cua_doc(may_nhap):  # noqa: F811
     import httpx
 
     from . import so_cua
-    with httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60) as k:
+    with httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as k:
         yield k
 
 

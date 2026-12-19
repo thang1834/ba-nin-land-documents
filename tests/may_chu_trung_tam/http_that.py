@@ -250,7 +250,10 @@ class _Duong(httpx.BaseTransport):
     """http://testserver/… (Host giữ nguyên, như TestClient) → cổng của máy chủ đang ứng với cấu hình của test."""
 
     def __init__(self, app, truoc):
-        self.app, self.truoc, self._that = app, truoc, httpx.HTTPTransport()
+        # Tắt keep-alive như mọi httpx.Client socket thật trong tests (Kiểm tổng #714/#716): khoảng nghỉ giữa hai yêu cầu vượt hạn
+        # keep-alive của uvicorn (5 giây) thì kết nối pool đã bị đóng, yêu cầu ghi kế tiếp vỡ WinError 10053/10054.
+        self.app, self.truoc = app, truoc
+        self._that = httpx.HTTPTransport(limits=httpx.Limits(max_keepalive_connections=0))
 
     def handle_request(self, request):
         self.truoc()

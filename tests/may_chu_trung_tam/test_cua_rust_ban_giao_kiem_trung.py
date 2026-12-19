@@ -246,7 +246,7 @@ def _nhat_ky_cccd(may):  # noqa: F811
 def cua_ghi(may):  # noqa: F811
     """Cửa thứ hai bật mọi tuyến ghi (POST kiem-trung)."""
     c = may.bat_cua(BANIN_CUA_TAT='rust ghi *')
-    kh = httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60)
+    kh = httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
     yield kh
     kh.close()
 
@@ -339,7 +339,7 @@ def test_ban_giao_drive_trung_ban_python(may, du):  # noqa: F811
     c = Cua(cong, http_that.bien_may_chu(ch, may.tm), may.tm / 'cua_drive.log')
     may.ds_cua.append(c)
     duong = f'/api/v1/dia-ban/{du["a"]}/ban-giao-drive'
-    with httpx.Client(base_url=f'http://127.0.0.1:{cong}', headers=so_cua.CUNG_HOST, timeout=60) as py, \
-            httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60) as rs:
+    with httpx.Client(base_url=f'http://127.0.0.1:{cong}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as py, \
+            httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as rs:
         a, b = py.get(duong, headers=nv), rs.get(duong, headers=nv)
     assert not so_cua.so(a, b) and a.content == b.content and b.headers.get('x-banin-cua') == 'rust' and a.json()['bat'] is True, (a.text, b.text)
