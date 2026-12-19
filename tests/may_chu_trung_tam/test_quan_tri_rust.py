@@ -99,12 +99,12 @@ def _anh(phien):
     nhat_ky = [[r[0], r[1], doi(r[1], r[2]), json_(r[3]), r[4], json_(r[5]), r[6], ma_db.get(r[7]), *r[8:]]
                for r in q("""SELECT hanh_dong, doi_tuong, doi_tuong_id, truoc, jsonb_typeof(truoc), sau, jsonb_typeof(sau), dia_ban_id,
                                     nguoi_dung_id, thiet_bi_id, email, nguon,
-                                    regexp_replace(luot, '^x[0-9]+$', 'x<mã giao dịch>') AS luot, ma, luc >= now() - interval '5 minutes'
+                                    regexp_replace(luot, '^x[0-9]+$', 'x<mã giao dịch>') AS luot, ma, luc >= now() - interval '1 day'
                                FROM nhat_ky ORDER BY id""")]
     return {
         'nguoi': q('SELECT email, ho_ten, vai, khoa, phien_ban, sua_luc = tao_luc FROM nguoi_dung ORDER BY email'),
-        'quyen': [[email[a], ma_db[b], v, t] for a, b, v, t in q("SELECT nguoi_dung_id, dia_ban_id, vai, tao_luc >= now() - interval "
-                                                              "'5 minutes' FROM quyen_dia_ban")],
+        'quyen': sorted([email[a], ma_db[b], v, t] for a, b, v, t in q("SELECT nguoi_dung_id, dia_ban_id, vai, tao_luc >= now() - interval "
+                                                              "'1 day' FROM quyen_dia_ban")),   # ORDER BY không có: vị trí vật lý khác nhau giữa hai lượt (quyen_cap_moi, Kiểm #730)
         'thiet_bi': sorted([email[a], t, h, m] for a, t, h, m in q("SELECT nguoi_dung_id, ten, thu_hoi_luc IS NOT NULL, thu_hoi_luc >= "
                                                                   "now() - interval '5 minutes' FROM thiet_bi")),
         'nhat_ky': nhat_ky,

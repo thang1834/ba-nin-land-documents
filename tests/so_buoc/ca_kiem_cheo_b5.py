@@ -84,23 +84,29 @@ def excel(ten, *viec):
     (Kiểm #717/#718/#719 treo gần 2 giờ mỗi lần, faulthandler #719 chỉ rõ ca này). Quá hạn thì
     giết cả tiến trình con lẫn EXCEL.EXE (PID con ghi ra file) rồi ném TimeoutError — test đỏ
     rõ ràng thay vì treo cả Kiểm tổng. Khóa một-Excel giữ ở tiến trình cha suốt lượt chạy con.
-    Tiến trình con thoát lỗi (RuntimeError, Kiểm #729: 4 phần test_rust_trung_python) thì thử
-    lại đúng một lần với Excel mới, file khôi phục nguyên trạng trước lượt thử lại (việc 'them'/
-    'xoa' không bị áp hai lần); lỗi cả hai lượt mới ném, kèm lỗi cả hai. Quá hạn không thử lại."""
+    Tiến trình con thoát lỗi (RuntimeError, Kiểm #729/#730: 4 phần test_rust_trung_python, gồm
+    CO_E_CLASSSTRING 0x800401F3 khi Excel vừa bị giết/đang khởi động lại) hay quá hạn (TimeoutError,
+    đã giết cả cây) thì thử lại tối đa 2 lần nữa với Excel mới, nghỉ giãn cách 5 rồi 15 giây cho
+    EXCEL.EXE cũ chết hẳn, file khôi phục nguyên trạng trước mỗi lượt thử lại (việc 'them'/'xoa'
+    không bị áp hai lần); lỗi mọi lượt mới ném, kèm lỗi các lượt trước. Khóa một-Excel vẫn giữ
+    từng lượt nên các worker không giẫm nhau; thử lại chỉ cứu Excel chập chờn, không che lỗi thật
+    (lỗi thật lặp lại cả 3 lượt)."""
     def f(db):
+        import time
         han = float(os.environ.get('BANIN_TEST_EXCEL_GIAY', '120'))
         goc = (db / ten).read_bytes()
-        loi_truoc = None
-        for luot in (1, 2):
-            if luot == 2:
+        loi_truoc = []
+        for luot in (1, 2, 3):
+            if luot > 1:
                 (db / ten).write_bytes(goc)
+                time.sleep(5 if luot == 2 else 15)
             try:
                 _excel_mot_luot(db, ten, viec, han)
                 return
-            except RuntimeError as e:
-                if luot == 2:
-                    raise RuntimeError(f'{e}\n(lượt thử lại sau lỗi lượt đầu: {loi_truoc})') from e
-                loi_truoc = e
+            except (RuntimeError, TimeoutError) as e:
+                if luot == 3:
+                    raise type(e)(f'{e}\n(lượt thử lại sau lỗi các lượt đầu: {loi_truoc})') from e
+                loi_truoc.append(e)
     return f
 
 
