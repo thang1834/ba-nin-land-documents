@@ -41,7 +41,13 @@ jobs:
           echo Node %NODEV%, npm %NPMV%
           if not "%NODEV%"=="v24.16.0" (echo Can Node v24.16.0 & exit /b 1)
           if not "%NPMV%"=="11.17.0" (echo Can npm 11.17.0 & exit /b 1)
-      - run: call npm ci --no-audit --no-fund
+      # Cache node_modules theo dấu package-lock.json, dùng chung kho với job
+      # Giao diện Vue của kiem.yml (một runner, mỗi lúc một việc): lock không
+      # đổi thì nối lại kho, lệch thì npm ci đầy đủ như cũ rồi ghi dấu mới.
+      - name: Thư viện npm (cache theo package-lock.json)
+        run: |
+          for /f %%v in ('node --version') do set NODEV=%%v
+          python -X utf8 ..\..\scripts\ci\dau_cache.py npm --khoa package-lock.json --kho "%RUNNER_TOOL_CACHE%\banin-node-modules" --dich node_modules
         working-directory: ui/web
       - run: call npm run build
         working-directory: ui/web
