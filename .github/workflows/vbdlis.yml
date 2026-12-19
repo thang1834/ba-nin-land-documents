@@ -1,9 +1,12 @@
-# CI cho bộ công cụ VBDLIS Điền Nhanh (tools/vbdlis-dien-nhanh/).
-# Chỉ kiểm tra, không deploy: extension chạy trên máy thợ, không chạy trên server.
+# CI + phát hành bộ công cụ VBDLIS Điền Nhanh (tools/vbdlis-dien-nhanh/).
+# Không deploy server: extension chạy trên máy thợ. Đẩy tag vbdlis-v<version>
+# (khớp manifest) thì tạo GitHub Release đính kèm zip + sha256 (Giai đoạn 5).
 name: vbdlis
 
 on:
   push:
+    tags:
+      - "vbdlis-v*"
     paths:
       - "tools/vbdlis-dien-nhanh/**"
       - ".github/workflows/vbdlis.yml"
@@ -12,7 +15,8 @@ on:
       - "tools/vbdlis-dien-nhanh/**"
       - ".github/workflows/vbdlis.yml"
 
-# BM-3: quyền tối thiểu — chỉ đọc mã + tải artifact lên (upload-artifact không cần quyền ghi kho)
+# BM-3: quyền tối thiểu — mặc định chỉ đọc mã; riêng job phat-hanh (chỉ chạy
+# khi đẩy tag) được ghi để tạo Release.
 permissions:
   contents: read
 
@@ -21,35 +25,44 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Manifest hop le, version khop PANEL_VERSION
+      - name: Test cau hinh dia ban (node) + dong goi (python)
         run: |
-          python3 - <<'PY'
-          import json, re
-          m = json.load(open("tools/vbdlis-dien-nhanh/extension/manifest.json"))
-          assert m["manifest_version"] == 3, "manifest_version phai la 3"
-          assert re.fullmatch(r"\d+\.\d+\.\d+", m["version"]), "version phai dang x.y.z"
-          panel = open("tools/vbdlis-dien-nhanh/extension/panel.js", encoding="utf-8").read()
-          pv = re.search(r"PANEL_VERSION = 'CL-([^']+)'", panel).group(1)
-          assert pv == m["version"], f"PANEL_VERSION {pv} khac manifest {m['version']}"
-          print("manifest", m["version"], "ok")
-          PY
-      - name: Khong co file du lieu that / cau hinh may
+          node --test tools/vbdlis-dien-nhanh/tests/cau-hinh-dia-ban.test.js
+          python3 -m unittest discover -s tools/vbdlis-dien-nhanh/tests -p 'test_*.py' -v
+      - name: Kiem tra an toan + dong goi zip kem version (tat dinh) + sha256
         run: |
-          # Chi .gitkeep duoc o trong extension/data/; khong co cau-hinh.local.json;
-          # khong co file du lieu dot lam viec (du-lieu*, TB */) trong thu muc nay.
-          test -z "$(find tools/vbdlis-dien-nhanh/extension/data -type f ! -name .gitkeep)"
-          test -z "$(find tools/vbdlis-dien-nhanh -name 'cau-hinh.local.json')"
-          test -z "$(find tools/vbdlis-dien-nhanh -name 'du-lieu*.json' -o -name 'du-lieu*.csv' -o -name 'du-lieu*.xlsx' -o -name 'TB *' -type d)"
-          echo "khong co file du lieu that / cau hinh may"
-      - name: Dong goi extension (zip + sha256)
-        run: |
-          cd tools/vbdlis-dien-nhanh/extension
-          zip -r ../../vbdlis-dien-nhanh.zip . -x 'data/*' 'data/.gitkeep'
-          sha256sum ../../vbdlis-dien-nhanh.zip > ../../vbdlis-dien-nhanh.zip.sha256
-          ls -l ../../vbdlis-dien-nhanh.zip*
+          python3 tools/vbdlis-dien-nhanh/scripts/dong_goi.py \
+            --ra tools/vbdlis-dien-nhanh/dist
+          ls -l tools/vbdlis-dien-nhanh/dist/
+          cd tools/vbdlis-dien-nhanh/dist && sha256sum -c ./*.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vbdlis-dien-nhanh
-          path: |
-            tools/vbdlis-dien-nhanh/vbdlis-dien-nhanh.zip
-            tools/vbdlis-dien-nhanh/vbdlis-dien-nhanh.zip.sha256
+          path: tools/vbdlis-dien-nhanh/dist/*
+
+  phat-hanh:
+    if: startsWith(github.ref, 'refs/tags/vbdlis-v')
+    needs: kiem-tra
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Dong goi theo tag (tag phai khop version manifest)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 tools/vbdlis-dien-nhanh/scripts/dong_goi.py \
+            --ra tools/vbdlis-dien-nhanh/dist --tag "$TAG"
+      - name: Tao/cap nhat GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" tools/vbdlis-dien-nhanh/dist/* --clobber
+          else
+            gh release create "$TAG" tools/vbdlis-dien-nhanh/dist/* \
+              --title "VBDLIS Điền Nhanh $TAG" \
+              --notes "Extension MV3 + skill, đóng gói tất định kèm sha256. Thay đổi: tools/vbdlis-dien-nhanh/CHANGELOG.md. Cài: giải nén vbdlis-dien-nhanh-*.zip, chrome://extensions → Tải tiện ích đã giải nén."
+          fi

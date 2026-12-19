@@ -227,12 +227,48 @@ DONG_XEM = text("SELECT nguoi_dung_id, thiet_bi_id, dia_ban_id, doi_tuong, doi_t
                 "WHERE hanh_dong = 'xem_giay_to' ORDER BY id")
 
 
+def _get_thu_lai(kh, d, dau):
+    """GET xem giấy tờ, thử lại tối đa 3 lượt khi kết nối pool bị đóng giữa chừng
+    (httpx.ReadError WinError 10054, Kiểm tổng #736): keep-alive hạn 1 giây vẫn còn
+    khe đua lúc máy chủ đóng kết nối rỗi đúng lúc khách tái dùng. GET này idempotent
+    và nhật ký xem_giay_to gộp theo người + đối tượng + loại giấy + giờ nên lượt
+    thử lại không thêm dòng nhật ký trùng."""
+    for lan in range(3):
+        try:
+            return kh.get(d, headers=dau)
+        except httpx.ReadError:
+            if lan == 2:
+                raise
+            time.sleep(0.2)
+
+
+def test_get_thu_lai_khi_read_error():
+    """Hồi quy Kiểm tổng #736: ReadError 10054 ở GET đầu thì thử lại, lỗi khác ném ngay."""
+    class Khach:
+        def __init__(self, loi):
+            self.loi, self.so_lan = loi, 0
+
+        def get(self, d, headers=None):
+            self.so_lan += 1
+            if self.so_lan == 1:
+                raise self.loi
+            return 'ok'
+
+    yeu_cau = httpx.Request('GET', 'http://127.0.0.1/api/v1/don/1/tep/don')
+    kh = Khach(httpx.ReadError('[WinError 10054] forcibly closed', request=yeu_cau))
+    assert _get_thu_lai(kh, '/api/v1/don/1/tep/don', {}) == 'ok' and kh.so_lan == 2
+    kh = Khach(httpx.ConnectError('từ chối', request=yeu_cau))
+    with pytest.raises(httpx.ConnectError):
+        _get_thu_lai(kh, '/api/v1/don/1/tep/don', {})
+    assert kh.so_lan == 1
+
+
 def _chay_xem(m, kh, ds):
     """Xóa dòng xem_giay_to (CSDL thử mới xóa được — lich_su_dang_don), gọi lần lượt `ds` → (trả lời, các dòng xem_giay_to mới)."""
     with m.nha_may.begin() as p:
         p.execute(text("SELECT set_config('banin.don_nhat_ky', 'on', true)"))
         p.execute(text("DELETE FROM nhat_ky WHERE hanh_dong = 'xem_giay_to'"))
-    ra = [kh.get(d, headers=dau) for d, dau in ds]
+    ra = [_get_thu_lai(kh, d, dau) for d, dau in ds]
     with m.nha_may() as p:
         return ra, [tuple(r) for r in p.execute(DONG_XEM)]
 

@@ -147,7 +147,7 @@ Cấu hình địa bàn (một nguồn, dùng chung cho cả ba):
 
 ### Giai đoạn 5 — Đóng gói, deploy, bàn giao
 
-- [ ] Package/release extension (mục 6): CI zip + checksum + GitHub Release; máy thợ cài từ release, không chuyền zip tay.
+- [~] Package/release extension (mục 6): `tools/vbdlis-dien-nhanh/scripts/dong_goi.py` kiểm tra manifest/PANEL_VERSION/host duy nhất VBDLIS + quét file dữ liệu thật/CCCD/số biên nhận, đóng gói tất định `vbdlis-dien-nhanh-<version>.zip` + `du-lieu-tool-cam-ly-<version>.zip` kèm `.sha256`; CI `vbdlis.yml` chạy test node + python, đẩy tag `vbdlis-v<version>` (khớp manifest) tạo GitHub Release. Còn: đẩy tag đầu tiên + máy thợ cài từ release kiểm chứng (sau khi gộp, Walter chốt version/tag).
 - [ ] Deploy server (phần B + cấu hình địa bàn): PR → review → merge → `cap_nhat.sh`/`dua_len.py` lên VPS → `alembic upgrade head` → kiểm tra `GET /api/v1/suc-khoe` (ok + `ban_csdl` mới), đếm tuyến, kiểm tra trang quản trị địa bàn + trang tiến độ trên `banin.id.vn`.
 - [ ] Kiểm tra sâu VPS sau deploy (cần truy cập VPS): service `banin-api` chạy bản mới, không lỗi migration, log không có lỗi vbdlis mới, dung lượng đĩa đủ cho bảng tiến độ.
 - [ ] Tài liệu bàn giao: cập nhật `docs/` — hướng dẫn vận hành theo địa bàn (mỗi xã một checklist kiểm lại lần đầu), cách xuất dữ liệu, cách đồng bộ tiến độ, cách xử lý khi VBDLIS đổi giao diện; ghi entry vào `docs/nhat-ky-thay-doi.md` (Đợt 14).
