@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bảo mật phụ thuộc: xử lý 12 Dependabot alerts. `zip` 8.6.0 (10 alerts) trong
+  hai crate thử nghiệm `rust/thu-nghiem/mau-word`/`mau-excel` bị kéo qua
+  docx-rs 0.4.22/umya-spreadsheet 3.1.1 — docx-rs ghim rev master đã lên
+  zip 9.0.5, umya-spreadsheet lên 4.0.0-beta.1, zip trực tiếp 9.8→9.10, cả hai
+  lockfile chỉ còn zip 9.10.0. `glib` 0.18.5 ở vỏ app: tauri 2.12.5→2.13.1
+  (gtk 0.19/glib 0.22.11), tauri-build 2.8.1, plugin dialog 2.9.0,
+  @tauri-apps/api 2.13.0/cli 2.13.1. `esbuild` 0.27.7 ở vo_app: vite
+  8.3.7→8.4.2 + overrides esbuild ^0.28.2 (lock 0.28.2).
 - Kiểm: sửa 3 FAILED Kiểm tổng #736 trên main `e768239` (5225 passed/3 failed).
   `test_a7_ghi_da_gop_ghi_gio_gop`: `_chuan` chưa chuẩn hóa giờ dạng hiện
   `dd/mm/yyyy HH:MM` của `luc`/`gop`/`da_gop` nên hai lượt py/rs qua ranh giới
