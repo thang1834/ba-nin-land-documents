@@ -318,11 +318,14 @@ def _cho_khoa_tep(nm, sha, x):
     from sqlalchemy import text
 
     from trung_tam import khoa_chung
-    so = khoa_chung.so('tep', sha)
+    so = khoa_chung.so('tep', sha) & (2**64 - 1)          # pg_locks ghép classid/objid không dấu; so() có dấu
     with nm() as xem:
         for _ in range(600):
-            if xem.execute(text("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted "
-                                "AND ((classid::bigint << 32) | objid::bigint) = :so)"), {'so': so}).scalar():
+            # Lọc đúng CSDL này + khóa một số (objsubid = 1): pg_locks là của cả cụm, tiến trình song song (-n) ở CSDL _gw* khác
+            # chờ cùng khóa tep:<sha> cũng lọt vào nếu không lọc (mẫu CHO_KHOA_SU_KIEN của test_cua_rust_ghi).
+            if xem.execute(text("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 "
+                                "AND ((classid::bigint << 32) | objid::bigint) = :so "
+                                "AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))"), {'so': so}).scalar():
                 return
             assert x.is_alive(), 'luồng đã xong mà không chờ khóa tep'
             x.join(0.05)
