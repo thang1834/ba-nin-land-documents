@@ -15,6 +15,11 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Kiểm: bước pytest của Kiểm tổng chạy `-v --tb=short` thay `-q` — in tên + kết quả từng test
+  ngay khi xong (xdist song song giữ nguyên). Kiểm tổng #720 đứng ở 41% hơn 1 giờ với ~174 F +
+  31 E dồn ở đoạn 8–13%, huỷ giữa chừng thì summary không kịp in, log `-q` không cho biết test
+  nào đỏ/treo; `-v` để lần sau đọc log là thấy ngay test đỏ và test cuối cùng trước chỗ đứng.
+
 - Kiểm: tắt keep-alive cho mọi `httpx.Client` socket thật trong `tests/` (73 chỗ còn lại +
   transport của `http_that.may_khach`; 4 chỗ đã tắt từ #1092/#714) — máy khách sống qua khoảng
   nghỉ gieo/so ảnh/chạy tiến trình con vượt hạn keep-alive của uvicorn (5 giây) thì kết nối pool
