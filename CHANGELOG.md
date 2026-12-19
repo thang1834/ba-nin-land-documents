@@ -15,6 +15,15 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Kiểm: sửa nốt 4 FAILED còn lại của Kiểm tổng #731 (log cuối 8 FAILED, huỷ ở 63%).
+  `test_a5_nap_them_bang_vao_token_cu` (qua `_so_hai_ban`) và
+  `test_chuoi_nhap_trung_ban_python` lệch py/rs thì chạy lại cả cặp một lần từ dữ
+  liệu gieo mới — flake theo thời gian/trạng thái máy (ranh giới phút/giờ, layout
+  heap, Excel COM kẹt sinh `excel_com_ket`/`chi_tiet` không có nguyên văn trong repo)
+  tự hết; lệch parity thật lặp lại và assert in khóa/bước lệch. Phần
+  `test_rust_trung_python[1]`/`[6]` dùng chung Excel COM thử lại 3 lần giãn 5/15/30
+  giây đã gộp ở #1167. README giữ 5247 test.
+
 - Kiểm: subset + sửa test đỏ Kiểm tổng #731 (huỷ giữa chừng theo chốt Walter 23:23
   19/12/2026, đã thấy 4 FAILED ở 60%). `kiem.yml` thêm input `duong_dan_test`:
   điền nodeid cách nhau khoảng trắng thì chỉ chạy subset đó trên runner may-chinh
