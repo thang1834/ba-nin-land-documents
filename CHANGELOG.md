@@ -15,6 +15,17 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Tối ưu cache workflow CI (19/12/2026): `node_modules` giữ trong tool cache
+  theo dấu hash `package-lock.json` + bản Node (job Giao diện Vue của
+  `kiem.yml` và `dung-dist.yml` dùng chung kho), lock không đổi thì nối lại
+  thay vì `npm ci` xoá cài lại từ đầu; `pip install` bỏ qua khi dấu hash
+  requirements/constraints trong venv khớp (kể cả bước Playwright e2e);
+  `arm64.yml` cache cargo registry + `rust/target` theo `Cargo.lock`. Lệch
+  dấu bất kỳ đều rơi về đường cài/dựng đầy đủ như cũ. `CARGO_TARGET_DIR`
+  cho bước pytest giữ hậu tố target triple có chủ đích (test tìm nhị phân ở
+  `<CARGO_TARGET_DIR>/release/...`), ghi rõ trong `kiem.yml`. Thêm script
+  `scripts/ci/dau_cache.py` + 4 test, README 5229 → 5233 test.
+
 - Sửa Kiểm tổng #723 (19/12/2026): đưa bản quét tắt keep-alive mọi
   `httpx.Client` socket thật trong tests + lọc `pg_locks` đúng khóa/CSDL
   (trước nằm trên nhánh #1113 đang gác) lên main, bổ sung nốt
