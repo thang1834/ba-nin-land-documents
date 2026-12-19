@@ -325,7 +325,7 @@ fn file_response(tep: std::fs::File, kieu: &str, ten: Option<(&str, &str)>) -> K
 /// Content-Disposition chuẩn RFC 5987 của `trung_tam/dau_tep.py` (docs/quy-uoc-ten-file.md, #1041):
 /// `filename` ASCII bỏ dấu đúng cho trình duyệt cũ + `filename*` UTF-8 giữ nguyên tên hiển thị có dấu.
 /// `cach` là `attachment` (tải file cây tệp, gói ZIP, báo cáo / thông báo, bộ cài, gói mã) hay
-/// `inline` (xem tệp của một đơn, PDF hồ sơ sổ theo dõi).
+/// `inline` (xem tệp của một đơn, PDF hồ sơ sổ theo dõi). `file_response` cũng dựng header qua đây.
 fn dau_ten_file(ten: &str, cach: &str) -> String {
     format!(
         "{cach}; filename=\"{}\"; filename*=UTF-8''{}",

@@ -15,6 +15,14 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Header tên file gói ZIP và xem tệp đơn đủ bản ASCII dự phòng (#1041, 19/12/2026): hai chỗ còn lại
+  chỉ có `filename*` — gói ZIP (`trung_tam/goi_zip.py`; Rust `tep/chia.rs` + `tep/ho_so.rs`, gồm cả
+  tải bằng vé) và xem tệp của một đơn inline (`routers/don_dkdd.py`; Rust `tep/kho.rs`) — nay kèm
+  `filename="…"` bỏ dấu đúng + `filename*=UTF-8''…` giữ nguyên tên hiển thị như tuyến tải file cây
+  tệp địa bàn. Helper dựng header gom một chỗ: Python `trung_tam/dau_tep.py`, Rust
+  `tep/mod.rs dau_ten_file`. Không đổi tên file hiển thị, không đổi byte gói ZIP / ETag / Range.
+  README số test 5204 → 5205.
+
 - Tên file còn lại đủ bản ASCII dự phòng + `filename*` UTF-8 (#1041, 19/12/2026): báo cáo,
   thông báo, PDF hồ sơ sổ theo dõi (inline), bộ cài và gói mã/bản Rust thôi dùng `filename=`
   của FileResponse (tên có dấu chỉ có `filename*`, thiếu bản ASCII dự phòng) — nay cả Python
