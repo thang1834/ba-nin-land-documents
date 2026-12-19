@@ -255,6 +255,11 @@ def test_hau_kiem_nham_so_thua_trong_to():
     assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**thua[0], 'so_khac': [250]}], pl) == []
     # lệch trong ngưỡng 1 m² vẫn khớp; so_khac lặp / bằng so_thua không nhân đôi cảnh báo
     assert len(BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_khac': [246, 249, 249], 'dien_tich': 474.4}], pl)) == 1
+    # không diện tích nhãn: đối chiếu diện tích tính từ hình học; cả hai cùng thiếu/lệch thì không cảnh báo
+    khong_nhan = {**thua[0], 'dien_tich': None, 'dien_tich_tinh': 473.5}
+    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [khong_nhan], pl)[0]['dien_tich'] == 473.5
+    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich_tinh': 200.0}], pl) == []
+    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich_tinh': None}], pl) == []
 
 
 def test_day_len_hau_kiem_nham_so_thua_canh_bao(tren_may_chu, ban_do_gia, tmp_path, may_khach, phien):

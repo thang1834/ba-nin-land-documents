@@ -330,9 +330,31 @@ pub struct ThamSo<'a> {
     pub khung_giu: Option<(Khung, &'a [Khung])>,
 }
 
-/// m: cạnh khung bao tối đa của một tờ; ha: tổng diện tích thửa tối đa của một tờ
+/// m: cạnh khung bao tối đa của một level / của cả tờ; ha: tổng diện tích thửa tối đa của một tờ
 const CANH_KHUNG_TOI_DA: f64 = 5000.0;
 const DT_TO_TOI_DA: f64 = 1000.0;
+
+/// `khung_bao_level`: khung bao của từng level → (level, rộng m, cao m), thứ tự gặp.
+/// Guard chống bbox khổng lồ (#1079, Nghĩa Trung tờ 12 = tờ 2 cấp 167): level quy hoạch
+/// HTKT_GT_* + level 0 trải 10–18 km bị lấy làm ranh → tờ phủ cả xã; tờ thật rộng nhất
+/// 2,58 km nên ngưỡng 5 km tách rõ hai nhóm.
+fn khung_bao_level(doan: &[Doan]) -> Vec<(String, f64, f64)> {
+    let mut bao: Vec<(String, [f64; 4])> = Vec::new();
+    for s in doan {
+        for p in &s.pts {
+            match bao.iter_mut().find(|x| x.0 == s.level) {
+                Some((_, b)) => {
+                    b[0] = b[0].min(p[0]);
+                    b[1] = b[1].min(p[1]);
+                    b[2] = b[2].max(p[0]);
+                    b[3] = b[3].max(p[1]);
+                }
+                None => bao.push((s.level.clone(), [p[0], p[1], p[0], p[1]])),
+            }
+        }
+    }
+    bao.into_iter().map(|(lv, b)| (lv, b[2] - b[0], b[3] - b[1])).collect()
+}
 
 /// `loi_khung_khong_lo`: hậu kiểm khung bao / tổng diện tích khổng lồ so với một tờ địa chính
 fn loi_khung_khong_lo(thua: &[Thua]) -> String {
@@ -410,11 +432,35 @@ pub fn xu_ly(raw: &Tho, ts: &ThamSo) -> Kq<To> {
         .cloned()
         .collect();
     let mut bo_level = if level.is_some() { Vec::new() } else { level_khong_ranh(&doan) };
-    let (doan, net_khung) = if level.is_some() {
+    let (mut doan, net_khung) = if level.is_some() {
         (doan, Vec::new())
     } else {
         bo_net_khung(doan, &mut bo_level)
     };
+    if level.is_none() {
+        // Guard bbox khổng lồ (#1079): level khung bao > CANH_KHUNG_TOI_DA nghi là level quy hoạch / toàn xã dán kèm
+        // (tờ 167), không phải ranh của tờ này → bỏ như level không ranh, ghi lý do vào bo_level. Chỉ bỏ khi còn level
+        // ứng viên khác: mọi level đều khổng lồ (file tổng chưa tách khung?) thì giữ nguyên, hậu kiểm
+        // loi_khung_khong_lo sẽ báo. --level chỉ định tay là quyết định của người xuất nên không qua guard này.
+        let bao = khung_bao_level(&doan);
+        let ung_vien: Vec<&(String, f64, f64)> = bao.iter().filter(|x| !bo_level.iter().any(|b| b.0 == x.0)).collect();
+        let mut khong_lo: Vec<&(String, f64, f64)> = ung_vien.iter().copied().filter(|x| x.1.max(x.2) > CANH_KHUNG_TOI_DA).collect();
+        if !khong_lo.is_empty() && khong_lo.len() != ung_vien.len() {
+            khong_lo.sort_by(|a, b| a.0.cmp(&b.0));
+            let bo: HashSet<&str> = khong_lo.iter().map(|x| x.0.as_str()).collect();
+            for (lv, rong, cao) in &khong_lo {
+                bo_level.push((
+                    (*lv).clone(),
+                    format!(
+                        "khung bao {:.1}×{:.1} km — nghi level quy hoạch/toàn xã (tờ 167), --level để ép dùng",
+                        rong / 1000.0,
+                        cao / 1000.0
+                    ),
+                ));
+            }
+            doan.retain(|s| !bo.contains(s.level.as_str()));
+        }
+    }
     let do_cao = if bo_level.iter().any(|x| x.1 == "đồng mức") {
         level_nhan_do_cao(&raw.texts)?
     } else {
@@ -816,6 +862,83 @@ mod tests {
                 .is_some_and(|[lo, la]| (106.0..107.0).contains(&lo) && (21.0..22.0).contains(&la))
         );
         assert!(to.loi.is_empty());
+        Ok(())
+    }
+
+    /// #1079 (tờ 167): tự chọn level thì bỏ level quy hoạch khung bao 15×12,5 km khi còn level ranh thật, ghi lý do
+    /// vào bo_level; --level ép dùng level khổng lồ thì hậu kiểm vẫn đặt loi. Như test Python
+    /// test_xu_ly_guard_khung_bao_khong_lo_to_167.
+    #[test]
+    fn guard_khung_bao_khong_lo_to_167() -> Kq<()> {
+        let (x, y) = (406_503.0, 2_351_807.0);
+        let o = |a: f64, b: f64| {
+            [
+                [[x + a, y + b], [x + a + 100.0, y + b]],
+                [[x + a + 100.0, y + b], [x + a + 100.0, y + b + 100.0]],
+                [[x + a + 100.0, y + b + 100.0], [x + a, y + b + 100.0]],
+                [[x + a, y + b + 100.0], [x + a, y + b]],
+            ]
+        };
+        let mut ds: Vec<Doan> = o(0.0, 0.0)
+            .iter()
+            .chain(o(100.0, 0.0).iter())
+            .map(|p| doan("TRANHCHAP", p))
+            .collect();
+        ds.push(doan(
+            "HTKT_GT_DUONG",
+            &[
+                [x - 7000.0, y - 6000.0],
+                [x + 8000.0, y - 6000.0],
+                [x + 8000.0, y + 6000.0],
+                [x - 6500.0, y + 6500.0],
+                [x - 7000.0, y - 6000.0],
+            ],
+        ));
+        ds.push(doan("HTKT_GT_DUONG", &[[x - 7000.0, y - 6000.0], [x + 8000.0, y + 6000.0]]));
+        assert_eq!(
+            khung_bao_level(&ds).iter().find(|v| v.0 == "HTKT_GT_DUONG").map(|v| (v.1, v.2)),
+            Some((15000.0, 12500.0))
+        );
+        let raw = Tho {
+            doan: ds,
+            texts: vec![
+                Chu {
+                    level: "L1".into(),
+                    lines: vec!["5".into(), "10000".into(), "LUC".into()],
+                    x: x + 50.0,
+                    y: y + 50.0,
+                },
+                Chu {
+                    level: "L1".into(),
+                    lines: vec!["6".into(), "10000".into(), "LUC".into()],
+                    x: x + 150.0,
+                    y: y + 50.0,
+                },
+            ],
+        };
+        let ma: HashSet<String> = ["LUC".to_string()].into();
+        let ts = |level| ThamSo {
+            so_to: 167,
+            ma_loai_dat: &ma,
+            level,
+            kinh_tuyen_truc: 107.0,
+            khung: BAN_DO_KHUNG_WGS84,
+            khung_giu: None,
+        };
+        let to = xu_ly(&raw, &ts(None))?;
+        assert_eq!(to.level_ranh, "TRANHCHAP");
+        assert_eq!(to.thua.len(), 2);
+        assert!(to.loi.is_empty(), "{}", to.loi);
+        assert!(
+            to.thong_ke
+                .bo_level
+                .iter()
+                .any(|(lv, ly)| lv == "HTKT_GT_DUONG" && ly.contains("khung bao 15.0×12.5 km")),
+            "{:?}",
+            to.thong_ke.bo_level
+        );
+        let ep = xu_ly(&raw, &ts(Some("HTKT_GT_DUONG")))?;
+        assert!(!ep.thua.is_empty() && ep.loi.contains("khổng lồ so với một tờ địa chính") && ep.loi.contains("--level"));
         Ok(())
     }
 

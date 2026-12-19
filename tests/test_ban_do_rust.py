@@ -116,9 +116,23 @@ def file_tong():
     return {'doan': doan, 'texts': texts}
 
 
+def to_167_quy_hoach():
+    """#1079: level quy hoạch HTKT_GT_DUONG khung bao 15×12,5 km dán kèm tờ thật 2 thửa — tự chọn level phải bỏ
+    level khổng lồ (guard khung_bao_level) ở cả hai bản, không dựng tờ phủ cả xã như sự cố tờ 167."""
+    def o(x, y, canh=100):
+        return [[(x, y), (x + canh, y)], [(x + canh, y), (x + canh, y + canh)],
+                [(x + canh, y + canh), (x, y + canh)], [(x, y + canh), (x, y)]]
+    doan = [d('TRANHCHAP', *p) for p in o(0, 0) + o(100, 0)]
+    doan += [d('HTKT_GT_DUONG', (-7000, -6000), (8000, -6000), (8000, 6000), (-6500, 6500), (-7000, -6000)),
+             d('HTKT_GT_DUONG', (-7000, -6000), (8000, 6000))]
+    texts = [c('L1', ['5', '10000', 'LUC'], 50, 50), c('L1', ['6', '10000', 'LUC'], 150, 50)]
+    return {'doan': doan, 'texts': texts}
+
+
 BO = {'DC9.dgn': ('9', to_chuan_va_chinh_ly()), 'dc50-2.dgn': ('50', to_khong_chuan()), 'DC1.dgn': ('1', to_dong_muc()),
       'DC44 (1).dgn': ('44', to_dat_nho()), 'DC30.dgn': ('30', to_bang()), 'tong.dgn': ('_tong_tong', file_tong()),
-      'DC82.dgn': ('82', to_khong_chuan()), 'DC302.dgn': ('302', {'doan': [], 'texts': []})}
+      'DC82.dgn': ('82', to_khong_chuan()), 'DC167.dgn': ('167', to_167_quy_hoach()),
+      'DC302.dgn': ('302', {'doan': [], 'texts': []})}
 
 
 def bo_du_lieu(goc, ten=None, sua=None):

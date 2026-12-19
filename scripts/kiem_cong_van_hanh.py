@@ -293,7 +293,16 @@ def kiem(goc, env=None, trang_thai=None, hom_nay=None):
     # Script không chạy Kiểm tổng/deploy; chỉ đối chiếu khai báo.
     commit_deploy = str(tt.get("commit_deploy") or "").strip().lower()
     kiem_xanh = str(tt.get("kiem_tong_xanh_commit") or "").strip().lower()
-    if commit_deploy and kiem_xanh and not (
+    # Mã commit khai phải là hex 7–40 ký tự: mã quá ngắn (vd "e") là tiền tố của vô số commit,
+    # so tiền tố ở dưới sẽ "khớp" oan và cổng deploy qua mặt Kiểm tổng trên commit khác.
+    sai_dang = [ten for ten, ma in (("commit_deploy", commit_deploy),
+                                    ("kiem_tong_xanh_commit", kiem_xanh))
+                if ma and not re.fullmatch(r"[0-9a-f]{7,40}", ma)]
+    if sai_dang:
+        out.append(_muc("1072", "loi",
+                        "mã commit khai sai dạng (cần hex 7–40 ký tự, đọc trực tiếp head của lượt Kiểm tổng): "
+                        + ", ".join(sai_dang) + " — không deploy"))
+    elif commit_deploy and kiem_xanh and not (
             commit_deploy.startswith(kiem_xanh) or kiem_xanh.startswith(commit_deploy)):
         out.append(_muc("1072", "loi",
                         f"Kiểm tổng xanh trên {kiem_xanh} nhưng commit deploy khai {commit_deploy} — không khớp, không deploy"))
