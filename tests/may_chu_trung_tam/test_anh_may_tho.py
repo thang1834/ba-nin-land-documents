@@ -208,7 +208,7 @@ def test_anh_xong_chi_rust_python_khong_co_cua_khong_cong_tac_van_chay(may_nhap,
     import httpx
 
     from . import so_cua
-    with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as kh:
+    with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as kh:
         r = kh.post(XONG.format(v=c['v0']), headers=c['h']['tho'], json=_than(c, lan))
         assert (r.status_code, r.headers.get('x-banin-cua')) == (200, 'rust'), r.text[:300]
         # JSON hỏng (tuyến thường nhường Python) → 503 của cửa, không chuyển sang Python

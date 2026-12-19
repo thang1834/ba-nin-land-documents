@@ -40,7 +40,14 @@ def thu():
         pytest.skip('chưa dựng example thu của rust/crates/xlsx (cargo build --release -p xlsx --examples)')
 
     def chay(*ts):
-        r = subprocess.run([f, *map(str, ts)], capture_output=True, text=True, encoding='utf-8')
+        # Kiểm #721: test_tao_so_moi đứng 52 phút ở 99% — subprocess không hạn thì nhị phân
+        # thu treo là treo cả worker, không test nào khác chạy tiếp được. Hạn 120s (đổi bằng
+        # BANIN_TEST_XLSX_GIAY): quá hạn subprocess.run giết con, test đỏ rõ lệnh nào.
+        han = float(os.environ.get('BANIN_TEST_XLSX_GIAY', '120'))
+        try:
+            r = subprocess.run([f, *map(str, ts)], capture_output=True, text=True, encoding='utf-8', timeout=han)
+        except subprocess.TimeoutExpired as e:
+            raise AssertionError(f'nhị phân xlsx thu treo quá {han:g}s ở lệnh {ts}: {e.stderr or ""}') from e
         assert r.returncode == 0, r.stderr
         return r.stdout
     return chay

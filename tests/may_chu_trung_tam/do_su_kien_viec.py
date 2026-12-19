@@ -104,7 +104,7 @@ def _do_luong(m, ben):
     kq = {}
     try:
         do = []
-        with httpx.Client(base_url=m[ben], timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as kh:
+        with httpx.Client(base_url=m[ben], timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as kh:
             for _ in range(10):
                 t = time.monotonic()
                 assert kh.get('/api/v1/dia-ban', headers={'Authorization': f'Bearer {c["nv"]["chuoi"]}'}).status_code == 200
@@ -151,7 +151,7 @@ def _do_viec(m, ben):
 
     def tho(ph):
         h = {'Authorization': f'Bearer {ph["chuoi"]}'}
-        with httpx.Client(base_url=m[ben], headers=h, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as kh:
+        with httpx.Client(base_url=m[ben], headers=h, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as kh:
             while True:
                 t = time.monotonic()
                 r = kh.post('/api/v1/viec/nhan', json={'loai': ['do_thu'], 'giay_thue': 300})

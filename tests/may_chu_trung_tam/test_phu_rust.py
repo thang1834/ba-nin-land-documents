@@ -49,7 +49,7 @@ def rust(tmp_path):
         vao.write_bytes(b)
         f_qc.write_text(json.dumps(qc, ensure_ascii=False), encoding='utf-8')
         ra.unlink(missing_ok=True)
-        r = subprocess.run([f, str(vao), str(f_qc), str(ra)], capture_output=True, text=True, encoding='utf-8')
+        r = subprocess.run([f, str(vao), str(f_qc), str(ra)], capture_output=True, text=True, encoding='utf-8', timeout=120)
         return r.returncode, ra.read_bytes() if ra.exists() else None, r.stdout.strip(), r.stderr
     return chay
 
@@ -230,7 +230,7 @@ def test_rust_loi_thi_thoat_1_khong_ra_file(rust):
         ma, ra, in_ra, loi = rust(b, q)
         assert (ma, ra, in_ra) == (1, None, '') and loi.startswith('banin-phu-phan-loai: ') and 'bí mật' not in loi
     assert rust(tot, qc)[0] == 0
-    assert subprocess.run([_nhi_phan()], capture_output=True).returncode == 1
+    assert subprocess.run([_nhi_phan()], capture_output=True, timeout=60).returncode == 1
 
 
 def test_bo_so_file_co_bang_khong_calcpr():

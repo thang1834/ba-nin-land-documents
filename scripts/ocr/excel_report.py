@@ -364,8 +364,7 @@ def recalc_check(report_path, expected_rows, log_dir):
         conv = outdir / 'in.xlsx'
         try:
             for _ in range(2):                # thoát không ra file → chạy lại một lần: hồ sơ mới ở đường dẫn dài (excel_io, RV-3)
-                proc = subprocess.run(cmd, capture_output=True, text=True, encoding=locale.getencoding(), errors='replace',
-                                      timeout=600)     # soffice in theo bảng mã ANSI (như excel_io.chay_soffice)
+                proc = excel_io._chay_co_tran(cmd, 600)     # trần cứng giết cả cây soffice (Kiểm #728)
                 if proc.returncode == 0 or conv.exists():
                     break
         except Exception as e:  # noqa: BLE001

@@ -263,7 +263,7 @@ def main(argv=None):
     a = p.parse_args(argv)
     dau = {**CUNG_HOST, 'Authorization': 'Bearer ' + Path(a.phien).read_text('utf-8').strip()}
     hong = n = cua = 0
-    with httpx.Client(base_url=a.python, headers=dau, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as py, httpx.Client(base_url=a.rust, headers=dau, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as rs:
+    with httpx.Client(base_url=a.python, headers=dau, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as py, httpx.Client(base_url=a.rust, headers=dau, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as rs:
         db = [x['id'] for x in py.get('/api/v1/dia-ban').raise_for_status().json()]
         viec = [v['id'] for i in db for v in py.get(f'/api/v1/dia-ban/{i}/viec?gon=true&gioi_han=20').json()]
         ids = _lay_id(py, db)
