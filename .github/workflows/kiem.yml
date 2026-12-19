@@ -16,6 +16,13 @@ on:
         description: 'Chạy thêm kiểm đầu-cuối bằng trình duyệt (Playwright qua cửa Rust, khoảng 1–2 phút)'
         type: boolean
         default: false
+      # Subset (Walter chốt 23:23 19/12/2026): sửa test đỏ chỉ chạy đúng các nodeid này
+      # (cách nhau khoảng trắng), bỏ Vue/phụ thuộc/so ngẫu nhiên; Kiểm tổng đầy đủ
+      # (để trống ô này) vẫn là cổng xanh duy nhất trước deploy.
+      duong_dan_test:
+        description: 'Subset: nodeid pytest cách nhau khoảng trắng (trống = Kiểm tổng đầy đủ)'
+        type: string
+        default: ''
 
 concurrency:
   group: kiem-${{ github.ref }}
@@ -29,7 +36,7 @@ jobs:
     name: Giao diện Vue
     # Máy chạy riêng chạy mã của PR trên máy chính (tài khoản Windows riêng banin-ci sau khi chạy scripts/ci/cach_ly_may_chay.ps1 — BM-3,
     # docs/bao-tri.md mục 3b; trước đó là tài khoản của người dùng): chỉ nhận PR từ nhánh của chính kho này
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && inputs.duong_dan_test == ''
     runs-on: [self-hosted, Windows]
     timeout-minutes: 20
     defaults:
@@ -121,16 +128,18 @@ jobs:
         if: ${{ !cancelled() && steps.py.outcome == 'success' }}
         env:
           TRUNG_TAM_DB_THU: ${{ secrets.TRUNG_TAM_DB_THU }}
-          BANIN_TRAN_BO_QUA: ${{ vars.BANIN_TRAN_BO_QUA || (secrets.TRUNG_TAM_DB_THU != '' && '0' || '') }}
+          BANIN_TRAN_BO_QUA: ${{ inputs.duong_dan_test == '' && (vars.BANIN_TRAN_BO_QUA || (secrets.TRUNG_TAM_DB_THU != '' && '0' || '')) || '' }}
+          DUONG_DAN_TEST: ${{ inputs.duong_dan_test }}
         # -v thay -q (19/12/2026, Kiểm tổng #720): -q chỉ in dấu chấm, lượt treo/huỷ giữa chừng mất
         # summary nên không biết test nào đỏ/treo (~174 F + 31 E ở 8–13% rồi đứng 41% hơn 1 giờ,
         # huỷ xong log không có tên test nào). -v in tên + kết quả từng test ngay khi xong (xdist
         # vẫn chạy song song như cũ), --tb=short giữ traceback cuối gọn.
-        run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -v --tb=short -p no:cacheprovider -n ${{ vars.PYTEST_WORKERS || 4 }} --dist loadgroup'
+        run: |
+          if "%DUONG_DAN_TEST%"=="" ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -v --tb=short -p no:cacheprovider -n ${{ vars.PYTEST_WORKERS || 4 }} --dist loadgroup) else ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 scripts\ci\chay_subset.py "%DUONG_DAN_TEST%")
       # PC-6 (28/11/2026): lượt dài của phép so ngẫu nhiên lõi `loi` (bản Python ↔ module banin_loi vừa dựng) — lượt pytest trên chỉ 300 ca mỗi
       # hàm; ở đây 20000 ca mỗi hàm (85 hàm, khoảng 1,5 phút trên máy chính), hạt giống theo lượt chạy để mỗi lượt thử đầu vào khác (ca lệch in kèm hạt)
       - name: So ngẫu nhiên lõi loi (lượt dài)
-        if: ${{ !cancelled() && steps.py.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.py.outcome == 'success' && inputs.duong_dan_test == '' }}
         timeout-minutes: 15
         env:
           BANIN_LOI_NGAU_NHIEN_CA: '20000'
@@ -161,7 +170,7 @@ jobs:
   # Lỗ hổng tìm thấy: PR nâng đúng gói đó theo tuổi tối thiểu 7 ngày; chưa nâng được thì ghi bỏ qua kèm lý do (mục 3c).
   phu-thuoc:
     name: Kiểm phụ thuộc
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && inputs.duong_dan_test == ''
     runs-on: [self-hosted, Windows]
     timeout-minutes: 30
     defaults:

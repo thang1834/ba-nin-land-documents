@@ -410,8 +410,11 @@ def test_don_anh_xoa_tep_duoi_khoa_theo_sha(may):
             for _ in range(1200):   # trần 60 s như _cho_khoa_tep: máy tải nặng (Kiểm #729) luồng tới khóa chậm hơn 10 s cũ
                 # Lọc đúng CSDL này + khóa một số (objsubid = 1): pg_locks là của cả cụm, tiến trình song song (-n) ở CSDL _gw* khác
                 # chờ cùng khóa tep:<sha> (nội dung ảnh cố định) cũng lọt vào nếu không lọc — tưởng cửa đã chờ mà chưa (mẫu CHO_KHOA_SU_KIEN).
+                # Cả hai dạng khóa advisory: một số 64-bit (objsubid=1, classid/objid là hai
+                # nửa) lẫn hai số 32-bit (objsubid=2) — Kiểm #730/#731 không thấy waiter dù
+                # luồng còn sống; ghép cả hai về một số 64-bit để so với khoa_chung.so.
                 hang = xem.execute(text("SELECT (classid::bigint << 32) | objid::bigint FROM pg_locks "
-                                        "WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 "
+                                        "WHERE locktype = 'advisory' AND NOT granted AND objsubid IN (1, 2) "
                                         "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")).scalars().all()
                 cho = next((s for s in tat_ca if khoa_chung.so('tep', s) & (2**64 - 1) in hang), None)
                 if cho or not x.is_alive():
@@ -419,8 +422,13 @@ def test_don_anh_xoa_tep_duoi_khoa_theo_sha(may):
                 x.join(0.05)
         # cửa đã commit, đang chờ khóa của một tệp; đỏ thì in kq + mọi khóa advisory đang chờ để biết
         # luồng chết sớm (kq có trả lời/lỗi) hay chờ khóa khác/không thấy waiter (Kiểm #730 assert False trần)
-        assert cho and x.is_alive(), (kq, [getattr(r, 'status_code', r) for r in kq],
-                                      getattr(kq[0], 'text', '')[:500] if kq else '', hang)
+        if not (cho and x.is_alive()):
+            with may.engine.connect() as xem:
+                hoat_dong = xem.execute(text(
+                    "SELECT pid, state, wait_event_type, wait_event, left(query, 120) FROM pg_stat_activity "
+                    "WHERE datname = current_database() AND pid <> pg_backend_pid()")).all()
+            assert cho and x.is_alive(), (kq, [getattr(r, 'status_code', r) for r in kq],
+                                          getattr(kq[0], 'text', '')[:500] if kq else '', hang, hoat_dong)
         kn.execute(text('INSERT INTO tep (sha256, co) VALUES (:s, 1)'), {'s': cho})       # lượt gửi lại cùng nội dung commit
         gd.commit()
     finally:

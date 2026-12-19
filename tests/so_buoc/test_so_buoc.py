@@ -282,7 +282,7 @@ def test_rust_trung_python(phan):
 
 def test_excel_com_loi_thu_lai_mot_lan_khoi_phuc_file(tmp_path, monkeypatch):
     """Kiểm #729/#730: tiến trình con Excel COM thoát lỗi (RuntimeError) hay quá hạn (TimeoutError,
-    đã giết cả cây) ở 4 phần test_rust_trung_python — excel() thử lại tối đa 2 lần nữa, file khôi
+    đã giết cả cây) ở 4 phần test_rust_trung_python — excel() thử lại tối đa 3 lần nữa, file khôi
     phục nguyên trạng trước mỗi lượt thử lại; lỗi mọi lượt mới ném kèm lỗi các lượt đầu."""
     import ca_kiem_cheo_b5 as B5
     monkeypatch.setattr('time.sleep', lambda _: None)       # giãn cách thử lại không chờ thật trong test
@@ -294,9 +294,9 @@ def test_excel_com_loi_thu_lai_mot_lan_khoi_phuc_file(tmp_path, monkeypatch):
         (db / ten).write_bytes(b'da sua do')
         raise RuntimeError(f'loi {len(lan)}')
     monkeypatch.setattr(B5, '_excel_mot_luot', hong)
-    with pytest.raises(RuntimeError, match=r'(?s)loi 3.*loi 1.*loi 2'):
+    with pytest.raises(RuntimeError, match=r'(?s)loi 4.*loi 1.*loi 2.*loi 3'):
         B5.excel('so.xlsx', ('them', 'Ghi chú'))(tmp_path)
-    assert lan == [b'goc', b'goc', b'goc']          # lượt thử lại thấy file nguyên trạng, không áp việc hai lần
+    assert lan == [b'goc', b'goc', b'goc', b'goc']          # lượt thử lại thấy file nguyên trạng, không áp việc hai lần
 
     lan.clear()
     def hong_roi_xong(db, ten, viec, han):
