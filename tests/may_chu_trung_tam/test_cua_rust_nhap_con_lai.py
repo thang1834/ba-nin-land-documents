@@ -271,7 +271,7 @@ def rs_drive(may_nhap):  # noqa: F811
     m = may_nhap
     c = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *', 'TRUNG_TAM_KHO_DRIVE_TOKEN': str(m.tm / 'token_gia.json')}, m.tm / 'cua_drive.log')
     m.ds_cua.append(c)
-    kh = httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+    kh = httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
     yield kh
     kh.close()
 
