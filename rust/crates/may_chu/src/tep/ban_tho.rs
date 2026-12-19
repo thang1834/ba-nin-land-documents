@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use hyper::StatusCode;
+use hyper::header::{self, HeaderValue};
 use sha2::{Digest, Sha256};
 
 use super::{TraTep, YeuCau, file_response, xong};
@@ -206,7 +207,9 @@ pub async fn tep(yc: &YeuCau<'_>) -> Kq<TraTep> {
         ));
     };
     let f = std::fs::File::open(&duong).map_err(|_| Loi::Nhuong("không mở được tệp của bộ máy thợ"))?;
-    let tl = file_response(f, "application/octet-stream", Some(("attachment", ten)))?;
+    // #1034: bộ nhị phân thợ tải có đăng nhập/khóa thợ không đệm, như routers/goi_ma.py tep_ban_rust
+    let tl = file_response(f, "application/octet-stream", Some(("attachment", ten)))?
+        .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
     xong(kn).await?;
     Ok(tl)
 }
