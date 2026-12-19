@@ -37,9 +37,11 @@ Tên định danh trong mã mới theo [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-ti
   `filename=` không mã hóa — trình duyệt và proxy có thể làm mojibake.
   Tuyến tải file cây tệp địa bàn (`GET /dia-ban/{id}/tep/tai`, hai bản
   Python/Rust) áp dụng mẫu này từ 18/12/2026 (#1041); gói ZIP (gói hồ sơ
-  báo cáo, ZIP phần Chia phiên, cả tải bằng vé) và xem tệp của một đơn
-  inline áp dụng từ 19/12/2026 — header dựng chung ở
-  `trung_tam/dau_tep.py` / Rust `tep/mod.rs dau_ten_file`. Phía web, thiếu
+  báo cáo, ZIP phần Chia phiên, cả tải bằng vé), xem tệp của một đơn
+  inline, tải báo cáo / thông báo, xem PDF hồ sơ sổ theo dõi inline, bộ
+  cài app và gói mã / bộ nhị phân Rust máy thợ áp dụng từ 19/12/2026 —
+  header dựng chung ở `trung_tam/dau_tep.py` / Rust
+  `tep/mod.rs dau_ten_file` (một phần qua `file_response`). Phía web, thiếu
   header thì tên dự phòng phải có đuôi (`tai_ve.bin`), không để file
   không đuôi trong thư mục Downloads.
 - Đơn ĐKĐĐ giao in: một PDF gộp tên
