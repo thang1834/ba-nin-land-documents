@@ -163,6 +163,7 @@ def test_dang_nhap_thi_nhan_mo_ta_va_tai_duoc(may_khach, vao, kho_goi, tmp_path)
     assert tra['ma']['url'] == f"http://testserver/api/v1/goi-ma/BaNin/tep/{kho_goi['ma']['tep']}"
     tai = may_khach.get(tra['ma']['url'], headers=h)
     assert tai.status_code == 200 and len(tai.content) == kho_goi['ma']['co']
+    assert tai.headers['cache-control'] == 'private, no-store'          # #1034: gói mã tải có đăng nhập không đệm
     assert may_khach.get('/api/v1/goi-ma/BaNin/tep/khac.zip', headers=h).status_code == 404
     assert may_khach.get('/api/v1/goi-ma/BaNin_Drive', headers=h).json()['ma'] == 'khong_co'
 
