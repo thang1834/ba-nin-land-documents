@@ -231,7 +231,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
 .gtdd-o:focus { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); background: var(--gtdd-nen); }
 .gtdd-o--khoa { color: var(--gtdd-bieu-tuong); }
 :deep(.gtdd-o-stt) { padding: 0 8px; text-align: right; color: var(--gtdd-chu-phu); font-variant-numeric: tabular-nums; }
-.gtdd-o--da-sua { background: #fef3c7; }
+.gtdd-o--da-sua { background: var(--gtdd-nen-o-da-sua); }
 .gtdd-o--loi { box-shadow: inset 0 0 0 2px var(--ui-error); }
 /* Màn cảm ứng (#1049 đợt 2 còn thiếu): ô nhập / ô chọn trong lưới cao 40 px cho dễ chạm, như BangDuLieu. */
 @media (pointer: coarse) {
