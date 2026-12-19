@@ -15,6 +15,13 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Regression test so-do-viec lệch số vẫn qua shape check (#1052, 19/12/2026): thêm 12 ca
+  test đơn vị thuần cho `so_cua.so` ở `tests/may_chu_trung_tam/test_cua_rust_so_do.py` —
+  số việc (`viec`) là số sống từ CSDL chung nên hai bản Python/Rust lệch cả bốn số vẫn
+  không phải chỗ lệch, nhưng `viec` sai dạng (thiếu/thừa khóa, âm, bool, thực, chuỗi, null,
+  không phải dict) vẫn bị bắt, và nới lỏng chỉ dành cho tuyến `/quan-tri/so-do`, tuyến khác
+  vẫn so đủ nội dung. Không đổi code sản phẩm; README số test 5191 → 5203.
+
 - Test nền thôi để luồng thật chạy với app giả (19/12/2026): `test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh`
   mock `tao_ung_dung` → `'app'` nhưng chỉ mock `lich_bao_cao_ngay.bat_dau`, thiếu
   `so_theo_doi_sheet.bat_dau`/`phan_loai_sheet.bat_dau` nên hai luồng nền thật chạy với `app='app'`,
