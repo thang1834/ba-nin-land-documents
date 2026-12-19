@@ -79,10 +79,10 @@ def test_boc_nhuong(tmp_path):
 
 @can_nhi_phan
 def test_bang_lenh_khop_nhi_phan():
-    r = subprocess.run([nhi_phan(), '--help'], capture_output=True, text=True, encoding='utf-8')
+    r = subprocess.run([nhi_phan(), '--help'], capture_output=True, text=True, encoding='utf-8', timeout=60)
     assert r.returncode == 0
     assert dict(re.findall(r'^  (\S+)\s+(?:scripts|trung_tam)/(?:\S+/)?(\S+)$', r.stdout, re.M)) == {v: k for k, v in lenh_rust.LENH.items()}
-    assert subprocess.run([nhi_phan(), 'la'], capture_output=True).returncode == 2
+    assert subprocess.run([nhi_phan(), 'la'], capture_output=True, timeout=60).returncode == 2
 
 
 # ---------------------------------------------------------------- cây giả
@@ -237,7 +237,7 @@ def test_buoc_0_tham_so_sai(tmp_path):
 
 @can_nhi_phan
 def test_buoc_0_help():
-    r = subprocess.run([nhi_phan(), 'buoc-0', '-h'], capture_output=True, text=True, encoding='utf-8', cwd=GOC)
+    r = subprocess.run([nhi_phan(), 'buoc-0', '-h'], capture_output=True, text=True, encoding='utf-8', cwd=GOC, timeout=60)
     p = subprocess.run([*lenh_py('buoc-0'), '-h'], capture_output=True, text=True, encoding='utf-8', cwd=GOC)
     ten = [set(re.findall(r'--[a-z-]+', x.stdout.split('options:')[0])) for x in (p, r)]
     assert r.returncode == 0 and ten[0] == ten[1] and set(re.findall(r'--[a-z-]+', p.stdout)) <= set(re.findall(r'--[a-z-]+', r.stdout))
