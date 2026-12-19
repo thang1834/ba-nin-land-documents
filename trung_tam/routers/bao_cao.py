@@ -61,6 +61,7 @@ from trung_tam import so_sach as SS
 from trung_tam import ve_tai as VT
 from trung_tam import viec as V
 from trung_tam.csdl import PHIEN
+from trung_tam.dau_tep import dau_ten_file
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
@@ -322,7 +323,10 @@ def tai_bao_cao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien:
         raise LoiApi(404, 'chua_co_tep', 'File báo cáo này không còn trên máy chủ — xuất lại báo cáo.') from None
     nhat_ky.ghi(phien, ai, 'tai_ve', 'bao_cao', bc.id, sau={'bao_cao': bc.ten}, dia_ban_id=bc.dia_ban_id)
     # #1034: file báo cáo chứa dữ liệu hồ sơ — không đệm, như gói ZIP hồ sơ (goi_zip)
-    return FileResponse(duong, media_type=XLSX, filename=bc.ten, headers={'Cache-Control': 'private, no-store'})
+    # Tên báo cáo có dấu: header dau_ten_file đủ filename ASCII + filename* UTF-8, không filename= của
+    # FileResponse (chỉ filename* khi tên có dấu, thiếu bản ASCII dự phòng — #1041)
+    return FileResponse(duong, media_type=XLSX, headers={'Content-Disposition': dau_ten_file(bc.ten),
+                                                         'Cache-Control': 'private, no-store'})
 
 
 @router.get('/bao-cao/{id_}/thong-bao')
@@ -337,7 +341,8 @@ def tai_thong_bao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phie
         raise LoiApi(404, 'chua_co_tep', 'File thông báo này không còn trên máy chủ — xuất lại báo cáo.') from None
     ten = tb.get('ten') or 'ThongBao_KetQua.docx'
     nhat_ky.ghi(phien, ai, 'tai_ve', 'bao_cao', bc.id, sau={'bao_cao': bc.ten, 'tep': ten}, dia_ban_id=bc.dia_ban_id)
-    return FileResponse(duong, media_type=DOCX, filename=ten, headers={'Cache-Control': 'private, no-store'})
+    return FileResponse(duong, media_type=DOCX, headers={'Content-Disposition': dau_ten_file(ten),
+                                                         'Cache-Control': 'private, no-store'})
 
 
 # ------------------------------------------------------------------------------------------------------------ gói hồ sơ GCN / GT xuất kèm
