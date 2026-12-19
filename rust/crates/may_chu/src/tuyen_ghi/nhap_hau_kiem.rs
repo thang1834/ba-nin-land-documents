@@ -1,7 +1,8 @@
 //! Hậu kiểm nhầm số thửa sau import bản đồ / phân loại (#1115) — bản Rust của `trung_tam/ban_do.canh_bao_nham_so_thua` +
 //! `nham_so_thua_trong_to`: đa giác lớp chính (nguồn đầu của tờ 2 cấp khi địa bàn xem hai cấp, không thì bộ chính — đúng lớp ghép
 //! Bước 1) mà `so_thua` không có trong `phan_loai_thua` nhưng một số trong `so_khac` có trong phân loại và diện tích nhãn khớp cột
-//! Diện tích của số đó (lệch ≤ 1 m² hoặc ≤ 1 %) thì cảnh báo trong trả lời import + nhật ký (khi có), không chặn import. Tờ hỏng
+//! Diện tích của số đó (lệch ≤ 1 m² hoặc ≤ 1 %; không có diện tích nhãn thì đối chiếu `dien_tich_tinh`) thì cảnh báo trong trả
+//! lời import + nhật ký (khi có), không chặn import. Tờ hỏng
 //! không giải nén / đọc được thì bỏ qua như bản Python; dữ liệu quy đổi tờ dạng lạ thì nhường Python.
 
 use std::collections::{HashMap, HashSet};
@@ -131,7 +132,10 @@ fn nham_trong_to(bo: &str, to: &str, to_bo: &str, thua: &[J], phan_loai: &HashMa
         if phan_loai.contains_key(&ma_to_thua(to, so)) {
             continue;
         }
-        let Some(dt) = dien_tich_so(t.lay("dien_tich")) else { continue };
+        // không nhãn diện tích: hình học đa giác (dien_tich_tinh) là số đối chiếu còn lại — như bản Python
+        let Some(dt) = dien_tich_so(t.lay("dien_tich")).or_else(|| dien_tich_so(t.lay("dien_tich_tinh"))) else {
+            continue;
+        };
         let Some(J::Ds(so_khac)) = t.lay("so_khac") else { continue };
         let mut da_xet = HashSet::new();
         for khac in so_khac {
@@ -297,5 +301,18 @@ mod test {
         assert!(nham_trong_to("b", "345", "27", &[thua(246, &[249], 473.5)], &p).is_empty());
         assert!(nham_trong_to("b", "345", "27", &[thua(246, &[249], 200.0)], &pl(&[("345_249", "473.5")])).is_empty());
         assert!(nham_trong_to("b", "345", "27", &[thua(246, &[250], 473.5)], &p).is_empty());
+        // không diện tích nhãn: đối chiếu dien_tich_tinh; diện tích tính lệch thì không cảnh báo
+        let khong_nhan = |dt_tinh: f64| {
+            J::Tu(vec![
+                ("so_thua".into(), J::So(246)),
+                ("so_khac".into(), J::Ds(vec![J::So(249)])),
+                ("dien_tich".into(), J::Rong),
+                ("dien_tich_tinh".into(), J::Thuc(dt_tinh)),
+            ])
+        };
+        let ds = nham_trong_to("b", "345", "27", &[khong_nhan(473.5)], &pl(&[("345_249", "473.5")]));
+        assert_eq!(ds.len(), 1);
+        assert_eq!(ds[0].dien_tich, 473.5);
+        assert!(nham_trong_to("b", "345", "27", &[khong_nhan(200.0)], &pl(&[("345_249", "473.5")])).is_empty());
     }
 }

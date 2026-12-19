@@ -32,6 +32,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   đọc. KT-11 (#1081): bảng việc ghi rõ `nhap.rs` đã tách hồ sơ quét 19/12/2026,
   còn `quan_tri_dia_ban.rs`/`ban_do.rs`/`tien_do.rs` chỉ tách khi đụng tới.
   Thêm 2 test, README 5252 → 5254 test (sau #1180).
+- Bản đồ/TDP (#1079, #1115, #1072, phần code): exporter Rust bổ sung guard bỏ level
+  khung bao > 5 km nghi quy hoạch/toàn xã như bản Python (tờ 167; trước bản Rust chỉ
+  có hậu kiểm `loi` nên tự chọn level vẫn dựng tờ khổng lồ) + ca tờ 167 vào bộ parity
+  `test_ban_do_rust.py`; hậu kiểm nhầm số thửa sau import đối chiếu thêm
+  `dien_tich_tinh` khi đa giác không có diện tích nhãn (hai bản Python/Rust); cổng khô
+  deploy `--chi 1072` từ chối mã commit khai không phải hex 7–40 ký tự (mã quá ngắn
+  khớp tiền tố oan). Phần còn cần máy thật/Walter giữ nguyên: `.dgn` Minh Đức
+  97, 101–106 + xứ đồng + quy chủ (#1079), đọc lại `.dgn` 48 mẫu gán sai + Bích Động
+  tờ 100 rồi `day_len` (#1115), Kiểm tổng xanh đúng commit + chốt deploy + kiểm mắt
+  sau deploy + thử D2 một chủ (#1072).
 - Kiểm: sửa 3 FAILED Kiểm tổng #736 trên main `e768239` (5225 passed/3 failed).
   `test_a7_ghi_da_gop_ghi_gio_gop`: `_chuan` chưa chuẩn hóa giờ dạng hiện
   `dd/mm/yyyy HH:MM` của `luc`/`gop`/`da_gop` nên hai lượt py/rs qua ranh giới

@@ -256,6 +256,10 @@ def test_1072_deploy_can_kiem_tong_dung_commit_va_walter_chot(tmp_path):
     assert _theo_ma(K.kiem(goc, {}, du, HOM_NAY))["1072"]["trang_thai"] == "dat"
     thieu_chot = dict(du, walter_chot_deploy=False)
     assert _theo_ma(K.kiem(goc, {}, thieu_chot, HOM_NAY))["1072"]["trang_thai"] == "cho_nguoi"
+    # mã commit quá ngắn / không phải hex: tiền tố "e" khớp oan mọi commit bắt đầu bằng e → lỗi cổng, không đạt
+    for hong in (dict(du, kiem_tong_xanh_commit="e"), dict(du, commit_deploy="cb0559"),
+                 dict(du, kiem_tong_xanh_commit="cb0559g"), dict(du, commit_deploy="main")):
+        assert _theo_ma(K.kiem(goc, {}, hong, HOM_NAY))["1072"]["trang_thai"] == "loi", hong
 
 
 def test_1072_d2_duyet_diff_truoc_chu_thu_la_loi(tmp_path):
