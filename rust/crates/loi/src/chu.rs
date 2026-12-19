@@ -30,7 +30,7 @@ pub fn khong_dau_gon(s: &str) -> String {
     noi_tu(&bo_dau(py::casefold(s).nfd()))
 }
 
-/// Bản ASCII dự phòng của tên file tải về (`routers/tho._dau_tai_ve`, docs/quy-uoc-ten-file.md):
+/// Bản ASCII dự phòng của tên file tải về (`trung_tam/dau_tep.py`, docs/quy-uoc-ten-file.md):
 /// bỏ dấu nhưng giữ hoa/thường, bỏ dấu nháy / gạch chéo ngược / ký tự điều khiển; rỗng → `tai_ve`.
 pub fn ten_ascii_tai_ve(ten: &str) -> String {
     let doi = ten.chars().map(|c| match c {
