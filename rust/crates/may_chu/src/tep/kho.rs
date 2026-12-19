@@ -16,7 +16,7 @@ use sqlx::types::Json;
 use sqlx::{PgConnection, Row};
 
 use super::bao_cao::{commit, giao_dich};
-use super::{TraTep, YeuCau, file_response, gt, quote, response_tep, xong};
+use super::{TraTep, YeuCau, dau_ten_file, file_response, gt, response_tep, xong};
 use crate::bang_py::{CAU_XEM_GIAY_TO, KHOA_XEM_GIAY_TO};
 use crate::csdl::json;
 use crate::json_py::J;
@@ -190,7 +190,7 @@ pub async fn tep_don(yc: &YeuCau<'_>) -> Kq<TraTep> {
         .dau(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox"))
         .dau(
             header::CONTENT_DISPOSITION,
-            gt(&format!("inline; filename*=UTF-8''{}", quote(&ten, b"/")))?,
+            gt(&dau_ten_file(&ten, "inline"))?, // filename ASCII + filename* UTF-8 (#1041)
         );
     commit(gd, tl)
 }
