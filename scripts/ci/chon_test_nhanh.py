@@ -92,6 +92,14 @@ def chon(files):
         if f.startswith("tests/"):
             if "/test_" in f or f.split("/")[-1].startswith("test_"):
                 pytest.add(f)
+            elif f == "tests/may_chu_trung_tam/http_that.py":
+                # hạ tầng HTTP thật dùng chung của bộ test máy chủ: nhóm parity cửa
+                # chạy qua nó nhiều nhất; Kiểm tổng trước deploy vẫn là cổng cuối
+                pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py")
+            elif f.startswith("tests/may_chu_trung_tam/do_") and f.endswith(".py"):
+                # script đo tay so hai bản, không test nào import, Kiểm tổng cũng
+                # không chạy chúng: không ánh xạ test (sửa keep-alive Kiểm #723)
+                pass
             elif f == "tests/may_chu_trung_tam/so_cua.py":
                 # bộ so parity dùng chung của các test_cua_rust_* — chạy nhóm đó thay vì tự chặn
                 pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py")
