@@ -49,6 +49,142 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
   `rgba(255,255,255,.98)` / tối `rgba(33,33,33,.98)`) — chế độ tối bản đồ (#1047) từng gộp vào kính
   thường .88 khiến tên lại mờ trên ảnh vệ tinh; kính thường giữ .88. Sửa test nền kính tra token cho
   danh sách tên (Kiểm tổng #714).
+- Sửa WinError 10048 làm Kiểm tổng #729 đỏ 147 test (19/12/2026):
+  tắt hẳn keep-alive ở mọi httpx.Client socket thật (#1158) khiến mỗi
+  yêu cầu một kết nối TCP mới, TIME_WAIT cạn cổng ephemeral Windows
+  khi 4 worker xdist gọi hàng chục nghìn yêu cầu localhost. Đổi 77 chỗ
+  sang keep-alive hạn 1 giây (ngắn hơn hạn 5 giây của uvicorn nên pool
+  tự đóng kết nối rỗi trước máy chủ, vẫn tránh WinError 10053/10054
+  của #714/#716) + test hồi quy quét mọi httpx.Limits trong tests
+  (5234 → 5235 test). 5 AssertionError và 4 RuntimeError Excel COM
+  test_so_buoc của #729 không cùng gốc, chưa sửa ở đợt này.
+
+- Sửa 2 điểm treo Kiểm tổng #728 (19/12/2026, py-spy trên máy runner):
+  teardown fixture `khach_moi` đóng TestClient trong luồng daemon trần
+  30 s, quá trần fail rõ tên thay vì treo vô hạn ở portal anyio
+  (Thread.join, portal idle); lệnh LibreOffice chạy qua
+  `excel_io._chay_co_tran` giết cả cây tiến trình khi hết giờ
+  (soffice.bin cháu giữ ống stdout làm `subprocess.run(timeout)` treo
+  ở communicate), `recalc_check` dùng chung; test hai lệnh soffice
+  chồng nhau hạ trần khởi tạo hồ sơ 60 s và lệnh file lớn 120 s kèm
+  giết cây + fail rõ tên. Thêm 1 test hồi quy cháu giữ ống
+  (5233 → 5234 test). Đụng conftest máy chủ nên selector bắt
+  CẦN KIỂM TỔNG.
+
+- Mở thẳng Google Sheets + quy chủ đồng bộ sang spreadsheet (19/12/2026,
+  Walter chốt): nút ở tab Tiến độ đơn đổi nhãn "Mở Google Sheets" và
+  `sheet_drive()` trả `docs.google.com/spreadsheets/d/<id>/edit` thay
+  trang xem trước Drive. Đồng bộ D2 thêm 'Tên chủ' (quy chủ trên bản đồ)
+  → cột 'Thông tin chủ' sheet nguồn (Đất ở/Đất NN/Đất khác), DB thắng
+  khi xung đột như Trạng thái/In lại, quy chủ lưu xong tự đồng bộ như
+  Tiến độ đơn. Tên chủ chỉ đẩy CSDL → sheet, không kéo ngược (sheet giữ
+  tên ghi cũ của hầu hết thửa, kéo ngược sẽ thành quy chủ hàng loạt);
+  Tên chủ DB trống luôn bỏ qua, không xóa tên trên sheet; thửa
+  thiếu/trùng dòng nguồn/ô công thức/thiếu cột chủ bỏ qua + liệt kê.
+  Không ghi Chi tiết/Tổng hợp/Danh mục/Đã loại bỏ/sheet 'Quy chủ' của
+  Mỏ Thổ (cấu trúc riêng, Chi tiết lookup trỏ vào đó cho thửa liệt kê —
+  giới hạn đã ghi, tên chủ vẫn vào sheet nguồn); 'Ghi chú' quy chủ và
+  'Ghi chú đơn' giữ nguyên không đồng bộ (D5).
+
+- Chống treo Excel COM đưa từ #1113 lên main (19/12/2026): Kiểm tổng #725
+  treo ở 99% từ 14:54, faulthandler `0x80010108` ở
+  `test_rust_trung_python` — bản sửa còn nằm trên nhánh #1113 đang gác.
+  Ca Excel COM chạy tiến trình con `tests/so_buoc/excel_com_con.py`, hạn
+  120s (`BANIN_TEST_EXCEL_GIAY`) quá hạn giết EXCEL.EXE theo PID + cả cây,
+  khóa file một Excel COM tại một thời điểm; timeout subprocess nhị phân
+  xlsx thu 120s (`BANIN_TEST_XLSX_GIAY`), `test_phu_rust` 120s/60s,
+  `test_banin_lenh` 60s; helper luồng bắt lỗi cho test khóa tep. Nội dung
+  trùng nhánh #1113 để gộp sau tự khớp. Bỏ lại có chủ đích: watchdog
+  faulthandler trong `tests/conftest.py` và pytest `-v --tb=short` trong
+  workflow (selector bắt Kiểm tổng, chặn tự gộp) — chờ quyết riêng.
+
+- Sửa Kiểm tổng #723 (19/12/2026): đưa bản quét tắt keep-alive mọi
+  `httpx.Client` socket thật trong tests + lọc `pg_locks` đúng khóa/CSDL
+  (trước nằm trên nhánh #1113 đang gác) lên main, bổ sung nốt
+  `test_cua_rust_ghi_nhap_don.py` — họ flake WinError 10053/connection reset
+  #1139/#1140 tái phát ở `test_buoc_1_xong_ghi_bang_phan_loai` và
+  `test_chuoi_nhap_trung_ban_python`. Dropdown tìm tên bản đồ dùng lại nền
+  kính đặc `--gtdd-nen-kinh-dac` .98 (token hoá #1135 làm tụt xuống .88,
+  `test_nen_kinh_du_dac_doc_tren_anh_ve_tinh` đỏ xác định; test nay tra token
+  qua `_gia_tri` như các nút khác). Test no-store báo cáo đếm chính header
+  `Cache-Control` thay vì nguyên dict (dict nay kèm `Content-Disposition`
+  #1041) — hành vi no-store hai bản không đổi.
+
+- KT-11 tách mô-đun nhập hồ sơ quét (#1081, 19/12/2026): khối hồ sơ quét/cây
+  tệp chuyển từ `rust/crates/may_chu/src/tuyen_ghi/nhap.rs` sang file mới
+  `nhap_ho_so_quet.rs`, re-export giữ nguyên đường `nhap::…` ở
+  `tuyen_ghi/mod.rs` nên chỗ gọi không đổi. Chỉ di chuyển code, không đổi
+  logic, tuyến API hay hành vi ghi.
+
+- Tên tiếng Anh đợt đầu theo mô-đun (#1045, 19/12/2026): `scripts/dem_tuyen.py`
+  và `tests/test_dem_tuyen.py` chuyển định danh, comment, docstring sang tiếng
+  Anh chuyên nghiệp (`count_routes`/`python_routes`/`rust_routes`/`route_table`/
+  `summary`, khóa nội bộ `counts`/`python_only`/`unmatched_rust`/`rust_only`);
+  chỗ gọi còn lại trong `tests/test_tai_lieu_khop_ma.py` cập nhật cùng lúc.
+  Không đổi tên file, tham số CLI (`tom-tat`/`markdown`/`tuyen`), chuỗi in ra,
+  câu báo lỗi, tuyến API, khóa JSON hay cột CSDL — output ba chế độ + `--help`
+  giống hệt từng byte trước/sau.
+
+- Tên tiếng Anh đợt 2 theo mô-đun: `cham_anh_dien_thoai` (#1045, 19/12/2026): định danh và
+  comment trong script chấm ảnh điện thoại chuyển sang tiếng Anh, cờ CLI tiếng Việt giữ
+  nguyên (chỉ `dest`/metavar đổi nên `--help` đổi nhẹ ở metavar), khóa JSON/tên phương
+  pháp/bảng in giữ nguyên hợp đồng tiếng Việt với file kết quả trên đĩa. Thêm 20 test,
+  README 5209 → 5229 test.
+
+- Cổng LLM hai bản PC-8/CN-8/BM-10 (#1077, 19/12/2026): script cổng kiểm khô
+  `scripts/kiem_cong_van_hanh.py` xét cả hằng Rust bên cạnh Python — PC-8 báo lỗi nếu cờ
+  LLM bật trước số đo ở bản Python hay hằng Rust `buoc_4/trang.rs` (kể cả `LLM_MODEL_NHO`
+  nháy kép), CN-8 báo lỗi nếu bật một trong hai cờ `DOI_CHIEU_TRUONG`/`TO_O_CAN_XEM` trước
+  khi khai đủ số đo + ngưỡng, BM-10 đối chiếu `LLM_DUOC_GUI` Python với hằng Rust `llm_ocr`
+  (lệch hai bản là lỗi, thiếu một bản là chưa đạt). Chỉ script cổng kiểm, không đổi hành vi
+  gửi LLM. Thêm 4 test, README 5205 → 5209 test.
+
+- Màu sáng cứng còn lại theo token tối (#1047 đợt 2, 19/12/2026): nền/viền/chữ trạng thái viết
+  cứng ở CotTheoNgay, TheThua, FormDong, ThanhTrangThai, LichSu, SplitPane, MapView,
+  SafeMarkdown/ChuTo và các trang còn lại chuyển sang 15 token `--gtdd-*` mới trong `main.css` —
+  giá trị sáng chép nguyên trạng đang dùng nên chế độ sáng không đổi hình, bản tối khai ở khối
+  `.dark` (nền trầm cùng họ màu, chữ trạng thái bậc sáng). Màu trên ảnh/bản đồ/phần in/chữ ký
+  giấy trắng/bảng màu biểu đồ-phân loại giữ literal vì đọc được ở cả hai chế độ hoặc là dữ liệu.
+  Thêm test Vitest `mau-toi-con-lai-1047`; không đổi số test Python (5205). Còn nợ kiểm thị giác
+  chế độ tối sau deploy: tương phản bản tối mới ghi trong comment, chưa kiểm bằng mắt.
+
+- Dịch English nốt mã lỗi máy chủ + trình duyệt còn sót (#1046 đợt 2, 19/12/2026): bổ sung
+  85 mã lỗi nghiệp vụ chưa có bản dịch (tổng 111 mã trong `KHOA_THEO_MA_LOI`) vào bảng vi/en,
+  gồm cả mã phía trình duyệt; trước đây các mã này rơi xuống câu suy theo HTTP status nên dịch
+  sai. Tiếng Việt giữ nguyên câu gốc chi tiết của máy chủ, mã lạ vẫn fallback theo status rồi
+  câu gốc. Test duyệt mọi mã trong bảng không rơi fallback. Không đổi số test Python (5205).
+
+- Header tên file gói ZIP và xem tệp đơn đủ bản ASCII dự phòng (#1041, 19/12/2026): hai chỗ còn lại
+  chỉ có `filename*` — gói ZIP (`trung_tam/goi_zip.py`; Rust `tep/chia.rs` + `tep/ho_so.rs`, gồm cả
+  tải bằng vé) và xem tệp của một đơn inline (`routers/don_dkdd.py`; Rust `tep/kho.rs`) — nay kèm
+  `filename="…"` bỏ dấu đúng + `filename*=UTF-8''…` giữ nguyên tên hiển thị như tuyến tải file cây
+  tệp địa bàn. Helper dựng header gom một chỗ: Python `trung_tam/dau_tep.py`, Rust
+  `tep/mod.rs dau_ten_file`. Không đổi tên file hiển thị, không đổi byte gói ZIP / ETag / Range.
+  README số test 5204 → 5205.
+
+- Tên file còn lại đủ bản ASCII dự phòng + `filename*` UTF-8 (#1041, 19/12/2026): báo cáo,
+  thông báo, PDF hồ sơ sổ theo dõi (inline), bộ cài và gói mã/bản Rust thôi dùng `filename=`
+  của FileResponse (tên có dấu chỉ có `filename*`, thiếu bản ASCII dự phòng) — nay cả Python
+  lẫn Rust cùng mẫu `dau_ten_file` luôn kèm `filename="…"` bỏ dấu đúng +
+  `filename*=UTF-8''…` giữ nguyên tên hiển thị, bản ASCII lọc dấu nháy/gạch chéo ngược/ký tự
+  điều khiển. Gói mã vẫn giữ `Cache-Control: private, no-store` (#1034). README số test
+  5203 → 5204.
+
+- Regression test so-do-viec lệch số vẫn qua shape check (#1052, 19/12/2026): thêm 12 ca
+  test đơn vị thuần cho `so_cua.so` ở `tests/may_chu_trung_tam/test_cua_rust_so_do.py` —
+  số việc (`viec`) là số sống từ CSDL chung nên hai bản Python/Rust lệch cả bốn số vẫn
+  không phải chỗ lệch, nhưng `viec` sai dạng (thiếu/thừa khóa, âm, bool, thực, chuỗi, null,
+  không phải dict) vẫn bị bắt, và nới lỏng chỉ dành cho tuyến `/quan-tri/so-do`, tuyến khác
+  vẫn so đủ nội dung. Không đổi code sản phẩm; README số test 5191 → 5203.
+
+- Test nền thôi để luồng thật chạy với app giả (19/12/2026): `test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh`
+  mock `tao_ung_dung` → `'app'` nhưng chỉ mock `lich_bao_cao_ngay.bat_dau`, thiếu
+  `so_theo_doi_sheet.bat_dau`/`phan_loai_sheet.bat_dau` nên hai luồng nền thật chạy với `app='app'`,
+  ngủ 300 giây rồi log traceback `AttributeError: 'str' object has no attribute 'state'`
+  (`so_theo_doi_sheet._vong`/`phan_loai_sheet._vong`) mỗi 5 phút suốt lượt Kiểm (thấy ở Kiểm #717;
+  nhiễu log, không đỏ test). Nay mock cả ba `bat_dau` và khẳng định cả ba nhận đúng app; rà soát:
+  `test_quan_sat` đã mock đủ ba, các test mock `tao_ung_dung` còn lại gọi `lich_nen.main` (không bật
+  luồng nền) nên không thiếu.
 
 - UI đợt 2 phần còn lại (#1049, 19/12/2026): màu trạng thái viết thẳng ở lưới Rà soát OCR, lưới Nhập đơn,
   Sổ theo dõi và khung xem ảnh chuyển sang token `--gtdd-*` với đúng giá trị cũ (chưa đổi màu chế độ tối);

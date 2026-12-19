@@ -77,6 +77,7 @@ from trung_tam import ra_soat as RS
 from trung_tam import tai_len as TL
 from trung_tam import tiep_nhan as TN
 from trung_tam.csdl import PHIEN, nha, thoat_like
+from trung_tam.dau_tep import dau_ten_file
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
@@ -693,12 +694,8 @@ def tep_don(id_: int, loai: Literal['don', 'cccd', 'chu_ky', 'truoc', 'sau', 'ch
     nhat_ky.ghi_xem(phien, ai, DOI_TUONG, d.id, GIAY_TEP[loai], d.dia_ban_id, d.ma)      # mọi lượt xem, gộp theo giờ (BM-7)
     return Response(du_lieu, media_type=kieu, headers={'Cache-Control': luu, 'X-Content-Type-Options': 'nosniff',
                                                       'Content-Security-Policy': 'sandbox',
-                                                      'Content-Disposition': f"inline; filename*=UTF-8''{_ten_url(ten)}"})
-
-
-def _ten_url(ten):
-    from urllib.parse import quote
-    return quote(ten)
+                                                      # inline xem ngay; filename ASCII dự phòng + filename* UTF-8 (#1041, dau_tep.py)
+                                                      'Content-Disposition': dau_ten_file(ten, 'inline')})
 
 
 @router.post('/don/{id_}/ky-bu')

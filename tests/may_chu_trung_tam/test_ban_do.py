@@ -132,7 +132,7 @@ def test_sheet_drive_theo_tdp(tren_may_chu, may_khach, vao):
     admin, db_id, get = tren_may_chu
     kq = get('sheet-drive', tdp='Mỏ Thổ')
     assert kq == {'tdp': 'Mỏ Thổ', 'ten_file': 'TDP Mỏ Thổ',
-                  'url': 'https://drive.google.com/file/d/1Acd0b974ybLI6IBg3r0imycEsJQ023EN/view'}
+                  'url': 'https://docs.google.com/spreadsheets/d/1Acd0b974ybLI6IBg3r0imycEsJQ023EN/edit'}
     for tdp in ('Đức Liễn', 'TDP Lạ', ''):      # chưa ánh xạ / lạ / trống: rõ chưa có file, không 500
         assert get('sheet-drive', tdp=tdp) == {'tdp': tdp, 'ten_file': None, 'url': None}
     xem = vao('xem-sheet@gmail.com', quyen={db_id: 'xem'})

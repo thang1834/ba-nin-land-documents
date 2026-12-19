@@ -105,5 +105,5 @@ function taiVe() {
 </template>
 
 <style scoped>
-.xhs-khung { width: 100%; height: 72vh; border: 1px solid var(--gtdd-vien); border-radius: 8px; background: #fff; }
+.xhs-khung { width: 100%; height: 72vh; border: 1px solid var(--gtdd-vien); border-radius: 8px; background: var(--gtdd-nen); }
 </style>

@@ -82,10 +82,10 @@ def may(engine_thu, url_thu, tmp_path_factory):
     bo_dem_dau = _bo_dem(engine_thu)
     try:
         m.cong_py = cum.cong(m.cau_hinh)
-        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         m.cua = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *'}, tm / 'cua.log')
         m.ds_cua.append(m.cua)
-        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         yield m
         m.py.close()
         m.rs.close()
@@ -99,13 +99,10 @@ def may(engine_thu, url_thu, tmp_path_factory):
 
 # ------------------------------------------------------------------------------------------------------------ trợ giúp
 GIO_PHUT = re.compile(r'\d{2}:\d{2}')     # luc/gio HH:MM: hai lượt py/rs cách nhau có thể qua ranh giới phút (flake a6/a7)
-PHUT = re.compile(r'\d{2}/\d{2}/\d{4} \d{2}:\d{2}')     # gio_hien DD/MM/YYYY HH:MM (luc/gop/da_gop, nhãn "Bảng lúc chia …"):
-        # lan_chia_json đổi luc ISO thành dạng hiện này nên GIO_PHUT trần không bắt được — Kiểm tổng #715 đỏ
-        # test_a6_so_nhieu_bang lệch luc 22:26/22:27 khi hai lượt py/rs qua ranh giới phút (mẫu PHUT của test_cua_rust_bao_cao_ngay)
 
 
 def _chuan(v, token=''):
-    """Chuẩn hóa trước khi so py/rs: token ngẫu nhiên, mã lần chia theo giây, giờ ISO, luc/gio HH:MM, gio_hien DD/MM/YYYY HH:MM."""
+    """Chuẩn hóa trước khi so py/rs: token ngẫu nhiên, mã lần chia theo giây, giờ ISO, luc/gio HH:MM."""
     if isinstance(v, dict):
         return {k: ('GIỜ' if k in ('gio', 'luc') and isinstance(x, str) and GIO_PHUT.fullmatch(x)
                     else {c: ('GIỜ' if isinstance(g, str) and GIO_PHUT.fullmatch(g) else _chuan(g, token))
@@ -120,7 +117,7 @@ def _chuan(v, token=''):
             return 'MA_CHIA'
         if TOKEN.fullmatch(v) and token:
             return 'TOKEN'
-        return PHUT.sub('GIỜ', GIO.sub('GIỜ', v))
+        return GIO.sub('GIỜ', v)
     return v
 
 

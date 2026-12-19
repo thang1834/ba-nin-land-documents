@@ -294,7 +294,7 @@ def test_google_sheet_can_ca_drive_lan_kho_tep(may_bcn):
     cua = Cua(m.cong_py, {**m.bien, 'TRUNG_TAM_KHO_TEP': '', 'TRUNG_TAM_KHO_DRIVE_TOKEN': str(m.tm / 'token_gia.json')},
               m.tm / 'cua_drive_khong_kho.log')
     try:
-        with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as kh:
+        with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as kh:
             r = kh.get(_dien(D0 + '/trang-thai', c), headers=c['h']['nv'])
     finally:
         cua.dong()
