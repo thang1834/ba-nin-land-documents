@@ -340,7 +340,10 @@ def _cho_khoa_tep(nm, sha, x, kq=()):
                 return
             assert x.is_alive(), f'luồng đã xong mà không chờ khóa tep: {kq!r}'
             x.join(0.05)
-    raise AssertionError('không thấy ai chờ khóa tep sau 60 giây')
+        cho = xem.execute(text("SELECT ((classid::bigint << 32) | objid::bigint), pid FROM pg_locks "
+                               "WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 "
+                               "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")).all()
+    raise AssertionError(f'không thấy ai chờ khóa tep {sha} (số {so}) sau 60 giây; kq={kq!r}; advisory đang chờ={cho}')
 
 
 @pytest.mark.nhieu_ket_noi                   # khóa advisory tái nhập trong cùng kết nối: cần kết nối riêng, commit thật
@@ -360,7 +363,8 @@ def test_xoa_anh_cho_luot_gui_cung_noi_dung(may_khach, nv, dia_ban, kho, app_thu
         x.start()
         _cho_khoa_tep(nm, sha, x, kq)                                                # việc xóa đang chờ khóa
         assert kho.co(sha)
-    x.join(30)
+    x.join(60)
+    assert not x.is_alive(), kq
     assert kq == ['xong'] and kho.co(sha) and _viec(phien, TN.LOAI_VIEC_XOA_ANH) == []
 
 
@@ -381,7 +385,8 @@ def test_gui_anh_cho_viec_xoa_cung_noi_dung(may_khach, nv, dia_ban, kho, app_thu
         x.start()
         _cho_khoa_tep(nm, sha, x, kq)                                                # lượt gửi đang chờ khóa
         TN.xoa_tep_anh(kho, sha)
-    x.join(30)
+    x.join(60)
+    assert not x.is_alive(), kq
     assert kq and not isinstance(kq[0], BaseException), kq
     assert kq[0].status_code == 200, kq[0].text
     assert kho.co(sha)                                                               # ghi lại sau khi việc xóa nhả khóa

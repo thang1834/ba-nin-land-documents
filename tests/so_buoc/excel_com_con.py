@@ -15,7 +15,9 @@ import sys
 def _com_lai(viec, lan=20):
     """Gọi một lệnh COM, Excel bận thì chờ rồi gọi lại: Excel đang xử lý lệnh khác trả
     RPC_E_CALL_REJECTED (0x80010001) / RPC_E_SERVERCALL_RETRYLATER (0x8001010A) /
-    RPC_E_DISCONNECTED (0x80010108, tiến trình vừa thoát) — flake Kiểm #687/#689, Quit cũng bị
+    RPC_E_DISCONNECTED (0x80010108, tiến trình vừa thoát), CO_E_CLASSSTRING (0x800401F3, Excel vừa
+    bị giết ở lượt trước chưa đăng ký lại — Kiểm #730) và CO_E_SERVER_EXEC_FAILURE (0x80080005,
+    máy quá tải không sinh nổi EXCEL.EXE) — flake Kiểm #687/#689/#730, Quit cũng bị
     từ chối nên Excel còn sống giữ file. Chỉ thử lại đúng ba mã đó, tối đa ~10 giây; lỗi khác,
     hoặc hết lượt thử lại, vẫn ném ra — không che lỗi thật. Lệnh kẹt hẳn không ném lỗi thì hạn
     giờ của tiến trình cha xử lý (giết cả cây), không phải hàm này."""
@@ -26,7 +28,7 @@ def _com_lai(viec, lan=20):
         try:
             return viec()
         except pythoncom.com_error as e:
-            if e.hresult not in (-2147418111, -2147417846, -2147417848) or i == lan - 1:
+            if e.hresult not in (-2147418111, -2147417846, -2147417848, -2147221005, -2146959355) or i == lan - 1:
                 raise
             time.sleep(0.5)
 

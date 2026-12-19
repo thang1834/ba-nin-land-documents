@@ -414,15 +414,19 @@ def test_don_anh_xoa_tep_duoi_khoa_theo_sha(may):
                                         "WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 "
                                         "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")).scalars().all()
                 cho = next((s for s in tat_ca if khoa_chung.so('tep', s) & (2**64 - 1) in hang), None)
-                if cho:
+                if cho or not x.is_alive():
                     break
                 x.join(0.05)
-        assert cho and x.is_alive(), kq                      # cửa đã commit, đang chờ khóa của một tệp
+        # cửa đã commit, đang chờ khóa của một tệp; đỏ thì in kq + mọi khóa advisory đang chờ để biết
+        # luồng chết sớm (kq có trả lời/lỗi) hay chờ khóa khác/không thấy waiter (Kiểm #730 assert False trần)
+        assert cho and x.is_alive(), (kq, [getattr(r, 'status_code', r) for r in kq],
+                                      getattr(kq[0], 'text', '')[:500] if kq else '', hang)
         kn.execute(text('INSERT INTO tep (sha256, co) VALUES (:s, 1)'), {'s': cho})       # lượt gửi lại cùng nội dung commit
         gd.commit()
     finally:
         kn.close()
     x.join(60)
+    assert not x.is_alive() and kq, kq
     r = kq[0]
     assert r.status_code == 200 and r.headers.get('x-banin-cua') == 'rust', r.text
     assert r.json()['tep_xoa'] >= 2

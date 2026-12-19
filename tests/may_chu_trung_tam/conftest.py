@@ -335,8 +335,8 @@ def khach_moi(app_thu, phien):
             finally:
                 xong.set()
         threading.Thread(target=dong, daemon=True, name='dong-khach-moi').start()
-        if not xong.wait(30):
-            pytest.fail('khach_moi: đóng TestClient quá 30 s (teardown treo ở portal anyio, Kiểm #728)', pytrace=False)
+        if not xong.wait(90):   # 90 s: máy tải nặng (Kiểm #730) portal đóng chậm hơn 30 s cũ, vẫn có trần chống treo vô hạn
+            pytest.fail('khach_moi: đóng TestClient quá 90 s (teardown treo ở portal anyio, Kiểm #728)', pytrace=False)
         if loi:
             raise loi[0]
     if HTTP and not sum(kh.so_yeu_cau for kh in mo):
