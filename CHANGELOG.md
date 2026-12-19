@@ -15,6 +15,14 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Tên file còn lại đủ bản ASCII dự phòng + `filename*` UTF-8 (#1041, 19/12/2026): báo cáo,
+  thông báo, PDF hồ sơ sổ theo dõi (inline), bộ cài và gói mã/bản Rust thôi dùng `filename=`
+  của FileResponse (tên có dấu chỉ có `filename*`, thiếu bản ASCII dự phòng) — nay cả Python
+  lẫn Rust cùng mẫu `dau_ten_file` luôn kèm `filename="…"` bỏ dấu đúng +
+  `filename*=UTF-8''…` giữ nguyên tên hiển thị, bản ASCII lọc dấu nháy/gạch chéo ngược/ký tự
+  điều khiển. Gói mã vẫn giữ `Cache-Control: private, no-store` (#1034). README số test
+  5203 → 5204.
+
 - Regression test so-do-viec lệch số vẫn qua shape check (#1052, 19/12/2026): thêm 12 ca
   test đơn vị thuần cho `so_cua.so` ở `tests/may_chu_trung_tam/test_cua_rust_so_do.py` —
   số việc (`viec`) là số sống từ CSDL chung nên hai bản Python/Rust lệch cả bốn số vẫn
