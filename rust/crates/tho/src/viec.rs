@@ -307,12 +307,25 @@ fn giai_nen(zip_path: &Path, dich: &Path) -> Kq<()> {
         return Err(khac("gói vùng tạm quá lớn hoặc nghi zip bomb"));
     }
     fs::create_dir_all(dich)?;
+    let mut da_thay = std::collections::HashSet::new();
     for i in 0..z.len() {
-        let ten = match z.name_for_index(i) {
-            Some(Ok(t)) => t.into_owned(),
-            _ => return Err(khac("BadZipFile (tên tệp trong gói)")),
-        };
+        let muc = z.by_index(i).map_err(|e| khac(format!("BadZipFile ({e})")))?;
+        let ten = muc.name().map_err(|_| khac("BadZipFile (tên tệp trong gói)"))?.into_owned();
         noi_may_chu(dich, &ten)?;
+        // #1029: như bản Python — symlink (mode ở 16 bit cao external_attr, kể cả
+        // ZIP nén trên Windows) và tên trùng không phân biệt hoa/thường bị từ chối
+        // trước khi ghi bất kỳ tệp nào.
+        if (muc.external_attributes() >> 16) & 0o170000 == 0o120000 {
+            return Err(khac(format!("gói vùng tạm có symlink: {ten}")));
+        }
+        if !muc.is_dir() {
+            let khoa = ten.replace('\\', "/").trim_matches('/').to_lowercase();
+            if !da_thay.insert(khoa) {
+                return Err(khac(format!(
+                    "gói vùng tạm có tên trùng (không phân biệt hoa thường): {ten}"
+                )));
+            }
+        }
     }
     let mut da_ghi = 0u64;
     for i in 0..z.len() {

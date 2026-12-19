@@ -469,10 +469,22 @@ def giai_nen(zip_path, dich):
         nen = sum(i.compress_size for i in muc) or 1
         if len(muc) > TRAN_GOI_MUC or tong > TRAN_GOI_GIAI_NEN or (tong / nen > TRAN_GOI_TY_LE and tong > 50 * 1024 * 1024):
             raise GoiLa('gói vùng tạm quá lớn hoặc nghi zip bomb')
-        for ten in z.namelist():
+        da_thay = set()
+        for info in muc:
+            ten = info.filename
             p = trong_vung(dich, ten).resolve()
             if dich not in p.parents and p != dich:
                 raise GoiLa(f'gói vùng tạm có đường dẫn lạ: {ten}')
+            # #1029: như ingest.check_zip — mục symlink không được thành tệp thường
+            # mang nội dung đích, tên trùng không phân biệt hoa/thường không ghi đè
+            # nhau trên Windows; xét trước khi ghi bất kỳ tệp nào.
+            if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                raise GoiLa(f'gói vùng tạm có symlink: {ten}')
+            if not info.is_dir():
+                khoa = ten.replace('\\', '/').strip('/').lower()
+                if khoa in da_thay:
+                    raise GoiLa(f'gói vùng tạm có tên trùng (không phân biệt hoa thường): {ten}')
+                da_thay.add(khoa)
         da_ghi = 0
         for info in muc:
             p = trong_vung(dich, info.filename).resolve()

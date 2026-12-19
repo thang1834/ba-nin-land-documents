@@ -235,8 +235,18 @@ def kiem(goc, env=None, trang_thai=None, hom_nay=None):
         co_bat.append("LLM_CAT_VUNG_VIET_TAY (c) bật trước lượt lặp lại trên hồ sơ thật")
     if (_model_nho_py() or _model_nho_rs()) and tt.get("model_nho_9router") is not True:
         co_bat.append("LLM_MODEL_NHO (b) đặt trước khi đo model nhỏ cùng nhà cung cấp trong 9router")
+    # Thiếu hằng (file bị đổi tên / hằng bị xóa) không được báo "đang tắt":
+    # không thấy cờ thì cổng chưa xét được, như BM-10 thiếu một bản (#1077).
+    thieu_co = [ten for ten in ("LLM_NHO_DEM_PROMPT", "LLM_CAT_VUNG_VIET_TAY", "LLM_MODEL_NHO")
+                if not re.search(rf"^{ten}\s*=", config, re.M)
+                or not re.search(rf"\bconst\s+{ten}\s*:", trang_rs)]
     if co_bat:
         out.append(_muc("PC-8", "loi", "; ".join(co_bat) + " (xét cả hằng Python lẫn Rust trang.rs)"))
+    elif thieu_co:
+        out.append(_muc("PC-8", "chua_dat",
+                        "không thấy hằng cờ ở một trong hai bản Python/Rust: " + ", ".join(thieu_co)
+                        + " — chưa kết luận được cờ đang tắt",
+                        "khai lại đủ ba hằng ở scripts/config.py và rust/crates/banin/src/buoc_4/trang.rs rồi kiểm lại"))
     else:
         out.append(_muc("PC-8", "cho_nguoi", "ba cờ bước hai đang tắt đúng chốt ở cả hai bản Python/Rust: (a) không bật, (b) chờ model nhỏ, (c) chờ lượt lặp lại",
                         "đo (b) khi 9router có model nhỏ cùng nhà cung cấp; lặp lại (c) trên hồ sơ thật rồi mới xét bật"))
@@ -250,9 +260,17 @@ def kiem(goc, env=None, trang_thai=None, hom_nay=None):
     if re.search(r"\bconst\s+TO_O_CAN_XEM\s*=\s*true\b", can_xem_ts):
         cn8_bat.append("TO_O_CAN_XEM (ra_soat_ocr/can-xem.ts)")
     du_so_do = tt.get("so_do_ty_le_sua") is True and tt.get("nguong_cn8_chot") is True
+    thieu_cn8 = [ten for ten, noi, mau in (
+        ("DOI_CHIEU_TRUONG (buoc_4/khung.rs)", khung_rs, r"\bconst\s+DOI_CHIEU_TRUONG\s*:"),
+        ("TO_O_CAN_XEM (ra_soat_ocr/can-xem.ts)", can_xem_ts, r"\bconst\s+TO_O_CAN_XEM\s*="))
+        if not re.search(mau, noi)]
     if cn8_bat and not du_so_do:
         out.append(_muc("CN-8", "loi",
                         "bật sớm " + " + ".join(cn8_bat) + " trước khi khai đủ so_do_ty_le_sua + nguong_cn8_chot — tắt lại tới khi có số đo thật + ngưỡng chốt"))
+    elif thieu_cn8:
+        out.append(_muc("CN-8", "chua_dat",
+                        "không thấy hằng cờ: " + ", ".join(thieu_cn8) + " — chưa kết luận được cờ đang tắt",
+                        "khai lại hằng ở đúng file rồi kiểm lại; số đo + ngưỡng vẫn là cổng trước khi bật"))
     elif not (Path(goc) / "scripts/ty_le_sua.py").is_file():
         out.append(_muc("CN-8", "chua_dat", "thiếu scripts/ty_le_sua.py (số đo tỷ lệ người sửa, chỉ đọc)"))
     elif du_so_do:
