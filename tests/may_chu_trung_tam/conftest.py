@@ -321,7 +321,24 @@ def khach_moi(app_thu, phien):
         return kh
     yield tao
     for kh in mo:
-        kh.__exit__(None, None, None)
+        # Trần cứng teardown (Kiểm tổng #728, 19/12/2026): TestClient.__exit__ từng treo vô hạn ở
+        # anyio start_blocking_portal -> Thread.join (portal idle IocpProactor._poll, py-spy worker
+        # 26484) làm đứng cả lượt kiểm. Đóng trong luồng daemon có trần: quá trần thì fail rõ tên
+        # fixture thay vì treo; luồng sót tự chết theo tiến trình worker.
+        xong = threading.Event()
+        loi = []
+        def dong(kh=kh):
+            try:
+                kh.__exit__(None, None, None)
+            except BaseException as e:  # noqa: BLE001 - chuyển lỗi teardown về luồng chính
+                loi.append(e)
+            finally:
+                xong.set()
+        threading.Thread(target=dong, daemon=True, name='dong-khach-moi').start()
+        if not xong.wait(30):
+            pytest.fail('khach_moi: đóng TestClient quá 30 s (teardown treo ở portal anyio, Kiểm #728)', pytrace=False)
+        if loi:
+            raise loi[0]
     if HTTP and not sum(kh.so_yeu_cau for kh in mo):
         pytest.fail('test không gọi tuyến nào của máy chủ (ngoài đăng nhập của vao) — đánh dấu chi_python', pytrace=False)
 
