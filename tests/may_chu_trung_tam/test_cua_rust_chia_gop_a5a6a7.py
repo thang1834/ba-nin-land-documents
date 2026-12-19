@@ -99,13 +99,20 @@ def may(engine_thu, url_thu, tmp_path_factory):
 
 # ------------------------------------------------------------------------------------------------------------ trợ giúp
 GIO_PHUT = re.compile(r'\d{2}:\d{2}')     # luc/gio HH:MM: hai lượt py/rs cách nhau có thể qua ranh giới phút (flake a6/a7)
+# luc/gop/da_gop dạng hiện của lan_chia_json/gio_hien: 'dd/mm/yyyy HH:MM' — Kiểm tổng #736 đỏ
+# test_a7_ghi_da_gop_ghi_gio_gop vì _chuan chưa chuẩn hóa dạng này, hai lượt qua ranh giới phút là lệch.
+GIO_HIEN = re.compile(r'\d{2}/\d{2}/\d{4} \d{2}:\d{2}')
+
+
+def _la_gio(x):
+    return isinstance(x, str) and bool(GIO_PHUT.fullmatch(x) or GIO_HIEN.fullmatch(x))
 
 
 def _chuan(v, token=''):
-    """Chuẩn hóa trước khi so py/rs: token ngẫu nhiên, mã lần chia theo giây, giờ ISO, luc/gio HH:MM."""
+    """Chuẩn hóa trước khi so py/rs: token ngẫu nhiên, mã lần chia theo giây, giờ ISO, luc/gio/gop/da_gop dạng hiện."""
     if isinstance(v, dict):
-        return {k: ('GIỜ' if k in ('gio', 'luc') and isinstance(x, str) and GIO_PHUT.fullmatch(x)
-                    else {c: ('GIỜ' if isinstance(g, str) and GIO_PHUT.fullmatch(g) else _chuan(g, token))
+        return {k: ('GIỜ' if k in ('gio', 'luc', 'gop', 'da_gop') and _la_gio(x)
+                    else {c: ('GIỜ' if _la_gio(g) else _chuan(g, token))
                           for c, g in x.items()} if k == 'luc' and isinstance(x, dict)
                     else _chuan(x, token)) for k, x in v.items()}
     if isinstance(v, list):
@@ -117,8 +124,22 @@ def _chuan(v, token=''):
             return 'MA_CHIA'
         if TOKEN.fullmatch(v) and token:
             return 'TOKEN'
-        return GIO.sub('GIỜ', v)
+        return GIO_HIEN.sub('GIỜ', GIO.sub('GIỜ', v))
     return v
+
+
+def test_chuan_gio_hien_qua_ranh_gioi_phut():
+    """Hồi quy Kiểm tổng #736: luc/gop/da_gop dạng 'dd/mm/yyyy HH:MM' của hai lượt py/rs
+    qua ranh giới phút phải chuẩn hóa bằng nhau; '' (chưa gộp) vẫn khác giờ đã gộp."""
+    a = [{'id': '20261220_033000', 'luc': '20/12/2026 03:30', 'bang': 'ra_soat.xlsx',
+          'nguoi': [{'ten': 'Phần 1', 'gop': '20/12/2026 03:30', 'da_gop': '20/12/2026 03:30'},
+                    {'ten': 'Phần 2', 'gop': ''}]}]
+    b = [{'id': '20261220_033100', 'luc': '20/12/2026 03:31', 'bang': 'ra_soat.xlsx',
+          'nguoi': [{'ten': 'Phần 1', 'gop': '20/12/2026 03:31', 'da_gop': '20/12/2026 03:31'},
+                    {'ten': 'Phần 2', 'gop': ''}]}]
+    assert _chuan(a, '') == _chuan(b, '')
+    b[0]['nguoi'][1]['gop'] = '20/12/2026 03:31'
+    assert _chuan(a, '') != _chuan(b, '')
 
 
 def _chia(kh, h, po, giao=None):

@@ -28,6 +28,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   97, 101–106 + xứ đồng + quy chủ (#1079), đọc lại `.dgn` 48 mẫu gán sai + Bích Động
   tờ 100 rồi `day_len` (#1115), Kiểm tổng xanh đúng commit + chốt deploy + kiểm mắt
   sau deploy + thử D2 một chủ (#1072).
+- Kiểm: sửa 3 FAILED Kiểm tổng #736 trên main `e768239` (5225 passed/3 failed).
+  `test_a7_ghi_da_gop_ghi_gio_gop`: `_chuan` chưa chuẩn hóa giờ dạng hiện
+  `dd/mm/yyyy HH:MM` của `luc`/`gop`/`da_gop` nên hai lượt py/rs qua ranh giới
+  phút là lệch — nay chuẩn hóa cả dạng này (vẫn phân biệt `''` chưa gộp).
+  `test_xem_giay_to_ghi_nhat_ky_nhu_python`: GET thử lại tối đa 3 lượt khi
+  `httpx.ReadError` WinError 10054 (kết nối pool bị đóng giữa chừng; GET
+  idempotent, nhật ký gộp theo giờ nên không trùng dòng). README số test
+  5248 → 5252 (collect thật 5250 ở #736 + 2 test hồi quy mới cho hai sửa trên).
+- VBDLIS Giai đoạn 5 (đóng gói, issue #1080): `scripts/dong_goi.py` trong
+  `tools/vbdlis-dien-nhanh/` kiểm tra manifest MV3/PANEL_VERSION/host duy nhất
+  `bgi.mplis.gov.vn`, quét file dữ liệu thật + chuỗi giống CCCD/số biên nhận
+  cụ thể, đóng gói tất định zip extension + skill kèm version và `.sha256`;
+  CI `vbdlis.yml` chạy test node + python đóng gói, tag `vbdlis-v<version>`
+  khớp manifest mới tạo GitHub Release. Chưa đẩy tag, chưa deploy, extension
+  vẫn không gọi backend/API.
+
 - Bảo mật phụ thuộc: bump cookie 0.18.2→0.18.4 (vo_app/src-tauri) và cross-spawn 7.0.6→7.1.2 (vo_app) thay PR Dependabot #1172/#1173 conflict sau rewrite lịch sử; Kiểm nhanh ánh xạ lockfile vo_app tới kiểm phụ thuộc + vitest.
 - Cấu trúc: gộp `mau/` (3 file ví dụ VBDLIS Cẩm Lý) vào `data/templates/vbdlis/`,
   sửa đường dẫn trong docs và thêm ngoại lệ `.gitignore` cho thư mục con này.
