@@ -1158,11 +1158,11 @@ usePhimTrang(() => [
    cột thì xuống dòng thay vì bị cắt "…". Không bọc khung cuộn riêng: overflow sẽ cắt danh sách xổ của ô chọn.
    border-collapse: separate + viền phải / dưới ở ô, viền trên / trái ở bảng → bo được bốn góc. */
 .gtdd-bang-thua { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13px;
-  border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: var(--gtdd-bo-goc); }
+  border: solid var(--gtdd-vien-luoi-dam); border-width: 1px 0 0 1px; border-radius: var(--gtdd-bo-goc); }
 .gtdd-bang-thua .nd-col-stt { width: 34px; }                 /* vừa chữ STT của tiêu đề (người dùng 11/11/2026: "thêm text STT") */
-.gtdd-bang-thua th, .gtdd-bang-thua td { border: solid #e0e0e0; border-width: 0 1px 1px 0; }
-.gtdd-bang-thua tr > :last-child { border-right-color: #d4d4d4; }
-.gtdd-bang-thua tbody tr:last-child td { border-bottom-color: #d4d4d4; }
+.gtdd-bang-thua th, .gtdd-bang-thua td { border: solid var(--gtdd-vien-luoi); border-width: 0 1px 1px 0; }
+.gtdd-bang-thua tr > :last-child { border-right-color: var(--gtdd-vien-luoi-dam); }
+.gtdd-bang-thua tbody tr:last-child td { border-bottom-color: var(--gtdd-vien-luoi-dam); }
 .gtdd-bang-thua thead th:first-child { border-top-left-radius: 7px; }
 .gtdd-bang-thua thead th:last-child { border-top-right-radius: 7px; }
 .gtdd-bang-thua tbody tr:last-child td:first-child { border-bottom-left-radius: 7px; }
@@ -1184,7 +1184,7 @@ usePhimTrang(() => [
 .gtdd-bang-thua .nd-nam--dong { opacity: 0; }
 .gtdd-bang-thua tr:hover .nd-nam--dong { opacity: 1; }
 .gtdd-bang-thua--dien, .gtdd-bang-thua--dien :deep(*) { cursor: crosshair !important; user-select: none; }
-.gtdd-bang-thua td.nd-se-dien { background: #ededed; box-shadow: inset 0 0 0 1px #8f8f8f; }
+.gtdd-bang-thua td.nd-se-dien { background: var(--gtdd-nen-o-se-dien); box-shadow: inset 0 0 0 1px var(--gtdd-vien-o-se-dien); }
 .gtdd-bang-thua td.nd-o-dang { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
 .gtdd-bang-thua td.nd-vung { background: color-mix(in srgb, var(--gtdd-chinh) 12%, var(--gtdd-nen)); }      /* khối đang bôi đen */
 .gtdd-bang-thua td.nd-vung :deep(input) { background: transparent; }
@@ -1206,9 +1206,9 @@ usePhimTrang(() => [
   .gtdd-bang-thua, .gtdd-bang-thua tbody { display: block; border: 0; border-radius: 0; }
   .gtdd-bang-thua colgroup, .gtdd-bang-thua thead { display: none; }
   .gtdd-bang-thua tbody tr { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 8px;
-    border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: var(--gtdd-bo-goc); }
+    border: solid var(--gtdd-vien-luoi-dam); border-width: 1px 0 0 1px; border-radius: var(--gtdd-bo-goc); }
   .gtdd-bang-thua tbody tr:last-child { margin-bottom: 0; }
-  .gtdd-bang-thua tbody td { display: block; height: auto; border-color: #e0e0e0 !important; border-radius: 0 !important; }
+  .gtdd-bang-thua tbody td { display: block; height: auto; border-color: var(--gtdd-vien-luoi) !important; border-radius: 0 !important; }
   .gtdd-bang-thua tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: 4px 6px 0; font-size: 12px; line-height: 1.2;
     color: var(--gtdd-chu-phu); text-align: left; }
   .gtdd-bang-thua tbody td.nd-stt { grid-column: 1 / -1; padding: 0 8px; text-align: left; line-height: 26px; border-radius: 7px 7px 0 0 !important; }
@@ -1218,11 +1218,11 @@ usePhimTrang(() => [
   .gtdd-bang-thua .nd-nam { display: none; }                          /* dạng thẻ: không kéo chép (Ctrl + D vẫn dùng được) */
 }
 /* Lưới thành viên chung quyền (Mẫu số 15a): như lưới nhiều thửa, gọn hơn; khung hẹp → mỗi người một thẻ hai cột */
-.nd-bang-cq { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13px; border: solid #d4d4d4;
+.nd-bang-cq { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13px; border: solid var(--gtdd-vien-luoi-dam);
   border-width: 1px 0 0 1px; border-radius: var(--gtdd-bo-goc); overflow: hidden;
   flex-shrink: 0; }   /* khung các ô là cột flex tự cuộn: không co thì mẫu nhiều thửa ép bảng về cao 0 (28/11/2026) */
 .nd-bang-cq .nd-col-stt { width: 34px; }
-.nd-bang-cq th, .nd-bang-cq td { border: solid #e0e0e0; border-width: 0 1px 1px 0; }
+.nd-bang-cq th, .nd-bang-cq td { border: solid var(--gtdd-vien-luoi); border-width: 0 1px 1px 0; }
 .nd-bang-cq th { height: 30px; padding: 3px 5px; background: var(--gtdd-nen-phu); text-align: left; font-weight: 500; font-size: 12px;
   line-height: 1.2; overflow-wrap: anywhere; }
 .nd-bang-cq td { height: 32px; padding: 0; background: var(--gtdd-nen); }
@@ -1236,7 +1236,7 @@ usePhimTrang(() => [
   .nd-bang-cq, .nd-bang-cq tbody { display: block; border: 0; border-radius: 0; }
   .nd-bang-cq colgroup, .nd-bang-cq thead { display: none; }
   .nd-bang-cq tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 8px; overflow: hidden;
-    border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: var(--gtdd-bo-goc); }
+    border: solid var(--gtdd-vien-luoi-dam); border-width: 1px 0 0 1px; border-radius: var(--gtdd-bo-goc); }
   .nd-bang-cq tbody td { display: block; height: auto; }
   .nd-bang-cq tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: 4px 6px 0; font-size: 12px; line-height: 1.2;
     color: var(--gtdd-chu-phu); }
@@ -1274,7 +1274,7 @@ usePhimTrang(() => [
 .nd-khung--chi-cot { height: 60vh; }
 @media (max-width: 859px) { .nd-khung { flex-direction: column; } }
 /* ô Họ và tên / Số CCCD điền từ chữ in trên thẻ: nền vàng nhạt tới khi sửa hoặc bấm Đã so khớp */
-.nd-so-lai :deep(input) { background: color-mix(in srgb, #f59e0b 22%, transparent); }
+.nd-so-lai :deep(input) { background: color-mix(in srgb, var(--gtdd-mau-canh-vang) 22%, transparent); }
 .nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @container nd-form (max-width: 520px) { .nd-giay-to { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
 /* Khung form hẹp (01/12/2026, UX-6 — cửa sổ 1024 px ba cột, điện thoại): Họ và tên một hàng, Năm sinh + Số CCCD hàng dưới; bốn ô thửa

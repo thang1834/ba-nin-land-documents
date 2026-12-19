@@ -465,13 +465,13 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
 .bcn th { background: var(--gtdd-nen-phu); font-weight: 500; padding: 6px 10px; text-align: center; line-height: 1.3;
   border-bottom: 1px solid var(--gtdd-vien); border-right: 1px solid var(--gtdd-vien); white-space: nowrap; }
 .bcn th:last-child { border-right: 0; }
-.bcn td { padding: 5px 10px; border-bottom: 1px solid #f0f0f0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bcn td { padding: 5px 10px; border-bottom: 1px solid var(--gtdd-vien-nhat); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bcn .trai { text-align: left; }
 .bcn .giua { text-align: center; }
 .bcn .o-nhap { padding: 3px 6px; }
 .bcn .o-nhap > * { margin-left: auto; }
 .bcn tbody tr.bam { cursor: pointer; }
-.bcn tbody tr.bam:hover { background: #fafafa; }
+.bcn tbody tr.bam:hover { background: var(--gtdd-nen-re-bang); }
 .bcn tbody tr.chon { background: var(--gtdd-nen-phu); }
 .bcn tfoot td { font-weight: 600; background: var(--gtdd-nen-phu); border-bottom: 0; border-top: 1px solid var(--gtdd-vien); }
 </style>
