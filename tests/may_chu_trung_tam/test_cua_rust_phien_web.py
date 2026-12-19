@@ -152,7 +152,7 @@ def test_phien_header_cu_doi_sang_cookie_trung_ban_python(may):
     # x-banin-cua == 'rust' ở cả 200, 409 và 422.
     cua = may.bat_cua(BANIN_CUA_TAT='rust ghi *')
     try:
-        with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as kh:
+        with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as kh:
             _tra_lai(may, x)
             r = kh.post('/api/v1/phien-web/cookie', headers=_h(x))
             assert r.status_code == 200 and r.headers.get('x-banin-cua') == 'rust', (r.status_code, r.text[:300])

@@ -13,14 +13,14 @@ HEADER = ['STT', 'Tờ thửa', 'Trạng thái', 'Xã 2 cấp', 'Xã 3 cấp', '
           'Mã GCN', 'Ghi chú', 'In lại']
 
 
-def _xlsx(trang_thai='', in_lai=''):
+def _xlsx(trang_thai='', in_lai='', chu=''):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = 'Đất NN'
     ws.append([None] * 16)
     ws.append(HEADER)
     r = [None] * 16
-    r[1], r[2], r[5], r[6], r[15] = '251_10', trang_thai or None, 251, 10, in_lai or None
+    r[1], r[2], r[5], r[6], r[9], r[15] = '251_10', trang_thai or None, 251, 10, chu or None, in_lai or None
     ws.append(r)
     ct = wb.create_sheet('Chi tiết')
     ct.append([None] * 16)
@@ -140,3 +140,44 @@ def test_keo_ca_hai_cung_sua_thi_xung_dot_csdl_doi_sheet_nguyen_thi_khong_keo():
     sheet2 = DB.doc_sheet_tdp(_xlsx(trang_thai='đã kiểm, chưa ký'))
     kh2 = DB.ke_hoach_keo_sheet('Mỏ Thổ', {'251_10': {'Trạng thái đơn': 'đã thu đơn', 'In lại': ''}}, sheet2, moc)
     assert not kh2['se_keo'] and not kh2['xung_dot']      # chỉ CSDL đổi → lượt đẩy lo
+
+
+# ------------------------------------------------------------------ quy chủ DB → sheet (19/12/2026)
+def test_day_ten_chu_db_len_cot_thong_tin_chu_sheet_nguon(tmp_path):
+    drive = DriveGia(_xlsx(chu='Chủ Ghi Cũ'))
+    phia = {('Mỏ Thổ', '251_10'): {'Tên chủ': 'Nguyễn Văn Quy Chủ'}}
+    thu = DB.thu_day_drive('Mỏ Thổ', phia, drive=drive, thu_muc=tmp_path)
+    assert [(x['cot'], x['tren_sheet'], x['phia_csdl'], x.get('xung_dot')) for x in thu['chi_tiet_ghi']] == [
+        ('Thông tin chủ', 'Chủ Ghi Cũ', 'Nguyễn Văn Quy Chủ', 'chua_co_moc')]   # DB thắng, liệt kê xung đột
+    kq = DB.ghi_day_drive('Mỏ Thổ', phia, thu['ma_ke_hoach'], drive=drive, thu_muc=tmp_path)
+    assert kq['da_ghi'] == 1
+    sheet = DB.doc_sheet_tdp(drive.noi_dung)
+    assert sheet['251_10'][0]['o']['Thông tin chủ']['gia_tri'] == 'Nguyễn Văn Quy Chủ'
+    moc = json.loads((tmp_path / 'moc-mo-tho.json').read_text(encoding='utf-8'))
+    assert moc['o']['Mỏ Thổ|251_10|Thông tin chủ'] == 'Nguyễn Văn Quy Chủ'
+
+
+def test_ten_chu_db_trong_khong_xoa_chu_tren_sheet(tmp_path):
+    drive = DriveGia(_xlsx(chu='Chủ Ghi Cũ'))
+    phia = {('Mỏ Thổ', '251_10'): {'Tên chủ': ''}}
+    thu = DB.thu_day_drive('Mỏ Thổ', phia, drive=drive, thu_muc=tmp_path)
+    assert thu['se_ghi'] == 0 and drive.da_upload == 0
+    assert [x['loai'] for x in thu['chi_tiet_bo_qua']] == ['chua_danh_dau']
+
+
+def test_ten_chu_thua_thieu_hoac_trung_dong_nguon_thi_bo_qua():
+    phia = {('Mỏ Thổ', '251_10'): {'Tên chủ': 'Nguyễn Văn Quy Chủ'}}
+    bc = DB.lap_ke_hoach(phia, {'Mỏ Thổ': {}}, None)
+    assert not bc['se_ghi'] and [x['loai'] for x in bc['bo_qua']] == ['khong_thay_tren_sheet']
+    dong = {'sheet': 'Đất NN', 'dong': 3,
+            'o': {'Thông tin chủ': {'dia_chi': 'J3', 'gia_tri': 'Chủ Cũ', 'cong_thuc': False}}}
+    bc2 = DB.lap_ke_hoach(phia, {'Mỏ Thổ': {'251_10': [dong, {**dong, 'dong': 4}]}}, None)
+    assert not bc2['se_ghi'] and [x['loai'] for x in bc2['bo_qua']] == ['trung_dong_nguon']
+
+
+def test_khong_keo_ten_chu_tu_sheet_ve_csdl():
+    # Sheet giữ tên chủ ghi cũ, CSDL chưa quy chủ: kéo ngược sẽ biến tên cũ thành quy chủ hàng loạt.
+    sheet = DB.doc_sheet_tdp(_xlsx(chu='Chủ Ghi Cũ', trang_thai='đã thu đơn'))
+    kh = DB.ke_hoach_keo_sheet('Mỏ Thổ', DAY_DU, sheet, None)
+    assert [x['cot_csdl'] for x in kh['se_keo']] == ['Trạng thái đơn']
+    assert not kh['xung_dot']

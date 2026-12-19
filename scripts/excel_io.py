@@ -222,6 +222,34 @@ def ly_do_soffice(proc):
     return kq
 
 
+def _chay_co_tran(cmd, timeout):
+    """subprocess.run(capture_output, timeout) nhưng giết cả CÂY tiến trình khi hết giờ.
+
+    subprocess.run(timeout=…) chỉ giết tiến trình trực tiếp (soffice.exe) rồi chờ đọc hết ống
+    stdout/stderr; soffice.bin con cháu còn giữ ống thì communicate() treo vô hạn dù đã quá trần
+    (mẫu treo Kiểm tổng #728). Ở đây tự Popen + communicate(timeout), hết giờ giết cây
+    (taskkill /T trên Windows, killpg nơi khác) rồi mới ném TimeoutExpired như cũ."""
+    import signal
+    kw = {} if sys.platform == 'win32' else {'start_new_session': True}
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, encoding=locale.getencoding(), errors='replace', **kw)
+    try:
+        ra, loi = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if sys.platform == 'win32':
+            subprocess.run(['taskkill', '/T', '/F', '/PID', str(proc.pid)], capture_output=True)
+        else:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                proc.kill()
+        try:
+            proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, ra, loi)
+
 def chay_soffice(cmd, viec, timeout=LO_TIMEOUT, ra=None):
     """subprocess.run cho lệnh LibreOffice: hết giờ → RuntimeError nói rõ việc và cách xử lý (tiến trình con bị giết). ra (file lệnh phải
     tạo): soffice thoát mã khác 0 mà chưa có file thì chạy lại đúng một lần — mỗi tiến trình một hồ sơ mới (thu_muc_ho_so_lo), ở đường
@@ -230,7 +258,7 @@ def chay_soffice(cmd, viec, timeout=LO_TIMEOUT, ra=None):
     errors='replace' — trước 29/10/2026 đường dẫn có dấu làm luồng đọc stdout chết, log có traceback '_readerthread' (rà soát T4-208)."""
     for lan in range(2 if ra is not None else 1):
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, encoding=locale.getencoding(), errors='replace', timeout=timeout)
+            proc = _chay_co_tran(cmd, timeout)
         except subprocess.TimeoutExpired:
             raise RuntimeError(f'LibreOffice không trả lời sau {timeout} s khi {viec}. Kết thúc tiến trình soffice.exe / soffice.bin còn '
                                'treo (Task Manager), đóng cửa sổ LibreOffice rồi chạy lại; nếu vẫn vậy, mở file bằng Excel và Lưu dưới '

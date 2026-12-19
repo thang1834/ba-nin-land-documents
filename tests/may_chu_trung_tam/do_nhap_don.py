@@ -73,8 +73,8 @@ def hai(engine_thu, url_thu, tmp_path_factory):
         cong = cum.cong(ch)
         cua = Cua(cong, {**http_that.bien_may_chu(ch, tm), 'BANIN_CUA_TAT': 'rust ghi *'}, tm / 'cua.log')
         dau = {**so_cua.CUNG_HOST, **_h(ai)}
-        with httpx.Client(base_url=f'http://127.0.0.1:{cong}', headers=dau, timeout=600, limits=httpx.Limits(max_keepalive_connections=0)) as py, \
-                httpx.Client(base_url=cua.goc, headers=dau, timeout=600, limits=httpx.Limits(max_keepalive_connections=0)) as rs:
+        with httpx.Client(base_url=f'http://127.0.0.1:{cong}', headers=dau, timeout=600, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as py, \
+                httpx.Client(base_url=cua.goc, headers=dau, timeout=600, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as rs:
             yield db_id, py, rs, tm / 'cua.log'
     finally:
         if cua:
@@ -109,7 +109,7 @@ def _cung_luc(kh, g, n, nhan):
     than = [_don(None, f'{nhan}{i}') for i in range(n)]
 
     def mot(i):
-        with httpx.Client(base_url=kh.base_url, headers=kh.headers, timeout=600, limits=httpx.Limits(max_keepalive_connections=0)) as k:
+        with httpx.Client(base_url=kh.base_url, headers=kh.headers, timeout=600, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as k:
             rao.wait()
             a = time.perf_counter()
             r = k.post(f'{g}/don', json=than[i])

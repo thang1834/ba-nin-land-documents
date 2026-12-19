@@ -24,7 +24,55 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
   dấu bất kỳ đều rơi về đường cài/dựng đầy đủ như cũ. `CARGO_TARGET_DIR`
   cho bước pytest giữ hậu tố target triple có chủ đích (test tìm nhị phân ở
   `<CARGO_TARGET_DIR>/release/...`), ghi rõ trong `kiem.yml`. Thêm script
-  `scripts/ci/dau_cache.py` + 4 test, README 5229 → 5233 test.
+  `scripts/ci/dau_cache.py` + 4 test, README 5235 → 5239 test (khi cập nhật lên main 035b76cfd).
+- Sửa WinError 10048 làm Kiểm tổng #729 đỏ 147 test (19/12/2026):
+  tắt hẳn keep-alive ở mọi httpx.Client socket thật (#1158) khiến mỗi
+  yêu cầu một kết nối TCP mới, TIME_WAIT cạn cổng ephemeral Windows
+  khi 4 worker xdist gọi hàng chục nghìn yêu cầu localhost. Đổi 77 chỗ
+  sang keep-alive hạn 1 giây (ngắn hơn hạn 5 giây của uvicorn nên pool
+  tự đóng kết nối rỗi trước máy chủ, vẫn tránh WinError 10053/10054
+  của #714/#716) + test hồi quy quét mọi httpx.Limits trong tests
+  (5234 → 5235 test). 5 AssertionError và 4 RuntimeError Excel COM
+  test_so_buoc của #729 không cùng gốc, chưa sửa ở đợt này.
+
+- Sửa 2 điểm treo Kiểm tổng #728 (19/12/2026, py-spy trên máy runner):
+  teardown fixture `khach_moi` đóng TestClient trong luồng daemon trần
+  30 s, quá trần fail rõ tên thay vì treo vô hạn ở portal anyio
+  (Thread.join, portal idle); lệnh LibreOffice chạy qua
+  `excel_io._chay_co_tran` giết cả cây tiến trình khi hết giờ
+  (soffice.bin cháu giữ ống stdout làm `subprocess.run(timeout)` treo
+  ở communicate), `recalc_check` dùng chung; test hai lệnh soffice
+  chồng nhau hạ trần khởi tạo hồ sơ 60 s và lệnh file lớn 120 s kèm
+  giết cây + fail rõ tên. Thêm 1 test hồi quy cháu giữ ống
+  (5233 → 5234 test). Đụng conftest máy chủ nên selector bắt
+  CẦN KIỂM TỔNG.
+
+- Mở thẳng Google Sheets + quy chủ đồng bộ sang spreadsheet (19/12/2026,
+  Walter chốt): nút ở tab Tiến độ đơn đổi nhãn "Mở Google Sheets" và
+  `sheet_drive()` trả `docs.google.com/spreadsheets/d/<id>/edit` thay
+  trang xem trước Drive. Đồng bộ D2 thêm 'Tên chủ' (quy chủ trên bản đồ)
+  → cột 'Thông tin chủ' sheet nguồn (Đất ở/Đất NN/Đất khác), DB thắng
+  khi xung đột như Trạng thái/In lại, quy chủ lưu xong tự đồng bộ như
+  Tiến độ đơn. Tên chủ chỉ đẩy CSDL → sheet, không kéo ngược (sheet giữ
+  tên ghi cũ của hầu hết thửa, kéo ngược sẽ thành quy chủ hàng loạt);
+  Tên chủ DB trống luôn bỏ qua, không xóa tên trên sheet; thửa
+  thiếu/trùng dòng nguồn/ô công thức/thiếu cột chủ bỏ qua + liệt kê.
+  Không ghi Chi tiết/Tổng hợp/Danh mục/Đã loại bỏ/sheet 'Quy chủ' của
+  Mỏ Thổ (cấu trúc riêng, Chi tiết lookup trỏ vào đó cho thửa liệt kê —
+  giới hạn đã ghi, tên chủ vẫn vào sheet nguồn); 'Ghi chú' quy chủ và
+  'Ghi chú đơn' giữ nguyên không đồng bộ (D5).
+
+- Chống treo Excel COM đưa từ #1113 lên main (19/12/2026): Kiểm tổng #725
+  treo ở 99% từ 14:54, faulthandler `0x80010108` ở
+  `test_rust_trung_python` — bản sửa còn nằm trên nhánh #1113 đang gác.
+  Ca Excel COM chạy tiến trình con `tests/so_buoc/excel_com_con.py`, hạn
+  120s (`BANIN_TEST_EXCEL_GIAY`) quá hạn giết EXCEL.EXE theo PID + cả cây,
+  khóa file một Excel COM tại một thời điểm; timeout subprocess nhị phân
+  xlsx thu 120s (`BANIN_TEST_XLSX_GIAY`), `test_phu_rust` 120s/60s,
+  `test_banin_lenh` 60s; helper luồng bắt lỗi cho test khóa tep. Nội dung
+  trùng nhánh #1113 để gộp sau tự khớp. Bỏ lại có chủ đích: watchdog
+  faulthandler trong `tests/conftest.py` và pytest `-v --tb=short` trong
+  workflow (selector bắt Kiểm tổng, chặn tự gộp) — chờ quyết riêng.
 
 - Sửa Kiểm tổng #723 (19/12/2026): đưa bản quét tắt keep-alive mọi
   `httpx.Client` socket thật trong tests + lọc `pg_locks` đúng khóa/CSDL

@@ -312,7 +312,18 @@ def _don_mot(may_khach, nv, dia_ban, phien, anh, op):  # noqa: F811
     return sha
 
 
-def _cho_khoa_tep(nm, sha, x):
+def _luong(fn, kq):
+    """Chạy fn trong luồng, lỗi cũng vào kq (Kiểm #721 test_gui_anh_cho_viec_xoa đỏ mà log
+    không có traceback của luồng — assert sau chỉ thấy kq rỗng/sai, không biết luồng chết vì gì)."""
+    def chay():
+        try:
+            kq.append(fn())
+        except BaseException as e:  # noqa: BLE001 — đưa nguyên lỗi ra assert của test
+            kq.append(e)
+    return threading.Thread(target=chay)
+
+
+def _cho_khoa_tep(nm, sha, x, kq=()):
     """Chờ tới khi có một kết nối đang CHỜ (chưa được cấp) khóa advisory `tep:<sha>` — tức luồng `x` đã tới đúng chỗ lấy khóa và bị
     chặn ở đó, không chỉ chạy chậm. Soi pg_locks bằng kết nối riêng: khóa advisory bigint = (classid << 32) | objid."""
     from sqlalchemy import text
@@ -327,7 +338,7 @@ def _cho_khoa_tep(nm, sha, x):
                                 "AND ((classid::bigint << 32) | objid::bigint) = :so "
                                 "AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))"), {'so': so}).scalar():
                 return
-            assert x.is_alive(), 'luồng đã xong mà không chờ khóa tep'
+            assert x.is_alive(), f'luồng đã xong mà không chờ khóa tep: {kq!r}'
             x.join(0.05)
     raise AssertionError('không thấy ai chờ khóa tep sau 30 giây')
 
@@ -345,9 +356,9 @@ def test_xoa_anh_cho_luot_gui_cung_noi_dung(may_khach, nv, dia_ban, kho, app_thu
         TN.khoa_tep(gui, sha)
         assert kho.nhan(sha, [kho.duong(sha).read_bytes()])[1] is False             # đã có trên đĩa: không ghi lại
         TN.tep_id(gui, sha, kho.duong(sha).stat().st_size)
-        x = threading.Thread(target=lambda: kq.append(lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN)))
+        x = _luong(lambda: lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN), kq)
         x.start()
-        _cho_khoa_tep(nm, sha, x)                                                    # việc xóa đang chờ khóa
+        _cho_khoa_tep(nm, sha, x, kq)                                                # việc xóa đang chờ khóa
         assert kho.co(sha)
     x.join(30)
     assert kq == ['xong'] and kho.co(sha) and _viec(phien, TN.LOAI_VIEC_XOA_ANH) == []
@@ -366,12 +377,13 @@ def test_gui_anh_cho_viec_xoa_cung_noi_dung(may_khach, nv, dia_ban, kho, app_thu
     with nm() as xoa, xoa.begin():
         TN.khoa_tep(xoa, sha)
         assert xoa.execute(select(M.Tep.id).where(M.Tep.sha256 == sha)).first() is None
-        x = threading.Thread(target=lambda: kq.append(_trang(may_khach, nv, hs['id'], 'GCN', op='op-k-0003', anh=anh)))
+        x = _luong(lambda: _trang(may_khach, nv, hs['id'], 'GCN', op='op-k-0003', anh=anh), kq)
         x.start()
-        _cho_khoa_tep(nm, sha, x)                                                    # lượt gửi đang chờ khóa
+        _cho_khoa_tep(nm, sha, x, kq)                                                # lượt gửi đang chờ khóa
         TN.xoa_tep_anh(kho, sha)
     x.join(30)
-    assert kq and kq[0].status_code == 200, kq and kq[0].text
+    assert kq and not isinstance(kq[0], BaseException), kq
+    assert kq[0].status_code == 200, kq[0].text
     assert kho.co(sha)                                                               # ghi lại sau khi việc xóa nhả khóa
     tid = kq[0].json()['trang']['id']
     assert may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{tid}/anh', headers=nv).status_code == 200

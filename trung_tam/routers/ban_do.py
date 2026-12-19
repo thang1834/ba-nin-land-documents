@@ -99,11 +99,11 @@ class DongBoSheetVao(BaseModel):
 
 @router.post('/dong-bo-sheet')
 def dong_bo_sheet(id_: int, vao: DongBoSheetVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    """Đồng bộ trạng thái đơn CSDL ↔ sheet TDP trên Drive (service account Editor 5 file). Tuyến Python qua
+    """Đồng bộ trạng thái đơn + quy chủ CSDL ↔ sheet TDP trên Drive (service account Editor 5 file). Tuyến Python qua
     gateway có chủ đích: ghi .xlsx giữ autoFilter/filter views bằng openpyxl, Rust chưa có tương đương.
     'thu' chỉ đọc + diff đẩy + ma_ke_hoach; 'ghi' kiểm lại md5/ma_ke_hoach rồi mới upload + lưu mốc;
     'tu_dong' (17/12/2026, realtime hai chiều): kéo sửa tay trên sheet về CSDL theo mốc (sheet đổi mà CSDL
-    chưa đổi), rồi đẩy CSDL lên sheet (DB thắng khi cả hai cùng sửa) — web lưu xong / mở tab Tiến độ là gọi,
+    chưa đổi; Tên chủ chỉ đẩy, không kéo), rồi đẩy CSDL lên sheet (DB thắng khi cả hai cùng sửa) — web lưu xong / mở tab Tiến độ là gọi,
     không cần bấm Đẩy tay. Quyền sửa địa bàn (người sửa được trạng thái trên web thì đồng bộ được sheet)."""
     db = _db(phien, ai, id_)
     kiem_quyen(phien, ai, id_, 'sua')
@@ -126,7 +126,7 @@ def dong_bo_sheet(id_: int, vao: DongBoSheetVao, ai: NguoiHienTai = DANG_NHAP, p
             return dong_bo_tdp.thu_day_drive(tdp, phia_csdl())
         if vao.che_do == 'tu_dong':
             dl = BDT.du_lieu(phien, db.id, '', nho=False)
-            day_du = {ma: {cot: rec.get(cot, '') for cot in dong_bo_tdp.COT_DONG_BO}
+            day_du = {ma: {cot: rec.get(cot, '') for cot in dong_bo_tdp.COT_KEO}
                       for ma, rec in dl['gd1'].items() if (rec.get('TDP') or '').strip() == tdp}
             keo = dong_bo_tdp.keo_tu_drive(tdp, day_du)
             ap = BDT.ap_dung_keo_sheet(phien, ai, db, tdp, keo['se_keo'])
