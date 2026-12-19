@@ -39,8 +39,6 @@ const props = withDefaults(defineProps<{
   tenCsv?: string               // có thì hiện nút Tải CSV (tên file không đuôi)
   trong?: string                // chữ khung trống (hoặc slot #trong)
   dangTai?: boolean
-  loi?: string                  // chữ lỗi tải dữ liệu: hiện khối role=alert thay khung trống (lỗi thắng rỗng), slot #loi tự vẽ
-  onThuLai?: () => void         // @thu-lai: có listener thì khối lỗi hiện nút Thử lại
   coTrang?: number              // số dòng mỗi trang lúc đầu; 0 = không chia trang
   xuongDong?: boolean           // ô tự xuống dòng (giữ dấu xuống dòng trong ô) thay vì một dòng
   nhoCot?: string               // khóa localStorage nhớ cột ẩn / hiện
@@ -58,12 +56,12 @@ const props = withDefaults(defineProps<{
   onBam?: (d: T) => void        // @bam: bấm vào dòng
   nhoLoc?: string               // khóa nhớ ô Tìm / lọc cột / trang / cỡ trang trong phiên của tab (sessionStorage, qua F5) — 18/11/2026
   sttTu?: number                // STT bắt đầu sau số này (bảng một trang của danh sách chia trang ở máy chủ) — 27/11/2026
-}>(), { cao: 0, tenCsv: '', trong: 'Chưa có dữ liệu', dangTai: false, loi: '', onThuLai: undefined, coTrang: CO_TRANG_MAC_DINH, xuongDong: false, nhoCot: '', khoaDong: '',
+}>(), { cao: 0, tenCsv: '', trong: 'Chưa có dữ liệu', dangTai: false, coTrang: CO_TRANG_MAC_DINH, xuongDong: false, nhoCot: '', khoaDong: '',
   chon: undefined, chonDuoc: () => true, nhanDong: () => 'dòng', goiYChon: '', nhanChon: '', khongTim: false, ghim: undefined, lopDong: undefined,
   moRongDuoc: () => true, keoTha: false, onBam: undefined, nhoLoc: '', sttTu: 0 })
-const emit = defineEmits<{ 'update:chon': [string[]]; 'sap-lai': [T[]]; 'thu-lai': [] }>()
+const emit = defineEmits<{ 'update:chon': [string[]]; 'sap-lai': [T[]] }>()
 const slots = defineSlots<{ [ten: `o-${string}`]: (p: { dong: T; viTri: number }) => unknown } & {
-  'mo-rong'?: (p: { dong: T }) => unknown; trong?: () => unknown; loi?: () => unknown; 'cong-cu'?: () => unknown }>()
+  'mo-rong'?: (p: { dong: T }) => unknown; trong?: () => unknown; 'cong-cu'?: () => unknown }>()
 
 const bang = useTemplateRef<{ tableApi?: Table<T>; tableRef?: HTMLTableElement | null }>('bang')
 function khoaCua(d: T, i = -1): string {
@@ -322,13 +320,7 @@ const UI = computed(() => ({
       </template>
       <template v-if="coMoRong" #expanded="{ row }"><slot name="mo-rong" :dong="row.original" /></template>
       <template #empty>
-        <slot v-if="loi" name="loi">
-          <div role="alert" class="flex flex-col items-center gap-2 py-6 text-sm font-medium text-[var(--gtdd-do-loi)]">
-            <span>{{ loi }}</span>
-            <UButton v-if="onThuLai" label="Thử lại" color="neutral" variant="outline" size="sm" @click="emit('thu-lai')" />
-          </div>
-        </slot>
-        <slot v-else name="trong"><UEmpty :icon="bieuTuong('inbox')" :title="trong" variant="naked" size="sm" /></slot>
+        <slot name="trong"><UEmpty :icon="bieuTuong('inbox')" :title="trong" variant="naked" size="sm" /></slot>
       </template>
     </UTable>
 

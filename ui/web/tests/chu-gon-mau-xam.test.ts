@@ -22,7 +22,7 @@ const tuongDoi = (d: string) => relative(GOC, d).replaceAll('\\', '/')
 const GIU_MAU: Record<string, [string[], string]> = {
   'assets/main.css': [['#64748b', '#94a3b8'], 'khung log .gtdd-log nền tối #0f172a: chữ xám nhạt riêng, không theo chủ đề sáng'],
   'components/chung/LogView.vue': [['#64748b', '#94a3b8'], 'cùng khung log nền tối'],
-  'components/chung/ImageViewer.vue': [['#9ca3af'], 'trình xem ảnh nền #111 / thanh công cụ tối: chữ trạng thái trống và nút trên nền tối'],
+  // ImageViewer từng giữ #9ca3af riêng; #1049 đã chuyển sang token --gtdd-anh-chu-trong ở main.css nên bỏ khỏi danh sách.
 }
 
 /** Màu xám: hex ba hoặc sáu chữ số, các kênh lệch nhau ≤ 40 (xám trung tính hoặc xám pha xanh kiểu slate), sáng trong khoảng #40–#d0. */
