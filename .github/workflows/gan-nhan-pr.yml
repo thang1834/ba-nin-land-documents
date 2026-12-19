@@ -1,3 +1,4 @@
+# Chuẩn bị public: pull_request_target không dùng PAT, chỉ GITHUB_TOKEN quyền tối thiểu.
 # Gán nhãn PR tự động theo thư mục thay đổi (.github/labeler.yml).
 name: Gán nhãn PR
 on:
@@ -14,7 +15,7 @@ jobs:
     steps:
       - name: Tạo nhãn nếu chưa có
         env:
-          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           for spec in "rust:B7410E" "python:3572A5" "giao-dien:41B883" "tai-lieu:0075CA" "ci:FBCA04" "ban-do:0E8A16" "vbdlis:5319E7"; do
             name="${spec%%:*}"; color="${spec##*:}"
@@ -22,5 +23,5 @@ jobs:
           done
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
-          repo-token: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+          repo-token: ${{ github.token }}
           sync-labels: true
