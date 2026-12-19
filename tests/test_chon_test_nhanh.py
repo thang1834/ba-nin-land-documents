@@ -75,6 +75,12 @@ def test_helper_test_va_readme_khong_tu_chan():
     assert "tests/may_chu_trung_tam/test_cua_rust*.py" in r["pytest"]
     assert "tests/so_buoc/test_so_buoc.py" in r["pytest"]
     assert "tests/test_tai_lieu_khop_ma.py" in r["pytest"]
+    # http_that/do_* (sửa keep-alive Kiểm #723): http_that -> nhóm parity cửa,
+    # do_* là script đo tay không test nào import nên không ánh xạ
+    r = chon.chon(["tests/may_chu_trung_tam/http_that.py",
+                   "tests/may_chu_trung_tam/do_ban_do.py"])
+    assert not r["can_kiem_tong"], r["ly_do"]
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_cua_rust*.py"]
     # helper lạ vẫn tự chặn như cũ
     assert chon.chon(["tests/conftest.py"])["can_kiem_tong"]
     # .gitignore (PR #1062) / .editorconfig (PR #1126) không tự chặn: không mã chạy, không cần Kiểm tổng

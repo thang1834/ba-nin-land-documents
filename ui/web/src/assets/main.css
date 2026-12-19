@@ -68,6 +68,7 @@
   --gtdd-tang-cot-phai: 41;
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
+  --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
   --gtdd-vien-kinh: rgba(255,255,255,.65);
   --gtdd-nen-bat: rgba(0,0,0,.14);
   --gtdd-nen-re-kinh: rgba(255,255,255,.6);
@@ -162,6 +163,7 @@
   --gtdd-cham-sua: #60a5fa;
   --gtdd-chu-ban-do: #ececec;
   --gtdd-nen-kinh: rgba(33,33,33,.92);
+  --gtdd-nen-kinh-dac: rgba(33,33,33,.98);
   --gtdd-vien-kinh: rgba(255,255,255,.18);
   --gtdd-nen-bat: rgba(255,255,255,.16);
   --gtdd-nen-re-kinh: rgba(255,255,255,.10);
