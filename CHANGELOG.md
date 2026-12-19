@@ -15,6 +15,17 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Kiểm: sửa flake Kiểm tổng #730 (8 failed / 1 error trên main `ef03935`). Excel COM thật
+  (`ca_kiem_cheo_b5.excel`) thử lại tối đa 2 lần nữa, giãn cách 5/15 giây, khôi phục file mỗi
+  lượt, cả khi tiến trình con lỗi lẫn quá hạn đã giết cây; tiến trình con thử lại thêm mã COM
+  `CO_E_CLASSSTRING` (0x800401F3) và `CO_E_SERVER_EXEC_FAILURE` (0x80080005). Hai test khóa
+  tệp theo sha (`test_don_anh_xoa_tep_duoi_khoa_theo_sha`,
+  `test_gui_anh_cho_viec_xoa_cung_noi_dung`) fail-fast khi luồng xong sớm và in `kq`/khóa
+  advisory đang chờ khi đỏ thay vì `assert False` trần; trần join luồng 60 giây.
+  `test_quan_tri_rust_trung_python[quyen_cap_moi]`: ảnh chụp quyền sắp xếp trước khi so
+  (câu không ORDER BY, vị trí vật lý khác giữa hai lượt) và cửa sổ "vừa tạo" nới 5 phút →
+  1 ngày. Teardown `khach_moi` trần đóng TestClient 30 → 90 giây (máy tải nặng).
+
 - Kiểm: Kiểm tổng #721 kẹt ở 99% tại `test_tao_so_moi` 52 phút rồi huỷ — test này không
   dùng Excel COM, nó gọi nhị phân Rust `xlsx thu` qua `subprocess.run` không hạn, nhị phân
   treo là treo cả worker. Nay helper `thu` hạn 120 giây (`BANIN_TEST_XLSX_GIAY`), quá hạn
