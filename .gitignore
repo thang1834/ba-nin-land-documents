@@ -69,6 +69,7 @@ tools/vbdlis-dien-nhanh/**/tien-do-vbdlis-*
 tools/vbdlis-dien-nhanh/**/tb-loi-vbdlis-*
 tools/vbdlis-dien-nhanh/**/vbdlis-ghi-thao-tac-*
 tools/vbdlis-dien-nhanh/**/cau-hinh-truong-vbdlis-*.json
+tools/vbdlis-dien-nhanh/dist/
 
 # Bí mật / khóa riêng (phòng thủ chiều sâu #1034)
 *.env
