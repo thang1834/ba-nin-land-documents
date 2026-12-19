@@ -59,7 +59,14 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
 ## Lộ trình các đợt sau (chưa làm)
 
 1. Đợt theo mô-đun nhỏ, ít chạm parity trước (script độc lập, test),
-   mỗi đợt một PR, chạy Kiểm tổng trước khi gộp/deploy.
+   mỗi đợt một PR, chạy Kiểm tổng trước khi gộp/deploy. Đợt đầu
+   (19/12/2026): `scripts/dem_tuyen.py` + `tests/test_dem_tuyen.py` —
+   định danh/comment/docstring sang tiếng Anh, khóa nội bộ của kết quả
+   đếm (`counts`/`python_only`/`unmatched_rust`/`rust_only`,
+   `rust_read`/`rust_write`/`rust_file`) đổi theo, chỗ gọi duy nhất còn
+   lại (`tests/test_tai_lieu_khop_ma.py`) cập nhật cùng lúc; tên file,
+   tham số CLI (`tom-tat`/`markdown`/`tuyen`), chuỗi in ra và câu báo
+   lỗi giữ nguyên từng byte (tài liệu mục 10 trích nguyên văn).
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
