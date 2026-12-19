@@ -78,15 +78,15 @@ lý thửa ONT). `N` lớn hơn số TB xuất được thì lỗi — chọn `N
 
 Cùng một đợt Cẩm Lý, file exporter xuất ra phải khớp file skill đã xuất (số TB, số thửa, số biên nhận,
 CCCD, diện tích). Chưa chạy được vì chưa có đợt Cẩm Lý thật trong tay (dữ liệu thật không có ở đây —
-xem mục 5.1). File mẫu trong `mau/` chỉ để kiểm hình dạng, không phải parity thật:
-`mau/du-lieu-mau.json` (3 TB giả: 2 xuất được, 1 thiếu diện tích → loại) →
-`mau/mau-du-lieu-vbdlis.csv`, chạy bằng CLI ở mục 7.
+xem mục 5.1). File mẫu trong `data/templates/vbdlis/` chỉ để kiểm hình dạng, không phải parity thật:
+`data/templates/vbdlis/du-lieu-mau.json` (3 TB giả: 2 xuất được, 1 thiếu diện tích → loại) →
+`data/templates/vbdlis/mau-du-lieu-vbdlis.csv`, chạy bằng CLI ở mục 7.
 
 ## 7. Chạy thử (local)
 
 ```bash
-python -X utf8 scripts/vbdlis_xuat_du_lieu.py --tu-json mau/du-lieu-mau.json \
-    --cau-hinh mau/cau-hinh-mau-cam-ly.json --dot "Mau 01-12" --phan 2 --ra /tmp/vbdlis-mau-out
+python -X utf8 scripts/vbdlis_xuat_du_lieu.py --tu-json data/templates/vbdlis/du-lieu-mau.json \
+    --cau-hinh data/templates/vbdlis/cau-hinh-mau-cam-ly.json --dot "Mau 01-12" --phan 2 --ra /tmp/vbdlis-mau-out
 ```
 
 Kết quả mẫu: 2 TB, 3 thửa, 1 TB không xuất (thiếu diện tích); Phần 1: 1 TB / 2 thửa, Phần 2: 1 TB / 1 thửa.

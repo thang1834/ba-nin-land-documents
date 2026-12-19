@@ -31,10 +31,10 @@ chỉ vì cũ sẽ mất lưới an toàn mà không gọn được bao nhiêu.
   cũ nhưng tài liệu vận hành/bảo trì còn nhắc, còn đường chạy tay khi cần.
 - Test cũ theo tên bước (`test_stage1.py`…): vẫn chạy trong Kiểm tổng, canh hồi quy.
 - `xuat_ban_do_ngam.bat` ở gốc: lối vào đọc bản đồ ngầm của quản trị viên, tài liệu còn hướng dẫn.
-- `mau/`, `data/templates/`: mẫu nghiệp vụ đang dùng.
+- `data/templates/` (gồm `vbdlis/`): mẫu nghiệp vụ đang dùng.
 
 ## Đã dọn an toàn trong đợt này (không xoá)
 
 - `CONTRIBUTING.md`: quy ước nhánh/PR/kiểm tra/dữ liệu ở gốc kho.
 - `.editorconfig`: thống nhất charset, xuống dòng, thụt lề cho mọi trình soạn thảo.
-- `README.md`: cây thư mục bổ sung `mau/`, `tools/`, `.github/` còn thiếu.
+- `README.md`: cây thư mục bổ sung `tools/`, `.github/` còn thiếu.

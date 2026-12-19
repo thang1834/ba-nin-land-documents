@@ -18,6 +18,9 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Cấu trúc: gộp `mau/` (3 file ví dụ VBDLIS Cẩm Lý) vào `data/templates/vbdlis/`,
+  sửa đường dẫn trong docs và thêm ngoại lệ `.gitignore` cho thư mục con này.
+
 - Chuẩn bị mở public: thêm LICENSE Apache-2.0 (chờ Walter chốt loại trước khi gộp) và workflow Gán nhãn PR (pull_request_target) bỏ PAT, chỉ dùng GITHUB_TOKEN.
 
 - Tài liệu: tách `CHANGELOG.md` (518 dòng / 52.044 byte, quá ngưỡng 500 dòng / 50 KB)
