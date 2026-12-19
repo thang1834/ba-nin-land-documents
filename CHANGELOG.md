@@ -15,6 +15,14 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Cổng LLM hai bản PC-8/CN-8/BM-10 (#1077, 19/12/2026): script cổng kiểm khô
+  `scripts/kiem_cong_van_hanh.py` xét cả hằng Rust bên cạnh Python — PC-8 báo lỗi nếu cờ
+  LLM bật trước số đo ở bản Python hay hằng Rust `buoc_4/trang.rs` (kể cả `LLM_MODEL_NHO`
+  nháy kép), CN-8 báo lỗi nếu bật một trong hai cờ `DOI_CHIEU_TRUONG`/`TO_O_CAN_XEM` trước
+  khi khai đủ số đo + ngưỡng, BM-10 đối chiếu `LLM_DUOC_GUI` Python với hằng Rust `llm_ocr`
+  (lệch hai bản là lỗi, thiếu một bản là chưa đạt). Chỉ script cổng kiểm, không đổi hành vi
+  gửi LLM. Thêm 4 test, README 5205 → 5209 test.
+
 - Màu sáng cứng còn lại theo token tối (#1047 đợt 2, 19/12/2026): nền/viền/chữ trạng thái viết
   cứng ở CotTheoNgay, TheThua, FormDong, ThanhTrangThai, LichSu, SplitPane, MapView,
   SafeMarkdown/ChuTo và các trang còn lại chuyển sang 15 token `--gtdd-*` mới trong `main.css` —
