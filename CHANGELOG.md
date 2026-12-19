@@ -15,6 +15,12 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 2 theo mô-đun: `cham_anh_dien_thoai` (#1045, 19/12/2026): định danh và
+  comment trong script chấm ảnh điện thoại chuyển sang tiếng Anh, cờ CLI tiếng Việt giữ
+  nguyên (chỉ `dest`/metavar đổi nên `--help` đổi nhẹ ở metavar), khóa JSON/tên phương
+  pháp/bảng in giữ nguyên hợp đồng tiếng Việt với file kết quả trên đĩa. Thêm 20 test,
+  README 5209 → 5229 test.
+
 - Cổng LLM hai bản PC-8/CN-8/BM-10 (#1077, 19/12/2026): script cổng kiểm khô
   `scripts/kiem_cong_van_hanh.py` xét cả hằng Rust bên cạnh Python — PC-8 báo lỗi nếu cờ
   LLM bật trước số đo ở bản Python hay hằng Rust `buoc_4/trang.rs` (kể cả `LLM_MODEL_NHO`
