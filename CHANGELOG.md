@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Kiểm: sửa 3 FAILED Kiểm tổng #736 trên main `e768239` (5225 passed/3 failed).
+  `test_a7_ghi_da_gop_ghi_gio_gop`: `_chuan` chưa chuẩn hóa giờ dạng hiện
+  `dd/mm/yyyy HH:MM` của `luc`/`gop`/`da_gop` nên hai lượt py/rs qua ranh giới
+  phút là lệch — nay chuẩn hóa cả dạng này (vẫn phân biệt `''` chưa gộp).
+  `test_xem_giay_to_ghi_nhat_ky_nhu_python`: GET thử lại tối đa 3 lượt khi
+  `httpx.ReadError` WinError 10054 (kết nối pool bị đóng giữa chừng; GET
+  idempotent, nhật ký gộp theo giờ nên không trùng dòng). README số test
+  5248 → 5252 (collect thật 5250 ở #736 + 2 test hồi quy mới cho hai sửa trên).
 - VBDLIS Giai đoạn 5 (đóng gói, issue #1080): `scripts/dong_goi.py` trong
   `tools/vbdlis-dien-nhanh/` kiểm tra manifest MV3/PANEL_VERSION/host duy nhất
   `bgi.mplis.gov.vn`, quét file dữ liệu thật + chuỗi giống CCCD/số biên nhận
