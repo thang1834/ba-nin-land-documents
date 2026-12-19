@@ -86,25 +86,26 @@ def excel(ten, *viec):
     rõ ràng thay vì treo cả Kiểm tổng. Khóa một-Excel giữ ở tiến trình cha suốt lượt chạy con.
     Tiến trình con thoát lỗi (RuntimeError, Kiểm #729/#730: 4 phần test_rust_trung_python, gồm
     CO_E_CLASSSTRING 0x800401F3 khi Excel vừa bị giết/đang khởi động lại) hay quá hạn (TimeoutError,
-    đã giết cả cây) thì thử lại tối đa 2 lần nữa với Excel mới, nghỉ giãn cách 5 rồi 15 giây cho
+    đã giết cả cây) thì thử lại tối đa 3 lần nữa với Excel mới, nghỉ giãn cách 5, 15 rồi 30 giây cho
+    (Kiểm #731 phần [0] vẫn đỏ sau 3 lượt — Excel đăng ký lại chậm hơn 15 giây trên máy tải nặng)
     EXCEL.EXE cũ chết hẳn, file khôi phục nguyên trạng trước mỗi lượt thử lại (việc 'them'/'xoa'
     không bị áp hai lần); lỗi mọi lượt mới ném, kèm lỗi các lượt trước. Khóa một-Excel vẫn giữ
     từng lượt nên các worker không giẫm nhau; thử lại chỉ cứu Excel chập chờn, không che lỗi thật
-    (lỗi thật lặp lại cả 3 lượt)."""
+    (lỗi thật lặp lại cả 4 lượt)."""
     def f(db):
         import time
         han = float(os.environ.get('BANIN_TEST_EXCEL_GIAY', '120'))
         goc = (db / ten).read_bytes()
         loi_truoc = []
-        for luot in (1, 2, 3):
+        for luot in (1, 2, 3, 4):
             if luot > 1:
                 (db / ten).write_bytes(goc)
-                time.sleep(5 if luot == 2 else 15)
+                time.sleep((5, 15, 30)[luot - 2])
             try:
                 _excel_mot_luot(db, ten, viec, han)
                 return
             except (RuntimeError, TimeoutError) as e:
-                if luot == 3:
+                if luot == 4:
                     raise type(e)(f'{e}\n(lượt thử lại sau lỗi các lượt đầu: {loi_truoc})') from e
                 loi_truoc.append(e)
     return f
