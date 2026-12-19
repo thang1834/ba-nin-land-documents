@@ -38,7 +38,13 @@ jobs:
         working-directory: ui/web
     steps:
       - uses: actions/checkout@v7
-      - run: npm ci
+      # Cache node_modules theo dấu package-lock.json (scripts/ci/dau_cache.py):
+      # lock không đổi thì nối lại kho trong tool cache, khỏi npm ci xoá cài lại
+      # từ đầu mỗi lượt; lệch bất kỳ thì npm ci đầy đủ như cũ rồi ghi dấu mới.
+      - name: Thư viện npm (cache theo package-lock.json)
+        run: |
+          for /f %%v in ('node --version') do set NODEV=%%v
+          python -X utf8 ..\..\scripts\ci\dau_cache.py npm --khoa package-lock.json --kho "%RUNNER_TOOL_CACHE%\banin-node-modules" --dich node_modules
       - run: npm run check
 
   pytest:
@@ -64,7 +70,8 @@ jobs:
         run: |
           if exist "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -c "pass" || rmdir /s /q "%RUNNER_TOOL_CACHE%\gtdd-venv"
           if not exist "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" python -m venv "%RUNNER_TOOL_CACHE%\gtdd-venv" || exit /b 1
-          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt
+          rem Dấu hash requirements nằm TRONG venv: venv bị xoá dựng lại thì dấu mất theo, không bỏ qua nhầm.
+          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 scripts\ci\dau_cache.py pip-kiem --dau "%RUNNER_TOOL_CACHE%\gtdd-venv\dau-pip.txt" requirements.txt requirements-cpu.txt trung_tam\requirements.txt constraints.txt || ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt -r requirements-cpu.txt -r trung_tam\requirements.txt -c constraints.txt && "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 scripts\ci\dau_cache.py pip-ghi --dau "%RUNNER_TOOL_CACHE%\gtdd-venv\dau-pip.txt" requirements.txt requirements-cpu.txt trung_tam\requirements.txt constraints.txt)
       # PC-4 (28/11/2026): nhị phân Rust cho các test so hai bản (tests/*rust*.py, tests/may_chu_trung_tam/*rust*.py, tests/so_buoc/) —
       # không có thì các ca đó bỏ qua. Cùng lệnh dựng Windows của rust.yml, cùng thư mục dựng (máy chạy riêng mỗi lúc một việc): rust.yml
       # vừa dựng cùng cây rust/ thì gần như không dựng lại; đổi vài crate thì vài phút. Ví dụ (examples) trùng tên giữa hai crate —
@@ -91,6 +98,10 @@ jobs:
           copy /y "%R%\examples\lenh_gia.exe" "%V%\lenh_gia.exe" || exit /b 1
           cargo +stable build --release --locked --target x86_64-pc-windows-msvc -p cau_hinh -p van_hanh -p xlsx --examples || exit /b 1
           copy /y "%R%\examples\goi.exe" "%V%\goi-cau-hinh.exe" || exit /b 1
+          rem CARGO_TARGET_DIR cho bước pytest cố ý kèm thư mục con target triple: ~30 test tìm nhị phân ở
+          rem <CARGO_TARGET_DIR>/release/... (quy ước rust/target/release khi dựng tay không --target), và
+          rem không test nào tự gọi cargo build nên không có cây dựng thứ hai. Bỏ hậu tố là test không thấy
+          rem nhị phân, bỏ qua hàng loạt. Thư mục dựng chính vẫn là banin-rust-target ở trên.
           >>"%GITHUB_ENV%" echo CARGO_TARGET_DIR=%RUNNER_TOOL_CACHE%\banin-rust-target\x86_64-pc-windows-msvc
           >>"%GITHUB_ENV%" echo BANIN_THO_RUST=%R%\banin-tho.exe
           >>"%GITHUB_ENV%" echo BANIN_VAN_HANH_RUST=%R%\banin-van-hanh.exe
@@ -132,7 +143,7 @@ jobs:
           TRUNG_TAM_DB_THU: ${{ secrets.TRUNG_TAM_DB_THU }}
           BANIN_E2E: '1'
         run: |
-          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements-e2e.txt -c constraints.txt || exit /b 1
+          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 scripts\ci\dau_cache.py pip-kiem --dau "%RUNNER_TOOL_CACHE%\gtdd-venv\dau-pip-e2e.txt" requirements-e2e.txt constraints.txt || ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements-e2e.txt -c constraints.txt && "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 scripts\ci\dau_cache.py pip-ghi --dau "%RUNNER_TOOL_CACHE%\gtdd-venv\dau-pip-e2e.txt" requirements-e2e.txt constraints.txt) || exit /b 1
           "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m playwright install --only-shell chromium || exit /b 1
           "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/may_chu_trung_tam/test_dau_cuoi_trinh_duyet.py -q -p no:cacheprovider
       # Lint chỉ bắt lỗi thật (ruff.toml: tên chưa định nghĩa, biến dùng trước khi gán, except trần…), không định dạng lại.
