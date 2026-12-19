@@ -24,7 +24,26 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
   dấu bất kỳ đều rơi về đường cài/dựng đầy đủ như cũ. `CARGO_TARGET_DIR`
   cho bước pytest giữ hậu tố target triple có chủ đích (test tìm nhị phân ở
   `<CARGO_TARGET_DIR>/release/...`), ghi rõ trong `kiem.yml`. Thêm script
-  `scripts/ci/dau_cache.py` + 4 test, README 5235 → 5239 test (khi cập nhật lên main 035b76cfd).
+  `scripts/ci/dau_cache.py` + 4 test, README 5236 → 5240 test (khi cập nhật lên main db504296f0ec).
+- Test hồi quy keepalive (Kiểm nhanh #288, PR #1165): kiểm tra lại file
+  thật trên main/branch — regex `httpx\.Limits\(([^)]*)\)` đúng escape,
+  quét được 78 chỗ và test xanh khi chạy trực tiếp; tên test/lỗi regex
+  trong báo cáo checking không khớp file trong repo. Thêm chốt đếm số
+  chỗ quét được (`dem > 0`) để test không bao giờ xanh rỗng nếu mẫu
+  regex hỏng.
+- Chẩn đoán 9 test đỏ không phải WinError 10048 của Kiểm tổng #729
+  (19/12/2026): 3 chuỗi dài socket thật (test_buoc_1_xong_ghi_bang_phan_loai,
+  test_chuoi_nhap_trung_ban_python, test_chuoi_nhap_don_trung_ban_python)
+  cùng họ flake kết nối #1139/#1140, gốc cạn cổng đã sửa ở mục dưới
+  (keep-alive hạn 1 giây) — không sửa thêm. Hai test chờ khóa tep
+  (test_don_anh_xoa_tep_duoi_khoa_theo_sha trần chờ 10 s,
+  test_gui_anh_cho_viec_xoa_cung_noi_dung trần 30 s) nâng trần chờ khóa
+  lên 60 s: máy tải nặng luồng tới khóa chậm hơn trần cũ. Excel COM
+  tiến trình con thoát lỗi (RuntimeError, 4 phần test_rust_trung_python
+  [0,1,6,7]) thử lại đúng một lần với Excel mới, file khôi phục nguyên
+  trạng trước lượt thử lại; quá hạn không thử lại. Thêm 1 test hồi quy
+  retry Excel COM (5235 → 5236 test).
+
 - Sửa WinError 10048 làm Kiểm tổng #729 đỏ 147 test (19/12/2026):
   tắt hẳn keep-alive ở mọi httpx.Client socket thật (#1158) khiến mỗi
   yêu cầu một kết nối TCP mới, TIME_WAIT cạn cổng ephemeral Windows
