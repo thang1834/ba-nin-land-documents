@@ -15,14 +15,17 @@ MAU = re.compile(r'httpx\.Limits\(([^)]*)\)')
 
 def test_moi_httpx_limits_deu_keepalive_han_ngan():
     sai = []
+    dem = 0
     for tep in TESTS.rglob('*.py'):
         if tep == Path(__file__):
             continue
         for so, dong in enumerate(tep.read_text('utf-8').splitlines(), 1):
             for m in MAU.finditer(dong):
+                dem += 1
                 tham = m.group(1)
                 han = re.search(r'keepalive_expiry=([\d.]+)', tham)
                 if 'max_keepalive_connections=0' in tham or not han or float(han.group(1)) > 2:
                     sai.append(f'{tep.relative_to(TESTS)}:{so}: httpx.Limits({tham})')
+    assert dem > 0, 'regex không quét được httpx.Limits nào — test xanh rỗng, kiểm tra lại mẫu MAU'
     assert not sai, ('httpx.Limits phải keep-alive hạn <=2 giây (tắt hẳn cạn cổng WinError 10048 #729, '
                      'hạn dài vỡ 10053/10054 #714/#716):\n' + '\n'.join(sai))
