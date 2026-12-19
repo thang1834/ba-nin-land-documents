@@ -193,39 +193,87 @@ def kiem(goc, env=None, trang_thai=None, hom_nay=None):
                         "trên máy chủ thật: bật ba timer + TRUNG_TAM_NEN_HANG_VIEC=1; lịch 23:00 Rust bật riêng khi sẵn sàng (mặc định tắt)"))
 
     # PC-8: ba cờ bước hai phải tắt cho tới khi có số đo thật đạt ngưỡng chốt.
+    # Xét cả hai bản: hằng Python (scripts/config.py) và hằng Rust cùng tên
+    # (rust/crates/banin/src/buoc_4/trang.rs) — bật ở bản nào cũng là bật sớm.
+    trang_rs = _doc(goc, "rust/crates/banin/src/buoc_4/trang.rs")
+
+    def _bat_py(ten):
+        return bool(re.search(rf"^{ten}\s*=\s*True\b", config, re.M))
+
+    def _bat_rs(ten, noi):
+        return bool(re.search(rf"\bconst\s+{ten}\s*:\s*bool\s*=\s*true\b", noi))
+
+    def _model_nho_py():
+        # nháy đơn hay nháy kép; khai lại dòng sau vẫn xét (bất kỳ dòng nào có tên)
+        return any(v.strip() for v in re.findall(
+            r"""^LLM_MODEL_NHO\s*=\s*(?:'([^']*)'|"([^"]*)")""", config, re.M)
+            for v in v)
+
+    def _model_nho_rs():
+        return any(v.strip() for v in re.findall(
+            r"""\bconst\s+LLM_MODEL_NHO\s*:\s*&str\s*=\s*"([^"]*)\"""", trang_rs))
+
     co_bat = []
-    if re.search(r"^LLM_NHO_DEM_PROMPT\s*=\s*True", config, re.M):
+    if _bat_py("LLM_NHO_DEM_PROMPT") or _bat_rs("LLM_NHO_DEM_PROMPT", trang_rs):
         co_bat.append("LLM_NHO_DEM_PROMPT (a) — đo thật không trúng nhớ đệm, không bật")
-    if re.search(r"^LLM_CAT_VUNG_VIET_TAY\s*=\s*True", config, re.M) and tt.get("dai_cat_lap_lai") is not True:
+    if (_bat_py("LLM_CAT_VUNG_VIET_TAY") or _bat_rs("LLM_CAT_VUNG_VIET_TAY", trang_rs)) \
+            and tt.get("dai_cat_lap_lai") is not True:
         co_bat.append("LLM_CAT_VUNG_VIET_TAY (c) bật trước lượt lặp lại trên hồ sơ thật")
-    m_nho = re.search(r"^LLM_MODEL_NHO\s*=\s*'([^']*)'", config, re.M)
-    if m_nho and m_nho.group(1) and tt.get("model_nho_9router") is not True:
+    if (_model_nho_py() or _model_nho_rs()) and tt.get("model_nho_9router") is not True:
         co_bat.append("LLM_MODEL_NHO (b) đặt trước khi đo model nhỏ cùng nhà cung cấp trong 9router")
     if co_bat:
-        out.append(_muc("PC-8", "loi", "; ".join(co_bat)))
+        out.append(_muc("PC-8", "loi", "; ".join(co_bat) + " (xét cả hằng Python lẫn Rust trang.rs)"))
     else:
-        out.append(_muc("PC-8", "cho_nguoi", "ba cờ bước hai đang tắt đúng chốt: (a) không bật, (b) chờ model nhỏ, (c) chờ lượt lặp lại",
+        out.append(_muc("PC-8", "cho_nguoi", "ba cờ bước hai đang tắt đúng chốt ở cả hai bản Python/Rust: (a) không bật, (b) chờ model nhỏ, (c) chờ lượt lặp lại",
                         "đo (b) khi 9router có model nhỏ cùng nhà cung cấp; lặp lại (c) trên hồ sơ thật rồi mới xét bật"))
 
     # CN-8: số đo thật + ngưỡng chốt trước khi bật DOI_CHIEU_TRUONG / TO_O_CAN_XEM.
-    if not (Path(goc) / "scripts/ty_le_sua.py").is_file():
+    khung_rs = _doc(goc, "rust/crates/banin/src/buoc_4/khung.rs")
+    can_xem_ts = _doc(goc, "ui/web/src/components/ra_soat_ocr/can-xem.ts")
+    cn8_bat = []
+    if _bat_rs("DOI_CHIEU_TRUONG", khung_rs):
+        cn8_bat.append("DOI_CHIEU_TRUONG (buoc_4/khung.rs)")
+    if re.search(r"\bconst\s+TO_O_CAN_XEM\s*=\s*true\b", can_xem_ts):
+        cn8_bat.append("TO_O_CAN_XEM (ra_soat_ocr/can-xem.ts)")
+    du_so_do = tt.get("so_do_ty_le_sua") is True and tt.get("nguong_cn8_chot") is True
+    if cn8_bat and not du_so_do:
+        out.append(_muc("CN-8", "loi",
+                        "bật sớm " + " + ".join(cn8_bat) + " trước khi khai đủ so_do_ty_le_sua + nguong_cn8_chot — tắt lại tới khi có số đo thật + ngưỡng chốt"))
+    elif not (Path(goc) / "scripts/ty_le_sua.py").is_file():
         out.append(_muc("CN-8", "chua_dat", "thiếu scripts/ty_le_sua.py (số đo tỷ lệ người sửa, chỉ đọc)"))
-    elif tt.get("so_do_ty_le_sua") is True and tt.get("nguong_cn8_chot") is True:
+    elif du_so_do:
         out.append(_muc("CN-8", "dat", "đã khai chạy số đo thật + chốt ngưỡng; bật DOI_CHIEU_TRUONG và TO_O_CAN_XEM theo ngưỡng đó"))
     else:
         out.append(_muc("CN-8", "cho_nguoi", "chưa khai đủ số đo thật + ngưỡng chốt; hai cờ giữ tắt",
                         "chạy scripts/ty_le_sua.py (chỉ đọc) trên bản sao CSDL thật, chốt ngưỡng với Walter, rồi mới bật hai cờ"))
 
     # BM-10: bảng văn bản cho phép mục 7 + danh sách loại ảnh được gửi.
-    m_gui = re.search(r"^LLM_DUOC_GUI\s*=\s*\(([^)]*)\)", config, re.M)
-    loai_gui = m_gui.group(1).strip() if m_gui else "(không thấy LLM_DUOC_GUI)"
+    # Đối chiếu hai bản: config.LLM_DUOC_GUI (Python) với hằng Rust cùng tên
+    # (rust/crates/llm_ocr/src/lib.rs) — lệch là lỗi cổng, thiếu một bản là chưa đạt.
+    m_gui = re.search(r"^LLM_DUOC_GUI\s*=\s*[\(\[]([^\)\]]*)[\)\]]", config, re.M)
+    gui_py = ([a or b for a, b in re.findall(r"'([^']*)'|\"([^\"]*)\"", m_gui.group(1))]
+              if m_gui else None)
+    llm_rs = _doc(goc, "rust/crates/llm_ocr/src/lib.rs")
+    m_gui_rs = re.search(r"\bconst\s+LLM_DUOC_GUI\s*:\s*&\[&str\]\s*=\s*&\[([^\]]*)\]", llm_rs)
+    gui_rs = (re.findall(r'"([^"]*)"', m_gui_rs.group(1)) if m_gui_rs else None)
     chua_ghi = bao_mat.count("*chưa ghi*")
-    if tt.get("van_ban_cho_phep_llm") is True and chua_ghi == 0:
-        out.append(_muc("BM-10", "dat", f"văn bản cho phép đã ghi; LLM_DUOC_GUI = ({loai_gui})"))
+    if gui_py is None or gui_rs is None:
+        thieu = [ten for ten, v in (("config.LLM_DUOC_GUI (Python)", gui_py),
+                                    ("LLM_DUOC_GUI trong rust/crates/llm_ocr/src/lib.rs", gui_rs))
+                 if v is None]
+        out.append(_muc("BM-10", "chua_dat",
+                        "thiếu hằng danh sách loại ảnh được gửi: " + " + ".join(thieu),
+                        "khai đủ hai bản cùng danh sách rồi mới xét văn bản cho phép"))
+    elif set(gui_py) != set(gui_rs):
+        out.append(_muc("BM-10", "loi",
+                        f"LLM_DUOC_GUI lệch hai bản: Python ({', '.join(gui_py)}) vs Rust ({', '.join(gui_rs)}) — sửa cho khớp trước khi gửi",
+                        "bớt loại ảnh văn bản không gồm khỏi cả config.LLM_DUOC_GUI lẫn hằng Rust llm_ocr cùng lúc"))
+    elif tt.get("van_ban_cho_phep_llm") is True and chua_ghi == 0:
+        out.append(_muc("BM-10", "dat", f"văn bản cho phép đã ghi; LLM_DUOC_GUI hai bản khớp ({', '.join(gui_py)})"))
     else:
         out.append(_muc("BM-10", "cho_nguoi",
-                        f"bảng văn bản cho phép còn {chua_ghi} ô chưa ghi; LLM_DUOC_GUI = ({loai_gui})",
-                        "quản trị điền số/ngày văn bản ở bao-mat-luu-tru.md mục 7; bớt loại ảnh văn bản không gồm khỏi config.LLM_DUOC_GUI (và hằng Rust cùng tên)"))
+                        f"bảng văn bản cho phép còn {chua_ghi} ô chưa ghi; LLM_DUOC_GUI hai bản khớp ({', '.join(gui_py)})",
+                        "quản trị điền số/ngày văn bản ở bao-mat-luu-tru.md mục 7; bớt loại ảnh văn bản không gồm khỏi cả hai bản LLM_DUOC_GUI"))
 
     # 1072 deploy: Kiểm tổng phải xanh trên đúng commit deploy + Walter chốt.
     # Script không chạy Kiểm tổng/deploy; chỉ đối chiếu khai báo.
