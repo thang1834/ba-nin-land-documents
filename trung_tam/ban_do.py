@@ -1059,7 +1059,9 @@ def _dien_tich_so(v):
 def nham_so_thua_trong_to(bo, to, to_bo, thua_ds, phan_loai):
     """Đa giác nghi gán nhầm số thửa trong một tờ lớp chính (#1115, rà soát Việt Yên 16/12/2026: 48 mẫu chắc chắn, vd tờ 345 đa giác
     473,5 m² gán 246 trong khi phân loại chỉ có 345_249): so_thua KHÔNG có trong phan_loai ({Mã tờ-thửa: dòng Bước 1}) nhưng một số
-    trong so_khac có trong phan_loai và diện tích nhãn của đa giác khớp cột Diện tích của số đó (lệch ≤ 1 m² hoặc ≤ 1 %). so_thua đã
+    trong so_khac có trong phan_loai và diện tích nhãn của đa giác khớp cột Diện tích của số đó (lệch ≤ 1 m² hoặc ≤ 1 %); đa giác
+    không có diện tích nhãn (nhãn diện tích nằm ngoài / level khác) thì đối chiếu bằng diện tích tính từ hình học
+    (dien_tich_tinh) — trước đây các đa giác đó bị bỏ qua lặng lẽ dù so_khac khớp phân loại. so_thua đã
     khớp phân loại thì không cảnh báo dù so_khac cũng khớp. → [{'bo', 'to' (tờ hiện / 2 cấp), 'to_bo' (tờ trong bộ), 'so_thua',
     'so_khac' (số khớp), 'dien_tich'}] theo thứ tự đa giác / so_khac. Bản Rust: tuyen_ghi/nhap_hau_kiem.rs."""
     BD = loi()[0]
@@ -1071,6 +1073,8 @@ def nham_so_thua_trong_to(bo, to, to_bo, thua_ds, phan_loai):
         if so is None or BD.ma_to_thua(to, so) in phan_loai:
             continue
         dt = _dien_tich_so(t.get('dien_tich'))
+        if dt is None:
+            dt = _dien_tich_so(t.get('dien_tich_tinh'))   # không nhãn diện tích: hình học đa giác là số đối chiếu còn lại
         if dt is None or not isinstance(t.get('so_khac'), list):
             continue
         da_xet = set()

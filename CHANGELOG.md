@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bản đồ/TDP (#1079, #1115, #1072, phần code): exporter Rust bổ sung guard bỏ level
+  khung bao > 5 km nghi quy hoạch/toàn xã như bản Python (tờ 167; trước bản Rust chỉ
+  có hậu kiểm `loi` nên tự chọn level vẫn dựng tờ khổng lồ) + ca tờ 167 vào bộ parity
+  `test_ban_do_rust.py`; hậu kiểm nhầm số thửa sau import đối chiếu thêm
+  `dien_tich_tinh` khi đa giác không có diện tích nhãn (hai bản Python/Rust); cổng khô
+  deploy `--chi 1072` từ chối mã commit khai không phải hex 7–40 ký tự (mã quá ngắn
+  khớp tiền tố oan). Phần còn cần máy thật/Walter giữ nguyên: `.dgn` Minh Đức
+  97, 101–106 + xứ đồng + quy chủ (#1079), đọc lại `.dgn` 48 mẫu gán sai + Bích Động
+  tờ 100 rồi `day_len` (#1115), Kiểm tổng xanh đúng commit + chốt deploy + kiểm mắt
+  sau deploy + thử D2 một chủ (#1072).
 - Bảo mật phụ thuộc: bump cookie 0.18.2→0.18.4 (vo_app/src-tauri) và cross-spawn 7.0.6→7.1.2 (vo_app) thay PR Dependabot #1172/#1173 conflict sau rewrite lịch sử; Kiểm nhanh ánh xạ lockfile vo_app tới kiểm phụ thuộc + vitest.
 - Cấu trúc: gộp `mau/` (3 file ví dụ VBDLIS Cẩm Lý) vào `data/templates/vbdlis/`,
   sửa đường dẫn trong docs và thêm ngoại lệ `.gitignore` cho thư mục con này.
