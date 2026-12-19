@@ -59,6 +59,17 @@ export interface KetQuaTimChu {
 // gui_goc: máy chủ ảnh nền đòi biết trang nào gọi (OpenStreetMap trả ảnh "Access blocked" khi yêu cầu không có Referer — 28/11/2026;
 // trang đặt Referrer-Policy: same-origin nên mặc định không gửi) → riêng lớp đó gửi TÊN MIỀN của trang (không kèm đường dẫn).
 const GUI_GOC = 'strict-origin-when-cross-origin'
+// Màu trạng thái bản đồ (#1049 còn lại): Leaflet / canvas nhận chuỗi màu trực tiếp, không đọc var() của CSS,
+// nên token phía JS là các hằng số này — giá trị chép nguyên trạng đang dùng, đổi màu chỉ sửa một chỗ.
+const MAU_BO_CHINH = '#333'              // màu bộ chính mặc định + nhãn bộ chính ở chú giải / gạt so sánh
+const MAU_BO_PHU_MAC_DINH = '#e53935'    // viền bộ phụ khi bộ chưa có màu riêng
+const MAU_VIEN_THUA = '#333333'          // viền thửa trên nền sáng
+const MAU_VIEN_THUA_TOI = '#ffffff'      // viền / nền mờ thửa trên nền tối (vệ tinh / chế độ tối)
+const MAU_TDP_KHAC = '#b0bec5'           // viền thửa TDP khác trên nền sáng
+const MAU_TDP_KHAC_TOI = '#e0e0e0'       // viền thửa TDP khác trên nền tối
+const MAU_RE = '#ffeb3b'                 // viền thửa đang rê chuột
+const MAU_NOI_BAT = '#ff1744'            // thửa nổi bật / tìm thấy
+const MAU_RANH_XU_DONG = '#8d6e63'       // ranh xứ đồng
 // nguon: dòng ghi nguồn bắt buộc của lớp nền (chính sách ảnh nền OSM) — hiện ở góc dưới phải khi đang dùng nền đó.
 export const NEN: { ten: string; url: string; native: number; ve_tinh: boolean; gui_goc?: boolean; nguon?: string }[] = [
   { ten: 'Vệ tinh (Google)', url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', native: 20, ve_tinh: true },
@@ -245,7 +256,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
   const TV = !!tuyChon?.tv
   const map = L.map(el, { center: [21.27, 106.1], zoom: 17, maxZoom: 22, attributionControl: false, zoomControl: false })
   let D: DuLieuTo | null = null
-  let BOI: DuLieuTo['bo'] = { chinh: { ma: '', ten: '', mau: '#333' }, phu: null }
+  let BOI: DuLieuTo['bo'] = { chinh: { ma: '', ten: '', mau: MAU_BO_CHINH }, phu: null }
   let MAU: Record<string, string> = {}
   const CAI = docCai()
   if (TV) {
@@ -284,13 +295,13 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
   const xuDongLop = L.layerGroup().addTo(map)   // nhãn + ranh xứ đồng: lớp riêng không tương tác, vẽ lại cùng veLai
   function kieu(f: any): L.PathOptions {
     const vt = nenToi(), p = f.properties, m = p.mau, d = p.da_cap_nhat ? '6 4' : undefined   // nét đứt = đã cập nhật từ bản đồ
-    if (p.trang_thai === 'TDP khác') return { color: vt ? '#e0e0e0' : '#b0bec5', weight: 1, fillColor: m, fillOpacity: CAI.mau === 'to' ? 0.12 : 0.04, dashArray: undefined }
-    if (CAI.mau === 'to') return { color: vt ? '#ffffff' : '#333333', weight: 1.5, fillColor: m, fillOpacity: 0.35, dashArray: d }
+    if (p.trang_thai === 'TDP khác') return { color: vt ? MAU_TDP_KHAC_TOI : MAU_TDP_KHAC, weight: 1, fillColor: m, fillOpacity: CAI.mau === 'to' ? 0.12 : 0.04, dashArray: undefined }
+    if (CAI.mau === 'to') return { color: vt ? MAU_VIEN_THUA_TOI : MAU_VIEN_THUA, weight: 1.5, fillColor: m, fillOpacity: 0.35, dashArray: d }
     if (CAI.mau === 'vien') return { color: m, weight: 2.5, fillColor: m, fillOpacity: 0.08, dashArray: d }
-    return { color: vt ? '#ffffff' : '#333333', weight: 1.5, fillColor: '#ffffff', fillOpacity: 0.05, dashArray: d }
+    return { color: vt ? MAU_VIEN_THUA_TOI : MAU_VIEN_THUA, weight: 1.5, fillColor: MAU_VIEN_THUA_TOI, fillOpacity: 0.05, dashArray: d }
   }
   function kieuPhu(): L.PathOptions {
-    const c = BOI.phu ? BOI.phu.mau : '#e53935'
+    const c = BOI.phu ? BOI.phu.mau : MAU_BO_PHU_MAC_DINH
     return { color: c, weight: 2.2, dashArray: '9 5', fillColor: c, fillOpacity: CAI.swipe ? 0.18 : 0, fill: true }
   }
   let lopPhu: L.GeoJSON = L.geoJSON(undefined, { pane: 'pPhu', renderer: rPhu } as any).addTo(map)
@@ -313,7 +324,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
       pane: 'pChinh', renderer: rChinh, style: kieuChinh,
       onEachFeature: (f: any, l: any) => {
         if (!TV) l.bindTooltip(moTa(f.properties, '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
-        l.on('mouseover', () => { if (l !== noiBat) l.setStyle({ stroke: true, weight: 4, color: '#ffeb3b' }) })
+        l.on('mouseover', () => { if (l !== noiBat) l.setStyle({ stroke: true, weight: 4, color: MAU_RE }) })
         l.on('mouseout', () => { if (l !== noiBat) l.setStyle(kieuChinh(l.feature)) })
         if (!TV) l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'chinh') })
       },
@@ -344,7 +355,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
     if (!D || !CAI.xuDong) return
     for (const e of D.xu_dong || []) {
       if (e.ranh && e.ranh.length >= 3) {
-        L.polygon(e.ranh.map(p => [p[1], p[0]] as [number, number]), { interactive: false, color: '#8d6e63', weight: 1, dashArray: '4 3', fill: false }).addTo(xuDongLop)
+        L.polygon(e.ranh.map(p => [p[1], p[0]] as [number, number]), { interactive: false, color: MAU_RANH_XU_DONG, weight: 1, dashArray: '4 3', fill: false }).addTo(xuDongLop)
       }
       L.marker([e.tam[1], e.tam[0]], { interactive: false, keyboard: false, icon: L.divIcon({
         className: 'nhan-xu-dong', iconSize: [160, 20], iconAnchor: [80, 10],
@@ -367,7 +378,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
       if (BOI.phu && khac(p)) demKhac++
       if (hienThi(l)) {
         if (!map.hasLayer(l)) l.addTo(map)
-        l.setStyle(l === noiBat ? { stroke: true, color: '#ff1744', weight: 4, fillColor: '#ff1744', fillOpacity: 0.3 } : kieuChinh(l.feature))
+        l.setStyle(l === noiBat ? { stroke: true, color: MAU_NOI_BAT, weight: 4, fillColor: MAU_NOI_BAT, fillOpacity: 0.3 } : kieuChinh(l.feature))
         const dong = coNhan ? dongNhan(p) : []
         if (dong.length) nhan(p, vt ? '#fff' : '#000', vt ? '#000' : '#fff', 0, dong).addTo(nhanLop)
       } else if (map.hasLayer(l)) map.removeLayer(l)
@@ -425,7 +436,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
       if (timP) { map.fitBounds(timP.getBounds(), { padding: [40, 40], maxZoom: 20 }); tb.textContent = 'Thửa ' + so + ' chỉ có ở ' + BOI.phu!.ten; return }
       tb.textContent = 'Không thấy thửa ' + so + ' trên tờ này'; return
     }
-    noiBat = tim; tim.setStyle({ stroke: true, color: '#ff1744', weight: 4, fillColor: '#ff1744', fillOpacity: 0.3 }); tim.bringToFront()
+    noiBat = tim; tim.setStyle({ stroke: true, color: MAU_NOI_BAT, weight: 4, fillColor: MAU_NOI_BAT, fillOpacity: 0.3 }); tim.bringToFront()
     map.fitBounds(tim.getBounds(), { padding: [40, 40], maxZoom: 20 })
     const p = tim.feature.properties; tb.textContent = 'Thửa ' + so + ': ' + (p.chu || '(chưa có chủ)') + ' · ' + p.trang_thai
   }
@@ -635,7 +646,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
     return !!dich?.closest?.('.leaflet-interactive, .leaflet-control')
   }
   // viền vàng của thửa đang rê: một đa giác SVG riêng (pane bộ phụ — trên canvas) nên rê chuột không phải vẽ lại cả canvas
-  const vienRo = L.polygon([], { renderer: L.svg({ pane: 'pPhu' }), pane: 'pPhu', interactive: false, fill: false, color: '#ffeb3b', weight: 4 } as any)
+  const vienRo = L.polygon([], { renderer: L.svg({ pane: 'pPhu' }), pane: 'pPhu', interactive: false, fill: false, color: MAU_RE, weight: 4 } as any)
   function boRo() {
     if (roTc) { roTc = null; el.style.cursor = ''; map.removeLayer(vienRo) }
     map.closeTooltip(chuThichTc)
@@ -698,7 +709,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
     swipeDiv = document.createElement('div'); swipeDiv.className = 'swipe'; swipeDiv.style.display = 'none'
     swipeDiv.innerHTML = '<div class="thanh-keo"></div><div class="num">⇔</div>'
       + '<div class="nhan trai" style="background:' + esc(BOI.phu ? BOI.phu.mau : '#999') + '">' + esc(BOI.phu ? BOI.phu.ten : '') + '</div>'
-      + '<div class="nhan phai" style="background:#333">' + esc(BOI.chinh.ten) + '</div>'
+      + '<div class="nhan phai" style="background:' + MAU_BO_CHINH + '">' + esc(BOI.chinh.ten) + '</div>'
     c.appendChild(swipeDiv)
     ;['.thanh-keo', '.num'].forEach(q => {
       const e = swipeDiv!.querySelector<HTMLElement>(q)!
@@ -769,7 +780,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
       d.innerHTML = '<div class="leaflet-bar"><a href="#" class="lop-nut" title="Lớp bản đồ (L)">' + SVG.lopBo + '</a></div>'
         + '<div class="lop-hop">'
         + '<div style="font-weight:600;margin-bottom:2px">Bộ bản đồ</div>'
-        + dong('chinh', BOI.chinh.ten, '#333', D ? D.chinh.features.length : 0, ' · bộ chính')
+        + dong('chinh', BOI.chinh.ten, MAU_BO_CHINH, D ? D.chinh.features.length : 0, ' · bộ chính')
         + (BOI.phu ? dong('phu', BOI.phu.ten, BOI.phu.mau, D ? D.phu.features.length : 0, ' · chỉ viền')
           + '<label class="hang"><input type="checkbox" class="lop-nhanphu"> Số thửa của ' + esc(BOI.phu.ten) + '</label><hr>'
           + '<label class="hang"><input type="checkbox" class="lop-chikhac"> Chỉ thửa khác nhau (<span class="lop-demkhac">0</span>)</label>'
