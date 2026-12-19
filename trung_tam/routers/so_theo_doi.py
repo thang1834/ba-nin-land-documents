@@ -50,6 +50,7 @@ from trung_tam import so_theo_doi_sheet as SDS
 from trung_tam import theo_doi as TD
 from trung_tam import theo_doi_thon as TT
 from trung_tam.csdl import PHIEN
+from trung_tam.dau_tep import dau_ten_file
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
@@ -237,8 +238,10 @@ def tep_ho_so(id_: int, tep_id: int, request: Request, ai: NguoiHienTai = DANG_N
         raise LoiApi(404, 'chua_co_tep', 'File này của hồ sơ chưa có trên máy chủ.') from None
     nhat_ky.ghi_xem(phien, ai, DOI_TUONG, id_, 'PDF hồ sơ', phien.get(M.TheoDoiThua, id_).dia_ban_id, ma)
     # PDF hồ sơ là tệp người dùng đưa lên, hiện inline: CSP sandbox + nosniff như tệp đơn (#1033, don_dkdd.tep_don)
-    return FileResponse(duong, media_type='application/pdf', filename=tep[1], content_disposition_type='inline',
-                        headers={'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff',
+    # Tên PDF hồ sơ có dấu: inline qua dau_ten_file đủ filename ASCII + filename* UTF-8 (#1041)
+    return FileResponse(duong, media_type='application/pdf',
+                        headers={'Content-Disposition': dau_ten_file(tep[1], 'inline'),
+                                 'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff',
                                  'Content-Security-Policy': 'sandbox'})
 
 

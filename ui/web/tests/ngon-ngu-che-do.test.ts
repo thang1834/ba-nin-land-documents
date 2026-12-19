@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CHU, cauLoiMayChu, chu, datNgonNgu, ganNgonNgu, ngonNgu } from '../src/ngon-ngu'
+import { CHU, KHOA_THEO_MA_LOI, cauLoiMayChu, chu, datNgonNgu, ganNgonNgu, ngonNgu } from '../src/ngon-ngu'
 import { LoiApi } from '../src/api/client'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 
@@ -67,6 +67,25 @@ describe('i18n vi/en (#1046)', () => {
     expect(cauLoiMayChu('qua_nhieu_lan', 429, 'Đợi', {}, 7)).toBe('Too many attempts — wait 7 seconds and try again.')
     expect(cauLoiMayChu('ma_chua_dich', 400, 'Chi tiết nghiệp vụ chưa dịch')).toBe('Chi tiết nghiệp vụ chưa dịch')
     expect(cauLoiMayChu('loi_http', 503, 'Máy chủ bận')).toContain('server is busy')
+  })
+
+  it('mọi mã lỗi đã rà soát đều có bản dịch English, không rơi xuống câu suy theo status (#1046 đợt 2)', () => {
+    const ma = Object.keys(KHOA_THEO_MA_LOI)
+    expect(ma.length).toBeGreaterThanOrEqual(100)
+    datNgonNgu('en')
+    for (const m of ma) {
+      const cau = cauLoiMayChu(m, 409, 'Câu gốc tiếng Việt chi tiết')
+      expect(cau, m).not.toBe('Câu gốc tiếng Việt chi tiết')
+      if (m !== 'du_lieu_doi') expect(cau, m).not.toBe('Someone else changed this data — reload and try again.')
+      expect(cau.trim().length, m).toBeGreaterThan(0)
+    }
+    // mẫu tiêu biểu: mã nghiệp vụ 409/503/413 + mã phía trình duyệt
+    expect(cauLoiMayChu('da_huy', 409, 'Đơn này đã hủy.')).toContain('cancelled')
+    expect(cauLoiMayChu('chua_co_may_tho', 409, 'Chưa có máy thợ')).toContain('worker')
+    expect(cauLoiMayChu('anh_qua_lon', 413, 'Ảnh quá lớn')).toContain('too large')
+    expect(cauLoiMayChu('chua_ky', 422, 'Chưa có chữ ký')).toContain('signature')
+    datNgonNgu('vi')                         // tiếng Việt luôn giữ câu gốc chi tiết của máy chủ
+    expect(cauLoiMayChu('da_huy', 409, 'Đơn này đã hủy.')).toBe('Đơn này đã hủy.')
   })
 
   it('giá trị lưu lạ → về tiếng Việt', () => {

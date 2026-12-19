@@ -33,18 +33,35 @@
   --gtdd-bieu-tuong: #5d5d5d;
   --gtdd-nhan-noi: #1f2937;
   --gtdd-toast: #2f2f2f;
+  /* Token màu còn lại (#1047 đợt 2): nền / viền / chữ trạng thái viết cứng ở CotTheoNgay, TheThua, FormDong,
+     ThanhTrangThai, LichSu, SplitPane, MapView, SafeMarkdown/ChuTo — giá trị sáng chép nguyên trạng đang dùng,
+     bản tối khai ở khối .dark. Màu trên ảnh / bản đồ / phần in / chữ ký giấy trắng / bảng màu biểu đồ-phân loại
+     giữ literal: đọc được ở cả hai chế độ hoặc là dữ liệu, không phải nền giao diện. */
+  --gtdd-vien-nhat: #f0f0f0;             /* vạch ngăn dòng bảng thẻ thửa / báo cáo ngày */
+  --gtdd-vien-ro: #d9d9d9;               /* khe kéo cột + viền chip loại (CotTheoNgay) */
+  --gtdd-vien-nhan: #b4b4b4;             /* viền nút dấu hỏi (TheThua) */
+  --gtdd-khe-keo: #cbd5e1;               /* tay nắm khe kéo hai khối (SplitPane) */
+  --gtdd-nen-cho: #e8e8e8;               /* nền chờ bản đồ nạp (MapView) */
+  --gtdd-nen-trang-thai: #f3f6fb;        /* thanh trạng thái rà soát + thanh Nam/Nữ-trạng thái (FormDong) */
+  --gtdd-vien-trang-thai: #dbe3ef;
+  --gtdd-nen-danh-dau: #fde68a;          /* đoạn chữ được tô khớp tìm (mark) */
+  --gtdd-nen-khac: #fff7d6;              /* ô số lệch bản đồ (TheThua) */
+  --gtdd-nen-chip-don: #455a64;          /* chip "Đơn:" trên thẻ thửa, chữ trắng */
+  --gtdd-chu-canh: #c2410c;              /* chữ thiếu / cảnh báo cam (CotTheoNgay) */
+  --gtdd-chu-canh-vang: #b26a00;         /* chữ sắp hết hạn (TheThua) */
+  --gtdd-chu-xoa: #9f1239;               /* giá trị cũ bị xoá trong lịch sử (LichSu del) */
+  --gtdd-chu-them: #166534;              /* giá trị mới trong lịch sử (LichSu ins) */
+  --gtdd-cham-sua: #3b82f6;              /* chấm ô đã có người sửa (FormDong) */
   --gtdd-dai-thu-gon: 60px;
   --gtdd-thanh-ben-rong: 280px;
   --gtdd-quan-tri-rong: 248px;           /* thanh bên của giao diện quản trị địa bàn (pages/quan_tri_dia_ban.vue) */
-  /* Token đợt 2 (#1049): bo góc / bóng / thời gian / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
+  /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Pill chip/ô tìm (10/19/20/32 px) và phần in #in-ban-do giữ literal. */
   --gtdd-bo-goc-nho: 6px;
   --gtdd-bo-goc: 8px;
   --gtdd-bo-goc-lon: 12px;
   --gtdd-bong-noi: 0 4px 16px rgba(0,0,0,.18);
   --gtdd-bong-cot: -4px 0 16px rgba(0,0,0,.12);
-  --gtdd-thoi-gian-nhanh: 120ms;
-  --gtdd-thoi-gian: 180ms;
   --gtdd-tang-keo: 650;
   --gtdd-tang-dang-nap: 750;
   --gtdd-tang-toan-man: 40;
@@ -57,6 +74,44 @@
   --gtdd-do-loi: #b71c1c;
   --gtdd-nen-re-bang: #fafafa;
   --gtdd-nen-dang-chay: #fef9c3;          /* dòng việc đang chạy ở thanh bên (ThanhBenMuc) */
+  /* Token màu trạng thái lưới / ảnh (#1049 còn lại): hex chép nguyên trạng đang dùng ở LuoiHoSo, nhap_don,
+     EditableGrid, ImageViewer — token hoá không đổi hình. Chưa khai bản .dark riêng: các nền trạng thái này
+     hiện giữ nguyên ở chế độ tối, chọn màu tối riêng là quyết định thị giác để đợt sau. */
+  --gtdd-vien-luoi: #e0e0e0;              /* viền ô lưới kiểu Excel (LuoiHoSo / nhap_don) */
+  --gtdd-vien-luoi-dam: #d4d4d4;          /* viền ngoài + viền ghim của lưới */
+  --gtdd-nen-o-khoa: #f7f7f7;             /* ô khoá không sửa được (LuoiHoSo) */
+  --gtdd-nen-o-da-sua: #fef3c7;           /* ô đã sửa (LuoiHoSo / EditableGrid) */
+  --gtdd-nen-o-canh: #ffedd5;             /* ô lệch / cảnh báo (LuoiHoSo) */
+  --gtdd-vien-o-canh: #f97316;
+  --gtdd-mau-nguoi-sua: #3b82f6;          /* dấu góc ô đã có người sửa (LuoiHoSo) */
+  --gtdd-nen-o-se-dien: #ededed;          /* ô sắp được điền khi kéo chép (LuoiHoSo / nhap_don) */
+  --gtdd-vien-o-se-dien: #8f8f8f;
+  --gtdd-nen-cot-dang: #dfe3ea;           /* tiêu đề cột đang gõ (LuoiHoSo) */
+  --gtdd-chu-cot-dang: #111;
+  --gtdd-nen-chip-cot-an: #e0e7ff;        /* chip "+n" cột ẩn (LuoiHoSo) */
+  --gtdd-chu-chip-cot-an: #3730a3;
+  --gtdd-nen-dong-chon: #e8f0fe;          /* dòng / ô đang chọn để xóa (LuoiHoSo) */
+  --gtdd-nen-dau-dong-chon: #c7dafc;
+  --gtdd-chu-dau-dong-chon: #1e3a8a;
+  --gtdd-nen-vung-chon: #d3e3fd;          /* vùng nhiều ô kéo / Shift (LuoiHoSo) */
+  --gtdd-mau-canh-vang: #f59e0b;          /* viền vệt dòng ảnh (ImageViewer) + nền ô số lại CCCD (nhap_don) */
+  --gtdd-anh-nut-re: #4b5563;             /* nút thanh ảnh khi rê chuột (ImageViewer, thanh luôn tối) */
+  --gtdd-anh-nut-loai: #334155;           /* nút loại trang chưa bật */
+  --gtdd-anh-nut-bat: #2563eb;            /* nút đang bật */
+  --gtdd-anh-vien-tieu-diem: #60a5fa;     /* vạch tiêu điểm thanh ảnh */
+  --gtdd-anh-chu-nhan-gt: #fbbf24;        /* nhãn trang gốc (gt) */
+  --gtdd-anh-chu-trong: #9ca3af;          /* chữ khung ảnh trống */
+  --gtdd-anh-chu-loi: #fca5a5;            /* chữ lỗi khung ảnh trống */
+  --gtdd-anh-nen-loi-trang: rgba(127,29,29,.92);   /* dải lỗi trên trang ảnh */
+  --gtdd-anh-chu-loi-trang: #fee2e2;
+  --gtdd-anh-nen-vet: rgba(250,204,21,.22);        /* vệt tô dòng đang đọc */
+  --gtdd-anh-vien-o: #dc2626;             /* khung ô OCR đang chọn trên ảnh */
+  --gtdd-anh-bong-o: rgba(255,255,255,.7);
+  --gtdd-anh-chu-van-ban-noi: #b45309;    /* dòng đọc lại viết tay trong panel văn bản */
+  --gtdd-anh-nen-to: #fde68a;             /* đoạn văn bản được tô / ô giá trị nổi bật */
+  --gtdd-anh-nen-re-dong: #dbeafe;        /* dòng / ô văn bản gọn khi rê chuột */
+  --gtdd-anh-chu-nhan: #1d4ed8;           /* nhãn trường trong văn bản gọn */
+  --gtdd-anh-nen-da-chep: #bbf7d0;        /* dòng / ô vừa chép */
 }
 
 /* Chế độ tối (15/12/2026 — #1047): lớp .dark trên thẻ html do src/sang-toi.ts gắn (theo hệ thống / chọn tay, lưu
@@ -88,6 +143,23 @@
   --gtdd-bieu-tuong: #b4b4b4;
   --gtdd-nhan-noi: #ececec;
   --gtdd-toast: #2f2f2f;
+  /* Bản tối của token màu còn lại (#1047 đợt 2): nền trầm cùng họ màu, chữ trạng thái lấy bậc sáng đủ
+     tương phản trên nền #212121 (cam/vàng/đỏ/xanh ≥ 8,5 : 1; chữ #ececec trên nền đánh dấu ≥ 7,3 : 1). */
+  --gtdd-vien-nhat: #2c2c2c;
+  --gtdd-vien-ro: #3d3d3d;
+  --gtdd-vien-nhan: #6b6b6b;
+  --gtdd-khe-keo: #454545;
+  --gtdd-nen-cho: #2a2a2a;
+  --gtdd-nen-trang-thai: #232a35;
+  --gtdd-vien-trang-thai: #374151;
+  --gtdd-nen-danh-dau: #713f12;
+  --gtdd-nen-khac: #3a3413;
+  --gtdd-nen-chip-don: #546e7a;          /* sáng hơn một bậc để tách khỏi nền tối, chữ trắng ≥ 5,4 : 1 */
+  --gtdd-chu-canh: #fdba74;
+  --gtdd-chu-canh-vang: #fbbf24;
+  --gtdd-chu-xoa: #fda4af;
+  --gtdd-chu-them: #86efac;
+  --gtdd-cham-sua: #60a5fa;
   --gtdd-chu-ban-do: #ececec;
   --gtdd-nen-kinh: rgba(33,33,33,.92);
   --gtdd-vien-kinh: rgba(255,255,255,.18);
