@@ -234,7 +234,10 @@ def test_buoc_1_xong_ghi_bang_phan_loai(phien, may_khach, vao, goc, kho, tho_kha
     from trung_tam import ban_do as BDT
     assert BDT.cac_tdp(phien, db_id) == ['Thôn A', 'Thôn B']
     sk = [s.du_lieu for s in phien.query(M.SuKien).filter_by(dia_ban_id=db_id, doi_tuong='ban_do') if s.du_lieu.get('hanh_dong') == 'tho_buoc_1']
-    assert [s['phan_loai'] for s in sk] == [kq['phan_loai']]                          # trang Bản đồ đang mở đọc lại
+    # sự kiện/nhật ký tho_buoc_1: phan_loai chỉ {so_thua, tdp, phien}, canh_bao_nham_so_thua ở cấp ngoài và chỉ khi so > 0
+    # (như PUT ban-do/to, ban-do/phan-loai, tho_ban_do) — ket_qua.phan_loai luôn mang canh_bao kể cả so = 0
+    assert [s['phan_loai'] for s in sk] == [{'so_thua': 110, 'tdp': 'Thôn A', 'phien': 'p1'}]   # trang Bản đồ đang mở đọc lại
+    assert all('canh_bao_nham_so_thua' not in s for s in sk)
     # phiên khác của cùng TDP chạy sau: thay phần của TDP (không cộng dồn); tách theo thôn không đổi bảng
     assert lam({'dot': 'p2', 'moi': 'dau_vao/excel/TDP Thôn A.xlsx', 'tdp': 'thôn a'}, _chay_phan_loai('p2', 'Thôn A'))['phan_loai']['phien'] == 'p2'
     assert bang() == {(0, 'Thôn A', 'p2'): 110, (1, 'Thôn B', 'p_cu'): 1}

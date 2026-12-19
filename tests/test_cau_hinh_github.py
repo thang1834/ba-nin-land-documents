@@ -70,6 +70,39 @@ def test_quet_bao_mat_chi_lich_tuan_va_chay_tay():
     assert cfg["permissions"]["contents"] == "read"
 
 
+def test_moi_action_ghim_sha_day_du_kem_chu_thich_phien_ban():
+    # BM-3 (b): thẻ (v7, v2...) trỏ lại được sang commit khác; SHA đầy đủ thì không.
+    # Chú thích phiên bản để Dependabot (github-actions) nâng cả SHA lẫn chú thích.
+    for f in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        for dong in f.read_text(encoding="utf-8").splitlines():
+            m = re.search(r"uses:\s*(\S+)", dong)
+            if not m or m.group(1).startswith("./"):
+                continue
+            assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", m.group(1)), f"{f.name}: {dong.strip()}"
+            assert re.search(r"#\s*v\d+\.\d+\.\d+\s*$", dong), f"{f.name}: {dong.strip()}"
+
+
+def test_npm_ci_trong_workflow_khong_chay_script_cai_dat():
+    # BM-3 (c): script cài đặt của gói không chạy trên máy chạy riêng;
+    # allowScripts (esbuild, vue-demi) chỉ là danh sách đã duyệt cho máy người.
+    for f in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        for dong in f.read_text(encoding="utf-8").splitlines():
+            if "npm ci" in dong and not dong.strip().startswith("#"):
+                assert "--ignore-scripts" in dong, f"{f.name}: {dong.strip()}"
+
+
+def test_may_chay_rieng_khong_nhan_pr_fork_va_target_khong_checkout():
+    # BM-3 (e): workflow trên máy chạy riêng có trigger pull_request phải chặn
+    # PR từ fork; pull_request_target không được checkout mã của PR.
+    for f in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        noi = f.read_text(encoding="utf-8")
+        kich = _kich_hoat(yaml.safe_load(noi))
+        if "pull_request_target" in kich:
+            assert "actions/checkout" not in noi, f.name
+        if "pull_request" in kich and "self-hosted" in noi:
+            assert "github.event.pull_request.head.repo.full_name == github.repository" in noi, f.name
+
+
 def test_moi_workflow_co_permissions_va_cong_cu_quet_ghim_ban():
     # BM-3 (#1076): không workflow nào chạy với quyền mặc định của kho;
     # công cụ quét tải về phải ghim bản + kiểm sha256 trước khi chạy.

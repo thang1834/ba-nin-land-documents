@@ -37,10 +37,10 @@ jobs:
         shell: cmd
         working-directory: ui/web
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Cache node_modules theo dấu package-lock.json (scripts/ci/dau_cache.py):
       # lock không đổi thì nối lại kho trong tool cache, khỏi npm ci xoá cài lại
-      # từ đầu mỗi lượt; lệch bất kỳ thì npm ci đầy đủ như cũ rồi ghi dấu mới.
+      # từ đầu mỗi lượt; lệch bất kỳ thì npm ci đầy đủ --ignore-scripts như cũ (BM-3c) rồi ghi dấu mới.
       - name: Thư viện npm (cache theo package-lock.json)
         run: |
           for /f %%v in ('node --version') do set NODEV=%%v
@@ -58,7 +58,7 @@ jobs:
       run:
         shell: cmd
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Môi trường Python riêng của CI, giữ giữa các lần chạy; mỗi lần cài lại theo constraints.txt (không đổi gì thì vài giây).
       # Kèm thư viện của máy chủ trung tâm (trung_tam/requirements.txt): test tests/may_chu_trung_tam/ cần CSDL thử TRUNG_TAM_DB_THU
       # (secret của kho, docs/bao-tri.md mục 3b) — kho chưa có secret thì các ca đó bỏ qua, phần không cần CSDL vẫn chạy
@@ -122,7 +122,11 @@ jobs:
         env:
           TRUNG_TAM_DB_THU: ${{ secrets.TRUNG_TAM_DB_THU }}
           BANIN_TRAN_BO_QUA: ${{ vars.BANIN_TRAN_BO_QUA || (secrets.TRUNG_TAM_DB_THU != '' && '0' || '') }}
-        run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -q -p no:cacheprovider -n ${{ vars.PYTEST_WORKERS || 4 }} --dist loadgroup'
+        # -v thay -q (19/12/2026, Kiểm tổng #720): -q chỉ in dấu chấm, lượt treo/huỷ giữa chừng mất
+        # summary nên không biết test nào đỏ/treo (~174 F + 31 E ở 8–13% rồi đứng 41% hơn 1 giờ,
+        # huỷ xong log không có tên test nào). -v in tên + kết quả từng test ngay khi xong (xdist
+        # vẫn chạy song song như cũ), --tb=short giữ traceback cuối gọn.
+        run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -v --tb=short -p no:cacheprovider -n ${{ vars.PYTEST_WORKERS || 4 }} --dist loadgroup'
       # PC-6 (28/11/2026): lượt dài của phép so ngẫu nhiên lõi `loi` (bản Python ↔ module banin_loi vừa dựng) — lượt pytest trên chỉ 300 ca mỗi
       # hàm; ở đây 20000 ca mỗi hàm (85 hàm, khoảng 1,5 phút trên máy chính), hạt giống theo lượt chạy để mỗi lượt thử đầu vào khác (ca lệch in kèm hạt)
       - name: So ngẫu nhiên lõi loi (lượt dài)
@@ -164,7 +168,7 @@ jobs:
       run:
         shell: cmd
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # cargo-deny cài một lần vào thư mục cargo của tài khoản máy chạy (lần đầu dựng vài phút; cùng bản thì cargo install bỏ qua).
       # Cấu hình rust/deny.toml: lỗ hổng + crate bị rút, nguồn chỉ crates.io, cấm ring / aws-lc (HTTPS = rustls + graviola)
       - name: crate — lỗ hổng, nguồn, crate cấm (cargo-deny)

@@ -32,7 +32,7 @@ jobs:
       run:
         shell: cmd
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # package.json (devEngines) đòi đúng dải npm; bản dựng phải trùng bản dựng tay trên máy chính
       - name: Kiểm bản Node / npm
         run: |
@@ -43,7 +43,7 @@ jobs:
           if not "%NPMV%"=="11.17.0" (echo Can npm 11.17.0 & exit /b 1)
       # Cache node_modules theo dấu package-lock.json, dùng chung kho với job
       # Giao diện Vue của kiem.yml (một runner, mỗi lúc một việc): lock không
-      # đổi thì nối lại kho, lệch thì npm ci đầy đủ như cũ rồi ghi dấu mới.
+      # đổi thì nối lại kho, lệch thì npm ci đầy đủ --ignore-scripts như cũ (BM-3c) rồi ghi dấu mới.
       - name: Thư viện npm (cache theo package-lock.json)
         run: |
           for /f %%v in ('node --version') do set NODEV=%%v

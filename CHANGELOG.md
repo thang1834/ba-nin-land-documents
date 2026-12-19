@@ -15,6 +15,40 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Kiểm: Kiểm tổng #721 kẹt ở 99% tại `test_tao_so_moi` 52 phút rồi huỷ — test này không
+  dùng Excel COM, nó gọi nhị phân Rust `xlsx thu` qua `subprocess.run` không hạn, nhị phân
+  treo là treo cả worker. Nay helper `thu` hạn 120 giây (`BANIN_TEST_XLSX_GIAY`), quá hạn
+  giết con và đỏ rõ lệnh; rà nốt helper gọi nhị phân Rust còn thiếu hạn (`test_phu_rust`,
+  `test_banin_lenh`). Ca Excel COM thật duy nhất trong tests vẫn là `ca_kiem_cheo_b5` đã
+  chạy tiến trình con hạn 120 giây (các chỗ `win32com` còn lại đều là giả). Chó canh
+  faulthandler nay ghi thẳng fd 2 thật (dump ghi `sys.stderr` bị capture của pytest/xdist
+  nuốt, huỷ giữa chừng là mất — #721 không dump nào lọt ra log) và phủ cả setup/teardown.
+  Test đỏ duy nhất thấy được ở #721 (`test_gui_anh_cho_viec_xoa_cung_noi_dung`) nay bắt
+  lỗi của luồng con vào kết quả để assert in nguyên nhân thay vì chỉ thấy `kq` rỗng.
+
+- Kiểm: bước pytest của Kiểm tổng chạy `-v --tb=short` thay `-q` — in tên + kết quả từng test
+  ngay khi xong (xdist song song giữ nguyên). Kiểm tổng #720 đứng ở 41% hơn 1 giờ với ~174 F +
+  31 E dồn ở đoạn 8–13%, huỷ giữa chừng thì summary không kịp in, log `-q` không cho biết test
+  nào đỏ/treo; `-v` để lần sau đọc log là thấy ngay test đỏ và test cuối cùng trước chỗ đứng.
+
+- Kiểm: tắt keep-alive cho mọi `httpx.Client` socket thật trong `tests/` (73 chỗ còn lại +
+  transport của `http_that.may_khach`; 4 chỗ đã tắt từ #1092/#714) — máy khách sống qua khoảng
+  nghỉ gieo/so ảnh/chạy tiến trình con vượt hạn keep-alive của uvicorn (5 giây) thì kết nối pool
+  đã bị đóng, yêu cầu ghi kế tiếp vỡ `WinError 10053` (`test_dau_vao_la_nhu_python`, Kiểm tổng
+  #716; trước đó #714 đỏ cùng họ ở file khác). Kèm lọc đúng khóa + đúng CSDL cho 3 chỗ soi
+  `pg_locks` còn lại (`test_cua_rust_tiep_nhan_anh`, `test_lich_bao_cao_ngay_rust`,
+  `test_nen_hang_viec`) theo mẫu `CHO_KHOA_SU_KIEN` — `pg_locks` là của cả cụm PostgreSQL, tiến
+  trình song song ở CSDL thử khác chờ cùng khóa cũng lọt vào câu đếm không lọc.
+
+- Kiểm: sửa flake biên phút `test_a6_so_nhieu_bang` (Kiểm tổng #715 đỏ duy nhất test này, lệch
+  trường `luc` 22:26/22:27) — `_chuan` trong `test_cua_rust_chia_gop_a5a6a7.py` nay chuẩn hóa cả
+  giờ hiện `DD/MM/YYYY HH:MM` của `gio_hien` (`luc`/`gop`/`da_gop`, nhãn "Bảng lúc chia …") theo
+  mẫu `PHUT` của `test_cua_rust_bao_cao_ngay.py`, không chỉ `HH:MM` trần như lượt sửa flake trước.
+
+- Bản đồ: danh sách tên dropdown tìm lấy lại nền kính đặc .98 (token `--gtdd-nen-kinh-dac`, sáng
+  `rgba(255,255,255,.98)` / tối `rgba(33,33,33,.98)`) — chế độ tối bản đồ (#1047) từng gộp vào kính
+  thường .88 khiến tên lại mờ trên ảnh vệ tinh; kính thường giữ .88. Sửa test nền kính tra token cho
+  danh sách tên (Kiểm tổng #714).
 - Tối ưu cache workflow CI (19/12/2026): `node_modules` giữ trong tool cache
   theo dấu hash `package-lock.json` + bản Node (job Giao diện Vue của
   `kiem.yml` và `dung-dist.yml` dùng chung kho), lock không đổi thì nối lại
@@ -25,6 +59,9 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
   cho bước pytest giữ hậu tố target triple có chủ đích (test tìm nhị phân ở
   `<CARGO_TARGET_DIR>/release/...`), ghi rõ trong `kiem.yml`. Thêm script
   `scripts/ci/dau_cache.py` + 4 test, README 5236 → 5240 test (khi cập nhật lên main db504296f0ec).
+  Khi gộp #1113 BM-3 lên trên: `actions/cache` ghim SHA v4.3.0 như mọi action,
+  `npm ci` qua dau_cache vẫn `--ignore-scripts` (mặc định script), README 5240 → 5245
+  test (+5 test BM-3), pytest Kiểm tổng giữ `-v --tb=short`.
 - Test hồi quy keepalive (Kiểm nhanh #288, PR #1165): kiểm tra lại file
   thật trên main/branch — regex `httpx\.Limits\(([^)]*)\)` đúng escape,
   quét được 78 chỗ và test xanh khi chạy trực tiếp; tên test/lỗi regex
@@ -186,6 +223,17 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
   màu trạng thái bản đồ Leaflet thành hằng số JS dùng chung; bỏ token thời gian `--gtdd-thoi-gian*` không
   nơi nào dùng và prop `loi`/`onThuLai` của BangDuLieu không nơi gọi nào dùng (các trang vẫn hiện lỗi bằng
   cảnh báo riêng như trước). Không đổi hình hay hành vi.
+
+- Kiểm tổng #717 treo pytest ở ~60% (19/12/2026): worker in Windows fatal exception
+  0x80010108 (RPC_E_DISCONNECTED, COM) rồi đứng yên gần 2 giờ không rõ test nào. Chó canh
+  faulthandler trong tests/conftest.py in stack mọi luồng khi một test chạy quá 240 giây
+  (BANIN_TEST_TREO_GIAY), và ca Excel COM thật (so_buoc) nay khóa một Excel tại một thời điểm
+  trên cả máy qua file lock + tắt macro/link/sự kiện để không hộp thoại modal chặn Open/Save.
+  Khóa chưa đủ: #718 treo lặp đúng mẫu, #719 faulthandler chỉ rõ test_rust_trung_python kẹt
+  trong ca Excel COM (ca_kiem_cheo_b5) từ đầu — lệnh COM kẹt không ném lỗi. Nay COM chạy trong
+  tiến trình con riêng (tests/so_buoc/excel_com_con.py) hạn 120 giây
+  (BANIN_TEST_EXCEL_GIAY), quá hạn tiến trình cha giết cả con lẫn EXCEL.EXE (PID con ghi ra
+  file) rồi ném TimeoutError: test đỏ rõ ràng thay vì treo cả Kiểm tổng (#1155).
 
 - Header tải file cây tệp địa bàn đúng RFC 5987 (#1041, 18/12/2026): `GET /dia-ban/{id}/tep/tai`
   nhánh thường (cả Python `routers/tho.py` và Rust `tep/tho.rs`) thôi dùng `filename=` của
