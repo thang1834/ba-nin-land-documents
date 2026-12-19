@@ -107,7 +107,8 @@ pub async fn xuat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         vec![
             ("content-type", XLSX.to_string()),
             ("content-disposition", format!("attachment; filename=\"{ten}\"")),
-            ("cache-control", "no-store".to_string()),
+            // #1034: nhật ký quản trị chứa lịch sử sửa hồ sơ — không đệm như báo cáo
+            ("cache-control", "private, no-store".to_string()),
         ],
         nd,
     ))

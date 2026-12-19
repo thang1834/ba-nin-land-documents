@@ -18,6 +18,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bảo mật/đặt tên còn lại (#1029/#1034/#1045/#1077/#1081, 20/12/2026): gói vùng
+  tạm máy thợ (`trung_tam/tho.py` + Rust `tho/viec.rs`) từ chối mục symlink và
+  tên trùng không phân biệt hoa/thường trước khi ghi tệp nào, như
+  `ingest.check_zip`; xuất nhật ký quản trị xlsx gắn
+  `Cache-Control: private, no-store` ở cả Python/Rust như báo cáo tải về.
+  Cổng kiểm khô PC-8/CN-8 (#1077) báo `chua_dat` khi không thấy hằng cờ ở một
+  bản thay vì kết luận cờ đang tắt. Tên tiếng Anh đợt 3 (#1045):
+  `scripts/ty_le_sua.py` + test chuyển định danh/comment nội bộ sang tiếng Anh
+  (`EditCounter`/`count_edits`/`render_table`, khóa đếm
+  `filled`/`edited`/`added`/`case_only`), giữ nguyên tên file, `--help`, bảng
+  in ra, giá trị CSDL (`them`/`sua`/`xoa`, nguồn, trạng thái) và kết nối chỉ
+  đọc. KT-11 (#1081): bảng việc ghi rõ `nhap.rs` đã tách hồ sơ quét 19/12/2026,
+  còn `quan_tri_dia_ban.rs`/`ban_do.rs`/`tien_do.rs` chỉ tách khi đụng tới.
+  Thêm 2 test, README 5248 → 5250 test. Chưa gộp main, chưa Kiểm tổng, chưa
+  deploy — cổng Kiểm tổng #736/deploy giữ nguyên.
+
 - Bảo mật phụ thuộc: bump cookie 0.18.2→0.18.4 (vo_app/src-tauri) và cross-spawn 7.0.6→7.1.2 (vo_app) thay PR Dependabot #1172/#1173 conflict sau rewrite lịch sử; Kiểm nhanh ánh xạ lockfile vo_app tới kiểm phụ thuộc + vitest.
 - Cấu trúc: gộp `mau/` (3 file ví dụ VBDLIS Cẩm Lý) vào `data/templates/vbdlis/`,
   sửa đường dẫn trong docs và thêm ngoại lệ `.gitignore` cho thư mục con này.

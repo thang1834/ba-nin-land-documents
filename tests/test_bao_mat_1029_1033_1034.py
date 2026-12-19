@@ -23,6 +23,31 @@ def test_goi_tho_vuot_tran_bi_tu_choi(tmp_path, monkeypatch):
     assert (tmp_path / 'dich2' / 'a.txt').read_text() == 'x' * 10000
 
 
+def test_goi_tho_symlink_va_ten_trung_bi_tu_choi_truoc_khi_ghi(tmp_path):
+    # #1029: gói vùng tạm máy thợ như ingest.check_zip — symlink và tên trùng
+    # không phân biệt hoa/thường (Windows ghi đè nhau) bị từ chối, chưa ghi tệp nào.
+    from trung_tam import tho
+    goi = tmp_path / 'symlink.zip'
+    with zipfile.ZipFile(goi, 'w') as z:
+        z.writestr('a.txt', 'x')
+        lien_ket = zipfile.ZipInfo('lien_ket.txt')
+        lien_ket.external_attr = 0o120777 << 16
+        z.writestr(lien_ket, 'a.txt')
+    with pytest.raises(tho.GoiLa, match='symlink'):
+        tho.giai_nen(goi, tmp_path / 'dich1')
+    assert not (tmp_path / 'dich1' / 'a.txt').exists()
+    goi2 = tmp_path / 'trung.zip'
+    with zipfile.ZipFile(goi2, 'w') as z:
+        z.writestr('A.txt', 'x')
+        z.writestr('a.txt', 'y')
+    with pytest.raises(tho.GoiLa, match='tên trùng'):
+        tho.giai_nen(goi2, tmp_path / 'dich2')
+    assert not (tmp_path / 'dich2' / 'A.txt').exists()
+    # bản Rust máy thợ xét cùng hai điều kiện trước khi ghi
+    rs = (GOC / 'rust/crates/tho/src/viec.rs').read_text(encoding='utf-8')
+    assert 'external_attributes() >> 16' in rs and '0o120000' in rs and 'da_thay.insert(khoa)' in rs
+
+
 def test_header_inline_va_loi_500():
     don = (GOC / 'trung_tam/routers/don_dkdd.py').read_text(encoding='utf-8')
     assert don.count("'Content-Security-Policy': 'sandbox'") >= 2
@@ -116,3 +141,8 @@ def test_tai_tep_ho_so_khong_dem_hai_ban():
         assert rs.count('header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")') >= so, tep_rs
     assert (GOC / 'rust/crates/may_chu/src/tep/kho.rs').read_text(encoding='utf-8').count(
         'header::CACHE_CONTROL, HeaderValue::from_static("private, no-store")') >= 2
+    # #1034: xuất nhật ký quản trị (xlsx lịch sử sửa hồ sơ) private, no-store hai bản
+    nk = (GOC / 'trung_tam/routers/nhat_ky.py').read_text(encoding='utf-8')
+    assert "'Cache-Control': 'private, no-store'" in nk
+    rs_nk = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/nhat_ky_xuat.rs').read_text(encoding='utf-8')
+    assert '("cache-control", "private, no-store".to_string())' in rs_nk
