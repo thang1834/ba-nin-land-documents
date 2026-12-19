@@ -440,6 +440,15 @@ def test_don_anh_xoa_tep_duoi_khoa_theo_sha(may):
     assert r.json()['tep_xoa'] >= 2
     kho = KhoTep(may.kho)
     assert kho.duong(cho).is_file()
-    with may.engine.connect() as xem:
-        con = set(xem.execute(text('SELECT sha256 FROM tep')).scalars())
-    assert any(s not in con and not kho.duong(s).is_file() for s in tat_ca)            # tệp khác vẫn xóa
+    # việc xóa tệp chạy sau commit; máy tải nặng có thể chậm hơn trả lời — chờ tối đa 30 giây,
+    # đỏ thì in trạng thái từng sha (còn dòng tep / còn tệp) + thân trả lời để biết kẹt ở đâu
+    import time
+    han = time.monotonic() + 30
+    while True:
+        with may.engine.connect() as xem:
+            con = set(xem.execute(text('SELECT sha256 FROM tep')).scalars())
+        trang_thai = {s[:8]: (s in con, kho.duong(s).is_file()) for s in tat_ca}
+        if any(s not in con and not kho.duong(s).is_file() for s in tat_ca):          # tệp khác vẫn xóa
+            break
+        assert time.monotonic() < han, (r.json(), cho[:8], trang_thai)
+        time.sleep(0.5)
