@@ -557,7 +557,7 @@ def _hai_lenh_chong_nhau(tmp_path, monkeypatch, ho_so_1, ho_so_2):
         monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda h=h: h)      # có thể thoát 0xC0000409 (T8-211) → thử tới 3 lần
         for lan in range(3):
             try:
-                excel_io.convert_with_libreoffice(_xlsx_nho(tmp_path / 'am.xlsx'), tmp_path / f'am_{h.name}')
+                excel_io.convert_with_libreoffice(_xlsx_nho(tmp_path / 'am.xlsx'), tmp_path / f'am_{h.name}', timeout=60)
                 break
             except RuntimeError:
                 if lan == 2:
@@ -581,7 +581,17 @@ def _hai_lenh_chong_nhau(tmp_path, monkeypatch, ho_so_1, ho_so_2):
             kq = e
         return kq, p1.poll() is None
     finally:
-        p1.wait(timeout=300)
+        try:
+            p1.wait(timeout=120)
+        except subprocess.TimeoutExpired:
+            # Trần cứng (Kiểm #728): lệnh 1 không xong trong 120 s thì giết cả cây soffice và
+            # fail rõ tên thay vì giữ worker; soffice.bin sót còn giữ hồ sơ làm các test sau F/E.
+            if sys.platform == 'win32':
+                subprocess.run(['taskkill', '/T', '/F', '/PID', str(p1.pid)], capture_output=True)
+            else:
+                p1.kill()
+            p1.wait(timeout=30)
+            raise AssertionError('lệnh soffice 1 (file lớn) không xong trong 120 s — đã giết cây tiến trình')
 
 
 class TestC6Libreoffice:
@@ -612,7 +622,7 @@ class TestC6Libreoffice:
         temp.mkdir()
         monkeypatch.setattr(tempfile, 'tempdir', str(temp))              # %TEMP% giả, không đụng máy thật
         monkeypatch.setattr(config, 'find_libreoffice', lambda: tmp_path / 'soffice.exe')
-        monkeypatch.setattr(excel_io.subprocess, 'run', _soffice_gia_c6_libreoffice([]))
+        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=_soffice_gia_c6_libreoffice([]): _f(cmd, timeout=timeout))
         src = tmp_path / 'TDP Bịa 2026.xls'
         src.write_bytes(b'x')
         truoc = set(temp.glob('gtdd_xlsx_*'))
@@ -628,7 +638,7 @@ class TestC6Libreoffice:
         temp.mkdir()
         monkeypatch.setattr(tempfile, 'tempdir', str(temp))
         monkeypatch.setattr(config, 'find_libreoffice', lambda: tmp_path / 'soffice.exe')
-        monkeypatch.setattr(excel_io.subprocess, 'run', lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, '', ''))
+        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, '', ''): _f(cmd, timeout=timeout))
         src = tmp_path / 'TDP Bịa 2026.xls'
         src.write_bytes(b'x')
         with pytest.raises(RuntimeError, match='LibreOffice không chuyển được'):
@@ -705,7 +715,7 @@ class TestC6Libreoffice:
         'LibreOffice không tạo file: ' trống."""
         from ocr import excel_report
         monkeypatch.setattr(config, 'find_libreoffice', lambda: tmp_path / 'soffice.exe')
-        monkeypatch.setattr(excel_io.subprocess, 'run', lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, '', ''))
+        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, '', ''): _f(cmd, timeout=timeout))
         src = tmp_path / 'TDP A.xls'
         src.write_bytes(b'x')
         with pytest.raises(RuntimeError) as e:
@@ -714,7 +724,7 @@ class TestC6Libreoffice:
 
         bc = tmp_path / 'bao_cao.xlsx'
         openpyxl.Workbook().save(bc)
-        monkeypatch.setattr(excel_report.subprocess, 'run', lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0xC0000409, '', ''))
+        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout: subprocess.CompletedProcess(cmd, 0xC0000409, '', ''))
         dai = Path(tempfile.gettempdir()) / ('x' * 200)              # câu "đường dẫn quá dài" chỉ khi hồ sơ thật sự nằm sâu (RV-3)
         monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: dai)
         kq = excel_report.recalc_check(bc, 0, tmp_path / 'log')
@@ -1174,7 +1184,7 @@ class TestC6SauReview:
         from ocr import excel_report
         monkeypatch.setattr(config, 'find_libreoffice', lambda: tmp_path / 'soffice.exe')
         lenh = []
-        monkeypatch.setattr(excel_io.subprocess, 'run', _soffice_lan_dau_dung(lenh))
+        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=_soffice_lan_dau_dung(lenh): _f(cmd, timeout=timeout))
         src = tmp_path / 'TDP A.xls'
         src.write_bytes(b'x')
         ra = excel_io.convert_with_libreoffice(src, tmp_path / 'ra')
@@ -1193,7 +1203,7 @@ class TestC6SauReview:
         """RV-3: soffice lần nào cũng thoát không ra file → chạy lại đúng một lần rồi báo lỗi như T8-211 (không lặp mãi)."""
         monkeypatch.setattr(config, 'find_libreoffice', lambda: tmp_path / 'soffice.exe')
         lenh = []
-        monkeypatch.setattr(excel_io.subprocess, 'run', lambda cmd, **kw: lenh.append(cmd) or subprocess.CompletedProcess(cmd, 1, '', ''))
+        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=lambda cmd, **kw: lenh.append(cmd) or subprocess.CompletedProcess(cmd, 1, '', ''): _f(cmd, timeout=timeout))
         src = tmp_path / 'TDP A.xls'
         src.write_bytes(b'x')
         with pytest.raises(RuntimeError, match='mã thoát 1'):
@@ -1283,7 +1293,7 @@ class TestC6SauReview:
             wb.save(out_dir / (src.stem + '.xlsx'))
             giu.append(open(out_dir / (src.stem + '.xlsx'), 'rb'))         # "phần mềm diệt virus" mở file vừa ghi
             return subprocess.CompletedProcess(cmd, 0, '', '')
-        monkeypatch.setattr(excel_io.subprocess, 'run', run)
+        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=run: _f(cmd, timeout=timeout))
         src = tmp_path / 'TDP Bịa 2026.xls'
         src.write_bytes(b'x')
         try:

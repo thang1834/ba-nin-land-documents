@@ -15,6 +15,18 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Sửa 2 điểm treo Kiểm tổng #728 (19/12/2026, py-spy trên máy runner):
+  teardown fixture `khach_moi` đóng TestClient trong luồng daemon trần
+  30 s, quá trần fail rõ tên thay vì treo vô hạn ở portal anyio
+  (Thread.join, portal idle); lệnh LibreOffice chạy qua
+  `excel_io._chay_co_tran` giết cả cây tiến trình khi hết giờ
+  (soffice.bin cháu giữ ống stdout làm `subprocess.run(timeout)` treo
+  ở communicate), `recalc_check` dùng chung; test hai lệnh soffice
+  chồng nhau hạ trần khởi tạo hồ sơ 60 s và lệnh file lớn 120 s kèm
+  giết cây + fail rõ tên. Thêm 1 test hồi quy cháu giữ ống
+  (5233 → 5234 test). Đụng conftest máy chủ nên selector bắt
+  CẦN KIỂM TỔNG.
+
 - Mở thẳng Google Sheets + quy chủ đồng bộ sang spreadsheet (19/12/2026,
   Walter chốt): nút ở tab Tiến độ đơn đổi nhãn "Mở Google Sheets" và
   `sheet_drive()` trả `docs.google.com/spreadsheets/d/<id>/edit` thay

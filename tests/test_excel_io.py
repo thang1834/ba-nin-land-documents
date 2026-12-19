@@ -56,7 +56,7 @@ def test_convert_het_gio_va_in_tien_trinh(tmp_path, monkeypatch, dia_ban_tam, ca
     def treo(cmd, **kw):
         raise subprocess.TimeoutExpired(cmd, kw.get('timeout'))
 
-    monkeypatch.setattr(excel_io.subprocess, 'run', treo)
+    monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=treo: _f(cmd, timeout=timeout))
     with pytest.raises(RuntimeError, match='không trả lời sau 7 s'):
         excel_io.convert_with_libreoffice(src, tmp_path / 'out', timeout=7)
     assert 'LibreOffice đang chuyển cu.xls' in capsys.readouterr().out       # in TRƯỚC khi chạy → log giao diện thấy đang ở pha nào
@@ -70,12 +70,24 @@ def test_convert_het_gio_va_in_tien_trinh(tmp_path, monkeypatch, dia_ban_tam, ca
         print('CHAY_SOFFICE')
         return subprocess.CompletedProcess(cmd, 0, '', '')
 
-    monkeypatch.setattr(excel_io.subprocess, 'run', gia)
+    monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=gia: _f(cmd, timeout=timeout))
     log = {}
     ws = excel_io.load_values(src, log).active
     out = capsys.readouterr().out
     assert ws['A1'].value == 42 and log['doc_bang'] == 'libreoffice→openpyxl' and 'định dạng .xls' in log['ly_do']
     assert out.index('cu.xls (0.0 MB): đang đọc') < out.index('⚠ cu.xls: định dạng .xls') < out.index('CHAY_SOFFICE') < out.index('chuyển xong')
+
+
+def test_chay_co_tran_giet_ca_cay_khi_chau_giu_ong():
+    """Kiểm #728: tiến trình trực tiếp thoát nhưng cháu còn giữ ống stdout → subprocess.run(timeout)
+    treo vô hạn ở communicate. _chay_co_tran phải ném TimeoutExpired đúng trần và giết cả cây."""
+    import time as _time
+    chau = "import time; time.sleep(60)"
+    cha = f"import subprocess,sys; subprocess.Popen([sys.executable,'-c',{chau!r}]); print('cha xong', flush=True)"
+    t0 = _time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        excel_io._chay_co_tran([sys.executable, '-c', cha], timeout=3)
+    assert _time.monotonic() - t0 < 20
 
 
 def test_stage1_loi_libreoffice_thoat_ro(stage1, tmp_path, monkeypatch):
