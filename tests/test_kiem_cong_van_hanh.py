@@ -13,8 +13,10 @@ _spec.loader.exec_module(K)
 HOM_NAY = date(2026, 12, 15)
 
 
-def _goc_gia(tmp_path, *, cai_extra="", config_extra="", wf="uses: actions/checkout@v7\n"):
+def _goc_gia(tmp_path, *, cai_extra="", config_extra="", wf="uses: actions/checkout@v7\n",
+             trang_rs=None, khung_rs=None, can_xem_ts=None, llm_rs=None):
     """Kho giả tối thiểu đủ mọi mục ở trạng thái chờ người / chưa đạt thấy được."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
     (tmp_path / "docs").mkdir()
     (tmp_path / "scripts").mkdir()
     (tmp_path / "trung_tam" / "trien_khai").mkdir(parents=True)
@@ -40,6 +42,24 @@ def _goc_gia(tmp_path, *, cai_extra="", config_extra="", wf="uses: actions/check
     (tmp_path / ".github/workflows/kiem.yml").write_text(wf, encoding="utf-8")
     (tmp_path / "ui/web/package.json").write_text('{"allowScripts": {"esbuild@0.27.7": true}}',
                                                   encoding="utf-8")
+    # Hằng hai bản (#1077): mặc định tắt / khớp Python ở trên; test truyền bản khác để xét bật sớm / lệch.
+    buoc4 = tmp_path / "rust/crates/banin/src/buoc_4"
+    buoc4.mkdir(parents=True)
+    (buoc4 / "trang.rs").write_text(trang_rs if trang_rs is not None else
+        "pub const LLM_NHO_DEM_PROMPT: bool = false;\n"
+        'pub const LLM_MODEL_NHO: &str = "";\n'
+        "pub const LLM_CAT_VUNG_VIET_TAY: bool = false;\n", encoding="utf-8")
+    (buoc4 / "khung.rs").write_text(khung_rs if khung_rs is not None else
+        "pub const DOI_CHIEU_TRUONG: bool = false;\n", encoding="utf-8")
+    ra_soat = tmp_path / "ui/web/src/components/ra_soat_ocr"
+    ra_soat.mkdir(parents=True)
+    (ra_soat / "can-xem.ts").write_text(can_xem_ts if can_xem_ts is not None else
+        "export const TO_O_CAN_XEM = false\n", encoding="utf-8")
+    llm_ocr = tmp_path / "rust/crates/llm_ocr/src"
+    llm_ocr.mkdir(parents=True)
+    (llm_ocr / "lib.rs").write_text(llm_rs if llm_rs is not None else
+        'pub const LLM_DUOC_GUI: &[&str] = &["gcn", "gt", "don", "phieu_ke_thua"];\n',
+        encoding="utf-8")
     return tmp_path
 
 
@@ -133,6 +153,59 @@ def test_cn8_va_bm10_dat_khi_khai_du(tmp_path):
     tt = {"so_do_ty_le_sua": True, "nguong_cn8_chot": True, "van_ban_cho_phep_llm": True}
     ket = _theo_ma(K.kiem(goc, {}, tt, HOM_NAY))
     assert ket["CN-8"]["trang_thai"] == "dat" and ket["BM-10"]["trang_thai"] == "dat"
+
+
+def test_pc8_hang_rust_bat_som_la_loi(tmp_path):
+    # bật ở bản Rust (trang.rs) dù Python vẫn tắt vẫn là bật sớm
+    for trang_rs, ma_co in (
+            ("pub const LLM_NHO_DEM_PROMPT: bool = true;\n", "LLM_NHO_DEM_PROMPT"),
+            ("pub const LLM_CAT_VUNG_VIET_TAY: bool = true;\n", "LLM_CAT_VUNG_VIET_TAY"),
+            ('pub const LLM_MODEL_NHO: &str = "model-nho";\n', "LLM_MODEL_NHO")):
+        goc = _goc_gia(tmp_path / ma_co, trang_rs=trang_rs)
+        pc8 = _theo_ma(K.kiem(goc, {}, {}, HOM_NAY))["PC-8"]
+        assert pc8["trang_thai"] == "loi" and ma_co in pc8["chi_tiet"], ma_co
+
+
+def test_pc8_model_nho_nhay_kep_va_khai_du_thi_khong_loi(tmp_path):
+    # LLM_MODEL_NHO nháy kép ở Python cũng phải bắt (trước chỉ xét nháy đơn)
+    goc = _goc_gia(tmp_path / "kep", config_extra='LLM_MODEL_NHO = "model-nho"\n')
+    assert _theo_ma(K.kiem(goc, {}, {}, HOM_NAY))["PC-8"]["trang_thai"] == "loi"
+    # khai đủ số đo thì (b)/(c) bật không còn lỗi; (a) vẫn lỗi kể cả khi khai đủ
+    goc2 = _goc_gia(tmp_path / "du",
+                    trang_rs='pub const LLM_MODEL_NHO: &str = "model-nho";\n'
+                             "pub const LLM_CAT_VUNG_VIET_TAY: bool = true;\n")
+    tt = {"model_nho_9router": True, "dai_cat_lap_lai": True}
+    assert _theo_ma(K.kiem(goc2, {}, tt, HOM_NAY))["PC-8"]["trang_thai"] == "cho_nguoi"
+    goc3 = _goc_gia(tmp_path / "a", trang_rs="pub const LLM_NHO_DEM_PROMPT: bool = true;\n")
+    assert _theo_ma(K.kiem(goc3, {}, tt, HOM_NAY))["PC-8"]["trang_thai"] == "loi"
+
+
+def test_cn8_bat_co_som_la_loi_bat_sau_khai_du_thi_dat(tmp_path):
+    for ten, kw in (("rust", {"khung_rs": "pub const DOI_CHIEU_TRUONG: bool = true;\n"}),
+                    ("ts", {"can_xem_ts": "export const TO_O_CAN_XEM = true\n"})):
+        goc = _goc_gia(tmp_path / ten, **kw)
+        cn8 = _theo_ma(K.kiem(goc, {}, {}, HOM_NAY))["CN-8"]
+        assert cn8["trang_thai"] == "loi", ten
+        # khai một trong hai (số đo / ngưỡng) vẫn là bật sớm
+        mot = _theo_ma(K.kiem(goc, {}, {"so_do_ty_le_sua": True}, HOM_NAY))["CN-8"]
+        assert mot["trang_thai"] == "loi", ten
+        du = {"so_do_ty_le_sua": True, "nguong_cn8_chot": True}
+        assert _theo_ma(K.kiem(goc, {}, du, HOM_NAY))["CN-8"]["trang_thai"] == "dat", ten
+
+
+def test_bm10_lech_hai_ban_la_loi_thieu_mot_ban_chua_dat(tmp_path):
+    lech = _goc_gia(tmp_path / "lech",
+                    llm_rs='pub const LLM_DUOC_GUI: &[&str] = &["gcn", "gt", "don"];\n')
+    bm10 = _theo_ma(K.kiem(lech, {}, {"van_ban_cho_phep_llm": True}, HOM_NAY))["BM-10"]
+    assert bm10["trang_thai"] == "loi" and "phieu_ke_thua" in bm10["chi_tiet"]
+    thieu_rs = _goc_gia(tmp_path / "thieu-rs", llm_rs="// chưa khai hằng\n")
+    assert _theo_ma(K.kiem(thieu_rs, {}, {}, HOM_NAY))["BM-10"]["trang_thai"] == "chua_dat"
+    thieu_py = _goc_gia(tmp_path / "thieu-py")
+    (thieu_py / "scripts/config.py").write_text("LLM_NHO_DEM_PROMPT = False\n", encoding="utf-8")
+    assert _theo_ma(K.kiem(thieu_py, {}, {}, HOM_NAY))["BM-10"]["trang_thai"] == "chua_dat"
+    # khớp hai bản nhưng văn bản chưa ghi vẫn chờ người, chi tiết nói rõ khớp
+    khop = _theo_ma(K.kiem(_goc_gia(tmp_path / "khop"), {}, {}, HOM_NAY))["BM-10"]
+    assert khop["trang_thai"] == "cho_nguoi" and "hai bản khớp" in khop["chi_tiet"]
 
 
 def test_main_ngat_va_chi_loc_ma(tmp_path, capsys):

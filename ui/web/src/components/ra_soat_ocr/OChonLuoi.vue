@@ -121,11 +121,11 @@ function bam() {
 .o-chon { position: relative; width: 100%; }
 .o-chon__o { width: 100%; height: 32px; border: 1px solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); padding: 0 26px 0 10px;
   font-size: 14px; background: transparent; outline: none; }
-.o-chon__o:focus { border-color: #0d0d0d; box-shadow: 0 0 0 1px #0d0d0d; }
+.o-chon__o:focus { border-color: var(--gtdd-chinh); box-shadow: 0 0 0 1px var(--gtdd-chinh); }
 .o-chon__mui { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: var(--gtdd-chu-phu); pointer-events: none;
   font-size: 12px; }
 .o-chon__ds { position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 4px); max-height: 260px; overflow: auto; min-width: 12rem;
-  background: #fff; border: 1px solid var(--gtdd-vien); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .08); padding: 4px;
+  background: var(--gtdd-nen); border: 1px solid var(--gtdd-vien); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .08); padding: 4px;
   font-size: 14px; outline: none; }
 /* mục dài tự xuống dòng, không cắt chữ (18/11/2026 — nguồn gốc sử dụng đất dài hơn bề rộng ô) */
 .o-chon__ds li { padding: 6px 10px; border-radius: 6px; cursor: pointer; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
