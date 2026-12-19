@@ -34,7 +34,7 @@ async function chep(v: unknown) {
 
 const khoaThua = computed(() => (props.p ? `${props.cach ?? ''}|${props.p.to}|${props.p.ma_to_thua || `tam:${props.p.tam_lon},${props.p.tam_lat}`}` : ''))
 // tự lưu (tu-luu-quy-chu.ts): phản hồi đến sau khi đã sang thửa khác bị bỏ; ô sửa trong lúc đang lưu được lưu tiếp, không bị đặt lại
-const { the, loiThe, o, oDon, canhBao, loiLuu, dangLuu, nap, luu, luuDon } = useTuLuuQuyChu(() => khoaThua.value, (ma, p) => emit('daLuu', ma, p),
+const { the, loiThe, o, oDon, canhBao, loiLuu, dangLuu, nap, luu: luuQuyChuGoc, luuDon } = useTuLuuQuyChu(() => khoaThua.value, (ma, p) => emit('daLuu', ma, p),
   () => props.dich)
 
 // mở thửa khác → về tab Thông tin, nạp giá trị lúc mở thẻ (key theo cả tâm cho thửa không số — L14)
@@ -115,8 +115,13 @@ async function doiDon(o: 'trang_thai' | 'in_lai', v: string) {
   if (!loiLuu.value) void tuDongBoDrive()
 }
 const chipDon = computed(() => the.value?.don?.trang_thai || chu(props.p?.trang_thai_don))
+// Quy chủ lưu xong cũng đồng bộ sheet như Tiến độ đơn: Tên chủ DB đẩy sang cột Thông tin chủ sheet nguồn.
+async function luu() {
+  await luuQuyChuGoc()
+  if (!loiLuu.value) void tuDongBoDrive()
+}
 
-// ---- nút "Mở sheet Drive" (tab Tiến độ đơn): hỏi máy chủ theo TDP của thửa đang chọn, UI không giữ Drive ID
+// ---- nút "Mở Google Sheets" (tab Tiến độ đơn): hỏi máy chủ theo TDP của thửa đang chọn, UI không giữ Drive ID
 const sheetDrive = ref<SheetDrive | null>(null)
 watch(() => chu(props.p?.tdp), async (tdp) => {
   sheetDrive.value = null
@@ -381,7 +386,7 @@ async function chuyenHangLoat() {
             </UTooltip>
           </div>
           <UButton v-if="sheetDrive?.url" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline" block
-                   :to="sheetDrive.url" target="_blank">Mở sheet Drive{{ sheetDrive.ten_file ? ` · ${sheetDrive.ten_file}` : '' }}</UButton>
+                   :to="sheetDrive.url" target="_blank">Mở Google Sheets{{ sheetDrive.ten_file ? ` · ${sheetDrive.ten_file}` : '' }}</UButton>
           <p v-else-if="sheetDrive" class="tt-phu">TDP {{ sheetDrive.tdp }} chưa có file sheet trên Drive.</p>
           <UButton v-if="sheetDrive?.url" :icon="bieuTuong('upload')" color="neutral" variant="outline" block
                    :loading="dangTuDongBo" @click="moDayDrive">Đẩy lên Drive</UButton>

@@ -1,4 +1,4 @@
-"""Lõi đồng bộ trạng thái đơn CSDL → sheet TDP Việt Yên (D2, 15/12/2026) — dùng chung máy chủ + script.
+"""Lõi đồng bộ trạng thái đơn + quy chủ CSDL → sheet TDP Việt Yên (D2, 15/12/2026; quy chủ 19/12/2026) — dùng chung máy chủ + script.
 
 Mặc định CHỈ chạy thử (dry-run). Ghi thật chỉ khi truyền --ghi-that kèm --xac-nhan-ghi-that, và chỉ ghi
 vào bản sao .xlsx tại máy (tải tươi từ Drive trước, tải lên lại sau là bước tay có kiểm chứng riêng).
@@ -12,13 +12,19 @@ nhận): sao lưu bản sao tại máy → kiểm ô chưa đổi từ lúc lậ
 autoFilter/filter views nguyên văn → đọc lại đối chiếu → mới lưu mốc (docs/dong-bo-trang-thai-don-sheet.md).
 
 Luật an toàn (kế hoạch D2 + chốt khi triển khai):
-- Chỉ đồng bộ 'Trạng thái đơn' → cột 'Trạng thái' và 'In lại' → cột 'In lại' của sheet NGUỒN ('Đất ở',
-  'Đất NN', 'Đất khác' nếu có). Không bao giờ ghi 'Chi tiết' (công thức lookup), 'Tổng hợp', 'Danh mục',
-  'Đã loại bỏ' hay sheet trùng như 'Đất NN trừ tờ 126'. 'Ghi chú đơn' không đồng bộ (D5).
+- Chỉ đồng bộ 'Trạng thái đơn' → cột 'Trạng thái', 'In lại' → cột 'In lại' và 'Tên chủ' (quy chủ trên
+  bản đồ) → cột 'Thông tin chủ' của sheet NGUỒN ('Đất ở', 'Đất NN', 'Đất khác' nếu có). Không bao giờ
+  ghi 'Chi tiết' (công thức lookup), 'Tổng hợp', 'Danh mục', 'Đã loại bỏ', sheet 'Quy chủ' (cấu trúc
+  riêng của Mỏ Thổ, Chi tiết lookup trỏ vào đó cho thửa liệt kê — chưa xác định từ code nên không ghi,
+  tên chủ vẫn vào sheet nguồn) hay sheet trùng như 'Đất NN trừ tờ 126'. 'Ghi chú' quy chủ và
+  'Ghi chú đơn' không đồng bộ (D5).
+- Tên chủ CHỈ đẩy CSDL → sheet, không kéo ngược: sheet giữ tên chủ ghi cũ của hầu hết thửa, kéo ngược
+  theo luật chưa-mốc/CSDL-trống sẽ biến tên cũ thành quy chủ hàng loạt. DB là nguồn sự thật.
 - Cột dò theo dòng tiêu đề của từng sheet, không ghim chữ cái cột: 'In lại' là cột P ở file Mỏ Thổ nhưng
   cột Q ở các file TDP còn lại. Tờ/thửa lấy cặp 'Số tờ bản đồ'/'Số thứ tự thửa đất' đầu tiên (2 cấp).
 - Ô phía CSDL trống ('chưa đánh dấu') mà chưa có mốc đồng bộ thì BỎ QUA, không xóa trạng thái sẵn có trên
-  sheet: sheet đang là nơi giữ trạng thái của hàng trăm thửa chưa từng đánh dấu trên bản đồ.
+  sheet: sheet đang là nơi giữ trạng thái của hàng trăm thửa chưa từng đánh dấu trên bản đồ. Riêng
+  'Tên chủ' trống thì luôn bỏ qua, kể cả đã có mốc — chưa quy chủ không phải lệnh xóa tên chủ trên sheet.
 - DB THẮNG khi xung đột (Walter chốt 15/12/2026): giá trị phía CSDL đã đánh dấu (khác trống) ghi đè ô
   sheet kể cả khi chưa có mốc hay ô sheet đã sửa tay từ lần đồng bộ trước; các ô đè như vậy vẫn liệt kê
   trong kế hoạch với 'xung_dot' để duyệt diff trước khi ghi thật. Ô đã giống nhau thì ghi nhận để gieo mốc.
@@ -46,12 +52,15 @@ from trung_tam.sheet_tdp import FILE_TDP_MAC_DINH
 # '' = chưa đánh dấu. Test giữ khớp bằng cách đọc hai hằng này, không nhập trung_tam (script máy quản trị).
 TRANG_THAI_DON = ('', 'đã thu đơn', 'đã thu hồi', 'đã scan gcn', 'đã kiểm, chưa ký', 'bán', 'đất đấu thầu')
 IN_LAI = ('', 'đã in', 'chưa in')
-# Cột phía CSDL/nhật ký → (cột trên sheet TDP, danh mục giá trị được phép)
-COT_DONG_BO = {'Trạng thái đơn': ('Trạng thái', TRANG_THAI_DON), 'In lại': ('In lại', IN_LAI)}
+# Cột phía CSDL/nhật ký → (cột trên sheet TDP, danh mục giá trị được phép; None = chữ tự do, không danh mục)
+COT_DONG_BO = {'Trạng thái đơn': ('Trạng thái', TRANG_THAI_DON), 'In lại': ('In lại', IN_LAI),
+               'Tên chủ': ('Thông tin chủ', None)}
+# Cột được kéo ngược sheet → CSDL: chỉ trạng thái đơn. Tên chủ không kéo (xem docstring đầu file).
+COT_KEO = {cot: v for cot, v in COT_DONG_BO.items() if cot != 'Tên chủ'}
 SHEET_NGUON = ('Đất ở', 'Đất NN', 'Đất khác')
 NGOAI_DS = 'Ngoài danh sách phân loại'   # = quy_chu.NGOAI_DS: thửa ngoài danh sách phân loại, TDP thường trống
 
-# Ánh xạ TDP → file Drive: trung_tam/sheet_tdp.py (dùng chung với nút "Mở sheet Drive" trên bản đồ).
+# Ánh xạ TDP → file Drive: trung_tam/sheet_tdp.py (dùng chung với nút "Mở Google Sheets" trên bản đồ).
 # Ghi đè/thêm bằng --cau-hinh (JSON cùng dạng).
 
 
@@ -73,7 +82,7 @@ def _ma(to, thua):
 def doc_nhat_ky(path):
     """Nhật ký quy chủ của máy quản trị (sau day_len) → {(tdp, mã): {cột CSDL: giá trị mới nhất}}.
 
-    Chỉ lấy hai cột đồng bộ; 'Ghi chú đơn' và các cột quy chủ bỏ qua. Mới nhất theo cột Thời điểm (chữ
+    Chỉ lấy các cột đồng bộ (trạng thái đơn + Tên chủ); 'Ghi chú đơn'/'Ghi chú' bỏ qua. Mới nhất theo cột Thời điểm (chữ
     'YYYY-MM-DD HH:MM:SS' so sánh được), hòa thì dòng sau thắng — như quy_chu.moi_nhat."""
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
@@ -140,12 +149,17 @@ def doc_sheet_tdp(path):
                     ten = [chuan(c) for c in row]
                     if all(c in ten for c in ('Trạng thái', 'In lại', 'Số tờ bản đồ', 'Số thứ tự thửa đất')):
                         cot = {c: ten.index(c) for c in ('Trạng thái', 'In lại', 'Số tờ bản đồ', 'Số thứ tự thửa đất')}
+                        if 'Thông tin chủ' in ten:      # cột chủ sheet nguồn; thiếu thì lap_ke_hoach bỏ qua riêng cột này
+                            cot['Thông tin chủ'] = ten.index('Thông tin chủ')
                     continue
                 ma = _ma(row[cot['Số tờ bản đồ']], row[cot['Số thứ tự thửa đất']])
                 if not ma:
                     continue
                 o = {}
-                for cot_sheet in ('Trạng thái', 'In lại'):
+                for cot_sheet in ('Trạng thái', 'In lại', 'Thông tin chủ'):
+                    if cot_sheet not in cot:
+                        o[cot_sheet] = {'dia_chi': None, 'gia_tri': '', 'cong_thuc': False}
+                        continue
                     v = row[cot[cot_sheet]]
                     cong_thuc = isinstance(v, str) and v.startswith('=')
                     o[cot_sheet] = {'dia_chi': f'{get_column_letter(cot[cot_sheet] + 1)}{r}',
@@ -200,16 +214,19 @@ def lap_ke_hoach(phia_csdl, sheet_theo_tdp, moc=None, file_tdp=None):
             cu, khoa = o['gia_tri'], khoa_moc(tdp, ma, cot_sheet)
             chung = {'cot': cot_sheet, 'sheet': dong['sheet'], 'dia_chi': o['dia_chi'],
                      'tren_sheet': cu, 'phia_csdl': moi, 'moc': moc_o.get(khoa)}
-            if moi not in danh_muc:
+            if o['dia_chi'] is None:
+                bo(tdp, ma, 'thieu_cot_sheet',
+                   f'Sheet {dong["sheet"]} không có cột {cot_sheet} — không biết ghi ô nào.', **chung)
+            elif danh_muc is not None and moi not in danh_muc:
                 bo(tdp, ma, 'gia_tri_la', f'Giá trị phía CSDL {moi!r} ngoài danh mục cột {cot_sheet}.', **chung)
             elif o['cong_thuc']:
                 bo(tdp, ma, 'o_cong_thuc', f'Ô {dong["sheet"]}!{o["dia_chi"]} là công thức — không ghi đè.', **chung)
             elif cu == moi:
                 giong += 1
                 moc_moi[khoa] = cu
-            elif not moi and khoa not in moc_o:
+            elif not moi and (khoa not in moc_o or cot_csdl == 'Tên chủ'):
                 bo(tdp, ma, 'chua_danh_dau',
-                   'Phía CSDL chưa đánh dấu và chưa có mốc — giữ trạng thái sẵn có trên sheet, không xóa.', **chung)
+                   'Phía CSDL trống/chưa quy chủ — giữ giá trị sẵn có trên sheet, không xóa.', **chung)
             elif not moi and cu != moc_o[khoa]:
                 bo(tdp, ma, 'xung_dot_xoa_trang',
                    f'Phía CSDL xóa trắng nhưng ô sheet đã sửa tay từ lần đồng bộ trước (mốc {moc_o[khoa]!r}, '
@@ -557,6 +574,7 @@ def ke_hoach_keo_sheet(tdp, phia_csdl_day_du, sheet, moc=None):
     - cả hai cùng đổi khác nhau → xung đột, DB thắng (Walter chốt 15/12): không kéo, liệt kê.
     - chưa có mốc, cả hai có giá trị khác nhau → xung đột DB thắng như trên.
     - giá trị sheet ngoài danh mục / ô công thức / trùng dòng nguồn → bỏ qua + lý do.
+    - 'Tên chủ' không nằm trong kế hoạch kéo (chỉ đẩy CSDL → sheet, xem docstring đầu file).
     → {'se_keo', 'xung_dot', 'bo_qua', 'giong_nhau', 'moc_de_xuat'}; mốc đề xuất chỉ lưu sau khi
     đã áp kéo + đẩy xong (router), để lần sau phân biệt được phía nào vừa sửa."""
     moc_o = dict((moc or {}).get('o') or {})
@@ -571,7 +589,7 @@ def ke_hoach_keo_sheet(tdp, phia_csdl_day_du, sheet, moc=None):
                            'ly_do': f'Thửa {ma} có {len(dong_ds)} dòng nguồn trên sheet — không kéo.'})
             continue
         dong = dong_ds[0]
-        for cot_csdl, (cot_sheet, danh_muc) in COT_DONG_BO.items():
+        for cot_csdl, (cot_sheet, danh_muc) in COT_KEO.items():
             o = dong['o'][cot_sheet]
             tren, csdl = o['gia_tri'], chuan(phia_csdl_day_du[ma].get(cot_csdl))
             khoa = khoa_moc(tdp, ma, cot_sheet)
