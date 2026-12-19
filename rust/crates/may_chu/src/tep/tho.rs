@@ -11,7 +11,7 @@ use sqlx::types::Json;
 
 use super::bao_cao::{commit, giao_dich};
 use super::kho::{goc, mo};
-use super::{TraTep, YeuCau, dau_tai_ve, file_response, gt, xong};
+use super::{TraTep, YeuCau, dau_ten_file, file_response, gt, xong};
 use crate::csdl::json;
 use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, khong_co};
@@ -131,7 +131,7 @@ pub async fn tai_tep_dia_ban(yc: &YeuCau<'_>) -> Kq<TraTep> {
     // Header tải về như bản Python `_dau_tai_ve` (filename ASCII + filename* UTF-8), không chép
     // FileResponse(filename=…) chỉ có filename* khi tên có dấu (docs/quy-uoc-ten-file.md, #1041).
     let tl = file_response(f, "application/octet-stream", None)?
-        .dau(header::CONTENT_DISPOSITION, gt(&dau_tai_ve(ten))?)
+        .dau(header::CONTENT_DISPOSITION, gt(&dau_ten_file(ten, "attachment"))?)
         .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"))
         .dau(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     commit(gd, tl)
@@ -173,21 +173,40 @@ mod test {
     }
 
     #[test]
-    fn dau_tai_ve_rfc5987_nhu_python() {
-        // Cùng kỳ vọng với tests/may_chu_trung_tam/test_dau_tai_ve.py (routers/tho._dau_tai_ve).
+    fn dau_ten_file_rfc5987_nhu_python() {
+        // Cùng kỳ vọng với tests/may_chu_trung_tam/test_dau_tai_ve.py (trung_tam/dau_tep.py).
         assert_eq!(
-            dau_tai_ve("Mỏ Thổ phân loại đất.xlsx"),
+            dau_ten_file("Mỏ Thổ phân loại đất.xlsx", "attachment"),
             "attachment; filename=\"Mo Tho phan loai dat.xlsx\"; filename*=UTF-8''M%E1%BB%8F%20Th%E1%BB%95%20ph%C3%A2n%20lo%E1%BA%A1i%20%C4%91%E1%BA%A5t.xlsx"
         );
         assert_eq!(
-            dau_tai_ve("PHAN_LOAI_DAT.xlsx"),
+            dau_ten_file("PHAN_LOAI_DAT.xlsx", "attachment"),
             "attachment; filename=\"PHAN_LOAI_DAT.xlsx\"; filename*=UTF-8''PHAN_LOAI_DAT.xlsx"
         );
         assert_eq!(
-            dau_tai_ve("Tờ \"a\" b.xlsx"),
+            dau_ten_file("Tờ \"a\" b.xlsx", "attachment"),
             "attachment; filename=\"To a b.xlsx\"; filename*=UTF-8''T%E1%BB%9D%20%22a%22%20b.xlsx"
         );
-        assert!(dau_tai_ve("\"\\\r\n").starts_with("attachment; filename=\"tai_ve\";"));
+        assert!(dau_ten_file("\"\\\r\n", "attachment").starts_with("attachment; filename=\"tai_ve\";"));
+        // Báo cáo / thông báo (tep/bao_cao.rs), bộ cài / gói mã (tep/ban_app.rs, tep/ban_tho.rs)
+        // attachment và PDF hồ sơ sổ theo dõi inline (tep/kho.rs) qua file_response cùng mẫu —
+        // trước tên có dấu chỉ có filename*, thiếu bản ASCII dự phòng (#1041).
+        assert_eq!(
+            dau_ten_file("Báo cáo Mỏ Thổ.xlsx", "attachment"),
+            "attachment; filename=\"Bao cao Mo Tho.xlsx\"; filename*=UTF-8''B%C3%A1o%20c%C3%A1o%20M%E1%BB%8F%20Th%E1%BB%95.xlsx"
+        );
+        assert_eq!(
+            dau_ten_file("Thông báo kết quả ĐKĐĐ.docx", "attachment"),
+            "attachment; filename=\"Thong bao ket qua DKDD.docx\"; filename*=UTF-8''Th%C3%B4ng%20b%C3%A1o%20k%E1%BA%BFt%20qu%E1%BA%A3%20%C4%90K%C4%90%C4%90.docx"
+        );
+        assert_eq!(
+            dau_ten_file("Hồ sơ GCN - Nguyễn Văn Đức.pdf", "inline"),
+            "inline; filename=\"Ho so GCN - Nguyen Van Duc.pdf\"; filename*=UTF-8''H%E1%BB%93%20s%C6%A1%20GCN%20-%20Nguy%E1%BB%85n%20V%C4%83n%20%C4%90%E1%BB%A9c.pdf"
+        );
+        assert_eq!(
+            dau_ten_file("BaNin_0.2.0_x64-setup.exe", "attachment"),
+            "attachment; filename=\"BaNin_0.2.0_x64-setup.exe\"; filename*=UTF-8''BaNin_0.2.0_x64-setup.exe"
+        );
     }
 
     #[test]
