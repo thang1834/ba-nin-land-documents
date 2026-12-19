@@ -8,6 +8,7 @@ import { scaleLinear } from '@tanstack/charts/scales/linear'
 import { scaleOrdinal } from '@tanstack/charts/scales/ordinal'
 import { scalePoint } from '@tanstack/charts/scales/point'
 import { scaleUtc } from '@tanstack/charts/scales/time'
+import { dangToi } from '../../sang-toi'
 
 export type KieuBieuDo = 'cot-ngang' | 'cot-doc' | 'duong'
 
@@ -36,16 +37,19 @@ function nhat(hex: string, ty = 0.45) {
 /** Loại "(cả xã)" — "(cả phường)" khi địa bàn là phường (máy chủ đặt theo cấp, 28/11/2026). */
 const laCaXa = (l: string) => l.includes('(cả xã)') || l.includes('(cả phường)')
 
-/** Màu hiển thị của từng loại (cùng thứ tự `dl.loai`) — dùng cho cả biểu đồ lẫn chú giải. */
+/** Màu hiển thị của từng loại (cùng thứ tự `dl.loai`) — dùng cho cả biểu đồ lẫn chú giải. Chế độ tối (#1047
+ * đợt 2): chuỗi đen #0d0d0d của máy chủ (một loại) và xám đậm "(cả xã)" chìm trên nền #212121 nên đổi sang
+ * bậc sáng tương ứng; bảng màu phân loại giữ nguyên ở cả hai chế độ. Đọc dangToi trong computed của BieuDo
+ * nên đổi sáng/tối vẽ lại ngay. */
 export function mauHienThi(dl: DuLieuBieuDo): string[] {
-  if (dl.loai.length <= 1) return dl.mau
+  if (dl.loai.length <= 1) return dl.mau.map(m => (dangToi.value && m.toLowerCase() === '#0d0d0d' ? '#ececec' : m))
   const goc: string[] = []
   for (const l of dl.loai) {
     const g = tenGoc(l)
     if (!laCaXa(l) && !goc.includes(g)) goc.push(g)
   }
   return dl.loai.map((l) => {
-    if (laCaXa(l)) return '#525252'
+    if (laCaXa(l)) return dangToi.value ? '#a3a3a3' : '#525252'
     const mau = BANG_MAU[goc.indexOf(tenGoc(l)) % BANG_MAU.length]!
     return tenGoc(l) === l ? mau : nhat(mau)
   })
