@@ -15,6 +15,12 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Dịch English nốt mã lỗi máy chủ + trình duyệt còn sót (#1046 đợt 2, 19/12/2026): bổ sung
+  85 mã lỗi nghiệp vụ chưa có bản dịch (tổng 111 mã trong `KHOA_THEO_MA_LOI`) vào bảng vi/en,
+  gồm cả mã phía trình duyệt; trước đây các mã này rơi xuống câu suy theo HTTP status nên dịch
+  sai. Tiếng Việt giữ nguyên câu gốc chi tiết của máy chủ, mã lạ vẫn fallback theo status rồi
+  câu gốc. Test duyệt mọi mã trong bảng không rơi fallback. Không đổi số test Python (5205).
+
 - Header tên file gói ZIP và xem tệp đơn đủ bản ASCII dự phòng (#1041, 19/12/2026): hai chỗ còn lại
   chỉ có `filename*` — gói ZIP (`trung_tam/goi_zip.py`; Rust `tep/chia.rs` + `tep/ho_so.rs`, gồm cả
   tải bằng vé) và xem tệp của một đơn inline (`routers/don_dkdd.py`; Rust `tep/kho.rs`) — nay kèm
