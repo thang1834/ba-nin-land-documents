@@ -197,6 +197,25 @@ mod test {
             dau_ten_file("Đơn ĐKĐĐ - GCN.pdf", "inline"),
             "inline; filename=\"Don DKDD - GCN.pdf\"; filename*=UTF-8''%C4%90%C6%A1n%20%C4%90K%C4%90%C4%90%20-%20GCN.pdf"
         );
+        // Báo cáo / thông báo (tep/bao_cao.rs), bộ cài / gói mã (tep/ban_app.rs, tep/ban_tho.rs)
+        // attachment và PDF hồ sơ sổ theo dõi inline (tep/kho.rs) qua file_response cùng mẫu —
+        // trước tên có dấu chỉ có filename*, thiếu bản ASCII dự phòng (#1041).
+        assert_eq!(
+            dau_ten_file("Báo cáo Mỏ Thổ.xlsx", "attachment"),
+            "attachment; filename=\"Bao cao Mo Tho.xlsx\"; filename*=UTF-8''B%C3%A1o%20c%C3%A1o%20M%E1%BB%8F%20Th%E1%BB%95.xlsx"
+        );
+        assert_eq!(
+            dau_ten_file("Thông báo kết quả ĐKĐĐ.docx", "attachment"),
+            "attachment; filename=\"Thong bao ket qua DKDD.docx\"; filename*=UTF-8''Th%C3%B4ng%20b%C3%A1o%20k%E1%BA%BFt%20qu%E1%BA%A3%20%C4%90K%C4%90%C4%90.docx"
+        );
+        assert_eq!(
+            dau_ten_file("Hồ sơ GCN - Nguyễn Văn Đức.pdf", "inline"),
+            "inline; filename=\"Ho so GCN - Nguyen Van Duc.pdf\"; filename*=UTF-8''H%E1%BB%93%20s%C6%A1%20GCN%20-%20Nguy%E1%BB%85n%20V%C4%83n%20%C4%90%E1%BB%A9c.pdf"
+        );
+        assert_eq!(
+            dau_ten_file("BaNin_0.2.0_x64-setup.exe", "attachment"),
+            "attachment; filename=\"BaNin_0.2.0_x64-setup.exe\"; filename*=UTF-8''BaNin_0.2.0_x64-setup.exe"
+        );
     }
 
     #[test]

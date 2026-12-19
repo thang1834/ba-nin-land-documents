@@ -25,6 +25,7 @@ from fastapi import APIRouter
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from starlette.requests import Request
 
+from trung_tam.dau_tep import dau_ten_file
 from trung_tam.loi import KHONG_CO, LoiApi
 
 router = APIRouter()
@@ -94,7 +95,8 @@ def tep_ban_app(nen: str, ten: str, request: Request):
     co = doc_ban(request, nen)
     if not co or co[1].name != ten:
         raise LoiApi(404, KHONG_CO, 'Không có bản app này trên máy chủ.')
-    return FileResponse(co[1], media_type=KIEU_TEP.get(co[1].suffix.lower(), 'application/octet-stream'), filename=ten)
+    return FileResponse(co[1], media_type=KIEU_TEP.get(co[1].suffix.lower(), 'application/octet-stream'),
+                        headers={'Content-Disposition': dau_ten_file(ten)})
 
 
 @router.get('/api/v1/ban-app/{nen}/bo-cai')
