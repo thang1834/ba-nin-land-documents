@@ -29,6 +29,17 @@ jobs:
         working-directory: rust
     steps:
       - uses: actions/checkout@v7
+      # Máy GitHub trắng mỗi lượt: cache registry + thư mục dựng theo Cargo.lock,
+      # lock không đổi thì cargo chỉ dựng lại phần mã đổi, không dựng từ đầu.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: arm64-oracle-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: |
+            arm64-oracle-
       - run: rustup toolchain install stable --profile minimal --target aarch64-unknown-linux-musl --no-self-update
       - run: cargo +stable build --release --locked -p banin_loi_py
       - run: python3 -X utf8 crates/loi/ca/ca.py so target/release/libbanin_loi.so
