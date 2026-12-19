@@ -15,6 +15,18 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Kiểm: subset + sửa test đỏ Kiểm tổng #731 (huỷ giữa chừng theo chốt Walter 23:23
+  19/12/2026, đã thấy 4 FAILED ở 60%). `kiem.yml` thêm input `duong_dan_test`:
+  điền nodeid cách nhau khoảng trắng thì chỉ chạy subset đó trên runner may-chinh
+  (bỏ Vue/phụ thuộc/so ngẫu nhiên, `scripts/ci/chay_subset.py` từ chối ký tự shell);
+  để trống vẫn Kiểm tổng đầy đủ — cổng xanh duy nhất trước deploy.
+  `test_xem_giay_to_ghi_nhat_ky_nhu_python` chạy lại cặp py/rs một lần nếu qua ranh
+  giới giờ (nhật ký gộp theo giờ). `test_chu_thon_theo_cap_trung_python` so tập hợp
+  nhóm thôn thay thứ tự (không ORDER BY). `test_don_anh_xoa_tep_duoi_khoa_theo_sha`
+  nhận cả hai dạng khóa advisory trong `pg_locks` và in `pg_stat_activity` khi đỏ.
+  Excel COM thử lại 3 lần giãn 5/15/30 giây (phần [0] vẫn đỏ sau 3 lượt ở #731).
+  README 5245 → 5247 test.
+
 - Kiểm: sửa flake Kiểm tổng #730 (8 failed / 1 error trên main `ef03935`). Excel COM thật
   (`ca_kiem_cheo_b5.excel`) thử lại tối đa 2 lần nữa, giãn cách 5/15 giây, khôi phục file mỗi
   lượt, cả khi tiến trình con lỗi lẫn quá hạn đã giết cây; tiến trình con thử lại thêm mã COM

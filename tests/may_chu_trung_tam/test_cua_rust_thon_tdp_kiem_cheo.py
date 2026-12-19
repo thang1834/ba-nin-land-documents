@@ -125,7 +125,9 @@ def test_chu_thon_theo_cap_trung_python(may, cap):
     assert theo['so_khong_quyen_phuong'].status_code == 403 and theo['tien_do_khong_quyen'].status_code == 403
     assert theo['tien_do_khong_co'].status_code == 404
     nhom = [n['ten'] for n in theo['so_theo_thon'].json()['nhom_thon']]
-    assert nhom == ['Alpha', f'Chưa gán {t}'], nhom                     # Beta chưa khai tờ: không thành nhóm
+    # Thứ tự nhóm không có ORDER BY bảo đảm (Kiểm #731 [dac_khu] đỏ): so tập hợp,
+    # thứ tự từng byte py/rs đã được _so_tra_loi ở trên kiểm riêng.
+    assert sorted(nhom) == sorted(['Alpha', f'Chưa gán {t}']), nhom     # Beta chưa khai tờ: không thành nhóm
     assert theo['so_theo_thon_cu'].json()['nhom_thon'][-1]['ten'] == 'Chưa gán thôn cũ'
     if cap == 'phuong':
         td = theo['tien_do'].text

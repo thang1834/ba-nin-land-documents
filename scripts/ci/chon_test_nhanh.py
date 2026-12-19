@@ -45,6 +45,8 @@ def chon(files):
             continue
         if f == "scripts/ci/dau_cache.py":
             pytest.add("tests/test_dau_cache_ci.py"); continue
+        if f == "scripts/ci/chay_subset.py":
+            pytest.add("tests/test_chay_subset_ci.py"); continue
         if f.startswith("scripts/ci/") or f in (".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"):
             pytest.add("tests/test_chon_test_nhanh.py"); continue
         if f in CAU_HINH_GITHUB:
