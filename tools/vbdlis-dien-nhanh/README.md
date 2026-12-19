@@ -18,7 +18,8 @@ liệu từ TBXN + đơn đăng ký đã ký số.
 | Mục | Dùng để |
 |---|---|
 | `extension/` | Chrome extension Manifest V3 “VBDLIS Điền Nhanh” (bản 1.2.0, panel `CL-1.2.0`, cấu hình + mẫu tab Trường theo địa bàn) |
-| `tests/` | Test node cho module cấu hình địa bàn (`node --test tools/vbdlis-dien-nhanh/tests/cau-hinh-dia-ban.test.js`) |
+| `tests/` | Test node cấu hình địa bàn + test python đóng gói (`node --test tools/vbdlis-dien-nhanh/tests/cau-hinh-dia-ban.test.js`, `python3 -m unittest discover -s tools/vbdlis-dien-nhanh/tests -p 'test_*.py'`) |
+| `scripts/dong_goi.py` | Kiểm tra an toàn + đóng gói tất định zip kèm version + sha256 (CI và tay dùng chung) |
 | `skill/du-lieu-tool-cam-ly/` | Skill cho Claude: xử lý TBXN + đơn đăng ký đã ký thành data nạp tool |
 | `mau/mau-du-lieu-cam-ly.xlsx` | File Excel mẫu đúng cột tool đọc (**dòng mẫu xóa trước khi nạp**; số CCCD trong file là số mẫu) |
 | `DOC-TRUOC.md` | Hướng dẫn riêng xã Cẩm Lý (cài đặt, quy trình mỗi đợt, mục cần kiểm lại lần chạy đầu) |
@@ -77,15 +78,18 @@ không đè mẫu xã đang chọn (file cũ không ghi mã vẫn nạp như tr�
 Chưa làm/gate (issue #1080, chờ Walter trả lời): extension tự gọi API máy
 chủ lấy cấu hình (cần chốt cách xác thực máy thợ), dạng nối số biên nhận
 mọi thửa của Việt Yên (hiện giữ nguyên số trong dữ liệu), chạy thử trên
-VBDLIS thật với 2 địa bàn, đồng bộ tiến độ lên máy chủ (Giai đoạn 4) và
-phát hành release (Giai đoạn 5).
+VBDLIS thật với 2 địa bàn, đồng bộ tiến độ lên máy chủ (Giai đoạn 4). Đóng gói/release
+(Giai đoạn 5) đã có trong CI, chờ đẩy tag đầu tiên sau khi gộp.
 
 ## Dữ liệu thật không lên git
 
 - Không commit file dữ liệu đợt làm việc (`du-lieu*.json/xlsx/csv`,
   thư mục `TB */`, thư mục `extension/data/` ngoài `.gitkeep`),
   file `cau-hinh.local.json`, hay bất kỳ file nào chứa tên/CCCD/địa chỉ
-  người dân. CI (`.github/workflows/vbdlis.yml`) quét diff để chặn.
+  người dân. CI (`.github/workflows/vbdlis.yml`) chạy `scripts/dong_goi.py` quét toàn bộ
+  thư mục này để chặn (kể cả chuỗi giống CCCD 12 số / số biên nhận cụ thể
+  trong file text, trừ số mẫu đã khai; file nhị phân mẫu `.xlsx`/PNG không
+  quét nội dung).
 - File sao lưu tiến độ của extension (`tien-do-vbdlis-….json`) vốn đã
   được lọc (chỉ số TB, giờ, trạng thái — không tên, không số giấy tờ);
   giữ nguyên quy tắc đó khi làm đồng bộ tiến độ lên server (Giai đoạn B).
@@ -95,7 +99,11 @@ phát hành release (Giai đoạn 5).
 - Version duy nhất: `extension/manifest.json` (`version`) và
   `extension/panel.js` (`PANEL_VERSION`) tăng cùng nhau; ghi vào
   `CHANGELOG.md`.
-- Tag `vbdlis-v<version>` → GitHub Release đính kèm
-  `vbdlis-dien-nhanh-<version>.zip` + `.sha256` (đóng gói từ `extension/`)
-  và skill zip khi skill đổi. Release chỉ có code + mẫu trống, không có
-  dữ liệu đợt làm việc.
+- Tag `vbdlis-v<version>` (phải khớp version manifest, lệch là CI chặn) →
+  GitHub Release đính kèm `vbdlis-dien-nhanh-<version>.zip` +
+  `du-lieu-tool-cam-ly-<version>.zip`, mỗi zip kèm `.sha256`. Zip tất định
+  (cùng mã nguồn cho cùng sha256), `manifest.json` ở gốc zip extension.
+  Release chỉ có code + mẫu trống, không có dữ liệu đợt làm việc.
+- Đóng gói tay/kiểm tra trước khi đẩy tag:
+  `python3 tools/vbdlis-dien-nhanh/scripts/dong_goi.py --kiem-tra` và
+  `python3 tools/vbdlis-dien-nhanh/scripts/dong_goi.py --ra <thư-mục> --tag vbdlis-v<version>`.
