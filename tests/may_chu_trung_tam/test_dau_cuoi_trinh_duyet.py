@@ -120,7 +120,7 @@ def may(request, tmp_path_factory):
             return c
         m.bat_cua, m.cua = bat_cua, bat_cua()
         m.goc = m.cua.goc
-        m.api = httpx.Client(base_url=m.goc, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.api = httpx.Client(base_url=m.goc, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         r = m.api.post('/api/v1/dang-nhap/google', json={'id_token': f'gia:{EMAIL}', 'thiet_bi': {'ten': 'Máy thử', 'loai': 'web'}})
         assert r.status_code == 200, r.text
         m.phien = r.json()['phien']

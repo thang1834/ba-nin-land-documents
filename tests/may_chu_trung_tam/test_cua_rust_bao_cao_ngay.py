@@ -55,14 +55,14 @@ def may_bcn(engine_thu, url_thu, tmp_path_factory):
     m.ds_cua = []
     try:
         m.cong_py = cum.cong(m.cau_hinh)
-        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         m.cua = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *'}, tm / 'cua.log')
         m.ds_cua.append(m.cua)
-        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         token = tm / 'token_gia.json'                 # cửa chỉ xem biến có đặt không, không đọc file
         m.cua_drive = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *', 'TRUNG_TAM_KHO_DRIVE_TOKEN': str(token)}, tm / 'cua_drive.log')
         m.ds_cua.append(m.cua_drive)
-        m.rs_drive = httpx.Client(base_url=m.cua_drive.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.rs_drive = httpx.Client(base_url=m.cua_drive.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         yield m
         for k in (m.py, m.rs, m.rs_drive):
             k.close()

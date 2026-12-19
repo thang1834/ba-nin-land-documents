@@ -123,8 +123,8 @@ def may_dn(engine_thu, url_thu, tmp_path_factory):
             mp.setenv('BANIN_THU_ID_TOKEN_THAT', '1')
             cong = cum.cong(ch)
         cua = Cua(cong, {**http_that.bien_may_chu(ch, tm), 'BANIN_CUA_TAT': 'rust ghi *', 'BANIN_GOOGLE_GOC_THU': dia}, tm / 'cua.log')
-        m.py = httpx.Client(base_url=f'http://127.0.0.1:{cong}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
-        m.rs = httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.py = httpx.Client(base_url=f'http://127.0.0.1:{cong}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
+        m.rs = httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         kh = [m.py, m.rs]
         yield m
     finally:

@@ -133,7 +133,7 @@ def test_do(may):
     kq = []
     for ten in ('py', 'rs'):
         goc = may[ten]
-        kh = httpx.Client(base_url=goc, headers=so_cua.CUNG_HOST, timeout=120, limits=httpx.Limits(max_keepalive_connections=0))
+        kh = httpx.Client(base_url=goc, headers=so_cua.CUNG_HOST, timeout=120, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         h = du['h']['may']
         duong = f'/api/v1/dia-ban/{du["db"]}/tiep-nhan'
 
@@ -143,7 +143,7 @@ def test_do(may):
         hs = iter(du['ho_so'])
 
         def gui(i=None):
-            k = httpx.Client(base_url=goc, headers=so_cua.CUNG_HOST, timeout=120, limits=httpx.Limits(max_keepalive_connections=0)) if i is not None else kh
+            k = httpx.Client(base_url=goc, headers=so_cua.CUNG_HOST, timeout=120, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) if i is not None else kh
             r = k.post(f'/api/v1/tiep-nhan/{next(hs)}/trang', headers=h,
                        files={'anh': ('a.jpg', anh, 'image/jpeg')}, data={'loai': 'GCN', 'may_tinh': 'true'})
             assert r.status_code == 200, r.text[:300]
@@ -160,7 +160,7 @@ def test_do(may):
         dung = threading.Event()
 
         def hoi(i):
-            k = httpx.Client(base_url=goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+            k = httpx.Client(base_url=goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
             while not dung.is_set():
                 k.get(f'/api/v1/dia-ban/{du["db"]}/tripod/lenh', headers=du['h'][i])
         with may['engine'].begin() as kn:

@@ -15,6 +15,16 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Sửa WinError 10048 làm Kiểm tổng #729 đỏ 147 test (19/12/2026):
+  tắt hẳn keep-alive ở mọi httpx.Client socket thật (#1158) khiến mỗi
+  yêu cầu một kết nối TCP mới, TIME_WAIT cạn cổng ephemeral Windows
+  khi 4 worker xdist gọi hàng chục nghìn yêu cầu localhost. Đổi 77 chỗ
+  sang keep-alive hạn 1 giây (ngắn hơn hạn 5 giây của uvicorn nên pool
+  tự đóng kết nối rỗi trước máy chủ, vẫn tránh WinError 10053/10054
+  của #714/#716) + test hồi quy quét mọi httpx.Limits trong tests
+  (5234 → 5235 test). 5 AssertionError và 4 RuntimeError Excel COM
+  test_so_buoc của #729 không cùng gốc, chưa sửa ở đợt này.
+
 - Sửa 2 điểm treo Kiểm tổng #728 (19/12/2026, py-spy trên máy runner):
   teardown fixture `khach_moi` đóng TestClient trong luồng daemon trần
   30 s, quá trần fail rõ tên thay vì treo vô hạn ở portal anyio
