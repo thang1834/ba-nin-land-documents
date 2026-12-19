@@ -45,6 +45,11 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
   faulthandler trong tests/conftest.py in stack mọi luồng khi một test chạy quá 240 giây
   (BANIN_TEST_TREO_GIAY), và ca Excel COM thật (so_buoc) nay khóa một Excel tại một thời điểm
   trên cả máy qua file lock + tắt macro/link/sự kiện để không hộp thoại modal chặn Open/Save.
+  Khóa chưa đủ: #718 treo lặp đúng mẫu, #719 faulthandler chỉ rõ test_rust_trung_python kẹt
+  trong ca Excel COM (ca_kiem_cheo_b5) từ đầu — lệnh COM kẹt không ném lỗi. Nay COM chạy trong
+  tiến trình con riêng (tests/so_buoc/excel_com_con.py) hạn 120 giây
+  (BANIN_TEST_EXCEL_GIAY), quá hạn tiến trình cha giết cả con lẫn EXCEL.EXE (PID con ghi ra
+  file) rồi ném TimeoutError: test đỏ rõ ràng thay vì treo cả Kiểm tổng (#1155).
 
 - Header tải file cây tệp địa bàn đúng RFC 5987 (#1041, 18/12/2026): `GET /dia-ban/{id}/tep/tai`
   nhánh thường (cả Python `routers/tho.py` và Rust `tep/tho.rs`) thôi dùng `filename=` của
