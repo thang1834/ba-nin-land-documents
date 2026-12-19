@@ -15,6 +15,18 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Chống treo Excel COM đưa từ #1113 lên main (19/12/2026): Kiểm tổng #725
+  treo ở 99% từ 14:54, faulthandler `0x80010108` ở
+  `test_rust_trung_python` — bản sửa còn nằm trên nhánh #1113 đang gác.
+  Ca Excel COM chạy tiến trình con `tests/so_buoc/excel_com_con.py`, hạn
+  120s (`BANIN_TEST_EXCEL_GIAY`) quá hạn giết EXCEL.EXE theo PID + cả cây,
+  khóa file một Excel COM tại một thời điểm; timeout subprocess nhị phân
+  xlsx thu 120s (`BANIN_TEST_XLSX_GIAY`), `test_phu_rust` 120s/60s,
+  `test_banin_lenh` 60s; helper luồng bắt lỗi cho test khóa tep. Nội dung
+  trùng nhánh #1113 để gộp sau tự khớp. Bỏ lại có chủ đích: watchdog
+  faulthandler trong `tests/conftest.py` và pytest `-v --tb=short` trong
+  workflow (selector bắt Kiểm tổng, chặn tự gộp) — chờ quyết riêng.
+
 - Sửa Kiểm tổng #723 (19/12/2026): đưa bản quét tắt keep-alive mọi
   `httpx.Client` socket thật trong tests + lọc `pg_locks` đúng khóa/CSDL
   (trước nằm trên nhánh #1113 đang gác) lên main, bổ sung nốt
