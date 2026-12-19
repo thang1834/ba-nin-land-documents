@@ -136,7 +136,7 @@ function xong() {
 
 <style scoped>
 .ca { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
-.ca-khung { position: relative; flex: 1 1 0; min-height: 0; margin: 0 16px; border-radius: 12px; background: #f4f4f4; overflow: hidden;
+.ca-khung { position: relative; flex: 1 1 0; min-height: 0; margin: 0 16px; border-radius: 12px; background: var(--gtdd-nen-phu); overflow: hidden;
   cursor: crosshair; touch-action: none; user-select: none; }
 .ca-khung img { position: absolute; max-width: none; pointer-events: none; }
 .ca-hop { position: absolute; border: 2px solid #10a37f; background: rgba(16, 163, 127, .14); pointer-events: none; }

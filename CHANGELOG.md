@@ -15,6 +15,15 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Màu sáng cứng còn lại theo token tối (#1047 đợt 2, 19/12/2026): nền/viền/chữ trạng thái viết
+  cứng ở CotTheoNgay, TheThua, FormDong, ThanhTrangThai, LichSu, SplitPane, MapView,
+  SafeMarkdown/ChuTo và các trang còn lại chuyển sang 15 token `--gtdd-*` mới trong `main.css` —
+  giá trị sáng chép nguyên trạng đang dùng nên chế độ sáng không đổi hình, bản tối khai ở khối
+  `.dark` (nền trầm cùng họ màu, chữ trạng thái bậc sáng). Màu trên ảnh/bản đồ/phần in/chữ ký
+  giấy trắng/bảng màu biểu đồ-phân loại giữ literal vì đọc được ở cả hai chế độ hoặc là dữ liệu.
+  Thêm test Vitest `mau-toi-con-lai-1047`; không đổi số test Python (5205). Còn nợ kiểm thị giác
+  chế độ tối sau deploy: tương phản bản tối mới ghi trong comment, chưa kiểm bằng mắt.
+
 - Dịch English nốt mã lỗi máy chủ + trình duyệt còn sót (#1046 đợt 2, 19/12/2026): bổ sung
   85 mã lỗi nghiệp vụ chưa có bản dịch (tổng 111 mã trong `KHOA_THEO_MA_LOI`) vào bảng vi/en,
   gồm cả mã phía trình duyệt; trước đây các mã này rơi xuống câu suy theo HTTP status nên dịch

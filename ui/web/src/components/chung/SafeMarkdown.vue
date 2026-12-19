@@ -44,5 +44,5 @@ function bam(e: MouseEvent) {
 .gtdd-markdown :deep(table) { border-collapse: collapse; font-size: 14px; }
 .gtdd-markdown :deep(th), .gtdd-markdown :deep(td) { border: 1px solid var(--gtdd-vien); padding: 4px 8px; text-align: left; vertical-align: top; }
 .gtdd-markdown :deep(th) { background: var(--gtdd-nen-phu); font-weight: 500; }
-.gtdd-markdown :deep(mark) { background: #fde68a; color: inherit; border-radius: 3px; }
+.gtdd-markdown :deep(mark) { background: var(--gtdd-nen-danh-dau); color: inherit; border-radius: 3px; }
 </style>
