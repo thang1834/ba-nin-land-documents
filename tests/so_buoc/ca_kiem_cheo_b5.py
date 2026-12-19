@@ -114,13 +114,17 @@ def excel(ten, *viec):
 def _excel_mot_luot(db, ten, viec, han):
     with _khoa_excel(), tempfile.TemporaryDirectory(prefix='banin-excel-com-') as tam:
         tep_pid = str(Path(tam) / 'excel.pid')
+        # -X utf8 + JSON ASCII thuần (ensure_ascii mặc định, tên sheet tiếng Việt thành \uXXXX):
+        # tiến trình con không thừa hưởng -X utf8 của pytest cha, đọc stdin theo locale Windows
+        # (cp1258/cp437) thì tên sheet 'THEO DÕI'/'An Phú' thành mojibake, Worksheets(tên) ném
+        # DISP_E_BADINDEX tất định — thử lại bao nhiêu lượt cũng đỏ (subset #734 phần [0]/[1]/[6],
+        # sau cả _com_lai 20 lượt lẫn 4 lượt của excel()). Con còn tự đọc stdin.buffer UTF-8.
         con = subprocess.Popen(
-            [sys.executable, str(Path(__file__).with_name('excel_com_con.py'))],
+            [sys.executable, '-X', 'utf8', str(Path(__file__).with_name('excel_com_con.py'))],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding='utf-8', errors='replace')
         yeu_cau = json.dumps({'tep': str((db / ten).resolve()),
-                              'viec': [list(v) for v in viec], 'tep_pid': tep_pid},
-                             ensure_ascii=False)
+                              'viec': [list(v) for v in viec], 'tep_pid': tep_pid})
         try:
             _, loi = con.communicate(yeu_cau, timeout=han)
         except subprocess.TimeoutExpired:
