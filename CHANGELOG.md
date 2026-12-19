@@ -15,6 +15,17 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Kiểm: sửa 5 FAILED subset #733 trên main 99a4af1 (3 passed/5 failed).
+  `test_chuoi_nhap_trung_ban_python`: kỳ vọng `to_them` cập nhật hậu kiểm #1115 —
+  cả hai bản luôn trả `canh_bao_nham_so_thua` (rỗng `{'so': 0, 'ds': []}` khi không
+  nhầm), test cũ chưa theo. `test_rust_trung_python[0]`/`[1]`/`[6]`: tiến trình con
+  Excel COM thử lại DISP_E_EXCEPTION khi mã trong là DISP_E_BADINDEX (Worksheets chưa
+  nạp xong lúc Excel vừa khởi động lại), lỗi COM thật khác vẫn ném ngay.
+  `test_don_anh_xoa_tep_duoi_khoa_theo_sha`: Rust `xoa_tep_neu_bo` thử lại cả giao
+  dịch tối đa 3 lượt giãn 1/3 giây khi lỗi CSDL thoáng qua (trước lỗi bị nuốt ở chỗ
+  gọi, tệp còn trên đĩa dù trả lời 200); test chờ xóa tệp tối đa 30 giây và in trạng
+  thái từng sha khi đỏ. README giữ 5247 test.
+
 - Kiểm: sửa nốt 4 FAILED còn lại của Kiểm tổng #731 (log cuối 8 FAILED, huỷ ở 63%).
   `test_a5_nap_them_bang_vao_token_cu` (qua `_so_hai_ban`) và
   `test_chuoi_nhap_trung_ban_python` lệch py/rs thì chạy lại cả cặp một lần từ dữ
