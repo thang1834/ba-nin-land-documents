@@ -161,7 +161,7 @@ def test_doc_json_may_chu(tmp_path):
     p = tmp_path / 'quy_chu_sua.json'
     p.write_text(json.dumps([{'ma': '251_10', 'gia_tri': {'TDP': 'Mỏ Thổ', 'Trạng thái đơn': 'bán',
                                                            'Ghi chú đơn': 'x', 'Tên chủ': 'y'}}]), encoding='utf-8')
-    assert DB.doc_json_may_chu(p) == {('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'bán'}}
+    assert DB.doc_json_may_chu(p) == {('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'bán', 'Tên chủ': 'y'}}  # Tên chủ đồng bộ từ 19/12
 
 
 def test_cli_dry_run_khong_sua_file_va_ghi_bao_cao(tmp_path, capsys):

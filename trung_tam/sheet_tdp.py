@@ -1,6 +1,6 @@
 """Ánh xạ TDP Việt Yên → file sheet trạng thái trên Drive (15/12/2026).
 
-Một nguồn duy nhất cho cả máy chủ (nút "Mở sheet Drive" ở tab Tiến độ đơn, routers/ban_do.py) lẫn
+Một nguồn duy nhất cho cả máy chủ (nút "Mở Google Sheets" ở tab Tiến độ đơn, routers/ban_do.py) lẫn
 script đồng bộ trên máy quản trị (scripts/dong_bo_trang_thai_don.py D2) — không chép hai bản.
 Chỉ 5 TDP đã có file sheet trạng thái riêng; TDP khác (kể cả Đức Liễn đã nhập CSDL nhưng chưa có
 file) chưa ánh xạ: nơi gọi phải báo rõ "chưa có file", không đoán sang file TDP khác.
@@ -16,9 +16,10 @@ FILE_TDP_MAC_DINH = {
 
 
 def sheet_drive(tdp):
-    """TDP → {tdp, ten_file, url} mở file sheet trên Drive; chưa ánh xạ → ten_file/url None (không lỗi)."""
+    """TDP → {tdp, ten_file, url} mở thẳng Google Sheets để sửa (không qua trang xem trước Drive);
+    chưa ánh xạ → ten_file/url None (không lỗi)."""
     tdp = (tdp or '').strip()
     f = FILE_TDP_MAC_DINH.get(tdp)
     if not f:
         return {'tdp': tdp, 'ten_file': None, 'url': None}
-    return {'tdp': tdp, 'ten_file': f['ten_file'], 'url': f"https://drive.google.com/file/d/{f['drive_id']}/view"}
+    return {'tdp': tdp, 'ten_file': f['ten_file'], 'url': f"https://docs.google.com/spreadsheets/d/{f['drive_id']}/edit"}
