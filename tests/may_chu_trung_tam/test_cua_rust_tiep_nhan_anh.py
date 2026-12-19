@@ -66,10 +66,10 @@ def may(engine_thu, url_thu, tmp_path_factory):
     bo_dem_dau = _bo_dem(engine_thu)
     try:
         m.cong_py = cum.cong(m.cau_hinh)
-        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         m.cua = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *'}, tm / 'cua.log')
         m.ds_cua.append(m.cua)
-        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         yield m
         m.py.close()
         m.rs.close()
@@ -378,7 +378,7 @@ def test_don_anh_nhuong_khi_viec_nen_qua_hang(may):
     c = _gieo_anh(may)
     cua2 = Cua(may.cong_py, {**may.bien, 'BANIN_CUA_TAT': 'rust ghi *', 'TRUNG_TAM_NEN_HANG_VIEC': '1'}, may.tm / 'cua_nen.log')
     may.ds_cua.append(cua2)
-    with httpx.Client(base_url=cua2.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as kh:
+    with httpx.Client(base_url=cua2.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as kh:
         r = kh.post(f'/api/v1/dia-ban/{c["db0"]}/tiep-nhan/don-anh', headers=c['h']['nv'], json={'truoc_ngay': '2000-01-01'})
     assert r.status_code == 200, r.text
     assert r.headers.get('x-banin-cua', 'python') == 'python'

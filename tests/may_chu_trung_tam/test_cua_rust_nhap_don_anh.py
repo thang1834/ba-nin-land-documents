@@ -330,7 +330,7 @@ def test_header_anh_don_chi_khi_tuyen_nap_anh_chay_rust(may_nd):  # noqa: F811
                        ('rust POST /api/v1/dia-ban/{id}/nhap-don/anh', 'rust')):
         cua = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': dong}, m.tm / 'cua_anh_don.log')
         m.ds_cua.append(cua)
-        with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as kh:
+        with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as kh:
             assert kh.get(q, headers=c['h']['nv']).headers.get('x-banin-anh-don') == mong, dong
             if mong is None:                     # cờ tắt: trang gửi ảnh chụp gốc → bản Python cắt như trước (tuyến không chạy Rust)
                 id_ = _mo(m, c, kh)

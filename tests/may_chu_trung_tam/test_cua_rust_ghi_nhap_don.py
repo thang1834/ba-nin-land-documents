@@ -46,11 +46,11 @@ def may_nd(engine_thu, url_thu, tmp_path_factory):
     try:
         m.cong_py = cum.cong(m.cau_hinh)
         m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60,
-                            limits=httpx.Limits(max_keepalive_connections=0))  # tắt keep-alive: WinError 10053 (Kiểm #714/#716/#723)
+                            limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))  # tắt keep-alive: WinError 10053 (Kiểm #714/#716/#723)
         m.cua = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *\nrust POST /api/v1/dia-ban/{id}/nhap-don/anh'}, tm / 'cua.log')
         m.ds_cua.append(m.cua)
         m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60,
-                            limits=httpx.Limits(max_keepalive_connections=0))
+                            limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         yield m
         m.py.close()
         m.rs.close()
