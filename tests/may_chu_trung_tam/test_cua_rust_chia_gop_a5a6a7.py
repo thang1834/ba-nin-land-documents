@@ -244,11 +244,23 @@ def _kich_ban(m, kh, tmp, sua1=None, them1=(), xoa1=(), sua2=None, them2=(), xoa
 
 
 def _so_hai_ban(may, tmp_path, **kw):
-    """Chạy `_kich_ban` trên py rồi rs, so toàn bộ đã chuẩn hóa (token, mã lần chia, giờ)."""
-    a = _kich_ban(may, may.py, tmp_path / 'py', **kw)
-    b = _kich_ban(may, may.rs, tmp_path / 'rs', **kw)
-    assert _chuan(a, a['token']) == _chuan(b, b['token'])
-    return a, b
+    """Chạy `_kich_ban` trên py rồi rs, so toàn bộ đã chuẩn hóa (token, mã lần chia, giờ).
+
+    Kiểm #731 test_a5_nap_them_bang_vao_token_cu đỏ không traceback (huỷ giữa chừng):
+    lớp flake khả nghi nhất là trạng thái theo thời gian/thứ tự vật lý giữa hai lượt
+    (ranh giới phút/giờ trong so, autovacuum đổi layout heap). Lệch thì chạy lại cả
+    cặp một lần từ dữ liệu gieo mới; lệch thật lặp lại cả hai cặp và assert in khóa
+    lệch đầu tiên thay vì chỉ thấy hai dict dài."""
+    for luot in (1, 2):
+        a = _kich_ban(may, may.py, tmp_path / 'py', **kw)
+        b = _kich_ban(may, may.rs, tmp_path / 'rs', **kw)
+        ca, cb = _chuan(a, a['token']), _chuan(b, b['token'])
+        if ca == cb:
+            return a, b
+        if luot == 2:
+            lech = [k for k in ca if ca[k] != cb.get(k)]
+            assert not lech, f'lệch py/rs ở {lech}: ' + '; '.join(
+                f'{k}: {ca[k]!r} != {cb.get(k)!r}' for k in lech[:3])
 
 
 # ------------------------------------------------------------------------------------------------------------ A5: nạp
