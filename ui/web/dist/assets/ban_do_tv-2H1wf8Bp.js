@@ -1,0 +1,1 @@
+import{Fo as e,ho as t,xo as n}from"./index-CtJ23cey.js";import{t as r}from"./ban_do-1TX0JaRG.js";var i=n({__name:`ban_do_tv`,setup(n){return(n,i)=>(e(),t(r,{tv:``}))}});export{i as default};

@@ -1,1 +1,0 @@
-import{Mo as e,fo as t,vo as n}from"./index-DqUDP_Cv.js";import{t as r}from"./ban_do-Bckx8_2B.js";var i=n({__name:`ban_do_tv`,setup(n){return(n,i)=>(e(),t(r,{tv:``}))}});export{i as default};
