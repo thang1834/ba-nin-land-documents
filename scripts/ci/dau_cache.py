@@ -116,7 +116,7 @@ def main(argv=None):
     p.add_argument("--khoa", required=True, help="file package-lock.json")
     p.add_argument("--kho", required=True, help="thư mục kho cache (ngoài workspace)")
     p.add_argument("--dich", required=True, help="đường node_modules trong workspace")
-    p.add_argument("--lenh-ci", default="npm ci --no-audit --no-fund")
+    p.add_argument("--lenh-ci", default="npm ci --ignore-scripts --no-audit --no-fund")
     for ten in ("pip-kiem", "pip-ghi"):
         p = con.add_parser(ten, help="kiểm/ghi dấu hash file requirements")
         p.add_argument("--dau", required=True, help="file dấu cạnh venv")

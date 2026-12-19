@@ -114,32 +114,46 @@ def kiem(goc, env=None, trang_thai=None, hom_nay=None):
                         "sinh khóa trên Oracle khi deploy, cất bản sao ở máy quản trị, ghi SAO_LUU_VAN_TAY, chạy sao-luu + khoi-phuc --thu với bản đã mã hóa"))
 
     # BM-3 cách ly CI: (a) script tài khoản riêng; (b) action ghim SHA hay thẻ;
-    # (c) npm ci + allowScripts; (e) trigger pull_request từ fork.
+    # (c) npm ci không chạy script cài đặt; (e) máy chạy tự quản không nhận PR từ
+    # fork (workflow máy GitHub có pull_request thì không hở máy chính) và
+    # pull_request_target không checkout mã của PR. (d) chặn đẩy bí mật là cài đặt
+    # GitHub của kho, không thấy được từ kho — việc tay, ghi ở docs/bang-viec.md.
     wf = Path(goc) / ".github" / "workflows"
-    noi_wf = "\n".join(p.read_text(encoding="utf-8", errors="replace")
-                       for p in sorted(wf.glob("*.yml"))) if wf.is_dir() else ""
+    tep_wf = {p.name: p.read_text(encoding="utf-8", errors="replace")
+              for p in sorted(wf.glob("*.yml"))} if wf.is_dir() else {}
+    noi_wf = "\n".join(tep_wf.values())
     ghim_the = sorted(set(re.findall(r"uses:\s*([\w./-]+@(?![0-9a-f]{40}\b)[\w.-]+)", noi_wf)))
-    npm_ci = [d.strip() for d in noi_wf.splitlines() if "npm ci" in d]
+    npm_ci = [d.strip() for d in noi_wf.splitlines()
+              if "npm ci" in d and not d.strip().startswith("#")]
     npm_khong_chan = [d for d in npm_ci if "ignore-scripts" not in d]
     pkg = _doc(goc, "ui/web/package.json")
     co_allow = '"allowScripts"' in pkg
     co_cach_ly = (Path(goc) / "scripts/ci/cach_ly_may_chay.ps1").is_file()
-    pull_req = bool(re.search(r"^\s*pull_request\s*:", noi_wf, re.M))
+    chan_fork = "github.event.pull_request.head.repo.full_name == github.repository"
+    ho_fork = [ten for ten, noi in tep_wf.items()
+               if re.search(r"^\s*pull_request\s*:", noi, re.M)
+               and "self-hosted" in noi and chan_fork not in noi]
+    ho_target = [ten for ten, noi in tep_wf.items()
+                 if re.search(r"^\s*pull_request_target\s*:", noi, re.M)
+                 and "actions/checkout" in noi]
     chi = []
     if ghim_the:
         chi.append("action còn ghim theo thẻ, chưa khóa SHA: " + ", ".join(ghim_the))
     if npm_khong_chan:
         chi.append("npm ci chưa kèm ignore-scripts" + (" (đã có allowScripts trong ui/web/package.json)" if co_allow else " và chưa có allowScripts"))
-    if pull_req:
-        chi.append("có trigger pull_request — giữ quy tắc không nhận PR từ fork trên máy chạy tự quản")
+    if ho_fork:
+        chi.append("workflow máy chạy tự quản nhận PR từ fork (thiếu điều kiện chặn fork): "
+                   + ", ".join(ho_fork))
+    if ho_target:
+        chi.append("workflow pull_request_target có checkout mã PR: " + ", ".join(ho_target))
     if not co_cach_ly:
         chi.append("thiếu scripts/ci/cach_ly_may_chay.ps1")
     if chi:
         out.append(_muc("BM-3", "chua_dat", "; ".join(chi),
-                        "Walter chạy cach_ly_may_chay.ps1 quyền quản trị (xem trước -WhatIf) + một lượt CI kiểm cách ly; khóa action / script cài đặt npm làm ở lượt riêng, không sửa workflow qua API"))
+                        "Walter chạy cach_ly_may_chay.ps1 quyền quản trị (xem trước -WhatIf) + một lượt CI kiểm cách ly; điểm hở trên sửa trong workflow/test cấu hình"))
     else:
-        out.append(_muc("BM-3", "cho_nguoi", "phần mã (b)–(e) không còn điểm hở thấy được từ kho",
-                        "Walter chạy cach_ly_may_chay.ps1 quyền quản trị (xem trước -WhatIf) + một lượt CI kiểm cách ly"))
+        out.append(_muc("BM-3", "cho_nguoi", "phần mã (b)(c)(e) không còn điểm hở thấy được từ kho",
+                        "Walter chạy cach_ly_may_chay.ps1 quyền quản trị (xem trước -WhatIf) + một lượt CI kiểm cách ly; (d) chặn đẩy bí mật kiểm ở Settings của kho"))
 
     # BM-13 hạn lưu: mặc định tắt / thử là an toàn; bật thật phải qua lượt thử trước.
     han = (env.get("TRUNG_TAM_HAN_LUU") or "tat").lower()

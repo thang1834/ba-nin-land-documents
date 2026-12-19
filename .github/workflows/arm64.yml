@@ -28,10 +28,10 @@ jobs:
       run:
         working-directory: rust
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Máy GitHub trắng mỗi lượt: cache registry + thư mục dựng theo Cargo.lock,
       # lock không đổi thì cargo chỉ dựng lại phần mã đổi, không dựng từ đầu.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -43,7 +43,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --target aarch64-unknown-linux-musl --no-self-update
       - run: cargo +stable build --release --locked -p banin_loi_py
       - run: python3 -X utf8 crates/loi/ca/ca.py so target/release/libbanin_loi.so
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'pull_request'
         with:
           name: libbanin_loi-aarch64-linux-gnu
@@ -76,7 +76,7 @@ jobs:
           (cd "$D" && find . -type f ! -name SHA256SUMS -printf '%P\n' | sort | xargs sha256sum > SHA256SUMS && sha256sum -c --quiet SHA256SUMS)
           echo "ten=banin-rust-oracle-${CAY:0:12}" >> "$GITHUB_OUTPUT"
           cat "$D/NGUON"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:
           name: ${{ steps.goi.outputs.ten }}

@@ -23,6 +23,7 @@ const TOKEN: Record<string, string> = {
   '--gtdd-tang-cot-phai': '41',
   '--gtdd-chu-ban-do': '#222',
   '--gtdd-nen-kinh': 'rgba(255,255,255,.88)',
+  '--gtdd-nen-kinh-dac': 'rgba(255,255,255,.98)',
   '--gtdd-vien-kinh': 'rgba(255,255,255,.65)',
   '--gtdd-nen-bat': 'rgba(0,0,0,.14)',
   '--gtdd-nen-re-kinh': 'rgba(255,255,255,.6)',
@@ -46,6 +47,7 @@ describe('token giao diện đợt 2 (#1049)', () => {
     const toi: Record<string, string> = {
       '--gtdd-chu-ban-do': '#ececec',
       '--gtdd-nen-kinh': 'rgba(33,33,33,.92)',
+      '--gtdd-nen-kinh-dac': 'rgba(33,33,33,.98)',
       '--gtdd-vien-kinh': 'rgba(255,255,255,.18)',
       '--gtdd-nen-bat': 'rgba(255,255,255,.16)',
       '--gtdd-nen-re-kinh': 'rgba(255,255,255,.10)',
