@@ -131,3 +131,8 @@ def test_dependabot_khong_tu_chan():
     r = chon.chon(["requirements.txt", "requirements-e2e.txt", "constraints.txt"])
     assert r["phu_thuoc"] and not r["can_kiem_tong"]
 
+
+
+def test_lockfile_vo_app_khong_tu_chan():
+    r = chon.chon(["vo_app/package-lock.json", "vo_app/src-tauri/Cargo.lock"])
+    assert not r["can_kiem_tong"] and r["phu_thuoc"] and r["vitest"], r
