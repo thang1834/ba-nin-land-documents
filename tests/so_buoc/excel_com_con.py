@@ -1,0 +1,86 @@
+"""Tiến trình con chạy Excel COM thật cho ca_kiem_cheo_b5.excel() — đọc JSON ở stdin:
+{"tep": đường dẫn file, "viec": [[...]...], "tep_pid": file ghi PID của EXCEL.EXE}.
+
+Vì sao tiến trình riêng: lệnh COM kẹt (hộp thoại modal, Excel chết nửa chừng) không ném lỗi,
+_com_lai không cứu được và worker xdist treo vô hạn (Kiểm #717/#718/#719 — faulthandler #719
+chỉ rõ test_rust_trung_python kẹt trong ca Excel này từ đầu). Tiến trình cha giữ khóa
+_khoa_excel, đặt hạn giờ và giết cả tiến trình con lẫn EXCEL.EXE (PID ghi ra tep_pid ngay khi
+DispatchEx xong, vì COM server do DCOM khởi động, không nằm trong cây tiến trình con) khi quá
+hạn — test đỏ rõ ràng thay vì treo cả Kiểm tổng."""
+
+import json
+import sys
+
+
+def _com_lai(viec, lan=20):
+    """Gọi một lệnh COM, Excel bận thì chờ rồi gọi lại: Excel đang xử lý lệnh khác trả
+    RPC_E_CALL_REJECTED (0x80010001) / RPC_E_SERVERCALL_RETRYLATER (0x8001010A) /
+    RPC_E_DISCONNECTED (0x80010108, tiến trình vừa thoát) — flake Kiểm #687/#689, Quit cũng bị
+    từ chối nên Excel còn sống giữ file. Chỉ thử lại đúng ba mã đó, tối đa ~10 giây; lỗi khác,
+    hoặc hết lượt thử lại, vẫn ném ra — không che lỗi thật. Lệnh kẹt hẳn không ném lỗi thì hạn
+    giờ của tiến trình cha xử lý (giết cả cây), không phải hàm này."""
+    import time
+
+    import pythoncom
+    for i in range(lan):
+        try:
+            return viec()
+        except pythoncom.com_error as e:
+            if e.hresult not in (-2147418111, -2147417846, -2147417848) or i == lan - 1:
+                raise
+            time.sleep(0.5)
+
+
+def _ghi_pid_excel(xl, tep_pid):
+    """Ghi PID của EXCEL.EXE để tiến trình cha giết được khi COM kẹt; không ghi được cũng không
+    chặn ca kiểm (cha vẫn giết được tiến trình con, Excel sót lại giữ file thì test đỏ rõ)."""
+    try:
+        import ctypes
+        pid = ctypes.c_ulong()
+        ctypes.windll.user32.GetWindowThreadProcessId(int(xl.Hwnd), ctypes.byref(pid))
+        if pid.value:
+            with open(tep_pid, 'w', encoding='ascii') as f:
+                f.write(str(pid.value))
+    except Exception:
+        pass
+
+
+def main():
+    yeu_cau = json.load(sys.stdin)
+    import pythoncom
+    import win32com.client
+    pythoncom.CoInitialize()
+    try:
+        xl = _com_lai(lambda: win32com.client.DispatchEx('Excel.Application'))
+        _ghi_pid_excel(xl, yeu_cau['tep_pid'])
+        try:
+            _com_lai(lambda: setattr(xl, 'Visible', False))
+            _com_lai(lambda: setattr(xl, 'DisplayAlerts', False))
+            # không hộp thoại modal nào được chặn Workbooks.Open/Save vô hạn (macro, link ngoài,
+            # sự kiện workbook) — DisplayAlerts=False chưa đủ cho các hộp này (Kiểm #717)
+            _com_lai(lambda: setattr(xl, 'AutomationSecurity', 3))   # msoAutomationSecurityForceDisable
+            _com_lai(lambda: setattr(xl, 'AskToUpdateLinks', False))
+            _com_lai(lambda: setattr(xl, 'EnableEvents', False))
+            wb = _com_lai(lambda: xl.Workbooks.Open(yeu_cau['tep'], 0, False))
+            for v in yeu_cau['viec']:
+                if v[0] == 'o':
+                    _com_lai(lambda v=v: setattr(wb.Worksheets(v[1]).Range(v[2]), 'Value', v[3]))
+                elif v[0] == 'them':
+                    _com_lai(lambda v=v: setattr(wb.Worksheets.Add(After=wb.Worksheets(wb.Worksheets.Count)), 'Name', v[1]))
+                elif v[0] == 'xoa':
+                    _com_lai(lambda v=v: wb.Worksheets(v[1]).Delete())
+            _com_lai(wb.Save)
+            _com_lai(lambda: wb.Close(False))
+        except BaseException:
+            try:
+                _com_lai(xl.Quit)      # đóng Excel để không giữ file, nhưng không che lỗi gốc ở trên
+            except Exception:
+                pass
+            raise
+        _com_lai(xl.Quit)
+    finally:
+        pythoncom.CoUninitialize()
+
+
+if __name__ == '__main__':
+    main()

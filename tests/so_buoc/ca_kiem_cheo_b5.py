@@ -3,9 +3,15 @@ mở, sửa, lưu trong Excel (chuỗi dùng chung, kiểu ô, calcChain, phần
 thôn (chỉ trên Windows cài Excel — COM qua pywin32); và ca bản Rust nhường SAU khi đã ghi sổ / báo cáo (file tóm tắt bị một thư mục
 chiếm chỗ): hoàn tác phải trả cây về như cũ trước khi bản Python chạy lại. Nạp ở cuối ca_buoc.py."""
 
+import contextlib
+import json
 import os
 import re
+import subprocess
+import sys
+import tempfile
 import zipfile
+from pathlib import Path
 
 from ca_buoc import AP, BA, BC, DK, N, SO, co_bao_cao, noi, them, thay_json, xa, _bg_ngay
 
@@ -22,55 +28,92 @@ def _co_excel():
     return True
 
 
-def _com_lai(viec, lan=20):
-    """Gọi một lệnh COM, Excel bận thì chờ rồi gọi lại: nhiều worker xdist cùng DispatchEx trên một máy, Excel đang xử lý
-    lệnh khác trả RPC_E_CALL_REJECTED (0x80010001, "Call was rejected by callee") / RPC_E_SERVERCALL_RETRYLATER
-    (0x8001010A) / RPC_E_DISCONNECTED (0x80010108, tiến trình vừa thoát) — flake Kiểm #687/#689, Quit cũng bị từ chối
-    nên Excel còn sống giữ file. Chỉ thử lại đúng ba mã bận/mất kết nối đó, tối đa ~10 giây; lỗi khác, hoặc hết lượt
-    thử lại, vẫn ném ra như cũ — không che lỗi thật của ca kiểm."""
-    import time
 
-    import pythoncom
-    for i in range(lan):
+@contextlib.contextmanager
+def _khoa_excel():
+    """Một Excel COM tại một thời điểm trên cả máy, kể cả 4 worker xdist: flake Kiểm #687/#689
+    (RPC_E_CALL_REJECTED / RPC_E_DISCONNECTED khi nhiều worker cùng DispatchEx) và Kiểm #717 treo
+    ở ~60% với Windows fatal exception 0x80010108 rồi đứng yên gần 2 giờ — lệnh COM kẹt không ném
+    lỗi nên thử-lại-COM không cứu được, chỉ còn cách không cho các Excel giẫm nhau. Khóa file qua
+    msvcrt (Windows), chờ tối đa 600 giây rồi ném lỗi rõ ràng thay vì treo vô hạn; máy không phải
+    Windows thì không có ca Excel thật nên khóa là no-op."""
+    if os.name != 'nt':
+        yield
+        return
+    import msvcrt
+    import time
+    tep = open(os.path.join(tempfile.gettempdir(), 'banin-test-excel-com.lock'), 'a+b')
+    try:
+        han = time.monotonic() + 600
+        while True:
+            try:
+                tep.seek(0)
+                msvcrt.locking(tep.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if time.monotonic() >= han:
+                    raise TimeoutError('Chờ khóa Excel COM quá 600 giây — một worker khác đang giữ Excel (treo?)')
+                time.sleep(0.5)
         try:
-            return viec()
-        except pythoncom.com_error as e:
-            if e.hresult not in (-2147418111, -2147417846, -2147417848) or i == lan - 1:
-                raise
-            time.sleep(0.5)
+            yield
+        finally:
+            tep.seek(0)
+            msvcrt.locking(tep.fileno(), msvcrt.LK_UNLCK, 1)
+    finally:
+        tep.close()
+
+
+def _giet(pid):
+    """Giết cả cây tiến trình theo PID (taskkill /T trên Windows, kill thường nơi khác)."""
+    if not pid:
+        return
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'],
+                       stdin=subprocess.DEVNULL, capture_output=True)
+    else:
+        with contextlib.suppress(OSError):
+            os.kill(pid, 9)
 
 
 def excel(ten, *viec):
     """Mở db/ten bằng Excel thật, làm các việc rồi lưu (Excel ghi lại toàn bộ gói). viec: ('o', sheet, ô, giá trị) | ('them', tên sheet)
-    | ('xoa', sheet) | ('luu',) chỉ lưu."""
+    | ('xoa', sheet) | ('luu',) chỉ lưu.
+
+    COM chạy trong tiến trình con (excel_com_con.py) có hạn giờ BANIN_TEST_EXCEL_GIAY (mặc định
+    120 giây): lệnh COM kẹt không ném lỗi nên thử-lại-COM/khóa file không cứu được worker xdist
+    (Kiểm #717/#718/#719 treo gần 2 giờ mỗi lần, faulthandler #719 chỉ rõ ca này). Quá hạn thì
+    giết cả tiến trình con lẫn EXCEL.EXE (PID con ghi ra file) rồi ném TimeoutError — test đỏ
+    rõ ràng thay vì treo cả Kiểm tổng. Khóa một-Excel giữ ở tiến trình cha suốt lượt chạy con."""
     def f(db):
-        import pythoncom
-        import win32com.client
-        pythoncom.CoInitialize()
-        try:
-            xl = _com_lai(lambda: win32com.client.DispatchEx('Excel.Application'))
+        han = float(os.environ.get('BANIN_TEST_EXCEL_GIAY', '120'))
+        with _khoa_excel(), tempfile.TemporaryDirectory(prefix='banin-excel-com-') as tam:
+            tep_pid = str(Path(tam) / 'excel.pid')
+            con = subprocess.Popen(
+                [sys.executable, str(Path(__file__).with_name('excel_com_con.py'))],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding='utf-8', errors='replace')
+            yeu_cau = json.dumps({'tep': str((db / ten).resolve()),
+                                  'viec': [list(v) for v in viec], 'tep_pid': tep_pid},
+                                 ensure_ascii=False)
             try:
-                _com_lai(lambda: setattr(xl, 'Visible', False))
-                _com_lai(lambda: setattr(xl, 'DisplayAlerts', False))
-                wb = _com_lai(lambda: xl.Workbooks.Open(str((db / ten).resolve()), 0, False))
-                for v in viec:
-                    if v[0] == 'o':
-                        _com_lai(lambda v=v: setattr(wb.Worksheets(v[1]).Range(v[2]), 'Value', v[3]))
-                    elif v[0] == 'them':
-                        _com_lai(lambda v=v: setattr(wb.Worksheets.Add(After=wb.Worksheets(wb.Worksheets.Count)), 'Name', v[1]))
-                    elif v[0] == 'xoa':
-                        _com_lai(lambda v=v: wb.Worksheets(v[1]).Delete())
-                _com_lai(wb.Save)
-                _com_lai(lambda: wb.Close(False))
-            except BaseException:
-                try:
-                    _com_lai(xl.Quit)      # đóng Excel để không giữ file, nhưng không che lỗi gốc ở trên
-                except Exception:
-                    pass
-                raise
-            _com_lai(xl.Quit)
-        finally:
-            pythoncom.CoUninitialize()
+                _, loi = con.communicate(yeu_cau, timeout=han)
+            except subprocess.TimeoutExpired:
+                pid_excel = None
+                with contextlib.suppress(OSError, ValueError):
+                    pid_excel = int(Path(tep_pid).read_text(encoding='ascii').strip())
+                _giet(pid_excel)       # EXCEL.EXE trước: nó giữ file, con chỉ chờ COM trả lời
+                _giet(con.pid)
+                loi = ''
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    _, loi = con.communicate(timeout=30)
+                raise TimeoutError(
+                    f'Excel COM quá {han:g} giây không xong ({ten}, việc {list(viec)!r}) — '
+                    f'đã giết tiến trình con {con.pid} và EXCEL.EXE {pid_excel}; '
+                    f'lỗi con in ra: {loi.strip()[-2000:] or "(trống)"}')
+            if con.returncode:
+                raise RuntimeError(
+                    f'Excel COM tiến trình con lỗi mã {con.returncode} ({ten}, việc {list(viec)!r}):\n'
+                    f'{loi.strip()[-4000:]}')
     return f
 
 
