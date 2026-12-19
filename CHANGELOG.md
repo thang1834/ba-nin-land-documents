@@ -18,6 +18,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bảo mật phụ thuộc: bump cookie 0.18.2→0.18.4 (vo_app/src-tauri) và cross-spawn 7.0.6→7.1.2 (vo_app) thay PR Dependabot #1172/#1173 conflict sau rewrite lịch sử; Kiểm nhanh ánh xạ lockfile vo_app tới kiểm phụ thuộc + vitest.
 - Cấu trúc: gộp `mau/` (3 file ví dụ VBDLIS Cẩm Lý) vào `data/templates/vbdlis/`,
   sửa đường dẫn trong docs và thêm ngoại lệ `.gitignore` cho thư mục con này.
 - Kiểm: sửa gốc 4 FAILED subset #734.

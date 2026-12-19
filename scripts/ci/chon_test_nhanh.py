@@ -119,8 +119,10 @@ def chon(files):
             continue
         if f in ("requirements.txt", "requirements-cpu.txt", "requirements-e2e.txt", "constraints.txt",
                  "trung_tam/requirements.txt", "ui/web/package.json",
-                 "ui/web/package-lock.json"):
-            phu_thuoc = True; vitest = vitest or f.startswith("ui/")
+                 "ui/web/package-lock.json", "vo_app/package.json",
+                 "vo_app/package-lock.json", "vo_app/src-tauri/Cargo.toml",
+                 "vo_app/src-tauri/Cargo.lock"):
+            phu_thuoc = True; vitest = vitest or f.startswith(("ui/", "vo_app/"))
             continue
         if "migrations" in f or f.endswith(".sql"):
             pytest.add("tests/may_chu_trung_tam/test_nen*.py")
