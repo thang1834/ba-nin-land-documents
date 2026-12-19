@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Kiểm: sửa gốc 4 FAILED subset #734.
+  `test_don_anh_xoa_tep_duoi_khoa_theo_sha`: test ghép `classid`/`objid` của `pg_locks`
+  trong SQL thành bigint có dấu rồi so với số khóa không dấu — `khoa_chung.so` âm thì
+  không bao giờ khớp, dù `pg_stat_activity` thấy luồng cửa đang chờ advisory lock;
+  nay ghép hai nửa 32-bit ở Python (và `_cho_khoa_tep` của `test_nen_hang_viec` so từng
+  nửa, cùng mẫu lỗi tiềm ẩn). `test_rust_trung_python[0]`/`[1]`/`[6]`: tiến trình con
+  Excel COM đọc JSON stdin theo locale Windows (không thừa hưởng `-X utf8` của pytest
+  cha) làm mojibake tên sheet tiếng Việt → `Worksheets(tên)` `DISP_E_BADINDEX` tất
+  định, thử lại không cứu được; nay cha gửi JSON ASCII thuần + spawn `-X utf8`, con tự
+  giải mã `stdin.buffer` UTF-8, lỗi COM còn lại in danh sách sheet thật. Thêm 1 test
+  đơn vị cho đường đọc yêu cầu này, README 5247 → 5248 test.
+
 - Chuẩn bị mở public: thêm LICENSE Apache-2.0 (chờ Walter chốt loại trước khi gộp) và workflow Gán nhãn PR (pull_request_target) bỏ PAT, chỉ dùng GITHUB_TOKEN.
 
 - Tài liệu: tách `CHANGELOG.md` (518 dòng / 52.044 byte, quá ngưỡng 500 dòng / 50 KB)
