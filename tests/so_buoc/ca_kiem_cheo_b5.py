@@ -83,38 +83,56 @@ def excel(ten, *viec):
     120 giây): lệnh COM kẹt không ném lỗi nên thử-lại-COM/khóa file không cứu được worker xdist
     (Kiểm #717/#718/#719 treo gần 2 giờ mỗi lần, faulthandler #719 chỉ rõ ca này). Quá hạn thì
     giết cả tiến trình con lẫn EXCEL.EXE (PID con ghi ra file) rồi ném TimeoutError — test đỏ
-    rõ ràng thay vì treo cả Kiểm tổng. Khóa một-Excel giữ ở tiến trình cha suốt lượt chạy con."""
+    rõ ràng thay vì treo cả Kiểm tổng. Khóa một-Excel giữ ở tiến trình cha suốt lượt chạy con.
+    Tiến trình con thoát lỗi (RuntimeError, Kiểm #729: 4 phần test_rust_trung_python) thì thử
+    lại đúng một lần với Excel mới, file khôi phục nguyên trạng trước lượt thử lại (việc 'them'/
+    'xoa' không bị áp hai lần); lỗi cả hai lượt mới ném, kèm lỗi cả hai. Quá hạn không thử lại."""
     def f(db):
         han = float(os.environ.get('BANIN_TEST_EXCEL_GIAY', '120'))
-        with _khoa_excel(), tempfile.TemporaryDirectory(prefix='banin-excel-com-') as tam:
-            tep_pid = str(Path(tam) / 'excel.pid')
-            con = subprocess.Popen(
-                [sys.executable, str(Path(__file__).with_name('excel_com_con.py'))],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                text=True, encoding='utf-8', errors='replace')
-            yeu_cau = json.dumps({'tep': str((db / ten).resolve()),
-                                  'viec': [list(v) for v in viec], 'tep_pid': tep_pid},
-                                 ensure_ascii=False)
+        goc = (db / ten).read_bytes()
+        loi_truoc = None
+        for luot in (1, 2):
+            if luot == 2:
+                (db / ten).write_bytes(goc)
             try:
-                _, loi = con.communicate(yeu_cau, timeout=han)
-            except subprocess.TimeoutExpired:
-                pid_excel = None
-                with contextlib.suppress(OSError, ValueError):
-                    pid_excel = int(Path(tep_pid).read_text(encoding='ascii').strip())
-                _giet(pid_excel)       # EXCEL.EXE trước: nó giữ file, con chỉ chờ COM trả lời
-                _giet(con.pid)
-                loi = ''
-                with contextlib.suppress(subprocess.TimeoutExpired):
-                    _, loi = con.communicate(timeout=30)
-                raise TimeoutError(
-                    f'Excel COM quá {han:g} giây không xong ({ten}, việc {list(viec)!r}) — '
-                    f'đã giết tiến trình con {con.pid} và EXCEL.EXE {pid_excel}; '
-                    f'lỗi con in ra: {loi.strip()[-2000:] or "(trống)"}')
-            if con.returncode:
-                raise RuntimeError(
-                    f'Excel COM tiến trình con lỗi mã {con.returncode} ({ten}, việc {list(viec)!r}):\n'
-                    f'{loi.strip()[-4000:]}')
+                _excel_mot_luot(db, ten, viec, han)
+                return
+            except RuntimeError as e:
+                if luot == 2:
+                    raise RuntimeError(f'{e}\n(lượt thử lại sau lỗi lượt đầu: {loi_truoc})') from e
+                loi_truoc = e
     return f
+
+
+def _excel_mot_luot(db, ten, viec, han):
+    with _khoa_excel(), tempfile.TemporaryDirectory(prefix='banin-excel-com-') as tam:
+        tep_pid = str(Path(tam) / 'excel.pid')
+        con = subprocess.Popen(
+            [sys.executable, str(Path(__file__).with_name('excel_com_con.py'))],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding='utf-8', errors='replace')
+        yeu_cau = json.dumps({'tep': str((db / ten).resolve()),
+                              'viec': [list(v) for v in viec], 'tep_pid': tep_pid},
+                             ensure_ascii=False)
+        try:
+            _, loi = con.communicate(yeu_cau, timeout=han)
+        except subprocess.TimeoutExpired:
+            pid_excel = None
+            with contextlib.suppress(OSError, ValueError):
+                pid_excel = int(Path(tep_pid).read_text(encoding='ascii').strip())
+            _giet(pid_excel)       # EXCEL.EXE trước: nó giữ file, con chỉ chờ COM trả lời
+            _giet(con.pid)
+            loi = ''
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                _, loi = con.communicate(timeout=30)
+            raise TimeoutError(
+                f'Excel COM quá {han:g} giây không xong ({ten}, việc {list(viec)!r}) — '
+                f'đã giết tiến trình con {con.pid} và EXCEL.EXE {pid_excel}; '
+                f'lỗi con in ra: {loi.strip()[-2000:] or "(trống)"}')
+        if con.returncode:
+            raise RuntimeError(
+                f'Excel COM tiến trình con lỗi mã {con.returncode} ({ten}, việc {list(viec)!r}):\n'
+                f'{loi.strip()[-4000:]}')
 
 
 def thu_muc(*duong):
