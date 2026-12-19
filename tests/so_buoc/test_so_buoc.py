@@ -314,7 +314,7 @@ def test_excel_com_loi_thu_lai_mot_lan_khoi_phuc_file(tmp_path, monkeypatch):
     monkeypatch.setattr(B5, '_excel_mot_luot', qua_han)
     with pytest.raises(TimeoutError):
         B5.excel('so.xlsx', ('luu',))(tmp_path)
-    assert len(lan) == 3
+    assert len(lan) == 4   # TimeoutError cũng thử lại đủ 4 lượt như RuntimeError (Kiểm #731)
 
 
 def test_excel_com_con_doc_yeu_cau_utf8_ten_sheet_tieng_viet():
