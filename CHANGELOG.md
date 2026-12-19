@@ -11,9 +11,18 @@ phát hành, mục mới ghi theo version đó ở đầu file.
 Quy tắc tách file: khi file này dài quá khoảng 500 dòng hoặc 50 KB, giữ `Unreleased`
 và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang `docs/changelog/`
 (một file cho mỗi version, hoặc theo năm nếu chưa có version) và để lại mục lục liên kết
-ở cuối file. Hiện tại file chưa tới ngưỡng đó nên chưa tách.
+ở cuối file. Đã tách lần đầu 20/12/2026 khi file tới 518 dòng / 52.044 byte: file này
+giữ `Unreleased` + Đợt 19 (đợt gần nhất), Đợt 1–18 chuyển nguyên văn sang
+[docs/changelog/2026.md](docs/changelog/2026.md) (chưa có version nên tách theo năm),
+mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch sử, chỉ chuyển chỗ.
 
 ## [Unreleased]
+
+- Tài liệu: tách `CHANGELOG.md` (518 dòng / 52.044 byte, quá ngưỡng 500 dòng / 50 KB)
+  theo quy tắc đã ghi ở đầu file — giữ `Unreleased` + Đợt 19 ở file chính, Đợt 1–18
+  chuyển nguyên văn sang `docs/changelog/2026.md`, mục lục liên kết ở cuối file chính;
+  `docs/bang-viec.md` cập nhật trạng thái tới `main` `4192b86` (#1169 gộp 00:03
+  20/12/2026, subset Kiểm #734 đang chạy, chưa deploy — VPS vẫn `879f054a5`).
 
 - Kiểm: sửa 5 FAILED subset #733 trên main 99a4af1 (3 passed/5 failed).
   `test_chuoi_nhap_trung_ban_python`: kỳ vọng `to_them` cập nhật hậu kiểm #1115 —
@@ -313,206 +322,25 @@ PR gộp: #1002 (chưa gộp).
 - Test mới 9 test (09/12/2026) (`tests/may_chu_trung_tam/test_cua_rust_chuyen.py` — thường có xoay/nắn + đang chụp cũ, thẻ GT thiếu cache, rỗng → 409, thôn đang OCR → 409, lọc `ids`/`nguoi`, trùng mã + thiếu mã, `can_kiem`, đang chụp mới, thiếu ảnh trang) + 10 unit test Rust (`tep/ghep_pdf.rs` 4, `tuyen_ghi/tiep_nhan_chuyen.rs` 6); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
 - Tổng kết đợt: 285/287 tuyến có bản Rust (84 đọc / 176 ghi / 25 tệp, 2 chưa chuyển: sức khỏe, `buoc-0`); README 5.047 test (09/12/2026).
 
-## Đợt 18 — 09/12/2026: VBDLIS `cau-hinh` ×2 sang Rust (2 tuyến)
+## Mục lục các đợt cũ
 
-PR gộp: #1001.
+Các đợt dưới đây đã chuyển nguyên văn sang [docs/changelog/2026.md](docs/changelog/2026.md) ngày 20/12/2026:
 
-- Cả 2 tuyến cấu hình VBDLIS theo địa bàn có bản Rust, 1 PR: `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh` (`tuyen/dia_ban.rs::cau_hinh_vbdlis` — đọc cột `dia_ban.cau_hinh_vbdlis`, giữ nguyên chữ JSONB và thứ tự khóa của `ra_cau_hinh`) và `PUT /api/v1/quan-tri-dia-ban/vbdlis/cau-hinh` (`tuyen_ghi/quan_tri_dia_ban.rs::sua_vbdlis` — chỉ quản trị viên, khóa dòng địa bàn `FOR UPDATE` trước khi kiểm khuôn, ghi đè toàn bộ cột, `phien_ban_cau_hinh` tự tăng 1, nhật ký trước/sau, không Idempotency-Key / sự kiện như bản Python).
-- Khuôn kiểm viết lại đúng câu pydantic 2.13.5 (bản ghim của repo, đã đo bằng probe): lỗi theo thứ tự khai của mô hình, khóa lạ sau cùng theo thứ tự gửi lên (kể cả mô hình con `nguon_goc` / `thoi_han` / `so_bien_nhan`); ngày kiểm lại kiểm mẫu rồi mới ngày thật (năm, tháng, ngày); số phải đổi kiểu (`"5"` / 5.0 / true, số ngoài i64, -1, 1.5) thì nhường Python; cấu hình rỗng `{}` hợp lệ (mọi trường cho None, về mặc định).
-- Không migration mới (cột JSONB đã có từ #991); cửa Rust **tắt mặc định** (tuyến ghi ở lại Python); bật tuyến ghi chỉ sau khi parity test đậu trên máy quản trị với dữ liệu thật.
-- Test mới 2 test (09/12/2026) (`test_cua_rust_vbdlis_cau_hinh.py` 2 — chuỗi GET + PUT so trả lời và ảnh chụp mọi bảng, PUT thành công so nhật ký trước/sau và phiên bản) + 3 unit test Rust (`kiem_cau_hinh` đúng câu lỗi / ngày / số nhường, thứ tự khóa trả lời GET); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
-- Tổng kết đợt: 284/287 tuyến có bản Rust (84 đọc / 175 ghi / 25 tệp, 3 chưa chuyển: sức khỏe, `buoc-0`, `chuyen`); README 5.038 test (09/12/2026).
-## Đợt 17 — 09/12/2026: Gói vùng tạm cho máy thợ sang Rust (1 tuyến)
-
-PR gộp: #1000.
-
-- `GET /api/v1/tho/viec/{id}/goi` (`tep/goi.rs`, cờ `ghi` — tuyến tệp có ghi, mặc định Python) có bản Rust: khóa việc đang giữ (409 `mat_viec` kèm việc hiện tại), chuẩn hóa việc OCR (tệp kèm việc → hồ sơ quét của thôn, `chuan_hoa_viec_ocr`), dựng cây địa bàn (`dia_ban.json` + Biểu 1 + `thon.json`), JSON hồ sơ + bảng rà soát của phiên, lô OCR thì cất bản gốc manifest / tong_ket vào kho (`ghi_goc_lo`), ZIP cả cây rồi khóa máy thợ chỉ tải được đúng các tệp này (`ghi_tep_goi`, `GET /tho/tep/{sha256}`).
-- Lõi dùng lại: `tep/goi_zip.rs` (`GoiZip`, `Nguon::Byte`), `rd::dong` / `rd::cac_bang` / `rd::doc_bang` + `so_sach::ra_soat::{tao, sua}` (nhóm A đã cổng RS / review), `cau_hinh::duong_dan` (`cua_dia_ban`, `thu_muc_dot`), `loi::ma::ten_thu_muc_ho_so`; không migration mới; `tuyen_ghi::kho` mở `pub(crate)` cho `kho::nhan`, hai hằng `DON_TEP_GOI` / `THEM_TEP_GOI` mở `pub(crate)`.
-- Quyết định đã chốt: ZIP parity so theo **cấu trúc sau giải nén** (như nhóm A đã chốt 07/12) — gói Rust STORED thay vì DEFLATED, mọi mục cùng mốc giờ 1980; cửa Rust **tắt mặc định** (công tắc `ghi`), bật sau khi test parity pass trên máy quản trị với dữ liệu thật (KT-1 / CN-6).
-- Test mới 12 test (09/12/2026) (`tests/may_chu_trung_tam/test_cua_rust_goi.py` — OCR thường / lô + `goc_lo` / chuẩn hóa / chỉ tạo rà soát / Bước 1 phân loại + đã làm + tách thôn cũ / đọc bản đồ ± ghi đè / dgn cho sẵn / lỗi 422-409-403-404-401); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
-- Tổng kết đợt: 282/287 tuyến có bản Rust (83 đọc / 174 ghi / 25 tệp, 5 chưa chuyển: VBDLIS `cau-hinh` ×2, sức khỏe, `buoc-0`, `chuyen`); README 5.036 test (09/12/2026).
-
-## Đợt 16 — 07/12/2026: Nhóm A — chia/gộp bảng rà soát sang Rust (7 tuyến)
-
-PR gộp: #997.
-
-- Cả 7 tuyến `trung_tam/routers/ra_soat_chia_gop.py` có bản Rust, 1 PR: A1 `GET …/chia-gop` (`tuyen/chia_gop.rs::tong_quan`, liệt kê lần chia qua CSDL `tep_dia_ban` như bản Python), A2 `POST …/chia`, A3 `GET …/{mã}/zip` (`tep/chia.rs::tai_zip`, cờ `ghi`), A4 `POST …/ve-tai` (`tuyen_ghi/chia_gop.rs::cap_ve_tai`), A5 `PUT …/nap` (thân .xlsx ≤ 30 MB, tối đa 30 bảng, nhánh rẽ riêng không gom thân), A6 `POST …/so-sanh` (`gop_ket_qua_so` UNLOGGED), A7 `POST …/ghi` (kiểm từng ô, khóa `FOR UPDATE`, `_ap_dung` bản máy chủ — ô người khác vừa sửa thì giữ của họ + cảnh báo, dòng vừa bị sửa thì không xóa).
-- Lõi dùng lại: `loi::ui_core::chia_gop`, `so_sach::chia` (thêm `cac_lan_chia`, `ke_hoach_zip`, `danh_dau_da_gop`, `ung_vien_goc`, `doc_bang_tra_ve` + cầu nối `doc_json` / `thu_muc_phien` cho `may_chu`, 12 unit test Rust) và `tep/goi_zip.rs`; thêm `dong_hien_tai` vào `tuyen/ra_soat_dong.rs`; không migration mới.
-- Quyết định đã chốt (07/12): parity ZIP so theo **cấu trúc sau giải nén** (danh sách file, tên sheet, số dòng, giá trị ô, manifest), không đòi trùng sha256 cả gói — riêng đường vé-tai phát lại đúng từng byte đã giữ; cửa Rust **tắt mặc định** (tuyến ghi ở lại Python); CN-6 nghiệm thu tay trên máy quản trị do Walter chạy, sau khi gộp và trước khi bật tuyến ghi nào; A1 bật riêng sau khi parity test đậu (KT-1).
-- Test mới 47 test (07/12/2026) (`test_cua_rust_chia_gop_a1a2.py` 3, `test_cua_rust_chia_gop_a3a4.py` 12, `test_cua_rust_chia_gop_a5a6a7.py` 32 — kể cả ca ô người khác sửa sau lúc so ở A7, bài học #989); chưa chạy được từ cloud (cần cargo + CSDL thử + nhị phân trên máy quản trị).
-- Tổng kết đợt: 281/287 tuyến có bản Rust (83 đọc / 174 ghi / 24 tệp, 6 chưa chuyển: VBDLIS `cau-hinh` ×2, sức khỏe, `buoc-0`, `goi`, `chuyen`); README 5.024 test (07/12/2026).
-
-## Đợt 15 — 07/12/2026: VBDLIS Giai đoạn 2 — exporter CSV nạp extension
-
-PR gộp: #994.
-
-- Exporter mới `trung_tam/vbdlis_xuat_du_lieu.py`: xuất CSV 19 cột (chuẩn chính, utf-8-sig) từ danh sách TB + cấu hình `dia_ban.cau_hinh_vbdlis` (Giai đoạn 1); 1 dòng Người nộp + dòng Chủ + dòng Thửa mỗi TB, giống `json2xlsx.py` (mốc 07/12).
-- Số biên nhận theo cấu hình: `thua_dau` (Cẩm Lý) / `noi_moi_thua` (Việt Yên, dạng nối `-` — CHƯA XÁC MINH trên VBDLIS thật); MĐSD đất ở `giu_ont` / `doi_odt`; nguồn gốc / thời hạn để trống để extension tự điền, trừ khi hồ sơ ghi khác chuẩn (mốc 07/12).
-- Loại TB thiếu dữ liệu (thiếu số TB / thửa / diện tích / CCCD, CCCD không khớp năm sinh-giới tính, trùng TB hoặc trùng CCCD + bộ thửa) vào `khong-xuat-<đợt>.csv` kèm lý do; thiếu ngày sinh thì xuất kèm cờ `Cần xem` trong Ghi chú (mốc 07/12).
-- Chia phần liên tiếp, cân theo số thửa, giữ thứ tự TB (`--phan N`); kèm `danh-sach-<đợt>.csv` 12 cột (mốc 07/12).
-- CLI `scripts/vbdlis_xuat_du_lieu.py` (chạy trên máy quản trị); test mới 13 test (`tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py`, thuần Python, không cần CSDL) — 13 passed (mốc 07/12/2026).
-- Chưa làm: nối CSDL (chưa rõ dữ liệu Cẩm Lý đã ở PostgreSQL chưa), thư mục `TB <số>/` (chưa rõ file ký số ở đâu), API `GET /api/v1/vbdlis/du-lieu`, kiểm parity với file skill của đợt Cẩm Lý thật. Xem `docs/vbdlis-xuat-du-lieu.md` mục 5 (mốc 07/12).
-- Tổng kết đợt: README 4.977 test (07/12/2026).
-
-## Đợt 14 — 07/12/2026: VBDLIS Giai đoạn 0 + 1 — đưa bộ Điền Nhanh vào repo, cấu hình theo địa bàn
-
-PR gộp: #988, #991 (điền số PR Giai đoạn 1 khi mở PR).
-
-- Bộ công cụ VBDLIS Điền Nhanh (Cẩm Lý, extension MV3 v1.0.0 + skill Claude + file Excel mẫu) đưa nguyên vẹn vào `tools/vbdlis-dien-nhanh/`; workflow kiểm tra manifest + đóng gói zip (mốc 07/12; #988).
-- Cấu hình VBDLIS theo địa bàn: cột `dia_ban.cau_hinh_vbdlis` (JSONB), gieo Cẩm Lý (07519) + Việt Yên (07777) đúng giá trị hard-code cũ, Nghĩa Phương chờ kiểm lại; quản trị viên sửa ở trang Quản trị địa bàn (có nhật ký), máy thợ đọc qua `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh` (mốc 07/12; #991).
-- Tổng kết đợt: 287 tuyến Python (272 có bản Rust, 15 chưa chuyển); README 4.925 test (07/12/2026).
-
-## Đợt 13 — 06–07/12/2026: gộp 5 PR Rust — Tiếp nhận, Quản trị, kiểm trùng bàn giao, Nhập đơn QR
-
-PR gộp: #978, #981 – #984 (thay #977, #979, #980, #974).
-
-- Tiếp nhận: xem lịch sử hồ sơ và hoàn tác CN-11 (mốc 06/12; #978).
-- Quản trị › Hạn lưu: xóa ảnh đã bàn giao, xem trước trước khi Xóa theo hồ sơ; việc xóa thật theo hồ sơ vẫn ở bản Python (mốc 07/12; #981).
-- Tiếp nhận gửi trang bản Rust: giữ nguyên byte ảnh gốc, bóc EXIF (kể cả GPS), xếp việc ảnh trang cho máy thợ (mốc 07/12; #982).
-- Kiểm trùng xuyên trang (GET/POST) và ba GET Bước 5 bàn giao: báo cáo gộp cả xã, bàn giao Drive (mốc 07/12; #983).
-- Nhập đơn: cắt thẻ trên trình duyệt, đọc QR bằng Rust, xếp việc ảnh đơn cho máy thợ; cửa Rust vẫn tắt mặc định, chỉ bật sau khi đo tỉ lệ đọc QR trên điện thoại thật (mốc 07/12; #984).
-- Tổng kết đợt: 268/285 tuyến có bản Rust (78 đọc, 167 ghi, 23 tệp, 3 chỉ-Rust, 17 chưa chuyển); README 4.911 test (lúc đó).
-
-## Đợt 12 — 27–28/11/2026: kiểm chéo Rust, loạt yêu cầu 27/11, kế hoạch cải thiện, tài liệu nghiệp vụ
-
-PR gộp: #757 – #835.
-
-- Kiểm chéo các phần Rust đã gộp (kho Drive, cửa Rust Nhập đơn / sổ bàn giao, việc nền, tripod, danh sách đã làm) — khớp bản Python, sửa các chỗ lệch (mốc 27/11; #741 – #754).
-- Giao diện gọi theo cấp địa bàn: phường → tổ dân phố, xã → thôn ở nhãn, cột, nút, thông báo và câu máy chủ (mốc 27/11, 28/11; #765, #773).
-- Quản trị › Bộ bản đồ chỉ còn bảng bộ, bấm một bộ mở hộp danh sách tờ; trang Bản đồ xem được mọi tờ của một bộ; nền OpenStreetMap hết "Access blocked" (mốc 27/11, 28/11; #763, #767, #778).
-- Nhập đơn: ô **Có chung quyền** in kèm Mẫu số 15a; Phiếu kê thửa đọc bằng RapidOCR trước, LLM chỉ khi không chắc; lưới nhiều thửa tự sắp Tờ rồi Thửa, bôi đen sửa nhiều ô (mốc 27/11, 28/11; #769, #772, #770, #779).
-- Kế hoạch cải thiện ([ke-hoach-cai-thien.md](docs/ke-hoach-cai-thien.md)): chữ phụ đậm hơn, giao diện tự thử lại khi máy chủ bận, bảng lệnh Ctrl K tìm hồ sơ cả địa bàn, chấm trạng thái máy thợ ở thanh bên, ảnh điện thoại chưa gửi không mất khi mất mạng, máy chủ tự lùi bản khi cập nhật hỏng, sổ tay sự cố (mốc 28/11; #788, #792, #811, #799, #808, #798, #800).
-- Nhật ký Quản trị tìm theo tên / Gmail / máy / giá trị, chia trang ở máy chủ; cùng địa bàn xem hồ sơ của nhau theo quyền địa bàn (mốc 28/11; #766, #774).
-- Máy thợ tự cập nhật nhị phân Rust, gói cài một file bằng Rust; giữ nhánh `python-cuoi` khi chuyển xong sang Rust (mốc 28/11; #782, #787).
-- Tài liệu: README viết lại ngắn, bộ tài liệu nghiệp vụ `docs/nghiep-vu/` (quy trình, quy tắc, yêu cầu chức năng / phi chức năng, từ điển dữ liệu); giao diện chốt dùng component chuẩn Nuxt UI v4 (mốc 28/11; #820, #821, #823, #824, #825).
-
-## Đợt 11 — 24–25/11/2026: gỡ 8501, Rust phần máy thợ / bản đồ, CI theo đợt
-
-PR gộp: #691 – #755.
-
-- Gỡ giao diện cục bộ 8501 và chế độ "Trên máy này": chỉ còn bản web trên máy chủ trung tâm (trình duyệt hoặc app Bá Nin) (mốc 25/11).
-- Trang Nhập đơn có **Phiếu kê thửa**: bà con tự ghi Tờ / Thửa, hệ thống đọc lại để đỡ gõ (mốc 24/11; #713).
-- Tiếp nhận và Nhập đơn: mọi người cùng địa bàn xem và sửa hồ sơ, đơn của nhau, không xóa (mốc 24/11; #714).
-- Tải gói hồ sơ báo cáo lớn đứt giữa chừng thì tải tiếp được (mốc 24/11; #724).
-- Phần Rust: đọc bản đồ DGN (`banin xuat-ban-do`), máy thợ `banin-tho`, `banin day-len` — bản đồ kiểm chéo lại đủ 211 file .dgn thật, kết quả trùng bản Python (mốc 24/11; #696, #702, #703, #704).
-- HTTPS từ Rust tới Google dùng rustls + graviola (người dùng chốt) (mốc 25/11; #734, #737).
-- GitHub Actions bị chặn hạn mức → `ui/web/dist` dựng tay; từ 25/11 CI **chạy theo đợt**, chạy tay trên `main` (mốc 24/11, 25/11).
-
-## Đợt 10 — 21–23/11/2026: bắt đầu chuyển sang Rust, gỡ kho Drive, nhật ký sửa
-
-PR gộp: #599 – #690.
-
-- Dò 4 góc GCN chịu bóng, ảnh GT hết bị cắt nửa thẻ (mốc 21/11).
-- Danh sách phân loại tô vàng cả dòng thửa đã có hồ sơ GCN/GT hoặc đơn ĐKĐĐ, cột *Tên hồ sơ* ghi mã (mốc 21/11).
-- Rà soát OCR: ô Diện tích tự đổi dấu phẩy; ô I gõ CCCD hoặc chọn **Chết** (mốc 21/11, 22/11).
-- Nhập đơn: đổi địa chỉ thửa sang thôn khác thì đổi luôn phiên (mốc 22/11).
-- Gỡ hẳn chế độ kho Drive (`KHO_BACKEND=drive`); dữ liệu trên Drive giữ nguyên (mốc 22/11).
-- Máy chủ kiểm thử token Drive định kỳ, báo ngay khi token hết hạn (mốc 22/11).
-- Nhật ký sửa: lịch sử từng ô, nút Lịch sử và khôi phục ở Rà soát OCR, trang Quản trị › Nhật ký (mốc 23/11; #638 – #641).
-- Kế hoạch Rust ([ke-hoach-rust.md](docs/ke-hoach-rust.md)): khung `rust/`, lõi nghiệp vụ, cửa Rust trước máy chủ Python, lệnh `banin buoc-1/2/5` — mặc định tắt, đưa lên Oracle ở trạng thái tắt (mốc 22/11, 23/11; #649, #651, #659, #680, #681).
-
-## Đợt 9 — 18–20/11/2026: báo cáo ngày, lưới kiểu Excel, bản đồ không cần mạng
-
-PR gộp: #471 – #598.
-
-- Báo cáo ngày trên bản web: kiểm lại số liệu, sheet **LƯU Ý** cho thửa ở tờ chưa gán thôn, ghi chú dưới bảng TỔNG HỢP, báo cáo chia theo ngày (mốc 18/11; #473).
-- Thông báo kết quả co chữ cho vừa trang, mỗi thông báo bắt đầu trang lẻ để in hai mặt (mốc 18/11).
-- Bản đồ: thửa không có trong danh sách phân loại vẫn quy chủ được (mốc 18/11).
-- Rà soát OCR chế độ Bảng gõ như Excel (dán khối, chuột phải thêm / xóa dòng, chọn nhiều dòng); phím tắt chung cho Sổ theo dõi, Nhập đơn, Tiếp nhận (mốc 18/11).
-- Rút chữ toàn giao diện cho ngắn gọn (mốc 18/11).
-- Bản web nhớ đăng nhập 7 ngày; bản đồ tải sẵn để tra không cần mạng; logo chung chữ T (mốc 19/11).
-- Trang Chạy bước OCR / Excel, Đổi tên theo mã GCN trên bản web dựng lại giống bản trên máy (mốc 19/11).
-- Tiếp nhận bỏ bước Hoàn tất; ảnh GT gửi nhanh hơn; Sổ theo dõi xem theo thôn / thôn cũ; báo cáo ngày tự cập nhật lúc 23:00 (mốc 20/11).
-
-## Đợt 8 — 16–17/11/2026: bỏ 8510, bỏ Bước 3, bản web
-
-PR gộp: #361 – #470.
-
-- Bỏ hẳn máy chủ tiếp nhận 8510: mọi việc điện thoại (tiếp nhận, chụp CCCD / ký, ký bù, tripod) qua máy chủ trung tâm + Bá Nin Quét (mốc 16/11).
-- Gỡ Bước 3 (in đơn Word hàng loạt từ sổ); đơn chỉ làm ở trang Nhập đơn. Bước 5 xuất thêm **Thông báo kết quả đăng ký đất đai** (mốc 16/11).
-- Đổi hướng so với 14/11: có **bản web** ở `/lam-viec/` của máy chủ trung tâm, trang đầu có nút tải app Windows và APK; tên miền banin.id.vn (mốc 16/11).
-- App Windows chỉ mở bản web, không chạy máy chủ giao diện trên máy (mốc 16/11).
-- Trang Quản trị trên bản web đủ các mục như bản trên máy (mốc 16/11).
-- Rà soát tính năng giữa các bản, ba lượt: Tiến độ, Báo cáo ngày, Chạy bước Excel / OCR, Bước 0, Đổi tên theo mã GCN, Nhập đơn trên bản web ngang bản trên máy; nhật ký chạy trực tiếp từ máy thợ (mốc 17/11; #426, #439, #467).
-- Nhập đơn trên bản web: người làm đơn chỉ thấy đơn của mình, quản trị viên xem tổng hợp (mốc 17/11 — từ 24/11 cùng địa bàn xem được của nhau).
-
-## Đợt 7 — 14–15/11/2026: máy chủ trung tâm, máy thợ, app tự cập nhật
-
-PR gộp: #270 – #360.
-
-- Học từ CamScan_v2 cho trang Tiếp nhận, Nhập đơn và trang điện thoại (mốc 14/11).
-- Sửa lỗi tách tên trên GCN làm nhiều hồ sơ bị coi nhầm "GT là người khác" khi điền O/P/Q (mốc 14/11).
-- Bàn giao: thanh *Bàn giao* ở Tiến độ, sổ bàn giao để báo cáo đã bàn giao không bàn giao lại (mốc 14/11).
-- Thông tin chủ của danh sách phân loại ghi **người đang sử dụng** (người khai đơn) (mốc 14/11).
-- Chốt hướng nhiều người: app + một **máy chủ trung tâm** (API + PostgreSQL trên Oracle A1 free) (mốc 14/11).
-- Bảng rà soát, hồ sơ, sổ theo dõi, Bước 5 vào CSDL máy chủ trung tâm; dựng máy chủ thật trên Oracle, sao lưu lên Drive (mốc 15/11; #329).
-- Máy thợ: máy Windows nhận việc nặng (Bước 4, Đổi tên theo mã GCN) từ hàng đợi máy chủ; app tự cập nhật cả vỏ lẫn thư mục (mốc 15/11 — từ 16/11 app chỉ mở bản web).
-
-## Đợt 6 — 13/11/2026: Bá Nin Quét, trang Quản trị, Hiện tất cả tờ
-
-PR gộp: #222 – #269.
-
-- App quét Mac / iPhone / Windows nhập vào kho, đổi tên **SmartDoc Scanner → Bá Nin Quét** (mốc 13/11).
-- Hộp hỏi / báo dùng component Nuxt UI thay `alert` / `confirm` của trình duyệt; mọi bảng có cột STT (mốc 13/11).
-- Trang điện thoại xoay ngang thì ký toàn màn hình (mốc 13/11).
-- Bước 1 tách theo thôn cũ, ô **Lọc theo chủ** (mốc 13/11).
-- Trang **Quản trị** (`/quan_tri`) gom quản trị địa bàn, kho và quản lý bản đồ, chỉ quản trị viên (mốc 13/11).
-- Bản đồ: công tắc **Hiện tất cả tờ**, rồi tăng tốc khi bật (mốc 13/11).
-- Chia / Gộp bảng rà soát cho nhiều người cùng làm (mốc 13/11).
-- Cách làm của trang Rà soát OCR chuyển sang Hỏi đáp (mốc 13/11; #263).
-
-## Đợt 5 — 11–12/11/2026: giao diện mới FastAPI + Vue
-
-PR gộp: #137 – #221.
-
-- Chuyển hẳn giao diện sang FastAPI + Vue 3 / Nuxt UI, gỡ Streamlit không giữ bản cũ (mốc 11/11; #166).
-- Đổi tên theo mã GCN không còn chiếm hết CPU, đọc được bằng GPU; Nhập đơn sửa lỗi xuất PDF, lưới nhiều thửa kiểu Excel (mốc 11/11).
-- Thôn cũ gộp vào thôn mới của Cẩm Lý, hiện số tờ 2 / 3 cấp (mốc 11/11).
-- Rà soát UI/UX 24 mục (Nhập đơn hỏi lại trước khi bỏ form, …) (mốc 12/11; #216, #218).
-- Chế độ tripod bấm chụp từ máy tính; ký bù cho đơn đã lưu; báo cáo công việc theo mẫu mới (mốc 12/11).
-- Lỗi không lường trước kèm **mã lỗi** để hỗ trợ từ xa; sao lưu và ghi file an toàn hơn; rà soát bảo mật (mốc 12/11).
-- Trang Quản trị địa bàn riêng cho quản trị viên; CI kiểm mỗi PR trên máy chạy riêng, `dist` do CI dựng (mốc 11/11, 12/11; #189).
-
-## Đợt 4 — 08–10/11/2026: tọa độ ô, tiếp nhận từ điện thoại, Đổi tên theo mã GCN, Nhập đơn
-
-PR gộp: #108 – #135.
-
-- Bấm ô rà soát hiện đúng vị trí trên ảnh: tọa độ ô bằng RapidOCR (mốc 08/11).
-- Máy tính làm máy chủ cho nhiều điện thoại chụp hồ sơ gửi về (cổng 8510 — gỡ 16/11) (mốc 09/11).
-- Trang **Đổi tên theo mã GCN** thí điểm: đổi tên hồ sơ quét theo mã GCN, có nhật ký (mốc 10/11).
-- Trang **Nhập đơn đăng ký**: nhập nhanh rồi in đơn, chụp CCCD bằng điện thoại, ký trên điện thoại (mốc 10/11).
-- Sửa lỗi lõi trước khi chuyển giao diện mới (mốc 10/11).
-- RapidOCR (tọa độ ô) chạy bằng GPU, giới hạn luồng CPU cho khỏi chạy kín (mốc 10/11).
-
-## Đợt 3 — 02–07/11/2026: form Rà soát OCR, OCR theo thôn, sổ theo dõi mới
-
-PR gộp: #48 – #107.
-
-- OCR theo thôn (Cẩm Lý 9 thôn), danh sách thôn sửa trên giao diện; quy đổi tờ BĐĐC theo từng địa bàn (mốc 02/11).
-- Rà soát OCR: xóa / thêm dòng ngay trong bảng, bố cục form gọn, ô loại đất chọn mã, thanh trạng thái tiến độ; H/I/J luôn lấy từ GCN (mốc 02/11, 03/11).
-- Giao diện kiểu ChatGPT: biểu tượng đơn sắc, thanh bên xám nhạt, thông báo không lộ tên file mã (mốc 03/11).
-- Bước 5 theo mẫu báo cáo mới `BaoCao_ThuThap_OCR.xlsx`, xuất kèm thư mục hồ sơ; OCR đơn ĐKĐĐ chưa có GCN (mốc 05/11).
-- Quy chủ trên trang Bản đồ ghi thẳng vào file phân loại Bước 1, có nhật ký (mốc 05/11).
-- Sổ theo dõi đổi cấu trúc (xã / tờ / thửa 2 và 3 cấp, sheet `HỒ SƠ OCR` riêng) (mốc 06/11).
-- Bỏ lưu ảnh trang PNG (tiết kiệm ~54 GB cho 4 phiên); trang **Tiến độ**; Biểu 1 hồ sơ đã làm thì không làm lại (mốc 07/11).
-
-## Đợt 2 — 29–31/10/2026: rà soát dự án, OCR theo tổ
-
-PR gộp: #28 – #47.
-
-- Rà soát khóa / điều phối của chế độ kho Drive (kho ≥ 95 % chặn thật) và hiệu năng chế độ kho (mốc 29/10 — chế độ kho gỡ 22/11).
-- Rà soát dự án: ô nhập tay chưa lưu không mất khi lọc / đổi trang; ghi sổ an toàn khi nhiều nơi cùng ghi (mốc 29/10).
-- OCR theo đơn vị tổ, tự động; "OCR mới" tự OCR lại hồ sơ chưa xong vào cùng phiên (mốc 29/10, 30/10).
-- Tên kết quả Bước 1 theo cú pháp "<phường/xã> phân loại đất" (mốc 30/10).
-- 9router gọi qua `127.0.0.1` thay `localhost`, hết báo nhầm "không gọi được model OCR" (mốc 30/10).
-
-## Đợt 1 — 22–28/10/2026: khởi đầu
-
-PR gộp: #1 – #27.
-
-- OCR bằng LLM qua 9router thay Tesseract (mốc 22/10).
-- Cây dữ liệu theo địa bàn và phiên ("phiên" thay "đợt") (mốc 24/10).
-- Tạo kho mã git (mốc 25/10).
-- Kế hoạch kho Google Drive được duyệt, chuyển `data/` lên kho chạy thật (mốc 26/10, 27/10 — chế độ kho gỡ 22/11).
-- Báo cáo ngày theo mẫu của phường; phát máy khác bằng gói ZIP Nuitka (mốc 28/10 — gói gỡ 24/11).
-- Chuẩn hóa chữ có dấu (NFC) ở mọi chỗ đọc dữ liệu (mốc 28/10).
+- Đợt 18 — 09/12/2026: VBDLIS `cau-hinh` ×2 sang Rust (2 tuyến)
+- Đợt 17 — 09/12/2026: Gói vùng tạm cho máy thợ sang Rust (1 tuyến)
+- Đợt 16 — 07/12/2026: Nhóm A — chia/gộp bảng rà soát sang Rust (7 tuyến)
+- Đợt 15 — 07/12/2026: VBDLIS Giai đoạn 2 — exporter CSV nạp extension
+- Đợt 14 — 07/12/2026: VBDLIS Giai đoạn 0 + 1 — đưa bộ Điền Nhanh vào repo, cấu hình theo địa bàn
+- Đợt 13 — 06–07/12/2026: gộp 5 PR Rust — Tiếp nhận, Quản trị, kiểm trùng bàn giao, Nhập đơn QR
+- Đợt 12 — 27–28/11/2026: kiểm chéo Rust, loạt yêu cầu 27/11, kế hoạch cải thiện, tài liệu nghiệp vụ
+- Đợt 11 — 24–25/11/2026: gỡ 8501, Rust phần máy thợ / bản đồ, CI theo đợt
+- Đợt 10 — 21–23/11/2026: bắt đầu chuyển sang Rust, gỡ kho Drive, nhật ký sửa
+- Đợt 9 — 18–20/11/2026: báo cáo ngày, lưới kiểu Excel, bản đồ không cần mạng
+- Đợt 8 — 16–17/11/2026: bỏ 8510, bỏ Bước 3, bản web
+- Đợt 7 — 14–15/11/2026: máy chủ trung tâm, máy thợ, app tự cập nhật
+- Đợt 6 — 13/11/2026: Bá Nin Quét, trang Quản trị, Hiện tất cả tờ
+- Đợt 5 — 11–12/11/2026: giao diện mới FastAPI + Vue
+- Đợt 4 — 08–10/11/2026: tọa độ ô, tiếp nhận từ điện thoại, Đổi tên theo mã GCN, Nhập đơn
+- Đợt 3 — 02–07/11/2026: form Rà soát OCR, OCR theo thôn, sổ theo dõi mới
+- Đợt 2 — 29–31/10/2026: rà soát dự án, OCR theo tổ
+- Đợt 1 — 22–28/10/2026: khởi đầu
