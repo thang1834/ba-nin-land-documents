@@ -18,6 +18,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Chuẩn bị mở public: thêm LICENSE Apache-2.0 (chờ Walter chốt loại trước khi gộp) và workflow Gán nhãn PR (pull_request_target) bỏ PAT, chỉ dùng GITHUB_TOKEN.
+
 - Tài liệu: tách `CHANGELOG.md` (518 dòng / 52.044 byte, quá ngưỡng 500 dòng / 50 KB)
   theo quy tắc đã ghi ở đầu file — giữ `Unreleased` + Đợt 19 ở file chính, Đợt 1–18
   chuyển nguyên văn sang `docs/changelog/2026.md`, mục lục liên kết ở cuối file chính;
