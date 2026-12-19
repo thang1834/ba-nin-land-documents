@@ -47,6 +47,7 @@ mod nhap_don_may;
 mod nhap_don_phien;
 mod nhap_don_phieu;
 mod nhap_hau_kiem;
+mod nhap_ho_so_quet;
 mod nhap_keo_bang;
 mod nhap_phan_loai;
 mod nhap_so_theo_doi;

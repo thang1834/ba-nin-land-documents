@@ -57,8 +57,8 @@ def may(engine_thu, url_thu, tmp_path_factory):
         m.cong_py = cum.cong(cau_hinh)
         m.py_goc = f'http://127.0.0.1:{m.cong_py}'
         m.cua = Cua(m.cong_py, {**bien, 'BANIN_CUA_TAT': 'rust ghi *'}, tm / 'cua.log')
-        m.py = httpx.Client(base_url=m.py_goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
-        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.py = httpx.Client(base_url=m.py_goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
+        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         yield m
         m.py.close()
         m.rs.close()

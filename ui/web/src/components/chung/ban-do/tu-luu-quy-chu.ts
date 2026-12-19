@@ -15,7 +15,7 @@ export interface O { chu: string; ghi_chu: string }
 export interface ODon { trang_thai: string; in_lai: string; ghi_chu_don: string }
 export const TRANG_THAI_DON = ['', 'đã thu đơn', 'đã thu hồi', 'đã scan gcn', 'đã kiểm, chưa ký', 'bán', 'đất đấu thầu'] as const
 export const IN_LAI = ['', 'đã in', 'chưa in'] as const
-/** File sheet TDP trên Drive (nút "Mở sheet Drive"); TDP chưa ánh xạ → ten_file/url null. */
+/** File sheet TDP (nút "Mở Google Sheets"); TDP chưa ánh xạ → ten_file/url null. */
 export interface SheetDrive { tdp: string; ten_file: string | null; url: string | null }
 /** Diff/kết quả đẩy trạng thái đơn lên sheet Drive (D2): 'thu' xem diff, 'ghi' theo ma_ke_hoach. */
 export interface KetQuaDongBo {

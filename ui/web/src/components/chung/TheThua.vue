@@ -34,7 +34,7 @@ async function chep(v: unknown) {
 
 const khoaThua = computed(() => (props.p ? `${props.cach ?? ''}|${props.p.to}|${props.p.ma_to_thua || `tam:${props.p.tam_lon},${props.p.tam_lat}`}` : ''))
 // tự lưu (tu-luu-quy-chu.ts): phản hồi đến sau khi đã sang thửa khác bị bỏ; ô sửa trong lúc đang lưu được lưu tiếp, không bị đặt lại
-const { the, loiThe, o, oDon, canhBao, loiLuu, dangLuu, nap, luu, luuDon } = useTuLuuQuyChu(() => khoaThua.value, (ma, p) => emit('daLuu', ma, p),
+const { the, loiThe, o, oDon, canhBao, loiLuu, dangLuu, nap, luu: luuQuyChuGoc, luuDon } = useTuLuuQuyChu(() => khoaThua.value, (ma, p) => emit('daLuu', ma, p),
   () => props.dich)
 
 // mở thửa khác → về tab Thông tin, nạp giá trị lúc mở thẻ (key theo cả tâm cho thửa không số — L14)
@@ -115,8 +115,13 @@ async function doiDon(o: 'trang_thai' | 'in_lai', v: string) {
   if (!loiLuu.value) void tuDongBoDrive()
 }
 const chipDon = computed(() => the.value?.don?.trang_thai || chu(props.p?.trang_thai_don))
+// Quy chủ lưu xong cũng đồng bộ sheet như Tiến độ đơn: Tên chủ DB đẩy sang cột Thông tin chủ sheet nguồn.
+async function luu() {
+  await luuQuyChuGoc()
+  if (!loiLuu.value) void tuDongBoDrive()
+}
 
-// ---- nút "Mở sheet Drive" (tab Tiến độ đơn): hỏi máy chủ theo TDP của thửa đang chọn, UI không giữ Drive ID
+// ---- nút "Mở Google Sheets" (tab Tiến độ đơn): hỏi máy chủ theo TDP của thửa đang chọn, UI không giữ Drive ID
 const sheetDrive = ref<SheetDrive | null>(null)
 watch(() => chu(props.p?.tdp), async (tdp) => {
   sheetDrive.value = null
@@ -381,7 +386,7 @@ async function chuyenHangLoat() {
             </UTooltip>
           </div>
           <UButton v-if="sheetDrive?.url" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline" block
-                   :to="sheetDrive.url" target="_blank">Mở sheet Drive{{ sheetDrive.ten_file ? ` · ${sheetDrive.ten_file}` : '' }}</UButton>
+                   :to="sheetDrive.url" target="_blank">Mở Google Sheets{{ sheetDrive.ten_file ? ` · ${sheetDrive.ten_file}` : '' }}</UButton>
           <p v-else-if="sheetDrive" class="tt-phu">TDP {{ sheetDrive.tdp }} chưa có file sheet trên Drive.</p>
           <UButton v-if="sheetDrive?.url" :icon="bieuTuong('upload')" color="neutral" variant="outline" block
                    :loading="dangTuDongBo" @click="moDayDrive">Đẩy lên Drive</UButton>
@@ -470,27 +475,27 @@ async function chuyenHangLoat() {
 </template>
 
 <style scoped>
-.tt-chip-don { background: #455a64; }
+.tt-chip-don { background: var(--gtdd-nen-chip-don); }
 .tt-hang-loat { max-height: 40vh; overflow-y: auto; }
 .tt-dong-chon { align-items: center; }
 .tt-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 500; vertical-align: middle; }
-.tt-dong { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
+.tt-dong { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--gtdd-vien-nhat); font-size: 13px; }
 .tt-dong:last-child { border-bottom: none; }
 .tt-dong span { color: var(--gtdd-chu-phu); flex: none; }
 .tt-chep { cursor: pointer; }
-.tt-chep:hover { background: var(--ui-bg-muted, #f5f5f5); }
-.tt-dong b { font-weight: 500; color: #0d0d0d; text-align: right; word-break: break-word; }
+.tt-chep:hover { background: var(--ui-bg-muted, var(--gtdd-nen-phu)); }
+.tt-dong b { font-weight: 500; color: var(--gtdd-chu); text-align: right; word-break: break-word; }
 .tt-khoi { font-size: 12px; font-weight: 600; color: var(--gtdd-chu-phu); text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 4px; }
-.tt-khoi .kc { color: #b71c1c; }
-.tt-khoi .sk { color: #b26a00; }
+.tt-khoi .kc { color: var(--gtdd-do-loi); }
+.tt-khoi .sk { color: var(--gtdd-chu-canh-vang); }
 .tt-2c { width: 100%; border-collapse: collapse; font-size: 13px; }
-.tt-2c th { text-align: right; font-weight: 600; padding: 5px 4px; border-bottom: 1px solid #e5e5e5; }
-.tt-2c td { padding: 5px 4px; border-bottom: 1px solid #f0f0f0; text-align: right; word-break: break-word; }
+.tt-2c th { text-align: right; font-weight: 600; padding: 5px 4px; border-bottom: 1px solid var(--gtdd-vien); }
+.tt-2c td { padding: 5px 4px; border-bottom: 1px solid var(--gtdd-vien-nhat); text-align: right; word-break: break-word; }
 .tt-2c td:first-child { color: var(--gtdd-chu-phu); text-align: left; }
-.tt-2c td.khac { background: #fff7d6; font-weight: 600; }
+.tt-2c td.khac { background: var(--gtdd-nen-khac); font-weight: 600; }
 .tt-trong { text-align: center; color: var(--gtdd-chu-phu); font-size: 14px; padding: 22px 8px; }
 .tt-trong .bt { display: block; margin: 0 auto 8px; width: 34px; height: 34px; color: var(--ui-text-dimmed); }
 .tt-phu { font-size: 12px; color: var(--gtdd-chu-phu); margin-top: 4px; }
-.tt-hoi { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; border: 1px solid #b4b4b4; color: var(--gtdd-chu-phu); font-size: 12px;
+.tt-hoi { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--gtdd-vien-nhan); color: var(--gtdd-chu-phu); font-size: 12px;
   align-items: center; justify-content: center; cursor: help; }
 </style>
