@@ -18,6 +18,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Cấu trúc: gộp `mau/` (3 file ví dụ VBDLIS Cẩm Lý) vào `data/templates/vbdlis/`,
+  sửa đường dẫn trong docs và thêm ngoại lệ `.gitignore` cho thư mục con này.
 - Kiểm: sửa gốc 4 FAILED subset #734.
   `test_don_anh_xoa_tep_duoi_khoa_theo_sha`: test ghép `classid`/`objid` của `pg_locks`
   trong SQL thành bigint có dấu rồi so với số khóa không dấu — `khoa_chung.so` âm thì

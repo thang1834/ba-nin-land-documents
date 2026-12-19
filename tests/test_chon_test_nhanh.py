@@ -131,3 +131,9 @@ def test_dependabot_khong_tu_chan():
     r = chon.chon(["requirements.txt", "requirements-e2e.txt", "constraints.txt"])
     assert r["phu_thuoc"] and not r["can_kiem_tong"]
 
+
+
+def test_mau_vbdlis_khong_tu_chan():
+    r = chon.chon(["data/templates/vbdlis/du-lieu-mau.json", "mau/du-lieu-mau.json"])
+    assert not r["can_kiem_tong"], r["ly_do"]
+    assert "tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py" in r["pytest"]

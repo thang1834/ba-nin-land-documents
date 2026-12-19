@@ -2,6 +2,8 @@
 # Cây data/ theo địa bàn: data/<tinh>/<phuong>/ (dau_vao, ban_do, theo_doi, dot/<mã đợt>/), data/_he_thong/, data/chuan/
 data/*
 !data/templates/
+!data/templates/vbdlis/
+!data/templates/vbdlis/**
 # Báo cáo thật 20-10 (họ tên, CCCD, địa chỉ) và mọi xlsx khác ở đây không lên kho mã; chỉ bản trắng (Bước 5 dùng) theo mã
 data/templates/excel/*.xlsx
 !data/templates/excel/BaoCao_ThuThap_OCR_mau_trang.xlsx
