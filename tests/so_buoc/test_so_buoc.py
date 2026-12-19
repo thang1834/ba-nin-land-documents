@@ -278,3 +278,39 @@ SO_PHAN_RUST = 8       # PC-5 (29/11/2026): ~330 ca, gộp một ca thì 28 phú
 def test_rust_trung_python(phan):
     buoc = [x for x in os.environ.get('BANIN_SO_BUOC', '').split(',') if x] or None
     assert _het(ca_buoc.chon(buoc, nhanh=not os.environ.get('SO_BUOC_DAI'))[phan::SO_PHAN_RUST], S.lenh_rust) == {}
+
+
+def test_excel_com_loi_thu_lai_mot_lan_khoi_phuc_file(tmp_path, monkeypatch):
+    """Kiểm #729: tiến trình con Excel COM thoát lỗi (RuntimeError) ở 4 phần test_rust_trung_python —
+    excel() thử lại đúng một lần, file khôi phục nguyên trạng trước lượt thử lại; lỗi cả hai lượt
+    mới ném kèm lỗi cả hai; quá hạn (TimeoutError) không thử lại."""
+    import ca_kiem_cheo_b5 as B5
+    (tmp_path / 'so.xlsx').write_bytes(b'goc')
+    lan = []
+
+    def hong(db, ten, viec, han):
+        lan.append((db / ten).read_bytes())
+        (db / ten).write_bytes(b'da sua do')
+        raise RuntimeError(f'loi {len(lan)}')
+    monkeypatch.setattr(B5, '_excel_mot_luot', hong)
+    with pytest.raises(RuntimeError, match='loi 2.*loi 1'):
+        B5.excel('so.xlsx', ('them', 'Ghi chú'))(tmp_path)
+    assert lan == [b'goc', b'goc']          # lượt thử lại thấy file nguyên trạng, không áp việc hai lần
+
+    lan.clear()
+    def hong_roi_xong(db, ten, viec, han):
+        lan.append(1)
+        if len(lan) == 1:
+            raise RuntimeError('loi 1')
+    monkeypatch.setattr(B5, '_excel_mot_luot', hong_roi_xong)
+    B5.excel('so.xlsx', ('luu',))(tmp_path)
+    assert len(lan) == 2
+
+    lan.clear()
+    def qua_han(db, ten, viec, han):
+        lan.append(1)
+        raise TimeoutError('qua han')
+    monkeypatch.setattr(B5, '_excel_mot_luot', qua_han)
+    with pytest.raises(TimeoutError):
+        B5.excel('so.xlsx', ('luu',))(tmp_path)
+    assert len(lan) == 1

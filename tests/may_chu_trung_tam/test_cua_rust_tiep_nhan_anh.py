@@ -407,7 +407,7 @@ def test_don_anh_xoa_tep_duoi_khoa_theo_sha(may):
         x.start()
         cho = None
         with may.engine.connect() as xem:
-            for _ in range(200):
+            for _ in range(1200):   # trần 60 s như _cho_khoa_tep: máy tải nặng (Kiểm #729) luồng tới khóa chậm hơn 10 s cũ
                 # Lọc đúng CSDL này + khóa một số (objsubid = 1): pg_locks là của cả cụm, tiến trình song song (-n) ở CSDL _gw* khác
                 # chờ cùng khóa tep:<sha> (nội dung ảnh cố định) cũng lọt vào nếu không lọc — tưởng cửa đã chờ mà chưa (mẫu CHO_KHOA_SU_KIEN).
                 hang = xem.execute(text("SELECT (classid::bigint << 32) | objid::bigint FROM pg_locks "

@@ -331,7 +331,7 @@ def _cho_khoa_tep(nm, sha, x, kq=()):
     from trung_tam import khoa_chung
     so = khoa_chung.so('tep', sha) & (2**64 - 1)          # pg_locks ghép classid/objid không dấu; so() có dấu
     with nm() as xem:
-        for _ in range(600):
+        for _ in range(1200):   # trần 60 s: máy tải nặng (Kiểm #729) luồng tới khóa chậm hơn 30 s cũ
             # Lọc đúng CSDL này + khóa một số (objsubid = 1): pg_locks là của cả cụm, tiến trình song song (-n) ở CSDL _gw* khác
             # chờ cùng khóa tep:<sha> cũng lọt vào nếu không lọc (mẫu CHO_KHOA_SU_KIEN của test_cua_rust_ghi).
             if xem.execute(text("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 "
@@ -340,7 +340,7 @@ def _cho_khoa_tep(nm, sha, x, kq=()):
                 return
             assert x.is_alive(), f'luồng đã xong mà không chờ khóa tep: {kq!r}'
             x.join(0.05)
-    raise AssertionError('không thấy ai chờ khóa tep sau 30 giây')
+    raise AssertionError('không thấy ai chờ khóa tep sau 60 giây')
 
 
 @pytest.mark.nhieu_ket_noi                   # khóa advisory tái nhập trong cùng kết nối: cần kết nối riêng, commit thật
