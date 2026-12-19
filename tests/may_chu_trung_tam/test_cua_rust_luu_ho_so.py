@@ -288,7 +288,7 @@ def test_may_chu_chon_dia_ban_thi_nhuong(may_nd, tmp_path, kieu):  # noqa: F811
         (tmp_path / 'du_lieu' / 'data' / 'cau_hinh.json').write_text(json.dumps({'dia_ban': 'bac_ninh/cam_ly'}), encoding='utf-8')
         bien['GTDD_DATA_ROOT'] = str(tmp_path / 'du_lieu')
     cua = Cua(m.cong_py, bien, tmp_path / 'cua.log')
-    kh = httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+    kh = httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
     try:
         c = _gieo_hs(m)
         r = kh.post(L.format(**c), headers=c['h']['nv'], json=_thay(B, c))

@@ -42,8 +42,8 @@ def _cum(m, cau_hinh, them=None):
     bien = {**http_that.bien_may_chu(cau_hinh, m.tm), 'BANIN_CUA_TAT': 'rust ghi *', **(them or {})}
     cua = Cua(cong, bien, m.tm / f'cua_{len(m.ds_cua)}.log')
     m.ds_cua.append(cua)
-    py = httpx.Client(base_url=f'http://127.0.0.1:{cong}', headers=so_cua.CUNG_HOST, timeout=120, limits=httpx.Limits(max_keepalive_connections=0))
-    rs = httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=120, limits=httpx.Limits(max_keepalive_connections=0))
+    py = httpx.Client(base_url=f'http://127.0.0.1:{cong}', headers=so_cua.CUNG_HOST, timeout=120, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
+    rs = httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=120, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
     m.kh += [py, rs]
     return py, rs
 

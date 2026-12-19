@@ -61,10 +61,10 @@ def may_bc(engine_thu, url_thu, tmp_path_factory):
     m.ds_cua = []
     try:
         m.cong_py = cum.cong(m.cau_hinh)
-        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         m.cua = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *'}, tm / 'cua.log')
         m.ds_cua.append(m.cua)
-        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0))
+        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         yield m
         m.py.close()
         m.rs.close()
@@ -375,7 +375,7 @@ def test_tai_bao_cao_mac_dinh_ve_python(may_bc):
     for bien in ({}, {'BANIN_CUA_TAT': 'so *'}, {'BANIN_CUA_TAT': 'rust *'}):
         cua = Cua(may_bc.cong_py, {**may_bc.bien, **bien}, may_bc.tm / f'cua_mac_dinh_{len(may_bc.ds_cua)}.log')
         may_bc.ds_cua.append(cua)
-        with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=0)) as kh:
+        with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as kh:
             r = kh.get(f'{BC}/{c["bc_a"]}/tai', headers=c['h']['nv'])
         assert r.status_code == 200 and 'x-banin-cua' not in r.headers, bien
         cua.dong()
