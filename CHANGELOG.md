@@ -15,6 +15,21 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Mở thẳng Google Sheets + quy chủ đồng bộ sang spreadsheet (19/12/2026,
+  Walter chốt): nút ở tab Tiến độ đơn đổi nhãn "Mở Google Sheets" và
+  `sheet_drive()` trả `docs.google.com/spreadsheets/d/<id>/edit` thay
+  trang xem trước Drive. Đồng bộ D2 thêm 'Tên chủ' (quy chủ trên bản đồ)
+  → cột 'Thông tin chủ' sheet nguồn (Đất ở/Đất NN/Đất khác), DB thắng
+  khi xung đột như Trạng thái/In lại, quy chủ lưu xong tự đồng bộ như
+  Tiến độ đơn. Tên chủ chỉ đẩy CSDL → sheet, không kéo ngược (sheet giữ
+  tên ghi cũ của hầu hết thửa, kéo ngược sẽ thành quy chủ hàng loạt);
+  Tên chủ DB trống luôn bỏ qua, không xóa tên trên sheet; thửa
+  thiếu/trùng dòng nguồn/ô công thức/thiếu cột chủ bỏ qua + liệt kê.
+  Không ghi Chi tiết/Tổng hợp/Danh mục/Đã loại bỏ/sheet 'Quy chủ' của
+  Mỏ Thổ (cấu trúc riêng, Chi tiết lookup trỏ vào đó cho thửa liệt kê —
+  giới hạn đã ghi, tên chủ vẫn vào sheet nguồn); 'Ghi chú' quy chủ và
+  'Ghi chú đơn' giữ nguyên không đồng bộ (D5).
+
 - Chống treo Excel COM đưa từ #1113 lên main (19/12/2026): Kiểm tổng #725
   treo ở 99% từ 14:54, faulthandler `0x80010108` ở
   `test_rust_trung_python` — bản sửa còn nằm trên nhánh #1113 đang gác.
