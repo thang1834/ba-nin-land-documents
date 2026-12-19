@@ -15,6 +15,8 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Chuẩn bị mở public: thêm LICENSE Apache-2.0 (chờ Walter chốt loại trước khi gộp) và workflow Gán nhãn PR (pull_request_target) bỏ PAT, chỉ dùng GITHUB_TOKEN.
+
 - Kiểm: sửa 5 FAILED subset #733 trên main 99a4af1 (3 passed/5 failed).
   `test_chuoi_nhap_trung_ban_python`: kỳ vọng `to_them` cập nhật hậu kiểm #1115 —
   cả hai bản luôn trả `canh_bao_nham_so_thua` (rỗng `{'so': 0, 'ds': []}` khi không
