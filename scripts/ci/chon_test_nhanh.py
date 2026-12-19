@@ -58,6 +58,10 @@ def chon(files):
             # (PR #1062 thêm mẫu bí mật vào .gitignore bị chặn CẦN KIỂM TỔNG; PR #1126 thêm .editorconfig
             # cũng bị chặn như vậy ở Kiểm nhanh #215); Kiểm tổng trước deploy vẫn bắt nếu lỡ bỏ qua file cần thiết
             continue
+        if f.startswith(("data/templates/vbdlis/", "mau/")):
+            # ví dụ VBDLIS Cẩm Lý (PR #1174 gộp mau/ vào data/templates/vbdlis/):
+            # không code nạp trực tiếp, test xuất dữ liệu kiểm hình dạng
+            pytest.add("tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py"); continue
         if f.startswith("docs/") or f.endswith(".md"):
             if f == "README.md":
                 # số test trong README do test_tai_lieu_khop_ma kiểm (không có test_so_test_readme)

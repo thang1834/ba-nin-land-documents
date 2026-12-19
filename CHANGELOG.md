@@ -19,6 +19,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 ## [Unreleased]
 
 - Bảo mật phụ thuộc: bump cookie 0.18.2→0.18.4 (vo_app/src-tauri) và cross-spawn 7.0.6→7.1.2 (vo_app) thay PR Dependabot #1172/#1173 conflict sau rewrite lịch sử; Kiểm nhanh ánh xạ lockfile vo_app tới kiểm phụ thuộc + vitest.
+- Cấu trúc: gộp `mau/` (3 file ví dụ VBDLIS Cẩm Lý) vào `data/templates/vbdlis/`,
+  sửa đường dẫn trong docs và thêm ngoại lệ `.gitignore` cho thư mục con này.
+- Kiểm: sửa gốc 4 FAILED subset #734.
+  `test_don_anh_xoa_tep_duoi_khoa_theo_sha`: test ghép `classid`/`objid` của `pg_locks`
+  trong SQL thành bigint có dấu rồi so với số khóa không dấu — `khoa_chung.so` âm thì
+  không bao giờ khớp, dù `pg_stat_activity` thấy luồng cửa đang chờ advisory lock;
+  nay ghép hai nửa 32-bit ở Python (và `_cho_khoa_tep` của `test_nen_hang_viec` so từng
+  nửa, cùng mẫu lỗi tiềm ẩn). `test_rust_trung_python[0]`/`[1]`/`[6]`: tiến trình con
+  Excel COM đọc JSON stdin theo locale Windows (không thừa hưởng `-X utf8` của pytest
+  cha) làm mojibake tên sheet tiếng Việt → `Worksheets(tên)` `DISP_E_BADINDEX` tất
+  định, thử lại không cứu được; nay cha gửi JSON ASCII thuần + spawn `-X utf8`, con tự
+  giải mã `stdin.buffer` UTF-8, lỗi COM còn lại in danh sách sheet thật. Thêm 1 test
+  đơn vị cho đường đọc yêu cầu này, README 5247 → 5248 test.
 
 - Chuẩn bị mở public: thêm LICENSE Apache-2.0 (chờ Walter chốt loại trước khi gộp) và workflow Gán nhãn PR (pull_request_target) bỏ PAT, chỉ dùng GITHUB_TOKEN.
 

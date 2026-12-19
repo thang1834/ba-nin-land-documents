@@ -408,14 +408,16 @@ def test_don_anh_xoa_tep_duoi_khoa_theo_sha(may):
         cho = None
         with may.engine.connect() as xem:
             for _ in range(1200):   # trần 60 s như _cho_khoa_tep: máy tải nặng (Kiểm #729) luồng tới khóa chậm hơn 10 s cũ
-                # Lọc đúng CSDL này + khóa một số (objsubid = 1): pg_locks là của cả cụm, tiến trình song song (-n) ở CSDL _gw* khác
-                # chờ cùng khóa tep:<sha> (nội dung ảnh cố định) cũng lọt vào nếu không lọc — tưởng cửa đã chờ mà chưa (mẫu CHO_KHOA_SU_KIEN).
-                # Cả hai dạng khóa advisory: một số 64-bit (objsubid=1, classid/objid là hai
-                # nửa) lẫn hai số 32-bit (objsubid=2) — Kiểm #730/#731 không thấy waiter dù
-                # luồng còn sống; ghép cả hai về một số 64-bit để so với khoa_chung.so.
-                hang = xem.execute(text("SELECT (classid::bigint << 32) | objid::bigint FROM pg_locks "
-                                        "WHERE locktype = 'advisory' AND NOT granted AND objsubid IN (1, 2) "
-                                        "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")).scalars().all()
+                # Lọc đúng CSDL này + khóa một số (objsubid = 1, pg_advisory_xact_lock(bigint)): pg_locks là của cả cụm, tiến trình
+                # song song (-n) ở CSDL _gw* khác chờ cùng khóa tep:<sha> (nội dung ảnh cố định) cũng lọt vào nếu không lọc — tưởng
+                # cửa đã chờ mà chưa (mẫu CHO_KHOA_SU_KIEN). Ghép classid/objid (hai nửa 32-bit không dấu, kiểu oid) ở Python:
+                # ghép trong SQL bằng (classid::bigint << 32) | objid cho bigint CÓ DẤU (âm khi bit cao của classid = 1, tức
+                # khoa_chung.so âm — khoảng nửa số sha), so với so() & (2**64 - 1) không dấu thì không bao giờ khớp: subset #734
+                # pg_stat_activity thấy rõ luồng cửa active/Lock/advisory chờ pg_advisory_xact_lock mà test không nhận diện waiter.
+                hang = {(c << 32) | o for c, o in xem.execute(text(
+                    "SELECT classid::bigint, objid::bigint FROM pg_locks "
+                    "WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 "
+                    "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")).all()}
                 cho = next((s for s in tat_ca if khoa_chung.so('tep', s) & (2**64 - 1) in hang), None)
                 if cho or not x.is_alive():
                     break

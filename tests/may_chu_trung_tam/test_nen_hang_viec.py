@@ -329,20 +329,24 @@ def _cho_khoa_tep(nm, sha, x, kq=()):
     from sqlalchemy import text
 
     from trung_tam import khoa_chung
-    so = khoa_chung.so('tep', sha) & (2**64 - 1)          # pg_locks ghép classid/objid không dấu; so() có dấu
+    so = khoa_chung.so('tep', sha) & (2**64 - 1)          # classid/objid là hai nửa 32-bit không dấu của so(); so() có dấu
     with nm() as xem:
         for _ in range(1200):   # trần 60 s: máy tải nặng (Kiểm #729) luồng tới khóa chậm hơn 30 s cũ
             # Lọc đúng CSDL này + khóa một số (objsubid = 1): pg_locks là của cả cụm, tiến trình song song (-n) ở CSDL _gw* khác
-            # chờ cùng khóa tep:<sha> cũng lọt vào nếu không lọc (mẫu CHO_KHOA_SU_KIEN của test_cua_rust_ghi).
+            # chờ cùng khóa tep:<sha> cũng lọt vào nếu không lọc (mẫu CHO_KHOA_SU_KIEN của test_cua_rust_ghi). So từng nửa
+            # classid/objid thay vì ghép (classid::bigint << 32) | objid trong SQL: phép ghép đó cho bigint có dấu (âm khi
+            # so() âm) nên không bao giờ bằng :so không dấu — subset #734, test_don_anh_xoa_tep_duoi_khoa_theo_sha cùng mẫu.
             if xem.execute(text("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 "
-                                "AND ((classid::bigint << 32) | objid::bigint) = :so "
-                                "AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))"), {'so': so}).scalar():
+                                "AND classid::bigint = :cao AND objid::bigint = :thap "
+                                "AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))"),
+                           {'cao': so >> 32, 'thap': so & 0xFFFFFFFF}).scalar():
                 return
             assert x.is_alive(), f'luồng đã xong mà không chờ khóa tep: {kq!r}'
             x.join(0.05)
-        cho = xem.execute(text("SELECT ((classid::bigint << 32) | objid::bigint), pid FROM pg_locks "
-                               "WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 "
-                               "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")).all()
+        cho = [((c << 32) | o, pid) for c, o, pid in xem.execute(text(
+            "SELECT classid::bigint, objid::bigint, pid FROM pg_locks "
+            "WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 "
+            "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")).all()]
     raise AssertionError(f'không thấy ai chờ khóa tep {sha} (số {so}) sau 60 giây; kq={kq!r}; advisory đang chờ={cho}')
 
 

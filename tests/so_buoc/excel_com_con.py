@@ -12,6 +12,13 @@ import json
 import sys
 
 
+def doc_yeu_cau(du_lieu):
+    """JSON yêu cầu từ byte stdin, luôn UTF-8: cha ghi UTF-8 (tên sheet tiếng Việt), con chạy
+    không có -X utf8 thì sys.stdin theo locale Windows (cp1258/cp437) làm mojibake tên sheet →
+    Worksheets(tên) DISP_E_BADINDEX tất định, thử lại không cứu được (subset #734)."""
+    return json.loads(du_lieu.decode('utf-8'))
+
+
 def _com_lai(viec, lan=20):
     """Gọi một lệnh COM, Excel bận thì chờ rồi gọi lại: Excel đang xử lý lệnh khác trả
     RPC_E_CALL_REJECTED (0x80010001) / RPC_E_SERVERCALL_RETRYLATER (0x8001010A) /
@@ -55,7 +62,7 @@ def _ghi_pid_excel(xl, tep_pid):
 
 
 def main():
-    yeu_cau = json.load(sys.stdin)
+    yeu_cau = doc_yeu_cau(sys.stdin.buffer.read())
     import pythoncom
     import win32com.client
     pythoncom.CoInitialize()
@@ -71,13 +78,23 @@ def main():
             _com_lai(lambda: setattr(xl, 'AskToUpdateLinks', False))
             _com_lai(lambda: setattr(xl, 'EnableEvents', False))
             wb = _com_lai(lambda: xl.Workbooks.Open(yeu_cau['tep'], 0, False))
-            for v in yeu_cau['viec']:
-                if v[0] == 'o':
-                    _com_lai(lambda v=v: setattr(wb.Worksheets(v[1]).Range(v[2]), 'Value', v[3]))
-                elif v[0] == 'them':
-                    _com_lai(lambda v=v: setattr(wb.Worksheets.Add(After=wb.Worksheets(wb.Worksheets.Count)), 'Name', v[1]))
-                elif v[0] == 'xoa':
-                    _com_lai(lambda v=v: wb.Worksheets(v[1]).Delete())
+            try:
+                for v in yeu_cau['viec']:
+                    if v[0] == 'o':
+                        _com_lai(lambda v=v: setattr(wb.Worksheets(v[1]).Range(v[2]), 'Value', v[3]))
+                    elif v[0] == 'them':
+                        _com_lai(lambda v=v: setattr(wb.Worksheets.Add(After=wb.Worksheets(wb.Worksheets.Count)), 'Name', v[1]))
+                    elif v[0] == 'xoa':
+                        _com_lai(lambda v=v: wb.Worksheets(v[1]).Delete())
+            except pythoncom.com_error as e:
+                # đỏ thì nói rõ sheet Excel thật có gì + việc đang làm: DISP_E_BADINDEX vì tên
+                # sheet lệch (mã hóa) khác hẳn Worksheets chưa nạp xong (subset #734)
+                try:
+                    ten_sheet = [wb.Worksheets(i).Name for i in range(1, wb.Worksheets.Count + 1)]
+                except Exception:
+                    ten_sheet = '(không liệt kê được)'
+                raise RuntimeError(f'Excel COM lỗi {e.hresult} khi làm {yeu_cau["viec"]!r}; '
+                                   f'sheet trong file: {ten_sheet!r}') from e
             _com_lai(wb.Save)
             _com_lai(lambda: wb.Close(False))
         except BaseException:

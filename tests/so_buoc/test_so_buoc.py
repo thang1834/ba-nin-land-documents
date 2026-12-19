@@ -314,4 +314,17 @@ def test_excel_com_loi_thu_lai_mot_lan_khoi_phuc_file(tmp_path, monkeypatch):
     monkeypatch.setattr(B5, '_excel_mot_luot', qua_han)
     with pytest.raises(TimeoutError):
         B5.excel('so.xlsx', ('luu',))(tmp_path)
-    assert len(lan) == 3
+    assert len(lan) == 4   # TimeoutError cũng thử lại đủ 4 lượt như RuntimeError (Kiểm #731)
+
+
+def test_excel_com_con_doc_yeu_cau_utf8_ten_sheet_tieng_viet():
+    """Subset #734 phần [0]/[1]/[6]: cha ghi JSON UTF-8, con không -X utf8 đọc stdin theo locale
+    Windows → tên sheet mojibake → Worksheets(tên) DISP_E_BADINDEX tất định. Con phải tự giải mã
+    byte stdin là UTF-8 (và cha gửi JSON ASCII thuần) để tên sheet nguyên vẹn bất kể locale."""
+    import excel_com_con as EC
+    yeu_cau = {'tep': 'C:/tmp/bao_cao.xlsx', 'tep_pid': 'C:/tmp/excel.pid',
+               'viec': [['o', 'THEO DÕI', 'Z3', 'ghi tay'], ['o', 'An Phú', 'H8', 1],
+                        ['xoa', 'Đông Hải'], ['them', 'Biểu đồ của tôi']]}
+    for ascii_thuan in (True, False):   # cha gửi ASCII thuần; byte UTF-8 thô cũng phải đọc đúng
+        du_lieu = json.dumps(yeu_cau, ensure_ascii=ascii_thuan).encode('utf-8')
+        assert EC.doc_yeu_cau(du_lieu) == yeu_cau
