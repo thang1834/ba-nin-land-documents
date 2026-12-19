@@ -15,6 +15,17 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Kiểm: Kiểm tổng #721 kẹt ở 99% tại `test_tao_so_moi` 52 phút rồi huỷ — test này không
+  dùng Excel COM, nó gọi nhị phân Rust `xlsx thu` qua `subprocess.run` không hạn, nhị phân
+  treo là treo cả worker. Nay helper `thu` hạn 120 giây (`BANIN_TEST_XLSX_GIAY`), quá hạn
+  giết con và đỏ rõ lệnh; rà nốt helper gọi nhị phân Rust còn thiếu hạn (`test_phu_rust`,
+  `test_banin_lenh`). Ca Excel COM thật duy nhất trong tests vẫn là `ca_kiem_cheo_b5` đã
+  chạy tiến trình con hạn 120 giây (các chỗ `win32com` còn lại đều là giả). Chó canh
+  faulthandler nay ghi thẳng fd 2 thật (dump ghi `sys.stderr` bị capture của pytest/xdist
+  nuốt, huỷ giữa chừng là mất — #721 không dump nào lọt ra log) và phủ cả setup/teardown.
+  Test đỏ duy nhất thấy được ở #721 (`test_gui_anh_cho_viec_xoa_cung_noi_dung`) nay bắt
+  lỗi của luồng con vào kết quả để assert in nguyên nhân thay vì chỉ thấy `kq` rỗng.
+
 - Kiểm: bước pytest của Kiểm tổng chạy `-v --tb=short` thay `-q` — in tên + kết quả từng test
   ngay khi xong (xdist song song giữ nguyên). Kiểm tổng #720 đứng ở 41% hơn 1 giờ với ~174 F +
   31 E dồn ở đoạn 8–13%, huỷ giữa chừng thì summary không kịp in, log `-q` không cho biết test

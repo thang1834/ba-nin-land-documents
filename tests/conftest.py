@@ -1,6 +1,7 @@
 """Fixture dùng chung: chỉ dữ liệu giả lập, không dùng hồ sơ thật."""
 
 import faulthandler
+import io
 import importlib
 import os
 import shutil
@@ -148,14 +149,33 @@ def pytest_terminal_summary(terminalreporter, config):
 # (mặc định 240 giây, BANIN_TEST_TREO_GIAY đổi được, 0 = tắt) thì faulthandler in stack của mọi
 # luồng ra stderr mỗi ngưỡng giây — lần treo sau đọc log là biết đúng test/lệnh COM đang kẹt, thay
 # vì chờ hết timeout-minutes của job. Chỉ in stack, không giết test (test dài hợp lệ vẫn chạy tiếp).
+# Kiểm #721: dump ghi sys.stderr bị capture nuốt, huỷ là mất — nay ghi thẳng fd 2 và phủ cả
+# setup/teardown (pytest_runtest_protocol), test_tao_so_moi treo 52 phút không dump nào lọt ra log.
+_FD2 = None
+
+
+def _fd2():
+    # faulthandler mặc định ghi sys.stderr — pytest/xdist bắt (capture) nên dump chỉ hiện ở
+    # summary cuối, lượt treo bị huỷ là mất (Kiểm #721 không thấy dump nào). Ghi thẳng fd 2
+    # thật (bản sao) để dump ra log Actions ngay khi treo.
+    global _FD2
+    if _FD2 is None:
+        try:
+            _FD2 = io.open(os.dup(2), 'w', encoding='utf-8', errors='replace', closefd=True)
+        except OSError:
+            _FD2 = sys.stderr
+    return _FD2
+
+
 @pytest.hookimpl(wrapper=True)
-def pytest_runtest_call(item):
+def pytest_runtest_protocol(item, nextitem):
+    # Cả setup/call/teardown: treo ở fixture cũng phải có dump, không chỉ thân test.
     try:
         nguong = float(os.environ.get('BANIN_TEST_TREO_GIAY', '240'))
     except ValueError:
         nguong = 240.0
     if nguong > 0:
-        faulthandler.dump_traceback_later(nguong, repeat=True)
+        faulthandler.dump_traceback_later(nguong, repeat=True, file=_fd2())
     try:
         return (yield)
     finally:
