@@ -188,6 +188,15 @@ mod test {
             "attachment; filename=\"To a b.xlsx\"; filename*=UTF-8''T%E1%BB%9D%20%22a%22%20b.xlsx"
         );
         assert!(dau_ten_file("\"\\\r\n", "attachment").starts_with("attachment; filename=\"tai_ve\";"));
+        // Gói ZIP (tep/chia.rs, tep/ho_so.rs) và xem tệp đơn inline (tep/kho.rs) cùng mẫu — trước chỉ có filename* (#1041).
+        assert_eq!(
+            dau_ten_file("Gói hồ sơ Mỏ Thổ.zip", "attachment"),
+            "attachment; filename=\"Goi ho so Mo Tho.zip\"; filename*=UTF-8''G%C3%B3i%20h%E1%BB%93%20s%C6%A1%20M%E1%BB%8F%20Th%E1%BB%95.zip"
+        );
+        assert_eq!(
+            dau_ten_file("Đơn ĐKĐĐ - GCN.pdf", "inline"),
+            "inline; filename=\"Don DKDD - GCN.pdf\"; filename*=UTF-8''%C4%90%C6%A1n%20%C4%90K%C4%90%C4%90%20-%20GCN.pdf"
+        );
         // Báo cáo / thông báo (tep/bao_cao.rs), bộ cài / gói mã (tep/ban_app.rs, tep/ban_tho.rs)
         // attachment và PDF hồ sơ sổ theo dõi inline (tep/kho.rs) qua file_response cùng mẫu —
         // trước tên có dấu chỉ có filename*, thiếu bản ASCII dự phòng (#1041).
