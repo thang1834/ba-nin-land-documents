@@ -17,7 +17,10 @@ def _com_lai(viec, lan=20):
     RPC_E_CALL_REJECTED (0x80010001) / RPC_E_SERVERCALL_RETRYLATER (0x8001010A) /
     RPC_E_DISCONNECTED (0x80010108, tiến trình vừa thoát), CO_E_CLASSSTRING (0x800401F3, Excel vừa
     bị giết ở lượt trước chưa đăng ký lại — Kiểm #730) và CO_E_SERVER_EXEC_FAILURE (0x80080005,
-    máy quá tải không sinh nổi EXCEL.EXE) — flake Kiểm #687/#689/#730, Quit cũng bị
+    máy quá tải không sinh nổi EXCEL.EXE) và DISP_E_EXCEPTION (0x80020009, mã trong
+    DISP_E_BADINDEX 0x8002000B khi Worksheets chưa nạp xong lúc Excel vừa khởi động lại —
+    subset #733 phần [0]/[1]/[6] đỏ cả 4 lượt thử lại của tiến trình cha) — flake Kiểm
+    #687/#689/#730/#733, Quit cũng bị
     từ chối nên Excel còn sống giữ file. Chỉ thử lại đúng ba mã đó, tối đa ~10 giây; lỗi khác,
     hoặc hết lượt thử lại, vẫn ném ra — không che lỗi thật. Lệnh kẹt hẳn không ném lỗi thì hạn
     giờ của tiến trình cha xử lý (giết cả cây), không phải hàm này."""
@@ -28,7 +31,11 @@ def _com_lai(viec, lan=20):
         try:
             return viec()
         except pythoncom.com_error as e:
-            if e.hresult not in (-2147418111, -2147417846, -2147417848, -2147221005, -2146959355) or i == lan - 1:
+            # DISP_E_EXCEPTION chỉ thử lại khi mã trong là DISP_E_BADINDEX (Worksheets chưa nạp
+            # xong); ngoại lệ COM thật khác vẫn ném ngay, không che lỗi thật
+            trong = e.excepinfo[5] if getattr(e, 'excepinfo', None) and len(e.excepinfo) > 5 else None
+            if (e.hresult not in (-2147418111, -2147417846, -2147417848, -2147221005, -2146959355)
+                    and not (e.hresult == -2147352567 and trong == -2147352565)) or i == lan - 1:
                 raise
             time.sleep(0.5)
 

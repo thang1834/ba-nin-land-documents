@@ -491,6 +491,23 @@ fn xoa_tep_kho(kho: &Path, sha: &str) {
 /// `tep:<sha256>` (tiep_nhan.khoa_tep, pg_advisory_xact_lock) từ lúc xét tới lúc xóa xong: ảnh cùng nội dung đang được gửi lại (bản Python
 /// giữ khóa đó từ trước khi ghi tệp tới khi dòng `tep` commit) thì chờ nó xong, thấy dòng `tep` thì giữ tệp.
 pub(super) async fn xoa_tep_neu_bo(be: &sqlx::PgPool, kho: &Path, sha: &str) -> Result<bool, sqlx::Error> {
+    // Lỗi CSDL thoáng qua (bể kết nối bận/chờ khóa quá hạn lúc máy tải nặng — subset #733:
+    // trả lời 200, tep_xoa >= 2 nhưng tệp còn trên đĩa vì lỗi bị nuốt ở chỗ gọi) thì thử lại
+    // cả giao dịch tối đa 3 lượt giãn 1/3 giây; lỗi thật lặp lại cả 3 lượt mới ném.
+    let mut loi = None;
+    for luot in 0..3 {
+        if luot > 0 {
+            tokio::time::sleep(std::time::Duration::from_secs(if luot == 1 { 1 } else { 3 })).await;
+        }
+        match xoa_tep_neu_bo_mot_luot(be, kho, sha).await {
+            Ok(kq) => return Ok(kq),
+            Err(e) => loi = Some(e),
+        }
+    }
+    Err(loi.expect("ba lượt đều lỗi"))
+}
+
+async fn xoa_tep_neu_bo_mot_luot(be: &sqlx::PgPool, kho: &Path, sha: &str) -> Result<bool, sqlx::Error> {
     let mut gd = be.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(crate::viec_nen::khoa_chung::so(&["tep", sha]))
