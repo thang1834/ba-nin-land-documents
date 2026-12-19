@@ -293,7 +293,7 @@ def test_excel_com_loi_thu_lai_mot_lan_khoi_phuc_file(tmp_path, monkeypatch):
         (db / ten).write_bytes(b'da sua do')
         raise RuntimeError(f'loi {len(lan)}')
     monkeypatch.setattr(B5, '_excel_mot_luot', hong)
-    with pytest.raises(RuntimeError, match='loi 2.*loi 1'):
+    with pytest.raises(RuntimeError, match=r'(?s)loi 2.*loi 1'):
         B5.excel('so.xlsx', ('them', 'Ghi chú'))(tmp_path)
     assert lan == [b'goc', b'goc']          # lượt thử lại thấy file nguyên trạng, không áp việc hai lần
 
