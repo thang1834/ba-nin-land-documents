@@ -309,13 +309,9 @@ fn file_response(tep: std::fs::File, kieu: &str, ten: Option<(&str, &str)>) -> K
         .dau(header::CONTENT_TYPE, gt(&kieu_co_charset(kieu))?)
         .dau(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     if let Some((cach, ten)) = ten {
-        let q = quote(ten, b"/");
-        let cd = if q == ten {
-            format!("{cach}; filename=\"{ten}\"")
-        } else {
-            format!("{cach}; filename*=utf-8''{q}")
-        };
-        tl = tl.dau(header::CONTENT_DISPOSITION, gt(&cd)?);
+        // Tên có dấu (báo cáo / thông báo / PDF hồ sơ / bộ cài / gói mã): đủ filename ASCII dự phòng
+        // + filename* UTF-8 như bản Python dau_ten_file, không chép Starlette chỉ filename* (#1041).
+        tl = tl.dau(header::CONTENT_DISPOSITION, gt(&dau_ten_file(ten, cach))?);
     }
     Ok(tl
         .dau(header::CONTENT_LENGTH, HeaderValue::from(co))
@@ -326,12 +322,13 @@ fn file_response(tep: std::fs::File, kieu: &str, ten: Option<(&str, &str)>) -> K
         .dau(header::ETAG, gt(&etag)?))
 }
 
-/// Content-Disposition chuẩn RFC 5987 của `routers/tho._dau_tai_ve` (docs/quy-uoc-ten-file.md):
+/// Content-Disposition chuẩn RFC 5987 của `trung_tam/dau_tep.py` (docs/quy-uoc-ten-file.md, #1041):
 /// `filename` ASCII bỏ dấu đúng cho trình duyệt cũ + `filename*` UTF-8 giữ nguyên tên hiển thị có dấu.
-/// Khác `file_response` (chép Starlette: tên có dấu chỉ có `filename*`, thiếu bản ASCII dự phòng).
-fn dau_tai_ve(ten: &str) -> String {
+/// `cach` là `attachment` (tải file cây tệp, gói ZIP, báo cáo / thông báo, bộ cài, gói mã) hay
+/// `inline` (xem tệp của một đơn, PDF hồ sơ sổ theo dõi). `file_response` cũng dựng header qua đây.
+fn dau_ten_file(ten: &str, cach: &str) -> String {
     format!(
-        "attachment; filename=\"{}\"; filename*=UTF-8''{}",
+        "{cach}; filename=\"{}\"; filename*=UTF-8''{}",
         loi::chu::ten_ascii_tai_ve(ten),
         quote(ten, b"/")
     )

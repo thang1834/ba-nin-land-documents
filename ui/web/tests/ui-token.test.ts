@@ -1,4 +1,4 @@
-// Token giao diện đợt 2 (#1049): bo góc / bóng / thời gian / tầng xếp / màu bản đồ-bảng khai một lần ở
+// Token giao diện đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng khai một lần ở
 // src/assets/main.css với đúng giá trị đang dùng (token hoá không đổi hình); ban-do.css ngoài phần in
 // không còn literal tương ứng. Tương phản chữ phụ / chữ bản đồ / đỏ lỗi đạt AA ≥ 4,5 : 1.
 import { readFileSync } from 'node:fs'
@@ -17,8 +17,6 @@ const TOKEN: Record<string, string> = {
   '--gtdd-bo-goc-lon': '12px',
   '--gtdd-bong-noi': '0 4px 16px rgba(0,0,0,.18)',
   '--gtdd-bong-cot': '-4px 0 16px rgba(0,0,0,.12)',
-  '--gtdd-thoi-gian-nhanh': '120ms',
-  '--gtdd-thoi-gian': '180ms',
   '--gtdd-tang-keo': '650',
   '--gtdd-tang-dang-nap': '750',
   '--gtdd-tang-toan-man': '40',
@@ -105,5 +103,68 @@ describe('lưới sửa viết thẳng: touch coarse + token (#1049)', () => {
     expect(luoiSua).not.toContain('#dc2626')
     expect(luoiHoSo).toContain('background: var(--gtdd-nen)')
     expect(nhapDon).toContain('background: var(--gtdd-nen)')
+  })
+})
+
+// Phần còn lại (#1049): màu trạng thái hex viết thẳng ở LuoiHoSo / nhap_don / EditableGrid / ImageViewer
+// chuyển sang token main.css với đúng giá trị cũ (chưa có bản tối riêng); màu trạng thái bản đồ ở
+// ban-do-leaflet.ts thành hằng số JS (Leaflet / canvas không đọc var()); token thời gian không ai dùng
+// và prop loi không nơi gọi nào của BangDuLieu đã bỏ.
+describe('màu trạng thái theo token, bỏ token/prop chết (#1049 còn lại)', () => {
+  const luoiHoSo = doc('src', 'components', 'ra_soat_ocr', 'LuoiHoSo.vue')
+  const nhapDon = doc('src', 'pages', 'nhap_don.vue')
+  const luoiSua = doc('src', 'components', 'chung', 'EditableGrid.vue')
+  const anh = doc('src', 'components', 'chung', 'ImageViewer.vue')
+  const banDo = doc('src', 'components', 'chung', 'ban-do', 'ban-do-leaflet.ts')
+  const bang = doc('src', 'components', 'chung', 'bang', 'BangDuLieu.vue')
+
+  it('token trạng thái khai đúng giá trị hex cũ ở main.css', () => {
+    const token: Record<string, string> = {
+      '--gtdd-vien-luoi': '#e0e0e0', '--gtdd-vien-luoi-dam': '#d4d4d4', '--gtdd-nen-o-khoa': '#f7f7f7',
+      '--gtdd-nen-o-da-sua': '#fef3c7', '--gtdd-nen-o-canh': '#ffedd5', '--gtdd-vien-o-canh': '#f97316',
+      '--gtdd-mau-nguoi-sua': '#3b82f6', '--gtdd-nen-o-se-dien': '#ededed', '--gtdd-vien-o-se-dien': '#8f8f8f',
+      '--gtdd-nen-cot-dang': '#dfe3ea', '--gtdd-chu-cot-dang': '#111', '--gtdd-nen-chip-cot-an': '#e0e7ff',
+      '--gtdd-chu-chip-cot-an': '#3730a3', '--gtdd-nen-dong-chon': '#e8f0fe', '--gtdd-nen-dau-dong-chon': '#c7dafc',
+      '--gtdd-chu-dau-dong-chon': '#1e3a8a', '--gtdd-nen-vung-chon': '#d3e3fd', '--gtdd-mau-canh-vang': '#f59e0b',
+      '--gtdd-anh-nut-re': '#4b5563', '--gtdd-anh-nut-loai': '#334155', '--gtdd-anh-nut-bat': '#2563eb',
+      '--gtdd-anh-vien-tieu-diem': '#60a5fa', '--gtdd-anh-chu-nhan-gt': '#fbbf24', '--gtdd-anh-chu-trong': '#9ca3af',
+      '--gtdd-anh-chu-loi': '#fca5a5', '--gtdd-anh-nen-loi-trang': 'rgba(127,29,29,.92)',
+      '--gtdd-anh-chu-loi-trang': '#fee2e2', '--gtdd-anh-nen-vet': 'rgba(250,204,21,.22)',
+      '--gtdd-anh-vien-o': '#dc2626', '--gtdd-anh-bong-o': 'rgba(255,255,255,.7)',
+      '--gtdd-anh-chu-van-ban-noi': '#b45309', '--gtdd-anh-nen-to': '#fde68a', '--gtdd-anh-nen-re-dong': '#dbeafe',
+      '--gtdd-anh-chu-nhan': '#1d4ed8', '--gtdd-anh-nen-da-chep': '#bbf7d0',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+  })
+
+  it('bốn file lưới/ảnh không còn hex trạng thái viết thẳng', () => {
+    for (const ma of [luoiHoSo, nhapDon]) {
+      for (const hex of ['#d4d4d4', '#e0e0e0', '#ededed', '#8f8f8f']) expect(ma).not.toContain(hex)
+    }
+    for (const hex of ['#f7f7f7', '#fef3c7', '#ffedd5', '#f97316', '#3b82f6', '#dfe3ea', '#e0e7ff', '#3730a3',
+      '#e8f0fe', '#c7dafc', '#1e3a8a', '#d3e3fd']) expect(luoiHoSo).not.toContain(hex)
+    expect(luoiSua).not.toContain('#fef3c7')
+    expect(nhapDon).not.toContain('#f59e0b')
+    for (const hex of ['#60a5fa', '#4b5563', '#334155', '#2563eb', '#fbbf24', '#9ca3af', '#fca5a5', '#fee2e2',
+      '#f59e0b', '#dc2626', '#b45309', '#fde68a', '#dbeafe', '#1d4ed8', '#bbf7d0']) expect(anh).not.toContain(hex)
+    expect(luoiHoSo).toContain('var(--gtdd-nen-o-da-sua)')
+    expect(anh).toContain('var(--gtdd-anh-nut-bat)')
+  })
+
+  it('màu trạng thái bản đồ là hằng số JS, hex chỉ còn ở dòng khai hằng số', () => {
+    for (const khai of ["const MAU_BO_CHINH = '#333'", "const MAU_BO_PHU_MAC_DINH = '#e53935'",
+      "const MAU_VIEN_THUA = '#333333'", "const MAU_VIEN_THUA_TOI = '#ffffff'", "const MAU_TDP_KHAC = '#b0bec5'",
+      "const MAU_TDP_KHAC_TOI = '#e0e0e0'", "const MAU_RE = '#ffeb3b'", "const MAU_NOI_BAT = '#ff1744'",
+      "const MAU_RANH_XU_DONG = '#8d6e63'"]) expect(banDo).toContain(khai)
+    for (const hex of ['#ff1744', '#ffeb3b', '#8d6e63', '#e53935', '#b0bec5']) {
+      expect(banDo.split(hex).length - 1, hex).toBe(1)
+    }
+  })
+
+  it('không còn token thời gian chết và prop loi chết của BangDuLieu', () => {
+    expect(mainCss).not.toContain('--gtdd-thoi-gian')
+    expect(bang).not.toContain('loi?:')
+    expect(bang).not.toContain('onThuLai')
+    expect(bang).not.toContain('name="loi"')
   })
 })
