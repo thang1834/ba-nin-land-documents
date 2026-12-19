@@ -31,6 +31,7 @@ import BangTinh from '../components/tien_do/BangTinh.vue'
 import BaoCaoNgay from '../components/tien_do/BaoCaoNgay.vue'
 import DayDuLieu from '../components/tien_do/DayDuLieu.vue'
 import { boDanhDau, canChupMoc } from '../components/tien_do/moc'
+import { dangToi } from '../sang-toi'
 import { idDiaBan, tienDo, tuNapLai } from '../components/tien_do/nguon'
 import { tabTuUrl } from '../components/tien_do/tab'
 
@@ -229,7 +230,7 @@ const raSoat = computed(() => {
   return n ? { n, muc: [
     { label: 'Đã kiểm', value: da, color: 'success' as const },
     { label: 'Loại bỏ', value: loai, color: '#9ca3af' },
-    { label: 'Chưa kiểm', value: chua, color: '#e5e5e5' },
+    { label: 'Chưa kiểm', value: chua, color: dangToi.value ? '#525252' : '#e5e5e5' },   // tối: xám trầm thay xám sáng chói (#1047)
   ] } : null
 })
 </script>

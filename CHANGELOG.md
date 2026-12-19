@@ -15,6 +15,67 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Cổng LLM hai bản PC-8/CN-8/BM-10 (#1077, 19/12/2026): script cổng kiểm khô
+  `scripts/kiem_cong_van_hanh.py` xét cả hằng Rust bên cạnh Python — PC-8 báo lỗi nếu cờ
+  LLM bật trước số đo ở bản Python hay hằng Rust `buoc_4/trang.rs` (kể cả `LLM_MODEL_NHO`
+  nháy kép), CN-8 báo lỗi nếu bật một trong hai cờ `DOI_CHIEU_TRUONG`/`TO_O_CAN_XEM` trước
+  khi khai đủ số đo + ngưỡng, BM-10 đối chiếu `LLM_DUOC_GUI` Python với hằng Rust `llm_ocr`
+  (lệch hai bản là lỗi, thiếu một bản là chưa đạt). Chỉ script cổng kiểm, không đổi hành vi
+  gửi LLM. Thêm 4 test, README 5205 → 5209 test.
+
+- Màu sáng cứng còn lại theo token tối (#1047 đợt 2, 19/12/2026): nền/viền/chữ trạng thái viết
+  cứng ở CotTheoNgay, TheThua, FormDong, ThanhTrangThai, LichSu, SplitPane, MapView,
+  SafeMarkdown/ChuTo và các trang còn lại chuyển sang 15 token `--gtdd-*` mới trong `main.css` —
+  giá trị sáng chép nguyên trạng đang dùng nên chế độ sáng không đổi hình, bản tối khai ở khối
+  `.dark` (nền trầm cùng họ màu, chữ trạng thái bậc sáng). Màu trên ảnh/bản đồ/phần in/chữ ký
+  giấy trắng/bảng màu biểu đồ-phân loại giữ literal vì đọc được ở cả hai chế độ hoặc là dữ liệu.
+  Thêm test Vitest `mau-toi-con-lai-1047`; không đổi số test Python (5205). Còn nợ kiểm thị giác
+  chế độ tối sau deploy: tương phản bản tối mới ghi trong comment, chưa kiểm bằng mắt.
+
+- Dịch English nốt mã lỗi máy chủ + trình duyệt còn sót (#1046 đợt 2, 19/12/2026): bổ sung
+  85 mã lỗi nghiệp vụ chưa có bản dịch (tổng 111 mã trong `KHOA_THEO_MA_LOI`) vào bảng vi/en,
+  gồm cả mã phía trình duyệt; trước đây các mã này rơi xuống câu suy theo HTTP status nên dịch
+  sai. Tiếng Việt giữ nguyên câu gốc chi tiết của máy chủ, mã lạ vẫn fallback theo status rồi
+  câu gốc. Test duyệt mọi mã trong bảng không rơi fallback. Không đổi số test Python (5205).
+
+- Header tên file gói ZIP và xem tệp đơn đủ bản ASCII dự phòng (#1041, 19/12/2026): hai chỗ còn lại
+  chỉ có `filename*` — gói ZIP (`trung_tam/goi_zip.py`; Rust `tep/chia.rs` + `tep/ho_so.rs`, gồm cả
+  tải bằng vé) và xem tệp của một đơn inline (`routers/don_dkdd.py`; Rust `tep/kho.rs`) — nay kèm
+  `filename="…"` bỏ dấu đúng + `filename*=UTF-8''…` giữ nguyên tên hiển thị như tuyến tải file cây
+  tệp địa bàn. Helper dựng header gom một chỗ: Python `trung_tam/dau_tep.py`, Rust
+  `tep/mod.rs dau_ten_file`. Không đổi tên file hiển thị, không đổi byte gói ZIP / ETag / Range.
+  README số test 5204 → 5205.
+
+- Tên file còn lại đủ bản ASCII dự phòng + `filename*` UTF-8 (#1041, 19/12/2026): báo cáo,
+  thông báo, PDF hồ sơ sổ theo dõi (inline), bộ cài và gói mã/bản Rust thôi dùng `filename=`
+  của FileResponse (tên có dấu chỉ có `filename*`, thiếu bản ASCII dự phòng) — nay cả Python
+  lẫn Rust cùng mẫu `dau_ten_file` luôn kèm `filename="…"` bỏ dấu đúng +
+  `filename*=UTF-8''…` giữ nguyên tên hiển thị, bản ASCII lọc dấu nháy/gạch chéo ngược/ký tự
+  điều khiển. Gói mã vẫn giữ `Cache-Control: private, no-store` (#1034). README số test
+  5203 → 5204.
+
+- Regression test so-do-viec lệch số vẫn qua shape check (#1052, 19/12/2026): thêm 12 ca
+  test đơn vị thuần cho `so_cua.so` ở `tests/may_chu_trung_tam/test_cua_rust_so_do.py` —
+  số việc (`viec`) là số sống từ CSDL chung nên hai bản Python/Rust lệch cả bốn số vẫn
+  không phải chỗ lệch, nhưng `viec` sai dạng (thiếu/thừa khóa, âm, bool, thực, chuỗi, null,
+  không phải dict) vẫn bị bắt, và nới lỏng chỉ dành cho tuyến `/quan-tri/so-do`, tuyến khác
+  vẫn so đủ nội dung. Không đổi code sản phẩm; README số test 5191 → 5203.
+
+- Test nền thôi để luồng thật chạy với app giả (19/12/2026): `test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh`
+  mock `tao_ung_dung` → `'app'` nhưng chỉ mock `lich_bao_cao_ngay.bat_dau`, thiếu
+  `so_theo_doi_sheet.bat_dau`/`phan_loai_sheet.bat_dau` nên hai luồng nền thật chạy với `app='app'`,
+  ngủ 300 giây rồi log traceback `AttributeError: 'str' object has no attribute 'state'`
+  (`so_theo_doi_sheet._vong`/`phan_loai_sheet._vong`) mỗi 5 phút suốt lượt Kiểm (thấy ở Kiểm #717;
+  nhiễu log, không đỏ test). Nay mock cả ba `bat_dau` và khẳng định cả ba nhận đúng app; rà soát:
+  `test_quan_sat` đã mock đủ ba, các test mock `tao_ung_dung` còn lại gọi `lich_nen.main` (không bật
+  luồng nền) nên không thiếu.
+
+- UI đợt 2 phần còn lại (#1049, 19/12/2026): màu trạng thái viết thẳng ở lưới Rà soát OCR, lưới Nhập đơn,
+  Sổ theo dõi và khung xem ảnh chuyển sang token `--gtdd-*` với đúng giá trị cũ (chưa đổi màu chế độ tối);
+  màu trạng thái bản đồ Leaflet thành hằng số JS dùng chung; bỏ token thời gian `--gtdd-thoi-gian*` không
+  nơi nào dùng và prop `loi`/`onThuLai` của BangDuLieu không nơi gọi nào dùng (các trang vẫn hiện lỗi bằng
+  cảnh báo riêng như trước). Không đổi hình hay hành vi.
+
 - Header tải file cây tệp địa bàn đúng RFC 5987 (#1041, 18/12/2026): `GET /dia-ban/{id}/tep/tai`
   nhánh thường (cả Python `routers/tho.py` và Rust `tep/tho.rs`) thôi dùng `filename=` của
   FileResponse (tên có dấu như `<thôn> phân loại đất.xlsx` chỉ có `filename*`, thiếu bản ASCII dự

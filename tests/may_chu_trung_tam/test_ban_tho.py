@@ -104,6 +104,7 @@ def test_khoa_tho_tai_duoc_bo_nhung_khong_lay_duoc_goi_ma(may_khach, vao, kho_bo
         tai = tho.get(t['url'])
         assert tai.status_code == 200 and tai.content == TEP[t['ten']] and hashlib.sha256(tai.content).hexdigest() == t['sha256']
         assert tai.headers['content-type'] == 'application/octet-stream'
+        assert tai.headers['cache-control'] == 'private, no-store'      # #1034: bộ nhị phân thợ tải có khóa không đệm
     k = tho.get(f'/api/v1/tho/ban-rust/{ban}/tep/SHA256SUMS').content
     assert hashlib.sha256(k).hexdigest() == tra['dau']
     assert may_khach.get('/api/v1/tho/ban-rust', headers=admin).json() == tra

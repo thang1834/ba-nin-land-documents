@@ -12,5 +12,5 @@ const doan = computed(() => chiaDoan(props.chu, props.tu))
 </template>
 
 <style scoped>
-.gtdd-chu-to { background: #fde68a; color: inherit; border-radius: 3px; }
+.gtdd-chu-to { background: var(--gtdd-nen-danh-dau); color: inherit; border-radius: 3px; }
 </style>
