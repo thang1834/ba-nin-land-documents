@@ -249,8 +249,13 @@ def test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh(monkeypatch):
     monkeypatch.setattr(chay, 'tao_ung_dung', lambda: 'app')
     monkeypatch.setattr(uvicorn, 'run', lambda app, **kw: goi.update(kw, app=app))
     monkeypatch.setattr(chay.lich_bao_cao_ngay, 'bat_dau', lambda app: goi.update(lich=app))   # lịch Báo cáo ngày 23:00 bật cùng app
+    # hai luồng nền đồng bộ Sheet cũng bật cùng app: phải mock cả hai, không thì luồng thật chạy với app='app' (str), ngủ 300 giây
+    # rồi log traceback AttributeError 'str' object has no attribute 'state' mỗi 5 phút suốt lượt Kiểm (nhiễu log, Kiểm #717)
+    monkeypatch.setattr(chay.so_theo_doi_sheet, 'bat_dau', lambda app: goi.update(so_theo_doi=app))
+    monkeypatch.setattr(chay.phan_loai_sheet, 'bat_dau', lambda app: goi.update(phan_loai=app))
     chay.main(['--cong', '8699'])
-    assert goi['app'] == goi['lich'] == 'app' and goi['port'] == 8699 and goi['host'] == '127.0.0.1'
+    assert goi['app'] == goi['lich'] == goi['so_theo_doi'] == goi['phan_loai'] == 'app'
+    assert goi['port'] == 8699 and goi['host'] == '127.0.0.1'
     assert 0 < goi['timeout_graceful_shutdown'] <= 10 < 20                 # uvicorn tự cắt trước khi systemd phải dừng hẳn
 
 

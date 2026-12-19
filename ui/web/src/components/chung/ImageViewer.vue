@@ -409,44 +409,44 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 <style scoped>
 .gtdd-anh { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #111; border-radius: 12px; overflow: hidden; outline: none;
   font: 13px system-ui, "Segoe UI", sans-serif; }
-.gtdd-anh:focus-within .gtdd-anh__thanh { box-shadow: inset 0 -2px #60a5fa; }
+.gtdd-anh:focus-within .gtdd-anh__thanh { box-shadow: inset 0 -2px var(--gtdd-anh-vien-tieu-diem); }
 .gtdd-anh--mo-rong { position: fixed; inset: 0; z-index: 1000; border-radius: 0; }
 .gtdd-anh__thanh { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 6px; background: #1f2937; color: #e5e7eb; }
 .gtdd-anh__thanh button { background: #374151; color: #fff; border: 0; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-size: 13px;
   font-weight: 400; }
-.gtdd-anh__thanh button:hover { background: #4b5563; }
-.gtdd-anh__thanh button.loai { background: #334155; opacity: .75; }
-.gtdd-anh__thanh button.loai.on, .gtdd-anh__thanh button.on { background: #2563eb; opacity: 1; }
+.gtdd-anh__thanh button:hover { background: var(--gtdd-anh-nut-re); }
+.gtdd-anh__thanh button.loai { background: var(--gtdd-anh-nut-loai); opacity: .75; }
+.gtdd-anh__thanh button.loai.on, .gtdd-anh__thanh button.on { background: var(--gtdd-anh-nut-bat); opacity: 1; }
 .nhan { margin: 0 6px; font-weight: 600; min-width: 64px; text-align: center; }
-.nhan.gt { color: #fbbf24; }
-.gtdd-anh__trong { color: #9ca3af; padding: 24px; text-align: center; }
-.gtdd-anh__trong.loi { color: #fca5a5; }
-.loi-trang { position: absolute; left: 12px; right: 12px; top: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(127, 29, 29, .92);
-  color: #fee2e2; font-size: 13px; pointer-events: none; }
+.nhan.gt { color: var(--gtdd-anh-chu-nhan-gt); }
+.gtdd-anh__trong { color: var(--gtdd-anh-chu-trong); padding: 24px; text-align: center; }
+.gtdd-anh__trong.loi { color: var(--gtdd-anh-chu-loi); }
+.loi-trang { position: absolute; left: 12px; right: 12px; top: 12px; padding: 8px 10px; border-radius: 8px; background: var(--gtdd-anh-nen-loi-trang);
+  color: var(--gtdd-anh-chu-loi-trang); font-size: 13px; pointer-events: none; }
 .gtdd-anh__san { flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none; background: #222; min-height: 0; }
 .gtdd-anh__san.keo { cursor: grabbing; }
 .hop { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .anh { position: absolute; transform-origin: center center; background: #fff center / 100% 100% no-repeat; }
-.vet { position: absolute; left: 0; right: 0; background: rgba(250, 204, 21, .22); border-top: 2px solid #f59e0b; border-bottom: 2px solid #f59e0b;
+.vet { position: absolute; left: 0; right: 0; background: var(--gtdd-anh-nen-vet); border-top: 2px solid var(--gtdd-mau-canh-vang); border-bottom: 2px solid var(--gtdd-mau-canh-vang);
   pointer-events: none; }
-.o { position: absolute; border: 3px solid #dc2626; border-radius: 3px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .7); pointer-events: none; }
+.o { position: absolute; border: 3px solid var(--gtdd-anh-vien-o); border-radius: 3px; box-shadow: 0 0 0 2px var(--gtdd-anh-bong-o); pointer-events: none; }
 .van-ban { position: absolute; right: 0; top: 0; bottom: 0; width: 38%; overflow: auto; background: rgba(255, 255, 255, .96); color: #111; margin: 0;
   padding: 8px; white-space: pre-wrap; word-break: break-word; font: 12px Consolas, "Cascadia Mono", monospace; border-left: 1px solid #999; cursor: auto; }
-.van-ban b { color: #b45309; }
-.van-ban mark { background: #fde68a; color: #111; }
+.van-ban b { color: var(--gtdd-anh-chu-van-ban-noi); }
+.van-ban mark { background: var(--gtdd-anh-nen-to); color: #111; }
 /* bảng Văn bản gọn: mỗi thông tin một dòng, bấm là chép */
 .vb-gon { white-space: normal; overscroll-behavior: contain; padding: 6px 6px 16px; font: 14px/1.35 system-ui, "Segoe UI", sans-serif; color: #111827; }
 .vb-dau { font-size: 12px; color: var(--gtdd-chu-phu); padding: 2px 6px 6px; }
 .vb-dong { display: flex; gap: 8px; align-items: baseline; padding: 5px 6px; border-bottom: 1px solid #e5e7eb; border-radius: 4px; cursor: pointer; }
-.vb-dong:hover, .vb-o:hover { background: #dbeafe; }
+.vb-dong:hover, .vb-o:hover { background: var(--gtdd-anh-nen-re-dong); }
 .vb-nhan { flex: 0 0 auto; max-width: 46%; font-size: 12px; color: var(--gtdd-chu-phu); }
-.vb-nhan b, .vb-o i { color: #1d4ed8; font-weight: 600; font-style: normal; }
+.vb-nhan b, .vb-o i { color: var(--gtdd-anh-chu-nhan); font-weight: 600; font-style: normal; }
 .vb-gt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .vb-khac .vb-gt { font-weight: 400; font-size: 13px; }
 .vb-bd { margin-left: 16px; }
 .vb-hang { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
 .vb-o { padding: 2px 8px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font-weight: 600; cursor: pointer; }
 .vb-o i { font-size: 12px; margin-right: 4px; }
-.vb-to { background: #fde68a; }
-.vb-dong.vb-chep, .vb-o.vb-chep { background: #bbf7d0; }
+.vb-to { background: var(--gtdd-anh-nen-to); }
+.vb-dong.vb-chep, .vb-o.vb-chep { background: var(--gtdd-anh-nen-da-chep); }
 </style>

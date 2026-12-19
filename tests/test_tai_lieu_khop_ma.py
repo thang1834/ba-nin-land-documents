@@ -407,14 +407,17 @@ def test_so_tuyen_cua_rust_trong_tai_lieu_khop_ma():
     bảng `dem_tuyen.py markdown`; mọi cụm in đậm '**<N> tuyến đọc | ghi | tệp**' ở tài liệu đó và rust/README.md phải đúng số, mỗi
     file nêu đủ ba nhóm. Thêm / bỏ tuyến: chạy `python -X utf8 scripts/dem_tuyen.py markdown` rồi sửa các chỗ đó."""
     import dem_tuyen                                   # scripts/ đã ở sys.path (tests/conftest.py)
-    kq = dem_tuyen.dem()
-    assert not kq['la'], f'Tuyến của cửa Rust không khớp tuyến Python nào: {kq["la"]}'
+    kq = dem_tuyen.count_routes()
+    assert not kq['unmatched_rust'], f'Tuyến của cửa Rust không khớp tuyến Python nào: {kq["unmatched_rust"]}'
     assert dem_tuyen.markdown(kq) in _doc(ROOT / 'docs' / 'may-chu-trung-tam.md'), \
         'docs/may-chu-trung-tam.md mục 10: bảng số tuyến khác kết quả `python -X utf8 scripts/dem_tuyen.py markdown`'
     la = []
     for p in (ROOT / 'docs' / 'may-chu-trung-tam.md', ROOT / 'rust' / 'README.md'):
         neu = re.findall(r'\*\*(\d+) tuyến (đọc|ghi|tệp)\*\*', _doc(p))
-        la += [f'{_rel(p)}: ghi {n} tuyến {nhom}, mã có {kq["so"][f"rust_{nhom}"]}' for n, nhom in neu if int(n) != kq['so'][f'rust_{nhom}']]
+        # dem_tuyen counts use English group keys (#1045); the docs quote the Vietnamese labels.
+        group_key = {'đọc': 'read', 'ghi': 'write', 'tệp': 'file'}
+        la += [f'{_rel(p)}: ghi {n} tuyến {nhom}, mã có {kq["counts"][f"rust_{group_key[nhom]}"]}'
+               for n, nhom in neu if int(n) != kq['counts'][f'rust_{group_key[nhom]}']]
         la += [f'{_rel(p)}: không còn cụm in đậm "<N> tuyến {nhom}"' for nhom in ('đọc', 'ghi', 'tệp') if nhom not in {x for _, x in neu}]
     assert not la, '\n'.join(la)
 

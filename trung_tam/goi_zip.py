@@ -24,9 +24,10 @@ import struct
 import zlib
 from bisect import bisect_right
 from datetime import datetime
-from urllib.parse import quote
 
 from starlette.responses import Response, StreamingResponse
+
+from trung_tam.dau_tep import dau_ten_file
 
 KHUC = 1024 * 1024
 DOC_CA_TEP = 64 * 1024 * 1024             # tệp chưa có CRC lưu sẵn, nhỏ hơn ngần này: đọc một lần vào bộ nhớ, tính CRC rồi phát luôn
@@ -265,7 +266,8 @@ class _PhatGoi(StreamingResponse):
 def tra_loi(goi, khoang, ten, tai_tiep=True):
     """Trả lời tải gói: 200 cả gói / 206 một khoảng / 416 (khoang None). tai_tiep=False: gói không xác định (dựng lại mỗi lần) — không
     nhận Range, luôn 200 cả gói."""
-    dau = {'Content-Disposition': f"attachment; filename*=UTF-8''{quote(ten)}", 'Cache-Control': 'private, no-store, no-transform'}
+    # filename ASCII dự phòng + filename* UTF-8 như mọi header tên file (#1041, dau_tep.py) — trước chỉ có filename*
+    dau = {'Content-Disposition': dau_ten_file(ten), 'Cache-Control': 'private, no-store, no-transform'}
     if tai_tiep:
         dau.update({'Accept-Ranges': 'bytes', 'ETag': goi.etag})
     else:

@@ -216,6 +216,6 @@ async function themLai(id: number, maDong: string) {
 .ls-o { display: grid; grid-template-columns: 10rem minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 28px; }
 .ls-o > .ls-phu { overflow: hidden; text-overflow: ellipsis; }
 .ls-gt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; overflow-wrap: anywhere; }
-.ls-gt del { color: #9f1239; text-decoration-thickness: 1px; }
-.ls-gt ins { color: #166534; text-decoration: none; font-weight: 500; }
+.ls-gt del { color: var(--gtdd-chu-xoa); text-decoration-thickness: 1px; }
+.ls-gt ins { color: var(--gtdd-chu-them); text-decoration: none; font-weight: 500; }
 </style>
