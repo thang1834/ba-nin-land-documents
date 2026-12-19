@@ -15,6 +15,12 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- KT-11 tách mô-đun nhập hồ sơ quét (#1081, 19/12/2026): khối hồ sơ quét/cây
+  tệp chuyển từ `rust/crates/may_chu/src/tuyen_ghi/nhap.rs` sang file mới
+  `nhap_ho_so_quet.rs`, re-export giữ nguyên đường `nhap::…` ở
+  `tuyen_ghi/mod.rs` nên chỗ gọi không đổi. Chỉ di chuyển code, không đổi
+  logic, tuyến API hay hành vi ghi.
+
 - Tên tiếng Anh đợt đầu theo mô-đun (#1045, 19/12/2026): `scripts/dem_tuyen.py`
   và `tests/test_dem_tuyen.py` chuyển định danh, comment, docstring sang tiếng
   Anh chuyên nghiệp (`count_routes`/`python_routes`/`rust_routes`/`route_table`/
