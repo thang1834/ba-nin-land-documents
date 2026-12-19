@@ -15,6 +15,12 @@ và đợt/version gần nhất ở đây, chuyển các đợt/version cũ sang
 
 ## [Unreleased]
 
+- Test hồi quy keepalive (Kiểm nhanh #288, PR #1165): kiểm tra lại file
+  thật trên main/branch — regex `httpx\.Limits\(([^)]*)\)` đúng escape,
+  quét được 78 chỗ và test xanh khi chạy trực tiếp; tên test/lỗi regex
+  trong báo cáo checking không khớp file trong repo. Thêm chốt đếm số
+  chỗ quét được (`dem > 0`) để test không bao giờ xanh rỗng nếu mẫu
+  regex hỏng.
 - Chẩn đoán 9 test đỏ không phải WinError 10048 của Kiểm tổng #729
   (19/12/2026): 3 chuỗi dài socket thật (test_buoc_1_xong_ghi_bang_phan_loai,
   test_chuoi_nhap_trung_ban_python, test_chuoi_nhap_don_trung_ban_python)
