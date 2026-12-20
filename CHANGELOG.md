@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Docs bookkeeping token #1049 (21/12/2026): `docs/giao-dien.md` bổ sung mục
+  token bóng/thời lượng/chạm + `focus-visible` toàn cục + `pointer: coarse` 40
+  px của PR #1202 (`--gtdd-bong-keo`/`--gtdd-bong-nut-keo`/`--gtdd-bong-cot-
+  duoi`, `--gtdd-thoi-luong-nhanh` 150 ms, `--gtdd-thoi-luong-nhan` 2,4 s,
+  `--gtdd-cham-toi-thieu` 40 px) — phần docs còn thiếu khi #1202 gộp. Chỉ sửa
+  docs, không đổi code/test, README giữ 5293 test.
+
 - i18n vi/en — lát thành phần chung (#1046, 21/12/2026): thêm 15 khóa
   `chung.*` vào `ui/web/src/ngon-ngu.ts` (chỉ thêm khóa, mặc định tiếng
   Việt, English đủ cả lát) cho chuỗi còn cứng của hộp rời trang / đổi địa
