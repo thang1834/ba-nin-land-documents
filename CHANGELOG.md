@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên file CSV VBDLIS theo quy ước (#1041, 20/12/2026): CSV đối chiếu
+  tiến độ `GET /api/v1/dia-ban/{id}/vbdlis/tien-do/xuat` (#1080) đổi tên
+  file tải về từ `vbdlis-tien-do-<đợt>[-<trạng thái>].csv` thành
+  `vbdlis-tien-do-<đợt>[-<trạng thái>]_<yyyy-mm-dd>_<HHmm>.csv` (giờ Việt
+  Nam) theo quy ước file máy đọc `docs/quy-uoc-ten-file.md`, tránh lẫn bản
+  cũ trong thư mục Downloads; test khóa mẫu tên bằng regex (không thêm
+  test, README giữ 5290). Rà soát các file VBDLIS còn lại: bộ file đợt của
+  exporter (`du-lieu-<đợt>-Phan-k.csv`/`danh-sach-<đợt>.csv`/
+  `khong-xuat-<đợt>.csv`) giữ nguyên vì là tên hợp đồng với skill/tool nạp
+  trong thư mục đợt riêng, zip extension/skill đã mang version, file
+  extension tự tải đã có dấu ngày/giờ cuối tên — ghi rõ trong
+  `docs/quy-uoc-ten-file.md`. Không đổi nội dung CSV/quyền/tuyến, không
+  sửa migration, chưa có bản Rust/không bật route Rust production.
 - VBDLIS CSV đối chiếu tiến độ (#1080, 20/12/2026): thêm tuyến Python
   `GET /api/v1/dia-ban/{id}/vbdlis/tien-do/xuat?dot=…&trang_thai=…` (quyền
   xem địa bàn như GET `tien-do`, lọc đợt/trạng thái chua|tn|xong|hoan, xếp
@@ -26,7 +39,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   — không tên/CCCD/địa chỉ/`ly_do_tam_hoan`/`can_xem`. UTF-8 BOM + CRLF qua
   `viet_csv` dùng chung của exporter VBDLIS (quote ô dấu phẩy/nháy/xuống
   dòng, trung hòa ô công thức), `Cache-Control: private, no-store`, tên
-  file `vbdlis-tien-do-<đợt>[-<trạng thái>].csv`; mã đợt/trạng thái lạ →
+  file `vbdlis-tien-do-<đợt>[-<trạng thái>]_<yyyy-mm-dd>_<HHmm>.csv`
+  (hậu tố ngày ISO bổ sung ở lát #1041 ngay trên); mã đợt/trạng thái lạ →
   422, đợt trống → file chỉ có tiêu đề. Không sửa migration 0001–0011,
   chưa có bản Rust/không bật route Rust production (bảng số tuyến
   `docs/may-chu-trung-tam.md`: Python 293 → 294, chưa có bản Rust 5 → 6;

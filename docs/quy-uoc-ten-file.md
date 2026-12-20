@@ -59,9 +59,20 @@ Tên định danh trong mã mới theo [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-ti
 
 - Đã sửa: Excel nhật ký quản trị `nhat_ky_<yyyy-mm-dd>_<HHmm>.xlsx`
   (trước `dd-mm-yyyy`, cả Python/Rust); CSV tải từ bảng web thêm
-  `_<yyyy-mm-dd>_<HHmm>` cuối tên.
+  `_<yyyy-mm-dd>_<HHmm>` cuối tên; CSV đối chiếu tiến độ VBDLIS
+  (`GET /dia-ban/{id}/vbdlis/tien-do/xuat`, #1080) đổi từ
+  `vbdlis-tien-do-<đợt>[-<trạng thái>].csv` thành
+  `vbdlis-tien-do-<đợt>[-<trạng thái>]_<yyyy-mm-dd>_<HHmm>.csv` (giờ Việt
+  Nam, #1041).
 - Giữ nguyên có chủ đích: `BAO_CAO_CONG_VIEC.xlsx` và `ra_soat.xlsx` là
   tên lưu trữ cố định trong cây tệp (không phải bản xuất rời); tên báo cáo
   OCR `BaoCao_ThuThap_OCR_..._<dd-mm-yyyy>_<HHhMM>.xlsx` được các luồng
   khác đọc ngược ngày từ tên nên đổi phải làm đợt riêng kèm bộ đọc;
-  `viec_<id>.zip`/`don_<yyyy-mm-dd>.pdf` đã có định danh/ngày nội dung.
+  `viec_<id>.zip`/`don_<yyyy-mm-dd>.pdf` đã có định danh/ngày nội dung;
+  bộ file đợt VBDLIS của exporter (`du-lieu-<đợt>-Phan-k.csv`,
+  `danh-sach-<đợt>.csv`, `khong-xuat-<đợt>.csv`) là tên hợp đồng với
+  skill/tool nạp và nằm trong thư mục đợt riêng (mã đợt đã chứa ngày),
+  zip extension/skill đã mang `<version>`; file extension tự tải
+  (`tien-do-vbdlis-cl-<yyyymmdd>-<HHmm>.csv/.json`,
+  `tb-loi-vbdlis-cl-…`, `du-lieu-tb-…`) đã có ngày/giờ sắp xếp được ở
+  cuối tên — đổi sang ISO có gạch phải kèm đợt nâng version extension.
