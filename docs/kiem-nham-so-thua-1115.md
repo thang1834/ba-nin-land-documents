@@ -12,8 +12,25 @@ nên tờ 100 phải đọc lại toàn bộ chứ không chỉ sửa 14 mẫu l
    `--may-chu`/phiên đăng nhập, không đẩy, không sửa CSDL; còn mẫu/tờ lỗi thì mã thoát 1):
 
    ```powershell
-   python -X utf8 -m trung_tam.day_len bac_ninh/viet_yen --kiem-nham-so-thua
+   python -X utf8 -m trung_tam.day_len bac_ninh/viet_yen --kiem-nham-so-thua --xuat-csv checklist-nham-so-thua-1115.csv
    ```
+
+   `--xuat-csv <file>` (chỉ dùng cùng `--kiem-nham-so-thua`, 20/12/2026) ghi thêm checklist
+   ra file CSV để mở Excel lọc theo tờ mà đọc lại (ghi đè file cũ, tạo thư mục cha nếu chưa
+   có; utf-8-sig + CRLF nên Excel Windows mở đúng tiếng Việt; mã thoát vẫn theo dry-run —
+   còn mẫu/tờ lỗi 1, sạch 0 và file chỉ còn dòng tiêu đề; không ghi được file thì mã thoát 1).
+   Bỏ `--xuat-csv` thì lệnh chỉ in ra màn hình như trước, không ghi file nào. Cột CSV:
+   *Địa bàn, Bộ bản đồ, Tờ hiện, Tờ trong bộ, Nguồn .dgn, Loại cảnh báo* (Mẫu nghi nhầm số
+   thửa / Tờ mang lỗi / Không đối chiếu được), *Thửa đang gán, Số khớp phân loại, Mã tờ-thửa
+   đang gán, Mã tờ-thửa khớp phân loại, Diện tích đối chiếu (m²), Số mẫu gộp, Cảnh báo,
+   Lỗi tờ, Hành động đọc lại* và hai cột trống *Đã đọc lại (điền tay), Ghi chú kiểm tra
+   (điền tay)* để tick/ghi khi đọc lại xong từng tờ. Dòng trùng hệt nhau gộp một dòng, cột
+   *Số mẫu gộp* đếm đủ (tổng cột này ở các dòng mẫu = số mẫu dry-run báo); thứ tự dòng ổn
+   định theo tờ/bộ/thửa. Tờ mang lỗi mà không mẫu nào khớp (kiểu Bích Động tờ 100) vẫn có
+   một dòng riêng *Tờ mang lỗi* — hành động là đọc lại toàn bộ tờ. CSV chỉ có ở bản Python:
+   dry-run này vốn chỉ đọc file của máy quản trị và bản Rust `day-len` đã nhường
+   `--kiem-nham-so-thua` cho Python (mã 75), nên không có bản Rust của CSV để giữ parity —
+   tiêu chí hậu kiểm hai bản vẫn khóa nhau như mục Ghi chú tiêu chí dưới.
 
    Đối chiếu với bảng 48 mẫu dưới: mẫu nào dry-run không còn báo (đã đọc lại ở lượt trước,
    phân loại đã đổi…) thì ghi lại lý do cạnh ô tích, không đọc lại thừa.
@@ -21,7 +38,9 @@ nên tờ 100 phải đọc lại toàn bộ chứ không chỉ sửa 14 mẫu l
    diện tích #1114 + hậu kiểm tờ trùng số đa số #1120 đã có trong bản đọc hiện tại). Tờ nào
    đọc lại vẫn mang `loi` hoặc dry-run vẫn báo mẫu thì dừng ở tờ đó, ghi nguyên văn lỗi/mẫu
    còn lại vào issue #1115 — không sửa tay JSON tờ, không sửa tay CSDL.
-3. **Dry-run lại** cùng lệnh trên: kỳ vọng số mẫu giảm đúng phần đã đọc lại; sạch hẳn
+3. **Dry-run lại** cùng lệnh trên (CSV ghi đè theo kết quả mới — muốn giữ bản trước để đối
+   chiếu thì đổi tên file cũ trước, hoặc chỉ tick cột *Đã đọc lại* trên bản đang cầm):
+   kỳ vọng số mẫu giảm đúng phần đã đọc lại; sạch hẳn
    (mã thoát 0, không tờ lớp chính nào mang lỗi) mới sang bước đẩy. Còn mẫu ngoài 48 mẫu
    gốc thì cũng xử như trên — checklist là sàn, dry-run là số hiện tại.
 4. **Đẩy thật** bằng `day_len` như thường lệ; hậu kiểm máy chủ `canh_bao_nham_so_thua` trong
@@ -134,3 +153,6 @@ Cột *Đang gán sai → số đúng* là `so_thua` hiện tại → số trong
 - Dry-run ở máy quản trị dùng đúng lớp chính + tiêu chí của hậu kiểm máy chủ
   (`ban_do.kiem_nham_so_thua_may`), trả đủ danh sách gom theo tờ kèm nguồn `.dgn` (máy chủ cắt
   100 dòng đầu) và liệt kê cả tờ lớp chính đang mang `loi` dù không mẫu nào khớp diện tích.
+  `--xuat-csv` chỉ trình bày lại đúng kết quả đó thành CSV (`ban_do.checklist_nham_so_thua_csv`),
+  không xét lại mẫu, không sửa JSON tờ/CSDL; ô nguồn/lỗi chứa dấu phẩy/ngoặc kép/xuống dòng
+  được quote chuẩn CSV, ô bắt đầu bằng `= + - @` được trung hòa để Excel không chạy công thức.

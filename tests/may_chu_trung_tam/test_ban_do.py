@@ -4,7 +4,9 @@ chủ, tìm theo tên). Đẩy lại chỉ tải tờ đổi; bộ / tờ bỏ �
 trị bị xóa trên máy chủ; đọc theo quyền địa bàn, ghi chỉ quản trị viên. Dữ liệu giả, không PII."""
 
 import base64
+import csv
 import gzip
+import io
 import json
 
 import pytest
@@ -346,6 +348,73 @@ def test_day_len_kiem_nham_so_thua_dry_run_chi_doc_may(ban_do_gia, tmp_path, cap
     # thiếu --may-chu mà không có cờ dry-run thì argparse báo lỗi, không lặng lẽ chạy
     with pytest.raises(SystemExit):
         day_len.main(['t/p', '--goc', str(tmp_path)])
+
+
+def test_checklist_nham_so_thua_csv_bien():
+    """#1115: CSV checklist từ kết quả dry-run — cột tờ/thửa/cảnh báo/hành động rõ ràng; rỗng chỉ tiêu đề; trùng hệt gộp một dòng
+    (Số mẫu gộp đếm đủ, khác diện tích vẫn dòng riêng); thứ tự ổn định bất kể đầu vào xáo trộn; nguồn/lỗi chứa dấu phẩy, ngoặc
+    kép, xuống dòng được quote đúng, ô bắt đầu bằng = bị trung hòa công thức; tờ mang lỗi không mẫu vẫn một dòng đọc lại toàn bộ."""
+    tieu_de = [nhan for _, nhan in BDT.COT_CHECKLIST_NHAM_SO_THUA]
+    assert BDT.checklist_nham_so_thua_csv({'so': 0, 'ds': [], 'theo_to': [], 'loi': []}, 'bac_ninh/viet_yen') == \
+        '\ufeff' + ','.join(tieu_de) + '\r\n'
+    mau = {'bo': 'hong_thai', 'to': '345', 'to_bo': '27', 'so_thua': 246, 'so_khac': 249, 'dien_tich': 473.5}
+    kq = {'so': 4, 'loi': ['tờ 9 hỏng: "x", y', 'tờ 9 hỏng: "x", y'],
+          'theo_to': [   # cố ý xáo trộn: tờ 100 trước tờ 345, mẫu lớn trước mẫu nhỏ
+              {'bo': 'bich_dong', 'to': '100', 'to_bo': '100', 'nguon': 'dc100-19.dgn',
+               'loi_to': '=183/194 đa giác cùng số thửa 19', 'ds': []},
+              {'bo': 'hong_thai', 'to': '345', 'to_bo': '27', 'nguon': 'DC27, "345".DGN\nbản sao', 'loi_to': '',
+               'ds': [{**mau, 'so_thua': 419, 'so_khac': 475, 'dien_tich': 117.5}, mau, dict(mau),
+                      {**mau, 'dien_tich': 474.0}]}]}
+    van_ban = BDT.checklist_nham_so_thua_csv(kq, 'bac_ninh/viet_yen')
+    assert van_ban.startswith('\ufeff') and '\r\n' in van_ban
+    dong = list(csv.DictReader(io.StringIO(van_ban.lstrip('\ufeff'))))
+    assert list(dong[0]) == tieu_de
+    # không đối chiếu được đứng đầu (trùng gộp), rồi tờ 100 mang lỗi, rồi tờ 345 theo thửa/diện tích tăng dần
+    assert [(d['Loại cảnh báo'], d['Tờ hiện'], d['Thửa đang gán'], d['Số mẫu gộp']) for d in dong] == [
+        ('Không đối chiếu được', '', '', '2'), ('Tờ mang lỗi', '100', '', '1'),
+        ('Mẫu nghi nhầm số thửa', '345', '246', '2'), ('Mẫu nghi nhầm số thửa', '345', '246', '1'),
+        ('Mẫu nghi nhầm số thửa', '345', '419', '1')]
+    assert dong[0]['Cảnh báo'] == 'tờ 9 hỏng: "x", y' and 'chạy lại dry-run' in dong[0]['Hành động đọc lại']
+    assert dong[1]['Lỗi tờ'] == "'=183/194 đa giác cùng số thửa 19"   # trung hòa công thức, không chạy khi mở Excel
+    assert 'Đọc lại toàn bộ .dgn' in dong[1]['Hành động đọc lại'] and dong[1]['Nguồn .dgn'] == 'dc100-19.dgn'
+    d345 = dong[2]
+    assert (d345['Địa bàn'], d345['Bộ bản đồ'], d345['Tờ trong bộ'], d345['Số khớp phân loại'],
+            d345['Mã tờ-thửa đang gán'], d345['Mã tờ-thửa khớp phân loại'], d345['Diện tích đối chiếu (m²)']) == \
+        ('bac_ninh/viet_yen', 'hong_thai', '27', '249', '345_246', '345_249', '473.5')
+    assert d345['Nguồn .dgn'] == 'DC27, "345".DGN\nbản sao'           # escaping phẩy/ngoặc kép/xuống dòng đọc lại nguyên văn
+    assert d345['Đã đọc lại (điền tay)'] == '' and d345['Ghi chú kiểm tra (điền tay)'] == ''
+    assert sum(int(d['Số mẫu gộp']) for d in dong if d['Loại cảnh báo'] == 'Mẫu nghi nhầm số thửa') == kq['so']
+    # đầu vào đảo thứ tự vẫn ra đúng một văn bản (thứ tự ổn định)
+    kq_dao = {**kq, 'loi': list(reversed(kq['loi'])),
+              'theo_to': [{**t, 'ds': list(reversed(t['ds']))} for t in reversed(kq['theo_to'])]}
+    assert BDT.checklist_nham_so_thua_csv(kq_dao, 'bac_ninh/viet_yen') == van_ban
+
+
+def test_day_len_kiem_nham_so_thua_xuat_csv(ban_do_gia, tmp_path, capsys):
+    """#1115: --kiem-nham-so-thua --xuat-csv ghi checklist CSV (tạo thư mục cha, ghi đè) mà mã thoát vẫn theo dry-run — còn mẫu 1,
+    đọc lại sạch 0 và file chỉ còn tiêu đề; --xuat-csv không kèm cờ dry-run thì argparse lỗi; không ghi được file thì mã thoát 1
+    dù sạch, không lặng lẽ báo xong."""
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [{**_thua(99, 0), 'so_khac': [2]}, _thua(3, 40, chu='')])
+    _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)], loi='183/194 đa giác cùng số thửa 19')
+    tep = tmp_path / 'checklist' / 'nham-so-thua-1115.csv'
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--xuat-csv', str(tep)]) == 1
+    assert '✓ checklist CSV:' in capsys.readouterr().out
+    dong = list(csv.DictReader(io.StringIO(tep.read_text(encoding='utf-8-sig'))))
+    assert [(d['Tờ hiện'], d['Loại cảnh báo'], d['Mã tờ-thửa đang gán'], d['Mã tờ-thửa khớp phân loại']) for d in dong] == [
+        ('1', 'Tờ mang lỗi', '', ''), ('25', 'Mẫu nghi nhầm số thửa', '25_99', '25_2'), ('26', 'Tờ mang lỗi', '', '')]
+    assert dong[1]['Nguồn .dgn'] == 'DC5.dgn' and 'Đọc lại .dgn tờ này' in dong[1]['Hành động đọc lại']
+    # đọc lại xong: sạch → mã 0, file ghi đè chỉ còn tiêu đề
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [_thua(2, 0, chu=''), _thua(3, 40, chu='')])
+    _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)])
+    _ghi_to(ban_do_gia, 'nam_gia_nn', 6, [_thua(1, 0)])
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--xuat-csv', str(tep)]) == 0
+    assert list(csv.DictReader(io.StringIO(tep.read_text(encoding='utf-8-sig')))) == []
+    # cờ CSV đứng một mình không được lặng lẽ đẩy / chạy gì
+    with pytest.raises(SystemExit):
+        day_len.main(['t/p', '--goc', str(tmp_path), '--xuat-csv', str(tep)])
+    # đường dẫn là thư mục: không ghi được → mã 1 dù dry-run sạch
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--xuat-csv', str(tmp_path)]) == 1
+    assert 'không ghi được' in capsys.readouterr().out
 
 
 # ------------------------------------------------------------------------------------------------ quy chủ trên máy chủ (16/11/2026)

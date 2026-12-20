@@ -18,6 +18,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Hậu kiểm nhầm số thửa #1115 — xuất checklist CSV đọc lại .dgn (20/12/2026):
+  `day_len --kiem-nham-so-thua --xuat-csv <file>` ghi thêm checklist dry-run ra
+  CSV (`ban_do.checklist_nham_so_thua_csv`, ghi đè/tạo thư mục cha, utf-8-sig +
+  CRLF mở Excel Windows) để máy quản trị lọc theo tờ mà đọc lại `.dgn` theo danh
+  sách — cột địa bàn/bộ/tờ hiện/tờ trong bộ/nguồn `.dgn`/loại cảnh báo/thửa
+  đang gán/số khớp phân loại/mã tờ-thửa hai phía/diện tích đối chiếu/số mẫu
+  gộp/cảnh báo/lỗi tờ/hành động đọc lại + hai cột trống điền tay; dòng trùng
+  hệt gộp một dòng (Số mẫu gộp đếm đủ), thứ tự ổn định theo tờ/bộ/thửa, tờ
+  mang lỗi không mẫu vẫn một dòng đọc lại toàn bộ, chỗ không đối chiếu được
+  cũng một dòng, sạch chỉ còn tiêu đề; mã thoát vẫn theo dry-run (còn mẫu 1,
+  sạch 0, không ghi được file 1), `--xuat-csv` đứng một mình thì báo lỗi không
+  đẩy gì. Không đổi logic hậu kiểm; CSV chỉ bản Python vì dry-run
+  `--kiem-nham-so-thua` vốn nhường Python (bản Rust `day-len` mã 75) — tiêu chí
+  hai bản vẫn khóa parity như trước. Lệnh máy quản trị + cột CSV ở
+  `docs/kiem-nham-so-thua-1115.md`. Thêm 3 test (2 test biên CSV: escaping/trung hòa công thức, rỗng,
+  trùng gộp, thứ tự ổn định, ghi file/mã thoát; 1 ca tham số khóa bản Rust
+  nhường `--kiem-nham-so-thua --xuat-csv` cho Python), README 5284 → 5287 test. Chưa deploy, chưa đọc lại .dgn thật — vẫn cần máy quản trị.
 - TDP dry-run đối chiếu lệch Chi tiết ↔ sheet phụ (#1079, 20/12/2026): thêm
   `scripts/doi_chieu_lech_tdp.py` (lõi `trung_tam/doi_chieu_lech_tdp.py`, chỉ đọc
   .xlsx — không ghi CSDL/sheet/Drive, không tự sửa ô nào) so Trạng thái / Ghi chú /
