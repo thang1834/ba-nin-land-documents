@@ -4,7 +4,9 @@ chủ, tìm theo tên). Đẩy lại chỉ tải tờ đổi; bộ / tờ bỏ �
 trị bị xóa trên máy chủ; đọc theo quyền địa bàn, ghi chỉ quản trị viên. Dữ liệu giả, không PII."""
 
 import base64
+import csv
 import gzip
+import io
 import json
 
 import pytest
@@ -167,6 +169,24 @@ def test_nhieu_to_theo_bo(tren_may_chu):
     assert ma(get('nhieu-to', so_to='11', cach='hai_cap', bo='bac_gia')['to'][0]) == ['11_1', '11_2']
 
 
+def test_nhieu_to_co_xu_dong_gon(tren_may_chu):
+    """Lớp tất cả tờ (#1079): nhieu-to trả nhãn xứ đồng gọn (tên + tâm, ranh None) cho mọi tờ — trước đây bật "Hiện xứ đồng" ở phạm vi
+    Cả xã/thôn/bộ chỉ tờ đang mở (GET /to) có nhãn. Cùng nguồn với GET /to: lớp đã xuất lại, không thì tính từ tên trong thửa."""
+    _, _, get = tren_may_chu
+    d = get('nhieu-to', so_to='1,25')['to']
+    assert d[0]['xu_dong'] == []                                                    # tờ 1: không lớp, thửa không mang tên xứ đồng
+    assert d[1]['xu_dong'] == [{'ten': 'Đồng Cửa Giả', 'tam': [106.1, 21.23], 'ranh': None}]
+    assert get('nhieu-to', so_to='1,25') == get('nhieu-to', so_to='1,25')          # nhớ đệm giữ nguyên xứ đồng
+    # bản vẽ của bộ khác (2 cấp, bo=) cũng có xứ đồng của chính bản vẽ đó
+    assert get('nhieu-to', so_to='25', cach='hai_cap', bo='nam_gia_nn')['to'][0]['xu_dong'] == []
+    # _xu_dong_gon: bỏ đa giác ranh của lớp đã xuất lại; tờ cũ tính nhãn từ tên trong thửa; mục lạ bị bỏ
+    from core import ban_do as BD2
+    tj = {'xu_dong': [{'ten': 'Đồng Cửa', 'tam': [106.1, 21.23], 'ranh': [[106.0, 21.2], [106.2, 21.2], [106.2, 21.3]]}, {'la': 1}, 'x']}
+    assert BDT._xu_dong_gon(BD2, tj) == [{'ten': 'Đồng Cửa', 'tam': [106.1, 21.23], 'ranh': None}]
+    tj_cu = {'thua': [{'tam': (106.05, 21.25), 'dien_tich_tinh': 100, 'ghi_chu': 'xứ đồng Năm Sống', 'chu': '', 'dia_chi': ''}]}
+    assert BDT._xu_dong_gon(BD2, tj_cu) == [{'ten': 'xứ đồng Năm Sống', 'tam': (106.05, 21.25), 'ranh': None}]
+
+
 @pytest.mark.parametrize('duong, tham', [('to', {'so_to': '99'}), ('to', {'so_to': '1', 'bo_phu': 'xa_moi'}), ('to', {'so_to': '1', 'bo_phu': '..'}),
                                          ('to', {'so_to': '1', 'cach': 'la'}), ('nhieu-to', {'so_to': '5'}), ('nhieu-to', {'so_to': ','.join(['1'] * 41)}),
                                          ('nhieu-to', {'so_to': '1', 'bo': 'nam_gia_nn'}), ('nhieu-to', {'so_to': '1', 'bo': 'khong'}),
@@ -264,6 +284,31 @@ def test_hau_kiem_nham_so_thua_trong_to():
     # nhãn hợp lệ thì nhãn thắng: nhãn lệch mà diện tích tính khớp vẫn không cảnh báo
     assert len(BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich': 0}], pl)) == 1
     assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich': 200.0}], pl) == []
+    # biên ngưỡng (parity bản Rust nhap_hau_kiem.rs::bien_nguong_va_dang_so): lệch đúng 1 m² khớp, lệch 1,1 m² ở thửa nhỏ
+    # (1 % chỉ 0,5 m²) không; lệch đúng 1 % của diện tích lớn hơn khớp, quá 1 % không
+    assert len(BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': 474.5}], pl)) == 1
+    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': 50.0}], {'345_249': {'Diện tích': '48,9'}}) == []
+    assert len(BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': 990.0}], {'345_249': {'Diện tích': '1000'}})) == 1
+    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': 989.0}], {'345_249': {'Diện tích': '1000'}}) == []
+    # nhãn "0" không phải số thửa thật (Minh Đức 278_0 → 276): so_thua 0 không có trong phân loại vẫn cảnh báo theo so_khac
+    assert BDT.nham_so_thua_trong_to('minh_duc', '278', '48', [{**_thua(0, 0), 'so_khac': [276], 'dien_tich': 212.0}],
+                                     {'278_276': {'Diện tích': '212'}})[0]['so_thua'] == 0
+    # dạng số: so_thua/so_khac chữ số / float nguyên đọc được và khử trùng; bool / float lẻ thì bỏ qua đa giác / số đó
+    assert len(BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_thua': '246', 'so_khac': ['249', 249.0, True]}], pl)) == 1
+    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_thua': True}], pl) == []
+    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_thua': 246.5}], pl) == []
+    # hai so_khac cùng khớp phân loại + diện tích → hai dòng (không gộp mất một số đúng ứng viên)
+    hai = BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_khac': [249, 250]}],
+                                    {**pl, '345_250': {'Diện tích': '473,5'}})
+    assert [d['so_khac'] for d in hai] == [249, 250]
+    # diện tích chữ kiểu Việt có dấu chấm nghìn; gạch dưới không phải số hợp lệ (không lặng lẽ đọc thành 1234,5)
+    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': '1.234,5', 'dien_tich_tinh': None}],
+                                     {'345_249': {'Diện tích': '1234,5'}})[0]['dien_tich'] == 1234.5
+    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': '1_234,5', 'dien_tich_tinh': None}],
+                                     {'345_249': {'Diện tích': '1234,5'}}) == []
+    # số tờ có số 0 đầu / đuôi .0 chuẩn hóa như mã tờ-thửa của Bước 1
+    assert len(BDT.nham_so_thua_trong_to('b', '0345', '27', thua, pl)) == 1
+    assert len(BDT.nham_so_thua_trong_to('b', '345.0', '27', thua, pl)) == 1
 
 
 def test_day_len_hau_kiem_nham_so_thua_canh_bao(tren_may_chu, ban_do_gia, tmp_path, may_khach, phien):
@@ -276,6 +321,100 @@ def test_day_len_hau_kiem_nham_so_thua_canh_bao(tren_may_chu, ban_do_gia, tmp_pa
     assert any('tờ 25 (bộ nam_gia_o tờ 5): đang gán thửa 99, số khớp phân loại + diện tích 2 (100.0 m²)' in s for s in da_in), da_in
     nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ban_do', M.NhatKy.hanh_dong == 'day_len')).scalars().all()
     assert any((n.sau or {}).get('canh_bao_nham_so_thua', {}).get('so') == 1 for n in nk), [n.sau for n in nk]
+
+
+def test_day_len_kiem_nham_so_thua_dry_run_chi_doc_may(ban_do_gia, tmp_path, capsys):
+    """#1115: --kiem-nham-so-thua dry-run chỉ đọc file máy này (không --may-chu, không phiên, không CSDL): tờ 5 bộ Nam Giả-Ở
+    (tờ 2 cấp 25) gán 99 / so_khac 2 khớp phân loại → checklist theo tờ kèm nguồn .dgn, mã thoát 1; tờ lớp chính mang 'loi'
+    (kiểu Bích Động tờ 100) cũng vào checklist dù không mẫu khớp; đọc lại .dgn xong (tờ sạch) → mã thoát 0."""
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [{**_thua(99, 0), 'so_khac': [2]}, _thua(3, 40, chu='')])
+    _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)], loi='183/194 đa giác cùng số thửa 19')
+    kq = BDT.kiem_nham_so_thua_may(tmp_path, 't/p')
+    assert kq['so'] == 1 and kq['so_phan_loai'] == 4 and kq['loi'] == []
+    assert [(t['bo'], t['to'], t['to_bo'], t['nguon'], len(t['ds'])) for t in kq['theo_to']] == [
+        ('xa_moi', '1', '1', 'DC1.dgn', 0), ('nam_gia_o', '25', '5', 'DC5.dgn', 1), ('nam_gia_nn', '26', '6', 'DC6.dgn', 0)]
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua']) == 1
+    ra = capsys.readouterr().out
+    assert 'dry-run, chỉ đọc máy này — không đẩy, không sửa CSDL' in ra
+    assert '☐ tờ 25 (bộ nam_gia_o tờ 5, nguồn DC5.dgn): 1 mẫu nghi nhầm' in ra
+    assert 'đang gán thửa 99, số khớp phân loại + diện tích 2 (100.0 m²)' in ra
+    assert 'tờ đang lỗi: 183/194 đa giác cùng số thửa 19' in ra
+    # đọc lại .dgn xong: tờ 5 gán đúng 2, tờ 1 hết lỗi → sạch, mã thoát 0
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [_thua(2, 0, chu=''), _thua(3, 40, chu='')])
+    _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)])
+    _ghi_to(ban_do_gia, 'nam_gia_nn', 6, [_thua(1, 0)])
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua']) == 0
+    assert 'không mẫu nghi nhầm' in capsys.readouterr().out
+    # thiếu --may-chu mà không có cờ dry-run thì argparse báo lỗi, không lặng lẽ chạy
+    with pytest.raises(SystemExit):
+        day_len.main(['t/p', '--goc', str(tmp_path)])
+
+
+def test_checklist_nham_so_thua_csv_bien():
+    """#1115: CSV checklist từ kết quả dry-run — cột tờ/thửa/cảnh báo/hành động rõ ràng; rỗng chỉ tiêu đề; trùng hệt gộp một dòng
+    (Số mẫu gộp đếm đủ, khác diện tích vẫn dòng riêng); thứ tự ổn định bất kể đầu vào xáo trộn; nguồn/lỗi chứa dấu phẩy, ngoặc
+    kép, xuống dòng được quote đúng, ô bắt đầu bằng = bị trung hòa công thức; tờ mang lỗi không mẫu vẫn một dòng đọc lại toàn bộ."""
+    tieu_de = [nhan for _, nhan in BDT.COT_CHECKLIST_NHAM_SO_THUA]
+    assert BDT.checklist_nham_so_thua_csv({'so': 0, 'ds': [], 'theo_to': [], 'loi': []}, 'bac_ninh/viet_yen') == \
+        '\ufeff' + ','.join(tieu_de) + '\r\n'
+    mau = {'bo': 'hong_thai', 'to': '345', 'to_bo': '27', 'so_thua': 246, 'so_khac': 249, 'dien_tich': 473.5}
+    kq = {'so': 4, 'loi': ['tờ 9 hỏng: "x", y', 'tờ 9 hỏng: "x", y'],
+          'theo_to': [   # cố ý xáo trộn: tờ 100 trước tờ 345, mẫu lớn trước mẫu nhỏ
+              {'bo': 'bich_dong', 'to': '100', 'to_bo': '100', 'nguon': 'dc100-19.dgn',
+               'loi_to': '=183/194 đa giác cùng số thửa 19', 'ds': []},
+              {'bo': 'hong_thai', 'to': '345', 'to_bo': '27', 'nguon': 'DC27, "345".DGN\nbản sao', 'loi_to': '',
+               'ds': [{**mau, 'so_thua': 419, 'so_khac': 475, 'dien_tich': 117.5}, mau, dict(mau),
+                      {**mau, 'dien_tich': 474.0}]}]}
+    van_ban = BDT.checklist_nham_so_thua_csv(kq, 'bac_ninh/viet_yen')
+    assert van_ban.startswith('\ufeff') and '\r\n' in van_ban
+    dong = list(csv.DictReader(io.StringIO(van_ban.lstrip('\ufeff'))))
+    assert list(dong[0]) == tieu_de
+    # không đối chiếu được đứng đầu (trùng gộp), rồi tờ 100 mang lỗi, rồi tờ 345 theo thửa/diện tích tăng dần
+    assert [(d['Loại cảnh báo'], d['Tờ hiện'], d['Thửa đang gán'], d['Số mẫu gộp']) for d in dong] == [
+        ('Không đối chiếu được', '', '', '2'), ('Tờ mang lỗi', '100', '', '1'),
+        ('Mẫu nghi nhầm số thửa', '345', '246', '2'), ('Mẫu nghi nhầm số thửa', '345', '246', '1'),
+        ('Mẫu nghi nhầm số thửa', '345', '419', '1')]
+    assert dong[0]['Cảnh báo'] == 'tờ 9 hỏng: "x", y' and 'chạy lại dry-run' in dong[0]['Hành động đọc lại']
+    assert dong[1]['Lỗi tờ'] == "'=183/194 đa giác cùng số thửa 19"   # trung hòa công thức, không chạy khi mở Excel
+    assert 'Đọc lại toàn bộ .dgn' in dong[1]['Hành động đọc lại'] and dong[1]['Nguồn .dgn'] == 'dc100-19.dgn'
+    d345 = dong[2]
+    assert (d345['Địa bàn'], d345['Bộ bản đồ'], d345['Tờ trong bộ'], d345['Số khớp phân loại'],
+            d345['Mã tờ-thửa đang gán'], d345['Mã tờ-thửa khớp phân loại'], d345['Diện tích đối chiếu (m²)']) == \
+        ('bac_ninh/viet_yen', 'hong_thai', '27', '249', '345_246', '345_249', '473.5')
+    assert d345['Nguồn .dgn'] == 'DC27, "345".DGN\nbản sao'           # escaping phẩy/ngoặc kép/xuống dòng đọc lại nguyên văn
+    assert d345['Đã đọc lại (điền tay)'] == '' and d345['Ghi chú kiểm tra (điền tay)'] == ''
+    assert sum(int(d['Số mẫu gộp']) for d in dong if d['Loại cảnh báo'] == 'Mẫu nghi nhầm số thửa') == kq['so']
+    # đầu vào đảo thứ tự vẫn ra đúng một văn bản (thứ tự ổn định)
+    kq_dao = {**kq, 'loi': list(reversed(kq['loi'])),
+              'theo_to': [{**t, 'ds': list(reversed(t['ds']))} for t in reversed(kq['theo_to'])]}
+    assert BDT.checklist_nham_so_thua_csv(kq_dao, 'bac_ninh/viet_yen') == van_ban
+
+
+def test_day_len_kiem_nham_so_thua_xuat_csv(ban_do_gia, tmp_path, capsys):
+    """#1115: --kiem-nham-so-thua --xuat-csv ghi checklist CSV (tạo thư mục cha, ghi đè) mà mã thoát vẫn theo dry-run — còn mẫu 1,
+    đọc lại sạch 0 và file chỉ còn tiêu đề; --xuat-csv không kèm cờ dry-run thì argparse lỗi; không ghi được file thì mã thoát 1
+    dù sạch, không lặng lẽ báo xong."""
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [{**_thua(99, 0), 'so_khac': [2]}, _thua(3, 40, chu='')])
+    _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)], loi='183/194 đa giác cùng số thửa 19')
+    tep = tmp_path / 'checklist' / 'nham-so-thua-1115.csv'
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--xuat-csv', str(tep)]) == 1
+    assert '✓ checklist CSV:' in capsys.readouterr().out
+    dong = list(csv.DictReader(io.StringIO(tep.read_text(encoding='utf-8-sig'))))
+    assert [(d['Tờ hiện'], d['Loại cảnh báo'], d['Mã tờ-thửa đang gán'], d['Mã tờ-thửa khớp phân loại']) for d in dong] == [
+        ('1', 'Tờ mang lỗi', '', ''), ('25', 'Mẫu nghi nhầm số thửa', '25_99', '25_2'), ('26', 'Tờ mang lỗi', '', '')]
+    assert dong[1]['Nguồn .dgn'] == 'DC5.dgn' and 'Đọc lại .dgn tờ này' in dong[1]['Hành động đọc lại']
+    # đọc lại xong: sạch → mã 0, file ghi đè chỉ còn tiêu đề
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [_thua(2, 0, chu=''), _thua(3, 40, chu='')])
+    _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)])
+    _ghi_to(ban_do_gia, 'nam_gia_nn', 6, [_thua(1, 0)])
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--xuat-csv', str(tep)]) == 0
+    assert list(csv.DictReader(io.StringIO(tep.read_text(encoding='utf-8-sig')))) == []
+    # cờ CSV đứng một mình không được lặng lẽ đẩy / chạy gì
+    with pytest.raises(SystemExit):
+        day_len.main(['t/p', '--goc', str(tmp_path), '--xuat-csv', str(tep)])
+    # đường dẫn là thư mục: không ghi được → mã 1 dù dry-run sạch
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--xuat-csv', str(tmp_path)]) == 1
+    assert 'không ghi được' in capsys.readouterr().out
 
 
 # ------------------------------------------------------------------------------------------------ quy chủ trên máy chủ (16/11/2026)

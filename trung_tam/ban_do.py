@@ -20,10 +20,13 @@ sha256 khác. Nhớ đệm trong tiến trình (mỗi tiến trình một bản 
 sau dựng lại, không đọc bản cũ — docs/may-chu-trung-tam.md mục 11): JSON tờ theo (id, sha256); dữ liệu ghép theo (địa bàn, TDP) + mốc
 của ba bảng; bản gọn đã đóng gói của lớp tất cả tờ theo mốc dữ liệu ghép — F5 không giải nén / ghép / đóng gói lại."""
 
+import csv
 import gzip
 import hashlib
+import io
 import json
 import math
+import re
 import threading
 import unicodedata
 from collections import OrderedDict
@@ -375,8 +378,17 @@ def _lua_gon(db_id, dl):
         return g
 
 
+def _xu_dong_gon(BD, tj):
+    """Xứ đồng của một tờ cho lớp tất cả tờ (#1079, 20/12/2026): cùng nguồn với GET /to (lớp đã xuất lại, không thì tính nhãn từ tên
+    trong thửa) nhưng chỉ tên + tâm, bỏ đa giác ranh — nhìn cả xã chỉ cần nhãn, ranh mọi tờ làm gói nhieu-to phình; tờ đang mở
+    (GET /to) vẫn có ranh đầy đủ."""
+    ds = tj.get('xu_dong') or BD.xu_dong_tu_thua(tj.get('thua') or [])
+    return [{'ten': e['ten'], 'tam': e['tam'], 'ranh': None} for e in ds if isinstance(e, dict) and 'ten' in e and 'tam' in e]
+
+
 def nhieu_to(phien, db, so_to, cach='', tdp='', bo_xem=''):
-    """Như GET /api/ban-do/nhieu-to: lớp chính gọn (BD.geojson_gon) của tối đa NHIEU_TO_TOI_DA tờ → bytes JSON. Bản đóng gói từng tờ
+    """Như GET /api/ban-do/nhieu-to: lớp chính gọn (BD.geojson_gon) + nhãn xứ đồng gọn (_xu_dong_gon) của tối đa NHIEU_TO_TOI_DA tờ
+    → bytes JSON. Bản đóng gói từng tờ
     nhớ theo (tờ, sha256, số tờ hiện, tên / màu bộ[, chỉ bản vẽ]) trong lứa của mốc dữ liệu ghép.
     bo_xem (27/11/2026 — ô Phạm vi "Bộ …" của trang Bản đồ, người dùng: "cho phép xem toàn bộ tờ bản đồ theo bộ"): vẽ bản của bộ đó —
     theo bộ: các tờ của bộ; 2 cấp: các tờ 2 cấp có bộ đó trong nguồn. Thửa chỉ ghép Bước 1 + quy chủ khi bộ đó là lớp chính của tờ (theo
@@ -417,7 +429,7 @@ def nhieu_to(phien, db, so_to, cach='', tdp='', bo_xem=''):
             tj = BD.to_2_cap(tj, t) if hc else tj
             thua = BD.ghep(tj, dl['gd1'], dl['cap_nhat'], dl['tdp']) if co_gd1 else BD.ghep(tj, {}, {})
             b = _json({'dia_ban': db.ma, 'to': t, 'cach': CACH_HAI_CAP if hc else '', 'bo': {'chinh': b_chinh, 'phu': None},
-                       'chinh': BD.geojson_gon(thua), 'loi': loi_to})
+                       'chinh': BD.geojson_gon(thua), 'xu_dong': _xu_dong_gon(BD, tj), 'loi': loi_to})
             if not loi_to:
                 with _KHOA:
                     g['to'][khoa] = b
@@ -1091,6 +1103,11 @@ def nham_so_thua_trong_to(bo, to, to_bo, thua_ds, phan_loai):
     return out
 
 
+def _khoa_to(t):
+    """Khóa xếp tờ: tờ số trước (theo giá trị), tờ chữ sau — hậu kiểm #1115 ở máy chủ và dry-run ở máy quản trị xếp như nhau."""
+    return (0, int(t), '') if str(t).isascii() and str(t).isdigit() else (1, 0, str(t))
+
+
 def canh_bao_nham_so_thua(phien, db, cac_to=None):
     """Hậu kiểm sau import bản đồ / phân loại (#1115): đối chiếu tờ lớp chính (nguồn đầu của tờ 2 cấp khi địa bàn xem hai cấp, không thì
     bộ chính — đúng lớp ghép Bước 1 ở mot_to) với phan_loai_thua đang có. cac_to = [(mã bộ, tờ trong bộ)] vừa import thì chỉ xét các
@@ -1116,16 +1133,175 @@ def canh_bao_nham_so_thua(phien, db, cac_to=None):
     if cac_to is not None:
         can = {(str(b), str(t)) for b, t in cac_to}
         lop_chinh = [x for x in lop_chinh if (x[0], str(x[1])) in can]
-    khoa_to = lambda t: (0, int(t), '') if str(t).isascii() and str(t).isdigit() else (1, 0, str(t))  # noqa: E731 — tờ số trước, tờ chữ sau
     ds = []
-    for ma_bo, to_bo, to_hien in sorted(lop_chinh, key=lambda x: (khoa_to(x[2]), x[0])):
+    for ma_bo, to_bo, to_hien in sorted(lop_chinh, key=lambda x: (_khoa_to(x[2]), x[0])):
         try:
             tj = doc_to(phien, *tep[(ma_bo, str(to_bo))])
         except (KeyError, ValueError, OSError):
             continue
         ds += nham_so_thua_trong_to(ma_bo, to_hien, to_bo, tj.get('thua'), phan_loai)
-    ds.sort(key=lambda d: (khoa_to(d['to']), d['bo'], d['so_thua'], d['so_khac']))
+    ds.sort(key=lambda d: (_khoa_to(d['to']), d['bo'], d['so_thua'], d['so_khac']))
     return {'so': len(ds), 'ds': ds[:CANH_BAO_NHAM_TOI_DA]}
+
+
+def kiem_nham_so_thua_may(goc, ma):
+    """Dry-run hậu kiểm nhầm số thửa (#1115) ngay trên máy quản trị — CHỈ ĐỌC file của máy này (doc_may: tờ JSON đã đọc từ .dgn +
+    kết quả Bước 1 mới nhất từng TDP + quy đổi tờ trong dia_ban.json), không gọi máy chủ, không ghi file, không sửa CSDL: chạy trước
+    khi đẩy để biết tờ nào phải đọc lại .dgn, chạy lại sau khi đọc lại để chắc mẫu đã hết rồi mới day_len thật. Lớp chính + tiêu chí
+    đúng như canh_bao_nham_so_thua ở máy chủ (nguồn đầu tờ 2 cấp / bộ chính; phân loại trùng mã thì TDP đứng trước thắng như thứ tự
+    ap_phan_loai ghi). Khác máy chủ: trả ĐỦ danh sách (không cắt CANH_BAO_NHAM_TOI_DA) gom theo tờ kèm nguồn .dgn của tờ để làm
+    checklist đọc lại, và tờ lớp chính đang mang 'loi' (vd Bích Động tờ 100 trùng số thửa đa số) cũng vào checklist dù không mẫu nào
+    khớp tiêu chí diện tích. Tờ JSON hỏng / không đọc được Bước 1 thì ghi vào 'loi' chứ không bỏ qua lặng lẽ như máy chủ.
+    → {'so', 'ds' (đủ, xếp như máy chủ), 'theo_to': [{'bo', 'to', 'to_bo', 'nguon', 'loi_to', 'ds'}] chỉ tờ có mẫu hoặc có loi_to,
+    'so_to_kiem', 'so_phan_loai', 'loi': [câu]}."""
+    BD, config, _ = loi()
+    bd = doc_may(goc, ma)
+    phan_loai = {}
+    for d in bd['phan_loai']:
+        for ma_tt, gt in d['dong'].items():
+            phan_loai.setdefault(ma_tt, gt)
+    bo = {'chinh': bd['chinh'], 'bo': {b['ma']: {k: v for k, v in b.items() if k not in ('ma', 'to')} for b in bd['bo']}}
+    theo_bo = {b['ma']: list(b['to']) for b in bd['bo']}
+    tep = {(b['ma'], str(t)): f for b in bd['bo'] for t, f in b['to'].items()}
+    dd = config.duong_dan(goc, ma)
+    hc = BD.to_hai_cap(bo, theo_bo, config.quy_doi_to(ma, dd['DIA_BAN_PATH']))
+    if hc:
+        lop_chinh = [(ng[0]['bo'], ng[0]['to_cu'], to_hien) for to_hien, ng in hc.items()]
+    elif bd['chinh']:
+        lop_chinh = [(bd['chinh'], t, t) for t in theo_bo.get(bd['chinh'], [])]
+    else:
+        lop_chinh = []
+    loi_ds = [c for c in bd['loi'] if 'Bước 1' in c]   # lỗi nhật ký quy chủ của doc_may không dính hậu kiểm này
+    theo_to, ds = [], []
+    if not phan_loai:
+        loi_ds.append('chưa đọc được kết quả Bước 1 nào trên máy này — không có phân loại để đối chiếu')
+    for ma_bo, to_bo, to_hien in sorted(lop_chinh, key=lambda x: (_khoa_to(x[2]), x[0])):
+        f = tep.get((ma_bo, str(to_bo)))
+        try:
+            tj = json.loads(f.read_text(encoding='utf-8')) if f else None
+        except (OSError, ValueError) as e:
+            loi_ds.append(f'tờ {to_bo} (bộ {ma_bo}) hỏng: {e}')
+            continue
+        if not isinstance(tj, dict):
+            loi_ds.append(f'tờ {to_bo} (bộ {ma_bo}): JSON tờ không phải object')
+            continue
+        mau = nham_so_thua_trong_to(ma_bo, to_hien, to_bo, tj.get('thua'), phan_loai) if phan_loai else []
+        mau.sort(key=lambda d: (d['so_thua'], d['so_khac']))
+        loi_to = str(tj.get('loi') or '')
+        if mau or loi_to:
+            theo_to.append({'bo': ma_bo, 'to': str(to_hien), 'to_bo': str(to_bo), 'nguon': str(tj.get('nguon') or ''),
+                            'loi_to': loi_to, 'ds': mau})
+            ds += mau
+    ds.sort(key=lambda d: (_khoa_to(d['to']), d['bo'], d['so_thua'], d['so_khac']))
+    return {'so': len(ds), 'ds': ds, 'theo_to': theo_to, 'so_to_kiem': len(lop_chinh),
+            'so_phan_loai': len(phan_loai), 'loi': loi_ds}
+
+
+# Checklist CSV đọc lại .dgn (#1115): xuất từ đúng kết quả kiem_nham_so_thua_may ở trên để máy quản trị mở Excel / lọc theo tờ
+# mà đọc lại từng tờ, tick cột cuối. Chỉ bản Python có đường này: dry-run --kiem-nham-so-thua vốn chỉ đọc file của máy quản trị và
+# bản Rust day-len đã nhường cờ đó cho Python (mã 75, như --keo-ra-soat) nên không có bản Rust của CSV để giữ parity — tiêu chí
+# hậu kiểm hai bản vẫn khóa nhau ở nham_so_thua_trong_to / nhap_hau_kiem.rs, CSV chỉ trình bày lại kết quả, không xét lại mẫu.
+COT_CHECKLIST_NHAM_SO_THUA = (
+    ('dia_ban', 'Địa bàn'), ('bo', 'Bộ bản đồ'), ('to', 'Tờ hiện'), ('to_bo', 'Tờ trong bộ'),
+    ('nguon_dgn', 'Nguồn .dgn'), ('loai_canh_bao', 'Loại cảnh báo'),
+    ('so_thua_dang_gan', 'Thửa đang gán'), ('so_khac_khop', 'Số khớp phân loại'),
+    ('ma_to_thua_dang_gan', 'Mã tờ-thửa đang gán'), ('ma_to_thua_khop', 'Mã tờ-thửa khớp phân loại'),
+    ('dien_tich_m2', 'Diện tích đối chiếu (m²)'), ('so_mau_gop', 'Số mẫu gộp'),
+    ('canh_bao', 'Cảnh báo'), ('loi_to', 'Lỗi tờ'), ('hanh_dong_doc_lai', 'Hành động đọc lại'),
+    ('da_doc_lai', 'Đã đọc lại (điền tay)'), ('ghi_chu_kiem_tra', 'Ghi chú kiểm tra (điền tay)'),
+)
+_SO_AM_CSV = re.compile(r'-\d+(?:[.,]\d+)?\Z')
+
+
+def _o_csv_an_toan(o):
+    """Ô chữ bắt đầu (sau khoảng trắng đầu) bằng `= + - @` → tiền tố `'` để Excel đọc là chữ, không chạy công thức / DDE khi mở
+    checklist (CSV formula injection, như vbdlis_xuat_du_lieu.trung_hoa_o_csv #1030 — nguồn .dgn / lỗi tờ là chữ từ file của máy,
+    không tin là an toàn). Số âm hợp lệ giữ nguyên."""
+    if not isinstance(o, str):
+        return o
+    cat = o.lstrip(' \t\r\n')
+    return "'" + o if cat[:1] in ('=', '+', '-', '@') and not _SO_AM_CSV.match(cat) else o
+
+
+def dong_checklist_nham_so_thua(kq, ma=''):
+    """Kết quả kiem_nham_so_thua_may → dòng checklist CSV (dict theo khóa COT_CHECKLIST_NHAM_SO_THUA, mọi ô là chuỗi trừ
+    so_mau_gop): mỗi mẫu nghi nhầm một dòng; tờ lớp chính mang 'loi' mà không mẫu nào khớp vẫn một dòng riêng (đọc lại toàn bộ
+    tờ, kiểu Bích Động tờ 100 — tờ vừa có mẫu vừa có lỗi thì lỗi nằm ở cột Lỗi tờ của từng dòng mẫu, hành động là đọc lại toàn
+    bộ); chỗ không đối chiếu được (kq['loi']) mỗi câu một dòng đứng đầu như thứ tự in của dry-run. Dòng trùng hệt nhau (mọi cột
+    trừ so_mau_gop — vd hai đa giác cùng gán sai một số, cùng số khớp, cùng diện tích) gộp thành một dòng, so_mau_gop đếm đủ để
+    tổng cột này vẫn khớp số mẫu dry-run báo; khác diện tích / nguồn / lỗi thì vẫn là dòng riêng. Thứ tự ổn định bất kể thứ tự
+    đầu vào: không đối chiếu được (theo câu) → tờ (số trước, chữ sau như _khoa_to) / bộ / tờ trong bộ / thửa đang gán / số khớp /
+    diện tích. Sạch (không mẫu, không tờ lỗi, không lỗi đối chiếu) → []."""
+    gop = {}
+
+    def them(dong):
+        khoa = tuple(dong[k] for k, _ in COT_CHECKLIST_NHAM_SO_THUA if k != 'so_mau_gop')
+        if khoa in gop:
+            gop[khoa]['so_mau_gop'] += 1
+        else:
+            gop[khoa] = {**dong, 'so_mau_gop': 1}
+
+    def dong_moi(**o):
+        return {k: str(o.get(k, '')) for k, _ in COT_CHECKLIST_NHAM_SO_THUA if k != 'so_mau_gop'}
+
+    for cau in (kq or {}).get('loi') or []:
+        them(dong_moi(dia_ban=ma, loai_canh_bao='Không đối chiếu được', canh_bao=cau,
+                      hanh_dong_doc_lai='Kiểm tra file tờ / kết quả Bước 1 trên máy quản trị rồi chạy lại dry-run; '
+                                        'không sửa tay CSDL'))
+    for t in (kq or {}).get('theo_to') or []:
+        if not isinstance(t, dict):
+            continue
+        bo, to, to_bo = str(t.get('bo') or ''), str(t.get('to') or ''), str(t.get('to_bo') or '')
+        nguon, loi_to = str(t.get('nguon') or ''), str(t.get('loi_to') or '')
+        mau_ds = [d for d in t.get('ds') or [] if isinstance(d, dict)]
+        if not mau_ds:
+            if loi_to:
+                them(dong_moi(dia_ban=ma, bo=bo, to=to, to_bo=to_bo, nguon_dgn=nguon, loai_canh_bao='Tờ mang lỗi',
+                              canh_bao=f'Tờ {to} (bộ {bo} tờ {to_bo}) đang mang lỗi, không mẫu nào khớp tiêu chí diện tích',
+                              loi_to=loi_to,
+                              hanh_dong_doc_lai='Đọc lại toàn bộ .dgn tờ này rồi chạy lại dry-run; không sửa tay JSON tờ / CSDL'))
+            continue
+        for d in mau_ds:
+            so, khac = d.get('so_thua'), d.get('so_khac')
+            dt = d.get('dien_tich')
+            dt_chu = str(float(dt)) if isinstance(dt, (int, float)) and not isinstance(dt, bool) else str(dt or '')
+            them(dong_moi(
+                dia_ban=ma, bo=bo, to=to, to_bo=to_bo, nguon_dgn=nguon, loai_canh_bao='Mẫu nghi nhầm số thửa',
+                so_thua_dang_gan='' if so is None else so, so_khac_khop='' if khac is None else khac,
+                ma_to_thua_dang_gan=f'{to}_{so}' if so is not None and to else '',
+                ma_to_thua_khop=f'{to}_{khac}' if khac is not None and to else '',
+                dien_tich_m2=dt_chu,
+                canh_bao=f'Đang gán thửa {so}, số khớp phân loại + diện tích {khac} ({dt_chu} m²)',
+                loi_to=loi_to,
+                hanh_dong_doc_lai=('Đọc lại toàn bộ .dgn tờ này (tờ đang mang lỗi) rồi chạy lại dry-run; '
+                                   'không sửa tay JSON tờ / CSDL' if loi_to else
+                                   'Đọc lại .dgn tờ này rồi chạy lại dry-run; không sửa tay JSON tờ / CSDL')))
+
+    def khoa_xep(d):
+        def so_o(k):
+            v = d[k]
+            return int(v) if v.lstrip('-').isdigit() else -1
+        try:
+            dt = float(d['dien_tich_m2'])
+        except ValueError:
+            dt = -1.0
+        return (0 if d['loai_canh_bao'] == 'Không đối chiếu được' else 1, _khoa_to(d['to']), d['bo'],
+                _khoa_to(d['to_bo']), so_o('so_thua_dang_gan'), so_o('so_khac_khop'), dt, d['nguon_dgn'],
+                d['loi_to'], d['canh_bao'])
+
+    return sorted(gop.values(), key=khoa_xep)
+
+
+def checklist_nham_so_thua_csv(kq, ma=''):
+    """Checklist đọc lại .dgn dạng CSV hoàn chỉnh (text): BOM utf-8-sig để Excel Windows mở đúng tiếng Việt, CRLF, csv.writer
+    quote ô chứa dấu phẩy / ngoặc kép / xuống dòng (nguồn .dgn, lỗi tờ), ô nguy hiểm công thức qua _o_csv_an_toan. Sạch thì chỉ
+    còn dòng tiêu đề. Người ghi file mở với newline='' để CRLF không nhân đôi trên Windows."""
+    buf = io.StringIO(newline='')
+    viet = csv.writer(buf, lineterminator='\r\n')
+    viet.writerow([_o_csv_an_toan(nhan) for _, nhan in COT_CHECKLIST_NHAM_SO_THUA])
+    for d in dong_checklist_nham_so_thua(kq, ma):
+        viet.writerow([_o_csv_an_toan(d[k]) for k, _ in COT_CHECKLIST_NHAM_SO_THUA])
+    return '\ufeff' + buf.getvalue()
 
 
 def giu_buoc_1_may_tho(phien, db, cac_tdp):
