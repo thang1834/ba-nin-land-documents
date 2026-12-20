@@ -107,6 +107,30 @@ def test_tach_goi_tu_choi_goi_la(tmp_path):
         goi_ma.tach_goi(zip_goi(tmp_path / 'h.zip', phien_ban='Dựng: hôm nay\n'), tmp_path)
 
 
+def test_tach_goi_tu_choi_symlink_va_ten_trung(tmp_path):
+    """#1029: mục symlink / tên trùng (kể cả khác hoa/thường) trong gói phát hành bị từ chối trước khi ghi tệp tách nào,
+    như ingest.check_zip / tho.giai_nen — không thành tệp thường mang nội dung đích, không ghi đè nhau trên Windows."""
+    trung = zip_goi(tmp_path / 'trung.zip')
+    with zipfile.ZipFile(trung, 'a') as z:
+        z.writestr('BaNin/SCRIPTS/A.PYD', 'ma khac')          # trùng scripts/a.pyd không phân biệt hoa/thường
+    with pytest.raises(goi_ma.LoiGoi, match='tên trùng'):
+        goi_ma.tach_goi(trung, tmp_path)
+    lap = zip_goi(tmp_path / 'lap.zip')
+    with zipfile.ZipFile(lap, 'a') as z:
+        z.writestr('BaNin/scripts/a.pyd', 'ma khac')
+    with pytest.raises(goi_ma.LoiGoi, match='tên trùng'):
+        goi_ma.tach_goi(lap, tmp_path)
+    lien_ket = zip_goi(tmp_path / 'lien_ket.zip')
+    with zipfile.ZipFile(lien_ket, 'a') as z:
+        muc = zipfile.ZipInfo('BaNin/scripts/lien_ket.py')
+        muc.create_system = 3                                  # Unix: mode ở 16 bit cao external_attr
+        muc.external_attr = 0o120777 << 16
+        z.writestr(muc, '/etc/passwd')
+    with pytest.raises(goi_ma.LoiGoi, match='symlink'):
+        goi_ma.tach_goi(lien_ket, tmp_path)
+    assert not list(tmp_path.glob('ma_*.zip')) and not list(tmp_path.glob('python_*.zip'))
+
+
 def test_tach_goi_tu_choi_goi_mac(tmp_path):
     duong = tmp_path / 'mac.zip'
     with zipfile.ZipFile(duong, 'w') as z:
@@ -209,6 +233,7 @@ def test_tach_goi_co_nhi_phan_rust_thanh_phan_rieng(tmp_path):
     (lambda t: t.update({goi_ma.TEN_KE_RUST: 'abc  banin.exe\n'}), 'dòng lạ'),
     (lambda t: t.update({goi_ma.TEN_KE_RUST: ''}), 'trống'),
     (lambda t: t.update({goi_ma.TEN_KE_RUST: t[goi_ma.TEN_KE_RUST] * 2}), 'dòng lạ'),
+    (lambda t: t.update({goi_ma.TEN_KE_RUST: t[goi_ma.TEN_KE_RUST] + '0' * 64 + '  Banin.exe\n'}), 'dòng lạ'),   # trùng khác hoa/thường (#1029)
 ])
 def test_tach_goi_tu_choi_nhi_phan_rust_sai(tmp_path, sua, cau):
     them = nhi_phan_gia()

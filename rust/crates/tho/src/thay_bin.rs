@@ -26,13 +26,17 @@ fn ten_hop_le(ten: &str) -> bool {
         && ten.ends_with(".exe")
 }
 
-/// Bản kê `bin/SHA256.txt` (dòng `<sha256>  <tên>.exe`) → {tên: sha256}; dòng lạ / tên lặp / trống → None.
+/// Bản kê `bin/SHA256.txt` (dòng `<sha256>  <tên>.exe`) → {tên: sha256}; dòng lạ / tên lặp (kể cả khác hoa/thường — ghi đè
+/// nhau trên Windows, #1029) / trống → None.
 pub fn doc_ke(chu: &str) -> Option<BTreeMap<String, String>> {
-    let mut ke = BTreeMap::new();
+    let mut ke: BTreeMap<String, String> = BTreeMap::new();
     for dong in chu.lines() {
         let (sha, ten) = dong.split_once("  ")?;
         let sha_ok = sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-        if !sha_ok || !ten_hop_le(ten) || ke.insert(ten.to_string(), sha.to_string()).is_some() {
+        if !sha_ok || !ten_hop_le(ten) || ke.keys().any(|t| t.eq_ignore_ascii_case(ten)) {
+            return None;
+        }
+        if ke.insert(ten.to_string(), sha.to_string()).is_some() {
             return None;
         }
     }
@@ -48,11 +52,23 @@ fn giai_nen(zip_rust: &Path, moi: &Path) -> Result<BTreeMap<String, String>, Str
     let hong = |e: &dyn std::fmt::Display| format!("Phần nhị phân Rust tải về hỏng: {e}");
     let mut z = zip::ZipArchive::new(fs::File::open(zip_rust).map_err(|e| hong(&e))?).map_err(|e| hong(&e))?;
     let mut ten_muc = Vec::new();
+    let mut da_thay = std::collections::HashSet::new();
     for i in 0..z.len() {
         let f = z.by_index_raw(i).map_err(|e| hong(&e))?;
         let ten = f.name().map_err(|e| hong(&e))?.to_string();
+        // #1029: như tho.giai_nen — symlink (mode ở 16 bit cao external_attr) và tên trùng không
+        // phân biệt hoa/thường (kể cả hai mục bin/SHA256.txt: bản kê đặt vào bin/ phải là bản đã
+        // kiểm nhị phân) bị từ chối trước khi ghi tệp nào.
+        if (f.external_attributes() >> 16) & 0o170000 == 0o120000 {
+            return Err(hong(&format!("mục symlink {ten}")));
+        }
         match ten.strip_prefix("bin/") {
-            Some(t) if t == TEN_KE || ten_hop_le(t) => ten_muc.push((i, t.to_string())),
+            Some(t) if t == TEN_KE || ten_hop_le(t) => {
+                if !da_thay.insert(t.to_lowercase()) {
+                    return Err(hong(&format!("mục trùng tên (không phân biệt hoa thường) {ten}")));
+                }
+                ten_muc.push((i, t.to_string()))
+            }
             _ => return Err(hong(&format!("mục lạ {ten}"))),
         }
     }
@@ -206,6 +222,74 @@ mod kiem {
         }
         fs::write(g.join("r.zip"), b"khong phai zip").unwrap();
         assert!(thay_bin(&g, &g.join("r.zip")).is_err());
+        assert_eq!(fs::read(g.join("bin").join("banin.exe")).unwrap(), b"cu");
+        assert_eq!(fs::read_dir(g.join("bin")).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&g);
+    }
+
+    /// #1029: hai mục bin/SHA256.txt (bản kê đặt vào bin/ phải là bản đã kiểm), tên trùng khác hoa/thường, mục symlink
+    /// và bản kê trùng tên khác hoa/thường đều bị từ chối, bin/ không bị đụng.
+    #[test]
+    fn trung_ten_va_symlink_khong_dung_bin() {
+        let g = thu_muc("trung");
+        fs::write(g.join("bin").join("banin.exe"), b"cu").unwrap();
+        let ke = format!("{}  banin.exe\n", hex(&Sha256::digest(b"moi")));
+        let ke_khac = format!("{}  banin.exe\n", hex(&Sha256::digest(b"khac")));
+        // ZipWriter từ chối tên lặp: ghi tên giả cùng độ dài rồi sửa byte tên trong tệp
+        zip(
+            &g.join("r.zip"),
+            &[
+                ("bin/banin.exe", b"moi"),
+                ("bin/SHA256.txt", ke.as_bytes()),
+                ("bin/SHA256.txu", ke_khac.as_bytes()),
+            ],
+        );
+        let mut byte = fs::read(g.join("r.zip")).unwrap();
+        let mut i = 0;
+        while i + 10 <= byte.len() {
+            if &byte[i..i + 10] == b"SHA256.txu" {
+                byte[i + 9] = b't';
+                i += 10;
+            } else {
+                i += 1;
+            }
+        }
+        fs::write(g.join("r.zip"), byte).unwrap();
+        // crate zip gộp mục trùng tên nguyên văn (bản kê sau thắng) nên nhị phân lệch mã kiểm của bản kê còn lại;
+        // guard trùng tên là lớp thứ hai — dù đường nào cũng phải từ chối, không đặt bản kê chưa kiểm vào bin/
+        assert!(thay_bin(&g, &g.join("r.zip")).is_err(), "hai bản kê");
+        zip(
+            &g.join("r.zip"),
+            &[
+                ("bin/banin.exe", b"moi"),
+                ("bin/Banin.exe", b"moi"),
+                ("bin/SHA256.txt", ke.as_bytes()),
+            ],
+        );
+        assert!(
+            thay_bin(&g, &g.join("r.zip")).unwrap_err().contains("trùng tên"),
+            "trùng khác hoa/thường"
+        );
+        let ke_trung = format!("{ke}{}  Banin.exe\n", hex(&Sha256::digest(b"moi")));
+        zip(
+            &g.join("r.zip"),
+            &[("bin/banin.exe", b"moi"), ("bin/SHA256.txt", ke_trung.as_bytes())],
+        );
+        assert!(
+            thay_bin(&g, &g.join("r.zip")).unwrap_err().contains("bản kê"),
+            "bản kê trùng khác hoa/thường"
+        );
+        // mục symlink: mode 0o120777 ở 16 bit cao external_attr
+        {
+            let mut w = zip::ZipWriter::new(fs::File::create(g.join("r.zip")).unwrap());
+            let tuy = zip::write::SimpleFileOptions::default().external_attributes(0o120777 << 16);
+            w.start_file("bin/banin.exe", tuy).unwrap();
+            w.write_all(b"/etc/passwd").unwrap();
+            w.start_file("bin/SHA256.txt", zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(ke.as_bytes()).unwrap();
+            w.finish().unwrap();
+        }
+        assert!(thay_bin(&g, &g.join("r.zip")).unwrap_err().contains("symlink"), "symlink");
         assert_eq!(fs::read(g.join("bin").join("banin.exe")).unwrap(), b"cu");
         assert_eq!(fs::read_dir(g.join("bin")).unwrap().count(), 1);
         let _ = fs::remove_dir_all(&g);

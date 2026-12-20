@@ -104,7 +104,8 @@ def doc_ke_rust(chu):
     ke = {}
     for dong in chu.splitlines():
         m = DONG_KE.fullmatch(dong)
-        if not m or m[2] in ke:
+        # tên trùng không phân biệt hoa/thường ghi đè nhau trên Windows (#1029)
+        if not m or m[2].lower() in {t.lower() for t in ke}:
             raise LoiGoi(f'{TEN_KE_RUST} có dòng lạ: {dong[:80]!r}')
         ke[m[2]] = m[1]
     if not ke:
@@ -135,6 +136,18 @@ def tach_goi(zip_goc, ra):
     {loai, ma_nguon, phien_ban_sha, ma: {tep, sha256, co}, python: {tep, sha256, co, dau}[, rust: {tep, sha256, co, dau}]}."""
     ra = Path(ra)
     with zipfile.ZipFile(zip_goc) as z:
+        # #1029: như ingest.check_zip / tho.giai_nen — mục symlink không được thành tệp thường
+        # mang nội dung đích trong gói phát hành, tên trùng không phân biệt hoa/thường không
+        # ghi đè nhau khi app giải nén trên Windows; xét trước khi ghi tệp tách nào.
+        da_thay = set()
+        for m in z.infolist():
+            if (m.external_attr >> 16) & 0o170000 == 0o120000:
+                raise LoiGoi(f'Gói có symlink: {m.filename} — dựng lại gói bằng dong_goi.py')
+            if not m.is_dir():
+                khoa = m.filename.replace('\\', '/').strip('/').lower()
+                if khoa in da_thay:
+                    raise LoiGoi(f'Gói có tên trùng (không phân biệt hoa thường): {m.filename} — dựng lại gói bằng dong_goi.py')
+                da_thay.add(khoa)
         muc = [m for m in z.infolist() if not m.is_dir()]
         goc = {PurePosixPath(m.filename).parts[0] for m in muc}
         if len(goc) != 1:
