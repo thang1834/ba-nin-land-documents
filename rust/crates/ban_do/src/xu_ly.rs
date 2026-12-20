@@ -942,6 +942,135 @@ mod tests {
         Ok(())
     }
 
+    /// Ca biên guard khung bao (#1079, rà 20/12/2026; như test Python
+    /// test_guard_khung_bao_ca_bien_nguong_5km): đúng 5.000 m không bỏ (ngưỡng >), 5.001 m bỏ khi còn level khác,
+    /// chỉ cao > 5 km cũng bỏ (max rộng/cao); mọi level đều khổng lồ thì giữ nguyên, hậu kiểm đặt loi.
+    #[test]
+    fn guard_khung_bao_ca_bien_nguong_5km() -> Kq<()> {
+        let (x, y) = (406_503.0, 2_351_807.0);
+        let o = |a: f64, b: f64, canh: f64| {
+            [
+                [[x + a, y + b], [x + a + canh, y + b]],
+                [[x + a + canh, y + b], [x + a + canh, y + b + canh]],
+                [[x + a + canh, y + b + canh], [x + a, y + b + canh]],
+                [[x + a, y + b + canh], [x + a, y + b]],
+            ]
+        };
+        let ma: HashSet<String> = ["LUC".to_string()].into();
+        let ts = ThamSo {
+            so_to: 167,
+            ma_loai_dat: &ma,
+            level: None,
+            kinh_tuyen_truc: 107.0,
+            khung: BAN_DO_KHUNG_WGS84,
+            khung_giu: None,
+        };
+        let chay = |phu: &[Diem]| -> Kq<To> {
+            let mut ds: Vec<Doan> = o(0.0, 0.0, 100.0)
+                .iter()
+                .chain(o(100.0, 0.0, 100.0).iter())
+                .map(|p| doan("TRANHCHAP", p))
+                .collect();
+            ds.push(doan("PHU", phu));
+            let raw = Tho {
+                doan: ds,
+                texts: vec![
+                    Chu {
+                        level: "L1".into(),
+                        lines: vec!["5".into(), "10000".into(), "LUC".into()],
+                        x: x + 50.0,
+                        y: y + 50.0,
+                    },
+                    Chu {
+                        level: "L1".into(),
+                        lines: vec!["6".into(), "10000".into(), "LUC".into()],
+                        x: x + 150.0,
+                        y: y + 50.0,
+                    },
+                ],
+            };
+            xu_ly(&raw, &ts)
+        };
+        let dung = chay(&[
+            [x - 2500.0, y - 50.0],
+            [x + 2500.0, y - 50.0],
+            [x + 2500.0, y + 250.0],
+            [x - 2400.0, y + 250.0],
+            [x - 2500.0, y - 50.0],
+        ])?;
+        assert!(
+            !dung.thong_ke.bo_level.iter().any(|(lv, _)| lv == "PHU") && dung.loi.is_empty(),
+            "{:?} {}",
+            dung.thong_ke.bo_level,
+            dung.loi
+        );
+        let qua = chay(&[
+            [x - 2500.0, y - 50.0],
+            [x + 2501.0, y - 50.0],
+            [x + 2501.0, y + 250.0],
+            [x - 2400.0, y + 250.0],
+            [x - 2500.0, y - 50.0],
+        ])?;
+        assert_eq!(qua.level_ranh, "TRANHCHAP");
+        assert_eq!(qua.thua.len(), 2);
+        assert!(
+            qua.thong_ke
+                .bo_level
+                .iter()
+                .any(|(lv, ly)| lv == "PHU" && ly.contains("khung bao 5.0×0.3 km")),
+            "{:?}",
+            qua.thong_ke.bo_level
+        );
+        let cao = chay(&[
+            [x - 50.0, y - 3000.0],
+            [x + 250.0, y - 3000.0],
+            [x + 250.0, y + 3000.0],
+            [x + 150.0, y + 3000.0],
+            [x - 50.0, y - 3000.0],
+        ])?;
+        assert_eq!(cao.level_ranh, "TRANHCHAP");
+        assert!(
+            cao.thong_ke
+                .bo_level
+                .iter()
+                .any(|(lv, ly)| lv == "PHU" && ly.contains("khung bao 0.3×6.0 km")),
+            "{:?}",
+            cao.thong_ke.bo_level
+        );
+        // mọi level đều khổng lồ: không bỏ level nào, hậu kiểm báo lỗi
+        let raw = Tho {
+            doan: o(0.0, 0.0, 3000.0)
+                .iter()
+                .chain(o(3000.0, 0.0, 3000.0).iter())
+                .map(|p| doan("TRANHCHAP", p))
+                .collect(),
+            texts: vec![
+                Chu {
+                    level: "L1".into(),
+                    lines: vec!["5".into(), "9000000".into(), "LUC".into()],
+                    x: x + 1500.0,
+                    y: y + 1500.0,
+                },
+                Chu {
+                    level: "L1".into(),
+                    lines: vec!["6".into(), "9000000".into(), "LUC".into()],
+                    x: x + 4500.0,
+                    y: y + 1500.0,
+                },
+            ],
+        };
+        let het = xu_ly(&raw, &ts)?;
+        assert_eq!(het.level_ranh, "TRANHCHAP");
+        assert_eq!(het.thua.len(), 2);
+        assert!(
+            het.thong_ke.bo_level.is_empty() && het.loi.contains("khổng lồ so với một tờ địa chính"),
+            "{:?} {}",
+            het.thong_ke.bo_level,
+            het.loi
+        );
+        Ok(())
+    }
+
     /// Kiểm chéo 24/11/2026: hai điểm proj4rs lệch pyproj 5 ULP vĩ độ, vĩ độ cách ranh làm tròn 7 số lẻ ~1,5–1,8·10⁻¹⁴ độ (pyproj
     /// làm tròn 21.1667281 / 21.2671513) — ngưỡng 4 ULP cũ không bắt, tờ ghi vĩ độ khác bản Python.
     #[test]

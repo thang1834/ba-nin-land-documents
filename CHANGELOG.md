@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bản đồ/TDP ca biên (#1079/#1115, 20/12/2026): test guard khung bao ở ngưỡng
+  5 km hai bản Python/Rust (đúng 5.000 m giữ, 5.001 m bỏ khi còn level khác,
+  chỉ cao > 5 km cũng bỏ, mọi level đều khổng lồ thì giữ nguyên + hậu kiểm
+  đặt `loi`); hậu kiểm nhầm số thửa: diện tích nhãn không hợp lệ (0) đối
+  chiếu `dien_tich_tinh`, nhãn hợp lệ thì nhãn thắng diện tích tính.
+  `docs/bang-viec.md` cập nhật trạng thái theo `main` `815867d` (#1177–#1181
+  đã gộp, chưa deploy — VPS `879f054a5`, Kiểm tổng gần nhất #736 đỏ trên
+  `e768239`, chưa có Kiểm tổng trên `main` hiện tại).
 - Bảo mật phụ thuộc: xử lý 12 Dependabot alerts. `zip` 8.6.0 (10 alerts) trong
   hai crate thử nghiệm `rust/thu-nghiem/mau-word`/`mau-excel` bị kéo qua
   docx-rs 0.4.22/umya-spreadsheet 3.1.1 — docx-rs ghim rev master đã lên

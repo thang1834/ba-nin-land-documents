@@ -219,6 +219,44 @@ def test_xu_ly_guard_khung_bao_khong_lo_to_167():
     assert X.loi_khung_khong_lo(kq['thua']) == '' and X.loi_khung_khong_lo([]) == ''
 
 
+def test_guard_khung_bao_ca_bien_nguong_5km():
+    """Ca biên guard khung bao (#1079, rà 20/12/2026; bản Rust gương ở xu_ly.rs): đúng 5.000 m không bị bỏ (ngưỡng là
+    > 5.000), 5.001 m thì bỏ khi còn level khác, chỉ cao > 5 km (rộng nhỏ) cũng bỏ vì xét max(rộng, cao); mọi level
+    ứng viên đều khổng lồ thì giữ nguyên (file tổng chưa tách khung) và hậu kiểm đặt 'loi' thay vì bỏ sạch ranh."""
+    import xuat_ban_do as X
+    x0, y0 = 406503, 2351807
+    def o(x, y, canh=100):
+        return [[(x, y), (x + canh, y)], [(x + canh, y), (x + canh, y + canh)],
+                [(x + canh, y + canh), (x, y + canh)], [(x, y + canh), (x, y)]]
+    def chay(pts_phu):
+        doan = [{'level': 'TRANHCHAP', 'kind': 'line', 'pts': [(x + x0, y + y0) for x, y in p]}
+                for p in o(0, 0) + o(100, 0)]
+        doan.append({'level': 'PHU', 'kind': 'line', 'pts': pts_phu})
+        texts = [{'level': 'L1', 'lines': ['5', '10000', 'LUC'], 'x': x0 + 50, 'y': y0 + 50},
+                 {'level': 'L1', 'lines': ['6', '10000', 'LUC'], 'x': x0 + 150, 'y': y0 + 50}]
+        return X.xu_ly({'doan': doan, 'texts': texts}, 167, MA)
+    # ngũ giác lệch góc như ca tờ 167 để không bị bỏ sẵn như khung tờ chữ nhật
+    dung = chay([(x0 - 2500, y0 - 50), (x0 + 2500, y0 - 50), (x0 + 2500, y0 + 250),
+                 (x0 - 2400, y0 + 250), (x0 - 2500, y0 - 50)])
+    assert 'PHU' not in dung['thong_ke']['bo_level'] and not dung['loi']
+    qua = chay([(x0 - 2500, y0 - 50), (x0 + 2501, y0 - 50), (x0 + 2501, y0 + 250),
+                (x0 - 2400, y0 + 250), (x0 - 2500, y0 - 50)])
+    assert qua['level_ranh'] == 'TRANHCHAP' and len(qua['thua']) == 2 and not qua['loi']
+    assert 'khung bao 5.0×0.3 km' in qua['thong_ke']['bo_level']['PHU']
+    cao = chay([(x0 - 50, y0 - 3000), (x0 + 250, y0 - 3000), (x0 + 250, y0 + 3000),
+                (x0 + 150, y0 + 3000), (x0 - 50, y0 - 3000)])
+    assert cao['level_ranh'] == 'TRANHCHAP' and len(cao['thua']) == 2
+    assert 'khung bao 0.3×6.0 km' in cao['thong_ke']['bo_level']['PHU']
+    # mọi level đều khổng lồ: không bỏ level nào, hậu kiểm báo lỗi
+    doan = [{'level': 'TRANHCHAP', 'kind': 'line', 'pts': [(x + x0, y + y0) for x, y in p]}
+            for p in o(0, 0, 3000) + o(3000, 0, 3000)]
+    texts = [{'level': 'L1', 'lines': ['5', '9000000', 'LUC'], 'x': x0 + 1500, 'y': y0 + 1500},
+             {'level': 'L1', 'lines': ['6', '9000000', 'LUC'], 'x': x0 + 4500, 'y': y0 + 1500}]
+    het = X.xu_ly({'doan': doan, 'texts': texts}, 167, MA)
+    assert het['level_ranh'] == 'TRANHCHAP' and len(het['thua']) == 2
+    assert het['thong_ke']['bo_level'] == {} and 'khổng lồ so với một tờ địa chính' in het['loi']
+
+
 def test_ghep_so_to_cu_dau_node_va_guard_trung_so_thua_to_100():
     """16/12/2026 (#1115): Bích Động tờ 100 (dc100-19.dgn) có 183/194 đa giác cùng so_thua=19, số đúng ở so_khac.
     Node kiểu cũ [tờ cũ, thửa, …] mà so_to lấy từ tên file là số tờ mới (100) thì đầu node 19 không bị bỏ như số tờ.
