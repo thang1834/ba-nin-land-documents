@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- VBDLIS Cẩm Lý Giai đoạn 4 phần server (20/12/2026): bảng `vbdlis_tien_do`
+  (migration sqlx `0011`, khóa địa bàn + đợt + số TB) + tuyến Python
+  `POST`/`GET /api/v1/dia-ban/{id}/vbdlis/tien-do` (quyền sửa/xem theo địa
+  bàn, tối đa 500 TB/lần, chỉ đè khi `cap_nhat_luc` mới hơn). Chỉ số TB / số
+  biên nhận / trạng thái / giờ từng bước — trường lạ (tên, CCCD, lý do tự do)
+  bị chặn 422, bảng không có cột dữ liệu cá nhân. Chưa có tuyến Rust, chưa
+  deploy; extension tự đẩy + trang web xem tiến độ còn chờ chốt xác thực máy
+  thợ (Giai đoạn 3). Thêm 5 test, README 5255 → 5260 test.
+
 - Bảo mật phụ thuộc: xử lý 12 Dependabot alerts. `zip` 8.6.0 (10 alerts) trong
   hai crate thử nghiệm `rust/thu-nghiem/mau-word`/`mau-excel` bị kéo qua
   docx-rs 0.4.22/umya-spreadsheet 3.1.1 — docx-rs ghim rev master đã lên
