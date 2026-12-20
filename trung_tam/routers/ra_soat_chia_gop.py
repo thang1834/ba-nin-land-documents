@@ -43,6 +43,7 @@ from trung_tam import goi_zip as GZ
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_nen as SN
+from trung_tam import tai_len as TL
 from trung_tam import ve_tai as VT
 from trung_tam.csdl import PHIEN, nha
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
@@ -289,13 +290,12 @@ async def nap(id_: int, request: Request, bang: str = '', ten: str = '', token: 
     await run_in_threadpool(_po, phien, ai, id_, 'sua')
     _kho(request)
     ten_tep = _nfc(ten).replace('\\', '/').rsplit('/', 1)[-1][:200] or 'bang.xlsx'
+    qua_lon = LoiApi(413, 'tep_qua_lon', f'Bảng lớn hơn {CO_BANG_TOI_DA // (1024 * 1024)} MB.')
     if int(request.headers.get('content-length') or 0) > CO_BANG_TOI_DA:
-        raise LoiApi(413, 'tep_qua_lon', f'Bảng lớn hơn {CO_BANG_TOI_DA // (1024 * 1024)} MB.')
+        raise qua_lon
     await run_in_threadpool(nha, phien)                     # bảng gửi chậm thì không giữ kết nối CSDL trong lúc nhận
-    than = await request.body()
-    if len(than) > CO_BANG_TOI_DA:
-        raise LoiApi(413, 'tep_qua_lon', f'Bảng lớn hơn {CO_BANG_TOI_DA // (1024 * 1024)} MB.')
-    return await run_in_threadpool(_nap, phien, ai, _kho(request), id_, bang, ten_tep, token, than)
+    async with TL.than_tam(request, CO_BANG_TOI_DA, qua_lon, hau_to='.xlsx') as (tam, _co, _sha):   # #1029: tệp tạm, _nap đọc từ đĩa
+        return await run_in_threadpool(_nap, phien, ai, _kho(request), id_, bang, ten_tep, token, tam)
 
 
 def _nap(phien, ai, kho, id_, bang, ten_tep, token, than):

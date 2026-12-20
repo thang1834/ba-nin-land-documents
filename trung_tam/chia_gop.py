@@ -170,9 +170,17 @@ def ke_hoach_zip(phien, kho, po, dia_ban, lan, ten_phan):
 
 # ------------------------------------------------------------------------------------------------------------ gộp: đọc
 def doc_bang_tra_ve(du_lieu):
-    """Nội dung một file .xlsx trả về → (dòng read_review(full=True), đầu chia | None). Không đọc được → ValueError (câu cho người dùng)."""
+    """Một file .xlsx trả về (bytes, hoặc đường dẫn tệp tạm đuôi .xlsx — tuyến nap ghi thân ra đĩa theo khúc, #1029)
+    → (dòng read_review(full=True), đầu chia | None). Không đọc được → ValueError (câu cho người dùng)."""
     kiem_office_zip(du_lieu)          # chặn zip-bomb trước khi openpyxl nạp vào RAM tiến trình API (#1028)
     cg, review, _ = loi()
+    if isinstance(du_lieu, (str, Path)):
+        try:
+            return review.read_review(Path(du_lieu), full=True), cg.doc_dau_chia(Path(du_lieu))
+        except SystemExit:
+            raise ValueError(CAU_KHONG_DOC_DUOC) from None
+        except Exception:                                  # noqa: BLE001 — không phải file xlsx
+            raise ValueError(CAU_KHONG_DOC_DUOC) from None
     with tempfile.TemporaryDirectory(prefix='banin_gop_') as tam:
         f = Path(tam) / 'bang.xlsx'
         f.write_bytes(du_lieu)

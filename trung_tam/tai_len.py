@@ -5,9 +5,16 @@ sai) cũng bắt máy chủ nhận và ghi ra đĩa tới bao_mat.TRAN_THAN rồ
 dependency xác thực chạy trước (không cần thân), hàm tuyến kiểm quyền địa bàn / đối tượng, trả kết nối CSDL (csdl.nha — điện thoại mạng
 chậm gửi 25 MB không giữ kết nối), rồi mới `async with nhan(request, Mau) as vao:` — đọc form như FastAPI: cùng trần của Starlette,
 multipart hỏng → 400 `du_lieu_sai`, trường thiếu / sai kiểu → 422 cùng câu + `truong` như loi._du_lieu_sai; ra khỏi khối thì đóng tệp tạm.
-Mau: lớp con của Form, khai trường theo thứ tự tham số cũ; trường tệp kiểu UploadFile (list[UploadFile] khi nhận nhiều tệp)."""
+Mau: lớp con của Form, khai trường theo thứ tự tham số cũ; trường tệp kiểu UploadFile (list[UploadFile] khi nhận nhiều tệp).
 
+Thân thô một tệp (PUT tep/{sha256}, tep-excel, chia-gop/nap — #1029): `than_tam` ghi theo khúc ra tệp tạm, đếm byte thực và băm
+trong lúc nhận, vượt trần của tuyến thì dừng ngay (không gom cả thân 30–300 MB vào RAM như `request.body()`); ra khỏi khối thì xóa
+tệp tạm. Trần đồng thời SO_THAN_LON của bao_mat vẫn giữ nguyên ở lớp ngoài."""
+
+import hashlib
+import tempfile
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import get_origin
 
 from fastapi.exceptions import RequestValidationError
@@ -51,3 +58,33 @@ async def nhan(request, Mau):
         yield _kiem(form, Mau)
     finally:
         await form.close()
+
+
+def cac_khuc(duong):
+    """Đọc một tệp theo khúc 1 MiB — đưa thẳng vào KhoTep.nhan(sha, cac_khuc(f)) không gom cả tệp vào RAM."""
+    with open(duong, 'rb') as f:
+        while khuc := f.read(1024 * 1024):
+            yield khuc
+
+
+@asynccontextmanager
+async def than_tam(request, tran, loi_qua_lon, hau_to=''):
+    """Thân thô của yêu cầu → (đường dẫn tệp tạm, số byte, sha256) ghi theo khúc (#1029).
+
+    Đếm byte thực khi nhận (kể cả chunked không Content-Length): vượt `tran` → ném `loi_qua_lon` (LoiApi 413 của tuyến) ngay
+    giữa chừng, không đọc/ghi tiếp. Ngắt giữa chừng / lỗi ghi → tệp tạm vẫn bị xóa ở finally. `hau_to` cho tuyến cần đuôi
+    tệp thật (vd '.xlsx' để openpyxl mở thẳng tệp tạm)."""
+    fd = tempfile.NamedTemporaryFile(prefix='banin_than_', suffix=hau_to, delete=False)
+    duong = Path(fd.name)
+    try:
+        co, bam = 0, hashlib.sha256()
+        with fd:
+            async for khuc in request.stream():
+                co += len(khuc)
+                if co > tran:
+                    raise loi_qua_lon
+                bam.update(khuc)
+                fd.write(khuc)
+        yield duong, co, bam.hexdigest()
+    finally:
+        duong.unlink(missing_ok=True)

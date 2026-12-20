@@ -88,7 +88,6 @@ GET    /api/v1/dia-ban/{id}/buoc-1/google-sheet/chia-se?dot=          quyền s�
 POST   /api/v1/dia-ban/{id}/buoc-1/google-sheet/chia-se?dot=          quyền sửa — {email} → cho Gmail quyền xem Sheet (Google gửi thư)
 DELETE /api/v1/dia-ban/{id}/buoc-1/google-sheet/chia-se?dot=&email=   quyền sửa — bỏ quyền xem của Gmail"""
 
-import hashlib
 import re
 import tempfile
 import zipfile
@@ -107,6 +106,7 @@ from trung_tam import dong_bo
 from trung_tam import ho_so_quet as HQ
 from trung_tam import mo_hinh as M
 from trung_tam import may_tho as MT
+from trung_tam import tai_len as TL
 from trung_tam import viec as V
 from trung_tam import viec_tam
 from trung_tam.csdl import PHIEN, nha
@@ -618,13 +618,10 @@ async def tai_len_excel(id_: int, ten: str, request: Request, ai: NguoiHienTai =
     if int(request.headers.get('content-length') or 0) > CO_EXCEL_TOI_DA:
         raise qua_lon
     await run_in_threadpool(nha, phien)
-    than = await request.body()
-    if len(than) > CO_EXCEL_TOI_DA:
-        raise qua_lon
-    if not than:
-        raise LoiApi(422, DU_LIEU_SAI, 'File rỗng.')
-    sha = hashlib.sha256(than).hexdigest()
-    co, _ = await run_in_threadpool(_kho(request).nhan, sha, [than])
+    async with TL.than_tam(request, CO_EXCEL_TOI_DA, qua_lon) as (tam, co_than, sha):   # #1029: theo khúc, băm trong lúc nhận
+        if not co_than:
+            raise LoiApi(422, DU_LIEU_SAI, 'File rỗng.')
+        co, _ = await run_in_threadpool(lambda: _kho(request).nhan(sha, TL.cac_khuc(tam)))
     return await run_in_threadpool(_ghi_excel, phien, ai, id_, f'dau_vao/excel/{ten}', sha, co)
 
 

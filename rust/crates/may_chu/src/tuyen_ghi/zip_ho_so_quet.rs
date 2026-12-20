@@ -15,12 +15,13 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use axum::body::{Body, Bytes};
+use axum::body::Body;
 use http_body::Body as _;
 use hyper::header;
 use hyper::http::request::Parts;
 use hyper::{Request, Response, StatusCode};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 
 use super::{Ghi, dat_ngu_canh, kho, loi_500, nhap};
@@ -402,23 +403,59 @@ async fn giai_nen(tep_zip: &Path, ten_dv: &str, goc: &Path) -> Result<KqZip, Gia
                 continue;
             }
         };
-        let du_lieu = tokio::task::block_in_place(|| {
+        // #1029: chép mục theo khúc ra tệp tạm, đếm byte thực + băm trong lúc chép — không mục 60 MB nào nằm trọn
+        // trong RAM; giải nén thật vượt trần (header file_size nói dối) thì bỏ mục như bản Python, không 500.
+        let tam_p = std::env::temp_dir().join(format!(
+            "banin_muc_zip_{}.tam",
+            super::ngau_nhien::<8>()
+                .map_err(|_| GiaiNen::Loi500("không tạo được tên tạm"))?
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        ));
+        let mut tam = Tam(Some(tam_p.clone()));
+        let kq_muc = tokio::task::block_in_place(|| -> Result<Option<(String, i64)>, ()> {
             let mut f = luu.by_index(*i).map_err(|_| ())?;
-            let mut buf = Vec::with_capacity(co_tep as usize);
-            std::io::Read::take(&mut f, CO_TEP_TRONG_ZIP + 1)
-                .read_to_end(&mut buf)
-                .map_err(|_| ())?;
-            if buf.len() as u64 > CO_TEP_TRONG_ZIP {
-                return Err(());
+            let mut mo = std::fs::OpenOptions::new();
+            mo.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                mo.mode(0o600);
             }
-            Ok::<Vec<u8>, ()>(buf)
+            let mut ra = mo.open(&tam_p).map_err(|_| ())?;
+            let mut bam = Sha256::new();
+            let mut co: u64 = 0;
+            let mut buf = vec![0u8; 1024 * 1024];
+            loop {
+                let n = f.read(&mut buf).map_err(|_| ())?;
+                if n == 0 {
+                    break;
+                }
+                co += n as u64;
+                if co > CO_TEP_TRONG_ZIP {
+                    return Ok(None);
+                }
+                bam.update(&buf[..n]);
+                std::io::Write::write_all(&mut ra, &buf[..n]).map_err(|_| ())?;
+            }
+            std::io::Write::flush(&mut ra).map_err(|_| ())?;
+            let sha: String = bam.finalize().iter().map(|b| format!("{b:02x}")).collect();
+            Ok(Some((sha, i64::try_from(co).map_err(|_| ())?)))
         })
         .map_err(|_| GiaiNen::Loi500("không đọc được mục ZIP"))?;
-        let sha = crate::ban_web::bam_hex(&du_lieu);
-        let co = du_lieu.len() as i64;
-        kho::nhan(goc, &sha, Bytes::from(du_lieu))
+        let Some((sha, co)) = kq_muc else {
+            bo.push(BoQua {
+                ten: t.clone(),
+                ly_do: "lớn hơn 60 MB".to_string(),
+            });
+            continue;
+        };
+        kho::nhan_tu_tep(goc, &sha, &tam_p)
             .await
             .map_err(|_| GiaiNen::Loi500("không ghi được vào kho tệp"))?;
+        tam.0 = None;
+        let _ = std::fs::remove_file(&tam_p);
         tep.push((duong, sha, co));
     }
     Ok(KqZip { tep, bo })
