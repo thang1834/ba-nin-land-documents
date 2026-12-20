@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- TDP Thiết Sơn sẵn sàng import an toàn (#1079, 20/12/2026): thêm kiểm tra khô
+  `scripts/kiem_tra_sheet_tdp.py` (lõi `trung_tam/kiem_tra_sheet_tdp.py`, chỉ đọc
+  .xlsx — không ghi CSDL/sheet/Drive, báo cáo chỉ mã tờ-thửa + số đếm) kiểm khuôn
+  sheet TDP, mã trùng, Chi tiết ↔ sheet nguồn, ô lookup gõ trực tiếp, danh mục
+  trạng thái/in lại, tổng + từng tờ theo kỳ vọng, ánh xạ Drive. Chạy trên file
+  Thiết Sơn chuẩn hoá tại máy (227 thửa tờ 328–331): chưa đạt — Chi tiết thiếu
+  `329_3` (226/227), 7 thửa lệch Thông tin chủ Chi tiết ↔ Đất NN, Danh mục thiếu
+  `đất đấu thầu`; cảnh báo filter thừa tới Q1074, 122 chủ trống, chưa ánh xạ
+  Drive (không đoán file TDP khác). Checklist sửa file → kiểm lại → đối chiếu
+  CSDL chống import trùng → sao lưu → import một giao dịch → hậu kiểm ở
+  `docs/nhap-tdp-thiet-son.md`; chưa import thật, chưa thêm ánh xạ Drive. Thêm
+  5 test, README 5272 → 5277 test (sau khi gộp main 69fbf04).
 - Hậu kiểm nhầm số thửa #1115 — dry-run/checklist đọc lại .dgn (20/12/2026):
   `day_len --kiem-nham-so-thua` chỉ đọc tờ bản đồ + Bước 1 + quy đổi tờ của máy
   quản trị (`ban_do.kiem_nham_so_thua_may`, đúng lớp chính/tiêu chí

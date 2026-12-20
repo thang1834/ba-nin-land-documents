@@ -1,0 +1,57 @@
+# Nhập / ánh xạ sheet TDP Thiết Sơn — checklist an toàn (#1079)
+
+Trạng thái: **chuẩn bị, chưa import thật, chưa ánh xạ Drive** (20/12/2026). Phạm vi đã khảo sát
+15/12/2026: 227 thửa tờ 2 cấp 328–331 (328: 112, 329: 10, 330: 81, 331: 24; TDP cũ Chùa, tờ 3 cấp
+103–106 của Minh Đức cũ), toàn bộ Đất NN mã LUC, tổng diện tích nguồn 316.077,9 m². Đây chỉ là một
+phần của TDP Thiết Sơn — import riêng 227 thửa hay toàn TDP khi có file đầy đủ là quyết định của
+người dùng, chưa chốt trong tài liệu này.
+
+## Kiểm tra khô trước mọi bước ghi
+
+`scripts/kiem_tra_sheet_tdp.py` (lõi `trung_tam/kiem_tra_sheet_tdp.py`) chỉ đọc file .xlsx tại máy —
+không ghi CSDL, không ghi sheet, không gọi Drive. Báo cáo chỉ chứa mã tờ-thửa, tên cột và số đếm
+(không tên chủ), dán vào issue/PR được. Mã thoát `0` = đạt, `1` = có lỗi chặn.
+
+```powershell
+python -X utf8 scripts/kiem_tra_sheet_tdp.py TDP_Thiet_Son.xlsx --tdp "Thiết Sơn" --tong-ky-vong 227 --ky-vong-to 328=112,329=10,330=81,331=24 --bao-cao kiem-tra-thiet-son.json
+```
+
+Kiểm: đủ sheet Tổng hợp / Chi tiết / Đất ở / Đất NN / Danh mục (Đất khác tùy chọn); cột dò theo tiêu
+đề dòng 2 (cặp Số tờ/Số thửa đầu là 2 cấp, cặp sau 3 cấp); mã tờ-thửa duy nhất trong từng sheet và
+giữa các sheet nguồn; Chi tiết đủ đúng tập thửa của sheet nguồn, cột tĩnh khớp nguồn từng thửa, cột
+lookup (Tờ thửa / Trạng thái / Ghi chú / In lại) là công thức chứ không gõ trực tiếp; Trạng thái /
+In lại ở nguồn nằm trong danh mục; Danh mục đủ 6 trạng thái (gồm `đất đấu thầu`) + `đã in` / `chưa in`;
+diện tích là số dương; tổng và từng tờ khớp kỳ vọng. Cảnh báo không chặn: chủ trống (giữ trống, không
+suy chủ), autoFilter kéo quá dòng dữ liệu cuối, Tổng hợp lệch, TDP chưa ánh xạ Drive.
+
+Kết quả chạy trên file chuẩn hoá tại máy 15/12/2026 (sha256 bắt đầu `0f51754828fa`, kiểm lại
+20/12/2026): **chưa đạt, 3 mục lỗi** — Chi tiết có 226 thửa, thiếu `329_3` so với Đất NN (227);
+7 thửa lệch Thông tin chủ Chi tiết ↔ Đất NN (`328_9`, `328_11`, `328_32`, `328_46`, `328_49`,
+`328_69`, `328_88`); Danh mục thiếu `đất đấu thầu`. Cảnh báo: autoFilter Chi tiết `$A$2:$Q$1074`
+kéo quá dòng dữ liệu cuối 230; 122/227 thửa chủ trống ở nguồn; Thiết Sơn chưa có trong
+`FILE_TDP_MAC_DINH`. Sửa file xong chạy lại tới khi đạt mới đi tiếp; sửa bằng openpyxl thì khôi phục
+autoFilter/filter views nguyên văn rồi kiểm lại (openpyxl hay làm hỏng vùng lọc).
+
+## Ánh xạ sheet Drive
+
+`trung_tam/sheet_tdp.py` (`FILE_TDP_MAC_DINH`) hiện chỉ có 5 TDP đã có file sheet trạng thái chính
+thức trên Drive: Mỏ Thổ, Ngân Xuân, Minh Đức, Dục Quang, Như Thiết. Thiết Sơn **chưa ánh xạ có chủ
+đích**: nơi gọi báo "chưa có file", không đoán sang file TDP khác, và đồng bộ D2 bỏ qua thửa Thiết Sơn
+kèm liệt kê lý do. Chỉ thêm ánh xạ (PR riêng) khi đủ cả ba: file Drive chính thức của Thiết Sơn đã
+đạt kiểm tra khô ở trên, biết đúng `drive_id` + tên file, service account đồng bộ TDP có quyền Editor
+trên file đó như 5 file hiện có. Không tự tạo file Drive hay bịa `drive_id` trong PR chuẩn bị.
+
+## Checklist import thật (chỉ khi người dùng duyệt riêng)
+
+1. Chốt phạm vi (227 thửa tờ 328–331 hay toàn TDP) + file nguồn chính thức + sha256 của file.
+2. Kiểm tra khô đạt (mã thoát 0) trên đúng file đó; lưu báo cáo JSON kèm sha256.
+3. Đối chiếu CSDL trước ghi: đếm mã tờ 328–331 hiện có trong `phan_loai_thua` / `theo_doi_thua` của
+   địa bàn Việt Yên. Nếu mã đã có (đã import ở đợt trước) thì **không import lại** — chỉ còn việc ánh
+   xạ sheet Drive ở mục trên. Kiểm trùng mã với các TDP đã import.
+4. Sao lưu hai bảng của địa bàn trước ghi (kèm checksum), import một giao dịch, phiên Bước 1 riêng
+   cho Thiết Sơn (không dùng chung phiên TDP khác — bản đồ đọc `phan_loai_thua` theo phiên/TDP).
+5. Hậu kiểm sau ghi: đếm theo tờ 112/10/81/24, tổng TDP, mẫu vài thửa khớp file nguồn, sức khỏe máy
+   chủ, tab Tiến độ đơn hiện TDP Thiết Sơn; ghi nhật ký nguồn + sha256. Lệch bất kỳ số nào thì dừng,
+   khôi phục từ sao lưu, không sửa tay CSDL.
+6. Riêng, không chặn import: tìm `.dgn` Minh Đức cũ 101–106 (và 97) để có polygon cho 227 thửa —
+   chưa có polygon thì danh sách/tìm kiếm dùng được, bản đồ không vẽ được các thửa này (#1079).
