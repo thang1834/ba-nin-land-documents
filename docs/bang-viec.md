@@ -12,8 +12,8 @@ Tổng 15/12/2026 (đếm lại theo dấu trạng thái của 65 mục trong fi
 Trạng thái 20/12/2026 (cập nhật theo `main` `c97d38f`): các PR đã gộp thêm sau
 `4192b86` gồm #1177 (VBDLIS giai đoạn 5 đóng gói), #1178 (bảo mật/đặt tên),
 #1179 (map/TDP: guard khung bao Rust #1079, hậu kiểm `dien_tich_tinh` #1115,
-cổng commit hex #1072), #1180 (sửa 3 test đỏ Kiểm tổng #736), #1181 (nâng
-dependency xử lý Dependabot alerts) và #1183 (bảo mật gói cập nhật
+cổng commit hex #1072), #1180 (sửa 3 test đỏ lúc đó của Kiểm tổng #736),
+#1181 (nâng dependency xử lý Dependabot alerts) và #1183 (bảo mật gói cập nhật
 #1029/#1034). Kiểm tổng gần nhất là #736, **đỏ** trên
 `e768239`; **chưa có Kiểm tổng trên `main` hiện tại** (`c97d38f`) — #1180 sửa 3
 test đỏ của #736 nhưng chưa có lượt Kiểm tổng mới xác nhận. **Chưa deploy**:

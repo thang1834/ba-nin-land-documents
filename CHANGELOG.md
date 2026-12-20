@@ -18,6 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa đỏ Kiểm nhanh #324 (20/12/2026): `docs/bang-viec.md` ghi rõ "3 test đỏ
+  lúc đó" của #1180/Kiểm tổng #736, khớp
+  `test_so_test_cu_trong_docs_ghi_ro_la_luc_do` (số test cũ trong tài liệu
+  phải kèm ngày hoặc chữ "lúc đó" cùng dòng). Không thêm/bỏ test, README giữ
+  5260 test.
 - Bản đồ/TDP ca biên (#1079/#1115, 20/12/2026): test guard khung bao ở ngưỡng
   5 km hai bản Python/Rust (đúng 5.000 m giữ, 5.001 m bỏ khi còn level khác,
   chỉ cao > 5 km cũng bỏ, mọi level đều khổng lồ thì giữ nguyên + hậu kiểm
