@@ -28,6 +28,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   chỉ lấy textContent, câu lỗi báo cáo ngày đã cắt/không stack cho người có
   quyền xem, prototype-pollution `dem-sua.ts` đã sửa ở đợt 2 chờ scan đóng.
   Không thêm/bỏ test Python, README giữ 5262 test.
+- Rà soát tên file xuất/tải (20/12/2026): Excel nhật ký quản trị đổi
+  `dd-mm-yyyy` → ngày ISO `yyyy-mm-dd` (Python + Rust, test khóa mẫu tên);
+  CSV tải từ bảng web thêm ngày giờ ISO cuối tên. Tên lưu trữ cố định
+  (`BAO_CAO_CONG_VIEC.xlsx`, `ra_soat.xlsx`) và tên báo cáo OCR đọc ngược
+  ngày giữ nguyên, ghi rõ trong `docs/quy-uoc-ten-file.md`. Không thêm/bỏ
+  test, README giữ 5262 test.
+
 - CodeQL đợt 2 (20/12/2026): `dem-sua.ts` từ chối khóa dòng/cột
   `__proto__`/`constructor`/`prototype` (prototype pollution từ dữ liệu sổ),
   `so_theo_doi.vue` giữ đệm theo sheet trong object không prototype (sheet

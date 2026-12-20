@@ -54,3 +54,14 @@ Tên định danh trong mã mới theo [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-ti
 - Bản làm việc để thư mục riêng, hậu tố `_lam-<yyyy-mm-dd>`; không dùng
   hậu tố trạng thái rời rạc kiểu `work`, `move`, `print` cạnh bản chính
   để tránh mở nhầm bản.
+
+## Rà soát 20/12/2026
+
+- Đã sửa: Excel nhật ký quản trị `nhat_ky_<yyyy-mm-dd>_<HHmm>.xlsx`
+  (trước `dd-mm-yyyy`, cả Python/Rust); CSV tải từ bảng web thêm
+  `_<yyyy-mm-dd>_<HHmm>` cuối tên.
+- Giữ nguyên có chủ đích: `BAO_CAO_CONG_VIEC.xlsx` và `ra_soat.xlsx` là
+  tên lưu trữ cố định trong cây tệp (không phải bản xuất rời); tên báo cáo
+  OCR `BaoCao_ThuThap_OCR_..._<dd-mm-yyyy>_<HHhMM>.xlsx` được các luồng
+  khác đọc ngược ngày từ tên nên đổi phải làm đợt riêng kèm bộ đọc;
+  `viec_<id>.zip`/`don_<yyyy-mm-dd>.pdf` đã có định danh/ngày nội dung.
