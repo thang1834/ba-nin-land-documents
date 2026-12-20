@@ -13423,6 +13423,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       if (e.method !== 8) throw new Error('file .xlsx nén kiểu tiện ích không đọc được');
       return dec.decode(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
     };
+    // application/xml đọc workbook/sheet trong .xlsx người dùng chọn; chỉ lấy textContent,
+    // không chèn nút vào DOM trang nên không phải DOM XSS (CodeQL false positive).
     const xml = (s) => new DOMParser().parseFromString(s || '', 'application/xml');
     const tags = (doc, t) => [...doc.getElementsByTagNameNS('*', t)];
     let sheetPath = 'xl/worksheets/sheet1.xml';

@@ -93,7 +93,7 @@ pub(super) fn kho_tep() -> Kq<PathBuf> {
 /// Kết nối của lượt (múi giờ của phiên theo máy chủ CSDL như psycopg — như lam_viec.rs) và các địa bàn đã khai thôn / TDP theo id.
 pub(super) async fn ket_noi_luot() -> Kq<(PgConnection, Vec<i64>)> {
     let mut kn = super::ket_noi().await?;
-    sqlx::query("SELECT set_config('TimeZone', current_setting('log_timezone'), false)")
+    sqlx::query("SELECT set_config('TimeZone', coalesce((SELECT split_part(x, '=', 2) FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase, unnest(s.setconfig) x WHERE d.datname = current_database() AND s.setrole = 0 AND x LIKE 'timezone=%' LIMIT 1), current_setting('log_timezone')), false)")
         .execute(&mut kn)
         .await?;
     let ds: Vec<i64> = sqlx::query_scalar("SELECT DISTINCT dia_ban_id::bigint FROM thon ORDER BY 1")

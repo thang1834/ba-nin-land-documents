@@ -62,6 +62,10 @@ def chon(files):
             # ví dụ VBDLIS Cẩm Lý (PR #1174 gộp mau/ vào data/templates/vbdlis/):
             # không code nạp trực tiếp, test xuất dữ liệu kiểm hình dạng
             pytest.add("tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py"); continue
+        if f.startswith("ba-nin-quet/"):
+            # app Quét riêng (Swift/Kotlin/C#), workflow Kiểm nhanh paths-ignore thư mục này;
+            # PR trộn file app + file khác vẫn kiểm phần khác, không tự chặn Kiểm tổng
+            continue
         if f.startswith("docs/") or f.endswith(".md"):
             if f == "README.md":
                 # số test trong README do test_tai_lieu_khop_ma kiểm (không có test_so_test_readme)

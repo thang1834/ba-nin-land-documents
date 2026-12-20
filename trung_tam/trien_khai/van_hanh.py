@@ -191,7 +191,7 @@ def gui_ntfy(env, tieu_de, noi_dung, muc=3, the=()):
     import requests
     try:
         r = requests.post(goc + '/', json={'topic': chu_de, 'title': tieu_de, 'message': noi_dung, 'priority': muc,
-                                            'tags': list(the)}, timeout=15)
+                                            'tags': list(the)}, timeout=15, verify=True)
         return r.ok
     except requests.RequestException as e:
         print(f'[báo] không gửi được ntfy: {e}')
@@ -205,9 +205,9 @@ def goi_healthchecks(env, loi=None):
     import requests
     try:
         if loi:
-            requests.post(url.rstrip('/') + '/fail', data=loi.encode('utf-8'), timeout=10)
+            requests.post(url.rstrip('/') + '/fail', data=loi.encode('utf-8'), timeout=10, verify=True)
         else:
-            requests.get(url, timeout=10)
+            requests.get(url, timeout=10, verify=True)
     except requests.RequestException as e:
         print(f'[báo] không gọi được Healthchecks: {e}')
 
@@ -837,13 +837,17 @@ def _hoat_dong(don_vi):
 
 def _lay_json(url, gioi_han=10):
     import requests
-    r = requests.get(url, timeout=gioi_han)
+    # verify=True tường minh: health-check công khai qua https phải kiểm chứng thư
+    # (CodeQL insecure SSL/TLS); đường http://127.0.0.1 trong máy không có TLS để kiểm.
+    r = requests.get(url, timeout=gioi_han, verify=True)
     r.raise_for_status()
     return r.json()
 
 
 def ngay_con_chung_thu(ten_mien, cong=443):
     ctx = ssl.create_default_context()
+    ctx.check_hostname = True
+    ctx.verify_mode = ssl.CERT_REQUIRED
     with socket.create_connection((ten_mien, cong), timeout=10) as s, ctx.wrap_socket(s, server_hostname=ten_mien) as t:
         het = ssl.cert_time_to_seconds(t.getpeercert()['notAfter'])
     return (het - time.time()) / 86400
@@ -1332,14 +1336,29 @@ def _doc_lien_ket(p):
     return os.readlink(p) if os.path.islink(p) else None
 
 
+def _xoa_lien_ket(p):
+    try:
+        os.unlink(p)
+    except (IsADirectoryError, PermissionError):
+        os.rmdir(p)          # Windows: liên kết tới thư mục xóa bằng rmdir
+
+
 def _dat_lien_ket(p, dich):
-    """p → dich, đổi một lần (liên kết tạm rồi rename): tiến trình đang đọc không bao giờ thấy p thiếu."""
+    """p → dich, đổi một lần (liên kết tạm rồi rename): tiến trình đang đọc không bao giờ thấy p thiếu.
+    Windows không rename đè lên liên kết thư mục đang có (WinError 5, Kiểm tổng #737 trên máy CI hosted
+    tạo được symlink thật) nên ở đó xóa liên kết cũ rồi mới rename; Linux giữ nguyên rename nguyên tử."""
     p = Path(p)
     tam = p.with_name(f'.{p.name}.tmp')
     if os.path.lexists(tam):
-        os.unlink(tam)
-    os.symlink(dich, tam)
-    os.replace(tam, p)
+        _xoa_lien_ket(tam)
+    os.symlink(dich, tam, target_is_directory=(p.parent / dich).is_dir())
+    try:
+        os.replace(tam, p)
+    except OSError:
+        if os.name != 'nt' or not os.path.lexists(p):
+            raise
+        _xoa_lien_ket(p)
+        os.replace(tam, p)
 
 
 def ban_rust(ten=HIEN_TAI):

@@ -56,12 +56,13 @@ pub fn be(ch: &CauHinh) -> Result<PgPool, String> {
         .after_connect(move |kn, _| {
             let mui_gio = mui_gio.clone();
             Box::pin(async move {
-                // sqlx ép phiên về UTC; bản Python giữ múi giờ của máy chủ CSDL và in giờ theo nó. Máy chủ không cho đọc lại giá trị gốc của
-                // TimeZone khi phiên đã đặt khác, nhưng initdb đặt log_timezone cùng giá trị.
+                // sqlx ép phiên về UTC; bản Python (psycopg) giữ múi giờ phiên mặc định của CSDL: ALTER DATABASE … SET timezone
+                // nếu có (pg_db_role_setting), không thì log_timezone của cụm (initdb đặt cùng TimeZone). Chỉ đọc log_timezone
+                // thì lệch khi CSDL ghim múi riêng khác cụm (Kiểm tổng #737: cụm CI UTC, CSDL thử Asia/Ho_Chi_Minh).
                 // statement_timeout = hạn tuyến: câu cửa đã bỏ (nhường Python) không chạy tiếp trong PostgreSQL — tránh tải gấp đôi và giữ khóa
                 // dòng trong lúc Python làm lại. Lệnh ghi của cửa không câu nào cần lâu hơn.
                 sqlx::query(
-                    "SELECT set_config('TimeZone', coalesce($1, current_setting('log_timezone')), false),
+                    "SELECT set_config('TimeZone', coalesce($1, (SELECT split_part(x, '=', 2) FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase, unnest(s.setconfig) x WHERE d.datname = current_database() AND s.setrole = 0 AND x LIKE 'timezone=%' LIMIT 1), current_setting('log_timezone')), false),
                             set_config('statement_timeout', $2, false)",
                 )
                 .bind(mui_gio)
