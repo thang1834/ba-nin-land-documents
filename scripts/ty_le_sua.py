@@ -29,34 +29,34 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-NGUON_MAY = 'ocr'
-NGUON_NGUOI = ('tay', 'gop', 'khoi_phuc')
-DA_KIEM = 'Đã kiểm'
-NHOM_DINH_DANH = ('C', 'D', 'E', 'I', 'J', 'P', 'AZ')
-NHOM_SO = ('T', 'U', 'V', 'W', 'AA', 'AF', 'AK')
-TEN_NHOM = {'dinh_danh': 'định danh', 'so': 'số', 'chu': 'chữ'}
+MACHINE_SOURCE = 'ocr'
+HUMAN_SOURCES = ('tay', 'gop', 'khoi_phuc')
+REVIEWED_STATUS = 'Đã kiểm'
+IDENTITY_COLUMNS = ('C', 'D', 'E', 'I', 'J', 'P', 'AZ')
+NUMERIC_COLUMNS = ('T', 'U', 'V', 'W', 'AA', 'AF', 'AK')
+GROUP_LABELS = {'identity': 'định danh', 'numeric': 'số', 'text': 'chữ'}
 
-CAU_DOC = """
+HISTORY_QUERY = """
 SELECT phien_ocr_id, nhom, ma, viec, nguon, truoc, sau FROM lich_su
 WHERE bang = 'ra_soat_dong' AND ma IS NOT NULL
 ORDER BY phien_ocr_id, nhom, ma, id"""
 
 
-def nhom_cua(cot):
-    """'dinh_danh' / 'so' / 'chu' của một cột rà soát."""
-    return 'dinh_danh' if cot in NHOM_DINH_DANH else 'so' if cot in NHOM_SO else 'chu'
+def column_group(column):
+    """Group key ('identity' / 'numeric' / 'text') of a review column."""
+    return 'identity' if column in IDENTITY_COLUMNS else 'numeric' if column in NUMERIC_COLUMNS else 'text'
 
 
-def cot_du_lieu():
-    """[(cột, tên)] cột dữ liệu người sửa được của bảng rà soát — đúng DATA_COLUMNS của Bước 4, bỏ cột '_…' của máy."""
+def data_columns():
+    """[(column, label)] human-editable review columns — Step 4 DATA_COLUMNS without machine '_…' columns."""
     from ocr import review
     return [(c, t) for c, t in review.DATA_COLUMNS if not c.startswith('_')]
 
 
-def chuan(v):
-    """Giá trị ô để so: mọi dạng trống → None (None, '', chữ chỉ có khoảng trắng, {}, [], ngày {"ngay": ''/None}); chữ → NFC, bỏ khoảng
-    trắng thừa; còn lại (ngày {"ngay": "yyyy-mm-dd"}, số) → JSON xếp khóa. Máy chủ lưu ô xóa trắng bằng cách bỏ khóa (RS.ma_hoa: '' / None
-    → không lưu) nên lịch sử ghi None; các dạng khác chỉ để phòng."""
+def normalize_cell(v):
+    """Cell value for comparison: every blank form -> None; text -> NFC with collapsed whitespace;
+    anything else (date {"ngay": ...}, numbers) -> key-sorted JSON. The server stores a cleared cell by
+    dropping the key, so history records None; other blank forms are only defensive."""
     if isinstance(v, dict) and set(v) == {'ngay'}:
         v = v['ngay']
     if v is None or v == '' or v == {} or v == []:
@@ -67,117 +67,117 @@ def chuan(v):
     return json.dumps(v, sort_keys=True, ensure_ascii=False)
 
 
-class Dem:
-    """Bộ đếm: đọc lần lượt các lần ghi lich_su của ra_soat_dong theo (phiên, bảng, ID dòng, id) — các lần ghi của một dòng đứng liền
-    nhau nên chỉ giữ MỘT dòng trong bộ nhớ, chốt khi sang dòng khác, khi máy đọc ghi đè hoặc khi hết (ket_qua). Dòng bị người xóa
-    (nguồn không phải máy; kể cả gộp bảng chia xóa dòng trùng) không vào số — ô máy điền ở đó không còn lần sửa nào để so — mà đếm riêng."""
+class EditCounter:
+    """Streaming counter over lich_su rows ordered by (session, table, row id, id): one row's writes are
+    adjacent, so only ONE row is kept in memory and finished when the next row starts, the machine
+    overwrites it, or input ends (finish). Human-deleted rows are counted separately, never scored."""
 
-    def __init__(self, cac_cot):
-        self.cac_cot = list(cac_cot)
-        self.khoa = self.dong = None      # dòng đang đọc: khóa (phiên, bảng, ID dòng) và {'tt', 'xoa', 'o': {cột: [giá trị máy, giá trị hiện tại]}}
-        self.so = {c: {'dien': 0, 'sua': 0, 'them': 0, 'hoa': 0} for c in self.cac_cot}
-        self.dong_tinh = self.dong_chua_kiem = self.dong_loai = self.dong_khong_may = self.dong_bi_xoa = 0
+    def __init__(self, columns):
+        self.columns = list(columns)
+        self.row_key = self.row = None      # current row: key (session, table, row id) and {'status', 'deleted', 'cells': {column: [machine, current]}}
+        self.counts = {c: {'filled': 0, 'edited': 0, 'added': 0, 'case_only': 0} for c in self.columns}
+        self.rows_counted = self.rows_unreviewed = self.rows_rejected = self.rows_without_machine = self.rows_deleted = 0
 
-    def _chot(self, d):
-        if not d['o']:
-            self.dong_khong_may += 1
+    def _finish_row(self, d):
+        if not d['cells']:
+            self.rows_without_machine += 1
             return
-        if d['xoa']:
-            self.dong_bi_xoa += 1
+        if d['deleted']:
+            self.rows_deleted += 1
             return
-        if d['tt'] != DA_KIEM:
-            if d['tt'] == 'Loại bỏ':
-                self.dong_loai += 1
+        if d['status'] != REVIEWED_STATUS:
+            if d['status'] == 'Loại bỏ':
+                self.rows_rejected += 1
             else:
-                self.dong_chua_kiem += 1
+                self.rows_unreviewed += 1
             return
-        self.dong_tinh += 1
-        for c, (may, nay) in d['o'].items():
-            if may is not None:
-                self.so[c]['dien'] += 1
-                if nay != may:
-                    chi_hoa = nay is not None and nay.casefold() == may.casefold()
-                    self.so[c]['hoa' if chi_hoa else 'sua'] += 1
-            elif nay is not None:
-                self.so[c]['them'] += 1
+        self.rows_counted += 1
+        for c, (machine, current) in d['cells'].items():
+            if machine is not None:
+                self.counts[c]['filled'] += 1
+                if current != machine:
+                    case_only = current is not None and current.casefold() == machine.casefold()
+                    self.counts[c]['case_only' if case_only else 'edited'] += 1
+            elif current is not None:
+                self.counts[c]['added'] += 1
 
-    def _dong_moi(self, khoa):
-        if self.dong is not None:
-            self._chot(self.dong)
-        self.khoa, self.dong = khoa, {'tt': '', 'xoa': False, 'o': {}}
-        return self.dong
+    def _start_row(self, key):
+        if self.row is not None:
+            self._finish_row(self.row)
+        self.row_key, self.row = key, {'status': '', 'deleted': False, 'cells': {}}
+        return self.row
 
-    def them(self, phien_ocr_id, nhom, ma, viec, nguon, truoc, sau):
-        khoa = (phien_ocr_id, nhom, ma)
-        sau = sau or {}
-        d = self.dong if khoa == self.khoa else self._dong_moi(khoa)
-        if viec == 'them' and nguon == NGUON_MAY and d['o']:
-            d = self._dong_moi(khoa)                # máy đọc ghi đè dòng: chốt lần trước, tính lại từ đầu
-        if viec == 'xoa':
-            d['xoa'] = nguon != NGUON_MAY           # máy đọc xóa để thêm lại (ghi đè) thì không tính là bị xóa
+    def add(self, session_id, group, row_id, action, source, before, after):
+        key = (session_id, group, row_id)
+        after = after or {}
+        d = self.row if key == self.row_key else self._start_row(key)
+        if action == 'them' and source == MACHINE_SOURCE and d['cells']:
+            d = self._start_row(key)                # machine overwrote the row: finish the previous pass, restart
+        if action == 'xoa':
+            d['deleted'] = source != MACHINE_SOURCE           # machine delete-then-reinsert (overwrite) is not a human deletion
             return
-        if viec == 'them':
-            d['xoa'] = False                        # khôi phục dòng đã xóa
-        if 'trang_thai' in sau or 'trang_thai' in (truoc or {}):
-            d['tt'] = sau.get('trang_thai') or ''
-        if nguon == NGUON_MAY:
-            doi = self.cac_cot if viec == 'them' else [c for c in self.cac_cot if c in sau or c in (truoc or {})]
-            for c in doi:
-                v = chuan(sau.get(c))
-                d['o'][c] = [v, v]
-        elif nguon in NGUON_NGUOI and viec in ('sua', 'them'):
-            for c in self.cac_cot:
-                if c in d['o'] and (viec == 'them' or c in sau or c in (truoc or {})):
-                    d['o'][c][1] = chuan(sau.get(c))
+        if action == 'them':
+            d['deleted'] = False                        # a deleted row was restored
+        if 'trang_thai' in after or 'trang_thai' in (before or {}):
+            d['status'] = after.get('trang_thai') or ''
+        if source == MACHINE_SOURCE:
+            changed = self.columns if action == 'them' else [c for c in self.columns if c in after or c in (before or {})]
+            for c in changed:
+                v = normalize_cell(after.get(c))
+                d['cells'][c] = [v, v]
+        elif source in HUMAN_SOURCES and action in ('sua', 'them'):
+            for c in self.columns:
+                if c in d['cells'] and (action == 'them' or c in after or c in (before or {})):
+                    d['cells'][c][1] = normalize_cell(after.get(c))
 
-    def ket_qua(self):
-        if self.dong is not None:
-            self._chot(self.dong)
-        self.khoa = self.dong = None
+    def finish(self):
+        if self.row is not None:
+            self._finish_row(self.row)
+        self.row_key = self.row = None
         return self
 
 
-def doc(ket_noi):
-    """Các lần ghi lich_su của ra_soat_dong (phien_ocr_id, nhom, ma, viec, nguon, truoc, sau) theo thứ tự — chỉ SELECT."""
+def history_rows(connection):
+    """lich_su writes for ra_soat_dong in order — SELECT only."""
     from sqlalchemy import text
-    yield from ket_noi.execute(text(CAU_DOC).execution_options(stream_results=True, yield_per=2000))
+    yield from connection.execute(text(HISTORY_QUERY).execution_options(stream_results=True, yield_per=2000))
 
 
-def engine_chi_doc(url):
-    """Engine mà mọi giao dịch đều chỉ đọc (PostgreSQL default_transaction_read_only) — lỡ có câu ghi cũng bị CSDL từ chối."""
+def read_only_engine(url):
+    """Engine whose every transaction is read-only, so a stray write is refused by PostgreSQL."""
     from sqlalchemy import create_engine
     return create_engine(url, connect_args={'options': '-c default_transaction_read_only=on'})
 
 
-def tinh(cac_lan, cac_cot):
-    dem = Dem([c for c, _ in cac_cot])
-    for r in cac_lan:
-        dem.them(*r)
-    return dem.ket_qua()
+def count_edits(history, columns):
+    counter = EditCounter([c for c, _ in columns])
+    for r in history:
+        counter.add(*r)
+    return counter.finish()
 
 
-def _ty_le(sua, dien):
-    return f'{100 * sua / dien:.1f} %' if dien else '—'
+def _rate(edited, filled):
+    return f'{100 * edited / filled:.1f} %' if filled else '—'
 
 
-def bang(dem, cac_cot):
-    """Các dòng chữ của bảng tổng hợp (chỉ số đếm)."""
-    ra = [f'Dòng Đã kiểm được tính: {dem.dong_tinh}; bỏ qua: chưa kiểm {dem.dong_chua_kiem}, loại bỏ {dem.dong_loai}, '
-          f'đã xóa {dem.dong_bi_xoa}, không có lần máy đọc {dem.dong_khong_may}', '',
+def render_table(counter, columns):
+    """Summary table lines (counts only, never cell values)."""
+    lines = [f'Dòng Đã kiểm được tính: {counter.rows_counted}; bỏ qua: chưa kiểm {counter.rows_unreviewed}, loại bỏ {counter.rows_rejected}, '
+          f'đã xóa {counter.rows_deleted}, không có lần máy đọc {counter.rows_without_machine}', '',
           f'{"Cột":<4} {"Trường":<36} {"Nhóm":<10} {"Máy điền":>9} {"Người sửa":>10} {"Tỷ lệ":>8} {"Người thêm":>11} {"Chỉ hoa/thường":>15}']
-    tong = {n: {'dien': 0, 'sua': 0, 'them': 0, 'hoa': 0} for n in (*TEN_NHOM, 'tat_ca')}
-    for c, ten in cac_cot:
-        s = dem.so[c]
-        for n in (nhom_cua(c), 'tat_ca'):
+    totals = {n: {'filled': 0, 'edited': 0, 'added': 0, 'case_only': 0} for n in (*GROUP_LABELS, 'all')}
+    for c, label in columns:
+        s = counter.counts[c]
+        for n in (column_group(c), 'all'):
             for k in s:
-                tong[n][k] += s[k]
-        ra.append(f'{c:<4} {ten[:36]:<36} {TEN_NHOM[nhom_cua(c)]:<10} {s["dien"]:>9} {s["sua"]:>10} {_ty_le(s["sua"], s["dien"]):>8} '
-                  f'{s["them"]:>11} {s["hoa"]:>15}')
-    ra.append('')
-    for n, s in tong.items():
-        ten = 'Tất cả' if n == 'tat_ca' else 'Nhóm ' + TEN_NHOM[n]
-        ra.append(f'{"":<4} {ten:<36} {"":<10} {s["dien"]:>9} {s["sua"]:>10} {_ty_le(s["sua"], s["dien"]):>8} {s["them"]:>11} {s["hoa"]:>15}')
-    return ra
+                totals[n][k] += s[k]
+        lines.append(f'{c:<4} {label[:36]:<36} {GROUP_LABELS[column_group(c)]:<10} {s["filled"]:>9} {s["edited"]:>10} {_rate(s["edited"], s["filled"]):>8} '
+                  f'{s["added"]:>11} {s["case_only"]:>15}')
+    lines.append('')
+    for n, s in totals.items():
+        label = 'Tất cả' if n == 'all' else 'Nhóm ' + GROUP_LABELS[n]
+        lines.append(f'{"":<4} {label:<36} {"":<10} {s["filled"]:>9} {s["edited"]:>10} {_rate(s["edited"], s["filled"]):>8} {s["added"]:>11} {s["case_only"]:>15}')
+    return lines
 
 
 def main(argv=None):
@@ -188,18 +188,18 @@ def main(argv=None):
         return 2
     engine = None
     try:
-        engine = engine_chi_doc(url)
-        cac_cot = cot_du_lieu()
-        with engine.connect() as kn:
-            dem = tinh(doc(kn), cac_cot)
-    except Exception as e:      # mọi lỗi (URL sai cú pháp, thiếu driver, mất kết nối…): chỉ in TÊN lớp lỗi — thông điệp có thể chứa chuỗi kết nối
-        loai = type(getattr(e, 'orig', None) or e).__name__
-        print(f'Không đọc được CSDL ({loai}) — kiểm tra TRUNG_TAM_DB_URL (đúng cú pháp, đủ driver) và quyền đọc bảng lich_su.', file=sys.stderr)
+        engine = read_only_engine(url)
+        columns = data_columns()
+        with engine.connect() as connection:
+            counter = count_edits(history_rows(connection), columns)
+    except Exception as e:      # any error: print only the exception class name — messages may contain the connection string
+        error_type = type(getattr(e, 'orig', None) or e).__name__
+        print(f'Không đọc được CSDL ({error_type}) — kiểm tra TRUNG_TAM_DB_URL (đúng cú pháp, đủ driver) và quyền đọc bảng lich_su.', file=sys.stderr)
         return 1
     finally:
         if engine is not None:
             engine.dispose()
-    print('\n'.join(bang(dem, cac_cot)))
+    print('\n'.join(render_table(counter, columns)))
     return 0
 
 

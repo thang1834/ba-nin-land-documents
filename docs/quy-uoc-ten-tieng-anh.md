@@ -66,7 +66,14 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `rust_read`/`rust_write`/`rust_file`) đổi theo, chỗ gọi duy nhất còn
    lại (`tests/test_tai_lieu_khop_ma.py`) cập nhật cùng lúc; tên file,
    tham số CLI (`tom-tat`/`markdown`/`tuyen`), chuỗi in ra và câu báo
-   lỗi giữ nguyên từng byte (tài liệu mục 10 trích nguyên văn).
+   lỗi giữ nguyên từng byte (tài liệu mục 10 trích nguyên văn). Đợt 2
+   (19/12/2026): `scripts/cham_anh_dien_thoai.py`. Đợt 3 (20/12/2026):
+   `scripts/ty_le_sua.py` + `tests/may_chu_trung_tam/test_ty_le_sua.py` —
+   định danh/comment nội bộ sang tiếng Anh (`EditCounter`/`count_edits`/
+   `render_table`, khóa đếm `filled`/`edited`/`added`/`case_only`, nhóm
+   `identity`/`numeric`/`text`); tên file, `--help`, bảng in ra, giá trị
+   CSDL (`them`/`sua`/`xoa`, nguồn `tay`/`gop`/`khoi_phuc`, trạng thái
+   `Đã kiểm`) giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

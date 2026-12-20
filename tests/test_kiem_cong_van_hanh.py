@@ -172,7 +172,8 @@ def test_pc8_model_nho_nhay_kep_va_khai_du_thi_khong_loi(tmp_path):
     assert _theo_ma(K.kiem(goc, {}, {}, HOM_NAY))["PC-8"]["trang_thai"] == "loi"
     # khai đủ số đo thì (b)/(c) bật không còn lỗi; (a) vẫn lỗi kể cả khi khai đủ
     goc2 = _goc_gia(tmp_path / "du",
-                    trang_rs='pub const LLM_MODEL_NHO: &str = "model-nho";\n'
+                    trang_rs="pub const LLM_NHO_DEM_PROMPT: bool = false;\n"
+                             'pub const LLM_MODEL_NHO: &str = "model-nho";\n'
                              "pub const LLM_CAT_VUNG_VIET_TAY: bool = true;\n")
     tt = {"model_nho_9router": True, "dai_cat_lap_lai": True}
     assert _theo_ma(K.kiem(goc2, {}, tt, HOM_NAY))["PC-8"]["trang_thai"] == "cho_nguoi"
@@ -255,6 +256,10 @@ def test_1072_deploy_can_kiem_tong_dung_commit_va_walter_chot(tmp_path):
     assert _theo_ma(K.kiem(goc, {}, du, HOM_NAY))["1072"]["trang_thai"] == "dat"
     thieu_chot = dict(du, walter_chot_deploy=False)
     assert _theo_ma(K.kiem(goc, {}, thieu_chot, HOM_NAY))["1072"]["trang_thai"] == "cho_nguoi"
+    # mã commit quá ngắn / không phải hex: tiền tố "e" khớp oan mọi commit bắt đầu bằng e → lỗi cổng, không đạt
+    for hong in (dict(du, kiem_tong_xanh_commit="e"), dict(du, commit_deploy="cb0559"),
+                 dict(du, kiem_tong_xanh_commit="cb0559g"), dict(du, commit_deploy="main")):
+        assert _theo_ma(K.kiem(goc, {}, hong, HOM_NAY))["1072"]["trang_thai"] == "loi", hong
 
 
 def test_1072_d2_duyet_diff_truoc_chu_thu_la_loi(tmp_path):
@@ -294,3 +299,20 @@ def test_1081_kich_hoat_va_chi_ma_la(tmp_path, capsys):
     assert K.main(["--goc", str(goc), "--chi", "1078,9999"]) == 2
     assert "9999" in capsys.readouterr().err
     assert K.main(["--goc", str(goc), "--chi", "1081", "--ngat"]) == 0
+
+
+def test_pc8_cn8_thieu_hang_co_chua_dat_khong_bao_dang_tat(tmp_path):
+    # #1077: hằng cờ bị xóa/đổi tên thì cổng chưa xét được — không báo "đang tắt".
+    thieu_rs = _goc_gia(tmp_path / "thieu-rs", trang_rs="// chưa khai hằng\n")
+    pc8 = _theo_ma(K.kiem(thieu_rs, {}, {}, HOM_NAY))["PC-8"]
+    assert pc8["trang_thai"] == "chua_dat" and "LLM_NHO_DEM_PROMPT" in pc8["chi_tiet"]
+    thieu_py = _goc_gia(tmp_path / "thieu-py")
+    (thieu_py / "scripts/config.py").write_text("LLM_DUOC_GUI = ('gcn',)\n", encoding="utf-8")
+    assert _theo_ma(K.kiem(thieu_py, {}, {}, HOM_NAY))["PC-8"]["trang_thai"] == "chua_dat"
+    thieu_cn8 = _goc_gia(tmp_path / "thieu-cn8", khung_rs="// chưa khai hằng\n",
+                         can_xem_ts="// chưa khai hằng\n")
+    cn8 = _theo_ma(K.kiem(thieu_cn8, {}, {}, HOM_NAY))["CN-8"]
+    assert cn8["trang_thai"] == "chua_dat" and "DOI_CHIEU_TRUONG" in cn8["chi_tiet"]
+    # cờ bật sớm vẫn là lỗi kể cả khi hằng còn lại thiếu
+    bat = _goc_gia(tmp_path / "bat", trang_rs="pub const LLM_NHO_DEM_PROMPT: bool = true;\n")
+    assert _theo_ma(K.kiem(bat, {}, {}, HOM_NAY))["PC-8"]["trang_thai"] == "loi"
