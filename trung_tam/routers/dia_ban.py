@@ -7,6 +7,10 @@
 GET    /api/v1/dia-ban                     địa bàn người này được xem (admin: tất cả), kèm số thôn và cap_tinh / cap_xa ('Thành phố',
                                            'Xã'… — '' khi chưa biết; ô Địa bàn làm việc của bản web)
 GET    /api/v1/dia-ban/{id}/vbdlis/cau-hinh    quyền xem — cấu hình VBDLIS của địa bàn (GĐ C, 07/12/2026)
+POST   /api/v1/dia-ban/{id}/vbdlis/tien-do     quyền sửa — đẩy tiến độ VBDLIS theo TB (Giai đoạn 4 phần server, 20/12/2026):
+                                               {dot, ban_ghi: [{tb, so_bien_nhan?, trang_thai, gio_*?, cap_nhat_luc}]}, tối đa 500 TB/lần,
+                                               chỉ đè bản cũ khi cap_nhat_luc mới hơn; trường lạ (tên/CCCD…) → 422, không ghi gì
+GET    /api/v1/dia-ban/{id}/vbdlis/tien-do     quyền xem — tiến độ của một đợt (?dot=…&trang_thai=…), kèm đếm theo trạng thái
 POST   /api/v1/dia-ban                     admin — {ma, ten_tinh, ten_xa, ma_xa?} → 201; mã đã có → 409 da_co
 PATCH  /api/v1/dia-ban/{id}                admin — {phien_ban, ten_tinh?, ten_xa?, ma_xa?}
 GET    /api/v1/dia-ban/{id}/thon           quyền xem — thôn theo thứ tự
@@ -15,9 +19,11 @@ PATCH  /api/v1/thon/{id}                   quyền sửa — {phien_ban, ten?, t
 DELETE /api/v1/thon/{id}?phien_ban=…       quyền sửa — bản cũ còn trong nhật ký (`truoc`)"""
 
 import re
+from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -159,6 +165,90 @@ def cau_hinh_vbdlis(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHI
     db = _dia_ban(phien, id_)
     kiem_quyen(phien, ai, db.id, 'xem')
     return VBDLIS.ra_cau_hinh(db)
+
+
+class VbdlisTienDoVao(BaseModel):
+    """Một TB trong lượt đẩy tiến độ: CHỈ số TB / số biên nhận / trạng thái / giờ (Giai đoạn 4). `extra='forbid'` chặn
+    trường lạ — tên, CCCD, địa chỉ hay lý do tự do gửi kèm đều 422, không lọt lên máy chủ."""
+
+    model_config = {'extra': 'forbid'}
+    tb: str = Field(pattern=r'^\d{1,12}$')
+    so_bien_nhan: str | None = Field(default=None, pattern=r'^[A-Za-z0-9._-]{1,64}$')
+    trang_thai: Literal['chua', 'tn', 'xong', 'hoan']
+    gio_tiep_nhan: datetime | None = None
+    gio_nhap_don: datetime | None = None
+    gio_chuyen_ld: datetime | None = None
+    gio_tra: datetime | None = None
+    cap_nhat_luc: datetime
+
+    @field_validator('gio_tiep_nhan', 'gio_nhap_don', 'gio_chuyen_ld', 'gio_tra', 'cap_nhat_luc')
+    @classmethod
+    def _phai_co_mui_gio(cls, v):
+        if v is not None and v.tzinfo is None:
+            raise ValueError('giờ phải kèm múi giờ (ISO 8601 có offset)')
+        return v
+
+
+class VbdlisTienDoLo(BaseModel):
+    model_config = {'extra': 'forbid'}
+    dot: str = Field(pattern=r'^[A-Za-z0-9._-]{1,64}$')          # mã đợt, không phải chữ tự do (tránh tên người lọt vào)
+    ban_ghi: list[VbdlisTienDoVao] = Field(min_length=1, max_length=500)
+
+
+def _ra_tien_do(r):
+    gio = lambda v: v.isoformat() if v is not None else None     # noqa: E731
+    return {'tb': r.tb, 'so_bien_nhan': r.so_bien_nhan, 'trang_thai': r.trang_thai,
+            'gio_tiep_nhan': gio(r.gio_tiep_nhan), 'gio_nhap_don': gio(r.gio_nhap_don),
+            'gio_chuyen_ld': gio(r.gio_chuyen_ld), 'gio_tra': gio(r.gio_tra),
+            'cap_nhat_luc': gio(r.cap_nhat_luc), 'nguon': r.nguon}
+
+
+@router.post('/dia-ban/{id_}/vbdlis/tien-do')
+def day_tien_do_vbdlis(id_: int, vao: VbdlisTienDoLo, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Đẩy tiến độ VBDLIS lên máy chủ (Giai đoạn 4 phần server): quyền sửa ở địa bàn (phiên đăng nhập hiện có — cách xác
+    thực riêng cho extension trên máy thợ là gate Giai đoạn 3, chưa chốt, không tự tạo cơ chế mới ở đây). Chỉ ghi đè khi
+    `cap_nhat_luc` mới hơn bản đang giữ: đẩy lại cùng file / file cũ hơn không trùng, không kéo lùi. TB trùng trong cùng
+    một lượt: bản mới nhất thắng."""
+    kiem_quyen(phien, ai, _dia_ban(phien, id_).id, 'sua')
+    moi_nhat = {}
+    for b in vao.ban_ghi:
+        if b.tb not in moi_nhat or b.cap_nhat_luc > moi_nhat[b.tb].cap_nhat_luc:
+            moi_nhat[b.tb] = b
+    cu = {r.tb: r for r in phien.execute(select(M.VbdlisTienDo).where(
+        M.VbdlisTienDo.dia_ban_id == id_, M.VbdlisTienDo.dot == vao.dot,
+        M.VbdlisTienDo.tb.in_(moi_nhat))).scalars()}
+    ghi = bo_qua = 0
+    for tb, b in moi_nhat.items():
+        r = cu.get(tb)
+        if r is not None and b.cap_nhat_luc <= r.cap_nhat_luc:
+            bo_qua += 1
+            continue
+        gia_tri = b.model_dump()
+        if r is None:
+            phien.add(M.VbdlisTienDo(dia_ban_id=id_, dot=vao.dot, nguon='extension', **gia_tri))
+        else:
+            for khoa, v in gia_tri.items():
+                setattr(r, khoa, v)
+        ghi += 1
+    phien.flush()
+    return {'ok': True, 'dia_ban_id': id_, 'dot': vao.dot, 'ghi': ghi, 'bo_qua': bo_qua}
+
+
+@router.get('/dia-ban/{id_}/vbdlis/tien-do')
+def xem_tien_do_vbdlis(id_: int, dot: str, trang_thai: Literal['chua', 'tn', 'xong', 'hoan'] | None = None,
+                       ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Tiến độ VBDLIS của một đợt (quyền xem): danh sách TB theo số TB + đếm ○/◐/✓/⏸ của cả đợt (đếm không theo bộ lọc)."""
+    kiem_quyen(phien, ai, _dia_ban(phien, id_).id, 'xem')
+    dem = {tt: 0 for tt in M.TRANG_THAI_VBDLIS_TIEN_DO}
+    for tt, n in phien.execute(select(M.VbdlisTienDo.trang_thai, func.count()).where(
+            M.VbdlisTienDo.dia_ban_id == id_, M.VbdlisTienDo.dot == dot)
+            .group_by(M.VbdlisTienDo.trang_thai)).all():
+        dem[tt] = n
+    cau = select(M.VbdlisTienDo).where(M.VbdlisTienDo.dia_ban_id == id_, M.VbdlisTienDo.dot == dot)
+    if trang_thai is not None:
+        cau = cau.where(M.VbdlisTienDo.trang_thai == trang_thai)
+    hang = sorted(phien.execute(cau).scalars(), key=lambda r: int(r.tb))     # số TB: xếp theo số, không theo chữ ('10' sau '2')
+    return {'dia_ban_id': id_, 'dot': dot, 'dem': dem, 'ban_ghi': [_ra_tien_do(r) for r in hang]}
 
 
 # ------------------------------------------------------------------------------------------------------------ thôn

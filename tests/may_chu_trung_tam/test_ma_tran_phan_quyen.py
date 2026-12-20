@@ -151,6 +151,9 @@ BANG = {
     'POST /api/v1/dia-ban': QT(),
     'PATCH /api/v1/dia-ban/{id_}': QT(),
     'GET /api/v1/dia-ban/{id_}/vbdlis/cau-hinh': X(),
+    'POST /api/v1/dia-ban/{id_}/vbdlis/tien-do': S(json={'dot': 'dot-thu', 'ban_ghi': [
+        {'tb': '1', 'trang_thai': 'chua', 'cap_nhat_luc': '2026-12-20T08:00:00+07:00'}]}),
+    'GET /api/v1/dia-ban/{id_}/vbdlis/tien-do': X(params={'dot': 'dot-thu'}),
     'GET /api/v1/dia-ban/{id_}/thon': X(),
     'POST /api/v1/dia-ban/{id_}/thon': S(json={'ten': 'Thôn Thêm'}),
     'PATCH /api/v1/thon/{id_}': S(json={'phien_ban': 1, 'ten': 'Thôn Đổi'}),
