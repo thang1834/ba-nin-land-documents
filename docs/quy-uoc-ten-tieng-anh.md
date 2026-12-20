@@ -73,7 +73,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `render_table`, khóa đếm `filled`/`edited`/`added`/`case_only`, nhóm
    `identity`/`numeric`/`text`); tên file, `--help`, bảng in ra, giá trị
    CSDL (`them`/`sua`/`xoa`, nguồn `tay`/`gop`/`khoi_phuc`, trạng thái
-   `Đã kiểm`) giữ nguyên.
+   `Đã kiểm`) giữ nguyên. Đợt 4 (21/12/2026):
+   `scripts/so_dgn_khong_microstation.py` +
+   `tests/test_dgn_khong_microstation.py` — định danh/comment/docstring nội
+   bộ sang tiếng Anh (`compare_raw`/`_segment_key`/`_polygon_area`/
+   `_load_saved_raw`); tên file, cờ CLI + metavar `duong_dan`, chuỗi in ra,
+   `--help` (giống hệt từng byte), khóa JSON báo cáo và khóa schema raw dùng
+   chung với `ban_do` giữ nguyên, tên nhập từ `ban_do` chờ đợt của mô-đun đó.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
