@@ -459,7 +459,8 @@ def test_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(mau, tmp_path):
     _so(py, rs)
 
 
-@pytest.mark.parametrize('argv', [['--keo-ra-soat', '--moi-phien'], ['--keo-khai-bao'], ['--kiem-nham-so-thua'], ['-h'], ['--may', 'x'],
+@pytest.mark.parametrize('argv', [['--keo-ra-soat', '--moi-phien'], ['--keo-khai-bao'], ['--kiem-nham-so-thua'], ['--kiem-nham-so-thua', '--xuat-csv', 'checklist.csv'],
+                                  ['-h'], ['--may', 'x'],
                                   ['--phien'], ['--ghi-de=1']])
 def test_dang_chua_lam_thi_nhuong(mau, tmp_path, may, argv):
     noi = _dung(mau, tmp_path / 'chay')
