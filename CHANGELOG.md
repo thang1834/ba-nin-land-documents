@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bản đồ/DGN không MicroStation (thử nghiệm, 20/12/2026): backend `cadkit`
+  (`scripts/ban_do/doc_dgn_cadkit.py`, gói `pycadkit==0.5.8` cài riêng, chưa vào
+  requirements vì metadata giấy phép PyPI trống) đọc DGN V7/V8 ra đúng schema raw,
+  giữ level/shape/text node/complex và gốc text `dgn.origin`, đếm kiểu bị bỏ qua.
+  `scripts/so_dgn_khong_microstation.py` đối chiếu với raw MicroStation đã lưu hoặc
+  đọc MicroStation trực tiếp theo level/số đoạn/nhãn/diện tích shape, sai số mặc định
+  1e-6 m. Chưa đổi mặc định, chưa gỡ MicroStation: cần đối chiếu DGN thật (48 mẫu
+  #1115, Bích Động tờ 100, Minh Đức, file tổng) trước. Thêm 3 test, README
+  5262 → 5265 test (sau khi gộp main 78aae13).
+
 - Rà soát tên file xuất/tải (20/12/2026): Excel nhật ký quản trị đổi
   `dd-mm-yyyy` → ngày ISO `yyyy-mm-dd` (Python + Rust, test khóa mẫu tên);
   CSV tải từ bảng web thêm ngày giờ ISO cuối tên. Tên lưu trữ cố định
