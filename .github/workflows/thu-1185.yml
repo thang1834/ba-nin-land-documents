@@ -44,12 +44,8 @@ jobs:
           & $psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE banin_dev LOGIN PASSWORD 'ci-thu' CREATEDB" -c "CREATE DATABASE banin_thu_ci OWNER banin_dev"
           if ($LASTEXITCODE -ne 0) { throw 'Tạo CSDL thử hỏng' }
           Write-Output "::notice title=pg-step::create-ok"
-          & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SHOW server_version" 
-          Write-Output "::notice title=pg-show::server_version exit=$LASTEXITCODE"
-          & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SHOW timezone"
-          Write-Output "::notice title=pg-show::timezone exit=$LASTEXITCODE"
-          & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SHOW lc_collate"
-          Write-Output "::notice title=pg-show::lc_collate exit=$LASTEXITCODE"
+          $v = & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SELECT current_setting('server_version') || ' tz=' || current_setting('TimeZone') || ' collate=' || datcollate || ' ctype=' || datctype || ' encoding=' || pg_encoding_to_char(encoding) FROM pg_database WHERE datname='banin_thu_ci'"
+          Write-Output "::notice title=pg-info::$v"
           } catch { $m = $_.Exception.Message.Replace('%','%25').Replace("`r",'').Replace("`n",' '); Write-Output "::error title=pg-loi::$m"; throw }
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
