@@ -32,7 +32,8 @@ KHOA_SHA = 'banin_sha256'
 KHOA_THU_MUC_BANG = 'thu_muc_bang'      # dòng của bảng sheet_nho giữ id thư mục "0. Bảng theo dõi"; cũng là tên khóa chung lúc tạo nó
 MIME_SHEET = 'application/vnd.google-apps.spreadsheet'
 MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-EMAIL = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+# Lượng từ chiếm hữu (possessive, Python 3.11+): không quay lui chồng chéo quanh dấu chấm miền — tránh ReDoS đa thức (CodeQL py/polynomial-redos)
+EMAIL = re.compile(r'^[^@\s]++@[^@\s.]++(?:\.[^@\s.]++)++$')
 
 _khoa_chung = threading.Lock()
 _khoa = {}                  # (thuộc tính, id địa bàn) → Lock: cùng tiến trình chỉ một luồng mở kết nối chờ khóa chung

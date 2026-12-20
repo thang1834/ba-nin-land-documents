@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- CodeQL đợt 1 (20/12/2026, repo vừa public, 56 alert mở): sửa thật ReDoS đa
+  thức — `EMAIL` (bao_cao_drive, 3 tuyến chia sẻ Sheet) và `NEN` (ban-app)
+  chuyển lượng từ possessive, nghĩa nhận/từ chối giữ nguyên; `doc_ban`/
+  `doc_goi` từ chối symlink bộ cài/gói trỏ ra ngoài thư mục phát hành,
+  `doc_bo` từ chối tên bản kê không nằm ngay trong thư mục bộ. Phần còn lại
+  của 56 alert là test/script hoặc đã có guard (regex fullmatch, resolve +
+  is_relative_to, chmod tệp thực thi/marker, health-check 127.0.0.1) — triage
+  để dismiss false positive có lý do, không sửa code. Thêm 2 test, README
+  5260 → 5262 test.
 - Sửa đỏ Kiểm nhanh #324 (20/12/2026): `docs/bang-viec.md` ghi rõ "3 test đỏ
   lúc đó" của #1180/Kiểm tổng #736, khớp
   `test_so_test_cu_trong_docs_ghi_ro_la_luc_do` (số test cũ trong tài liệu
