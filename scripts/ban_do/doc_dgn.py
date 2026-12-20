@@ -468,7 +468,14 @@ def doc_com(path, pid_dir=None, log=print, ms=None):
 
 
 def doc(path, log=print, cach='dxf', pid_dir=None, ms=None):
-    """→ {'doan', 'texts'}; ném LoiMicroStation nếu không đọc được. cach: 'dxf' (nhanh) hoặc 'com'. ms: PhienMicroStation dùng chung."""
+    """→ {'doan', 'texts'}; ném LoiMicroStation nếu không đọc được. cach: 'dxf' (mặc định), 'com', hoặc
+    'cadkit' (thử nghiệm không MicroStation, xem doc_dgn_cadkit; chưa phải mặc định). ms: PhienMicroStation dùng chung."""
+    if cach == 'cadkit':
+        from ban_do.doc_dgn_cadkit import LoiCadkit, doc_cadkit
+        try:
+            return doc_cadkit(path, log=log)
+        except LoiCadkit as e:
+            raise LoiMicroStation(str(e)) from e
     if cach == 'com':
         return doc_com(path, pid_dir, log, ms)
     dxf = xuat_dxf(path, pid_dir, log, ms=ms)

@@ -58,7 +58,7 @@ const dangTai = ref(false)
 const loc = reactive({ sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, hoac: false, tim: '', canhBao: false, theo: '', thon: '' })
 const trang = ref(1)
 const sapTheo = ref<{ cot: string; giam: boolean } | null>(null)      // cột đang sắp (bấm tiêu đề cột) — hàm sap() bên dưới
-const demTheoSheet = reactive<Record<string, DemSua>>({})
+const demTheoSheet = reactive<Record<string, DemSua>>(Object.create(null))   // object không prototype: sheet tên '__proto__' vẫn là khóa riêng
 const ketQua = ref<KetQua | null>(null)
 const loiLuu = ref<LoiApi | null>(null)          // lỗi Lưu đứng tới lần sửa / lưu sau (bản cũ st.error đứng)
 

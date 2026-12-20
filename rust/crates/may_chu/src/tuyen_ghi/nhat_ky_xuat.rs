@@ -94,12 +94,10 @@ pub async fn xuat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     }
     sau.push_str("}}");
     g.nhat_ky_v("xuat_excel", "nhat_ky", None, None, Some(sau), dia_ban_id).await?;
-    // nhat_ky_<dd-mm-yyyy_HHMM>.xlsx theo giờ Việt Nam
+    // nhat_ky_<yyyy-mm-dd_HHMM>.xlsx theo giờ Việt Nam (ngày ISO cuối tên, docs/quy-uoc-ten-file.md)
     let ten = format!(
-        "nhat_ky_{}-{}-{}_{}{}.xlsx",
-        gio_vn.get(8..10).unwrap_or_default(),
-        gio_vn.get(5..7).unwrap_or_default(),
-        gio_vn.get(..4).unwrap_or_default(),
+        "nhat_ky_{}_{}{}.xlsx",
+        gio_vn.get(..10).unwrap_or_default(),
         gio_vn.get(11..13).unwrap_or_default(),
         gio_vn.get(14..16).unwrap_or_default()
     );

@@ -710,7 +710,7 @@ def test_bi_giet_sau_khi_dung_dich_vu_van_chay_toi_cung(tmp_path):
 def test_doc_dau_dem_file_khong_can_csdl():
     """Số migration sqlx của bản mã đếm từ file trong rust/crates/csdl/migrations (hàm doc_dau, cap_nhat.sh dòng 114), không cần CSDL
     (lúc đó script chưa nạp trung_tam.env) và không gọi tiến trình con nào: chạy đúng hàm đó trên thư mục migration thật của repo
-    (10 file) thì in `sqlx-0010`. Script mới cũng không còn gọi lệnh đếm cũ nữa (hai chuỗi dưới chỉ dùng để khẳng định điều đó —
+    (11 file) thì in `sqlx-0011`. Script mới cũng không còn gọi lệnh đếm cũ nữa (hai chuỗi dưới chỉ dùng để khẳng định điều đó —
     tham chiếu lịch sử, xem MANIFEST-TU-LUI)."""
     ma = (TK / 'cap_nhat.sh').read_text(encoding='utf-8')
     assert 'doc_dau() {' in ma and 'alembic heads' not in ma and 'alembic upgrade head' not in ma
@@ -720,7 +720,7 @@ def test_doc_dau_dem_file_khong_can_csdl():
     r = subprocess.run([_bash(), '-c', ham + '\ndoc_dau "$1"', 'bash', GOC.as_posix()], capture_output=True, text=True,
                        encoding='utf-8', env=env, timeout=120)
     assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == 'sqlx-0010'
+    assert r.stdout.strip() == 'sqlx-0011'
 
 
 @pytest.mark.parametrize('kw, gia, ma, cau, so_dong, nk_mong', [
