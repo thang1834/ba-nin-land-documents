@@ -18,6 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- CodeQL đợt 2 (20/12/2026): `dem-sua.ts` từ chối khóa dòng/cột
+  `__proto__`/`constructor`/`prototype` (prototype pollution từ dữ liệu sổ),
+  `so_theo_doi.vue` giữ đệm theo sheet trong object không prototype (sheet
+  tên `__proto__` vẫn là khóa riêng). Thêm 1 test Vue; README giữ 5262 test
+  Python.
 - CodeQL đợt 1 (20/12/2026, repo vừa public, 56 alert mở): sửa thật ReDoS đa
   thức — `EMAIL` (bao_cao_drive, 3 tuyến chia sẻ Sheet) và `NEN` (ban-app)
   chuyển lượng từ possessive, nghĩa nhận/từ chối giữ nguyên; `doc_ban`/
