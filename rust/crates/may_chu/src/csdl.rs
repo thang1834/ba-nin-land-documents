@@ -62,7 +62,7 @@ pub fn be(ch: &CauHinh) -> Result<PgPool, String> {
                 // statement_timeout = hạn tuyến: câu cửa đã bỏ (nhường Python) không chạy tiếp trong PostgreSQL — tránh tải gấp đôi và giữ khóa
                 // dòng trong lúc Python làm lại. Lệnh ghi của cửa không câu nào cần lâu hơn.
                 sqlx::query(
-                    "SELECT set_config('TimeZone', coalesce($1, (SELECT split_part(x, '=', 2) FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase, unnest(s.setconfig) x WHERE d.datname = current_database() AND s.setrole = 0 AND x LIKE 'timezone=%' LIMIT 1), current_setting('log_timezone')), false),
+                    "SELECT set_config('TimeZone', coalesce($1, (SELECT split_part(x, '=', 2) FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase, unnest(s.setconfig) x WHERE d.datname = current_database() AND s.setrole = 0 AND x ILIKE 'timezone=%' LIMIT 1), current_setting('log_timezone')), false),
                             set_config('statement_timeout', $2, false)",
                 )
                 .bind(mui_gio)
