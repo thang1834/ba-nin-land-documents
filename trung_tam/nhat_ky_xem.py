@@ -57,7 +57,7 @@ TEN_DOI_TUONG = {
     'thon': 'thôn', 'tinh': 'tỉnh', 'so_theo_doi_chia_se': 'chia sẻ Sheet sổ theo dõi', 'phan_loai_chia_se': 'chia sẻ Sheet phân loại',
     'bao_cao_ngay_chia_se': 'chia sẻ Sheet báo cáo ngày', 'nhat_ky': 'nhật ký',
     'csdl': 'cơ sở dữ liệu', 'dang_nhap': 'đăng nhập', 'don_mo': 'đơn đang mở', 'tripod': 'điện thoại tripod', 'phieu_ke_thua': 'phiếu kê thửa',
-    'kiem_trung': 'kiểm trùng', 'ho_so': 'hồ sơ', 'sheet_tdp_drive': 'sheet TDP trên Drive',
+    'kiem_trung': 'kiểm trùng', 'ho_so': 'hồ sơ', 'sheet_tdp_drive': 'sheet TDP trên Drive', 'vbdlis_tien_do': 'tiến độ VBDLIS',
 }
 # loại của dòng nhat_ky về đúng một bản ghi → bảng của lich_su
 BANG_CUA = {'ra_soat_dong': 'ra_soat_dong', 'theo_doi_thua': 'theo_doi_thua', 'quy_chu': 'quy_chu_sua', 'don_dkdd': 'don_dkdd'}

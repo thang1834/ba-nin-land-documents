@@ -163,7 +163,7 @@ def test_doi_so_la_va_help(capsys):
 
 # ------------------------------------------------------------------------------------------------------------ CSDL thử
 def test_doc_lich_su_do_trigger_ghi(phien):
-    db = M.DiaBan(ma='bac_ninh/x', ten_count='Bắc Ninh', ten_xa='Xã X')
+    db = M.DiaBan(ma='bac_ninh/x', ten_tinh='Bắc Ninh', ten_xa='Xã X')
     phien.add(db)
     phien.flush()
     po = M.PhienOcr(dia_ban_id=db.id, ma='p')

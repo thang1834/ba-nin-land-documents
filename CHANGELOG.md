@@ -42,6 +42,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   thử + cửa Rust, quá tải CPU; hạ mặc định `PYTEST_WORKERS` 4 → 2 (Kiểm tổng
   và Kiểm nhanh, biến kho đặt 4 thì phải hạ/xóa biến). Không thêm/bỏ test,
   README 5293 test sau khi cập nhật main `24b428f` (#1200). Walter đã chốt chạy lại Kiểm tổng trên head cập nhật này, xanh thì gộp.
+  Kiểm tổng #739 (head `f4aff4b`) đỏ 4 test, truy vết: `test_moi_viec_trong_ma_deu_co_ten`
+  (đối tượng nhật ký mới `vbdlis_tien_do` chưa có tên tiếng Việt trong `TEN_DOI_TUONG`),
+  `test_doc_lich_su_do_trigger_ghi` (`ten_count=` sai tên trường `DiaBan.ten_tinh`, sót của
+  đợt đổi tên tiếng Anh), `test_so_trang_pdfium_tien_trinh_con_bang_python` (venv CI nằm
+  ngoài PATH/`.venv` nên bản Rust không tìm thấy `pdfium.dll` — test chỉ rõ
+  `BANIN_PYTHON=sys.executable` như các test Rust khác), `test_token_va_thu_muc_khong_dung_duoc_van_khoi_dong`
+  (xanh khi chạy riêng trên `windows-latest`, đỏ trong cả bộ `-n 2`: test nay chỉ xét
+  cảnh báo/khối nhật ký mang đường `tmp_path` của chính nó, luồng nền của test trước ghi
+  khối cấu hình vào `caplog` không còn làm đỏ). Bước pytest của `kiem.yml` tee log +
+  annotation traceback test đỏ (đọc qua API công khai, khỏi dựng workflow tạm truy vết).
+  Không thêm/bỏ test, README giữ 5293.
 - DoS đường tệp — stream thân lớn (#1029, 20/12/2026): 4 tuyến thân thô Python
   còn gom cả thân vào RAM (`PUT nhap/tep/{sha256}` 300 MB, `PUT dia-ban/{id}/tep/{sha256}`
   60 MB, `PUT tep-excel` 60 MB, `PUT chia-gop/nap` 30 MB) nay ghi theo khúc ra

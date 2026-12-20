@@ -168,8 +168,36 @@ jobs:
         # summary nên không biết test nào đỏ/treo (~174 F + 31 E ở 8–13% rồi đứng 41% hơn 1 giờ,
         # huỷ xong log không có tên test nào). -v in tên + kết quả từng test ngay khi xong (xdist
         # vẫn chạy song song như cũ), --tb=short giữ traceback cuối gọn.
+        # Tee-Object giữ log để bước annotation dưới trích traceback test đỏ (log run cần quyền admin,
+        # annotation đọc được qua API công khai — truy vết #1185 phải dựng workflow tạm mới lấy được)
+        shell: pwsh
         run: |
-          if "%DUONG_DAN_TEST%"=="" ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -v --tb=short -p no:cacheprovider -n ${{ vars.PYTEST_WORKERS || 2 }} --dist loadgroup) else ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 scripts\ci\chay_subset.py "%DUONG_DAN_TEST%")
+          $py = "$env:RUNNER_TOOL_CACHE\gtdd-venv\Scripts\python.exe"
+          if ($env:DUONG_DAN_TEST -eq '') { & $py -X utf8 -m pytest tests/ -v --tb=short -p no:cacheprovider -n ${{ vars.PYTEST_WORKERS || 2 }} --dist loadgroup 2>&1 | Tee-Object pytest.log }
+          else { & $py -X utf8 scripts\ci\chay_subset.py $env:DUONG_DAN_TEST 2>&1 | Tee-Object pytest.log }
+          exit $LASTEXITCODE
+      - name: Annotation traceback test đỏ
+        if: failure()
+        shell: pwsh
+        run: |
+          python -X utf8 -c @'
+          import re, pathlib
+          log = pathlib.Path('pytest.log').read_text('utf-8', 'replace') if pathlib.Path('pytest.log').exists() else ''
+          muc = re.split(r'\n(?=_{5,} )', log)
+          dem = 0
+          for m in muc:
+              if not re.match(r'_{5,} \S', m):
+                  continue
+              ten = m.splitlines()[0].strip('_ ').strip()[:120]
+              than = m[:3500].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+              print(f'::error title={ten}::{than}')
+              dem += 1
+              if dem >= 10:
+                  break
+          if not dem and log:
+              duoi = log[-3500:].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+              print(f'::error title=duoi-log-pytest::{duoi}')
+          '@
       # PC-6 (28/11/2026): lượt dài của phép so ngẫu nhiên lõi `loi` (bản Python ↔ module banin_loi vừa dựng) — lượt pytest trên chỉ 300 ca mỗi
       # hàm; ở đây 20000 ca mỗi hàm (85 hàm, khoảng 1,5 phút trên máy chính), hạt giống theo lượt chạy để mỗi lượt thử đầu vào khác (ca lệch in kèm hạt)
       - name: So ngẫu nhiên lõi loi (lượt dài)
