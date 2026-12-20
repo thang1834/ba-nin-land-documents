@@ -13,7 +13,8 @@ POST   /api/v1/dia-ban/{id}/vbdlis/tien-do     quyền sửa — đẩy tiến �
 GET    /api/v1/dia-ban/{id}/vbdlis/tien-do     quyền xem — tiến độ của một đợt (?dot=…&trang_thai=…), kèm đếm theo trạng thái
 GET    /api/v1/dia-ban/{id}/vbdlis/tien-do/xuat quyền xem — CSV đối chiếu tiến độ của một đợt (?dot=…&trang_thai=…):
                                                đúng cột trắng dia_ban_id/dot/tb/so_bien_nhan/trang_thai/gio_*/cap_nhat_luc/nguon,
-                                               UTF-8 BOM + CRLF, ô nguy hiểm công thức được trung hòa; không cột dữ liệu cá nhân
+                                               UTF-8 BOM + CRLF, ô nguy hiểm công thức được trung hòa; không cột dữ liệu cá nhân;
+                                               tên file vbdlis-tien-do-<đợt>[-<trạng thái>]_<yyyy-mm-dd>_<HHmm>.csv (#1041)
 POST   /api/v1/dia-ban                     admin — {ma, ten_tinh, ten_xa, ma_xa?} → 201; mã đã có → 409 da_co
 PATCH  /api/v1/dia-ban/{id}                admin — {phien_ban, ten_tinh?, ten_xa?, ma_xa?}
 GET    /api/v1/dia-ban/{id}/thon           quyền xem — thôn theo thứ tự
@@ -22,7 +23,7 @@ PATCH  /api/v1/thon/{id}                   quyền sửa — {phien_ban, ten?, t
 DELETE /api/v1/thon/{id}?phien_ban=…       quyền sửa — bản cũ còn trong nhật ký (`truoc`)"""
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Query
@@ -42,6 +43,7 @@ from trung_tam.vbdlis_xuat_du_lieu import viet_csv
 from trung_tam.xac_thuc import ADMIN, DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
+GIO_VN = timezone(timedelta(hours=7))   # ngày/giờ trong tên file xuất theo giờ Việt Nam, không theo múi giờ máy chủ
 MA_DIA_BAN = r'^[a-z0-9_]+/[a-z0-9_]+$'            # như đường dẫn data/: bac_ninh/cam_ly
 COT_DIA_BAN = ('ma', 'ten_tinh', 'ten_xa', 'ma_xa')
 COT_THON = ('ten', 'thu_tu', 'to_ban_do', 'thon_cu')
@@ -280,11 +282,14 @@ def xuat_csv_tien_do_vbdlis(id_: int, dot: str = Query(pattern=r'^[A-Za-z0-9._-]
     (chữ tự do → 422) nên tên file tải về không chứa ký tự lạ. Nội dung qua `viet_csv` dùng chung của exporter
     VBDLIS: UTF-8 BOM (Excel Windows đọc đúng tiếng Việt), CRLF, quote ô chứa dấu phẩy/nháy/xuống dòng và trung
     hòa ô bắt đầu bằng `= + - @` (chống chạy công thức khi mở bằng Excel). Đợt chưa có TB nào → file chỉ có
-    dòng tiêu đề. Tuyến Python, chưa có bản Rust, không bật gì trên production."""
+    dòng tiêu đề. Tên file kèm ngày/giờ ISO cuối tên theo quy ước file máy đọc (#1041,
+    docs/quy-uoc-ten-file.md) để không lẫn bản cũ trong thư mục Downloads. Tuyến Python, chưa có bản Rust,
+    không bật gì trên production."""
     kiem_quyen(phien, ai, _dia_ban(phien, id_).id, 'xem')
     hang = [{'dia_ban_id': id_, 'dot': dot, **{k: (v if v is not None else '') for k, v in _ra_tien_do(r).items()}}
             for r in _hang_tien_do_vbdlis(phien, id_, dot, trang_thai)]
-    ten = f'vbdlis-tien-do-{dot}' + (f'-{trang_thai}' if trang_thai else '') + '.csv'
+    ten = (f'vbdlis-tien-do-{dot}' + (f'-{trang_thai}' if trang_thai else '')
+           + f"_{datetime.now(GIO_VN):%Y-%m-%d_%H%M}.csv")   # ngày ISO cuối tên (#1041)
     return Response(viet_csv(hang, COT_CSV_TIEN_DO_VBDLIS), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="{ten}"',
                              'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
