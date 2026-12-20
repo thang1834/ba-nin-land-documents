@@ -329,4 +329,67 @@ mod test {
         );
         assert!(nham_trong_to("b", "345", "27", &[nhan(200.0, 473.5)], &pl(&[("345_249", "473.5")])).is_empty());
     }
+
+    #[test]
+    fn bien_nguong_va_dang_so() {
+        // cùng các ca biên với bản Python test_ban_do.py::test_hau_kiem_nham_so_thua_trong_to (parity #1115)
+        let p = pl(&[("345_249", "473,5")]);
+        // lệch đúng 1 m² khớp; lệch 1,1 m² ở thửa nhỏ (1 % chỉ 0,5 m²) không; đúng 1 % khớp, quá 1 % không
+        assert_eq!(nham_trong_to("b", "345", "27", &[thua(246, &[249], 474.5)], &p).len(), 1);
+        assert!(nham_trong_to("b", "345", "27", &[thua(246, &[249], 50.0)], &pl(&[("345_249", "48,9")])).is_empty());
+        assert_eq!(nham_trong_to("b", "345", "27", &[thua(246, &[249], 990.0)], &pl(&[("345_249", "1000")])).len(), 1);
+        assert!(nham_trong_to("b", "345", "27", &[thua(246, &[249], 989.0)], &pl(&[("345_249", "1000")])).is_empty());
+        // nhãn "0" không phải số thửa thật (Minh Đức 278_0 → 276)
+        let ds = nham_trong_to("minh_duc", "278", "48", &[thua(0, &[276], 212.0)], &pl(&[("278_276", "212")]));
+        assert_eq!(ds.len(), 1);
+        assert_eq!(ds[0].so_thua, 0);
+        // dạng số: chữ số / float nguyên đọc được và khử trùng; bool / float lẻ thì bỏ qua
+        let dang_chu = J::Tu(vec![
+            ("so_thua".into(), J::Chu("246".into())),
+            (
+                "so_khac".into(),
+                J::Ds(vec![J::Chu("249".into()), J::Thuc(249.0), J::Dung(true)]),
+            ),
+            ("dien_tich".into(), J::Thuc(473.5)),
+        ]);
+        assert_eq!(nham_trong_to("b", "345", "27", &[dang_chu], &p).len(), 1);
+        let bool_so = J::Tu(vec![
+            ("so_thua".into(), J::Dung(true)),
+            ("so_khac".into(), J::Ds(vec![J::So(249)])),
+            ("dien_tich".into(), J::Thuc(473.5)),
+        ]);
+        assert!(nham_trong_to("b", "345", "27", &[bool_so], &p).is_empty());
+        let le = J::Tu(vec![
+            ("so_thua".into(), J::Thuc(246.5)),
+            ("so_khac".into(), J::Ds(vec![J::So(249)])),
+            ("dien_tich".into(), J::Thuc(473.5)),
+        ]);
+        assert!(nham_trong_to("b", "345", "27", &[le], &p).is_empty());
+        // hai so_khac cùng khớp → hai dòng
+        let hai = nham_trong_to(
+            "b",
+            "345",
+            "27",
+            &[thua(246, &[249, 250], 473.5)],
+            &pl(&[("345_249", "473,5"), ("345_250", "473,5")]),
+        );
+        assert_eq!(hai.iter().map(|d| d.so_khac).collect::<Vec<_>>(), [249, 250]);
+        // diện tích chữ kiểu Việt có dấu chấm nghìn; gạch dưới không phải số hợp lệ
+        let dt_chu = |s: &str| {
+            J::Tu(vec![
+                ("so_thua".into(), J::So(246)),
+                ("so_khac".into(), J::Ds(vec![J::So(249)])),
+                ("dien_tich".into(), J::Chu(s.into())),
+            ])
+        };
+        let ds = nham_trong_to("b", "345", "27", &[dt_chu("1.234,5")], &pl(&[("345_249", "1234,5")]));
+        assert_eq!(ds.len(), 1);
+        assert_eq!(ds[0].dien_tich, 1234.5);
+        assert!(nham_trong_to("b", "345", "27", &[dt_chu("1_234,5")], &pl(&[("345_249", "1234,5")])).is_empty());
+        // số tờ có số 0 đầu / đuôi .0 chuẩn hóa như mã tờ-thửa của Bước 1
+        assert_eq!(nham_trong_to("b", "0345", "27", &[thua(246, &[249], 473.5)], &p).len(), 1);
+        assert_eq!(nham_trong_to("b", "345.0", "27", &[thua(246, &[249], 473.5)], &p).len(), 1);
+        // so_khac lặp / bằng so_thua không nhân đôi cảnh báo (bản Python đã có, khóa parity ở đây)
+        assert_eq!(nham_trong_to("b", "345", "27", &[thua(246, &[246, 249, 249], 474.4)], &p).len(), 1);
+    }
 }
