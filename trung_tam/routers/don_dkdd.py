@@ -444,16 +444,15 @@ async def tai_tep(id_: int, sha256: str, request: Request, ai: NguoiHienTai = DA
     kho = _kho(request)
     if not re.fullmatch(SHA, sha256):
         raise LoiApi(422, DU_LIEU_SAI, 'sha256 sai dạng.', truong='sha256')
+    qua_lon = LoiApi(413, 'tep_qua_lon', f'Tệp lớn hơn {CO_TEP_TOI_DA // (1024 * 1024)} MB.')
     if int(request.headers.get('content-length') or 0) > CO_TEP_TOI_DA:
-        raise LoiApi(413, 'tep_qua_lon', f'Tệp lớn hơn {CO_TEP_TOI_DA // (1024 * 1024)} MB.')
+        raise qua_lon
     await run_in_threadpool(nha, phien)                     # tệp lớn / mạng chậm: không giữ kết nối CSDL trong lúc nhận
-    than = await request.body()
-    if len(than) > CO_TEP_TOI_DA:
-        raise LoiApi(413, 'tep_qua_lon', f'Tệp lớn hơn {CO_TEP_TOI_DA // (1024 * 1024)} MB.')
-    try:
-        co, moi = await run_in_threadpool(kho.nhan, sha256, [than])
-    except ValueError:
-        raise LoiApi(422, 'sai_sha256', 'Nội dung tệp không khớp sha256 — tải lại tệp này.') from None
+    async with TL.than_tam(request, CO_TEP_TOI_DA, qua_lon) as (tam, _co, _sha):   # #1029: theo khúc ra tệp tạm, đếm byte thực (chunked cũng bị chặn)
+        try:
+            co, moi = await run_in_threadpool(lambda: kho.nhan(sha256, TL.cac_khuc(tam)))
+        except ValueError:
+            raise LoiApi(422, 'sai_sha256', 'Nội dung tệp không khớp sha256 — tải lại tệp này.') from None
     await run_in_threadpool(_ghi_tai_len, phien, ai, id_, sha256, co)
     return {'sha256': sha256, 'co': co, 'moi': moi}
 

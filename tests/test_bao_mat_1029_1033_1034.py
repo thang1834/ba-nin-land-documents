@@ -146,3 +146,87 @@ def test_tai_tep_ho_so_khong_dem_hai_ban():
     assert "'Cache-Control': 'private, no-store'" in nk
     rs_nk = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/nhat_ky_xuat.rs').read_text(encoding='utf-8')
     assert '("cache-control", "private, no-store".to_string())' in rs_nk
+
+
+def test_than_tam_ghi_theo_khuc_dem_byte_thuc_va_don_dep():
+    # #1029: thân thô 30-300 MB ghi theo khúc ra tệp tạm, đếm byte thực giữa chừng
+    # (chunked không Content-Length cũng bị chặn), băm trong lúc nhận, tệp tạm
+    # luôn bị xóa — kể cả vượt trần / ngắt giữa chừng.
+    import asyncio
+    import hashlib
+
+    from trung_tam import tai_len as TL
+    from trung_tam.loi import LoiApi
+
+    class YeuCauGia:
+        def __init__(self, cac_khuc, ngat=False):
+            self.cac_khuc, self.ngat = cac_khuc, ngat
+
+        async def stream(self):
+            for khuc in self.cac_khuc:
+                yield khuc
+            if self.ngat:
+                raise ConnectionResetError('ngắt giữa chừng')
+
+    async def chay():
+        qua_lon = LoiApi(413, 'tep_qua_lon', 'quá lớn')
+        # đúng trần: qua, nội dung + băm + cỡ đúng, đọc lại theo khúc khớp
+        async with TL.than_tam(YeuCauGia([b'ab', b'cde']), 5, qua_lon, hau_to='.xlsx') as (tam, co, sha):
+            assert tam.suffix == '.xlsx' and co == 5
+            assert sha == hashlib.sha256(b'abcde').hexdigest()
+            assert b''.join(TL.cac_khuc(tam)) == b'abcde'
+            duong = tam
+        assert not duong.exists()
+        # vượt trần ở khúc cuối: ném 413 của tuyến, không để lại tệp tạm
+        with pytest.raises(LoiApi) as loi:
+            async with TL.than_tam(YeuCauGia([b'abc', b'def']), 5, qua_lon) as (tam, _co, _sha):
+                pass
+        assert loi.value.status == 413 and loi.value.ma == 'tep_qua_lon'
+        # ngắt giữa chừng: lỗi nổi lên, tệp tạm bị xóa (kiểm qua thư mục tạm không còn banin_than_ mới)
+        import glob
+        import tempfile
+        truoc = set(glob.glob(str(Path(tempfile.gettempdir()) / 'banin_than_*')))
+        with pytest.raises(ConnectionResetError):
+            async with TL.than_tam(YeuCauGia([b'abc'], ngat=True), 5, qua_lon):
+                pass
+        assert set(glob.glob(str(Path(tempfile.gettempdir()) / 'banin_than_*'))) == truoc
+
+    asyncio.run(chay())
+
+
+def test_giai_nen_zip_muc_vuot_tran_thuc_bi_bo_khong_vao_ram(tmp_path, monkeypatch):
+    # #1029: mục ZIP chép theo khúc, đếm byte thực — mục giải nén thật vượt trần
+    # bị bỏ vào bo (không vào kho), mục thường vào kho đúng nội dung.
+    import hashlib
+
+    from trung_tam import ho_so_quet as HQ
+    from trung_tam.kho_tep import KhoTep
+
+    monkeypatch.setattr(HQ, 'CO_TEP_TRONG_ZIP', 10)
+    goi = tmp_path / 'ho_so.zip'
+    with zipfile.ZipFile(goi, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('HS1/HS1 - GCN.pdf', b'%PDF nho')
+        z.writestr('HS2/HS2 - GCN.pdf', b'%PDF ' + b'x' * 100)
+    kho = KhoTep(tmp_path / 'kho')
+    kq = HQ.giai_nen_zip(goi, 'Thôn A', kho)
+    assert kq['loi'] == ''
+    assert [(d, co) for d, _sha, co in kq['tep']] == [('HS1/HS1 - GCN.pdf', 8)]
+    assert kq['tep'][0][1] == hashlib.sha256(b'%PDF nho').hexdigest()
+    assert kho.mo(kq['tep'][0][1]).read_bytes() == b'%PDF nho'
+    assert len(kq['bo']) == 1 and 'lớn hơn' in kq['bo'][0]['ly_do']
+
+
+def test_tuyen_than_lon_khong_gom_vao_ram_hai_ban():
+    # #1029: 4 tuyến thân thô Python đi qua tai_len.than_tam (không request.body()),
+    # Rust tep-excel / ZIP hồ sơ quét chép theo khúc (không to_bytes / read_to_end cả mục).
+    for tep in ('trung_tam/routers/nhap.py', 'trung_tam/routers/don_dkdd.py',
+                'trung_tam/routers/tho.py', 'trung_tam/routers/ra_soat_chia_gop.py'):
+        ma = (GOC / tep).read_text(encoding='utf-8')
+        assert 'TL.than_tam(request' in ma, tep
+        assert 'await request.body()' not in ma, tep
+    excel = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/tep_excel.rs').read_text(encoding='utf-8')
+    assert 'to_bytes(than' not in excel and 'nhan_than_excel' in excel and 'kho::nhan_tu_tep' in excel
+    zip_rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/zip_ho_so_quet.rs').read_text(encoding='utf-8')
+    assert 'read_to_end(&mut buf)' not in zip_rs and 'kho::nhan_tu_tep' in zip_rs
+    kho_rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/kho.rs').read_text(encoding='utf-8')
+    assert 'pub async fn nhan_tu_tep' in kho_rs

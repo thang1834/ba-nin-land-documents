@@ -8,9 +8,10 @@ trong thư mục đơn vị (như trên máy) + tệp trong kho tệp (sha256).
   dòng bỏ chỉ xóa khi vẫn trỏ đúng tệp lúc máy thợ dựng (ai đó vừa thay file đó thì giữ), dòng thêm đã có thì thôi."""
 
 import hashlib
+import tempfile
 import unicodedata
 import zipfile
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from sqlalchemy import delete, select
 
@@ -166,12 +167,27 @@ def giai_nen_zip(zip_path, don_vi, kho):
             except ValueError:
                 bo.append({'ten': t, 'ly_do': 'đường dẫn không hợp lệ'})
                 continue
-            with z.open(info) as nguon:
-                than = nguon.read(CO_TEP_TRONG_ZIP + 1)
-            if len(than) > CO_TEP_TRONG_ZIP:
-                bo.append({'ten': t, 'ly_do': f'lớn hơn {CO_TEP_TRONG_ZIP // (1024 * 1024)} MB'})
-                continue
-            sha = hashlib.sha256(than).hexdigest()
-            co, _ = kho.nhan(sha, [than])
-            out.append((duong, sha, co))
+            # #1029: chép mục theo khúc ra tệp tạm, đếm byte thực + băm trong lúc chép — header file_size nói dối
+            # (giải nén thật vượt trần) cũng bị bỏ, và không mục 60 MB nào nằm trọn trong RAM.
+            fd = tempfile.NamedTemporaryFile(prefix='banin_muc_zip_', delete=False)
+            tam = Path(fd.name)
+            try:
+                co_muc, bam, qua = 0, hashlib.sha256(), False
+                with fd, z.open(info) as nguon:
+                    while khuc := nguon.read(1024 * 1024):
+                        co_muc += len(khuc)
+                        if co_muc > CO_TEP_TRONG_ZIP:
+                            qua = True
+                            break
+                        bam.update(khuc)
+                        fd.write(khuc)
+                if qua:
+                    bo.append({'ten': t, 'ly_do': f'lớn hơn {CO_TEP_TRONG_ZIP // (1024 * 1024)} MB'})
+                    continue
+                sha = bam.hexdigest()
+                from trung_tam.tai_len import cac_khuc
+                co, _ = kho.nhan(sha, cac_khuc(tam))
+                out.append((duong, sha, co))
+            finally:
+                tam.unlink(missing_ok=True)
     return {'loi': '', 'tep': out, 'bo': bo}

@@ -41,7 +41,25 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   chỉ 4 vCPU/16 GB mà pytest chạy `-n 4`, mỗi tiến trình bật tới 4 máy chủ
   thử + cửa Rust, quá tải CPU; hạ mặc định `PYTEST_WORKERS` 4 → 2 (Kiểm tổng
   và Kiểm nhanh, biến kho đặt 4 thì phải hạ/xóa biến). Không thêm/bỏ test,
-  README giữ 5290 test. Chưa chạy lại Kiểm tổng — chờ Walter/parent chốt.
+  README 5293 test sau khi cập nhật main `24b428f` (#1200). Walter đã chốt chạy lại Kiểm tổng trên head cập nhật này, xanh thì gộp.
+- DoS đường tệp — stream thân lớn (#1029, 20/12/2026): 4 tuyến thân thô Python
+  còn gom cả thân vào RAM (`PUT nhap/tep/{sha256}` 300 MB, `PUT dia-ban/{id}/tep/{sha256}`
+  60 MB, `PUT tep-excel` 60 MB, `PUT chia-gop/nap` 30 MB) nay ghi theo khúc ra
+  tệp tạm qua `tai_len.than_tam` (đếm byte thực giữa chừng kể cả chunked, băm
+  trong lúc nhận, vượt trần tuyến → 413 ngay, tệp tạm luôn xóa kể cả ngắt giữa
+  chừng; trần đồng thời `SO_THAN_LON` của bao_mat giữ nguyên), vào kho theo
+  khúc `tai_len.cac_khuc`; bảng chia-gộp đọc thẳng từ tệp tạm `.xlsx`
+  (`chia_gop.doc_bang_tra_ve` nhận đường dẫn). Mục ZIP hồ sơ quét
+  (`ho_so_quet.giai_nen_zip`) chép theo khúc ra tệp tạm + đếm byte thực thay
+  đọc trọn mục ≤ 60 MB vào RAM. Bản Rust tương ứng: `tep-excel` nhận thân theo
+  khúc ra tệp tạm (trước `to_bytes` cả 60 MB), mục ZIP hồ sơ quét chép theo
+  khúc + đếm byte thực (trước `read_to_end` cả mục; giải nén thật vượt trần nay
+  bỏ mục vào `bo_qua` như Python thay lỗi 500), kho tệp thêm `nhan_tu_tep` chép
+  theo khúc 1 MiB. Trần ZIP ingest 4 GB/5.000 mục/200× và trần thân theo tuyến
+  giữ nguyên — hạ trần vẫn cần số đo gói/payload thật (issue giữ mở phần đó).
+  Thêm 3 test biên (than_tam đúng trần/vượt trần/ngắt + dọn tệp tạm, mục ZIP
+  vượt trần thực bị bỏ, khóa hai bản không gom thân vào RAM), README
+  5290 → 5293 test.
 
 - Tên file CSV VBDLIS theo quy ước (#1041, 20/12/2026): CSV đối chiếu
   tiến độ `GET /api/v1/dia-ban/{id}/vbdlis/tien-do/xuat` (#1080) đổi tên
