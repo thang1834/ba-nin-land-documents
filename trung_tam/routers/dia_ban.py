@@ -236,6 +236,9 @@ def day_tien_do_vbdlis(id_: int, vao: VbdlisTienDoLo, ai: NguoiHienTai = DANG_NH
                 setattr(r, khoa, v)
         ghi += 1
     phien.flush()
+    if ghi:     # một dòng nhật ký cho cả lượt đẩy (chỉ đợt + số đếm, không TB/số biên nhận) — test_nhat_ky_du
+        nhat_ky.ghi(phien, ai, 'sua', 'vbdlis_tien_do', vao.dot, sau={'dot': vao.dot, 'ghi': ghi, 'bo_qua': bo_qua},
+                    dia_ban_id=id_)
     return {'ok': True, 'dia_ban_id': id_, 'dot': vao.dot, 'ghi': ghi, 'bo_qua': bo_qua}
 
 

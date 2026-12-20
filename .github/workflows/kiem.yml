@@ -152,8 +152,10 @@ jobs:
       # CSDL thử: secret TRUNG_TAM_DB_THU của kho (vắng thì rỗng — ca cần CSDL bỏ qua). Cuối lượt tests/conftest.py in bảng ca bỏ qua theo
       # lý do; BANIN_TRAN_BO_QUA = số ca được phép bỏ qua vì thiếu CSDL thử / thiếu nhị phân Rust, vượt thì bước này đỏ: biến của kho
       # (Settings → Variables) cùng tên nếu có, không thì 0 khi kho đã có secret; chưa có secret thì rỗng = chỉ cảnh báo.
-      # PC-5 (29/11/2026): pytest-xdist, số tiến trình = biến của kho PYTEST_WORKERS (vắng thì 4 — máy chạy riêng là máy chính, người dùng
-      # giữ CPU 80–90 %, mỗi tiến trình có thể bật tới 4 máy chủ thử; không để -n auto). Mỗi file một nhóm (tests/conftest.py — fixture bật
+      # PC-5 (29/11/2026): pytest-xdist, số tiến trình = biến của kho PYTEST_WORKERS (vắng thì 2 từ 20/12/2026 #1185 — windows-latest
+      # kho public chỉ 4 vCPU/16 GB, mỗi tiến trình có thể bật tới 4 máy chủ thử + cửa Rust: -n 4 quá tải CPU làm Kiểm tổng #737/#738
+      # đỏ lẻ WinError 10054 ở các test HTTP khác nhau mỗi lượt, chạy subset riêng thì xanh; máy chính cũ nhiều nhân hơn nên không lộ.
+      # Không để -n auto). Mỗi file một nhóm (tests/conftest.py — fixture bật
       # máy chủ thử cấp module không lặp ở mỗi tiến trình; ca tự gắn nhóm riêng như 8 phần so Rust của tests/so_buoc chia được), mỗi tiến
       # trình một CSDL thử riêng <tên>_gw0… tự tạo (banin_dev cần CREATEDB, thiếu thì ca CSDL bỏ qua → bước đỏ — docs/bao-tri.md mục 3)
       - name: pytest
@@ -167,7 +169,7 @@ jobs:
         # huỷ xong log không có tên test nào). -v in tên + kết quả từng test ngay khi xong (xdist
         # vẫn chạy song song như cũ), --tb=short giữ traceback cuối gọn.
         run: |
-          if "%DUONG_DAN_TEST%"=="" ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -v --tb=short -p no:cacheprovider -n ${{ vars.PYTEST_WORKERS || 4 }} --dist loadgroup) else ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 scripts\ci\chay_subset.py "%DUONG_DAN_TEST%")
+          if "%DUONG_DAN_TEST%"=="" ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -v --tb=short -p no:cacheprovider -n ${{ vars.PYTEST_WORKERS || 2 }} --dist loadgroup) else ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 scripts\ci\chay_subset.py "%DUONG_DAN_TEST%")
       # PC-6 (28/11/2026): lượt dài của phép so ngẫu nhiên lõi `loi` (bản Python ↔ module banin_loi vừa dựng) — lượt pytest trên chỉ 300 ca mỗi
       # hàm; ở đây 20000 ca mỗi hàm (85 hàm, khoảng 1,5 phút trên máy chính), hạt giống theo lượt chạy để mỗi lượt thử đầu vào khác (ca lệch in kèm hạt)
       - name: So ngẫu nhiên lõi loi (lượt dài)

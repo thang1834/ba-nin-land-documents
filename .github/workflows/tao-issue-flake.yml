@@ -59,10 +59,13 @@ jobs:
               core.info('Đỏ nhưng không khớp mẫu flake đã biết — không tạo issue.');
               return;
             }
-            // Test đỏ gần mẫu nhất: lấy các dòng FAILED/ERROR trong log.
-            const failed = [...new Set(
+            // Test đỏ gần mẫu nhất: lấy các dòng FAILED/ERROR trong log. Trần 50 + ghi tổng số
+            // (20/12/2026 #1185: trần 10 cũ làm Kiểm tổng #737/#738 trông như đúng 10 test đỏ,
+            // không biết còn bao nhiêu test ngoài danh sách — truy vết #1192 bị mù phần còn lại).
+            const tatCa = [...new Set(
               [...log.matchAll(/(?:FAILED|ERROR) (\S+::\S+)/g)].map(m => m[1])
-            )].slice(0, 10);
+            )];
+            const failed = tatCa.slice(0, 50);
 
             for (const mau of khop) {
               const marker = `<!-- flake-tu-dong:${mau.ma} -->`;
@@ -73,7 +76,7 @@ jobs:
                 `🤖 ${process.env.WORKFLOW} đỏ khớp mẫu flake đã biết: **${mau.ten}**.`,
                 `- Run: ${process.env.RUN_URL}`,
                 `- Head: \`${process.env.HEAD_SHA.slice(0, 7)}\``,
-                failed.length ? `- Test đỏ trong log:\n${failed.map(t => `  - \`${t}\``).join('\n')}` : '- Không trích được tên test từ log.',
+                failed.length ? `- Test đỏ trong log (tổng ${tatCa.length}${tatCa.length > failed.length ? `, liệt kê ${failed.length} đầu` : ''}):\n${failed.map(t => `  - \`${t}\``).join('\n')}` : '- Không trích được tên test từ log.',
               ].join('\n');
               if (tim.total_count > 0) {
                 const issue = tim.items[0];

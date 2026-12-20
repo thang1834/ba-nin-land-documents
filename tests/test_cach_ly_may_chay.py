@@ -234,7 +234,10 @@ def test_rao_thu_muc_cong_cu_va_nhan_env_cua_script(tmp_path):
 
 
 def test_workflow_dung_lai_venv_khi_python_goc_doi_cho():
-    # Sau khi cách ly, Python của CI chuyển sang C:\banin-ci\python: venv cũ trỏ Python trong hồ sơ người dùng (bị chặn) phải tự dựng lại
+    # Sau khi cách ly, Python của CI chuyển sang C:\banin-ci\python: venv cũ trỏ Python trong hồ sơ người dùng (bị chặn) phải tự dựng lại.
+    # 20/12/2026 (#1185): pip-audit sang ubuntu-latest, venv dựng mới trong RUNNER_TEMP mỗi lượt — không còn venv Windows dùng lại
+    # (Kiểm tổng #738 đỏ đúng test này vì kỳ vọng cũ còn đòi pip-audit-venv dạng Windows).
     kiem = (ROOT / '.github' / 'workflows' / 'kiem.yml').read_text(encoding='utf-8')
-    for ten in ('gtdd-venv', 'pip-audit-venv'):
-        assert re.search(rf'{ten}\\Scripts\\python\.exe" -c "pass" \|\| rmdir /s /q "%RUNNER_TOOL_CACHE%\\{ten}"', kiem), ten
+    assert re.search(r'gtdd-venv\\Scripts\\python\.exe" -c "pass" \|\| rmdir /s /q "%RUNNER_TOOL_CACHE%\\gtdd-venv"', kiem)
+    assert 'python -m venv "$RUNNER_TEMP/pip-audit-venv"' in kiem
+    assert 'pip-audit-venv\\Scripts' not in kiem

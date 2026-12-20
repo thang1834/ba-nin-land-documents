@@ -691,7 +691,7 @@ def test_ci_dung_bo_oracle_khi_chay_tay_va_danh_sach_tep_khop():
     tai = next(b for b in buoc if b.get('with', {}).get('name') == '${{ steps.goi.outputs.ten }}')
     assert tai['if'] == "github.event_name != 'pull_request'" and tai['with']['retention-days'] == 90
     # 16/12/2026 Walter chốt: main chạm rust/** thì tự dựng bộ Oracle (vẫn bấm tay được), concurrency hủy lượt cũ
-    assert wf['jobs']['may-rieng']['runs-on'] == ['self-hosted', 'Windows']
+    assert wf['jobs']['may-rieng']['runs-on'] == 'windows-latest'   # 20/12/2026 (#1185): kho public, máy GitHub thay máy chính
     assert 'if' not in a64['jobs']['python-arm64']
     assert a64['concurrency'] == {'group': 'arm64-oracle', 'cancel-in-progress': True}
     # main: mỗi lần chạy một nhóm — cùng nhóm thì GitHub hủy lượt đang chờ, cây rust/ của lần gộp ở giữa không có bộ

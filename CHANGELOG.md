@@ -30,7 +30,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   (`pg_db_role_setting`) trước `log_timezone` của cụm, và kỳ vọng
   `Cache-Control: private, no-store` của Excel nhật ký. Ba test còn lại
   (cấu hình, chuỗi ghi, kiểm chéo quản trị) xanh khi chạy riêng đúng 10 test
-  trên `windows-latest`.
+  trên `windows-latest`. Kiểm tổng #738 (head `4e3d9ef`) vẫn đỏ, danh sách
+  trong #1192 bị trần 10 của workflow flake cắt (nay trần 50 + ghi tổng số):
+  truy vết thật gồm 4 test tĩnh đỏ chắc chắn — `test_nhat_ky_du` (tuyến POST
+  VBDLIS `tien-do` chưa ghi nhật ký, nay ghi một dòng tóm tắt đợt/số đếm),
+  `test_cach_ly_may_chay` (kỳ vọng cũ còn đòi `pip-audit-venv` dạng Windows),
+  `test_trien_khai_rust` (kỳ vọng cũ `rust.yml` còn self-hosted),
+  `test_dem_tuyen` (đã hết sau khi gộp main `e5a7512`) — và các test HTTP/DB
+  đỏ lẻ khác nhau mỗi lượt khớp WinError 10054: `windows-latest` kho public
+  chỉ 4 vCPU/16 GB mà pytest chạy `-n 4`, mỗi tiến trình bật tới 4 máy chủ
+  thử + cửa Rust, quá tải CPU; hạ mặc định `PYTEST_WORKERS` 4 → 2 (Kiểm tổng
+  và Kiểm nhanh, biến kho đặt 4 thì phải hạ/xóa biến). Không thêm/bỏ test,
+  README giữ 5290 test. Chưa chạy lại Kiểm tổng — chờ Walter/parent chốt.
 
 - VBDLIS CSV đối chiếu tiến độ (#1080, 20/12/2026): thêm tuyến Python
   `GET /api/v1/dia-ban/{id}/vbdlis/tien-do/xuat?dot=…&trang_thai=…` (quyền
