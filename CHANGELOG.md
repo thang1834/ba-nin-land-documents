@@ -44,6 +44,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   test, README 5270 → 5272 test. Chưa deploy, chưa đọc lại .dgn thật — phần
   đó cần máy quản trị/Walter theo checklist.
 
+- Bản đồ xứ đồng tờ rộng/TV/cả xã (#1079, 20/12/2026): `GET ban-do/nhieu-to`
+  trả nhãn xứ đồng gọn (tên + tâm, bỏ ranh) cho mọi tờ ở cả Python và Rust —
+  bật "Hiện xứ đồng" ở phạm vi Cả xã/thôn/bộ nay mọi tờ đều có nhãn (trước chỉ
+  tờ đang mở). Nhãn chồng nhau ở tờ rộng/nhìn xa/TV (chữ 22 px) chỉ giữ nhãn
+  đầu theo px màn hình (`locNhanXuDong`, tránh cả nhãn "Tờ N"), phóng gần
+  hiện lại đủ, ranh vùng tờ đang mở vẫn vẽ đủ; in tờ kèm nhãn + ranh xứ đồng
+  khi đang bật (trước bản in thiếu hẳn), lọc chồng theo khổ giấy. Thêm 1 test
+  Python + test UI, README 5270 → 5271 test. Phần còn của #1079 cần máy thật
+  (`.dgn` Minh Đức 97, 101–106, level xứ đồng thật, quy chủ) giữ nguyên gate.
 - CodeQL đợt 3 (20/12/2026, 7 alert còn lại sau dismiss 50 false positive):
   trình gọi Google Rust từ chối gửi cleartext ngoài máy giả test
   127.0.0.1/localhost (cả `gui`/`gui_tep`, thêm 1 test Rust); `van_hanh.py`

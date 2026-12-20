@@ -375,8 +375,17 @@ def _lua_gon(db_id, dl):
         return g
 
 
+def _xu_dong_gon(BD, tj):
+    """Xứ đồng của một tờ cho lớp tất cả tờ (#1079, 20/12/2026): cùng nguồn với GET /to (lớp đã xuất lại, không thì tính nhãn từ tên
+    trong thửa) nhưng chỉ tên + tâm, bỏ đa giác ranh — nhìn cả xã chỉ cần nhãn, ranh mọi tờ làm gói nhieu-to phình; tờ đang mở
+    (GET /to) vẫn có ranh đầy đủ."""
+    ds = tj.get('xu_dong') or BD.xu_dong_tu_thua(tj.get('thua') or [])
+    return [{'ten': e['ten'], 'tam': e['tam'], 'ranh': None} for e in ds if isinstance(e, dict) and 'ten' in e and 'tam' in e]
+
+
 def nhieu_to(phien, db, so_to, cach='', tdp='', bo_xem=''):
-    """Như GET /api/ban-do/nhieu-to: lớp chính gọn (BD.geojson_gon) của tối đa NHIEU_TO_TOI_DA tờ → bytes JSON. Bản đóng gói từng tờ
+    """Như GET /api/ban-do/nhieu-to: lớp chính gọn (BD.geojson_gon) + nhãn xứ đồng gọn (_xu_dong_gon) của tối đa NHIEU_TO_TOI_DA tờ
+    → bytes JSON. Bản đóng gói từng tờ
     nhớ theo (tờ, sha256, số tờ hiện, tên / màu bộ[, chỉ bản vẽ]) trong lứa của mốc dữ liệu ghép.
     bo_xem (27/11/2026 — ô Phạm vi "Bộ …" của trang Bản đồ, người dùng: "cho phép xem toàn bộ tờ bản đồ theo bộ"): vẽ bản của bộ đó —
     theo bộ: các tờ của bộ; 2 cấp: các tờ 2 cấp có bộ đó trong nguồn. Thửa chỉ ghép Bước 1 + quy chủ khi bộ đó là lớp chính của tờ (theo
@@ -417,7 +426,7 @@ def nhieu_to(phien, db, so_to, cach='', tdp='', bo_xem=''):
             tj = BD.to_2_cap(tj, t) if hc else tj
             thua = BD.ghep(tj, dl['gd1'], dl['cap_nhat'], dl['tdp']) if co_gd1 else BD.ghep(tj, {}, {})
             b = _json({'dia_ban': db.ma, 'to': t, 'cach': CACH_HAI_CAP if hc else '', 'bo': {'chinh': b_chinh, 'phu': None},
-                       'chinh': BD.geojson_gon(thua), 'loi': loi_to})
+                       'chinh': BD.geojson_gon(thua), 'xu_dong': _xu_dong_gon(BD, tj), 'loi': loi_to})
             if not loi_to:
                 with _KHOA:
                     g['to'][khoa] = b

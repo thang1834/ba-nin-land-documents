@@ -5,18 +5,20 @@
 // không xin quá ~600 ô ảnh.
 import L from 'leaflet'
 /* eslint-disable @typescript-eslint/no-explicit-any -- kiểu GeoJSON / tùy chọn lớp ảnh của Leaflet thiếu trường (như ban-do-leaflet.ts) */
-import { esc, type DuLieuTo } from './ban-do-leaflet'
+import { esc, locNhanXuDong, type DuLieuTo, type XuDong } from './ban-do-leaflet'
 
 export const KHO_GIAY = { A0: [841, 1189], A1: [594, 841], A2: [420, 594], A3: [297, 420], A4: [210, 297] } as const
 export type KhoGiay = keyof typeof KHO_GIAY
 export type HuongGiay = 'tu_dong' | 'ngang' | 'doc'
 
-/** Bản đồ trang đưa sang: tờ đang mở, nền đang chọn, thửa đang hiện kèm kiểu vẽ + dòng nhãn (đã esc). */
+/** Bản đồ trang đưa sang: tờ đang mở, nền đang chọn, thửa đang hiện kèm kiểu vẽ + dòng nhãn (đã esc);
+ *  xuDong: nhãn xứ đồng khi đang bật trên màn hình (#1079 — trước đây bản in thiếu hẳn), rỗng khi tắt. */
 export interface DuLieuIn {
   d: DuLieuTo
   nen: { ten: string; url: string; native: number; gui_goc?: boolean }
   veTinh: boolean
   thua: { f: any; kieu: L.PathOptions; dong: string[] }[]
+  xuDong?: XuDong[]
 }
 export interface TuyChonIn { kho: KhoGiay; huong: HuongGiay; tieuDe: string; phuDe: string }
 
@@ -91,6 +93,23 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
     L.marker([p.tam_lat, p.tam_lon], { interactive: false, keyboard: false, icon: L.divIcon({
       className: 'nhan-thua-in', iconSize: [240 * k, 28 * k], iconAnchor: [120 * k, 7 * k * t.dong.length],
       html: `<div style="font-size:${11 * k}px;color:${mauChu};text-shadow:0 0 ${3 * k}px ${bong}">${t.dong.join('<br>')}</div>`,
+    }) }).addTo(nhan)
+  }
+  // nhãn + ranh xứ đồng như trên màn hình khi đang bật (#1079); tờ rộng in khổ nhỏ thì lọc nhãn chồng theo px bản in
+  for (const e of du.xuDong || []) {
+    if (e.ranh && e.ranh.length >= 3) {
+      L.polygon(e.ranh.map(p => [p[1], p[0]] as [number, number]),
+        { interactive: false, color: '#8d6e63', weight: k, dashArray: `${4 * k} ${3 * k}`, fill: false }).addTo(nhan)
+    }
+  }
+  const diemXd = (du.xuDong || []).map(e => {
+    const p = map.latLngToContainerPoint([e.tam[1], e.tam[0]])
+    return { e, ten: e.ten, x: p.x, y: p.y }
+  })
+  for (const { e } of locNhanXuDong(diemXd, 12 * k)) {
+    L.marker([e.tam[1], e.tam[0]], { interactive: false, keyboard: false, icon: L.divIcon({
+      className: 'nhan-xu-dong-in', iconSize: [320 * k, 20 * k], iconAnchor: [160 * k, 10 * k],
+      html: `<div style="font-size:${12 * k}px;color:${mauChu};text-shadow:0 0 ${3 * k}px ${bong}">${esc(e.ten)}</div>`,
     }) }).addTo(nhan)
   }
 
