@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHU, KHOA_THEO_MA_LOI, cauLoiMayChu, chu, datNgonNgu, ganNgonNgu, ngonNgu } from '../src/ngon-ngu'
 import { LoiApi } from '../src/api/client'
+import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -53,6 +54,20 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('tb.mo_thanh_ben')).toBe('Open sidebar')
     expect(chu('trang404.khong_co_trang')).toBe('Page not found')
     expect(chu('tb.viec_gan_nhat', { nhan: 'OCR', ket_qua: chu('tb.xong') })).toBe('Latest job: OCR — done')
+  })
+
+  it('lát thành phần chung dịch được cả hai ngôn ngữ, phím chung đổi nhãn theo ngôn ngữ (#1046)', () => {
+    expect(chu('chung.roi_trang_hoi')).toBe('Rời trang?')
+    expect(chu('chung.o_lai')).toBe('Ở lại')
+    expect(chu('chung.dang_tai')).toBe('Đang tải…')
+    expect(PHIM_CHUNG.value.map(p => p.nhan)).toContain('Lưu (trang có nút Lưu)')
+    datNgonNgu('en')
+    expect(chu('chung.roi_trang_hoi')).toBe('Leave this page?')
+    expect(chu('chung.doi_dia_ban')).toBe('Switch locality')
+    expect(chu('chung.phan_trang')).toBe('Pagination')
+    expect(chu('chung.phim_tat')).toBe('Keyboard shortcuts')
+    expect(PHIM_CHUNG.value.map(p => p.nhan)).toContain('Save (pages with a Save button)')
+    expect(PHIM_CHUNG.value.every(p => p.nhom === 'General')).toBe(true)
   })
 
   it('lỗi máy chủ dịch theo mã ổn định, tiếng Việt giữ chi tiết gốc (#1046)', () => {

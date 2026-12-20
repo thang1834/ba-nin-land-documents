@@ -9,6 +9,7 @@
 // lưới / khung ảnh do chính thành phần bắt (@keydown) — trang vẫn khai ở sổ để hộp `?` liệt kê đủ.
 import { computed, onBeforeUnmount, onMounted, ref, shallowReactive } from 'vue'
 import { PHIM_CHUNG_K } from './bang-phim'
+import { chu } from '../ngon-ngu'
 
 export interface PhimTrang {
   nhan: string                  // "Lưu cả hồ sơ"
@@ -61,11 +62,12 @@ export function chayLuu(): boolean {
   return !!l
 }
 
-/** Phím chung (vỏ ứng dụng) — hiện đầu hộp Phím tắt. */
-export const PHIM_CHUNG: PhimTrang[] = [
-  { nhan: 'Tìm trang / lệnh của trang', kbds: PHIM_CHUNG_K.tim, nhom: 'Chung' },
-  { nhan: 'Xem phím tắt (hộp này)', kbds: PHIM_CHUNG_K.hoi, nhom: 'Chung' },
-  { nhan: 'Xem phím tắt — cả khi đang gõ tiếng Việt trong ô', kbds: PHIM_CHUNG_K.hoi_go, nhom: 'Chung' },
-  { nhan: 'Lưu (trang có nút Lưu)', kbds: PHIM_CHUNG_K.luu, nhom: 'Chung' },
-]
+/** Phím chung (vỏ ứng dụng) — hiện đầu hộp Phím tắt. Nhãn theo khóa i18n chung.phim_* (#1046) nên là computed:
+ *  đổi ngôn ngữ thì hộp Phím tắt vẽ lại nhãn; phím (kbds) giữ nguyên từ bảng bang-phim.ts. */
+export const PHIM_CHUNG = computed<PhimTrang[]>(() => [
+  { nhan: chu('chung.phim_tim'), kbds: PHIM_CHUNG_K.tim, nhom: chu('chung.chung') },
+  { nhan: chu('chung.phim_xem'), kbds: PHIM_CHUNG_K.hoi, nhom: chu('chung.chung') },
+  { nhan: chu('chung.phim_xem_go'), kbds: PHIM_CHUNG_K.hoi_go, nhom: chu('chung.chung') },
+  { nhan: chu('chung.phim_luu'), kbds: PHIM_CHUNG_K.luu, nhom: chu('chung.chung') },
+])
 

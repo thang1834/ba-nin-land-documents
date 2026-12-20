@@ -4,6 +4,7 @@
 // (gtdd_ngon_ngu); đổi ngôn ngữ không tải lại trang — chu() đọc ref ngonNgu nên chỗ nào gọi trong template/computed
 // tự vẽ lại. Phạm vi: vỏ ứng dụng (AppShell) + nút chuyển + thanh bên + trang 404; các trang còn lại chuyển dần theo khóa, thông báo
 // lỗi máy chủ có mã `ma` ổn định được dịch ở cauLoiMayChu (#1046); mã chưa có bản dịch giữ câu gốc tiếng Việt.
+// 21/12/2026 thêm lát thành phần chung (khóa chung.*): hộp rời trang/đổi địa bàn, khung chờ mặc định, phân trang, hộp phím tắt + phím chung.
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -53,6 +54,22 @@ const CHU_VI = {
   'trang404.khong_co_trang': 'Không có trang này',
   'trang404.chon_trang': 'Chọn trang ở thanh bên.',
   'trang404.ve_trang_dau': 'Về trang đầu',
+  // thành phần chung (components/chung/HopHoiRoiTrang.vue + hoi-roi-trang.ts, KhungCho.vue, Paginator.vue, HopPhimTat.vue + api/phim-trang.ts)
+  'chung.roi_trang_hoi': 'Rời trang?',
+  'chung.roi_trang': 'Rời trang',
+  'chung.o_lai': 'Ở lại',
+  'chung.doi_dia_ban_hoi': 'Đổi địa bàn?',
+  'chung.doi_dia_ban': 'Đổi địa bàn',
+  'chung.dang_tai': 'Đang tải…',
+  'chung.phan_trang': 'Phân trang',
+  'chung.phim_tat': 'Phím tắt',
+  'chung.phim_tat_mo_ta': 'Bấm ? (hoặc Ctrl + /) ở bất kỳ trang nào để mở lại hộp này',
+  'chung.chung': 'Chung',
+  'chung.sang_trang': 'Sang trang (bấm g rồi chữ)',
+  'chung.phim_tim': 'Tìm trang / lệnh của trang',
+  'chung.phim_xem': 'Xem phím tắt (hộp này)',
+  'chung.phim_xem_go': 'Xem phím tắt — cả khi đang gõ tiếng Việt trong ô',
+  'chung.phim_luu': 'Lưu (trang có nút Lưu)',
   // lỗi máy chủ theo mã ổn định `ma` (api/client.ts LoiApi; câu gốc tiếng Việt giữ nguyên ở bản vi)
   'loi.chua_dang_nhap': 'Chưa đăng nhập hoặc hết phiên — đăng nhập lại.',
   'loi.token_sai': 'Phiên đăng nhập không hợp lệ — đăng nhập lại.',
@@ -209,6 +226,21 @@ const CHU_EN: Record<KhoaChu, string> = {
   'trang404.khong_co_trang': 'Page not found',
   'trang404.chon_trang': 'Pick a page in the sidebar.',
   'trang404.ve_trang_dau': 'Back to home page',
+  'chung.roi_trang_hoi': 'Leave this page?',
+  'chung.roi_trang': 'Leave page',
+  'chung.o_lai': 'Stay',
+  'chung.doi_dia_ban_hoi': 'Switch locality?',
+  'chung.doi_dia_ban': 'Switch locality',
+  'chung.dang_tai': 'Loading…',
+  'chung.phan_trang': 'Pagination',
+  'chung.phim_tat': 'Keyboard shortcuts',
+  'chung.phim_tat_mo_ta': 'Press ? (or Ctrl + /) on any page to reopen this dialog',
+  'chung.chung': 'General',
+  'chung.sang_trang': 'Go to page (press g, then a letter)',
+  'chung.phim_tim': 'Find page / page command',
+  'chung.phim_xem': 'Show keyboard shortcuts (this dialog)',
+  'chung.phim_xem_go': 'Show keyboard shortcuts — even while typing Vietnamese in a field',
+  'chung.phim_luu': 'Save (pages with a Save button)',
   'loi.chua_dang_nhap': 'Not signed in or session expired — sign in again.',
   'loi.token_sai': 'Invalid sign-in session — sign in again.',
   'loi.chua_duoc_cap': 'This account has not been granted access — ask an administrator.',

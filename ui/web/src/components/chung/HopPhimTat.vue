@@ -7,6 +7,7 @@ import { computed, ref, watch } from 'vue'
 import { PHIM_CHUNG, phimTrang, type PhimTrang } from '../../api/phim-trang'
 import { CHU_TRANG, hienPhim } from '../../api/bang-phim'
 import type { Trang } from '../../api/trang-thai'
+import { chu } from '../../ngon-ngu'
 
 const mo = defineModel<boolean>('mo', { default: false })
 const props = defineProps<{ dsTrang: Trang[]; tenTrang?: string }>()
@@ -14,33 +15,34 @@ const props = defineProps<{ dsTrang: Trang[]; tenTrang?: string }>()
 const nhomTrang = computed(() => {
   const out = new Map<string, PhimTrang[]>()
   for (const p of phimTrang.value.filter(x => x.kbds?.length)) {
-    const n = p.nhom ?? (props.tenTrang || 'Trang này')
+    const n = p.nhom ?? (props.tenTrang || chu('vo.trang_nay'))
     out.set(n, [...(out.get(n) ?? []), p])
   }
   return [...out]
 })
 const nhayTrang = computed(() => props.dsTrang.filter(t => CHU_TRANG[t.ma]).map(t => ({ nhan: t.tieu_de, chu: CHU_TRANG[t.ma]! })))
-const tabs = computed(() => [{ label: 'Chung', value: 'chung' }, ...nhomTrang.value.map(([ten]) => ({ label: ten, value: ten }))])
+const phimChung = computed(() => PHIM_CHUNG.value)
+const tabs = computed(() => [{ label: chu('chung.chung'), value: 'chung' }, ...nhomTrang.value.map(([ten]) => ({ label: ten, value: ten }))])
 const tab = ref('chung')
 watch(mo, m => { if (m) tab.value = nhomTrang.value[0]?.[0] ?? 'chung' })
 const dsTab = computed(() => nhomTrang.value.find(([ten]) => ten === tab.value)?.[1] ?? [])
 </script>
 
 <template>
-  <UModal v-model:open="mo" title="Phím tắt" description="Bấm ? (hoặc Ctrl + /) ở bất kỳ trang nào để mở lại hộp này" :ui="{ content: 'sm:max-w-3xl' }">
+  <UModal v-model:open="mo" :title="chu('chung.phim_tat')" :description="chu('chung.phim_tat_mo_ta')" :ui="{ content: 'sm:max-w-3xl' }">
     <template #body>
       <div class="flex flex-col gap-4 text-sm">
         <UTabs v-if="tabs.length > 1" v-model="tab" :items="tabs" :content="false" variant="link" class="w-full" />
         <div v-if="tab === 'chung'" class="grid gap-x-8 gap-y-5 md:grid-cols-2">
           <section class="flex flex-col gap-1.5">
-            <h3 class="font-medium">Chung</h3>
-            <div v-for="(p, i) in PHIM_CHUNG" :key="i" class="flex items-center justify-between gap-3">
+            <h3 class="font-medium">{{ chu('chung.chung') }}</h3>
+            <div v-for="(p, i) in phimChung" :key="i" class="flex items-center justify-between gap-3">
               <span class="min-w-0">{{ p.nhan }}</span>
               <span class="flex shrink-0 items-center gap-0.5"><UKbd v-for="k in hienPhim(p.kbds ?? [])" :key="k" :value="k" size="sm" /></span>
             </div>
           </section>
           <section v-if="nhayTrang.length" class="flex flex-col gap-1.5">
-            <h3 class="font-medium">Sang trang (bấm g rồi chữ)</h3>
+            <h3 class="font-medium">{{ chu('chung.sang_trang') }}</h3>
             <div v-for="t in nhayTrang" :key="t.chu" class="flex items-center justify-between gap-3">
               <span class="min-w-0">{{ t.nhan }}</span>
               <span class="flex shrink-0 items-center gap-0.5"><UKbd value="G" size="sm" /><UKbd :value="t.chu.toUpperCase()" size="sm" /></span>
