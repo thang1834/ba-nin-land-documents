@@ -314,5 +314,19 @@ mod test {
         assert_eq!(ds.len(), 1);
         assert_eq!(ds[0].dien_tich, 473.5);
         assert!(nham_trong_to("b", "345", "27", &[khong_nhan(200.0)], &pl(&[("345_249", "473.5")])).is_empty());
+        // diện tích nhãn không hợp lệ (0) cũng coi như không có nhãn; nhãn hợp lệ thì nhãn thắng diện tích tính
+        let nhan = |dt: f64, dt_tinh: f64| {
+            J::Tu(vec![
+                ("so_thua".into(), J::So(246)),
+                ("so_khac".into(), J::Ds(vec![J::So(249)])),
+                ("dien_tich".into(), J::Thuc(dt)),
+                ("dien_tich_tinh".into(), J::Thuc(dt_tinh)),
+            ])
+        };
+        assert_eq!(
+            nham_trong_to("b", "345", "27", &[nhan(0.0, 473.5)], &pl(&[("345_249", "473.5")])).len(),
+            1
+        );
+        assert!(nham_trong_to("b", "345", "27", &[nhan(200.0, 473.5)], &pl(&[("345_249", "473.5")])).is_empty());
     }
 }
