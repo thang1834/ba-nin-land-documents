@@ -64,7 +64,7 @@ def xuat(loc: BoLoc, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     NK.ghi(phien, ai, 'xuat_excel', 'nhat_ky', sau={'so_dong': n, 'loc': {k: X.chu(v) if not isinstance(v, datetime) else v.isoformat()
                                                                          for k, v in loc.items() if v not in (None, '')}},
            dia_ban_id=loc['dia_ban_id'])
-    ten = f'nhat_ky_{datetime.now(X.GIO_VN):%d-%m-%Y_%H%M}.xlsx'
+    ten = f'nhat_ky_{datetime.now(X.GIO_VN):%Y-%m-%d_%H%M}.xlsx'  # ngày ISO cuối tên (docs/quy-uoc-ten-file.md)
     # #1034: nhật ký quản trị chứa lịch sử sửa hồ sơ — không đệm như báo cáo tải về
     return Response(nd, media_type=XLSX, headers={'Content-Disposition': f'attachment; filename="{ten}"',
                                                   'Cache-Control': 'private, no-store'})

@@ -25,7 +25,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   biên nhận / trạng thái / giờ từng bước — trường lạ (tên, CCCD, lý do tự do)
   bị chặn 422, bảng không có cột dữ liệu cá nhân. Chưa có tuyến Rust, chưa
   deploy; extension tự đẩy + trang web xem tiến độ còn chờ chốt xác thực máy
-  thợ (Giai đoạn 3). Thêm 5 test, README 5260 → 5265 test (sau khi gộp #1183 và #1184).
+  thợ (Giai đoạn 3). Thêm 5 test, README 5265 → 5270 test (sau khi gộp main c677638).
   Sửa đỏ Kiểm nhanh #323 (20/12/2026): bảng số tuyến mục 10
   `docs/may-chu-trung-tam.md` cập nhật theo `scripts/dem_tuyen.py` — Python
   291 → 293 tuyến, tuyến Python chưa có bản Rust 3 → 5 (hai tuyến VBDLIS
@@ -34,6 +34,37 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `fk_vbdlis_tien_do_dia_ban_id_dia_ban` đúng quy ước đặt tên SQLAlchemy
   (giữ `ON DELETE CASCADE`).
 
+- Bản đồ/DGN không MicroStation (thử nghiệm, 20/12/2026): backend `cadkit`
+  (`scripts/ban_do/doc_dgn_cadkit.py`, gói `pycadkit==0.5.8` cài riêng, chưa vào
+  requirements vì metadata giấy phép PyPI trống) đọc DGN V7/V8 ra đúng schema raw,
+  giữ level/shape/text node/complex và gốc text `dgn.origin`, đếm kiểu bị bỏ qua.
+  `scripts/so_dgn_khong_microstation.py` đối chiếu với raw MicroStation đã lưu hoặc
+  đọc MicroStation trực tiếp theo level/số đoạn/nhãn/diện tích shape, sai số mặc định
+  1e-6 m. Chưa đổi mặc định, chưa gỡ MicroStation: cần đối chiếu DGN thật (48 mẫu
+  #1115, Bích Động tờ 100, Minh Đức, file tổng) trước. Thêm 3 test, README
+  5262 → 5265 test (sau khi gộp main 78aae13).
+
+- Rà soát tên file xuất/tải (20/12/2026): Excel nhật ký quản trị đổi
+  `dd-mm-yyyy` → ngày ISO `yyyy-mm-dd` (Python + Rust, test khóa mẫu tên);
+  CSV tải từ bảng web thêm ngày giờ ISO cuối tên. Tên lưu trữ cố định
+  (`BAO_CAO_CONG_VIEC.xlsx`, `ra_soat.xlsx`) và tên báo cáo OCR đọc ngược
+  ngày giữ nguyên, ghi rõ trong `docs/quy-uoc-ten-file.md`. Không thêm/bỏ
+  test, README giữ 5262 test.
+
+- CodeQL đợt 2 (20/12/2026): `dem-sua.ts` từ chối khóa dòng/cột
+  `__proto__`/`constructor`/`prototype` (prototype pollution từ dữ liệu sổ),
+  `so_theo_doi.vue` giữ đệm theo sheet trong object không prototype (sheet
+  tên `__proto__` vẫn là khóa riêng). Thêm 1 test Vue; README giữ 5262 test
+  Python.
+- CodeQL đợt 1 (20/12/2026, repo vừa public, 56 alert mở): sửa thật ReDoS đa
+  thức — `EMAIL` (bao_cao_drive, 3 tuyến chia sẻ Sheet) và `NEN` (ban-app)
+  chuyển lượng từ possessive, nghĩa nhận/từ chối giữ nguyên; `doc_ban`/
+  `doc_goi` từ chối symlink bộ cài/gói trỏ ra ngoài thư mục phát hành,
+  `doc_bo` từ chối tên bản kê không nằm ngay trong thư mục bộ. Phần còn lại
+  của 56 alert là test/script hoặc đã có guard (regex fullmatch, resolve +
+  is_relative_to, chmod tệp thực thi/marker, health-check 127.0.0.1) — triage
+  để dismiss false positive có lý do, không sửa code. Thêm 2 test, README
+  5260 → 5262 test.
 - Sửa đỏ Kiểm nhanh #324 (20/12/2026): `docs/bang-viec.md` ghi rõ "3 test đỏ
   lúc đó" của #1180/Kiểm tổng #736, khớp
   `test_so_test_cu_trong_docs_ghi_ro_la_luc_do` (số test cũ trong tài liệu
