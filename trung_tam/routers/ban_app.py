@@ -33,7 +33,7 @@ TEN_BAN = 'ban.json'
 NEN_WINDOWS = 'windows-x86_64'
 NEN_ANDROID = 'android-apk'
 KIEU_TEP = {'.apk': 'application/vnd.android.package-archive'}
-NEN = re.compile(r'[a-z0-9]+(-[a-z0-9_]+)+')
+NEN = re.compile(r'[a-z0-9]++(?:-[a-z0-9_]++)++')   # possessive: tránh ReDoS đa thức (CodeQL py/polynomial-redos)
 HAU_TO_THU = '-thu'
 
 
@@ -55,7 +55,7 @@ def doc_ban(request, nen):
     try:
         tt = json.loads((thu_muc / TEN_BAN).read_text(encoding='utf-8'))
         tep = thu_muc / tt['tep']
-        if not so_ban(tt['ban']) or tep.parent != thu_muc or not tep.is_file():
+        if not so_ban(tt['ban']) or tep.parent != thu_muc or tep.resolve().parent != thu_muc.resolve() or not tep.is_file():   # resolve: symlink trỏ ra ngoài thư mục nền cũng từ chối
             return None
         if tt.get('co') is not None and tt['co'] != tep.stat().st_size:
             return None

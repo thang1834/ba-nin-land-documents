@@ -76,7 +76,7 @@ def doc_bo(goc, ban=None):
         tep, ds = {TEN_KE: bo / TEN_KE}, []
         for ten, sha in ke.items():
             p = bo / ten
-            if p.is_symlink() or not p.is_file():        # liên kết tượng trưng: không phát tệp nằm ngoài thư mục bộ
+            if p.parent != bo or p.is_symlink() or not p.is_file():        # tên trong bản kê có '/'/'..' hay symlink: không phát tệp nằm ngoài thư mục bộ
                 return None
             tep[ten] = p
             ds.append({'ten': ten, 'sha256': sha, 'co': p.stat().st_size})

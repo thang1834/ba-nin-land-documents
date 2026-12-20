@@ -212,3 +212,16 @@ def test_day_len_file_bao_cao_cung_dua_len_sheet(tren_may, db, phien, may_khach,
     assert r.status_code == 200
     (_, f), = drive.sheet()
     assert f['du_lieu'] == moi and f['properties'][BCD.KHOA_SHA] == sha
+
+
+def test_email_regex_khong_redos_va_giu_nghia_cu():
+    """CodeQL py/polynomial-redos (20/12/2026): EMAIL possessive — chuỗi dài quanh dấu chấm miền không quay lui đa thức,
+    nghĩa nhận/từ chối như mẫu cũ."""
+    import time
+    for dung in ('a@b.co', 'nguoi.dung+1@mail.example.com', 'x@y.z'):
+        assert BCD.EMAIL.match(dung), dung
+    for sai in ('a@b', 'a b@c.d', '@b.co', 'a@.co', 'a@b.', 'a@@b.co', ''):
+        assert not BCD.EMAIL.match(sai), sai
+    dau = time.monotonic()
+    assert not BCD.EMAIL.match('a@' + 'b.' * 20000 + '!')
+    assert time.monotonic() - dau < 1

@@ -204,7 +204,7 @@ def doc_goi(goc, loai):
         tep = {}
         for phan in (*PHAN, *(['rust'] if 'rust' in tt else [])):
             ten = tt[phan]['tep']
-            if not TEP.fullmatch(ten) or not tt[phan]['chu_ky'] or not (thu_muc / ten).is_file():
+            if not TEP.fullmatch(ten) or not tt[phan]['chu_ky'] or (thu_muc / ten).resolve().parent != thu_muc.resolve() or not (thu_muc / ten).is_file():   # resolve: symlink trỏ ra ngoài thư mục loại cũng từ chối
                 return None
             tep[ten] = thu_muc / ten
         if tt['loai'] != loai or not tt['phien_ban_sha']:
