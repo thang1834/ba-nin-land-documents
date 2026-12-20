@@ -45,8 +45,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Tạo CSDL thử hỏng' }
           Write-Output "::notice title=pg-step::create-ok"
           & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SHOW server_version" 
+          Write-Output "::notice title=pg-show::server_version exit=$LASTEXITCODE"
           & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SHOW timezone"
+          Write-Output "::notice title=pg-show::timezone exit=$LASTEXITCODE"
           & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SHOW lc_collate"
+          Write-Output "::notice title=pg-show::lc_collate exit=$LASTEXITCODE"
           } catch { $m = $_.Exception.Message.Replace('%','%25').Replace("`r",'').Replace("`n",' '); Write-Output "::error title=pg-loi::$m"; throw }
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
