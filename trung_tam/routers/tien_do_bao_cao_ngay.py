@@ -313,7 +313,10 @@ def _khoa(phien, id_):
 
 
 def _cau_loi_doc(e):
-    """Câu của script cho một lỗi đọc / sửa file, bỏ phần chỉ cách xử lý trên máy (sau dấu " — ": đóng Excel, xóa file…)."""
+    """Câu của script cho một lỗi đọc / sửa file, bỏ phần chỉ cách xử lý trên máy (sau dấu " — ": đóng Excel, xóa file…).
+
+    Chỉ hiện cho người đã đăng nhập có quyền xem địa bàn, không kèm stack/đường dẫn máy chủ
+    (CodeQL information-exposure-through-exception: false positive, câu đã cắt ở trên)."""
     if isinstance(e, zipfile.BadZipFile):
         return 'file không phải Excel (.xlsx) hoặc bị hỏng'
     return str(e).split(' — ')[0] if isinstance(e, ValueError) else 'không đọc được file'

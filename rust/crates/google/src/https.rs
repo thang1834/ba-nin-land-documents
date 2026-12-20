@@ -78,6 +78,21 @@ pub fn la_may_gia(g: &str) -> bool {
     matches!(sau, Some(c) if !c.is_empty() && c.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Chỉ gửi qua HTTPS; ngoại lệ duy nhất là máy chủ giả của test trên chính máy này
+/// (`http://127.0.0.1:<cổng>/…` / `http://localhost:<cổng>/…`, cùng guard [`la_may_gia`]).
+/// Chặn ở điểm gửi để token/dữ liệu không bao giờ đi dạng cleartext ra ngoài máy,
+/// kể cả khi nơi gọi ghép URL sai (CodeQL cleartext transmission).
+fn kiem_url(url: &str) -> Result<(), Loi> {
+    if url.starts_with("https://") {
+        return Ok(());
+    }
+    let goc = url.split(['/', '?', '#']).take(3).collect::<Vec<_>>().join("/");
+    if la_may_gia(&goc) {
+        return Ok(());
+    }
+    Err(Loi::CauHinh(format!("từ chối gửi cleartext tới URL không phải https: {url}")))
+}
+
 impl Default for Goc {
     fn default() -> Self {
         Goc::google()
@@ -245,6 +260,7 @@ impl Https {
 
     /// Gửi một lượt, đọc hết thân. Mã lỗi HTTP không phải `Err` (người gọi tự xét, như `requests`).
     pub async fn gui(&self, y: YeuCau) -> Result<PhanHoi, Loi> {
+        kiem_url(&y.url)?;
         let _luot = self
             .cho_luot
             .acquire()
@@ -271,6 +287,7 @@ impl Https {
     /// trong bộ nhớ. `PhanHoi::than` trống. Đứt giữa lúc nhận thân (đã có header) → `Ok((phản hồi, true))`, phần đã nhận nằm trong tệp.
     pub async fn gui_tep(&self, y: YeuCau, dich: &std::path::Path) -> Result<(PhanHoi, bool), Loi> {
         use tokio::io::AsyncWriteExt;
+        kiem_url(&y.url)?;
         let _luot = self
             .cho_luot
             .acquire()
