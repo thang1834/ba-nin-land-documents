@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 4 theo mô-đun (#1045, 21/12/2026):
+  `scripts/so_dgn_khong_microstation.py` + `tests/test_dgn_khong_microstation.py`
+  chuyển định danh/comment/docstring nội bộ sang tiếng Anh
+  (`compare_raw`/`_segment_key`/`_text_key`/`_polygon_area`/`_load_saved_raw`,
+  `reference`/`candidate`/`tolerance`); chỗ gọi duy nhất là test cập nhật cùng
+  lúc. Không đổi tên file, cờ CLI (`--cach-microstation`/`--sai-so`/`--raw-dir`/
+  `--json`, metavar `duong_dan` giữ qua `metavar=`), chuỗi in ra, `--help`
+  (giống hệt từng byte trước/sau), khóa JSON báo cáo (`khop`/`doan`/`texts`/
+  `dien_tich_shape`/`meta_cadkit`/`so`/`loi`), khóa schema raw dùng chung với
+  `ban_do` hay tên nhập từ `ban_do` (`doc_dgn`/`LoiCadkit`/`doc_cadkit` — chờ
+  đợt riêng của mô-đun đó). Không thêm/bỏ test, README giữ 5293 test.
+
 - Bản tối cho token trạng thái lưới / ảnh (#1047, 21/12/2026): token màu trạng
   thái của lưới sửa (LuoiHoSo, nhap_don, EditableGrid) và panel văn bản ảnh
   (ImageViewer) trước đây chỉ khai giá trị sáng nên ở chế độ tối nền ô vẫn
