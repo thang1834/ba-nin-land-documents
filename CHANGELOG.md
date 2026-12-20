@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- CI giảm tải máy chính (20/12/2026, kho mở public): Kiểm nhanh/pytest/Rust sang
+  `windows-latest`, Vue/Kiểm phụ thuộc/Dựng dist sang `ubuntu-latest` của GitHub
+  (miễn phí kho public, cache pip/npm/cargo); pytest tự bật PostgreSQL trên máy
+  CI tạo CSDL thử `banin_thu_ci`. Máy chạy riêng `may-chinh` chỉ còn việc Excel
+  COM thật trong `kiem.yml`. Không thêm/bỏ test.
+
 - Sửa đỏ Kiểm nhanh #324 (20/12/2026): `docs/bang-viec.md` ghi rõ "3 test đỏ
   lúc đó" của #1180/Kiểm tổng #736, khớp
   `test_so_test_cu_trong_docs_ghi_ro_la_luc_do` (số test cũ trong tài liệu

@@ -1,5 +1,6 @@
-# VH-6 Kiểm nhanh mỗi PR — tạo file này thành .github/workflows/kiem-nhanh.yml qua web UI.
-# Chỉ test phần thay đổi; Kiểm tổng kiem.yml chạy tay trước deploy/gộp đợt.
+# VH-6 Kiểm nhanh mỗi PR. Chỉ test phần thay đổi; Kiểm tổng kiem.yml chạy tay trước deploy/gộp đợt.
+# 20/12/2026 kho mở public: chạy trên máy GitHub (windows-latest, miễn phí cho kho public),
+# giảm tải máy chính — máy chạy riêng may-chinh chỉ còn việc Excel COM thật ở kiem.yml.
 name: Kiểm nhanh
 on:
   pull_request:
@@ -13,8 +14,8 @@ jobs:
   nhanh:
     name: Kiểm nhanh phần thay đổi
     if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Windows]
-    timeout-minutes: 30
+    runs-on: windows-latest
+    timeout-minutes: 45
     defaults:
       run:
         shell: cmd
@@ -22,10 +23,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-cpu.txt
+            trung_tam/requirements.txt
+            constraints.txt
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ui/web/package-lock.json
       - name: Chọn test theo phần thay đổi
         id: chon
         run: |
           python -X utf8 scripts/ci/chon_test_nhanh.py --tu-git origin/${{ github.base_ref }}...HEAD > %RUNNER_TEMP%\chon.json
           type %RUNNER_TEMP%\chon.json
+      - name: Thư viện Python theo constraints.txt
+        run: python -m pip install -q --disable-pip-version-check -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt
+      - name: Rust stable (cho phần cargo nếu được chọn)
+        run: rustup toolchain install stable --profile minimal --no-self-update
       - name: Chạy phần đã chọn
         run: python -X utf8 scripts/ci/chay_test_nhanh.py %RUNNER_TEMP%\chon.json
