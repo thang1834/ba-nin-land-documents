@@ -3,7 +3,7 @@
 //! tệp, cùng mục và nội dung, cùng giờ từng mục, cùng dấu với bản Python; byte nén khác (zlib-rs) nên sha256 / cỡ tệp ZIP khác.
 //!
 //! Lỗi mà bản Python báo bằng `LoiGoi` → [`Dung::Thoat`] cùng câu. Dạng bản Python sẽ ném ngoại lệ khác (không phải ZIP, CRC sai, cách nén
-//! lạ, PHIEN_BAN.txt không phải UTF-8…), tên mục mà `PurePosixPath` chuẩn hóa (`//`, `.`, `\`, `/` đầu, tên lặp) hay tên
+//! lạ, PHIEN_BAN.txt không phải UTF-8…), tên mục mà `PurePosixPath` chuẩn hóa (`//`, `.`, `\`, `/` đầu) hay tên
 //! không phải ASCII mà tắt cờ UTF-8 (zipfile đọc theo cp437) → nhường.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -107,10 +107,11 @@ fn loi_goi<T>(cau: impl Into<String>) -> Kq<T> {
 
 /// `goi_ma.doc_ke_rust`
 pub fn doc_ke_rust(chu: &str) -> Kq<HashMap<String, String>> {
-    let mut ke = HashMap::new();
+    let mut ke: HashMap<String, String> = HashMap::new();
     for dong in loi::py::cac_dong(chu) {
         match DONG_KE.captures(dong) {
-            Some(m) if !ke.contains_key(&m[2]) => {
+            // tên trùng không phân biệt hoa/thường ghi đè nhau trên Windows (#1029, như goi_ma.doc_ke_rust)
+            Some(m) if !ke.keys().any(|t| t.eq_ignore_ascii_case(&m[2])) => {
                 ke.insert(m[2].to_string(), m[1].to_string());
             }
             _ => {
@@ -190,11 +191,19 @@ pub fn tach_goi(zip_goc: &str, ra: &Path) -> Kq<MoTa> {
             return nhuong("tên mục ZIP không phải UTF-8 có cờ");
         }
         let goc = f.name().or_else(|_| nhuong("tên mục ZIP lạ"))?.to_string();
-        if !da_thay.insert(goc.clone()) {
-            return nhuong("tên mục ZIP lặp");
+        // #1029: như goi_ma.tach_goi — symlink (mode ở 16 bit cao external_attr, kể cả ZIP nén
+        // trên Windows) và tên trùng không phân biệt hoa/thường bị từ chối trước khi ghi tệp tách nào.
+        if (f.external_attributes() >> 16) & 0o170000 == 0o120000 {
+            return loi_goi(format!("Gói có symlink: {goc} — dựng lại gói bằng dong_goi.py"));
         }
         if goc.ends_with('/') {
             continue;
+        }
+        let khoa = goc.replace('\\', "/").trim_matches('/').to_lowercase();
+        if !da_thay.insert(khoa) {
+            return loi_goi(format!(
+                "Gói có tên trùng (không phân biệt hoa thường): {goc} — dựng lại gói bằng dong_goi.py"
+            ));
         }
         let Some(p) = phan_ten(&goc) else {
             return nhuong("tên mục ZIP pathlib chuẩn hóa");
