@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- TDP dry-run đối chiếu lệch Chi tiết ↔ sheet phụ (#1079, 20/12/2026): thêm
+  `scripts/doi_chieu_lech_tdp.py` (lõi `trung_tam/doi_chieu_lech_tdp.py`, chỉ đọc
+  .xlsx — không ghi CSDL/sheet/Drive, không tự sửa ô nào) so Trạng thái / Ghi chú /
+  In lại / Thông tin chủ giữa Chi tiết và Đất ở / Đất NN (Đất khác nếu có) theo khóa
+  tờ_thửa, cột dò theo tiêu đề, ô công thức/ArrayFormula so bằng giá trị đã lưu.
+  Đáp ứng dạng lệch sau khi Mỏ Thổ đổi C/O/P sang giá trị cố định 20/12/2026 (báo cáo
+  ngày thấy 60 ô: Trạng thái 26, In lại 11, Ghi chú 5, chủ tĩnh 18): báo cáo phân loại
+  theo cột + sheet nguồn, xuất CSV/JSON, che giá trị khi chia sẻ, mã thoát 0 không
+  lệch / 1 có lệch hoặc lỗi cấu trúc / 2 không đọc được file. Dòng hỏng khóa, mã trùng,
+  thửa thiếu/thừa báo lỗi cấu trúc và loại khỏi phần so, không crash; cảnh báo riêng
+  chủ tĩnh lẫn giữa công thức Quy chủ và ô công thức chưa có giá trị lưu. Hướng dẫn
+  `docs/doi-chieu-lech-tdp.md`. Thêm 6 test fixture tổng hợp, README 5277 → 5283 test.
+  Chưa chạy trên file Mỏ Thổ thật — chờ bản tải tươi từ Drive đối chiếu số 60 ô.
 - TDP Thiết Sơn sẵn sàng import an toàn (#1079, 20/12/2026): thêm kiểm tra khô
   `scripts/kiem_tra_sheet_tdp.py` (lõi `trung_tam/kiem_tra_sheet_tdp.py`, chỉ đọc
   .xlsx — không ghi CSDL/sheet/Drive, báo cáo chỉ mã tờ-thửa + số đếm) kiểm khuôn
