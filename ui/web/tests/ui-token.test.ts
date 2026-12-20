@@ -170,3 +170,54 @@ describe('màu trạng thái theo token, bỏ token/prop chết (#1049 còn lạ
     expect(bang).not.toContain('name="loi"')
   })
 })
+
+// Phần còn lại (#1049, 21/12/2026): token bóng kéo bản đồ / thời lượng / chạm tối thiểu; focus-visible
+// toàn cục cho phần tử dựng tay và touch coarse ≥ 40 px ở main.css; nút mắt lớp bản đồ 36 → 40 px khi
+// chạm; thanh bên + câu hướng dẫn dùng token bo góc / thời lượng thay literal.
+describe('token bóng/thời lượng/chạm + focus-visible (#1049 còn lại)', () => {
+  const thanhBen = doc('src', 'components', 'chung', 'ThanhBen.vue')
+  const thanhBenMuc = doc('src', 'components', 'chung', 'ThanhBenMuc.vue')
+  const huongDan = doc('src', 'pages', 'huong_dan.vue')
+
+  it('token mới khai đúng giá trị đang dùng và đều có nơi dùng', () => {
+    const token: Record<string, string> = {
+      '--gtdd-bong-keo': '0 0 6px rgba(0,0,0,.5)',
+      '--gtdd-bong-nut-keo': '0 2px 8px rgba(0,0,0,.4)',
+      '--gtdd-bong-cot-duoi': '0 -4px 16px rgba(0,0,0,.12)',
+      '--gtdd-thoi-luong-nhanh': '150ms',
+      '--gtdd-thoi-luong-nhan': '2.4s',
+      '--gtdd-cham-toi-thieu': '40px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+    expect(banDoCss).toContain('var(--gtdd-bong-keo)')
+    expect(banDoCss).toContain('var(--gtdd-bong-nut-keo)')
+    expect(banDoCss).toContain('var(--gtdd-bong-cot-duoi)')
+    expect(thanhBen).toContain('var(--gtdd-thoi-luong-nhanh)')
+    expect(huongDan).toContain('var(--gtdd-thoi-luong-nhan)')
+  })
+
+  it('ban-do.css không còn bóng literal; nút mắt lớp đạt 40 px khi chạm, ô tìm có vòng tiêu điểm', () => {
+    const ngoaiIn = banDoCss.split('/* In tờ')[0]!
+    expect(ngoaiIn).not.toContain('box-shadow: 0 0 6px')
+    expect(ngoaiIn).not.toContain('box-shadow: 0 2px 8px')
+    expect(ngoaiIn).not.toContain('box-shadow: 0 -4px 16px')
+    expect(ngoaiIn).not.toContain('.lop-dong .mat { width: 36px')
+    expect(ngoaiIn).toContain('.lop-dong .mat { width: var(--gtdd-cham-toi-thieu); height: var(--gtdd-cham-toi-thieu); }')
+    expect(ngoaiIn).toContain('.bdk .tim:focus-within { outline: 2px solid var(--gtdd-chinh); outline-offset: 2px; }')
+  })
+
+  it('main.css có focus-visible toàn cục (lớp base) và touch coarse tối thiểu 40 px', () => {
+    expect(mainCss).toContain('@layer base')
+    expect(mainCss).toContain(':where(button, a, input, select, textarea, [tabindex]):focus-visible')
+    expect(mainCss).toContain('outline: 2px solid var(--gtdd-chinh); outline-offset: 2px;')
+    const khoiCham = mainCss.split('@media (pointer: coarse)')[1] ?? ''
+    expect(khoiCham).toContain('min-height: var(--gtdd-cham-toi-thieu);')
+    expect(khoiCham).toContain('[type="checkbox"]')
+  })
+
+  it('thanh bên / hướng dẫn không còn bo góc literal 6/8 px ở chỗ đã token hoá', () => {
+    for (const ma of [thanhBen, thanhBenMuc]) expect(ma).not.toMatch(/border-radius: 8px/)
+    expect(huongDan).not.toContain('animation: gtdd-cau-den 2.4s')
+    expect(huongDan).toContain('border-radius: var(--gtdd-bo-goc-nho)')
+  })
+})
