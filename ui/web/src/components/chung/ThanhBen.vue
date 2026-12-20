@@ -124,11 +124,12 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
 .gtdd-tb__mo { position: absolute; top: 16px; left: 14px; }
 .gtdd-tb__thu { position: absolute; top: 8px; right: 8px; z-index: 1; }
 .gtdd-tb__dai { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 60px; }
-.gtdd-tb__bieu-tuong { display: flex; align-items: center; justify-content: center; width: 40px; height: 36px; border-radius: 8px;
+.gtdd-tb__bieu-tuong { display: flex; align-items: center; justify-content: center; width: 40px; height: 36px; border-radius: var(--gtdd-bo-goc);
+  transition: background-color var(--gtdd-thoi-luong-nhanh), color var(--gtdd-thoi-luong-nhanh);
   color: var(--gtdd-bieu-tuong); }
 .gtdd-tb__bieu-tuong:hover { background: var(--gtdd-muc-re); color: var(--gtdd-chu); }
 .gtdd-tb__bieu-tuong.dang-mo { background: var(--gtdd-muc-mo); color: var(--gtdd-chu); }
 .gtdd-tb__dang-chay { margin-top: 8px; color: var(--gtdd-chu); }
 /* máy tính bảng nằm ngang (≥ 860 px, màn cảm ứng): biểu tượng trang cao 40 px cho dễ chạm */
-@media (pointer: coarse) { .gtdd-tb__bieu-tuong { height: 40px; } }
+@media (pointer: coarse) { .gtdd-tb__bieu-tuong { height: var(--gtdd-cham-toi-thieu); } }
 </style>

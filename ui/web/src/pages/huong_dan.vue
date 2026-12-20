@@ -340,6 +340,6 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 .gtdd-tra-loi { font-size: 15px; }
 
 /* câu vừa mở bằng liên kết #…: nháy nền một lần rồi tắt */
-.gtdd-cau-den { animation: gtdd-cau-den 2.4s ease-out 1; border-radius: 6px; }
+.gtdd-cau-den { animation: gtdd-cau-den var(--gtdd-thoi-luong-nhan) ease-out 1; border-radius: var(--gtdd-bo-goc-nho); }
 @keyframes gtdd-cau-den { from { background: var(--gtdd-nen-danh-dau); } to { background: transparent; } }
 </style>
