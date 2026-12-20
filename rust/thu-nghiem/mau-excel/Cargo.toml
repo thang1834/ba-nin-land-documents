@@ -11,5 +11,5 @@ description = "Thử nghiệm (a) kế hoạch Rust: điền mẫu báo cáo Bư
 [dependencies]
 quick-xml = "0.42"
 serde_json = { version = "1", features = ["preserve_order"] }
-umya-spreadsheet = "3.1"
-zip = { version = "9.8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+umya-spreadsheet = "4.0.0-beta.1" # 3.1.1 kéo zip 8.6 dính advisory; beta đã lên zip 9.0.5
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }

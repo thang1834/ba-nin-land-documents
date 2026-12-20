@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bảo mật phụ thuộc: xử lý 12 Dependabot alerts. `zip` 8.6.0 (10 alerts) trong
+  hai crate thử nghiệm `rust/thu-nghiem/mau-word`/`mau-excel` bị kéo qua
+  docx-rs 0.4.22/umya-spreadsheet 3.1.1 — docx-rs ghim rev master đã lên
+  zip 9.0.5, umya-spreadsheet lên 4.0.0-beta.1, zip trực tiếp 9.8→9.10, cả hai
+  lockfile chỉ còn zip 9.10.0. `glib` 0.18.5 ở vỏ app: tauri 2.12.5→2.13.1
+  (gtk 0.19/glib 0.22.11), tauri-build 2.8.1, plugin dialog 2.9.0,
+  @tauri-apps/api 2.13.0/cli 2.13.1. `esbuild` 0.27.7 ở vo_app: vite
+  8.3.7→8.4.2 + overrides esbuild ^0.28.2 (lock 0.28.2).
 - Bảo mật/đặt tên còn lại (#1029/#1034/#1045/#1077/#1081, 20/12/2026): gói vùng
   tạm máy thợ (`trung_tam/tho.py` + Rust `tho/viec.rs`) từ chối mục symlink và
   tên trùng không phân biệt hoa/thường trước khi ghi tệp nào, như

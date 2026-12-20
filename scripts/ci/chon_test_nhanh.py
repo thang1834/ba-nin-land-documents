@@ -76,6 +76,10 @@ def chon(files):
             # .md của extension đã qua nhánh docs/.md ở trên
             node_test = True
             continue
+        if f.startswith("rust/thu-nghiem/"):
+            # crate thử nghiệm rời (không thuộc workspace rust/, không vào bản dựng):
+            # đổi phụ thuộc ở đây ánh xạ kiểm phụ thuộc, không tự chặn Kiểm tổng
+            phu_thuoc = True; continue
         if f.startswith("rust/crates/"):
             crate = f.split("/")[2]
             goi, pytest_crate = CRATE_DAC_BIET.get(crate, (crate, [
