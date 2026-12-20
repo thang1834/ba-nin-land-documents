@@ -571,6 +571,13 @@ fn khoi_phuc_csdl(dump: &Path, ten_csdl: &str) -> Kq<()> {
         )));
     }
     lenh::chay(&lenh::ds(&["runuser", "-u", "postgres", "--", "createdb", "-O", CSDL, ten_csdl]))?;
+    // Như bản Python: tạo trước pg_stat_statements bằng postgres (superuser), không thì pg_restore --role banin dừng ở
+    // CREATE EXTENSION trong dump; máy không có gói extension thì bỏ qua.
+    psql(
+        "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_stat_statements') \
+         THEN EXECUTE 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'; END IF; END $$",
+        ten_csdl,
+    )?;
     lenh::chay_vao_tep(
         &lenh::ds(&[
             "runuser",

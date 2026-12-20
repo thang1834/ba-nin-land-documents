@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa khôi phục CSDL hỏng vì `pg_stat_statements` (21/12/2026): thử khôi
+  phục 20/12/2026 (`banin-thu-khoi-phuc.service`) hỏng vì dump mang
+  `CREATE EXTENSION pg_stat_statements` mà `pg_restore --role banin`
+  không phải superuser nên không tạo được — dump không hỏng, quy trình
+  thiếu bước. `khoi_phuc_csdl` (Python + Rust `sao_luu.rs`) nay sau
+  `createdb` tạo trước extension bằng `postgres` nếu máy có gói
+  extension (câu trong dump thành no-op), rồi mới `pg_restore`; máy
+  không có gói thì bỏ qua, dump cũ vẫn khôi phục như trước. Khóa thứ
+  tự lệnh trong test parity `test_khoi_phuc_vao_csdl_moi_va_kho_tep`,
+  docs `quan-tri-may-chu.md` mục 3; không thêm/bỏ test, README giữ
+  5293. Sau deploy chạy lại `sudo banin-van-hanh khoi-phuc --thu` để
+  chứng minh khôi phục đạt.
+
 - Docs bookkeeping token #1049 (21/12/2026): `docs/giao-dien.md` bổ sung mục
   token bóng/thời lượng/chạm + `focus-visible` toàn cục + `pointer: coarse` 40
   px của PR #1202 (`--gtdd-bong-keo`/`--gtdd-bong-nut-keo`/`--gtdd-bong-cot-duoi`, `--gtdd-thoi-luong-nhanh` 150 ms, `--gtdd-thoi-luong-nhan` 2,4 s,

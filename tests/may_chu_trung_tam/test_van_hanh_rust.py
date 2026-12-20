@@ -619,6 +619,13 @@ def test_khoi_phuc_vao_csdl_moi_va_kho_tep(nhi_phan, tmp_path, args):
         ghi(goc / 'KHO' / SHA[2][:2] / SHA[2][2:4] / SHA[2], b'tep 2')                  # đã có: không tải lại
     py, rs = hai_ban(nhi_phan, tmp_path, dung, args, {'psql': PSQL_KHOI_PHUC, 'pg_restore': [{'doc_vao': True}]})
     so(py, rs)
+    # Dump thật mang CREATE EXTENSION pg_stat_statements mà pg_restore --role banin không tạo được (thử khôi phục
+    # 20/12/2026 hỏng): hai bản tạo trước bằng postgres, sau createdb và trước pg_restore.
+    if py['ma'] == 0 and any('createdb' in x for x in py['goi']):
+        tao = next(i for i, x in enumerate(py['goi']) if 'createdb' in x)
+        ext = next(i for i, x in enumerate(py['goi']) if 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' in x)
+        phuc = next(i for i, x in enumerate(py['goi']) if 'pg_restore' in x)
+        assert tao < ext < phuc, py['goi']
 
 
 @pytest.mark.parametrize('args', [['khoi-phuc', '--csdl', 'moi'], ['khoi-phuc', '--csdl', 'moi', '--ban=']])
