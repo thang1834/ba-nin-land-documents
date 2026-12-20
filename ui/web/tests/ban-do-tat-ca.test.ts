@@ -74,7 +74,8 @@ describe('lớp tất cả tờ (ban-do-leaflet)', () => {
   })
 
   const cho = () => new Promise(r => setTimeout(r, 40))                           // lần vẽ lại gom theo khung hình
-  function dung() {
+  function dung(xuDong = false) {
+    if (xuDong) localStorage.setItem('gtdd_ban_do', JSON.stringify({ nen: 'Không nền', xuDong: true }))
     const el = document.createElement('div')
     Object.defineProperty(el, 'clientWidth', { value: 800 })                     // khung 800 × 600: tâm (21.27, 106.1) ở (400, 300)
     Object.defineProperty(el, 'clientHeight', { value: 600 })
@@ -144,6 +145,38 @@ describe('lớp tất cả tờ (ban-do-leaflet)', () => {
     expect(soThua()).toBe(25)
     expect(el.querySelector('.nhan-to')).toBeNull()
     expect([...ve.chu].sort((a, b) => Number(a) - Number(b))).toEqual(Array.from({ length: 25 }, (_, i) => String(i + 1)))   // số thửa tờ 2
+    bd.huy()
+  })
+
+  it('xứ đồng (#1079): tờ khác cũng có nhãn trên canvas khi bật, lọc chồng nhau + tránh nhãn "Tờ N"; tắt thì không', async () => {
+    const { el, bd } = dung(true)
+    const t1 = toGia('1', 0); t1.xu_dong = [{ ten: 'Đồng Mở', tam: [LON, LAT], ranh: null }]
+    const t2 = toGia('2', 200)
+    t2.xu_dong = [
+      { ten: 'Đồng Cửa', tam: [LON + 200 * DX, LAT], ranh: null },
+      { ten: 'Đồng Chồng', tam: [LON + 205 * DX, LAT], ranh: null },       // chồng Đồng Cửa → bỏ
+      { ten: 'Đồng Xa', tam: [LON + 200 * DX, LAT + 80 * DY], ranh: null },
+    ]
+    bd.datDuLieu(moTo(t1))
+    bd.datTatCa([t1, t2])
+    await cho()
+    expect(ve.chu).toContain('Đồng Cửa')
+    expect(ve.chu).toContain('Đồng Xa')
+    expect(ve.chu).not.toContain('Đồng Chồng')
+    expect(ve.chu).not.toContain('Đồng Mở')                                  // tờ đang mở: nhãn DOM, không vẽ canvas
+    expect([...el.querySelectorAll('.nhan-xu-dong')].map(x => x.textContent)).toEqual(['Đồng Mở'])
+    // nhìn xa (thửa bé, nhãn "Tờ N"): xứ đồng ngay tâm tờ bị nhãn Tờ N chiếm chỗ, xứ đồng lệch ra vẫn hiện
+    const g1 = toLuoi('1', 0), g2 = toLuoi('2', 200)
+    g2.xu_dong = [
+      { ten: 'Đồng Tâm', tam: [LON + 200 * DX, LAT], ranh: null },
+      { ten: 'Đồng Lệch', tam: [LON + 290 * DX, LAT], ranh: null },
+    ]
+    bd.datDuLieu(moTo(g1))
+    bd.datTatCa([g1, g2])
+    await cho()
+    expect(ve.chu).toContain('Tờ 2')
+    expect(ve.chu).not.toContain('Đồng Tâm')
+    expect(ve.chu).toContain('Đồng Lệch')
     bd.huy()
   })
 

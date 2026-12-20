@@ -32,8 +32,25 @@ export interface DuLieuTo {
   cach?: string                          // 'hai_cap': to là tờ 2 cấp (bản vẽ bộ xã cũ); '' / thiếu: tờ theo bộ
   giu_khung?: boolean                    // mở tờ mà không đổi khung nhìn (bấm thửa của tờ đó ở lớp tất cả tờ)
 }
-/** Một tờ của lớp "tất cả tờ" (GET /api/ban-do/nhieu-to): chỉ lớp chính, thuộc tính gọn. */
-export type ToTatCa = Pick<DuLieuTo, 'to' | 'dia_ban' | 'bo' | 'chinh' | 'cach'>
+/** Một tờ của lớp "tất cả tờ" (GET /api/ban-do/nhieu-to): chỉ lớp chính, thuộc tính gọn; xu_dong chỉ tên + tâm (ranh null, #1079). */
+export type ToTatCa = Pick<DuLieuTo, 'to' | 'dia_ban' | 'bo' | 'chinh' | 'cach' | 'xu_dong'>
+
+/** Nhãn xứ đồng không chồng nhau ở khung nhìn hiện tại (#1079 tờ rộng / cả xã / TV): mỗi nhãn là hộp ước lượng theo cỡ chữ
+ *  (rộng ≈ 0,6 × cỡ chữ × số ký tự, cao = cỡ chữ + 6 px) tại điểm màn hình (x, y); giữ nhãn đầu, bỏ nhãn chồng hộp đã giữ
+ *  hoặc hộp `choTruoc` (nhãn "Tờ N", nhãn tờ đang mở). Phóng gần thì hộp tách nhau, nhãn hiện lại đủ. */
+export function locNhanXuDong<T extends { ten: string; x: number; y: number }>(
+  ds: T[], coChu = 12, choTruoc: { x: number; y: number; w: number; h: number }[] = [],
+): T[] {
+  const hop = [...choTruoc]
+  const ra: T[] = []
+  for (const e of ds) {
+    const w = e.ten.length * coChu * 0.6 + 8, h = coChu + 6
+    if (hop.some(k => Math.abs(k.x - e.x) < (k.w + w) / 2 && Math.abs(k.y - e.y) < (k.h + h) / 2)) continue
+    hop.push({ x: e.x, y: e.y, w, h })
+    ra.push(e)
+  }
+  return ra
+}
 /** Định danh tờ đang mở kể cả cách xem — tờ 5 theo bộ và tờ 5 (2 cấp) là hai bản vẽ khác nhau (khung nhìn đã lưu, "vừa đổi tờ"). */
 export function khoaTo(d: { to: string; cach?: string }): string { return (d.cach ? d.cach + ':' : '') + String(d.to) }
 export interface GoiLai {
@@ -349,14 +366,19 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
     if (CAI.ten && p.chu && p.trang_thai !== 'TDP khác') dong.push('<span style="font-weight:normal;font-size:.91em">' + esc(p.chu) + '</span>')
     return dong
   }
-  /** Nhãn xứ đồng của tờ đang mở (đã esc): tên vùng ở tâm, chữ nghiêng khác nhãn thửa; ranh vùng vẽ mờ nếu có đa giác. */
+  /** Nhãn xứ đồng của tờ đang mở (đã esc): tên vùng ở tâm, chữ nghiêng khác nhãn thửa; ranh vùng vẽ mờ nếu có đa giác.
+   *  Tờ rộng / nhìn xa (cả TV chữ 22 px): nhãn chồng nhau thì chỉ giữ nhãn đầu (locNhanXuDong theo px màn hình), ranh vẫn vẽ đủ. */
   function veXuDong(mau: string, bong: string) {
     xuDongLop.clearLayers()
     if (!D || !CAI.xuDong) return
-    for (const e of D.xu_dong || []) {
+    const ds = D.xu_dong || []
+    for (const e of ds) {
       if (e.ranh && e.ranh.length >= 3) {
         L.polygon(e.ranh.map(p => [p[1], p[0]] as [number, number]), { interactive: false, color: MAU_RANH_XU_DONG, weight: 1, dashArray: '4 3', fill: false }).addTo(xuDongLop)
       }
+    }
+    const diem = ds.map(e => { const p = map.latLngToContainerPoint([e.tam[1], e.tam[0]]); return { e, ten: e.ten, x: p.x, y: p.y } })
+    for (const { e } of locNhanXuDong(diem, TV ? 22 : 12)) {
       L.marker([e.tam[1], e.tam[0]], { interactive: false, keyboard: false, icon: L.divIcon({
         className: 'nhan-xu-dong', iconSize: [160, 20], iconAnchor: [80, 10],
         html: '<div style="color:' + esc(mau) + ';text-shadow:0 0 3px ' + esc(bong) + '">' + esc(e.ten) + '</div>',
@@ -463,7 +485,12 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
   let henVeTc = 0
   const khoaTc = (d: { dia_ban: string; to: string; cach?: string }) => d.dia_ban + '|' + khoaTo(d)
   map.on('movestart click', () => { daTuongTac = true })
-  map.on('zoomend', () => { if (cacTo.size) veLai() })   // viền theo mức phóng, nhãn tờ đang mở theo chỗ trống
+  // viền theo mức phóng, nhãn tờ đang mở theo chỗ trống; tờ lẻ/TV: phóng xong lọc lại nhãn xứ đồng theo px màn hình
+  // (datDuLieu vẽ trước khi fitBounds tới tờ mới — không vẽ lại ở đây thì tờ rộng giữ bộ nhãn lọc theo khung cũ)
+  map.on('zoomend', () => {
+    if (cacTo.size) veLai()
+    else if (CAI.xuDong) { const vt = nenToi(); veXuDong(vt ? '#fff' : '#000', vt ? '#000' : '#fff') }
+  })
   const bacVien = () => { const z = map.getZoom(); return z >= Z_VIEN_DU ? 2 : z >= Z_VIEN_MANH ? 1 : 0 }
   /** Kiểu của lớp chính (kieu) theo mức phóng — luôn ghi đủ stroke vì setStyle gộp vào kiểu cũ. Nhìn xa (thửa vài px): chỉ tô, đậm
    *  hơn, không viền — viền trắng phủ kín màu, và viền hàng trăm nghìn cạnh là phần vẽ đắt nhất. */
@@ -596,6 +623,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     const vt = nenToi(), tay = vung.getWest(), dong = vung.getEast(), nam = vung.getSouth(), bac = vung.getNorth()
+    const choTruoc: { x: number; y: number; w: number; h: number }[] = []   // hộp nhãn "Tờ N" + xứ đồng tờ đang mở: nhãn xứ đồng tờ khác không chồng lên
     for (const [k, v] of hien) {
       if (duChoSoThua(v.khung, v.thua.length)) {
         if (k === toMo || (!CAI.nhan && !CAI.ten)) continue  // tờ đang mở có nhãn riêng (veLai)
@@ -624,7 +652,28 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
         ctx.fill()
         ctx.fillStyle = '#fff'
         ctx.fillText(chu, x, y)
+        choTruoc.push({ x, y, w: 2 * r, h: 18 })
       }
+    }
+    // nhãn xứ đồng của các tờ khác (#1079): trước đây bật "Hiện xứ đồng" ở phạm vi Cả xã/thôn/bộ chỉ tờ đang mở có nhãn.
+    // Vẽ cả khi tờ chưa đủ chỗ cho số thửa (nhìn xa tên xứ đồng là mốc định hướng), lọc chồng nhau + tránh "Tờ N" (locNhanXuDong).
+    if (CAI.xuDong) {
+      for (const e of D?.xu_dong || []) {
+        choTruoc.push({ x: toaX(e.tam[0]) * s + dx, y: toaY(e.tam[1]) * s + dy, w: e.ten.length * 12 * 0.6 + 8, h: 18 })
+      }
+      const ung: { ten: string; x: number; y: number }[] = []
+      for (const [k, v] of hien) {
+        if (k === toMo) continue                          // tờ đang mở: nhãn DOM riêng (veXuDong)
+        for (const e of v.d.xu_dong || []) {
+          if (e.tam[0] < tay || e.tam[0] > dong || e.tam[1] < nam || e.tam[1] > bac) continue
+          ung.push({ ten: e.ten, x: toaX(e.tam[0]) * s + dx, y: toaY(e.tam[1]) * s + dy })
+        }
+      }
+      ctx.lineWidth = 3
+      ctx.strokeStyle = vt ? 'rgba(0,0,0,.8)' : 'rgba(255,255,255,.9)'
+      ctx.fillStyle = vt ? '#fff' : '#000'
+      ctx.font = 'italic 600 12px sans-serif'
+      for (const e of locNhanXuDong(ung, 12, choTruoc)) chuTc(ctx, e.ten, e.x, e.y)
     }
   }
   // ---- chuột trên lớp tất cả tờ: sự kiện của bản đồ (canvas không nhận chuột); phần tử tương tác khác (thửa tờ đang mở, bộ phụ, nút) đi trước
@@ -1141,7 +1190,8 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
       if (!D) return null
       const thua: DuLieuIn['thua'] = []
       lop.eachLayer((l: any) => { if (hienThi(l)) thua.push({ f: l.feature, kieu: { ...kieu(l.feature), stroke: true }, dong: dongNhan(l.feature.properties) }) })
-      return { d: D, nen: NEN.find(x => x.ten === CAI.nen) || NEN[0]!, veTinh: veTinh(), thua }
+      return { d: D, nen: NEN.find(x => x.ten === CAI.nen) || NEN[0]!, veTinh: veTinh(), thua,
+        xuDong: CAI.xuDong ? (D.xu_dong || []) : [] }   // in kèm nhãn xứ đồng khi đang bật trên màn hình (#1079)
     },
     huy() {
       window.clearTimeout(henNap); window.clearTimeout(henTen)

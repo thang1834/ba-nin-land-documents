@@ -13,8 +13,8 @@ const TO: DuLieuTo = { to: '5', dia_ban: 't/p', bo: { chinh: { ma: 'a', ten: 'B�
 
 afterEach(() => { localStorage.clear(); document.body.innerHTML = ''; vi.restoreAllMocks() })
 
-function dung(moIn = () => {}) {
-  localStorage.setItem('gtdd_ban_do', JSON.stringify({ nen: 'Không nền', an: ['Chưa chủ'], ten: true }))
+function dung(moIn = () => {}, xuDong = false) {
+  localStorage.setItem('gtdd_ban_do', JSON.stringify({ nen: 'Không nền', an: ['Chưa chủ'], ten: true, xuDong }))
   const el = document.createElement('div')
   document.body.appendChild(el)
   const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {}, timChu: async () => ({ co_buoc_1: true, loi: '', tong: 0, ds: [] }),
@@ -34,6 +34,31 @@ describe('bản đồ: in tờ', () => {
     expect(du.nen.ten).toBe('Không nền')
     expect(du.thua.map(t => t.f.properties.so_thua)).toEqual([1])          // "Chưa chủ" đang ẩn → không in
     expect(du.thua[0]!.dong.join('')).toContain('&lt;b&gt;An&lt;/b&gt;')
+    bd.huy()
+  })
+
+  it('xứ đồng (#1079): đang bật trên màn hình thì bản in kèm nhãn + ranh; tắt thì duLieuIn không mang', async () => {
+    const toXd: DuLieuTo = { ...TO, xu_dong: [
+      { ten: 'Đồng <b>Cửa</b>', tam: [106.105, 21.275], ranh: [[106.101, 21.271], [106.109, 21.271], [106.109, 21.279]] },
+      { ten: 'Đồng Chồng', tam: [106.105, 21.275], ranh: null },          // sát nhãn đầu → lọc khi in
+    ] }
+    const tat = dung()
+    tat.bd.datDuLieu(toXd)
+    expect(tat.bd.duLieuIn()!.xuDong).toEqual([])
+    tat.bd.huy()
+    document.body.innerHTML = ''
+    const { bd } = dung(() => {}, true)
+    bd.datDuLieu(toXd)
+    const du = bd.duLieuIn()!
+    expect(du.xuDong).toHaveLength(2)
+    let nhanIn: string[] = []
+    window.print = vi.fn(() => {
+      nhanIn = [...document.querySelectorAll('#in-ban-do .nhan-xu-dong-in')].map(x => x.innerHTML)
+      setTimeout(() => window.dispatchEvent(new Event('afterprint')), 0)
+    })
+    await inTo(du, { kho: 'A4', huong: 'doc', tieuDe: 'Tờ 5', phuDe: 'x' }, () => {})
+    expect(nhanIn).toHaveLength(1)
+    expect(nhanIn[0]).toContain('Đồng &lt;b&gt;Cửa&lt;/b&gt;')
     bd.huy()
   })
 

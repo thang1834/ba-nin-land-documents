@@ -999,6 +999,27 @@ fn tach_to(so_to: &str, cau: &str) -> Kq<Vec<String>> {
     Ok(ds)
 }
 
+/// `_xu_dong_gon` của Python (#1079): xứ đồng cho lớp tất cả tờ — cùng nguồn với GET /to nhưng chỉ tên + tâm, bỏ đa giác ranh.
+fn xu_dong_gon(tj: &Tu) -> Kq<V> {
+    let ds = match tj.lay("xu_dong") {
+        Some(v) if v.co() => v.clone(),
+        _ => nhuong(bd::xu_dong_tu_thua(tj.lay("thua").map_or(Ok(&[][..]), V::ds)?))?,
+    };
+    let mut ra = Vec::new();
+    for e in nhuong(ds.ds())? {
+        if let V::Tu(t) = e.that() {
+            if let (Some(ten), Some(tam)) = (t.lay("ten"), t.lay("tam")) {
+                let mut x = Tu::default();
+                x.dat("ten", ten.clone());
+                x.dat("tam", tam.clone());
+                x.dat("ranh", V::Rong);
+                ra.push(V::Tu(x));
+            }
+        }
+    }
+    Ok(V::Ds(ra))
+}
+
 pub async fn nhieu_to(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let tv = yc.truy_van();
     let so_to = tham_buoc(&tv, "so_to", 2000)?;
@@ -1100,6 +1121,7 @@ pub async fn nhieu_to(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         x.dat("cach", if hc_co { CACH_HAI_CAP } else { "" });
         x.dat("bo", V::Tu(bo));
         x.dat("chinh", nhuong(bd::geojson_gon(&thua))?);
+        x.dat("xu_dong", xu_dong_gon(&tj)?);
         let co_loi = !loi_to.is_empty();
         x.dat("loi", loi_to);
         Ok((in_v(&V::Tu(x))?, ma, co_loi))

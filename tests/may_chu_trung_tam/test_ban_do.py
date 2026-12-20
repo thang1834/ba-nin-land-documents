@@ -169,6 +169,24 @@ def test_nhieu_to_theo_bo(tren_may_chu):
     assert ma(get('nhieu-to', so_to='11', cach='hai_cap', bo='bac_gia')['to'][0]) == ['11_1', '11_2']
 
 
+def test_nhieu_to_co_xu_dong_gon(tren_may_chu):
+    """Lớp tất cả tờ (#1079): nhieu-to trả nhãn xứ đồng gọn (tên + tâm, ranh None) cho mọi tờ — trước đây bật "Hiện xứ đồng" ở phạm vi
+    Cả xã/thôn/bộ chỉ tờ đang mở (GET /to) có nhãn. Cùng nguồn với GET /to: lớp đã xuất lại, không thì tính từ tên trong thửa."""
+    _, _, get = tren_may_chu
+    d = get('nhieu-to', so_to='1,25')['to']
+    assert d[0]['xu_dong'] == []                                                    # tờ 1: không lớp, thửa không mang tên xứ đồng
+    assert d[1]['xu_dong'] == [{'ten': 'Đồng Cửa Giả', 'tam': [106.1, 21.23], 'ranh': None}]
+    assert get('nhieu-to', so_to='1,25') == get('nhieu-to', so_to='1,25')          # nhớ đệm giữ nguyên xứ đồng
+    # bản vẽ của bộ khác (2 cấp, bo=) cũng có xứ đồng của chính bản vẽ đó
+    assert get('nhieu-to', so_to='25', cach='hai_cap', bo='nam_gia_nn')['to'][0]['xu_dong'] == []
+    # _xu_dong_gon: bỏ đa giác ranh của lớp đã xuất lại; tờ cũ tính nhãn từ tên trong thửa; mục lạ bị bỏ
+    from core import ban_do as BD2
+    tj = {'xu_dong': [{'ten': 'Đồng Cửa', 'tam': [106.1, 21.23], 'ranh': [[106.0, 21.2], [106.2, 21.2], [106.2, 21.3]]}, {'la': 1}, 'x']}
+    assert BDT._xu_dong_gon(BD2, tj) == [{'ten': 'Đồng Cửa', 'tam': [106.1, 21.23], 'ranh': None}]
+    tj_cu = {'thua': [{'tam': (106.05, 21.25), 'dien_tich_tinh': 100, 'ghi_chu': 'xứ đồng Năm Sống', 'chu': '', 'dia_chi': ''}]}
+    assert BDT._xu_dong_gon(BD2, tj_cu) == [{'ten': 'xứ đồng Năm Sống', 'tam': (106.05, 21.25), 'ranh': None}]
+
+
 @pytest.mark.parametrize('duong, tham', [('to', {'so_to': '99'}), ('to', {'so_to': '1', 'bo_phu': 'xa_moi'}), ('to', {'so_to': '1', 'bo_phu': '..'}),
                                          ('to', {'so_to': '1', 'cach': 'la'}), ('nhieu-to', {'so_to': '5'}), ('nhieu-to', {'so_to': ','.join(['1'] * 41)}),
                                          ('nhieu-to', {'so_to': '1', 'bo': 'nam_gia_nn'}), ('nhieu-to', {'so_to': '1', 'bo': 'khong'}),
