@@ -9,6 +9,9 @@ chay = importlib.util.module_from_spec(_t); _t.loader.exec_module(chay)
 def test_docs_khong_chay_test():
     r = chon.chon(["docs/bang-viec.md"])
     assert not r["pytest"] and not r["vitest"] and not r["can_kiem_tong"]
+    # app Quét riêng bị paths-ignore ở workflow: trộn vào PR khác không tự chặn
+    r = chon.chon(["ba-nin-quet/App/Windows/SmartDoc.Core/ImportLibrary.cs"])
+    assert not r["pytest"] and not r["can_kiem_tong"]
 
 def test_ui_chay_vitest():
     r = chon.chon(["ui/web/src/pages/ban_do.vue"])
