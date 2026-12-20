@@ -3,12 +3,17 @@
 // `kieu`: bang (bảng; thêm `loc` thì có hàng ô lọc phía trên), tong-quan (ô số + thanh + bảng — trang Tiến độ), chia (hai khối cạnh
 // nhau — Rà soát, Nhập đơn, Tiếp nhận), chu (đoạn văn — Hướng dẫn), form (các ô nhập — Chạy bước). `cau` (ví dụ "Đang đọc sổ trên
 // kho…") hiện nhỏ bên dưới và là tên đọc cho trình đọc màn hình.
-withDefaults(defineProps<{ kieu?: 'bang' | 'tong-quan' | 'chia' | 'chu' | 'form'; dong?: number; cau?: string; loc?: boolean }>(),
-  { kieu: 'bang', dong: 8, cau: 'Đang tải…', loc: false })
+import { computed } from 'vue'
+import { chu } from '../../ngon-ngu'
+
+const props = withDefaults(defineProps<{ kieu?: 'bang' | 'tong-quan' | 'chia' | 'chu' | 'form'; dong?: number; cau?: string; loc?: boolean }>(),
+  { kieu: 'bang', dong: 8, loc: false })
+// Câu mặc định theo khóa i18n chung.dang_tai (#1046); trang truyền `cau` riêng thì giữ nguyên câu đó (chuyển dần theo trang).
+const cauHien = computed(() => props.cau ?? chu('chung.dang_tai'))
 </script>
 
 <template>
-  <div class="flex flex-col gap-4" role="status" aria-busy="true" :aria-label="cau">
+  <div class="flex flex-col gap-4" role="status" aria-busy="true" :aria-label="cauHien">
     <template v-if="kieu === 'tong-quan'">
       <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         <div v-for="i in 6" :key="i" class="flex flex-col gap-2"><USkeleton class="h-4 w-24" /><USkeleton class="h-8 w-16" /></div>
@@ -47,6 +52,6 @@ withDefaults(defineProps<{ kieu?: 'bang' | 'tong-quan' | 'chia' | 'chu' | 'form'
       </div>
     </div>
 
-    <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ cau }}</p>
+    <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ cauHien }}</p>
   </div>
 </template>

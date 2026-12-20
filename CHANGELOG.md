@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n vi/en — lát thành phần chung (#1046, 21/12/2026): thêm 15 khóa
+  `chung.*` vào `ui/web/src/ngon-ngu.ts` (chỉ thêm khóa, mặc định tiếng
+  Việt, English đủ cả lát) cho chuỗi còn cứng của hộp rời trang / đổi địa
+  bàn (`HopHoiRoiTrang.vue` + `hoi-roi-trang.ts`, nhãn mặc định qua
+  computed nên đổi ngôn ngữ lúc hộp đang mở vẫn vẽ lại; chỗ gọi truyền
+  nhãn riêng giữ nguyên), câu mặc định của khung chờ (`KhungCho.vue`),
+  tên đọc phân trang (`Paginator.vue`) và hộp Phím tắt (`HopPhimTat.vue`
+  tiêu đề / mô tả / tab Chung / mục Sang trang / nhóm mặc định Trang này
+  + nhãn 4 phím chung ở `api/phim-trang.ts`, `PHIM_CHUNG` thành computed
+  theo ngôn ngữ, phím giữ nguyên từ bảng `bang-phim.ts`). Không đổi
+  hành vi / phím / màu CSS, không sửa backend; chuỗi các trang còn lại
+  và nhãn truyền từ trang (vd Hủy / Hoàn tác) chuyển ở lát sau. Thêm
+  1 test Vitest khóa lát này trong `ngon-ngu-che-do.test.ts` (Vitest
+  không đếm vào số test README, giữ 5293).
+
 - Tên tiếng Anh đợt 4 theo mô-đun (#1045, 21/12/2026):
   `scripts/so_dgn_khong_microstation.py` + `tests/test_dgn_khong_microstation.py`
   chuyển định danh/comment/docstring nội bộ sang tiếng Anh
