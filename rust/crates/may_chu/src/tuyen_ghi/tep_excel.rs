@@ -1,7 +1,7 @@
 //! PUT /api/v1/dia-ban/{id}/tep-excel?ten= (routers/tho.tai_len_excel): trang Chạy bước Excel đưa một file TDP lên cây tệp
 //! `dau_vao/excel/<ten>` của địa bàn (đầu vào Bước 1 trên máy chủ). Như bản Python, ba bước: (1) giao dịch xác thực + địa bàn (404) + quyền
-//! sửa (403) + tên file (422) → commit (`nha(phien)`: không giữ kết nối CSDL trong lúc nhận thân); (2) nhận cả thân (≤ 60 MB, rỗng → 422),
-//! băm sha256, ghi vào kho tệp (nhap_tep::nhan); (3) giao dịch mới: kiểm quyền lại, `tep_dia_ban.ghi`, nhật ký `tai_len`.
+//! sửa (403) + tên file (422) → commit (`nha(phien)`: không giữ kết nối CSDL trong lúc nhận thân); (2) nhận thân theo khúc ra tệp tạm
+//! (≤ 60 MB, rỗng → 422, #1029 — không gom cả thân vào RAM), băm sha256, ghi vào kho tệp (kho::nhan_tu_tep); (3) giao dịch mới: kiểm quyền lại, `tep_dia_ban.ghi`, nhật ký `tai_len`.
 //!
 //! Nhường Python (trước khi đọc thân, thân chuyển nguyên): không có `Authorization` / `Content-Length`, thân quá 60 MB (bản Python trả 413
 //! sau khi kiểm quyền và tên), `Transfer-Encoding`, tham số `ten` thiếu / lặp, chưa đặt kho tệp (bản Python trả 503 sau khi nhận thân) hay
@@ -9,15 +9,17 @@
 
 use std::sync::LazyLock;
 
-use axum::body::{Body, Bytes};
+use axum::body::Body;
+use http_body::Body as _;
 use hyper::header;
 use hyper::http::request::Parts;
 use hyper::{Request, Response, StatusCode};
 use regex::Regex;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use super::nhap::{self, Kq3};
-use super::nhap_tep::{Nhan, nhan};
+use super::kho;
 use super::{Ghi, dat_ngu_canh, loi_500};
 use crate::loi_api::{Kq, Loi, api};
 use crate::xac_thuc::Ai;
@@ -190,20 +192,21 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, db: Option<i64>) -> Re
             return chuyen_tiep::chuyen(app, Request::from_parts(dau, than)).await;
         }
     };
-    // bước (2): cả thân (bản Python: request.body())
-    let Ok(b) = axum::body::to_bytes(than, usize::try_from(CO_EXCEL_TOI_DA).unwrap_or(usize::MAX)).await else {
-        return tra_loi::loi(app, &dau.headers, StatusCode::BAD_REQUEST, "du_lieu_sai", "Yêu cầu không hợp lệ.");
+    // bước (2): thân theo khúc ra tệp tạm, đếm byte thực + băm trong lúc nhận (#1029)
+    let (tam_p, co, sha) = match nhan_than_excel(app, &dau, than).await {
+        Ok(x) => x,
+        Err(tl) => return tl,
     };
-    if b.is_empty() {
+    if co == 0 {
+        let _ = std::fs::remove_file(&tam_p);
         let t = serde_json::json!({"loi": "File rỗng.", "ma": "du_lieu_sai"});
         return tra_loi::cua_tuyen(app, &dau, StatusCode::UNPROCESSABLE_ENTITY, t.to_string().into_bytes());
     }
-    let sha = crate::ban_web::bam_hex(&b);
-    let co = match nhan(&goc, &sha, Body::from(Bytes::clone(&b))).await {
-        Ok(Nhan::Xong { co, .. }) => co,
-        Ok(Nhan::SaiBam | Nhan::Ngat) => return loi_500(app, &dau, TEN, "kho tệp nhận lệch"),
-        Err(vi) => return loi_500(app, &dau, TEN, vi),
-    };
+    let kq_nhan = kho::nhan_tu_tep(&goc, &sha, &tam_p).await;
+    let _ = std::fs::remove_file(&tam_p);
+    if kq_nhan.is_err() {
+        return loi_500(app, &dau, TEN, "không ghi được vào kho tệp");
+    }
     // bước (3)
     let duong = format!("dau_vao/excel/{ten}");
     match tokio::time::timeout(HAN_TUYEN, ghi_excel(app, &dau, db, ai, phien_id, &duong, &sha, co)).await {
@@ -218,6 +221,70 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, db: Option<i64>) -> Re
         }
         Err(_) => loi_500(app, &dau, TEN, "quá giờ ghi cây tệp"),
     }
+}
+
+/// Nhận thân theo khúc ra tệp tạm → (đường dẫn, số byte, sha256). Vượt trần / ngắt giữa chừng → 400 như `to_bytes` cũ
+/// (tuyến chỉ chạy khi Content-Length ≤ trần nên vượt trần thật chỉ do phía gửi gian); lỗi ghi đĩa → 500.
+#[allow(clippy::result_large_err)]
+async fn nhan_than_excel(app: &UngDung, dau: &Parts, mut than: Body) -> Result<(std::path::PathBuf, u64, String), Response<Body>> {
+    let tam_p = std::env::temp_dir().join(format!(
+        "banin_excel_{}.tam",
+        super::ngau_nhien::<8>()
+            .map_err(|_| loi_500(app, dau, TEN, "không tạo được tên tạm"))?
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    ));
+    let mut tep = tokio::task::block_in_place(|| {
+        let mut mo = std::fs::OpenOptions::new();
+        mo.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            mo.mode(0o600);
+        }
+        mo.open(&tam_p)
+    })
+    .map_err(|_| loi_500(app, dau, TEN, "không ghi được file tạm"))?;
+    let mut co: u64 = 0;
+    let mut bam = Sha256::new();
+    while let Some(khuc) = std::future::poll_fn(|cx| std::pin::Pin::new(&mut than).poll_frame(cx)).await {
+        let Ok(f) = khuc else {
+            let _ = std::fs::remove_file(&tam_p);
+            return Err(tra_loi::loi(
+                app,
+                &dau.headers,
+                StatusCode::BAD_REQUEST,
+                "du_lieu_sai",
+                "Yêu cầu không hợp lệ.",
+            ));
+        };
+        if let Some(b) = f.data_ref() {
+            co += b.len() as u64;
+            if co > CO_EXCEL_TOI_DA {
+                let _ = std::fs::remove_file(&tam_p);
+                return Err(tra_loi::loi(
+                    app,
+                    &dau.headers,
+                    StatusCode::BAD_REQUEST,
+                    "du_lieu_sai",
+                    "Yêu cầu không hợp lệ.",
+                ));
+            }
+            bam.update(b);
+            if tokio::task::block_in_place(|| std::io::Write::write_all(&mut tep, b)).is_err() {
+                let _ = std::fs::remove_file(&tam_p);
+                return Err(loi_500(app, dau, TEN, "không ghi được file tạm"));
+            }
+        }
+    }
+    if tokio::task::block_in_place(|| std::io::Write::flush(&mut tep)).is_err() {
+        let _ = std::fs::remove_file(&tam_p);
+        return Err(loi_500(app, dau, TEN, "không ghi được file tạm"));
+    }
+    drop(tep);
+    let sha: String = bam.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Ok((tam_p, co, sha))
 }
 
 #[cfg(test)]
