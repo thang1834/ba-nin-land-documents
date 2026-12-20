@@ -398,3 +398,27 @@ async fn chung_thu_khong_thuoc_goc_mozilla_bi_tu_choi() {
         khac => panic!("{khac:?}"),
     }
 }
+
+#[tokio::test]
+async fn tu_choi_cleartext_ngoai_may_gia() {
+    let h = Https::moi(CauHinh::default()).unwrap();
+    for url in [
+        "http://www.googleapis.com/drive/v3/files",
+        "http://127.0.0.1.evil.example:8080/a",
+        "http://localhost.evil.example:8080/a",
+        "ftp://www.googleapis.com/a",
+    ] {
+        match h.gui(YeuCau::get(url)).await {
+            Err(Loi::CauHinh(c)) => assert!(c.contains("cleartext"), "{c}"),
+            khac => panic!("{url}: {khac:?}"),
+        }
+    }
+    // gui_tep cũng chặn trước khi tạo tệp đích
+    let dich = std::env::temp_dir().join("banin-cleartext-khong-duoc-tao.bin");
+    let _ = std::fs::remove_file(&dich);
+    assert!(matches!(
+        h.gui_tep(YeuCau::get("http://www.googleapis.com/a"), &dich).await,
+        Err(Loi::CauHinh(_))
+    ));
+    assert!(!dich.exists());
+}

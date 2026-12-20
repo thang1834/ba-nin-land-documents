@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- CodeQL đợt 3 (20/12/2026, 7 alert còn lại sau dismiss 50 false positive):
+  trình gọi Google Rust từ chối gửi cleartext ngoài máy giả test
+  127.0.0.1/localhost (cả `gui`/`gui_tep`, thêm 1 test Rust); `van_hanh.py`
+  ghi tường minh `verify=True`/`CERT_REQUIRED`+`check_hostname` cho
+  health-check/chứng thư; `ImportLibrary.cs` thêm guard Zip Slip
+  `Path.GetFullPath` nằm ngay trong thư mục giải nén. Còn lại là false
+  positive đã ghi chứng minh tại chỗ: DOMParser `application/xml` đọc xlsx
+  chỉ lấy textContent, câu lỗi báo cáo ngày đã cắt/không stack cho người có
+  quyền xem, prototype-pollution `dem-sua.ts` đã sửa ở đợt 2 chờ scan đóng.
+  Không thêm/bỏ test Python, README giữ 5270 test (sau #1182/#1186).
 - VBDLIS Cẩm Lý Giai đoạn 4 phần server (20/12/2026): bảng `vbdlis_tien_do`
   (migration sqlx `0011`, khóa địa bàn + đợt + số TB) + tuyến Python
   `POST`/`GET /api/v1/dia-ban/{id}/vbdlis/tien-do` (quyền sửa/xem theo địa

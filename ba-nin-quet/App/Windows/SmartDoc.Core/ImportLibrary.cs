@@ -278,7 +278,15 @@ public sealed class ImportLibrary(string root)
                 continue;
             }
             if (!taken.Add(NameKey(name))) throw new InvalidDataException("ZIP có hai file trùng tên.");
-            var target = Path.Combine(folder, name);
+            // Zip Slip guard tường minh (CodeQL): đích chuẩn hóa phải nằm ngay trong thư mục giải nén,
+            // kể cả khi tên đã phẳng hóa/IsSafeName ở trên thay đổi sau này.
+            var folderFull = Path.GetFullPath(folder);
+            var target = Path.GetFullPath(Path.Combine(folderFull, name));
+            if (!target.StartsWith(folderFull.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                if (report is not null) report.SkippedFiles++;
+                continue;
+            }
             remaining -= CopyChecked(entry, target, remaining);
             files.Add(target);
         }

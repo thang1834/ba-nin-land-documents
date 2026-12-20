@@ -191,7 +191,7 @@ def gui_ntfy(env, tieu_de, noi_dung, muc=3, the=()):
     import requests
     try:
         r = requests.post(goc + '/', json={'topic': chu_de, 'title': tieu_de, 'message': noi_dung, 'priority': muc,
-                                            'tags': list(the)}, timeout=15)
+                                            'tags': list(the)}, timeout=15, verify=True)
         return r.ok
     except requests.RequestException as e:
         print(f'[báo] không gửi được ntfy: {e}')
@@ -205,9 +205,9 @@ def goi_healthchecks(env, loi=None):
     import requests
     try:
         if loi:
-            requests.post(url.rstrip('/') + '/fail', data=loi.encode('utf-8'), timeout=10)
+            requests.post(url.rstrip('/') + '/fail', data=loi.encode('utf-8'), timeout=10, verify=True)
         else:
-            requests.get(url, timeout=10)
+            requests.get(url, timeout=10, verify=True)
     except requests.RequestException as e:
         print(f'[báo] không gọi được Healthchecks: {e}')
 
@@ -837,13 +837,17 @@ def _hoat_dong(don_vi):
 
 def _lay_json(url, gioi_han=10):
     import requests
-    r = requests.get(url, timeout=gioi_han)
+    # verify=True tường minh: health-check công khai qua https phải kiểm chứng thư
+    # (CodeQL insecure SSL/TLS); đường http://127.0.0.1 trong máy không có TLS để kiểm.
+    r = requests.get(url, timeout=gioi_han, verify=True)
     r.raise_for_status()
     return r.json()
 
 
 def ngay_con_chung_thu(ten_mien, cong=443):
     ctx = ssl.create_default_context()
+    ctx.check_hostname = True
+    ctx.verify_mode = ssl.CERT_REQUIRED
     with socket.create_connection((ten_mien, cong), timeout=10) as s, ctx.wrap_socket(s, server_hostname=ten_mien) as t:
         het = ssl.cert_time_to_seconds(t.getpeercert()['notAfter'])
     return (het - time.time()) / 86400
