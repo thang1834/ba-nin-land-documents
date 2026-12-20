@@ -29,6 +29,34 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `dien_tich_shape`/`meta_cadkit`/`so`/`loi`), khóa schema raw dùng chung với
   `ban_do` hay tên nhập từ `ban_do` (`doc_dgn`/`LoiCadkit`/`doc_cadkit` — chờ
   đợt riêng của mô-đun đó). Không thêm/bỏ test, README giữ 5293 test.
+
+- Bản tối cho token trạng thái lưới / ảnh (#1047, 21/12/2026): token màu trạng
+  thái của lưới sửa (LuoiHoSo, nhap_don, EditableGrid) và panel văn bản ảnh
+  (ImageViewer) trước đây chỉ khai giá trị sáng nên ở chế độ tối nền ô vẫn
+  sáng trong khi chữ đã sáng; nay khai bản tối ở khối `.dark` của
+  `ui/web/src/assets/main.css` (nền trầm cùng họ màu — vàng đã sửa/tô, cam
+  lệch/cảnh báo, xanh dương chọn/rê, xanh lá vừa chép, chàm chip cột ẩn —
+  giữ nguyên ý nghĩa màu trạng thái), panel văn bản ImageViewer hết literal
+  sáng cứng sang token `--gtdd-anh-*-van-ban`. Token trên thanh ảnh luôn tối
+  và vệt/khung trên ảnh giữ một giá trị. Thêm 3 test Vue tương phản/token
+  (`mau-toi-luoi-anh-1047`); không thêm test Python, README giữ 5293 test.
+
+- UI token bóng/thời lượng/chạm + focus-visible (#1049 phần còn lại, 21/12/2026):
+  thêm token `--gtdd-bong-keo`/`--gtdd-bong-nut-keo`/`--gtdd-bong-cot-duoi`
+  (giá trị chép nguyên trạng bóng kéo so sánh + cột phải màn hẹp ở
+  `ban-do.css`), `--gtdd-thoi-luong-nhanh` 150 ms (chuyển tiếp rê chuột thanh
+  bên / nút tròn bản đồ), `--gtdd-thoi-luong-nhan` 2,4 s (nháy nền câu hướng
+  dẫn) và `--gtdd-cham-toi-thieu` 40 px. `main.css` thêm vòng
+  `:focus-visible` toàn cục cho phần tử dựng tay (trong `@layer base`, độ ưu
+  tiên thấp để vòng riêng của Nuxt UI/lưới sửa vẫn thắng) và khối
+  `pointer: coarse` nâng nút/ô nhập/ô chọn lên cao tối thiểu 40 px (trừ ô
+  đánh dấu/chọn một/chọn tệp/ẩn); ô tìm bản đồ vẽ vòng tiêu điểm quanh khung
+  (`:focus-within`), nút mắt lớp bản đồ khi chạm 36 → 40 px. Thanh bên và câu
+  hướng dẫn bỏ literal bo góc 6/8 px sang token. Không đụng màu sắc (#1047),
+  chuỗi i18n (#1046) hay Python (#1045); bảng 15 dòng giữ nguyên. Test Vue
+  `ui-token` thêm 4 test khóa token/focus/touch (Vitest không đếm vào số test
+  README, giữ 5293).
+
 - DoS đường tệp — stream thân lớn (#1029, 20/12/2026): 4 tuyến thân thô Python
   còn gom cả thân vào RAM (`PUT nhap/tep/{sha256}` 300 MB, `PUT dia-ban/{id}/tep/{sha256}`
   60 MB, `PUT tep-excel` 60 MB, `PUT chia-gop/nap` 30 MB) nay ghi theo khúc ra
