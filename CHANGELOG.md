@@ -27,7 +27,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   positive đã ghi chứng minh tại chỗ: DOMParser `application/xml` đọc xlsx
   chỉ lấy textContent, câu lỗi báo cáo ngày đã cắt/không stack cho người có
   quyền xem, prototype-pollution `dem-sua.ts` đã sửa ở đợt 2 chờ scan đóng.
-  Không thêm/bỏ test Python, README giữ 5265 test (sau #1186).
+  Không thêm/bỏ test Python, README giữ 5270 test (sau #1182/#1186).
+- VBDLIS Cẩm Lý Giai đoạn 4 phần server (20/12/2026): bảng `vbdlis_tien_do`
+  (migration sqlx `0011`, khóa địa bàn + đợt + số TB) + tuyến Python
+  `POST`/`GET /api/v1/dia-ban/{id}/vbdlis/tien-do` (quyền sửa/xem theo địa
+  bàn, tối đa 500 TB/lần, chỉ đè khi `cap_nhat_luc` mới hơn). Chỉ số TB / số
+  biên nhận / trạng thái / giờ từng bước — trường lạ (tên, CCCD, lý do tự do)
+  bị chặn 422, bảng không có cột dữ liệu cá nhân. Chưa có tuyến Rust, chưa
+  deploy; extension tự đẩy + trang web xem tiến độ còn chờ chốt xác thực máy
+  thợ (Giai đoạn 3). Thêm 5 test, README 5265 → 5270 test (sau khi gộp main c677638).
+  Sửa đỏ Kiểm nhanh #323 (20/12/2026): bảng số tuyến mục 10
+  `docs/may-chu-trung-tam.md` cập nhật theo `scripts/dem_tuyen.py` — Python
+  291 → 293 tuyến, tuyến Python chưa có bản Rust 3 → 5 (hai tuyến VBDLIS
+  mới; Rust giữ 85 đọc / 178 ghi / 25 tệp); migration `0011` đặt tên index
+  `ix_vbdlis_tien_do_dia_ban_id_dot_trang_thai` và khóa ngoại
+  `fk_vbdlis_tien_do_dia_ban_id_dia_ban` đúng quy ước đặt tên SQLAlchemy
+  (giữ `ON DELETE CASCADE`).
+
 - Bản đồ/DGN không MicroStation (thử nghiệm, 20/12/2026): backend `cadkit`
   (`scripts/ban_do/doc_dgn_cadkit.py`, gói `pycadkit==0.5.8` cài riêng, chưa vào
   requirements vì metadata giấy phép PyPI trống) đọc DGN V7/V8 ra đúng schema raw,

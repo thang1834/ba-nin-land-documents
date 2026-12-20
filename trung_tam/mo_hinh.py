@@ -912,3 +912,27 @@ class Kt1SoNgay(Base):
     so_lech: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
     so_5xx: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
     cap_nhat: Mapped[datetime] = _luc()
+
+
+TRANG_THAI_VBDLIS_TIEN_DO = ('chua', 'tn', 'xong', 'hoan')     # ○ / ◐ / ✓ / ⏸ của extension (panel.js STAGE_TEXT)
+
+
+class VbdlisTienDo(Base):
+    """Tiến độ VBDLIS theo TB đồng bộ lên máy chủ (Giai đoạn 4 phần server, 20/12/2026 — docs/ke-hoach-tich-hop-vbdlis.md):
+    mỗi (địa bàn, đợt, số TB) một hàng, chỉ số TB / số biên nhận / trạng thái / giờ từng bước — KHÔNG cột tên, CCCD,
+    địa chỉ hay chữ tự do (lý do tạm hoãn / cần xem của extension không lên máy chủ ở lát cắt này). Ghi đè chỉ khi
+    `cap_nhat_luc` của bản gửi mới hơn bản đang giữ (routers/dia_ban.py), đẩy lại file cũ không kéo lùi tiến độ."""
+    __tablename__ = 'vbdlis_tien_do'
+    __table_args__ = (_trong('trang_thai', TRANG_THAI_VBDLIS_TIEN_DO), _trong('nguon', ('extension',)),
+                      Index(None, 'dia_ban_id', 'dot', 'trang_thai'))
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), primary_key=True)
+    dot: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tb: Mapped[str] = mapped_column(String(12), primary_key=True)
+    so_bien_nhan: Mapped[str | None] = mapped_column(String(64))
+    trang_thai: Mapped[str] = mapped_column(String(10), nullable=False, server_default='chua')
+    gio_tiep_nhan: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    gio_nhap_don: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    gio_chuyen_ld: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    gio_tra: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cap_nhat_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    nguon: Mapped[str] = mapped_column(String(20), nullable=False, server_default='extension')
