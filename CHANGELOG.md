@@ -26,8 +26,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   lệch/cảnh báo, xanh dương chọn/rê, xanh lá vừa chép, chàm chip cột ẩn —
   giữ nguyên ý nghĩa màu trạng thái), panel văn bản ImageViewer hết literal
   sáng cứng sang token `--gtdd-anh-*-van-ban`. Token trên thanh ảnh luôn tối
-  và vệt/khung trên ảnh giữ một giá trị. Thêm 3 test tương phản/token
-  (`mau-toi-luoi-anh-1047`), README 5293 → 5296 test.
+  và vệt/khung trên ảnh giữ một giá trị. Thêm 3 test Vue tương phản/token
+  (`mau-toi-luoi-anh-1047`); không thêm test Python, README giữ 5293 test.
 
 - DoS đường tệp — stream thân lớn (#1029, 20/12/2026): 4 tuyến thân thô Python
   còn gom cả thân vào RAM (`PUT nhap/tep/{sha256}` 300 MB, `PUT dia-ban/{id}/tep/{sha256}`
