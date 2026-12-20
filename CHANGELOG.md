@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bản tối cho token trạng thái lưới / ảnh (#1047, 21/12/2026): token màu trạng
+  thái của lưới sửa (LuoiHoSo, nhap_don, EditableGrid) và panel văn bản ảnh
+  (ImageViewer) trước đây chỉ khai giá trị sáng nên ở chế độ tối nền ô vẫn
+  sáng trong khi chữ đã sáng; nay khai bản tối ở khối `.dark` của
+  `ui/web/src/assets/main.css` (nền trầm cùng họ màu — vàng đã sửa/tô, cam
+  lệch/cảnh báo, xanh dương chọn/rê, xanh lá vừa chép, chàm chip cột ẩn —
+  giữ nguyên ý nghĩa màu trạng thái), panel văn bản ImageViewer hết literal
+  sáng cứng sang token `--gtdd-anh-*-van-ban`. Token trên thanh ảnh luôn tối
+  và vệt/khung trên ảnh giữ một giá trị. Thêm 3 test tương phản/token
+  (`mau-toi-luoi-anh-1047`), README 5293 → 5296 test.
+
 - DoS đường tệp — stream thân lớn (#1029, 20/12/2026): 4 tuyến thân thô Python
   còn gom cả thân vào RAM (`PUT nhap/tep/{sha256}` 300 MB, `PUT dia-ban/{id}/tep/{sha256}`
   60 MB, `PUT tep-excel` 60 MB, `PUT chia-gop/nap` 30 MB) nay ghi theo khúc ra
