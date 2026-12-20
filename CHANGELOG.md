@@ -18,6 +18,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- VBDLIS CSV đối chiếu tiến độ (#1080, 20/12/2026): thêm tuyến Python
+  `GET /api/v1/dia-ban/{id}/vbdlis/tien-do/xuat?dot=…&trang_thai=…` (quyền
+  xem địa bàn như GET `tien-do`, lọc đợt/trạng thái chua|tn|xong|hoan, xếp
+  theo số TB) xuất CSV đúng cột trắng
+  `dia_ban_id,dot,tb,so_bien_nhan,trang_thai,gio_tiep_nhan,gio_nhap_don,gio_chuyen_ld,gio_tra,cap_nhat_luc,nguon`
+  — không tên/CCCD/địa chỉ/`ly_do_tam_hoan`/`can_xem`. UTF-8 BOM + CRLF qua
+  `viet_csv` dùng chung của exporter VBDLIS (quote ô dấu phẩy/nháy/xuống
+  dòng, trung hòa ô công thức), `Cache-Control: private, no-store`, tên
+  file `vbdlis-tien-do-<đợt>[-<trạng thái>].csv`; mã đợt/trạng thái lạ →
+  422, đợt trống → file chỉ có tiêu đề. Không sửa migration 0001–0011,
+  chưa có bản Rust/không bật route Rust production (bảng số tuyến
+  `docs/may-chu-trung-tam.md`: Python 293 → 294, chưa có bản Rust 5 → 6;
+  `tests/test_dem_tuyen.py` bổ sung cả 3 tuyến VBDLIS vào kỳ vọng
+  Python-only — 2 tuyến `tien-do` của lát trước còn thiếu ở đó).
+  Thêm 3 test biên (lọc/thứ tự/đợt trống, quyền xem + 401/403/404/422,
+  escape dữ liệu bẩn trong CSDL + không lộ trường cấm), README 5277 → 5280
+  test.
 - TDP Thiết Sơn sẵn sàng import an toàn (#1079, 20/12/2026): thêm kiểm tra khô
   `scripts/kiem_tra_sheet_tdp.py` (lõi `trung_tam/kiem_tra_sheet_tdp.py`, chỉ đọc
   .xlsx — không ghi CSDL/sheet/Drive, báo cáo chỉ mã tờ-thửa + số đếm) kiểm khuôn
