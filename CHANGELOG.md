@@ -26,6 +26,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   bị chặn 422, bảng không có cột dữ liệu cá nhân. Chưa có tuyến Rust, chưa
   deploy; extension tự đẩy + trang web xem tiến độ còn chờ chốt xác thực máy
   thợ (Giai đoạn 3). Thêm 5 test, README 5259 → 5264 test (sau khi gộp #1183).
+  Sửa đỏ Kiểm nhanh #323 (20/12/2026): bảng số tuyến mục 10
+  `docs/may-chu-trung-tam.md` cập nhật theo `scripts/dem_tuyen.py` — Python
+  291 → 293 tuyến, tuyến Python chưa có bản Rust 3 → 5 (hai tuyến VBDLIS
+  mới; Rust giữ 85 đọc / 178 ghi / 25 tệp); migration `0011` đặt tên index
+  `ix_vbdlis_tien_do_dia_ban_id_dot_trang_thai` và khóa ngoại
+  `fk_vbdlis_tien_do_dia_ban_id_dia_ban` đúng quy ước đặt tên SQLAlchemy
+  (giữ `ON DELETE CASCADE`).
 
 - Bảo mật gói cập nhật (#1029/#1034, 20/12/2026): rà các đường tải/giải nén còn
   lại — header `private, no-store`/`nosniff` đã đủ ở mọi tuyến tệp có đăng nhập
