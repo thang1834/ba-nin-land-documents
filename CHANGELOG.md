@@ -29,7 +29,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Drive (không đoán file TDP khác). Checklist sửa file → kiểm lại → đối chiếu
   CSDL chống import trùng → sao lưu → import một giao dịch → hậu kiểm ở
   `docs/nhap-tdp-thiet-son.md`; chưa import thật, chưa thêm ánh xạ Drive. Thêm
-  5 test, README 5270 → 5275 test.
+  5 test, README 5272 → 5277 test (sau khi gộp main 69fbf04).
+- Hậu kiểm nhầm số thửa #1115 — dry-run/checklist đọc lại .dgn (20/12/2026):
+  `day_len --kiem-nham-so-thua` chỉ đọc tờ bản đồ + Bước 1 + quy đổi tờ của máy
+  quản trị (`ban_do.kiem_nham_so_thua_may`, đúng lớp chính/tiêu chí
+  `canh_bao_nham_so_thua` máy chủ), không cần `--may-chu`/phiên, không đẩy,
+  không sửa CSDL; in checklist theo tờ kèm nguồn `.dgn` + tờ lớp chính mang
+  `loi` (kiểu Bích Động tờ 100), còn mẫu/tờ lỗi mã thoát 1, sạch 0. Bản Rust
+  `day-len` nhường cờ này cho Python như `--keo-ra-soat`. Checklist 48 mẫu
+  Việt Yên trên 21 tờ + Bích Động tờ 100 (183/194 đa giác cùng số 19) ở
+  `docs/kiem-nham-so-thua-1115.md`. Test biên ngưỡng (đúng 1 m² / đúng 1 % /
+  quá ngưỡng), nhãn "0", dạng số chữ/float/bool, hai `so_khac` cùng khớp,
+  diện tích chữ kiểu Việt, số tờ 0 đầu/`.0` khóa parity Python/Rust. Thêm 2
+  test, README 5270 → 5272 test. Chưa deploy, chưa đọc lại .dgn thật — phần
+  đó cần máy quản trị/Walter theo checklist.
+
 - CodeQL đợt 3 (20/12/2026, 7 alert còn lại sau dismiss 50 false positive):
   trình gọi Google Rust từ chối gửi cleartext ngoài máy giả test
   127.0.0.1/localhost (cả `gui`/`gui_tep`, thêm 1 test Rust); `van_hanh.py`
