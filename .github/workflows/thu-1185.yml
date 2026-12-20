@@ -33,17 +33,21 @@ jobs:
           $svc = $ds | Select-Object -First 1
           if (-not $svc) { throw 'Không thấy dịch vụ PostgreSQL trên máy CI' }
           Set-Service -Name $svc.Name -StartupType Manual
+          Write-Output "::notice title=pg-step::set-service-ok"
           Start-Service -Name $svc.Name
+          Write-Output "::notice title=pg-step::start-service-ok"
           (Get-Service -Name $svc.Name).WaitForStatus('Running', '00:01:00')
+          Write-Output "::notice title=pg-step::running-ok"
           $env:PGPASSWORD = 'root'
           $psql = Join-Path $env:PGBIN 'psql.exe'
           for ($i=0; $i -lt 30; $i++) { & $psql -h 127.0.0.1 -U postgres -d postgres -tAc 'SELECT 1' 2>$null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 2 }
           & $psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE banin_dev LOGIN PASSWORD 'ci-thu' CREATEDB" -c "CREATE DATABASE banin_thu_ci OWNER banin_dev"
           if ($LASTEXITCODE -ne 0) { throw 'Tạo CSDL thử hỏng' }
+          Write-Output "::notice title=pg-step::create-ok"
           & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SHOW server_version" 
           & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SHOW timezone"
           & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SHOW lc_collate"
-          } catch { $m = ($_ | Out-String).Replace('%','%25').Replace("`r",'').Replace("`n",'%0A'); Write-Output "::error title=pg::$m"; throw }
+          } catch { $m = $_.Exception.Message.Replace('%','%25').Replace("`r",'').Replace("`n",' '); Write-Output "::error title=pg-loi::$m"; throw }
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
