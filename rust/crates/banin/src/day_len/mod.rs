@@ -3,7 +3,8 @@
 //! chủ chưa có theo sha256), cùng dòng in và mã thoát (1 khi có mục không đẩy được).
 //!
 //! Nhường bản Python (mã 75, chưa in / gửi gì): đọc HẾT dữ liệu trên máy trước khi gửi yêu cầu đầu tiên — tham số viết khác dạng đủ,
-//! `--keo-ra-soat` / `--keo-khai-bao` (ghi file của máy này: để bản Python), máy chủ https ngoài Windows, ô / file / JSON bản Rust chưa chắc
+//! `--keo-ra-soat` / `--keo-khai-bao` (ghi file của máy này) / `--kiem-nham-so-thua` (dry-run chỉ đọc máy này, #1115: để bản Python),
+//! máy chủ https ngoài Windows, ô / file / JSON bản Rust chưa chắc
 //! đọc trùng (Excel đổi kiểu, PDF lạ, ngày dạng tuần…) thì nhường. Chỉ phần kéo quy chủ về (ghi nhật ký, file phân loại) xảy ra giữa
 //! lượt: gặp dạng chưa chắc ở đó thì in một dòng ra stderr rồi thoát 75 — lớp bọc chạy lại cả lượt bằng Python (đẩy lại không tạo trùng).
 
@@ -1218,8 +1219,8 @@ fn ma_dung(ma: &str) -> bool {
 }
 
 fn chay(ts: &ThamSo, mo: &mut MoMay<'_>) -> Kq<u8> {
-    if ts.keo_ra_soat || ts.keo_khai_bao {
-        return nhuong("--keo-ra-soat / --keo-khai-bao: bản Python ghi file của máy này");
+    if ts.keo_ra_soat || ts.keo_khai_bao || ts.kiem_nham_so_thua {
+        return nhuong("--keo-ra-soat / --keo-khai-bao / --kiem-nham-so-thua: bản Python đọc/ghi file của máy này");
     }
     let may_chu = ts.may_chu.trim_end_matches('/');
     let https = may_chu.starts_with("https://");

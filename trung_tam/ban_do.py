@@ -1091,6 +1091,11 @@ def nham_so_thua_trong_to(bo, to, to_bo, thua_ds, phan_loai):
     return out
 
 
+def _khoa_to(t):
+    """Khóa xếp tờ: tờ số trước (theo giá trị), tờ chữ sau — hậu kiểm #1115 ở máy chủ và dry-run ở máy quản trị xếp như nhau."""
+    return (0, int(t), '') if str(t).isascii() and str(t).isdigit() else (1, 0, str(t))
+
+
 def canh_bao_nham_so_thua(phien, db, cac_to=None):
     """Hậu kiểm sau import bản đồ / phân loại (#1115): đối chiếu tờ lớp chính (nguồn đầu của tờ 2 cấp khi địa bàn xem hai cấp, không thì
     bộ chính — đúng lớp ghép Bước 1 ở mot_to) với phan_loai_thua đang có. cac_to = [(mã bộ, tờ trong bộ)] vừa import thì chỉ xét các
@@ -1116,16 +1121,68 @@ def canh_bao_nham_so_thua(phien, db, cac_to=None):
     if cac_to is not None:
         can = {(str(b), str(t)) for b, t in cac_to}
         lop_chinh = [x for x in lop_chinh if (x[0], str(x[1])) in can]
-    khoa_to = lambda t: (0, int(t), '') if str(t).isascii() and str(t).isdigit() else (1, 0, str(t))  # noqa: E731 — tờ số trước, tờ chữ sau
     ds = []
-    for ma_bo, to_bo, to_hien in sorted(lop_chinh, key=lambda x: (khoa_to(x[2]), x[0])):
+    for ma_bo, to_bo, to_hien in sorted(lop_chinh, key=lambda x: (_khoa_to(x[2]), x[0])):
         try:
             tj = doc_to(phien, *tep[(ma_bo, str(to_bo))])
         except (KeyError, ValueError, OSError):
             continue
         ds += nham_so_thua_trong_to(ma_bo, to_hien, to_bo, tj.get('thua'), phan_loai)
-    ds.sort(key=lambda d: (khoa_to(d['to']), d['bo'], d['so_thua'], d['so_khac']))
+    ds.sort(key=lambda d: (_khoa_to(d['to']), d['bo'], d['so_thua'], d['so_khac']))
     return {'so': len(ds), 'ds': ds[:CANH_BAO_NHAM_TOI_DA]}
+
+
+def kiem_nham_so_thua_may(goc, ma):
+    """Dry-run hậu kiểm nhầm số thửa (#1115) ngay trên máy quản trị — CHỈ ĐỌC file của máy này (doc_may: tờ JSON đã đọc từ .dgn +
+    kết quả Bước 1 mới nhất từng TDP + quy đổi tờ trong dia_ban.json), không gọi máy chủ, không ghi file, không sửa CSDL: chạy trước
+    khi đẩy để biết tờ nào phải đọc lại .dgn, chạy lại sau khi đọc lại để chắc mẫu đã hết rồi mới day_len thật. Lớp chính + tiêu chí
+    đúng như canh_bao_nham_so_thua ở máy chủ (nguồn đầu tờ 2 cấp / bộ chính; phân loại trùng mã thì TDP đứng trước thắng như thứ tự
+    ap_phan_loai ghi). Khác máy chủ: trả ĐỦ danh sách (không cắt CANH_BAO_NHAM_TOI_DA) gom theo tờ kèm nguồn .dgn của tờ để làm
+    checklist đọc lại, và tờ lớp chính đang mang 'loi' (vd Bích Động tờ 100 trùng số thửa đa số) cũng vào checklist dù không mẫu nào
+    khớp tiêu chí diện tích. Tờ JSON hỏng / không đọc được Bước 1 thì ghi vào 'loi' chứ không bỏ qua lặng lẽ như máy chủ.
+    → {'so', 'ds' (đủ, xếp như máy chủ), 'theo_to': [{'bo', 'to', 'to_bo', 'nguon', 'loi_to', 'ds'}] chỉ tờ có mẫu hoặc có loi_to,
+    'so_to_kiem', 'so_phan_loai', 'loi': [câu]}."""
+    BD, config, _ = loi()
+    bd = doc_may(goc, ma)
+    phan_loai = {}
+    for d in bd['phan_loai']:
+        for ma_tt, gt in d['dong'].items():
+            phan_loai.setdefault(ma_tt, gt)
+    bo = {'chinh': bd['chinh'], 'bo': {b['ma']: {k: v for k, v in b.items() if k not in ('ma', 'to')} for b in bd['bo']}}
+    theo_bo = {b['ma']: list(b['to']) for b in bd['bo']}
+    tep = {(b['ma'], str(t)): f for b in bd['bo'] for t, f in b['to'].items()}
+    dd = config.duong_dan(goc, ma)
+    hc = BD.to_hai_cap(bo, theo_bo, config.quy_doi_to(ma, dd['DIA_BAN_PATH']))
+    if hc:
+        lop_chinh = [(ng[0]['bo'], ng[0]['to_cu'], to_hien) for to_hien, ng in hc.items()]
+    elif bd['chinh']:
+        lop_chinh = [(bd['chinh'], t, t) for t in theo_bo.get(bd['chinh'], [])]
+    else:
+        lop_chinh = []
+    loi_ds = [c for c in bd['loi'] if 'Bước 1' in c]   # lỗi nhật ký quy chủ của doc_may không dính hậu kiểm này
+    theo_to, ds = [], []
+    if not phan_loai:
+        loi_ds.append('chưa đọc được kết quả Bước 1 nào trên máy này — không có phân loại để đối chiếu')
+    for ma_bo, to_bo, to_hien in sorted(lop_chinh, key=lambda x: (_khoa_to(x[2]), x[0])):
+        f = tep.get((ma_bo, str(to_bo)))
+        try:
+            tj = json.loads(f.read_text(encoding='utf-8')) if f else None
+        except (OSError, ValueError) as e:
+            loi_ds.append(f'tờ {to_bo} (bộ {ma_bo}) hỏng: {e}')
+            continue
+        if not isinstance(tj, dict):
+            loi_ds.append(f'tờ {to_bo} (bộ {ma_bo}): JSON tờ không phải object')
+            continue
+        mau = nham_so_thua_trong_to(ma_bo, to_hien, to_bo, tj.get('thua'), phan_loai) if phan_loai else []
+        mau.sort(key=lambda d: (d['so_thua'], d['so_khac']))
+        loi_to = str(tj.get('loi') or '')
+        if mau or loi_to:
+            theo_to.append({'bo': ma_bo, 'to': str(to_hien), 'to_bo': str(to_bo), 'nguon': str(tj.get('nguon') or ''),
+                            'loi_to': loi_to, 'ds': mau})
+            ds += mau
+    ds.sort(key=lambda d: (_khoa_to(d['to']), d['bo'], d['so_thua'], d['so_khac']))
+    return {'so': len(ds), 'ds': ds, 'theo_to': theo_to, 'so_to_kiem': len(lop_chinh),
+            'so_phan_loai': len(phan_loai), 'loi': loi_ds}
 
 
 def giu_buoc_1_may_tho(phien, db, cac_tdp):

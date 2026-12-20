@@ -264,6 +264,31 @@ def test_hau_kiem_nham_so_thua_trong_to():
     # nhãn hợp lệ thì nhãn thắng: nhãn lệch mà diện tích tính khớp vẫn không cảnh báo
     assert len(BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich': 0}], pl)) == 1
     assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich': 200.0}], pl) == []
+    # biên ngưỡng (parity bản Rust nhap_hau_kiem.rs::bien_nguong_va_dang_so): lệch đúng 1 m² khớp, lệch 1,1 m² ở thửa nhỏ
+    # (1 % chỉ 0,5 m²) không; lệch đúng 1 % của diện tích lớn hơn khớp, quá 1 % không
+    assert len(BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': 474.5}], pl)) == 1
+    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': 50.0}], {'345_249': {'Diện tích': '48,9'}}) == []
+    assert len(BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': 990.0}], {'345_249': {'Diện tích': '1000'}})) == 1
+    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': 989.0}], {'345_249': {'Diện tích': '1000'}}) == []
+    # nhãn "0" không phải số thửa thật (Minh Đức 278_0 → 276): so_thua 0 không có trong phân loại vẫn cảnh báo theo so_khac
+    assert BDT.nham_so_thua_trong_to('minh_duc', '278', '48', [{**_thua(0, 0), 'so_khac': [276], 'dien_tich': 212.0}],
+                                     {'278_276': {'Diện tích': '212'}})[0]['so_thua'] == 0
+    # dạng số: so_thua/so_khac chữ số / float nguyên đọc được và khử trùng; bool / float lẻ thì bỏ qua đa giác / số đó
+    assert len(BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_thua': '246', 'so_khac': ['249', 249.0, True]}], pl)) == 1
+    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_thua': True}], pl) == []
+    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_thua': 246.5}], pl) == []
+    # hai so_khac cùng khớp phân loại + diện tích → hai dòng (không gộp mất một số đúng ứng viên)
+    hai = BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_khac': [249, 250]}],
+                                    {**pl, '345_250': {'Diện tích': '473,5'}})
+    assert [d['so_khac'] for d in hai] == [249, 250]
+    # diện tích chữ kiểu Việt có dấu chấm nghìn; gạch dưới không phải số hợp lệ (không lặng lẽ đọc thành 1234,5)
+    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': '1.234,5', 'dien_tich_tinh': None}],
+                                     {'345_249': {'Diện tích': '1234,5'}})[0]['dien_tich'] == 1234.5
+    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': '1_234,5', 'dien_tich_tinh': None}],
+                                     {'345_249': {'Diện tích': '1234,5'}}) == []
+    # số tờ có số 0 đầu / đuôi .0 chuẩn hóa như mã tờ-thửa của Bước 1
+    assert len(BDT.nham_so_thua_trong_to('b', '0345', '27', thua, pl)) == 1
+    assert len(BDT.nham_so_thua_trong_to('b', '345.0', '27', thua, pl)) == 1
 
 
 def test_day_len_hau_kiem_nham_so_thua_canh_bao(tren_may_chu, ban_do_gia, tmp_path, may_khach, phien):
@@ -276,6 +301,33 @@ def test_day_len_hau_kiem_nham_so_thua_canh_bao(tren_may_chu, ban_do_gia, tmp_pa
     assert any('tờ 25 (bộ nam_gia_o tờ 5): đang gán thửa 99, số khớp phân loại + diện tích 2 (100.0 m²)' in s for s in da_in), da_in
     nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ban_do', M.NhatKy.hanh_dong == 'day_len')).scalars().all()
     assert any((n.sau or {}).get('canh_bao_nham_so_thua', {}).get('so') == 1 for n in nk), [n.sau for n in nk]
+
+
+def test_day_len_kiem_nham_so_thua_dry_run_chi_doc_may(ban_do_gia, tmp_path, capsys):
+    """#1115: --kiem-nham-so-thua dry-run chỉ đọc file máy này (không --may-chu, không phiên, không CSDL): tờ 5 bộ Nam Giả-Ở
+    (tờ 2 cấp 25) gán 99 / so_khac 2 khớp phân loại → checklist theo tờ kèm nguồn .dgn, mã thoát 1; tờ lớp chính mang 'loi'
+    (kiểu Bích Động tờ 100) cũng vào checklist dù không mẫu khớp; đọc lại .dgn xong (tờ sạch) → mã thoát 0."""
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [{**_thua(99, 0), 'so_khac': [2]}, _thua(3, 40, chu='')])
+    _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)], loi='183/194 đa giác cùng số thửa 19')
+    kq = BDT.kiem_nham_so_thua_may(tmp_path, 't/p')
+    assert kq['so'] == 1 and kq['so_phan_loai'] == 4 and kq['loi'] == []
+    assert [(t['bo'], t['to'], t['to_bo'], t['nguon'], len(t['ds'])) for t in kq['theo_to']] == [
+        ('xa_moi', '1', '1', 'DC1.dgn', 0), ('nam_gia_o', '25', '5', 'DC5.dgn', 1), ('nam_gia_nn', '26', '6', 'DC6.dgn', 0)]
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua']) == 1
+    ra = capsys.readouterr().out
+    assert 'dry-run, chỉ đọc máy này — không đẩy, không sửa CSDL' in ra
+    assert '☐ tờ 25 (bộ nam_gia_o tờ 5, nguồn DC5.dgn): 1 mẫu nghi nhầm' in ra
+    assert 'đang gán thửa 99, số khớp phân loại + diện tích 2 (100.0 m²)' in ra
+    assert 'tờ đang lỗi: 183/194 đa giác cùng số thửa 19' in ra
+    # đọc lại .dgn xong: tờ 5 gán đúng 2, tờ 1 hết lỗi → sạch, mã thoát 0
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [_thua(2, 0, chu=''), _thua(3, 40, chu='')])
+    _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)])
+    _ghi_to(ban_do_gia, 'nam_gia_nn', 6, [_thua(1, 0)])
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua']) == 0
+    assert 'không mẫu nghi nhầm' in capsys.readouterr().out
+    # thiếu --may-chu mà không có cờ dry-run thì argparse báo lỗi, không lặng lẽ chạy
+    with pytest.raises(SystemExit):
+        day_len.main(['t/p', '--goc', str(tmp_path)])
 
 
 # ------------------------------------------------------------------------------------------------ quy chủ trên máy chủ (16/11/2026)

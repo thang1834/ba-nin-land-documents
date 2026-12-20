@@ -13,7 +13,7 @@ enum Kieu {
     Nhieu,
 }
 
-const THAM_SO: [(&str, Kieu); 20] = [
+const THAM_SO: [(&str, Kieu); 21] = [
     ("--may-chu", Kieu::Mot),
     ("--phien", Kieu::Nhieu),
     ("--moi-phien", Kieu::Co),
@@ -32,6 +32,7 @@ const THAM_SO: [(&str, Kieu); 20] = [
     ("--ghi-de-bo-ban-do", Kieu::Co),
     ("--ghi-de-bao-cao-ngay", Kieu::Co),
     ("--keo-ra-soat", Kieu::Co),
+    ("--kiem-nham-so-thua", Kieu::Co),
     ("--luu-tru", Kieu::Co),
     ("--goc", Kieu::Mot),
 ];
@@ -58,6 +59,7 @@ pub struct ThamSo {
     pub ghi_de_bo_ban_do: bool,
     pub ghi_de_bao_cao_ngay: bool,
     pub keo_ra_soat: bool,
+    pub kiem_nham_so_thua: bool,
     pub luu_tru: bool,
     pub goc: Option<String>,
 }
@@ -126,6 +128,7 @@ pub fn doc(argv: &[String]) -> Option<ThamSo> {
             "--ghi-de-bo-ban-do" => ts.ghi_de_bo_ban_do = true,
             "--ghi-de-bao-cao-ngay" => ts.ghi_de_bao_cao_ngay = true,
             "--keo-ra-soat" => ts.keo_ra_soat = true,
+            "--kiem-nham-so-thua" => ts.kiem_nham_so_thua = true,
             "--luu-tru" => ts.luu_tru = true,
             _ => return None,
         }
