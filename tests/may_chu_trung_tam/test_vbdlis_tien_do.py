@@ -1,6 +1,11 @@
 """Tiến độ VBDLIS theo TB phía máy chủ (Giai đoạn 4 phần server, 20/12/2026): bảng `vbdlis_tien_do` (migration sqlx 0011) +
-POST/GET /api/v1/dia-ban/{id}/vbdlis/tien-do. Chỉ số TB / số biên nhận / trạng thái / giờ — không tên, không CCCD.
+POST/GET /api/v1/dia-ban/{id}/vbdlis/tien-do và GET …/tien-do/xuat (CSV đối chiếu, #1080). Chỉ số TB / số biên nhận /
+trạng thái / giờ — không tên, không CCCD.
 Tuyến Python trước, chưa có bản Rust, chưa bật gì trên production; extension tự đẩy vẫn chờ chốt xác thực máy thợ (Giai đoạn 3)."""
+
+import csv
+import io
+from datetime import datetime, timezone
 
 import pytest
 
@@ -113,3 +118,80 @@ def test_dia_ban_khong_co_404(may_khach, qt):
     duong = '/api/v1/dia-ban/999999/vbdlis/tien-do'
     assert may_khach.get(duong, headers=qt, params={'dot': 'dot-1'}).status_code == 404
     assert may_khach.post(duong, headers=qt, json={'dot': 'dot-1', 'ban_ghi': [_ban('1')]}).status_code == 404
+
+
+COT_CSV = ['dia_ban_id', 'dot', 'tb', 'so_bien_nhan', 'trang_thai', 'gio_tiep_nhan', 'gio_nhap_don',
+           'gio_chuyen_ld', 'gio_tra', 'cap_nhat_luc', 'nguon']
+
+
+def _doc_csv(r):
+    assert r.status_code == 200, r.text
+    assert r.headers['content-type'].startswith('text/csv')
+    assert 'charset=utf-8' in r.headers['content-type']
+    assert r.headers['cache-control'] == 'private, no-store'
+    assert r.content.startswith(b'\xef\xbb\xbf')                       # BOM: Excel Windows đọc đúng UTF-8
+    assert b'\r\n' in r.content
+    return list(csv.DictReader(io.StringIO(r.content.decode('utf-8-sig'))))
+
+
+def test_xuat_csv_doi_chieu_loc_va_thu_tu(may_khach, qt, phien):
+    duong = _duong(phien, _tao_xa(may_khach, qt))
+    may_khach.post(duong, headers=qt, json={'dot': 'dot-1', 'ban_ghi': [
+        _ban('10', 'xong', gio_tiep_nhan=GIO, gio_tra=GIO_MOI, so_bien_nhan='KH2959.07519.1.2'),
+        _ban('2', 'tn', gio_tiep_nhan=GIO),
+        _ban('3', 'hoan'),
+    ]})
+    may_khach.post(duong, headers=qt, json={'dot': 'dot-2', 'ban_ghi': [_ban('1', 'xong')]})   # đợt khác: không lẫn
+    r = may_khach.get(duong + '/xuat', headers=qt, params={'dot': 'dot-1'})
+    assert r.headers['content-disposition'] == 'attachment; filename="vbdlis-tien-do-dot-1.csv"'
+    hang = _doc_csv(r)
+    assert list(hang[0]) == COT_CSV                                     # đúng cột trắng, đúng thứ tự
+    assert [h['tb'] for h in hang] == ['2', '3', '10']                  # xếp theo số TB như GET JSON
+    assert {h['dot'] for h in hang} == {'dot-1'}
+    xong = hang[2]
+    assert xong['so_bien_nhan'] == 'KH2959.07519.1.2' and xong['nguon'] == 'extension'
+    assert xong['gio_tra'].startswith('2026-12-20T09:00:00')
+    assert hang[0]['so_bien_nhan'] == '' and hang[0]['gio_tra'] == ''   # thiếu giờ/biên nhận: ô trống, không 'None'
+    # lọc trạng thái + tên file kèm trạng thái
+    r = may_khach.get(duong + '/xuat', headers=qt, params={'dot': 'dot-1', 'trang_thai': 'tn'})
+    assert r.headers['content-disposition'] == 'attachment; filename="vbdlis-tien-do-dot-1-tn.csv"'
+    assert [h['tb'] for h in _doc_csv(r)] == ['2']
+    # đợt chưa có TB nào: file chỉ có dòng tiêu đề, vẫn tải được để đối chiếu
+    r = may_khach.get(duong + '/xuat', headers=qt, params={'dot': 'dot-trong'})
+    assert _doc_csv(r) == []
+    assert r.content.decode('utf-8-sig') == ','.join(COT_CSV) + '\r\n'
+
+
+def test_xuat_csv_quyen_va_dau_vao_sai(may_khach, qt, vao, phien):
+    ma = _tao_xa(may_khach, qt)
+    db = phien.query(M.DiaBan).filter_by(ma=ma).one()
+    duong = f'/api/v1/dia-ban/{db.id}/vbdlis/tien-do/xuat'
+    assert may_khach.get(duong, params={'dot': 'dot-1'}).status_code == 401
+    ngoai = vao('ngoai-csv@gmail.com')
+    assert may_khach.get(duong, headers=ngoai, params={'dot': 'dot-1'}).status_code == 403
+    xem = vao('xem-csv@gmail.com', quyen={db.id: 'xem'})                # quyền xem là đủ, như GET tien-do
+    assert may_khach.get(duong, headers=xem, params={'dot': 'dot-1'}).status_code == 200
+    assert may_khach.get('/api/v1/dia-ban/999999/vbdlis/tien-do/xuat', headers=qt,
+                         params={'dot': 'dot-1'}).status_code == 404
+    # mã đợt chữ tự do / ký tự lạ (lọt vào tên file) và trạng thái lạ đều 422, không xuất file
+    for params in ({'dot': 'Đợt của Người Thử'}, {'dot': '../dot-1'}, {'dot': ''},
+                   {'dot': 'dot-1', 'trang_thai': 'xongg'}, {'trang_thai': 'xong'}):
+        assert may_khach.get(duong, headers=qt, params=params).status_code == 422, params
+
+
+def test_xuat_csv_escape_va_khong_lo_truong_cam(may_khach, qt, phien):
+    """Dữ liệu bẩn lọt thẳng vào CSDL (bỏ qua khuôn POST): ô chứa dấu phẩy/nháy/xuống dòng/công thức/tiếng Việt
+    vẫn phải quote + trung hòa đúng, và file không được chứa tên trường dữ liệu cá nhân nào."""
+    ma = _tao_xa(may_khach, qt)
+    db = phien.query(M.DiaBan).filter_by(ma=ma).one()
+    ban = '=1+1,"Người Thử"\ndòng hai'
+    phien.add(M.VbdlisTienDo(dia_ban_id=db.id, dot='dot-1', tb='7', so_bien_nhan=ban, trang_thai='hoan',
+                             cap_nhat_luc=datetime(2026, 12, 20, 8, tzinfo=timezone.utc), nguon='extension'))
+    phien.commit()
+    r = may_khach.get(f'/api/v1/dia-ban/{db.id}/vbdlis/tien-do/xuat', headers=qt, params={'dot': 'dot-1'})
+    hang = _doc_csv(r)
+    assert list(hang[0]) == COT_CSV
+    assert hang[0]['so_bien_nhan'] == "'" + ban                         # trung hòa công thức, giữ nguyên phần còn lại
+    than = r.content.decode('utf-8-sig')
+    for cam in ('ho_ten', 'cccd', 'dia_chi', 'ngay_sinh', 'ly_do_tam_hoan', 'can_xem', 'so_giay_to'):
+        assert cam not in than

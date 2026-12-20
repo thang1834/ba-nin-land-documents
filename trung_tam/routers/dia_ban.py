@@ -11,6 +11,9 @@ POST   /api/v1/dia-ban/{id}/vbdlis/tien-do     quyền sửa — đẩy tiến �
                                                {dot, ban_ghi: [{tb, so_bien_nhan?, trang_thai, gio_*?, cap_nhat_luc}]}, tối đa 500 TB/lần,
                                                chỉ đè bản cũ khi cap_nhat_luc mới hơn; trường lạ (tên/CCCD…) → 422, không ghi gì
 GET    /api/v1/dia-ban/{id}/vbdlis/tien-do     quyền xem — tiến độ của một đợt (?dot=…&trang_thai=…), kèm đếm theo trạng thái
+GET    /api/v1/dia-ban/{id}/vbdlis/tien-do/xuat quyền xem — CSV đối chiếu tiến độ của một đợt (?dot=…&trang_thai=…):
+                                               đúng cột trắng dia_ban_id/dot/tb/so_bien_nhan/trang_thai/gio_*/cap_nhat_luc/nguon,
+                                               UTF-8 BOM + CRLF, ô nguy hiểm công thức được trung hòa; không cột dữ liệu cá nhân
 POST   /api/v1/dia-ban                     admin — {ma, ten_tinh, ten_xa, ma_xa?} → 201; mã đã có → 409 da_co
 PATCH  /api/v1/dia-ban/{id}                admin — {phien_ban, ten_tinh?, ten_xa?, ma_xa?}
 GET    /api/v1/dia-ban/{id}/thon           quyền xem — thôn theo thứ tự
@@ -22,7 +25,8 @@ import re
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -34,6 +38,7 @@ from trung_tam import vbdlis_cau_hinh as VBDLIS
 from trung_tam.csdl import PHIEN
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.loi import DA_CO, KHONG_CO, LoiApi
+from trung_tam.vbdlis_xuat_du_lieu import viet_csv
 from trung_tam.xac_thuc import ADMIN, DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
@@ -234,6 +239,14 @@ def day_tien_do_vbdlis(id_: int, vao: VbdlisTienDoLo, ai: NguoiHienTai = DANG_NH
     return {'ok': True, 'dia_ban_id': id_, 'dot': vao.dot, 'ghi': ghi, 'bo_qua': bo_qua}
 
 
+def _hang_tien_do_vbdlis(phien, id_, dot, trang_thai):
+    cau = select(M.VbdlisTienDo).where(M.VbdlisTienDo.dia_ban_id == id_, M.VbdlisTienDo.dot == dot)
+    if trang_thai is not None:
+        cau = cau.where(M.VbdlisTienDo.trang_thai == trang_thai)
+    # số TB: xếp theo số, không theo chữ ('10' sau '2') — JSON và CSV cùng thứ tự để đối chiếu từng dòng
+    return sorted(phien.execute(cau).scalars(), key=lambda r: int(r.tb))
+
+
 @router.get('/dia-ban/{id_}/vbdlis/tien-do')
 def xem_tien_do_vbdlis(id_: int, dot: str, trang_thai: Literal['chua', 'tn', 'xong', 'hoan'] | None = None,
                        ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
@@ -244,11 +257,34 @@ def xem_tien_do_vbdlis(id_: int, dot: str, trang_thai: Literal['chua', 'tn', 'xo
             M.VbdlisTienDo.dia_ban_id == id_, M.VbdlisTienDo.dot == dot)
             .group_by(M.VbdlisTienDo.trang_thai)).all():
         dem[tt] = n
-    cau = select(M.VbdlisTienDo).where(M.VbdlisTienDo.dia_ban_id == id_, M.VbdlisTienDo.dot == dot)
-    if trang_thai is not None:
-        cau = cau.where(M.VbdlisTienDo.trang_thai == trang_thai)
-    hang = sorted(phien.execute(cau).scalars(), key=lambda r: int(r.tb))     # số TB: xếp theo số, không theo chữ ('10' sau '2')
+    hang = _hang_tien_do_vbdlis(phien, id_, dot, trang_thai)
     return {'dia_ban_id': id_, 'dot': dot, 'dem': dem, 'ban_ghi': [_ra_tien_do(r) for r in hang]}
+
+
+# Cột trắng của CSV đối chiếu: đúng trường của GET tien-do + khóa địa bàn/đợt để ghép file nhiều đợt.
+# TUYỆT ĐỐI không thêm tên/CCCD/địa chỉ/ly_do_tam_hoan/can_xem — bảng vbdlis_tien_do không có các cột đó.
+COT_CSV_TIEN_DO_VBDLIS = [(k, k) for k in ('dia_ban_id', 'dot', 'tb', 'so_bien_nhan', 'trang_thai',
+                                           'gio_tiep_nhan', 'gio_nhap_don', 'gio_chuyen_ld', 'gio_tra',
+                                           'cap_nhat_luc', 'nguon')]
+
+
+@router.get('/dia-ban/{id_}/vbdlis/tien-do/xuat')
+def xuat_csv_tien_do_vbdlis(id_: int, dot: str = Query(pattern=r'^[A-Za-z0-9._-]{1,64}$'),
+                            trang_thai: Literal['chua', 'tn', 'xong', 'hoan'] | None = None,
+                            ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """CSV đối chiếu tiến độ VBDLIS của một đợt (#1080, quyền xem như GET tien-do): cùng bộ lọc đợt/trạng thái,
+    cùng thứ tự số TB, tiêu đề là tên trường của API để đối chiếu máy–máy. `dot` giữ đúng khuôn mã đợt của POST
+    (chữ tự do → 422) nên tên file tải về không chứa ký tự lạ. Nội dung qua `viet_csv` dùng chung của exporter
+    VBDLIS: UTF-8 BOM (Excel Windows đọc đúng tiếng Việt), CRLF, quote ô chứa dấu phẩy/nháy/xuống dòng và trung
+    hòa ô bắt đầu bằng `= + - @` (chống chạy công thức khi mở bằng Excel). Đợt chưa có TB nào → file chỉ có
+    dòng tiêu đề. Tuyến Python, chưa có bản Rust, không bật gì trên production."""
+    kiem_quyen(phien, ai, _dia_ban(phien, id_).id, 'xem')
+    hang = [{'dia_ban_id': id_, 'dot': dot, **{k: (v if v is not None else '') for k, v in _ra_tien_do(r).items()}}
+            for r in _hang_tien_do_vbdlis(phien, id_, dot, trang_thai)]
+    ten = f'vbdlis-tien-do-{dot}' + (f'-{trang_thai}' if trang_thai else '') + '.csv'
+    return Response(viet_csv(hang, COT_CSV_TIEN_DO_VBDLIS), media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': f'attachment; filename="{ten}"',
+                             'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
 # ------------------------------------------------------------------------------------------------------------ thôn
