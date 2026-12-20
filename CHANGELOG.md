@@ -20,8 +20,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 - Docs bookkeeping token #1049 (21/12/2026): `docs/giao-dien.md` bổ sung mục
   token bóng/thời lượng/chạm + `focus-visible` toàn cục + `pointer: coarse` 40
-  px của PR #1202 (`--gtdd-bong-keo`/`--gtdd-bong-nut-keo`/`--gtdd-bong-cot-
-  duoi`, `--gtdd-thoi-luong-nhanh` 150 ms, `--gtdd-thoi-luong-nhan` 2,4 s,
+  px của PR #1202 (`--gtdd-bong-keo`/`--gtdd-bong-nut-keo`/`--gtdd-bong-cot-duoi`, `--gtdd-thoi-luong-nhanh` 150 ms, `--gtdd-thoi-luong-nhan` 2,4 s,
   `--gtdd-cham-toi-thieu` 40 px) — phần docs còn thiếu khi #1202 gộp. Chỉ sửa
   docs, không đổi code/test, README giữ 5293 test.
 
