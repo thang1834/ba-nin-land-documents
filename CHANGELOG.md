@@ -33,8 +33,38 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `tests/test_dem_tuyen.py` bổ sung cả 3 tuyến VBDLIS vào kỳ vọng
   Python-only — 2 tuyến `tien-do` của lát trước còn thiếu ở đó).
   Thêm 3 test biên (lọc/thứ tự/đợt trống, quyền xem + 401/403/404/422,
-  escape dữ liệu bẩn trong CSDL + không lộ trường cấm), README 5277 → 5280
+  escape dữ liệu bẩn trong CSDL + không lộ trường cấm), README 5287 → 5290
   test.
+- Hậu kiểm nhầm số thửa #1115 — xuất checklist CSV đọc lại .dgn (20/12/2026):
+  `day_len --kiem-nham-so-thua --xuat-csv <file>` ghi thêm checklist dry-run ra
+  CSV (`ban_do.checklist_nham_so_thua_csv`, ghi đè/tạo thư mục cha, utf-8-sig +
+  CRLF mở Excel Windows) để máy quản trị lọc theo tờ mà đọc lại `.dgn` theo danh
+  sách — cột địa bàn/bộ/tờ hiện/tờ trong bộ/nguồn `.dgn`/loại cảnh báo/thửa
+  đang gán/số khớp phân loại/mã tờ-thửa hai phía/diện tích đối chiếu/số mẫu
+  gộp/cảnh báo/lỗi tờ/hành động đọc lại + hai cột trống điền tay; dòng trùng
+  hệt gộp một dòng (Số mẫu gộp đếm đủ), thứ tự ổn định theo tờ/bộ/thửa, tờ
+  mang lỗi không mẫu vẫn một dòng đọc lại toàn bộ, chỗ không đối chiếu được
+  cũng một dòng, sạch chỉ còn tiêu đề; mã thoát vẫn theo dry-run (còn mẫu 1,
+  sạch 0, không ghi được file 1), `--xuat-csv` đứng một mình thì báo lỗi không
+  đẩy gì. Không đổi logic hậu kiểm; CSV chỉ bản Python vì dry-run
+  `--kiem-nham-so-thua` vốn nhường Python (bản Rust `day-len` mã 75) — tiêu chí
+  hai bản vẫn khóa parity như trước. Lệnh máy quản trị + cột CSV ở
+  `docs/kiem-nham-so-thua-1115.md`. Thêm 3 test (2 test biên CSV: escaping/trung hòa công thức, rỗng,
+  trùng gộp, thứ tự ổn định, ghi file/mã thoát; 1 ca tham số khóa bản Rust
+  nhường `--kiem-nham-so-thua --xuat-csv` cho Python), README 5284 → 5287 test. Chưa deploy, chưa đọc lại .dgn thật — vẫn cần máy quản trị.
+- TDP dry-run đối chiếu lệch Chi tiết ↔ sheet phụ (#1079, 20/12/2026): thêm
+  `scripts/doi_chieu_lech_tdp.py` (lõi `trung_tam/doi_chieu_lech_tdp.py`, chỉ đọc
+  .xlsx — không ghi CSDL/sheet/Drive, không tự sửa ô nào) so Trạng thái / Ghi chú /
+  In lại / Thông tin chủ giữa Chi tiết và Đất ở / Đất NN (Đất khác nếu có) theo khóa
+  tờ_thửa, cột dò theo tiêu đề, ô công thức/ArrayFormula so bằng giá trị đã lưu.
+  Đáp ứng dạng lệch sau khi Mỏ Thổ đổi C/O/P sang giá trị cố định 20/12/2026 (báo cáo
+  ngày thấy 60 ô: Trạng thái 26, In lại 11, Ghi chú 5, chủ tĩnh 18): báo cáo phân loại
+  theo cột + sheet nguồn, xuất CSV/JSON, che giá trị khi chia sẻ, mã thoát 0 không
+  lệch / 1 có lệch hoặc lỗi cấu trúc / 2 không đọc được file. Dòng hỏng khóa, mã trùng,
+  thửa thiếu/thừa báo lỗi cấu trúc và loại khỏi phần so, không crash; cảnh báo riêng
+  chủ tĩnh lẫn giữa công thức Quy chủ và ô công thức chưa có giá trị lưu. Hướng dẫn
+  `docs/doi-chieu-lech-tdp.md`. Thêm 6 test fixture tổng hợp, README 5278 → 5284 test.
+  Chưa chạy trên file Mỏ Thổ thật — chờ bản tải tươi từ Drive đối chiếu số 60 ô.
 - TDP Thiết Sơn sẵn sàng import an toàn (#1079, 20/12/2026): thêm kiểm tra khô
   `scripts/kiem_tra_sheet_tdp.py` (lõi `trung_tam/kiem_tra_sheet_tdp.py`, chỉ đọc
   .xlsx — không ghi CSDL/sheet/Drive, báo cáo chỉ mã tờ-thửa + số đếm) kiểm khuôn
@@ -61,6 +91,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   test, README 5270 → 5272 test. Chưa deploy, chưa đọc lại .dgn thật — phần
   đó cần máy quản trị/Walter theo checklist.
 
+- Bản đồ xứ đồng tờ rộng/TV/cả xã (#1079, 20/12/2026): `GET ban-do/nhieu-to`
+  trả nhãn xứ đồng gọn (tên + tâm, bỏ ranh) cho mọi tờ ở cả Python và Rust —
+  bật "Hiện xứ đồng" ở phạm vi Cả xã/thôn/bộ nay mọi tờ đều có nhãn (trước chỉ
+  tờ đang mở). Nhãn chồng nhau ở tờ rộng/nhìn xa/TV (chữ 22 px) chỉ giữ nhãn
+  đầu theo px màn hình (`locNhanXuDong`, tránh cả nhãn "Tờ N"), phóng gần
+  hiện lại đủ, ranh vùng tờ đang mở vẫn vẽ đủ; in tờ kèm nhãn + ranh xứ đồng
+  khi đang bật (trước bản in thiếu hẳn), lọc chồng theo khổ giấy. Thêm 1 test
+  Python + test UI, README 5270 → 5271 test. Phần còn của #1079 cần máy thật
+  (`.dgn` Minh Đức 97, 101–106, level xứ đồng thật, quy chủ) giữ nguyên gate.
 - CodeQL đợt 3 (20/12/2026, 7 alert còn lại sau dismiss 50 false positive):
   trình gọi Google Rust từ chối gửi cleartext ngoài máy giả test
   127.0.0.1/localhost (cả `gui`/`gui_tep`, thêm 1 test Rust); `van_hanh.py`

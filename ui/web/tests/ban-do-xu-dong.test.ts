@@ -2,7 +2,7 @@
 // phím X), lớp Leaflet riêng không tương tác — nhãn divIcon tại tâm mỗi xứ đồng, ranh vùng vẽ mờ nếu có đa giác.
 // Dữ liệu giả (tờ có xu_dong từ mot_to; ranh null = nhãn tính từ tên trong thửa, ranh có = tờ đã xuất lại).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { moTa, taoBanDo, xuDongCuaThua, type DuLieuTo } from '../src/components/chung/ban-do/ban-do-leaflet'
+import { locNhanXuDong, moTa, taoBanDo, xuDongCuaThua, type DuLieuTo } from '../src/components/chung/ban-do/ban-do-leaflet'
 
 // ---- tờ giả: một thửa vuông, tâm (21.27, 106.1); xứ đồng: một có ranh, một chỉ có tên
 const LAT = 21.27, LON = 106.1
@@ -42,13 +42,13 @@ describe('hiện xứ đồng (ban-do-leaflet)', () => {
     document.body.innerHTML = ''
   })
 
-  function dung(xuDongLuu?: boolean) {
+  function dung(xuDongLuu?: boolean, tv = false) {
     if (xuDongLuu !== undefined) localStorage.setItem('gtdd_ban_do', JSON.stringify({ nen: 'Không nền', xuDong: xuDongLuu }))
     const el = document.createElement('div')
     Object.defineProperty(el, 'clientWidth', { value: 800 })
     Object.defineProperty(el, 'clientHeight', { value: 600 })
     document.body.appendChild(el)
-    const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {}, timChu: async () => ({ co_buoc_1: true, loi: '', tong: 0, ds: [] }), moThua: () => {}, moIn: () => {} })
+    const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {}, timChu: async () => ({ co_buoc_1: true, loi: '', tong: 0, ds: [] }), moThua: () => {}, moIn: () => {} }, { tv })
     return { el, bd }
   }
   const nhanXuDong = (el: HTMLElement) => [...el.querySelectorAll('.nhan-xu-dong')].map(n => n.textContent)
@@ -82,6 +82,43 @@ describe('hiện xứ đồng (ban-do-leaflet)', () => {
     bd.datDuLieu(toGia(undefined))
     expect(nhanXuDong(el)).toEqual([])
     bd.huy()
+  })
+
+  // Tờ rộng / nhìn xa (#1079): nhãn chồng nhau chỉ giữ nhãn đầu, ranh vẫn vẽ đủ; TV chữ 22 px nên lọc chặt hơn trang thường
+  it('nhãn chồng nhau bị lọc, ranh vẫn vẽ; TV lọc theo cỡ chữ lớn', async () => {
+    const gan: NonNullable<DuLieuTo['xu_dong']> = [
+      { ten: 'xứ đồng Năm Sống', tam: [LON, LAT], ranh: [[LON - 0.004, LAT - 0.004], [LON + 0.004, LAT - 0.004], [LON + 0.004, LAT + 0.004]] },
+      { ten: 'Đồng Cửa', tam: [LON + 0.005, LAT], ranh: [[LON, LAT], [LON + 0.004, LAT], [LON + 0.004, LAT + 0.004]] },
+    ]
+    const thuong = dung(true)
+    thuong.bd.datDuLieu(toGia(gan))
+    await new Promise(r => setTimeout(r, 600))          // fitBounds xong (zoomend vẽ lại nhãn theo khung tờ)
+    expect(nhanXuDong(thuong.el)).toEqual(['xứ đồng Năm Sống', 'Đồng Cửa'])   // cách ~130 px ở khung tờ: đủ chỗ ở chữ 12
+    thuong.bd.huy()
+    document.body.innerHTML = ''
+    const tv = dung(undefined, true)
+    tv.bd.datDuLieu(toGia(gan))
+    await new Promise(r => setTimeout(r, 600))
+    expect(nhanXuDong(tv.el)).toEqual(['xứ đồng Năm Sống'])                    // chữ TV 22 px: hai nhãn chồng, giữ nhãn đầu
+    expect(tv.el.querySelectorAll('.leaflet-pane path').length).toBe(3)        // 1 thửa + 2 ranh (ranh không bị lọc theo nhãn)
+    tv.bd.huy()
+  })
+})
+
+describe('locNhanXuDong (#1079)', () => {
+  it('giữ nhãn đầu, bỏ nhãn chồng hộp đã giữ / hộp cho trước; tách đủ xa thì giữ hết', () => {
+    const ds = [
+      { ten: 'Đồng Cửa', x: 100, y: 100 },
+      { ten: 'Đồng Thóc', x: 110, y: 105 },     // chồng nhãn đầu
+      { ten: 'Đồng Mương', x: 100, y: 140 },    // dưới đủ xa (cao hộp 18)
+      { ten: 'Đồng Xa', x: 400, y: 100 },
+    ]
+    expect(locNhanXuDong(ds).map(e => e.ten)).toEqual(['Đồng Cửa', 'Đồng Mương', 'Đồng Xa'])
+    expect(locNhanXuDong(ds, 12, [{ x: 400, y: 100, w: 60, h: 18 }]).map(e => e.ten)).toEqual(['Đồng Cửa', 'Đồng Mương'])
+    // chữ TV 22 px: hộp rộng hơn — nhãn cách 120 px ngang đủ ở chữ 12, chồng ở chữ 22
+    const ngang = [{ ten: 'xứ đồng Năm Sống', x: 0, y: 0 }, { ten: 'Đồng Cửa', x: 120, y: 0 }]
+    expect(locNhanXuDong(ngang, 12)).toHaveLength(2)
+    expect(locNhanXuDong(ngang, 22).map(e => e.ten)).toEqual(['xứ đồng Năm Sống'])
   })
 })
 

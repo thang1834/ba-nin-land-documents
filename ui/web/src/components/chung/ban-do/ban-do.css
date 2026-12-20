@@ -162,6 +162,7 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 
 #in-ban-do .in-khung { position: relative; overflow: hidden; box-sizing: border-box; outline: .3mm solid #000; }
 #in-ban-do .in-ve { transform-origin: 0 0; background: #fff; }
 #in-ban-do .nhan-thua-in { font-weight: bold; font-family: sans-serif; text-align: center; white-space: nowrap; line-height: 1.15; }
+#in-ban-do .nhan-xu-dong-in { font-style: italic; font-weight: 600; font-family: sans-serif; text-align: center; white-space: nowrap; }
 #in-ban-do .in-thuoc { position: absolute; left: 4mm; bottom: 4mm; z-index: 1000; padding: 1.5mm 2.5mm; border-radius: 1.5mm;
   background: rgba(255,255,255,.9); font-size: 3.2mm; font-weight: 600; }
 #in-ban-do .in-thuoc .vach { box-sizing: border-box; height: 1.6mm; margin-bottom: 1mm; border: .3mm solid #000;

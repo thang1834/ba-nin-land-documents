@@ -4,7 +4,7 @@
                                [--ghi-de-bo-ban-do] [--luu-tru]
                                [--goc <thư mục>]
        python -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> --keo-ra-soat (--phien <mã> … | --moi-phien) [--goc <thư mục>]
-       python -m trung_tam.day_len <tỉnh>/<xã> --kiem-nham-so-thua [--goc <thư mục>]
+       python -m trung_tam.day_len <tỉnh>/<xã> --kiem-nham-so-thua [--xuat-csv <file checklist.csv>] [--goc <thư mục>]
 
 Chạy ở MÁY QUẢN TRỊ (nơi có thư mục data/): đọc dữ liệu của địa bàn bằng mã dùng chung rồi đẩy lên máy chủ trung tâm qua mạng
 (các tuyến /api/v1/nhap/… — trung_tam/routers/nhap.py). Máy chủ không cần thấy file nào của máy này.
@@ -62,6 +62,12 @@ THÊM ngày máy chủ chưa có (ngày đã có mốc trên máy chủ giữ b�
                    đang gán sai → số khớp phân loại. Chạy trước khi đọc lại .dgn các tờ trong checklist, chạy lại sau khi đọc lại:
                    còn mẫu / tờ lỗi / không đọc được phân loại thì mã thoát 1, sạch thì 0 rồi mới đẩy thật. Checklist 48 mẫu Việt
                    Yên + Bích Động tờ 100: docs/kiem-nham-so-thua-1115.md
+  --xuat-csv FILE  chỉ cùng --kiem-nham-so-thua: ghi thêm checklist trên ra file CSV (ghi đè file cũ, tạo thư mục cha nếu chưa có;
+                   utf-8-sig + CRLF mở đúng tiếng Việt trong Excel Windows) — cột địa bàn / bộ / tờ hiện / tờ trong bộ / nguồn .dgn /
+                   loại cảnh báo / thửa đang gán / số khớp phân loại / mã tờ-thửa hai phía / diện tích đối chiếu / số mẫu gộp /
+                   cảnh báo / lỗi tờ / hành động đọc lại + hai cột trống điền tay khi đọc lại xong; dòng trùng hệt gộp một dòng
+                   (cột Số mẫu gộp đếm đủ), sạch thì file chỉ còn dòng tiêu đề. Mã thoát vẫn theo dry-run (còn mẫu 1, sạch 0);
+                   không ghi được file thì mã thoát 1. Không có --kiem-nham-so-thua mà có cờ này thì báo lỗi, không đẩy gì
   --goc            thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)
   --keo-ra-soat    CHIỀU NGƯỢC, chỉ kéo về, không đẩy gì (18/11/2026): bảng rà soát đang có trên máy chủ (người kiểm sửa, gộp, Loại bỏ
                    ở bản web) của các phiên --phien / --moi-phien → file bảng của máy này (bảng chính ghi vào file bảng chính đang có,
@@ -97,7 +103,8 @@ Manager, mục "phien <địa chỉ máy chủ>.BaNin"); hoặc đặt biến m�
 
 Bản Rust (24/11/2026, mặc định tắt): BANIN_LENH_RUST=day-len + BANIN_LENH_RUST_TEP=<nhị phân banin> thì main() chạy `banin day-len` với cùng
 tham số (scripts/lenh_rust.py; rust/README.md mục Đẩy dữ liệu lên máy chủ); bản Rust nhường (mã 75) thì bản này chạy cả lượt
-(--kiem-nham-so-thua luôn nhường bản Python này, như --keo-ra-soat)."""
+(--kiem-nham-so-thua [--xuat-csv …] luôn nhường bản Python này, như --keo-ra-soat — CSV checklist chỉ có ở bản Python vì
+dry-run này vốn chỉ đọc file của máy quản trị; bản Rust không nhận dạng cờ --xuat-csv cũng nhường như mọi tham số lạ)."""
 
 import argparse
 import base64
@@ -624,10 +631,12 @@ def _in_canh_bao_nham(canh_bao, in_ra):
         in_ra(f'• … còn {canh_bao["so"] - min(len(ds), 20)} đa giác nữa (danh sách đầy đủ ở nhật ký day_len trên máy chủ)')
 
 
-def kiem_nham_so_thua(goc, ma, in_ra=print):
+def kiem_nham_so_thua(goc, ma, in_ra=print, xuat_csv=None):
     """--kiem-nham-so-thua (#1115): dry-run hậu kiểm nhầm số thửa trên file của máy này (BDT.kiem_nham_so_thua_may — chỉ đọc, không
-    gọi máy chủ, không ghi file/CSDL) → in checklist đọc lại .dgn theo tờ. → mã thoát: 1 khi còn mẫu nghi nhầm / tờ lớp chính mang
-    lỗi / không đối chiếu được (thiếu phân loại, tờ hỏng), 0 khi sạch."""
+    gọi máy chủ, không sửa CSDL) → in checklist đọc lại .dgn theo tờ; xuat_csv (đường dẫn, --xuat-csv) thì ghi thêm checklist đó ra
+    file CSV (BDT.checklist_nham_so_thua_csv — ghi đè, tạo thư mục cha; đây là file duy nhất lượt này ghi, đúng chỗ người chạy chỉ
+    định). → mã thoát: 1 khi còn mẫu nghi nhầm / tờ lớp chính mang lỗi / không đối chiếu được (thiếu phân loại, tờ hỏng) / không
+    ghi được CSV, 0 khi sạch (CSV sạch chỉ còn dòng tiêu đề)."""
     kq = BDT.kiem_nham_so_thua_may(goc, ma)
     in_ra(f'Kiểm nhầm số thửa (dry-run, chỉ đọc máy này — không đẩy, không sửa CSDL): {ma} — {kq["so_to_kiem"]} tờ lớp chính, '
           f'{kq["so_phan_loai"]} thửa phân loại Bước 1')
@@ -639,6 +648,23 @@ def kiem_nham_so_thua(goc, ma, in_ra=print):
         in_ra(f'☐ tờ {t["to"]} (bộ {t["bo"]} tờ {t["to_bo"]}{nguon}): {len(t["ds"])} mẫu nghi nhầm{loi_to} — đọc lại .dgn tờ này')
         for d in t['ds']:
             in_ra(f'  • đang gán thửa {d["so_thua"]}, số khớp phân loại + diện tích {d["so_khac"]} ({d["dien_tich"]} m²)')
+    loi_csv = ''
+    if xuat_csv:
+        tep_csv = Path(xuat_csv)
+        try:
+            if str(tep_csv.parent) not in ('', '.'):
+                tep_csv.parent.mkdir(parents=True, exist_ok=True)
+            with open(tep_csv, 'w', encoding='utf-8', newline='') as f:   # newline='': CRLF của CSV không nhân đôi trên Windows
+                f.write(BDT.checklist_nham_so_thua_csv(kq, ma))
+        except OSError as e:
+            loi_csv = str(e)
+            in_ra(f'✗ checklist CSV {tep_csv}: không ghi được ({e}) — dry-run vẫn chỉ đọc, chưa đẩy / sửa gì')
+        else:
+            in_ra(f'✓ checklist CSV: {tep_csv} ({len(BDT.dong_checklist_nham_so_thua(kq, ma))} dòng dữ liệu — '
+                  'mở Excel lọc theo tờ mà đọc lại .dgn, điền hai cột cuối khi xong)')
+    if loi_csv and not (kq['so'] or kq['theo_to'] or kq['loi']):
+        in_ra('\nXong dry-run: không mẫu nghi nhầm nhưng checklist CSV không ghi được (dòng ✗ trên) — sửa đường dẫn rồi chạy lại.')
+        return 1
     if kq['so'] or kq['theo_to'] or kq['loi']:
         them = f', {len(kq["loi"])} chỗ không đối chiếu được' if kq['loi'] else ''
         in_ra(f'\nXong dry-run: {kq["so"]} mẫu nghi nhầm trên {len(kq["theo_to"])} tờ cần đọc lại .dgn{them} — '
@@ -1003,12 +1029,17 @@ def main(argv=None):
     p.add_argument('--kiem-nham-so-thua', action='store_true',
                    help='DRY-RUN hậu kiểm nhầm số thửa (#1115): chỉ đọc tờ bản đồ + Bước 1 của máy này, in checklist tờ phải đọc lại '
                         '.dgn; không cần --may-chu / phiên, không đẩy, không sửa CSDL; còn mẫu/tờ lỗi → mã thoát 1')
+    p.add_argument('--xuat-csv', metavar='FILE',
+                   help='chỉ cùng --kiem-nham-so-thua: ghi thêm checklist đọc lại .dgn ra file CSV này (ghi đè, utf-8-sig mở Excel '
+                        'Windows; cột tờ/thửa/cảnh báo/hành động đọc lại + hai cột điền tay) — mã thoát vẫn theo dry-run')
     p.add_argument('--luu-tru', action='store_true',
                    help=f'sau các mục trên: mọi file trong thư mục địa bàn mà máy chủ chưa có → cây tệp {LUU_TRU}<đường dẫn> (băm cả thư mục)')
     p.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     a = p.parse_args(argv)
+    if a.xuat_csv and not a.kiem_nham_so_thua:
+        p.error('--xuat-csv chỉ dùng cùng --kiem-nham-so-thua (checklist CSV đọc lại .dgn #1115) — không đẩy gì')
     if a.kiem_nham_so_thua:
-        return kiem_nham_so_thua(Path(a.goc), a.ma)
+        return kiem_nham_so_thua(Path(a.goc), a.ma, xuat_csv=a.xuat_csv)
     if not a.may_chu:
         p.error('--may-chu bắt buộc (trừ --kiem-nham-so-thua dry-run chỉ đọc máy này)')
     may_chu = a.may_chu.rstrip('/')
