@@ -221,6 +221,7 @@ def _zip_tay(duong, tep):
     ('ke_trong', lambda t: t.update({'bin/SHA256.txt': ''}), 'Dừng: bin/SHA256.txt trống'),
     ('ke_dong_trong', lambda t: _ke(t, lambda k: k + '\n'), "Dừng: bin/SHA256.txt có dòng lạ: ''"),
     ('ke_lap', lambda t: _ke(t, lambda k: k * 2), 'Dừng: bin/SHA256.txt có dòng lạ'),
+    ('ke_trung_hoa_thuong', lambda t: _ke(t, lambda k: k + '0' * 64 + '  Banin.exe\n'), 'Dừng: bin/SHA256.txt có dòng lạ'),
     ('ke_ten_thoat', lambda t: _ke(t, lambda k: k + '0' * 64 + "  ../it's.exe\n"), 'có dòng lạ: "' + '0' * 64 + "  ../it's.exe\""),
     ('ke_dai', lambda t: _ke(t, lambda k: k + 'Ã' * 100 + '\n'), "có dòng lạ: '" + 'Ã' * 80 + "'"),
     ('thua', lambda t: t.update({'bin/thua.exe': 'x'}), 'Dừng: bin/ không khớp bin/SHA256.txt: bin/thua.exe'),
@@ -252,6 +253,28 @@ def test_goi_la_giong_nhau(goc, lenh_gia, tmp_path, ten, tep, cau):
         assert ma == 0 and 'Gói BaNin_Drive (abc1234 2026-11-15)' in ra, loi
     else:
         assert ma == 1 and lenh == [] and f'Dừng: {cau}' in loi, loi
+
+
+def test_symlink_va_ten_trung_giong_nhau(goc, lenh_gia, tmp_path):
+    """#1029: gói có mục symlink / tên trùng khác hoa/thường — hai bản cùng dừng, không ký không chép."""
+    for ten, them, cau in [
+        ('trung', [('BaNin/SCRIPTS/A.PYD', 'ma khac', None)], 'Dừng: Gói có tên trùng (không phân biệt hoa thường): BaNin/SCRIPTS/A.PYD'),
+        ('lien_ket', [('BaNin/scripts/lien_ket.py', '/etc/passwd', 0o120777)], 'Dừng: Gói có symlink: BaNin/scripts/lien_ket.py'),
+    ]:
+        sach = tmp_path / ten
+        sach.mkdir()
+        zip_goi(sach / 'goi.zip', PHIEN_BAN + 'Chế độ: máy\n')
+        with zipfile.ZipFile(sach / 'goi.zip', 'a') as z:
+            for ten_muc, noi_dung, mode in them:
+                if mode is None:
+                    z.writestr(ten_muc, noi_dung)
+                else:
+                    muc = zipfile.ZipInfo(ten_muc)
+                    muc.create_system = 3
+                    muc.external_attr = mode << 16
+                    z.writestr(muc, noi_dung)
+        ma, ra, loi, lenh, _ = so(goc, lenh_gia, sach, ARGV)
+        assert ma == 1 and lenh == [] and cau in loi, loi
 
 
 def test_ten_khong_co_utf8_nhuong(goc, lenh_gia, tmp_path):

@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bảo mật gói cập nhật (#1029/#1034, 20/12/2026): rà các đường tải/giải nén còn
+  lại — header `private, no-store`/`nosniff` đã đủ ở mọi tuyến tệp có đăng nhập
+  hai bản (bộ cài app công khai có chữ ký, tên tệp theo bản, giữ nguyên không
+  gắn). Chỗ hở thật còn lại ở gói mã: `tach_goi` (Python `trung_tam/goi_ma.py`
+  + Rust `phat_hanh_goi/tach.rs`) từ chối mục symlink và tên trùng không phân
+  biệt hoa/thường (kể cả lặp nguyên văn) trước khi ghi tệp tách nào, bản kê
+  `bin/SHA256.txt` từ chối tên nhị phân trùng khác hoa/thường; phía nhận
+  `thay_bin` (Rust `tho`) từ chối mục symlink, tên trùng khác hoa/thường và
+  bản kê trùng tên khác hoa/thường trước khi đụng `bin/`. Thêm 4 test,
+  README 5255 → 5259 test.
 - Bảo mật phụ thuộc: xử lý 12 Dependabot alerts. `zip` 8.6.0 (10 alerts) trong
   hai crate thử nghiệm `rust/thu-nghiem/mau-word`/`mau-excel` bị kéo qua
   docx-rs 0.4.22/umya-spreadsheet 3.1.1 — docx-rs ghim rev master đã lên
