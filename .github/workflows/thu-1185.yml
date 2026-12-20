@@ -28,6 +28,9 @@ jobs:
       - name: PostgreSQL thử trên máy CI
         shell: pwsh
         run: |
+          try {
+          Get-Service -Name 'postgresql-x64-*' | ForEach-Object { Write-Host "svc $($_.Name) $($_.Status) $($_.StartType)" }
+          Write-Host "PGBIN=$env:PGBIN"
           $svc = Get-Service -Name 'postgresql-x64-*' | Select-Object -First 1
           if (-not $svc) { throw 'Không thấy dịch vụ PostgreSQL trên máy CI' }
           Set-Service -Name $svc.Name -StartupType Manual
@@ -35,11 +38,13 @@ jobs:
           (Get-Service -Name $svc.Name).WaitForStatus('Running', '00:01:00')
           $env:PGPASSWORD = 'root'
           $psql = Join-Path $env:PGBIN 'psql.exe'
+          for ($i=0; $i -lt 30; $i++) { & $psql -h 127.0.0.1 -U postgres -d postgres -tAc 'SELECT 1' 2>$null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 2 }
           & $psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE banin_dev LOGIN PASSWORD 'ci-thu' CREATEDB" -c "CREATE DATABASE banin_thu_ci OWNER banin_dev"
           if ($LASTEXITCODE -ne 0) { throw 'Tạo CSDL thử hỏng' }
           & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SHOW server_version" 
           & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SHOW timezone"
           & $psql -h 127.0.0.1 -U postgres -d postgres -tAc "SHOW lc_collate"
+          } catch { $m = ($_ | Out-String).Replace('%','%25').Replace("`r",'').Replace("`n",'%0A'); Write-Host "::error title=pg::$m"; throw }
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
@@ -99,7 +104,7 @@ jobs:
         run: |
           python -X utf8 -c @'
           import re, pathlib
-          log = pathlib.Path('pytest.log').read_text('utf-8', 'replace')
+          log = pathlib.Path('pytest.log').read_text('utf-8', 'replace') if pathlib.Path('pytest.log').exists() else ''
           # Đoạn FAILURES/ERRORS: mỗi test một mục ____ tên ____
           muc = re.split(r'\n(?=_{5,} )', log)
           dem = 0
