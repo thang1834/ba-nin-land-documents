@@ -223,5 +223,5 @@ def test_email_regex_khong_redos_va_giu_nghia_cu():
     for sai in ('a@b', 'a b@c.d', '@b.co', 'a@.co', 'a@b.', 'a@@b.co', ''):
         assert not BCD.EMAIL.match(sai), sai
     dau = time.monotonic()
-    assert not BCD.EMAIL.match('a@' + 'b.' * 20000 + '!')
+    assert not BCD.EMAIL.match('a@' + 'b.' * 20000 + '.')   # '!' là ký tự nhãn miền hợp lệ theo mẫu cũ — chuỗi hỏng phải kết thúc bằng dấu chấm
     assert time.monotonic() - dau < 1
