@@ -295,3 +295,26 @@ def test_ban_thu_thieu_chu_ky_thi_roi_ve_ban_on_dinh_moi_hon(may_khach, kho_thu)
     r = may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.1.0', 'kenh': 'thu'}).json()
     assert r['version'] == '0.2.0' and r['signature'] == 'CHU-KY'
     assert may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.2.0', 'kenh': 'thu'}).status_code == 204
+
+
+def test_nen_regex_khong_redos_va_symlink_bo_cai_ra_ngoai_bi_tu_choi(may_khach, kho_ban, goc_may_chu):
+    """CodeQL 20/12/2026: NEN possessive (py/polynomial-redos); ban.json trỏ tep là symlink ra ngoài thư mục nền → không phát."""
+    import time
+
+    from trung_tam.routers.ban_app import NEN as MAU_NEN
+    for dung in ('windows-x86_64', 'android-apk', 'android-apk-thu'):
+        assert MAU_NEN.fullmatch(dung), dung
+    for sai in ('-x', 'x-', 'x', 'a--b', 'a_b-c', '../windows-x86_64'):
+        assert not MAU_NEN.fullmatch(sai), sai
+    dau = time.monotonic()
+    assert not MAU_NEN.fullmatch('a-' + 'b-' * 20000 + '!')
+    assert time.monotonic() - dau < 1
+    ngoai = goc_may_chu / 'ngoai.exe'
+    ngoai.write_bytes(b'ngoai')
+    (kho_ban / TEP).unlink()
+    try:
+        (kho_ban / TEP).symlink_to(ngoai)
+    except OSError:
+        pytest.skip('máy này không tạo được symlink')
+    assert may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.1.0'}).status_code == 204
+    assert may_khach.get(f'/api/v1/ban-app/{NEN}/tep/{TEP}').status_code == 404

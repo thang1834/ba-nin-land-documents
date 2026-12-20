@@ -57,4 +57,14 @@ describe('dem-sua', () => {
     boTrungSo(dem, [{ ...DONG, 'Ghi chú': 'mới' }], 'Mã tờ-thửa')
     expect(Object.keys(dem['1_1']!.o)).toEqual(['Xác minh chủ'])
   })
+  it('khóa/cột __proto__ không làm bẩn prototype (CodeQL prototype-polluting-assignment)', () => {
+    const dem: DemSua = {}
+    datO(dem, '__proto__', DONG, 'Ghi chú', 'x')
+    datO(dem, '1_1', DONG, '__proto__', 'x')
+    datO(dem, 'constructor', DONG, 'Ghi chú', 'x')
+    expect(dem).toEqual({})
+    expect(({} as Record<string, unknown>)['Ghi chú']).toBeUndefined()
+    datO(dem, '1_1', DONG, 'Ghi chú', 'mới')
+    expect(thanGui(dem)).toEqual({ '1_1': { 'Ghi chú': { goc: 'cũ', moi: 'mới' } } })
+  })
 })

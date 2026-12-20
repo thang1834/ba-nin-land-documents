@@ -9,12 +9,17 @@ export interface OSua { goc: string; moi: string }
 export interface DongSua { dong: Record<string, unknown>; o: Record<string, OSua> }
 export type DemSua = Record<string, DongSua>
 
+/** Khóa/cột mang tên này gán vào object thường sẽ đổi prototype thay vì thành khóa riêng (CodeQL js/prototype-polluting-assignment):
+ *  khóa dòng/cột đến từ dữ liệu sổ — từ chối đệm ô đó thay vì làm bẩn mọi object của trang. */
+const KHOA_CAM = new Set(['__proto__', 'constructor', 'prototype'])
+
 export function chuoi(v: unknown): string {
   return v === null || v === undefined ? '' : String(v).normalize('NFC').trim()
 }
 
 /** Đặt giá trị mới cho ô (khóa, cột) của dòng `dong` (giá trị đang lưu trong sổ). Sửa tại chỗ; → đệm. */
 export function datO(dem: DemSua, khoa: string, dong: Record<string, unknown>, cot: string, moi: string): DemSua {
+  if (KHOA_CAM.has(khoa) || KHOA_CAM.has(cot)) return dem
   const m = chuoi(moi)
   const d = dem[khoa]
   const goc = d?.o[cot]?.goc ?? chuoi(dong[cot])
@@ -43,14 +48,14 @@ export function daSua(dem: DemSua, khoa: string, cot: string): boolean {
 /** Dòng đã phủ thay đổi (để kiểm quy tắc trên dòng mới — D.195). */
 export function dongPhu(d: DongSua): Record<string, unknown> {
   const out: Record<string, unknown> = { ...d.dong }
-  for (const [c, o] of Object.entries(d.o)) out[c] = o.moi
+  for (const [c, o] of Object.entries(d.o)) if (!KHOA_CAM.has(c)) out[c] = o.moi
   return out
 }
 
 /** Thân gửi máy chủ: { khóa: { cột: { goc, moi } } }. */
 export function thanGui(dem: DemSua): Record<string, Record<string, OSua>> {
   const out: Record<string, Record<string, OSua>> = {}
-  for (const [k, d] of Object.entries(dem)) out[k] = { ...d.o }
+  for (const [k, d] of Object.entries(dem)) if (!KHOA_CAM.has(k)) out[k] = { ...d.o }
   return out
 }
 

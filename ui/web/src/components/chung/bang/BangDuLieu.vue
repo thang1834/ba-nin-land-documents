@@ -214,7 +214,8 @@ function taiCsv() {
   const blob = new Blob([noiDungCsv(cot, dongLoc.value)], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = `${props.tenCsv || 'bang'}.csv`
+  const n = new Date(); const p2 = (x: number) => String(x).padStart(2, '0')
+  a.download = `${props.tenCsv || 'bang'}_${n.getFullYear()}-${p2(n.getMonth() + 1)}-${p2(n.getDate())}_${p2(n.getHours())}${p2(n.getMinutes())}.csv`  // ngày ISO cuối tên
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
 }
