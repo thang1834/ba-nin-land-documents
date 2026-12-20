@@ -124,6 +124,27 @@ def test_chay_nhanh_node_test_extension(monkeypatch, tmp_path):
     assert chay.main(str(chon_json)) == 1
 
 
+def test_chay_nhanh_dung_van_hanh_truoc_pytest(monkeypatch, tmp_path):
+    # PR #1206: Kiểm nhanh không dựng lại banin-van-hanh nên test so hai bản dùng nhị phân cũ trên máy chạy,
+    # lệch dãy lệnh khôi phục. Crate van_hanh được chọn → dựng bins+examples trước pytest, trỏ biến vào bản mới.
+    import json, os
+    goi = []
+    monkeypatch.setattr(chay, "chay", lambda cmd, **kw: goi.append(cmd) or 0)
+    monkeypatch.delenv("BANIN_VAN_HANH_RUST", raising=False)
+    chon_json = tmp_path / "chon.json"
+    chon_json.write_text(json.dumps(
+        {"pytest": ["tests/may_chu_trung_tam/test_van_hanh_rust.py"], "vitest": False,
+         "cargo": ["van_hanh"], "node_test": False, "phu_thuoc": False,
+         "can_kiem_tong": False, "ly_do": []}), encoding="utf-8")
+    assert chay.main(str(chon_json)) == 0
+    assert goi[0][:6] == ["cargo", "+stable", "build", "--release", "--locked", "-p"]
+    assert "van_hanh" in goi[0] and "--bins" in goi[0] and "--examples" in goi[0]
+    assert any("pytest" in " ".join(c) for c in goi[1:])
+    assert os.environ["BANIN_VAN_HANH_RUST"].endswith(
+        os.path.join("rust", "target", "release",
+                     "banin-van-hanh.exe" if os.name == "nt" else "banin-van-hanh"))
+
+
 def test_dependabot_khong_tu_chan():
     # 16/12/2026: 4 PR Dependabot đỏ nhanh do selector can_kiem_tong
     # (vbdlis.yml, Cargo.*, requirements-e2e) — ánh xạ tới kiểm phụ thuộc thật

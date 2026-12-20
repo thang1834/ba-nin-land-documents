@@ -27,8 +27,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   extension (câu trong dump thành no-op), rồi mới `pg_restore`; máy
   không có gói thì bỏ qua, dump cũ vẫn khôi phục như trước. Khóa thứ
   tự lệnh trong test parity `test_khoi_phuc_vao_csdl_moi_va_kho_tep`,
-  docs `quan-tri-may-chu.md` mục 3; không thêm/bỏ test, README giữ
-  5293. Sau deploy chạy lại `sudo banin-van-hanh khoi-phuc --thu` để
+  docs `quan-tri-may-chu.md` mục 3. Kiểm nhanh đầu tiên đỏ 23 ca parity
+  vì `chay_test_nhanh.py` không dựng lại `banin-van-hanh` (test dùng nhị
+  phân cũ trên máy chạy) — nay crate `van_hanh` được chọn thì dựng
+  bins+examples trước pytest và trỏ `BANIN_VAN_HANH_RUST` vào bản mới,
+  thêm 1 test khóa thứ tự này, README 5293 → 5294. Sau deploy chạy lại `sudo banin-van-hanh khoi-phuc --thu` để
   chứng minh khôi phục đạt.
 
 - Docs bookkeeping token #1049 (21/12/2026): `docs/giao-dien.md` bổ sung mục
