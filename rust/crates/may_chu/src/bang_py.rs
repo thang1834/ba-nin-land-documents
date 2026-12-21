@@ -115,6 +115,7 @@ pub const TEN_DOI_TUONG: &[(&str, &str)] = &[
     ("kiem_trung", "kiểm trùng"),
     ("ho_so", "hồ sơ"),
     ("sheet_tdp_drive", "sheet TDP trên Drive"),
+    ("vbdlis_tien_do", "tiến độ VBDLIS"),
 ];
 pub const NHAT_KY_BANG_CUA: &[(&str, &str)] = &[
     ("ra_soat_dong", "ra_soat_dong"),
@@ -197,6 +198,9 @@ pub const TEN_O: &[(&str, &str)] = &[
     ("md5", "MD5 file sheet"),
     ("so_o", "Số ô đã ghi"),
     ("sao_luu", "Bản sao lưu trước ghi"),
+    ("dot", "Đợt"),
+    ("ghi", "Số TB đã ghi"),
+    ("bo_qua", "Số TB bỏ qua"),
 ];
 pub const TEN_NGUON: &[(&str, &str)] = &[
     ("tay", "Sửa tay"),

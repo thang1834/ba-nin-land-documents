@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa 3 test cửa Rust đỏ Kiểm tổng #742 (21/12/2026, run 50764349128
+  trên main d632474: 3 failed / 5268 passed / 23 skipped): đợt sửa
+  #741 khai tên đối tượng/ô VBDLIS trong `nhat_ky_xem.py` nhưng chưa
+  sinh lại bảng hằng Rust, nên `bang_py.rs` thiếu 4 dòng và
+  `GET /api/v1/nhat-ky/loc` phía Rust trả `doi_tuong` lệch bản
+  Python. Sinh lại bằng `python -X utf8 rust/crates/may_chu/bang_py.py`
+  (thêm `vbdlis_tien_do` vào `TEN_DOI_TUONG`, `dot`/`ghi`/`bo_qua`
+  vào `TEN_O`). Không thêm/bớt test (README giữ 5294).
+
 - Sửa 4 test đỏ Kiểm tổng #741 (21/12/2026, run 50750902073 trên main
   3d964c9: 4 failed / 5267 passed / 23 skipped): tuyến đẩy tiến độ
   VBDLIS `POST .../vbdlis/tien-do` (#1182) thiếu nhật ký kiểm toán —
