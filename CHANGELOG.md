@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 27 theo mô-đun (#1045, 22/12/2026):
+  `scripts/ocr_rust.py` chuyển định danh nội bộ sang tiếng Anh
+  (`ENV_NAME`/`ENV_ORT`/`MODE`/`DIFFS`, `FRAME_TOLERANCE`/
+  `SCORE_TOLERANCE`, `_ort_library`/`_load_reader`/`_wrap_code`/
+  `_frame_differs`, `ENV_CODE`/`CODE_MODE`/`CODE_DIFFS`/
+  `CODE_FALLBACKS`, tham số `mode`/`namespace`/`name`/
+  `diff_kinds`/`thread_count`); chỗ gọi ở `scripts/doi_ten_gcn.py`,
+  `scripts/may_chu/goi_y_ma.py`, `rust/so_buoc4.py`,
+  `rust/so_gd5.py` và test cập nhật `mode=`/`namespace=` theo. Tên
+  file, hàm công khai `chon_*`/`so_dong`, biến môi trường
+  `BANIN_OCR_RUST`/`BANIN_MA_RUST`/`BANIN_ORT_TEP`, khóa đếm lệch,
+  khóa không gian tên `toa_do`, tên hàm Rust và câu log giữ nguyên.
+  Không thêm/bỏ test (README giữ nguyên).
+
 - Tên tiếng Anh đợt 20 theo mô-đun (#1045, 22/12/2026):
   `scripts/anh_rust.py` chuyển định danh nội bộ sang tiếng Anh
   (`ENV_NAME`/`MODE`, `CORNER_TOLERANCE`/`PIXEL_TOLERANCE`/
