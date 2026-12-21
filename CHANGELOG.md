@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Community standards (21/12/2026): thêm `CODE_OF_CONDUCT.md` (theo
+  Contributor Covenant 2.1, kèm quy tắc không đăng dữ liệu đất đai thật) và
+  `ACCESSIBILITY.md` (mục tiêu WCAG 2.2 AA, giới hạn đã biết, cách báo lỗi
+  tiếp cận), đều tiếng Anh. Hai mục còn thiếu trong checklist Community
+  standards của GitHub; các mục Description/README/Contributing/License/
+  Security policy/issue + PR template đã có sẵn. Không đổi code/hành vi.
 - Tên tiếng Anh đợt 5 theo mô-đun (#1045, 21/12/2026):
   `scripts/doi_chieu_lech_tdp.py` + `tests/test_doi_chieu_lech_tdp.py`
   chuyển định danh/comment/docstring nội bộ sang tiếng Anh
