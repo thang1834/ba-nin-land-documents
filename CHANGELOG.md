@@ -25,9 +25,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   TIME_WAIT cạn cổng ephemeral trên Windows. Nay mọi lời gọi một lần
   đi qua `http_that.goi` — pool dùng chung của tiến trình test,
   keep-alive hạn 1 giây như các khách socket thật khác; test hồi quy
-  cấm `httpx.get/post/...` ngoài pool. Thêm 1 test (README 5297 →
-  5298).
+  cấm `httpx.get/post/...` ngoài pool. Thêm 1 test (README 5298 →
+  5299 sau khi gộp main #1219).
 
+- Tối ưu `GET …/ban-do/tim-chu` chậm (21/12/2026; báo cáo ntfy:
+  trung bình 4.535 ms, tối đa 16.435 ms, 44 lượt — số đo trên bản
+  trước khi nhớ đệm xứ đồng lên VPS): tên chủ và tên xứ đồng nay
+  bỏ dấu + xếp một lần thành chỉ mục nhớ theo mốc dữ liệu ghép /
+  dấu vân tay danh sách tờ (Python + Rust parity), mỗi lượt gõ chỉ
+  quét chuỗi đã bỏ dấu. Đo giả lập 15.622 thửa + 313 tờ: quét tên
+  chủ ~207–242 ms → ~15–18 ms/lượt, xứ đồng ~178 ms → ~15 ms/lượt;
+  kết quả/thứ tự/tổng giữ nguyên (test khóa so với bản quét trực
+  tiếp). Thêm 1 test (README 5297 → 5298).
 - Khôi phục CSDL, lỗi `COMMENT ON EXTENSION` (21/12/2026, issue #1076):
   sau deploy ac20db61, `khoi-phuc --thu` qua được `CREATE EXTENSION`
   (tạo trước bằng `postgres` ở #1206) nhưng dừng ở

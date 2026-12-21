@@ -374,8 +374,10 @@ struct Nho {
     gon: Lru<(i64, String), HashMap<String, Ban>>,
     /// thân GET …/ban-do/to theo khóa đầu vào
     mot: Lru<String, Ban>,
-    /// xứ đồng mọi tờ cho tim_chu theo (địa bàn, dấu vân tay danh sách tờ)
-    xd: Lru<(i64, u64), Arc<Vec<(String, V)>>>,
+    /// chỉ mục xứ đồng mọi tờ cho tim_chu theo (địa bàn, dấu vân tay danh sách tờ) — tên đã bỏ dấu sẵn
+    xd: Lru<(i64, u64), Arc<Vec<bd::MucXuDong>>>,
+    /// chỉ mục tên chủ cho tim_chu theo (địa bàn, mốc dữ liệu ghép) — tên đã bỏ dấu + xếp sẵn
+    tim: Lru<(i64, Moc), Arc<Vec<bd::MucTim>>>,
     /// tập mã tờ-thửa trên bản đồ theo (địa bàn, dấu vân tay nguồn tờ) — sheet "không có số thửa trong tờ bản đồ"
     ma_bd: Lru<(i64, u64), Arc<HashSet<String>>>,
 }
@@ -394,6 +396,7 @@ static NHO: LazyLock<Mutex<Nho>> = LazyLock::new(|| {
         gon: Vec::new(),
         mot: Vec::new(),
         xd: Vec::new(),
+        tim: Vec::new(),
         ma_bd: Vec::new(),
     })
 });
@@ -496,12 +499,21 @@ pub fn cat_mot(k: String, b: Ban) {
 }
 
 /// Xứ đồng của mọi tờ (tim_chu) đã tính theo dấu vân tay danh sách tờ — bản vẽ đổi thì dấu đổi, không bao giờ cũ.
-pub fn lay_xd(db: i64, dau: u64) -> Option<Arc<Vec<(String, V)>>> {
+pub fn lay_xd(db: i64, dau: u64) -> Option<Arc<Vec<bd::MucXuDong>>> {
     lay(&mut nho().xd, &(db, dau))
 }
 
-pub fn cat_xd(db: i64, dau: u64, v: Arc<Vec<(String, V)>>) {
+pub fn cat_xd(db: i64, dau: u64, v: Arc<Vec<bd::MucXuDong>>) {
     cat(&mut nho().xd, (db, dau), v, NHO_DL);
+}
+
+/// Chỉ mục tên chủ đã dựng theo mốc dữ liệu ghép — dữ liệu đổi thì mốc đổi, không bao giờ cũ.
+pub fn lay_tim(db: i64, moc: &Moc) -> Option<Arc<Vec<bd::MucTim>>> {
+    lay(&mut nho().tim, &(db, *moc))
+}
+
+pub fn cat_tim(db: i64, moc: Moc, v: Arc<Vec<bd::MucTim>>) {
+    cat(&mut nho().tim, (db, moc), v, NHO_DL);
 }
 
 /// Tập mã tờ-thửa có trên bản đồ đã tính theo dấu vân tay nguồn tờ — bản vẽ đổi thì dấu đổi, không bao giờ cũ.
