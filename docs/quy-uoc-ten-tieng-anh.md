@@ -123,6 +123,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
 
 
 
+   Đợt 15 (22/12/2026): `scripts/kiem_cong_van_hanh.py` +
+   `tests/test_kiem_cong_van_hanh.py` — định danh nội bộ sang tiếng
+   Anh (`check_gates`/`read_env`, `PRINTABLE_SWITCHES`/
+   `BACKGROUND_TIMERS`/`GATE_CODES`/`REAL_MACHINE_TASKS`); tên file,
+   cờ CLI + metavar `GOC`/`TEP_ENV`/`TRANG_THAI`/`CHI`, `--help`
+   (giống hệt từng byte), khóa JSON trạng thái/kết quả, dòng in và
+   mã thoát giữ nguyên.
    Đợt VBDLIS export (22/12/2026): `scripts/vbdlis_xuat_du_lieu.py` —
    định danh/docstring nội bộ sang tiếng Anh (`notices_json`/
    `config_json`/`batch_name`/`part_count`/`output_dir`/
