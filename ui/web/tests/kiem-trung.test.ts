@@ -65,7 +65,7 @@ describe('nhomCanhBao / nhanCanhBao — dạng trả về → cảnh báo', () =
       expect(nhanCanhBao(g)).toBe('Already in 3 other places')
       expect(nhanCanhBao(g.slice(0, 1))).toBe('Already in Record intake')
       expect(ariaCanhBao(g)).toBe('Duplicate warning — already in 3 other places, click to view 3 records')
-      const la = nhomCanhBao({ nhom: [{ ma: 'nhom_la', ds: [{ nhan: 'X', khop: ['khoa_la'] }], con_nua: false }] }, [])
+      const la = nhomCanhBao({ nhom: [{ ma: 'nhom_la', ds: [{ nhan: 'X', phu: '', khop: ['khoa_la'] }], con_nua: false }] }, [])
       expect(la[0]!.tieuDe).toBe('nhom_la')
       expect(la[0]!.ds[0]!.phu).toBe('matches khoa_la')
     } finally { datNgonNgu('vi') }
