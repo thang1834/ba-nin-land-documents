@@ -19,15 +19,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 ## [Unreleased]
 
 - Tên tiếng Anh đợt 20 theo mô-đun (#1045, 22/12/2026):
-  `scripts/xuat_dia_ban_app.py` chuyển định danh nội bộ sang tiếng
-  Anh (`rust_exit`, `parser`/`args`, `output`/`root` qua
-  `dest=`/`metavar=`, `payload`, `output_path`/`temp_path`,
-  `locality`), docstring/comment tiếng Anh; tên file, cờ CLI
-  `--ra`/`--goc` + metavar `RA`/`GOC` (`--help` giống hệt từng
-  byte), khóa JSON địa bàn, dòng in, mã thoát, hậu tố tệp tạm
-  `.tam` và tên nhập từ `config`/`lenh_rust` giữ nguyên. Thêm test
-  `test_export_cli_keeps_vietnamese_flags_and_help` khóa cờ/metavar
-  trong `--help`. README 5309 → 5310 test.
+  `scripts/anh_rust.py` chuyển định danh nội bộ sang tiếng Anh
+  (`ENV_NAME`/`MODE`, `CORNER_TOLERANCE`/`PIXEL_TOLERANCE`/
+  `PIXEL_RATIO`, `_choose`/`_count_mismatch`, tham số
+  `name`/`compare`/`module`/`mode`/`kind`/`corners`); chỗ gọi ở
+  `tests/test_anh_rust.py` + `rust/so_gd5.py` cập nhật `module=`/
+  `mode=`, selector Kiểm nhanh ánh xạ script đo tay
+  `rust/so_gd5.py` sang `tests/test_anh_rust.py` thay vì chặn Kiểm
+  tổng. Tên file, hàm công khai, bộ đếm `LECH`/`NHUONG` + khóa
+  lệch, biến môi trường `BANIN_ANH_RUST`, tên hàm Rust `anh_*`,
+  chuỗi log và tên nhập từ `loi_rust` giữ nguyên. Không thêm/bỏ
+  test (README giữ nguyên).
 
 - i18n log/tải lên/biểu đồ dùng chung (#1046, 22/12/2026): chữ mặc định
   của `LogView` (lọc cảnh báo/lỗi, tải log, đang đọc trang, số mục,

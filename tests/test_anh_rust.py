@@ -66,8 +66,8 @@ GOC_A = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
 def test_tat_la_nguyen_ban_python(monkeypatch):
     monkeypatch.setattr(AR, '_M', None)                                      # bộ test có thể chạy với BANIN_ANH_RUST=1 / so
     py, m = _py(GOC_A), Gia(tra=None)
-    assert AR.goc_tu_do(b'x', 'GT', py, m=m, che_do='0') == GOC_A and m.goi == 0 and len(py.dem) == 1
-    assert AR.goc_tu_do(b'x', 'GT', py, m=None, che_do='1') == GOC_A          # không có module
+    assert AR.goc_tu_do(b'x', 'GT', py, module=m, mode='0') == GOC_A and m.goi == 0 and len(py.dem) == 1
+    assert AR.goc_tu_do(b'x', 'GT', py, module=None, mode='1') == GOC_A          # không có module
     f = toa_do.khung_dong
     assert OR.chon_khung_dong(f, m=Gia(), che_do='0') is f
     assert OR.chon_khung_dong(f, m=Gia(), che_do='1') is f                     # module bản cũ, không có ocr_khung_dong
@@ -77,12 +77,12 @@ def test_che_do_1_nhuong_khi_khong_chac_hay_loi():
     the = np.zeros((54, 86, 3), np.uint8)
     rust = np.full_like(the, 7)
     AR.NHUONG.clear()
-    assert (AR.lam_ro_the(the, _py(the), m=Gia(tra=rust.tobytes()), che_do='1') == 7).all()
-    assert not AR.lam_ro_the(the, _py(the), m=Gia(nem=KhongChac('x')), che_do='1').any()
-    assert not AR.lam_ro_the(the, _py(the), m=Gia(nem=RuntimeError('hỏng')), che_do='1').any()
+    assert (AR.lam_ro_the(the, _py(the), module=Gia(tra=rust.tobytes()), mode='1') == 7).all()
+    assert not AR.lam_ro_the(the, _py(the), module=Gia(nem=KhongChac('x')), mode='1').any()
+    assert not AR.lam_ro_the(the, _py(the), module=Gia(nem=RuntimeError('hỏng')), mode='1').any()
     assert AR.NHUONG['lam_ro_the'] == 2
     py, m = _py(180), Gia(tra=90)            # chiều thẻ: chế độ 1 vẫn bản Python (kiểm chéo 23/11/2026), không gọi bản Rust
-    assert AR.xoay_the(the, py, m=m, che_do='1') == 180 and m.goi == 0
+    assert AR.xoay_the(the, py, module=m, mode='1') == 180 and m.goi == 0
 
 
 def test_che_do_so_tra_python_va_dem_lech():
@@ -90,12 +90,12 @@ def test_che_do_so_tra_python_va_dem_lech():
     jpeg = cv2.imencode('.jpg', np.zeros((8, 8, 3), np.uint8))[1].tobytes()
     lech = [[v + 0.01 for v in p] for p in GOC_A]
     gan = [[v + 0.001 for v in p] for p in GOC_A]
-    assert AR.goc_tu_do(jpeg, 'GCN', _py(GOC_A), m=Gia(tra=gan), che_do='so') == GOC_A
-    assert AR.goc_tu_do(jpeg, 'GCN', _py(GOC_A), m=Gia(tra=lech), che_do='so') == GOC_A
-    assert AR.goc_tu_do(jpeg, 'GCN', _py(None), m=Gia(tra=GOC_A), che_do='so') is None
-    assert AR.goc_tu_do(jpeg, 'GCN', _py(GOC_A), m=Gia(nem=KhongChac()), che_do='so') == GOC_A
+    assert AR.goc_tu_do(jpeg, 'GCN', _py(GOC_A), module=Gia(tra=gan), mode='so') == GOC_A
+    assert AR.goc_tu_do(jpeg, 'GCN', _py(GOC_A), module=Gia(tra=lech), mode='so') == GOC_A
+    assert AR.goc_tu_do(jpeg, 'GCN', _py(None), module=Gia(tra=GOC_A), mode='so') is None
+    assert AR.goc_tu_do(jpeg, 'GCN', _py(GOC_A), module=Gia(nem=KhongChac()), mode='so') == GOC_A
     the = np.zeros((54, 86, 3), np.uint8)
-    assert AR.xoay_the(the, _py(0), m=Gia(tra=180), che_do='so') == 0
+    assert AR.xoay_the(the, _py(0), module=Gia(tra=180), mode='so') == 0
     assert dict(AR.LECH) == {'goc_tu_do:goc': 1, 'goc_tu_do:ket_luan': 1, 'xoay_the:chieu': 1}
 
 
@@ -181,14 +181,14 @@ def test_goc_tu_do_trung_ban_python(m, loai, vat, q):
     jpeg = _dan(None, vat(), q)
     py = CG.goc_tu_do(jpeg, loai)
     AR.LECH.clear()
-    assert AR.goc_tu_do(jpeg, loai, CG.goc_tu_do, m=m, che_do='1') == py
+    assert AR.goc_tu_do(jpeg, loai, CG.goc_tu_do, module=m, mode='1') == py
     assert py is not None
-    AR.goc_tu_do(jpeg, loai, CG.goc_tu_do, m=m, che_do='so')
+    AR.goc_tu_do(jpeg, loai, CG.goc_tu_do, module=m, mode='so')
     assert not AR.LECH
 
 
 def test_goc_tu_do_anh_khong_giai_duoc(m):
-    assert AR.goc_tu_do(b'khong phai jpeg', 'GT', CG.goc_tu_do, m=m, che_do='1') is None
+    assert AR.goc_tu_do(b'khong phai jpeg', 'GT', CG.goc_tu_do, module=m, mode='1') is None
 
 
 @pytest.mark.parametrize('w, h', [(2000, 1), (1, 2000), (2, 2000)])
@@ -200,7 +200,7 @@ def test_goc_tu_do_dai_hep_nhuong_python(m, w, h):
     with pytest.raises(m.KhongChac):
         m.anh_goc_tu_do(img.tobytes(), w, h, True)
     with pytest.raises(cv2.error):
-        AR.goc_tu_do(jpeg, 'GT', CG.goc_tu_do, m=m, che_do='1')
+        AR.goc_tu_do(jpeg, 'GT', CG.goc_tu_do, module=m, mode='1')
 
 
 def test_nan_goc_la_nhuong_python(m):
@@ -220,10 +220,10 @@ def test_xoay_the_lam_ro_trung_ban_python(m):
         assert THE.xoay_the(t) == do
         assert m.anh_xoay_the(t.tobytes(), t.shape[1], t.shape[0]) == do
     AR.LECH.clear()
-    AR.xoay_the(the, THE.xoay_the, m=m, che_do='so')
-    r = AR.lam_ro_the(the, THE.lam_ro_the, m=m, che_do='1')
+    AR.xoay_the(the, THE.xoay_the, module=m, mode='so')
+    r = AR.lam_ro_the(the, THE.lam_ro_the, module=m, mode='1')
     assert r.shape == the.shape and AR.so_anh(THE.lam_ro_the(the), r) == ''
-    AR.lam_ro_the(the, THE.lam_ro_the, m=m, che_do='so')
+    AR.lam_ro_the(the, THE.lam_ro_the, module=m, mode='so')
     assert not AR.LECH
 
 
@@ -231,16 +231,16 @@ def test_xoay_the_khong_mrz_khong_qr_nhuong_python(m):
     t = np.full((638, 1012, 3), 200, np.uint8)
     with pytest.raises(m.KhongChac):
         m.anh_xoay_the(t.tobytes(), 1012, 638)
-    assert AR.xoay_the(t, THE.xoay_the, m=m, che_do='1') == THE.xoay_the(t)
+    assert AR.xoay_the(t, THE.xoay_the, module=m, mode='1') == THE.xoay_the(t)
 
 
 def test_nan_trung_ban_python(m):
     im = Image.fromarray(_giay()[..., ::-1].copy())
     q = [[0.05, 0.02], [0.93, 0.06], [0.97, 0.98], [0.02, 0.9]]
-    r = AR.nan(im, q, NAN.nan, m=m, che_do='1')
+    r = AR.nan(im, q, NAN.nan, module=m, mode='1')
     assert r.size == NAN.nan(im, q).size and AR.so_anh(np.asarray(NAN.nan(im, q)), np.asarray(r)) == ''
     with pytest.raises(ValueError):                                          # vùng quá hẹp: bản Python báo câu của nó
-        AR.nan(im, [[0.1, 0.1], [0.11, 0.1], [0.11, 0.11], [0.1, 0.11]], NAN.nan, m=m, che_do='1')
+        AR.nan(im, [[0.1, 0.1], [0.11, 0.1], [0.11, 0.11], [0.1, 0.11]], NAN.nan, module=m, mode='1')
     with pytest.raises(m.KhongChac):
         m.anh_nan(b'123', 2, 2, q)                                           # sai cỡ
 

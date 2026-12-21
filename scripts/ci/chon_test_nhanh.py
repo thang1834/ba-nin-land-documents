@@ -105,6 +105,11 @@ def chon(files):
             # Kiểm tổng trước deploy vẫn là cổng cuối cho nâng phụ thuộc
             phu_thuoc = True; cargo.add("may_chu")
             pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py"); continue
+        if f == "rust/so_gd5.py":
+            # script đo tay so phần ảnh/OCR Python/Rust trên ảnh thật, không
+            # thuộc workspace/bản dựng, Kiểm tổng không chạy nó: phần ảnh
+            # kiểm bằng test anh_rust
+            pytest.add("tests/test_anh_rust.py"); continue
         if f == "rust/so_buoc4.py":
             # script đo tay so Bước 4 Python/Rust, không thuộc workspace/bản dựng,
             # Kiểm tổng không chạy nó: chấm điểm bộ chuẩn kiểm bằng test OCR

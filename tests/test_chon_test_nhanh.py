@@ -43,6 +43,10 @@ def test_rust_crate_va_file_la():
     # OCR (chấm bộ chuẩn) thay vì tự chặn Kiểm tổng (đợt 17 #1045)
     r = chon.chon(["rust/so_buoc4.py"])
     assert r["pytest"] == ["tests/test_ocr_modules.py"] and not r["can_kiem_tong"], r
+    # rust/so_gd5.py cũng là script đo tay ngoài workspace/bản dựng: ánh xạ
+    # test phần ảnh thay vì tự chặn Kiểm tổng (đợt 20 #1045)
+    r = chon.chon(["rust/so_gd5.py"])
+    assert r["pytest"] == ["tests/test_anh_rust.py"] and not r["can_kiem_tong"], r
 
 def test_workflow_kiem_nhanh_khong_tu_chan():
     r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])
