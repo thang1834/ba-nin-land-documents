@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 28 theo mô-đun (#1045, 22/12/2026):
+  `scripts/thong_bao_kq.py` chuyển định danh nội bộ sang tiếng Anh
+  (`_text`/`_json_value`/`_export_rust`/`_ranges`/`_print_details`,
+  `ledger`/`record_ids`/`by_record`/`next_number`/`issued`/`skipped`,
+  `lookup_type`/`map_sheet_parcel`/`filled`/`rows_of_record`,
+  `payload`/`command`/`summary`/`still_blank`/`reused`); chỗ gọi ở
+  `tests/test_don_rust.py`, `tests/test_thong_bao_kq.py`,
+  `tests/test_thong_bao_rust.py` và comment ở `trung_tam/day_len.py`
+  cập nhật theo. Tên file, hàm công khai parity Rust/chỗ gọi
+  (`xuat`/`du_lieu_don`/`du_lieu_dong`/`cap_so`/`doc_so`/
+  `don_da_luu`/`bu_o_trong`/`gop`/`ten_file`/`duong_dan`), khóa sổ
+  số/tóm tắt JSON, tên file Word, dòng in và câu lỗi giữ nguyên.
+  Không thêm/bỏ test (README giữ nguyên).
+
 - Tên tiếng Anh đợt 27 theo mô-đun (#1045, 22/12/2026):
   `scripts/ocr_rust.py` chuyển định danh nội bộ sang tiếng Anh
   (`ENV_NAME`/`ENV_ORT`/`MODE`/`DIFFS`, `FRAME_TOLERANCE`/

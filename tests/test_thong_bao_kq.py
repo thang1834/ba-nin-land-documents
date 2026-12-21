@@ -53,7 +53,7 @@ def test_doc_so_hong_bao_loi(tmp_path):
 
 def test_ten_file_va_khoang():
     assert TB.ten_file('/x/BaoCao_ThuThap_OCR_an_duc_ddk_16-11-2026_10h30.xlsx') == 'ThongBao_KetQua_an_duc_ddk_16-11-2026_10h30.docx'
-    assert TB._khoang([7, 1, 2, 3]) == '1–3, 7'
+    assert TB._ranges([7, 1, 2, 3]) == '1–3, 7'
 
 
 # ---------------------------------------------------------------- dữ liệu
