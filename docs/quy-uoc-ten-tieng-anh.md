@@ -80,6 +80,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `_load_saved_raw`); tên file, cờ CLI + metavar `duong_dan`, chuỗi in ra,
    `--help` (giống hệt từng byte), khóa JSON báo cáo và khóa schema raw dùng
    chung với `ban_do` giữ nguyên, tên nhập từ `ban_do` chờ đợt của mô-đun đó.
+   Đợt 5 (21/12/2026): `scripts/doi_chieu_lech_tdp.py` +
+   `tests/test_doi_chieu_lech_tdp.py` — định danh/comment/docstring nội bộ
+   sang tiếng Anh (`_mask_values`/`MAX_PRINTED_ROWS`/`CSV_COLUMNS`,
+   `_row`/`_make_file`/`_attach_cached_values`, tên test tiếng Anh); tên file,
+   cờ CLI + metavar `tep`/`BAO_CAO`, chuỗi in ra, `--help` (giống hệt từng
+   byte), khóa CSV/JSON báo cáo và tên nhập từ `trung_tam.doi_chieu_lech_tdp`
+   (`doi_chieu` — chờ đợt riêng của mô-đun đó) giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
