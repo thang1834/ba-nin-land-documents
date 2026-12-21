@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- DoS đường tệp, trần giải nén còn thiếu (#1029, 21/12/2026): rà mọi
+  đường giải nén — gói vùng tạm máy thợ, ZIP hồ sơ quét, file Office và
+  thân lớn đã có trần/stream từ các đợt trước; hai chỗ chưa có trần
+  nay đã chặn ở cả Python lẫn Rust: JSON một tờ bản đồ gzip giải nén
+  tối đa 64 MB (tờ thật vài trăm KB, đọc có trần không nạp RAM), gói
+  phát hành `tach_goi` tối đa 50.000 mục / 2 GB giải nén / tỉ lệ nén
+  200× như gói máy thợ (gói thật ~256 MB), đếm byte thực khi tách nên
+  header khai nhỏ cũng bị chặn. Trần ZIP ingest 4 GB/5.000 mục/200× và
+  trần thân theo tuyến giữ nguyên — hạ tiếp cần số đo gói/payload thật,
+  chưa đoán. Thêm 1 test khóa trần hai bản (README 5299 → 5300 sau khi gộp main #1219/#1222).
 - Flake CI cạn socket WinError 10048/10053/10054 (21/12/2026, issue
   #1164/#1192/#1140/#1139): 25 lời gọi `httpx.get/post` một lần trong
   tests (vòng chờ máy chủ thử bật gọi mỗi 50 ms là nguồn chính) tạo
