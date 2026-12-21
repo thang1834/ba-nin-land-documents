@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Khôi phục CSDL, lỗi `COMMENT ON EXTENSION` (21/12/2026, issue #1076):
+  sau deploy ac20db61, `khoi-phuc --thu` qua được `CREATE EXTENSION`
+  (tạo trước bằng `postgres` ở #1206) nhưng dừng ở
+  `COMMENT ON EXTENSION pg_stat_statements` — `pg_restore --role banin`
+  không phải owner của extension (owner là `postgres`). Nay cả bản
+  Python lẫn Rust đọc danh sách `pg_restore -l` trước khi tạo CSDL,
+  bỏ mục `COMMENT - EXTENSION` (chỉ là mô tả, không mất dữ
+  liệu/quyền), ghi danh sách đã lọc ra tệp tạm `postgres` đọc được và
+  khôi phục bằng `-L`; dump không có mục đó thì khôi phục như cũ.
+  Thêm 1 test parity hai bản (README 5296 → 5297 sau khi gộp main #1216). Chưa chứng minh
+  trên máy chủ thật: cần gộp + deploy rồi chạy lại `khoi-phuc --thu`.
 - Sheet con "không có số thửa trong tờ bản đồ" trong thẻ Cần quy chủ
   của trang Bản đồ (21/12/2026, Walter yêu cầu cho TDP Mỏ Thổ — làm
   trong hệ thống, không sửa file Drive): tab thứ hai cạnh Cần quy

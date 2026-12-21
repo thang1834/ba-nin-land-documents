@@ -564,22 +564,81 @@ fn tai_ban_csdl(dr: &mut DriveRest, ban: Option<&str>, dich: &Path, kiem_co: boo
     Ok(ten(b))
 }
 
+/// `_loc_danh_sach_khoi_phuc`: bỏ mục COMMENT ON EXTENSION khỏi danh sách `pg_restore -l` (extension tạo trước bằng
+/// postgres nên owner là postgres; pg_restore --role banin chạy COMMENT sẽ dừng `must be owner of extension` —
+/// thử khôi phục 21/12/2026). Comment chỉ là mô tả, bỏ không mất dữ liệu/quyền nào.
+fn loc_danh_sach_khoi_phuc(dong: &[String]) -> Vec<String> {
+    dong.iter()
+        .filter(|d| {
+            let mut phan = d.splitn(2, "; ");
+            let (Some(so), Some(con)) = (phan.next(), phan.next()) else {
+                return true;
+            };
+            !(so.bytes().all(|c| c.is_ascii_digit())
+                && con.split_whitespace().collect::<Vec<_>>().windows(5).next().is_some_and(|w| {
+                    w[0].bytes().all(|c| c.is_ascii_digit())
+                        && w[1].bytes().all(|c| c.is_ascii_digit())
+                        && w[2] == "COMMENT"
+                        && w[3] == "-"
+                        && w[4] == "EXTENSION"
+                }))
+        })
+        .cloned()
+        .collect()
+}
+
 fn khoi_phuc_csdl(dump: &Path, ten_csdl: &str) -> Kq<()> {
     if co_csdl(ten_csdl)? {
         return Err(Loi::Thoat(format!(
             "CSDL {ten_csdl} đã có — khôi phục chỉ vào CSDL mới (xóa trước nếu chắc chắn: sudo -u postgres dropdb {ten_csdl})"
         )));
     }
-    lenh::chay(&lenh::ds(&["runuser", "-u", "postgres", "--", "createdb", "-O", CSDL, ten_csdl]))?;
-    // Như bản Python: tạo trước pg_stat_statements bằng postgres (superuser), không thì pg_restore --role banin dừng ở
-    // CREATE EXTENSION trong dump; máy không có gói extension thì bỏ qua.
-    psql(
-        "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_stat_statements') \
-         THEN EXECUTE 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'; END IF; END $$",
-        ten_csdl,
-    )?;
-    lenh::chay_vao_tep(
-        &lenh::ds(&[
+    let ra_danh_sach = lenh::bat_vao_tep(&lenh::ds(&["runuser", "-u", "postgres", "--", "pg_restore", "-l"]), dump)?.ra_chu()?;
+    let danh_sach: Vec<String> = py::splitlines(&ra_danh_sach).into_iter().map(String::from).collect();
+    let loc = loc_danh_sach_khoi_phuc(&danh_sach);
+    let tep_loc = if loc.len() != danh_sach.len() {
+        let mut duong = None;
+        for thu in 0..100 {
+            let p = std::env::temp_dir().join(format!(
+                "banin-khoi-phuc-{}-{}.list",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0)
+                    + thu
+            ));
+            match fs::OpenOptions::new().write(true).create_new(true).open(&p) {
+                Ok(mut f) => {
+                    use std::io::Write;
+                    f.write_all((loc.join("\n") + "\n").as_bytes())
+                        .map_err(|e| Loi::os(&e, Some(&p.to_string_lossy())))?;
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = fs::set_permissions(&p, fs::Permissions::from_mode(0o644));
+                    }
+                    duong = Some(p);
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(Loi::os(&e, Some(&p.to_string_lossy()))),
+            }
+        }
+        duong
+    } else {
+        None
+    };
+    let kq = (|| -> Kq<()> {
+        lenh::chay(&lenh::ds(&["runuser", "-u", "postgres", "--", "createdb", "-O", CSDL, ten_csdl]))?;
+        // Như bản Python: tạo trước pg_stat_statements bằng postgres (superuser), không thì pg_restore --role banin dừng ở
+        // CREATE EXTENSION trong dump; máy không có gói extension thì bỏ qua.
+        psql(
+            "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_stat_statements') \
+             THEN EXECUTE 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'; END IF; END $$",
+            ten_csdl,
+        )?;
+        let mut lenh_phuc = lenh::ds(&[
             "runuser",
             "-u",
             "postgres",
@@ -591,9 +650,17 @@ fn khoi_phuc_csdl(dump: &Path, ten_csdl: &str) -> Kq<()> {
             CSDL,
             "-d",
             ten_csdl,
-        ]),
-        dump,
-    )
+        ]);
+        if let Some(p) = &tep_loc {
+            lenh_phuc.push("-L".into());
+            lenh_phuc.push(p.to_string_lossy().into_owned());
+        }
+        lenh::chay_vao_tep(&lenh_phuc, dump)
+    })();
+    if let Some(p) = &tep_loc {
+        let _ = fs::remove_file(p);
+    }
+    kq
 }
 
 /// `tai_kho_tep(dr, dich, mau)` → (số tệp tải, số tệp trên Drive)

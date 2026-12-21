@@ -113,6 +113,27 @@ pub fn chay_vao_tep(lenh: &[String], vao: &Path) -> Kq<()> {
     Ok(())
 }
 
+/// `subprocess.run(lenh, check=True, stdin=<file>, capture_output=True, text=True)`: stdin là file, bắt stdout/stderr.
+pub fn bat_vao_tep(lenh: &[String], vao: &Path) -> Kq<Xong> {
+    let mut c = lenh_os(lenh)?;
+    c.stdin(std::fs::File::open(vao).map_err(|e| Loi::os(&e, Some(&vao.to_string_lossy())))?)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut con = c.spawn().map_err(|e| loi_chay(&e, lenh))?;
+    let doc_ra = doc_nen(con.stdout.take());
+    let doc_loi = doc_nen(con.stderr.take());
+    let s = con.wait().map_err(|e| loi_chay(&e, lenh))?;
+    let x = Xong {
+        ma: ma_py(s),
+        ra: doc_ra.join().unwrap_or_default(),
+        loi: doc_loi.join().unwrap_or_default(),
+    };
+    if x.ma != 0 {
+        return Err(Loi::nem("CalledProcessError", cau_loi_lenh(lenh, x.ma)));
+    }
+    Ok(x)
+}
+
 /// Tùy chọn của `bat`.
 #[derive(Default)]
 pub struct TuyChon<'a> {
