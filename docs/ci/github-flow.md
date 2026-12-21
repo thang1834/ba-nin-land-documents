@@ -11,7 +11,7 @@ qua Pull Request). Kho này áp dụng như sau:
    branch dài hạn song song với `main`.
 2. **Đẩy branch** → workflow *Tự mở PR* mở Pull Request vào `main`
    (tiêu đề lấy từ commit đầu), *Gán nhãn PR* gắn nhãn theo thư mục
-   (`rust`, `python`, `giao-dien`, `tai-lieu`, `ci`, `ban-do`, `vbdlis`;
+   (`rust`, `python`, `ui`, `documentation`, `ci`, `map`, `vbdlis`;
    chạy `pull_request` chỉ PR cùng repo vì repo public bị GitHub chặn
    `pull_request_target` mặc định — `startup_failure`).
 3. **Kiểm nhanh** chạy test theo khu vực thay đổi trên máy chạy riêng.

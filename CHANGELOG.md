@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Nhãn PR tự động sang tiếng Anh (21/12/2026): toàn bộ nhãn repo đã đổi
+  sang tiếng Anh (ban-do→map, giao-dien→ui, tai-lieu→documentation…),
+  labeler + workflow *Gán nhãn PR* + docs/ci/github-flow.md cập nhật
+  theo để không tạo lại nhãn tiếng Việt cũ; test cấu hình GitHub khóa
+  bộ nhãn {rust, python, ui, documentation, ci, map, vbdlis}
+  (không thêm test, README giữ nguyên).
 - Gán nhãn PR tự động chạy lại được (21/12/2026): workflow *Gán nhãn PR*
   dùng `pull_request_target`, GitHub chặn trigger này mặc định ở repo
   public nên mọi lượt kết thúc `startup_failure` trước khi job chạy —
