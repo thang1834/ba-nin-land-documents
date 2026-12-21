@@ -31,6 +31,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   tiếng Việt hay mã thoát; tên nhập từ `config`/`lenh_rust` giữ
   nguyên chờ đợt riêng. Không thêm/bỏ test, README giữ nguyên.
 
+- Token màu cứng còn sót + chữ phụ popup bản đồ tối (#1049/#1047,
+  21/12/2026): khung log (luôn nền tối) và chấm ảnh (trên ảnh) chuyển
+  sang token `--gtdd-log-*` / `--gtdd-anh-vien-dung|sai` một giá trị ở
+  `main.css`, LogView bỏ hex trùng; bóng danh sách xổ ô chọn lưới thành
+  `--gtdd-bong-noi-nhat`; viền cảnh báo dải ảnh tiếp nhận theo
+  `--gtdd-mau-canh-vang` (có bản tối); chữ phụ trong popup bản đồ bỏ
+  inline `#555` cứng (chìm trên kính tối) sang lớp `chu-phu-ban-do`
+  dùng `--gtdd-chu-phu`. Không thêm test Python, README giữ nguyên;
+  Vitest `ui-token` thêm 2 test khóa; `chu-gon-mau-xam` bỏ LogView khỏi danh sách giữ màu riêng (đã dùng token).
+
+
+- English identifiers đợt 6 (21/12/2026, issue #1045):
+  `scripts/xuat_ban_do_ngam.py` identifier/comment/docstring nội bộ
+  sang tiếng Anh (`background_read`/`show_status`/`stop`/`start`),
+  test + docs trỏ theo tên mới; giữ nguyên tên file, cờ CLI
+  `--trang-thai`/`--dung`, file `dang_chay.pid` và chuỗi in.
+  README giữ nguyên (không thêm/bỏ test).
 - Tên tiếng Anh đợt 7 theo mô-đun (#1045, 21/12/2026):
   `scripts/tinh_trang.py` + `tests/test_tinh_trang.py` chuyển định
   danh/comment/docstring nội bộ sang tiếng Anh (`LocalSource`/`LOCAL`,

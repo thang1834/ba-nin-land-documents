@@ -119,7 +119,7 @@ def _python_song(pid):
 
 
 def _tao_luc(pid):
-    """Giờ tạo tiến trình pid (giây epoch, Windows GetProcessTimes); không hỏi được → None. Như xuat_ban_do_ngam._tao_luc."""
+    """Giờ tạo tiến trình pid (giây epoch, Windows GetProcessTimes); không hỏi được → None. Như xuat_ban_do_ngam._process_created_at."""
     if os.name != 'nt':
         return None
     import ctypes

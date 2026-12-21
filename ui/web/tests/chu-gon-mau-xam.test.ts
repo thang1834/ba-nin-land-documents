@@ -21,7 +21,7 @@ const tuongDoi = (d: string) => relative(GOC, d).replaceAll('\\', '/')
 /** Chỗ được giữ màu xám riêng: khóa = tệp, giá trị = [chuỗi màu được giữ, lý do]. Thêm chỗ mới phải kèm lý do. */
 const GIU_MAU: Record<string, [string[], string]> = {
   'assets/main.css': [['#64748b', '#94a3b8'], 'khung log .gtdd-log nền tối #0f172a: chữ xám nhạt riêng, không theo chủ đề sáng'],
-  'components/chung/LogView.vue': [['#64748b', '#94a3b8'], 'cùng khung log nền tối'],
+  // LogView từng giữ #64748b/#94a3b8 riêng; #1049/#1047 đã chuyển sang token --gtdd-log-* ở main.css nên bỏ khỏi danh sách.
   // ImageViewer từng giữ #9ca3af riêng; #1049 đã chuyển sang token --gtdd-anh-chu-trong ở main.css nên bỏ khỏi danh sách.
 }
 
