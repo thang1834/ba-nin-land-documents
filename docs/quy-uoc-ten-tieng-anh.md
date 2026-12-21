@@ -114,6 +114,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `tep`/`TONG_KY_VONG`/`KY_VONG_TO`/`BAO_CAO`, `--help` (giống hệt
    từng byte), dòng in, mã thoát, khóa báo cáo JSON và tên nhập từ
    `trung_tam.kiem_tra_sheet_tdp` (`kiem_tra`) giữ nguyên.
+   Đợt 12 (22/12/2026): `scripts/dong_bo_trang_thai_don.py` +
+   `tests/test_dong_bo_trang_thai_don.py` — định danh nội bộ sang tiếng
+   Anh (`print_report`/`report`/`limit`, `db_side`/`sheets_by_tdp`/
+   `paths_by_tdp`, `_row`/`_make_tdp_file`/`_plan`, tên test tiếng Anh);
+   tên file, cờ CLI + metavar (ghim `dest=`/`metavar=`, `--help` giống
+   hệt từng byte), dòng in, mã thoát, khóa báo cáo JSON và tên nhập từ
+   `trung_tam.dong_bo_tdp` (`lap_ke_hoach`/`ghi_that`…) giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
