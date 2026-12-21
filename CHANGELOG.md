@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Khóa hồi quy issue #1145 (21/12/2026): nhiễu traceback
+  `AttributeError` mỗi 5 phút trong log Kiểm do `test_nen` để luồng
+  nền thật chạy với `app='app'` đã sửa ở PR #1141 (mock đủ 3 luồng
+  nền, gộp 19/12/2026); nay test khẳng định thêm `chay.main` không
+  để lại luồng nền thật nào, để luồng nền mới thêm sau này mà quên
+  mock sẽ đỏ ngay tại test thay vì rò sang test khác. Không
+  thêm/bớt test (README giữ 5295 theo main).
 - Bảo mật #1033/#1034 phần còn lại (21/12/2026): đối chiếu mã hiện tại,
   phần lớn đã sửa ở các đợt trước (nosniff + CSP sandbox tệp inline/PDF
   hồ sơ, filename quote, header lỗi 500 + cửa Rust, Cache-Control
