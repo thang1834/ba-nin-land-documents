@@ -11,7 +11,7 @@ targets = ["x86_64-pc-windows-msvc", "aarch64-unknown-linux-musl", "aarch64-unkn
 # Lỗ hổng (RustSec) và crate bị rút khỏi crates.io: chặn. Chưa nâng được thì thêm { id = "RUSTSEC-…", reason = "… (dd/mm/yyyy)" } vào ignore.
 yanked = "deny"
 ignore = [
-    { id = "RUSTSEC-2026-0543", reason = "chrono hết người bảo trì (không phải lỗ hổng), mọi bản đều dính, chưa có bản thay — chuyển sang jiff / time là việc riêng (28/11/2026)" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono hết người bảo trì (không phải lỗ hổng), mọi bản đều dính; gỡ chưa được: rxing 0.9.4 (đọc QR CCCD) phụ thuộc chrono bắt buộc nên chuyển mã nhà (55 file/10 crate) sang jiff/time cũng không hết advisory — đợt riêng khi rxing bỏ chrono hoặc thay thư viện QR (đánh giá 21/12/2026, docs/bao-tri.md mục 3c)" },
 ]
 
 [licenses]

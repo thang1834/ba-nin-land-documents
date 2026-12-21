@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Đánh giá chrono hết người bảo trì (21/12/2026, issue #1209,
+  RUSTSEC-2026-0543): không phải lỗ hổng. Mã nhà dùng chrono ở
+  55 file/10 crate, nhưng `rxing` 0.9.4 (đọc QR CCCD) phụ thuộc
+  chrono bắt buộc không qua feature, nên chuyển mã nhà sang
+  jiff/time lúc này cũng không gỡ được chrono khỏi `Cargo.lock`
+  hay hết advisory. Giữ bỏ qua có lý do đồng bộ ở `rust/deny.toml`
+  và bước cargo audit của workflow *Quét bảo mật* (trước đây chỉ
+  deny.toml có, quét tuần vẫn mở issue); chuyển đổi để đợt riêng
+  khi rxing bỏ chrono hoặc thay thư viện QR, kèm test parity định
+  dạng ngày giờ (docs/bao-tri.md mục 3c). Không đổi mã/test
+  (README giữ 5297).
+
 - Khôi phục CSDL, lỗi `COMMENT ON EXTENSION` (21/12/2026, issue #1076):
   sau deploy ac20db61, `khoi-phuc --thu` qua được `CREATE EXTENSION`
   (tạo trước bằng `postgres` ở #1206) nhưng dừng ở
