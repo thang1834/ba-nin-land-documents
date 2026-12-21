@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 5 theo mô-đun (#1045, 21/12/2026):
+  `scripts/doi_chieu_lech_tdp.py` + `tests/test_doi_chieu_lech_tdp.py`
+  chuyển định danh/comment/docstring nội bộ sang tiếng Anh
+  (`_mask_values`/`MAX_PRINTED_ROWS`/`CSV_COLUMNS`/`VALUE_KIND_LABELS`,
+  `_row`/`_make_file`/`_attach_cached_values`, tên test tiếng Anh); chỗ gọi
+  duy nhất là test cập nhật cùng lúc. Không đổi tên file, cờ CLI
+  (`--csv`/`--bao-cao`/`--an-gia-tri`, metavar `tep`/`BAO_CAO` giữ qua
+  `metavar=`), chuỗi in ra, `--help` (giống hệt từng byte trước/sau), khóa
+  CSV/JSON báo cáo (`lech`/`thong_ke`/`gia_tri_chi_tiet`…) hay tên nhập từ
+  `trung_tam.doi_chieu_lech_tdp` (`doi_chieu` — chờ đợt riêng của mô-đun đó).
+  Không thêm/bỏ test, README giữ 5299 test.
+
 - i18n vi/en — lát đăng nhập/tài khoản/ô địa bàn (#1046, 21/12/2026):
   thêm 28 khóa `dn.*` + `chung.*` vào `ui/web/src/ngon-ngu.ts` cho màn
   đăng nhập (`DangNhapWeb.vue`, nút Google vẽ theo locale đang chọn,
