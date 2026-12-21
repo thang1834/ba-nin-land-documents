@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 15 theo mô-đun (#1045, 22/12/2026):
+  `scripts/kiem_cong_van_hanh.py` + `tests/test_kiem_cong_van_hanh.py`
+  chuyển định danh nội bộ sang tiếng Anh (`check_gates`/`read_env`,
+  `PRINTABLE_SWITCHES`/`BACKGROUND_TIMERS`/`GATE_CODES`/
+  `REAL_MACHINE_TASKS`, `root`/`state`/`today`/`only`/`strict` qua
+  `dest=`/`metavar=` tường minh, tên test tiếng Anh). Không đổi tên
+  file, cờ CLI (`--goc`/`--tep-env`/`--trang-thai`/`--chi`/`--json`/
+  `--ngat`, `--help` giống hệt từng byte), khóa JSON trạng thái/kết
+  quả (`ma`/`trang_thai`/`chi_tiet`/`viec_tay`, giá trị
+  `dat`/`cho_nguoi`/`chua_dat`/`loi`/`hoan`), dòng in và mã thoát.
 - Tên tiếng Anh đợt 13 theo mô-đun (#1045, 22/12/2026):
   `scripts/doi_ten_bang_ra_soat.py` chuyển định danh nội bộ sang
   tiếng Anh (`rename_jobs`, `batch_dir`/`session_dir`, `old_path`/
