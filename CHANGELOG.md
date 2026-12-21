@@ -23,7 +23,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `claude/dung-dist-<sha nguồn>` bằng `TU_DONG_HOA_PAT` để Tự mở
   PR/Kiểm nhanh/Tự gộp PR xử lý như mọi PR `claude/*`; selector
   Kiểm nhanh ánh xạ workflow này tới test cấu hình `.github` kèm
-  test khóa không còn `HEAD:main`. README 5303 → 5304 test.
+  test khóa không còn `HEAD:main`. README cập nhật số lượng 5303 → 5304.
 
 - Tên tiếng Anh đợt 7 theo mô-đun (#1045, 21/12/2026):
   `scripts/tinh_trang.py` + `tests/test_tinh_trang.py` chuyển định
