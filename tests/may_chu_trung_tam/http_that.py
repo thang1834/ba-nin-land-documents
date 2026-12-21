@@ -34,6 +34,21 @@ BIEN_HTTP, BIEN_LENH = 'BANIN_THU_HTTP', 'BANIN_THU_LENH'
 # trên máy có log_timezone khác.
 MUI_GIO_THU = 'Asia/Ho_Chi_Minh'
 HAN_BAT_GIAY = 90
+_khach_chung = None
+_khoa_khach = threading.Lock()
+
+
+def goi(phuong, url, **kw):
+    """Gọi HTTP một lần qua pool dùng chung của tiến trình test thay httpx.get/post (mỗi lời gọi một Client + kết nối mới,
+    phía khách đóng trước để lại TIME_WAIT — vòng chờ máy chủ bật gọi mỗi 50 ms là nguồn cạn cổng ephemeral WinError 10048
+    #1164, kết nối mới liên tục cũng dễ vỡ reset 10053/10054 #1139/#1140/#1192). Keep-alive hạn 1 giây như mọi khách
+    socket thật trong tests. Timeout mặc định 5 giây như httpx.get/post."""
+    global _khach_chung
+    with _khoa_khach:
+        if _khach_chung is None:
+            _khach_chung = httpx.Client(limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
+    kw.setdefault('timeout', 5)
+    return _khach_chung.request(phuong, url, **kw)
 SO_MAY_TOI_DA = 4                   # tiến trình máy chủ cùng lúc; cần thêm thì tắt cái lâu không dùng nhất
 
 
@@ -160,7 +175,7 @@ class _May:
                 self.dong()
                 raise RuntimeError(f'Máy chủ thử không chạy được ({lenh[0]}):\n' + self.nhat_ky.read_text('utf-8', 'replace')[-3000:])
             try:
-                if httpx.get(f'http://127.0.0.1:{self.cong}/api/v1/suc-khoe', timeout=2).status_code == 200:
+                if goi('GET', f'http://127.0.0.1:{self.cong}/api/v1/suc-khoe', timeout=2).status_code == 200:
                     return
             except httpx.TransportError:
                 pass
