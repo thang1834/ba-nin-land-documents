@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 30 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/kiem_trung.py` chuyển định danh nội bộ sang tiếng
+  Anh (`_ID_NUMBER_RE`, `_merge`/`_intake`/`_forms`/`_review`/
+  `_tracking`/`_done_list`/`_HANDLERS`, tham số `code`/
+  `map_parcel`/`id_number`/`session`/`locality_id`/`keys`/
+  `skip`/`actor`); chỗ gọi test cập nhật `_HANDLERS`. Không đổi
+  tên file, hàm/hằng công khai parity Rust (`KhoaSai`/
+  `chuan_khoa`/`che_cccd`/`kiem_trung`, `NHOM`/`SO_MOI_NHOM`/
+  `HAN_TRUY_VAN`/`_KHOA_CCCD`), khóa JSON/trả lời, mã nhóm,
+  câu lỗi và tên nhập từ `tim`/`mo_hinh`/…
+
 - Tên tiếng Anh đợt 29 theo mô-đun (#1045, 22/12/2026):
   `scripts/da_lam.py` chuyển định danh nội bộ sang tiếng Anh
   (`LOCALITY_KEY`/`DEFAULT_SHEET`/`HEADER_SEARCH_ROWS`,
