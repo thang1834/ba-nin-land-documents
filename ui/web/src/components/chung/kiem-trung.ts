@@ -5,6 +5,7 @@
 // chữ số; tờ hay thửa một chữ số) thì giãn GIAN_DAI_MS. Chỉ cảnh báo, không chặn lưu; lỗi mạng / quá tải → im lặng (không có cảnh báo).
 // Mở bản kia theo cách của tìm toàn cục (queryMo của tim-toan-cuc.ts).
 import { reactive } from 'vue'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 import type { LocationQueryRaw } from 'vue-router'
 import type { Trang } from '../../api/trang-thai'
 import { type MucTimTt, queryMo } from './tim-toan-cuc'
@@ -21,9 +22,12 @@ export interface NhomTrung { ma: string; ds: MucTrung[]; con_nua: boolean }
 export interface KetQuaKiem { nhom: NhomTrung[] }
 export type GoiKiem = (diaBanId: number, tham: ThamKiem, huy: AbortSignal) => Promise<KetQuaKiem>
 
-const TEN_NHOM: Record<string, string> = { tiep_nhan: 'Tiếp nhận hồ sơ', nhap_don: 'Nhập đơn đăng ký', ra_soat_ocr: 'Rà soát OCR',
-  so_theo_doi: 'Sổ theo dõi', da_lam: 'Danh sách đã làm' }
-const TEN_KHOP: Record<string, string> = { ma: 'mã', to_thua: 'tờ–thửa', cccd: 'CCCD' }
+// Tên nhóm/khớp qua khóa trung.* (#1046) để đổi ngôn ngữ tự vẽ lại; nhóm lạ giữ mã máy chủ.
+const KHOA_NHOM: Record<string, KhoaChu> = { tiep_nhan: 'trung.tiep_nhan', nhap_don: 'trung.nhap_don', ra_soat_ocr: 'trung.ra_soat_ocr',
+  so_theo_doi: 'trung.so_theo_doi', da_lam: 'trung.da_lam' }
+const KHOA_KHOP: Record<string, KhoaChu> = { ma: 'trung.khop_ma', to_thua: 'trung.khop_to_thua', cccd: 'trung.khop_cccd' }
+const tenNhom = (ma: string) => (KHOA_NHOM[ma] ? chu(KHOA_NHOM[ma]) : ma)
+const tenKhop = (k: string) => (KHOA_KHOP[k] ? chu(KHOA_KHOP[k]) : k)
 const TO_THUA = /^\d{1,5}[a-z]?$/i
 const so = (v: unknown) => (typeof v === 'number' || (typeof v === 'string' && /^\d+$/.test(v)) ? Number(v) : 0)
 
@@ -50,18 +54,18 @@ export interface NhomCanhBao { ma: string; tieuDe: string; ds: DongTrung[]; conN
 export function nhomCanhBao(kq: KetQuaKiem | null, dsTrang: Trang[]): NhomCanhBao[] {
   return (kq?.nhom ?? []).filter(n => n.ds.length).map(n => {
     const t = dsTrang.find(x => x.ma === n.ma)
-    return { ma: n.ma, tieuDe: t?.tieu_de ?? TEN_NHOM[n.ma] ?? n.ma, conNua: n.con_nua, ds: n.ds.map(m => {
+    return { ma: n.ma, tieuDe: KHOA_NHOM[n.ma] ? tenNhom(n.ma) : (t?.tieu_de ?? n.ma), conNua: n.con_nua, ds: n.ds.map(m => {
       const q = t && typeof m.dong !== 'number' ? queryMo(n.ma, m as MucTimTt) : null
-      const khop = `trùng ${m.khop.map(k => TEN_KHOP[k] ?? k).join(', ')}`
+      const khop = chu('trung.trung', { khop: m.khop.map(tenKhop).join(', ') })
       return { nhan: m.nhan, phu: [m.phu, khop].filter(Boolean).join(' · '), ...(q ? { to: { path: t!.duong_dan, query: q } } : {}) }
     }) }
   })
 }
 
 /** Nhãn nút cảnh báo: một nơi → tên nơi đó; nhiều nơi → số nơi. */
-export const nhanCanhBao = (ds: NhomCanhBao[]) => (ds.length === 1 ? `Đã có ở ${ds[0]!.tieuDe}` : `Đã có ở ${ds.length} nơi khác`)
+export const nhanCanhBao = (ds: NhomCanhBao[]) => (ds.length === 1 ? chu('trung.da_co_o', { noi: ds[0]!.tieuDe }) : chu('trung.da_co_nhieu', { so: ds.length }))
 /** aria-label của nút: đọc rõ là cảnh báo trùng và số bản sẽ thấy khi bấm. */
-export const ariaCanhBao = (ds: NhomCanhBao[]) => `Cảnh báo trùng — ${nhanCanhBao(ds).toLowerCase()}, bấm xem ${ds.reduce((s, n) => s + n.ds.length, 0)} bản`
+export const ariaCanhBao = (ds: NhomCanhBao[]) => chu('trung.aria', { nhan: nhanCanhBao(ds).toLowerCase(), so: ds.reduce((s, n) => s + n.ds.length, 0) })
 
 /** Khóa có thể là phần đầu của khóa đang gõ (CCCD 9 số trước khi đủ 12; tờ hay thửa một chữ số) → chờ lâu hơn mới hỏi. */
 export const coTheGoDo = (t: ThamKiem) => t.cccd?.length === 9 || (t.to_thua ?? '').split('/').some(x => /^\d[a-z]?$/i.test(x))
