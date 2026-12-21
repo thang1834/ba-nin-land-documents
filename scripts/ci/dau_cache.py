@@ -14,6 +14,7 @@
 import argparse
 import hashlib
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -68,6 +69,16 @@ def _noi_lien_ket(dich, nguon):
         dich.symlink_to(nguon, target_is_directory=True)
 
 
+def _chay_lenh_ci(lenh_ci, cwd):
+    """Chạy lệnh CI dạng chuỗi cấu hình workflow bằng danh sách tham số (không shell):
+    tách theo shlex, chương trình đầu tra qua PATH (Windows: npm là npm.cmd)."""
+    argv = shlex.split(lenh_ci, posix=os.name != "nt")
+    if os.name == "nt":
+        argv = [a.strip('"') for a in argv]
+    argv[0] = shutil.which(argv[0]) or argv[0]
+    return subprocess.run(argv, cwd=cwd)
+
+
 def chay_npm(khoa, kho, dich, lenh_ci):
     """Trả mã thoát. Khớp dấu: nối dich -> kho/node_modules, không chạy npm ci.
     Lệch: npm ci ở thư mục chứa dich, chuyển node_modules vào kho, ghi dấu, nối lại.
@@ -87,7 +98,7 @@ def chay_npm(khoa, kho, dich, lenh_ci):
             print(f"cache npm: nối liên kết hỏng ({e}), npm ci đầy đủ")
     # Đường đầy đủ: gỡ liên kết cũ trước để npm ci không ghi vào kho cache.
     _go_lien_ket(dich)
-    r = subprocess.run(lenh_ci, shell=True, cwd=dich.parent)
+    r = _chay_lenh_ci(lenh_ci, dich.parent)
     if r.returncode != 0:
         return r.returncode
     try:
@@ -105,7 +116,7 @@ def chay_npm(khoa, kho, dich, lenh_ci):
             if giu.is_dir():
                 shutil.move(str(giu), str(dich))
             else:
-                return subprocess.run(lenh_ci, shell=True, cwd=dich.parent).returncode
+                return _chay_lenh_ci(lenh_ci, dich.parent).returncode
     return 0
 
 

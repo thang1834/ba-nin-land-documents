@@ -59,7 +59,7 @@ _khoa = threading.Lock()
 
 
 def khoa(dot):
-    return 'banin_pl_' + hashlib.sha1(dot.encode('utf-8')).hexdigest()[:16]
+    return 'banin_pl_' + hashlib.sha1(dot.encode('utf-8'), usedforsecurity=False).hexdigest()[:16]  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
 
 
 def ten(ten_xa, dot='', tdp=None):

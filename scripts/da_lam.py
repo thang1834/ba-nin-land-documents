@@ -176,7 +176,7 @@ def _tep_dem(path):
     du_lieu = (Path(goc) / 'data').resolve()
     if not Path(path).resolve().is_relative_to(du_lieu):     # chỉ đệm file trong data/ (dau_vao/excel/): file tạm của test, file ngoài → không ghi
         return None
-    return du_lieu / '_he_thong' / 'da_lam' / (hashlib.sha1(str(path).encode('utf-8')).hexdigest()[:16] + '.json')
+    return du_lieu / '_he_thong' / 'da_lam' / (hashlib.sha1(str(path).encode('utf-8'), usedforsecurity=False).hexdigest()[:16] + '.json')  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
 
 
 def doc_file(path, sheet=SHEET_MAC_DINH, log=None):

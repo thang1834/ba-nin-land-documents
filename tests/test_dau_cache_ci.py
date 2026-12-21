@@ -54,8 +54,8 @@ def test_npm_khop_thi_dung_lai_khong_ci(tmp_path):
     dich.parent.mkdir()
     assert dau_cache.chay_npm(str(khoa), kho, dich, LENH_GIA) == 0
     # Lệnh ci hỏng mà vẫn qua = lượt hai không chạy ci, dùng lại kho.
-    assert dau_cache.chay_npm(str(khoa), kho, dich, "exit 9") == 0
+    assert dau_cache.chay_npm(str(khoa), kho, dich, f'"{sys.executable}" -c "raise SystemExit(9)"') == 0
     assert (dich / "gia.txt").read_text() == "x"
     # Lock đổi thì phải ci lại: lệnh hỏng phải lộ mã thoát.
     khoa.write_text('{"khac": 1}')
-    assert dau_cache.chay_npm(str(khoa), kho, dich, "exit 9") == 9
+    assert dau_cache.chay_npm(str(khoa), kho, dich, f'"{sys.executable}" -c "raise SystemExit(9)"') == 9

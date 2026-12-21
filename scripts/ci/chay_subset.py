@@ -30,7 +30,7 @@ def main():
     lenh = [sys.executable, '-X', 'utf8', '-m', 'pytest', *ds,
             '-v', '--tb=short', '-p', 'no:cacheprovider']
     print('subset:', ' '.join(ds), flush=True)
-    return subprocess.run(lenh).returncode
+    return subprocess.run(lenh).returncode  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args -- nodeid đã qua tach() lọc regex ký tự, chạy danh sách tham số không shell
 
 
 if __name__ == '__main__':

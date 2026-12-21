@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Quét bảo mật hằng tuần đỏ 21/12/2026 (issue #1210): triage 21 finding
+  Semgrep + 12 finding gitleaks. Sửa thật: `dau_cache.py` bỏ `shell=True`
+  (chạy lệnh CI bằng danh sách tham số), 6 câu `sqlalchemy.text` dựng
+  động chuyển sang bind `set_config`/câu hằng dựng sẵn/`make_interval`,
+  mã bản web escape HTML khi chèn meta, thước/mũi bắc in bản đồ dựng
+  bằng DOM API + `textContent` thay `insertAdjacentHTML`, MD5 đối chiếu
+  checksum Drive khai `usedforsecurity=False`. Suppress từng chỗ kèm lý
+  do: SHA1 khóa/dấu định danh tương thích dữ liệu cũ trên Drive (đổi
+  thuật toán là mất khớp thư mục/appProperties đã có, không dùng cho bảo
+  mật), thư mục dấu `.ban_sao` 755 chỉ chứa tên sha256 rỗng, nodeid
+  subset CI đã lọc regex và chạy không shell. Gitleaks: 12 finding
+  `generic-api-key` đều là dữ liệu giả trong test (test Swift đã gỡ khỏi
+  cây + dòng TestClient), liệt kê fingerprint trong `.gitleaksignore`;
+  finding mới vẫn đỏ. Không thêm test (README giữ nguyên).
 - Khôi phục CSDL, lỗi `COMMENT ON EXTENSION` (21/12/2026, issue #1076):
   sau deploy ac20db61, `khoi-phuc --thu` qua được `CREATE EXTENSION`
   (tạo trước bằng `postgres` ở #1206) nhưng dừng ở

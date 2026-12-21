@@ -727,7 +727,7 @@ def ban_sao_xac_nhan(cac_sha, goc=KHO_TEP):
         for cha in (d.parents[2], d.parents[1], d.parent):
             if not cha.is_dir():
                 cha.mkdir(exist_ok=True)
-                os.chmod(cha, 0o755)
+                os.chmod(cha, 0o755)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- thư mục dấu .ban_sao chỉ chứa tên sha256 rỗng, người dùng banin phải đọc được (docstring trên)
         d.touch()
         os.chmod(d, 0o644)
         moi += 1
