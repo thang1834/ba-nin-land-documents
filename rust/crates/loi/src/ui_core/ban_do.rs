@@ -478,6 +478,99 @@ pub fn tim_xu_dong(cac_to: &[(String, V)], chuoi: &str, toi_da: usize) -> Kq<V> 
     Ok(V::Ds(ra.into_iter().take(toi_da).map(|(_, v)| v).collect()))
 }
 
+/// Một mục chỉ mục tìm theo tên chủ: tên đã bỏ dấu + dòng kết quả như [`tim_theo_chu`] dựng.
+pub type MucTim = (String, V);
+
+/// Chỉ mục tìm theo tên chủ (trung_tam/ban_do._chi_muc_tim): bỏ dấu + xếp theo tờ, thửa một lần theo mốc dữ liệu ghép,
+/// mỗi lượt gõ chỉ quét chuỗi đã bỏ dấu thay vì bỏ dấu tên cả ~15.600 thửa rồi xếp lại.
+pub fn chi_muc_tim<'a, R, E: From<Loi>>(
+    thua: impl Iterator<Item = Result<ThuaTim<'a, R>, E>>,
+    chi_tiet: impl Fn(&R) -> Result<[V; 6], E>,
+) -> Result<Vec<MucTim>, E> {
+    let mut muc = Vec::new();
+    for t in thua {
+        let (ma, ten, r) = t?;
+        let (so_to, so_thua) = ma.split_once('_').unwrap_or((&ma, ""));
+        let mut d = Tu::default();
+        d.dat("ma", ma.as_ref());
+        d.dat("to", so_to);
+        d.dat("thua", so_thua);
+        d.dat("chu", ten.iter().find(|x| !x.is_empty()).map_or("", |x| x.as_ref()));
+        for (k, v) in ["loai_dat", "dien_tich", "tdp", "trang_thai_don", "in_lai", "ghi_chu_don"]
+            .into_iter()
+            .zip(chi_tiet(&r)?)
+        {
+            d.dat(k, v);
+        }
+        muc.push((khoa_sap_to_thua(&ma)?, khong_dau_gon(&ten.join(" ")), V::Tu(d)));
+    }
+    muc.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(muc.into_iter().map(|(_, goc, d)| (goc, d)).collect())
+}
+
+/// Quét [`chi_muc_tim`]: như [`tim_theo_chu`] (chỉ mục đã xếp sẵn nên thứ tự giữ nguyên).
+pub fn tim_trong_chi_muc(muc: &[MucTim], chuoi: &str, toi_da: usize) -> (Vec<V>, i64) {
+    let khoa = khong_dau_gon(chuoi);
+    let tu: Vec<&str> = py::cac_tu(&khoa).collect();
+    if tu.is_empty() {
+        return (Vec::new(), 0);
+    }
+    let khop: Vec<&V> = muc
+        .iter()
+        .filter(|(goc, _)| tu.iter().all(|t| goc.contains(t)))
+        .map(|(_, d)| d)
+        .collect();
+    let n = i64::try_from(khop.len()).unwrap_or(i64::MAX);
+    (khop.into_iter().take(toi_da).cloned().collect(), n)
+}
+
+/// Một mục chỉ mục xứ đồng: tên đã bỏ dấu, khóa khử trùng (tờ, khóa tên), dòng kết quả như [`tim_xu_dong`] dựng.
+pub type MucXuDong = (String, (String, String), V);
+
+/// Chỉ mục xứ đồng (trung_tam/ban_do._chi_muc_xu_dong): bỏ dấu một lần lúc dựng nhớ đệm; khử trùng/xếp vẫn lúc tìm
+/// như [`tim_xu_dong`] (trùng lấy mục đầu trong số mục khớp).
+pub fn chi_muc_xu_dong(cac_to: &[(String, V)]) -> Kq<Vec<MucXuDong>> {
+    let mut muc = Vec::new();
+    for (to, ds) in cac_to {
+        for e in ds.ds()? {
+            let ten = match e.lay("ten") {
+                Some(v) if v.co() => v.str()?,
+                _ => String::new(),
+            };
+            let tam = match e.lay("tam") {
+                Some(v) if v.co() => v.clone(),
+                _ => V::Ds(Vec::new()),
+            };
+            let mut d = Tu::default();
+            d.dat("ten", ten.as_str());
+            d.dat("to", to.as_str());
+            d.dat("tam", tam);
+            muc.push((khong_dau_gon(&ten), (to.clone(), khoa_xu_dong(&ten)), V::Tu(d)));
+        }
+    }
+    Ok(muc)
+}
+
+/// [`tim_xu_dong`] trên [`chi_muc_xu_dong`].
+pub fn tim_xu_dong_chi_muc(muc: &[MucXuDong], chuoi: &str, toi_da: usize) -> Kq<V> {
+    let khoa = khong_dau_gon(chuoi);
+    let tu: Vec<&str> = py::cac_tu(&khoa).collect();
+    if tu.is_empty() {
+        return Ok(V::Ds(Vec::new()));
+    }
+    let mut thay = HashSet::new();
+    let mut ra = Vec::new();
+    for (goc, khoa_trung, d) in muc {
+        if thay.contains(khoa_trung) || !tu.iter().all(|t| goc.contains(t)) {
+            continue;
+        }
+        thay.insert(khoa_trung.clone());
+        ra.push(((khoa_sap_to_thua(&format!("{}_0", khoa_trung.0))?, goc.clone()), d.clone()));
+    }
+    ra.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(V::Ds(ra.into_iter().take(toi_da).map(|(_, v)| v).collect()))
+}
+
 /// Cột của ba tên và của chi tiết trong [`tim_theo_chu`].
 pub const COT_TEN: [&str; 3] = ["Chủ sử dụng xác minh", "Tên chủ", "Thông tin chủ"];
 pub const COT_CHI_TIET: [&str; 6] = ["Mã loại đất", "Diện tích", "TDP", "Trạng thái đơn", "In lại", "Ghi chú đơn"];
