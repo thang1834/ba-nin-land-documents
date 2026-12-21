@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Dựng dist mở PR thay đẩy thẳng `main` (21/12/2026): ruleset
+  Protect main bắt PR + Kiểm nhanh nên `dung-dist.yml` đẩy branch
+  `claude/dung-dist-<sha nguồn>` bằng `TU_DONG_HOA_PAT` để Tự mở
+  PR/Kiểm nhanh/Tự gộp PR xử lý như mọi PR `claude/*`; selector
+  Kiểm nhanh ánh xạ workflow này tới test cấu hình `.github` kèm
+  test khóa không còn `HEAD:main`. README cập nhật số lượng 5303 → 5304.
+  Kèm sửa `test_tai_lieu_khop_ma`: token CSS `--gtdd-*` trong
+  `docs/giao-dien.md` không còn bị hiểu là cờ argparse (loại theo tiền
+  tố, bỏ allowlist từng token).
+
 - Tên tiếng Anh đợt 10 theo mô-đun (#1045, 21/12/2026):
   `scripts/don_anh_trang.py` + `tests/test_don_anh_trang.py` chuyển
   định danh nội bộ sang tiếng Anh (`scan`/`_page_count`, tham số
