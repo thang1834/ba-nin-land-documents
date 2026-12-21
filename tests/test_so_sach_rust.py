@@ -31,7 +31,7 @@ HO, TEN = ['Nguyễn Văn', 'Trần Thị', 'Đỗ Thị Ánh', 'Giáp Văn'], [
 @pytest.fixture(scope='module')
 def m():
     ten = 'banin_loi.dll' if os.name == 'nt' else 'libbanin_loi.dylib' if sys.platform == 'darwin' else 'libbanin_loi.so'
-    ung = [os.environ.get(loi_rust.BIEN_TEP)]
+    ung = [os.environ.get(loi_rust.ENV_FILE)]
     ung += [Path(g) / 'release' / ten for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g]
     tep = next((str(u) for u in ung if u and os.path.isfile(u)), None)
     mod = loi_rust.nap(tep) if tep else None
@@ -514,31 +514,31 @@ def test_ap_quy_chu_trung(m, tmp_path):
 # ---------------------------------------------------------------- công tắc
 def test_chon_sua(m, tmp_path, monkeypatch, caplog):
     """Chế độ so: bản Python ghi thật, bản Rust ghi file tạm trên bản chép, không lệch; chế độ 1: chạy bản Rust."""
-    monkeypatch.setattr(loi_rust, 'LECH', type(loi_rust.LECH)())
+    monkeypatch.setattr(loi_rust, 'DIFFS', type(loi_rust.DIFFS)())
     goc, rows = _bang_kho(tmp_path)
     doi, moi = _sua_ca(rows)[0]
-    so = loi_rust.chon_sua('sua_ra_soat', m=m, che_do='so')(review._ghi_review)
+    so = loi_rust.chon_sua('sua_ra_soat', m=m, mode='so')(review._ghi_review)
     a, b = _hai(tmp_path / 's')
     shutil.copy2(goc, a)
     shutil.copy2(goc, b)
     with caplog.at_level(logging.WARNING, logger='loi_rust'):
         assert so(a, doi, moi, None) == review._ghi_review(b, doi, moi, None)
-        so_noi = loi_rust.chon_sua('noi_ra_soat', m=m, che_do='so')(review._noi)
+        so_noi = loi_rust.chon_sua('noi_ra_soat', m=m, mode='so')(review._noi)
         assert so_noi(a, rows[:3], [], {}, (), '', None, 5, None) == (0, 0, [])
-        so_doc = loi_rust.chon_doc('doc_ra_soat', m=m, che_do='so')(review.read_review)
+        so_doc = loi_rust.chon_doc('doc_ra_soat', m=m, mode='so')(review.read_review)
         assert so_doc(a, True) == review.read_review(b, True)
-        so_tao = loi_rust.chon_sua('tao_ra_soat', m=m, che_do='so')(review.write_review)
+        so_tao = loi_rust.chon_sua('tao_ra_soat', m=m, mode='so')(review.write_review)
         (tmp_path / 'moi').mkdir()
         so_tao(tmp_path / 'moi' / 'ra_soat.xlsx', *_bo(10))
-        so_loc = loi_rust.chon_sua('loc_bang_ra_soat', lambda g, ra, n, d, mas, dau: g(n, ra or d, mas, dau), tep=1, m=m, che_do='so')(cg.loc_bang)
+        so_loc = loi_rust.chon_sua('loc_bang_ra_soat', lambda g, ra, n, d, mas, dau: g(n, ra or d, mas, dau), file_index=1, m=m, mode='so')(cg.loc_bang)
         so_loc(goc, tmp_path / 'loc.xlsx', {rows[0]['_ma_ho_so']}, {'id': 'x'})
-    assert not loi_rust.LECH and not [x for x in caplog.records if 'lệch' in x.getMessage() or 'không so' in x.getMessage()]
+    assert not loi_rust.DIFFS and not [x for x in caplog.records if 'lệch' in x.getMessage() or 'không so' in x.getMessage()]
     review._noi(b, rows[:3], [], {}, (), '', None, 5, None)
     _so_tep(a, b)
-    chay = loi_rust.chon_sua('sua_ra_soat', m=m, che_do='1')(review._ghi_review)
+    chay = loi_rust.chon_sua('sua_ra_soat', m=m, mode='1')(review._ghi_review)
     with pytest.raises(KeyError):
         chay(a, {'khong co': {}}, [], None)
-    assert loi_rust.chon_sua('sua_ra_soat', m=m, che_do='0')(review._ghi_review) is review._ghi_review
+    assert loi_rust.chon_sua('sua_ra_soat', m=m, mode='0')(review._ghi_review) is review._ghi_review
 
 
 def test_chon_sua_so_nhan_ra_ghi_khi_gio_sua_khong_doi(tmp_path, monkeypatch):
@@ -561,13 +561,13 @@ def test_chon_sua_so_nhan_ra_ghi_khi_gio_sua_khong_doi(tmp_path, monkeypatch):
         path.write_text(f'py {x} dài hơn', encoding='utf-8')
         os.utime(path, ns=(gio, gio))
         return x
-    monkeypatch.setattr(loi_rust, 'LECH', type(loi_rust.LECH)())
-    monkeypatch.setattr(loi_rust, '_so_xlsx', lambda: type('M', (), {'so': staticmethod(lambda x, y: [])}))
+    monkeypatch.setattr(loi_rust, 'DIFFS', type(loi_rust.DIFFS)())
+    monkeypatch.setattr(loi_rust, '_xlsx_compare', lambda: type('M', (), {'so': staticmethod(lambda x, y: [])}))
     p = tmp_path / 'x' / 'ra_soat.xlsx'
     p.parent.mkdir()
     p.write_text('cũ', encoding='utf-8')
-    assert loi_rust.chon_sua('sua', m=Gia, che_do='so')(sua)(p, 'a') == 'a'
-    assert not loi_rust.LECH and p.read_text(encoding='utf-8') == 'py a dài hơn'
+    assert loi_rust.chon_sua('sua', m=Gia, mode='so')(sua)(p, 'a') == 'a'
+    assert not loi_rust.DIFFS and p.read_text(encoding='utf-8') == 'py a dài hơn'
 
 
 def test_chon_sua_so_ben_vung(tmp_path, monkeypatch, caplog):
@@ -595,17 +595,17 @@ def test_chon_sua_so_ben_vung(tmp_path, monkeypatch, caplog):
     def sua(path, x):
         Path(path).write_text(f'py {x}', encoding='utf-8')
         return x
-    monkeypatch.setattr(loi_rust, 'LECH', type(loi_rust.LECH)())
-    f = loi_rust.chon_sua('sua', m=Gia, che_do='so')(sua)
+    monkeypatch.setattr(loi_rust, 'DIFFS', type(loi_rust.DIFFS)())
+    f = loi_rust.chon_sua('sua', m=Gia, mode='so')(sua)
     p = tmp_path / 'x' / 'ra_soat.xlsx'
     p.parent.mkdir()
     with caplog.at_level(logging.INFO, logger='loi_rust'):
         assert [f(p, x) for x in ('loi', 'dung', 'nhuong', 'a')] == ['loi', 'dung', 'nhuong', 'a']
-    assert loi_rust.LECH == {'sua': 2}
+    assert loi_rust.DIFFS == {'sua': 2}
     assert [q.name for q in p.parent.iterdir()] == ['ra_soat.xlsx'] and p.read_text(encoding='utf-8') == 'py a'
     assert 'khác bản Python' not in caplog.text
 
     def hong(*a, **k):
         raise OSError('đầy')
     monkeypatch.setattr(loi_rust.tempfile, 'TemporaryDirectory', hong)
-    assert f(p, 'b') == 'b' and p.read_text(encoding='utf-8') == 'py b' and loi_rust.LECH == {'sua': 2}
+    assert f(p, 'b') == 'b' and p.read_text(encoding='utf-8') == 'py b' and loi_rust.DIFFS == {'sua': 2}

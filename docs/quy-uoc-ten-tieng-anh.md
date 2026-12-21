@@ -254,6 +254,18 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `rust/README.md` cập nhật theo. Tên file, hàm công khai `chon`/
    `chon_html`/`chon_gop`/`so_docx`, biến môi trường
    `BANIN_DON_RUST`, tên hàm Rust và câu log giữ nguyên.
+   Đợt 26 (22/12/2026): `scripts/loi_rust.py` — định danh nội bộ
+   sang tiếng Anh (`ENV_NAME`/`ENV_FILE`/`MODE`/`DIFFS`,
+   `_call_with_output`/`_file_stamp`/`_xlsx_compare`/`_record_diff`,
+   tham số `name`/`call`/`file_index`/`mode`/`path`, biến
+   `wrap`/`run`/`compare`/`fallback`/`result`/`rust_result`/
+   `diff_count`/`written`); chỗ gọi ở test + `ui/core/chia_gop_ra_soat.py`
+   (`ENV_FILE`/`DIFFS`, `mode=`/`file_index=`) cập nhật theo. Tên file, hàm công khai
+   `nap`/`chon`/`chon_doc`/`chon_ghi`/`chon_sua`, biến môi trường
+   `BANIN_LOI_RUST`/`BANIN_LOI_RUST_TEP` + giá trị `0`/`1`/`so`,
+   khóa `ra=` truyền cho hàm Rust, tên hàm Rust
+   (`KhongChac`/`PanicException`) và câu log giữ nguyên.
+
    Đợt 27 (22/12/2026): `scripts/ocr_rust.py` — định danh nội bộ
    sang tiếng Anh (`ENV_NAME`/`ENV_ORT`/`MODE`/`DIFFS`,
    `FRAME_TOLERANCE`/`SCORE_TOLERANCE`, `_ort_library`/

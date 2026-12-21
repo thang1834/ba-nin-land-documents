@@ -23,7 +23,7 @@ import loi_rust  # noqa: E402
 def _tep():
     """Module đã dựng cho máy này: BANIN_LOI_RUST_TEP, rồi thư mục dựng của cargo."""
     ten = 'banin_loi.dll' if os.name == 'nt' else 'libbanin_loi.dylib' if sys.platform == 'darwin' else 'libbanin_loi.so'
-    ung = [os.environ.get(loi_rust.BIEN_TEP)]
+    ung = [os.environ.get(loi_rust.ENV_FILE)]
     ung += [Path(g) / 'release' / ten for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g]
     return next((str(u) for u in ung if u and os.path.isfile(u)), None)
 
@@ -184,7 +184,7 @@ class _Gia:
 
 
 def test_che_do_so_ghi_lech_khong_ghi_gia_tri(caplog, monkeypatch):
-    monkeypatch.setattr(loi_rust, 'LECH', loi_rust.Counter())
+    monkeypatch.setattr(loi_rust, 'DIFFS', loi_rust.Counter())
 
     def ham(x):
         if x in ('loi', 'loi2'):
@@ -192,11 +192,11 @@ def test_che_do_so_ghi_lech_khong_ghi_gia_tri(caplog, monkeypatch):
         return x if x != 'bí mật' else 'khác'
     f = loi_rust.chon('ham', _Gia, 'so')(ham)
     assert [f(x) for x in ('a', 'nhuong', 'hong', 'bí mật', 'bí mật')] == ['a', 'nhuong', 'hong', 'khác', 'khác']
-    assert loi_rust.LECH == {'ham': 2}
+    assert loi_rust.DIFFS == {'ham': 2}
     for x in ('loi', 'loi2'):
         with pytest.raises(ValueError, match='câu đúng'):
             f(x)
-    assert loi_rust.LECH == {'ham': 4}
+    assert loi_rust.DIFFS == {'ham': 4}
     assert 'ham' in caplog.text and 'mật' not in caplog.text
     g = loi_rust.chon('ham', _Gia, '1')(ham)
     assert g('hong') == 'hong' and g('bí mật') == 'bí mật'
