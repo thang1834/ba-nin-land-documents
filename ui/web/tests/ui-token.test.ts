@@ -261,6 +261,8 @@ describe('token log/chấm ảnh + popup bản đồ tối (#1049/#1047)', () =>
     expect(banDoCss).toContain('.gtdd-ban-do .chu-phu-ban-do { color: var(--gtdd-chu-phu); }')
     // chữ phụ bản tối đủ tương phản trên kính tối ~#212121
     expect(tuongPhan('#b4b4b4', '#212121')).toBeGreaterThanOrEqual(4.5)
+  })
+})
 
 // Lát tiếp #1049/#1047 (21/12/2026): khung xem ảnh luôn tối còn màu cứng ở nền khung/thanh/nút/sân/trang
 // — chuyển sang token --gtdd-anh-* một giá trị cho cả hai chế độ (như nút thanh ảnh), giá trị nguyên trạng.
