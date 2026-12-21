@@ -25,6 +25,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Kiểm nhanh ánh xạ workflow này tới test cấu hình `.github` kèm
   test khóa không còn `HEAD:main`. README cập nhật số lượng 5303 → 5304.
 
+
+- English identifiers đợt 6 (21/12/2026, issue #1045):
+  `scripts/xuat_ban_do_ngam.py` identifier/comment/docstring nội bộ
+  sang tiếng Anh (`background_read`/`show_status`/`stop`/`start`),
+  test + docs trỏ theo tên mới; giữ nguyên tên file, cờ CLI
+  `--trang-thai`/`--dung`, file `dang_chay.pid` và chuỗi in.
+  README giữ nguyên (không thêm/bỏ test).
 - Tên tiếng Anh đợt 7 theo mô-đun (#1045, 21/12/2026):
   `scripts/tinh_trang.py` + `tests/test_tinh_trang.py` chuyển định
   danh/comment/docstring nội bộ sang tiếng Anh (`LocalSource`/`LOCAL`,
