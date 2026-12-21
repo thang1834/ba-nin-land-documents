@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Khử HTML bộ ghi VBDLIS lặp tới ổn định (CodeQL, 22/12/2026):
+  `sanitizeHtml`/`mask` của `recorder.js` tách sang
+  `extension/recorder-sanitize.js` (nạp trước recorder ở manifest +
+  background; thiếu module thì bộ ghi không chạy thay vì lưu chuỗi chưa
+  che). Khử lặp tới khi chuỗi ổn định nên thẻ lồng kiểu
+  `<scr<script>ipt>` không ghép lại thành thẻ thật, cắt cả
+  script/style/comment chưa đóng, bỏ thêm thuộc tính sự kiện `on*` và
+  URL `javascript:`; giữ nguyên che số dài, bỏ value ô mật khẩu/mã một
+  lần, cắt data URI/thuộc tính dài. Thêm
+  `tests/recorder-sanitize.test.js` (6 test node). Không đổi định dạng
+  bản ghi/file xuất, README giữ nguyên.
+
 - Sửa đếm mục xóa sót sau đợt 18 (#1045, 22/12/2026): dòng tổng kết
   của `scripts/chuyen_cau_truc_du_lieu.py` sau `--xac-nhan` còn so
   loại việc với chuỗi cũ `"xoa"` trong khi `plan()` đã trả

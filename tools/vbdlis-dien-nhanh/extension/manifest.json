@@ -43,6 +43,7 @@
         "https://bgi.mplis.gov.vn/*"
       ],
       "js": [
+        "recorder-sanitize.js",
         "recorder.js"
       ],
       "run_at": "document_idle"
