@@ -22,7 +22,7 @@ TU_KHOA = {
 # dưới, rust, arm64, vbdlis) và workflow lạ vẫn can_kiem_tong. dung-dist ánh xạ
 # test cấu hình .github từ 21/12/2026: test khóa nó không đẩy thẳng main (Protect main).
 CAU_HINH_GITHUB = {
-    ".github/dependabot.yml", ".github/labeler.yml",
+    ".github/dependabot.yml", ".github/labeler.yml", ".gitleaksignore",
     ".github/workflows/gan-nhan-pr.yml", ".github/workflows/quet-bao-mat.yml",
     ".github/workflows/tu-mo-pr.yml", ".github/workflows/tu-gop-pr.yml",
     ".github/workflows/cap-nhat-branch.yml", ".github/workflows/bao-ci-pr.yml",

@@ -132,7 +132,7 @@ def thu_muc_gan_nhat(moi=None):
 
 
 def tep_kho_nho(thu_muc):
-    khoa = hashlib.sha1(os.path.normcase(str(Path(thu_muc).resolve())).encode('utf-8')).hexdigest()[:16]
+    khoa = hashlib.sha1(os.path.normcase(str(Path(thu_muc).resolve())).encode('utf-8'), usedforsecurity=False).hexdigest()[:16]  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
     return config.HE_THONG_DIR / 'doi_ten' / f'{khoa}.json'
 
 

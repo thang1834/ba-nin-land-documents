@@ -50,6 +50,7 @@ def test_workflow_phu_va_cau_hinh_github_khong_tu_chan():
     # PR #1099: quét bảo mật/nhãn/Dependabot bị chặn CẦN KIỂM TỔNG dù Kiểm tổng
     # không kiểm được YAML của chúng -> ánh xạ tới test cấu hình .github.
     r = chon.chon([".github/dependabot.yml", ".github/labeler.yml",
+                   ".gitleaksignore",
                    ".github/workflows/gan-nhan-pr.yml",
                    ".github/workflows/quet-bao-mat.yml",
                    ".github/workflows/dung-dist.yml",
@@ -146,6 +147,16 @@ def test_chay_nhanh_dung_van_hanh_truoc_pytest(monkeypatch, tmp_path):
     assert os.environ["BANIN_VAN_HANH_RUST"].endswith(
         os.path.join("rust", "target", "release",
                      "banin-van-hanh.exe" if os.name == "nt" else "banin-van-hanh"))
+    # Chỉ bản Python van_hanh.py đổi (cargo rỗng, selector chọn test_*van_hanh*): vẫn phải dựng lại,
+    # không thì nhị phân cũ trên máy chạy lệch bản Python mới (PR #1220 đỏ ca khôi phục).
+    goi.clear()
+    chon_json.write_text(json.dumps(
+        {"pytest": ["tests/may_chu_trung_tam/test_*van_hanh*.py"], "vitest": False,
+         "cargo": [], "node_test": False, "phu_thuoc": False,
+         "can_kiem_tong": False, "ly_do": []}), encoding="utf-8")
+    assert chay.main(str(chon_json)) == 0
+    assert goi[0][:6] == ["cargo", "+stable", "build", "--release", "--locked", "-p"]
+    assert "van_hanh" in goi[0]
 
 
 def test_dependabot_khong_tu_chan():

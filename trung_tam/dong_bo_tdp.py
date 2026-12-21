@@ -481,7 +481,7 @@ def _ke_hoach_drive(tdp, phia_csdl, drive, thu_muc=None):
     if not (tt.get('capabilities') or {}).get('canEdit'):
         raise DongBoLoi(403, f'Service account chưa có quyền sửa file {f["ten_file"]} — chia sẻ quyền Editor rồi thử lại.')
     noi_dung = drive.tai(f['drive_id'])
-    md5 = hashlib.md5(noi_dung).hexdigest()
+    md5 = hashlib.md5(noi_dung, usedforsecurity=False).hexdigest()
     if tt.get('md5Checksum') and tt['md5Checksum'] != md5:
         raise DongBoLoi(502, 'File tải về không khớp md5 Drive báo — dừng, thử lại.')
     bc = lap_ke_hoach(phia_csdl, {tdp: doc_sheet_tdp(noi_dung)}, doc_moc(tdp, thu_muc))
@@ -546,7 +546,7 @@ def ghi_day_drive(tdp, phia_csdl, ma_ke_hoach, drive=None, thu_muc=None, luc=Non
         moi = tam.read_bytes()
         sau = drive.cap_nhat(f['drive_id'], moi)
         tai_lai = drive.tai(f['drive_id'])
-        md5_sau = hashlib.md5(tai_lai).hexdigest()
+        md5_sau = hashlib.md5(tai_lai, usedforsecurity=False).hexdigest()
         kiem = doc_sheet_tdp(tai_lai)
         lech = [x for x in bc['se_ghi']
                 if (kiem.get(x['ma']) or [{}])[0].get('o', {}).get(x['cot'], {}).get('gia_tri') != x['phia_csdl']]
@@ -627,7 +627,7 @@ def keo_tu_drive(tdp, phia_csdl_day_du, drive=None, thu_muc=None):
         raise DongBoLoi(422, f'TDP {tdp} chưa có file sheet trên Drive — chưa đồng bộ được.')
     tt = drive.thong_tin(f['drive_id'])
     noi_dung = drive.tai(f['drive_id'])
-    md5 = hashlib.md5(noi_dung).hexdigest()
+    md5 = hashlib.md5(noi_dung, usedforsecurity=False).hexdigest()
     if tt.get('md5Checksum') and tt['md5Checksum'] != md5:
         raise DongBoLoi(502, 'File tải về không khớp md5 Drive báo — dừng, thử lại.')
     kh = ke_hoach_keo_sheet(tdp, phia_csdl_day_du, doc_sheet_tdp(noi_dung), doc_moc(tdp, thu_muc))

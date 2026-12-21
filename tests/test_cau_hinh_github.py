@@ -59,6 +59,8 @@ def test_labeler_khop_nhan_workflow_gan_nhan_tao():
     wf = (ROOT / ".github/workflows/gan-nhan-pr.yml").read_text(encoding="utf-8")
     nhan_tao = set(re.findall(r'"([a-z-]+):[0-9A-F]{6}"', wf))
     assert nhan_tao == set(labeler), (nhan_tao, set(labeler))
+    # nhãn toàn bộ tiếng Anh (21/12/2026): không tạo lại nhãn tiếng Việt cũ
+    assert set(labeler) == {"rust", "python", "ui", "documentation", "ci", "map", "vbdlis"}
     # repo public: pull_request_target bị GitHub chặn mặc định (startup_failure)
     # nên gán nhãn chạy pull_request, chỉ PR cùng repo (fork token chỉ đọc)
     cfg = _doc(".github/workflows/gan-nhan-pr.yml")
