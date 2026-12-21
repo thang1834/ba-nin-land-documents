@@ -115,11 +115,11 @@ def test_cli_exit_codes_and_json_report(tmp_path, capsys):
     from scripts.kiem_tra_sheet_tdp import main
     p = _make_file(tmp_path, [_row(328, 1)])
     report_path = tmp_path / 'bao-cao.json'
-    assert main([str(p), '--tdp', 'Thiết Sơn', '--tong-ky-vong', '1', '--ky-vong-sheet', '328=1',
+    assert main([str(p), '--tdp', 'Thiết Sơn', '--tong-ky-vong', '1', '--ky-vong-to', '328=1',
                  '--bao-cao', str(report_path)]) == 0
     assert 'DRY-RUN' in capsys.readouterr().out
     report = json.loads(report_path.read_text(encoding='utf-8'))
     assert report['ok'] and report['thong_ke']['tdp'] == 'Thiết Sơn'
     assert main([str(p), '--tong-ky-vong', '227']) == 1             # lệch kỳ vọng → mã thoát 1
     with pytest.raises(SystemExit):
-        main([str(p), '--ky-vong-sheet', '328-112'])                   # sai dạng tờ=số
+        main([str(p), '--ky-vong-to', '328-112'])                   # sai dạng tờ=số
