@@ -1,0 +1,15 @@
+# Gitleaks 21/12/2026 (#1210): 12 finding generic-api-key đều là dữ liệu giả trong test
+# (token/khóa mẫu của test Swift đã gỡ khỏi cây hiện tại + 1 dòng TestClient), không phải bí mật thật.
+# Chỉ liệt kê fingerprint từng finding lịch sử; finding mới vẫn đỏ như thường.
+cc1792867d5d788d3e67be10254a7aa8f86d6a35:tests/may_chu_trung_tam/test_cua_rust.py:generic-api-key:1138
+c995f0258cbc8fd689c6d8a52c66436c70b48df7:tests/may_chu_trung_tam/test_cua_rust.py:generic-api-key:1138
+ab36f307f3e15a371823391ab700d752432d0575:Packages/SmartDocCore/Tests/SmartDocCoreTests/FormSyncTests.swift:generic-api-key:442
+da5f0885ab806975941d0f1dd8e5f4c52f565639:Packages/SmartDocCore/Tests/SmartDocCoreTests/FormSyncTests.swift:generic-api-key:442
+fbabe408da93fd85a1b43417aaf33d4ee267de4a:Packages/SmartDocCore/Tests/SmartDocCoreTests/LandFormExportTests.swift:generic-api-key:411
+582a67cb93585c80bccdc7dc32057968e12d9ec3:Packages/SmartDocCore/Tests/SmartDocCoreTests/LandFormExportTests.swift:generic-api-key:411
+de86dc5bd590e29af6b3665a15ba083a20b57939:Packages/SmartDocCore/Tests/SmartDocCoreTests/LandFormExportTests.swift:generic-api-key:411
+437e8a9419432b25633add748def175f3090e62c:Packages/SmartDocCore/Tests/SmartDocCoreTests/LandFormExportTests.swift:generic-api-key:411
+229f29bfcb55960e31801e810a52a78ee3783c9e:Packages/SmartDocCore/Tests/SmartDocCoreTests/LandLocalityCodeTests.swift:generic-api-key:33
+229f29bfcb55960e31801e810a52a78ee3783c9e:Packages/SmartDocCore/Tests/SmartDocCoreTests/LandLocalityCodeTests.swift:generic-api-key:35
+5956f6d1becd9e8366e31b51cf528ef341d27806:Packages/SmartDocCore/Tests/SmartDocCoreTests/LandLocalityCodeTests.swift:generic-api-key:33
+5956f6d1becd9e8366e31b51cf528ef341d27806:Packages/SmartDocCore/Tests/SmartDocCoreTests/LandLocalityCodeTests.swift:generic-api-key:35

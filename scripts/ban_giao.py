@@ -65,7 +65,7 @@ def dau_ho_so(reviewed):
         ma = r.get('_ma_ho_so')
         if ma:
             theo.setdefault(ma, []).append([_chu(r.get('_id')), _chu(r.get('_trang_thai'))] + [_chu(r.get(c)) for c in COT_DU_LIEU])
-    return {ma: hashlib.sha1(json.dumps(sorted(ds), ensure_ascii=False).encode('utf-8')).hexdigest()[:16] for ma, ds in theo.items()}
+    return {ma: hashlib.sha1(json.dumps(sorted(ds), ensure_ascii=False).encode('utf-8'), usedforsecurity=False).hexdigest()[:16] for ma, ds in theo.items()}  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
 
 
 # ---------------------------------------------------------------- đọc / ghi sổ
