@@ -150,6 +150,10 @@ def test_cac_phien_va_theo_thon(dia_ban_gia):
         [('BaoCao_ThuThap_OCR_an_duc_30-10-2026_08h00', datetime(2026, 10, 30, 8), 2, True)]       # bỏ _recalc_check
     assert phien['ocr_cho_sa']['bao_cao'][0]['luc'] == datetime(2026, 11, 5, 7, 30)                  # giờ trong tên file
     assert phien['ocr_cho_sa']['bao_cao'][0]['dat'] is None
+    # giờ trong tên báo cáo: mẫu ISO mới và mẫu cũ đều đọc được (#1041), ngày không thật → None
+    assert TD.gio_tu_ten_bao_cao('BaoCao_ThuThap_OCR_cho_sa_2026-11-05_0730') == datetime(2026, 11, 5, 7, 30)
+    assert TD.gio_tu_ten_bao_cao('BaoCao_ThuThap_OCR_cho_sa_05-11-2026_07h30') == datetime(2026, 11, 5, 7, 30)
+    assert TD.gio_tu_ten_bao_cao('BaoCao_2026-02-31_0905') is None and TD.gio_tu_ten_bao_cao('BaoCao') is None
     assert phien['ddk_an_duc']['loai'] == 'ddk' and phien['ocr_dang_chay']['dang_chay'] and phien['ocr_dang_chay']['ho_so'] == 1
     assert phien['phien_1']['loai'] == 'phan_loai' and phien['phien_1']['phan_loai'] == {'luc': datetime(2026, 10, 20, 15), 'so_thua': 110, 'co_chu': 70, 'can_quy_chu': 40}
     # người dùng chốt 09/11/2026: thửa Bước 1 tính cả UBND (tong_hop 100 + ubnd 10); có chủ = Ở + NN có chủ; cần quy chủ = còn lại

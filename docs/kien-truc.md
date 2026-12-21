@@ -96,7 +96,7 @@ data/
     dia_ban.json                mã ĐVHC cấp xã ({"ma_xa": "07519"}; config.DIA_BAN_PATH, doc_ma_xa / luu_ma_xa) — cột B báo cáo, mã CHUACOGIAY; trang Quản trị: mục Xã / phường, tab Thông tin, khung Mã xã;
                                 "da_lam" {"file": "Bieu 1.xlsx", "sheet": "BIEU 01"} — danh sách hồ sơ đã làm (scripts/da_lam.py; file trong dau_vao/excel/; chọn ở ô Tổng hợp thửa đã xử lý của Bước 1 — PUT /api/luong-excel/da-lam; 07/11/2026, về Bước 1 từ 13/11/2026)
     theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2: xã / tờ-thửa 2 và 3 cấp; Bước 5 tự đánh dấu Đã thu + Hồ sơ GCN/GT / Đơn ĐKĐĐ + phiên) + sao_luu/
-    bao_cao_ocr/                báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot; config.BAO_CAO_OCR_DIR): <dd-mm-yyyy>/ mỗi ngày một thư mục (config.thu_muc_ngay / file_bao_cao) + log/<tên>_kiem.json
+    bao_cao_ocr/                báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot; config.BAO_CAO_OCR_DIR): <yyyy-mm-dd>/ mỗi ngày một thư mục (config.thu_muc_ngay / file_bao_cao) + log/<tên>_kiem.json
     ban_giao/so_ban_giao.xlsx   sổ bàn giao báo cáo Bước 5 (14/11/2026, scripts/ban_giao.py): mỗi dòng một hồ sơ đã bàn giao (mã, phiên, thôn,
                                 báo cáo, ngày, ghi chú, số dòng, dấu nội dung) — nút Đánh dấu đã bàn giao ghi; Bước 5 không xuất lại hồ sơ trong sổ + sao_luu/
     thong_bao/so_thong_bao.json số Thông báo kết quả đăng ký đất đai đã cấp (Bước 5 --thong-bao, 16/11/2026, scripts/thong_bao_kq.py): {"cap": [{nam, so, ma,
