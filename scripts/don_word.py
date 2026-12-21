@@ -32,8 +32,8 @@ import config  # noqa: E402
 PLACEHOLDER_RE = re.compile(r'\{\{[A-Z_]+\}\}')
 
 
-def safe_filename(s):
-    return re.sub(r'[\\/:*?"<>|]+', '_', s).strip().replace(' ', '_')
+def safe_filename(name):
+    return re.sub(r'[\\/:*?"<>|]+', '_', name).strip().replace(' ', '_')
 
 
 # ----------------------------------------------------------------------------
@@ -72,34 +72,34 @@ def replace_placeholders(doc, data):
                     _replace_in_paragraph(paragraph, data)
 
 
-def thay_doan(p, chu):
+def thay_doan(paragraph, text):
     """Thay chữ cả đoạn, giữ định dạng run đầu (như khi gom ô bị Word chia nhiều run)."""
-    if p.runs:
-        p.runs[0].text = chu
-        for r in p.runs[1:]:
-            r.text = ''
+    if paragraph.runs:
+        paragraph.runs[0].text = text
+        for run in paragraph.runs[1:]:
+            run.text = ''
     else:
-        p.add_run(chu)
+        paragraph.add_run(text)
 
 
-def dat_kinh_gui(doc, noi_nhan):
-    """Đoạn đầu tiên bắt đầu bằng "Kính gửi" (ba mẫu ghi cứng "Kính gửi: Ủy ban nhân dân phường Việt Yên") → "Kính gửi: <noi_nhan>",
+def dat_kinh_gui(doc, recipient):
+    """Đoạn đầu tiên bắt đầu bằng "Kính gửi" (ba mẫu ghi cứng "Kính gửi: Ủy ban nhân dân phường Việt Yên") → "Kính gửi: <recipient>",
     nơi nhận in đậm (11/11/2026, người dùng xem bản in trang Nhập đơn) — run riêng chép định dạng run đầu rồi bật đậm."""
-    for p in doc.paragraphs:
-        if p.text.strip().startswith('Kính gửi'):
-            thay_doan(p, 'Kính gửi: ')
-            r = p.add_run(noi_nhan)
-            if p.runs[0]._r.rPr is not None:
-                r._r.insert(0, copy.deepcopy(p.runs[0]._r.rPr))
-            r.bold = True
+    for paragraph in doc.paragraphs:
+        if paragraph.text.strip().startswith('Kính gửi'):
+            thay_doan(paragraph, 'Kính gửi: ')
+            run = paragraph.add_run(recipient)
+            if paragraph.runs[0]._r.rPr is not None:
+                run._r.insert(0, copy.deepcopy(paragraph.runs[0]._r.rPr))
+            run.bold = True
             return
 
 
-def kinh_gui_tu(xa_moi):
+def kinh_gui_tu(new_commune):
     """Xã mới của địa chỉ 2 cấp ('Xã Cẩm Lý') → 'Ủy ban nhân dân xã Cẩm Lý'; trống → ''. Máy chủ trung tâm gọi với xã mới của địa bàn
     trong CSDL (bản web, 16/11/2026)."""
-    cap, _, ten = (xa_moi or '').partition(' ')
-    return f'Ủy ban nhân dân {cap.lower()} {ten}' if ten else ''
+    level, _, name = (new_commune or '').partition(' ')
+    return f'Ủy ban nhân dân {level.lower()} {name}' if name else ''
 
 
 def kinh_gui_mac_dinh():
@@ -116,13 +116,13 @@ def dia_danh_mac_dinh():
 
 def remaining_placeholders(doc):
     found = set()
-    for p in doc.paragraphs:
-        found |= set(PLACEHOLDER_RE.findall(p.text))
-    for t in doc.tables:
-        for row in t.rows:
+    for paragraph in doc.paragraphs:
+        found |= set(PLACEHOLDER_RE.findall(paragraph.text))
+    for table in doc.tables:
+        for row in table.rows:
             for cell in row.cells:
-                for p in cell.paragraphs:
-                    found |= set(PLACEHOLDER_RE.findall(p.text))
+                for paragraph in cell.paragraphs:
+                    found |= set(PLACEHOLDER_RE.findall(paragraph.text))
     return found
 
 
@@ -139,36 +139,36 @@ def chuan_dong_ngay(doc):
     gian: chữ in thường, kiểu nghiêng) — cả dòng nghiêng, không đậm, giống dòng ngày của khối ký cuối bảng Danh sách các thửa đất
     (người dùng 11/11/2026: "format chuẩn giấy tờ hành chính nhà nước nhé"). Chỉ đổi các run của dòng đầu đoạn (tới chỗ xuống dòng);
     "Người kê khai" đậm và hai dòng chú thích nghiêng giữ nguyên. Trả số đoạn đã sửa."""
-    n = 0
-    for t in doc.tables:
-        for o in (c for r in t.rows for c in r.cells):
-            for p in o.paragraphs:
-                if not _DONG_NGAY.match(p.text):
+    fixed = 0
+    for table in doc.tables:
+        for cell in (c for row in table.rows for c in row.cells):
+            for paragraph in cell.paragraphs:
+                if not _DONG_NGAY.match(paragraph.text):
                     continue
-                for r in p.runs:
-                    if '\n' in r.text:
+                for run in paragraph.runs:
+                    if '\n' in run.text:
                         break
-                    r.italic, r.bold = True, None
-                n += 1
-    return n
+                    run.italic, run.bold = True, None
+                fixed += 1
+    return fixed
 
 
-def bo_vien_o(cell, canh=('left', 'bottom', 'right')):
-    """Tắt viền các cạnh `canh` của một ô bảng (w:tcBorders … val="nil", đè viền của kiểu Table Grid). Dùng cho dòng ký cuối bảng Danh sách
+def bo_vien_o(cell, edges=('left', 'bottom', 'right')):
+    """Tắt viền các cạnh `edges` của một ô bảng (w:tcBorders … val="nil", đè viền của kiểu Table Grid). Dùng cho dòng ký cuối bảng Danh sách
     các thửa đất: giữ cạnh trên (là đường kẻ dưới của dòng thửa cuối), bỏ trái / dưới / phải để khối ký nằm ngoài khung bảng."""
-    tc_pr = cell._tc.get_or_add_tcPr()
-    vien = tc_pr.find(qn('w:tcBorders'))
-    if vien is None:
-        vien = OxmlElement('w:tcBorders')
-        tc_pr.insert_element_before(vien, 'w:shd', 'w:noWrap', 'w:tcMar', 'w:textDirection', 'w:tcFitText', 'w:vAlign', 'w:hideMark',
+    cell_props = cell._tc.get_or_add_tcPr()
+    borders = cell_props.find(qn('w:tcBorders'))
+    if borders is None:
+        borders = OxmlElement('w:tcBorders')
+        cell_props.insert_element_before(borders, 'w:shd', 'w:noWrap', 'w:tcMar', 'w:textDirection', 'w:tcFitText', 'w:vAlign', 'w:hideMark',
                                     'w:headers', 'w:cellIns', 'w:cellDel', 'w:cellMerge', 'w:tcPrChange')
-    for c in ('top', 'left', 'bottom', 'right'):               # đúng thứ tự phần tử con của tcBorders
-        if c in canh:
-            o = vien.find(qn(f'w:{c}'))
-            if o is None:
-                o = OxmlElement(f'w:{c}')
-                vien.append(o)
-            o.set(qn('w:val'), 'nil')
+    for edge in ('top', 'left', 'bottom', 'right'):               # đúng thứ tự phần tử con của tcBorders
+        if edge in edges:
+            border_el = borders.find(qn(f'w:{edge}'))
+            if border_el is None:
+                border_el = OxmlElement(f'w:{edge}')
+                borders.append(border_el)
+            border_el.set(qn('w:val'), 'nil')
 
 
 def so_ngay(n):
@@ -183,9 +183,9 @@ def so_thang(n):
     return f'{n:02d}' if n < 3 else str(n)
 
 
-def create_land_table(doc, land_list, ngay, thang, nam, dia_danh=None, mau_dia_chi=RGBColor(255, 0, 0)):
-    """Tạo bảng danh sách thửa đất cho template nhiều thửa. dia_danh: địa danh dòng ký cuối bảng (mặc định theo địa bàn — dia_danh_mac_dinh);
-    mau_dia_chi: màu chữ cột Địa chỉ (Bước 3 tô đỏ; None = màu chữ thường — trang Nhập đơn đăng ký in cho người dân ký)."""
+def create_land_table(doc, land_list, day, month, year, place=None, address_color=RGBColor(255, 0, 0)):
+    """Tạo bảng danh sách thửa đất cho template nhiều thửa. place: địa danh dòng ký cuối bảng (mặc định theo địa bàn — dia_danh_mac_dinh);
+    address_color: màu chữ cột Địa chỉ (Bước 3 tô đỏ; None = màu chữ thường — trang Nhập đơn đăng ký in cho người dân ký)."""
     table_placeholder = None
     for para in doc.paragraphs:
         if '{{TABLE_DANH_SACH}}' in para.text:
@@ -231,12 +231,12 @@ def create_land_table(doc, land_list, ngay, thang, nam, dia_danh=None, mau_dia_c
         cells[1].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
         cells[2].text = str(land['so_to'])
         cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-        # Địa chỉ - màu đỏ (mau_dia_chi)
+        # Địa chỉ - màu đỏ (address_color)
         p = cells[3].paragraphs[0]
         p.clear()
         run = p.add_run(str(land['dia_chi']))
-        if mau_dia_chi is not None:
-            run.font.color.rgb = mau_dia_chi
+        if address_color is not None:
+            run.font.color.rgb = address_color
         cells[4].text = str(land['dien_tich'])
         cells[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
         cells[5].text = str(land['loai_dat'])
@@ -252,43 +252,43 @@ def create_land_table(doc, land_list, ngay, thang, nam, dia_danh=None, mau_dia_c
     footer_row = table.rows[-1]
     merged_cell = footer_row.cells[0].merge(footer_row.cells[-1])
     bo_vien_o(merged_cell)          # khối ký không kẻ khung (người dùng 11/11/2026: "phần này k có border nhé")
-    p = merged_cell.paragraphs[0]
+    paragraph = merged_cell.paragraphs[0]
     # Khối ký nằm nửa phải trang, bốn dòng thẳng tâm với nhau như khối ký ở trang đơn (người dùng 11/11/2026: "center người kê khai đi"
     # — trước là canh phải, dòng dài dòng ngắn lệch nhau): canh giữa + thụt trái KHOI_KY_THUT_MM.
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p.paragraph_format.left_indent = Mm(KHOI_KY_THUT_MM)
-    p.paragraph_format.space_before = Pt(KHOI_KY_CACH_PT)       # cách bảng một dòng (người dùng 11/11/2026: "hơi sát vs table")
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    paragraph.paragraph_format.left_indent = Mm(KHOI_KY_THUT_MM)
+    paragraph.paragraph_format.space_before = Pt(KHOI_KY_CACH_PT)       # cách bảng một dòng (người dùng 11/11/2026: "hơi sát vs table")
     # dòng địa danh, ngày tháng năm: in nghiêng cả dòng, không đậm — thể thức văn bản hành chính (Nghị định 30/2020/NĐ-CP, Phụ lục I)
-    p.add_run(f'{dia_danh or dia_danh_mac_dinh()}, ngày {so_ngay(ngay)} tháng {so_thang(thang)} năm {nam}').italic = True
-    p.add_run('\n')
-    run = p.add_run('Người kê khai')
+    paragraph.add_run(f'{place or dia_danh_mac_dinh()}, ngày {so_ngay(day)} tháng {so_thang(month)} năm {year}').italic = True
+    paragraph.add_run('\n')
+    run = paragraph.add_run('Người kê khai')
     run.bold = True
-    p.add_run('\n')
-    p.add_run('(Người sử dụng đất/Người quản lý đất)').italic = True
-    p.add_run('\n')
-    p.add_run('(Ký và ghi rõ họ tên)').italic = True
+    paragraph.add_run('\n')
+    paragraph.add_run('(Người sử dụng đất/Người quản lý đất)').italic = True
+    paragraph.add_run('\n')
+    paragraph.add_run('(Ký và ghi rõ họ tên)').italic = True
 
 
-def so_dien_tich(v):
+def so_dien_tich(value):
     """Chữ diện tích ("1436,3", "1436.3", "1.436,3", "300") → Decimal; không phải số / trống → None."""
-    s = unicodedata.normalize('NFC', str(v if v is not None else '')).strip().replace(' ', '')
-    if not s:
+    text = unicodedata.normalize('NFC', str(value if value is not None else '')).strip().replace(' ', '')
+    if not text:
         return None
-    if s.count('.') > 1 or (',' in s and '.' in s and s.find('.') < s.find(',')):
-        s = s.replace('.', '')                         # dấu chấm phân nghìn
+    if text.count('.') > 1 or (',' in text and '.' in text and text.find('.') < text.find(',')):
+        text = text.replace('.', '')                         # dấu chấm phân nghìn
     try:
-        x = Decimal(s.replace(',', '.'))
+        number = Decimal(text.replace(',', '.'))
     except InvalidOperation:
         return None
-    return x if x.is_finite() else None
+    return number if number.is_finite() else None
 
 
-def in_dien_tich(x):
+def in_dien_tich(number):
     """Decimal → chữ diện tích trên đơn: làm tròn MỘT chữ số thập phân, dấu phẩy ('300,0') — hướng dẫn (6) của mẫu đơn PL01."""
-    return f'{x.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP):f}'.replace('.', ',')
+    return f'{number.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP):f}'.replace('.', ',')
 
 
-def dien_tich_in(v):
+def dien_tich_in(value):
     """Ô diện tích → chữ in: số → in_dien_tich; chữ khác giữ nguyên."""
-    x = so_dien_tich(v)
-    return in_dien_tich(x) if x is not None else unicodedata.normalize('NFC', str(v if v is not None else '')).strip()
+    number = so_dien_tich(value)
+    return in_dien_tich(number) if number is not None else unicodedata.normalize('NFC', str(value if value is not None else '')).strip()

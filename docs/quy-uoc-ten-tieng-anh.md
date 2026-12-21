@@ -205,6 +205,14 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    Kiểm nhanh ánh xạ hai mô-đun TDP sang test gốc. Tên file, cờ
    CLI, khóa báo cáo JSON, loại lỗi/cảnh báo, tên sheet/tiêu đề
    cột, khóa cột nội bộ dùng chung, dòng in và mã thoát giữ nguyên.
+
+   Đợt 22 (22/12/2026): `scripts/don_word.py` — định danh nội bộ
+   sang tiếng Anh (`recipient`/`new_commune`, `edges`/`borders`,
+   `day`/`month`/`year`/`place`/`address_color`, `value`/`number`);
+   chỗ gọi keyword ở `ui/core/don_dang_ky.py` cập nhật theo. Tên
+   file, hàm công khai parity Rust/UI (`dat_kinh_gui`/`kinh_gui_*`/
+   `dia_danh_mac_dinh`/`bo_vien_o`/`dien_tich_in`…), khóa thửa và
+   chữ in trên đơn giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
