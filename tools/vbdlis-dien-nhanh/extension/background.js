@@ -296,7 +296,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       if (msg.type === 'vbdlis-cl-rec-inject') {
         // bật bộ ghi thao tác trên trang (khung chính) nếu chưa có
-        await chrome.scripting.executeScript({ target: { tabId: sender.tab.id }, files: ['recorder.js'] });
+        await chrome.scripting.executeScript({ target: { tabId: sender.tab.id }, files: ['recorder-sanitize.js', 'recorder.js'] });
         sendResponse({ ok: true });
         return;
       }
