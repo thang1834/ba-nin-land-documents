@@ -20,7 +20,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for spec in "rust:B7410E" "python:3572A5" "giao-dien:41B883" "tai-lieu:0075CA" "ci:FBCA04" "ban-do:0E8A16" "vbdlis:5319E7"; do
+          for spec in "rust:B7410E" "python:3572A5" "ui:41B883" "documentation:0075CA" "ci:FBCA04" "map:0E8A16" "vbdlis:5319E7"; do
             name="${spec%%:*}"; color="${spec##*:}"
             gh label create "$name" --repo "$GITHUB_REPOSITORY" --color "$color" --force >/dev/null || true
           done

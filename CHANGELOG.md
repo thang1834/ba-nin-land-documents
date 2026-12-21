@@ -25,6 +25,96 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Vitest `kiem-trung` thêm ca English. Không thêm test Python
   (README giữ nguyên).
 
+- Tên tiếng Anh đợt 10 theo mô-đun (#1045, 21/12/2026):
+  `scripts/don_anh_trang.py` + `tests/test_don_anh_trang.py` chuyển
+  định danh nội bộ sang tiếng Anh (`scan`/`_page_count`, tham số
+  `batch_id`/`all_batches`/`dry_run`, tên test tiếng Anh). Không đổi
+  tên file, cờ CLI (`--dot`/`--phien`/`--tat-ca`/`--thu` qua `dest=`
+  tường minh), dòng in tiếng Việt, mã thoát hay quy tắc chỉ xóa ảnh
+  dựng lại được từ PDF; tên nhập từ `config`/`lenh_rust` giữ nguyên
+  chờ đợt riêng. Không thêm/bỏ test, README giữ nguyên.
+
+- Tên tiếng Anh đợt 8 theo mô-đun (#1045, 21/12/2026):
+  `scripts/don_cu.py` + `tests/test_don_cu.py` chuyển định danh nội bộ
+  sang tiếng Anh (`find_old_copies`/`measure`/`expired`/`clean`/
+  `read_auto_config`/`send_ntfy`/`run_auto`/`schedule_command`,
+  `RETENTION_DAYS`/`MODES`/`TASK_NAME`/`NTFY_BODY_LIMIT`, tham số
+  `older_than_days`/`confirm`/`sender`/`opener`/`run_command`).
+  Không đổi tên file, cờ CLI (`--cu-hon`/`--xac-nhan`/`--tu-dong`/
+  `--dang-ky-lich`/`--go-lich` qua `dest=` tường minh, `--help` giữ
+  nguyên), khóa cấu hình `don_cu_tu_dong`/`ntfy_url`, giá trị
+  `tat`/`thu`/`bat`, tên Task Scheduler, đường dẫn log, dòng in
+  tiếng Việt hay mã thoát; tên nhập từ `config`/`lenh_rust` giữ
+  nguyên chờ đợt riêng. Không thêm/bỏ test, README giữ nguyên.
+
+- Token màu cứng còn sót + chữ phụ popup bản đồ tối (#1049/#1047,
+  21/12/2026): khung log (luôn nền tối) và chấm ảnh (trên ảnh) chuyển
+  sang token `--gtdd-log-*` / `--gtdd-anh-vien-dung|sai` một giá trị ở
+  `main.css`, LogView bỏ hex trùng; bóng danh sách xổ ô chọn lưới thành
+  `--gtdd-bong-noi-nhat`; viền cảnh báo dải ảnh tiếp nhận theo
+  `--gtdd-mau-canh-vang` (có bản tối); chữ phụ trong popup bản đồ bỏ
+  inline `#555` cứng (chìm trên kính tối) sang lớp `chu-phu-ban-do`
+  dùng `--gtdd-chu-phu`. Không thêm test Python, README giữ nguyên;
+  Vitest `ui-token` thêm 2 test khóa; `chu-gon-mau-xam` bỏ LogView khỏi danh sách giữ màu riêng (đã dùng token).
+
+
+- English identifiers đợt 6 (21/12/2026, issue #1045):
+  `scripts/xuat_ban_do_ngam.py` identifier/comment/docstring nội bộ
+  sang tiếng Anh (`background_read`/`show_status`/`stop`/`start`),
+  test + docs trỏ theo tên mới; giữ nguyên tên file, cờ CLI
+  `--trang-thai`/`--dung`, file `dang_chay.pid` và chuỗi in.
+  README giữ nguyên (không thêm/bỏ test).
+- Tên tiếng Anh đợt 7 theo mô-đun (#1045, 21/12/2026):
+  `scripts/tinh_trang.py` + `tests/test_tinh_trang.py` chuyển định
+  danh/comment/docstring nội bộ sang tiếng Anh (`LocalSource`/`LOCAL`,
+  `exists`/`subdirectories`/`files`/`count_suffix`/`modified_label`,
+  khóa nội bộ `after_merge`/`owner_verification`/`certificate_status`/
+  `review_sheet`/`running`/`passed`/`errors`, tham số
+  `locality`/`source`/`paths`, tên test tiếng Anh); chỗ gọi duy nhất
+  ngoài test (`tests/test_cau_hinh_rust.py`, gọi `build` theo vị trí)
+  không đổi. Không đổi tên file, cờ CLI (`--khong-ghi` qua
+  `dest='no_write'`, `--root`, `--dia-ban` từ `config`), `--help`
+  (giống hệt từng byte trước/sau), báo cáo Markdown in ra, khóa JSON
+  nhật ký các bước (`buoc`/`sau_gop`/`tong_ket`/`kiem_cong_thuc`/
+  `dat`/`loi`/`dong`…), tên sheet/cột hay tên nhập từ `config`
+  (`duong_dan`/`thu_muc_dot`/`chon_dia_ban` — chờ đợt riêng của
+  mô-đun đó). Không thêm/bỏ test, README giữ nguyên.
+
+- English identifiers đợt 9 (21/12/2026, issue #1045):
+  `scripts/kt1_so.py` + `tests/test_kt1_so.py` định danh nội bộ sang
+  tiếng Anh (`ALLOWED_ROUTES`/`MAX_REQUESTS_PER_RUN`/`RouteStats`/
+  `LogCounts`, `count_log`/`kt1_verdict`/`kt1_csv_verdict`/
+  `read_kt1_csv`/`plan_controlled_runs`/`run_controlled`, tên test
+  tiếng Anh); giữ nguyên tên file, cờ CLI tiếng Việt (ghim `dest=` +
+  `metavar=` nên `--help` giống hệt từng byte), cột CSV
+  `tuyen,ngay,nguon,so_khop,so_lech,so_5xx`, biến môi trường
+  `BANIN_KT1_CHOT`/`BANIN_KT1_COOKIE`, header `X-Banin-KT1` và toàn bộ
+  chuỗi báo cáo tiếng Việt. Không thêm/bỏ test (14 test), README giữ
+  nguyên.
+
+- Nhãn PR tự động sang tiếng Anh (21/12/2026): toàn bộ nhãn repo đã đổi
+  sang tiếng Anh (ban-do→map, giao-dien→ui, tai-lieu→documentation…),
+  labeler + workflow *Gán nhãn PR* + docs/ci/github-flow.md cập nhật
+  theo để không tạo lại nhãn tiếng Việt cũ; test cấu hình GitHub khóa
+  bộ nhãn {rust, python, ui, documentation, ci, map, vbdlis}
+  (không thêm test, README giữ nguyên).
+
+- Quét bảo mật hằng tuần đỏ 21/12/2026 (issue #1210): triage 21 finding
+  Semgrep + 12 finding gitleaks. Sửa thật: `dau_cache.py` bỏ `shell=True`
+  (chạy lệnh CI bằng danh sách tham số), 6 câu `sqlalchemy.text` dựng
+  động chuyển sang bind `set_config`/câu hằng dựng sẵn/`make_interval`,
+  mã bản web escape HTML khi chèn meta, thước/mũi bắc in bản đồ dựng
+  bằng DOM API + `textContent` thay `insertAdjacentHTML`, MD5 đối chiếu
+  checksum Drive khai `usedforsecurity=False`. Suppress từng chỗ kèm lý
+  do: SHA1 khóa/dấu định danh tương thích dữ liệu cũ trên Drive (đổi
+  thuật toán là mất khớp thư mục/appProperties đã có, không dùng cho bảo
+  mật), thư mục dấu `.ban_sao` 755 chỉ chứa tên sha256 rỗng, nodeid
+  subset CI đã lọc regex và chạy không shell. Gitleaks: 12 finding
+  `generic-api-key` đều là dữ liệu giả trong test (test Swift đã gỡ khỏi
+  cây + dòng TestClient), liệt kê fingerprint trong `.gitleaksignore`;
+  finding mới vẫn đỏ. Không thêm test (README giữ nguyên). `.gitleaksignore` ánh xạ vào test cấu hình .github trong `chon_test_nhanh.py` (Kiểm nhanh #1220 đỏ CẦN KIỂM TỔNG vì chưa ánh xạ). Kiểm nhanh còn đỏ ca khôi phục `test_van_hanh_rust` vì chỉ bản Python `van_hanh.py` đổi (comment suppress) nên selector chọn test so hai bản mà không dựng lại nhị phân Rust — `chay_test_nhanh.py` nay dựng `van_hanh` cả khi pytest chọn `test_*van_hanh*`.
+
+
 - Token khung ảnh (#1049/#1047, 21/12/2026): màu cứng còn lại của
   khung xem ảnh luôn tối `ImageViewer` (nền khung/thanh nút/chữ
   thanh/nền nút/chữ nút/sân kéo/nền trang) chuyển sang token

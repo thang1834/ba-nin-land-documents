@@ -221,7 +221,7 @@ class LopBaoMat:
         if lam_don:
             self._don_luc = luc
         with nha_may.begin() as phien:
-            phien.execute(text(f"SET LOCAL lock_timeout = '{HAN_KHOA_DEM}'"))
+            phien.execute(text("SELECT set_config('lock_timeout', :v, true)"), {'v': HAN_KHOA_DEM})
             cho = thu(phien, tuyen, ip)
             if lam_don:
                 don(phien)
