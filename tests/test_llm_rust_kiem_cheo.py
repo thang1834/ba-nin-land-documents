@@ -233,7 +233,7 @@ def so(m, may, monkeypatch):
         def sleep(s):
             ngu.append(s)
     monkeypatch.setattr(LO, 'time', T)
-    tr, thu, kiem = LR.chon(TR, THU, KIEM, m=m, che_do='1')
+    tr, thu, kiem = LR.chon(TR, THU, KIEM, m=m, mode='1')
 
     def chay(tra, goi, cho=5):
         monkeypatch.setattr(LO.config, 'LLM_TIMEOUT', cho)
