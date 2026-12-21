@@ -31,6 +31,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   liệu hay bản vẽ đổi là khóa nhớ đổi. Thêm 1 test (README
   5299 → 5300; recount khi gộp nếu PR chờ đã đổi số).
 
+- Community standards (21/12/2026): thêm `CODE_OF_CONDUCT.md` (theo
+  Contributor Covenant 2.1, kèm quy tắc không đăng dữ liệu đất đai thật) và
+  `ACCESSIBILITY.md` (mục tiêu WCAG 2.2 AA, giới hạn đã biết, cách báo lỗi
+  tiếp cận), đều tiếng Anh. Hai mục còn thiếu trong checklist Community
+  standards của GitHub; các mục Description/README/Contributing/License/
+  Security policy/issue + PR template đã có sẵn. Không đổi code/hành vi.
 - Gán nhãn PR tự động chạy lại được (21/12/2026): workflow *Gán nhãn PR*
   dùng `pull_request_target`, GitHub chặn trigger này mặc định ở repo
   public nên mọi lượt kết thúc `startup_failure` trước khi job chạy —
