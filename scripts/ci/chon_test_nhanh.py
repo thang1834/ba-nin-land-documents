@@ -105,6 +105,10 @@ def chon(files):
             # Kiểm tổng trước deploy vẫn là cổng cuối cho nâng phụ thuộc
             phu_thuoc = True; cargo.add("may_chu")
             pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py"); continue
+        if f == "rust/so_buoc4.py":
+            # script đo tay so Bước 4 Python/Rust, không thuộc workspace/bản dựng,
+            # Kiểm tổng không chạy nó: chấm điểm bộ chuẩn kiểm bằng test OCR
+            pytest.add("tests/test_ocr_modules.py"); continue
         if f.startswith("rust/"):
             can_tong = True; ly_do.append(f"đổi nền Rust: {f}"); continue
         if f.startswith("tests/"):

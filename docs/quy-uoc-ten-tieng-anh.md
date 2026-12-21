@@ -171,6 +171,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `wrapped_check_connection`, `mode`); tên file, hàm `chon`, biến
    môi trường `BANIN_LLM_RUST`, tên hàm Rust `llm_*` và chuỗi log
    giữ nguyên.
+   Đợt 17 (22/12/2026): `scripts/danh_gia_ocr.py` — định danh nội bộ
+   sang tiếng Anh (`PERSON_FIELDS`/`DEFAULT_BENCHMARK`,
+   `_normalize`/`_equal`, `rows_to_benchmark`/`read_benchmark`/
+   `write_benchmark`/`score`/`render_report`, `benchmark`/`scores`/
+   `diffs`/`totals`); chỗ gọi ở test + `rust/so_buoc4.py` cập nhật
+   theo, selector ánh xạ script đo tay đó sang test OCR. Tên file, cờ
+   CLI + metavar `DOT`/`CHUAN`/`XLSX`/`MA_PHIEN`, `--help` (giống hệt
+   từng byte), khóa JSON bộ chuẩn, dòng in và tên nhập từ
+   `config`/`ocr.*` giữ nguyên.
+
    Đợt 18 (22/12/2026): `scripts/chuyen_cau_truc_du_lieu.py` +
    `tests/test_chuyen_cau_truc.py` — định danh nội bộ sang tiếng Anh
    (`plan`/`execute`/`flat_map_layout`/`move_flat_map_layout`/

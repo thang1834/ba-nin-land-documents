@@ -265,13 +265,13 @@ def test_write_report_i_chet(tmp_path):
         assert excel_report.recalc_check(path, 1, tmp_path / 'log')['loi'] == []
 
 
-def test_danh_gia_ghep_nguoi_chet_theo_ten():
+def test_benchmark_matches_deceased_person_by_name():
     """22/11/2026: bộ chuẩn từ dòng người kiểm ghi I = "Chết" ghép người theo tên, không tính là thiếu người."""
     import danh_gia_ocr as dg
-    chuan = dg.rows_to_chuan([{'_ma_ho_so': 'HS1', 'C': 'AB 1', 'H': 'Nguyễn Văn Giả', 'I': 'Chết', 'J': date(1950, 1, 1)}])
-    assert chuan['HS1']['nguoi'][0]['I'] == ''
-    _, lech, tong = dg.cham(chuan, [{'_ma_ho_so': 'HS1', 'C': 'AB 1', 'H': 'Nguyễn Văn Giả', 'I': '120000031', 'J': date(1950, 1, 1)}])
-    assert tong['nguoi_thieu'] == 0 and lech == []
+    benchmark = dg.rows_to_benchmark([{'_ma_ho_so': 'HS1', 'C': 'AB 1', 'H': 'Nguyễn Văn Giả', 'I': 'Chết', 'J': date(1950, 1, 1)}])
+    assert benchmark['HS1']['nguoi'][0]['I'] == ''
+    _, diffs, totals = dg.score(benchmark, [{'_ma_ho_so': 'HS1', 'C': 'AB 1', 'H': 'Nguyễn Văn Giả', 'I': '120000031', 'J': date(1950, 1, 1)}])
+    assert totals['missing_people'] == 0 and diffs == []
 
 
 def test_write_report_structure(tmp_path):
