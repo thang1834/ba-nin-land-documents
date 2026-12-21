@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n vi/en — lát đăng nhập/tài khoản/ô địa bàn (#1046, 21/12/2026):
+  thêm 28 khóa `dn.*` + `chung.*` vào `ui/web/src/ngon-ngu.ts` cho màn
+  đăng nhập (`DangNhapWeb.vue`, nút Google vẽ theo locale đang chọn,
+  câu lỗi/chưa bật đăng nhập qua khóa — gỡ hằng `CHUA_BAT_DANG_NHAP`),
+  nút Đăng xuất (`TaiKhoanWeb.vue`), ô Địa bàn làm việc
+  (`ChonDiaBanWeb.vue`: nhãn cấp tỉnh/xã/thôn, (cả xã)/(cả phường),
+  cấp đơn vị máy chủ trả dịch theo bảng, cấp lạ giữ nguyên) và nút
+  Thử lại (`HangDiaBanTt.vue`). Mặc định tiếng Việt nguyên văn,
+  English đủ cả lát; không đổi hành vi/backend. Thêm 1 test Vitest
+  khóa lát (không đếm vào README, giữ 5299). Chuỗi các trang còn lại
+  và `cap-don-vi.ts` dùng chung chuyển ở lát sau.
+
 - Flake CI cạn socket WinError 10048/10053/10054 (21/12/2026, issue
   #1164/#1192/#1140/#1139): 25 lời gọi `httpx.get/post` một lần trong
   tests (vòng chờ máy chủ thử bật gọi mỗi 50 ms là nguồn chính) tạo

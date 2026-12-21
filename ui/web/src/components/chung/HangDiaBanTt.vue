@@ -8,6 +8,7 @@
 import { watch } from 'vue'
 import { trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 
 defineProps<{ coLoi?: boolean }>()
 const emit = defineEmits<{ doi: []; 'thu-lai': [] }>()
@@ -17,6 +18,6 @@ watch(() => trangThai.nguCanh?.dia_ban, (moi, cu) => { if (moi !== cu) emit('doi
 <template>
   <div class="flex flex-wrap items-center gap-3 [&:not(:has(*))]:hidden">
     <slot />
-    <UButton v-if="coLoi" label="Thử lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="outline" size="sm" @click="emit('thu-lai')" />
+    <UButton v-if="coLoi" :label="chu('chung.thu_lai')" :icon="bieuTuong('doc_lai')" color="neutral" variant="outline" size="sm" @click="emit('thu-lai')" />
   </div>
 </template>
