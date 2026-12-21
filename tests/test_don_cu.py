@@ -143,7 +143,7 @@ def test_tu_dong_bat_xoa_moi_dia_ban_va_bao_danh_sach(dia_ban_tam, monkeypatch):
     _cay(dia_ban_tam)
     _dat_tu_dong(dia_ban_tam, ntfy_url='https://ntfy.example/chu-de')
     sender = []
-    monkeypatch.setattr(D, 'gui_ntfy', lambda *args: sender.append(args))
+    monkeypatch.setattr(D, 'send_ntfy', lambda *args: sender.append(args))
     assert D.main(['--tu-dong']) == 0                                   # lịch gọi: in vào data/_he_thong/don_cu/<tháng>.log
     nhat_ky = list((Path(dia_ban_tam.DATA_ROOT) / 'data' / '_he_thong' / 'don_cu').glob('*.log'))
     assert len(nhat_ky) == 1 and '✅ Đã xóa 5 bản cũ quá 90 ngày' in nhat_ky[0].read_text(encoding='utf-8')
