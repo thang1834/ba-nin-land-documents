@@ -302,6 +302,15 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `khoa_ma`/`theo_to_thua`…), khóa `da_lam` trong dia_ban.json,
    khóa dòng/khóa đệm JSON, tiêu đề cột BIEU 01, câu lỗi và tên
    nhập từ `config`/`excel_io` giữ nguyên.
+   Đợt 30 (22/12/2026): `trung_tam/kiem_trung.py` — định danh
+   nội bộ sang tiếng Anh (`_ID_NUMBER_RE`, `_merge`/`_intake`/
+   `_forms`/`_review`/`_tracking`/`_done_list`/`_HANDLERS`,
+   tham số `code`/`map_parcel`/`id_number`/`session`/
+   `locality_id`/`keys`/`skip`/`actor`); test cập nhật
+   `_HANDLERS`. Tên file, hàm/hằng công khai parity Rust
+   (`KhoaSai`/`chuan_khoa`/`che_cccd`/`kiem_trung`, `NHOM`/
+   `SO_MOI_NHOM`/`HAN_TRUY_VAN`/`_KHOA_CCCD`), khóa JSON/trả
+   lời, mã nhóm, câu lỗi và tên nhập giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
