@@ -50,6 +50,7 @@ def test_workflow_phu_va_cau_hinh_github_khong_tu_chan():
     # PR #1099: quét bảo mật/nhãn/Dependabot bị chặn CẦN KIỂM TỔNG dù Kiểm tổng
     # không kiểm được YAML của chúng -> ánh xạ tới test cấu hình .github.
     r = chon.chon([".github/dependabot.yml", ".github/labeler.yml",
+                   ".gitleaksignore",
                    ".github/workflows/gan-nhan-pr.yml",
                    ".github/workflows/quet-bao-mat.yml",
                    "docs/ci/github-flow.md"])

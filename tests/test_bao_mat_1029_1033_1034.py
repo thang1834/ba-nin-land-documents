@@ -243,3 +243,31 @@ def test_suc_khoe_giau_ban_csdl_ngoai_proxy():
     assert "return {'ok': True}" in py
     rs = (GOC / 'rust/crates/may_chu/src/tuyen/suc_khoe.rs').read_text(encoding='utf-8')
     assert 'fn noi_bo' in rs and 'skip_serializing_if' in rs and 'x-forwarded-for' in rs
+
+
+def test_tran_giai_nen_to_va_goi_phat_hanh(tmp_path, monkeypatch):
+    # #1029: gzip tờ bản đồ phình quá trần bị từ chối không nạp RAM; gói phát hành
+    # vượt trần mục/tổng/tỉ lệ bị từ chối trước khi ghi tệp tách. Hai bản cùng số trần.
+    import gzip
+    import json
+
+    from trung_tam import ban_do, goi_ma
+    monkeypatch.setattr(ban_do, 'TRAN_TO_GIAI_NEN', 1000)
+    phinh = gzip.compress(json.dumps({'thua': ['x' * 5000]}).encode())
+    with pytest.raises(ValueError, match='giải nén quá lớn'):
+        ban_do.mo_goi_to(phinh)
+    sha, tj = ban_do.mo_goi_to(gzip.compress(json.dumps({'thua': []}).encode()))
+    assert tj == {'thua': []}
+    goi = tmp_path / 'BaNin.zip'
+    with zipfile.ZipFile(goi, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('BaNin/PHIEN_BAN.txt', 'Mã nguồn: abc\n')
+        z.writestr('BaNin/python/python.exe', 'x' * 10000)
+    monkeypatch.setattr(goi_ma, 'TRAN_GOI_GIAI_NEN', 100)
+    with pytest.raises(goi_ma.LoiGoi, match='zip bomb'):
+        goi_ma.tach_goi(goi, tmp_path / 'ra')
+    assert not list((tmp_path / 'ra').glob('*.zip')) if (tmp_path / 'ra').exists() else True
+    # trần hai bản khớp nhau trong mã Rust
+    nhap = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/nhap.rs').read_text(encoding='utf-8')
+    tach = (GOC / 'rust/crates/banin/src/phat_hanh_goi/tach.rs').read_text(encoding='utf-8')
+    assert '64 * 1024 * 1024' in nhap and 'JSON tờ giải nén quá lớn' in nhap
+    assert 'TRAN_GOI_MUC: usize = 50000' in tach and '2 * 1024 * 1024 * 1024' in tach

@@ -118,14 +118,15 @@ def test_moi_tuyen(tren_may_chu):
 
 def test_khong_so_thua_trong_to_ban_do(tren_may_chu):
     """Sheet con "không có số thửa trong tờ bản đồ" (21/12/2026): thửa sheet TDP (Bước 1, mọi sheet) mà mã tờ-thửa không có
-    trong số thửa trên tờ bản đồ của cách xem đang chọn. Fixture: 1_1 + 25_3 có trên bộ chính, 25_2 không (tờ 25 chỉ thửa 3),
-    11_1 chỉ có ở cách xem 2 cấp (Bắc Giả tờ 1 → tờ hiện 11) nên theo bộ thì hiện, 2 cấp thì không."""
+    trong số thửa trên tờ bản đồ của cách xem đang chọn. Fixture: 1_1 + 25_3 có trên bộ chính, 25_2 không (tờ 25 bộ chính chỉ
+    thửa 3) nhưng có ở nguồn đầu tờ 25 cách xem 2 cấp (Nam Giả-Ở tờ 5, thửa 1–3 — xem test #1115), 11_1 chỉ có ở cách xem
+    2 cấp (Bắc Giả tờ 1 → tờ hiện 11): theo bộ hiện cả hai, 2 cấp không còn thửa nào thiếu (Kiểm tổng #744)."""
     _, _, get = tren_may_chu
     kst = get('can-quy-chu')['khong_so_thua']
     assert [r['ma'] for r in kst] == ['11_1', '25_2']
     r = kst[1]
     assert (r['to'], r['thua'], r['sheet']) == ('25', '2', 'NN - Chưa có chủ') and r['chu'] == '' and r['trang_thai_don'] == ''
-    assert [r['ma'] for r in get('can-quy-chu', cach='hai_cap')['khong_so_thua']] == ['25_2']
+    assert get('can-quy-chu', cach='hai_cap')['khong_so_thua'] == []
     # nhớ đệm tập mã bản đồ: lượt hai giống lượt một
     assert get('can-quy-chu')['khong_so_thua'] == kst
 

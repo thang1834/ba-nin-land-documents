@@ -13,6 +13,7 @@ import { baoLoi } from '../../api/thong-bao'
 import { dangXuatWeb, layPhien } from '../../api/trung-tam'
 import { web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { xoaHetCho } from '../chup/hang-doi-gui'
 
 const dangXuat = useHanhDong(async () => {
@@ -38,7 +39,7 @@ const dangXuat = useHanhDong(async () => {
     <UTooltip v-if="web.email" :text="web.email">
       <span class="max-w-full truncate text-[var(--gtdd-chu-phu)]">{{ web.email }}</span>
     </UTooltip>
-    <UButton label="Đăng xuất" :icon="bieuTuong('logout')" color="neutral" variant="outline" size="sm" :loading="dangXuat.dang.value"
+    <UButton :label="chu('chung.dang_xuat')" :icon="bieuTuong('logout')" color="neutral" variant="outline" size="sm" :loading="dangXuat.dang.value"
              @click="dangXuat.chay()" />
   </div>
 </template>

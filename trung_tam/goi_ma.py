@@ -36,6 +36,11 @@ THU_MUC_RUST = 'bin'
 TEN_KE_RUST = 'bin/SHA256.txt'
 DONG_KE = re.compile(r'([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*\.exe)')
 PHAN = ('ma', 'python')                 # phần luôn có; 'rust' thêm khi gói có bin/
+# #1029: trần gói phát hành như gói vùng tạm máy thợ (tho.giai_nen) — gói thật ~256 MB tải về,
+# python/ vài trăm MB giải nén; vượt trần/tỉ lệ nén bất thường thì từ chối trước khi ghi tệp tách.
+TRAN_GOI_MUC = 50000
+TRAN_GOI_GIAI_NEN = 2 * 1024 ** 3
+TRAN_GOI_TY_LE = 200
 LOAI = re.compile(r'BaNin(_RaSoat|_DoiTen|_KhongOCR)?(_Drive)?')
 TEP = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\.zip')
 
@@ -139,8 +144,13 @@ def tach_goi(zip_goc, ra):
         # #1029: như ingest.check_zip / tho.giai_nen — mục symlink không được thành tệp thường
         # mang nội dung đích trong gói phát hành, tên trùng không phân biệt hoa/thường không
         # ghi đè nhau khi app giải nén trên Windows; xét trước khi ghi tệp tách nào.
+        muc_luc = z.infolist()
+        tong = sum(m.file_size for m in muc_luc)
+        nen = sum(m.compress_size for m in muc_luc) or 1
+        if len(muc_luc) > TRAN_GOI_MUC or tong > TRAN_GOI_GIAI_NEN or (tong / nen > TRAN_GOI_TY_LE and tong > 50 * 1024 * 1024):
+            raise LoiGoi('Gói quá lớn hoặc nghi zip bomb — dựng lại gói bằng dong_goi.py')
         da_thay = set()
-        for m in z.infolist():
+        for m in muc_luc:
             if (m.external_attr >> 16) & 0o170000 == 0o120000:
                 raise LoiGoi(f'Gói có symlink: {m.filename} — dựng lại gói bằng dong_goi.py')
             if not m.is_dir():
@@ -168,6 +178,7 @@ def tach_goi(zip_goc, ra):
         ke, ke_byte = ke_rust(z, goc, [ten[m.filename] for m in muc if ten[m.filename].startswith(f'{THU_MUC_RUST}/')])
         dau_rust = hashlib.sha256(ke_byte).hexdigest() if ke else ''
         tep_ma, tep_py, tep_rust = ra / f'ma_{nhan}.zip', ra / f'python_{dau[:12]}.zip', ra / f'rust_{dau_rust[:12]}.zip'
+        da_ghi = 0
         with ExitStack() as mo:
             zm, zp = (mo.enter_context(zipfile.ZipFile(t, 'w', zipfile.ZIP_DEFLATED, compresslevel=6)) for t in (tep_ma, tep_py))
             zr = mo.enter_context(zipfile.ZipFile(tep_rust, 'w', zipfile.ZIP_DEFLATED, compresslevel=6)) if ke else None
@@ -181,6 +192,9 @@ def tach_goi(zip_goc, ra):
                 h = hashlib.sha256()
                 with z.open(m) as nguon, dich.open(muc_moi, 'w') as dich_mo:
                     for khoi in iter(lambda: nguon.read(1 << 20), b''):
+                        da_ghi += len(khoi)      # header file_size nói dối cũng bị chặn ở trần thực
+                        if da_ghi > TRAN_GOI_GIAI_NEN:
+                            raise LoiGoi('Gói giải nén vượt trần — dựng lại gói bằng dong_goi.py')
                         h.update(khoi)
                         dich_mo.write(khoi)
                 if dich is zr and t != TEN_KE_RUST and h.hexdigest() != ke[PurePosixPath(t).name]:
