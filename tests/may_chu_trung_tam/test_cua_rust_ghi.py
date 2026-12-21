@@ -674,7 +674,7 @@ def test_tuyen_ghi_mac_dinh_va_che_do_so_chi_python_lam(may, bien):
     """Không bật (mặc định) hay chế độ so: chỉ Python làm, một lần — bản Rust không chạy kèm lệnh ghi."""
     cua = may.bat_cua(**bien)
     c = _gieo(may)
-    r = httpx.post(f'{cua.goc}/api/v1/dia-ban/{c["db0"]}/thon', headers=c['h']['nv'], json={'ten': 'Một Lần'})
+    r = http_that.goi('POST', f'{cua.goc}/api/v1/dia-ban/{c["db0"]}/thon', headers=c['h']['nv'], json={'ten': 'Một Lần'})
     assert r.status_code == 201 and 'x-banin-cua' not in r.headers
     time.sleep(0.3)
     assert _dem(may, "SELECT count(*) FROM thon WHERE ten = 'Một Lần'") == 1
@@ -700,7 +700,7 @@ def test_nhuong_python_khi_csdl_loi_khong_ghi_gi(may):
     """Cửa không nối được CSDL: tuyến ghi nhường Python (chưa ghi gì), người dùng vẫn nhận trả lời đúng."""
     cua = may.bat_cua(BANIN_CUA_TAT='rust ghi *', TRUNG_TAM_DB_URL='postgresql+psycopg://khong:co@127.0.0.1:1/khong_co')
     c = _gieo(may)
-    r = httpx.post(f'{cua.goc}/api/v1/dia-ban/{c["db0"]}/thon', headers=c['h']['nv'], json={'ten': 'Qua Python'}, timeout=30)
+    r = http_that.goi('POST', f'{cua.goc}/api/v1/dia-ban/{c["db0"]}/thon', headers=c['h']['nv'], json={'ten': 'Qua Python'}, timeout=30)
     assert r.status_code == 201 and 'x-banin-cua' not in r.headers
     assert _dem(may, "SELECT count(*) FROM thon WHERE ten = 'Qua Python'") == 1
     assert 'POST /api/v1/dia-ban/{id}/thon nhường Python' in cua.nhat_ky.read_text('utf-8')
