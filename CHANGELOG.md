@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 8 theo mô-đun (#1045, 21/12/2026):
+  `scripts/don_cu.py` + `tests/test_don_cu.py` chuyển định danh nội bộ
+  sang tiếng Anh (`find_old_copies`/`measure`/`expired`/`clean`/
+  `read_auto_config`/`send_ntfy`/`run_auto`/`schedule_command`,
+  `RETENTION_DAYS`/`MODES`/`TASK_NAME`/`NTFY_BODY_LIMIT`, tham số
+  `older_than_days`/`confirm`/`sender`/`opener`/`run_command`).
+  Không đổi tên file, cờ CLI (`--cu-hon`/`--xac-nhan`/`--tu-dong`/
+  `--dang-ky-lich`/`--go-lich` qua `dest=` tường minh, `--help` giữ
+  nguyên), khóa cấu hình `don_cu_tu_dong`/`ntfy_url`, giá trị
+  `tat`/`thu`/`bat`, tên Task Scheduler, đường dẫn log, dòng in
+  tiếng Việt hay mã thoát; tên nhập từ `config`/`lenh_rust` giữ
+  nguyên chờ đợt riêng. Không thêm/bỏ test, README giữ nguyên.
+
 - Token màu cứng còn sót + chữ phụ popup bản đồ tối (#1049/#1047,
   21/12/2026): khung log (luôn nền tối) và chấm ảnh (trên ảnh) chuyển
   sang token `--gtdd-log-*` / `--gtdd-anh-vien-dung|sai` một giá trị ở
