@@ -28,7 +28,39 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Máy chủ so trong
   `GET …/ban-do/can-quy-chu` (`khong_so_thua`, Python + Rust parity,
   tập mã bản đồ nhớ theo dấu vân tay nguồn tờ). Thêm 1 test
-  (README 5294 → 5295).
+  (README 5295 → 5296 sau khi gộp main #1213–#1215).
+- Tên báo cáo OCR sang ISO (21/12/2026, #1041 phần còn lại): Bước 5
+  (Python + Rust) xuất `BaoCao_ThuThap_OCR_..._<yyyy-mm-dd>_<HHmm>.xlsx`,
+  báo cáo gom vào thư mục ngày `bao_cao_ocr/<yyyy-mm-dd>/` thay
+  `_<dd-mm-yyyy>_<HHhMM>` / `<dd-mm-yyyy>/`. Bộ đọc giờ trong tên
+  (`core/tien_do.gio_tu_ten_bao_cao`, Rust `day_len::gio_trong_ten`) và
+  `file_bao_cao`/`thu_muc_ngay` (Python + Rust) đọc cả mẫu cũ nên báo cáo
+  đã xuất giữ nguyên tên vẫn hiện đúng giờ. Sinh lại ca chuẩn
+  `buoc_5` (`sinh_ca.py`, 414 ca) theo tên ISO; ca mới lộ hai cờ
+  Python `--excel-dia-chinh`/`--ban-giao-hai-bo` chưa có ở Rust nên
+  khai báo parity và lệnh Rust nhường Python khi truyền hai cờ này
+  (như `--thong-bao`), logic đóng gói/đối chiếu chưa port. Không
+  thêm/bớt test (README giữ 5295 theo main).
+- Khóa hồi quy issue #1145 (21/12/2026): nhiễu traceback
+  `AttributeError` mỗi 5 phút trong log Kiểm do `test_nen` để luồng
+  nền thật chạy với `app='app'` đã sửa ở PR #1141 (mock đủ 3 luồng
+  nền, gộp 19/12/2026); nay test khẳng định thêm `chay.main` không
+  để lại luồng nền thật nào, để luồng nền mới thêm sau này mà quên
+  mock sẽ đỏ ngay tại test thay vì rò sang test khác. Không
+  thêm/bớt test (README giữ 5295 theo main).
+- Bảo mật #1033/#1034 phần còn lại (21/12/2026): đối chiếu mã hiện tại,
+  phần lớn đã sửa ở các đợt trước (nosniff + CSP sandbox tệp inline/PDF
+  hồ sơ, filename quote, header lỗi 500 + cửa Rust, Cache-Control
+  no-store mặc định JSON API, cảnh báo CORS `*`, .gitignore mẫu bí mật,
+  CSP + cờ tắt mạng Chromium in PDF). Còn thật: `GET /api/v1/suc-khoe`
+  lộ `ban_csdl` cho chưa đăng nhập — nay chỉ trả `ban_csdl` cho yêu cầu
+  nội bộ (không X-Forwarded-For như cap_nhat.sh gọi 127.0.0.1, hoặc
+  phần tử cuối X-Forwarded-For là loopback), qua Caddy từ Internet chỉ
+  còn `{ok: true}`; bản Rust xét cùng quy tắc. Để lại có chủ đích:
+  `--no-sandbox` Chromium Linux (đơn vị systemd AppArmor/
+  RestrictNamespaces) + JS co trang in (CSP default-src 'none' đã chặn
+  mạng), `x-banin-cua`/`/api/v1/web/ban` (vận hành/so parity cần), vé
+  tải ZIP 12 giờ. Thêm 1 test (README 5294 → 5295).
 
 - Sửa 3 test cửa Rust đỏ Kiểm tổng #742 (21/12/2026, run 50764349128
   trên main d632474: 3 failed / 5268 passed / 23 skipped): đợt sửa

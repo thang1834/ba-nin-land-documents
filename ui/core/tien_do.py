@@ -28,7 +28,8 @@ DA_KIEM, CHUA_KIEM, LOAI_BO = 'Đã kiểm', 'Chưa kiểm', 'Loại bỏ'
 SHEET_RA_SOAT = 'Rà soát'
 SHEET_SO = ('THEO DÕI', 'HỒ SƠ OCR')
 COT_SO = ('Mã tờ-thửa', 'Đã thu GCN', 'Đơn ĐKĐĐ', 'Hồ sơ GCN/GT', 'Đã thu CCCD', 'Xã 3 cấp', 'Số tờ bản đồ (3 cấp)')
-RE_GIO_TEN_BAO_CAO = re.compile(r'_(\d{2})-(\d{2})-(\d{4})_(\d{2})h(\d{2})')      # BaoCao_ThuThap_OCR_<đv>_dd-mm-yyyy_HHhMM.xlsx
+RE_GIO_TEN_BAO_CAO = re.compile(r'_(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})')        # BaoCao_ThuThap_OCR_<đv>_yyyy-mm-dd_HHmm.xlsx (#1041)
+RE_GIO_TEN_BAO_CAO_CU = re.compile(r'_(\d{2})-(\d{2})-(\d{4})_(\d{2})h(\d{2})')  # tên cũ ..._dd-mm-yyyy_HHhMM.xlsx, vẫn đọc được
 KY = {'tuan': 'Tuần', 'thang': 'Tháng'}
 # sự kiện có mốc giờ → biểu đồ theo kỳ: (mã, nhãn trục, đơn vị)
 LOI_XLSX = (OSError, ValueError, KeyError, zipfile.BadZipFile)   # xlsx không đọc được: 0 byte / hỏng (BadZipFile không phải OSError)
@@ -153,8 +154,24 @@ def dem_dong_so(cac_dong, thua=None, luc=None):
     return out
 
 
+def gio_tu_ten_bao_cao(than):
+    """Giờ xuất trong tên báo cáo Bước 5: mẫu ISO _yyyy-mm-dd_HHmm (từ 21/12/2026, #1041) và mẫu cũ _dd-mm-yyyy_HHhMM
+    đều đọc được; lấy mốc xuất hiện đầu tiên trong tên, ngày không có thật → None (người gọi lùi về mtime)."""
+    cac = [(m.start(), True, m) for m in [RE_GIO_TEN_BAO_CAO.search(than)] if m]
+    cac += [(m.start(), False, m) for m in [RE_GIO_TEN_BAO_CAO_CU.search(than)] if m]
+    if not cac:
+        return None
+    _, iso, m = min(cac, key=lambda x: x[0])
+    a, b, c, h, mi = (int(x) for x in m.groups())
+    y, mo, d = (a, b, c) if iso else (c, b, a)
+    try:
+        return datetime(y, mo, d, h, mi)
+    except ValueError:
+        return None
+
+
 def _bao_cao(thu_muc_bao_cao, thu_muc_log):
-    """Các báo cáo Bước 5 trong một thư mục (bao_cao/ của phiên hoặc bao_cao_ocr/ của địa bàn — kể cả thư mục ngày dd-mm-yyyy của nó,
+    """Các báo cáo Bước 5 trong một thư mục (bao_cao/ của phiên hoặc bao_cao_ocr/ của địa bàn — kể cả thư mục ngày của nó,
     config.file_bao_cao): [{'file', 'luc', 'dong', 'dat', 'chua_kiem'}] theo giờ. Giờ: _kiem.json 'thoi_gian' > giờ trong tên file > mtime;
     'dat' None khi không có file kiểm."""
     out = []
@@ -162,13 +179,7 @@ def _bao_cao(thu_muc_bao_cao, thu_muc_log):
         if f.name.startswith(('~$', '_')) or f.stem.endswith('_recalc_check'):
             continue
         k = _json(Path(thu_muc_log) / f'{f.stem}_kiem.json')
-        luc = _gio(k.get('thoi_gian'))
-        if luc is None and (m := RE_GIO_TEN_BAO_CAO.search(f.stem)):
-            d, mo, y, h, mi = (int(x) for x in m.groups())
-            try:
-                luc = datetime(y, mo, d, h, mi)
-            except ValueError:
-                luc = None
+        luc = _gio(k.get('thoi_gian')) or gio_tu_ten_bao_cao(f.stem)
         kc = k.get('kiem_cong_thuc') or {}
         out.append({'file': f, 'luc': luc or _mtime(f), 'dong': k.get('dong'), 'dat': kc.get('dat') if isinstance(kc, dict) else None,
                     'chua_kiem': k.get('chua_kiem')})

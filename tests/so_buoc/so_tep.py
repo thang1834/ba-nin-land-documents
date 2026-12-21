@@ -46,6 +46,7 @@ def khung(tu, den):
 _GIO = (
     (re.compile(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d{1,6})?'), None, '<GIO>'),
     (re.compile(r'\d{8}_\d{6}(?:_\d{6})?'), '%Y%m%d_%H%M%S', '<GIO_TEN>'),
+    (re.compile(r'\d{4}-\d\d-\d\d_\d{4}'), '%Y-%m-%d_%H%M', '<NGAY_GIO>'),
     (re.compile(r'\d\d-\d\d-\d{4}_\d\dh\d\d'), '%d-%m-%Y_%Hh%M', '<NGAY_GIO>'),
     (re.compile(r'\d\d/\d\d/\d{4} \d\d:\d\d(?::\d\d)?'), '%d/%m/%Y %H:%M', '<GIO_VN>'),
 )
@@ -58,10 +59,10 @@ def _trong(chu, dang, k):
         elif dang == '%Y%m%d_%H%M%S':
             t = datetime.strptime(chu[:15], dang)
         else:
-            t = datetime.strptime(chu[:16], dang)
+            t = datetime.strptime(chu, dang)
     except ValueError:
         return False
-    tu = k.tu.replace(second=0, microsecond=0) if dang in ('%d-%m-%Y_%Hh%M', '%d/%m/%Y %H:%M') else k.tu.replace(microsecond=0)
+    tu = k.tu.replace(second=0, microsecond=0) if dang in ('%Y-%m-%d_%H%M', '%d-%m-%Y_%Hh%M', '%d/%m/%Y %H:%M') else k.tu.replace(microsecond=0)
     return tu <= t <= k.den
 
 

@@ -49,12 +49,12 @@ const fn kb(ten: &'static [&'static str], kieu: Kieu, gia_tri: &'static str, giu
 }
 
 /// Mọi tham số, đúng thứ tự `add_argument` của script (`--template` mặc định `config.EXCEL_OCR_TEMPLATE`, người gọi điền).
-pub const KHAI_BAO: [KhaiBao; 16] = [
+pub const KHAI_BAO: [KhaiBao; 18] = [
     kb(
         &["--dot", "--phien", "--batch-id"],
         Kieu::Nhieu,
         "CAC_DOT",
-        "Mã phiên Bước 4; nhiều phiên (--dot ocr_an_duc ocr_cho_sa) → một báo cáo gom ở bao_cao_ocr/<dd-mm-yyyy>/",
+        "Mã phiên Bước 4; nhiều phiên (--dot ocr_an_duc ocr_cho_sa) → một báo cáo gom ở bao_cao_ocr/<yyyy-mm-dd>/",
     ),
     kb(
         &["--ca-xa"],
@@ -147,6 +147,18 @@ pub const KHAI_BAO: [KhaiBao; 16] = [
             "Bản bổ sung: chỉ xuất hồ sơ đã bàn giao mà bảng rà soát đổi sau lần bàn giao đó",
         )
     },
+    kb(
+        &["--excel-dia-chinh"],
+        Kieu::Mot,
+        "EXCEL_DIA_CHINH",
+        "Excel địa chính đối chiếu theo mã GCN (dò cột mã phát hành; điền V/W 2 cấp, báo CHENH_SO_THUA/CHENH_DIEN_TICH/MA_KHONG_KHOP)",
+    ),
+    kb(
+        &["--ban-giao-hai-bo"],
+        Kieu::Co,
+        "",
+        "Đóng gói thêm hai bộ ĐẠT/CHƯA CHUẨN cạnh báo cáo: Excel chỉ BIEU 01 + ZIP PDF khớp mã + lỗi .txt",
+    ),
 ];
 
 /// Giá trị đã đọc (`args`)
@@ -170,6 +182,10 @@ pub struct ThamSo {
     pub tb_ngay: Option<String>,
     pub ke_ca_da_ban_giao: bool,
     pub chi_sua_sau_ban_giao: bool,
+    /// --excel-dia-chinh (chưa port logic: lệnh Rust nhường Python khi truyền)
+    pub excel_dia_chinh: Option<String>,
+    /// --ban-giao-hai-bo (chưa port logic: lệnh Rust nhường Python khi truyền)
+    pub ban_giao_hai_bo: bool,
 }
 
 /// `datetime.strptime(s, '%d/%m/%Y').date()`: ngày 1–2 chữ số (hay ' 5'), tháng 1–2, năm đúng 4 chữ số; \d nhận chữ số Unicode

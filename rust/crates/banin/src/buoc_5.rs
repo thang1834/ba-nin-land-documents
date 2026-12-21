@@ -82,6 +82,8 @@ fn tham_so(g: &GiaTri, mau: &str) -> ThamSo {
         tb_ngay: mot("--tb-ngay"),
         ke_ca_da_ban_giao: g.co("--ke-ca-da-ban-giao"),
         chi_sua_sau_ban_giao: g.co("--chi-sua-sau-ban-giao"),
+        excel_dia_chinh: mot("--excel-dia-chinh"),
+        ban_giao_hai_bo: g.co("--ban-giao-hai-bo"),
     }
 }
 
@@ -95,6 +97,9 @@ pub fn chay(c: &mut CauHinh, g: &GiaTri) -> cau_hinh::Kq<u8> {
     let ts = tham_so(g, &mau);
     if ts.thong_bao {
         return nhuong::ket("buoc-5", nhuong::nhuong("--thong-bao: Word thong_bao_kq"));
+    }
+    if ts.excel_dia_chinh.is_some() || ts.ban_giao_hai_bo {
+        return nhuong::ket("buoc-5", nhuong::nhuong("--excel-dia-chinh/--ban-giao-hai-bo: ocr.ban_giao_hai_bo"));
     }
     let Ok(ngay_tb) = ts5::kiem_tham_so(&ts) else {
         return nhuong::ket("buoc-5", nhuong::nhuong("tham số"));
