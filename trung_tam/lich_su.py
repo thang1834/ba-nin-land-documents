@@ -17,7 +17,9 @@ from trung_tam import mo_hinh as M
 # OCR; day_len: đẩy dữ liệu từ máy quản trị; khoi_phuc: khôi phục từ Lịch sử; tu_dong: việc chạy nền của máy chủ; khac: sửa thẳng CSDL
 NGUON = ('tay', 'ocr', 'gop', 'nhap_don', 'thu_hoi', 'day_len', 'khoi_phuc', 'tu_dong', 'khac')
 _BIEN = ('nguoi_dung_id', 'email', 'thiet_bi_id', 'nguon', 'luot', 'bo_them')
-_CAU = text('SELECT ' + ', '.join(f"set_config('banin.{b}', :{b}, true)" for b in _BIEN))
+_CAU = text("SELECT set_config('banin.nguoi_dung_id', :nguoi_dung_id, true), set_config('banin.email', :email, true), "
+            "set_config('banin.thiet_bi_id', :thiet_bi_id, true), set_config('banin.nguon', :nguon, true), "
+            "set_config('banin.luot', :luot, true), set_config('banin.bo_them', :bo_them, true)")
 
 
 def dat(phien, ai=None, nguon=None, bo_them=None, nguoi=None):

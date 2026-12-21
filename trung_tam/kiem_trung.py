@@ -186,7 +186,7 @@ _HAM = {'tiep_nhan': _tiep_nhan, 'nhap_don': _nhap_don, 'ra_soat_ocr': _ra_soat,
 def kiem_trung(phien, ai, db_id, khoa, bo_qua=None):
     """→ {'khoa': {…, 'cccd': đã che}, 'nhom': [{'ma', 'ds', 'con_nua'}] theo NHOM}. Hỏi theo CCCD → ghi một dòng nhật ký `tim_cccd` (cùng giao dịch)."""
     nhom = []
-    phien.execute(text(f"SET LOCAL statement_timeout = '{HAN_TRUY_VAN}'"))     # hết giao dịch của tuyến là hết hiệu lực
+    phien.execute(text("SELECT set_config('statement_timeout', :v, true)"), {'v': HAN_TRUY_VAN})     # hết giao dịch của tuyến là hết hiệu lực
     try:
         for ma in NHOM:
             ds, con = _gop(_HAM[ma](phien, db_id, khoa, bo_qua or {}))

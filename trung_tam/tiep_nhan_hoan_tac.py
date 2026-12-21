@@ -174,10 +174,16 @@ def _doi():
     return LoiApi(409, 'da_doi_sau', 'Hồ sơ đã đổi sau thao tác này — không hoàn tác được.')
 
 
+_CAU_HIEN_TAI = {
+    'tn_ho_so': text("SELECT to_jsonb(t) - 'chuyen' - 'ma_ung_vien' FROM tn_ho_so t WHERE id = :id"),
+    'tn_trang': text("SELECT to_jsonb(t) - 'chuyen' - 'ma_ung_vien' FROM tn_trang t WHERE id = :id"),
+}
+
+
 def _hien_tai(phien, bang, id_):
     """Hàng đang có, cùng dạng với tn_lich_su (to_jsonb) — None khi không còn."""
-    assert bang in ('tn_ho_so', 'tn_trang')
-    return phien.execute(text(f"SELECT to_jsonb(t) - 'chuyen' - 'ma_ung_vien' FROM {bang} t WHERE id = :id"), {'id': id_}).scalar()
+    cau = _CAU_HIEN_TAI[bang]   # tên bảng không bind được: chỉ 2 câu hằng dựng sẵn, bang lạ → KeyError
+    return phien.execute(cau, {'id': id_}).scalar()
 
 
 def _gia_tri(cot, v):

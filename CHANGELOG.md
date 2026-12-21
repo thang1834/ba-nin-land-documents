@@ -25,6 +25,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   bộ nhãn {rust, python, ui, documentation, ci, map, vbdlis}
   (không thêm test, README giữ nguyên).
 
+- Quét bảo mật hằng tuần đỏ 21/12/2026 (issue #1210): triage 21 finding
+  Semgrep + 12 finding gitleaks. Sửa thật: `dau_cache.py` bỏ `shell=True`
+  (chạy lệnh CI bằng danh sách tham số), 6 câu `sqlalchemy.text` dựng
+  động chuyển sang bind `set_config`/câu hằng dựng sẵn/`make_interval`,
+  mã bản web escape HTML khi chèn meta, thước/mũi bắc in bản đồ dựng
+  bằng DOM API + `textContent` thay `insertAdjacentHTML`, MD5 đối chiếu
+  checksum Drive khai `usedforsecurity=False`. Suppress từng chỗ kèm lý
+  do: SHA1 khóa/dấu định danh tương thích dữ liệu cũ trên Drive (đổi
+  thuật toán là mất khớp thư mục/appProperties đã có, không dùng cho bảo
+  mật), thư mục dấu `.ban_sao` 755 chỉ chứa tên sha256 rỗng, nodeid
+  subset CI đã lọc regex và chạy không shell. Gitleaks: 12 finding
+  `generic-api-key` đều là dữ liệu giả trong test (test Swift đã gỡ khỏi
+  cây + dòng TestClient), liệt kê fingerprint trong `.gitleaksignore`;
+  finding mới vẫn đỏ. Không thêm test (README giữ nguyên). `.gitleaksignore` ánh xạ vào test cấu hình .github trong `chon_test_nhanh.py` (Kiểm nhanh #1220 đỏ CẦN KIỂM TỔNG vì chưa ánh xạ). Kiểm nhanh còn đỏ ca khôi phục `test_van_hanh_rust` vì chỉ bản Python `van_hanh.py` đổi (comment suppress) nên selector chọn test so hai bản mà không dựng lại nhị phân Rust — `chay_test_nhanh.py` nay dựng `van_hanh` cả khi pytest chọn `test_*van_hanh*`.
+
 
 - Token khung ảnh (#1049/#1047, 21/12/2026): màu cứng còn lại của
   khung xem ảnh luôn tối `ImageViewer` (nền khung/thanh nút/chữ
