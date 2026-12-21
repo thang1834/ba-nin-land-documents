@@ -1043,7 +1043,7 @@ def moi_nhat_theo_cot(nhat_ky):
     out = QC.moi_nhat(nhat_ky)
     for ma, d in QC.ngoai_danh_sach(nhat_ky).items():
         out.setdefault(ma, {**d, 'TDP': '', 'Phiên': '', 'Sheet': NGOAI_DS})
-    for d in QC._theo_thoi_diem(nhat_ky):
+    for d in QC._by_time(nhat_ky):
         ma, cot = d.get(QC.COT_MA), d.get('Cột')
         if ma in out and cot in QC.COT_SUA and (d.get('Sheet') == NGOAI_DS) == (out[ma].get('Sheet') == NGOAI_DS):
             out[ma].setdefault('luc', {})[cot] = d.get('Thời điểm', '')

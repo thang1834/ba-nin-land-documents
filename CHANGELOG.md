@@ -18,6 +18,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 23 theo mô-đun (#1045, 22/12/2026):
+  `scripts/quy_chu.py` chuyển định danh nội bộ sang tiếng Anh
+  (`BATCH_WAIT_SECONDS`/`RETRY_SECONDS`, `_JOURNAL_LOCK`/`_FILE_LOCK`/
+  `_MARKS`, `_text`/`_open_journal`/`_write_journal`/`_by_time`/
+  `_save_temp`/`_backup_daily`/`_header_row`/`_apply_file`, `_STATE`/
+  `_EVENT`/`_THREAD`/`_run`, tham số/biến `rows`/`journal`/
+  `journal_path`/`seconds`/`wanted`/`present`/`changed`/`cells`);
+  test `tests/test_quy_chu.py` cập nhật `_THREAD`/`_MARKS`, chỗ gọi
+  `_by_time` ở `trung_tam/ban_do.py`, `_write_journal`/`_apply_file`
+  ở `tests/test_so_sach_rust.py` và `rust/README.md` cập nhật theo.
+  Không đổi
+  tên file, hàm/hằng công khai (`doc_nhat_ky`/`ghi_nhat_ky`/`moi_nhat`/
+  `ngoai_danh_sach`/`ap_dung`/`xep_ghi`/`trang_thai`/`dung_ghi_nen`/
+  `moc_doc`/`ten_may`, `SHEET`/`COT`/`COT_SUA`/`COT_MA`/`NGOAI_DS`),
+  khóa cột nhật ký, tên sheet, khóa kết quả (`o`/`thua`/`thieu`,
+  `cho`/`dang`/`loi`/`xong_luc`), câu lỗi hay hành vi ghi nền.
 - Tên tiếng Anh đợt 22 theo mô-đun (#1045, 22/12/2026):
   `scripts/don_word.py` chuyển định danh nội bộ sang tiếng Anh
   (`recipient`/`new_commune`/`level`/`name`, `edges`/`cell_props`/
