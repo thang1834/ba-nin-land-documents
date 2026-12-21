@@ -21,6 +21,7 @@ import { cauKhaiDiaBan, datNguCanh, trangThai } from '../../api/trang-thai'
 import { capXaDangChon, nguCanhWeb, nhoThon, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
+import { chu, ngonNgu } from '../../ngon-ngu'
 import LogView from '../chung/LogView.vue'
 import Metric from '../chung/Metric.vue'
 import NhanTrangThai from '../chung/NhanTrangThai.vue'
@@ -52,6 +53,9 @@ const HELP_SAP_XEP = 'PDF rời trong thư mục của đơn vị được chuy�
 const CHU_NHO_QUAN_TRI = 'Chạy OCR: nhờ quản trị viên'
 // nhãn ô thôn theo cấp địa bàn (chuThon): hằng để tests/quet_nhan_vue thấy nhãn
 const NHAN_O_THON: Record<string, string> = { Thôn: 'Thôn cần OCR', TDP: 'TDP cần OCR' }
+const nhanOThon = computed(() => ngonNgu.value === 'vi'
+  ? NHAN_O_THON[chuThon(capXaDangChon())] ?? 'Thôn / TDP cần OCR'
+  : chu('cap.thon_can_ocr', { cap: chuThon(capXaDangChon()) }))
 const thonNho = computed(() => chuThonNho(capXaDangChon()))    // 'thôn' / 'TDP' theo cấp địa bàn (27/11/2026)
 const CAN_THON = computed(() => `Chọn ${thonNho.value} cần OCR.`)
 const CHUA_HO_SO = 'Đơn vị chưa có hồ sơ — bấm Đưa thư mục hồ sơ lên.'
@@ -227,7 +231,7 @@ function chay() {
       <!-- 2b. OCR mới / OCR đơn ĐKĐĐ: hồ sơ của thôn (chọn thôn ngay ở đây — cùng ô Địa bàn làm việc đầu trang) -->
       <div v-else class="flex flex-col gap-3">
         <div class="flex flex-wrap items-end gap-3">
-          <OTruong :nhan="NHAN_O_THON[chuThon(capXaDangChon())] ?? 'Thôn / TDP cần OCR'" class="w-full md:w-80">
+          <OTruong :nhan="nhanOThon" class="w-full md:w-80">
             <USelect :model-value="donVi || undefined" :items="dsThon" :placeholder="dsThon.length ? `Chọn ${thonNho}…` : `Địa bàn chưa khai ${thonNho}`"
                      :disabled="!dsThon.length" class="w-full" @update:model-value="chonThon" />
           </OTruong>

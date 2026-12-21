@@ -145,6 +145,21 @@ def test_tim_chu_nho_xu_dong(tren_may_chu, monkeypatch):
     assert not dem
 
 
+def test_can_quy_chu_dien_thoai_nho_than_dong_goi(tren_may_chu, monkeypatch):
+    """can-quy-chu + dien-thoai/to nhớ thân JSON đã đóng gói theo mốc dữ liệu ghép (21/12/2026): lượt hai cùng
+    dữ liệu không đọc lại tờ (dien-thoai/to) và trả đúng nội dung lượt một; nhieu-to giữ nguyên kết quả."""
+    _, _, get = tren_may_chu
+    BDT._NHO_CQC.clear(); BDT._NHO_DT.clear()
+    qc = get('can-quy-chu')
+    assert BDT._NHO_CQC and get('can-quy-chu') == qc
+    dt = get('dien-thoai/to', so_to='1,25')
+    assert BDT._NHO_DT
+    doc_that, dem = BDT.doc_to, []
+    monkeypatch.setattr(BDT, 'doc_to', lambda *a: dem.append(a) or doc_that(*a))
+    assert get('dien-thoai/to', so_to='1,25') == dt and not dem
+    assert get('nhieu-to', so_to='1,25') == get('nhieu-to', so_to='1,25')
+
+
 def test_tim_chu_chi_muc_khop_ban_goc():
     """Chỉ mục tên chủ/xứ đồng đã bỏ dấu của tim-chu (dựng một lần theo mốc dữ liệu/bản vẽ) cho kết quả đúng như
     BD.tim_theo_chu / BD.tim_xu_dong quét trực tiếp: thứ tự, tổng, chủ xác minh, thửa ngoài danh sách, khử trùng xứ

@@ -67,6 +67,8 @@ _NHO_GON = OrderedDict()                # (id địa bàn, TDP) → {'moc', 'to'
 _NHO_XD = OrderedDict()                 # (id địa bàn, dấu vân tay danh sách tờ) → chỉ mục xứ đồng đã bỏ dấu/xếp cho tim_chu
 _NHO_TIM = OrderedDict()                # (id địa bàn, mốc dữ liệu ghép) → chỉ mục tên chủ đã bỏ dấu/xếp cho tim_chu
 _NHO_MA_BD = OrderedDict()              # (id địa bàn, dấu vân tay nguồn tờ) → tập mã tờ-thửa có trên bản đồ (sheet "không có số thửa")
+_NHO_CQC = OrderedDict()                # (id địa bàn, TDP, cach, mốc dữ liệu ghép, dấu vân tay tờ) → bytes JSON Cần quy chủ đã đóng gói
+_NHO_DT = OrderedDict()                 # (id địa bàn, mốc/'', id tờ, sha256, tờ hiện, nhãn, bộ, tờ trong bộ, 2 cấp) → bytes JSON một tờ điện thoại
 
 
 def loi():
@@ -413,7 +415,8 @@ def nhieu_to(phien, db, so_to, cach='', tdp='', bo_xem=''):
     ds = [x.strip() for x in str(so_to).split(',') if x.strip()]
     if not ds or len(ds) > NHIEU_TO_TOI_DA:
         raise sai('so_to', f'Mỗi lần xin từ 1 đến {NHIEU_TO_TOI_DA} tờ — tải lại trang.')
-    ds = [trong(t, hop_le, 'so_to') for t in ds]
+    hop = set(hop_le)
+    ds = [t if t in hop else trong(t, hop_le, 'so_to') for t in ds]
     dl = du_lieu(phien, db.id, tdp)
     g = _lua_gon(db.id, dl)
     out = []
@@ -489,21 +492,37 @@ def _khong_so_thua(dl, ma_ban_do):
 
 def can_quy_chu(phien, db, cach='', tdp=''):
     """Như GET /api/ban-do/can-quy-chu (chế độ máy: 'Đã quy chủ' = Tên chủ đã phủ nhật ký; thửa Đất khác sửa trên bản đồ vẫn trong
-    danh sách). Kèm `khong_so_thua`: sheet con "không có số thửa trong tờ bản đồ" của thẻ (21/12/2026)."""
+    danh sách). Kèm `khong_so_thua`: sheet con "không có số thửa trong tờ bản đồ" của thẻ (21/12/2026). → bytes JSON
+    đóng gói sẵn, nhớ theo mốc dữ liệu ghép (xem _NHO_CQC)."""
     BD, _, paths = loi()
     dl = du_lieu(phien, db.id, chon_tdp(phien, db, tdp))
     bo, theo_bo, tep = cac_bo(phien, db.id)
     hc = hai_cap(db, bo, theo_bo, cach)
     to_hc = [str(t) for t in paths.sap_xep_to(hc)]
+    # Thân đóng gói nhớ theo mốc dữ liệu ghép + dấu vân tay nguồn tờ: không nhớ thì mỗi lượt mở thẻ lại quét/xếp
+    # ~15.600 thửa (danh_sach_quy_chu + khong_so_thua) rồi FastAPI mã hoá đệ quy dict vài MB (đo giả lập
+    # 21/12/2026: ~69 ms quét/xếp + ~65 ms JSON ở quy mô Việt Yên). Dữ liệu/bản vẽ đổi → mốc/dấu đổi, không cũ.
+    khoa = (db.id, dl['tdp'], cach, dl['moc'],
+            hashlib.sha256(repr(sorted((m, t, *tep[(m, t)]) for m in theo_bo for t in theo_bo[m])).encode()).hexdigest())
+    with _KHOA:
+        b = _NHO_CQC.get(khoa)
+        if b is not None:
+            _NHO_CQC.move_to_end(khoa)
+            return b
     tu_ban_do = {m for m, d in dl['moi_nk'].items() if 'Tên chủ' in d}
     ds = BD.danh_sach_quy_chu(dl['gd1'], dl['cap_nhat'], dl['tdp'], tu_ban_do=tu_ban_do)
-    return {'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'con': sum(1 for r in ds if not r['Đã quy chủ']), 'tong': len(ds),
+    b = _json({'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'con': sum(1 for r in ds if not r['Đã quy chủ']), 'tong': len(ds),
             'to_co_ban_do': to_hc if hc else ds_to(theo_bo),
             'to_bo_chinh': to_hc if hc else theo_bo.get(bo['chinh'], []) if bo['chinh'] else [],
             'ten_bo_chinh': TEN_HAI_CAP if hc else BD.ten_bo(bo, bo['chinh']),
             'ds': [{'ma': r['Mã tờ-thửa'], 'to': str(r['Tờ']), 'thua': r['Thửa'], 'loai_dat': r['Loại đất'], 'dien_tich': r['Diện tích'],
                     'sheet': r['Sheet'], 'da_quy_chu': r['Đã quy chủ'], 'chu': r['Chủ xác minh']} for r in ds],
-            'khong_so_thua': _khong_so_thua(dl, _ma_tren_ban_do(phien, db, bo, theo_bo, tep, hc))}
+            'khong_so_thua': _khong_so_thua(dl, _ma_tren_ban_do(phien, db, bo, theo_bo, tep, hc))})
+    with _KHOA:
+        _NHO_CQC[khoa] = b
+        while len(_NHO_CQC) > NHO_DL_TOI_DA * 2:
+            _NHO_CQC.popitem(last=False)
+    return b
 
 
 def _chi_muc_tim(db_id, dl):
@@ -660,20 +679,34 @@ def dien_thoai_to(phien, db, so_to, cach=None, ma_bo=''):
     ten = [trong(t, list(ds), 'so_to', 'Không có tờ này — tải lại danh sách tờ.') for t in ten]
     moc = repr(_moc(phien, db.id)) if ghep_b1 else ''
     dl = du_lieu(phien, db.id) if ghep_b1 else None
+    # Thân từng tờ đóng gói nhớ như nhieu_to: app xin lại cùng lô tờ (tải lại/kiểm phien_ban) thì khỏi ghép + JSON
+    # lại 40 tờ (đo giả lập 21/12/2026: ~57 ms/lượt 40 tờ × 50 thửa, tờ thật đa giác nhiều đỉnh còn hơn). Khóa mang
+    # mốc dữ liệu ghép (qua moc) + sha256 tờ: Bước 1/quy chủ/bản vẽ đổi là khóa đổi, không trả bản cũ.
     out = []
     for t in ten:
         m, tc, nhan = ds[t]
         id_, sha = tep[(m, tc)]
-        tj = doc_to(phien, id_, sha)
-        thua = BD.ghep(BD.to_2_cap(tj, t) if xem['cach'] else tj, dl['gd1'] if dl else {}, dl['cap_nhat'] if dl else {})
-        out.append({'to': t, 'nhan': nhan, 'bo': m, 'to_cu': tc, 'loi': tj.get('loi') or '', 'phien_ban': _phien_ban_dt(sha, moc, t),
+        khoa = (db.id, moc, id_, sha, t, nhan, m, tc, bool(xem['cach']))
+        with _KHOA:
+            b = _NHO_DT.get(khoa)
+            if b is not None:
+                _NHO_DT.move_to_end(khoa)
+        if b is None:
+            tj = doc_to(phien, id_, sha)
+            thua = BD.ghep(BD.to_2_cap(tj, t) if xem['cach'] else tj, dl['gd1'] if dl else {}, dl['cap_nhat'] if dl else {})
+            b = _json({'to': t, 'nhan': nhan, 'bo': m, 'to_cu': tc, 'loi': tj.get('loi') or '', 'phien_ban': _phien_ban_dt(sha, moc, t),
                     'thua': [{'so_thua': x['so_thua'], 'so_khac': ', '.join(str(s) for s in x.get('so_khac') or []),
                               'ma_loai_dat': x.get('ma_loai_dat') or '', 'dien_tich': x.get('dien_tich'), 'dien_tich_tinh': x.get('dien_tich_tinh'),
                               'chu': x['chu_xac_minh'] or x['chu_gd1'] or x.get('chu') or '', 'chu_ban_do': x.get('chu') or '',
                               'dia_chi': x['dia_chi_gd1'] or x.get('dia_chi') or '', 'ghi_chu': x.get('ghi_chu') or '',
                               'canh_bao': x.get('canh_bao') or '', 'vn2000': x['vn2000'], 'wgs84': x.get('wgs84') or [],
                               'trang_thai': x['trang_thai'], 'mau': x['mau']} for x in thua if x.get('vn2000')]})
-    return _json({'to': out})
+            with _KHOA:
+                _NHO_DT[khoa] = b
+                while len(_NHO_DT) > NHO_GON_TOI_DA:
+                    _NHO_DT.popitem(last=False)
+        out.append(b)
+    return b'{"to":[' + b','.join(out) + b']}'
 
 
 # ------------------------------------------------------------------------------------------------------------ thẻ thửa + quy chủ
