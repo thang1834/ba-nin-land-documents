@@ -180,6 +180,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    CLI + metavar `DOT`/`CHUAN`/`XLSX`/`MA_PHIEN`, `--help` (giống hệt
    từng byte), khóa JSON bộ chuẩn, dòng in và tên nhập từ
    `config`/`ocr.*` giữ nguyên.
+
+   Đợt 18 (22/12/2026): `scripts/chuyen_cau_truc_du_lieu.py` +
+   `tests/test_chuyen_cau_truc.py` — định danh nội bộ sang tiếng Anh
+   (`plan`/`execute`/`flat_map_layout`/`move_flat_map_layout`/
+   `render_table`, loại việc `move`/`delete`/`create`); tên file,
+   cờ CLI + metavar `TINH/PHUONG` (`--help` giống hệt từng byte),
+   dòng in, khóa cấu hình và tên nhập từ `config` giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
