@@ -84,8 +84,10 @@ def test_helper_test_va_readme_khong_tu_chan():
                    "tests/may_chu_trung_tam/do_ban_do.py"])
     assert not r["can_kiem_tong"], r["ly_do"]
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_cua_rust*.py"]
-    # helper lạ vẫn tự chặn như cũ
-    assert chon.chon(["tests/conftest.py"])["can_kiem_tong"]
+    # conftest.py -> test chó canh treo (#1155), không tự chặn; helper lạ vẫn tự chặn
+    r = chon.chon(["tests/conftest.py"])
+    assert not r["can_kiem_tong"] and r["pytest"] == ["tests/test_cho_canh_treo.py"]
+    assert chon.chon(["tests/helper_la.py"])["can_kiem_tong"]
     # .gitignore (PR #1062) / .editorconfig (PR #1126) không tự chặn: không mã chạy, không cần Kiểm tổng
     r = chon.chon([".gitignore", "ui/web/.gitignore", ".editorconfig"])
     assert not r["can_kiem_tong"] and not r["pytest"] and not r["vitest"]
