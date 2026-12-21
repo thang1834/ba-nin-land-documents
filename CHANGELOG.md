@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 32 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/lich_su.py` chuyển định danh nội bộ sang tiếng
+  Anh (`_VARIABLES`/`_STATEMENT`, `_restore_context`, tham số
+  `user`/`user_id`/`_transaction`/`connection`, biến
+  `context`/`previous`). Không đổi tên file, hàm/hằng công
+  khai (`dat`/`dat_viec`/`voi_nguon`/`NGUON`), khóa ngữ cảnh,
+  biến phiên CSDL `banin.*`, giá trị nguồn và câu lỗi.
+
 - Tên tiếng Anh đợt 31 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/viec_ton.py` chuyển định danh nội bộ sang tiếng
   Anh (`_PENDING_REPORT_CODES`, `_worker_status`/`_jobs`/
