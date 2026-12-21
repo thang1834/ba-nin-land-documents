@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa đếm mục xóa sót sau đợt 18 (#1045, 22/12/2026): dòng tổng kết
+  của `scripts/chuyen_cau_truc_du_lieu.py` sau `--xac-nhan` còn so
+  loại việc với chuỗi cũ `"xoa"` trong khi `plan()` đã trả
+  `"delete"`, nên số "mục xóa" in ra luôn là 0 (việc xóa thật vẫn
+  đúng). Sửa thành `"delete"` và thêm test
+  `test_main_summary_counts_deleted_jobs` chạy `main --xac-nhan`
+  khóa số mục giữ/xóa trong dòng tổng kết theo kế hoạch. README
+  5308 → 5309 test.
+
 - Tên tiếng Anh đợt 17 theo mô-đun (#1045, 22/12/2026):
   `scripts/danh_gia_ocr.py` chuyển định danh nội bộ sang tiếng Anh
   (`PERSON_FIELDS`/`DEFAULT_BENCHMARK`, `_normalize`/`_equal`,
