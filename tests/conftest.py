@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 import pytest
@@ -167,18 +168,48 @@ def _fd2():
     return _FD2
 
 
+def _doc_giay(ten, mac_dinh):
+    try:
+        return float(os.environ.get(ten, str(mac_dinh)))
+    except ValueError:
+        return float(mac_dinh)
+
+
+def _giet_treo(nodeid, giay, thoat=os._exit):
+    # Trần cứng (#1155): dump stack rồi thoát hẳn worker — xdist ghi test lỗi và thay worker,
+    # lượt kiểm kết thúc đỏ rõ ràng thay vì treo tới timeout-minutes của job (150 phút).
+    try:
+        _fd2().write(f'\n[cho-canh] test {nodeid} treo quá {giay:g} giây — thoát worker (issue #1155)\n')
+        _fd2().flush()
+        faulthandler.dump_traceback(file=_fd2())
+    except Exception:
+        pass
+    thoat(3)
+
+
+def _hen_giet(nodeid, giay, hen=threading.Timer, thoat=os._exit):
+    if giay <= 0:
+        return None
+    t = hen(giay, _giet_treo, args=(nodeid, giay), kwargs={'thoat': thoat})
+    t.daemon = True
+    t.start()
+    return t
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_protocol(item, nextitem):
     # Cả setup/call/teardown: treo ở fixture cũng phải có dump, không chỉ thân test.
-    try:
-        nguong = float(os.environ.get('BANIN_TEST_TREO_GIAY', '240'))
-    except ValueError:
-        nguong = 240.0
+    nguong = _doc_giay('BANIN_TEST_TREO_GIAY', 240)
     if nguong > 0:
         faulthandler.dump_traceback_later(nguong, repeat=True, file=_fd2())
+    # Trần cứng mặc định 1200 giây (gấp 5 ngưỡng dump, dài hơn mọi test hợp lệ đã đo —
+    # subset 8 test dài nhất 609 giây tổng): BANIN_TEST_TREO_CUNG_GIAY đổi được, 0 = tắt.
+    hen = _hen_giet(item.nodeid, _doc_giay('BANIN_TEST_TREO_CUNG_GIAY', 1200))
     try:
         return (yield)
     finally:
+        if hen is not None:
+            hen.cancel()
         faulthandler.cancel_dump_traceback_later()
 
 

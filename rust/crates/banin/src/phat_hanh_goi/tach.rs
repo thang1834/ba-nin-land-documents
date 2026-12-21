@@ -23,6 +23,10 @@ pub const TEN_PHIEN_BAN: &str = "PHIEN_BAN.txt";
 pub const TEN_DAU_PYTHON: &str = "python/DAU_GOI.txt";
 pub const THU_MUC_RUST: &str = "bin";
 pub const TEN_KE_RUST: &str = "bin/SHA256.txt";
+// #1029: trần gói phát hành như goi_ma.TRAN_GOI_* / tho.giai_nen
+const TRAN_GOI_MUC: usize = 50000;
+const TRAN_GOI_GIAI_NEN: u64 = 2 * 1024 * 1024 * 1024;
+const TRAN_GOI_TY_LE: u64 = 200;
 const DAU_CHI_RA_SOAT: &str = "Bản: chỉ Rà soát OCR";
 const DAU_CHI_DOI_TEN: &str = "Bản: chỉ Đổi tên theo mã GCN";
 const DAU_KHONG_OCR: &str = "Bản: không chạy OCR";
@@ -182,6 +186,7 @@ pub fn tach_goi(zip_goc: &str, ra: &Path) -> Kq<MoTa> {
         .map_or_else(|| nhuong("không mở được gói ZIP"), Ok)?;
     let mut muc = Vec::new();
     let mut da_thay = HashSet::new();
+    let (mut tong, mut nen) = (0u64, 0u64);
     for i in 0..z.len() {
         let f = z.by_index_raw(i).or_else(|_| nhuong("mục ZIP lạ"))?;
         // zipfile đọc tên theo cp437 khi cờ UTF-8 (bit 11) tắt, crate zip đọc UTF-8 nếu được: tên không phải ASCII thì chỉ nhận khi cờ bật
@@ -190,6 +195,8 @@ pub fn tach_goi(zip_goc: &str, ra: &Path) -> Kq<MoTa> {
         if !raw.is_ascii() && (f.flags().as_u16() & 0x0800 == 0 || std::str::from_utf8(raw).is_err()) {
             return nhuong("tên mục ZIP không phải UTF-8 có cờ");
         }
+        tong += f.size();
+        nen += f.compressed_size();
         let goc = f.name().or_else(|_| nhuong("tên mục ZIP lạ"))?.to_string();
         // #1029: như goi_ma.tach_goi — symlink (mode ở 16 bit cao external_attr, kể cả ZIP nén
         // trên Windows) và tên trùng không phân biệt hoa/thường bị từ chối trước khi ghi tệp tách nào.
@@ -219,6 +226,9 @@ pub fn tach_goi(zip_goc: &str, ra: &Path) -> Kq<MoTa> {
             co: f.size(),
             gio,
         });
+    }
+    if z.len() > TRAN_GOI_MUC || tong > TRAN_GOI_GIAI_NEN || (tong > 50 * 1024 * 1024 && tong / nen.max(1) > TRAN_GOI_TY_LE) {
+        return loi_goi("Gói quá lớn hoặc nghi zip bomb — dựng lại gói bằng dong_goi.py");
     }
     let goc: BTreeSet<&str> = muc.iter().filter_map(|m| m.goc.split('/').next()).collect();
     let [goc] = <[&str; 1]>::try_from(goc.into_iter().collect::<Vec<_>>())
@@ -276,6 +286,7 @@ pub fn tach_goi(zip_goc: &str, ra: &Path) -> Kq<MoTa> {
     let mut zm = mo_ghi(&tep_ma)?;
     let mut zp = mo_ghi(&tep_py)?;
     let mut zr = if ke.is_empty() { None } else { Some(mo_ghi(&tep_rust)?) };
+    let mut da_ghi = 0u64;
     for m in &muc {
         if m.ten == TEN_DAU_PYTHON {
             continue;
@@ -297,6 +308,10 @@ pub fn tach_goi(zip_goc: &str, ra: &Path) -> Kq<MoTa> {
             let n = nguon.read(&mut khoi).or_else(|_| nhuong("mục ZIP đọc lỗi"))?;
             if n == 0 {
                 break;
+            }
+            da_ghi += n as u64; // header size nói dối cũng bị chặn ở trần thực
+            if da_ghi > TRAN_GOI_GIAI_NEN {
+                return loi_goi("Gói giải nén vượt trần — dựng lại gói bằng dong_goi.py");
             }
             let k = khoi.get(..n).unwrap_or_default();
             h.update(k);

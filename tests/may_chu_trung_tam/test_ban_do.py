@@ -118,14 +118,15 @@ def test_moi_tuyen(tren_may_chu):
 
 def test_khong_so_thua_trong_to_ban_do(tren_may_chu):
     """Sheet con "không có số thửa trong tờ bản đồ" (21/12/2026): thửa sheet TDP (Bước 1, mọi sheet) mà mã tờ-thửa không có
-    trong số thửa trên tờ bản đồ của cách xem đang chọn. Fixture: 1_1 + 25_3 có trên bộ chính, 25_2 không (tờ 25 chỉ thửa 3),
-    11_1 chỉ có ở cách xem 2 cấp (Bắc Giả tờ 1 → tờ hiện 11) nên theo bộ thì hiện, 2 cấp thì không."""
+    trong số thửa trên tờ bản đồ của cách xem đang chọn. Fixture: 1_1 + 25_3 có trên bộ chính, 25_2 không (tờ 25 bộ chính chỉ
+    thửa 3) nhưng có ở nguồn đầu tờ 25 cách xem 2 cấp (Nam Giả-Ở tờ 5, thửa 1–3 — xem test #1115), 11_1 chỉ có ở cách xem
+    2 cấp (Bắc Giả tờ 1 → tờ hiện 11): theo bộ hiện cả hai, 2 cấp không còn thửa nào thiếu (Kiểm tổng #744)."""
     _, _, get = tren_may_chu
     kst = get('can-quy-chu')['khong_so_thua']
     assert [r['ma'] for r in kst] == ['11_1', '25_2']
     r = kst[1]
     assert (r['to'], r['thua'], r['sheet']) == ('25', '2', 'NN - Chưa có chủ') and r['chu'] == '' and r['trang_thai_don'] == ''
-    assert [r['ma'] for r in get('can-quy-chu', cach='hai_cap')['khong_so_thua']] == ['25_2']
+    assert get('can-quy-chu', cach='hai_cap')['khong_so_thua'] == []
     # nhớ đệm tập mã bản đồ: lượt hai giống lượt một
     assert get('can-quy-chu')['khong_so_thua'] == kst
 
@@ -142,6 +143,21 @@ def test_tim_chu_nho_xu_dong(tren_may_chu, monkeypatch):
     dem.clear()
     assert get('tim-chu', q='dong cua')['xu_dong'] == [{'ten': 'Đồng Cửa Giả', 'to': '25', 'tam': [106.1, 21.23]}]
     assert not dem
+
+
+def test_can_quy_chu_dien_thoai_nho_than_dong_goi(tren_may_chu, monkeypatch):
+    """can-quy-chu + dien-thoai/to nhớ thân JSON đã đóng gói theo mốc dữ liệu ghép (21/12/2026): lượt hai cùng
+    dữ liệu không đọc lại tờ (dien-thoai/to) và trả đúng nội dung lượt một; nhieu-to giữ nguyên kết quả."""
+    _, _, get = tren_may_chu
+    BDT._NHO_CQC.clear(); BDT._NHO_DT.clear()
+    qc = get('can-quy-chu')
+    assert BDT._NHO_CQC and get('can-quy-chu') == qc
+    dt = get('dien-thoai/to', so_to='1,25')
+    assert BDT._NHO_DT
+    doc_that, dem = BDT.doc_to, []
+    monkeypatch.setattr(BDT, 'doc_to', lambda *a: dem.append(a) or doc_that(*a))
+    assert get('dien-thoai/to', so_to='1,25') == dt and not dem
+    assert get('nhieu-to', so_to='1,25') == get('nhieu-to', so_to='1,25')
 
 
 def test_tim_chu_chi_muc_khop_ban_goc():
