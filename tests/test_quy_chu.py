@@ -114,7 +114,7 @@ def test_ap_dung_khong_de_file_vua_bi_ghi_lai(tmp_path, monkeypatch):
         wb = tai(p, *a, **k)
         _phan_loai(pl, {'TỔNG HỢP': [{'Mã tờ-thửa': '1_2', 'TDP': 'Bích Động', 'Ghi chú': 'bản Bước 1 mới'}, {'Mã tờ-thửa': '1_3'}]})
         return wb
-    _ban_python(monkeypatch, '_ap_file')
+    _ban_python(monkeypatch, '_apply_file')
     monkeypatch.setattr(QC.openpyxl, 'load_workbook', tai_roi_ghi_lai)
     with pytest.raises(RuntimeError):
         QC.ap_dung(pl, nk, 'Bích Động')
@@ -166,7 +166,7 @@ def test_luong_ghi_nen_khong_chet_voi_loi_la(tmp_path, monkeypatch, capsys):
     làm luồng chết im: trang vẫn báo "chờ ghi", mọi ô sửa sau đó không bao giờ vào file phân loại. Nay báo lỗi, ghi chi tiết ra stderr,
     luồng sống và ghi được lần kế."""
     import time
-    monkeypatch.setattr(QC, 'CHO_GOM_GIAY', 0.01)
+    monkeypatch.setattr(QC, 'BATCH_WAIT_SECONDS', 0.01)
     lan = []
 
     def ap_dung(path, nk, tdp=''):
@@ -212,7 +212,7 @@ def test_ap_dung_khong_de_file_bi_thay_trong_luc_save(tmp_path, monkeypatch):
     def luu_roi_buoc1_thay_file(wb, ten):
         luu(wb, ten)
         os.replace(moi, pl)                                                # Bước 1 ghi xong file mới giữa lúc save và lúc đổi tên
-    _ban_python(monkeypatch, '_ap_file')
+    _ban_python(monkeypatch, '_apply_file')
     monkeypatch.setattr(openpyxl.Workbook, 'save', luu_roi_buoc1_thay_file)
     with pytest.raises(RuntimeError, match='thử lại'):
         QC.ap_dung(pl, nk, 'Bích Động')
@@ -262,7 +262,7 @@ def test_nhat_ky_sao_luu_truoc_lan_ghi_dau_moi_ngay(tmp_path, monkeypatch):
         def now(cls, tz=None):
             return cls(2026, 11, hom[0], 8, 30, 0)
     monkeypatch.setattr(QC, 'datetime', Gio)
-    _ban_python(monkeypatch, '_ghi_nk')
+    _ban_python(monkeypatch, '_write_journal')
     nk = tmp_path / 'ban_do' / 'nhat_ky_quy_chu.xlsx'
     sl = nk.parent / 'sao_luu'
     _sua(nk, '1_2', 'Tên chủ', '', 'A')                                    # tạo file: chưa có gì để sao lưu
