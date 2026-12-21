@@ -279,7 +279,7 @@ Trên `crates/xlsx`, cùng kết quả từng ô và cùng câu lỗi với bả
 | Module | Hàm | Bản Python | Nối công tắc |
 |---|---|---|---|
 | `ra_soat` | `doc`, `cac_id`, `tao`, `sua` / `cap_nhat`, `xoa_dong` / `xoa`, `noi` | `read_review`, `cac_id_review`, `write_review`, `_ghi_review` / `update_review`, `_xoa_dong` / `xoa_dong_review`, `_noi` / `noi_review` | có (`doc_ra_soat`, `cac_id_ra_soat`, `tao_ra_soat`, `sua_ra_soat`, `xoa_dong_ra_soat`, `noi_ra_soat`) |
-| `quy_chu` | `doc_nhat_ky`, `ghi_nhat_ky`, `moi_nhat`, `ngoai_danh_sach`, `ap_file` | cùng tên; `_ghi_nk`, `_ap_file` là thân của `ghi_nhat_ky`, `ap_dung` | `ghi_nhat_ky_quy_chu`, `ap_quy_chu` |
+| `quy_chu` | `doc_nhat_ky`, `ghi_nhat_ky`, `moi_nhat`, `ngoai_danh_sach`, `ap_file` | cùng tên; `_write_journal`, `_apply_file` là thân của `ghi_nhat_ky`, `ap_dung` | `ghi_nhat_ky_quy_chu`, `ap_quy_chu` |
 | `chia` | `loc_bang`, `doc_dau_chia`, `chia_phien`, `ghi_gop` (phần ghi của `ap_dung`, nhận kết quả so ba chiều) | `chia_gop_ra_soat` | `loc_bang_ra_soat` |
 | `ban_giao` | `noi_dung`, `ghi`, `ghi_bao_cao`, `bo_bao_cao` | `ban_giao.py` (đọc ở `cau_hinh::ban_giao`) | không (sổ nhỏ) |
 

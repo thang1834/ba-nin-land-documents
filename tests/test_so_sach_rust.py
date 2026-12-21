@@ -466,7 +466,7 @@ def test_nhat_ky_trung(m, tmp_path):
     a, b = _hai(tmp_path, 'nhat_ky_quy_chu.xlsx', 'ban_do')
     for lan in range(3):
         dong = [_nk_dong(r, i) for i in range(r.randint(1, 6))]
-        quy_chu._ghi_nk(a, dong, '2026-11-23 10:00:00', 'MAY')
+        quy_chu._write_journal(a, dong, '2026-11-23 10:00:00', 'MAY')
         m.ghi_nhat_ky_quy_chu(b, dong, '2026-11-23 10:00:00', 'MAY')
         _so_tep(a, b)
     assert quy_chu.doc_nhat_ky(a) == m.doc_nhat_ky_quy_chu(a) == m.doc_nhat_ky_quy_chu(b)
@@ -502,13 +502,13 @@ def test_ap_quy_chu_trung(m, tmp_path):
     _phan_loai(a, r)
     shutil.copy2(a, b)
     da, db = (lambda s: (s.st_mtime_ns, s.st_size))(a.stat()), (lambda s: (s.st_mtime_ns, s.st_size))(b.stat())
-    assert quy_chu._ap_file(a, can, da) == m.ap_quy_chu(b, can, db)
+    assert quy_chu._apply_file(a, can, da) == m.ap_quy_chu(b, can, db)
     _so_tep(a, b)
     assert sorted(p.name for p in a.parent.rglob('*')) == sorted(p.name for p in b.parent.rglob('*'))
     # lần hai không đổi gì; file bị ghi lại giữa chừng → RuntimeError
-    assert quy_chu._ap_file(a, can, (a.stat().st_mtime_ns, a.stat().st_size))['o'] == 0 == m.ap_quy_chu(b, can, (1, 1))['o']
+    assert quy_chu._apply_file(a, can, (a.stat().st_mtime_ns, a.stat().st_size))['o'] == 0 == m.ap_quy_chu(b, can, (1, 1))['o']
     can2 = quy_chu.moi_nhat(nk + [dict(nk[0], **{'Thời điểm': '2027-01-01 00:00:00', 'Sheet': 'x', 'Cột': 'Tên chủ', 'Mới': 'Mới Hơn'})])
-    assert _loi(quy_chu._ap_file, a, can2, (1, 1)) == _loi(m.ap_quy_chu, b, can2, (1, 1))
+    assert _loi(quy_chu._apply_file, a, can2, (1, 1)) == _loi(m.ap_quy_chu, b, can2, (1, 1))
 
 
 # ---------------------------------------------------------------- công tắc
