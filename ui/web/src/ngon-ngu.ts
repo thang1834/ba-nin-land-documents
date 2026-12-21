@@ -4,7 +4,8 @@
 // (gtdd_ngon_ngu); đổi ngôn ngữ không tải lại trang — chu() đọc ref ngonNgu nên chỗ nào gọi trong template/computed
 // tự vẽ lại. Phạm vi: vỏ ứng dụng (AppShell) + nút chuyển + thanh bên + trang 404; các trang còn lại chuyển dần theo khóa, thông báo
 // lỗi máy chủ có mã `ma` ổn định được dịch ở cauLoiMayChu (#1046); mã chưa có bản dịch giữ câu gốc tiếng Việt.
-// 21/12/2026 thêm lát thành phần chung (khóa chung.*): hộp rời trang/đổi địa bàn, khung chờ mặc định, phân trang, hộp phím tắt + phím chung.
+// 21/12/2026 thêm lát thành phần chung (khóa chung.*): hộp rời trang/đổi địa bàn, khung chờ mặc định, phân trang, hộp phím tắt + phím chung;
+// lát cấp đơn vị (khóa cap.*) cho cap-don-vi dùng chung nhiều trang.
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -70,6 +71,20 @@ const CHU_VI = {
   'chung.phim_xem': 'Xem phím tắt (hộp này)',
   'chung.phim_xem_go': 'Xem phím tắt — cả khi đang gõ tiếng Việt trong ô',
   'chung.phim_luu': 'Lưu (trang có nút Lưu)',
+  // cấp đơn vị hành chính (components/chung/cap-don-vi.ts; cấp lạ máy chủ trả giữ nguyên chữ máy chủ)
+  'cap.tinh': 'Tỉnh',
+  'cap.thanh_pho': 'Thành phố',
+  'cap.tinh_ngan': 'Tỉnh / TP',
+  'cap.xa': 'Xã',
+  'cap.phuong': 'Phường',
+  'cap.dac_khu': 'Đặc khu',
+  'cap.xa_phuong': 'Phường / xã',
+  'cap.thon': 'Thôn',
+  'cap.tdp': 'TDP',
+  'cap.thon_tdp': 'Thôn / TDP',
+  'cap.ca_xa': 'cả xã',
+  'cap.ca_phuong': 'cả phường',
+  'cap.thon_can_ocr': '{cap} cần OCR',
   // lỗi máy chủ theo mã ổn định `ma` (api/client.ts LoiApi; câu gốc tiếng Việt giữ nguyên ở bản vi)
   'loi.chua_dang_nhap': 'Chưa đăng nhập hoặc hết phiên — đăng nhập lại.',
   'loi.token_sai': 'Phiên đăng nhập không hợp lệ — đăng nhập lại.',
@@ -241,6 +256,19 @@ const CHU_EN: Record<KhoaChu, string> = {
   'chung.phim_xem': 'Show keyboard shortcuts (this dialog)',
   'chung.phim_xem_go': 'Show keyboard shortcuts — even while typing Vietnamese in a field',
   'chung.phim_luu': 'Save (pages with a Save button)',
+  'cap.tinh': 'Province',
+  'cap.thanh_pho': 'City',
+  'cap.tinh_ngan': 'Province / city',
+  'cap.xa': 'Commune',
+  'cap.phuong': 'Ward',
+  'cap.dac_khu': 'Special zone',
+  'cap.xa_phuong': 'Ward / commune',
+  'cap.thon': 'Village',
+  'cap.tdp': 'Residential group',
+  'cap.thon_tdp': 'Village / residential group',
+  'cap.ca_xa': 'whole commune',
+  'cap.ca_phuong': 'whole ward',
+  'cap.thon_can_ocr': '{cap} to OCR',
   'loi.chua_dang_nhap': 'Not signed in or session expired — sign in again.',
   'loi.token_sai': 'Invalid sign-in session — sign in again.',
   'loi.chua_duoc_cap': 'This account has not been granted access — ask an administrator.',

@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n cấp đơn vị hành chính (#1046, 21/12/2026): `cap-don-vi.ts`
+  dùng chung nhiều trang (Tiến độ, Sổ theo dõi, Quản trị, máy thợ,
+  Nhập đơn, Tiếp nhận, Rà soát OCR…) nay qua khóa `cap.*` của
+  `ngon-ngu.ts` — Tỉnh/Thành phố, Xã/Phường/Đặc khu, Thôn/TDP,
+  cả xã/cả phường dịch đủ English, tiếng Việt nguyên văn, cấp lạ
+  máy chủ trả giữ nguyên chữ máy chủ, tên truy cập `NHAN_*` giữ ổn
+  định; nhãn ô thôn cần OCR ở trang Chạy bước OCR theo ngôn ngữ.
+  Không thêm test Python (README giữ 5300); test Vitest
+  `cap-don-vi` thêm ca English.
 - DoS đường tệp, trần giải nén còn thiếu (#1029, 21/12/2026): rà mọi
   đường giải nén — gói vùng tạm máy thợ, ZIP hồ sơ quét, file Office và
   thân lớn đã có trần/stream từ các đợt trước; hai chỗ chưa có trần
