@@ -18,61 +18,61 @@ NGAY = 86400
 
 def _file(p, tuoi_ngay, noi_dung=b'x' * 10):
     """File có giờ sửa lùi `tuoi_ngay` ngày; thư mục cha mới tạo cũng lùi theo (như thư mục cũ thật)."""
-    luc = time.time() - tuoi_ngay * NGAY
-    moi = []
-    for cha in reversed(p.parents):
-        if not cha.exists():
-            cha.mkdir()
-            moi.append(cha)
+    now = time.time() - tuoi_ngay * NGAY
+    newest = []
+    for parent in reversed(p.parents):
+        if not parent.exists():
+            parent.mkdir()
+            newest.append(parent)
     p.write_bytes(noi_dung)
-    for q in [p] + moi:
-        os.utime(q, (luc, luc))
+    for q in [p] + newest:
+        os.utime(q, (now, now))
     return p
 
 
 def _cay(cfg):
     """Địa bàn có đủ kiểu bản cũ, cũ và mới lẫn lộn, cạnh dữ liệu đang dùng."""
-    goc = cfg.can_dia_ban()['DIA_BAN_DIR']
+    root = cfg.can_dia_ban()['DIA_BAN_DIR']
     dot = cfg.thu_muc_dot('ocr_x')['DOT']
     cu = {
         'buoc4': _file(dot / '_cu_20260101_120000' / 'ho_so' / 'HS1' / 'HS1.json', 200).parents[2],
         'phan_tich': _file(dot / '_cu_phan_tich_lai_20260201_080000' / 'ho_so' / 'HS2' / 'HS2.json', 150).parents[2],
-        'don': _file(goc / 'nhap_don' / '2026-07-01' / 'a1' / '_cu_20260702_090000' / 'M1' / 'don.pdf', 120).parents[1],
-        'xoa': _file(goc / 'tiep_nhan' / '2026-07-01' / 'b2' / '_xoa' / 'GCN 1.jpg', 100).parent,
-        'thu_hoi': _file(goc / 'tiep_nhan' / '_thu_hoi' / '20260705_101010_b2' / 'M2' / 'M2 - GCN.pdf', 95).parents[1],
+        'don': _file(root / 'nhap_don' / '2026-07-01' / 'a1' / '_cu_20260702_090000' / 'M1' / 'don.pdf', 120).parents[1],
+        'xoa': _file(root / 'tiep_nhan' / '2026-07-01' / 'b2' / '_xoa' / 'GCN 1.jpg', 100).parent,
+        'thu_hoi': _file(root / 'tiep_nhan' / '_thu_hoi' / '20260705_101010_b2' / 'M2' / 'M2 - GCN.pdf', 95).parents[1],
     }
-    moi = {
+    newest = {
         'buoc4': _file(dot / '_cu_20261110_120000' / 'ho_so' / 'HS3' / 'HS3.json', 2).parents[2],
-        'xoa': _file(goc / 'tiep_nhan' / '2026-11-10' / 'c3' / '_xoa' / 'GT 1.jpg', 1).parent,
+        'xoa': _file(root / 'tiep_nhan' / '2026-11-10' / 'c3' / '_xoa' / 'GT 1.jpg', 1).parent,
     }
     dang_dung = [_file(dot / 'ho_so' / 'HS1' / 'HS1.json', 300), _file(dot / 'ra_soat.xlsx', 300),
-                 _file(goc / 'tiep_nhan' / '2026-07-01' / 'b2' / 'GCN 1.jpg', 300),
-                 _file(goc / 'nhap_don' / '2026-07-01' / 'a1' / 'don.json', 300)]
-    return goc, cu, moi, dang_dung
+                 _file(root / 'tiep_nhan' / '2026-07-01' / 'b2' / 'GCN 1.jpg', 300),
+                 _file(root / 'nhap_don' / '2026-07-01' / 'a1' / 'don.json', 300)]
+    return root, cu, newest, dang_dung
 
 
 def test_tim_lay_dung_ba_kieu_ban_cu_khong_di_vao_trong(dia_ban_tam):
-    goc, cu, moi, _ = _cay(dia_ban_tam)
+    root, cu, newest, _ = _cay(dia_ban_tam)
     _file(cu['buoc4'] / 'ho_so' / '_cu_long_ben_trong' / 'f', 200)                 # nằm trong một bản cũ: không tính riêng
-    assert D.tim(goc) == sorted([*cu.values(), *moi.values()])
+    assert D.find_old_copies(root) == sorted([*cu.values(), *newest.values()])
 
 
 def test_qua_han_theo_lan_ghi_cuoi_khong_theo_tuoi_file_goc(dia_ban_tam):
-    goc, cu, _, _ = _cay(dia_ban_tam)
-    muc = D.qua_han(goc)
-    assert [p for p, _, _ in muc] == [cu['buoc4'], cu['phan_tich'], cu['don'], cu['xoa'], cu['thu_hoi']]       # cũ nhất trước
-    assert [n for _, n, _ in muc] == [200, 150, 120, 100, 95] and all(b == 10 for _, _, b in muc)
-    assert [p for p, _, _ in D.qua_han(goc, 130)] == [cu['buoc4'], cu['phan_tich']]
+    root, cu, _, _ = _cay(dia_ban_tam)
+    entries = D.expired(root)
+    assert [p for p, _, _ in entries] == [cu['buoc4'], cu['phan_tich'], cu['don'], cu['xoa'], cu['thu_hoi']]       # cũ nhất trước
+    assert [count for _, count, _ in entries] == [200, 150, 120, 100, 95] and all(b == 10 for _, _, b in entries)
+    assert [p for p, _, _ in D.expired(root, 130)] == [cu['buoc4'], cu['phan_tich']]
     # Kết quả 300 ngày tuổi vừa bị dời sang _cu_ hôm nay: file giữ giờ sửa cũ nhưng thư mục mới ghi → chưa quá hạn
     dot = dia_ban_tam.thu_muc_dot('ocr_x')['DOT']
     vua_doi = dot / '_cu_20261112_150000'
     vua_doi.mkdir()
     os.replace(dot / 'ho_so', vua_doi / 'ho_so')
-    assert vua_doi not in [p for p, _, _ in D.qua_han(goc)]
+    assert vua_doi not in [p for p, _, _ in D.expired(root)]
 
 
 def test_mac_dinh_chi_liet_ke_xac_nhan_moi_xoa(dia_ban_tam, capsys):
-    goc, cu, moi, dang_dung = _cay(dia_ban_tam)
+    root, cu, newest, dang_dung = _cay(dia_ban_tam)
     assert D.main([]) == 0
     o = capsys.readouterr().out
     assert all(p.exists() for p in cu.values()) and 'Tìm thấy 5 bản cũ quá 90 ngày' in o and 'chạy lại với --xac-nhan' in o
@@ -81,21 +81,21 @@ def test_mac_dinh_chi_liet_ke_xac_nhan_moi_xoa(dia_ban_tam, capsys):
     o = capsys.readouterr().out
     assert '✅ Đã xóa 5 bản cũ quá 90 ngày' in o
     assert not any(p.exists() for p in cu.values())
-    assert all(p.exists() for p in moi.values()) and all(p.is_file() for p in dang_dung)
+    assert all(p.exists() for p in newest.values()) and all(p.is_file() for p in dang_dung)
     assert D.main([]) == 0 and 'Tìm thấy 0 bản cũ' in capsys.readouterr().out
 
 
 def test_han_khac_va_han_sai(dia_ban_tam, capsys):
-    goc, cu, moi, _ = _cay(dia_ban_tam)
+    root, cu, newest, _ = _cay(dia_ban_tam)
     assert D.main(['--cu-hon', '1', '--xac-nhan']) == 0
     assert 'Đã xóa 7 bản cũ quá 1 ngày' in capsys.readouterr().out
-    assert not any(p.exists() for p in [*cu.values(), *moi.values()])
+    assert not any(p.exists() for p in [*cu.values(), *newest.values()])
     with pytest.raises(SystemExit):
         D.main(['--cu-hon', '0'])
 
 
 def test_muc_khong_xoa_duoc_bao_va_tra_ma_loi(dia_ban_tam, capsys, monkeypatch):
-    goc, cu, _, _ = _cay(dia_ban_tam)
+    root, cu, _, _ = _cay(dia_ban_tam)
 
     def hong(p):
         raise PermissionError(13, 'đang mở')
@@ -108,47 +108,47 @@ def test_muc_khong_xoa_duoc_bao_va_tra_ma_loi(dia_ban_tam, capsys, monkeypatch):
 # ------------------------------------------------------------------------------------------------ tự dọn mỗi tháng (BM-13, mặc định tắt)
 def _dat_tu_dong(cfg, **khoa):
     f = Path(cfg.DATA_ROOT) / 'data' / cfg.CAU_HINH_FILE_NAME
-    ch = json.loads(f.read_text(encoding='utf-8')) if f.is_file() else {}
-    f.write_text(json.dumps({**ch, **khoa}, ensure_ascii=False), encoding='utf-8')
+    config_data = json.loads(f.read_text(encoding='utf-8')) if f.is_file() else {}
+    f.write_text(json.dumps({**config_data, **khoa}, ensure_ascii=False), encoding='utf-8')
 
 
 def test_tu_dong_mac_dinh_tat_va_gia_tri_la(dia_ban_tam, capsys):
-    goc, cu, _, _ = _cay(dia_ban_tam)
-    gui = []
-    assert D.tu_dong(gui=lambda *a: gui.append(a)) == 0
-    assert 'đang tắt' in capsys.readouterr().out and all(p.exists() for p in cu.values()) and not gui
+    root, cu, _, _ = _cay(dia_ban_tam)
+    sender = []
+    assert D.run_auto(sender=lambda *args: sender.append(args)) == 0
+    assert 'đang tắt' in capsys.readouterr().out and all(p.exists() for p in cu.values()) and not sender
     _dat_tu_dong(dia_ban_tam, don_cu_tu_dong='xoa', ntfy_url='https://ntfy.example/chu-de')
-    assert D.tu_dong(gui=lambda *a: gui.append(a)) == 2
-    assert 'coi như tắt' in capsys.readouterr().out and all(p.exists() for p in cu.values()) and not gui
+    assert D.run_auto(sender=lambda *args: sender.append(args)) == 2
+    assert 'coi như tắt' in capsys.readouterr().out and all(p.exists() for p in cu.values()) and not sender
 
 
 def test_tu_dong_chay_thu_chi_liet_ke_va_bao(dia_ban_tam):
-    goc, cu, moi, _ = _cay(dia_ban_tam)
+    root, cu, newest, _ = _cay(dia_ban_tam)
     _dat_tu_dong(dia_ban_tam, don_cu_tu_dong='thu', ntfy_url='https://ntfy.example/chu-de')
-    gui = []
-    assert D.tu_dong(gui=lambda *a: gui.append(a)) == 0
-    assert all(p.exists() for p in [*cu.values(), *moi.values()])
-    (url, tieu_de, than), = gui
-    assert url == 'https://ntfy.example/chu-de' and tieu_de == 'Bá Nin: dọn bản cũ — 5 mục sẽ xóa khi bật (chạy thử)'
-    assert than.splitlines()[0] == 't/p: dot/ocr_x/_cu_20260101_120000' and len(than.splitlines()) == 5
+    sender = []
+    assert D.run_auto(sender=lambda *args: sender.append(args)) == 0
+    assert all(p.exists() for p in [*cu.values(), *newest.values()])
+    (url, title, body), = sender
+    assert url == 'https://ntfy.example/chu-de' and title == 'Bá Nin: dọn bản cũ — 5 mục sẽ xóa khi bật (chạy thử)'
+    assert body.splitlines()[0] == 't/p: dot/ocr_x/_cu_20260101_120000' and len(body.splitlines()) == 5
 
 
 def test_tu_dong_bat_xoa_moi_dia_ban_va_bao_danh_sach(dia_ban_tam, monkeypatch):
-    goc, cu, moi, dang_dung = _cay(dia_ban_tam)
+    root, cu, newest, dang_dung = _cay(dia_ban_tam)
     _dat_tu_dong(dia_ban_tam, don_cu_tu_dong='bat')                  # không có ntfy_url: chỉ in
-    assert D.tu_dong(gui=lambda *a: pytest.fail('không có ntfy_url mà vẫn gửi')) == 0
-    assert not any(p.exists() for p in cu.values()) and all(p.exists() for p in moi.values()) and all(p.is_file() for p in dang_dung)
-    for p in [*moi.values(), *dang_dung]:
+    assert D.run_auto(sender=lambda *args: pytest.fail('không có ntfy_url mà vẫn gửi')) == 0
+    assert not any(p.exists() for p in cu.values()) and all(p.exists() for p in newest.values()) and all(p.is_file() for p in dang_dung)
+    for p in [*newest.values(), *dang_dung]:
         p.unlink() if p.is_file() else __import__('shutil').rmtree(p)
     _cay(dia_ban_tam)
     _dat_tu_dong(dia_ban_tam, ntfy_url='https://ntfy.example/chu-de')
-    gui = []
-    monkeypatch.setattr(D, 'gui_ntfy', lambda *a: gui.append(a))
+    sender = []
+    monkeypatch.setattr(D, 'gui_ntfy', lambda *args: sender.append(args))
     assert D.main(['--tu-dong']) == 0                                   # lịch gọi: in vào data/_he_thong/don_cu/<tháng>.log
     nhat_ky = list((Path(dia_ban_tam.DATA_ROOT) / 'data' / '_he_thong' / 'don_cu').glob('*.log'))
     assert len(nhat_ky) == 1 and '✅ Đã xóa 5 bản cũ quá 90 ngày' in nhat_ky[0].read_text(encoding='utf-8')
-    assert [g[1] for g in gui] == ['Bá Nin: dọn bản cũ — 5 mục đã xóa']
-    assert D.tu_dong() == 0 and len(gui) == 1                           # không còn gì quá hạn: không gửi
+    assert [g[1] for g in sender] == ['Bá Nin: dọn bản cũ — 5 mục đã xóa']
+    assert D.run_auto() == 0 and len(sender) == 1                           # không còn gì quá hạn: không gửi
 
 
 def test_gui_ntfy_json_cat_than():
@@ -158,38 +158,38 @@ def test_gui_ntfy_json_cat_than():
         def __enter__(self):
             return self
 
-        def __exit__(self, *a):
+        def __exit__(self, *args):
             return False
 
         def read(self):
             return b''
 
-    def mo(yc, timeout):
-        goi.append(yc)
+    def opener(request, timeout):
+        goi.append(request)
         return Tra()
-    D.gui_ntfy('https://ntfy.example/chu-de', 'Bá Nin: thử', '\n'.join(f'dòng số {i}' for i in range(1000)), mo=mo)
-    (yc,) = goi
-    du = json.loads(yc.data.decode('utf-8'))
-    assert yc.full_url == 'https://ntfy.example/' and (du['topic'], du['title']) == ('chu-de', 'Bá Nin: thử')
-    assert len(du['message'].encode('utf-8')) <= D.TRAN_NTFY + 10 and du['message'].endswith('\n…')
+    D.send_ntfy('https://ntfy.example/chu-de', 'Bá Nin: thử', '\n'.join(f'dòng số {i}' for i in range(1000)), opener=opener)
+    (request,) = goi
+    encoded = json.loads(request.data.decode('utf-8'))
+    assert request.full_url == 'https://ntfy.example/' and (encoded['topic'], encoded['title']) == ('chu-de', 'Bá Nin: thử')
+    assert len(encoded['message'].encode('utf-8')) <= D.NTFY_BODY_LIMIT + 10 and encoded['message'].endswith('\n…')
 
-    def hong(yc, timeout):
+    def hong(request, timeout):
         raise OSError('mất mạng')
-    D.gui_ntfy('https://ntfy.example/chu-de', 't', 'x', mo=hong)                      # hỏng chỉ in, không ném
+    D.send_ntfy('https://ntfy.example/chu-de', 't', 'x', opener=hong)                      # hỏng chỉ in, không ném
 
 
 def test_dang_ky_go_lich_va_co_khong_di_chung(dia_ban_tam):
-    lenh = []
+    command = []
 
     def chay(cac, **kw):
-        lenh.append(cac)
+        command.append(cac)
         return type('R', (), {'returncode': 0, 'stdout': '', 'stderr': ''})()
-    assert D.main(['--dang-ky-lich'], chay_lenh=chay) == 0
-    assert D.main(['--go-lich'], chay_lenh=chay) == 0
-    assert lenh[0][:10] == ['schtasks', '/Create', '/F', '/SC', 'MONTHLY', '/D', '1', '/ST', '02:00', '/TN']
-    assert lenh[0][10] == D.TEN_LICH and lenh[0][-1].endswith('don_cu.py" --tu-dong')
-    assert lenh[1][0] == 'powershell' and 'StartWhenAvailable = $true' in lenh[1][-1] and D.TEN_LICH in lenh[1][-1]
-    assert lenh[2] == ['schtasks', '/Delete', '/F', '/TN', D.TEN_LICH]
+    assert D.main(['--dang-ky-lich'], run_command=chay) == 0
+    assert D.main(['--go-lich'], run_command=chay) == 0
+    assert command[0][:10] == ['schtasks', '/Create', '/F', '/SC', 'MONTHLY', '/D', '1', '/ST', '02:00', '/TN']
+    assert command[0][10] == D.TASK_NAME and command[0][-1].endswith('don_cu.py" --tu-dong')
+    assert command[1][0] == 'powershell' and 'StartWhenAvailable = $true' in command[1][-1] and D.TASK_NAME in command[1][-1]
+    assert command[2] == ['schtasks', '/Delete', '/F', '/TN', D.TASK_NAME]
     for sai in (['--tu-dong', '--xac-nhan'], ['--dang-ky-lich', '--dia-ban', 't/p'], ['--tu-dong', '--go-lich']):
         with pytest.raises(SystemExit):
-            D.main(sai, chay_lenh=chay)
+            D.main(sai, run_command=chay)
