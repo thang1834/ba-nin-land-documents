@@ -145,6 +145,26 @@ def test_tim_chu_nho_xu_dong(tren_may_chu, monkeypatch):
     assert not dem
 
 
+def test_tim_chu_chi_muc_khop_ban_goc():
+    """Chỉ mục tên chủ/xứ đồng đã bỏ dấu của tim-chu (dựng một lần theo mốc dữ liệu/bản vẽ) cho kết quả đúng như
+    BD.tim_theo_chu / BD.tim_xu_dong quét trực tiếp: thứ tự, tổng, chủ xác minh, thửa ngoài danh sách, khử trùng xứ
+    đồng lấy mục đầu trong số mục khớp (không phải mục đầu tuyệt đối)."""
+    gd1 = {f'{200 + i // 50}_{i % 50 + 1}': {'Tên chủ': f'Nguyễn Văn {i}', 'Thông tin chủ': '', 'Mã loại đất': 'LUC',
+                                              'Diện tích': 500, 'TDP': 'Mỏ Thổ'} for i in range(300)}
+    cn = {'999_1': {'Chủ sử dụng xác minh': 'Ngoài Danh Sách'}, '200_1': {'Chủ sử dụng xác minh': 'Chủ Xác Minh'}}
+    dl = {'gd1': gd1, 'cap_nhat': cn, 'moc': ((1, 1), (0, None), (0, None, 0)), 'tdp': ''}
+    BDT._NHO_TIM.clear()
+    muc = BDT._chi_muc_tim(9, dl)
+    assert BDT._chi_muc_tim(9, dl) is muc                       # nhớ theo mốc: lượt hai không dựng lại
+    for q in ('nguyen van 12', 'nguyen', '', 'chu xac minh', 'ngoai danh sach', 'khong co ai nay'):
+        assert BDT._tim_trong_chi_muc(muc, q) == BD.tim_theo_chu(gd1, cn, q, BDT.TIM_CHU_TOI_DA), q
+    cac_to = [('25', [{'ten': 'Đồng Cửa', 'tam': [1, 2]}, {'ten': 'Xứ Cửa', 'tam': [3, 4]}]),
+              ('1', [{'ten': 'Xứ đồng Bãi Cháy', 'tam': [5, 6]}])]
+    muc_xd = BDT._chi_muc_xu_dong(cac_to)
+    for q in ('dong cua', 'xu cua', 'cua', 'bai chay', ''):
+        assert BDT._tim_xu_dong_chi_muc(muc_xd, q) == BD.tim_xu_dong(cac_to, q), q
+
+
 def test_sheet_drive_theo_tdp(tren_may_chu, may_khach, vao):
     admin, db_id, get = tren_may_chu
     kq = get('sheet-drive', tdp='Mỏ Thổ')
