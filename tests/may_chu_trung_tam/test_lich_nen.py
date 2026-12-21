@@ -17,7 +17,7 @@ class Thoi(BaseException):
 
 @pytest.fixture
 def thu_muc_bat(tmp_path, monkeypatch):
-    monkeypatch.setattr(lich_nen, 'THU_MUC_BAT', tmp_path)
+    monkeypatch.setattr(lich_nen, 'ENABLED_DIR', tmp_path)
     return tmp_path
 
 
