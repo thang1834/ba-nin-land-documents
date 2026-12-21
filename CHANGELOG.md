@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa 2 test đỏ Kiểm tổng #744 (21/12/2026): (1)
+  `test_khong_so_thua_trong_to_ban_do` kỳ vọng sai — 25_2 có ở nguồn
+  đầu tờ 25 cách xem 2 cấp (Nam Giả-Ở tờ 5) nên danh sách thiếu ở
+  2 cấp là rỗng, đúng thiết kế nguồn đầu; sửa kỳ vọng + ghi rõ
+  fixture. (2) Nhịp tiến độ OCR 90% rồi 88%: luồng nền gia hạn chụp
+  88% gửi chậm tới sau mốc 90% của luồng chính. Nay `GiuViec`
+  (Python + Rust parity) gửi gia hạn từng lượt một (khóa gửi, chụp
+  tiến độ trong khóa) và `bao` không cho tiến độ đi lùi.
 - Khôi phục CSDL, lỗi `COMMENT ON EXTENSION` (21/12/2026, issue #1076):
   sau deploy ac20db61, `khoi-phuc --thu` qua được `CREATE EXTENSION`
   (tạo trước bằng `postgres` ở #1206) nhưng dừng ở
