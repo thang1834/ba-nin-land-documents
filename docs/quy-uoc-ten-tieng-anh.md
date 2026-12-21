@@ -114,6 +114,14 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `tep`/`TONG_KY_VONG`/`KY_VONG_TO`/`BAO_CAO`, `--help` (giống hệt
    từng byte), dòng in, mã thoát, khóa báo cáo JSON và tên nhập từ
    `trung_tam.kiem_tra_sheet_tdp` (`kiem_tra`) giữ nguyên.
+   Đợt VBDLIS export (22/12/2026): `scripts/vbdlis_xuat_du_lieu.py` —
+   định danh/docstring nội bộ sang tiếng Anh (`notices_json`/
+   `config_json`/`batch_name`/`part_count`/`output_dir`/
+   `exported_json`, `notices`/`config`/`already_exported`/`report`);
+   tên file, cờ CLI + metavar `TU_JSON`/`CAU_HINH`/`DOT`/`PHAN`/`RA`/
+   `DA_XUAT`, `--help` (giống hệt từng byte), dòng in, mã thoát, khóa
+   JSON/báo cáo, tên file CSV và tên nhập từ
+   `trung_tam.vbdlis_xuat_du_lieu` (`xuat_dot`) giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

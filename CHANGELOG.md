@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh theo mô-đun (#1045, 22/12/2026):
+  `scripts/vbdlis_xuat_du_lieu.py` chuyển định danh nội bộ sang tiếng
+  Anh (`parser`/`args`, `notices_json`/`config_json`/`batch_name`/
+  `part_count`/`output_dir`/`exported_json`, `notices`/`config`/
+  `already_exported`/`report`/`part`/`skipped`) và docstring sang tiếng
+  Anh; thêm test CLI khóa cờ tiếng Việt + mã thoát 0/2. Không đổi tên
+  file, cờ CLI (`--tu-json`/`--cau-hinh`/`--dot`/`--phan`/`--ra`/
+  `--da-xuat` qua `dest=`/`metavar=` tường minh, `--help` giống hệt
+  từng byte), dòng in tiếng Việt, khóa JSON/báo cáo, tên file CSV hay
+  tên nhập từ `trung_tam.vbdlis_xuat_du_lieu` (`xuat_dot` — chờ đợt
+  riêng của mô-đun lõi). README 5304 → 5305 test.
+
 - Tên tiếng Anh đợt 11 theo mô-đun (#1045, 22/12/2026):
   `scripts/kiem_tra_sheet_tdp.py` + `tests/test_kiem_tra_sheet_tdp.py`
   chuyển định danh nội bộ sang tiếng Anh (`parser`/`args`,
