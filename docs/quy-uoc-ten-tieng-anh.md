@@ -322,6 +322,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `CHUA_CHUYEN`), khóa JSON trả lời, câu SQL và tên nhập từ
    `bo_chay`/`may_tho`/`mo_hinh`/`ra_soat`/`so_nen`/
    `tiep_nhan`/`viec` giữ nguyên.
+   Đợt 32 (22/12/2026): `trung_tam/lich_su.py` — định danh
+   nội bộ sang tiếng Anh (`_VARIABLES`/`_STATEMENT`,
+   `_restore_context`, tham số `user`/`user_id`/
+   `_transaction`/`connection`, biến `context`/`previous`).
+   Tên file, hàm/hằng công khai (`dat`/`dat_viec`/
+   `voi_nguon`/`NGUON`), khóa ngữ cảnh, biến phiên CSDL
+   `banin.*`, giá trị nguồn và câu lỗi giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
