@@ -1,7 +1,8 @@
-"""Kiểm tra khô (dry-run) file sheet TDP Việt Yên trước import / ánh xạ Drive — CLI máy quản trị (#1079).
+"""Dry-run check of a Viet Yen TDP sheet file before import / Drive mapping — admin CLI (#1079).
 
-Chỉ đọc .xlsx tại máy, không ghi DB/sheet/Drive. Mã thoát 0 = đạt (chỉ cảnh báo), 1 = có lỗi chặn.
-Ví dụ Thiết Sơn: python -X utf8 scripts/kiem_tra_sheet_tdp.py TDP_Thiet_Son.xlsx --tdp "Thiết Sơn"
+Reads the local .xlsx only; writes nothing to the DB, sheet or Drive.
+Exit code 0 = pass (warnings only), 1 = blocking errors present.
+Example (Thiet Son): python -X utf8 scripts/kiem_tra_sheet_tdp.py TDP_Thiet_Son.xlsx --tdp "Thiết Sơn"
 --tong-ky-vong 227 --ky-vong-to 328=112,329=10,330=81,331=24
 """
 
@@ -10,41 +11,46 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # gốc repo
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # repo root
 from trung_tam.kiem_tra_sheet_tdp import kiem_tra  # noqa: E402
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description='Kiểm tra khô file sheet TDP Việt Yên trước import/ánh xạ Drive '
-                                            '(chỉ đọc, không ghi DB/sheet/Drive).')
-    p.add_argument('tep', help='file .xlsx sheet TDP tại máy (bản tải tươi từ Drive nếu đã có file chính thức)')
-    p.add_argument('--tdp', default='', help='tên TDP để kiểm ánh xạ Drive trong FILE_TDP_MAC_DINH (vd "Thiết Sơn")')
-    p.add_argument('--tong-ky-vong', type=int, help='tổng thửa kỳ vọng ở sheet nguồn (vd 227)')
-    p.add_argument('--ky-vong-to', help='số thửa kỳ vọng từng tờ 2 cấp, dạng 328=112,329=10,330=81,331=24')
-    p.add_argument('--bao-cao', help='ghi báo cáo đầy đủ (JSON, chỉ mã tờ-thửa + số đếm) vào đường dẫn này')
-    a = p.parse_args(argv)
+    parser = argparse.ArgumentParser(description='Kiểm tra khô file sheet TDP Việt Yên trước import/ánh xạ Drive '
+                                                 '(chỉ đọc, không ghi DB/sheet/Drive).')
+    parser.add_argument('path', metavar='tep',
+                        help='file .xlsx sheet TDP tại máy (bản tải tươi từ Drive nếu đã có file chính thức)')
+    parser.add_argument('--tdp', default='', help='tên TDP để kiểm ánh xạ Drive trong FILE_TDP_MAC_DINH (vd "Thiết Sơn")')
+    parser.add_argument('--tong-ky-vong', dest='expected_total', metavar='TONG_KY_VONG', type=int,
+                        help='tổng thửa kỳ vọng ở sheet nguồn (vd 227)')
+    parser.add_argument('--ky-vong-to', dest='expected_per_sheet', metavar='KY_VONG_TO',
+                        help='số thửa kỳ vọng từng tờ 2 cấp, dạng 328=112,329=10,330=81,331=24')
+    parser.add_argument('--bao-cao', dest='report_path', metavar='BAO_CAO',
+                        help='ghi báo cáo đầy đủ (JSON, chỉ mã tờ-thửa + số đếm) vào đường dẫn này')
+    args = parser.parse_args(argv)
 
-    ky_vong_to = {}
-    if a.ky_vong_to:
-        for muc in a.ky_vong_to.split(','):
-            to, _, so = muc.partition('=')
-            if not to.strip().isdigit() or not so.strip().isdigit():
-                p.error(f'--ky-vong-to sai dạng: {muc!r} (cần tờ=số, vd 328=112)')
-            ky_vong_to[to.strip()] = int(so)
-    bc = kiem_tra(a.tep, tdp=a.tdp, tong_ky_vong=a.tong_ky_vong, ky_vong_to=ky_vong_to)
-    tk = bc['thong_ke']
-    print(f"DRY-RUN kiểm tra sheet TDP {tk['tep']} (sha256 {tk['sha256'][:12]}…): "
-          f"nguồn {tk['thua_nguon']} thửa, Chi tiết {tk['thua_chi_tiet']} thửa, "
-          f"theo tờ {tk['theo_to']}, tổng diện tích nguồn {tk['tong_dien_tich_nguon']} m². "
+    expected_per_sheet = {}
+    if args.expected_per_sheet:
+        for entry in args.expected_per_sheet.split(','):
+            sheet, _, count = entry.partition('=')
+            if not sheet.strip().isdigit() or not count.strip().isdigit():
+                parser.error(f'--ky-vong-to sai dạng: {entry!r} (cần tờ=số, vd 328=112)')
+            expected_per_sheet[sheet.strip()] = int(count)
+    report = kiem_tra(args.path, tdp=args.tdp, tong_ky_vong=args.expected_total,
+                      ky_vong_to=expected_per_sheet)
+    stats = report['thong_ke']
+    print(f"DRY-RUN kiểm tra sheet TDP {stats['tep']} (sha256 {stats['sha256'][:12]}…): "
+          f"nguồn {stats['thua_nguon']} thửa, Chi tiết {stats['thua_chi_tiet']} thửa, "
+          f"theo tờ {stats['theo_to']}, tổng diện tích nguồn {stats['tong_dien_tich_nguon']} m². "
           'Chưa ghi gì vào DB/sheet/Drive.')
-    for x in bc['loi']:
-        print(f"  LỖI [{x['loai']}] { {k: v for k, v in x.items() if k != 'loai'} }")
-    for x in bc['canh_bao']:
-        print(f"  CẢNH BÁO [{x['loai']}] { {k: v for k, v in x.items() if k != 'loai'} }")
-    print('ĐẠT — không lỗi chặn.' if bc['ok'] else f"CHƯA ĐẠT — {len(bc['loi'])} mục lỗi, sửa file rồi kiểm lại, chưa import/ánh xạ.")
-    if a.bao_cao:
-        Path(a.bao_cao).write_text(json.dumps(bc, ensure_ascii=False, indent=1), encoding='utf-8')
-    return 0 if bc['ok'] else 1
+    for item in report['loi']:
+        print(f"  LỖI [{item['loai']}] { {k: v for k, v in item.items() if k != 'loai'} }")
+    for item in report['canh_bao']:
+        print(f"  CẢNH BÁO [{item['loai']}] { {k: v for k, v in item.items() if k != 'loai'} }")
+    print('ĐẠT — không lỗi chặn.' if report['ok'] else f"CHƯA ĐẠT — {len(report['loi'])} mục lỗi, sửa file rồi kiểm lại, chưa import/ánh xạ.")
+    if args.report_path:
+        Path(args.report_path).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
+    return 0 if report['ok'] else 1
 
 
 if __name__ == '__main__':
