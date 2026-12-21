@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- VBDLIS extension kiểm cấu hình địa bàn khớp lược đồ máy chủ
+  (21/12/2026, issue #1080): `chuanHoaMot` nay chặn trường lạ ở mọi
+  cấp (như `extra: forbid` của `CauHinhVbdlis`), `ngay_kiem_lai`
+  không phải ngày thật, `phien_ban_cau_hinh` âm/thập phân/chuỗi và
+  giá trị không phải chuỗi bị ép kiểu lặng lẽ trước đây. Thêm test
+  node khóa các trường hợp; README giữ nguyên (test node không tính
+  vào số test Python).
+
 - Flake CI cạn socket WinError 10048/10053/10054 (21/12/2026, issue
   #1164/#1192/#1140/#1139): 25 lời gọi `httpx.get/post` một lần trong
   tests (vòng chờ máy chủ thử bật gọi mỗi 50 ms là nguồn chính) tạo
