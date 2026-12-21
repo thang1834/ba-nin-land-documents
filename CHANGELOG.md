@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Flake/treo Kiểm #717 (21/12/2026, issue #1155; rà soát kèm
+  #1156/#1157/#1052 — các gốc ở đó đã sửa ở đợt trước: keep-alive
+  socket, chuẩn hoá `luc`, INSERT theo lô so-do-viec): chó canh treo
+  test nay có trần cứng. Trước đây watchdog trong `tests/conftest.py`
+  chỉ in stack mỗi 240 giây, test kẹt COM Excel vẫn treo tới
+  timeout-minutes của job (150 phút). Nay quá
+  `BANIN_TEST_TREO_CUNG_GIAY` (mặc định 1200 giây, gấp 5 ngưỡng dump,
+  dài hơn mọi test hợp lệ đã đo; 0 = tắt) thì in stack ra fd 2 rồi
+  thoát worker mã 3 — xdist ghi test lỗi, thay worker, lượt kiểm đỏ
+  rõ ràng thay vì treo. `chon_test_nhanh` ánh xạ `tests/conftest.py`
+  tới test chó canh mới thay vì tự chặn CẦN KIỂM TỔNG. Thêm 1 test
+  (README 5299 → 5300).
+
 - Tên tiếng Anh đợt 5 theo mô-đun (#1045, 21/12/2026):
   `scripts/doi_chieu_lech_tdp.py` + `tests/test_doi_chieu_lech_tdp.py`
   chuyển định danh/comment/docstring nội bộ sang tiếng Anh
