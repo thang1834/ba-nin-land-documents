@@ -30,11 +30,11 @@ from ocr import review, validate  # noqa: E402
 from ocr.extract import norm_name, strip_accents  # noqa: E402
 
 GCN_FIELDS = ['C', 'D', 'E', 'T', 'U', 'Z', 'AA', 'AE', 'AF']
-NGUOI_FIELDS = ['H', 'J', 'K', 'L']
-CHUAN_MAC_DINH = config.BO_CHUAN_JSON
+PERSON_FIELDS = ['H', 'J', 'K', 'L']
+DEFAULT_BENCHMARK = config.BO_CHUAN_JSON
 
 
-def _s(v):
+def _normalize(v):
     """Chuẩn hóa giá trị để so: ngày → ISO, số → bỏ .0, chuỗi → NFC + strip (bộ chuẩn gõ tay dấu tổ hợp vẫn so được)."""
     if v is None:
         return ''
@@ -50,32 +50,32 @@ def _s(v):
     return s
 
 
-def _eq(field, a, b):
-    a, b = _s(a), _s(b)
+def _equal(field, left, right):
+    left, right = _normalize(left), _normalize(right)
     if field == 'H':
-        return norm_name(a) == norm_name(b)
+        return norm_name(left) == norm_name(right)
     if field == 'L':                       # địa chỉ: bản ngắn ("TDP Đông") nằm trong bản dài là coi như khớp
-        na, nb = (re.sub(r'[^a-z0-9]', '', strip_accents(x).lower()) for x in (a, b))
+        na, nb = (re.sub(r'[^a-z0-9]', '', strip_accents(x).lower()) for x in (left, right))
         return bool(na) and bool(nb) and (na in nb or nb in na)
     if field in ('T', 'U'):
-        return a.lstrip('0') == b.lstrip('0')
-    return a == b
+        return left.lstrip('0') == right.lstrip('0')
+    return left == right
 
 
-def rows_to_chuan(rows):
+def rows_to_benchmark(rows):
     """Danh sách dòng (dict theo chữ cột + _ma_ho_so) → bộ chuẩn."""
     out = {}
     for r in rows:
-        ma = r.get('_ma_ho_so') or r.get('Mã hồ sơ')
-        hs = out.setdefault(ma, {'gcn': {}, 'nguoi': []})
-        if not hs['gcn']:
-            hs['gcn'] = {k: _s(r.get(k)) for k in GCN_FIELDS}
-        person = {k: _s(r.get(k)) for k in ['I'] + NGUOI_FIELDS}
+        record_id = r.get('_ma_ho_so') or r.get('Mã hồ sơ')
+        record = out.setdefault(record_id, {'gcn': {}, 'nguoi': []})
+        if not record['gcn']:
+            record['gcn'] = {k: _normalize(r.get(k)) for k in GCN_FIELDS}
+        person = {k: _normalize(r.get(k)) for k in ['I'] + PERSON_FIELDS}
         if person['I'] == validate.I_CHET:                      # người kiểm ghi Chết: không phải số, ghép người theo tên
             person['I'] = ''
         if person['I'] or person['H']:
-            if not any(p['I'] == person['I'] and p['H'] == person['H'] for p in hs['nguoi']):
-                hs['nguoi'].append(person)
+            if not any(p['I'] == person['I'] and p['H'] == person['H'] for p in record['nguoi']):
+                record['nguoi'].append(person)
     return out
 
 
@@ -91,152 +91,152 @@ def load_batch_rows(batch_id):
     return rows
 
 
-def doc_bo_chuan(chuan_path, cach_xu_ly):
+def read_benchmark(benchmark_path, remedy):
     """{mã hồ sơ: …} của bộ chuẩn (bỏ khóa _nguon, _tao_luc). File hỏng (ghi dở, sửa tay sai) → SystemExit ✗ nói rõ file và cách_xu_ly
     thay vì traceback JSONDecodeError (rà soát T8-208)."""
     try:
-        with open(chuan_path, encoding='utf-8') as f:
+        with open(benchmark_path, encoding='utf-8') as f:
             d = json.load(f)
         return {k: v for k, v in d.items() if not k.startswith('_')}
     except OSError as e:
-        ly_do = e.strerror or str(e)
+        reason = e.strerror or str(e)
     except ValueError as e:
-        ly_do = f'JSON hỏng ở dòng {e.lineno}, cột {e.colno}' if hasattr(e, 'lineno') else 'không phải JSON'
+        reason = f'JSON hỏng ở dòng {e.lineno}, cột {e.colno}' if hasattr(e, 'lineno') else 'không phải JSON'
     except AttributeError:
-        ly_do = 'không phải bảng {mã hồ sơ: …}'
-    raise SystemExit(f'✗ {cach_xu_ly[0]} {chuan_path} không đọc được ({ly_do}) — {cach_xu_ly[1]}')
+        reason = 'không phải bảng {mã hồ sơ: …}'
+    raise SystemExit(f'✗ {remedy[0]} {benchmark_path} không đọc được ({reason}) — {remedy[1]}')
 
 
-def ghi_bo_chuan(chuan_path, d):
+def write_benchmark(benchmark_path, d):
     """Ghi bộ chuẩn qua <tên>.tmp rồi os.replace: ngắt giữa chừng (đĩa đầy, Ctrl+C, mất điện) không mất bộ chuẩn cũ (rà soát T8-208)."""
-    chuan_path.parent.mkdir(parents=True, exist_ok=True)
-    tam = chuan_path.with_name(chuan_path.name + '.tmp')
+    benchmark_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = benchmark_path.with_name(benchmark_path.name + '.tmp')
     try:
-        with open(tam, 'w', encoding='utf-8') as f:
+        with open(tmp_path, 'w', encoding='utf-8') as f:
             json.dump(d, f, ensure_ascii=False, indent=1)
-        os.replace(tam, chuan_path)
+        os.replace(tmp_path, benchmark_path)
     except BaseException:
-        tam.unlink(missing_ok=True)
+        tmp_path.unlink(missing_ok=True)
         raise
 
 
-def cham(chuan, rows):
+def score(benchmark, rows):
     """→ (bảng điểm theo trường, danh sách sai lệch, tổng kết hồ sơ)."""
-    by_ma = {}
+    by_record = {}
     for r in rows:
-        by_ma.setdefault(r['_ma_ho_so'], []).append(r)
-    diem = {k: {'dung': 0, 'sai': 0, 'thieu': 0} for k in GCN_FIELDS + NGUOI_FIELDS}
-    lech, tong = [], {'ho_so': 0, 'thieu_ho_so': 0, 'nguoi_thieu': 0, 'dong_thua': 0}
-    for ma, hs in chuan.items():
-        tong['ho_so'] += 1
-        got = by_ma.get(ma, [])
+        by_record.setdefault(r['_ma_ho_so'], []).append(r)
+    scores = {k: {'correct': 0, 'wrong': 0, 'missing': 0} for k in GCN_FIELDS + PERSON_FIELDS}
+    diffs, totals = [], {'records': 0, 'missing_records': 0, 'missing_people': 0, 'extra_people': 0}
+    for record_id, record in benchmark.items():
+        totals['records'] += 1
+        got = by_record.get(record_id, [])
         if not got:
-            tong['thieu_ho_so'] += 1
-            lech.append((ma, '*', 'cả hồ sơ', '(không có dòng nào)'))
+            totals['missing_records'] += 1
+            diffs.append((record_id, '*', 'cả hồ sơ', '(không có dòng nào)'))
             continue
         for k in GCN_FIELDS:
-            want, have = hs['gcn'].get(k, ''), _s(got[0].get(k))
+            want, have = record['gcn'].get(k, ''), _normalize(got[0].get(k))
             if not want:
                 continue
-            if _eq(k, want, have):
-                diem[k]['dung'] += 1
+            if _equal(k, want, have):
+                scores[k]['correct'] += 1
             elif not have:
-                diem[k]['thieu'] += 1
-                lech.append((ma, k, want, '(trống)'))
+                scores[k]['missing'] += 1
+                diffs.append((record_id, k, want, '(trống)'))
             else:
-                diem[k]['sai'] += 1
-                lech.append((ma, k, want, have))
+                scores[k]['wrong'] += 1
+                diffs.append((record_id, k, want, have))
         matched = set()
-        for p in hs['nguoi']:
-            cand = [r for r in got if (p['I'] and _s(r.get('I')) == p['I']) or (not p['I'] and _eq('H', r.get('H'), p['H']))]
-            if not cand:
-                tong['nguoi_thieu'] += 1
-                lech.append((ma, 'người', f"{p['H']} ({p['I']})", '(không có dòng)'))
+        for p in record['nguoi']:
+            candidates = [r for r in got if (p['I'] and _normalize(r.get('I')) == p['I']) or (not p['I'] and _equal('H', r.get('H'), p['H']))]
+            if not candidates:
+                totals['missing_people'] += 1
+                diffs.append((record_id, 'người', f"{p['H']} ({p['I']})", '(không có dòng)'))
                 continue
-            r = cand[0]
+            r = candidates[0]
             matched.add(id(r))
-            for k in NGUOI_FIELDS:
-                want, have = p.get(k, ''), _s(r.get(k))
+            for k in PERSON_FIELDS:
+                want, have = p.get(k, ''), _normalize(r.get(k))
                 if not want:
                     continue
-                if _eq(k, want, have):
-                    diem[k]['dung'] += 1
+                if _equal(k, want, have):
+                    scores[k]['correct'] += 1
                 elif not have:
-                    diem[k]['thieu'] += 1
-                    lech.append((ma, k, want, '(trống)'))
+                    scores[k]['missing'] += 1
+                    diffs.append((record_id, k, want, '(trống)'))
                 else:
-                    diem[k]['sai'] += 1
-                    lech.append((ma, k, want, have))
+                    scores[k]['wrong'] += 1
+                    diffs.append((record_id, k, want, have))
         extra = {id(r) for r in got} - matched
         # mỗi người có thể nhiều dòng (nhiều thửa): chỉ đếm dòng thừa theo người không có trong chuẩn
-        extra_people = {(_s(r.get('I')), norm_name(_s(r.get('H')))) for r in got if id(r) in extra}
-        extra_people -= {(p['I'], norm_name(p['H'])) for p in hs['nguoi']}
+        extra_people = {(_normalize(r.get('I')), norm_name(_normalize(r.get('H')))) for r in got if id(r) in extra}
+        extra_people -= {(p['I'], norm_name(p['H'])) for p in record['nguoi']}
         if extra_people:
-            tong['dong_thua'] += len(extra_people)
-            lech.append((ma, 'dòng thừa', '', ', '.join(f'{h} ({i})' for i, h in sorted(extra_people))))
-    return diem, lech, tong
+            totals['extra_people'] += len(extra_people)
+            diffs.append((record_id, 'dòng thừa', '', ', '.join(f'{h} ({i})' for i, h in sorted(extra_people))))
+    return scores, diffs, totals
 
 
-def bao_cao(batch_id, chuan_path, diem, lech, tong):
-    tot = sum(v['dung'] + v['sai'] + v['thieu'] for v in diem.values())
-    ok = sum(v['dung'] for v in diem.values())
-    lines = [f'# Chấm điểm OCR phiên `{batch_id}` theo bộ chuẩn `{chuan_path.name}`', '',
-             f'Hồ sơ trong chuẩn: {tong["ho_so"]}; thiếu hẳn: {tong["thieu_ho_so"]}; người thiếu dòng: {tong["nguoi_thieu"]}; '
-             f'người thừa (không có trong chuẩn): {tong["dong_thua"]}', '',
+def render_report(batch_id, benchmark_path, scores, diffs, totals):
+    tot = sum(v['correct'] + v['wrong'] + v['missing'] for v in scores.values())
+    ok = sum(v['correct'] for v in scores.values())
+    lines = [f'# Chấm điểm OCR phiên `{batch_id}` theo bộ chuẩn `{benchmark_path.name}`', '',
+             f'Hồ sơ trong chuẩn: {totals["records"]}; thiếu hẳn: {totals["missing_records"]}; người thiếu dòng: {totals["missing_people"]}; '
+             f'người thừa (không có trong chuẩn): {totals["extra_people"]}', '',
              f'**Đúng {ok}/{tot} ô = {100 * ok / tot:.1f}%**' if tot else '**Không có ô nào để so**', '',
              '| Trường | Đúng | Sai | Trống |', '|---|---|---|---|']
-    for k, v in diem.items():
-        if v['dung'] + v['sai'] + v['thieu']:
-            lines.append(f'| {k} | {v["dung"]} | {v["sai"]} | {v["thieu"]} |')
-    if lech:
+    for k, v in scores.items():
+        if v['correct'] + v['wrong'] + v['missing']:
+            lines.append(f'| {k} | {v["correct"]} | {v["wrong"]} | {v["missing"]} |')
+    if diffs:
         lines += ['', '## Sai lệch', '', '| Hồ sơ | Trường | Chuẩn | Đọc được |', '|---|---|---|---|']
-        lines += [f'| {ma} | {k} | {str(w)[:60]} | {str(h)[:60]} |' for ma, k, w, h in lech]
+        lines += [f'| {record_id} | {k} | {str(w)[:60]} | {str(h)[:60]} |' for record_id, k, w, h in diffs]
     return '\n'.join(lines)
 
 
 def main():
-    ap = argparse.ArgumentParser(description='Chấm điểm phiên OCR theo bộ chuẩn')
-    ap.add_argument('--dot', '--phien', dest='dot', help='mã phiên Bước 4 cần chấm')
-    ap.add_argument('--chuan', default=str(CHUAN_MAC_DINH),
+    parser = argparse.ArgumentParser(description='Chấm điểm phiên OCR theo bộ chuẩn')
+    parser.add_argument('--dot', '--phien', dest='batch_id', metavar='DOT', help='mã phiên Bước 4 cần chấm')
+    parser.add_argument('--chuan', dest='benchmark', metavar='CHUAN', default=str(DEFAULT_BENCHMARK),
                     help='file bộ chuẩn JSON (mặc định data/chuan/bo_chuan.json)')
-    ap.add_argument('--tao-chuan-tu-ra-soat', metavar='XLSX', help='tạo bộ chuẩn từ các dòng Đã kiểm của bảng rà soát')
-    ap.add_argument('--tao-chuan-tu-dot', metavar='MA_PHIEN', help='tạo bộ chuẩn tạm từ kết quả một phiên đã đối chiếu ảnh')
-    config.them_tham_so_dia_ban(ap)
-    a = ap.parse_args()
-    if a.dot or a.tao_chuan_tu_dot:
-        config.ap_dung_dia_ban(a)
-    chuan_path = Path(a.chuan)
-    if a.tao_chuan_tu_ra_soat or a.tao_chuan_tu_dot:
-        if a.tao_chuan_tu_ra_soat:
-            rows = [r for r in review.read_review(a.tao_chuan_tu_ra_soat) if r['_trang_thai'] == review.STATUS_DA]
-            nguon = f'{a.tao_chuan_tu_ra_soat} (dòng Đã kiểm)'
+    parser.add_argument('--tao-chuan-tu-ra-soat', dest='from_review', metavar='XLSX', help='tạo bộ chuẩn từ các dòng Đã kiểm của bảng rà soát')
+    parser.add_argument('--tao-chuan-tu-dot', dest='from_batch', metavar='MA_PHIEN', help='tạo bộ chuẩn tạm từ kết quả một phiên đã đối chiếu ảnh')
+    config.them_tham_so_dia_ban(parser)
+    args = parser.parse_args()
+    if args.batch_id or args.from_batch:
+        config.ap_dung_dia_ban(args)
+    benchmark_path = Path(args.benchmark)
+    if args.from_review or args.from_batch:
+        if args.from_review:
+            rows = [r for r in review.read_review(args.from_review) if r['_trang_thai'] == review.STATUS_DA]
+            source = f'{args.from_review} (dòng Đã kiểm)'
         else:
-            rows = load_batch_rows(a.tao_chuan_tu_dot)
-            nguon = f'phiên {a.tao_chuan_tu_dot} (chưa qua người kiểm — bộ chuẩn tạm)'
-        chuan = rows_to_chuan(rows)
-        if not chuan:
+            rows = load_batch_rows(args.from_batch)
+            source = f'phiên {args.from_batch} (chưa qua người kiểm — bộ chuẩn tạm)'
+        benchmark = rows_to_benchmark(rows)
+        if not benchmark:
             raise SystemExit('✗ Không có dòng nào để làm bộ chuẩn (bảng rà soát chưa có dòng "Đã kiểm"?) — giữ nguyên bộ chuẩn cũ. '
                              'Mở trang Rà soát OCR, đối chiếu ảnh, đặt "Đã kiểm" cho từng dòng rồi chạy lại.')
-        if chuan_path.exists():
-            cu = doc_bo_chuan(chuan_path, ('Bộ chuẩn cũ', 'đổi tên hoặc xóa file đó (hồ sơ chỉ có trong bộ cũ sẽ không được giữ) rồi chạy '
+        if benchmark_path.exists():
+            old_benchmark = read_benchmark(benchmark_path, ('Bộ chuẩn cũ', 'đổi tên hoặc xóa file đó (hồ sơ chỉ có trong bộ cũ sẽ không được giữ) rồi chạy '
                                                          'lại lệnh này để tạo bộ chuẩn mới'))
-            mat = sorted(set(cu) - set(chuan))
-            if mat:
-                print(f'   ⚠ Bộ chuẩn mới không có {len(mat)} hồ sơ đang có trong bộ chuẩn cũ ({", ".join(mat[:5])}...): giữ lại các hồ sơ đó')
-                for k in mat:
-                    chuan[k] = cu[k]
-        ghi_bo_chuan(chuan_path, {'_nguon': nguon, '_tao_luc': datetime.now().isoformat(timespec='seconds'), **chuan})
-        print(f'✅ Bộ chuẩn {len(chuan)} hồ sơ, {sum(len(h["nguoi"]) for h in chuan.values())} người → {chuan_path}\n   nguồn: {nguon}')
+            missing_ids = sorted(set(old_benchmark) - set(benchmark))
+            if missing_ids:
+                print(f'   ⚠ Bộ chuẩn mới không có {len(missing_ids)} hồ sơ đang có trong bộ chuẩn cũ ({", ".join(missing_ids[:5])}...): giữ lại các hồ sơ đó')
+                for k in missing_ids:
+                    benchmark[k] = old_benchmark[k]
+        write_benchmark(benchmark_path, {'_nguon': source, '_tao_luc': datetime.now().isoformat(timespec='seconds'), **benchmark})
+        print(f'✅ Bộ chuẩn {len(benchmark)} hồ sơ, {sum(len(h["nguoi"]) for h in benchmark.values())} người → {benchmark_path}\n   nguồn: {source}')
         return
-    if not a.dot:
-        ap.error('cần --dot <mã phiên> hoặc --tao-chuan-tu-...')
-    if not chuan_path.exists():
-        raise SystemExit(f'✗ Chưa có bộ chuẩn {chuan_path}: tạo bằng --tao-chuan-tu-ra-soat hoặc --tao-chuan-tu-dot')
-    chuan = doc_bo_chuan(chuan_path, ('Bộ chuẩn', 'tạo lại bằng --tao-chuan-tu-ra-soat <bảng rà soát đã kiểm>.xlsx (hoặc '
+    if not args.batch_id:
+        parser.error('cần --dot <mã phiên> hoặc --tao-chuan-tu-...')
+    if not benchmark_path.exists():
+        raise SystemExit(f'✗ Chưa có bộ chuẩn {benchmark_path}: tạo bằng --tao-chuan-tu-ra-soat hoặc --tao-chuan-tu-dot')
+    benchmark = read_benchmark(benchmark_path, ('Bộ chuẩn', 'tạo lại bằng --tao-chuan-tu-ra-soat <bảng rà soát đã kiểm>.xlsx (hoặc '
                                                    '--tao-chuan-tu-dot <mã phiên>) rồi chấm lại'))
-    diem, lech, tong = cham(chuan, load_batch_rows(a.dot))
-    md = bao_cao(a.dot, chuan_path, diem, lech, tong)
-    out = config.thu_muc_dot(a.dot)['DANH_GIA'] / f'{a.dot}.md'
+    scores, diffs, totals = score(benchmark, load_batch_rows(args.batch_id))
+    md = render_report(args.batch_id, benchmark_path, scores, diffs, totals)
+    out = config.thu_muc_dot(args.batch_id)['DANH_GIA'] / f'{args.batch_id}.md'
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(md, encoding='utf-8')
     print(md)

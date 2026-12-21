@@ -59,7 +59,7 @@ M = loi_rust.nap()
 if M is None or not hasattr(M, 'buoc4_doc_ho_so'):
     sys.exit('cần BANIN_LOI_RUST_TEP trỏ tới banin_loi đã dựng (cargo build --release -p banin_loi_py)')
 NHUONG = (TypeError, UnicodeEncodeError, M.KhongChac, M.PanicException)
-COT = DG.GCN_FIELDS + DG.NGUOI_FIELDS
+COT = DG.GCN_FIELDS + DG.PERSON_FIELDS
 
 
 def nfc(s):
@@ -105,7 +105,7 @@ def bo_chuan():
         except (SystemExit, Exception):  # noqa: BLE001 — bảng hỏng / mẫu cũ: bỏ phiên
             continue
         js = {p.parent.name: p for p in ingest.tim_json_ho_so(d)}
-        chuan = {ma: c for ma, c in DG.rows_to_chuan(dong).items() if ma in js}
+        chuan = {ma: c for ma, c in DG.rows_to_benchmark(dong).items() if ma in js}
         if chuan:
             don_vi = (json_doc(d / 'manifest.json') if (d / 'manifest.json').exists() else {}).get('don_vi')
             ra.append((d, don_vi, chuan, {ma: js[ma] for ma in chuan}, {r['_id']: r for r in dong if r.get('_id')}))
@@ -113,7 +113,7 @@ def bo_chuan():
 
 
 def dong_cham(diem):
-    return {k: (v['dung'], v['dung'] + v['sai'] + v['thieu']) for k, v in diem.items()}
+    return {k: (v['correct'], v['correct'] + v['wrong'] + v['missing']) for k, v in diem.items()}
 
 
 # ---------------------------------------------------------------- đọc trường
@@ -150,7 +150,7 @@ def phan_doc(phien):
             rows_py += kq[3]
             rows_rs += rs[3]
         for rows, tong in ((rows_py, tong_py), (rows_rs, tong_rs)):
-            for k, (dung, co) in dong_cham(DG.cham(chuan, rows)[0]).items():
+            for k, (dung, co) in dong_cham(DG.score(chuan, rows)[0]).items():
                 tong[k, 'dung'] += dung
                 tong[k, 'co'] += co
     validate.dat_don_vi(None)

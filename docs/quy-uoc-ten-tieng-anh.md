@@ -171,6 +171,15 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `wrapped_check_connection`, `mode`); tên file, hàm `chon`, biến
    môi trường `BANIN_LLM_RUST`, tên hàm Rust `llm_*` và chuỗi log
    giữ nguyên.
+   Đợt 17 (22/12/2026): `scripts/danh_gia_ocr.py` — định danh nội bộ
+   sang tiếng Anh (`PERSON_FIELDS`/`DEFAULT_BENCHMARK`,
+   `_normalize`/`_equal`, `rows_to_benchmark`/`read_benchmark`/
+   `write_benchmark`/`score`/`render_report`, `benchmark`/`scores`/
+   `diffs`/`totals`); chỗ gọi ở test + `rust/so_buoc4.py` cập nhật
+   theo, selector ánh xạ script đo tay đó sang test OCR. Tên file, cờ
+   CLI + metavar `DOT`/`CHUAN`/`XLSX`/`MA_PHIEN`, `--help` (giống hệt
+   từng byte), khóa JSON bộ chuẩn, dòng in và tên nhập từ
+   `config`/`ocr.*` giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
