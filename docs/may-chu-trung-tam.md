@@ -782,14 +782,14 @@ Trang Bản đồ xem được trên máy chủ trung tâm: nhiều người ở
 | `GET /api/v1/dia-ban/{id}/ban-do/tong-quan` | `GET /api/ban-do/tong-quan` | Bộ + số tờ, danh sách tờ kèm nhãn, cách xem 2 cấp, tờ của từng thôn (bảng `thon`), có Bước 1; `che_do: 'trung_tam'`, `su_kien_id` (con trỏ sự kiện) |
 | `GET …/ban-do/to?so_to=&bo_phu=&cach=` | `GET /api/ban-do/to` | Một tờ: lớp bộ chính ghép Bước 1 + quy chủ, lớp bộ so sánh, khung, tâm, lỗi đọc tờ, cảnh báo tờ đánh lại số thửa |
 | `GET …/ban-do/nhieu-to?so_to=a,b,…&cach=&bo=` | `GET /api/ban-do/nhieu-to` | Lớp tất cả tờ: thuộc tính gọn, tối đa 40 tờ mỗi lần. `bo` (27/11/2026, ô Phạm vi theo bộ): bản của bộ đó — theo bộ các tờ của bộ, 2 cấp các tờ có bộ đó trong nguồn (tờ ngoài → 422, bộ lạ → 422 `truong: bo`); chỉ ghép Bước 1 + quy chủ khi bộ là lớp chính của tờ, không thì chỉ bản vẽ |
-| `GET …/ban-do/can-quy-chu?cach=` | `GET /api/ban-do/can-quy-chu` | Thửa Bước 1 cần quy chủ, còn / tổng; kèm `khong_so_thua` — thửa sheet TDP không có số thửa trên tờ bản đồ (sheet con của thẻ, 21/12/2026) |
+| `GET …/ban-do/can-quy-chu?cach=` | `GET /api/ban-do/can-quy-chu` | Thửa Bước 1 cần quy chủ, còn / tổng; kèm `khong_so_thua` — thửa sheet TDP không có số thửa trên tờ bản đồ (sheet con của thẻ, 21/12/2026); thân đóng gói nhớ theo mốc dữ liệu ghép + dấu vân tay tờ (21/12/2026, Python + Rust) |
 | `GET …/ban-do/tim-chu?q=` | `GET /api/ban-do/tim-chu` | Thửa Bước 1 cả xã có tên chủ chứa mọi từ đã gõ (không dấu cũng được), tối đa 200 dòng + tổng; tên chủ/xứ đồng bỏ dấu + xếp một lần thành chỉ mục nhớ theo mốc dữ liệu ghép / dấu vân tay danh sách tờ (21/12/2026, Python + Rust) |
 | `GET …/ban-do/thua?so_to=&ma=&cach=&tdp=` | `GET /api/ban-do/thua` | Tab Quy chủ của thẻ thửa: giá trị lúc mở thẻ, lý do không sửa được, sửa lần cuối lúc / bởi ai (`che_do: 'trung_tam'`, `sua_boi`); `don` = ba ô tab Tiến độ đơn (13/12/2026) |
 | `PUT …/ban-do/quy-chu` (quyền **sửa**) | `PUT /api/ban-do/quy-chu` | `{so_to, ma, gia_tri, goc, cach?, tdp?}` — tự lưu ô Tên chủ / Ghi chú đổi so với lúc mở thẻ (dưới) |
 | `PUT …/ban-do/trang-thai-don` (quyền **sửa**) | — | `{so_to, ma, gia_tri, goc, cach?, tdp?}` — tự lưu ba ô tab Tiến độ đơn đổi so với lúc mở thẻ (13/12/2026, dưới) |
 | `PUT …/ban-do/trang-thai-don/hang-loat` (quyền **sửa**) | — | `{ma: [...], trang_thai?, in_lai?}` — đổi các thửa đã chọn; tối đa 5000 thửa một lần (dưới) |
 | `GET …/ban-do/dien-thoai?cach=&bo=` | — (chỉ máy chủ trung tâm) | App Bá Nin Quét: các cách xem có (`hai_cap`, `bo` [{ma, ten, so_to, xa_cu}], `chinh`), cách đang xem `xem` {cach, bo, ten} và danh sách tờ {to, nhan, phien_ban} (dưới) |
-| `GET …/ban-do/dien-thoai/to?so_to=a,b,…&cach=&bo=` | — | App Bá Nin Quét: tối đa 40 tờ `{to: [{to, nhan, bo, to_cu, loi, phien_ban, thua}]}` — thửa giữ tọa độ VN-2000 + WGS84, màu trạng thái (dưới) |
+| `GET …/ban-do/dien-thoai/to?so_to=a,b,…&cach=&bo=` | — | App Bá Nin Quét: tối đa 40 tờ `{to: [{to, nhan, bo, to_cu, loi, phien_ban, thua}]}` — thửa giữ tọa độ VN-2000 + WGS84, màu trạng thái (dưới); thân từng tờ đóng gói nhớ theo mốc + sha256 tờ (21/12/2026, Python + Rust) |
 
 `tong-quan` có thêm `tdp_ds` (TDP lọc được) và `sua_duoc` (người này có quyền sửa địa bàn — thẻ có tab Quy chủ). `to`, `nhieu-to`, `can-quy-chu`, `thua`, `quy-chu`, `trang-thai-don` nhận `tdp`.
 
