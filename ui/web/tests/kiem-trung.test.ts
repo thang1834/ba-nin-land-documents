@@ -8,6 +8,7 @@ import ui from '@nuxt/ui/vue-plugin'
 import { type KhoiDong, type Trang, trangThai } from '../src/api/trang-thai'
 import { trungTam } from '../src/api/trung-tam'
 import CanhBaoTrung from '../src/components/chung/CanhBaoTrung.vue'
+import { datNgonNgu } from '../src/ngon-ngu'
 import { ariaCanhBao, GIAN_DAI_MS, GIAN_KIEM_MS, type KetQuaKiem, nhanCanhBao, nhomCanhBao, taoBoKiem, thamKiem } from '../src/components/chung/kiem-trung'
 
 vi.mock('../src/api/trung-tam', async goc => {
@@ -54,6 +55,20 @@ describe('nhomCanhBao / nhanCanhBao — dạng trả về → cảnh báo', () =
     expect(nhanCanhBao(g)).toBe('Đã có ở 3 nơi khác')
     expect(nhanCanhBao(g.slice(0, 1))).toBe('Đã có ở Tiếp nhận hồ sơ')
     expect(ariaCanhBao(g)).toBe('Cảnh báo trùng — đã có ở 3 nơi khác, bấm xem 3 bản')
+  })
+  it('English: tên nhóm/khớp/nhãn/aria dịch đủ, nhóm lạ giữ mã máy chủ (#1046)', () => {
+    datNgonNgu('en')
+    try {
+      const g = nhomCanhBao(KQ, DS_TRANG)
+      expect(g.map(n => n.tieuDe)).toEqual(['Record intake', 'Registration entry', 'Completed list'])
+      expect(g[1]!.ds[0]!.phu).toBe('CS 300012 · matches sheet–parcel, ID number')
+      expect(nhanCanhBao(g)).toBe('Already in 3 other places')
+      expect(nhanCanhBao(g.slice(0, 1))).toBe('Already in Record intake')
+      expect(ariaCanhBao(g)).toBe('Duplicate warning — already in 3 other places, click to view 3 records')
+      const la = nhomCanhBao({ nhom: [{ ma: 'nhom_la', ds: [{ nhan: 'X', khop: ['khoa_la'] }], con_nua: false }] }, [])
+      expect(la[0]!.tieuDe).toBe('nhom_la')
+      expect(la[0]!.ds[0]!.phu).toBe('matches khoa_la')
+    } finally { datNgonNgu('vi') }
   })
   it('không có gì / chưa có kết quả: rỗng; trang không có trong bản này: vẫn báo, không có chỗ mở', () => {
     expect(nhomCanhBao({ nhom: RONG }, DS_TRANG)).toEqual([])

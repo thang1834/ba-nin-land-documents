@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n cảnh báo trùng (#1046, 21/12/2026): tên nhóm (Tiếp nhận/
+  Nhập đơn/Rà soát OCR/Sổ theo dõi/Đã làm), khớp mã/tờ–thửa/CCCD,
+  nhãn nút, aria-label và "… còn nữa" của kiểm trùng xuyên trang
+  qua khóa `trung.*` vi/en; nhóm/khóa lạ giữ mã máy chủ. Test
+  Vitest `kiem-trung` thêm ca English. Không thêm test Python
+  (README giữ nguyên).
+
 - Token khung ảnh (#1049/#1047, 21/12/2026): màu cứng còn lại của
   khung xem ảnh luôn tối `ImageViewer` (nền khung/thanh nút/chữ
   thanh/nền nút/chữ nút/sân kéo/nền trang) chuyển sang token
