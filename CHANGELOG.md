@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- English identifiers đợt 6 (21/12/2026, issue #1045):
+  `scripts/xuat_ban_do_ngam.py` identifier/comment/docstring nội bộ
+  sang tiếng Anh (`background_read`/`show_status`/`stop`/`start`),
+  test + docs trỏ theo tên mới; giữ nguyên tên file, cờ CLI
+  `--trang-thai`/`--dung`, file `dang_chay.pid` và chuỗi in.
+  README giữ nguyên (không thêm/bỏ test).
+
 - VBDLIS extension kiểm cấu hình địa bàn khớp lược đồ máy chủ
   (21/12/2026, issue #1080): `chuanHoaMot` nay chặn trường lạ ở mọi
   cấp (như `extra: forbid` của `CauHinhVbdlis`), `ngay_kiem_lai`
