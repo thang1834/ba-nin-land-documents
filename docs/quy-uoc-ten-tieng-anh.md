@@ -311,6 +311,17 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    (`KhoaSai`/`chuan_khoa`/`che_cccd`/`kiem_trung`, `NHOM`/
    `SO_MOI_NHOM`/`HAN_TRUY_VAN`/`_KHOA_CCCD`), khóa JSON/trả
    lời, mã nhóm, câu lỗi và tên nhập giữ nguyên.
+   Đợt 31 (22/12/2026): `trung_tam/viec_ton.py` — định danh
+   nội bộ sang tiếng Anh (`_PENDING_REPORT_CODES`,
+   `_worker_status`/`_jobs`/`_intake_backlog`/
+   `_unchecked_rows`/`_pending_reports`, tham số `session`/
+   `locality_id`/`user_id`); comment parity ở
+   `rust/crates/may_chu/src/tuyen/viec_ton.rs` cập nhật theo.
+   Tên file, hàm/hằng công khai parity Rust (`tinh`,
+   `NGAY_TON_TIEP_NHAN`/`VIEC_NEN`/`SO_VIEC_CUA_TOI`/
+   `CHUA_CHUYEN`), khóa JSON trả lời, câu SQL và tên nhập từ
+   `bo_chay`/`may_tho`/`mo_hinh`/`ra_soat`/`so_nen`/
+   `tiep_nhan`/`viec` giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
