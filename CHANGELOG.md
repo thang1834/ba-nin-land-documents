@@ -18,6 +18,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 12 theo mô-đun (#1045, 22/12/2026):
+  `scripts/dong_bo_trang_thai_don.py` +
+  `tests/test_dong_bo_trang_thai_don.py` chuyển định danh nội bộ sang
+  tiếng Anh (`print_report`/`report`/`limit`, `parser`/`args` với
+  `dest=` tường minh `journal`/`server_json`/`files`/`baseline`/
+  `config`/`report_path`/`list_files`/`codes`/`write`/`confirm_write`/
+  `backup_dir`/`baseline_out`, `db_side`/`sheets_by_tdp`/
+  `paths_by_tdp`/`selected`/`selected_codes`, `_row`/
+  `_make_tdp_file`/`_plan`, tên test tiếng Anh). Không đổi tên file,
+  cờ CLI + metavar (`--nhat-ky NHAT_KY`, `--tep TDP=DUONG_DAN`,
+  `--moc MOC`, `--ghi-that`… — `--help` giống hệt từng byte), dòng in
+  tiếng Việt, mã thoát, khóa báo cáo JSON (`se_ghi`/`bo_qua`/
+  `moc_de_xuat`…) hay tên nhập từ `trung_tam.dong_bo_tdp`
+  (`lap_ke_hoach`/`doc_sheet_tdp`/`ghi_that`… — chờ đợt riêng của mô-đun
+  lõi). Không thêm/bỏ test (26 ca), README giữ nguyên.
+
 - Tên tiếng Anh theo mô-đun (#1045, 22/12/2026):
   `scripts/ci/dau_cache.py` + `tests/test_dau_cache_ci.py` chuyển định
   danh/comment/docstring nội bộ sang tiếng Anh (`hash_files`/
