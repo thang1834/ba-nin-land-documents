@@ -31,6 +31,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   chuỗi log và tên nhập từ `loi_rust` giữ nguyên. Không thêm/bỏ
   test (README giữ nguyên).
 
+- Tên tiếng Anh đợt 19 theo mô-đun (#1045, 22/12/2026):
+  `scripts/xuat_dia_ban_app.py` chuyển định danh nội bộ sang tiếng
+  Anh (`exit_code`/`parser`/`args`, `output`/`root` qua
+  `dest=`/`metavar=` tường minh, `config_data`/`temp`/`item`).
+  Không đổi tên file, cờ CLI `--ra`/`--goc` + metavar `RA`/`GOC`
+  (`--help` giống hệt từng byte), khóa JSON, dòng in, mã thoát,
+  hậu tố file tạm `.tam` hay tên nhập từ `config`/`lenh_rust`.
+  Không thêm/bỏ test, README giữ nguyên.
+
+
 - Khử HTML bộ ghi VBDLIS lặp tới ổn định (CodeQL, 22/12/2026):
   `sanitizeHtml`/`mask` của `recorder.js` tách sang
   `extension/recorder-sanitize.js` (nạp trước recorder ở manifest +

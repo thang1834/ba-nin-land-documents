@@ -198,6 +198,15 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    khóa lệch (`ket_luan`/`goc`/`chieu`/`co`/`diem`/`loi`/`so_hong`),
    biến môi trường `BANIN_ANH_RUST`, tên hàm Rust `anh_*`, chuỗi
    log và tên nhập từ `loi_rust` giữ nguyên.
+
+
+   Đợt 19 (22/12/2026): `scripts/xuat_dia_ban_app.py` — định danh
+   nội bộ sang tiếng Anh (`exit_code`/`parser`/`args`,
+   `output`/`root` qua `dest=`/`metavar=` tường minh,
+   `config_data`/`temp`/`item`); tên file, cờ CLI `--ra`/`--goc` +
+   metavar `RA`/`GOC` (`--help` giống hệt từng byte), khóa JSON,
+   dòng in, mã thoát, hậu tố file tạm `.tam` và tên nhập từ
+   `config`/`lenh_rust` giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
