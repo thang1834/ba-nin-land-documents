@@ -64,7 +64,7 @@ GOC_A = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
 
 
 def test_tat_la_nguyen_ban_python(monkeypatch):
-    monkeypatch.setattr(AR, '_M', None)                                      # bộ test có thể chạy với BANIN_ANH_RUST=1 / so
+    monkeypatch.setattr(AR, '_MODULE', None)                                      # bộ test có thể chạy với BANIN_ANH_RUST=1 / so
     py, m = _py(GOC_A), Gia(tra=None)
     assert AR.goc_tu_do(b'x', 'GT', py, module=m, mode='0') == GOC_A and m.goi == 0 and len(py.dem) == 1
     assert AR.goc_tu_do(b'x', 'GT', py, module=None, mode='1') == GOC_A          # không có module

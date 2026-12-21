@@ -33,6 +33,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 
 
+- Tên tiếng Anh đợt 25 theo mô-đun (#1045, 22/12/2026):
+  `scripts/loi_rust_tep.py` chuyển định danh nội bộ sang tiếng Anh
+  (`ENV_NAME`/`MODE`/`DIFFS`, `RustDocument`/`is_pristine`,
+  `_wrap`/`_record_diff`/`_canonicalize`/`_relationships`/
+  `_content_types`, tham số `call`/`diff_count`/`wrap_result`/`mode`);
+  chỗ gọi ở `tests/test_don_rust.py` và `rust/README.md` cập nhật
+  theo. Không đổi tên file, hàm công khai `chon`/`chon_html`/
+  `chon_gop`/`so_docx`, biến môi trường `BANIN_DON_RUST` + giá trị
+  `0`/`1`/`so`, tên hàm Rust (`don_tao`/`docx_mo`/`tb_gop`/`ghi`/
+  `html`), câu log và hành vi nhường bản Python/chế độ `so`.
+
 - Tên tiếng Anh đợt 24 theo mô-đun (#1045, 22/12/2026):
   `scripts/buoc4_rust.py` chuyển định danh nội bộ sang tiếng Anh
   (`ENV_NAME`/`MODE`/`DIFFS`, `_load`/`_fallback_errors`/
