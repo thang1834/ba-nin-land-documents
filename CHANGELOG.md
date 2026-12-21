@@ -30,6 +30,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `--thu-hoi` — `--help` giống hệt từng byte), dòng in tiếng Việt,
   mã thoát hay tên nhập từ `config`/`kho.xac_thuc`/`lenh_rust`.
   Không thêm/bỏ test, README giữ nguyên.
+- Tên tiếng Anh đợt 13 theo mô-đun (#1045, 22/12/2026):
+  `scripts/doi_ten_bang_ra_soat.py` chuyển định danh nội bộ sang
+  tiếng Anh (`rename_jobs`, `batch_dir`/`session_dir`, `old_path`/
+  `new_path`/`skip_reason`, `parser`/`args`, `locality`/`run` qua
+  `dest=`/`metavar=` tường minh, `renamed`/`kept`); thêm
+  `tests/test_doi_ten_bang_ra_soat.py` 3 test đơn vị (kế hoạch đổi
+  tên + lý do bỏ qua, dry-run chỉ in, `--chay` đổi thật một địa bàn)
+  để Kiểm nhanh có bằng chứng cả khi không có nhị phân `banin` cho
+  test parity Rust. Không đổi tên file, cờ CLI (`--dia-ban`/
+  `--data-root`/`--chay`, `--help` giống hệt từng byte), dòng in
+  tiếng Việt, mã thoát, tên bảng đích hay tên nhập từ `config`/
+  `lenh_rust` (`TEN_BANG_CU`/`ten_bang_ra_soat`/`don_vi_phien`/
+  `chay_lenh` — chờ đợt riêng của mô-đun đó). README 5305 → 5308 test.
 
 - Tên tiếng Anh đợt 12 theo mô-đun (#1045, 22/12/2026):
   `scripts/dong_bo_trang_thai_don.py` +
