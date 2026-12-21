@@ -129,7 +129,7 @@ def test_loi_mo_va_dang_la_nhu_python(may, du, ai, duong, mong):
 
 
 def test_last_event_id_chu_so_la_thi_nhuong(may, du):
-    r = httpx.get(f'{may.cua.goc}{SK}?mot_lan=1', headers={**du['h']['admin'], 'Last-Event-ID': '²'.encode('latin-1')})
+    r = http_that.goi('GET', f'{may.cua.goc}{SK}?mot_lan=1', headers={**du['h']['admin'], 'Last-Event-ID': '²'.encode('latin-1')})
     assert 'x-banin-cua' not in r.headers
 
 

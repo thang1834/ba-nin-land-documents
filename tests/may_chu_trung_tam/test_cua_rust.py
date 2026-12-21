@@ -48,7 +48,7 @@ class Cua:
         het = time.monotonic() + 20
         while True:
             try:
-                httpx.get(f'{self.goc}/api/v1/web/ban')
+                http_that.goi('GET', f'{self.goc}/api/v1/web/ban')
                 return
             except httpx.TransportError:
                 if self.tt.poll() is not None or time.monotonic() > het:
@@ -951,18 +951,18 @@ def test_so_lon_khach_ngat_giua_chung_khong_ro_ket_noi(may):
         goc = f'/api/v1/dia-ban/{db}/so-theo-doi'
         for q in ('?sap=Th%C3%B4ng+tin+ch%E1%BB%A7&giam=true&gioi_han=500', '?canh_bao=true&gioi_han=50&bo_qua=100', '?sap=Di%E1%BB%87n+t%C3%ADch&bo_qua=29990',
                   '?gcn=%C4%90%C3%A3+n%E1%BB%99p&tim=goc+1&sap=STT&giam=1'):
-            a, b = may.py.get(goc + q, headers=dau), httpx.get(cua.goc + goc + q, headers={**dau, **so_cua.CUNG_HOST}, timeout=60)
+            a, b = may.py.get(goc + q, headers=dau), http_that.goi('GET', cua.goc + goc + q, headers={**dau, **so_cua.CUNG_HOST}, timeout=60)
             assert b.headers.get('x-banin-cua') == 'rust' and so_cua.so(a, b) == [], q
 
         def ngat(_):
             try:
-                httpx.get(cua.goc + goc + '?sap=Th%C3%B4ng+tin+ch%E1%BB%A7&gioi_han=500', headers=dau, timeout=0.02)
+                http_that.goi('GET', cua.goc + goc + '?sap=Th%C3%B4ng+tin+ch%E1%BB%A7&gioi_han=500', headers=dau, timeout=0.02)
             except httpx.TimeoutException:
                 pass
         with concurrent.futures.ThreadPoolExecutor(8) as tp:
             list(tp.map(ngat, range(24)))
         het = time.monotonic() + 30
-        while (r := httpx.get(cua.goc + goc + '?gioi_han=1', headers=dau, timeout=30)).headers.get('x-banin-cua') != 'rust' and time.monotonic() < het:
+        while (r := http_that.goi('GET', cua.goc + goc + '?gioi_han=1', headers=dau, timeout=30)).headers.get('x-banin-cua') != 'rust' and time.monotonic() < het:
             time.sleep(0.5)
         assert r.headers.get('x-banin-cua') == 'rust' and r.json()['tong'] == 30000
     finally:
@@ -989,12 +989,12 @@ def test_tuyen_qua_15_giay_thi_nhuong_python(may):
     try:
         da_khoa.wait(10)
         bat_dau = time.monotonic()
-        r = httpx.get(duong, headers=dau, timeout=60)
+        r = http_that.goi('GET', duong, headers=dau, timeout=60)
         assert r.status_code == 200 and 'x-banin-cua' not in r.headers and time.monotonic() - bat_dau >= 15
         assert 'so-theo-doi nhường Python: quá giờ' in cua.nhat_ky.read_text('utf-8')
     finally:
         t.join()
-    assert httpx.get(duong, headers=dau, timeout=60).headers.get('x-banin-cua') == 'rust'
+    assert http_that.goi('GET', duong, headers=dau, timeout=60).headers.get('x-banin-cua') == 'rust'
 
 
 def test_phien_ocr_don_vi_la_thi_nhuong_python(may):
@@ -1051,7 +1051,7 @@ def test_ma_yeu_cau_cua_chuyen_sang_python(may):
     ch = dataclasses.replace(may.cau_hinh, cham_ms=1)
     cua = Cua(may.cum.cong(ch), {**http_that.bien_may_chu(ch, may.tm), 'BANIN_CUA_TAT': 'python *'}, may.tm / 'cua_ma_yeu_cau.log')
     may.ds_cua.append(cua)
-    r = httpx.get(cua.goc + '/api/v1/toi?bi_mat=Nguyen', headers={**dau, **so_cua.CUNG_HOST}, timeout=60)
+    r = http_that.goi('GET', cua.goc + '/api/v1/toi?bi_mat=Nguyen', headers={**dau, **so_cua.CUNG_HOST}, timeout=60)
     ma = r.headers['x-request-id']
     assert r.status_code == 200 and 'x-banin-cua' not in r.headers and re.fullmatch('[0-9a-f]{16}', ma), r.headers
     dong = f'yêu cầu chậm .* ms · GET /api/v1/toi → 200 · mã {ma}'
@@ -1128,7 +1128,7 @@ def test_cong_tac_tung_tuyen_khong_phai_khoi_dong_lai(may):
     cua = may.bat_cua(BANIN_CUA_TUYEN=str(tep))
 
     def ai(d):
-        r = httpx.get(cua.goc + d, headers=_h(may.nguoi['admin']))
+        r = http_that.goi('GET', cua.goc + d, headers=_h(may.nguoi['admin']))
         assert r.status_code == 200
         return r.headers.get('x-banin-cua', 'python')
 
@@ -1152,7 +1152,7 @@ def test_che_do_so_ghi_cho_lech_khong_ghi_gia_tri(may):
     khac.mkdir(exist_ok=True)
     (khac / 'index.html').write_text('khác', encoding='utf-8')
     cua = may.bat_cua(BANIN_CUA_TAT='so *', TRUNG_TAM_WEB_DIST=str(khac))
-    r = httpx.get(cua.goc + '/api/v1/web/ban')
+    r = http_that.goi('GET', cua.goc + '/api/v1/web/ban')
     assert r.json() == may.py.get('/api/v1/web/ban').json() and 'x-banin-cua' not in r.headers
     het = time.monotonic() + 5
     while 'LỆCH GET /api/v1/web/ban: $.ban_web' not in (nk := cua.nhat_ky.read_text('utf-8')) and time.monotonic() < het:
@@ -1164,14 +1164,14 @@ def test_che_do_so_khong_ghi_csdl(may):
     cua = may.bat_cua(BANIN_CUA_TAT='so *')
     x = may.nguoi['web']
     _dat(may, x, 3600, 5000)
-    assert httpx.get(cua.goc + '/api/v1/toi', headers=_h(x)).status_code == 200        # Python ghi như thường
+    assert http_that.goi('GET', cua.goc + '/api/v1/toi', headers=_h(x)).status_code == 200        # Python ghi như thường
     assert _doc(may, x)[0] == 0
 
 
 def test_mat_csdl_thi_nhuong_python(may):
     """Cửa không nối được CSDL (sai mật khẩu / CSDL không có): mọi tuyến vẫn trả lời, do Python."""
     cua = may.bat_cua(TRUNG_TAM_DB_URL='postgresql+psycopg://khong:co@127.0.0.1:1/khong_co')
-    r = httpx.get(cua.goc + '/api/v1/toi', headers=_h(may.nguoi['admin']), timeout=30)
+    r = http_that.goi('GET', cua.goc + '/api/v1/toi', headers=_h(may.nguoi['admin']), timeout=30)
     assert r.status_code == 200 and 'x-banin-cua' not in r.headers
     assert 'GET /api/v1/toi nhường Python' in cua.nhat_ky.read_text('utf-8')
 
@@ -1180,7 +1180,7 @@ def test_so_theo_doi_bao_da_noi_drive_theo_cau_hinh(may):
     """Python: app.state.drive_kho có khi đặt TRUNG_TAM_KHO_DRIVE_TOKEN (ung_dung.tao_app)."""
     duong = f'/api/v1/dia-ban/{_id(may, M.DiaBan)[0]}/so-theo-doi'
     for token, mong in (('x.json', True), ('', False)):
-        r = httpx.get(may.bat_cua(TRUNG_TAM_KHO_DRIVE_TOKEN=token).goc + duong, headers=_h(may.nguoi['nv']))
+        r = http_that.goi('GET', may.bat_cua(TRUNG_TAM_KHO_DRIVE_TOKEN=token).goc + duong, headers=_h(may.nguoi['nv']))
         assert r.json()['google_sheet'] is mong and r.headers['x-banin-cua'] == 'rust'
 
 
@@ -1198,7 +1198,7 @@ def test_so_theo_doi_google_sheet_chi_xet_token_ca_khi_chua_dat_kho_tep(may, eng
         app = tao_ung_dung(replace(may.cau_hinh, kho_tep='', kho_drive_token=token), engine_thu)
         with TestClient(app, headers=so_cua.CUNG_HOST) as kh:
             py = kh.get(duong, headers=_h(may.nguoi['nv']))
-        rs = httpx.get(may.bat_cua(TRUNG_TAM_KHO_DRIVE_TOKEN=token, TRUNG_TAM_KHO_TEP='').goc + duong, headers=_h(may.nguoi['nv']))
+        rs = http_that.goi('GET', may.bat_cua(TRUNG_TAM_KHO_DRIVE_TOKEN=token, TRUNG_TAM_KHO_TEP='').goc + duong, headers=_h(may.nguoi['nv']))
         assert py.status_code == rs.status_code == 200 and rs.headers['x-banin-cua'] == 'rust'
         assert py.json()['google_sheet'] is rs.json()['google_sheet'] is bool(token)
 
