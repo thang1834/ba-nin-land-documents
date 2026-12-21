@@ -407,12 +407,12 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 </template>
 
 <style scoped>
-.gtdd-anh { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #111; border-radius: 12px; overflow: hidden; outline: none;
+.gtdd-anh { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--gtdd-anh-nen-khung); border-radius: var(--gtdd-bo-goc-lon); overflow: hidden; outline: none;
   font: 13px system-ui, "Segoe UI", sans-serif; }
 .gtdd-anh:focus-within .gtdd-anh__thanh { box-shadow: inset 0 -2px var(--gtdd-anh-vien-tieu-diem); }
 .gtdd-anh--mo-rong { position: fixed; inset: 0; z-index: 1000; border-radius: 0; }
-.gtdd-anh__thanh { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 6px; background: #1f2937; color: #e5e7eb; }
-.gtdd-anh__thanh button { background: #374151; color: #fff; border: 0; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-size: 13px;
+.gtdd-anh__thanh { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 6px; background: var(--gtdd-anh-nen-thanh); color: var(--gtdd-anh-chu-thanh); }
+.gtdd-anh__thanh button { background: var(--gtdd-anh-nen-nut); color: var(--gtdd-anh-chu-nut); border: 0; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-size: 13px;
   font-weight: 400; }
 .gtdd-anh__thanh button:hover { background: var(--gtdd-anh-nut-re); }
 .gtdd-anh__thanh button.loai { background: var(--gtdd-anh-nut-loai); opacity: .75; }
@@ -421,12 +421,12 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .nhan.gt { color: var(--gtdd-anh-chu-nhan-gt); }
 .gtdd-anh__trong { color: var(--gtdd-anh-chu-trong); padding: 24px; text-align: center; }
 .gtdd-anh__trong.loi { color: var(--gtdd-anh-chu-loi); }
-.loi-trang { position: absolute; left: 12px; right: 12px; top: 12px; padding: 8px 10px; border-radius: 8px; background: var(--gtdd-anh-nen-loi-trang);
+.loi-trang { position: absolute; left: 12px; right: 12px; top: 12px; padding: 8px 10px; border-radius: var(--gtdd-bo-goc); background: var(--gtdd-anh-nen-loi-trang);
   color: var(--gtdd-anh-chu-loi-trang); font-size: 13px; pointer-events: none; }
-.gtdd-anh__san { flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none; background: #222; min-height: 0; }
+.gtdd-anh__san { flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none; background: var(--gtdd-anh-nen-san); min-height: 0; }
 .gtdd-anh__san.keo { cursor: grabbing; }
 .hop { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.anh { position: absolute; transform-origin: center center; background: #fff center / 100% 100% no-repeat; }
+.anh { position: absolute; transform-origin: center center; background: var(--gtdd-anh-nen-trang) center / 100% 100% no-repeat; }
 .vet { position: absolute; left: 0; right: 0; background: var(--gtdd-anh-nen-vet); border-top: 2px solid var(--gtdd-mau-canh-vang); border-bottom: 2px solid var(--gtdd-mau-canh-vang);
   pointer-events: none; }
 .o { position: absolute; border: 3px solid var(--gtdd-anh-vien-o); border-radius: 3px; box-shadow: 0 0 0 2px var(--gtdd-anh-bong-o); pointer-events: none; }

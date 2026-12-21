@@ -221,3 +221,24 @@ describe('token bóng/thời lượng/chạm + focus-visible (#1049 còn lại)'
     expect(huongDan).toContain('border-radius: var(--gtdd-bo-goc-nho)')
   })
 })
+
+// Lát tiếp #1049/#1047 (21/12/2026): khung xem ảnh luôn tối còn màu cứng ở nền khung/thanh/nút/sân/trang
+// — chuyển sang token --gtdd-anh-* một giá trị cho cả hai chế độ (như nút thanh ảnh), giá trị nguyên trạng.
+describe('khung ảnh theo token (#1049/#1047)', () => {
+  const anh = doc('src', 'components', 'chung', 'ImageViewer.vue')
+  it('token khung ảnh đủ ở main.css, ImageViewer không còn hex cứng', () => {
+    for (const [ten, giaTri] of Object.entries({
+      '--gtdd-anh-nen-khung': '#111', '--gtdd-anh-nen-thanh': '#1f2937',
+      '--gtdd-anh-chu-thanh': '#e5e7eb', '--gtdd-anh-nen-nut': '#374151',
+      '--gtdd-anh-chu-nut': '#fff', '--gtdd-anh-nen-san': '#222',
+      '--gtdd-anh-nen-trang': '#fff',
+    })) expect(mainCss).toContain(`${ten}: ${giaTri};`)
+    expect(anh).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+    expect(anh).toContain('var(--gtdd-anh-nen-khung)')
+    expect(anh).not.toMatch(/border-radius: (8|12)px/)
+  })
+  it('tương phản chữ thanh/nút ảnh đạt AA trên nền tối của chúng', () => {
+    expect(tuongPhan('#e5e7eb', '#1f2937')).toBeGreaterThanOrEqual(4.5)
+    expect(tuongPhan('#ffffff', '#374151')).toBeGreaterThanOrEqual(4.5)
+  })
+})

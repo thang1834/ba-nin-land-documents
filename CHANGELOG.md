@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token khung ảnh (#1049/#1047, 21/12/2026): màu cứng còn lại của
+  khung xem ảnh luôn tối `ImageViewer` (nền khung/thanh nút/chữ
+  thanh/nền nút/chữ nút/sân kéo/nền trang) chuyển sang token
+  `--gtdd-anh-nen-khung`/`-nen-thanh`/`-chu-thanh`/`-nen-nut`/
+  `-chu-nut`/`-nen-san`/`-nen-trang` ở `main.css`, một giá trị
+  cho cả sáng/tối như nút thanh ảnh, giá trị nguyên trạng; bo góc
+  khung/dải lỗi theo token. Test Vitest `ui-token` khóa token +
+  không còn hex cứng trong `ImageViewer.vue` + tương phản AA.
+  Không thêm test Python (README giữ nguyên).
+
 - Flake CI cạn socket WinError 10048/10053/10054 (21/12/2026, issue
   #1164/#1192/#1140/#1139): 25 lời gọi `httpx.get/post` một lần trong
   tests (vòng chờ máy chủ thử bật gọi mỗi 50 ms là nguồn chính) tạo
