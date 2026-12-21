@@ -6,7 +6,8 @@
 // lỗi máy chủ có mã `ma` ổn định được dịch ở cauLoiMayChu (#1046); mã chưa có bản dịch giữ câu gốc tiếng Việt.
 // 21/12/2026 thêm lát thành phần chung (khóa chung.*): hộp rời trang/đổi địa bàn, khung chờ mặc định, phân trang, hộp phím tắt + phím chung;
 // lát cấp đơn vị (khóa cap.*) cho cap-don-vi dùng chung nhiều trang.
-// lát đăng nhập/tài khoản/ô địa bàn/thử lại (khóa dn.* + chung.*); lát cảnh báo trùng (khóa trung.*).
+// lát đăng nhập/tài khoản/ô địa bàn/thử lại (khóa dn.* + chung.*); lát cảnh báo trùng (khóa trung.*);
+// lát bảng dùng chung (khóa bang.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -242,6 +243,25 @@ const CHU_VI = {
   'trung.da_co_nhieu': 'Đã có ở {so} nơi khác',
   'trung.aria': 'Cảnh báo trùng — {nhan}, bấm xem {so} bản',
   'trung.con_nua': '… còn nữa',
+  // bảng dùng chung (components/chung/bang/BangDuLieu.vue + bang-du-lieu.ts — #1046; nhãn cột/dữ liệu của trang giữ nguyên)
+  'bang.stt': 'STT',
+  'bang.trong_mac_dinh': 'Chưa có dữ liệu',
+  'bang.dong': 'dòng',
+  'bang.tim': 'Tìm trong bảng',
+  'bang.loc_theo': 'Lọc theo {cot}',
+  'bang.tai_csv': 'Tải CSV',
+  'bang.an_hien_cot': 'Ẩn / hiện cột',
+  'bang.sap_xep_theo': 'Sắp xếp theo {cot}',
+  'bang.keo_doi_thu_tu': 'Kéo để đổi thứ tự',
+  'bang.chon_moi_dong': 'Chọn mọi dòng đang hiện',
+  'bang.chon_dong': 'Chọn {dong}',
+  'bang.mo_chi_tiet': 'Mở chi tiết {dong}',
+  'bang.thu_chi_tiet': 'Thu chi tiết {dong}',
+  'bang.co_trang': '{so} dòng / trang',
+  'bang.so_dong_moi_trang': 'Số dòng mỗi trang',
+  'bang.cau_dong': 'Dòng {dau}–{cuoi} / {so_loc}',
+  'bang.loc_tu': ' (lọc từ {tong})',
+  'bang.khong_khop': 'Không có dòng nào khớp ({tong} dòng)',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -465,6 +485,24 @@ const CHU_EN: Record<KhoaChu, string> = {
   'trung.da_co_nhieu': 'Already in {so} other places',
   'trung.aria': 'Duplicate warning — {nhan}, click to view {so} records',
   'trung.con_nua': '… and more',
+  'bang.stt': 'No.',
+  'bang.trong_mac_dinh': 'No data yet',
+  'bang.dong': 'row',
+  'bang.tim': 'Search in table',
+  'bang.loc_theo': 'Filter by {cot}',
+  'bang.tai_csv': 'Download CSV',
+  'bang.an_hien_cot': 'Show / hide columns',
+  'bang.sap_xep_theo': 'Sort by {cot}',
+  'bang.keo_doi_thu_tu': 'Drag to reorder',
+  'bang.chon_moi_dong': 'Select all visible rows',
+  'bang.chon_dong': 'Select {dong}',
+  'bang.mo_chi_tiet': 'Expand {dong} details',
+  'bang.thu_chi_tiet': 'Collapse {dong} details',
+  'bang.co_trang': '{so} rows / page',
+  'bang.so_dong_moi_trang': 'Rows per page',
+  'bang.cau_dong': 'Rows {dau}–{cuoi} / {so_loc}',
+  'bang.loc_tu': ' (filtered from {tong})',
+  'bang.khong_khop': 'No matching rows ({tong} rows)',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
