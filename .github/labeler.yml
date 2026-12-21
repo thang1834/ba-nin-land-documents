@@ -5,16 +5,16 @@ rust:
 python:
   - changed-files:
       - any-glob-to-any-file: ['trung_tam/**', 'scripts/**', 'tests/**', '*.py']
-giao-dien:
+ui:
   - changed-files:
       - any-glob-to-any-file: ['ui/**']
-tai-lieu:
+documentation:
   - changed-files:
       - any-glob-to-any-file: ['docs/**', '*.md']
 ci:
   - changed-files:
       - any-glob-to-any-file: ['.github/**']
-ban-do:
+map:
   - changed-files:
       - any-glob-to-any-file:
           - 'ui/web/src/pages/ban_do*'

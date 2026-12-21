@@ -24,6 +24,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   test + docs trỏ theo tên mới; giữ nguyên tên file, cờ CLI
   `--trang-thai`/`--dung`, file `dang_chay.pid` và chuỗi in.
   README giữ nguyên (không thêm/bỏ test).
+- Nhãn PR tự động sang tiếng Anh (21/12/2026): toàn bộ nhãn repo đã đổi
+  sang tiếng Anh (ban-do→map, giao-dien→ui, tai-lieu→documentation…),
+  labeler + workflow *Gán nhãn PR* + docs/ci/github-flow.md cập nhật
+  theo để không tạo lại nhãn tiếng Việt cũ; test cấu hình GitHub khóa
+  bộ nhãn {rust, python, ui, documentation, ci, map, vbdlis}
+  (không thêm test, README giữ nguyên).
+
 - Quét bảo mật hằng tuần đỏ 21/12/2026 (issue #1210): triage 21 finding
   Semgrep + 12 finding gitleaks. Sửa thật: `dau_cache.py` bỏ `shell=True`
   (chạy lệnh CI bằng danh sách tham số), 6 câu `sqlalchemy.text` dựng
