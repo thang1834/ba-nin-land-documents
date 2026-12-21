@@ -33,6 +33,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   cây + dòng TestClient), liệt kê fingerprint trong `.gitleaksignore`;
   finding mới vẫn đỏ. Không thêm test (README giữ nguyên). `.gitleaksignore` ánh xạ vào test cấu hình .github trong `chon_test_nhanh.py` (Kiểm nhanh #1220 đỏ CẦN KIỂM TỔNG vì chưa ánh xạ). Kiểm nhanh còn đỏ ca khôi phục `test_van_hanh_rust` vì chỉ bản Python `van_hanh.py` đổi (comment suppress) nên selector chọn test so hai bản mà không dựng lại nhị phân Rust — `chay_test_nhanh.py` nay dựng `van_hanh` cả khi pytest chọn `test_*van_hanh*`.
 
+- Tối ưu ba tuyến bản đồ chậm còn lại (21/12/2026; ntfy 00:18:
+  `nhieu-to` trung bình 516 ms, `dien-thoai/to` 611 ms,
+  `can-quy-chu` 340 ms): `can-quy-chu` và từng tờ của
+  `dien-thoai/to` nay nhớ thân JSON đã đóng gói theo mốc dữ liệu
+  ghép + dấu vân tay/sha256 tờ (Python + Rust parity; Rust đóng gói
+  tờ thiếu song song như `nhieu-to`), `nhieu-to` tra tờ hợp lệ bằng
+  tập hợp thay vì quét tuyến tính. Đo giả lập quy mô Việt Yên
+  (15.622 thửa, 40 tờ × 50 thửa): quét/xếp Cần quy chủ ~69 ms +
+  JSON ~65 ms và ghép/JSON điện thoại ~57 ms mỗi lượt → lượt nhớ
+  chỉ nối bytes đã đóng gói. Kết quả/thứ tự/quyền giữ nguyên, dữ
+  liệu hay bản vẽ đổi là khóa nhớ đổi. Thêm 1 test (README
+  5299 → 5300; recount khi gộp nếu PR chờ đã đổi số).
+
 - Community standards (21/12/2026): thêm `CODE_OF_CONDUCT.md` (theo
   Contributor Covenant 2.1, kèm quy tắc không đăng dữ liệu đất đai thật) và
   `ACCESSIBILITY.md` (mục tiêu WCAG 2.2 AA, giới hạn đã biết, cách báo lỗi
