@@ -122,6 +122,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `DA_XUAT`, `--help` (giống hệt từng byte), dòng in, mã thoát, khóa
    JSON/báo cáo, tên file CSV và tên nhập từ
    `trung_tam.vbdlis_xuat_du_lieu` (`xuat_dot`) giữ nguyên.
+   Đợt 12 (22/12/2026): `scripts/dong_bo_trang_thai_don.py` +
+   `tests/test_dong_bo_trang_thai_don.py` — định danh nội bộ sang tiếng
+   Anh (`print_report`/`report`/`limit`, `db_side`/`sheets_by_tdp`/
+   `paths_by_tdp`, `_row`/`_make_tdp_file`/`_plan`, tên test tiếng Anh);
+   tên file, cờ CLI + metavar (ghim `dest=`/`metavar=`, `--help` giống
+   hệt từng byte), dòng in, mã thoát, khóa báo cáo JSON và tên nhập từ
+   `trung_tam.dong_bo_tdp` (`lap_ke_hoach`/`ghi_that`…) giữ nguyên.
    `scripts/ci/dau_cache.py` + `tests/test_dau_cache_ci.py`
    (22/12/2026) — định danh/comment/docstring nội bộ sang tiếng Anh
    (`hash_files`/`stamp_matches`/`write_stamp`/`run_npm`,
