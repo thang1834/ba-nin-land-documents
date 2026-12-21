@@ -24,6 +24,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   test + docs trỏ theo tên mới; giữ nguyên tên file, cờ CLI
   `--trang-thai`/`--dung`, file `dang_chay.pid` và chuỗi in.
   README giữ nguyên (không thêm/bỏ test).
+- Tên tiếng Anh đợt 7 theo mô-đun (#1045, 21/12/2026):
+  `scripts/tinh_trang.py` + `tests/test_tinh_trang.py` chuyển định
+  danh/comment/docstring nội bộ sang tiếng Anh (`LocalSource`/`LOCAL`,
+  `exists`/`subdirectories`/`files`/`count_suffix`/`modified_label`,
+  khóa nội bộ `after_merge`/`owner_verification`/`certificate_status`/
+  `review_sheet`/`running`/`passed`/`errors`, tham số
+  `locality`/`source`/`paths`, tên test tiếng Anh); chỗ gọi duy nhất
+  ngoài test (`tests/test_cau_hinh_rust.py`, gọi `build` theo vị trí)
+  không đổi. Không đổi tên file, cờ CLI (`--khong-ghi` qua
+  `dest='no_write'`, `--root`, `--dia-ban` từ `config`), `--help`
+  (giống hệt từng byte trước/sau), báo cáo Markdown in ra, khóa JSON
+  nhật ký các bước (`buoc`/`sau_gop`/`tong_ket`/`kiem_cong_thuc`/
+  `dat`/`loi`/`dong`…), tên sheet/cột hay tên nhập từ `config`
+  (`duong_dan`/`thu_muc_dot`/`chon_dia_ban` — chờ đợt riêng của
+  mô-đun đó). Không thêm/bỏ test, README giữ nguyên.
+
 - Nhãn PR tự động sang tiếng Anh (21/12/2026): toàn bộ nhãn repo đã đổi
   sang tiếng Anh (ban-do→map, giao-dien→ui, tai-lieu→documentation…),
   labeler + workflow *Gán nhãn PR* + docs/ci/github-flow.md cập nhật
