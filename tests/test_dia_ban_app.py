@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 import xuat_dia_ban_app
 
 
@@ -50,3 +52,12 @@ def test_script_bao_khi_chua_co_dia_ban(tmp_path, capsys):
     assert xuat_dia_ban_app.main(['--ra', str(tmp_path / 'x.json'), '--goc', str(tmp_path)]) == 1
     assert 'Chưa có địa bàn' in capsys.readouterr().err
     assert not (tmp_path / 'x.json').exists()
+
+
+def test_export_cli_keeps_vietnamese_flags_and_help(capsys):
+    with pytest.raises(SystemExit) as exc:
+        xuat_dia_ban_app.main(['--help'])
+    assert exc.value.code == 0
+    out = capsys.readouterr().out
+    assert '--ra RA' in out and '--goc GOC' in out
+    assert 'file JSON ghi ra' in out
