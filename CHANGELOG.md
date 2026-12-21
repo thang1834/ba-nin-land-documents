@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 16 theo mô-đun (#1045, 22/12/2026):
+  `scripts/llm_rust.py` chuyển định danh nội bộ sang tiếng Anh
+  (`ENV_NAME`/`MODE`, `_rust_providers`/`provider_list`/`namespace`/
+  `for_transcribe`, `fallback_errors`/`_warn_fallback`,
+  `wrapped_transcribe`/`wrapped_test_model`/
+  `wrapped_check_connection`, tham số `test_model`/
+  `check_connection`/`mode`); chỗ gọi trong test cập nhật
+  `che_do=` → `mode=`. Không đổi tên file, hàm công khai `chon`,
+  biến môi trường `BANIN_LLM_RUST`, tên hàm Rust `llm_*`, chuỗi log
+  tiếng Việt hay tên nhập từ `loi_rust`/`ocr.llm_ocr`. Không
+  thêm/bỏ test, README giữ nguyên.
 - Tên tiếng Anh đợt 14 theo mô-đun (#1045, 22/12/2026):
   `scripts/kho_dang_nhap.py` + phần test tương ứng trong
   `tests/test_kho_drive_rest.py` chuyển định danh nội bộ sang tiếng

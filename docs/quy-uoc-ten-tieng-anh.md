@@ -157,6 +157,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    mã thoát và tên nhập từ `config`/`kho.xac_thuc`/`lenh_rust`
    (`kho_email`/`dang_nhap_trinh_duyet`/`chay_lenh`… — chờ đợt riêng)
    giữ nguyên.
+   Đợt 16 (22/12/2026): `scripts/llm_rust.py` — định danh nội bộ
+   sang tiếng Anh (`ENV_NAME`/`MODE`, `_rust_providers`/
+   `provider_list`/`namespace`, `fallback_errors`/`_warn_fallback`,
+   `wrapped_transcribe`/`wrapped_test_model`/
+   `wrapped_check_connection`, `mode`); tên file, hàm `chon`, biến
+   môi trường `BANIN_LLM_RUST`, tên hàm Rust `llm_*` và chuỗi log
+   giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
