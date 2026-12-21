@@ -95,7 +95,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    tên file, cờ CLI `--khong-ghi`/`--root`/`--dia-ban`, `--help` (giống hệt
    từng byte), báo cáo in ra, khóa JSON nhật ký các bước, tên sheet/cột và
    tên nhập từ `config` (`duong_dan`/`thu_muc_dot`/`chon_dia_ban`… — chờ
-   đợt riêng của mô-đun đó) giữ nguyên.
+   đợt riêng của mô-đun đó) giữ nguyên. Đợt 9 (21/12/2026):
+   `scripts/kt1_so.py` + `tests/test_kt1_so.py` — định danh nội bộ sang
+   tiếng Anh (`ALLOWED_ROUTES`/`RouteStats`/`count_log`/
+   `plan_controlled_runs`/`run_controlled`); tên file, cờ CLI tiếng Việt
+   (ghim `dest=`/`metavar=`, `--help` giống hệt từng byte), cột CSV,
+   biến môi trường `BANIN_KT1_*`, header `X-Banin-KT1` và chuỗi báo cáo
+   giữ nguyên.
    Đợt 10 (21/12/2026): `scripts/don_anh_trang.py` +
    `tests/test_don_anh_trang.py` — định danh nội bộ sang tiếng Anh
    (`scan`/`_page_count`, `batch_id`/`all_batches`/`dry_run`); tên
