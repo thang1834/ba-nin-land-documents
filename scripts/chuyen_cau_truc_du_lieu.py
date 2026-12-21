@@ -254,7 +254,7 @@ def main():
         print('\nThêm --xac-nhan để thực hiện. Việc XÓA không hoàn tác được.')
         return
     execute(root, args.locality, jobs)
-    print(f'✅ Xong: {sum(1 for v in jobs if v[0].startswith('move'))} mục giữ, {sum(1 for v in jobs if v[0] == "xoa")} mục xóa. '
+    print(f'✅ Xong: {sum(1 for v in jobs if v[0].startswith('move'))} mục giữ, {sum(1 for v in jobs if v[0] == "delete")} mục xóa. '
           f'Địa bàn hiện hành: {config.chon_dia_ban(root)}')
 
 
