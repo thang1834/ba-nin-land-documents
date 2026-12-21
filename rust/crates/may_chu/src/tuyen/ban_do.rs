@@ -1242,6 +1242,12 @@ pub async fn can_quy_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let mut bam = std::collections::hash_map::DefaultHasher::new();
     std::hash::Hash::hash(&ds_nguon, &mut bam);
     let dau = std::hash::Hasher::finish(&bam);
+    // Thân đóng gói nhớ theo mốc dữ liệu ghép + dấu vân tay tờ (như _NHO_CQC của Python): không nhớ thì mỗi lượt
+    // mở thẻ lại quét/xếp ~15.600 thửa + in JSON vài MB.
+    let khoa_cqc = format!("{}|{}|{cach}|{}|{dau}|{ten_chinh}", db.id, dl.tdp, dl.moc.repr());
+    if let Some(than) = du_lieu::lay_cqc(&khoa_cqc) {
+        return xong(kn, (*than).clone()).await;
+    }
     let ma_bd = match du_lieu::lay_ma_bd(db.id, dau) {
         Some(m) => m,
         None => {
@@ -1346,6 +1352,7 @@ pub async fn can_quy_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         out.dat("khong_so_thua", khong_so_thua);
         in_v(&V::Tu(out))
     })?;
+    du_lieu::cat_cqc(khoa_cqc, Arc::new(than.clone()));
     xong(kn, than).await
 }
 
@@ -1857,45 +1864,73 @@ pub async fn dien_thoai_to(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     } else {
         (String::new(), None)
     };
-    let mut cac_b = Vec::new();
-    for (_, mb, tc, _) in &cac {
+    // Thân từng tờ đóng gói nhớ trong lứa bản gọn (khóa mang mốc dữ liệu ghép + sha256 tờ, như _NHO_DT của Python):
+    // app xin lại cùng lô tờ thì khỏi ghép + in JSON lại 40 tờ; tờ thiếu đóng gói song song như nhieu-to.
+    let mut out: Vec<Option<Arc<Vec<u8>>>> = Vec::with_capacity(cac.len());
+    let mut thieu = Vec::new();
+    for (i, (t, mb, tc, nhan)) in cac.iter().enumerate() {
         let (id, sha) = cb.tep.get(&(mb.clone(), tc.clone())).cloned().ok_or(Loi::Nhuong("thiếu tờ"))?;
-        cac_b.push((doc_to(&mut kn, id, &sha).await?, sha));
-    }
-    let than = tinh(|| -> Kq<Vec<u8>> {
-        let mut out = Vec::new();
-        for ((t, mb, tc, nhan), (b, sha)) in cac.iter().zip(&cac_b) {
-            let tj = to_v(b)?;
-            let loi = match tj.lay("loi") {
-                Some(v) if v.co() => v.clone(),
-                _ => V::from(""),
-            };
-            let tj2 = if hc_co { to_2_cap(&tj, t)? } else { tj };
-            let thua = match &dl {
-                Some(dl) => ghep(&tj2, dl, "")?,
-                None => ghep_trong(&tj2)?,
-            };
-            let mut ds = Vec::new();
-            for x in &thua {
-                if !x.lay("vn2000").is_some_and(V::co) {
-                    continue;
-                }
-                ds.push(V::Tu(thua_dt(x)?));
+        let k = format!("dt|{m}|{id}|{sha}|{t}|{nhan}|{mb}|{tc}|{hc_co}");
+        match du_lieu::lay_gon(db.id, "", &k) {
+            Some(b) => out.push(Some(b.than)),
+            None => {
+                out.push(None);
+                thieu.push((i, k, sha.clone(), doc_to(&mut kn, id, &sha).await?));
             }
-            let mut d = Tu::default();
-            d.dat("to", t.as_str());
-            d.dat("nhan", nhan.as_str());
-            d.dat("bo", mb.as_str());
-            d.dat("to_cu", tc.as_str());
-            d.dat("loi", loi);
-            d.dat("phien_ban", phien_ban_dt(sha, &m, t));
-            d.dat("thua", ds);
-            out.push(V::Tu(d));
         }
-        let mut kq = Tu::default();
-        kq.dat("to", out);
-        in_v(&V::Tu(kq))
-    })?;
+    }
+    let goi_mot = |i: usize, sha: &str, b: &[u8]| -> Kq<Vec<u8>> {
+        let (t, mb, tc, nhan) = cac.get(i).ok_or(Loi::Nhuong("tờ"))?;
+        let tj = to_v(b)?;
+        let loi = match tj.lay("loi") {
+            Some(v) if v.co() => v.clone(),
+            _ => V::from(""),
+        };
+        let tj2 = if hc_co { to_2_cap(&tj, t)? } else { tj };
+        let thua = match &dl {
+            Some(dl) => ghep(&tj2, dl, "")?,
+            None => ghep_trong(&tj2)?,
+        };
+        let mut ds = Vec::new();
+        for x in &thua {
+            if !x.lay("vn2000").is_some_and(V::co) {
+                continue;
+            }
+            ds.push(V::Tu(thua_dt(x)?));
+        }
+        let mut d = Tu::default();
+        d.dat("to", t.as_str());
+        d.dat("nhan", nhan.as_str());
+        d.dat("bo", mb.as_str());
+        d.dat("to_cu", tc.as_str());
+        d.dat("loi", loi);
+        d.dat("phien_ban", phien_ban_dt(sha, &m, t));
+        d.dat("thua", ds);
+        in_v(&V::Tu(d))
+    };
+    let xong_goi = tinh(|| song_song(&thieu, |(i, _, sha, b)| goi_mot(*i, sha, b)))?;
+    for ((i, k, _, _), kq) in thieu.into_iter().zip(xong_goi) {
+        let than = Arc::new(kq?);
+        du_lieu::cat_gon(
+            db.id,
+            "",
+            k,
+            du_lieu::Ban { ma: Arc::new(Vec::new()), dau: 0, than: Arc::clone(&than) },
+        );
+        if let Some(o) = out.get_mut(i) {
+            *o = Some(than);
+        }
+    }
+    let out: Vec<Arc<Vec<u8>>> = out.into_iter().collect::<Option<_>>().ok_or(Loi::Nhuong("thiếu thân tờ"))?;
+    let mut than = Vec::with_capacity(out.iter().map(|b| b.len() + 1).sum::<usize>() + 16);
+    than.extend_from_slice(b"{\"to\":[");
+    for (i, b) in out.iter().enumerate() {
+        if i > 0 {
+            than.push(b',');
+        }
+        than.extend_from_slice(b);
+    }
+    than.extend_from_slice(b"]}");
     xong(kn, than).await
 }
 

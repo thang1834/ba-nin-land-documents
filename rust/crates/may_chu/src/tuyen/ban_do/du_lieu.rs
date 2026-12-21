@@ -380,6 +380,8 @@ struct Nho {
     tim: Lru<(i64, Moc), Arc<Vec<bd::MucTim>>>,
     /// tập mã tờ-thửa trên bản đồ theo (địa bàn, dấu vân tay nguồn tờ) — sheet "không có số thửa trong tờ bản đồ"
     ma_bd: Lru<(i64, u64), Arc<HashSet<String>>>,
+    /// thân Cần quy chủ đã đóng gói theo khóa đầu vào (địa bàn, TDP, cach, mốc dữ liệu ghép, dấu vân tay tờ)
+    cqc: Lru<String, Arc<Vec<u8>>>,
 }
 
 /// (số dòng, id lớn nhất) của phan_loai_thua
@@ -398,6 +400,7 @@ static NHO: LazyLock<Mutex<Nho>> = LazyLock::new(|| {
         xd: Vec::new(),
         tim: Vec::new(),
         ma_bd: Vec::new(),
+        cqc: Vec::new(),
     })
 });
 
@@ -523,6 +526,15 @@ pub fn lay_ma_bd(db: i64, dau: u64) -> Option<Arc<HashSet<String>>> {
 
 pub fn cat_ma_bd(db: i64, dau: u64, v: Arc<HashSet<String>>) {
     cat(&mut nho().ma_bd, (db, dau), v, NHO_DL);
+}
+
+/// Thân Cần quy chủ đã đóng gói (khóa mang mốc + dấu vân tay tờ: dữ liệu/bản vẽ đổi là khóa đổi, không bao giờ cũ).
+pub fn lay_cqc(k: &str) -> Option<Arc<Vec<u8>>> {
+    lay(&mut nho().cqc, &k.to_string())
+}
+
+pub fn cat_cqc(k: String, v: Arc<Vec<u8>>) {
+    cat(&mut nho().cqc, k, v, NHO_DL * 2);
 }
 
 #[cfg(test)]
