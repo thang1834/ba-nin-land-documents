@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 31 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/viec_ton.py` chuyển định danh nội bộ sang tiếng
+  Anh (`_PENDING_REPORT_CODES`, `_worker_status`/`_jobs`/
+  `_intake_backlog`/`_unchecked_rows`/`_pending_reports`,
+  tham số `session`/`locality_id`/`user_id`); comment parity
+  ở `rust/crates/may_chu/src/tuyen/viec_ton.rs` cập nhật theo.
+  Không đổi tên file, hàm/hằng công khai parity Rust (`tinh`,
+  `NGAY_TON_TIEP_NHAN`/`VIEC_NEN`/`SO_VIEC_CUA_TOI`/
+  `CHUA_CHUYEN`), khóa JSON trả lời, câu SQL và tên nhập.
+
 - Tên tiếng Anh đợt 30 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/kiem_trung.py` chuyển định danh nội bộ sang tiếng
   Anh (`_ID_NUMBER_RE`, `_merge`/`_intake`/`_forms`/`_review`/

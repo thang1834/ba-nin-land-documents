@@ -74,7 +74,7 @@ pub async fn tinh(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     kn.tra(&Ra { may_tho, viec, ton }).await
 }
 
-/// viec_ton._may_tho: có máy thợ nào còn hỏi việc trong may_tho.PHUT_HOAT_DONG (10) phút không + lần nghe thấy gần nhất.
+/// viec_ton._worker_status: có máy thợ nào còn hỏi việc trong may_tho.PHUT_HOAT_DONG (10) phút không + lần nghe thấy gần nhất.
 async fn may_tho(kn: &mut sqlx::PgConnection) -> Kq<MayTho> {
     let r = sqlx::query(concat!(
         "SELECT ",
@@ -173,7 +173,7 @@ async fn ton(kn: &mut sqlx::PgConnection, dia_ban_id: i64) -> Kq<Ton> {
     })
 }
 
-/// viec_ton._bao_cao_cho: báo cáo Bước 5 CHỜ BÀN GIAO = chưa đánh dấu đã bàn giao VÀ còn ít nhất một hồ sơ chưa có trong sổ bàn giao.
+/// viec_ton._pending_reports: báo cáo Bước 5 CHỜ BÀN GIAO = chưa đánh dấu đã bàn giao VÀ còn ít nhất một hồ sơ chưa có trong sổ bàn giao.
 async fn bao_cao_cho(kn: &mut sqlx::PgConnection, dia_ban_id: i64) -> Kq<i64> {
     let hang = sqlx::query(
         "SELECT bc.id, k.ma FROM bao_cao bc CROSS JOIN LATERAL jsonb_object_keys(CASE WHEN jsonb_typeof(bc.kiem -> 'ho_so') = 'object' \

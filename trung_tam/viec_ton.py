@@ -32,7 +32,7 @@ VIEC_NEN = (so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA, TN.LOAI_VIEC_GT, LOAI_VIEC_SHEET
 SO_VIEC_CUA_TOI = 5
 CHUA_CHUYEN = ('dang_chup', *TN.CHO)
 # Mã hồ sơ của các báo cáo chưa đánh dấu bàn giao (kiem.ho_so {mã: …}); chỉ lấy khóa, không kéo cả `kiem`
-_MA_BAO_CAO_CHUA_GIAO = text("""
+_PENDING_REPORT_CODES = text("""
     SELECT bc.id, k.ma
     FROM bao_cao bc
     CROSS JOIN LATERAL jsonb_object_keys(CASE WHEN jsonb_typeof(bc.kiem -> 'ho_so') = 'object' THEN bc.kiem -> 'ho_so' ELSE '{}'::jsonb END) AS k(ma)
@@ -40,51 +40,51 @@ _MA_BAO_CAO_CHUA_GIAO = text("""
       AND NOT EXISTS (SELECT 1 FROM ban_giao bg WHERE bg.dia_ban_id = bc.dia_ban_id AND bg.bao_cao = bc.duong_dan)""")
 
 
-def _may_tho(phien):
-    luc, song = phien.execute(
+def _worker_status(session):
+    last_seen, alive = session.execute(
         select(func.max(M.ThietBi.dung_cuoi_luc), func.max(M.ThietBi.dung_cuoi_luc) >= func.now() - timedelta(minutes=MT.PHUT_HOAT_DONG))
         .where(M.ThietBi.loai == 'tho', M.ThietBi.thu_hoi_luc.is_(None))).one()
-    return {'song': bool(song), 'nghe_luc': luc.isoformat() if luc else None}
+    return {'song': bool(alive), 'nghe_luc': last_seen.isoformat() if last_seen else None}
 
 
-def _viec(phien, dia_ban_id, nguoi_id):
-    mo = phien.execute(select(M.Viec.id, M.Viec.loai, M.Viec.trang_thai, M.Viec.tien_do, M.Viec.nguoi_tao_id)
-                       .where(M.Viec.dia_ban_id == dia_ban_id, M.Viec.trang_thai.in_(V.DANG_MO), M.Viec.loai.notin_(VIEC_NEN))
+def _jobs(session, locality_id, user_id):
+    open_jobs = session.execute(select(M.Viec.id, M.Viec.loai, M.Viec.trang_thai, M.Viec.tien_do, M.Viec.nguoi_tao_id)
+                       .where(M.Viec.dia_ban_id == locality_id, M.Viec.trang_thai.in_(V.DANG_MO), M.Viec.loai.notin_(VIEC_NEN))
                        .order_by(M.Viec.id.desc())).all()
-    cua_toi = [{'id': v.id, 'loai': v.loai, 'trang_thai': v.trang_thai, 'tien_do': v.tien_do} for v in mo if v.nguoi_tao_id == nguoi_id]
-    anh_cho = phien.execute(select(func.count()).select_from(M.Viec).where(
-        M.Viec.dia_ban_id == dia_ban_id, M.Viec.trang_thai == 'cho', M.Viec.loai.in_(V.LOAI_ANH_MAY_THO))).scalar()
-    return {'cho': sum(1 for v in mo if v.trang_thai == 'cho'), 'dang_lam': sum(1 for v in mo if v.trang_thai == 'dang_lam'),
-            'so_cua_toi': len(cua_toi), 'cua_toi': cua_toi[:SO_VIEC_CUA_TOI], 'anh_cho': anh_cho}       # số đếm đủ; danh sách chỉ SO_VIEC_CUA_TOI việc mới nhất
+    mine = [{'id': job.id, 'loai': job.loai, 'trang_thai': job.trang_thai, 'tien_do': job.tien_do} for job in open_jobs if job.nguoi_tao_id == user_id]
+    waiting_images = session.execute(select(func.count()).select_from(M.Viec).where(
+        M.Viec.dia_ban_id == locality_id, M.Viec.trang_thai == 'cho', M.Viec.loai.in_(V.LOAI_ANH_MAY_THO))).scalar()
+    return {'cho': sum(1 for job in open_jobs if job.trang_thai == 'cho'), 'dang_lam': sum(1 for job in open_jobs if job.trang_thai == 'dang_lam'),
+            'so_cua_toi': len(mine), 'cua_toi': mine[:SO_VIEC_CUA_TOI], 'anh_cho': waiting_images}       # số đếm đủ; danh sách chỉ SO_VIEC_CUA_TOI việc mới nhất
 
 
-def _tiep_nhan(phien, dia_ban_id):
-    moc = TN.hom_nay() - timedelta(days=NGAY_TON_TIEP_NHAN)
-    tong, ton = phien.execute(select(func.count(), func.count().filter(M.TnHoSo.ngay <= moc))
-                              .where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.trang_thai.in_(CHUA_CHUYEN))).one()
-    return ton, tong
+def _intake_backlog(session, locality_id):
+    cutoff = TN.hom_nay() - timedelta(days=NGAY_TON_TIEP_NHAN)
+    total, backlog = session.execute(select(func.count(), func.count().filter(M.TnHoSo.ngay <= cutoff))
+                              .where(M.TnHoSo.dia_ban_id == locality_id, M.TnHoSo.trang_thai.in_(CHUA_CHUYEN))).one()
+    return backlog, total
 
 
-def _chua_kiem(phien, dia_ban_id):
-    return phien.execute(select(func.count()).select_from(M.RaSoatDong)
-                         .where(M.RaSoatDong.phien_ocr_id.in_(select(M.PhienOcr.id).where(M.PhienOcr.dia_ban_id == dia_ban_id)),
+def _unchecked_rows(session, locality_id):
+    return session.execute(select(func.count()).select_from(M.RaSoatDong)
+                         .where(M.RaSoatDong.phien_ocr_id.in_(select(M.PhienOcr.id).where(M.PhienOcr.dia_ban_id == locality_id)),
                                 M.RaSoatDong.bang == bo_chay.BANG_MAC_DINH, M.RaSoatDong.trang_thai == M.TRANG_THAI_RA_SOAT[0])).scalar()
 
 
-def _bao_cao_cho(phien, dia_ban_id):
-    ma_cua = {}
-    for bc_id, ma in phien.execute(_MA_BAO_CAO_CHUA_GIAO, {'id': dia_ban_id}):
-        ma_cua.setdefault(bc_id, []).append(ma)
-    if not ma_cua:
+def _pending_reports(session, locality_id):
+    codes_by_report = {}
+    for report_id, code in session.execute(_PENDING_REPORT_CODES, {'id': locality_id}):
+        codes_by_report.setdefault(report_id, []).append(code)
+    if not codes_by_report:
         return 0
     RS.loi()                                # nạp scripts/ vào sys.path
     import config
-    da_giao = set(phien.execute(select(M.BanGiao.khoa_ma).where(M.BanGiao.dia_ban_id == dia_ban_id)).scalars())
-    return sum(1 for cac_ma in ma_cua.values() if any(config.khoa_ma_ho_so(m) not in da_giao for m in cac_ma))
+    handed_over = set(session.execute(select(M.BanGiao.khoa_ma).where(M.BanGiao.dia_ban_id == locality_id)).scalars())
+    return sum(1 for codes in codes_by_report.values() if any(config.khoa_ma_ho_so(item_code) not in handed_over for item_code in codes))
 
 
-def tinh(phien, dia_ban_id, nguoi_id):
-    ton, tong = _tiep_nhan(phien, dia_ban_id)
-    return {'may_tho': _may_tho(phien), 'viec': _viec(phien, dia_ban_id, nguoi_id),
-            'ton': {'tiep_nhan': ton, 'tiep_nhan_tong': tong, 'so_ngay': NGAY_TON_TIEP_NHAN,
-                    'chua_kiem': _chua_kiem(phien, dia_ban_id), 'bao_cao': _bao_cao_cho(phien, dia_ban_id)}}
+def tinh(session, locality_id, user_id):
+    backlog, total = _intake_backlog(session, locality_id)
+    return {'may_tho': _worker_status(session), 'viec': _jobs(session, locality_id, user_id),
+            'ton': {'tiep_nhan': backlog, 'tiep_nhan_tong': total, 'so_ngay': NGAY_TON_TIEP_NHAN,
+                    'chua_kiem': _unchecked_rows(session, locality_id), 'bao_cao': _pending_reports(session, locality_id)}}
