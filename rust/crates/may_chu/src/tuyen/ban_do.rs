@@ -434,7 +434,16 @@ async fn doc_to(kn: &mut PgConnection, id: i64, sha: &str) -> Kq<Arc<Vec<u8>>> {
         .await?;
     let b = tinh(|| {
         let mut b = Vec::new();
-        flate2::read::GzDecoder::new(nd.as_slice()).read_to_end(&mut b).map(|_| b)
+        // #1029: trần giải nén một tờ như ban_do.TRAN_TO_GIAI_NEN
+        std::io::Read::take(&mut flate2::read::GzDecoder::new(nd.as_slice()), 64 * 1024 * 1024 + 1)
+            .read_to_end(&mut b)
+            .and_then(|_| {
+                if b.len() > 64 * 1024 * 1024 {
+                    Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "tờ giải nén quá lớn"))
+                } else {
+                    Ok(b)
+                }
+            })
     })
     .map_err(|_| Loi::Nhuong("tờ không phải gzip"))?;
     let b = Arc::new(b);

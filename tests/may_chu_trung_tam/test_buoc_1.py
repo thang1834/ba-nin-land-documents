@@ -444,6 +444,7 @@ def test_nhat_ky_truc_tiep_tu_may_tho(phien, may_khach, vao, goc, kho, tho_khach
     for d in ('[1] Công cụ\n', '   ✓ LibreOffice: có\n', '   ⚠ thiếu cột phụ\n', '   ✗ lỗi thử\n'):
         giu.ghi(d)
     giu.bao(40, 'Đang chạy')
+    giu.bao(10, 'Nhịp đến muộn')                # tiến độ không đi lùi (Kiểm tổng #744: 90% rồi 88%)
     giu.gia_han_ngay()
     assert not giu.co_nhat_ky_cho()
     r = may_khach.get(url, headers=xem).json()

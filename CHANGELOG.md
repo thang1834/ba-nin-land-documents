@@ -31,6 +31,48 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   tới test chó canh mới thay vì tự chặn CẦN KIỂM TỔNG. Thêm 1 test
   (README 5299 → 5300).
 
+- Tên tiếng Anh đợt 5 theo mô-đun (#1045, 21/12/2026):
+  `scripts/doi_chieu_lech_tdp.py` + `tests/test_doi_chieu_lech_tdp.py`
+  chuyển định danh/comment/docstring nội bộ sang tiếng Anh
+  (`_mask_values`/`MAX_PRINTED_ROWS`/`CSV_COLUMNS`/`VALUE_KIND_LABELS`,
+  `_row`/`_make_file`/`_attach_cached_values`, tên test tiếng Anh); chỗ gọi
+  duy nhất là test cập nhật cùng lúc. Không đổi tên file, cờ CLI
+  (`--csv`/`--bao-cao`/`--an-gia-tri`, metavar `tep`/`BAO_CAO` giữ qua
+  `metavar=`), chuỗi in ra, `--help` (giống hệt từng byte trước/sau), khóa
+  CSV/JSON báo cáo (`lech`/`thong_ke`/`gia_tri_chi_tiet`…) hay tên nhập từ
+  `trung_tam.doi_chieu_lech_tdp` (`doi_chieu` — chờ đợt riêng của mô-đun đó).
+  Không thêm/bỏ test, README giữ 5299 test.
+
+- i18n vi/en — lát đăng nhập/tài khoản/ô địa bàn (#1046, 21/12/2026):
+  thêm 28 khóa `dn.*` + `chung.*` vào `ui/web/src/ngon-ngu.ts` cho màn
+  đăng nhập (`DangNhapWeb.vue`, nút Google vẽ theo locale đang chọn,
+  câu lỗi/chưa bật đăng nhập qua khóa — gỡ hằng `CHUA_BAT_DANG_NHAP`),
+  nút Đăng xuất (`TaiKhoanWeb.vue`), ô Địa bàn làm việc
+  (`ChonDiaBanWeb.vue`: nhãn cấp tỉnh/xã/thôn, (cả xã)/(cả phường),
+  cấp đơn vị máy chủ trả dịch theo bảng, cấp lạ giữ nguyên) và nút
+  Thử lại (`HangDiaBanTt.vue`). Mặc định tiếng Việt nguyên văn,
+  English đủ cả lát; không đổi hành vi/backend. Thêm 1 test Vitest
+  khóa lát (không đếm vào README, giữ 5299). Chuỗi các trang còn lại
+  và `cap-don-vi.ts` dùng chung chuyển ở lát sau.
+
+- Sửa 2 test đỏ Kiểm tổng #744 (21/12/2026): (1)
+  `test_khong_so_thua_trong_to_ban_do` kỳ vọng sai — 25_2 có ở nguồn
+  đầu tờ 25 cách xem 2 cấp (Nam Giả-Ở tờ 5) nên danh sách thiếu ở
+  2 cấp là rỗng, đúng thiết kế nguồn đầu; sửa kỳ vọng + ghi rõ
+  fixture. (2) Nhịp tiến độ OCR 90% rồi 88%: luồng nền gia hạn chụp
+  88% gửi chậm tới sau mốc 90% của luồng chính. Nay `GiuViec`
+  (Python + Rust parity) gửi gia hạn từng lượt một (khóa gửi, chụp
+  tiến độ trong khóa) và `bao` không cho tiến độ đi lùi.
+- DoS đường tệp, trần giải nén còn thiếu (#1029, 21/12/2026): rà mọi
+  đường giải nén — gói vùng tạm máy thợ, ZIP hồ sơ quét, file Office và
+  thân lớn đã có trần/stream từ các đợt trước; hai chỗ chưa có trần
+  nay đã chặn ở cả Python lẫn Rust: JSON một tờ bản đồ gzip giải nén
+  tối đa 64 MB (tờ thật vài trăm KB, đọc có trần không nạp RAM), gói
+  phát hành `tach_goi` tối đa 50.000 mục / 2 GB giải nén / tỉ lệ nén
+  200× như gói máy thợ (gói thật ~256 MB), đếm byte thực khi tách nên
+  header khai nhỏ cũng bị chặn. Trần ZIP ingest 4 GB/5.000 mục/200× và
+  trần thân theo tuyến giữ nguyên — hạ tiếp cần số đo gói/payload thật,
+  chưa đoán. Thêm 1 test khóa trần hai bản (README 5299 → 5300 sau khi gộp main #1219/#1222).
 - Flake CI cạn socket WinError 10048/10053/10054 (21/12/2026, issue
   #1164/#1192/#1140/#1139): 25 lời gọi `httpx.get/post` một lần trong
   tests (vòng chờ máy chủ thử bật gọi mỗi 50 ms là nguồn chính) tạo
