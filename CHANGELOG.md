@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token màu cứng còn sót + chữ phụ popup bản đồ tối (#1049/#1047,
+  21/12/2026): khung log (luôn nền tối) và chấm ảnh (trên ảnh) chuyển
+  sang token `--gtdd-log-*` / `--gtdd-anh-vien-dung|sai` một giá trị ở
+  `main.css`, LogView bỏ hex trùng; bóng danh sách xổ ô chọn lưới thành
+  `--gtdd-bong-noi-nhat`; viền cảnh báo dải ảnh tiếp nhận theo
+  `--gtdd-mau-canh-vang` (có bản tối); chữ phụ trong popup bản đồ bỏ
+  inline `#555` cứng (chìm trên kính tối) sang lớp `chu-phu-ban-do`
+  dùng `--gtdd-chu-phu`. Không thêm test Python, README giữ nguyên;
+  Vitest `ui-token` thêm 2 test khóa.
 - Khôi phục CSDL, lỗi `COMMENT ON EXTENSION` (21/12/2026, issue #1076):
   sau deploy ac20db61, `khoi-phuc --thu` qua được `CREATE EXTENSION`
   (tạo trước bằng `postgres` ở #1206) nhưng dừng ở
