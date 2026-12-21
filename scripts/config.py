@@ -432,21 +432,21 @@ def loi_ma_phien(ma_dot):
     return ''
 
 
-# Báo cáo gom cả xã (Bước 5, bao_cao_ocr/): mỗi ngày xuất một thư mục con dd-mm-yyyy (18/11/2026, người dùng: "phần báo cáo này chia
+# Báo cáo gom cả xã (Bước 5, bao_cao_ocr/): mỗi ngày xuất một thư mục con yyyy-mm-dd (ISO, #1041; thư mục dd-mm-yyyy cũ vẫn đọc được) (18/11/2026, người dùng: "phần báo cáo này chia
 # theo ngày đi cho dễ nhìn") — báo cáo + thư mục hồ sơ xuất kèm + file Thông báo nằm chung; file kiểm vẫn ở bao_cao_ocr/log/. Báo cáo
 # xuất trước đó nằm thẳng trong bao_cao_ocr/ vẫn đọc được. Tên trong sổ bàn giao vẫn bao_cao_ocr/<tên file> (tên có giờ, không trùng).
-DANG_THU_MUC_NGAY = '%d-%m-%Y'
-RE_THU_MUC_NGAY = re.compile(r'\d{2}-\d{2}-\d{4}')
+DANG_THU_MUC_NGAY = '%Y-%m-%d'
+RE_THU_MUC_NGAY = re.compile(r'\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4}')   # ISO mới + dd-mm-yyyy cũ
 
 
 def thu_muc_ngay(goc, luc=None):
-    """goc / <dd-mm-yyyy> của ngày luc (mặc định hôm nay)."""
+    """goc / <yyyy-mm-dd> của ngày luc (mặc định hôm nay)."""
     from datetime import datetime
     return Path(goc) / (luc or datetime.now()).strftime(DANG_THU_MUC_NGAY)
 
 
 def file_bao_cao(goc):
-    """Các file .xlsx thẳng trong goc và trong thư mục ngày dd-mm-yyyy của nó (không vào log/, thư mục _ho_so)."""
+    """Các file .xlsx thẳng trong goc và trong thư mục ngày (yyyy-mm-dd mới, dd-mm-yyyy cũ) của nó (không vào log/, thư mục _ho_so)."""
     goc = Path(goc)
     if not goc.is_dir():
         return []

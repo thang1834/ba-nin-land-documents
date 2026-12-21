@@ -336,6 +336,7 @@ def cay_day_du(root):
     (ddk / 'trống').mkdir()
     ghi(xa / 'dot/ddk_an_duc/ho_so/CHUACOGIAY_07519_1_2/a.json', '{}')
     ghi(xa / 'bao_cao_ocr/18-11-2026/a.xlsx', b'')
+    ghi(xa / 'bao_cao_ocr/2026-11-19/d.xlsx', b'')   # thư mục ngày ISO mới (#1041), cũ vẫn đọc
     ghi(xa / 'bao_cao_ocr/1-11-2026/b.xlsx', b'')
     ghi(xa / 'bao_cao_ocr/c.xlsx', b'')
 

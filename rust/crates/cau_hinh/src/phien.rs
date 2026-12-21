@@ -22,18 +22,21 @@ pub const PHIEN_DDK_TIEN_TO: &str = "ddk_";
 static MAU_BANG_CHINH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"^(?:{DAU_BANG}|{DAU_BANG_DDK}) [^/\\]+\.xlsx$")).expect("mẫu viết sẵn"));
 
-/// `thu_muc_ngay`: goc/<dd-mm-yyyy>
+/// `thu_muc_ngay`: goc/<yyyy-mm-dd> (ISO, #1041)
 pub fn thu_muc_ngay(goc: &Path, luc: DateTime<Local>) -> PathBuf {
-    goc.join(luc.format("%d-%m-%Y").to_string())
+    goc.join(luc.format("%Y-%m-%d").to_string())
 }
 
-/// Tên khớp `\d{2}-\d{2}-\d{4}`
+/// Tên khớp `\d{4}-\d{2}-\d{2}` (ISO mới) hoặc `\d{2}-\d{2}-\d{4}` (cũ, vẫn đọc được)
 fn la_thu_muc_ngay(ten: &str) -> bool {
     let c: Vec<char> = ten.chars().collect();
-    c.len() == 10
-        && c.iter()
-            .enumerate()
-            .all(|(i, &x)| if i == 2 || i == 5 { x == '-' } else { py::la_d(x) })
+    let khop = |gach: [usize; 2]| {
+        c.len() == 10
+            && c.iter()
+                .enumerate()
+                .all(|(i, &x)| if gach.contains(&i) { x == '-' } else { py::la_d(x) })
+    };
+    khop([4, 7]) || khop([2, 5])
 }
 
 /// Tên khớp glob `*.xlsx`

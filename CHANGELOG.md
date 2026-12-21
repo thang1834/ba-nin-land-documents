@@ -27,8 +27,31 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   bỏ mục `COMMENT - EXTENSION` (chỉ là mô tả, không mất dữ
   liệu/quyền), ghi danh sách đã lọc ra tệp tạm `postgres` đọc được và
   khôi phục bằng `-L`; dump không có mục đó thì khôi phục như cũ.
-  Thêm 1 test parity hai bản (README 5295 → 5296). Chưa chứng minh
+  Thêm 1 test parity hai bản (README 5296 → 5297 sau khi gộp main #1216). Chưa chứng minh
   trên máy chủ thật: cần gộp + deploy rồi chạy lại `khoi-phuc --thu`.
+- Sheet con "không có số thửa trong tờ bản đồ" trong thẻ Cần quy chủ
+  của trang Bản đồ (21/12/2026, Walter yêu cầu cho TDP Mỏ Thổ — làm
+  trong hệ thống, không sửa file Drive): tab thứ hai cạnh Cần quy
+  chủ, liệt kê thửa trong sheet TDP (Bước 1, mọi sheet, theo TDP /
+  cách xem đang chọn) mà mã tờ-thửa không có trong số thửa trên tờ
+  bản đồ (bộ chính, hoặc nguồn đầu từng tờ ở cách xem 2 cấp), lọc
+  theo tờ, bảng dùng chung BangDuLieu (phân trang mặc định 15 dòng).
+  Máy chủ so trong
+  `GET …/ban-do/can-quy-chu` (`khong_so_thua`, Python + Rust parity,
+  tập mã bản đồ nhớ theo dấu vân tay nguồn tờ). Thêm 1 test
+  (README 5295 → 5296 sau khi gộp main #1213–#1215).
+- Tên báo cáo OCR sang ISO (21/12/2026, #1041 phần còn lại): Bước 5
+  (Python + Rust) xuất `BaoCao_ThuThap_OCR_..._<yyyy-mm-dd>_<HHmm>.xlsx`,
+  báo cáo gom vào thư mục ngày `bao_cao_ocr/<yyyy-mm-dd>/` thay
+  `_<dd-mm-yyyy>_<HHhMM>` / `<dd-mm-yyyy>/`. Bộ đọc giờ trong tên
+  (`core/tien_do.gio_tu_ten_bao_cao`, Rust `day_len::gio_trong_ten`) và
+  `file_bao_cao`/`thu_muc_ngay` (Python + Rust) đọc cả mẫu cũ nên báo cáo
+  đã xuất giữ nguyên tên vẫn hiện đúng giờ. Sinh lại ca chuẩn
+  `buoc_5` (`sinh_ca.py`, 414 ca) theo tên ISO; ca mới lộ hai cờ
+  Python `--excel-dia-chinh`/`--ban-giao-hai-bo` chưa có ở Rust nên
+  khai báo parity và lệnh Rust nhường Python khi truyền hai cờ này
+  (như `--thong-bao`), logic đóng gói/đối chiếu chưa port. Không
+  thêm/bớt test (README giữ 5295 theo main).
 - Khóa hồi quy issue #1145 (21/12/2026): nhiễu traceback
   `AttributeError` mỗi 5 phút trong log Kiểm do `test_nen` để luồng
   nền thật chạy với `app='app'` đã sửa ở PR #1141 (mock đủ 3 luồng
