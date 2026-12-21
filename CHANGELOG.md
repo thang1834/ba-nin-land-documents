@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Gán nhãn PR tự động chạy lại được (21/12/2026): workflow *Gán nhãn PR*
+  dùng `pull_request_target`, GitHub chặn trigger này mặc định ở repo
+  public nên mọi lượt kết thúc `startup_failure` trước khi job chạy —
+  PR mới không được gắn nhãn theo thư mục. Nay chuyển sang
+  `pull_request`, chỉ chạy PR cùng repo (PR fork token chỉ đọc nên bỏ
+  qua), vẫn không checkout mã PR và chỉ dùng `GITHUB_TOKEN` quyền tối
+  thiểu. Test cấu hình GitHub khóa trigger + điều kiện cùng repo
+  (không thêm test, README giữ nguyên).
 - DoS đường tệp, trần giải nén còn thiếu (#1029, 21/12/2026): rà mọi
   đường giải nén — gói vùng tạm máy thợ, ZIP hồ sơ quét, file Office và
   thân lớn đã có trần/stream từ các đợt trước; hai chỗ chưa có trần

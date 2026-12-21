@@ -1,8 +1,10 @@
-# Chuẩn bị public: pull_request_target không dùng PAT, chỉ GITHUB_TOKEN quyền tối thiểu.
+# Repo public: GitHub chặn pull_request_target mặc định (startup_failure, không job nào chạy, PR không được gắn nhãn)
+# nên dùng pull_request + chỉ chạy PR cùng repo (fork token chỉ đọc, gắn nhãn sẽ lỗi); không checkout mã PR,
+# chỉ GITHUB_TOKEN quyền tối thiểu.
 # Gán nhãn PR tự động theo thư mục thay đổi (.github/labeler.yml).
 name: Gán nhãn PR
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 permissions:
   contents: read
@@ -10,6 +12,7 @@ permissions:
   issues: write
 jobs:
   gan-nhan:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
