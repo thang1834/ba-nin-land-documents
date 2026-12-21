@@ -26,6 +26,7 @@ import type { TableColumn } from '@nuxt/ui'
 import { getPaginationRowModel, type Row, type Table } from '@tanstack/vue-table'
 import Sortable from 'sortablejs'
 import { bieuTuong } from '../../../bieu-tuong'
+import { chu as chuI18n } from '../../../ngon-ngu'
 import type { Cot } from '../bang'
 import { docPhien, ghiPhien } from '../nho-phien'
 import {
@@ -56,9 +57,10 @@ const props = withDefaults(defineProps<{
   onBam?: (d: T) => void        // @bam: bấm vào dòng
   nhoLoc?: string               // khóa nhớ ô Tìm / lọc cột / trang / cỡ trang trong phiên của tab (sessionStorage, qua F5) — 18/11/2026
   sttTu?: number                // STT bắt đầu sau số này (bảng một trang của danh sách chia trang ở máy chủ) — 27/11/2026
-}>(), { cao: 0, tenCsv: '', trong: 'Chưa có dữ liệu', dangTai: false, coTrang: CO_TRANG_MAC_DINH, xuongDong: false, nhoCot: '', khoaDong: '',
-  chon: undefined, chonDuoc: () => true, nhanDong: () => 'dòng', goiYChon: '', nhanChon: '', khongTim: false, ghim: undefined, lopDong: undefined,
+}>(), { cao: 0, tenCsv: '', trong: '', dangTai: false, coTrang: CO_TRANG_MAC_DINH, xuongDong: false, nhoCot: '', khoaDong: '',
+  chon: undefined, chonDuoc: () => true, nhanDong: undefined, goiYChon: '', nhanChon: '', khongTim: false, ghim: undefined, lopDong: undefined,
   moRongDuoc: () => true, keoTha: false, onBam: undefined, nhoLoc: '', sttTu: 0 })
+const nhanDong = computed(() => props.nhanDong ?? (() => chuI18n('bang.dong')))
 const emit = defineEmits<{ 'update:chon': [string[]]; 'sap-lai': [T[]] }>()
 const slots = defineSlots<{ [ten: `o-${string}`]: (p: { dong: T; viTri: number }) => unknown } & {
   'mo-rong'?: (p: { dong: T }) => unknown; trong?: () => unknown; 'cong-cu'?: () => unknown }>()
@@ -101,7 +103,7 @@ const phu = (id: string, th: string, td = th): TableColumn<T> => ({ id, header: 
   meta: { class: { th, td } } })
 const cotBang = computed<TableColumn<T>[]>(() => [
   ...(props.keoTha ? [phu(ID_KEO, 'w-8 px-1')] : []),
-  { id: ID_STT, header: 'STT', enableSorting: false, enableHiding: false, enableGlobalFilter: false,
+  { id: ID_STT, header: chuI18n('bang.stt'), enableSorting: false, enableHiding: false, enableGlobalFilter: false,
     meta: { class: { th: 'w-12 text-right', td: 'text-right tabular-nums text-[var(--gtdd-chu-phu)]' } },
     cell: ({ row, table }) => {
       const tren = table.getTopRows()
@@ -192,7 +194,7 @@ if (props.nhoLoc) {
       co_trang: phanTrang.value.pageSize })
   }, { deep: true })
 }
-const luaChonCoTrang: { label: string; value: number }[] = CO_TRANG.map(n => ({ label: `${n} dòng / trang`, value: n }))
+const luaChonCoTrang = computed<{ label: string; value: number }[]>(() => CO_TRANG.map(n => ({ label: chuI18n('bang.co_trang', { so: n }), value: n })))
 
 // ---- số dòng sau lọc (đếm qua bảng của UTable) → câu số dòng, số trang
 const dongLoc = computed<T[]>(() => {
@@ -265,19 +267,19 @@ const UI = computed(() => ({
 <template>
   <div class="gtdd-bdl flex min-w-0 flex-col gap-2" :aria-busy="dangTai || undefined">
     <div v-if="coThanh" class="flex flex-wrap items-center gap-2">
-      <UInput v-if="coTim" v-model="tim" :icon="bieuTuong('search')" placeholder="Tìm trong bảng" size="sm" class="w-56" aria-label="Tìm trong bảng" />
+      <UInput v-if="coTim" v-model="tim" :icon="bieuTuong('search')" :placeholder="chuI18n('bang.tim')" size="sm" class="w-56" :aria-label="chuI18n('bang.tim')" />
       <template v-for="c in cotLoc" :key="c.khoa">
         <USelectMenu v-if="c.loc === 'chon'" :model-value="(giaTriLoc(c.khoa) as string[] | undefined) ?? []" :items="luaChonLoc[c.khoa]" multiple
-                     :placeholder="c.nhan" size="sm" class="w-48" :aria-label="`Lọc theo ${c.nhan}`"
+                     :placeholder="c.nhan" size="sm" class="w-48" :aria-label="chuI18n('bang.loc_theo', { cot: c.nhan })"
                      @update:model-value="(v: string[]) => datLoc(c.khoa, v)" />
-        <UInput v-else :model-value="chu(giaTriLoc(c.khoa))" :placeholder="c.nhan" size="sm" class="w-40" :aria-label="`Lọc theo ${c.nhan}`"
+        <UInput v-else :model-value="chu(giaTriLoc(c.khoa))" :placeholder="c.nhan" size="sm" class="w-40" :aria-label="chuI18n('bang.loc_theo', { cot: c.nhan })"
                 @update:model-value="(v: string | number) => datLoc(c.khoa, String(v))" />
       </template>
       <div class="ml-auto flex items-center gap-1">
-        <UButton v-if="tenCsv && dong.length" label="Tải CSV" :icon="bieuTuong('tai')" color="neutral" variant="ghost" size="sm" @click="taiCsv" />
+        <UButton v-if="tenCsv && dong.length" :label="chuI18n('bang.tai_csv')" :icon="bieuTuong('tai')" color="neutral" variant="ghost" size="sm" @click="taiCsv" />
         <UDropdownMenu v-if="coMenuCot" :items="menuCot" :content="{ align: 'end' }" :ui="{ content: 'max-h-96 overflow-auto' }">
-          <UTooltip text="Ẩn / hiện cột">
-            <UButton :icon="bieuTuong('view_column')" color="neutral" variant="ghost" size="sm" aria-label="Ẩn / hiện cột" />
+          <UTooltip :text="chuI18n('bang.an_hien_cot')">
+            <UButton :icon="bieuTuong('view_column')" color="neutral" variant="ghost" size="sm" :aria-label="chuI18n('bang.an_hien_cot')" />
           </UTooltip>
         </UDropdownMenu>
         <slot name="cong-cu" />
@@ -295,7 +297,7 @@ const UI = computed(() => ({
           <UButton v-else :label="c.nhan" :icon="c.so ? iconSap(c.khoa) : undefined" :trailing-icon="c.so ? undefined : iconSap(c.khoa)"
                    color="neutral" variant="ghost" size="xs" class="-mx-2 gap-0.5 text-xs font-medium"
                    :ui="{ leadingIcon: !sapTheo(c.khoa) ? 'opacity-30' : '', trailingIcon: !sapTheo(c.khoa) ? 'opacity-30' : '' }"
-                   :aria-label="`Sắp xếp theo ${c.nhan}`" @click="bamTieuDe(c.khoa)" />
+                   :aria-label="chuI18n('bang.sap_xep_theo', { cot: c.nhan })" @click="bamTieuDe(c.khoa)" />
         </UTooltip>
       </template>
       <template v-for="c in cot" :key="`o-${c.khoa}`" #[`${c.khoa}-cell`]="{ row }">
@@ -303,35 +305,35 @@ const UI = computed(() => ({
         <template v-else>{{ chu(giaTriCot(row.original, c)) }}</template>
       </template>
       <template #__keo-cell>
-        <UIcon :name="bieuTuong('drag_indicator')" class="gtdd-bdl-tay-keo size-5 cursor-grab text-[var(--gtdd-chu-phu)]" aria-label="Kéo để đổi thứ tự" />
+        <UIcon :name="bieuTuong('drag_indicator')" class="gtdd-bdl-tay-keo size-5 cursor-grab text-[var(--gtdd-chu-phu)]" :aria-label="chuI18n('bang.keo_doi_thu_tu')" />
       </template>
       <template #__chon-header>
         <UTooltip :text="goiYChon" :disabled="!goiYChon">
-          <UCheckbox :model-value="tatCa" :disabled="!chonDuocLoc.length" :label="nhanChon || undefined" aria-label="Chọn mọi dòng đang hiện"
+          <UCheckbox :model-value="tatCa" :disabled="!chonDuocLoc.length" :label="nhanChon || undefined" :aria-label="chuI18n('bang.chon_moi_dong')"
                      :ui="{ label: 'text-xs font-medium' }" @update:model-value="(v: boolean | 'indeterminate') => chonTatCa(v === true)" />
         </UTooltip>
       </template>
       <template #__chon-cell="{ row }">
-        <UCheckbox :model-value="chonSet.has(khoaCua(row.original, row.index))" :disabled="!chonDuoc(row.original)" :aria-label="`Chọn ${nhanDong(row.original)}`"
+        <UCheckbox :model-value="chonSet.has(khoaCua(row.original, row.index))" :disabled="!chonDuoc(row.original)" :aria-label="chuI18n('bang.chon_dong', { dong: nhanDong(row.original) })"
                    @update:model-value="(v: boolean | 'indeterminate') => chonDong(row.original, v === true)" />
       </template>
       <template #__mo-cell="{ row }">
         <UButton v-if="moRongDuoc(row.original)" :icon="bieuTuong(row.getIsExpanded() ? 'keyboard_arrow_down' : 'chevron_right')" color="neutral" variant="ghost" size="xs"
-                 :aria-expanded="row.getIsExpanded()" :aria-label="`${row.getIsExpanded() ? 'Thu' : 'Mở'} chi tiết ${nhanDong(row.original)}`" @click="row.toggleExpanded()" />
+                 :aria-expanded="row.getIsExpanded()" :aria-label="chuI18n(row.getIsExpanded() ? 'bang.thu_chi_tiet' : 'bang.mo_chi_tiet', { dong: nhanDong(row.original) })" @click="row.toggleExpanded()" />
       </template>
       <template v-if="coMoRong" #expanded="{ row }"><slot name="mo-rong" :dong="row.original" /></template>
       <template #empty>
-        <slot name="trong"><UEmpty :icon="bieuTuong('inbox')" :title="trong" variant="naked" size="sm" /></slot>
+        <slot name="trong"><UEmpty :icon="bieuTuong('inbox')" :title="trong || chuI18n('bang.trong_mac_dinh')" variant="naked" size="sm" /></slot>
       </template>
     </UTable>
 
     <div v-if="hienPhanTrang" class="flex flex-wrap items-center gap-2">
       <span class="text-sm text-[var(--gtdd-chu-phu)]">{{ cau }}</span>
-      <USelect :model-value="phanTrang.pageSize" :items="luaChonCoTrang" size="sm" class="w-40" aria-label="Số dòng mỗi trang"
+      <USelect :model-value="phanTrang.pageSize" :items="luaChonCoTrang" size="sm" class="w-40" :aria-label="chuI18n('bang.so_dong_moi_trang')"
                @update:model-value="(v: number) => (phanTrang = { pageIndex: 0, pageSize: v })" />
       <UPagination v-if="soTrang > 1" class="ml-auto" :page="phanTrang.pageIndex + 1" :total="dongLoc.length" :items-per-page="phanTrang.pageSize"
                    :sibling-count="1" show-edges size="sm" color="neutral" variant="ghost" active-color="primary" active-variant="solid"
-                   aria-label="Phân trang" @update:page="(p: number) => (phanTrang = { ...phanTrang, pageIndex: p - 1 })" />
+                   :aria-label="chuI18n('chung.phan_trang')" @update:page="(p: number) => (phanTrang = { ...phanTrang, pageIndex: p - 1 })" />
     </div>
   </div>
 </template>

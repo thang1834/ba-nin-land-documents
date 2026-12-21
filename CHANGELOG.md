@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n bảng dùng chung (#1046, 22/12/2026): chữ mặc định của
+  `BangDuLieu`/`BangChiDoc` (STT, tìm/lọc/sắp, Tải CSV, ẩn/hiện cột,
+  chọn/mở rộng/kéo dòng, cỡ trang, câu số dòng và khung trống mặc định)
+  qua 18 khóa `bang.*` vi/en; số trong câu số dòng theo locale
+  `vi-VN`/`en-US`. Nhãn cột, chữ trống riêng và tên dòng do trang truyền
+  vào giữ nguyên để chuyển theo từng trang. Test Vitest `bang-du-lieu`
+  thêm ca English. Không thêm test Python (README giữ nguyên).
+
 - Tên tiếng Anh đợt 16 theo mô-đun (#1045, 22/12/2026):
   `scripts/llm_rust.py` chuyển định danh nội bộ sang tiếng Anh
   (`ENV_NAME`/`MODE`, `_rust_providers`/`provider_list`/`namespace`/
@@ -29,6 +37,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   biến môi trường `BANIN_LLM_RUST`, tên hàm Rust `llm_*`, chuỗi log
   tiếng Việt hay tên nhập từ `loi_rust`/`ocr.llm_ocr`. Không
   thêm/bỏ test, README giữ nguyên.
+
 - Tên tiếng Anh đợt 15 theo mô-đun (#1045, 22/12/2026):
   `scripts/kiem_cong_van_hanh.py` + `tests/test_kiem_cong_van_hanh.py`
   chuyển định danh nội bộ sang tiếng Anh (`check_gates`/`read_env`,
@@ -39,6 +48,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `--ngat`, `--help` giống hệt từng byte), khóa JSON trạng thái/kết
   quả (`ma`/`trang_thai`/`chi_tiet`/`viec_tay`, giá trị
   `dat`/`cho_nguoi`/`chua_dat`/`loi`/`hoan`), dòng in và mã thoát.
+
 - Tên tiếng Anh đợt 14 theo mô-đun (#1045, 22/12/2026):
   `scripts/kho_dang_nhap.py` + phần test tương ứng trong
   `tests/test_kho_drive_rest.py` chuyển định danh nội bộ sang tiếng
@@ -51,6 +61,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `--thu-hoi` — `--help` giống hệt từng byte), dòng in tiếng Việt,
   mã thoát hay tên nhập từ `config`/`kho.xac_thuc`/`lenh_rust`.
   Không thêm/bỏ test, README giữ nguyên.
+
 - Tên tiếng Anh đợt 13 theo mô-đun (#1045, 22/12/2026):
   `scripts/doi_ten_bang_ra_soat.py` chuyển định danh nội bộ sang
   tiếng Anh (`rename_jobs`, `batch_dir`/`session_dir`, `old_path`/
