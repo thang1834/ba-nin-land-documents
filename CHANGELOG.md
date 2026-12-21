@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 34 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tai_len.py` chuyển định danh nội bộ sang tiếng
+  Anh (`_validate`, tham số `model`/`path`/`limit`/
+  `too_large`, biến `values`/`name`/`field`/`value`/`chunk`/
+  `handle`/`size`/`digest`). Không đổi tên file, hàm công
+  khai (`Form`/`nhan`/`cac_khuc`/`than_tam`), tham số khóa
+  `hau_to`, tiền tố tệp tạm `banin_than_`, câu lỗi và vị trí
+  lỗi `('body', …)`.
+
 - Tên tiếng Anh đợt 33 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/lich_nen.py` chuyển định danh nội bộ sang tiếng
   Anh (`ENABLED_DIR`, `_run_job`, tham số `job`, biến

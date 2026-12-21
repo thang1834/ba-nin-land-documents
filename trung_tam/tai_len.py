@@ -3,9 +3,9 @@
 FastAPI đọc hết form (tham số File / Form của hàm tuyến) TRƯỚC mọi dependency, kể cả xác thực: ai gửi header Authorization (đúng hay
 sai) cũng bắt máy chủ nhận và ghi ra đĩa tới bao_mat.TRAN_THAN rồi mới bị 401 / 403. Tuyến nhận tệp vì vậy không khai File / Form:
 dependency xác thực chạy trước (không cần thân), hàm tuyến kiểm quyền địa bàn / đối tượng, trả kết nối CSDL (csdl.nha — điện thoại mạng
-chậm gửi 25 MB không giữ kết nối), rồi mới `async with nhan(request, Mau) as vao:` — đọc form như FastAPI: cùng trần của Starlette,
+chậm gửi 25 MB không giữ kết nối), rồi mới `async with nhan(request, model) as values:` — đọc form như FastAPI: cùng trần của Starlette,
 multipart hỏng → 400 `du_lieu_sai`, trường thiếu / sai kiểu → 422 cùng câu + `truong` như loi._du_lieu_sai; ra khỏi khối thì đóng tệp tạm.
-Mau: lớp con của Form, khai trường theo thứ tự tham số cũ; trường tệp kiểu UploadFile (list[UploadFile] khi nhận nhiều tệp).
+model: lớp con của Form, khai trường theo thứ tự tham số cũ; trường tệp kiểu UploadFile (list[UploadFile] khi nhận nhiều tệp).
 
 Thân thô một tệp (PUT tep/{sha256}, tep-excel, chia-gop/nap — #1029): `than_tam` ghi theo khúc ra tệp tạm, đếm byte thực và băm
 trong lúc nhận, vượt trần của tuyến thì dừng ngay (không gom cả thân 30–300 MB vào RAM như `request.body()`); ra khỏi khối thì xóa
@@ -26,28 +26,28 @@ class Form(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
-def _kiem(form, Mau):
-    """FormData → Mau. Như FastAPI (_get_multidict_value): trường một giá trị lấy giá trị cuối, chuỗi rỗng coi như không gửi; trường
+def _validate(form, model):
+    """FormData → model. Như FastAPI (_get_multidict_value): trường một giá trị lấy giá trị cuối, chuỗi rỗng coi như không gửi; trường
     danh sách lấy mọi giá trị. Lỗi → RequestValidationError vị trí ('body', tên trường, …)."""
-    vao = {}
-    for ten, truong in Mau.model_fields.items():
-        if get_origin(truong.annotation) is list:
-            v = form.getlist(ten)
-            if v:
-                vao[ten] = v
+    values = {}
+    for name, field in model.model_fields.items():
+        if get_origin(field.annotation) is list:
+            value = form.getlist(name)
+            if value:
+                values[name] = value
         else:
-            v = form.get(ten)
-            if v is not None and v != '':
-                vao[ten] = v
+            value = form.get(name)
+            if value is not None and value != '':
+                values[name] = value
     try:
-        return Mau.model_validate(vao)
-    except ValidationError as e:
-        raise RequestValidationError([{**x, 'loc': ('body', *x['loc'])} for x in e.errors()]) from None
+        return model.model_validate(values)
+    except ValidationError as error:
+        raise RequestValidationError([{**item, 'loc': ('body', *item['loc'])} for item in error.errors()]) from None
 
 
 @asynccontextmanager
-async def nhan(request, Mau):
-    """Đọc form của yêu cầu (gọi SAU khi đã kiểm quyền) → Mau đã kiểm; ra khỏi khối thì đóng các tệp tạm của form."""
+async def nhan(request, model):
+    """Đọc form của yêu cầu (gọi SAU khi đã kiểm quyền) → model đã kiểm; ra khỏi khối thì đóng các tệp tạm của form."""
     try:
         form = await request.form()
     except HTTPException:
@@ -55,36 +55,36 @@ async def nhan(request, Mau):
     except Exception:  # noqa: BLE001 — như FastAPI: thân form đọc không được → 400
         raise HTTPException(400, 'There was an error parsing the body') from None
     try:
-        yield _kiem(form, Mau)
+        yield _validate(form, model)
     finally:
         await form.close()
 
 
-def cac_khuc(duong):
+def cac_khuc(path):
     """Đọc một tệp theo khúc 1 MiB — đưa thẳng vào KhoTep.nhan(sha, cac_khuc(f)) không gom cả tệp vào RAM."""
-    with open(duong, 'rb') as f:
-        while khuc := f.read(1024 * 1024):
-            yield khuc
+    with open(path, 'rb') as f:
+        while chunk := f.read(1024 * 1024):
+            yield chunk
 
 
 @asynccontextmanager
-async def than_tam(request, tran, loi_qua_lon, hau_to=''):
+async def than_tam(request, limit, too_large, hau_to=''):
     """Thân thô của yêu cầu → (đường dẫn tệp tạm, số byte, sha256) ghi theo khúc (#1029).
 
-    Đếm byte thực khi nhận (kể cả chunked không Content-Length): vượt `tran` → ném `loi_qua_lon` (LoiApi 413 của tuyến) ngay
+    Đếm byte thực khi nhận (kể cả chunked không Content-Length): vượt `limit` → ném `too_large` (LoiApi 413 của tuyến) ngay
     giữa chừng, không đọc/ghi tiếp. Ngắt giữa chừng / lỗi ghi → tệp tạm vẫn bị xóa ở finally. `hau_to` cho tuyến cần đuôi
     tệp thật (vd '.xlsx' để openpyxl mở thẳng tệp tạm)."""
-    fd = tempfile.NamedTemporaryFile(prefix='banin_than_', suffix=hau_to, delete=False)
-    duong = Path(fd.name)
+    handle = tempfile.NamedTemporaryFile(prefix='banin_than_', suffix=hau_to, delete=False)
+    path = Path(handle.name)
     try:
-        co, bam = 0, hashlib.sha256()
-        with fd:
-            async for khuc in request.stream():
-                co += len(khuc)
-                if co > tran:
-                    raise loi_qua_lon
-                bam.update(khuc)
-                fd.write(khuc)
-        yield duong, co, bam.hexdigest()
+        size, digest = 0, hashlib.sha256()
+        with handle:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > limit:
+                    raise too_large
+                digest.update(chunk)
+                handle.write(chunk)
+        yield path, size, digest.hexdigest()
     finally:
-        duong.unlink(missing_ok=True)
+        path.unlink(missing_ok=True)
