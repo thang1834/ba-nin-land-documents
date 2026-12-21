@@ -37,6 +37,20 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('vo.khong_thay')).toContain('{tu}')
   })
 
+  it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('chung.log_chi_loi')).toBe('Chỉ cảnh báo & lỗi')
+    expect(chu('chung.log_dang_doc', { ma: 'HS1', da: 3, tong: 10 })).toBe('• HS1: đang đọc… 3/10 trang')
+    expect(chu('chung.chon_thu_muc')).toBe('Chọn Thư mục')
+    datNgonNgu('en')
+    expect(chu('chung.log_trong')).toBe('(no log yet)')
+    expect(chu('chung.log_tai')).toContain('Download log')
+    expect(chu('chung.log_dang_doc', { ma: 'HS1', da: 3, tong: 10 })).toBe('• HS1: reading… 3/10 pages')
+    expect(chu('chung.tai_len_dang', { n: 2 })).toBe('Uploading 2 files…')
+    expect(chu('chung.chon_file')).toBe('Choose files')
+    expect(chu('chung.bieu_do')).toBe('Chart')
+    expect(chu('chung.chu_giai')).toBe('Legend')
+  })
+
   it('đổi sang en: chuỗi đổi ngay, lang gắn en, lựa chọn lưu lại cho lần mở sau', () => {
     datNgonNgu('en')
     expect(chu('vo.tim_trang')).toBe('Find page')

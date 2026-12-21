@@ -51,12 +51,13 @@
     return t.length > n ? t.slice(0, n) + '…' : t;
   };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  // che số dài: liền nhau từ 9 chữ số, hoặc viết cách kiểu điện thoại / CCCD ("0912 345 678", "024.054.005.425")
-  const hideMid = (d) => d.slice(0, 3) + d.slice(3, -2).replace(/\d/g, '•') + d.slice(-2);
-  const mask = (s) =>
-    String(s ?? '')
-      .replace(/\d{9,}/g, hideMid)
-      .replace(/\b0\d{2,3}(?:[ .-]\d{3,4}){2,3}\b/g, (d) => (d.replace(/\D/g, '').length >= 9 ? hideMid(d) : d));
+  // che số dài + khử HTML chụp: recorder-sanitize.js (nạp trước file này ở
+  // manifest/background). Thiếu module thì không ghi — thà mất bản ghi còn hơn
+  // lưu HTML/chuỗi chưa che.
+  const SAN = window.VBDLIS_REC_SANITIZE;
+  if (!SAN) return;
+  const mask = SAN.mask;
+  const sanitizeHtml = SAN.sanitizeHtml;
   // che MỌI chuỗi trong file xuất (nút, lựa chọn, tiêu đề, ghi chú, đường dẫn…), trừ dòng trình duyệt
   const deepMask = (o) => JSON.parse(JSON.stringify(o), (k, v) => (typeof v === 'string' && k !== 'userAgent' ? mask(v) : v));
   const isAlive = () => {
@@ -189,23 +190,6 @@
     label: el && el.matches && el.matches(CTRL) ? mask(labelFor(el)) : undefined,
     modal: modalTitle(modalOf(el)) || undefined,
   });
-
-  function sanitizeHtml(h) {
-    return mask(
-      h
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<svg[\s\S]*?<\/svg>/gi, '<svg/>')
-        .replace(/<!--[\s\S]*?-->/g, '')
-        // ô mật khẩu: bỏ thuộc tính value (nếu trang có ghi vào)
-        .replace(/<input\b[^>]*>/gi, (t) =>
-          /type\s*=\s*["']?password/i.test(t) || PASS_RE.test(t) ? t.replace(/\svalue\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '') : t
-        )
-        .replace(/(src|href)="data:[^"]{60,}"/gi, '$1="data:…"')
-        .replace(/="([^"]{200})[^"]+"/g, '="$1…"')
-        .replace(/\s{2,}/g, ' ')
-    );
-  }
 
   // ---------- trạng thái ghi của tab này ----------
   let rec = null; // { on, id, start, n, bytes, htmlBytes, full }
