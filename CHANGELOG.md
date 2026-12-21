@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n vi/en — lát đăng nhập/tài khoản/ô địa bàn (#1046, 21/12/2026):
+  thêm 28 khóa `dn.*` + `chung.*` vào `ui/web/src/ngon-ngu.ts` cho màn
+  đăng nhập (`DangNhapWeb.vue`, nút Google vẽ theo locale đang chọn,
+  câu lỗi/chưa bật đăng nhập qua khóa — gỡ hằng `CHUA_BAT_DANG_NHAP`),
+  nút Đăng xuất (`TaiKhoanWeb.vue`), ô Địa bàn làm việc
+  (`ChonDiaBanWeb.vue`: nhãn cấp tỉnh/xã/thôn, (cả xã)/(cả phường),
+  cấp đơn vị máy chủ trả dịch theo bảng, cấp lạ giữ nguyên) và nút
+  Thử lại (`HangDiaBanTt.vue`). Mặc định tiếng Việt nguyên văn,
+  English đủ cả lát; không đổi hành vi/backend. Thêm 1 test Vitest
+  khóa lát (không đếm vào README, giữ 5299). Chuỗi các trang còn lại
+  và `cap-don-vi.ts` dùng chung chuyển ở lát sau.
+
 - Sửa 2 test đỏ Kiểm tổng #744 (21/12/2026): (1)
   `test_khong_so_thua_trong_to_ban_do` kỳ vọng sai — 25_2 có ở nguồn
   đầu tờ 25 cách xem 2 cấp (Nam Giả-Ở tờ 5) nên danh sách thiếu ở
