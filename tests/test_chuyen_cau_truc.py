@@ -2,6 +2,7 @@
 chạy lại không có gì; đích đã có dữ liệu thì dừng."""
 
 import json
+import sys
 
 import pytest
 
@@ -87,3 +88,18 @@ def test_move_flat_map_layout(tmp_path):
     (paths['BAN_DO_DIR'] / config.BAN_DO_BO_FILE).unlink()
     cfg = config.doc_bo_ban_do(paths['BAN_DO_DIR'])
     assert cfg['chinh'] == 'p' and cfg['bo']['sau_quy_hoach']['ten'] == 'sau_quy_hoach'       # tên hiển thị = tên thư mục
+
+
+def test_main_summary_counts_deleted_jobs(tmp_path, monkeypatch, capsys):
+    """Dòng tổng kết sau --xac-nhan đếm đúng mục xóa (loại việc 'delete' sau đợt 18 #1045, không phải 'xoa' cũ)."""
+    module = load_script('chuyen_cau_truc_du_lieu.py')
+    _old_tree(tmp_path)
+    jobs = module.plan(tmp_path, 'bac_ninh/viet_yen')
+    kept = sum(1 for kind, *_ in jobs if kind.startswith('move'))
+    deleted = sum(1 for kind, *_ in jobs if kind == 'delete')
+    assert deleted > 0
+    monkeypatch.setattr(sys, 'argv', ['chuyen_cau_truc_du_lieu.py', '--dia-ban', 'bac_ninh/viet_yen',
+                                      '--root', str(tmp_path), '--xac-nhan'])
+    module.main()
+    out = capsys.readouterr().out
+    assert f'✅ Xong: {kept} mục giữ, {deleted} mục xóa.' in out
