@@ -24,7 +24,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   chủ, liệt kê thửa trong sheet TDP (Bước 1, mọi sheet, theo TDP /
   cách xem đang chọn) mà mã tờ-thửa không có trong số thửa trên tờ
   bản đồ (bộ chính, hoặc nguồn đầu từng tờ ở cách xem 2 cấp), lọc
-  theo tờ, bảng 15 dòng + Xem thêm. Máy chủ so trong
+  theo tờ, bảng dùng chung BangDuLieu (phân trang mặc định 15 dòng).
+  Máy chủ so trong
   `GET …/ban-do/can-quy-chu` (`khong_so_thua`, Python + Rust parity,
   tập mã bản đồ nhớ theo dấu vân tay nguồn tờ). Thêm 1 test
   (README 5294 → 5295).
