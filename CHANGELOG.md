@@ -24,7 +24,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   nền, gộp 19/12/2026); nay test khẳng định thêm `chay.main` không
   để lại luồng nền thật nào, để luồng nền mới thêm sau này mà quên
   mock sẽ đỏ ngay tại test thay vì rò sang test khác. Không
-  thêm/bớt test (README giữ 5294).
+  thêm/bớt test (README giữ 5295 theo main).
+- Bảo mật #1033/#1034 phần còn lại (21/12/2026): đối chiếu mã hiện tại,
+  phần lớn đã sửa ở các đợt trước (nosniff + CSP sandbox tệp inline/PDF
+  hồ sơ, filename quote, header lỗi 500 + cửa Rust, Cache-Control
+  no-store mặc định JSON API, cảnh báo CORS `*`, .gitignore mẫu bí mật,
+  CSP + cờ tắt mạng Chromium in PDF). Còn thật: `GET /api/v1/suc-khoe`
+  lộ `ban_csdl` cho chưa đăng nhập — nay chỉ trả `ban_csdl` cho yêu cầu
+  nội bộ (không X-Forwarded-For như cap_nhat.sh gọi 127.0.0.1, hoặc
+  phần tử cuối X-Forwarded-For là loopback), qua Caddy từ Internet chỉ
+  còn `{ok: true}`; bản Rust xét cùng quy tắc. Để lại có chủ đích:
+  `--no-sandbox` Chromium Linux (đơn vị systemd AppArmor/
+  RestrictNamespaces) + JS co trang in (CSP default-src 'none' đã chặn
+  mạng), `x-banin-cua`/`/api/v1/web/ban` (vận hành/so parity cần), vé
+  tải ZIP 12 giờ. Thêm 1 test (README 5294 → 5295).
 
 - Sửa 3 test cửa Rust đỏ Kiểm tổng #742 (21/12/2026, run 50764349128
   trên main d632474: 3 failed / 5268 passed / 23 skipped): đợt sửa
