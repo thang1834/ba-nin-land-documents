@@ -195,6 +195,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    metavar `RA`/`GOC` (`--help` giống hệt từng byte), khóa JSON,
    dòng in, mã thoát, hậu tố file tạm `.tam` và tên nhập từ
    `config`/`lenh_rust` giữ nguyên.
+
+   Đợt 21 (22/12/2026): `trung_tam/kiem_tra_sheet_tdp.py` — định
+   danh nội bộ sang tiếng Anh (`validate_sheet`/`expected_total`/
+   `expected_per_sheet`, `_column_index`/`_parcel_code`/
+   `_read_sheet`, `REQUIRED_SHEETS`/`SOURCE_SHEETS`/`HEADER_KEYS`);
+   chỗ gọi ở `scripts/kiem_tra_sheet_tdp.py`,
+   `trung_tam/doi_chieu_lech_tdp.py` và test cập nhật theo, selector
+   Kiểm nhanh ánh xạ hai mô-đun TDP sang test gốc. Tên file, cờ
+   CLI, khóa báo cáo JSON, loại lỗi/cảnh báo, tên sheet/tiêu đề
+   cột, khóa cột nội bộ dùng chung, dòng in và mã thoát giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

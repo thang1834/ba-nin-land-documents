@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # repo root
-from trung_tam.kiem_tra_sheet_tdp import kiem_tra  # noqa: E402
+from trung_tam.kiem_tra_sheet_tdp import validate_sheet  # noqa: E402
 
 
 def main(argv=None):
@@ -36,8 +36,8 @@ def main(argv=None):
             if not sheet.strip().isdigit() or not count.strip().isdigit():
                 parser.error(f'--ky-vong-to sai dạng: {entry!r} (cần tờ=số, vd 328=112)')
             expected_per_sheet[sheet.strip()] = int(count)
-    report = kiem_tra(args.path, tdp=args.tdp, tong_ky_vong=args.expected_total,
-                      ky_vong_to=expected_per_sheet)
+    report = validate_sheet(args.path, tdp=args.tdp, expected_total=args.expected_total,
+                            expected_per_sheet=expected_per_sheet)
     stats = report['thong_ke']
     print(f"DRY-RUN kiểm tra sheet TDP {stats['tep']} (sha256 {stats['sha256'][:12]}…): "
           f"nguồn {stats['thua_nguon']} thửa, Chi tiết {stats['thua_chi_tiet']} thửa, "
