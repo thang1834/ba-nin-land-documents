@@ -1192,9 +1192,74 @@ pub async fn can_quy_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let tdp = chon_tdp(&mut kn, db.id, tdp).await?;
     let dl = du_lieu(&mut kn, db.id, &tdp).await?;
     let cb = cac_bo(&mut kn, db.id).await?;
-    let than = tinh(|| -> Kq<Vec<u8>> {
+    // Nguồn tờ của cách xem đang chọn (2 cấp: nguồn đầu từng tờ hiện; theo bộ: bộ chính) → tập mã thửa trên bản đồ,
+    // nhớ theo dấu vân tay nguồn tờ như xứ đồng của tim_chu.
+    let (to_co, to_chinh, ten_chinh, nguon) = {
         let qd = db.quy_doi.v();
-        let hc = hai_cap(&cb, &qd, cach)?;
+        match hai_cap(&cb, &qd, cach)? {
+            Some(h) => {
+                let mut nguon = Vec::with_capacity(h.xep.len());
+                for t in &h.xep {
+                    let (ma_bo, to_file) = h.dau(t)?;
+                    nguon.push((ma_bo, to_file, t.clone()));
+                }
+                (h.xep.clone(), h.xep, TEN_HAI_CAP.to_string(), nguon)
+            }
+            None => {
+                let nguon = cb
+                    .chinh
+                    .as_deref()
+                    .map_or(&[][..], |c| cb.cua(c))
+                    .iter()
+                    .map(|t| (cb.chinh.clone().unwrap_or_default(), t.clone(), t.clone()))
+                    .collect();
+                (
+                    cb.ds_to()?,
+                    cb.chinh.as_deref().map_or(&[][..], |c| cb.cua(c)).to_vec(),
+                    cb.ten_bo(cb.chinh.as_deref()),
+                    nguon,
+                )
+            }
+        }
+    };
+    let mut ds_nguon: Vec<(String, String, i64, String, String)> = Vec::with_capacity(nguon.len());
+    for (ma_bo, to_file, hien) in nguon {
+        let (id, sha) = cb
+            .tep
+            .get(&(ma_bo.clone(), to_file.clone()))
+            .cloned()
+            .ok_or(Loi::Nhuong("thiếu tệp tờ"))?;
+        ds_nguon.push((ma_bo, to_file, id, sha, hien));
+    }
+    let mut bam = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(&ds_nguon, &mut bam);
+    let dau = std::hash::Hasher::finish(&bam);
+    let ma_bd = match du_lieu::lay_ma_bd(db.id, dau) {
+        Some(m) => m,
+        None => {
+            let mut tep_to: Vec<(String, Arc<Vec<u8>>)> = Vec::with_capacity(ds_nguon.len());
+            for (_, _, id, sha, hien) in &ds_nguon {
+                tep_to.push((hien.clone(), doc_to(&mut kn, *id, sha).await?));
+            }
+            let m = tinh(|| -> Kq<Arc<HashSet<String>>> {
+                let mut ma = HashSet::new();
+                for (hien, b) in &tep_to {
+                    let tj = to_v(b)?;
+                    for t in nhuong(tj.lay("thua").map_or(Ok(&[][..]), V::ds))? {
+                        let so = t.lay("so_thua").cloned().unwrap_or(V::Rong);
+                        let k = nhuong(bd::ma_to_thua(&V::from(hien.as_str()), &so))?;
+                        if !k.is_empty() {
+                            ma.insert(k);
+                        }
+                    }
+                }
+                Ok(Arc::new(ma))
+            })?;
+            du_lieu::cat_ma_bd(db.id, dau, Arc::clone(&m));
+            m
+        }
+    };
+    let than = tinh(|| -> Kq<Vec<u8>> {
         let tu_ban_do: HashSet<&str> = dl
             .moi_nk
             .ds
@@ -1208,14 +1273,6 @@ pub async fn can_quy_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             &V::Chu(dl.tdp.clone()),
             &tu_ban_do,
         ))?;
-        let (to_co, to_chinh, ten_chinh) = match &hc {
-            Some(h) => (ds_chu(&h.xep), ds_chu(&h.xep), V::from(TEN_HAI_CAP)),
-            None => (
-                ds_chu(&cb.ds_to()?),
-                ds_chu(cb.chinh.as_deref().map_or(&[], |c| cb.cua(c))),
-                V::from(cb.ten_bo(cb.chinh.as_deref())),
-            ),
-        };
         let mut con = 0_i64;
         let mut dong = Vec::with_capacity(ds.len());
         for r in &ds {
@@ -1234,18 +1291,67 @@ pub async fn can_quy_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             x.dat("chu", g("Chủ xác minh")?);
             dong.push(V::Tu(x));
         }
+        // Sheet con "không có số thửa trong tờ bản đồ": thửa sheet TDP (mọi sheet, trong phạm vi TDP) không có mã trên bản đồ.
+        let o = |r: &J, k: &str| match r.lay(k) {
+            Some(v) if du_lieu::co(v) => v.v(),
+            _ => V::from(""),
+        };
+        let mut kst: Vec<(&str, &J)> = Vec::new();
+        for (khoa, r) in &dl.gd1.ds {
+            if ma_bd.contains(khoa.as_ref()) || nhuong(bd::ngoai_pham_vi(&r.v(), &V::Chu(dl.tdp.clone())))? {
+                continue;
+            }
+            kst.push((khoa.as_ref(), r));
+        }
+        kst.sort_by(|a, b| khoa_sap(a.0).cmp(&khoa_sap(b.0)));
+        let khong_so_thua: Vec<V> = kst
+            .iter()
+            .map(|(khoa, r)| {
+                let mut x = Tu::default();
+                x.dat("ma", *khoa);
+                x.dat(
+                    "to",
+                    match r.lay("Số tờ bản đồ") {
+                        Some(v) => du_lieu::str_j(v)?,
+                        None => String::new(),
+                    },
+                );
+                x.dat("thua", o(r, "Số thứ tự thửa đất"));
+                let chu = o(r, "Tên chủ");
+                x.dat("chu", if chu.co() { chu } else { o(r, "Thông tin chủ") });
+                x.dat("loai_dat", o(r, "Mã loại đất"));
+                x.dat("dien_tich", o(r, "Diện tích"));
+                x.dat("sheet", o(r, "Sheet nguồn"));
+                x.dat("trang_thai_don", o(r, "Trạng thái đơn"));
+                Ok(V::Tu(x))
+            })
+            .collect::<Kq<_>>()?;
         let mut out = Tu::default();
         out.dat("co_buoc_1", !dl.dot.is_empty());
         out.dat("loi", "");
         out.dat("con", con);
         out.dat("tong", o::so_dem(ds.len()));
-        out.dat("to_co_ban_do", to_co);
-        out.dat("to_bo_chinh", to_chinh);
-        out.dat("ten_bo_chinh", ten_chinh);
+        out.dat("to_co_ban_do", ds_chu(&to_co));
+        out.dat("to_bo_chinh", ds_chu(&to_chinh));
+        out.dat("ten_bo_chinh", ten_chinh.as_str());
         out.dat("ds", dong);
+        out.dat("khong_so_thua", khong_so_thua);
         in_v(&V::Tu(out))
     })?;
     xong(kn, than).await
+}
+
+/// `ban_do._khoa_sap`: xếp mã tờ-thửa theo số tờ rồi số thửa.
+fn khoa_sap(k: &str) -> (i64, String, i64, String) {
+    let (a, b) = k.split_once('_').unwrap_or((k, ""));
+    let so = |x: &str| {
+        if py::isdigit(x) {
+            py::so_nguyen(x).unwrap_or(1_000_000_000)
+        } else {
+            1_000_000_000
+        }
+    };
+    (so(a), a.to_string(), so(b), b.to_string())
 }
 
 pub async fn tim_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {

@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sheet con "không có số thửa trong tờ bản đồ" trong thẻ Cần quy chủ
+  của trang Bản đồ (21/12/2026, Walter yêu cầu cho TDP Mỏ Thổ — làm
+  trong hệ thống, không sửa file Drive): tab thứ hai cạnh Cần quy
+  chủ, liệt kê thửa trong sheet TDP (Bước 1, mọi sheet, theo TDP /
+  cách xem đang chọn) mà mã tờ-thửa không có trong số thửa trên tờ
+  bản đồ (bộ chính, hoặc nguồn đầu từng tờ ở cách xem 2 cấp), lọc
+  theo tờ, bảng dùng chung BangDuLieu (phân trang mặc định 15 dòng).
+  Máy chủ so trong
+  `GET …/ban-do/can-quy-chu` (`khong_so_thua`, Python + Rust parity,
+  tập mã bản đồ nhớ theo dấu vân tay nguồn tờ). Thêm 1 test
+  (README 5295 → 5296 sau khi gộp main #1213–#1215).
 - Tên báo cáo OCR sang ISO (21/12/2026, #1041 phần còn lại): Bước 5
   (Python + Rust) xuất `BaoCao_ThuThap_OCR_..._<yyyy-mm-dd>_<HHmm>.xlsx`,
   báo cáo gom vào thư mục ngày `bao_cao_ocr/<yyyy-mm-dd>/` thay

@@ -64,6 +64,7 @@ _NHO_TO = OrderedDict()                 # (id tờ, sha256) → JSON tờ
 _NHO_DL = OrderedDict()                 # (id địa bàn, TDP) → (mốc, dữ liệu ghép)
 _NHO_GON = OrderedDict()                # (id địa bàn, TDP) → {'moc', 'to': {khóa: bytes}}
 _NHO_XD = OrderedDict()                 # (id địa bàn, dấu vân tay danh sách tờ) → [(tờ hiện, xứ đồng)] cho tim_chu
+_NHO_MA_BD = OrderedDict()              # (id địa bàn, dấu vân tay nguồn tờ) → tập mã tờ-thửa có trên bản đồ (sheet "không có số thửa")
 
 
 def loi():
@@ -437,12 +438,56 @@ def nhieu_to(phien, db, so_to, cach='', tdp='', bo_xem=''):
     return b'{"to":[' + b','.join(out) + b'],"loi_gd1":' + _json(dl['loi_gd1']) + b'}'
 
 
+def _ma_tren_ban_do(phien, db, bo, theo_bo, tep, hc):
+    """Tập mã tờ-thửa có số thửa trên tờ bản đồ của cách xem đang chọn: 2 cấp = nguồn đầu của từng tờ hiện (lớp chính của
+    GET /to), theo bộ = bộ chính. Nhớ theo dấu vân tay nguồn tờ (bộ, tờ, id, sha256, tờ hiện) như xứ đồng của tim_chu —
+    không nhớ thì mỗi lượt mở thẻ Cần quy chủ lại đọc JSON cả ~313 tờ."""
+    BD, _, paths = loi()
+    if hc:
+        nguon = [(ng[0]['bo'], ng[0]['to_cu'], str(t)) for t, ng in hc.items()]
+    elif bo['chinh']:
+        nguon = [(bo['chinh'], t, t) for t in theo_bo.get(bo['chinh'], [])]
+    else:
+        nguon = []
+    ds_nguon = [(ma_bo, to_file, *tep[(ma_bo, to_file)], hien) for ma_bo, to_file, hien in nguon]
+    khoa = (db.id, hashlib.sha256(repr(ds_nguon).encode()).hexdigest())
+    with _KHOA:
+        ma = _NHO_MA_BD.get(khoa)
+        if ma is not None:
+            _NHO_MA_BD.move_to_end(khoa)
+            return ma
+    ma = set()
+    for ma_bo, to_file, id_, sha, hien in ds_nguon:
+        for t in doc_to(phien, id_, sha).get('thua') or []:
+            k = BD.ma_to_thua(hien, t.get('so_thua'))
+            if k:
+                ma.add(k)
+    with _KHOA:
+        _NHO_MA_BD[khoa] = ma
+        while len(_NHO_MA_BD) > NHO_DL_TOI_DA:
+            _NHO_MA_BD.popitem(last=False)
+    return ma
+
+
+def _khong_so_thua(dl, ma_ban_do):
+    """Sheet con "không có số thửa trong tờ bản đồ" (21/12/2026): thửa trong sheet TDP (Bước 1, mọi sheet, trong phạm vi
+    TDP đang chọn) mà mã tờ-thửa không có trong tập số thửa trên bản đồ — so theo đúng mã, thửa cùng số ở tờ khác
+    không tính là có. Xếp theo tờ, thửa."""
+    BD, _, _ = loi()
+    out = [{'ma': khoa, 'to': str(r.get('Số tờ bản đồ', '')), 'thua': r.get('Số thứ tự thửa đất', ''),
+            'chu': r.get('Tên chủ') or r.get('Thông tin chủ') or '', 'loai_dat': r.get('Mã loại đất', ''),
+            'dien_tich': r.get('Diện tích', ''), 'sheet': r.get('Sheet nguồn', ''),
+            'trang_thai_don': r.get('Trạng thái đơn', '')}
+           for khoa, r in dl['gd1'].items() if khoa not in ma_ban_do and not BD.ngoai_pham_vi(r, dl['tdp'])]
+    return sorted(out, key=lambda r: BD._khoa_sap(r['ma']))
+
+
 def can_quy_chu(phien, db, cach='', tdp=''):
     """Như GET /api/ban-do/can-quy-chu (chế độ máy: 'Đã quy chủ' = Tên chủ đã phủ nhật ký; thửa Đất khác sửa trên bản đồ vẫn trong
-    danh sách)."""
+    danh sách). Kèm `khong_so_thua`: sheet con "không có số thửa trong tờ bản đồ" của thẻ (21/12/2026)."""
     BD, _, paths = loi()
     dl = du_lieu(phien, db.id, chon_tdp(phien, db, tdp))
-    bo, theo_bo, _ = cac_bo(phien, db.id)
+    bo, theo_bo, tep = cac_bo(phien, db.id)
     hc = hai_cap(db, bo, theo_bo, cach)
     to_hc = [str(t) for t in paths.sap_xep_to(hc)]
     tu_ban_do = {m for m, d in dl['moi_nk'].items() if 'Tên chủ' in d}
@@ -452,7 +497,8 @@ def can_quy_chu(phien, db, cach='', tdp=''):
             'to_bo_chinh': to_hc if hc else theo_bo.get(bo['chinh'], []) if bo['chinh'] else [],
             'ten_bo_chinh': TEN_HAI_CAP if hc else BD.ten_bo(bo, bo['chinh']),
             'ds': [{'ma': r['Mã tờ-thửa'], 'to': str(r['Tờ']), 'thua': r['Thửa'], 'loai_dat': r['Loại đất'], 'dien_tich': r['Diện tích'],
-                    'sheet': r['Sheet'], 'da_quy_chu': r['Đã quy chủ'], 'chu': r['Chủ xác minh']} for r in ds]}
+                    'sheet': r['Sheet'], 'da_quy_chu': r['Đã quy chủ'], 'chu': r['Chủ xác minh']} for r in ds],
+            'khong_so_thua': _khong_so_thua(dl, _ma_tren_ban_do(phien, db, bo, theo_bo, tep, hc))}
 
 
 def tim_chu(phien, db, q):
