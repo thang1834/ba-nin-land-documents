@@ -245,7 +245,7 @@ def test_ban_rust_khong_tra_usage_ghi_khong_ro(monkeypatch, anh):
     p = {'name': 'thu', 'kind': 'openai', 'base_url': 'http://127.0.0.1:9/v1', 'key_env': [KHOA_ENV], 'model': 'mo-hinh'}
     goc = [getattr(f, '__wrapped__', f) for f in (llm_ocr.transcribe, llm_ocr.thu_model, llm_ocr.kiem_ket_noi)]
     m = Gia()
-    tr, _, _ = llm_rust.chon(*goc, m=m, che_do='1')
+    tr, _, _ = llm_rust.chon(*goc, m=m, mode='1')
     with llm_ocr.dem_goi() as so:
         assert tr(anh, [p]) == ('chữ', 'thu:mo-hinh')
         m.tra = (None, 'thu: loi_khac HTTP 418', ['thu: loi_khac HTTP 418'])

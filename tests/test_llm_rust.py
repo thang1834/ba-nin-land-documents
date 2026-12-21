@@ -89,15 +89,15 @@ def ngu(monkeypatch):
 
 def test_tat_la_nguyen_ham():
     m = Gia()
-    assert LR.chon(TR, THU, KIEM, m=m, che_do='') == (TR, THU, KIEM)
-    assert LR.chon(TR, THU, KIEM, m=m, che_do='so') == (TR, THU, KIEM)
-    assert LR.chon(TR, THU, KIEM, m=object(), che_do='1') == (TR, THU, KIEM)      # module cũ, chưa có llm_*
+    assert LR.chon(TR, THU, KIEM, m=m, mode='') == (TR, THU, KIEM)
+    assert LR.chon(TR, THU, KIEM, m=m, mode='so') == (TR, THU, KIEM)
+    assert LR.chon(TR, THU, KIEM, m=object(), mode='1') == (TR, THU, KIEM)      # module cũ, chưa có llm_*
     assert m.goi == []
 
 
 def test_bat_goi_rust_va_ghi_log(khoa, anh, ngu):
     m = Gia(tra=(None, 'thu: loi_khac HTTP 418', ['thu: loi_khac HTTP 418']))
-    tr, _, _ = LR.chon(TR, THU, KIEM, m=m, che_do='1')
+    tr, _, _ = LR.chon(TR, THU, KIEM, m=m, mode='1')
     log = []
     assert tr('x.jpg', [nha()], log, 90, 'hỏi', 600) == (None, 'thu: loi_khac HTTP 418')
     assert log == [['thu: loi_khac HTTP 418']]
@@ -117,7 +117,7 @@ def test_model_nho_va_nho_dem_prompt(khoa, anh, ngu, monkeypatch):
     """PC-8 bước hai (cờ tắt sẵn): model= (config.LLM_MODEL_NHO) đổi tên model gửi bản Rust; config.LLM_NHO_DEM_PROMPT bật thì
     transcribe để bản Python làm (cầu chưa đưa cờ câu lệnh thành tin system)."""
     m = Gia(tra=('chữ', 'thu:nho', []))
-    tr, _, _ = LR.chon(TR, THU, KIEM, m=m, che_do='1')
+    tr, _, _ = LR.chon(TR, THU, KIEM, m=m, mode='1')
     assert tr('x.jpg', [nha()], model='nho') == ('chữ', 'thu:nho')
     assert m.goi[0][1][0] == [('thu', 'openai', 'http://127.0.0.1:9/v1', 'nho', KHOA)]
     import config
@@ -132,7 +132,7 @@ def test_model_nho_va_nho_dem_prompt(khoa, anh, ngu, monkeypatch):
 def test_nhuong_python_truoc_khi_goi(khoa, anh, ngu, monkeypatch, p):
     """https:// (bản Rust không có TLS), kind lạ, tên không phải chuỗi: bản Python làm cả lượt."""
     m = Gia(tra=('rust', 'x', []))
-    tr, thu, kiem = LR.chon(TR, THU, KIEM, m=m, che_do='1')
+    tr, thu, kiem = LR.chon(TR, THU, KIEM, m=m, mode='1')
     monkeypatch.setattr(LO, 'requests', None)       # bản Python gửi thì hỏng ngay ở requests.post — biết là đã nhường
     for f, a in ((tr, ('x.jpg', [p])), (thu, ([p],)), (kiem, ([p],))):
         if f is not tr and p['kind'] == 'la' and isinstance(p['name'], str):
@@ -145,7 +145,7 @@ def test_nhuong_python_truoc_khi_goi(khoa, anh, ngu, monkeypatch, p):
 def test_khong_khoa_va_khong_chac(monkeypatch, anh, ngu):
     monkeypatch.delenv('BANIN_KHOA_GIA', raising=False)
     m = Gia(tra=('rust', 'x', []))
-    tr, thu, kiem = LR.chon(TR, THU, KIEM, m=m, che_do='1')
+    tr, thu, kiem = LR.chon(TR, THU, KIEM, m=m, mode='1')
     assert tr('x.jpg', [nha()]) == TR('x.jpg', [nha()])
     assert thu([]) == (False, 'khong_khoa', 'chưa có khóa API')
     assert m.goi == []
@@ -164,7 +164,7 @@ def test_khong_khoa_va_khong_chac(monkeypatch, anh, ngu):
 
 def test_thu_va_kiem_tra_ve(khoa):
     m = Gia(tra=(False, 'het_han_muc', 'thu: het_han_muc HTTP 429: x'))
-    _, thu, kiem = LR.chon(TR, THU, KIEM, m=m, che_do='1')
+    _, thu, kiem = LR.chon(TR, THU, KIEM, m=m, mode='1')
     assert thu([nha()]) == (False, 'het_han_muc', 'thu: het_han_muc HTTP 429: x')
     m.tra = (True, '', 'thu')
     assert thu([nha()], 7) == (True, '', 'thu')
@@ -408,7 +408,7 @@ def _cong_dong():
 @pytest.fixture
 def hai_ban(m, may, khoa, anh, ngu, monkeypatch):
     """Chạy cùng một lời gọi bằng bản Python rồi bản Rust trên cùng kịch bản → kết quả + dấu vết của từng bản."""
-    tr, thu, kiem = LR.chon(TR, THU, KIEM, m=m, che_do='1')
+    tr, thu, kiem = LR.chon(TR, THU, KIEM, m=m, mode='1')
     ban = {'py': (TR, THU, KIEM), 'rust': (tr, thu, kiem)}
 
     def chay(kich_ban, goi, cho=5):
