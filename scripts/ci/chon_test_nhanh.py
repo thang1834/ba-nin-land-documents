@@ -19,7 +19,8 @@ TU_KHOA = {
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
 # không phải cổng kiểm/dựng: Kiểm tổng không kiểm được YAML của chúng nên ánh xạ
 # tới test kiểm cấu hình .github. Workflow cổng/dựng (kiem, kiem-nhanh riêng ở
-# dưới, rust, dung-dist, arm64, vbdlis) và workflow lạ vẫn can_kiem_tong.
+# dưới, rust, arm64, vbdlis) và workflow lạ vẫn can_kiem_tong. dung-dist ánh xạ
+# test cấu hình .github từ 21/12/2026: test khóa nó không đẩy thẳng main (Protect main).
 CAU_HINH_GITHUB = {
     ".github/dependabot.yml", ".github/labeler.yml", ".gitleaksignore",
     ".github/workflows/gan-nhan-pr.yml", ".github/workflows/quet-bao-mat.yml",
@@ -27,6 +28,7 @@ CAU_HINH_GITHUB = {
     ".github/workflows/cap-nhat-branch.yml", ".github/workflows/bao-ci-pr.yml",
     ".github/workflows/dong-bo-project.yml", ".github/workflows/dong-issue.yml",
     ".github/workflows/tao-issue-flake.yml", ".github/workflows/vbdlis.yml",
+    ".github/workflows/dung-dist.yml",
 }
 
 # Thư mục crate khác tên package cargo: crates/py là package banin_loi_py

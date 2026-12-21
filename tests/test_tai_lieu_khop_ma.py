@@ -85,7 +85,9 @@ def _muc(text):
 
 
 def _co_trong(text):
-    return set(re.findall(r'(?<![\w-])--[a-z][a-z0-9-]*', text))
+    # `--gtdd-*` là biến CSS token giao diện (docs/giao-dien.md), không phải cờ argparse —
+    # loại theo tiền tố để token mới không phải thêm allowlist từng tên.
+    return {c for c in re.findall(r'(?<![\w-])--[a-z][a-z0-9-]*', text) if not c.startswith('--gtdd-')}
 
 
 # Cờ dùng chung mọi script, tả một lần — không bắt nhắc lại ở từng mục script
@@ -155,12 +157,6 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--now': 'tham số của systemctl enable/disable --now (docs/quan-tri-may-chu.md mục kho tệp: tắt/bật timer kho Drive)',
     '--no-pager': 'tham số của journalctl (docs/kt1-so-rust.md: xuất nhật ký cửa banin-cua ra cua.log)',
     '--role': 'tham số của pg_restore (pg_restore --role banin, docs/quan-tri-may-chu.md mục 3: khôi phục CSDL)',
-    '--gtdd-bong-keo': 'biến CSS token bóng vạch kéo so sánh bản đồ (docs/giao-dien.md, #1049), không phải cờ dòng lệnh',
-    '--gtdd-bong-nut-keo': 'biến CSS token bóng nút tròn vạch kéo bản đồ (docs/giao-dien.md, #1049), không phải cờ dòng lệnh',
-    '--gtdd-bong-cot-duoi': 'biến CSS token bóng cột phải bản đồ màn hẹp (docs/giao-dien.md, #1049), không phải cờ dòng lệnh',
-    '--gtdd-thoi-luong-nhanh': 'biến CSS token thời lượng chuyển tiếp nhanh (docs/giao-dien.md, #1049), không phải cờ dòng lệnh',
-    '--gtdd-thoi-luong-nhan': 'biến CSS token thời lượng nháy nền câu hướng dẫn (docs/giao-dien.md, #1049), không phải cờ dòng lệnh',
-    '--gtdd-cham-toi-thieu': 'biến CSS token cỡ chạm tối thiểu (docs/giao-dien.md, #1049), không phải cờ dòng lệnh',
 }
 
 
