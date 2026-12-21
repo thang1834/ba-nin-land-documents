@@ -213,6 +213,17 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    file, hàm công khai parity Rust/UI (`dat_kinh_gui`/`kinh_gui_*`/
    `dia_danh_mac_dinh`/`bo_vien_o`/`dien_tich_in`…), khóa thửa và
    chữ in trên đơn giữ nguyên.
+
+   Đợt 23 (22/12/2026): `scripts/quy_chu.py` — định danh nội bộ
+   sang tiếng Anh (`BATCH_WAIT_SECONDS`/`RETRY_SECONDS`,
+   `_JOURNAL_LOCK`/`_FILE_LOCK`/`_MARKS`, `_open_journal`/
+   `_write_journal`/`_by_time`/`_save_temp`/`_backup_daily`/
+   `_header_row`/`_apply_file`, `_STATE`/`_EVENT`/`_THREAD`/`_run`);
+   test cập nhật `_THREAD`/`_MARKS`. Tên file, hàm/hằng công khai
+   (`doc_nhat_ky`/`ghi_nhat_ky`/`moi_nhat`/`ngoai_danh_sach`/`ap_dung`/
+   `xep_ghi`/`trang_thai`/`dung_ghi_nen`, `COT_SUA`/`COT_MA`/
+   `NGOAI_DS`), khóa cột nhật ký, tên sheet, khóa kết quả và câu
+   lỗi giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

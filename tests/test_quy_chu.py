@@ -188,10 +188,10 @@ def test_luong_ghi_nen_khong_chet_voi_loi_la(tmp_path, monkeypatch, capsys):
     cho(lambda: len(lan) == 1 and not QC.trang_thai()['dang'])
     tt = QC.trang_thai()
     assert tt['loi'].startswith('Chưa ghi được vào PHAN_LOAI_DAT.xlsx: nhat_ky_quy_chu.xlsx hỏng') and tt['cho'] == 0
-    assert QC._LUONG[0].is_alive()
+    assert QC._THREAD[0].is_alive()
     QC.xep_ghi(f, tmp_path / 'nk.xlsx')
     cho(lambda: len(lan) == 2 and not QC.trang_thai()['dang'])
-    assert 'lỗi không lường trước' in QC.trang_thai()['loi'] and QC._LUONG[0].is_alive()
+    assert 'lỗi không lường trước' in QC.trang_thai()['loi'] and QC._THREAD[0].is_alive()
     assert 'KeyError' in capsys.readouterr().err
     QC.xep_ghi(f, tmp_path / 'nk.xlsx')
     cho(lambda: len(lan) == 3 and QC.trang_thai()['xong_luc'] and not QC.trang_thai()['loi'])
@@ -218,7 +218,7 @@ def test_ap_dung_khong_de_file_bi_thay_trong_luc_save(tmp_path, monkeypatch):
         QC.ap_dung(pl, nk, 'Bích Động')
     monkeypatch.undo()
     assert _o(pl, 'TỔNG HỢP', '1_2', 'Ghi chú') == ['bản Bước 1 mới'] and _o(pl, 'TỔNG HỢP', '1_3', 'Mã tờ-thửa') == ['1_3']
-    assert not list(tmp_path.glob('*.tmp')) and str(pl) not in QC._MOC
+    assert not list(tmp_path.glob('*.tmp')) and str(pl) not in QC._MARKS
     assert QC.ap_dung(pl, nk, 'Bích Động')['o'] == 1                       # luồng nền thử lại: áp lên bản Bước 1 mới
     assert _o(pl, 'TỔNG HỢP', '1_2', 'Tên chủ') == ['A'] and _o(pl, 'TỔNG HỢP', '1_2', 'Ghi chú') == ['bản Bước 1 mới']
 
