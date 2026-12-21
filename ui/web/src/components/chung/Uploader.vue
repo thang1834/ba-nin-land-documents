@@ -8,6 +8,7 @@ import { computed, ref } from 'vue'
 import type { LoiApi } from '../../api/client'
 import { tuInput, type KetQuaLo, type TepChon } from '../../api/tai-len'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 
 const props = withDefaults(defineProps<{
   gui: (ds: TepChon[], tienDo: (da: number, tong: number) => void) => Promise<KetQuaLo<unknown>>
@@ -18,7 +19,7 @@ const props = withDefaults(defineProps<{
   goiY?: string
   nhanNut?: string
   cauDang?: string
-}>(), { kieu: 'menu', chinh: false, khoa: '', goiY: '', nhanNut: '⬆ Tải lên', cauDang: 'Đang tải {n} file…' })
+}>(), { kieu: 'menu', chinh: false, khoa: '', goiY: '', nhanNut: undefined, cauDang: undefined })
 
 const emit = defineEmits<{ xong: [ketQua: unknown[], quaLon: TepChon[]]; loi: [loi: LoiApi]; batDau: []; dangTai: [dang: boolean] }>()
 
@@ -60,10 +61,10 @@ function chon(e: Event, thuMuc: boolean) {
 }
 
 const menu = computed(() => [[
-  { label: 'Chọn File', icon: bieuTuong('draft'), onSelect: () => oFile.value?.click() },
-  { label: 'Chọn Thư mục', icon: bieuTuong('folder'), onSelect: () => oThuMuc.value?.click() },
+  { label: chu('chung.chon_file'), icon: bieuTuong('draft'), onSelect: () => oFile.value?.click() },
+  { label: chu('chung.chon_thu_muc'), icon: bieuTuong('folder'), onSelect: () => oThuMuc.value?.click() },
 ]])
-const cau = computed(() => props.cauDang.replace('{n}', String(soDang.value)))
+const cau = computed(() => (props.cauDang ?? chu('chung.tai_len_dang')).replace('{n}', String(soDang.value)))
 </script>
 
 <template>
@@ -74,13 +75,13 @@ const cau = computed(() => props.cauDang.replace('{n}', String(soDang.value)))
       <UDropdownMenu :items="menu" :disabled="!!khoa || dang" :content="{ align: 'start' }">
         <UTooltip :text="goiY" :disabled="!goiY">
           <UButton :icon="bieuTuong('attach_file')" color="neutral" variant="outline" :disabled="!!khoa || dang" :loading="dang"
-                   :aria-label="goiY || 'Tải lên'" />
+                   :aria-label="goiY || chu('chung.tai_len')" />
         </UTooltip>
       </UDropdownMenu>
     </template>
     <template v-else>
       <UTooltip :text="khoa || goiY" :disabled="!(khoa || goiY)">
-        <UButton :label="nhanNut" :icon="bieuTuong('upload')" :color="chinh ? 'primary' : 'neutral'" :variant="chinh ? 'solid' : 'outline'"
+        <UButton :label="nhanNut ?? chu('chung.tai_len_nut')" :icon="bieuTuong('upload')" :color="chinh ? 'primary' : 'neutral'" :variant="chinh ? 'solid' : 'outline'"
                  :disabled="!!khoa || dang" :loading="dang" @click="oFile?.click()" />
       </UTooltip>
     </template>
