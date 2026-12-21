@@ -24,6 +24,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   PR/Kiểm nhanh/Tự gộp PR xử lý như mọi PR `claude/*`; selector
   Kiểm nhanh ánh xạ workflow này tới test cấu hình `.github` kèm
   test khóa không còn `HEAD:main`. README cập nhật số lượng 5303 → 5304.
+  Kèm sửa `test_tai_lieu_khop_ma`: token CSS `--gtdd-*` trong
+  `docs/giao-dien.md` không còn bị hiểu là cờ argparse (loại theo tiền
+  tố, bỏ allowlist từng token).
+
+- Tên tiếng Anh đợt 10 theo mô-đun (#1045, 21/12/2026):
+  `scripts/don_anh_trang.py` + `tests/test_don_anh_trang.py` chuyển
+  định danh nội bộ sang tiếng Anh (`scan`/`_page_count`, tham số
+  `batch_id`/`all_batches`/`dry_run`, tên test tiếng Anh). Không đổi
+  tên file, cờ CLI (`--dot`/`--phien`/`--tat-ca`/`--thu` qua `dest=`
+  tường minh), dòng in tiếng Việt, mã thoát hay quy tắc chỉ xóa ảnh
+  dựng lại được từ PDF; tên nhập từ `config`/`lenh_rust` giữ nguyên
+  chờ đợt riêng. Không thêm/bỏ test, README giữ nguyên.
 
 - Tên tiếng Anh đợt 8 theo mô-đun (#1045, 21/12/2026):
   `scripts/don_cu.py` + `tests/test_don_cu.py` chuyển định danh nội bộ
@@ -70,6 +82,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `dat`/`loi`/`dong`…), tên sheet/cột hay tên nhập từ `config`
   (`duong_dan`/`thu_muc_dot`/`chon_dia_ban` — chờ đợt riêng của
   mô-đun đó). Không thêm/bỏ test, README giữ nguyên.
+
+- English identifiers đợt 9 (21/12/2026, issue #1045):
+  `scripts/kt1_so.py` + `tests/test_kt1_so.py` định danh nội bộ sang
+  tiếng Anh (`ALLOWED_ROUTES`/`MAX_REQUESTS_PER_RUN`/`RouteStats`/
+  `LogCounts`, `count_log`/`kt1_verdict`/`kt1_csv_verdict`/
+  `read_kt1_csv`/`plan_controlled_runs`/`run_controlled`, tên test
+  tiếng Anh); giữ nguyên tên file, cờ CLI tiếng Việt (ghim `dest=` +
+  `metavar=` nên `--help` giống hệt từng byte), cột CSV
+  `tuyen,ngay,nguon,so_khop,so_lech,so_5xx`, biến môi trường
+  `BANIN_KT1_CHOT`/`BANIN_KT1_COOKIE`, header `X-Banin-KT1` và toàn bộ
+  chuỗi báo cáo tiếng Việt. Không thêm/bỏ test (14 test), README giữ
+  nguyên.
 
 - Nhãn PR tự động sang tiếng Anh (21/12/2026): toàn bộ nhãn repo đã đổi
   sang tiếng Anh (ban-do→map, giao-dien→ui, tai-lieu→documentation…),

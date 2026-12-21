@@ -10,13 +10,13 @@ import sys
 
 import pytest
 
-_GOC = os.path.join(os.path.dirname(__file__), "..")
-_spec = importlib.util.spec_from_file_location("kt1_so", os.path.join(_GOC, "scripts", "kt1_so.py"))
+_ROOT = os.path.join(os.path.dirname(__file__), "..")
+_spec = importlib.util.spec_from_file_location("kt1_so", os.path.join(_ROOT, "scripts", "kt1_so.py"))
 kt1 = importlib.util.module_from_spec(_spec)
 sys.modules["kt1_so"] = kt1
 _spec.loader.exec_module(kt1)
 
-NHAT_KY_MAU = [
+SAMPLE_LOG = [
     "2026-12-12T13:56:37+00:00 may-chu-thu banin-may-chu[73786]: cửa: công tắc: 3 tuyến Rust, 97 chạy kèm để so, 189 về Python · mã c15e99b106bf7414",
     "2026-12-14T03:22:12+00:00 may-chu-thu banin-may-chu[138207]: cửa: LỆCH GET /api/v1/dia-ban/{id}/ban-do/to: $.xu_dong chỉ có ở một bên · mã 07b0e6e1d0f75110",
     "2026-12-15T13:58:27+00:00 may-chu-thu banin-may-chu[203411]: cửa: LỆCH GET /api/v1/suc-khoe: mã 502 / 200 · mã bef37bd0715d8cb3",
@@ -27,52 +27,52 @@ NHAT_KY_MAU = [
 ]
 
 
-def test_dem_lech_nhuong_5xx_theo_tuyen():
-    kq = kt1.dem_nhat_ky(NHAT_KY_MAU)
-    assert kq.theo_tuyen["GET /api/v1/suc-khoe"].lech == 1
-    assert kq.theo_tuyen["GET /api/v1/dia-ban/{id}/ban-do/to"].lech == 1
-    assert kq.theo_tuyen["GET /api/v1/dia-ban"].nhuong == 1
-    assert kq.theo_tuyen["POST /api/v1/tiep-nhan/472/trang"].loi_5xx_ghi_log == 1
+def test_counts_mismatches_yields_5xx_by_route():
+    counts = kt1.count_log(SAMPLE_LOG)
+    assert counts.by_route["GET /api/v1/suc-khoe"].mismatches == 1
+    assert counts.by_route["GET /api/v1/dia-ban/{id}/ban-do/to"].mismatches == 1
+    assert counts.by_route["GET /api/v1/dia-ban"].yields == 1
+    assert counts.by_route["POST /api/v1/tiep-nhan/472/trang"].logged_5xx == 1
     # Yêu cầu chậm 200 không thành thống kê lệch/5xx.
-    assert "GET /api/v1/dia-ban/9/don" not in kq.theo_tuyen
-    assert "3 tuyến Rust, 97 chạy kèm để so" in kq.cong_tac_cuoi
+    assert "GET /api/v1/dia-ban/9/don" not in counts.by_route
+    assert "3 tuyến Rust, 97 chạy kèm để so" in counts.last_switch
 
 
-def test_ket_luan_khong_dat_khi_con_lech():
-    tk = kt1.ThongKeTuyen(lech=8)
-    assert kt1.ket_luan_kt1(tk, 100).startswith("KHÔNG ĐẠT")
+def test_verdict_fails_while_mismatches_remain():
+    stats = kt1.RouteStats(mismatches=8)
+    assert kt1.kt1_verdict(stats, 100).startswith("KHÔNG ĐẠT")
 
 
-def test_ket_luan_chua_du_bang_chung_khi_khong_co_bo_dem():
+def test_verdict_insufficient_evidence_without_counter():
     # 0 lệch trong nhật ký KHÔNG đủ kết luận đạt: cửa không đếm lượt so khớp.
-    assert kt1.ket_luan_kt1(kt1.ThongKeTuyen(), None).startswith("CHƯA ĐỦ BẰNG CHỨNG")
-    assert kt1.ket_luan_kt1(kt1.ThongKeTuyen(), 19).startswith("CHƯA ĐỦ —")
-    assert kt1.ket_luan_kt1(kt1.ThongKeTuyen(), 20).startswith("ĐẠT phần lượt so")
+    assert kt1.kt1_verdict(kt1.RouteStats(), None).startswith("CHƯA ĐỦ BẰNG CHỨNG")
+    assert kt1.kt1_verdict(kt1.RouteStats(), 19).startswith("CHƯA ĐỦ —")
+    assert kt1.kt1_verdict(kt1.RouteStats(), 20).startswith("ĐẠT phần lượt so")
 
 
-def test_ke_hoach_chi_get_cho_phep_va_gioi_han_so_lan():
-    ke_hoach = kt1.ke_hoach_tao_luot("https://banin.id.vn", 9, 5)
-    assert ke_hoach.count("https://banin.id.vn/api/v1/suc-khoe") == 5
-    assert ke_hoach.count("https://banin.id.vn/api/v1/dia-ban/9/vbdlis/cau-hinh") == 5
+def test_plan_only_allowed_gets_and_run_limit():
+    plan = kt1.plan_controlled_runs("https://banin.id.vn", 9, 5)
+    assert plan.count("https://banin.id.vn/api/v1/suc-khoe") == 5
+    assert plan.count("https://banin.id.vn/api/v1/dia-ban/9/vbdlis/cau-hinh") == 5
     with pytest.raises(ValueError):
-        kt1.ke_hoach_tao_luot("https://banin.id.vn", 9, kt1.SO_LAN_TOI_DA + 1)
+        kt1.plan_controlled_runs("https://banin.id.vn", 9, kt1.MAX_REQUESTS_PER_RUN + 1)
     with pytest.raises(ValueError):
-        kt1.ke_hoach_tao_luot("http://banin.id.vn", 9, 5)
+        kt1.plan_controlled_runs("http://banin.id.vn", 9, 5)
 
 
-def test_chay_dung_ngay_khi_khac_200_va_gan_nhan():
-    da_goi = []
+def test_run_stops_on_non_200_and_labels_requests():
+    calls = []
 
-    def mo_gia(yeu_cau):
-        da_goi.append((yeu_cau.full_url, yeu_cau.get_method(), yeu_cau.get_header("X-banin-kt1")))
-        return 200 if len(da_goi) < 2 else 503
+    def fake_opener(request):
+        calls.append((request.full_url, request.get_method(), request.get_header("X-banin-kt1")))
+        return 200 if len(calls) < 2 else 503
 
-    ket_qua = kt1.chay_tao_luot(["https://x/api/v1/suc-khoe"] * 5, None, mo_url=mo_gia, ngu=lambda _: None)
-    assert len(ket_qua) == 2
-    assert all(phuong_thuc == "GET" and nhan == "so-co-kiem-soat" for _, phuong_thuc, nhan in da_goi)
+    results = kt1.run_controlled(["https://x/api/v1/suc-khoe"] * 5, None, opener=fake_opener, sleep=lambda _: None)
+    assert len(results) == 2
+    assert all(method == "GET" and label == "so-co-kiem-soat" for _, method, label in calls)
 
 
-def test_main_dry_run_khong_can_chot_va_chay_that_bi_chan(monkeypatch, capsys):
+def test_main_dry_run_needs_no_approval_and_real_run_is_blocked(monkeypatch, capsys):
     monkeypatch.delenv("BANIN_KT1_CHOT", raising=False)
     assert kt1.main(["--tao-luot", "--goc", "https://banin.id.vn", "--dia-ban", "9"]) == 0
     assert "Dry-run" in capsys.readouterr().out
@@ -80,92 +80,92 @@ def test_main_dry_run_khong_can_chot_va_chay_that_bi_chan(monkeypatch, capsys):
     assert kt1.main(["--tao-luot", "--chay", "--goc", "https://banin.id.vn"]) == 2
 
 
-def test_doc_so_do_csv():
-    assert kt1.doc_so_do_csv("tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,980,1\n") == {
+def test_read_request_counts_csv():
+    assert kt1.read_request_counts_csv("tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,980,1\n") == {
         "GET /api/v1/suc-khoe": 980
     }
 
 
-def test_doc_kt1_csv_suc_khoe_bo_hang_that_health_check():
-    csv_kt1 = (
+def test_read_kt1_csv_health_drops_real_health_check_rows():
+    kt1_csv_text = (
         "tuyen,ngay,nguon,so_khop,so_lech,so_5xx\n"
         "GET /api/v1/suc-khoe,2026-12-16,that,17280,0,0\n"  # health-check Caddy: không tính
         "GET /api/v1/suc-khoe,2026-12-16,kiem_soat,7,0,0\n"
         "GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh,2026-12-16,that,3,0,0\n"
         "GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh,2026-12-16,kiem_soat,7,0,0\n"
     )
-    theo = kt1.doc_kt1_csv(csv_kt1)
-    assert theo["GET /api/v1/suc-khoe"] == {"2026-12-16": (7, 0, 0)}
-    assert theo["GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh"] == {"2026-12-16": (10, 0, 0)}
+    by_route = kt1.read_kt1_csv(kt1_csv_text)
+    assert by_route["GET /api/v1/suc-khoe"] == {"2026-12-16": (7, 0, 0)}
+    assert by_route["GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh"] == {"2026-12-16": (10, 0, 0)}
 
 
-def test_gate_csv_chuoi_sach_reset_sau_ngay_lech():
+def test_gate_csv_clean_streak_resets_after_mismatch_day():
     # Lệch ngày 14 làm lại chuỗi: chỉ 15+16+17 sạch, đủ 20 lượt / 3 ngày.
-    theo_ngay = {
+    by_day = {
         "2026-12-13": (50, 0, 0),
         "2026-12-14": (9, 1, 0),
         "2026-12-15": (7, 0, 0),
         "2026-12-16": (7, 0, 0),
         "2026-12-17": (6, 0, 0),
     }
-    assert kt1.ket_luan_kt1_csv(theo_ngay).startswith("ĐẠT gate đếm — 20 lượt khớp / 3 ngày sạch")
+    assert kt1.kt1_csv_verdict(by_day).startswith("ĐẠT gate đếm — 20 lượt khớp / 3 ngày sạch")
     # 5xx cũng reset chuỗi như lệch.
-    theo_ngay["2026-12-16"] = (7, 0, 1)
-    assert kt1.ket_luan_kt1_csv(theo_ngay).startswith("CHƯA ĐỦ — chuỗi sạch hiện tại 6/20")
+    by_day["2026-12-16"] = (7, 0, 1)
+    assert kt1.kt1_csv_verdict(by_day).startswith("CHƯA ĐỦ — chuỗi sạch hiện tại 6/20")
 
 
-def test_gate_csv_du_luot_nhung_thieu_ngay_chua_dat():
-    theo_ngay = {"2026-12-16": (25, 0, 0), "2026-12-17": (25, 0, 0)}
-    assert kt1.ket_luan_kt1_csv(theo_ngay).startswith("CHƯA ĐỦ — chuỗi sạch hiện tại 50/20 lượt khớp, 2/3 ngày")
+def test_gate_csv_enough_runs_but_too_few_days_fails():
+    by_day = {"2026-12-16": (25, 0, 0), "2026-12-17": (25, 0, 0)}
+    assert kt1.kt1_csv_verdict(by_day).startswith("CHƯA ĐỦ — chuỗi sạch hiện tại 50/20 lượt khớp, 2/3 ngày")
 
 
-def test_tran_10_la_tong_moi_lan_chay_khong_phai_moi_tuyen():
+def test_cap_10_is_total_per_run_not_per_route():
     # 2 tuyến x 6 = 12 yêu cầu: vượt trần 10/lần chạy đã hứa trong docstring.
     with pytest.raises(ValueError):
-        kt1.ke_hoach_tao_luot("https://banin.id.vn", 9, 6)
-    assert len(kt1.ke_hoach_tao_luot("https://banin.id.vn", 9, 5)) == 10
-    assert len(kt1.ke_hoach_tao_luot("https://banin.id.vn", None, 10)) == 10
+        kt1.plan_controlled_runs("https://banin.id.vn", 9, 6)
+    assert len(kt1.plan_controlled_runs("https://banin.id.vn", 9, 5)) == 10
+    assert len(kt1.plan_controlled_runs("https://banin.id.vn", None, 10)) == 10
 
 
-def test_chay_that_http_error_va_mat_mang_deu_dung():
+def test_run_http_error_and_network_loss_both_stop():
     import urllib.error
 
-    def mo_503(yeu_cau):
-        raise urllib.error.HTTPError(yeu_cau.full_url, 503, "busy", None, None)
+    def opener_503(request):
+        raise urllib.error.HTTPError(request.full_url, 503, "busy", None, None)
 
-    assert kt1.chay_tao_luot(["https://x/api/v1/suc-khoe"] * 3, None, mo_url=mo_503, ngu=lambda _: None) == [
+    assert kt1.run_controlled(["https://x/api/v1/suc-khoe"] * 3, None, opener=opener_503, sleep=lambda _: None) == [
         ("https://x/api/v1/suc-khoe", 503)
     ]
 
-    def mo_mat_mang(yeu_cau):
+    def opener_offline(request):
         raise urllib.error.URLError("khong toi duoc")
 
-    assert kt1.chay_tao_luot(["https://x/api/v1/suc-khoe"] * 3, None, mo_url=mo_mat_mang, ngu=lambda _: None) == [
+    assert kt1.run_controlled(["https://x/api/v1/suc-khoe"] * 3, None, opener=opener_offline, sleep=lambda _: None) == [
         ("https://x/api/v1/suc-khoe", 0)
     ]
 
 
-def test_csv_hong_bi_tu_choi_thay_vi_ket_luan_sai():
-    dau = "tuyen,ngay,nguon,so_khop,so_lech,so_5xx\n"
+def test_broken_csv_rejected_instead_of_wrong_verdict():
+    header = "tuyen,ngay,nguon,so_khop,so_lech,so_5xx\n"
     with pytest.raises(ValueError):
-        kt1.doc_kt1_csv(dau + "GET /api/v1/suc-khoe,17/12/2026,kiem_soat,7,0,0\n")
+        kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,17/12/2026,kiem_soat,7,0,0\n")
     with pytest.raises(ValueError):
-        kt1.doc_kt1_csv(dau + "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,7,-1,0\n")
+        kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,7,-1,0\n")
     with pytest.raises(ValueError):
-        kt1.doc_kt1_csv(dau + "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,bay,0,0\n")
+        kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,bay,0,0\n")
 
 
-def test_bao_cao_kt1_csv_khong_con_ket_luan_mau_thuan_va_liet_ke_tuyen_thieu():
-    kq = kt1.dem_nhat_ky(NHAT_KY_MAU)
-    theo = kt1.doc_kt1_csv(
+def test_report_kt1_csv_no_contradictory_verdict_and_lists_missing_route():
+    counts = kt1.count_log(SAMPLE_LOG)
+    by_route = kt1.read_kt1_csv(
         "tuyen,ngay,nguon,so_khop,so_lech,so_5xx\n"
         "GET /api/v1/suc-khoe,2026-12-15,kiem_soat,7,0,0\n"
         "GET /api/v1/suc-khoe,2026-12-16,kiem_soat,7,0,0\n"
         "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,6,0,0\n"
     )
-    bao_cao = kt1.in_bao_cao(kq, kt1=theo)
+    report = kt1.render_report(counts, kt1=by_route)
     # Bảng nhật ký dùng kết luận CSV cho suc-khoe, không còn "chưa có kt1-csv" mâu thuẫn với dòng ĐẠT ở trên.
-    dong_suc_khoe = [d for d in bao_cao.splitlines() if d.startswith("GET /api/v1/suc-khoe")][0]
-    assert "ĐẠT gate đếm" in dong_suc_khoe
+    health_line = [d for d in report.splitlines() if d.startswith("GET /api/v1/suc-khoe")][0]
+    assert "ĐẠT gate đếm" in health_line
     # Tuyến ứng viên chưa có hàng đếm vẫn hiện rõ 0/20 thay vì biến mất khỏi báo cáo.
-    assert "GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh: CHƯA ĐỦ — chưa có hàng nào" in bao_cao
+    assert "GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh: CHƯA ĐỦ — chưa có hàng nào" in report
