@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 19 theo mô-đun (#1045, 22/12/2026):
+  `scripts/xuat_dia_ban_app.py` chuyển định danh nội bộ sang tiếng
+  Anh (`exit_code`/`parser`/`args`, `output`/`root` qua
+  `dest=`/`metavar=` tường minh, `config_data`/`temp`/`item`).
+  Không đổi tên file, cờ CLI `--ra`/`--goc` + metavar `RA`/`GOC`
+  (`--help` giống hệt từng byte), khóa JSON, dòng in, mã thoát,
+  hậu tố file tạm `.tam` hay tên nhập từ `config`/`lenh_rust`.
+  Không thêm/bỏ test, README giữ nguyên.
+
+
 - Sửa đếm mục xóa sót sau đợt 18 (#1045, 22/12/2026): dòng tổng kết
   của `scripts/chuyen_cau_truc_du_lieu.py` sau `--xac-nhan` còn so
   loại việc với chuỗi cũ `"xoa"` trong khi `plan()` đã trả
