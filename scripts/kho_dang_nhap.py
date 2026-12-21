@@ -31,71 +31,71 @@ from kho.loi import KhoLoi  # noqa: E402
 OK, WARN, ERR = '✓', '⚠', '✗'
 
 
-def dang_nhap():
-    kho_email = config.kho_email()
-    if not kho_email:
+def sign_in():
+    vault_email = config.kho_email()
+    if not vault_email:
         print(f'{ERR} Chưa có Gmail tài khoản kho (config.KHO_EMAIL_MAC_DINH hoặc biến GTDD_KHO_EMAIL)')
         return 1
-    creds = xac_thuc.dang_nhap_trinh_duyet(email_goi_y=kho_email)
+    creds = xac_thuc.dang_nhap_trinh_duyet(email_goi_y=vault_email)
     email = DriveRest(xac_thuc.phien_tu_creds(creds)).about(fields='user(emailAddress)')['user']['emailAddress']
-    if email.casefold() != kho_email.casefold():
-        print(f'{ERR} Vừa đăng nhập {email}, không phải tài khoản kho {kho_email} — KHÔNG lưu token. Chạy lại và chọn đúng tài khoản.')
+    if email.casefold() != vault_email.casefold():
+        print(f'{ERR} Vừa đăng nhập {email}, không phải tài khoản kho {vault_email} — KHÔNG lưu token. Chạy lại và chọn đúng tài khoản.')
         return 1
     print(f'{OK} Đã đăng nhập {email} (tài khoản kho); token mã hóa ở {xac_thuc.luu_token(creds).name}')
     return 0
 
 
-def trang_thai():
+def show_status():
     if not xac_thuc.co_token():
         print(f'{WARN} Máy này chưa đăng nhập tài khoản kho')
         return 1
-    d = DriveRest(xac_thuc.phien_http()).about(fields='user(emailAddress),storageQuota')
-    q = d.get('storageQuota') or {}
-    da_dung, toi_da = (f'{int(q[k]) / 1024 ** 3:.1f} GB' if q.get(k) else 'không giới hạn' for k in ('usage', 'limit'))
-    print(f'{OK} Tài khoản kho: {d["user"]["emailAddress"]} — đã dùng {da_dung} / {toi_da}')
+    account = DriveRest(xac_thuc.phien_http()).about(fields='user(emailAddress),storageQuota')
+    quota = account.get('storageQuota') or {}
+    used, limit = (f'{int(quota[key]) / 1024 ** 3:.1f} GB' if quota.get(key) else 'không giới hạn' for key in ('usage', 'limit'))
+    print(f'{OK} Tài khoản kho: {account["user"]["emailAddress"]} — đã dùng {used} / {limit}')
     return 0
 
 
-def _cau_loi_ngoai(e):
-    """Lỗi ngoài KhoLoi (thư viện Google / mạng) → câu tiếng Việt cho dòng '✗': bấm Hủy / không cho phép trên trang Google (oauthlib
-    AccessDeniedError, error=access_denied), bỏ tích quyền Drive / Sheets (oauthlib Warning 'Scope has changed'), còn lại — mất mạng lúc
-    đổi mã, cổng bận… — nêu tên lỗi kèm cách làm."""
-    s = str(e)
-    if type(e).__name__ == 'AccessDeniedError' or 'access_denied' in s:
+def _external_error_message(error):
+    """External (non-KhoLoi) error (Google library / network) → Vietnamese sentence for the '✗' line: user pressed Cancel /
+    denied on the Google page (oauthlib AccessDeniedError, error=access_denied), unticked Drive / Sheets scope (oauthlib
+    Warning 'Scope has changed'); anything else — network lost while exchanging the code, busy port… — names the error."""
+    message = str(error)
+    if type(error).__name__ == 'AccessDeniedError' or 'access_denied' in message:
         return 'Bạn đã bấm Hủy / không cho phép trên trang Google — chạy lại lệnh và chọn Cho phép'
-    if 'Scope has changed' in s:
+    if 'Scope has changed' in message:
         return 'Chưa tích đủ quyền Drive và Sheets trên trang Google — chạy lại lệnh và tích đủ các ô quyền'
-    return f'Lỗi {type(e).__name__} ({s}) — kiểm mạng rồi chạy lại lệnh'
+    return f'Lỗi {type(error).__name__} ({message}) — kiểm mạng rồi chạy lại lệnh'
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     import lenh_rust                    # BANIN_LENH_RUST có kho-dang-nhap: `banin kho-dang-nhap` (nhường mã 75 → bản này)
-    ma = lenh_rust.chay_lenh('kho-dang-nhap', argv, Path(__file__).resolve().parents[1])
-    if ma is not None:
-        return ma
-    p = argparse.ArgumentParser(description='Đăng nhập Google tài khoản kho (máy quản trị)')
-    p.add_argument('--kho', action='store_true', required=True, help='làm với token TÀI KHOẢN KHO (máy quản trị) — bắt buộc')
-    g = p.add_mutually_exclusive_group()
-    g.add_argument('--trang-thai', action='store_true', help='đang đăng nhập Gmail nào, dung lượng')
-    g.add_argument('--dang-xuat', action='store_true', help='bỏ token trên máy này (không báo Google)')
-    g.add_argument('--thu-hoi', action='store_true', help='báo Google thu hồi token rồi bỏ token trên máy')
-    a = p.parse_args(argv)
+    code = lenh_rust.chay_lenh('kho-dang-nhap', argv, Path(__file__).resolve().parents[1])
+    if code is not None:
+        return code
+    parser = argparse.ArgumentParser(description='Đăng nhập Google tài khoản kho (máy quản trị)')
+    parser.add_argument('--kho', dest='vault', action='store_true', required=True, help='làm với token TÀI KHOẢN KHO (máy quản trị) — bắt buộc')
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--trang-thai', dest='show_status', action='store_true', help='đang đăng nhập Gmail nào, dung lượng')
+    group.add_argument('--dang-xuat', dest='sign_out', action='store_true', help='bỏ token trên máy này (không báo Google)')
+    group.add_argument('--thu-hoi', dest='revoke', action='store_true', help='báo Google thu hồi token rồi bỏ token trên máy')
+    args = parser.parse_args(argv)
     try:
-        if a.trang_thai:
-            return trang_thai()
-        if a.dang_xuat:
+        if args.show_status:
+            return show_status()
+        if args.sign_out:
             print(f'{OK} Đã bỏ token trên máy này' if xac_thuc.dang_xuat() else f'{WARN} Máy này chưa đăng nhập')
             return 0
-        if a.thu_hoi:
+        if args.revoke:
             print(f'{OK} Google đã thu hồi token, đã bỏ token trên máy' if xac_thuc.thu_hoi() else f'{WARN} Máy này chưa đăng nhập')
             return 0
-        return dang_nhap()
-    except KhoLoi as e:
-        print(f'{ERR} {e}')
+        return sign_in()
+    except KhoLoi as error:
+        print(f'{ERR} {error}')
         return 1
-    except Exception as e:  # noqa: BLE001 — lỗi ngoài KhoLoi: một dòng ✗ thay cho traceback
-        print(f'{ERR} {_cau_loi_ngoai(e)}')
+    except Exception as error:  # noqa: BLE001 — external error: one ✗ line instead of a traceback
+        print(f'{ERR} {_external_error_message(error)}')
         return 1
 
 
