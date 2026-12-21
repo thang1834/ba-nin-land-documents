@@ -551,7 +551,7 @@ def bieu_1(p, dong_tieu_de=2, so_thu_tu=True, sheet='BIEU 01'):
 def test_da_lam(so, tmp_path, monkeypatch):
     xa = tmp_path / 'Gốc dữ liệu' / 'data' / DB
     f, inp = str(xa / 'dia_ban.json'), str(xa / 'dau_vao/excel')
-    monkeypatch.setattr(da_lam, '_tep_dem', lambda p: None)         # file đệm mang giờ sửa của file: so riêng ở test dưới
+    monkeypatch.setattr(da_lam, '_cache_file', lambda p: None)         # file đệm mang giờ sửa của file: so riêng ở test dưới
 
     for kieu, sheet in (((2, True), 'BIEU 01'), ((1, False), 'biểu  x'), ((5, True), '')):
         def dung(root):
@@ -563,7 +563,7 @@ def test_da_lam(so, tmp_path, monkeypatch):
     def thieu(root):
         ghi(xa / 'dia_ban.json', {'da_lam': {'file': 'a.xlsx', 'sheet': 'S'}})
         wb = openpyxl.Workbook()
-        wb.active['A1'] = da_lam.COT_TO_BDDC
+        wb.active['A1'] = da_lam.MAP_SHEET_COLUMN
         wb.save(root / 'a.xlsx')
         (xa / 'dau_vao/excel').mkdir(parents=True)
         shutil.copy(root / 'a.xlsx', xa / 'dau_vao/excel/a.xlsx')

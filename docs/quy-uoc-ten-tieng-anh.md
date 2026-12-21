@@ -290,6 +290,18 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    (`xuat`/`du_lieu_don`/`du_lieu_dong`/`cap_so`/`doc_so`/
    `don_da_luu`/`bu_o_trong`/`gop`/`ten_file`/`duong_dan`), khóa sổ
    số/tóm tắt JSON, tên file Word, dòng in và câu lỗi giữ nguyên.
+   Đợt 29 (22/12/2026): `scripts/da_lam.py` — định danh nội bộ
+   sang tiếng Anh (`LOCALITY_KEY`/`DEFAULT_SHEET`/
+   `HEADER_SEARCH_ROWS`, `CODE_COLUMN`/`MAP_SHEET_COLUMN`/
+   `PARCEL_COLUMN`/`ADDRESS_COLUMN`/`OWNER_COLUMN`,
+   `_normalize_name`/`_number_text`/`parcel_key`/`_find_header`/
+   `_cache_file`/`_locality_json`, tham số `sheet`/`parcel`/
+   `locality_path`); chỗ gọi ở `trung_tam/bo_chay.py`,
+   `trung_tam/so_sach.py` và test cập nhật theo. Tên file, hàm/
+   thuộc tính công khai (`doc`/`doc_file`/`doc_tu_wb`/`hay_none`/
+   `khoa_ma`/`theo_to_thua`…), khóa `da_lam` trong dia_ban.json,
+   khóa dòng/khóa đệm JSON, tiêu đề cột BIEU 01, câu lỗi và tên
+   nhập từ `config`/`excel_io` giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
