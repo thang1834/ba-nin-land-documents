@@ -31,6 +31,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   chuỗi log và tên nhập từ `loi_rust` giữ nguyên. Không thêm/bỏ
   test (README giữ nguyên).
 
+- Khử HTML bộ ghi VBDLIS lặp tới ổn định (CodeQL, 22/12/2026):
+  `sanitizeHtml`/`mask` của `recorder.js` tách sang
+  `extension/recorder-sanitize.js` (nạp trước recorder ở manifest +
+  background; thiếu module thì bộ ghi không chạy thay vì lưu chuỗi chưa
+  che). Khử lặp tới khi chuỗi ổn định nên thẻ lồng kiểu
+  `<scr<script>ipt>` không ghép lại thành thẻ thật, cắt cả
+  script/style/comment chưa đóng, bỏ thêm thuộc tính sự kiện `on*` và
+  URL `javascript:`; giữ nguyên che số dài, bỏ value ô mật khẩu/mã một
+  lần, cắt data URI/thuộc tính dài. Thêm
+  `tests/recorder-sanitize.test.js` (6 test node). Không đổi định dạng
+  bản ghi/file xuất, README giữ nguyên.
+
+
 - i18n log/tải lên/biểu đồ dùng chung (#1046, 22/12/2026): chữ mặc định
   của `LogView` (lọc cảnh báo/lỗi, tải log, đang đọc trang, số mục,
   khung trống), `Uploader` (Chọn File/Thư mục, nút và câu đang tải,
