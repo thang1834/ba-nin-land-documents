@@ -259,8 +259,8 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `_call_with_output`/`_file_stamp`/`_xlsx_compare`/`_record_diff`,
    tham số `name`/`call`/`file_index`/`mode`/`path`, biến
    `wrap`/`run`/`compare`/`fallback`/`result`/`rust_result`/
-   `diff_count`/`written`); chỗ gọi ở test (`ENV_FILE`/`DIFFS`,
-   `mode=`/`file_index=`) cập nhật theo. Tên file, hàm công khai
+   `diff_count`/`written`); chỗ gọi ở test + `ui/core/chia_gop_ra_soat.py`
+   (`ENV_FILE`/`DIFFS`, `mode=`/`file_index=`) cập nhật theo. Tên file, hàm công khai
    `nap`/`chon`/`chon_doc`/`chon_ghi`/`chon_sua`, biến môi trường
    `BANIN_LOI_RUST`/`BANIN_LOI_RUST_TEP` + giá trị `0`/`1`/`so`,
    khóa `ra=` truyền cho hàm Rust, tên hàm Rust

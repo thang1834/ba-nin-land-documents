@@ -24,8 +24,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_file_stamp`/`_xlsx_compare`/`_record_diff`, tham số
   `name`/`call`/`file_index`/`mode`/`path`, biến
   `wrap`/`run`/`compare`/`fallback`/`result`/`rust_result`/
-  `diff_count`/`written`); chỗ gọi ở test cập nhật theo
-  (`loi_rust.ENV_FILE`/`loi_rust.DIFFS`, `mode=`/`file_index=`).
+  `diff_count`/`written`); chỗ gọi ở test + `ui/core/chia_gop_ra_soat.py` cập nhật
+  theo (`loi_rust.ENV_FILE`/`loi_rust.DIFFS`, `mode=`/`file_index=`).
   Không đổi tên file, hàm công khai `nap`/`chon`/`chon_doc`/
   `chon_ghi`/`chon_sua`, biến môi trường `BANIN_LOI_RUST`/
   `BANIN_LOI_RUST_TEP` + giá trị `0`/`1`/`so`, khóa `ra=` truyền
