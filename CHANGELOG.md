@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 10 theo mô-đun (#1045, 21/12/2026):
+  `scripts/don_anh_trang.py` + `tests/test_don_anh_trang.py` chuyển
+  định danh nội bộ sang tiếng Anh (`scan`/`_page_count`, tham số
+  `batch_id`/`all_batches`/`dry_run`, tên test tiếng Anh). Không đổi
+  tên file, cờ CLI (`--dot`/`--phien`/`--tat-ca`/`--thu` qua `dest=`
+  tường minh), dòng in tiếng Việt, mã thoát hay quy tắc chỉ xóa ảnh
+  dựng lại được từ PDF; tên nhập từ `config`/`lenh_rust` giữ nguyên
+  chờ đợt riêng. Không thêm/bỏ test, README giữ nguyên.
+
 - Tên tiếng Anh đợt 8 theo mô-đun (#1045, 21/12/2026):
   `scripts/don_cu.py` + `tests/test_don_cu.py` chuyển định danh nội bộ
   sang tiếng Anh (`find_old_copies`/`measure`/`expired`/`clean`/

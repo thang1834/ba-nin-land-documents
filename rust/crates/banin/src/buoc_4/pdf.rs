@@ -247,7 +247,7 @@ fn co_trang_trong(p: &Pdfium, pdf: &Path) -> Result<Vec<(f64, f64)>, Loi> {
         .collect())
 }
 
-/// Số trang như `len(pdfium.PdfDocument(str(pdf)))` của pypdfium2 (`don_anh_trang._so_trang`): không mở được → `Loi::Pdf`. Chỉ đếm, không
+/// Số trang như `len(pdfium.PdfDocument(str(pdf)))` của pypdfium2 (`don_anh_trang._page_count`): không mở được → `Loi::Pdf`. Chỉ đếm, không
 /// dựng trang nên PDF có form cũng đếm như pypdfium2.
 pub fn so_trang(pdf: &Path) -> Result<usize, Loi> {
     hoi(|t| YeuCau::SoTrang(pdf.to_path_buf(), t))

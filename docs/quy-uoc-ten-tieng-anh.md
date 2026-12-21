@@ -96,6 +96,11 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    từng byte), báo cáo in ra, khóa JSON nhật ký các bước, tên sheet/cột và
    tên nhập từ `config` (`duong_dan`/`thu_muc_dot`/`chon_dia_ban`… — chờ
    đợt riêng của mô-đun đó) giữ nguyên.
+   Đợt 10 (21/12/2026): `scripts/don_anh_trang.py` +
+   `tests/test_don_anh_trang.py` — định danh nội bộ sang tiếng Anh
+   (`scan`/`_page_count`, `batch_id`/`all_batches`/`dry_run`); tên
+   file, cờ CLI `--dot`/`--phien`/`--tat-ca`/`--thu`, dòng in và mã
+   thoát giữ nguyên, tên nhập từ `config`/`lenh_rust` chờ đợt riêng.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
