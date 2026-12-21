@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n log/tải lên/biểu đồ dùng chung (#1046, 22/12/2026): chữ mặc định
+  của `LogView` (lọc cảnh báo/lỗi, tải log, đang đọc trang, số mục,
+  khung trống), `Uploader` (Chọn File/Thư mục, nút và câu đang tải,
+  tên đọc nút) và `BieuDo` (tên đọc biểu đồ/chú giải) qua 14 khóa
+  `chung.*` vi/en. Chữ log, dữ liệu biểu đồ và nhãn trang truyền riêng
+  (`trong`/`nhanNut`/`cauDang`/`goiY`/`moTa`) giữ nguyên. Test Vitest
+  `ngon-ngu-che-do` thêm ca English. Không thêm test Python (README
+  giữ nguyên).
 - Sửa đếm mục xóa sót sau đợt 18 (#1045, 22/12/2026): dòng tổng kết
   của `scripts/chuyen_cau_truc_du_lieu.py` sau `--xac-nhan` còn so
   loại việc với chuỗi cũ `"xoa"` trong khi `plan()` đã trả
@@ -56,6 +64,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   hệt từng byte), dòng in tiếng Việt, khóa cấu hình
   `bo`/`ten`/`chinh` hay tên nhập từ `config`. Không thêm/bỏ test,
   README giữ nguyên.
+
 - i18n bảng dùng chung (#1046, 22/12/2026): chữ mặc định của
   `BangDuLieu`/`BangChiDoc` (STT, tìm/lọc/sắp, Tải CSV, ẩn/hiện cột,
   chọn/mở rộng/kéo dòng, cỡ trang, câu số dòng và khung trống mặc định)
