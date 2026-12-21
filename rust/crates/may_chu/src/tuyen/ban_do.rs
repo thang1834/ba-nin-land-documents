@@ -42,7 +42,15 @@ pub(crate) const O_TRANG_THAI_DON: [(&str, &str); 3] = [
     ("ghi_chu_don", "Ghi chú đơn"),
 ];
 /// Trạng thái đơn cho phép (ban_do.TRANG_THAI_DON).
-pub(crate) const TRANG_THAI_DON: [&str; 7] = ["", "đã thu đơn", "đã thu hồi", "đã scan gcn", "đã kiểm, chưa ký", "bán", "đất đấu thầu"];
+pub(crate) const TRANG_THAI_DON: [&str; 7] = [
+    "",
+    "đã thu đơn",
+    "đã thu hồi",
+    "đã scan gcn",
+    "đã kiểm, chưa ký",
+    "bán",
+    "đất đấu thầu",
+];
 /// In lại cho phép (ban_do.IN_LAI).
 pub(crate) const IN_LAI: [&str; 3] = ["", "đã in", "chưa in"];
 /// config.BAN_DO_BO_MAU
@@ -1387,7 +1395,10 @@ pub async fn tim_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         for (i, (ma_bo, ..)) in cb.bo.iter().enumerate() {
             for so_to in &cb.theo_bo[i] {
                 let (id, sha) = cb.tep.get(&(ma_bo.clone(), so_to.clone())).ok_or(Loi::Nhuong("thiếu tệp tờ"))?;
-                let hien = to_hien.get(&(ma_bo.clone(), so_to.clone())).cloned().unwrap_or_else(|| so_to.clone());
+                let hien = to_hien
+                    .get(&(ma_bo.clone(), so_to.clone()))
+                    .cloned()
+                    .unwrap_or_else(|| so_to.clone());
                 ds_to.push((hien, *id, sha.clone()));
             }
         }
@@ -1402,12 +1413,20 @@ pub async fn tim_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         }
         (dau, nho)
     };
+    // Chỉ mục tên chủ theo mốc dữ liệu ghép: bỏ dấu + xếp một lần, mỗi lượt gõ chỉ quét chuỗi đã bỏ dấu.
+    let tim_nho = du_lieu::lay_tim(db.id, &dl.moc);
     let than = tinh(|| -> Kq<Vec<u8>> {
-        let (ds, tong) = nhuong(bd::tim_theo_chu(thua_tim(&dl), &q, TIM_CHU_TOI_DA, |r: &Option<&J>| {
-            Ok(chi_tiet(*r))
-        }))?;
-        let cac_to: Vec<(String, V)> = match &xd_nho {
-            Some(x) => (**x).clone(),
+        let muc_tim = match &tim_nho {
+            Some(x) => Arc::clone(x),
+            None => {
+                let muc = Arc::new(nhuong(bd::chi_muc_tim(thua_tim(&dl), |r: &Option<&J>| Ok(chi_tiet(*r))))?);
+                du_lieu::cat_tim(db.id, dl.moc, Arc::clone(&muc));
+                muc
+            }
+        };
+        let (ds, tong) = bd::tim_trong_chi_muc(&muc_tim, &q, TIM_CHU_TOI_DA);
+        let muc_xd = match &xd_nho {
+            Some(x) => Arc::clone(x),
             None => {
                 let mut cac_to: Vec<(String, V)> = Vec::new();
                 for (to, b) in &tep_to {
@@ -1418,8 +1437,9 @@ pub async fn tim_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
                     };
                     cac_to.push((to.clone(), xd));
                 }
-                du_lieu::cat_xd(db.id, dau_xd, Arc::new(cac_to.clone()));
-                cac_to
+                let muc = Arc::new(nhuong(bd::chi_muc_xu_dong(&cac_to))?);
+                du_lieu::cat_xd(db.id, dau_xd, Arc::clone(&muc));
+                muc
             }
         };
         let mut out = Tu::default();
@@ -1427,7 +1447,7 @@ pub async fn tim_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         out.dat("loi", "");
         out.dat("tong", tong);
         out.dat("ds", ds);
-        out.dat("xu_dong", nhuong(bd::tim_xu_dong(&cac_to, &q, 50))?);
+        out.dat("xu_dong", nhuong(bd::tim_xu_dong_chi_muc(&muc_xd, &q, 50))?);
         in_v(&V::Tu(out))
     })?;
     xong(kn, than).await
