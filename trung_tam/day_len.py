@@ -966,7 +966,7 @@ def cac_phien_co_bang(goc, ma):
 def chay_rust(argv):
     """BANIN_LENH_RUST có day-len và có nhị phân (scripts/lenh_rust.py): chạy `banin day-len <argv>` → mã thoát; None khi tắt hay lệnh
     Rust nhường (lenh_rust.MA_NHUONG — chưa in / gửi gì, hoặc dừng giữa lượt khi kéo quy chủ về: đẩy lại không tạo trùng) → bản Python
-    chạy cả lượt; nhị phân không chạy được (OSError, như thong_bao_kq._xuat_rust) → một dòng cảnh báo, bản Python chạy."""
+    chạy cả lượt; nhị phân không chạy được (OSError, như thong_bao_kq._export_rust) → một dòng cảnh báo, bản Python chạy."""
     import logging
     import subprocess
     RS.loi()                                          # scripts/ vào sys.path

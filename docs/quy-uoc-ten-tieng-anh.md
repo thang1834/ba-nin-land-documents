@@ -278,6 +278,18 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `chon_doc_ma_vung`/`chon_nhan_trang`/`so_dong`, biến môi trường
    `BANIN_OCR_RUST`/`BANIN_MA_RUST`/`BANIN_ORT_TEP`, khóa đếm lệch,
    khóa không gian tên `toa_do`, tên hàm Rust và câu log giữ nguyên.
+   Đợt 28 (22/12/2026): `scripts/thong_bao_kq.py` — định danh nội
+   bộ sang tiếng Anh (`_text`/`_json_value`/`_export_rust`/`_ranges`/
+   `_print_details`, `ledger`/`record_ids`/`by_record`/
+   `next_number`/`issued`/`skipped`, `lookup_type`/
+   `map_sheet_parcel`/`filled`/`rows_of_record`, `payload`/
+   `command`/`summary`/`still_blank`/`reused`); chỗ gọi ở
+   `tests/test_don_rust.py`, `tests/test_thong_bao_kq.py`,
+   `tests/test_thong_bao_rust.py` và comment ở `trung_tam/day_len.py`
+   cập nhật theo. Tên file, hàm công khai parity Rust/chỗ gọi
+   (`xuat`/`du_lieu_don`/`du_lieu_dong`/`cap_so`/`doc_so`/
+   `don_da_luu`/`bu_o_trong`/`gop`/`ten_file`/`duong_dan`), khóa sổ
+   số/tóm tắt JSON, tên file Word, dòng in và câu lỗi giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

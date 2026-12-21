@@ -468,7 +468,7 @@ def test_so_thong_bao(m, tmp_path):
 
 def tra(to, thua):
     """Danh sách Bước 1 giả (như hàm loai_dat_buoc_1 trả về)."""
-    to, thua = TK._chu(to).strip(), TK._chu(thua).strip()
+    to, thua = TK._text(to).strip(), TK._text(thua).strip()
     return {('5', '6'): 'LUC', ('7', '8'): 'ONT'}.get((to, thua), '') if to and thua else ''
 
 
