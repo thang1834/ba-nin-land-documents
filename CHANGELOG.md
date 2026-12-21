@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 14 theo mô-đun (#1045, 22/12/2026):
+  `scripts/kho_dang_nhap.py` + phần test tương ứng trong
+  `tests/test_kho_drive_rest.py` chuyển định danh nội bộ sang tiếng
+  Anh (`sign_in`/`show_status`/`_external_error_message`,
+  `vault_email`/`used`/`limit`/`account`/`quota`, `parser`/`group`/
+  `args` với `dest=` tường minh, `FakeCreds`/`_fake_sign_in`, tên
+  test tiếng Anh); tham chiếu comment ở `rust/README.md` +
+  `rust/crates/banin/src/kho_dang_nhap.rs` cập nhật theo. Không đổi
+  tên file, cờ CLI (`--kho`/`--trang-thai`/`--dang-xuat`/
+  `--thu-hoi` — `--help` giống hệt từng byte), dòng in tiếng Việt,
+  mã thoát hay tên nhập từ `config`/`kho.xac_thuc`/`lenh_rust`.
+  Không thêm/bỏ test, README giữ nguyên.
+
 - Tên tiếng Anh đợt 12 theo mô-đun (#1045, 22/12/2026):
   `scripts/dong_bo_trang_thai_don.py` +
   `tests/test_dong_bo_trang_thai_don.py` chuyển định danh nội bộ sang

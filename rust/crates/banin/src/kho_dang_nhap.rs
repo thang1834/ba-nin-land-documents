@@ -123,7 +123,7 @@ fn nhuong<T>(ly_do: impl Into<String>) -> Kqk<T> {
     Err(Xong::Nhuong(ly_do.into()))
 }
 
-/// `_cau_loi_ngoai(e)`: lỗi ngoài `KhoLoi` (thư viện Google / mạng) → một dòng `✗`.
+/// `_external_error_message(e)`: lỗi ngoài `KhoLoi` (thư viện Google / mạng) → một dòng `✗`.
 fn loi_ngoai(ten: &str, cau: &str) -> Xong {
     if ten == "AccessDeniedError" || cau.contains("access_denied") {
         return loi("Bạn đã bấm Hủy / không cho phép trên trang Google — chạy lại lệnh và chọn Cho phép");
@@ -134,7 +134,7 @@ fn loi_ngoai(ten: &str, cau: &str) -> Xong {
     loi(format!("Lỗi {ten} ({cau}) — kiểm mạng rồi chạy lại lệnh"))
 }
 
-/// Lỗi của phần dùng chung với `dang-nhap-drive`: `Vo("mô.đun.TênLỗi: câu")` → dòng `✗` như `_cau_loi_ngoai`.
+/// Lỗi của phần dùng chung với `dang-nhap-drive`: `Vo("mô.đun.TênLỗi: câu")` → dòng `✗` như `_external_error_message`.
 fn tu_dung(d: Dung) -> Xong {
     match d {
         Dung::Nhuong(l) => Xong::Nhuong(l),

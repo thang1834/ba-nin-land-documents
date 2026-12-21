@@ -136,6 +136,18 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    tên file, lệnh con/cờ CLI + metavar `KHOA`/`KHO`/`DICH`/`LENH_CI`/
    `DAU`, `--help` (giống hệt từng byte), dòng in, mã thoát, thuật
    toán băm, file dấu `dau.txt` và `NODEV` giữ nguyên.
+   Đợt 14 (22/12/2026): `scripts/kho_dang_nhap.py` + phần test tương
+   ứng trong `tests/test_kho_drive_rest.py` — định danh nội bộ sang
+   tiếng Anh (`sign_in`/`show_status`/`_external_error_message`,
+   `vault_email`/`used`/`limit`/`account`/`quota`, `parser`/`group`/
+   `args` với `dest=` tường minh `vault`/`show_status`/`sign_out`/
+   `revoke`, `FakeCreds`/`_fake_sign_in`, tên test tiếng Anh; tham
+   chiếu comment ở `rust/README.md` + `kho_dang_nhap.rs` cập nhật
+   theo); tên file, cờ CLI `--kho`/`--trang-thai`/`--dang-xuat`/
+   `--thu-hoi`, `--help` (giống hệt từng byte), dòng in tiếng Việt,
+   mã thoát và tên nhập từ `config`/`kho.xac_thuc`/`lenh_rust`
+   (`kho_email`/`dang_nhap_trinh_duyet`/`chay_lenh`… — chờ đợt riêng)
+   giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
