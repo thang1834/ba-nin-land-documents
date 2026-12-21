@@ -565,7 +565,7 @@ def _gan_o(rows, trang, cot_bo):
 
 try:                                              # BANIN_BUOC4_RUST=1 / so: bản Rust; tắt (mặc định) thì nguyên hàm
     import buoc4_rust as _buoc4_rust
-    _gan_o = _buoc4_rust.chon_gan_o(_gan_o)
+    _gan_o = _buoc4_rust.wrap_assign_cells(_gan_o)
 except ImportError:
     pass
 

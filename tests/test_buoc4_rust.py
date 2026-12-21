@@ -68,42 +68,42 @@ KQ = ([{'so_dinh_danh': '1'}], [], {'trang': []}, [{'_id': 'A#1', 'H': 'X'}], []
 
 def test_tat_la_nguyen_ban_python():
     f = _py(KQ)
-    assert B.chon_doc(f, m=Gia(), che_do='0') is f
-    assert B.chon_gan_o(f, m=Gia(), che_do='') is f
+    assert B.wrap_read(f, m=Gia(), mode='0') is f
+    assert B.wrap_assign_cells(f, m=Gia(), mode='') is f
 
 
 def test_che_do_1_dung_rust_nhuong_khi_khong_chac():
     rs = ([], [], None, [{'_id': 'A#1', 'H': 'Y'}], ['v'])
     f = _py(KQ)
-    assert B.chon_doc(f, m=Gia(tra=rs), che_do='1')('A', [], {}, 1, True) == rs and not f.dem
-    assert B.chon_doc(f, m=Gia(nem=KhongChac()), che_do='1')('A', [], {}, 1, True) == KQ and len(f.dem) == 1
-    assert B.chon_doc(f, m=Gia(nem=TypeError()), che_do='1')('A', [], {}, 1, True) == KQ
-    assert B.chon_doc(f, m=Gia(nem=PanicException()), che_do='1')('A', [], {}, 1, True) == KQ
+    assert B.wrap_read(f, m=Gia(tra=rs), mode='1')('A', [], {}, 1, True) == rs and not f.dem
+    assert B.wrap_read(f, m=Gia(nem=KhongChac()), mode='1')('A', [], {}, 1, True) == KQ and len(f.dem) == 1
+    assert B.wrap_read(f, m=Gia(nem=TypeError()), mode='1')('A', [], {}, 1, True) == KQ
+    assert B.wrap_read(f, m=Gia(nem=PanicException()), mode='1')('A', [], {}, 1, True) == KQ
     rows = [{'H': 'x', '_fields_src': {}}, {'H': 'y'}]
     g = _py(None)
     hop = {'file': 'a', 'page': 1, 'bbox': [0, 0, 1, 1], 'conf': None, 'tu_khung': True}
-    B.chon_gan_o(g, m=Gia(tra=[{'H': hop}, {}]), che_do='1')(rows, {}, set())
+    B.wrap_assign_cells(g, m=Gia(tra=[{'H': hop}, {}]), mode='1')(rows, {}, set())
     assert rows[0]['_fields_src'] == {'H': hop} and rows[1]['_fields_src'] == {} and not g.dem
-    B.chon_gan_o(g, m=Gia(nem=KhongChac()), che_do='1')(rows, {}, set())
+    B.wrap_assign_cells(g, m=Gia(nem=KhongChac()), mode='1')(rows, {}, set())
     assert len(g.dem) == 1
 
 
 def test_che_do_so_tra_python_chi_dem_lech():
-    B.LECH.clear()
+    B.DIFFS.clear()
     f = _py(KQ)
     rs = (KQ[0], [], KQ[2], [{'_id': 'A#1', 'H': 'Y'}], [])
-    assert B.chon_doc(f, m=Gia(tra=rs), che_do='so')('A', [], {}, 1, True) is KQ
-    assert B.LECH['ho_so'] == 1 and B.LECH['o:H'] == 1 and B.LECH['nguoi'] == 0
-    assert B.chon_doc(f, m=Gia(tra=KQ), che_do='so')('A', [], {}, 1, True) is KQ and B.LECH['ho_so'] == 1
-    B.LECH.clear()
+    assert B.wrap_read(f, m=Gia(tra=rs), mode='so')('A', [], {}, 1, True) is KQ
+    assert B.DIFFS['ho_so'] == 1 and B.DIFFS['o:H'] == 1 and B.DIFFS['nguoi'] == 0
+    assert B.wrap_read(f, m=Gia(tra=KQ), mode='so')('A', [], {}, 1, True) is KQ and B.DIFFS['ho_so'] == 1
+    B.DIFFS.clear()
 
     def py_gan(rows, trang, cot_bo):
         for r in rows:
             r['_fields_src'] = {'C': 1}
     rows = [{'C': 'x'}]
-    B.chon_gan_o(py_gan, m=Gia(tra=[{'C': 2}]), che_do='so')(rows, {}, set())
-    assert rows[0]['_fields_src'] == {'C': 1} and B.LECH['khung'] == 1
-    B.LECH.clear()
+    B.wrap_assign_cells(py_gan, m=Gia(tra=[{'C': 2}]), mode='so')(rows, {}, set())
+    assert rows[0]['_fields_src'] == {'C': 1} and B.DIFFS['khung'] == 1
+    B.DIFFS.clear()
 
 
 # ---------------------------------------------------------------- module đã dựng
@@ -153,7 +153,7 @@ def test_doc_ho_so_trung_ban_python(M):
         except M.KhongChac:
             nhuong += 1
             rs = PY_DOC(f'MA{i}', copy.deepcopy(tl), files, id_dau, bao_gop)
-        assert not B.so_ho_so(kq, rs), i
+        assert not B.diff_record(kq, rs), i
         assert extract.to_jsonable(list(kq)) == extract.to_jsonable(list(rs))
     assert nhuong <= 6
 
@@ -166,7 +166,7 @@ def test_gan_o_trung_ban_python(M):
         tr = {tuple(k): tuple(v) for k, v in trang}
         a, b = copy.deepcopy(rows), copy.deepcopy(rows)
         PY_GAN(a, tr, set(cot_bo))
-        B.chon_gan_o(PY_GAN, m=M, che_do='1')(b, tr, set(cot_bo))
+        B.wrap_assign_cells(PY_GAN, m=M, mode='1')(b, tr, set(cot_bo))
         assert json.dumps(a, ensure_ascii=False) == json.dumps(b, ensure_ascii=False)
 
 

@@ -225,6 +225,15 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `xep_ghi`/`trang_thai`/`dung_ghi_nen`, `COT_SUA`/`COT_MA`/
    `NGOAI_DS`), khóa cột nhật ký, tên sheet, khóa kết quả và câu
    lỗi giữ nguyên.
+Đợt 24 (22/12/2026): `scripts/buoc4_rust.py` — định danh nội bộ
+   sang tiếng Anh (`ENV_NAME`/`MODE`/`DIFFS`, `_load`/
+   `_fallback_errors`/`_warn_diff`/`diff_record`/`wrap_read`/
+   `wrap_assign_cells`/`_apply_assign`, tham số `mode`); chỗ gọi ở
+   `scripts/4_ocr_processor.py`, `scripts/ocr/toa_do.py`,
+   `rust/so_buoc4.py` và test cập nhật theo. Tên file, biến môi
+   trường `BANIN_BUOC4_RUST`, chữ ký hàm được bọc
+   (`tai_lieu`/`bao_gop`/`cot_bo`…), khóa đếm lệch, tên hàm Rust
+   và câu log giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
