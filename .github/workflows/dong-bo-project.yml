@@ -3,8 +3,8 @@
 # fine-grained PAT của thang1834 với quyền Projects read/write (user) +
 # Contents/Pull requests read/write trên repo này. Chưa có secret thì job
 # báo notice và dừng êm, không đỏ CI.
-# PR mở/mở lại -> thêm vào project, Status = Chờ CI.
-# PR gộp -> Status = Xong. PR đóng không gộp -> không đụng trạng thái.
+# PR mở/mở lại -> thêm vào project, Status = Waiting CI.
+# PR gộp -> Status = Done. PR đóng không gộp -> không đụng trạng thái.
 name: Đồng bộ Project 8
 on:
   pull_request:
@@ -35,8 +35,8 @@ jobs:
               return;
             }
             const trangThai = process.env.HANH_DONG === 'closed'
-              ? (process.env.DA_GOP === 'true' ? 'Xong' : null)
-              : 'Chờ CI';
+              ? (process.env.DA_GOP === 'true' ? 'Done' : null)
+              : 'Waiting CI';
             if (!trangThai) { core.info('PR đóng không gộp, giữ nguyên trạng thái.'); return; }
 
             // Project #8 của user thang1834 + field Status + option cần đặt.

@@ -118,3 +118,13 @@ def test_moi_workflow_co_permissions_va_cong_cu_quet_ghim_ban():
     assert "curl -fsSL -o gitleaks.tar.gz" in quet and "| tar" not in quet
     assert re.search(r"pipx install semgrep==\d+\.\d+\.\d+", quet)
     assert re.search(r"pipx install pip-audit==\d+\.\d+\.\d+", quet)
+
+
+def test_dong_bo_project_dung_status_tieng_anh():
+    # Walter 21/12/2026: Status Project #8 đổi sang tiếng Anh
+    # (Waiting CI/Done...); workflow còn tên cũ thì không tìm thấy
+    # option, PR không được đặt trạng thái.
+    wf = (ROOT / ".github/workflows/dong-bo-project.yml").read_text(
+        encoding="utf-8")
+    assert "'Waiting CI'" in wf and "'Done'" in wf
+    assert "'Chờ CI'" not in wf and "'Xong'" not in wf
