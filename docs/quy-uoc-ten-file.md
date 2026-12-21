@@ -64,10 +64,13 @@ Tên định danh trong mã mới theo [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-ti
   `vbdlis-tien-do-<đợt>[-<trạng thái>].csv` thành
   `vbdlis-tien-do-<đợt>[-<trạng thái>]_<yyyy-mm-dd>_<HHmm>.csv` (giờ Việt
   Nam, #1041).
+- Đã đổi 21/12/2026 (#1041): tên báo cáo OCR
+  `BaoCao_ThuThap_OCR_..._<yyyy-mm-dd>_<HHmm>.xlsx` và thư mục ngày báo
+  cáo gom `bao_cao_ocr/<yyyy-mm-dd>/`; bộ đọc (Tiến độ/`day_len`/máy chủ,
+  cả Python/Rust) đọc cả tên/thư mục cũ `_<dd-mm-yyyy>_<HHhMM>` /
+  `<dd-mm-yyyy>/` nên báo cáo đã xuất không cần đổi tên.
 - Giữ nguyên có chủ đích: `BAO_CAO_CONG_VIEC.xlsx` và `ra_soat.xlsx` là
-  tên lưu trữ cố định trong cây tệp (không phải bản xuất rời); tên báo cáo
-  OCR `BaoCao_ThuThap_OCR_..._<dd-mm-yyyy>_<HHhMM>.xlsx` được các luồng
-  khác đọc ngược ngày từ tên nên đổi phải làm đợt riêng kèm bộ đọc;
+  tên lưu trữ cố định trong cây tệp (không phải bản xuất rời);
   `viec_<id>.zip`/`don_<yyyy-mm-dd>.pdf` đã có định danh/ngày nội dung;
   bộ file đợt VBDLIS của exporter (`du-lieu-<đợt>-Phan-k.csv`,
   `danh-sach-<đợt>.csv`, `khong-xuat-<đợt>.csv`) là tên hợp đồng với

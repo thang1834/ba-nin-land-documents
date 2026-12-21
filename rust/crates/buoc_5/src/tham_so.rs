@@ -54,7 +54,7 @@ pub const KHAI_BAO: [KhaiBao; 16] = [
         &["--dot", "--phien", "--batch-id"],
         Kieu::Nhieu,
         "CAC_DOT",
-        "Mã phiên Bước 4; nhiều phiên (--dot ocr_an_duc ocr_cho_sa) → một báo cáo gom ở bao_cao_ocr/<dd-mm-yyyy>/",
+        "Mã phiên Bước 4; nhiều phiên (--dot ocr_an_duc ocr_cho_sa) → một báo cáo gom ở bao_cao_ocr/<yyyy-mm-dd>/",
     ),
     kb(
         &["--ca-xa"],

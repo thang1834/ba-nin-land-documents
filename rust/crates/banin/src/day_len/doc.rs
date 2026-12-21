@@ -779,15 +779,31 @@ fn gio_trong_ten(than: &str) -> Option<Option<NaiveDateTime>> {
             .then(|| std::str::from_utf8(x).ok()?.parse().ok())?
     };
     for i in 0..b.len() {
-        // _(\d{2})-(\d{2})-(\d{4})_(\d{2})h(\d{2})
-        if b.get(i) == Some(&b'_')
+        // mẫu ISO mới _(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2}) (#1041) và mẫu cũ _(\d{2})-(\d{2})-(\d{4})_(\d{2})h(\d{2}),
+        // lấy mốc xuất hiện đầu tiên như bản Python (core/tien_do.gio_tu_ten_bao_cao)
+        let moc = if b.get(i) == Some(&b'_')
+            && b.get(i + 5) == Some(&b'-')
+            && b.get(i + 8) == Some(&b'-')
+            && b.get(i + 11) == Some(&b'_')
+        {
+            match (so(i + 1, 4), so(i + 6, 2), so(i + 9, 2), so(i + 12, 2), so(i + 14, 2)) {
+                (Some(y), Some(mo), Some(d), Some(h), Some(mi)) => Some((d, mo, y, h, mi)),
+                _ => None,
+            }
+        } else if b.get(i) == Some(&b'_')
             && b.get(i + 3) == Some(&b'-')
             && b.get(i + 6) == Some(&b'-')
             && b.get(i + 11) == Some(&b'_')
             && b.get(i + 14) == Some(&b'h')
-            && let (Some(d), Some(mo), Some(y), Some(h), Some(mi)) =
-                (so(i + 1, 2), so(i + 4, 2), so(i + 7, 4), so(i + 12, 2), so(i + 15, 2))
         {
+            match (so(i + 1, 2), so(i + 4, 2), so(i + 7, 4), so(i + 12, 2), so(i + 15, 2)) {
+                (Some(d), Some(mo), Some(y), Some(h), Some(mi)) => Some((d, mo, y, h, mi)),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if let Some((d, mo, y, h, mi)) = moc {
             let luc = i32::try_from(y)
                 .ok()
                 .filter(|y| *y >= 1)
@@ -950,7 +966,10 @@ mod tests {
     fn gio_trong_ten_bao_cao() {
         let g = gio_trong_ten("BaoCao_ThuThap_OCR_Thon A_18-11-2026_09h05").flatten();
         assert_eq!(g.map(|x| x.to_string()).as_deref(), Some("2026-11-18 09:05:00"));
+        let g = gio_trong_ten("BaoCao_ThuThap_OCR_Thon A_2026-11-18_0905").flatten();
+        assert_eq!(g.map(|x| x.to_string()).as_deref(), Some("2026-11-18 09:05:00"));
         assert_eq!(gio_trong_ten("BaoCao_31-02-2026_09h05"), Some(None));
+        assert_eq!(gio_trong_ten("BaoCao_2026-02-31_0905"), Some(None));
         assert_eq!(gio_trong_ten("BaoCao"), None);
     }
 }

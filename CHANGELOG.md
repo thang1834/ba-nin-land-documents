@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên báo cáo OCR sang ISO (21/12/2026, #1041 phần còn lại): Bước 5
+  (Python + Rust) xuất `BaoCao_ThuThap_OCR_..._<yyyy-mm-dd>_<HHmm>.xlsx`,
+  báo cáo gom vào thư mục ngày `bao_cao_ocr/<yyyy-mm-dd>/` thay
+  `_<dd-mm-yyyy>_<HHhMM>` / `<dd-mm-yyyy>/`. Bộ đọc giờ trong tên
+  (`core/tien_do.gio_tu_ten_bao_cao`, Rust `day_len::gio_trong_ten`) và
+  `file_bao_cao`/`thu_muc_ngay` (Python + Rust) đọc cả mẫu cũ nên báo cáo
+  đã xuất giữ nguyên tên vẫn hiện đúng giờ. Không thêm/bớt test
+  (README giữ 5294).
+
 - Sửa 3 test cửa Rust đỏ Kiểm tổng #742 (21/12/2026, run 50764349128
   trên main d632474: 3 failed / 5268 passed / 23 skipped): đợt sửa
   #741 khai tên đối tượng/ô VBDLIS trong `nhat_ky_xem.py` nhưng chưa

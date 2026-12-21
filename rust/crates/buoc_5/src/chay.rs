@@ -577,7 +577,7 @@ pub fn chay(ts: &ThamSo, ngay_tb: Option<Ngay>, ng: &mut dyn Nguon, nk: &mut Nha
         (Some(goc), _) => {
             let out_dir = match ts.out_dir.as_deref().filter(|s| !s.is_empty()) {
                 Some(d) => PathBuf::from(d),
-                None => goc.join(ng.bay_gio().format("%d-%m-%Y").to_string()),
+                None => goc.join(ng.bay_gio().format("%Y-%m-%d").to_string()),
             };
             let dia_ban = ng.dia_ban();
             let xa = dia_ban.rsplit('/').next().unwrap_or_default().to_string();
@@ -625,7 +625,7 @@ pub fn chay(ts: &ThamSo, ngay_tb: Option<Ngay>, ng: &mut dyn Nguon, nk: &mut Nha
             ten = noi_ten(&ten, &format!("dot{}", bc.len() + 1));
         }
     }
-    let gio = ng.bay_gio().format("%d-%m-%Y_%Hh%M").to_string();
+    let gio = ng.bay_gio().format("%Y-%m-%d_%H%M").to_string();
     let out_path = out_dir.join(format!(
         "BaoCao_ThuThap_OCR_{}{gio}.xlsx",
         if ten.is_empty() { String::new() } else { format!("{ten}_") }
