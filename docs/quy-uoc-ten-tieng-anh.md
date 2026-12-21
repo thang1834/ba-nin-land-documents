@@ -107,6 +107,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    (`scan`/`_page_count`, `batch_id`/`all_batches`/`dry_run`); tên
    file, cờ CLI `--dot`/`--phien`/`--tat-ca`/`--thu`, dòng in và mã
    thoát giữ nguyên, tên nhập từ `config`/`lenh_rust` chờ đợt riêng.
+   Đợt 11 (22/12/2026): `scripts/kiem_tra_sheet_tdp.py` +
+   `tests/test_kiem_tra_sheet_tdp.py` — định danh nội bộ sang tiếng
+   Anh (`expected_total`/`expected_per_sheet`/`report_path`, `HEADERS`/
+   `CATALOG_VALUES`, `_row`/`_make_file`); tên file, cờ CLI + metavar
+   `tep`/`TONG_KY_VONG`/`KY_VONG_TO`/`BAO_CAO`, `--help` (giống hệt
+   từng byte), dòng in, mã thoát, khóa báo cáo JSON và tên nhập từ
+   `trung_tam.kiem_tra_sheet_tdp` (`kiem_tra`) giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

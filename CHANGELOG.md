@@ -25,6 +25,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Vitest `kiem-trung` thêm ca English. Không thêm test Python
   (README giữ nguyên).
 
+- Tên tiếng Anh đợt 11 theo mô-đun (#1045, 22/12/2026):
+  `scripts/kiem_tra_sheet_tdp.py` + `tests/test_kiem_tra_sheet_tdp.py`
+  chuyển định danh nội bộ sang tiếng Anh (`parser`/`args`,
+  `expected_total`/`expected_per_sheet`/`report_path`, `HEADERS`/
+  `CATALOG_VALUES`, `_row`/`_make_file`, tên test tiếng Anh). Không đổi
+  tên file, cờ CLI (`tep`/`--tdp`/`--tong-ky-vong`/`--ky-vong-to`/
+  `--bao-cao` qua `dest=`/`metavar=` tường minh, `--help` giống hệt
+  từng byte), dòng in tiếng Việt, mã thoát, khóa báo cáo JSON
+  (`thong_ke`/`loi`/`canh_bao`/`loai`…) hay tên nhập từ
+  `trung_tam.kiem_tra_sheet_tdp` (`kiem_tra` — chờ đợt riêng của mô-đun
+  lõi). Không thêm/bỏ test, README giữ nguyên.
+
 - Dựng dist mở PR thay đẩy thẳng `main` (21/12/2026): ruleset
   Protect main bắt PR + Kiểm nhanh nên `dung-dist.yml` đẩy branch
   `claude/dung-dist-<sha nguồn>` bằng `TU_DONG_HOA_PAT` để Tự mở
