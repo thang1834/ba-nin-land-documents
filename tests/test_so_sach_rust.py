@@ -562,7 +562,7 @@ def test_chon_sua_so_nhan_ra_ghi_khi_gio_sua_khong_doi(tmp_path, monkeypatch):
         os.utime(path, ns=(gio, gio))
         return x
     monkeypatch.setattr(loi_rust, 'DIFFS', type(loi_rust.DIFFS)())
-    monkeypatch.setattr(loi_rust, '_so_xlsx', lambda: type('M', (), {'so': staticmethod(lambda x, y: [])}))
+    monkeypatch.setattr(loi_rust, '_xlsx_compare', lambda: type('M', (), {'so': staticmethod(lambda x, y: [])}))
     p = tmp_path / 'x' / 'ra_soat.xlsx'
     p.parent.mkdir()
     p.write_text('cũ', encoding='utf-8')
