@@ -256,7 +256,7 @@ def _nhan_trang(img, luong=None):
 
 try:                                              # BANIN_MA_RUST=1 / so: RapidOCR + nhận loại trang bằng Rust (scripts/ocr_rust.py); tắt thì nguyên hàm
     import ocr_rust as _ocr_rust
-    _nhan_trang = _ocr_rust.chon_nhan_trang(_nhan_trang, td=vars(toa_do))
+    _nhan_trang = _ocr_rust.chon_nhan_trang(_nhan_trang, namespace=vars(toa_do))
 except ImportError:
     pass
 

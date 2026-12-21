@@ -254,6 +254,18 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `rust/README.md` cập nhật theo. Tên file, hàm công khai `chon`/
    `chon_html`/`chon_gop`/`so_docx`, biến môi trường
    `BANIN_DON_RUST`, tên hàm Rust và câu log giữ nguyên.
+   Đợt 27 (22/12/2026): `scripts/ocr_rust.py` — định danh nội bộ
+   sang tiếng Anh (`ENV_NAME`/`ENV_ORT`/`MODE`/`DIFFS`,
+   `FRAME_TOLERANCE`/`SCORE_TOLERANCE`, `_ort_library`/
+   `_load_reader`/`_wrap_code`/`_frame_differs`, `ENV_CODE`/
+   `CODE_MODE`/`CODE_DIFFS`/`CODE_FALLBACKS`, tham số
+   `mode`/`namespace`/`name`/`diff_kinds`/`thread_count`); chỗ gọi
+   ở `scripts/doi_ten_gcn.py`, `scripts/may_chu/goi_y_ma.py`,
+   `rust/so_buoc4.py`, `rust/so_gd5.py` và test cập nhật theo. Tên
+   file, hàm công khai `chon_khung_dong`/`chon_doc_ma`/
+   `chon_doc_ma_vung`/`chon_nhan_trang`/`so_dong`, biến môi trường
+   `BANIN_OCR_RUST`/`BANIN_MA_RUST`/`BANIN_ORT_TEP`, khóa đếm lệch,
+   khóa không gian tên `toa_do`, tên hàm Rust và câu log giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

@@ -253,7 +253,7 @@ def lev(a, b):
 
 
 def rs_khung():
-    return OR.chon_khung_dong(PY_KHUNG, m=M, che_do='1')
+    return OR.chon_khung_dong(PY_KHUNG, m=M, mode='1')
 
 
 def phan_ocr(b, luong):
@@ -334,18 +334,18 @@ def phan_ma_rs(b, luong):
     dap_an = [c for _, c in ca]
     py_ma, py_vung = _py_ham(goi_y_ma.doc_ma), _py_ham(goi_y_ma.doc_ma_vung)
     toa_do.khung_dong = PY_KHUNG
-    rs_ma = OR.chon_doc_ma(py_ma, m=M, che_do='1', td=TD)
-    rs_vung = OR.chon_doc_ma_vung(py_vung, m=M, che_do='1', td=TD)
+    rs_ma = OR.chon_doc_ma(py_ma, m=M, mode='1', namespace=TD)
+    rs_vung = OR.chon_doc_ma_vung(py_vung, m=M, mode='1', namespace=TD)
     py_ma(ca[0][0], luong)
     rs_ma(ca[0][0], luong)                                         # làm nóng / nạp mô hình hai bên
-    OR.NHUONG_MA.clear()
+    OR.CODE_FALLBACKS.clear()
     kq, tg = _xen_ke([j for j, _ in ca], {'py': lambda j: py_ma(j, luong), 'rs': lambda j: rs_ma(j, luong)})
     py, rs = kq['py'], kq['rs']
     (d1, c1, s1), (d2, c2, s2) = _dem(py, dap_an), _dem(rs, dap_an)
     cung = sum(all(p.get(k) == r.get(k) for k in ('ma', 'can_kiem', 'ly_do', 'ung_vien')) for p, r in zip(py, rs))
-    khung = sum(not OR._lech_khung(p.get('khung'), r.get('khung')) for p, r in zip(py, rs))
+    khung = sum(not OR._frame_differs(p.get('khung'), r.get('khung')) for p, r in zip(py, rs))
     print(f'| {len(ca)} trang GCN đầu | mã đúng Py {d1} / Rust {d2} | chắc Py {c1} / Rust {c2} (chắc mà sai: Py {s1} / Rust {s2}) | '
-          f'cùng mã, cần kiểm, lý do, ứng viên {cung} | cùng khung {khung} | nhường {OR.NHUONG_MA["doc_ma"]} | s / trang Py / Rust '
+          f'cùng mã, cần kiểm, lý do, ứng viên {cung} | cùng khung {khung} | nhường {OR.CODE_FALLBACKS["doc_ma"]} | s / trang Py / Rust '
           f'{tg["py"]:.2f} / {tg["rs"]:.2f} |')
     # khoanh vùng: quanh dòng mã bản Python tìm được, nới ra như người kéo khung (ngang 30 %, dọc một dòng mỗi phía)
     vc = []
@@ -356,11 +356,11 @@ def phan_ma_rs(b, luong):
             vc.append((j, [k[0] - dx, k[1] - dy, k[2] + dx, k[3] + dy], c))
     if not vc:
         return
-    OR.NHUONG_MA.clear()
+    OR.CODE_FALLBACKS.clear()
     kq, tg = _xen_ke(vc, {'py': lambda x: py_vung(x[0], x[1], luong), 'rs': lambda x: rs_vung(x[0], x[1], luong)})
     dv = lambda ds: sum(gon(k['ma']) == gon(c) for k, (_, _, c) in zip(ds, vc))  # noqa: E731
     print(f'| khoanh vùng {len(vc)} trang có khung | mã đúng Py {dv(kq["py"])} / Rust {dv(kq["rs"])} | cùng kết quả '
-          f'{sum(p == r for p, r in zip(kq["py"], kq["rs"]))} | nhường {OR.NHUONG_MA["doc_ma_vung"]} | s / lần Py / Rust '
+          f'{sum(p == r for p, r in zip(kq["py"], kq["rs"]))} | nhường {OR.CODE_FALLBACKS["doc_ma_vung"]} | s / lần Py / Rust '
           f'{tg["py"]:.2f} / {tg["rs"]:.2f} |')
 
 
@@ -381,7 +381,7 @@ def phan_ma_vung_lenh(b, luong):
 
     import rapidocr
     tep = os.environ.get('BANIN_OCR_TEP')
-    ort = OR._tep_ort()
+    ort = OR._ort_library()
     if not (tep and Path(tep).is_file() and ort):
         print('\n== ma_vung: bỏ qua — cần BANIN_OCR_TEP (banin-ocr) và onnxruntime của Python')
         return
@@ -418,8 +418,8 @@ def phan_doi_ten(data, so_file, luong, hat=20261124):
     print(f'\n== Đổi tên theo mã GCN (doc_ma_pdf, {len(ca)} PDF GCN thật, onnxruntime {luong} luồng hai bên) — đáp án: mã trong tên file')
     toa_do.khung_dong = PY_KHUNG
     py_nhan, py_ma = _py_ham(DT._nhan_trang), _py_ham(goi_y_ma.doc_ma)
-    rs_nhan = OR.chon_nhan_trang(py_nhan, m=M, che_do='1', td=TD)
-    rs_ma = OR.chon_doc_ma(py_ma, m=M, che_do='1', td=TD)
+    rs_nhan = OR.chon_nhan_trang(py_nhan, m=M, mode='1', namespace=TD)
+    rs_ma = OR.chon_doc_ma(py_ma, m=M, mode='1', namespace=TD)
     ben = {'py': (py_nhan, py_ma), 'rs': (rs_nhan, rs_ma)}
 
     def doc(k):
@@ -429,7 +429,7 @@ def phan_doi_ten(data, so_file, luong, hat=20261124):
         return f
     doc('py')(ca[0])
     doc('rs')(ca[0])                                               # làm nóng
-    OR.NHUONG_MA.clear()
+    OR.CODE_FALLBACKS.clear()
     kq, tg = _xen_ke(ca, {'py': doc('py'), 'rs': doc('rs')})
     DT._nhan_trang, goi_y_ma.doc_ma = py_nhan, py_ma
     py, rs = kq['py'], kq['rs']
@@ -439,7 +439,7 @@ def phan_doi_ten(data, so_file, luong, hat=20261124):
     cung = sum(all(p.get(k) == r.get(k) for k in ('ma', 'can_kiem', 'ly_do', 'cac_trang')) and len(p['gcn']) == len(r['gcn'])
                for p, r in zip(py, rs))
     print(f'| {len(ca)} PDF, {trang} trang | mã đúng Py {d1} / Rust {d2} | chắc Py {c1} / Rust {c2} (chắc mà sai: Py {s1} / Rust {s2}) '
-          f'| GCN tìm được Py {gcn(py)} / Rust {gcn(rs)} | cùng kết quả (mã, cần kiểm, lý do, trang) {cung} | nhường {dict(OR.NHUONG_MA)} '
+          f'| GCN tìm được Py {gcn(py)} / Rust {gcn(rs)} | cùng kết quả (mã, cần kiểm, lý do, trang) {cung} | nhường {dict(OR.CODE_FALLBACKS)} '
           f'| s / trang Py / Rust {tg["py"] * len(ca) / trang:.2f} / {tg["rs"] * len(ca) / trang:.2f} |')
 
 

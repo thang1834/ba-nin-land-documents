@@ -187,7 +187,7 @@ def phan_khung(phien):
     random.Random(7).shuffle(ds)
     ds = ds[:A.so_ho_so]
     py_khung = getattr(toa_do.khung_dong, '__wrapped__', toa_do.khung_dong)
-    rs_khung = ocr_rust.chon_khung_dong(py_khung, m=M, che_do='1', td=toa_do.khung_dong.__globals__)
+    rs_khung = ocr_rust.chon_khung_dong(py_khung, m=M, mode='1', namespace=toa_do.khung_dong.__globals__)
     py_gan = getattr(toa_do._gan_o, '__wrapped__', toa_do._gan_o)
     t = Counter()
     hop = Counter()
@@ -205,9 +205,9 @@ def phan_khung(phien):
         if not nap:                                         # nạp mô hình hai bên trước khi đo (khởi tạo ~1 s)
             py_khung(anh[0][2])
             rs_khung(anh[0][2])
-            if not ocr_rust._may.get('tra'):
+            if not ocr_rust._reader.get('result'):
                 sys.exit('không nạp được RapidOCR bản Rust (xem log loi_rust)')
-            print(f"RapidOCR Rust: {ocr_rust._may['tra']}")
+            print(f"RapidOCR Rust: {ocr_rust._reader['result']}")
             nap = True
         trang_py, trang_rs = {}, {}
         for doc, pg, img in anh:

@@ -192,9 +192,9 @@ def test_ocr_rust_so_luong_theo_loi_goi_dau(monkeypatch):
             goi.append((may, luong))
             return f'CPU {luong} luồng'
     monkeypatch.setitem(sys.modules, 'rapidocr', types.SimpleNamespace(__file__=str(GOC / 'x' / '__init__.py')))
-    monkeypatch.setattr(OR, '_tep_ort', lambda: 'onnxruntime.dll')
+    monkeypatch.setattr(OR, '_ort_library', lambda: 'onnxruntime.dll')
     td = {'loai_gpu': lambda: '', 'luong_toi_da': lambda: 8}
     for luong, mong in ((2, 2), (None, 8), (32, 8), (0, 8)):
-        monkeypatch.setattr(OR, '_may', {})
-        assert OR._nap(G(), td, luong) and goi[-1] == ('cpu', mong)
-    assert OR._nap(G(), td, 1) and len(goi) == 4                 # đã nạp: giữ máy đọc cũ suốt tiến trình
+        monkeypatch.setattr(OR, '_reader', {})
+        assert OR._load_reader(G(), td, luong) and goi[-1] == ('cpu', mong)
+    assert OR._load_reader(G(), td, 1) and len(goi) == 4                 # đã nạp: giữ máy đọc cũ suốt tiến trình
