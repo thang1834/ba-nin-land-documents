@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Đồng bộ Project #8 theo Status tiếng Anh (21/12/2026): Walter đổi
+  toàn bộ Status/view Project sang tiếng Anh (Waiting CI, Done...);
+  workflow dong-bo-project còn đặt tên cũ Chờ CI/Xong nên không tìm
+  thấy option. Nay đặt Waiting CI khi PR mở, Done khi gộp, có test
+  khóa trong test_cau_hinh_github.
+
 - Sửa 2 test đỏ Kiểm tổng #744 (21/12/2026): (1)
   `test_khong_so_thua_trong_to_ban_do` kỳ vọng sai — 25_2 có ở nguồn
   đầu tờ 25 cách xem 2 cấp (Nam Giả-Ở tờ 5) nên danh sách thiếu ở
