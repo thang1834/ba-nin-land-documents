@@ -32,6 +32,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   cho hàm Rust, tên hàm Rust (`KhongChac`/`PanicException`), câu
   log và hành vi nhường bản Python/chế độ `so`.
 
+- Tên tiếng Anh đợt 20 theo mô-đun (#1045, 22/12/2026):
+  `scripts/anh_rust.py` chuyển định danh nội bộ sang tiếng Anh
+  (`ENV_NAME`/`MODE`, `CORNER_TOLERANCE`/`PIXEL_TOLERANCE`/
+  `PIXEL_RATIO`, `_choose`/`_count_mismatch`, tham số
+  `name`/`compare`/`module`/`mode`/`kind`/`corners`); chỗ gọi ở
+  `tests/test_anh_rust.py` + `rust/so_gd5.py` cập nhật `module=`/
+  `mode=`, selector Kiểm nhanh ánh xạ script đo tay
+  `rust/so_gd5.py` sang `tests/test_anh_rust.py` thay vì chặn Kiểm
+  tổng. Tên file, hàm công khai, bộ đếm `LECH`/`NHUONG` + khóa
+  lệch, biến môi trường `BANIN_ANH_RUST`, tên hàm Rust `anh_*`,
+  chuỗi log và tên nhập từ `loi_rust` giữ nguyên. Không thêm/bỏ
+  test (README giữ nguyên).
+
+
+
 - Tên tiếng Anh đợt 25 theo mô-đun (#1045, 22/12/2026):
   `scripts/loi_rust_tep.py` chuyển định danh nội bộ sang tiếng Anh
   (`ENV_NAME`/`MODE`/`DIFFS`, `RustDocument`/`is_pristine`,

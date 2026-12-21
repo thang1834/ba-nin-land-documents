@@ -187,6 +187,18 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `render_table`, loại việc `move`/`delete`/`create`); tên file,
    cờ CLI + metavar `TINH/PHUONG` (`--help` giống hệt từng byte),
    dòng in, khóa cấu hình và tên nhập từ `config` giữ nguyên.
+   Đợt 20 (22/12/2026): `scripts/anh_rust.py` — định danh nội bộ
+   sang tiếng Anh (`ENV_NAME`/`MODE`, `CORNER_TOLERANCE`/
+   `PIXEL_TOLERANCE`/`PIXEL_RATIO`, `_choose`/`_count_mismatch`,
+   tham số `name`/`compare`/`module`/`mode`/`kind`/`corners`), chỗ
+   gọi ở `tests/test_anh_rust.py` + `rust/so_gd5.py` cập nhật theo,
+   selector ánh xạ script đo tay `rust/so_gd5.py` sang test phần
+   ảnh. Tên file, hàm công khai (`bat`/`goc_tu_do`/`xoay_the`/
+   `lam_ro_the`/`nan`/`so_goc`/`so_anh`), bộ đếm `LECH`/`NHUONG` +
+   khóa lệch (`ket_luan`/`goc`/`chieu`/`co`/`diem`/`loi`/`so_hong`),
+   biến môi trường `BANIN_ANH_RUST`, tên hàm Rust `anh_*`, chuỗi
+   log và tên nhập từ `loi_rust` giữ nguyên.
+
 
    Đợt 19 (22/12/2026): `scripts/xuat_dia_ban_app.py` — định danh
    nội bộ sang tiếng Anh (`exit_code`/`parser`/`args`,

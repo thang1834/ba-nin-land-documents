@@ -43,6 +43,10 @@ def test_rust_crate_va_file_la():
     # OCR (chấm bộ chuẩn) thay vì tự chặn Kiểm tổng (đợt 17 #1045)
     r = chon.chon(["rust/so_buoc4.py"])
     assert r["pytest"] == ["tests/test_ocr_modules.py"] and not r["can_kiem_tong"], r
+    # rust/so_gd5.py cũng là script đo tay ngoài workspace/bản dựng: ánh xạ
+    # test phần ảnh thay vì tự chặn Kiểm tổng (đợt 20 #1045)
+    r = chon.chon(["rust/so_gd5.py"])
+    assert r["pytest"] == ["tests/test_anh_rust.py"] and not r["can_kiem_tong"], r
     # kiểm khô/đối chiếu sheet TDP: test gốc tests/, không phải may_chu_trung_tam
     r = chon.chon(["trung_tam/kiem_tra_sheet_tdp.py", "trung_tam/doi_chieu_lech_tdp.py"])
     assert r["pytest"] == ["tests/test_doi_chieu_lech_tdp.py",
