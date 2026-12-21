@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Dựng dist mở PR thay đẩy thẳng `main` (21/12/2026): ruleset
+  Protect main bắt PR + Kiểm nhanh nên `dung-dist.yml` đẩy branch
+  `claude/dung-dist-<sha nguồn>` bằng `TU_DONG_HOA_PAT` để Tự mở
+  PR/Kiểm nhanh/Tự gộp PR xử lý như mọi PR `claude/*`; selector
+  Kiểm nhanh ánh xạ workflow này tới test cấu hình `.github` kèm
+  test khóa không còn `HEAD:main`. README 5303 → 5304 test.
+
 - Token khung ảnh (#1049/#1047, 21/12/2026): màu cứng còn lại của
   khung xem ảnh luôn tối `ImageViewer` (nền khung/thanh nút/chữ
   thanh/nền nút/chữ nút/sân kéo/nền trang) chuyển sang token

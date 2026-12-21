@@ -128,3 +128,15 @@ def test_dong_bo_project_dung_status_tieng_anh():
         encoding="utf-8")
     assert "'Waiting CI'" in wf and "'Done'" in wf
     assert "'Chờ CI'" not in wf and "'Xong'" not in wf
+
+
+def test_dung_dist_mo_pr_khong_day_thang_main():
+    # Walter 21/12/2026: Protect main bắt PR + Kiểm nhanh; dung-dist đẩy
+    # thẳng main bằng GITHUB_TOKEN sẽ bị ruleset chặn. Workflow phải đẩy
+    # branch claude/dung-dist-<sha> bằng PAT để Tự mở PR/Kiểm nhanh/Tự gộp.
+    wf = (ROOT / ".github/workflows/dung-dist.yml").read_text(encoding="utf-8")
+    assert "HEAD:main" not in wf
+    assert "claude/dung-dist-" in wf
+    assert "secrets.TU_DONG_HOA_PAT" in wf
+    cfg = _doc(".github/workflows/dung-dist.yml")
+    assert cfg["permissions"]["pull-requests"] == "write"
