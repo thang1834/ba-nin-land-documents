@@ -59,8 +59,11 @@ def test_labeler_khop_nhan_workflow_gan_nhan_tao():
     wf = (ROOT / ".github/workflows/gan-nhan-pr.yml").read_text(encoding="utf-8")
     nhan_tao = set(re.findall(r'"([a-z-]+):[0-9A-F]{6}"', wf))
     assert nhan_tao == set(labeler), (nhan_tao, set(labeler))
-    assert set(_kich_hoat(_doc(".github/workflows/gan-nhan-pr.yml"))) == {
-        "pull_request_target"}
+    # repo public: pull_request_target bị GitHub chặn mặc định (startup_failure)
+    # nên gán nhãn chạy pull_request, chỉ PR cùng repo (fork token chỉ đọc)
+    cfg = _doc(".github/workflows/gan-nhan-pr.yml")
+    assert set(_kich_hoat(cfg)) == {"pull_request"}
+    assert "head.repo.full_name == github.repository" in cfg["jobs"]["gan-nhan"]["if"]
 
 
 def test_quet_bao_mat_chi_lich_tuan_va_chay_tay():
