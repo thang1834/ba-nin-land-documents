@@ -7,9 +7,10 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import type { DongLog } from '../../api/viec'
 import { useHanhDong } from '../../api/hanh-dong'
 import { nhomLog } from './nhom-log'
+import { chu } from '../../ngon-ngu'
 
 const props = withDefaults(defineProps<{ dong: DongLog[]; cao?: number; choTai?: boolean; trong?: string; gom?: boolean; taiVe?: () => unknown }>(),
-  { cao: 360, choTai: true, trong: '(chưa có log)', gom: true })
+  { cao: 360, choTai: true, trong: undefined, gom: true })
 
 const khung = ref<HTMLElement | null>(null)
 const chiLoi = ref(false)
@@ -35,8 +36,8 @@ watch(() => props.dong.length, async () => {
 <template>
   <div class="flex flex-col gap-2">
     <div class="flex flex-wrap items-center gap-3">
-      <UCheckbox v-model="chiLoi" label="Chỉ cảnh báo & lỗi" />
-      <UButton v-if="choTai && taiVe" label="⬇ Tải log (.txt)" color="neutral" variant="ghost" size="sm" :loading="tai.dang.value" @click="tai.chay()" />
+      <UCheckbox v-model="chiLoi" :label="chu('chung.log_chi_loi')" />
+      <UButton v-if="choTai && taiVe" :label="chu('chung.log_tai')" color="neutral" variant="ghost" size="sm" :loading="tai.dang.value" @click="tai.chay()" />
     </div>
     <div ref="khung" class="gtdd-log" :style="{ maxHeight: `${cao}px` }">
       <template v-if="muc.length">
@@ -46,8 +47,8 @@ watch(() => props.dong.length, async () => {
             <UButton color="neutral" variant="link" :class="MO">
               <template v-if="m.g.xong"><span :class="m.g.xong.lop">{{ m.g.xong.chu.trim() }}</span></template>
               <template v-else>
-                <span class="run">• {{ m.g.ma }}: đang đọc… {{ m.g.trang + m.g.loi }}{{ m.g.tong !== null ? `/${m.g.tong}` : '' }} trang</span>
-                <span v-if="m.g.loi" class="err">, {{ m.g.loi }} trang lỗi</span>
+                <span class="run">{{ m.g.tong !== null ? chu('chung.log_dang_doc', { ma: m.g.ma, da: m.g.trang + m.g.loi, tong: m.g.tong }) : chu('chung.log_dang_doc_chua_tong', { ma: m.g.ma, da: m.g.trang + m.g.loi }) }}</span>
+                <span v-if="m.g.loi" class="err">{{ chu('chung.log_trang_loi', { so: m.g.loi }) }}</span>
               </template>
               <span v-if="m.g.err" class="err"> ({{ m.g.errTail }})</span>
             </UButton>
@@ -56,14 +57,14 @@ watch(() => props.dong.length, async () => {
             </template>
           </UCollapsible>
           <UCollapsible v-else :open="mo.has(m.khoa)" @update:open="(v: boolean) => doiMo(m.khoa, v)">
-            <UButton color="neutral" variant="link" :class="MO"><span :class="m.dau.lop">{{ m.dau.chu.trim() }}</span> <span class="dim">({{ m.con.length }} mục)</span></UButton>
+            <UButton color="neutral" variant="link" :class="MO"><span :class="m.dau.lop">{{ m.dau.chu.trim() }}</span> <span class="dim">{{ chu('chung.log_muc', { so: m.con.length }) }}</span></UButton>
             <template #content>
               <span v-for="d in m.con" :key="d.so" class="page">{{ d.chu.trim() }}</span>
             </template>
           </UCollapsible>
         </template>
       </template>
-      <div v-else class="dim">{{ trong }}</div>
+      <div v-else class="dim">{{ trong ?? chu('chung.log_trong') }}</div>
     </div>
   </div>
 </template>

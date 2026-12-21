@@ -7,7 +7,7 @@
 // 21/12/2026 thêm lát thành phần chung (khóa chung.*): hộp rời trang/đổi địa bàn, khung chờ mặc định, phân trang, hộp phím tắt + phím chung;
 // lát cấp đơn vị (khóa cap.*) cho cap-don-vi dùng chung nhiều trang.
 // lát đăng nhập/tài khoản/ô địa bàn/thử lại (khóa dn.* + chung.*); lát cảnh báo trùng (khóa trung.*);
-// lát bảng dùng chung (khóa bang.*).
+// lát bảng dùng chung (khóa bang.*); lát log/tải lên/biểu đồ dùng chung (khóa chung.log_*/chung.tai_len*/chung.bieu_do/chung.chu_giai).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -262,6 +262,21 @@ const CHU_VI = {
   'bang.cau_dong': 'Dòng {dau}–{cuoi} / {so_loc}',
   'bang.loc_tu': ' (lọc từ {tong})',
   'bang.khong_khop': 'Không có dòng nào khớp ({tong} dòng)',
+  // log / tải lên / biểu đồ dùng chung (LogView.vue + Uploader.vue + BieuDo.vue — #1046; chữ log/dữ liệu máy chủ giữ nguyên)
+  'chung.log_trong': '(chưa có log)',
+  'chung.log_chi_loi': 'Chỉ cảnh báo & lỗi',
+  'chung.log_tai': '⬇ Tải log (.txt)',
+  'chung.log_dang_doc': '• {ma}: đang đọc… {da}/{tong} trang',
+  'chung.log_dang_doc_chua_tong': '• {ma}: đang đọc… {da} trang',
+  'chung.log_trang_loi': ', {so} trang lỗi',
+  'chung.log_muc': '({so} mục)',
+  'chung.tai_len': 'Tải lên',
+  'chung.tai_len_nut': '⬆ Tải lên',
+  'chung.tai_len_dang': 'Đang tải {n} file…',
+  'chung.chon_file': 'Chọn File',
+  'chung.chon_thu_muc': 'Chọn Thư mục',
+  'chung.bieu_do': 'Biểu đồ',
+  'chung.chu_giai': 'Chú giải',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -503,6 +518,20 @@ const CHU_EN: Record<KhoaChu, string> = {
   'bang.cau_dong': 'Rows {dau}–{cuoi} / {so_loc}',
   'bang.loc_tu': ' (filtered from {tong})',
   'bang.khong_khop': 'No matching rows ({tong} rows)',
+  'chung.log_trong': '(no log yet)',
+  'chung.log_chi_loi': 'Warnings & errors only',
+  'chung.log_tai': '⬇ Download log (.txt)',
+  'chung.log_dang_doc': '• {ma}: reading… {da}/{tong} pages',
+  'chung.log_dang_doc_chua_tong': '• {ma}: reading… {da} pages',
+  'chung.log_trang_loi': ', {so} error pages',
+  'chung.log_muc': '({so} items)',
+  'chung.tai_len': 'Upload',
+  'chung.tai_len_nut': '⬆ Upload',
+  'chung.tai_len_dang': 'Uploading {n} files…',
+  'chung.chon_file': 'Choose files',
+  'chung.chon_thu_muc': 'Choose folder',
+  'chung.bieu_do': 'Chart',
+  'chung.chu_giai': 'Legend',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

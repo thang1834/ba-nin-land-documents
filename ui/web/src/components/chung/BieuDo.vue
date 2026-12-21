@@ -4,6 +4,7 @@
 // chủ trả; chú giải dưới (HTML, không nằm trong SVG); tooltip của UChart (tiêu đề = nhóm, mỗi loại một dòng). Không có dữ liệu → không vẽ gì.
 import { computed } from 'vue'
 import { caoBieuDo, dinhNghia, mauHienThi, type DuLieuBieuDo, type KieuBieuDo } from './bieu-do'
+import { chu } from '../../ngon-ngu'
 
 const props = withDefaults(defineProps<{ kieu: KieuBieuDo; duLieu: DuLieuBieuDo; thoiGian?: boolean; moTa?: string }>(),
   { thoiGian: false, moTa: '' })
@@ -23,8 +24,8 @@ const UI_TOOLTIP = {
 
 <template>
   <div v-if="duLieu.dong.length" class="gtdd-bieu-do">
-    <UChart :definition="dn" :height="cao" :ui="UI_TOOLTIP" :aria-label="moTa || duLieu.truc_so || 'Biểu đồ'" />
-    <ul v-if="duLieu.loai.length > 1" class="gtdd-chu-giai" aria-label="Chú giải">
+    <UChart :definition="dn" :height="cao" :ui="UI_TOOLTIP" :aria-label="moTa || duLieu.truc_so || chu('chung.bieu_do')" />
+    <ul v-if="duLieu.loai.length > 1" class="gtdd-chu-giai" :aria-label="chu('chung.chu_giai')">
       <li v-for="(l, i) in duLieu.loai" :key="l"><span class="o" :style="{ background: mau[i] }" />{{ l }}</li>
     </ul>
   </div>
