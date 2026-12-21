@@ -70,6 +70,22 @@ test('chuanHoaMot chặn mã sai / enum sai, giữ nguyên cấu hình hợp l�
   assert.deepEqual(ok.loi, []);
 });
 
+test('chuanHoaMot khớp lược đồ máy chủ: trường lạ / ngày giả / phiên bản / ép kiểu', () => {
+  const base = { ma_dvhc: '01234', ten: 'Xã Mẫu' };
+  assert.equal(CH.chuanHoaMot({ ...base, truong_la: 1 }).cauHinh, null);
+  assert.equal(CH.chuanHoaMot({ ...base, nguon_goc: { dat_nn: '3', la: 'x' } }).cauHinh, null);
+  assert.equal(CH.chuanHoaMot({ ...base, so_bien_nhan: { mau: 'M', la: 1 } }).cauHinh, null);
+  assert.equal(CH.chuanHoaMot({ ...base, ngay_kiem_lai: '2026-13-40' }).cauHinh, null);
+  assert.equal(CH.chuanHoaMot({ ...base, ngay_kiem_lai: '2026-02-30' }).cauHinh, null);
+  assert.ok(CH.chuanHoaMot({ ...base, ngay_kiem_lai: '2024-02-29' }).cauHinh);
+  assert.equal(CH.chuanHoaMot({ ...base, phien_ban_cau_hinh: -1 }).cauHinh, null);
+  assert.equal(CH.chuanHoaMot({ ...base, phien_ban_cau_hinh: 1.5 }).cauHinh, null);
+  assert.equal(CH.chuanHoaMot({ ...base, phien_ban_cau_hinh: '5' }).cauHinh, null);
+  assert.equal(CH.chuanHoaMot({ ...base, ma_vbdlis: 7519 }).cauHinh, null);
+  assert.equal(CH.chuanHoaMot({ ...base, ghi_chu_kiem_lai: [1] }).cauHinh, null);
+  assert.equal(CH.chuanHoaMot({ ...base, nguon_goc: '3' }).cauHinh, null);
+});
+
 test('gop: ghi đè theo ma_dvhc, thêm xã mới, mục hỏng bị bỏ qua kèm lỗi', () => {
   const { danhSach, loi } = CH.gop(CH.MAC_DINH, [
     { ...camLy, thoi_han: { dat_nn: 'năm 2080', dat_o: 'Lâu dài' } },

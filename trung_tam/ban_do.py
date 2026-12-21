@@ -45,6 +45,7 @@ NHIEU_TO_TOI_DA = 40                    # như máy chủ giao diện (trang xin
 TIM_CHU_TOI_DA = 200
 NHO_TO = 60                             # số tờ đã giải nén giữ trong nhớ (mỗi tờ vài trăm KB → vài MB đối tượng Python)
 NHO_GON_TOI_DA = 2000                   # số bản gọn đã đóng gói một lứa (Cẩm Lý 198 tờ ~33 MB)
+TRAN_TO_GIAI_NEN = 64 * 1024 * 1024     # #1029: JSON một tờ giải nén tối đa (tờ thật vài trăm KB); gzip phình hơn → từ chối, không nạp RAM
 COT_THUA = ('so_thua', 'so_khac', 'ma_loai_dat', 'dien_tich', 'dien_tich_tinh', 'chu', 'dia_chi', 'ghi_chu', 'vn2000', 'canh_bao', 'wgs84',
             'tam')
 CHUA_CO_BO = 'Chưa có bộ bản đồ nào trên máy chủ trung tâm — quản trị viên đẩy bản đồ lên bằng lệnh day_len.'
@@ -112,10 +113,13 @@ def dong_goi_to(tj):
 def mo_goi_to(noi_dung):
     """bytes gzip → (sha256, JSON tờ); không phải gzip JSON tờ → ValueError."""
     try:
-        b = gzip.decompress(noi_dung)
-        tj = json.loads(b)
+        with gzip.GzipFile(fileobj=io.BytesIO(noi_dung)) as g:
+            b = g.read(TRAN_TO_GIAI_NEN + 1)      # #1029: đọc có trần, gzip phình không nạp trọn vào RAM
+        tj = json.loads(b) if len(b) <= TRAN_TO_GIAI_NEN else None
     except (OSError, EOFError, ValueError) as e:
         raise ValueError('không phải JSON tờ nén gzip') from e
+    if len(b) > TRAN_TO_GIAI_NEN:
+        raise ValueError('JSON tờ giải nén quá lớn — nghi gzip phình')
     if not isinstance(tj, dict) or not isinstance(tj.get('thua'), list):
         raise ValueError('JSON tờ thiếu danh sách thửa')
     return hashlib.sha256(b).hexdigest(), tj

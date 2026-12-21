@@ -48,6 +48,19 @@ describe('i18n vi/en (#1046)', () => {
     expect(ngonNgu.value).toBe('en')
   })
 
+  it('lát đăng nhập/tài khoản/ô địa bàn/thử lại dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('dn.bang_gmail')).toBe('Đăng nhập bằng Gmail')
+    expect(chu('chung.dang_xuat')).toBe('Đăng xuất')
+    expect(chu('chung.dia_ban_lam_viec')).toBe('Địa bàn làm việc')
+    expect(chu('chung.ca_phuong')).toBe('(cả phường)')
+    datNgonNgu('en')
+    expect(chu('dn.bang_gmail')).toBe('Sign in with Gmail')
+    expect(chu('dn.chua_bat')).toContain('not enabled')
+    expect(chu('chung.thu_lai')).toBe('Retry')
+    expect(chu('chung.nhan_thon')).toBe('Village / residential group')
+    expect(chu('chung.cap_phuong')).toBe('Ward')
+  })
+
   it('khóa thanh bên + trang 404 dịch được cả hai ngôn ngữ', () => {
     expect(chu('tb.dang_chay', { nhan: 'OCR', thoi_gian: '1 phút' })).toBe('Đang chạy: OCR (1 phút)')
     datNgonNgu('en')
