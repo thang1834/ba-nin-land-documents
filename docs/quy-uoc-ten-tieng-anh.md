@@ -86,7 +86,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `_row`/`_make_file`/`_attach_cached_values`, tên test tiếng Anh); tên file,
    cờ CLI + metavar `tep`/`BAO_CAO`, chuỗi in ra, `--help` (giống hệt từng
    byte), khóa CSV/JSON báo cáo và tên nhập từ `trung_tam.doi_chieu_lech_tdp`
-   (`doi_chieu` — chờ đợt riêng của mô-đun đó) giữ nguyên.
+   (`doi_chieu` — chờ đợt riêng của mô-đun đó) giữ nguyên. Đợt 7
+   (21/12/2026): `scripts/tinh_trang.py` + `tests/test_tinh_trang.py` —
+   định danh/comment/docstring nội bộ sang tiếng Anh (`LocalSource`/
+   `LOCAL`, `exists`/`subdirectories`/`files`/`count_suffix`/
+   `modified_label`, khóa nội bộ `after_merge`/`owner_verification`/
+   `review_sheet`/`passed`/`errors`, tham số `locality`/`source`/`paths`);
+   tên file, cờ CLI `--khong-ghi`/`--root`/`--dia-ban`, `--help` (giống hệt
+   từng byte), báo cáo in ra, khóa JSON nhật ký các bước, tên sheet/cột và
+   tên nhập từ `config` (`duong_dan`/`thu_muc_dot`/`chon_dia_ban`… — chờ
+   đợt riêng của mô-đun đó) giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
