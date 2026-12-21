@@ -120,6 +120,14 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `skip_reason`, `locality`/`run`); tên file, cờ CLI + metavar
    `DIA_BAN`, `--help` (giống hệt từng byte), dòng in, mã thoát, tên
    bảng đích và tên nhập từ `config`/`lenh_rust` giữ nguyên.
+
+   `scripts/ci/dau_cache.py` + `tests/test_dau_cache_ci.py`
+   (22/12/2026) — định danh/comment/docstring nội bộ sang tiếng Anh
+   (`hash_files`/`stamp_matches`/`write_stamp`/`run_npm`,
+   `lock_file`/`cache_dir`/`target_dir`/`ci_command`/`stamp_file`);
+   tên file, lệnh con/cờ CLI + metavar `KHOA`/`KHO`/`DICH`/`LENH_CI`/
+   `DAU`, `--help` (giống hệt từng byte), dòng in, mã thoát, thuật
+   toán băm, file dấu `dau.txt` và `NODEV` giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

@@ -32,6 +32,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `lenh_rust` (`TEN_BANG_CU`/`ten_bang_ra_soat`/`don_vi_phien`/
   `chay_lenh` — chờ đợt riêng của mô-đun đó). README 5304 → 5307 test.
 
+- Tên tiếng Anh theo mô-đun (#1045, 22/12/2026):
+  `scripts/ci/dau_cache.py` + `tests/test_dau_cache_ci.py` chuyển định
+  danh/comment/docstring nội bộ sang tiếng Anh (`hash_files`/
+  `stamp_matches`/`write_stamp`/`run_npm`, `_is_link`/`_remove_link`/
+  `_create_link`/`_run_ci_command`, `lock_file`/`cache_dir`/
+  `target_dir`/`ci_command`/`stamp_file`, tên test tiếng Anh). Không
+  đổi tên file, lệnh con/cờ CLI (`npm`/`pip-kiem`/`pip-ghi`, `--khoa`/
+  `--kho`/`--dich`/`--lenh-ci`/`--dau` qua `dest=`/`metavar=` tường
+  minh, `--help` giống hệt từng byte), dòng in tiếng Việt, mã thoát,
+  thuật toán băm, tên file dấu `dau.txt` hay biến môi trường `NODEV`;
+  workflow gọi script không phải sửa. Không thêm/bỏ test, README giữ
+  nguyên.
+
 - i18n cảnh báo trùng (#1046, 21/12/2026): tên nhóm (Tiếp nhận/
   Nhập đơn/Rà soát OCR/Sổ theo dõi/Đã làm), khớp mã/tờ–thửa/CCCD,
   nhãn nút, aria-label và "… còn nữa" của kiểm trùng xuyên trang
