@@ -16,13 +16,20 @@ import { computed, ref, watch } from 'vue'
 import { datNguCanh, trangThai } from '../../api/trang-thai'
 import { napThonWeb, nguCanhWeb, nhoDiaBan, nhoThon, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
-import { chuThon, chuTinh, chuXa, NHAN_THON, NHAN_TINH, NHAN_XA } from './cap-don-vi'
+import { chu } from '../../ngon-ngu'
 import { useHoiDoiDiaBan } from './hoi-roi-trang'
 
-const TEN_KHOI = 'Địa bàn làm việc'
-const CHUA_CO = 'Chưa có địa bàn'
-const CA_XA = '(cả xã)'
-const CA_PHUONG = '(cả phường)'
+// Nhãn qua khóa i18n (#1046): computed để đổi ngôn ngữ lúc khung đang mở vẫn vẽ lại; cấp đơn vị máy chủ trả tiếng Việt
+// ('Thành phố'/'Tỉnh'/'Xã'/'Phường'/'Đặc khu') dịch theo bảng dưới, cấp lạ giữ nguyên chữ máy chủ.
+const TEN_KHOI = computed(() => chu('chung.dia_ban_lam_viec'))
+const NHAN_TINH = computed(() => chu('chung.nhan_tinh'))
+const NHAN_XA = computed(() => chu('chung.nhan_xa'))
+const NHAN_THON = computed(() => chu('chung.nhan_thon'))
+const KHOA_CAP = { 'Thành phố': 'chung.cap_thanh_pho', 'Tỉnh': 'chung.cap_tinh', 'Xã': 'chung.cap_xa', 'Phường': 'chung.cap_phuong', 'Đặc khu': 'chung.cap_dac_khu' } as const
+const dichCap = (cap: string) => (cap in KHOA_CAP ? chu(KHOA_CAP[cap as keyof typeof KHOA_CAP]) : cap)
+const chuTinhI18n = computed(() => dichCap(capTinh.value) || chu('chung.nhan_tinh'))
+const chuXaI18n = computed(() => dichCap(capXa.value) || chu('chung.nhan_xa'))
+const chuThonI18n = computed(() => chu(capXa.value === 'Xã' ? 'chung.thon' : capXa.value === 'Phường' ? 'chung.tdp' : 'chung.nhan_thon'))
 const GIA_TRI_CA_XA = '__ca_xa__'        // ô chọn không nhận giá trị rỗng (Reka SelectItem) — ngữ cảnh: '' = cả xã
 
 const nc = computed(() => trangThai.nguCanh)
@@ -38,9 +45,9 @@ const tdp = computed(() => nc.value?.tdp ?? '')
 // thôn đang chọn mà danh sách chưa có (chưa đọc xong / mất mạng lúc đọc): vẫn có trong ô để thấy đang ở thôn nào và đổi về cả xã được
 const dsThon = computed(() => (tdp.value && !web.dsThon.includes(tdp.value) ? [...web.dsThon, tdp.value] : web.dsThon))
 // "(cả xã)" / "(cả phường)" theo cấp của địa bàn (27/11/2026 — phường không có thôn); cấp khác / chưa biết giữ "(cả xã)"
-const caXa = computed(() => (capXa.value === 'Phường' ? CA_PHUONG : CA_XA))
+const caXa = computed(() => chu(capXa.value === 'Phường' ? 'chung.ca_phuong' : 'chung.ca_xa'))
 const luaChonThon = computed(() => [{ label: caXa.value, value: GIA_TRI_CA_XA }, ...dsThon.value.map(t => ({ label: t, value: t }))])
-const nhan = computed(() => (dangChon.value ? [dangChon.value.ten_xa, tdp.value].filter(Boolean).join(' · ') : CHUA_CO))
+const nhan = computed(() => (dangChon.value ? [dangChon.value.ten_xa, tdp.value].filter(Boolean).join(' · ') : chu('chung.chua_co_dia_ban')))
 
 function napThon() {
   void napThonWeb().catch(() => {})          // mất mạng: giữ danh sách đang có, lần mở khung sau đọc lại
@@ -80,19 +87,19 @@ function chonThon(gt: unknown) {
         </div>
         <!-- 27/11/2026, người dùng "cải thiện ui phần này": nhãn cấp nhỏ, xám, một cột thẳng hàng; ô chọn cùng cỡ, có viền, rộng hết khung -->
         <div v-if="web.dsDiaBan.length" class="gtdd-db grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
-          <UTooltip :text="NHAN_TINH"><span class="gtdd-db__cap truncate text-xs text-muted">{{ chuTinh(capTinh) }}</span></UTooltip>
+          <UTooltip :text="NHAN_TINH"><span class="gtdd-db__cap truncate text-xs text-muted">{{ chuTinhI18n }}</span></UTooltip>
           <USelect :model-value="tinh" :items="dsTinh" size="sm" class="gtdd-db__o w-full" :ui="{ content: 'min-w-44' }"
                    :aria-label="NHAN_TINH" @update:model-value="chonTinh" />
-          <UTooltip :text="NHAN_XA"><span class="gtdd-db__cap truncate text-xs text-muted">{{ chuXa(capXa) }}</span></UTooltip>
+          <UTooltip :text="NHAN_XA"><span class="gtdd-db__cap truncate text-xs text-muted">{{ chuXaI18n }}</span></UTooltip>
           <USelect :model-value="nc?.dia_ban ?? undefined" :items="dsXa" size="sm" class="gtdd-db__o w-full"
                    :ui="{ content: 'min-w-44' }" :aria-label="NHAN_XA" @update:model-value="chon" />
           <template v-if="dangChon && dsThon.length">
-            <UTooltip :text="NHAN_THON"><span class="gtdd-db__cap truncate text-xs text-muted">{{ chuThon(capXa) }}</span></UTooltip>
+            <UTooltip :text="NHAN_THON"><span class="gtdd-db__cap truncate text-xs text-muted">{{ chuThonI18n }}</span></UTooltip>
             <USelect :model-value="tdp || GIA_TRI_CA_XA" :items="luaChonThon" size="sm" class="gtdd-db__o w-full"
                      :ui="{ content: 'min-w-44' }" :aria-label="NHAN_THON" @update:model-value="chonThon" />
           </template>
         </div>
-        <UAlert v-else color="neutral" variant="subtle" description="Tài khoản chưa được cấp địa bàn nào — báo quản trị viên." />
+        <UAlert v-else color="neutral" variant="subtle" :description="chu('chung.chua_cap_dia_ban')" />
       </div>
     </template>
   </UPopover>

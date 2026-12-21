@@ -118,14 +118,15 @@ def test_moi_tuyen(tren_may_chu):
 
 def test_khong_so_thua_trong_to_ban_do(tren_may_chu):
     """Sheet con "không có số thửa trong tờ bản đồ" (21/12/2026): thửa sheet TDP (Bước 1, mọi sheet) mà mã tờ-thửa không có
-    trong số thửa trên tờ bản đồ của cách xem đang chọn. Fixture: 1_1 + 25_3 có trên bộ chính, 25_2 không (tờ 25 chỉ thửa 3),
-    11_1 chỉ có ở cách xem 2 cấp (Bắc Giả tờ 1 → tờ hiện 11) nên theo bộ thì hiện, 2 cấp thì không."""
+    trong số thửa trên tờ bản đồ của cách xem đang chọn. Fixture: 1_1 + 25_3 có trên bộ chính, 25_2 không (tờ 25 bộ chính chỉ
+    thửa 3) nhưng có ở nguồn đầu tờ 25 cách xem 2 cấp (Nam Giả-Ở tờ 5, thửa 1–3 — xem test #1115), 11_1 chỉ có ở cách xem
+    2 cấp (Bắc Giả tờ 1 → tờ hiện 11): theo bộ hiện cả hai, 2 cấp không còn thửa nào thiếu (Kiểm tổng #744)."""
     _, _, get = tren_may_chu
     kst = get('can-quy-chu')['khong_so_thua']
     assert [r['ma'] for r in kst] == ['11_1', '25_2']
     r = kst[1]
     assert (r['to'], r['thua'], r['sheet']) == ('25', '2', 'NN - Chưa có chủ') and r['chu'] == '' and r['trang_thai_don'] == ''
-    assert [r['ma'] for r in get('can-quy-chu', cach='hai_cap')['khong_so_thua']] == ['25_2']
+    assert get('can-quy-chu', cach='hai_cap')['khong_so_thua'] == []
     # nhớ đệm tập mã bản đồ: lượt hai giống lượt một
     assert get('can-quy-chu')['khong_so_thua'] == kst
 
@@ -142,6 +143,26 @@ def test_tim_chu_nho_xu_dong(tren_may_chu, monkeypatch):
     dem.clear()
     assert get('tim-chu', q='dong cua')['xu_dong'] == [{'ten': 'Đồng Cửa Giả', 'to': '25', 'tam': [106.1, 21.23]}]
     assert not dem
+
+
+def test_tim_chu_chi_muc_khop_ban_goc():
+    """Chỉ mục tên chủ/xứ đồng đã bỏ dấu của tim-chu (dựng một lần theo mốc dữ liệu/bản vẽ) cho kết quả đúng như
+    BD.tim_theo_chu / BD.tim_xu_dong quét trực tiếp: thứ tự, tổng, chủ xác minh, thửa ngoài danh sách, khử trùng xứ
+    đồng lấy mục đầu trong số mục khớp (không phải mục đầu tuyệt đối)."""
+    gd1 = {f'{200 + i // 50}_{i % 50 + 1}': {'Tên chủ': f'Nguyễn Văn {i}', 'Thông tin chủ': '', 'Mã loại đất': 'LUC',
+                                              'Diện tích': 500, 'TDP': 'Mỏ Thổ'} for i in range(300)}
+    cn = {'999_1': {'Chủ sử dụng xác minh': 'Ngoài Danh Sách'}, '200_1': {'Chủ sử dụng xác minh': 'Chủ Xác Minh'}}
+    dl = {'gd1': gd1, 'cap_nhat': cn, 'moc': ((1, 1), (0, None), (0, None, 0)), 'tdp': ''}
+    BDT._NHO_TIM.clear()
+    muc = BDT._chi_muc_tim(9, dl)
+    assert BDT._chi_muc_tim(9, dl) is muc                       # nhớ theo mốc: lượt hai không dựng lại
+    for q in ('nguyen van 12', 'nguyen', '', 'chu xac minh', 'ngoai danh sach', 'khong co ai nay'):
+        assert BDT._tim_trong_chi_muc(muc, q) == BD.tim_theo_chu(gd1, cn, q, BDT.TIM_CHU_TOI_DA), q
+    cac_to = [('25', [{'ten': 'Đồng Cửa', 'tam': [1, 2]}, {'ten': 'Xứ Cửa', 'tam': [3, 4]}]),
+              ('1', [{'ten': 'Xứ đồng Bãi Cháy', 'tam': [5, 6]}])]
+    muc_xd = BDT._chi_muc_xu_dong(cac_to)
+    for q in ('dong cua', 'xu cua', 'cua', 'bai chay', ''):
+        assert BDT._tim_xu_dong_chi_muc(muc_xd, q) == BD.tim_xu_dong(cac_to, q), q
 
 
 def test_sheet_drive_theo_tdp(tren_may_chu, may_khach, vao):

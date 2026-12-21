@@ -8,8 +8,9 @@
 import { onMounted, ref } from 'vue'
 import { trongApp as laTrongApp, veVo } from '../../api/app-ba-nin'
 import { LoiApi } from '../../api/client'
-import { CHUA_BAT_DANG_NHAP, clientGoogle, dangNhapGoogle } from '../../api/web'
+import { clientGoogle, dangNhapGoogle } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu, ngonNgu } from '../../ngon-ngu'
 
 interface Gsi {
   accounts: { id: {
@@ -33,7 +34,7 @@ async function xinAppDangNhap() {
   try {
     await veVo('dang_nhap')
   } catch (e) {
-    loi.value = e instanceof Error ? e.message : 'App Bá Nin không trả lời — đóng app rồi mở lại.'
+    loi.value = e instanceof Error ? e.message : chu('dn.app_khong_tra_loi')
     dangVao.value = false
   }
 }
@@ -62,7 +63,7 @@ async function nhanToken(r: { credential?: string }) {
   try {
     await dangNhapGoogle(r.credential)            // ghi phiên → canDangNhap = false → vỏ (AppShell) tự khởi động
   } catch (e) {
-    loi.value = e instanceof LoiApi ? e.loi : 'Đăng nhập không được — tải lại trang rồi thử lại.'
+    loi.value = e instanceof LoiApi ? e.loi : chu('dn.khong_duoc')
   } finally {
     dangVao.value = false
   }
@@ -76,14 +77,14 @@ onMounted(async () => {
   try {
     const client = await clientGoogle()
     if (!client) {
-      loi.value = CHUA_BAT_DANG_NHAP
+      loi.value = chu('dn.chua_bat')
       return
     }
     const g = await napThuVien()
     g.accounts.id.initialize({ client_id: client, callback: r => void nhanToken(r), ux_mode: 'popup', auto_select: false })
-    if (oNut.value) g.accounts.id.renderButton(oNut.value, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'vi', width: 280 })
+    if (oNut.value) g.accounts.id.renderButton(oNut.value, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: ngonNgu.value, width: 280 })
   } catch (e) {
-    loi.value = e instanceof LoiApi ? e.loi : 'Không tải được nút đăng nhập của Google — kiểm mạng rồi tải lại trang.'
+    loi.value = e instanceof LoiApi ? e.loi : chu('dn.khong_tai_nut')
   } finally {
     dang.value = false
   }
@@ -97,22 +98,22 @@ onMounted(async () => {
         <img :src="LOGO" alt="" width="40" height="40">
         <div>
           <h1 class="text-xl font-semibold tracking-tight">Bá Nin</h1>
-          <p class="text-sm text-[var(--gtdd-chu-phu)]">Đăng nhập bằng Gmail để làm việc.</p>
+          <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dn.mo_ta') }}</p>
         </div>
       </div>
       <template v-if="trongApp">
-        <UButton label="Đăng nhập bằng Gmail" :icon="bieuTuong('login')" size="lg" class="self-start" :loading="dangVao"
+        <UButton :label="chu('dn.bang_gmail')" :icon="bieuTuong('login')" size="lg" class="self-start" :loading="dangVao"
                  data-thu="dang-nhap-app" @click="xinAppDangNhap" />
         <UAlert v-if="loi" color="error" variant="subtle" :icon="bieuTuong('error')" :description="loi" />
-        <p class="text-xs text-[var(--gtdd-chu-phu)]">Chọn Gmail ở trình duyệt, xong quay lại app.</p>
+        <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('dn.chon_gmail_app') }}</p>
       </template>
       <template v-else>
         <div ref="oNut" class="gtdd-dnw__nut" :class="{ 'opacity-50 pointer-events-none': dangVao }" />
-        <p v-if="dang" class="text-sm text-[var(--gtdd-chu-phu)]">Đang tải nút đăng nhập…</p>
-        <p v-if="dangVao" class="text-sm text-[var(--gtdd-chu-phu)]">Đang đăng nhập…</p>
+        <p v-if="dang" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dn.dang_tai_nut') }}</p>
+        <p v-if="dangVao" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dn.dang_dang_nhap') }}</p>
         <UAlert v-if="loi" color="error" variant="subtle" :icon="bieuTuong('error')" :description="loi" />
-        <p class="text-xs text-[var(--gtdd-chu-phu)]">Gmail cần được quản trị viên cấp quyền trước.</p>
-        <UButton label="Tải app Bá Nin" :icon="bieuTuong('tai')" color="neutral" variant="link" href="/" external class="self-start px-0" />
+        <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('dn.can_cap_quyen') }}</p>
+        <UButton :label="chu('dn.tai_app')" :icon="bieuTuong('tai')" color="neutral" variant="link" href="/" external class="self-start px-0" />
       </template>
     </div>
   </section>

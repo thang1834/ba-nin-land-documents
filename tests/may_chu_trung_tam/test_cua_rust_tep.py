@@ -352,7 +352,7 @@ def test_nhieu_nguoi_tai_cung_luc(may):
     def tai(i):
         if i % 2:
             return _so(may, f'/api/v1/don/{don[i % len(don)]}/tep/don', h)[1]
-        r = httpx.get(f'{may.rs.base_url}/api/v1/tho/tep/{SHA[8]}', headers=h, timeout=60)
+        r = http_that.goi('GET', f'{may.rs.base_url}/api/v1/tho/tep/{SHA[8]}', headers=h, timeout=60)
         return [] if (r.status_code, r.headers.get('x-banin-cua'), r.content == nd) == (200, 'rust', True) else [r.status_code]
     try:
         with ThreadPoolExecutor(12) as ex:

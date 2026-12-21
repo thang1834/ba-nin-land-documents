@@ -182,13 +182,16 @@ class GiuViec:
         self.khi_mat = []
         self._da_gui = None
         self._khoa_nk = threading.Lock()
+        self._khoa_gui = threading.Lock()   # một lượt gửi gia hạn một lúc: luồng nền chụp 88% gửi chậm không được tới sau mốc 90% (Kiểm tổng #744)
         self._cho = collections.deque(maxlen=TRAN_LO_NHAT_KY)      # (số dòng, chữ) chưa gửi
         self._so_dong = 0
         self.gui_nhat_ky = True
         self._luong = threading.Thread(target=self._chay, name=f'gia_han_{v["id"]}', daemon=True)
 
     def bao(self, tien_do, thong_bao):
-        self.tien_do, self.thong_bao = max(0, min(99, int(tien_do))), thong_bao[:500]
+        td = max(0, min(99, int(tien_do)))
+        if td >= self.tien_do:                  # tiến độ một việc không đi lùi (dòng [i/N] đến muộn sau mốc đẩy kết quả)
+            self.tien_do, self.thong_bao = td, thong_bao[:500]
 
     def ghi(self, dong):
         """Một dòng nhật ký của script đang chạy (gọi từ luồng đọc stdout)."""
@@ -202,13 +205,19 @@ class GiuViec:
         return self.gui_nhat_ky and bool(self._cho)
 
     def gia_han_ngay(self):
-        """Gia hạn ngay (dùng ở đầu và ở các mốc lớn) — kèm lô nhật ký chưa gửi nếu có. Mất việc → MatViec."""
+        """Gia hạn ngay (dùng ở đầu và ở các mốc lớn) — kèm lô nhật ký chưa gửi nếu có. Mất việc → MatViec. Cả lượt gửi giữ
+        _khoa_gui và chụp tiến độ trong khóa: hai luồng (nền + mốc lớn) không gửi chồng nhau nên nhịp tới máy chủ không giảm."""
+        with self._khoa_gui:
+            return self._gia_han_ngay()
+
+    def _gia_han_ngay(self):
         with self._khoa_nk:
             lo = list(self._cho) if self.gui_nhat_ky else []
+        tien_do, thong_bao = self.tien_do, self.thong_bao
         try:
             if lo:
                 try:
-                    self.mc.nhat_ky(self.v, lo[0][0], [d for _, d in lo], self.tien_do, self.thong_bao)
+                    self.mc.nhat_ky(self.v, lo[0][0], [d for _, d in lo], tien_do, thong_bao)
                 except LoiMayChu as e:
                     if e.ma_http not in (404, 405):
                         raise
@@ -216,14 +225,14 @@ class GiuViec:
                     with self._khoa_nk:
                         self.gui_nhat_ky = False
                         self._cho.clear()
-                    self.mc.gia_han(self.v, self.tien_do, self.thong_bao)
+                    self.mc.gia_han(self.v, tien_do, thong_bao)
                 else:
                     with self._khoa_nk:                 # bỏ các dòng vừa gửi (dòng mới đến trong lúc gửi còn lại)
                         while self._cho and self._cho[0][0] <= lo[-1][0]:
                             self._cho.popleft()
             else:
-                self.mc.gia_han(self.v, self.tien_do, self.thong_bao)
-            self._da_gui = (self.tien_do, self.thong_bao)
+                self.mc.gia_han(self.v, tien_do, thong_bao)
+            self._da_gui = (tien_do, thong_bao)
         except MatViec:
             self._mat()
             raise
