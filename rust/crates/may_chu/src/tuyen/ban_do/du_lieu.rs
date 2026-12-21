@@ -11,7 +11,7 @@
 //!   cách xem, tên / màu bộ, mã địa bàn, TDP…) kèm DẤU dữ liệu ghép của chính các thửa trong tờ ([`DuLieu::dau`]: băm dòng Bước 1 / dòng
 //!   cập nhật của các mã đó): sửa quy chủ một thửa chỉ làm tờ chứa thửa đó tính lại. Tờ có lỗi đọc không nhớ (như bản Python).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
@@ -375,7 +375,9 @@ struct Nho {
     /// thân GET …/ban-do/to theo khóa đầu vào
     mot: Lru<String, Ban>,
     /// xứ đồng mọi tờ cho tim_chu theo (địa bàn, dấu vân tay danh sách tờ)
-    xd: Lru<(i64, u64), Arc<Vec<(String, V)>>>
+    xd: Lru<(i64, u64), Arc<Vec<(String, V)>>>,
+    /// tập mã tờ-thửa trên bản đồ theo (địa bàn, dấu vân tay nguồn tờ) — sheet "không có số thửa trong tờ bản đồ"
+    ma_bd: Lru<(i64, u64), Arc<HashSet<String>>>,
 }
 
 /// (số dòng, id lớn nhất) của phan_loai_thua
@@ -392,6 +394,7 @@ static NHO: LazyLock<Mutex<Nho>> = LazyLock::new(|| {
         gon: Vec::new(),
         mot: Vec::new(),
         xd: Vec::new(),
+        ma_bd: Vec::new(),
     })
 });
 
@@ -499,6 +502,15 @@ pub fn lay_xd(db: i64, dau: u64) -> Option<Arc<Vec<(String, V)>>> {
 
 pub fn cat_xd(db: i64, dau: u64, v: Arc<Vec<(String, V)>>) {
     cat(&mut nho().xd, (db, dau), v, NHO_DL);
+}
+
+/// Tập mã tờ-thửa có trên bản đồ đã tính theo dấu vân tay nguồn tờ — bản vẽ đổi thì dấu đổi, không bao giờ cũ.
+pub fn lay_ma_bd(db: i64, dau: u64) -> Option<Arc<HashSet<String>>> {
+    lay(&mut nho().ma_bd, &(db, dau))
+}
+
+pub fn cat_ma_bd(db: i64, dau: u64, v: Arc<HashSet<String>>) {
+    cat(&mut nho().ma_bd, (db, dau), v, NHO_DL);
 }
 
 #[cfg(test)]
