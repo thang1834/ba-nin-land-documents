@@ -5,6 +5,7 @@
 // tự vẽ lại. Phạm vi: vỏ ứng dụng (AppShell) + nút chuyển + thanh bên + trang 404; các trang còn lại chuyển dần theo khóa, thông báo
 // lỗi máy chủ có mã `ma` ổn định được dịch ở cauLoiMayChu (#1046); mã chưa có bản dịch giữ câu gốc tiếng Việt.
 // 21/12/2026 thêm lát thành phần chung (khóa chung.*): hộp rời trang/đổi địa bàn, khung chờ mặc định, phân trang, hộp phím tắt + phím chung;
+// lát cấp đơn vị (khóa cap.*) cho cap-don-vi dùng chung nhiều trang.
 // lát đăng nhập/tài khoản/ô địa bàn/thử lại (khóa dn.* + chung.*).
 import { ref } from 'vue'
 
@@ -71,6 +72,20 @@ const CHU_VI = {
   'chung.phim_xem': 'Xem phím tắt (hộp này)',
   'chung.phim_xem_go': 'Xem phím tắt — cả khi đang gõ tiếng Việt trong ô',
   'chung.phim_luu': 'Lưu (trang có nút Lưu)',
+  // cấp đơn vị hành chính (components/chung/cap-don-vi.ts; cấp lạ máy chủ trả giữ nguyên chữ máy chủ)
+  'cap.tinh': 'Tỉnh',
+  'cap.thanh_pho': 'Thành phố',
+  'cap.tinh_ngan': 'Tỉnh / TP',
+  'cap.xa': 'Xã',
+  'cap.phuong': 'Phường',
+  'cap.dac_khu': 'Đặc khu',
+  'cap.xa_phuong': 'Phường / xã',
+  'cap.thon': 'Thôn',
+  'cap.tdp': 'TDP',
+  'cap.thon_tdp': 'Thôn / TDP',
+  'cap.ca_xa': 'cả xã',
+  'cap.ca_phuong': 'cả phường',
+  'cap.thon_can_ocr': '{cap} cần OCR',
   // đăng nhập / tài khoản / ô địa bàn / thử lại (DangNhapWeb.vue, TaiKhoanWeb.vue, ChonDiaBanWeb.vue, HangDiaBanTt.vue — #1046)
   'chung.thu_lai': 'Thử lại',
   'chung.dang_xuat': 'Đăng xuất',
@@ -271,6 +286,19 @@ const CHU_EN: Record<KhoaChu, string> = {
   'chung.phim_xem': 'Show keyboard shortcuts (this dialog)',
   'chung.phim_xem_go': 'Show keyboard shortcuts — even while typing Vietnamese in a field',
   'chung.phim_luu': 'Save (pages with a Save button)',
+  'cap.tinh': 'Province',
+  'cap.thanh_pho': 'City',
+  'cap.tinh_ngan': 'Province / city',
+  'cap.xa': 'Commune',
+  'cap.phuong': 'Ward',
+  'cap.dac_khu': 'Special zone',
+  'cap.xa_phuong': 'Ward / commune',
+  'cap.thon': 'Village',
+  'cap.tdp': 'Residential group',
+  'cap.thon_tdp': 'Village / residential group',
+  'cap.ca_xa': 'whole commune',
+  'cap.ca_phuong': 'whole ward',
+  'cap.thon_can_ocr': '{cap} to OCR',
   'chung.thu_lai': 'Retry',
   'chung.dang_xuat': 'Sign out',
   'chung.dia_ban_lam_viec': 'Working locality',

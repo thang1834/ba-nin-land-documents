@@ -33,6 +33,62 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   cây + dòng TestClient), liệt kê fingerprint trong `.gitleaksignore`;
   finding mới vẫn đỏ. Không thêm test (README giữ nguyên). `.gitleaksignore` ánh xạ vào test cấu hình .github trong `chon_test_nhanh.py` (Kiểm nhanh #1220 đỏ CẦN KIỂM TỔNG vì chưa ánh xạ).
 
+- Community standards (21/12/2026): thêm `CODE_OF_CONDUCT.md` (theo
+  Contributor Covenant 2.1, kèm quy tắc không đăng dữ liệu đất đai thật) và
+  `ACCESSIBILITY.md` (mục tiêu WCAG 2.2 AA, giới hạn đã biết, cách báo lỗi
+  tiếp cận), đều tiếng Anh. Hai mục còn thiếu trong checklist Community
+  standards của GitHub; các mục Description/README/Contributing/License/
+  Security policy/issue + PR template đã có sẵn. Không đổi code/hành vi.
+- Gán nhãn PR tự động chạy lại được (21/12/2026): workflow *Gán nhãn PR*
+  dùng `pull_request_target`, GitHub chặn trigger này mặc định ở repo
+  public nên mọi lượt kết thúc `startup_failure` trước khi job chạy —
+  PR mới không được gắn nhãn theo thư mục. Nay chuyển sang
+  `pull_request`, chỉ chạy PR cùng repo (PR fork token chỉ đọc nên bỏ
+  qua), vẫn không checkout mã PR và chỉ dùng `GITHUB_TOKEN` quyền tối
+  thiểu. Test cấu hình GitHub khóa trigger + điều kiện cùng repo
+  (không thêm test, README giữ nguyên).
+- i18n cấp đơn vị hành chính (#1046, 21/12/2026): `cap-don-vi.ts`
+  dùng chung nhiều trang (Tiến độ, Sổ theo dõi, Quản trị, máy thợ,
+  Nhập đơn, Tiếp nhận, Rà soát OCR…) nay qua khóa `cap.*` của
+  `ngon-ngu.ts` — Tỉnh/Thành phố, Xã/Phường/Đặc khu, Thôn/TDP,
+  cả xã/cả phường dịch đủ English, tiếng Việt nguyên văn, cấp lạ
+  máy chủ trả giữ nguyên chữ máy chủ, tên truy cập `NHAN_*` giữ ổn
+  định; nhãn ô thôn cần OCR ở trang Chạy bước OCR theo ngôn ngữ.
+  Không thêm test Python (README giữ 5300); test Vitest
+  `cap-don-vi` thêm ca English.
+- VBDLIS extension kiểm cấu hình địa bàn khớp lược đồ máy chủ
+  (21/12/2026, issue #1080): `chuanHoaMot` nay chặn trường lạ ở mọi
+  cấp (như `extra: forbid` của `CauHinhVbdlis`), `ngay_kiem_lai`
+  không phải ngày thật, `phien_ban_cau_hinh` âm/thập phân/chuỗi và
+  giá trị không phải chuỗi bị ép kiểu lặng lẽ trước đây. Thêm test
+  node khóa các trường hợp; README giữ nguyên (test node không tính
+  vào số test Python).
+
+- Flake/treo Kiểm #717 (21/12/2026, issue #1155; rà soát kèm
+  #1156/#1157/#1052 — các gốc ở đó đã sửa ở đợt trước: keep-alive
+  socket, chuẩn hoá `luc`, INSERT theo lô so-do-viec): chó canh treo
+  test nay có trần cứng. Trước đây watchdog trong `tests/conftest.py`
+  chỉ in stack mỗi 240 giây, test kẹt COM Excel vẫn treo tới
+  timeout-minutes của job (150 phút). Nay quá
+  `BANIN_TEST_TREO_CUNG_GIAY` (mặc định 1200 giây, gấp 5 ngưỡng dump,
+  dài hơn mọi test hợp lệ đã đo; 0 = tắt) thì in stack ra fd 2 rồi
+  thoát worker mã 3 — xdist ghi test lỗi, thay worker, lượt kiểm đỏ
+  rõ ràng thay vì treo. `chon_test_nhanh` ánh xạ `tests/conftest.py`
+  tới test chó canh mới thay vì tự chặn CẦN KIỂM TỔNG. Thêm 1 test
+  (README 5299 → 5300).
+
+- Tên tiếng Anh đợt 5 theo mô-đun (#1045, 21/12/2026):
+  `scripts/doi_chieu_lech_tdp.py` + `tests/test_doi_chieu_lech_tdp.py`
+  chuyển định danh/comment/docstring nội bộ sang tiếng Anh
+  (`_mask_values`/`MAX_PRINTED_ROWS`/`CSV_COLUMNS`/`VALUE_KIND_LABELS`,
+  `_row`/`_make_file`/`_attach_cached_values`, tên test tiếng Anh); chỗ gọi
+  duy nhất là test cập nhật cùng lúc. Không đổi tên file, cờ CLI
+  (`--csv`/`--bao-cao`/`--an-gia-tri`, metavar `tep`/`BAO_CAO` giữ qua
+  `metavar=`), chuỗi in ra, `--help` (giống hệt từng byte trước/sau), khóa
+  CSV/JSON báo cáo (`lech`/`thong_ke`/`gia_tri_chi_tiet`…) hay tên nhập từ
+  `trung_tam.doi_chieu_lech_tdp` (`doi_chieu` — chờ đợt riêng của mô-đun đó).
+  Không thêm/bỏ test, README giữ 5299 test.
+
 - i18n vi/en — lát đăng nhập/tài khoản/ô địa bàn (#1046, 21/12/2026):
   thêm 28 khóa `dn.*` + `chung.*` vào `ui/web/src/ngon-ngu.ts` cho màn
   đăng nhập (`DangNhapWeb.vue`, nút Google vẽ theo locale đang chọn,

@@ -71,6 +71,22 @@
     return v == null ? null : String(v).trim() || null;
   }
 
+  // Lược đồ máy chủ (CauHinhVbdlis) cấm trường lạ ở mọi cấp (extra: forbid)
+  // và không ép kiểu lặng lẽ — extension kiểm đúng như vậy để cấu hình hỏng
+  // bị chặn ngay tại máy thợ thay vì chạy với giá trị đoán.
+  var TRUONG = ['ma_dvhc', 'ma_vbdlis', 'ten', 'quy_trinh', 'dieu_kien', 'nguon_goc',
+    'thoi_han', 'so_bien_nhan', 'kieu_chu', 'mdsd_dat_o', 'ghi_chu_kiem_lai',
+    'phien_ban_cau_hinh', 'ngay_kiem_lai'];
+  var TRUONG_CAP = ['dat_nn', 'dat_o'];
+  var TRUONG_SBN = ['mau', 'che_do'];
+
+  function laNgayThat(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (!m) return false;
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+  }
+
   // Chuẩn hóa + kiểm tra một cấu hình địa bàn. Trả { cauHinh, loi }:
   // cauHinh = null khi có lỗi chặn (thiếu/sai ma_dvhc, sai enum…).
   function chuanHoaMot(raw) {
@@ -78,6 +94,31 @@
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return { cauHinh: null, loi: ['cấu hình địa bàn không phải một đối tượng JSON'] };
     }
+    Object.keys(raw).forEach(function (k) {
+      if (TRUONG.indexOf(k) < 0) loi.push('trường lạ không có trong lược đồ máy chủ: ' + k);
+    });
+    ['ma_dvhc', 'ma_vbdlis', 'ten', 'quy_trinh', 'dieu_kien', 'kieu_chu', 'mdsd_dat_o', 'ngay_kiem_lai']
+      .forEach(function (k) {
+        if (raw[k] != null && typeof raw[k] !== 'string')
+          loi.push(k + ' phải là chuỗi hoặc null, nhận được: ' + JSON.stringify(raw[k]));
+      });
+    if (raw.phien_ban_cau_hinh != null &&
+        (!Number.isInteger(raw.phien_ban_cau_hinh) || raw.phien_ban_cau_hinh < 0))
+      loi.push('phien_ban_cau_hinh phải là số nguyên ≥ 0, nhận được: ' + JSON.stringify(raw.phien_ban_cau_hinh));
+    if (typeof raw.ngay_kiem_lai === 'string' && raw.ngay_kiem_lai.trim() && !laNgayThat(raw.ngay_kiem_lai.trim()))
+      loi.push('ngay_kiem_lai phải là ngày thật dạng yyyy-mm-dd, nhận được: ' + raw.ngay_kiem_lai);
+    if (raw.ghi_chu_kiem_lai != null &&
+        (!Array.isArray(raw.ghi_chu_kiem_lai) || raw.ghi_chu_kiem_lai.some(function (x) { return typeof x !== 'string'; })))
+      loi.push('ghi_chu_kiem_lai phải là danh sách chuỗi');
+    ['nguon_goc', 'thoi_han'].forEach(function (k) {
+      var o = raw[k];
+      if (o == null) return;
+      if (typeof o !== 'object' || Array.isArray(o)) { loi.push(k + ' phải là đối tượng {dat_nn, dat_o}'); return; }
+      Object.keys(o).forEach(function (kk) {
+        if (TRUONG_CAP.indexOf(kk) < 0) loi.push('trường lạ trong ' + k + ': ' + kk);
+        else if (o[kk] != null && typeof o[kk] !== 'string') loi.push(k + '.' + kk + ' phải là chuỗi hoặc null');
+      });
+    });
     var ma = chuoi(raw.ma_dvhc);
     if (!ma || !/^\d{5}$/.test(ma)) loi.push('ma_dvhc phải là 5 chữ số, nhận được: ' + JSON.stringify(raw.ma_dvhc));
     var ten = chuoi(raw.ten);
@@ -87,7 +128,13 @@
       if (v && danhSach.indexOf(v) < 0) loi.push(truong + ' phải là một trong ' + danhSach.join(' | ') + ', nhận được: ' + v);
       return v;
     };
-    var sbn = raw.so_bien_nhan && typeof raw.so_bien_nhan === 'object' ? raw.so_bien_nhan : {};
+    if (raw.so_bien_nhan != null && (typeof raw.so_bien_nhan !== 'object' || Array.isArray(raw.so_bien_nhan)))
+      loi.push('so_bien_nhan phải là đối tượng {mau, che_do}');
+    var sbn = raw.so_bien_nhan && typeof raw.so_bien_nhan === 'object' && !Array.isArray(raw.so_bien_nhan) ? raw.so_bien_nhan : {};
+    Object.keys(sbn).forEach(function (k) {
+      if (TRUONG_SBN.indexOf(k) < 0) loi.push('trường lạ trong so_bien_nhan: ' + k);
+      else if (sbn[k] != null && typeof sbn[k] !== 'string') loi.push('so_bien_nhan.' + k + ' phải là chuỗi hoặc null');
+    });
     var cheDo = chuoi(sbn.che_do);
     if (cheDo && CHE_DO_SO_BIEN_NHAN.indexOf(cheDo) < 0)
       loi.push('so_bien_nhan.che_do phải là một trong ' + CHE_DO_SO_BIEN_NHAN.join(' | ') + ', nhận được: ' + cheDo);
@@ -106,7 +153,7 @@
       so_bien_nhan: { mau: chuoi(sbn.mau), che_do: cheDo },
       kieu_chu: enumOk('kieu_chu', KIEU_CHU),
       mdsd_dat_o: enumOk('mdsd_dat_o', MDSD_DAT_O),
-      ghi_chu_kiem_lai: Array.isArray(raw.ghi_chu_kiem_lai) ? raw.ghi_chu_kiem_lai.map(String) : [],
+      ghi_chu_kiem_lai: Array.isArray(raw.ghi_chu_kiem_lai) ? raw.ghi_chu_kiem_lai.slice() : [],
       phien_ban_cau_hinh: Number.isFinite(raw.phien_ban_cau_hinh) ? raw.phien_ban_cau_hinh : 1,
       ngay_kiem_lai: chuoi(raw.ngay_kiem_lai),
     };
