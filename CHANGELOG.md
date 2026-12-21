@@ -31,7 +31,10 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   vì `chay_test_nhanh.py` không dựng lại `banin-van-hanh` (test dùng nhị
   phân cũ trên máy chạy) — nay crate `van_hanh` được chọn thì dựng
   bins+examples trước pytest và trỏ `BANIN_VAN_HANH_RUST` vào bản mới,
-  thêm 1 test khóa thứ tự này, README 5293 → 5294. Sau deploy chạy lại `sudo banin-van-hanh khoi-phuc --thu` để
+  thêm 1 test khóa thứ tự này, README 5293 → 5294. Kiểm nhanh lượt sau
+  đỏ 1 test tài liệu khớp mã: docs nêu `--role` (cờ `pg_restore`) và 6
+  biến CSS token `--gtdd-*` của #1205 mà allowlist chưa khai — khai bổ
+  sung kèm lý do. Sau deploy chạy lại `sudo banin-van-hanh khoi-phuc --thu` để
   chứng minh khôi phục đạt.
 
 - Docs bookkeeping token #1049 (21/12/2026): `docs/giao-dien.md` bổ sung mục
