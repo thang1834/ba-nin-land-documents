@@ -2,6 +2,7 @@
 // Nuxt UI cho toàn dự án): chữ hiện trong ô, giá trị để sắp xếp (ô trống luôn xuống cuối), so sánh chữ theo tiếng Việt / số theo giá
 // trị, tìm không phân biệt dấu, số thứ tự theo trang, câu số dòng và nội dung CSV. Có test: tests/bang-du-lieu.test.ts.
 import type { Cot } from '../bang'
+import { chu as chuI18n, ngonNgu } from '../../../ngon-ngu'
 
 export type Dong = Record<string, unknown>
 
@@ -75,11 +76,12 @@ export function soThuTu(viTri: number, trang = 0, coTrang = 0): number {
 
 /** Câu số dòng dưới bảng: "Dòng 51–100 / 230", kèm "(lọc từ N)" khi đang lọc. */
 export function cauSoDong(trang: number, coTrang: number, soLoc: number, tong: number): string {
-  if (!soLoc) return tong ? `Không có dòng nào khớp (${tong.toLocaleString('vi-VN')} dòng)` : ''
+  const f = (n: number) => n.toLocaleString(ngonNgu.value === 'en' ? 'en-US' : 'vi-VN')
+  if (!soLoc) return tong ? chuI18n('bang.khong_khop', { tong: f(tong) }) : ''
   const dau = coTrang > 0 ? trang * coTrang + 1 : 1
   const cuoi = coTrang > 0 ? Math.min(soLoc, (trang + 1) * coTrang) : soLoc
-  const f = (n: number) => n.toLocaleString('vi-VN')
-  return `Dòng ${f(dau)}–${f(cuoi)} / ${f(soLoc)}${soLoc < tong ? ` (lọc từ ${f(tong)})` : ''}`
+  return chuI18n('bang.cau_dong', { dau: f(dau), cuoi: f(cuoi), so_loc: f(soLoc) })
+    + (soLoc < tong ? chuI18n('bang.loc_tu', { tong: f(tong) }) : '')
 }
 
 /** Các giá trị khác nhau của một cột (bỏ ô trống), xếp như khi sắp tăng — danh sách cho ô lọc 'chon'. */

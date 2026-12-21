@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n bảng dùng chung (#1046, 22/12/2026): chữ mặc định của
+  `BangDuLieu`/`BangChiDoc` (STT, tìm/lọc/sắp, Tải CSV, ẩn/hiện cột,
+  chọn/mở rộng/kéo dòng, cỡ trang, câu số dòng và khung trống mặc định)
+  qua 18 khóa `bang.*` vi/en; số trong câu số dòng theo locale
+  `vi-VN`/`en-US`. Nhãn cột, chữ trống riêng và tên dòng do trang truyền
+  vào giữ nguyên để chuyển theo từng trang. Test Vitest `bang-du-lieu`
+  thêm ca English. Không thêm test Python (README giữ nguyên).
+
 - Tên tiếng Anh đợt 12 theo mô-đun (#1045, 22/12/2026):
   `scripts/dong_bo_trang_thai_don.py` +
   `tests/test_dong_bo_trang_thai_don.py` chuyển định danh nội bộ sang
