@@ -399,6 +399,7 @@ def _chuan(s, goc, cong):
     s = re.sub(r'\d+ MB, [\d.]+ MB/giây', '<MB>', s)
     s = re.sub(r'(tmp|banin_cua_)[a-z0-9_]{8}', r'\1XXXX', s)
     s = re.sub(r'/[^ \'"]*?/banin-van-hanh-\d+/[^ \'"]+', '<TAM>', s)
+    s = re.sub(r'[^\s\'"]*banin-khoi-phuc-[^\s\'"]+\.list', '<DS_LOC>', s)
     return s
 
 
@@ -624,8 +625,32 @@ def test_khoi_phuc_vao_csdl_moi_va_kho_tep(nhi_phan, tmp_path, args):
     if py['ma'] == 0 and any('createdb' in x for x in py['goi']):
         tao = next(i for i, x in enumerate(py['goi']) if 'createdb' in x)
         ext = next(i for i, x in enumerate(py['goi']) if 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' in x)
-        phuc = next(i for i, x in enumerate(py['goi']) if 'pg_restore' in x)
+        phuc = next(i for i, x in enumerate(py['goi']) if '--exit-on-error' in x)
         assert tao < ext < phuc, py['goi']
+
+
+def test_khoi_phuc_loc_comment_extension(nhi_phan, tmp_path):
+    """Thử khôi phục 21/12/2026: qua CREATE EXTENSION (tạo trước bằng postgres) nhưng pg_restore --role banin dừng ở
+    COMMENT ON EXTENSION pg_stat_statements (`must be owner of extension`, owner là postgres). Hai bản phải đọc danh
+    sách `pg_restore -l`, bỏ mục COMMENT - EXTENSION, khôi phục bằng `-L` danh sách đã lọc; mục khác giữ nguyên."""
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, _ = drive_he_thong(dr)
+        ban_cu(dr, csdl)
+    toc = (';\n; Archive created at 2026-12-21 00:06:00\n;\n'
+           '5; 3079 16384 EXTENSION - pg_stat_statements postgres\n'
+           '3246; 0 0 COMMENT - EXTENSION pg_stat_statements postgres\n'
+           '215; 1259 16385 TABLE public ho_so banin\n'
+           '3247; 0 0 COMMENT - TABLE public ho_so banin\n')
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--csdl', 'moi'],
+                     {'psql': PSQL_KHOI_PHUC,
+                      'pg_restore': [{'khop': '-l', 'ra': toc, 'doc_vao': True}, {'doc_vao': True}]})
+    so(py, rs)
+    assert py['ma'] == 0, py['stderr']
+    liet_ke = [x for x in py['goi'] if '"-l"' in x and '"lenh": "pg_restore"' in x]
+    phuc = [x for x in py['goi'] if '--exit-on-error' in x and '"lenh": "pg_restore"' in x]
+    assert len(liet_ke) == 1 and len(phuc) == 1 and '"-L", "<DS_LOC>"' in phuc[0], py['goi']
 
 
 @pytest.mark.parametrize('args', [['khoi-phuc', '--csdl', 'moi'], ['khoi-phuc', '--csdl', 'moi', '--ban=']])
@@ -674,7 +699,7 @@ def test_khoi_phuc_ban_ma_hoa(nhi_phan, tmp_path, kieu):
     args = ['khoi-phuc', '--thu', '--mau', '0'] if kieu.startswith('thu') else ['khoi-phuc', '--csdl', 'moi']
     py, rs = hai_ban(nhi_phan, tmp_path, dung, args, {'psql': PSQL_KHOI_PHUC, 'pg_restore': [{'doc_vao': True}]})
     so(py, rs)
-    phuc = [x for x in py['goi'] if 'pg_restore' in x and '"lenh": "pg_restore"' in x]
+    phuc = [x for x in py['goi'] if '--exit-on-error' in x and '"lenh": "pg_restore"' in x]
     mong = {'sai_khoa': 'banin-2026-10-06_0205.dump.enc: mã hóa bằng khóa dấu vân tay',
             'thieu_khoa': 'Chưa có khóa mã hóa bản sao lưu <GOC>/etc/banin/sao_luu_khoa',
             'thu_sai_khoa': 'banin-2026-10-06_0205.dump.enc: mã hóa bằng khóa dấu vân tay',

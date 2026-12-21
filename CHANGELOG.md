@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Khôi phục CSDL, lỗi `COMMENT ON EXTENSION` (21/12/2026, issue #1076):
+  sau deploy ac20db61, `khoi-phuc --thu` qua được `CREATE EXTENSION`
+  (tạo trước bằng `postgres` ở #1206) nhưng dừng ở
+  `COMMENT ON EXTENSION pg_stat_statements` — `pg_restore --role banin`
+  không phải owner của extension (owner là `postgres`). Nay cả bản
+  Python lẫn Rust đọc danh sách `pg_restore -l` trước khi tạo CSDL,
+  bỏ mục `COMMENT - EXTENSION` (chỉ là mô tả, không mất dữ
+  liệu/quyền), ghi danh sách đã lọc ra tệp tạm `postgres` đọc được và
+  khôi phục bằng `-L`; dump không có mục đó thì khôi phục như cũ.
+  Thêm 1 test parity hai bản (README 5295 → 5296). Chưa chứng minh
+  trên máy chủ thật: cần gộp + deploy rồi chạy lại `khoi-phuc --thu`.
 - Khóa hồi quy issue #1145 (21/12/2026): nhiễu traceback
   `AttributeError` mỗi 5 phút trong log Kiểm do `test_nen` để luồng
   nền thật chạy với `app='app'` đã sửa ở PR #1141 (mock đủ 3 luồng
