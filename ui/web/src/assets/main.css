@@ -106,6 +106,13 @@
   --gtdd-chu-dau-dong-chon: #1e3a8a;
   --gtdd-nen-vung-chon: #d3e3fd;          /* vùng nhiều ô kéo / Shift (LuoiHoSo) */
   --gtdd-mau-canh-vang: #f59e0b;          /* viền vệt dòng ảnh (ImageViewer) + nền ô số lại CCCD (nhap_don) */
+  --gtdd-anh-nen-khung: #111;             /* khung xem ảnh luôn tối (ImageViewer) */
+  --gtdd-anh-nen-thanh: #1f2937;          /* thanh nút trên ảnh */
+  --gtdd-anh-chu-thanh: #e5e7eb;          /* chữ thanh nút trên ảnh */
+  --gtdd-anh-nen-nut: #374151;            /* nút thanh ảnh */
+  --gtdd-anh-chu-nut: #fff;               /* chữ nút thanh ảnh */
+  --gtdd-anh-nen-san: #222;               /* sân kéo ảnh */
+  --gtdd-anh-nen-trang: #fff;             /* nền trắng dưới trang ảnh */
   --gtdd-anh-nut-re: #4b5563;             /* nút thanh ảnh khi rê chuột (ImageViewer, thanh luôn tối) */
   --gtdd-anh-nut-loai: #334155;           /* nút loại trang chưa bật */
   --gtdd-anh-nut-bat: #2563eb;            /* nút đang bật */

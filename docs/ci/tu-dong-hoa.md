@@ -10,7 +10,7 @@ Walter chốt 16/12/2026. Không tự chạy Kiểm tổng, không tự dọn br
 | `bao-ci-pr.yml` | Comment kết quả Kiểm nhanh vào PR | Xanh/đỏ đều báo, đỏ kèm test FAILED từ log |
 | `tao-issue-flake.yml` | Tạo/comment issue flake | CI đỏ khớp mẫu flake đã biết; ngoài mẫu không tạo |
 | `dong-issue.yml` | Comment xác nhận vào issue PR đóng | PR ghi `Closes #n` và issue đã đóng sau merge |
-| `dong-bo-project.yml` | Đồng bộ Project #8 | PR mở → Chờ CI, PR gộp → Xong. Cần secret (dưới) |
+| `dong-bo-project.yml` | Đồng bộ Project #8 | PR mở → Waiting CI, PR gộp → Done. Cần secret (dưới) |
 | `arm64.yml` (sửa trigger) | Tự dựng artifact Rust ARM64 | Push main chạm `rust/**`; runner ARM64 tính phí kho riêng tư |
 
 ## Secret TU_DONG_HOA_PAT (Walter tự thêm, một lần)
