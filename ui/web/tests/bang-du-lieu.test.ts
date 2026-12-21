@@ -9,10 +9,11 @@ import ui from '@nuxt/ui/vue-plugin'
 import BangDuLieu from '../src/components/chung/bang/BangDuLieu.vue'
 import { boDau, cauSoDong, CO_TRANG, CO_TRANG_MAC_DINH, docNhoLoc, doiCho, giaTriKhac, giaTriSap, khop, noiDungCsv, soSanh, soThuTu } from '../src/components/chung/bang/bang-du-lieu'
 import type { Cot } from '../src/components/chung/bang'
+import { datNgonNgu } from '../src/ngon-ngu'
 
 const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
 const global = { plugins: [router, ui] }
-afterEach(() => localStorage.clear())
+afterEach(() => { datNgonNgu('vi'); localStorage.clear() })
 
 describe('bang-du-lieu (logic thuần)', () => {
   it('giaTriSap: ô trống → undefined; cột số đọc số kiểu Việt', () => {
@@ -45,6 +46,10 @@ describe('bang-du-lieu (logic thuần)', () => {
     expect(cauSoDong(1, 50, 120, 120)).toBe('Dòng 51–100 / 120')
     expect(cauSoDong(0, 50, 3, 120)).toBe('Dòng 1–3 / 3 (lọc từ 120)')
     expect(cauSoDong(0, 50, 0, 120)).toBe('Không có dòng nào khớp (120 dòng)')
+    datNgonNgu('en')
+    expect(cauSoDong(1, 50, 120, 120)).toBe('Rows 51–100 / 120')
+    expect(cauSoDong(0, 50, 3, 1200)).toBe('Rows 1–3 / 3 (filtered from 1,200)')
+    expect(cauSoDong(0, 50, 0, 1200)).toBe('No matching rows (1,200 rows)')
   })
 
   it('cỡ trang mặc định 15, chọn 15/30/50/100; nhớ lựa chọn, cỡ cũ không còn thì bỏ', () => {
@@ -131,6 +136,35 @@ describe('BangDuLieu (dựng thật)', () => {
     expect(w.find('button[aria-label="Ẩn / hiện cột"]').exists()).toBe(true)
     expect(w.findAll('thead th').map(t => t.text())).toEqual(['STT', 'A', 'B', 'C', 'D', 'E'])
     w.unmount()
+  })
+})
+
+describe('BangDuLieu: English (#1046)', () => {
+  it('chữ mặc định của bảng, aria và câu số dòng theo English; nhãn cột của trang giữ nguyên', async () => {
+    datNgonNgu('en')
+    const cot: Cot[] = [
+      { khoa: 'ten', nhan: 'Name', loc: 'chon' }, { khoa: 'b', nhan: 'B' }, { khoa: 'c', nhan: 'C' },
+      { khoa: 'd', nhan: 'D' }, { khoa: 'e', nhan: 'E' }, { khoa: 'f', nhan: 'F' },
+    ]
+    const dong = Array.from({ length: 20 }, (_, i) => ({ ten: `Row ${i + 1}`, b: i, c: i, d: i, e: i, f: i }))
+    const w = mount(Vo({ cot, dong, chon: [], tenCsv: 'rows' }), { global, attachTo: document.body })
+    await nextTick()
+    await nextTick()
+    expect(w.findAll('thead th').map(t => t.text())[0]).toBe('No.')
+    expect(w.find('input[aria-label="Search in table"]').exists()).toBe(true)
+    expect(w.find('[aria-label="Filter by Name"]').exists()).toBe(true)
+    expect(w.find('button[aria-label="Sort by Name"]').exists()).toBe(true)
+    expect(w.find('button[aria-label="Show / hide columns"]').exists()).toBe(true)
+    expect(w.find('button[aria-label="Select all visible rows"]').exists()).toBe(true)
+    expect(w.text()).toContain('Download CSV')
+    expect(w.text()).toContain('Rows 1–15 / 20')
+    expect(w.text()).toContain('15 rows / page')
+    w.unmount()
+
+    const r = mount(Vo({ cot: COT, dong: [] }), { global, attachTo: document.body })
+    await nextTick()
+    expect(r.text()).toContain('No data yet')
+    r.unmount()
   })
 })
 
