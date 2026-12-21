@@ -394,7 +394,7 @@ def test_mat_viec_dung_ca_cay_tien_trinh(nhi_phan, tmp_path, phien, may_khach, v
         while not dau.is_file() and time.monotonic() < het:
             time.sleep(0.2)
         time.sleep(1)
-        httpx.post(f'{may_chu_that}/api/v1/viec/{st["viec"]["id"]}/huy', headers=st['admin'], timeout=60)
+        http_that.goi('POST', f'{may_chu_that}/api/v1/viec/{st["viec"]["id"]}/huy', headers=st['admin'], timeout=60)
 
     def kiem(viec):
         assert phien.get(M.Viec, viec['id']).trang_thai == 'huy'

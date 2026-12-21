@@ -209,7 +209,7 @@ def _cho(dk, han=HAN_MS / 1000, nhip=0.2):
 
 # ------------------------------------------------------------------------------------------------------------ 1. header, đăng nhập
 def test_trang_qua_cua_rust_mang_dung_header_that(may):
-    r = httpx.get(may.goc + '/lam-viec/')
+    r = http_that.goi('GET', may.goc + '/lam-viec/')
     h = r.headers
     assert r.status_code == 200 and h['x-banin-cua'] == 'rust'
     assert h['content-security-policy'] == bao_mat.CSP_WEB and h['permissions-policy'] == bao_mat.PERMISSIONS_WEB

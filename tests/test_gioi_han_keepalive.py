@@ -29,3 +29,12 @@ def test_moi_httpx_limits_deu_keepalive_han_ngan():
     assert dem > 0, 'regex không quét được httpx.Limits nào — test xanh rỗng, kiểm tra lại mẫu MAU'
     assert not sai, ('httpx.Limits phải keep-alive hạn <=2 giây (tắt hẳn cạn cổng WinError 10048 #729, '
                      'hạn dài vỡ 10053/10054 #714/#716):\n' + '\n'.join(sai))
+
+
+def test_khong_goi_httpx_mot_lan_ngoai_pool():
+    # httpx.get/post tạo Client + kết nối mới mỗi lời gọi: TIME_WAIT cạn cổng (10048 #1164), vòng chờ máy chủ bật
+    # (50 ms/lần) là nguồn chính. Lời gọi một lần phải qua http_that.goi (pool dùng chung, keep-alive hạn 1 giây).
+    sai = [f'{tep.relative_to(TESTS)}:{so}' for tep in TESTS.rglob('*.py') if tep != Path(__file__)
+           for so, dong in enumerate(tep.read_text('utf-8').splitlines(), 1)
+           if re.search(r'httpx\.(get|post|put|delete|patch|head|options|request)\(', dong)]
+    assert not sai, 'dùng http_that.goi thay httpx.get/post một lần (cạn cổng WinError 10048 #1164):\n' + '\n'.join(sai)
