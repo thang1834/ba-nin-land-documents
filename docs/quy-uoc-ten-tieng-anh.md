@@ -234,6 +234,14 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    trường `BANIN_BUOC4_RUST`, chữ ký hàm được bọc
    (`tai_lieu`/`bao_gop`/`cot_bo`…), khóa đếm lệch, tên hàm Rust
    và câu log giữ nguyên.
+   Đợt 25 (22/12/2026): `scripts/loi_rust_tep.py` — định danh nội
+   bộ sang tiếng Anh (`ENV_NAME`/`MODE`/`DIFFS`, `RustDocument`/
+   `is_pristine`, `_wrap`/`_record_diff`/`_canonicalize`/
+   `_relationships`/`_content_types`, tham số `call`/`diff_count`/
+   `wrap_result`/`mode`); chỗ gọi ở `tests/test_don_rust.py` và
+   `rust/README.md` cập nhật theo. Tên file, hàm công khai `chon`/
+   `chon_html`/`chon_gop`/`so_docx`, biến môi trường
+   `BANIN_DON_RUST`, tên hàm Rust và câu log giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
