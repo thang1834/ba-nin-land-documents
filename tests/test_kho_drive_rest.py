@@ -364,38 +364,38 @@ def test_xuat_sheet_ra_xlsx_dung_export(tmp_path):
 
 # ---------- kho_dang_nhap.py ----------
 
-class CredsGia:
+class FakeCreds:
     refresh_token = 'rt'
 
     def to_json(self):
         return '{}'
 
 
-def _gia_dang_nhap(monkeypatch, email):
+def _fake_sign_in(monkeypatch, email):
     import kho_dang_nhap
-    luu = []
-    monkeypatch.setattr(xac_thuc, 'dang_nhap_trinh_duyet', lambda email_goi_y=None: CredsGia())
-    monkeypatch.setattr(xac_thuc, 'luu_token', lambda creds: luu.append(creds) or config.KHO_TOKEN_FILE)
+    saved = []
+    monkeypatch.setattr(xac_thuc, 'dang_nhap_trinh_duyet', lambda email_goi_y=None: FakeCreds())
+    monkeypatch.setattr(xac_thuc, 'luu_token', lambda creds: saved.append(creds) or config.KHO_TOKEN_FILE)
     monkeypatch.setattr(xac_thuc, 'phien_tu_creds', lambda creds: Phien(lambda m, u, kw: Resp(200, {'user': {'emailAddress': email}})))
     monkeypatch.setenv(config.KHO_EMAIL_ENV, 'kho.gtdd@gmail.com')
-    return kho_dang_nhap, luu
+    return kho_dang_nhap, saved
 
 
-def test_dang_nhap_kho_luu_token_chi_khi_dung_tai_khoan(monkeypatch, capsys):
-    mod, luu = _gia_dang_nhap(monkeypatch, 'nguoi.lam@gmail.com')
-    assert mod.main(['--kho']) == 1 and luu == []
+def test_vault_sign_in_saves_token_only_for_vault_account(monkeypatch, capsys):
+    mod, saved = _fake_sign_in(monkeypatch, 'nguoi.lam@gmail.com')
+    assert mod.main(['--kho']) == 1 and saved == []
     assert 'KHÔNG lưu token' in capsys.readouterr().out
-    mod, luu = _gia_dang_nhap(monkeypatch, 'Kho.GTDD@gmail.com')             # Gmail không phân biệt hoa thường
-    assert mod.main(['--kho']) == 0 and len(luu) == 1
+    mod, saved = _fake_sign_in(monkeypatch, 'Kho.GTDD@gmail.com')             # Gmail không phân biệt hoa thường
+    assert mod.main(['--kho']) == 0 and len(saved) == 1
     assert 'Kho.GTDD@gmail.com (tài khoản kho)' in capsys.readouterr().out
 
 
-def test_dang_nhap_bat_buoc_kho_va_trang_thai(monkeypatch, capsys):
+def test_sign_in_requires_vault_flag_and_status(monkeypatch, capsys):
     """Đăng nhập Gmail từng người đã gỡ: thiếu --kho là lỗi tham số, không mở trình duyệt."""
-    mod, luu = _gia_dang_nhap(monkeypatch, 'kho.gtdd@gmail.com')
+    mod, saved = _fake_sign_in(monkeypatch, 'kho.gtdd@gmail.com')
     with pytest.raises(SystemExit) as e:
         mod.main([])
-    assert e.value.code == 2 and luu == []
+    assert e.value.code == 2 and saved == []
     capsys.readouterr()
     assert mod.main(['--kho', '--trang-thai']) == 1 and 'chưa đăng nhập tài khoản kho' in capsys.readouterr().out
     monkeypatch.setattr(xac_thuc, 'co_token', lambda: True)
@@ -405,17 +405,17 @@ def test_dang_nhap_bat_buoc_kho_va_trang_thai(monkeypatch, capsys):
     assert 'kho.gtdd@gmail.com — đã dùng 2.0 GB / không giới hạn' in capsys.readouterr().out
 
 
-@pytest.mark.parametrize('e, cau', [(RuntimeError('access_denied'), 'bấm Hủy'), (Warning('Scope has changed from a to b'), 'Chưa tích đủ quyền'),
+@pytest.mark.parametrize('error, sentence', [(RuntimeError('access_denied'), 'bấm Hủy'), (Warning('Scope has changed from a to b'), 'Chưa tích đủ quyền'),
                                     (RuntimeError('mất mạng giả'), 'Lỗi RuntimeError (mất mạng giả)')])
-def test_dang_nhap_loi_thu_vien_mot_dong_tieng_viet(monkeypatch, capsys, e, cau):
-    mod, _ = _gia_dang_nhap(monkeypatch, 'kho.gtdd@gmail.com')
+def test_sign_in_library_error_is_one_vietnamese_line(monkeypatch, capsys, error, sentence):
+    mod, _ = _fake_sign_in(monkeypatch, 'kho.gtdd@gmail.com')
 
-    def hong(email_goi_y=None):
-        raise e
-    monkeypatch.setattr(xac_thuc, 'dang_nhap_trinh_duyet', hong)
+    def fail(email_goi_y=None):
+        raise error
+    monkeypatch.setattr(xac_thuc, 'dang_nhap_trinh_duyet', fail)
     assert mod.main(['--kho']) == 1
-    ra = capsys.readouterr().out
-    assert ra.startswith('✗ ') and cau in ra and 'Traceback' not in ra
+    output = capsys.readouterr().out
+    assert output.startswith('✗ ') and sentence in output and 'Traceback' not in output
 
 
 def test_may_chu_dang_nhap_drive_so_gmail_voi_token_kho(monkeypatch):
