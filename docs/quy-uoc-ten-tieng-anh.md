@@ -122,6 +122,15 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    bảng đích và tên nhập từ `config`/`lenh_rust` giữ nguyên.
 
 
+
+   Đợt VBDLIS export (22/12/2026): `scripts/vbdlis_xuat_du_lieu.py` —
+   định danh/docstring nội bộ sang tiếng Anh (`notices_json`/
+   `config_json`/`batch_name`/`part_count`/`output_dir`/
+   `exported_json`, `notices`/`config`/`already_exported`/`report`);
+   tên file, cờ CLI + metavar `TU_JSON`/`CAU_HINH`/`DOT`/`PHAN`/`RA`/
+   `DA_XUAT`, `--help` (giống hệt từng byte), dòng in, mã thoát, khóa
+   JSON/báo cáo, tên file CSV và tên nhập từ
+   `trung_tam.vbdlis_xuat_du_lieu` (`xuat_dot`) giữ nguyên.
    Đợt 12 (22/12/2026): `scripts/dong_bo_trang_thai_don.py` +
    `tests/test_dong_bo_trang_thai_don.py` — định danh nội bộ sang tiếng
    Anh (`print_report`/`report`/`limit`, `db_side`/`sheets_by_tdp`/
