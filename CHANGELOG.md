@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Flake CI cạn socket WinError 10048/10053/10054 (21/12/2026, issue
+  #1164/#1192/#1140/#1139): 25 lời gọi `httpx.get/post` một lần trong
+  tests (vòng chờ máy chủ thử bật gọi mỗi 50 ms là nguồn chính) tạo
+  Client + kết nối TCP mới mỗi lần, phía khách đóng trước để lại
+  TIME_WAIT cạn cổng ephemeral trên Windows. Nay mọi lời gọi một lần
+  đi qua `http_that.goi` — pool dùng chung của tiến trình test,
+  keep-alive hạn 1 giây như các khách socket thật khác; test hồi quy
+  cấm `httpx.get/post/...` ngoài pool. Thêm 1 test (README 5297 →
+  5298).
+
 - Khôi phục CSDL, lỗi `COMMENT ON EXTENSION` (21/12/2026, issue #1076):
   sau deploy ac20db61, `khoi-phuc --thu` qua được `CREATE EXTENSION`
   (tạo trước bằng `postgres` ở #1206) nhưng dừng ở
