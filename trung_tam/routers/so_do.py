@@ -39,7 +39,11 @@ SQL_PG_STAT = (
     'select query, calls, total_exec_time, mean_exec_time, max_exec_time, rows from pg_stat_statements '
     'where dbid = (select oid from pg_database where datname = current_database()) '
     "and query ~* '^\\s*(select|insert|update|delete|with)\\M' order by {xep} desc limit :n")
-XEP = {'tong': 'total_exec_time', 'tb': 'mean_exec_time'}
+# Cột sắp xếp không bind được: xep (Literal tong|tb) chỉ chọn 1 trong 2 câu hằng viết sẵn.
+SQL_PG_STAT_XEP = {
+    'tong': text(SQL_PG_STAT.replace('{xep}', 'total_exec_time')),
+    'tb': text(SQL_PG_STAT.replace('{xep}', 'mean_exec_time')),
+}
 CAU_CHUA_CAI = ('Chưa cài pg_stat_statements trong CSDL này — chạy CREATE EXTENSION pg_stat_statements bằng tài khoản postgres '
                 '(docs/quan-tri-may-chu.md mục 4).')
 CAU_CHUA_NAP = ('pg_stat_statements chưa nạp — thêm vào shared_preload_libraries của PostgreSQL rồi khởi động lại PostgreSQL '
@@ -71,7 +75,7 @@ def truy_van_cham(gioi_han: int = Query(10, ge=1, le=50), xep: Literal['tong', '
                   phien: Session = PHIEN):
     try:
         with phien.begin_nested():                  # câu hỏng (chưa bật) chỉ hủy savepoint, phiên của yêu cầu dùng tiếp được
-            dong = phien.execute(text(SQL_PG_STAT.format(xep=XEP[xep])), {'n': gioi_han}).all()
+            dong = phien.execute(SQL_PG_STAT_XEP[xep], {'n': gioi_han}).all()
     except DBAPIError as e:
         ma = getattr(e.orig, 'sqlstate', None)
         ly_do = CAU_CHUA_CAI if ma == '42P01' else CAU_CHUA_NAP if ma == '55000' else CAU_KHONG_DOC.format(ma=ma or 'lỗi lạ')
