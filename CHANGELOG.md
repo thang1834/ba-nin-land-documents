@@ -24,6 +24,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   tiếp cận), đều tiếng Anh. Hai mục còn thiếu trong checklist Community
   standards của GitHub; các mục Description/README/Contributing/License/
   Security policy/issue + PR template đã có sẵn. Không đổi code/hành vi.
+- VBDLIS extension kiểm cấu hình địa bàn khớp lược đồ máy chủ
+  (21/12/2026, issue #1080): `chuanHoaMot` nay chặn trường lạ ở mọi
+  cấp (như `extra: forbid` của `CauHinhVbdlis`), `ngay_kiem_lai`
+  không phải ngày thật, `phien_ban_cau_hinh` âm/thập phân/chuỗi và
+  giá trị không phải chuỗi bị ép kiểu lặng lẽ trước đây. Thêm test
+  node khóa các trường hợp; README giữ nguyên (test node không tính
+  vào số test Python).
+
 - Flake/treo Kiểm #717 (21/12/2026, issue #1155; rà soát kèm
   #1156/#1157/#1052 — các gốc ở đó đã sửa ở đợt trước: keep-alive
   socket, chuẩn hoá `luc`, INSERT theo lô so-do-viec): chó canh treo
