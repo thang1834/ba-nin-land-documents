@@ -25,52 +25,56 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 
 
-def viec_doi_ten(dot_dir):
-    """[(tệp cũ, tệp mới | None, lý do bỏ qua)] cho mọi phiên dưới dot_dir có ra_soat.xlsx."""
-    out = []
-    for d in sorted(p for p in Path(dot_dir).iterdir() if p.is_dir()) if Path(dot_dir).is_dir() else []:
-        cu = d / config.TEN_BANG_CU
-        if not cu.is_file():
+def rename_jobs(batch_dir):
+    """[(old_path, new_path | None, skip_reason)] for every session under batch_dir with ra_soat.xlsx."""
+    jobs = []
+    sessions = sorted(p for p in Path(batch_dir).iterdir() if p.is_dir()) if Path(batch_dir).is_dir() else []
+    for session_dir in sessions:
+        old_path = session_dir / config.TEN_BANG_CU
+        if not old_path.is_file():
             continue
-        ten = config.ten_bang_ra_soat(d.name, config.don_vi_phien(d))
-        if ten == config.TEN_BANG_CU:
-            out.append((cu, None, 'phiên không theo thôn (manifest không có don_vi)'))
-        elif (d / ten).exists():
-            out.append((cu, None, f'đã có "{ten}"'))
-        elif (d / f'~${config.TEN_BANG_CU}').exists():
-            out.append((cu, None, 'bảng đang mở trong Excel — đóng rồi chạy lại'))
+        new_name = config.ten_bang_ra_soat(session_dir.name, config.don_vi_phien(session_dir))
+        if new_name == config.TEN_BANG_CU:
+            jobs.append((old_path, None, 'phiên không theo thôn (manifest không có don_vi)'))
+        elif (session_dir / new_name).exists():
+            jobs.append((old_path, None, f'đã có "{new_name}"'))
+        elif (session_dir / f'~${config.TEN_BANG_CU}').exists():
+            jobs.append((old_path, None, 'bảng đang mở trong Excel — đóng rồi chạy lại'))
         else:
-            out.append((cu, d / ten, ''))
-    return out
+            jobs.append((old_path, session_dir / new_name, ''))
+    return jobs
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
-    import lenh_rust                    # BANIN_LENH_RUST có doi-ten-bang-ra-soat: `banin doi-ten-bang-ra-soat` (nhường mã 75 → bản này)
-    ma = lenh_rust.chay_lenh('doi-ten-bang-ra-soat', argv, Path(__file__).resolve().parents[1])
-    if ma is not None:
-        return ma
-    ap = argparse.ArgumentParser(description='Đổi tên ra_soat.xlsx của các phiên sang "Rà soát <thôn>.xlsx" / "Đơn ĐKĐĐ <thôn>.xlsx".')
-    ap.add_argument('--dia-ban', default='', help='mã địa bàn <tỉnh>/<xã> (mặc định mọi địa bàn trong data/)')
-    ap.add_argument('--data-root', default='', help='thư mục data/ (mặc định của dự án)')
-    ap.add_argument('--chay', action='store_true', help='đổi tên thật (không có: chỉ in việc sẽ làm)')
-    a = ap.parse_args(argv)
-    goc = Path(a.data_root) if a.data_root else Path(config.DATA_ROOT) / 'data'
-    cac_db = [a.dia_ban] if a.dia_ban else sorted(f'{t.name}/{x.name}' for t in goc.iterdir() if t.is_dir() and not t.name.startswith('_')
-                                                     for x in t.iterdir() if (x / 'dot').is_dir())
-    doi = bo = 0
-    for db in cac_db:
-        for cu, moi, ly_do in viec_doi_ten(goc / db / 'dot'):
-            nhan = f'{db}/{cu.parent.name}'
-            if moi is None:
-                bo += 1
-                print(f'  – {nhan}: giữ {cu.name} ({ly_do})')
+    import lenh_rust                    # BANIN_LENH_RUST has doi-ten-bang-ra-soat: `banin doi-ten-bang-ra-soat` (yields code 75 -> this script)
+    rust_exit = lenh_rust.chay_lenh('doi-ten-bang-ra-soat', argv, Path(__file__).resolve().parents[1])
+    if rust_exit is not None:
+        return rust_exit
+    parser = argparse.ArgumentParser(description='Đổi tên ra_soat.xlsx của các phiên sang "Rà soát <thôn>.xlsx" / "Đơn ĐKĐĐ <thôn>.xlsx".')
+    parser.add_argument('--dia-ban', dest='locality', metavar='DIA_BAN', default='', help='mã địa bàn <tỉnh>/<xã> (mặc định mọi địa bàn trong data/)')
+    parser.add_argument('--data-root', default='', help='thư mục data/ (mặc định của dự án)')
+    parser.add_argument('--chay', dest='run', action='store_true', help='đổi tên thật (không có: chỉ in việc sẽ làm)')
+    args = parser.parse_args(argv)
+    data_root = Path(args.data_root) if args.data_root else Path(config.DATA_ROOT) / 'data'
+    localities = [args.locality] if args.locality else sorted(
+        f'{province.name}/{commune.name}' for province in data_root.iterdir()
+        if province.is_dir() and not province.name.startswith('_')
+        for commune in province.iterdir() if (commune / 'dot').is_dir())
+    renamed = kept = 0
+    for locality in localities:
+        for old_path, new_path, skip_reason in rename_jobs(data_root / locality / 'dot'):
+            label = f'{locality}/{old_path.parent.name}'
+            if new_path is None:
+                kept += 1
+                print(f'  – {label}: giữ {old_path.name} ({skip_reason})')
                 continue
-            if a.chay:
-                cu.rename(moi)
-            doi += 1
-            print(f'  {"✓" if a.chay else "→"} {nhan}: {cu.name} → {moi.name}')
-    print(f'{"Đã đổi" if a.chay else "Sẽ đổi"} {doi} bảng, giữ {bo}.' + ('' if a.chay or not doi else ' Thêm --chay để đổi thật.'))
+            if args.run:
+                old_path.rename(new_path)
+            renamed += 1
+            print(f'  {"✓" if args.run else "→"} {label}: {old_path.name} → {new_path.name}')
+    print(f'{"Đã đổi" if args.run else "Sẽ đổi"} {renamed} bảng, giữ {kept}.'
+          + ('' if args.run or not renamed else ' Thêm --chay để đổi thật.'))
     return 0
 
 
