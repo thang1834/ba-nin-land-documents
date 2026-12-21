@@ -747,6 +747,11 @@ def khoi_phuc_csdl(dump, ten):
     if co_csdl(ten):
         raise SystemExit(f'CSDL {ten} đã có — khôi phục chỉ vào CSDL mới (xóa trước nếu chắc chắn: sudo -u postgres dropdb {ten})')
     chay(['runuser', '-u', 'postgres', '--', 'createdb', '-O', CSDL, ten])
+    # Dump của CSDL thật mang CREATE EXTENSION pg_stat_statements; pg_restore chạy --role banin (không phải superuser) nên
+    # dừng ngay ở đó (thử khôi phục 20/12/2026 hỏng) — tạo trước bằng postgres thì câu trong dump thành IF NOT EXISTS no-op.
+    # Máy không có gói extension thì bỏ qua (dump cũ không có extension vẫn khôi phục như trước).
+    _psql("DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_stat_statements') "
+          "THEN EXECUTE 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'; END IF; END $$", ten)
     with open(dump, 'rb') as f:     # đưa qua stdin: thư mục tạm thuộc root (700), postgres không đọc được file
         chay(['runuser', '-u', 'postgres', '--', 'pg_restore', '--exit-on-error', '--no-owner', '--role', CSDL, '-d', ten], stdin=f)
 
