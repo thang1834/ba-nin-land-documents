@@ -30,6 +30,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   lệch, biến môi trường `BANIN_ANH_RUST`, tên hàm Rust `anh_*`,
   chuỗi log và tên nhập từ `loi_rust` giữ nguyên. Không thêm/bỏ
   test (README giữ nguyên).
+
+- Tên tiếng Anh đợt 22 theo mô-đun (#1045, 22/12/2026):
+  `scripts/don_word.py` chuyển định danh nội bộ sang tiếng Anh
+  (`recipient`/`new_commune`/`level`/`name`, `edges`/`cell_props`/
+  `borders`, `day`/`month`/`year`/`place`/`address_color`,
+  `value`/`text`/`number`, `paragraph`/`run`/`table`/`fixed`); chỗ
+  gọi keyword ở `ui/core/don_dang_ky.py` và tên test
+  `tests/test_don_word.py` cập nhật theo. Không đổi tên file, hàm
+  công khai parity Rust/UI (`dat_kinh_gui`/`kinh_gui_*`/
+  `dia_danh_mac_dinh`/`chuan_dong_ngay`/`bo_vien_o`/`so_ngay`/
+  `so_thang`/`so_dien_tich`/`dien_tich_in`, hằng `KHOI_KY_*`), khóa
+  thửa (`so_thua`/`so_to`/`dia_chi`/`dien_tich`…), chữ in trên đơn
+  hay hành vi điền mẫu.
 - Tên tiếng Anh đợt 21 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/kiem_tra_sheet_tdp.py` chuyển định danh nội bộ sang
   tiếng Anh (`validate_sheet`/`expected_total`/`expected_per_sheet`,

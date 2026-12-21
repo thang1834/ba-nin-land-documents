@@ -315,7 +315,7 @@ def tao_don(mau, d):
         b3.create_land_table(doc, [{'so_thua': _gon(t.get('thua')), 'so_to': _gon(t.get('to')), 'dia_chi': _gon(t.get('dia_chi')),
                                     'dien_tich': _dien_tich(t.get('dien_tich')), 'loai_dat': _ma(t.get('loai_dat')),
                                     'thoi_han': _thoi_han(t.get('thoi_han')), 'nguon_goc': _gon(t.get('nguon_goc'))} for t in ds],
-                             ngay.day, ngay.month, ngay.year, dia_danh=dia_danh, mau_dia_chi=None)
+                             ngay.day, ngay.month, ngay.year, place=dia_danh, address_color=None)
         _bang_thua_ngang(doc)
     con = b3.remaining_placeholders(doc)
     if con:
