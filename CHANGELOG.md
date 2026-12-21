@@ -85,6 +85,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   (`duong_dan`/`thu_muc_dot`/`chon_dia_ban` — chờ đợt riêng của
   mô-đun đó). Không thêm/bỏ test, README giữ nguyên.
 
+- English identifiers đợt 9 (21/12/2026, issue #1045):
+  `scripts/kt1_so.py` + `tests/test_kt1_so.py` định danh nội bộ sang
+  tiếng Anh (`ALLOWED_ROUTES`/`MAX_REQUESTS_PER_RUN`/`RouteStats`/
+  `LogCounts`, `count_log`/`kt1_verdict`/`kt1_csv_verdict`/
+  `read_kt1_csv`/`plan_controlled_runs`/`run_controlled`, tên test
+  tiếng Anh); giữ nguyên tên file, cờ CLI tiếng Việt (ghim `dest=` +
+  `metavar=` nên `--help` giống hệt từng byte), cột CSV
+  `tuyen,ngay,nguon,so_khop,so_lech,so_5xx`, biến môi trường
+  `BANIN_KT1_CHOT`/`BANIN_KT1_COOKIE`, header `X-Banin-KT1` và toàn bộ
+  chuỗi báo cáo tiếng Việt. Không thêm/bỏ test (14 test), README giữ
+  nguyên.
+
 - Nhãn PR tự động sang tiếng Anh (21/12/2026): toàn bộ nhãn repo đã đổi
   sang tiếng Anh (ban-do→map, giao-dien→ui, tai-lieu→documentation…),
   labeler + workflow *Gán nhãn PR* + docs/ci/github-flow.md cập nhật
