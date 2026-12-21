@@ -230,16 +230,16 @@ def test_trung_ban_python(ten, tmp_path):
 
 
 def test_ma_json():
-    assert TK._ma_json({'a': [date(2001, 2, 3), None, 1.5, True, 'x']}) == {'a': [{'$ngay': '2001-02-03'}, None, 1.5, True, 'x']}
+    assert TK._json_value({'a': [date(2001, 2, 3), None, 1.5, True, 'x']}) == {'a': [{'$ngay': '2001-02-03'}, None, 1.5, True, 'x']}
     for la in (datetime(2001, 2, 3), (1,), {1: 'a'}, {'$ngay': 'x'}, b'x'):
         with pytest.raises(TypeError):
-            TK._ma_json({'a': la})
+            TK._json_value({'a': la})
 
 
 def test_tat_thi_khong_goi_rust(monkeypatch):
     monkeypatch.delenv(lenh_rust.BIEN, raising=False)
     assert lenh_rust.nhi_phan('thong-bao') is None
-    assert TK._xuat_rust([], 'x.xlsx', None, None, None) is None
+    assert TK._export_rust([], 'x.xlsx', None, None, None) is None
 
 
 def test_chu_khong_ma_hoa_duoc_lam_bang_python(monkeypatch, tmp_path):
@@ -249,4 +249,4 @@ def test_chu_khong_ma_hoa_duoc_lam_bang_python(monkeypatch, tmp_path):
     monkeypatch.setenv(lenh_rust.BIEN, 'thong-bao')
     monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tep))
     monkeypatch.setattr(TK.config, 'DIA_BAN', DB)
-    assert TK._xuat_rust([dong('CHUACOGIAY_1_2_3', H='a\ud800b')], tmp_path / BC, None, None, None) is None
+    assert TK._export_rust([dong('CHUACOGIAY_1_2_3', H='a\ud800b')], tmp_path / BC, None, None, None) is None
