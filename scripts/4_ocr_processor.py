@@ -551,7 +551,7 @@ def _doc_ho_so(ma, tai_lieu, files, id_dau=1, bao_gop=True):
 
 try:                                              # BANIN_BUOC4_RUST=1 / so: bản Rust; tắt (mặc định) thì nguyên hàm
     import buoc4_rust as _buoc4_rust
-    _doc_ho_so = _buoc4_rust.chon_doc(_doc_ho_so)
+    _doc_ho_so = _buoc4_rust.wrap_read(_doc_ho_so)
 except ImportError:
     pass
 

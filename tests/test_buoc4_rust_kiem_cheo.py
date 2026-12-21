@@ -85,7 +85,7 @@ def test_dict_nguon_dung_chung_ghi_nhu_python(llm):
     PY_GAN(py[0], TRANG, toa_do.COT_KHONG_TIM)
     rs = _ho_so(llm)
     gia = RustGia()
-    B.chon_gan_o(PY_GAN, m=gia, che_do='1')(rs[0], TRANG, toa_do.COT_KHONG_TIM)
+    B.wrap_assign_cells(PY_GAN, m=gia, mode='1')(rs[0], TRANG, toa_do.COT_KHONG_TIM)
     assert gia.goi == 1
     assert _json(rs) == _json(py)                              # cả dòng lẫn GCN (dict dùng chung) như bản Python
     assert rs[0][0]['_fields_src']['H'] is rs[0][1]['_fields_src']['H'] is rs[1]['chu'][0]['src']
@@ -94,10 +94,10 @@ def test_dict_nguon_dung_chung_ghi_nhu_python(llm):
 
 
 def test_dem_lech_khong_bao_nham_khi_dung_chung():
-    B.LECH.clear()
+    B.DIFFS.clear()
     rows, _ = _ho_so()
-    B.chon_gan_o(PY_GAN, m=RustGia(), che_do='so')(rows, TRANG, toa_do.COT_KHONG_TIM)
-    assert not B.LECH
+    B.wrap_assign_cells(PY_GAN, m=RustGia(), mode='so')(rows, TRANG, toa_do.COT_KHONG_TIM)
+    assert not B.DIFFS
     goc, _ = _ho_so()
     PY_GAN(goc, TRANG, toa_do.COT_KHONG_TIM)
     assert _json(rows) == _json(goc)                          # chế độ so trả đúng bản Python
@@ -109,7 +109,7 @@ def test_hai_dong_chung_mot_fields_src_nhuong_python():
     py = copy.deepcopy(rows)
     PY_GAN(py, TRANG, toa_do.COT_KHONG_TIM)
     gia = RustGia()
-    B.chon_gan_o(PY_GAN, m=gia, che_do='1')(rows, TRANG, toa_do.COT_KHONG_TIM)
+    B.wrap_assign_cells(PY_GAN, m=gia, mode='1')(rows, TRANG, toa_do.COT_KHONG_TIM)
     assert gia.goi == 0 and _json(rows) == _json(py)
 
 
@@ -120,15 +120,15 @@ def test_phan_tich_lai_doc_truong_bang_python():
         goi.append(a)
         return 'py'
     gia = RustGia()
-    assert B.chon_doc(f, m=gia, che_do='1')('A', [], {}, 1, False) == 'py'
-    assert B.chon_doc(f, m=gia, che_do='1')('A', [], {}, 1, bao_gop=False) == 'py'
+    assert B.wrap_read(f, m=gia, mode='1')('A', [], {}, 1, False) == 'py'
+    assert B.wrap_read(f, m=gia, mode='1')('A', [], {}, 1, bao_gop=False) == 'py'
     assert gia.goi == 0 and len(goi) == 2
     with pytest.raises(AssertionError):                        # lượt OCR (bao_gop) vẫn gọi bản Rust
-        B.chon_doc(f, m=gia, che_do='1')('A', [], {}, 1, True)
+        B.wrap_read(f, m=gia, mode='1')('A', [], {}, 1, True)
 
 
 def test_doc_ho_so_python_dung_chung_dict_nguon():
-    """Điều kiện của lỗi trên: bản Python thật trả dòng dùng chung dict nguồn với GCN (nếu đổi thì bỏ được nhánh nhường ở chon_doc)."""
+    """Điều kiện của lỗi trên: bản Python thật trả dòng dùng chung dict nguồn với GCN (nếu đổi thì bỏ được nhánh nhường ở wrap_read)."""
     pages = [extract.PageRead(file='g.pdf', page=1, image='', status='ok', engine='llm',
                               text='GIẤY CHỨNG NHẬN\nSố phát hành: AB 123456\nÔng: NGUYỄN VĂN AN, sinh năm 1960\n'
                                    'Thửa đất số: 12, tờ bản đồ số: 5\nDiện tích: 100 m2')]
@@ -155,7 +155,7 @@ def test_module_dict_dung_chung(M, llm):
     py = _ho_so(llm)
     PY_GAN(py[0], TRANG, toa_do.COT_KHONG_TIM)
     rs = _ho_so(llm)
-    B.chon_gan_o(PY_GAN, m=M, che_do='1')(rs[0], TRANG, toa_do.COT_KHONG_TIM)
+    B.wrap_assign_cells(PY_GAN, m=M, mode='1')(rs[0], TRANG, toa_do.COT_KHONG_TIM)
     assert _json(rs) == _json(py)
 
 
