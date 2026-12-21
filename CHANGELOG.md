@@ -26,6 +26,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   vào giữ nguyên để chuyển theo từng trang. Test Vitest `bang-du-lieu`
   thêm ca English. Không thêm test Python (README giữ nguyên).
 
+- Tên tiếng Anh đợt 13 theo mô-đun (#1045, 22/12/2026):
+  `scripts/doi_ten_bang_ra_soat.py` chuyển định danh nội bộ sang
+  tiếng Anh (`rename_jobs`, `batch_dir`/`session_dir`, `old_path`/
+  `new_path`/`skip_reason`, `parser`/`args`, `locality`/`run` qua
+  `dest=`/`metavar=` tường minh, `renamed`/`kept`); thêm
+  `tests/test_doi_ten_bang_ra_soat.py` 3 test đơn vị (kế hoạch đổi
+  tên + lý do bỏ qua, dry-run chỉ in, `--chay` đổi thật một địa bàn)
+  để Kiểm nhanh có bằng chứng cả khi không có nhị phân `banin` cho
+  test parity Rust. Không đổi tên file, cờ CLI (`--dia-ban`/
+  `--data-root`/`--chay`, `--help` giống hệt từng byte), dòng in
+  tiếng Việt, mã thoát, tên bảng đích hay tên nhập từ `config`/
+  `lenh_rust` (`TEN_BANG_CU`/`ten_bang_ra_soat`/`don_vi_phien`/
+  `chay_lenh` — chờ đợt riêng của mô-đun đó). README 5305 → 5308 test.
+
 - Tên tiếng Anh đợt 12 theo mô-đun (#1045, 22/12/2026):
   `scripts/dong_bo_trang_thai_don.py` +
   `tests/test_dong_bo_trang_thai_don.py` chuyển định danh nội bộ sang
@@ -43,6 +57,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   lõi). Không thêm/bỏ test (26 ca), README giữ nguyên.
 
 - Tên tiếng Anh theo mô-đun (#1045, 22/12/2026):
+  `scripts/vbdlis_xuat_du_lieu.py` chuyển định danh nội bộ sang tiếng
+  Anh (`parser`/`args`, `notices_json`/`config_json`/`batch_name`/
+  `part_count`/`output_dir`/`exported_json`, `notices`/`config`/
+  `already_exported`/`report`/`part`/`skipped`) và docstring sang tiếng
+  Anh; thêm test CLI khóa cờ tiếng Việt + mã thoát 0/2. Không đổi tên
+  file, cờ CLI (`--tu-json`/`--cau-hinh`/`--dot`/`--phan`/`--ra`/
+  `--da-xuat` qua `dest=`/`metavar=` tường minh, `--help` giống hệt
+  từng byte), dòng in tiếng Việt, khóa JSON/báo cáo, tên file CSV hay
+  tên nhập từ `trung_tam.vbdlis_xuat_du_lieu` (`xuat_dot` — chờ đợt
+  riêng của mô-đun lõi). README 5304 → 5305 test.
   `scripts/ci/dau_cache.py` + `tests/test_dau_cache_ci.py` chuyển định
   danh/comment/docstring nội bộ sang tiếng Anh (`hash_files`/
   `stamp_matches`/`write_stamp`/`run_npm`, `_is_link`/`_remove_link`/
