@@ -151,6 +151,11 @@ def chon(files):
             pytest.add("tests/may_chu_trung_tam/test_nen*.py")
             pytest.add("tests/may_chu_trung_tam/test_*trang_thai_don*.py")
             continue
+        if f in ("trung_tam/kiem_tra_sheet_tdp.py", "trung_tam/doi_chieu_lech_tdp.py"):
+            # kiểm khô/đối chiếu sheet TDP: test ở gốc tests/, nhánh trung_tam
+            # generic chỉ tìm tests/may_chu_trung_tam nên không khớp file nào
+            pytest.add("tests/test_kiem_tra_sheet_tdp.py")
+            pytest.add("tests/test_doi_chieu_lech_tdp.py"); continue
         if f.startswith("trung_tam/"):
             stem = f.split("/")[-1].removesuffix(".py")
             for kw in TU_KHOA.get(stem, [stem]):

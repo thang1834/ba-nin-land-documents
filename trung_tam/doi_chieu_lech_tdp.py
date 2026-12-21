@@ -29,7 +29,7 @@ import openpyxl
 from openpyxl.worksheet.formula import ArrayFormula
 
 from trung_tam.dong_bo_tdp import chuan
-from trung_tam.kiem_tra_sheet_tdp import _cot, _ma   # dò cột theo tiêu đề dòng 2 + mã tờ_thửa, chung khuôn TDP
+from trung_tam.kiem_tra_sheet_tdp import _column_index, _parcel_code   # dò cột theo tiêu đề dòng 2 + mã tờ_thửa, chung khuôn TDP
 
 SHEET_CHI_TIET = 'Chi tiết'
 SHEET_NGUON = ('Đất ở', 'Đất NN', 'Đất khác')          # Đất khác tùy chọn như kiem_tra_sheet_tdp
@@ -58,7 +58,7 @@ def _doc_sheet(ws_cong_thuc, ws_gia_tri, ten, loi):
     """Đọc một sheet → ({mã: {'dong', 'o': {khóa cột: (giá trị, dạng, có giá trị)}}}, {mã loại vì trùng},
     số dòng bỏ qua). Lỗi thiếu cột / trùng mã / dòng hỏng khóa ghi vào `loi`, dòng đó không vào kết quả.
     """
-    cot = _cot(ws_cong_thuc)
+    cot = _column_index(ws_cong_thuc)
     thieu_cot = [TEN_COT_BAT_BUOC[k] for k in TEN_COT_BAT_BUOC if k not in cot]
     if thieu_cot:
         loi.append({'loai': 'thieu_cot', 'sheet': ten, 'cot': thieu_cot})
@@ -70,7 +70,7 @@ def _doc_sheet(ws_cong_thuc, ws_gia_tri, ten, loi):
         if not chuan(to) and not chuan(thua):
             bo_qua += 1                       # dòng ngăn mục "TDP CŨ: …" / dòng trống
             continue
-        ma = _ma(to, thua)
+        ma = _parcel_code(to, thua)
         if not ma:
             loi.append({'loai': 'dong_hong', 'sheet': ten, 'dong': r,
                         'to': chuan(to), 'thua': chuan(thua)})

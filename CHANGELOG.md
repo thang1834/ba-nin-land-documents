@@ -30,6 +30,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   lệch, biến môi trường `BANIN_ANH_RUST`, tên hàm Rust `anh_*`,
   chuỗi log và tên nhập từ `loi_rust` giữ nguyên. Không thêm/bỏ
   test (README giữ nguyên).
+- Tên tiếng Anh đợt 21 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/kiem_tra_sheet_tdp.py` chuyển định danh nội bộ sang
+  tiếng Anh (`validate_sheet`/`expected_total`/`expected_per_sheet`,
+  `_column_index`/`_parcel_code`/`_read_sheet`, `REQUIRED_SHEETS`/
+  `SOURCE_SHEETS`/`HEADER_KEYS`); chỗ gọi ở
+  `scripts/kiem_tra_sheet_tdp.py`, `trung_tam/doi_chieu_lech_tdp.py`
+  và test cập nhật theo, selector Kiểm nhanh ánh xạ hai mô-đun TDP
+  này sang test gốc `tests/test_kiem_tra_sheet_tdp.py` +
+  `tests/test_doi_chieu_lech_tdp.py` (trước đây nhánh `trung_tam/`
+  chỉ tìm test máy chủ nên không khớp file nào). Không đổi tên file,
+  cờ CLI, khóa báo cáo JSON (`ok`/`loi`/`canh_bao`/`thong_ke` và các
+  khóa con), loại lỗi/cảnh báo, tên sheet/tiêu đề cột, khóa cột nội
+  bộ dùng chung với đối chiếu lệch, dòng in hay mã thoát. Không
+  thêm/bỏ test, README giữ nguyên.
 
 - Tên tiếng Anh đợt 19 theo mô-đun (#1045, 22/12/2026):
   `scripts/xuat_dia_ban_app.py` chuyển định danh nội bộ sang tiếng

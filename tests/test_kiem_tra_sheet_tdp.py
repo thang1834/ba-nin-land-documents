@@ -5,7 +5,7 @@ import json
 import openpyxl
 import pytest
 
-from trung_tam.kiem_tra_sheet_tdp import kiem_tra
+from trung_tam.kiem_tra_sheet_tdp import validate_sheet
 
 HEADERS = ['STT', 'Tờ thửa', 'Trạng thái', 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ', 'Số thứ tự thửa đất',
            'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết',
@@ -59,7 +59,7 @@ def _make_file(tmp_path, source_rows, detail_rows=None, catalog_values=CATALOG_V
 
 def test_valid_file_passes_with_correct_counts(tmp_path):
     p = _make_file(tmp_path, [_row(328, 1), _row(328, 2, owner=''), _row(329, 3)])
-    report = kiem_tra(p, tdp='Mỏ Thổ', tong_ky_vong=3, ky_vong_to={'328': 2, '329': 1})
+    report = validate_sheet(p, tdp='Mỏ Thổ', expected_total=3, expected_per_sheet={'328': 2, '329': 1})
     assert report['ok'] and report['loi'] == []
     assert report['thong_ke']['theo_to'] == {'328': 2, '329': 1}
     assert report['thong_ke']['anh_xa_drive'] == 'TDP Mỏ Thổ'
@@ -76,7 +76,7 @@ def test_catches_real_thiet_son_style_errors(tmp_path):
     wb = openpyxl.load_workbook(p)
     wb['Chi tiết'].auto_filter.ref = 'A2:Q1074'
     wb.save(p)
-    report = kiem_tra(p, tdp='Thiết Sơn', tong_ky_vong=2, ky_vong_to={'328': 1, '329': 1})
+    report = validate_sheet(p, tdp='Thiết Sơn', expected_total=2, expected_per_sheet={'328': 1, '329': 1})
     assert not report['ok']
     errors = {x['loai']: x for x in report['loi']}
     assert errors['thieu_o_chi_tiet']['ma'] == ['329_3']
@@ -92,7 +92,7 @@ def test_duplicate_codes_off_catalog_and_direct_typing(tmp_path):
     detail_rows = [list(source_rows[0]), list(source_rows[2])]
     detail_rows[0][2] = 'đã thu đơn'                                   # gõ trực tiếp vào cột lookup Chi tiết
     p = _make_file(tmp_path, source_rows, detail_rows=detail_rows)
-    report = kiem_tra(p, tong_ky_vong=99, ky_vong_to={'328': 5})
+    report = validate_sheet(p, expected_total=99, expected_per_sheet={'328': 5})
     kinds = {x['loai'] for x in report['loi']}
     assert {'ma_trung', 'ngoai_danh_muc', 'dien_tich_hong', 'chi_tiet_go_truc_tiep',
             'tong_lech_ky_vong', 'to_lech_ky_vong'} <= kinds
@@ -106,7 +106,7 @@ def test_missing_sheet_and_columns(tmp_path):
     wb.active.append(['STT'])
     p = tmp_path / 'hong.xlsx'
     wb.save(p)
-    report = kiem_tra(p)
+    report = validate_sheet(p)
     assert not report['ok']
     assert {'thieu_sheet', 'thieu_cot'} <= {x['loai'] for x in report['loi']}
 
