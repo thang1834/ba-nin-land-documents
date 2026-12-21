@@ -25,7 +25,10 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_save_temp`/`_backup_daily`/`_header_row`/`_apply_file`, `_STATE`/
   `_EVENT`/`_THREAD`/`_run`, tham số/biến `rows`/`journal`/
   `journal_path`/`seconds`/`wanted`/`present`/`changed`/`cells`);
-  test `tests/test_quy_chu.py` cập nhật `_THREAD`/`_MARKS`. Không đổi
+  test `tests/test_quy_chu.py` cập nhật `_THREAD`/`_MARKS`, chỗ gọi
+  `_by_time` ở `trung_tam/ban_do.py`, `_write_journal`/`_apply_file`
+  ở `tests/test_so_sach_rust.py` và `rust/README.md` cập nhật theo.
+  Không đổi
   tên file, hàm/hằng công khai (`doc_nhat_ky`/`ghi_nhat_ky`/`moi_nhat`/
   `ngoai_danh_sach`/`ap_dung`/`xep_ghi`/`trang_thai`/`dung_ghi_nen`/
   `moc_doc`/`ten_may`, `SHEET`/`COT`/`COT_SUA`/`COT_MA`/`NGOAI_DS`),

@@ -219,7 +219,8 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `_JOURNAL_LOCK`/`_FILE_LOCK`/`_MARKS`, `_open_journal`/
    `_write_journal`/`_by_time`/`_save_temp`/`_backup_daily`/
    `_header_row`/`_apply_file`, `_STATE`/`_EVENT`/`_THREAD`/`_run`);
-   test cập nhật `_THREAD`/`_MARKS`. Tên file, hàm/hằng công khai
+   test cập nhật `_THREAD`/`_MARKS`, chỗ gọi ở `trung_tam/ban_do.py`
+   + `tests/test_so_sach_rust.py` cập nhật theo. Tên file, hàm/hằng công khai
    (`doc_nhat_ky`/`ghi_nhat_ky`/`moi_nhat`/`ngoai_danh_sach`/`ap_dung`/
    `xep_ghi`/`trang_thai`/`dung_ghi_nen`, `COT_SUA`/`COT_MA`/
    `NGOAI_DS`), khóa cột nhật ký, tên sheet, khóa kết quả và câu
