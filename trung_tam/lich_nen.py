@@ -24,21 +24,21 @@ import sys
 from pathlib import Path
 
 TIMER = {'bao-cao-ngay': 'banin-bao-cao-ngay', 'so-theo-doi-sheet': 'banin-so-theo-doi-sheet', 'phan-loai-sheet': 'banin-phan-loai-sheet'}
-THU_MUC_BAT = Path('/etc/systemd/system/timers.target.wants')     # `systemctl enable` đặt liên kết của timer ở đây (WantedBy=timers.target)
+ENABLED_DIR = Path('/etc/systemd/system/timers.target.wants')     # `systemctl enable` đặt liên kết của timer ở đây (WantedBy=timers.target)
 
 
-def da_bat_timer(viec):
-    """Timer của `viec` (khóa của TIMER) đã bật trên máy này — luồng nền cùng việc trong API thì thôi. Máy không có systemd: False."""
-    lk = THU_MUC_BAT / f'{TIMER[viec]}.timer'
-    return lk.is_symlink() or lk.exists()
+def da_bat_timer(job):
+    """Timer của `job` (khóa của TIMER) đã bật trên máy này — luồng nền cùng việc trong API thì thôi. Máy không có systemd: False."""
+    link = ENABLED_DIR / f'{TIMER[job]}.timer'
+    return link.is_symlink() or link.exists()
 
 
-def chay(app, viec):
-    """Một lượt của `viec` trên app đã dựng (cùng trạng thái như tiến trình API: CSDL, kho tệp, Drive)."""
-    if viec == 'bao-cao-ngay':
+def _run_job(app, job):
+    """Một lượt của `job` trên app đã dựng (cùng trạng thái như tiến trình API: CSDL, kho tệp, Drive)."""
+    if job == 'bao-cao-ngay':
         from trung_tam import lich_bao_cao_ngay
         lich_bao_cao_ngay.chay_luot(app)
-    elif viec == 'so-theo-doi-sheet':
+    elif job == 'so-theo-doi-sheet':
         from trung_tam import so_theo_doi_sheet
         so_theo_doi_sheet.luot(app)
     else:
@@ -47,32 +47,32 @@ def chay(app, viec):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='python -m trung_tam.lich_nen',
+    parser = argparse.ArgumentParser(prog='python -m trung_tam.lich_nen',
                                 description='Một lượt việc nền theo lịch của máy chủ trung tâm (cho timer systemd)')
-    p.add_argument('viec', choices=list(TIMER),
+    parser.add_argument('job', choices=list(TIMER),
                    help='bao-cao-ngay: Báo cáo ngày mọi địa bàn (23:00); so-theo-doi-sheet / phan-loai-sheet: đưa lên Google Sheet (5 phút)')
-    mot = p.add_mutually_exclusive_group()
-    mot.add_argument('--dia-ban', type=int, metavar='ID',
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--dia-ban', dest='locality_id', type=int, metavar='ID',
                      help='bao-cao-ngay: chỉ một địa bàn, không lấy khóa lượt, in một dòng JSON kết quả (bản Rust gọi cho địa bàn nó nhường)')
-    mot.add_argument('--sheet', type=int, metavar='ID',
+    group.add_argument('--sheet', type=int, metavar='ID',
                      help='bao-cao-ngay: chỉ đưa file Báo cáo ngày của một địa bàn lên Google Sheet (bản Rust gọi khi nó nhường phần này)')
-    a = p.parse_args(argv)
-    if (a.dia_ban is not None or a.sheet is not None) and a.viec != 'bao-cao-ngay':
-        p.error('--dia-ban / --sheet chỉ đi với bao-cao-ngay')
+    args = parser.parse_args(argv)
+    if (args.locality_id is not None or args.sheet is not None) and args.job != 'bao-cao-ngay':
+        parser.error('--dia-ban / --sheet chỉ đi với bao-cao-ngay')
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
     from trung_tam.ung_dung import tao_ung_dung
     app = tao_ung_dung()
     try:
-        if a.dia_ban is not None:
+        if args.locality_id is not None:
             from trung_tam import lich_bao_cao_ngay
-            so_thon = lich_bao_cao_ngay.mot_dia_ban(app, a.dia_ban)
-            print(json.dumps({'dia_ban_id': a.dia_ban, 'so_thon': so_thon}), flush=True)
-        elif a.sheet is not None:
-            from trung_tam.routers import tien_do_bao_cao_ngay as R
-            if R._co_drive(app):
-                R.dong_bo_nen(app, a.sheet)
+            village_count = lich_bao_cao_ngay.mot_dia_ban(app, args.locality_id)
+            print(json.dumps({'dia_ban_id': args.locality_id, 'so_thon': village_count}), flush=True)
+        elif args.sheet is not None:
+            from trung_tam.routers import tien_do_bao_cao_ngay as progress_router
+            if progress_router._co_drive(app):
+                progress_router.dong_bo_nen(app, args.sheet)
         else:
-            chay(app, a.viec)
+            _run_job(app, args.job)
     finally:
         app.state.engine.dispose()
     return 0

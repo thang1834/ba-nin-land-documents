@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 33 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/lich_nen.py` chuyển định danh nội bộ sang tiếng
+  Anh (`ENABLED_DIR`, `_run_job`, tham số `job`, biến
+  `link`/`parser`/`group`/`args`/`village_count`/
+  `progress_router`, `dest='locality_id'` cho `--dia-ban`);
+  test cập nhật chuỗi monkeypatch `ENABLED_DIR`. Không đổi tên
+  file, hàm/hằng công khai (`da_bat_timer`/`TIMER`/`main`),
+  khóa việc, cờ CLI + `--help` từng byte, khóa JSON
+  `dia_ban_id`/`so_thon` và tên nhập.
+
 - Tên tiếng Anh đợt 32 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/lich_su.py` chuyển định danh nội bộ sang tiếng
   Anh (`_VARIABLES`/`_STATEMENT`, `_restore_context`, tham số
