@@ -180,7 +180,7 @@ def test_bang_ra_soat_doc_nfd_va_so_bao_cao(tmp_path):
     xuat = load_script('5_export_ocr_report.py')
     assert xuat._same('Phạm Văn Sắc', nfd('Phạm Văn Sắc')) and not xuat._same('Phạm Văn Sắc', 'Phạm Văn Sắt')
     dg = load_script('danh_gia_ocr.py')
-    assert dg._s(nfd(' Thôn Đông ')) == 'Thôn Đông' and dg._eq('X', nfd('Thôn Đông'), 'Thôn Đông') and not dg._eq('X', 'Thôn Đông', 'Thôn Tây')
+    assert dg._normalize(nfd(' Thôn Đông ')) == 'Thôn Đông' and dg._equal('X', nfd('Thôn Đông'), 'Thôn Đông') and not dg._equal('X', 'Thôn Đông', 'Thôn Tây')
 
 
 # ---------------------------------------------------------------- lớp core của giao diện

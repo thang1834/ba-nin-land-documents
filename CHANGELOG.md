@@ -26,6 +26,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   (`trong`/`nhanNut`/`cauDang`/`goiY`/`moTa`) giữ nguyên. Test Vitest
   `ngon-ngu-che-do` thêm ca English. Không thêm test Python (README
   giữ nguyên).
+- Tên tiếng Anh đợt 17 theo mô-đun (#1045, 22/12/2026):
+  `scripts/danh_gia_ocr.py` chuyển định danh nội bộ sang tiếng Anh
+  (`PERSON_FIELDS`/`DEFAULT_BENCHMARK`, `_normalize`/`_equal`,
+  `rows_to_benchmark`/`read_benchmark`/`write_benchmark`/`score`/
+  `render_report`, `benchmark`/`benchmark_path`/`record_id`/`scores`/
+  `diffs`/`totals`, khóa điểm nội bộ `correct`/`wrong`/`missing`);
+  chỗ gọi cập nhật ở `tests/test_ocr_modules.py`, `tests/test_nfc.py`,
+  `rust/so_buoc4.py` và `docs/cac-buoc.md`. Selector Kiểm nhanh ánh xạ
+  `rust/so_buoc4.py` (script đo tay ngoài workspace/bản dựng) sang
+  `tests/test_ocr_modules.py` thay vì tự chặn Kiểm tổng. Không đổi tên
+  file, cờ CLI (`--dot`/`--phien`/`--chuan`/`--tao-chuan-tu-ra-soat`/
+  `--tao-chuan-tu-dot` qua `dest=`/`metavar=` tường minh, `--help`
+  giống hệt từng byte), khóa JSON bộ chuẩn (`gcn`/`nguoi`/`_nguon`/
+  `_tao_luc`), dòng in/báo cáo tiếng Việt, mã thoát hay tên nhập từ
+  `config`/`ocr.review`/`ocr.validate`. Không thêm/bỏ test, README
+  giữ nguyên.
+
 
 - Tên tiếng Anh đợt 18 theo mô-đun (#1045, 22/12/2026):
   `scripts/chuyen_cau_truc_du_lieu.py` + `tests/test_chuyen_cau_truc.py`
