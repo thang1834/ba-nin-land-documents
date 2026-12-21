@@ -337,6 +337,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    hàm/hằng công khai (`da_bat_timer`/`TIMER`/`main`), khóa
    việc, cờ CLI + `--help` từng byte, khóa JSON
    `dia_ban_id`/`so_thon` và tên nhập giữ nguyên.
+   Đợt 34 (22/12/2026): `trung_tam/tai_len.py` — định danh
+   nội bộ sang tiếng Anh (`_validate`, tham số `model`/
+   `path`/`limit`/`too_large`, biến `values`/`name`/`field`/
+   `value`/`chunk`/`handle`/`size`/`digest`). Tên file, hàm
+   công khai (`Form`/`nhan`/`cac_khuc`/`than_tam`), tham số
+   khóa `hau_to`, tiền tố tệp tạm `banin_than_`, câu lỗi và
+   vị trí lỗi `('body', …)` giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
