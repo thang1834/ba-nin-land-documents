@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 24 theo mô-đun (#1045, 22/12/2026):
+  `scripts/buoc4_rust.py` chuyển định danh nội bộ sang tiếng Anh
+  (`ENV_NAME`/`MODE`/`DIFFS`, `_load`/`_fallback_errors`/
+  `_warn_diff`/`diff_record`/`wrap_read`/`wrap_assign_cells`/
+  `_apply_assign`, tham số `mode`, biến `fallback`/`result`/`diff`/
+  `fresh`/`valid_box`/`no_search`); chỗ gọi ở
+  `scripts/4_ocr_processor.py`, `scripts/ocr/toa_do.py`,
+  `rust/so_buoc4.py` và test Bước 4 cập nhật theo. Không đổi tên
+  file, biến môi trường `BANIN_BUOC4_RUST`, chữ ký hàm được bọc
+  (`ma`/`tai_lieu`/`id_dau`/`bao_gop`, `rows`/`trang`/`cot_bo`),
+  khóa đếm lệch (`ho_so`/`o:<cột>`/`nguoi`/`gcn`/`khung`/`loi`),
+  tên hàm Rust `buoc4_doc_ho_so`/`buoc4_gan_o`, câu log hay hành
+  vi chọn bản Python/Rust.
 - Tên tiếng Anh đợt 23 theo mô-đun (#1045, 22/12/2026):
   `scripts/quy_chu.py` chuyển định danh nội bộ sang tiếng Anh
   (`BATCH_WAIT_SECONDS`/`RETRY_SECONDS`, `_JOURNAL_LOCK`/`_FILE_LOCK`/

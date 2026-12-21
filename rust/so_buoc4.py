@@ -146,7 +146,7 @@ def phan_doc(phien):
                 rs = py_fn(ma, tl_du, files, id_dau, False)
             t_rs += time.perf_counter() - t
             import buoc4_rust
-            lech.update(buoc4_rust.so_ho_so(kq, rs))
+            lech.update(buoc4_rust.diff_record(kq, rs))
             rows_py += kq[3]
             rows_rs += rs[3]
         for rows, tong in ((rows_py, tong_py), (rows_rs, tong_rs)):
