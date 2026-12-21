@@ -29,6 +29,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Vitest `ui-token` thêm 2 test khóa; `chu-gon-mau-xam` bỏ LogView khỏi danh sách giữ màu riêng (đã dùng token).
 
 
+
+- Token khung ảnh (#1049/#1047, 21/12/2026): màu cứng còn lại của
+  khung xem ảnh luôn tối `ImageViewer` (nền khung/thanh nút/chữ
+  thanh/nền nút/chữ nút/sân kéo/nền trang) chuyển sang token
+  `--gtdd-anh-nen-khung`/`-nen-thanh`/`-chu-thanh`/`-nen-nut`/
+  `-chu-nut`/`-nen-san`/`-nen-trang` ở `main.css`, một giá trị
+  cho cả sáng/tối như nút thanh ảnh, giá trị nguyên trạng; bo góc
+  khung/dải lỗi theo token. Test Vitest `ui-token` khóa token +
+  không còn hex cứng trong `ImageViewer.vue` + tương phản AA.
+  Không thêm test Python (README giữ nguyên).
+
+- Đồng bộ Project #8 theo Status tiếng Anh (21/12/2026): Walter đổi
+  toàn bộ Status/view Project sang tiếng Anh (Waiting CI, Done...);
+  workflow dong-bo-project còn đặt tên cũ Chờ CI/Xong nên không tìm
+  thấy option. Nay đặt Waiting CI khi PR mở, Done khi gộp, có test
+  khóa trong test_cau_hinh_github.
 - Tối ưu ba tuyến bản đồ chậm còn lại (21/12/2026; ntfy 00:18:
   `nhieu-to` trung bình 516 ms, `dien-thoai/to` 611 ms,
   `can-quy-chu` 340 ms): `can-quy-chu` và từng tờ của
