@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 18 theo mô-đun (#1045, 22/12/2026):
+  `scripts/chuyen_cau_truc_du_lieu.py` + `tests/test_chuyen_cau_truc.py`
+  chuyển định danh nội bộ sang tiếng Anh (`plan`/`execute`/
+  `flat_map_layout`/`move_flat_map_layout`/`render_table`,
+  `MOVE_DIRS`/`DELETE`, loại việc `move`/`move_file`/`delete`/
+  `create`, `locality`/`confirm`/`map_set` qua `dest=` tường minh,
+  tên test tiếng Anh). Không đổi tên file, cờ CLI
+  (`--dia-ban`/`--root`/`--xac-nhan`/`--bo-ban-do`, `--help` giống
+  hệt từng byte), dòng in tiếng Việt, khóa cấu hình
+  `bo`/`ten`/`chinh` hay tên nhập từ `config`. Không thêm/bỏ test,
+  README giữ nguyên.
 - Tên tiếng Anh đợt 16 theo mô-đun (#1045, 22/12/2026):
   `scripts/llm_rust.py` chuyển định danh nội bộ sang tiếng Anh
   (`ENV_NAME`/`MODE`, `_rust_providers`/`provider_list`/`namespace`/
