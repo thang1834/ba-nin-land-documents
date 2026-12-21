@@ -69,8 +69,8 @@ def test_tat_la_nguyen_ban_python(monkeypatch):
     assert AR.goc_tu_do(b'x', 'GT', py, module=m, mode='0') == GOC_A and m.goi == 0 and len(py.dem) == 1
     assert AR.goc_tu_do(b'x', 'GT', py, module=None, mode='1') == GOC_A          # không có module
     f = toa_do.khung_dong
-    assert OR.chon_khung_dong(f, m=Gia(), che_do='0') is f
-    assert OR.chon_khung_dong(f, m=Gia(), che_do='1') is f                     # module bản cũ, không có ocr_khung_dong
+    assert OR.chon_khung_dong(f, m=Gia(), mode='0') is f
+    assert OR.chon_khung_dong(f, m=Gia(), mode='1') is f                     # module bản cũ, không có ocr_khung_dong
 
 
 def test_che_do_1_nhuong_khi_khong_chac_hay_loi():
@@ -316,26 +316,26 @@ def test_ocr_boc_khung_dong(monkeypatch, tmp_path):
     Image.new('RGB', (2800, 2100), 'white').save(p)
     py = _py([['GIAY CHUNG NHAN', 0.1, 0.1, 0.5, 0.2, 0.98]])
     td = {'_anh': toa_do._anh, 'CANH_ANH': toa_do.CANH_ANH, 'loai_gpu': lambda: '', 'luong_toi_da': lambda: 4, '_lay_engine': None}
-    monkeypatch.setattr(OR, '_tep_ort', lambda: 'onnxruntime.dll')
+    monkeypatch.setattr(OR, '_ort_library', lambda: 'onnxruntime.dll')
     monkeypatch.setitem(sys.modules, 'rapidocr', type(sys)('rapidocr'))
     sys.modules['rapidocr'].__file__ = str(tmp_path / 'rapidocr' / '__init__.py')
-    OR._may.clear()
+    OR._reader.clear()
     m = OcrGia(tra=[('AB 01234567', 0.1, 0.2, 0.3, 0.25, 0.97)])
-    f = OR.chon_khung_dong(py, m=m, che_do='1', td=td)
+    f = OR.chon_khung_dong(py, m=m, mode='1', namespace=td)
     assert f(str(p)) == [['AB 01234567', 0.1, 0.2, 0.3, 0.25, 0.97]] and not py.dem
     assert m.co == [(1400, 1050, 1400 * 1050 * 3)] and m.nap == [('cpu', 4)]   # Pillow thu về CANH_ANH trước
     m.nem = RuntimeError('hỏng')
     assert f(str(p)) == py() and len(py.dem) == 2                              # bản Rust lỗi: bản Python đọc
-    OR.LECH.clear()
+    OR.DIFFS.clear()
     m.nem = None
-    assert OR.chon_khung_dong(py, m=m, che_do='so', td=td)(str(p)) == py()
-    assert OR.LECH == {'loi_goi': 1, 'dong': 1}
-    f = OR.chon_khung_dong(py, m=m, che_do='1', td=td)
+    assert OR.chon_khung_dong(py, m=m, mode='so', namespace=td)(str(p)) == py()
+    assert OR.DIFFS == {'loi_goi': 1, 'dong': 1}
+    f = OR.chon_khung_dong(py, m=m, mode='1', namespace=td)
     td['_lay_engine'] = lambda luong=None: 'RapidOCR giả'                    # RapidOCR bị thay sau khi bọc (test): bản Python
     n = len(m.co)
     assert f(str(p)) == py() and len(m.co) == n
     td['_lay_engine'] = None
-    OR._may.clear()
-    monkeypatch.setattr(OR, '_tep_ort', lambda: None)                         # không thấy onnxruntime: bản Python suốt tiến trình
-    assert OR.chon_khung_dong(py, m=OcrGia(), che_do='1', td=td)(str(p)) == py()
-    OR._may.clear()
+    OR._reader.clear()
+    monkeypatch.setattr(OR, '_ort_library', lambda: None)                         # không thấy onnxruntime: bản Python suốt tiến trình
+    assert OR.chon_khung_dong(py, m=OcrGia(), mode='1', namespace=td)(str(p)) == py()
+    OR._reader.clear()
