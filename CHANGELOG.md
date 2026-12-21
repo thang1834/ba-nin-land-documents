@@ -31,7 +31,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   subset CI đã lọc regex và chạy không shell. Gitleaks: 12 finding
   `generic-api-key` đều là dữ liệu giả trong test (test Swift đã gỡ khỏi
   cây + dòng TestClient), liệt kê fingerprint trong `.gitleaksignore`;
-  finding mới vẫn đỏ. Không thêm test (README giữ nguyên). `.gitleaksignore` ánh xạ vào test cấu hình .github trong `chon_test_nhanh.py` (Kiểm nhanh #1220 đỏ CẦN KIỂM TỔNG vì chưa ánh xạ).
+  finding mới vẫn đỏ. Không thêm test (README giữ nguyên). `.gitleaksignore` ánh xạ vào test cấu hình .github trong `chon_test_nhanh.py` (Kiểm nhanh #1220 đỏ CẦN KIỂM TỔNG vì chưa ánh xạ). Kiểm nhanh còn đỏ ca khôi phục `test_van_hanh_rust` vì chỉ bản Python `van_hanh.py` đổi (comment suppress) nên selector chọn test so hai bản mà không dựng lại nhị phân Rust — `chay_test_nhanh.py` nay dựng `van_hanh` cả khi pytest chọn `test_*van_hanh*`.
 
 - Community standards (21/12/2026): thêm `CODE_OF_CONDUCT.md` (theo
   Contributor Covenant 2.1, kèm quy tắc không đăng dữ liệu đất đai thật) và
