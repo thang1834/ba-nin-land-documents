@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Khóa hồi quy issue #1145 (21/12/2026): nhiễu traceback
+  `AttributeError` mỗi 5 phút trong log Kiểm do `test_nen` để luồng
+  nền thật chạy với `app='app'` đã sửa ở PR #1141 (mock đủ 3 luồng
+  nền, gộp 19/12/2026); nay test khẳng định thêm `chay.main` không
+  để lại luồng nền thật nào, để luồng nền mới thêm sau này mà quên
+  mock sẽ đỏ ngay tại test thay vì rò sang test khác. Không
+  thêm/bớt test (README giữ 5294).
+
 - Sửa 3 test cửa Rust đỏ Kiểm tổng #742 (21/12/2026, run 50764349128
   trên main d632474: 3 failed / 5268 passed / 23 skipped): đợt sửa
   #741 khai tên đối tượng/ô VBDLIS trong `nhat_ky_xem.py` nhưng chưa

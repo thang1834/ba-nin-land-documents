@@ -237,6 +237,8 @@ def test_cors_chi_cho_nguon_goc_cua_app(may_khach, monkeypatch):
 def test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh(monkeypatch):
     """Hai lỗi chỉ lộ trên máy chủ thật (15/11/2026): Caddy nén luồng sự kiện thì sự kiện nhỏ nằm trong bộ đệm của bộ nén, app không
     nhận được; app đang nghe sự kiện giữ kết nối mở nên uvicorn không đặt hạn dừng thì cập nhật bản mất 90 giây."""
+    import threading
+
     import uvicorn
 
     from trung_tam import __main__ as chay
@@ -253,7 +255,12 @@ def test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh(monkeypatch):
     # rồi log traceback AttributeError 'str' object has no attribute 'state' mỗi 5 phút suốt lượt Kiểm (nhiễu log, Kiểm #717)
     monkeypatch.setattr(chay.so_theo_doi_sheet, 'bat_dau', lambda app: goi.update(so_theo_doi=app))
     monkeypatch.setattr(chay.phan_loai_sheet, 'bat_dau', lambda app: goi.update(phan_loai=app))
+    truoc = {luong.ident for luong in threading.enumerate()}
     chay.main(['--cong', '8699'])
+    # khóa hồi quy #1145: main() không được để lại luồng nền thật nào (luồng nền mới thêm sau này mà quên mock sẽ đỏ ngay ở đây,
+    # thay vì rò sang các test khác rồi log traceback AttributeError mỗi 5 phút suốt lượt Kiểm)
+    ro = [luong.name for luong in threading.enumerate() if luong.ident not in truoc and luong.is_alive()]
+    assert ro == [], f'luồng nền thật bị rò khỏi test: {ro}'
     assert goi['app'] == goi['lich'] == goi['so_theo_doi'] == goi['phan_loai'] == 'app'
     assert goi['port'] == 8699 and goi['host'] == '127.0.0.1'
     assert 0 < goi['timeout_graceful_shutdown'] <= 10 < 20                 # uvicorn tự cắt trước khi systemd phải dừng hẳn
