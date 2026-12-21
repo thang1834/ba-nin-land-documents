@@ -6,7 +6,7 @@
 // lỗi máy chủ có mã `ma` ổn định được dịch ở cauLoiMayChu (#1046); mã chưa có bản dịch giữ câu gốc tiếng Việt.
 // 21/12/2026 thêm lát thành phần chung (khóa chung.*): hộp rời trang/đổi địa bàn, khung chờ mặc định, phân trang, hộp phím tắt + phím chung;
 // lát cấp đơn vị (khóa cap.*) cho cap-don-vi dùng chung nhiều trang.
-// lát đăng nhập/tài khoản/ô địa bàn/thử lại (khóa dn.* + chung.*).
+// lát đăng nhập/tài khoản/ô địa bàn/thử lại (khóa dn.* + chung.*); lát cảnh báo trùng (khóa trung.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -228,6 +228,20 @@ const CHU_VI = {
   'loi.chua_ky': 'Chưa có chữ ký — ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại.',
   'loi.doc_phieu_loi': 'Không đọc được phiếu — chụp lại rõ hơn rồi thử lại.',
   'loi.khac': 'Máy chủ trung tâm báo lỗi — thử lại.',
+  // cảnh báo trùng xuyên trang (components/chung/kiem-trung.ts + CanhBaoTrung.vue — #1046)
+  'trung.tiep_nhan': 'Tiếp nhận hồ sơ',
+  'trung.nhap_don': 'Nhập đơn đăng ký',
+  'trung.ra_soat_ocr': 'Rà soát OCR',
+  'trung.so_theo_doi': 'Sổ theo dõi',
+  'trung.da_lam': 'Danh sách đã làm',
+  'trung.khop_ma': 'mã',
+  'trung.khop_to_thua': 'tờ–thửa',
+  'trung.khop_cccd': 'CCCD',
+  'trung.trung': 'trùng {khop}',
+  'trung.da_co_o': 'Đã có ở {noi}',
+  'trung.da_co_nhieu': 'Đã có ở {so} nơi khác',
+  'trung.aria': 'Cảnh báo trùng — {nhan}, bấm xem {so} bản',
+  'trung.con_nua': '… còn nữa',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -438,6 +452,19 @@ const CHU_EN: Record<KhoaChu, string> = {
   'loi.chua_ky': 'No signature yet — sign on screen, pick a signature image, or have the resident sign on a phone.',
   'loi.doc_phieu_loi': 'Could not read the slip — retake a clearer photo and try again.',
   'loi.khac': 'The central server reported an error — try again.',
+  'trung.tiep_nhan': 'Record intake',
+  'trung.nhap_don': 'Registration entry',
+  'trung.ra_soat_ocr': 'OCR review',
+  'trung.so_theo_doi': 'Tracking log',
+  'trung.da_lam': 'Completed list',
+  'trung.khop_ma': 'code',
+  'trung.khop_to_thua': 'sheet–parcel',
+  'trung.khop_cccd': 'ID number',
+  'trung.trung': 'matches {khop}',
+  'trung.da_co_o': 'Already in {noi}',
+  'trung.da_co_nhieu': 'Already in {so} other places',
+  'trung.aria': 'Duplicate warning — {nhan}, click to view {so} records',
+  'trung.con_nua': '… and more',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
