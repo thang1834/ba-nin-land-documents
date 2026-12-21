@@ -6,6 +6,7 @@
 import L from 'leaflet'
 /* eslint-disable @typescript-eslint/no-explicit-any -- kiểu GeoJSON / tùy chọn lớp ảnh của Leaflet thiếu trường (như ban-do-leaflet.ts) */
 import { esc, locNhanXuDong, type DuLieuTo, type XuDong } from './ban-do-leaflet'
+import { chu } from '../../../ngon-ngu'
 
 export const KHO_GIAY = { A0: [841, 1189], A1: [594, 841], A2: [420, 594], A3: [297, 420], A4: [210, 297] } as const
 export type KhoGiay = keyof typeof KHO_GIAY
@@ -75,7 +76,7 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
     if (!du.nen.url) { res(); return }
     const nen = L.tileLayer(du.nen.url, { maxZoom: 22, maxNativeZoom: du.nen.native,
       referrerPolicy: du.nen.gui_goc ? 'strict-origin-when-cross-origin' : false } as any)
-    const bao = () => tienDo(`Đang tải ảnh nền ${xong} / ${tong}…`)
+    const bao = () => tienDo(chu('chung.dang_tai_anh_nen', { xong, tong }))
     nen.on('tileloadstart', () => { tong++; bao() })
     nen.on('tileload tileerror', () => { xong++; bao() })
     nen.on('load', () => res())
@@ -152,7 +153,7 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
   try {
     await choNen
     await new Promise(r => window.setTimeout(r, 300))          // ảnh vừa về kịp giải mã
-    tienDo('Đang mở hộp in…')
+    tienDo(chu('chung.dang_mo_hop_in'))
     await new Promise<void>(res => {
       const don = () => { window.removeEventListener('afterprint', don); res() }
       window.addEventListener('afterprint', don)

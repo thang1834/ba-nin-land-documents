@@ -9,6 +9,7 @@
 // vuaKhung (trang Nhập đơn): khung cao kín chỗ chứa (chỗ chứa phải có chiều cao), không đo theo nội dung; thuộc tính data-vua-khung báo
 // script của html_don thu tờ vừa trọn khung (cả bề cao) và cuộn bên trong khi phóng to. cuaSo(): cửa sổ của khung (gọi ndZoom).
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { chu } from '../../ngon-ngu'
 
 const props = defineProps<{ html: string; tieuDe?: string; vuaKhung?: boolean }>()
 const khung = ref<HTMLIFrameElement | null>(null)
@@ -67,7 +68,7 @@ defineExpose({ inKhung, cuaSo })
 </script>
 
 <template>
-  <iframe ref="khung" :srcdoc="html" :title="tieuDe || 'Bản xem trước'" sandbox="allow-scripts allow-same-origin allow-modals"
+  <iframe ref="khung" :srcdoc="html" :title="tieuDe || chu('chung.ban_xem_truoc')" sandbox="allow-scripts allow-same-origin allow-modals"
           class="gtdd-khung-in" :data-vua-khung="vuaKhung ? '' : undefined" :style="{ height: vuaKhung ? '100%' : `${cao}px` }"
           @load="daNap" />
 </template>
