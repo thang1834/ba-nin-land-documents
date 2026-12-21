@@ -18,6 +18,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 7 theo mô-đun (#1045, 21/12/2026):
+  `scripts/tinh_trang.py` + `tests/test_tinh_trang.py` chuyển định
+  danh/comment/docstring nội bộ sang tiếng Anh (`LocalSource`/`LOCAL`,
+  `exists`/`subdirectories`/`files`/`count_suffix`/`modified_label`,
+  khóa nội bộ `after_merge`/`owner_verification`/`certificate_status`/
+  `review_sheet`/`running`/`passed`/`errors`, tham số
+  `locality`/`source`/`paths`, tên test tiếng Anh); chỗ gọi duy nhất
+  ngoài test (`tests/test_cau_hinh_rust.py`, gọi `build` theo vị trí)
+  không đổi. Không đổi tên file, cờ CLI (`--khong-ghi` qua
+  `dest='no_write'`, `--root`, `--dia-ban` từ `config`), `--help`
+  (giống hệt từng byte trước/sau), báo cáo Markdown in ra, khóa JSON
+  nhật ký các bước (`buoc`/`sau_gop`/`tong_ket`/`kiem_cong_thuc`/
+  `dat`/`loi`/`dong`…), tên sheet/cột hay tên nhập từ `config`
+  (`duong_dan`/`thu_muc_dot`/`chon_dia_ban` — chờ đợt riêng của
+  mô-đun đó). Không thêm/bỏ test, README giữ nguyên.
+
 - Quét bảo mật hằng tuần đỏ 21/12/2026 (issue #1210): triage 21 finding
   Semgrep + 12 finding gitleaks. Sửa thật: `dau_cache.py` bỏ `shell=True`
   (chạy lệnh CI bằng danh sách tham số), 6 câu `sqlalchemy.text` dựng
