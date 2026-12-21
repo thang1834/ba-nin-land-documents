@@ -30,7 +30,7 @@ def _bieu_1(duong, dong, ubnd=()):
     ws = wb.active
     ws.title = 'BIEU 01'
     ws.append(['Số TT', 'Mã ĐVHC cấp xã', 'Thông tin về giấy chứng nhận'])
-    for c, t in {3: 'Số phát hành GCN', 8: 'Họ và tên chủ sử dụng/', 22: da_lam.COT_TO_BDDC, 23: da_lam.COT_THUA_BDDC, 24: 'Địa chỉ thửa đất'}.items():
+    for c, t in {3: 'Số phát hành GCN', 8: 'Họ và tên chủ sử dụng/', 22: da_lam.MAP_SHEET_COLUMN, 23: da_lam.PARCEL_COLUMN, 24: 'Địa chỉ thửa đất'}.items():
         ws.cell(2, c).value = t
     for c in range(2, 25):
         ws.cell(4, c).value = float(c - 1)

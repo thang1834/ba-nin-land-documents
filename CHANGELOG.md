@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 29 theo mô-đun (#1045, 22/12/2026):
+  `scripts/da_lam.py` chuyển định danh nội bộ sang tiếng Anh
+  (`LOCALITY_KEY`/`DEFAULT_SHEET`/`HEADER_SEARCH_ROWS`,
+  `CODE_COLUMN`/`MAP_SHEET_COLUMN`/`PARCEL_COLUMN`/
+  `ADDRESS_COLUMN`/`OWNER_COLUMN`, `_normalize_name`/
+  `_number_text`/`parcel_key`/`_find_header`/`_cache_file`/
+  `_locality_json`, tham số `sheet`/`parcel`/`locality_path`);
+  chỗ gọi ở `trung_tam/bo_chay.py`, `trung_tam/so_sach.py` và
+  test cập nhật theo. Không đổi tên file, hàm/thuộc tính công
+  khai, khóa `da_lam` trong dia_ban.json, khóa dòng/khóa đệm
+  JSON, tiêu đề cột BIEU 01, câu lỗi và tên nhập từ
+  `config`/`excel_io`.
+
 - Tên tiếng Anh đợt 26 theo mô-đun (#1045, 22/12/2026):
   `scripts/loi_rust.py` chuyển định danh nội bộ sang tiếng Anh
   (`ENV_NAME`/`ENV_FILE`/`MODE`/`DIFFS`, `_call_with_output`/
