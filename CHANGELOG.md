@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 26 theo mô-đun (#1045, 22/12/2026):
+  `scripts/loi_rust.py` chuyển định danh nội bộ sang tiếng Anh
+  (`ENV_NAME`/`ENV_FILE`/`MODE`/`DIFFS`, `_call_with_output`/
+  `_file_stamp`/`_xlsx_compare`/`_record_diff`, tham số
+  `name`/`call`/`file_index`/`mode`/`path`, biến
+  `wrap`/`run`/`compare`/`fallback`/`result`/`rust_result`/
+  `diff_count`/`written`); chỗ gọi ở test cập nhật theo
+  (`loi_rust.ENV_FILE`/`loi_rust.DIFFS`, `mode=`/`file_index=`).
+  Không đổi tên file, hàm công khai `nap`/`chon`/`chon_doc`/
+  `chon_ghi`/`chon_sua`, biến môi trường `BANIN_LOI_RUST`/
+  `BANIN_LOI_RUST_TEP` + giá trị `0`/`1`/`so`, khóa `ra=` truyền
+  cho hàm Rust, tên hàm Rust (`KhongChac`/`PanicException`), câu
+  log và hành vi nhường bản Python/chế độ `so`.
+
 - Tên tiếng Anh đợt 25 theo mô-đun (#1045, 22/12/2026):
   `scripts/loi_rust_tep.py` chuyển định danh nội bộ sang tiếng Anh
   (`ENV_NAME`/`MODE`/`DIFFS`, `RustDocument`/`is_pristine`,

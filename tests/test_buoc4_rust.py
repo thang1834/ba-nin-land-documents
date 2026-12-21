@@ -109,7 +109,7 @@ def test_che_do_so_tra_python_chi_dem_lech():
 # ---------------------------------------------------------------- module đã dựng
 def _tep_module():
     ten = 'banin_loi.dll' if sys.platform == 'win32' else 'libbanin_loi.dylib' if sys.platform == 'darwin' else 'libbanin_loi.so'
-    ung = [os.environ.get(loi_rust.BIEN_TEP)] if os.environ.get(loi_rust.BIEN_TEP) else []
+    ung = [os.environ.get(loi_rust.ENV_FILE)] if os.environ.get(loi_rust.ENV_FILE) else []
     ung += [Path(g) / 'release' / ten for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g]
     return next((str(p) for p in ung if p and Path(p).is_file()), None)
 
