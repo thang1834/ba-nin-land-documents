@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa 4 test đỏ Kiểm tổng #741 (21/12/2026, run 50750902073 trên main
+  3d964c9: 4 failed / 5267 passed / 23 skipped): tuyến đẩy tiến độ
+  VBDLIS `POST .../vbdlis/tien-do` (#1182) thiếu nhật ký kiểm toán —
+  nay ghi một dòng `day_len` / `vbdlis_tien_do` trong cùng giao dịch
+  khi có TB được ghi (chỉ mã đợt + số TB ghi/bỏ qua, không dữ liệu
+  cá nhân), khai tên đối tượng/ô trong `nhat_ky_xem.py`; 2 test Excel
+  nhật ký kỳ vọng `cache-control` cũ `no-store`, sửa thành
+  `private, no-store` đúng header tuyến xuất đang trả như các export
+  khác; test tỷ lệ sửa còn `ten_count=` sau đợt đổi tên English, sửa
+  thành `ten_tinh=`. Không thêm/bớt test (README giữ 5294).
+
 - Sửa khôi phục CSDL hỏng vì `pg_stat_statements` (21/12/2026): thử khôi
   phục 20/12/2026 (`banin-thu-khoi-phuc.service`) hỏng vì dump mang
   `CREATE EXTENSION pg_stat_statements` mà `pg_restore --role banin`

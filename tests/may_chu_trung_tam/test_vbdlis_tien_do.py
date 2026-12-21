@@ -48,6 +48,8 @@ def test_day_va_doc_tien_do(may_khach, qt, phien):
     ]})
     assert r.status_code == 200, r.text
     assert r.json()['ghi'] == 3 and r.json()['bo_qua'] == 0
+    nk = phien.query(M.NhatKy).filter_by(hanh_dong='day_len', doi_tuong='vbdlis_tien_do').all()
+    assert len(nk) == 1 and nk[0].doi_tuong_id == 'dot-1' and nk[0].sau == {'dot': 'dot-1', 'ghi': 3, 'bo_qua': 0}
     r = may_khach.get(duong, headers=qt, params={'dot': 'dot-1'})
     assert r.status_code == 200, r.text
     than = r.json()

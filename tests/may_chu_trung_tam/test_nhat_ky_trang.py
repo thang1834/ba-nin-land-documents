@@ -88,7 +88,7 @@ def _hoi(kh, h, **tham):
 def _excel(kh, h, **tham):
     r = kh.get('/api/v1/nhat-ky/xuat', headers=h, params=tham)
     assert r.status_code == 200, r.text
-    assert re.fullmatch(r'attachment; filename="nhat_ky_\d{4}-\d{2}-\d{2}_\d{4}\.xlsx"', r.headers['content-disposition']) and r.headers['cache-control'] == 'no-store'
+    assert re.fullmatch(r'attachment; filename="nhat_ky_\d{4}-\d{2}-\d{2}_\d{4}\.xlsx"', r.headers['content-disposition']) and r.headers['cache-control'] == 'private, no-store'
     ws = openpyxl.load_workbook(io.BytesIO(r.content)).active
     return ws, [tuple(o or '' for o in d) for d in ws.iter_rows(min_row=2, values_only=True)]
 
