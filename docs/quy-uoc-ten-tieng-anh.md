@@ -593,6 +593,19 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 72 (22/12/2026): `trung_tam/routers/su_kien.py` —
+   định danh nội bộ sang tiếng Anh (`_POOL`/`_frame`/
+   `_in_pool`/`_read_once`/`_Listener`/`wake`/`join`/
+   `leave`/`_poll`/`_run`/`_open`, tham số
+   `session_factory`/`token`/`cursor`/`bell`/`since`/
+   `once`, biến `event`/`payload`/`listener`/`latest`/
+   `usable`/`mark`/`ping_deadline`); selector ánh xạ
+   `su_kien` sang test `dong_bo`/`cua_rust_su_kien` thay
+   glob chỉ khớp test cửa Rust. Tên file, lớp/hàm công
+   khai `Chuong`/`luong_su_kien`, hằng `LO`/`NHIP_GIAY`/
+   `PING_GIAY`/`SO_LUONG` (parity Rust), tham số truy
+   vấn `tu`/`mot_lan`, khóa JSON, sự kiện `het_phien`
+   và hành vi luồng SSE giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

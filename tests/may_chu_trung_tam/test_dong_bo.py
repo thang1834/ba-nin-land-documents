@@ -177,10 +177,10 @@ def test_luong_su_kien_ping_danh_thuc_va_het_phien(phien, app_thu, vao, dia_ban,
     assert ra[0] == ': ping\n\n'
     assert [json.loads(x.split('data: ')[1])['doi_tuong_id'] for x in ra if x.startswith('id: ')] == ['1', '3']
     assert con[-1] == 'event: het_phien\ndata: {}\n\n' and set(con[:-1]) <= {': ping\n\n'}
-    canh = chuong._luong
+    canh = chuong._thread
     if canh is not None:
         canh.join(5)
-    assert chuong._luong is None and not chuong._nghe
+    assert chuong._thread is None and not chuong._listeners
 
 
 @pytest.mark.nhieu_ket_noi
@@ -189,7 +189,7 @@ def test_luong_su_kien_khong_ngu_quen_khi_su_kien_den_giua_luc_doc(phien, app_th
     """Sự kiện commit ngay SAU lần đọc mà trước khi luồng ngủ: vẫn tới ở nhịp sau."""
     monkeypatch.setattr(RSK, 'NHIP_GIAY', 0.05)
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
-    nha_may, doc_that, lan = app_thu.state.nha_may_phien, RSK._mot_vong, []
+    nha_may, doc_that, lan = app_thu.state.nha_may_phien, RSK._read_once, []
 
     def doc(*a):
         kq = doc_that(*a)
@@ -199,7 +199,7 @@ def test_luong_su_kien_khong_ngu_quen_khi_su_kien_den_giua_luc_doc(phien, app_th
                 dong_bo.phat(p, 'them', 'thu', len(lan), dia_ban.id)
         return kq
 
-    monkeypatch.setattr(RSK, '_mot_vong', doc)
+    monkeypatch.setattr(RSK, '_read_once', doc)
 
     async def chay():
         luong = RSK.luong_su_kien(nha_may, app_thu.state.chuong_su_kien, h['Authorization'].split(' ', 1)[1], 0, False, ping=30)
@@ -220,7 +220,7 @@ def test_luong_vao_giua_luot_hoi_cua_luong_canh_khong_bo_lo_su_kien(phien, app_t
     monkeypatch.setattr(RSK, 'NHIP_GIAY', 0.05)
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
     chuoi, nha_may, chuong = h['Authorization'].split(' ', 1)[1], app_thu.state.nha_may_phien, app_thu.state.chuong_su_kien
-    chan, trong_hoi, tiep, hoi_that = threading.Event(), threading.Event(), threading.Event(), chuong._hoi
+    chan, trong_hoi, tiep, hoi_that = threading.Event(), threading.Event(), threading.Event(), chuong._poll
 
     def hoi(cac_bam):
         if chan.is_set():
@@ -247,7 +247,7 @@ def test_luong_vao_giua_luot_hoi_cua_luong_canh_khong_bo_lo_su_kien(phien, app_t
         assert await asyncio.to_thread(trong_hoi.wait, 5)   # luồng canh đã chụp [A], đang chờ trước câu hỏi
         b = RSK.luong_su_kien(nha_may, chuong, chuoi, tu, False, ping=30)
         tb = asyncio.ensure_future(anext(b))
-        while len(chuong._nghe) < 2:
+        while len(chuong._listeners) < 2:
             await asyncio.sleep(0.01)
         await asyncio.sleep(0.3)                            # B đã đọc lần đầu (chưa có gì), đang ngủ
         await asyncio.to_thread(phat)

@@ -100,6 +100,10 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/ung_dung.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
                            "tests/may_chu_trung_tam/test_*cau_hinh*.py"] and not r["can_kiem_tong"], r
+    # su_kien: glob test_*su_kien*.py chỉ khớp test cửa Rust (đợt 72 #1045)
+    r = chon.chon(["trung_tam/routers/su_kien.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*cua_rust_su_kien*.py",
+                           "tests/may_chu_trung_tam/test_*dong_bo*.py"] and not r["can_kiem_tong"], r
     # tai_len: glob test_*tai_len*.py không khớp file nào (đợt 53 #1045)
     r = chon.chon(["trung_tam/tai_len.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
