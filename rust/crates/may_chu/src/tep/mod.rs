@@ -434,7 +434,8 @@ async fn chay(app: &UngDung, i: usize, phan: Vec<String>, dau: &Parts) -> Option
 }
 
 /// Header của các lớp bản Python bọc mọi trả lời (ung_dung.py): GanMaBanWeb (chỉ /api/v1/*), LopBaoMat (nosniff, Referrer-Policy, COOP, CORP, CSP của
-/// bản web cho HTML chưa tự đặt CSP), CORS (Vary: Origin; nguồn gốc của app thì Access-Control-Allow-Origin); thêm `x-banin-cua: rust`.
+/// bản web cho HTML chưa tự đặt CSP, CSP `sandbox` cho ảnh `image/*` chưa tự đặt CSP — #1033, bao_mat.CSP_IMAGE), CORS (Vary: Origin; nguồn gốc
+/// của app thì Access-Control-Allow-Origin); thêm `x-banin-cua: rust`.
 fn ra(app: &UngDung, dau: &Parts, tl: TraTep) -> Response<Body> {
     let mut r = Response::new(match tl.than {
         Than::Byte(b) => Body::from(b),
@@ -463,12 +464,14 @@ fn ra(app: &UngDung, dau: &Parts, tl: TraTep) -> Response<Body> {
         h.entry(header::CACHE_CONTROL)
             .or_insert(HeaderValue::from_static("no-store"));
     }
-    if h.get(header::CONTENT_TYPE).is_some_and(|k| k.as_bytes().starts_with(b"text/html"))
-        && !h.contains_key(header::CONTENT_SECURITY_POLICY)
-    {
+    let kieu = h.get(header::CONTENT_TYPE).map(|k| k.as_bytes().to_ascii_lowercase());
+    if kieu.as_deref().is_some_and(|k| k.starts_with(b"text/html")) && !h.contains_key(header::CONTENT_SECURITY_POLICY) {
         h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(web::CSP_WEB));
         h.entry(HeaderName::from_static("permissions-policy"))
             .or_insert(HeaderValue::from_static(web::PERMISSIONS_WEB));
+    } else if kieu.as_deref().is_some_and(|k| k.starts_with(b"image/")) && !h.contains_key(header::CONTENT_SECURITY_POLICY) {
+        // #1033: ảnh hiện inline (don-mo/ra-soat-dong/tiep-nhan/viec + tệp đơn) mở thẳng không chạy script cùng nguồn — bao_mat.CSP_IMAGE
+        h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox"));
     }
     if let Some(nguon) = dau.headers.get(header::ORIGIN)
         && app.cau_hinh.nguon_goc.iter().any(|n| n.as_bytes() == nguon.as_bytes())

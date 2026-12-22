@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Ảnh inline có CSP sandbox (#1033, 23/12/2026): bốn tuyến ảnh
+  hiện inline còn thiếu `Content-Security-Policy` (ảnh đơn đang
+  mở `don-mo/{id}/anh/{loai}`, ảnh trang rà soát
+  `ra-soat-dong/{id}/anh`, ảnh trang tiếp nhận
+  `tiep-nhan/{id}/trang/{trang_id}/anh`, ảnh kế hoạch đổi tên
+  `viec/{id}/anh/{sha256}`) nay được lớp header chung gắn
+  `Content-Security-Policy: sandbox` cho mọi trả lời `image/*`
+  chưa tự đặt CSP — Python `bao_mat.LopBaoMat` (`CSP_IMAGE`) và
+  cửa Rust `tep/mod.rs::ra` cùng header, `nosniff` giữ nguyên;
+  mở thẳng URL ảnh (SVG mang script, tệp giả dạng ảnh) không
+  chạy script cùng nguồn gốc, thẻ `<img>`/Cache-Control không
+  đổi, CSP tuyến tự đặt (tệp đơn, PDF hồ sơ) được giữ. Thêm
+  test khóa `test_anh_inline_co_csp_sandbox_hai_ban`
+  (5320 → 5321 test).
+
 - Bảng UI 15 dòng, lát còn thiếu (#1049, 23/12/2026): rà toàn bộ
   bảng `ui/web/src` theo quy ước mặc định 15, chọn 15/30/50/100
   (Sổ theo dõi 500 dòng cuộn ảo là ngoại lệ; các bảng ngắn tắt

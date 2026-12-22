@@ -94,6 +94,54 @@ def test_pdf_ho_so_inline_co_csp_sandbox():
     assert 'CONTENT_SECURITY_POLICY' in doan and '"sandbox"' in doan and '"nosniff"' in doan
 
 
+def test_anh_inline_co_csp_sandbox_hai_ban():
+    # #1033 còn lại: bốn tuyến ảnh hiện inline không tự đặt CSP (ảnh đơn đang mở,
+    # ảnh trang rà soát, ảnh trang tiếp nhận, ảnh kế hoạch đổi tên) — lớp chung
+    # gắn Content-Security-Policy: sandbox + nosniff cho mọi trả lời image/* ở
+    # cả Python (bao_mat.LopBaoMat) lẫn Rust (tep/mod.rs::ra), tuyến ảnh mới
+    # không sót; CSP tuyến tự đặt (tệp đơn) được giữ, JSON không có CSP.
+    for tep, tuyen in (('trung_tam/routers/don_mo.py', "@router.get('/don-mo/{id_}/anh/{loai}')"),
+                       ('trung_tam/routers/ra_soat_anh.py', "@router.get('/ra-soat-dong/{id_}/anh')"),
+                       ('trung_tam/routers/tiep_nhan.py', "@router.get('/tiep-nhan/{id_}/trang/{trang_id}/anh')"),
+                       ('trung_tam/routers/tho.py', "@router.get('/viec/{id_}/anh/{sha256}')")):
+        assert tuyen in (GOC / tep).read_text(encoding='utf-8'), tep
+    rs_mod = (GOC / 'rust/crates/may_chu/src/tep/mod.rs').read_text(encoding='utf-8')
+    for tuyen in ('/api/v1/don-mo/{id}/anh/{chu}', '/api/v1/ra-soat-dong/{id}/anh',
+                  '/api/v1/tiep-nhan/{id}/trang/{id}/anh', '/api/v1/viec/{id}/anh/{chu}'):
+        assert tuyen in rs_mod, tuyen
+    assert 'starts_with(b"image/")' in rs_mod
+    assert 'CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox")' in rs_mod
+
+    from fastapi import FastAPI
+    from fastapi.responses import Response
+    from fastapi.testclient import TestClient
+
+    from trung_tam import bao_mat
+    assert bao_mat.CSP_IMAGE == 'sandbox'
+    app = FastAPI()
+
+    @app.get('/anh')
+    def anh():
+        return Response(b'\xff\xd8\xff', media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
+
+    @app.get('/svg')
+    def svg():
+        return Response(b'<svg/>', media_type='image/svg+xml', headers={'Content-Security-Policy': "default-src 'none'"})
+
+    @app.get('/api/json')
+    def du_lieu():
+        return {'ok': True}
+
+    app.add_middleware(bao_mat.LopBaoMat)
+    kh = TestClient(app)
+    r = kh.get('/anh')
+    assert r.headers['content-security-policy'] == 'sandbox'
+    assert r.headers['x-content-type-options'] == 'nosniff'
+    assert r.headers['cache-control'] == 'private, max-age=86400'
+    assert kh.get('/svg').headers['content-security-policy'] == "default-src 'none'"
+    assert 'content-security-policy' not in kh.get('/api/json').headers
+
+
 def test_tai_filename_ascii_bo_dau_nhay_va_dieu_khien():
     from trung_tam.routers.nhap_don import _tai
     tl = _tai(b'x', 'application/pdf', 'Don "Nguyen"\\\r\nA.pdf', 'Don_dang_ky.pdf')
