@@ -29,7 +29,7 @@ from trung_tam.xac_thuc import ADMIN, NguoiHienTai
 
 router = APIRouter(prefix='/api/v1/quan-tri')
 
-SQL_VIEC = text(
+SQL_JOBS = text(
     "select count(*) filter (where trang_thai = 'cho' and coalesce(khong_truoc, tao_luc) <= now()), "
     "coalesce(extract(epoch from now() - min(coalesce(khong_truoc, tao_luc)) filter (where trang_thai = 'cho' and "
     "coalesce(khong_truoc, tao_luc) <= now())) / 60, 0), "
@@ -40,7 +40,7 @@ SQL_PG_STAT = (
     'where dbid = (select oid from pg_database where datname = current_database()) '
     "and query ~* '^\\s*(select|insert|update|delete|with)\\M' order by {xep} desc limit :n")
 # Cột sắp xếp không bind được: xep (Literal tong|tb) chỉ chọn 1 trong 2 câu hằng viết sẵn.
-SQL_PG_STAT_XEP = {
+_PG_STAT_BY_SORT = {
     'tong': text(SQL_PG_STAT.replace('{xep}', 'total_exec_time')),
     'tb': text(SQL_PG_STAT.replace('{xep}', 'mean_exec_time')),
 }
@@ -48,38 +48,38 @@ CAU_CHUA_CAI = ('Chưa cài pg_stat_statements trong CSDL này — chạy CREATE
                 '(docs/quan-tri-may-chu.md mục 4).')
 CAU_CHUA_NAP = ('pg_stat_statements chưa nạp — thêm vào shared_preload_libraries của PostgreSQL rồi khởi động lại PostgreSQL '
                 '(docs/quan-tri-may-chu.md mục 4).')
-CAU_KHONG_DOC = 'Không đọc được pg_stat_statements: {ma}.'
+CAU_KHONG_DOC = 'Không đọc được pg_stat_statements: {code}.'
 
 
-def _be(engine):
+def _pool_stats(engine):
     """Bể kết nối của engine API (QueuePool 5 + 5 — csdl.tao_engine); bể không có hàm đó (bể của test) → None."""
-    ham = {k: getattr(engine.pool, ten, None) for k, ten in (('so_ket_noi', 'size'), ('dang_muon', 'checkedout'), ('ranh', 'checkedin'),
+    methods = {key: getattr(engine.pool, name, None) for key, name in (('so_ket_noi', 'size'), ('dang_muon', 'checkedout'), ('ranh', 'checkedin'),
                                                               ('vuot', 'overflow'))}
-    return {k: h() if callable(h) else None for k, h in ham.items()}
+    return {key: method() if callable(method) else None for key, method in methods.items()}
 
 
 @router.get('/so-do')
-def so_do(request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    st = request.app.state
-    tuyen = st.so_do.anh()
-    cho, lau, dang_lam, qua_han = phien.execute(SQL_VIEC).one()
-    return {'tien_trinh': {'tu_luc': datetime.fromtimestamp(st.so_do.tu_luc, UTC).isoformat(), 'giay_chay': int(time.time() - st.so_do.tu_luc)},
-            'yeu_cau': {'tong': sum(t['so'] for t in tuyen), 'loi_5xx': sum(t['loi_5xx'] for t in tuyen), 'cham': sum(t['cham'] for t in tuyen),
-                        'nguong_cham_ms': st.cau_hinh.cham_ms},
-            'tuyen': tuyen, 'be_ket_noi': _be(st.engine), 'cong': st.cong.trang_thai(),
-            'viec': {'cho': cho, 'cho_lau_nhat_phut': int(lau), 'dang_lam': dang_lam, 'qua_han_thue': qua_han}}
+def so_do(request: Request, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+    state = request.app.state
+    routes = state.so_do.anh()
+    waiting, oldest_wait_minutes, running, lease_expired = session.execute(SQL_JOBS).one()
+    return {'tien_trinh': {'tu_luc': datetime.fromtimestamp(state.so_do.tu_luc, UTC).isoformat(), 'giay_chay': int(time.time() - state.so_do.tu_luc)},
+            'yeu_cau': {'tong': sum(route['so'] for route in routes), 'loi_5xx': sum(route['loi_5xx'] for route in routes), 'cham': sum(route['cham'] for route in routes),
+                        'nguong_cham_ms': state.cau_hinh.cham_ms},
+            'tuyen': routes, 'be_ket_noi': _pool_stats(state.engine), 'cong': state.cong.trang_thai(),
+            'viec': {'cho': waiting, 'cho_lau_nhat_phut': int(oldest_wait_minutes), 'dang_lam': running, 'qua_han_thue': lease_expired}}
 
 
 @router.get('/truy-van-cham')
-def truy_van_cham(gioi_han: int = Query(10, ge=1, le=50), xep: Literal['tong', 'tb'] = 'tong', ai: NguoiHienTai = ADMIN,
-                  phien: Session = PHIEN):
+def truy_van_cham(gioi_han: int = Query(10, ge=1, le=50), xep: Literal['tong', 'tb'] = 'tong', user: NguoiHienTai = ADMIN,
+                  session: Session = PHIEN):
     try:
-        with phien.begin_nested():                  # câu hỏng (chưa bật) chỉ hủy savepoint, phiên của yêu cầu dùng tiếp được
-            dong = phien.execute(SQL_PG_STAT_XEP[xep], {'n': gioi_han}).all()
-    except DBAPIError as e:
-        ma = getattr(e.orig, 'sqlstate', None)
-        ly_do = CAU_CHUA_CAI if ma == '42P01' else CAU_CHUA_NAP if ma == '55000' else CAU_KHONG_DOC.format(ma=ma or 'lỗi lạ')
-        return {'bat': False, 'ly_do': ly_do, 'truy_van': []}
+        with session.begin_nested():                  # câu hỏng (chưa bật) chỉ hủy savepoint, phiên của yêu cầu dùng tiếp được
+            rows = session.execute(_PG_STAT_BY_SORT[xep], {'n': gioi_han}).all()
+    except DBAPIError as error:
+        code = getattr(error.orig, 'sqlstate', None)
+        reason = CAU_CHUA_CAI if code == '42P01' else CAU_CHUA_NAP if code == '55000' else CAU_KHONG_DOC.format(code=code or 'lỗi lạ')
+        return {'bat': False, 'ly_do': reason, 'truy_van': []}
     return {'bat': True, 'ly_do': None,
-            'truy_van': [{'cau': quan_sat.rut_gon(q), 'so_lan': n, 'tong_ms': round(tong, 1), 'tb_ms': round(tb, 1), 'lon_nhat_ms': round(ln, 1),
-                          'so_dong': so_dong} for q, n, tong, tb, ln, so_dong in dong]}
+            'truy_van': [{'cau': quan_sat.rut_gon(query), 'so_lan': calls, 'tong_ms': round(total_ms, 1), 'tb_ms': round(mean_ms, 1), 'lon_nhat_ms': round(max_ms, 1),
+                          'so_dong': row_count} for query, calls, total_ms, mean_ms, max_ms, row_count in rows]}

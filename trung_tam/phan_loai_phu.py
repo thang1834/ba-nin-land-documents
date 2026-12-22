@@ -34,97 +34,97 @@ COT_HO_SO = 'Tên hồ sơ'
 TO_VANG = PatternFill('solid', fgColor='FFF2CC')            # cả dòng thửa đã có hồ sơ
 CHU_QUY_CHU = Font(color='C00000', bold=True)               # ô đã quy chủ
 TAB_QUY_CHU = 'Quy chủ trên bản đồ'
-COT_TAB = [COT_MA, *COT_SUA, 'Sửa lúc', 'Trong danh sách phân loại']
-RONG_TAB = {COT_MA: 14, 'Tên chủ': 30, 'Ghi chú': 30, 'Thông tin chủ': 40, 'Sửa lúc': 20, 'Trong danh sách phân loại': 26}
+_TAB_COLUMNS = [COT_MA, *COT_SUA, 'Sửa lúc', 'Trong danh sách phân loại']
+_TAB_WIDTHS = {COT_MA: 14, 'Tên chủ': 30, 'Ghi chú': 30, 'Thông tin chủ': 40, 'Sửa lúc': 20, 'Trong danh sách phân loại': 26}
 CO, KHONG_THAY, NGOAI = 'Có', 'Không thấy trong file', 'Ngoài danh sách phân loại'
 
 
-def _chu(v):
-    return '' if v is None else unicodedata.normalize('NFC', str(v)).strip()
+def _text(value):
+    return '' if value is None else unicodedata.normalize('NFC', str(value)).strip()
 
 
-def _chu_thuan(o):
+def _force_text(cell):
     """Ô mang chữ bắt đầu bằng '=' giữ là chữ, không thành công thức (giá trị quy chủ do người gõ)."""
-    if isinstance(o.value, str) and o.value.startswith('='):
-        o.data_type = 's'
+    if isinstance(cell.value, str) and cell.value.startswith('='):
+        cell.data_type = 's'
 
 
-def _dau_cot(ws):
+def _header_columns(ws):
     """(số dòng tiêu đề, {tên cột: chỉ số 1-based}) — tiêu đề là dòng có ô 'Mã tờ-thửa' trong 3 dòng đầu (file Bước 1: dòng 2)."""
-    for i, hang in enumerate(ws.iter_rows(min_row=1, max_row=3, values_only=True), 1):
-        ten = [_chu(v) for v in hang]
-        if COT_MA in ten:
-            return i, {t: j + 1 for j, t in enumerate(ten) if t}
+    for index, row in enumerate(ws.iter_rows(min_row=1, max_row=3, values_only=True), 1):
+        names = [_text(value) for value in row]
+        if COT_MA in names:
+            return index, {name: position + 1 for position, name in enumerate(names) if name}
     return None, {}
 
 
-def phu(du_lieu, can, ngoai, ho_so=None):
-    """du_lieu: bytes xlsx Bước 1; can: {mã: {cột của COT_SUA: giá trị, 'Thời điểm': …}} quy chủ của thửa trong danh sách; ngoai: như vậy
-    cho thửa ngoài danh sách; ho_so: {mã: mã hồ sơ ('' = đã nộp mà sổ không ghi mã)} thửa đã có hồ sơ → (bytes xlsx đã phủ, {'o': số ô
+def phu(data, inside, outside, records=None):
+    """data: bytes xlsx Bước 1; inside: {mã: {cột của COT_SUA: giá trị, 'Thời điểm': …}} quy chủ của thửa trong danh sách; outside: như vậy
+    cho thửa ngoài danh sách; records: {mã: mã hồ sơ ('' = đã nộp mà sổ không ghi mã)} thửa đã có hồ sơ → (bytes xlsx đã phủ, {'o': số ô
     quy chủ, 'thua': số thửa quy chủ có trong file, 'thieu': số mã quy chủ không thấy, 'ho_so': số thửa có hồ sơ thấy trong file})."""
-    can = {_chu(m): v for m, v in can.items()}
-    ho_so = {_chu(m): _chu(v) for m, v in (ho_so or {}).items()}
-    co_hs = set()
-    wb = openpyxl.load_workbook(io.BytesIO(du_lieu))
+    inside = {_text(key): value for key, value in inside.items()}
+    records = {_text(key): _text(value) for key, value in (records or {}).items()}
+    records_found = set()
+    wb = openpyxl.load_workbook(io.BytesIO(data))
     if TAB_QUY_CHU in wb.sheetnames:                             # bản đã phủ đưa vào lại: dựng tab mới
         del wb[TAB_QUY_CHU]
-    co, so_o = set(), 0
+    found, cell_count = set(), 0
     for ws in wb.worksheets:
-        hang_dau, cot = _dau_cot(ws)
-        if not hang_dau or COT_MA not in cot:
+        header_row, columns = _header_columns(ws)
+        if not header_row or COT_MA not in columns:
             continue
-        so_cot = max(cot.values())
-        for hang in ws.iter_rows(min_row=hang_dau + 1):
-            if cot[COT_MA] > len(hang):
+        column_count = max(columns.values())
+        for row in ws.iter_rows(min_row=header_row + 1):
+            if columns[COT_MA] > len(row):
                 continue
-            ma = _chu(hang[cot[COT_MA] - 1].value)
-            if ma in ho_so:
-                co_hs.add(ma)
-                for o in hang[:so_cot]:
-                    o.fill = TO_VANG
-                if ho_so[ma] and COT_HO_SO in cot and cot[COT_HO_SO] <= len(hang):
-                    o = hang[cot[COT_HO_SO] - 1]
-                    o.value = ho_so[ma]
-                    _chu_thuan(o)
-            if ma not in can:
+            code = _text(row[columns[COT_MA] - 1].value)
+            if code in records:
+                records_found.add(code)
+                for cell in row[:column_count]:
+                    cell.fill = TO_VANG
+                if records[code] and COT_HO_SO in columns and columns[COT_HO_SO] <= len(row):
+                    cell = row[columns[COT_HO_SO] - 1]
+                    cell.value = records[code]
+                    _force_text(cell)
+            if code not in inside:
                 continue
-            co.add(ma)
-            for c in COT_SUA:
-                if c not in can[ma] or c not in cot or cot[c] > len(hang):
+            found.add(code)
+            for column in COT_SUA:
+                if column not in inside[code] or column not in columns or columns[column] > len(row):
                     continue
-                o, moi = hang[cot[c] - 1], _chu(can[ma][c])
-                if _chu(o.value) != moi:
-                    o.value = moi or None
-                    _chu_thuan(o)
-                o.font = CHU_QUY_CHU
-                so_o += 1
+                cell, new_value = row[columns[column] - 1], _text(inside[code][column])
+                if _text(cell.value) != new_value:
+                    cell.value = new_value or None
+                    _force_text(cell)
+                cell.font = CHU_QUY_CHU
+                cell_count += 1
     ws = wb.create_sheet(TAB_QUY_CHU)
-    ws.append(COT_TAB)
-    for o in ws[1]:
-        o.font = Font(bold=True)
-    for ma, d, trong in sorted([(m, d, CO if m in co else KHONG_THAY) for m, d in can.items()]
-                               + [(_chu(m), d, NGOAI) for m, d in ngoai.items()]):
-        ws.append([ma, *(_chu(d.get(c)) or None for c in COT_SUA), _chu(d.get('Thời điểm')) or None, trong])
-        for o in ws[ws.max_row]:
-            _chu_thuan(o)
-    for j, c in enumerate(COT_TAB, 1):
-        ws.column_dimensions[get_column_letter(j)].width = RONG_TAB[c]
+    ws.append(_TAB_COLUMNS)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    for code, entry, status in sorted([(key, entry, CO if key in found else KHONG_THAY) for key, entry in inside.items()]
+                               + [(_text(key), entry, NGOAI) for key, entry in outside.items()]):
+        ws.append([code, *(_text(entry.get(column)) or None for column in COT_SUA), _text(entry.get('Thời điểm')) or None, status])
+        for cell in ws[ws.max_row]:
+            _force_text(cell)
+    for position, column in enumerate(_TAB_COLUMNS, 1):
+        ws.column_dimensions[get_column_letter(position)].width = _TAB_WIDTHS[column]
     ws.freeze_panes = 'A2'
-    ra = io.BytesIO()
-    wb.save(ra)
+    buffer = io.BytesIO()
+    wb.save(buffer)
     wb.close()
-    return ra.getvalue(), {'o': so_o, 'thua': len(co), 'thieu': len(set(can) - co), 'ho_so': len(co_hs)}
+    return buffer.getvalue(), {'o': cell_count, 'thua': len(found), 'thieu': len(set(inside) - found), 'ho_so': len(records_found)}
 
 
 def main(argv=None):
-    vao, f_qc, ra = (argv or sys.argv[1:])[:3]
-    with open(f_qc, encoding='utf-8') as f:
-        qc = json.load(f)
-    with open(vao, 'rb') as f:
-        b, kq = phu(f.read(), qc.get('can') or {}, qc.get('ngoai') or {}, qc.get('ho_so') or {})
-    with open(ra, 'wb') as f:
-        f.write(b)
-    print(json.dumps(kq))
+    input_path, overlay_path, output_path = (argv or sys.argv[1:])[:3]
+    with open(overlay_path, encoding='utf-8') as handle:
+        overlay = json.load(handle)
+    with open(input_path, 'rb') as handle:
+        output, result = phu(handle.read(), overlay.get('can') or {}, overlay.get('ngoai') or {}, overlay.get('ho_so') or {})
+    with open(output_path, 'wb') as handle:
+        handle.write(output)
+    print(json.dumps(result))
 
 
 if __name__ == '__main__':
