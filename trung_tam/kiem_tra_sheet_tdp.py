@@ -38,6 +38,57 @@ DETAIL_COMPARE_KEYS = ('xa_2', 'xa_3', 'to_3', 'thua_3', 'chu', 'dia_chi', 'dien
 COLUMN_NAMES = {value: key for key, value in HEADER_KEYS.items()} | {'to_3': 'Số tờ bản đồ (3 cấp)', 'thua_3': 'Số thứ tự thửa đất (3 cấp)'}
 LIST_LIMIT = 100          # mã liệt kê tối đa mỗi mục lỗi; phần còn chỉ đếm
 
+# Giải thích tiếng Việt dễ hiểu + gợi ý sửa cho từng loại lỗi/cảnh báo (chỉ thêm field vào báo cáo,
+# không đổi quy tắc kiểm tra). Dùng chung cho báo cáo JSON và output CLI.
+GIAI_THICH = {
+    'thieu_sheet': ('Thiếu sheet bắt buộc trong file.',
+                    'Bổ sung đủ các sheet Tổng hợp / Chi tiết / Đất ở / Đất NN / Danh mục (Đất khác tùy chọn).'),
+    'thieu_cot': ('Thiếu cột bắt buộc trong sheet.',
+                  'Bổ sung cột theo tiêu đề dòng 2 đúng khuôn TDP.'),
+    'ma_trung': ('Mã tờ-thửa trùng nhau trong cùng một sheet.',
+                 'Xóa hoặc sửa mã trùng, mỗi thửa chỉ xuất hiện một lần trong sheet.'),
+    'ma_trung_giua_sheet_nguon': ('Mã tờ-thửa xuất hiện ở nhiều sheet nguồn khác nhau.',
+                                  'Giữ mã thửa ở đúng một sheet nguồn, xóa khỏi các sheet còn lại.'),
+    'thieu_o_chi_tiet': ('Có thửa ở sheet nguồn nhưng thiếu ở Chi tiết.',
+                         'Bổ sung đủ thửa vào Chi tiết.'),
+    'thua_o_chi_tiet': ('Có thửa ở Chi tiết nhưng không có ở sheet nguồn.',
+                        'Xóa thửa thừa khỏi Chi tiết, hoặc bổ sung thửa vào sheet nguồn.'),
+    'lech_chi_tiet_nguon': ('Giá trị cột tĩnh ở Chi tiết khác với sheet nguồn.',
+                            'Sửa Chi tiết cho khớp sheet nguồn từng thửa; sheet nguồn là chuẩn.'),
+    'chi_tiet_go_truc_tiep': ('Cột lookup ở Chi tiết bị gõ trực tiếp thay vì công thức.',
+                              'Đặt lại công thức cho cột lookup, không gõ trực tiếp.'),
+    'ngoai_danh_muc': ('Giá trị Trạng thái / In lại ngoài danh mục cho phép.',
+                       'Sửa giá trị về đúng danh mục.'),
+    'dien_tich_hong': ('Diện tích không phải số dương.',
+                       'Sửa diện tích thành số dương (m²).'),
+    'thieu_ma_loai_dat': ('Thiếu mã loại đất.',
+                          'Bổ sung mã loại đất cho các thửa liệt kê.'),
+    'danh_muc_thieu': ('Danh mục thiếu giá trị bắt buộc.',
+                       'Bổ sung đủ giá trị vào sheet Danh mục.'),
+    'tong_lech_ky_vong': ('Tổng số thửa nguồn lệch so với kỳ vọng.',
+                          'Kiểm tra lại tổng thửa kỳ vọng, hoặc bổ sung / xóa thửa cho khớp.'),
+    'to_lech_ky_vong': ('Số thửa của tờ lệch so với kỳ vọng.',
+                        'Kiểm tra lại số thửa kỳ vọng của tờ, hoặc bổ sung / xóa thửa cho khớp.'),
+    'tong_hop_lech': ('Số thửa ở dòng Cộng của sheet Tổng hợp lệch với số thửa nguồn.',
+                      'Sửa số ở Tổng hợp cho khớp số thửa nguồn.'),
+    'filter_thua': ('Vùng lọc autoFilter của Chi tiết kéo quá dòng dữ liệu cuối.',
+                    'Thu hẹp vùng lọc về đúng dòng dữ liệu cuối.'),
+    'chu_trong': ('Có thửa trống thông tin chủ ở nguồn.',
+                  'Chủ trống giữ trống khi import, không suy chủ.'),
+    'chua_anh_xa_drive': ('TDP chưa có ánh xạ file Drive chính thức.',
+                          'Có file Drive rồi mới thêm ánh xạ (PR riêng); không đoán sang file TDP khác.'),
+}
+
+
+def _lam_giau(item):
+    """Thêm giải thích + gợi ý sửa vào một mục lỗi/cảnh báo, và số mã còn lại chưa liệt kê."""
+    giai_thich = GIAI_THICH.get(item['loai'])
+    if giai_thich:
+        item['giai_thich'], item['goi_y'] = giai_thich
+    if 'ma' in item and 'so' in item:
+        item['con_lai'] = max(0, item['so'] - len(item['ma']))
+    return item
+
 
 def _number(value):
     """Ô số → float; chữ số có dấu phẩy thập phân cũng nhận; không phải số → None."""
@@ -96,7 +147,11 @@ def _listed(codes):
 
 
 def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
-    """Kiểm tra khô một file sheet TDP → báo cáo dict {ok, loi, canh_bao, thong_ke} (JSON được).
+    """Kiểm tra khô một file sheet TDP → báo cáo dict {ok, loi, canh_bao, tom_tat, thong_ke} (JSON được).
+
+    `tom_tat` (thêm mới, tương thích ngược): tổng thửa nguồn/Chi tiết, số mục lỗi chặn, số cảnh báo,
+    số mục lỗi chặn theo nhóm, kết luận 'dat'/'chua_dat'. Mỗi mục lỗi/cảnh báo có thêm `giai_thich`
+    + `goi_y` (tiếng Việt) và `con_lai` (số mã chưa liệt kê khi vượt giới hạn 100 mã mỗi mục).
 
     `expected_total`: tổng thửa kỳ vọng ở sheet nguồn; `expected_per_sheet`: {tờ 2 cấp: số thửa kỳ vọng}.
     Lỗi (ok=False, chặn import/ánh xạ): thiếu sheet/cột, mã trùng, Chi tiết ↔ nguồn lệch tập thửa hay
@@ -232,4 +287,10 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
             warnings.append({'loai': 'chua_anh_xa_drive', 'tdp': tdp,
                              'ghi_chu': 'chưa có file Drive chính thức trong DEFAULT_TDP_FILES — '
                                         'không đoán sang file TDP khác; có file rồi mới thêm ánh xạ (PR riêng)'})
-    return {'ok': not errors, 'loi': errors, 'canh_bao': warnings, 'thong_ke': stats}
+    errors = [_lam_giau(item) for item in errors]
+    warnings = [_lam_giau(item) for item in warnings]
+    tom_tat = {'thua_nguon': len(source), 'thua_chi_tiet': len(detail),
+               'so_loi_chan': len(errors), 'so_canh_bao': len(warnings),
+               'nhom_loi_chan': dict(sorted(Counter(item['loai'] for item in errors).items())),
+               'ket_luan': 'dat' if not errors else 'chua_dat'}
+    return {'ok': not errors, 'loi': errors, 'canh_bao': warnings, 'tom_tat': tom_tat, 'thong_ke': stats}
