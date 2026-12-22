@@ -27,42 +27,42 @@ CHUA_PHAT = 'Máy chủ chưa phát hành gói mã cho loại bản này — bá
 
 
 @router.get('/api/v1/goi-ma/{loai}')
-def goi_moi(loai: str, request: Request, _ai=DANG_NHAP_MOI_BAN):
-    co = doc_goi(request.app.state.cau_hinh.goi_ma, loai)
-    if not co:
+def goi_moi(loai: str, request: Request, _user=DANG_NHAP_MOI_BAN):
+    package = doc_goi(request.app.state.cau_hinh.goi_ma, loai)
+    if not package:
         raise LoiApi(404, KHONG_CO, CHUA_PHAT)
-    tt = co[0]
-    tra = {k: tt.get(k, '') for k in ('loai', 'ma_nguon', 'phien_ban_sha', 'ghi_chu', 'luc')}
-    for phan in (*PHAN, *(['rust'] if 'rust' in tt else [])):
-        tra[phan] = {**{k: tt[phan][k] for k in ('tep', 'sha256', 'co', 'chu_ky') if k in tt[phan]},
-                     'url': str(request.url_for('tep_goi_ma', loai=loai, ten=tt[phan]['tep']))}
-        if phan != 'ma':
-            tra[phan]['dau'] = tt[phan].get('dau', '')
-    return tra
+    manifest = package[0]
+    result = {key: manifest.get(key, '') for key in ('loai', 'ma_nguon', 'phien_ban_sha', 'ghi_chu', 'luc')}
+    for part in (*PHAN, *(['rust'] if 'rust' in manifest else [])):
+        result[part] = {**{key: manifest[part][key] for key in ('tep', 'sha256', 'co', 'chu_ky') if key in manifest[part]},
+                        'url': str(request.url_for('tep_goi_ma', loai=loai, ten=manifest[part]['tep']))}
+        if part != 'ma':
+            result[part]['dau'] = manifest[part].get('dau', '')
+    return result
 
 
 @router.get('/api/v1/goi-ma/{loai}/tep/{ten}', name='tep_goi_ma')
-def tep_goi_ma(loai: str, ten: str, request: Request, _ai=DANG_NHAP_MOI_BAN):
-    co = doc_goi(request.app.state.cau_hinh.goi_ma, loai)
-    if not co or ten not in co[1]:
+def tep_goi_ma(loai: str, ten: str, request: Request, _user=DANG_NHAP_MOI_BAN):
+    package = doc_goi(request.app.state.cau_hinh.goi_ma, loai)
+    if not package or ten not in package[1]:
         raise LoiApi(404, KHONG_CO, 'Không có tệp này trong gói mã đang phát.')
-    return FileResponse(co[1][ten], media_type='application/zip',
+    return FileResponse(package[1][ten], media_type='application/zip',
                         headers={'Content-Disposition': dau_ten_file(ten), 'Cache-Control': 'private, no-store'})
 
 
 @router.get('/api/v1/tho/ban-rust')
-def ban_rust(request: Request, _ai=ADMIN):
-    co = doc_bo(request.app.state.cau_hinh.goi_ma)
-    if not co:
+def ban_rust(request: Request, _user=ADMIN):
+    bundle = doc_bo(request.app.state.cau_hinh.goi_ma)
+    if not bundle:
         raise LoiApi(404, KHONG_CO, 'Máy chủ chưa phát bộ nhị phân Rust cho máy thợ.')
-    mo_ta = co[0]
-    return {**mo_ta, 'tep': [{**t, 'url': str(request.url_for('tep_ban_rust', ban=mo_ta['ban'], ten=t['ten']))} for t in mo_ta['tep']]}
+    manifest = bundle[0]
+    return {**manifest, 'tep': [{**entry, 'url': str(request.url_for('tep_ban_rust', ban=manifest['ban'], ten=entry['ten']))} for entry in manifest['tep']]}
 
 
 @router.get('/api/v1/tho/ban-rust/{ban}/tep/{ten}', name='tep_ban_rust')
-def tep_ban_rust(ban: str, ten: str, request: Request, _ai=ADMIN):
-    co = doc_bo(request.app.state.cau_hinh.goi_ma, ban)
-    if not co or ten not in co[1]:
+def tep_ban_rust(ban: str, ten: str, request: Request, _user=ADMIN):
+    bundle = doc_bo(request.app.state.cau_hinh.goi_ma, ban)
+    if not bundle or ten not in bundle[1]:
         raise LoiApi(404, KHONG_CO, 'Không có tệp này trong bộ nhị phân Rust của máy thợ.')
-    return FileResponse(co[1][ten], media_type='application/octet-stream',
+    return FileResponse(bundle[1][ten], media_type='application/octet-stream',
                         headers={'Content-Disposition': dau_ten_file(ten), 'Cache-Control': 'private, no-store'})
