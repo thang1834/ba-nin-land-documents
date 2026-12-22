@@ -514,6 +514,17 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `test_*so_xlsx*.py` không khớp file nào. Tên file,
    hàm công khai `so`/`main`, khóa thuộc tính sheet,
    nhãn chỗ lệch và câu in giữ nguyên.
+   Đợt 52 (22/12/2026): `trung_tam/sheet_tdp.py` — định
+   danh nội bộ sang tiếng Anh (`DEFAULT_TDP_FILES` kèm mọi
+   chỗ gọi ở `dong_bo_tdp.py`/`kiem_tra_sheet_tdp.py`/
+   `scripts/dong_bo_trang_thai_don.py`/
+   `scripts/kiem_tra_sheet_tdp.py`/test đồng bộ, biến
+   `entry`); selector ánh xạ `sheet_tdp` sang test gốc
+   `test_kiem_tra_sheet_tdp`/`test_dong_bo_trang_thai_don`
+   thay glob `may_chu_trung_tam` không khớp file nào.
+   Tên file, hàm công khai `sheet_drive`, khóa
+   `drive_id`/`ten_file`/`tdp`/`url`, Drive ID, tên TDP và
+   URL Google Sheets giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
