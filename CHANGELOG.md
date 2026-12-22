@@ -29,6 +29,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   nên không bắt được). Không đổi API, câu lỗi hay hành vi
   đồng bộ; bản trên VPS chỉ hết lỗi sau deploy đợt tới.
 
+- Tên tiếng Anh đợt 43 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tep_dia_ban.py` chuyển định danh nội bộ sang
+  tiếng Anh (`VN_TZ`, tham số `session`/`prefix`/`path`/
+  `files`/`paths`/`user_id`/`job_id`/`at`, biến `query`/
+  `result`/`row`/`file_id`/`current`/`before`); selector
+  Kiểm nhanh ánh xạ `tep_dia_ban` sang test Bước 1/chia-gộp
+  thay glob không khớp file nào. Không đổi tên file, hàm
+  công khai (`doc`/`mot`/`ghi`/`xoa`/`ten_xung_dot`/
+  `ghi_ket_qua`), tham số `dia_ban_id`, cột/bảng
+  `tep_dia_ban`, khóa kết quả và tên xung đột.
+
 - Tên tiếng Anh đợt 42 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/dang_lam.py` chuyển định danh nội bộ sang
   tiếng Anh (`_NOW`/`_KEY`/`_NO_SYNC`, tham số `session`/
