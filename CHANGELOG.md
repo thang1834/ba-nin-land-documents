@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 99 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/nhap_don_phieu.py` chuyển định
+  danh nội bộ sang tiếng Anh
+  (`MAX_CONCURRENT_READS`/`READ_WAIT_SECONDS`/
+  `_READ_SEMAPHORE`, `_form_module`/`_render_form`/
+  `_form_html`/`_ReadForm`/`_read_form`, tham số
+  `payload`/`user`/`session`/`files`, biến `document`/
+  `name`/`pdf_name`/`core`/`form`/`file_streams`/
+  `result`/`error`); selector glob
+  `test_*nhap_don_phieu*.py` đã khớp test riêng nên
+  không cần ánh xạ. Không đổi tên file, route, tên
+  handler, trường thân/multipart, khóa JSON, trần đọc
+  đồng thời/chờ, câu lỗi hay hành vi in/đọc phiếu.
 - Tên tiếng Anh đợt 54 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/phan_loai_phu.py` chuyển định danh nội bộ
   sang tiếng Anh (`_TAB_COLUMNS`/`_TAB_WIDTHS`, `_text`/
