@@ -34,7 +34,7 @@ TU_KHOA = {
     "khoa_chung": ["hai_tien_trinh", "bao_cao_drive"],
     "dang_lam": ["ra_soat"],
     "tep_dia_ban": ["buoc_1", "chia_gop"],
-    "cap_dia_ban": ["bao_cao", "quan_tri_dia_ban"],
+    "cap_dia_ban": ["bao_cao", "quan_tri_dia_ban", "so_theo_doi_thon"],
     "loi": ["bao_mat", "ban_sao_may_quan_tri"],
     "so_xlsx": ["phu_rust"],
     "dau_tep": ["dau_tai_ve"],
@@ -53,12 +53,18 @@ TU_KHOA = {
     "dong_bo_tdp": ["dong_bo", "trang_thai_don"],
     # lich_bao_cao_ngay: glob chỉ khớp test parity Rust, lịch 23:00 còn kiểm ở
     # test tiến độ báo cáo ngày + lịch nền (đợt 75 #1045)
-    "lich_bao_cao_ngay": ["lich_bao_cao_ngay", "tien_do_bao_cao_ngay", "lich_nen"],
+    "lich_bao_cao_ngay": ["lich_bao_cao_ngay", "tien_do_bao_cao_ngay", "lich_nen", "hai_tien_trinh"],
     # goi_ma (routers): tuyến bộ Rust máy thợ kiểm ở test ban_tho (đợt 95)
     "goi_ma": ["goi_ma", "ban_tho"],
     # tripod: glob test_*tripod*.py chỉ khớp test cửa Rust, trạng thái tripod
     # trong CSDL kiểm qua hai tiến trình (đợt 61)
     "tripod": ["tripod", "hai_tien_trinh"],
+    # theo_doi_thon/so_theo_doi_sheet: glob test_*theo_doi_thon*.py và
+    # test_*so_theo_doi_sheet*.py không khớp file nào — sổ theo thôn/Sheet
+    # kiểm ở test_so_theo_doi_thon + test_theo_doi + cửa Rust (Kiểm tổng #745:
+    # đổi tên _ma->_modules, _cfg->_config sót chỗ gọi mà Kiểm nhanh không bắt)
+    "theo_doi_thon": ["so_theo_doi_thon", "theo_doi", "cua_rust"],
+    "so_theo_doi_sheet": ["so_theo_doi_thon", "muc_luc_drive", "drive_sheet_rust"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github

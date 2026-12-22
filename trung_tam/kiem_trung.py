@@ -170,7 +170,7 @@ def _done_list(session, locality_id, keys, skip):
     if 'ma' in keys:
         conditions['ma'] = TIM._gon(L.khoa_ma) == keys['ma']
     if 'to_thua' in keys:
-        key = SS.loi()[2].khoa_to_thua(*keys['to_thua'])
+        key = SS.loi()[2].parcel_key(*keys['to_thua'])
         if key:
             conditions['to_thua'] = L.to_thua == key
     results_by_kind = {}

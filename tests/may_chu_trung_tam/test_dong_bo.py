@@ -228,7 +228,7 @@ def test_luong_vao_giua_luot_hoi_cua_luong_canh_khong_bo_lo_su_kien(phien, app_t
             trong_hoi.set()
             assert tiep.wait(10)
         return hoi_that(cac_bam)
-    monkeypatch.setattr(chuong, '_hoi', hoi)
+    monkeypatch.setattr(chuong, '_poll', hoi)
 
     def phat():
         with nha_may.begin() as p:

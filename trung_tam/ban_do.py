@@ -502,7 +502,10 @@ def can_quy_chu(phien, db, cach='', tdp=''):
     # Thân đóng gói nhớ theo mốc dữ liệu ghép + dấu vân tay nguồn tờ: không nhớ thì mỗi lượt mở thẻ lại quét/xếp
     # ~15.600 thửa (danh_sach_quy_chu + khong_so_thua) rồi FastAPI mã hoá đệ quy dict vài MB (đo giả lập
     # 21/12/2026: ~69 ms quét/xếp + ~65 ms JSON ở quy mô Việt Yên). Dữ liệu/bản vẽ đổi → mốc/dấu đổi, không cũ.
-    khoa = (db.id, dl['tdp'], cach, dl['moc'],
+    # Khóa phải mang cả tên bộ chính + tờ 2 cấp: đổi tên/màu bộ hay bảng quy đổi không đổi mốc dữ liệu ghép
+    # lẫn dấu tờ, thiếu hai thứ này thân nhớ trả ten_bo_chinh/to_co_ban_do cũ (Kiểm tổng #746).
+    ten_bo_chinh = TEN_HAI_CAP if hc else BD.ten_bo(bo, bo['chinh'])
+    khoa = (db.id, dl['tdp'], cach, dl['moc'], ten_bo_chinh, tuple(to_hc),
             hashlib.sha256(repr(sorted((m, t, *tep[(m, t)]) for m in theo_bo for t in theo_bo[m])).encode()).hexdigest())
     with _KHOA:
         b = _NHO_CQC.get(khoa)
@@ -514,7 +517,7 @@ def can_quy_chu(phien, db, cach='', tdp=''):
     b = _json({'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'con': sum(1 for r in ds if not r['Đã quy chủ']), 'tong': len(ds),
             'to_co_ban_do': to_hc if hc else ds_to(theo_bo),
             'to_bo_chinh': to_hc if hc else theo_bo.get(bo['chinh'], []) if bo['chinh'] else [],
-            'ten_bo_chinh': TEN_HAI_CAP if hc else BD.ten_bo(bo, bo['chinh']),
+            'ten_bo_chinh': ten_bo_chinh,
             'ds': [{'ma': r['Mã tờ-thửa'], 'to': str(r['Tờ']), 'thua': r['Thửa'], 'loai_dat': r['Loại đất'], 'dien_tich': r['Diện tích'],
                     'sheet': r['Sheet'], 'da_quy_chu': r['Đã quy chủ'], 'chu': r['Chủ xác minh']} for r in ds],
             'khong_so_thua': _khong_so_thua(dl, _ma_tren_ban_do(phien, db, bo, theo_bo, tep, hc))})

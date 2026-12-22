@@ -344,7 +344,7 @@ def test_luong_nen_chi_mot_tien_trinh_va_thay_khi_tien_trinh_giu_chet(engine_thu
     a, b = KC.MotMinh(engine_thu, 'thu_nen'), KC.MotMinh(engine_thu, 'thu_nen')
     try:
         assert [a.la_minh(), b.la_minh(), a.la_minh(), b.la_minh()] == [True, False, True, False]
-        _giet(engine_thu, a._kn)                            # a mất kết nối: b thay, a thôi
+        _giet(engine_thu, a._connection)                            # a mất kết nối: b thay, a thôi
         assert [b.la_minh(), a.la_minh(), b.la_minh()] == [True, False, True]
         b.nha()
         assert sum(_song_song(a.la_minh, b.la_minh)) == 1
@@ -374,7 +374,7 @@ def test_vong_nen_chi_chay_khi_giu_khoa(app_thu, monkeypatch):
                     raise Dung
             monkeypatch.setattr(mod.time, 'sleep', nghi)
             with pytest.raises(Dung):
-                mod._vong(app_thu)
+                (mod._loop if mod is lich_bao_cao_ngay else mod._vong)(app_thu)
             monkeypatch.undo()
             assert len(lan) == mong, mod.__name__
         khac.nha()

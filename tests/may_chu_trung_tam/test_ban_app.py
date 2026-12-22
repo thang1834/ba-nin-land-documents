@@ -301,7 +301,7 @@ def test_nen_regex_khong_redos_va_symlink_bo_cai_ra_ngoai_bi_tu_choi(may_khach, 
     """CodeQL 20/12/2026: NEN possessive (py/polynomial-redos); ban.json trỏ tep là symlink ra ngoài thư mục nền → không phát."""
     import time
 
-    from trung_tam.routers.ban_app import NEN as MAU_NEN
+    from trung_tam.routers.ban_app import PLATFORM_RE as MAU_NEN
     for dung in ('windows-x86_64', 'android-apk', 'android-apk-thu'):
         assert MAU_NEN.fullmatch(dung), dung
     for sai in ('-x', 'x-', 'x', 'a--b', 'a_b-c', '../windows-x86_64'):
