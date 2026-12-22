@@ -653,6 +653,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 95 (22/12/2026): `trung_tam/routers/goi_ma.py` —
+   định danh nội bộ sang tiếng Anh (`_NOT_RELEASED`,
+   tham số phụ thuộc `_user`, biến `package`/`bundle`/
+   `metadata`/`result`/`key`/`part`/`entry`); selector
+   ánh xạ `goi_ma` sang test `goi_ma`/`ban_tho`. Tên
+   file, tuyến/handler, tham số đường dẫn `loai`/`ten`/
+   `ban`, khóa JSON, header và câu lỗi giữ nguyên.
    Đợt 93 (22/12/2026): `trung_tam/routers/quan_tri_ban_do.py`
    — định danh nội bộ sang tiếng Anh (`CODE_QUERY`/
    `SET_COLOR_PATTERN`, `_require_locality`, tham số

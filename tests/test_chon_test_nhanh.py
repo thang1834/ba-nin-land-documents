@@ -126,6 +126,10 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/tai_len.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
                            "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
+    # goi_ma router: tuyến bộ Rust máy thợ kiểm ở test ban_tho (đợt 95 #1045)
+    r = chon.chon(["trung_tam/routers/goi_ma.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ban_tho*.py",
+                           "tests/may_chu_trung_tam/test_*goi_ma*.py"] and not r["can_kiem_tong"], r
 
     # tripod: glob chỉ khớp test cửa Rust, thiếu hai tiến trình (đợt 61 #1045)
     r = chon.chon(["trung_tam/tripod.py"])
