@@ -51,6 +51,8 @@ TU_KHOA = {
     # dong_bo_tdp: glob test_*dong_bo_tdp*.py không khớp — đồng bộ TDP kiểm
     # qua test_dong_bo + trạng thái đơn (đợt 52)
     "dong_bo_tdp": ["dong_bo", "trang_thai_don"],
+    # goi_ma (routers): tuyến bộ Rust máy thợ kiểm ở test ban_tho (đợt 95)
+    "goi_ma": ["goi_ma", "ban_tho"],
     # tripod: glob test_*tripod*.py chỉ khớp test cửa Rust, trạng thái tripod
     # trong CSDL kiểm qua hai tiến trình (đợt 61)
     "tripod": ["tripod", "hai_tien_trinh"],

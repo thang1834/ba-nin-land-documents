@@ -665,6 +665,47 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    đường dẫn, tham số truy vấn `trang`, khóa JSON
    (`trang`/`vi_tri`/`loi`…), mã/câu lỗi, header
    Cache-Control và hành vi ảnh trang giữ nguyên.
+   Đợt 99 (22/12/2026): `trung_tam/routers/nhap_don_phieu.py`
+   — định danh nội bộ sang tiếng Anh
+   (`MAX_CONCURRENT_READS`/`READ_WAIT_SECONDS`/
+   `_READ_SEMAPHORE`, `_form_module`/`_render_form`/
+   `_form_html`/`_ReadForm`/`_read_form`, tham số
+   `payload`/`user`/`session`/`files`, biến `document`/
+   `name`/`pdf_name`/`core`/`form`/`file_streams`/
+   `result`/`error`); selector glob
+   `test_*nhap_don_phieu*.py` đã khớp test riêng nên
+   không cần ánh xạ. Tên file, route, tên handler
+   `phieu`/`word`/`pdf`/`doc_phieu`, lớp thân `Phieu`
+   với trường `ho_ten`/`so_trang`, trường multipart
+   `tep`, khóa JSON, trần đọc đồng thời/chờ, câu lỗi
+   và hành vi in/đọc phiếu giữ nguyên.
+   Đợt 96 (22/12/2026): `trung_tam/routers/so_sach.py` —
+   định danh nội bộ sang tiếng Anh (`_require_access`,
+   tham số `session`/`user`/`locality_id`/`permission`/
+   `payload`/`replay`, biến `done_list`/`source`/`store`/
+   `handover`/`rows`/`reports`/`name`/`details`/`row`/
+   `cached`/`code`/`entry`/`day`/`count`); selector glob
+   `test_*so_sach*.py` đã khớp test riêng nên không cần
+   ánh xạ. Tên file, tuyến/hàm endpoint, lớp/trường thân
+   yêu cầu, tham số truy vấn `bao_cao`, khóa JSON, quyền
+   xem/sửa, Idempotency-Key và hành vi hai sổ giữ nguyên.
+   Đợt 95 (22/12/2026): `trung_tam/routers/goi_ma.py` —
+   định danh nội bộ sang tiếng Anh (`_NOT_RELEASED`,
+   tham số phụ thuộc `_user`, biến `package`/`bundle`/
+   `metadata`/`result`/`key`/`part`/`entry`); selector
+   ánh xạ `goi_ma` sang test `goi_ma`/`ban_tho`. Tên
+   file, tuyến/handler, tham số đường dẫn `loai`/`ten`/
+   `ban`, khóa JSON, header và câu lỗi giữ nguyên.
+   Đợt 93 (22/12/2026): `trung_tam/routers/quan_tri_ban_do.py`
+   — định danh nội bộ sang tiếng Anh (`CODE_QUERY`/
+   `SET_COLOR_PATTERN`, `_require_locality`, tham số
+   `session`/`user`/`payload`, biến `locality`/`job`/
+   `sheet_number`); selector glob
+   `test_*quan_tri_ban_do*.py` đã khớp test riêng nên
+   không cần ánh xạ. Tên file, route, tên handler,
+   lớp/trường thân gửi, tham số truy vấn `ma`/`da_thay`,
+   khóa JSON, quyền quản trị, câu lỗi và hành vi quản
+   trị bộ bản đồ giữ nguyên.
    Đợt 90 (22/12/2026): `trung_tam/routers/nhat_ky.py` —
    định danh nội bộ sang tiếng Anh (`_filters`/`Filters`,
    tham số phụ thuộc `filters`/`user`/`session`, biến
