@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 57 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/viec_ton.py` + bản Rust parity
+  `rust/crates/may_chu/src/tuyen/viec_ton.rs` đổi 4 hằng
+  sang tiếng Anh (`INTAKE_BACKLOG_DAYS`/`MAX_MY_JOBS`/
+  `BACKGROUND_JOB_TYPES`/`UNCONVERTED_STATUSES`) kèm chỗ
+  dùng ở test `test_viec_ton.py`/`test_cua_rust_nhom_d.py`;
+  selector glob `test_*viec_ton*.py` đã khớp test riêng.
+  Không đổi tên file, hàm công khai `tinh`, khóa JSON,
+  giá trị 3 ngày/5 việc hay hành vi đếm việc tồn.
 - Tên tiếng Anh đợt 53 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/tai_len.py` chuyển định danh nội bộ sang
   tiếng Anh (tham số `suffix` kèm chỗ gọi ở
