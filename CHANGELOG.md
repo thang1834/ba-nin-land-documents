@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 56 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/goi_ma.py` chuyển định danh nội bộ sang
+  tiếng Anh (tham số `version_text`/`entries`/`root`/
+  `file_path`/`hashes`/`text`/`archive`/`bin_names`/
+  `source_zip`/`output_dir`/`kind`, biến `line`/`name`/
+  `size`/`listing`/`match`/`listing_bytes`/`mismatch`/
+  `infos`/`total_size`/`compressed_size`/`seen`/`key`/
+  `files`/`version_bytes`/`python_stamp`/`label`/
+  `rust_stamp`/`code_zip`/`python_zip`/`rust_zip`/
+  `written`/`stack`/`target`/`new_info`/`source`/
+  `target_stream`/`chunk`/`digest`/`description`/
+  `kind_dir`/`part`); selector glob `test_*goi_ma*.py`
+  đã khớp test riêng nên không cần ánh xạ. Không đổi
+  tên file, hằng/hàm/lớp công khai, khóa goi.json, tên
+  tệp ZIP tách, trần gói hay câu lỗi.
 - Tên tiếng Anh đợt 59 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/anh_so.py` chuyển định danh nội bộ sang
   tiếng Anh (`_compare_gt`/`_compare_cover`/
