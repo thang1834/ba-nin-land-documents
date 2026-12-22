@@ -190,7 +190,6 @@ export const TRANG_WEB: Trang[] = [
   trang('luong_excel', 'Chạy bước Excel', 'Luồng Excel đất đai', 'table_chart', '/'),
   trang('so_theo_doi', 'Sổ theo dõi', 'Luồng Excel đất đai', 'menu_book'),
   trang('ban_do', 'Bản đồ', 'Luồng Excel đất đai', 'map'),
-  trang('ban_do_tv', 'Bản đồ TV', 'Luồng Excel đất đai', 'map'),
   trang('nhap_don', 'Nhập đơn đăng ký', 'Luồng hồ sơ quét (OCR)', 'edit_document'),
   trang('tiep_nhan', 'Tiếp nhận hồ sơ', 'Luồng hồ sơ quét (OCR)', 'photo_camera'),
   trang('doi_ten_gcn', 'Đổi tên theo mã GCN', 'Luồng hồ sơ quét (OCR)', 'drive_file_rename_outline'),

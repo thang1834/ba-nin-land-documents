@@ -74,7 +74,7 @@ def test_cong_xep_hang_vao_truoc_ra_truoc_het_gio_thi_503(caplog, monkeypatch):
             await cong.vao('GET /b')                        # liền sau dòng trước: không ghi thêm dòng nhật ký
         assert _dong_cong_day(caplog) == ['cổng phiên CSDL đầy · GET /a chờ quá 0.1 giây → 503 · đang giữ 1 / 1 chỗ, đang chờ 0 · '
                                           '1 lượt bị từ chối từ dòng trước']
-        monkeypatch.setattr(csdl, 'BAO_CACH_GIAY', 0)
+        monkeypatch.setattr(csdl, 'WARN_INTERVAL_SECONDS', 0)
         with pytest.raises(LoiApi):
             await cong.vao('GET /c')
         assert _dong_cong_day(caplog)[1:] == ['cổng phiên CSDL đầy · GET /c chờ quá 0.1 giây → 503 · đang giữ 1 / 1 chỗ, đang chờ 0 · '
@@ -146,7 +146,7 @@ def test_luot_cho_tripod_khong_giu_cho_cua_cong(app_thu, may_khach, vao, dia_ban
 def test_be_ket_noi_het_cho_thi_503_khong_500(app_thu, khach_moi, vao, dia_ban, url_thu):
     from trung_tam.ung_dung import tao_ung_dung
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
-    assert app_thu.state.engine.pool.timeout() == csdl.HAN_CHO_BE_GIAY
+    assert app_thu.state.engine.pool.timeout() == csdl.POOL_TIMEOUT_SECONDS
     engine = create_engine(url_thu, pool_size=1, max_overflow=0, pool_timeout=0.3)
     try:
         kh = khach_moi(app=tao_ung_dung(app_thu.state.cau_hinh, engine=engine))
