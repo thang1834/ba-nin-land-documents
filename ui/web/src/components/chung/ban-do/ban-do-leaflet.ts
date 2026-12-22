@@ -35,7 +35,7 @@ export interface DuLieuTo {
 /** Một tờ của lớp "tất cả tờ" (GET /api/ban-do/nhieu-to): chỉ lớp chính, thuộc tính gọn; xu_dong chỉ tên + tâm (ranh null, #1079). */
 export type ToTatCa = Pick<DuLieuTo, 'to' | 'dia_ban' | 'bo' | 'chinh' | 'cach' | 'xu_dong'>
 
-/** Nhãn xứ đồng không chồng nhau ở khung nhìn hiện tại (#1079 tờ rộng / cả xã / TV): mỗi nhãn là hộp ước lượng theo cỡ chữ
+/** Nhãn xứ đồng không chồng nhau ở khung nhìn hiện tại (#1079 tờ rộng / cả xã): mỗi nhãn là hộp ước lượng theo cỡ chữ
  *  (rộng ≈ 0,6 × cỡ chữ × số ký tự, cao = cỡ chữ + 6 px) tại điểm màn hình (x, y); giữ nhãn đầu, bỏ nhãn chồng hộp đã giữ
  *  hoặc hộp `choTruoc` (nhãn "Tờ N", nhãn tờ đang mở). Phóng gần thì hộp tách nhau, nhãn hiện lại đủ. */
 export function locNhanXuDong<T extends { ten: string; x: number; y: number }>(
@@ -267,24 +267,14 @@ export interface BanDo {
   huy: () => void
 }
 
-export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean }): BanDo {
-  // tv: màn hình trưng bày chỉ xem (16/12/2026) — không tương tác, không ô tìm/nút, nhãn số thửa + xứ đồng,
-  // không tên chủ, không tooltip thông tin chủ, không ghi lựa chọn vào localStorage của trang thường
-  const TV = !!tuyChon?.tv
+export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   const map = L.map(el, { center: [21.27, 106.1], zoom: 17, maxZoom: 22, attributionControl: false, zoomControl: false })
   let D: DuLieuTo | null = null
   let BOI: DuLieuTo['bo'] = { chinh: { ma: '', ten: '', mau: MAU_BO_CHINH }, phu: null }
   let MAU: Record<string, string> = {}
   const CAI = docCai()
-  if (TV) {
-    Object.assign(CAI, { mau: 'to', nhan: true, ten: false, xuDong: true, an: [], view: null, bang: false,
-      lop: { chinh: true, phu: false }, nhanPhu: false, chiKhac: false, swipe: false, full: false })
-    delete CAI.timSau
-    map.dragging.disable(); map.scrollWheelZoom.disable(); map.doubleClickZoom.disable()
-    map.touchZoom.disable(); map.boxZoom.disable(); map.keyboard.disable()
-  }
   let timCho: { to: string; thua: string } | null = null
-  function ghi() { if (TV) return; try { localStorage.setItem(KHOA_LUU, JSON.stringify(CAI)) } catch { /* bỏ qua */ } }
+  function ghi() { try { localStorage.setItem(KHOA_LUU, JSON.stringify(CAI)) } catch { /* bỏ qua */ } }
   const dungNgheToi = watch(dangToi, () => { veLai(); xinVeTc() })
 
   // ---- nền
@@ -331,19 +321,19 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
     lopPhu = L.geoJSON(D!.phu as any, {
       pane: 'pPhu', renderer: rPhu, style: kieuPhu,
       onEachFeature: (f: any, l: any) => {
-        if (!TV) l.bindTooltip(moTa(f.properties, BOI.phu ? BOI.phu.ten : '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
+        l.bindTooltip(moTa(f.properties, BOI.phu ? BOI.phu.ten : '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
         l.on('mouseover', () => l.setStyle({ weight: 4 }))
         l.on('mouseout', () => l.setStyle(kieuPhu()))
-        if (!TV) l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'phu') })
+        l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'phu') })
       },
     } as any).addTo(map)
     lop = L.geoJSON(D!.chinh as any, {
       pane: 'pChinh', renderer: rChinh, style: kieuChinh,
       onEachFeature: (f: any, l: any) => {
-        if (!TV) l.bindTooltip(moTa(f.properties, '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
+        l.bindTooltip(moTa(f.properties, '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
         l.on('mouseover', () => { if (l !== noiBat) l.setStyle({ stroke: true, weight: 4, color: MAU_RE }) })
         l.on('mouseout', () => { if (l !== noiBat) l.setStyle(kieuChinh(l.feature)) })
-        if (!TV) l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'chinh') })
+        l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'chinh') })
       },
     } as any).addTo(map)
   }
@@ -367,7 +357,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
     return dong
   }
   /** Nhãn xứ đồng của tờ đang mở (đã esc): tên vùng ở tâm, chữ nghiêng khác nhãn thửa; ranh vùng vẽ mờ nếu có đa giác.
-   *  Tờ rộng / nhìn xa (cả TV chữ 22 px): nhãn chồng nhau thì chỉ giữ nhãn đầu (locNhanXuDong theo px màn hình), ranh vẫn vẽ đủ. */
+   *  Tờ rộng / nhìn xa: nhãn chồng nhau thì chỉ giữ nhãn đầu (locNhanXuDong theo px màn hình), ranh vẫn vẽ đủ. */
   function veXuDong(mau: string, bong: string) {
     xuDongLop.clearLayers()
     if (!D || !CAI.xuDong) return
@@ -378,7 +368,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
       }
     }
     const diem = ds.map(e => { const p = map.latLngToContainerPoint([e.tam[1], e.tam[0]]); return { e, ten: e.ten, x: p.x, y: p.y } })
-    for (const { e } of locNhanXuDong(diem, TV ? 22 : 12)) {
+    for (const { e } of locNhanXuDong(diem, 12)) {
       L.marker([e.tam[1], e.tam[0]], { interactive: false, keyboard: false, icon: L.divIcon({
         className: 'nhan-xu-dong', iconSize: [160, 20], iconAnchor: [80, 10],
         html: '<div style="color:' + esc(mau) + ';text-shadow:0 0 3px ' + esc(bong) + '">' + esc(e.ten) + '</div>',
@@ -485,7 +475,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
   let henVeTc = 0
   const khoaTc = (d: { dia_ban: string; to: string; cach?: string }) => d.dia_ban + '|' + khoaTo(d)
   map.on('movestart click', () => { daTuongTac = true })
-  // viền theo mức phóng, nhãn tờ đang mở theo chỗ trống; tờ lẻ/TV: phóng xong lọc lại nhãn xứ đồng theo px màn hình
+  // viền theo mức phóng, nhãn tờ đang mở theo chỗ trống; tờ lẻ: phóng xong lọc lại nhãn xứ đồng theo px màn hình
   // (datDuLieu vẽ trước khi fitBounds tới tờ mới — không vẽ lại ở đây thì tờ rộng giữ bộ nhãn lọc theo khung cũ)
   map.on('zoomend', () => {
     if (cacTo.size) veLai()
@@ -963,7 +953,6 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai, tuyChon?: { tv?: boolean 
 
   // ---- phím tắt (chỉ khi bản đồ đang hiện và không gõ trong ô nhập)
   function phim(ev: KeyboardEvent, trongO: boolean): boolean {
-    if (TV) return false   // remote do trang TV xử lý (tờ trước/sau, dừng/tiếp)
     if (ev.key === 'Escape') {
       dongHop(); anDs()
       if (trongO) (ev.target as HTMLElement).blur(); else if (CAI.full) datFull(false); else timThua('')

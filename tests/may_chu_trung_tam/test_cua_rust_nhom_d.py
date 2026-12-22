@@ -90,8 +90,8 @@ def test_hang_so_chep_tay_khop_ban_python():
     vt = (src / 'tuyen/viec_ton.rs').read_text('utf-8')
     sd = (src / 'tuyen/so_do.rs').read_text('utf-8')
     qt = (src / 'tuyen/quan_tri.rs').read_text('utf-8')
-    assert (viec_ton.NGAY_TON_TIEP_NHAN, viec_ton.SO_VIEC_CUA_TOI) == (3, 5)
-    assert 'NGAY_TON_TIEP_NHAN: i64 = 3' in vt and 'SO_VIEC_CUA_TOI: usize = 5' in vt
+    assert (viec_ton.INTAKE_BACKLOG_DAYS, viec_ton.MAX_MY_JOBS) == (3, 5)
+    assert 'INTAKE_BACKLOG_DAYS: i64 = 3' in vt and 'MAX_MY_JOBS: usize = 5' in vt
     assert "interval '10 minutes'" in vt
     assert sd.count('CAU_TONG') >= 1 and sd.count('CAU_TB') >= 1
     assert f'"{SD.CAU_CHUA_CAI}"' in sd and f'"{SD.CAU_CHUA_NAP}"' in sd
