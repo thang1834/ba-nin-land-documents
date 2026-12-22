@@ -226,7 +226,7 @@ def phat(phien, loai, h):
 
 def cau_thon_la(phien, dia_ban_id, thon):
     """'Thôn "X" không có trong danh sách thôn của địa bàn.' — phường: TDP (cap_dia_ban, 28/11/2026)."""
-    cfg, cap = cap_dia_ban._cfg(), cap_dia_ban.cap_xa_id(phien, dia_ban_id)
+    cfg, cap = cap_dia_ban._config(), cap_dia_ban.cap_xa_id(phien, dia_ban_id)
     return f'{cfg.chu_thon_dau(cap)} "{thon}" không có trong danh sách {cfg.chu_thon(cap)} của địa bàn.'
 
 
@@ -535,7 +535,7 @@ def doi_thon(phien, ai, h, thon):
         raise LoiApi(422, DU_LIEU_SAI, cau_thon_la(phien, h.dia_ban_id, thon), truong='thon')
     if h.trang_thai in XONG:
         raise LoiApi(409, 'da_chuyen', f'Hồ sơ đã {TEN_TRANG_THAI[h.trang_thai].lower()} — không đổi '
-                     f'{cap_dia_ban._cfg().chu_thon(cap_dia_ban.cap_xa_id(phien, h.dia_ban_id))} ở đây được.')
+                     f'{cap_dia_ban._config().chu_thon(cap_dia_ban.cap_xa_id(phien, h.dia_ban_id))} ở đây được.')
     truoc = h.thon
     h.thon = thon
     if h.trang_thai in ('trung', 'loi_chuyen'):
@@ -1142,7 +1142,7 @@ def kiem_dang_ocr(phien, dia_ban_id, cac_thon, loai_ho_so):
         if v and not _gop_duoc(v, loai_ho_so):
             ban.append(thon)
     if ban:
-        t = cap_dia_ban._cfg().chu_thon_dau(cap_dia_ban.cap_xa_id(phien, dia_ban_id))
+        t = cap_dia_ban._config().chu_thon_dau(cap_dia_ban.cap_xa_id(phien, dia_ban_id))
         raise LoiApi(409, 'dang_ocr', f'{t} {", ".join(ban)} đang chạy OCR (hoặc đã có việc OCR khác chờ chạy) — chờ xong rồi chuyển.',
                      thon=ban)
 
@@ -1154,7 +1154,7 @@ def xep_viec_ocr(phien, ai, dia_ban_id, thon, loai_ho_so, nguon, ho_so):
     v = khoa and _viec_mo(phien, dia_ban_id, khoa, khoa_hang=True)
     if v:
         if not _gop_duoc(v, loai_ho_so):
-            t = cap_dia_ban._cfg().chu_thon_dau(cap_dia_ban.cap_xa_id(phien, dia_ban_id))
+            t = cap_dia_ban._config().chu_thon_dau(cap_dia_ban.cap_xa_id(phien, dia_ban_id))
             raise LoiApi(409, 'dang_ocr', f'{t} {thon} vừa bắt đầu chạy OCR — chờ xong rồi chuyển.', thon=[thon])
         ts = dict(v.tham_so)
         co = {h.get('id') for h in ts['ho_so']}
@@ -1299,7 +1299,7 @@ def thu_hoi(phien, ai, h, tu_dong=False):
     khoa_v = khoa_ocr(h.thon, 'gcn')
     dang = khoa_v and _viec_mo(phien, h.dia_ban_id, khoa_v, khoa_hang=True)
     if dang and dang.trang_thai == 'dang_lam':
-        t = cap_dia_ban._cfg().chu_thon(cap_dia_ban.cap_xa_id(phien, h.dia_ban_id))
+        t = cap_dia_ban._config().chu_thon(cap_dia_ban.cap_xa_id(phien, h.dia_ban_id))
         raise LoiApi(409, 'dang_ocr', f'Hồ sơ đã chuyển, {t} {h.thon} đang chạy OCR — chờ xong rồi '
                      + ('gửi lại phần sửa.' if tu_dong else 'thu hồi.'), thon=[h.thon])
     v = phien.execute(select(M.Viec).where(M.Viec.id == cu['viec_id']).with_for_update()).scalar() if cu.get('viec_id') else None
