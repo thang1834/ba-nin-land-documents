@@ -362,6 +362,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `COT_DU_LIEU` — parity Rust + nhiều chỗ gọi), khóa dict,
    sheet/cột sổ, câu lỗi và tên nhập từ `config`/`excel_io`/
    `ocr.review` giữ nguyên.
+   Đợt 37 (22/12/2026): `scripts/lenh_rust.py` — định danh
+   nội bộ sang tiếng Anh (`ENV_NAME`/`ENV_FILE`,
+   `_no_window`, tham số `name`/`args`/`root`, biến
+   `binary`/`code`); test cập nhật thuộc tính
+   `ENV_NAME`/`ENV_FILE`. Tên file, hàm/hằng công khai
+   (`LENH`/`NHUONG`/`MA_NHUONG`/`MA_NHUONG_TIEP`/
+   `nhi_phan`/`chay_lenh`/`lenh`/`chay_boc`/`main`), biến
+   môi trường `BANIN_LENH_RUST`/`BANIN_LENH_RUST_TEP`/
+   `BANIN_LENH_NHUONG`, tên lệnh Rust, mã nhường 75/76 và
+   câu cảnh báo giữ nguyên.
    Đợt 39 (22/12/2026): `trung_tam/ve_tai.py` — định danh nội
    bộ sang tiếng Anh (`_NOW`/`_NO_SYNC`/`_ticket_hash`/
    `_TICKET_IN_PATH`, tham số `session`/`kind`/`payload`/

@@ -300,12 +300,12 @@ def test_chay_cap_nhat_so_qua_lenh_rust(monkeypatch, tmp_path):
     that = so_nen.subprocess.run
     monkeypatch.setattr(so_nen.subprocess, 'run', lambda lenh, **kw: da_chay.append(lenh) or that(lenh, **kw))
 
-    monkeypatch.delenv(lenh_rust.BIEN, raising=False)
-    monkeypatch.setenv(lenh_rust.BIEN_TEP, sys.executable)
+    monkeypatch.delenv(lenh_rust.ENV_NAME, raising=False)
+    monkeypatch.setenv(lenh_rust.ENV_FILE, sys.executable)
     assert so_nen.chay_cap_nhat_so(tmp_path / 'goc', 'tinh_t/xa_p', PHIEN_MAY, BANG) == (0, 'py ' + ' '.join(doi_so) + '\n')
     assert da_chay[-1] == [sys.executable, '-X', 'utf8', str(script), *doi_so]           # tắt: như trước
 
-    monkeypatch.setenv(lenh_rust.BIEN, 'buoc-1, buoc-5')
+    monkeypatch.setenv(lenh_rust.ENV_NAME, 'buoc-1, buoc-5')
     rust.write_text('import sys; print("rust", *sys.argv[1:])', encoding='utf-8')
     assert so_nen.chay_cap_nhat_so(tmp_path / 'goc', 'tinh_t/xa_p', PHIEN_MAY, BANG) == (0, 'rust ' + ' '.join(doi_so) + '\n')
     assert da_chay[-1] == [sys.executable, '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), sys.executable, 'buoc-5', str(script),
