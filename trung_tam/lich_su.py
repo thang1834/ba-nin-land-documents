@@ -22,12 +22,12 @@ _STATEMENT = text("SELECT set_config('banin.nguoi_dung_id', :nguoi_dung_id, true
             "set_config('banin.luot', :luot, true), set_config('banin.bo_them', :bo_them, true)")
 
 
-def dat(phien, ai=None, nguon=None, bo_them=None, user=None):
-    """Đặt ngữ cảnh cho phiên (giao dịch đang mở và mọi giao dịch sau của phiên). ai: NguoiHienTai; nguon: một trong NGUON; bo_them=True:
+def dat(session, actor=None, nguon=None, bo_them=None, user=None):
+    """Đặt ngữ cảnh cho phiên (giao dịch đang mở và mọi giao dịch sau của phiên). actor: NguoiHienTai; nguon: một trong NGUON; bo_them=True:
     dòng THÊM không vào lịch sử (nạp cả sổ theo dõi hàng chục nghìn dòng); user: NguoiDung không kèm thiết bị (việc nền)."""
-    context = phien.info.get('lich_su') or {**dict.fromkeys(_VARIABLES, ''), 'luot': uuid.uuid4().hex}
-    if ai is not None:
-        context = {**context, 'nguoi_dung_id': str(ai.nguoi.id), 'email': ai.nguoi.email, 'thiet_bi_id': str(ai.thiet_bi.id)}
+    context = session.info.get('lich_su') or {**dict.fromkeys(_VARIABLES, ''), 'luot': uuid.uuid4().hex}
+    if actor is not None:
+        context = {**context, 'nguoi_dung_id': str(actor.nguoi.id), 'email': actor.nguoi.email, 'thiet_bi_id': str(actor.thiet_bi.id)}
     if user is not None:
         context = {**context, 'nguoi_dung_id': str(user.id), 'email': user.email, 'thiet_bi_id': ''}
     if nguon is not None:
@@ -36,30 +36,30 @@ def dat(phien, ai=None, nguon=None, bo_them=None, user=None):
         context = {**context, 'nguon': nguon}
     if bo_them is not None:
         context = {**context, 'bo_them': '1' if bo_them else ''}
-    phien.info['lich_su'] = context
-    phien.execute(_STATEMENT, context)
+    session.info['lich_su'] = context
+    session.execute(_STATEMENT, context)
 
 
-def dat_viec(phien, user_id, bo_them=None):
+def dat_viec(session, user_id, bo_them=None):
     """Đầu giao dịch ghi của một việc nền trên máy chủ: nguồn 'tu_dong', người = người đã xếp việc (None: không rõ)."""
-    dat(phien, nguon='tu_dong', bo_them=bo_them, user=phien.get(M.NguoiDung, user_id) if user_id else None)
+    dat(session, nguon='tu_dong', bo_them=bo_them, user=session.get(M.NguoiDung, user_id) if user_id else None)
 
 
 @contextmanager
-def voi_nguon(phien, nguon):
+def voi_nguon(session, nguon):
     """Một đoạn của giao dịch mang nguồn khác (vd gỡ OCR giữa lúc lưu đơn): thay đổi trước đó ghi xuống với nguồn cũ, hết đoạn thì nguồn
     quay lại như cũ. Đoạn ném lỗi thì giao dịch bỏ — không khôi phục."""
-    phien.flush()
-    previous = (phien.info.get('lich_su') or {}).get('nguon', '')
-    dat(phien, nguon=nguon)
+    session.flush()
+    previous = (session.info.get('lich_su') or {}).get('nguon', '')
+    dat(session, nguon=nguon)
     yield
-    phien.flush()
-    phien.info['lich_su'] = {**phien.info['lich_su'], 'nguon': previous}
-    phien.execute(_STATEMENT, phien.info['lich_su'])
+    session.flush()
+    session.info['lich_su'] = {**session.info['lich_su'], 'nguon': previous}
+    session.execute(_STATEMENT, session.info['lich_su'])
 
 
 @event.listens_for(Session, 'after_begin')
-def _restore_context(phien, _transaction, connection):
+def _restore_context(session, _transaction, connection):
     """Biến phiên hết hiệu lực khi giao dịch xong: phiên mở giao dịch mới thì đặt lại."""
-    if (context := phien.info.get('lich_su')) is not None:
+    if (context := session.info.get('lich_su')) is not None:
         connection.execute(_STATEMENT, context)

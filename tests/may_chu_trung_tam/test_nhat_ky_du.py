@@ -146,10 +146,10 @@ class _Soat:
 
 
 def cac_tuyen_ghi():
-    """{'PHƯƠNG THỨC đường dẫn': (module, hàm)} của mọi tuyến ghi app gắn (trung_tam/ung_dung.CAC_ROUTER)."""
-    from trung_tam.ung_dung import CAC_ROUTER
+    """{'PHƯƠNG THỨC đường dẫn': (module, hàm)} của mọi tuyến ghi app gắn (trung_tam/ung_dung.ROUTERS)."""
+    from trung_tam.ung_dung import ROUTERS
     ra = {}
-    for mod in CAC_ROUTER:
+    for mod in ROUTERS:
         for r in mod.router.routes:
             for pt in sorted(set(r.methods or ()) & GHI):
                 ra[f'{pt} {r.path}'] = (r.endpoint.__module__, r.endpoint.__qualname__)

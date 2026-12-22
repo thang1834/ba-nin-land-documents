@@ -32,6 +32,77 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `HEADER_KHOA_LAP`/`KHOA_LAP_TOI_DA`/`GIU_KHOA_LAP`/
   `KHOA_SU_KIEN`/`KHOA_LAP`, `YeuCauLap`), cột CSDL,
   khóa JSON, header Idempotency-Key và câu lỗi giữ nguyên.
+- Tên tiếng Anh đợt 64 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tho_doi_ten.py` chuyển định danh nội bộ sang
+  tiếng Anh (`PROJECT_ROOT`/`MAX_LOG_LINES`, tham số
+  `edits`/`existing_names`/`core`/`directory`, dest
+  argparse `command`/`directory`/`output`/`edits`/
+  `parallel`/`reread`, biến `cleaned`/`kept`/`memory`/
+  `log`/`plan`/`entries`/`stats`/`result`/`files`/
+  `warning`/`results`/`state`); selector glob
+  `test_*tho_doi_ten*.py` đã khớp test riêng nên không
+  cần ánh xạ. Không đổi tên file, hàm công khai
+  `sua_sach`/`trang_thai`/`main`/`_dt`, cờ CLI
+  (`--thu-muc`/`--ra`/`--sua`/`--song-song`/`--doc-lai`/
+  `--gcn`/`--llm`), khóa JSON/kết quả, câu in hay hành
+  vi đọc/đổi tên/nhường Rust.
+- Tên tiếng Anh đợt 61 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tripod.py` chuyển định danh nội bộ sang
+  tiếng Anh (`STEP_SECONDS`/`HEARTBEAT_SECONDS`/
+  `COMMAND_TTL_SECONDS` kèm chỗ gọi ở `routers/tripod.py`,
+  `_scope`/`_update`/`_insert`, tham số `session`/
+  `locality_id`/`user_id`/`device`/`specs`/`command_id`/
+  `result`/`error`/`kind`/`target`/`label` kèm chỗ gọi
+  keyword `error=`); selector ánh xạ `tripod` sang test
+  `tripod` + `hai_tien_trinh`. Không đổi tên file, hàm
+  công khai, cột bảng `tripod`, khóa JSON hay hạn chờ.
+
+- Bỏ trang Bản đồ TV (`/lam-viec/ban_do_tv`, 22/12/2026,
+  Walter chốt không khả thi): gỡ trang trình chiếu chỉ xem,
+  mục điều hướng và phím tắt `g v`, logic remote/trình chiếu
+  luân phiên tờ (`tv-kiosk`), chế độ TV của trang Bản đồ,
+  `MapView`/Leaflet và CSS nhãn lớn. Trang Bản đồ thường giữ
+  nguyên tìm kiếm, chọn tờ/phạm vi, thẻ thửa, quy chủ, lịch sử
+  và phím tắt; không đổi API/CSDL. Test Vitest của kiosk TV
+  đã gỡ, danh sách trang và test xứ đồng cập nhật theo.
+
+- Tên tiếng Anh đợt 60 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/lich_su.py` chuyển định danh nội bộ sang
+  tiếng Anh (tham số `session`/`actor` trong
+  `dat`/`dat_viec`/`voi_nguon`/`_restore_context`).
+  Không đổi tên file, hàm công khai, hằng `NGUON`,
+  tham số khóa `nguon`/`bo_them`/`user`, biến phiên
+  CSDL `banin.*` hay hành vi ngữ cảnh lịch sử.
+- Tên tiếng Anh đợt 57 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/viec_ton.py` + bản Rust parity
+  `rust/crates/may_chu/src/tuyen/viec_ton.rs` đổi 4 hằng
+  sang tiếng Anh (`INTAKE_BACKLOG_DAYS`/`MAX_MY_JOBS`/
+  `BACKGROUND_JOB_TYPES`/`UNCONVERTED_STATUSES`) kèm chỗ
+  dùng ở test `test_viec_ton.py`/`test_cua_rust_nhom_d.py`;
+  selector glob `test_*viec_ton*.py` đã khớp test riêng.
+  Không đổi tên file, hàm công khai `tinh`, khóa JSON,
+  giá trị 3 ngày/5 việc hay hành vi đếm việc tồn.
+- Tên tiếng Anh đợt 54 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/phan_loai_phu.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_TAB_COLUMNS`/`_TAB_WIDTHS`, `_text`/
+  `_force_text`/`_header_columns`, tham số `data`/
+  `inside`/`outside`/`records`, biến `found`/`code`/
+  `cell`/`column`/`status`/`buffer`); selector ánh xạ
+  `phan_loai_phu` sang test `phan_loai_sheet`/`phu_rust`
+  thay glob `test_*phan_loai_phu*.py` không khớp file
+  nào. Không đổi tên file, hàm/hằng công khai parity
+  Rust, khóa JSON vào/kết quả, tên cột/tab hay chữ
+  trạng thái trên sheet.
+- Tên tiếng Anh đợt 58 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/ung_dung.py` chuyển định danh nội bộ sang
+  tiếng Anh (`CAC_ROUTER` → `ROUTERS`, tham số
+  `cau_hinh` → `config`, biến `mod` → `module` kèm
+  docstring `routers/__init__.py`); selector ánh xạ
+  `ung_dung` sang test `bao_mat`/`cau_hinh` thay glob
+  `test_*ung_dung*.py` không khớp file nào. Không đổi
+  tên file, hàm công khai `tao_ung_dung`, thuộc tính
+  `app.state.*`, thứ tự router/middleware hay hành vi
+  dựng app.
 - Tên tiếng Anh đợt 56 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/goi_ma.py` chuyển định danh nội bộ sang
   tiếng Anh (tham số `version_text`/`entries`/`root`/
