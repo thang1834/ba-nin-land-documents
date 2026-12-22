@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Flake so-do-viec timeout 5000 ms (#1052, 23/12/2026): tuyến đọc
+  `GET /api/v1/quan-tri/so-do` của cửa Rust thôi ghi số đo xuống
+  PostgreSQL rồi đọc lại trong đường yêu cầu — mỗi lần đọc trước
+  đây chờ `khoa_ghi`, mượn thêm kết nối bể (hạn chờ 2 giây) và
+  commit giao dịch DELETE + INSERT + meta, nên máy CI đang tải
+  (4 worker xdist) đủ chậm để chạm timeout 5000 ms của khách test
+  trên Kiểm nhanh. Nay tuyến đọc thẳng ảnh đếm trong bộ nhớ của
+  tiến trình cửa (`SoDo::anh`, số còn mới hơn bản trong bảng);
+  ghi định kỳ 60 giây và lúc tắt êm vẫn giữ `so_do_tuyen` /
+  `so_do_meta` cho `kiem-tra`. Không đổi hình dạng trả lời, không
+  nới timeout, không bỏ test. Thêm 1 test hồi quy đọc mã nguồn
+  khóa tuyến đọc không ghi xuống CSDL (README 5322 → 5323 test sau khi gộp main chứa #1029/#1033).
+
 - Ảnh inline có CSP sandbox (#1033, 23/12/2026): bốn tuyến ảnh
   hiện inline còn thiếu `Content-Security-Policy` (ảnh đơn đang
   mở `don-mo/{id}/anh/{loai}`, ảnh trang rà soát
