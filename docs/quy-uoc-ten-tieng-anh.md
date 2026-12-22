@@ -386,6 +386,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `dia_ban_id`, cột/bảng `ve_tai` (`bam`/`loai`/`du_lieu`/
    `het_han_luc`), khóa JSON trong vé, hành động nhật ký
    `tai_zip` và mẫu đường dẫn vé giữ nguyên.
+   Đợt 40 (22/12/2026): `trung_tam/han_luu.py` — định danh
+   nội bộ sang tiếng Anh (`IMAGE_DAYS`/`TN_HISTORY_DAYS`/
+   `LOG_MONTHS`, `_expired_images`/`_old_tn_history`, tham số
+   `session`/`before`/`store`/`config`, biến `cutoff`/
+   `moved_at`/`query`/`rows`/`images`/`summary`/`to_delete`/
+   `counts`). Tên file, hàm công khai (`luot`/`che_do`/
+   `co_drive`/`main`), tham số khóa `thu`, cờ CLI `--thu`,
+   biến `TRUNG_TAM_HAN_LUU`, khóa JSON tóm tắt, hành động
+   nhật ký `han_luu`, hàm CSDL `nhat_ky_xoa_qua_han` và câu
+   in giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 40 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/han_luu.py` chuyển định danh nội bộ sang tiếng
+  Anh (`IMAGE_DAYS`/`TN_HISTORY_DAYS`/`LOG_MONTHS`,
+  `_expired_images`/`_old_tn_history`, tham số `session`/
+  `before`/`store`/`config`, biến `cutoff`/`moved_at`/
+  `query`/`rows`/`images`/`summary`/`to_delete`/`counts`).
+  Không đổi tên file, hàm công khai (`luot`/`che_do`/
+  `co_drive`/`main`), tham số khóa `thu`, cờ CLI `--thu`,
+  biến `TRUNG_TAM_HAN_LUU`, khóa JSON tóm tắt, hành động
+  nhật ký `han_luu`, hàm CSDL `nhat_ky_xoa_qua_han` và
+  câu in.
+
 - Tên tiếng Anh đợt 37 theo mô-đun (#1045, 22/12/2026):
   `scripts/lenh_rust.py` chuyển định danh nội bộ sang tiếng
   Anh (`ENV_NAME`/`ENV_FILE`, `_no_window`, tham số
