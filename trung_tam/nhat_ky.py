@@ -1,5 +1,5 @@
 """Nhật ký kiểm toán: một dòng `nhat_ky` cho mỗi lần ghi, thêm vào CÙNG phiên (giao dịch) với thay đổi — thay đổi rollback thì dòng
-nhật ký cũng mất, không có nhật ký cho thứ chưa xảy ra. `ai`: NguoiHienTai của yêu cầu (None khi lệnh quản trị chạy trên máy chủ).
+nhật ký cũng mất, không có nhật ký cho thứ chưa xảy ra. `actor`: NguoiHienTai của yêu cầu (None khi lệnh quản trị chạy trên máy chủ).
 
 Lượt xem ảnh / PDF giấy tờ (CCCD, GCN, đơn — BM-7, 28/11/2026): `ghi_xem`, gộp một dòng `xem_giay_to` cho mỗi (người, đối tượng, loại
 giấy, giờ đồng hồ) — bảng chỉ thêm (trigger chặn sửa) nên không cộng số lượt, lượt đầu trong giờ ghi, các lượt sau trong giờ đó bỏ qua.
@@ -25,24 +25,24 @@ CAU_XEM = (
     "CAST($6 AS jsonb) "
     "WHERE NOT EXISTS (SELECT 1 FROM nhat_ky WHERE nguoi_dung_id = CAST($1 AS bigint) AND luc >= date_trunc('hour', now()) "
     "AND hanh_dong = 'xem_giay_to' AND doi_tuong = CAST($4 AS text) AND doi_tuong_id = CAST($5 AS text) AND sau ->> 'giay' = CAST($7 AS text))")
-_KHOA_XEM, _CAU_XEM = (text(re.sub(r'\$(\d)', r':p\1', c)) for c in (KHOA_XEM, CAU_XEM))
+_VIEW_LOCK, _VIEW_INSERT = (text(re.sub(r'\$(\d)', r':p\1', sql)) for sql in (KHOA_XEM, CAU_XEM))
 
 
-def anh(ban_ghi, cac_cot):
+def anh(record, columns):
     """{cột: giá trị} của bản ghi — phần trước / sau ghi vào nhật ký (chỉ cột nghiệp vụ, không cột băm / bí mật)."""
-    return {c: getattr(ban_ghi, c) for c in cac_cot}
+    return {c: getattr(record, c) for c in columns}
 
 
-def ghi(phien, ai, hanh_dong, doi_tuong, doi_tuong_id=None, truoc=None, sau=None, dia_ban_id=None):
-    phien.add(M.NhatKy(nguoi_dung_id=ai.nguoi.id if ai else None, thiet_bi_id=ai.thiet_bi.id if ai else None,
-                       dia_ban_id=dia_ban_id, hanh_dong=hanh_dong, doi_tuong=doi_tuong,
-                       doi_tuong_id=None if doi_tuong_id is None else str(doi_tuong_id), truoc=truoc, sau=sau))
+def ghi(session, actor, action, target, target_id=None, truoc=None, sau=None, dia_ban_id=None):
+    session.add(M.NhatKy(nguoi_dung_id=actor.nguoi.id if actor else None, thiet_bi_id=actor.thiet_bi.id if actor else None,
+                       dia_ban_id=dia_ban_id, hanh_dong=action, doi_tuong=target,
+                       doi_tuong_id=None if target_id is None else str(target_id), truoc=truoc, sau=sau))
 
 
-def ghi_xem(phien, ai, doi_tuong, doi_tuong_id, giay, dia_ban_id, ma=None):
-    """Một lượt xem giấy tờ `giay` (chữ người đọc: "PDF đơn", "Mặt trước CCCD", "Ảnh trang GCN"…) của đối tượng — chỉ id, mã hồ sơ / đơn
+def ghi_xem(session, actor, target, target_id, paper, dia_ban_id, ma=None):
+    """Một lượt xem giấy tờ `paper` (chữ người đọc: "PDF đơn", "Mặt trước CCCD", "Ảnh trang GCN"…) của đối tượng — chỉ id, mã hồ sơ / đơn
     (`ma`), không họ tên / số giấy; gọi ngay trước khi trả tệp (lượt lỗi không ghi)."""
-    sau = {'giay': giay, **({'ma': ma} if ma else {})}
-    phien.execute(_KHOA_XEM, {'p1': ai.nguoi.id, 'p2': doi_tuong, 'p3': str(doi_tuong_id), 'p4': giay})
-    phien.execute(_CAU_XEM, {'p1': ai.nguoi.id, 'p2': ai.thiet_bi.id, 'p3': dia_ban_id, 'p4': doi_tuong, 'p5': str(doi_tuong_id),
-                             'p6': json.dumps(sau, ensure_ascii=False), 'p7': giay})
+    after = {'giay': paper, **({'ma': ma} if ma else {})}
+    session.execute(_VIEW_LOCK, {'p1': actor.nguoi.id, 'p2': target, 'p3': str(target_id), 'p4': paper})
+    session.execute(_VIEW_INSERT, {'p1': actor.nguoi.id, 'p2': actor.thiet_bi.id, 'p3': dia_ban_id, 'p4': target, 'p5': str(target_id),
+                             'p6': json.dumps(after, ensure_ascii=False), 'p7': paper})
