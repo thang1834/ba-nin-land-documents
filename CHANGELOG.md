@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 36 theo mô-đun (#1045, 22/12/2026):
+  `scripts/ban_giao.py` đổi định danh nội bộ sang tiếng Anh
+  (`_text`, `BACKUP_HINT`, `by_record`/`entries`/`report`/`records`/
+  `handover_date`/`note`/`check`/`locality`/`record_id`…); giữ nguyên
+  tên file, hàm công khai (`doc`/`ghi_bao_cao`/`dau_ho_so`… — parity
+  Rust + nhiều chỗ gọi), khóa dict (`ma`/`phien`/`bao_cao`/`dau`…),
+  sheet/cột sổ, câu lỗi và tên nhập từ `config`/`excel_io`/`ocr.review`.
+
 - Tên tiếng Anh đợt 34 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/tai_len.py` chuyển định danh nội bộ sang tiếng
   Anh (`_validate`, tham số `model`/`path`/`limit`/
