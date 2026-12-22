@@ -588,6 +588,14 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    hàm công khai `nhan`/`cac_khuc`/`than_tam`, lớp
    `Form`, trần thân, câu lỗi và hành vi nhận
    multipart/thân thô giữ nguyên.
+   Đợt 57 (22/12/2026): `trung_tam/viec_ton.py` + bản
+   Rust parity `tuyen/viec_ton.rs` — 4 hằng sang tiếng Anh
+   (`INTAKE_BACKLOG_DAYS`/`MAX_MY_JOBS`/
+   `BACKGROUND_JOB_TYPES`/`UNCONVERTED_STATUSES`) kèm chỗ
+   dùng ở test; selector glob `test_*viec_ton*.py` đã khớp
+   test riêng. Tên file, hàm công khai `tinh`, khóa JSON
+   (`may_tho`/`viec`/`ton`…), giá trị 3 ngày/5 việc và
+   hành vi đếm việc tồn giữ nguyên.
    Đợt 56 (22/12/2026): `trung_tam/goi_ma.py` — định
    danh nội bộ sang tiếng Anh (tham số `version_text`/
    `entries`/`root`/`file_path`/`hashes`/`text`/`archive`/
