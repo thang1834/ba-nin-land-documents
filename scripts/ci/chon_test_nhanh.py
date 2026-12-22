@@ -39,6 +39,8 @@ TU_KHOA = {
     # dong_bo_tdp: glob test_*dong_bo_tdp*.py không khớp — đồng bộ TDP kiểm
     # qua test_dong_bo + trạng thái đơn (đợt 52)
     "dong_bo_tdp": ["dong_bo", "trang_thai_don"],
+    # goi_ma (routers): tuyến bộ Rust máy thợ kiểm ở test ban_tho (đợt 95)
+    "goi_ma": ["goi_ma", "ban_tho"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github

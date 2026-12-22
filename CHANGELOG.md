@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 95 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/goi_ma.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_NOT_RELEASED`, tham số phụ thuộc
+  `_user`, biến `package`/`bundle`/`metadata`/`result`/
+  `key`/`part`/`entry`); selector ánh xạ `goi_ma` sang
+  test `goi_ma`/`ban_tho` để phủ tuyến bộ Rust máy thợ.
+  Không đổi tên file, tuyến/handler, tham số đường dẫn
+  `loai`/`ten`/`ban`, khóa JSON, header hay câu lỗi.
 - Tên tiếng Anh đợt 54 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/phan_loai_phu.py` chuyển định danh nội bộ
   sang tiếng Anh (`_TAB_COLUMNS`/`_TAB_WIDTHS`, `_text`/
