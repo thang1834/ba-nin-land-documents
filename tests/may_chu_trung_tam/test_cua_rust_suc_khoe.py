@@ -106,7 +106,7 @@ def test_suc_khoe_rust_khi_chua_co_bang_sqlx(may, engine_thu):
 
 def test_cau_sql_khop_ban_python():
     """Câu SQL hai bản viết cùng một chuỗi — không cần CSDL, không cần nhị phân Rust."""
-    from trung_tam.routers.suc_khoe import CAU_BAN
+    from trung_tam.routers.suc_khoe import VERSION_QUERY
     chu = (GOC / 'rust/crates/may_chu/src/tuyen/suc_khoe.rs').read_text(encoding='utf-8')
     m = re.search(r'const CAU: &str = "([^"]+)";', chu)
-    assert m and m.group(1) == CAU_BAN
+    assert m and m.group(1) == VERSION_QUERY

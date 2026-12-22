@@ -213,6 +213,11 @@ def chon(files):
             # kiểm zip-bomb Office: test ở gốc tests/, nhánh trung_tam generic
             # chỉ tìm tests/may_chu_trung_tam nên không khớp file nào (đợt 46)
             pytest.add("tests/test_kiem_office.py"); continue
+        if f == "trung_tam/routers/suc_khoe.py":
+            # sức khỏe: test cửa Rust ở may_chu_trung_tam + test bảo mật
+            # _is_internal ở gốc tests/ (đợt 80)
+            pytest.add("tests/may_chu_trung_tam/test_*suc_khoe*.py")
+            pytest.add("tests/test_bao_mat_1029_1033_1034.py"); continue
         if f.startswith("trung_tam/"):
             stem = f.split("/")[-1].removesuffix(".py")
             for kw in TU_KHOA.get(stem, [stem]):
