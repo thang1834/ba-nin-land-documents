@@ -104,6 +104,10 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/ung_dung.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
                            "tests/may_chu_trung_tam/test_*cau_hinh*.py"] and not r["can_kiem_tong"], r
+    # csdl: glob test_*csdl*.py không khớp file nào (đợt 69 #1045)
+    r = chon.chon(["trung_tam/csdl.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*chan_can_be*.py",
+                           "tests/may_chu_trung_tam/test_*thoat_like*.py"] and not r["can_kiem_tong"], r
     # tai_len: glob test_*tai_len*.py không khớp file nào (đợt 53 #1045)
     r = chon.chon(["trung_tam/tai_len.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",

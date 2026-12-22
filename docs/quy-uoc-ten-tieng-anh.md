@@ -653,6 +653,23 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 69 (22/12/2026): `trung_tam/csdl.py` — định
+   danh nội bộ sang tiếng Anh (`POOL_TIMEOUT_SECONDS`/
+   `WARN_INTERVAL_SECONDS` kèm chỗ gọi ở test chặn cạn
+   bể, `_lock`/`_active`/`_queue`/
+   `_rejected_since_warn`/`_last_warn_at`/
+   `total_rejected` kèm chỗ gọi ở `ung_dung.py`,
+   `_warn`/`_release`, tham số `text`/`route`/`release`/
+   `session`, biến `waiter`/`granted`/`release_box`/
+   `now`/`rejected`/`active`/`waiting`); selector ánh xạ
+   `csdl` sang test `chan_can_be`/`thoat_like` thay glob
+   `test_*csdl*.py` không khớp file nào. Tên file, hàm/
+   lớp công khai (`tao_engine`/`tao_nha_may`/
+   `thoat_like`/`Cong`/`giu_cho`/`phien_csdl`/`PHIEN`/
+   `nha`/`tra_cho`), thuộc tính `so_cho`/`cho_giay`,
+   khóa `tra_cho` và khóa số đo `so_cho`/`dang_giu`/
+   `dang_cho`/`tu_choi`, trần chờ bể/cảnh báo và hành
+   vi cổng phiên giữ nguyên.
    Đợt 68 (22/12/2026): `trung_tam/routers/tim.py` — định
    danh nội bộ sang tiếng Anh (tham số `actor`/`session`,
    biến `query_text`); selector glob `test_*tim*.py` đã
