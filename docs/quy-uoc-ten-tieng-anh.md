@@ -407,6 +407,17 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    cột bảng `dang_lam` (`ten`/`phien_ocr_id`/`phien`/`bang`/
    `ma_ho_so`/`ma_dong`/`luc`), khóa upsert và hành vi
    ghi/dọn dòng quá hạn giữ nguyên.
+   Đợt 43 (22/12/2026): `trung_tam/tep_dia_ban.py` — định
+   danh nội bộ sang tiếng Anh (`VN_TZ`, tham số `session`/
+   `prefix`/`path`/`files`/`paths`/`user_id`/`job_id`/`at`,
+   biến `query`/`result`/`row`/`file_id`/`current`/`before`);
+   selector ánh xạ `tep_dia_ban` sang test `buoc_1`/
+   `chia_gop` thay glob `test_*tep_dia_ban*.py` không khớp
+   file nào. Tên file, hàm công khai parity Rust (`doc`/
+   `mot`/`ghi`/`xoa`/`ten_xung_dot`/`ghi_ket_qua`), tham số
+   `dia_ban_id`, cột/bảng `tep_dia_ban`, khóa kết quả
+   (`them`/`thay`/`giu`/`xung_dot`) và tên xung đột giữ
+   nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
