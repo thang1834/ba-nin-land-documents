@@ -140,7 +140,7 @@ pub async fn giu_khoa(db_url: &str, khoa: &str, db: i64) -> Result<PgConnection,
     giu_khoa_phan(db_url, &["sheet", khoa, &db.to_string()]).await
 }
 
-/// `khoa_chung.giu(engine, *phan)`: kết nối riêng (ngoài bể) giữ khóa chung tới khi đóng.
+/// `khoa_chung.giu(engine, *parts)`: kết nối riêng (ngoài bể) giữ khóa chung tới khi đóng.
 pub async fn giu_khoa_phan(db_url: &str, phan: &[&str]) -> Result<PgConnection, LoiSheet> {
     let mut kn = crate::csdl::ket_noi(db_url).await.map_err(LoiSheet::Loi)?;
     khoa_tren(&mut kn, phan).await?;

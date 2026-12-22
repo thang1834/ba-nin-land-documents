@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 41 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/khoa_chung.py` chuyển định danh nội bộ sang
+  tiếng Anh (`_own_engine`, tham số `parts`/`connection`/
+  `name`, biến `connection`, thuộc tính `_number`/`_mutex`/
+  `_connection`); comment parity Rust cập nhật theo; selector
+  Kiểm nhanh ánh xạ `khoa_chung` sang test hai tiến trình/
+  báo cáo Drive thay glob không khớp file nào. Không đổi tên
+  file, hàm/lớp công khai parity Rust (`so`/`ket_noi_rieng`/
+  `khoa_tren`/`giu`/`thu_giu`/`MotMinh`/`la_minh`/`nha`),
+  tên khóa, công thức số khóa và câu SQL advisory lock.
 - Tên tiếng Anh đợt 40 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/han_luu.py` chuyển định danh nội bộ sang tiếng
   Anh (`IMAGE_DAYS`/`TN_HISTORY_DAYS`/`LOG_MONTHS`,
