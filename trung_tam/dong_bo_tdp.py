@@ -46,7 +46,7 @@ from pathlib import Path
 import openpyxl
 from openpyxl.utils import get_column_letter
 
-from trung_tam.sheet_tdp import FILE_TDP_MAC_DINH
+from trung_tam.sheet_tdp import DEFAULT_TDP_FILES
 
 # Cùng danh mục với trung_tam/ban_do.py TRANG_THAI_DON / IN_LAI (gồm 'đất đấu thầu' từ migration 0009);
 # '' = chưa đánh dấu. Test giữ khớp bằng cách đọc hai hằng này, không nhập trung_tam (script máy quản trị).
@@ -181,7 +181,7 @@ def lap_ke_hoach(phia_csdl, sheet_theo_tdp, moc=None, file_tdp=None):
     thật, dry-run không tự lưu). phia_csdl = doc_nhat_ky/doc_json_may_chu; sheet_theo_tdp = {tdp: doc_sheet_tdp};
     moc = {'o': {khoa_moc: giá trị sheet lần đồng bộ trước}} hoặc None."""
     moc_o = dict((moc or {}).get('o') or {})
-    file_tdp = FILE_TDP_MAC_DINH if file_tdp is None else file_tdp
+    file_tdp = DEFAULT_TDP_FILES if file_tdp is None else file_tdp
     se_ghi, bo_qua, giong = [], [], 0
     moc_moi = dict(moc_o)
 
@@ -477,7 +477,7 @@ def _ma_ke_hoach(tdp, md5_nguon, bc):
 
 
 def _ke_hoach_drive(tdp, phia_csdl, drive, thu_muc=None):
-    f = FILE_TDP_MAC_DINH.get(tdp)
+    f = DEFAULT_TDP_FILES.get(tdp)
     if not f:
         raise DongBoLoi(422, f'TDP {tdp} chưa có file sheet trên Drive — chưa đẩy được.')
     tt = drive.thong_tin(f['drive_id'])
@@ -625,7 +625,7 @@ def keo_tu_drive(tdp, phia_csdl_day_du, drive=None, thu_muc=None):
     """Đọc sheet TDP trên Drive + lập kế hoạch kéo về (không ghi CSDL, không lưu mốc — router áp dụng
     rồi đẩy ngược và mới lưu mốc gộp). Trả kế hoạch kèm md5/modified_time của file đã đọc."""
     drive = drive or DriveServiceAccount()
-    f = FILE_TDP_MAC_DINH.get(tdp)
+    f = DEFAULT_TDP_FILES.get(tdp)
     if not f:
         raise DongBoLoi(422, f'TDP {tdp} chưa có file sheet trên Drive — chưa đồng bộ được.')
     tt = drive.thong_tin(f['drive_id'])

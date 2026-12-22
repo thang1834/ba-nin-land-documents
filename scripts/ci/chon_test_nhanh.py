@@ -33,6 +33,9 @@ TU_KHOA = {
     "loi": ["bao_mat", "ban_sao_may_quan_tri"],
     "so_xlsx": ["phu_rust"],
     "dau_tep": ["dau_tai_ve"],
+    # dong_bo_tdp: glob test_*dong_bo_tdp*.py không khớp — đồng bộ TDP kiểm
+    # qua test_dong_bo + trạng thái đơn (đợt 52)
+    "dong_bo_tdp": ["dong_bo", "trang_thai_don"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
@@ -175,6 +178,11 @@ def chon(files):
             # generic chỉ tìm tests/may_chu_trung_tam nên không khớp file nào
             pytest.add("tests/test_kiem_tra_sheet_tdp.py")
             pytest.add("tests/test_doi_chieu_lech_tdp.py"); continue
+        if f == "trung_tam/sheet_tdp.py":
+            # ánh xạ TDP -> sheet Drive: test ở gốc tests/ (kiểm tra sheet +
+            # đồng bộ trạng thái đơn), glob may_chu_trung_tam không khớp (đợt 52)
+            pytest.add("tests/test_kiem_tra_sheet_tdp.py")
+            pytest.add("tests/test_dong_bo_trang_thai_don.py"); continue
         if f == "trung_tam/tai_len.py":
             # nhận thân tải tệp: test than_tam ở gốc tests/, glob
             # test_*tai_len*.py không khớp file nào (đợt 53)
