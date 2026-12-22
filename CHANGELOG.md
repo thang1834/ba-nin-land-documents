@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 46 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/kiem_office.py` chuyển định danh nội bộ sang
+  tiếng Anh (`MAX_TOTAL_BYTES`/`MAX_ENTRY_BYTES`/
+  `MAX_ENTRIES`, tham số `source`, biến `entries`/`total`/
+  `entry`); selector ánh xạ `kiem_office` sang
+  `tests/test_kiem_office.py` thay glob
+  `tests/may_chu_trung_tam/test_*kiem_office*.py` không khớp
+  file nào. Không đổi tên file, hàm công khai
+  `kiem_office_zip`, các trần 200 MB/100 MB/10.000 mục hay
+  câu lỗi tiếng Việt.
 - Tên tiếng Anh đợt 45 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/cap_dia_ban.py` chuyển định danh nội bộ sang
   tiếng Anh (`PROJECT_ROOT`, `_config` kèm chỗ gọi ở
