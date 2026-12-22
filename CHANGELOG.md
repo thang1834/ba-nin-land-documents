@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 93 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/quan_tri_ban_do.py` chuyển định
+  danh nội bộ sang tiếng Anh (`CODE_QUERY`/
+  `SET_COLOR_PATTERN`, `_require_locality`, tham số
+  `session`/`user`/`payload`, biến `locality`/`job`/
+  `sheet_number`); selector glob
+  `test_*quan_tri_ban_do*.py` đã khớp test riêng nên
+  không cần ánh xạ. Không đổi tên file, route, tên
+  handler, lớp/trường thân gửi, tham số truy vấn
+  `ma`/`da_thay`, khóa JSON, quyền quản trị, câu lỗi
+  hay hành vi quản trị bộ bản đồ.
 - Tên tiếng Anh đợt 54 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/phan_loai_phu.py` chuyển định danh nội bộ
   sang tiếng Anh (`_TAB_COLUMNS`/`_TAB_WIDTHS`, `_text`/
