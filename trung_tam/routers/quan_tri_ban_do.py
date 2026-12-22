@@ -27,28 +27,28 @@ from trung_tam.loi import KHONG_CO, LoiApi
 from trung_tam.xac_thuc import ADMIN, NguoiHienTai
 
 router = APIRouter(prefix='/api/v1/dia-ban/{id_}/quan-tri-ban-do')
-MA = Query(..., min_length=1, max_length=60)
+CODE_QUERY = Query(..., min_length=1, max_length=60)
 
 
-def _db(phien, id_):
-    db = phien.get(M.DiaBan, id_)
-    if db is None:
+def _require_locality(session, id_):
+    locality = session.get(M.DiaBan, id_)
+    if locality is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    return db
+    return locality
 
 
-MAU_BO = r'^(#[0-9a-fA-F]{6}\n?)?$'     # '' = màu mặc định; chặn CSS injection qua màu bộ (#1032), lõi _kiem_mau kiểm lại
+SET_COLOR_PATTERN = r'^(#[0-9a-fA-F]{6}\n?)?$'     # '' = màu mặc định; chặn CSS injection qua màu bộ (#1032), lõi _kiem_mau kiểm lại
 
 
 class TaoBo(BaseModel):
     ten: str = Field(max_length=200)
-    mau: str = Field('', max_length=20, pattern=MAU_BO)
+    mau: str = Field('', max_length=20, pattern=SET_COLOR_PATTERN)
 
 
 class SuaBo(BaseModel):
     ma: str = Field(max_length=60)
     ten: str | None = Field(None, max_length=200)
-    mau: str | None = Field(None, max_length=20, pattern=MAU_BO)
+    mau: str | None = Field(None, max_length=20, pattern=SET_COLOR_PATTERN)
     xa_cu: str | None = Field(None, max_length=200)     # '' = không thuộc xã cũ nào; None = giữ nguyên
 
 
@@ -64,42 +64,42 @@ class Doc(BaseModel):
 
 
 @router.get('/bo')
-def so_file_cua_bo(id_: int, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    return {'so_dgn': QB.so_dgn(phien, _db(phien, id_))}
+def so_file_cua_bo(id_: int, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+    return {'so_dgn': QB.so_dgn(session, _require_locality(session, id_))}
 
 
 @router.get('/bo/file')
-def bang_file(id_: int, ma: str = MA, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    return QB.bang_file(phien, _db(phien, id_), ma)
+def bang_file(id_: int, ma: str = CODE_QUERY, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+    return QB.bang_file(session, _require_locality(session, id_), ma)
 
 
 @router.post('/bo')
-def tao_bo(id_: int, than: TaoBo, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    return {'ma': QB.tao_bo(phien, ai, _db(phien, id_), than.ten, than.mau)}
+def tao_bo(id_: int, payload: TaoBo, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+    return {'ma': QB.tao_bo(session, user, _require_locality(session, id_), payload.ten, payload.mau)}
 
 
 @router.put('/bo')
-def sua_bo(id_: int, than: SuaBo, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    return {'ma': QB.sua_bo(phien, ai, _db(phien, id_), than.ma, than.ten, than.mau or None, than.xa_cu)}
+def sua_bo(id_: int, payload: SuaBo, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+    return {'ma': QB.sua_bo(session, user, _require_locality(session, id_), payload.ma, payload.ten, payload.mau or None, payload.xa_cu)}
 
 
 @router.put('/bo-chinh')
-def dat_bo_chinh(id_: int, than: MaBo, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    return {'ma': QB.dat_bo_chinh(phien, ai, _db(phien, id_), than.ma)}
+def dat_bo_chinh(id_: int, payload: MaBo, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+    return {'ma': QB.dat_bo_chinh(session, user, _require_locality(session, id_), payload.ma)}
 
 
 @router.delete('/bo')
-def bo_bo(id_: int, ma: str = MA, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    return {'ma': ma, 'chinh': QB.bo_bo(phien, ai, _db(phien, id_), ma)}
+def bo_bo(id_: int, ma: str = CODE_QUERY, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+    return {'ma': ma, 'chinh': QB.bo_bo(session, user, _require_locality(session, id_), ma)}
 
 
 @router.post('/doc', status_code=201)
-def doc(id_: int, than: Doc, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    v, so_to = QB.doc(phien, ai, _db(phien, id_), than.ma, than.kieu, than.ten, than.so_to)
-    nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
-    return {'viec': V.ra_viec(v), 'dung_so_to': bool(so_to)}
+def doc(id_: int, payload: Doc, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+    job, sheet_number = QB.doc(session, user, _require_locality(session, id_), payload.ma, payload.kieu, payload.ten, payload.so_to)
+    nhat_ky.ghi(session, user, 'them', 'viec', job.id, sau={'loai': job.loai, 'tham_so': job.tham_so}, dia_ban_id=id_)
+    return {'viec': V.ra_viec(job), 'dung_so_to': bool(sheet_number)}
 
 
 @router.delete('/to-khong-ro-nguon')
-def xoa_khong_ro(id_: int, ma: str = MA, da_thay: int = Query(..., ge=0), ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    return {'da_xoa': QB.xoa_khong_ro(phien, ai, _db(phien, id_), ma, da_thay)}
+def xoa_khong_ro(id_: int, ma: str = CODE_QUERY, da_thay: int = Query(..., ge=0), user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+    return {'da_xoa': QB.xoa_khong_ro(session, user, _require_locality(session, id_), ma, da_thay)}

@@ -33,7 +33,7 @@
 // riêng ở khung phải (người dùng: "có mỗi cả xã và cẩm lý là sao, loại bỏ đi" — thôn đã chọn ở ô đầu trang, tờ theo thôn ở ô Phạm vi).
 // 18/11/2026: tờ / thửa đang chọn nằm trên địa chỉ (?to=<số tờ>&thua=<mã tờ-thửa>) — F5 hay mở địa chỉ chép được là mở lại tờ đó, chọn
 // + phóng tới thửa đó (như bấm ở Cần quy chủ). Số tờ theo cách xem đang chọn; tờ không có trong danh sách thì bỏ qua (về tờ đã nhớ).
-import { computed, inject, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, inject, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { LoiApi } from '../api/client'
 import { useDiaBanTt } from '../api/dia-ban-tt'
@@ -51,12 +51,6 @@ import LichSu from '../components/lich_su/LichSu.vue'
 import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import { xuDongCuaThua, type DuLieuTo, type ThuocTinh, type ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
 import { cungQuery } from '../components/chung/nho-phien'
-import { MOI_TO_TV_MS, apLenhTv, lenhTuPhimTv, toKeTiepTv } from '../components/ban_do/tv-kiosk'
-import { useBatPhim } from '../api/phim-trang'
-
-// tv: tab Bản đồ TV (16/12/2026) — màn hình trưng bày chỉ xem cho người dân: tự trình chiếu luân phiên từng tờ,
-// nhãn số thửa lớn, số tờ hiện rõ; không ô tìm/chọn tờ/thẻ thửa. Remote cho cán bộ: ←/→ tờ trước/sau, OK dừng/tiếp, Back chạy tiếp
-const props = defineProps<{ tv?: boolean }>()
 
 const KHONG = '__khong__'
 const NHO = 'gtdd_ban_do_trang'          // cách xem / tờ / bộ so sánh / tất cả tờ đang xem, nhớ trong phiên trình duyệt theo địa bàn
@@ -92,7 +86,7 @@ const ban = ref<InstanceType<typeof MapView> | null>(null)
 const theQc = ref<InstanceType<typeof TheCanQuyChu> | null>(null)
 const KHONG_PV = '__khong_pv__'          // ô Phạm vi "Không": xem lẻ từng tờ (mặc định)
 const BO_PV = '__bo__:'                  // ô Phạm vi "Bộ …": BO_PV + mã bộ
-const phamVi = ref(KHONG_PV)   // TV trình chiếu từng tờ lẻ (phóng vừa tờ, nhãn đọc được), không lớp cả xã             // ô Phạm vi: KHONG_PV, CA_XA, tên thôn hoặc BO_PV + mã bộ
+const phamVi = ref(KHONG_PV)   // ô Phạm vi: KHONG_PV, CA_XA, tên thôn hoặc BO_PV + mã bộ
 const tatCa = computed(() => phamVi.value !== KHONG_PV)   // lớp tất cả tờ (Cả xã / một thôn / một bộ)
 const boPv = computed(() => (phamVi.value.startsWith(BO_PV) ? phamVi.value.slice(BO_PV.length) : ''))   // mã bộ của ô Phạm vi
 const toTatCa = shallowRef<ToTatCa[]>([])           // tờ đã nạp của lớp tất cả tờ (markRaw: hàng chục nghìn thửa, không theo dõi sâu)
@@ -188,7 +182,6 @@ function docNho(): { to?: string; bo_phu?: string; cach?: string; pham_vi?: stri
   } catch { return {} }
 }
 function ghiNho() {
-  if (props.tv) return                   // trình chiếu không ghi đè lựa chọn nhớ của trang Bản đồ thường
   try {
     sessionStorage.setItem(NHO, JSON.stringify({ dia_ban: khoaNho(), to: to.value, bo_phu: boPhu.value, cach: cach.value,
       pham_vi: phamVi.value, pham_vi_tdp: tdpNho }))
@@ -217,8 +210,7 @@ async function napTongQuan() {
   const cacThon = toThon.value.map(t => t.ten)
   const hopLe = (v: string | undefined) => !!v && (v === KHONG_PV || v === CA_XA || cacThon.includes(v)
     || dsBo.value.some(b => BO_PV + b.ma === v))
-  if (props.tv) { phamVi.value = KHONG_PV; daChonPhamVi = true }
-  else if (!daChonPhamVi || !hopLe(phamVi.value)) {
+  if (!daChonPhamVi || !hopLe(phamVi.value)) {
     // đang "Không" hay theo một bộ (còn trong danh sách) thì giữ khi đổi thôn
     const giu = phamVi.value === KHONG_PV || (phamVi.value.startsWith(BO_PV) && hopLe(phamVi.value))
     phamVi.value = nhoThon && hopLe(nho.pham_vi) ? nho.pham_vi! : giu ? phamVi.value : theoThon(cacThon)
@@ -374,28 +366,7 @@ function nghe() {
     dungNghe = nguon.nghe(tq.value.su_kien_id, { banDo: () => { void napLai() }, quyChu: nhanQuyChu })
   }
 }
-// ---- TV trình chiếu: mở trang là tự chạy luân phiên tờ; remote cán bộ chuyển tờ/dừng/tiếp (tv-kiosk.ts)
-const dangChayTv = ref(true)
-let henTv: ReturnType<typeof setInterval> | null = null
-function phimTv(e: KeyboardEvent) {
-  if (!props.tv || e.ctrlKey || e.altKey || e.metaKey) return
-  const lenh = lenhTuPhimTv(e.key)
-  if (!lenh) return
-  e.preventDefault()
-  const kq = apLenhTv(lenh, dangChayTv.value, dsTo.value.map(t => t.to), to.value)
-  dangChayTv.value = kq.dangChay
-  if (kq.to && kq.to !== to.value) to.value = kq.to
-}
-useBatPhim(phimTv)
-onMounted(() => {
-  if (!props.tv) return
-  henTv = setInterval(() => {
-    if (!dangChayTv.value || dsTo.value.length < 2) return
-    const ke = toKeTiepTv(dsTo.value.map(t => t.to), to.value, 1)
-    if (ke && ke !== to.value) to.value = ke
-  }, MOI_TO_TV_MS)
-})
-onBeforeUnmount(() => { dungNghe?.(); if (henQc) clearTimeout(henQc); if (henTv) clearInterval(henTv) })
+onBeforeUnmount(() => { dungNghe?.(); if (henQc) clearTimeout(henQc) })
 
 // ---- máy chủ trung tâm: thửa vừa được quy chủ (người khác, tab khác, hay chính trang này) → đọc lại thuộc tính của thửa đó (tờ đang mở:
 // GET /to; tờ khác ở lớp tất cả tờ: GET /nhieu-to) rồi vá như sau khi lưu; gom các sự kiện trong 0,5 giây vào một lượt
@@ -528,8 +499,8 @@ const chuaCo = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4" :class="{ 'bdk-tv': tv }">
-    <HangDiaBanTt v-if="!tv" :co-loi="!!loiTt" @doi="boDuLieuCu(true)" @thu-lai="thuLai" />
+  <div class="flex flex-col gap-4">
+    <HangDiaBanTt :co-loi="!!loiTt" @doi="boDuLieuCu(true)" @thu-lai="thuLai" />
     <HopThongBao v-if="loiTt" muc="error" :cau="loiTt" />
     <template v-else-if="tq">
       <!-- bố cục phẳng cũ / chưa có bộ / chưa có tờ: khung trống + lối sang mục Bộ bản đồ của trang Quản trị (không có trang đó: chỉ câu nhờ) -->
@@ -545,19 +516,17 @@ const chuaCo = computed(() => {
         <div class="flex flex-col gap-3">
           <HopThongBao v-if="tq.dang_doc" muc="info" :cau="`Đang đọc bản đồ${coQuanTri ? ' — tiến độ và nút dừng ở trang Quản trị, mục **Bộ bản đồ**' : ''}.`" />
           <div class="grid grid-cols-1 gap-3 lg:grid-cols-10">
-            <div class="relative flex min-w-0 flex-col gap-3" :class="tv ? 'lg:col-span-10' : 'lg:col-span-7'">
+            <div class="relative flex min-w-0 flex-col gap-3 lg:col-span-7">
               <HopThongBao v-for="(l, i) in loiTo" :key="i" muc="error" :cau="l" />
               <HopThongBao v-for="(l, i) in canhBaoTo" :key="`cb${i}`" muc="warning" :cau="l" />
               <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
-              <MapView v-else ref="ban" :du-lieu="duLieu" :cao="tv ? 860 : 560" :tv="tv" :dang-nap="dangTo ? `Đang đọc tờ ${to}…` : ''" :tat-ca-to="toTatCa"
+              <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" :dang-nap="dangTo ? `Đang đọc tờ ${to}…` : ''" :tat-ca-to="toTatCa"
                        :tim-chu="timChu" :ten-dia-ban="tenDiaBan" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" @mo-thua="moThua" />
-              <div v-if="tv && to" class="bdk-tv-to">TỜ {{ to }}<span v-if="!dangChayTv" class="bdk-tv-dung">⏸ tạm dừng</span></div>
-              <div v-if="tv" class="bdk-tv-goi-y">Remote: ← → tờ trước/sau · OK tạm dừng/tiếp tục</div>
             </div>
-            <div v-if="!tv" class="bdk-cot-phai flex min-w-0 flex-col gap-3 lg:col-span-3 lg:max-h-[780px] lg:overflow-y-auto lg:pr-1">
+            <div class="bdk-cot-phai flex min-w-0 flex-col gap-3 lg:col-span-3 lg:max-h-[780px] lg:overflow-y-auto lg:pr-1">
               <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
                        title="Ẩn bảng thửa (P) — bấm thửa hoặc nút bảng trên bản đồ để hiện lại" aria-label="Ẩn bảng thửa (P)" @click="ban?.datCot(false)" />
-              <div v-if="!tv" class="grid items-end gap-3" :class="phuList.length ? 'grid-cols-5' : 'grid-cols-1'">
+              <div class="grid items-end gap-3" :class="phuList.length ? 'grid-cols-5' : 'grid-cols-1'">
                 <UFormField v-if="haiCap" label="Cách xem" :class="phuList.length ? 'col-span-5' : ''">
                   <USelect v-model="cach" :items="LC_CACH" class="w-full" />
                 </UFormField>
@@ -572,10 +541,10 @@ const chuaCo = computed(() => {
                   <USelect :model-value="phamVi" :items="lcPhamVi" class="w-full" @update:model-value="doiPhamVi" />
                 </UFormField>
               </div>
-              <TheCanQuyChu v-if="!tv && qc && qc.co_buoc_1" ref="theQc" :dl="qc" :to-dang-xem="to" @mo-thua="moThua" />
+              <TheCanQuyChu v-if="qc && qc.co_buoc_1" ref="theQc" :dl="qc" :to-dang-xem="to" @mo-thua="moThua" />
               <div class="rounded-xl border border-[var(--gtdd-vien)] p-4">
                 <TheThua :p="chon" :phu-rieng="phuRieng" :bo="duLieu?.bo ?? null" :co-bo-phu="!!duLieu?.bo.phu" :cach="cachGui"
-                         :xu-dong="chon ? xuDongCuaThua(chon, duLieu?.xu_dong ?? []) : ''" :chi-xem="tv || !quyChuDuoc" :dich="nguon.dichQuyChu" :co-lich-su="!tv" @da-luu="onDaLuu"
+                         :xu-dong="chon ? xuDongCuaThua(chon, duLieu?.xu_dong ?? []) : ''" :chi-xem="!quyChuDuoc" :dich="nguon.dichQuyChu" :co-lich-su="true" @da-luu="onDaLuu"
                          @lich-su="xemLichSu" />
                 <LichSu v-if="lichSuThua" v-model:open="moLichSu" :tieu-de="`Lịch sử quy chủ — thửa ${lichSuThua.ma}`" :pham-vi="lichSuThua.phamVi" />
               </div>
@@ -590,11 +559,4 @@ const chuaCo = computed(() => {
 
 <style scoped>
 .bdk-dong { position: absolute; top: 6px; right: 10px; z-index: 1; }
-.bdk-tv { font-size: 20px; }
-.bdk-tv-to { position: absolute; top: 18px; left: 18px; z-index: 800; pointer-events: none;
-  background: rgb(0 0 0 / 72%); color: #fff; font-size: 64px; font-weight: 800; line-height: 1.1;
-  padding: 10px 28px; border-radius: 20px; }
-.bdk-tv-dung { font-size: 28px; font-weight: 600; margin-left: 18px; vertical-align: middle; }
-.bdk-tv-goi-y { position: absolute; right: 18px; bottom: 14px; z-index: 800; pointer-events: none;
-  background: rgb(0 0 0 / 55%); color: #fff; font-size: 18px; padding: 6px 14px; border-radius: 12px; }
 </style>
