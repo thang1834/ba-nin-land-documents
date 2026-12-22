@@ -532,6 +532,31 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `test_*so_xlsx*.py` không khớp file nào. Tên file,
    hàm công khai `so`/`main`, khóa thuộc tính sheet,
    nhãn chỗ lệch và câu in giữ nguyên.
+   Đợt 54 (22/12/2026): `trung_tam/phan_loai_phu.py` —
+   định danh nội bộ sang tiếng Anh (`_TAB_COLUMNS`/
+   `_TAB_WIDTHS`, `_text`/`_force_text`/`_header_columns`, tham số
+   `data`/`inside`/`outside`/`records`, biến `found`/
+   `records_found`/`header_row`/`columns`/`row`/`code`/
+   `cell`/`column`/`new_value`/`status`/`buffer`); selector
+   ánh xạ `phan_loai_phu` sang test `phan_loai_sheet`/
+   `phu_rust` thay glob `test_*phan_loai_phu*.py` không
+   khớp file nào. Tên file, hàm công khai `phu`/`main`,
+   hằng công khai parity Rust (`COT_MA`/`COT_SUA`/
+   `COT_HO_SO`/`TAB_QUY_CHU`/`TO_VANG`/`CHU_QUY_CHU`/
+   `CO`/`KHONG_THAY`/`NGOAI`),
+   khóa JSON vào (`can`/`ngoai`/`ho_so`), khóa kết quả
+   (`o`/`thua`/`thieu`/`ho_so`), tên cột/tab và chữ
+   trạng thái trên sheet giữ nguyên.
+   Đợt 58 (22/12/2026): `trung_tam/ung_dung.py` — định
+   danh nội bộ sang tiếng Anh (`ROUTERS`, tham số
+   `config`, biến `module`); selector ánh xạ `ung_dung`
+   sang test `bao_mat`/`cau_hinh` thay glob
+   `test_*ung_dung*.py` không khớp file nào. Tên file,
+   hàm công khai `tao_ung_dung`, thuộc tính
+   `app.state.cau_hinh`/`engine`/`nha_may_phien`/`cong`/
+   `kho_tep`/`drive_kho`/`nen`/`chuong_su_kien`/`so_do`,
+   thứ tự router/middleware và hành vi dựng app giữ
+   nguyên.
    Đợt 59 (22/12/2026): `trung_tam/anh_so.py` — định
    danh nội bộ sang tiếng Anh (`_compare_gt`/
    `_compare_cover`/`_compare_label`, tham số `session`/
@@ -575,6 +600,59 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `sua_sach`/`trang_thai`/`main`/`_dt` (parity Rust/test
    dùng), cờ CLI, khóa JSON/kết quả, câu in và hành vi
    đọc/đổi tên/nhường Rust giữ nguyên.
+   Đợt 61 (22/12/2026): `trung_tam/tripod.py` — định
+   danh nội bộ sang tiếng Anh (`STEP_SECONDS`/
+   `HEARTBEAT_SECONDS`/`COMMAND_TTL_SECONDS` kèm chỗ gọi
+   ở `routers/tripod.py`, `_NOW`/`_COMMAND_OPEN`/
+   `_CAPTURING`/`_READY`/`_CLEAR_COMMAND`, `_scope`/
+   `_update`/`_insert`, tham số `session`/`locality_id`/
+   `user_id`/`device`/`specs`/`device_id`/`command_id`/
+   `session_factory`/`result`/`error`/`kind`/`target`/
+   `label` kèm 2 chỗ gọi keyword `error=` ở router);
+   selector ánh xạ `tripod` sang test `tripod` +
+   `hai_tien_trinh` thay glob chỉ khớp test cửa Rust.
+   Tên file, hàm công khai `bat`/`tat`/`vao_cho`/`nhip`/
+   `hoi`/`lenh_cua`/`xong`/`xong_trong`/`tom_tat`/
+   `ra_lenh`/`ket_qua`/`bo`, cột bảng `tripod`, khóa
+   JSON và hạn chờ giữ nguyên.
+   Đợt 60 (22/12/2026): `trung_tam/lich_su.py` — định
+   danh nội bộ sang tiếng Anh (tham số `session`/`actor`
+   trong `dat`/`dat_viec`/`voi_nguon`/`_restore_context`,
+   mọi chỗ gọi truyền vị trí); selector glob
+   `test_*lich_su*.py` đã khớp test riêng nên không cần
+   ánh xạ. Tên file, hàm công khai `dat`/`dat_viec`/
+   `voi_nguon`, hằng `NGUON`, tham số khóa `nguon`/
+   `bo_them`/`user`, biến phiên CSDL `banin.*`, khóa
+   ngữ cảnh và hành vi đặt/khôi phục ngữ cảnh lịch sử
+   giữ nguyên.
+   Đợt 57 (22/12/2026): `trung_tam/viec_ton.py` + bản
+   Rust parity `tuyen/viec_ton.rs` — 4 hằng sang tiếng Anh
+   (`INTAKE_BACKLOG_DAYS`/`MAX_MY_JOBS`/
+   `BACKGROUND_JOB_TYPES`/`UNCONVERTED_STATUSES`) kèm chỗ
+   dùng ở test; selector glob `test_*viec_ton*.py` đã khớp
+   test riêng. Tên file, hàm công khai `tinh`, khóa JSON
+   (`may_tho`/`viec`/`ton`…), giá trị 3 ngày/5 việc và
+   hành vi đếm việc tồn giữ nguyên.
+   Đợt 56 (22/12/2026): `trung_tam/goi_ma.py` — định
+   danh nội bộ sang tiếng Anh (tham số `version_text`/
+   `entries`/`root`/`file_path`/`hashes`/`text`/`archive`/
+   `bin_names`/`source_zip`/`output_dir`/`kind`, biến
+   `line`/`name`/`size`/`listing`/`match`/`listing_bytes`/
+   `mismatch`/`infos`/`total_size`/`compressed_size`/
+   `seen`/`key`/`files`/`version_bytes`/`python_stamp`/
+   `label`/`rust_stamp`/`code_zip`/`python_zip`/
+   `rust_zip`/`written`/`stack`/`target`/`new_info`/
+   `source`/`target_stream`/`chunk`/`digest`/
+   `description`/`kind_dir`/`part`); selector glob
+   `test_*goi_ma*.py` đã khớp test riêng nên không cần
+   ánh xạ. Tên file, hằng/hàm/lớp công khai (`DAU_*`/
+   `TEN_*`/`THU_MUC_RUST`/`DONG_KE`/`PHAN`/`TRAN_GOI_*`/
+   `LOAI`/`TEP`, `LoiGoi`/`loai_goi`/`ma_nguon`/
+   `dau_python`/`dau_python_thu_muc`/`sha256_tep`/
+   `ghi_ke_rust`/`doc_ke_rust`/`ke_rust`/`tach_goi`/
+   `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
+   `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
+   ZIP tách, trần gói và câu lỗi giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
