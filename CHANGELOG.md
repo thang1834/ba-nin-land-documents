@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bỏ trang Bản đồ TV (`/lam-viec/ban_do_tv`, 22/12/2026,
+  Walter chốt không khả thi): gỡ trang trình chiếu chỉ xem,
+  mục điều hướng và phím tắt `g v`, logic remote/trình chiếu
+  luân phiên tờ (`tv-kiosk`), chế độ TV của trang Bản đồ,
+  `MapView`/Leaflet và CSS nhãn lớn. Trang Bản đồ thường giữ
+  nguyên tìm kiếm, chọn tờ/phạm vi, thẻ thửa, quy chủ, lịch sử
+  và phím tắt; không đổi API/CSDL. Test Vitest của kiosk TV
+  đã gỡ, danh sách trang và test xứ đồng cập nhật theo.
+
 - Tên tiếng Anh đợt 60 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/lich_su.py` chuyển định danh nội bộ sang
   tiếng Anh (tham số `session`/`actor` trong
