@@ -481,7 +481,9 @@ async fn giai_nen(tep_zip: &Path, ten_dv: &str, goc: &Path) -> Result<KqZip, Gia
 
 /// Tổng byte thực cộng dồn + một mục nữa có vượt trần tổng giải nén không (#1029; bằng trần thì chưa vượt).
 fn vuot_tran_tong(tong_thuc: u64, co_muc: u64, tran: u64) -> bool {
-    tong_thuc.saturating_add(co_muc) > tran
+    // checked_add: tong_thuc = u64::MAX, co_muc = 1, tran = u64::MAX vẫn là vượt trần
+    // (saturating_add cho MAX, không > MAX nên lọt).
+    tong_thuc.checked_add(co_muc).is_none_or(|tong| tong > tran)
 }
 
 /// `ingest.check_zip`: Ok(None) = chấp nhận; Ok(Some([lỗi…])) = từ chối; Err(()) = mở không được (gọi lại báo 500).
