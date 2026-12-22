@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 47 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/nhat_ky.py` chuyển định danh nội bộ sang
+  tiếng Anh (`_VIEW_LOCK`/`_VIEW_INSERT`, tham số
+  `session`/`actor`/`action`/`target`/`target_id`/`paper`/
+  `record`/`columns`, biến `after`/`sql`); glob selector
+  đã khớp `test_nhat_ky_du.py`/`test_nhat_ky_trang.py`/
+  `test_nhat_ky_xem.py`. Không đổi tên file, hàm công khai
+  parity Rust (`anh`/`ghi`/`ghi_xem`), hằng `KHOA_XEM`/
+  `CAU_XEM`, tham số khóa `truoc`/`sau`/`dia_ban_id`/`ma`,
+  cột bảng `nhat_ky`, khóa JSON `giay`/`ma` hay hành vi
+  ghi nhật ký/gộp lượt xem theo giờ.
 - Tên tiếng Anh đợt 46 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/kiem_office.py` chuyển định danh nội bộ sang
   tiếng Anh (`MAX_TOTAL_BYTES`/`MAX_ENTRY_BYTES`/
