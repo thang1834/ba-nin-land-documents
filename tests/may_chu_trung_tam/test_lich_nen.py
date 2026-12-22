@@ -44,7 +44,7 @@ def _chay_vong(mod, monkeypatch, nhip):
     ten = 'chay_luot' if mod is LBN else 'luot'
     monkeypatch.setattr(mod, ten, lambda a: lam.append(a))
     with pytest.raises(Thoi):
-        mod._vong(app)
+        (mod._loop if mod is LBN else mod._vong)(app)
     return len(lam)
 
 

@@ -51,6 +51,9 @@ TU_KHOA = {
     # dong_bo_tdp: glob test_*dong_bo_tdp*.py không khớp — đồng bộ TDP kiểm
     # qua test_dong_bo + trạng thái đơn (đợt 52)
     "dong_bo_tdp": ["dong_bo", "trang_thai_don"],
+    # lich_bao_cao_ngay: glob chỉ khớp test parity Rust, lịch 23:00 còn kiểm ở
+    # test tiến độ báo cáo ngày + lịch nền (đợt 75 #1045)
+    "lich_bao_cao_ngay": ["lich_bao_cao_ngay", "tien_do_bao_cao_ngay", "lich_nen"],
     # goi_ma (routers): tuyến bộ Rust máy thợ kiểm ở test ban_tho (đợt 95)
     "goi_ma": ["goi_ma", "ban_tho"],
     # tripod: glob test_*tripod*.py chỉ khớp test cửa Rust, trạng thái tripod
@@ -212,6 +215,11 @@ def chon(files):
             # kiểm zip-bomb Office: test ở gốc tests/, nhánh trung_tam generic
             # chỉ tìm tests/may_chu_trung_tam nên không khớp file nào (đợt 46)
             pytest.add("tests/test_kiem_office.py"); continue
+        if f == "trung_tam/routers/suc_khoe.py":
+            # sức khỏe: test cửa Rust ở may_chu_trung_tam + test bảo mật
+            # _is_internal ở gốc tests/ (đợt 80)
+            pytest.add("tests/may_chu_trung_tam/test_*suc_khoe*.py")
+            pytest.add("tests/test_bao_mat_1029_1033_1034.py"); continue
         if f.startswith("trung_tam/"):
             stem = f.split("/")[-1].removesuffix(".py")
             for kw in TU_KHOA.get(stem, [stem]):

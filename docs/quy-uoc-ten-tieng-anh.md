@@ -665,6 +665,46 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    đường dẫn, tham số truy vấn `trang`, khóa JSON
    (`trang`/`vi_tri`/`loi`…), mã/câu lỗi, header
    Cache-Control và hành vi ảnh trang giữ nguyên.
+   Đợt 80 (22/12/2026): `trung_tam/routers/suc_khoe.py`
+   — định danh nội bộ sang tiếng Anh (`VERSION_QUERY`,
+   `_is_internal`, biến `last`/`session`/`version` kèm
+   chỗ dùng ở test cửa Rust/test bảo mật và comment
+   parity Rust); selector ánh xạ `routers/suc_khoe`
+   sang test cửa Rust `suc_khoe` + test bảo mật gốc
+   thay glob generic thiếu test gốc. Tên file, tuyến
+   `/api/v1/suc-khoe`, handler `suc_khoe`, khóa JSON
+   `ok`/`ban_csdl`, quy tắc nội bộ và câu lỗi giữ
+   nguyên.
+   Đợt 79 (22/12/2026): `trung_tam/bao_cao_drive.py` —
+   định danh nội bộ sang tiếng Anh (`_locks_guard`/
+   `_locks`/`_lock_for`, `_read_memory`/`_write_memory`/
+   `_known_sheet`/`_find_sheet`/`_is_not_found`, tham số
+   `drive`/`key`/`locality_id`/`sheet_id`/`mark`/
+   `commune_name`/`sheet_name`/`version`/`store`/
+   `send_mail` kèm chỗ gọi keyword ở ba router, biến
+   `connection`/`known`/`query`/`content`/`data`/
+   `uploaded`/`folder`/`digest`/`viewers`/`permission`/
+   `permission_email`); selector glob
+   `test_*bao_cao_drive*.py` đã khớp test riêng nên không
+   cần ánh xạ. Tên file, hằng/hàm công khai parity Rust
+   (`KHOA_*`/`MIME_*`/`EMAIL`/`NHO_GIAY`, `url`/
+   `co_sheet`/`dong_bo_chung`/`dong_bo`/`nguoi_xem`/
+   `them_nguoi_xem`/`bo_nguoi_xem`), khóa properties
+   Drive, cột bảng `sheet_nho`, khóa JSON, tên khóa
+   chung và hành vi đồng bộ/chia sẻ Sheet giữ nguyên.
+   Đợt 75 (22/12/2026): `trung_tam/lich_bao_cao_ngay.py`
+   — định danh nội bộ sang tiếng Anh
+   (`RUST_COMMAND`/`RUST_TIMEOUT_SECONDS` kèm test
+   parity, `_loop`, tham số `now`/`locality_id`, biến
+   `slot`/`session`/`source`/`lines`/`result`/`binary`/
+   `server_binary`/`completed`/`exit_code`/`output`/
+   `error`/`done`/`line`/`entry`/`locality_ids`/
+   `results`/`acquired`/`wait_seconds`); selector ánh
+   xạ `lich_bao_cao_ngay` sang test parity Rust + tiến
+   độ báo cáo ngày + lịch nền. Tên file, hàm công khai,
+   hằng parity Rust (`GIO_CHAY`/`EMAIL`/`KHOA_LUOT`),
+   tên khóa lượt, giờ chạy 23:00, câu log và hành vi
+   lịch giữ nguyên.
    Đợt 99 (22/12/2026): `trung_tam/routers/nhap_don_phieu.py`
    — định danh nội bộ sang tiếng Anh
    (`MAX_CONCURRENT_READS`/`READ_WAIT_SECONDS`/

@@ -266,7 +266,7 @@ class DriveCham(GiaDrive):
 @pytest.fixture
 def nhu_hai_tien_trinh(monkeypatch):
     """Bỏ khóa trong tiến trình: chỉ còn khóa của PostgreSQL phân xử, như hai tiến trình."""
-    monkeypatch.setattr(BCD, '_khoa_cua', lambda khoa: threading.Lock())
+    monkeypatch.setattr(BCD, '_lock_for', lambda key: threading.Lock())
 
 
 def test_hai_tien_trinh_cung_tao_chi_mot_sheet(phien, engine_thu, nhu_hai_tien_trinh):
