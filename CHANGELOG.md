@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 76 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/doi_chieu_chu.py` chuyển định danh
+  nội bộ sang tiếng Anh (`NO_STORE_HEADERS`, `RowId`,
+  `_require_locality`, tham số `session`/
+  `actor`/`payload`/`replay`, biến `cached`); selector
+  ánh xạ `doi_chieu_chu` sang test `chu_don` thay glob
+  `test_*doi_chieu_chu*.py` không khớp file nào. Không
+  đổi tên file, tuyến/hàm endpoint, trường `ids`, khóa
+  JSON, quyền sửa, Idempotency-Key, header no-store hay
+  hành vi đối chiếu chủ.
 - Tên tiếng Anh đợt 73 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/vbdlis_cau_hinh.py` chuyển định danh nội bộ
   sang tiếng Anh (`RECEIPT_NUMBER_MODES`/`OWNER_TYPES`/

@@ -653,6 +653,15 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 76 (22/12/2026): `trung_tam/routers/doi_chieu_chu.py`
+   — định danh nội bộ sang tiếng Anh (`NO_STORE_HEADERS`,
+   `RowId`, `_require_locality`, tham số
+   `session`/`actor`/`payload`/`replay`, biến `cached`);
+   selector ánh xạ `doi_chieu_chu` sang test `chu_don`
+   thay glob `test_*doi_chieu_chu*.py` không khớp file
+   nào. Tên file, tuyến/hàm endpoint, trường `ids`,
+   khóa JSON, quyền sửa, Idempotency-Key, header
+   no-store và hành vi đối chiếu chủ giữ nguyên.
    Đợt 73 (22/12/2026): `trung_tam/vbdlis_cau_hinh.py` —
    định danh nội bộ sang tiếng Anh
    (`RECEIPT_NUMBER_MODES`/`OWNER_TYPES`/
