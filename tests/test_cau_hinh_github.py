@@ -132,6 +132,35 @@ def test_dong_bo_project_dung_status_tieng_anh():
     assert "'Chờ CI'" not in wf and "'Xong'" not in wf
 
 
+def test_dong_bo_project_pat_thieu_quyen_projects_canh_bao_khong_do():
+    # 23/12/2026: secret TU_DONG_HOA_PAT có tồn tại nhưng PAT thiếu quyền
+    # Account Projects read/write, nên nhánh "chưa có secret thì dừng êm"
+    # không kích và GraphQL ném lỗi quyền -> run đỏ giả ở mọi PR mở/gộp.
+    # Cả 3 lệnh GraphQL phải nằm trong try/catch: lỗi quyền (403 /
+    # "Resource not accessible" / FORBIDDEN) thì warning rõ + dừng êm,
+    # lỗi khác (kể cả rate limit dạng 403) vẫn ném ra để run đỏ thật.
+    wf = (ROOT / ".github/workflows/dong-bo-project.yml").read_text(
+        encoding="utf-8")
+    vi_tri_try = wf.index("try {")
+    vi_tri_catch = wf.index("} catch (error) {")
+    vi_tri_graphql = [m.start() for m in re.finditer(r"github\.graphql\(", wf)]
+    assert len(vi_tri_graphql) == 3
+    assert all(vi_tri_try < v < vi_tri_catch for v in vi_tri_graphql)
+    nhanh_catch = wf[vi_tri_catch:]
+    # nhận diện lỗi quyền đủ ba dấu hiệu, loại trừ rate limit trước
+    assert "status === 403" in nhanh_catch
+    assert "resource not accessible|forbidden|permission" in nhanh_catch
+    assert "e?.type === 'FORBIDDEN'" in nhanh_catch
+    assert "!/rate limit/i.test(detail)" in nhanh_catch
+    # lỗi không phải quyền: ném lại nguyên vẹn, không nuốt thành xanh
+    assert "if (!isPermissionError) throw error;" in nhanh_catch
+    # lỗi quyền: warning nói rõ thiếu quyền + bookkeeping tay, rồi dừng êm
+    assert "core.warning(" in nhanh_catch
+    assert "thiếu quyền Projects" in nhanh_catch
+    assert "bookkeeping tay" in nhanh_catch
+    assert "core.setFailed" not in wf
+
+
 def test_dung_dist_mo_pr_khong_day_thang_main():
     # Walter 21/12/2026: Protect main bắt PR + Kiểm nhanh; dung-dist đẩy
     # thẳng main bằng GITHUB_TOKEN sẽ bị ruleset chặn. Workflow phải đẩy

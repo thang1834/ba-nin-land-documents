@@ -30,6 +30,15 @@ giải quyết cả hai:
 Chưa có secret: đồng bộ Project bỏ qua êm; cập nhật branch vẫn chạy nhưng
 Kiểm nhanh không tự chạy lại (workflow comment nhắc trong PR).
 
+Secret có nhưng PAT thiếu quyền Account Projects read/write (mục 4 trên):
+`dong-bo-project.yml` bắt lỗi quyền GraphQL (403 / "Resource not
+accessible" / `FORBIDDEN`), báo warning vàng rõ "PAT thiếu quyền Projects,
+bỏ qua đồng bộ, bookkeeping tay" rồi dừng êm — job xanh, không còn đỏ giả
+ở mọi PR mở/gộp (23/12/2026). Lỗi khác (mạng, rate limit, Project/field
+đổi) vẫn làm run đỏ thật. Trong lúc chưa cấp quyền, bookkeeping Project #8
+làm tay qua browser; cấp đủ quyền Projects cho PAT thì đồng bộ tự chạy
+lại, không cần sửa code.
+
 ## Tắt khẩn cấp
 
 Actions → chọn workflow → ⋯ → Disable workflow. Tắt từng cái độc lập,
