@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 91 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/ra_soat_anh.py` chuyển định danh nội
+  bộ sang tiếng Anh (`IMAGE_CACHE_SECONDS`/`DEFAULT_SIZE`,
+  `_store`/`_pages`, tham số `session`/`user`, biến
+  `store`/`record`/`batch`/`pages`/`cell_source`/
+  `cell_frame`/`review`/`result`/`index`/`page`/`error`/
+  `width`/`height`/`positions`/`data`); selector ánh xạ
+  `ra_soat_anh` sang test `ra_soat_anh` + `ho_so` (glob
+  chỉ khớp test cửa Rust); chú thích parity Rust trỏ tên
+  mới. Không đổi tên file, handler `trang_anh`/`anh`,
+  đường dẫn, tham số truy vấn `trang`, khóa JSON, mã/câu
+  lỗi, header Cache-Control hay hành vi ảnh trang.
 - Tên tiếng Anh đợt 80 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/suc_khoe.py` chuyển định danh nội
   bộ sang tiếng Anh (`CAU_BAN` → `VERSION_QUERY`,
