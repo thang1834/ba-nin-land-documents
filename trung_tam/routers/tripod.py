@@ -4,7 +4,7 @@ tính đã chọn, không ai chạm điện thoại cho từng ảnh.
 
 Mỗi (địa bàn, tài khoản) một điện thoại tripod: điện thoại và app máy tính đăng nhập CÙNG tài khoản (ghép bằng mã như đơn đang mở) — máy
 tính của người khác không ra lệnh cho điện thoại của mình. Trạng thái ở bảng tripod (trung_tam/tripod.py), quy tắc của lớp Tripod trong
-scripts/may_chu/tripod.py: long-poll, một lệnh một lúc, đích của ảnh nằm trong lệnh. Lượt chờ không giữ kết nối CSDL: mỗi KT.BUOC giây hỏi
+scripts/may_chu/tripod.py: long-poll, một lệnh một lúc, đích của ảnh nằm trong lệnh. Lượt chờ không giữ kết nối CSDL: mỗi KT.STEP_SECONDS giây hỏi
 một câu ngắn ở nhóm SO_LUONG luồng riêng.
 
 Điện thoại (quyền sửa ở địa bàn):
@@ -122,7 +122,7 @@ async def lenh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: 
     await run_in_threadpool(_vao_cho, phien, ai, id_)
     nha_may = request.app.state.nha_may_phien
     luc = time.monotonic()
-    han, nhip, nghe = luc + TP.CHO_LENH, luc + KT.NHIP_GIAY, luc + NGHE_NGAT_GIAY
+    han, nhip, nghe = luc + TP.CHO_LENH, luc + KT.HEARTBEAT_SECONDS, luc + NGHE_NGAT_GIAY
     while True:
         la, l = await _o_luong(nha_may, KT.hoi, *cua)
         luc = time.monotonic()
@@ -130,12 +130,12 @@ async def lenh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: 
             break
         if luc >= nhip:
             await _o_luong(nha_may, KT.nhip, *cua)
-            nhip = luc + KT.NHIP_GIAY
+            nhip = luc + KT.HEARTBEAT_SECONDS
         if luc >= nghe:
             if await request.is_disconnected():
                 break
             nghe = luc + NGHE_NGAT_GIAY
-        await asyncio.sleep(KT.BUOC)
+        await asyncio.sleep(KT.STEP_SECONDS)
     await _o_luong(nha_may, KT.nhip, *cua)
     if not la:
         raise LoiApi(409, 'bi_thay', TP.CAU_BI_THAY)
@@ -183,7 +183,7 @@ def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
             kq['ho_so'] = _json(phien, h, ai)
     except LoiApi as e:
         phien.rollback()
-        KT.xong(nha_may, lenh_id, loi=e.loi)
+        KT.xong(nha_may, lenh_id, error=e.loi)
         raise
     if VIEC.nen_qua_hang():
         KT.xong_trong(phien, lenh_id, kq)          # cùng commit với ảnh: máy tính thấy xong là thấy trang mới, API chết sau commit không mất
@@ -209,7 +209,7 @@ def bao_loi(lenh_id: str, vao: LoiVao, request: Request, ai: NguoiHienTai = DANG
     db = phien.execute(select(KT.T.dia_ban_id).where(KT.T.lenh_id == lenh_id)).scalar()
     NK.ghi(phien, ai, 'loi', DOI_TUONG, sau={'chup': l.get('nhan'), 'loi': cau}, dia_ban_id=db)
     nha(phien)
-    KT.xong(request.app.state.nha_may_phien, lenh_id, loi='Điện thoại tripod không chụp được: ' + cau)
+    KT.xong(request.app.state.nha_may_phien, lenh_id, error='Điện thoại tripod không chụp được: ' + cau)
     return {'ok': True}
 
 
@@ -283,7 +283,7 @@ async def chup(id_: int, vao: ChupVao, request: Request, ai: NguoiHienTai = DANG
                 break
             if time.monotonic() >= han:
                 raise LoiApi(504, 'khong_tra_loi', TP.CAU_KHONG_TRA_LOI)
-            await asyncio.sleep(KT.BUOC)
+            await asyncio.sleep(KT.STEP_SECONDS)
     finally:
         await _o_luong(nha_may, KT.bo, lenh_id)
     if loi:
