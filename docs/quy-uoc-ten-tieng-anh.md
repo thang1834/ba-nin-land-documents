@@ -532,6 +532,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `test_*so_xlsx*.py` không khớp file nào. Tên file,
    hàm công khai `so`/`main`, khóa thuộc tính sheet,
    nhãn chỗ lệch và câu in giữ nguyên.
+   Đợt 59 (22/12/2026): `trung_tam/anh_so.py` — định
+   danh nội bộ sang tiếng Anh (`_compare_gt`/
+   `_compare_cover`/`_compare_label`, tham số `session`/
+   `params`/`worker`/`first`/`second`/`measures`/`days`,
+   biến `page_id`/`open_job`/`logs`/`server`/`status`/
+   `result`/`query`/`section`/`row`/`detail`); selector
+   glob `test_*anh_so*.py` đã khớp test riêng nên không
+   cần ánh xạ. Tên file, hằng/hàm công khai, khóa
+   JSON/kết quả, cột CSDL, câu in và hành vi so/dọn
+   việc giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

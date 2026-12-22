@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 59 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/anh_so.py` chuyển định danh nội bộ sang
+  tiếng Anh (`_compare_gt`/`_compare_cover`/
+  `_compare_label`, tham số `session`/`params`/`worker`/
+  `first`/`second`/`measures`/`days`, biến `page_id`/
+  `open_job`/`logs`/`server`/`status`/`result`/`query`/
+  `section`/`row`/`detail`); selector glob
+  `test_*anh_so*.py` đã khớp test riêng nên không cần
+  ánh xạ. Không đổi tên file, hằng/hàm công khai
+  (`NGUONG_*`/`SAT_*`/`GIO_VN`/`lech_goc`/`sat_nguong`/
+  `so`/`don`/`main`), khóa JSON/kết quả, cột CSDL, câu
+  in hay hành vi so/dọn việc.
 - Tên tiếng Anh đợt 55 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/tai_len.py` chuyển định danh nội bộ còn lại
   sang tiếng Anh (tham số `hau_to` → `suffix` kèm 2 chỗ

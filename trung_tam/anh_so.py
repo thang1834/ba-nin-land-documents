@@ -44,146 +44,146 @@ GIO_VN = ZoneInfo('Asia/Ho_Chi_Minh')         # đếm "số ngày có lượt s
 SAT_SANG = 10                                # 'sang' trong ±10 mức ngưỡng (100–120): sát ngưỡng tối
 
 
-def lech_goc(a, b):
+def lech_goc(first, second):
     """Lệch lớn nhất giữa hai bộ góc [[x, y] × 4] (0–1); một bên None → None; sai dạng → 1.0 (lệch hẳn)."""
-    if not a or not b:
+    if not first or not second:
         return None
     try:
-        return max(abs(float(p[i]) - float(q[i])) for p, q in zip(a, b, strict=True) for i in (0, 1))
+        return max(abs(float(left[i]) - float(right[i])) for left, right in zip(first, second, strict=True) for i in (0, 1))
     except (TypeError, ValueError, IndexError):
         return 1.0
 
 
-def _gt(phien, ts, mt):
-    trang = ts.get('trang_id')
-    mo = phien.execute(select(M.Viec.id).where(M.Viec.khoa_trung == f'do_gt:{trang}', M.Viec.trang_thai.in_(('cho', 'dang_lam')))).first()
-    if mo is not None:
+def _compare_gt(session, params, worker):
+    page_id = params.get('trang_id')
+    open_job = session.execute(select(M.Viec.id).where(M.Viec.khoa_trung == f'do_gt:{page_id}', M.Viec.trang_thai.in_(('cho', 'dang_lam')))).first()
+    if open_job is not None:
         return 'cho', {}
-    nk = [x for x in phien.execute(select(M.NhatKy.sau).where(M.NhatKy.hanh_dong == 'tu_do_gt', M.NhatKy.doi_tuong == 'tn_ho_so',
-                                                              M.NhatKy.doi_tuong_id == str(ts.get('ho_so_id')))
-                                   .order_by(M.NhatKy.id.desc())).scalars() if isinstance(x, dict) and x.get('trang') == trang]
-    if not nk:
-        t, h = phien.get(M.TnTrang, trang), phien.get(M.TnHoSo, ts.get('ho_so_id'))
-        sha = phien.get(M.Tep, t.tep_id).sha256 if t is not None else None
-        if (h is None or t is None or h.trang_thai in ('da_chuyen', 'huy') or t.goc is not None or t.xoay
-                or sha != (ts.get('tep') or [None])[0]):
+    logs = [x for x in session.execute(select(M.NhatKy.sau).where(M.NhatKy.hanh_dong == 'tu_do_gt', M.NhatKy.doi_tuong == 'tn_ho_so',
+                                                              M.NhatKy.doi_tuong_id == str(params.get('ho_so_id')))
+                                   .order_by(M.NhatKy.id.desc())).scalars() if isinstance(x, dict) and x.get('trang') == page_id]
+    if not logs:
+        page, record = session.get(M.TnTrang, page_id), session.get(M.TnHoSo, params.get('ho_so_id'))
+        sha = session.get(M.Tep, page.tep_id).sha256 if page is not None else None
+        if (record is None or page is None or record.trang_thai in ('da_chuyen', 'huy') or page.goc is not None or page.xoay
+                or sha != (params.get('tep') or [None])[0]):
             return 'bo_qua', {}
-    py = nk[0] if nk else {}
-    py_goc, py_xoay = py.get('goc_tu_do'), int(py.get('xoay_tu_do') or 0)
-    mt_goc, mt_xoay = mt.get('goc'), mt.get('xoay')          # xoay None: máy thợ không chắc chiều thẻ (mã QR không giải được) → lệch
-    l = lech_goc(py_goc, mt_goc)
-    goc_dat = (bool(py_goc) == bool(mt_goc)) and (l is None or l <= NGUONG_GOC)
-    tt = 'lech' if not goc_dat else 'khong_chac' if mt_xoay is None else 'dat' if py_xoay == int(mt_xoay) else 'lech'
-    return tt, {'may_chu': {'goc': py_goc, 'xoay': py_xoay}, 'may_tho': {'goc': mt_goc, 'xoay': mt_xoay}, 'lech_goc': l}
+    server = logs[0] if logs else {}
+    server_corners, server_rotation = server.get('goc_tu_do'), int(server.get('xoay_tu_do') or 0)
+    worker_corners, worker_rotation = worker.get('goc'), worker.get('xoay')          # xoay None: máy thợ không chắc chiều thẻ (mã QR không giải được) → lệch
+    diff = lech_goc(server_corners, worker_corners)
+    corners_match = (bool(server_corners) == bool(worker_corners)) and (diff is None or diff <= NGUONG_GOC)
+    status = 'lech' if not corners_match else 'khong_chac' if worker_rotation is None else 'dat' if server_rotation == int(worker_rotation) else 'lech'
+    return status, {'may_chu': {'goc': server_corners, 'xoay': server_rotation}, 'may_tho': {'goc': worker_corners, 'xoay': worker_rotation}, 'lech_goc': diff}
 
 
-def _bia(phien, ts, mt):
-    h = phien.get(M.TnHoSo, ts.get('ho_so_id'))
-    if h is None or h.bia_rev != ts.get('bia_rev'):
+def _compare_cover(session, params, worker):
+    record = session.get(M.TnHoSo, params.get('ho_so_id'))
+    if record is None or record.bia_rev != params.get('bia_rev'):
         return 'bia_doi', {}
-    mo = phien.execute(select(M.Viec.id).where(M.Viec.khoa_trung == f'doc_bia:{h.id}', M.Viec.trang_thai.in_(('cho', 'dang_lam')))).first()
-    if mo is not None:
+    open_job = session.execute(select(M.Viec.id).where(M.Viec.khoa_trung == f'doc_bia:{record.id}', M.Viec.trang_thai.in_(('cho', 'dang_lam')))).first()
+    if open_job is not None:
         return 'cho', {}
-    py, may = h.ma_goi_y or '', mt.get('ma') or ''
-    if mt.get('khong_chac'):                                 # bản Rust không chắc đọc trùng bản Python: máy chủ giữ phần việc này
-        return 'khong_chac', {'may_chu': py}
-    return ('dat' if py == may else 'lech'), {'may_chu': py, 'may_tho': may}
+    server, worker_code = record.ma_goi_y or '', worker.get('ma') or ''
+    if worker.get('khong_chac'):                                 # bản Rust không chắc đọc trùng bản Python: máy chủ giữ phần việc này
+        return 'khong_chac', {'may_chu': server}
+    return ('dat' if server == worker_code else 'lech'), {'may_chu': server, 'may_tho': worker_code}
 
 
-def sat_nguong(d):
+def sat_nguong(measures):
     """Số đo {net, sang} (một bên) có nằm sát ngưỡng mờ / tối không."""
     try:
-        return abs(float(d['net']) - NGUONG_NET) <= SAT_NET * NGUONG_NET or abs(float(d['sang']) - NGUONG_TOI) <= SAT_SANG
+        return abs(float(measures['net']) - NGUONG_NET) <= SAT_NET * NGUONG_NET or abs(float(measures['sang']) - NGUONG_TOI) <= SAT_SANG
     except (KeyError, TypeError, ValueError):
         return False
 
 
-def _nhan(kq):
+def _compare_label(result):
     """ket_qua của việc so `nhan` → ('dat' | 'lech', chi tiết, sát ngưỡng?)."""
-    py, rs = kq.get('may_chu') or {}, kq.get('rust')
-    sat = sat_nguong(py) or (rs is not None and sat_nguong(rs))
-    tt = 'dat' if rs is not None and sorted(py.get('nhan') or []) == sorted(rs.get('nhan') or []) else 'lech'
-    return tt, {'may_chu': py, 'rust': rs, 'sat_nguong': sat}, sat
+    server, rust = result.get('may_chu') or {}, result.get('rust')
+    near = sat_nguong(server) or (rust is not None and sat_nguong(rust))
+    status = 'dat' if rust is not None and sorted(server.get('nhan') or []) == sorted(rust.get('nhan') or []) else 'lech'
+    return status, {'may_chu': server, 'rust': rust, 'sat_nguong': near}, near
 
 
-def so(phien, tu=None):
+def so(session, tu=None):
     """→ {'gt' | 'bia': {'dat', 'lech', 'khong_chac', 'cho', 'bia_doi', 'bo_qua'}, 'nhan': {'dat', 'lech', 'sat', 'ngay'}: số việc (sat:
     số việc có số đo sát ngưỡng, ngay: số ngày có lượt so), 'ca_lech': [{viec_id, muc, ho_so_id, trang_id, …}], 'ca_sat': [… việc `nhan`
     sát ngưỡng]}."""
-    kq = {m: {'dat': 0, 'lech': 0, 'khong_chac': 0, 'cho': 0, 'bia_doi': 0, 'bo_qua': 0} for m in ('gt', 'bia')}
-    kq['nhan'] = {'dat': 0, 'lech': 0, 'sat': 0, 'ngay': 0}
-    ngay = set()
-    ca, ca_sat = [], []
-    cau = select(M.Viec).where(M.Viec.loai == LOAI_SO, M.Viec.trang_thai == 'xong', M.Viec.tham_so['so'].as_boolean().is_(True))
+    result = {section: {'dat': 0, 'lech': 0, 'khong_chac': 0, 'cho': 0, 'bia_doi': 0, 'bo_qua': 0} for section in ('gt', 'bia')}
+    result['nhan'] = {'dat': 0, 'lech': 0, 'sat': 0, 'ngay': 0}
+    days = set()
+    mismatches, near_cases = [], []
+    query = select(M.Viec).where(M.Viec.loai == LOAI_SO, M.Viec.trang_thai == 'xong', M.Viec.tham_so['so'].as_boolean().is_(True))
     if tu is not None:
-        cau = cau.where(M.Viec.xong_luc >= tu)
-    for v in phien.execute(cau.order_by(M.Viec.id)).scalars():
-        ts, mt = v.tham_so or {}, ((v.ket_qua or {}).get('may_tho') or {})
-        muc = ts.get('muc')
-        if muc not in kq:
+        query = query.where(M.Viec.xong_luc >= tu)
+    for job in session.execute(query.order_by(M.Viec.id)).scalars():
+        params, worker = job.tham_so or {}, ((job.ket_qua or {}).get('may_tho') or {})
+        section = params.get('muc')
+        if section not in result:
             continue
-        dong = {'viec_id': v.id, 'muc': muc, 'ho_so_id': ts.get('ho_so_id'), 'trang_id': ts.get('trang_id')}
-        if muc == 'nhan':
-            tt, ct, sat = _nhan(v.ket_qua or {})
-            kq['nhan'][tt] += 1
-            if v.xong_luc is not None:                   # ngày theo giờ Việt Nam: lượt 00:00–07:00 không tính sang ngày trước (UTC)
-                ngay.add(v.xong_luc.astimezone(GIO_VN).date())
-            if sat:
-                kq['nhan']['sat'] += 1
-                ca_sat.append({**dong, **ct})
-            if tt == 'lech' and not sat:
-                ca.append({**dong, **ct})
+        row = {'viec_id': job.id, 'muc': section, 'ho_so_id': params.get('ho_so_id'), 'trang_id': params.get('trang_id')}
+        if section == 'nhan':
+            status, detail, near = _compare_label(job.ket_qua or {})
+            result['nhan'][status] += 1
+            if job.xong_luc is not None:                   # ngày theo giờ Việt Nam: lượt 00:00–07:00 không tính sang ngày trước (UTC)
+                days.add(job.xong_luc.astimezone(GIO_VN).date())
+            if near:
+                result['nhan']['sat'] += 1
+                near_cases.append({**row, **detail})
+            if status == 'lech' and not near:
+                mismatches.append({**row, **detail})
             continue
-        tt, ct = (_gt if muc == 'gt' else _bia)(phien, ts, mt)
-        kq[muc][tt] += 1
-        if tt == 'lech':
-            ca.append({**dong, **ct})
-    kq['nhan']['ngay'] = len(ngay)
-    return {**kq, 'ca_lech': ca, 'ca_sat': ca_sat}
+        status, detail = (_compare_gt if section == 'gt' else _compare_cover)(session, params, worker)
+        result[section][status] += 1
+        if status == 'lech':
+            mismatches.append({**row, **detail})
+    result['nhan']['ngay'] = len(days)
+    return {**result, 'ca_lech': mismatches, 'ca_sat': near_cases}
 
 
-def don(phien, ngay):
+def don(session, days):
     """Xóa việc so (anh_trang, tham_so.so) đã xong / lỗi / hủy từ `ngay` ngày trước trở về trước → số việc đã xóa. Việc so chỉ để đếm
     trong tuần chạy song song — mỗi trang GT / mỗi lần đổi bìa một dòng, không dọn thì bảng viec dài mãi."""
     from datetime import timedelta
 
     from sqlalchemy import delete, func
-    dk = [M.Viec.loai == LOAI_SO, M.Viec.tham_so['so'].as_boolean().is_(True), M.Viec.trang_thai.in_(('xong', 'loi', 'huy'))]
-    if ngay > 0:                                     # 0: mọi việc so đã kết thúc, không xét giờ
-        dk.append(func.coalesce(M.Viec.xong_luc, M.Viec.tao_luc) <= func.now() - timedelta(days=ngay))
-    return phien.execute(delete(M.Viec).where(*dk)).rowcount
+    conditions = [M.Viec.loai == LOAI_SO, M.Viec.tham_so['so'].as_boolean().is_(True), M.Viec.trang_thai.in_(('xong', 'loi', 'huy'))]
+    if days > 0:                                     # 0: mọi việc so đã kết thúc, không xét giờ
+        conditions.append(func.coalesce(M.Viec.xong_luc, M.Viec.tao_luc) <= func.now() - timedelta(days=days))
+    return session.execute(delete(M.Viec).where(*conditions)).rowcount
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog='python -m trung_tam.anh_so', description='So kết quả ảnh của máy thợ với máy chủ (tuần chạy song song).')
-    ap.add_argument('--tu', type=date.fromisoformat, help='chỉ việc xong từ ngày này (YYYY-MM-DD)')
-    ap.add_argument('--chi-tiet', action='store_true', help='in từng ca lệch')
-    ap.add_argument('--don', type=int, metavar='NGAY', help='xóa việc so đã kết thúc từ NGAY ngày trước (0 = mọi việc so đã kết thúc — sau '
+    parser = argparse.ArgumentParser(prog='python -m trung_tam.anh_so', description='So kết quả ảnh của máy thợ với máy chủ (tuần chạy song song).')
+    parser.add_argument('--tu', type=date.fromisoformat, help='chỉ việc xong từ ngày này (YYYY-MM-DD)')
+    parser.add_argument('--chi-tiet', action='store_true', help='in từng ca lệch')
+    parser.add_argument('--don', type=int, metavar='NGAY', help='xóa việc so đã kết thúc từ NGAY ngày trước (0 = mọi việc so đã kết thúc — sau '
                     'tuần chạy song song) rồi thoát')
-    a = ap.parse_args(argv)
-    if a.don is not None:
-        with Session(tao_engine(CauHinh.tu_moi_truong().db_url)) as p, p.begin():
-            print(f'Đã xóa {don(p, max(a.don, 0))} việc so.')
+    args = parser.parse_args(argv)
+    if args.don is not None:
+        with Session(tao_engine(CauHinh.tu_moi_truong().db_url)) as session, session.begin():
+            print(f'Đã xóa {don(session, max(args.don, 0))} việc so.')
         return 0
-    with Session(tao_engine(CauHinh.tu_moi_truong().db_url)) as p:
-        kq = so(p, a.tu)
-    for muc, ten in (('gt', 'Dò thẻ GT'), ('bia', 'Đọc mã bìa')):
-        d = kq[muc]
-        tong = d['dat'] + d['lech']
-        ty = f'{d["dat"] * 100 / tong:.1f} %' if tong else '—'
-        print(f'{ten}: đạt {d["dat"]} / {tong} ({ty}), lệch {d["lech"]}, góc đạt mà máy thợ không chắc chiều {d["khong_chac"]}, '
-              f'chờ máy chủ {d["cho"]}, bìa đổi {d["bia_doi"]}, máy chủ bỏ qua trang {d["bo_qua"]}')
-    d = kq['nhan']
-    tong = d['dat'] + d['lech']
-    ty = f'{d["dat"] * 100 / tong:.1f} %' if tong else '—'
-    print(f'Nhãn mờ / tối (byte gốc, bản Rust): trùng {d["dat"]} / {tong} ({ty}), lệch {d["lech"]}, số đo sát ngưỡng {d["sat"]}, '
-          f'{d["ngay"]} ngày có lượt so')
-    if a.chi_tiet:
-        for c in kq['ca_lech']:
-            print(json.dumps(c, ensure_ascii=False))
-        for c in kq['ca_sat']:
-            print('sát ngưỡng:', json.dumps(c, ensure_ascii=False))
-    return 1 if kq['ca_lech'] else 0
+    with Session(tao_engine(CauHinh.tu_moi_truong().db_url)) as session:
+        result = so(session, args.tu)
+    for section, label in (('gt', 'Dò thẻ GT'), ('bia', 'Đọc mã bìa')):
+        counts = result[section]
+        total = counts['dat'] + counts['lech']
+        rate = f'{counts["dat"] * 100 / total:.1f} %' if total else '—'
+        print(f'{label}: đạt {counts["dat"]} / {total} ({rate}), lệch {counts["lech"]}, góc đạt mà máy thợ không chắc chiều {counts["khong_chac"]}, '
+              f'chờ máy chủ {counts["cho"]}, bìa đổi {counts["bia_doi"]}, máy chủ bỏ qua trang {counts["bo_qua"]}')
+    counts = result['nhan']
+    total = counts['dat'] + counts['lech']
+    rate = f'{counts["dat"] * 100 / total:.1f} %' if total else '—'
+    print(f'Nhãn mờ / tối (byte gốc, bản Rust): trùng {counts["dat"]} / {total} ({rate}), lệch {counts["lech"]}, số đo sát ngưỡng {counts["sat"]}, '
+          f'{counts["ngay"]} ngày có lượt so')
+    if args.chi_tiet:
+        for case in result['ca_lech']:
+            print(json.dumps(case, ensure_ascii=False))
+        for case in result['ca_sat']:
+            print('sát ngưỡng:', json.dumps(case, ensure_ascii=False))
+    return 1 if result['ca_lech'] else 0
 
 
 if __name__ == '__main__':
