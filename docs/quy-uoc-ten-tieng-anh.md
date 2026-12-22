@@ -344,6 +344,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    công khai (`Form`/`nhan`/`cac_khuc`/`than_tam`), tham số
    khóa `hau_to`, tiền tố tệp tạm `banin_than_`, câu lỗi và
    vị trí lỗi `('body', …)` giữ nguyên.
+   Đợt 37 (22/12/2026): `scripts/lenh_rust.py` — định danh
+   nội bộ sang tiếng Anh (`ENV_NAME`/`ENV_FILE`,
+   `_no_window`, tham số `name`/`args`/`root`, biến
+   `binary`/`code`); test cập nhật thuộc tính
+   `ENV_NAME`/`ENV_FILE`. Tên file, hàm/hằng công khai
+   (`LENH`/`NHUONG`/`MA_NHUONG`/`MA_NHUONG_TIEP`/
+   `nhi_phan`/`chay_lenh`/`lenh`/`chay_boc`/`main`), biến
+   môi trường `BANIN_LENH_RUST`/`BANIN_LENH_RUST_TEP`/
+   `BANIN_LENH_NHUONG`, tên lệnh Rust, mã nhường 75/76 và
+   câu cảnh báo giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

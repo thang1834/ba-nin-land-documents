@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 37 theo mô-đun (#1045, 22/12/2026):
+  `scripts/lenh_rust.py` chuyển định danh nội bộ sang tiếng
+  Anh (`ENV_NAME`/`ENV_FILE`, `_no_window`, tham số
+  `name`/`args`/`root`, biến `binary`/`code`); test cập nhật
+  thuộc tính `ENV_NAME`/`ENV_FILE`. Không đổi tên file, hàm/
+  hằng công khai (`LENH`/`NHUONG`/`MA_NHUONG`/
+  `MA_NHUONG_TIEP`/`nhi_phan`/`chay_lenh`/`lenh`/`chay_boc`/
+  `main`), biến môi trường `BANIN_LENH_RUST`/
+  `BANIN_LENH_RUST_TEP`/`BANIN_LENH_NHUONG`, tên lệnh Rust,
+  mã nhường 75/76 và câu cảnh báo.
+
 - Tên tiếng Anh đợt 34 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/tai_len.py` chuyển định danh nội bộ sang tiếng
   Anh (`_validate`, tham số `model`/`path`/`limit`/
