@@ -29,6 +29,216 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   ánh xạ. Không đổi tên file, tuyến/hàm endpoint, lớp/
   trường thân yêu cầu, tham số truy vấn `bao_cao`, khóa
   JSON, quyền xem/sửa, Idempotency-Key hay hành vi hai sổ.
+- Tên tiếng Anh đợt 95 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/goi_ma.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_NOT_RELEASED`, tham số phụ thuộc
+  `_user`, biến `package`/`bundle`/`metadata`/`result`/
+  `key`/`part`/`entry`); selector ánh xạ `goi_ma` sang
+  test `goi_ma`/`ban_tho` để phủ tuyến bộ Rust máy thợ.
+  Không đổi tên file, tuyến/handler, tham số đường dẫn
+  `loai`/`ten`/`ban`, khóa JSON, header hay câu lỗi.
+- Tên tiếng Anh đợt 93 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/quan_tri_ban_do.py` chuyển định
+  danh nội bộ sang tiếng Anh (`CODE_QUERY`/
+  `SET_COLOR_PATTERN`, `_require_locality`, tham số
+  `session`/`user`/`payload`, biến `locality`/`job`/
+  `sheet_number`); selector glob
+  `test_*quan_tri_ban_do*.py` đã khớp test riêng nên
+  không cần ánh xạ. Không đổi tên file, route, tên
+  handler, lớp/trường thân gửi, tham số truy vấn
+  `ma`/`da_thay`, khóa JSON, quyền quản trị, câu lỗi
+  hay hành vi quản trị bộ bản đồ.
+- Tên tiếng Anh đợt 90 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/nhat_ky.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_filters`/`Filters`, tham số phụ thuộc
+  `filters`/`user`/`session`, biến `conditions`/`query`/
+  `row`/`total`/`content`/`row_count`/`key`/`value`/
+  `filename`); selector glob `test_*nhat_ky*.py` đã khớp
+  test nhật ký riêng nên không cần ánh xạ. Không đổi tên
+  file, tên handler, tham số truy vấn bộ lọc, khóa JSON,
+  header `Cache-Control: private, no-store` hay hành vi
+  nhật ký quản trị.
+- Tên tiếng Anh đợt 88 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/quan_tri_xoa.py` chuyển định danh nội
+  bộ sang tiếng Anh (`DeleteRecordRequest`/
+  `DeleteDeliveredImagesRequest`, `_require_locality`/
+  `_after_delete`, tham số `payload`/`background`/`user`/
+  `session`, biến `code`/`open_job`/`counts`/`kept_note`/
+  `store`/`summary`); selector ánh xạ `quan_tri_xoa` sang
+  test `quan_tri_xoa` + `xoa_ho_so`. Không đổi tên file,
+  tên handler, đường dẫn, trường thân `ma`/`ly_do`/`thu`,
+  khóa JSON, mã/câu lỗi hay hành vi xóa/xem trước.
+- Tên tiếng Anh đợt 85 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/ban_app.py` chuyển định danh nội bộ
+  sang tiếng Anh (`MANIFEST_NAME`/`MEDIA_TYPES`/
+  `PLATFORM_RE`/`TEST_SUFFIX`, tham số `version`/
+  `platform`, biến `root`/`directory`/`manifest`/
+  `installer`/`candidates`/`channel_platform`/`release`/
+  `published_platform`/`payload`); selector glob
+  `test_*ban_app*.py` đã khớp test riêng nên không cần
+  ánh xạ. Không đổi tên file, hàm/hằng công khai
+  `so_ban`/`doc_ban`/`NEN_WINDOWS`/`NEN_ANDROID`, tuyến/
+  tham số `nen`/`ban`/`kenh`/`ten`, khóa ban.json, khóa
+  trả về Tauri/Android hay hành vi tự cập nhật.
+- Tên tiếng Anh đợt 77 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/kiem_trung.py` chuyển định danh nội
+  bộ sang tiếng Anh (`_check`, tham số `session`/`user`/
+  `locality_id`/`code`/`map_parcel`/`id_number`/
+  `skip_form`/`skip_intake`/`body`, biến `keys`/`error`);
+  selector glob `test_*kiem_trung*.py` đã khớp test kiểm
+  trùng riêng nên không cần ánh xạ. Không đổi tên file,
+  route GET/POST `kiem-trung`, tên handler, lớp/trường
+  thân yêu cầu, tham số truy vấn/path, khóa JSON/kết
+  quả, quyền xem hay câu lỗi.
+- Tên tiếng Anh đợt 76 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/doi_chieu_chu.py` chuyển định danh
+  nội bộ sang tiếng Anh (`NO_STORE_HEADERS`, `RowId`,
+  `_require_locality`, tham số `session`/
+  `actor`/`payload`/`replay`, biến `cached`); selector
+  ánh xạ `doi_chieu_chu` sang test `chu_don` thay glob
+  `test_*doi_chieu_chu*.py` không khớp file nào. Không
+  đổi tên file, tuyến/hàm endpoint, trường `ids`, khóa
+  JSON, quyền sửa, Idempotency-Key, header no-store hay
+  hành vi đối chiếu chủ.
+- Tên tiếng Anh đợt 73 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/vbdlis_cau_hinh.py` chuyển định danh nội bộ
+  sang tiếng Anh (`RECEIPT_NUMBER_MODES`/`OWNER_TYPES`/
+  `RESIDENTIAL_LAND_USE_MODES`, validator `_real_date`
+  với tham số `value`, tham số `locality` của
+  `ra_cau_hinh`); selector glob
+  `test_*vbdlis_cau_hinh*.py` đã khớp test riêng + test
+  cửa Rust nên không cần ánh xạ. Không đổi tên file,
+  lớp/trường Pydantic, hằng mẫu `MAU_*`, hàm công khai
+  `ra_cau_hinh`, khóa JSON/cột CSDL, giá trị enum hay
+  hành vi kiểm khuôn cấu hình VBDLIS.
+- Tên tiếng Anh đợt 72 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/su_kien.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_POOL`/`_frame`/`_in_pool`/
+  `_read_once`/`_Listener`/`wake`/`join`/`leave`/`_poll`/
+  `_run`/`_open`, tham số `session_factory`/`token`/
+  `cursor`/`bell`/`since`/`once`); selector ánh xạ
+  `su_kien` sang test `dong_bo`/`cua_rust_su_kien`. Không
+  đổi tên file, `Chuong`/`luong_su_kien`, hằng parity
+  Rust, tham số `tu`/`mot_lan`, khóa JSON hay hành vi
+  luồng SSE.
+- Tên tiếng Anh đợt 70 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/trang_dau.py` chuyển định danh nội bộ
+  sang tiếng Anh (`TEMPLATE`/`WEB_ITEM`/`_button`, tham số
+  `platform`/`label`/`kind`/`css_class`, biến `release`/
+  `version`/`redirect`/`has_web`/`web_button`); selector
+  ánh xạ `trang_dau` sang test `ban_app` thay glob
+  `test_*trang_dau*.py` không khớp file nào. Không đổi tên
+  file, hàm công khai `trang_dau`, khóa placeholder HTML,
+  class CSS, đường dẫn tải, header bảo mật hay nội dung trang.
+- Tên tiếng Anh đợt 71 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/so_do.py` chuyển định danh nội bộ
+  sang tiếng Anh (`SQL_JOBS`, `_PG_STAT_BY_SORT`,
+  `_pool_stats`, tham số `user`/`session`, biến
+  `state`/`routes`/`waiting`/`oldest_wait_minutes`/
+  `running`/`lease_expired`/`rows`/`error`/`code`/
+  `reason`/`query`/`calls`/`total_ms`/`mean_ms`/
+  `max_ms`/`row_count`); selector glob
+  `test_*so_do*.py` đã khớp test riêng nên không cần
+  ánh xạ. Không đổi tên file, route, tham số truy vấn
+  `gioi_han`/`xep`, khóa JSON, hằng công khai
+  `SQL_PG_STAT`/`CAU_CHUA_CAI`/`CAU_CHUA_NAP`/
+  `CAU_KHONG_DOC`, câu báo hay hành vi số đo/truy vấn
+  chậm.
+
+- Tên tiếng Anh đợt 69 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/csdl.py` chuyển định danh nội bộ sang
+  tiếng Anh (`POOL_TIMEOUT_SECONDS`/
+  `WARN_INTERVAL_SECONDS`, `_lock`/`_active`/`_queue`/
+  `_rejected_since_warn`/`_last_warn_at`/
+  `total_rejected`, `_warn`/`_release`, tham số
+  `text`/`route`/`release`/`session`, biến `waiter`/
+  `granted`/`release_box`/`now`/`rejected`/`active`/
+  `waiting` kèm chỗ gọi ở `ung_dung.py` và test chặn
+  cạn bể); selector ánh xạ `csdl` sang test
+  `chan_can_be`/`thoat_like` thay glob
+  `test_*csdl*.py` không khớp file nào. Không đổi tên
+  file, hàm/lớp công khai, thuộc tính `so_cho`/
+  `cho_giay`, khóa số đo hay hành vi cổng phiên CSDL.
+- Tên tiếng Anh đợt 68 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/tim.py` chuyển định danh nội bộ sang
+  tiếng Anh (tham số `actor`/`session`, biến
+  `query_text`); selector glob `test_*tim*.py` đã khớp
+  test `tim`/`cua_rust_tim` nên không cần ánh xạ. Không
+  đổi tên file, hàm route `tim`, đường dẫn, tham số API
+  `id_`/`q`, quyền `xem`, mã/câu lỗi, khóa kết quả hay
+  hành vi tìm toàn cục.
+- Tên tiếng Anh đợt 67 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/hoi_dap.py` chuyển định danh nội
+  bộ sang tiếng Anh (`_content`, tham số `user`, biến
+  `guide`/`items`/`group_name`/`questions`/`question`/
+  `answer`); selector glob `test_*hoi_dap*.py` đã khớp
+  test riêng nên không cần ánh xạ. Không đổi tên file,
+  route, tham số truy vấn `tim`, khóa JSON, hàm công
+  khai của lõi hướng dẫn hay nội dung Hỏi đáp.
+- Tên tiếng Anh đợt 66 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/dong_bo.py` chuyển định danh nội bộ sang
+  tiếng Anh (`_raise_conflict`, tham số `session`/`model`/
+  `read_version`/`changes`/`to_json`/`actor`/`replay`/
+  `status_code`/`body`/`kind`/`target`/`target_id`/`data`/
+  `after_id`/`limit`, biến `current`/`result`/`existing`/
+  `key`/`digest`/`query`/`permitted`); selector glob
+  `test_*dong_bo*.py` đã khớp test riêng nên không cần
+  ánh xạ. Tên file, hàm/hằng/lớp công khai
+  (`cap_nhat`/`xoa`/`doc_khoa_lap`/`lap_lai`/`tra_loi`/
+  `phat`/`doc_su_kien`/`id_su_kien_moi_nhat`,
+  `HEADER_KHOA_LAP`/`KHOA_LAP_TOI_DA`/`GIU_KHOA_LAP`/
+  `KHOA_SU_KIEN`/`KHOA_LAP`, `YeuCauLap`), cột CSDL,
+  khóa JSON, header Idempotency-Key và câu lỗi giữ nguyên.
+- Tên tiếng Anh đợt 64 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tho_doi_ten.py` chuyển định danh nội bộ sang
+  tiếng Anh (`PROJECT_ROOT`/`MAX_LOG_LINES`, tham số
+  `edits`/`existing_names`/`core`/`directory`, dest
+  argparse `command`/`directory`/`output`/`edits`/
+  `parallel`/`reread`, biến `cleaned`/`kept`/`memory`/
+  `log`/`plan`/`entries`/`stats`/`result`/`files`/
+  `warning`/`results`/`state`); selector glob
+  `test_*tho_doi_ten*.py` đã khớp test riêng nên không
+  cần ánh xạ. Không đổi tên file, hàm công khai
+  `sua_sach`/`trang_thai`/`main`/`_dt`, cờ CLI
+  (`--thu-muc`/`--ra`/`--sua`/`--song-song`/`--doc-lai`/
+  `--gcn`/`--llm`), khóa JSON/kết quả, câu in hay hành
+  vi đọc/đổi tên/nhường Rust.
+- Tên tiếng Anh đợt 61 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tripod.py` chuyển định danh nội bộ sang
+  tiếng Anh (`STEP_SECONDS`/`HEARTBEAT_SECONDS`/
+  `COMMAND_TTL_SECONDS` kèm chỗ gọi ở `routers/tripod.py`,
+  `_scope`/`_update`/`_insert`, tham số `session`/
+  `locality_id`/`user_id`/`device`/`specs`/`command_id`/
+  `result`/`error`/`kind`/`target`/`label` kèm chỗ gọi
+  keyword `error=`); selector ánh xạ `tripod` sang test
+  `tripod` + `hai_tien_trinh`. Không đổi tên file, hàm
+  công khai, cột bảng `tripod`, khóa JSON hay hạn chờ.
+
+- Bỏ trang Bản đồ TV (`/lam-viec/ban_do_tv`, 22/12/2026,
+  Walter chốt không khả thi): gỡ trang trình chiếu chỉ xem,
+  mục điều hướng và phím tắt `g v`, logic remote/trình chiếu
+  luân phiên tờ (`tv-kiosk`), chế độ TV của trang Bản đồ,
+  `MapView`/Leaflet và CSS nhãn lớn. Trang Bản đồ thường giữ
+  nguyên tìm kiếm, chọn tờ/phạm vi, thẻ thửa, quy chủ, lịch sử
+  và phím tắt; không đổi API/CSDL. Test Vitest của kiosk TV
+  đã gỡ, danh sách trang và test xứ đồng cập nhật theo.
+
+- Tên tiếng Anh đợt 60 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/lich_su.py` chuyển định danh nội bộ sang
+  tiếng Anh (tham số `session`/`actor` trong
+  `dat`/`dat_viec`/`voi_nguon`/`_restore_context`).
+  Không đổi tên file, hàm công khai, hằng `NGUON`,
+  tham số khóa `nguon`/`bo_them`/`user`, biến phiên
+  CSDL `banin.*` hay hành vi ngữ cảnh lịch sử.
+- Tên tiếng Anh đợt 57 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/viec_ton.py` + bản Rust parity
+  `rust/crates/may_chu/src/tuyen/viec_ton.rs` đổi 4 hằng
+  sang tiếng Anh (`INTAKE_BACKLOG_DAYS`/`MAX_MY_JOBS`/
+  `BACKGROUND_JOB_TYPES`/`UNCONVERTED_STATUSES`) kèm chỗ
+  dùng ở test `test_viec_ton.py`/`test_cua_rust_nhom_d.py`;
+  selector glob `test_*viec_ton*.py` đã khớp test riêng.
+  Không đổi tên file, hàm công khai `tinh`, khóa JSON,
+  giá trị 3 ngày/5 việc hay hành vi đếm việc tồn.
 - Tên tiếng Anh đợt 54 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/phan_loai_phu.py` chuyển định danh nội bộ
   sang tiếng Anh (`_TAB_COLUMNS`/`_TAB_WIDTHS`, `_text`/

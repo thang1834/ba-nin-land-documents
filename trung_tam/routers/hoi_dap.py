@@ -16,7 +16,7 @@ from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai
 router = APIRouter(prefix='/api/v1/hoi-dap')
 
 
-def _noi_dung():
+def _content():
     """→ core.huong_dan — mã dùng chung với giao diện trên máy (RS.loi nạp sys.path ui/ + scripts/)."""
     RS.loi()
     from core import huong_dan
@@ -24,14 +24,17 @@ def _noi_dung():
 
 
 @router.get('/cau-hoi')
-def cau_hoi(tim: str = Query('', max_length=200), ai: NguoiHienTai = DANG_NHAP):
-    hd = _noi_dung()
+def cau_hoi(tim: str = Query('', max_length=200), user: NguoiHienTai = DANG_NHAP):
+    guide = _content()
     tim = tim.strip()
-    muc = hd.tim_hoi_dap_web(tim)
-    return {'tim': tim, 'mo_dau': hd.HOI_DAP_MO_DAU_WEB, 'so_cau': len(muc),
-            'nhom': [{'ten': n, 'cau': [{'cau_hoi': q, 'tra_loi': a} for _, q, a in ds]} for n, ds in hd.hoi_dap_theo_nhom(muc)]}
+    items = guide.tim_hoi_dap_web(tim)
+    return {'tim': tim, 'mo_dau': guide.HOI_DAP_MO_DAU_WEB, 'so_cau': len(items),
+            'nhom': [{'ten': group_name,
+                      'cau': [{'cau_hoi': question, 'tra_loi': answer}
+                              for _, question, answer in questions]}
+                     for group_name, questions in guide.hoi_dap_theo_nhom(items)]}
 
 
 @router.get('/huong-dan')
-def huong_dan_chi_tiet(ai: NguoiHienTai = DANG_NHAP):
-    return {'muc': _noi_dung().muc_ban_web()}
+def huong_dan_chi_tiet(user: NguoiHienTai = DANG_NHAP):
+    return {'muc': _content().muc_ban_web()}
