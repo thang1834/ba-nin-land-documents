@@ -491,6 +491,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `than`), khóa JSON (`loi`/`ma`/`ma_loi`/`truong`/
    `thu_lai_sau`), giá trị mã lỗi, câu cho người dùng,
    header và hành vi bắt lỗi giữ nguyên.
+   Đợt 49 (22/12/2026): `trung_tam/dau_tep.py` — định
+   danh nội bộ sang tiếng Anh (tham số `name`/
+   `disposition`, biến `ascii_name`/`char`); selector ánh
+   xạ `dau_tep` sang test `dau_tai_ve` thay glob
+   `test_*dau_tep*.py` không khớp file nào. Tên file, hàm
+   công khai parity Rust `dau_ten_file`, định dạng header
+   Content-Disposition RFC 5987 (`filename` ASCII dự
+   phòng + `filename*` UTF-8), tên dự phòng `tai_ve` và
+   hành vi bỏ dấu/nháy/gạch chéo ngược/ký tự điều khiển
+   giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
