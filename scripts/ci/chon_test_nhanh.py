@@ -11,7 +11,8 @@ import argparse, json, subprocess, sys
 # trung_tam/(routers/)<ten>.py -> từ khóa tìm test trong tests/may_chu_trung_tam/
 # (ve_tai: glob test_*ve_tai*.py không khớp file nào — vé tải kiểm qua gói ZIP/
 # hai tiến trình/báo cáo, đợt 39 #1045; khoa_chung: glob test_*khoa_chung*.py
-# cũng không khớp — khóa chung kiểm qua hai tiến trình/báo cáo Drive, đợt 41)
+# cũng không khớp — khóa chung kiểm qua hai tiến trình/báo cáo Drive, đợt 41;
+# dang_lam: glob test_*dang_lam*.py không khớp — ai-đang-làm kiểm qua rà soát, đợt 42)
 TU_KHOA = {
     "ban_do": ["ban_do", "trang_thai_don"], "viec": ["viec", "cua_rust"],
     "tho": ["tho", "cua_rust"], "tiep_nhan": ["tiep_nhan"],
@@ -22,6 +23,7 @@ TU_KHOA = {
     "viec_tam": ["doc_phieu", "lam_viec_rust"],
     "ve_tai": ["goi_zip", "hai_tien_trinh", "bao_cao"],
     "khoa_chung": ["hai_tien_trinh", "bao_cao_drive"],
+    "dang_lam": ["ra_soat"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github

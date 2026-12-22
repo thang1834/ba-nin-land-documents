@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 42 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/dang_lam.py` chuyển định danh nội bộ sang
+  tiếng Anh (`_NOW`/`_KEY`/`_NO_SYNC`, tham số `session`/
+  `user_id`/`entry`/`exclude_user_id`, biến `values`/
+  `query`/`row`); selector Kiểm nhanh ánh xạ `dang_lam`
+  sang test rà soát thay glob không khớp file nào. Không
+  đổi tên file, hàm/lớp công khai (`HET_HAN`/`Muc`/`dat`/
+  `cua_dia_ban`), trường `Muc`/cột bảng `dang_lam`, khóa
+  upsert và hành vi ghi/dọn dòng quá hạn.
+
 - Tên tiếng Anh đợt 41 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/khoa_chung.py` chuyển định danh nội bộ sang
   tiếng Anh (`_own_engine`, tham số `parts`/`connection`/
