@@ -7,7 +7,8 @@
 // 21/12/2026 thêm lát thành phần chung (khóa chung.*): hộp rời trang/đổi địa bàn, khung chờ mặc định, phân trang, hộp phím tắt + phím chung;
 // lát cấp đơn vị (khóa cap.*) cho cap-don-vi dùng chung nhiều trang.
 // lát đăng nhập/tài khoản/ô địa bàn/thử lại (khóa dn.* + chung.*); lát cảnh báo trùng (khóa trung.*);
-// lát bảng dùng chung (khóa bang.*); lát log/tải lên/biểu đồ dùng chung (khóa chung.log_*/chung.tai_len*/chung.bieu_do/chung.chu_giai).
+// lát bảng dùng chung (khóa bang.*); lát log/tải lên/biểu đồ dùng chung (khóa chung.log_*/chung.tai_len*/chung.bieu_do/chung.chu_giai);
+// lát nhắc bản đồ/cột theo ngày/khe kéo/xem trước/in tờ dùng chung (khóa chung.doc_ban_do_*/chung.theo_ngay/chung.keo_*/chung.in_*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -277,6 +278,30 @@ const CHU_VI = {
   'chung.chon_thu_muc': 'Chọn Thư mục',
   'chung.bieu_do': 'Biểu đồ',
   'chung.chu_giai': 'Chú giải',
+  // nhắc đọc bản đồ / cột theo ngày / khe kéo / khung xem trước / hộp in tờ dùng chung (#1046; câu máy chủ + nội dung bản in giữ nguyên)
+  'chung.doc_ban_do_xong': 'Đọc bản đồ xong — {cau}',
+  'chung.doc_ban_do_xong_khoi': 'Đọc bản đồ xong: {cau}',
+  'chung.xem_ket_qua': 'Xem kết quả',
+  'chung.theo_ngay': 'Theo ngày',
+  'chung.chon_ngay': 'Chọn ngày',
+  'chung.ket_qua_tim': 'Kết quả tìm',
+  'chung.keo_rong': 'Kéo để đổi độ rộng; nhấp đúp để về mặc định',
+  'chung.keo_rong_cot': 'Kéo để đổi độ rộng cột; nhấp đúp về mặc định',
+  'chung.ban_xem_truoc': 'Bản xem trước',
+  'chung.in_to': 'In tờ bản đồ',
+  'chung.in_to_mo_ta': 'In cả tờ đang mở kèm ảnh nền đang chọn. Khổ lớn (A0–A2): chọn “Lưu thành PDF” rồi mang đi in.',
+  'chung.kho_giay': 'Khổ giấy',
+  'chung.huong_giay': 'Hướng giấy',
+  'chung.huong_tu_dong': 'Theo hình tờ',
+  'chung.huong_ngang': 'Ngang',
+  'chung.huong_doc': 'Dọc',
+  'chung.huy': 'Hủy',
+  'chung.in': 'In',
+  'chung.chua_mo_to': 'Chưa mở tờ nào.',
+  'chung.dang_dung_ban_in': 'Đang dựng bản in…',
+  'chung.khong_dung_duoc_ban_in': 'Không dựng được bản in: {loi}',
+  'chung.dang_tai_anh_nen': 'Đang tải ảnh nền {xong} / {tong}…',
+  'chung.dang_mo_hop_in': 'Đang mở hộp in…',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -532,6 +557,29 @@ const CHU_EN: Record<KhoaChu, string> = {
   'chung.chon_thu_muc': 'Choose folder',
   'chung.bieu_do': 'Chart',
   'chung.chu_giai': 'Legend',
+  'chung.doc_ban_do_xong': 'Map read finished — {cau}',
+  'chung.doc_ban_do_xong_khoi': 'Map read finished: {cau}',
+  'chung.xem_ket_qua': 'View result',
+  'chung.theo_ngay': 'By day',
+  'chung.chon_ngay': 'Choose a day',
+  'chung.ket_qua_tim': 'Search results',
+  'chung.keo_rong': 'Drag to resize; double-click to reset',
+  'chung.keo_rong_cot': 'Drag to resize the column; double-click to reset',
+  'chung.ban_xem_truoc': 'Preview',
+  'chung.in_to': 'Print map sheet',
+  'chung.in_to_mo_ta': 'Print the whole open sheet with the selected background. Large sizes (A0–A2): choose “Save as PDF”, then take it to print.',
+  'chung.kho_giay': 'Paper size',
+  'chung.huong_giay': 'Orientation',
+  'chung.huong_tu_dong': 'Fit sheet shape',
+  'chung.huong_ngang': 'Landscape',
+  'chung.huong_doc': 'Portrait',
+  'chung.huy': 'Cancel',
+  'chung.in': 'Print',
+  'chung.chua_mo_to': 'No sheet is open.',
+  'chung.dang_dung_ban_in': 'Preparing print…',
+  'chung.khong_dung_duoc_ban_in': 'Could not prepare print: {loi}',
+  'chung.dang_tai_anh_nen': 'Loading background tiles {xong} / {tong}…',
+  'chung.dang_mo_hop_in': 'Opening print dialog…',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
