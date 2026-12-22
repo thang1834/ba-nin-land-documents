@@ -653,6 +653,15 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 70 (22/12/2026): `trung_tam/routers/trang_dau.py` — định
+   danh nội bộ sang tiếng Anh (`TEMPLATE`/`WEB_ITEM`/`_button`,
+   tham số `platform`/`label`/`kind`/`css_class`, biến
+   `release`/`version`/`redirect`/`has_web`/`web_button`);
+   selector ánh xạ `trang_dau` sang test `ban_app` thay glob
+   `test_*trang_dau*.py` không khớp file nào. Tên file, hàm công
+   khai `trang_dau`, khóa placeholder HTML (`nut_web`/`dong_web`/
+   `nut_windows`/`nut_android`), class CSS, đường dẫn tải, header
+   bảo mật và nội dung trang giữ nguyên.
    Đợt 71 (22/12/2026): `trung_tam/routers/so_do.py` — định
    danh nội bộ sang tiếng Anh (`SQL_JOBS`,
    `_PG_STAT_BY_SORT`, `_pool_stats`, tham số

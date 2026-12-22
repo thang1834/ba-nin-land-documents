@@ -18,6 +18,7 @@ import argparse, json, subprocess, sys
 # dau_tep: glob test_*dau_tep*.py không khớp — header tên file kiểm ở test_dau_tai_ve, đợt 49;
 # so_xlsx: glob test_*so_xlsx*.py không khớp — phép so xlsx kiểm qua test phủ Rust, đợt 51;
 # ung_dung: glob test_*ung_dung*.py không khớp — dựng app kiểm qua test bảo mật/cấu hình, đợt 58;
+# trang_dau: glob test_*trang_dau*.py không khớp — trang đầu kiểm ở test bản app, đợt 70)
 # csdl: glob test_*csdl*.py không khớp — cổng phiên/thoát LIKE kiểm qua test chặn cạn bể/thoát LIKE, đợt 69)
 TU_KHOA = {
     "ban_do": ["ban_do", "trang_thai_don"], "viec": ["viec", "cua_rust"],
@@ -37,6 +38,7 @@ TU_KHOA = {
     "dau_tep": ["dau_tai_ve"],
     "phan_loai_phu": ["phan_loai_sheet", "phu_rust"],
     "ung_dung": ["bao_mat", "cau_hinh"],
+    "trang_dau": ["ban_app"],
     "csdl": ["chan_can_be", "thoat_like"],
     # dong_bo_tdp: glob test_*dong_bo_tdp*.py không khớp — đồng bộ TDP kiểm
     # qua test_dong_bo + trạng thái đơn (đợt 52)

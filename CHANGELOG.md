@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 70 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/trang_dau.py` chuyển định danh nội bộ
+  sang tiếng Anh (`TEMPLATE`/`WEB_ITEM`/`_button`, tham số
+  `platform`/`label`/`kind`/`css_class`, biến `release`/
+  `version`/`redirect`/`has_web`/`web_button`); selector
+  ánh xạ `trang_dau` sang test `ban_app` thay glob
+  `test_*trang_dau*.py` không khớp file nào. Không đổi tên
+  file, hàm công khai `trang_dau`, khóa placeholder HTML,
+  class CSS, đường dẫn tải, header bảo mật hay nội dung trang.
 - Tên tiếng Anh đợt 71 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/so_do.py` chuyển định danh nội bộ
   sang tiếng Anh (`SQL_JOBS`, `_PG_STAT_BY_SORT`,
