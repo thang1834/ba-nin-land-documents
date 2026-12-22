@@ -38,6 +38,9 @@ TU_KHOA = {
     # dong_bo_tdp: glob test_*dong_bo_tdp*.py không khớp — đồng bộ TDP kiểm
     # qua test_dong_bo + trạng thái đơn (đợt 52)
     "dong_bo_tdp": ["dong_bo", "trang_thai_don"],
+    # lich_bao_cao_ngay: glob chỉ khớp test parity Rust, lịch 23:00 còn kiểm ở
+    # test tiến độ báo cáo ngày + lịch nền (đợt 75 #1045)
+    "lich_bao_cao_ngay": ["lich_bao_cao_ngay", "tien_do_bao_cao_ngay", "lich_nen"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
