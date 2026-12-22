@@ -653,6 +653,20 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 99 (22/12/2026): `trung_tam/routers/nhap_don_phieu.py`
+   — định danh nội bộ sang tiếng Anh
+   (`MAX_CONCURRENT_READS`/`READ_WAIT_SECONDS`/
+   `_READ_SEMAPHORE`, `_form_module`/`_render_form`/
+   `_form_html`/`_ReadForm`/`_read_form`, tham số
+   `payload`/`user`/`session`/`files`, biến `document`/
+   `name`/`pdf_name`/`core`/`form`/`file_streams`/
+   `result`/`error`); selector glob
+   `test_*nhap_don_phieu*.py` đã khớp test riêng nên
+   không cần ánh xạ. Tên file, route, tên handler
+   `phieu`/`word`/`pdf`/`doc_phieu`, lớp thân `Phieu`
+   với trường `ho_ten`/`so_trang`, trường multipart
+   `tep`, khóa JSON, trần đọc đồng thời/chờ, câu lỗi
+   và hành vi in/đọc phiếu giữ nguyên.
    Đợt 96 (22/12/2026): `trung_tam/routers/so_sach.py` —
    định danh nội bộ sang tiếng Anh (`_require_access`,
    tham số `session`/`user`/`locality_id`/`permission`/
