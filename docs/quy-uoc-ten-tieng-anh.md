@@ -460,6 +460,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    file nào.
    Tên file, hàm công khai `kiem_office_zip`, các trần
    200 MB/100 MB/10.000 mục và câu lỗi giữ nguyên.
+   Đợt 47 (22/12/2026): `trung_tam/nhat_ky.py` — định
+   danh nội bộ sang tiếng Anh (`_VIEW_LOCK`/`_VIEW_INSERT`,
+   tham số `session`/`actor`/`action`/`target`/`target_id`/
+   `paper`/`record`/`columns`, biến `after`/`sql`); glob
+   selector đã khớp test `nhat_ky_du`/`nhat_ky_trang`/
+   `nhat_ky_xem`. Tên file, hàm công khai parity Rust
+   (`anh`/`ghi`/`ghi_xem`), hằng `KHOA_XEM`/`CAU_XEM`,
+   tham số khóa `truoc`/`sau`/`dia_ban_id`/`ma`, cột bảng
+   `nhat_ky`, khóa JSON `giay`/`ma` và hành vi ghi nhật
+   ký/gộp lượt xem theo giờ giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
