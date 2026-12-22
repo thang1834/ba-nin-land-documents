@@ -28,6 +28,27 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   tên file, hàm công khai `tao_ung_dung`, thuộc tính
   `app.state.*`, thứ tự router/middleware hay hành vi
   dựng app.
+- Tên tiếng Anh đợt 52 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/sheet_tdp.py` chuyển định danh nội bộ sang
+  tiếng Anh (`DEFAULT_TDP_FILES` kèm mọi chỗ gọi ở
+  `dong_bo_tdp.py`/`kiem_tra_sheet_tdp.py`/script đồng bộ
+  trạng thái đơn/script kiểm tra sheet/test, biến
+  `entry`); selector ánh xạ `sheet_tdp` sang test gốc
+  `test_kiem_tra_sheet_tdp`/`test_dong_bo_trang_thai_don`.
+  Không đổi tên file, hàm `sheet_drive`, khóa
+  `drive_id`/`ten_file`/`tdp`/`url`, Drive ID, tên TDP
+  hay URL Google Sheets.
+
+- Tên tiếng Anh đợt 53 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tai_len.py` chuyển định danh nội bộ sang
+  tiếng Anh (tham số `suffix` kèm chỗ gọi ở
+  `routers/ra_soat_chia_gop.py` và test
+  `test_bao_mat_1029_1033_1034.py`, biến `stream`, đã gộp ở đợt 55);
+  selector ánh xạ `tai_len` sang test
+  `bao_mat_1029_1033_1034` + `bao_mat` thay glob
+  `test_*tai_len*.py` không khớp file nào. Không đổi
+  tên file, hàm công khai `nhan`/`cac_khuc`/`than_tam`,
+  lớp `Form`, trần thân hay câu lỗi.
 - Tên tiếng Anh đợt 55 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/tai_len.py` chuyển định danh nội bộ còn lại
   sang tiếng Anh (tham số `hau_to` → `suffix` kèm 2 chỗ
@@ -38,6 +59,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Không đổi tên file, hàm công khai `nhan`/`cac_khuc`/
   `than_tam`/`Form`, trần thân, tiền tố tệp tạm
   `banin_than_`, mã/câu lỗi hay hành vi đọc form/thân thô.
+
 - Tên tiếng Anh đợt 51 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/so_xlsx.py` chuyển định danh nội bộ sang
   tiếng Anh (`MAX_PRINTED`/`STYLE_ATTRIBUTES`,
