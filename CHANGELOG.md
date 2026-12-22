@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 69 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/csdl.py` chuyển định danh nội bộ sang
+  tiếng Anh (`POOL_TIMEOUT_SECONDS`/
+  `WARN_INTERVAL_SECONDS`, `_lock`/`_active`/`_queue`/
+  `_rejected_since_warn`/`_last_warn_at`/
+  `total_rejected`, `_warn`/`_release`, tham số
+  `text`/`route`/`release`/`session`, biến `waiter`/
+  `granted`/`release_box`/`now`/`rejected`/`active`/
+  `waiting` kèm chỗ gọi ở `ung_dung.py` và test chặn
+  cạn bể); selector ánh xạ `csdl` sang test
+  `chan_can_be`/`thoat_like` thay glob
+  `test_*csdl*.py` không khớp file nào. Không đổi tên
+  file, hàm/lớp công khai, thuộc tính `so_cho`/
+  `cho_giay`, khóa số đo hay hành vi cổng phiên CSDL.
 - Tên tiếng Anh đợt 58 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/ung_dung.py` chuyển định danh nội bộ sang
   tiếng Anh (`CAC_ROUTER` → `ROUTERS`, tham số
