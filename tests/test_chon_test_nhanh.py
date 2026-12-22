@@ -51,6 +51,11 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/kiem_tra_sheet_tdp.py", "trung_tam/doi_chieu_lech_tdp.py"])
     assert r["pytest"] == ["tests/test_doi_chieu_lech_tdp.py",
                            "tests/test_kiem_tra_sheet_tdp.py"] and not r["can_kiem_tong"], r
+    # ve_tai: glob test_*ve_tai*.py không khớp file nào (đợt 39 #1045)
+    r = chon.chon(["trung_tam/ve_tai.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_cao*.py",
+                           "tests/may_chu_trung_tam/test_*goi_zip*.py",
+                           "tests/may_chu_trung_tam/test_*hai_tien_trinh*.py"] and not r["can_kiem_tong"], r
 
 def test_workflow_kiem_nhanh_khong_tu_chan():
     r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])

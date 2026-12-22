@@ -920,7 +920,7 @@ def test_xuat_kem_ho_so_keo_pdf_cat_danh_sach_tai_zip(phien, may_khach, app_thu,
     # vé hết hạn / người bị khóa / bị thu quyền → 404 có câu bảo bấm Hồ sơ lại
     nguoi_xem = phien.query(M.NguoiDung).filter_by(email='x@gmail.com').one()
     ve2, ve3 = (may_khach.post(d_ve, headers=xem).json() for _ in range(2))
-    phien.execute(M.VeTai.__table__.update().where(M.VeTai.bam == VT._bam(ve2['duong'].rsplit('/', 1)[1]))
+    phien.execute(M.VeTai.__table__.update().where(M.VeTai.bam == VT._ticket_hash(ve2['duong'].rsplit('/', 1)[1]))
                   .values(het_han_luc=datetime(2026, 11, 1, tzinfo=timezone.utc)))
     phien.commit()
     r = may_khach.get(ve2['duong'])
