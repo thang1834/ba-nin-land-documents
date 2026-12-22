@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # repo root
 from trung_tam.dong_bo_tdp import *  # noqa: E402,F401,F403
-from trung_tam.dong_bo_tdp import FILE_TDP_MAC_DINH, chuan, doc_json_may_chu, doc_nhat_ky, doc_sheet_tdp, ghi_that, lap_ke_hoach  # noqa: E402
+from trung_tam.dong_bo_tdp import DEFAULT_TDP_FILES, chuan, doc_json_may_chu, doc_nhat_ky, doc_sheet_tdp, ghi_that, lap_ke_hoach  # noqa: E402
 
 
 def print_report(report, limit=200):
@@ -49,7 +49,7 @@ def main(argv=None):
     parser.add_argument('--moc-ra', dest='baseline_out', metavar='MOC_RA', help='ghi moc_de_xuat thành file mốc sau khi ghi thật + đối chiếu đạt')
     args = parser.parse_args(argv)
 
-    tdp_files = dict(FILE_TDP_MAC_DINH)
+    tdp_files = dict(DEFAULT_TDP_FILES)
     if args.config:
         tdp_files.update(json.loads(Path(args.config).read_text(encoding='utf-8')))
     if args.list_files:

@@ -532,6 +532,17 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `test_*so_xlsx*.py` không khớp file nào. Tên file,
    hàm công khai `so`/`main`, khóa thuộc tính sheet,
    nhãn chỗ lệch và câu in giữ nguyên.
+   Đợt 52 (22/12/2026): `trung_tam/sheet_tdp.py` — định
+   danh nội bộ sang tiếng Anh (`DEFAULT_TDP_FILES` kèm mọi
+   chỗ gọi ở `dong_bo_tdp.py`/`kiem_tra_sheet_tdp.py`/
+   `scripts/dong_bo_trang_thai_don.py`/
+   `scripts/kiem_tra_sheet_tdp.py`/test đồng bộ, biến
+   `entry`); selector ánh xạ `sheet_tdp` sang test gốc
+   `test_kiem_tra_sheet_tdp`/`test_dong_bo_trang_thai_don`
+   thay glob `may_chu_trung_tam` không khớp file nào.
+   Tên file, hàm công khai `sheet_drive`, khóa
+   `drive_id`/`ten_file`/`tdp`/`url`, Drive ID, tên TDP và
+   URL Google Sheets giữ nguyên.
    Đợt 53 (22/12/2026): `trung_tam/tai_len.py` — định
    danh nội bộ sang tiếng Anh (tham số `suffix` kèm chỗ
    gọi ở `routers/ra_soat_chia_gop.py` và test

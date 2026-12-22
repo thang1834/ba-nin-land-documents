@@ -51,6 +51,9 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/kiem_tra_sheet_tdp.py", "trung_tam/doi_chieu_lech_tdp.py"])
     assert r["pytest"] == ["tests/test_doi_chieu_lech_tdp.py",
                            "tests/test_kiem_tra_sheet_tdp.py"] and not r["can_kiem_tong"], r
+    r = chon.chon(["trung_tam/dong_bo_tdp.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*dong_bo*.py",
+                           "tests/may_chu_trung_tam/test_*trang_thai_don*.py"] and not r["can_kiem_tong"], r
     # viec_tam không có test riêng: ánh xạ test doc_phieu + lam_viec_rust
     # thay vì glob test_*viec_tam* không khớp file nào (đợt 35 #1045)
     r = chon.chon(["trung_tam/viec_tam.py"])
@@ -79,6 +82,10 @@ def test_rust_crate_va_file_la():
     # kiem_office: test ở gốc tests/, glob may_chu_trung_tam không khớp (đợt 46 #1045)
     r = chon.chon(["trung_tam/kiem_office.py"])
     assert r["pytest"] == ["tests/test_kiem_office.py"] and not r["can_kiem_tong"], r
+    # sheet_tdp: test ở gốc tests/, glob may_chu_trung_tam không khớp (đợt 52 #1045)
+    r = chon.chon(["trung_tam/sheet_tdp.py"])
+    assert r["pytest"] == ["tests/test_dong_bo_trang_thai_don.py",
+                           "tests/test_kiem_tra_sheet_tdp.py"] and not r["can_kiem_tong"], r
     # loi: glob test_*loi*.py chỉ khớp test tripod, không chạm handler lỗi (đợt 48 #1045)
     r = chon.chon(["trung_tam/loi.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ban_sao_may_quan_tri*.py",
