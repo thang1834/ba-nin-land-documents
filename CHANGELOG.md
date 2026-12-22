@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 68 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/tim.py` chuyển định danh nội bộ sang
+  tiếng Anh (tham số `actor`/`session`, biến
+  `query_text`); selector glob `test_*tim*.py` đã khớp
+  test `tim`/`cua_rust_tim` nên không cần ánh xạ. Không
+  đổi tên file, hàm route `tim`, đường dẫn, tham số API
+  `id_`/`q`, quyền `xem`, mã/câu lỗi, khóa kết quả hay
+  hành vi tìm toàn cục.
 - Tên tiếng Anh đợt 67 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/hoi_dap.py` chuyển định danh nội
   bộ sang tiếng Anh (`_content`, tham số `user`, biến
