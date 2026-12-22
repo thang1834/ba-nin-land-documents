@@ -29,6 +29,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   lớp/trường Pydantic, hằng mẫu `MAU_*`, hàm công khai
   `ra_cau_hinh`, khóa JSON/cột CSDL, giá trị enum hay
   hành vi kiểm khuôn cấu hình VBDLIS.
+- Tên tiếng Anh đợt 72 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/su_kien.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_POOL`/`_frame`/`_in_pool`/
+  `_read_once`/`_Listener`/`wake`/`join`/`leave`/`_poll`/
+  `_run`/`_open`, tham số `session_factory`/`token`/
+  `cursor`/`bell`/`since`/`once`); selector ánh xạ
+  `su_kien` sang test `dong_bo`/`cua_rust_su_kien`. Không
+  đổi tên file, `Chuong`/`luong_su_kien`, hằng parity
+  Rust, tham số `tu`/`mot_lan`, khóa JSON hay hành vi
+  luồng SSE.
 - Tên tiếng Anh đợt 70 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/trang_dau.py` chuyển định danh nội bộ
   sang tiếng Anh (`TEMPLATE`/`WEB_ITEM`/`_button`, tham số

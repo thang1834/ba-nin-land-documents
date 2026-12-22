@@ -665,6 +665,19 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `SoBienNhan` và mọi trường), hằng mẫu `MAU_*`, hàm
    công khai `ra_cau_hinh`, khóa JSON/cột CSDL, giá trị
    enum và hành vi kiểm khuôn giữ nguyên.
+   Đợt 72 (22/12/2026): `trung_tam/routers/su_kien.py` —
+   định danh nội bộ sang tiếng Anh (`_POOL`/`_frame`/
+   `_in_pool`/`_read_once`/`_Listener`/`wake`/`join`/
+   `leave`/`_poll`/`_run`/`_open`, tham số
+   `session_factory`/`token`/`cursor`/`bell`/`since`/
+   `once`, biến `event`/`payload`/`listener`/`latest`/
+   `usable`/`mark`/`ping_deadline`); selector ánh xạ
+   `su_kien` sang test `dong_bo`/`cua_rust_su_kien` thay
+   glob chỉ khớp test cửa Rust. Tên file, lớp/hàm công
+   khai `Chuong`/`luong_su_kien`, hằng `LO`/`NHIP_GIAY`/
+   `PING_GIAY`/`SO_LUONG` (parity Rust), tham số truy
+   vấn `tu`/`mot_lan`, khóa JSON, sự kiện `het_phien`
+   và hành vi luồng SSE giữ nguyên.
    Đợt 70 (22/12/2026): `trung_tam/routers/trang_dau.py` — định
    danh nội bộ sang tiếng Anh (`TEMPLATE`/`WEB_ITEM`/`_button`,
    tham số `platform`/`label`/`kind`/`css_class`, biến

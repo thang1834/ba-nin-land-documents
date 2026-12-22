@@ -38,6 +38,7 @@ TU_KHOA = {
     "dau_tep": ["dau_tai_ve"],
     "phan_loai_phu": ["phan_loai_sheet", "phu_rust"],
     "ung_dung": ["bao_mat", "cau_hinh"],
+    "su_kien": ["dong_bo", "cua_rust_su_kien"],
     "trang_dau": ["ban_app"],
     "csdl": ["chan_can_be", "thoat_like"],
     # dong_bo_tdp: glob test_*dong_bo_tdp*.py không khớp — đồng bộ TDP kiểm
