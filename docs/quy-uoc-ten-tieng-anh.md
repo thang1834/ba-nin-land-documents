@@ -344,6 +344,17 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    công khai (`Form`/`nhan`/`cac_khuc`/`than_tam`), tham số
    khóa `hau_to`, tiền tố tệp tạm `banin_than_`, câu lỗi và
    vị trí lỗi `('body', …)` giữ nguyên.
+   Đợt 35 (22/12/2026): `trung_tam/viec_tam.py` — định danh
+   nội bộ sang tiếng Anh (tham số `root`/`session`/
+   `device_id`/`keep`/`now`/`session_factory`, biến `jobs`/
+   `job`/`removed`/`info`/`row`/`count`). Tên file, hàm/hằng
+   công khai parity Rust (`THU_MUC`/`LOAI`/`GIU_GIAY`/
+   `MOI_GIAY`/`CAU_QUA_GIO`/`SQL_DANG_DUNG`/`SQL_CHI_PHIEU`/
+   `SQL_CUA_VIEC`, `duong`/`tep_cua_viec`/`chi_qua_phieu`/
+   `het_gio`/`don_tep`/`don`), thư mục `.viec_tam`, loại việc
+   `doc_phieu`, câu SQL và câu lỗi giữ nguyên. Selector
+   ánh xạ `viec_tam` sang test `doc_phieu`/`lam_viec_rust`
+   (không có test riêng, glob cũ không khớp file nào).
    Đợt 38 (22/12/2026): `trung_tam/ban_tho.py` — định danh
    nội bộ sang tiếng Anh (`SOURCE_NAME`/`VERSION_RE`/
    `NAME_RE`/`LINE_RE`, tham số `data`/`root`/`version`,
@@ -470,6 +481,27 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    tham số khóa `truoc`/`sau`/`dia_ban_id`/`ma`, cột bảng
    `nhat_ky`, khóa JSON `giay`/`ma` và hành vi ghi nhật
    ký/gộp lượt xem theo giờ giữ nguyên.
+   Đợt 48 (22/12/2026): `trung_tam/loi.py` — định
+   danh nội bộ sang tiếng Anh (`PoolTimeout`, `logger`,
+   `_CODE_ALPHABET`, `_is_drive_error`, handler
+   `_api_error`/`_pool_timeout`/`_validation_error`/
+   `_disconnect`/`_unexpected`, tham số `body`, biến
+   `cause`/`fields`/`message`/`code`/`route_path`/
+   `request_code`/`response`); selector ánh xạ `loi`
+   sang test `bao_mat`/`ban_sao_may_quan_tri` thay glob
+   `test_*loi*.py` chỉ khớp test tripod. Tên file, hằng
+   mã lỗi công khai (`DU_LIEU_SAI`/`KHONG_CO`/
+   `SAI_PHUONG_THUC`/`DU_LIEU_DOI`/`DA_CO`/
+   `CHUA_DANG_NHAP`/`TOKEN_SAI`/`CHUA_DUOC_CAP`/
+   `KHONG_DU_QUYEN`/`DA_CHUYEN_COOKIE`/`KHAC_NGUON`/
+   `CAN_CAP_NHAT`/`CSDL_LOI`/`QUA_TAI`/
+   `KHO_CHUA_TAI_DUOC`/`LOI_CHUONG_TRINH`/
+   `THU_LAI_SAU_GIAY`), lớp/hàm công khai (`LoiApi`/
+   `qua_tai`/`chua_tai_duoc`/`gan_bo_bat_loi`, thuộc
+   tính `status`/`ma`/`loi`/`chi_tiet`, phương thức
+   `than`), khóa JSON (`loi`/`ma`/`ma_loi`/`truong`/
+   `thu_lai_sau`), giá trị mã lỗi, câu cho người dùng,
+   header và hành vi bắt lỗi giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 48 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/loi.py` chuyển định danh nội bộ sang
+  tiếng Anh (`PoolTimeout`, `logger`, `_CODE_ALPHABET`,
+  `_is_drive_error`, handler `_api_error`/
+  `_pool_timeout`/`_validation_error`/`_disconnect`/
+  `_unexpected`, tham số `body`, biến `cause`/`fields`/
+  `message`/`code`/`route_path`/`request_code`/
+  `response`); selector ánh xạ `loi` sang test
+  `bao_mat`/`ban_sao_may_quan_tri` thay glob
+  `test_*loi*.py` chỉ khớp test tripod. Không đổi tên
+  file, hằng mã lỗi công khai, `LoiApi`/`qua_tai`/
+  `chua_tai_duoc`/`gan_bo_bat_loi`, khóa JSON, giá trị
+  mã lỗi, câu cho người dùng hay hành vi bắt lỗi.
+
 - Tên tiếng Anh đợt 47 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/nhat_ky.py` chuyển định danh nội bộ sang
   tiếng Anh (`_VIEW_LOCK`/`_VIEW_INSERT`, tham số
@@ -155,6 +169,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   tên file, hàm công khai (`doc`/`ghi_bao_cao`/`dau_ho_so`… — parity
   Rust + nhiều chỗ gọi), khóa dict (`ma`/`phien`/`bao_cao`/`dau`…),
   sheet/cột sổ, câu lỗi và tên nhập từ `config`/`excel_io`/`ocr.review`.
+
+- Tên tiếng Anh đợt 35 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/viec_tam.py` chuyển định danh nội bộ sang tiếng
+  Anh (tham số `root`/`session`/`device_id`/`keep`/`now`/
+  `session_factory`, biến `jobs`/`job`/`removed`/`info`/
+  `row`/`count`). Không đổi tên file, hàm/hằng công khai
+  parity Rust (`THU_MUC`/`LOAI`/`GIU_GIAY`/`MOI_GIAY`/
+  `CAU_QUA_GIO`/`SQL_*`, `duong`/`tep_cua_viec`/
+  `chi_qua_phieu`/`het_gio`/`don_tep`/`don`), thư mục
+  `.viec_tam`, loại việc `doc_phieu`, câu SQL và câu lỗi.
+  Selector ánh xạ `viec_tam` sang test `doc_phieu`/
+  `lam_viec_rust` (glob cũ không khớp file nào).
 
 - Giao diện: lát i18n #1046 đợt 6 — chữ mặc định của thành phần dùng chung `NhacDocBanDo`
   (nhắc đọc bản đồ xong + Xem kết quả), `CotTheoNgay` (Theo ngày/Chọn ngày/Kết quả tìm/khe kéo
