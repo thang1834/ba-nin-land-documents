@@ -148,7 +148,7 @@ def google_sheet(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien
 
     def lam():
         dr, id_s = _sheet(request, phien, id_)
-        return id_s, BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, ai.nguoi.email, gui_thu=False)
+        return id_s, BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, ai.nguoi.email, send_mail=False)
     id_s, moi = _goi_drive(lam)
     if moi:
         nhat_ky.ghi(phien, ai, 'them', DOI_TUONG_CHIA_SE, id_, sau={'email': ai.nguoi.email, 'tu_mo': True}, dia_ban_id=id_)
@@ -177,7 +177,7 @@ def them_chia_se(id_: int, than: ChiaSe, request: Request, ai: NguoiHienTai = DA
 
     def lam():
         dr, id_s = _sheet(request, phien, id_)
-        return BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, email, gui_thu=True)
+        return BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, email, send_mail=True)
     if not _goi_drive(lam):
         return {'cau': f'{email} đã xem được Google Sheet này.'}
     nhat_ky.ghi(phien, ai, 'them', DOI_TUONG_CHIA_SE, id_, sau={'email': email}, dia_ban_id=id_)
