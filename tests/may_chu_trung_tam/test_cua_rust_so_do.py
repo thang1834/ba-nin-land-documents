@@ -1,5 +1,6 @@
-"""GET /api/v1/quan-tri/so-do qua cửa Rust (rust/crates/may_chu/src/tuyen/so_do.rs): số đo của cửa ghi xuống PostgreSQL
-(so_do_tuyen / so_do_meta), không theo tiến trình Python nữa (PC-1).
+"""GET /api/v1/quan-tri/so-do qua cửa Rust (rust/crates/may_chu/src/tuyen/so_do.rs): tuyến đọc ảnh đếm trong bộ nhớ
+của cửa (#1052, không ghi xuống rồi đọc lại trong đường yêu cầu); bảng so_do_tuyen / so_do_meta chỉ còn ghi định kỳ
+60 giây / lúc tắt êm cho kiem-tra, không theo tiến trình Python nữa (PC-1).
 
 Test qua cửa dùng fixture `may` của test_cua_rust.py (máy chủ Python + cửa Rust, cùng CSDL thử, dữ liệu giả đã commit). Số đo theo tiến trình
 nên hai bản không so trực tiếp được: chỉ kiểm hình dạng + số việc (từ CSDL chung) và số đếm tăng sau yêu cầu qua cửa. Bỏ qua khi chưa dựng
@@ -10,7 +11,7 @@ import httpx
 import pytest
 
 from . import so_cua
-from .test_cua_rust import _h, may  # noqa: F401 — fixture máy chủ Python + cửa Rust
+from .test_cua_rust import GOC, _h, may  # noqa: F401 — fixture máy chủ Python + cửa Rust
 
 DUONG = '/api/v1/quan-tri/so-do'
 
@@ -60,10 +61,10 @@ def test_so_do_chi_quan_tri(may):
 
 
 def test_so_do_goi_lien_tiep_khong_nhuong_python(may):
-    """#1052: mỗi lần đọc so-do đều ghi số đo xuống CSDL đồng bộ trước khi đọc. Gọi liên tiếp nhiều lần phải
-    luôn do Rust trả lời (không nhường Python vì chậm/khóa ghi) và tổng số yêu cầu không giảm. Không khẳng
-    định thời gian (tránh flake mới) — ngưỡng timeout giữ nguyên, phần sửa là ghi một câu INSERT cho mọi
-    mẫu tuyến thay vì một câu cho mỗi dòng (rust/crates/may_chu/src/so_do.rs ghi_xuong)."""
+    """#1052: đọc so-do lấy ảnh đếm trong bộ nhớ, không ghi xuống CSDL rồi đọc lại trong đường yêu cầu.
+    Gọi liên tiếp nhiều lần phải luôn do Rust trả lời (không nhường Python vì chậm/khóa ghi) và tổng số yêu
+    cầu không giảm. Không khẳng định thời gian (tránh flake mới) — ngưỡng timeout giữ nguyên, phần sửa là
+    bỏ hẳn ghi đồng bộ khỏi tuyến đọc (ghi định kỳ 60 giây / lúc tắt êm vẫn giữ bảng cho kiem-tra)."""
     tong_truoc = -1
     for _ in range(20):
         r = _goi_rs(may, 'admin')
@@ -71,6 +72,19 @@ def test_so_do_goi_lien_tiep_khong_nhuong_python(may):
         tong = r.json()['yeu_cau']['tong']
         assert tong >= tong_truoc
         tong_truoc = tong
+
+
+def test_so_do_doc_khong_ghi_xuong_csdl_trong_duong_yeu_cau():
+    """Hồi quy #1052 (timeout 5000 ms trên Kiểm nhanh): tuyến đọc so-do không được ghi số đo xuống CSDL rồi
+    đọc lại trong đường yêu cầu — mỗi lần đọc trước đây chờ khoa_ghi, mượn thêm kết nối bể (hạn chờ 2 giây)
+    và commit DELETE + INSERT + meta, nên máy CI đang tải đủ chậm để chạm timeout của khách test. Tuyến
+    đọc thẳng ảnh trong bộ nhớ (SoDo::anh); ghi_xuong chỉ còn ở vòng định kỳ 60 giây và lúc tắt êm
+    (may.rs). Test đọc mã nguồn thuần, không cần máy chủ / CSDL / nhị phân."""
+    tuyen = (GOC / 'rust/crates/may_chu/src/tuyen/so_do.rs').read_text('utf-8')
+    may_rs = (GOC / 'rust/crates/may_chu/src/may.rs').read_text('utf-8')
+    assert 'ghi_xuong' not in tuyen and 'so_do::doc' not in tuyen
+    assert 'app.so_do.anh()' in tuyen
+    assert may_rs.count('ghi_xuong') == 2          # vòng 60 giây + ghi lần cuối khi tắt êm
 
 
 def _tra_loi_so_do(viec, ma_yeu_cau, duong=DUONG, tong=10):
