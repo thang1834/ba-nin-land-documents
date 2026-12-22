@@ -30,6 +30,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `suc_khoe`, khóa JSON `ok`/`ban_csdl`, quy tắc chỉ
   yêu cầu nội bộ thấy `ban_csdl` hay câu lỗi.
 
+- Tên tiếng Anh đợt 79 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/bao_cao_drive.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_locks_guard`/`_locks`/`_lock_for`,
+  `_read_memory`/`_write_memory`/`_known_sheet`/
+  `_find_sheet`/`_is_not_found`, tham số `drive`/`key`/
+  `locality_id`/`sheet_id`/`mark`/`commune_name`/
+  `sheet_name`/`version`/`store`/`send_mail` kèm chỗ
+  gọi keyword ở ba router, biến `connection`/`known`/
+  `query`/`content`/`data`/`uploaded`/`folder`/`digest`/
+  `viewers`/`permission`/`permission_email`); selector
+  glob `test_*bao_cao_drive*.py` đã khớp test riêng nên
+  không cần ánh xạ. Không đổi tên file, hằng/hàm công
+  khai parity Rust, khóa properties Drive, cột bảng
+  `sheet_nho`, khóa JSON, tên khóa chung hay hành vi
+  đồng bộ/chia sẻ Sheet.
 - Tên tiếng Anh đợt 75 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/lich_bao_cao_ngay.py` chuyển định danh nội
   bộ sang tiếng Anh (`RUST_COMMAND`/
