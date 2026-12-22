@@ -18,6 +18,35 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bảng UI 15 dòng, lát còn thiếu (#1049, 23/12/2026): rà toàn bộ
+  bảng `ui/web/src` theo quy ước mặc định 15, chọn 15/30/50/100
+  (Sổ theo dõi 500 dòng cuộn ảo là ngoại lệ; các bảng ngắn tắt
+  phân trang `co-trang` 0 và lưới sửa giữ nguyên theo danh sách
+  UX-9 đã khóa test). Bảng Hồ sơ của bảng trong hộp Báo cáo Bước 5
+  (`BaoCaoTrungTam.vue`) còn ghi cứng `co-trang` 20 của quy ước cũ,
+  ngoài danh sách chọn — bỏ để về mặc định 15. `BangDuLieu` thêm
+  `coTrangChuan`: prop cỡ trang ngoài danh sách tự về 15 (0 vẫn là
+  không chia trang), ô chọn không hiện giá trị lạ. Test Vitest
+  `bang-du-lieu` thêm khóa helper, dựng thật `coTrang` 20 → 15
+  dòng và quét mã nguồn mọi `:co-trang` ghi cứng thuộc 0 hoặc
+  15/30/50/100. Tài liệu còn ghi 20/50/100 mặc định 50 sửa về
+  15/30/50/100 mặc định 15 (`docs/giao-dien.md`,
+  `docs/HUONG_DAN_SU_DUNG.md`, `ui/core/huong_dan.py`,
+  `docs/nghiep-vu/05-yeu-cau-chuc-nang.md`). Không commit
+  `ui/web/dist` trong PR — workflow Dựng dist dựng sau khi gộp.
+
+
+- CI: hết đỏ giả workflow Đồng bộ Project 8 (lát 1/5 gọn workflow quanh
+  PR, 23/12/2026): secret `TU_DONG_HOA_PAT` có tồn tại nhưng PAT thiếu
+  quyền Account Projects read/write nên nhánh "chưa có secret thì dừng
+  êm" không kích, GraphQL ném lỗi quyền và run đỏ ở mọi PR mở/gộp.
+  `dong-bo-project.yml` nay bọc cả 3 lệnh GraphQL trong try/catch: lỗi
+  quyền (403 / "Resource not accessible" / `FORBIDDEN`, trừ rate limit)
+  thì warning vàng rõ "PAT thiếu quyền Projects, bỏ qua đồng bộ,
+  bookkeeping tay" rồi dừng êm; lỗi khác vẫn ném ra để run đỏ thật.
+  Cấp đủ quyền Projects cho PAT thì đồng bộ tự chạy lại, không sửa code
+  thêm. Thêm 1 test khóa (`tests/test_cau_hinh_github.py`), cập nhật
+  `docs/ci/tu-dong-hoa.md`; không đổi trigger/permissions/cổng gộp.
 - Sửa Kiểm tổng #746 (22/12/2026, 27 failed ở
   cua_rust/kiem_trung/quan_tri_xoa/ma_tran_phan_quyen/
   xoa_ho_so): ba gốc — `kiem_trung._done_list` còn gọi
@@ -62,7 +91,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   lại bị bỏ kèm lý do, không giải nén tiếp, không vào kho,
   hai bản cùng câu lý do. Selector Kiểm nhanh ánh xạ
   `ho_so_quet.py` sang test bảo mật gốc + test cửa Rust
-  ZIP. Thêm 1 test pytest (README 5319 → 5320) + 1 test
+  ZIP. Thêm 1 test pytest (README 5320 → 5321 sau khi gộp main #1342/#1344) + 1 test
   đơn vị Rust cho biên trần tổng. Còn tồn của #1029: hạ
   trần ZIP ingest 4 GB/5.000 mục/200× và trần thân theo
   tuyến sau khi đo gói/payload thật.

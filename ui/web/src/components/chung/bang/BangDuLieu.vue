@@ -30,7 +30,7 @@ import { chu as chuI18n } from '../../../ngon-ngu'
 import type { Cot } from '../bang'
 import { docPhien, ghiPhien } from '../nho-phien'
 import {
-  CO_TRANG, CO_TRANG_MAC_DINH, ID_CHON, ID_KEO, ID_MO, ID_STT, NGUONG_AN_COT, NGUONG_TIM, cauSoDong, chu, doiCho, docNhoLoc, giaTriCot, giaTriKhac,
+  CO_TRANG, CO_TRANG_MAC_DINH, ID_CHON, ID_KEO, ID_MO, ID_STT, NGUONG_AN_COT, NGUONG_TIM, cauSoDong, chu, coTrangChuan, doiCho, docNhoLoc, giaTriCot, giaTriKhac,
   giaTriSap, khop, noiDungCsv, soSanh, soThuTu,
 } from './bang-du-lieu'
 
@@ -40,7 +40,7 @@ const props = withDefaults(defineProps<{
   tenCsv?: string               // có thì hiện nút Tải CSV (tên file không đuôi)
   trong?: string                // chữ khung trống (hoặc slot #trong)
   dangTai?: boolean
-  coTrang?: number              // số dòng mỗi trang lúc đầu; 0 = không chia trang
+  coTrang?: number              // số dòng mỗi trang lúc đầu: 0 = không chia trang, hoặc một cỡ trong CO_TRANG (khác → mặc định 15, #1049)
   xuongDong?: boolean           // ô tự xuống dòng (giữ dấu xuống dòng trong ô) thay vì một dòng
   nhoCot?: string               // khóa localStorage nhớ cột ẩn / hiện
   khoaDong?: string | ((d: T) => string)   // khóa dòng (chọn dòng, ghim, STT ổn định): tên trường hoặc hàm; bỏ trống = vị trí trong dong
@@ -180,8 +180,8 @@ const menuCot = computed(() => [cotDuLieu.value.map(c => ({
 }))])
 
 // ---- phân trang
-const chiaTrang = computed(() => props.coTrang > 0 && !props.keoTha)
-const phanTrang = ref({ pageIndex: nho?.trang ?? 0, pageSize: nho?.coTrang ?? (props.coTrang || CO_TRANG_MAC_DINH) })
+const chiaTrang = computed(() => coTrangChuan(props.coTrang) > 0 && !props.keoTha)
+const phanTrang = ref({ pageIndex: nho?.trang ?? 0, pageSize: nho?.coTrang ?? (coTrangChuan(props.coTrang) || CO_TRANG_MAC_DINH) })
 const trangOptions = { getPaginationRowModel: getPaginationRowModel(), autoResetPageIndex: false }
 watch([tim, locCot, () => props.dong], () => {
   const p = trangCho !== null && props.dong.length ? trangCho : 0
