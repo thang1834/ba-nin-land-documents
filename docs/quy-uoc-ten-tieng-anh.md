@@ -430,6 +430,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    thức), tham số `dia_ban_id`/`cap_xa`, cột bảng `thon`,
    giá trị `thon`/`thon_cu`, khóa kết quả (`ten`/`tong`/
    `gcn`/`don`/`thieu`) và hành vi chia nhóm giữ nguyên.
+   Đợt 45 (22/12/2026): `trung_tam/cap_dia_ban.py` — định
+   danh nội bộ sang tiếng Anh (`PROJECT_ROOT`, `_config`
+   kèm chỗ gọi ở `tiep_nhan.py`, tham số `locality`/
+   `session`, biến `path`/`config`/`address`); selector ánh
+   xạ `cap_dia_ban` sang test `bao_cao`/`quan_tri_dia_ban`
+   thay glob `test_*cap_dia_ban*.py` không khớp file nào.
+   Tên file, hàm công khai parity Rust (`cap_xa`/
+   `cap_xa_id`/`thon`/`thon_dau`), tham số `dia_ban_id`,
+   cột `cau_hinh`/`ma`, khóa `dia_chi_2_cap`/`xa_moi` và
+   chữ thôn/TDP trả về giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
