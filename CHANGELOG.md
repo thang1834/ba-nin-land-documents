@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 58 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/ung_dung.py` chuyển định danh nội bộ sang
+  tiếng Anh (`CAC_ROUTER` → `ROUTERS`, tham số
+  `cau_hinh` → `config`, biến `mod` → `module` kèm
+  docstring `routers/__init__.py`); selector ánh xạ
+  `ung_dung` sang test `bao_mat`/`cau_hinh` thay glob
+  `test_*ung_dung*.py` không khớp file nào. Không đổi
+  tên file, hàm công khai `tao_ung_dung`, thuộc tính
+  `app.state.*`, thứ tự router/middleware hay hành vi
+  dựng app.
 - Tên tiếng Anh đợt 56 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/goi_ma.py` chuyển định danh nội bộ sang
   tiếng Anh (tham số `version_text`/`entries`/`root`/

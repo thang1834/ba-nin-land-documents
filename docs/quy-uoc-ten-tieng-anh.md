@@ -532,6 +532,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `test_*so_xlsx*.py` không khớp file nào. Tên file,
    hàm công khai `so`/`main`, khóa thuộc tính sheet,
    nhãn chỗ lệch và câu in giữ nguyên.
+   Đợt 58 (22/12/2026): `trung_tam/ung_dung.py` — định
+   danh nội bộ sang tiếng Anh (`ROUTERS`, tham số
+   `config`, biến `module`); selector ánh xạ `ung_dung`
+   sang test `bao_mat`/`cau_hinh` thay glob
+   `test_*ung_dung*.py` không khớp file nào. Tên file,
+   hàm công khai `tao_ung_dung`, thuộc tính
+   `app.state.cau_hinh`/`engine`/`nha_may_phien`/`cong`/
+   `kho_tep`/`drive_kho`/`nen`/`chuong_su_kien`/`so_do`,
+   thứ tự router/middleware và hành vi dựng app giữ
+   nguyên.
    Đợt 59 (22/12/2026): `trung_tam/anh_so.py` — định
    danh nội bộ sang tiếng Anh (`_compare_gt`/
    `_compare_cover`/`_compare_label`, tham số `session`/
