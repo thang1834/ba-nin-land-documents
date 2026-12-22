@@ -39,6 +39,9 @@ TU_KHOA = {
     "dau_tep": ["dau_tai_ve"],
     "phan_loai_phu": ["phan_loai_sheet", "phu_rust"],
     "ung_dung": ["bao_mat", "cau_hinh"],
+    # quan_tri_xoa: glob test_*quan_tri_xoa*.py chỉ khớp test cửa Rust —
+    # tuyến Hạn lưu kiểm thêm qua test xoa_ho_so (đợt 88 #1045)
+    "quan_tri_xoa": ["quan_tri_xoa", "xoa_ho_so"],
     "doi_chieu_chu": ["chu_don"],
     "su_kien": ["dong_bo", "cua_rust_su_kien"],
     "trang_dau": ["ban_app"],

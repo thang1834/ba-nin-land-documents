@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 88 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/quan_tri_xoa.py` chuyển định danh nội
+  bộ sang tiếng Anh (`DeleteRecordRequest`/
+  `DeleteDeliveredImagesRequest`, `_require_locality`/
+  `_after_delete`, tham số `payload`/`background`/`user`/
+  `session`, biến `code`/`open_job`/`counts`/`kept_note`/
+  `store`/`summary`); selector ánh xạ `quan_tri_xoa` sang
+  test `quan_tri_xoa` + `xoa_ho_so`. Không đổi tên file,
+  tên handler, đường dẫn, trường thân `ma`/`ly_do`/`thu`,
+  khóa JSON, mã/câu lỗi hay hành vi xóa/xem trước.
 - Tên tiếng Anh đợt 85 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/ban_app.py` chuyển định danh nội bộ
   sang tiếng Anh (`MANIFEST_NAME`/`MEDIA_TYPES`/
