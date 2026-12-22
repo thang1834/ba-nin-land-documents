@@ -45,7 +45,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           pipx install pip-audit==2.10.1
-          pip-audit --disable-pip --no-deps --progress-spinner off -r constraints.txt
+          # CVE-2026-137940 (22/12/2026): Pillow 13.0.0 ImageMath INT32_MIN/-1, bản vá 13.1.0 chưa phát hành; repo không dùng ImageMath. Nâng Pillow khi 13.1.0 đủ tuổi tối thiểu rồi gỡ ignore này (docs/bao-tri.md mục 3c).
+          pip-audit --disable-pip --no-deps --progress-spinner off --ignore-vuln CVE-2026-137940 -r constraints.txt
       - name: npm — lỗ hổng mức cao (npm audit)
         if: ${{ !cancelled() }}
         working-directory: ui/web

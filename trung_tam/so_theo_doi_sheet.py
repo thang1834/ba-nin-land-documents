@@ -49,7 +49,7 @@ RONG = {'Mã tờ-thửa': 12, 'Xã 3 cấp': 16, 'Thôn cũ': 18, 'Tờ chung v
 
 def ten(ten_xa, cap_xa=''):
     """Tên Sheet lúc tạo mới; phường: "Sổ theo dõi theo TDP — …" (config.chu_thon, 28/11/2026). Sheet đã có giữ tên."""
-    return f'Sổ theo dõi theo {CD._cfg().chu_thon(cap_xa)} — {ten_xa}'
+    return f'Sổ theo dõi theo {CD._config().chu_thon(cap_xa)} — {ten_xa}'
 
 
 def dau(phien, db):
@@ -109,7 +109,7 @@ def dung_xlsx(phien, db, bay_gio=None):
     import excel_io                             # scripts/ (TD.loi đặt đường dẫn): chữ '=…' của sổ / tên thôn ghi là ô chữ, không thành công thức
     bay_gio = bay_gio or datetime.now(SS.GIO_VN)
     pt = TT.PhanThon(phien, db.id)
-    cfg = CD._cfg()
+    cfg = CD._config()
     t_nho, ca = cfg.chu_thon(pt.cap_xa), cfg.chu_ca_xa(pt.cap_xa)      # phường: TDP, cả phường
     # chỉ đọc đúng các ô cần (sổ một xã ~30.000 dòng): tờ + hai cờ của mọi dòng; đủ cột của tab thôn chỉ cho dòng còn thiếu
     g, dk = M.TheoDoiThua.gia_tri, (M.TheoDoiThua.dia_ban_id == db.id, M.TheoDoiThua.tab == T.TRACKER_SHEET)
