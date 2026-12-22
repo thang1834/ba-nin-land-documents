@@ -608,6 +608,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 96 (22/12/2026): `trung_tam/routers/so_sach.py` —
+   định danh nội bộ sang tiếng Anh (`_require_access`,
+   tham số `session`/`user`/`locality_id`/`permission`/
+   `payload`/`replay`, biến `done_list`/`source`/`store`/
+   `handover`/`rows`/`reports`/`name`/`details`/`row`/
+   `cached`/`code`/`entry`/`day`/`count`); selector glob
+   `test_*so_sach*.py` đã khớp test riêng nên không cần
+   ánh xạ. Tên file, tuyến/hàm endpoint, lớp/trường thân
+   yêu cầu, tham số truy vấn `bao_cao`, khóa JSON, quyền
+   xem/sửa, Idempotency-Key và hành vi hai sổ giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
