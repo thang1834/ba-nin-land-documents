@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 49 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/dau_tep.py` chuyển định danh nội bộ sang
+  tiếng Anh (tham số `name`/`disposition`, biến
+  `ascii_name`/`char`); selector ánh xạ `dau_tep` sang
+  test `dau_tai_ve` thay glob `test_*dau_tep*.py` không
+  khớp file nào. Không đổi tên file, hàm công khai
+  parity Rust `dau_ten_file`, định dạng header
+  Content-Disposition RFC 5987, tên dự phòng `tai_ve`
+  hay hành vi bỏ dấu/ký tự nguy hiểm.
+
 - Tên tiếng Anh đợt 48 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/loi.py` chuyển định danh nội bộ sang
   tiếng Anh (`PoolTimeout`, `logger`, `_CODE_ALPHABET`,
