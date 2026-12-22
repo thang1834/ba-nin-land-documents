@@ -355,6 +355,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_phieu`, câu SQL và câu lỗi giữ nguyên. Selector
    ánh xạ `viec_tam` sang test `doc_phieu`/`lam_viec_rust`
    (không có test riêng, glob cũ không khớp file nào).
+   Đợt 36 (22/12/2026): `scripts/ban_giao.py` — định danh nội bộ
+   sang tiếng Anh (`_text`, `BACKUP_HINT`, `by_record`/`entries`/
+   `report`/`records`/`handover_date`/`note`/`check`/`record_id`);
+   tên file, hàm công khai (`doc`/`ghi_bao_cao`/`dau_ho_so`/
+   `COT_DU_LIEU` — parity Rust + nhiều chỗ gọi), khóa dict,
+   sheet/cột sổ, câu lỗi và tên nhập từ `config`/`excel_io`/
+   `ocr.review` giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
