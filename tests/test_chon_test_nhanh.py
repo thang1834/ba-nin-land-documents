@@ -108,10 +108,29 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/routers/quan_tri_xoa.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*quan_tri_xoa*.py",
                            "tests/may_chu_trung_tam/test_*xoa_ho_so*.py"] and not r["can_kiem_tong"], r
+    # doi_chieu_chu: glob test_*doi_chieu_chu*.py không khớp file nào (đợt 76 #1045)
+    r = chon.chon(["trung_tam/routers/doi_chieu_chu.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*chu_don*.py"] and not r["can_kiem_tong"], r
+    # su_kien: glob test_*su_kien*.py chỉ khớp test cửa Rust (đợt 72 #1045)
+    r = chon.chon(["trung_tam/routers/su_kien.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*cua_rust_su_kien*.py",
+                           "tests/may_chu_trung_tam/test_*dong_bo*.py"] and not r["can_kiem_tong"], r
+    # trang_dau: glob test_*trang_dau*.py không khớp file nào (đợt 70 #1045)
+    r = chon.chon(["trung_tam/routers/trang_dau.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ban_app*.py"] and not r["can_kiem_tong"], r
+    # csdl: glob test_*csdl*.py không khớp file nào (đợt 69 #1045)
+    r = chon.chon(["trung_tam/csdl.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*chan_can_be*.py",
+                           "tests/may_chu_trung_tam/test_*thoat_like*.py"] and not r["can_kiem_tong"], r
     # tai_len: glob test_*tai_len*.py không khớp file nào (đợt 53 #1045)
     r = chon.chon(["trung_tam/tai_len.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
                            "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
+
+    # tripod: glob chỉ khớp test cửa Rust, thiếu hai tiến trình (đợt 61 #1045)
+    r = chon.chon(["trung_tam/tripod.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*hai_tien_trinh*.py",
+                           "tests/may_chu_trung_tam/test_*tripod*.py"] and not r["can_kiem_tong"], r
 
 def test_workflow_kiem_nhanh_khong_tu_chan():
     r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])
