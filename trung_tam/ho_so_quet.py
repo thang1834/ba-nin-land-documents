@@ -19,6 +19,9 @@ from trung_tam import mo_hinh as M
 
 CO_ZIP_TOI_DA = 300 * 1024 * 1024           # = bao_mat.TRAN_THAN (thân yêu cầu lớn nhất máy chủ nhận)
 CO_TEP_TRONG_ZIP = 60 * 1024 * 1024         # = routers/don_dkdd.CO_TEP_TOI_DA (một tệp tải lên kho)
+CO_TONG_TRONG_ZIP = 4 * 1024 ** 3          # = config.ZIP_MAX_TOTAL_BYTES (trần tổng giải nén ingest.check_zip xét theo header);
+#                                            giai_nen_zip đếm thêm byte THỰC cộng dồn vào kho theo đúng trần này (#1029) — header
+#                                            khai nhỏ hơn thực tế cũng không đưa quá trần vào kho; không hạ trần gói thật.
 DUOI_HO_SO = ('.pdf', '.jpg', '.jpeg', '.png', '.tif', '.tiff')    # = DUOI_HO_SO của ui/web may-tho.ts (Đưa thư mục hồ sơ lên)
 
 
@@ -146,14 +149,14 @@ def giai_nen_zip(zip_path, don_vi, kho):
     if loi:
         return {'loi': 'ZIP bị từ chối: ' + '; '.join(loi[:5]), 'tep': [], 'bo': []}
     nfc = lambda x: unicodedata.normalize('NFC', x)          # noqa: E731
-    out, bo = [], []
+    out, bo, tong_thuc = [], [], 0
     with zipfile.ZipFile(zip_path) as z:
         muc = [(i, t) for i in z.infolist() if not i.is_dir()
                for t in [nfc(i.filename.replace('\\', '/')).strip('/')]
                if not any(x.startswith('.') or x == '__MACOSX' for x in t.split('/'))]     # file ẩn, rác của macOS
         dau = {t.split('/', 1)[0] for _, t in muc}
         bo_goc = (len(dau) == 1 and all('/' in t for _, t in muc) and next(iter(dau)).casefold() == nfc(don_vi).strip().casefold())
-        for info, t in muc:
+        for chi_so, (info, t) in enumerate(muc):
             duong = t.split('/', 1)[1] if bo_goc else t
             if not duong.lower().endswith(DUOI_HO_SO):
                 bo.append({'ten': t, 'ly_do': 'ZIP nằm trong ZIP không được mở — giải nén ra rồi tải lại' if duong.lower().endswith('.zip')
@@ -184,6 +187,14 @@ def giai_nen_zip(zip_path, don_vi, kho):
                 if qua:
                     bo.append({'ten': t, 'ly_do': f'lớn hơn {CO_TEP_TRONG_ZIP // (1024 * 1024)} MB'})
                     continue
+                if tong_thuc + co_muc > CO_TONG_TRONG_ZIP:
+                    # #1029: tổng byte thực đã vào kho + mục này vượt trần tổng (check_zip chỉ xét header khai báo):
+                    # bỏ mục này và mọi mục còn lại, không giải nén tiếp — như extract_zip đếm cộng dồn, hai bản.
+                    ly_do = 'tổng dung lượng giải nén của ZIP vượt trần'
+                    bo.append({'ten': t, 'ly_do': ly_do})
+                    bo.extend({'ten': t_con, 'ly_do': ly_do} for _info_con, t_con in muc[chi_so + 1:])
+                    break
+                tong_thuc += co_muc
                 sha = bam.hexdigest()
                 from trung_tam.tai_len import cac_khuc
                 co, _ = kho.nhan(sha, cac_khuc(tam))
