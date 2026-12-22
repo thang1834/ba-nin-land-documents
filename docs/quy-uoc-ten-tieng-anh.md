@@ -563,6 +563,18 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    hàm công khai `nhan`/`cac_khuc`/`than_tam`, lớp
    `Form`, trần thân, câu lỗi và hành vi nhận
    multipart/thân thô giữ nguyên.
+   Đợt 64 (22/12/2026): `trung_tam/tho_doi_ten.py` — định
+   danh nội bộ sang tiếng Anh (`PROJECT_ROOT`/
+   `MAX_LOG_LINES`, tham số `edits`/`existing_names`/
+   `core`/`directory`, dest argparse `command`/
+   `directory`/`output`/`edits`/`parallel`/`reread`,
+   biến `cleaned`/`kept`/`memory`/`log`/`plan`/`entries`/
+   `stats`/`result`/`files`/`warning`/`results`/`state`);
+   selector glob `test_*tho_doi_ten*.py` đã khớp test
+   riêng nên không cần ánh xạ. Tên file, hàm công khai
+   `sua_sach`/`trang_thai`/`main`/`_dt` (parity Rust/test
+   dùng), cờ CLI, khóa JSON/kết quả, câu in và hành vi
+   đọc/đổi tên/nhường Rust giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

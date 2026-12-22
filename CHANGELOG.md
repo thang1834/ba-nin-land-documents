@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 64 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tho_doi_ten.py` chuyển định danh nội bộ sang
+  tiếng Anh (`PROJECT_ROOT`/`MAX_LOG_LINES`, tham số
+  `edits`/`existing_names`/`core`/`directory`, dest
+  argparse `command`/`directory`/`output`/`edits`/
+  `parallel`/`reread`, biến `cleaned`/`kept`/`memory`/
+  `log`/`plan`/`entries`/`stats`/`result`/`files`/
+  `warning`/`results`/`state`); selector glob
+  `test_*tho_doi_ten*.py` đã khớp test riêng nên không
+  cần ánh xạ. Không đổi tên file, hàm công khai
+  `sua_sach`/`trang_thai`/`main`/`_dt`, cờ CLI
+  (`--thu-muc`/`--ra`/`--sua`/`--song-song`/`--doc-lai`/
+  `--gcn`/`--llm`), khóa JSON/kết quả, câu in hay hành
+  vi đọc/đổi tên/nhường Rust.
 - Tên tiếng Anh đợt 59 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/anh_so.py` chuyển định danh nội bộ sang
   tiếng Anh (`_compare_gt`/`_compare_cover`/

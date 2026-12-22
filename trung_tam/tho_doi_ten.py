@@ -13,7 +13,7 @@ data/_he_thong/doi_ten/ của chính máy thợ, nên kế hoạch tính lại l
       Không có dòng nào để đổi → mã thoát 2 kèm câu ✗.
 trang_thai(): {ke_hoach (dòng ke_hoach() theo thứ tự tên — mang đủ khóa NEN nên máy chủ tính lại được theo ô sửa bằng dt.tinh_lai,
 không cần thư mục), thu_tu (khóa dòng theo thứ tự hiện trên bảng — dt.thu_tu_bang: dòng cần xem lên trên), trung_da_co (tên đang có
-trong _trung), nhat_ky_doc (kết quả đọc từng file), tom_tat_doc (dt.tom_tat_nhat_ky_doc), nhat_ky_doi_ten {dong (NHAT_KY_TOI_DA dòng
+trong _trung), nhat_ky_doc (kết quả đọc từng file), tom_tat_doc (dt.tom_tat_nhat_ky_doc), nhat_ky_doi_ten {dong (MAX_LOG_LINES dòng
 mới nhất), so_dong, so_lan}}. Dừng giữa lúc đọc (việc bị hủy → máy thợ dừng cả cây tiến trình): bộ nhớ đọc mã ghi sau TỪNG file nên
 phần đã đọc được giữ, lần Đọc mã sau chỉ đọc phần còn lại.
 
@@ -27,14 +27,14 @@ import json
 import sys
 from pathlib import Path
 
-GOC_DU_AN = Path(__file__).resolve().parent.parent
-NHAT_KY_TOI_DA = 500                    # số dòng nhật ký đổi tên gửi lên máy chủ (mới nhất trước) — cả nhật ký vẫn nằm trong thư mục
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+MAX_LOG_LINES = 500                    # số dòng nhật ký đổi tên gửi lên máy chủ (mới nhất trước) — cả nhật ký vẫn nằm trong thư mục
 
 
 def _scripts():
-    duong = str(GOC_DU_AN / 'scripts')
-    if duong not in sys.path:
-        sys.path.insert(0, duong)
+    path = str(PROJECT_ROOT / 'scripts')
+    if path not in sys.path:
+        sys.path.insert(0, path)
 
 
 def _dt():
@@ -43,89 +43,89 @@ def _dt():
     return doi_ten_gcn
 
 
-def sua_sach(sua, ten_co):
+def sua_sach(edits, existing_names):
     """Như ui/api/routers/doi_ten_gcn.sua_sach: chỉ khóa dòng của file đang có, chỉ hai trường ma / doi."""
-    out = {}
-    for khoa, s in (sua or {}).items():
-        if not isinstance(s, dict) or (khoa not in ten_co and khoa.rpartition('|')[0] not in ten_co):
+    cleaned = {}
+    for key, edit in (edits or {}).items():
+        if not isinstance(edit, dict) or (key not in existing_names and key.rpartition('|')[0] not in existing_names):
             continue
-        d = {k: s[k] for k in ('ma', 'doi') if s.get(k) is not None}
-        if d:
-            out[khoa] = d
-    return out
+        kept = {field: edit[field] for field in ('ma', 'doi') if edit.get(field) is not None}
+        if kept:
+            cleaned[key] = kept
+    return cleaned
 
 
-def trang_thai(dt, thu_muc, gcn):
+def trang_thai(core, directory, gcn):
     """Phần kết quả cả hai lệnh cùng trả (xem docstring đầu file) — trang trên app dựng bảng, khối đổi tên và hai nhật ký từ đây."""
-    kho = dt.doc_kho_nho(thu_muc)
+    memory = core.doc_kho_nho(directory)
     try:
-        nk = dt.doc_nhat_ky(thu_muc)
+        log = core.doc_nhat_ky(directory)
     except OSError:
-        nk = []
-    kh = dt.ke_hoach(thu_muc, kho, gcn=gcn)
-    tt, dong = dt.nhat_ky_doc(thu_muc, kho)
-    return {'ke_hoach': kh, 'thu_tu': dt.thu_tu_bang(kh), 'trung_da_co': sorted(dt.ten_trong_trung(thu_muc)),
-            'nhat_ky_doc': dong, 'tom_tat_doc': dt.tom_tat_nhat_ky_doc(tt),
-            'nhat_ky_doi_ten': {'dong': nk[:NHAT_KY_TOI_DA], 'so_dong': len(nk), 'so_lan': len({d['File nhật ký'] for d in nk})}}
+        log = []
+    plan = core.ke_hoach(directory, memory, gcn=gcn)
+    summary, entries = core.nhat_ky_doc(directory, memory)
+    return {'ke_hoach': plan, 'thu_tu': core.thu_tu_bang(plan), 'trung_da_co': sorted(core.ten_trong_trung(directory)),
+            'nhat_ky_doc': entries, 'tom_tat_doc': core.tom_tat_nhat_ky_doc(summary),
+            'nhat_ky_doi_ten': {'dong': log[:MAX_LOG_LINES], 'so_dong': len(log), 'so_lan': len({row['File nhật ký'] for row in log})}}
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='python -m trung_tam.tho_doi_ten')
-    p.add_argument('lenh', choices=('doc', 'doi'))
-    p.add_argument('--thu-muc', required=True)
-    p.add_argument('--ra', required=True)
-    p.add_argument('--sua', default=None)
-    p.add_argument('--llm', action='store_true')
-    p.add_argument('--gcn', action='store_true')
-    p.add_argument('--song-song', type=int, default=1)
-    p.add_argument('--doc-lai', action='store_true')
+    parser = argparse.ArgumentParser(prog='python -m trung_tam.tho_doi_ten')
+    parser.add_argument('command', choices=('doc', 'doi'))
+    parser.add_argument('--thu-muc', dest='directory', required=True)
+    parser.add_argument('--ra', dest='output', required=True)
+    parser.add_argument('--sua', dest='edits', default=None)
+    parser.add_argument('--llm', action='store_true')
+    parser.add_argument('--gcn', action='store_true')
+    parser.add_argument('--song-song', dest='parallel', type=int, default=1)
+    parser.add_argument('--doc-lai', dest='reread', action='store_true')
     argv = sys.argv[1:] if argv is None else list(argv)
     _scripts()
     import lenh_rust
-    ma = lenh_rust.chay_lenh('doi-ten-gcn', argv, GOC_DU_AN)
-    if ma == lenh_rust.MA_NHUONG_TIEP:          # bản Rust đã đọc một phần rồi nhường: đọc nốt, không đọc lại từ đầu
-        argv = [x for x in argv if x != '--doc-lai']
-    elif ma is not None:
-        return ma
-    a = p.parse_args(argv)
-    dt = _dt()
-    thu_muc = Path(a.thu_muc)
-    if a.lenh == 'doc':
-        def sau(i, n, ten, _muc):
-            print(f'   • [{i + 1}/{n}] {ten}', flush=True)
-        if a.doc_lai:
-            dt.doc_lai_tu_dau(thu_muc)
-        thong_ke = {}
-        _, llm_hong = dt.doc_thu_muc(thu_muc, llm=a.llm, sau=sau, song_song=a.song_song, thong_ke=thong_ke)
-        may, toc_do = dt.cau_hinh_may(), dt.doc_toc_do()
-        goi_y, toi_da = dt.goi_y_song_song(may, None, toc_do)
-        ra = {'nhat_ky': thong_ke.get('nhat_ky'), 'llm_hong': llm_hong, 'so_luong': {'goi_y': goi_y, 'toi_da': toi_da},
-              'cau_may': dt.cau_may(may, toc_do, goi_y, toi_da, chu='Máy thợ'), 'canh_bao_doc': dt.canh_bao_doc(thong_ke, llm_hong, 'Đọc mã'),
-              **trang_thai(dt, thu_muc, a.gcn)}
-        print(f'✅ Đọc xong {len(ra["ke_hoach"])} dòng kế hoạch', flush=True)
+    code = lenh_rust.chay_lenh('doi-ten-gcn', argv, PROJECT_ROOT)
+    if code == lenh_rust.MA_NHUONG_TIEP:          # bản Rust đã đọc một phần rồi nhường: đọc nốt, không đọc lại từ đầu
+        argv = [item for item in argv if item != '--doc-lai']
+    elif code is not None:
+        return code
+    args = parser.parse_args(argv)
+    core = _dt()
+    directory = Path(args.directory)
+    if args.command == 'doc':
+        def after(index, total, name, _level):
+            print(f'   • [{index + 1}/{total}] {name}', flush=True)
+        if args.reread:
+            core.doc_lai_tu_dau(directory)
+        stats = {}
+        _, llm_failed = core.doc_thu_muc(directory, llm=args.llm, sau=after, song_song=args.parallel, thong_ke=stats)
+        machine, speed = core.cau_hinh_may(), core.doc_toc_do()
+        suggested, maximum = core.goi_y_song_song(machine, None, speed)
+        result = {'nhat_ky': stats.get('nhat_ky'), 'llm_hong': llm_failed, 'so_luong': {'goi_y': suggested, 'toi_da': maximum},
+              'cau_may': core.cau_may(machine, speed, suggested, maximum, chu='Máy thợ'), 'canh_bao_doc': core.canh_bao_doc(stats, llm_failed, 'Đọc mã'),
+              **trang_thai(core, directory, args.gcn)}
+        print(f'✅ Đọc xong {len(result["ke_hoach"])} dòng kế hoạch', flush=True)
     else:
-        sua = json.loads(Path(a.sua).read_text(encoding='utf-8')) if a.sua else {}
-        tep = {t.name for t in dt.ds_pdf(thu_muc)}
-        kh = dt.ke_hoach(thu_muc, dt.doc_kho_nho(thu_muc), sua_sach(sua, tep), a.gcn)
-        if not any(d['doi'] for d in kh):
+        edits = json.loads(Path(args.edits).read_text(encoding='utf-8')) if args.edits else {}
+        files = {item.name for item in core.ds_pdf(directory)}
+        plan = core.ke_hoach(directory, core.doc_kho_nho(directory), sua_sach(edits, files), args.gcn)
+        if not any(row['doi'] for row in plan):
             print('✗ Chưa có file nào để đổi tên — tick dòng cần đổi hoặc sửa mã.', flush=True)
             return 2
-        canh_bao = ''
+        warning = ''
         try:
-            kq, ten_nk = dt.doi_ten(thu_muc, kh)
-        except dt.DaDoiChuaGhiDu as e:
-            kq, ten_nk, canh_bao = e.kq, e.ten_nk, str(e)
-        except (OSError, ValueError) as e:
-            print(f'✗ Chưa đổi tên file nào — không ghi được vào thư mục này ({type(e).__name__}).', flush=True)
+            results, log_name = core.doi_ten(directory, plan)
+        except core.DaDoiChuaGhiDu as error:
+            results, log_name, warning = error.kq, error.ten_nk, str(error)
+        except (OSError, ValueError) as error:
+            print(f'✗ Chưa đổi tên file nào — không ghi được vào thư mục này ({type(error).__name__}).', flush=True)
             return 1
-        cau = dt.cau_ket_qua_doi(kh, kq, ten_nk, canh_bao)
+        summary = core.cau_ket_qua_doi(plan, results, log_name, warning)
         try:
-            sau = trang_thai(dt, thu_muc, a.gcn)
+            state = trang_thai(core, directory, args.gcn)
         except (OSError, ValueError):               # file ĐÃ đổi: không đọc lại được thư mục thì vẫn phải báo kết quả đổi (trang nhắc Đọc mã lại)
-            sau = {}
-        ra = {'ket_qua': [list(k) for k in kq], 'nhat_ky': ten_nk, 'canh_bao': canh_bao, 'thanh_cong': cau['thanh_cong'], 'loi': cau['loi'], **sau}
-        print(f'✅ Đã xử lý {sum(1 for k in kq if not k[2])} / {len(kq)} file', flush=True)
-    Path(a.ra).write_text(json.dumps(ra, ensure_ascii=False, default=str), encoding='utf-8')
+            state = {}
+        result = {'ket_qua': [list(row) for row in results], 'nhat_ky': log_name, 'canh_bao': warning, 'thanh_cong': summary['thanh_cong'], 'loi': summary['loi'], **state}
+        print(f'✅ Đã xử lý {sum(1 for row in results if not row[2])} / {len(results)} file', flush=True)
+    Path(args.output).write_text(json.dumps(result, ensure_ascii=False, default=str), encoding='utf-8')
     return 0
 
 
