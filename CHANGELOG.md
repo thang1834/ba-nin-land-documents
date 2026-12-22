@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 67 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/hoi_dap.py` chuyển định danh nội
+  bộ sang tiếng Anh (`_content`, tham số `user`, biến
+  `guide`/`items`/`group_name`/`questions`/`question`/
+  `answer`); selector glob `test_*hoi_dap*.py` đã khớp
+  test riêng nên không cần ánh xạ. Không đổi tên file,
+  route, tham số truy vấn `tim`, khóa JSON, hàm công
+  khai của lõi hướng dẫn hay nội dung Hỏi đáp.
 - Tên tiếng Anh đợt 56 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/goi_ma.py` chuyển định danh nội bộ sang
   tiếng Anh (tham số `version_text`/`entries`/`root`/
