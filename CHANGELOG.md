@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 44 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/theo_doi_thon.py` chuyển định danh nội bộ sang
+  tiếng Anh (`_modules`, thuộc tính `_by_sheet`/
+  `_old_to_new`/`_cache`, tham số `mode`/`session`/`sheet`/
+  `sheet3`/`name`, biến `step1`/`rows`/`sheets`/`old`/
+  `villages`/`counts`/`unassigned`/`order`/`values`); glob
+  selector đã khớp `test_so_theo_doi_thon.py`. Không đổi tên
+  file, hằng/hàm/lớp công khai parity Rust, tham số
+  `dia_ban_id`/`cap_xa`, cột bảng `thon`, giá trị
+  `thon`/`thon_cu`, khóa kết quả hay hành vi chia nhóm.
+
 - Sửa lỗi đẩy sheet TDP lên Drive luôn trả 500 (mã lỗi
   2ZYJX2, 22/12/2026): `DriveServiceAccount._goi` trong
   `trung_tam/dong_bo_tdp.py` truyền `headers` Authorization

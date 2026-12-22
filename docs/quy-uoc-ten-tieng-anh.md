@@ -429,6 +429,18 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `dia_ban_id`, cột/bảng `tep_dia_ban`, khóa kết quả
    (`them`/`thay`/`giu`/`xung_dot`) và tên xung đột giữ
    nguyên.
+   Đợt 44 (22/12/2026): `trung_tam/theo_doi_thon.py` — định
+   danh nội bộ sang tiếng Anh (`_modules`, thuộc tính
+   `_by_sheet`/`_old_to_new`/`_cache`, tham số `mode`/
+   `session`/`sheet`/`sheet3`/`name`, biến `step1`/`rows`/
+   `sheets`/`old`/`villages`/`counts`/`unassigned`/`order`/
+   `values`); glob `test_*theo_doi_thon*.py` đã khớp
+   `test_so_theo_doi_thon.py` nên selector giữ nguyên. Tên
+   file, hằng/hàm/lớp công khai parity Rust (`THEO`/
+   `COT_TO`/`COT_TO3`/`chua_gan`/`PhanThon` và các phương
+   thức), tham số `dia_ban_id`/`cap_xa`, cột bảng `thon`,
+   giá trị `thon`/`thon_cu`, khóa kết quả (`ten`/`tong`/
+   `gcn`/`don`/`thieu`) và hành vi chia nhóm giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
