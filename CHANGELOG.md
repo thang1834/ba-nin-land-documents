@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- CI: hết đỏ giả workflow Đồng bộ Project 8 (lát 1/5 gọn workflow quanh
+  PR, 23/12/2026): secret `TU_DONG_HOA_PAT` có tồn tại nhưng PAT thiếu
+  quyền Account Projects read/write nên nhánh "chưa có secret thì dừng
+  êm" không kích, GraphQL ném lỗi quyền và run đỏ ở mọi PR mở/gộp.
+  `dong-bo-project.yml` nay bọc cả 3 lệnh GraphQL trong try/catch: lỗi
+  quyền (403 / "Resource not accessible" / `FORBIDDEN`, trừ rate limit)
+  thì warning vàng rõ "PAT thiếu quyền Projects, bỏ qua đồng bộ,
+  bookkeeping tay" rồi dừng êm; lỗi khác vẫn ném ra để run đỏ thật.
+  Cấp đủ quyền Projects cho PAT thì đồng bộ tự chạy lại, không sửa code
+  thêm. Thêm 1 test khóa (`tests/test_cau_hinh_github.py`), cập nhật
+  `docs/ci/tu-dong-hoa.md`; không đổi trigger/permissions/cổng gộp.
 - Sửa Kiểm tổng #746 (22/12/2026, 27 failed ở
   cua_rust/kiem_trung/quan_tri_xoa/ma_tran_phan_quyen/
   xoa_ho_so): ba gốc — `kiem_trung._done_list` còn gọi
