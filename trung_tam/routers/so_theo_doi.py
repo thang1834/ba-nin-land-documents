@@ -92,7 +92,7 @@ def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', 
     if sap and sap not in T.ALL_COLUMNS:
         raise LoiApi(422, DU_LIEU_SAI, f'Không có cột "{sap}" để sắp xếp.', truong='sap')
     pt = TT.PhanThon(phien, id_)
-    t = TT._ma()[0].chu_thon(pt.cap_xa)                              # phường: TDP (28/11/2026)
+    t = TT._modules()[0].chu_thon(pt.cap_xa)                              # phường: TDP (28/11/2026)
     if theo and (theo not in TT.THEO or not pt.co(theo)):
         raise LoiApi(422, DU_LIEU_SAI, 'Địa bàn chưa khai ' + ('thôn cũ' if theo == 'thon_cu' else f'tờ bản đồ của {t}') + ' để xem theo đó.',
                      truong='theo')

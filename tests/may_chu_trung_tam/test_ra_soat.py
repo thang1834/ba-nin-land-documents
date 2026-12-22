@@ -481,8 +481,8 @@ def test_dang_lam_het_han(phien):
 
     DL.dat(phien, 1, 7, 'x', DL.Muc('An', 3, 'p', 'b', 'HS1', 'HS1#1'))
     DL.dat(phien, 1, 7, 'y', DL.Muc('An', 3, 'p', 'b', 'HS2', 'HS2#1'))             # hai tab của cùng một người: hai dòng
-    assert [m.ma_ho_so for m in DL.cua_dia_ban(phien, 1, tru_nguoi_dung_id=8)] == ['HS1', 'HS2']
-    assert DL.cua_dia_ban(phien, 1, tru_nguoi_dung_id=7) == []
+    assert [m.ma_ho_so for m in DL.cua_dia_ban(phien, 1, exclude_user_id=8)] == ['HS1', 'HS2']
+    assert DL.cua_dia_ban(phien, 1, exclude_user_id=7) == []
     assert DL.cua_dia_ban(phien, 2) == []
     lui('x', DL.HET_HAN + 1)
     lui('y', DL.HET_HAN - 2)

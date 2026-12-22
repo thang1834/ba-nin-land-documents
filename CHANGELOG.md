@@ -23,9 +23,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   ở cả `kiem.yml` và `quet-bao-mat.yml` vì bản vá
   13.1.0 chưa phát hành và repo không dùng `ImageMath`;
   test cấu hình khóa hai workflow khớp nhau và ghi điều
-  kiện gỡ ignore khi nâng Pillow. Test đồng bộ sự kiện
-  cập nhật monkeypatch `Chuong._hoi` → `_poll` theo tên
-  tiếng Anh đợt 72. Chưa chạy lại Kiểm tổng/deploy.
+  kiện gỡ ignore khi nâng Pillow. Rà soát tĩnh toàn cây
+  tìm thêm 8 nhóm tham chiếu cũ sót sau các đợt đổi tên
+  tiếng Anh và sửa hết: `TT._ma()` → `_modules()` ở
+  router sổ theo dõi (mọi GET sổ theo dõi 500),
+  `CD._cfg()` → `_config()` ở sheet sổ theo dõi,
+  `lich_su._BIEN` → `_VARIABLES`, `MotMinh._kn` →
+  `_connection`, vòng nền `_vong`/`_loop`, import
+  `NEN` → `PLATFORM_RE`, kwarg `exclude_user_id`,
+  `ngam.stop()`, `da_lam.parcel_key` ở bộ sinh ca Rust;
+  monkeypatch `Chuong._hoi` → `_poll`. Selector Kiểm
+  nhanh bổ sung ánh xạ sổ theo thôn/lịch nền để bắt
+  các sót này. Chưa chạy lại Kiểm tổng/deploy.
 
 - Tên tiếng Anh đợt 91 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/ra_soat_anh.py` chuyển định danh nội

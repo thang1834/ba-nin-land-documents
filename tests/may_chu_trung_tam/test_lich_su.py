@@ -39,7 +39,7 @@ def _ls(phien, bang='ra_soat_dong'):
 def _quen(phien):
     """Trong tiến trình mọi yêu cầu chung một giao dịch: bỏ ngữ cảnh đã đặt trước đó."""
     phien.info.pop('lich_su', None)
-    phien.execute(text("SELECT " + ', '.join(f"set_config('banin.{b}', '', true)" for b in lich_su._BIEN)))
+    phien.execute(text("SELECT " + ', '.join(f"set_config('banin.{b}', '', true)" for b in lich_su._VARIABLES)))
 
 
 def test_them_sua_xoa_dong_ra_soat(phien, po):
