@@ -20,7 +20,7 @@ def main(argv=None):
                                                  '(chỉ đọc, không ghi DB/sheet/Drive).')
     parser.add_argument('path', metavar='tep',
                         help='file .xlsx sheet TDP tại máy (bản tải tươi từ Drive nếu đã có file chính thức)')
-    parser.add_argument('--tdp', default='', help='tên TDP để kiểm ánh xạ Drive trong FILE_TDP_MAC_DINH (vd "Thiết Sơn")')
+    parser.add_argument('--tdp', default='', help='tên TDP để kiểm ánh xạ Drive trong DEFAULT_TDP_FILES (vd "Thiết Sơn")')
     parser.add_argument('--tong-ky-vong', dest='expected_total', metavar='TONG_KY_VONG', type=int,
                         help='tổng thửa kỳ vọng ở sheet nguồn (vd 227)')
     parser.add_argument('--ky-vong-to', dest='expected_per_sheet', metavar='KY_VONG_TO',

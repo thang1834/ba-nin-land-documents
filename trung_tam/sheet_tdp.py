@@ -6,7 +6,7 @@ Chỉ 5 TDP đã có file sheet trạng thái riêng; TDP khác (kể cả Đứ
 file) chưa ánh xạ: nơi gọi phải báo rõ "chưa có file", không đoán sang file TDP khác.
 """
 
-FILE_TDP_MAC_DINH = {
+DEFAULT_TDP_FILES = {
     'Mỏ Thổ': {'drive_id': '1Acd0b974ybLI6IBg3r0imycEsJQ023EN', 'ten_file': 'TDP Mỏ Thổ'},
     'Ngân Xuân': {'drive_id': '1iXdlaLrjHU1CK_aQwtLLWZXFm7dPEC5B', 'ten_file': 'TDP Ngân Xuân'},
     'Minh Đức': {'drive_id': '14fy2EkkWdFXs0xmfQYq733UiSOk3tOww', 'ten_file': 'TDP Minh Đức'},
@@ -19,7 +19,7 @@ def sheet_drive(tdp):
     """TDP → {tdp, ten_file, url} mở thẳng Google Sheets để sửa (không qua trang xem trước Drive);
     chưa ánh xạ → ten_file/url None (không lỗi)."""
     tdp = (tdp or '').strip()
-    f = FILE_TDP_MAC_DINH.get(tdp)
-    if not f:
+    entry = DEFAULT_TDP_FILES.get(tdp)
+    if not entry:
         return {'tdp': tdp, 'ten_file': None, 'url': None}
-    return {'tdp': tdp, 'ten_file': f['ten_file'], 'url': f"https://docs.google.com/spreadsheets/d/{f['drive_id']}/edit"}
+    return {'tdp': tdp, 'ten_file': entry['ten_file'], 'url': f"https://docs.google.com/spreadsheets/d/{entry['drive_id']}/edit"}

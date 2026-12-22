@@ -355,6 +355,17 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_phieu`, câu SQL và câu lỗi giữ nguyên. Selector
    ánh xạ `viec_tam` sang test `doc_phieu`/`lam_viec_rust`
    (không có test riêng, glob cũ không khớp file nào).
+   Đợt 38 (22/12/2026): `trung_tam/ban_tho.py` — định danh
+   nội bộ sang tiếng Anh (`SOURCE_NAME`/`VERSION_RE`/
+   `NAME_RE`/`LINE_RE`, tham số `data`/`root`/`version`,
+   biến `text`/`lines`/`entries`/`values`/`directory`/
+   `bundle`/`sums_bytes`/`digest`/`files`/`listing`/`source`).
+   Tên file, hàm/hằng công khai parity Rust (`doc_bo`/
+   `doc_ke`/`doc_nguon`, `THU_MUC`/`TEN_HIEN_TAI`/`TEN_KE`/
+   `CAN`), khóa mô tả (`ban`/`dau`/`commit`/`cay_rust`/
+   `tep`/`ten`/`sha256`/`co`), tên thư mục/tệp trên đĩa
+   (`ban_tho`/`HIEN_TAI`/`SHA256SUMS`/`NGUON`) và định dạng
+   SHA256SUMS giữ nguyên.
    Đợt 36 (22/12/2026): `scripts/ban_giao.py` — định danh nội bộ
    sang tiếng Anh (`_text`, `BACKUP_HINT`, `by_record`/`entries`/
    `report`/`records`/`handover_date`/`note`/`check`/`record_id`);
@@ -501,6 +512,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    phòng + `filename*` UTF-8), tên dự phòng `tai_ve` và
    hành vi bỏ dấu/nháy/gạch chéo ngược/ký tự điều khiển
    giữ nguyên.
+   Đợt 55 (22/12/2026): `trung_tam/tai_len.py` — định
+   danh nội bộ còn lại sang tiếng Anh (tham số
+   `hau_to` → `suffix` kèm 2 chỗ gọi keyword, biến
+   `f` → `stream`); selector glob `test_*tai_len*.py`
+   đã khớp test riêng nên không cần ánh xạ. Tên file,
+   hàm công khai `nhan`/`cac_khuc`/`than_tam`/`Form`,
+   trần thân, tiền tố tệp tạm và mã/câu lỗi giữ nguyên.
    Đợt 51 (22/12/2026): `trung_tam/so_xlsx.py` — định
    danh nội bộ sang tiếng Anh (`MAX_PRINTED`/
    `STYLE_ATTRIBUTES`, `_cell_value`/`_xml_text`/
@@ -529,6 +547,27 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    khóa JSON vào (`can`/`ngoai`/`ho_so`), khóa kết quả
    (`o`/`thua`/`thieu`/`ho_so`), tên cột/tab và chữ
    trạng thái trên sheet giữ nguyên.
+   Đợt 52 (22/12/2026): `trung_tam/sheet_tdp.py` — định
+   danh nội bộ sang tiếng Anh (`DEFAULT_TDP_FILES` kèm mọi
+   chỗ gọi ở `dong_bo_tdp.py`/`kiem_tra_sheet_tdp.py`/
+   `scripts/dong_bo_trang_thai_don.py`/
+   `scripts/kiem_tra_sheet_tdp.py`/test đồng bộ, biến
+   `entry`); selector ánh xạ `sheet_tdp` sang test gốc
+   `test_kiem_tra_sheet_tdp`/`test_dong_bo_trang_thai_don`
+   thay glob `may_chu_trung_tam` không khớp file nào.
+   Tên file, hàm công khai `sheet_drive`, khóa
+   `drive_id`/`ten_file`/`tdp`/`url`, Drive ID, tên TDP và
+   URL Google Sheets giữ nguyên.
+   Đợt 53 (22/12/2026): `trung_tam/tai_len.py` — định
+   danh nội bộ sang tiếng Anh (tham số `suffix` kèm chỗ
+   gọi ở `routers/ra_soat_chia_gop.py` và test
+   `test_bao_mat_1029_1033_1034.py`, biến `stream`, đã gộp ở đợt 55);
+   selector ánh xạ `tai_len` sang test
+   `bao_mat_1029_1033_1034` + `bao_mat` thay glob
+   `test_*tai_len*.py` không khớp file nào. Tên file,
+   hàm công khai `nhan`/`cac_khuc`/`than_tam`, lớp
+   `Form`, trần thân, câu lỗi và hành vi nhận
+   multipart/thân thô giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

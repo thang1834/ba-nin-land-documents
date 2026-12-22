@@ -190,7 +190,7 @@ def test_cli_skips_exit_3_and_lists_files(tmp_path, capsys):
 
 @pytest.mark.parametrize('tdp', ['Mỏ Thổ', 'Ngân Xuân', 'Minh Đức', 'Dục Quang', 'Như Thiết'])
 def test_default_mapping_covers_five_tdps(tdp):
-    assert DB.FILE_TDP_MAC_DINH[tdp]['drive_id']
+    assert DB.DEFAULT_TDP_FILES[tdp]['drive_id']
 
 
 def test_write_backs_up_writes_and_verifies(tmp_path):
