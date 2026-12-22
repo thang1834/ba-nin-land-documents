@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- CI: đưa ignore `CVE-2026-137940` của Pillow 13.0.0
+  vào `kiem.yml` (tách khỏi #1336 sau Kiểm nhanh #630
+  đỏ CẦN KIỂM TỔNG theo thiết kế), khớp
+  `quet-bao-mat.yml`; test cấu hình khóa cả hai
+  workflow. Chỉ gộp sau Kiểm tổng xanh exact head,
+  chưa deploy.
+
 - Sửa Kiểm tổng #746 (22/12/2026, 27 failed ở
   cua_rust/kiem_trung/quan_tri_xoa/ma_tran_phan_quyen/
   xoa_ho_so): ba gốc — `kiem_trung._done_list` còn gọi
