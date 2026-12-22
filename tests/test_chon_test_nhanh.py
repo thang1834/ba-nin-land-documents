@@ -80,6 +80,10 @@ def test_rust_crate_va_file_la():
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_cao*.py",
                            "tests/may_chu_trung_tam/test_*quan_tri_dia_ban*.py",
                            "tests/may_chu_trung_tam/test_*so_theo_doi_thon*.py"] and not r["can_kiem_tong"], r
+    # ho_so_quet: test trần ZIP ở gốc tests/ + test cửa Rust ZIP hồ sơ quét (#1029)
+    r = chon.chon(["trung_tam/ho_so_quet.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_cua_rust_zip_ho_so_quet.py",
+                           "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
     # kiem_office: test ở gốc tests/, glob may_chu_trung_tam không khớp (đợt 46 #1045)
     r = chon.chon(["trung_tam/kiem_office.py"])
     assert r["pytest"] == ["tests/test_kiem_office.py"] and not r["can_kiem_tong"], r

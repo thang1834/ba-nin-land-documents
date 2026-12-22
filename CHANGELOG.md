@@ -31,7 +31,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   chạy script cùng nguồn gốc, thẻ `<img>`/Cache-Control không
   đổi, CSP tuyến tự đặt (tệp đơn, PDF hồ sơ) được giữ. Thêm
   test khóa `test_anh_inline_co_csp_sandbox_hai_ban`
-  (5320 → 5321 test).
+  (5321 → 5322 test sau khi gộp main chứa #1029).
 
 - Bảng UI 15 dòng, lát còn thiếu (#1049, 23/12/2026): rà toàn bộ
   bảng `ui/web/src` theo quy ước mặc định 15, chọn 15/30/50/100
@@ -94,6 +94,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   monkeypatch `Chuong._hoi` → `_poll`. Selector Kiểm
   nhanh bổ sung ánh xạ sổ theo thôn/lịch nền để bắt
   các sót này. Kiểm tổng #747 xanh trên exact head dfdc5dcac.
+
+- Trần tổng byte thực ZIP hồ sơ quét (#1029, 23/12/2026):
+  ZIP hồ sơ quét đưa lên máy chủ (`ho_so_quet.giai_nen_zip`
+  Python + Rust `zip_ho_so_quet`) trước đây chỉ xét trần
+  tổng giải nén 4 GB theo header khai báo ở `check_zip` và
+  trần 60 MB byte thực từng mục; nay đếm thêm byte thực
+  cộng dồn đã vào kho theo đúng trần tổng 4 GB hiện có
+  (`CO_TONG_TRONG_ZIP` = `ZIP_MAX_TOTAL_BYTES`, không hạ
+  trần gói thật) — mục làm tổng vượt trần và mọi mục còn
+  lại bị bỏ kèm lý do, không giải nén tiếp, không vào kho,
+  hai bản cùng câu lý do. Selector Kiểm nhanh ánh xạ
+  `ho_so_quet.py` sang test bảo mật gốc + test cửa Rust
+  ZIP. Thêm 1 test pytest (README 5320 → 5321 sau khi gộp main #1342/#1344) + 1 test
+  đơn vị Rust cho biên trần tổng. Còn tồn của #1029: hạ
+  trần ZIP ingest 4 GB/5.000 mục/200× và trần thân theo
+  tuyến sau khi đo gói/payload thật.
 
 - Báo cáo dry-run validator TDP dễ đọc hơn (#1337, 22/12/2026):
   báo cáo kiểm tra khô sheet TDP (`trung_tam/kiem_tra_sheet_tdp.py`,

@@ -264,6 +264,31 @@ def test_giai_nen_zip_muc_vuot_tran_thuc_bi_bo_khong_vao_ram(tmp_path, monkeypat
     assert len(kq['bo']) == 1 and 'lớn hơn' in kq['bo'][0]['ly_do']
 
 
+def test_giai_nen_zip_tong_byte_thuc_vuot_tran_bi_bo_ca_muc_con_lai(tmp_path, monkeypatch):
+    # #1029: trần tổng giải nén đếm byte THỰC cộng dồn vào kho (check_zip chỉ xét
+    # header khai báo) — mục làm tổng vượt trần và mọi mục còn lại vào bo, không
+    # giải nén tiếp, không vào kho; trần giữ nguyên 4 GB như ZIP_MAX_TOTAL_BYTES.
+    from trung_tam import ho_so_quet as HQ
+    from trung_tam.kho_tep import KhoTep
+
+    assert HQ.CO_TONG_TRONG_ZIP == 4 * 1024 ** 3
+    monkeypatch.setattr(HQ, 'CO_TONG_TRONG_ZIP', 15)
+    goi = tmp_path / 'ho_so.zip'
+    with zipfile.ZipFile(goi, 'w', zipfile.ZIP_DEFLATED) as z:
+        for ma in ('HS1', 'HS2', 'HS3'):
+            z.writestr(f'{ma}/{ma} - GCN.pdf', b'%PDF ' + ma.encode())   # mỗi mục 8 byte thực
+    kho = KhoTep(tmp_path / 'kho')
+    kq = HQ.giai_nen_zip(goi, 'Thôn A', kho)
+    assert kq['loi'] == ''
+    assert [(d, co) for d, _sha, co in kq['tep']] == [('HS1/HS1 - GCN.pdf', 8)]
+    assert [b['ten'] for b in kq['bo']] == ['HS2/HS2 - GCN.pdf', 'HS3/HS3 - GCN.pdf']
+    assert all('tổng dung lượng giải nén' in b['ly_do'] for b in kq['bo'])
+    # bản Rust xét cùng trần tổng byte thực, cùng câu lý do
+    zip_rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/zip_ho_so_quet.rs').read_text(encoding='utf-8')
+    assert 'vuot_tran_tong(tong_thuc, co as u64, ZIP_TOI_DA_TONG)' in zip_rs
+    assert 'tổng dung lượng giải nén của ZIP vượt trần' in zip_rs
+
+
 def test_tuyen_than_lon_khong_gom_vao_ram_hai_ban():
     # #1029: 4 tuyến thân thô Python đi qua tai_len.than_tam (không request.body()),
     # Rust tep-excel / ZIP hồ sơ quét chép theo khúc (không to_bytes / read_to_end cả mục).
