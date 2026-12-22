@@ -62,8 +62,8 @@ async def nhan(request, model):
 
 def cac_khuc(path):
     """Đọc một tệp theo khúc 1 MiB — đưa thẳng vào KhoTep.nhan(sha, cac_khuc(f)) không gom cả tệp vào RAM."""
-    with open(path, 'rb') as file:
-        while chunk := file.read(1024 * 1024):
+    with open(path, 'rb') as stream:
+        while chunk := stream.read(1024 * 1024):
             yield chunk
 
 

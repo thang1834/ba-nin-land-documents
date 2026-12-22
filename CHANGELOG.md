@@ -22,12 +22,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `trung_tam/tai_len.py` chuyển định danh nội bộ sang
   tiếng Anh (tham số `suffix` kèm chỗ gọi ở
   `routers/ra_soat_chia_gop.py` và test
-  `test_bao_mat_1029_1033_1034.py`, biến `file`);
+  `test_bao_mat_1029_1033_1034.py`, biến `stream`, đã gộp ở đợt 55);
   selector ánh xạ `tai_len` sang test
   `bao_mat_1029_1033_1034` + `bao_mat` thay glob
   `test_*tai_len*.py` không khớp file nào. Không đổi
   tên file, hàm công khai `nhan`/`cac_khuc`/`than_tam`,
   lớp `Form`, trần thân hay câu lỗi.
+- Tên tiếng Anh đợt 55 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tai_len.py` chuyển định danh nội bộ còn lại
+  sang tiếng Anh (tham số `hau_to` → `suffix` kèm 2 chỗ
+  gọi keyword ở `routers/ra_soat_chia_gop.py` và
+  `tests/test_bao_mat_1029_1033_1034.py`, biến `f` →
+  `stream`); selector glob `test_*tai_len*.py` đã khớp
+  `test_tai_len_truoc_quyen.py` nên không cần ánh xạ.
+  Không đổi tên file, hàm công khai `nhan`/`cac_khuc`/
+  `than_tam`/`Form`, trần thân, tiền tố tệp tạm
+  `banin_than_`, mã/câu lỗi hay hành vi đọc form/thân thô.
 - Tên tiếng Anh đợt 51 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/so_xlsx.py` chuyển định danh nội bộ sang
   tiếng Anh (`MAX_PRINTED`/`STYLE_ATTRIBUTES`,
@@ -184,6 +194,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   hàm/lớp công khai parity Rust (`cap`/`doc`/`luot_moi`/
   `AnVeTrongNhatKy`), cột/bảng `ve_tai`, khóa JSON trong vé và
   hành vi cấp/đọc vé tải.
+- Tên tiếng Anh đợt 38 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/ban_tho.py` chuyển định danh nội bộ sang tiếng
+  Anh (`SOURCE_NAME`/`VERSION_RE`/`NAME_RE`/`LINE_RE`, tham
+  số `data`/`root`/`version`, biến `entries`/`bundle`/
+  `digest`/`files`/`listing`/`source`). Không đổi tên file,
+  hàm/hằng công khai parity Rust (`doc_bo`/`doc_ke`/
+  `doc_nguon`, `THU_MUC`/`TEN_HIEN_TAI`/`TEN_KE`/`CAN`),
+  khóa mô tả, tên thư mục/tệp trên đĩa và định dạng
+  SHA256SUMS.
+
 - Tên tiếng Anh đợt 36 theo mô-đun (#1045, 22/12/2026):
   `scripts/ban_giao.py` đổi định danh nội bộ sang tiếng Anh
   (`_text`, `BACKUP_HINT`, `by_record`/`entries`/`report`/`records`/
