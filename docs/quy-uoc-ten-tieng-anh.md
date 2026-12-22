@@ -653,6 +653,18 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 73 (22/12/2026): `trung_tam/vbdlis_cau_hinh.py` —
+   định danh nội bộ sang tiếng Anh
+   (`RECEIPT_NUMBER_MODES`/`OWNER_TYPES`/
+   `RESIDENTIAL_LAND_USE_MODES`, validator `_real_date`
+   với tham số `value`, tham số `locality` của
+   `ra_cau_hinh`); selector glob
+   `test_*vbdlis_cau_hinh*.py` đã khớp test riêng + test
+   cửa Rust nên không cần ánh xạ. Tên file, lớp/trường
+   Pydantic (`CauHinhVbdlis`/`NguonGoc`/`ThoiHan`/
+   `SoBienNhan` và mọi trường), hằng mẫu `MAU_*`, hàm
+   công khai `ra_cau_hinh`, khóa JSON/cột CSDL, giá trị
+   enum và hành vi kiểm khuôn giữ nguyên.
    Đợt 72 (22/12/2026): `trung_tam/routers/su_kien.py` —
    định danh nội bộ sang tiếng Anh (`_POOL`/`_frame`/
    `_in_pool`/`_read_once`/`_Listener`/`wake`/`join`/

@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 73 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/vbdlis_cau_hinh.py` chuyển định danh nội bộ
+  sang tiếng Anh (`RECEIPT_NUMBER_MODES`/`OWNER_TYPES`/
+  `RESIDENTIAL_LAND_USE_MODES`, validator `_real_date`
+  với tham số `value`, tham số `locality` của
+  `ra_cau_hinh`); selector glob
+  `test_*vbdlis_cau_hinh*.py` đã khớp test riêng + test
+  cửa Rust nên không cần ánh xạ. Không đổi tên file,
+  lớp/trường Pydantic, hằng mẫu `MAU_*`, hàm công khai
+  `ra_cau_hinh`, khóa JSON/cột CSDL, giá trị enum hay
+  hành vi kiểm khuôn cấu hình VBDLIS.
 - Tên tiếng Anh đợt 72 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/su_kien.py` chuyển định danh nội bộ
   sang tiếng Anh (`_POOL`/`_frame`/`_in_pool`/
