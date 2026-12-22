@@ -653,6 +653,19 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 71 (22/12/2026): `trung_tam/routers/so_do.py` — định
+   danh nội bộ sang tiếng Anh (`SQL_JOBS`,
+   `_PG_STAT_BY_SORT`, `_pool_stats`, tham số
+   `user`/`session`, biến `state`/`routes`/`waiting`/
+   `oldest_wait_minutes`/`running`/`lease_expired`/
+   `rows`/`error`/`code`/`reason`/`query`/`calls`/
+   `total_ms`/`mean_ms`/`max_ms`/`row_count`); selector
+   glob `test_*so_do*.py` đã khớp test riêng nên không
+   cần ánh xạ. Tên file, route, tham số truy vấn
+   `gioi_han`/`xep`, khóa JSON, hằng công khai
+   `SQL_PG_STAT`/`CAU_CHUA_CAI`/`CAU_CHUA_NAP`/
+   `CAU_KHONG_DOC`, câu báo và hành vi số đo/truy vấn
+   chậm giữ nguyên.
    Đợt 69 (22/12/2026): `trung_tam/csdl.py` — định
    danh nội bộ sang tiếng Anh (`POOL_TIMEOUT_SECONDS`/
    `WARN_INTERVAL_SECONDS` kèm chỗ gọi ở test chặn cạn
