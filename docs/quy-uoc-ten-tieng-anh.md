@@ -583,6 +583,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 68 (22/12/2026): `trung_tam/routers/tim.py` — định
+   danh nội bộ sang tiếng Anh (tham số `actor`/`session`,
+   biến `query_text`); selector glob `test_*tim*.py` đã
+   khớp test `tim`/`cua_rust_tim` nên không cần ánh xạ.
+   Tên file, hàm route `tim`, đường dẫn, tham số API
+   `id_`/`q`, quyền `xem`, mã/câu lỗi, khóa kết quả và
+   hành vi tìm toàn cục giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
