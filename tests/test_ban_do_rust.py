@@ -338,9 +338,9 @@ def test_chon_ban_xuat_ban_do(monkeypatch, tmp_path):
     """BANIN_LENH_RUST có xuat-ban-do: runner / xuat_ban_do_ngam chạy qua lớp bọc (nhường bản Python khi DXF / tờ dạng lạ…)."""
     tep = tmp_path / 'banin.exe'
     tep.write_bytes(b'')
-    monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tep))
-    monkeypatch.setenv(lenh_rust.BIEN, 'xuat-ban-do')
+    monkeypatch.setenv(lenh_rust.ENV_FILE, str(tep))
+    monkeypatch.setenv(lenh_rust.ENV_NAME, 'xuat-ban-do')
     assert lenh_rust.lenh(SCRIPT, ['--bo', 'a'], 'py') == ['py', '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), str(tep),
                                                             'xuat-ban-do', str(SCRIPT), '--bo', 'a']
-    monkeypatch.delenv(lenh_rust.BIEN)
+    monkeypatch.delenv(lenh_rust.ENV_NAME)
     assert lenh_rust.lenh(SCRIPT, ['--bo', 'a'], 'py') == ['py', '-X', 'utf8', str(SCRIPT), '--bo', 'a']

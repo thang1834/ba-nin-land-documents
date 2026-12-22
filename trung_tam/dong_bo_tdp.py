@@ -441,7 +441,10 @@ class DriveServiceAccount:
         return self._token
 
     def _goi(self, method, url, **kw):
-        r = self._client().request(method, url, headers={'Authorization': f'Bearer {self._lay_token()}'}, **kw)
+        # gộp header của chỗ gọi (cap_nhat gửi Content-Type) với Authorization — truyền cả hai thành hai kwarg
+        # `headers` là TypeError của httpx (lỗi 2ZYJX2, 22/12/2026: đẩy sheet lên Drive luôn 500)
+        headers = {**kw.pop('headers', {}), 'Authorization': f'Bearer {self._lay_token()}'}
+        r = self._client().request(method, url, headers=headers, **kw)
         if r.status_code in (401, 403):
             raise DongBoLoi(403, 'Service account không có quyền với file sheet này — chia sẻ file quyền Editor cho service account rồi thử lại.')
         if r.status_code >= 400:

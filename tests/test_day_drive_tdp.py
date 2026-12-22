@@ -181,3 +181,35 @@ def test_khong_keo_ten_chu_tu_sheet_ve_csdl():
     kh = DB.ke_hoach_keo_sheet('Mỏ Thổ', DAY_DU, sheet, None)
     assert [x['cot_csdl'] for x in kh['se_keo']] == ['Trạng thái đơn']
     assert not kh['xung_dot']
+
+
+def test_cap_nhat_drive_gop_header_content_type_va_authorization():
+    # Lỗi 2ZYJX2 (22/12/2026): _goi truyền headers=Authorization kèm **kw chứa headers Content-Type
+    # của cap_nhat -> TypeError httpx, đẩy sheet lên Drive luôn 500. Drive giả ở trên thay cả cap_nhat
+    # nên không bắt được; ca này đi qua _goi thật với http giả ghi lại lời gọi.
+    import time
+
+    class PhanHoi:
+        status_code = 200
+
+        def json(self):
+            return {'modifiedTime': '2026-12-22T02:35:00Z', 'md5Checksum': 'abc'}
+
+    class HttpGia:
+        def __init__(self):
+            self.loi_goi = None
+
+        def request(self, method, url, **kw):
+            self.loi_goi = (method, url, kw)
+            return PhanHoi()
+
+    http = HttpGia()
+    drive = DB.DriveServiceAccount(http=http)
+    drive._token, drive._het = 'token-gia', time.time() + 3600
+    kq = drive.cap_nhat('file-gia', b'noi-dung-xlsx')
+    method, url, kw = http.loi_goi
+    assert kq['md5Checksum'] == 'abc'
+    assert method == 'PATCH' and url.endswith('/upload/drive/v3/files/file-gia')
+    assert kw['headers'] == {'Content-Type': DB.MIME_XLSX, 'Authorization': 'Bearer token-gia'}
+    assert kw['content'] == b'noi-dung-xlsx'
+    assert kw['params']['uploadType'] == 'media'

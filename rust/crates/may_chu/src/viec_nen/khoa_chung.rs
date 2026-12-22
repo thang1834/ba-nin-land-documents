@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use sqlx::postgres::PgConnectOptions;
 use sqlx::{Connection, PgConnection};
 
-/// khoa_chung.so(*phan)
+/// khoa_chung.so(*parts)
 pub fn so(phan: &[&str]) -> i64 {
     let bam = Sha256::digest(format!("banin:{}", phan.join(":")).as_bytes());
     let mut dau = [0u8; 8];

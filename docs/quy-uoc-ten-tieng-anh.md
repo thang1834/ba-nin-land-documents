@@ -355,6 +355,102 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `tep`/`ten`/`sha256`/`co`), tên thư mục/tệp trên đĩa
    (`ban_tho`/`HIEN_TAI`/`SHA256SUMS`/`NGUON`) và định dạng
    SHA256SUMS giữ nguyên.
+   Đợt 36 (22/12/2026): `scripts/ban_giao.py` — định danh nội bộ
+   sang tiếng Anh (`_text`, `BACKUP_HINT`, `by_record`/`entries`/
+   `report`/`records`/`handover_date`/`note`/`check`/`record_id`);
+   tên file, hàm công khai (`doc`/`ghi_bao_cao`/`dau_ho_so`/
+   `COT_DU_LIEU` — parity Rust + nhiều chỗ gọi), khóa dict,
+   sheet/cột sổ, câu lỗi và tên nhập từ `config`/`excel_io`/
+   `ocr.review` giữ nguyên.
+   Đợt 37 (22/12/2026): `scripts/lenh_rust.py` — định danh
+   nội bộ sang tiếng Anh (`ENV_NAME`/`ENV_FILE`,
+   `_no_window`, tham số `name`/`args`/`root`, biến
+   `binary`/`code`); test cập nhật thuộc tính
+   `ENV_NAME`/`ENV_FILE`. Tên file, hàm/hằng công khai
+   (`LENH`/`NHUONG`/`MA_NHUONG`/`MA_NHUONG_TIEP`/
+   `nhi_phan`/`chay_lenh`/`lenh`/`chay_boc`/`main`), biến
+   môi trường `BANIN_LENH_RUST`/`BANIN_LENH_RUST_TEP`/
+   `BANIN_LENH_NHUONG`, tên lệnh Rust, mã nhường 75/76 và
+   câu cảnh báo giữ nguyên.
+   Đợt 39 (22/12/2026): `trung_tam/ve_tai.py` — định danh nội
+   bộ sang tiếng Anh (`_NOW`/`_NO_SYNC`/`_ticket_hash`/
+   `_TICKET_IN_PATH`, tham số `session`/`kind`/`payload`/
+   `ttl_seconds`/`ticket`/`start_byte`/`target_type`/
+   `target_id`/`user_id`/`match`, biến `conditions`/`args`);
+   test cập nhật `VT._ticket_hash`, comment parity ở
+   `rust/crates/may_chu/src/chuyen_tiep.rs` cập nhật theo;
+   selector ánh xạ `ve_tai` sang test `goi_zip`/
+   `hai_tien_trinh`/`bao_cao` thay glob `test_*ve_tai*.py`
+   không khớp file nào. Tên file, hàm/lớp công khai parity
+   Rust (`cap`/`doc`/`luot_moi`/`AnVeTrongNhatKy`), tham số
+   `dia_ban_id`, cột/bảng `ve_tai` (`bam`/`loai`/`du_lieu`/
+   `het_han_luc`), khóa JSON trong vé, hành động nhật ký
+   `tai_zip` và mẫu đường dẫn vé giữ nguyên.
+   Đợt 40 (22/12/2026): `trung_tam/han_luu.py` — định danh
+   nội bộ sang tiếng Anh (`IMAGE_DAYS`/`TN_HISTORY_DAYS`/
+   `LOG_MONTHS`, `_expired_images`/`_old_tn_history`, tham số
+   `session`/`before`/`store`/`config`, biến `cutoff`/
+   `moved_at`/`query`/`rows`/`images`/`summary`/`to_delete`/
+   `counts`). Tên file, hàm công khai (`luot`/`che_do`/
+   `co_drive`/`main`), tham số khóa `thu`, cờ CLI `--thu`,
+   biến `TRUNG_TAM_HAN_LUU`, khóa JSON tóm tắt, hành động
+   nhật ký `han_luu`, hàm CSDL `nhat_ky_xoa_qua_han` và câu
+   in giữ nguyên.
+   Đợt 41 (22/12/2026): `trung_tam/khoa_chung.py` — định danh
+   nội bộ sang tiếng Anh (`_own_engine`, tham số `parts`/
+   `connection`/`name`, biến `connection`, thuộc tính
+   `_number`/`_mutex`/`_connection`); comment parity Rust cập
+   nhật `so(*parts)`/`giu(engine, *parts)`; selector ánh xạ
+   `khoa_chung` sang test `hai_tien_trinh`/`bao_cao_drive`
+   thay glob `test_*khoa_chung*.py` không khớp file nào. Tên
+   file, hàm/lớp công khai parity Rust (`so`/`ket_noi_rieng`/
+   `khoa_tren`/`giu`/`thu_giu`/`MotMinh`/`la_minh`/`nha`),
+   tên khóa (`sheet:…`/`thu_muc_bang`/`chia_se:…`/`nen`/
+   `lich_bao_cao_ngay`/`tep:…`), công thức số khóa và câu
+   SQL advisory lock giữ nguyên.
+   Đợt 42 (22/12/2026): `trung_tam/dang_lam.py` — định
+   danh nội bộ sang tiếng Anh (`_NOW`/`_KEY`/`_NO_SYNC`,
+   tham số `session`/`user_id`/`entry`/`exclude_user_id`,
+   biến `values`/`query`/`row`); selector ánh xạ `dang_lam`
+   sang test `ra_soat` thay glob `test_*dang_lam*.py` không
+   khớp file nào. Tên file, hàm/lớp công khai
+   (`HET_HAN`/`Muc`/`dat`/`cua_dia_ban`), trường `Muc` =
+   cột bảng `dang_lam` (`ten`/`phien_ocr_id`/`phien`/`bang`/
+   `ma_ho_so`/`ma_dong`/`luc`), khóa upsert và hành vi
+   ghi/dọn dòng quá hạn giữ nguyên.
+   Đợt 43 (22/12/2026): `trung_tam/tep_dia_ban.py` — định
+   danh nội bộ sang tiếng Anh (`VN_TZ`, tham số `session`/
+   `prefix`/`path`/`files`/`paths`/`user_id`/`job_id`/`at`,
+   biến `query`/`result`/`row`/`file_id`/`current`/`before`);
+   selector ánh xạ `tep_dia_ban` sang test `buoc_1`/
+   `chia_gop` thay glob `test_*tep_dia_ban*.py` không khớp
+   file nào. Tên file, hàm công khai parity Rust (`doc`/
+   `mot`/`ghi`/`xoa`/`ten_xung_dot`/`ghi_ket_qua`), tham số
+   `dia_ban_id`, cột/bảng `tep_dia_ban`, khóa kết quả
+   (`them`/`thay`/`giu`/`xung_dot`) và tên xung đột giữ
+   nguyên.
+   Đợt 44 (22/12/2026): `trung_tam/theo_doi_thon.py` — định
+   danh nội bộ sang tiếng Anh (`_modules`, thuộc tính
+   `_by_sheet`/`_old_to_new`/`_cache`, tham số `mode`/
+   `session`/`sheet`/`sheet3`/`name`, biến `step1`/`rows`/
+   `sheets`/`old`/`villages`/`counts`/`unassigned`/`order`/
+   `values`); glob `test_*theo_doi_thon*.py` đã khớp
+   `test_so_theo_doi_thon.py` nên selector giữ nguyên. Tên
+   file, hằng/hàm/lớp công khai parity Rust (`THEO`/
+   `COT_TO`/`COT_TO3`/`chua_gan`/`PhanThon` và các phương
+   thức), tham số `dia_ban_id`/`cap_xa`, cột bảng `thon`,
+   giá trị `thon`/`thon_cu`, khóa kết quả (`ten`/`tong`/
+   `gcn`/`don`/`thieu`) và hành vi chia nhóm giữ nguyên.
+   Đợt 45 (22/12/2026): `trung_tam/cap_dia_ban.py` — định
+   danh nội bộ sang tiếng Anh (`PROJECT_ROOT`, `_config`
+   kèm chỗ gọi ở `tiep_nhan.py`, tham số `locality`/
+   `session`, biến `path`/`config`/`address`); selector ánh
+   xạ `cap_dia_ban` sang test `bao_cao`/`quan_tri_dia_ban`
+   thay glob `test_*cap_dia_ban*.py` không khớp file nào.
+   Tên file, hàm công khai parity Rust (`cap_xa`/
+   `cap_xa_id`/`thon`/`thon_dau`), tham số `dia_ban_id`,
+   cột `cau_hinh`/`ma`, khóa `dia_chi_2_cap`/`xa_moi` và
+   chữ thôn/TDP trả về giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

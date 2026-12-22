@@ -18,6 +18,105 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 45 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/cap_dia_ban.py` chuyển định danh nội bộ sang
+  tiếng Anh (`PROJECT_ROOT`, `_config` kèm chỗ gọi ở
+  `tiep_nhan.py`, tham số `locality`/`session`, biến
+  `path`/`config`/`address`); selector ánh xạ
+  `cap_dia_ban` sang test `bao_cao`/`quan_tri_dia_ban`
+  thay glob không khớp file nào. Không đổi tên file, hàm
+  công khai parity Rust (`cap_xa`/`cap_xa_id`/`thon`/
+  `thon_dau`), tham số `dia_ban_id`, cột/khóa cấu hình
+  hay chữ thôn/TDP trả về.
+
+- Tên tiếng Anh đợt 44 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/theo_doi_thon.py` chuyển định danh nội bộ sang
+  tiếng Anh (`_modules`, thuộc tính `_by_sheet`/
+  `_old_to_new`/`_cache`, tham số `mode`/`session`/`sheet`/
+  `sheet3`/`name`, biến `step1`/`rows`/`sheets`/`old`/
+  `villages`/`counts`/`unassigned`/`order`/`values`); glob
+  selector đã khớp `test_so_theo_doi_thon.py`. Không đổi tên
+  file, hằng/hàm/lớp công khai parity Rust, tham số
+  `dia_ban_id`/`cap_xa`, cột bảng `thon`, giá trị
+  `thon`/`thon_cu`, khóa kết quả hay hành vi chia nhóm.
+
+- Sửa lỗi đẩy sheet TDP lên Drive luôn trả 500 (mã lỗi
+  2ZYJX2, 22/12/2026): `DriveServiceAccount._goi` trong
+  `trung_tam/dong_bo_tdp.py` truyền `headers` Authorization
+  kèm `**kw` chứa `headers` Content-Type của `cap_nhat`
+  nên httpx ném `TypeError: got multiple values for keyword
+  argument 'headers'` trước khi gọi Drive. Nay `_goi` gộp
+  header của chỗ gọi với Authorization. Thêm test đi qua
+  `_goi` thật với http giả (test cũ giả lập cả `cap_nhat`
+  nên không bắt được). Không đổi API, câu lỗi hay hành vi
+  đồng bộ; bản trên VPS chỉ hết lỗi sau deploy đợt tới.
+
+- Tên tiếng Anh đợt 43 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tep_dia_ban.py` chuyển định danh nội bộ sang
+  tiếng Anh (`VN_TZ`, tham số `session`/`prefix`/`path`/
+  `files`/`paths`/`user_id`/`job_id`/`at`, biến `query`/
+  `result`/`row`/`file_id`/`current`/`before`); selector
+  Kiểm nhanh ánh xạ `tep_dia_ban` sang test Bước 1/chia-gộp
+  thay glob không khớp file nào. Không đổi tên file, hàm
+  công khai (`doc`/`mot`/`ghi`/`xoa`/`ten_xung_dot`/
+  `ghi_ket_qua`), tham số `dia_ban_id`, cột/bảng
+  `tep_dia_ban`, khóa kết quả và tên xung đột.
+
+- Tên tiếng Anh đợt 42 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/dang_lam.py` chuyển định danh nội bộ sang
+  tiếng Anh (`_NOW`/`_KEY`/`_NO_SYNC`, tham số `session`/
+  `user_id`/`entry`/`exclude_user_id`, biến `values`/
+  `query`/`row`); selector Kiểm nhanh ánh xạ `dang_lam`
+  sang test rà soát thay glob không khớp file nào. Không
+  đổi tên file, hàm/lớp công khai (`HET_HAN`/`Muc`/`dat`/
+  `cua_dia_ban`), trường `Muc`/cột bảng `dang_lam`, khóa
+  upsert và hành vi ghi/dọn dòng quá hạn.
+
+- Tên tiếng Anh đợt 41 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/khoa_chung.py` chuyển định danh nội bộ sang
+  tiếng Anh (`_own_engine`, tham số `parts`/`connection`/
+  `name`, biến `connection`, thuộc tính `_number`/`_mutex`/
+  `_connection`); comment parity Rust cập nhật theo; selector
+  Kiểm nhanh ánh xạ `khoa_chung` sang test hai tiến trình/
+  báo cáo Drive thay glob không khớp file nào. Không đổi tên
+  file, hàm/lớp công khai parity Rust (`so`/`ket_noi_rieng`/
+  `khoa_tren`/`giu`/`thu_giu`/`MotMinh`/`la_minh`/`nha`),
+  tên khóa, công thức số khóa và câu SQL advisory lock.
+- Tên tiếng Anh đợt 40 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/han_luu.py` chuyển định danh nội bộ sang tiếng
+  Anh (`IMAGE_DAYS`/`TN_HISTORY_DAYS`/`LOG_MONTHS`,
+  `_expired_images`/`_old_tn_history`, tham số `session`/
+  `before`/`store`/`config`, biến `cutoff`/`moved_at`/
+  `query`/`rows`/`images`/`summary`/`to_delete`/`counts`).
+  Không đổi tên file, hàm công khai (`luot`/`che_do`/
+  `co_drive`/`main`), tham số khóa `thu`, cờ CLI `--thu`,
+  biến `TRUNG_TAM_HAN_LUU`, khóa JSON tóm tắt, hành động
+  nhật ký `han_luu`, hàm CSDL `nhat_ky_xoa_qua_han` và
+  câu in.
+
+- Tên tiếng Anh đợt 37 theo mô-đun (#1045, 22/12/2026):
+  `scripts/lenh_rust.py` chuyển định danh nội bộ sang tiếng
+  Anh (`ENV_NAME`/`ENV_FILE`, `_no_window`, tham số
+  `name`/`args`/`root`, biến `binary`/`code`); test cập nhật
+  thuộc tính `ENV_NAME`/`ENV_FILE`. Không đổi tên file, hàm/
+  hằng công khai (`LENH`/`NHUONG`/`MA_NHUONG`/
+  `MA_NHUONG_TIEP`/`nhi_phan`/`chay_lenh`/`lenh`/`chay_boc`/
+  `main`), biến môi trường `BANIN_LENH_RUST`/
+  `BANIN_LENH_RUST_TEP`/`BANIN_LENH_NHUONG`, tên lệnh Rust,
+  mã nhường 75/76 và câu cảnh báo.
+
+
+- Tên tiếng Anh đợt 39 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/ve_tai.py` chuyển định danh nội bộ sang tiếng Anh
+  (`_NOW`/`_NO_SYNC`/`_ticket_hash`/`_TICKET_IN_PATH`, tham số
+  `session`/`kind`/`payload`/`ttl_seconds`/`ticket`/`start_byte`/
+  `target_type`/`target_id`/`user_id`/`match`); test cập nhật
+  `VT._ticket_hash`, comment parity Rust cập nhật theo, selector
+  Kiểm nhanh ánh xạ `ve_tai` sang test `goi_zip`/`hai_tien_trinh`/
+  `bao_cao` thay glob không khớp file nào. Giữ nguyên tên file,
+  hàm/lớp công khai parity Rust (`cap`/`doc`/`luot_moi`/
+  `AnVeTrongNhatKy`), cột/bảng `ve_tai`, khóa JSON trong vé và
+  hành vi cấp/đọc vé tải.
 - Tên tiếng Anh đợt 38 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/ban_tho.py` chuyển định danh nội bộ sang tiếng
   Anh (`SOURCE_NAME`/`VERSION_RE`/`NAME_RE`/`LINE_RE`, tham
@@ -27,6 +126,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `doc_nguon`, `THU_MUC`/`TEN_HIEN_TAI`/`TEN_KE`/`CAN`),
   khóa mô tả, tên thư mục/tệp trên đĩa và định dạng
   SHA256SUMS.
+
+- Tên tiếng Anh đợt 36 theo mô-đun (#1045, 22/12/2026):
+  `scripts/ban_giao.py` đổi định danh nội bộ sang tiếng Anh
+  (`_text`, `BACKUP_HINT`, `by_record`/`entries`/`report`/`records`/
+  `handover_date`/`note`/`check`/`locality`/`record_id`…); giữ nguyên
+  tên file, hàm công khai (`doc`/`ghi_bao_cao`/`dau_ho_so`… — parity
+  Rust + nhiều chỗ gọi), khóa dict (`ma`/`phien`/`bao_cao`/`dau`…),
+  sheet/cột sổ, câu lỗi và tên nhập từ `config`/`excel_io`/`ocr.review`.
 
 - Giao diện: lát i18n #1046 đợt 6 — chữ mặc định của thành phần dùng chung `NhacDocBanDo`
   (nhắc đọc bản đồ xong + Xem kết quả), `CotTheoNgay` (Theo ngày/Chọn ngày/Kết quả tìm/khe kéo

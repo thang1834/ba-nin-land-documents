@@ -51,6 +51,26 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/kiem_tra_sheet_tdp.py", "trung_tam/doi_chieu_lech_tdp.py"])
     assert r["pytest"] == ["tests/test_doi_chieu_lech_tdp.py",
                            "tests/test_kiem_tra_sheet_tdp.py"] and not r["can_kiem_tong"], r
+    # ve_tai: glob test_*ve_tai*.py không khớp file nào (đợt 39 #1045)
+    r = chon.chon(["trung_tam/ve_tai.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_cao*.py",
+                           "tests/may_chu_trung_tam/test_*goi_zip*.py",
+                           "tests/may_chu_trung_tam/test_*hai_tien_trinh*.py"] and not r["can_kiem_tong"], r
+    # khoa_chung: glob test_*khoa_chung*.py không khớp file nào (đợt 41 #1045)
+    r = chon.chon(["trung_tam/khoa_chung.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_cao_drive*.py",
+                           "tests/may_chu_trung_tam/test_*hai_tien_trinh*.py"] and not r["can_kiem_tong"], r
+    # dang_lam: glob test_*dang_lam*.py không khớp file nào (đợt 42 #1045)
+    r = chon.chon(["trung_tam/dang_lam.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ra_soat*.py"] and not r["can_kiem_tong"], r
+    # tep_dia_ban: glob test_*tep_dia_ban*.py không khớp file nào (đợt 43 #1045)
+    r = chon.chon(["trung_tam/tep_dia_ban.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*buoc_1*.py",
+                           "tests/may_chu_trung_tam/test_*chia_gop*.py"] and not r["can_kiem_tong"], r
+    # cap_dia_ban: glob test_*cap_dia_ban*.py không khớp file nào (đợt 45 #1045)
+    r = chon.chon(["trung_tam/cap_dia_ban.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_cao*.py",
+                           "tests/may_chu_trung_tam/test_*quan_tri_dia_ban*.py"] and not r["can_kiem_tong"], r
 
 def test_workflow_kiem_nhanh_khong_tu_chan():
     r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])
