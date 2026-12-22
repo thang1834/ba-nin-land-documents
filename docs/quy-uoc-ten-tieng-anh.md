@@ -440,6 +440,15 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `cap_xa_id`/`thon`/`thon_dau`), tham số `dia_ban_id`,
    cột `cau_hinh`/`ma`, khóa `dia_chi_2_cap`/`xa_moi` và
    chữ thôn/TDP trả về giữ nguyên.
+   Đợt 46 (22/12/2026): `trung_tam/kiem_office.py` — định
+   danh nội bộ sang tiếng Anh (`MAX_TOTAL_BYTES`/
+   `MAX_ENTRY_BYTES`/`MAX_ENTRIES`, tham số `source`, biến
+   `entries`/`total`/`entry`); selector ánh xạ
+   `kiem_office` sang `tests/test_kiem_office.py` thay glob
+   `tests/may_chu_trung_tam/test_*kiem_office*.py` không khớp
+   file nào.
+   Tên file, hàm công khai `kiem_office_zip`, các trần
+   200 MB/100 MB/10.000 mục và câu lỗi giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
