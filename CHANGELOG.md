@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa Kiểm tổng #746 (22/12/2026, 27 failed ở
+  cua_rust/kiem_trung/quan_tri_xoa/ma_tran_phan_quyen/
+  xoa_ho_so): ba gốc — `kiem_trung._done_list` còn gọi
+  `da_lam.khoa_to_thua` đã đổi tên `parcel_key` (mọi
+  kiểm trùng theo tờ–thửa 500); `xoa_ho_so` dùng
+  `func.make_interval(months=...)` mà SQLAlchemy
+  không nhận kwarg đó (xem/xóa ảnh bàn giao 500) →
+  `make_interval(0, THANG_BAN_GIAO)`; khóa nhớ thân
+  `can-quy-chu` thiếu tên bộ chính + tờ 2 cấp nên đổi
+  tên/màu bộ vẫn trả `ten_bo_chinh` cũ, lệch bản Rust.
+  Chưa chạy lại Kiểm tổng/deploy.
+
 - Sửa Kiểm tổng #745 (22/12/2026): pip-audit bỏ qua
   `CVE-2026-137940` của Pillow 13.0.0 kèm lý do/ngày
   ở cả `kiem.yml` và `quet-bao-mat.yml` vì bản vá
