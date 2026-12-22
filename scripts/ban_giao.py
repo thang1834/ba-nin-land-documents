@@ -35,41 +35,41 @@ FILE = 'so_ban_giao.xlsx'
 COT = ['Mã hồ sơ', 'Phiên', 'Thôn', 'Báo cáo', 'Ngày bàn giao', 'Ghi chú', 'Số dòng', 'Dấu nội dung', 'Ghi lúc', 'Máy']
 KHOA = {'Mã hồ sơ': 'ma', 'Phiên': 'phien', 'Thôn': 'thon', 'Báo cáo': 'bao_cao', 'Ngày bàn giao': 'ngay', 'Ghi chú': 'ghi_chu',
         'Số dòng': 'dong', 'Dấu nội dung': 'dau', 'Ghi lúc': 'luc', 'Máy': 'may'}
-COT_DU_LIEU = [c for c, _ in review.DATA_COLUMNS]
+COT_DU_LIEU = [column for column, _ in review.DATA_COLUMNS]
 
 
-def duong_dan(dd=None):
+def duong_dan(locality=None):
     """Đường dẫn sổ của địa bàn (dd: config.duong_dan / can_dia_ban; None = địa bàn đang chọn)."""
-    return Path((dd or config.can_dia_ban())['DIA_BAN_DIR']) / 'ban_giao' / FILE
+    return Path((locality or config.can_dia_ban())['DIA_BAN_DIR']) / 'ban_giao' / FILE
 
 
-def khoa(ma):
-    return config.khoa_ma_ho_so(ma)
+def khoa(record_id):
+    return config.khoa_ma_ho_so(record_id)
 
 
-def _chu(v):
-    if v in (None, ''):
+def _text(value):
+    if value in (None, ''):
         return ''
-    if isinstance(v, datetime):
-        return v.isoformat(timespec='seconds')
-    if isinstance(v, date):
-        return v.isoformat()
-    return config.nfc(str(v)).strip()
+    if isinstance(value, datetime):
+        return value.isoformat(timespec='seconds')
+    if isinstance(value, date):
+        return value.isoformat()
+    return config.nfc(str(value)).strip()
 
 
 # ---------------------------------------------------------------- dấu nội dung
 def dau_ho_so(reviewed):
     """Dòng bảng rà soát (review.read_review, full hay không) → {mã hồ sơ: dấu}. Dòng không có mã bỏ qua."""
-    theo = {}
-    for r in reviewed:
-        ma = r.get('_ma_ho_so')
-        if ma:
-            theo.setdefault(ma, []).append([_chu(r.get('_id')), _chu(r.get('_trang_thai'))] + [_chu(r.get(c)) for c in COT_DU_LIEU])
-    return {ma: hashlib.sha1(json.dumps(sorted(ds), ensure_ascii=False).encode('utf-8'), usedforsecurity=False).hexdigest()[:16] for ma, ds in theo.items()}  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
+    by_record = {}
+    for row in reviewed:
+        record_id = row.get('_ma_ho_so')
+        if record_id:
+            by_record.setdefault(record_id, []).append([_text(row.get('_id')), _text(row.get('_trang_thai'))] + [_text(row.get(column)) for column in COT_DU_LIEU])
+    return {record_id: hashlib.sha1(json.dumps(sorted(rows), ensure_ascii=False).encode('utf-8'), usedforsecurity=False).hexdigest()[:16] for record_id, rows in by_record.items()}  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
 
 
 # ---------------------------------------------------------------- đọc / ghi sổ
-CAU_SAO_LUU = 'lấy bản trong ban_giao/sao_luu/ của địa bàn'
+BACKUP_HINT = 'lấy bản trong ban_giao/sao_luu/ của địa bàn'
 
 
 def doc(path):
@@ -78,137 +78,137 @@ def doc(path):
     return doc_noi_dung(path.read_bytes()) if path.exists() else []
 
 
-def doc_noi_dung(nd):
+def doc_noi_dung(data):
     """Sổ dạng bytes xlsx → [dict theo KHOA]. Hỏng → ValueError nêu cách sửa."""
     try:
-        wb = openpyxl.load_workbook(io.BytesIO(nd), read_only=True, data_only=True)
+        wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except Exception as e:  # noqa: BLE001 — file hỏng / không phải xlsx: một câu cho người dùng
-        raise ValueError(f'Sổ bàn giao {FILE} không đọc được ({type(e).__name__}) — {CAU_SAO_LUU}, hoặc đổi tên file hỏng rồi đánh dấu '
+        raise ValueError(f'Sổ bàn giao {FILE} không đọc được ({type(e).__name__}) — {BACKUP_HINT}, hoặc đổi tên file hỏng rồi đánh dấu '
                          'bàn giao lại') from None
     try:
         if SHEET not in wb.sheetnames:
-            raise ValueError(f'Sổ bàn giao {FILE} không có sheet "{SHEET}" — {CAU_SAO_LUU}')
-        hang = wb[SHEET].iter_rows(values_only=True)
-        dau = [_chu(v) for v in next(hang, ())]
-        if 'Mã hồ sơ' not in dau or 'Báo cáo' not in dau:
-            raise ValueError(f'Sổ bàn giao {FILE} thiếu cột Mã hồ sơ / Báo cáo — {CAU_SAO_LUU}')
+            raise ValueError(f'Sổ bàn giao {FILE} không có sheet "{SHEET}" — {BACKUP_HINT}')
+        row_iter = wb[SHEET].iter_rows(values_only=True)
+        header = [_text(value) for value in next(row_iter, ())]
+        if 'Mã hồ sơ' not in header or 'Báo cáo' not in header:
+            raise ValueError(f'Sổ bàn giao {FILE} thiếu cột Mã hồ sơ / Báo cáo — {BACKUP_HINT}')
         out = []
-        for h in hang:
-            d = {KHOA[t]: _chu(h[i]) if i < len(h) else '' for i, t in enumerate(dau) if t in KHOA}
-            if d.get('ma'):
-                out.append(d)
+        for record in row_iter:
+            entry = {KHOA[title]: _text(record[i]) if i < len(record) else '' for i, title in enumerate(header) if title in KHOA}
+            if entry.get('ma'):
+                out.append(entry)
         return out
     finally:
         wb.close()
 
 
-def theo_ma(dong):
+def theo_ma(entries):
     """Dòng sổ → {khoa mã hồ sơ: lần bàn giao mới nhất (theo Ghi lúc)}."""
     out = {}
-    for d in sorted(dong, key=lambda d: d.get('luc') or ''):
-        out[khoa(d['ma'])] = d
+    for entry in sorted(entries, key=lambda entry: entry.get('luc') or ''):
+        out[khoa(entry['ma'])] = entry
     return out
 
 
-def cac_bao_cao(dong):
+def cac_bao_cao(entries):
     """Dòng sổ → {báo cáo: {'ngay', 'ghi_chu', 'so_ho_so', 'luc'}}."""
     out = {}
-    for d in dong:
-        b = out.setdefault(d['bao_cao'], {'ngay': d.get('ngay', ''), 'ghi_chu': d.get('ghi_chu', ''), 'so_ho_so': 0, 'luc': d.get('luc', '')})
-        b['so_ho_so'] += 1
+    for entry in entries:
+        summary = out.setdefault(entry['bao_cao'], {'ngay': entry.get('ngay', ''), 'ghi_chu': entry.get('ghi_chu', ''), 'so_ho_so': 0, 'luc': entry.get('luc', '')})
+        summary['so_ho_so'] += 1
     return out
 
 
-def noi_dung(dong):
+def noi_dung(entries):
     """Dòng sổ → bytes xlsx của cả sổ (sheet SHEET, cột COT)."""
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = SHEET
     ws.append(COT)
-    for d in dong:
-        ws.append(dong_chu(ws, [d.get(KHOA[c], '') for c in COT]))     # mã hồ sơ / ghi chú "=…" là chữ, không thành công thức
-    for c, rong in zip('ABCDEFGHIJ', (20, 18, 16, 48, 14, 30, 9, 18, 20, 14)):
-        ws.column_dimensions[c].width = rong
+    for entry in entries:
+        ws.append(dong_chu(ws, [entry.get(KHOA[column], '') for column in COT]))     # mã hồ sơ / ghi chú "=…" là chữ, không thành công thức
+    for column, width in zip('ABCDEFGHIJ', (20, 18, 16, 48, 14, 30, 9, 18, 20, 14)):
+        ws.column_dimensions[column].width = width
     ws.freeze_panes = 'A2'
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
 
 
-def _ghi(path, dong):
+def _ghi(path, entries):
     """Ghi toàn bộ sổ (sao lưu đầu ngày, file tạm rồi os.replace). PermissionError khi sổ đang mở trong Excel."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
-        sl = path.parent / 'sao_luu' / f'{path.stem}_{datetime.now():%Y%m%d}.xlsx'
-        if not sl.exists():
-            sl.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, sl)
-    fd, tam = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
+        backup = path.parent / 'sao_luu' / f'{path.stem}_{datetime.now():%Y%m%d}.xlsx'
+        if not backup.exists():
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, backup)
+    fd, temp_path = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
     os.close(fd)
     try:
-        Path(tam).write_bytes(noi_dung(dong))
-        os.replace(tam, path)
+        Path(temp_path).write_bytes(noi_dung(entries))
+        os.replace(temp_path, path)
     finally:
-        if os.path.exists(tam):
-            os.remove(tam)
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
 
 
-def them_bao_cao(dong, bao_cao, ho_so, ngay, ghi_chu=''):
+def them_bao_cao(entries, report, records, handover_date, note=''):
     """Dòng sổ + đánh dấu báo cáo `bao_cao` đã bàn giao → (dòng sổ mới, số hồ sơ). Báo cáo đã có trong sổ thì thay các dòng của nó."""
-    cu = [d for d in dong if d['bao_cao'] != bao_cao]
-    luc, may = datetime.now().isoformat(timespec='seconds'), os.environ.get('GTDD_MAY') or os.environ.get('COMPUTERNAME') or platform.node()
-    moi = [{'ma': ma, 'phien': h.get('phien', ''), 'thon': h.get('thon', ''), 'bao_cao': bao_cao, 'ngay': ngay.isoformat(),
-            'ghi_chu': ' '.join(str(ghi_chu or '').split()), 'dong': h.get('dong', ''), 'dau': h.get('dau', ''), 'luc': luc, 'may': may}
-           for ma, h in sorted(ho_so.items(), key=lambda x: x[0].casefold())]
-    return cu + moi, len(moi)
+    kept = [entry for entry in entries if entry['bao_cao'] != report]
+    recorded_at, machine = datetime.now().isoformat(timespec='seconds'), os.environ.get('GTDD_MAY') or os.environ.get('COMPUTERNAME') or platform.node()
+    new_entries = [{'ma': record_id, 'phien': record.get('phien', ''), 'thon': record.get('thon', ''), 'bao_cao': report, 'ngay': handover_date.isoformat(),
+            'ghi_chu': ' '.join(str(note or '').split()), 'dong': record.get('dong', ''), 'dau': record.get('dau', ''), 'luc': recorded_at, 'may': machine}
+           for record_id, record in sorted(records.items(), key=lambda record_entry: record_entry[0].casefold())]
+    return kept + new_entries, len(new_entries)
 
 
-def bo_khoi(dong, bao_cao):
+def bo_khoi(entries, report):
     """Dòng sổ bỏ các dòng của báo cáo `bao_cao` → (dòng sổ còn lại, số hồ sơ đã bỏ)."""
-    giu = [d for d in dong if d['bao_cao'] != bao_cao]
-    return giu, len(dong) - len(giu)
+    kept = [entry for entry in entries if entry['bao_cao'] != report]
+    return kept, len(entries) - len(kept)
 
 
-def ghi_bao_cao(path, bao_cao, ho_so, ngay, ghi_chu=''):
+def ghi_bao_cao(path, report, records, handover_date, note=''):
     """Đánh dấu báo cáo `bao_cao` (đường dẫn tương đối từ thư mục địa bàn) đã bàn giao ngày `ngay` (date): mọi hồ sơ của nó
     (ho_so {mã: {'phien', 'thon', 'dong', 'dau'}}) vào sổ; báo cáo đã đánh dấu thì thay (đổi ngày / ghi chú). → số hồ sơ."""
-    dong, n = them_bao_cao(doc(path), bao_cao, ho_so, ngay, ghi_chu)
-    _ghi(path, dong)
+    entries, n = them_bao_cao(doc(path), report, records, handover_date, note)
+    _ghi(path, entries)
     return n
 
 
-def bo_bao_cao(path, bao_cao):
+def bo_bao_cao(path, report):
     """Bỏ đánh dấu bàn giao của một báo cáo (xóa các dòng của nó). → số hồ sơ đã bỏ."""
-    dong, n = bo_khoi(doc(path), bao_cao)
+    entries, n = bo_khoi(doc(path), report)
     if n:
-        _ghi(path, dong)
+        _ghi(path, entries)
     return n
 
 
 # ---------------------------------------------------------------- hồ sơ của một báo cáo
-def ho_so_cua_bao_cao(xlsx, kiem=None):
+def ho_so_cua_bao_cao(xlsx, check=None):
     """Hồ sơ có dòng trong BIEU 01 của một báo cáo → {mã: {'phien', 'thon', 'dong', 'dau'}}. kiem: nội dung <tên>_kiem.json (có khóa
     "ho_so" từ 14/11/2026); không có → đọc sheet DoiChieu (dòng có STT: cột B mã hồ sơ, ghi chú mở đầu "Thôn: …" ở báo cáo gom), dấu trống.
     xlsx: đường dẫn báo cáo (chỉ đọc khi cần DoiChieu)."""
-    kiem = kiem or {}
-    if isinstance(kiem.get('ho_so'), dict):
-        return {ma: dict(h) for ma, h in kiem['ho_so'].items()}
-    phien = kiem.get('batch_id') if isinstance(kiem.get('batch_id'), str) and ',' not in kiem.get('batch_id', '') else ''
+    check = check or {}
+    if isinstance(check.get('ho_so'), dict):
+        return {record_id: dict(record) for record_id, record in check['ho_so'].items()}
+    session = check.get('batch_id') if isinstance(check.get('batch_id'), str) and ',' not in check.get('batch_id', '') else ''
     from ocr import excel_report
     out = {}
     wb = openpyxl.load_workbook(xlsx, read_only=True, data_only=True)
     try:
         if excel_report.SHEET_DOI_CHIEU not in wb.sheetnames:
             return {}
-        for h in wb[excel_report.SHEET_DOI_CHIEU].iter_rows(min_row=excel_report.DOI_CHIEU_FIRST_ROW, values_only=True):
-            if not h or not isinstance(h[0], (int, float)) or len(h) < 2 or not h[1]:
+        for record in wb[excel_report.SHEET_DOI_CHIEU].iter_rows(min_row=excel_report.DOI_CHIEU_FIRST_ROW, values_only=True):
+            if not record or not isinstance(record[0], (int, float)) or len(record) < 2 or not record[1]:
                 continue
-            ma = _chu(h[1])
-            gc = _chu(h[12]) if len(h) > 12 else ''
-            x = out.setdefault(ma, {'phien': phien, 'thon': gc[6:].split(' | ')[0].strip() if gc.startswith('Thôn: ') else '', 'dong': 0,
+            record_id = _text(record[1])
+            note_text = _text(record[12]) if len(record) > 12 else ''
+            record_entry = out.setdefault(record_id, {'phien': session, 'thon': note_text[6:].split(' | ')[0].strip() if note_text.startswith('Thôn: ') else '', 'dong': 0,
                                     'dau': ''})
-            x['dong'] += 1
+            record_entry['dong'] += 1
     finally:
         wb.close()
     return out
