@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 66 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/dong_bo.py` chuyển định danh nội bộ sang
+  tiếng Anh (`_raise_conflict`, tham số `session`/`model`/
+  `read_version`/`changes`/`to_json`/`actor`/`replay`/
+  `status_code`/`body`/`kind`/`target`/`target_id`/`data`/
+  `after_id`/`limit`, biến `current`/`result`/`existing`/
+  `key`/`digest`/`query`/`permitted`); selector glob
+  `test_*dong_bo*.py` đã khớp test riêng nên không cần
+  ánh xạ. Tên file, hàm/hằng/lớp công khai
+  (`cap_nhat`/`xoa`/`doc_khoa_lap`/`lap_lai`/`tra_loi`/
+  `phat`/`doc_su_kien`/`id_su_kien_moi_nhat`,
+  `HEADER_KHOA_LAP`/`KHOA_LAP_TOI_DA`/`GIU_KHOA_LAP`/
+  `KHOA_SU_KIEN`/`KHOA_LAP`, `YeuCauLap`), cột CSDL,
+  khóa JSON, header Idempotency-Key và câu lỗi giữ nguyên.
 - Tên tiếng Anh đợt 64 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/tho_doi_ten.py` chuyển định danh nội bộ sang
   tiếng Anh (`PROJECT_ROOT`/`MAX_LOG_LINES`, tham số
