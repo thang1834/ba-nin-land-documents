@@ -25,6 +25,7 @@ TU_KHOA = {
     "dang_lam": ["ra_soat"],
     "tep_dia_ban": ["buoc_1", "chia_gop"],
     "cap_dia_ban": ["bao_cao", "quan_tri_dia_ban"],
+    "loi": ["bao_mat", "ban_sao_may_quan_tri"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github

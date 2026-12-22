@@ -74,6 +74,10 @@ def test_rust_crate_va_file_la():
     # kiem_office: test ở gốc tests/, glob may_chu_trung_tam không khớp (đợt 46 #1045)
     r = chon.chon(["trung_tam/kiem_office.py"])
     assert r["pytest"] == ["tests/test_kiem_office.py"] and not r["can_kiem_tong"], r
+    # loi: glob test_*loi*.py chỉ khớp test tripod, không chạm handler lỗi (đợt 48 #1045)
+    r = chon.chon(["trung_tam/loi.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ban_sao_may_quan_tri*.py",
+                           "tests/may_chu_trung_tam/test_*bao_mat*.py"] and not r["can_kiem_tong"], r
 
 def test_workflow_kiem_nhanh_khong_tu_chan():
     r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])
