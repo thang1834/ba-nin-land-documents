@@ -28,7 +28,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `make_interval(0, THANG_BAN_GIAO)`; khóa nhớ thân
   `can-quy-chu` thiếu tên bộ chính + tờ 2 cấp nên đổi
   tên/màu bộ vẫn trả `ten_bo_chinh` cũ, lệch bản Rust.
-  Chưa chạy lại Kiểm tổng/deploy.
+  Kiểm tổng #747 xanh trên exact head dfdc5dcac.
 
 - Sửa Kiểm tổng #745 (22/12/2026): pip-audit bỏ qua
   `CVE-2026-137940` của Pillow 13.0.0 kèm lý do/ngày
@@ -46,7 +46,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `ngam.stop()`, `da_lam.parcel_key` ở bộ sinh ca Rust;
   monkeypatch `Chuong._hoi` → `_poll`. Selector Kiểm
   nhanh bổ sung ánh xạ sổ theo thôn/lịch nền để bắt
-  các sót này. Chưa chạy lại Kiểm tổng/deploy.
+  các sót này. Kiểm tổng #747 xanh trên exact head dfdc5dcac.
+- Báo cáo dry-run validator TDP dễ đọc hơn (#1337, 22/12/2026):
+  báo cáo kiểm tra khô sheet TDP (`trung_tam/kiem_tra_sheet_tdp.py`,
+  CLI `scripts/kiem_tra_sheet_tdp.py`) thêm tóm tắt đầu (tổng thửa
+  nguồn / Chi tiết, nhóm lỗi chặn, cảnh báo, kết luận đạt / chưa đạt);
+  mỗi mục lỗi/cảnh báo kèm giải thích tiếng Việt và gợi ý sửa; liệt
+  kê tối đa 100 mã kèm số mã còn lại chưa liệt kê; lỗi chặn tách rõ
+  với cảnh báo không chặn trong kết luận. JSON báo cáo chỉ thêm field
+  (`tom_tat`, `giai_thich`, `goi_y`, `con_lai`), mã thoát 0/1 không
+  đổi; không đổi quy tắc kiểm tra/import, không dữ liệu thật. Thêm 7
+  test dữ liệu tổng hợp (`tests/test_kiem_tra_sheet_tdp.py` 5 → 12
+  test).
 
 - Tên tiếng Anh đợt 91 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/ra_soat_anh.py` chuyển định danh nội
