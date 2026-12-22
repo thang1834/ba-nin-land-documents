@@ -28,7 +28,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-BIEN, BIEN_TEP = 'BANIN_LENH_RUST', 'BANIN_LENH_RUST_TEP'
+ENV_NAME, ENV_FILE = 'BANIN_LENH_RUST', 'BANIN_LENH_RUST_TEP'
 # script đã có bản Rust → lệnh con (rust/crates/banin/src/main.rs BANG); thong_bao_kq.py không chạy như script: xuat() gọi nhi_phan()
 LENH = {'0_kiem_tra.py': 'buoc-0', '1_process_land_data.py': 'buoc-1', '2_gcn_tracker.py': 'buoc-2', 'tinh_trang.py': 'tinh-trang',
         '5_export_ocr_report.py': 'buoc-5', 'bao_cao_ngay.py': 'bao-cao-ngay', 'thong_bao_kq.py': 'thong-bao',
@@ -74,63 +74,63 @@ MA_NHUONG = 75                          # rust/crates/banin/src/nhuong.rs
 MA_NHUONG_TIEP = 76                     # nhuong.rs: lệnh đã ghi một phần rồi nhường — nơi gọi làm nốt (chỉ trung_tam/tho_doi_ten.py)
 
 
-def nhi_phan(ten):
-    """Đường dẫn nhị phân `banin` khi lệnh `ten` đang bật và có file; không thì None (bật mà thiếu file: một dòng cảnh báo). lenh() dùng,
+def nhi_phan(name):
+    """Đường dẫn nhị phân `banin` khi lệnh `name` đang bật và có file; không thì None (bật mà thiếu file: một dòng cảnh báo). lenh() dùng,
     và phần gọi bản Rust trong cùng tiến trình Python (thong_bao_kq.xuat: None hay lệnh nhường → tự chạy bản Python)."""
-    if ten not in os.environ.get(BIEN, '').replace(',', ' ').split():
+    if name not in os.environ.get(ENV_NAME, '').replace(',', ' ').split():
         return None
-    tep = os.environ.get(BIEN_TEP, '')
-    if os.path.isfile(tep):
-        return tep
-    logging.getLogger('lenh_rust').warning('%s bật %s nhưng %s không trỏ tới file nào — chạy bản Python', BIEN, ten, BIEN_TEP)
+    binary = os.environ.get(ENV_FILE, '')
+    if os.path.isfile(binary):
+        return binary
+    logging.getLogger('lenh_rust').warning('%s bật %s nhưng %s không trỏ tới file nào — chạy bản Python', ENV_NAME, name, ENV_FILE)
     return None
 
 
-def _khong_cua_so():
+def _no_window():
     """Chạy bằng pythonw.exe (lịch Task Scheduler — don_cu.py --tu-dong): nhị phân console không bật cửa sổ đen (CREATE_NO_WINDOW)."""
     if os.name == 'nt' and Path(sys.executable).name.lower() == 'pythonw.exe':
         return {'creationflags': subprocess.CREATE_NO_WINDOW}
     return {}
 
 
-def chay_lenh(ten, argv, goc=None):
-    """Lệnh `ten` bật và có nhị phân: chạy `banin <ten> <argv>` (vào ra chuẩn chung với tiến trình gọi) → mã thoát; None khi tắt, nhị phân
-    không chạy được (một dòng cảnh báo) hay lệnh Rust nhường (MA_NHUONG) — nơi gọi chạy bản Python. goc: gốc dự án của script gọi, đưa
+def chay_lenh(name, argv, root=None):
+    """Lệnh `name` bật và có nhị phân: chạy `banin <name> <argv>` (vào ra chuẩn chung với tiến trình gọi) → mã thoát; None khi tắt, nhị phân
+    không chạy được (một dòng cảnh báo) hay lệnh Rust nhường (MA_NHUONG) — nơi gọi chạy bản Python. root: gốc dự án của script gọi, đưa
     cho bản Rust qua BANIN_GOC (không thì nó tìm từ thư mục đang chạy — chạy script của kho khác bằng đường dẫn tuyệt đối sẽ lệch kho);
     BANIN_PYTHON (Python này) để bản Rust tìm đúng site-packages (pdfium, onnxruntime, mô hình rapidocr của gói đang cài). Mã
     MA_NHUONG_TIEP trả nguyên cho nơi gọi (chỉ nơi biết làm nốt mới gặp)."""
-    tep = nhi_phan(ten)
-    if not tep:
+    binary = nhi_phan(name)
+    if not binary:
         return None
     try:
-        ma = subprocess.run([tep, ten, *argv], env={**os.environ, 'BANIN_PYTHON': sys.executable, **({'BANIN_GOC': str(goc)} if goc else {})},
-                            **_khong_cua_so()).returncode
+        code = subprocess.run([binary, name, *argv], env={**os.environ, 'BANIN_PYTHON': sys.executable, **({'BANIN_GOC': str(root)} if root else {})},
+                            **_no_window()).returncode
     except OSError as e:
-        logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', tep, type(e).__name__)
+        logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', binary, type(e).__name__)
         return None
-    return None if ma == MA_NHUONG else ma
+    return None if code == MA_NHUONG else code
 
 
-def lenh(script, doi_so, python=None):
-    """Dòng lệnh chạy `script` (đường dẫn file .py) với `doi_so`: bản Rust khi lệnh của nó đang bật và có nhị phân, không thì Python."""
-    ten = LENH.get(Path(script).name)
+def lenh(script, args, python=None):
+    """Dòng lệnh chạy `script` (đường dẫn file .py) với `args`: bản Rust khi lệnh của nó đang bật và có nhị phân, không thì Python."""
+    name = LENH.get(Path(script).name)
     python = python or sys.executable
-    tep = nhi_phan(ten) if ten else None
-    if tep:
-        if ten in NHUONG:
-            return [python, '-X', 'utf8', str(Path(__file__).resolve()), tep, ten, str(script), *doi_so]
-        return [tep, ten, *doi_so]
-    return [python, '-X', 'utf8', str(script), *doi_so]
+    binary = nhi_phan(name) if name else None
+    if binary:
+        if name in NHUONG:
+            return [python, '-X', 'utf8', str(Path(__file__).resolve()), binary, name, str(script), *args]
+        return [binary, name, *args]
+    return [python, '-X', 'utf8', str(script), *args]
 
 
 def chay_boc(argv):
     """Lớp bọc: chạy `<nhị phân> <lệnh> <tham số>`; nhị phân trả MA_NHUONG thì chạy `<script> <tham số>` bằng Python này → mã thoát.
     BANIN_PYTHON (Python này) cho lệnh Rust gọi tiếp script Python khi bước con nhường (Bước 1 --roi-buoc-2 → Bước 2)."""
-    tep, ten, script, *doi_so = argv
-    ma = subprocess.run([tep, ten, *doi_so], env={**os.environ, 'BANIN_PYTHON': sys.executable}).returncode
-    if ma == MA_NHUONG:
-        ma = subprocess.run([sys.executable, '-X', 'utf8', script, *doi_so]).returncode
-    return ma
+    binary, name, script, *args = argv
+    code = subprocess.run([binary, name, *args], env={**os.environ, 'BANIN_PYTHON': sys.executable}).returncode
+    if code == MA_NHUONG:
+        code = subprocess.run([sys.executable, '-X', 'utf8', script, *args]).returncode
+    return code
 
 
 def main():
