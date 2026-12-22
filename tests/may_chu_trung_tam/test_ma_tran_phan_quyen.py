@@ -599,12 +599,12 @@ def _tu_choi(r, ma_http=403, ma='khong_du_quyen'):
 # ---------------------------------------------------------------------------------------------------------------- kiểm kê (chỉ bản Python)
 def _tuyen_cua_app():
     """{'PHƯƠNG THỨC đường dẫn': 'quan_tri' | 'dang_nhap' | 'khong'} của mọi tuyến app gắn, theo phụ thuộc xác thực của tuyến."""
-    from trung_tam.ung_dung import CAC_ROUTER
+    from trung_tam.ung_dung import ROUTERS
 
     def phu_thuoc(d):
         return {x.call.__name__ for x in d.dependencies} | {t for x in d.dependencies for t in phu_thuoc(x)}
     ra = {}
-    for mod in CAC_ROUTER:
+    for mod in ROUTERS:
         for r in mod.router.routes:
             pt = phu_thuoc(r.dependant)
             kieu = 'quan_tri' if 'chi_admin' in pt else 'dang_nhap' if pt & {'nguoi_hien_tai', 'nguoi_moi_ban'} else 'khong'
@@ -613,7 +613,7 @@ def _tuyen_cua_app():
     return ra
 
 
-@pytest.mark.chi_python('đọc bảng tuyến của app FastAPI (trung_tam/ung_dung.CAC_ROUTER)')
+@pytest.mark.chi_python('đọc bảng tuyến của app FastAPI (trung_tam/ung_dung.ROUTERS)')
 def test_moi_tuyen_da_khai_vao_ma_tran():
     thuc = _tuyen_cua_app()
     assert len(thuc) > 250                                   # app đổi cách gắn tuyến mà không đọc được gì thì hỏng ở đây, không qua lặng lẽ

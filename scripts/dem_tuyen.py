@@ -10,7 +10,7 @@ names and error messages stay Vietnamese because users and docs/may-chu-trung-ta
 A route is (method, path); an api_route with GET + HEAD counts as one GET route (the Rust gateway only takes GET, HEAD goes to
 Python). The two sides match when method and path agree after parameter names are dropped ({id_} = {id}, {dia_ban:path} = {ma},
 {duong:path} = {*} — which side accepts a `/` is each Rust table's own business). An unfamiliar declaration shape (a router outside
-CAC_ROUTER, a non-string prefix, a BANG entry that is not a known macro) stops the run with a message (exit code 2) instead of
+ROUTERS, a non-string prefix, a BANG entry that is not a known macro) stops the run with a message (exit code 2) instead of
 miscounting silently. Exit code 1 when a Rust route matches no Python route — no route has dropped its Python side yet; when
 deleting the Python side of finished routes starts (docs/may-chu-trung-tam.md section 10, route-done criteria), change this rule
 at the same time. Routes that exist ONLY in Rust (declared `chi_rust` in tuyen_ghi! — e.g. POST /tho/viec/{id}/anh-xong,
@@ -56,14 +56,14 @@ def _string_literal(node, where):
 
 
 def python_routes(root=ROOT):
-    """[(method, full prefixed path, file)] for every router in ung_dung.CAC_ROUTER."""
+    """[(method, full prefixed path, file)] for every router in ung_dung.ROUTERS."""
     server_dir = root / 'trung_tam'
     app_tree = ast.parse((server_dir / 'ung_dung.py').read_text(encoding='utf-8'))
     assignments = [n.value for n in ast.walk(app_tree)
-                   if isinstance(n, ast.Assign) and any(getattr(t, 'id', '') == 'CAC_ROUTER' for t in n.targets)]
+                   if isinstance(n, ast.Assign) and any(getattr(t, 'id', '') == 'ROUTERS' for t in n.targets)]
     if len(assignments) != 1 or not isinstance(assignments[0], ast.Tuple) \
             or not all(isinstance(x, ast.Name) for x in assignments[0].elts):
-        raise RouteCountError('trung_tam/ung_dung.py: CAC_ROUTER không còn là một bộ tên mô-đun')
+        raise RouteCountError('trung_tam/ung_dung.py: ROUTERS không còn là một bộ tên mô-đun')
     for n in ast.walk(app_tree):
         if isinstance(n, ast.Call) and getattr(n.func, 'attr', '') == 'include_router' and (len(n.args) != 1 or n.keywords):
             raise RouteCountError(f'trung_tam/ung_dung.py:{n.lineno}: include_router có tham số thêm (tiền tố?)')
@@ -84,7 +84,7 @@ def python_routes(root=ROOT):
         if not routers:
             continue
         if file_path.parent != server_dir / 'routers' or file_path.stem not in pending_modules:
-            raise RouteCountError(f'{rel_path}: có APIRouter nhưng không nằm trong ung_dung.CAC_ROUTER')
+            raise RouteCountError(f'{rel_path}: có APIRouter nhưng không nằm trong ung_dung.ROUTERS')
         pending_modules.discard(file_path.stem)
         for n in ast.walk(tree):
             for decorator in getattr(n, 'decorator_list', []) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) else []:
@@ -103,7 +103,7 @@ def python_routes(root=ROOT):
                 result.append((methods[0], routers[decorator.func.value.id] + _string_literal(decorator.args[0], where), rel_path))
     if pending_modules:
         raise RouteCountError(
-            f'trung_tam/ung_dung.py: CAC_ROUTER nêu mô-đun không có APIRouter trong trung_tam/routers: {sorted(pending_modules)}')
+            f'trung_tam/ung_dung.py: ROUTERS nêu mô-đun không có APIRouter trong trung_tam/routers: {sorted(pending_modules)}')
     return result
 
 
