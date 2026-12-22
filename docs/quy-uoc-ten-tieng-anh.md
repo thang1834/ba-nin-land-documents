@@ -608,6 +608,18 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 91 (22/12/2026): `trung_tam/routers/ra_soat_anh.py` —
+   định danh nội bộ sang tiếng Anh (`IMAGE_CACHE_SECONDS`/
+   `DEFAULT_SIZE`, `_store`/`_pages`, tham số `session`/
+   `user`, biến `store`/`record`/`batch`/`pages`/
+   `cell_source`/`cell_frame`/`review`/`result`/`index`/
+   `page`/`error`/`width`/`height`/`positions`/`data`);
+   selector ánh xạ `ra_soat_anh` sang test `ra_soat_anh` +
+   `ho_so` (glob chỉ khớp test cửa Rust); chú thích parity
+   Rust trỏ tên mới. Tên file, handler `trang_anh`/`anh`,
+   đường dẫn, tham số truy vấn `trang`, khóa JSON
+   (`trang`/`vi_tri`/`loi`…), mã/câu lỗi, header
+   Cache-Control và hành vi ảnh trang giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

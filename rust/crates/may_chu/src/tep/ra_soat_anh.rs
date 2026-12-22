@@ -17,7 +17,7 @@ use crate::tuyen::ra_soat_anh::{doc, doc_tep, goc_kho, trang_dong};
 
 /// Góc (độ, ngược chiều kim đồng hồ) trình duyệt phải xoay ảnh; chỉ trả lời của bản Rust có — ảnh bản Python đã xoay sẵn.
 pub const DAU_XOAY: &str = "x-banin-xoay";
-/// routers/ra_soat_anh.NHO_ANH_GIAY
+/// routers/ra_soat_anh.IMAGE_CACHE_SECONDS
 const NHO: &str = "private, max-age=86400";
 
 /// `trang: int = Query(..., ge=0)`: chỉ dạng chắc (chữ số, không số 0 đầu); dạng khác pydantic tự đọc hay báo 422 → nhường.

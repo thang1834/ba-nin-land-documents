@@ -49,7 +49,7 @@ pub(crate) struct DuLieu {
     tep: Vec<(String, i32, String)>,
 }
 
-/// routers/ra_soat_anh._trang (phần CSDL): 404 dòng, quyền xem địa bàn, rồi hồ sơ + tệp.
+/// routers/ra_soat_anh._pages (phần CSDL): 404 dòng, quyền xem địa bàn, rồi hồ sơ + tệp.
 pub(crate) async fn doc(kn: &mut PgConnection, ai: &Ai, id: i64) -> Kq<DuLieu> {
     let Some(bg) = rd::mot(&mut *kn, id).await? else {
         return Err(khong_co(KHONG_CO_DONG));
