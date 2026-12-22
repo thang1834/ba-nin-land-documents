@@ -78,7 +78,8 @@ def test_rust_crate_va_file_la():
     # cap_dia_ban: glob test_*cap_dia_ban*.py không khớp file nào (đợt 45 #1045)
     r = chon.chon(["trung_tam/cap_dia_ban.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_cao*.py",
-                           "tests/may_chu_trung_tam/test_*quan_tri_dia_ban*.py"] and not r["can_kiem_tong"], r
+                           "tests/may_chu_trung_tam/test_*quan_tri_dia_ban*.py",
+                           "tests/may_chu_trung_tam/test_*so_theo_doi_thon*.py"] and not r["can_kiem_tong"], r
     # kiem_office: test ở gốc tests/, glob may_chu_trung_tam không khớp (đợt 46 #1045)
     r = chon.chon(["trung_tam/kiem_office.py"])
     assert r["pytest"] == ["tests/test_kiem_office.py"] and not r["can_kiem_tong"], r
@@ -115,7 +116,8 @@ def test_rust_crate_va_file_la():
                            "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
     # lich_bao_cao_ngay: glob chỉ khớp parity Rust, thêm tiến độ/lịch nền (đợt 75 #1045)
     r = chon.chon(["trung_tam/lich_bao_cao_ngay.py"])
-    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*lich_bao_cao_ngay*.py",
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*hai_tien_trinh*.py",
+                           "tests/may_chu_trung_tam/test_*lich_bao_cao_ngay*.py",
                            "tests/may_chu_trung_tam/test_*lich_nen*.py",
                            "tests/may_chu_trung_tam/test_*tien_do_bao_cao_ngay*.py"] and not r["can_kiem_tong"], r
     # quan_tri_xoa: glob chỉ khớp test cửa Rust, thêm test xoa_ho_so (đợt 88 #1045)
@@ -295,3 +297,18 @@ def test_mau_vbdlis_khong_tu_chan():
     r = chon.chon(["data/templates/vbdlis/du-lieu-mau.json", "mau/du-lieu-mau.json"])
     assert not r["can_kiem_tong"], r["ly_do"]
     assert "tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py" in r["pytest"]
+
+def test_selector_bat_so_theo_doi_va_lich_nen_sau_kiem_tong_745():
+    # Kiểm tổng #745: đổi tên theo_doi_thon._ma->_modules và
+    # cap_dia_ban._cfg->_config sót chỗ gọi ở router/sheet mà Kiểm nhanh
+    # không bắt vì glob không khớp test sổ theo thôn.
+    r = chon.chon(["trung_tam/theo_doi_thon.py"])
+    assert "tests/may_chu_trung_tam/test_*so_theo_doi_thon*.py" in r["pytest"]
+    assert "tests/may_chu_trung_tam/test_*theo_doi*.py" in r["pytest"]
+    r = chon.chon(["trung_tam/so_theo_doi_sheet.py"])
+    assert "tests/may_chu_trung_tam/test_*so_theo_doi_thon*.py" in r["pytest"]
+    assert not any("so_theo_doi_sheet" in p for p in r["pytest"])
+    r = chon.chon(["trung_tam/cap_dia_ban.py"])
+    assert "tests/may_chu_trung_tam/test_*so_theo_doi_thon*.py" in r["pytest"]
+    r = chon.chon(["trung_tam/lich_bao_cao_ngay.py"])
+    assert "tests/may_chu_trung_tam/test_*hai_tien_trinh*.py" in r["pytest"]

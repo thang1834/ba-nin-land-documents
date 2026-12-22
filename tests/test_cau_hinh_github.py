@@ -142,3 +142,17 @@ def test_dung_dist_mo_pr_khong_day_thang_main():
     assert "secrets.TU_DONG_HOA_PAT" in wf
     cfg = _doc(".github/workflows/dung-dist.yml")
     assert cfg["permissions"]["pull-requests"] == "write"
+
+
+def test_pip_audit_bo_qua_pillow_cve_chua_co_ban_va_quet_bao_mat():
+    # CVE-2026-137940 (22/12/2026): Pillow 13.0.0, bản vá 13.1.0 chưa phát hành;
+    # repo không dùng ImageMath. PR #1336 chỉ đưa ignore vào Quét bảo mật:
+    # kiem.yml là workflow cổng, selector Kiểm nhanh cố ý đỏ CẦN KIỂM TỔNG
+    # khi file này đổi (Kiểm nhanh #630), nên phần ignore trong kiem.yml
+    # tách sang PR riêng chờ Kiểm tổng, không làm yếu cổng để lấy xanh nhanh.
+    # PR tách đó phải khôi phục test khóa cả hai workflow khớp nhau.
+    noi = (ROOT / ".github/workflows/quet-bao-mat.yml").read_text(encoding="utf-8")
+    assert noi.count("--ignore-vuln CVE-2026-137940") == 1
+    assert "13.1.0 chưa phát hành" in noi and "không dùng ImageMath" in noi
+    assert "gỡ ignore" in noi
+    assert "pillow==13.0.0" in (ROOT / "constraints.txt").read_text(encoding="utf-8")

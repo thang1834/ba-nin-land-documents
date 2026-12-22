@@ -18,6 +18,38 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa Kiểm tổng #746 (22/12/2026, 27 failed ở
+  cua_rust/kiem_trung/quan_tri_xoa/ma_tran_phan_quyen/
+  xoa_ho_so): ba gốc — `kiem_trung._done_list` còn gọi
+  `da_lam.khoa_to_thua` đã đổi tên `parcel_key` (mọi
+  kiểm trùng theo tờ–thửa 500); `xoa_ho_so` dùng
+  `func.make_interval(months=...)` mà SQLAlchemy
+  không nhận kwarg đó (xem/xóa ảnh bàn giao 500) →
+  `make_interval(0, THANG_BAN_GIAO)`; khóa nhớ thân
+  `can-quy-chu` thiếu tên bộ chính + tờ 2 cấp nên đổi
+  tên/màu bộ vẫn trả `ten_bo_chinh` cũ, lệch bản Rust.
+  Kiểm tổng #747 xanh trên exact head dfdc5dcac.
+
+- Sửa Kiểm tổng #745 (22/12/2026): pip-audit bỏ qua
+  `CVE-2026-137940` của Pillow 13.0.0 kèm lý do/ngày
+  ở `quet-bao-mat.yml` vì bản vá 13.1.0 chưa phát
+  hành và repo không dùng `ImageMath`; test cấu hình
+  khóa ignore + điều kiện gỡ khi nâng Pillow. Phần
+  ignore tương ứng trong `kiem.yml` tách khỏi PR
+  #1336: đó là workflow cổng nên Kiểm nhanh #630 đỏ
+  CẦN KIỂM TỔNG theo thiết kế, chờ PR riêng + Kiểm
+  tổng thay vì làm yếu selector. Rà soát tĩnh toàn cây
+  tìm thêm 8 nhóm tham chiếu cũ sót sau các đợt đổi tên
+  tiếng Anh và sửa hết: `TT._ma()` → `_modules()` ở
+  router sổ theo dõi (mọi GET sổ theo dõi 500),
+  `CD._cfg()` → `_config()` ở sheet sổ theo dõi,
+  `lich_su._BIEN` → `_VARIABLES`, `MotMinh._kn` →
+  `_connection`, vòng nền `_vong`/`_loop`, import
+  `NEN` → `PLATFORM_RE`, kwarg `exclude_user_id`,
+  `ngam.stop()`, `da_lam.parcel_key` ở bộ sinh ca Rust;
+  monkeypatch `Chuong._hoi` → `_poll`. Selector Kiểm
+  nhanh bổ sung ánh xạ sổ theo thôn/lịch nền để bắt
+  các sót này. Kiểm tổng #747 xanh trên exact head dfdc5dcac.
 - Báo cáo dry-run validator TDP dễ đọc hơn (#1337, 22/12/2026):
   báo cáo kiểm tra khô sheet TDP (`trung_tam/kiem_tra_sheet_tdp.py`,
   CLI `scripts/kiem_tra_sheet_tdp.py`) thêm tóm tắt đầu (tổng thửa
