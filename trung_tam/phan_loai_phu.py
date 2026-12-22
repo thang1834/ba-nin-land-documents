@@ -36,7 +36,7 @@ CHU_QUY_CHU = Font(color='C00000', bold=True)               # ô đã quy chủ
 TAB_QUY_CHU = 'Quy chủ trên bản đồ'
 _TAB_COLUMNS = [COT_MA, *COT_SUA, 'Sửa lúc', 'Trong danh sách phân loại']
 _TAB_WIDTHS = {COT_MA: 14, 'Tên chủ': 30, 'Ghi chú': 30, 'Thông tin chủ': 40, 'Sửa lúc': 20, 'Trong danh sách phân loại': 26}
-_IN_LIST, _NOT_FOUND, _OUTSIDE = 'Có', 'Không thấy trong file', 'Ngoài danh sách phân loại'
+CO, KHONG_THAY, NGOAI = 'Có', 'Không thấy trong file', 'Ngoài danh sách phân loại'
 
 
 def _text(value):
@@ -102,8 +102,8 @@ def phu(data, inside, outside, records=None):
     ws.append(_TAB_COLUMNS)
     for cell in ws[1]:
         cell.font = Font(bold=True)
-    for code, entry, status in sorted([(key, entry, _IN_LIST if key in found else _NOT_FOUND) for key, entry in inside.items()]
-                               + [(_text(key), entry, _OUTSIDE) for key, entry in outside.items()]):
+    for code, entry, status in sorted([(key, entry, CO if key in found else KHONG_THAY) for key, entry in inside.items()]
+                               + [(_text(key), entry, NGOAI) for key, entry in outside.items()]):
         ws.append([code, *(_text(entry.get(column)) or None for column in COT_SUA), _text(entry.get('Thời điểm')) or None, status])
         for cell in ws[ws.max_row]:
             _force_text(cell)
