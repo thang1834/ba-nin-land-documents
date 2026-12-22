@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 61 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tripod.py` chuyển định danh nội bộ sang
+  tiếng Anh (`STEP_SECONDS`/`HEARTBEAT_SECONDS`/
+  `COMMAND_TTL_SECONDS` kèm chỗ gọi ở `routers/tripod.py`,
+  `_scope`/`_update`/`_insert`, tham số `session`/
+  `locality_id`/`user_id`/`device`/`specs`/`command_id`/
+  `result`/`error`/`kind`/`target`/`label` kèm chỗ gọi
+  keyword `error=`); selector ánh xạ `tripod` sang test
+  `tripod` + `hai_tien_trinh`. Không đổi tên file, hàm
+  công khai, cột bảng `tripod`, khóa JSON hay hạn chờ.
+
 - Bỏ trang Bản đồ TV (`/lam-viec/ban_do_tv`, 22/12/2026,
   Walter chốt không khả thi): gỡ trang trình chiếu chỉ xem,
   mục điều hướng và phím tắt `g v`, logic remote/trình chiếu

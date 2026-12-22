@@ -588,6 +588,21 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    hàm công khai `nhan`/`cac_khuc`/`than_tam`, lớp
    `Form`, trần thân, câu lỗi và hành vi nhận
    multipart/thân thô giữ nguyên.
+   Đợt 61 (22/12/2026): `trung_tam/tripod.py` — định
+   danh nội bộ sang tiếng Anh (`STEP_SECONDS`/
+   `HEARTBEAT_SECONDS`/`COMMAND_TTL_SECONDS` kèm chỗ gọi
+   ở `routers/tripod.py`, `_NOW`/`_COMMAND_OPEN`/
+   `_CAPTURING`/`_READY`/`_CLEAR_COMMAND`, `_scope`/
+   `_update`/`_insert`, tham số `session`/`locality_id`/
+   `user_id`/`device`/`specs`/`device_id`/`command_id`/
+   `session_factory`/`result`/`error`/`kind`/`target`/
+   `label` kèm 2 chỗ gọi keyword `error=` ở router);
+   selector ánh xạ `tripod` sang test `tripod` +
+   `hai_tien_trinh` thay glob chỉ khớp test cửa Rust.
+   Tên file, hàm công khai `bat`/`tat`/`vao_cho`/`nhip`/
+   `hoi`/`lenh_cua`/`xong`/`xong_trong`/`tom_tat`/
+   `ra_lenh`/`ket_qua`/`bo`, cột bảng `tripod`, khóa
+   JSON và hạn chờ giữ nguyên.
    Đợt 60 (22/12/2026): `trung_tam/lich_su.py` — định
    danh nội bộ sang tiếng Anh (tham số `session`/`actor`
    trong `dat`/`dat_viec`/`voi_nguon`/`_restore_context`,
