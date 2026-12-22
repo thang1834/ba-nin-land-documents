@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 62 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tripod.py` chuyển định danh nội bộ sang
+  tiếng Anh (`_NOW`/`_HAS_COMMAND`/`_CAPTURING`/`_READY`/
+  `_CLEAR_COMMAND`, `_scope`/`_update`/`_upsert`, tham số
+  `session`/`values`/`only_if_empty`/`factory`, biến
+  `previous`/`ready`); selector glob `test_*tripod*.py`
+  đã khớp test riêng nên không cần ánh xạ. Không đổi tên
+  file, hàm/hằng công khai (`BUOC`/`NHIP_GIAY`/`HAN_LENH`/
+  `TP`/`T`, `bat`/`tat`/`vao_cho`/`nhip`/`hoi`/`lenh_cua`/
+  `xong`/`xong_trong`/`tom_tat`/`ra_lenh`/`ket_qua`/`bo`),
+  tham số `dia_ban_id`/`nguoi_id`/`nhan`, cột bảng
+  `tripod`, khóa JSON/kết quả và hành vi lệnh chụp.
 - Tên tiếng Anh đợt 59 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/anh_so.py` chuyển định danh nội bộ sang
   tiếng Anh (`_compare_gt`/`_compare_cover`/
