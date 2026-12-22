@@ -51,6 +51,27 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('chung.chu_giai')).toBe('Legend')
   })
 
+  it('lát nhắc bản đồ/cột theo ngày/khe kéo/xem trước/in tờ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('chung.doc_ban_do_xong', { cau: '3 tờ' })).toBe('Đọc bản đồ xong — 3 tờ')
+    expect(chu('chung.theo_ngay')).toBe('Theo ngày')
+    expect(chu('chung.in_to')).toBe('In tờ bản đồ')
+    expect(chu('chung.huong_tu_dong')).toBe('Theo hình tờ')
+    datNgonNgu('en')
+    expect(chu('chung.doc_ban_do_xong_khoi', { cau: '3 sheets' })).toBe('Map read finished: 3 sheets')
+    expect(chu('chung.xem_ket_qua')).toBe('View result')
+    expect(chu('chung.chon_ngay')).toBe('Choose a day')
+    expect(chu('chung.ket_qua_tim')).toBe('Search results')
+    expect(chu('chung.keo_rong')).toContain('Drag to resize')
+    expect(chu('chung.keo_rong_cot')).toContain('resize the column')
+    expect(chu('chung.ban_xem_truoc')).toBe('Preview')
+    expect(chu('chung.in_to')).toBe('Print map sheet')
+    expect(chu('chung.kho_giay')).toBe('Paper size')
+    expect(chu('chung.huong_ngang')).toBe('Landscape')
+    expect(chu('chung.huy')).toBe('Cancel')
+    expect(chu('chung.dang_tai_anh_nen', { xong: 2, tong: 9 })).toBe('Loading background tiles 2 / 9…')
+    expect(chu('chung.khong_dung_duoc_ban_in', { loi: 'x' })).toBe('Could not prepare print: x')
+  })
+
   it('đổi sang en: chuỗi đổi ngay, lang gắn en, lựa chọn lưu lại cho lần mở sau', () => {
     datNgonNgu('en')
     expect(chu('vo.tim_trang')).toBe('Find page')
