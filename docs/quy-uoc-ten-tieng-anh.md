@@ -583,6 +583,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 66 (22/12/2026): `trung_tam/dong_bo.py` — định
+   danh nội bộ sang tiếng Anh (`_raise_conflict`, tham số
+   `session`/`model`/`read_version`/`changes`/`to_json`/
+   `actor`/`replay`/`status_code`/`body`/`kind`/`target`/
+   `target_id`/`data`/`after_id`/`limit`, biến `current`/
+   `result`/`existing`/`key`/`digest`/`query`/`permitted`);
+   selector glob `test_*dong_bo*.py` đã khớp test riêng
+   nên không cần ánh xạ. Tên file, hàm/hằng/lớp công khai,
+   cột CSDL, khóa JSON, header Idempotency-Key và câu lỗi
+   giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
