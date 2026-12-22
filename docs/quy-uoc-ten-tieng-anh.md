@@ -653,6 +653,19 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
    `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
    ZIP tách, trần gói và câu lỗi giữ nguyên.
+   Đợt 85 (22/12/2026): `trung_tam/routers/ban_app.py` — định
+   danh nội bộ sang tiếng Anh (`MANIFEST_NAME`/`MEDIA_TYPES`/
+   `PLATFORM_RE`/`TEST_SUFFIX`, tham số `version`/`platform`,
+   biến `root`/`directory`/`manifest`/`installer`/
+   `candidates`/`channel_platform`/`release`/
+   `published_platform`/`payload`); selector glob
+   `test_*ban_app*.py` đã khớp test riêng nên không cần
+   ánh xạ. Tên file, hàm/hằng công khai `so_ban`/`doc_ban`/
+   `NEN_WINDOWS`/`NEN_ANDROID` (trang đầu dùng chung, parity
+   Rust), tuyến/tham số `nen`/`ban`/`kenh`/`ten`, khóa
+   ban.json (`ban`/`tep`/`chu_ky`/`ghi_chu`/`luc`/`co`/
+   `sha256`), khóa trả về Tauri/Android và hành vi tự cập
+   nhật giữ nguyên.
    Đợt 77 (22/12/2026): `trung_tam/routers/kiem_trung.py`
    — định danh nội bộ sang tiếng Anh (`_check`, tham số
    `session`/`user`/`locality_id`/`code`/`map_parcel`/

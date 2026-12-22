@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 85 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/ban_app.py` chuyển định danh nội bộ
+  sang tiếng Anh (`MANIFEST_NAME`/`MEDIA_TYPES`/
+  `PLATFORM_RE`/`TEST_SUFFIX`, tham số `version`/
+  `platform`, biến `root`/`directory`/`manifest`/
+  `installer`/`candidates`/`channel_platform`/`release`/
+  `published_platform`/`payload`); selector glob
+  `test_*ban_app*.py` đã khớp test riêng nên không cần
+  ánh xạ. Không đổi tên file, hàm/hằng công khai
+  `so_ban`/`doc_ban`/`NEN_WINDOWS`/`NEN_ANDROID`, tuyến/
+  tham số `nen`/`ban`/`kenh`/`ten`, khóa ban.json, khóa
+  trả về Tauri/Android hay hành vi tự cập nhật.
 - Tên tiếng Anh đợt 77 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/kiem_trung.py` chuyển định danh nội
   bộ sang tiếng Anh (`_check`, tham số `session`/`user`/
