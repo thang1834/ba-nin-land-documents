@@ -27,6 +27,54 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   selector glob `test_*viec_ton*.py` đã khớp test riêng.
   Không đổi tên file, hàm công khai `tinh`, khóa JSON,
   giá trị 3 ngày/5 việc hay hành vi đếm việc tồn.
+- Tên tiếng Anh đợt 54 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/phan_loai_phu.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_TAB_COLUMNS`/`_TAB_WIDTHS`, `_text`/
+  `_force_text`/`_header_columns`, tham số `data`/
+  `inside`/`outside`/`records`, biến `found`/`code`/
+  `cell`/`column`/`status`/`buffer`); selector ánh xạ
+  `phan_loai_phu` sang test `phan_loai_sheet`/`phu_rust`
+  thay glob `test_*phan_loai_phu*.py` không khớp file
+  nào. Không đổi tên file, hàm/hằng công khai parity
+  Rust, khóa JSON vào/kết quả, tên cột/tab hay chữ
+  trạng thái trên sheet.
+- Tên tiếng Anh đợt 58 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/ung_dung.py` chuyển định danh nội bộ sang
+  tiếng Anh (`CAC_ROUTER` → `ROUTERS`, tham số
+  `cau_hinh` → `config`, biến `mod` → `module` kèm
+  docstring `routers/__init__.py`); selector ánh xạ
+  `ung_dung` sang test `bao_mat`/`cau_hinh` thay glob
+  `test_*ung_dung*.py` không khớp file nào. Không đổi
+  tên file, hàm công khai `tao_ung_dung`, thuộc tính
+  `app.state.*`, thứ tự router/middleware hay hành vi
+  dựng app.
+- Tên tiếng Anh đợt 56 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/goi_ma.py` chuyển định danh nội bộ sang
+  tiếng Anh (tham số `version_text`/`entries`/`root`/
+  `file_path`/`hashes`/`text`/`archive`/`bin_names`/
+  `source_zip`/`output_dir`/`kind`, biến `line`/`name`/
+  `size`/`listing`/`match`/`listing_bytes`/`mismatch`/
+  `infos`/`total_size`/`compressed_size`/`seen`/`key`/
+  `files`/`version_bytes`/`python_stamp`/`label`/
+  `rust_stamp`/`code_zip`/`python_zip`/`rust_zip`/
+  `written`/`stack`/`target`/`new_info`/`source`/
+  `target_stream`/`chunk`/`digest`/`description`/
+  `kind_dir`/`part`); selector glob `test_*goi_ma*.py`
+  đã khớp test riêng nên không cần ánh xạ. Không đổi
+  tên file, hằng/hàm/lớp công khai, khóa goi.json, tên
+  tệp ZIP tách, trần gói hay câu lỗi.
+- Tên tiếng Anh đợt 59 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/anh_so.py` chuyển định danh nội bộ sang
+  tiếng Anh (`_compare_gt`/`_compare_cover`/
+  `_compare_label`, tham số `session`/`params`/`worker`/
+  `first`/`second`/`measures`/`days`, biến `page_id`/
+  `open_job`/`logs`/`server`/`status`/`result`/`query`/
+  `section`/`row`/`detail`); selector glob
+  `test_*anh_so*.py` đã khớp test riêng nên không cần
+  ánh xạ. Không đổi tên file, hằng/hàm công khai
+  (`NGUONG_*`/`SAT_*`/`GIO_VN`/`lech_goc`/`sat_nguong`/
+  `so`/`don`/`main`), khóa JSON/kết quả, cột CSDL, câu
+  in hay hành vi so/dọn việc.
 - Tên tiếng Anh đợt 52 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/sheet_tdp.py` chuyển định danh nội bộ sang
   tiếng Anh (`DEFAULT_TDP_FILES` kèm mọi chỗ gọi ở
