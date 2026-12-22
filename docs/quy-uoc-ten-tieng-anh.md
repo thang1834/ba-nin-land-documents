@@ -542,6 +542,27 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    cần ánh xạ. Tên file, hằng/hàm công khai, khóa
    JSON/kết quả, cột CSDL, câu in và hành vi so/dọn
    việc giữ nguyên.
+   Đợt 52 (22/12/2026): `trung_tam/sheet_tdp.py` — định
+   danh nội bộ sang tiếng Anh (`DEFAULT_TDP_FILES` kèm mọi
+   chỗ gọi ở `dong_bo_tdp.py`/`kiem_tra_sheet_tdp.py`/
+   `scripts/dong_bo_trang_thai_don.py`/
+   `scripts/kiem_tra_sheet_tdp.py`/test đồng bộ, biến
+   `entry`); selector ánh xạ `sheet_tdp` sang test gốc
+   `test_kiem_tra_sheet_tdp`/`test_dong_bo_trang_thai_don`
+   thay glob `may_chu_trung_tam` không khớp file nào.
+   Tên file, hàm công khai `sheet_drive`, khóa
+   `drive_id`/`ten_file`/`tdp`/`url`, Drive ID, tên TDP và
+   URL Google Sheets giữ nguyên.
+   Đợt 53 (22/12/2026): `trung_tam/tai_len.py` — định
+   danh nội bộ sang tiếng Anh (tham số `suffix` kèm chỗ
+   gọi ở `routers/ra_soat_chia_gop.py` và test
+   `test_bao_mat_1029_1033_1034.py`, biến `stream`, đã gộp ở đợt 55);
+   selector ánh xạ `tai_len` sang test
+   `bao_mat_1029_1033_1034` + `bao_mat` thay glob
+   `test_*tai_len*.py` không khớp file nào. Tên file,
+   hàm công khai `nhan`/`cac_khuc`/`than_tam`, lớp
+   `Form`, trần thân, câu lỗi và hành vi nhận
+   multipart/thân thô giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

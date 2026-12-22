@@ -29,12 +29,12 @@ Kết quả chạy trên file chuẩn hoá tại máy 15/12/2026 (sha256 bắt �
 7 thửa lệch Thông tin chủ Chi tiết ↔ Đất NN (`328_9`, `328_11`, `328_32`, `328_46`, `328_49`,
 `328_69`, `328_88`); Danh mục thiếu `đất đấu thầu`. Cảnh báo: autoFilter Chi tiết `$A$2:$Q$1074`
 kéo quá dòng dữ liệu cuối 230; 122/227 thửa chủ trống ở nguồn; Thiết Sơn chưa có trong
-`FILE_TDP_MAC_DINH`. Sửa file xong chạy lại tới khi đạt mới đi tiếp; sửa bằng openpyxl thì khôi phục
+`DEFAULT_TDP_FILES`. Sửa file xong chạy lại tới khi đạt mới đi tiếp; sửa bằng openpyxl thì khôi phục
 autoFilter/filter views nguyên văn rồi kiểm lại (openpyxl hay làm hỏng vùng lọc).
 
 ## Ánh xạ sheet Drive
 
-`trung_tam/sheet_tdp.py` (`FILE_TDP_MAC_DINH`) hiện chỉ có 5 TDP đã có file sheet trạng thái chính
+`trung_tam/sheet_tdp.py` (`DEFAULT_TDP_FILES`) hiện chỉ có 5 TDP đã có file sheet trạng thái chính
 thức trên Drive: Mỏ Thổ, Ngân Xuân, Minh Đức, Dục Quang, Như Thiết. Thiết Sơn **chưa ánh xạ có chủ
 đích**: nơi gọi báo "chưa có file", không đoán sang file TDP khác, và đồng bộ D2 bỏ qua thửa Thiết Sơn
 kèm liệt kê lý do. Chỉ thêm ánh xạ (PR riêng) khi đủ cả ba: file Drive chính thức của Thiết Sơn đã

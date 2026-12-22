@@ -1,7 +1,7 @@
 """Kiểm tra khô (dry-run) file sheet TDP Việt Yên trước import / trước ánh xạ Drive (#1079, 20/12/2026).
 
 Chỉ ĐỌC file .xlsx tại máy: không ghi DB, không ghi sheet, không gọi Drive. Mục đích là bắt lỗi khuôn
-trước khi import thật hoặc trước khi đưa TDP vào ánh xạ `FILE_TDP_MAC_DINH` (trung_tam/sheet_tdp.py) —
+trước khi import thật hoặc trước khi đưa TDP vào ánh xạ `DEFAULT_TDP_FILES` (trung_tam/sheet_tdp.py) —
 lỗi thật đã thấy ở file TDP Thiết Sơn chuẩn hoá 15/12/2026 (227 thửa tờ 328–331): Chi tiết thiếu 1 thửa
 so với Đất NN, 7 thửa lệch Thông tin chủ Chi tiết ↔ Đất NN, Danh mục thiếu 'đất đấu thầu', autoFilter
 kéo thừa xa quá dòng dữ liệu cuối. Báo cáo chỉ chứa mã tờ-thửa + tên cột + số đếm, không chứa tên chủ
@@ -23,7 +23,7 @@ from pathlib import Path
 import openpyxl
 
 from trung_tam.dong_bo_tdp import IN_LAI, TRANG_THAI_DON, chuan
-from trung_tam.sheet_tdp import FILE_TDP_MAC_DINH
+from trung_tam.sheet_tdp import DEFAULT_TDP_FILES
 
 REQUIRED_SHEETS = ('Tổng hợp', 'Chi tiết', 'Đất ở', 'Đất NN', 'Danh mục')
 SOURCE_SHEETS = ('Đất ở', 'Đất NN', 'Đất khác')
@@ -226,10 +226,10 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
         warnings.append({'loai': 'chu_trong', 'so': stats['chu_trong_nguon'],
                          'ghi_chu': 'chủ trống giữ trống khi import, không suy chủ'})
     if tdp:
-        mapping = FILE_TDP_MAC_DINH.get(unicodedata.normalize('NFC', tdp.strip()))
+        mapping = DEFAULT_TDP_FILES.get(unicodedata.normalize('NFC', tdp.strip()))
         stats['anh_xa_drive'] = mapping['ten_file'] if mapping else None
         if not mapping:
             warnings.append({'loai': 'chua_anh_xa_drive', 'tdp': tdp,
-                             'ghi_chu': 'chưa có file Drive chính thức trong FILE_TDP_MAC_DINH — '
+                             'ghi_chu': 'chưa có file Drive chính thức trong DEFAULT_TDP_FILES — '
                                         'không đoán sang file TDP khác; có file rồi mới thêm ánh xạ (PR riêng)'})
     return {'ok': not errors, 'loi': errors, 'canh_bao': warnings, 'thong_ke': stats}

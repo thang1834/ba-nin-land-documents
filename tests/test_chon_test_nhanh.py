@@ -51,6 +51,9 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/kiem_tra_sheet_tdp.py", "trung_tam/doi_chieu_lech_tdp.py"])
     assert r["pytest"] == ["tests/test_doi_chieu_lech_tdp.py",
                            "tests/test_kiem_tra_sheet_tdp.py"] and not r["can_kiem_tong"], r
+    r = chon.chon(["trung_tam/dong_bo_tdp.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*dong_bo*.py",
+                           "tests/may_chu_trung_tam/test_*trang_thai_don*.py"] and not r["can_kiem_tong"], r
     # viec_tam không có test riêng: ánh xạ test doc_phieu + lam_viec_rust
     # thay vì glob test_*viec_tam* không khớp file nào (đợt 35 #1045)
     r = chon.chon(["trung_tam/viec_tam.py"])
@@ -79,6 +82,10 @@ def test_rust_crate_va_file_la():
     # kiem_office: test ở gốc tests/, glob may_chu_trung_tam không khớp (đợt 46 #1045)
     r = chon.chon(["trung_tam/kiem_office.py"])
     assert r["pytest"] == ["tests/test_kiem_office.py"] and not r["can_kiem_tong"], r
+    # sheet_tdp: test ở gốc tests/, glob may_chu_trung_tam không khớp (đợt 52 #1045)
+    r = chon.chon(["trung_tam/sheet_tdp.py"])
+    assert r["pytest"] == ["tests/test_dong_bo_trang_thai_don.py",
+                           "tests/test_kiem_tra_sheet_tdp.py"] and not r["can_kiem_tong"], r
     # loi: glob test_*loi*.py chỉ khớp test tripod, không chạm handler lỗi (đợt 48 #1045)
     r = chon.chon(["trung_tam/loi.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ban_sao_may_quan_tri*.py",
@@ -89,6 +96,10 @@ def test_rust_crate_va_file_la():
     # dau_tep: glob test_*dau_tep*.py không khớp file nào (đợt 49 #1045)
     r = chon.chon(["trung_tam/dau_tep.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*dau_tai_ve*.py"] and not r["can_kiem_tong"], r
+    # tai_len: glob test_*tai_len*.py không khớp file nào (đợt 53 #1045)
+    r = chon.chon(["trung_tam/tai_len.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
+                           "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
 
 def test_workflow_kiem_nhanh_khong_tu_chan():
     r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])

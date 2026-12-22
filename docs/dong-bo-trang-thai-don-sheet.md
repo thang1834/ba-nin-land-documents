@@ -49,7 +49,7 @@ Mã thoát: `0` không có mục bỏ qua; `3` có bỏ qua/xung đột cần xe
 
 ### Ánh xạ TDP → file
 
-Một nguồn duy nhất ở `trung_tam/sheet_tdp.py` (`FILE_TDP_MAC_DINH`, script D2 nhập chung, xem bằng `--liet-ke-file`): Mỏ Thổ, Ngân Xuân, Minh Đức,
+Một nguồn duy nhất ở `trung_tam/sheet_tdp.py` (`DEFAULT_TDP_FILES`, script D2 nhập chung, xem bằng `--liet-ke-file`): Mỏ Thổ, Ngân Xuân, Minh Đức,
 Dục Quang, Như Thiết — 5 TDP đã có file sheet trạng thái riêng trên Drive. TDP khác (kể cả Đức Liễn đã
 nhập CSDL nhưng chưa có file sheet trạng thái) **chưa ánh xạ**: thửa của chúng bị bỏ qua và liệt kê
 (`tdp_chua_co_file`), không ghi nhầm sang file TDP khác. Thêm TDP mới bằng `--cau-hinh` sau khi có file.
