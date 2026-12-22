@@ -400,7 +400,7 @@ const ghiHop = useHanhDong(async () => {
             <UButton :label="moHoSo ? 'Ẩn danh sách' : `Xem ${nghin(bg.ho_so.length)} hồ sơ`" :icon="bieuTuong('mo_rong')" :ui="{ leadingIcon: moHoSo ? 'rotate-180' : '' }"
                      color="neutral" variant="ghost" size="xs" @click="moHoSo = !moHoSo" />
           </div>
-          <BangDuLieu v-if="moHoSo" :cot="COT_HS" :dong="bg.ho_so" khoa-dong="ma" :nhan-dong="h => h.ma" :co-trang="20" :cao="360"
+          <BangDuLieu v-if="moHoSo" :cot="COT_HS" :dong="bg.ho_so" khoa-dong="ma" :nhan-dong="h => h.ma" :cao="360"
                       ten-csv="ho_so_ban_giao" trong="Bảng chưa có hồ sơ nào">
             <template #o-tinh_trang="{ dong }">
               <UBadge :label="NHAN_TINH_TRANG[dong.tinh_trang]" :color="MAU_TINH_TRANG[dong.tinh_trang]" variant="subtle" size="sm" />

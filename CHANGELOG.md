@@ -18,6 +18,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bảng UI 15 dòng, lát còn thiếu (#1049, 23/12/2026): rà toàn bộ
+  bảng `ui/web/src` theo quy ước mặc định 15, chọn 15/30/50/100
+  (Sổ theo dõi 500 dòng cuộn ảo là ngoại lệ; các bảng ngắn tắt
+  phân trang `co-trang` 0 và lưới sửa giữ nguyên theo danh sách
+  UX-9 đã khóa test). Bảng Hồ sơ của bảng trong hộp Báo cáo Bước 5
+  (`BaoCaoTrungTam.vue`) còn ghi cứng `co-trang` 20 của quy ước cũ,
+  ngoài danh sách chọn — bỏ để về mặc định 15. `BangDuLieu` thêm
+  `coTrangChuan`: prop cỡ trang ngoài danh sách tự về 15 (0 vẫn là
+  không chia trang), ô chọn không hiện giá trị lạ. Test Vitest
+  `bang-du-lieu` thêm khóa helper, dựng thật `coTrang` 20 → 15
+  dòng và quét mã nguồn mọi `:co-trang` ghi cứng thuộc 0 hoặc
+  15/30/50/100. Tài liệu còn ghi 20/50/100 mặc định 50 sửa về
+  15/30/50/100 mặc định 15 (`docs/giao-dien.md`,
+  `docs/HUONG_DAN_SU_DUNG.md`, `ui/core/huong_dan.py`,
+  `docs/nghiep-vu/05-yeu-cau-chuc-nang.md`). Không commit
+  `ui/web/dist` trong PR — workflow Dựng dist dựng sau khi gộp.
+
 - Báo cáo dry-run validator TDP dễ đọc hơn (#1337, 22/12/2026):
   báo cáo kiểm tra khô sheet TDP (`trung_tam/kiem_tra_sheet_tdp.py`,
   CLI `scripts/kiem_tra_sheet_tdp.py`) thêm tóm tắt đầu (tổng thửa

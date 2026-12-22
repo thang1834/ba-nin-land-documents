@@ -95,7 +95,7 @@ Trong câu chuyện, "nhân viên" là người có quyền sửa ở địa bà
 - Tiêu chí:
   - Cột đầu là **STT**, đánh lại khi lọc hay sắp.
   - Bấm tên cột: tăng → giảm → thứ tự cũ; ô trống luôn xuống cuối.
-  - Bảng dài có ô *Tìm trong bảng* không dấu; bảng hơn 20 dòng chia trang 20 / 50 / 100.
+  - Bảng dài có ô *Tìm trong bảng* không dấu; bảng hơn 15 dòng chia trang, mặc định 15, chọn 15 / 30 / 50 / 100 (Sổ theo dõi ngoại lệ 500 dòng cuộn ảo).
   - Nút **Tải CSV** tải đúng dòng và cột đang hiện.
 
 ### FR-CHUNG-05 · Nhiều người cùng làm
@@ -1156,7 +1156,7 @@ Trang `/lam-viec/quan_tri/<mục>` — giao diện quản trị riêng, **chỉ 
 - Tiêu chí:
   - Mỗi dòng: lúc nào, Gmail, máy, địa bàn, nguồn (*Sửa tay*, *Máy đọc*, *Gộp bảng*, *Nhập đơn*, *Thu hồi*, *Đẩy dữ liệu*, *Khôi phục*, *Tự động*, *Sửa thẳng máy chủ*), việc gì.
   - Ô tìm nhận mã hồ sơ, mã đơn, tờ-thửa, tên, Gmail, tên máy, tên xã, giá trị; lọc theo người, máy, địa bàn, loại, việc, nguồn, khoảng ngày.
-  - Phân trang 20 / 50 / 100; bấm dòng xem bảng **Cũ** · **Mới** (phần đổi được tô); xuất được.
+  - Phân trang mặc định 15, chọn 15 / 30 / 50 / 100; bấm dòng xem bảng **Cũ** · **Mới** (phần đổi được tô); xuất được.
 
 ### FR-QT-11 · Mọi thao tác ghi đều có nhật ký
 *Là quản trị viên, tôi muốn không có thao tác ghi nào lọt nhật ký, để nhật ký đáng tin.*
