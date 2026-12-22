@@ -30,6 +30,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `suc_khoe`, khóa JSON `ok`/`ban_csdl`, quy tắc chỉ
   yêu cầu nội bộ thấy `ban_csdl` hay câu lỗi.
 
+- Tên tiếng Anh đợt 75 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/lich_bao_cao_ngay.py` chuyển định danh nội
+  bộ sang tiếng Anh (`RUST_COMMAND`/
+  `RUST_TIMEOUT_SECONDS` kèm test parity, `_loop`, tham
+  số `now`/`locality_id`, biến `slot`/`session`/`source`/
+  `lines`/`result`/`binary`/`server_binary`/`completed`/
+  `exit_code`/`output`/`error`/`done`/`line`/`entry`/
+  `locality_ids`/`results`/`acquired`/`wait_seconds`);
+  selector ánh xạ `lich_bao_cao_ngay` sang test parity
+  Rust + tiến độ báo cáo ngày + lịch nền. Không đổi tên
+  file, hàm công khai, hằng parity Rust
+  (`GIO_CHAY`/`EMAIL`/`KHOA_LUOT`), tên khóa lượt, giờ
+  chạy 23:00, câu log hay hành vi lịch.
 - Tên tiếng Anh đợt 99 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/nhap_don_phieu.py` chuyển định
   danh nội bộ sang tiếng Anh
