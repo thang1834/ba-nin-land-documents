@@ -132,7 +132,7 @@ def _xlsx(p):
 
 def _them_sheet(ws, kieu):
     """Thuộc tính cả sheet: của so_xlsx + phần so_xlsx chưa so (đầu / chân trang, ngắt trang, ảnh, cỡ ghi chú)."""
-    d = SX._sheet(ws, kieu)
+    d = SX._sheet_attributes(ws, kieu)
     cot = {}                                      # <col min max> gộp hay tách viết ra cùng nghĩa: trải ra từng cột
     for k, c in ws.column_dimensions.items():
         tu = c.min or openpyxl.utils.column_index_from_string(k)
@@ -149,7 +149,7 @@ def _them_sheet(ws, kieu):
 
 
 def _o_gia_tri(o, k):
-    v = SX._gia_tri(o)
+    v = SX._cell_value(o)
     if v is None:
         return None
     if isinstance(o.value, datetime) and k is not None and k.tu <= o.value <= k.den:
@@ -180,7 +180,7 @@ def so_xlsx(a, b, ka=None, kb=None, ten=''):
             out.append(Lech(f'xlsx: {loai}', ten, f(wa), f(wb)))
     if (ta := _tinh_san(a)) != (tb := _tinh_san(b)):
         out.append(Lech('xlsx: ô công thức còn giá trị tính sẵn', ten, ta, tb))
-    kieu_a, kieu_b = SX._cac_kieu(wa), SX._cac_kieu(wb)
+    kieu_a, kieu_b = SX._style_reader(wa), SX._style_reader(wb)
     for sa, sb in zip(wa.worksheets, wb.worksheets):
         ta, tb = _them_sheet(sa, kieu_a), _them_sheet(sb, kieu_b)
         for t in ta:
@@ -192,7 +192,7 @@ def so_xlsx(a, b, ka=None, kb=None, ten=''):
                         out.append(Lech(f'xlsx: {t}', f'{ten}[{sa.title}] {get_column_letter(i) if t == "cột" else i}', ta[t].get(i), tb[t].get(i)))
             else:
                 out.append(Lech(f'xlsx: {t}', f'{ten}[{sa.title}]', ta[t], tb[t]))
-        ca, cb = SX._o(sa), SX._o(sb)
+        ca, cb = SX._cells(sa), SX._cells(sb)
         for kk in sorted(ca.keys() | cb.keys()):
             oa, ob = sa._cells.get(kk) or sa.cell(*kk), sb._cells.get(kk) or sb.cell(*kk)
             cho = f'{ten}[{sa.title}]!{oa.coordinate}'
@@ -207,8 +207,8 @@ def so_xlsx(a, b, ka=None, kb=None, ten=''):
             gc = [c and (c.text, c.author, c.width, c.height) for c in (oa.comment, ob.comment)]
             if gc[0] != gc[1]:
                 out.append(Lech('ô: ghi chú', cho, *gc))
-            if SX._lien_ket(oa) != SX._lien_ket(ob):
-                out.append(Lech('ô: liên kết', cho, SX._lien_ket(oa), SX._lien_ket(ob)))
+            if SX._hyperlink_of(oa) != SX._hyperlink_of(ob):
+                out.append(Lech('ô: liên kết', cho, SX._hyperlink_of(oa), SX._hyperlink_of(ob)))
     return out
 
 

@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 51 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/so_xlsx.py` chuyển định danh nội bộ sang
+  tiếng Anh (`MAX_PRINTED`/`STYLE_ATTRIBUTES`,
+  `_cell_value`/`_xml_text`/`_style_reader`/`style_of`/
+  `_cells`/`_sheet_attributes`/`_hyperlink_of` kèm chỗ
+  gọi ở `tests/so_buoc/so_tep.py`, tham số `cell`/
+  `value`/`workbook`/`sheet`/`first`/`second`, biến
+  `cache`/`style`/`differences`); selector ánh xạ
+  `so_xlsx` sang test `phu_rust` thay glob
+  `test_*so_xlsx*.py` không khớp file nào. Không đổi tên
+  file, hàm công khai `so`/`main`, khóa thuộc tính
+  sheet, nhãn chỗ lệch hay câu in.
 - Tên tiếng Anh đợt 49 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/dau_tep.py` chuyển định danh nội bộ sang
   tiếng Anh (tham số `name`/`disposition`, biến
