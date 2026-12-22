@@ -133,7 +133,7 @@ Trên máy chủ thật các biến này nằm ở `/etc/banin/trung_tam.env`, h
 ```text
 trung_tam/
   __main__.py        python -m trung_tam — chạy uvicorn (một tiến trình)
-  ung_dung.py        tao_ung_dung(): app FastAPI, gắn bộ bắt lỗi, lớp bảo mật và các tuyến trong CAC_ROUTER (ghi tường minh, không quét thư mục)
+  ung_dung.py        tao_ung_dung(): app FastAPI, gắn bộ bắt lỗi, lớp bảo mật và các tuyến trong ROUTERS (ghi tường minh, không quét thư mục)
   bao_mat.py         lớp bảo mật chung (middleware): IP thật sau Caddy, giới hạn tần suất đăng nhập (429, đếm ở bảng UNLOGGED — mục 11), chặn thân quá lớn (413), header bảo mật / CSP — mục 5o
   quan_sat.py        mã yêu cầu (header X-Request-Id, middleware ngoài cùng), yêu cầu chậm, truy vấn chậm (TRUNG_TAM_CHAM_MS), số đo trong bộ nhớ (SoDo) — mục 11a
   cau_hinh.py        BANG (bảng biến), CauHinh.tu_moi_truong() — kiểm, sai thì dừng với một thông báo; lay(khóa) — env rồi .secrets/trung_tam.env;
