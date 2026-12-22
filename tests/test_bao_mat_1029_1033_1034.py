@@ -236,9 +236,9 @@ def test_suc_khoe_giau_ban_csdl_ngoai_proxy():
     # #1034 còn lại: ban_csdl chỉ cho nội bộ (không XFF = cap_nhat.sh gọi 127.0.0.1,
     # hoặc XFF phần tử cuối loopback); qua Caddy từ Internet phần tử cuối là IP
     # khách thật nên chỉ còn {ok: true}. Bản Rust xét cùng quy tắc.
-    from trung_tam.routers.suc_khoe import _noi_bo
-    assert _noi_bo('') and _noi_bo('127.0.0.1') and _noi_bo('1.2.3.4, ::1')
-    assert not _noi_bo('203.0.113.9') and not _noi_bo('127.0.0.1, 203.0.113.9')
+    from trung_tam.routers.suc_khoe import _is_internal
+    assert _is_internal('') and _is_internal('127.0.0.1') and _is_internal('1.2.3.4, ::1')
+    assert not _is_internal('203.0.113.9') and not _is_internal('127.0.0.1, 203.0.113.9')
     py = (GOC / 'trung_tam/routers/suc_khoe.py').read_text(encoding='utf-8')
     assert "return {'ok': True}" in py
     rs = (GOC / 'rust/crates/may_chu/src/tuyen/suc_khoe.rs').read_text(encoding='utf-8')

@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 80 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/suc_khoe.py` chuyển định danh nội
+  bộ sang tiếng Anh (`CAU_BAN` → `VERSION_QUERY`,
+  `_noi_bo` → `_is_internal`, biến `last`/`session`/
+  `version` kèm chỗ dùng ở test cửa Rust/test bảo mật
+  và comment parity Rust); selector ánh xạ
+  `routers/suc_khoe` sang test cửa Rust `suc_khoe` +
+  test bảo mật gốc thay glob generic thiếu test gốc.
+  Không đổi tên file, tuyến `/api/v1/suc-khoe`, handler
+  `suc_khoe`, khóa JSON `ok`/`ban_csdl`, quy tắc chỉ
+  yêu cầu nội bộ thấy `ban_csdl` hay câu lỗi.
+
 - Tên tiếng Anh đợt 54 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/phan_loai_phu.py` chuyển định danh nội bộ
   sang tiếng Anh (`_TAB_COLUMNS`/`_TAB_WIDTHS`, `_text`/

@@ -16,7 +16,7 @@ from trung_tam.loi import CSDL_LOI, LoiApi
 
 #: Bản migration sqlx cao nhất đã chạy thành công, dạng "sqlx-NNNN" (chưa chạy migration nào thì NULL) — cùng câu với CAU của
 #: rust/crates/may_chu/src/tuyen/suc_khoe.rs.
-CAU_BAN = "SELECT 'sqlx-' || lpad(max(version)::text, 4, '0') AS ban_csdl FROM _sqlx_migrations WHERE success"
+VERSION_QUERY = "SELECT 'sqlx-' || lpad(max(version)::text, 4, '0') AS ban_csdl FROM _sqlx_migrations WHERE success"
 
 #: IP loopback được thấy ban_csdl khi đi qua proxy (phần tử cuối X-Forwarded-For).
 LOOPBACK = frozenset({'127.0.0.1', '::1'})
@@ -24,20 +24,20 @@ LOOPBACK = frozenset({'127.0.0.1', '::1'})
 router = APIRouter()
 
 
-def _noi_bo(x_forwarded_for: str) -> bool:
+def _is_internal(x_forwarded_for: str) -> bool:
     """Không qua proxy (không X-Forwarded-For: gọi thẳng cổng nội bộ) hoặc proxy ghi IP khách là loopback."""
-    cuoi = x_forwarded_for.rsplit(',', 1)[-1].strip()
-    return not cuoi or cuoi in LOOPBACK
+    last = x_forwarded_for.rsplit(',', 1)[-1].strip()
+    return not last or last in LOOPBACK
 
 
 @router.get('/api/v1/suc-khoe')
 def suc_khoe(request: Request):
     # phiên riêng, không qua PHIEN: cổng của phiên CSDL đang đầy (csdl.Cong) thì tự kiểm / cap_nhat.sh vẫn nhận được trả lời
     try:
-        with request.app.state.nha_may_phien() as phien:
-            ban = phien.execute(text(CAU_BAN)).scalar()
+        with request.app.state.nha_may_phien() as session:
+            version = session.execute(text(VERSION_QUERY)).scalar()
     except SQLAlchemyError:
         raise LoiApi(503, CSDL_LOI, 'Máy chủ chưa tới được cơ sở dữ liệu, hoặc cơ sở dữ liệu chưa tạo bảng.') from None
-    if not _noi_bo(request.headers.get('x-forwarded-for', '')):
+    if not _is_internal(request.headers.get('x-forwarded-for', '')):
         return {'ok': True}
-    return {'ok': True, 'ban_csdl': ban}
+    return {'ok': True, 'ban_csdl': version}
