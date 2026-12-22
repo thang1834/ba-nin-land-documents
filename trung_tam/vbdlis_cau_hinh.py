@@ -15,9 +15,9 @@ from datetime import date
 
 from pydantic import BaseModel, Field, field_validator
 
-CHE_DO_SO_BIEN_NHAN = ('thua_dau', 'noi_moi_thua')      # thua_dau: chỉ thửa đầu; noi_moi_thua: nối mọi thửa
-KIEU_CHU = ('ho_gia_dinh_chu_ho', 'ca_nhan')
-MDSD_DAT_O = ('giu_ont', 'doi_odt')                      # giu_ont: giữ nguyên ONT; doi_odt: ONT / ONT+CLN → ODT
+RECEIPT_NUMBER_MODES = ('thua_dau', 'noi_moi_thua')      # thua_dau: chỉ thửa đầu; noi_moi_thua: nối mọi thửa
+OWNER_TYPES = ('ho_gia_dinh_chu_ho', 'ca_nhan')
+RESIDENTIAL_LAND_USE_MODES = ('giu_ont', 'doi_odt')                      # giu_ont: giữ nguyên ONT; doi_odt: ONT / ONT+CLN → ODT
 
 
 class NguonGoc(BaseModel):
@@ -65,10 +65,10 @@ class CauHinhVbdlis(BaseModel):
 
     @field_validator('ngay_kiem_lai')
     @classmethod
-    def _ngay_that(cls, v):
-        if v is not None:
-            date.fromisoformat(v)               # '2026-13-99' khớp mẫu nhưng không phải ngày thật
-        return v
+    def _real_date(cls, value):
+        if value is not None:
+            date.fromisoformat(value)               # '2026-13-99' khớp mẫu nhưng không phải ngày thật
+        return value
 
 
 # --------------------------------------------------------------------------- mẫu gieo sẵn (theo ma_xa)
@@ -134,6 +134,6 @@ MAU_NGHIA_PHUONG = {
 MAU_THEO_MA_XA = {'07519': MAU_CAM_LY, '07777': MAU_VIET_YEN}
 
 
-def ra_cau_hinh(db):
+def ra_cau_hinh(locality):
     """Trả lời của GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh: cấu hình đang lưu trong CSDL (không qua mặc định hard-code)."""
-    return {'dia_ban_id': db.id, 'ma': db.ma, 'ma_xa': db.ma_xa, 'cau_hinh': db.cau_hinh_vbdlis or {}}
+    return {'dia_ban_id': locality.id, 'ma': locality.ma, 'ma_xa': locality.ma_xa, 'cau_hinh': locality.cau_hinh_vbdlis or {}}

@@ -20,11 +20,11 @@ router = APIRouter(prefix='/api/v1')
 
 
 @router.get('/dia-ban/{id_}/tim')
-def tim(id_: int, q: str = Query('', max_length=100), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    if phien.get(M.DiaBan, id_) is None:
+def tim(id_: int, q: str = Query('', max_length=100), actor: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    if session.get(M.DiaBan, id_) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(phien, ai, id_, 'xem')
-    chu = ' '.join(q.split())
-    if len(chu) < 2:
+    kiem_quyen(session, actor, id_, 'xem')
+    query_text = ' '.join(q.split())
+    if len(query_text) < 2:
         raise LoiApi(422, DU_LIEU_SAI, 'Gõ ít nhất 2 ký tự để tìm.', truong='q')
-    return TIM.tim(phien, id_, chu)
+    return TIM.tim(session, id_, query_text)
