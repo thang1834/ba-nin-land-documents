@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 35 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/viec_tam.py` chuyển định danh nội bộ sang tiếng
+  Anh (tham số `root`/`session`/`device_id`/`keep`/`now`/
+  `session_factory`, biến `jobs`/`job`/`removed`/`info`/
+  `row`/`count`). Không đổi tên file, hàm/hằng công khai
+  parity Rust (`THU_MUC`/`LOAI`/`GIU_GIAY`/`MOI_GIAY`/
+  `CAU_QUA_GIO`/`SQL_*`, `duong`/`tep_cua_viec`/
+  `chi_qua_phieu`/`het_gio`/`don_tep`/`don`), thư mục
+  `.viec_tam`, loại việc `doc_phieu`, câu SQL và câu lỗi.
+  Selector ánh xạ `viec_tam` sang test `doc_phieu`/
+  `lam_viec_rust` (glob cũ không khớp file nào).
+
 - Tên tiếng Anh đợt 34 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/tai_len.py` chuyển định danh nội bộ sang tiếng
   Anh (`_validate`, tham số `model`/`path`/`limit`/

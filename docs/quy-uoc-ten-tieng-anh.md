@@ -344,6 +344,17 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    công khai (`Form`/`nhan`/`cac_khuc`/`than_tam`), tham số
    khóa `hau_to`, tiền tố tệp tạm `banin_than_`, câu lỗi và
    vị trí lỗi `('body', …)` giữ nguyên.
+   Đợt 35 (22/12/2026): `trung_tam/viec_tam.py` — định danh
+   nội bộ sang tiếng Anh (tham số `root`/`session`/
+   `device_id`/`keep`/`now`/`session_factory`, biến `jobs`/
+   `job`/`removed`/`info`/`row`/`count`). Tên file, hàm/hằng
+   công khai parity Rust (`THU_MUC`/`LOAI`/`GIU_GIAY`/
+   `MOI_GIAY`/`CAU_QUA_GIO`/`SQL_DANG_DUNG`/`SQL_CHI_PHIEU`/
+   `SQL_CUA_VIEC`, `duong`/`tep_cua_viec`/`chi_qua_phieu`/
+   `het_gio`/`don_tep`/`don`), thư mục `.viec_tam`, loại việc
+   `doc_phieu`, câu SQL và câu lỗi giữ nguyên. Selector
+   ánh xạ `viec_tam` sang test `doc_phieu`/`lam_viec_rust`
+   (không có test riêng, glob cũ không khớp file nào).
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

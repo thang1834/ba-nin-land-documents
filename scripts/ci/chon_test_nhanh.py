@@ -14,6 +14,9 @@ TU_KHOA = {
     "tho": ["tho", "cua_rust"], "tiep_nhan": ["tiep_nhan"],
     "nhap_don": ["nhap_don"], "dia_ban": ["dia_ban", "vbdlis"],
     "quan_tri": ["quan_tri", "vbdlis"],
+    # viec_tam không có test riêng: lượt dọn/đường dẫn tạm kiểm ở test
+    # doc_phieu (viec_tam.don) + lam_viec_rust (parity lượt quét)
+    "viec_tam": ["doc_phieu", "lam_viec_rust"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
