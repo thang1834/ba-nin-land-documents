@@ -670,6 +670,19 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `them_nguoi_xem`/`bo_nguoi_xem`), khóa properties
    Drive, cột bảng `sheet_nho`, khóa JSON, tên khóa
    chung và hành vi đồng bộ/chia sẻ Sheet giữ nguyên.
+   Đợt 75 (22/12/2026): `trung_tam/lich_bao_cao_ngay.py`
+   — định danh nội bộ sang tiếng Anh
+   (`RUST_COMMAND`/`RUST_TIMEOUT_SECONDS` kèm test
+   parity, `_loop`, tham số `now`/`locality_id`, biến
+   `slot`/`session`/`source`/`lines`/`result`/`binary`/
+   `server_binary`/`completed`/`exit_code`/`output`/
+   `error`/`done`/`line`/`entry`/`locality_ids`/
+   `results`/`acquired`/`wait_seconds`); selector ánh
+   xạ `lich_bao_cao_ngay` sang test parity Rust + tiến
+   độ báo cáo ngày + lịch nền. Tên file, hàm công khai,
+   hằng parity Rust (`GIO_CHAY`/`EMAIL`/`KHOA_LUOT`),
+   tên khóa lượt, giờ chạy 23:00, câu log và hành vi
+   lịch giữ nguyên.
    Đợt 99 (22/12/2026): `trung_tam/routers/nhap_don_phieu.py`
    — định danh nội bộ sang tiếng Anh
    (`MAX_CONCURRENT_READS`/`READ_WAIT_SECONDS`/
