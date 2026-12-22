@@ -34,6 +34,7 @@ TU_KHOA = {
     "loi": ["bao_mat", "ban_sao_may_quan_tri"],
     "so_xlsx": ["phu_rust"],
     "dau_tep": ["dau_tai_ve"],
+    "phan_loai_phu": ["phan_loai_sheet", "phu_rust"],
     "ung_dung": ["bao_mat", "cau_hinh"],
     # dong_bo_tdp: glob test_*dong_bo_tdp*.py không khớp — đồng bộ TDP kiểm
     # qua test_dong_bo + trạng thái đơn (đợt 52)

@@ -96,6 +96,10 @@ def test_rust_crate_va_file_la():
     # dau_tep: glob test_*dau_tep*.py không khớp file nào (đợt 49 #1045)
     r = chon.chon(["trung_tam/dau_tep.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*dau_tai_ve*.py"] and not r["can_kiem_tong"], r
+    # phan_loai_phu: glob test_*phan_loai_phu*.py không khớp file nào (đợt 54 #1045)
+    r = chon.chon(["trung_tam/phan_loai_phu.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*phan_loai_sheet*.py",
+                           "tests/may_chu_trung_tam/test_*phu_rust*.py"] and not r["can_kiem_tong"], r
     # ung_dung: glob test_*ung_dung*.py không khớp file nào (đợt 58 #1045)
     r = chon.chon(["trung_tam/ung_dung.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
