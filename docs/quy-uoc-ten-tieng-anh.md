@@ -512,6 +512,13 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    phòng + `filename*` UTF-8), tên dự phòng `tai_ve` và
    hành vi bỏ dấu/nháy/gạch chéo ngược/ký tự điều khiển
    giữ nguyên.
+   Đợt 55 (22/12/2026): `trung_tam/tai_len.py` — định
+   danh nội bộ còn lại sang tiếng Anh (tham số
+   `hau_to` → `suffix` kèm 2 chỗ gọi keyword, biến
+   `f` → `stream`); selector glob `test_*tai_len*.py`
+   đã khớp test riêng nên không cần ánh xạ. Tên file,
+   hàm công khai `nhan`/`cac_khuc`/`than_tam`/`Form`,
+   trần thân, tiền tố tệp tạm và mã/câu lỗi giữ nguyên.
    Đợt 51 (22/12/2026): `trung_tam/so_xlsx.py` — định
    danh nội bộ sang tiếng Anh (`MAX_PRINTED`/
    `STYLE_ATTRIBUTES`, `_cell_value`/`_xml_text`/

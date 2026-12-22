@@ -171,7 +171,7 @@ def test_than_tam_ghi_theo_khuc_dem_byte_thuc_va_don_dep():
     async def chay():
         qua_lon = LoiApi(413, 'tep_qua_lon', 'quá lớn')
         # đúng trần: qua, nội dung + băm + cỡ đúng, đọc lại theo khúc khớp
-        async with TL.than_tam(YeuCauGia([b'ab', b'cde']), 5, qua_lon, hau_to='.xlsx') as (tam, co, sha):
+        async with TL.than_tam(YeuCauGia([b'ab', b'cde']), 5, qua_lon, suffix='.xlsx') as (tam, co, sha):
             assert tam.suffix == '.xlsx' and co == 5
             assert sha == hashlib.sha256(b'abcde').hexdigest()
             assert b''.join(TL.cac_khuc(tam)) == b'abcde'
