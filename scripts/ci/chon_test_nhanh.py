@@ -183,6 +183,11 @@ def chon(files):
             # đồng bộ trạng thái đơn), glob may_chu_trung_tam không khớp (đợt 52)
             pytest.add("tests/test_kiem_tra_sheet_tdp.py")
             pytest.add("tests/test_dong_bo_trang_thai_don.py"); continue
+        if f == "trung_tam/tai_len.py":
+            # nhận thân tải tệp: test than_tam ở gốc tests/, glob
+            # test_*tai_len*.py không khớp file nào (đợt 53)
+            pytest.add("tests/test_bao_mat_1029_1033_1034.py")
+            pytest.add("tests/may_chu_trung_tam/test_*bao_mat*.py"); continue
         if f == "trung_tam/kiem_office.py":
             # kiểm zip-bomb Office: test ở gốc tests/, nhánh trung_tam generic
             # chỉ tìm tests/may_chu_trung_tam nên không khớp file nào (đợt 46)

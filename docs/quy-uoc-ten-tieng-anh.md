@@ -543,6 +543,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    Tên file, hàm công khai `sheet_drive`, khóa
    `drive_id`/`ten_file`/`tdp`/`url`, Drive ID, tên TDP và
    URL Google Sheets giữ nguyên.
+   Đợt 53 (22/12/2026): `trung_tam/tai_len.py` — định
+   danh nội bộ sang tiếng Anh (tham số `suffix` kèm chỗ
+   gọi ở `routers/ra_soat_chia_gop.py` và test
+   `test_bao_mat_1029_1033_1034.py`, biến `stream`, đã gộp ở đợt 55);
+   selector ánh xạ `tai_len` sang test
+   `bao_mat_1029_1033_1034` + `bao_mat` thay glob
+   `test_*tai_len*.py` không khớp file nào. Tên file,
+   hàm công khai `nhan`/`cac_khuc`/`than_tam`, lớp
+   `Form`, trần thân, câu lỗi và hành vi nhận
+   multipart/thân thô giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
