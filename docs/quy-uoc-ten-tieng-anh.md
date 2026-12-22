@@ -666,6 +666,112 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    hằng parity Rust (`GIO_CHAY`/`EMAIL`/`KHOA_LUOT`),
    tên khóa lượt, giờ chạy 23:00, câu log và hành vi
    lịch giữ nguyên.
+   Đợt 99 (22/12/2026): `trung_tam/routers/nhap_don_phieu.py`
+   — định danh nội bộ sang tiếng Anh
+   (`MAX_CONCURRENT_READS`/`READ_WAIT_SECONDS`/
+   `_READ_SEMAPHORE`, `_form_module`/`_render_form`/
+   `_form_html`/`_ReadForm`/`_read_form`, tham số
+   `payload`/`user`/`session`/`files`, biến `document`/
+   `name`/`pdf_name`/`core`/`form`/`file_streams`/
+   `result`/`error`); selector glob
+   `test_*nhap_don_phieu*.py` đã khớp test riêng nên
+   không cần ánh xạ. Tên file, route, tên handler
+   `phieu`/`word`/`pdf`/`doc_phieu`, lớp thân `Phieu`
+   với trường `ho_ten`/`so_trang`, trường multipart
+   `tep`, khóa JSON, trần đọc đồng thời/chờ, câu lỗi
+   và hành vi in/đọc phiếu giữ nguyên.
+   Đợt 96 (22/12/2026): `trung_tam/routers/so_sach.py` —
+   định danh nội bộ sang tiếng Anh (`_require_access`,
+   tham số `session`/`user`/`locality_id`/`permission`/
+   `payload`/`replay`, biến `done_list`/`source`/`store`/
+   `handover`/`rows`/`reports`/`name`/`details`/`row`/
+   `cached`/`code`/`entry`/`day`/`count`); selector glob
+   `test_*so_sach*.py` đã khớp test riêng nên không cần
+   ánh xạ. Tên file, tuyến/hàm endpoint, lớp/trường thân
+   yêu cầu, tham số truy vấn `bao_cao`, khóa JSON, quyền
+   xem/sửa, Idempotency-Key và hành vi hai sổ giữ nguyên.
+   Đợt 95 (22/12/2026): `trung_tam/routers/goi_ma.py` —
+   định danh nội bộ sang tiếng Anh (`_NOT_RELEASED`,
+   tham số phụ thuộc `_user`, biến `package`/`bundle`/
+   `metadata`/`result`/`key`/`part`/`entry`); selector
+   ánh xạ `goi_ma` sang test `goi_ma`/`ban_tho`. Tên
+   file, tuyến/handler, tham số đường dẫn `loai`/`ten`/
+   `ban`, khóa JSON, header và câu lỗi giữ nguyên.
+   Đợt 93 (22/12/2026): `trung_tam/routers/quan_tri_ban_do.py`
+   — định danh nội bộ sang tiếng Anh (`CODE_QUERY`/
+   `SET_COLOR_PATTERN`, `_require_locality`, tham số
+   `session`/`user`/`payload`, biến `locality`/`job`/
+   `sheet_number`); selector glob
+   `test_*quan_tri_ban_do*.py` đã khớp test riêng nên
+   không cần ánh xạ. Tên file, route, tên handler,
+   lớp/trường thân gửi, tham số truy vấn `ma`/`da_thay`,
+   khóa JSON, quyền quản trị, câu lỗi và hành vi quản
+   trị bộ bản đồ giữ nguyên.
+   Đợt 90 (22/12/2026): `trung_tam/routers/nhat_ky.py` —
+   định danh nội bộ sang tiếng Anh (`_filters`/`Filters`,
+   tham số phụ thuộc `filters`/`user`/`session`, biến
+   `conditions`/`query`/`row`/`total`/`content`/
+   `row_count`/`key`/`value`/`filename`); selector glob
+   `test_*nhat_ky*.py` đã khớp test nhật ký riêng nên
+   không cần ánh xạ. Tên file, tên handler, tham số truy
+   vấn bộ lọc, khóa JSON, header no-store và hành vi
+   nhật ký quản trị giữ nguyên.
+   Đợt 88 (22/12/2026): `trung_tam/routers/quan_tri_xoa.py` — định
+   danh nội bộ sang tiếng Anh (`DeleteRecordRequest`/
+   `DeleteDeliveredImagesRequest`, `_require_locality`/
+   `_after_delete`, tham số `payload`/`background`/`user`/
+   `session`/`locality_id`/`deleted`, biến `code`/`open_job`/
+   `counts`/`kept_note`/`store`/`summary`); selector ánh xạ
+   `quan_tri_xoa` sang test `quan_tri_xoa` + `xoa_ho_so` (glob
+   cũ chỉ khớp test cửa Rust). Tên file, tên handler
+   `xoa_ho_so`/`xoa_anh_ban_giao`, đường dẫn, trường thân
+   `ma`/`ly_do`/`thu`, khóa JSON, mã/câu lỗi và hành vi
+   xóa/xem trước giữ nguyên.
+   Đợt 85 (22/12/2026): `trung_tam/routers/ban_app.py` — định
+   danh nội bộ sang tiếng Anh (`MANIFEST_NAME`/`MEDIA_TYPES`/
+   `PLATFORM_RE`/`TEST_SUFFIX`, tham số `version`/`platform`,
+   biến `root`/`directory`/`manifest`/`installer`/
+   `candidates`/`channel_platform`/`release`/
+   `published_platform`/`payload`); selector glob
+   `test_*ban_app*.py` đã khớp test riêng nên không cần
+   ánh xạ. Tên file, hàm/hằng công khai `so_ban`/`doc_ban`/
+   `NEN_WINDOWS`/`NEN_ANDROID` (trang đầu dùng chung, parity
+   Rust), tuyến/tham số `nen`/`ban`/`kenh`/`ten`, khóa
+   ban.json (`ban`/`tep`/`chu_ky`/`ghi_chu`/`luc`/`co`/
+   `sha256`), khóa trả về Tauri/Android và hành vi tự cập
+   nhật giữ nguyên.
+   Đợt 77 (22/12/2026): `trung_tam/routers/kiem_trung.py`
+   — định danh nội bộ sang tiếng Anh (`_check`, tham số
+   `session`/`user`/`locality_id`/`code`/`map_parcel`/
+   `id_number`/`skip_form`/`skip_intake`/`body`, biến
+   `keys`/`error`); selector glob `test_*kiem_trung*.py`
+   đã khớp test kiểm trùng riêng nên không cần ánh xạ.
+   Tên file, route GET/POST `kiem-trung`, tên handler
+   `kiem_trung`/`kiem_trung_than`, lớp thân
+   `HoiKiemTrung` cùng trường `ma`/`to_thua`/`cccd`/
+   `bo_qua_don`/`bo_qua_tn`, tham số truy vấn/path,
+   khóa JSON/kết quả, quyền xem và câu lỗi giữ nguyên.
+   Đợt 76 (22/12/2026): `trung_tam/routers/doi_chieu_chu.py`
+   — định danh nội bộ sang tiếng Anh (`NO_STORE_HEADERS`,
+   `RowId`, `_require_locality`, tham số
+   `session`/`actor`/`payload`/`replay`, biến `cached`);
+   selector ánh xạ `doi_chieu_chu` sang test `chu_don`
+   thay glob `test_*doi_chieu_chu*.py` không khớp file
+   nào. Tên file, tuyến/hàm endpoint, trường `ids`,
+   khóa JSON, quyền sửa, Idempotency-Key, header
+   no-store và hành vi đối chiếu chủ giữ nguyên.
+   Đợt 73 (22/12/2026): `trung_tam/vbdlis_cau_hinh.py` —
+   định danh nội bộ sang tiếng Anh
+   (`RECEIPT_NUMBER_MODES`/`OWNER_TYPES`/
+   `RESIDENTIAL_LAND_USE_MODES`, validator `_real_date`
+   với tham số `value`, tham số `locality` của
+   `ra_cau_hinh`); selector glob
+   `test_*vbdlis_cau_hinh*.py` đã khớp test riêng + test
+   cửa Rust nên không cần ánh xạ. Tên file, lớp/trường
+   Pydantic (`CauHinhVbdlis`/`NguonGoc`/`ThoiHan`/
+   `SoBienNhan` và mọi trường), hằng mẫu `MAU_*`, hàm
+   công khai `ra_cau_hinh`, khóa JSON/cột CSDL, giá trị
+   enum và hành vi kiểm khuôn giữ nguyên.
    Đợt 72 (22/12/2026): `trung_tam/routers/su_kien.py` —
    định danh nội bộ sang tiếng Anh (`_POOL`/`_frame`/
    `_in_pool`/`_read_once`/`_Listener`/`wake`/`join`/

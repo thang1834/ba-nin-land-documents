@@ -109,6 +109,13 @@ def test_rust_crate_va_file_la():
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*lich_bao_cao_ngay*.py",
                            "tests/may_chu_trung_tam/test_*lich_nen*.py",
                            "tests/may_chu_trung_tam/test_*tien_do_bao_cao_ngay*.py"] and not r["can_kiem_tong"], r
+    # quan_tri_xoa: glob chỉ khớp test cửa Rust, thêm test xoa_ho_so (đợt 88 #1045)
+    r = chon.chon(["trung_tam/routers/quan_tri_xoa.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*quan_tri_xoa*.py",
+                           "tests/may_chu_trung_tam/test_*xoa_ho_so*.py"] and not r["can_kiem_tong"], r
+    # doi_chieu_chu: glob test_*doi_chieu_chu*.py không khớp file nào (đợt 76 #1045)
+    r = chon.chon(["trung_tam/routers/doi_chieu_chu.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*chu_don*.py"] and not r["can_kiem_tong"], r
     # su_kien: glob test_*su_kien*.py chỉ khớp test cửa Rust (đợt 72 #1045)
     r = chon.chon(["trung_tam/routers/su_kien.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*cua_rust_su_kien*.py",
@@ -124,6 +131,10 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/tai_len.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
                            "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
+    # goi_ma router: tuyến bộ Rust máy thợ kiểm ở test ban_tho (đợt 95 #1045)
+    r = chon.chon(["trung_tam/routers/goi_ma.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ban_tho*.py",
+                           "tests/may_chu_trung_tam/test_*goi_ma*.py"] and not r["can_kiem_tong"], r
 
     # tripod: glob chỉ khớp test cửa Rust, thiếu hai tiến trình (đợt 61 #1045)
     r = chon.chon(["trung_tam/tripod.py"])
