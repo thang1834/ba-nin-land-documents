@@ -100,6 +100,10 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/tai_len.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
                            "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
+    # tripod: lệnh/trạng thái kiểm trực tiếp ở test hai tiến trình (đợt 63 #1045)
+    r = chon.chon(["trung_tam/tripod.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*hai_tien_trinh*.py",
+                           "tests/may_chu_trung_tam/test_*tripod*.py"] and not r["can_kiem_tong"], r
 
 def test_workflow_kiem_nhanh_khong_tu_chan():
     r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])

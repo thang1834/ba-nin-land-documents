@@ -563,6 +563,21 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    hàm công khai `nhan`/`cac_khuc`/`than_tam`, lớp
    `Form`, trần thân, câu lỗi và hành vi nhận
    multipart/thân thô giữ nguyên.
+   Đợt 63 (22/12/2026): `trung_tam/tripod.py` — định
+   danh nội bộ sang tiếng Anh (`POLL_SECONDS`/
+   `HEARTBEAT_SECONDS` kèm chỗ gọi ở `routers/tripod.py`,
+   `COMMAND_TTL`, `_NOW`/`_HAS_COMMAND`/`_CAPTURING`/
+   `_READY`/`_CLEAR_COMMAND`, `_scope`/`_update`/
+   `_upsert`, tham số `session`/`user_id`/`device`/
+   `specs`/`device_id`/`kind`/`target`/`label`, biến
+   `previous`/`row`/`command`/`command_id`/`ready`);
+   selector ánh xạ `tripod` sang test `tripod` +
+   `hai_tien_trinh`. Tên file, hàm công khai
+   (`bat`/`tat`/`vao_cho`/`nhip`/`hoi`/`lenh_cua`/
+   `xong`/`xong_trong`/`tom_tat`/`ra_lenh`/`ket_qua`/
+   `bo`), tham số khóa `ket_qua`/`loi`, cột bảng
+   `tripod`, khóa JSON/kết quả và hành vi lệnh chụp
+   giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

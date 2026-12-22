@@ -36,6 +36,9 @@ TU_KHOA = {
     # dong_bo_tdp: glob test_*dong_bo_tdp*.py không khớp — đồng bộ TDP kiểm
     # qua test_dong_bo + trạng thái đơn (đợt 52)
     "dong_bo_tdp": ["dong_bo", "trang_thai_don"],
+    # tripod: trạng thái/lệnh tripod kiểm trực tiếp ở test hai tiến trình
+    # ngoài glob test_*tripod*.py (đợt 63)
+    "tripod": ["tripod", "hai_tien_trinh"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
