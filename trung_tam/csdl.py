@@ -23,23 +23,23 @@ from starlette.requests import Request
 from trung_tam.loi import qua_tai
 
 LOG = logging.getLogger(__name__)
-HAN_CHO_BE_GIAY = 10            # chờ kết nối của bể tối đa bấy nhiêu giây (SQLAlchemy mặc định 30) rồi 503 `qua_tai` (loi.py)
-BAO_CACH_GIAY = 5               # cổng đầy: tối đa một dòng cảnh báo mỗi bấy nhiêu giây (quá tải thì hàng trăm yêu cầu bị từ chối liền nhau)
+POOL_TIMEOUT_SECONDS = 10            # chờ kết nối của bể tối đa bấy nhiêu giây (SQLAlchemy mặc định 30) rồi 503 `qua_tai` (loi.py)
+WARN_INTERVAL_SECONDS = 5               # cổng đầy: tối đa một dòng cảnh báo mỗi bấy nhiêu giây (quá tải thì hàng trăm yêu cầu bị từ chối liền nhau)
 
 
 def tao_engine(url):
     # pool_pre_ping: máy chủ chạy lâu, PostgreSQL khởi động lại / mạng chập thì kết nối cũ trong pool bị bỏ thay vì lỗi yêu cầu đầu
-    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5, pool_timeout=HAN_CHO_BE_GIAY)
+    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5, pool_timeout=POOL_TIMEOUT_SECONDS)
 
 
 def tao_nha_may(engine):
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 
-def thoat_like(chu):
+def thoat_like(text):
     """Thoát ký tự đại diện của LIKE / ILIKE (dấu chéo ngược, `%`, `_`) trong chữ người dùng gõ, dùng kèm escape là dấu chéo ngược
     (#1031): tìm `tu=%` chỉ khớp ô có dấu % thật, không liệt kê cả địa bàn. Bản Rust: csdl::thoat_like."""
-    return chu.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+    return text.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
 
 
 class Cong:
@@ -50,105 +50,105 @@ class Cong:
 
     def __init__(self, so_cho, cho_giay):
         self.so_cho, self.cho_giay = so_cho, cho_giay
-        self._khoa, self._dang, self._hang = threading.Lock(), 0, deque()
-        self._tu_choi, self._bao_luc = 0, float('-inf')
-        self.tong_tu_choi = 0                           # từ lúc khởi động — số đo (routers/so_do.py)
+        self._lock, self._active, self._queue = threading.Lock(), 0, deque()
+        self._rejected_since_warn, self._last_warn_at = 0, float('-inf')
+        self.total_rejected = 0                           # từ lúc khởi động — số đo (routers/so_do.py)
 
-    async def vao(self, tuyen='?'):
-        """Lấy một chỗ → hàm trả chỗ (gọi lại lần nữa không làm gì). Hết `cho_giay` giây chưa tới lượt → LoiApi 503 `qua_tai` (`tuyen` chỉ
+    async def vao(self, route='?'):
+        """Lấy một chỗ → hàm trả chỗ (gọi lại lần nữa không làm gì). Hết `cho_giay` giây chưa tới lượt → LoiApi 503 `qua_tai` (`route` chỉ
         để ghi nhật ký)."""
-        with self._khoa:
-            cho = None
-            if self._dang < self.so_cho:
-                self._dang += 1
+        with self._lock:
+            waiter = None
+            if self._active < self.so_cho:
+                self._active += 1
             else:
-                cho = SimpleNamespace(vong=asyncio.get_running_loop(), co=asyncio.Event(), duoc=False)
-                self._hang.append(cho)
-        if cho is not None:
+                waiter = SimpleNamespace(loop=asyncio.get_running_loop(), event=asyncio.Event(), granted=False)
+                self._queue.append(waiter)
+        if waiter is not None:
             try:
-                await asyncio.wait_for(cho.co.wait(), self.cho_giay)
+                await asyncio.wait_for(waiter.event.wait(), self.cho_giay)
             except BaseException as e:
-                with self._khoa:
-                    duoc = cho.duoc
-                    if not duoc:
-                        self._hang.remove(cho)
+                with self._lock:
+                    granted = waiter.granted
+                    if not granted:
+                        self._queue.remove(waiter)
                 if not isinstance(e, TimeoutError):         # yêu cầu bị hủy lúc đang chờ: chỗ vừa được trao thì trả lại
-                    if duoc:
-                        self._ra()
+                    if granted:
+                        self._release()
                     raise
-                if not duoc:
-                    self._bao(tuyen)
+                if not granted:
+                    self._warn(route)
                     raise qua_tai() from None
-        con = [self._ra]
-        return lambda: con.pop()() if con else None
+        release_box = [self._release]
+        return lambda: release_box.pop()() if release_box else None
 
-    def _bao(self, tuyen):
-        with self._khoa:
-            self._tu_choi += 1
-            self.tong_tu_choi += 1
-            luc = time.monotonic()
-            if luc - self._bao_luc < BAO_CACH_GIAY:
+    def _warn(self, route):
+        with self._lock:
+            self._rejected_since_warn += 1
+            self.total_rejected += 1
+            now = time.monotonic()
+            if now - self._last_warn_at < WARN_INTERVAL_SECONDS:
                 return
-            so, self._tu_choi, self._bao_luc = self._tu_choi, 0, luc
-            dang, cho = self._dang, len(self._hang)
+            rejected, self._rejected_since_warn, self._last_warn_at = self._rejected_since_warn, 0, now
+            active, waiting = self._active, len(self._queue)
         LOG.warning('cổng phiên CSDL đầy · %s chờ quá %g giây → 503 · đang giữ %d / %d chỗ, đang chờ %d · %d lượt bị từ chối từ dòng trước',
-                    tuyen, self.cho_giay, dang, self.so_cho, cho, so)
+                    route, self.cho_giay, active, self.so_cho, waiting, rejected)
 
     def trang_thai(self):
         """{so_cho, dang_giu, dang_cho, tu_choi} — số đo (routers/so_do.py); tu_choi: số 503 từ lúc khởi động."""
-        with self._khoa:
-            return {'so_cho': self.so_cho, 'dang_giu': self._dang, 'dang_cho': len(self._hang), 'tu_choi': self.tong_tu_choi}
+        with self._lock:
+            return {'so_cho': self.so_cho, 'dang_giu': self._active, 'dang_cho': len(self._queue), 'tu_choi': self.total_rejected}
 
-    def _ra(self):
-        with self._khoa:
-            while self._hang:
-                cho = self._hang.popleft()
+    def _release(self):
+        with self._lock:
+            while self._queue:
+                waiter = self._queue.popleft()
                 try:
-                    cho.vong.call_soon_threadsafe(cho.co.set)
+                    waiter.loop.call_soon_threadsafe(waiter.event.set)
                 except RuntimeError:                        # vòng sự kiện của người chờ đã đóng
                     continue
-                cho.duoc = True                             # trao thẳng chỗ cho người chờ lâu nhất
+                waiter.granted = True                             # trao thẳng chỗ cho người chờ lâu nhất
                 return
-            self._dang -= 1
+            self._active -= 1
 
 
 async def giu_cho(request: Request):
     """Dependency của phien_csdl: một chỗ của cổng, giữ tới khi phiên của yêu cầu đóng (hoặc tới nha() / tra_cho())."""
-    tra = await request.app.state.cong.vao(f'{request.method} {getattr(request.scope.get("route"), "path", "?")}')
+    release = await request.app.state.cong.vao(f'{request.method} {getattr(request.scope.get("route"), "path", "?")}')
     try:
-        yield tra
+        yield release
     finally:
-        tra()
+        release()
 
 
-def phien_csdl(request: Request, tra=Depends(giu_cho, scope='function')):
+def phien_csdl(request: Request, release=Depends(giu_cho, scope='function')):
     """Dependency: phiên của yêu cầu, commit khi tuyến trả về bình thường."""
-    phien = request.app.state.nha_may_phien()
-    phien.info['tra_cho'] = tra
+    session = request.app.state.nha_may_phien()
+    session.info['tra_cho'] = release
     try:
-        yield phien
-        phien.commit()
+        yield session
+        session.commit()
     except BaseException:
-        phien.rollback()
+        session.rollback()
         raise
     finally:
-        phien.close()
+        session.close()
 
 
 PHIEN = Depends(phien_csdl, scope='function')
 
 
-def nha(phien):
+def nha(session):
     """Trả kết nối về bể giữa yêu cầu — trước khi chờ lâu (thân yêu cầu, long-poll). Phiên dùng tiếp được: câu sau mở giao dịch mới, ngữ
     cảnh lịch sử (lich_su) được đặt lại; bản ghi đã đọc tách khỏi phiên — cần sửa thì đọc lại. Gọi trong nhóm luồng: câu SQL sau đó phải
     xin kết nối từ bể, chạy trên vòng sự kiện thì bể cạn là đứng cả máy chủ. Chỗ của cổng (Cong) cũng trả luôn: lượt chờ lâu không chiếm
     chỗ của yêu cầu khác."""
-    phien.commit()
-    phien.close()
-    tra_cho(phien)
+    session.commit()
+    session.close()
+    tra_cho(session)
 
 
-def tra_cho(phien):
+def tra_cho(session):
     """Trả chỗ của cổng (Cong) giữa yêu cầu — gọi ngay sau khi phiên đã nhả kết nối (rollback / commit) mà yêu cầu còn làm việc dài ngoài
     CSDL (chạy script, chờ lâu). Câu SQL sau đó của phiên mượn kết nối ngoài cổng; phiên không của yêu cầu (việc nền, test) thì không làm gì."""
-    phien.info.pop('tra_cho', lambda: None)()
+    session.info.pop('tra_cho', lambda: None)()
