@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 48 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/loi.py` chuyển định danh nội bộ sang
+  tiếng Anh (`PoolTimeout`, `logger`, `_CODE_ALPHABET`,
+  `_is_drive_error`, handler `_api_error`/
+  `_pool_timeout`/`_validation_error`/`_disconnect`/
+  `_unexpected`, tham số `body`, biến `cause`/`fields`/
+  `message`/`code`/`route_path`/`request_code`/
+  `response`); selector ánh xạ `loi` sang test
+  `bao_mat`/`ban_sao_may_quan_tri` thay glob
+  `test_*loi*.py` chỉ khớp test tripod. Không đổi tên
+  file, hằng mã lỗi công khai, `LoiApi`/`qua_tai`/
+  `chua_tai_duoc`/`gan_bo_bat_loi`, khóa JSON, giá trị
+  mã lỗi, câu cho người dùng hay hành vi bắt lỗi.
+
 - Tên tiếng Anh đợt 47 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/nhat_ky.py` chuyển định danh nội bộ sang
   tiếng Anh (`_VIEW_LOCK`/`_VIEW_INSERT`, tham số
