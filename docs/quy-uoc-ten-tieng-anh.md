@@ -385,6 +385,18 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    biến `TRUNG_TAM_HAN_LUU`, khóa JSON tóm tắt, hành động
    nhật ký `han_luu`, hàm CSDL `nhat_ky_xoa_qua_han` và câu
    in giữ nguyên.
+   Đợt 41 (22/12/2026): `trung_tam/khoa_chung.py` — định danh
+   nội bộ sang tiếng Anh (`_own_engine`, tham số `parts`/
+   `connection`/`name`, biến `connection`, thuộc tính
+   `_number`/`_mutex`/`_connection`); comment parity Rust cập
+   nhật `so(*parts)`/`giu(engine, *parts)`; selector ánh xạ
+   `khoa_chung` sang test `hai_tien_trinh`/`bao_cao_drive`
+   thay glob `test_*khoa_chung*.py` không khớp file nào. Tên
+   file, hàm/lớp công khai parity Rust (`so`/`ket_noi_rieng`/
+   `khoa_tren`/`giu`/`thu_giu`/`MotMinh`/`la_minh`/`nha`),
+   tên khóa (`sheet:…`/`thu_muc_bang`/`chia_se:…`/`nen`/
+   `lich_bao_cao_ngay`/`tep:…`), công thức số khóa và câu
+   SQL advisory lock giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
