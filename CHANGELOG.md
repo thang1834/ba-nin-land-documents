@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 90 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/nhat_ky.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_filters`/`Filters`, tham số phụ thuộc
+  `filters`/`user`/`session`, biến `conditions`/`query`/
+  `row`/`total`/`content`/`row_count`/`key`/`value`/
+  `filename`); selector glob `test_*nhat_ky*.py` đã khớp
+  test nhật ký riêng nên không cần ánh xạ. Không đổi tên
+  file, tên handler, tham số truy vấn bộ lọc, khóa JSON,
+  header `Cache-Control: private, no-store` hay hành vi
+  nhật ký quản trị.
 - Tên tiếng Anh đợt 88 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/quan_tri_xoa.py` chuyển định danh nội
   bộ sang tiếng Anh (`DeleteRecordRequest`/
