@@ -603,6 +603,24 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `hoi`/`lenh_cua`/`xong`/`xong_trong`/`tom_tat`/
    `ra_lenh`/`ket_qua`/`bo`, cột bảng `tripod`, khóa
    JSON và hạn chờ giữ nguyên.
+   Đợt 60 (22/12/2026): `trung_tam/lich_su.py` — định
+   danh nội bộ sang tiếng Anh (tham số `session`/`actor`
+   trong `dat`/`dat_viec`/`voi_nguon`/`_restore_context`,
+   mọi chỗ gọi truyền vị trí); selector glob
+   `test_*lich_su*.py` đã khớp test riêng nên không cần
+   ánh xạ. Tên file, hàm công khai `dat`/`dat_viec`/
+   `voi_nguon`, hằng `NGUON`, tham số khóa `nguon`/
+   `bo_them`/`user`, biến phiên CSDL `banin.*`, khóa
+   ngữ cảnh và hành vi đặt/khôi phục ngữ cảnh lịch sử
+   giữ nguyên.
+   Đợt 57 (22/12/2026): `trung_tam/viec_ton.py` + bản
+   Rust parity `tuyen/viec_ton.rs` — 4 hằng sang tiếng Anh
+   (`INTAKE_BACKLOG_DAYS`/`MAX_MY_JOBS`/
+   `BACKGROUND_JOB_TYPES`/`UNCONVERTED_STATUSES`) kèm chỗ
+   dùng ở test; selector glob `test_*viec_ton*.py` đã khớp
+   test riêng. Tên file, hàm công khai `tinh`, khóa JSON
+   (`may_tho`/`viec`/`ton`…), giá trị 3 ngày/5 việc và
+   hành vi đếm việc tồn giữ nguyên.
    Đợt 56 (22/12/2026): `trung_tam/goi_ma.py` — định
    danh nội bộ sang tiếng Anh (tham số `version_text`/
    `entries`/`root`/`file_path`/`hashes`/`text`/`archive`/
