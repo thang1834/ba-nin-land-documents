@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 77 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/kiem_trung.py` chuyển định danh nội
+  bộ sang tiếng Anh (`_check`, tham số `session`/`user`/
+  `locality_id`/`code`/`map_parcel`/`id_number`/
+  `skip_form`/`skip_intake`/`body`, biến `keys`/`error`);
+  selector glob `test_*kiem_trung*.py` đã khớp test kiểm
+  trùng riêng nên không cần ánh xạ. Không đổi tên file,
+  route GET/POST `kiem-trung`, tên handler, lớp/trường
+  thân yêu cầu, tham số truy vấn/path, khóa JSON/kết
+  quả, quyền xem hay câu lỗi.
 - Tên tiếng Anh đợt 54 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/phan_loai_phu.py` chuyển định danh nội bộ
   sang tiếng Anh (`_TAB_COLUMNS`/`_TAB_WIDTHS`, `_text`/
