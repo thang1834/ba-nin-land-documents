@@ -31,6 +31,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   không cần ánh xạ. Không đổi tên file, route, tên
   handler, trường thân/multipart, khóa JSON, trần đọc
   đồng thời/chờ, câu lỗi hay hành vi in/đọc phiếu.
+- Tên tiếng Anh đợt 96 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/so_sach.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_require_access`, tham số `session`/
+  `user`/`locality_id`/`permission`/`payload`/`replay`,
+  biến `done_list`/`source`/`store`/`handover`/`rows`/
+  `reports`/`name`/`details`/`row`/`cached`/`code`/
+  `entry`/`day`/`count`); selector glob
+  `test_*so_sach*.py` đã khớp test riêng nên không cần
+  ánh xạ. Không đổi tên file, tuyến/hàm endpoint, lớp/
+  trường thân yêu cầu, tham số truy vấn `bao_cao`, khóa
+  JSON, quyền xem/sửa, Idempotency-Key hay hành vi hai sổ.
 - Tên tiếng Anh đợt 95 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/goi_ma.py` chuyển định danh nội bộ
   sang tiếng Anh (`_NOT_RELEASED`, tham số phụ thuộc
