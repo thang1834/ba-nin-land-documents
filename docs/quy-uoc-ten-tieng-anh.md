@@ -553,6 +553,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    hàm công khai `nhan`/`cac_khuc`/`than_tam`, lớp
    `Form`, trần thân, câu lỗi và hành vi nhận
    multipart/thân thô giữ nguyên.
+   Đợt 60 (22/12/2026): `trung_tam/lich_su.py` — định
+   danh nội bộ sang tiếng Anh (tham số `session`/`actor`
+   trong `dat`/`dat_viec`/`voi_nguon`/`_restore_context`,
+   mọi chỗ gọi truyền vị trí); selector glob
+   `test_*lich_su*.py` đã khớp test riêng nên không cần
+   ánh xạ. Tên file, hàm công khai `dat`/`dat_viec`/
+   `voi_nguon`, hằng `NGUON`, tham số khóa `nguon`/
+   `bo_them`/`user`, biến phiên CSDL `banin.*`, khóa
+   ngữ cảnh và hành vi đặt/khôi phục ngữ cảnh lịch sử
+   giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

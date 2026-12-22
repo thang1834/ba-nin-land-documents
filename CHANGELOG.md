@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 60 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/lich_su.py` chuyển định danh nội bộ sang
+  tiếng Anh (tham số `session`/`actor` trong
+  `dat`/`dat_viec`/`voi_nguon`/`_restore_context`).
+  Không đổi tên file, hàm công khai, hằng `NGUON`,
+  tham số khóa `nguon`/`bo_them`/`user`, biến phiên
+  CSDL `banin.*` hay hành vi ngữ cảnh lịch sử.
 - Tên tiếng Anh đợt 52 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/sheet_tdp.py` chuyển định danh nội bộ sang
   tiếng Anh (`DEFAULT_TDP_FILES` kèm mọi chỗ gọi ở
