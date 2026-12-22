@@ -62,19 +62,19 @@ async def nhan(request, model):
 
 def cac_khuc(path):
     """Đọc một tệp theo khúc 1 MiB — đưa thẳng vào KhoTep.nhan(sha, cac_khuc(f)) không gom cả tệp vào RAM."""
-    with open(path, 'rb') as f:
-        while chunk := f.read(1024 * 1024):
+    with open(path, 'rb') as stream:
+        while chunk := stream.read(1024 * 1024):
             yield chunk
 
 
 @asynccontextmanager
-async def than_tam(request, limit, too_large, hau_to=''):
+async def than_tam(request, limit, too_large, suffix=''):
     """Thân thô của yêu cầu → (đường dẫn tệp tạm, số byte, sha256) ghi theo khúc (#1029).
 
     Đếm byte thực khi nhận (kể cả chunked không Content-Length): vượt `limit` → ném `too_large` (LoiApi 413 của tuyến) ngay
-    giữa chừng, không đọc/ghi tiếp. Ngắt giữa chừng / lỗi ghi → tệp tạm vẫn bị xóa ở finally. `hau_to` cho tuyến cần đuôi
+    giữa chừng, không đọc/ghi tiếp. Ngắt giữa chừng / lỗi ghi → tệp tạm vẫn bị xóa ở finally. `suffix` cho tuyến cần đuôi
     tệp thật (vd '.xlsx' để openpyxl mở thẳng tệp tạm)."""
-    handle = tempfile.NamedTemporaryFile(prefix='banin_than_', suffix=hau_to, delete=False)
+    handle = tempfile.NamedTemporaryFile(prefix='banin_than_', suffix=suffix, delete=False)
     path = Path(handle.name)
     try:
         size, digest = 0, hashlib.sha256()

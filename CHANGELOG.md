@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 55 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/tai_len.py` chuyển định danh nội bộ còn lại
+  sang tiếng Anh (tham số `hau_to` → `suffix` kèm 2 chỗ
+  gọi keyword ở `routers/ra_soat_chia_gop.py` và
+  `tests/test_bao_mat_1029_1033_1034.py`, biến `f` →
+  `stream`); selector glob `test_*tai_len*.py` đã khớp
+  `test_tai_len_truoc_quyen.py` nên không cần ánh xạ.
+  Không đổi tên file, hàm công khai `nhan`/`cac_khuc`/
+  `than_tam`/`Form`, trần thân, tiền tố tệp tạm
+  `banin_than_`, mã/câu lỗi hay hành vi đọc form/thân thô.
 - Tên tiếng Anh đợt 51 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/so_xlsx.py` chuyển định danh nội bộ sang
   tiếng Anh (`MAX_PRINTED`/`STYLE_ATTRIBUTES`,
