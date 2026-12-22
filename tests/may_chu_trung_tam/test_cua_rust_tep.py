@@ -519,6 +519,6 @@ def test_hang_so_chep_tay_khop_ban_python():
         lit = re.search(rf'const {ten}: &str =\s*"(.*?)";', rs, re.S)[1]
         return re.sub(r'\\\n\s*', '', lit).replace('\\"', '"')
     assert hang('CSP_WEB') == bao_mat.CSP_WEB and hang('PERMISSIONS_WEB') == bao_mat.PERMISSIONS_WEB
-    assert hang('CSP_TRANG_DAU') == trang_dau.CSP and hang('DONG_WEB') == trang_dau.DONG_WEB
+    assert hang('CSP_TRANG_DAU') == trang_dau.CSP and hang('DONG_WEB') == trang_dau.WEB_ITEM
     assert hang('GOC_WEB') == web.GOC_WEB and hang('BASE_DUNG') == web.BASE_DUNG and hang('CHUA_CO') == web.CHUA_CO
     assert hang('META_BAN') == web.META_BAN
