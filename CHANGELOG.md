@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 45 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/cap_dia_ban.py` chuyển định danh nội bộ sang
+  tiếng Anh (`PROJECT_ROOT`, `_config` kèm chỗ gọi ở
+  `tiep_nhan.py`, tham số `locality`/`session`, biến
+  `path`/`config`/`address`); selector ánh xạ
+  `cap_dia_ban` sang test `bao_cao`/`quan_tri_dia_ban`
+  thay glob không khớp file nào. Không đổi tên file, hàm
+  công khai parity Rust (`cap_xa`/`cap_xa_id`/`thon`/
+  `thon_dau`), tham số `dia_ban_id`, cột/khóa cấu hình
+  hay chữ thôn/TDP trả về.
+
 - Tên tiếng Anh đợt 44 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/theo_doi_thon.py` chuyển định danh nội bộ sang
   tiếng Anh (`_modules`, thuộc tính `_by_sheet`/

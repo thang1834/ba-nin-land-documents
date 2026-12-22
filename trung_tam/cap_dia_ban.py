@@ -5,37 +5,37 @@ config.cap_xa: Địa chỉ 2 cấp ở cột cau_hinh của địa bàn → b�
 import sys
 from pathlib import Path
 
-GOC_DU_AN = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _cfg():
-    duong = str(GOC_DU_AN / 'scripts')
-    if duong not in sys.path:
-        sys.path.insert(0, duong)
+def _config():
+    path = str(PROJECT_ROOT / 'scripts')
+    if path not in sys.path:
+        sys.path.insert(0, path)
     import config
     return config
 
 
-def cap_xa(db):
-    """db: bản ghi M.DiaBan (hoặc None) → 'Xã' / 'Phường' / 'Đặc khu' / ''."""
-    if db is None:
+def cap_xa(locality):
+    """locality: bản ghi M.DiaBan (hoặc None) → 'Xã' / 'Phường' / 'Đặc khu' / ''."""
+    if locality is None:
         return ''
-    cfg = _cfg()
-    dc = (db.cau_hinh or {}).get('dia_chi_2_cap')
-    dc = dc if isinstance(dc, dict) else (cfg.DIA_CHI_2_CAP.get(db.ma) or {})
-    return cfg._cap_dau(dc.get('xa_moi'), cfg.CAP_XA)
+    config = _config()
+    address = (locality.cau_hinh or {}).get('dia_chi_2_cap')
+    address = address if isinstance(address, dict) else (config.DIA_CHI_2_CAP.get(locality.ma) or {})
+    return config._cap_dau(address.get('xa_moi'), config.CAP_XA)
 
 
-def cap_xa_id(phien, dia_ban_id):
+def cap_xa_id(session, dia_ban_id):
     from trung_tam import mo_hinh as M
-    return cap_xa(phien.get(M.DiaBan, dia_ban_id)) if dia_ban_id is not None else ''
+    return cap_xa(session.get(M.DiaBan, dia_ban_id)) if dia_ban_id is not None else ''
 
 
-def thon(db):
+def thon(locality):
     """'thôn' / 'TDP' / 'thôn / TDP' — giữa câu."""
-    return _cfg().chu_thon(cap_xa(db))
+    return _config().chu_thon(cap_xa(locality))
 
 
-def thon_dau(db):
+def thon_dau(locality):
     """'Thôn' / 'TDP' / 'Thôn / TDP' — đầu câu."""
-    return _cfg().chu_thon_dau(cap_xa(db))
+    return _config().chu_thon_dau(cap_xa(locality))

@@ -13,7 +13,8 @@ import argparse, json, subprocess, sys
 # hai tiến trình/báo cáo, đợt 39 #1045; khoa_chung: glob test_*khoa_chung*.py
 # cũng không khớp — khóa chung kiểm qua hai tiến trình/báo cáo Drive, đợt 41;
 # dang_lam: glob test_*dang_lam*.py không khớp — ai-đang-làm kiểm qua rà soát, đợt 42;
-# tep_dia_ban: glob test_*tep_dia_ban*.py không khớp — cây tệp kiểm qua Bước 1/chia-gộp, đợt 43)
+# tep_dia_ban: glob test_*tep_dia_ban*.py không khớp — cây tệp kiểm qua Bước 1/chia-gộp, đợt 43;
+# cap_dia_ban: glob test_*cap_dia_ban*.py không khớp — chữ thôn/TDP kiểm qua báo cáo/quản trị địa bàn, đợt 45)
 TU_KHOA = {
     "ban_do": ["ban_do", "trang_thai_don"], "viec": ["viec", "cua_rust"],
     "tho": ["tho", "cua_rust"], "tiep_nhan": ["tiep_nhan"],
@@ -26,6 +27,7 @@ TU_KHOA = {
     "khoa_chung": ["hai_tien_trinh", "bao_cao_drive"],
     "dang_lam": ["ra_soat"],
     "tep_dia_ban": ["buoc_1", "chia_gop"],
+    "cap_dia_ban": ["bao_cao", "quan_tri_dia_ban"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
