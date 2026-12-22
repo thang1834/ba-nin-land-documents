@@ -397,6 +397,16 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    tên khóa (`sheet:…`/`thu_muc_bang`/`chia_se:…`/`nen`/
    `lich_bao_cao_ngay`/`tep:…`), công thức số khóa và câu
    SQL advisory lock giữ nguyên.
+   Đợt 42 (22/12/2026): `trung_tam/dang_lam.py` — định
+   danh nội bộ sang tiếng Anh (`_NOW`/`_KEY`/`_NO_SYNC`,
+   tham số `session`/`user_id`/`entry`/`exclude_user_id`,
+   biến `values`/`query`/`row`); selector ánh xạ `dang_lam`
+   sang test `ra_soat` thay glob `test_*dang_lam*.py` không
+   khớp file nào. Tên file, hàm/lớp công khai
+   (`HET_HAN`/`Muc`/`dat`/`cua_dia_ban`), trường `Muc` =
+   cột bảng `dang_lam` (`ten`/`phien_ocr_id`/`phien`/`bang`/
+   `ma_ho_so`/`ma_dong`/`luc`), khóa upsert và hành vi
+   ghi/dọn dòng quá hạn giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
