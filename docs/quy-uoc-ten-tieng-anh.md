@@ -355,6 +355,17 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `doc_phieu`, câu SQL và câu lỗi giữ nguyên. Selector
    ánh xạ `viec_tam` sang test `doc_phieu`/`lam_viec_rust`
    (không có test riêng, glob cũ không khớp file nào).
+   Đợt 38 (22/12/2026): `trung_tam/ban_tho.py` — định danh
+   nội bộ sang tiếng Anh (`SOURCE_NAME`/`VERSION_RE`/
+   `NAME_RE`/`LINE_RE`, tham số `data`/`root`/`version`,
+   biến `text`/`lines`/`entries`/`values`/`directory`/
+   `bundle`/`sums_bytes`/`digest`/`files`/`listing`/`source`).
+   Tên file, hàm/hằng công khai parity Rust (`doc_bo`/
+   `doc_ke`/`doc_nguon`, `THU_MUC`/`TEN_HIEN_TAI`/`TEN_KE`/
+   `CAN`), khóa mô tả (`ban`/`dau`/`commit`/`cay_rust`/
+   `tep`/`ten`/`sha256`/`co`), tên thư mục/tệp trên đĩa
+   (`ban_tho`/`HIEN_TAI`/`SHA256SUMS`/`NGUON`) và định dạng
+   SHA256SUMS giữ nguyên.
    Đợt 36 (22/12/2026): `scripts/ban_giao.py` — định danh nội bộ
    sang tiếng Anh (`_text`, `BACKUP_HINT`, `by_record`/`entries`/
    `report`/`records`/`handover_date`/`note`/`check`/`record_id`);
