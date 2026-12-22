@@ -324,7 +324,7 @@ mod test {
 
     #[test]
     fn an_ve_nhu_python() {
-        // ve_tai._VE_TRONG_DUONG
+        // ve_tai._TICKET_IN_PATH
         for (vao, ra) in [
             ("/api/v1/tai-zip-ho-so/abc-_9", "/api/v1/tai-zip-ho-so/…"),
             ("/api/v1/tai-zip-chia/abc/x", "/api/v1/tai-zip-chia/…/x"),

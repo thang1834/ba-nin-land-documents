@@ -362,6 +362,20 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `COT_DU_LIEU` — parity Rust + nhiều chỗ gọi), khóa dict,
    sheet/cột sổ, câu lỗi và tên nhập từ `config`/`excel_io`/
    `ocr.review` giữ nguyên.
+   Đợt 39 (22/12/2026): `trung_tam/ve_tai.py` — định danh nội
+   bộ sang tiếng Anh (`_NOW`/`_NO_SYNC`/`_ticket_hash`/
+   `_TICKET_IN_PATH`, tham số `session`/`kind`/`payload`/
+   `ttl_seconds`/`ticket`/`start_byte`/`target_type`/
+   `target_id`/`user_id`/`match`, biến `conditions`/`args`);
+   test cập nhật `VT._ticket_hash`, comment parity ở
+   `rust/crates/may_chu/src/chuyen_tiep.rs` cập nhật theo;
+   selector ánh xạ `ve_tai` sang test `goi_zip`/
+   `hai_tien_trinh`/`bao_cao` thay glob `test_*ve_tai*.py`
+   không khớp file nào. Tên file, hàm/lớp công khai parity
+   Rust (`cap`/`doc`/`luot_moi`/`AnVeTrongNhatKy`), tham số
+   `dia_ban_id`, cột/bảng `ve_tai` (`bam`/`loai`/`du_lieu`/
+   `het_han_luc`), khóa JSON trong vé, hành động nhật ký
+   `tai_zip` và mẫu đường dẫn vé giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

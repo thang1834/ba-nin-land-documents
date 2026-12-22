@@ -18,42 +18,42 @@ from sqlalchemy import delete, func, select
 
 from trung_tam import mo_hinh as M
 
-_BAY_GIO = func.clock_timestamp()
-_KHONG_DO = {'synchronize_session': False}
+_NOW = func.clock_timestamp()
+_NO_SYNC = {'synchronize_session': False}
 
 
-def _bam(ve):
-    return hashlib.sha256(ve.encode('utf-8')).hexdigest()
+def _ticket_hash(ticket):
+    return hashlib.sha256(ticket.encode('utf-8')).hexdigest()
 
 
-def cap(phien, loai, du_lieu, han_giay):
-    """→ vé mới (chuỗi) mang `du_lieu`; vé quá hạn của mọi người được dọn luôn."""
-    phien.execute(delete(M.VeTai).where(M.VeTai.bam.in_(
-        select(M.VeTai.bam).where(M.VeTai.het_han_luc < _BAY_GIO).with_for_update(skip_locked=True))).execution_options(**_KHONG_DO))
-    ve = secrets.token_urlsafe(32)
-    phien.add(M.VeTai(bam=_bam(ve), loai=loai, du_lieu=du_lieu, het_han_luc=_BAY_GIO + timedelta(seconds=han_giay)))
-    return ve
+def cap(session, kind, payload, ttl_seconds):
+    """→ vé mới (chuỗi) mang `payload`; vé quá hạn của mọi người được dọn luôn."""
+    session.execute(delete(M.VeTai).where(M.VeTai.bam.in_(
+        select(M.VeTai.bam).where(M.VeTai.het_han_luc < _NOW).with_for_update(skip_locked=True))).execution_options(**_NO_SYNC))
+    ticket = secrets.token_urlsafe(32)
+    session.add(M.VeTai(bam=_ticket_hash(ticket), loai=kind, du_lieu=payload, het_han_luc=_NOW + timedelta(seconds=ttl_seconds)))
+    return ticket
 
 
-def doc(phien, ve, loai):
-    """Vé còn hạn, đúng loại → du_lieu; không có / hết hạn / khác loại → None. Không xóa vé: dùng lại được tới hết hạn."""
-    return phien.execute(select(M.VeTai.du_lieu).where(M.VeTai.bam == _bam(ve), M.VeTai.loai == loai, M.VeTai.het_han_luc >= _BAY_GIO)).scalar()
+def doc(session, ticket, kind):
+    """Vé còn hạn, đúng loại → payload (cột `du_lieu`); không có / hết hạn / khác loại → None. Không xóa vé: dùng lại được tới hết hạn."""
+    return session.execute(select(M.VeTai.du_lieu).where(M.VeTai.bam == _ticket_hash(ticket), M.VeTai.loai == kind, M.VeTai.het_han_luc >= _NOW)).scalar()
 
 
-def luot_moi(phien, dau, ip, han_giay, dia_ban_id, doi_tuong, doi_tuong_id, nguoi_id, khop=None):
+def luot_moi(session, start_byte, ip, ttl_seconds, dia_ban_id, target_type, target_id, user_id, match=None):
     """Lượt tải này có ghi một dòng nhật ký `tai_zip` không: bắt đầu từ byte 0 thì có; tải tiếp (Range từ giữa gói) thì chỉ khi IP này chưa
-    có dòng nào cho đúng thứ đó (đối tượng + người + `khop` trong `sau`) trong `han_giay` giây — liên kết lộ ra mà người khác dùng (IP khác)
+    có dòng nào cho đúng thứ đó (đối tượng + người + `match` trong `sau`) trong `ttl_seconds` giây — liên kết lộ ra mà người khác dùng (IP khác)
     vẫn để lại dấu, còn trình duyệt của chính người tải tải tiếp thì không ghi trùng."""
-    if dau == 0:
+    if start_byte == 0:
         return True
-    dk = [M.NhatKy.dia_ban_id == dia_ban_id, M.NhatKy.luc >= func.now() - timedelta(seconds=han_giay), M.NhatKy.hanh_dong == 'tai_zip',
-          M.NhatKy.doi_tuong == doi_tuong, M.NhatKy.doi_tuong_id == doi_tuong_id, M.NhatKy.nguoi_dung_id == nguoi_id,
+    conditions = [M.NhatKy.dia_ban_id == dia_ban_id, M.NhatKy.luc >= func.now() - timedelta(seconds=ttl_seconds), M.NhatKy.hanh_dong == 'tai_zip',
+          M.NhatKy.doi_tuong == target_type, M.NhatKy.doi_tuong_id == target_id, M.NhatKy.nguoi_dung_id == user_id,
           M.NhatKy.sau['ip'].astext == ip]
-    dk += [M.NhatKy.sau[k].astext == str(v) for k, v in (khop or {}).items()]
-    return phien.execute(select(M.NhatKy.id).where(*dk).limit(1)).first() is None
+    conditions += [M.NhatKy.sau[k].astext == str(v) for k, v in (match or {}).items()]
+    return session.execute(select(M.NhatKy.id).where(*conditions).limit(1)).first() is None
 
 
-_VE_TRONG_DUONG = re.compile(r'(/api/v1/tai-zip-(?:ho-so|chia)/)[^/?#\s"]+')
+_TICKET_IN_PATH = re.compile(r'(/api/v1/tai-zip-(?:ho-so|chia)/)[^/?#\s"]+')
 
 
 class AnVeTrongNhatKy(logging.Filter):
@@ -61,7 +61,7 @@ class AnVeTrongNhatKy(logging.Filter):
     nhiều lần trong 12 giờ, ai đọc được nhật ký dịch vụ cũng không lấy được gói."""
 
     def filter(self, record):
-        a = record.args
-        if isinstance(a, tuple) and len(a) >= 3 and isinstance(a[2], str) and '/tai-zip-' in a[2]:
-            record.args = (*a[:2], _VE_TRONG_DUONG.sub(r'\1…', a[2]), *a[3:])
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str) and '/tai-zip-' in args[2]:
+            record.args = (*args[:2], _TICKET_IN_PATH.sub(r'\1…', args[2]), *args[3:])
         return True

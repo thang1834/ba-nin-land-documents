@@ -8,7 +8,9 @@ thay vì đoán thiếu. Kiểm tổng kiem.yml vẫn chạy tay trước deploy
 """
 import argparse, json, subprocess, sys
 
-# trung_tam/routers/<ten>.py -> từ khóa tìm test trong tests/may_chu_trung_tam/
+# trung_tam/(routers/)<ten>.py -> từ khóa tìm test trong tests/may_chu_trung_tam/
+# (ve_tai: glob test_*ve_tai*.py không khớp file nào — vé tải kiểm qua gói ZIP/
+# hai tiến trình/báo cáo, đợt 39 #1045)
 TU_KHOA = {
     "ban_do": ["ban_do", "trang_thai_don"], "viec": ["viec", "cua_rust"],
     "tho": ["tho", "cua_rust"], "tiep_nhan": ["tiep_nhan"],
@@ -17,6 +19,7 @@ TU_KHOA = {
     # viec_tam không có test riêng: lượt dọn/đường dẫn tạm kiểm ở test
     # doc_phieu (viec_tam.don) + lam_viec_rust (parity lượt quét)
     "viec_tam": ["doc_phieu", "lam_viec_rust"],
+    "ve_tai": ["goi_zip", "hai_tien_trinh", "bao_cao"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
