@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 38 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/ban_tho.py` chuyển định danh nội bộ sang tiếng
+  Anh (`SOURCE_NAME`/`VERSION_RE`/`NAME_RE`/`LINE_RE`, tham
+  số `data`/`root`/`version`, biến `entries`/`bundle`/
+  `digest`/`files`/`listing`/`source`). Không đổi tên file,
+  hàm/hằng công khai parity Rust (`doc_bo`/`doc_ke`/
+  `doc_nguon`, `THU_MUC`/`TEN_HIEN_TAI`/`TEN_KE`/`CAN`),
+  khóa mô tả, tên thư mục/tệp trên đĩa và định dạng
+  SHA256SUMS.
+
 - Tên tiếng Anh đợt 34 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/tai_len.py` chuyển định danh nội bộ sang tiếng
   Anh (`_validate`, tham số `model`/`path`/`limit`/
