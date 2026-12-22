@@ -71,7 +71,7 @@ def _luot(m, monkeypatch, rust, run=None):
     monkeypatch.setattr(LBC.R, '_co_drive', lambda app: True)                  # như máy chủ nối Drive: lượt nào cũng đưa lên Sheet
     monkeypatch.setattr(LBC.R, 'dong_bo_nen', lambda app, id_: sheet.append(id_))
     if rust:
-        monkeypatch.setenv('BANIN_LENH_RUST', f'buoc-0,{LBC.LENH_RUST}')
+        monkeypatch.setenv('BANIN_LENH_RUST', f'buoc-0,{LBC.RUST_COMMAND}')
         monkeypatch.setenv('BANIN_LENH_RUST_TEP', str(m.banin))
         monkeypatch.setenv('TRUNG_TAM_DB_URL', m.url)
         monkeypatch.setenv('TRUNG_TAM_KHO_TEP', str(m.kho))
@@ -104,7 +104,7 @@ def test_cong_tac_tat_hay_nhi_phan_nhuong_thi_ban_python(may_lich, monkeypatch, 
     """Tắt (mặc định), bật mà thiếu banin-may-chu, hay bản Rust nhường cả lượt (kho tệp tương đối) → chay_rust None, bản Python làm cả lượt."""
     monkeypatch.delenv('BANIN_LENH_RUST', raising=False)
     assert LBC.chay_rust() is None
-    monkeypatch.setenv('BANIN_LENH_RUST', LBC.LENH_RUST)
+    monkeypatch.setenv('BANIN_LENH_RUST', LBC.RUST_COMMAND)
     rong = tmp_path / ('banin' + TEN.removeprefix('banin-may-chu'))
     rong.write_bytes(b'')
     monkeypatch.setenv('BANIN_LENH_RUST_TEP', str(rong))
@@ -194,7 +194,7 @@ def _luot_gia(monkeypatch, tmp_path, ds, ra=b'', ma=0, nem=None, bat=True):
     banin.write_bytes(b'')
     (tmp_path / TEN).write_bytes(b'')
     if bat:
-        monkeypatch.setenv('BANIN_LENH_RUST', f'buoc-0 {LBC.LENH_RUST}')
+        monkeypatch.setenv('BANIN_LENH_RUST', f'buoc-0 {LBC.RUST_COMMAND}')
     else:
         monkeypatch.setenv('BANIN_LENH_RUST', 'buoc-0,kho-drive')
     monkeypatch.setenv('BANIN_LENH_RUST_TEP', str(banin))
@@ -242,7 +242,7 @@ def test_ban_rust_treo_qua_han_thi_dung_no_va_lam_not(monkeypatch, tmp_path):
     nem = subprocess.TimeoutExpired(['x'], 1, output=b'{"dia_ban_id": 1, "so_thon": 2}\n{"dia_ban')
     kq, py, sheet, goi = _luot_gia(monkeypatch, tmp_path, [1, 2], nem=nem)
     assert (kq, py, sheet) == ({1: 2, 2: 7}, [2], [1])
-    assert goi[0][1].get('timeout') == LBC.HAN_RUST and 0 < LBC.HAN_RUST <= 3600
+    assert goi[0][1].get('timeout') == LBC.RUST_TIMEOUT_SECONDS and 0 < LBC.RUST_TIMEOUT_SECONDS <= 3600
     kq, py, sheet, _ = _luot_gia(monkeypatch, tmp_path, [1, 2], nem=subprocess.TimeoutExpired(['x'], 1))       # chưa in gì: output None
     assert (kq, py, sheet) == ({1: 7, 2: 7}, [1, 2], [])
 
@@ -289,5 +289,5 @@ def test_luong_gio_gia_chi_23_gio_khong_chay_bu(monkeypatch):
     monkeypatch.setattr(LBC, 'time', Ngu)
     monkeypatch.setattr(LBC, 'chay_luot', lambda app: chay.append(gio[0]))
     with pytest.raises(StopIteration):
-        LBC._vong(App)
+        LBC._loop(App)
     assert chay == [datetime(2026, 11, 21, 23, 0, tzinfo=SS.GIO_VN), datetime(2026, 11, 23, 23, 0, tzinfo=SS.GIO_VN)]   # 22/11: không giữ khóa

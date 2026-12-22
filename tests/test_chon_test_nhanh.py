@@ -104,6 +104,11 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/ung_dung.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
                            "tests/may_chu_trung_tam/test_*cau_hinh*.py"] and not r["can_kiem_tong"], r
+    # lich_bao_cao_ngay: glob chỉ khớp parity Rust, thêm tiến độ/lịch nền (đợt 75 #1045)
+    r = chon.chon(["trung_tam/lich_bao_cao_ngay.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*lich_bao_cao_ngay*.py",
+                           "tests/may_chu_trung_tam/test_*lich_nen*.py",
+                           "tests/may_chu_trung_tam/test_*tien_do_bao_cao_ngay*.py"] and not r["can_kiem_tong"], r
     # quan_tri_xoa: glob chỉ khớp test cửa Rust, thêm test xoa_ho_so (đợt 88 #1045)
     r = chon.chon(["trung_tam/routers/quan_tri_xoa.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*quan_tri_xoa*.py",
