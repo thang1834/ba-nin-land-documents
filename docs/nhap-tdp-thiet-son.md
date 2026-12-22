@@ -10,7 +10,12 @@ người dùng, chưa chốt trong tài liệu này.
 
 `scripts/kiem_tra_sheet_tdp.py` (lõi `trung_tam/kiem_tra_sheet_tdp.py`) chỉ đọc file .xlsx tại máy —
 không ghi CSDL, không ghi sheet, không gọi Drive. Báo cáo chỉ chứa mã tờ-thửa, tên cột và số đếm
-(không tên chủ), dán vào issue/PR được. Mã thoát `0` = đạt, `1` = có lỗi chặn.
+(không tên chủ), dán vào issue/PR được. Mã thoát `0` = đạt, `1` = có lỗi chặn. Báo cáo mở đầu bằng
+tóm tắt (tổng thửa nguồn / Chi tiết, số mục lỗi chặn theo nhóm, số cảnh báo, kết luận đạt / chưa đạt),
+sau đó liệt kê từng mục lỗi chặn kèm giải thích tiếng Việt và gợi ý sửa, rồi tới cảnh báo không chặn;
+mỗi mục lỗi liệt kê tối đa 100 mã và báo rõ còn lại bao nhiêu mã chưa liệt kê. Bản JSON ghi bằng
+`--bao-cao` có thêm trường `tom_tat` và mỗi mục lỗi/cảnh báo có thêm `giai_thich`, `goi_y`,
+`con_lai` — chỉ thêm field, không đổi field cũ.
 
 ```powershell
 python -X utf8 scripts/kiem_tra_sheet_tdp.py TDP_Thiet_Son.xlsx --tdp "Thiết Sơn" --tong-ky-vong 227 --ky-vong-to 328=112,329=10,330=81,331=24 --bao-cao kiem-tra-thiet-son.json
