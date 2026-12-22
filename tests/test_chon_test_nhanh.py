@@ -51,6 +51,11 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/kiem_tra_sheet_tdp.py", "trung_tam/doi_chieu_lech_tdp.py"])
     assert r["pytest"] == ["tests/test_doi_chieu_lech_tdp.py",
                            "tests/test_kiem_tra_sheet_tdp.py"] and not r["can_kiem_tong"], r
+    # viec_tam không có test riêng: ánh xạ test doc_phieu + lam_viec_rust
+    # thay vì glob test_*viec_tam* không khớp file nào (đợt 35 #1045)
+    r = chon.chon(["trung_tam/viec_tam.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*doc_phieu*.py",
+                           "tests/may_chu_trung_tam/test_*lam_viec_rust*.py"] and not r["can_kiem_tong"], r
     # ve_tai: glob test_*ve_tai*.py không khớp file nào (đợt 39 #1045)
     r = chon.chon(["trung_tam/ve_tai.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_cao*.py",

@@ -35,63 +35,63 @@ SQL_CUA_VIEC = text("SELECT EXISTS (SELECT 1 FROM viec_tep vt JOIN viec v ON v.i
                     "WHERE vt.sha256 = :s AND v.loai = 'doc_phieu' AND v.trang_thai = 'dang_lam')")
 
 
-def duong(goc, sha):
+def duong(root, sha):
     """<goc>/.viec_tam/<2>/<2>/<sha>; sha sai dạng → None."""
-    return Path(goc) / THU_MUC / sha[:2] / sha[2:4] / sha if _SHA.fullmatch(sha or '') else None
+    return Path(root) / THU_MUC / sha[:2] / sha[2:4] / sha if _SHA.fullmatch(sha or '') else None
 
 
-def tep_cua_viec(phien, goc, sha):
+def tep_cua_viec(session, root, sha):
     """Đường dẫn tệp `sha` trong thư mục tạm nếu nó thuộc một việc `doc_phieu` đang làm và có trên đĩa, không thì None."""
-    p = duong(goc, sha)
-    if p is None or not p.is_file() or p.is_symlink() or not phien.execute(SQL_CUA_VIEC, {'s': sha}).scalar():
+    p = duong(root, sha)
+    if p is None or not p.is_file() or p.is_symlink() or not session.execute(SQL_CUA_VIEC, {'s': sha}).scalar():
         return None
     return p
 
 
-def chi_qua_phieu(phien, thiet_bi_id, sha):
-    """Máy thợ `thiet_bi_id` giữ tệp `sha` chỉ qua việc doc_phieu đang làm → True (GET /tho/tep chỉ phát từ thư mục tạm)."""
-    return bool(phien.execute(SQL_CHI_PHIEU, {'s': sha, 't': thiet_bi_id}).scalar())
+def chi_qua_phieu(session, device_id, sha):
+    """Máy thợ `device_id` giữ tệp `sha` chỉ qua việc doc_phieu đang làm → True (GET /tho/tep chỉ phát từ thư mục tạm)."""
+    return bool(session.execute(SQL_CHI_PHIEU, {'s': sha, 't': device_id}).scalar())
 
 
-def het_gio(phien):
+def het_gio(session):
     """Việc `doc_phieu` chờ / đang làm quá GIU_GIAY tính từ lúc tạo (không máy thợ nào nhận, hay máy thợ treo giữa lúc đọc — RapidOCR
     chưa có trần thời gian) → `loi` (CAU_QUA_GIO) kèm sự kiện `viec`; máy đang giữ báo về sau nhận 409 mat_viec. Dòng đang bị khóa bỏ
     qua → số việc."""
-    cac = phien.execute(select(M.Viec).where(M.Viec.loai == LOAI, M.Viec.trang_thai.in_(V.DANG_MO),
+    jobs = session.execute(select(M.Viec).where(M.Viec.loai == LOAI, M.Viec.trang_thai.in_(V.DANG_MO),
                                              M.Viec.tao_luc < func.now() - timedelta(seconds=GIU_GIAY))
                         .order_by(M.Viec.id).with_for_update(skip_locked=True)).scalars().all()
-    for v in cac:
-        v.trang_thai, v.xong_luc, v.han_thue, v.loi = 'loi', func.now(), None, CAU_QUA_GIO
-        V._phat(phien, v)
-    return len(cac)
+    for job in jobs:
+        job.trang_thai, job.xong_luc, job.han_thue, job.loi = 'loi', func.now(), None, CAU_QUA_GIO
+        V._phat(session, job)
+    return len(jobs)
 
 
-def don_tep(goc, giu, bay_gio=None):
-    """Xóa mọi tệp <2>/<2>/<sha> của thư mục tạm không có trong `giu` mà giờ sửa cũ hơn MOI_GIAY giây → số tệp đã xóa. Tên lạ, liên kết,
+def don_tep(root, keep, now=None):
+    """Xóa mọi tệp <2>/<2>/<sha> của thư mục tạm không có trong `keep` mà giờ sửa cũ hơn MOI_GIAY giây → số tệp đã xóa. Tên lạ, liên kết,
     thư mục bỏ qua; xóa không được thì lượt sau."""
-    bay_gio = time.time() if bay_gio is None else bay_gio
-    so = 0
-    for p in (Path(goc) / THU_MUC).glob('*/*/*'):
+    now = time.time() if now is None else now
+    removed = 0
+    for p in (Path(root) / THU_MUC).glob('*/*/*'):
         try:
-            st = os.lstat(p)
+            info = os.lstat(p)
         except OSError:
             continue
-        if not _SHA.fullmatch(p.name) or not stat.S_ISREG(st.st_mode) or p.name in giu or bay_gio - st.st_mtime < MOI_GIAY:
+        if not _SHA.fullmatch(p.name) or not stat.S_ISREG(info.st_mode) or p.name in keep or now - info.st_mtime < MOI_GIAY:
             continue
         try:
             p.unlink()
-            so += 1
+            removed += 1
         except OSError:
             pass
-    return so
+    return removed
 
 
-def don(nha_may, goc):
-    """Lượt dọn của máy làm việc: het_gio trong một giao dịch, rồi don_tep (goc None — chưa đặt kho tệp — thì chỉ het_gio) → số việc
+def don(session_factory, root):
+    """Lượt dọn của máy làm việc: het_gio trong một giao dịch, rồi don_tep (root None — chưa đặt kho tệp — thì chỉ het_gio) → số việc
     đã đặt lỗi."""
-    with nha_may.begin() as p:
-        n = het_gio(p)
-        giu = {r[0] for r in p.execute(SQL_DANG_DUNG)}
-    if goc is not None:
-        don_tep(goc, giu)
-    return n
+    with session_factory.begin() as p:
+        count = het_gio(p)
+        keep = {row[0] for row in p.execute(SQL_DANG_DUNG)}
+    if root is not None:
+        don_tep(root, keep)
+    return count

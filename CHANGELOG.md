@@ -160,6 +160,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Rust + nhiều chỗ gọi), khóa dict (`ma`/`phien`/`bao_cao`/`dau`…),
   sheet/cột sổ, câu lỗi và tên nhập từ `config`/`excel_io`/`ocr.review`.
 
+- Tên tiếng Anh đợt 35 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/viec_tam.py` chuyển định danh nội bộ sang tiếng
+  Anh (tham số `root`/`session`/`device_id`/`keep`/`now`/
+  `session_factory`, biến `jobs`/`job`/`removed`/`info`/
+  `row`/`count`). Không đổi tên file, hàm/hằng công khai
+  parity Rust (`THU_MUC`/`LOAI`/`GIU_GIAY`/`MOI_GIAY`/
+  `CAU_QUA_GIO`/`SQL_*`, `duong`/`tep_cua_viec`/
+  `chi_qua_phieu`/`het_gio`/`don_tep`/`don`), thư mục
+  `.viec_tam`, loại việc `doc_phieu`, câu SQL và câu lỗi.
+  Selector ánh xạ `viec_tam` sang test `doc_phieu`/
+  `lam_viec_rust` (glob cũ không khớp file nào).
+
 - Giao diện: lát i18n #1046 đợt 6 — chữ mặc định của thành phần dùng chung `NhacDocBanDo`
   (nhắc đọc bản đồ xong + Xem kết quả), `CotTheoNgay` (Theo ngày/Chọn ngày/Kết quả tìm/khe kéo
   cột), `SplitPane` (gợi ý khe kéo), `PrintFrame` (tên đọc Bản xem trước) và `HopInTo` + câu
