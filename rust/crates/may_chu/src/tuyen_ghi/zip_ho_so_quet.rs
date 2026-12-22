@@ -366,7 +366,8 @@ async fn giai_nen(tep_zip: &Path, ten_dv: &str, goc: &Path) -> Result<KqZip, Gia
             .is_some_and(|d| loi::py::casefold(d) == loi::py::casefold(loi::py::cat(&loi::py::nfc(ten_dv))));
     let mut tep = Vec::new();
     let mut bo = Vec::new();
-    for (i, t) in &muc {
+    let mut tong_thuc: u64 = 0;
+    for (chi_so, (i, t)) in muc.iter().enumerate() {
         let duong = if bo_goc {
             t.split_once('/').map_or(t.as_str(), |(_, s)| s).to_string()
         } else {
@@ -451,6 +452,23 @@ async fn giai_nen(tep_zip: &Path, ten_dv: &str, goc: &Path) -> Result<KqZip, Gia
             });
             continue;
         };
+        // #1029: tổng byte thực đã vào kho + mục này vượt trần tổng ZIP_TOI_DA_TONG (kiem_zip chỉ xét header khai
+        // báo): bỏ mục này và mọi mục còn lại, không giải nén tiếp — như bản Python ho_so_quet.giai_nen_zip.
+        if vuot_tran_tong(tong_thuc, co as u64, ZIP_TOI_DA_TONG) {
+            let ly_do = "tổng dung lượng giải nén của ZIP vượt trần".to_string();
+            bo.push(BoQua {
+                ten: t.clone(),
+                ly_do: ly_do.clone(),
+            });
+            for (_, t_con) in &muc[chi_so + 1..] {
+                bo.push(BoQua {
+                    ten: t_con.clone(),
+                    ly_do: ly_do.clone(),
+                });
+            }
+            break;
+        }
+        tong_thuc += co as u64;
         kho::nhan_tu_tep(goc, &sha, &tam_p)
             .await
             .map_err(|_| GiaiNen::Loi500("không ghi được vào kho tệp"))?;
@@ -459,6 +477,11 @@ async fn giai_nen(tep_zip: &Path, ten_dv: &str, goc: &Path) -> Result<KqZip, Gia
         tep.push((duong, sha, co));
     }
     Ok(KqZip { tep, bo })
+}
+
+/// Tổng byte thực cộng dồn + một mục nữa có vượt trần tổng giải nén không (#1029; bằng trần thì chưa vượt).
+fn vuot_tran_tong(tong_thuc: u64, co_muc: u64, tran: u64) -> bool {
+    tong_thuc.saturating_add(co_muc) > tran
 }
 
 /// `ingest.check_zip`: Ok(None) = chấp nhận; Ok(Some([lỗi…])) = từ chối; Err(()) = mở không được (gọi lại báo 500).
@@ -637,5 +660,18 @@ async fn ghi_db(app: &UngDung, dau: &Parts, id: i64, loai: &str, ten_dv: &str, t
     match serde_json::to_vec(&ra) {
         Ok(b) => tra_loi::cua_tuyen(app, dau, StatusCode::OK, b),
         Err(_) => loi_500(app, dau, TEN, "không viết được JSON"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::vuot_tran_tong;
+
+    #[test]
+    fn tran_tong_byte_thuc() {
+        // #1029: bằng trần thì qua, hơn trần một byte thì bỏ; cộng tràn số không lọt.
+        assert!(!vuot_tran_tong(8, 7, 15));
+        assert!(vuot_tran_tong(8, 8, 15));
+        assert!(vuot_tran_tong(u64::MAX, 1, u64::MAX));
     }
 }
