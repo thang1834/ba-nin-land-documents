@@ -514,6 +514,21 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `test_*so_xlsx*.py` không khớp file nào. Tên file,
    hàm công khai `so`/`main`, khóa thuộc tính sheet,
    nhãn chỗ lệch và câu in giữ nguyên.
+   Đợt 54 (22/12/2026): `trung_tam/phan_loai_phu.py` —
+   định danh nội bộ sang tiếng Anh (`_TAB_COLUMNS`/
+   `_TAB_WIDTHS`, `_IN_LIST`/`_NOT_FOUND`/`_OUTSIDE`,
+   `_text`/`_force_text`/`_header_columns`, tham số
+   `data`/`inside`/`outside`/`records`, biến `found`/
+   `records_found`/`header_row`/`columns`/`row`/`code`/
+   `cell`/`column`/`new_value`/`status`/`buffer`); selector
+   ánh xạ `phan_loai_phu` sang test `phan_loai_sheet`/
+   `phu_rust` thay glob `test_*phan_loai_phu*.py` không
+   khớp file nào. Tên file, hàm công khai `phu`/`main`,
+   hằng công khai parity Rust (`COT_MA`/`COT_SUA`/
+   `COT_HO_SO`/`TAB_QUY_CHU`/`TO_VANG`/`CHU_QUY_CHU`),
+   khóa JSON vào (`can`/`ngoai`/`ho_so`), khóa kết quả
+   (`o`/`thua`/`thieu`/`ho_so`), tên cột/tab và chữ
+   trạng thái trên sheet giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

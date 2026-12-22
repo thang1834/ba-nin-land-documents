@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 54 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/phan_loai_phu.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_TAB_COLUMNS`/`_TAB_WIDTHS`,
+  `_IN_LIST`/`_NOT_FOUND`/`_OUTSIDE`, `_text`/
+  `_force_text`/`_header_columns`, tham số `data`/
+  `inside`/`outside`/`records`, biến `found`/`code`/
+  `cell`/`column`/`status`/`buffer`); selector ánh xạ
+  `phan_loai_phu` sang test `phan_loai_sheet`/`phu_rust`
+  thay glob `test_*phan_loai_phu*.py` không khớp file
+  nào. Không đổi tên file, hàm/hằng công khai parity
+  Rust, khóa JSON vào/kết quả, tên cột/tab hay chữ
+  trạng thái trên sheet.
 - Tên tiếng Anh đợt 51 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/so_xlsx.py` chuyển định danh nội bộ sang
   tiếng Anh (`MAX_PRINTED`/`STYLE_ATTRIBUTES`,

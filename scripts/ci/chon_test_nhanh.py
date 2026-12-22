@@ -33,6 +33,7 @@ TU_KHOA = {
     "loi": ["bao_mat", "ban_sao_may_quan_tri"],
     "so_xlsx": ["phu_rust"],
     "dau_tep": ["dau_tai_ve"],
+    "phan_loai_phu": ["phan_loai_sheet", "phu_rust"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
