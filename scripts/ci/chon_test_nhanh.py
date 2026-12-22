@@ -17,7 +17,10 @@ import argparse, json, subprocess, sys
 # cap_dia_ban: glob test_*cap_dia_ban*.py không khớp — chữ thôn/TDP kiểm qua báo cáo/quản trị địa bàn, đợt 45;
 # dau_tep: glob test_*dau_tep*.py không khớp — header tên file kiểm ở test_dau_tai_ve, đợt 49;
 # so_xlsx: glob test_*so_xlsx*.py không khớp — phép so xlsx kiểm qua test phủ Rust, đợt 51;
-# ung_dung: glob test_*ung_dung*.py không khớp — dựng app kiểm qua test bảo mật/cấu hình, đợt 58)
+# ung_dung: glob test_*ung_dung*.py không khớp — dựng app kiểm qua test bảo mật/cấu hình, đợt 58;
+# doi_chieu_chu: glob test_*doi_chieu_chu*.py không khớp — bảng đối chiếu chủ kiểm qua test chu_don, đợt 76)
+# trang_dau: glob test_*trang_dau*.py không khớp — trang đầu kiểm ở test bản app, đợt 70)
+# csdl: glob test_*csdl*.py không khớp — cổng phiên/thoát LIKE kiểm qua test chặn cạn bể/thoát LIKE, đợt 69)
 TU_KHOA = {
     "ban_do": ["ban_do", "trang_thai_don"], "viec": ["viec", "cua_rust"],
     "tho": ["tho", "cua_rust"], "tiep_nhan": ["tiep_nhan"],
@@ -36,9 +39,21 @@ TU_KHOA = {
     "dau_tep": ["dau_tai_ve"],
     "phan_loai_phu": ["phan_loai_sheet", "phu_rust"],
     "ung_dung": ["bao_mat", "cau_hinh"],
+    # quan_tri_xoa: glob test_*quan_tri_xoa*.py chỉ khớp test cửa Rust —
+    # tuyến Hạn lưu kiểm thêm qua test xoa_ho_so (đợt 88 #1045)
+    "quan_tri_xoa": ["quan_tri_xoa", "xoa_ho_so"],
+    "doi_chieu_chu": ["chu_don"],
+    "su_kien": ["dong_bo", "cua_rust_su_kien"],
+    "trang_dau": ["ban_app"],
+    "csdl": ["chan_can_be", "thoat_like"],
     # dong_bo_tdp: glob test_*dong_bo_tdp*.py không khớp — đồng bộ TDP kiểm
     # qua test_dong_bo + trạng thái đơn (đợt 52)
     "dong_bo_tdp": ["dong_bo", "trang_thai_don"],
+    # goi_ma (routers): tuyến bộ Rust máy thợ kiểm ở test ban_tho (đợt 95)
+    "goi_ma": ["goi_ma", "ban_tho"],
+    # tripod: glob test_*tripod*.py chỉ khớp test cửa Rust, trạng thái tripod
+    # trong CSDL kiểm qua hai tiến trình (đợt 61)
+    "tripod": ["tripod", "hai_tien_trinh"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github

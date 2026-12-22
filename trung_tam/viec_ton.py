@@ -6,10 +6,10 @@ gì; trang hỏi lúc mở, khi đổi địa bàn, khi có sự kiện liên qu
   nghe thấy gần nhất. KHÔNG trả tên máy / id / chủ máy: người thường chỉ cần biết việc OCR có được nhận không (danh sách máy thợ là
   tuyến của quản trị viên — GET /quan-tri/may-tho). Máy thợ ghi lần dùng cuối tối đa 5 phút một lần (xac_thuc.CHAM_DUNG_CUOI) nên máy vừa
   tắt còn được coi là sống thêm 5–10 phút.
-- viec: số việc đang chờ / đang làm của địa bàn (bỏ việc nền VIEC_NEN máy chủ tự xếp) + việc đang mở do CHÍNH người gọi xếp
-  (`so_cua_toi` đếm đủ, `cua_toi` chỉ SO_VIEC_CUA_TOI việc mới nhất — giao diện đếm theo so_cua_toi); `anh_cho` = việc ảnh / PDF / OCR
+- viec: số việc đang chờ / đang làm của địa bàn (bỏ việc nền BACKGROUND_JOB_TYPES máy chủ tự xếp) + việc đang mở do CHÍNH người gọi xếp
+  (`so_cua_toi` đếm đủ, `cua_toi` chỉ MAX_MY_JOBS việc mới nhất — giao diện đếm theo so_cua_toi); `anh_cho` = việc ảnh / PDF / OCR
   cho máy thợ (viec.LOAI_ANH_MAY_THO — trừ doc_bia còn là việc nền máy chủ; GĐ A đẩy ảnh sang máy thợ 01/12/2026) đang chờ — không nằm trong `cho` (việc nền), máy thợ tắt thì tăng.
-- ton: hồ sơ Tiếp nhận chưa chuyển (đang chụp, chờ chuyển, trùng mã, lỗi chuyển — tiep_nhan.chua_chuyen) nhận từ NGAY_TON_TIEP_NHAN
+- ton: hồ sơ Tiếp nhận chưa chuyển (đang chụp, chờ chuyển, trùng mã, lỗi chuyển — tiep_nhan.chua_chuyen) nhận từ INTAKE_BACKLOG_DAYS
   ngày trước trở về trước, kèm tổng chưa chuyển; dòng Chưa kiểm của bảng ra_soat.xlsx ở mọi phiên OCR của địa bàn (như trang Tiến độ —
   bảng ra_soat_moi_… dựng lại không tính); báo cáo Bước 5 CHỜ BÀN GIAO = chưa đánh dấu đã bàn giao VÀ còn ít nhất một hồ sơ chưa có
   trong sổ bàn giao (báo cáo xuất lại rồi bàn giao bản sau thì bản trước không còn tính — không thì huy hiệu không bao giờ về 0)."""
@@ -27,10 +27,10 @@ from trung_tam import tiep_nhan as TN
 from trung_tam import viec as V
 from trung_tam.routers.tien_do_bao_cao_ngay import LOAI_VIEC_SHEET
 
-NGAY_TON_TIEP_NHAN = 3                  # hồ sơ Tiếp nhận nhận từ chừng này ngày trước mà chưa chuyển vào OCR: tính là tồn
-VIEC_NEN = (so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA, TN.LOAI_VIEC_GT, LOAI_VIEC_SHEET, TN.LOAI_VIEC_XOA_ANH, *V.LOAI_ANH)     # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)
-SO_VIEC_CUA_TOI = 5
-CHUA_CHUYEN = ('dang_chup', *TN.CHO)
+INTAKE_BACKLOG_DAYS = 3                  # hồ sơ Tiếp nhận nhận từ chừng này ngày trước mà chưa chuyển vào OCR: tính là tồn
+BACKGROUND_JOB_TYPES = (so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA, TN.LOAI_VIEC_GT, LOAI_VIEC_SHEET, TN.LOAI_VIEC_XOA_ANH, *V.LOAI_ANH)     # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)
+MAX_MY_JOBS = 5
+UNCONVERTED_STATUSES = ('dang_chup', *TN.CHO)
 # Mã hồ sơ của các báo cáo chưa đánh dấu bàn giao (kiem.ho_so {mã: …}); chỉ lấy khóa, không kéo cả `kiem`
 _PENDING_REPORT_CODES = text("""
     SELECT bc.id, k.ma
@@ -49,19 +49,19 @@ def _worker_status(session):
 
 def _jobs(session, locality_id, user_id):
     open_jobs = session.execute(select(M.Viec.id, M.Viec.loai, M.Viec.trang_thai, M.Viec.tien_do, M.Viec.nguoi_tao_id)
-                       .where(M.Viec.dia_ban_id == locality_id, M.Viec.trang_thai.in_(V.DANG_MO), M.Viec.loai.notin_(VIEC_NEN))
+                       .where(M.Viec.dia_ban_id == locality_id, M.Viec.trang_thai.in_(V.DANG_MO), M.Viec.loai.notin_(BACKGROUND_JOB_TYPES))
                        .order_by(M.Viec.id.desc())).all()
     mine = [{'id': job.id, 'loai': job.loai, 'trang_thai': job.trang_thai, 'tien_do': job.tien_do} for job in open_jobs if job.nguoi_tao_id == user_id]
     waiting_images = session.execute(select(func.count()).select_from(M.Viec).where(
         M.Viec.dia_ban_id == locality_id, M.Viec.trang_thai == 'cho', M.Viec.loai.in_(V.LOAI_ANH_MAY_THO))).scalar()
     return {'cho': sum(1 for job in open_jobs if job.trang_thai == 'cho'), 'dang_lam': sum(1 for job in open_jobs if job.trang_thai == 'dang_lam'),
-            'so_cua_toi': len(mine), 'cua_toi': mine[:SO_VIEC_CUA_TOI], 'anh_cho': waiting_images}       # số đếm đủ; danh sách chỉ SO_VIEC_CUA_TOI việc mới nhất
+            'so_cua_toi': len(mine), 'cua_toi': mine[:MAX_MY_JOBS], 'anh_cho': waiting_images}       # số đếm đủ; danh sách chỉ MAX_MY_JOBS việc mới nhất
 
 
 def _intake_backlog(session, locality_id):
-    cutoff = TN.hom_nay() - timedelta(days=NGAY_TON_TIEP_NHAN)
+    cutoff = TN.hom_nay() - timedelta(days=INTAKE_BACKLOG_DAYS)
     total, backlog = session.execute(select(func.count(), func.count().filter(M.TnHoSo.ngay <= cutoff))
-                              .where(M.TnHoSo.dia_ban_id == locality_id, M.TnHoSo.trang_thai.in_(CHUA_CHUYEN))).one()
+                              .where(M.TnHoSo.dia_ban_id == locality_id, M.TnHoSo.trang_thai.in_(UNCONVERTED_STATUSES))).one()
     return backlog, total
 
 
@@ -86,5 +86,5 @@ def _pending_reports(session, locality_id):
 def tinh(session, locality_id, user_id):
     backlog, total = _intake_backlog(session, locality_id)
     return {'may_tho': _worker_status(session), 'viec': _jobs(session, locality_id, user_id),
-            'ton': {'tiep_nhan': backlog, 'tiep_nhan_tong': total, 'so_ngay': NGAY_TON_TIEP_NHAN,
+            'ton': {'tiep_nhan': backlog, 'tiep_nhan_tong': total, 'so_ngay': INTAKE_BACKLOG_DAYS,
                     'chua_kiem': _unchecked_rows(session, locality_id), 'bao_cao': _pending_reports(session, locality_id)}}
