@@ -39,6 +39,9 @@ TU_KHOA = {
     "dau_tep": ["dau_tai_ve"],
     "phan_loai_phu": ["phan_loai_sheet", "phu_rust"],
     "ung_dung": ["bao_mat", "cau_hinh"],
+    # quan_tri_xoa: glob test_*quan_tri_xoa*.py chỉ khớp test cửa Rust —
+    # tuyến Hạn lưu kiểm thêm qua test xoa_ho_so (đợt 88 #1045)
+    "quan_tri_xoa": ["quan_tri_xoa", "xoa_ho_so"],
     "doi_chieu_chu": ["chu_don"],
     "su_kien": ["dong_bo", "cua_rust_su_kien"],
     "trang_dau": ["ban_app"],
@@ -46,6 +49,8 @@ TU_KHOA = {
     # dong_bo_tdp: glob test_*dong_bo_tdp*.py không khớp — đồng bộ TDP kiểm
     # qua test_dong_bo + trạng thái đơn (đợt 52)
     "dong_bo_tdp": ["dong_bo", "trang_thai_don"],
+    # goi_ma (routers): tuyến bộ Rust máy thợ kiểm ở test ban_tho (đợt 95)
+    "goi_ma": ["goi_ma", "ban_tho"],
     # tripod: glob test_*tripod*.py chỉ khớp test cửa Rust, trạng thái tripod
     # trong CSDL kiểm qua hai tiến trình (đợt 61)
     "tripod": ["tripod", "hai_tien_trinh"],

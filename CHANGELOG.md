@@ -33,6 +33,81 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   khai parity Rust, khóa properties Drive, cột bảng
   `sheet_nho`, khóa JSON, tên khóa chung hay hành vi
   đồng bộ/chia sẻ Sheet.
+- Tên tiếng Anh đợt 99 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/nhap_don_phieu.py` chuyển định
+  danh nội bộ sang tiếng Anh
+  (`MAX_CONCURRENT_READS`/`READ_WAIT_SECONDS`/
+  `_READ_SEMAPHORE`, `_form_module`/`_render_form`/
+  `_form_html`/`_ReadForm`/`_read_form`, tham số
+  `payload`/`user`/`session`/`files`, biến `document`/
+  `name`/`pdf_name`/`core`/`form`/`file_streams`/
+  `result`/`error`); selector glob
+  `test_*nhap_don_phieu*.py` đã khớp test riêng nên
+  không cần ánh xạ. Không đổi tên file, route, tên
+  handler, trường thân/multipart, khóa JSON, trần đọc
+  đồng thời/chờ, câu lỗi hay hành vi in/đọc phiếu.
+- Tên tiếng Anh đợt 96 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/so_sach.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_require_access`, tham số `session`/
+  `user`/`locality_id`/`permission`/`payload`/`replay`,
+  biến `done_list`/`source`/`store`/`handover`/`rows`/
+  `reports`/`name`/`details`/`row`/`cached`/`code`/
+  `entry`/`day`/`count`); selector glob
+  `test_*so_sach*.py` đã khớp test riêng nên không cần
+  ánh xạ. Không đổi tên file, tuyến/hàm endpoint, lớp/
+  trường thân yêu cầu, tham số truy vấn `bao_cao`, khóa
+  JSON, quyền xem/sửa, Idempotency-Key hay hành vi hai sổ.
+- Tên tiếng Anh đợt 95 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/goi_ma.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_NOT_RELEASED`, tham số phụ thuộc
+  `_user`, biến `package`/`bundle`/`metadata`/`result`/
+  `key`/`part`/`entry`); selector ánh xạ `goi_ma` sang
+  test `goi_ma`/`ban_tho` để phủ tuyến bộ Rust máy thợ.
+  Không đổi tên file, tuyến/handler, tham số đường dẫn
+  `loai`/`ten`/`ban`, khóa JSON, header hay câu lỗi.
+- Tên tiếng Anh đợt 93 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/quan_tri_ban_do.py` chuyển định
+  danh nội bộ sang tiếng Anh (`CODE_QUERY`/
+  `SET_COLOR_PATTERN`, `_require_locality`, tham số
+  `session`/`user`/`payload`, biến `locality`/`job`/
+  `sheet_number`); selector glob
+  `test_*quan_tri_ban_do*.py` đã khớp test riêng nên
+  không cần ánh xạ. Không đổi tên file, route, tên
+  handler, lớp/trường thân gửi, tham số truy vấn
+  `ma`/`da_thay`, khóa JSON, quyền quản trị, câu lỗi
+  hay hành vi quản trị bộ bản đồ.
+- Tên tiếng Anh đợt 90 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/nhat_ky.py` chuyển định danh nội bộ
+  sang tiếng Anh (`_filters`/`Filters`, tham số phụ thuộc
+  `filters`/`user`/`session`, biến `conditions`/`query`/
+  `row`/`total`/`content`/`row_count`/`key`/`value`/
+  `filename`); selector glob `test_*nhat_ky*.py` đã khớp
+  test nhật ký riêng nên không cần ánh xạ. Không đổi tên
+  file, tên handler, tham số truy vấn bộ lọc, khóa JSON,
+  header `Cache-Control: private, no-store` hay hành vi
+  nhật ký quản trị.
+- Tên tiếng Anh đợt 88 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/quan_tri_xoa.py` chuyển định danh nội
+  bộ sang tiếng Anh (`DeleteRecordRequest`/
+  `DeleteDeliveredImagesRequest`, `_require_locality`/
+  `_after_delete`, tham số `payload`/`background`/`user`/
+  `session`, biến `code`/`open_job`/`counts`/`kept_note`/
+  `store`/`summary`); selector ánh xạ `quan_tri_xoa` sang
+  test `quan_tri_xoa` + `xoa_ho_so`. Không đổi tên file,
+  tên handler, đường dẫn, trường thân `ma`/`ly_do`/`thu`,
+  khóa JSON, mã/câu lỗi hay hành vi xóa/xem trước.
+- Tên tiếng Anh đợt 85 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/ban_app.py` chuyển định danh nội bộ
+  sang tiếng Anh (`MANIFEST_NAME`/`MEDIA_TYPES`/
+  `PLATFORM_RE`/`TEST_SUFFIX`, tham số `version`/
+  `platform`, biến `root`/`directory`/`manifest`/
+  `installer`/`candidates`/`channel_platform`/`release`/
+  `published_platform`/`payload`); selector glob
+  `test_*ban_app*.py` đã khớp test riêng nên không cần
+  ánh xạ. Không đổi tên file, hàm/hằng công khai
+  `so_ban`/`doc_ban`/`NEN_WINDOWS`/`NEN_ANDROID`, tuyến/
+  tham số `nen`/`ban`/`kenh`/`ten`, khóa ban.json, khóa
+  trả về Tauri/Android hay hành vi tự cập nhật.
 - Tên tiếng Anh đợt 77 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/kiem_trung.py` chuyển định danh nội
   bộ sang tiếng Anh (`_check`, tham số `session`/`user`/
