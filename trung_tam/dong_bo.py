@@ -35,31 +35,31 @@ KHOA_SU_KIEN = 731_420_001          # số khóa tư vấn riêng cho việc ph�
 
 
 # ------------------------------------------------------------------------------------------------------------ 1. khóa lạc quan
-def _con_khong(phien, mo_hinh, id_, ra_json):
-    hien = phien.execute(select(mo_hinh).where(mo_hinh.id == id_).execution_options(populate_existing=True)).scalar()
-    if hien is None:
+def _raise_conflict(session, model, id_, to_json):
+    current = session.execute(select(model).where(model.id == id_).execution_options(populate_existing=True)).scalar()
+    if current is None:
         raise LoiApi(404, KHONG_CO, 'Không có bản ghi này (có thể đã bị xóa).')
-    raise LoiApi(409, DU_LIEU_DOI, 'Dữ liệu vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.', hien_tai=ra_json(hien))
+    raise LoiApi(409, DU_LIEU_DOI, 'Dữ liệu vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.', hien_tai=to_json(current))
 
 
-def cap_nhat(phien, mo_hinh, id_, phien_ban_doc, thay_doi, ra_json):
-    """→ bản ghi sau khi sửa. ra_json(bản ghi) → dict gửi app (dùng cho `hien_tai` của 409)."""
-    kq = phien.execute(update(mo_hinh).where(mo_hinh.id == id_, mo_hinh.phien_ban == phien_ban_doc)
-                       .values(**thay_doi, phien_ban=mo_hinh.phien_ban + 1, sua_luc=func.now())
-                       .returning(mo_hinh.id))
-    if kq.scalar() is None:
-        _con_khong(phien, mo_hinh, id_, ra_json)
-    return phien.execute(select(mo_hinh).where(mo_hinh.id == id_).execution_options(populate_existing=True)).scalar_one()
+def cap_nhat(session, model, id_, read_version, changes, to_json):
+    """→ bản ghi sau khi sửa. to_json(bản ghi) → dict gửi app (dùng cho `hien_tai` của 409)."""
+    result = session.execute(update(model).where(model.id == id_, model.phien_ban == read_version)
+                       .values(**changes, phien_ban=model.phien_ban + 1, sua_luc=func.now())
+                       .returning(model.id))
+    if result.scalar() is None:
+        _raise_conflict(session, model, id_, to_json)
+    return session.execute(select(model).where(model.id == id_).execution_options(populate_existing=True)).scalar_one()
 
 
-def xoa(phien, mo_hinh, id_, phien_ban_doc, ra_json):
+def xoa(session, model, id_, read_version, to_json):
     """Xóa bản ghi đúng phiên bản app đã đọc → bản ghi vừa xóa (để ghi nhật ký `truoc`). Lệch → 409, không có → 404."""
-    cu = phien.execute(select(mo_hinh).where(mo_hinh.id == id_, mo_hinh.phien_ban == phien_ban_doc).with_for_update()).scalar()
-    if cu is None:
-        _con_khong(phien, mo_hinh, id_, ra_json)
-    phien.delete(cu)
-    phien.flush()
-    return cu
+    existing = session.execute(select(model).where(model.id == id_, model.phien_ban == read_version).with_for_update()).scalar()
+    if existing is None:
+        _raise_conflict(session, model, id_, to_json)
+    session.delete(existing)
+    session.flush()
+    return existing
 
 
 # ------------------------------------------------------------------------------------------------------------ 2. chống gửi trùng
@@ -72,61 +72,61 @@ class YeuCauLap:
 
 async def doc_khoa_lap(request: Request):
     """Dependency (đọc thân yêu cầu nên là async; Starlette nhớ thân, FastAPI đọc lại được): khóa + băm phương thức, đường, thân."""
-    khoa = request.headers.get(HEADER_KHOA_LAP)
-    if khoa is None:
+    key = request.headers.get(HEADER_KHOA_LAP)
+    if key is None:
         return YeuCauLap(None)
-    khoa = khoa.strip()
-    if not khoa or len(khoa) > KHOA_LAP_TOI_DA:
+    key = key.strip()
+    if not key or len(key) > KHOA_LAP_TOI_DA:
         raise LoiApi(422, DU_LIEU_SAI, f'{HEADER_KHOA_LAP} phải có 1–{KHOA_LAP_TOI_DA} ký tự.')
-    than = await request.body()
-    bam = hashlib.sha256(f'{request.method} {request.url.path}\n'.encode() + than).hexdigest()
-    return YeuCauLap(khoa, bam)
+    body = await request.body()
+    digest = hashlib.sha256(f'{request.method} {request.url.path}\n'.encode() + body).hexdigest()
+    return YeuCauLap(key, digest)
 
 
 KHOA_LAP = Depends(doc_khoa_lap)
 
 
-def lap_lai(phien, ai, lap):
+def lap_lai(session, actor, replay):
     """Gọi đầu tuyến ghi (sau khi kiểm quyền). → JSONResponse của lần đầu nếu đây là lần gửi lại; None thì làm việc như thường."""
-    if not lap.khoa:
+    if not replay.khoa:
         return None
-    phien.execute(delete(M.KhoaLap).where(M.KhoaLap.nguoi_dung_id == ai.nguoi.id, M.KhoaLap.tao_luc < func.now() - GIU_KHOA_LAP))
-    lap.id = phien.execute(pg_insert(M.KhoaLap)
-                           .values(nguoi_dung_id=ai.nguoi.id, khoa=lap.khoa, bam_than=lap.bam, ma_http=0)
+    session.execute(delete(M.KhoaLap).where(M.KhoaLap.nguoi_dung_id == actor.nguoi.id, M.KhoaLap.tao_luc < func.now() - GIU_KHOA_LAP))
+    replay.id = session.execute(pg_insert(M.KhoaLap)
+                           .values(nguoi_dung_id=actor.nguoi.id, khoa=replay.khoa, bam_than=replay.bam, ma_http=0)
                            .on_conflict_do_nothing(index_elements=['nguoi_dung_id', 'khoa'])
                            .returning(M.KhoaLap.id)).scalar()
-    if lap.id is not None:
+    if replay.id is not None:
         return None
-    cu = phien.execute(select(M.KhoaLap).where(M.KhoaLap.nguoi_dung_id == ai.nguoi.id, M.KhoaLap.khoa == lap.khoa)).scalar_one()
-    if cu.bam_than != lap.bam:
+    existing = session.execute(select(M.KhoaLap).where(M.KhoaLap.nguoi_dung_id == actor.nguoi.id, M.KhoaLap.khoa == replay.khoa)).scalar_one()
+    if existing.bam_than != replay.bam:
         raise LoiApi(422, 'khoa_lap_khac', 'Khóa gửi lại này đã dùng cho một thao tác khác — app phải sinh khóa mới cho mỗi thao tác.')
-    return JSONResponse(cu.than_phan_hoi, status_code=cu.ma_http, headers={'Idempotent-Replayed': 'true'})
+    return JSONResponse(existing.than_phan_hoi, status_code=existing.ma_http, headers={'Idempotent-Replayed': 'true'})
 
 
-def tra_loi(phien, lap, ma_http, than):
+def tra_loi(session, replay, status_code, body):
     """Cuối tuyến ghi: lưu phản hồi vào chỗ đã giữ (cùng giao dịch) → JSONResponse."""
-    if lap.khoa and lap.id is not None:
-        phien.execute(update(M.KhoaLap).where(M.KhoaLap.id == lap.id).values(ma_http=ma_http, than_phan_hoi=than))
-    return JSONResponse(than, status_code=ma_http)
+    if replay.khoa and replay.id is not None:
+        session.execute(update(M.KhoaLap).where(M.KhoaLap.id == replay.id).values(ma_http=status_code, than_phan_hoi=body))
+    return JSONResponse(body, status_code=status_code)
 
 
 # ------------------------------------------------------------------------------------------------------------ 3. sự kiện
-def phat(phien, loai, doi_tuong, doi_tuong_id=None, dia_ban_id=None, du_lieu=None):
+def phat(session, kind, target, target_id=None, dia_ban_id=None, data=None):
     """Thêm một sự kiện trong giao dịch hiện tại (khóa tư vấn giữ tới commit — xem đầu file)."""
-    phien.execute(text('SELECT pg_advisory_xact_lock(:k)'), {'k': KHOA_SU_KIEN})
-    phien.add(M.SuKien(loai=loai, doi_tuong=doi_tuong, doi_tuong_id=None if doi_tuong_id is None else str(doi_tuong_id),
-                       dia_ban_id=dia_ban_id, du_lieu=du_lieu))
+    session.execute(text('SELECT pg_advisory_xact_lock(:k)'), {'k': KHOA_SU_KIEN})
+    session.add(M.SuKien(loai=kind, doi_tuong=target, doi_tuong_id=None if target_id is None else str(target_id),
+                       dia_ban_id=dia_ban_id, du_lieu=data))
 
 
-def doc_su_kien(phien, ai, tu, gioi_han=200):
-    """Sự kiện id > tu mà người này được thấy (admin: mọi sự kiện; nhân viên: sự kiện chung + địa bàn có quyền — đọc quyền mỗi lần,
+def doc_su_kien(session, actor, after_id, limit=200):
+    """Sự kiện id > after_id mà người này được thấy (admin: mọi sự kiện; nhân viên: sự kiện chung + địa bàn có quyền — đọc quyền mỗi lần,
     bỏ quyền là thôi nhận ngay), tăng dần theo id."""
-    cau = select(M.SuKien).where(M.SuKien.id > tu).order_by(M.SuKien.id).limit(gioi_han)
-    if not ai.la_admin:
-        co_quyen = select(M.QuyenDiaBan.dia_ban_id).where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id)
-        cau = cau.where((M.SuKien.dia_ban_id.is_(None)) | (M.SuKien.dia_ban_id.in_(co_quyen)))
-    return phien.execute(cau).scalars().all()
+    query = select(M.SuKien).where(M.SuKien.id > after_id).order_by(M.SuKien.id).limit(limit)
+    if not actor.la_admin:
+        permitted = select(M.QuyenDiaBan.dia_ban_id).where(M.QuyenDiaBan.nguoi_dung_id == actor.nguoi.id)
+        query = query.where((M.SuKien.dia_ban_id.is_(None)) | (M.SuKien.dia_ban_id.in_(permitted)))
+    return session.execute(query).scalars().all()
 
 
-def id_su_kien_moi_nhat(phien):
-    return phien.execute(select(func.coalesce(func.max(M.SuKien.id), 0))).scalar_one()
+def id_su_kien_moi_nhat(session):
+    return session.execute(select(func.coalesce(func.max(M.SuKien.id), 0))).scalar_one()
