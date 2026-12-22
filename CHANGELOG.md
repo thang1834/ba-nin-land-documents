@@ -32,10 +32,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 - Sửa Kiểm tổng #745 (22/12/2026): pip-audit bỏ qua
   `CVE-2026-137940` của Pillow 13.0.0 kèm lý do/ngày
-  ở cả `kiem.yml` và `quet-bao-mat.yml` vì bản vá
-  13.1.0 chưa phát hành và repo không dùng `ImageMath`;
-  test cấu hình khóa hai workflow khớp nhau và ghi điều
-  kiện gỡ ignore khi nâng Pillow. Rà soát tĩnh toàn cây
+  ở `quet-bao-mat.yml` vì bản vá 13.1.0 chưa phát
+  hành và repo không dùng `ImageMath`; test cấu hình
+  khóa ignore + điều kiện gỡ khi nâng Pillow. Phần
+  ignore tương ứng trong `kiem.yml` tách khỏi PR
+  #1336: đó là workflow cổng nên Kiểm nhanh #630 đỏ
+  CẦN KIỂM TỔNG theo thiết kế, chờ PR riêng + Kiểm
+  tổng thay vì làm yếu selector. Rà soát tĩnh toàn cây
   tìm thêm 8 nhóm tham chiếu cũ sót sau các đợt đổi tên
   tiếng Anh và sửa hết: `TT._ma()` → `_modules()` ở
   router sổ theo dõi (mọi GET sổ theo dõi 500),
