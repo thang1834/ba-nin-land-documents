@@ -170,6 +170,10 @@ def chon(files):
             # generic chỉ tìm tests/may_chu_trung_tam nên không khớp file nào
             pytest.add("tests/test_kiem_tra_sheet_tdp.py")
             pytest.add("tests/test_doi_chieu_lech_tdp.py"); continue
+        if f == "trung_tam/kiem_office.py":
+            # kiểm zip-bomb Office: test ở gốc tests/, nhánh trung_tam generic
+            # chỉ tìm tests/may_chu_trung_tam nên không khớp file nào (đợt 46)
+            pytest.add("tests/test_kiem_office.py"); continue
         if f.startswith("trung_tam/"):
             stem = f.split("/")[-1].removesuffix(".py")
             for kw in TU_KHOA.get(stem, [stem]):
