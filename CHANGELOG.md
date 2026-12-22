@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 39 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/ve_tai.py` chuyển định danh nội bộ sang tiếng Anh
+  (`_NOW`/`_NO_SYNC`/`_ticket_hash`/`_TICKET_IN_PATH`, tham số
+  `session`/`kind`/`payload`/`ttl_seconds`/`ticket`/`start_byte`/
+  `target_type`/`target_id`/`user_id`/`match`); test cập nhật
+  `VT._ticket_hash`, comment parity Rust cập nhật theo, selector
+  Kiểm nhanh ánh xạ `ve_tai` sang test `goi_zip`/`hai_tien_trinh`/
+  `bao_cao` thay glob không khớp file nào. Giữ nguyên tên file,
+  hàm/lớp công khai parity Rust (`cap`/`doc`/`luot_moi`/
+  `AnVeTrongNhatKy`), cột/bảng `ve_tai`, khóa JSON trong vé và
+  hành vi cấp/đọc vé tải.
 - Tên tiếng Anh đợt 36 theo mô-đun (#1045, 22/12/2026):
   `scripts/ban_giao.py` đổi định danh nội bộ sang tiếng Anh
   (`_text`, `BACKUP_HINT`, `by_record`/`entries`/`report`/`records`/
