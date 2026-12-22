@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 71 theo mô-đun (#1045, 22/12/2026):
+  `trung_tam/routers/so_do.py` chuyển định danh nội bộ
+  sang tiếng Anh (`SQL_JOBS`, `_PG_STAT_BY_SORT`,
+  `_pool_stats`, tham số `user`/`session`, biến
+  `state`/`routes`/`waiting`/`oldest_wait_minutes`/
+  `running`/`lease_expired`/`rows`/`error`/`code`/
+  `reason`/`query`/`calls`/`total_ms`/`mean_ms`/
+  `max_ms`/`row_count`); selector glob
+  `test_*so_do*.py` đã khớp test riêng nên không cần
+  ánh xạ. Không đổi tên file, route, tham số truy vấn
+  `gioi_han`/`xep`, khóa JSON, hằng công khai
+  `SQL_PG_STAT`/`CAU_CHUA_CAI`/`CAU_CHUA_NAP`/
+  `CAU_KHONG_DOC`, câu báo hay hành vi số đo/truy vấn
+  chậm.
+
 - Tên tiếng Anh đợt 58 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/ung_dung.py` chuyển định danh nội bộ sang
   tiếng Anh (`CAC_ROUTER` → `ROUTERS`, tham số
