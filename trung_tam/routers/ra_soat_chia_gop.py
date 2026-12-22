@@ -294,7 +294,7 @@ async def nap(id_: int, request: Request, bang: str = '', ten: str = '', token: 
     if int(request.headers.get('content-length') or 0) > CO_BANG_TOI_DA:
         raise qua_lon
     await run_in_threadpool(nha, phien)                     # bảng gửi chậm thì không giữ kết nối CSDL trong lúc nhận
-    async with TL.than_tam(request, CO_BANG_TOI_DA, qua_lon, hau_to='.xlsx') as (tam, _co, _sha):   # #1029: tệp tạm, _nap đọc từ đĩa
+    async with TL.than_tam(request, CO_BANG_TOI_DA, qua_lon, suffix='.xlsx') as (tam, _co, _sha):   # #1029: tệp tạm, _nap đọc từ đĩa
         return await run_in_threadpool(_nap, phien, ai, _kho(request), id_, bang, ten_tep, token, tam)
 
 
