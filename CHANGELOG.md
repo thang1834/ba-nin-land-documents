@@ -29,6 +29,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `BANIN_LENH_RUST_TEP`/`BANIN_LENH_NHUONG`, tên lệnh Rust,
   mã nhường 75/76 và câu cảnh báo.
 
+- Giao diện: lát i18n #1046 đợt 6 — chữ mặc định của thành phần dùng chung `NhacDocBanDo`
+  (nhắc đọc bản đồ xong + Xem kết quả), `CotTheoNgay` (Theo ngày/Chọn ngày/Kết quả tìm/khe kéo
+  cột), `SplitPane` (gợi ý khe kéo), `PrintFrame` (tên đọc Bản xem trước) và `HopInTo` + câu
+  tiến độ `in-to.ts` (hộp In tờ bản đồ, khổ/hướng giấy, Hủy/In, lỗi và tiến độ dựng bản in) qua
+  24 khóa `chung.*` vi/en trong `ngon-ngu.ts`. Giữ nguyên câu máy chủ gửi, nhãn trang truyền
+  riêng (`mucNgay`/`tieuDe`) và nội dung bản in (tiêu đề tờ, thước tỷ lệ). Vitest
+  `ngon-ngu-che-do` thêm ca English cho lát này.
+
 - Tên tiếng Anh đợt 34 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/tai_len.py` chuyển định danh nội bộ sang tiếng
   Anh (`_validate`, tham số `model`/`path`/`limit`/
