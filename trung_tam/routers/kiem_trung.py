@@ -34,26 +34,26 @@ class HoiKiemTrung(BaseModel):
     bo_qua_tn: int | None = Field(default=None, ge=1)
 
 
-def _kiem(phien, ai, id_, ma, to_thua, cccd, bo_qua_don, bo_qua_tn):
-    if phien.get(M.DiaBan, id_) is None:
+def _check(session, user, locality_id, code, map_parcel, id_number, skip_form, skip_intake):
+    if session.get(M.DiaBan, locality_id) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(phien, ai, id_, 'xem')
+    kiem_quyen(session, user, locality_id, 'xem')
     try:
-        khoa = KT.chuan_khoa(ma, to_thua, cccd)
-    except KT.KhoaSai as e:
-        raise LoiApi(422, DU_LIEU_SAI, e.thong_bao, truong=e.truong) from None
-    return KT.kiem_trung(phien, ai, id_, khoa, {'don': bo_qua_don, 'tn': bo_qua_tn})
+        keys = KT.chuan_khoa(code, map_parcel, id_number)
+    except KT.KhoaSai as error:
+        raise LoiApi(422, DU_LIEU_SAI, error.thong_bao, truong=error.truong) from None
+    return KT.kiem_trung(session, user, locality_id, keys, {'don': skip_form, 'tn': skip_intake})
 
 
 @router.post('/dia-ban/{id_}/kiem-trung')
-def kiem_trung_than(id_: int, than: HoiKiemTrung, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    return _kiem(phien, ai, id_, than.ma, than.to_thua, than.cccd, than.bo_qua_don, than.bo_qua_tn)
+def kiem_trung_than(id_: int, body: HoiKiemTrung, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    return _check(session, user, id_, body.ma, body.to_thua, body.cccd, body.bo_qua_don, body.bo_qua_tn)
 
 
 @router.get('/dia-ban/{id_}/kiem-trung')
 def kiem_trung(id_: int, request: Request, ma: str = Query('', max_length=100), to_thua: str = Query('', max_length=40),
                bo_qua_don: int | None = Query(None, ge=1), bo_qua_tn: int | None = Query(None, ge=1),
-               ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+               user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     if 'cccd' in request.query_params:
         raise LoiApi(422, DU_LIEU_SAI, 'Số CCCD gửi trong thân yêu cầu POST, không để trong địa chỉ.', truong='cccd')
-    return _kiem(phien, ai, id_, ma, to_thua, '', bo_qua_don, bo_qua_tn)
+    return _check(session, user, id_, ma, to_thua, '', bo_qua_don, bo_qua_tn)
