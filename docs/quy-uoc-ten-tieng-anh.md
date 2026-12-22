@@ -563,6 +563,26 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    hàm công khai `nhan`/`cac_khuc`/`than_tam`, lớp
    `Form`, trần thân, câu lỗi và hành vi nhận
    multipart/thân thô giữ nguyên.
+   Đợt 56 (22/12/2026): `trung_tam/goi_ma.py` — định
+   danh nội bộ sang tiếng Anh (tham số `version_text`/
+   `entries`/`root`/`file_path`/`hashes`/`text`/`archive`/
+   `bin_names`/`source_zip`/`output_dir`/`kind`, biến
+   `line`/`name`/`size`/`listing`/`match`/`listing_bytes`/
+   `mismatch`/`infos`/`total_size`/`compressed_size`/
+   `seen`/`key`/`files`/`version_bytes`/`python_stamp`/
+   `label`/`rust_stamp`/`code_zip`/`python_zip`/
+   `rust_zip`/`written`/`stack`/`target`/`new_info`/
+   `source`/`target_stream`/`chunk`/`digest`/
+   `description`/`kind_dir`/`part`); selector glob
+   `test_*goi_ma*.py` đã khớp test riêng nên không cần
+   ánh xạ. Tên file, hằng/hàm/lớp công khai (`DAU_*`/
+   `TEN_*`/`THU_MUC_RUST`/`DONG_KE`/`PHAN`/`TRAN_GOI_*`/
+   `LOAI`/`TEP`, `LoiGoi`/`loai_goi`/`ma_nguon`/
+   `dau_python`/`dau_python_thu_muc`/`sha256_tep`/
+   `ghi_ke_rust`/`doc_ke_rust`/`ke_rust`/`tach_goi`/
+   `doc_goi`), khóa goi.json (`loai`/`ma_nguon`/
+   `phien_ban_sha`/`tep`/`co`/`dau`/`chu_ky`), tên tệp
+   ZIP tách, trần gói và câu lỗi giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
