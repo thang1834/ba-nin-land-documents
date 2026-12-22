@@ -147,7 +147,7 @@ export const PHIM_DOI_TEN_O_MA = {
 
 /** Chữ thứ hai của phím nhảy trang `g` + chữ, theo mã trang (cố định để nhớ được; trang không có trong bảng thì không có phím). */
 export const CHU_TRANG: Record<string, string> = {
-  tien_do: 'i', luong_excel: 'e', so_theo_doi: 's', ban_do: 'b', ban_do_tv: 'v', nhap_don: 'n', tiep_nhan: 't', doi_ten_gcn: 'd', luong_ocr: 'o',
+  tien_do: 'i', luong_excel: 'e', so_theo_doi: 's', ban_do: 'b', nhap_don: 'n', tiep_nhan: 't', doi_ten_gcn: 'd', luong_ocr: 'o',
   ra_soat_ocr: 'r', huong_dan: 'h', quan_tri: 'q', cai_dat: 'c',
 }
 
