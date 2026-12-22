@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa Kiểm tổng #745 (22/12/2026): pip-audit bỏ qua
+  `CVE-2026-137940` của Pillow 13.0.0 kèm lý do/ngày
+  ở cả `kiem.yml` và `quet-bao-mat.yml` vì bản vá
+  13.1.0 chưa phát hành và repo không dùng `ImageMath`;
+  test cấu hình khóa hai workflow khớp nhau và ghi điều
+  kiện gỡ ignore khi nâng Pillow. Test đồng bộ sự kiện
+  cập nhật monkeypatch `Chuong._hoi` → `_poll` theo tên
+  tiếng Anh đợt 72. Chưa chạy lại Kiểm tổng/deploy.
+
 - Tên tiếng Anh đợt 91 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/routers/ra_soat_anh.py` chuyển định danh nội
   bộ sang tiếng Anh (`IMAGE_CACHE_SECONDS`/`DEFAULT_SIZE`,
