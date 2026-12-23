@@ -295,3 +295,13 @@ describe('cột theo ngày theo token bo góc (#1049)', () => {
     expect(cot).toContain('border-radius: var(--gtdd-bo-goc);')
   })
 })
+
+// Lát tiếp #1049 (23/12/2026): thanh trạng thái Rà soát OCR (ThanhTrangThai) còn bo góc
+// literal 8px — chuyển sang token --gtdd-bo-goc đúng giá trị cũ, không đổi hình.
+describe('thanh trạng thái rà soát theo token bo góc (#1049)', () => {
+  const thanh = doc('src', 'components', 'ra_soat_ocr', 'ThanhTrangThai.vue')
+  it('không còn bo góc literal 8 px, dùng token bo góc', () => {
+    expect(thanh).not.toMatch(/border-radius: (6|8|12)px/)
+    expect(thanh).toContain('border-radius: var(--gtdd-bo-goc);')
+  })
+})
