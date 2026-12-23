@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n khối App Bá Nin trang Cài đặt (#1046, 23/12/2026): chuỗi
+  của `KhoiApp.vue` + `khoi-app.ts` (Tài khoản/vai/quyền, Thư mục
+  Bá Nin + dòng trạng thái gói mã, App bản/Kiểm tra bản mới/Cập
+  nhật, câu lỗi dự phòng) qua 29 khóa `app.*` vi/en trong
+  `ngon-ngu.ts`; nhãn vai/quyền/gói mã nay là khóa, gọi `chu()`
+  lúc vẽ nên đổi ngôn ngữ không tải lại trang. Tiếng Việt mặc
+  định giữ nguyên từng chữ; câu máy chủ, tên người/địa bàn giữ
+  nguyên. Thêm 1 ca Vitest khóa hai ngôn ngữ.
+
 - Flake so-do-viec timeout 5000 ms (#1052, 23/12/2026): tuyến đọc
   `GET /api/v1/quan-tri/so-do` của cửa Rust thôi ghi số đo xuống
   PostgreSQL rồi đọc lại trong đường yêu cầu — mỗi lần đọc trước

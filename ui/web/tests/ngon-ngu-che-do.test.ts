@@ -72,6 +72,25 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('chung.khong_dung_duoc_ban_in', { loi: 'x' })).toBe('Could not prepare print: x')
   })
 
+  it('lát khối App Bá Nin trang Cài đặt dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('app.tai_khoan')).toBe('Tài khoản')
+    expect(chu('app.ban', { ban: '0.7.0' })).toBe('App bản 0.7.0')
+    expect(chu('app.co_ban_moi', { phan: 'app 0.7.1' })).toBe('Có bản mới: app 0.7.1')
+    expect(chu('app.goi_moi_nhat')).toBe('mới nhất')
+    datNgonNgu('en')
+    expect(chu('app.tai_khoan')).toBe('Account')
+    expect(chu('app.het_phien')).toContain('expired')
+    expect(chu('app.dang_nhap_lai')).toBe('Sign in again')
+    expect(chu('app.thu_muc')).toBe('Bá Nin folder')
+    expect(chu('app.ban', { ban: '0.7.0' })).toBe('App version 0.7.0')
+    expect(chu('app.kiem_ban_moi')).toBe('Check for updates')
+    expect(chu('app.cap_nhat')).toBe('Update')
+    expect(chu('app.vai_quan_tri')).toBe('Administrator')
+    expect(chu('app.quyen_xem')).toBe('view only')
+    expect(chu('app.goi_co_ban_moi')).toBe('update available')
+    expect(chu('app.loi_thu_lai')).toContain('try again')
+  })
+
   it('đổi sang en: chuỗi đổi ngay, lang gắn en, lựa chọn lưu lại cho lần mở sau', () => {
     datNgonNgu('en')
     expect(chu('vo.tim_trang')).toBe('Find page')
