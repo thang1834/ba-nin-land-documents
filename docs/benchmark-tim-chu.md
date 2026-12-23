@@ -47,6 +47,12 @@ không rỗng 11,6–16,2 ms. Cỡ S (300 thửa): mọi truy vấn trung vị �
   của #1340, đã kiểm chứng bằng số trong bộ nhớ.
 - Dấu vân tay danh sách tờ không đáng kể (0,35 ms, giả thuyết 2 phần băm). Dựng lại chỉ mục sau sửa ~131–141 ms ở cỡ L
   (giả thuyết 4) — chỉ lượt đầu sau mỗi lần sửa quy chủ chịu, các lượt ấm sau không.
-- Chưa đo được ở lượt này: ~5 truy vấn SQL mỗi lượt gõ (giả thuyết 1), áp lực đuổi nhớ đệm 4 mục (giả thuyết 5),
-  bộ nhớ cửa Rust, byte Python ↔ Rust — cần lượt HTTP trên máy có CSDL thử + bản release Rust như lệnh ở đầu file.
-  Mục tiêu p95 ấm của #1340 chỉ chốt sau baseline đầu-cuối đó.
+- Số SQL mỗi lượt gõ (giả thuyết 1) đã đếm bằng phiên giả chạy qua mã thật (`dem_sql_tim_chu` trong file đo, khóa
+  bằng test `test_do_tim_chu_dem_sql_khoa`, 23/12/2026): **ấm admin 7 câu, ấm người thường 8 câu** (xác thực phiên
+  1 + GET địa bàn 1 + quyền địa bàn 0/1 + `_moc` 3 + `cac_bo` 2); lạnh dữ liệu ghép (nhớ bị đuổi/mốc đổi) 6 câu
+  (`_moc` 3 + đọc `phan_loai_thua`/`quy_chu_thua`/`quy_chu_sua` 3); lạnh xứ đồng đọc `doc_to` từng tờ của bộ, mỗi
+  tờ chưa nhớ 1 SQL (nhớ tờ giữ 60 tờ). Đây là **số câu lệnh**, chưa phải thời gian SQL.
+- Chưa đo được: thời gian SQL/HTTP đầu-cuối, áp lực đuổi nhớ đệm 4 mục (giả thuyết 5), bộ nhớ cửa Rust, byte
+  Python ↔ Rust — cần lượt HTTP trên máy có CSDL thử `banin_thu` + bản release `banin-may-chu` như lệnh ở đầu file
+  (VM đo 23/12/2026 không có PostgreSQL lẫn cargo nên phần HTTP tự bỏ qua với lý do rõ). Mục tiêu p95 ấm của
+  #1340 chỉ chốt sau baseline đầu-cuối đó.

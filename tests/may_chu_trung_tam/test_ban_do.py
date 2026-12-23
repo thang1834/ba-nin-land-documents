@@ -197,6 +197,16 @@ def test_do_tim_chu_duong_do_khop_ban_goc(monkeypatch):
     assert BDT._chi_muc_tim(9, dl) is muc and not dem
 
 
+def test_do_tim_chu_dem_sql_khoa():
+    """Đếm SQL/lượt gõ tim-chu (#1340 giả thuyết 1) bằng phiên giả chạy qua mã thật: ấm admin 7 câu (xác thực 1 +
+    GET địa bàn 1 + _moc 3 + cac_bo 2), người thường 8 (thêm quyền địa bàn), lạnh dữ liệu ghép 6 (_moc 3 + 3 bảng),
+    lạnh xứ đồng doc_to đúng số tờ của bộ giả (3; mỗi tờ chưa nhớ = 1 SQL). Thêm SQL vào đường nóng là test đỏ để
+    cân nhắc có chủ đích, không lặng lẽ tăng."""
+    from .do_tim_chu import dem_sql_tim_chu
+    kq = dem_sql_tim_chu()
+    assert (kq['am_admin'], kq['am_thuong'], kq['lanh_du_lieu'], kq['lanh_xu_dong_doc_to']) == (7, 8, 6, 3)
+
+
 def test_sheet_drive_theo_tdp(tren_may_chu, may_khach, vao):
     admin, db_id, get = tren_may_chu
     kq = get('sheet-drive', tdp='Mỏ Thổ')

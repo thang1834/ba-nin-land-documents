@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Benchmark tìm-chu đếm SQL/lượt gõ (#1340, 23/12/2026): phiên giả
+  chạy qua mã thật trong `do_tim_chu.py` — ấm admin 7 câu, người
+  thường 8, lạnh dữ liệu ghép 6, lạnh xứ đồng `doc_to` từng tờ;
+  test khóa số đếm, docs benchmark cập nhật. Baseline HTTP
+  Python ↔ Rust vẫn chờ máy có CSDL thử + bản release Rust.
+
 - Gọn workflow lát 2 (#1347, 23/12/2026): ba workflow `pull_request`
   (gán nhãn PR, đồng bộ Project #8, comment xác nhận đóng issue) gộp
   thành một run trong `gan-nhan-pr.yml` (tên hiển thị "Tự động hoá PR"),
