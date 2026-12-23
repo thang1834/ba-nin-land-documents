@@ -9,7 +9,6 @@ on:
 permissions:
   contents: read
   pull-requests: write
-  issues: write
 jobs:
   gan-nhan:
     if: github.event.pull_request.head.repo.full_name == github.repository
@@ -27,4 +26,4 @@ jobs:
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
           repo-token: ${{ github.token }}
-          sync-labels: true
+          sync-labels: false

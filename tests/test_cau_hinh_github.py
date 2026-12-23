@@ -185,3 +185,43 @@ def test_pip_audit_bo_qua_pillow_cve_chua_co_ban_va_quet_bao_mat():
     assert "13.1.0 chưa phát hành" in noi and "không dùng ImageMath" in noi
     assert "gỡ ignore" in noi
     assert "pillow==13.0.0" in (ROOT / "constraints.txt").read_text(encoding="utf-8")
+
+
+def test_dong_bo_project_khoa_trigger_permissions_va_status_cu():
+    # #1238: khoá toàn bộ hợp đồng của workflow đồng bộ Project #8 để
+    # sửa sau này không lặng lẽ quay về pull_request_target (repo public
+    # chặn, startup_failure), thừa quyền, checkout mã PR hay Status
+    # tiếng Việt cũ (không tìm thấy option, PR không được đặt trạng thái).
+    cfg = _doc(".github/workflows/dong-bo-project.yml")
+    assert _kich_hoat(cfg) == {
+        "pull_request": {"types": ["opened", "reopened", "closed"]}}
+    assert cfg["permissions"] == {"contents": "read"}
+    wf = (ROOT / ".github/workflows/dong-bo-project.yml").read_text(
+        encoding="utf-8")
+    assert "actions/checkout" not in wf
+    docs = (ROOT / "docs/ci/tu-dong-hoa.md").read_text(encoding="utf-8")
+    for ten_cu in ("Chờ CI", "Xong", "Đang làm", "Sẵn sàng",
+                   "Cần quyết định", "Chờ deploy", "Tồn đọng"):
+        assert ten_cu not in wf, ten_cu
+        assert ten_cu not in docs, ten_cu
+
+
+def test_gan_nhan_pr_khoa_trigger_permissions_khong_checkout():
+    # #1236: gán nhãn PR trên repo public phải ở pull_request cùng repo
+    # (pull_request_target bị chặn startup_failure), quyền tối thiểu,
+    # không checkout mã PR, và sync-labels: false để chỉ thêm nhãn khớp
+    # chứ không gỡ nhãn gắn tay (tiêu chí đã chốt trong issue).
+    cfg = _doc(".github/workflows/gan-nhan-pr.yml")
+    assert _kich_hoat(cfg) == {
+        "pull_request": {"types": ["opened", "synchronize", "reopened"]}}
+    assert cfg["permissions"] == {
+        "contents": "read", "pull-requests": "write"}
+    job = cfg["jobs"]["gan-nhan"]
+    assert "head.repo.full_name == github.repository" in job["if"]
+    wf = (ROOT / ".github/workflows/gan-nhan-pr.yml").read_text(
+        encoding="utf-8")
+    assert "actions/checkout" not in wf
+    buoc_labeler = [b for b in job["steps"]
+                    if str(b.get("uses", "")).startswith("actions/labeler@")]
+    assert len(buoc_labeler) == 1
+    assert buoc_labeler[0]["with"]["sync-labels"] is False
