@@ -1,6 +1,6 @@
 [package]
 name = "google"
-description = "Gọi Google từ Rust: HTTPS (rustls + graviola + webpki-roots), lỗi kiểu requests, thử lại như drive_rest, token authorized_user, kiểm ID token"
+description = "Gọi Google từ Rust: HTTPS (rustls + graviola + webpki-roots), lỗi kiểu requests, thử lại như drive_rest, token authorized_user + service account, kiểm ID token"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

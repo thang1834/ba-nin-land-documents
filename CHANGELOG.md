@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Lát 3 gỡ Python (24/12/2026): viết Rust hai tuyến sheet TDP
+  trên Drive — `GET …/ban-do/sheet-drive` và
+  `POST …/ban-do/dong-bo-sheet` (thu/ghi/tu_dong hai chiều,
+  parity `dong_bo_tdp.py`: DB thắng, mốc, khóa theo TDP,
+  `ma_ke_hoach`, sao lưu + kiểm chứng sau upload, Chi tiết
+  còn lookup). Drive qua service account JWT RS256 tự ký ở
+  crate `google` (`TokenDichVu` mới), header `Authorization`
+  gộp cùng `Content-Type` khi upload (ca lỗi hai header
+  #1290 có test tổng hợp với Drive giả, không dữ liệu/Drive
+  thật); ghi .xlsx sửa thẳng XML giữ nguyên autoFilter/filter
+  views. Hai tuyến đăng ký `CHI_DICH_DANH`: không tự bật ở
+  production kể cả `rust ghi *`, chỉ bật bằng dòng đích danh
+  sau khi đẩy thử sheet thật có kiểm chứng (#1290). Số tuyến:
+  ghi 181 → 183, Python chưa có bản Rust 3 → 1 (còn `buoc-0`).
+
 - Gỡ Python, lát 5 thân việc nền (24/12/2026): vòng nhận
   việc bản Rust (`banin-may-chu lam-viec`) tự làm thân hai
   loại việc nhỏ `xoa_anh` (xóa ảnh đã dọn khỏi đĩa dưới
@@ -32,6 +47,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   từng nấc là quyết định riêng sau đo lệch. Test parity
   Python ↔ Rust trên CSDL thử + Drive giả (thêm 1 test,
   README 5334 → 5335).
+
 - Rust tiến độ VBDLIS (24/12/2026, lát 2 gỡ Python): viết bản Rust
   ba tuyến `POST`/`GET /api/v1/dia-ban/{id}/vbdlis/tien-do` +
   `GET …/tien-do/xuat` (`tuyen_ghi/vbdlis_tien_do.rs`) parity bản
