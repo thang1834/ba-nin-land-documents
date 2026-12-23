@@ -284,3 +284,14 @@ describe('khung ảnh theo token (#1049/#1047)', () => {
     expect(tuongPhan('#ffffff', '#374151')).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+// Lát tiếp #1049 (23/12/2026): cột theo ngày (CotTheoNgay) còn bo góc literal 12/8 px —
+// chuyển sang token --gtdd-bo-goc-lon / --gtdd-bo-goc đúng giá trị cũ, pill 999px giữ literal.
+describe('cột theo ngày theo token bo góc (#1049)', () => {
+  const cot = doc('src', 'components', 'chung', 'CotTheoNgay.vue')
+  it('không còn bo góc literal 8/12 px, dùng token bo góc', () => {
+    expect(cot).not.toMatch(/border-radius: (8|12)px/)
+    expect(cot).toContain('border-radius: var(--gtdd-bo-goc-lon);')
+    expect(cot).toContain('border-radius: var(--gtdd-bo-goc);')
+  })
+})

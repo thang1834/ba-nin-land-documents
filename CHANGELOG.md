@@ -26,6 +26,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   lúc vẽ nên đổi ngôn ngữ không tải lại trang. Tiếng Việt mặc
   định giữ nguyên từng chữ; câu máy chủ, tên người/địa bàn giữ
   nguyên. Thêm 1 ca Vitest khóa hai ngôn ngữ.
+- Token hoá bo góc cột theo ngày (#1049, 23/12/2026): `CotTheoNgay.vue`
+  bỏ bo góc literal 12/8 px, dùng token `--gtdd-bo-goc-lon` /
+  `--gtdd-bo-goc` đúng giá trị cũ (không đổi hình sáng/tối, pill 999px
+  giữ literal); test Vitest `ui-token.test.ts` khoá không tái diễn.
+
+- Bảo mật #1034 phần an toàn còn lại (23/12/2026): rà `.gitignore` bổ sung
+  mẫu bí mật còn thiếu — `.env.*`/`*.env.*` (giữ ngoại lệ `*.env.example`),
+  `*.p12`/`*.pfx`/`*.keystore`/`*.jks`/`*.ppk`, `id_ecdsa*`, `.netrc`,
+  `credentials.json`, `*.dpapi`; kiểm chứng không file nào đang theo dõi bị
+  mẫu mới che. Test khoá
+  `test_cors_sao_canh_bao_va_gitignore_bi_mat` mở rộng danh sách mẫu. Header
+  lớp chung Python/Rust (nosniff/Referrer-Policy/COOP/CORP/CSP/Permissions-
+  Policy/no-store JSON, kể cả đường lỗi 500) đã đủ từ các đợt trước, không
+  sửa. Phần chờ Walter chốt giữ nguyên: CORS `*`, `suc-khoe`, `x-banin-cua`,
+  vé ZIP.
 - Benchmark baseline tìm-chu (#1340, 23/12/2026): file đo mới
   `tests/may_chu_trung_tam/do_tim_chu.py` — dữ liệu tổng hợp seed
   `20261123`, 3 cỡ S 300 / M 30.000 / L 15.650 thửa, bộ truy vấn cố

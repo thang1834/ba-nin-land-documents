@@ -73,10 +73,22 @@ tools/vbdlis-dien-nhanh/dist/
 
 # Bí mật / khóa riêng (phòng thủ chiều sâu #1034)
 *.env
+*.env.*
+.env.*
 !*.env.example
+!/.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+*.ppk
 id_rsa*
 id_ed25519*
+id_ecdsa*
+.netrc
 google_client.json
+credentials.json
 *google_token*.dpapi
+*.dpapi
