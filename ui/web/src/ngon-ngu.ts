@@ -9,7 +9,7 @@
 // lát đăng nhập/tài khoản/ô địa bàn/thử lại (khóa dn.* + chung.*); lát cảnh báo trùng (khóa trung.*);
 // lát bảng dùng chung (khóa bang.*); lát log/tải lên/biểu đồ dùng chung (khóa chung.log_*/chung.tai_len*/chung.bieu_do/chung.chu_giai);
 // lát nhắc bản đồ/cột theo ngày/khe kéo/xem trước/in tờ dùng chung (khóa chung.doc_ban_do_*/chung.theo_ngay/chung.keo_*/chung.in_*);
-// lát khối App Bá Nin trang Cài đặt (khóa app.*).
+// lát khối App Bá Nin trang Cài đặt (khóa app.*); lát thẻ Cần quy chủ bản đồ (khóa qc.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -333,6 +333,28 @@ const CHU_VI = {
   'app.goi_moi_nhat': 'mới nhất',
   'app.goi_co_ban_moi': 'có bản mới',
   'app.loi_thu_lai': 'Có lỗi — thử lại.',
+  // thẻ Cần quy chủ bản đồ (components/ban_do/TheCanQuyChu.vue — #1046); câu máy chủ/tên chủ/loại đất/sheet giữ nguyên
+  'qc.tat_ca_to': 'Tất cả tờ · {n} thửa',
+  'qc.to_n_thua': 'Tờ {to} · {n} thửa',
+  'qc.chua_co_ban_do': ' (chưa có bản đồ)',
+  'qc.cot_to_thua': 'Tờ_thửa',
+  'qc.cot_chu': 'Chủ',
+  'qc.cot_loai_dat': 'Loại đất',
+  'qc.cot_dien_tich': 'Diện tích',
+  'qc.cot_sheet': 'Sheet',
+  'qc.chon_thua': 'Chọn thửa…',
+  'qc.da_quy_chu': ' · đã quy chủ: {chu}',
+  'qc.to_chua_doc': 'Tờ {to} chưa được đọc từ file bản đồ ({ten}) nên chưa mở được trên bản đồ.',
+  'qc.thua_khong_tren_ban_ve': 'Thửa {ma} có trong Bước 1 nhưng không có trên bản vẽ tờ {to}.',
+  'qc.aria_sheet': 'Sheet của thẻ Cần quy chủ',
+  'qc.can_quy_chu': 'Cần quy chủ',
+  'qc.khong_so_thua': 'không có số thửa trong tờ bản đồ',
+  'qc.an_da_quy_chu': 'Ẩn đã quy chủ',
+  'qc.khong_con': 'Không còn thửa nào cần quy chủ.',
+  'qc.to': 'Tờ',
+  'qc.thua': 'Thửa',
+  'qc.moi_thua_co_so': 'Mọi thửa trong sheet đều có số thửa trên tờ bản đồ.',
+  'qc.loc_theo_to': 'Lọc theo tờ',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -640,6 +662,27 @@ const CHU_EN: Record<KhoaChu, string> = {
   'app.goi_moi_nhat': 'latest',
   'app.goi_co_ban_moi': 'update available',
   'app.loi_thu_lai': 'Something went wrong — try again.',
+  'qc.tat_ca_to': 'All sheets · {n} parcels',
+  'qc.to_n_thua': 'Sheet {to} · {n} parcels',
+  'qc.chua_co_ban_do': ' (no map yet)',
+  'qc.cot_to_thua': 'Sheet_parcel',
+  'qc.cot_chu': 'Owner',
+  'qc.cot_loai_dat': 'Land type',
+  'qc.cot_dien_tich': 'Area',
+  'qc.cot_sheet': 'Sheet',
+  'qc.chon_thua': 'Choose a parcel…',
+  'qc.da_quy_chu': ' · owner assigned: {chu}',
+  'qc.to_chua_doc': 'Sheet {to} has not been read from the map file ({ten}), so it cannot be opened on the map yet.',
+  'qc.thua_khong_tren_ban_ve': 'Parcel {ma} is in Step 1 but is not on the drawing of sheet {to}.',
+  'qc.aria_sheet': 'Sheets of the owner-assignment card',
+  'qc.can_quy_chu': 'Needs owner assignment',
+  'qc.khong_so_thua': 'no parcel number on the map sheet',
+  'qc.an_da_quy_chu': 'Hide assigned',
+  'qc.khong_con': 'No parcels left needing owner assignment.',
+  'qc.to': 'Sheet',
+  'qc.thua': 'Parcel',
+  'qc.moi_thua_co_so': 'Every parcel in the sheet has a parcel number on the map sheet.',
+  'qc.loc_theo_to': 'Filter by sheet',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
