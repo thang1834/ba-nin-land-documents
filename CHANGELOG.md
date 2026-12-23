@@ -18,6 +18,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- CI/phụ thuộc (23/12/2026): Kiểm tổng #748 trên main
+  `fb7e697` đỏ Kiểm phụ thuộc vì hai CVE pip — nâng
+  `pypdf` 6.21.4 → 7.2.0 (CVE-2026-150312, đã có bản
+  vá; sàn `requirements.txt` + ghim `constraints.txt`
+  khớp nhau) và đưa ignore `CVE-2026-137940` của
+  Pillow 13.0.0 vào `kiem.yml` (chưa có bản vá, tách
+  khỏi #1336 sau Kiểm nhanh #630 đỏ CẦN KIỂM TỔNG theo
+  thiết kế), khớp `quet-bao-mat.yml`; test cấu hình
+  khóa cả hai workflow cùng bản ghim pypdf/Pillow.
+  Chỉ gộp sau Kiểm tổng xanh exact head, chưa deploy.
+  Kèm sửa số test README 5331 → 5332: Kiểm tổng #748
+  pytest đỏ đúng 1 test
+  `test_so_test_readme_khop_collect_only` (README ghi
+  5331, collect-only đếm 5332; 5308 passed, 1 failed,
+  23 skipped) nên sửa số cho khớp trước khi chạy lại.
+
 - Giấy phép: chuyển LICENSE từ Apache-2.0 sang ApacheNC-1.0
   (Apache-2.0 mục 1–9 nguyên văn + mục 10 loại trừ Anthropic,
   PBC và Claude; source-available, không phải open source OSI).
