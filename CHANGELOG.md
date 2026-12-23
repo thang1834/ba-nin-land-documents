@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Khoá test workflow đồng bộ Project + gán nhãn PR (#1238/#1236,
+  23/12/2026): thêm 2 test khoá trigger/types exact, không
+  `pull_request_target`, permissions exact, không checkout mã PR,
+  không tên Status tiếng Việt cũ trong `dong-bo-project.yml` +
+  `docs/ci/tu-dong-hoa.md`, và `sync-labels: false` cho labeler.
+  Sửa `gan-nhan-pr.yml` về đúng tiêu chí #1236 đã chốt:
+  `sync-labels: true` → `false` (không gỡ nhãn gắn tay), bỏ
+  `issues: write` thừa. README 5323 → 5325 test.
+
 - Flake so-do-viec timeout 5000 ms (#1052, 23/12/2026): tuyến đọc
   `GET /api/v1/quan-tri/so-do` của cửa Rust thôi ghi số đo xuống
   PostgreSQL rồi đọc lại trong đường yêu cầu — mỗi lần đọc trước
