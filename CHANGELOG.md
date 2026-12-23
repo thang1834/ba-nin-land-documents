@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Benchmark baseline tìm-chu (#1340, 23/12/2026): file đo mới
+  `tests/may_chu_trung_tam/do_tim_chu.py` — dữ liệu tổng hợp seed
+  `20261123`, 3 cỡ S 300 / M 30.000 / L 15.650 thửa, bộ truy vấn cố
+  định, lạnh + trung vị/p95 ấm, lạnh sau sửa, gõ phím 20 người × 5;
+  phần HTTP Python ↔ Rust dùng lại fixture `hai`/`_gieo` của
+  `do_ban_do.py`, thiếu CSDL thử/bản dựng Rust thì tự bỏ qua. Baseline
+  trong bộ nhớ đo 23/12/2026 ghi ở `docs/benchmark-tim-chu.md`: cỡ L
+  trung vị ấm ~7,0–11,0 ms/lượt (quét tuyến tính toàn bộ chỉ mục là
+  chi phí chính, truy vấn không khớp vẫn ~7,0 ms), dựng lại chỉ mục
+  sau sửa ~141 ms; baseline đầu-cuối HTTP còn chờ máy có CSDL thử +
+  bản release Rust, #1340 giữ mở. Thêm 1 test hồi quy khóa đường đo
+  với `BD.tim_theo_chu`/`BD.tim_xu_dong`; README 5325 → 5326 test.
+  Không đổi hành vi production.
+
 - Khoá test workflow đồng bộ Project + gán nhãn PR (#1238/#1236,
   23/12/2026): thêm 2 test khoá trigger/types exact, không
   `pull_request_target`, permissions exact, không checkout mã PR,

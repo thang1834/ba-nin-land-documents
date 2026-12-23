@@ -180,6 +180,23 @@ def test_tim_chu_chi_muc_khop_ban_goc():
         assert BDT._tim_xu_dong_chi_muc(muc_xd, q) == BD.tim_xu_dong(cac_to, q), q
 
 
+def test_do_tim_chu_duong_do_khop_ban_goc(monkeypatch):
+    """Đường đo baseline tim-chu (#1340, do_tim_chu.py) khóa với BD.tim_theo_chu / BD.tim_xu_dong trên chỉ mục tổng hợp
+    cỡ S: _do_co tự khẳng định khớp mọi truy vấn cố định; lượt ấm thứ hai không dựng lại chỉ mục (đếm bằng counter
+    qua _chi_muc_tim trả cùng đối tượng) và không đọc tờ nào."""
+    from .do_tim_chu import TRUY_VAN, _do_co, _du_lieu
+    kq = _do_co('S', 2)
+    assert kq['thua'] == 300 and set(kq['truy_van']) == set(TRUY_VAN)
+    assert kq['truy_van']['nguyen van']['tong'] == kq['truy_van']['nguyen van an']['tong']   # ngữ nghĩa chuỗi con
+    assert kq['truy_van']['']['tong'] == 0
+    dl, _ = _du_lieu('S')
+    BDT._NHO_TIM.clear()
+    muc = BDT._chi_muc_tim(9, dl)
+    doc_that, dem = BDT.doc_to, []
+    monkeypatch.setattr(BDT, 'doc_to', lambda *a: dem.append(a) or doc_that(*a))
+    assert BDT._chi_muc_tim(9, dl) is muc and not dem
+
+
 def test_sheet_drive_theo_tdp(tren_may_chu, may_khach, vao):
     admin, db_id, get = tren_may_chu
     kq = get('sheet-drive', tdp='Mỏ Thổ')
