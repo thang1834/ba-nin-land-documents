@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Gỡ Python, lát 5 thân việc nền (24/12/2026): vòng nhận
+  việc bản Rust (`banin-may-chu lam-viec`) tự làm thân hai
+  loại việc nhỏ `xoa_anh` (xóa ảnh đã dọn khỏi đĩa dưới
+  khóa theo sha256, trừ tệp đã có lại dòng `tep`) và
+  `sheet_bcn` (đưa file Báo cáo ngày lên Google Sheet,
+  file đổi trong lúc đưa thì xếp lượt mới) đúng hành vi
+  bản Python, thay vì giao cả hai cho
+  `python -m trung_tam.lam_viec --viec … --lan …` như sáu
+  loại còn lại; dạng phần Sheet nhường (file đã rời bộ
+  đệm, token Drive đọc hỏng) vẫn giao cả việc cho bản
+  Python. Chưa bật `BANIN_VIEC_RUST` production — bật
+  từng nấc là quyết định riêng sau đo lệch. Test parity
+  Python ↔ Rust trên CSDL thử + Drive giả (thêm 1 test,
+  README 5332 → 5333).
+
 - CI/phụ thuộc (23/12/2026): Kiểm tổng #748 trên main
   `fb7e697` đỏ Kiểm phụ thuộc vì hai CVE pip — nâng
   `pypdf` 6.21.4 → 7.2.0 (CVE-2026-150312, đã có bản
