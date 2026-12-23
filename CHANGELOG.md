@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bản đồ, tab "không có số thửa trong tờ bản đồ"
+  (24/12/2026): hết toast "Có lỗi ngoài dự kiến" khi mở ô
+  Lọc theo tờ — mục "Tất cả tờ" của `TheCanQuyChu.vue`
+  từng mang `value: ''`, Reka SelectItem ném lỗi khi mở
+  danh sách (bảng vẫn hiện vì là thành phần anh em, lỗi
+  chưa ai bắt thành toast chung ở `loi-chua-bat.ts`).
+  Nay dùng sentinel `__tat_ca_to__` như các ô chọn khác
+  (`__chua__`, `__ca_xa__`); dòng thiếu số tờ vẫn hiện ở
+  "Tất cả tờ" nhưng không sinh mục lọc value rỗng. Thêm
+  test khóa `the-can-quy-chu.test.ts` mount thẻ thật: bấm
+  tab, mở ô lọc, chọn tờ, về Tất cả tờ — đỏ trên code cũ
+  đúng lỗi SelectItem, xanh sau sửa. Không đổi API/route/
+  schema, PR không kèm dist.
+
 - Lát 3 gỡ Python (24/12/2026): viết Rust hai tuyến sheet TDP
   trên Drive — `GET …/ban-do/sheet-drive` và
   `POST …/ban-do/dong-bo-sheet` (thu/ghi/tu_dong hai chiều,

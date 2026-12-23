@@ -19,13 +19,15 @@ const props = defineProps<{ dl: CanQuyChu; toDangXem: string }>()
 const emit = defineEmits<{ moThua: [to: string, ma: string] }>()
 
 const KHONG = '__chon__'
+const TAT_CA_TO = '__tat_ca_to__'   // ô chọn không nhận giá trị rỗng (Reka SelectItem ném lỗi — toast "Có lỗi ngoài dự kiến" 24/12/2026)
 const tab = ref<'can_quy_chu' | 'khong_so_thua'>('can_quy_chu')
 const kst = computed(() => props.dl.khong_so_thua ?? [])
-const toKst = ref('')
-const dsToKst = computed(() => [...new Set(kst.value.map(r => r.to))].sort((a, b) => (/^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : a.localeCompare(b))))
-const lcToKst = computed(() => [{ value: '', label: chu('qc.tat_ca_to', { n: kst.value.length }) },
+const toKst = ref(TAT_CA_TO)
+// dòng thiếu số tờ (to rỗng) vẫn hiện ở "Tất cả tờ" nhưng không thành mục lọc: mục value rỗng cũng làm SelectItem ném lỗi
+const dsToKst = computed(() => [...new Set(kst.value.map(r => r.to).filter(Boolean))].sort((a, b) => (/^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : a.localeCompare(b))))
+const lcToKst = computed(() => [{ value: TAT_CA_TO, label: chu('qc.tat_ca_to', { n: kst.value.length }) },
   ...dsToKst.value.map(t => ({ value: t, label: chu('qc.to_n_thua', { to: t, n: kst.value.filter(r => r.to === t).length }) }))])
-const dongKst = computed(() => kst.value.filter(r => !toKst.value || r.to === toKst.value))
+const dongKst = computed(() => kst.value.filter(r => toKst.value === TAT_CA_TO || r.to === toKst.value))
 const cotKst = computed<Cot<DongKhongSoThua>[]>(() => [
   { khoa: 'ma', nhan: chu('qc.cot_to_thua') },
   { khoa: 'chu', nhan: chu('qc.cot_chu') },
@@ -33,7 +35,7 @@ const cotKst = computed<Cot<DongKhongSoThua>[]>(() => [
   { khoa: 'dien_tich', nhan: chu('qc.cot_dien_tich'), so: true, giaTri: r => m2(r.dien_tich) },
   { khoa: 'sheet', nhan: chu('qc.cot_sheet'), giaTri: r => r.sheet + (r.trang_thai_don ? ` · ${r.trang_thai_don}` : '') },
 ])
-watch(kst, () => { if (toKst.value && !dsToKst.value.includes(toKst.value)) toKst.value = '' })
+watch(kst, () => { if (toKst.value !== TAT_CA_TO && !dsToKst.value.includes(toKst.value)) toKst.value = TAT_CA_TO })
 const anXong = ref(true)
 const toQc = ref('')
 const thuaQc = ref(KHONG)
