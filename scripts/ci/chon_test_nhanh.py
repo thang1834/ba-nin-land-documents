@@ -109,7 +109,9 @@ def chon(files):
             pytest.add("tests/test_chay_subset_ci.py"); continue
         if f.startswith("scripts/ci/") or f in (".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"):
             pytest.add("tests/test_chon_test_nhanh.py"); continue
-        if f in CAU_HINH_GITHUB:
+        if f in CAU_HINH_GITHUB or f == "LICENSE":
+            # LICENSE: test cấu hình GitHub khóa giấy phép ApacheNC-1.0 +
+            # metadata package.json khớp, không tự chặn Kiểm tổng
             pytest.add("tests/test_cau_hinh_github.py"); continue
         if f.startswith(".github/workflows/"):
             can_tong = True; ly_do.append(f"đổi workflow khác: {f}"); continue
@@ -177,6 +179,9 @@ def chon(files):
         if f.startswith("tests/"):
             if "/test_" in f or f.split("/")[-1].startswith("test_"):
                 pytest.add(f)
+            elif f == "tests/quet_nhan_vue.py":
+                # bộ quét nhãn Vue dùng chung của test tài liệu khớp mã
+                pytest.add("tests/test_tai_lieu_khop_ma.py")
             elif f == "tests/conftest.py":
                 # fixture/watchdog dùng chung: test chó canh treo (#1155) khóa phần
                 # hẹn giờ; Kiểm tổng trước deploy vẫn là cổng cuối cho fixture còn lại
