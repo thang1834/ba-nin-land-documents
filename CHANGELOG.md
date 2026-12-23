@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Bảo mật #1034 phần an toàn còn lại (23/12/2026): rà `.gitignore` bổ sung
+  mẫu bí mật còn thiếu — `.env.*`/`*.env.*` (giữ ngoại lệ `*.env.example`),
+  `*.p12`/`*.pfx`/`*.keystore`/`*.jks`/`*.ppk`, `id_ecdsa*`, `.netrc`,
+  `credentials.json`, `*.dpapi`; kiểm chứng không file nào đang theo dõi bị
+  mẫu mới che. Test khoá
+  `test_cors_sao_canh_bao_va_gitignore_bi_mat` mở rộng danh sách mẫu. Header
+  lớp chung Python/Rust (nosniff/Referrer-Policy/COOP/CORP/CSP/Permissions-
+  Policy/no-store JSON, kể cả đường lỗi 500) đã đủ từ các đợt trước, không
+  sửa. Phần chờ Walter chốt giữ nguyên: CORS `*`, `suc-khoe`, `x-banin-cua`,
+  vé ZIP.
+
 - So sánh checklist nhầm số thửa trước–sau (#1115, 23/12/2026): dry-run
   `day_len --kiem-nham-so-thua` thêm `--so-sanh-csv <checklist lượt trước.csv>`
   đối chiếu checklist lượt này với file `--xuat-csv` lần trước, in đã hết /
