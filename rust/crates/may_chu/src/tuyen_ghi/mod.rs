@@ -25,6 +25,7 @@ mod don_in;
 mod don_ky_cho;
 mod don_mo;
 mod don_tep;
+mod dong_bo_sheet;
 mod gioi_han;
 mod google_sheet;
 pub(crate) mod kho;
@@ -240,6 +241,9 @@ pub const BANG: &[TuyenGhi] = &[
         "/api/v1/dia-ban/{id}/ban-do/trang-thai-don/hang-loat",
         trang_thai_don::hang_loat
     ),
+    // sheet TDP trên Drive (tuyen_ghi/dong_bo_sheet.rs): mở file + đồng bộ hai chiều — chỉ bật bằng dòng đích danh (CHI_DICH_DANH)
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/ban-do/sheet-drive", dong_bo_sheet::sheet_drive, false),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-do/dong-bo-sheet", dong_bo_sheet::dong_bo_sheet),
     tuyen_ghi!(
         POST,
         "/api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu/dung-ten-don",
@@ -442,10 +446,15 @@ pub const BANG: &[TuyenGhi] = &[
 /// Tuyến ghi chỉ bật bằng dòng đích danh `rust <tuyến>` trong file công tắc, không theo `rust ghi *` (cong_tac.rs):
 /// - đọc phiếu kê thửa: bản Rust trả lời KHÁC DẠNG bản Python (xếp việc cho máy thợ thay vì làm ngay) — bật sau khi đã cài máy thợ;
 /// - nạp ảnh Nhập đơn: bật thì trang web đổi cách gửi (cắt thẻ + vùng QR, HEADER_ANH_DON) — người dùng chốt 02/12/2026 chỉ bật sau
-///   khi đo trên điện thoại thật tỉ lệ đọc được mã QR không kém bản Python.
+///   khi đo trên điện thoại thật tỉ lệ đọc được mã QR không kém bản Python;
+/// - sheet TDP trên Drive (mở file + đồng bộ hai chiều, lát 3 gỡ Python 24/12/2026): bản Rust ghi thẳng file sheet thật
+///   qua service account — chỉ bật từng tuyến bằng dòng đích danh sau khi đẩy thử có kiểm chứng trên sheet thật (#1290),
+///   không theo `rust ghi *` / `rust *`.
 pub const CHI_DICH_DANH: &[&str] = &[
     "POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc",
     "POST /api/v1/dia-ban/{id}/nhap-don/anh",
+    "GET /api/v1/dia-ban/{id}/ban-do/sheet-drive",
+    "POST /api/v1/dia-ban/{id}/ban-do/dong-bo-sheet",
 ];
 
 pub fn la_get_ghi(ten: &str) -> bool {

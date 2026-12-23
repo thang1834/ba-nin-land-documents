@@ -26,12 +26,10 @@ def test_real_code_every_rust_route_matches_a_python_route():
     assert rust['GET', '/lam-viec/{*}'] == ('file', 'read') and rust['GET', '/api/v1/bao-cao/{id}/tai'] == ('file', 'write')
     assert rust['GET', '/api/v1/nhat-ky/xuat'] == ('write', 'write') and rust['GET', '/api/v1/toi'] == ('read', 'read')
     python_only = {(method, path) for method, path, _ in result['python_only']}
-    # Deliberately Python-only: Step 0 stays Python by decision; sheet-drive/dong-bo-sheet (#1082/#1083) wait for a later Rust
-    # port (pushing a sheet needs openpyxl autoFilter/filter-view preservation + a Drive service account; Rust has no equivalent yet);
-    # VBDLIS progress POST/GET + CSV export (#1080) are Python-first, no Rust route enabled
+    # Deliberately Python-only: Step 0 stays Python by decision; VBDLIS progress POST/GET + CSV export (#1080)
+    # are Python-first, no Rust route enabled. sheet-drive/dong-bo-sheet got a Rust port (slice 3, 24/12/2026)
+    # registered CHI_DICH_DANH-only, so production still runs Python until named switch lines enable them.
     assert python_only == {('POST', '/api/v1/dia-ban/{id_}/buoc-0'),
-                           ('GET', '/api/v1/dia-ban/{id_}/ban-do/sheet-drive'),
-                           ('POST', '/api/v1/dia-ban/{id_}/ban-do/dong-bo-sheet'),
                            ('POST', '/api/v1/dia-ban/{id_}/vbdlis/tien-do'),
                            ('GET', '/api/v1/dia-ban/{id_}/vbdlis/tien-do'),
                            ('GET', '/api/v1/dia-ban/{id_}/vbdlis/tien-do/xuat')}
