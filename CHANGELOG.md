@@ -18,6 +18,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Rust tiến độ VBDLIS (24/12/2026, lát 2 gỡ Python): viết bản Rust
+  ba tuyến `POST`/`GET /api/v1/dia-ban/{id}/vbdlis/tien-do` +
+  `GET …/tien-do/xuat` (`tuyen_ghi/vbdlis_tien_do.rs`) parity bản
+  Python — tối đa 500 TB/lần, chỉ ghi đè bản `cap_nhat_luc` mới
+  hơn (TB trùng trong lượt: bản mới nhất thắng), trường lạ
+  (tên/CCCD/địa chỉ/`ly_do_tam_hoan`/`can_xem`) 422 đúng loc
+  lồng, nhật ký kiểm toán `day_len`/`vbdlis_tien_do` cùng giao
+  dịch khi có ghi, CSV cột trắng UTF-8 BOM + CRLF trung hòa ô
+  công thức, tên file ngày ISO giờ Việt Nam. `than.rs` giữ thứ
+  tự khóa gửi lên + lỗi trường động/lồng cho `extra='forbid'`.
+  Cả ba tuyến chỉ bật bằng dòng đích danh trong file công tắc
+  (`CHI_DICH_DANH`): `rust ghi *`/`so *` của production không
+  tự bật, chưa deploy/bật production. Tuyến Python chưa có bản
+  Rust 6 → 3 (còn `buoc-0` + 2 tuyến TDP sheet). Thêm 2 test
+  parity/công tắc (`test_cua_rust_vbdlis_tien_do.py`), README
+  5332 → 5334 test.
+
 - CI/phụ thuộc (23/12/2026): Kiểm tổng #748 trên main
   `fb7e697` đỏ Kiểm phụ thuộc vì hai CVE pip — nâng
   `pypdf` 6.21.4 → 7.2.0 (CVE-2026-150312, đã có bản

@@ -600,10 +600,11 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_chia_gop_a5a6a7 import TUYEN as CHIA_GOP_A5A6A7      # nạp / so sánh / ghi bảng gộp (A5/A6/A7): file đó
     from .test_cua_rust_phien_web import TUYEN as PHIEN_WEB      # phiên web cũ đổi sang cookie: file đó
     from .test_cua_rust_zip_ho_so_quet import TUYEN as ZIP_HO_SO_QUET      # giải nén ZIP hồ sơ quét vào kho: file đó
+    from .test_cua_rust_vbdlis_tien_do import TUYEN as VBDLIS_TIEN_DO      # tiến độ VBDLIS đẩy/xem/xuất CSV: file đó (bật đích danh)
     rieng = (TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
              | tuyen_tiep_nhan_anh() | DANG_NHAP | DB_DON | WORD_PHIEN | TRIPOD_ANH | THO_TEP | TEP_EXCEL | THO_XEP | THO_BUOC_1 | THO_XEP_OCR | KE_HOACH_DOI_TEN
              | DON_LUU | OCR_XONG | TEP_XONG | ANH_XONG | DON_PDF | DON_IN | LUU_HO_SO | DOC_VUNG | DOC_PHIEU | DON_ANH | KIEM_TRUNG | QUAN_TRI_XOA | GUI_TRANG
-             | CHUYEN | TRANG_THAI_DON | CHIA_GOP_A1A2 | CHIA_GOP_A3A4 | CHIA_GOP_A5A6A7 | PHIEN_WEB | ZIP_HO_SO_QUET)
+             | CHUYEN | TRANG_THAI_DON | CHIA_GOP_A1A2 | CHIA_GOP_A3A4 | CHIA_GOP_A5A6A7 | PHIEN_WEB | ZIP_HO_SO_QUET | VBDLIS_TIEN_DO)
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 
