@@ -20,6 +20,7 @@ import os
 import random
 import statistics
 import time
+from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
@@ -136,10 +137,116 @@ def test_do_tim_chu_trong_bo_nho():
             print(f"{q or '(rỗng)':18} {d['lanh']:8.2f} {d['trung_vi']:12.2f} {d['p95']:8.2f} {d['tong']:10} {d['byte']:8}")
 
 
+class _KetQuaGia:
+    """Kết quả giả cho _PhienGia: đủ one/scalars/all/iter/scalar/first mà đường tim_chu dùng."""
+
+    def __init__(self, dong=(), mot=(0, None), scalar=None):
+        self._dong, self._mot, self._scalar = list(dong), mot, scalar
+
+    def one(self):
+        return self._mot
+
+    def scalars(self):
+        return iter(self._dong)
+
+    def all(self):
+        return list(self._dong)
+
+    def __iter__(self):
+        return iter(self._dong)
+
+    def scalar(self):
+        return self._scalar
+
+    def first(self):
+        return None
+
+
+class _PhienGia:
+    """Phiên SQLAlchemy giả ghi lại mọi execute/get của một lượt tim-chu (đếm SQL/lượt gõ, giả thuyết 1 của #1340)
+    mà không cần PostgreSQL: trả dữ liệu tổng hợp tối thiểu theo bảng trong câu lệnh (1 bộ, 3 tờ). Đếm là số câu
+    lệnh ứng dụng phát ra, không phải thời gian SQL — thời gian thật vẫn cần lượt HTTP trên máy có CSDL thử."""
+
+    def __init__(self, db):
+        self.db, self.ghi = db, []
+
+    def get(self, _model, _id):
+        self.ghi.append('GET dia_ban')
+        return self.db
+
+    def execute(self, stmt):
+        s = str(stmt)
+        self.ghi.append(s)
+        if 'quyen_dia_ban' in s:
+            return _KetQuaGia(scalar='xem')
+        if 'phien_dang_nhap' in s:
+            return _KetQuaGia()
+        if 'count(' in s:
+            return _KetQuaGia(mot=(0, None, 0) if 'quy_chu_sua' in s else (0, None))
+        if 'bo_ban_do' in s:
+            return _KetQuaGia(dong=[SimpleNamespace(id=1, ma='chinh', ten='Bộ chính', mau='', xa_cu=None, chinh=True)])
+        if 'to_ban_do' in s:
+            return _KetQuaGia(dong=[(1, str(t), 100 + t, f'sha{t}') for t in (1, 2, 3)])
+        return _KetQuaGia()          # phan_loai_thua / quy_chu_thua / quy_chu_sua lúc lạnh: bảng rỗng tổng hợp
+
+
+def dem_sql_tim_chu():
+    """Đếm SQL của một lượt GET tim-chu phía Python bằng _PhienGia chạy qua mã thật (xác thực phiên + _db/kiem_quyen
+    + BDT.tim_chu): ấm (nhớ đệm dữ liệu ghép/chỉ mục/xứ đồng đã có) cho admin và người thường, phần thêm khi lạnh
+    dữ liệu ghép, và số lần doc_to khi lạnh xứ đồng (mỗi tờ chưa nhớ = 1 SQL đọc noi_dung, nhớ tờ giữ NHO_TO tờ).
+    Khôi phục mọi nhớ đệm sau khi đếm. → dict số câu lệnh."""
+    from trung_tam import mo_hinh as M
+    from trung_tam import xac_thuc
+    db = SimpleNamespace(id=9, ma='do', cau_hinh={})
+    dl, _ = _du_lieu('S')
+    luu = {ten: dict(getattr(BDT, ten)) for ten in ('_NHO_DL', '_NHO_XD', '_NHO_TIM', '_NHO_TO')}
+    doc_to_that, dem_doc = BDT.doc_to, []
+    try:
+        BDT._NHO_DL.clear(); BDT._NHO_XD.clear(); BDT._NHO_TIM.clear(); BDT._NHO_TO.clear()
+        BDT.doc_to = lambda _p, id_, _sha: dem_doc.append(id_) or {'xu_dong': [{'ten': 'Đồng Cửa', 'tam': [1, 2]}]}
+        moc = BDT._moc(_PhienGia(db), 9)
+        dl = {**dl, 'dot': {'': 'do'}, 'loi_gd1': '', 'moc': (moc, '')}
+        BDT._NHO_DL[(9, '')] = (moc, dl)
+        BDT.tim_chu(_PhienGia(db), db, 'nguyen van')       # dựng chỉ mục + xứ đồng (lạnh, không đếm ở lượt này)
+        out = {}
+        for ten, vai in (('am_admin', 'admin'), ('am_thuong', 'nhan_vien')):
+            phien = _PhienGia(db)
+            xac_thuc.tim_phien(phien, 'chuoi-gia')          # xác thực: 1 SQL join phiên/thiết bị/người
+            ai = SimpleNamespace(nguoi=SimpleNamespace(id=1, vai=vai), la_admin=(vai == 'admin'))
+            phien.get(M.DiaBan, 9)                          # _db: 1 GET địa bàn
+            xac_thuc.kiem_quyen(phien, ai, 9, 'xem')        # admin 0 SQL, người thường 1 SQL quyền địa bàn
+            BDT.tim_chu(phien, db, 'nguyen van')
+            out[ten] = len(phien.ghi)
+            out[ten + '_chi_tiet'] = phien.ghi
+        phien = _PhienGia(db)                               # lạnh dữ liệu ghép: mốc khớp nhưng nhớ bị đuổi
+        BDT._NHO_DL.clear()
+        BDT.du_lieu(phien, 9)
+        out['lanh_du_lieu'] = len(phien.ghi)                # _moc 3 + phan_loai/quy_chu_thua/quy_chu_sua 3
+        BDT._NHO_DL[(9, '')] = (moc, dl)
+        BDT._NHO_XD.clear(); dem_doc.clear()                # lạnh xứ đồng: doc_to từng tờ của bộ
+        BDT.tim_chu(_PhienGia(db), db, 'dong cua')
+        out['lanh_xu_dong_doc_to'] = len(dem_doc)
+        return out
+    finally:
+        BDT.doc_to = doc_to_that
+        for ten, cu in luu.items():
+            getattr(BDT, ten).clear(); getattr(BDT, ten).update(cu)
+
+
+def test_do_tim_chu_dem_sql():
+    kq = dem_sql_tim_chu()
+    print(f"\nSQL/lượt gõ tim-chu (phiên giả, mã thật): ấm admin {kq['am_admin']}, ấm người thường {kq['am_thuong']}, "
+          f"lạnh dữ liệu ghép {kq['lanh_du_lieu']}, lạnh xứ đồng doc_to {kq['lanh_xu_dong_doc_to']} tờ (mỗi tờ 1 SQL)")
+    assert kq['am_thuong'] == kq['am_admin'] + 1            # chênh duy nhất: SQL quyền địa bàn của người thường
+
+
 def test_do_tim_chu_http(hai):
     """Đầu-cuối cỡ M qua HTTP: Python ↔ Rust cùng truy vấn, so byte + x-banin-cua; lạnh sau sửa; gõ phím 20×5.
     Fixture `hai` của do_ban_do tự skip khi thiếu CSDL thử / bản dựng Rust."""
     from .do_ban_do import _bo_nho
+    kq_sql = dem_sql_tim_chu()
+    print(f"SQL/lượt gõ (phiên giả): ấm admin {kq_sql['am_admin']}, ấm người thường {kq_sql['am_thuong']}, "
+          f"lạnh dữ liệu ghép {kq_sql['lanh_du_lieu']}")
     db_id, py, rs, _so_dong, sua, pid = hai
     lan = int(os.environ.get('BANIN_DO_LAN') or 10)
     g = f'/api/v1/dia-ban/{db_id}/ban-do/tim-chu?q='
