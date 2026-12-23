@@ -91,6 +91,22 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('app.loi_thu_lai')).toContain('try again')
   })
 
+  it('lát thẻ Cần quy chủ bản đồ dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('qc.can_quy_chu')).toBe('Cần quy chủ')
+    expect(chu('qc.tat_ca_to', { n: 5 })).toBe('Tất cả tờ · 5 thửa')
+    expect(chu('qc.to_n_thua', { to: '12', n: 3 })).toBe('Tờ 12 · 3 thửa')
+    expect(chu('qc.da_quy_chu', { chu: 'Nguyễn Văn A' })).toBe(' · đã quy chủ: Nguyễn Văn A')
+    expect(chu('qc.to_chua_doc', { to: '12', ten: 'bộ chính' })).toContain('chưa mở được trên bản đồ')
+    datNgonNgu('en')
+    expect(chu('qc.can_quy_chu')).toBe('Needs owner assignment')
+    expect(chu('qc.tat_ca_to', { n: 5 })).toBe('All sheets · 5 parcels')
+    expect(chu('qc.to_n_thua', { to: '12', n: 3 })).toBe('Sheet 12 · 3 parcels')
+    expect(chu('qc.chon_thua')).toBe('Choose a parcel…')
+    expect(chu('qc.cot_chu')).toBe('Owner')
+    expect(chu('qc.an_da_quy_chu')).toBe('Hide assigned')
+    expect(chu('qc.thua_khong_tren_ban_ve', { ma: '12_3', to: '12' })).toContain('not on the drawing')
+  })
+
   it('đổi sang en: chuỗi đổi ngay, lang gắn en, lựa chọn lưu lại cho lần mở sau', () => {
     datNgonNgu('en')
     expect(chu('vo.tim_trang')).toBe('Find page')

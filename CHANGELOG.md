@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n thẻ Cần quy chủ bản đồ (#1046, 23/12/2026): chuỗi của
+  `TheCanQuyChu.vue` (tab Cần quy chủ/không có số thửa, ô Tờ/Thửa,
+  nhãn cột, cảnh báo tờ chưa đọc/thửa không trên bản vẽ) qua 21 khóa
+  `qc.*` vi/en trong `ngon-ngu.ts`; nhãn cột nay là computed gọi
+  `chu()` lúc vẽ nên đổi ngôn ngữ không tải lại trang. Tiếng Việt
+  mặc định giữ nguyên từng chữ; câu máy chủ, tên chủ, loại đất và
+  tên sheet giữ nguyên.
+
 - Benchmark tìm-chu đếm SQL/lượt gõ (#1340, 23/12/2026): phiên giả
   chạy qua mã thật trong `do_tim_chu.py` — ấm admin 7 câu, người
   thường 8, lạnh dữ liệu ghép 6, lạnh xứ đồng `doc_to` từng tờ;
