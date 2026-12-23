@@ -228,6 +228,11 @@ def chon(files):
             # giải nén ZIP hồ sơ quét: test trần byte thực ở gốc tests/ + test cửa Rust ZIP
             pytest.add("tests/test_bao_mat_1029_1033_1034.py")
             pytest.add("tests/may_chu_trung_tam/test_cua_rust_zip_ho_so_quet.py"); continue
+        if f == "trung_tam/giai_ma.py":
+            # giải mã PDF tiến trình con: test riêng ở gốc tests/ + test tải lên
+            # trước quyền ở may_chu_trung_tam, glob generic không khớp (đợt 101 #1045)
+            pytest.add("tests/test_giai_ma.py")
+            pytest.add("tests/may_chu_trung_tam/test_tai_len_truoc_quyen.py"); continue
         if f == "trung_tam/kiem_office.py":
             # kiểm zip-bomb Office: test ở gốc tests/, nhánh trung_tam generic
             # chỉ tìm tests/may_chu_trung_tam nên không khớp file nào (đợt 46)

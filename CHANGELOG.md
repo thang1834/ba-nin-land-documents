@@ -18,6 +18,34 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 101 theo mô-đun (#1045, 23/12/2026):
+  `trung_tam/giai_ma.py` chuyển định danh nội bộ sang
+  tiếng Anh (`ROOT`, `TIMEOUT_SECONDS`,
+  `MEMORY_LIMIT_BYTES`, `MAX_CONCURRENT`,
+  `WAIT_SECONDS`, `_SLOTS`, `TIMEOUT_CODE`/
+  `MEMORY_CODE`, `TIMEOUT_MESSAGE`/`MEMORY_MESSAGE`/
+  `BROKEN_MESSAGE`, `_KEPT_ENV_VARS`,
+  `_SINGLE_THREAD_ENV`, `JOBS`, `_run_child`,
+  `_first_page_pdf`/`_card_from_gt_pdf`/
+  `_form_page_images`, `_windows_memory_limit`,
+  `_child_main`, tham số `job`/`data`/`timeout`/
+  `memory_limit`, biến `temp_dir`/`env`/`process`/
+  `output`/`header`/`sizes`/`blocks`/`cause`); chỗ gọi
+  ở `routers/nhap_don.py`, test giải mã/tải lên trước
+  quyền (kể cả monkeypatch hằng) và docs máy chủ cập
+  nhật theo, rà soát tĩnh toàn cây không còn tên cũ của
+  mô-đun này (kể cả truy cập động/monkeypatch);
+  selector Kiểm nhanh ánh xạ `giai_ma` sang
+  `tests/test_giai_ma.py` + `test_tai_len_truoc_quyen`
+  thay glob `test_*giai_ma*.py` ở `may_chu_trung_tam`
+  không khớp file nào. Tên file, hàm/lớp công khai,
+  khóa việc tiến trình con, khóa JSON trả lời, mã/câu
+  lỗi và hành vi giữ nguyên (đối chiếu AST chuỗi
+  trước/sau: chỉ docstring nhắc tên hằng và placeholder
+  `{giay}` → `{seconds}` trong câu quá hạn, câu hiển
+  thị không đổi). Không thêm/bớt test nên README giữ
+  nguyên số test.
+
 - i18n thẻ Cần quy chủ bản đồ (#1046, 23/12/2026): chuỗi của
   `TheCanQuyChu.vue` (tab Cần quy chủ/không có số thửa, ô Tờ/Thửa,
   nhãn cột, cảnh báo tờ chưa đọc/thửa không trên bản vẽ) qua 21 khóa

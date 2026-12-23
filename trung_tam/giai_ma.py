@@ -4,10 +4,10 @@ mục 6).
 pypdfium2 (thư viện C) mở PDF lạ ngay trong tiến trình API thì một PDF hỏng / cố ý (hàng nghìn trang, đối tượng lồng vòng, luồng nén
 bung ra vài GB) treo luồng hay ăn hết RAM của cả máy chủ. Ở đây mỗi lần giải mã là một tiến trình `python -m trung_tam.giai_ma <việc>`
 mới: PDF qua stdin; kết quả qua stdout — một dòng JSON rồi các khối byte (không pickle: tiến trình con đọc dữ liệu lạ, không để nó gửi
-đối tượng Python về). Quá HAN_GIAY giây → giết tiến trình con, QuaHan (tuyến trả 422 MA_QUA_HAN). Trần bộ nhớ TRAN_BO_NHO: Linux (máy
+đối tượng Python về). Quá TIMEOUT_SECONDS giây → giết tiến trình con, QuaHan (tuyến trả 422 TIMEOUT_CODE). Trần bộ nhớ MEMORY_LIMIT_BYTES: Linux (máy
 chủ Oracle) resource.setrlimit(RLIMIT_AS) — bộ nhớ ảo; Windows (máy thử) job object giới hạn bộ nhớ cam kết của tiến trình — vượt thì
-MemoryError → QuaNang (413 MA_QUA_NANG). Mỗi tiến trình API chạy tối đa CUNG_LUC tiến trình con cùng lúc (lượt khác chờ ≤ CHO_GIAY
-giây, quá thì 503 qua_tai) — nhiều lượt tải PDF dồn một lúc không bật được N × TRAN_BO_NHO. Tiến trình con chết giữa chừng (thư viện C hỏng) → Hong. Câu lỗi là câu cố định cho người
+MemoryError → QuaNang (413 MEMORY_CODE). Mỗi tiến trình API chạy tối đa MAX_CONCURRENT tiến trình con cùng lúc (lượt khác chờ ≤ WAIT_SECONDS
+giây, quá thì 503 qua_tai) — nhiều lượt tải PDF dồn một lúc không bật được N × MEMORY_LIMIT_BYTES. Tiến trình con chết giữa chừng (thư viện C hỏng) → Hong. Câu lỗi là câu cố định cho người
 dùng; chữ của thư viện chỉ vào nhật ký (stderr của tiến trình con chuyển tiếp ra stderr máy chủ khi lỗi).
 
 Chỉ dùng cho tệp từ người dùng / điện thoại: CCCD dạng PDF ở Nhập đơn (trang_dau_pdf), GT.pdf điện thoại gửi khi mở đơn để sửa
@@ -25,33 +25,33 @@ import tempfile
 import threading
 from pathlib import Path
 
-GOC = Path(__file__).resolve().parent.parent
-HAN_GIAY = 30
+ROOT = Path(__file__).resolve().parent.parent
+TIMEOUT_SECONDS = 30
 # Đo 28/11/2026 (Windows, bộ nhớ cam kết nhỏ nhất để giải mã xong): CCCD PDF A4 quét 300 dpi ≤ 150 MB, phiếu kê thửa 10 trang A4 ≤ 200 MB,
 # 10 trang A3 ≤ 400 MB, 10 trang khổ cực lớn (cạnh dài chặn ở 2500 px — trường hợp nặng nhất còn hợp lệ) ≤ 500 MB → trần 1 GiB
-TRAN_BO_NHO = 1024 ** 3
-CUNG_LUC = 2                            # tiến trình con giải mã cùng lúc mỗi tiến trình API: CUNG_LUC × TRAN_BO_NHO là phần RAM tối đa
-CHO_GIAY = 10                           # chờ chỗ trống quá lâu → 503 qua_tai (Retry-After)
-_CHO = threading.BoundedSemaphore(CUNG_LUC)
-MA_QUA_HAN, MA_QUA_NANG = 'giai_ma_qua_han', 'giai_ma_qua_nang'
-CAU_QUA_HAN = ('Tệp mở quá lâu (quá {giay} giây) — tệp có thể hỏng hoặc quá nhiều trang; chụp lại thành ảnh JPG rồi chọn lại, hoặc '
+MEMORY_LIMIT_BYTES = 1024 ** 3
+MAX_CONCURRENT = 2                            # tiến trình con giải mã cùng lúc mỗi tiến trình API: MAX_CONCURRENT × MEMORY_LIMIT_BYTES là phần RAM tối đa
+WAIT_SECONDS = 10                           # chờ chỗ trống quá lâu → 503 qua_tai (Retry-After)
+_SLOTS = threading.BoundedSemaphore(MAX_CONCURRENT)
+TIMEOUT_CODE, MEMORY_CODE = 'giai_ma_qua_han', 'giai_ma_qua_nang'
+TIMEOUT_MESSAGE = ('Tệp mở quá lâu (quá {seconds} giây) — tệp có thể hỏng hoặc quá nhiều trang; chụp lại thành ảnh JPG rồi chọn lại, hoặc '
                'tách bớt trang của PDF.')
-CAU_QUA_NANG = 'Tệp quá nặng để mở (cần quá nhiều bộ nhớ) — chụp lại thành ảnh JPG, hoặc tách bớt trang của PDF rồi chọn lại.'
-CAU_HONG = 'Không mở được tệp (tệp hỏng hoặc không đúng định dạng)'
+MEMORY_MESSAGE = 'Tệp quá nặng để mở (cần quá nhiều bộ nhớ) — chụp lại thành ảnh JPG, hoặc tách bớt trang của PDF rồi chọn lại.'
+BROKEN_MESSAGE = 'Không mở được tệp (tệp hỏng hoặc không đúng định dạng)'
 # biến môi trường tiến trình con cần (Python, ngôn ngữ, cây dữ liệu GTDD_*) — không chuyển khóa / mật khẩu của máy chủ. Máy chủ Oracle chạy
 # thẳng /opt/banin/venv/bin/python (banin-api.service: không VIRTUAL_ENV, không LD_LIBRARY_PATH — thư viện C của pypdfium2 / Pillow nằm
-# trong gói), nên không cần chuyển hai biến đó. Thư mục tạm (TEMP / TMP / TMPDIR) là thư mục riêng mỗi lượt do _chay tạo và xóa.
-_GIU_BIEN = {'PATH', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'LANG', 'LC_ALL', 'LC_CTYPE'}
+# trong gói), nên không cần chuyển hai biến đó. Thư mục tạm (TEMP / TMP / TMPDIR) là thư mục riêng mỗi lượt do _run_child tạo và xóa.
+_KEPT_ENV_VARS = {'PATH', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'LANG', 'LC_ALL', 'LC_CTYPE'}
 # một luồng cho thư viện số (nếu có nạp): OpenBLAS / OpenMP dựng sẵn vùng nhớ mỗi luồng theo số lõi — dưới trần RLIMIT_AS dễ không nạp được
-_MOT_LUONG = {'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'}
+_SINGLE_THREAD_ENV = {'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'}
 
 
 class QuaHan(ValueError):
-    """Giải mã quá HAN_GIAY giây — tiến trình con đã bị giết."""
+    """Giải mã quá TIMEOUT_SECONDS giây — tiến trình con đã bị giết."""
 
 
 class QuaNang(ValueError):
-    """Giải mã cần quá TRAN_BO_NHO bộ nhớ."""
+    """Giải mã cần quá MEMORY_LIMIT_BYTES bộ nhớ."""
 
 
 class Hong(ValueError):
@@ -59,64 +59,64 @@ class Hong(ValueError):
 
 
 # ------------------------------------------------------------------------------------------------------------ phía máy chủ
-def chay(viec, du_lieu, han=None, tran=None):
-    """Chạy việc `viec` (khóa của VIEC) trên `du_lieu` trong tiến trình con → (các khối byte, meta). Lỗi của việc → ValueError cùng câu
-    (LoiPhieu của phiếu kê thửa: dựng lại đúng lớp); quá hạn / quá trần / chết giữa chừng → QuaHan / QuaNang / Hong. han / tran bỏ
-    trống: HAN_GIAY / TRAN_BO_NHO. Đã có CUNG_LUC tiến trình con đang chạy mà chờ quá CHO_GIAY giây → LoiApi 503 qua_tai (loi.qua_tai,
+def chay(job, data, timeout=None, memory_limit=None):
+    """Chạy việc `job` (khóa của JOBS) trên `data` trong tiến trình con → (các khối byte, meta). Lỗi của việc → ValueError cùng câu
+    (LoiPhieu của phiếu kê thửa: dựng lại đúng lớp); quá hạn / quá trần / chết giữa chừng → QuaHan / QuaNang / Hong. timeout / memory_limit bỏ
+    trống: TIMEOUT_SECONDS / MEMORY_LIMIT_BYTES. Đã có MAX_CONCURRENT tiến trình con đang chạy mà chờ quá WAIT_SECONDS giây → LoiApi 503 qua_tai (loi.qua_tai,
     kèm Retry-After) — nơi gọi không được nuốt lỗi này."""
-    if not _CHO.acquire(timeout=CHO_GIAY):
+    if not _SLOTS.acquire(timeout=WAIT_SECONDS):
         from trung_tam.loi import qua_tai
         raise qua_tai()
     try:
-        return _chay(viec, du_lieu, han or HAN_GIAY, tran or TRAN_BO_NHO)
+        return _run_child(job, data, timeout or TIMEOUT_SECONDS, memory_limit or MEMORY_LIMIT_BYTES)
     finally:
-        _CHO.release()
+        _SLOTS.release()
 
 
-def _chay(viec, du_lieu, han, tran):
+def _run_child(job, data, timeout, memory_limit):
     """Một tiến trình con. Thư mục tạm của nó (TEMP / TMP / TMPDIR) do phía này tạo và xóa ở finally — tiến trình con bị giết / chết
     giữa chừng thì khối `with tempfile…` của nó không kịp dọn."""
-    tam = tempfile.mkdtemp(prefix='banin_giai_ma_')
+    temp_dir = tempfile.mkdtemp(prefix='banin_giai_ma_')
     try:
-        moi_truong = {k: v for k, v in os.environ.items() if k.upper() in _GIU_BIEN or k.upper().startswith('GTDD_')}
-        moi_truong.update(_MOT_LUONG, TEMP=tam, TMP=tam, TMPDIR=tam,
-                          PYTHONPATH=os.pathsep.join(str(GOC / d) for d in ('ui', 'scripts')))
-        p = subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'trung_tam.giai_ma', viec, str(tran)], cwd=GOC, env=moi_truong,
+        env = {k: v for k, v in os.environ.items() if k.upper() in _KEPT_ENV_VARS or k.upper().startswith('GTDD_')}
+        env.update(_SINGLE_THREAD_ENV, TEMP=temp_dir, TMP=temp_dir, TMPDIR=temp_dir,
+                          PYTHONPATH=os.pathsep.join(str(ROOT / d) for d in ('ui', 'scripts')))
+        process = subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'trung_tam.giai_ma', job, str(memory_limit)], cwd=ROOT, env=env,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
-            ra, loi = p.communicate(du_lieu, timeout=han)
+            output, stderr_data = process.communicate(data, timeout=timeout)
         except subprocess.TimeoutExpired:
-            p.kill()
-            p.communicate()
-            raise QuaHan(CAU_QUA_HAN.format(giay=han)) from None
+            process.kill()
+            process.communicate()
+            raise QuaHan(TIMEOUT_MESSAGE.format(seconds=timeout)) from None
     finally:
-        shutil.rmtree(tam, ignore_errors=True)
-    dong, _, con = ra.partition(b'\n')
+        shutil.rmtree(temp_dir, ignore_errors=True)
+    line, _, rest = output.partition(b'\n')
     try:
-        dau = json.loads(dong)
+        header = json.loads(line)
     except ValueError:
-        dau = None
-    if p.returncode != 0 or not isinstance(dau, dict):
-        print(f'[giải mã] {viec}: tiến trình con dừng, mã {p.returncode}: {loi[-2000:].decode("utf-8", "replace")}', file=sys.stderr)
-        raise Hong(CAU_HONG)
-    if not dau.get('ok'):
-        if loi:
-            print(f'[giải mã] {viec}: {loi[-2000:].decode("utf-8", "replace")}', file=sys.stderr)
-        if dau.get('loai') == 'qua_nang':
-            raise QuaNang(CAU_QUA_NANG)
-        if dau.get('loai') == 'phieu':
+        header = None
+    if process.returncode != 0 or not isinstance(header, dict):
+        print(f'[giải mã] {job}: tiến trình con dừng, mã {process.returncode}: {stderr_data[-2000:].decode("utf-8", "replace")}', file=sys.stderr)
+        raise Hong(BROKEN_MESSAGE)
+    if not header.get('ok'):
+        if stderr_data:
+            print(f'[giải mã] {job}: {stderr_data[-2000:].decode("utf-8", "replace")}', file=sys.stderr)
+        if header.get('loai') == 'qua_nang':
+            raise QuaNang(MEMORY_MESSAGE)
+        if header.get('loai') == 'phieu':
             from core import phieu_ke_thua as PK
-            raise PK.LoiPhieu(dau['cau'], dau['ma'], dau['trang_thai'])
-        raise ValueError(dau.get('cau') or CAU_HONG)
-    co = dau.get('co')
-    if not isinstance(co, list) or not all(isinstance(n, int) and n >= 0 for n in co) or sum(co) != len(con):
-        print(f'[giải mã] {viec}: trả lời lệch cỡ ({len(con)} byte)', file=sys.stderr)
-        raise Hong(CAU_HONG)
-    khoi, i = [], 0
-    for n in co:
-        khoi.append(con[i:i + n])
+            raise PK.LoiPhieu(header['cau'], header['ma'], header['trang_thai'])
+        raise ValueError(header.get('cau') or BROKEN_MESSAGE)
+    sizes = header.get('co')
+    if not isinstance(sizes, list) or not all(isinstance(n, int) and n >= 0 for n in sizes) or sum(sizes) != len(rest):
+        print(f'[giải mã] {job}: trả lời lệch cỡ ({len(rest)} byte)', file=sys.stderr)
+        raise Hong(BROKEN_MESSAGE)
+    blocks, i = [], 0
+    for n in sizes:
+        blocks.append(rest[i:i + n])
         i += n
-    return khoi, dau.get('meta')
+    return blocks, header.get('meta')
 
 
 def trang_dau_pdf(pdf):
@@ -126,48 +126,48 @@ def trang_dau_pdf(pdf):
 
 def the_tu_gt_pdf(pdf):
     """core/the_pdf.the_tu_gt_pdf trong tiến trình con → [(bytes JPEG, la_the)]."""
-    khoi, meta = chay('the_tu_gt_pdf', pdf)
-    return list(zip(khoi, meta))
+    blocks, meta = chay('the_tu_gt_pdf', pdf)
+    return list(zip(blocks, meta))
 
 
-def anh_trang_phieu(du_lieu):
+def anh_trang_phieu(data):
     """core/phieu_ke_thua.anh_trang: PDF giải mã trong tiến trình con (quá hạn / quá trần → LoiPhieu 422 / 413), ảnh giữ trong tiến
     trình (đã có trần điểm ảnh)."""
     from core import phieu_ke_thua as PK
-    if du_lieu[:5] != b'%PDF-':
-        return PK.anh_trang(du_lieu)
+    if data[:5] != b'%PDF-':
+        return PK.anh_trang(data)
     from PIL import Image
     try:
-        khoi, meta = chay('anh_trang_phieu', du_lieu)
+        blocks, meta = chay('anh_trang_phieu', data)
     except QuaHan as e:
-        raise PK.LoiPhieu(str(e), MA_QUA_HAN, 422) from None
+        raise PK.LoiPhieu(str(e), TIMEOUT_CODE, 422) from None
     except QuaNang as e:
-        raise PK.LoiPhieu(str(e), MA_QUA_NANG, 413) from None
-    return [Image.frombytes('RGB', tuple(c), b) for b, c in zip(khoi, meta)]
+        raise PK.LoiPhieu(str(e), MEMORY_CODE, 413) from None
+    return [Image.frombytes('RGB', tuple(c), b) for b, c in zip(blocks, meta)]
 
 
 # ------------------------------------------------------------------------------------------------------------ phía tiến trình con
-def _trang_dau_pdf(b):
+def _first_page_pdf(b):
     from core import the_pdf
     return [the_pdf.trang_dau_pdf(b)], None
 
 
-def _the_tu_gt_pdf(b):
+def _card_from_gt_pdf(b):
     from core import the_pdf
-    ra = the_pdf.the_tu_gt_pdf(b)
-    return [x for x, _ in ra], [la for _, la in ra]
+    result = the_pdf.the_tu_gt_pdf(b)
+    return [x for x, _ in result], [la for _, la in result]
 
 
-def _anh_trang_phieu(b):
+def _form_page_images(b):
     from core import phieu_ke_thua
-    anh = phieu_ke_thua.anh_trang(b)
-    return [a.tobytes() for a in anh], [list(a.size) for a in anh]
+    images = phieu_ke_thua.anh_trang(b)
+    return [a.tobytes() for a in images], [list(a.size) for a in images]
 
 
-VIEC = {'trang_dau_pdf': _trang_dau_pdf, 'the_tu_gt_pdf': _the_tu_gt_pdf, 'anh_trang_phieu': _anh_trang_phieu}
+JOBS = {'trang_dau_pdf': _first_page_pdf, 'the_tu_gt_pdf': _card_from_gt_pdf, 'anh_trang_phieu': _form_page_images}
 
 
-def _tran_windows(tran):
+def _windows_memory_limit(memory_limit):
     """Job object giới hạn bộ nhớ cam kết của chính tiến trình này (JOB_OBJECT_LIMIT_PROCESS_MEMORY)."""
     import ctypes
     from ctypes import wintypes
@@ -178,57 +178,57 @@ def _tran_windows(tran):
                     ('ActiveProcessLimit', wintypes.DWORD), ('Affinity', ctypes.c_size_t), ('PriorityClass', wintypes.DWORD),
                     ('SchedulingClass', wintypes.DWORD)]
 
-    class Mo_rong(ctypes.Structure):
+    class Extended(ctypes.Structure):
         _fields_ = [('Basic', Basic), ('Io', ctypes.c_uint64 * 6), ('ProcessMemoryLimit', ctypes.c_size_t),
                     ('JobMemoryLimit', ctypes.c_size_t), ('PeakProcessMemoryUsed', ctypes.c_size_t), ('PeakJobMemoryUsed', ctypes.c_size_t)]
 
-    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
-    k32.CreateJobObjectW.restype = wintypes.HANDLE
-    k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
-    k32.GetCurrentProcess.restype = wintypes.HANDLE
-    k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-    k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-    job = k32.CreateJobObjectW(None, None)
-    tt = Mo_rong()
-    tt.Basic.LimitFlags = 0x100
-    tt.ProcessMemoryLimit = tran
-    if not (job and k32.SetInformationJobObject(job, 9, ctypes.byref(tt), ctypes.sizeof(tt))
-            and k32.AssignProcessToJobObject(job, k32.GetCurrentProcess())):
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    job_handle = kernel32.CreateJobObjectW(None, None)
+    info = Extended()
+    info.Basic.LimitFlags = 0x100
+    info.ProcessMemoryLimit = memory_limit
+    if not (job_handle and kernel32.SetInformationJobObject(job_handle, 9, ctypes.byref(info), ctypes.sizeof(info))
+            and kernel32.AssignProcessToJobObject(job_handle, kernel32.GetCurrentProcess())):
         raise OSError(ctypes.get_last_error(), 'không đặt được trần bộ nhớ (job object)')
 
 
-def _con(viec, tran):
+def _child_main(job, memory_limit):
     """Tiến trình con: đặt trần bộ nhớ, đọc stdin, chạy việc, ghi kết quả ra stdout gốc (mọi thứ khác ghi vào fd 1 — thư viện C in
     cảnh báo — chuyển sang stderr để không lẫn vào kết quả)."""
-    ra = os.fdopen(os.dup(1), 'wb')
+    result_stream = os.fdopen(os.dup(1), 'wb')
     os.dup2(2, 1)
     sys.stdout = sys.stderr
     if os.name == 'nt':
-        _tran_windows(tran)
+        _windows_memory_limit(memory_limit)
     else:
         import resource
-        resource.setrlimit(resource.RLIMIT_AS, (tran, tran))
-    du_lieu = sys.stdin.buffer.read()
-    khoi = []
+        resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
+    data = sys.stdin.buffer.read()
+    blocks = []
     try:
-        khoi, meta = VIEC[viec](du_lieu)
-        dau = {'ok': True, 'co': [len(b) for b in khoi], 'meta': meta}
+        blocks, meta = JOBS[job](data)
+        header = {'ok': True, 'co': [len(b) for b in blocks], 'meta': meta}
     except Exception as e:  # noqa: BLE001 — câu của lỗi gửi về máy chủ (nơi gọi đổi thành câu cho người dùng)
         import traceback
         traceback.print_exc()
-        khoi, dau = [], {'ok': False, 'loai': 'loi', 'cau': str(e)[:1000]}
-        x = e
-        while x is not None and not isinstance(x, MemoryError):     # MemoryError bị thư viện bọc thành lỗi khác (except Exception)
-            x = x.__cause__ or x.__context__
-        if x is not None:
-            dau = {'ok': False, 'loai': 'qua_nang'}
+        blocks, header = [], {'ok': False, 'loai': 'loi', 'cau': str(e)[:1000]}
+        cause = e
+        while cause is not None and not isinstance(cause, MemoryError):     # MemoryError bị thư viện bọc thành lỗi khác (except Exception)
+            cause = cause.__cause__ or cause.__context__
+        if cause is not None:
+            header = {'ok': False, 'loai': 'qua_nang'}
         elif type(e).__name__ == 'LoiPhieu':
-            dau.update(loai='phieu', ma=e.ma, trang_thai=e.trang_thai)
-    ra.write(json.dumps(dau, ensure_ascii=False).encode('utf-8') + b'\n')
-    for b in khoi:
-        ra.write(b)
-    ra.close()
+            header.update(loai='phieu', ma=e.ma, trang_thai=e.trang_thai)
+    result_stream.write(json.dumps(header, ensure_ascii=False).encode('utf-8') + b'\n')
+    for b in blocks:
+        result_stream.write(b)
+    result_stream.close()
 
 
 if __name__ == '__main__':
-    _con(sys.argv[1], int(sys.argv[2]))
+    _child_main(sys.argv[1], int(sys.argv[2]))
