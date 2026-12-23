@@ -65,6 +65,10 @@ TU_KHOA = {
     # đổi tên _ma->_modules, _cfg->_config sót chỗ gọi mà Kiểm nhanh không bắt)
     "theo_doi_thon": ["so_theo_doi_thon", "theo_doi", "cua_rust"],
     "so_theo_doi_sheet": ["so_theo_doi_thon", "muc_luc_drive", "drive_sheet_rust"],
+    # quan_tri_nguoi: glob test_*quan_tri_nguoi*.py không khớp file nào — quản trị
+    # người dùng/quyền/thiết bị kiểm ở test danh tính + ma trận phân quyền +
+    # phiên điện thoại (đợt 100 #1045)
+    "quan_tri_nguoi": ["danh_tinh", "ma_tran_phan_quyen", "phien_dien_thoai"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
