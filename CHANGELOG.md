@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- So sánh checklist nhầm số thửa trước–sau (#1115, 23/12/2026): dry-run
+  `day_len --kiem-nham-so-thua` thêm `--so-sanh-csv <checklist lượt trước.csv>`
+  đối chiếu checklist lượt này với file `--xuat-csv` lần trước, in đã hết /
+  còn / mới phát sinh theo trọng số Số mẫu gộp (hai cột điền tay bỏ qua khi
+  so, ô trung hòa công thức khớp hai phía) — hậu kiểm sau khi đọc lại .dgn
+  trên máy quản trị, kỳ vọng đã hết đúng phần đã đọc lại. File cũ không phải
+  checklist thì mã thoát 1; mã thoát còn lại vẫn theo dry-run. Chỉ đọc máy
+  quản trị, không sửa CSDL; phần đọc lại .dgn thật của #1115 vẫn chờ máy
+  quản trị.
+
 - Flake so-do-viec timeout 5000 ms (#1052, 23/12/2026): tuyến đọc
   `GET /api/v1/quan-tri/so-do` của cửa Rust thôi ghi số đo xuống
   PostgreSQL rồi đọc lại trong đường yêu cầu — mỗi lần đọc trước
