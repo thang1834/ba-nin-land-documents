@@ -9,7 +9,8 @@
 // lát đăng nhập/tài khoản/ô địa bàn/thử lại (khóa dn.* + chung.*); lát cảnh báo trùng (khóa trung.*);
 // lát bảng dùng chung (khóa bang.*); lát log/tải lên/biểu đồ dùng chung (khóa chung.log_*/chung.tai_len*/chung.bieu_do/chung.chu_giai);
 // lát nhắc bản đồ/cột theo ngày/khe kéo/xem trước/in tờ dùng chung (khóa chung.doc_ban_do_*/chung.theo_ngay/chung.keo_*/chung.in_*);
-// lát khối App Bá Nin trang Cài đặt (khóa app.*); lát thẻ Cần quy chủ bản đồ (khóa qc.*).
+// lát khối App Bá Nin trang Cài đặt (khóa app.*); lát thẻ Cần quy chủ bản đồ (khóa qc.*);
+// lát hộp Chia sẻ Sheet sổ theo dõi (khóa cs.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -355,6 +356,21 @@ const CHU_VI = {
   'qc.thua': 'Thửa',
   'qc.moi_thua_co_so': 'Mọi thửa trong sheet đều có số thửa trên tờ bản đồ.',
   'qc.loc_theo_to': 'Lọc theo tờ',
+  // hộp Chia sẻ Sheet (components/so_theo_doi/ChiaSeSheet.vue — #1046); tiêu đề/mô tả trang truyền riêng, câu máy chủ và email giữ nguyên
+  'cs.tieu_de': 'Chia sẻ sổ theo {thon} trên Google Sheets',
+  'cs.mo_ta': 'Gmail nào được chia sẻ thì chỉ xem được: tab Tổng hợp và mỗi {thon} một tab thửa còn thiếu.',
+  'cs.dang_doc': 'Đang đọc danh sách chia sẻ…',
+  'cs.aria_link': 'Link Google Sheet',
+  'cs.chep_link': 'Chép link',
+  'cs.da_chep': 'Đã chép link Google Sheet.',
+  'cs.khong_chep_duoc': 'Trình duyệt không cho chép — bôi đen link rồi Ctrl C.',
+  'cs.vai_chu': 'Chủ (tài khoản kho)',
+  'cs.vai_xem': 'Xem',
+  'cs.vai_sua': 'Sửa',
+  'cs.bo': 'Bỏ',
+  'cs.gmail_placeholder': 'Gmail của người cần xem',
+  'cs.aria_gmail': 'Gmail cần chia sẻ',
+  'cs.chia_se': 'Chia sẻ',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -683,6 +699,20 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qc.thua': 'Parcel',
   'qc.moi_thua_co_so': 'Every parcel in the sheet has a parcel number on the map sheet.',
   'qc.loc_theo_to': 'Filter by sheet',
+  'cs.tieu_de': 'Share the {thon} tracking book on Google Sheets',
+  'cs.mo_ta': 'Shared Gmail accounts can only view: the Summary tab and one missing-parcel tab per {thon}.',
+  'cs.dang_doc': 'Reading the sharing list…',
+  'cs.aria_link': 'Google Sheet link',
+  'cs.chep_link': 'Copy link',
+  'cs.da_chep': 'Google Sheet link copied.',
+  'cs.khong_chep_duoc': 'The browser would not copy — select the link and press Ctrl C.',
+  'cs.vai_chu': 'Owner (storage account)',
+  'cs.vai_xem': 'View',
+  'cs.vai_sua': 'Edit',
+  'cs.bo': 'Remove',
+  'cs.gmail_placeholder': 'Gmail of the viewer',
+  'cs.aria_gmail': 'Gmail to share with',
+  'cs.chia_se': 'Share',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

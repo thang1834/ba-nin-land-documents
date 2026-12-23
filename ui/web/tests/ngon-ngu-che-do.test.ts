@@ -107,6 +107,20 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('qc.thua_khong_tren_ban_ve', { ma: '12_3', to: '12' })).toContain('not on the drawing')
   })
 
+  it('lát hộp Chia sẻ Sheet dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('cs.tieu_de', { thon: 'thôn' })).toBe('Chia sẻ sổ theo thôn trên Google Sheets')
+    expect(chu('cs.mo_ta', { thon: 'TDP' })).toContain('mỗi TDP một tab thửa còn thiếu')
+    expect(chu('cs.vai_chu')).toBe('Chủ (tài khoản kho)')
+    expect(chu('cs.da_chep')).toBe('Đã chép link Google Sheet.')
+    datNgonNgu('en')
+    expect(chu('cs.tieu_de', { thon: 'village' })).toBe('Share the village tracking book on Google Sheets')
+    expect(chu('cs.chep_link')).toBe('Copy link')
+    expect(chu('cs.vai_xem')).toBe('View')
+    expect(chu('cs.bo')).toBe('Remove')
+    expect(chu('cs.chia_se')).toBe('Share')
+    expect(chu('cs.khong_chep_duoc')).toContain('Ctrl C')
+  })
+
   it('đổi sang en: chuỗi đổi ngay, lang gắn en, lựa chọn lưu lại cho lần mở sau', () => {
     datNgonNgu('en')
     expect(chu('vo.tim_trang')).toBe('Find page')

@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n hộp Chia sẻ Sheet (#1046, 23/12/2026): chữ mặc
+  định của `ChiaSeSheet.vue` (tiêu đề/mô tả theo
+  thôn/TDP, đang đọc, chép link + thông báo chép,
+  vai chủ/xem/sửa, nút Bỏ/Chia sẻ, placeholder/aria
+  ô Gmail) chuyển sang 14 khóa `cs.*` vi/en trong
+  `ngon-ngu.ts`, tiếng Việt mặc định giữ nguyên từng
+  chữ; tiêu đề/mô tả trang truyền riêng, câu máy chủ
+  và email giữ nguyên; không đổi API/route/schema.
+  Thêm 1 ca Vitest khóa hai ngôn ngữ, cập nhật
+  `docs/giao-dien.md`.
+
 - Tên tiếng Anh đợt 102 theo mô-đun (#1045, 23/12/2026):
   `trung_tam/doi_chieu_lech_tdp.py` chuyển định danh nội bộ
   sang tiếng Anh (`DETAIL_SHEET`, `SOURCE_SHEETS`,
