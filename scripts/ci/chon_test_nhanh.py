@@ -179,6 +179,9 @@ def chon(files):
         if f.startswith("tests/"):
             if "/test_" in f or f.split("/")[-1].startswith("test_"):
                 pytest.add(f)
+            elif f == "tests/quet_nhan_vue.py":
+                # bộ quét nhãn Vue dùng chung của test tài liệu khớp mã
+                pytest.add("tests/test_tai_lieu_khop_ma.py")
             elif f == "tests/conftest.py":
                 # fixture/watchdog dùng chung: test chó canh treo (#1155) khóa phần
                 # hẹn giờ; Kiểm tổng trước deploy vẫn là cổng cuối cho fixture còn lại
