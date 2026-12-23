@@ -18,6 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá bo góc cột theo ngày (#1049, 23/12/2026): `CotTheoNgay.vue`
+  bỏ bo góc literal 12/8 px, dùng token `--gtdd-bo-goc-lon` /
+  `--gtdd-bo-goc` đúng giá trị cũ (không đổi hình sáng/tối, pill 999px
+  giữ literal); test Vitest `ui-token.test.ts` khoá không tái diễn.
+
 - So sánh checklist nhầm số thửa trước–sau (#1115, 23/12/2026): dry-run
   `day_len --kiem-nham-so-thua` thêm `--so-sanh-csv <checklist lượt trước.csv>`
   đối chiếu checklist lượt này với file `--xuat-csv` lần trước, in đã hết /
