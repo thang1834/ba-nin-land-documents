@@ -62,7 +62,10 @@ def test_cors_sao_canh_bao_va_gitignore_bi_mat():
     cau_hinh = (GOC / 'trung_tam/cau_hinh.py').read_text(encoding='utf-8')
     assert 'TRUNG_TAM_NGUON_GOC chứa "*"' in cau_hinh
     mau = (GOC / '.gitignore').read_text(encoding='utf-8').splitlines()
-    for dong in ('*.env', '!*.env.example', '*.pem', '*.key', 'id_rsa*', 'google_client.json'):
+    for dong in ('*.env', '*.env.*', '.env.*', '!*.env.example', '!/.env.example', '*.pem', '*.key',
+                 '*.p12', '*.pfx', '*.keystore', '*.jks', '*.ppk',
+                 'id_rsa*', 'id_ed25519*', 'id_ecdsa*', '.netrc',
+                 'google_client.json', 'credentials.json', '*.dpapi'):
         assert dong in mau
 
 

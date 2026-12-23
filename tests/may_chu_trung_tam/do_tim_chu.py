@@ -1,0 +1,188 @@
+"""Đo baseline tìm-chu (tim-chu) sau #1219/#1231 trên dữ liệu tổng hợp seed 20261123 (#1340). Không phải test của bộ
+(tên không bắt đầu bằng test_): chạy tay.
+
+    BANIN_DO_LAN=10 python -X utf8 -m pytest tests/may_chu_trung_tam/do_tim_chu.py -q -s
+
+Hai phần:
+- Trong bộ nhớ (luôn chạy, không CSDL/HTTP/Rust): 3 cỡ S 300 / M 30.000 / L ~15.650 thửa, bộ truy vấn cố định, đo lạnh +
+  trung vị/p95 ấm của đường chỉ mục thật (BDT._chi_muc_tim/_tim_trong_chi_muc + xứ đồng), tách giai đoạn dựng chỉ mục /
+  quét / đóng gói JSON / dấu vân tay, lạnh sau sửa một tên quy chủ, kịch bản gõ phím 20 người × 5 lần. Đối chiếu kết quả
+  với BD.tim_theo_chu / BD.tim_xu_dong quét trực tiếp (đường gốc) — lệch là lỗi.
+- HTTP đầu-cuối (chỉ khi có CSDL thử + nhị phân banin-may-chu, dùng lại fixture `hai`/`_gieo` của do_ban_do.py, cỡ M):
+  Python ↔ Rust cùng bộ truy vấn, so byte + đầu x-banin-cua, lạnh sau sửa, gõ phím 20 người × 5, bộ nhớ cửa Rust.
+  Thiếu CSDL thử/bản dựng Rust thì bỏ qua nhẹ nhàng (fixture tự skip), phần trong bộ nhớ vẫn cho baseline quét.
+
+Baseline đo 23/12/2026 ghi ở docs/benchmark-tim-chu.md. Dữ liệu giả, không PII."""
+
+import hashlib
+import json
+import os
+import random
+import statistics
+import time
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote
+
+import pytest
+
+from trung_tam import ban_do as BDT
+
+# Cùng seed + cùng nhóm họ/đệm/tên với _gieo trong do_ban_do.py (không import do_ban_do ở đây để phần trong bộ nhớ
+# chạy được không cần httpx/CSDL; phần HTTP import fixture hai ở trong test).
+HO = ('Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Vũ', 'Đặng', 'Bùi')
+DEM = ('Văn', 'Thị', 'Đức', 'Minh', 'Ngọc', 'Hữu')
+TEN = ('An', 'Bình', 'Cường', 'Dũng', 'Giang', 'Hà', 'Khánh', 'Lan', 'Mai', 'Nam', 'Tuấn', 'Yến')
+XU_DONG = ('Đồng Cửa', 'Đồng Bãi', 'Xứ Chùa', 'Đồng Sau', 'Bãi Cháy', 'Đồng Trước', 'Xứ Đình', 'Đồng Mới')
+CO = {'S': (6, 50), 'M': (60, 500), 'L': (313, 50)}          # (số tờ, thửa/tờ) → 300 / 30.000 / 15.650 thửa
+TRUY_VAN = ('a', 'nguyen', 'nguyen van', 'nguyen van an', 'hoang thi yen', 'khong co ai nay', 'dong cua', 'đồng cửa', '')
+GO_PHIM = ('n', 'ng', 'ngu', 'nguy', 'nguyen')
+
+
+def _du_lieu(co):
+    """Dữ liệu ghép tổng hợp cỡ `co`: (dl cho _chi_muc_tim, cac_to cho xứ đồng). ~2.000 dòng quy chủ (cỡ S: mọi thửa
+    thứ 15 như _gieo), 5 thửa ngoài danh sách phân loại chỉ có tên quy chủ, 8 tên xứ đồng/tờ."""
+    so_to, thua_moi_to = CO[co]
+    r = random.Random(20261123)
+    gd1, cap_nhat = {}, {}
+    for to in range(1, so_to + 1):
+        for s in range(1, thua_moi_to + 1):
+            ma = f'{to}_{s}'
+            gd1[ma] = {'Tên chủ': f'{r.choice(HO)} {r.choice(DEM)} {r.choice(TEN)}' if s % 3 else '',
+                       'Thông tin chủ': '', 'Mã loại đất': 'ONT', 'Diện tích': str(100 + s), 'TDP': 'TDP Đo',
+                       'Trạng thái đơn': '', 'In lại': '', 'Ghi chú đơn': ''}
+            if s % 15 == 0 and len(cap_nhat) < 2000:
+                cap_nhat[ma] = {'Chủ sử dụng xác minh': f'{r.choice(HO)} Quy {r.choice(TEN)}'}
+    for ma in list(gd1)[::7]:                              # bù quy chủ tới ~2.000 dòng (cỡ L thửa/tờ ít)
+        if len(cap_nhat) >= 2000:
+            break
+        cap_nhat.setdefault(ma, {'Chủ sử dụng xác minh': f'{r.choice(HO)} Quy {r.choice(TEN)}'})
+    for i in range(1, 6):
+        cap_nhat[f'999_{i}'] = {'Chủ sử dụng xác minh': f'Ngoài Danh Sách {i}'}
+    dl = {'gd1': gd1, 'cap_nhat': cap_nhat, 'moc': ((1, 1), (0, None), (0, None, 0)), 'tdp': ''}
+    cac_to = [(str(to), [{'ten': ten, 'tam': [106.1, 21.23]} for ten in XU_DONG]) for to in range(1, so_to + 1)]
+    return dl, cac_to
+
+
+def _p95(ds):
+    return sorted(ds)[max(0, -(-95 * len(ds) // 100) - 1)] if ds else 0.0
+
+
+def _ms(a):
+    return (time.perf_counter() - a) * 1000
+
+
+def _do_co(co, lan):
+    """Đo một cỡ trong bộ nhớ → dict số đo (ms). Khẳng định kết quả chỉ mục khớp đường gốc BD.tim_theo_chu/tim_xu_dong."""
+    BD, _, _ = BDT.loi()
+    dl, cac_to = _du_lieu(co)
+    BDT._NHO_TIM.clear()
+    BDT._NHO_XD.clear()
+    a = time.perf_counter()
+    muc = BDT._chi_muc_tim(9, dl)
+    dung_chi_muc = _ms(a)
+    assert BDT._chi_muc_tim(9, dl) is muc                  # ấm: lượt hai không dựng lại chỉ mục
+    a = time.perf_counter()
+    muc_xd = BDT._chi_muc_xu_dong(cac_to)
+    dung_xd = _ms(a)
+    a = time.perf_counter()
+    hashlib.sha256(repr([(to, len(ds)) for to, ds in cac_to]).encode()).hexdigest()
+    dau_van_tay = _ms(a)
+    dong = {}
+    for q in TRUY_VAN:
+        def mot_luot(q=q):
+            ds, tong = BDT._tim_trong_chi_muc(muc, q)
+            xd = BDT._tim_xu_dong_chi_muc(muc_xd, q)
+            than = json.dumps({'tong': tong, 'ds': ds, 'xu_dong': xd}, ensure_ascii=False).encode()
+            return ds, tong, xd, len(than)
+        a = time.perf_counter()
+        ds, tong, xd, so_byte = mot_luot()
+        lanh = _ms(a)
+        assert (ds, tong) == BD.tim_theo_chu(dl['gd1'], dl['cap_nhat'], q, BDT.TIM_CHU_TOI_DA), (co, q)
+        assert xd == BD.tim_xu_dong(cac_to, q), (co, q)
+        am = []
+        for _ in range(lan):
+            a = time.perf_counter()
+            mot_luot()
+            am.append(_ms(a))
+        dong[q] = {'lanh': lanh, 'trung_vi': statistics.median(am), 'p95': _p95(am), 'tong': tong, 'byte': so_byte}
+    # lạnh sau sửa: đổi tên một thửa quy chủ → mốc đổi → dựng lại chỉ mục + lượt tìm đầu tiên
+    dl2 = {**dl, 'cap_nhat': {**dl['cap_nhat'], '1_15': {'Chủ sử dụng xác minh': 'Sửa Lần Một'}},
+           'moc': ((2, 2), (0, None), (0, None, 0))}
+    a = time.perf_counter()
+    muc2 = BDT._chi_muc_tim(9, dl2)
+    BDT._tim_trong_chi_muc(muc2, 'nguyen van')
+    lanh_sau_sua = _ms(a)
+    # gõ phím đồng thời: 20 người × 5 lần gõ trên chỉ mục ấm (trong tiến trình, không HTTP)
+    def go(_):
+        return [BDT._tim_trong_chi_muc(muc, q)[1] for q in GO_PHIM]
+    a = time.perf_counter()
+    with ThreadPoolExecutor(20) as tp:
+        list(tp.map(go, range(20)))
+    go_phim = _ms(a)
+    return {'thua': len(dl['gd1']), 'quy_chu': len(dl['cap_nhat']), 'dung_chi_muc': dung_chi_muc, 'dung_xd': dung_xd,
+            'dau_van_tay': dau_van_tay, 'lanh_sau_sua': lanh_sau_sua, 'go_phim_20x5': go_phim, 'truy_van': dong}
+
+
+def test_do_tim_chu_trong_bo_nho():
+    lan = int(os.environ.get('BANIN_DO_LAN') or 10)
+    cos = [c.strip() for c in (os.environ.get('BANIN_DO_CO') or 'S,M,L').split(',') if c.strip() in CO]
+    for co in cos:
+        kq = _do_co(co, lan)
+        print(f"\ncỡ {co}: {kq['thua']} thửa, {kq['quy_chu']} quy chủ; dựng chỉ mục {kq['dung_chi_muc']:.1f} ms, "
+              f"dựng xứ đồng {kq['dung_xd']:.1f} ms, dấu vân tay {kq['dau_van_tay']:.2f} ms, "
+              f"lạnh sau sửa {kq['lanh_sau_sua']:.1f} ms, gõ phím 20×5 {kq['go_phim_20x5']:.0f} ms")
+        print(f"{'truy vấn':18} {'lạnh':>8} {'trung vị ấm':>12} {'p95 ấm':>8} {'tổng khớp':>10} {'byte':>8}")
+        for q, d in kq['truy_van'].items():
+            print(f"{q or '(rỗng)':18} {d['lanh']:8.2f} {d['trung_vi']:12.2f} {d['p95']:8.2f} {d['tong']:10} {d['byte']:8}")
+
+
+def test_do_tim_chu_http(hai):
+    """Đầu-cuối cỡ M qua HTTP: Python ↔ Rust cùng truy vấn, so byte + x-banin-cua; lạnh sau sửa; gõ phím 20×5.
+    Fixture `hai` của do_ban_do tự skip khi thiếu CSDL thử / bản dựng Rust."""
+    from .do_ban_do import _bo_nho
+    db_id, py, rs, _so_dong, sua, pid = hai
+    lan = int(os.environ.get('BANIN_DO_LAN') or 10)
+    g = f'/api/v1/dia-ban/{db_id}/ban-do/tim-chu?q='
+    lech = []
+    print(f"\nHTTP cỡ M (fixture do_ban_do): lạnh / trung vị ấm / p95 ấm, {lan} lượt ấm (ms)")
+    for q in TRUY_VAN:
+        d = g + quote(q)
+        so = {}
+        for ten, kh in (('Python', py), ('Rust', rs)):
+            t = []
+            for _ in range(lan + 1):
+                a = time.perf_counter()
+                kh.get(d).raise_for_status()
+                t.append(_ms(a))
+            so[ten] = (t[0], statistics.median(t[1:]), _p95(t[1:]))
+        a, b = py.get(d), rs.get(d)
+        if b.headers.get('x-banin-cua') != 'rust':
+            lech.append(f'{q!r}: Python trả lời thay cửa Rust')
+        elif a.content != b.content:
+            lech.append(f'{q!r}: khác byte Python↔Rust')
+        print(f"{q or '(rỗng)':18} Python {so['Python'][0]:7.1f} / {so['Python'][1]:7.1f} / {so['Python'][2]:7.1f}   "
+              f"Rust {so['Rust'][0]:7.1f} / {so['Rust'][1]:7.1f} / {so['Rust'][2]:7.1f}")
+    sua(1)                                                  # lạnh sau sửa một tên quy chủ
+    for ten, kh in (('Python', py), ('Rust', rs)):
+        a = time.perf_counter()
+        kh.get(g + 'nguyen%20van').raise_for_status()
+        print(f'lạnh sau sửa ({ten}): {_ms(a):.1f} ms')
+    _bo_nho(pid, 'trước gõ phím')
+    for ten, kh in (('Python', py), ('Rust', rs)):
+        def go(_):
+            return [kh.get(g + quote(q)).status_code for q in GO_PHIM]
+        a = time.perf_counter()
+        with ThreadPoolExecutor(20) as tp:
+            ma = list(tp.map(go, range(20)))
+        assert all(m == 200 for x in ma for m in x)
+        print(f'gõ phím 20 người × 5 ({ten}): {_ms(a):.0f} ms')
+    _bo_nho(pid, 'sau gõ phím')
+    print('\n'.join(lech) or 'mọi truy vấn trùng byte Python↔Rust')
+    assert not lech
+
+
+@pytest.fixture(scope='module')
+def hai(engine_thu, url_thu, tmp_path_factory):
+    """Dùng lại fixture hai của do_ban_do (gieo cỡ M + hai máy chủ Python/Rust); thiếu CSDL thử/Rust thì skip ở đó."""
+    from . import do_ban_do
+    yield from do_ban_do.hai.__wrapped__(engine_thu, url_thu, tmp_path_factory)
