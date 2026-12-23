@@ -2,24 +2,26 @@
 // 0.5.0 các thứ này ở cửa sổ vỏ của app; 16/11/2026 người dùng: "ở ngoài chỉ đăng nhập thôi vào giao diện chính …" → vỏ chỉ còn màn
 // đăng nhập, phần còn lại ở đây. Việc trang không làm được (đăng xuất, đăng nhập lại, chọn thư mục, cập nhật) xin vỏ làm (`veVo`).
 import { reactive } from 'vue'
-import { coBanMoi, kiemBanMoi, thongTinApp, trongApp, veVo, type BanMoi, type ThongTinApp, type ViecVo } from '../../api/app-ba-nin'
+import { coBanMoi, kiemBanMoi, thongTinApp, trongApp, veVo, type BanMoi, type ThongTinApp, type TrangThaiGoi, type ViecVo } from '../../api/app-ba-nin'
 import { LoiApi } from '../../api/client'
 import { xoaNgoaiTuyen } from '../../api/ngoai-tuyen'
 import { layPhien, trungTam } from '../../api/trung-tam'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 export interface Toi { nguoi: { email: string; ho_ten: string; vai: 'admin' | 'nhan_vien' }; quyen: { dia_ban: string; ten_xa: string; vai: 'sua' | 'xem' }[] }
 
-export const TEN_VAI = { admin: 'Quản trị viên', nhan_vien: 'Nhân viên' } as const
-export const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' } as const
-/** Dòng trạng thái thư mục Bá Nin theo gói mã (vo_app goi_ma.rs `kiem_goi_ma`). */
-export const DONG_GOI = {
-  chua_chon: 'chưa chọn thư mục',
-  ma_nguon: 'thư mục mã nguồn',
-  chua_dang_nhap: 'đăng nhập để kiểm bản mới',
-  chua_phat_hanh: 'chưa có bản phát hành',
-  moi_nhat: 'mới nhất',
-  co_ban_moi: 'có bản mới',
-} as const
+// Nhãn vai/quyền/dòng gói mã qua khóa i18n app.* (#1046) — giá trị là khóa, KhoiApp.vue gọi chu() lúc vẽ để đổi ngôn ngữ không tải lại trang.
+export const TEN_VAI: Record<Toi['nguoi']['vai'], KhoaChu> = { admin: 'app.vai_quan_tri', nhan_vien: 'app.vai_nhan_vien' }
+export const TEN_QUYEN: Record<Toi['quyen'][number]['vai'], KhoaChu> = { sua: 'app.quyen_sua', xem: 'app.quyen_xem' }
+/** Khóa dòng trạng thái thư mục Bá Nin theo gói mã (vo_app goi_ma.rs `kiem_goi_ma`). */
+export const DONG_GOI: Record<TrangThaiGoi, KhoaChu> = {
+  chua_chon: 'app.goi_chua_chon',
+  ma_nguon: 'app.goi_ma_nguon',
+  chua_dang_nhap: 'app.goi_chua_dang_nhap',
+  chua_phat_hanh: 'app.goi_chua_phat_hanh',
+  moi_nhat: 'app.goi_moi_nhat',
+  co_ban_moi: 'app.goi_co_ban_moi',
+}
 
 export function useKhoiApp() {
   const tt = reactive({
@@ -34,7 +36,7 @@ export function useKhoiApp() {
     daKiem: false,
     loi: '',
   })
-  const cau = (e: unknown) => (e instanceof Error ? e.message : 'Có lỗi — thử lại.')       // LoiApi: message là câu của máy chủ
+  const cau = (e: unknown) => (e instanceof Error ? e.message : chu('app.loi_thu_lai'))       // LoiApi: message là câu của máy chủ
 
   async function napToi() {
     tt.hetPhien = false

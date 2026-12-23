@@ -8,7 +8,8 @@
 // lát cấp đơn vị (khóa cap.*) cho cap-don-vi dùng chung nhiều trang.
 // lát đăng nhập/tài khoản/ô địa bàn/thử lại (khóa dn.* + chung.*); lát cảnh báo trùng (khóa trung.*);
 // lát bảng dùng chung (khóa bang.*); lát log/tải lên/biểu đồ dùng chung (khóa chung.log_*/chung.tai_len*/chung.bieu_do/chung.chu_giai);
-// lát nhắc bản đồ/cột theo ngày/khe kéo/xem trước/in tờ dùng chung (khóa chung.doc_ban_do_*/chung.theo_ngay/chung.keo_*/chung.in_*).
+// lát nhắc bản đồ/cột theo ngày/khe kéo/xem trước/in tờ dùng chung (khóa chung.doc_ban_do_*/chung.theo_ngay/chung.keo_*/chung.in_*);
+// lát khối App Bá Nin trang Cài đặt (khóa app.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -302,6 +303,36 @@ const CHU_VI = {
   'chung.khong_dung_duoc_ban_in': 'Không dựng được bản in: {loi}',
   'chung.dang_tai_anh_nen': 'Đang tải ảnh nền {xong} / {tong}…',
   'chung.dang_mo_hop_in': 'Đang mở hộp in…',
+  // khối App Bá Nin trang Cài đặt (components/cai_dat/KhoiApp.vue + khoi-app.ts — #1046); câu máy chủ/tên người/địa bàn giữ nguyên
+  'app.tai_khoan': 'Tài khoản',
+  'app.moi_dia_ban': 'Được làm ở mọi địa bàn.',
+  'app.chua_giao_dia_ban': 'Chưa được giao địa bàn nào — nhờ quản trị cấp quyền.',
+  'app.het_phien': 'Phiên đăng nhập đã hết',
+  'app.dang_nhap_lai': 'Đăng nhập lại',
+  'app.thu_muc': 'Thư mục Bá Nin',
+  'app.chua_chon': 'Chưa chọn',
+  'app.chon_thu_muc': 'Chọn thư mục',
+  'app.ten': 'App Bá Nin',
+  'app.ban': 'App bản {ban}',
+  'app.ban_moi_nhat': ' — đang dùng bản mới nhất',
+  'app.kiem_ban_moi': 'Kiểm tra bản mới',
+  'app.cap_nhat': 'Cập nhật',
+  'app.co_ban_moi': 'Có bản mới: {phan}',
+  'app.trang_va_buoc': 'trang và bước xử lý ({ban})',
+  'app.ban_moi': 'bản mới',
+  'app.cap_nhat_tat': 'Cập nhật sẽ tắt giao diện trên máy (cả việc đang chạy) rồi mở lại.',
+  'app.cai_xong_mo_lai': 'Cài xong app tự mở lại.',
+  'app.vai_quan_tri': 'Quản trị viên',
+  'app.vai_nhan_vien': 'Nhân viên',
+  'app.quyen_sua': 'sửa',
+  'app.quyen_xem': 'chỉ xem',
+  'app.goi_chua_chon': 'chưa chọn thư mục',
+  'app.goi_ma_nguon': 'thư mục mã nguồn',
+  'app.goi_chua_dang_nhap': 'đăng nhập để kiểm bản mới',
+  'app.goi_chua_phat_hanh': 'chưa có bản phát hành',
+  'app.goi_moi_nhat': 'mới nhất',
+  'app.goi_co_ban_moi': 'có bản mới',
+  'app.loi_thu_lai': 'Có lỗi — thử lại.',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -580,6 +611,35 @@ const CHU_EN: Record<KhoaChu, string> = {
   'chung.khong_dung_duoc_ban_in': 'Could not prepare print: {loi}',
   'chung.dang_tai_anh_nen': 'Loading background tiles {xong} / {tong}…',
   'chung.dang_mo_hop_in': 'Opening print dialog…',
+  'app.tai_khoan': 'Account',
+  'app.moi_dia_ban': 'Can work in every locality.',
+  'app.chua_giao_dia_ban': 'No locality assigned yet — ask an administrator for access.',
+  'app.het_phien': 'Your sign-in session has expired',
+  'app.dang_nhap_lai': 'Sign in again',
+  'app.thu_muc': 'Bá Nin folder',
+  'app.chua_chon': 'Not chosen yet',
+  'app.chon_thu_muc': 'Choose folder',
+  'app.ten': 'Bá Nin app',
+  'app.ban': 'App version {ban}',
+  'app.ban_moi_nhat': ' — already on the latest version',
+  'app.kiem_ban_moi': 'Check for updates',
+  'app.cap_nhat': 'Update',
+  'app.co_ban_moi': 'Update available: {phan}',
+  'app.trang_va_buoc': 'pages and processing steps ({ban})',
+  'app.ban_moi': 'new version',
+  'app.cap_nhat_tat': 'Updating will close the interface on this device (including running jobs) and reopen it.',
+  'app.cai_xong_mo_lai': 'The app will reopen itself after installing.',
+  'app.vai_quan_tri': 'Administrator',
+  'app.vai_nhan_vien': 'Staff',
+  'app.quyen_sua': 'edit',
+  'app.quyen_xem': 'view only',
+  'app.goi_chua_chon': 'no folder chosen',
+  'app.goi_ma_nguon': 'source code folder',
+  'app.goi_chua_dang_nhap': 'sign in to check for updates',
+  'app.goi_chua_phat_hanh': 'no release yet',
+  'app.goi_moi_nhat': 'latest',
+  'app.goi_co_ban_moi': 'update available',
+  'app.loi_thu_lai': 'Something went wrong — try again.',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

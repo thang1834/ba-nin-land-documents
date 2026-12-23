@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n khối App Bá Nin trang Cài đặt (#1046, 23/12/2026): chuỗi
+  của `KhoiApp.vue` + `khoi-app.ts` (Tài khoản/vai/quyền, Thư mục
+  Bá Nin + dòng trạng thái gói mã, App bản/Kiểm tra bản mới/Cập
+  nhật, câu lỗi dự phòng) qua 29 khóa `app.*` vi/en trong
+  `ngon-ngu.ts`; nhãn vai/quyền/gói mã nay là khóa, gọi `chu()`
+  lúc vẽ nên đổi ngôn ngữ không tải lại trang. Tiếng Việt mặc
+  định giữ nguyên từng chữ; câu máy chủ, tên người/địa bàn giữ
+  nguyên. Thêm 1 ca Vitest khóa hai ngôn ngữ.
 - Token hoá bo góc cột theo ngày (#1049, 23/12/2026): `CotTheoNgay.vue`
   bỏ bo góc literal 12/8 px, dùng token `--gtdd-bo-goc-lon` /
   `--gtdd-bo-goc` đúng giá trị cũ (không đổi hình sáng/tối, pill 999px
