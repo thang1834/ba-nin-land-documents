@@ -28,6 +28,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   thiết kế), khớp `quet-bao-mat.yml`; test cấu hình
   khóa cả hai workflow cùng bản ghim pypdf/Pillow.
   Chỉ gộp sau Kiểm tổng xanh exact head, chưa deploy.
+  Kèm sửa số test README 5331 → 5332: Kiểm tổng #748
+  pytest đỏ đúng 1 test
+  `test_so_test_readme_khop_collect_only` (README ghi
+  5331, collect-only đếm 5332; 5308 passed, 1 failed,
+  23 skipped) nên sửa số cho khớp trước khi chạy lại.
 
 - Giấy phép: chuyển LICENSE từ Apache-2.0 sang ApacheNC-1.0
   (Apache-2.0 mục 1–9 nguyên văn + mục 10 loại trừ Anthropic,
