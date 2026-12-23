@@ -65,6 +65,10 @@ TU_KHOA = {
     # đổi tên _ma->_modules, _cfg->_config sót chỗ gọi mà Kiểm nhanh không bắt)
     "theo_doi_thon": ["so_theo_doi_thon", "theo_doi", "cua_rust"],
     "so_theo_doi_sheet": ["so_theo_doi_thon", "muc_luc_drive", "drive_sheet_rust"],
+    # quan_tri_nguoi: glob test_*quan_tri_nguoi*.py không khớp file nào — quản trị
+    # người dùng/quyền/thiết bị kiểm ở test danh tính + ma trận phân quyền +
+    # phiên điện thoại (đợt 100 #1045)
+    "quan_tri_nguoi": ["danh_tinh", "ma_tran_phan_quyen", "phien_dien_thoai"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
@@ -77,6 +81,9 @@ CAU_HINH_GITHUB = {
     ".github/workflows/gan-nhan-pr.yml", ".github/workflows/quet-bao-mat.yml",
     ".github/workflows/tu-mo-pr.yml", ".github/workflows/tu-gop-pr.yml",
     ".github/workflows/cap-nhat-branch.yml", ".github/workflows/bao-ci-pr.yml",
+    # dong-bo-project/dong-issue đã gộp vào gan-nhan-pr (#1347 lát 2) và bị
+    # xoá: giữ ánh xạ ở đây, nếu bỏ thì chính diff xoá hai file này rơi vào
+    # nhánh "đổi workflow khác" và bị bắt Kiểm tổng oan.
     ".github/workflows/dong-bo-project.yml", ".github/workflows/dong-issue.yml",
     ".github/workflows/tao-issue-flake.yml", ".github/workflows/vbdlis.yml",
     ".github/workflows/dung-dist.yml",
@@ -102,7 +109,9 @@ def chon(files):
             pytest.add("tests/test_chay_subset_ci.py"); continue
         if f.startswith("scripts/ci/") or f in (".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"):
             pytest.add("tests/test_chon_test_nhanh.py"); continue
-        if f in CAU_HINH_GITHUB:
+        if f in CAU_HINH_GITHUB or f == "LICENSE":
+            # LICENSE: test cấu hình GitHub khóa giấy phép ApacheNC-1.0 +
+            # metadata package.json khớp, không tự chặn Kiểm tổng
             pytest.add("tests/test_cau_hinh_github.py"); continue
         if f.startswith(".github/workflows/"):
             can_tong = True; ly_do.append(f"đổi workflow khác: {f}"); continue
@@ -170,6 +179,9 @@ def chon(files):
         if f.startswith("tests/"):
             if "/test_" in f or f.split("/")[-1].startswith("test_"):
                 pytest.add(f)
+            elif f == "tests/quet_nhan_vue.py":
+                # bộ quét nhãn Vue dùng chung của test tài liệu khớp mã
+                pytest.add("tests/test_tai_lieu_khop_ma.py")
             elif f == "tests/conftest.py":
                 # fixture/watchdog dùng chung: test chó canh treo (#1155) khóa phần
                 # hẹn giờ; Kiểm tổng trước deploy vẫn là cổng cuối cho fixture còn lại
@@ -217,6 +229,15 @@ def chon(files):
             # test_*tai_len*.py không khớp file nào (đợt 53)
             pytest.add("tests/test_bao_mat_1029_1033_1034.py")
             pytest.add("tests/may_chu_trung_tam/test_*bao_mat*.py"); continue
+        if f == "trung_tam/ho_so_quet.py":
+            # giải nén ZIP hồ sơ quét: test trần byte thực ở gốc tests/ + test cửa Rust ZIP
+            pytest.add("tests/test_bao_mat_1029_1033_1034.py")
+            pytest.add("tests/may_chu_trung_tam/test_cua_rust_zip_ho_so_quet.py"); continue
+        if f == "trung_tam/giai_ma.py":
+            # giải mã PDF tiến trình con: test riêng ở gốc tests/ + test tải lên
+            # trước quyền ở may_chu_trung_tam, glob generic không khớp (đợt 101 #1045)
+            pytest.add("tests/test_giai_ma.py")
+            pytest.add("tests/may_chu_trung_tam/test_tai_len_truoc_quyen.py"); continue
         if f == "trung_tam/kiem_office.py":
             # kiểm zip-bomb Office: test ở gốc tests/, nhánh trung_tam generic
             # chỉ tìm tests/may_chu_trung_tam nên không khớp file nào (đợt 46)

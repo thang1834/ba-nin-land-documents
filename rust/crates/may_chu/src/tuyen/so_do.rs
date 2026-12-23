@@ -1,7 +1,8 @@
 //! routers/so_do.py — số đo và truy vấn chậm của PostgreSQL (chỉ quản trị viên).
 //! Số đo do cửa đếm (mỗi `<phương thức> <mẫu tuyến>`) ghi xuống PostgreSQL (`so_do_tuyen` / `so_do_meta`, xem
 //! `crate::so_do`), không theo tiến trình Python nữa (PC-1: người dùng chốt 07/12/2026 — bỏ tệp `TRUNG_TAM_SO_DO_TEP`).
-//! Tuyến số đo tự ghi số đo trước khi đọc (trừ chế độ `so`, để tránh làm lệch phép so) nên số vừa đếm đã có trong trả lời.
+//! Tuyến số đo đọc thẳng ảnh đếm trong bộ nhớ của tiến trình cửa (#1052: không ghi xuống CSDL rồi đọc lại trong
+//! đường yêu cầu — ghi định kỳ 60 giây / lúc tắt êm vẫn giữ bảng cho `kiem-tra` đọc, xem `crate::so_do`).
 //! Truy vấn chậm theo pg_stat_statements.
 
 use serde::Serialize;
@@ -329,12 +330,13 @@ pub async fn so_do(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let app = yc.app;
     let (mut kn, ai) = yc.vao().await?;
     ai.chi_admin()?;
-    // Tự ghi số đo trước khi đọc (trừ chế độ `so`, để phép so với Python không lệch).
-    if !yc.chi_doc() {
-        app.so_do.ghi_xuong(&app.be).await;
-    }
-    let (pid, tu_luc, tu_choi, dong) = so_do::doc(&app.be, &app.so_do).await?;
-    let _ = pid;
+    // Ảnh đếm trong bộ nhớ của chính tiến trình này (#1052): không ghi xuống rồi đọc lại từ CSDL trong đường
+    // yêu cầu — trước đây mỗi lần đọc phải chờ khoa_ghi, mượn thêm kết nối bể (hạn chờ 2 giây, csdl.rs) và
+    // commit giao dịch DELETE + INSERT + meta, nên máy CI đang tải (4 worker xdist) đủ chậm để chạm timeout
+    // 5000 ms của khách test. Bảng so_do_tuyen / so_do_meta vẫn được ghi mỗi 60 giây và khi tắt êm cho
+    // kiem-tra; số trong trả lời này còn mới hơn bản trong bảng.
+    let dong = app.so_do.anh();
+    let tu_choi = i64::try_from(app.so_do.tu_choi()).unwrap_or(i64::MAX);
     let viec = sqlx::query(SQL_VIEC).fetch_one(&mut *kn).await?;
     let (cho, cho_lau_nhat_phut, dang_lam, qua_han_thue): (i64, i64, i64, i64) = (
         viec.try_get("cho")?,
@@ -343,10 +345,17 @@ pub async fn so_do(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         viec.try_get("qua_han_thue")?,
     );
     let be = &app.be;
-    let (tong, loi_5xx, cham) = dong.iter().fold((0_i64, 0_i64, 0_i64), |(t, l, c), d| (t + d.1, l + d.2, c + d.3));
+    let kep = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+    let (tong, loi_5xx, cham) = dong.iter().fold((0_i64, 0_i64, 0_i64), |(t, l, c), d| {
+        (
+            t.saturating_add(kep(d.1.so)),
+            l.saturating_add(kep(d.1.loi_5xx)),
+            c.saturating_add(kep(d.1.cham)),
+        )
+    });
     let ra = RaSoDo {
         tien_trinh: TienTrinh {
-            tu_luc: so_do::iso(if tu_luc == 0.0 { app.so_do.tu_luc } else { tu_luc }),
+            tu_luc: so_do::iso(app.so_do.tu_luc),
             giay_chay: so_do::gio_epoch() - app.so_do.tu_luc,
         },
         yeu_cau: YeuCauSo {
@@ -359,11 +368,11 @@ pub async fn so_do(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             .iter()
             .map(|d| Tuyen {
                 tuyen: d.0.clone(),
-                so: d.1,
-                loi_5xx: d.2,
-                cham: d.3,
-                tb_ms: so_do::lam_tron_1(if d.1 > 0 { d.4 / d.1 as f64 } else { 0.0 }),
-                lon_nhat_ms: so_do::lam_tron_1(d.5),
+                so: kep(d.1.so),
+                loi_5xx: kep(d.1.loi_5xx),
+                cham: kep(d.1.cham),
+                tb_ms: so_do::lam_tron_1(if d.1.so > 0 { d.1.tong_ms / d.1.so as f64 } else { 0.0 }),
+                lon_nhat_ms: so_do::lam_tron_1(d.1.lon_nhat_ms),
             })
             .collect(),
         // sqlx không có max_size/idle: size() là số kết nối hiện có trong bể (= pool.size() của bản Python),

@@ -9,6 +9,12 @@ export type Dong = Record<string, unknown>
 /** Cỡ trang chọn được; mặc định CO_TRANG_MAC_DINH. Bảng ít dòng hơn cỡ nhỏ nhất thì không hiện thanh phân trang. */
 export const CO_TRANG = [15, 30, 50, 100] as const
 export const CO_TRANG_MAC_DINH = 15
+
+/** Cỡ trang lúc đầu từ prop `coTrang` (#1049): 0 = không chia trang (bảng ngắn có chủ đích / đã chia ở máy chủ), cỡ thuộc CO_TRANG giữ
+ *  nguyên, mọi cỡ khác (vd 20 của quy ước cũ) về mặc định 15 — ô chọn cỡ trang không bao giờ hiện giá trị ngoài danh sách. */
+export function coTrangChuan(coTrang: number): number {
+  return coTrang === 0 ? 0 : (CO_TRANG as readonly number[]).includes(coTrang) ? coTrang : CO_TRANG_MAC_DINH
+}
 /** Bảng có hơn chừng này dòng thì hiện ô Tìm trong bảng; hơn chừng này cột thì hiện menu Ẩn / hiện cột. */
 export const NGUONG_TIM = 10
 export const NGUONG_AN_COT = 5

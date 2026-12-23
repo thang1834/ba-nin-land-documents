@@ -80,6 +80,10 @@ def test_rust_crate_va_file_la():
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_cao*.py",
                            "tests/may_chu_trung_tam/test_*quan_tri_dia_ban*.py",
                            "tests/may_chu_trung_tam/test_*so_theo_doi_thon*.py"] and not r["can_kiem_tong"], r
+    # ho_so_quet: test trần ZIP ở gốc tests/ + test cửa Rust ZIP hồ sơ quét (#1029)
+    r = chon.chon(["trung_tam/ho_so_quet.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_cua_rust_zip_ho_so_quet.py",
+                           "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
     # kiem_office: test ở gốc tests/, glob may_chu_trung_tam không khớp (đợt 46 #1045)
     r = chon.chon(["trung_tam/kiem_office.py"])
     assert r["pytest"] == ["tests/test_kiem_office.py"] and not r["can_kiem_tong"], r
@@ -124,6 +128,16 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/routers/quan_tri_xoa.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*quan_tri_xoa*.py",
                            "tests/may_chu_trung_tam/test_*xoa_ho_so*.py"] and not r["can_kiem_tong"], r
+    # quan_tri_nguoi: glob test_*quan_tri_nguoi*.py không khớp file nào (đợt 100 #1045)
+    r = chon.chon(["trung_tam/routers/quan_tri_nguoi.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*danh_tinh*.py",
+                           "tests/may_chu_trung_tam/test_*ma_tran_phan_quyen*.py",
+                           "tests/may_chu_trung_tam/test_*phien_dien_thoai*.py"] and not r["can_kiem_tong"], r
+    # giai_ma: glob test_*giai_ma*.py ở may_chu_trung_tam không khớp file nào —
+    # test riêng ở gốc tests/ + tải lên trước quyền (đợt 101 #1045)
+    r = chon.chon(["trung_tam/giai_ma.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_tai_len_truoc_quyen.py",
+                           "tests/test_giai_ma.py"] and not r["can_kiem_tong"], r
     # doi_chieu_chu: glob test_*doi_chieu_chu*.py không khớp file nào (đợt 76 #1045)
     r = chon.chon(["trung_tam/routers/doi_chieu_chu.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*chu_don*.py"] and not r["can_kiem_tong"], r

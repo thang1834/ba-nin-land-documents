@@ -18,13 +18,248 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
-- CI: đưa ignore `CVE-2026-137940` của Pillow 13.0.0
-  vào `kiem.yml` (tách khỏi #1336 sau Kiểm nhanh #630
-  đỏ CẦN KIỂM TỔNG theo thiết kế), khớp
-  `quet-bao-mat.yml`; test cấu hình khóa cả hai
-  workflow. Chỉ gộp sau Kiểm tổng xanh exact head,
-  chưa deploy.
+- CI/phụ thuộc (23/12/2026): Kiểm tổng #748 trên main
+  `fb7e697` đỏ Kiểm phụ thuộc vì hai CVE pip — nâng
+  `pypdf` 6.21.4 → 7.2.0 (CVE-2026-150312, đã có bản
+  vá; sàn `requirements.txt` + ghim `constraints.txt`
+  khớp nhau) và đưa ignore `CVE-2026-137940` của
+  Pillow 13.0.0 vào `kiem.yml` (chưa có bản vá, tách
+  khỏi #1336 sau Kiểm nhanh #630 đỏ CẦN KIỂM TỔNG theo
+  thiết kế), khớp `quet-bao-mat.yml`; test cấu hình
+  khóa cả hai workflow cùng bản ghim pypdf/Pillow.
+  Chỉ gộp sau Kiểm tổng xanh exact head, chưa deploy.
 
+- Giấy phép: chuyển LICENSE từ Apache-2.0 sang ApacheNC-1.0
+  (Apache-2.0 mục 1–9 nguyên văn + mục 10 loại trừ Anthropic,
+  PBC và Claude; source-available, không phải open source OSI).
+  README thêm mục Giấy phép; `package.json` khai
+  `SEE LICENSE IN LICENSE`. Bản phát hành trước giữ Apache-2.0,
+  thư viện bên thứ ba giữ giấy phép gốc.
+
+- Token hoá bo góc lịch sử hồ sơ (#1049, 23/12/2026):
+  `LichSuHoSo.vue` bỏ `border-radius: 12px` literal,
+  dùng token `--gtdd-bo-goc-lon` đúng giá trị cũ,
+  không đổi hình sáng/tối, không đổi API/route/schema.
+  Thêm 1 ca Vitest khóa trong `ui-token.test.ts`.
+
+- i18n hộp Chia sẻ Sheet (#1046, 23/12/2026): chữ mặc
+  định của `ChiaSeSheet.vue` (tiêu đề/mô tả theo
+  thôn/TDP, đang đọc, chép link + thông báo chép,
+  vai chủ/xem/sửa, nút Bỏ/Chia sẻ, placeholder/aria
+  ô Gmail) chuyển sang 14 khóa `cs.*` vi/en trong
+  `ngon-ngu.ts`, tiếng Việt mặc định giữ nguyên từng
+  chữ; tiêu đề/mô tả trang truyền riêng, câu máy chủ
+  và email giữ nguyên; không đổi API/route/schema.
+  Thêm 1 ca Vitest khóa hai ngôn ngữ, cập nhật
+  `docs/giao-dien.md`.
+
+- Tên tiếng Anh đợt 102 theo mô-đun (#1045, 23/12/2026):
+  `trung_tam/doi_chieu_lech_tdp.py` chuyển định danh nội bộ
+  sang tiếng Anh (`DETAIL_SHEET`, `SOURCE_SHEETS`,
+  `REQUIRED_SOURCE_SHEETS`, `COMPARE_COLUMNS`,
+  `REQUIRED_COLUMN_TITLES`, `LIST_LIMIT`, `_cell`,
+  `_read_sheet`, `_code_key`, `_listed_codes`, tham số
+  `formula_ws`/`value_ws`/`row`/`column`/`name`/`errors`/
+  `path`, biến `rows`/`cells`/`detail`/`source`/
+  `mismatches`/`warnings`/`stats`); rà soát tĩnh toàn cây
+  không còn tên cũ của mô-đun này; selector Kiểm nhanh đã
+  ánh xạ sẵn `doi_chieu_lech_tdp` sang
+  `tests/test_doi_chieu_lech_tdp.py` +
+  `test_kiem_tra_sheet_tdp.py` nên không đổi. Tên file, hàm
+  công khai `doi_chieu`, tên sheet/cột TDP, khóa JSON báo
+  cáo (`lech`/`loi_cau_truc`/`canh_bao`/`thong_ke` và khóa
+  con) và hành vi đối chiếu khô giữ nguyên (đối chiếu AST
+  chuỗi trước/sau: chỉ khóa nội bộ `dong`/`o` →
+  `row`/`cells` và docstring). Không thêm/bớt test nên
+  README giữ nguyên số test.
+
+- Tên tiếng Anh đợt 101 theo mô-đun (#1045, 23/12/2026):
+  `trung_tam/giai_ma.py` chuyển định danh nội bộ sang
+  tiếng Anh (`ROOT`, `TIMEOUT_SECONDS`,
+  `MEMORY_LIMIT_BYTES`, `MAX_CONCURRENT`,
+  `WAIT_SECONDS`, `_SLOTS`, `TIMEOUT_CODE`/
+  `MEMORY_CODE`, `TIMEOUT_MESSAGE`/`MEMORY_MESSAGE`/
+  `BROKEN_MESSAGE`, `_KEPT_ENV_VARS`,
+  `_SINGLE_THREAD_ENV`, `JOBS`, `_run_child`,
+  `_first_page_pdf`/`_card_from_gt_pdf`/
+  `_form_page_images`, `_windows_memory_limit`,
+  `_child_main`, tham số `job`/`data`/`timeout`/
+  `memory_limit`, biến `temp_dir`/`env`/`process`/
+  `output`/`header`/`sizes`/`blocks`/`cause`); chỗ gọi
+  ở `routers/nhap_don.py`, test giải mã/tải lên trước
+  quyền (kể cả monkeypatch hằng) và docs máy chủ cập
+  nhật theo, rà soát tĩnh toàn cây không còn tên cũ của
+  mô-đun này (kể cả truy cập động/monkeypatch);
+  selector Kiểm nhanh ánh xạ `giai_ma` sang
+  `tests/test_giai_ma.py` + `test_tai_len_truoc_quyen`
+  thay glob `test_*giai_ma*.py` ở `may_chu_trung_tam`
+  không khớp file nào. Tên file, hàm/lớp công khai,
+  khóa việc tiến trình con, khóa JSON trả lời, mã/câu
+  lỗi và hành vi giữ nguyên (đối chiếu AST chuỗi
+  trước/sau: chỉ docstring nhắc tên hằng và placeholder
+  `{giay}` → `{seconds}` trong câu quá hạn, câu hiển
+  thị không đổi). Không thêm/bớt test nên README giữ
+  nguyên số test.
+
+- Token hoá bo góc thanh trạng thái Rà soát OCR (#1049, 23/12/2026):
+  `ThanhTrangThai.vue` bỏ bo góc literal 8px, dùng token
+  `--gtdd-bo-goc` đúng giá trị cũ (không đổi hình sáng/tối); test
+  Vitest `ui-token.test.ts` khoá không tái diễn.
+
+- i18n thẻ Cần quy chủ bản đồ (#1046, 23/12/2026): chuỗi của
+  `TheCanQuyChu.vue` (tab Cần quy chủ/không có số thửa, ô Tờ/Thửa,
+  nhãn cột, cảnh báo tờ chưa đọc/thửa không trên bản vẽ) qua 21 khóa
+  `qc.*` vi/en trong `ngon-ngu.ts`; nhãn cột nay là computed gọi
+  `chu()` lúc vẽ nên đổi ngôn ngữ không tải lại trang. Tiếng Việt
+  mặc định giữ nguyên từng chữ; câu máy chủ, tên chủ, loại đất và
+  tên sheet giữ nguyên.
+
+- Benchmark tìm-chu đếm SQL/lượt gõ (#1340, 23/12/2026): phiên giả
+  chạy qua mã thật trong `do_tim_chu.py` — ấm admin 7 câu, người
+  thường 8, lạnh dữ liệu ghép 6, lạnh xứ đồng `doc_to` từng tờ;
+  test khóa số đếm, docs benchmark cập nhật. Baseline HTTP
+  Python ↔ Rust vẫn chờ máy có CSDL thử + bản release Rust.
+
+- Gọn workflow lát 2 (#1347, 23/12/2026): ba workflow `pull_request`
+  (gán nhãn PR, đồng bộ Project #8, comment xác nhận đóng issue) gộp
+  thành một run trong `gan-nhan-pr.yml` (tên hiển thị "Tự động hoá PR"),
+  xoá `dong-bo-project.yml` + `dong-issue.yml`; từng job tự lọc theo
+  `github.event.action` đúng trigger gốc và giữ quyền `GITHUB_TOKEN`
+  tối thiểu riêng, không đổi hành vi cổng. Đường tự gộp PR
+  (`bao-ci-pr`/`tu-gop-pr`/`tao-issue-flake`) chưa đụng ở lát này.
+- i18n khối App Bá Nin trang Cài đặt (#1046, 23/12/2026): chuỗi
+  của `KhoiApp.vue` + `khoi-app.ts` (Tài khoản/vai/quyền, Thư mục
+  Bá Nin + dòng trạng thái gói mã, App bản/Kiểm tra bản mới/Cập
+  nhật, câu lỗi dự phòng) qua 29 khóa `app.*` vi/en trong
+  `ngon-ngu.ts`; nhãn vai/quyền/gói mã nay là khóa, gọi `chu()`
+  lúc vẽ nên đổi ngôn ngữ không tải lại trang. Tiếng Việt mặc
+  định giữ nguyên từng chữ; câu máy chủ, tên người/địa bàn giữ
+  nguyên. Thêm 1 ca Vitest khóa hai ngôn ngữ.
+- Token hoá bo góc cột theo ngày (#1049, 23/12/2026): `CotTheoNgay.vue`
+  bỏ bo góc literal 12/8 px, dùng token `--gtdd-bo-goc-lon` /
+  `--gtdd-bo-goc` đúng giá trị cũ (không đổi hình sáng/tối, pill 999px
+  giữ literal); test Vitest `ui-token.test.ts` khoá không tái diễn.
+
+- Bảo mật #1034 phần an toàn còn lại (23/12/2026): rà `.gitignore` bổ sung
+  mẫu bí mật còn thiếu — `.env.*`/`*.env.*` (giữ ngoại lệ `*.env.example`),
+  `*.p12`/`*.pfx`/`*.keystore`/`*.jks`/`*.ppk`, `id_ecdsa*`, `.netrc`,
+  `credentials.json`, `*.dpapi`; kiểm chứng không file nào đang theo dõi bị
+  mẫu mới che. Test khoá
+  `test_cors_sao_canh_bao_va_gitignore_bi_mat` mở rộng danh sách mẫu. Header
+  lớp chung Python/Rust (nosniff/Referrer-Policy/COOP/CORP/CSP/Permissions-
+  Policy/no-store JSON, kể cả đường lỗi 500) đã đủ từ các đợt trước, không
+  sửa. Phần chờ Walter chốt giữ nguyên: CORS `*`, `suc-khoe`, `x-banin-cua`,
+  vé ZIP.
+- Benchmark baseline tìm-chu (#1340, 23/12/2026): file đo mới
+  `tests/may_chu_trung_tam/do_tim_chu.py` — dữ liệu tổng hợp seed
+  `20261123`, 3 cỡ S 300 / M 30.000 / L 15.650 thửa, bộ truy vấn cố
+  định, lạnh + trung vị/p95 ấm, lạnh sau sửa, gõ phím 20 người × 5;
+  phần HTTP Python ↔ Rust dùng lại fixture `hai`/`_gieo` của
+  `do_ban_do.py`, thiếu CSDL thử/bản dựng Rust thì tự bỏ qua. Baseline
+  trong bộ nhớ đo 23/12/2026 ghi ở `docs/benchmark-tim-chu.md`: cỡ L
+  trung vị ấm ~7,0–11,0 ms/lượt (quét tuyến tính toàn bộ chỉ mục là
+  chi phí chính, truy vấn không khớp vẫn ~7,0 ms), dựng lại chỉ mục
+  sau sửa ~141 ms; baseline đầu-cuối HTTP còn chờ máy có CSDL thử +
+  bản release Rust, #1340 giữ mở. Thêm 1 test hồi quy khóa đường đo
+  với `BD.tim_theo_chu`/`BD.tim_xu_dong`; README 5328 → 5329 test.
+  Không đổi hành vi production.
+
+- Tên tiếng Anh đợt 100 theo mô-đun (#1045, 23/12/2026):
+  `trung_tam/routers/quan_tri_nguoi.py` chuyển định danh nội
+  bộ sang tiếng Anh (`USER_COLUMNS`, `CreateUserRequest`/
+  `UpdateUserRequest`/`SetPermissionRequest`,
+  `_require_user`/`_require_locality`,
+  `INSTALLER_REVOKE_MESSAGE`, tham số `actor`/`session`/
+  `payload`, biến `permissions`/`user`/`locality`/
+  `permission`/`changes`/`before`/`savepoint`/`query`/
+  `device`, comment phiên bộ cài sang tiếng Anh); chỗ gọi
+  ở `tests/may_chu_trung_tam/test_phien_dien_thoai.py` và
+  comment parity Rust `tuyen_ghi/nguoi.rs` cập nhật theo,
+  rà soát tĩnh toàn cây không còn tên cũ (kể cả truy cập
+  động/monkeypatch); selector Kiểm nhanh ánh xạ
+  `quan_tri_nguoi` sang test `danh_tinh`/
+  `ma_tran_phan_quyen`/`phien_dien_thoai` thay glob
+  `test_*quan_tri_nguoi*.py` không khớp file nào. Tên file,
+  tên handler, đường dẫn, tham số API
+  `dia_ban`/`nguoi_dung_id`, trường thân yêu cầu, khóa
+  JSON, mã/câu lỗi và hành vi giữ nguyên từng byte (đối
+  chiếu AST chuỗi + route trước/sau). Không thêm/bớt test
+  (README 5328 test sau khi gộp main chứa #1238/#1115).
+- So sánh checklist nhầm số thửa trước–sau (#1115, 23/12/2026): dry-run
+  `day_len --kiem-nham-so-thua` thêm `--so-sanh-csv <checklist lượt trước.csv>`
+  đối chiếu checklist lượt này với file `--xuat-csv` lần trước, in đã hết /
+  còn / mới phát sinh theo trọng số Số mẫu gộp (hai cột điền tay bỏ qua khi
+  so, ô trung hòa công thức khớp hai phía) — hậu kiểm sau khi đọc lại .dgn
+  trên máy quản trị, kỳ vọng đã hết đúng phần đã đọc lại. File cũ không phải
+  checklist thì mã thoát 1; mã thoát còn lại vẫn theo dry-run. Chỉ đọc máy
+  quản trị, không sửa CSDL; phần đọc lại .dgn thật của #1115 vẫn chờ máy
+  quản trị.
+- Khoá test workflow đồng bộ Project + gán nhãn PR (#1238/#1236,
+  23/12/2026): thêm 2 test khoá trigger/types exact, không
+  `pull_request_target`, permissions exact, không checkout mã PR,
+  không tên Status tiếng Việt cũ trong `dong-bo-project.yml` +
+  `docs/ci/tu-dong-hoa.md`, và `sync-labels: false` cho labeler.
+  Sửa `gan-nhan-pr.yml` về đúng tiêu chí #1236 đã chốt:
+  `sync-labels: true` → `false` (không gỡ nhãn gắn tay), bỏ
+  `issues: write` thừa. README 5323 → 5325 test.
+
+- Flake so-do-viec timeout 5000 ms (#1052, 23/12/2026): tuyến đọc
+  `GET /api/v1/quan-tri/so-do` của cửa Rust thôi ghi số đo xuống
+  PostgreSQL rồi đọc lại trong đường yêu cầu — mỗi lần đọc trước
+  đây chờ `khoa_ghi`, mượn thêm kết nối bể (hạn chờ 2 giây) và
+  commit giao dịch DELETE + INSERT + meta, nên máy CI đang tải
+  (4 worker xdist) đủ chậm để chạm timeout 5000 ms của khách test
+  trên Kiểm nhanh. Nay tuyến đọc thẳng ảnh đếm trong bộ nhớ của
+  tiến trình cửa (`SoDo::anh`, số còn mới hơn bản trong bảng);
+  ghi định kỳ 60 giây và lúc tắt êm vẫn giữ `so_do_tuyen` /
+  `so_do_meta` cho `kiem-tra`. Không đổi hình dạng trả lời, không
+  nới timeout, không bỏ test. Thêm 1 test hồi quy đọc mã nguồn
+  khóa tuyến đọc không ghi xuống CSDL (README 5322 → 5323 test sau khi gộp main chứa #1029/#1033).
+
+- Ảnh inline có CSP sandbox (#1033, 23/12/2026): bốn tuyến ảnh
+  hiện inline còn thiếu `Content-Security-Policy` (ảnh đơn đang
+  mở `don-mo/{id}/anh/{loai}`, ảnh trang rà soát
+  `ra-soat-dong/{id}/anh`, ảnh trang tiếp nhận
+  `tiep-nhan/{id}/trang/{trang_id}/anh`, ảnh kế hoạch đổi tên
+  `viec/{id}/anh/{sha256}`) nay được lớp header chung gắn
+  `Content-Security-Policy: sandbox` cho mọi trả lời `image/*`
+  chưa tự đặt CSP — Python `bao_mat.LopBaoMat` (`CSP_IMAGE`) và
+  cửa Rust `tep/mod.rs::ra` cùng header, `nosniff` giữ nguyên;
+  mở thẳng URL ảnh (SVG mang script, tệp giả dạng ảnh) không
+  chạy script cùng nguồn gốc, thẻ `<img>`/Cache-Control không
+  đổi, CSP tuyến tự đặt (tệp đơn, PDF hồ sơ) được giữ. Thêm
+  test khóa `test_anh_inline_co_csp_sandbox_hai_ban`
+  (5321 → 5322 test sau khi gộp main chứa #1029).
+
+- Bảng UI 15 dòng, lát còn thiếu (#1049, 23/12/2026): rà toàn bộ
+  bảng `ui/web/src` theo quy ước mặc định 15, chọn 15/30/50/100
+  (Sổ theo dõi 500 dòng cuộn ảo là ngoại lệ; các bảng ngắn tắt
+  phân trang `co-trang` 0 và lưới sửa giữ nguyên theo danh sách
+  UX-9 đã khóa test). Bảng Hồ sơ của bảng trong hộp Báo cáo Bước 5
+  (`BaoCaoTrungTam.vue`) còn ghi cứng `co-trang` 20 của quy ước cũ,
+  ngoài danh sách chọn — bỏ để về mặc định 15. `BangDuLieu` thêm
+  `coTrangChuan`: prop cỡ trang ngoài danh sách tự về 15 (0 vẫn là
+  không chia trang), ô chọn không hiện giá trị lạ. Test Vitest
+  `bang-du-lieu` thêm khóa helper, dựng thật `coTrang` 20 → 15
+  dòng và quét mã nguồn mọi `:co-trang` ghi cứng thuộc 0 hoặc
+  15/30/50/100. Tài liệu còn ghi 20/50/100 mặc định 50 sửa về
+  15/30/50/100 mặc định 15 (`docs/giao-dien.md`,
+  `docs/HUONG_DAN_SU_DUNG.md`, `ui/core/huong_dan.py`,
+  `docs/nghiep-vu/05-yeu-cau-chuc-nang.md`). Không commit
+  `ui/web/dist` trong PR — workflow Dựng dist dựng sau khi gộp.
+
+
+- CI: hết đỏ giả workflow Đồng bộ Project 8 (lát 1/5 gọn workflow quanh
+  PR, 23/12/2026): secret `TU_DONG_HOA_PAT` có tồn tại nhưng PAT thiếu
+  quyền Account Projects read/write nên nhánh "chưa có secret thì dừng
+  êm" không kích, GraphQL ném lỗi quyền và run đỏ ở mọi PR mở/gộp.
+  `dong-bo-project.yml` nay bọc cả 3 lệnh GraphQL trong try/catch: lỗi
+  quyền (403 / "Resource not accessible" / `FORBIDDEN`, trừ rate limit)
+  thì warning vàng rõ "PAT thiếu quyền Projects, bỏ qua đồng bộ,
+  bookkeeping tay" rồi dừng êm; lỗi khác vẫn ném ra để run đỏ thật.
+  Cấp đủ quyền Projects cho PAT thì đồng bộ tự chạy lại, không sửa code
+  thêm. Thêm 1 test khóa (`tests/test_cau_hinh_github.py`), cập nhật
+  `docs/ci/tu-dong-hoa.md`; không đổi trigger/permissions/cổng gộp.
 - Sửa Kiểm tổng #746 (22/12/2026, 27 failed ở
   cua_rust/kiem_trung/quan_tri_xoa/ma_tran_phan_quyen/
   xoa_ho_so): ba gốc — `kiem_trung._done_list` còn gọi
@@ -57,6 +292,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   monkeypatch `Chuong._hoi` → `_poll`. Selector Kiểm
   nhanh bổ sung ánh xạ sổ theo thôn/lịch nền để bắt
   các sót này. Kiểm tổng #747 xanh trên exact head dfdc5dcac.
+
+- Trần tổng byte thực ZIP hồ sơ quét (#1029, 23/12/2026):
+  ZIP hồ sơ quét đưa lên máy chủ (`ho_so_quet.giai_nen_zip`
+  Python + Rust `zip_ho_so_quet`) trước đây chỉ xét trần
+  tổng giải nén 4 GB theo header khai báo ở `check_zip` và
+  trần 60 MB byte thực từng mục; nay đếm thêm byte thực
+  cộng dồn đã vào kho theo đúng trần tổng 4 GB hiện có
+  (`CO_TONG_TRONG_ZIP` = `ZIP_MAX_TOTAL_BYTES`, không hạ
+  trần gói thật) — mục làm tổng vượt trần và mọi mục còn
+  lại bị bỏ kèm lý do, không giải nén tiếp, không vào kho,
+  hai bản cùng câu lý do. Selector Kiểm nhanh ánh xạ
+  `ho_so_quet.py` sang test bảo mật gốc + test cửa Rust
+  ZIP. Thêm 1 test pytest (README 5320 → 5321 sau khi gộp main #1342/#1344) + 1 test
+  đơn vị Rust cho biên trần tổng. Còn tồn của #1029: hạ
+  trần ZIP ingest 4 GB/5.000 mục/200× và trần thân theo
+  tuyến sau khi đo gói/payload thật.
+
 - Báo cáo dry-run validator TDP dễ đọc hơn (#1337, 22/12/2026):
   báo cáo kiểm tra khô sheet TDP (`trung_tam/kiem_tra_sheet_tdp.py`,
   CLI `scripts/kiem_tra_sheet_tdp.py`) thêm tóm tắt đầu (tổng thửa

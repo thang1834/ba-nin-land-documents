@@ -284,3 +284,34 @@ describe('khung ảnh theo token (#1049/#1047)', () => {
     expect(tuongPhan('#ffffff', '#374151')).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+// Lát tiếp #1049 (23/12/2026): cột theo ngày (CotTheoNgay) còn bo góc literal 12/8 px —
+// chuyển sang token --gtdd-bo-goc-lon / --gtdd-bo-goc đúng giá trị cũ, pill 999px giữ literal.
+describe('cột theo ngày theo token bo góc (#1049)', () => {
+  const cot = doc('src', 'components', 'chung', 'CotTheoNgay.vue')
+  it('không còn bo góc literal 8/12 px, dùng token bo góc', () => {
+    expect(cot).not.toMatch(/border-radius: (8|12)px/)
+    expect(cot).toContain('border-radius: var(--gtdd-bo-goc-lon);')
+    expect(cot).toContain('border-radius: var(--gtdd-bo-goc);')
+  })
+})
+
+// Lát tiếp #1049 (23/12/2026): thanh trạng thái Rà soát OCR (ThanhTrangThai) còn bo góc
+// literal 8px — chuyển sang token --gtdd-bo-goc đúng giá trị cũ, không đổi hình.
+describe('thanh trạng thái rà soát theo token bo góc (#1049)', () => {
+  const thanh = doc('src', 'components', 'ra_soat_ocr', 'ThanhTrangThai.vue')
+  it('không còn bo góc literal 8 px, dùng token bo góc', () => {
+    expect(thanh).not.toMatch(/border-radius: (6|8|12)px/)
+    expect(thanh).toContain('border-radius: var(--gtdd-bo-goc);')
+  })
+})
+
+// Lát tiếp #1049 (23/12/2026): lịch sử hồ sơ tiếp nhận (LichSuHoSo) còn bo góc
+// literal 12px — chuyển sang token --gtdd-bo-goc-lon đúng giá trị cũ, không đổi hình.
+describe('lịch sử hồ sơ theo token bo góc (#1049)', () => {
+  const lichSu = doc('src', 'components', 'tiep_nhan', 'LichSuHoSo.vue')
+  it('không còn bo góc literal 6/8/12 px, dùng token bo góc lớn', () => {
+    expect(lichSu).not.toMatch(/border-radius: (6|8|12)px/)
+    expect(lichSu).toContain('border-radius: var(--gtdd-bo-goc-lon);')
+  })
+})

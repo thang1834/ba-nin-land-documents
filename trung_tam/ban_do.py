@@ -1460,6 +1460,57 @@ def checklist_nham_so_thua_csv(kq, ma=''):
     return '\ufeff' + buf.getvalue()
 
 
+def doc_checklist_nham_so_thua_csv(van_ban):
+    """Checklist CSV đã xuất ở lượt dry-run trước → dòng dict theo khóa COT_CHECKLIST_NHAM_SO_THUA (so_mau_gop là int, ô còn lại
+    chuỗi; ô đã trung hòa công thức lúc ghi giữ nguyên dạng có tiền tố `'` để so sánh hai phía cùng chuẩn). Tiêu đề khác đúng
+    bộ cột checklist thì ValueError — không lặng lẽ so sánh nhầm file. Hai cột điền tay đọc về nhưng so sánh bỏ qua."""
+    doc = csv.DictReader(io.StringIO((van_ban or '').lstrip('\ufeff')))
+    if doc.fieldnames != [nhan for _, nhan in COT_CHECKLIST_NHAM_SO_THUA]:
+        raise ValueError('file không phải checklist nhầm số thửa (tiêu đề cột khác bộ cột --xuat-csv)')
+    dong = []
+    for r in doc:
+        d = {k: (r.get(nhan) or '') for k, nhan in COT_CHECKLIST_NHAM_SO_THUA}
+        try:
+            d['so_mau_gop'] = max(1, int(d['so_mau_gop']))
+        except ValueError:
+            d['so_mau_gop'] = 1
+        dong.append(d)
+    return dong
+
+
+def so_sanh_checklist_nham_so_thua(cu, moi):
+    """Hai lượt checklist (dòng của dong_checklist_nham_so_thua / doc_checklist_nham_so_thua_csv) → đối chiếu trước–sau đọc lại
+    .dgn (#1115 bước 3 checklist): khóa một dòng là mọi cột trừ so_mau_gop + hai cột điền tay, ô qua _o_csv_an_toan để phía CSV
+    cũ (đã trung hòa công thức) khớp phía kết quả mới; chênh số mẫu gộp tính theo trọng số. → {'het', 'con', 'moi'}: mỗi mục
+    [(dòng, số mẫu)] — het: chỉ còn ở lượt cũ (đã sửa), con: còn ở cả hai (trọng số nhỏ hơn hai phía), moi: chỉ ở lượt mới
+    (phát sinh ngoài checklist gốc, phải xử như mẫu gốc). Thứ tự theo khóa dòng để in ổn định."""
+    khoa_cot = [k for k, _ in COT_CHECKLIST_NHAM_SO_THUA
+                if k not in ('so_mau_gop', 'da_doc_lai', 'ghi_chu_kiem_tra')]
+
+    def gom(dong_ds):
+        ra = {}
+        for d in dong_ds or []:
+            khoa = tuple(str(_o_csv_an_toan(str(d.get(k, '')))) for k in khoa_cot)
+            if khoa in ra:
+                ra[khoa][1] += int(d.get('so_mau_gop') or 1)
+            else:
+                ra[khoa] = [d, int(d.get('so_mau_gop') or 1)]
+        return ra
+
+    cu_g, moi_g = gom(cu), gom(moi)
+    het, con, moi_ds = [], [], []
+    for khoa in sorted(set(cu_g) | set(moi_g)):
+        n_cu = cu_g[khoa][1] if khoa in cu_g else 0
+        n_moi = moi_g[khoa][1] if khoa in moi_g else 0
+        if min(n_cu, n_moi):
+            con.append((moi_g[khoa][0], min(n_cu, n_moi)))
+        if n_cu > n_moi:
+            het.append((cu_g[khoa][0], n_cu - n_moi))
+        if n_moi > n_cu:
+            moi_ds.append((moi_g[khoa][0], n_moi - n_cu))
+    return {'het': het, 'con': con, 'moi': moi_ds}
+
+
 def giu_buoc_1_may_tho(phien, db, cac_tdp):
     """Lượt đẩy của máy quản trị (cac_tdp như ap_phan_loai, mỗi TDP kèm 'luc' — doc_may) không được thay phần Bước 1 vừa chạy Ở MÁY THỢ
     trên máy chủ bằng bản cũ hơn của máy quản trị (17/11/2026): bảng giữ phiên Bước 1 MỚI NHẤT của từng TDP, chạy ở đâu cũng vậy — như

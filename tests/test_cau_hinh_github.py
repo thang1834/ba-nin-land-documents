@@ -126,10 +126,39 @@ def test_dong_bo_project_dung_status_tieng_anh():
     # Walter 21/12/2026: Status Project #8 đổi sang tiếng Anh
     # (Waiting CI/Done...); workflow còn tên cũ thì không tìm thấy
     # option, PR không được đặt trạng thái.
-    wf = (ROOT / ".github/workflows/dong-bo-project.yml").read_text(
+    wf = (ROOT / ".github/workflows/gan-nhan-pr.yml").read_text(
         encoding="utf-8")
     assert "'Waiting CI'" in wf and "'Done'" in wf
     assert "'Chờ CI'" not in wf and "'Xong'" not in wf
+
+
+def test_dong_bo_project_pat_thieu_quyen_projects_canh_bao_khong_do():
+    # 23/12/2026: secret TU_DONG_HOA_PAT có tồn tại nhưng PAT thiếu quyền
+    # Account Projects read/write, nên nhánh "chưa có secret thì dừng êm"
+    # không kích và GraphQL ném lỗi quyền -> run đỏ giả ở mọi PR mở/gộp.
+    # Cả 3 lệnh GraphQL phải nằm trong try/catch: lỗi quyền (403 /
+    # "Resource not accessible" / FORBIDDEN) thì warning rõ + dừng êm,
+    # lỗi khác (kể cả rate limit dạng 403) vẫn ném ra để run đỏ thật.
+    wf = (ROOT / ".github/workflows/gan-nhan-pr.yml").read_text(
+        encoding="utf-8")
+    vi_tri_try = wf.index("try {")
+    vi_tri_catch = wf.index("} catch (error) {")
+    vi_tri_graphql = [m.start() for m in re.finditer(r"github\.graphql\(", wf)]
+    assert len(vi_tri_graphql) == 3
+    assert all(vi_tri_try < v < vi_tri_catch for v in vi_tri_graphql)
+    nhanh_catch = wf[vi_tri_catch:]
+    # nhận diện lỗi quyền đủ ba dấu hiệu, loại trừ rate limit trước
+    assert "status === 403" in nhanh_catch
+    assert "resource not accessible|forbidden|permission" in nhanh_catch
+    assert "e?.type === 'FORBIDDEN'" in nhanh_catch
+    assert "!/rate limit/i.test(detail)" in nhanh_catch
+    # lỗi không phải quyền: ném lại nguyên vẹn, không nuốt thành xanh
+    assert "if (!isPermissionError) throw error;" in nhanh_catch
+    # lỗi quyền: warning nói rõ thiếu quyền + bookkeeping tay, rồi dừng êm
+    assert "core.warning(" in nhanh_catch
+    assert "thiếu quyền Projects" in nhanh_catch
+    assert "bookkeeping tay" in nhanh_catch
+    assert "core.setFailed" not in wf
 
 
 def test_dung_dist_mo_pr_khong_day_thang_main():
@@ -156,3 +185,91 @@ def test_pip_audit_bo_qua_pillow_cve_chua_co_ban_va_khop_hai_workflow():
         assert "13.1.0 chưa phát hành" in noi and "không dùng ImageMath" in noi, rel
         assert "gỡ ignore" in noi, rel
     assert "pillow==13.0.0" in (ROOT / "constraints.txt").read_text(encoding="utf-8")
+    # CVE-2026-150312 (23/12/2026, Kiểm tổng #748): pypdf 6.21.4 có bản vá
+    # 7.2.0 nên nâng thật, không ignore; sàn + ghim phải khớp nhau.
+    assert "pypdf==7.2.0" in (ROOT / "constraints.txt").read_text(encoding="utf-8")
+    assert "pypdf>=7.2.0" in (ROOT / "requirements.txt").read_text(encoding="utf-8")
+
+
+def test_dong_bo_project_khoa_trigger_permissions_va_status_cu():
+    # #1238: khoá toàn bộ hợp đồng của workflow đồng bộ Project #8 để
+    # sửa sau này không lặng lẽ quay về pull_request_target (repo public
+    # chặn, startup_failure), thừa quyền, checkout mã PR hay Status
+    # tiếng Việt cũ (không tìm thấy option, PR không được đặt trạng thái).
+    cfg = _doc(".github/workflows/gan-nhan-pr.yml")
+    # #1347 lát 2: ba workflow pull_request gộp một file, trigger là hợp
+    # của ba trigger gốc; job dong-bo tự lọc bỏ synchronize (trigger gốc
+    # opened/reopened/closed) và giữ quyền tối thiểu riêng của nó.
+    assert _kich_hoat(cfg) == {
+        "pull_request": {"types": ["opened", "synchronize",
+                                   "reopened", "closed"]}}
+    job = cfg["jobs"]["dong-bo"]
+    assert job["if"] == "github.event.action != 'synchronize'"
+    assert job["permissions"] == {"contents": "read"}
+    wf = (ROOT / ".github/workflows/gan-nhan-pr.yml").read_text(
+        encoding="utf-8")
+    assert "actions/checkout" not in wf
+    docs = (ROOT / "docs/ci/tu-dong-hoa.md").read_text(encoding="utf-8")
+    for ten_cu in ("Chờ CI", "Xong", "Đang làm", "Sẵn sàng",
+                   "Cần quyết định", "Chờ deploy", "Tồn đọng"):
+        assert ten_cu not in wf, ten_cu
+        assert ten_cu not in docs, ten_cu
+
+
+def test_gan_nhan_pr_khoa_trigger_permissions_khong_checkout():
+    # #1236: gán nhãn PR trên repo public phải ở pull_request cùng repo
+    # (pull_request_target bị chặn startup_failure), quyền tối thiểu,
+    # không checkout mã PR, và sync-labels: false để chỉ thêm nhãn khớp
+    # chứ không gỡ nhãn gắn tay (tiêu chí đã chốt trong issue).
+    cfg = _doc(".github/workflows/gan-nhan-pr.yml")
+    assert _kich_hoat(cfg) == {
+        "pull_request": {"types": ["opened", "synchronize",
+                                   "reopened", "closed"]}}
+    # quyền cấp workflow là hợp của ba job gộp; từng job thu hẹp riêng
+    assert cfg["permissions"] == {
+        "contents": "read", "pull-requests": "write", "issues": "write"}
+    job = cfg["jobs"]["gan-nhan"]
+    assert job["permissions"] == {
+        "contents": "read", "pull-requests": "write"}
+    assert "github.event.action != 'closed'" in job["if"]
+    assert "head.repo.full_name == github.repository" in job["if"]
+    wf = (ROOT / ".github/workflows/gan-nhan-pr.yml").read_text(
+        encoding="utf-8")
+    assert "actions/checkout" not in wf
+    buoc_labeler = [b for b in job["steps"]
+                    if str(b.get("uses", "")).startswith("actions/labeler@")]
+    assert len(buoc_labeler) == 1
+    assert buoc_labeler[0]["with"]["sync-labels"] is False
+
+
+def test_gop_workflow_pull_request_khong_con_file_cu():
+    # #1347 lát 2: gan-nhan/dong-bo/xac-nhan chung một run theo sự kiện PR
+    # thay vì 2 run riêng; file cũ phải biến mất hẳn (còn file là còn run
+    # trùng), job xac-nhan chỉ chạy khi PR đóng đã gộp (trigger gốc closed)
+    # với quyền riêng.
+    for cu in ("dong-bo-project.yml", "dong-issue.yml"):
+        assert not (ROOT / ".github/workflows" / cu).exists(), cu
+    cfg = _doc(".github/workflows/gan-nhan-pr.yml")
+    assert set(cfg["jobs"]) == {"gan-nhan", "dong-bo", "xac-nhan"}
+    job = cfg["jobs"]["xac-nhan"]
+    assert job["if"] == ("github.event.action == 'closed' && "
+                         "github.event.pull_request.merged == true")
+    assert job["permissions"] == {
+        "issues": "write", "pull-requests": "read"}
+    # selector vẫn giữ ánh xạ hai file đã xoá: bỏ ánh xạ thì chính diff
+    # xoá file bị bắt Kiểm tổng oan (nhánh "đổi workflow khác")
+    selector = (ROOT / "scripts/ci/chon_test_nhanh.py").read_text(
+        encoding="utf-8")
+    assert "dong-bo-project.yml" in selector
+    assert "dong-issue.yml" in selector
+
+
+def test_giay_phep_apachenc_khoa_metadata():
+    import json
+    lic = (ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert "ApacheNC License" in lic and "Version 1.0" in lic
+    assert "10. Exclusion of Anthropic." in lic
+    assert "Copyright (c) 2026 thang1834" in lic
+    for rel in ("ui/web/package.json", "vo_app/package.json"):
+        assert json.loads((ROOT / rel).read_text(encoding="utf-8"))["license"] == "SEE LICENSE IN LICENSE"
+    assert "ApacheNC-1.0" in (ROOT / "README.md").read_text(encoding="utf-8")

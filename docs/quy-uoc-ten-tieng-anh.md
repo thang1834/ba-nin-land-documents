@@ -889,6 +889,57 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    nên không cần ánh xạ. Tên file, hàm/hằng/lớp công khai,
    cột CSDL, khóa JSON, header Idempotency-Key và câu lỗi
    giữ nguyên.
+   Đợt 100 (23/12/2026): `trung_tam/routers/quan_tri_nguoi.py`
+   — định danh nội bộ sang tiếng Anh (`USER_COLUMNS`,
+   `CreateUserRequest`/`UpdateUserRequest`/
+   `SetPermissionRequest`, `_require_user`/
+   `_require_locality`, `INSTALLER_REVOKE_MESSAGE`, tham số
+   `actor`/`session`/`payload`, biến `permissions`/`user`/
+   `locality`/`permission`/`changes`/`before`/`savepoint`/
+   `query`/`device`); chỗ gọi ở test phiên điện thoại và
+   comment parity Rust `tuyen_ghi/nguoi.rs` cập nhật theo;
+   selector ánh xạ `quan_tri_nguoi` sang test
+   `danh_tinh`/`ma_tran_phan_quyen`/`phien_dien_thoai` thay
+   glob `test_*quan_tri_nguoi*.py` không khớp file nào. Tên
+   file, tên handler, đường dẫn, tham số API
+   `dia_ban`/`nguoi_dung_id`, trường thân yêu cầu, khóa
+   JSON, mã/câu lỗi và hành vi quản trị người dùng/quyền/
+   thiết bị giữ nguyên.
+   Đợt 101 (23/12/2026): `trung_tam/giai_ma.py` — định
+   danh nội bộ sang tiếng Anh (`ROOT`/`TIMEOUT_SECONDS`/
+   `MEMORY_LIMIT_BYTES`/`MAX_CONCURRENT`/`WAIT_SECONDS`/
+   `_SLOTS`/`TIMEOUT_CODE`/`MEMORY_CODE`/
+   `TIMEOUT_MESSAGE`/`MEMORY_MESSAGE`/`BROKEN_MESSAGE`/
+   `_KEPT_ENV_VARS`/`_SINGLE_THREAD_ENV`/`JOBS`,
+   `_run_child`/`_first_page_pdf`/`_card_from_gt_pdf`/
+   `_form_page_images`/`_windows_memory_limit`/
+   `_child_main`/`Extended`, tham số `job`/`data`/
+   `timeout`/`memory_limit`, biến `temp_dir`/`env`/
+   `process`/`output`/`stderr_data`/`line`/`rest`/
+   `header`/`sizes`/`blocks`/`result`/`images`/
+   `kernel32`/`job_handle`/`info`/`result_stream`/
+   `cause`); chỗ gọi ở `routers/nhap_don.py`, test giải
+   mã/tải lên trước quyền (kể cả monkeypatch hằng) và
+   docs máy chủ cập nhật theo; selector ánh xạ
+   `giai_ma` sang `tests/test_giai_ma.py` +
+   `test_tai_len_truoc_quyen` thay glob
+   `test_*giai_ma*.py` ở `may_chu_trung_tam` không khớp
+   file nào. Tên file, hàm/lớp công khai (`chay`/
+   `trang_dau_pdf`/`the_tu_gt_pdf`/`anh_trang_phieu`/
+   `QuaHan`/`QuaNang`/`Hong`), khóa việc tiến trình con,
+   khóa JSON trả lời, mã/câu lỗi và hành vi giải mã
+   PDF ngoài tiến trình giữ nguyên.
+   Đợt 102 (23/12/2026): `trung_tam/doi_chieu_lech_tdp.py`
+   — định danh nội bộ sang tiếng Anh (`DETAIL_SHEET`/
+   `SOURCE_SHEETS`/`REQUIRED_SOURCE_SHEETS`/
+   `COMPARE_COLUMNS`/`REQUIRED_COLUMN_TITLES`/`LIST_LIMIT`,
+   `_cell`/`_read_sheet`/`_code_key`/`_listed_codes`, tham
+   số `formula_ws`/`value_ws`/`row`/`column`/`name`/
+   `errors`/`path`, biến `rows`/`cells`/`detail`/`source`/
+   `mismatches`/`warnings`/`stats`); selector đã ánh xạ sẵn
+   sang test đối chiếu + kiểm tra sheet TDP nên không đổi.
+   Tên file, hàm công khai `doi_chieu`, tên sheet/cột TDP,
+   khóa JSON báo cáo và hành vi đối chiếu khô giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

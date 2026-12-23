@@ -13,7 +13,7 @@ openpyxl>=3.1
 python-docx>=1.1
 
 # Đọc PDF, render trang, OCR cục bộ
-pypdf>=6.21.4
+pypdf>=7.2.0
 pypdfium2>=5.15.2          # 28/11/2026: bản Rust (pdfium_7881) dựa pdfium của gói 5.x
 Pillow>=10.0
 pytesseract>=0.3.10
