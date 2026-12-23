@@ -18,6 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá bo góc cột theo ngày (#1049, 23/12/2026): `CotTheoNgay.vue`
+  bỏ bo góc literal 12/8 px, dùng token `--gtdd-bo-goc-lon` /
+  `--gtdd-bo-goc` đúng giá trị cũ (không đổi hình sáng/tối, pill 999px
+  giữ literal); test Vitest `ui-token.test.ts` khoá không tái diễn.
+
 - Bảo mật #1034 phần an toàn còn lại (23/12/2026): rà `.gitignore` bổ sung
   mẫu bí mật còn thiếu — `.env.*`/`*.env.*` (giữ ngoại lệ `*.env.example`),
   `*.p12`/`*.pfx`/`*.keystore`/`*.jks`/`*.ppk`, `id_ecdsa*`, `.netrc`,

@@ -106,7 +106,7 @@ defineExpose({ goc, thu, datThu })
 </template>
 
 <style>
-.dl-cot { position: relative; flex: 0 0 var(--dl-rong, 250px); min-width: 0; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.dl-cot { position: relative; flex: 0 0 var(--dl-rong, 250px); min-width: 0; border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .dl-cot.thu { flex-basis: 44px; }
 /* khe kéo đổi độ rộng cột: nằm trong khoảng hở 12 px giữa cột và khung bên cạnh */
 .dl-khe { position: absolute; top: 0; bottom: 0; right: -12px; width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
@@ -120,7 +120,7 @@ defineExpose({ goc, thu, datThu })
 .dl-ngay-chon { display: flex; flex: none; align-items: center; gap: 8px; }
 .dl-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .dl-trong-chu { padding: 10px 8px; font-size: 13px; line-height: 1.4; color: var(--gtdd-chu-phu); }
-.dl-hang { display: flex; gap: 4px; padding-right: 4px; border-radius: 8px; }
+.dl-hang { display: flex; gap: 4px; padding-right: 4px; border-radius: var(--gtdd-bo-goc); }
 .dl-hang:hover { background: var(--gtdd-nen-phu); }
 .dl-hang.chon { background: var(--gtdd-muc-re); }
 .dl-mo { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; padding: 7px 10px; text-align: left; font-size: 13px; }
