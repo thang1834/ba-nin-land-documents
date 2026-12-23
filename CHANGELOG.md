@@ -18,7 +18,6 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
-<<<<<<< HEAD
 - Tên tiếng Anh đợt 100 theo mô-đun (#1045, 23/12/2026):
   `trung_tam/routers/quan_tri_nguoi.py` chuyển định danh nội
   bộ sang tiếng Anh (`USER_COLUMNS`, `CreateUserRequest`/
@@ -39,8 +38,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `dia_ban`/`nguoi_dung_id`, trường thân yêu cầu, khóa
   JSON, mã/câu lỗi và hành vi giữ nguyên từng byte (đối
   chiếu AST chuỗi + route trước/sau). Không thêm/bớt test
-  nên README giữ 5323 test.
-=======
+  (README 5328 test sau khi gộp main chứa #1238/#1115).
 - So sánh checklist nhầm số thửa trước–sau (#1115, 23/12/2026): dry-run
   `day_len --kiem-nham-so-thua` thêm `--so-sanh-csv <checklist lượt trước.csv>`
   đối chiếu checklist lượt này với file `--xuat-csv` lần trước, in đã hết /
@@ -58,7 +56,6 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Sửa `gan-nhan-pr.yml` về đúng tiêu chí #1236 đã chốt:
   `sync-labels: true` → `false` (không gỡ nhãn gắn tay), bỏ
   `issues: write` thừa. README 5323 → 5325 test.
->>>>>>> origin/main
 
 - Flake so-do-viec timeout 5000 ms (#1052, 23/12/2026): tuyến đọc
   `GET /api/v1/quan-tri/so-do` của cửa Rust thôi ghi số đo xuống
