@@ -30,7 +30,7 @@ struct Nguoi {
     phien_ban: i32,
 }
 
-/// quan_tri_nguoi.COT_NGUOI — ảnh trước / sau của nhật ký.
+/// quan_tri_nguoi.USER_COLUMNS — ảnh trước / sau của nhật ký.
 #[derive(Serialize)]
 struct AnhNguoi<'a> {
     email: &'a str,
@@ -78,12 +78,12 @@ async fn doc_nguoi(g: &mut Ghi<'_>, id: i64) -> Kq<Option<Nguoi>> {
         .transpose()
 }
 
-/// quan_tri_nguoi._nguoi
+/// quan_tri_nguoi._require_user
 async fn tim_nguoi(g: &mut Ghi<'_>, id: i64) -> Kq<Nguoi> {
     doc_nguoi(g, id).await?.ok_or_else(|| khong_co("Không có người dùng này."))
 }
 
-/// quan_tri_nguoi._dia_ban: (id, mã) theo mã.
+/// quan_tri_nguoi._require_locality: (id, mã) theo mã.
 async fn tim_dia_ban(g: &mut Ghi<'_>, ma: &str) -> Kq<i64> {
     sqlx::query_scalar("SELECT id FROM dia_ban WHERE ma = $1")
         .bind(ma)
