@@ -258,3 +258,14 @@ def test_gop_workflow_pull_request_khong_con_file_cu():
         encoding="utf-8")
     assert "dong-bo-project.yml" in selector
     assert "dong-issue.yml" in selector
+
+
+def test_giay_phep_apachenc_khoa_metadata():
+    import json
+    lic = (ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert "ApacheNC License" in lic and "Version 1.0" in lic
+    assert "10. Exclusion of Anthropic." in lic
+    assert "Copyright (c) 2026 thang1834" in lic
+    for rel in ("ui/web/package.json", "vo_app/package.json"):
+        assert json.loads((ROOT / rel).read_text(encoding="utf-8"))["license"] == "SEE LICENSE IN LICENSE"
+    assert "ApacheNC-1.0" in (ROOT / "README.md").read_text(encoding="utf-8")

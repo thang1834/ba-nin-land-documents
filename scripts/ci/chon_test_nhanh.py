@@ -109,7 +109,9 @@ def chon(files):
             pytest.add("tests/test_chay_subset_ci.py"); continue
         if f.startswith("scripts/ci/") or f in (".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"):
             pytest.add("tests/test_chon_test_nhanh.py"); continue
-        if f in CAU_HINH_GITHUB:
+        if f in CAU_HINH_GITHUB or f == "LICENSE":
+            # LICENSE: test cấu hình GitHub khóa giấy phép ApacheNC-1.0 +
+            # metadata package.json khớp, không tự chặn Kiểm tổng
             pytest.add("tests/test_cau_hinh_github.py"); continue
         if f.startswith(".github/workflows/"):
             can_tong = True; ly_do.append(f"đổi workflow khác: {f}"); continue

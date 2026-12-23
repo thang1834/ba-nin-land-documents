@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Giấy phép: chuyển LICENSE từ Apache-2.0 sang ApacheNC-1.0
+  (Apache-2.0 mục 1–9 nguyên văn + mục 10 loại trừ Anthropic,
+  PBC và Claude; source-available, không phải open source OSI).
+  README thêm mục Giấy phép; `package.json` khai
+  `SEE LICENSE IN LICENSE`. Bản phát hành trước giữ Apache-2.0,
+  thư viện bên thứ ba giữ giấy phép gốc.
+
 - Token hoá bo góc lịch sử hồ sơ (#1049, 23/12/2026):
   `LichSuHoSo.vue` bỏ `border-radius: 12px` literal,
   dùng token `--gtdd-bo-goc-lon` đúng giá trị cũ,
