@@ -929,6 +929,17 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `QuaHan`/`QuaNang`/`Hong`), khóa việc tiến trình con,
    khóa JSON trả lời, mã/câu lỗi và hành vi giải mã
    PDF ngoài tiến trình giữ nguyên.
+   Đợt 102 (23/12/2026): `trung_tam/doi_chieu_lech_tdp.py`
+   — định danh nội bộ sang tiếng Anh (`DETAIL_SHEET`/
+   `SOURCE_SHEETS`/`REQUIRED_SOURCE_SHEETS`/
+   `COMPARE_COLUMNS`/`REQUIRED_COLUMN_TITLES`/`LIST_LIMIT`,
+   `_cell`/`_read_sheet`/`_code_key`/`_listed_codes`, tham
+   số `formula_ws`/`value_ws`/`row`/`column`/`name`/
+   `errors`/`path`, biến `rows`/`cells`/`detail`/`source`/
+   `mismatches`/`warnings`/`stats`); selector đã ánh xạ sẵn
+   sang test đối chiếu + kiểm tra sheet TDP nên không đổi.
+   Tên file, hàm công khai `doi_chieu`, tên sheet/cột TDP,
+   khóa JSON báo cáo và hành vi đối chiếu khô giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
