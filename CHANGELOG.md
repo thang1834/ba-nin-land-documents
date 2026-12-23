@@ -29,6 +29,26 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Thêm 1 ca Vitest khóa hai ngôn ngữ, cập nhật
   `docs/giao-dien.md`.
 
+- Tên tiếng Anh đợt 102 theo mô-đun (#1045, 23/12/2026):
+  `trung_tam/doi_chieu_lech_tdp.py` chuyển định danh nội bộ
+  sang tiếng Anh (`DETAIL_SHEET`, `SOURCE_SHEETS`,
+  `REQUIRED_SOURCE_SHEETS`, `COMPARE_COLUMNS`,
+  `REQUIRED_COLUMN_TITLES`, `LIST_LIMIT`, `_cell`,
+  `_read_sheet`, `_code_key`, `_listed_codes`, tham số
+  `formula_ws`/`value_ws`/`row`/`column`/`name`/`errors`/
+  `path`, biến `rows`/`cells`/`detail`/`source`/
+  `mismatches`/`warnings`/`stats`); rà soát tĩnh toàn cây
+  không còn tên cũ của mô-đun này; selector Kiểm nhanh đã
+  ánh xạ sẵn `doi_chieu_lech_tdp` sang
+  `tests/test_doi_chieu_lech_tdp.py` +
+  `test_kiem_tra_sheet_tdp.py` nên không đổi. Tên file, hàm
+  công khai `doi_chieu`, tên sheet/cột TDP, khóa JSON báo
+  cáo (`lech`/`loi_cau_truc`/`canh_bao`/`thong_ke` và khóa
+  con) và hành vi đối chiếu khô giữ nguyên (đối chiếu AST
+  chuỗi trước/sau: chỉ khóa nội bộ `dong`/`o` →
+  `row`/`cells` và docstring). Không thêm/bớt test nên
+  README giữ nguyên số test.
+
 - Tên tiếng Anh đợt 101 theo mô-đun (#1045, 23/12/2026):
   `trung_tam/giai_ma.py` chuyển định danh nội bộ sang
   tiếng Anh (`ROOT`, `TIMEOUT_SECONDS`,
