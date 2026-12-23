@@ -18,6 +18,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+<<<<<<< HEAD
 - Tên tiếng Anh đợt 100 theo mô-đun (#1045, 23/12/2026):
   `trung_tam/routers/quan_tri_nguoi.py` chuyển định danh nội
   bộ sang tiếng Anh (`USER_COLUMNS`, `CreateUserRequest`/
@@ -39,6 +40,25 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   JSON, mã/câu lỗi và hành vi giữ nguyên từng byte (đối
   chiếu AST chuỗi + route trước/sau). Không thêm/bớt test
   nên README giữ 5323 test.
+=======
+- So sánh checklist nhầm số thửa trước–sau (#1115, 23/12/2026): dry-run
+  `day_len --kiem-nham-so-thua` thêm `--so-sanh-csv <checklist lượt trước.csv>`
+  đối chiếu checklist lượt này với file `--xuat-csv` lần trước, in đã hết /
+  còn / mới phát sinh theo trọng số Số mẫu gộp (hai cột điền tay bỏ qua khi
+  so, ô trung hòa công thức khớp hai phía) — hậu kiểm sau khi đọc lại .dgn
+  trên máy quản trị, kỳ vọng đã hết đúng phần đã đọc lại. File cũ không phải
+  checklist thì mã thoát 1; mã thoát còn lại vẫn theo dry-run. Chỉ đọc máy
+  quản trị, không sửa CSDL; phần đọc lại .dgn thật của #1115 vẫn chờ máy
+  quản trị.
+- Khoá test workflow đồng bộ Project + gán nhãn PR (#1238/#1236,
+  23/12/2026): thêm 2 test khoá trigger/types exact, không
+  `pull_request_target`, permissions exact, không checkout mã PR,
+  không tên Status tiếng Việt cũ trong `dong-bo-project.yml` +
+  `docs/ci/tu-dong-hoa.md`, và `sync-labels: false` cho labeler.
+  Sửa `gan-nhan-pr.yml` về đúng tiêu chí #1236 đã chốt:
+  `sync-labels: true` → `false` (không gỡ nhãn gắn tay), bỏ
+  `issues: write` thừa. README 5323 → 5325 test.
+>>>>>>> origin/main
 
 - Flake so-do-viec timeout 5000 ms (#1052, 23/12/2026): tuyến đọc
   `GET /api/v1/quan-tri/so-do` của cửa Rust thôi ghi số đo xuống

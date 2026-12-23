@@ -467,6 +467,47 @@ def test_day_len_kiem_nham_so_thua_xuat_csv(ban_do_gia, tmp_path, capsys):
     assert 'không ghi được' in capsys.readouterr().out
 
 
+def test_so_sanh_checklist_nham_so_thua_truoc_sau():
+    """#1115: đối chiếu checklist trước–sau đọc lại .dgn — hết/còn/mới theo trọng số Số mẫu gộp, hai cột điền tay và tiền tố
+    trung hòa công thức không làm lệch khóa; file không phải checklist thì ValueError, không so nhầm."""
+    mau = {'bo': 'bo_gia', 'to': '900', 'to_bo': '9', 'so_thua': 11, 'so_khac': 12, 'dien_tich': 100.0}
+    kq_cu = {'so': 3, 'loi': [], 'theo_to': [
+        {'bo': 'bo_gia', 'to': '900', 'to_bo': '9', 'nguon': '=nguon.dgn', 'loi_to': '', 'ds': [mau, dict(mau),
+         {**mau, 'so_thua': 13, 'so_khac': 14}]}]}
+    cu = BDT.doc_checklist_nham_so_thua_csv(BDT.checklist_nham_so_thua_csv(kq_cu, 't/p'))
+    for d in cu:
+        d['da_doc_lai'] = 'x'          # cột điền tay không tính vào khóa so sánh
+    kq_moi = {'so': 2, 'loi': [], 'theo_to': [
+        {'bo': 'bo_gia', 'to': '900', 'to_bo': '9', 'nguon': '=nguon.dgn', 'loi_to': '', 'ds': [mau,
+         {**mau, 'so_thua': 15, 'so_khac': 16}]}]}
+    ss = BDT.so_sanh_checklist_nham_so_thua(cu, BDT.dong_checklist_nham_so_thua(kq_moi, 't/p'))
+    assert [(d['so_thua_dang_gan'], n) for d, n in ss['het']] == [('11', 1), ('13', 1)]
+    assert [(d['so_thua_dang_gan'], n) for d, n in ss['con']] == [('11', 1)]
+    assert [(d['so_thua_dang_gan'], n) for d, n in ss['moi']] == [('15', 1)]
+    with pytest.raises(ValueError):
+        BDT.doc_checklist_nham_so_thua_csv('a,b\r\n1,2\r\n')
+
+
+def test_day_len_kiem_nham_so_thua_so_sanh_csv(ban_do_gia, tmp_path, capsys):
+    """#1115: --so-sanh-csv đối chiếu dry-run lượt này với checklist lượt trước — đọc lại xong sạch thì đã hết đủ mẫu, mã 0;
+    file cũ hỏng thì mã 1 dù sạch; cờ đứng một mình thì argparse lỗi."""
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [{**_thua(99, 0), 'so_khac': [2]}, _thua(3, 40, chu='')])
+    tep = tmp_path / 'checklist-truoc.csv'
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--xuat-csv', str(tep)]) == 1
+    capsys.readouterr()
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [_thua(2, 0, chu=''), _thua(3, 40, chu='')])
+    _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)])
+    _ghi_to(ban_do_gia, 'nam_gia_nn', 6, [_thua(1, 0)])
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--so-sanh-csv', str(tep)]) == 0
+    ra = capsys.readouterr().out
+    assert 'đã hết 2 mẫu, còn 0 mẫu, mới phát sinh 0 mẫu' in ra, ra
+    tep.write_text('khong,phai,checklist\n', encoding='utf-8')
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--so-sanh-csv', str(tep)]) == 1
+    assert 'không đọc được' in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        day_len.main(['t/p', '--goc', str(tmp_path), '--so-sanh-csv', str(tep)])
+
+
 # ------------------------------------------------------------------------------------------------ quy chủ trên máy chủ (16/11/2026)
 def _the_tt(may_khach, h, db_id, **tham):
     r = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/thua', params=tham, headers=h)
