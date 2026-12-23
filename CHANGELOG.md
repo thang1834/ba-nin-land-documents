@@ -18,6 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá bo góc thanh trạng thái Rà soát OCR (#1049, 23/12/2026):
+  `ThanhTrangThai.vue` bỏ bo góc literal 8px, dùng token
+  `--gtdd-bo-goc` đúng giá trị cũ (không đổi hình sáng/tối); test
+  Vitest `ui-token.test.ts` khoá không tái diễn.
+
 - i18n thẻ Cần quy chủ bản đồ (#1046, 23/12/2026): chuỗi của
   `TheCanQuyChu.vue` (tab Cần quy chủ/không có số thửa, ô Tờ/Thửa,
   nhãn cột, cảnh báo tờ chưa đọc/thửa không trên bản vẽ) qua 21 khóa
