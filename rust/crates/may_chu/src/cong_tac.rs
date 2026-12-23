@@ -177,6 +177,17 @@ rust {}",
             ),
             [Rust]
         );
+        // sheet TDP trên Drive: cả GET lẫn POST chỉ dòng đích danh bật
+        let sheet = &crate::tuyen_ghi::CHI_DICH_DANH[2..4];
+        assert_eq!(tinh("rust ghi *\nso *", sheet), [Python, Python]);
+        // tiến độ VBDLIS: cả POST lẫn hai GET chỉ dòng đích danh bật — `rust ghi *` / `so *` của production giữ Python
+        let vbdlis = &crate::tuyen_ghi::CHI_DICH_DANH[4..];
+        assert_eq!(vbdlis.len(), 3);
+        assert_eq!(tinh("rust ghi *\nso *", vbdlis), [Python, Python, Python]);
+        assert_eq!(
+            tinh(&format!("rust ghi *\nrust {}\nrust {}", vbdlis[0], vbdlis[2]), vbdlis),
+            [Rust, Python, Rust]
+        );
     }
 
     #[test]

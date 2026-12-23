@@ -85,6 +85,7 @@ mod trang_thai_don;
 mod tripod;
 mod tripod_anh;
 mod tripod_loi;
+mod vbdlis_tien_do;
 mod ve_tai;
 mod viec;
 mod zip_ho_so_quet;
@@ -306,6 +307,11 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/quy-doi-to", quan_tri_dia_ban::luu_quy_doi_to),
     tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/quy-doi-to/thu", quan_tri_dia_ban::thu_quy_doi_to),
     tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/vbdlis/cau-hinh", quan_tri_dia_ban::sua_vbdlis),
+    // tiến độ VBDLIS theo TB (tuyen_ghi/vbdlis_tien_do.rs): POST ghi + GET xem/xuất CSV — cả ba chỉ bật bằng dòng đích danh
+    // (CHI_DICH_DANH), `rust ghi *` / `so *` của production không tự bật
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/vbdlis/tien-do", vbdlis_tien_do::day_tien_do),
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/vbdlis/tien-do", vbdlis_tien_do::xem_tien_do, false),
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/vbdlis/tien-do/xuat", vbdlis_tien_do::xuat_csv, tep),
     // trang Quản trị → Hạn lưu (tuyen_ghi/quan_tri_xoa.rs): xem trước Xóa theo hồ sơ (xóa thật ở lại Python), Xóa ảnh đã bàn giao
     tuyen_ghi!(POST, "/api/v1/quan-tri/dia-ban/{id}/xoa-ho-so", quan_tri_xoa::xoa_ho_so),
     tuyen_ghi!(
@@ -450,11 +456,17 @@ pub const BANG: &[TuyenGhi] = &[
 /// - sheet TDP trên Drive (mở file + đồng bộ hai chiều, lát 3 gỡ Python 24/12/2026): bản Rust ghi thẳng file sheet thật
 ///   qua service account — chỉ bật từng tuyến bằng dòng đích danh sau khi đẩy thử có kiểm chứng trên sheet thật (#1290),
 ///   không theo `rust ghi *` / `rust *`.
+/// - tiến độ VBDLIS (đẩy/xem/xuất CSV, 24/12/2026): parity với bản Python nhưng chưa đo trên dữ liệu thật — Walter chốt bật
+///   đích danh từng tuyến sau khi đo, `rust ghi *` / `so *` của production không tự bật (GET ở bảng này nên `so *` cũng
+///   không chạy kèm; tên file CSV mang giờ nên so kèm cũng nhiễu).
 pub const CHI_DICH_DANH: &[&str] = &[
     "POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc",
     "POST /api/v1/dia-ban/{id}/nhap-don/anh",
     "GET /api/v1/dia-ban/{id}/ban-do/sheet-drive",
     "POST /api/v1/dia-ban/{id}/ban-do/dong-bo-sheet",
+    "POST /api/v1/dia-ban/{id}/vbdlis/tien-do",
+    "GET /api/v1/dia-ban/{id}/vbdlis/tien-do",
+    "GET /api/v1/dia-ban/{id}/vbdlis/tien-do/xuat",
 ];
 
 pub fn la_get_ghi(ten: &str) -> bool {

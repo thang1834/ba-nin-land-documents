@@ -26,13 +26,10 @@ def test_real_code_every_rust_route_matches_a_python_route():
     assert rust['GET', '/lam-viec/{*}'] == ('file', 'read') and rust['GET', '/api/v1/bao-cao/{id}/tai'] == ('file', 'write')
     assert rust['GET', '/api/v1/nhat-ky/xuat'] == ('write', 'write') and rust['GET', '/api/v1/toi'] == ('read', 'read')
     python_only = {(method, path) for method, path, _ in result['python_only']}
-    # Deliberately Python-only: Step 0 stays Python by decision; VBDLIS progress POST/GET + CSV export (#1080)
-    # are Python-first, no Rust route enabled. sheet-drive/dong-bo-sheet got a Rust port (slice 3, 24/12/2026)
-    # registered CHI_DICH_DANH-only, so production still runs Python until named switch lines enable them.
-    assert python_only == {('POST', '/api/v1/dia-ban/{id_}/buoc-0'),
-                           ('POST', '/api/v1/dia-ban/{id_}/vbdlis/tien-do'),
-                           ('GET', '/api/v1/dia-ban/{id_}/vbdlis/tien-do'),
-                           ('GET', '/api/v1/dia-ban/{id_}/vbdlis/tien-do/xuat')}
+    # Deliberately Python-only: Step 0 stays Python by decision. VBDLIS progress (slice 2) and
+    # sheet-drive/dong-bo-sheet (slice 3, 24/12/2026) got Rust ports registered CHI_DICH_DANH-only,
+    # so production still runs Python until named switch lines enable them.
+    assert python_only == {('POST', '/api/v1/dia-ban/{id_}/buoc-0')}
     assert rust['POST', '/api/v1/tiep-nhan/{id}/trang'] == ('write', 'write')        # phase C1b: deliberately unlike Python, still defaults to Python
     # Rust-only routes (no Python twin): counted separately, not drift
     assert [(group, method, path) for group, method, path, _ in result['rust_only']] == [
