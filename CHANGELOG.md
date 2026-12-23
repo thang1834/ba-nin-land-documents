@@ -24,6 +24,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   test khóa số đếm, docs benchmark cập nhật. Baseline HTTP
   Python ↔ Rust vẫn chờ máy có CSDL thử + bản release Rust.
 
+- Gọn workflow lát 2 (#1347, 23/12/2026): ba workflow `pull_request`
+  (gán nhãn PR, đồng bộ Project #8, comment xác nhận đóng issue) gộp
+  thành một run trong `gan-nhan-pr.yml` (tên hiển thị "Tự động hoá PR"),
+  xoá `dong-bo-project.yml` + `dong-issue.yml`; từng job tự lọc theo
+  `github.event.action` đúng trigger gốc và giữ quyền `GITHUB_TOKEN`
+  tối thiểu riêng, không đổi hành vi cổng. Đường tự gộp PR
+  (`bao-ci-pr`/`tu-gop-pr`/`tao-issue-flake`) chưa đụng ở lát này.
 - i18n khối App Bá Nin trang Cài đặt (#1046, 23/12/2026): chuỗi
   của `KhoiApp.vue` + `khoi-app.ts` (Tài khoản/vai/quyền, Thư mục
   Bá Nin + dòng trạng thái gói mã, App bản/Kiểm tra bản mới/Cập

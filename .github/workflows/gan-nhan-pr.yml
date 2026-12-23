@@ -1,17 +1,33 @@
-# Repo public: GitHub chặn pull_request_target mặc định (startup_failure, không job nào chạy, PR không được gắn nhãn)
-# nên dùng pull_request + chỉ chạy PR cùng repo (fork token chỉ đọc, gắn nhãn sẽ lỗi); không checkout mã PR,
-# chỉ GITHUB_TOKEN quyền tối thiểu.
-# Gán nhãn PR tự động theo thư mục thay đổi (.github/labeler.yml).
-name: Gán nhãn PR
+# Tự động hoá quanh PR (gộp 3 workflow pull_request, #1347 lát 2, 23/12/2026):
+# gán nhãn + đồng bộ Project #8 + comment xác nhận đóng issue trước đây là
+# gan-nhan-pr.yml / dong-bo-project.yml / dong-issue.yml, mỗi sự kiện PR
+# kích 2 run riêng. Nay một run, từng job tự lọc theo github.event.action
+# đúng trigger gốc của nó; quyền GITHUB_TOKEN khai riêng từng job đúng mức
+# cũ (khai ở cấp workflow là hợp của ba job, job ghi đè thu hẹp lại).
+# Giữ tên file gan-nhan-pr.yml: selector Kiểm nhanh ánh xạ file này tới
+# test cấu hình .github, file workflow mới lạ sẽ bị bắt Kiểm tổng.
+# Repo public: GitHub chặn pull_request_target mặc định (startup_failure)
+# nên dùng pull_request; job gán nhãn chỉ chạy PR cùng repo (fork token
+# chỉ đọc, gắn nhãn sẽ lỗi); không job nào checkout mã PR.
+# Đồng bộ Project #8 cần secret TU_DONG_HOA_PAT (Projects read/write):
+# chưa có secret hoặc PAT thiếu quyền Projects thì job báo notice/warning
+# và dừng êm, lỗi khác vẫn đỏ thật (chi tiết docs/ci/tu-dong-hoa.md).
+# Comment xác nhận chỉ khi PR ghi Closes/Fixes #n, đã gộp và issue đã đóng,
+# chống trùng theo marker PR.
+name: Tự động hoá PR
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, closed]
 permissions:
   contents: read
   pull-requests: write
+  issues: write
 jobs:
   gan-nhan:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      pull-requests: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -27,3 +43,139 @@ jobs:
         with:
           repo-token: ${{ github.token }}
           sync-labels: false
+  dong-bo:
+    name: Cập nhật Project #8 theo PR
+    if: github.event.action != 'synchronize'
+    permissions:
+      contents: read
+    concurrency:
+      group: dong-bo-project-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          CO_PAT: ${{ secrets.TU_DONG_HOA_PAT != '' }}
+          PR_NODE: ${{ github.event.pull_request.node_id }}
+          PR_SO: ${{ github.event.pull_request.number }}
+          HANH_DONG: ${{ github.event.action }}
+          DA_GOP: ${{ github.event.pull_request.merged }}
+        with:
+          github-token: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+          script: |
+            if (process.env.CO_PAT !== 'true') {
+              core.notice('Chưa có secret TU_DONG_HOA_PAT — bỏ qua đồng bộ Project #8. Xem docs/ci/tu-dong-hoa.md.');
+              return;
+            }
+            const trangThai = process.env.HANH_DONG === 'closed'
+              ? (process.env.DA_GOP === 'true' ? 'Done' : null)
+              : 'Waiting CI';
+            if (!trangThai) { core.info('PR đóng không gộp, giữ nguyên trạng thái.'); return; }
+
+            try {
+              // Project #8 của user thang1834 + field Status + option cần đặt.
+              const q1 = await github.graphql(`
+                query {
+                  user(login: "thang1834") {
+                    projectV2(number: 8) {
+                      id
+                      field(name: "Status") {
+                        ... on ProjectV2SingleSelectField {
+                          id
+                          options { id name }
+                        }
+                      }
+                    }
+                  }
+                }`);
+              const project = q1.user?.projectV2;
+              const field = project?.field;
+              if (!project || !field?.options) {
+                throw new Error('Không đọc được Project #8 hoặc field Status (project/field đã đổi?).');
+              }
+              const option = field.options.find(o => o.name === trangThai);
+              if (!option) {
+                core.warning(`Project #8 không có Status "${trangThai}" (có: ${field.options.map(o => o.name).join(', ')}).`);
+                return;
+              }
+              const q2 = await github.graphql(`
+                mutation($project: ID!, $content: ID!) {
+                  addProjectV2ItemById(input: { projectId: $project, contentId: $content }) {
+                    item { id }
+                  }
+                }`, { project: project.id, content: process.env.PR_NODE });
+              const itemId = q2.addProjectV2ItemById.item.id;
+              await github.graphql(`
+                mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+                  updateProjectV2ItemFieldValue(input: {
+                    projectId: $project, itemId: $item, fieldId: $field,
+                    value: { singleSelectOptionId: $option }
+                  }) { projectV2Item { id } }
+                }`, { project: project.id, item: itemId, field: field.id, option: option.id });
+              core.info(`PR #${process.env.PR_SO}: Project #8 -> ${trangThai}.`);
+            } catch (error) {
+              // Chỉ lỗi quyền Projects mới dừng êm: HTTP 403, thông điệp
+              // "Resource not accessible..."/forbidden/permission, hoặc
+              // GraphQL error type FORBIDDEN. Rate limit cũng có thể là
+              // 403 nhưng phải đỏ để thấy mà xử lý, nên loại trừ trước.
+              // Mọi lỗi còn lại ném lại nguyên vẹn (run đỏ thật).
+              const message = String(error?.message || error);
+              const status = error?.status ?? error?.response?.status;
+              const graphqlErrors = Array.isArray(error?.errors) ? error.errors : [];
+              const detail = [message, ...graphqlErrors.map(e => String(e?.message || ''))].join(' ');
+              const isPermissionError = !/rate limit/i.test(detail) && (
+                status === 403 ||
+                /resource not accessible|forbidden|permission/i.test(detail) ||
+                graphqlErrors.some(e => e?.type === 'FORBIDDEN')
+              );
+              if (!isPermissionError) throw error;
+              core.warning(
+                `PAT TU_DONG_HOA_PAT thiếu quyền Projects (Account permission ` +
+                `Projects read/write) — bỏ qua đồng bộ Project #8 cho PR ` +
+                `#${process.env.PR_SO}, bookkeeping tay qua browser. Cấp đủ ` +
+                `quyền cho PAT thì đồng bộ tự chạy lại. Chi tiết: ${message}`);
+              return;
+            }
+  xac-nhan:
+    name: Comment vào issue được PR đóng
+    if: github.event.action == 'closed' && github.event.pull_request.merged == true
+    permissions:
+      issues: write
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const text = `${pr.title}\n${pr.body || ''}`;
+            const nums = [...new Set(
+              [...text.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/gi)]
+                .map(m => Number(m[1]))
+            )];
+            for (const n of nums) {
+              let issue;
+              try {
+                ({ data: issue } = await github.rest.issues.get({
+                  owner, repo, issue_number: n,
+                }));
+              } catch { continue; }
+              if (issue.pull_request) continue;
+              if (issue.state !== 'closed') {
+                core.info(`Issue #${n} chưa đóng (cú pháp/vị trí Closes chưa đúng?), không comment xác nhận.`);
+                continue;
+              }
+              const marker = `<!-- dong-issue:pr-${pr.number} -->`;
+              const { data: comments } = await github.rest.issues.listComments({
+                owner, repo, issue_number: n, per_page: 100,
+              });
+              if (comments.some(c => c.body && c.body.includes(marker))) continue;
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: n,
+                body: `${marker}\n✅ Đã giải quyết qua PR #${pr.number} (${pr.title}), merge commit \`${(pr.merge_commit_sha || '').slice(0, 7)}\`. Chi tiết cách sửa nằm trong PR.`,
+              });
+              core.info(`Đã comment xác nhận vào issue #${n}.`);
+            }

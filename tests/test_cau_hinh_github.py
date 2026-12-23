@@ -126,7 +126,7 @@ def test_dong_bo_project_dung_status_tieng_anh():
     # Walter 21/12/2026: Status Project #8 đổi sang tiếng Anh
     # (Waiting CI/Done...); workflow còn tên cũ thì không tìm thấy
     # option, PR không được đặt trạng thái.
-    wf = (ROOT / ".github/workflows/dong-bo-project.yml").read_text(
+    wf = (ROOT / ".github/workflows/gan-nhan-pr.yml").read_text(
         encoding="utf-8")
     assert "'Waiting CI'" in wf and "'Done'" in wf
     assert "'Chờ CI'" not in wf and "'Xong'" not in wf
@@ -139,7 +139,7 @@ def test_dong_bo_project_pat_thieu_quyen_projects_canh_bao_khong_do():
     # Cả 3 lệnh GraphQL phải nằm trong try/catch: lỗi quyền (403 /
     # "Resource not accessible" / FORBIDDEN) thì warning rõ + dừng êm,
     # lỗi khác (kể cả rate limit dạng 403) vẫn ném ra để run đỏ thật.
-    wf = (ROOT / ".github/workflows/dong-bo-project.yml").read_text(
+    wf = (ROOT / ".github/workflows/gan-nhan-pr.yml").read_text(
         encoding="utf-8")
     vi_tri_try = wf.index("try {")
     vi_tri_catch = wf.index("} catch (error) {")
@@ -192,11 +192,17 @@ def test_dong_bo_project_khoa_trigger_permissions_va_status_cu():
     # sửa sau này không lặng lẽ quay về pull_request_target (repo public
     # chặn, startup_failure), thừa quyền, checkout mã PR hay Status
     # tiếng Việt cũ (không tìm thấy option, PR không được đặt trạng thái).
-    cfg = _doc(".github/workflows/dong-bo-project.yml")
+    cfg = _doc(".github/workflows/gan-nhan-pr.yml")
+    # #1347 lát 2: ba workflow pull_request gộp một file, trigger là hợp
+    # của ba trigger gốc; job dong-bo tự lọc bỏ synchronize (trigger gốc
+    # opened/reopened/closed) và giữ quyền tối thiểu riêng của nó.
     assert _kich_hoat(cfg) == {
-        "pull_request": {"types": ["opened", "reopened", "closed"]}}
-    assert cfg["permissions"] == {"contents": "read"}
-    wf = (ROOT / ".github/workflows/dong-bo-project.yml").read_text(
+        "pull_request": {"types": ["opened", "synchronize",
+                                   "reopened", "closed"]}}
+    job = cfg["jobs"]["dong-bo"]
+    assert job["if"] == "github.event.action != 'synchronize'"
+    assert job["permissions"] == {"contents": "read"}
+    wf = (ROOT / ".github/workflows/gan-nhan-pr.yml").read_text(
         encoding="utf-8")
     assert "actions/checkout" not in wf
     docs = (ROOT / "docs/ci/tu-dong-hoa.md").read_text(encoding="utf-8")
@@ -213,10 +219,15 @@ def test_gan_nhan_pr_khoa_trigger_permissions_khong_checkout():
     # chứ không gỡ nhãn gắn tay (tiêu chí đã chốt trong issue).
     cfg = _doc(".github/workflows/gan-nhan-pr.yml")
     assert _kich_hoat(cfg) == {
-        "pull_request": {"types": ["opened", "synchronize", "reopened"]}}
+        "pull_request": {"types": ["opened", "synchronize",
+                                   "reopened", "closed"]}}
+    # quyền cấp workflow là hợp của ba job gộp; từng job thu hẹp riêng
     assert cfg["permissions"] == {
-        "contents": "read", "pull-requests": "write"}
+        "contents": "read", "pull-requests": "write", "issues": "write"}
     job = cfg["jobs"]["gan-nhan"]
+    assert job["permissions"] == {
+        "contents": "read", "pull-requests": "write"}
+    assert "github.event.action != 'closed'" in job["if"]
     assert "head.repo.full_name == github.repository" in job["if"]
     wf = (ROOT / ".github/workflows/gan-nhan-pr.yml").read_text(
         encoding="utf-8")
@@ -225,3 +236,25 @@ def test_gan_nhan_pr_khoa_trigger_permissions_khong_checkout():
                     if str(b.get("uses", "")).startswith("actions/labeler@")]
     assert len(buoc_labeler) == 1
     assert buoc_labeler[0]["with"]["sync-labels"] is False
+
+
+def test_gop_workflow_pull_request_khong_con_file_cu():
+    # #1347 lát 2: gan-nhan/dong-bo/xac-nhan chung một run theo sự kiện PR
+    # thay vì 2 run riêng; file cũ phải biến mất hẳn (còn file là còn run
+    # trùng), job xac-nhan chỉ chạy khi PR đóng đã gộp (trigger gốc closed)
+    # với quyền riêng.
+    for cu in ("dong-bo-project.yml", "dong-issue.yml"):
+        assert not (ROOT / ".github/workflows" / cu).exists(), cu
+    cfg = _doc(".github/workflows/gan-nhan-pr.yml")
+    assert set(cfg["jobs"]) == {"gan-nhan", "dong-bo", "xac-nhan"}
+    job = cfg["jobs"]["xac-nhan"]
+    assert job["if"] == ("github.event.action == 'closed' && "
+                         "github.event.pull_request.merged == true")
+    assert job["permissions"] == {
+        "issues": "write", "pull-requests": "read"}
+    # selector vẫn giữ ánh xạ hai file đã xoá: bỏ ánh xạ thì chính diff
+    # xoá file bị bắt Kiểm tổng oan (nhánh "đổi workflow khác")
+    selector = (ROOT / "scripts/ci/chon_test_nhanh.py").read_text(
+        encoding="utf-8")
+    assert "dong-bo-project.yml" in selector
+    assert "dong-issue.yml" in selector

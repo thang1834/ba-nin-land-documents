@@ -81,6 +81,9 @@ CAU_HINH_GITHUB = {
     ".github/workflows/gan-nhan-pr.yml", ".github/workflows/quet-bao-mat.yml",
     ".github/workflows/tu-mo-pr.yml", ".github/workflows/tu-gop-pr.yml",
     ".github/workflows/cap-nhat-branch.yml", ".github/workflows/bao-ci-pr.yml",
+    # dong-bo-project/dong-issue đã gộp vào gan-nhan-pr (#1347 lát 2) và bị
+    # xoá: giữ ánh xạ ở đây, nếu bỏ thì chính diff xoá hai file này rơi vào
+    # nhánh "đổi workflow khác" và bị bắt Kiểm tổng oan.
     ".github/workflows/dong-bo-project.yml", ".github/workflows/dong-issue.yml",
     ".github/workflows/tao-issue-flake.yml", ".github/workflows/vbdlis.yml",
     ".github/workflows/dung-dist.yml",
