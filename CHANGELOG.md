@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá bo góc lịch sử hồ sơ (#1049, 23/12/2026):
+  `LichSuHoSo.vue` bỏ `border-radius: 12px` literal,
+  dùng token `--gtdd-bo-goc-lon` đúng giá trị cũ,
+  không đổi hình sáng/tối, không đổi API/route/schema.
+  Thêm 1 ca Vitest khóa trong `ui-token.test.ts`.
+
 - i18n hộp Chia sẻ Sheet (#1046, 23/12/2026): chữ mặc
   định của `ChiaSeSheet.vue` (tiêu đề/mô tả theo
   thôn/TDP, đang đọc, chép link + thông báo chép,
