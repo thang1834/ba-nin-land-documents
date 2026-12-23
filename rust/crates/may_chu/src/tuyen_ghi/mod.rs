@@ -84,6 +84,7 @@ mod trang_thai_don;
 mod tripod;
 mod tripod_anh;
 mod tripod_loi;
+mod vbdlis_tien_do;
 mod ve_tai;
 mod viec;
 mod zip_ho_so_quet;
@@ -302,6 +303,11 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/quy-doi-to", quan_tri_dia_ban::luu_quy_doi_to),
     tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/quy-doi-to/thu", quan_tri_dia_ban::thu_quy_doi_to),
     tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/vbdlis/cau-hinh", quan_tri_dia_ban::sua_vbdlis),
+    // tiến độ VBDLIS theo TB (tuyen_ghi/vbdlis_tien_do.rs): POST ghi + GET xem/xuất CSV — cả ba chỉ bật bằng dòng đích danh
+    // (CHI_DICH_DANH), `rust ghi *` / `so *` của production không tự bật
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/vbdlis/tien-do", vbdlis_tien_do::day_tien_do),
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/vbdlis/tien-do", vbdlis_tien_do::xem_tien_do, false),
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/vbdlis/tien-do/xuat", vbdlis_tien_do::xuat_csv, tep),
     // trang Quản trị → Hạn lưu (tuyen_ghi/quan_tri_xoa.rs): xem trước Xóa theo hồ sơ (xóa thật ở lại Python), Xóa ảnh đã bàn giao
     tuyen_ghi!(POST, "/api/v1/quan-tri/dia-ban/{id}/xoa-ho-so", quan_tri_xoa::xoa_ho_so),
     tuyen_ghi!(
@@ -442,10 +448,16 @@ pub const BANG: &[TuyenGhi] = &[
 /// Tuyến ghi chỉ bật bằng dòng đích danh `rust <tuyến>` trong file công tắc, không theo `rust ghi *` (cong_tac.rs):
 /// - đọc phiếu kê thửa: bản Rust trả lời KHÁC DẠNG bản Python (xếp việc cho máy thợ thay vì làm ngay) — bật sau khi đã cài máy thợ;
 /// - nạp ảnh Nhập đơn: bật thì trang web đổi cách gửi (cắt thẻ + vùng QR, HEADER_ANH_DON) — người dùng chốt 02/12/2026 chỉ bật sau
-///   khi đo trên điện thoại thật tỉ lệ đọc được mã QR không kém bản Python.
+///   khi đo trên điện thoại thật tỉ lệ đọc được mã QR không kém bản Python;
+/// - tiến độ VBDLIS (đẩy/xem/xuất CSV, 24/12/2026): parity với bản Python nhưng chưa đo trên dữ liệu thật — Walter chốt bật
+///   đích danh từng tuyến sau khi đo, `rust ghi *` / `so *` của production không tự bật (GET ở bảng này nên `so *` cũng
+///   không chạy kèm; tên file CSV mang giờ nên so kèm cũng nhiễu).
 pub const CHI_DICH_DANH: &[&str] = &[
     "POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc",
     "POST /api/v1/dia-ban/{id}/nhap-don/anh",
+    "POST /api/v1/dia-ban/{id}/vbdlis/tien-do",
+    "GET /api/v1/dia-ban/{id}/vbdlis/tien-do",
+    "GET /api/v1/dia-ban/{id}/vbdlis/tien-do/xuat",
 ];
 
 pub fn la_get_ghi(ten: &str) -> bool {
