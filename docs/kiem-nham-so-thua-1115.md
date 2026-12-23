@@ -38,9 +38,11 @@ nên tờ 100 phải đọc lại toàn bộ chứ không chỉ sửa 14 mẫu l
    diện tích #1114 + hậu kiểm tờ trùng số đa số #1120 đã có trong bản đọc hiện tại). Tờ nào
    đọc lại vẫn mang `loi` hoặc dry-run vẫn báo mẫu thì dừng ở tờ đó, ghi nguyên văn lỗi/mẫu
    còn lại vào issue #1115 — không sửa tay JSON tờ, không sửa tay CSDL.
-3. **Dry-run lại** cùng lệnh trên (CSV ghi đè theo kết quả mới — muốn giữ bản trước để đối
-   chiếu thì đổi tên file cũ trước, hoặc chỉ tick cột *Đã đọc lại* trên bản đang cầm):
-   kỳ vọng số mẫu giảm đúng phần đã đọc lại; sạch hẳn
+3. **Dry-run lại** cùng lệnh trên, thêm `--so-sanh-csv checklist-nham-so-thua-1115.csv`
+   (file checklist lượt trước — muốn xuất bản mới cùng lượt thì `--xuat-csv` ghi file khác,
+   đừng ghi đè file đang so) để máy in đối chiếu trước–sau: đã hết / còn / mới phát sinh
+   theo trọng số *Số mẫu gộp*, hai cột điền tay không tính vào so sánh; kỳ vọng đã hết đúng
+   phần đã đọc lại, mới phát sinh xử như mẫu gốc; sạch hẳn
    (mã thoát 0, không tờ lớp chính nào mang lỗi) mới sang bước đẩy. Còn mẫu ngoài 48 mẫu
    gốc thì cũng xử như trên — checklist là sàn, dry-run là số hiện tại.
 4. **Đẩy thật** bằng `day_len` như thường lệ; hậu kiểm máy chủ `canh_bao_nham_so_thua` trong
