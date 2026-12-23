@@ -65,7 +65,9 @@ def nhan_tep(nd, duoi):
         if '${' in m.group(1) and not m.group(1).lstrip().startswith('${'):     # mở đầu bằng ${…}: quá lỏng, bỏ
             out.add(_sach(re.sub(r'\$\{[^}]*\}', '\x00', m.group(1))))
     for m in _CHUOI.finditer(scr):
-        out.add(_sach(next(g for g in m.groups() if g is not None)))
+        # chuỗi i18n ngon-ngu.ts dùng {ten} làm chỗ điền lúc chạy (chu('cs.tieu_de', {thon})):
+        # như ${…} của chuỗi mẫu, thành '\x00' để test so theo mẫu
+        out.add(_sach(re.sub(r'\{[a-z_]+\}', '\x00', next(g for g in m.groups() if g is not None))))
     return {s for s in out if s}
 
 
