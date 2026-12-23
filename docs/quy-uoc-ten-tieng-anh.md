@@ -889,6 +889,22 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    nên không cần ánh xạ. Tên file, hàm/hằng/lớp công khai,
    cột CSDL, khóa JSON, header Idempotency-Key và câu lỗi
    giữ nguyên.
+   Đợt 100 (23/12/2026): `trung_tam/routers/quan_tri_nguoi.py`
+   — định danh nội bộ sang tiếng Anh (`USER_COLUMNS`,
+   `CreateUserRequest`/`UpdateUserRequest`/
+   `SetPermissionRequest`, `_require_user`/
+   `_require_locality`, `INSTALLER_REVOKE_MESSAGE`, tham số
+   `actor`/`session`/`payload`, biến `permissions`/`user`/
+   `locality`/`permission`/`changes`/`before`/`savepoint`/
+   `query`/`device`); chỗ gọi ở test phiên điện thoại và
+   comment parity Rust `tuyen_ghi/nguoi.rs` cập nhật theo;
+   selector ánh xạ `quan_tri_nguoi` sang test
+   `danh_tinh`/`ma_tran_phan_quyen`/`phien_dien_thoai` thay
+   glob `test_*quan_tri_nguoi*.py` không khớp file nào. Tên
+   file, tên handler, đường dẫn, tham số API
+   `dia_ban`/`nguoi_dung_id`, trường thân yêu cầu, khóa
+   JSON, mã/câu lỗi và hành vi quản trị người dùng/quyền/
+   thiết bị giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

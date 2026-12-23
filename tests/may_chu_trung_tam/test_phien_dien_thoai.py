@@ -14,7 +14,7 @@ from sqlalchemy import select, text
 from trung_tam import mo_hinh as M
 from trung_tam import xac_thuc
 from trung_tam import tiep_nhan as TN
-from trung_tam.routers.quan_tri_nguoi import CAU_THU_HOI_CAI
+from trung_tam.routers.quan_tri_nguoi import INSTALLER_REVOKE_MESSAGE
 from trung_tam.routers.tiep_nhan import CAU_HO_SO_DIEN_THOAI
 from trung_tam.xac_thuc import CAU_CAI_MAY_THO, CAU_DIEN_THOAI, TUYEN_CUA_CAI_MAY_THO, TUYEN_CUA_DIEN_THOAI
 
@@ -171,7 +171,7 @@ def test_ma_cai_may_tho_chi_quan_tri_vien_tao_chi_cap_khoa_tho(phien, may_khach,
         # chỉ thu hồi được máy thợ chính phiên này vừa cấp: máy thợ có sẵn, máy của quản trị viên, chính thiết bị bộ cài → 403
         for khac in (cu, may_qt, pdn.thiet_bi_id):
             r2 = may_khach.post(f'/api/v1/quan-tri/thiet-bi/{khac}/thu-hoi', headers=cai)
-            assert (r2.status_code, r2.json()['loi']) == (403, CAU_THU_HOI_CAI), r2.text
+            assert (r2.status_code, r2.json()['loi']) == (403, INSTALLER_REVOKE_MESSAGE), r2.text
         assert may_khach.post(f'/api/v1/quan-tri/thiet-bi/{r.json()["thiet_bi"]["id"]}/thu-hoi', headers=cai).status_code == 200
         for duong in ('/api/v1/toi', '/api/v1/dia-ban', '/api/v1/quan-tri/may-tho', '/api/v1/quan-tri/nguoi-dung', '/api/v1/quan-tri/thiet-bi'):
             _bi_chan_cai(may_khach.get(duong, headers=cai))

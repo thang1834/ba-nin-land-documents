@@ -18,6 +18,28 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 100 theo mô-đun (#1045, 23/12/2026):
+  `trung_tam/routers/quan_tri_nguoi.py` chuyển định danh nội
+  bộ sang tiếng Anh (`USER_COLUMNS`, `CreateUserRequest`/
+  `UpdateUserRequest`/`SetPermissionRequest`,
+  `_require_user`/`_require_locality`,
+  `INSTALLER_REVOKE_MESSAGE`, tham số `actor`/`session`/
+  `payload`, biến `permissions`/`user`/`locality`/
+  `permission`/`changes`/`before`/`savepoint`/`query`/
+  `device`, comment phiên bộ cài sang tiếng Anh); chỗ gọi
+  ở `tests/may_chu_trung_tam/test_phien_dien_thoai.py` và
+  comment parity Rust `tuyen_ghi/nguoi.rs` cập nhật theo,
+  rà soát tĩnh toàn cây không còn tên cũ (kể cả truy cập
+  động/monkeypatch); selector Kiểm nhanh ánh xạ
+  `quan_tri_nguoi` sang test `danh_tinh`/
+  `ma_tran_phan_quyen`/`phien_dien_thoai` thay glob
+  `test_*quan_tri_nguoi*.py` không khớp file nào. Tên file,
+  tên handler, đường dẫn, tham số API
+  `dia_ban`/`nguoi_dung_id`, trường thân yêu cầu, khóa
+  JSON, mã/câu lỗi và hành vi giữ nguyên từng byte (đối
+  chiếu AST chuỗi + route trước/sau). Không thêm/bớt test
+  nên README giữ 5323 test.
+
 - Flake so-do-viec timeout 5000 ms (#1052, 23/12/2026): tuyến đọc
   `GET /api/v1/quan-tri/so-do` của cửa Rust thôi ghi số đo xuống
   PostgreSQL rồi đọc lại trong đường yêu cầu — mỗi lần đọc trước
