@@ -19,10 +19,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use buoc_2::cot::{ALL_COLUMNS, CAC_SHEET_THUA, CHECK_COLUMN, CONFLICT_COLUMNS, CONFLICT_SHEET, COT_DIEN, KHOA};
-use buoc_2::ghi::{Chon, KieuO, SheetRa};
+use buoc_2::ghi::{KieuO, SheetRa};
 use buoc_2::khung::Khung;
 use buoc_2::o::{O, chuan_so, s as s_o};
-use cau_hinh::duong_dan::{CuaDiaBan, PHAN_LOAI_FILE, cua_dia_ban, thu_muc_dot};
+use cau_hinh::duong_dan::{PHAN_LOAI_FILE, cua_dia_ban, thu_muc_dot};
 use loi::gia::{Tu, V};
 use loi::ui_core::so_theo_doi as so_io;
 use serde_json::{Map, Value, json};
@@ -30,7 +30,7 @@ use sqlx::{Connection, PgConnection, Row};
 use tokio::sync::watch;
 use xlsx::{CacVung, Cua, Doi, GiaTri, Luc, Nen, Phong, So, Vien};
 
-use super::lam_viec::{KqThan, Nen};
+use super::lam_viec::{KqThan, Nen as NenViec};
 use super::{Kq, Thoat};
 use crate::viec_chung::{self, DaNhan};
 
@@ -116,14 +116,18 @@ struct DaLam {
     theo_dong: BTreeMap<i32, (String, Option<String>, String, Option<String>)>,
 }
 
+/// Một dòng sổ hiện có: (tab, mã, dòng gia_tri đủ cột; None = cột không có trong gia_tri).
+type DongSoCu = (String, String, Vec<(String, Option<String>)>);
+/// Một dòng đổi khi áp: (mã, dòng lúc dựng, cột COT_DIEN đổi).
+type DongDoi = (String, Dong, Vec<(String, String)>);
+
 struct ChuanBi {
     v: ViecDoc,
-    dd: CuaDiaBan,
     nguon_trong_kho: PathBuf,
     thon: Value,
     da_lam: Option<DaLam>,
     /// Sổ hiện có theo thứ tự dung_file: (tab, mã, dòng gia_tri đủ cột; None = cột không có trong gia_tri).
-    so: Vec<(String, String, Vec<(String, Option<String>)>)>,
+    so: Vec<DongSoCu>,
 }
 
 async fn doc_chuan_bi(kn: &mut PgConnection, v: &DaNhan, goc_kho: &Path) -> KqB<Option<ChuanBi>> {
@@ -198,7 +202,7 @@ async fn doc_chuan_bi(kn: &mut PgConnection, v: &DaNhan, goc_kho: &Path) -> KqB<
     // kho.mo chạm lại giờ sửa tối đa mỗi giờ (thứ tự dọn bộ đệm); hỏng thì thôi như bản Python
     if let Ok(md) = std::fs::metadata(&nguon_trong_kho)
         && let Ok(sua) = md.modified()
-        && SystemTime::now().duration_since(sua).map_or(false, |d| d.as_secs() > CHAM_LAI_GIAY)
+        && SystemTime::now().duration_since(sua).is_ok_and(|d| d.as_secs() > CHAM_LAI_GIAY)
         && let Ok(f) = std::fs::File::options().write(true).open(&nguon_trong_kho)
     {
         let _ = f.set_modified(SystemTime::now());
@@ -318,7 +322,6 @@ async fn doc_chuan_bi(kn: &mut PgConnection, v: &DaNhan, goc_kho: &Path) -> KqB<
     }
     Ok(Some(ChuanBi {
         v: v_doc,
-        dd,
         nguon_trong_kho,
         thon,
         da_lam,
@@ -562,7 +565,7 @@ fn dung_vung_tam(cb: ChuanBi, goc: PathBuf) -> KqB<(ChuanBi, VungTam)> {
         std::fs::create_dir_all(cha).map_err(|_| Hong::Chung)?;
     }
     std::fs::copy(&cb.nguon_trong_kho, &nguon).map_err(|_| Hong::Chung)?;
-    let so_duong = dd.theo_doi.clone();
+    let so_duong = dd.theo_doi;
     let truoc = if cb.so.is_empty() {
         None
     } else {
@@ -670,7 +673,7 @@ async fn chay_buoc_2(goc_du_an: &Path, vung: &VungTam, ma_dia_ban: &str, dung: &
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
-    let mut con = lenh.spawn().map_err(|_| Hong::Chung)?;
+    let con = lenh.spawn().map_err(|_| Hong::Chung)?;
     let ra = tokio::select! {
         ra = tokio::time::timeout(Duration::from_secs(HAN_SCRIPT), con.wait_with_output()) => ra,
         _ = async { let _ = dung.wait_for(|d| *d).await; } => return Err(Hong::Dung),
@@ -782,7 +785,7 @@ fn doc_tab(wb: &mut So, tab: &str) -> KqB<Vec<Dong>> {
 /// Phần áp của một tab đã chuẩn bị từ file: doi {mã: (dòng lúc dựng, {cột COT_DIEN: giá trị mới})} + moi (dòng thêm mới).
 struct ApTab {
     tab: String,
-    doi: Vec<(String, Dong, Vec<(String, String)>)>,
+    doi: Vec<DongDoi>,
     moi: Vec<Dong>,
 }
 
@@ -834,16 +837,10 @@ struct KetQuaAp {
     giu_cua_nguoi_khac: usize,
 }
 
-impl KetQuaAp {
-    fn json(&self) -> Value {
-        json!({"sua": self.sua, "them": self.them, "giu_cua_nguoi_khac": self.giu_cua_nguoi_khac})
-    }
-}
-
 /// theo_doi._ap_tab: ghi phần đã đổi của một tab (ô người khác vừa sửa giữ của họ), thêm thửa mới nối cuối tab.
 async fn ap_tab(kn: &mut PgConnection, dia_ban_id: i64, ap: &ApTab, kq: &mut KetQuaAp) -> Result<(), sqlx::Error> {
     let cac_khoa: Vec<&str> = ap.doi.iter().map(|x| x.0.as_str()).collect();
-    let doi_theo_khoa: HashMap<&str, &(String, Dong, Vec<(String, String)>)> = ap.doi.iter().map(|x| (x.0.as_str(), x)).collect();
+    let doi_theo_khoa: HashMap<&str, &DongDoi> = ap.doi.iter().map(|x| (x.0.as_str(), x)).collect();
     for dau in (0..cac_khoa.len()).step_by(LO_KHOA) {
         let lo: Vec<String> = cac_khoa[dau..(dau + LO_KHOA).min(cac_khoa.len())]
             .iter()
@@ -1060,7 +1057,7 @@ async fn giao_dich_cuoi(
             "xung_dot": xung_dot,
             "nhat_ky": log_sach,
         });
-        let con_giu = viec_chung::xong_ket_qua(&mut Nen(&mut gd), v.id, v.lan_nhan, &ket_qua.to_string()).await?;
+        let con_giu = viec_chung::xong_ket_qua(&mut NenViec(&mut gd), v.id, v.lan_nhan, &ket_qua.to_string()).await?;
         Ok::<bool, sqlx::Error>(con_giu)
     }
     .await;
@@ -1085,7 +1082,7 @@ async fn bao_loi(kn: &mut PgConnection, v: &DaNhan, cau: &str, log: &str) -> Kq<
     let hong = |e: sqlx::Error| Thoat::Hong(format!("việc {}: báo lỗi hỏng: {}", v.id, super::loai_loi(&e)));
     let mut gd = kn.begin().await.map_err(hong)?;
     let ket_qua = (!log.is_empty()).then(|| json!({"nhat_ky": log}).to_string());
-    let con_giu = viec_chung::bao_loi_ket_qua(&mut Nen(&mut gd), v.id, v.lan_nhan, cau, ket_qua.as_deref())
+    let con_giu = viec_chung::bao_loi_ket_qua(&mut NenViec(&mut gd), v.id, v.lan_nhan, cau, ket_qua.as_deref())
         .await
         .map_err(hong)?;
     gd.commit().await.map_err(hong)?;
@@ -1159,7 +1156,7 @@ async fn lam_trong(
         .await
         .map_err(|_| Hong::Chung)??;
     if *dung.borrow() {
-        return Err(Hong::Dung);
+        return Err(Hong::Dung.into());
     }
     let (ma, log) = chay_buoc_2(goc_du_an, &vung, &cb.v.ma, dung).await?;
     let goc_chu = vung.goc.to_string_lossy();
@@ -1169,13 +1166,14 @@ async fn lam_trong(
         sach.chars().skip(n.saturating_sub(6000)).collect()
     };
     if ma != 0 {
-        return Err(Hong::KhongChay(cau_loi(&log, &vung.goc), log_sach));
+        return Err(Hong::KhongChay(cau_loi(&log, &vung.goc), log_sach).into());
     }
     if !vung.so.is_file() {
         return Err(Hong::KhongChay(
             "Bước 2 chạy xong nhưng không thấy sổ theo dõi — báo quản trị viên xem nhật ký của việc.".into(),
             log_sach,
-        ));
+        )
+        .into());
     }
     let so_duong = vung.so.clone();
     let truoc = vung.truoc.clone().unwrap_or_default();
@@ -1188,7 +1186,7 @@ async fn lam_trong(
     .await
     .map_err(|_| Hong::Chung)??;
     if *dung.borrow() {
-        return Err(Hong::Dung);
+        return Err(Hong::Dung.into());
     }
     match giao_dich_cuoi(kn, v, &cb, &cac_ap, so_moi, &xung_dot, &log_sach).await {
         KetThuc::Xong => Ok(KqThan::Xong),

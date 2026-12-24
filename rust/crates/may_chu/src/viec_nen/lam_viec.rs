@@ -278,7 +278,7 @@ async fn ket_noi() -> Kq<PgConnection> {
 }
 
 /// Máy làm việc của máy chủ với quy tắc thuê chung (viec_chung): sự kiện `viec` dựng ngay trong CSDL ([`PHAT_VIEC`]).
-pub(super) struct Nen<'a>(&'a mut PgConnection);
+pub(super) struct Nen<'a>(pub(super) &'a mut PgConnection);
 
 impl PhatViec for Nen<'_> {
     type Ra = ();
