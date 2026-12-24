@@ -18,6 +18,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 106 (#1045, 25/12/2026):
+  `trung_tam/tim.py` — định danh nội bộ sang tiếng Anh
+  (`_SHEET_PARCEL_RE`/`_PARCEL_JSONPATH`/`_COMBINING_MARKS`/
+  `_GROUP_HANDLERS`, `_config`/`_name_conditions`/
+  `_strip_spaces`/`_trim`/`_format_date`/`_join_parts`/
+  `_normalize_number`/`_normalize_number_sql`/
+  `_intake_group`/`_registration_group`/`_review_group`/
+  `_tracking_group`, tham số/biến `session`/`locality_id`/
+  `kind`/`params`/`query`/`conditions`/`order`/`sheet`/
+  `parcel`/`groups`/`normalized`); nơi gọi helper ở
+  `kiem_trung.py` và test tìm cập nhật theo, selector ánh xạ
+  `tim` sang test tìm + kiểm trùng. Tên file, hàm/hằng công
+  khai (`tim`/`doan_kieu`/`bang_bo_dau`/`mau_tu`/
+  `SO_MOI_NHOM`/`NHOM`/`TT_TIEP_NHAN`/`TT_DON`), khóa JSON,
+  mã nhóm/kiểu, nhãn trạng thái và hành vi tìm toàn cục giữ
+  nguyên.
 - i18n mục Thiết bị Quản trị trung tâm (#1046, 25/12/2026):
   chữ của `MucThietBi.vue` (tiêu đề cột Máy/Loại/Bản app/Dùng
   cuối/Thu hồi, mã cài máy thợ + chép + hạn dùng một lần, số
