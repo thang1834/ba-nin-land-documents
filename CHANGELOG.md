@@ -26,6 +26,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   có sẵn; lý do không xóa từ máy chủ giữ nguyên; tiếng
   Việt mặc định giữ nguyên từng chữ; không đổi luồng
   xóa/API/route/schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
+- Token hoá form dòng Rà soát OCR (#1049, 24/12/2026): thanh
+  Giới tính/Trạng thái trong `FormDong.vue` chuyển
+  `border-radius: 8px` sang `var(--gtdd-bo-goc)` đúng giá
+  trị cũ, giao diện không đổi; Vitest `ui-token.test.ts`
+  thêm ca khoá.
 
 - Sửa 9 test đỏ Kiểm tổng #752 (24/12/2026, #1382): khai
   đuôi QueryBuilder `buoc_2` trong harness kiểm SQL; chuẩn
