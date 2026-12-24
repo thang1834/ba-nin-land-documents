@@ -14,7 +14,7 @@ Một lượt rồi thoát (timer banin-han-luu, mỗi đêm 02:40 giờ Việt 
 Chế độ theo biến TRUNG_TAM_HAN_LUU (trung_tam/cau_hinh.py — kiểm lúc khởi động): `tat` (mặc định) không làm gì; `thu` chỉ liệt kê; `bat`
 xóa thật. `--thu`: chỉ liệt kê dù biến đặt gì (xem trước khi bật). KHÔNG gọi Drive: bản trên Drive (kho tệp, sao lưu) giữ tất cả — xóa tệp
 ở đây chỉ bỏ bản trên đĩa máy chủ. In một dòng JSON tóm tắt (số dòng, mã hồ sơ — không họ tên, không số giấy); lượt có xóa thì ghi một
-dòng nhat_ky `han_luu` (chỉ số đếm). Bản Rust: chưa có — việc này chỉ chạy bằng Python. Cách bật / chạy thử: docs/quan-tri-may-chu.md
+dòng nhat_ky `han_luu` (chỉ số đếm). Bản Rust: `banin-may-chu han-luu [--thu]` (viec_nen/han_luu.rs, 24/12/2026) cùng chế độ / tóm tắt / thay đổi; timer vẫn chạy bản Python, chưa nối lịch sang Rust. Cách bật / chạy thử: docs/quan-tri-may-chu.md
 mục 3, *Hạn lưu*."""
 
 import argparse

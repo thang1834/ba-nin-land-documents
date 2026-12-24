@@ -18,6 +18,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tự dọn theo hạn lưu sang Rust (24/12/2026, lát gỡ
+  Python): lệnh `banin-may-chu han-luu [--thu]` parity
+  `python -m trung_tam.han_luu` — cùng chế độ
+  `TRUNG_TAM_HAN_LUU` (mặc định `tat` không làm gì, `thu`
+  chỉ liệt kê, `bat` xóa thật), cùng dòng JSON tóm tắt,
+  ba luật theo tuổi (ảnh Tiếp nhận đã chuyển/hủy 30 ngày
+  chỉ khi Drive giữ bản gốc và mọi ảnh đã có dấu lên
+  Drive, `tn_lich_su` 90 ngày, `nhat_ky` 24 tháng qua
+  `nhat_ky_xoa_qua_han`), nhật ký `don_anh`/`han_luu` +
+  sự kiện như bản Python, không gọi Drive. Dạng lạ
+  (`chuyen` không phải dict, sha256 lạ, tham số lạ)
+  nhường mã 75 trước khi ghi gì. Timer `banin-han-luu`
+  vẫn chạy bản Python, chưa nối lịch, không bật công
+  tắc nào, không đổi API/route/schema. Thêm test so hai
+  bản `test_han_luu_rust.py` (bat/thu/tat) + 3 test đơn
+  vị Rust; README 5336 → 5338 test.
+
 - Thân việc nền `buoc_2` sang Rust (24/12/2026, lát 5 gỡ
   Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
   chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python)
