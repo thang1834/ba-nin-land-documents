@@ -37,6 +37,28 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   thật + thiếu tệp; thêm 2 test đơn vị Rust (câu lỗi,
   _tu_dong).
 
+- Tên tiếng Anh đợt 104 theo mô-đun (#1045, 24/12/2026):
+  `trung_tam/ban_giao_drive.py` chuyển định danh nội bộ sang
+  tiếng Anh (`ROOT_NAME`/`LOCALITY_PROPERTY`/`REPORT_PROPERTY`/
+  `PATH_PROPERTY`/`FOLDER_MIME`/`WORKERS`/`MAX_MISSING_KEPT`,
+  `_path_key`/`_root_folder`/`_deliver_one`, tham số/biến
+  `session`/`store`/`report`/`drive`/`items`/`existing`/
+  `needed`/`waiting`/`missing`/`errors`); test bàn giao cập
+  nhật hằng đã đổi tên, selector đã ánh xạ sẵn sang
+  `test_ban_giao_drive` nên không đổi. Tên file, hàm công khai
+  (`danh_sach`/`ra`/`dong_bo`/`url`, `CHO`/`XONG`), tên thư mục
+  bàn giao, thuộc tính Drive, khóa JSON `kiem.drive`, câu in
+  và hành vi chép Drive giữ nguyên.
+
+- i18n hộp Ký trên màn hình (#1046, 24/12/2026):
+  chữ của `KhungKy.vue` (tiêu đề/mô tả, aria khung
+  ký, câu nhắc có nét/chưa có nét, nút Hoàn tác/Xóa
+  hết/Dùng chữ ký) chuyển sang 8 khóa `kk.*` vi/en
+  trong `ngon-ngu.ts`, nút Hủy dùng khóa chung
+  `chung.huy` có sẵn; tiếng Việt mặc định giữ nguyên
+  từng chữ; không đổi luồng ký/PNG/API/route/schema.
+  Thêm 1 ca Vitest khóa hai ngôn ngữ.
+
 - Gỡ Python, lát 5 thân việc nền tiếp (24/12/2026): vòng
   nhận việc bản Rust tự làm thân `cap_nhat_so` (ghi sổ
   theo dõi nền) đường thẳng CSDL như `so_nen.lam` — đọc

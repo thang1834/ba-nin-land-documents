@@ -956,6 +956,18 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `gan_truy_van_cham`), header, khóa scope, biến môi
    trường, khóa JSON số đo, câu nhật ký và hành vi giữ
    nguyên.
+   Đợt 104 (24/12/2026): `trung_tam/ban_giao_drive.py` —
+   định danh nội bộ sang tiếng Anh (`ROOT_NAME`/
+   `LOCALITY_PROPERTY`/`REPORT_PROPERTY`/`PATH_PROPERTY`/
+   `FOLDER_MIME`/`WORKERS`/`MAX_MISSING_KEPT`, `_path_key`/
+   `_root_folder`/`_deliver_one`, tham số/biến `session`/
+   `store`/`report`/`drive`/`items`/`existing`/`needed`/
+   `waiting`/`missing`/`errors`); test bàn giao cập nhật
+   hằng đã đổi tên, selector đã ánh xạ sẵn sang
+   `test_ban_giao_drive` nên không đổi. Tên file, hàm công
+   khai (`danh_sach`/`ra`/`dong_bo`/`url`, `CHO`/`XONG`), tên
+   thư mục bàn giao, thuộc tính Drive, khóa JSON
+   `kiem.drive`, câu in và hành vi chép Drive giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

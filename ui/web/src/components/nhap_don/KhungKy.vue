@@ -3,6 +3,7 @@
 // trong hộp UModal; Dùng chữ ký → PNG nền trong suốt phát qua 'xong' để trang Nhập đơn nạp vào phiên đơn như chữ ký từ file
 // (…/nhap-don/anh loai chu_ky — máy chủ trung tâm cắt sát nét). Phần thuần: ky.ts.
 import { computed, nextTick, ref, watch } from 'vue'
+import { chu } from '../../ngon-ngu'
 import { coNet, diemTrongKhung, KHUNG_CAO, KHUNG_RONG, type Net, veLai } from './ky'
 
 const mo = defineModel<boolean>('open', { default: false })
@@ -64,20 +65,20 @@ function dung() {
 </script>
 
 <template>
-  <UModal v-model:open="mo" title="Ký trên màn hình" description="Ký bằng chuột, bút cảm ứng hoặc ngón tay vào khung dưới — chữ ký vào ô chữ ký của đơn."
+  <UModal v-model:open="mo" :title="chu('kk.tieu_de')" :description="chu('kk.mo_ta')"
           :ui="{ content: 'max-w-3xl' }">
     <template #body>
-      <canvas ref="khung" :width="KHUNG_RONG" :height="KHUNG_CAO" class="nd-khung-ky" aria-label="Khung ký"
+      <canvas ref="khung" :width="KHUNG_RONG" :height="KHUNG_CAO" class="nd-khung-ky" :aria-label="chu('kk.aria_khung')"
               @pointerdown="bam" @pointermove="keo" @pointerup="tha" @pointercancel="tha" @pointerleave="tha" />
-      <p class="mt-2 text-xs text-[var(--gtdd-chu-phu)]">{{ co ? 'Ký xong bấm Dùng chữ ký. Ký hỏng thì Hoàn tác (bỏ nét cuối) hoặc Xóa hết.' : 'Chưa có nét ký.' }}</p>
+      <p class="mt-2 text-xs text-[var(--gtdd-chu-phu)]">{{ co ? chu('kk.nhac_co_net') : chu('kk.chua_co_net') }}</p>
     </template>
     <template #footer>
       <div class="flex w-full gap-2">
-        <UButton label="Hoàn tác" color="neutral" variant="ghost" :disabled="!co || dang" @click="hoanTac" />
-        <UButton label="Xóa hết" color="neutral" variant="ghost" :disabled="!co || dang" @click="xoa" />
+        <UButton :label="chu('kk.hoan_tac')" color="neutral" variant="ghost" :disabled="!co || dang" @click="hoanTac" />
+        <UButton :label="chu('kk.xoa_het')" color="neutral" variant="ghost" :disabled="!co || dang" @click="xoa" />
         <span class="flex-1" />
-        <UButton label="Hủy" color="neutral" variant="outline" @click="mo = false" />
-        <UButton label="Dùng chữ ký" color="primary" :disabled="!co" :loading="dang" @click="dung" />
+        <UButton :label="chu('chung.huy')" color="neutral" variant="outline" @click="mo = false" />
+        <UButton :label="chu('kk.dung_chu_ky')" color="primary" :disabled="!co" :loading="dang" @click="dung" />
       </div>
     </template>
   </UModal>
