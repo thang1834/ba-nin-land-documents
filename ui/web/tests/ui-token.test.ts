@@ -325,3 +325,13 @@ describe('lịch sử thao tác theo token bo góc (#1049)', () => {
     expect(lichSu).toContain('border-radius: var(--gtdd-bo-goc-lon);')
   })
 })
+
+// Lát tiếp #1049 (24/12/2026): trang quản trị (quan_tri) còn bo góc
+// literal 12px ở khung bảng — chuyển sang token --gtdd-bo-goc-lon đúng giá trị cũ, không đổi hình.
+describe('trang quản trị theo token bo góc (#1049)', () => {
+  const quanTri = doc('src', 'pages', 'quan_tri.vue')
+  it('không còn bo góc literal 6/8/12 px, dùng token bo góc lớn', () => {
+    expect(quanTri).not.toMatch(/border-radius: (6|8|12)px/)
+    expect(quanTri.match(/border-radius: var\(--gtdd-bo-goc-lon\);/g)).toHaveLength(2)
+  })
+})
