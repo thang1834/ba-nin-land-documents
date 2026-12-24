@@ -968,6 +968,20 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    khai (`danh_sach`/`ra`/`dong_bo`/`url`, `CHO`/`XONG`), tên
    thư mục bàn giao, thuộc tính Drive, khóa JSON
    `kiem.drive`, câu in và hành vi chép Drive giữ nguyên.
+   Đợt 105 (24/12/2026): `trung_tam/ho_so.py` — định danh
+   nội bộ sang tiếng Anh (`_image_core`, tham số/biến
+   `session`/`locality_id`/`session_code`/`summary`/`record`/
+   `code`/`result`/`files`/`existing`/`counts`/`batch_dir`/
+   `records`/`errors`/`seen`/`store`/`locality`/`row_record`/
+   `same_record_rows`/`pages`/`entries`/`by_page`/`stored`);
+   nơi gọi `_loi_anh` ở `day_len`/`don_phien`/
+   `routers/ra_soat_anh` và test hồ sơ cập nhật theo, selector
+   đã ánh xạ sẵn glob `test_*ho_so*.py` nên không đổi. Tên
+   file, hàm công khai (`lay_phien_ocr`/`ap_ho_so`/
+   `ghi_tom_tat`/`doc_json_phien`/`doc_thu_muc_ho_so`/
+   `nhap_ho_so_phien`/`trang_dong`/`jpeg`), khóa JSON, chuỗi
+   trả về `them`/`sua`/`khong_doi`, câu lỗi và hành vi nhập
+   hồ sơ/trang ảnh giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

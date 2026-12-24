@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 105 (#1045, 24/12/2026):
+  `trung_tam/ho_so.py` — định danh nội bộ sang tiếng Anh
+  (`_image_core`, tham số/biến `session`/`locality_id`/
+  `session_code`/`summary`/`record`/`code`/`result`/`files`/
+  `existing`/`counts`/`batch_dir`/`records`/`errors`/`seen`/
+  `store`/`locality`/`row_record`/`same_record_rows`/`pages`/
+  `entries`/`by_page`/`stored`); nơi gọi `_loi_anh` ở
+  `day_len`/`don_phien`/`routers/ra_soat_anh` và test hồ sơ
+  cập nhật theo `_image_core`. Tên file, hàm công khai
+  (`lay_phien_ocr`/`ap_ho_so`/`ghi_tom_tat`/`doc_json_phien`/
+  `doc_thu_muc_ho_so`/`nhap_ho_so_phien`/`trang_dong`/`jpeg`),
+  khóa JSON, chuỗi trả về `them`/`sua`/`khong_doi`, câu lỗi
+  và hành vi nhập hồ sơ/trang ảnh giữ nguyên.
+
 - i18n hộp Ghép điện thoại (#1046, 24/12/2026): chữ của
   `HopGhepDienThoai.vue` (thông báo đã chép liên kết, alt mã
   QR, câu quét mã kèm đếm ngược, mã hết hạn, nút Chép liên

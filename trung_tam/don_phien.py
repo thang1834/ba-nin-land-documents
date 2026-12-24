@@ -114,7 +114,7 @@ def ghi_phien(phien, kho, ai, db, don, mau, d, cccd, ma_xa):
     → {'phien', 'so_dong', 'bang': [tên], 'tep': [{ten, sha256}]}. Lỗi → LoiApi (chưa ghi gì — bên gọi bỏ giao dịch)."""
     config, ingest, review, DP, don_dkdd = _loi()
     from ocr import extract
-    _, images = HS._loi_anh()
+    _, images = HS._image_core()
     b4 = TN._b4()
     ma, thon = don.ma, don.thon
     ma_phien, don_vi = kiem_truoc(phien, db.id, ma, thon)
