@@ -982,6 +982,25 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `nhap_ho_so_phien`/`trang_dong`/`jpeg`), khóa JSON, chuỗi
    trả về `them`/`sua`/`khong_doi`, câu lỗi và hành vi nhập
    hồ sơ/trang ảnh giữ nguyên.
+   Đợt 106 (25/12/2026): `trung_tam/tim.py` — định danh
+   nội bộ sang tiếng Anh (`MAP`/`MODELS`/`TRACKING`/`INTAKE`,
+   `_SHEET_PARCEL_RE`/`_PARCEL_JSONPATH`/`_COMBINING_MARKS`/
+   `_GROUP_HANDLERS`, `_config`/`_name_conditions`/
+   `_strip_spaces`/`_trim`/`_format_date`/`_join_parts`/
+   `_normalize_number`/`_normalize_number_sql`/
+   `_intake_group`/`_registration_group`/`_review_group`/
+   `_tracking_group`, tham số/biến `session`/`locality_id`/
+   `kind`/`params`/`query`/`word`/`words`/`column`/`rows`/
+   `items`/`has_more`/`conditions`/`order`/`sheet`/`parcel`/
+   `variables`/`groups`/`code`/`classes`/`normalized`/
+   `strip_diacritics`/`tracker`/`label`); nơi gọi helper ở
+   `kiem_trung.py` và test tìm cập nhật theo, selector ánh xạ
+   `tim` sang test tìm + kiểm trùng. Tên file, hàm/hằng công
+   khai (`tim`/`doan_kieu`/`bang_bo_dau`/`mau_tu`/
+   `SO_MOI_NHOM`/`NHOM`/`TT_TIEP_NHAN`/`TT_DON`), khóa JSON
+   (`kieu`/`nhom`/`ma`/`ds`/`con_nua`/`nhan`/`phu`…), mã
+   nhóm/kiểu, nhãn trạng thái và hành vi tìm toàn cục giữ
+   nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
