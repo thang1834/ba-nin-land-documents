@@ -144,9 +144,9 @@ def test_phan_may_doi_khong_hien_va_phan_trang(phien, may_khach, po, h):
             break
     assert thay == ['TÊN 2', 'TÊN 1', 'TÊN 0']
     po_ = phien.get(M.PhienOcr, po.id)
-    trang = lich_su_doc.cac_luot(phien, lich_su_doc.dieu_kien_ra_soat(po_, BANG, 'HS1'), gioi_han=2)
+    trang = lich_su_doc.cac_luot(phien, lich_su_doc.dieu_kien_ra_soat(po_, BANG, 'HS1'), limit=2)
     assert len(trang['luot']) == 2 and trang['truoc_id']
-    sau = lich_su_doc.cac_luot(phien, lich_su_doc.dieu_kien_ra_soat(po_, BANG, 'HS1'), trang['truoc_id'], gioi_han=2)
+    sau = lich_su_doc.cac_luot(phien, lich_su_doc.dieu_kien_ra_soat(po_, BANG, 'HS1'), trang['truoc_id'], limit=2)
     assert sau['luot'][0]['cac_dong'][0]['o'][0]['moi'] == 'TÊN 0' and sau['truoc_id']
 
 

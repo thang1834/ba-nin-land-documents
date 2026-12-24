@@ -25,6 +25,43 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   props, biểu tượng/màu và hành vi thanh giữ nguyên; tiếng
   Việt mặc định giữ nguyên từng chữ; không đổi
   API/route/schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
+- Token hoá thang Tailwind đợt 8 (#1049, 25/12/2026): bo
+  góc/màu/bóng qua lớp tiện ích Tailwind trong template
+  `ui/web/src` (`rounded-sm/md/xl`, `bg/text/ring-neutral-*`
+  của tooltip biểu đồ + chấm máy thợ tắt, `bg/text-white`,
+  `shadow-md`) còn là thang mặc định Tailwind — ánh xạ thang
+  đó ở `@theme inline` trong `main.css` sang token
+  `--gtdd-bo-goc-2/-4/-nho/-bo-goc/-lon/-16/-24/-32`,
+  `--gtdd-trang/-den`, `--gtdd-xam-100/-200/-400/-700/-800/
+  -900/-950` (nguyên oklch Tailwind 4), `--gtdd-bong-md`
+  đúng giá trị cũ, không đổi hình; giữ nguyên tên lớp (lớp
+  arbitrary `rounded-[var(--gtdd-…)]` xếp trước lớp đặt tên
+  cùng họ, chỗ ghi đè nội bộ Nuxt UI có thể thua). Ba chỗ
+  `rounded` trần (0.25rem cứng) đổi sang `rounded-sm`;
+  `rounded-full/-none` không qua thang theme, giữ nguyên.
+  Thêm test khoá trong `ui-token.test.ts`.
+- Tên tiếng Anh đợt 107 (#1045, 25/12/2026):
+  `trung_tam/lich_su_doc.py` — định danh nội bộ sang tiếng
+  Anh (alias `MODELS`/`REVIEW`/`VN_TZ`,
+  `HIDDEN_CELLS`/`APPLICATION_LABELS`/
+  `APPLICATION_VALUE_LABELS`/`APPLICATION_FIELD_LABELS`/
+  `VISIBLE_FORM_BRANCHES`/`DATE_RE`/`DATETIME_RE`/
+  `_HAS_VISIBLE_CELL_SQL`/`_EDITED_CELLS_SQL`, `_text`/
+  `_application_text`/`_leaves`/`_application_field_name`/
+  `_application_leaves`/`_application_cells`/
+  `_person_name`/`_timestamp`, tham số/biến `session`/
+  `conditions`/`before_id`/`limit`/`ocr_session`/`table`/
+  `record_code`/`row_code`/`before`/`after`/`column`/
+  `columns`/`formatter`/`batches`/`entry`/`has_more`/
+  `still_present`); test lịch sử API cập nhật `limit=`,
+  selector ánh xạ `lich_su_doc` sang test lịch sử API
+  (glob cũ không khớp file nào). Tên file, hàm/hằng công
+  khai (`cot_ra_soat`/`hien_o`/`cac_o`/`cac_luot`/
+  `dieu_kien_ra_soat`/`o_da_sua`/`dong_da_xoa`/
+  `gia_tri_tho`/`bang_nhau`/`o_cua_lan`/`phan_dong`,
+  `SO_DONG_TRANG`/`CHU_TOI_DA`/`DONG_DA_XOA_TOI_DA`/
+  `BANG_CUA`/`TEN_RA_SOAT`), khóa JSON, tên cột/bảng CSDL,
+  tham số SQL và hành vi đọc lịch sử giữ nguyên.
 - Token hoá bo góc/màu literal còn lại đợt 7 (#1049,
   25/12/2026): bo góc cỡ còn lại trong `ui/web/src`
   (2/3/4/7/10/16px, ô tìm bản đồ 19/20px, viên 999/9999px,

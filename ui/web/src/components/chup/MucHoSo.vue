@@ -388,7 +388,7 @@ onBeforeUnmount(() => {
       <UButton v-if="!cat && dangGuiId === null" label="Thử lại ngay" color="neutral" variant="outline" size="sm" @click="thuLaiNgay" />
     </div>
     <div v-for="c in choDung" :key="`d${c.id}`" class="flex items-center gap-2 rounded-md border border-[var(--ui-border)] p-2">
-      <img :src="c.url" alt="" class="size-12 shrink-0 rounded object-cover">
+      <img :src="c.url" alt="" class="size-12 shrink-0 rounded-sm object-cover">
       <span class="min-w-0 flex-1 text-xs">
         <b class="block truncate">{{ c.nhan }} · {{ c.loai }}</b>
         <span class="text-[var(--ui-error)]">{{ c.loi }}</span>
