@@ -398,5 +398,5 @@ async function xoaKhongRo() {
 </template>
 
 <style scoped>
-.gtdd-bbd-mau { display: inline-block; width: 14px; height: 14px; flex: none; border-radius: 4px; border: 1px solid var(--gtdd-vien); }
+.gtdd-bbd-mau { display: inline-block; width: 14px; height: 14px; flex: none; border-radius: var(--gtdd-bo-goc-4); border: 1px solid var(--gtdd-vien); }
 </style>

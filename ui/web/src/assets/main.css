@@ -35,8 +35,8 @@
   --gtdd-toast: #2f2f2f;
   /* Token màu còn lại (#1047 đợt 2): nền / viền / chữ trạng thái viết cứng ở CotTheoNgay, TheThua, FormDong,
      ThanhTrangThai, LichSu, SplitPane, MapView, SafeMarkdown/ChuTo — giá trị sáng chép nguyên trạng đang dùng,
-     bản tối khai ở khối .dark. Màu trên ảnh / bản đồ / phần in / chữ ký giấy trắng / bảng màu biểu đồ-phân loại
-     giữ literal: đọc được ở cả hai chế độ hoặc là dữ liệu, không phải nền giao diện. */
+     bản tối khai ở khối .dark. Màu trên ảnh / bản đồ / chữ ký giấy trắng token một giá trị ở đợt 7 (#1049)
+     bên dưới; phần in / canvas / bảng màu biểu đồ-phân loại giữ literal: là bản in, nét vẽ hoặc dữ liệu. */
   --gtdd-vien-nhat: #f0f0f0;             /* vạch ngăn dòng bảng thẻ thửa / báo cáo ngày */
   --gtdd-vien-ro: #d9d9d9;               /* khe kéo cột + viền chip loại (CotTheoNgay) */
   --gtdd-vien-nhan: #b4b4b4;             /* viền nút dấu hỏi (TheThua) */
@@ -56,10 +56,36 @@
   --gtdd-thanh-ben-rong: 280px;
   --gtdd-quan-tri-rong: 248px;           /* thanh bên của giao diện quản trị địa bàn (pages/quan_tri_dia_ban.vue) */
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
-     token hoá không đổi hình. Pill chip/ô tìm (10/19/20/32 px) và phần in #in-ban-do giữ literal. */
+     token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
+     viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
+     (1.5mm) giữ literal. */
+  --gtdd-bo-goc-2: 2px;                  /* ô màu chú giải, khe/tay nắm kéo */
+  --gtdd-bo-goc-3: 3px;                  /* đoạn tô mark, ô màu lớp bản đồ, khung ô OCR */
+  --gtdd-bo-goc-4: 4px;                  /* nút/dòng panel ảnh, ảnh thu nhỏ, ô màu bộ bản đồ */
   --gtdd-bo-goc-nho: 6px;
+  --gtdd-bo-goc-7: 7px;                  /* góc trên thẻ thửa ở màn hẹp (nhap_don) */
   --gtdd-bo-goc: 8px;
+  --gtdd-bo-goc-10: 10px;                /* chip/nhãn trên ảnh-bản đồ, khối pre, danh sách xổ ô chọn */
   --gtdd-bo-goc-lon: 12px;
+  --gtdd-bo-goc-16: 16px;                /* mục điều hướng hướng dẫn */
+  --gtdd-bo-goc-tim: 19px;               /* ô tìm bản đồ (cao 38 px) */
+  --gtdd-bo-goc-tim-cham: 20px;          /* ô tìm bản đồ khi chạm (cao 40 px) */
+  --gtdd-bo-goc-vien: 999px;             /* chip viên thuốc */
+  --gtdd-bo-goc-vien-rong: 9999px;       /* mục hướng dẫn ở màn hẹp */
+  --gtdd-bo-goc-tron: 50%;               /* nút/chấm tròn */
+  /* Màu trắng/đen/mờ còn lại (#1049 đợt 7): một giá trị cho cả hai chế độ — chữ trắng trên chip màu /
+     nhãn trên ảnh-bản đồ, nền giấy ký/xem PDF luôn trắng, nhãn mờ trên ảnh, vạch kéo bản đồ, khung quay
+     tripod đen, viền tay nắm chép lưới, chấm ảnh. Giá trị chép nguyên trạng, không đổi hình. */
+  --gtdd-chu-tren-mau: #fff;
+  --gtdd-nen-giay: #fff;
+  --gtdd-nen-nhan-anh: rgb(0 0 0 / 0.6);
+  --gtdd-nen-nhan-anh-mo: rgb(0 0 0 / .55);
+  --gtdd-nen-nhan-ban-do: rgba(0,0,0,.62);
+  --gtdd-vach-keo-ban-do: #fff;
+  --gtdd-nen-khung-quay: #000;
+  --gtdd-vien-nam-chep: #fff;
+  --gtdd-anh-vien-cham: #fff;
+  --gtdd-anh-bong-cham: 0 1px 4px rgba(0, 0, 0, .35);
   --gtdd-bong-noi: 0 4px 16px rgba(0,0,0,.18);
   --gtdd-bong-noi-nhat: 0 6px 20px rgba(0,0,0,.08); /* danh sách xổ ô chọn lưới (OChonLuoi) */
   --gtdd-bong-cot: -4px 0 16px rgba(0,0,0,.12);
