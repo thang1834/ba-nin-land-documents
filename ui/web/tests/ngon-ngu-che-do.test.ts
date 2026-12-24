@@ -121,6 +121,21 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('cs.khong_chep_duoc')).toContain('Ctrl C')
   })
 
+  it('lát hộp Ký trên màn hình dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('kk.tieu_de')).toBe('Ký trên màn hình')
+    expect(chu('kk.mo_ta')).toContain('chữ ký vào ô chữ ký của đơn')
+    expect(chu('kk.nhac_co_net')).toContain('Hoàn tác (bỏ nét cuối)')
+    expect(chu('kk.chua_co_net')).toBe('Chưa có nét ký.')
+    expect(chu('kk.dung_chu_ky')).toBe('Dùng chữ ký')
+    datNgonNgu('en')
+    expect(chu('kk.tieu_de')).toBe('Sign on screen')
+    expect(chu('kk.aria_khung')).toBe('Signature box')
+    expect(chu('kk.hoan_tac')).toBe('Undo')
+    expect(chu('kk.xoa_het')).toBe('Clear all')
+    expect(chu('kk.dung_chu_ky')).toBe('Use signature')
+    expect(chu('kk.chua_co_net')).toContain('No signature strokes')
+  })
+
   it('đổi sang en: chuỗi đổi ngay, lang gắn en, lựa chọn lưu lại cho lần mở sau', () => {
     datNgonNgu('en')
     expect(chu('vo.tim_trang')).toBe('Find page')

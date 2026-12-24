@@ -10,7 +10,8 @@
 // lát bảng dùng chung (khóa bang.*); lát log/tải lên/biểu đồ dùng chung (khóa chung.log_*/chung.tai_len*/chung.bieu_do/chung.chu_giai);
 // lát nhắc bản đồ/cột theo ngày/khe kéo/xem trước/in tờ dùng chung (khóa chung.doc_ban_do_*/chung.theo_ngay/chung.keo_*/chung.in_*);
 // lát khối App Bá Nin trang Cài đặt (khóa app.*); lát thẻ Cần quy chủ bản đồ (khóa qc.*);
-// lát hộp Chia sẻ Sheet sổ theo dõi (khóa cs.*).
+// lát hộp Chia sẻ Sheet sổ theo dõi (khóa cs.*);
+// lát hộp Ký trên màn hình Nhập đơn (khóa kk.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -371,6 +372,15 @@ const CHU_VI = {
   'cs.gmail_placeholder': 'Gmail của người cần xem',
   'cs.aria_gmail': 'Gmail cần chia sẻ',
   'cs.chia_se': 'Chia sẻ',
+  // hộp Ký trên màn hình (components/nhap_don/KhungKy.vue — #1046)
+  'kk.tieu_de': 'Ký trên màn hình',
+  'kk.mo_ta': 'Ký bằng chuột, bút cảm ứng hoặc ngón tay vào khung dưới — chữ ký vào ô chữ ký của đơn.',
+  'kk.aria_khung': 'Khung ký',
+  'kk.nhac_co_net': 'Ký xong bấm Dùng chữ ký. Ký hỏng thì Hoàn tác (bỏ nét cuối) hoặc Xóa hết.',
+  'kk.chua_co_net': 'Chưa có nét ký.',
+  'kk.hoan_tac': 'Hoàn tác',
+  'kk.xoa_het': 'Xóa hết',
+  'kk.dung_chu_ky': 'Dùng chữ ký',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -713,6 +723,14 @@ const CHU_EN: Record<KhoaChu, string> = {
   'cs.gmail_placeholder': 'Gmail of the viewer',
   'cs.aria_gmail': 'Gmail to share with',
   'cs.chia_se': 'Share',
+  'kk.tieu_de': 'Sign on screen',
+  'kk.mo_ta': 'Sign with the mouse, a stylus or your finger in the box below — the signature goes into the form signature field.',
+  'kk.aria_khung': 'Signature box',
+  'kk.nhac_co_net': 'When done, press Use signature. If it went wrong, Undo (removes the last stroke) or Clear all.',
+  'kk.chua_co_net': 'No signature strokes yet.',
+  'kk.hoan_tac': 'Undo',
+  'kk.xoa_het': 'Clear all',
+  'kk.dung_chu_ky': 'Use signature',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
