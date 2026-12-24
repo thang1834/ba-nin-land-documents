@@ -31,6 +31,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   bàn giao, thuộc tính Drive, khóa JSON `kiem.drive`, câu in
   và hành vi chép Drive giữ nguyên.
 
+- i18n hộp Ký trên màn hình (#1046, 24/12/2026):
+  chữ của `KhungKy.vue` (tiêu đề/mô tả, aria khung
+  ký, câu nhắc có nét/chưa có nét, nút Hoàn tác/Xóa
+  hết/Dùng chữ ký) chuyển sang 8 khóa `kk.*` vi/en
+  trong `ngon-ngu.ts`, nút Hủy dùng khóa chung
+  `chung.huy` có sẵn; tiếng Việt mặc định giữ nguyên
+  từng chữ; không đổi luồng ký/PNG/API/route/schema.
+  Thêm 1 ca Vitest khóa hai ngôn ngữ.
+
 - Gỡ Python, lát 5 thân việc nền tiếp (24/12/2026): vòng
   nhận việc bản Rust tự làm thân `cap_nhat_so` (ghi sổ
   theo dõi nền) đường thẳng CSDL như `so_nen.lam` — đọc
