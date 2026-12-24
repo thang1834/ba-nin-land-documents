@@ -35,10 +35,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Việc xuất kèm hồ sơ GCN/GT và đánh dấu bàn giao khi xuất
   xong, cùng dạng lạ (tham_so/mã dạng lạ, ô sổ không phải
   chữ), giao cả việc cho bản Python trước khi ghi gì. Không
-  đổi API/route/schema, không bật công tắc nào. Nay 5/8 loại
+  đổi API/route/schema, không bật công tắc nào. Nay 6/8 loại
   việc nền có thân Rust. Test so hai bản
   `test_lam_viec_rust.py` thêm việc Bước 5 thật; thêm 3 test
   đơn vị Rust (câu lỗi, tên file thông báo, bool Python).
+
+- Thân việc nền `do_gt` sang Rust (24/12/2026, lát 5 gỡ
+  Python): vòng nhận việc bản Rust tự dò thẻ trang GT như
+  `tiep_nhan.lam_do_gt` + `xu_ly_gt_nen` — góc thẻ + chiều
+  thẻ bằng crate `anh`, làm rõ sẵn vào cache `.lam_ro_gt`
+  (khóa cache như bản Python), ghi góc / xoay + nhật ký
+  `tu_do_gt` + sự kiện `tn_ho_so`, xong xóa việc khỏi
+  bảng; nay 5/8 loại việc nền có thân Rust, còn
+  `bao_cao` / `buoc_1` / `doc_bia`. Chiều thẻ không chắc,
+  không giải được ảnh, ảnh đã rời bộ đệm kho tệp (phải
+  tải Drive) thì giao cả việc cho bản Python trước khi
+  ghi gì. Vẫn chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định
+  Python; chưa bật production.
 
 - Token hoá trang quản trị (#1049, 24/12/2026): hai khung bảng
   `.gtdd-qt-bang` / `.gtdd-qt-bang-nho` trong `quan_tri.vue`
