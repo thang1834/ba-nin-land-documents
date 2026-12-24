@@ -15,7 +15,8 @@
 // lát hộp Xóa dòng lưới Rà soát OCR (khóa xd.*);
 // lát hộp Ghép điện thoại dùng chung (khóa gd.*);
 // lát hộp Thêm xã / phường Quản trị địa bàn (khóa tdb.*).
-// lát mục Thiết bị Quản trị trung tâm (khóa qttb.*).
+// lát mục Thiết bị Quản trị trung tâm (khóa qttb.*);
+// lát thanh trạng thái Rà soát OCR (khóa rstt.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -428,6 +429,15 @@ const CHU_VI = {
   'qttb.bam_lan_nua': 'Bấm lần nữa để thu hồi',
   'qttb.aria_thu_hoi_may': 'Thu hồi máy {ten}',
   'qttb.chua_co_may': 'Chưa có máy nào đăng nhập',
+  // thanh trạng thái Rà soát OCR (components/ra_soat_ocr/ThanhTrangThai.vue — #1046); số đếm tk.* giữ nguyên, chỉ tooltip/aria-label qua khóa
+  'rstt.xong_tooltip': 'Đã xong {xong}/{n} dòng (đã kiểm + loại bỏ)',
+  'rstt.xong_aria': 'Đã xong {xong}/{n}',
+  'rstt.da_kiem_tooltip': '{so} dòng đã kiểm',
+  'rstt.da_kiem_aria': '{so} đã kiểm',
+  'rstt.loai_bo_tooltip': '{so} dòng loại bỏ',
+  'rstt.loai_bo_aria': '{so} loại bỏ',
+  'rstt.chua_kiem_tooltip': '{so} dòng chưa kiểm',
+  'rstt.chua_kiem_aria': '{so} chưa kiểm',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -817,6 +827,14 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qttb.bam_lan_nua': 'Click again to revoke',
   'qttb.aria_thu_hoi_may': 'Revoke device {ten}',
   'qttb.chua_co_may': 'No device has signed in yet',
+  'rstt.xong_tooltip': 'Done {xong}/{n} rows (checked + removed)',
+  'rstt.xong_aria': 'Done {xong}/{n}',
+  'rstt.da_kiem_tooltip': '{so} rows checked',
+  'rstt.da_kiem_aria': '{so} checked',
+  'rstt.loai_bo_tooltip': '{so} rows removed',
+  'rstt.loai_bo_aria': '{so} removed',
+  'rstt.chua_kiem_tooltip': '{so} rows not checked yet',
+  'rstt.chua_kiem_aria': '{so} not checked yet',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
