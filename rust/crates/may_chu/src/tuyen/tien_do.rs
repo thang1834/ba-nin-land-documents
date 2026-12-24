@@ -268,12 +268,12 @@ pub(crate) async fn doc(kn: &mut PgConnection, id: i64) -> Kq<Tho> {
             r.try_get("luc")?,
         ));
     }
-    // phiên OCR (_phien_ocr) — không ORDER BY như bản Python
+    // phiên OCR (_phien_ocr) — ORDER BY id như bản Python (thứ tự thôn xác định)
     let mut phien_ocr = Vec::new();
     for r in sqlx::query(concat!(
         "SELECT id, ma, manifest::text AS mf, tong_ket::text AS tk, ",
         gio_sql!("tao_luc"),
-        " AS luc FROM phien_ocr WHERE dia_ban_id = $1"
+        " AS luc FROM phien_ocr WHERE dia_ban_id = $1 ORDER BY id"
     ))
     .bind(id)
     .fetch_all(&mut *kn)
@@ -336,9 +336,9 @@ pub(crate) async fn doc(kn: &mut PgConnection, id: i64) -> Kq<Tho> {
             }
         }
     }
-    // hồ sơ quét (_ho_so_nguon) — không ORDER BY như bản Python
+    // hồ sơ quét (_ho_so_nguon) — ORDER BY id như bản Python
     let mut ho_so_quet = Vec::new();
-    for r in sqlx::query("SELECT don_vi, duong FROM ho_so_quet WHERE dia_ban_id = $1 AND loai = 'gcn'")
+    for r in sqlx::query("SELECT don_vi, duong FROM ho_so_quet WHERE dia_ban_id = $1 AND loai = 'gcn' ORDER BY id")
         .bind(id)
         .fetch_all(&mut *kn)
         .await?

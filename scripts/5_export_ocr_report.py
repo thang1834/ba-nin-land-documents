@@ -953,6 +953,8 @@ def main():
     thon_cua = {ma: m.get('don_vi') or '' for ma, _, _, m in doc}
     ho_so_bc = {}
     for r in rows:
+        if not r.get('_ma_ho_so'):       # dòng rà soát không JSON hồ sơ: không thuộc hồ sơ nào trong báo cáo
+            continue
         h = ho_so_bc.setdefault(r['_ma_ho_so'], {'phien': r.get('_phien', ''), 'thon': r.get('_thon') or thon_cua.get(r.get('_phien'), ''),
                                                  'dong': 0, 'dau': dau_hs.get(r['_ma_ho_so'], '')})
         h['dong'] += 1
