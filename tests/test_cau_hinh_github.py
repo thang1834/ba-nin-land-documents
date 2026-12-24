@@ -334,3 +334,13 @@ def test_giay_phep_apachenc_khoa_metadata():
     for rel in ("ui/web/package.json", "vo_app/package.json"):
         assert json.loads((ROOT / rel).read_text(encoding="utf-8"))["license"] == "SEE LICENSE IN LICENSE"
     assert "ApacheNC-1.0" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_codeql_chi_chay_tuan_va_tay():
+    # #1347 (Walter 25/12/2026): CodeQL không chạy mỗi PR/merge.
+    cfg = _doc(".github/workflows/codeql.yml")
+    assert set(_kich_hoat(cfg)) == {"schedule", "workflow_dispatch"}
+    job = cfg["jobs"]["phan-tich"]
+    assert job["permissions"]["security-events"] == "write"
+    assert job["strategy"]["matrix"]["language"] == [
+        "actions", "csharp", "javascript-typescript", "python", "rust"]

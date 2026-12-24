@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- CodeQL tuần (#1347, 25/12/2026): workflow `codeql.yml` chỉ
+  `schedule` hằng tuần + `workflow_dispatch`, không
+  push/pull_request; matrix actions/csharp/javascript-typescript/
+  python/rust build-mode none, ghim SHA v4.39.7. Default setup
+  đã tắt 25/12/2026, nhắc chạy CodeQL trước deploy.
+
 - Token hoá bo góc/màu literal còn lại đợt 7 (#1049,
   25/12/2026): bo góc cỡ còn lại trong `ui/web/src`
   (2/3/4/7/10/16px, ô tìm bản đồ 19/20px, viên 999/9999px,
