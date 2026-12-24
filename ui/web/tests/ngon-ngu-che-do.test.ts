@@ -155,6 +155,25 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('xd.nut_mot')).toBe('Delete this row')
   })
 
+  it('lát hộp Ghép điện thoại dịch được cả hai ngôn ngữ (#1046)', () => {
+    datNgonNgu('vi')
+    expect(chu('gd.da_chep')).toBe('Đã chép liên kết ghép nối')
+    expect(chu('gd.aria_qr')).toBe('Mã QR ghép nối')
+    expect(chu('gd.quet', { thoi_gian: '9:05' })).toContain('còn 9:05.')
+    expect(chu('gd.het_han')).toBe('Mã đã hết hạn — tạo mã mới.')
+    expect(chu('gd.chep_lien_ket')).toBe('Chép liên kết')
+    expect(chu('gd.tao_ma_moi')).toBe('Tạo mã mới')
+    expect(chu('gd.xong')).toBe('Xong')
+    datNgonNgu('en')
+    expect(chu('gd.da_chep')).toBe('Pairing link copied')
+    expect(chu('gd.aria_qr')).toBe('Pairing QR code')
+    expect(chu('gd.quet', { thoi_gian: '9:05' })).toContain('9:05 left.')
+    expect(chu('gd.het_han')).toContain('expired')
+    expect(chu('gd.chep_lien_ket')).toBe('Copy link')
+    expect(chu('gd.tao_ma_moi')).toBe('Create new code')
+    expect(chu('gd.xong')).toBe('Done')
+  })
+
   it('đổi sang en: chuỗi đổi ngay, lang gắn en, lựa chọn lưu lại cho lần mở sau', () => {
     datNgonNgu('en')
     expect(chu('vo.tim_trang')).toBe('Find page')
