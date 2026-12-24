@@ -130,7 +130,8 @@ def _trang_thai(m, gieo):
                                      .order_by(M.NhatKy.hanh_dong)).scalars()]
         return {'trang': trang, 'don_anh': don_anh,
                 'tep_con': [kho.duong(s).is_file() for h in 'abcdef' for s in gieo['sha'][h]],
-                'tn_lich_su': sorted(x.luot for x in phien.execute(select(M.TnLichSu)).scalars()),
+                # chỉ lượt gieo tay l1/l2/l3: trigger tự ghi tn_lich_su khi gieo/xóa, luot sinh theo giao dịch — số dòng/câu lệnh hai bản khác nhau (Kiểm tổng #753)
+                'tn_lich_su': sorted(x.luot for x in phien.execute(select(M.TnLichSu)).scalars() if x.luot in ('l1', 'l2', 'l3')),
                 'nhat_ky_cu': sorted(x.doi_tuong_id for x in phien.execute(
                     select(M.NhatKy).where(M.NhatKy.luc < BAY_GIO - timedelta(days=600))).scalars()),
                 'nhat_ky_don': nk,

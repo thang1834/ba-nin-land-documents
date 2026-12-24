@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa 8 test đỏ Kiểm tổng #753 trên GitHub-hosted (24/12/2026):
+  chuẩn hóa id địa bàn trong khóa `sheet_bcn`, dùng chung dòng
+  `tep` theo sha256 ở test `do_gt`, kỳ vọng `phien_ban` đúng
+  mặc định + 1 ở test `doc_bia`, chỉ so lượt `tn_lich_su` gieo
+  tay ở test `han_luu`, đường dẫn token cắt 120 ký tự ở test
+  cấu hình, chờ cửa nhả kết nối thay chốt cứng 1,5 giây; assert
+  kèm trạng thái việc/stderr để log đỏ nói rõ lý do. Chỉ sửa
+  test, không đổi mã chạy/parity.
+
 - i18n hộp Xóa dòng lưới Rà soát OCR (#1046, 24/12/2026):
   chữ của `HopXoaDongLuoi.vue` (tiêu đề một/nhiều dòng,
   câu mở đầu, chưa có tên, không xóa kèm lý do, lưu ý,
