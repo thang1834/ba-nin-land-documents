@@ -19,7 +19,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 ## [Unreleased]
 
 - CI GitHub-hosted (#1185, cập nhật 24/12/2026): gộp main
-  `ffe342e` (gồm #1386 sửa 8 test đỏ Kiểm tổng #753)
+  `9371312` (gồm #1389 sửa 6 test đỏ Kiểm tổng #754)
   vào branch `claude/github-hosted-runner-2012`,
   giải conflict giữ thiết kế Kiểm nhanh/pytest/Rust
   `windows-latest`, Vue/Kiểm phụ thuộc/Dựng dist
@@ -32,6 +32,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   ignore Pillow CVE-2026-137940 của main (#1341), khớp
   `quet-bao-mat.yml`. Chưa gộp: chỉ gộp sau Kiểm tổng
   xanh exact head mới theo lời Walter.
+
+- Sửa 6 test đỏ Kiểm tổng #754 trên GitHub-hosted (24/12/2026):
+  chuẩn hóa id/khóa việc xếp thêm giữa hai lượt Python/Rust
+  (`lam_viec`, `doc_bia`, metadata Drive `sheet_bcn`), thẻ lộn
+  ngược `do_gt` thêm QR rõ để dò chiều chắc, test OCR Bước 4
+  chạy `--workers 1` cho số lời gọi xác định; sửa lỗi thật
+  Bước 5 `KeyError: '_ma_ho_so'` khi dòng rà soát không có JSON
+  hồ sơ (`bao_cao`).
+
+- Token hoá bo góc khung tripod (#1049 đợt 4, 24/12/2026):
+  `MucTripod.vue` bo góc literal 8px sang `var(--gtdd-bo-goc)`
+  đúng giá trị cũ, không đổi hình; thêm test khoá trong
+  `ui-token.test.ts`.
+
 - Sửa 8 test đỏ Kiểm tổng #753 trên GitHub-hosted (24/12/2026):
   chuẩn hóa id địa bàn trong khóa `sheet_bcn`, dùng chung dòng
   `tep` theo sha256 ở test `do_gt`, kỳ vọng `phien_ban` đúng

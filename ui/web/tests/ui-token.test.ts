@@ -345,3 +345,13 @@ describe('form dòng rà soát theo token bo góc (#1049)', () => {
     expect(formDong.match(/border-radius: var\(--gtdd-bo-goc\);/g)).toHaveLength(2)
   })
 })
+
+// Lát tiếp #1049 đợt 4 (24/12/2026): khung tripod (MucTripod) còn bo góc
+// literal 8px — chuyển sang token --gtdd-bo-goc đúng giá trị cũ, không đổi hình.
+describe('khung tripod theo token bo góc (#1049)', () => {
+  const tripod = doc('src', 'components', 'chup', 'MucTripod.vue')
+  it('không còn bo góc literal 6/8/12 px, dùng token bo góc', () => {
+    expect(tripod).not.toMatch(/border-radius: (6|8|12)px/)
+    expect(tripod).toContain('border-radius: var(--gtdd-bo-goc);')
+  })
+})
