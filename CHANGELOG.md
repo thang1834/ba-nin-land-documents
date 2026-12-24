@@ -30,14 +30,28 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   gửi dần kiêm gia hạn, áp file kết quả vào cây tệp (xung
   đột sang tên khác), ghi bảng phân loại + hậu kiểm nhầm
   số thửa + xếp Bước 2 / đẩy dữ liệu như
-  `may_tho.ap_ket_qua_tep`. Nay 5/8 loại việc nền có thân
-  Rust, còn `bao_cao` / `doc_bia` / `do_gt` giao Python.
+  `may_tho.ap_ket_qua_tep`. Nay 6/8 loại việc nền có thân
+  Rust, còn `bao_cao` / `doc_bia` giao Python.
   Dạng lạ (gói kế hoạch nhường, tệp đã rời bộ đệm mà nối
   Drive) giao cả việc cho bản Python trước khi ghi gì.
   Không đổi API/route/schema, không bật công tắc nào.
   Test so hai bản `test_lam_viec_rust.py` thêm việc Bước 1
   thiếu tệp; thêm 3 test đơn vị Rust (câu lỗi, tóm tắt
   nhật ký, fnmatch mẫu bỏ qua).
+- Thân việc nền `do_gt` sang Rust (24/12/2026, lát 5 gỡ
+  Python): vòng nhận việc bản Rust tự dò thẻ trang GT như
+  `tiep_nhan.lam_do_gt` + `xu_ly_gt_nen` — góc thẻ + chiều
+  thẻ bằng crate `anh`, làm rõ sẵn vào cache `.lam_ro_gt`
+  (khóa cache như bản Python), ghi góc / xoay + nhật ký
+  `tu_do_gt` + sự kiện `tn_ho_so`, xong xóa việc khỏi
+  bảng; nay 5/8 loại việc nền có thân Rust (thêm
+  `buoc_1` ở mục trên thành 6/8, còn `bao_cao` /
+  `doc_bia`). Chiều thẻ không chắc,
+  không giải được ảnh, ảnh đã rời bộ đệm kho tệp (phải
+  tải Drive) thì giao cả việc cho bản Python trước khi
+  ghi gì. Vẫn chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định
+  Python; chưa bật production.
+
 - Token hoá trang quản trị (#1049, 24/12/2026): hai khung bảng
   `.gtdd-qt-bang` / `.gtdd-qt-bang-nho` trong `quan_tri.vue`
   chuyển `border-radius: 12px` sang `var(--gtdd-bo-goc-lon)`

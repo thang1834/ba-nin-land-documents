@@ -1,6 +1,6 @@
 """Vòng nhận việc bản Rust (`banin-may-chu lam-viec`, rust/crates/may_chu/src/viec_nen/lam_viec.rs) so với bản Python
 (`python -m trung_tam.lam_viec`): cùng hàng đợi trên CSDL thử, chạy `--mot-lan` bản Python, dọn bảng + kho tệp, dựng lại, chạy bản Rust —
-bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `buoc_1` / `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` bản Rust tự làm (lát 5 gỡ
+bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `buoc_1` / `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` bản Rust tự làm (lát 5 gỡ
 Python), thân loại còn lại giao lại bản Python (`--viec <id> --lan <n>`); việc Bước 2 thật thân Rust dựng vùng tạm + áp sổ,
 bước tracker vẫn chạy scripts/2_gcn_tracker.py (BANIN_LENH_RUST không bật trong test) như khi bản Python tự nhận. Riêng `sheet_bcn` có Drive: test cuối file so hai bản trên máy chủ Google giả (google_gia.py), kể cả file đổi
 trong lúc đưa → xếp lượt mới.
@@ -511,3 +511,87 @@ def test_sheet_bcn_co_drive_rust_trung_python(rust, phien, engine_thu, url_thu, 
     assert any(sha['ban moi'] in tt for _, _, tt, *_ in py['drive'])
     for k in py:
         assert rs[k] == py[k], k
+
+
+def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
+    """do_gt thân bản Rust (lát 5 gỡ Python) so bản Python trên cùng hàng đợi: thẻ nghiêng / thẻ lộn ngược (dò góc, xoay,
+    bản làm rõ cache, nhật ký tu_do_gt, sự kiện tn_ho_so), trang đã chỉnh góc tay, tệp không còn trong kho, tham_so lạ,
+    hồ sơ đã chuyển (bỏ kết quả nhưng bản làm rõ vẫn ghi). Góc hai bên so lệch ≤ 0,5 % cạnh như việc so anh_so (bộ giải
+    nén JPEG thuần Rust khác libjpeg-turbo vài phần trăm điểm ảnh); khóa cache làm rõ suy từ góc nên chuẩn hóa tên tệp
+    khi so kho. Còn lại phải trùng từng dòng."""
+    import hashlib
+    import re
+    from datetime import date
+
+    from .test_tho_anh_rust import _the_gia
+    anh_the = {'nghieng': _the_gia(7), 'lon_nguoc': _the_gia(0, quay=180)}
+    kq = []
+    for lenh in ('py', rust):
+        phien.rollback()
+        don_bang(engine_thu, kiem_csdl_thu(url_thu))
+        kho = tmp_path / 'kho_tep'
+        shutil.rmtree(kho, ignore_errors=True)
+        db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
+        phien.add(db)
+        phien.flush()
+
+        def trang(ma, jpeg, trang_thai='dang_chup', goc=None, ghi_tep=True):
+            h = M.TnHoSo(dia_ban_id=db.id, ngay=date(2026, 12, 1), thon='Alpha', ma=ma, trang_thai=trang_thai)
+            phien.add(h)
+            phien.flush()
+            sha = hashlib.sha256(jpeg).hexdigest()
+            if ghi_tep:
+                f = kho / sha[:2] / sha[2:4] / sha
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(jpeg)
+            tep = M.Tep(sha256=sha, co=len(jpeg))
+            phien.add(tep)
+            phien.flush()
+            t = M.TnTrang(ho_so_id=h.id, loai='GT', stt=1, tep_id=tep.id, rong=1600, cao=1200, goc=goc)
+            phien.add(t)
+            phien.flush()
+            phien.add(M.Viec(dia_ban_id=db.id, loai='do_gt', tham_so={'ho_so_id': h.id, 'trang_id': t.id},
+                             khoa_trung=f'do_gt:{t.id}'))
+            phien.flush()
+            return h, t
+
+        trang('NGHIENG', anh_the['nghieng'])
+        trang('LON', anh_the['lon_nguoc'])
+        trang('DA_CHINH', anh_the['nghieng'], goc=[[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]])
+        trang('THIEU_TEP', b'anh khong co trong kho', ghi_tep=False)
+        trang('DA_CHUYEN', anh_the['nghieng'], trang_thai='da_chuyen')
+        phien.add(M.Viec(dia_ban_id=db.id, loai='do_gt', tham_so={'ho_so_id': 'x', 'trang_id': 1}))
+        phien.commit()
+        r = _chay(lenh, ['--mot-lan'], url_thu, kho)
+        assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
+        phien.rollback()
+        q = lambda sql: [list(x) for x in phien.execute(text(sql))]      # noqa: E731
+        kq.append({
+            'trang': q("SELECT h.ma, t.xoay, t.goc FROM tn_trang t JOIN tn_ho_so h ON h.id = t.ho_so_id ORDER BY h.ma"),
+            'ho_so': q('SELECT ma, trang_thai, phien_ban FROM tn_ho_so ORDER BY ma'),
+            'nhat_ky': [(hanh_dong, sau) for hanh_dong, sau in
+                        q("SELECT hanh_dong, sau FROM nhat_ky WHERE hanh_dong = 'tu_do_gt' ORDER BY id")],
+            'su_kien': q("SELECT loai, du_lieu FROM su_kien WHERE doi_tuong = 'tn_ho_so' ORDER BY id"),
+            'viec': q('SELECT loai, trang_thai, tham_so FROM viec ORDER BY id'),
+            'kho': sorted(re.sub(r'_[0-9a-f]{12}\.jpg$', '_KHOA.jpg', p.relative_to(kho).as_posix())
+                          for p in kho.rglob('*') if p.is_file()),
+        })
+    py, rs = kq
+    assert py['viec'] == [] and len(py['nhat_ky']) == 2, py
+    trang = {ma: (xoay, goc) for ma, xoay, goc in py['trang']}
+    assert trang['NGHIENG'][0] == 0 and trang['NGHIENG'][1] is not None
+    assert trang['LON'][0] == 180 and trang['LON'][1] is not None
+    assert trang['DA_CHINH'][1] == [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]
+    assert trang['THIEU_TEP'] == (0, None) and trang['DA_CHUYEN'] == (0, None)
+    assert sum(1 for f in py['kho'] if f.startswith('.lam_ro_gt/')) == 2, py['kho']   # nghiêng (+ đã chuyển cùng ảnh/góc), lộn ngược
+
+    def gan(a, b):
+        if isinstance(a, float) or isinstance(b, float):
+            return abs(a - b) <= 0.005
+        if isinstance(a, list) and isinstance(b, list):
+            return len(a) == len(b) and all(gan(x, y) for x, y in zip(a, b))
+        if isinstance(a, dict) and isinstance(b, dict):
+            return a.keys() == b.keys() and all(gan(a[k], b[k]) for k in a if k != 'trang')   # id trang hai lượt khác nhau
+        return a == b
+    for k in py:
+        assert gan(py[k], rs[k]), (k, py[k], rs[k])
