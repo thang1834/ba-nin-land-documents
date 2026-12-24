@@ -10,6 +10,7 @@ Cần nhị phân: BANIN_MAY_CHU_RUST=<banin-may-chu> hoặc bản dựng trong 
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -138,7 +139,11 @@ def _anh(phien, nhan, db_id, kho):
         d = {k: (v is not None if k in GIO else v.replace('\r\n', '\n') if isinstance(v, str) else v) for k, v in d.items()}
         for k in ('id', 'doi_tuong_id'):
             if k in d and str(d[k]).isdigit():
-                d[k] = nhan.get(int(d[k]), d[k])
+                d[k] = nhan.get(int(d[k]), 'moi')   # việc xếp thêm lúc chạy: id hai lượt lệch theo bộ đếm
+        if isinstance(d.get('khoa_trung'), str):
+            d['khoa_trung'] = re.sub(r':\d+$', ':id', d['khoa_trung'])
+        if isinstance(d.get('tham_so'), dict):
+            d['tham_so'] = {k: 'id' if k.endswith('_id') and isinstance(v, int) else v for k, v in d['tham_so'].items()}
         if d.get('dia_ban_id') == db_id:
             d['dia_ban_id'] = 'db'
         if d.get('nguoi_tao_id') is not None:
@@ -501,7 +506,7 @@ def test_sheet_bcn_co_drive_rust_trung_python(rust, phien, engine_thu, url_thu, 
                          re.sub(r'sheet_bcn:\d+', 'sheet_bcn:db', json.loads(dl)['khoa_trung'] or ''))   # id địa bàn hai lượt khác nhau (don_bang giữ bộ đếm)
                         for loai, dl in q("SELECT loai, du_lieu::text FROM su_kien WHERE doi_tuong = 'viec' ORDER BY id")],
             'sheet_nho': [(khoa, dau) for khoa, dau in q('SELECT khoa, dau FROM sheet_nho ORDER BY khoa')],
-            'drive': dr.anh(),
+            'drive': [(a, b, re.sub(r'"banin_bang_theo_doi": "\d+"', '"banin_bang_theo_doi": "db"', c or ''), *rest) for a, b, c, *rest in dr.anh()],
             'yeu_cau': dr.yeu_cau(),
             'kho': sorted(p.relative_to(kho).as_posix() for p in kho.rglob('*') if p.is_file()),
         })
@@ -610,7 +615,8 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     from datetime import date
 
     from .test_tho_anh_rust import _the_gia
-    anh_the = {'nghieng': _the_gia(7), 'lon_nguoc': _the_gia(0, quay=180)}
+    # QR rõ cho thẻ lộn ngược: dò chiều chắc trên mọi bản OpenCV hosted
+    anh_the = {'nghieng': _the_gia(7), 'lon_nguoc': _the_gia(0, quay=180, qr='sach')}
     kq = []
     for lenh in ('py', rust):
         phien.rollback()
@@ -750,9 +756,9 @@ def test_doc_bia_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         return {
             'ho_so': q('SELECT thon, ma, khoa_ma, ma_nguon, can_kiem, ly_do_kiem, trang_thai, ma_goi_y, ma_ung_vien,'
                        ' bia_rev, phien_ban FROM tn_ho_so ORDER BY thon'),
-            'viec': q('SELECT loai, trang_thai, khoa_trung, tham_so FROM viec ORDER BY id'),
+            'viec': [(a, b, re.sub(r':\d+$', ':id', c or ''), {k: 'id' if k.endswith('_id') and isinstance(v, int) else v for k, v in (d or {}).items()}) for a, b, c, d in q('SELECT loai, trang_thai, khoa_trung, tham_so FROM viec ORDER BY id')],
             'nhat_ky': q('SELECT hanh_dong, doi_tuong, sau, nguon FROM nhat_ky ORDER BY id'),
-            'su_kien': [(loai, dt, {k: json.loads(dl).get(k) for k in
+            'su_kien': [(loai, dt, {k: re.sub(r':\d+$', ':id', json.loads(dl).get(k) or '') if k == 'khoa_trung' else json.loads(dl).get(k) for k in
                                    ('loai', 'trang_thai', 'khoa_trung', 'ngay', 'phien_ban') if k in json.loads(dl)})
                         for loai, dt, dl in q('SELECT loai, doi_tuong, du_lieu::text FROM su_kien ORDER BY id')],
             'lich_su': q('SELECT count(*) FROM tn_lich_su'),

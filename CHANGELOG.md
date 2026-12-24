@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa 6 test đỏ Kiểm tổng #754 trên GitHub-hosted (24/12/2026):
+  chuẩn hóa id/khóa việc xếp thêm giữa hai lượt Python/Rust
+  (`lam_viec`, `doc_bia`, metadata Drive `sheet_bcn`), thẻ lộn
+  ngược `do_gt` thêm QR rõ để dò chiều chắc, test OCR Bước 4
+  chạy `--workers 1` cho số lời gọi xác định; sửa lỗi thật
+  Bước 5 `KeyError: '_ma_ho_so'` khi dòng rà soát không có JSON
+  hồ sơ (`bao_cao`).
+
 - Token hoá bo góc khung tripod (#1049 đợt 4, 24/12/2026):
   `MucTripod.vue` bo góc literal 8px sang `var(--gtdd-bo-goc)`
   đúng giá trị cũ, không đổi hình; thêm test khoá trong
