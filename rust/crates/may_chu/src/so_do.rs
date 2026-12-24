@@ -4,7 +4,7 @@
 //! `20261207_25a9fd3e1aa9_so_do_postgresql.py`), không giữ theo tiến trình như bản Python nữa (người dùng chốt 07/12/2026).
 //!
 //! - Đếm trong bộ nhớ (khởi động lại cửa là về 0, như bản Python); ghi (flush) xuống CSDL mỗi 60 giây (`GHI_GIAY`, như
-//!   `quan_sat.GHI_TEP_GIAY`) và khi tắt êm (cố gắng lần cuối). Tuyến `so-do` đọc thẳng ảnh trong bộ nhớ, không ghi
+//!   `quan_sat.SNAPSHOT_INTERVAL_SECONDS`) và khi tắt êm (cố gắng lần cuối). Tuyến `so-do` đọc thẳng ảnh trong bộ nhớ, không ghi
 //!   xuống rồi đọc lại trong đường yêu cầu (#1052: ghi đồng bộ + mượn thêm kết nối bể + chờ `khoa_ghi` làm tuyến đọc
 //!   chậm theo tải CSDL, chạm timeout 5000 ms của khách test trên Kiểm nhanh). Ghi hỏng chỉ ghi nhật ký,
 //!   không làm hỏng yêu cầu.
@@ -43,7 +43,7 @@ pub struct Dong {
 
 /// Số đo của tiến trình cửa từ lúc khởi động.
 pub struct SoDo {
-    /// Giờ khởi động, giây epoch (float, như `quan_sat.SoDo.tu_luc`).
+    /// Giờ khởi động, giây epoch (float, như `quan_sat.SoDo.started_at`).
     pub tu_luc: f64,
     bang: Mutex<HashMap<String, Dong>>,
     tu_choi: AtomicU64,
@@ -87,7 +87,7 @@ impl SoDo {
         self.tu_choi.load(Ordering::Relaxed)
     }
 
-    /// Ảnh hiện tại (sắp theo tổng ms giảm dần, cùng thì theo tên — như `quan_sat.SoDo.anh`).
+    /// Ảnh hiện tại (sắp theo tổng ms giảm dần, cùng thì theo tên — như `quan_sat.SoDo.snapshot`).
     pub fn anh(&self) -> Vec<(String, Dong)> {
         let mut ds = self
             .bang

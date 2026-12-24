@@ -87,7 +87,7 @@ def gan_bo_bat_loi(app):
     async def _pool_timeout(req, _exc):
         # lưới thứ hai sau cổng (csdl.Cong): bể kết nối hết chỗ quá csdl.HAN_CHO_BE_GIAY — trước 28/11/2026 là 500 sau 30 giây
         logger.warning('bể kết nối CSDL hết chỗ · %s %s · mã %s', req.method, getattr(req.scope.get('route'), 'path', '?'),
-                        req.scope.get(quan_sat.KHOA, '-'))
+                        req.scope.get(quan_sat.SCOPE_KEY, '-'))
         return _json(503, qua_tai().than())
 
     @app.exception_handler(RequestValidationError)
@@ -114,7 +114,7 @@ def gan_bo_bat_loi(app):
         code = ''.join(secrets.choice(_CODE_ALPHABET) for _ in range(6))
         route_path = getattr(req.scope.get('route'), 'path', '?')
         # lớp bắt lỗi này nằm NGOÀI mọi middleware (Starlette ServerErrorMiddleware): tự gắn mã yêu cầu (quan_sat.GanMaYeuCau đã đặt vào scope)
-        request_code = req.scope.get(quan_sat.KHOA, '')
+        request_code = req.scope.get(quan_sat.SCOPE_KEY, '')
         logger.error('lỗi %s · %s %s · mã %s', code, req.method, route_path, request_code or '-', exc_info=exc)
         response = _json(500, {'loi': f'Máy chủ gặp lỗi không lường trước — mã lỗi {code}', 'ma': LOI_CHUONG_TRINH, 'ma_loi': code})
         response.headers.update({'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
