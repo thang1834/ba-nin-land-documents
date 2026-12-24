@@ -33,7 +33,6 @@ export const KHOA_NGUOI = 'banin_web_nguoi'
 export const KHOA_THIET_BI = 'banin_web_thiet_bi'
 export const KHOA_DIA_BAN = 'banin_web_dia_ban'
 export const KHOA_THON = 'banin_web_thon'
-export const CHUA_BAT_DANG_NHAP = 'Máy chủ chưa bật đăng nhập bản web — báo quản trị viên.'
 export const MAT_KET_NOI_WEB = 'Không kết nối được máy chủ — kiểm mạng rồi thử lại.'
 
 /** Trạng thái của bản web: AppShell hiện màn đăng nhập khi `canDangNhap`; `dsDiaBan` = địa bàn được cấp trên máy chủ (ô Địa bàn);
@@ -191,7 +190,6 @@ export const TRANG_WEB: Trang[] = [
   trang('luong_excel', 'Chạy bước Excel', 'Luồng Excel đất đai', 'table_chart', '/'),
   trang('so_theo_doi', 'Sổ theo dõi', 'Luồng Excel đất đai', 'menu_book'),
   trang('ban_do', 'Bản đồ', 'Luồng Excel đất đai', 'map'),
-  trang('ban_do_tv', 'Bản đồ TV', 'Luồng Excel đất đai', 'map'),
   trang('nhap_don', 'Nhập đơn đăng ký', 'Luồng hồ sơ quét (OCR)', 'edit_document'),
   trang('tiep_nhan', 'Tiếp nhận hồ sơ', 'Luồng hồ sơ quét (OCR)', 'photo_camera'),
   trang('doi_ten_gcn', 'Đổi tên theo mã GCN', 'Luồng hồ sơ quét (OCR)', 'drive_file_rename_outline'),

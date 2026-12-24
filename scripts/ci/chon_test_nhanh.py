@@ -8,25 +8,85 @@ thay vì đoán thiếu. Kiểm tổng kiem.yml vẫn chạy tay trước deploy
 """
 import argparse, json, subprocess, sys
 
-# trung_tam/routers/<ten>.py -> từ khóa tìm test trong tests/may_chu_trung_tam/
+# trung_tam/(routers/)<ten>.py -> từ khóa tìm test trong tests/may_chu_trung_tam/
+# (ve_tai: glob test_*ve_tai*.py không khớp file nào — vé tải kiểm qua gói ZIP/
+# hai tiến trình/báo cáo, đợt 39 #1045; khoa_chung: glob test_*khoa_chung*.py
+# cũng không khớp — khóa chung kiểm qua hai tiến trình/báo cáo Drive, đợt 41;
+# dang_lam: glob test_*dang_lam*.py không khớp — ai-đang-làm kiểm qua rà soát, đợt 42;
+# tep_dia_ban: glob test_*tep_dia_ban*.py không khớp — cây tệp kiểm qua Bước 1/chia-gộp, đợt 43;
+# cap_dia_ban: glob test_*cap_dia_ban*.py không khớp — chữ thôn/TDP kiểm qua báo cáo/quản trị địa bàn, đợt 45;
+# dau_tep: glob test_*dau_tep*.py không khớp — header tên file kiểm ở test_dau_tai_ve, đợt 49;
+# so_xlsx: glob test_*so_xlsx*.py không khớp — phép so xlsx kiểm qua test phủ Rust, đợt 51;
+# ung_dung: glob test_*ung_dung*.py không khớp — dựng app kiểm qua test bảo mật/cấu hình, đợt 58;
+# ra_soat_anh: glob chỉ khớp test cửa Rust — ảnh trang bản Python kiểm qua test hồ sơ, đợt 91)
+# doi_chieu_chu: glob test_*doi_chieu_chu*.py không khớp — bảng đối chiếu chủ kiểm qua test chu_don, đợt 76)
+# trang_dau: glob test_*trang_dau*.py không khớp — trang đầu kiểm ở test bản app, đợt 70)
+# csdl: glob test_*csdl*.py không khớp — cổng phiên/thoát LIKE kiểm qua test chặn cạn bể/thoát LIKE, đợt 69)
 TU_KHOA = {
     "ban_do": ["ban_do", "trang_thai_don"], "viec": ["viec", "cua_rust"],
     "tho": ["tho", "cua_rust"], "tiep_nhan": ["tiep_nhan"],
     "nhap_don": ["nhap_don"], "dia_ban": ["dia_ban", "vbdlis"],
     "quan_tri": ["quan_tri", "vbdlis"],
+    # viec_tam không có test riêng: lượt dọn/đường dẫn tạm kiểm ở test
+    # doc_phieu (viec_tam.don) + lam_viec_rust (parity lượt quét)
+    "viec_tam": ["doc_phieu", "lam_viec_rust"],
+    "ve_tai": ["goi_zip", "hai_tien_trinh", "bao_cao"],
+    "khoa_chung": ["hai_tien_trinh", "bao_cao_drive"],
+    "dang_lam": ["ra_soat"],
+    "tep_dia_ban": ["buoc_1", "chia_gop"],
+    "cap_dia_ban": ["bao_cao", "quan_tri_dia_ban", "so_theo_doi_thon"],
+    "loi": ["bao_mat", "ban_sao_may_quan_tri"],
+    "so_xlsx": ["phu_rust"],
+    "dau_tep": ["dau_tai_ve"],
+    "phan_loai_phu": ["phan_loai_sheet", "phu_rust"],
+    "ung_dung": ["bao_mat", "cau_hinh"],
+    "ra_soat_anh": ["ra_soat_anh", "ho_so"],
+    # quan_tri_xoa: glob test_*quan_tri_xoa*.py chỉ khớp test cửa Rust —
+    # tuyến Hạn lưu kiểm thêm qua test xoa_ho_so (đợt 88 #1045)
+    "quan_tri_xoa": ["quan_tri_xoa", "xoa_ho_so"],
+    "doi_chieu_chu": ["chu_don"],
+    "su_kien": ["dong_bo", "cua_rust_su_kien"],
+    "trang_dau": ["ban_app"],
+    "csdl": ["chan_can_be", "thoat_like"],
+    # dong_bo_tdp: glob test_*dong_bo_tdp*.py không khớp — đồng bộ TDP kiểm
+    # qua test_dong_bo + trạng thái đơn (đợt 52)
+    "dong_bo_tdp": ["dong_bo", "trang_thai_don"],
+    # lich_bao_cao_ngay: glob chỉ khớp test parity Rust, lịch 23:00 còn kiểm ở
+    # test tiến độ báo cáo ngày + lịch nền (đợt 75 #1045)
+    "lich_bao_cao_ngay": ["lich_bao_cao_ngay", "tien_do_bao_cao_ngay", "lich_nen", "hai_tien_trinh"],
+    # goi_ma (routers): tuyến bộ Rust máy thợ kiểm ở test ban_tho (đợt 95)
+    "goi_ma": ["goi_ma", "ban_tho"],
+    # tripod: glob test_*tripod*.py chỉ khớp test cửa Rust, trạng thái tripod
+    # trong CSDL kiểm qua hai tiến trình (đợt 61)
+    "tripod": ["tripod", "hai_tien_trinh"],
+    # theo_doi_thon/so_theo_doi_sheet: glob test_*theo_doi_thon*.py và
+    # test_*so_theo_doi_sheet*.py không khớp file nào — sổ theo thôn/Sheet
+    # kiểm ở test_so_theo_doi_thon + test_theo_doi + cửa Rust (Kiểm tổng #745:
+    # đổi tên _ma->_modules, _cfg->_config sót chỗ gọi mà Kiểm nhanh không bắt)
+    "theo_doi_thon": ["so_theo_doi_thon", "theo_doi", "cua_rust"],
+    "so_theo_doi_sheet": ["so_theo_doi_thon", "muc_luc_drive", "drive_sheet_rust"],
+    # quan_tri_nguoi: glob test_*quan_tri_nguoi*.py không khớp file nào — quản trị
+    # người dùng/quyền/thiết bị kiểm ở test danh tính + ma trận phân quyền +
+    # phiên điện thoại (đợt 100 #1045)
+    "quan_tri_nguoi": ["danh_tinh", "ma_tran_phan_quyen", "phien_dien_thoai"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
 # không phải cổng kiểm/dựng: Kiểm tổng không kiểm được YAML của chúng nên ánh xạ
 # tới test kiểm cấu hình .github. Workflow cổng/dựng (kiem, kiem-nhanh riêng ở
-# dưới, rust, dung-dist, arm64, vbdlis) và workflow lạ vẫn can_kiem_tong.
+# dưới, rust, arm64, vbdlis) và workflow lạ vẫn can_kiem_tong. dung-dist ánh xạ
+# test cấu hình .github từ 21/12/2026: test khóa nó không đẩy thẳng main (Protect main).
 CAU_HINH_GITHUB = {
-    ".github/dependabot.yml", ".github/labeler.yml",
+    ".github/dependabot.yml", ".github/labeler.yml", ".gitleaksignore",
     ".github/workflows/gan-nhan-pr.yml", ".github/workflows/quet-bao-mat.yml",
     ".github/workflows/tu-mo-pr.yml", ".github/workflows/tu-gop-pr.yml",
     ".github/workflows/cap-nhat-branch.yml", ".github/workflows/bao-ci-pr.yml",
+    # dong-bo-project/dong-issue đã gộp vào gan-nhan-pr (#1347 lát 2) và bị
+    # xoá: giữ ánh xạ ở đây, nếu bỏ thì chính diff xoá hai file này rơi vào
+    # nhánh "đổi workflow khác" và bị bắt Kiểm tổng oan.
     ".github/workflows/dong-bo-project.yml", ".github/workflows/dong-issue.yml",
     ".github/workflows/tao-issue-flake.yml", ".github/workflows/vbdlis.yml",
+    ".github/workflows/dung-dist.yml",
 }
 
 # Thư mục crate khác tên package cargo: crates/py là package banin_loi_py
@@ -49,7 +109,9 @@ def chon(files):
             pytest.add("tests/test_chay_subset_ci.py"); continue
         if f.startswith("scripts/ci/") or f in (".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"):
             pytest.add("tests/test_chon_test_nhanh.py"); continue
-        if f in CAU_HINH_GITHUB:
+        if f in CAU_HINH_GITHUB or f == "LICENSE":
+            # LICENSE: test cấu hình GitHub khóa giấy phép ApacheNC-1.0 +
+            # metadata package.json khớp, không tự chặn Kiểm tổng
             pytest.add("tests/test_cau_hinh_github.py"); continue
         if f.startswith(".github/workflows/"):
             can_tong = True; ly_do.append(f"đổi workflow khác: {f}"); continue
@@ -103,11 +165,27 @@ def chon(files):
             # Kiểm tổng trước deploy vẫn là cổng cuối cho nâng phụ thuộc
             phu_thuoc = True; cargo.add("may_chu")
             pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py"); continue
+        if f == "rust/so_gd5.py":
+            # script đo tay so phần ảnh/OCR Python/Rust trên ảnh thật, không
+            # thuộc workspace/bản dựng, Kiểm tổng không chạy nó: phần ảnh
+            # kiểm bằng test anh_rust
+            pytest.add("tests/test_anh_rust.py"); continue
+        if f == "rust/so_buoc4.py":
+            # script đo tay so Bước 4 Python/Rust, không thuộc workspace/bản dựng,
+            # Kiểm tổng không chạy nó: chấm điểm bộ chuẩn kiểm bằng test OCR
+            pytest.add("tests/test_ocr_modules.py"); continue
         if f.startswith("rust/"):
             can_tong = True; ly_do.append(f"đổi nền Rust: {f}"); continue
         if f.startswith("tests/"):
             if "/test_" in f or f.split("/")[-1].startswith("test_"):
                 pytest.add(f)
+            elif f == "tests/quet_nhan_vue.py":
+                # bộ quét nhãn Vue dùng chung của test tài liệu khớp mã
+                pytest.add("tests/test_tai_lieu_khop_ma.py")
+            elif f == "tests/conftest.py":
+                # fixture/watchdog dùng chung: test chó canh treo (#1155) khóa phần
+                # hẹn giờ; Kiểm tổng trước deploy vẫn là cổng cuối cho fixture còn lại
+                pytest.add("tests/test_cho_canh_treo.py")
             elif f == "tests/may_chu_trung_tam/http_that.py":
                 # hạ tầng HTTP thật dùng chung của bộ test máy chủ: nhóm parity cửa
                 # chạy qua nó nhiều nhất; Kiểm tổng trước deploy vẫn là cổng cuối
@@ -136,6 +214,39 @@ def chon(files):
             pytest.add("tests/may_chu_trung_tam/test_nen*.py")
             pytest.add("tests/may_chu_trung_tam/test_*trang_thai_don*.py")
             continue
+        if f in ("trung_tam/kiem_tra_sheet_tdp.py", "trung_tam/doi_chieu_lech_tdp.py"):
+            # kiểm khô/đối chiếu sheet TDP: test ở gốc tests/, nhánh trung_tam
+            # generic chỉ tìm tests/may_chu_trung_tam nên không khớp file nào
+            pytest.add("tests/test_kiem_tra_sheet_tdp.py")
+            pytest.add("tests/test_doi_chieu_lech_tdp.py"); continue
+        if f == "trung_tam/sheet_tdp.py":
+            # ánh xạ TDP -> sheet Drive: test ở gốc tests/ (kiểm tra sheet +
+            # đồng bộ trạng thái đơn), glob may_chu_trung_tam không khớp (đợt 52)
+            pytest.add("tests/test_kiem_tra_sheet_tdp.py")
+            pytest.add("tests/test_dong_bo_trang_thai_don.py"); continue
+        if f == "trung_tam/tai_len.py":
+            # nhận thân tải tệp: test than_tam ở gốc tests/, glob
+            # test_*tai_len*.py không khớp file nào (đợt 53)
+            pytest.add("tests/test_bao_mat_1029_1033_1034.py")
+            pytest.add("tests/may_chu_trung_tam/test_*bao_mat*.py"); continue
+        if f == "trung_tam/ho_so_quet.py":
+            # giải nén ZIP hồ sơ quét: test trần byte thực ở gốc tests/ + test cửa Rust ZIP
+            pytest.add("tests/test_bao_mat_1029_1033_1034.py")
+            pytest.add("tests/may_chu_trung_tam/test_cua_rust_zip_ho_so_quet.py"); continue
+        if f == "trung_tam/giai_ma.py":
+            # giải mã PDF tiến trình con: test riêng ở gốc tests/ + test tải lên
+            # trước quyền ở may_chu_trung_tam, glob generic không khớp (đợt 101 #1045)
+            pytest.add("tests/test_giai_ma.py")
+            pytest.add("tests/may_chu_trung_tam/test_tai_len_truoc_quyen.py"); continue
+        if f == "trung_tam/kiem_office.py":
+            # kiểm zip-bomb Office: test ở gốc tests/, nhánh trung_tam generic
+            # chỉ tìm tests/may_chu_trung_tam nên không khớp file nào (đợt 46)
+            pytest.add("tests/test_kiem_office.py"); continue
+        if f == "trung_tam/routers/suc_khoe.py":
+            # sức khỏe: test cửa Rust ở may_chu_trung_tam + test bảo mật
+            # _is_internal ở gốc tests/ (đợt 80)
+            pytest.add("tests/may_chu_trung_tam/test_*suc_khoe*.py")
+            pytest.add("tests/test_bao_mat_1029_1033_1034.py"); continue
         if f.startswith("trung_tam/"):
             stem = f.split("/")[-1].removesuffix(".py")
             for kw in TU_KHOA.get(stem, [stem]):

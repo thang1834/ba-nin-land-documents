@@ -28,73 +28,73 @@ import config  # noqa: E402
 _PNG = re.compile(r'^(.*)_p(\d+)\.png$')
 
 
-def _so_trang(pdf, nho):
-    if pdf not in nho:
+def _page_count(pdf, cache):
+    if pdf not in cache:
         try:
-            nho[pdf] = len(pdfium.PdfDocument(str(pdf)))
+            cache[pdf] = len(pdfium.PdfDocument(str(pdf)))
         except Exception:  # noqa: BLE001
-            nho[pdf] = 0
-    return nho[pdf]
+            cache[pdf] = 0
+    return cache[pdf]
 
 
-def quet(dot_dir):
-    """→ (ảnh xóa được [(png, bytes)], ảnh giữ lại [(png, lý do)]) trong dot/<mã>/ho_so/."""
-    xoa, giu, nho = [], [], {}
-    ho_so = Path(dot_dir) / 'ho_so'
-    if not ho_so.is_dir():
-        return xoa, giu
-    for png in sorted(ho_so.rglob('*_p*.png')):
-        m = _PNG.match(png.name)
-        if not m:
+def scan(batch_dir):
+    """Return (deletable [(png, bytes)], kept [(png, reason)]) under dot/<id>/ho_so/."""
+    deletable, kept, cache = [], [], {}
+    records_dir = Path(batch_dir) / 'ho_so'
+    if not records_dir.is_dir():
+        return deletable, kept
+    for png in sorted(records_dir.rglob('*_p*.png')):
+        match = _PNG.match(png.name)
+        if not match:
             continue
-        pdf = png.with_name(m.group(1) + '.pdf')
+        pdf = png.with_name(match.group(1) + '.pdf')
         if not pdf.is_file():
-            giu.append((png, 'không có PDF cùng tên'))
-        elif _so_trang(pdf, nho) < int(m.group(2)):
-            giu.append((png, 'PDF không mở được hoặc ít trang hơn' if _so_trang(pdf, nho) else 'PDF không mở được'))
+            kept.append((png, 'không có PDF cùng tên'))
+        elif _page_count(pdf, cache) < int(match.group(2)):
+            kept.append((png, 'PDF không mở được hoặc ít trang hơn' if _page_count(pdf, cache) else 'PDF không mở được'))
         else:
-            xoa.append((png, png.stat().st_size))
-    return xoa, giu
+            deletable.append((png, png.stat().st_size))
+    return deletable, kept
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
-    import lenh_rust                    # BANIN_LENH_RUST có don-anh-trang: `banin don-anh-trang` (nhường mã 75 → bản này)
-    ma = lenh_rust.chay_lenh('don-anh-trang', argv, Path(__file__).resolve().parents[1])
-    if ma is not None:
-        return ma
-    ap = argparse.ArgumentParser(description='Xóa ảnh trang PNG của phiên OCR cũ (ảnh dựng lại được từ PDF)')
-    ap.add_argument('--dot', '--phien', dest='dot', help='mã phiên cần dọn (dot/<mã>/)')
-    ap.add_argument('--tat-ca', action='store_true', help='dọn mọi phiên của địa bàn')
-    ap.add_argument('--thu', action='store_true', help='chỉ liệt kê, không xóa')
-    config.them_tham_so_dia_ban(ap)
-    a = ap.parse_args(argv)
-    if bool(a.dot) == a.tat_ca:
-        ap.error('cần --dot <mã phiên> hoặc --tat-ca (một trong hai)')
-    config.ap_dung_dia_ban(a)
-    dot_root = config.can_dia_ban()['DOT_DIR']
-    if a.dot:
-        d = config.thu_muc_dot(a.dot)['DOT']
-        if not d.is_dir():
-            raise SystemExit(f'✗ Không có phiên {a.dot} ở {dot_root}')
-        phien = [d]
+    import lenh_rust                    # Rust command don-anh-trang; exit 75 falls back to this implementation
+    exit_code = lenh_rust.chay_lenh('don-anh-trang', argv, Path(__file__).resolve().parents[1])
+    if exit_code is not None:
+        return exit_code
+    parser = argparse.ArgumentParser(description='Xóa ảnh trang PNG của phiên OCR cũ (ảnh dựng lại được từ PDF)')
+    parser.add_argument('--dot', '--phien', dest='batch_id', help='mã phiên cần dọn (dot/<mã>/)')
+    parser.add_argument('--tat-ca', dest='all_batches', action='store_true', help='dọn mọi phiên của địa bàn')
+    parser.add_argument('--thu', dest='dry_run', action='store_true', help='chỉ liệt kê, không xóa')
+    config.them_tham_so_dia_ban(parser)
+    args = parser.parse_args(argv)
+    if bool(args.batch_id) == args.all_batches:
+        parser.error('cần --dot <mã phiên> hoặc --tat-ca (một trong hai)')
+    config.ap_dung_dia_ban(args)
+    batches_root = config.can_dia_ban()['DOT_DIR']
+    if args.batch_id:
+        batch_dir = config.thu_muc_dot(args.batch_id)['DOT']
+        if not batch_dir.is_dir():
+            raise SystemExit(f'✗ Không có phiên {args.batch_id} ở {batches_root}')
+        batches = [batch_dir]
     else:
-        phien = sorted(p for p in dot_root.iterdir() if p.is_dir() and not p.name.startswith('_')) if dot_root.is_dir() else []
-    tong_xoa, tong_byte, tong_giu = 0, 0, 0
-    for d in phien:
-        xoa, giu = quet(d)
-        if not xoa and not giu:
+        batches = sorted(path for path in batches_root.iterdir() if path.is_dir() and not path.name.startswith('_')) if batches_root.is_dir() else []
+    total_deleted, total_bytes, total_kept = 0, 0, 0
+    for batch_dir in batches:
+        deletable, kept = scan(batch_dir)
+        if not deletable and not kept:
             continue
-        byte = sum(b for _, b in xoa)
-        print(f'{"[thử] " if a.thu else ""}{d.name}: {len(xoa)} ảnh xóa được ({byte / 1e9:.1f} GB), {len(giu)} giữ lại')
-        for png, ly_do in giu:
-            print(f'   ⚠ giữ {png.relative_to(d)}: {ly_do}')
-        if not a.thu:
-            for png, _ in xoa:
+        batch_bytes = sum(size for _, size in deletable)
+        print(f'{"[thử] " if args.dry_run else ""}{batch_dir.name}: {len(deletable)} ảnh xóa được ({batch_bytes / 1e9:.1f} GB), {len(kept)} giữ lại')
+        for png, reason in kept:
+            print(f'   ⚠ giữ {png.relative_to(batch_dir)}: {reason}')
+        if not args.dry_run:
+            for png, _ in deletable:
                 png.unlink()
-        tong_xoa, tong_byte, tong_giu = tong_xoa + len(xoa), tong_byte + byte, tong_giu + len(giu)
-    print(f'{"Sẽ xóa" if a.thu else "✅ Đã xóa"} {tong_xoa} ảnh trang, {tong_byte / 1e9:.1f} GB; giữ lại {tong_giu}'
-          + (' — chạy lại không --thu để xóa' if a.thu and tong_xoa else ''))
+        total_deleted, total_bytes, total_kept = total_deleted + len(deletable), total_bytes + batch_bytes, total_kept + len(kept)
+    print(f'{"Sẽ xóa" if args.dry_run else "✅ Đã xóa"} {total_deleted} ảnh trang, {total_bytes / 1e9:.1f} GB; giữ lại {total_kept}'
+          + (' — chạy lại không --thu để xóa' if args.dry_run and total_deleted else ''))
     return 0
 
 

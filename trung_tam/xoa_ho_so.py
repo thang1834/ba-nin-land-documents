@@ -426,7 +426,7 @@ def _phat_don(phien, d):
 # ------------------------------------------------------------------------------------------------------------ ảnh hồ sơ đã bàn giao
 def ma_ban_giao_qua_han(phien, db_id):
     """Hồ sơ của địa bàn mà lần bàn giao gần nhất cũ hơn THANG_BAN_GIAO tháng → [(mã, lúc bàn giao gần nhất)] (một mã mỗi khóa)."""
-    moc = func.now() - text(f"interval '{THANG_BAN_GIAO} months'")
+    moc = func.now() - func.make_interval(0, THANG_BAN_GIAO)   # make_interval(years, months, ...): SQLAlchemy không nhận kwarg months=
     cau = (select(func.min(M.BanGiao.ma_ho_so), func.max(M.BanGiao.tao_luc)).where(M.BanGiao.dia_ban_id == db_id)
            .group_by(M.BanGiao.khoa_ma).having(func.max(M.BanGiao.tao_luc) < moc).order_by(func.min(M.BanGiao.ma_ho_so)))
     return [tuple(r) for r in phien.execute(cau)]

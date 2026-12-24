@@ -477,7 +477,7 @@ def dl_ngau_nhien(rd, rows):
             dong.append({'dong': n, 'ma': chon(rd, [str(r.get('C') or ''), r['_ma_ho_so']]), 'to_thua': ''})
         if rd.random() < 0.15:
             dong.append({'dong': n + 1, 'ma': chon(rd, ['', 'BX 000777']),
-                         'to_thua': da_lam.khoa_to_thua(r.get('V') or r.get('T'), r.get('W') or r.get('U'))})
+                         'to_thua': da_lam.parcel_key(r.get('V') or r.get('T'), r.get('W') or r.get('U'))})
         n += 2
     dong.append({'dong': 2, 'ma': 'UBND xã', 'to_thua': '1_1'})
     return {'path': 'D:/du_lieu/Bieu 1 da lam.xlsx', 'dong': dong}
@@ -672,7 +672,7 @@ def kich_ban(rd):
     so_bg = so_bg_ngau_nhien(rd, mas, tat_ca, tuple(phien)) if rd.random() < 0.5 else []
     viec = {}
     for r in rows_gia:
-        k = da_lam.khoa_to_thua(r.get('V'), r.get('W'))
+        k = da_lam.parcel_key(r.get('V'), r.get('W'))
         if k and rd.random() < 0.7:
             viec[k] = chon(rd, ['danh_dau', 'da_co', 'khong_co', 'xung_dot', 'khong_ap_dung', 'them', 'ghi_chu'])
     if rd.random() < 0.12:

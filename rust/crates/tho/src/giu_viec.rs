@@ -42,6 +42,8 @@ struct Chung {
     dung: Mutex<bool>,
     cv: Condvar,
     khi_mat: Mutex<Vec<HamMat>>,
+    /// một lượt gửi gia hạn một lúc (như `_khoa_gui` bản Python, Kiểm tổng #744)
+    khoa_gui: Mutex<()>,
 }
 
 pub struct GiuViec {
@@ -51,6 +53,7 @@ pub struct GiuViec {
 
 impl Chung {
     fn gia_han_ngay(&self) -> Kq<()> {
+        let _khoa = self.khoa_gui.lock().map_err(|_| Loi::Khac("khóa gửi gia hạn hỏng".into()))?;
         let (lo, tien_do, thong_bao) = {
             let st = self.st.lock().map_err(|_| Loi::Khac("khóa nhật ký hỏng".into()))?;
             let lo: Vec<(u64, String)> = if st.gui_nhat_ky {
@@ -163,6 +166,7 @@ impl GiuViec {
             dung: Mutex::new(false),
             cv: Condvar::new(),
             khi_mat: Mutex::new(Vec::new()),
+            khoa_gui: Mutex::new(()),
         });
         let (gui, xong) = mpsc::channel();
         let c2 = Arc::clone(&c);
@@ -191,8 +195,12 @@ impl GiuViec {
     /// `bao(tien_do, thong_bao)`: tiến độ kẹp 0…99 (cắt phần lẻ), thông báo ≤ 500 ký tự.
     pub fn bao(&self, tien_do: f64, thong_bao: &str) {
         if let Ok(mut st) = self.c.st.lock() {
-            st.tien_do = (tien_do.trunc() as i64).clamp(0, 99);
-            st.thong_bao = py::dau(thong_bao, 500).to_string();
+            let td = (tien_do.trunc() as i64).clamp(0, 99);
+            if td >= st.tien_do {
+                // tiến độ một việc không đi lùi (như bản Python)
+                st.tien_do = td;
+                st.thong_bao = py::dau(thong_bao, 500).to_string();
+            }
         }
     }
 

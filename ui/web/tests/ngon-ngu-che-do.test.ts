@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHU, KHOA_THEO_MA_LOI, cauLoiMayChu, chu, datNgonNgu, ganNgonNgu, ngonNgu } from '../src/ngon-ngu'
 import { LoiApi } from '../src/api/client'
+import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -36,6 +37,90 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('vo.khong_thay')).toContain('{tu}')
   })
 
+  it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('chung.log_chi_loi')).toBe('Chỉ cảnh báo & lỗi')
+    expect(chu('chung.log_dang_doc', { ma: 'HS1', da: 3, tong: 10 })).toBe('• HS1: đang đọc… 3/10 trang')
+    expect(chu('chung.chon_thu_muc')).toBe('Chọn Thư mục')
+    datNgonNgu('en')
+    expect(chu('chung.log_trong')).toBe('(no log yet)')
+    expect(chu('chung.log_tai')).toContain('Download log')
+    expect(chu('chung.log_dang_doc', { ma: 'HS1', da: 3, tong: 10 })).toBe('• HS1: reading… 3/10 pages')
+    expect(chu('chung.tai_len_dang', { n: 2 })).toBe('Uploading 2 files…')
+    expect(chu('chung.chon_file')).toBe('Choose files')
+    expect(chu('chung.bieu_do')).toBe('Chart')
+    expect(chu('chung.chu_giai')).toBe('Legend')
+  })
+
+  it('lát nhắc bản đồ/cột theo ngày/khe kéo/xem trước/in tờ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('chung.doc_ban_do_xong', { cau: '3 tờ' })).toBe('Đọc bản đồ xong — 3 tờ')
+    expect(chu('chung.theo_ngay')).toBe('Theo ngày')
+    expect(chu('chung.in_to')).toBe('In tờ bản đồ')
+    expect(chu('chung.huong_tu_dong')).toBe('Theo hình tờ')
+    datNgonNgu('en')
+    expect(chu('chung.doc_ban_do_xong_khoi', { cau: '3 sheets' })).toBe('Map read finished: 3 sheets')
+    expect(chu('chung.xem_ket_qua')).toBe('View result')
+    expect(chu('chung.chon_ngay')).toBe('Choose a day')
+    expect(chu('chung.ket_qua_tim')).toBe('Search results')
+    expect(chu('chung.keo_rong')).toContain('Drag to resize')
+    expect(chu('chung.keo_rong_cot')).toContain('resize the column')
+    expect(chu('chung.ban_xem_truoc')).toBe('Preview')
+    expect(chu('chung.in_to')).toBe('Print map sheet')
+    expect(chu('chung.kho_giay')).toBe('Paper size')
+    expect(chu('chung.huong_ngang')).toBe('Landscape')
+    expect(chu('chung.huy')).toBe('Cancel')
+    expect(chu('chung.dang_tai_anh_nen', { xong: 2, tong: 9 })).toBe('Loading background tiles 2 / 9…')
+    expect(chu('chung.khong_dung_duoc_ban_in', { loi: 'x' })).toBe('Could not prepare print: x')
+  })
+
+  it('lát khối App Bá Nin trang Cài đặt dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('app.tai_khoan')).toBe('Tài khoản')
+    expect(chu('app.ban', { ban: '0.7.0' })).toBe('App bản 0.7.0')
+    expect(chu('app.co_ban_moi', { phan: 'app 0.7.1' })).toBe('Có bản mới: app 0.7.1')
+    expect(chu('app.goi_moi_nhat')).toBe('mới nhất')
+    datNgonNgu('en')
+    expect(chu('app.tai_khoan')).toBe('Account')
+    expect(chu('app.het_phien')).toContain('expired')
+    expect(chu('app.dang_nhap_lai')).toBe('Sign in again')
+    expect(chu('app.thu_muc')).toBe('Bá Nin folder')
+    expect(chu('app.ban', { ban: '0.7.0' })).toBe('App version 0.7.0')
+    expect(chu('app.kiem_ban_moi')).toBe('Check for updates')
+    expect(chu('app.cap_nhat')).toBe('Update')
+    expect(chu('app.vai_quan_tri')).toBe('Administrator')
+    expect(chu('app.quyen_xem')).toBe('view only')
+    expect(chu('app.goi_co_ban_moi')).toBe('update available')
+    expect(chu('app.loi_thu_lai')).toContain('try again')
+  })
+
+  it('lát thẻ Cần quy chủ bản đồ dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('qc.can_quy_chu')).toBe('Cần quy chủ')
+    expect(chu('qc.tat_ca_to', { n: 5 })).toBe('Tất cả tờ · 5 thửa')
+    expect(chu('qc.to_n_thua', { to: '12', n: 3 })).toBe('Tờ 12 · 3 thửa')
+    expect(chu('qc.da_quy_chu', { chu: 'Nguyễn Văn A' })).toBe(' · đã quy chủ: Nguyễn Văn A')
+    expect(chu('qc.to_chua_doc', { to: '12', ten: 'bộ chính' })).toContain('chưa mở được trên bản đồ')
+    datNgonNgu('en')
+    expect(chu('qc.can_quy_chu')).toBe('Needs owner assignment')
+    expect(chu('qc.tat_ca_to', { n: 5 })).toBe('All sheets · 5 parcels')
+    expect(chu('qc.to_n_thua', { to: '12', n: 3 })).toBe('Sheet 12 · 3 parcels')
+    expect(chu('qc.chon_thua')).toBe('Choose a parcel…')
+    expect(chu('qc.cot_chu')).toBe('Owner')
+    expect(chu('qc.an_da_quy_chu')).toBe('Hide assigned')
+    expect(chu('qc.thua_khong_tren_ban_ve', { ma: '12_3', to: '12' })).toContain('not on the drawing')
+  })
+
+  it('lát hộp Chia sẻ Sheet dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('cs.tieu_de', { thon: 'thôn' })).toBe('Chia sẻ sổ theo thôn trên Google Sheets')
+    expect(chu('cs.mo_ta', { thon: 'TDP' })).toContain('mỗi TDP một tab thửa còn thiếu')
+    expect(chu('cs.vai_chu')).toBe('Chủ (tài khoản kho)')
+    expect(chu('cs.da_chep')).toBe('Đã chép link Google Sheet.')
+    datNgonNgu('en')
+    expect(chu('cs.tieu_de', { thon: 'village' })).toBe('Share the village tracking book on Google Sheets')
+    expect(chu('cs.chep_link')).toBe('Copy link')
+    expect(chu('cs.vai_xem')).toBe('View')
+    expect(chu('cs.bo')).toBe('Remove')
+    expect(chu('cs.chia_se')).toBe('Share')
+    expect(chu('cs.khong_chep_duoc')).toContain('Ctrl C')
+  })
+
   it('đổi sang en: chuỗi đổi ngay, lang gắn en, lựa chọn lưu lại cho lần mở sau', () => {
     datNgonNgu('en')
     expect(chu('vo.tim_trang')).toBe('Find page')
@@ -47,12 +132,39 @@ describe('i18n vi/en (#1046)', () => {
     expect(ngonNgu.value).toBe('en')
   })
 
+  it('lát đăng nhập/tài khoản/ô địa bàn/thử lại dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('dn.bang_gmail')).toBe('Đăng nhập bằng Gmail')
+    expect(chu('chung.dang_xuat')).toBe('Đăng xuất')
+    expect(chu('chung.dia_ban_lam_viec')).toBe('Địa bàn làm việc')
+    expect(chu('chung.ca_phuong')).toBe('(cả phường)')
+    datNgonNgu('en')
+    expect(chu('dn.bang_gmail')).toBe('Sign in with Gmail')
+    expect(chu('dn.chua_bat')).toContain('not enabled')
+    expect(chu('chung.thu_lai')).toBe('Retry')
+    expect(chu('chung.nhan_thon')).toBe('Village / residential group')
+    expect(chu('chung.cap_phuong')).toBe('Ward')
+  })
+
   it('khóa thanh bên + trang 404 dịch được cả hai ngôn ngữ', () => {
     expect(chu('tb.dang_chay', { nhan: 'OCR', thoi_gian: '1 phút' })).toBe('Đang chạy: OCR (1 phút)')
     datNgonNgu('en')
     expect(chu('tb.mo_thanh_ben')).toBe('Open sidebar')
     expect(chu('trang404.khong_co_trang')).toBe('Page not found')
     expect(chu('tb.viec_gan_nhat', { nhan: 'OCR', ket_qua: chu('tb.xong') })).toBe('Latest job: OCR — done')
+  })
+
+  it('lát thành phần chung dịch được cả hai ngôn ngữ, phím chung đổi nhãn theo ngôn ngữ (#1046)', () => {
+    expect(chu('chung.roi_trang_hoi')).toBe('Rời trang?')
+    expect(chu('chung.o_lai')).toBe('Ở lại')
+    expect(chu('chung.dang_tai')).toBe('Đang tải…')
+    expect(PHIM_CHUNG.value.map(p => p.nhan)).toContain('Lưu (trang có nút Lưu)')
+    datNgonNgu('en')
+    expect(chu('chung.roi_trang_hoi')).toBe('Leave this page?')
+    expect(chu('chung.doi_dia_ban')).toBe('Switch locality')
+    expect(chu('chung.phan_trang')).toBe('Pagination')
+    expect(chu('chung.phim_tat')).toBe('Keyboard shortcuts')
+    expect(PHIM_CHUNG.value.map(p => p.nhan)).toContain('Save (pages with a Save button)')
+    expect(PHIM_CHUNG.value.every(p => p.nhom === 'General')).toBe(true)
   })
 
   it('lỗi máy chủ dịch theo mã ổn định, tiếng Việt giữ chi tiết gốc (#1046)', () => {

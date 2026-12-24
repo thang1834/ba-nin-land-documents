@@ -77,6 +77,7 @@ TEN_O = {
     '_file_gt': 'File GT', '_so_trang': 'Trang GCN / GT', '_yellow': 'Ô tô vàng', '_khong_cot': 'Cột bảng không có',
     'anh': 'Ảnh', 'doc_the': 'Đọc được thẻ', 'dien_thoai': 'Điện thoại', 'thay': 'Thay điện thoại', 'chup': 'Chụp', 'tu_don': 'Từ đơn đã lưu',
     'tep': 'Tệp', 'so_trang': 'Số trang', 'giay': 'Giấy tờ', 'md5': 'MD5 file sheet', 'so_o': 'Số ô đã ghi', 'sao_luu': 'Bản sao lưu trước ghi',
+    'dot': 'Đợt', 'ghi': 'Số TB đã ghi', 'bo_qua': 'Số TB bỏ qua',
 }
 
 

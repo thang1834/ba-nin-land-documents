@@ -8,7 +8,7 @@ POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc    quyền sửa — multip
                                                         so_trang}: RapidOCR của máy chủ trước (như đọc mã bìa Tiếp nhận), ô không
                                                         chắc mới gửi model OCR theo config.LLM_PROVIDERS (27/11/2026 — không có
                                                         khóa thì giữ kết quả RapidOCR).
-                                                        Mỗi lúc tối đa DOC_CUNG_LUC lượt đọc; chờ quá DOC_CHO_GIAY → 503 ban.
+                                                        Mỗi lúc tối đa MAX_CONCURRENT_READS lượt đọc; chờ quá READ_WAIT_SECONDS → 503 ban.
 Không ghi gì vào CSDL / kho tệp ngoài một dòng nhật ký mỗi lượt đọc (số trang, số dòng — không nội dung, 27/11/2026), ảnh chỉ trong
 bộ nhớ + thư mục tạm của lần đọc; trả lời no-store.
 Bản Rust (rust/crates/may_chu/src/tuyen_ghi/nhap_don_phieu.rs): phiếu HTML (tuyến đầu) và PDF (Chromium — pdf_in.rs) — chữ / kích
@@ -36,12 +36,12 @@ from trung_tam.routers import nhap_don as ND
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai
 
 router = APIRouter(prefix='/api/v1')
-DOC_CUNG_LUC = 2                        # lượt đọc phiếu cùng lúc (RapidOCR ~10 giây / trang trên máy 2 OCPU)
-DOC_CHO_GIAY = 60
-_DOC = threading.BoundedSemaphore(DOC_CUNG_LUC)
+MAX_CONCURRENT_READS = 2                        # lượt đọc phiếu cùng lúc (RapidOCR ~10 giây / trang trên máy 2 OCPU)
+READ_WAIT_SECONDS = 60
+_READ_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_READS)
 
 
-def _pk():
+def _form_module():
     RS.loi()
     from core import phieu_ke_thua
     return phieu_ke_thua
@@ -52,66 +52,66 @@ class Phieu(BaseModel):
     so_trang: int | None = Field(None, ge=1, le=10)         # bỏ trống → phieu_ke_thua.SO_TRANG_MAC_DINH (một tờ hai mặt)
 
 
-def _doc(than):
-    PK = _pk()
-    return PK.tao_phieu(than.ho_ten, than.so_trang), PK.ten_file(than.ho_ten)
+def _render_form(payload):
+    PK = _form_module()
+    return PK.tao_phieu(payload.ho_ten, payload.so_trang), PK.ten_file(payload.ho_ten)
 
 
-def _html(doc, ten):
-    return ND.loi()[0].html_don(doc, ten.removesuffix('.docx'), phong='Times New Roman')
+def _form_html(document, name):
+    return ND.loi()[0].html_don(document, name.removesuffix('.docx'), phong='Times New Roman')
 
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua')
-def phieu(id_: int, than: Phieu, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    ND._dia_ban(phien, ai, id_, 'xem')
-    doc, ten = _doc(than)
-    return JSONResponse({'html': _html(doc, ten), 'ten_file': ten}, headers=ND.KHONG_LUU)
+def phieu(id_: int, payload: Phieu, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    ND._dia_ban(session, user, id_, 'xem')
+    document, name = _render_form(payload)
+    return JSONResponse({'html': _form_html(document, name), 'ten_file': name}, headers=ND.KHONG_LUU)
 
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua/word')
-def word(id_: int, than: Phieu, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    ND._dia_ban(phien, ai, id_, 'xem')
-    doc, ten = _doc(than)
-    DD = ND.loi()[0]
-    return ND._tai(DD.docx_bytes(doc), DD.MIME_DOCX, ten, 'Phieu_ke_thua.docx')
+def word(id_: int, payload: Phieu, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    ND._dia_ban(session, user, id_, 'xem')
+    document, name = _render_form(payload)
+    core = ND.loi()[0]
+    return ND._tai(core.docx_bytes(document), core.MIME_DOCX, name, 'Phieu_ke_thua.docx')
 
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua/pdf')
-def pdf(id_: int, than: Phieu, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    ND._dia_ban(phien, ai, id_, 'xem')
-    doc, ten = _doc(than)
-    ten_pdf = ten.removesuffix('.docx') + '.pdf'
-    return ND._tai(ND._pdf(_html(doc, ten_pdf)), 'application/pdf', ten_pdf, 'Phieu_ke_thua.pdf')
+def pdf(id_: int, payload: Phieu, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    ND._dia_ban(session, user, id_, 'xem')
+    document, name = _render_form(payload)
+    pdf_name = name.removesuffix('.docx') + '.pdf'
+    return ND._tai(ND._pdf(_form_html(document, pdf_name)), 'application/pdf', pdf_name, 'Phieu_ke_thua.pdf')
 
 
-class _DocVao(TL.Form):
+class _ReadForm(TL.Form):
     tep: list[UploadFile]
 
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua/doc')
-async def doc_phieu(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+async def doc_phieu(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Quyền sửa địa bàn kiểm TRƯỚC khi nhận tệp; PDF giải mã trong tiến trình con có hạn giờ / trần bộ nhớ (BM-11 — trung_tam/tai_len,
     trung_tam/giai_ma)."""
-    await run_in_threadpool(ND._dia_ban, phien, ai, id_, 'sua')
-    await run_in_threadpool(nha, phien)
-    async with TL.nhan(request, _DocVao) as vao:
-        return await run_in_threadpool(_doc_phieu, phien, ai, id_, vao.tep)
+    await run_in_threadpool(ND._dia_ban, session, user, id_, 'sua')
+    await run_in_threadpool(nha, session)
+    async with TL.nhan(request, _ReadForm) as form:
+        return await run_in_threadpool(_read_form, session, user, id_, form.tep)
 
 
-def _doc_phieu(phien, ai, id_, tep):
-    PK = _pk()
-    cac_tep = PK.doc_tep([t.file for t in tep])
-    if not _DOC.acquire(timeout=DOC_CHO_GIAY):
+def _read_form(session, user, id_, files):
+    PK = _form_module()
+    file_streams = PK.doc_tep([upload.file for upload in files])
+    if not _READ_SEMAPHORE.acquire(timeout=READ_WAIT_SECONDS):
         raise LoiApi(503, 'ban', 'Máy chủ đang đọc nhiều phiếu cùng lúc — thử lại sau ít phút.')
     try:
-        kq = PK.doc_phieu(cac_tep, mo=GM.anh_trang_phieu)
-    except PK.LoiPhieu as e:
-        raise LoiApi(e.trang_thai, e.ma, str(e), **({'truong': 'tep'} if e.ma == 'du_lieu_sai' else {})) from None
+        result = PK.doc_phieu(file_streams, mo=GM.anh_trang_phieu)
+    except PK.LoiPhieu as error:
+        raise LoiApi(error.trang_thai, error.ma, str(error), **({'truong': 'tep'} if error.ma == 'du_lieu_sai' else {})) from None
     except LoiApi:                                      # 503 qua_tai: đủ tiến trình con giải mã PDF đang chạy
         raise
-    except Exception as e:  # noqa: BLE001 — lỗi lạ khi đọc: câu tiếng Việt, không 500
-        raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được phiếu: {ND.loi()[2].cau_loi(e)}') from None
+    except Exception as error:  # noqa: BLE001 — lỗi lạ khi đọc: câu tiếng Việt, không 500
+        raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được phiếu: {ND.loi()[2].cau_loi(error)}') from None
     finally:
-        _DOC.release()
-    NK.ghi(phien, ai, 'doc', 'phieu_ke_thua', sau={'so_trang': kq.get('so_trang'), 'so_dong': len(kq.get('dong') or [])}, dia_ban_id=id_)
-    return JSONResponse(kq, headers=ND.KHONG_LUU)
+        _READ_SEMAPHORE.release()
+    NK.ghi(session, user, 'doc', 'phieu_ke_thua', sau={'so_trang': result.get('so_trang'), 'so_dong': len(result.get('dong') or [])}, dia_ban_id=id_)
+    return JSONResponse(result, headers=ND.KHONG_LUU)

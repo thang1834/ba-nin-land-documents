@@ -813,9 +813,13 @@ fn doc_lo_to(t: &mut Than) -> Kq<Vec<ToVao>> {
 /// danh sách 'thua' → câu của bản Python.
 fn mo_goi_to(noi_dung: &[u8]) -> Kq<Result<(String, usize), &'static str>> {
     let mut b = Vec::new();
-    flate2::read::MultiGzDecoder::new(noi_dung)
+    // #1029: trần giải nén một tờ như ban_do.TRAN_TO_GIAI_NEN — gzip phình không nạp trọn vào RAM
+    std::io::Read::take(&mut flate2::read::MultiGzDecoder::new(noi_dung), 64 * 1024 * 1024 + 1)
         .read_to_end(&mut b)
         .map_err(|_| Loi::Nhuong("tờ không giải nén được"))?;
+    if b.len() > 64 * 1024 * 1024 {
+        return Ok(Err("JSON tờ giải nén quá lớn — nghi gzip phình"));
+    }
     let tj = bj::doc(&b)?;
     Ok(match tj.lay("thua") {
         Some(J::Ds(thua)) if matches!(tj, J::Tu(_)) => Ok((crate::ban_web::bam_hex(&b), thua.len())),

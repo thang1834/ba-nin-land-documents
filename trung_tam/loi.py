@@ -8,14 +8,14 @@ import logging
 import secrets
 
 from fastapi.exceptions import RequestValidationError
-from sqlalchemy.exc import TimeoutError as HetChoBe
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse, Response
 
 from trung_tam import quan_sat
 
-nhat_ky = logging.getLogger('trung_tam')
+logger = logging.getLogger('trung_tam')
 
 DU_LIEU_SAI = 'du_lieu_sai'             # 422
 KHONG_CO = 'khong_co'                   # 404
@@ -35,7 +35,7 @@ KHO_CHUA_TAI_DUOC = 'kho_chua_tai_duoc'  # 503 — tệp đã rời bộ đệm,
 LOI_CHUONG_TRINH = 'loi_chuong_trinh'   # 500
 
 THU_LAI_SAU_GIAY = 3                    # Retry-After của 503 `qua_tai`, `kho_chua_tai_duoc`
-_CHU_MA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'   # không 0/O, 1/I/L: đọc từ ảnh chụp màn hình không nhầm
+_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'   # không 0/O, 1/I/L: đọc từ ảnh chụp màn hình không nhầm
 
 
 class LoiApi(Exception):
@@ -54,19 +54,19 @@ def qua_tai():
     return LoiApi(503, QUA_TAI, 'Máy chủ đang bận — đợi vài giây rồi thử lại.', thu_lai_sau=THU_LAI_SAU_GIAY)
 
 
-def _json(status, than):
-    return JSONResponse(than, status_code=status, headers={'Retry-After': str(than['thu_lai_sau'])} if 'thu_lai_sau' in than else None)
+def _json(status, body):
+    return JSONResponse(body, status_code=status, headers={'Retry-After': str(body['thu_lai_sau'])} if 'thu_lai_sau' in body else None)
 
 
-def _do_drive(exc):
+def _is_drive_error(exc):
     """LoiApi `chua_co_tep` mà tuyến ném trong lúc bắt KhongCoTep (`raise LoiApi(...) from None` vẫn giữ __context__) và lỗi gốc là
     KhongTaiDuocTep: tệp có trong kho, chỉ là Drive lúc này không tải được — không phải "không còn tệp" (KT-7, 28/11/2026)."""
     from trung_tam.kho_tep import KhongTaiDuocTep
-    goc = exc.__context__
+    cause = exc.__context__
     for _ in range(3):
-        if isinstance(goc, KhongTaiDuocTep):
+        if isinstance(cause, KhongTaiDuocTep):
             return True
-        goc = getattr(goc, '__context__', None)
+        cause = getattr(cause, '__context__', None)
     return False
 
 
@@ -78,24 +78,24 @@ def chua_tai_duoc():
 
 def gan_bo_bat_loi(app):
     @app.exception_handler(LoiApi)
-    async def _loi_api(_req, exc):
-        if exc.ma == 'chua_co_tep' and _do_drive(exc):
+    async def _api_error(_req, exc):
+        if exc.ma == 'chua_co_tep' and _is_drive_error(exc):
             exc = chua_tai_duoc()
         return _json(exc.status, exc.than())
 
-    @app.exception_handler(HetChoBe)
-    async def _het_cho_be(req, _exc):
+    @app.exception_handler(PoolTimeout)
+    async def _pool_timeout(req, _exc):
         # lưới thứ hai sau cổng (csdl.Cong): bể kết nối hết chỗ quá csdl.HAN_CHO_BE_GIAY — trước 28/11/2026 là 500 sau 30 giây
-        nhat_ky.warning('bể kết nối CSDL hết chỗ · %s %s · mã %s', req.method, getattr(req.scope.get('route'), 'path', '?'),
+        logger.warning('bể kết nối CSDL hết chỗ · %s %s · mã %s', req.method, getattr(req.scope.get('route'), 'path', '?'),
                         req.scope.get(quan_sat.KHOA, '-'))
         return _json(503, qua_tai().than())
 
     @app.exception_handler(RequestValidationError)
-    async def _du_lieu_sai(_req, exc):
-        truong = ['.'.join(str(x) for x in e.get('loc', ()) if x not in ('body', 'query', 'path', 'header')) for e in exc.errors()]
-        truong = [t for t in truong if t]
-        cau = 'Dữ liệu gửi lên thiếu hoặc sai kiểu' + (f': {", ".join(truong)}' if truong else '')
-        return _json(422, {'loi': cau, 'ma': DU_LIEU_SAI, 'truong': truong})
+    async def _validation_error(_req, exc):
+        fields = ['.'.join(str(x) for x in e.get('loc', ()) if x not in ('body', 'query', 'path', 'header')) for e in exc.errors()]
+        fields = [t for t in fields if t]
+        message = 'Dữ liệu gửi lên thiếu hoặc sai kiểu' + (f': {", ".join(fields)}' if fields else '')
+        return _json(422, {'loi': message, 'ma': DU_LIEU_SAI, 'truong': fields})
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_req, exc):
@@ -106,20 +106,20 @@ def gan_bo_bat_loi(app):
         return _json(exc.status_code, {'loi': 'Yêu cầu không hợp lệ.', 'ma': DU_LIEU_SAI})
 
     @app.exception_handler(ClientDisconnect)
-    async def _ngat(_req, _exc):
+    async def _disconnect(_req, _exc):
         return Response(status_code=499)            # máy khách ngắt khi đang gửi thân: không ai nhận trả lời, không phải lỗi máy chủ
 
     @app.exception_handler(Exception)
-    async def _khac(req, exc):
-        ma = ''.join(secrets.choice(_CHU_MA) for _ in range(6))
-        route = getattr(req.scope.get('route'), 'path', '?')
+    async def _unexpected(req, exc):
+        code = ''.join(secrets.choice(_CODE_ALPHABET) for _ in range(6))
+        route_path = getattr(req.scope.get('route'), 'path', '?')
         # lớp bắt lỗi này nằm NGOÀI mọi middleware (Starlette ServerErrorMiddleware): tự gắn mã yêu cầu (quan_sat.GanMaYeuCau đã đặt vào scope)
-        ma_yc = req.scope.get(quan_sat.KHOA, '')
-        nhat_ky.error('lỗi %s · %s %s · mã %s', ma, req.method, route, ma_yc or '-', exc_info=exc)
-        tl = _json(500, {'loi': f'Máy chủ gặp lỗi không lường trước — mã lỗi {ma}', 'ma': LOI_CHUONG_TRINH, 'ma_loi': ma})
-        tl.headers.update({'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
+        request_code = req.scope.get(quan_sat.KHOA, '')
+        logger.error('lỗi %s · %s %s · mã %s', code, req.method, route_path, request_code or '-', exc_info=exc)
+        response = _json(500, {'loi': f'Máy chủ gặp lỗi không lường trước — mã lỗi {code}', 'ma': LOI_CHUONG_TRINH, 'ma_loi': code})
+        response.headers.update({'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
                            'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
                            'Cross-Origin-Resource-Policy': 'same-origin', 'Cache-Control': 'no-store'})
-        if ma_yc:
-            tl.headers[quan_sat.HEADER] = ma_yc
-        return tl
+        if request_code:
+            response.headers[quan_sat.HEADER] = request_code
+        return response

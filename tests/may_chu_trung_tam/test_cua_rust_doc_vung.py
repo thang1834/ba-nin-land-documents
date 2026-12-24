@@ -49,7 +49,7 @@ def _ort_mo_hinh():
         import ocr_rust
     except ImportError:
         return None
-    ort = ocr_rust._tep_ort()
+    ort = ocr_rust._ort_library()
     mo_hinh = Path(rapidocr.__file__).parent / 'models'
     return (ort, str(mo_hinh.resolve())) if ort and mo_hinh.is_dir() else None
 

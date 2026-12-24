@@ -14,69 +14,69 @@ from sqlalchemy import delete, func, select
 from trung_tam import mo_hinh as M
 from trung_tam.ho_so_quet import chuan_duong, tep_id
 
-GIO_VN = timezone(timedelta(hours=7))
+VN_TZ = timezone(timedelta(hours=7))
 
 
-def doc(phien, dia_ban_id, tien_to=''):
-    """→ {đường dẫn: {'sha256', 'co', 'phien_ban', 'sua_luc'}} file của địa bàn bắt đầu bằng tien_to (rỗng = mọi file)."""
-    cau = (select(M.TepDiaBan.duong, M.Tep.sha256, M.Tep.co, M.TepDiaBan.phien_ban, M.TepDiaBan.sua_luc)
+def doc(session, dia_ban_id, prefix=''):
+    """→ {đường dẫn: {'sha256', 'co', 'phien_ban', 'sua_luc'}} file của địa bàn bắt đầu bằng prefix (rỗng = mọi file)."""
+    query = (select(M.TepDiaBan.duong, M.Tep.sha256, M.Tep.co, M.TepDiaBan.phien_ban, M.TepDiaBan.sua_luc)
            .join(M.Tep, M.Tep.id == M.TepDiaBan.tep_id).where(M.TepDiaBan.dia_ban_id == dia_ban_id).order_by(M.TepDiaBan.duong))
-    if tien_to:
-        cau = cau.where(M.TepDiaBan.duong.startswith(tien_to, autoescape=True))
-    return {d: {'sha256': s, 'co': c, 'phien_ban': pb, 'sua_luc': sl.isoformat()} for d, s, c, pb, sl in phien.execute(cau)}
+    if prefix:
+        query = query.where(M.TepDiaBan.duong.startswith(prefix, autoescape=True))
+    return {path: {'sha256': sha, 'co': size, 'phien_ban': version, 'sua_luc': modified.isoformat()} for path, sha, size, version, modified in session.execute(query)}
 
 
-def mot(phien, dia_ban_id, duong):
+def mot(session, dia_ban_id, path):
     """(đường dẫn, sha256, số byte) của một file, hoặc None."""
-    return phien.execute(select(M.TepDiaBan.duong, M.Tep.sha256, M.Tep.co).join(M.Tep, M.Tep.id == M.TepDiaBan.tep_id)
-                         .where(M.TepDiaBan.dia_ban_id == dia_ban_id, M.TepDiaBan.duong == duong)).first()
+    return session.execute(select(M.TepDiaBan.duong, M.Tep.sha256, M.Tep.co).join(M.Tep, M.Tep.id == M.TepDiaBan.tep_id)
+                         .where(M.TepDiaBan.dia_ban_id == dia_ban_id, M.TepDiaBan.duong == path)).first()
 
 
-def ghi(phien, dia_ban_id, cac_tep, nguoi_id=None, viec_id=None):
-    """Đưa file vào cây tệp (thêm, hoặc thay khi khác nội dung): cac_tep [(đường dẫn, sha256, số byte)] — tệp đã trong kho.
+def ghi(session, dia_ban_id, files, user_id=None, job_id=None):
+    """Đưa file vào cây tệp (thêm, hoặc thay khi khác nội dung): files [(đường dẫn, sha256, số byte)] — tệp đã trong kho.
     → {'them', 'thay', 'giu'}."""
-    kq = {'them': 0, 'thay': 0, 'giu': 0}
-    for duong, sha256, co in cac_tep:
-        duong = chuan_duong(duong)
-        tid = tep_id(phien, sha256, co)
-        bg = phien.execute(select(M.TepDiaBan).where(M.TepDiaBan.dia_ban_id == dia_ban_id, M.TepDiaBan.duong == duong)
+    result = {'them': 0, 'thay': 0, 'giu': 0}
+    for path, sha256, size in files:
+        path = chuan_duong(path)
+        file_id = tep_id(session, sha256, size)
+        row = session.execute(select(M.TepDiaBan).where(M.TepDiaBan.dia_ban_id == dia_ban_id, M.TepDiaBan.duong == path)
                            .with_for_update()).scalar()
-        if bg is None:
-            phien.add(M.TepDiaBan(dia_ban_id=dia_ban_id, duong=duong, tep_id=tid, nguoi_sua_id=nguoi_id, viec_id=viec_id))
-            kq['them'] += 1
-        elif bg.tep_id != tid:
-            bg.tep_id, bg.phien_ban, bg.nguoi_sua_id, bg.viec_id, bg.sua_luc = tid, bg.phien_ban + 1, nguoi_id, viec_id, func.now()
-            kq['thay'] += 1
+        if row is None:
+            session.add(M.TepDiaBan(dia_ban_id=dia_ban_id, duong=path, tep_id=file_id, nguoi_sua_id=user_id, viec_id=job_id))
+            result['them'] += 1
+        elif row.tep_id != file_id:
+            row.tep_id, row.phien_ban, row.nguoi_sua_id, row.viec_id, row.sua_luc = file_id, row.phien_ban + 1, user_id, job_id, func.now()
+            result['thay'] += 1
         else:
-            kq['giu'] += 1
-        phien.flush()
-    return kq
+            result['giu'] += 1
+        session.flush()
+    return result
 
 
-def xoa(phien, dia_ban_id, cac_duong):
+def xoa(session, dia_ban_id, paths):
     """Bỏ các file khỏi cây tệp của địa bàn (tệp vẫn ở kho tệp) → số file đã bỏ. Bước 3 trên máy chủ dùng khi đơn cũ đã dời sang _cu_."""
-    cac_duong, n = [chuan_duong(d) for d in cac_duong], 0
-    for i in range(0, len(cac_duong), 1000):                  # từng nghìn đường dẫn: một lệnh không vượt trần tham số của PostgreSQL
-        n += phien.execute(delete(M.TepDiaBan).where(M.TepDiaBan.dia_ban_id == dia_ban_id,
-                                                     M.TepDiaBan.duong.in_(cac_duong[i:i + 1000]))).rowcount
-    return n
+    paths, count = [chuan_duong(path) for path in paths], 0
+    for i in range(0, len(paths), 1000):                  # từng nghìn đường dẫn: một lệnh không vượt trần tham số của PostgreSQL
+        count += session.execute(delete(M.TepDiaBan).where(M.TepDiaBan.dia_ban_id == dia_ban_id,
+                                                     M.TepDiaBan.duong.in_(paths[i:i + 1000]))).rowcount
+    return count
 
 
-def ten_xung_dot(duong, luc=None):
-    p = PurePosixPath(duong)
-    return str(p.with_name(f'{p.stem} (xung đột {(luc or datetime.now(GIO_VN)).strftime("%Y%m%d %H%M%S")}){p.suffix}'))
+def ten_xung_dot(path, at=None):
+    parsed = PurePosixPath(path)
+    return str(parsed.with_name(f'{parsed.stem} (xung đột {(at or datetime.now(VN_TZ)).strftime("%Y%m%d %H%M%S")}){parsed.suffix}'))
 
 
-def ghi_ket_qua(phien, dia_ban_id, cac_tep, nguoi_id=None, viec_id=None):
-    """Kết quả máy thợ: cac_tep [(đường dẫn, sha256, số byte, sha256 lúc kéo | None khi chưa có)]. Bản đang có khác bản lúc kéo → ghi
+def ghi_ket_qua(session, dia_ban_id, files, user_id=None, job_id=None):
+    """Kết quả máy thợ: files [(đường dẫn, sha256, số byte, sha256 lúc kéo | None khi chưa có)]. Bản đang có khác bản lúc kéo → ghi
     sang tên xung đột. → {'them', 'thay', 'giu', 'xung_dot': [tên xung đột]}."""
-    kq = {'them': 0, 'thay': 0, 'giu': 0, 'xung_dot': []}
-    for duong, sha256, co, truoc in cac_tep:
-        duong = chuan_duong(duong)
-        hien = mot(phien, dia_ban_id, duong)
-        if (hien[1] if hien else None) not in (truoc, sha256):
-            duong = ten_xung_dot(duong)
-            kq['xung_dot'].append(duong)
-        for k, n in ghi(phien, dia_ban_id, [(duong, sha256, co)], nguoi_id, viec_id).items():
-            kq[k] += n
-    return kq
+    result = {'them': 0, 'thay': 0, 'giu': 0, 'xung_dot': []}
+    for path, sha256, size, before in files:
+        path = chuan_duong(path)
+        current = mot(session, dia_ban_id, path)
+        if (current[1] if current else None) not in (before, sha256):
+            path = ten_xung_dot(path)
+            result['xung_dot'].append(path)
+        for key, count in ghi(session, dia_ban_id, [(path, sha256, size)], user_id, job_id).items():
+            result[key] += count
+    return result

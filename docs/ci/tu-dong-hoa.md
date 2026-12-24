@@ -9,8 +9,7 @@ Walter chốt 16/12/2026. Không tự chạy Kiểm tổng, không tự dọn br
 | `cap-nhat-branch.yml` | Tự cập nhật branch PR `claude/*` khi main tiến | Không xung đột; xung đột thì để người xử lý |
 | `bao-ci-pr.yml` | Comment kết quả Kiểm nhanh vào PR | Xanh/đỏ đều báo, đỏ kèm test FAILED từ log |
 | `tao-issue-flake.yml` | Tạo/comment issue flake | CI đỏ khớp mẫu flake đã biết; ngoài mẫu không tạo |
-| `dong-issue.yml` | Comment xác nhận vào issue PR đóng | PR ghi `Closes #n` và issue đã đóng sau merge |
-| `dong-bo-project.yml` | Đồng bộ Project #8 | PR mở → Chờ CI, PR gộp → Xong. Cần secret (dưới) |
+| `gan-nhan-pr.yml` (Tự động hoá PR) | Gán nhãn PR + đồng bộ Project #8 + comment xác nhận issue PR đóng | Một run cho mỗi sự kiện PR, từng job tự lọc: nhãn khi mở/đẩy/mở lại, Project khi mở/mở lại/gộp (cần secret dưới), xác nhận khi PR ghi `Closes #n` đã gộp và issue đã đóng |
 | `arm64.yml` (sửa trigger) | Tự dựng artifact Rust ARM64 | Push main chạm `rust/**`; runner ARM64 tính phí kho riêng tư |
 
 ## Secret TU_DONG_HOA_PAT (Walter tự thêm, một lần)
@@ -29,6 +28,15 @@ giải quyết cả hai:
 
 Chưa có secret: đồng bộ Project bỏ qua êm; cập nhật branch vẫn chạy nhưng
 Kiểm nhanh không tự chạy lại (workflow comment nhắc trong PR).
+
+Secret có nhưng PAT thiếu quyền Account Projects read/write (mục 4 trên):
+Job đồng bộ Project trong `gan-nhan-pr.yml` bắt lỗi quyền GraphQL (403 / "Resource not
+accessible" / `FORBIDDEN`), báo warning vàng rõ "PAT thiếu quyền Projects,
+bỏ qua đồng bộ, bookkeeping tay" rồi dừng êm — job xanh, không còn đỏ giả
+ở mọi PR mở/gộp (23/12/2026). Lỗi khác (mạng, rate limit, Project/field
+đổi) vẫn làm run đỏ thật. Trong lúc chưa cấp quyền, bookkeeping Project #8
+làm tay qua browser; cấp đủ quyền Projects cho PAT thì đồng bộ tự chạy
+lại, không cần sửa code.
 
 ## Tắt khẩn cấp
 

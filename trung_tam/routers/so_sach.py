@@ -45,20 +45,20 @@ class DanhDauVao(BaseModel):
     ho_so: dict[str, HoSoBanGiao] = Field(min_length=1)
 
 
-def _quyen(phien, ai, id_, can):
-    if phien.get(M.DiaBan, id_) is None:
+def _require_access(session, user, locality_id, permission):
+    if session.get(M.DiaBan, locality_id) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(phien, ai, id_, can)
+    kiem_quyen(session, user, locality_id, permission)
 
 
 @router.get('/dia-ban/{id_}/da-lam')
-def da_lam(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    _quyen(phien, ai, id_, 'xem')
-    dl, ng = SS.doc_da_lam(phien, id_)
-    if dl is None:
+def da_lam(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    _require_access(session, user, id_, 'xem')
+    done_list, source = SS.doc_da_lam(session, id_)
+    if done_list is None:
         return {'co': False, 'ten': '', 'sheet': '', 'so_ma': 0, 'so_thua': 0, 'so_dong': 0, 'luc': None}
-    return {'co': True, 'ten': ng.ten, 'sheet': ng.sheet, 'so_ma': len(dl.ma), 'so_thua': len(dl.to_thua), 'so_dong': ng.so_dong,
-            'luc': ng.tao_luc.isoformat(timespec='seconds')}
+    return {'co': True, 'ten': source.ten, 'sheet': source.sheet, 'so_ma': len(done_list.ma), 'so_thua': len(done_list.to_thua), 'so_dong': source.so_dong,
+            'luc': source.tao_luc.isoformat(timespec='seconds')}
 
 
 class DaLamTuTep(BaseModel):
@@ -67,46 +67,46 @@ class DaLamTuTep(BaseModel):
 
 
 @router.put('/dia-ban/{id_}/da-lam')
-def luu_da_lam(id_: int, vao: DaLamTuTep, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def luu_da_lam(id_: int, payload: DaLamTuTep, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Ô Tổng hợp thửa đã xử lý của bản web: lưu file Excel đã tải lên làm danh sách đã làm của địa bàn (so_sach.luu_da_lam_tu_tep).
     Bản Rust: rust/crates/may_chu/src/tuyen_ghi/da_lam_tep.rs (đổi ở đây thì đổi ở đó)."""
-    _quyen(phien, ai, id_, 'sua')
-    kho = request.app.state.kho_tep
-    if kho is None:
+    _require_access(session, user, id_, 'sua')
+    store = request.app.state.kho_tep
+    if store is None:
         raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp — đặt TRUNG_TAM_KHO_TEP.')
-    return SS.luu_da_lam_tu_tep(phien, kho, ai, phien.get(M.DiaBan, id_), vao.tep, vao.sheet)
+    return SS.luu_da_lam_tu_tep(session, store, user, session.get(M.DiaBan, id_), payload.tep, payload.sheet)
 
 
 @router.get('/dia-ban/{id_}/ban-giao')
-def ban_giao(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    _quyen(phien, ai, id_, 'xem')
-    _, bg, _ = SS.loi()
-    dong = [SS.dong_so(b) for b in SS.doc_so(phien, id_)]
-    bao_cao = [{'bao_cao': ten, **x} for ten, x in bg.cac_bao_cao(dong).items()]
-    return {'bao_cao': sorted(bao_cao, key=lambda x: (x['luc'], x['bao_cao']), reverse=True), 'so_ho_so': len(bg.theo_ma(dong))}
+def ban_giao(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    _require_access(session, user, id_, 'xem')
+    _, handover, _ = SS.loi()
+    rows = [SS.dong_so(row) for row in SS.doc_so(session, id_)]
+    reports = [{'bao_cao': name, **details} for name, details in handover.cac_bao_cao(rows).items()]
+    return {'bao_cao': sorted(reports, key=lambda report: (report['luc'], report['bao_cao']), reverse=True), 'so_ho_so': len(handover.theo_ma(rows))}
 
 
 @router.get('/dia-ban/{id_}/ban-giao/ho-so')
-def ho_so_ban_giao(id_: int, bao_cao: str | None = None, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    _quyen(phien, ai, id_, 'xem')
-    return [{**SS.dong_so(b), 'nguoi_dung_id': b.nguoi_dung_id} for b in SS.doc_so(phien, id_, bao_cao)]
+def ho_so_ban_giao(id_: int, bao_cao: str | None = None, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    _require_access(session, user, id_, 'xem')
+    return [{**SS.dong_so(row), 'nguoi_dung_id': row.nguoi_dung_id} for row in SS.doc_so(session, id_, bao_cao)]
 
 
 @router.post('/dia-ban/{id_}/ban-giao')
-def danh_dau(id_: int, vao: DanhDauVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    _quyen(phien, ai, id_, 'sua')
-    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
-        return cu
-    if any(not ma.strip() or len(ma) > 250 for ma in vao.ho_so):
+def danh_dau(id_: int, payload: DanhDauVao, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+    _require_access(session, user, id_, 'sua')
+    if (cached := dong_bo.lap_lai(session, user, replay)) is not None:
+        return cached
+    if any(not code.strip() or len(code) > 250 for code in payload.ho_so):
         raise LoiApi(422, DU_LIEU_SAI, 'Mã hồ sơ trong danh sách bàn giao phải có 1–250 ký tự.', truong='ho_so')
-    ngay = vao.ngay or date.today()
-    n = SS.danh_dau(phien, ai, id_, vao.bao_cao, {ma: h.model_dump() for ma, h in vao.ho_so.items()}, ngay, vao.ghi_chu)
-    return dong_bo.tra_loi(phien, lap, 200, {'bao_cao': vao.bao_cao, 'ngay': ngay.isoformat(), 'so_ho_so': n})
+    day = payload.ngay or date.today()
+    count = SS.danh_dau(session, user, id_, payload.bao_cao, {code: entry.model_dump() for code, entry in payload.ho_so.items()}, day, payload.ghi_chu)
+    return dong_bo.tra_loi(session, replay, 200, {'bao_cao': payload.bao_cao, 'ngay': day.isoformat(), 'so_ho_so': count})
 
 
 @router.delete('/dia-ban/{id_}/ban-giao')
-def bo_danh_dau(id_: int, bao_cao: str, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    _quyen(phien, ai, id_, 'sua')
-    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
-        return cu
-    return dong_bo.tra_loi(phien, lap, 200, {'bao_cao': bao_cao, 'so_ho_so': SS.bo_danh_dau(phien, ai, id_, bao_cao)})
+def bo_danh_dau(id_: int, bao_cao: str, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+    _require_access(session, user, id_, 'sua')
+    if (cached := dong_bo.lap_lai(session, user, replay)) is not None:
+        return cached
+    return dong_bo.tra_loi(session, replay, 200, {'bao_cao': bao_cao, 'so_ho_so': SS.bo_danh_dau(session, user, id_, bao_cao)})

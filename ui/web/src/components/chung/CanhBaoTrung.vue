@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { trangThai } from '../../api/trang-thai'
 import { trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { ariaCanhBao, type KetQuaKiem, nhanCanhBao, nhomCanhBao, type OKiem, taoBoKiem } from './kiem-trung'
 
 const p = defineProps<OKiem & { diaBanId: number | null | undefined }>()
@@ -28,7 +29,7 @@ const mo = ref(false)
             <span v-else>{{ d.nhan }}</span>
             <span class="text-xs text-muted">{{ d.phu }}</span>
           </div>
-          <p v-if="n.conNua" class="text-xs text-muted">… còn nữa</p>
+          <p v-if="n.conNua" class="text-xs text-muted">{{ chu('trung.con_nua') }}</p>
         </div>
       </div>
     </template>

@@ -10,6 +10,7 @@ import { useOverlay } from '@nuxt/ui/composables'
 import { onBeforeUnmount } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import HopHoiRoiTrang from './HopHoiRoiTrang.vue'
+import { chu } from '../../ngon-ngu'
 
 const cauDoiDiaBan = new Set<() => string>()        // câu của các trang đang mở mà đổi địa bàn là mất việc dở
 const cauRoiTrang = new Set<() => string>()         // câu của các trang đang mở (useHoiRoiTrang)
@@ -27,7 +28,7 @@ export function useHoiDoiDiaBan() {
     const c = [...cauDoiDiaBan].map(f => f()).find(Boolean)
     if (!c) return true
     const hop = overlay.create(HopHoiRoiTrang, { destroyOnClose: true })
-    return (await hop.open({ cau: c, tieuDe: 'Đổi địa bàn?', nhanRoi: 'Đổi địa bàn' })) === true
+    return (await hop.open({ cau: c, tieuDe: chu('chung.doi_dia_ban_hoi'), nhanRoi: chu('chung.doi_dia_ban') })) === true
   }
 }
 

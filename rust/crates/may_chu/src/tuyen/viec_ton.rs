@@ -15,14 +15,14 @@ use crate::sql_gio;
 use crate::viec_chung::LOAI_ANH;
 use crate::xac_thuc::dia_ban_duoc_xem;
 
-/// viec_ton.NGAY_TON_TIEP_NHAN — hồ sơ Tiếp nhận nhận từ chừng này ngày trước mà chưa chuyển vào OCR: tính là tồn.
-const NGAY_TON_TIEP_NHAN: i64 = 3;
-/// viec_ton.SO_VIEC_CUA_TOI — `cua_toi` chỉ giữ chừng này việc mới nhất (`so_cua_toi` đếm đủ).
-const SO_VIEC_CUA_TOI: usize = 5;
+/// viec_ton.INTAKE_BACKLOG_DAYS — hồ sơ Tiếp nhận nhận từ chừng này ngày trước mà chưa chuyển vào OCR: tính là tồn.
+const INTAKE_BACKLOG_DAYS: i64 = 3;
+/// viec_ton.MAX_MY_JOBS — `cua_toi` chỉ giữ chừng này việc mới nhất (`so_cua_toi` đếm đủ).
+const MAX_MY_JOBS: usize = 5;
 /// viec.DANG_MO — việc đang chờ / đang làm.
 const DANG_MO: [&str; 2] = ["cho", "dang_lam"];
-/// tiep_nhan.CHUA_CHUYEN — hồ sơ Tiếp nhận chưa chuyển: đang chụp, chờ chuyển, trùng mã, lỗi chuyển.
-const CHUA_CHUYEN: [&str; 4] = ["dang_chup", "cho_chuyen", "trung", "loi_chuyen"];
+/// viec_ton.UNCONVERTED_STATUSES — hồ sơ Tiếp nhận chưa chuyển: đang chụp, chờ chuyển, trùng mã, lỗi chuyển.
+const UNCONVERTED_STATUSES: [&str; 4] = ["dang_chup", "cho_chuyen", "trung", "loi_chuyen"];
 
 #[derive(Serialize)]
 struct Ra {
@@ -74,7 +74,7 @@ pub async fn tinh(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     kn.tra(&Ra { may_tho, viec, ton }).await
 }
 
-/// viec_ton._may_tho: có máy thợ nào còn hỏi việc trong may_tho.PHUT_HOAT_DONG (10) phút không + lần nghe thấy gần nhất.
+/// viec_ton._worker_status: có máy thợ nào còn hỏi việc trong may_tho.PHUT_HOAT_DONG (10) phút không + lần nghe thấy gần nhất.
 async fn may_tho(kn: &mut sqlx::PgConnection) -> Kq<MayTho> {
     let r = sqlx::query(concat!(
         "SELECT ",
@@ -92,7 +92,7 @@ async fn may_tho(kn: &mut sqlx::PgConnection) -> Kq<MayTho> {
 
 /// viec_ton._viec: việc đang mở của địa bàn, bỏ việc nền máy chủ tự xếp; `anh_cho` = việc ảnh / PDF / OCR cho máy thợ đang chờ.
 async fn viec(kn: &mut sqlx::PgConnection, dia_ban_id: i64, nguoi_id: i64) -> Kq<Viec> {
-    // viec_ton.VIEC_NEN = so_nen.LOAI_VIEC + tiep_nhan.LOAI_VIEC_BIA / LOAI_VIEC_GT + LOAI_VIEC_SHEET +
+    // viec_ton.BACKGROUND_JOB_TYPES = so_nen.LOAI_VIEC + tiep_nhan.LOAI_VIEC_BIA / LOAI_VIEC_GT + LOAI_VIEC_SHEET +
     // tiep_nhan.LOAI_VIEC_XOA_ANH + viec.LOAI_ANH (doc_bia có ở cả hai chỗ).
     let mut nen: Vec<&str> = vec!["cap_nhat_so", "doc_bia", "do_gt", "sheet_bcn", "xoa_anh"];
     nen.extend(LOAI_ANH.iter().copied());
@@ -125,7 +125,7 @@ async fn viec(kn: &mut sqlx::PgConnection, dia_ban_id: i64, nguoi_id: i64) -> Kq
         }
     }
     let so_cua_toi = cua_toi.len();
-    cua_toi.truncate(SO_VIEC_CUA_TOI);
+    cua_toi.truncate(MAX_MY_JOBS);
     // viec.LOAI_ANH_MAY_THO = LOAI_ANH trừ doc_bia (việc nền máy chủ).
     let anh_may_tho: Vec<&str> = LOAI_ANH.iter().copied().filter(|l| *l != "doc_bia").collect();
     let anh_cho: i64 = sqlx::query_scalar("SELECT count(*) FROM viec WHERE dia_ban_id = $1 AND trang_thai = 'cho' AND loai = ANY($2)")
@@ -151,7 +151,7 @@ async fn ton(kn: &mut sqlx::PgConnection, dia_ban_id: i64) -> Kq<Ton> {
     )
     .bind(dia_ban_id)
     .bind(&hom_nay)
-    .bind(&CHUA_CHUYEN[..])
+    .bind(&UNCONVERTED_STATUSES[..])
     .fetch_one(&mut *kn)
     .await?;
     let chua_kiem: i64 = sqlx::query_scalar(
@@ -167,13 +167,13 @@ async fn ton(kn: &mut sqlx::PgConnection, dia_ban_id: i64) -> Kq<Ton> {
     Ok(Ton {
         tiep_nhan: ton,
         tiep_nhan_tong: tong,
-        so_ngay: NGAY_TON_TIEP_NHAN,
+        so_ngay: INTAKE_BACKLOG_DAYS,
         chua_kiem,
         bao_cao,
     })
 }
 
-/// viec_ton._bao_cao_cho: báo cáo Bước 5 CHỜ BÀN GIAO = chưa đánh dấu đã bàn giao VÀ còn ít nhất một hồ sơ chưa có trong sổ bàn giao.
+/// viec_ton._pending_reports: báo cáo Bước 5 CHỜ BÀN GIAO = chưa đánh dấu đã bàn giao VÀ còn ít nhất một hồ sơ chưa có trong sổ bàn giao.
 async fn bao_cao_cho(kn: &mut sqlx::PgConnection, dia_ban_id: i64) -> Kq<i64> {
     let hang = sqlx::query(
         "SELECT bc.id, k.ma FROM bao_cao bc CROSS JOIN LATERAL jsonb_object_keys(CASE WHEN jsonb_typeof(bc.kiem -> 'ho_so') = 'object' \

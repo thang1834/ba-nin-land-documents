@@ -1,5 +1,5 @@
 """VH-6: chạy phần test chon_test_nhanh.py đã chọn. can_kiem_tong -> đỏ kèm lý do."""
-import glob, json, shutil, subprocess, sys
+import glob, json, os, shutil, subprocess, sys
 
 def _npm():
     # Windows: subprocess không tự thêm .cmd (WinError 2 với "npm"), phải đưa đường dẫn thật
@@ -17,6 +17,18 @@ def main(path):
     if r["can_kiem_tong"]:
         print("CẦN KIỂM TỔNG:", "; ".join(r["ly_do"])); return 1
     rc = 0
+    # Test so hai bản (test_van_hanh_rust.py) phải dùng nhị phân vừa dựng từ cây này, kể cả khi chỉ bản
+    # Python van_hanh.py đổi (PR #1220: sửa comment cũng chọn test_*van_hanh* mà cargo rỗng):
+    # Kiểm nhanh không có bước dựng như Kiểm tổng, biến BANIN_VAN_HANH_RUST trên máy chạy trỏ bản dựng cũ nên
+    # mọi ca khôi phục lệch dãy lệnh (PR #1206 đỏ 23 ca). Dựng bins+examples trước pytest rồi trỏ biến vào đó.
+    if "van_hanh" in r["cargo"] or any("van_hanh" in x for x in r["pytest"]):
+        rc_dung = chay(["cargo", "+stable", "build", "--release", "--locked", "-p", "van_hanh",
+                        "--bins", "--examples"], cwd="rust")
+        rc |= rc_dung
+        if rc_dung == 0:
+            exe = ".exe" if os.name == "nt" else ""
+            os.environ["BANIN_VAN_HANH_RUST"] = os.path.join(
+                os.getcwd(), "rust", "target", "release", f"banin-van-hanh{exe}")
     files = sorted({f for p in r["pytest"] for f in glob.glob(p, recursive=True)})
     if files:
         rc |= chay([sys.executable, "-X", "utf8", "-m", "pytest", *files,

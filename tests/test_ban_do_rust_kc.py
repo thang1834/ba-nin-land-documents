@@ -225,10 +225,10 @@ def test_ngam_tat_cong_tac_giu_lenh_python(monkeypatch, tmp_path):
 
     monkeypatch.setattr(XBN, 'LOG_DIR', tmp_path)
     monkeypatch.setattr(XBN, 'PID_FILE', tmp_path / 'dang_chay.pid')
-    monkeypatch.setattr(XBN, 'dang_doc_ngam', lambda: None)
+    monkeypatch.setattr(XBN, 'background_read', lambda: None)
     monkeypatch.setattr(XBN.subprocess, 'Popen', lambda cmd, **kw: goi.setdefault('cmd', cmd) and Tien())
-    monkeypatch.delenv(lenh_rust.BIEN, raising=False)
-    assert XBN.khoi_chay(['--bo', 'x']) == 0
+    monkeypatch.delenv(lenh_rust.ENV_NAME, raising=False)
+    assert XBN.start(['--bo', 'x']) == 0
     assert goi['cmd'] == [sys.executable, '-X', 'utf8', '-u', str(Path(XBN.__file__).resolve().parent / 'xuat_ban_do.py'), '--bo', 'x']
 
 

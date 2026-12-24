@@ -61,7 +61,17 @@
   --gtdd-bo-goc: 8px;
   --gtdd-bo-goc-lon: 12px;
   --gtdd-bong-noi: 0 4px 16px rgba(0,0,0,.18);
+  --gtdd-bong-noi-nhat: 0 6px 20px rgba(0,0,0,.08); /* danh sách xổ ô chọn lưới (OChonLuoi) */
   --gtdd-bong-cot: -4px 0 16px rgba(0,0,0,.12);
+  /* Token bóng / thời lượng / chạm còn lại (#1049): giá trị bóng chép nguyên trạng ở ban-do.css;
+     thời lượng nhanh cho chuyển tiếp rê chuột phần tử dựng tay (thanh bên, nút bản đồ), thời lượng
+     nhấn cho nháy nền câu hướng dẫn; chạm tối thiểu dùng chung mọi khối pointer: coarse mới. */
+  --gtdd-bong-keo: 0 0 6px rgba(0,0,0,.5);        /* vạch kéo so sánh hai lớp bản đồ (.swipe .thanh-keo) */
+  --gtdd-bong-nut-keo: 0 2px 8px rgba(0,0,0,.4);  /* nút tròn trên vạch kéo (.swipe .num) */
+  --gtdd-bong-cot-duoi: 0 -4px 16px rgba(0,0,0,.12); /* cột phải bản đồ ở màn hẹp, bóng hắt lên trên */
+  --gtdd-thoi-luong-nhanh: 150ms;
+  --gtdd-thoi-luong-nhan: 2.4s;
+  --gtdd-cham-toi-thieu: 40px;
   --gtdd-tang-keo: 650;
   --gtdd-tang-dang-nap: 750;
   --gtdd-tang-toan-man: 40;
@@ -76,8 +86,9 @@
   --gtdd-nen-re-bang: #fafafa;
   --gtdd-nen-dang-chay: #fef9c3;          /* dòng việc đang chạy ở thanh bên (ThanhBenMuc) */
   /* Token màu trạng thái lưới / ảnh (#1049 còn lại): hex chép nguyên trạng đang dùng ở LuoiHoSo, nhap_don,
-     EditableGrid, ImageViewer — token hoá không đổi hình. Chưa khai bản .dark riêng: các nền trạng thái này
-     hiện giữ nguyên ở chế độ tối, chọn màu tối riêng là quyết định thị giác để đợt sau. */
+     EditableGrid, ImageViewer — token hoá không đổi hình. Bản tối của các nền/chữ trạng thái lưới + panel
+     văn bản ảnh khai ở khối .dark (#1047): nền trầm cùng họ màu, chữ #ececec đủ tương phản; riêng token
+     trên thanh ảnh luôn tối / vệt trên ảnh giữ một giá trị cho cả hai chế độ. */
   --gtdd-vien-luoi: #e0e0e0;              /* viền ô lưới kiểu Excel (LuoiHoSo / nhap_don) */
   --gtdd-vien-luoi-dam: #d4d4d4;          /* viền ngoài + viền ghim của lưới */
   --gtdd-nen-o-khoa: #f7f7f7;             /* ô khoá không sửa được (LuoiHoSo) */
@@ -96,6 +107,13 @@
   --gtdd-chu-dau-dong-chon: #1e3a8a;
   --gtdd-nen-vung-chon: #d3e3fd;          /* vùng nhiều ô kéo / Shift (LuoiHoSo) */
   --gtdd-mau-canh-vang: #f59e0b;          /* viền vệt dòng ảnh (ImageViewer) + nền ô số lại CCCD (nhap_don) */
+  --gtdd-anh-nen-khung: #111;             /* khung xem ảnh luôn tối (ImageViewer) */
+  --gtdd-anh-nen-thanh: #1f2937;          /* thanh nút trên ảnh */
+  --gtdd-anh-chu-thanh: #e5e7eb;          /* chữ thanh nút trên ảnh */
+  --gtdd-anh-nen-nut: #374151;            /* nút thanh ảnh */
+  --gtdd-anh-chu-nut: #fff;               /* chữ nút thanh ảnh */
+  --gtdd-anh-nen-san: #222;               /* sân kéo ảnh */
+  --gtdd-anh-nen-trang: #fff;             /* nền trắng dưới trang ảnh */
   --gtdd-anh-nut-re: #4b5563;             /* nút thanh ảnh khi rê chuột (ImageViewer, thanh luôn tối) */
   --gtdd-anh-nut-loai: #334155;           /* nút loại trang chưa bật */
   --gtdd-anh-nut-bat: #2563eb;            /* nút đang bật */
@@ -113,6 +131,28 @@
   --gtdd-anh-nen-re-dong: #dbeafe;        /* dòng / ô văn bản gọn khi rê chuột */
   --gtdd-anh-chu-nhan: #1d4ed8;           /* nhãn trường trong văn bản gọn */
   --gtdd-anh-nen-da-chep: #bbf7d0;        /* dòng / ô vừa chép */
+  --gtdd-anh-nen-van-ban: rgba(255,255,255,.96);  /* panel văn bản phủ cạnh ảnh (ImageViewer .van-ban) */
+  --gtdd-anh-chu-van-ban: #111827;        /* chữ panel văn bản / đoạn tô mark */
+  --gtdd-anh-vien-van-ban: #999;          /* viền trái panel văn bản */
+  --gtdd-anh-vien-dong-van-ban: #e5e7eb;  /* vạch ngăn dòng văn bản gọn */
+  --gtdd-anh-vien-o-van-ban: #cbd5e1;     /* viền ô văn bản gọn */
+  --gtdd-anh-nen-o-van-ban: #fff;         /* nền ô văn bản gọn */
+  --gtdd-anh-vien-dung: #10a37f;          /* khung/vùng chấm ảnh đúng (ChamAnh, trên ảnh nên một giá trị) */
+  --gtdd-anh-nen-dung: rgba(16,163,127,.14);
+  --gtdd-anh-nen-dung-ve: rgba(16,163,127,.12);
+  --gtdd-anh-vien-sai: #ea580c;           /* vùng chấm ảnh sai */
+  --gtdd-anh-nen-sai: rgba(234,88,12,.1);
+  /* Khung log luôn nền tối ở cả hai chế độ (#1047/#1049): token một giá trị, LogView dùng chung */
+  --gtdd-log-nen: #0f172a;
+  --gtdd-log-chu: #e2e8f0;
+  --gtdd-log-loi: #fca5a5;
+  --gtdd-log-canh: #fcd34d;
+  --gtdd-log-xong: #86efac;
+  --gtdd-log-dich: #93c5fd;
+  --gtdd-log-buoc: #c4b5fd;
+  --gtdd-log-mo: #64748b;
+  --gtdd-log-phu: #cbd5e1;
+  --gtdd-log-chay: #94a3b8;
 }
 
 /* Chế độ tối (15/12/2026 — #1047): lớp .dark trên thẻ html do src/sang-toi.ts gắn (theo hệ thống / chọn tay, lưu
@@ -170,6 +210,39 @@
   --gtdd-do-loi: #fca5a5;
   --gtdd-nen-re-bang: #2a2a2a;
   --gtdd-nen-dang-chay: #3a3413;          /* vàng trầm: chữ #ececec trên nền này ≥ 9 : 1 */
+  /* Bản tối token trạng thái lưới / ảnh (#1047): giữ ý nghĩa màu (vàng = đã sửa/tô, cam = lệch/cảnh báo,
+     xanh dương = chọn/rê, xanh lá = vừa chép, chàm = chip cột ẩn), nền trầm cùng họ để chữ #ececec đạt
+     ≥ 7 : 1 (tests/mau-toi-luoi-anh-1047.test.ts). Token trên thanh ảnh luôn tối và vệt/khung trên ảnh
+     (--gtdd-anh-nut-*, -chu-trong/loi, -nen-vet, -vien-o…) giữ nguyên một giá trị. */
+  --gtdd-vien-luoi: #333333;
+  --gtdd-vien-luoi-dam: #454545;
+  --gtdd-nen-o-khoa: #262626;
+  --gtdd-nen-o-da-sua: #3a3413;
+  --gtdd-nen-o-canh: #3d2a17;
+  --gtdd-vien-o-canh: #fb923c;
+  --gtdd-mau-nguoi-sua: #60a5fa;
+  --gtdd-nen-o-se-dien: #2f2f2f;
+  --gtdd-vien-o-se-dien: #a3a3a3;
+  --gtdd-nen-cot-dang: #2b3442;
+  --gtdd-chu-cot-dang: #ececec;
+  --gtdd-nen-chip-cot-an: #2e2a5e;
+  --gtdd-chu-chip-cot-an: #c7d2fe;
+  --gtdd-nen-dong-chon: #1e3a5f;
+  --gtdd-nen-dau-dong-chon: #274b73;
+  --gtdd-chu-dau-dong-chon: #dbeafe;
+  --gtdd-nen-vung-chon: #24466e;
+  --gtdd-mau-canh-vang: #fbbf24;
+  --gtdd-anh-chu-van-ban-noi: #fbbf24;
+  --gtdd-anh-nen-to: #713f12;
+  --gtdd-anh-nen-re-dong: #1e3a5f;
+  --gtdd-anh-chu-nhan: #93c5fd;
+  --gtdd-anh-nen-da-chep: #14532d;
+  --gtdd-anh-nen-van-ban: rgba(33,33,33,.96);
+  --gtdd-anh-chu-van-ban: #ececec;
+  --gtdd-anh-vien-van-ban: #525252;
+  --gtdd-anh-vien-dong-van-ban: #333333;
+  --gtdd-anh-vien-o-van-ban: #454545;
+  --gtdd-anh-nen-o-van-ban: #2a2a2a;
 }
 
 html, body {
@@ -178,27 +251,44 @@ html, body {
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+/* Tiêu điểm bàn phím + chạm (#1049): phần tử dựng tay (nút / liên kết / ô nhập ngoài Nuxt UI) có vòng
+   focus-visible rõ khi đi bằng phím Tab; đặt trong @layer base với :where (độ ưu tiên thấp) để vòng
+   riêng của Nuxt UI / lưới sửa (box-shadow trong ô) vẫn thắng. Màn cảm ứng (pointer: coarse): nút và
+   ô nhập cao tối thiểu 40 px cho dễ chạm — trừ ô đánh dấu / chọn một / chọn tệp (cỡ riêng, bấm qua
+   nhãn) và ô ẩn. Nút biểu tượng vuông (bản đồ, thanh bên) khai thêm chiều rộng ở file của chúng. */
+@layer base {
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--gtdd-chinh); outline-offset: 2px;
+  }
+  @media (pointer: coarse) {
+    :where(button, select, textarea,
+      input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"])) {
+      min-height: var(--gtdd-cham-toi-thieu);
+    }
+  }
+}
+
 /* Ô số (st.metric 26 px) */
 .gtdd-so-lieu { font-size: 26px; line-height: 1.2; font-weight: 500; }
 
 /* Khung log: nền tối như logview.py; màu theo logview.classify */
-.gtdd-log { background: #0f172a; color: #e2e8f0; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; line-height: 1.5;
-  border-radius: 12px; padding: 10px 12px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
-.gtdd-log .err { color: #fca5a5; }
-.gtdd-log .warn { color: #fcd34d; }
-.gtdd-log .ok { color: #86efac; }
-.gtdd-log .done { color: #93c5fd; }
-.gtdd-log .step { color: #c4b5fd; }
-.gtdd-log .rule, .gtdd-log .dim { color: #64748b; }
-.gtdd-log .sub { color: #cbd5e1; padding-left: 1.5em; }
-.gtdd-log .bullet { color: #cbd5e1; }
-.gtdd-log .run { color: #94a3b8; font-style: italic; }
+.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; line-height: 1.5;
+  border-radius: var(--gtdd-bo-goc-lon); padding: 10px 12px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.gtdd-log .err { color: var(--gtdd-log-loi); }
+.gtdd-log .warn { color: var(--gtdd-log-canh); }
+.gtdd-log .ok { color: var(--gtdd-log-xong); }
+.gtdd-log .done { color: var(--gtdd-log-dich); }
+.gtdd-log .step { color: var(--gtdd-log-buoc); }
+.gtdd-log .rule, .gtdd-log .dim { color: var(--gtdd-log-mo); }
+.gtdd-log .sub { color: var(--gtdd-log-phu); padding-left: 1.5em; }
+.gtdd-log .bullet { color: var(--gtdd-log-phu); }
+.gtdd-log .run { color: var(--gtdd-log-chay); font-style: italic; }
 .gtdd-log details { margin: 0; }
-.gtdd-log details .page { display: block; padding-left: 22px; color: #94a3b8; }
-.gtdd-log details .page.err { color: #fca5a5; }
+.gtdd-log details .page { display: block; padding-left: 22px; color: var(--gtdd-log-chay); }
+.gtdd-log details .page.err { color: var(--gtdd-log-loi); }
 .gtdd-log summary { cursor: pointer; list-style: none; }
 .gtdd-log summary::-webkit-details-marker { display: none; }
-.gtdd-log summary::before { content: '▸ '; color: #64748b; }
+.gtdd-log summary::before { content: '▸ '; color: var(--gtdd-log-mo); }
 .gtdd-log details[open] > summary::before { content: '▾ '; }
 
 /* Ô số (st.metric border, 03 mục 3.6): đệm nhỏ, nhãn xám 13 px */

@@ -727,7 +727,7 @@ def ban_sao_xac_nhan(cac_sha, goc=KHO_TEP):
         for cha in (d.parents[2], d.parents[1], d.parent):
             if not cha.is_dir():
                 cha.mkdir(exist_ok=True)
-                os.chmod(cha, 0o755)
+                os.chmod(cha, 0o755)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- thư mục dấu .ban_sao chỉ chứa tên sha256 rỗng, người dùng banin phải đọc được (docstring trên)
         d.touch()
         os.chmod(d, 0o644)
         moi += 1
@@ -743,12 +743,41 @@ def doc_sha_vao(vao):
     return [x.strip() for x in vao if MAU_SHA.fullmatch(x.strip())]
 
 
+def _loc_danh_sach_khoi_phuc(dong):
+    """Bỏ mục COMMENT ON EXTENSION khỏi danh sách `pg_restore -l`: extension tạo trước bằng postgres (superuser) nên
+    owner là postgres, pg_restore --role banin chạy COMMENT ON EXTENSION sẽ dừng `must be owner of extension`
+    (thử khôi phục 21/12/2026 hỏng ở đúng câu này). Comment chỉ là mô tả, bỏ không mất dữ liệu/quyền nào."""
+    return [d for d in dong if not re.match(r'\d+; \d+ \d+ COMMENT - EXTENSION\b', d)]
+
+
 def khoi_phuc_csdl(dump, ten):
     if co_csdl(ten):
         raise SystemExit(f'CSDL {ten} đã có — khôi phục chỉ vào CSDL mới (xóa trước nếu chắc chắn: sudo -u postgres dropdb {ten})')
-    chay(['runuser', '-u', 'postgres', '--', 'createdb', '-O', CSDL, ten])
     with open(dump, 'rb') as f:     # đưa qua stdin: thư mục tạm thuộc root (700), postgres không đọc được file
-        chay(['runuser', '-u', 'postgres', '--', 'pg_restore', '--exit-on-error', '--no-owner', '--role', CSDL, '-d', ten], stdin=f)
+        danh_sach = chay(['runuser', '-u', 'postgres', '--', 'pg_restore', '-l'], stdin=f,
+                         capture_output=True, text=True).stdout.splitlines()
+    loc = _loc_danh_sach_khoi_phuc(danh_sach)
+    tep_loc = None
+    if len(loc) != len(danh_sach):
+        fd, tep_loc = tempfile.mkstemp(prefix='banin-khoi-phuc-', suffix='.list')
+        with os.fdopen(fd, 'wb') as f:
+            f.write(('\n'.join(loc) + '\n').encode())
+        os.chmod(tep_loc, 0o644)    # pg_restore chạy bằng postgres phải đọc được danh sách đã lọc
+    try:
+        chay(['runuser', '-u', 'postgres', '--', 'createdb', '-O', CSDL, ten])
+        # Dump của CSDL thật mang CREATE EXTENSION pg_stat_statements; pg_restore chạy --role banin (không phải superuser) nên
+        # dừng ngay ở đó (thử khôi phục 20/12/2026 hỏng) — tạo trước bằng postgres thì câu trong dump thành IF NOT EXISTS no-op.
+        # Máy không có gói extension thì bỏ qua (dump cũ không có extension vẫn khôi phục như trước).
+        _psql("DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_stat_statements') "
+              "THEN EXECUTE 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'; END IF; END $$", ten)
+        lenh = ['runuser', '-u', 'postgres', '--', 'pg_restore', '--exit-on-error', '--no-owner', '--role', CSDL, '-d', ten]
+        if tep_loc:
+            lenh += ['-L', tep_loc]
+        with open(dump, 'rb') as f:
+            chay(lenh, stdin=f)
+    finally:
+        if tep_loc:
+            os.unlink(tep_loc)
 
 
 def tai_kho_tep(dr, dich, mau=None):

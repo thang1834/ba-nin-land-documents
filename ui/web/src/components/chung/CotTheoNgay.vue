@@ -8,6 +8,7 @@
 // ở CSS dưới), `day`, `sau` (hộp thoại). CSS không scoped vì hàng nằm trong slot của trang dùng cột; mọi lớp có tiền tố `dl-`.
 import { computed, ref } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { docRongCot, ghiRongCot, kepRongCot, KHOA_RONG_COT, RONG_COT_MAC_DINH } from '../nhap_don/da-luu'
 
 export interface NgayCot { ngay: string; nhan: string; so: number }
@@ -19,14 +20,15 @@ const props = withDefaults(defineProps<{
   /** Số trên ray khi cột thu gọn (null = không hiện). */
   soRay?: number | null; cauRay?: string
   khoaRong?: string; rongMacDinh?: number
-}>(), { cauTim: undefined, ngayChon: '', mucNgay: 'Theo ngày', mucNgayTitle: undefined, donVi: '', soRay: null, cauRay: undefined,
+}>(), { cauTim: undefined, ngayChon: '', mucNgay: undefined, mucNgayTitle: undefined, donVi: '', soRay: null, cauRay: undefined,
   khoaRong: KHOA_RONG_COT, rongMacDinh: RONG_COT_MAC_DINH })
 const tim = defineModel<string>('tim', { default: '' })
 const emit = defineEmits<{ chonNgay: [ngay: string] }>()
 
 /** Mục của ô chọn ngày: "20.11.26 · 57" (số đơn / hồ sơ của ngày). */
 const mucNgayChon = computed(() => (props.cacNgay ?? []).map(n => ({ label: `${n.nhan} · ${n.so}`, value: n.ngay })))
-const KEO_RONG = 'Kéo để đổi độ rộng cột; nhấp đúp về mặc định'
+// Mặc định theo khóa i18n chung.* (#1046); trang truyền `mucNgay` riêng thì giữ nguyên nhãn đó.
+const mucNgayHien = computed(() => props.mucNgay ?? chu('chung.theo_ngay'))
 const goc = ref<HTMLElement | null>(null)
 const thu = ref((() => { try { return localStorage.getItem(props.khoaThu) === '1' } catch { return false } })())
 function datThu(v: boolean) {
@@ -81,22 +83,22 @@ defineExpose({ goc, thu, datThu })
         <!-- 20/11/2026 (người dùng: "phần theo ngày ở đây cho select thay vì scroll area"): các ngày là một ô chọn (ngày · số) thay danh
              sách cuộn tối đa 30 % cột; đang tìm thì ô để trống (chọn ngày nào cũng về ngày đó). Cùng ngày bỏ chữ "Theo ngày" trước ô
              (người dùng: "bỏ đi") — tên chỉ còn ở aria-label / UTooltip -->
-        <UTooltip :text="mucNgayTitle ? `${mucNgay} — ${mucNgayTitle}` : mucNgay">
+        <UTooltip :text="mucNgayTitle ? `${mucNgayHien} — ${mucNgayTitle}` : mucNgayHien">
           <div class="dl-ngay-chon">
-            <USelect :model-value="tim.trim() ? undefined : ngayChon" :items="mucNgayChon" :icon="bieuTuong('calendar_month')" placeholder="Chọn ngày"
-                     :aria-label="mucNgay" class="min-w-0 flex-1" :ui="{ content: 'max-h-80' }"
+            <USelect :model-value="tim.trim() ? undefined : ngayChon" :items="mucNgayChon" :icon="bieuTuong('calendar_month')" :placeholder="chu('chung.chon_ngay')"
+                     :aria-label="mucNgayHien" class="min-w-0 flex-1" :ui="{ content: 'max-h-80' }"
                      @update:model-value="(v: unknown) => { if (typeof v === 'string' && v) emit('chonNgay', v) }" />
           </div>
         </UTooltip>
         <!-- 12/11/2026 (người dùng: "Đơn đã lưu 12.11.26 không cần hiển thị"): danh sách đứng ngay dưới các ngày; chỉ lúc tìm mới có dòng tiêu đề -->
-        <p v-if="tim.trim()" class="dl-muc">Kết quả tìm</p>
+        <p v-if="tim.trim()" class="dl-muc">{{ chu('chung.ket_qua_tim') }}</p>
         <slot name="truoc-ds" />
         <div class="dl-ds"><slot /></div>
         <div v-if="$slots.day" class="dl-day"><slot name="day" /></div>
       </template>
     </div>
 
-    <UTooltip v-if="!thu" :text="KEO_RONG" :content="{ side: 'right' }">
+    <UTooltip v-if="!thu" :text="chu('chung.keo_rong_cot')" :content="{ side: 'right' }">
       <div class="dl-khe" @pointerdown="keo" @dblclick="datRong(rongMacDinh)" />
     </UTooltip>
     <slot name="sau" />
@@ -104,7 +106,7 @@ defineExpose({ goc, thu, datThu })
 </template>
 
 <style>
-.dl-cot { position: relative; flex: 0 0 var(--dl-rong, 250px); min-width: 0; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.dl-cot { position: relative; flex: 0 0 var(--dl-rong, 250px); min-width: 0; border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .dl-cot.thu { flex-basis: 44px; }
 /* khe kéo đổi độ rộng cột: nằm trong khoảng hở 12 px giữa cột và khung bên cạnh */
 .dl-khe { position: absolute; top: 0; bottom: 0; right: -12px; width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
@@ -118,7 +120,7 @@ defineExpose({ goc, thu, datThu })
 .dl-ngay-chon { display: flex; flex: none; align-items: center; gap: 8px; }
 .dl-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .dl-trong-chu { padding: 10px 8px; font-size: 13px; line-height: 1.4; color: var(--gtdd-chu-phu); }
-.dl-hang { display: flex; gap: 4px; padding-right: 4px; border-radius: 8px; }
+.dl-hang { display: flex; gap: 4px; padding-right: 4px; border-radius: var(--gtdd-bo-goc); }
 .dl-hang:hover { background: var(--gtdd-nen-phu); }
 .dl-hang.chon { background: var(--gtdd-muc-re); }
 .dl-mo { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; padding: 7px 10px; text-align: left; font-size: 13px; }

@@ -125,8 +125,8 @@ def ghi_bieu_1(duong, dl):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = dl.sheet
-    for khoa, tieu_de in (('ma', da_lam.COT_MA), ('chu', da_lam.COT_CHU), ('to', da_lam.COT_TO_BDDC), ('thua', da_lam.COT_THUA_BDDC),
-                          ('dia_chi', da_lam.COT_DIA_CHI)):
+    for khoa, tieu_de in (('ma', da_lam.CODE_COLUMN), ('chu', da_lam.OWNER_COLUMN), ('to', da_lam.MAP_SHEET_COLUMN), ('thua', da_lam.PARCEL_COLUMN),
+                          ('dia_chi', da_lam.ADDRESS_COLUMN)):
         ws.cell(1, COT_BIEU_1[khoa]).value = tieu_de
     for dong, d in sorted(theo_dong.items()):
         to, _, thua = (d['to_thua'] or '').partition('_')
@@ -509,7 +509,7 @@ def luu_bao_cao(phien, kho, noi, cac_po, viec):
     if not ds:
         raise KhongChayDuoc('Bước 5 chạy xong nhưng không thấy file báo cáo — báo quản trị viên xem nhật ký của việc.')
     f = ds[-1]
-    thu_muc = f.parent                                            # báo cáo gom: bao_cao_ocr/<dd-mm-yyyy>/ (Thông báo, _ho_so cạnh báo cáo)
+    thu_muc = f.parent                                            # báo cáo gom: bao_cao_ocr/<yyyy-mm-dd>/ (cũ dd-mm-yyyy) (Thông báo, _ho_so cạnh báo cáo)
     try:
         kiem = json.loads((Path(noi['log']) / f'{f.stem}_kiem.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):

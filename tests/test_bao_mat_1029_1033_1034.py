@@ -62,7 +62,10 @@ def test_cors_sao_canh_bao_va_gitignore_bi_mat():
     cau_hinh = (GOC / 'trung_tam/cau_hinh.py').read_text(encoding='utf-8')
     assert 'TRUNG_TAM_NGUON_GOC chứa "*"' in cau_hinh
     mau = (GOC / '.gitignore').read_text(encoding='utf-8').splitlines()
-    for dong in ('*.env', '!*.env.example', '*.pem', '*.key', 'id_rsa*', 'google_client.json'):
+    for dong in ('*.env', '*.env.*', '.env.*', '!*.env.example', '!/.env.example', '*.pem', '*.key',
+                 '*.p12', '*.pfx', '*.keystore', '*.jks', '*.ppk',
+                 'id_rsa*', 'id_ed25519*', 'id_ecdsa*', '.netrc',
+                 'google_client.json', 'credentials.json', '*.dpapi'):
         assert dong in mau
 
 
@@ -92,6 +95,54 @@ def test_pdf_ho_so_inline_co_csp_sandbox():
     rs = (GOC / 'rust/crates/may_chu/src/tep/kho.rs').read_text(encoding='utf-8')
     doan = rs[rs.index('tep_ho_so'):]
     assert 'CONTENT_SECURITY_POLICY' in doan and '"sandbox"' in doan and '"nosniff"' in doan
+
+
+def test_anh_inline_co_csp_sandbox_hai_ban():
+    # #1033 còn lại: bốn tuyến ảnh hiện inline không tự đặt CSP (ảnh đơn đang mở,
+    # ảnh trang rà soát, ảnh trang tiếp nhận, ảnh kế hoạch đổi tên) — lớp chung
+    # gắn Content-Security-Policy: sandbox + nosniff cho mọi trả lời image/* ở
+    # cả Python (bao_mat.LopBaoMat) lẫn Rust (tep/mod.rs::ra), tuyến ảnh mới
+    # không sót; CSP tuyến tự đặt (tệp đơn) được giữ, JSON không có CSP.
+    for tep, tuyen in (('trung_tam/routers/don_mo.py', "@router.get('/don-mo/{id_}/anh/{loai}')"),
+                       ('trung_tam/routers/ra_soat_anh.py', "@router.get('/ra-soat-dong/{id_}/anh')"),
+                       ('trung_tam/routers/tiep_nhan.py', "@router.get('/tiep-nhan/{id_}/trang/{trang_id}/anh')"),
+                       ('trung_tam/routers/tho.py', "@router.get('/viec/{id_}/anh/{sha256}')")):
+        assert tuyen in (GOC / tep).read_text(encoding='utf-8'), tep
+    rs_mod = (GOC / 'rust/crates/may_chu/src/tep/mod.rs').read_text(encoding='utf-8')
+    for tuyen in ('/api/v1/don-mo/{id}/anh/{chu}', '/api/v1/ra-soat-dong/{id}/anh',
+                  '/api/v1/tiep-nhan/{id}/trang/{id}/anh', '/api/v1/viec/{id}/anh/{chu}'):
+        assert tuyen in rs_mod, tuyen
+    assert 'starts_with(b"image/")' in rs_mod
+    assert 'CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox")' in rs_mod
+
+    from fastapi import FastAPI
+    from fastapi.responses import Response
+    from fastapi.testclient import TestClient
+
+    from trung_tam import bao_mat
+    assert bao_mat.CSP_IMAGE == 'sandbox'
+    app = FastAPI()
+
+    @app.get('/anh')
+    def anh():
+        return Response(b'\xff\xd8\xff', media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
+
+    @app.get('/svg')
+    def svg():
+        return Response(b'<svg/>', media_type='image/svg+xml', headers={'Content-Security-Policy': "default-src 'none'"})
+
+    @app.get('/api/json')
+    def du_lieu():
+        return {'ok': True}
+
+    app.add_middleware(bao_mat.LopBaoMat)
+    kh = TestClient(app)
+    r = kh.get('/anh')
+    assert r.headers['content-security-policy'] == 'sandbox'
+    assert r.headers['x-content-type-options'] == 'nosniff'
+    assert r.headers['cache-control'] == 'private, max-age=86400'
+    assert kh.get('/svg').headers['content-security-policy'] == "default-src 'none'"
+    assert 'content-security-policy' not in kh.get('/api/json').headers
 
 
 def test_tai_filename_ascii_bo_dau_nhay_va_dieu_khien():
@@ -171,7 +222,7 @@ def test_than_tam_ghi_theo_khuc_dem_byte_thuc_va_don_dep():
     async def chay():
         qua_lon = LoiApi(413, 'tep_qua_lon', 'quá lớn')
         # đúng trần: qua, nội dung + băm + cỡ đúng, đọc lại theo khúc khớp
-        async with TL.than_tam(YeuCauGia([b'ab', b'cde']), 5, qua_lon, hau_to='.xlsx') as (tam, co, sha):
+        async with TL.than_tam(YeuCauGia([b'ab', b'cde']), 5, qua_lon, suffix='.xlsx') as (tam, co, sha):
             assert tam.suffix == '.xlsx' and co == 5
             assert sha == hashlib.sha256(b'abcde').hexdigest()
             assert b''.join(TL.cac_khuc(tam)) == b'abcde'
@@ -216,6 +267,31 @@ def test_giai_nen_zip_muc_vuot_tran_thuc_bi_bo_khong_vao_ram(tmp_path, monkeypat
     assert len(kq['bo']) == 1 and 'lớn hơn' in kq['bo'][0]['ly_do']
 
 
+def test_giai_nen_zip_tong_byte_thuc_vuot_tran_bi_bo_ca_muc_con_lai(tmp_path, monkeypatch):
+    # #1029: trần tổng giải nén đếm byte THỰC cộng dồn vào kho (check_zip chỉ xét
+    # header khai báo) — mục làm tổng vượt trần và mọi mục còn lại vào bo, không
+    # giải nén tiếp, không vào kho; trần giữ nguyên 4 GB như ZIP_MAX_TOTAL_BYTES.
+    from trung_tam import ho_so_quet as HQ
+    from trung_tam.kho_tep import KhoTep
+
+    assert HQ.CO_TONG_TRONG_ZIP == 4 * 1024 ** 3
+    monkeypatch.setattr(HQ, 'CO_TONG_TRONG_ZIP', 15)
+    goi = tmp_path / 'ho_so.zip'
+    with zipfile.ZipFile(goi, 'w', zipfile.ZIP_DEFLATED) as z:
+        for ma in ('HS1', 'HS2', 'HS3'):
+            z.writestr(f'{ma}/{ma} - GCN.pdf', b'%PDF ' + ma.encode())   # mỗi mục 8 byte thực
+    kho = KhoTep(tmp_path / 'kho')
+    kq = HQ.giai_nen_zip(goi, 'Thôn A', kho)
+    assert kq['loi'] == ''
+    assert [(d, co) for d, _sha, co in kq['tep']] == [('HS1/HS1 - GCN.pdf', 8)]
+    assert [b['ten'] for b in kq['bo']] == ['HS2/HS2 - GCN.pdf', 'HS3/HS3 - GCN.pdf']
+    assert all('tổng dung lượng giải nén' in b['ly_do'] for b in kq['bo'])
+    # bản Rust xét cùng trần tổng byte thực, cùng câu lý do
+    zip_rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/zip_ho_so_quet.rs').read_text(encoding='utf-8')
+    assert 'vuot_tran_tong(tong_thuc, co as u64, ZIP_TOI_DA_TONG)' in zip_rs
+    assert 'tổng dung lượng giải nén của ZIP vượt trần' in zip_rs
+
+
 def test_tuyen_than_lon_khong_gom_vao_ram_hai_ban():
     # #1029: 4 tuyến thân thô Python đi qua tai_len.than_tam (không request.body()),
     # Rust tep-excel / ZIP hồ sơ quét chép theo khúc (không to_bytes / read_to_end cả mục).
@@ -230,3 +306,44 @@ def test_tuyen_than_lon_khong_gom_vao_ram_hai_ban():
     assert 'read_to_end(&mut buf)' not in zip_rs and 'kho::nhan_tu_tep' in zip_rs
     kho_rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/kho.rs').read_text(encoding='utf-8')
     assert 'pub async fn nhan_tu_tep' in kho_rs
+
+
+def test_suc_khoe_giau_ban_csdl_ngoai_proxy():
+    # #1034 còn lại: ban_csdl chỉ cho nội bộ (không XFF = cap_nhat.sh gọi 127.0.0.1,
+    # hoặc XFF phần tử cuối loopback); qua Caddy từ Internet phần tử cuối là IP
+    # khách thật nên chỉ còn {ok: true}. Bản Rust xét cùng quy tắc.
+    from trung_tam.routers.suc_khoe import _is_internal
+    assert _is_internal('') and _is_internal('127.0.0.1') and _is_internal('1.2.3.4, ::1')
+    assert not _is_internal('203.0.113.9') and not _is_internal('127.0.0.1, 203.0.113.9')
+    py = (GOC / 'trung_tam/routers/suc_khoe.py').read_text(encoding='utf-8')
+    assert "return {'ok': True}" in py
+    rs = (GOC / 'rust/crates/may_chu/src/tuyen/suc_khoe.rs').read_text(encoding='utf-8')
+    assert 'fn noi_bo' in rs and 'skip_serializing_if' in rs and 'x-forwarded-for' in rs
+
+
+def test_tran_giai_nen_to_va_goi_phat_hanh(tmp_path, monkeypatch):
+    # #1029: gzip tờ bản đồ phình quá trần bị từ chối không nạp RAM; gói phát hành
+    # vượt trần mục/tổng/tỉ lệ bị từ chối trước khi ghi tệp tách. Hai bản cùng số trần.
+    import gzip
+    import json
+
+    from trung_tam import ban_do, goi_ma
+    monkeypatch.setattr(ban_do, 'TRAN_TO_GIAI_NEN', 1000)
+    phinh = gzip.compress(json.dumps({'thua': ['x' * 5000]}).encode())
+    with pytest.raises(ValueError, match='giải nén quá lớn'):
+        ban_do.mo_goi_to(phinh)
+    sha, tj = ban_do.mo_goi_to(gzip.compress(json.dumps({'thua': []}).encode()))
+    assert tj == {'thua': []}
+    goi = tmp_path / 'BaNin.zip'
+    with zipfile.ZipFile(goi, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('BaNin/PHIEN_BAN.txt', 'Mã nguồn: abc\n')
+        z.writestr('BaNin/python/python.exe', 'x' * 10000)
+    monkeypatch.setattr(goi_ma, 'TRAN_GOI_GIAI_NEN', 100)
+    with pytest.raises(goi_ma.LoiGoi, match='zip bomb'):
+        goi_ma.tach_goi(goi, tmp_path / 'ra')
+    assert not list((tmp_path / 'ra').glob('*.zip')) if (tmp_path / 'ra').exists() else True
+    # trần hai bản khớp nhau trong mã Rust
+    nhap = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/nhap.rs').read_text(encoding='utf-8')
+    tach = (GOC / 'rust/crates/banin/src/phat_hanh_goi/tach.rs').read_text(encoding='utf-8')
+    assert '64 * 1024 * 1024' in nhap and 'JSON tờ giải nén quá lớn' in nhap
+    assert 'TRAN_GOI_MUC: usize = 50000' in tach and '2 * 1024 * 1024 * 1024' in tach

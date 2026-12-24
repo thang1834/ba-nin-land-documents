@@ -26,15 +26,10 @@ def test_real_code_every_rust_route_matches_a_python_route():
     assert rust['GET', '/lam-viec/{*}'] == ('file', 'read') and rust['GET', '/api/v1/bao-cao/{id}/tai'] == ('file', 'write')
     assert rust['GET', '/api/v1/nhat-ky/xuat'] == ('write', 'write') and rust['GET', '/api/v1/toi'] == ('read', 'read')
     python_only = {(method, path) for method, path, _ in result['python_only']}
-    # Deliberately Python-only: Step 0 stays Python by decision; sheet-drive/dong-bo-sheet (#1082/#1083) wait for a later Rust
-    # port (pushing a sheet needs openpyxl autoFilter/filter-view preservation + a Drive service account; Rust has no equivalent yet);
-    # VBDLIS progress POST/GET + CSV export (#1080) are Python-first, no Rust route enabled
-    assert python_only == {('POST', '/api/v1/dia-ban/{id_}/buoc-0'),
-                           ('GET', '/api/v1/dia-ban/{id_}/ban-do/sheet-drive'),
-                           ('POST', '/api/v1/dia-ban/{id_}/ban-do/dong-bo-sheet'),
-                           ('POST', '/api/v1/dia-ban/{id_}/vbdlis/tien-do'),
-                           ('GET', '/api/v1/dia-ban/{id_}/vbdlis/tien-do'),
-                           ('GET', '/api/v1/dia-ban/{id_}/vbdlis/tien-do/xuat')}
+    # Deliberately Python-only: Step 0 stays Python by decision. VBDLIS progress (slice 2) and
+    # sheet-drive/dong-bo-sheet (slice 3, 24/12/2026) got Rust ports registered CHI_DICH_DANH-only,
+    # so production still runs Python until named switch lines enable them.
+    assert python_only == {('POST', '/api/v1/dia-ban/{id_}/buoc-0')}
     assert rust['POST', '/api/v1/tiep-nhan/{id}/trang'] == ('write', 'write')        # phase C1b: deliberately unlike Python, still defaults to Python
     # Rust-only routes (no Python twin): counted separately, not drift
     assert [(group, method, path) for group, method, path, _ in result['rust_only']] == [
@@ -46,7 +41,7 @@ def test_real_code_every_rust_route_matches_a_python_route():
     assert dem_tuyen.summary(result).splitlines()[-1] == 'Tuyến Rust không khớp tuyến Python nào: 0'
 
 
-APP_SOURCE = 'from trung_tam.routers import a, b\nCAC_ROUTER = (a, b)\ndef tao():\n    for m in CAC_ROUTER:\n        app.include_router(m.router)\n'
+APP_SOURCE = 'from trung_tam.routers import a, b\nROUTERS = (a, b)\ndef tao():\n    for m in ROUTERS:\n        app.include_router(m.router)\n'
 ROUTER_A = ("router = APIRouter(prefix='/api/v1')\n@router.get('/x/{id_}')\ndef x(): pass\n@router.put('/x/{id_}/quyen/{ma:path}')\n"
             "async def q(): pass\n@router.post('/chi-python')\ndef c(): pass\n")
 ROUTER_B = "router = APIRouter()\n@router.api_route('/lam-viec/{duong:path}', methods=['GET', 'HEAD'], include_in_schema=False)\ndef w(): pass\n"
@@ -87,7 +82,7 @@ def test_fake_tree_counts_and_matches_by_method_and_path(tmp_path):
     ({'a': ROUTER_A + "@router.head('/x/{id_}')\ndef h(): pass\n"}, 'decorator tuyến dạng lạ'),
     ({'a': ROUTER_A + "@router.websocket('/ws')\ndef ws(): pass\n"}, 'websocket'),
     ({'a': ROUTER_A + "router.add_api_route('/y', y)\n"}, 'add_api_route'),
-    ({'app_source': APP_SOURCE.replace('(a, b)', '(a,)')}, 'không nằm trong ung_dung.CAC_ROUTER'),
+    ({'app_source': APP_SOURCE.replace('(a, b)', '(a,)')}, 'không nằm trong ung_dung.ROUTERS'),
     ({'app_source': APP_SOURCE.replace('m.router)', "m.router, prefix='/v2')")}, 'include_router có tham số thêm'),
     ({'b': ROUTER_B + "@router.get('/lam-viec/{khac}')\ndef k(): pass\n"}, 'khai hai lần'),
 ])

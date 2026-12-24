@@ -59,7 +59,7 @@ M = loi_rust.nap()
 if M is None or not hasattr(M, 'buoc4_doc_ho_so'):
     sys.exit('cần BANIN_LOI_RUST_TEP trỏ tới banin_loi đã dựng (cargo build --release -p banin_loi_py)')
 NHUONG = (TypeError, UnicodeEncodeError, M.KhongChac, M.PanicException)
-COT = DG.GCN_FIELDS + DG.NGUOI_FIELDS
+COT = DG.GCN_FIELDS + DG.PERSON_FIELDS
 
 
 def nfc(s):
@@ -105,7 +105,7 @@ def bo_chuan():
         except (SystemExit, Exception):  # noqa: BLE001 — bảng hỏng / mẫu cũ: bỏ phiên
             continue
         js = {p.parent.name: p for p in ingest.tim_json_ho_so(d)}
-        chuan = {ma: c for ma, c in DG.rows_to_chuan(dong).items() if ma in js}
+        chuan = {ma: c for ma, c in DG.rows_to_benchmark(dong).items() if ma in js}
         if chuan:
             don_vi = (json_doc(d / 'manifest.json') if (d / 'manifest.json').exists() else {}).get('don_vi')
             ra.append((d, don_vi, chuan, {ma: js[ma] for ma in chuan}, {r['_id']: r for r in dong if r.get('_id')}))
@@ -113,7 +113,7 @@ def bo_chuan():
 
 
 def dong_cham(diem):
-    return {k: (v['dung'], v['dung'] + v['sai'] + v['thieu']) for k, v in diem.items()}
+    return {k: (v['correct'], v['correct'] + v['wrong'] + v['missing']) for k, v in diem.items()}
 
 
 # ---------------------------------------------------------------- đọc trường
@@ -146,11 +146,11 @@ def phan_doc(phien):
                 rs = py_fn(ma, tl_du, files, id_dau, False)
             t_rs += time.perf_counter() - t
             import buoc4_rust
-            lech.update(buoc4_rust.so_ho_so(kq, rs))
+            lech.update(buoc4_rust.diff_record(kq, rs))
             rows_py += kq[3]
             rows_rs += rs[3]
         for rows, tong in ((rows_py, tong_py), (rows_rs, tong_rs)):
-            for k, (dung, co) in dong_cham(DG.cham(chuan, rows)[0]).items():
+            for k, (dung, co) in dong_cham(DG.score(chuan, rows)[0]).items():
                 tong[k, 'dung'] += dung
                 tong[k, 'co'] += co
     validate.dat_don_vi(None)
@@ -187,7 +187,7 @@ def phan_khung(phien):
     random.Random(7).shuffle(ds)
     ds = ds[:A.so_ho_so]
     py_khung = getattr(toa_do.khung_dong, '__wrapped__', toa_do.khung_dong)
-    rs_khung = ocr_rust.chon_khung_dong(py_khung, m=M, che_do='1', td=toa_do.khung_dong.__globals__)
+    rs_khung = ocr_rust.chon_khung_dong(py_khung, m=M, mode='1', namespace=toa_do.khung_dong.__globals__)
     py_gan = getattr(toa_do._gan_o, '__wrapped__', toa_do._gan_o)
     t = Counter()
     hop = Counter()
@@ -205,9 +205,9 @@ def phan_khung(phien):
         if not nap:                                         # nạp mô hình hai bên trước khi đo (khởi tạo ~1 s)
             py_khung(anh[0][2])
             rs_khung(anh[0][2])
-            if not ocr_rust._may.get('tra'):
+            if not ocr_rust._reader.get('result'):
                 sys.exit('không nạp được RapidOCR bản Rust (xem log loi_rust)')
-            print(f"RapidOCR Rust: {ocr_rust._may['tra']}")
+            print(f"RapidOCR Rust: {ocr_rust._reader['result']}")
             nap = True
         trang_py, trang_rs = {}, {}
         for doc, pg, img in anh:

@@ -14,18 +14,30 @@
 //! việc…) thì mở lại sau [`NGHI_MO_LAI`] giây bằng kết nối mới, làn dài chạy tiếp (= `LanNgan` của bản Python: tiến trình con làn
 //! ngắn chết thì mở lại, tiến trình chính chạy tiếp).
 //!
-//! Thân việc (dựng vùng tạm, gọi Bước 1 / 2 / 5, áp kết quả về CSDL và kho tệp) CHƯA có bản Rust: mọi loại giao lại cho bản Python của
-//! đúng việc đó (`python -m trung_tam.lam_viec --viec <id> --lan <lần nhận>` — cùng hàm `lam_da_nhan`, CSDL + kho tệp như khi bản Python
-//! tự nhận). Loại nào có bản Rust sau này thì thêm vào [`lam`]; còn dạng chưa chắc thì vẫn giao Python.
+//! Thân việc: hai loại nhỏ đã có bản Rust trong [`lam`] — `xoa_anh` (= `tiep_nhan.lam_xoa_anh`: xóa từng tệp dưới khóa giao dịch
+//! `tep:<sha256>`, trừ tệp đã có lại dòng `tep`, một tệp hỏng không chặn tệp sau, còn tệp hỏng thì báo lỗi xin thử lại đúng câu bản
+//! Python, xong thì xóa việc khỏi bảng) và `sheet_bcn` (= `tien_do_bao_cao_ngay.lam_dong_bo`: đưa file Báo cáo ngày lên Google Sheet
+//! bằng phần Sheet sẵn có `kho_drive::sheet::mo::bao_cao_ngay` như lượt lịch 23:00, lỗi Drive chỉ ghi một dòng, giao dịch cuối lấy
+//! khóa file địa bàn trước khi xóa việc rồi đọc lại sha256 — file đổi trong lúc đưa thì xếp lượt mới; chưa nối Drive thì xong không
+//! đưa; dạng phần Sheet nhường — file đã rời bộ đệm, token Drive đọc hỏng — thì giao cả việc cho bản Python như dưới). Sáu loại còn
+//! lại (dựng vùng tạm, gọi Bước 1 / 2 / 5, ghi sổ nền, đọc bìa, dò thẻ GT) chưa có bản Rust: giao lại cho bản Python của đúng việc đó
+//! (`python -m trung_tam.lam_viec --viec <id> --lan <lần nhận>` — cùng hàm `lam_da_nhan`, CSDL + kho tệp như khi bản Python tự nhận).
+//! Loại nào có bản Rust sau này thì thêm vào [`lam`]; còn dạng chưa chắc thì vẫn giao Python. Tín hiệu dừng tới giữa thân việc bản
+//! Rust: xét cờ dừng giữa các tệp / trước và sau lượt đưa Sheet / trước giao dịch cuối, rồi trả việc về hàng như đường Python.
 
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use kho_drive::kho::Kho;
+use kho_drive::sheet::{LoiSheet, mo};
+use serde_json::Value;
 use sqlx::{Connection, PgConnection};
 use tokio::sync::watch;
 
-use super::{DongLenh, Kq, NHUONG, Thoat, Tuy, doc_dong_lenh};
+use super::{DongLenh, Kq, NHUONG, Thoat, Tuy, doc_dong_lenh, lich_nen};
+use crate::tuyen::bao_cao_ngay::DUONG;
 pub use crate::viec_chung::DaNhan;
 use crate::viec_chung::{self, PhatViec};
 
@@ -60,11 +72,12 @@ macro_rules! gio {
     };
 }
 
-/// dong_bo.phat(phiên, 'sua', 'viec', id, dia_ban_id, viec.ra_viec(v)) sau khi ghi: dựng dict của ra_viec ngay trong CSDL (giờ như
-/// `isoformat()` theo múi của phiên, bỏ phần giây lẻ khi bằng 0; tham_so / ket_qua chép nguyên JSONB).
+/// dong_bo.phat(phiên, $2, 'viec', id, dia_ban_id, viec.ra_viec(v)) sau khi ghi ($2 = 'sua', riêng việc vừa xếp là 'them' như
+/// viec.tao): dựng dict của ra_viec ngay trong CSDL (giờ như `isoformat()` theo múi của phiên, bỏ phần giây lẻ khi bằng 0;
+/// tham_so / ket_qua chép nguyên JSONB).
 const PHAT_VIEC: &str = concat!(
     "INSERT INTO su_kien (dia_ban_id, loai, doi_tuong, doi_tuong_id, du_lieu)
-     SELECT dia_ban_id, 'sua', 'viec', id::text, jsonb_build_object(
+     SELECT dia_ban_id, $2, 'viec', id::text, jsonb_build_object(
         'id', id, 'dia_ban_id', dia_ban_id, 'phien_ocr_id', phien_ocr_id, 'loai', loai, 'khoa_trung', khoa_trung,
         'tham_so', tham_so, 'trang_thai', trang_thai, 'tien_do', tien_do, 'thong_bao', thong_bao, 'ket_qua', ket_qua, 'loi', loi,
         'nguoi_tao_id', nguoi_tao_id, 'thiet_bi_nhan_id', thiet_bi_nhan_id, 'lan_nhan', so_lan_nhan,
@@ -323,70 +336,58 @@ async fn tra_lai(kn: &mut PgConnection, v: &DaNhan) -> Result<bool, sqlx::Error>
 }
 
 async fn phat(kn: &mut PgConnection, id: i64) -> Result<(), sqlx::Error> {
+    phat_loai(kn, id, "sua").await
+}
+
+async fn phat_loai(kn: &mut PgConnection, id: i64, loai: &str) -> Result<(), sqlx::Error> {
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(crate::tuyen_ghi::KHOA_SU_KIEN)
         .execute(&mut *kn)
         .await?;
-    sqlx::query(PHAT_VIEC).bind(id).execute(&mut *kn).await?;
+    sqlx::query(PHAT_VIEC).bind(id).bind(loai).execute(&mut *kn).await?;
     Ok(())
 }
 
-/// Làm một việc đã nhận. Chưa loại nào có bản Rust: giao bản Python của đúng việc đó (BANIN_VIEC_PYTHON, mặc định `python3`), chờ xong.
-/// Bản Python tự kiểm máy còn giữ việc, tự báo xong / lỗi; nó chết giữa chừng thì việc hết hạn thuê rồi được nhận lại như khi bản Python
-/// tự chạy vòng. Tín hiệu dừng tới (trước hay trong lúc làm): chờ nó thoát (tối đa CHO_CON_GIAY giây rồi giết), trả việc về hàng nếu
-/// còn giữ — kể cả khi nó chết vì tín hiệu trước lúc cờ dừng bật (chờ cờ tối đa CHO_CO_DUNG_GIAY giây).
+/// Kết quả thân việc bản Rust (= chuỗi lam_da_nhan của bản Python trả, cộng hai dạng riêng của vòng này).
+enum KqThan {
+    Xong,
+    Loi,
+    /// Máy không còn giữ việc (viec._dang_giu ném LoiApi): bỏ kết quả, không ghi gì thêm.
+    MatViec,
+    /// Dạng chưa chắc làm trùng, chưa ghi gì: giao cả việc cho bản Python như sáu loại chưa có bản Rust.
+    GiaoPython(String),
+    /// Cờ dừng bật giữa chừng: thôi làm, trả việc về hàng ở cuối [`lam`] như đường Python.
+    Dung,
+}
+
+/// Làm một việc đã nhận: `xoa_anh` / `sheet_bcn` làm bằng thân bản Rust, loại còn lại (và dạng thân bản Rust nhường) giao bản Python
+/// của đúng việc đó. Tín hiệu dừng tới (trước hay trong lúc làm): thân bản Rust xét cờ giữa các bước, đường Python chờ tiến trình con
+/// thoát; rồi trả việc về hàng nếu còn giữ.
 async fn lam(v: &DaNhan, kn: &mut PgConnection, dung: &mut watch::Receiver<bool>) -> Kq<()> {
     eprintln!("lam-viec: nhận việc {} loại {} (lần {})", v.id, v.loai, v.lan_nhan);
-    let da_dung = *dung.borrow();
-    if !da_dung {
-        let python = std::env::var("BANIN_VIEC_PYTHON")
-            .ok()
-            .filter(|p| !p.is_empty())
-            .unwrap_or_else(|| "python3".into());
-        let mut con = tokio::process::Command::new(&python)
-            .args([
-                "-m",
-                "trung_tam.lam_viec",
-                "--viec",
-                &v.id.to_string(),
-                "--lan",
-                &v.lan_nhan.to_string(),
-            ])
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|e| Thoat::Hong(format!("không chạy được {python}: {:?}", e.kind())))?;
-        let ma = tokio::select! {
-            ma = con.wait() => ma,
-            // khối async riêng: bỏ Ref của watch ngay (giữ qua lần chờ dưới thì làn kia không báo dừng được)
-            _ = async { let _ = dung.wait_for(|d| *d).await; } => {
-                match tokio::time::timeout(Duration::from_secs(CHO_CON_GIAY), con.wait()).await {
-                    Ok(ma) => ma,
-                    Err(_) => {
-                        let _ = con.start_kill();
-                        con.wait().await
-                    }
+    if !*dung.borrow() {
+        let than = match v.loai.as_str() {
+            "xoa_anh" => Some(lam_xoa_anh(kn, v, dung).await?),
+            "sheet_bcn" => Some(lam_sheet_bcn(kn, v, dung).await?),
+            _ => None,
+        };
+        match than {
+            Some(KqThan::Xong) => eprintln!("lam-viec: việc {}: xong", v.id),
+            Some(KqThan::Loi) => eprintln!("lam-viec: việc {}: loi", v.id),
+            Some(KqThan::MatViec) => {
+                eprintln!("lam-viec: việc {}: máy này không còn giữ việc đó — bỏ kết quả", v.id)
+            }
+            Some(KqThan::Dung) => {}
+            Some(KqThan::GiaoPython(vi)) => {
+                eprintln!("lam-viec: việc {} loại {} để bản Python làm ({vi})", v.id, v.loai);
+                if !*dung.borrow() {
+                    lam_python(v, dung).await?;
                 }
             }
-        }
-        .map_err(|e| Thoat::Hong(format!("chờ {python} hỏng: {:?}", e.kind())))?;
-        if chet_vi_tin_hieu(&ma) {
-            // tín hiệu dừng của dịch vụ có thể tới tiến trình con (chết ngay, chưa kịp tự trả việc) trước khi cờ `dung` bật — chờ cờ một
-            // lúc để còn trả việc ở dưới, không để việc treo tới hết thuê
-            let _ = tokio::time::timeout(Duration::from_secs(CHO_CO_DUNG_GIAY), async {
-                let _ = dung.wait_for(|d| *d).await;
-            })
-            .await;
-        }
-        if !ma.success() {
-            eprintln!(
-                "lam-viec: việc {}: bản Python thoát {} — việc hết hạn thuê thì được nhận lại",
-                v.id,
-                ma.code().map_or_else(|| "do tín hiệu".to_string(), |c| format!("mã {c}"))
-            );
+            None => lam_python(v, dung).await?,
         }
     }
-    let da_dung = *dung.borrow();
-    if da_dung {
+    if *dung.borrow() {
         match tra_lai(kn, v).await {
             Ok(true) => eprintln!("lam-viec: việc {}: dừng giữa chừng — đã trả về hàng đợi", v.id),
             Ok(false) => {}
@@ -394,6 +395,386 @@ async fn lam(v: &DaNhan, kn: &mut PgConnection, dung: &mut watch::Receiver<bool>
         }
     }
     Ok(())
+}
+
+/// Giao một việc đã nhận cho bản Python của đúng việc đó (BANIN_VIEC_PYTHON, mặc định `python3`), chờ xong. Bản Python tự kiểm máy
+/// còn giữ việc, tự báo xong / lỗi; nó chết giữa chừng thì việc hết hạn thuê rồi được nhận lại như khi bản Python tự chạy vòng. Tín
+/// hiệu dừng tới trong lúc làm: chờ nó thoát (tối đa CHO_CON_GIAY giây rồi giết) — kể cả khi nó chết vì tín hiệu trước lúc cờ dừng bật
+/// (chờ cờ tối đa CHO_CO_DUNG_GIAY giây); trả việc về hàng ở cuối [`lam`].
+async fn lam_python(v: &DaNhan, dung: &mut watch::Receiver<bool>) -> Kq<()> {
+    let python = std::env::var("BANIN_VIEC_PYTHON")
+        .ok()
+        .filter(|p| !p.is_empty())
+        .unwrap_or_else(|| "python3".into());
+    let mut con = tokio::process::Command::new(&python)
+        .args([
+            "-m",
+            "trung_tam.lam_viec",
+            "--viec",
+            &v.id.to_string(),
+            "--lan",
+            &v.lan_nhan.to_string(),
+        ])
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| Thoat::Hong(format!("không chạy được {python}: {:?}", e.kind())))?;
+    let ma = tokio::select! {
+        ma = con.wait() => ma,
+        // khối async riêng: bỏ Ref của watch ngay (giữ qua lần chờ dưới thì làn kia không báo dừng được)
+        _ = async { let _ = dung.wait_for(|d| *d).await; } => {
+            match tokio::time::timeout(Duration::from_secs(CHO_CON_GIAY), con.wait()).await {
+                Ok(ma) => ma,
+                Err(_) => {
+                    let _ = con.start_kill();
+                    con.wait().await
+                }
+            }
+        }
+    }
+    .map_err(|e| Thoat::Hong(format!("chờ {python} hỏng: {:?}", e.kind())))?;
+    if chet_vi_tin_hieu(&ma) {
+        // tín hiệu dừng của dịch vụ có thể tới tiến trình con (chết ngay, chưa kịp tự trả việc) trước khi cờ `dung` bật — chờ cờ một
+        // lúc để cuối lam() còn trả việc, không để việc treo tới hết thuê
+        let _ = tokio::time::timeout(Duration::from_secs(CHO_CO_DUNG_GIAY), async {
+            let _ = dung.wait_for(|d| *d).await;
+        })
+        .await;
+    }
+    if !ma.success() {
+        eprintln!(
+            "lam-viec: việc {}: bản Python thoát {} — việc hết hạn thuê thì được nhận lại",
+            v.id,
+            ma.code().map_or_else(|| "do tín hiệu".to_string(), |c| format!("mã {c}"))
+        );
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------------------------------------------------------ thân việc bản Rust
+/// Gốc kho tệp của thân việc (TRUNG_TAM_KHO_TEP như CauHinh của bản Python — lam_vong đã nhường khi thiếu; đường dẫn tương đối vẫn
+/// dùng được như KhoTep).
+fn goc_kho() -> Option<PathBuf> {
+    crate::cau_hinh::lay("TRUNG_TAM_KHO_TEP").map(PathBuf::from)
+}
+
+/// Giao dịch cuối báo lỗi xin thử lại (viec.bao_loi thu_lai=True) trong một giao dịch riêng như bản Python. Lỗi CSDL ở đây bản Python
+/// không bắt (việc treo tới hết thuê, làn việc chết rồi mở lại) → Thoat::Hong.
+async fn bao_loi(kn: &mut PgConnection, v: &DaNhan, cau: &str) -> Kq<KqThan> {
+    let mut gd = kn
+        .begin()
+        .await
+        .map_err(|e| Thoat::Hong(format!("việc {}: báo lỗi hỏng: {}", v.id, super::loai_loi(&e))))?;
+    let con_giu = viec_chung::bao_loi_thu_lai(&mut Nen(&mut gd), v.id, v.lan_nhan, cau)
+        .await
+        .map_err(|e| Thoat::Hong(format!("việc {}: báo lỗi hỏng: {}", v.id, super::loai_loi(&e))))?;
+    gd.commit()
+        .await
+        .map_err(|e| Thoat::Hong(format!("việc {}: báo lỗi hỏng: {}", v.id, super::loai_loi(&e))))?;
+    Ok(if con_giu { KqThan::Loi } else { KqThan::MatViec })
+}
+
+/// Giao dịch cuối báo xong rồi xóa việc (p.delete(viec.xong(...))) trong một giao dịch riêng như bản Python.
+async fn xong_va_xoa(kn: &mut PgConnection, v: &DaNhan) -> Kq<KqThan> {
+    let mut gd = kn
+        .begin()
+        .await
+        .map_err(|e| Thoat::Hong(format!("việc {}: báo xong hỏng: {}", v.id, super::loai_loi(&e))))?;
+    let con_giu = viec_chung::xong_va_xoa(&mut Nen(&mut gd), v.id, v.lan_nhan)
+        .await
+        .map_err(|e| Thoat::Hong(format!("việc {}: báo xong hỏng: {}", v.id, super::loai_loi(&e))))?;
+    gd.commit()
+        .await
+        .map_err(|e| Thoat::Hong(format!("việc {}: báo xong hỏng: {}", v.id, super::loai_loi(&e))))?;
+    Ok(if con_giu { KqThan::Xong } else { KqThan::MatViec })
+}
+
+/// tiep_nhan.lam_xoa_anh đọc tham_so: `[s for s in ((v.tham_so or {}).get('sha256') or []) if isinstance(s, str)]` — dạng bản Python
+/// ném lỗi không lường (tham_so / sha256 là số, đúng, danh sách có phần tử, dict không rỗng ở chỗ không lấy .get được…) → None
+/// (hong = -1 của bản Python); chuỗi thì từng ký tự, dict thì từng khóa, như vòng for của bản Python.
+fn cac_sha_xoa(tham_so: &Value) -> Option<Vec<String>> {
+    fn rong(x: &Value) -> bool {
+        match x {
+            Value::Null | Value::Bool(false) => true,
+            Value::Number(n) => n.as_f64() == Some(0.0),
+            Value::String(s) => s.is_empty(),
+            Value::Array(d) => d.is_empty(),
+            Value::Object(d) => d.is_empty(),
+            Value::Bool(true) => false,
+        }
+    }
+    let ds = match tham_so {
+        Value::Object(d) => match d.get("sha256") {
+            None => return Some(Vec::new()),
+            Some(x) => x,
+        },
+        x if rong(x) => return Some(Vec::new()),
+        _ => return None,
+    };
+    if rong(ds) {
+        return Some(Vec::new());
+    }
+    match ds {
+        Value::Array(d) => Some(d.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()),
+        Value::String(s) => Some(s.chars().map(|c| c.to_string()).collect()),
+        Value::Object(d) => Some(d.keys().cloned().collect()),
+        _ => None,
+    }
+}
+
+/// tiep_nhan.xoa_tep_anh + xoa_lam_ro: xóa tệp kho `sha` cùng các bản làm rõ `.lam_ro_gt/<2 ký tự>/<sha>_*.jpg`; tệp không còn thì
+/// thôi (unlink missing_ok), sha256 không phải 64 hex thường (KhoTep.duong ValueError) hay xóa hỏng (OSError) → Err.
+fn xoa_tep_anh(goc: &Path, sha: &str) -> Result<(), ()> {
+    if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return Err(());
+    }
+    let xoa = |p: &Path| match std::fs::remove_file(p) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(()),
+    };
+    xoa(&goc.join(&sha[..2]).join(&sha[2..4]).join(sha))?;
+    // Path.glob của bản Python nuốt lỗi đọc thư mục (chưa có thư mục làm rõ là thường)
+    if let Ok(cac) = std::fs::read_dir(goc.join(".lam_ro_gt").join(&sha[..2])) {
+        let dau = format!("{sha}_");
+        for e in cac.flatten() {
+            let ten = e.file_name();
+            let ten = ten.to_string_lossy();
+            if ten.starts_with(&dau) && ten.ends_with(".jpg") {
+                xoa(&e.path())?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// tiep_nhan.xoa_tep_neu_bo: một giao dịch riêng giữ khóa `tep:<sha256>` (tiep_nhan.khoa_tep) từ lúc xét dòng `tep` tới lúc xóa
+/// xong tệp — ảnh cùng nội dung đang gửi lại thì chờ, thấy dòng `tep` thì giữ tệp. → Ok(true) đã xóa / giữ, Ok(false) tệp xóa hỏng
+/// (giao dịch bỏ như bản Python), Err lỗi CSDL không lường.
+async fn xoa_tep_neu_bo(kn: &mut PgConnection, goc: &Path, sha: &str) -> Result<bool, sqlx::Error> {
+    let mut gd = kn.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(super::khoa_chung::so(&["tep", sha]))
+        .execute(&mut *gd)
+        .await?;
+    let con: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tep WHERE sha256 = $1)")
+        .bind(sha)
+        .fetch_one(&mut *gd)
+        .await?;
+    if !con {
+        let (goc, sha) = (goc.to_path_buf(), sha.to_string());
+        match tokio::task::spawn_blocking(move || xoa_tep_anh(&goc, &sha)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(())) => {
+                let _ = gd.rollback().await;
+                return Ok(false);
+            }
+            // luồng xóa chết bất ngờ: như lỗi không lường của bản Python (hong = -1 ở nơi gọi)
+            Err(_) => return Err(sqlx::Error::Io(std::io::Error::other("luồng xóa ảnh chết"))),
+        }
+    }
+    gd.commit().await?;
+    Ok(true)
+}
+
+/// tiep_nhan.lam_xoa_anh: xóa từng tệp của tham_so.sha256 (trừ tệp đã có lại dòng `tep`), một tệp hỏng không chặn tệp sau; còn tệp
+/// hỏng / lỗi không lường → báo lỗi xin thử lại đúng câu bản Python; xong → xóa việc khỏi bảng.
+async fn lam_xoa_anh(kn: &mut PgConnection, v: &DaNhan, dung: &watch::Receiver<bool>) -> Kq<KqThan> {
+    let Some(goc) = goc_kho() else {
+        return Ok(KqThan::GiaoPython("thiếu TRUNG_TAM_KHO_TEP".into()));
+    };
+    // hong: số tệp xóa hỏng; -1 = lỗi không lường (CSDL…), như bản Python
+    let mut hong: i64 = 0;
+    let doc: Result<Option<Value>, sqlx::Error> = sqlx::query_scalar("SELECT tham_so FROM viec WHERE id = $1")
+        .bind(v.id)
+        .fetch_optional(&mut *kn)
+        .await;
+    let cac = match doc {
+        Ok(None) => Vec::new(), // việc không còn: giao dịch cuối báo mất việc như viec.xong của bản Python
+        Ok(Some(ts)) => match cac_sha_xoa(&ts) {
+            Some(cac) => cac,
+            None => {
+                hong = -1;
+                Vec::new()
+            }
+        },
+        Err(_) => {
+            hong = -1;
+            Vec::new()
+        }
+    };
+    if hong == 0 {
+        for sha in &cac {
+            if *dung.borrow() {
+                return Ok(KqThan::Dung);
+            }
+            match xoa_tep_neu_bo(kn, &goc, sha).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    eprintln!(
+                        "lam-viec: không xóa được ảnh đã dọn {}…, việc {}",
+                        sha.chars().take(12).collect::<String>(),
+                        v.id
+                    );
+                    hong += 1;
+                }
+                Err(_) => {
+                    hong = -1;
+                    break;
+                }
+            }
+        }
+    }
+    if *dung.borrow() {
+        return Ok(KqThan::Dung);
+    }
+    if hong != 0 {
+        let cau = if hong < 0 {
+            "Máy chủ gặp lỗi khi xóa ảnh đã dọn khỏi đĩa — báo quản trị viên.".to_string()
+        } else {
+            format!("Máy chủ không xóa được {hong} tệp ảnh đã dọn khỏi đĩa — báo quản trị viên (docs/loi-thuong-gap.md).")
+        };
+        return bao_loi(kn, v, &cau).await;
+    }
+    xong_va_xoa(kn, v).await
+}
+
+/// tien_do_bao_cao_ngay._sha_bcn: sha256 file Báo cáo ngày hiện có của địa bàn, chưa có file → None.
+async fn sha_bcn(kn: &mut PgConnection, dia_ban_id: i64) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT t.sha256 FROM tep_dia_ban f JOIN tep t ON t.id = f.tep_id WHERE f.dia_ban_id = $1 AND f.duong = $2 LIMIT 1")
+        .bind(dia_ban_id)
+        .bind(DUONG)
+        .fetch_optional(&mut *kn)
+        .await
+}
+
+/// tien_do_bao_cao_ngay.hen_dong_bo trong giao dịch cuối: xếp lượt sheet_bcn mới (khoa_trung sheet_bcn:<id>); đã có việc mở
+/// (viec.tao ném DA_CO) → thôi. Lỗi khác → Err (giao dịch cuối bỏ cả như bản Python).
+async fn hen_sheet_bcn(kn: &mut PgConnection, dia_ban_id: i64) -> Result<(), sqlx::Error> {
+    sqlx::query("SAVEPOINT hen_sheet_bcn").execute(&mut *kn).await?;
+    let them: Result<i64, sqlx::Error> = sqlx::query_scalar(
+        "INSERT INTO viec (dia_ban_id, loai, tham_so, khoa_trung) VALUES ($1, 'sheet_bcn', '{}'::jsonb, $2) RETURNING id",
+    )
+    .bind(dia_ban_id)
+    .bind(format!("sheet_bcn:{dia_ban_id}"))
+    .fetch_one(&mut *kn)
+    .await;
+    match them {
+        Ok(id) => {
+            sqlx::query("RELEASE SAVEPOINT hen_sheet_bcn").execute(&mut *kn).await?;
+            phat_loai(kn, id, "them").await
+        }
+        Err(e) => {
+            sqlx::query("ROLLBACK TO SAVEPOINT hen_sheet_bcn").execute(&mut *kn).await?;
+            sqlx::query("RELEASE SAVEPOINT hen_sheet_bcn").execute(&mut *kn).await?;
+            let da_co: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM viec WHERE dia_ban_id = $1 AND khoa_trung = $2 AND trang_thai IN ('cho', 'dang_lam'))",
+            )
+            .bind(dia_ban_id)
+            .bind(format!("sheet_bcn:{dia_ban_id}"))
+            .fetch_one(&mut *kn)
+            .await?;
+            if da_co { Ok(()) } else { Err(e) }
+        }
+    }
+}
+
+/// tien_do_bao_cao_ngay.lam_dong_bo: đưa file Báo cáo ngày lên Google Sheet (dong_bo_nen — lỗi Drive chỉ ghi một dòng, lượt sau hay
+/// nút Mở trên Google Sheets đưa lại), rồi xóa việc khỏi bảng; file đổi trong lúc đưa → xếp lượt mới. Chưa nối Drive
+/// (TRUNG_TAM_KHO_DRIVE_TOKEN) thì không đưa, không xếp lượt mới, việc vẫn xong như bản Python.
+async fn lam_sheet_bcn(kn: &mut PgConnection, v: &DaNhan, dung: &watch::Receiver<bool>) -> Kq<KqThan> {
+    let Some(goc) = goc_kho() else {
+        return Ok(KqThan::GiaoPython("thiếu TRUNG_TAM_KHO_TEP".into()));
+    };
+    // đọc địa bàn của việc + sha256 lúc bắt đầu (lỗi không lường ở bước chuẩn bị → báo lỗi xin thử lại như bản Python)
+    let doc: Result<Option<(i64, Option<String>)>, sqlx::Error> = sqlx::query_as(
+        "SELECT v.dia_ban_id, (SELECT t.sha256 FROM tep_dia_ban f JOIN tep t ON t.id = f.tep_id
+          WHERE f.dia_ban_id = v.dia_ban_id AND f.duong = $2 LIMIT 1)
+           FROM viec v WHERE v.id = $1",
+    )
+    .bind(v.id)
+    .bind(DUONG)
+    .fetch_optional(&mut *kn)
+    .await;
+    let (dia_ban_id, sha_dau) = match doc {
+        Ok(Some(x)) => (Some(x.0), x.1),
+        Ok(None) => (None, None), // việc không còn: giao dịch cuối báo mất việc như viec.xong của bản Python
+        Err(_) => {
+            return bao_loi(kn, v, "Máy chủ gặp lỗi khi đưa Báo cáo ngày lên Google Sheet — báo quản trị viên.").await;
+        }
+    };
+    let token = crate::cau_hinh::lay("TRUNG_TAM_KHO_DRIVE_TOKEN").map(PathBuf::from);
+    let co_drive = token.is_some();
+    if let (Some(id), Some(tep_token)) = (dia_ban_id, &token) {
+        if *dung.borrow() {
+            return Ok(KqThan::Dung);
+        }
+        // dựng Drive / token hỏng: bản Python nuốt lỗi trong dong_bo_nen rồi vẫn xong việc — giao cả việc cho nó làm đúng vậy
+        let Some(dr) = lich_nen::drive(tep_token) else {
+            return Ok(KqThan::GiaoPython("không dựng được Drive / token".into()));
+        };
+        let Some(url) = crate::cau_hinh::lay("TRUNG_TAM_DB_URL") else {
+            return Ok(KqThan::GiaoPython("thiếu TRUNG_TAM_DB_URL".into()));
+        };
+        // dong_bo_nen đọc lại file + tên xã lúc đưa; lỗi ở đây chỉ ghi log như bản Python, việc vẫn xong
+        let doc_lai = async {
+            let sha = sha_bcn(kn, id).await?;
+            let ten_xa: Option<String> = sqlx::query_scalar("SELECT ten_xa FROM dia_ban WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&mut *kn)
+                .await?;
+            Ok::<_, sqlx::Error>((sha, ten_xa.unwrap_or_default()))
+        }
+        .await;
+        match doc_lai {
+            Ok((Some(sha), ten_xa)) => {
+                match mo::bao_cao_ngay(&url, kn, &dr, &Kho::moi(&goc), id, &ten_xa, DUONG, sha).await {
+                    Ok(_) => {}
+                    // dạng phần Sheet nhường (file đã rời bộ đệm — bản Python tải lại từ Drive, sha256 lạ…), chưa ghi gì lên
+                    // Drive: giao cả việc cho bản Python
+                    Err(LoiSheet::Nhuong(vi)) => return Ok(KqThan::GiaoPython(vi)),
+                    // chỉ lớp lỗi (phần sau có thể mang thân trả lời của Drive), như lich_nen
+                    Err(LoiSheet::Loi(s)) => eprintln!(
+                        "lam-viec: không đưa được file Báo cáo ngày của địa bàn {id} lên Google Sheet ({})",
+                        s.split(':').next().unwrap_or_default()
+                    ),
+                }
+            }
+            Ok((None, _)) => {} // chưa có file báo cáo: dong_bo_nen không đưa gì
+            Err(e) => eprintln!(
+                "lam-viec: không đưa được file Báo cáo ngày của địa bàn {id} lên Google Sheet ({})",
+                super::loai_loi(&e)
+            ),
+        }
+    }
+    if *dung.borrow() {
+        return Ok(KqThan::Dung);
+    }
+    // giao dịch cuối: khóa file của địa bàn (_khoa) TRƯỚC khi xóa việc và đọc lại sha256 — yêu cầu đang ghi file (giữ _khoa, đã
+    // thấy việc này còn mở nên không xếp) commit xong thì mới đọc, không bỏ sót bản của nó
+    let hong = |e: sqlx::Error| Thoat::Hong(format!("việc {}: giao dịch cuối hỏng: {}", v.id, super::loai_loi(&e)));
+    let mut gd = kn.begin().await.map_err(hong)?;
+    if let Some(id) = dia_ban_id {
+        // tien_do_bao_cao_ngay._khoa: KHOA_BAO_CAO_NGAY kèm id địa bàn, hai số int4
+        sqlx::query("SELECT pg_advisory_xact_lock($1, $2)")
+            .bind(731_420_021_i32)
+            .bind(id.rem_euclid(2_000_000_000) as i32)
+            .execute(&mut *gd)
+            .await
+            .map_err(hong)?;
+    }
+    let con_giu = viec_chung::xong_va_xoa(&mut Nen(&mut gd), v.id, v.lan_nhan).await.map_err(hong)?;
+    if !con_giu {
+        let _ = gd.rollback().await;
+        return Ok(KqThan::MatViec);
+    }
+    if let Some(id) = dia_ban_id
+        && co_drive
+        && sha_bcn(&mut gd, id).await.map_err(hong)? != sha_dau
+    {
+        hen_sheet_bcn(&mut gd, id).await.map_err(hong)?;
+    }
+    gd.commit().await.map_err(hong)?;
+    Ok(KqThan::Xong)
 }
 
 /// Tiến trình con thoát vì tín hiệu: Unix — không có mã thoát (SIGTERM / SIGKILL… chưa có chỗ bắt); Windows — STATUS_CONTROL_C_EXIT
@@ -450,6 +831,69 @@ mod test {
         let (tin_hieu, thuong) = (ExitStatus::from_raw(15), ExitStatus::from_raw(1 << 8));
         assert!(chet_vi_tin_hieu(&tin_hieu));
         assert!(!chet_vi_tin_hieu(&thuong) && !chet_vi_tin_hieu(&ExitStatus::from_raw(0)));
+    }
+
+    #[test]
+    fn tham_so_xoa_anh_nhu_python() {
+        let j = |s: &str| serde_json::from_str::<Value>(s).unwrap();
+        let sha = "a".repeat(64);
+        assert_eq!(
+            cac_sha_xoa(&j(&format!(r#"{{"sha256": ["{sha}", 1, null, "b"]}}"#))),
+            Some(vec![sha, "b".into()])
+        );
+        // tham_so / sha256 trống các dạng bản Python coi là rỗng ((x or {}).get('sha256') or [])
+        for s in [
+            "{}",
+            "null",
+            "false",
+            "0",
+            "\"\"",
+            "[]",
+            "{\"sha256\": null}",
+            "{\"sha256\": []}",
+            "{\"sha256\": {}}",
+            "{\"sha256\": 0}",
+            "{\"sha256\": \"\"}",
+            "{\"khac\": 1}",
+        ] {
+            assert_eq!(cac_sha_xoa(&j(s)), Some(Vec::new()), "{s}");
+        }
+        // chuỗi: từng ký tự; dict: từng khóa (vòng for của bản Python)
+        assert_eq!(cac_sha_xoa(&j("{\"sha256\": \"ab\"}")), Some(vec!["a".into(), "b".into()]));
+        assert_eq!(cac_sha_xoa(&j("{\"sha256\": {\"x\": 1}}")), Some(vec!["x".into()]));
+        // dạng bản Python ném lỗi không lường → hong = -1
+        for s in ["[1]", "\"x\"", "5", "true", "{\"sha256\": 5}", "{\"sha256\": true}"] {
+            assert_eq!(cac_sha_xoa(&j(s)), None, "{s}");
+        }
+    }
+
+    #[test]
+    fn xoa_tep_anh_cung_ban_lam_ro() {
+        let goc = std::env::temp_dir().join(format!("banin-xoa-anh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&goc);
+        let sha = "ab".repeat(32);
+        let tep = goc.join("ab").join("ab").join(&sha);
+        let lam_ro = goc.join(".lam_ro_gt").join("ab");
+        std::fs::create_dir_all(tep.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(&lam_ro).unwrap();
+        std::fs::write(&tep, b"anh").unwrap();
+        std::fs::write(lam_ro.join(format!("{sha}_nguyen.jpg")), b"ro").unwrap();
+        std::fs::write(lam_ro.join(format!("{sha}_khac.png")), b"giu").unwrap();
+        std::fs::write(lam_ro.join(format!("{}_nguyen.jpg", "cd".repeat(32))), b"giu").unwrap();
+        assert_eq!(xoa_tep_anh(&goc, &sha), Ok(()));
+        assert!(!tep.exists() && !lam_ro.join(format!("{sha}_nguyen.jpg")).exists());
+        assert!(lam_ro.join(format!("{sha}_khac.png")).exists());
+        // xóa lại (tệp không còn) vẫn xong; sha256 lạ → hỏng như ValueError của KhoTep.duong
+        assert_eq!(xoa_tep_anh(&goc, &sha), Ok(()));
+        for la in ["", "ab", &"A".repeat(64), &"g".repeat(64), &"a".repeat(63)] {
+            assert_eq!(xoa_tep_anh(&goc, la), Err(()), "{la}");
+        }
+        // tệp là thư mục: unlink hỏng (OSError) → Err, bản làm rõ chưa đụng
+        std::fs::create_dir_all(&tep).unwrap();
+        std::fs::write(lam_ro.join(format!("{sha}_nguyen.jpg")), b"ro").unwrap();
+        assert_eq!(xoa_tep_anh(&goc, &sha), Err(()));
+        assert!(lam_ro.join(format!("{sha}_nguyen.jpg")).exists());
+        let _ = std::fs::remove_dir_all(&goc);
     }
 
     #[test]

@@ -7,12 +7,13 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { TooltipProvider } from 'reka-ui'
 import ui from '@nuxt/ui/vue-plugin'
 import BangDuLieu from '../src/components/chung/bang/BangDuLieu.vue'
-import { boDau, cauSoDong, CO_TRANG, CO_TRANG_MAC_DINH, docNhoLoc, doiCho, giaTriKhac, giaTriSap, khop, noiDungCsv, soSanh, soThuTu } from '../src/components/chung/bang/bang-du-lieu'
+import { boDau, cauSoDong, CO_TRANG, CO_TRANG_MAC_DINH, coTrangChuan, docNhoLoc, doiCho, giaTriKhac, giaTriSap, khop, noiDungCsv, soSanh, soThuTu } from '../src/components/chung/bang/bang-du-lieu'
 import type { Cot } from '../src/components/chung/bang'
+import { datNgonNgu } from '../src/ngon-ngu'
 
 const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
 const global = { plugins: [router, ui] }
-afterEach(() => localStorage.clear())
+afterEach(() => { datNgonNgu('vi'); localStorage.clear() })
 
 describe('bang-du-lieu (logic thuần)', () => {
   it('giaTriSap: ô trống → undefined; cột số đọc số kiểu Việt', () => {
@@ -45,6 +46,10 @@ describe('bang-du-lieu (logic thuần)', () => {
     expect(cauSoDong(1, 50, 120, 120)).toBe('Dòng 51–100 / 120')
     expect(cauSoDong(0, 50, 3, 120)).toBe('Dòng 1–3 / 3 (lọc từ 120)')
     expect(cauSoDong(0, 50, 0, 120)).toBe('Không có dòng nào khớp (120 dòng)')
+    datNgonNgu('en')
+    expect(cauSoDong(1, 50, 120, 120)).toBe('Rows 51–100 / 120')
+    expect(cauSoDong(0, 50, 3, 1200)).toBe('Rows 1–3 / 3 (filtered from 1,200)')
+    expect(cauSoDong(0, 50, 0, 1200)).toBe('No matching rows (1,200 rows)')
   })
 
   it('cỡ trang mặc định 15, chọn 15/30/50/100; nhớ lựa chọn, cỡ cũ không còn thì bỏ', () => {
@@ -52,6 +57,14 @@ describe('bang-du-lieu (logic thuần)', () => {
     expect(CO_TRANG_MAC_DINH).toBe(15)
     expect(docNhoLoc({ tim: '', loc: [], trang: 0, co_trang: 30 }, [])?.coTrang).toBe(30)
     expect(docNhoLoc({ tim: '', loc: [], trang: 0, co_trang: 20 }, [])?.coTrang).toBeUndefined()
+    // #1049: prop coTrang ngoài danh sách (20 của quy ước cũ) về mặc định 15; 0 giữ nguyên nghĩa không chia trang
+    expect(coTrangChuan(0)).toBe(0)
+    expect(coTrangChuan(15)).toBe(15)
+    expect(coTrangChuan(30)).toBe(30)
+    expect(coTrangChuan(50)).toBe(50)
+    expect(coTrangChuan(100)).toBe(100)
+    expect(coTrangChuan(20)).toBe(15)
+    expect(coTrangChuan(-5)).toBe(15)
   })
 
   it('giaTriKhac và CSV (BOM, CRLF, cột STT, nháy kép)', () => {
@@ -111,6 +124,17 @@ describe('BangDuLieu (dựng thật)', () => {
     w.unmount()
   })
 
+  it('coTrang 20 (quy ước cũ, #1049): về mặc định 15 dòng, ô chọn hiện 15 dòng / trang', async () => {
+    const dong = Array.from({ length: 40 }, (_, i) => ({ ten: `T${i + 1}`, so: i + 1 }))
+    const w = mount(Vo({ cot: COT, dong, coTrang: 20 }), { global, attachTo: document.body })
+    await nextTick()
+    await nextTick()
+    expect(w.findAll('tbody tr').length).toBe(15)
+    expect(w.text()).toContain('Dòng 1–15 / 40')
+    expect(w.text()).toContain('15 dòng / trang')
+    w.unmount()
+  })
+
   it('coTrang 0: không chia trang; ít cột: không có menu ẩn cột; trống: khung trống', async () => {
     const dong = Array.from({ length: 60 }, (_, i) => ({ ten: `T${i}`, so: i }))
     const w = mount(Vo({ cot: COT, dong, coTrang: 0 }), { global, attachTo: document.body })
@@ -131,6 +155,35 @@ describe('BangDuLieu (dựng thật)', () => {
     expect(w.find('button[aria-label="Ẩn / hiện cột"]').exists()).toBe(true)
     expect(w.findAll('thead th').map(t => t.text())).toEqual(['STT', 'A', 'B', 'C', 'D', 'E'])
     w.unmount()
+  })
+})
+
+describe('BangDuLieu: English (#1046)', () => {
+  it('chữ mặc định của bảng, aria và câu số dòng theo English; nhãn cột của trang giữ nguyên', async () => {
+    datNgonNgu('en')
+    const cot: Cot[] = [
+      { khoa: 'ten', nhan: 'Name', loc: 'chon' }, { khoa: 'b', nhan: 'B' }, { khoa: 'c', nhan: 'C' },
+      { khoa: 'd', nhan: 'D' }, { khoa: 'e', nhan: 'E' }, { khoa: 'f', nhan: 'F' },
+    ]
+    const dong = Array.from({ length: 20 }, (_, i) => ({ ten: `Row ${i + 1}`, b: i, c: i, d: i, e: i, f: i }))
+    const w = mount(Vo({ cot, dong, chon: [], tenCsv: 'rows' }), { global, attachTo: document.body })
+    await nextTick()
+    await nextTick()
+    expect(w.findAll('thead th').map(t => t.text())[0]).toBe('No.')
+    expect(w.find('input[aria-label="Search in table"]').exists()).toBe(true)
+    expect(w.find('[aria-label="Filter by Name"]').exists()).toBe(true)
+    expect(w.find('button[aria-label="Sort by Name"]').exists()).toBe(true)
+    expect(w.find('button[aria-label="Show / hide columns"]').exists()).toBe(true)
+    expect(w.find('button[aria-label="Select all visible rows"]').exists()).toBe(true)
+    expect(w.text()).toContain('Download CSV')
+    expect(w.text()).toContain('Rows 1–15 / 20')
+    expect(w.text()).toContain('15 rows / page')
+    w.unmount()
+
+    const r = mount(Vo({ cot: COT, dong: [] }), { global, attachTo: document.body })
+    await nextTick()
+    expect(r.text()).toContain('No data yet')
+    r.unmount()
   })
 })
 
@@ -285,6 +338,16 @@ describe('mã nguồn giao diện: bảng', () => {
     const nguon = import.meta.glob('../src/**/*.vue', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
     const tat = Object.entries(nguon).filter(([, ma]) => /:co-trang="0"/.test(ma)).map(([f]) => f).sort()
     expect(tat).toEqual([...KHONG_CHIA_TRANG].sort())
+  })
+
+  // #1049: mọi cỡ trang ghi cứng trong mã nguồn phải là 0 (không chia trang, danh sách trên) hoặc thuộc CO_TRANG — bảng Hồ sơ của bảng
+  // (BaoCaoTrungTam) từng ghi 20, ngoài danh sách chọn 15/30/50/100. Sổ theo dõi 500 dòng cuộn ảo là ngoại lệ riêng, không qua co-trang.
+  it('mọi :co-trang ghi cứng thuộc 0 hoặc 15/30/50/100', () => {
+    const nguon = import.meta.glob('../src/**/*.vue', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    const lech = Object.entries(nguon).flatMap(([f, ma]) =>
+      [...ma.matchAll(/:co-trang="(\d+)"/g)].map(m => Number(m[1])).filter(n => n !== 0 && !(CO_TRANG as readonly number[]).includes(n))
+        .map(n => `${f}: co-trang=${n}`))
+    expect(lech).toEqual([])
   })
 
   it('biểu tượng đi qua bieu-tuong.ts, không gọi thẳng bộ lucide', () => {

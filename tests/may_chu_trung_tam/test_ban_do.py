@@ -116,6 +116,21 @@ def test_moi_tuyen(tren_may_chu):
 
 
 
+def test_khong_so_thua_trong_to_ban_do(tren_may_chu):
+    """Sheet con "không có số thửa trong tờ bản đồ" (21/12/2026): thửa sheet TDP (Bước 1, mọi sheet) mà mã tờ-thửa không có
+    trong số thửa trên tờ bản đồ của cách xem đang chọn. Fixture: 1_1 + 25_3 có trên bộ chính, 25_2 không (tờ 25 bộ chính chỉ
+    thửa 3) nhưng có ở nguồn đầu tờ 25 cách xem 2 cấp (Nam Giả-Ở tờ 5, thửa 1–3 — xem test #1115), 11_1 chỉ có ở cách xem
+    2 cấp (Bắc Giả tờ 1 → tờ hiện 11): theo bộ hiện cả hai, 2 cấp không còn thửa nào thiếu (Kiểm tổng #744)."""
+    _, _, get = tren_may_chu
+    kst = get('can-quy-chu')['khong_so_thua']
+    assert [r['ma'] for r in kst] == ['11_1', '25_2']
+    r = kst[1]
+    assert (r['to'], r['thua'], r['sheet']) == ('25', '2', 'NN - Chưa có chủ') and r['chu'] == '' and r['trang_thai_don'] == ''
+    assert get('can-quy-chu', cach='hai_cap')['khong_so_thua'] == []
+    # nhớ đệm tập mã bản đồ: lượt hai giống lượt một
+    assert get('can-quy-chu')['khong_so_thua'] == kst
+
+
 def test_tim_chu_nho_xu_dong(tren_may_chu, monkeypatch):
     """tim-chu nhớ xứ đồng mọi tờ theo dấu vân tay danh sách tờ: lượt tìm thứ hai không đọc lại tờ nào (trước đây mỗi lượt
     đọc + giải nén + phân tích JSON cả ~313 tờ nên ô tìm bản đồ chậm vài giây)."""
@@ -128,6 +143,68 @@ def test_tim_chu_nho_xu_dong(tren_may_chu, monkeypatch):
     dem.clear()
     assert get('tim-chu', q='dong cua')['xu_dong'] == [{'ten': 'Đồng Cửa Giả', 'to': '25', 'tam': [106.1, 21.23]}]
     assert not dem
+
+
+def test_can_quy_chu_dien_thoai_nho_than_dong_goi(tren_may_chu, monkeypatch):
+    """can-quy-chu + dien-thoai/to nhớ thân JSON đã đóng gói theo mốc dữ liệu ghép (21/12/2026): lượt hai cùng
+    dữ liệu không đọc lại tờ (dien-thoai/to) và trả đúng nội dung lượt một; nhieu-to giữ nguyên kết quả."""
+    _, _, get = tren_may_chu
+    BDT._NHO_CQC.clear(); BDT._NHO_DT.clear()
+    qc = get('can-quy-chu')
+    assert BDT._NHO_CQC and get('can-quy-chu') == qc
+    dt = get('dien-thoai/to', so_to='1,25')
+    assert BDT._NHO_DT
+    doc_that, dem = BDT.doc_to, []
+    monkeypatch.setattr(BDT, 'doc_to', lambda *a: dem.append(a) or doc_that(*a))
+    assert get('dien-thoai/to', so_to='1,25') == dt and not dem
+    assert get('nhieu-to', so_to='1,25') == get('nhieu-to', so_to='1,25')
+
+
+def test_tim_chu_chi_muc_khop_ban_goc():
+    """Chỉ mục tên chủ/xứ đồng đã bỏ dấu của tim-chu (dựng một lần theo mốc dữ liệu/bản vẽ) cho kết quả đúng như
+    BD.tim_theo_chu / BD.tim_xu_dong quét trực tiếp: thứ tự, tổng, chủ xác minh, thửa ngoài danh sách, khử trùng xứ
+    đồng lấy mục đầu trong số mục khớp (không phải mục đầu tuyệt đối)."""
+    gd1 = {f'{200 + i // 50}_{i % 50 + 1}': {'Tên chủ': f'Nguyễn Văn {i}', 'Thông tin chủ': '', 'Mã loại đất': 'LUC',
+                                              'Diện tích': 500, 'TDP': 'Mỏ Thổ'} for i in range(300)}
+    cn = {'999_1': {'Chủ sử dụng xác minh': 'Ngoài Danh Sách'}, '200_1': {'Chủ sử dụng xác minh': 'Chủ Xác Minh'}}
+    dl = {'gd1': gd1, 'cap_nhat': cn, 'moc': ((1, 1), (0, None), (0, None, 0)), 'tdp': ''}
+    BDT._NHO_TIM.clear()
+    muc = BDT._chi_muc_tim(9, dl)
+    assert BDT._chi_muc_tim(9, dl) is muc                       # nhớ theo mốc: lượt hai không dựng lại
+    for q in ('nguyen van 12', 'nguyen', '', 'chu xac minh', 'ngoai danh sach', 'khong co ai nay'):
+        assert BDT._tim_trong_chi_muc(muc, q) == BD.tim_theo_chu(gd1, cn, q, BDT.TIM_CHU_TOI_DA), q
+    cac_to = [('25', [{'ten': 'Đồng Cửa', 'tam': [1, 2]}, {'ten': 'Xứ Cửa', 'tam': [3, 4]}]),
+              ('1', [{'ten': 'Xứ đồng Bãi Cháy', 'tam': [5, 6]}])]
+    muc_xd = BDT._chi_muc_xu_dong(cac_to)
+    for q in ('dong cua', 'xu cua', 'cua', 'bai chay', ''):
+        assert BDT._tim_xu_dong_chi_muc(muc_xd, q) == BD.tim_xu_dong(cac_to, q), q
+
+
+def test_do_tim_chu_duong_do_khop_ban_goc(monkeypatch):
+    """Đường đo baseline tim-chu (#1340, do_tim_chu.py) khóa với BD.tim_theo_chu / BD.tim_xu_dong trên chỉ mục tổng hợp
+    cỡ S: _do_co tự khẳng định khớp mọi truy vấn cố định; lượt ấm thứ hai không dựng lại chỉ mục (đếm bằng counter
+    qua _chi_muc_tim trả cùng đối tượng) và không đọc tờ nào."""
+    from .do_tim_chu import TRUY_VAN, _do_co, _du_lieu
+    kq = _do_co('S', 2)
+    assert kq['thua'] == 300 and set(kq['truy_van']) == set(TRUY_VAN)
+    assert kq['truy_van']['nguyen van']['tong'] == kq['truy_van']['nguyen van an']['tong']   # ngữ nghĩa chuỗi con
+    assert kq['truy_van']['']['tong'] == 0
+    dl, _ = _du_lieu('S')
+    BDT._NHO_TIM.clear()
+    muc = BDT._chi_muc_tim(9, dl)
+    doc_that, dem = BDT.doc_to, []
+    monkeypatch.setattr(BDT, 'doc_to', lambda *a: dem.append(a) or doc_that(*a))
+    assert BDT._chi_muc_tim(9, dl) is muc and not dem
+
+
+def test_do_tim_chu_dem_sql_khoa():
+    """Đếm SQL/lượt gõ tim-chu (#1340 giả thuyết 1) bằng phiên giả chạy qua mã thật: ấm admin 7 câu (xác thực 1 +
+    GET địa bàn 1 + _moc 3 + cac_bo 2), người thường 8 (thêm quyền địa bàn), lạnh dữ liệu ghép 6 (_moc 3 + 3 bảng),
+    lạnh xứ đồng doc_to đúng số tờ của bộ giả (3; mỗi tờ chưa nhớ = 1 SQL). Thêm SQL vào đường nóng là test đỏ để
+    cân nhắc có chủ đích, không lặng lẽ tăng."""
+    from .do_tim_chu import dem_sql_tim_chu
+    kq = dem_sql_tim_chu()
+    assert (kq['am_admin'], kq['am_thuong'], kq['lanh_du_lieu'], kq['lanh_xu_dong_doc_to']) == (7, 8, 6, 3)
 
 
 def test_sheet_drive_theo_tdp(tren_may_chu, may_khach, vao):
@@ -415,6 +492,47 @@ def test_day_len_kiem_nham_so_thua_xuat_csv(ban_do_gia, tmp_path, capsys):
     # đường dẫn là thư mục: không ghi được → mã 1 dù dry-run sạch
     assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--xuat-csv', str(tmp_path)]) == 1
     assert 'không ghi được' in capsys.readouterr().out
+
+
+def test_so_sanh_checklist_nham_so_thua_truoc_sau():
+    """#1115: đối chiếu checklist trước–sau đọc lại .dgn — hết/còn/mới theo trọng số Số mẫu gộp, hai cột điền tay và tiền tố
+    trung hòa công thức không làm lệch khóa; file không phải checklist thì ValueError, không so nhầm."""
+    mau = {'bo': 'bo_gia', 'to': '900', 'to_bo': '9', 'so_thua': 11, 'so_khac': 12, 'dien_tich': 100.0}
+    kq_cu = {'so': 3, 'loi': [], 'theo_to': [
+        {'bo': 'bo_gia', 'to': '900', 'to_bo': '9', 'nguon': '=nguon.dgn', 'loi_to': '', 'ds': [mau, dict(mau),
+         {**mau, 'so_thua': 13, 'so_khac': 14}]}]}
+    cu = BDT.doc_checklist_nham_so_thua_csv(BDT.checklist_nham_so_thua_csv(kq_cu, 't/p'))
+    for d in cu:
+        d['da_doc_lai'] = 'x'          # cột điền tay không tính vào khóa so sánh
+    kq_moi = {'so': 2, 'loi': [], 'theo_to': [
+        {'bo': 'bo_gia', 'to': '900', 'to_bo': '9', 'nguon': '=nguon.dgn', 'loi_to': '', 'ds': [mau,
+         {**mau, 'so_thua': 15, 'so_khac': 16}]}]}
+    ss = BDT.so_sanh_checklist_nham_so_thua(cu, BDT.dong_checklist_nham_so_thua(kq_moi, 't/p'))
+    assert [(d['so_thua_dang_gan'], n) for d, n in ss['het']] == [('11', 1), ('13', 1)]
+    assert [(d['so_thua_dang_gan'], n) for d, n in ss['con']] == [('11', 1)]
+    assert [(d['so_thua_dang_gan'], n) for d, n in ss['moi']] == [('15', 1)]
+    with pytest.raises(ValueError):
+        BDT.doc_checklist_nham_so_thua_csv('a,b\r\n1,2\r\n')
+
+
+def test_day_len_kiem_nham_so_thua_so_sanh_csv(ban_do_gia, tmp_path, capsys):
+    """#1115: --so-sanh-csv đối chiếu dry-run lượt này với checklist lượt trước — đọc lại xong sạch thì đã hết đủ mẫu, mã 0;
+    file cũ hỏng thì mã 1 dù sạch; cờ đứng một mình thì argparse lỗi."""
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [{**_thua(99, 0), 'so_khac': [2]}, _thua(3, 40, chu='')])
+    tep = tmp_path / 'checklist-truoc.csv'
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--xuat-csv', str(tep)]) == 1
+    capsys.readouterr()
+    _ghi_to(ban_do_gia, 'nam_gia_o', 5, [_thua(2, 0, chu=''), _thua(3, 40, chu='')])
+    _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)])
+    _ghi_to(ban_do_gia, 'nam_gia_nn', 6, [_thua(1, 0)])
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--so-sanh-csv', str(tep)]) == 0
+    ra = capsys.readouterr().out
+    assert 'đã hết 2 mẫu, còn 0 mẫu, mới phát sinh 0 mẫu' in ra, ra
+    tep.write_text('khong,phai,checklist\n', encoding='utf-8')
+    assert day_len.main(['t/p', '--goc', str(tmp_path), '--kiem-nham-so-thua', '--so-sanh-csv', str(tep)]) == 1
+    assert 'không đọc được' in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        day_len.main(['t/p', '--goc', str(tmp_path), '--so-sanh-csv', str(tep)])
 
 
 # ------------------------------------------------------------------------------------------------ quy chủ trên máy chủ (16/11/2026)

@@ -187,7 +187,7 @@ def sheet_mong_muon(ket_noi):
 
 # ------------------------------------------------------------------------------------------------------------ cây trên Drive
 def khuc(ten):
-    return hashlib.sha1(ten.encode('utf-8')).hexdigest()
+    return hashlib.sha1(ten.encode('utf-8'), usedforsecurity=False).hexdigest()  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
 
 
 def _cha(f):

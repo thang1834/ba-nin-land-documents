@@ -17,70 +17,70 @@ from pathlib import Path
 THU_MUC = 'ban_tho'
 TEN_HIEN_TAI = 'HIEN_TAI'
 TEN_KE = 'SHA256SUMS'
-TEN_NGUON = 'NGUON'
+SOURCE_NAME = 'NGUON'
 CAN = ('banin-tho.exe', 'banin-tho-nen.exe')       # bộ thiếu hai tệp này thì máy thợ không tự chạy lại được: không phát
-BAN = re.compile(r'[0-9a-f]{12}')
-TEN = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
-DONG = re.compile(r'([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*)')
+VERSION_RE = re.compile(r'[0-9a-f]{12}')
+NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
+LINE_RE = re.compile(r'([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*)')
 
 
-def doc_ke(b):
+def doc_ke(data):
     """Byte SHA256SUMS → {tên: sha256} theo thứ tự dòng; không phải ASCII, dòng lạ (kể cả CR), tên lặp / là SHA256SUMS, trống → None."""
     try:
-        chu = b.decode('ascii')
+        text = data.decode('ascii')
     except UnicodeDecodeError:
         return None
-    dong = chu.split('\n')
-    if dong[-1] == '':
-        dong.pop()
-    ke = {}
-    for d in dong:
-        m = DONG.fullmatch(d)
-        if not m or m[2] in ke or m[2] == TEN_KE:
+    lines = text.split('\n')
+    if lines[-1] == '':
+        lines.pop()
+    entries = {}
+    for line in lines:
+        match = LINE_RE.fullmatch(line)
+        if not match or match[2] in entries or match[2] == TEN_KE:
             return None
-        ke[m[2]] = m[1]
-    return ke or None
+        entries[match[2]] = match[1]
+    return entries or None
 
 
-def doc_nguon(b):
+def doc_nguon(data):
     """Byte NGUON → {khóa: giá trị} (dòng `khóa=giá trị`); không phải UTF-8 → {}."""
     try:
-        chu = b.decode('utf-8')
+        text = data.decode('utf-8')
     except UnicodeDecodeError:
         return {}
-    out = {}
-    for d in chu.split('\n'):
-        k, co, v = d.partition('=')
-        if co:
-            out[k.strip()] = v.strip()
-    return out
+    values = {}
+    for line in text.split('\n'):
+        key, sep, value = line.partition('=')
+        if sep:
+            values[key.strip()] = value.strip()
+    return values
 
 
-def doc_bo(goc, ban=None):
-    """Bộ đang phát (ban=None — theo HIEN_TAI) hay bộ `ban` trong <goc>/ban_tho → (mô tả, {tên tệp: đường dẫn} kể cả SHA256SUMS);
+def doc_bo(root, version=None):
+    """Bộ đang phát (version=None — theo HIEN_TAI) hay bộ `version` trong <root>/ban_tho → (mô tả, {tên tệp: đường dẫn} kể cả SHA256SUMS);
     chưa cấu hình / chưa phát / hỏng / thiếu tệp → None. Mô tả: {ban, dau, commit, cay_rust, tep: [{ten, sha256, co}]}."""
-    if not goc:
+    if not root:
         return None
-    thu_muc = Path(goc) / THU_MUC
+    directory = Path(root) / THU_MUC
     try:
-        if ban is None:
-            ban = (thu_muc / TEN_HIEN_TAI).read_bytes().decode('ascii').strip()
-        if not BAN.fullmatch(ban):
+        if version is None:
+            version = (directory / TEN_HIEN_TAI).read_bytes().decode('ascii').strip()
+        if not VERSION_RE.fullmatch(version):
             return None
-        bo = thu_muc / ban
-        ke_byte = (bo / TEN_KE).read_bytes()
-        dau = hashlib.sha256(ke_byte).hexdigest()
-        ke = doc_ke(ke_byte)
-        if dau[:12] != ban or not ke or any(t not in ke for t in CAN):
+        bundle = directory / version
+        sums_bytes = (bundle / TEN_KE).read_bytes()
+        digest = hashlib.sha256(sums_bytes).hexdigest()
+        entries = doc_ke(sums_bytes)
+        if digest[:12] != version or not entries or any(required not in entries for required in CAN):
             return None
-        tep, ds = {TEN_KE: bo / TEN_KE}, []
-        for ten, sha in ke.items():
-            p = bo / ten
-            if p.parent != bo or p.is_symlink() or not p.is_file():        # tên trong bản kê có '/'/'..' hay symlink: không phát tệp nằm ngoài thư mục bộ
+        files, listing = {TEN_KE: bundle / TEN_KE}, []
+        for name, sha in entries.items():
+            path = bundle / name
+            if path.parent != bundle or path.is_symlink() or not path.is_file():        # tên trong bản kê có '/'/'..' hay symlink: không phát tệp nằm ngoài thư mục bộ
                 return None
-            tep[ten] = p
-            ds.append({'ten': ten, 'sha256': sha, 'co': p.stat().st_size})
-        nguon = doc_nguon((bo / TEN_NGUON).read_bytes()) if (bo / TEN_NGUON).is_file() else {}
+            files[name] = path
+            listing.append({'ten': name, 'sha256': sha, 'co': path.stat().st_size})
+        source = doc_nguon((bundle / SOURCE_NAME).read_bytes()) if (bundle / SOURCE_NAME).is_file() else {}
     except (OSError, UnicodeDecodeError):
         return None
-    return {'ban': ban, 'dau': dau, 'commit': nguon.get('commit', ''), 'cay_rust': nguon.get('cay_rust', ''), 'tep': ds}, tep
+    return {'ban': version, 'dau': digest, 'commit': source.get('commit', ''), 'cay_rust': source.get('cay_rust', ''), 'tep': listing}, files

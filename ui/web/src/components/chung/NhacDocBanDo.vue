@@ -9,6 +9,7 @@ import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { useViecWeb } from '../../api/viec-web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 
 const TRANG = '/quan_tri/bo_ban_do'
 const route = useRoute()
@@ -30,7 +31,7 @@ watch(() => [dangXem.value, nhac.value?.so_viec_xong], () => {
   }
   if (!daXem.value.has(n.so_viec_xong) && !daToast.has(n.so_viec_xong)) {
     daToast.add(n.so_viec_xong)
-    thongBao(`Đọc bản đồ xong — ${n.cau}`, n.muc === 'success' ? 'success' : 'error')
+    thongBao(chu('chung.doc_ban_do_xong', { cau: n.cau }), n.muc === 'success' ? 'success' : 'error')
   }
 }, { immediate: true })
 
@@ -39,9 +40,9 @@ const hien = computed(() => nhac.value && !dangXem.value && !daXem.value.has(nha
 
 <template>
   <div v-if="hien" class="flex flex-col gap-1">
-    <UAlert :color="hien.muc" variant="subtle" :description="`Đọc bản đồ xong: ${hien.cau}`" />
+    <UAlert :color="hien.muc" variant="subtle" :description="chu('chung.doc_ban_do_xong_khoi', { cau: hien.cau })" />
     <RouterLink v-if="coLienKet" :to="TRANG" class="flex items-center gap-1 text-sm underline">
-      <UIcon :name="bieuTuong('map')" class="size-4" /> Xem kết quả
+      <UIcon :name="bieuTuong('map')" class="size-4" /> {{ chu('chung.xem_ket_qua') }}
     </RouterLink>
   </div>
 </template>

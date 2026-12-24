@@ -5,7 +5,10 @@ nhưng đúng khuôn: 12 số, chữ số thứ 4 và 2 số năm khớp giới 
 """
 
 import csv
+import importlib.util
 import io
+import json
+from pathlib import Path
 
 import pytest
 
@@ -182,3 +185,23 @@ def test_xuat_dot_ten_dot_ban_thi_ten_file_sach_bao_cao_giu_ten_goc(tmp_path):
     assert bao_cao['danh_sach'] == 'danh-sach-Cam-Ly-01-12.csv'
     assert bao_cao['khong_xuat'] == 'khong-xuat-Cam-Ly-01-12.csv'
     assert (tmp_path / bao_cao['phan'][0]['tep']).is_file()
+
+
+def test_cli_export_keeps_vietnamese_flags_and_exit_codes(tmp_path, capsys):
+    # #1045: internal names are English, but the CLI contract stays Vietnamese.
+    spec = importlib.util.spec_from_file_location(
+        'vbdlis_export_cli', Path(__file__).resolve().parents[2] / 'scripts' / 'vbdlis_xuat_du_lieu.py')
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    notices = tmp_path / 'ds.json'
+    config = tmp_path / 'cau-hinh.json'
+    notices.write_text(json.dumps([_tb('1')]), encoding='utf-8')
+    config.write_text(json.dumps({'cau_hinh': CAM_LY}), encoding='utf-8')
+    assert cli.main(['--tu-json', str(notices), '--cau-hinh', str(config), '--dot', 'Mau 01-12',
+                     '--phan', '1', '--ra', str(tmp_path / 'ra')]) == 0
+    assert 'Đợt Mau 01-12: 1 TB, 1 thửa, 0 TB không xuất' in capsys.readouterr().out
+    assert (tmp_path / 'ra' / 'du-lieu-Mau-01-12-Phan-1.csv').is_file()
+    notices.write_text(json.dumps([_tb('1', thua=[])]), encoding='utf-8')
+    assert cli.main(['--tu-json', str(notices), '--cau-hinh', str(config), '--dot', 'Rong',
+                     '--ra', str(tmp_path / 'ra2')]) == 2
+    assert 'không có TB nào xuất được' in capsys.readouterr().err

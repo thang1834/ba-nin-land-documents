@@ -135,23 +135,23 @@ def _pdf_trang(n, co=(595, 842)):
 
 def test_pdf_qua_han_qua_nang_qua_tuyen(may_khach, vao, dia_ban, kho, monkeypatch):
     nv = vao('nv@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
-    monkeypatch.setattr(GM, 'HAN_GIAY', 0.3)                # quá hạn trước khi tiến trình con nạp xong thư viện
+    monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.3)                # quá hạn trước khi tiến trình con nạp xong thư viện
     r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/nhap-don/anh', headers=nv, data={'don_id': '1', 'loai': 'truoc'},
                        files={'tep': ('the.pdf', _pdf_trang(3000), 'application/pdf')})
-    assert r.status_code == 422 and r.json()['ma'] == GM.MA_QUA_HAN and r.json()['truong'] == 'tep'
-    assert r.json()['loi'] == GM.CAU_QUA_HAN.format(giay=0.3)
-    monkeypatch.setattr(GM, 'HAN_GIAY', 30)                 # PDF 3000 trang: chỉ dựng trang đầu nên qua (trước 28/11/2026: hàng phút)
+    assert r.status_code == 422 and r.json()['ma'] == GM.TIMEOUT_CODE and r.json()['truong'] == 'tep'
+    assert r.json()['loi'] == GM.TIMEOUT_MESSAGE.format(seconds=0.3)
+    monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 30)                 # PDF 3000 trang: chỉ dựng trang đầu nên qua (trước 28/11/2026: hàng phút)
     r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/nhap-don/anh', headers=nv, data={'don_id': '1', 'loai': 'truoc'},
                        files={'tep': ('the.pdf', _pdf_trang(3000), 'application/pdf')})
     assert r.status_code == 404 and r.json()['ma'] == 'khong_co'          # ảnh đã dựng; đơn đang mở '1' không có
-    monkeypatch.setattr(GM, 'TRAN_BO_NHO', 250 * 1024 * 1024)
+    monkeypatch.setattr(GM, 'MEMORY_LIMIT_BYTES', 250 * 1024 * 1024)
     r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/nhap-don/phieu-ke-thua/doc', headers=nv,
                        files={'tep': ('phieu.pdf', _pdf_trang(10, (14400, 14400)), 'application/pdf')})
-    assert r.status_code == 413 and r.json()['ma'] == GM.MA_QUA_NANG and r.json()['loi'] == GM.CAU_QUA_NANG
-    # đủ CUNG_LUC tiến trình con đang chạy (giữ hết chỗ) → 503 qua_tai + Retry-After, không bật thêm tiến trình
-    monkeypatch.setattr(GM, 'CHO_GIAY', 0.2)
-    for _ in range(GM.CUNG_LUC):
-        assert GM._CHO.acquire(timeout=5)
+    assert r.status_code == 413 and r.json()['ma'] == GM.MEMORY_CODE and r.json()['loi'] == GM.MEMORY_MESSAGE
+    # đủ MAX_CONCURRENT tiến trình con đang chạy (giữ hết chỗ) → 503 qua_tai + Retry-After, không bật thêm tiến trình
+    monkeypatch.setattr(GM, 'WAIT_SECONDS', 0.2)
+    for _ in range(GM.MAX_CONCURRENT):
+        assert GM._SLOTS.acquire(timeout=5)
     try:
         for duong, kw in ((f'/api/v1/dia-ban/{dia_ban.id}/nhap-don/anh', {'data': {'don_id': '1', 'loai': 'truoc'},
                                                                           'files': {'tep': ('the.pdf', _pdf_trang(1), 'application/pdf')}}),
@@ -160,5 +160,5 @@ def test_pdf_qua_han_qua_nang_qua_tuyen(may_khach, vao, dia_ban, kho, monkeypatc
             r = may_khach.post(duong, headers=nv, **kw)
             assert r.status_code == 503 and r.json()['ma'] == 'qua_tai' and r.headers['retry-after'] == '3', r.text
     finally:
-        for _ in range(GM.CUNG_LUC):
-            GM._CHO.release()
+        for _ in range(GM.MAX_CONCURRENT):
+            GM._SLOTS.release()

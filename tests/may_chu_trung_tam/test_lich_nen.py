@@ -17,7 +17,7 @@ class Thoi(BaseException):
 
 @pytest.fixture
 def thu_muc_bat(tmp_path, monkeypatch):
-    monkeypatch.setattr(lich_nen, 'THU_MUC_BAT', tmp_path)
+    monkeypatch.setattr(lich_nen, 'ENABLED_DIR', tmp_path)
     return tmp_path
 
 
@@ -44,7 +44,7 @@ def _chay_vong(mod, monkeypatch, nhip):
     ten = 'chay_luot' if mod is LBN else 'luot'
     monkeypatch.setattr(mod, ten, lambda a: lam.append(a))
     with pytest.raises(Thoi):
-        mod._vong(app)
+        (mod._loop if mod is LBN else mod._vong)(app)
     return len(lam)
 
 

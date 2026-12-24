@@ -99,8 +99,8 @@ jobs:
           key: banin-rust-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: banin-rust-
       # Môi trường Python riêng của CI, giữ giữa các lần chạy; mỗi lần cài lại theo constraints.txt (không đổi gì thì vài giây).
-      # Kèm thư viện của máy chủ trung tâm (trung_tam/requirements.txt): test tests/may_chu_trung_tam/ cần CSDL thử TRUNG_TAM_DB_THU
-      # (secret của kho, docs/bao-tri.md mục 3b) — kho chưa có secret thì các ca đó bỏ qua, phần không cần CSDL vẫn chạy
+      # Kèm thư viện của máy chủ trung tâm (trung_tam/requirements.txt): test tests/may_chu_trung_tam/ cần CSDL thử
+      # banin_thu_ci tự bật trên máy CI ở bước PostgreSQL thử phía trên (không còn secret TRUNG_TAM_DB_THU trỏ máy chính)
       # requirements-cpu.txt: onnxruntime bản CPU (28/11/2026 tách khỏi requirements.txt để máy GPU không bị cài đè) — CI chạy CPU
       # Dòng đầu: môi trường có sẵn mà python.exe của nó không chạy (Python gốc đổi chỗ / bị chặn — vd sau khi chuyển máy chạy sang tài
       # khoản banin-ci, BM-3) thì xóa để dựng lại
@@ -149,9 +149,9 @@ jobs:
           >>"%GITHUB_ENV%" echo BANIN_LENH_GIA=%V%\lenh_gia.exe
           >>"%GITHUB_ENV%" echo BANIN_BAO_CAO_NGAY_GOI=%V%\goi.exe
           >>"%GITHUB_ENV%" echo BANIN_CAU_HINH_GOI=%V%\goi-cau-hinh.exe
-      # CSDL thử: secret TRUNG_TAM_DB_THU của kho (vắng thì rỗng — ca cần CSDL bỏ qua). Cuối lượt tests/conftest.py in bảng ca bỏ qua theo
+      # CSDL thử banin_thu_ci trên chính máy CI (bước PostgreSQL thử phía trên). Cuối lượt tests/conftest.py in bảng ca bỏ qua theo
       # lý do; BANIN_TRAN_BO_QUA = số ca được phép bỏ qua vì thiếu CSDL thử / thiếu nhị phân Rust, vượt thì bước này đỏ: biến của kho
-      # (Settings → Variables) cùng tên nếu có, không thì 0 khi kho đã có secret; chưa có secret thì rỗng = chỉ cảnh báo.
+      # (Settings → Variables) cùng tên nếu có, không thì 0.
       # PC-5 (29/11/2026): pytest-xdist, số tiến trình = biến của kho PYTEST_WORKERS (vắng thì 2 từ 20/12/2026 #1185 — windows-latest
       # kho public chỉ 4 vCPU/16 GB, mỗi tiến trình có thể bật tới 4 máy chủ thử + cửa Rust: -n 4 quá tải CPU làm Kiểm tổng #737/#738
       # đỏ lẻ WinError 10054 ở các test HTTP khác nhau mỗi lượt, chạy subset riêng thì xanh; máy chính cũ nhiều nhân hơn nên không lộ.
@@ -266,7 +266,8 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/pip-audit-venv"
           "$RUNNER_TEMP/pip-audit-venv/bin/python" -m pip install -q --disable-pip-version-check pip-audit==2.10.1
-          "$RUNNER_TEMP/pip-audit-venv/bin/python" -X utf8 -m pip_audit --disable-pip --no-deps --progress-spinner off -r constraints.txt
+          # CVE-2026-137940 (22/12/2026): Pillow 13.0.0 ImageMath INT32_MIN/-1, bản vá 13.1.0 chưa phát hành; repo không dùng ImageMath. Nâng Pillow khi 13.1.0 đủ tuổi tối thiểu rồi gỡ ignore này (docs/bao-tri.md mục 3c).
+          "$RUNNER_TEMP/pip-audit-venv/bin/python" -X utf8 -m pip_audit --disable-pip --no-deps --progress-spinner off --ignore-vuln CVE-2026-137940 -r constraints.txt
       # Cả devDependencies (công cụ dựng cũng vào bản dựng); chỉ đọc package-lock.json, không cần npm ci
       - name: npm — lỗ hổng mức cao (npm audit)
         if: ${{ !cancelled() }}

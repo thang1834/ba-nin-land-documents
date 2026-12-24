@@ -357,6 +357,8 @@ fn tham_so_tu(v: &Value) -> ThamSo {
         tb_ngay: s("tb_ngay"),
         ke_ca_da_ban_giao: b("ke_ca_da_ban_giao"),
         chi_sua_sau_ban_giao: b("chi_sua_sau_ban_giao"),
+        excel_dia_chinh: s("excel_dia_chinh"),
+        ban_giao_hai_bo: b("ban_giao_hai_bo"),
     }
 }
 

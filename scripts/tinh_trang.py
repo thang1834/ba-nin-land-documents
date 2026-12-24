@@ -1,12 +1,15 @@
-"""
-Tổng hợp tình trạng toàn trình: bước nào đã chạy, số liệu chính, còn thiếu gì (theo trường), bước kế tiếp cần gì.
+"""Whole-pipeline status summary: which stages have run, the headline numbers, what is still missing per field, and what
+the next stage needs.
 
-Chỉ đọc các kết quả đã có trong data/<địa bàn>/dot/<mã phiên>/ và đếm file đầu vào; không OCR, không gọi dịch vụ ngoài,
-không sửa gì. In ra màn hình và ghi data/_he_thong/tinh_trang/TINH_TRANG_<ngày_giờ>.md để gửi cho tổ.
+Reads only the results already under data/<locality>/dot/<run id>/ and counts the input files; no OCR, no external
+service, nothing modified. Prints the report and writes data/_he_thong/tinh_trang/TINH_TRANG_<date_time>.md for the team.
 
-Cách chạy:
-  python -X utf8 scripts/tinh_trang.py            # toàn bộ
-  python -X utf8 scripts/tinh_trang.py --khong-ghi  # chỉ in, không ghi file
+Identifiers, comments and docstrings in this module are English (#1045, seventh batch). The printed report, the CLI flag
+names and help text, the JSON keys read from stage logs, sheet names and column headers, and every name imported from
+`config` are user-facing or on-disk contracts, so they stay byte-for-byte identical to the Vietnamese original.
+
+    python -X utf8 scripts/tinh_trang.py            # everything
+    python -X utf8 scripts/tinh_trang.py --khong-ghi  # print only, write no file
 """
 
 import argparse
@@ -22,328 +25,351 @@ import openpyxl
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 
-TRACKER_REQUIRED = ['Chủ sử dụng xác minh']   # Bước 3 cần ngoài các cột trạng thái (đơn để trống phần người từ 06/11/2026)
+TRACKER_REQUIRED = ['Chủ sử dụng xác minh']   # needed on top of the status columns (forms leave the person fields blank since 06/11/2026)
 REPORT_KEYS = [('C', 'Số phát hành'), ('D', 'Ngày cấp'), ('E', 'Số vào sổ'), ('H', 'Họ tên'), ('I', 'CCCD'), ('J', 'Ngày sinh'),
                ('T', 'Tờ'), ('U', 'Thửa'), ('Z', 'Loại đất'), ('AA', 'Diện tích')]
 
 
-def _mtime(p):
-    return datetime.fromtimestamp(Path(p).stat().st_mtime).strftime('%d/%m/%Y %H:%M')
+def _modified_label(path):
+    return datetime.fromtimestamp(Path(path).stat().st_mtime).strftime('%d/%m/%Y %H:%M')
 
 
-def _load_json(p):
+def _load_json(path):
     try:
-        with open(p, encoding='utf-8') as f:
-            return json.load(f)
+        with open(path, encoding='utf-8') as handle:
+            return json.load(handle)
     except (OSError, ValueError):
         return None
 
 
-def _luoi(rows):
-    """Dòng giá trị (dòng đầu là tiêu đề) → (tiêu đề, list dict theo tiêu đề), bỏ dòng trống. Tiêu đề và ô chuỗi về NFC."""
+def _rows_to_dicts(rows):
+    """Value rows (first row is the header) -> (headers, list of dicts by header), blank rows dropped. Headers and string
+    cells are normalized to NFC."""
     if not rows:
         return [], []
-    hdr = [config.nfc(h) for h in rows[0]]
-    return hdr, [dict(zip(hdr, (config.nfc_o(v) for v in r))) for r in rows[1:] if any(v not in (None, '') for v in r)]
+    headers = [config.nfc(header) for header in rows[0]]
+    return headers, [dict(zip(headers, (config.nfc_o(value) for value in row)))
+                     for row in rows[1:] if any(value not in (None, '') for value in row)]
 
 
 def _sheet_rows(path, sheet, header_row=1):
-    """Đọc một sheet thành list dict theo header (chỉ giá trị), bỏ dòng trống. sheet None: sheet đầu tiên."""
-    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    """Read one sheet as a list of dicts by header (values only), blank rows dropped. sheet None: the first sheet."""
+    workbook = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
-        sheet = sheet or wb.sheetnames[0]
-        if sheet not in wb.sheetnames:
+        sheet = sheet or workbook.sheetnames[0]
+        if sheet not in workbook.sheetnames:
             return [], []
-        return _luoi(list(wb[sheet].iter_rows(min_row=header_row, values_only=True)))
+        return _rows_to_dicts(list(workbook[sheet].iter_rows(min_row=header_row, values_only=True)))
     finally:
-        wb.close()                            # read_only giữ file mở tới khi close: không chặn os.replace của Bước 2 / trang Rà soát (11/11/2026)
+        workbook.close()                            # read_only keeps the file open until close: must not block os.replace by stage 2 / the review page (11/11/2026)
 
 
-def _blank(v):
-    return v is None or str(v).strip() == ''
+def _blank(value):
+    return value is None or str(value).strip() == ''
 
 
 # ----------------------------------------------------------------------------
-# Nguồn đọc: cây data/ trên máy — các bước dưới chỉ gọi qua đây. Đường dẫn luôn là Path trong cây data/ (config.duong_dan / thu_muc_dot).
+# Read source: the data/ tree on this machine — the stages below only call through here. Paths are always Path objects
+# inside data/ (config.duong_dan / thu_muc_dot).
 # ----------------------------------------------------------------------------
-class NguonMay:
+class LocalSource:
 
-    def co(self, p):
-        return Path(p).exists()
+    def exists(self, path):
+        return Path(path).exists()
 
-    def thu_muc_con(self, p):
-        return sorted((d.name for d in Path(p).iterdir() if d.is_dir()), key=str.casefold) if p and Path(p).exists() else []
+    def subdirectories(self, path):
+        return sorted((entry.name for entry in Path(path).iterdir() if entry.is_dir()),
+                      key=str.casefold) if path and Path(path).exists() else []
 
-    def tep(self, p, mau, chi_file=False):
-        """File trong p khớp mẫu glob (không đệ quy)."""
-        return [x for x in Path(p).glob(mau) if x.is_file()] if Path(p).exists() else []
+    def files(self, path, pattern, files_only=False):
+        """Files in path matching a glob pattern (non-recursive)."""
+        return [entry for entry in Path(path).glob(pattern) if entry.is_file()] if Path(path).exists() else []
 
-    def dem(self, p, duoi):
-        return len(list(Path(p).rglob('*' + duoi))) if Path(p).exists() else 0
+    def count_suffix(self, path, suffix):
+        return len(list(Path(path).rglob('*' + suffix))) if Path(path).exists() else 0
 
-    def json(self, p):
-        return _load_json(p)
+    def load_json(self, path):
+        return _load_json(path)
 
-    def chu(self, p):
-        return Path(p).read_text(encoding='utf-8') if Path(p).is_file() else None
+    def read_text(self, path):
+        return Path(path).read_text(encoding='utf-8') if Path(path).is_file() else None
 
-    def moc(self, p):
-        return datetime.fromtimestamp(Path(p).stat().st_mtime)
+    def modified_at(self, path):
+        return datetime.fromtimestamp(Path(path).stat().st_mtime)
 
-    def luc(self, p):
-        return _mtime(p)
+    def modified_label(self, path):
+        return _modified_label(path)
 
-    def bang(self, p, sheet):
-        return _sheet_rows(p, sheet)
+    def sheet_rows(self, path, sheet):
+        return _sheet_rows(path, sheet)
 
-    def chi_dan(self, p):
-        """Cách ghi file trong lệnh gợi ý (--ra-soat …)."""
-        return str(p)
+    def command_path(self, path):
+        """How a file is written in a suggested command (--ra-soat ...)."""
+        return str(path)
 
-    def mo_ta(self, root):
+    def describe_root(self, root):
         return f'Thư mục dự án: `{root}`'
 
-    def dia_ban_co(self, root):
+    def localities(self, root):
         return config.liet_ke_dia_ban(root)
 
 
-MAY = NguonMay()
+LOCAL = LocalSource()
 
 
 # ----------------------------------------------------------------------------
-# Từng bước
+# Stages
 # ----------------------------------------------------------------------------
-def inputs(dd, ng=MAY):
-    raw = sorted(p.name for p in ng.tep(dd['INPUT_EXCEL'], '*.xls*'))
-    inc = dd['INPUT_HO_SO']
-    return {'excel': raw, 'pdf': ng.dem(inc, '.pdf'), 'zip': ng.dem(inc, '.zip')}
+def inputs(paths, source=LOCAL):
+    excel_names = sorted(path.name for path in source.files(paths['INPUT_EXCEL'], '*.xls*'))
+    scanned = paths['INPUT_HO_SO']
+    return {'excel': excel_names, 'pdf': source.count_suffix(scanned, '.pdf'), 'zip': source.count_suffix(scanned, '.zip')}
 
 
-def _cac_dot(dd, ng=MAY):
-    """[(mã đợt, thu_muc_dot)] trong dot/ của địa bàn, theo tên."""
-    dot_dir = dd['DOT_DIR']
-    return [(ten, config.thu_muc_dot(ten, dot_dir)) for ten in ng.thu_muc_con(dot_dir)] if dot_dir else []
+def _runs(paths, source=LOCAL):
+    """[(run id, run paths)] under the locality's dot/, by name."""
+    runs_dir = paths['DOT_DIR']
+    return [(name, config.thu_muc_dot(name, runs_dir)) for name in source.subdirectories(runs_dir)] if runs_dir else []
 
 
-def stage1(dd, ng=MAY):
-    out = []
-    for ma_dot, td in _cac_dot(dd, ng):
-        d = td['PHAN_LOAI']
-        f = d / config.PHAN_LOAI_FILE
-        if not ng.co(f):
+def stage1(paths, source=LOCAL):
+    result = []
+    for run_id, run_paths in _runs(paths, source):
+        stage_dir = run_paths['PHAN_LOAI']
+        classification_file = stage_dir / config.PHAN_LOAI_FILE
+        if not source.exists(classification_file):
             continue
-        log = ng.json(d / 'phan_loai.json') or {}
-        b = log.get('buoc', {})
-        out.append({'run_id': ma_dot, 'luc': ng.luc(f), 'file': f,
-                    'sau_gop': b.get('gop', {}).get('sau_gop'), 'thu_hoi': b.get('thu_hoi', {}).get('loai'),
-                    'ubnd': b.get('ubnd', {}).get('tach'), 'da_xu_ly': b.get('da_xu_ly', {}).get('loai'),
-                    'phan_loai': b.get('phan_loai', {}), 'tong_hop': log.get('ket_qua', {}).get('tong_hop'),
-                    'can_ra_soat': log.get('ket_qua', {}).get('can_ra_soat'),
-                    'thieu_log': not log})
-    return out
+        log = source.load_json(stage_dir / 'phan_loai.json') or {}
+        stages = log.get('buoc', {})
+        result.append({'run_id': run_id, 'modified_label': source.modified_label(classification_file),
+                       'file': classification_file,
+                       'after_merge': stages.get('gop', {}).get('sau_gop'),
+                       'withdrawn': stages.get('thu_hoi', {}).get('loai'),
+                       'ubnd_removed': stages.get('ubnd', {}).get('tach'),
+                       'processed_removed': stages.get('da_xu_ly', {}).get('loai'),
+                       'classification': stages.get('phan_loai', {}),
+                       'total': log.get('ket_qua', {}).get('tong_hop'),
+                       'needs_review': log.get('ket_qua', {}).get('can_ra_soat'),
+                       'missing_log': not log})
+    return result
 
 
-def stage2(dd, ng=MAY):
-    f = dd['THEO_DOI_PATH']
-    if not ng.co(f):
+def stage2(paths, source=LOCAL):
+    tracker_file = paths['THEO_DOI_PATH']
+    if not source.exists(tracker_file):
         return None
-    hdr, rows = ng.bang(f, 'THEO DÕI')
-    n = len(rows)
-    xm = collections.Counter(str(r.get('Xác minh chủ') or 'trống') for r in rows)
-    gcn = collections.Counter(str(r.get('Tình trạng cấp GCN') or 'trống') for r in rows)
-    thieu = {c: sum(1 for r in rows if _blank(r.get(c))) for c in TRACKER_REQUIRED}
-    du_dieu_kien = sum(1 for r in rows if r.get('Xác minh chủ') == 'Đã xác minh' and r.get('Tình trạng cấp GCN') == 'Chưa cấp'
-                       and all(not _blank(r.get(c)) for c in TRACKER_REQUIRED))
-    _, xung_dot = ng.bang(f, 'Xung đột nguồn')
-    return {'file': f, 'luc': ng.luc(f), 'so_thua': n, 'xac_minh': dict(xm), 'cap_gcn': dict(gcn), 'thieu': thieu,
-            'du_dieu_kien': du_dieu_kien, 'xung_dot': len(xung_dot)}
+    _headers, rows = source.sheet_rows(tracker_file, 'THEO DÕI')
+    verification = collections.Counter(str(row.get('Xác minh chủ') or 'trống') for row in rows)
+    certificate = collections.Counter(str(row.get('Tình trạng cấp GCN') or 'trống') for row in rows)
+    missing = {column: sum(1 for row in rows if _blank(row.get(column))) for column in TRACKER_REQUIRED}
+    eligible = sum(1 for row in rows if row.get('Xác minh chủ') == 'Đã xác minh'
+                   and row.get('Tình trạng cấp GCN') == 'Chưa cấp'
+                   and all(not _blank(row.get(column)) for column in TRACKER_REQUIRED))
+    _conflict_headers, conflicts = source.sheet_rows(tracker_file, 'Xung đột nguồn')
+    return {'file': tracker_file, 'modified_label': source.modified_label(tracker_file), 'parcels': len(rows),
+            'owner_verification': dict(verification), 'certificate_status': dict(certificate), 'missing': missing,
+            'eligible': eligible, 'source_conflicts': len(conflicts)}
 
 
-def stage4(dd, ng=MAY):
-    out = []
-    for ma_dot, td in _cac_dot(dd, ng):
-        d = td['DOT']
-        if not (ng.co(td['MANIFEST']) or ng.co(td['TONG_KET']) or ng.co(td['HO_SO'])):
-            continue                      # đợt chưa chạy Bước 4
-        tk = ng.json(d / 'tong_ket.json')
-        sheets = sorted((x for x in ng.tep(d, '*.xlsx') if config.la_bang_ra_soat(x.name)), key=ng.moc)
-        item = {'batch_id': d.name, 'dang_chay': tk is None, 'tong_ket': tk or {}, 'ra_soat': sheets[-1] if sheets else None,
-                'luc': ng.luc(d / 'tong_ket.json') if tk else ng.luc(d)}
+def stage4(paths, source=LOCAL):
+    result = []
+    for _run_id, run_paths in _runs(paths, source):
+        run_dir = run_paths['DOT']
+        if not (source.exists(run_paths['MANIFEST']) or source.exists(run_paths['TONG_KET'])
+                or source.exists(run_paths['HO_SO'])):
+            continue                      # this run has not reached stage 4 yet
+        summary = source.load_json(run_dir / 'tong_ket.json')
+        sheets = sorted((path for path in source.files(run_dir, '*.xlsx') if config.la_bang_ra_soat(path.name)),
+                        key=source.modified_at)
+        item = {'batch_id': run_dir.name, 'running': summary is None, 'summary': summary or {},
+                'review_sheet': sheets[-1] if sheets else None,
+                'modified_label': source.modified_label(run_dir / 'tong_ket.json' if summary else run_dir)}
         if sheets:
-            hdr, rows = ng.bang(sheets[-1], 'Rà soát')
-            item['dong'] = len(rows)
-            item['trang_thai'] = dict(collections.Counter(str(r.get('Trạng thái rà soát') or 'Chưa kiểm') for r in rows))
-            cols = {k: next((h for h in hdr if h.startswith(k + ' ·')), None) for k, _ in REPORT_KEYS}
-            item['thieu'] = {k: sum(1 for r in rows if r.get('Trạng thái rà soát') != 'Loại bỏ' and _blank(r.get(cols[k])))
-                             for k, _ in REPORT_KEYS if cols[k]}
-            item['du_cdij'] = sum(1 for r in rows if str(r.get('Phân loại C,D,I,J (OCR)') or '').startswith('Đủ'))
-            m = ng.json(d / 'manifest.json') or {}
-            item['bo_qua'] = sum(1 for f in m.get('files', []) if f.get('trang_thai') != 'ok')
-        dg = ng.chu(td['DANH_GIA'] / f'{d.name}.md')
-        if dg is not None:                   # điểm chấm theo bộ chuẩn (scripts/danh_gia_ocr.py)
-            mm = re.search(r'\*\*Đúng (\d+)/(\d+) ô = ([\d.,]+)%\*\*', dg)
-            item['danh_gia'] = f'{mm.group(1)}/{mm.group(2)} ô ({mm.group(3)}%)' if mm else 'có file'
-        out.append(item)
-    return out
+            headers, rows = source.sheet_rows(sheets[-1], 'Rà soát')
+            item['rows'] = len(rows)
+            item['statuses'] = dict(collections.Counter(str(row.get('Trạng thái rà soát') or 'Chưa kiểm') for row in rows))
+            columns = {key: next((header for header in headers if header.startswith(key + ' ·')), None)
+                       for key, _label in REPORT_KEYS}
+            item['missing'] = {key: sum(1 for row in rows if row.get('Trạng thái rà soát') != 'Loại bỏ'
+                                        and _blank(row.get(columns[key])))
+                               for key, _label in REPORT_KEYS if columns[key]}
+            item['complete_cdij'] = sum(1 for row in rows
+                                        if str(row.get('Phân loại C,D,I,J (OCR)') or '').startswith('Đủ'))
+            manifest = source.load_json(run_dir / 'manifest.json') or {}
+            item['skipped'] = sum(1 for entry in manifest.get('files', []) if entry.get('trang_thai') != 'ok')
+        benchmark_text = source.read_text(run_paths['DANH_GIA'] / f'{run_dir.name}.md')
+        if benchmark_text is not None:                   # score against the benchmark set (scripts/danh_gia_ocr.py)
+            match = re.search(r'\*\*Đúng (\d+)/(\d+) ô = ([\d.,]+)%\*\*', benchmark_text)
+            item['benchmark'] = f'{match.group(1)}/{match.group(2)} ô ({match.group(3)}%)' if match else 'có file'
+        result.append(item)
+    return result
 
 
-def stage5(dd, ng=MAY):
-    out = []
-    for ma_dot, td in _cac_dot(dd, ng):
-        d = td['BAO_CAO']
-        files = sorted(ng.tep(d, '*.xlsx', chi_file=True), key=ng.moc)
+def stage5(paths, source=LOCAL):
+    result = []
+    for run_id, run_paths in _runs(paths, source):
+        report_dir = run_paths['BAO_CAO']
+        files = sorted(source.files(report_dir, '*.xlsx', files_only=True), key=source.modified_at)
         if not files:
             continue
-        k = (ng.json(td['LOG'] / f'{files[-1].stem}_kiem.json')          # file kiểm của đúng báo cáo mới nhất
-             or ng.json(td['LOG'] / 'kiem_bao_cao.json') or {})            # báo cáo xuất trước 24/10/2026: một file kiểm chung
-        kc = k.get('kiem_cong_thuc', {})
-        out.append({'batch_id': ma_dot, 'file': files[-1], 'luc': ng.luc(files[-1]), 'dat': kc.get('dat'),
-                    'loi': kc.get('loi', []), 'dong': k.get('dong'), 'du_cdij': k.get('du_CDIJ'), 'chua_kiem': k.get('chua_kiem')})
-    return out
+        check = (source.load_json(run_paths['LOG'] / f'{files[-1].stem}_kiem.json')          # check file of the newest report itself
+                 or source.load_json(run_paths['LOG'] / 'kiem_bao_cao.json') or {})            # reports exported before 24/10/2026: one shared check file
+        formula_check = check.get('kiem_cong_thuc', {})
+        result.append({'batch_id': run_id, 'file': files[-1], 'modified_label': source.modified_label(files[-1]),
+                       'passed': formula_check.get('dat'), 'errors': formula_check.get('loi', []),
+                       'rows': check.get('dong'), 'complete_cdij': check.get('du_CDIJ'),
+                       'unchecked': check.get('chua_kiem')})
+    return result
 
 
 # ----------------------------------------------------------------------------
-# Dựng báo cáo
+# Report assembly
 # ----------------------------------------------------------------------------
-def build(root, dia_ban=None, ng=MAY):
-    """Báo cáo Markdown cho một địa bàn (mặc định: địa bàn trong data/cau_hinh.json của root). ng: NguonMay (data/ dưới root)."""
+def build(root, locality=None, source=LOCAL):
+    """Markdown report for one locality (default: the locality in root's data/cau_hinh.json). source: LocalSource
+    (data/ under root)."""
     root = Path(root)
-    dia_ban = dia_ban or config.chon_dia_ban(root)
-    L = []
-    add = L.append
+    locality = locality or config.chon_dia_ban(root)
+    lines = []
+    add = lines.append
     add(f'# Tình trạng xử lý — {datetime.now().strftime("%d/%m/%Y %H:%M")}')
-    if not dia_ban:
-        co = ng.dia_ban_co(root)
-        add(f'{ng.mo_ta(root)} — **chưa chọn địa bàn**. ' + (f'Địa bàn đã có: {", ".join(co)} — chọn ở ô Địa bàn làm việc đầu trang của giao diện hoặc --dia-ban.' if co
+    if not locality:
+        available = source.localities(root)
+        add(f'{source.describe_root(root)} — **chưa chọn địa bàn**. ' + (f'Địa bàn đã có: {", ".join(available)} — chọn ở ô Địa bàn làm việc đầu trang của giao diện hoặc --dia-ban.' if available
             else 'Chưa có địa bàn nào: tạo ở trang Quản trị của giao diện — nút "Thêm xã / phường" ở mục Xã / phường '
                  '(data/<tinh>/<phuong>/dau_vao/).'))
-        return '\n'.join(L)
-    dd = config.duong_dan(root, dia_ban)
-    inp = inputs(dd, ng)
-    s1, s2, s4, s5 = stage1(dd, ng), stage2(dd, ng), stage4(dd, ng), stage5(dd, ng)
-    add(f'{ng.mo_ta(root)} — địa bàn `{dia_ban}` (`{dd["DIA_BAN_DIR"].relative_to(root)}`)')
+        return '\n'.join(lines)
+    paths = config.duong_dan(root, locality)
+    input_counts = inputs(paths, source)
+    stage1_result = stage1(paths, source)
+    stage2_result = stage2(paths, source)
+    stage4_result = stage4(paths, source)
+    stage5_result = stage5(paths, source)
+    add(f'{source.describe_root(root)} — địa bàn `{locality}` (`{paths["DIA_BAN_DIR"].relative_to(root)}`)')
     add('')
     add('## Đầu vào')
-    add(f'- Excel trong `dau_vao/excel`: {len(inp["excel"])} file' + (' — ' + ', '.join(inp['excel']) if inp['excel'] else ' — **chưa có**'))
-    add(f'- Hồ sơ quét trong `dau_vao/ho_so_quet`: {inp["pdf"]} PDF, {inp["zip"]} ZIP' + ('' if inp['pdf'] or inp['zip'] else ' — **chưa có**'))
+    add(f'- Excel trong `dau_vao/excel`: {len(input_counts["excel"])} file' + (' — ' + ', '.join(input_counts['excel']) if input_counts['excel'] else ' — **chưa có**'))
+    add(f'- Hồ sơ quét trong `dau_vao/ho_so_quet`: {input_counts["pdf"]} PDF, {input_counts["zip"]} ZIP' + ('' if input_counts['pdf'] or input_counts['zip'] else ' — **chưa có**'))
     add('')
 
-    # ---- Luồng Excel
+    # ---- Excel flow
     add('## Luồng Excel đất đai')
     add('')
     add('| Bước | Trạng thái | Số liệu | Còn thiếu |')
     add('|---|---|---|---|')
-    if s1:
-        r = s1[-1]
-        pl = ', '.join(f'{k} {v.get("tong")} (có chủ {v.get("co_chu")}, chưa {v.get("chua_co_chu")})' for k, v in r['phan_loai'].items())
-        add(f'| Bước 1 Phân loại | Đã chạy — phiên `{r["run_id"]}` ({r["luc"]}){", phiên khác: " + ", ".join(x["run_id"] for x in s1[:-1]) if len(s1) > 1 else ""} '
-            f'| Sau gộp {r["sau_gop"]} → thu hồi −{r["thu_hoi"]}, UBND −{r["ubnd"]}, đã xử lý −{r["da_xu_ly"]} → TỔNG HỢP **{r["tong_hop"]}**; {pl} '
-            f'| Cần rà soát: **{r["can_ra_soat"]}** thửa (sheet `Cần rà soát`: mã đất ghép / thiếu khóa) |')
+    if stage1_result:
+        latest = stage1_result[-1]
+        classification = ', '.join(f'{name} {values.get("tong")} (có chủ {values.get("co_chu")}, chưa {values.get("chua_co_chu")})'
+                                   for name, values in latest['classification'].items())
+        add(f'| Bước 1 Phân loại | Đã chạy — phiên `{latest["run_id"]}` ({latest["modified_label"]}){", phiên khác: " + ", ".join(item["run_id"] for item in stage1_result[:-1]) if len(stage1_result) > 1 else ""} '
+            f'| Sau gộp {latest["after_merge"]} → thu hồi −{latest["withdrawn"]}, UBND −{latest["ubnd_removed"]}, đã xử lý −{latest["processed_removed"]} → TỔNG HỢP **{latest["total"]}**; {classification} '
+            f'| Cần rà soát: **{latest["needs_review"]}** thửa (sheet `Cần rà soát`: mã đất ghép / thiếu khóa) |')
     else:
         add('| Bước 1 Phân loại | **Chưa chạy** | — | Cần Excel trong `dau_vao/excel` |')
-    if s2:
-        xm = s2['xac_minh']; gcn = s2['cap_gcn']
-        thieu = ', '.join(f'{c}: {n}' for c, n in s2['thieu'].items())
-        add(f'| Bước 2 Sổ theo dõi | Đã tạo ({s2["luc"]}), {s2["so_thua"]} thửa; xung đột nguồn {s2["xung_dot"]} '
-            f'| Xác minh chủ: {", ".join(f"{k} {v}" for k, v in xm.items())}; Cấp GCN: {", ".join(f"{k} {v}" for k, v in gcn.items())}; đủ điều kiện làm đơn **{s2["du_dieu_kien"]}** '
-            f'| Trống — {thieu} |')
+    if stage2_result:
+        verification = stage2_result['owner_verification']
+        certificate = stage2_result['certificate_status']
+        missing = ', '.join(f'{column}: {count}' for column, count in stage2_result['missing'].items())
+        add(f'| Bước 2 Sổ theo dõi | Đã tạo ({stage2_result["modified_label"]}), {stage2_result["parcels"]} thửa; xung đột nguồn {stage2_result["source_conflicts"]} '
+            f'| Xác minh chủ: {", ".join(f"{name} {count}" for name, count in verification.items())}; Cấp GCN: {", ".join(f"{name} {count}" for name, count in certificate.items())}; đủ điều kiện làm đơn **{stage2_result["eligible"]}** '
+            f'| Trống — {missing} |')
     else:
         add('| Bước 2 Sổ theo dõi | **Chưa tạo** | — | Cần kết quả Bước 1 |')
     add('')
-    add('**Bước tiếp theo (luồng Excel):** ' + next_excel(inp, s1, s2))
+    add('**Bước tiếp theo (luồng Excel):** ' + next_excel(input_counts, stage1_result, stage2_result))
     add('')
 
-    # ---- Luồng OCR
+    # ---- OCR flow
     add('## Luồng hồ sơ quét')
     add('')
-    if not s4:
+    if not stage4_result:
         add('| Bước | Trạng thái | Số liệu | Còn thiếu |')
         add('|---|---|---|---|')
-        add('| Bước 4 OCR | **Chưa chạy** | — | ' + ('Cần PDF/ZIP trong `dau_vao/ho_so_quet`' if not (inp['pdf'] or inp['zip']) else f'Có {inp["pdf"]} PDF, {inp["zip"]} ZIP sẵn sàng') + ' |')
+        add('| Bước 4 OCR | **Chưa chạy** | — | ' + ('Cần PDF/ZIP trong `dau_vao/ho_so_quet`' if not (input_counts['pdf'] or input_counts['zip']) else f'Có {input_counts["pdf"]} PDF, {input_counts["zip"]} ZIP sẵn sàng') + ' |')
         add('| Bước 5 Báo cáo | **Chưa chạy** | — | Cần phiên Bước 4 đã rà soát |')
     else:
         add('| Phiên | Bước 4 OCR | Rà soát | Thiếu theo cột (dòng chưa loại bỏ) | Bước 5 Báo cáo |')
         add('|---|---|---|---|---|')
-        rep = {r['batch_id']: r for r in s5}
-        for b in s4:
-            tk = b['tong_ket']
-            if b['dang_chay']:
+        reports = {item['batch_id']: item for item in stage5_result}
+        for batch in stage4_result:
+            summary = batch['summary']
+            if batch['running']:
                 ocr = 'đang chạy / dở dang (chưa có tong_ket.json)'
             else:
-                ocr = (f'{tk.get("ho_so")} hồ sơ, {tk.get("trang_ok")} trang LLM'
-                       + (f' (Tesseract {tk.get("trang_tesseract")})' if tk.get('trang_tesseract') else '')
-                       + (f', **chưa OCR {tk.get("trang_chua_ocr")} trang**' if tk.get('trang_chua_ocr') else '')
-                       + f', {tk.get("dong_sau_tach")} dòng, đủ C/D/I/J {tk.get("du_CDIJ")}'
-                       + (f', bỏ qua {b.get("bo_qua")} file' if b.get('bo_qua') else '')
-                       + (f', chấm theo bộ chuẩn: {b["danh_gia"]}' if b.get('danh_gia') else ''))
-            if b.get('ra_soat'):
-                ts = b['trang_thai']
-                rs = f'`{b["ra_soat"].name}`: ' + ', '.join(f'{k} {v}' for k, v in ts.items())
-                thieu = ', '.join(f'{k} {v}' for k, v in b['thieu'].items() if v) or 'không'
+                ocr = (f'{summary.get("ho_so")} hồ sơ, {summary.get("trang_ok")} trang LLM'
+                       + (f' (Tesseract {summary.get("trang_tesseract")})' if summary.get('trang_tesseract') else '')
+                       + (f', **chưa OCR {summary.get("trang_chua_ocr")} trang**' if summary.get('trang_chua_ocr') else '')
+                       + f', {summary.get("dong_sau_tach")} dòng, đủ C/D/I/J {summary.get("du_CDIJ")}'
+                       + (f', bỏ qua {batch.get("skipped")} file' if batch.get('skipped') else '')
+                       + (f', chấm theo bộ chuẩn: {batch["benchmark"]}' if batch.get('benchmark') else ''))
+            if batch.get('review_sheet'):
+                statuses = batch['statuses']
+                review = f'`{batch["review_sheet"].name}`: ' + ', '.join(f'{name} {count}' for name, count in statuses.items())
+                missing = ', '.join(f'{key} {count}' for key, count in batch['missing'].items() if count) or 'không'
             else:
-                rs, thieu = 'chưa có bảng', '—'
-            r5 = rep.get(b['batch_id'])
-            if r5:
-                bc = f'`{r5["file"].name}` ({r5["luc"]}): ' + ('**ĐẠT**' if r5['dat'] else '**CHƯA ĐẠT** — ' + '; '.join(r5['loi'])[:120])
+                review, missing = 'chưa có bảng', '—'
+            report = reports.get(batch['batch_id'])
+            if report:
+                report_text = f'`{report["file"].name}` ({report["modified_label"]}): ' + ('**ĐẠT**' if report['passed'] else '**CHƯA ĐẠT** — ' + '; '.join(report['errors'])[:120])
             else:
-                bc = 'chưa xuất'
-            add(f'| `{b["batch_id"]}` ({b["luc"]}) | {ocr} | {rs} | {thieu} | {bc} |')
+                report_text = 'chưa xuất'
+            add(f'| `{batch["batch_id"]}` ({batch["modified_label"]}) | {ocr} | {review} | {missing} | {report_text} |')
     add('')
-    add('**Bước tiếp theo (luồng hồ sơ quét):** ' + next_ocr(inp, s4, s5, ng))
+    add('**Bước tiếp theo (luồng hồ sơ quét):** ' + next_ocr(input_counts, stage4_result, stage5_result, source))
     add('')
     add('---')
     add('Chú thích: "Đủ C, D, I, J" = có đủ số phát hành, ngày cấp, CCCD, ngày sinh — chưa phải xác nhận đúng pháp lý. '
         'Mọi giá trị OCR phải được người kiểm đối chiếu ảnh trước khi xuất báo cáo chính thức.')
-    return '\n'.join(L)
+    return '\n'.join(lines)
 
 
-def next_excel(inp, s1, s2):
-    """Bước 3 (đơn Word hàng loạt) gỡ 16/11/2026: đơn đăng ký làm từng người ở trang Nhập đơn đăng ký."""
-    if not inp['excel']:
+def next_excel(input_counts, stage1_result, stage2_result):
+    """Stage 3 (bulk Word forms) was removed on 16/11/2026: registration forms are made per person on the form-entry page."""
+    if not input_counts['excel']:
         return 'Đặt Excel của tổ vào `dau_vao/excel/` của địa bàn rồi `python -X utf8 scripts/0_kiem_tra.py --luong excel --moi ...` và Bước 1.'
-    if not s1:
+    if not stage1_result:
         return ('Chạy Bước 1: `python -X utf8 scripts/1_process_land_data.py --moi "<dau_vao/excel/TDP mới>.xlsx" [--cu ...] [--da-xu-ly ...] '
                 '--dot <mã phiên> --roi-buoc-2` (kèm Bước 2 — sổ theo dõi).')
-    run = s1[-1]['run_id']
-    if not s2:
-        return f'Chạy Bước 2: `python -X utf8 scripts/2_gcn_tracker.py --input "<dot/{run}/phan_loai/PHAN_LOAI_DAT.xlsx>"`.'
-    chua = s2['xac_minh'].get('Chưa xác minh', 0) + s2['xac_minh'].get('trống', 0)
-    return (f'Nhập sổ theo dõi (trang Sổ theo dõi): còn {chua} thửa chưa xác minh chủ. Đơn đăng ký làm từng người ở trang Nhập đơn đăng '
+    run_id = stage1_result[-1]['run_id']
+    if not stage2_result:
+        return f'Chạy Bước 2: `python -X utf8 scripts/2_gcn_tracker.py --input "<dot/{run_id}/phan_loai/PHAN_LOAI_DAT.xlsx>"`.'
+    unverified = stage2_result['owner_verification'].get('Chưa xác minh', 0) + stage2_result['owner_verification'].get('trống', 0)
+    return (f'Nhập sổ theo dõi (trang Sổ theo dõi): còn {unverified} thửa chưa xác minh chủ. Đơn đăng ký làm từng người ở trang Nhập đơn đăng '
             'ký; đơn ký xong lưu vào `dau_vao/bieu_mau_da_ky/`.')
 
 
-def next_ocr(inp, s4, s5, ng=MAY):
-    if not (inp['pdf'] or inp['zip']):
+def next_ocr(input_counts, stage4_result, stage5_result, source=LOCAL):
+    if not (input_counts['pdf'] or input_counts['zip']):
         return 'Đặt PDF/ZIP (tên `<Số GCN>-GCN.pdf`, `<Số GCN>-GT.pdf`) vào `dau_vao/ho_so_quet/<bộ>/` của địa bàn.'
-    if not s4:
+    if not stage4_result:
         return ('Kiểm rồi chạy Bước 4: `python -X utf8 scripts/0_kiem_tra.py --luong ocr --incoming "<dau_vao/ho_so_quet/bộ>" --dot <mã phiên>` → '
                 '`python -X utf8 scripts/4_ocr_processor.py --source "<dau_vao/ho_so_quet/bộ>" --dot <mã phiên> --engine llm --workers 4` '
                 '(cần NINE_ROUTER_API_KEY trong cửa sổ chạy).')
-    rep = {r['batch_id']: r for r in s5}
+    reports = {item['batch_id']: item for item in stage5_result}
     todo = []
-    for b in s4:
-        if b['dang_chay']:
-            todo.append(f'`{b["batch_id"]}`: Bước 4 chưa xong (chờ chạy xong hoặc chạy lại với mã phiên mới).')
+    for batch in stage4_result:
+        if batch['running']:
+            todo.append(f'`{batch["batch_id"]}`: Bước 4 chưa xong (chờ chạy xong hoặc chạy lại với mã phiên mới).')
             continue
-        chua = b.get('trang_thai', {}).get('Chưa kiểm', 0)
-        r5 = rep.get(b['batch_id'])
-        if chua:
-            thieu = ', '.join(f'{k} {v}' for k, v in b['thieu'].items() if v and k in ('C', 'D', 'I', 'J')) or 'không'
-            todo.append(f'`{b["batch_id"]}`: rà soát {chua} dòng "Chưa kiểm" trong `{b["ra_soat"].name}` (thiếu C/D/I/J: {thieu}), '
-                        f'rồi `python -X utf8 scripts/5_export_ocr_report.py --dot {b["batch_id"]}'
-                        + (f' --ra-soat "{ng.chi_dan(b["ra_soat"])}"' if not config.la_bang_chinh(b['ra_soat'].name) else '') + '`.')
-        elif not r5:
-            todo.append(f'`{b["batch_id"]}`: đã rà soát xong — chạy Bước 5: `python -X utf8 scripts/5_export_ocr_report.py --dot {b["batch_id"]}`.')
-        elif not r5['dat']:
-            todo.append(f'`{b["batch_id"]}`: báo cáo CHƯA ĐẠT ({"; ".join(r5["loi"])[:100]}) — sửa rồi chạy lại Bước 5.')
+        unchecked = batch.get('statuses', {}).get('Chưa kiểm', 0)
+        report = reports.get(batch['batch_id'])
+        if unchecked:
+            missing = ', '.join(f'{key} {count}' for key, count in batch['missing'].items() if count and key in ('C', 'D', 'I', 'J')) or 'không'
+            todo.append(f'`{batch["batch_id"]}`: rà soát {unchecked} dòng "Chưa kiểm" trong `{batch["review_sheet"].name}` (thiếu C/D/I/J: {missing}), '
+                        f'rồi `python -X utf8 scripts/5_export_ocr_report.py --dot {batch["batch_id"]}'
+                        + (f' --ra-soat "{source.command_path(batch["review_sheet"])}"' if not config.la_bang_chinh(batch['review_sheet'].name) else '') + '`.')
+        elif not report:
+            todo.append(f'`{batch["batch_id"]}`: đã rà soát xong — chạy Bước 5: `python -X utf8 scripts/5_export_ocr_report.py --dot {batch["batch_id"]}`.')
+        elif not report['passed']:
+            todo.append(f'`{batch["batch_id"]}`: báo cáo CHƯA ĐẠT ({"; ".join(report["errors"])[:100]}) — sửa rồi chạy lại Bước 5.')
         else:
-            todo.append(f'`{b["batch_id"]}`: báo cáo đạt — bàn giao `{r5["file"].name}`, cập nhật sổ theo dõi.')
+            todo.append(f'`{batch["batch_id"]}`: báo cáo đạt — bàn giao `{report["file"].name}`, cập nhật sổ theo dõi.')
     return ' '.join(todo)
 
 
 def main():
     parser = argparse.ArgumentParser(description='Tổng hợp tình trạng toàn trình')
-    parser.add_argument('--khong-ghi', action='store_true', help='Chỉ in, không ghi file')
+    parser.add_argument('--khong-ghi', dest='no_write', action='store_true', help='Chỉ in, không ghi file')
     parser.add_argument('--root', default=None, help='Thư mục dự án khác (mặc định thư mục chứa scripts/)')
     config.them_tham_so_dia_ban(parser)
     args = parser.parse_args()
@@ -351,11 +377,11 @@ def main():
     config.chan_kho_drive_da_go()
     text = build(root, args.dia_ban)
     print(text)
-    if not args.khong_ghi:
-        out = config.duong_dan(root)['HE_THONG_TINH_TRANG'] / f'TINH_TRANG_{datetime.now().strftime("%Y-%m-%d_%H%M")}.md'
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(text, encoding='utf-8')
-        print(f'\n📄 Đã ghi: {out}')
+    if not args.no_write:
+        output = config.duong_dan(root)['HE_THONG_TINH_TRANG'] / f'TINH_TRANG_{datetime.now().strftime("%Y-%m-%d_%H%M")}.md'
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(text, encoding='utf-8')
+        print(f'\n📄 Đã ghi: {output}')
 
 
 if __name__ == '__main__':

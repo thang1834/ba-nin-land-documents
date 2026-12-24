@@ -3,9 +3,9 @@ Bước 5: Xuất báo cáo thu thập theo mẫu Excel từ kết quả OCR Đ�
 
 Đầu vào: thư mục batch của Bước 4 (data/<địa bàn>/dot/<mã phiên>/) gồm ho_so/*.json (giá trị máy đọc)
          và ra_soat.xlsx (giá trị người kiểm đã sửa, trạng thái từng dòng); mẫu data/templates/excel/....xlsx.
-Đầu ra:  data/<địa bàn>/dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<dd-mm-yyyy>_<HHhMM>.xlsx (ngày giờ xuất; mỗi lần xuất
+Đầu ra:  data/<địa bàn>/dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<yyyy-mm-dd>_<HHmm>.xlsx (ngày giờ xuất; mỗi lần xuất
          một file mới, không ghi đè); phiên OCR theo đơn vị (manifest có 'don_vi', dot/ocr_<đơn vị>) thêm tên đơn vị dạng mã:
-         BaoCao_ThuThap_OCR_<đơn vị>_<dd-mm-yyyy>_<HHhMM>.xlsx — phiên đó gom hồ sơ của nhiều lần tải thêm, xuất đủ mọi hồ sơ
+         BaoCao_ThuThap_OCR_<đơn vị>_<yyyy-mm-dd>_<HHmm>.xlsx — phiên đó gom hồ sơ của nhiều lần tải thêm, xuất đủ mọi hồ sơ
          data/<địa bàn>/dot/<mã phiên>/log/<tên báo cáo>_kiem.json + <tên báo cáo>_recalc_check.xlsx (bản tính lại bằng
          LibreOffice để đối chiếu).
 
@@ -25,7 +25,7 @@ Dòng ĐẠT CHUẨN = người kiểm đã đặt "Đã kiểm" VÀ đủ bốn
 
 Báo cáo gom nhiều thôn (02/11/2026): nhiều --dot (--dot ocr_an_duc ocr_cho_sa) hoặc --ca-xa (mọi phiên ocr_<thôn> của thon.json đã
 OCR xong; thôn chưa xong chỉ được liệt kê) → mỗi phiên ghép bảng ra_soat.xlsx của nó, nối dòng; cột ghi chú DoiChieu mở đầu "Thôn: <tên>".
-Ghi ở data/<địa bàn>/bao_cao_ocr/<dd-mm-yyyy>/BaoCao_ThuThap_OCR_<xã>_<dd-mm-yyyy>_<HHhMM>.xlsx (mỗi ngày một thư mục, cùng thư mục
+Ghi ở data/<địa bàn>/bao_cao_ocr/<yyyy-mm-dd>/BaoCao_ThuThap_OCR_<xã>_<yyyy-mm-dd>_<HHmm>.xlsx (mỗi ngày một thư mục, cùng thư mục
 hồ sơ xuất kèm và file Thông báo — 18/11/2026), file kiểm ở bao_cao_ocr/log/.
 Phiên đơn ĐKĐĐ chưa có GCN (dot/ddk_<thôn>, Bước 4 --loai ddk, 05/11/2026): tên báo cáo thêm _ddk; dòng đơn (ocr/don_dkdd.la_dong_ddk) C tính lại
 từ mã xã + T/U của bảng rà soát, V/W trống, AY Loại 5; --xuat-ho-so chép theo cột C của từng dòng (<C>-GCN.pdf = đơn, <C>-GT.pdf = CCCD, khớp
@@ -704,7 +704,7 @@ def _cong_stats(cac):
 def main():
     parser = argparse.ArgumentParser(description='Bước 5: xuất báo cáo Excel theo mẫu và kiểm công thức; đánh dấu sổ theo dõi')
     parser.add_argument('--dot', '--phien', '--batch-id', dest='cac_dot', action='extend', nargs='+', default=None,
-                        help='Mã phiên Bước 4; nhiều phiên (--dot ocr_an_duc ocr_cho_sa) → một báo cáo gom ở bao_cao_ocr/<dd-mm-yyyy>/')
+                        help='Mã phiên Bước 4; nhiều phiên (--dot ocr_an_duc ocr_cho_sa) → một báo cáo gom ở bao_cao_ocr/<yyyy-mm-dd>/')
     parser.add_argument('--ca-xa', action='store_true',
                         help='Gom mọi phiên ocr_<thôn> của thon.json đã OCR xong (thôn chưa xong chỉ được liệt kê)')
     parser.add_argument('--kem-ddk', action='store_true',
@@ -907,7 +907,7 @@ def main():
     if args.excel_dia_chinh:
         doi_chieu_dc = ban_giao_hai_bo.doi_chieu_excel_dia_chinh(rows + chua_dat, args.excel_dia_chinh)
         print(f'   Đối chiếu Excel địa chính: {doi_chieu_dc}')
-    out_path = out_dir / f'BaoCao_ThuThap_OCR_{ten + "_" if ten else ""}{datetime.now().strftime("%d-%m-%Y_%Hh%M")}.xlsx'
+    out_path = out_dir / f'BaoCao_ThuThap_OCR_{ten + "_" if ten else ""}{datetime.now().strftime("%Y-%m-%d_%H%M")}.xlsx'
     print(f'\n[3] Ghi báo cáo: {out_path}')
     out_path, extra = excel_report.write_report(template, rows, out_path, nhan_phien, stats, chua_dat)
     print(f'   ✓ {excel_report.SHEET_DATA} {extra["dong"]} dòng ({extra["du_CDIJ"]} hoàn chỉnh; {extra["can_bo_sung"]} cần bổ sung, tô vàng)'

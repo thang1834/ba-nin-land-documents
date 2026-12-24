@@ -14,7 +14,7 @@ import { usePhimTrang } from '../../api/phim-trang'
 import HopInTo from './HopInTo.vue'
 
 const props = withDefaults(defineProps<{ duLieu: DuLieuTo | null; cao?: number; dangNap?: string; tatCaTo?: ToTatCa[]
-  timChu: (q: string) => Promise<KetQuaTimChu>; tenDiaBan?: string; tv?: boolean }>(), { cao: 560, dangNap: '', tatCaTo: () => [], tenDiaBan: '', tv: false })
+  timChu: (q: string) => Promise<KetQuaTimChu>; tenDiaBan?: string }>(), { cao: 560, dangNap: '', tatCaTo: () => [], tenDiaBan: '' })
 const emit = defineEmits<{ chonThua: [p: ThuocTinh, bo: 'chinh' | 'phu' | 'tat_ca']; doiTo: [to: string]; full: [full: boolean, cot: boolean]
   moThua: [to: string, ma: string] }>()
 
@@ -34,7 +34,7 @@ onMounted(() => {
     timChu: q => props.timChu(q),
     moThua: (to, ma) => emit('moThua', to, ma),
     moIn: () => { bd?.thoatFull(); moIn.value = true },
-  }, { tv: props.tv })
+  })
   if (props.duLieu) bd.datDuLieu(props.duLieu)
   bd.datTatCa(props.tatCaTo)
   bd.datDangNap(props.dangNap)

@@ -45,6 +45,7 @@ NHIEU_TO_TOI_DA = 40                    # như máy chủ giao diện (trang xin
 TIM_CHU_TOI_DA = 200
 NHO_TO = 60                             # số tờ đã giải nén giữ trong nhớ (mỗi tờ vài trăm KB → vài MB đối tượng Python)
 NHO_GON_TOI_DA = 2000                   # số bản gọn đã đóng gói một lứa (Cẩm Lý 198 tờ ~33 MB)
+TRAN_TO_GIAI_NEN = 64 * 1024 * 1024     # #1029: JSON một tờ giải nén tối đa (tờ thật vài trăm KB); gzip phình hơn → từ chối, không nạp RAM
 COT_THUA = ('so_thua', 'so_khac', 'ma_loai_dat', 'dien_tich', 'dien_tich_tinh', 'chu', 'dia_chi', 'ghi_chu', 'vn2000', 'canh_bao', 'wgs84',
             'tam')
 CHUA_CO_BO = 'Chưa có bộ bản đồ nào trên máy chủ trung tâm — quản trị viên đẩy bản đồ lên bằng lệnh day_len.'
@@ -63,7 +64,11 @@ _KHOA = threading.Lock()
 _NHO_TO = OrderedDict()                 # (id tờ, sha256) → JSON tờ
 _NHO_DL = OrderedDict()                 # (id địa bàn, TDP) → (mốc, dữ liệu ghép)
 _NHO_GON = OrderedDict()                # (id địa bàn, TDP) → {'moc', 'to': {khóa: bytes}}
-_NHO_XD = OrderedDict()                 # (id địa bàn, dấu vân tay danh sách tờ) → [(tờ hiện, xứ đồng)] cho tim_chu
+_NHO_XD = OrderedDict()                 # (id địa bàn, dấu vân tay danh sách tờ) → chỉ mục xứ đồng đã bỏ dấu/xếp cho tim_chu
+_NHO_TIM = OrderedDict()                # (id địa bàn, mốc dữ liệu ghép) → chỉ mục tên chủ đã bỏ dấu/xếp cho tim_chu
+_NHO_MA_BD = OrderedDict()              # (id địa bàn, dấu vân tay nguồn tờ) → tập mã tờ-thửa có trên bản đồ (sheet "không có số thửa")
+_NHO_CQC = OrderedDict()                # (id địa bàn, TDP, cach, mốc dữ liệu ghép, dấu vân tay tờ) → bytes JSON Cần quy chủ đã đóng gói
+_NHO_DT = OrderedDict()                 # (id địa bàn, mốc/'', id tờ, sha256, tờ hiện, nhãn, bộ, tờ trong bộ, 2 cấp) → bytes JSON một tờ điện thoại
 
 
 def loi():
@@ -108,10 +113,13 @@ def dong_goi_to(tj):
 def mo_goi_to(noi_dung):
     """bytes gzip → (sha256, JSON tờ); không phải gzip JSON tờ → ValueError."""
     try:
-        b = gzip.decompress(noi_dung)
-        tj = json.loads(b)
+        with gzip.GzipFile(fileobj=io.BytesIO(noi_dung)) as g:
+            b = g.read(TRAN_TO_GIAI_NEN + 1)      # #1029: đọc có trần, gzip phình không nạp trọn vào RAM
+        tj = json.loads(b) if len(b) <= TRAN_TO_GIAI_NEN else None
     except (OSError, EOFError, ValueError) as e:
         raise ValueError('không phải JSON tờ nén gzip') from e
+    if len(b) > TRAN_TO_GIAI_NEN:
+        raise ValueError('JSON tờ giải nén quá lớn — nghi gzip phình')
     if not isinstance(tj, dict) or not isinstance(tj.get('thua'), list):
         raise ValueError('JSON tờ thiếu danh sách thửa')
     return hashlib.sha256(b).hexdigest(), tj
@@ -407,7 +415,8 @@ def nhieu_to(phien, db, so_to, cach='', tdp='', bo_xem=''):
     ds = [x.strip() for x in str(so_to).split(',') if x.strip()]
     if not ds or len(ds) > NHIEU_TO_TOI_DA:
         raise sai('so_to', f'Mỗi lần xin từ 1 đến {NHIEU_TO_TOI_DA} tờ — tải lại trang.')
-    ds = [trong(t, hop_le, 'so_to') for t in ds]
+    hop = set(hop_le)
+    ds = [t if t in hop else trong(t, hop_le, 'so_to') for t in ds]
     dl = du_lieu(phien, db.id, tdp)
     g = _lua_gon(db.id, dl)
     out = []
@@ -437,29 +446,161 @@ def nhieu_to(phien, db, so_to, cach='', tdp='', bo_xem=''):
     return b'{"to":[' + b','.join(out) + b'],"loi_gd1":' + _json(dl['loi_gd1']) + b'}'
 
 
+def _ma_tren_ban_do(phien, db, bo, theo_bo, tep, hc):
+    """Tập mã tờ-thửa có số thửa trên tờ bản đồ của cách xem đang chọn: 2 cấp = nguồn đầu của từng tờ hiện (lớp chính của
+    GET /to), theo bộ = bộ chính. Nhớ theo dấu vân tay nguồn tờ (bộ, tờ, id, sha256, tờ hiện) như xứ đồng của tim_chu —
+    không nhớ thì mỗi lượt mở thẻ Cần quy chủ lại đọc JSON cả ~313 tờ."""
+    BD, _, paths = loi()
+    if hc:
+        nguon = [(ng[0]['bo'], ng[0]['to_cu'], str(t)) for t, ng in hc.items()]
+    elif bo['chinh']:
+        nguon = [(bo['chinh'], t, t) for t in theo_bo.get(bo['chinh'], [])]
+    else:
+        nguon = []
+    ds_nguon = [(ma_bo, to_file, *tep[(ma_bo, to_file)], hien) for ma_bo, to_file, hien in nguon]
+    khoa = (db.id, hashlib.sha256(repr(ds_nguon).encode()).hexdigest())
+    with _KHOA:
+        ma = _NHO_MA_BD.get(khoa)
+        if ma is not None:
+            _NHO_MA_BD.move_to_end(khoa)
+            return ma
+    ma = set()
+    for ma_bo, to_file, id_, sha, hien in ds_nguon:
+        for t in doc_to(phien, id_, sha).get('thua') or []:
+            k = BD.ma_to_thua(hien, t.get('so_thua'))
+            if k:
+                ma.add(k)
+    with _KHOA:
+        _NHO_MA_BD[khoa] = ma
+        while len(_NHO_MA_BD) > NHO_DL_TOI_DA:
+            _NHO_MA_BD.popitem(last=False)
+    return ma
+
+
+def _khong_so_thua(dl, ma_ban_do):
+    """Sheet con "không có số thửa trong tờ bản đồ" (21/12/2026): thửa trong sheet TDP (Bước 1, mọi sheet, trong phạm vi
+    TDP đang chọn) mà mã tờ-thửa không có trong tập số thửa trên bản đồ — so theo đúng mã, thửa cùng số ở tờ khác
+    không tính là có. Xếp theo tờ, thửa."""
+    BD, _, _ = loi()
+    out = [{'ma': khoa, 'to': str(r.get('Số tờ bản đồ', '')), 'thua': r.get('Số thứ tự thửa đất', ''),
+            'chu': r.get('Tên chủ') or r.get('Thông tin chủ') or '', 'loai_dat': r.get('Mã loại đất', ''),
+            'dien_tich': r.get('Diện tích', ''), 'sheet': r.get('Sheet nguồn', ''),
+            'trang_thai_don': r.get('Trạng thái đơn', '')}
+           for khoa, r in dl['gd1'].items() if khoa not in ma_ban_do and not BD.ngoai_pham_vi(r, dl['tdp'])]
+    return sorted(out, key=lambda r: BD._khoa_sap(r['ma']))
+
+
 def can_quy_chu(phien, db, cach='', tdp=''):
     """Như GET /api/ban-do/can-quy-chu (chế độ máy: 'Đã quy chủ' = Tên chủ đã phủ nhật ký; thửa Đất khác sửa trên bản đồ vẫn trong
-    danh sách)."""
+    danh sách). Kèm `khong_so_thua`: sheet con "không có số thửa trong tờ bản đồ" của thẻ (21/12/2026). → bytes JSON
+    đóng gói sẵn, nhớ theo mốc dữ liệu ghép (xem _NHO_CQC)."""
     BD, _, paths = loi()
     dl = du_lieu(phien, db.id, chon_tdp(phien, db, tdp))
-    bo, theo_bo, _ = cac_bo(phien, db.id)
+    bo, theo_bo, tep = cac_bo(phien, db.id)
     hc = hai_cap(db, bo, theo_bo, cach)
     to_hc = [str(t) for t in paths.sap_xep_to(hc)]
+    # Thân đóng gói nhớ theo mốc dữ liệu ghép + dấu vân tay nguồn tờ: không nhớ thì mỗi lượt mở thẻ lại quét/xếp
+    # ~15.600 thửa (danh_sach_quy_chu + khong_so_thua) rồi FastAPI mã hoá đệ quy dict vài MB (đo giả lập
+    # 21/12/2026: ~69 ms quét/xếp + ~65 ms JSON ở quy mô Việt Yên). Dữ liệu/bản vẽ đổi → mốc/dấu đổi, không cũ.
+    # Khóa phải mang cả tên bộ chính + tờ 2 cấp: đổi tên/màu bộ hay bảng quy đổi không đổi mốc dữ liệu ghép
+    # lẫn dấu tờ, thiếu hai thứ này thân nhớ trả ten_bo_chinh/to_co_ban_do cũ (Kiểm tổng #746).
+    ten_bo_chinh = TEN_HAI_CAP if hc else BD.ten_bo(bo, bo['chinh'])
+    khoa = (db.id, dl['tdp'], cach, dl['moc'], ten_bo_chinh, tuple(to_hc),
+            hashlib.sha256(repr(sorted((m, t, *tep[(m, t)]) for m in theo_bo for t in theo_bo[m])).encode()).hexdigest())
+    with _KHOA:
+        b = _NHO_CQC.get(khoa)
+        if b is not None:
+            _NHO_CQC.move_to_end(khoa)
+            return b
     tu_ban_do = {m for m, d in dl['moi_nk'].items() if 'Tên chủ' in d}
     ds = BD.danh_sach_quy_chu(dl['gd1'], dl['cap_nhat'], dl['tdp'], tu_ban_do=tu_ban_do)
-    return {'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'con': sum(1 for r in ds if not r['Đã quy chủ']), 'tong': len(ds),
+    b = _json({'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'con': sum(1 for r in ds if not r['Đã quy chủ']), 'tong': len(ds),
             'to_co_ban_do': to_hc if hc else ds_to(theo_bo),
             'to_bo_chinh': to_hc if hc else theo_bo.get(bo['chinh'], []) if bo['chinh'] else [],
-            'ten_bo_chinh': TEN_HAI_CAP if hc else BD.ten_bo(bo, bo['chinh']),
+            'ten_bo_chinh': ten_bo_chinh,
             'ds': [{'ma': r['Mã tờ-thửa'], 'to': str(r['Tờ']), 'thua': r['Thửa'], 'loai_dat': r['Loại đất'], 'dien_tich': r['Diện tích'],
-                    'sheet': r['Sheet'], 'da_quy_chu': r['Đã quy chủ'], 'chu': r['Chủ xác minh']} for r in ds]}
+                    'sheet': r['Sheet'], 'da_quy_chu': r['Đã quy chủ'], 'chu': r['Chủ xác minh']} for r in ds],
+            'khong_so_thua': _khong_so_thua(dl, _ma_tren_ban_do(phien, db, bo, theo_bo, tep, hc))})
+    with _KHOA:
+        _NHO_CQC[khoa] = b
+        while len(_NHO_CQC) > NHO_DL_TOI_DA * 2:
+            _NHO_CQC.popitem(last=False)
+    return b
+
+
+def _chi_muc_tim(db_id, dl):
+    """Chỉ mục tìm theo tên chủ của dữ liệu ghép `dl`: [(mã, tên bỏ dấu, dòng kết quả)] đã xếp theo tờ, thửa — dựng một lần
+    theo mốc dữ liệu ghép rồi nhớ (như xứ đồng dưới đây). Không nhớ thì mỗi lượt gõ lại bỏ dấu tên của cả ~15.600 thửa
+    (đo giả lập 21/12/2026: ~160 ms/lượt chỉ riêng quét + bỏ dấu) rồi xếp lại kết quả. Nội dung dòng đúng như
+    BD.tim_theo_chu dựng (chủ xác minh → Tên chủ → Thông tin chủ, thửa ngoài danh sách có tên quy chủ cũng vào)."""
+    BD, _, _ = loi()
+    khoa = (db_id, dl['moc'])
+    with _KHOA:
+        muc = _NHO_TIM.get(khoa)
+        if muc is not None:
+            _NHO_TIM.move_to_end(khoa)
+            return muc
+    gd1, cap_nhat = dl['gd1'], dl['cap_nhat']
+    muc = []
+    for ma, r in [*gd1.items(), *[(k, {}) for k in cap_nhat if k not in gd1]]:
+        cn = cap_nhat.get(ma) or {}
+        ten = [cn.get('Chủ sử dụng xác minh') or '', r.get('Tên chủ') or '', r.get('Thông tin chủ') or '']
+        to, _, thua = ma.partition('_')
+        muc.append((BD.khong_dau(' '.join(ten)),
+                    {'ma': ma, 'to': to, 'thua': thua, 'chu': next((x for x in ten if x), ''),
+                     'loai_dat': r.get('Mã loại đất') or '', 'dien_tich': r.get('Diện tích') or '', 'tdp': r.get('TDP') or '',
+                     'trang_thai_don': r.get('Trạng thái đơn') or '', 'in_lai': r.get('In lại') or '',
+                     'ghi_chu_don': r.get('Ghi chú đơn') or ''}))
+    muc.sort(key=lambda x: BD._khoa_sap(x[1]['ma']))
+    with _KHOA:
+        _NHO_TIM[khoa] = muc
+        while len(_NHO_TIM) > NHO_DL_TOI_DA:
+            _NHO_TIM.popitem(last=False)
+    return muc
+
+
+def _tim_trong_chi_muc(muc, q):
+    """Quét chỉ mục _chi_muc_tim: dòng có tên bỏ dấu chứa mọi từ của q (như BD.tim_theo_chu) → (tối đa TIM_CHU_TOI_DA
+    dòng, tổng số khớp). Chỉ mục đã xếp sẵn nên kết quả giữ nguyên thứ tự."""
+    BD, _, _ = loi()
+    tu = BD.khong_dau(q).split()
+    if not tu:
+        return [], 0
+    khop = [d for goc, d in muc if all(t in goc for t in tu)]
+    return khop[:TIM_CHU_TOI_DA], len(khop)
+
+
+def _chi_muc_xu_dong(cac_to):
+    """Chỉ mục xứ đồng của [(tờ hiện, [{'ten', 'tam'}])]: [(tên bỏ dấu, khóa khử trùng, dòng kết quả)] theo thứ tự gốc —
+    bỏ dấu một lần lúc dựng nhớ đệm thay vì mỗi lượt gõ (đo giả lập: ~100 ms/lượt với 313 tờ × 8 tên). Khử trùng/xếp
+    vẫn làm lúc tìm như BD.tim_xu_dong (trùng (tờ, khóa tên) lấy mục đầu trong số mục khớp, không phải mục đầu tuyệt đối)."""
+    BD, _, _ = loi()
+    return [(BD.khong_dau(ten), (str(to), BD._khoa_xu_dong(ten)),
+             {'ten': ten, 'to': str(to), 'tam': list(e.get('tam') or [])})
+            for to, ds in cac_to for e in ds or [] for ten in [e.get('ten') or '']]
+
+
+def _tim_xu_dong_chi_muc(muc, q):
+    """BD.tim_xu_dong trên chỉ mục _chi_muc_xu_dong: khớp mọi từ, khử trùng (tờ, khóa tên) mục đầu, xếp tờ rồi tên bỏ dấu."""
+    BD, _, _ = loi()
+    tu = BD.khong_dau(q).split()
+    if not tu:
+        return []
+    thay, khop = set(), []
+    for goc, khoa, d in muc:
+        if khoa in thay or not all(t in goc for t in tu):
+            continue
+        thay.add(khoa)
+        khop.append((goc, d))
+    khop.sort(key=lambda x: (BD._khoa_sap(x[1]['to'] + '_0'), x[0]))
+    return [d for _, d in khop[:50]]
 
 
 def tim_chu(phien, db, q):
     """Như GET /api/ban-do/tim-chu: thửa Bước 1 cả xã có tên chủ chứa mọi từ đã gõ (không dấu cũng được)."""
     BD, _, _ = loi()
     dl = du_lieu(phien, db.id)
-    ds, tong = BD.tim_theo_chu(dl['gd1'], dl['cap_nhat'], q, TIM_CHU_TOI_DA)
+    ds, tong = _tim_trong_chi_muc(_chi_muc_tim(db.id, dl), q)
     bo, theo_bo, tep = cac_bo(phien, db.id)
     hc = BD.to_hai_cap(bo, theo_bo, quy_doi(db))
     to_hien = {(n['bo'], n['to_cu']): t for t, nguon in hc.items() for n in nguon}
@@ -469,20 +610,21 @@ def tim_chu(phien, db, q):
              for ma_bo in bo['bo'] for so_to in theo_bo[ma_bo]]
     khoa = (db.id, hashlib.sha256(repr(ds_to).encode()).hexdigest())
     with _KHOA:
-        cac_to = _NHO_XD.get(khoa)
-        if cac_to is not None:
+        muc_xd = _NHO_XD.get(khoa)
+        if muc_xd is not None:
             _NHO_XD.move_to_end(khoa)
-    if cac_to is None:
+    if muc_xd is None:
         cac_to = []
         for ma_bo, so_to, id_, sha, hien in ds_to:
             tj = doc_to(phien, id_, sha)
             cac_to.append((hien, tj.get('xu_dong') or BD.xu_dong_tu_thua(tj.get('thua') or [])))
+        muc_xd = _chi_muc_xu_dong(cac_to)
         with _KHOA:
-            _NHO_XD[khoa] = cac_to
+            _NHO_XD[khoa] = muc_xd
             while len(_NHO_XD) > NHO_DL_TOI_DA:
                 _NHO_XD.popitem(last=False)
     return {'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'tong': tong, 'ds': ds,
-            'xu_dong': BD.tim_xu_dong(cac_to, q)}
+            'xu_dong': _tim_xu_dong_chi_muc(muc_xd, q)}
 
 
 # ------------------------------------------------------------------------------------------------------------ app điện thoại
@@ -540,20 +682,34 @@ def dien_thoai_to(phien, db, so_to, cach=None, ma_bo=''):
     ten = [trong(t, list(ds), 'so_to', 'Không có tờ này — tải lại danh sách tờ.') for t in ten]
     moc = repr(_moc(phien, db.id)) if ghep_b1 else ''
     dl = du_lieu(phien, db.id) if ghep_b1 else None
+    # Thân từng tờ đóng gói nhớ như nhieu_to: app xin lại cùng lô tờ (tải lại/kiểm phien_ban) thì khỏi ghép + JSON
+    # lại 40 tờ (đo giả lập 21/12/2026: ~57 ms/lượt 40 tờ × 50 thửa, tờ thật đa giác nhiều đỉnh còn hơn). Khóa mang
+    # mốc dữ liệu ghép (qua moc) + sha256 tờ: Bước 1/quy chủ/bản vẽ đổi là khóa đổi, không trả bản cũ.
     out = []
     for t in ten:
         m, tc, nhan = ds[t]
         id_, sha = tep[(m, tc)]
-        tj = doc_to(phien, id_, sha)
-        thua = BD.ghep(BD.to_2_cap(tj, t) if xem['cach'] else tj, dl['gd1'] if dl else {}, dl['cap_nhat'] if dl else {})
-        out.append({'to': t, 'nhan': nhan, 'bo': m, 'to_cu': tc, 'loi': tj.get('loi') or '', 'phien_ban': _phien_ban_dt(sha, moc, t),
+        khoa = (db.id, moc, id_, sha, t, nhan, m, tc, bool(xem['cach']))
+        with _KHOA:
+            b = _NHO_DT.get(khoa)
+            if b is not None:
+                _NHO_DT.move_to_end(khoa)
+        if b is None:
+            tj = doc_to(phien, id_, sha)
+            thua = BD.ghep(BD.to_2_cap(tj, t) if xem['cach'] else tj, dl['gd1'] if dl else {}, dl['cap_nhat'] if dl else {})
+            b = _json({'to': t, 'nhan': nhan, 'bo': m, 'to_cu': tc, 'loi': tj.get('loi') or '', 'phien_ban': _phien_ban_dt(sha, moc, t),
                     'thua': [{'so_thua': x['so_thua'], 'so_khac': ', '.join(str(s) for s in x.get('so_khac') or []),
                               'ma_loai_dat': x.get('ma_loai_dat') or '', 'dien_tich': x.get('dien_tich'), 'dien_tich_tinh': x.get('dien_tich_tinh'),
                               'chu': x['chu_xac_minh'] or x['chu_gd1'] or x.get('chu') or '', 'chu_ban_do': x.get('chu') or '',
                               'dia_chi': x['dia_chi_gd1'] or x.get('dia_chi') or '', 'ghi_chu': x.get('ghi_chu') or '',
                               'canh_bao': x.get('canh_bao') or '', 'vn2000': x['vn2000'], 'wgs84': x.get('wgs84') or [],
                               'trang_thai': x['trang_thai'], 'mau': x['mau']} for x in thua if x.get('vn2000')]})
-    return _json({'to': out})
+            with _KHOA:
+                _NHO_DT[khoa] = b
+                while len(_NHO_DT) > NHO_GON_TOI_DA:
+                    _NHO_DT.popitem(last=False)
+        out.append(b)
+    return b'{"to":[' + b','.join(out) + b']}'
 
 
 # ------------------------------------------------------------------------------------------------------------ thẻ thửa + quy chủ
@@ -890,7 +1046,7 @@ def moi_nhat_theo_cot(nhat_ky):
     out = QC.moi_nhat(nhat_ky)
     for ma, d in QC.ngoai_danh_sach(nhat_ky).items():
         out.setdefault(ma, {**d, 'TDP': '', 'Phiên': '', 'Sheet': NGOAI_DS})
-    for d in QC._theo_thoi_diem(nhat_ky):
+    for d in QC._by_time(nhat_ky):
         ma, cot = d.get(QC.COT_MA), d.get('Cột')
         if ma in out and cot in QC.COT_SUA and (d.get('Sheet') == NGOAI_DS) == (out[ma].get('Sheet') == NGOAI_DS):
             out[ma].setdefault('luc', {})[cot] = d.get('Thời điểm', '')
@@ -1302,6 +1458,57 @@ def checklist_nham_so_thua_csv(kq, ma=''):
     for d in dong_checklist_nham_so_thua(kq, ma):
         viet.writerow([_o_csv_an_toan(d[k]) for k, _ in COT_CHECKLIST_NHAM_SO_THUA])
     return '\ufeff' + buf.getvalue()
+
+
+def doc_checklist_nham_so_thua_csv(van_ban):
+    """Checklist CSV đã xuất ở lượt dry-run trước → dòng dict theo khóa COT_CHECKLIST_NHAM_SO_THUA (so_mau_gop là int, ô còn lại
+    chuỗi; ô đã trung hòa công thức lúc ghi giữ nguyên dạng có tiền tố `'` để so sánh hai phía cùng chuẩn). Tiêu đề khác đúng
+    bộ cột checklist thì ValueError — không lặng lẽ so sánh nhầm file. Hai cột điền tay đọc về nhưng so sánh bỏ qua."""
+    doc = csv.DictReader(io.StringIO((van_ban or '').lstrip('\ufeff')))
+    if doc.fieldnames != [nhan for _, nhan in COT_CHECKLIST_NHAM_SO_THUA]:
+        raise ValueError('file không phải checklist nhầm số thửa (tiêu đề cột khác bộ cột --xuat-csv)')
+    dong = []
+    for r in doc:
+        d = {k: (r.get(nhan) or '') for k, nhan in COT_CHECKLIST_NHAM_SO_THUA}
+        try:
+            d['so_mau_gop'] = max(1, int(d['so_mau_gop']))
+        except ValueError:
+            d['so_mau_gop'] = 1
+        dong.append(d)
+    return dong
+
+
+def so_sanh_checklist_nham_so_thua(cu, moi):
+    """Hai lượt checklist (dòng của dong_checklist_nham_so_thua / doc_checklist_nham_so_thua_csv) → đối chiếu trước–sau đọc lại
+    .dgn (#1115 bước 3 checklist): khóa một dòng là mọi cột trừ so_mau_gop + hai cột điền tay, ô qua _o_csv_an_toan để phía CSV
+    cũ (đã trung hòa công thức) khớp phía kết quả mới; chênh số mẫu gộp tính theo trọng số. → {'het', 'con', 'moi'}: mỗi mục
+    [(dòng, số mẫu)] — het: chỉ còn ở lượt cũ (đã sửa), con: còn ở cả hai (trọng số nhỏ hơn hai phía), moi: chỉ ở lượt mới
+    (phát sinh ngoài checklist gốc, phải xử như mẫu gốc). Thứ tự theo khóa dòng để in ổn định."""
+    khoa_cot = [k for k, _ in COT_CHECKLIST_NHAM_SO_THUA
+                if k not in ('so_mau_gop', 'da_doc_lai', 'ghi_chu_kiem_tra')]
+
+    def gom(dong_ds):
+        ra = {}
+        for d in dong_ds or []:
+            khoa = tuple(str(_o_csv_an_toan(str(d.get(k, '')))) for k in khoa_cot)
+            if khoa in ra:
+                ra[khoa][1] += int(d.get('so_mau_gop') or 1)
+            else:
+                ra[khoa] = [d, int(d.get('so_mau_gop') or 1)]
+        return ra
+
+    cu_g, moi_g = gom(cu), gom(moi)
+    het, con, moi_ds = [], [], []
+    for khoa in sorted(set(cu_g) | set(moi_g)):
+        n_cu = cu_g[khoa][1] if khoa in cu_g else 0
+        n_moi = moi_g[khoa][1] if khoa in moi_g else 0
+        if min(n_cu, n_moi):
+            con.append((moi_g[khoa][0], min(n_cu, n_moi)))
+        if n_cu > n_moi:
+            het.append((cu_g[khoa][0], n_cu - n_moi))
+        if n_moi > n_cu:
+            moi_ds.append((moi_g[khoa][0], n_moi - n_cu))
+    return {'het': het, 'con': con, 'moi': moi_ds}
 
 
 def giu_buoc_1_may_tho(phien, db, cac_tdp):

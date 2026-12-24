@@ -46,7 +46,7 @@ from pathlib import Path
 import openpyxl
 from openpyxl.utils import get_column_letter
 
-from trung_tam.sheet_tdp import FILE_TDP_MAC_DINH
+from trung_tam.sheet_tdp import DEFAULT_TDP_FILES
 
 # Cùng danh mục với trung_tam/ban_do.py TRANG_THAI_DON / IN_LAI (gồm 'đất đấu thầu' từ migration 0009);
 # '' = chưa đánh dấu. Test giữ khớp bằng cách đọc hai hằng này, không nhập trung_tam (script máy quản trị).
@@ -181,7 +181,7 @@ def lap_ke_hoach(phia_csdl, sheet_theo_tdp, moc=None, file_tdp=None):
     thật, dry-run không tự lưu). phia_csdl = doc_nhat_ky/doc_json_may_chu; sheet_theo_tdp = {tdp: doc_sheet_tdp};
     moc = {'o': {khoa_moc: giá trị sheet lần đồng bộ trước}} hoặc None."""
     moc_o = dict((moc or {}).get('o') or {})
-    file_tdp = FILE_TDP_MAC_DINH if file_tdp is None else file_tdp
+    file_tdp = DEFAULT_TDP_FILES if file_tdp is None else file_tdp
     se_ghi, bo_qua, giong = [], [], 0
     moc_moi = dict(moc_o)
 
@@ -441,7 +441,10 @@ class DriveServiceAccount:
         return self._token
 
     def _goi(self, method, url, **kw):
-        r = self._client().request(method, url, headers={'Authorization': f'Bearer {self._lay_token()}'}, **kw)
+        # gộp header của chỗ gọi (cap_nhat gửi Content-Type) với Authorization — truyền cả hai thành hai kwarg
+        # `headers` là TypeError của httpx (lỗi 2ZYJX2, 22/12/2026: đẩy sheet lên Drive luôn 500)
+        headers = {**kw.pop('headers', {}), 'Authorization': f'Bearer {self._lay_token()}'}
+        r = self._client().request(method, url, headers=headers, **kw)
         if r.status_code in (401, 403):
             raise DongBoLoi(403, 'Service account không có quyền với file sheet này — chia sẻ file quyền Editor cho service account rồi thử lại.')
         if r.status_code >= 400:
@@ -474,14 +477,14 @@ def _ma_ke_hoach(tdp, md5_nguon, bc):
 
 
 def _ke_hoach_drive(tdp, phia_csdl, drive, thu_muc=None):
-    f = FILE_TDP_MAC_DINH.get(tdp)
+    f = DEFAULT_TDP_FILES.get(tdp)
     if not f:
         raise DongBoLoi(422, f'TDP {tdp} chưa có file sheet trên Drive — chưa đẩy được.')
     tt = drive.thong_tin(f['drive_id'])
     if not (tt.get('capabilities') or {}).get('canEdit'):
         raise DongBoLoi(403, f'Service account chưa có quyền sửa file {f["ten_file"]} — chia sẻ quyền Editor rồi thử lại.')
     noi_dung = drive.tai(f['drive_id'])
-    md5 = hashlib.md5(noi_dung).hexdigest()
+    md5 = hashlib.md5(noi_dung, usedforsecurity=False).hexdigest()
     if tt.get('md5Checksum') and tt['md5Checksum'] != md5:
         raise DongBoLoi(502, 'File tải về không khớp md5 Drive báo — dừng, thử lại.')
     bc = lap_ke_hoach(phia_csdl, {tdp: doc_sheet_tdp(noi_dung)}, doc_moc(tdp, thu_muc))
@@ -546,7 +549,7 @@ def ghi_day_drive(tdp, phia_csdl, ma_ke_hoach, drive=None, thu_muc=None, luc=Non
         moi = tam.read_bytes()
         sau = drive.cap_nhat(f['drive_id'], moi)
         tai_lai = drive.tai(f['drive_id'])
-        md5_sau = hashlib.md5(tai_lai).hexdigest()
+        md5_sau = hashlib.md5(tai_lai, usedforsecurity=False).hexdigest()
         kiem = doc_sheet_tdp(tai_lai)
         lech = [x for x in bc['se_ghi']
                 if (kiem.get(x['ma']) or [{}])[0].get('o', {}).get(x['cot'], {}).get('gia_tri') != x['phia_csdl']]
@@ -622,12 +625,12 @@ def keo_tu_drive(tdp, phia_csdl_day_du, drive=None, thu_muc=None):
     """Đọc sheet TDP trên Drive + lập kế hoạch kéo về (không ghi CSDL, không lưu mốc — router áp dụng
     rồi đẩy ngược và mới lưu mốc gộp). Trả kế hoạch kèm md5/modified_time của file đã đọc."""
     drive = drive or DriveServiceAccount()
-    f = FILE_TDP_MAC_DINH.get(tdp)
+    f = DEFAULT_TDP_FILES.get(tdp)
     if not f:
         raise DongBoLoi(422, f'TDP {tdp} chưa có file sheet trên Drive — chưa đồng bộ được.')
     tt = drive.thong_tin(f['drive_id'])
     noi_dung = drive.tai(f['drive_id'])
-    md5 = hashlib.md5(noi_dung).hexdigest()
+    md5 = hashlib.md5(noi_dung, usedforsecurity=False).hexdigest()
     if tt.get('md5Checksum') and tt['md5Checksum'] != md5:
         raise DongBoLoi(502, 'File tải về không khớp md5 Drive báo — dừng, thử lại.')
     kh = ke_hoach_keo_sheet(tdp, phia_csdl_day_du, doc_sheet_tdp(noi_dung), doc_moc(tdp, thu_muc))

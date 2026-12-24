@@ -6,6 +6,7 @@
 import L from 'leaflet'
 /* eslint-disable @typescript-eslint/no-explicit-any -- kiểu GeoJSON / tùy chọn lớp ảnh của Leaflet thiếu trường (như ban-do-leaflet.ts) */
 import { esc, locNhanXuDong, type DuLieuTo, type XuDong } from './ban-do-leaflet'
+import { chu } from '../../../ngon-ngu'
 
 export const KHO_GIAY = { A0: [841, 1189], A1: [594, 841], A2: [420, 594], A3: [297, 420], A4: [210, 297] } as const
 export type KhoGiay = keyof typeof KHO_GIAY
@@ -75,7 +76,7 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
     if (!du.nen.url) { res(); return }
     const nen = L.tileLayer(du.nen.url, { maxZoom: 22, maxNativeZoom: du.nen.native,
       referrerPolicy: du.nen.gui_goc ? 'strict-origin-when-cross-origin' : false } as any)
-    const bao = () => tienDo(`Đang tải ảnh nền ${xong} / ${tong}…`)
+    const bao = () => tienDo(chu('chung.dang_tai_anh_nen', { xong, tong }))
     nen.on('tileloadstart', () => { tong++; bao() })
     nen.on('tileload tileerror', () => { xong++; bao() })
     nen.on('load', () => res())
@@ -119,15 +120,40 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
   const mMm = mPx * k * PX_MM
   const dai = soDep(mMm * 40)
   const kh = goc.querySelector<HTMLElement>('.in-khung')!
-  kh.insertAdjacentHTML('beforeend', `<div class="in-thuoc"><div class="vach" style="width:${dai / mMm}mm"></div>`
-    + `<span>${dai >= 1000 ? dai / 1000 + ' km' : dai + ' m'} · tỷ lệ ≈ 1:${Math.round(mMm * 1000).toLocaleString('vi-VN')}</span></div>`
-    + '<div class="in-bac"><svg viewBox="0 0 24 36"><path d="M12 2 L20 26 L12 21 L4 26 Z" fill="#000" stroke="#fff" stroke-width="1.2"/>'
-    + '<text x="12" y="35" text-anchor="middle" font-size="9" font-weight="700" fill="#000">B</text></svg></div>')
+  // Dựng bằng DOM API + textContent (không insertAdjacentHTML): mọi giá trị đều là số tính tại chỗ.
+  const thuoc = document.createElement('div')
+  thuoc.className = 'in-thuoc'
+  const vach = document.createElement('div')
+  vach.className = 'vach'
+  vach.style.width = `${dai / mMm}mm`
+  const nhanThuoc = document.createElement('span')
+  nhanThuoc.textContent = `${dai >= 1000 ? dai / 1000 + ' km' : dai + ' m'} · tỷ lệ ≈ 1:${Math.round(mMm * 1000).toLocaleString('vi-VN')}`
+  thuoc.append(vach, nhanThuoc)
+  const bac = document.createElement('div')
+  bac.className = 'in-bac'
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 36')
+  const mui = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  mui.setAttribute('d', 'M12 2 L20 26 L12 21 L4 26 Z')
+  mui.setAttribute('fill', '#000')
+  mui.setAttribute('stroke', '#fff')
+  mui.setAttribute('stroke-width', '1.2')
+  const chuB = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+  chuB.setAttribute('x', '12')
+  chuB.setAttribute('y', '35')
+  chuB.setAttribute('text-anchor', 'middle')
+  chuB.setAttribute('font-size', '9')
+  chuB.setAttribute('font-weight', '700')
+  chuB.setAttribute('fill', '#000')
+  chuB.textContent = 'B'
+  svg.append(mui, chuB)
+  bac.append(svg)
+  kh.append(thuoc, bac)
 
   try {
     await choNen
     await new Promise(r => window.setTimeout(r, 300))          // ảnh vừa về kịp giải mã
-    tienDo('Đang mở hộp in…')
+    tienDo(chu('chung.dang_mo_hop_in'))
     await new Promise<void>(res => {
       const don = () => { window.removeEventListener('afterprint', don); res() }
       window.addEventListener('afterprint', don)

@@ -68,6 +68,10 @@ THÊM ngày máy chủ chưa có (ngày đã có mốc trên máy chủ giữ b�
                    cảnh báo / lỗi tờ / hành động đọc lại + hai cột trống điền tay khi đọc lại xong; dòng trùng hệt gộp một dòng
                    (cột Số mẫu gộp đếm đủ), sạch thì file chỉ còn dòng tiêu đề. Mã thoát vẫn theo dry-run (còn mẫu 1, sạch 0);
                    không ghi được file thì mã thoát 1. Không có --kiem-nham-so-thua mà có cờ này thì báo lỗi, không đẩy gì
+  --so-sanh-csv FILE  chỉ cùng --kiem-nham-so-thua: đối chiếu checklist lượt này với file checklist CSV của lượt dry-run trước
+                   (--xuat-csv lần trước, hai cột điền tay bỏ qua khi so) rồi in phần đã hết / còn / mới phát sinh theo trọng số
+                   Số mẫu gộp — hậu kiểm sau khi đọc lại .dgn: kỳ vọng đã hết đúng phần đã đọc lại, mới phát sinh xử như mẫu gốc.
+                   File cũ không đọc được / không phải checklist thì mã thoát 1; mã thoát còn lại vẫn theo dry-run lượt này
   --goc            thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)
   --keo-ra-soat    CHIỀU NGƯỢC, chỉ kéo về, không đẩy gì (18/11/2026): bảng rà soát đang có trên máy chủ (người kiểm sửa, gộp, Loại bỏ
                    ở bản web) của các phiên --phien / --moi-phien → file bảng của máy này (bảng chính ghi vào file bảng chính đang có,
@@ -631,7 +635,7 @@ def _in_canh_bao_nham(canh_bao, in_ra):
         in_ra(f'• … còn {canh_bao["so"] - min(len(ds), 20)} đa giác nữa (danh sách đầy đủ ở nhật ký day_len trên máy chủ)')
 
 
-def kiem_nham_so_thua(goc, ma, in_ra=print, xuat_csv=None):
+def kiem_nham_so_thua(goc, ma, in_ra=print, xuat_csv=None, so_sanh_csv=None):
     """--kiem-nham-so-thua (#1115): dry-run hậu kiểm nhầm số thửa trên file của máy này (BDT.kiem_nham_so_thua_may — chỉ đọc, không
     gọi máy chủ, không sửa CSDL) → in checklist đọc lại .dgn theo tờ; xuat_csv (đường dẫn, --xuat-csv) thì ghi thêm checklist đó ra
     file CSV (BDT.checklist_nham_so_thua_csv — ghi đè, tạo thư mục cha; đây là file duy nhất lượt này ghi, đúng chỗ người chạy chỉ
@@ -662,8 +666,24 @@ def kiem_nham_so_thua(goc, ma, in_ra=print, xuat_csv=None):
         else:
             in_ra(f'✓ checklist CSV: {tep_csv} ({len(BDT.dong_checklist_nham_so_thua(kq, ma))} dòng dữ liệu — '
                   'mở Excel lọc theo tờ mà đọc lại .dgn, điền hai cột cuối khi xong)')
-    if loi_csv and not (kq['so'] or kq['theo_to'] or kq['loi']):
-        in_ra('\nXong dry-run: không mẫu nghi nhầm nhưng checklist CSV không ghi được (dòng ✗ trên) — sửa đường dẫn rồi chạy lại.')
+    loi_so_sanh = ''
+    if so_sanh_csv:
+        try:
+            cu = BDT.doc_checklist_nham_so_thua_csv(Path(so_sanh_csv).read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError) as e:
+            loi_so_sanh = str(e)
+            in_ra(f'✗ so sánh checklist {so_sanh_csv}: không đọc được ({e}) — dry-run vẫn chỉ đọc, chưa đẩy / sửa gì')
+        else:
+            ss = BDT.so_sanh_checklist_nham_so_thua(cu, BDT.dong_checklist_nham_so_thua(kq, ma))
+            dem = {k: sum(n for _, n in v) for k, v in ss.items()}
+            in_ra(f"So sánh với checklist lượt trước ({so_sanh_csv}): đã hết {dem['het']} mẫu, còn {dem['con']} mẫu, "
+                  f"mới phát sinh {dem['moi']} mẫu (theo trọng số Số mẫu gộp)")
+            for nhan, khoa in (('còn', 'con'), ('mới', 'moi')):
+                for d, n in ss[khoa][:20]:
+                    in_ra(f"  • {nhan} ×{n}: {d['loai_canh_bao']} — tờ {d['to'] or '—'} (bộ {d['bo'] or '—'} tờ {d['to_bo'] or '—'}), "
+                          f"đang gán {d['so_thua_dang_gan'] or '—'} → khớp {d['so_khac_khop'] or '—'}")
+    if (loi_csv or loi_so_sanh) and not (kq['so'] or kq['theo_to'] or kq['loi']):
+        in_ra('\nXong dry-run: không mẫu nghi nhầm nhưng checklist CSV / so sánh checklist lỗi (dòng ✗ trên) — sửa đường dẫn rồi chạy lại.')
         return 1
     if kq['so'] or kq['theo_to'] or kq['loi']:
         them = f', {len(kq["loi"])} chỗ không đối chiếu được' if kq['loi'] else ''
@@ -966,7 +986,7 @@ def cac_phien_co_bang(goc, ma):
 def chay_rust(argv):
     """BANIN_LENH_RUST có day-len và có nhị phân (scripts/lenh_rust.py): chạy `banin day-len <argv>` → mã thoát; None khi tắt hay lệnh
     Rust nhường (lenh_rust.MA_NHUONG — chưa in / gửi gì, hoặc dừng giữa lượt khi kéo quy chủ về: đẩy lại không tạo trùng) → bản Python
-    chạy cả lượt; nhị phân không chạy được (OSError, như thong_bao_kq._xuat_rust) → một dòng cảnh báo, bản Python chạy."""
+    chạy cả lượt; nhị phân không chạy được (OSError, như thong_bao_kq._export_rust) → một dòng cảnh báo, bản Python chạy."""
     import logging
     import subprocess
     RS.loi()                                          # scripts/ vào sys.path
@@ -1032,14 +1052,19 @@ def main(argv=None):
     p.add_argument('--xuat-csv', metavar='FILE',
                    help='chỉ cùng --kiem-nham-so-thua: ghi thêm checklist đọc lại .dgn ra file CSV này (ghi đè, utf-8-sig mở Excel '
                         'Windows; cột tờ/thửa/cảnh báo/hành động đọc lại + hai cột điền tay) — mã thoát vẫn theo dry-run')
+    p.add_argument('--so-sanh-csv', metavar='FILE',
+                   help='chỉ cùng --kiem-nham-so-thua: đối chiếu checklist lượt này với checklist CSV lượt dry-run trước '
+                        '(--xuat-csv lần trước) — in đã hết / còn / mới phát sinh theo trọng số Số mẫu gộp, hậu kiểm sau đọc lại .dgn')
     p.add_argument('--luu-tru', action='store_true',
                    help=f'sau các mục trên: mọi file trong thư mục địa bàn mà máy chủ chưa có → cây tệp {LUU_TRU}<đường dẫn> (băm cả thư mục)')
     p.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     a = p.parse_args(argv)
     if a.xuat_csv and not a.kiem_nham_so_thua:
         p.error('--xuat-csv chỉ dùng cùng --kiem-nham-so-thua (checklist CSV đọc lại .dgn #1115) — không đẩy gì')
+    if a.so_sanh_csv and not a.kiem_nham_so_thua:
+        p.error('--so-sanh-csv chỉ dùng cùng --kiem-nham-so-thua (so sánh checklist đọc lại .dgn #1115) — không đẩy gì')
     if a.kiem_nham_so_thua:
-        return kiem_nham_so_thua(Path(a.goc), a.ma, xuat_csv=a.xuat_csv)
+        return kiem_nham_so_thua(Path(a.goc), a.ma, xuat_csv=a.xuat_csv, so_sanh_csv=a.so_sanh_csv)
     if not a.may_chu:
         p.error('--may-chu bắt buộc (trừ --kiem-nham-so-thua dry-run chỉ đọc máy này)')
     may_chu = a.may_chu.rstrip('/')

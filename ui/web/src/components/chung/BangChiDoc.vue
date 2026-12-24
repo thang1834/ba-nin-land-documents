@@ -6,7 +6,7 @@ import type { Cot } from './bang'
 import BangDuLieu from './bang/BangDuLieu.vue'
 
 withDefaults(defineProps<{ cot: Cot[]; dong: Record<string, unknown>[]; cao?: number; tenCsv?: string; trong?: string }>(),
-  { cao: 0, tenCsv: '', trong: 'Chưa có dữ liệu' })
+  { cao: 0, tenCsv: '', trong: '' })
 </script>
 
 <template>

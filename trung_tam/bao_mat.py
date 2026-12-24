@@ -21,7 +21,9 @@ ASGI bọc MỌI yêu cầu, gắn ở trung_tam/ung_dung.py:
 4. Header: mọi trả lời có X-Content-Type-Options: nosniff + Referrer-Policy + COOP + CORP (kể cả lỗi lớp này tự trả 413/429/503);
    trả lời JSON của API chưa tự đặt Cache-Control thì gắn no-store (#1034 — dữ liệu phiên không nằm lại bộ nhớ đệm trung gian/trình duyệt);
    trả lời HTML chưa tự đặt CSP thì gắn CSP_WEB +
-   Permissions-Policy. Không xét đường dẫn hay tên miền: trang HTML duy nhất không tự đặt CSP là bản web (SPA ui/web/dist — đặt ở
+   Permissions-Policy; trả lời ảnh (`image/*`) chưa tự đặt CSP thì gắn `Content-Security-Policy: sandbox` (#1033 — ảnh
+   người dùng đưa lên hiện inline ở bốn tuyến don-mo/ra-soat-dong/tiep-nhan/viec, mở thẳng URL ảnh (SVG mang script,
+   tệp giả dạng ảnh) không chạy script cùng nguồn gốc; thẻ `<img>` không bị ảnh hưởng). Không xét đường dẫn hay tên miền: trang HTML duy nhất không tự đặt CSP là bản web (SPA ui/web/dist — đặt ở
    https://banin.id.vn, đường dẫn do GĐ9-1 chốt), trang đầu / tự đặt CSP chặt hơn và được giữ. HSTS đặt ở Caddy.
 5. Chuỗi phiên web mới (xac_thuc._xoay — đổi định kỳ): header X-BaNin-Phien-Moi (+ X-BaNin-Phien-Cu: đầu băm chuỗi bị đổi) trên trả lời
    của yêu cầu vừa đổi, kèm Cache-Control: no-store đè cái tuyến đặt — trình duyệt nhớ trả lời (ảnh `private, max-age`…) là nhớ cả chuỗi
@@ -84,6 +86,9 @@ CSP_WEB = '; '.join((
 # camera=(self) (19/11/2026): mục Tripod của trang Điện thoại (/lam-viec/chup — MucTripod.vue) mở camera trực tiếp bằng getUserMedia;
 # camera=() làm trình duyệt từ chối ngay (NotAllowedError) không hỏi người dùng. Chỉ trang của chính tên miền, không trang nhúng.
 PERMISSIONS_WEB = 'camera=(self), microphone=(), geolocation=()'
+# Ảnh hiện inline (#1033): sandbox như tệp đơn / PDF hồ sơ tự đặt ở tuyến của chúng (don_dkdd.tep_don, so_theo_doi.tep_ho_so);
+# gắn ở lớp chung để tuyến ảnh mới không sót — cửa Rust tep/mod.rs::ra gắn cùng header cho trả lời image/*.
+CSP_IMAGE = 'sandbox'
 # Cách ly (BM-8, 28/11/2026): COOP — trang lạ mở trang ta (hay được trang ta mở) không giữ được tham chiếu cửa sổ; `allow-popups` vì nút
 # Google (DangNhapWeb.vue, ux_mode popup) cần đọc cửa sổ bật lên của nó. CORP — trang lạ không nhúng được ảnh / PDF / dữ liệu của máy chủ
 # (thẻ img, script…); mọi thứ của bản web đều cùng nguồn gốc (app mở thẳng /lam-viec/; trang ở banin.id.vn chỉ gọi chính nó).
@@ -221,7 +226,7 @@ class LopBaoMat:
         if lam_don:
             self._don_luc = luc
         with nha_may.begin() as phien:
-            phien.execute(text(f"SET LOCAL lock_timeout = '{HAN_KHOA_DEM}'"))
+            phien.execute(text("SELECT set_config('lock_timeout', :v, true)"), {'v': HAN_KHOA_DEM})
             cho = thu(phien, tuyen, ip)
             if lam_don:
                 don(phien)
@@ -322,9 +327,12 @@ class LopBaoMat:
                     for ten, gt in (phien_moi[-1] if phien_moi else [('set-cookie', COOKIE_XOA)]):
                         h.append(ten, gt)
                     h['Cache-Control'] = 'no-store'
-                if h.get('content-type', '').startswith('text/html') and 'content-security-policy' not in h:
+                kieu = h.get('content-type', '').lower()
+                if kieu.startswith('text/html') and 'content-security-policy' not in h:
                     h['Content-Security-Policy'] = CSP_WEB
                     h.setdefault('Permissions-Policy', PERMISSIONS_WEB)
+                elif kieu.startswith('image/') and 'content-security-policy' not in h:
+                    h['Content-Security-Policy'] = CSP_IMAGE
             await send(tin)
 
         try:

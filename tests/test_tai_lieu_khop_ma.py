@@ -85,7 +85,9 @@ def _muc(text):
 
 
 def _co_trong(text):
-    return set(re.findall(r'(?<![\w-])--[a-z][a-z0-9-]*', text))
+    # `--gtdd-*` là biến CSS token giao diện (docs/giao-dien.md), không phải cờ argparse —
+    # loại theo tiền tố để token mới không phải thêm allowlist từng tên.
+    return {c for c in re.findall(r'(?<![\w-])--[a-z][a-z0-9-]*', text) if not c.startswith('--gtdd-')}
 
 
 # Cờ dùng chung mọi script, tả một lần — không bắt nhắc lại ở từng mục script
@@ -154,6 +156,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--nd-trai': 'biến CSS độ rộng khung đầu trang Nhập đơn đăng ký (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--now': 'tham số của systemctl enable/disable --now (docs/quan-tri-may-chu.md mục kho tệp: tắt/bật timer kho Drive)',
     '--no-pager': 'tham số của journalctl (docs/kt1-so-rust.md: xuất nhật ký cửa banin-cua ra cua.log)',
+    '--role': 'tham số của pg_restore (pg_restore --role banin, docs/quan-tri-may-chu.md mục 3: khôi phục CSDL)',
 }
 
 

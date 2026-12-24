@@ -60,4 +60,6 @@ zip.workspace = true
 
 [dev-dependencies]
 futures-util.workspace = true
+# khóa RSA giả cho test đồng bộ sheet TDP (tuyen_ghi/dong_bo_sheet.rs)
+graviola.workspace = true
 tokio = { workspace = true, features = ["sync"] }

@@ -6,7 +6,6 @@
 //! Content-Type lạ, thân rỗng, số pydantic tự đổi kiểu ("5", 5.0, true), lỗi lồng bên trong danh sách, chữ có NUL (PostgreSQL từ chối) —
 //! đều nhường Python.
 
-use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::LazyLock;
 
@@ -44,8 +43,10 @@ pub const CHU_TU_DO: Chu = Chu {
 };
 
 pub struct Than {
-    truong: BTreeMap<String, Box<RawValue>>,
-    sai: Vec<&'static str>,
+    /// Trường theo thứ tự gửi lên (khóa lặp: giá trị sau, chỗ của lần đầu — dict của Python); tuyến `extra='forbid'` cần thứ tự này
+    /// để báo trường lạ đúng thứ tự pydantic.
+    truong: Vec<(String, Box<RawValue>)>,
+    sai: Vec<String>,
     nhuong: Option<&'static str>,
 }
 
@@ -56,7 +57,7 @@ impl Than {
     /// Tuyến không có thân (chỉ tham số truy vấn): nơi gom lỗi 422.
     pub fn rong() -> Self {
         Self {
-            truong: BTreeMap::new(),
+            truong: Vec::new(),
             sai: Vec::new(),
             nhuong: None,
         }
@@ -72,10 +73,10 @@ impl Than {
         if than.split(|b| !b.is_ascii_digit()).any(|d| d.len() > DAY_SO_TOI_DA) {
             return Err(Loi::Nhuong("dãy chữ số quá dài"));
         }
-        // khóa lặp: giá trị sau thắng, như dict của json.loads
-        let truong = serde_json::from_slice(than).map_err(|_| Loi::Nhuong("thân không phải đối tượng JSON đọc được"))?;
+        // khóa lặp: giá trị sau thắng, chỗ của lần đầu, như dict của json.loads
+        let cap: CapCoThuTu = serde_json::from_slice(than).map_err(|_| Loi::Nhuong("thân không phải đối tượng JSON đọc được"))?;
         Ok(Self {
-            truong,
+            truong: gom_khoa(cap.0),
             sai: Vec::new(),
             nhuong: None,
         })
@@ -83,7 +84,17 @@ impl Than {
 
     /// Trường `ten` sai (một lỗi pydantic ở loc = (ten,)).
     pub fn sai(&mut self, ten: &'static str) {
+        self.sai.push(ten.to_string());
+    }
+
+    /// Trường sai với loc dựng lúc chạy (`ban_ghi.0.ho_ten` — trường lạ / lỗi lồng của mô hình `extra='forbid'`).
+    pub fn sai_dong(&mut self, ten: String) {
         self.sai.push(ten);
+    }
+
+    /// Khóa đã gửi, theo thứ tự gửi lên — tuyến `extra='forbid'` đối chiếu với danh sách trường của mô hình.
+    pub fn khoa(&self) -> impl Iterator<Item = &str> {
+        self.truong.iter().map(|(k, _)| k.as_str())
     }
 
     /// Nhường cả yêu cầu cho Python (trường tuyến không tự làm).
@@ -103,13 +114,13 @@ impl Than {
 
     /// (chữ đầu, giá trị thô) của trường; None khi không gửi.
     fn tho(&self, ten: &str) -> Option<(u8, &RawValue)> {
-        let v = self.truong.get(ten)?;
+        let v = self.tho_gt(ten)?;
         Some((v.get().trim_start().bytes().next().unwrap_or(b' '), v))
     }
 
     /// Giá trị thô của trường (mô hình lồng nhau tuyến tự đọc); None khi không gửi.
     pub fn tho_gt(&self, ten: &str) -> Option<&RawValue> {
-        self.truong.get(ten).map(|v| &**v)
+        self.truong.iter().find(|(k, _)| k == ten).map(|(_, v)| &**v)
     }
 
     /// Chuỗi JSON → String; NUL hay surrogate lẻ → None (nhường).
@@ -309,9 +320,9 @@ impl Than {
     }
 
     fn doi_tuong(v: &RawValue) -> Option<Than> {
-        let truong = serde_json::from_str(v.get()).ok()?;
+        let cap: CapCoThuTu = serde_json::from_str(v.get()).ok()?;
         Some(Self {
-            truong,
+            truong: gom_khoa(cap.0),
             sai: Vec::new(),
             nhuong: None,
         })
@@ -321,6 +332,17 @@ impl Than {
     pub fn nhan_con(&mut self, con: Than) {
         if con.nhuong.is_some() || !con.sai.is_empty() {
             self.nhuong.get_or_insert("lỗi lồng trong mô hình con");
+        }
+    }
+
+    /// Như [`Than::nhan_con`] nhưng tuyến viết lại được loc lồng (`ban_ghi.0.tb`): lỗi của thân con thành lỗi của thân này
+    /// với tiền tố `tien_to`, giữ thứ tự; chỗ thân con phải nhường thì cả yêu cầu nhường.
+    pub fn nhan_con_tien_to(&mut self, con: Than, tien_to: &str) {
+        if let Some(vi) = con.nhuong {
+            self.nhuong.get_or_insert(vi);
+        }
+        for ten in con.sai {
+            self.sai.push(format!("{tien_to}.{ten}"));
         }
     }
 
@@ -462,6 +484,18 @@ fn mang_chu(v: &RawValue) -> Option<Vec<String>> {
         .collect()
 }
 
+/// Khóa lặp: giá trị sau thắng, chỗ của lần đầu (dict của Python).
+fn gom_khoa(cap: Vec<(String, Box<RawValue>)>) -> Vec<(String, Box<RawValue>)> {
+    let mut ra: Vec<(String, Box<RawValue>)> = Vec::with_capacity(cap.len());
+    for (k, v) in cap {
+        match ra.iter_mut().find(|(x, _)| *x == k) {
+            Some(x) => x.1 = v,
+            None => ra.push((k, v)),
+        }
+    }
+    ra
+}
+
 /// Đối tượng JSON → các cặp đúng thứ tự trong văn bản (kể cả khóa lặp).
 struct CapCoThuTu(Vec<(String, Box<RawValue>)>);
 
@@ -541,6 +575,35 @@ mod test {
             loi(t.xong()),
             Some(
                 serde_json::json!({"loi": "Dữ liệu gửi lên thiếu hoặc sai kiểu: a, b, c, e", "ma": "du_lieu_sai", "truong": ["a", "b", "c", "e"]})
+            )
+        );
+    }
+
+    #[test]
+    fn khoa_giu_thu_tu_gui_va_loi_long_co_tien_to() {
+        // extra='forbid': trường lạ báo theo thứ tự gửi lên; khóa lặp giá trị sau thắng, chỗ của lần đầu
+        let mut t = doc(r#"{"z_la": 1, "a": "x", "m_la": 2, "a": "y"}"#).unwrap();
+        assert_eq!(t.khoa().collect::<Vec<_>>(), ["z_la", "a", "m_la"]);
+        let a = t.chu("a", &CHU_TU_DO);
+        assert_eq!(t.bat_buoc("a", a), "y");
+        for k in t.khoa().filter(|k| *k != "a").map(str::to_string).collect::<Vec<_>>() {
+            t.sai_dong(k);
+        }
+        let mut con = doc(r#"{"tb": "TB1"}"#).unwrap();
+        let tb = con.chu(
+            "tb",
+            &Chu {
+                it: 0,
+                nhieu: usize::MAX,
+                mau: Some(&MAU_5_SO),
+            },
+        );
+        con.bat_buoc("tb", tb);
+        t.nhan_con_tien_to(con, "ban_ghi.0");
+        assert_eq!(
+            loi(t.xong()),
+            Some(
+                serde_json::json!({"loi": "Dữ liệu gửi lên thiếu hoặc sai kiểu: z_la, m_la, ban_ghi.0.tb", "ma": "du_lieu_sai", "truong": ["z_la", "m_la", "ban_ghi.0.tb"]})
             )
         );
     }

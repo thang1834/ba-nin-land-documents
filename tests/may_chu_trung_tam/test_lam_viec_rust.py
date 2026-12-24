@@ -1,7 +1,9 @@
 """Vòng nhận việc bản Rust (`banin-may-chu lam-viec`, rust/crates/may_chu/src/viec_nen/lam_viec.rs) so với bản Python
 (`python -m trung_tam.lam_viec`): cùng hàng đợi trên CSDL thử, chạy `--mot-lan` bản Python, dọn bảng + kho tệp, dựng lại, chạy bản Rust —
-bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân từng việc bản Rust giao lại bản Python
-(`--viec <id> --lan <n>`), nên việc Bước 2 thật chạy scripts/2_gcn_tracker.py như khi bản Python tự nhận.
+bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `xoa_anh` / `sheet_bcn` bản Rust tự làm (lát 5 gỡ
+Python), thân loại còn lại giao lại bản Python (`--viec <id> --lan <n>`), nên việc Bước 2 thật chạy scripts/2_gcn_tracker.py như khi
+bản Python tự nhận. Riêng `sheet_bcn` có Drive: test cuối file so hai bản trên máy chủ Google giả (google_gia.py), kể cả file đổi
+trong lúc đưa → xếp lượt mới.
 
 Cần nhị phân: BANIN_MAY_CHU_RUST=<banin-may-chu> hoặc bản dựng trong CARGO_TARGET_DIR / rust/target (release trước debug)."""
 
@@ -91,7 +93,23 @@ def _dung(phien, kho, tmp_path):
         'phieu_dang_doc_lau': M.Viec(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[1]]}, trang_thai='dang_lam', so_lan_nhan=1,
                                      han_thue=text("now() + interval '5 minutes'"), tao_luc=text("now() - interval '2 hours'")),
         'phieu_moi': M.Viec(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[2]]}),
+        # thân việc bản Rust (lát 5): xoa_anh xóa tệp '1…' (+ bản làm rõ .jpg), giữ tệp '2…' đã có lại dòng tep, sha lạ hỏng →
+        # báo lỗi thử lại đủ 3 lượt thành loi; sheet_bcn chưa nối Drive (env không có token) → xong, xóa việc, không xếp lượt mới
+        'xoa_anh_hong': M.Viec(dia_ban_id=db.id, loai='xoa_anh',
+                               tham_so={'sha256': ['1' * 64, '2' * 64, 'khong-phai-sha']}),
+        'sheet_bcn_khong_drive': M.Viec(dia_ban_id=db.id, loai='sheet_bcn', tham_so={},
+                                        khoa_trung=f'sheet_bcn:{db.id}'),
     }
+    phien.add(M.Tep(sha256='2' * 64, co=3))
+    TDB.ghi(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', '3' * 64, 4)])
+    for sha in ('1' * 64, '2' * 64, '3' * 64):
+        f = kho / sha[:2] / sha[2:4] / sha
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b'anh')
+    lam_ro = kho / '.lam_ro_gt' / '11'
+    lam_ro.mkdir(parents=True, exist_ok=True)
+    (lam_ro / f"{'1' * 64}_nguyen.jpg").write_bytes(b'ro')
+    (lam_ro / f"{'1' * 64}_khac.png").write_bytes(b'giu')
     cu = time.time() - 600
     for sha in (*PHIEU, 'e' * 64):                              # 'e…': tệp mồ côi
         f = VT.duong(kho, sha)
@@ -157,6 +175,14 @@ def test_lam_viec_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     tam = [x for x in py['kho'] if x.startswith(VT.THU_MUC)]
     assert tam == [f'{VT.THU_MUC}/cc/cc/{PHIEU[2]}'], tam               # tệp của việc lỗi + mồ côi xóa, việc còn chờ giữ
     assert 'doc_bia_khong_ho_so' not in viec and any('"doc_bia_khong_ho_so"' in s for s in py['su_kien'])
+    xa = viec['xoa_anh_hong']
+    assert (xa['trang_thai'], xa['so_lan_nhan']) == ('loi', 3)
+    assert xa['loi'] == ('Máy chủ không xóa được 1 tệp ảnh đã dọn khỏi đĩa — báo quản trị viên '
+                         '(docs/loi-thuong-gap.md).')
+    assert f"11/11/{'1' * 64}" not in py['kho'] and f"22/22/{'2' * 64}" in py['kho']
+    assert f".lam_ro_gt/11/{'1' * 64}_nguyen.jpg" not in py['kho']
+    assert f".lam_ro_gt/11/{'1' * 64}_khac.png" in py['kho']
+    assert 'sheet_bcn_khong_drive' not in viec
     assert len(py['theo_doi']) == 2 and len(py['su_kien']) > 10
     for k in py:
         assert rs[k] == py[k], k
@@ -397,6 +423,82 @@ def test_quy_tac_thue_mot_noi_rust():
         ma = '\n'.join(d.split('//')[0] for d in p.read_text(encoding='utf-8').splitlines())
         thay = [m for m in mau if m in ma]
         assert thay == (list(mau) if p == src / 'viec_chung.rs' else []), p.relative_to(GOC).as_posix()
-    for p, goi in (('tuyen_ghi/viec.rs', ('nhan', 'lui_han', 've_hang')), ('viec_nen/lam_viec.rs', ('nhan', 'tra_lai', 'tra_qua_han'))):
+    for p, goi in (('tuyen_ghi/viec.rs', ('nhan', 'lui_han', 've_hang')),
+                   ('viec_nen/lam_viec.rs', ('nhan', 'tra_lai', 'tra_qua_han', 'bao_loi_thu_lai', 'xong_va_xoa'))):
         ma = (src / p).read_text(encoding='utf-8')
         assert all(f'viec_chung::{h}(' in ma for h in goi), p
+
+
+def test_sheet_bcn_co_drive_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
+    """sheet_bcn khi máy chủ nối Drive (máy chủ Google giả, dữ liệu giả): đưa file Báo cáo ngày lên Google Sheet rồi xóa việc; file
+    đổi đúng lúc đang đưa bản cũ (Drive giả đổi sha256 trong cây tệp ngay lần tạo tệp đầu tiên) → tự xếp lượt mới, lượt mới đưa bản
+    mới. Bản Python và bản Rust phải trùng: bảng viec, sự kiện viec, sheet_nho, trạng thái + yêu cầu Drive, kho tệp."""
+    import hashlib
+
+    from . import google_gia as GG
+    duong = 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx'
+    sha = {ten: hashlib.sha256(ten.encode()).hexdigest() for ten in ('ban cu', 'ban moi')}
+    kq = []
+    for lenh in ('py', rust):
+        phien.rollback()
+        don_bang(engine_thu, kiem_csdl_thu(url_thu))
+        kho = tmp_path / 'kho_tep'
+        shutil.rmtree(kho, ignore_errors=True)
+        db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
+        phien.add(db)
+        phien.flush()
+        for s in sha.values():
+            f = kho / s[:2] / s[2:4] / s
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(b'noi dung ' + s[:8].encode())
+        TDB.ghi(phien, db.id, [(duong, sha['ban cu'], 17)])
+        phien.add(M.Viec(dia_ban_id=db.id, loai='sheet_bcn', tham_so={}, khoa_trung=f'sheet_bcn:{db.id}'))
+        phien.commit()
+        dr = GG.Drive()
+        sv = GG.may_chu(dr)
+        da_doi, them_that = [], dr.them
+
+        def them(ten, *a, **k):
+            if not da_doi:                      # người dùng lưu bản mới đúng lúc máy làm việc đang đưa bản cũ lên
+                da_doi.append(ten)
+                with engine_thu.begin() as kn:
+                    tep_id = kn.execute(text('INSERT INTO tep (sha256, co) VALUES (:s, 17) RETURNING id'),
+                                        {'s': sha['ban moi']}).scalar()
+                    kn.execute(text('UPDATE tep_dia_ban SET tep_id = :t WHERE dia_ban_id = :d AND duong = :u'),
+                               {'t': tep_id, 'd': db.id, 'u': duong})
+            return them_that(ten, *a, **k)
+        dr.them = them
+        dia = f'http://127.0.0.1:{sv.server_address[1]}'
+        env = _env(url_thu, kho)
+        env.update(TRUNG_TAM_KHO_DRIVE_TOKEN=str(GG.token(tmp_path / 'token.json')), GOOGLE_GIA=dia,
+                   BANIN_GOOGLE_GOC_THU=dia,
+                   PYTHONPATH=os.pathsep.join([str(Path(__file__).parent / 'google_gia_site'),
+                                               *filter(None, [os.environ.get('PYTHONPATH')])]))
+        goi = ([sys.executable, '-X', 'utf8', '-m', 'trung_tam.lam_viec', '--mot-lan'] if lenh == 'py'
+               else [rust, 'lam-viec', '--mot-lan'])
+        try:
+            r = subprocess.run(goi, cwd=GOC, env=env, capture_output=True, timeout=300)
+        finally:
+            sv.shutdown()
+        assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
+        phien.rollback()
+        q = lambda sql: [list(x) for x in phien.execute(text(sql))]      # noqa: E731
+        kq.append({
+            'viec': q('SELECT loai, trang_thai, khoa_trung, tham_so FROM viec ORDER BY id'),
+            'su_kien': [(loai, json.loads(dl)['loai'], json.loads(dl)['trang_thai'], json.loads(dl)['khoa_trung'])
+                        for loai, dl in q("SELECT loai, du_lieu::text FROM su_kien WHERE doi_tuong = 'viec' ORDER BY id")],
+            'sheet_nho': [(khoa, dau) for khoa, dau in q('SELECT khoa, dau FROM sheet_nho ORDER BY khoa')],
+            'drive': dr.anh(),
+            'yeu_cau': dr.yeu_cau(),
+            'kho': sorted(p.relative_to(kho).as_posix() for p in kho.rglob('*') if p.is_file()),
+        })
+    py, rs = kq
+    assert py['viec'] == [] and py['sheet_nho'] == [('banin_bao_cao_ngay', sha['ban moi'])]
+    assert py['su_kien'] == [('sua', 'sheet_bcn', 'dang_lam', py['su_kien'][0][3]),
+                             ('sua', 'sheet_bcn', 'xong', py['su_kien'][0][3]),
+                             ('them', 'sheet_bcn', 'cho', py['su_kien'][0][3]),
+                             ('sua', 'sheet_bcn', 'dang_lam', py['su_kien'][0][3]),
+                             ('sua', 'sheet_bcn', 'xong', py['su_kien'][0][3])]
+    assert any(sha['ban moi'] in tt for _, _, tt, *_ in py['drive'])
+    for k in py:
+        assert rs[k] == py[k], k

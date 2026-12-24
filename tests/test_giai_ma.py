@@ -83,15 +83,15 @@ def test_ket_qua_trung_giai_ma_trong_tien_trinh(popen, thu_muc_tam, tmp_path):
 
 
 def test_pdf_treo_qua_han_giet_tien_trinh_con(popen, monkeypatch, thu_muc_tam):
-    monkeypatch.setattr(GM, 'HAN_GIAY', 0.3)                # chưa nạp xong thư viện đã quá hạn: bị giết giữa chừng
+    monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.3)                # chưa nạp xong thư viện đã quá hạn: bị giết giữa chừng
     with pytest.raises(GM.QuaHan, match='quá 0.3 giây'):
         GM.trang_dau_pdf(_pdf_trang(3000))
     assert len(popen) == 1 and popen[0].returncode is not None and popen[0].returncode != 0
     assert len(thu_muc_tam) == 1 and not thu_muc_tam[0].exists()      # thư mục tạm của tiến trình con đã xóa dù nó bị giết
-    monkeypatch.setattr(GM, 'HAN_GIAY', 0.05)              # phiếu kê thửa: quá hạn thành LoiPhieu 422 cho tuyến
+    monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.05)              # phiếu kê thửa: quá hạn thành LoiPhieu 422 cho tuyến
     with pytest.raises(PK.LoiPhieu) as e:
         GM.anh_trang_phieu(_pdf_anh())
-    assert (e.value.ma, e.value.trang_thai) == (GM.MA_QUA_HAN, 422)
+    assert (e.value.ma, e.value.trang_thai) == (GM.TIMEOUT_CODE, 422)
     assert all(p.returncode is not None for p in popen) and not any(d.exists() for d in thu_muc_tam)
 
 
@@ -99,20 +99,20 @@ def test_pdf_bom_vuot_tran_bo_nho(monkeypatch):
     bom = _pdf_trang(10, (14400, 14400))
     assert len(bom) < 5000
     with pytest.raises(GM.QuaNang):
-        GM.chay('anh_trang_phieu', bom, tran=250 * 1024 * 1024)
-    monkeypatch.setattr(GM, 'TRAN_BO_NHO', 250 * 1024 * 1024)
+        GM.chay('anh_trang_phieu', bom, memory_limit=250 * 1024 * 1024)
+    monkeypatch.setattr(GM, 'MEMORY_LIMIT_BYTES', 250 * 1024 * 1024)
     with pytest.raises(PK.LoiPhieu) as e:
         GM.anh_trang_phieu(bom)
-    assert (e.value.ma, e.value.trang_thai) == (GM.MA_QUA_NANG, 413)
+    assert (e.value.ma, e.value.trang_thai) == (GM.MEMORY_CODE, 413)
 
 
 def test_don_nhieu_yeu_cau_khong_qua_tran_tien_trinh_con(popen, monkeypatch):
-    """Tám lượt giải mã dồn cùng lúc: số tiến trình con sống cùng lúc không quá CUNG_LUC; lượt chờ quá CHO_GIAY → 503 qua_tai + Retry-After."""
+    """Tám lượt giải mã dồn cùng lúc: số tiến trình con sống cùng lúc không quá MAX_CONCURRENT; lượt chờ quá WAIT_SECONDS → 503 qua_tai + Retry-After."""
     import threading
     import time
 
     from trung_tam.loi import LoiApi
-    monkeypatch.setattr(GM, 'CHO_GIAY', 0.3)               # ngắn hơn lúc nạp Python + thư viện của một tiến trình con
+    monkeypatch.setattr(GM, 'WAIT_SECONDS', 0.3)               # ngắn hơn lúc nạp Python + thư viện của một tiến trình con
     pdf, ket_qua, dinh, xong = _pdf_anh(), [], [0], threading.Event()
 
     def mot():
@@ -134,7 +134,7 @@ def test_don_nhieu_yeu_cau_khong_qua_tran_tien_trinh_con(popen, monkeypatch):
         t.join()
     xong.set()
     canh.join()
-    assert 1 <= dinh[0] <= GM.CUNG_LUC and len(popen) <= GM.CUNG_LUC * 2
+    assert 1 <= dinh[0] <= GM.MAX_CONCURRENT and len(popen) <= GM.MAX_CONCURRENT * 2
     ban = [e for e in ket_qua if isinstance(e, LoiApi)]
     assert ban and all((e.status, e.ma, e.chi_tiet.get('thu_lai_sau')) == (503, 'qua_tai', 3) for e in ban)
     assert all(isinstance(e, LoiApi) for e in ket_qua) and len(ket_qua) == 8 - len(popen)

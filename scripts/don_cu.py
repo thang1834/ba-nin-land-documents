@@ -44,189 +44,189 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 
-HAN_NGAY = 90
-CHE_DO = ('tat', 'thu', 'bat')           # khóa "don_cu_tu_dong" của data/cau_hinh.json
-TEN_LICH = 'BaNin - don ban cu'
-TRAN_NTFY = 3500                         # byte thân tin ntfy (ntfy nhận tới 4096)
+RETENTION_DAYS = 90
+MODES = ('tat', 'thu', 'bat')           # khóa "don_cu_tu_dong" của data/cau_hinh.json
+TASK_NAME = 'BaNin - don ban cu'
+NTFY_BODY_LIMIT = 3500                         # byte thân tin ntfy (ntfy nhận tới 4096)
 
 
-def tim(goc):
+def find_old_copies(root):
     """Mọi bản cũ dưới thư mục địa bàn: thư mục `_cu_*`, `_xoa` và từng mục con của `_thu_hoi` (không đi vào bên trong chúng)."""
     out = []
-    for cha, dirs, _ in os.walk(goc):
-        giu = []
+    for parent, dirs, _ in os.walk(root):
+        keep = []
         for d in dirs:
-            p = Path(cha) / d
+            p = Path(parent) / d
             if d.startswith('_cu_') or d == '_xoa':
                 out.append(p)
             elif d == '_thu_hoi':
                 out.extend(p.iterdir())
             else:
-                giu.append(d)
-        dirs[:] = giu
+                keep.append(d)
+        dirs[:] = keep
     return sorted(out)
 
 
-def do(p):
+def measure(p):
     """(giờ sửa mới nhất, tổng byte) của một mục: chính nó và mọi thư mục / file bên trong."""
     st = p.stat()
-    moi, byte = st.st_mtime, 0 if p.is_dir() else st.st_size
-    for cha, dirs, files in os.walk(p):
-        for ten in dirs + files:
-            st = os.stat(os.path.join(cha, ten))
-            moi = max(moi, st.st_mtime)
-            byte += st.st_size if ten in files else 0
-    return moi, byte
+    newest, size = st.st_mtime, 0 if p.is_dir() else st.st_size
+    for parent, dirs, files in os.walk(p):
+        for name in dirs + files:
+            st = os.stat(os.path.join(parent, name))
+            newest = max(newest, st.st_mtime)
+            size += st.st_size if name in files else 0
+    return newest, size
 
 
-def qua_han(goc, cu_hon=HAN_NGAY, luc=None):
+def expired(root, older_than_days=RETENTION_DAYS, now=None):
     """Bản cũ quá `cu_hon` ngày dưới `goc` → [(đường dẫn, số ngày, byte)], cũ nhất trước."""
-    luc = time.time() if luc is None else luc
+    now = time.time() if now is None else now
     out = []
-    for p in tim(goc):
-        moi, byte = do(p)
-        ngay = int((luc - moi) // 86400)
-        if ngay >= cu_hon:
-            out.append((p, ngay, byte))
+    for p in find_old_copies(root):
+        newest, size = measure(p)
+        age_days = int((now - newest) // 86400)
+        if age_days >= older_than_days:
+            out.append((p, age_days, size))
     return sorted(out, key=lambda m: -m[1])
 
 
-def don(goc, cu_hon, xac_nhan):
+def clean(root, older_than_days, confirm):
     """Liệt kê (và xóa khi xac_nhan) bản cũ quá hạn dưới `goc`, in từng dòng → ([đường dẫn tương đối đã liệt kê / đã xóa], số lỗi)."""
-    muc = qua_han(goc, cu_hon)
-    loi, xong = 0, []
-    for p, ngay, byte in muc:
-        ten = p.relative_to(goc).as_posix()
-        print(f'{ngay:>5} ngày {byte / 1e6:>10.1f} MB  {ten}')
-        if xac_nhan:
+    entries = expired(root, older_than_days)
+    errors, done = 0, []
+    for p, age_days, size in entries:
+        name = p.relative_to(root).as_posix()
+        print(f'{age_days:>5} ngày {size / 1e6:>10.1f} MB  {name}')
+        if confirm:
             try:
                 shutil.rmtree(p) if p.is_dir() else p.unlink()
             except OSError as e:
-                loi += 1
+                errors += 1
                 print(f'   ⚠ không xóa được (đang mở ở chương trình khác?): {e.strerror or e}')
                 continue
-        xong.append(ten)
-    tong = f'{len(muc)} bản cũ quá {cu_hon} ngày, {sum(b for _, _, b in muc) / 1e9:.2f} GB'
-    if not xac_nhan:
-        print(f'Tìm thấy {tong}' + (' — chạy lại với --xac-nhan để xóa hẳn' if muc else ''))
-    elif loi:
-        print(f'⚠ {tong}: {loi} mục không xóa được, đã xóa {len(muc) - loi}')
+        done.append(name)
+    summary = f'{len(entries)} bản cũ quá {older_than_days} ngày, {sum(b for _, _, b in entries) / 1e9:.2f} GB'
+    if not confirm:
+        print(f'Tìm thấy {summary}' + (' — chạy lại với --xac-nhan để xóa hẳn' if entries else ''))
+    elif errors:
+        print(f'⚠ {summary}: {errors} mục không xóa được, đã xóa {len(entries) - errors}')
     else:
-        print(f'✅ Đã xóa {tong}')
-    return xong, loi
+        print(f'✅ Đã xóa {summary}')
+    return done, errors
 
 
-def doc_tu_dong(root=None):
+def read_auto_config(root=None):
     """(chế độ, địa chỉ ntfy) theo data/cau_hinh.json; chế độ lạ → (None, …)."""
     f = Path(root or config.DATA_ROOT) / 'data' / config.CAU_HINH_FILE_NAME
     try:
-        ch = json.loads(f.read_text(encoding='utf-8'))
+        config_data = json.loads(f.read_text(encoding='utf-8'))
     except (OSError, ValueError):
-        ch = {}
-    cd = str(ch.get('don_cu_tu_dong') or 'tat').strip()
-    return (cd if cd in CHE_DO else None), str(ch.get('ntfy_url') or '').strip()
+        config_data = {}
+    mode = str(config_data.get('don_cu_tu_dong') or 'tat').strip()
+    return (mode if mode in MODES else None), str(config_data.get('ntfy_url') or '').strip()
 
 
-def gui_ntfy(url, tieu_de, than, mo=urllib.request.urlopen):
+def send_ntfy(url, title, body, opener=urllib.request.urlopen):
     """Một tin ntfy: thân chữ (cắt ở TRAN_NTFY byte), tiêu đề ở tham số `title` của thân JSON — header HTTP không nhận chữ có dấu.
     Hỏng chỉ in, không dừng lượt."""
-    du = than.encode('utf-8')
-    if len(du) > TRAN_NTFY:
-        than = du[:TRAN_NTFY].decode('utf-8', 'ignore').rsplit('\n', 1)[0] + '\n…'
-    goc, _, chu_de = url.rstrip('/').rpartition('/')
-    yc = urllib.request.Request(goc + '/', method='POST', headers={'Content-Type': 'application/json'},
-                                data=json.dumps({'topic': chu_de, 'title': tieu_de, 'message': than, 'tags': ['wastebasket']},
+    encoded = body.encode('utf-8')
+    if len(encoded) > NTFY_BODY_LIMIT:
+        body = encoded[:NTFY_BODY_LIMIT].decode('utf-8', 'ignore').rsplit('\n', 1)[0] + '\n…'
+    root, _, topic = url.rstrip('/').rpartition('/')
+    request = urllib.request.Request(root + '/', method='POST', headers={'Content-Type': 'application/json'},
+                                data=json.dumps({'topic': topic, 'title': title, 'message': body, 'tags': ['wastebasket']},
                                                 ensure_ascii=False).encode('utf-8'))
     try:
-        with mo(yc, timeout=20) as r:
-            r.read()
+        with opener(request, timeout=20) as result:
+            result.read()
     except OSError as e:
         print(f'⚠ không gửi được ntfy: {e}')
 
 
-def tu_dong(cu_hon=HAN_NGAY, gui=None):
+def run_auto(older_than_days=RETENTION_DAYS, sender=None):
     """Một lượt tự dọn mọi địa bàn của máy theo "don_cu_tu_dong" → mã thoát (0 ổn, 1 có mục không xóa được, 2 chế độ lạ)."""
-    gui = gui or gui_ntfy
-    cd, url = doc_tu_dong()
-    if cd is None:
+    sender = sender or send_ntfy
+    mode, url = read_auto_config()
+    if mode is None:
         print('⚠ data/cau_hinh.json: "don_cu_tu_dong" không phải "tat" / "thu" / "bat" — coi như tắt, không làm gì')
         return 2
-    if cd == 'tat':
+    if mode == 'tat':
         print('Tự dọn bản cũ đang tắt ("don_cu_tu_dong" trong data/cau_hinh.json) — không làm gì')
         return 0
-    dong, loi = [], 0
-    for db in config.liet_ke_dia_ban(config.DATA_ROOT):
-        print(f'— {db}')
-        xong, n = don(Path(config.DATA_ROOT) / 'data' / db, cu_hon, cd == 'bat')
-        dong += [f'{db}: {t}' for t in xong]
-        loi += n
-    if url and (dong or loi):
-        viec = 'đã xóa' if cd == 'bat' else 'sẽ xóa khi bật (chạy thử)'
-        gui(url, f'Bá Nin: dọn bản cũ — {len(dong)} mục {viec}',
-            '\n'.join(dong + ([f'{loi} mục không xóa được — xem data/_he_thong/don_cu/'] if loi else [])))
-    return 1 if loi else 0
+    lines, errors = [], 0
+    for locality in config.liet_ke_dia_ban(config.DATA_ROOT):
+        print(f'— {locality}')
+        done, count = clean(Path(config.DATA_ROOT) / 'data' / locality, older_than_days, mode == 'bat')
+        lines += [f'{locality}: {t}' for t in done]
+        errors += count
+    if url and (lines or errors):
+        action_label = 'đã xóa' if mode == 'bat' else 'sẽ xóa khi bật (chạy thử)'
+        sender(url, f'Bá Nin: dọn bản cũ — {len(lines)} mục {action_label}',
+            '\n'.join(lines + ([f'{errors} mục không xóa được — xem data/_he_thong/don_cu/'] if errors else [])))
+    return 1 if errors else 0
 
 
-def lenh_lich():
-    py = Path(sys.executable)
-    exe = py.with_name('pythonw.exe') if py.with_name('pythonw.exe').exists() else py   # pythonw: không bật cửa sổ đen
-    tr = f'"{exe}" -X utf8 "{Path(__file__).resolve()}" --tu-dong'
-    if len(tr) > 261:
-        raise ValueError(f'Lệnh lịch dài {len(tr)} ký tự, Task Scheduler chỉ nhận 261 — chuyển dự án vào thư mục có đường dẫn ngắn hơn')
-    return ['schtasks', '/Create', '/F', '/SC', 'MONTHLY', '/D', '1', '/ST', '02:00', '/TN', TEN_LICH, '/TR', tr]
+def schedule_command():
+    python = Path(sys.executable)
+    executable = python.with_name('pythonw.exe') if python.with_name('pythonw.exe').exists() else python   # pythonw: không bật cửa sổ đen
+    command_line = f'"{executable}" -X utf8 "{Path(__file__).resolve()}" --tu-dong'
+    if len(command_line) > 261:
+        raise ValueError(f'Lệnh lịch dài {len(command_line)} ký tự, Task Scheduler chỉ nhận 261 — chuyển dự án vào thư mục có đường dẫn ngắn hơn')
+    return ['schtasks', '/Create', '/F', '/SC', 'MONTHLY', '/D', '1', '/ST', '02:00', '/TN', TASK_NAME, '/TR', command_line]
 
 
-def lenh_chay_bu():
+def start_when_available_command():
     """schtasks không có cờ StartWhenAvailable: bật sau khi tạo — máy tắt đúng 02:00 ngày 1 thì chạy khi bật lại."""
-    return ['powershell', '-NoProfile', '-Command', f"$t = Get-ScheduledTask -TaskName '{TEN_LICH}'; "
+    return ['powershell', '-NoProfile', '-Command', f"$t = Get-ScheduledTask -TaskName '{TASK_NAME}'; "
             '$t.Settings.StartWhenAvailable = $true; Set-ScheduledTask -InputObject $t | Out-Null']
 
 
-def main(argv=None, chay_lenh=subprocess.run):
+def main(argv=None, run_command=subprocess.run):
     argv = sys.argv[1:] if argv is None else list(argv)
     import lenh_rust                    # BANIN_LENH_RUST có don-cu: `banin don-cu` (nhường mã 75 → bản này)
-    ma = lenh_rust.chay_lenh('don-cu', argv, Path(__file__).resolve().parents[1])
-    if ma is not None:
-        return ma
-    ap = argparse.ArgumentParser(description='Dọn bản cũ (_cu_<giờ>, _xoa, _thu_hoi) quá hạn lưu của địa bàn; mặc định chỉ liệt kê')
-    ap.add_argument('--cu-hon', type=int, default=HAN_NGAY, metavar='NGÀY',
-                    help=f'hạn lưu: chỉ lấy bản cũ không được ghi thêm gì trong từng ấy ngày (mặc định {HAN_NGAY})')
-    ap.add_argument('--xac-nhan', action='store_true', help='xóa hẳn các mục liệt kê (không vào Thùng rác); không có cờ này chỉ liệt kê')
-    g = ap.add_mutually_exclusive_group()
-    g.add_argument('--tu-dong', action='store_true',
+    exit_code = lenh_rust.chay_lenh('don-cu', argv, Path(__file__).resolve().parents[1])
+    if exit_code is not None:
+        return exit_code
+    parser = argparse.ArgumentParser(description='Dọn bản cũ (_cu_<giờ>, _xoa, _thu_hoi) quá hạn lưu của địa bàn; mặc định chỉ liệt kê')
+    parser.add_argument('--cu-hon', dest='older_than_days', type=int, default=RETENTION_DAYS, metavar='NGÀY',
+                    help=f'hạn lưu: chỉ lấy bản cũ không được ghi thêm gì trong từng ấy ngày (mặc định {RETENTION_DAYS})')
+    parser.add_argument('--xac-nhan', dest='confirm', action='store_true', help='xóa hẳn các mục liệt kê (không vào Thùng rác); không có cờ này chỉ liệt kê')
+    g = parser.add_mutually_exclusive_group()
+    g.add_argument('--tu-dong', dest='run_auto', action='store_true',
                    help='một lượt mọi địa bàn theo "don_cu_tu_dong" của data/cau_hinh.json (tat — mặc định / thu / bat), gửi ntfy; lịch gọi')
-    g.add_argument('--dang-ky-lich', action='store_true', help='đăng ký Task Scheduler chạy --tu-dong ngày 1 mỗi tháng lúc 02:00')
-    g.add_argument('--go-lich', action='store_true', help='gỡ lịch đã đăng ký')
-    config.them_tham_so_dia_ban(ap)
-    a = ap.parse_args(argv)
-    if a.cu_hon < 1:
-        ap.error('--cu-hon phải từ 1 ngày trở lên')
-    if (a.tu_dong or a.dang_ky_lich or a.go_lich) and (a.xac_nhan or a.dia_ban):
-        ap.error('--tu-dong / --dang-ky-lich / --go-lich không đi với --xac-nhan, --dia-ban (chế độ lấy ở data/cau_hinh.json)')
-    if a.dang_ky_lich or a.go_lich:
+    g.add_argument('--dang-ky-lich', dest='register_schedule', action='store_true', help='đăng ký Task Scheduler chạy --tu-dong ngày 1 mỗi tháng lúc 02:00')
+    g.add_argument('--go-lich', dest='remove_schedule', action='store_true', help='gỡ lịch đã đăng ký')
+    config.them_tham_so_dia_ban(parser)
+    args = parser.parse_args(argv)
+    if args.older_than_days < 1:
+        parser.error('--cu-hon phải từ 1 ngày trở lên')
+    if (args.run_auto or args.register_schedule or args.remove_schedule) and (args.confirm or args.dia_ban):
+        parser.error('--tu-dong / --dang-ky-lich / --go-lich không đi với --xac-nhan, --dia-ban (chế độ lấy ở data/cau_hinh.json)')
+    if args.register_schedule or args.remove_schedule:
         try:
-            lenh = lenh_lich() if a.dang_ky_lich else ['schtasks', '/Delete', '/F', '/TN', TEN_LICH]
+            command = schedule_command() if args.register_schedule else ['schtasks', '/Delete', '/F', '/TN', TASK_NAME]
         except ValueError as e:
             print(f'✗ {e}')
             return 1
-        r = chay_lenh(lenh, capture_output=True, text=True, errors='replace')
-        if not r.returncode and a.dang_ky_lich:
-            r = chay_lenh(lenh_chay_bu(), capture_output=True, text=True, errors='replace')
-        if r.returncode:
-            print(f'✗ schtasks lỗi (mã {r.returncode}): {((r.stdout or "") + (r.stderr or "")).strip()}')
+        result = run_command(command, capture_output=True, text=True, errors='replace')
+        if not result.returncode and args.register_schedule:
+            result = run_command(start_when_available_command(), capture_output=True, text=True, errors='replace')
+        if result.returncode:
+            print(f'✗ schtasks lỗi (mã {result.returncode}): {((result.stdout or "") + (result.stderr or "")).strip()}')
             return 1
-        print(f'✅ Đã đặt lịch "{TEN_LICH}" ngày 1 mỗi tháng lúc 02:00 (Task Scheduler) — làm gì theo "don_cu_tu_dong"'
-              if a.dang_ky_lich else f'✅ Đã gỡ lịch "{TEN_LICH}"')
+        print(f'✅ Đã đặt lịch "{TASK_NAME}" ngày 1 mỗi tháng lúc 02:00 (Task Scheduler) — làm gì theo "don_cu_tu_dong"'
+              if args.register_schedule else f'✅ Đã gỡ lịch "{TASK_NAME}"')
         return 0
-    if a.tu_dong:
-        thu_muc = Path(config.DATA_ROOT) / 'data' / '_he_thong' / 'don_cu'
-        thu_muc.mkdir(parents=True, exist_ok=True)
-        with open(thu_muc / f'{datetime.now():%Y-%m}.log', 'a', encoding='utf-8') as f, \
+    if args.run_auto:
+        log_dir = Path(config.DATA_ROOT) / 'data' / '_he_thong' / 'don_cu'
+        log_dir.mkdir(parents=True, exist_ok=True)
+        with open(log_dir / f'{datetime.now():%Y-%m}.log', 'a', encoding='utf-8') as f,\
                 contextlib.redirect_stdout(f), contextlib.redirect_stderr(f):
             print(f'--- {datetime.now():%Y-%m-%d %H:%M:%S}')
-            return tu_dong(a.cu_hon)
-    config.ap_dung_dia_ban(a)
-    return 1 if don(config.can_dia_ban()['DIA_BAN_DIR'], a.cu_hon, a.xac_nhan)[1] else 0
+            return run_auto(args.older_than_days)
+    config.ap_dung_dia_ban(args)
+    return 1 if clean(config.can_dia_ban()['DIA_BAN_DIR'], args.older_than_days, args.confirm)[1] else 0
 
 
 if __name__ == '__main__':

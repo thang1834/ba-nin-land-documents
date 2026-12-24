@@ -1,10 +1,10 @@
-# Dựng lại ui/web/dist sau mỗi lần gộp vào main có đổi nguồn giao diện, rồi tự commit (12/11/2026).
+# Dựng lại ui/web/dist sau mỗi lần gộp vào main có đổi nguồn giao diện, rồi mở PR dist (12/11/2026; đổi sang PR 21/12/2026).
 # PR không kèm dist nữa: nhánh nào cũng chỉ sửa ui/web/src, bản dựng do workflow này ghi — hết xung đột file băm giữa các PR.
-# 24/11/2026: chạy trên máy chạy riêng (self-hosted, miễn phí) thay máy của GitHub — workflow này chạy hơn 200 lượt / tháng, là phần
-# tốn hạn mức Actions của kho riêng tư nhiều nhất; hạn mức để dành cho arm64.yml (bộ Oracle, chỉ chạy tay khi đưa lên).
-# Máy chạy riêng là máy chính: dùng thẳng Node / npm đã cài ở đó (không setup-node, không npm install -g — tránh đổi npm của máy),
-# chỉ kiểm đúng bản. Máy chạy riêng tắt thì việc nằm chờ; cần gấp thì dựng tay (docs/bao-tri.md mục 3b). Commit bằng GITHUB_TOKEN
-# nên không kích workflow nào khác.
+# 20/12/2026 kho public: chạy ubuntu-latest của GitHub (miễn phí kho public), setup-node ghim đúng Node/npm
+# như bản dựng tay trên máy chính — giảm tải máy chính, không chờ runner may-chinh.
+# 21/12/2026: ruleset Protect main bắt PR + Kiểm nhanh nên không đẩy thẳng main được nữa. Workflow đẩy branch
+# claude/dung-dist-<sha nguồn> bằng TU_DONG_HOA_PAT (đẩy bằng GITHUB_TOKEN không kích workflow khác) để
+# Tự mở PR mở PR, Kiểm nhanh kiểm, Tự gộp PR gộp khi xanh — cùng đường mọi PR claude/*.
 name: Dựng dist
 
 on:
@@ -21,6 +21,7 @@ concurrency:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   dist:
@@ -30,12 +31,16 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # PAT để lần đẩy branch dist kích Tự mở PR / Kiểm nhanh (GITHUB_TOKEN thì không)
+          token: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
       # 20/12/2026 kho public: máy GitHub ubuntu-latest, ghim đúng Node/npm như bản dựng tay trên máy chính
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24.16.0'
           cache: npm
           cache-dependency-path: ui/web/package-lock.json
+      # package.json (devEngines) đòi đúng dải npm; bản dựng phải trùng bản dựng tay trên máy chính
       - name: Ghim npm 11.17.0 + kiểm bản
         run: |
           npm install -g npm@11.17.0
@@ -46,7 +51,7 @@ jobs:
         working-directory: ui/web
       - run: npm run build
         working-directory: ui/web
-      - name: Commit dist nếu có đổi
+      - name: Đẩy branch dist để mở PR nếu có đổi
         run: |
           git add -f ui/web/dist
           if git diff --cached --quiet; then
@@ -56,5 +61,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Dựng lại ui/web/dist (CI, nguồn ${GITHUB_SHA::7})"
-          # main vừa có lần gộp khác: đặt commit dist lên trên rồi đẩy lại (lần gộp đó nếu đổi nguồn giao diện sẽ tự dựng lượt nữa)
-          git push origin HEAD:main || { git pull --rebase origin main && git push origin HEAD:main; }
+          # Protect main bắt PR: đẩy branch riêng theo sha nguồn, Tự mở PR + Kiểm nhanh + Tự gộp PR xử lý tiếp.
+          # Chạy lại cùng sha thì ghi đè branch dist của chính lượt đó; main tiến thêm có đổi giao diện sẽ có lượt dựng riêng.
+          branch="claude/dung-dist-${GITHUB_SHA::7}"
+          git push --force origin "HEAD:refs/heads/$branch"
+          echo "Đã đẩy $branch — PR dist sẽ tự mở, Kiểm nhanh xanh thì tự gộp."
