@@ -11,6 +11,7 @@
 //!   trung_tam/trien_khai/banin-lich-nen khi `BANIN_LICH_RUST=1` ([`lich_nen`]).
 
 pub mod buoc_2;
+pub mod doc_bia;
 pub mod khoa_chung;
 pub mod lam_viec;
 pub mod lich;
