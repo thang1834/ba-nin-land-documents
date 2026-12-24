@@ -12,6 +12,7 @@
 
 pub mod bao_cao;
 pub mod buoc_2;
+pub mod doc_bia;
 pub mod khoa_chung;
 pub mod lam_viec;
 pub mod lich;

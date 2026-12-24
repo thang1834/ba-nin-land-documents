@@ -35,10 +35,25 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Việc xuất kèm hồ sơ GCN/GT và đánh dấu bàn giao khi xuất
   xong, cùng dạng lạ (tham_so/mã dạng lạ, ô sổ không phải
   chữ), giao cả việc cho bản Python trước khi ghi gì. Không
-  đổi API/route/schema, không bật công tắc nào. Nay 6/8 loại
+  đổi API/route/schema, không bật công tắc nào. Nay 7/8 loại
   việc nền có thân Rust. Test so hai bản
   `test_lam_viec_rust.py` thêm việc Bước 5 thật; thêm 3 test
   đơn vị Rust (câu lỗi, tên file thông báo, bool Python).
+
+- Thân việc nền `doc_bia` sang Rust (24/12/2026, lát 5 gỡ
+  Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
+  chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python) tự
+  làm việc đọc mã bìa như `tiep_nhan.lam_doc_bia` — đọc mã
+  bằng `banin-ocr --bia` (chế độ mới của crate `ocr`: cả
+  trang, `--xoay`) chạy tiến trình con như tuyến doc-vung
+  của cửa, cùng biến `BANIN_CUA_OCR*`, ghi gợi ý mã như
+  `ghi_goi_y` (mã người / điện thoại đặt không bị đè, kết
+  quả như cũ không tăng rev), xóa việc, bìa đổi trong lúc
+  đọc thì xếp lượt mới. Chưa đặt `BANIN_CUA_OCR*`, bìa có
+  góc nắn, tệp không trên đĩa, so bìa song song đang bật
+  hay ảnh bản Rust chưa chắc đọc như bản Python thì giao
+  cả việc cho bản Python như trước. Nay 6/8 loại việc nền
+  có thân Rust; còn `bao_cao` / `buoc_1`.
 
 - Thân việc nền `do_gt` sang Rust (24/12/2026, lát 5 gỡ
   Python): vòng nhận việc bản Rust tự dò thẻ trang GT như
