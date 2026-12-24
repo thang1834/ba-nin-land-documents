@@ -478,15 +478,73 @@ pub fn tim_xu_dong(cac_to: &[(String, V)], chuoi: &str, toi_da: usize) -> Kq<V> 
     Ok(V::Ds(ra.into_iter().take(toi_da).map(|(_, v)| v).collect()))
 }
 
+/// Trần từ riêng của chỉ mục từ tim-chu (trung_tam/ban_do.TIM_TU_RIENG_TOI_DA): quá trần theo tỉ lệ mục thì quét thẳng.
+const TIM_TU_RIENG_TOI_DA: usize = 1024;
+
+/// Chỉ mục từ của các chuỗi đã bỏ dấu (trung_tam/ban_do._chi_muc_tu): [(từ riêng, [vị trí mục])], mỗi mục một lần cho
+/// mỗi từ riêng của nó, vị trí tăng dần. Từ của truy vấn không chứa khoảng trắng nên nó là chuỗi con của một chuỗi bỏ
+/// dấu khi và chỉ khi nó là chuỗi con của một từ riêng trong chuỗi đó — mỗi lượt gõ chỉ quét từ riêng (tên người/xứ
+/// đồng: vài trăm–vài nghìn) thay vì cả ~15.600 tên, rồi giao các danh sách vị trí. Từ riêng quá nhiều so với số mục
+/// (tên tự do gần như không lặp) thì `None`: quét thẳng như trước, không chậm hơn đường cũ (#1221/#1235).
+fn chi_muc_tu(goc_ds: &[&str]) -> Option<Vec<(String, Vec<u32>)>> {
+    if goc_ds.len() > u32::MAX as usize {
+        return None;
+    }
+    let mut chi: HashMap<String, Vec<u32>> = HashMap::new();
+    for (i, goc) in goc_ds.iter().enumerate() {
+        let mut ws: Vec<&str> = py::cac_tu(goc).collect();
+        ws.sort_unstable();
+        ws.dedup();
+        for w in ws {
+            chi.entry(w.to_string()).or_default().push(i as u32);
+        }
+    }
+    (chi.len() <= TIM_TU_RIENG_TOI_DA.max(goc_ds.len() / 2)).then(|| chi.into_iter().collect())
+}
+
+/// Tập vị trí mục mà chuỗi bỏ dấu chứa mọi từ của truy vấn, qua [`chi_muc_tu`] (trung_tam/ban_do._vi_tri_khop); rỗng
+/// khi một từ không khớp từ riêng nào. Giao bắt đầu từ tập ứng viên nhỏ nhất.
+fn vi_tri_khop(chi_tu: &[(String, Vec<u32>)], tu: &[&str]) -> HashSet<u32> {
+    let mut cac: Vec<HashSet<u32>> = Vec::with_capacity(tu.len());
+    for t in tu {
+        let mut s = HashSet::new();
+        for (w, vi_tri) in chi_tu {
+            if w.contains(t) {
+                s.extend(vi_tri.iter().copied());
+            }
+        }
+        if s.is_empty() {
+            return HashSet::new();
+        }
+        cac.push(s);
+    }
+    let Some(nho) = cac.iter().min_by_key(|s| s.len()) else {
+        return HashSet::new();
+    };
+    nho.iter().copied().filter(|i| cac.iter().all(|s| s.contains(i))).collect()
+}
+
+/// Từ của truy vấn đã bỏ dấu, khử trùng lặp (lặp từ không đổi kết quả chứa-mọi-từ).
+fn tu_truy_van(khoa: &str) -> Vec<&str> {
+    let mut thay = HashSet::new();
+    py::cac_tu(khoa).filter(|t| thay.insert(*t)).collect()
+}
+
 /// Một mục chỉ mục tìm theo tên chủ: tên đã bỏ dấu + dòng kết quả như [`tim_theo_chu`] dựng.
 pub type MucTim = (String, V);
 
+/// Chỉ mục tìm theo tên chủ: mục đã xếp theo tờ, thửa + chỉ mục từ của tên bỏ dấu (`None` = quét thẳng).
+pub struct ChiMucTim {
+    ds: Vec<MucTim>,
+    tu: Option<Vec<(String, Vec<u32>)>>,
+}
+
 /// Chỉ mục tìm theo tên chủ (trung_tam/ban_do._chi_muc_tim): bỏ dấu + xếp theo tờ, thửa một lần theo mốc dữ liệu ghép,
-/// mỗi lượt gõ chỉ quét chuỗi đã bỏ dấu thay vì bỏ dấu tên cả ~15.600 thửa rồi xếp lại.
+/// mỗi lượt gõ chỉ quét từ riêng thay vì bỏ dấu tên cả ~15.600 thửa rồi xếp lại.
 pub fn chi_muc_tim<'a, R, E: From<Loi>>(
     thua: impl Iterator<Item = Result<ThuaTim<'a, R>, E>>,
     chi_tiet: impl Fn(&R) -> Result<[V; 6], E>,
-) -> Result<Vec<MucTim>, E> {
+) -> Result<ChiMucTim, E> {
     let mut muc = Vec::new();
     for t in thua {
         let (ma, ten, r) = t?;
@@ -505,31 +563,48 @@ pub fn chi_muc_tim<'a, R, E: From<Loi>>(
         muc.push((khoa_sap_to_thua(&ma)?, khong_dau_gon(&ten.join(" ")), V::Tu(d)));
     }
     muc.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(muc.into_iter().map(|(_, goc, d)| (goc, d)).collect())
+    let ds: Vec<MucTim> = muc.into_iter().map(|(_, goc, d)| (goc, d)).collect();
+    let tu = chi_muc_tu(&ds.iter().map(|(goc, _)| goc.as_str()).collect::<Vec<_>>());
+    Ok(ChiMucTim { ds, tu })
 }
 
-/// Quét [`chi_muc_tim`]: như [`tim_theo_chu`] (chỉ mục đã xếp sẵn nên thứ tự giữ nguyên).
-pub fn tim_trong_chi_muc(muc: &[MucTim], chuoi: &str, toi_da: usize) -> (Vec<V>, i64) {
+/// Tìm trong [`chi_muc_tim`]: như [`tim_theo_chu`] (chỉ mục đã xếp sẵn nên thứ tự giữ nguyên).
+pub fn tim_trong_chi_muc(muc: &ChiMucTim, chuoi: &str, toi_da: usize) -> (Vec<V>, i64) {
     let khoa = khong_dau_gon(chuoi);
-    let tu: Vec<&str> = py::cac_tu(&khoa).collect();
+    let tu = tu_truy_van(&khoa);
     if tu.is_empty() {
         return (Vec::new(), 0);
     }
-    let khop: Vec<&V> = muc
-        .iter()
-        .filter(|(goc, _)| tu.iter().all(|t| goc.contains(t)))
-        .map(|(_, d)| d)
-        .collect();
+    let khop: Vec<&V> = match &muc.tu {
+        Some(chi_tu) => {
+            let mut vi_tri: Vec<u32> = vi_tri_khop(chi_tu, &tu).into_iter().collect();
+            vi_tri.sort_unstable();
+            vi_tri.iter().map(|&i| &muc.ds[i as usize].1).collect()
+        }
+        None => muc
+            .ds
+            .iter()
+            .filter(|(goc, _)| tu.iter().all(|t| goc.contains(t)))
+            .map(|(_, d)| d)
+            .collect(),
+    };
     let n = i64::try_from(khop.len()).unwrap_or(i64::MAX);
     (khop.into_iter().take(toi_da).cloned().collect(), n)
 }
 
-/// Một mục chỉ mục xứ đồng: tên đã bỏ dấu, khóa khử trùng (tờ, khóa tên), dòng kết quả như [`tim_xu_dong`] dựng.
-pub type MucXuDong = (String, (String, String), V);
+/// Một mục chỉ mục xứ đồng: tên đã bỏ dấu, khóa khử trùng (tờ, khóa tên), khóa xếp tờ tính sẵn (`None` khi số tờ quá
+/// dài — chỉ báo lỗi nhuong lúc mục thật sự khớp, như trước), dòng kết quả như [`tim_xu_dong`] dựng.
+pub type MucXuDong = (String, (String, String), Option<(i64, String, i64, String)>, V);
 
-/// Chỉ mục xứ đồng (trung_tam/ban_do._chi_muc_xu_dong): bỏ dấu một lần lúc dựng nhớ đệm; khử trùng/xếp vẫn lúc tìm
-/// như [`tim_xu_dong`] (trùng lấy mục đầu trong số mục khớp).
-pub fn chi_muc_xu_dong(cac_to: &[(String, V)]) -> Kq<Vec<MucXuDong>> {
+/// Chỉ mục xứ đồng: mục theo thứ tự gốc + chỉ mục từ của tên bỏ dấu (`None` = quét thẳng).
+pub struct ChiMucXuDong {
+    ds: Vec<MucXuDong>,
+    tu: Option<Vec<(String, Vec<u32>)>>,
+}
+
+/// Chỉ mục xứ đồng (trung_tam/ban_do._chi_muc_xu_dong): bỏ dấu + khóa xếp tính một lần lúc dựng nhớ đệm; khử trùng/xếp
+/// vẫn lúc tìm như [`tim_xu_dong`] (trùng lấy mục đầu trong số mục khớp).
+pub fn chi_muc_xu_dong(cac_to: &[(String, V)]) -> Kq<ChiMucXuDong> {
     let mut muc = Vec::new();
     for (to, ds) in cac_to {
         for e in ds.ds()? {
@@ -545,30 +620,48 @@ pub fn chi_muc_xu_dong(cac_to: &[(String, V)]) -> Kq<Vec<MucXuDong>> {
             d.dat("ten", ten.as_str());
             d.dat("to", to.as_str());
             d.dat("tam", tam);
-            muc.push((khong_dau_gon(&ten), (to.clone(), khoa_xu_dong(&ten)), V::Tu(d)));
+            let khoa_sap = khoa_sap_to_thua(&format!("{to}_0")).ok();
+            muc.push((khong_dau_gon(&ten), (to.clone(), khoa_xu_dong(&ten)), khoa_sap, V::Tu(d)));
         }
     }
-    Ok(muc)
+    let tu = chi_muc_tu(&muc.iter().map(|(goc, _, _, _)| goc.as_str()).collect::<Vec<_>>());
+    Ok(ChiMucXuDong { ds: muc, tu })
 }
 
 /// [`tim_xu_dong`] trên [`chi_muc_xu_dong`].
-pub fn tim_xu_dong_chi_muc(muc: &[MucXuDong], chuoi: &str, toi_da: usize) -> Kq<V> {
+pub fn tim_xu_dong_chi_muc(muc: &ChiMucXuDong, chuoi: &str, toi_da: usize) -> Kq<V> {
     let khoa = khong_dau_gon(chuoi);
-    let tu: Vec<&str> = py::cac_tu(&khoa).collect();
+    let tu = tu_truy_van(&khoa);
     if tu.is_empty() {
         return Ok(V::Ds(Vec::new()));
     }
+    let vi_tri: Vec<usize> = match &muc.tu {
+        Some(chi_tu) => {
+            let mut v: Vec<usize> = vi_tri_khop(chi_tu, &tu).into_iter().map(|i| i as usize).collect();
+            v.sort_unstable();
+            v
+        }
+        None => (0..muc.ds.len()).collect(),
+    };
     let mut thay = HashSet::new();
-    let mut ra = Vec::new();
-    for (goc, khoa_trung, d) in muc {
-        if thay.contains(khoa_trung) || !tu.iter().all(|t| goc.contains(t)) {
+    let mut ra: Vec<usize> = Vec::new();
+    for i in vi_tri {
+        let (goc, khoa_trung, khoa_sap, _) = &muc.ds[i];
+        if thay.contains(khoa_trung) || (muc.tu.is_none() && !tu.iter().all(|t| goc.contains(t))) {
             continue;
         }
-        thay.insert(khoa_trung.clone());
-        ra.push(((khoa_sap_to_thua(&format!("{}_0", khoa_trung.0))?, goc.clone()), d.clone()));
+        if khoa_sap.is_none() {
+            return khong_chac("số quá dài");
+        }
+        thay.insert(khoa_trung);
+        ra.push(i);
     }
-    ra.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(V::Ds(ra.into_iter().take(toi_da).map(|(_, v)| v).collect()))
+    ra.sort_by(|&a, &b| {
+        let (ga, _, ka, _) = &muc.ds[a];
+        let (gb, _, kb, _) = &muc.ds[b];
+        (ka, ga).cmp(&(kb, gb))
+    });
+    Ok(V::Ds(ra.into_iter().take(toi_da).map(|i| muc.ds[i].3.clone()).collect()))
 }
 
 /// Cột của ba tên và của chi tiết trong [`tim_theo_chu`].
@@ -1229,6 +1322,101 @@ mod tests {
             let n = nguon.and_then(|ds| ds.first()).and_then(|v| tu(v).ok());
             assert_eq!(n.and_then(|n| get(n, "to_cu").chu()), Some(cu), "tờ {moi}");
             assert_eq!(n.and_then(|n| get(n, "xa_cu").chu()), Some("Minh Đức"), "tờ {moi}");
+        }
+    }
+
+    #[test]
+    fn chi_muc_tu_tim_chu_khop_duong_quet_goc_va_fallback() {
+        // Chỉ mục từ (#1221/#1235): từ truy vấn là chuỗi con của một từ riêng trong tên bỏ dấu — kết quả đúng
+        // tim_theo_chu / tim_xu_dong quét trực tiếp cả khi tên lặp từ, truy vấn lặp từ, khớp một phần từ, tên rỗng;
+        // từ riêng quá nhiều thì chỉ mục từ là None (quét thẳng), kết quả vẫn khớp.
+        let dong = |ten: &str, tt: &str| {
+            let mut r = Tu::default();
+            r.dat("Tên chủ", ten);
+            r.dat("Thông tin chủ", tt);
+            V::Tu(r)
+        };
+        let mut gd1 = Tu::default();
+        gd1.dat("1_1", dong("Nguyễn Nguyễn Văn", "Văn Văn"));
+        gd1.dat("1_2", dong("", ""));
+        gd1.dat("1_3", dong("Trần Thị (Năm) 2", ""));
+        gd1.dat("2_1", dong("Nguyễn Văn An", ""));
+        let cap_nhat = Tu::default();
+        let muc = chi_muc_tim(thua_tim(&gd1, &cap_nhat), chi_tiet);
+        assert!(muc.is_ok(), "chi_muc_tim báo lỗi: {:?}", muc.err());
+        let Ok(muc) = muc else { return };
+        assert!(muc.tu.is_some());
+        let tom = |(ds, tong): (Vec<V>, i64)| {
+            (
+                ds.iter()
+                    .map(|d| match tu(d) {
+                        Ok(d) => (
+                            get(d, "ma").chu().unwrap_or("").to_string(),
+                            get(d, "chu").chu().unwrap_or("").to_string(),
+                        ),
+                        Err(_) => (String::new(), String::new()),
+                    })
+                    .collect::<Vec<_>>(),
+                tong,
+            )
+        };
+        for q in ["nguyen", "nguyen nguyen", "guy", "van an", "(nam)", "2", "khong co", ""] {
+            let goc = tim_theo_chu(thua_tim(&gd1, &cap_nhat), q, 200, chi_tiet);
+            assert!(goc.is_ok(), "tim_theo_chu báo lỗi: {:?}", goc.err());
+            let Ok(goc) = goc else { return };
+            assert_eq!(tom(tim_trong_chi_muc(&muc, q, 200)), tom(goc), "truy vấn {q:?}");
+        }
+        let xd = |ten: &str| {
+            let mut e = Tu::default();
+            e.dat("ten", ten);
+            e.dat("tam", V::Ds(vec![V::Thuc(1.0), V::Thuc(2.0)]));
+            V::Tu(e)
+        };
+        let cac_to = vec![
+            ("1".to_string(), V::Ds(vec![xd("Đồng Đồng Cửa"), xd("Đồng Cửa")])),
+            ("2".to_string(), V::Ds(vec![xd("Bãi Cửa Cửa")])),
+        ];
+        let muc_xd = chi_muc_xu_dong(&cac_to);
+        assert!(muc_xd.is_ok(), "chi_muc_xu_dong báo lỗi: {:?}", muc_xd.err());
+        let Ok(muc_xd) = muc_xd else { return };
+        assert!(muc_xd.tu.is_some());
+        let tom_xd = |v: &V| {
+            v.ds()
+                .unwrap_or(&[])
+                .iter()
+                .map(|d| match tu(d) {
+                    Ok(d) => (
+                        get(d, "ten").chu().unwrap_or("").to_string(),
+                        get(d, "to").chu().unwrap_or("").to_string(),
+                    ),
+                    Err(_) => (String::new(), String::new()),
+                })
+                .collect::<Vec<_>>()
+        };
+        for q in ["dong cua", "cua cua", "ua", "bai", "khong co", ""] {
+            let goc = tim_xu_dong(&cac_to, q, 50);
+            let moi = tim_xu_dong_chi_muc(&muc_xd, q, 50);
+            assert!(goc.is_ok() && moi.is_ok(), "tìm xứ đồng báo lỗi: {goc:?} / {moi:?}");
+            let (Ok(goc), Ok(moi)) = (goc, moi) else { return };
+            assert_eq!(tom_xd(&moi), tom_xd(&goc), "truy vấn xứ đồng {q:?}");
+        }
+        // fallback: 400 thửa × 3 từ riêng không lặp = 1.200 từ riêng > trần max(1024, 400/2) → quét thẳng
+        let mut gd1_la = Tu::default();
+        for i in 0..400 {
+            gd1_la.0.push((
+                Cow::Owned(format!("{}_{}", i / 50 + 1, i % 50 + 1)),
+                dong(&format!("Ten{i} Dem{i} Ho{i}"), ""),
+            ));
+        }
+        let muc_la = chi_muc_tim(thua_tim(&gd1_la, &cap_nhat), chi_tiet);
+        assert!(muc_la.is_ok(), "chi_muc_tim (fallback) báo lỗi: {:?}", muc_la.err());
+        let Ok(muc_la) = muc_la else { return };
+        assert!(muc_la.tu.is_none());
+        for q in ["ten12", "dem7 ho7", "khong co", ""] {
+            let goc = tim_theo_chu(thua_tim(&gd1_la, &cap_nhat), q, 200, chi_tiet);
+            assert!(goc.is_ok(), "tim_theo_chu (fallback) báo lỗi: {:?}", goc.err());
+            let Ok(goc) = goc else { return };
+            assert_eq!(tom(tim_trong_chi_muc(&muc_la, q, 200)), tom(goc), "truy vấn fallback {q:?}");
         }
     }
 
