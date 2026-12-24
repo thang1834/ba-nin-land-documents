@@ -25,12 +25,14 @@ export default defineConfig({
       ui: {
         colors: { primary: 'neutral', neutral: 'neutral' },
         button: { slots: { base: 'rounded-full' } },
-        // thông báo nổi kiểu sonner (port #131 — ui/app.py 10/11/2026 thay kiểu tối 03/11): thẻ trắng rộng 356 px, viền 1 px #ececec,
-        // bo 12 px, bóng 0 4px 12px 10 %, chữ đen 13,5 px đậm vừa, biểu tượng đen 18 px, nút × xám; biểu tượng, chữ, nút thẳng tâm
-        toast: { slots: { root: 'bg-white dark:bg-[#2f2f2f] ring-1 ring-[#ececec] dark:ring-[#424242] rounded-xl shadow-[0_4px_12px_rgba(0,0,0,.1)] w-[356px] max-w-[92vw] items-center',
-          title: 'text-[#0d0d0d] dark:text-[#ececec] text-[13.5px] font-medium leading-normal', description: 'text-[#5d5d5d] dark:text-[#b4b4b4]', icon: 'text-[#0d0d0d] dark:text-[#ececec] size-[18px]',
-          close: 'text-[#b4b4b4] hover:text-[#0d0d0d] dark:text-[#8a8a8a] dark:hover:text-[#ececec] self-center' } },
-        tooltip: { slots: { content: 'bg-[#1f2937] text-white dark:bg-[#ececec] dark:text-[#0d0d0d] ring-0 rounded-md' } },
+        // thông báo nổi kiểu sonner (port #131 — ui/app.py 10/11/2026 thay kiểu tối 03/11): thẻ trắng rộng 356 px, viền 1 px,
+        // bo 12 px, bóng 0 4px 12px 10 %, chữ đen 13,5 px đậm vừa, biểu tượng đen 18 px, nút × xám; biểu tượng, chữ, nút thẳng tâm.
+        // Màu/bóng theo token --gtdd-* (#1049 đợt 9, bản tối ở khối .dark của main.css thay biến thể dark: + hex);
+        // bo góc rounded-xl/md đã qua thang @theme từ đợt 8.
+        toast: { slots: { root: 'bg-white dark:bg-[var(--gtdd-toast)] ring-1 ring-[color:var(--gtdd-toast-vien)] rounded-xl shadow-toast w-[356px] max-w-[92vw] items-center',
+          title: 'text-[var(--gtdd-chu)] text-[13.5px] font-medium leading-normal', description: 'text-[var(--gtdd-bieu-tuong)]', icon: 'text-[var(--gtdd-chu)] size-[18px]',
+          close: 'text-[var(--gtdd-toast-dong)] hover:text-[var(--gtdd-chu)] self-center' } },
+        tooltip: { slots: { content: 'bg-[var(--gtdd-nhan-noi)] text-[var(--gtdd-chu-nhan-noi)] ring-0 rounded-md' } },
       },
     }),
   ],

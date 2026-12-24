@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá màu/bóng khe chủ đề toast/tooltip đợt 9
+  (#1049, 25/12/2026): hex kèm biến thể `dark:` và bóng
+  arbitrary còn lại ở khe chủ đề Nuxt UI trong
+  `ui/web/vite.config.ts` (thẻ thông báo nổi, gợi ý nổi)
+  sang token `--gtdd-*` hai bản sáng/tối đúng giá trị cũ
+  — nền toast tối `--gtdd-toast`, viền/nút ×
+  `--gtdd-toast-vien/-dong`, chữ `--gtdd-chu/-bieu-tuong`,
+  nền/chữ tooltip `--gtdd-nhan-noi/-chu-nhan-noi`, bóng
+  `--gtdd-bong-toast` qua lớp `shadow-toast` ở `@theme`;
+  không đổi hình ở cả hai chế độ. Bo góc `rounded-xl/md`
+  của hai khe đã qua thang `@theme` từ đợt 8, giữ nguyên
+  tên lớp. Thêm test khoá trong `ui-token.test.ts`.
 - Token hoá thang Tailwind đợt 8 (#1049, 25/12/2026): bo
   góc/màu/bóng qua lớp tiện ích Tailwind trong template
   `ui/web/src` (`rounded-sm/md/xl`, `bg/text/ring-neutral-*`

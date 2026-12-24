@@ -546,3 +546,42 @@ describe('thang Tailwind theo token @theme (#1049 đợt 8)', () => {
     expect(doc('src', 'components', 'chung', 'HuyHieuMuc.vue')).toContain("'bg-neutral-400'")
   })
 })
+
+// Lát tiếp #1049 đợt 9 (25/12/2026): màu/bóng literal còn lại ở khe chủ đề Nuxt UI trong
+// vite.config.ts (thẻ thông báo nổi toast + gợi ý nổi tooltip: hex kèm biến thể dark:,
+// bóng arbitrary) — sang token --gtdd-* hai bản sáng/tối đúng giá trị cũ (nền toast tối
+// --gtdd-toast, viền/nút × --gtdd-toast-vien/-dong, chữ --gtdd-chu/-bieu-tuong, nền/chữ
+// tooltip --gtdd-nhan-noi/-chu-nhan-noi, bóng --gtdd-bong-toast qua shadow-toast ở
+// @theme). Bo góc rounded-xl/md của hai khe đã qua thang @theme từ đợt 8, giữ nguyên tên
+// lớp; rounded-full nút bấm không qua thang theme, giữ nguyên.
+describe('khe chủ đề toast/tooltip theo token (#1049 đợt 9)', () => {
+  const viteConfig = doc('vite.config.ts')
+
+  it('token đợt 9 khai đúng giá trị cũ ở cả sáng lẫn tối', () => {
+    const sang: Record<string, string> = {
+      '--gtdd-chu-nhan-noi': '#fff', '--gtdd-toast-vien': '#ececec',
+      '--gtdd-toast-dong': '#b4b4b4', '--gtdd-bong-toast': '0 4px 12px rgba(0,0,0,.1)',
+    }
+    const toi: Record<string, string> = {
+      '--gtdd-chu-nhan-noi': '#0d0d0d', '--gtdd-toast-vien': '#424242',
+      '--gtdd-toast-dong': '#8a8a8a',
+    }
+    for (const [ten, giaTri] of Object.entries(sang)) expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+    const khoiToi = mainCss.split('\n.dark {')[1] ?? ''
+    for (const [ten, giaTri] of Object.entries(toi)) expect(khoiToi, ten).toContain(`${ten}: ${giaTri};`)
+    expect(mainCss).toContain('--shadow-toast: var(--gtdd-bong-toast);')
+  })
+
+  it('vite.config.ts không còn hex/bóng arbitrary, khe toast/tooltip qua token', () => {
+    expect(viteConfig).not.toMatch(/\[(#[0-9a-fA-F]{3,8}|0_4px_12px)/)
+    for (const lop of [
+      'dark:bg-[var(--gtdd-toast)]', 'ring-[color:var(--gtdd-toast-vien)]', 'shadow-toast',
+      'text-[var(--gtdd-chu)]', 'text-[var(--gtdd-bieu-tuong)]',
+      'text-[var(--gtdd-toast-dong)] hover:text-[var(--gtdd-chu)]',
+      'bg-[var(--gtdd-nhan-noi)] text-[var(--gtdd-chu-nhan-noi)]',
+    ]) expect(viteConfig).toContain(lop)
+    // bo góc hai khe qua thang @theme đợt 8, giữ nguyên tên lớp
+    expect(viteConfig).toContain('rounded-xl shadow-toast')
+    expect(viteConfig).toContain('ring-0 rounded-md')
+  })
+})

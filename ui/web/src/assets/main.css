@@ -31,6 +31,7 @@
   --color-neutral-900: var(--gtdd-xam-900);
   --color-neutral-950: var(--gtdd-xam-950);
   --shadow-md: var(--gtdd-bong-md);
+  --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
 
 /* Kiểu ChatGPT đen / trắng / xám (01-vo-ung-dung.md mục 9, đã xoá 17/12/2026 — người dùng chốt 03–04/11/2026): không màu nhấn, nút viên thuốc,
@@ -63,8 +64,11 @@
   --gtdd-muc-mo: #e6e6e6;
   --gtdd-chu-phu: #6b6b6b;                /* ≥ 4,5 : 1 trên nền trắng, nền phụ, thanh bên, mục rê chuột (tests/kha-nang-truy-cap.test.ts) */
   --gtdd-bieu-tuong: #5d5d5d;
-  --gtdd-nhan-noi: #1f2937;
-  --gtdd-toast: #2f2f2f;
+  --gtdd-nhan-noi: #1f2937;               /* nền gợi ý nổi (tooltip, vite.config.ts) */
+  --gtdd-chu-nhan-noi: #fff;              /* chữ trên nền gợi ý nổi (đợt 9) */
+  --gtdd-toast: #2f2f2f;                  /* nền thẻ thông báo nổi ở chế độ tối (vite.config.ts) */
+  --gtdd-toast-vien: #ececec;             /* viền thẻ thông báo nổi (đợt 9) */
+  --gtdd-toast-dong: #b4b4b4;             /* nút × thẻ thông báo nổi (đợt 9) */
   /* Token màu còn lại (#1047 đợt 2): nền / viền / chữ trạng thái viết cứng ở CotTheoNgay, TheThua, FormDong,
      ThanhTrangThai, LichSu, SplitPane, MapView, SafeMarkdown/ChuTo — giá trị sáng chép nguyên trạng đang dùng,
      bản tối khai ở khối .dark. Màu trên ảnh / bản đồ / chữ ký giấy trắng token một giá trị ở đợt 7 (#1049)
@@ -133,6 +137,7 @@
   --gtdd-xam-900: oklch(20.5% 0 none);
   --gtdd-xam-950: oklch(14.5% 0 none);
   --gtdd-bong-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); /* shadow-md tooltip biểu đồ */
+  --gtdd-bong-toast: 0 4px 12px rgba(0,0,0,.1); /* bóng thẻ thông báo nổi (đợt 9, shadow-toast) */
   --gtdd-bong-noi: 0 4px 16px rgba(0,0,0,.18);
   --gtdd-bong-noi-nhat: 0 6px 20px rgba(0,0,0,.08); /* danh sách xổ ô chọn lưới (OChonLuoi) */
   --gtdd-bong-cot: -4px 0 16px rgba(0,0,0,.12);
@@ -256,7 +261,10 @@
   --gtdd-chu-phu: #b4b4b4;
   --gtdd-bieu-tuong: #b4b4b4;
   --gtdd-nhan-noi: #ececec;
+  --gtdd-chu-nhan-noi: #0d0d0d;
   --gtdd-toast: #2f2f2f;
+  --gtdd-toast-vien: #424242;
+  --gtdd-toast-dong: #8a8a8a;
   /* Bản tối của token màu còn lại (#1047 đợt 2): nền trầm cùng họ màu, chữ trạng thái lấy bậc sáng đủ
      tương phản trên nền #212121 (cam/vàng/đỏ/xanh ≥ 8,5 : 1; chữ #ececec trên nền đánh dấu ≥ 7,3 : 1). */
   --gtdd-vien-nhat: #2c2c2c;
