@@ -209,7 +209,7 @@ async function themLai(id: number, maDong: string) {
 </template>
 
 <style scoped>
-.ls-luot { border: 1px solid var(--gtdd-vien); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.ls-luot { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .ls-dau { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ls-dong + .ls-dong { border-top: 1px solid var(--gtdd-thanh-ben-vien); padding-top: 6px; }
 .ls-phu { font-size: 12px; color: var(--gtdd-chu-phu); white-space: nowrap; }

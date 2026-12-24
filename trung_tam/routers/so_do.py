@@ -61,9 +61,9 @@ def _pool_stats(engine):
 @router.get('/so-do')
 def so_do(request: Request, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
     state = request.app.state
-    routes = state.so_do.anh()
+    routes = state.so_do.snapshot()
     waiting, oldest_wait_minutes, running, lease_expired = session.execute(SQL_JOBS).one()
-    return {'tien_trinh': {'tu_luc': datetime.fromtimestamp(state.so_do.tu_luc, UTC).isoformat(), 'giay_chay': int(time.time() - state.so_do.tu_luc)},
+    return {'tien_trinh': {'tu_luc': datetime.fromtimestamp(state.so_do.started_at, UTC).isoformat(), 'giay_chay': int(time.time() - state.so_do.started_at)},
             'yeu_cau': {'tong': sum(route['so'] for route in routes), 'loi_5xx': sum(route['loi_5xx'] for route in routes), 'cham': sum(route['cham'] for route in routes),
                         'nguong_cham_ms': state.cau_hinh.cham_ms},
             'tuyen': routes, 'be_ket_noi': _pool_stats(state.engine), 'cong': state.cong.trang_thai(),

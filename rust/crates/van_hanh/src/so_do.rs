@@ -1,6 +1,6 @@
 //! Số đo theo tuyến trong `kiem-tra` (PC-1) = `so_do_kiem` của bản Python: ảnh mới nhất đọc từ PostgreSQL (`so_do_meta` +
 //! `so_do_tuyen`, cửa ghi mỗi 60 giây), chưa có / không đọc được thì về tệp cũ `/var/lib/banin/so_do.json`
-//! (`TRUNG_TAM_SO_DO_TEP` — `trung_tam/quan_sat.SoDo.ghi_tep`), so với ảnh lần trước giữ ở `<THU_MUC_TT>/so_do.json` → lỗi 5xx / 503 của
+//! (`TRUNG_TAM_SO_DO_TEP` — `trung_tam/quan_sat.SoDo._write_snapshot`), so với ảnh lần trước giữ ở `<THU_MUC_TT>/so_do.json` → lỗi 5xx / 503 của
 //! cổng phiên CSDL từ lần kiểm trước vượt ngưỡng thì báo; cộng phần mới vào số của tuần (thứ Hai giờ Việt Nam); sang tuần mới thì gửi
 //! ntfy bảng 10 tuyến chậm nhất tuần trước. Cùng kiểm dạng, cùng câu, cùng byte tệp trạng thái với bản Python. Lệnh `tuyen-cham` (in
 //! bảng) chỉ có ở bản Python — bản Rust nhường.

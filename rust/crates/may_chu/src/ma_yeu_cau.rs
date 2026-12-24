@@ -10,7 +10,7 @@ tokio::task_local! {
     static MA: String;
 }
 
-/// = quan_sat.MA_HOP_LE: 1–64 ký tự chữ ASCII, số, `.`, `_`, `-`.
+/// = quan_sat.VALID_REQUEST_ID: 1–64 ký tự chữ ASCII, số, `.`, `_`, `-`.
 pub fn hop_le(ma: &[u8]) -> bool {
     (1..=64).contains(&ma.len()) && ma.iter().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }

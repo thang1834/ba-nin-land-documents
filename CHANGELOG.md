@@ -35,6 +35,42 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   (thêm 1 test, README 5335 → 5336) + test đơn vị
   tham số / nhật ký / áp sổ giữ ô người khác.
 
+- Tên tiếng Anh đợt 103 theo mô-đun (#1045, 24/12/2026):
+  `trung_tam/quan_sat.py` chuyển định danh nội bộ sang
+  tiếng Anh (`logger`, `_HEADER_NAME`/`_ROUTE_HEADER_NAME`,
+  `SCOPE_KEY`, `VALID_REQUEST_ID`, `MAX_SQL_LENGTH`,
+  `KNOWN_METHODS`, `_SQL_LITERAL` với nhóm `tag`/`number`,
+  `REQUEST_ID`, `SNAPSHOT_ENV_VAR`,
+  `SNAPSHOT_INTERVAL_SECONDS`, `_accept_request_id`,
+  `_route_pattern`, `SoDo.snapshot_path`/`started_at`/
+  `record`/`snapshot`/`_write_snapshot`, tham số
+  `slow_ms`/`metrics`/`rejected_count`/`route`/
+  `status_code`/`elapsed_ms`/`slow`/`statement`,
+  `_THRESHOLDS`/`_before_execute`/`_after_execute`);
+  nơi gọi (`loi.py`, `ung_dung.py`, `routers/so_do.py`),
+  test `test_quan_sat` (kể cả monkeypatch) và comment
+  parity Rust (`ma_yeu_cau.rs`, `so_do.rs` hai crate)
+  cập nhật theo; selector Kiểm nhanh đã ánh xạ sẵn
+  `quan_sat` sang `tests/may_chu_trung_tam/test_quan_sat.py`
+  nên không đổi. Tên file, lớp/hàm công khai (`SoDo`/
+  `GanMaYeuCau`/`AnTruyVanTrongNhatKy`/`rut_gon`/
+  `gan_truy_van_cham`/`HEADER`), header `X-Request-Id` và
+  `x-banin-tuyen`, khóa scope `banin.ma_yeu_cau`, biến môi
+  trường `TRUNG_TAM_SO_DO_TEP`/`TRUNG_TAM_CHAM_MS`, khóa
+  JSON số đo/ảnh tệp (`tuyen`/`so`/`loi_5xx`/`cham`/
+  `tb_ms`/`lon_nhat_ms`, `pid`/`tu_luc`/`luc`/`tu_choi`),
+  nhãn `KHAC`, câu nhật ký và hành vi quan sát giữ nguyên
+  (đối chiếu AST chuỗi trước/sau: chỉ docstring nhắc tên
+  mới và tên nhóm regex nội bộ). Không thêm/bớt test nên
+  README giữ nguyên số test.
+
+- Token hoá bo góc lịch sử thao tác (#1049, 24/12/2026):
+  `LichSu.vue` bỏ `border-radius: 12px` literal,
+  dùng token `--gtdd-bo-goc-lon` đúng giá trị cũ,
+  không đổi hình sáng/tối, không đổi API/route/schema.
+  Thêm 1 ca Vitest khóa trong `ui-token.test.ts`.
+  PR không kèm dist (workflow dung-dist dựng sau gộp).
+
 - Bản đồ, tab "không có số thửa trong tờ bản đồ"
   (24/12/2026): hết toast "Có lỗi ngoài dự kiến" khi mở ô
   Lọc theo tờ — mục "Tất cả tờ" của `TheCanQuyChu.vue`
