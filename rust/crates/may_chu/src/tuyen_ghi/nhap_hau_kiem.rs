@@ -13,7 +13,6 @@ use loi::ui_core::ban_do as bd;
 use serde::Serialize;
 use sqlx::Row;
 
-use super::Ghi;
 use crate::loi_api::{Kq, Loi};
 use crate::tuyen::ban_do::json::{self as bj, J};
 use crate::tuyen::ban_do::{cac_bo, quy_doi};
@@ -35,14 +34,14 @@ pub(super) struct Dong {
 }
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
-pub(super) struct CanhBao {
-    pub(super) so: usize,
+pub(crate) struct CanhBao {
+    pub(crate) so: usize,
     ds: Vec<Dong>,
 }
 
 impl CanhBao {
     /// Dạng `V` để ghép vào nhật ký / trả lời dựng bằng `Tu` (nhap_phan_loai.rs).
-    pub(super) fn v(&self) -> V {
+    pub(crate) fn v(&self) -> V {
         let mut t = loi::gia::Tu::default();
         t.dat("so", V::So(i64::try_from(self.so).unwrap_or(i64::MAX)));
         t.dat(
@@ -64,6 +63,11 @@ impl CanhBao {
             ),
         );
         V::Tu(t)
+    }
+
+    /// Dạng JSON cho ket_qua của việc nền (buoc_1).
+    pub(crate) fn json(&self) -> serde_json::Value {
+        serde_json::json!({"so": self.so, "ds": self.ds})
     }
 }
 
@@ -175,11 +179,11 @@ fn khoa_to(t: &str) -> (bool, i64, String) {
 }
 
 /// `ban_do.canh_bao_nham_so_thua(phien, db, cac_to)`: cac_to = các tờ (mã bộ, tờ trong bộ) vừa import; None = mọi tờ lớp chính.
-pub(super) async fn canh_bao_nham_so_thua(g: &mut Ghi<'_>, db: i64, cac_to: Option<&[(String, String)]>) -> Kq<CanhBao> {
+pub(crate) async fn canh_bao_nham_so_thua(kn: &mut sqlx::PgConnection, db: i64, cac_to: Option<&[(String, String)]>) -> Kq<CanhBao> {
     let mut phan_loai: HashMap<String, J> = HashMap::new();
     for r in sqlx::query("SELECT ma_to_thua, gia_tri::text AS gia_tri FROM phan_loai_thua WHERE dia_ban_id = $1 ORDER BY thu_tu_tdp, id")
         .bind(db)
-        .fetch_all(&mut *g.kn)
+        .fetch_all(&mut *kn)
         .await?
     {
         let ma: String = r.try_get("ma_to_thua")?;
@@ -193,10 +197,10 @@ pub(super) async fn canh_bao_nham_so_thua(g: &mut Ghi<'_>, db: i64, cac_to: Opti
     }
     let r = sqlx::query("SELECT ma, cau_hinh::text AS ch FROM dia_ban WHERE id = $1")
         .bind(db)
-        .fetch_one(&mut *g.kn)
+        .fetch_one(&mut *kn)
         .await?;
     let qd = quy_doi(&r.try_get::<String, _>("ma")?, r.try_get("ch")?)?;
-    let cb = cac_bo(g.kn, db).await?;
+    let cb = cac_bo(kn, db).await?;
     let hc = bd::to_hai_cap(&cb.v(), &cb.theo_bo_v(), &qd.v()).map_err(|_| Loi::Nhuong("quy đổi tờ dạng lạ (hậu kiểm #1115)"))?;
     let mut lop_chinh: Vec<(String, String, String)> = Vec::new(); // (mã bộ, tờ trong bộ, tờ hiện / 2 cấp)
     match &hc {
@@ -235,7 +239,7 @@ pub(super) async fn canh_bao_nham_so_thua(g: &mut Ghi<'_>, db: i64, cac_to: Opti
         .bind(db)
         .bind(bo)
         .bind(to_bo)
-        .fetch_optional(&mut *g.kn)
+        .fetch_optional(&mut *kn)
         .await?;
         let Some(noi_dung) = noi_dung else { continue };
         let mut b = Vec::new();
@@ -337,7 +341,10 @@ mod test {
         // lệch đúng 1 m² khớp; lệch 1,1 m² ở thửa nhỏ (1 % chỉ 0,5 m²) không; đúng 1 % khớp, quá 1 % không
         assert_eq!(nham_trong_to("b", "345", "27", &[thua(246, &[249], 474.5)], &p).len(), 1);
         assert!(nham_trong_to("b", "345", "27", &[thua(246, &[249], 50.0)], &pl(&[("345_249", "48,9")])).is_empty());
-        assert_eq!(nham_trong_to("b", "345", "27", &[thua(246, &[249], 990.0)], &pl(&[("345_249", "1000")])).len(), 1);
+        assert_eq!(
+            nham_trong_to("b", "345", "27", &[thua(246, &[249], 990.0)], &pl(&[("345_249", "1000")])).len(),
+            1
+        );
         assert!(nham_trong_to("b", "345", "27", &[thua(246, &[249], 989.0)], &pl(&[("345_249", "1000")])).is_empty());
         // nhãn "0" không phải số thửa thật (Minh Đức 278_0 → 276)
         let ds = nham_trong_to("minh_duc", "278", "48", &[thua(0, &[276], 212.0)], &pl(&[("278_276", "212")]));
@@ -346,10 +353,7 @@ mod test {
         // dạng số: chữ số / float nguyên đọc được và khử trùng; bool / float lẻ thì bỏ qua
         let dang_chu = J::Tu(vec![
             ("so_thua".into(), J::Chu("246".into())),
-            (
-                "so_khac".into(),
-                J::Ds(vec![J::Chu("249".into()), J::Thuc(249.0), J::Dung(true)]),
-            ),
+            ("so_khac".into(), J::Ds(vec![J::Chu("249".into()), J::Thuc(249.0), J::Dung(true)])),
             ("dien_tich".into(), J::Thuc(473.5)),
         ]);
         assert_eq!(nham_trong_to("b", "345", "27", &[dang_chu], &p).len(), 1);

@@ -370,7 +370,7 @@ pub async fn tep_xong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         }
     }
     let cac_to_hk: Vec<(String, String)> = cac_to.iter().map(|t| (bo.clone(), t.so_to.clone())).collect();
-    let canh_bao = super::nhap_hau_kiem::canh_bao_nham_so_thua(g, v.dia_ban_id, Some(&cac_to_hk)).await?;
+    let canh_bao = super::nhap_hau_kiem::canh_bao_nham_so_thua(g.kn, v.dia_ban_id, Some(&cac_to_hk)).await?;
     if dem.them > 0 || dem.sua > 0 {
         quan_tri_ban_do::bao_doi(
             g,

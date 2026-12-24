@@ -18,6 +18,27 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Thân việc nền `buoc_1` sang Rust (24/12/2026, lát 5 gỡ
+  Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
+  chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python)
+  tự làm việc Bước 1 như `trung_tam/buoc_1.lam` — gói vùng
+  tạm cùng kế hoạch máy thợ (`dung_goi_buoc`), chép tệp kế
+  hoạch từ kho, chạy Bước 1 đúng lệnh bản Python chạy
+  (`banin buoc-1` qua lớp bọc khi `BANIN_LENH_RUST` bật
+  buoc-1, nhường thì script Python; không bật thì
+  `scripts/1_process_land_data.py`, hạn 30 phút), nhật ký
+  gửi dần kiêm gia hạn, áp file kết quả vào cây tệp (xung
+  đột sang tên khác), ghi bảng phân loại + hậu kiểm nhầm
+  số thửa + xếp Bước 2 / đẩy dữ liệu như
+  `may_tho.ap_ket_qua_tep`. Nay 5/8 loại việc nền có thân
+  Rust, còn `bao_cao` / `doc_bia` / `do_gt` giao Python.
+  Dạng lạ (gói kế hoạch nhường, tệp đã rời bộ đệm mà nối
+  Drive) giao cả việc cho bản Python trước khi ghi gì.
+  Không đổi API/route/schema, không bật công tắc nào.
+  Test so hai bản `test_lam_viec_rust.py` thêm việc Bước 1
+  thiếu tệp; thêm 3 test đơn vị Rust (câu lỗi, tóm tắt
+  nhật ký, fnmatch mẫu bỏ qua).
+
 - Thân việc nền `buoc_2` sang Rust (24/12/2026, lát 5 gỡ
   Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
   chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python)
