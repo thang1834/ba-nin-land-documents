@@ -69,6 +69,9 @@ TU_KHOA = {
     # người dùng/quyền/thiết bị kiểm ở test danh tính + ma trận phân quyền +
     # phiên điện thoại (đợt 100 #1045)
     "quan_tri_nguoi": ["danh_tinh", "ma_tran_phan_quyen", "phien_dien_thoai"],
+    # tim: glob test_*tim*.py khớp test tìm + cửa Rust, nhưng kiem_trung
+    # gọi helper nội bộ của tim nên kiểm thêm test kiểm trùng (đợt 106 #1045)
+    "tim": ["tim", "kiem_trung"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github

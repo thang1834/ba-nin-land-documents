@@ -34,6 +34,33 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   đổi hình ở cả hai chế độ. Chỉ bo góc 0/calc `--ui-radius`,
   phần in `#in-ban-do` và nét canvas chữ ký giữ literal.
   Thêm test khoá trong `ui-token.test.ts`.
+- Tên tiếng Anh đợt 106 (#1045, 25/12/2026):
+  `trung_tam/tim.py` — định danh nội bộ sang tiếng Anh
+  (`_SHEET_PARCEL_RE`/`_PARCEL_JSONPATH`/`_COMBINING_MARKS`/
+  `_GROUP_HANDLERS`, `_config`/`_name_conditions`/
+  `_strip_spaces`/`_trim`/`_format_date`/`_join_parts`/
+  `_normalize_number`/`_normalize_number_sql`/
+  `_intake_group`/`_registration_group`/`_review_group`/
+  `_tracking_group`, tham số/biến `session`/`locality_id`/
+  `kind`/`params`/`query`/`conditions`/`order`/`sheet`/
+  `parcel`/`groups`/`normalized`); nơi gọi helper ở
+  `kiem_trung.py` và test tìm cập nhật theo, selector ánh xạ
+  `tim` sang test tìm + kiểm trùng. Tên file, hàm/hằng công
+  khai (`tim`/`doan_kieu`/`bang_bo_dau`/`mau_tu`/
+  `SO_MOI_NHOM`/`NHOM`/`TT_TIEP_NHAN`/`TT_DON`), khóa JSON,
+  mã nhóm/kiểu, nhãn trạng thái và hành vi tìm toàn cục giữ
+  nguyên.
+- i18n mục Thiết bị Quản trị trung tâm (#1046, 25/12/2026):
+  chữ của `MucThietBi.vue` (tiêu đề cột Máy/Loại/Bản app/Dùng
+  cuối/Thu hồi, mã cài máy thợ + chép + hạn dùng một lần, số
+  máy, nhãn Đã thu hồi, nút Thu hồi hai lần bấm + aria, câu
+  chưa có máy đăng nhập, thông báo đã chép mã) chuyển sang
+  15 khóa `qttb.*` vi/en trong `ngon-ngu.ts`; định nghĩa cột
+  thành `computed` để đổi ngôn ngữ vẽ lại ngay; lỗi/kết quả
+  máy chủ trả (`tt.loi`, `tt.xong`) và cột Gmail giữ nguyên;
+  tiếng Việt mặc định giữ nguyên từng chữ; không đổi luồng
+  thu hồi/cấp mã cài/API/route/schema. Thêm 1 ca Vitest khóa
+  hai ngôn ngữ.
 
 - i18n hộp Thêm xã / phường (#1046, 24/12/2026): chữ của
   `HopThemDiaBan.vue` (tiêu đề, cảnh báo chưa có tỉnh, nút mở
