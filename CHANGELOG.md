@@ -30,14 +30,36 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   gửi dần kiêm gia hạn, áp file kết quả vào cây tệp (xung
   đột sang tên khác), ghi bảng phân loại + hậu kiểm nhầm
   số thửa + xếp Bước 2 / đẩy dữ liệu như
-  `may_tho.ap_ket_qua_tep`. Nay 7/8 loại việc nền có thân
-  Rust, còn `bao_cao` giao Python.
+  `may_tho.ap_ket_qua_tep`. Nay 8/8 loại việc nền có thân
+  Rust (`bao_cao` đã gộp trước đó).
   Dạng lạ (gói kế hoạch nhường, tệp đã rời bộ đệm mà nối
   Drive) giao cả việc cho bản Python trước khi ghi gì.
   Không đổi API/route/schema, không bật công tắc nào.
   Test so hai bản `test_lam_viec_rust.py` thêm việc Bước 1
   thiếu tệp; thêm 3 test đơn vị Rust (câu lỗi, tóm tắt
   nhật ký, fnmatch mẫu bỏ qua).
+- Thân việc nền `bao_cao` sang Rust (24/12/2026, lát 5 gỡ
+  Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
+  chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python)
+  tự làm việc Bước 5 như `trung_tam/bo_chay.lam_bao_cao` —
+  dựng vùng tạm cây data/ từ CSDL (dia_ban.json / thon.json /
+  Biểu 1, sổ theo dõi dựng lại, sổ số thông báo, sổ bàn giao,
+  từng phiên manifest / tổng kết / JSON hồ sơ / bảng rà soát),
+  gia hạn thuê kèm câu "dựng báo cáo Excel", chạy Bước 5 đúng
+  lệnh bản Python chạy (`banin buoc-5` qua lớp bọc khi
+  `BANIN_LENH_RUST` bật buoc-5, nhường thì script Python;
+  không bật thì `scripts/5_export_ocr_report.py`), cất báo
+  cáo (+ Word thông báo) vào kho tệp, áp sổ theo dõi mọi cột
+  (ô người khác vừa sửa giữ của họ), nhật ký + sự kiện + kết
+  quả việc như bản Python, kể cả báo cáo gom nhiều phiên.
+  Việc xuất kèm hồ sơ GCN/GT và đánh dấu bàn giao khi xuất
+  xong, cùng dạng lạ (tham_so/mã dạng lạ, ô sổ không phải
+  chữ), giao cả việc cho bản Python trước khi ghi gì. Không
+  đổi API/route/schema, không bật công tắc nào. Nay 7/8 loại
+  việc nền có thân Rust. Test so hai bản
+  `test_lam_viec_rust.py` thêm việc Bước 5 thật; thêm 3 test
+  đơn vị Rust (câu lỗi, tên file thông báo, bool Python).
+
 - Thân việc nền `doc_bia` sang Rust (24/12/2026, lát 5 gỡ
   Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
   chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python) tự
