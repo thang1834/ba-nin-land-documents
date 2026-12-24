@@ -18,6 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá bo góc khung tripod (#1049 đợt 4, 24/12/2026):
+  `MucTripod.vue` bo góc literal 8px sang `var(--gtdd-bo-goc)`
+  đúng giá trị cũ, không đổi hình; thêm test khoá trong
+  `ui-token.test.ts`.
+
 - Sửa 8 test đỏ Kiểm tổng #753 trên GitHub-hosted (24/12/2026):
   chuẩn hóa id địa bàn trong khóa `sheet_bcn`, dùng chung dòng
   `tep` theo sha256 ở test `do_gt`, kỳ vọng `phien_ban` đúng
