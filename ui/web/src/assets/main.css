@@ -1,6 +1,39 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+/* Token hoá lớp tiện ích Tailwind còn lại (#1049 đợt 8): bo góc rounded-sm/md/lg/xl/2xl…,
+   màu trắng/xám neutral (tooltip biểu đồ, chấm máy thợ tắt, chữ trắng trên màu) và bóng
+   shadow-md trong template vẫn là thang mặc định của Tailwind — ánh xạ thang đó sang token
+   --gtdd-* khai ở :root bên dưới với đúng giá trị cũ (0.25rem = 4px, 0.375rem = 6px,
+   0.5rem = 8px, 0.75rem = 12px, 1rem = 16px, 1.5rem = 24px, 2rem = 32px; xám neutral chép
+   nguyên oklch của Tailwind 4) nên không đổi hình. Giữ nguyên tên lớp thay vì đổi sang lớp
+   arbitrary rounded-[var(--gtdd-…)]: lớp arbitrary xếp trước lớp đặt tên cùng họ trong CSS
+   Tailwind sinh ra, nên chỗ ghi đè bo góc/màu nội bộ của Nuxt UI (UBadge/UButton/UChip…)
+   có thể thua lớp nội bộ và đổi hình. rounded-full (calc(infinity * 1px)) và rounded-none
+   không qua thang theme, giữ nguyên; rounded trần (0.25rem cứng trong tiện ích) đã đổi
+   sang rounded-sm để qua token. */
+@theme inline {
+  --radius-xs: var(--gtdd-bo-goc-2);
+  --radius-sm: var(--gtdd-bo-goc-4);
+  --radius-md: var(--gtdd-bo-goc-nho);
+  --radius-lg: var(--gtdd-bo-goc);
+  --radius-xl: var(--gtdd-bo-goc-lon);
+  --radius-2xl: var(--gtdd-bo-goc-16);
+  --radius-3xl: var(--gtdd-bo-goc-24);
+  --radius-4xl: var(--gtdd-bo-goc-32);
+  --color-white: var(--gtdd-trang);
+  --color-black: var(--gtdd-den);
+  --color-neutral-100: var(--gtdd-xam-100);
+  --color-neutral-200: var(--gtdd-xam-200);
+  --color-neutral-400: var(--gtdd-xam-400);
+  --color-neutral-700: var(--gtdd-xam-700);
+  --color-neutral-800: var(--gtdd-xam-800);
+  --color-neutral-900: var(--gtdd-xam-900);
+  --color-neutral-950: var(--gtdd-xam-950);
+  --shadow-md: var(--gtdd-bong-md);
+  --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
+}
+
 /* Kiểu ChatGPT đen / trắng / xám (01-vo-ung-dung.md mục 9, đã xoá 17/12/2026 — người dùng chốt 03–04/11/2026): không màu nhấn, nút viên thuốc,
    ô và khung bo 12 px, sáng/tối theo hệ thống hoặc chọn tay (#1047). Phông hệ thống (không tải phông từ mạng). */
 :root {
@@ -31,8 +64,11 @@
   --gtdd-muc-mo: #e6e6e6;
   --gtdd-chu-phu: #6b6b6b;                /* ≥ 4,5 : 1 trên nền trắng, nền phụ, thanh bên, mục rê chuột (tests/kha-nang-truy-cap.test.ts) */
   --gtdd-bieu-tuong: #5d5d5d;
-  --gtdd-nhan-noi: #1f2937;
-  --gtdd-toast: #2f2f2f;
+  --gtdd-nhan-noi: #1f2937;               /* nền gợi ý nổi (tooltip, vite.config.ts) */
+  --gtdd-chu-nhan-noi: #fff;              /* chữ trên nền gợi ý nổi (đợt 9) */
+  --gtdd-toast: #2f2f2f;                  /* nền thẻ thông báo nổi ở chế độ tối (vite.config.ts) */
+  --gtdd-toast-vien: #ececec;             /* viền thẻ thông báo nổi (đợt 9) */
+  --gtdd-toast-dong: #b4b4b4;             /* nút × thẻ thông báo nổi (đợt 9) */
   /* Token màu còn lại (#1047 đợt 2): nền / viền / chữ trạng thái viết cứng ở CotTheoNgay, TheThua, FormDong,
      ThanhTrangThai, LichSu, SplitPane, MapView, SafeMarkdown/ChuTo — giá trị sáng chép nguyên trạng đang dùng,
      bản tối khai ở khối .dark. Màu trên ảnh / bản đồ / chữ ký giấy trắng token một giá trị ở đợt 7 (#1049)
@@ -68,6 +104,8 @@
   --gtdd-bo-goc-10: 10px;                /* chip/nhãn trên ảnh-bản đồ, khối pre, danh sách xổ ô chọn */
   --gtdd-bo-goc-lon: 12px;
   --gtdd-bo-goc-16: 16px;                /* mục điều hướng hướng dẫn */
+  --gtdd-bo-goc-24: 24px;                /* thang rounded-3xl của Tailwind (đợt 8) */
+  --gtdd-bo-goc-32: 32px;                /* thang rounded-4xl của Tailwind (đợt 8) */
   --gtdd-bo-goc-tim: 19px;               /* ô tìm bản đồ (cao 38 px) */
   --gtdd-bo-goc-tim-cham: 20px;          /* ô tìm bản đồ khi chạm (cao 40 px) */
   --gtdd-bo-goc-vien: 999px;             /* chip viên thuốc */
@@ -86,6 +124,20 @@
   --gtdd-vien-nam-chep: #fff;
   --gtdd-anh-vien-cham: #fff;
   --gtdd-anh-bong-cham: 0 1px 4px rgba(0, 0, 0, .35);
+  /* Thang trắng/đen/xám neutral + bóng của Tailwind còn dùng trong template (#1049 đợt 8,
+     ánh xạ ở @theme inline đầu file): giá trị chép nguyên mặc định Tailwind 4 — trắng/đen
+     một giá trị cả hai chế độ (tooltip biểu đồ tự đảo bằng dark:), xám neutral nguyên oklch. */
+  --gtdd-trang: #fff;
+  --gtdd-den: #000;
+  --gtdd-xam-100: oklch(97% 0 none);
+  --gtdd-xam-200: oklch(92.2% 0 none);
+  --gtdd-xam-400: oklch(70.8% 0 none);   /* chấm máy thợ tắt (HuyHieuMuc bg-neutral-400) */
+  --gtdd-xam-700: oklch(37.1% 0 none);
+  --gtdd-xam-800: oklch(26.9% 0 none);
+  --gtdd-xam-900: oklch(20.5% 0 none);
+  --gtdd-xam-950: oklch(14.5% 0 none);
+  --gtdd-bong-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); /* shadow-md tooltip biểu đồ */
+  --gtdd-bong-toast: 0 4px 12px rgba(0,0,0,.1); /* bóng thẻ thông báo nổi (đợt 9, shadow-toast) */
   --gtdd-bong-noi: 0 4px 16px rgba(0,0,0,.18);
   --gtdd-bong-noi-nhat: 0 6px 20px rgba(0,0,0,.08); /* danh sách xổ ô chọn lưới (OChonLuoi) */
   --gtdd-bong-cot: -4px 0 16px rgba(0,0,0,.12);
@@ -209,7 +261,10 @@
   --gtdd-chu-phu: #b4b4b4;
   --gtdd-bieu-tuong: #b4b4b4;
   --gtdd-nhan-noi: #ececec;
+  --gtdd-chu-nhan-noi: #0d0d0d;
   --gtdd-toast: #2f2f2f;
+  --gtdd-toast-vien: #424242;
+  --gtdd-toast-dong: #8a8a8a;
   /* Bản tối của token màu còn lại (#1047 đợt 2): nền trầm cùng họ màu, chữ trạng thái lấy bậc sáng đủ
      tương phản trên nền #212121 (cam/vàng/đỏ/xanh ≥ 8,5 : 1; chữ #ececec trên nền đánh dấu ≥ 7,3 : 1). */
   --gtdd-vien-nhat: #2c2c2c;

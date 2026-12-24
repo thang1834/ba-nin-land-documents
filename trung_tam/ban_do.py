@@ -43,6 +43,7 @@ CACH_HAI_CAP = 'hai_cap'
 TEN_HAI_CAP = 'bản đồ các xã cũ'
 NHIEU_TO_TOI_DA = 40                    # như máy chủ giao diện (trang xin từng lô 20)
 TIM_CHU_TOI_DA = 200
+TIM_TU_RIENG_TOI_DA = 1024              # trần từ riêng của chỉ mục từ tim-chu (xem _chi_muc_tu): quá trần theo tỉ lệ mục thì quét thẳng
 NHO_TO = 60                             # số tờ đã giải nén giữ trong nhớ (mỗi tờ vài trăm KB → vài MB đối tượng Python)
 NHO_GON_TOI_DA = 2000                   # số bản gọn đã đóng gói một lứa (Cẩm Lý 198 tờ ~33 MB)
 TRAN_TO_GIAI_NEN = 64 * 1024 * 1024     # #1029: JSON một tờ giải nén tối đa (tờ thật vài trăm KB); gzip phình hơn → từ chối, không nạp RAM
@@ -178,12 +179,15 @@ def doc_to(phien, id_, sha):
 
 def _moc(phien, db_id):
     """Phiên bản dữ liệu ghép của địa bàn: (số dòng, id lớn nhất) của hai bảng day_len đẩy (đẩy lại là thay cả bảng — id mới) + (số dòng,
-    id lớn nhất, tổng phien_ban) của quy_chu_sua (mỗi lần sửa trên máy chủ tăng phien_ban của dòng thửa đó)."""
-    hai = tuple(tuple(phien.execute(select(func.count(), func.max(B.id)).where(B.dia_ban_id == db_id)).one())
-                for B in (M.PhanLoaiThua, M.QuyChuThua))
-    sua = tuple(phien.execute(select(func.count(), func.max(M.QuyChuSua.id), func.coalesce(func.sum(M.QuyChuSua.phien_ban), 0))
-                              .where(M.QuyChuSua.dia_ban_id == db_id)).one())
-    return (*hai, sua)
+    id lớn nhất, tổng phien_ban) của quy_chu_sua (mỗi lần sửa trên máy chủ tăng phien_ban của dòng thửa đó). Một câu SQL duy nhất
+    (ba truy vấn con tổng hợp, mỗi truy vấn đúng một dòng) như moc của cửa Rust — trước đây ba câu riêng, mọi lượt đọc bản đồ
+    (du_lieu / dien_thoai) đều trả thêm hai vòng hỏi CSDL chỉ để kiểm mốc nhớ đệm (#1221/#1235). Hình dạng mốc giữ nguyên."""
+    def tong_hop(B, *them):
+        return select(func.count().label('n'), func.max(B.id).label('m'), *them).where(B.dia_ban_id == db_id).subquery()
+    p, q = tong_hop(M.PhanLoaiThua), tong_hop(M.QuyChuThua)
+    s = tong_hop(M.QuyChuSua, func.coalesce(func.sum(M.QuyChuSua.phien_ban), 0).label('t'))
+    a, b, c, d, e, f, g = phien.execute(select(p.c.n, p.c.m, q.c.n, q.c.m, s.c.n, s.c.m, s.c.t)).one()
+    return (a, b), (c, d), (e, f, g)
 
 
 def _luc_cot(d, cot):
@@ -528,10 +532,40 @@ def can_quy_chu(phien, db, cach='', tdp=''):
     return b
 
 
+def _chi_muc_tu(ds_goc):
+    """Chỉ mục từ của các chuỗi đã bỏ dấu: {từ riêng: [vị trí mục]} (mỗi mục một lần cho mỗi từ riêng của nó, vị trí tăng
+    dần). Từ của truy vấn không chứa khoảng trắng nên nó là chuỗi con của một chuỗi bỏ dấu khi và chỉ khi nó là chuỗi con
+    của một từ riêng trong chuỗi đó — mỗi lượt gõ chỉ quét từ riêng (tên người/xứ đồng: vài trăm–vài nghìn) thay vì cả
+    ~15.600 tên, rồi giao các danh sách vị trí. Từ riêng quá nhiều so với số mục (tên tự do gần như không lặp) thì trả
+    None: quét thẳng như trước, không chậm hơn đường cũ (#1221/#1235)."""
+    chi = {}
+    for i, goc in enumerate(ds_goc):
+        for w in set(goc.split()):
+            chi.setdefault(w, []).append(i)
+    return chi if len(chi) <= max(TIM_TU_RIENG_TOI_DA, len(ds_goc) // 2) else None
+
+
+def _vi_tri_khop(chi_tu, tu):
+    """Tập vị trí mục mà chuỗi bỏ dấu chứa mọi từ của truy vấn, qua chỉ mục _chi_muc_tu; rỗng khi một từ không khớp từ
+    riêng nào. Giao bắt đầu từ tập ứng viên nhỏ nhất."""
+    cac = []
+    for t in tu:
+        s = set()
+        for w, vi_tri in chi_tu.items():
+            if t in w:
+                s.update(vi_tri)
+        if not s:
+            return set()
+        cac.append(s)
+    nho = min(cac, key=len)
+    return {i for i in nho if all(i in s for s in cac)}
+
+
 def _chi_muc_tim(db_id, dl):
-    """Chỉ mục tìm theo tên chủ của dữ liệu ghép `dl`: [(mã, tên bỏ dấu, dòng kết quả)] đã xếp theo tờ, thửa — dựng một lần
-    theo mốc dữ liệu ghép rồi nhớ (như xứ đồng dưới đây). Không nhớ thì mỗi lượt gõ lại bỏ dấu tên của cả ~15.600 thửa
-    (đo giả lập 21/12/2026: ~160 ms/lượt chỉ riêng quét + bỏ dấu) rồi xếp lại kết quả. Nội dung dòng đúng như
+    """Chỉ mục tìm theo tên chủ của dữ liệu ghép `dl`: ([(tên bỏ dấu, dòng kết quả)] đã xếp theo tờ, thửa, chỉ mục từ) —
+    dựng một lần theo mốc dữ liệu ghép rồi nhớ (như xứ đồng dưới đây). Không nhớ thì mỗi lượt gõ lại bỏ dấu tên của cả
+    ~15.600 thửa (đo giả lập 21/12/2026: ~160 ms/lượt chỉ riêng quét + bỏ dấu) rồi xếp lại kết quả; có nhớ mà quét thẳng
+    vẫn ~7 ms/lượt ấm ở cỡ Việt Yên (benchmark #1340) nên kèm chỉ mục từ _chi_muc_tu. Nội dung dòng đúng như
     BD.tim_theo_chu dựng (chủ xác minh → Tên chủ → Thông tin chủ, thửa ngoài danh sách có tên quy chủ cũng vào)."""
     BD, _, _ = loi()
     khoa = (db_id, dl['moc'])
@@ -541,17 +575,18 @@ def _chi_muc_tim(db_id, dl):
             _NHO_TIM.move_to_end(khoa)
             return muc
     gd1, cap_nhat = dl['gd1'], dl['cap_nhat']
-    muc = []
+    ds = []
     for ma, r in [*gd1.items(), *[(k, {}) for k in cap_nhat if k not in gd1]]:
         cn = cap_nhat.get(ma) or {}
         ten = [cn.get('Chủ sử dụng xác minh') or '', r.get('Tên chủ') or '', r.get('Thông tin chủ') or '']
         to, _, thua = ma.partition('_')
-        muc.append((BD.khong_dau(' '.join(ten)),
-                    {'ma': ma, 'to': to, 'thua': thua, 'chu': next((x for x in ten if x), ''),
-                     'loai_dat': r.get('Mã loại đất') or '', 'dien_tich': r.get('Diện tích') or '', 'tdp': r.get('TDP') or '',
-                     'trang_thai_don': r.get('Trạng thái đơn') or '', 'in_lai': r.get('In lại') or '',
-                     'ghi_chu_don': r.get('Ghi chú đơn') or ''}))
-    muc.sort(key=lambda x: BD._khoa_sap(x[1]['ma']))
+        ds.append((BD.khong_dau(' '.join(ten)),
+                   {'ma': ma, 'to': to, 'thua': thua, 'chu': next((x for x in ten if x), ''),
+                    'loai_dat': r.get('Mã loại đất') or '', 'dien_tich': r.get('Diện tích') or '', 'tdp': r.get('TDP') or '',
+                    'trang_thai_don': r.get('Trạng thái đơn') or '', 'in_lai': r.get('In lại') or '',
+                    'ghi_chu_don': r.get('Ghi chú đơn') or ''}))
+    ds.sort(key=lambda x: BD._khoa_sap(x[1]['ma']))
+    muc = (ds, _chi_muc_tu([goc for goc, _ in ds]))
     with _KHOA:
         _NHO_TIM[khoa] = muc
         while len(_NHO_TIM) > NHO_DL_TOI_DA:
@@ -560,39 +595,50 @@ def _chi_muc_tim(db_id, dl):
 
 
 def _tim_trong_chi_muc(muc, q):
-    """Quét chỉ mục _chi_muc_tim: dòng có tên bỏ dấu chứa mọi từ của q (như BD.tim_theo_chu) → (tối đa TIM_CHU_TOI_DA
-    dòng, tổng số khớp). Chỉ mục đã xếp sẵn nên kết quả giữ nguyên thứ tự."""
+    """Tìm trong chỉ mục _chi_muc_tim: dòng có tên bỏ dấu chứa mọi từ của q (như BD.tim_theo_chu) → (tối đa TIM_CHU_TOI_DA
+    dòng, tổng số khớp). Chỉ mục đã xếp sẵn nên kết quả giữ nguyên thứ tự; chỉ mục từ None (từ riêng quá nhiều) thì quét
+    thẳng như trước."""
     BD, _, _ = loi()
-    tu = BD.khong_dau(q).split()
+    tu = list(dict.fromkeys(BD.khong_dau(q).split()))
     if not tu:
         return [], 0
-    khop = [d for goc, d in muc if all(t in goc for t in tu)]
+    ds, chi_tu = muc
+    if chi_tu is None:
+        khop = [d for goc, d in ds if all(t in goc for t in tu)]
+    else:
+        khop = [ds[i][1] for i in sorted(_vi_tri_khop(chi_tu, tu))]
     return khop[:TIM_CHU_TOI_DA], len(khop)
 
 
 def _chi_muc_xu_dong(cac_to):
-    """Chỉ mục xứ đồng của [(tờ hiện, [{'ten', 'tam'}])]: [(tên bỏ dấu, khóa khử trùng, dòng kết quả)] theo thứ tự gốc —
-    bỏ dấu một lần lúc dựng nhớ đệm thay vì mỗi lượt gõ (đo giả lập: ~100 ms/lượt với 313 tờ × 8 tên). Khử trùng/xếp
-    vẫn làm lúc tìm như BD.tim_xu_dong (trùng (tờ, khóa tên) lấy mục đầu trong số mục khớp, không phải mục đầu tuyệt đối)."""
+    """Chỉ mục xứ đồng của [(tờ hiện, [{'ten', 'tam'}])]: ([(tên bỏ dấu, khóa khử trùng, khóa xếp tờ, dòng kết quả)]
+    theo thứ tự gốc, chỉ mục từ) — bỏ dấu + khóa xếp tính một lần lúc dựng nhớ đệm thay vì mỗi lượt gõ (đo giả lập:
+    ~100 ms/lượt với 313 tờ × 8 tên khi chưa nhớ; quét thẳng trên chỉ mục vẫn 1–3,6 ms/lượt ấm nên kèm _chi_muc_tu).
+    Khử trùng/xếp vẫn làm lúc tìm như BD.tim_xu_dong (trùng (tờ, khóa tên) lấy mục đầu trong số mục khớp, không phải
+    mục đầu tuyệt đối)."""
     BD, _, _ = loi()
-    return [(BD.khong_dau(ten), (str(to), BD._khoa_xu_dong(ten)),
-             {'ten': ten, 'to': str(to), 'tam': list(e.get('tam') or [])})
-            for to, ds in cac_to for e in ds or [] for ten in [e.get('ten') or '']]
+    ds = [(BD.khong_dau(ten), (str(to), BD._khoa_xu_dong(ten)), BD._khoa_sap(str(to) + '_0'),
+           {'ten': ten, 'to': str(to), 'tam': list(e.get('tam') or [])})
+          for to, ds_to in cac_to for e in ds_to or [] for ten in [e.get('ten') or '']]
+    return ds, _chi_muc_tu([goc for goc, _, _, _ in ds])
 
 
 def _tim_xu_dong_chi_muc(muc, q):
     """BD.tim_xu_dong trên chỉ mục _chi_muc_xu_dong: khớp mọi từ, khử trùng (tờ, khóa tên) mục đầu, xếp tờ rồi tên bỏ dấu."""
     BD, _, _ = loi()
-    tu = BD.khong_dau(q).split()
+    tu = list(dict.fromkeys(BD.khong_dau(q).split()))
     if not tu:
         return []
+    ds, chi_tu = muc
+    vi_tri = sorted(_vi_tri_khop(chi_tu, tu)) if chi_tu is not None else range(len(ds))
     thay, khop = set(), []
-    for goc, khoa, d in muc:
-        if khoa in thay or not all(t in goc for t in tu):
+    for i in vi_tri:
+        goc, khoa, khoa_sap, d = ds[i]
+        if khoa in thay or (chi_tu is None and not all(t in goc for t in tu)):
             continue
         thay.add(khoa)
-        khop.append((goc, d))
-    khop.sort(key=lambda x: (BD._khoa_sap(x[1]['to'] + '_0'), x[0]))
+        khop.append(((khoa_sap, goc), d))
+    khop.sort(key=lambda x: x[0])
     return [d for _, d in khop[:50]]
 
 

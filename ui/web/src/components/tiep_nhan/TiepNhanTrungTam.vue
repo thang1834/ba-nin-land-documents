@@ -704,7 +704,7 @@ const nhanTrang = computed(() => {
           <ChamAnh v-if="cheDo && trangXem && chuaChuyen && (cheDo === 'vung' ? urlAnh : anhChuaNan)" :key="`${cheDo}/${trangXem.id}`"
                    :src="(cheDo === 'vung' ? urlAnh : anhChuaNan)!" :kieu="cheDo" :goc-dau="trangXem.goc_hien" :dang="dangCham"
                    class="min-h-80 flex-1" @xong="xongCham" @thoi="cheDo = ''" />
-          <div v-else-if="!trangCt.length" class="flex min-h-80 flex-1 items-center justify-center rounded bg-[var(--ui-bg-muted)]">
+          <div v-else-if="!trangCt.length" class="flex min-h-80 flex-1 items-center justify-center rounded-sm bg-[var(--ui-bg-muted)]">
             <span class="text-sm text-muted">Hồ sơ chưa có trang nào</span>
           </div>
           <!-- 19/11/2026: khung ảnh của Rà soát OCR (ImageViewer) — nút GCN / GT, ◀ trang ▶, lăn chuột phóng quanh con trỏ, kéo di, Space vừa

@@ -24,6 +24,88 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   python/rust build-mode none, ghim SHA v4.39.7. Default setup
   đã tắt 25/12/2026, nhắc chạy CodeQL trước deploy.
 
+- Token hoá màu/bóng khe chủ đề toast/tooltip đợt 9
+  (#1049, 25/12/2026): hex kèm biến thể `dark:` và bóng
+  arbitrary còn lại ở khe chủ đề Nuxt UI trong
+  `ui/web/vite.config.ts` (thẻ thông báo nổi, gợi ý nổi)
+  sang token `--gtdd-*` hai bản sáng/tối đúng giá trị cũ
+  — nền toast tối `--gtdd-toast`, viền/nút ×
+  `--gtdd-toast-vien/-dong`, chữ `--gtdd-chu/-bieu-tuong`,
+  nền/chữ tooltip `--gtdd-nhan-noi/-chu-nhan-noi`, bóng
+  `--gtdd-bong-toast` qua lớp `shadow-toast` ở `@theme`;
+  không đổi hình ở cả hai chế độ. Bo góc `rounded-xl/md`
+  của hai khe đã qua thang `@theme` từ đợt 8, giữ nguyên
+  tên lớp. Thêm test khoá trong `ui-token.test.ts`.
+- Tối ưu bản đồ/tìm-chu (#1221/#1235, 25/12/2026): chỉ mục
+  từ riêng cho tên chủ + xứ đồng của `tim-chu` (Python
+  `trung_tam/ban_do.py` + Rust `loi/ui_core/ban_do.rs` gương
+  nhau) — mỗi lượt gõ chỉ quét từ riêng rồi giao danh sách
+  vị trí thay vì quét tuyến tính ~15.600 tên + ~2.500 tên xứ
+  đồng; từ riêng quá nhiều so với số mục thì quét thẳng như
+  cũ; khóa xếp tờ xứ đồng tính sẵn lúc dựng chỉ mục.
+  `_moc` Python gộp 3 câu SQL thành 1 như cửa Rust (mọi lượt
+  đọc bản đồ qua `du_lieu`/`dien_thoai` bớt hai vòng hỏi
+  CSDL, hình dạng mốc giữ nguyên). Không đổi hợp đồng
+  API/thân trả lời/thứ tự/tổng khớp. Đo trong bộ nhớ cỡ L
+  15.650 thửa cùng phiên: ấm `nguyen` 7,78 → 1,53 ms,
+  không khớp 7,08 → 0,06 ms, `dong cua` 7,53 → 0,51 ms, gõ
+  phím 20×5 666 → 314 ms; SQL/lượt gõ ấm admin 7 → 5, người
+  thường 8 → 6, lạnh dữ liệu ghép 6 → 4. Thêm test khóa chỉ
+  mục từ/fallback hai phía + cập nhật khóa đếm SQL; chi tiết
+  số đo ở `docs/benchmark-tim-chu.md`. Kèm sửa
+  `rust/crates/may_chu/bang_py.py` còn trỏ tên cũ sau các
+  đợt đổi tên 106/107 (#1045): `tim._DAU_ROI`/
+  `tim._DUONG_THUA` → `_COMBINING_MARKS`/`_PARCEL_JSONPATH`,
+  `lich_su_doc.AN`/`TEN_DON`/`CHU_DON`/`TEN_KHOA_DON` →
+  `HIDDEN_CELLS`/`APPLICATION_LABELS`/
+  `APPLICATION_VALUE_LABELS`/`APPLICATION_FIELD_LABELS` —
+  nguyên nhân `test_bang_hang_khop_ban_python` đỏ Kiểm
+  nhanh PR này (bảng sinh `bang_py.rs` không đổi giá trị).
+
+- i18n thanh trạng thái Rà soát OCR (#1046, 25/12/2026):
+  tooltip/aria-label của `ThanhTrangThai.vue` (đã xong x/n
+  dòng, số dòng đã kiểm / loại bỏ / chưa kiểm) chuyển sang
+  8 khóa `rstt.*` vi/en trong `ngon-ngu.ts`; số đếm `tk.*`,
+  props, biểu tượng/màu và hành vi thanh giữ nguyên; tiếng
+  Việt mặc định giữ nguyên từng chữ; không đổi
+  API/route/schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
+- Token hoá thang Tailwind đợt 8 (#1049, 25/12/2026): bo
+  góc/màu/bóng qua lớp tiện ích Tailwind trong template
+  `ui/web/src` (`rounded-sm/md/xl`, `bg/text/ring-neutral-*`
+  của tooltip biểu đồ + chấm máy thợ tắt, `bg/text-white`,
+  `shadow-md`) còn là thang mặc định Tailwind — ánh xạ thang
+  đó ở `@theme inline` trong `main.css` sang token
+  `--gtdd-bo-goc-2/-4/-nho/-bo-goc/-lon/-16/-24/-32`,
+  `--gtdd-trang/-den`, `--gtdd-xam-100/-200/-400/-700/-800/
+  -900/-950` (nguyên oklch Tailwind 4), `--gtdd-bong-md`
+  đúng giá trị cũ, không đổi hình; giữ nguyên tên lớp (lớp
+  arbitrary `rounded-[var(--gtdd-…)]` xếp trước lớp đặt tên
+  cùng họ, chỗ ghi đè nội bộ Nuxt UI có thể thua). Ba chỗ
+  `rounded` trần (0.25rem cứng) đổi sang `rounded-sm`;
+  `rounded-full/-none` không qua thang theme, giữ nguyên.
+  Thêm test khoá trong `ui-token.test.ts`.
+- Tên tiếng Anh đợt 107 (#1045, 25/12/2026):
+  `trung_tam/lich_su_doc.py` — định danh nội bộ sang tiếng
+  Anh (alias `MODELS`/`REVIEW`/`VN_TZ`,
+  `HIDDEN_CELLS`/`APPLICATION_LABELS`/
+  `APPLICATION_VALUE_LABELS`/`APPLICATION_FIELD_LABELS`/
+  `VISIBLE_FORM_BRANCHES`/`DATE_RE`/`DATETIME_RE`/
+  `_HAS_VISIBLE_CELL_SQL`/`_EDITED_CELLS_SQL`, `_text`/
+  `_application_text`/`_leaves`/`_application_field_name`/
+  `_application_leaves`/`_application_cells`/
+  `_person_name`/`_timestamp`, tham số/biến `session`/
+  `conditions`/`before_id`/`limit`/`ocr_session`/`table`/
+  `record_code`/`row_code`/`before`/`after`/`column`/
+  `columns`/`formatter`/`batches`/`entry`/`has_more`/
+  `still_present`); test lịch sử API cập nhật `limit=`,
+  selector ánh xạ `lich_su_doc` sang test lịch sử API
+  (glob cũ không khớp file nào). Tên file, hàm/hằng công
+  khai (`cot_ra_soat`/`hien_o`/`cac_o`/`cac_luot`/
+  `dieu_kien_ra_soat`/`o_da_sua`/`dong_da_xoa`/
+  `gia_tri_tho`/`bang_nhau`/`o_cua_lan`/`phan_dong`,
+  `SO_DONG_TRANG`/`CHU_TOI_DA`/`DONG_DA_XOA_TOI_DA`/
+  `BANG_CUA`/`TEN_RA_SOAT`), khóa JSON, tên cột/bảng CSDL,
+  tham số SQL và hành vi đọc lịch sử giữ nguyên.
 - Token hoá bo góc/màu literal còn lại đợt 7 (#1049,
   25/12/2026): bo góc cỡ còn lại trong `ui/web/src`
   (2/3/4/7/10/16px, ô tìm bản đồ 19/20px, viên 999/9999px,
