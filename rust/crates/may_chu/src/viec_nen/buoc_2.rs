@@ -46,7 +46,7 @@ const CHAM_LAI_GIAY: u64 = 3600;
 const CAU_CHUNG: &str = "Máy chủ gặp lỗi khi chạy Bước 2 — báo quản trị viên.";
 
 /// Lỗi của thân việc, theo đúng ba nhánh `except` của `buoc_2.lam` cộng hai dạng riêng của vòng nhận việc.
-enum Hong {
+pub(super) enum Hong {
     /// KhongChayDuoc(câu, nhật ký)
     KhongChay(String, String),
     /// Lỗi không lường: câu chung, không nhật ký.
@@ -57,14 +57,14 @@ enum Hong {
     Dung,
 }
 
-type KqB<T> = Result<T, Hong>;
+pub(super) type KqB<T> = Result<T, Hong>;
 
-fn giao<T>(vi: &str) -> KqB<T> {
+pub(super) fn giao<T>(vi: &str) -> KqB<T> {
     Err(Hong::Giao(vi.to_string()))
 }
 
 /// Dòng sổ / dòng file: {tên cột: chữ} giữ thứ tự cột.
-type Dong = Vec<(String, String)>;
+pub(super) type Dong = Vec<(String, String)>;
 
 fn lay<'a>(d: &'a Dong, c: &str) -> &'a str {
     d.iter().find(|x| x.0 == c).map_or("", |x| x.1.as_str())
@@ -100,24 +100,24 @@ fn tu_dong(d: &Dong) -> Option<(Map<String, Value>, String, bool, bool)> {
 }
 
 // ------------------------------------------------------------------------------------------------------------ đọc chuẩn bị
-struct ViecDoc {
-    dia_ban_id: i64,
-    ma: String,
-    cau_hinh: Map<String, Value>,
-    dot: String,
-    nguoi_xep: Option<i64>,
-    email_xep: Option<String>,
+pub(super) struct ViecDoc {
+    pub(super) dia_ban_id: i64,
+    pub(super) ma: String,
+    pub(super) cau_hinh: Map<String, Value>,
+    pub(super) dot: String,
+    pub(super) nguoi_xep: Option<i64>,
+    pub(super) email_xep: Option<String>,
 }
 
-struct DaLam {
-    ten: String,
-    sheet: String,
+pub(super) struct DaLam {
+    pub(super) ten: String,
+    pub(super) sheet: String,
     /// dong → (ma, chu, to_thua, dia_chi) của các dòng vào Biểu 1 (doc_da_lam: chỉ dòng có khoa_ma / to_thua).
-    theo_dong: BTreeMap<i32, (String, Option<String>, String, Option<String>)>,
+    pub(super) theo_dong: BTreeMap<i32, (String, Option<String>, String, Option<String>)>,
 }
 
 /// Một dòng sổ hiện có: (tab, mã, dòng gia_tri đủ cột; None = cột không có trong gia_tri).
-type DongSoCu = (String, String, Vec<(String, Option<String>)>);
+pub(super) type DongSoCu = (String, String, Vec<(String, Option<String>)>);
 /// Một dòng đổi khi áp: (mã, dòng lúc dựng, cột COT_DIEN đổi).
 type DongDoi = (String, Dong, Vec<(String, String)>);
 
@@ -338,7 +338,7 @@ struct VungTam {
     truoc: Option<HashMap<(String, String), Dong>>,
 }
 
-fn ghi_json(duong: &Path, noi_dung: &Value) -> KqB<()> {
+pub(super) fn ghi_json(duong: &Path, noi_dung: &Value) -> KqB<()> {
     if let Some(cha) = duong.parent() {
         std::fs::create_dir_all(cha).map_err(|_| Hong::Chung)?;
     }
@@ -348,7 +348,7 @@ fn ghi_json(duong: &Path, noi_dung: &Value) -> KqB<()> {
 }
 
 /// bo_chay.ghi_bieu_1: Biểu 1 tối giản, tiêu đề dòng 1, mỗi dòng dữ liệu đúng số dòng của file gốc, ô chữ thuần.
-fn ghi_bieu_1(duong: &Path, dl: &DaLam) -> KqB<()> {
+pub(super) fn ghi_bieu_1(duong: &Path, dl: &DaLam) -> KqB<()> {
     // COT_BIEU_1 + tiêu đề da_lam (CODE/OWNER/MAP_SHEET/PARCEL/ADDRESS_COLUMN)
     const COT: [(u32, &str); 5] = [
         (3, "Số phát hành GCN"),
@@ -398,7 +398,7 @@ fn ghi_bieu_1(duong: &Path, dl: &DaLam) -> KqB<()> {
 }
 
 /// Mô tả sổ Bước 2 (SheetRa) → byte xlsx, như `banin::ghi_xlsx::so_buoc_2`; dạng chưa làm trùng → giao bản Python.
-fn so_buoc_2(sheets: &[SheetRa]) -> KqB<Vec<u8>> {
+pub(super) fn so_buoc_2(sheets: &[SheetRa]) -> KqB<Vec<u8>> {
     fn chu(s: &str, cong_thuc: bool) -> KqB<Option<GiaTri>> {
         if s.is_empty() {
             return Ok(None);
@@ -611,10 +611,10 @@ fn dung_vung_tam(cb: ChuanBi, goc: PathBuf) -> KqB<(ChuanBi, VungTam)> {
 
 // ------------------------------------------------------------------------------------------------------------ chạy Bước 2
 /// bo_chay.cau_loi(log, goc, 'Bước 2'): dòng ✗ cuối cùng, bỏ đường dẫn vùng tạm, tối đa 1.000 ký tự.
-fn cau_loi(log: &str, goc: &Path) -> String {
+pub(super) fn cau_loi_buoc(log: &str, goc: &Path, buoc: &str) -> String {
     let dong: Vec<&str> = log.lines().map(str::trim).filter(|d| d.starts_with('✗')).collect();
     let Some(cuoi) = dong.last() else {
-        return "Bước 2 dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.".into();
+        return format!("{buoc} dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.");
     };
     let mut cau = cuoi.trim_start_matches(['✗', ' ']).trim().to_string();
     let goc = goc.to_string_lossy();
@@ -783,17 +783,17 @@ fn doc_tab(wb: &mut So, tab: &str) -> KqB<Vec<Dong>> {
 }
 
 /// Phần áp của một tab đã chuẩn bị từ file: doi {mã: (dòng lúc dựng, {cột COT_DIEN: giá trị mới})} + moi (dòng thêm mới).
-struct ApTab {
+pub(super) struct ApTab {
     tab: String,
     doi: Vec<DongDoi>,
     moi: Vec<Dong>,
 }
 
 /// theo_doi.ap_tu_file phần đọc file + so với bản lúc dựng (chi_cot=COT_DIEN); phần ghi CSDL ở giao dịch cuối.
-fn chuan_bi_ap(so: &Path, truoc: &HashMap<(String, String), Dong>) -> KqB<Vec<ApTab>> {
+pub(super) fn chuan_bi_ap(so: &Path, truoc: &HashMap<(String, String), Dong>, chi_cot: Option<&[&str]>) -> KqB<Vec<ApTab>> {
     let byte = std::fs::read(so).map_err(|_| Hong::Chung)?;
     let mut wb = So::mo(byte).map_err(|_| Hong::Chung)?;
-    let cot_so: Vec<&str> = cot_gia_tri().into_iter().filter(|c| COT_DIEN.contains(c)).collect();
+    let cot_so: Vec<&str> = cot_gia_tri().into_iter().filter(|c| chi_cot.is_none_or(|ds| ds.contains(c))).collect();
     let mut ra = Vec::new();
     for tab in CAC_SHEET_THUA {
         if wb.vi_tri(tab).is_none() {
@@ -831,14 +831,14 @@ fn chuan_bi_ap(so: &Path, truoc: &HashMap<(String, String), Dong>) -> KqB<Vec<Ap
 
 // ------------------------------------------------------------------------------------------------------------ giao dịch cuối
 #[derive(Default)]
-struct KetQuaAp {
-    sua: usize,
-    them: usize,
-    giu_cua_nguoi_khac: usize,
+pub(super) struct KetQuaAp {
+    pub(super) sua: usize,
+    pub(super) them: usize,
+    pub(super) giu_cua_nguoi_khac: usize,
 }
 
 /// theo_doi._ap_tab: ghi phần đã đổi của một tab (ô người khác vừa sửa giữ của họ), thêm thửa mới nối cuối tab.
-async fn ap_tab(kn: &mut PgConnection, dia_ban_id: i64, ap: &ApTab, kq: &mut KetQuaAp) -> Result<(), sqlx::Error> {
+pub(super) async fn ap_tab(kn: &mut PgConnection, dia_ban_id: i64, ap: &ApTab, kq: &mut KetQuaAp) -> Result<(), sqlx::Error> {
     let cac_khoa: Vec<&str> = ap.doi.iter().map(|x| x.0.as_str()).collect();
     let doi_theo_khoa: HashMap<&str, &DongDoi> = ap.doi.iter().map(|x| (x.0.as_str(), x)).collect();
     for dau in (0..cac_khoa.len()).step_by(LO_KHOA) {
@@ -954,7 +954,7 @@ async fn ap_tab(kn: &mut PgConnection, dia_ban_id: i64, ap: &ApTab, kq: &mut Ket
 }
 
 /// lich_su.dat_viec / dat(bo_them=…): biến phiên banin.* cho trigger lịch sử + nhật ký, trong giao dịch.
-async fn dat_lich_su(kn: &mut PgConnection, v: &ViecDoc, luot: &str, bo_them: bool) -> Result<(), sqlx::Error> {
+pub(super) async fn dat_lich_su(kn: &mut PgConnection, v: &ViecDoc, luot: &str, bo_them: bool) -> Result<(), sqlx::Error> {
     sqlx::query(
         "SELECT set_config('banin.nguoi_dung_id', $1, true), set_config('banin.email', $2, true),
                 set_config('banin.thiet_bi_id', '', true), set_config('banin.nguon', 'tu_dong', true),
@@ -970,7 +970,7 @@ async fn dat_lich_su(kn: &mut PgConnection, v: &ViecDoc, luot: &str, bo_them: bo
 }
 
 /// uuid4().hex của lich_su.dat.
-fn luot_moi() -> String {
+pub(super) fn luot_moi() -> String {
     let mut b = [0u8; 16];
     if getrandom::fill(&mut b).is_err() {
         let n = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
@@ -1090,7 +1090,7 @@ async fn bao_loi(kn: &mut PgConnection, v: &DaNhan, cau: &str, log: &str) -> Kq<
 }
 
 /// Vùng tạm riêng của việc (tempfile.TemporaryDirectory(prefix='banin_buoc2_')): xóa khi xong, kể cả khi lỗi / dừng.
-struct VungXoa(PathBuf);
+pub(super) struct VungXoa(pub(super) PathBuf);
 
 impl Drop for VungXoa {
     fn drop(&mut self) {
@@ -1098,11 +1098,11 @@ impl Drop for VungXoa {
     }
 }
 
-fn vung_tam_moi() -> KqB<VungXoa> {
+pub(super) fn vung_tam_moi(tien_to: &str) -> KqB<VungXoa> {
     let mut b = [0u8; 6];
     let _ = getrandom::fill(&mut b);
     let hau: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    let goc = std::env::temp_dir().join(format!("banin_buoc2_{}_{hau}", std::process::id()));
+    let goc = std::env::temp_dir().join(format!("{tien_to}_{}_{hau}", std::process::id()));
     std::fs::create_dir_all(&goc).map_err(|_| Hong::Chung)?;
     Ok(VungXoa(goc))
 }
@@ -1150,7 +1150,7 @@ async fn lam_trong(
     let Some(cb) = doc_chuan_bi(kn, v, goc_kho).await? else {
         return Ok(KqThan::MatViec);
     };
-    let vung_xoa = vung_tam_moi()?;
+    let vung_xoa = vung_tam_moi("banin_buoc2")?;
     let goc = vung_xoa.0.clone();
     let (cb, vung) = tokio::task::spawn_blocking(move || dung_vung_tam(cb, goc))
         .await
@@ -1166,7 +1166,7 @@ async fn lam_trong(
         sach.chars().skip(n.saturating_sub(6000)).collect()
     };
     if ma != 0 {
-        return Err(Hong::KhongChay(cau_loi(&log, &vung.goc), log_sach).into());
+        return Err(Hong::KhongChay(cau_loi_buoc(&log, &vung.goc, "Bước 2"), log_sach).into());
     }
     if !vung.so.is_file() {
         return Err(Hong::KhongChay(
@@ -1180,7 +1180,7 @@ async fn lam_trong(
     let so_moi = vung.truoc.is_none();
     let (xung_dot, cac_ap) = tokio::task::spawn_blocking(move || {
         let xung_dot = doc_xung_dot(&so_duong)?;
-        let cac_ap = chuan_bi_ap(&so_duong, &truoc)?;
+        let cac_ap = chuan_bi_ap(&so_duong, &truoc, Some(COT_DIEN))?;
         Ok::<_, Hong>((xung_dot, cac_ap))
     })
     .await
@@ -1204,15 +1204,15 @@ mod test {
     fn cau_loi_buoc_2() {
         let goc = Path::new("/tmp/banin_buoc2_x");
         assert_eq!(
-            cau_loi("BƯỚC 2\n✗ Nguồn thiếu cột ['Diện tích'] (/tmp/banin_buoc2_x)", goc),
+            cau_loi_buoc("BƯỚC 2\n✗ Nguồn thiếu cột ['Diện tích'] (/tmp/banin_buoc2_x)", goc, "Bước 2"),
             "Nguồn thiếu cột ['Diện tích'] ()"
         );
         assert_eq!(
-            cau_loi("không có dòng lỗi", goc),
+            cau_loi_buoc("không có dòng lỗi", goc, "Bước 2"),
             "Bước 2 dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc."
         );
         // dòng ✗ cuối cùng thắng
-        assert_eq!(cau_loi("✗ một\n✗ hai", goc), "hai");
+        assert_eq!(cau_loi_buoc("✗ một\n✗ hai", goc, "Bước 2"), "hai");
     }
 
     #[test]
