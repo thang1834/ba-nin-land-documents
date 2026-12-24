@@ -133,6 +133,9 @@ def test_rust_crate_va_file_la():
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*danh_tinh*.py",
                            "tests/may_chu_trung_tam/test_*ma_tran_phan_quyen*.py",
                            "tests/may_chu_trung_tam/test_*phien_dien_thoai*.py"] and not r["can_kiem_tong"], r
+    # lich_su_doc: glob test_*lich_su_doc*.py không khớp file nào (đợt 107 #1045)
+    r = chon.chon(["trung_tam/lich_su_doc.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*lich_su_api*.py"] and not r["can_kiem_tong"], r
     # giai_ma: glob test_*giai_ma*.py ở may_chu_trung_tam không khớp file nào —
     # test riêng ở gốc tests/ + tải lên trước quyền (đợt 101 #1045)
     r = chon.chon(["trung_tam/giai_ma.py"])

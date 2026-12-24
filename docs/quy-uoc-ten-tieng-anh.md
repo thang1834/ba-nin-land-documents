@@ -1001,6 +1001,33 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    (`kieu`/`nhom`/`ma`/`ds`/`con_nua`/`nhan`/`phu`…), mã
    nhóm/kiểu, nhãn trạng thái và hành vi tìm toàn cục giữ
    nguyên.
+   Đợt 107 (25/12/2026): `trung_tam/lich_su_doc.py` — định
+   danh nội bộ sang tiếng Anh (alias `MODELS`/`REVIEW`/
+   `VN_TZ`, `HIDDEN_CELLS`/`APPLICATION_LABELS`/
+   `APPLICATION_VALUE_LABELS`/`APPLICATION_FIELD_LABELS`/
+   `VISIBLE_FORM_BRANCHES`/`DATE_RE`/`DATETIME_RE`/
+   `_HAS_VISIBLE_CELL_SQL`/`_EDITED_CELLS_SQL`, `_text`/
+   `_application_text`/`_leaves`/`_application_field_name`/
+   `_application_leaves`/`_application_cells`/
+   `_person_name`/`_timestamp`, tham số/biến `session`/
+   `conditions`/`before_id`/`limit`/`query`/`ocr_session`/
+   `table`/`record_code`/`row_code`/`scope`/`before`/
+   `after`/`old`/`new`/`replaced`/`column`/`columns`/
+   `formatter`/`path`/`pairs`/`parts`/`snapshot`/`result`/
+   `root`/`name`/`full_name`/`moment`/`batches`/`batch`/
+   `entry`/`device_name`/`has_more`/`still_present`/
+   `latest_ids`/`status`/`note`/`review_module`/
+   `aliased_row`); test lịch sử API cập nhật `limit=`,
+   selector ánh xạ `lich_su_doc` sang test lịch sử API
+   (glob `test_*lich_su_doc*.py` không khớp file nào). Tên
+   file, hàm/hằng công khai (`cot_ra_soat`/`hien_o`/
+   `cac_o`/`cac_luot`/`dieu_kien_ra_soat`/`o_da_sua`/
+   `dong_da_xoa`/`gia_tri_tho`/`bang_nhau`/`o_cua_lan`/
+   `phan_dong`, `SO_DONG_TRANG`/`CHU_TOI_DA`/
+   `DONG_DA_XOA_TOI_DA`/`BANG_CUA`/`TEN_RA_SOAT`), khóa
+   JSON (`luot`/`truoc_id`/`cot`/`ten`/`cu`/`moi`…), tên
+   cột/bảng CSDL, tham số SQL (`:an`/`:po`/`:bang`/`:cot`)
+   và hành vi đọc lịch sử từng ô giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

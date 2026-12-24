@@ -72,6 +72,9 @@ TU_KHOA = {
     # tim: glob test_*tim*.py khớp test tìm + cửa Rust, nhưng kiem_trung
     # gọi helper nội bộ của tim nên kiểm thêm test kiểm trùng (đợt 106 #1045)
     "tim": ["tim", "kiem_trung"],
+    # lich_su_doc: glob test_*lich_su_doc*.py không khớp file nào — đọc lịch sử
+    # từng ô kiểm ở test lịch sử API (đợt 107 #1045)
+    "lich_su_doc": ["lich_su_api"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
