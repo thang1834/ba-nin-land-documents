@@ -36,6 +36,50 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   mục từ/fallback hai phía + cập nhật khóa đếm SQL; chi tiết
   số đo ở `docs/benchmark-tim-chu.md`.
 
+- Token hoá bo góc/màu literal còn lại đợt 7 (#1049,
+  25/12/2026): bo góc cỡ còn lại trong `ui/web/src`
+  (2/3/4/7/10/16px, ô tìm bản đồ 19/20px, viên 999/9999px,
+  tròn 50%) sang token `--gtdd-bo-goc-2/-3/-4/-7/-10/-16`,
+  `--gtdd-bo-goc-tim/-tim-cham/-vien/-vien-rong/-tron`; màu
+  trắng/đen/mờ còn lại trong CSS (chữ trên chip màu/nhãn
+  ảnh-bản đồ, nền giấy ký/xem PDF, nhãn mờ trên ảnh-bản đồ,
+  vạch kéo bản đồ, khung quay tripod, viền tay nắm chép lưới,
+  viền/bóng chấm ảnh) sang token một giá trị
+  `--gtdd-chu-tren-mau`, `--gtdd-nen-giay`,
+  `--gtdd-nen-nhan-anh/-mo/-ban-do`, `--gtdd-vach-keo-ban-do`,
+  `--gtdd-nen-khung-quay`, `--gtdd-vien-nam-chep`,
+  `--gtdd-anh-vien-cham/-bong-cham` — đúng giá trị cũ, không
+  đổi hình ở cả hai chế độ. Chỉ bo góc 0/calc `--ui-radius`,
+  phần in `#in-ban-do` và nét canvas chữ ký giữ literal.
+  Thêm test khoá trong `ui-token.test.ts`.
+- Tên tiếng Anh đợt 106 (#1045, 25/12/2026):
+  `trung_tam/tim.py` — định danh nội bộ sang tiếng Anh
+  (`_SHEET_PARCEL_RE`/`_PARCEL_JSONPATH`/`_COMBINING_MARKS`/
+  `_GROUP_HANDLERS`, `_config`/`_name_conditions`/
+  `_strip_spaces`/`_trim`/`_format_date`/`_join_parts`/
+  `_normalize_number`/`_normalize_number_sql`/
+  `_intake_group`/`_registration_group`/`_review_group`/
+  `_tracking_group`, tham số/biến `session`/`locality_id`/
+  `kind`/`params`/`query`/`conditions`/`order`/`sheet`/
+  `parcel`/`groups`/`normalized`); nơi gọi helper ở
+  `kiem_trung.py` và test tìm cập nhật theo, selector ánh xạ
+  `tim` sang test tìm + kiểm trùng. Tên file, hàm/hằng công
+  khai (`tim`/`doan_kieu`/`bang_bo_dau`/`mau_tu`/
+  `SO_MOI_NHOM`/`NHOM`/`TT_TIEP_NHAN`/`TT_DON`), khóa JSON,
+  mã nhóm/kiểu, nhãn trạng thái và hành vi tìm toàn cục giữ
+  nguyên.
+- i18n mục Thiết bị Quản trị trung tâm (#1046, 25/12/2026):
+  chữ của `MucThietBi.vue` (tiêu đề cột Máy/Loại/Bản app/Dùng
+  cuối/Thu hồi, mã cài máy thợ + chép + hạn dùng một lần, số
+  máy, nhãn Đã thu hồi, nút Thu hồi hai lần bấm + aria, câu
+  chưa có máy đăng nhập, thông báo đã chép mã) chuyển sang
+  15 khóa `qttb.*` vi/en trong `ngon-ngu.ts`; định nghĩa cột
+  thành `computed` để đổi ngôn ngữ vẽ lại ngay; lỗi/kết quả
+  máy chủ trả (`tt.loi`, `tt.xong`) và cột Gmail giữ nguyên;
+  tiếng Việt mặc định giữ nguyên từng chữ; không đổi luồng
+  thu hồi/cấp mã cài/API/route/schema. Thêm 1 ca Vitest khóa
+  hai ngôn ngữ.
+
 - i18n hộp Thêm xã / phường (#1046, 24/12/2026): chữ của
   `HopThemDiaBan.vue` (tiêu đề, cảnh báo chưa có tỉnh, nút mở
   mục Tỉnh / thành phố, nhãn/placeholder tỉnh–xã–mã ĐVHC, nút
@@ -102,6 +146,24 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   địa bàn (`ThanhBenQuanTri`) và khung xem hồ sơ (`XemHoSo`) bỏ
   bo góc literal 8px sang token `--gtdd-bo-goc`, không đổi hình;
   test khoá `ui-token.test.ts`.
+
+- Flake CI socket/COM đợt tiếp (24/12/2026, issue
+  #1192/#1164/#1155/#1140/#1139; phần pool dùng chung + chó canh
+  trần cứng đã sửa 21/12): `http_that.goi` thử lại đúng một lần
+  GET/HEAD vỡ kết nối pool (ReadError/WriteError/
+  RemoteProtocolError — WinError 10053/10054 máy chủ đóng kết nối
+  rỗi đúng lúc tái dùng), không thử lại phương thức ghi (có thể đã
+  ghi xong), Timeout (test chủ ý ngắt) hay ConnectError (máy chủ
+  chết thật). Máy chủ thử (`_May`) và cửa Rust (`Cua`) chết sớm vì
+  cổng dò trống bị lấy mất (nhật ký đúng lượt ghi WinError
+  10048/address already in use) thì thử lại tối đa 2 lần với cổng
+  mới; chết vì lý do khác/quá hạn bật ném nguyên kèm nhật ký.
+  Dọn tiến trình máy chủ/cửa chờ có hạn 10 giây thay `wait()`
+  không hạn; giết Excel COM: `taskkill` có hạn 30 giây, con không
+  chết thì giết thẳng — teardown không treo tới trần cứng chó
+  canh. `chon_test_nhanh` ánh xạ `http_that.py` thêm test khóa
+  flake. Thêm 1 test (README 5342 → 5343; sau merge main 5aaf127 tổng 5346).
+
 - i18n hộp Ghép điện thoại (#1046, 24/12/2026): chữ của
   `HopGhepDienThoai.vue` (thông báo đã chép liên kết, alt mã
   QR, câu quét mã kèm đếm ngược, mã hết hạn, nút Chép liên

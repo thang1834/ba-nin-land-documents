@@ -38,3 +38,81 @@ def test_khong_goi_httpx_mot_lan_ngoai_pool():
            for so, dong in enumerate(tep.read_text('utf-8').splitlines(), 1)
            if re.search(r'httpx\.(get|post|put|delete|patch|head|options|request)\(', dong)]
     assert not sai, 'dùng http_that.goi thay httpx.get/post một lần (cạn cổng WinError 10048 #1164):\n' + '\n'.join(sai)
+
+
+def test_goi_thu_lai_get_khi_vo_ket_noi_pool_khong_che_loi_that(monkeypatch):
+    """Flake #1139/#1140/#1192/#1164: GET/HEAD vỡ kết nối pool (10053/10054) thử lại đúng một lần;
+    POST (có thể đã ghi), Timeout (test chủ ý ngắt), ConnectError (máy chủ chết thật) và lỗi lần hai
+    đều ném nguyên. Nhận diện cổng bị chiếm (10048) chỉ đúng dấu bind, lỗi khác không. Dọn tiến
+    trình có hạn, không treo teardown."""
+    import importlib.util
+
+    import httpx
+    import pytest
+
+    tep = TESTS / 'may_chu_trung_tam' / 'http_that.py'
+    if not tep.exists():
+        pytest.skip('bản đóng gói không có hạ tầng HTTP thật')
+    spec = importlib.util.spec_from_file_location('http_that_flake', tep)
+    http_that = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(http_that)
+
+    yeu_cau = httpx.Request('GET', 'http://127.0.0.1/api/v1/toi')
+
+    class KhachGia:
+        def __init__(self, loi):
+            self.loi, self.so_lan = list(loi), 0
+
+        def request(self, phuong, url, **kw):
+            self.so_lan += 1
+            if self.loi:
+                raise self.loi.pop(0)
+            return 'ok'
+
+    def dat(loi):
+        kh = KhachGia(loi)
+        monkeypatch.setattr(http_that, '_khach_chung', kh)
+        return kh
+
+    vo = lambda: httpx.ReadError('[WinError 10054] forcibly closed', request=yeu_cau)  # noqa: E731
+    kh = dat([vo()])
+    assert http_that.goi('GET', 'http://127.0.0.1/api/v1/toi') == 'ok' and kh.so_lan == 2
+    kh = dat([httpx.RemoteProtocolError('Server disconnected', request=yeu_cau)])
+    assert http_that.goi('HEAD', 'http://127.0.0.1/api/v1/toi') == 'ok' and kh.so_lan == 2
+    for phuong, loi in (('POST', vo()), ('GET', httpx.ConnectTimeout('chậm', request=yeu_cau)),
+                        ('GET', httpx.ConnectError('từ chối', request=yeu_cau))):
+        kh = dat([loi])
+        with pytest.raises(type(loi)):
+            http_that.goi(phuong, 'http://127.0.0.1/api/v1/toi', json={})
+        assert kh.so_lan == 1, phuong
+    kh = dat([vo(), vo()])
+    with pytest.raises(httpx.ReadError):
+        http_that.goi('GET', 'http://127.0.0.1/api/v1/toi')
+    assert kh.so_lan == 2
+
+    assert http_that._cong_bi_chiem('[WinError 10048] Only one usage of each socket address')
+    assert http_that._cong_bi_chiem('bind: Address already in use (os error 98)')
+    assert not http_that._cong_bi_chiem('password authentication failed for user')
+    assert not http_that._cong_bi_chiem('')
+
+    class TienTrinhGia:
+        def __init__(self, chet):
+            self.chet, self.da_giet, self.han_cho = chet, False, None
+
+        def poll(self):
+            return 0 if self.chet else None
+
+        def kill(self):
+            self.da_giet = True
+
+        def wait(self, timeout=None):
+            self.han_cho = timeout
+            if not self.chet:
+                raise http_that.subprocess.TimeoutExpired('may-chu-thu', timeout)
+
+    tt = TienTrinhGia(chet=False)
+    http_that._dong_tien_trinh(tt, han=3)       # không chết hẳn cũng không treo/ném ở teardown
+    assert tt.da_giet and tt.han_cho == 3
+    tt = TienTrinhGia(chet=True)
+    http_that._dong_tien_trinh(tt)
+    assert not tt.da_giet

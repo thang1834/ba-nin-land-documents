@@ -110,11 +110,11 @@ defineExpose({ goc, thu, datThu })
 .dl-cot.thu { flex-basis: 44px; }
 /* khe kéo đổi độ rộng cột: nằm trong khoảng hở 12 px giữa cột và khung bên cạnh */
 .dl-khe { position: absolute; top: 0; bottom: 0; right: -12px; width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
-.dl-khe::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: var(--gtdd-vien-ro); }
+.dl-khe::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; margin-top: -22px; border-radius: var(--gtdd-bo-goc-2); background: var(--gtdd-vien-ro); }
 .dl-khe:hover::after { background: var(--gtdd-chinh); }
 .dl-trong { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 8px 0; overflow: hidden; }
 .dl-ray { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; }
-.dl-so { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: var(--gtdd-chinh); color: var(--gtdd-nen); font-size: 12px; text-align: center;
+.dl-so { min-width: 22px; padding: 1px 6px; border-radius: var(--gtdd-bo-goc-vien); background: var(--gtdd-chinh); color: var(--gtdd-nen); font-size: 12px; text-align: center;
   font-variant-numeric: tabular-nums; }
 .dl-muc { margin: 6px 0 0 8px; font-size: 12px; font-weight: 600; color: var(--gtdd-chu-phu); }
 .dl-ngay-chon { display: flex; flex: none; align-items: center; gap: 8px; }
@@ -131,7 +131,7 @@ defineExpose({ goc, thu, datThu })
 .dl-mo .dl-ten { display: flex; align-items: baseline; gap: 8px; color: inherit; }
 .dl-ten strong { flex: 1 1 0; min-width: 0; }
 .dl-ten small { flex: none; }
-.dl-ten .dl-loai { padding: 0 6px; border: 1px solid var(--gtdd-vien-ro); border-radius: 999px; font-size: 12px; color: var(--gtdd-bieu-tuong); }
+.dl-ten .dl-loai { padding: 0 6px; border: 1px solid var(--gtdd-vien-ro); border-radius: var(--gtdd-bo-goc-vien); font-size: 12px; color: var(--gtdd-bieu-tuong); }
 .dl-mo small { font-size: 12px; color: var(--gtdd-chu-phu); }
 .dl-khop em { font-style: normal; font-variant-numeric: tabular-nums; }
 .dl-cot .thieu { color: var(--gtdd-chu-canh); }

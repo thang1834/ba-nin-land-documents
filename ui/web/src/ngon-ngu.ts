@@ -15,6 +15,7 @@
 // lát hộp Xóa dòng lưới Rà soát OCR (khóa xd.*);
 // lát hộp Ghép điện thoại dùng chung (khóa gd.*);
 // lát hộp Thêm xã / phường Quản trị địa bàn (khóa tdb.*).
+// lát mục Thiết bị Quản trị trung tâm (khóa qttb.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -411,6 +412,22 @@ const CHU_VI = {
   'tdb.ma_dvhc': 'Mã đơn vị hành chính',
   'tdb.ma_dvhc_ph': '5 chữ số',
   'tdb.luu': 'Lưu',
+  // mục Thiết bị (components/quan_tri_trung_tam/MucThietBi.vue — #1046); lỗi/kết quả máy chủ trả (tt.loi, tt.xong) và cột Gmail giữ nguyên
+  'qttb.cot_may': 'Máy',
+  'qttb.cot_loai': 'Loại',
+  'qttb.cot_ban_app': 'Bản app',
+  'qttb.cot_dung_cuoi': 'Dùng cuối',
+  'qttb.thu_hoi': 'Thu hồi',
+  'qttb.da_chep_ma': 'Đã chép mã.',
+  'qttb.aria_thiet_bi': 'Thiết bị',
+  'qttb.ma_cai': 'Mã cài máy thợ',
+  'qttb.chep': 'Chép',
+  'qttb.ma_cai_het_han': 'dùng một lần, hết hạn {gio}',
+  'qttb.so_may': 'số {id}',
+  'qttb.da_thu_hoi': 'Đã thu hồi',
+  'qttb.bam_lan_nua': 'Bấm lần nữa để thu hồi',
+  'qttb.aria_thu_hoi_may': 'Thu hồi máy {ten}',
+  'qttb.chua_co_may': 'Chưa có máy nào đăng nhập',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -785,6 +802,21 @@ const CHU_EN: Record<KhoaChu, string> = {
   'tdb.ma_dvhc': 'Administrative unit code',
   'tdb.ma_dvhc_ph': '5 digits',
   'tdb.luu': 'Save',
+  'qttb.cot_may': 'Device',
+  'qttb.cot_loai': 'Type',
+  'qttb.cot_ban_app': 'App version',
+  'qttb.cot_dung_cuoi': 'Last used',
+  'qttb.thu_hoi': 'Revoke',
+  'qttb.da_chep_ma': 'Code copied.',
+  'qttb.aria_thiet_bi': 'Devices',
+  'qttb.ma_cai': 'Worker install code',
+  'qttb.chep': 'Copy',
+  'qttb.ma_cai_het_han': 'one-time use, expires {gio}',
+  'qttb.so_may': 'no. {id}',
+  'qttb.da_thu_hoi': 'Revoked',
+  'qttb.bam_lan_nua': 'Click again to revoke',
+  'qttb.aria_thu_hoi_may': 'Revoke device {ten}',
+  'qttb.chua_co_may': 'No device has signed in yet',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
