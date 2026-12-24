@@ -33,8 +33,8 @@ use sqlx::{Connection, PgConnection, Row};
 use tokio::sync::watch;
 
 use super::buoc_2::{
-    ApTab, DaLam, Dong, DongSoCu, Hong, KetQuaAp, KqB, ViecDoc, ap_tab, cau_loi_buoc, chuan_bi_ap, dat_lich_su, giao, ghi_bieu_1,
-    ghi_json, luot_moi, so_buoc_2, vung_tam_moi,
+    ApTab, DaLam, Dong, DongSoCu, Hong, KetQuaAp, KqB, ViecDoc, ap_tab, cau_loi_buoc, chuan_bi_ap, dat_lich_su, ghi_bieu_1, ghi_json, giao,
+    luot_moi, so_buoc_2, vung_tam_moi,
 };
 use super::lam_viec::{KqThan, Nen as NenViec};
 use super::{Kq, Thoat};
@@ -189,7 +189,10 @@ async fn doc_chuan_bi(kn: &mut PgConnection, v: &DaNhan) -> KqB<Option<ChuanBi>>
         let thieu: Vec<&str> = cac_ma.iter().map(String::as_str).filter(|m| !co.contains_key(*m)).collect();
         if !thieu.is_empty() {
             return Err(Hong::KhongChay(
-                format!("Phiên {} không còn trên máy chủ — mở lại hộp báo cáo rồi xuất lại.", thieu.join(", ")),
+                format!(
+                    "Phiên {} không còn trên máy chủ — mở lại hộp báo cáo rồi xuất lại.",
+                    thieu.join(", ")
+                ),
                 String::new(),
             ));
         }
@@ -223,14 +226,20 @@ async fn doc_chuan_bi(kn: &mut PgConnection, v: &DaNhan) -> KqB<Option<ChuanBi>>
     // bo_chay.bang_cac_phien
     let mut cac_po = Vec::with_capacity(tho.len());
     for (id, ma_po, manifest, tong_ket) in tho {
-        let ten = if gom { format!("Phiên {ma_po}") } else { "Phiên này".to_string() };
+        let ten = if gom {
+            format!("Phiên {ma_po}")
+        } else {
+            "Phiên này".to_string()
+        };
         if manifest.is_null() || tong_ket.is_null() {
             return Err(Hong::KhongChay(
                 format!("{ten} chưa có tổng kết Bước 4 trên máy chủ — quản trị viên đưa hồ sơ của phiên lên lại (lệnh nhap-ho-so)."),
                 String::new(),
             ));
         }
-        let bang_rows = rd::doc_bang(kn, id, &bang).await.map_err(|_| Hong::Giao("đọc bảng rà soát nhường".into()))?;
+        let bang_rows = rd::doc_bang(kn, id, &bang)
+            .await
+            .map_err(|_| Hong::Giao("đọc bảng rà soát nhường".into()))?;
         if bang_rows.is_empty() {
             return Err(Hong::KhongChay(
                 if gom {
@@ -487,7 +496,10 @@ fn v_tu_json(v: &Value) -> V {
         Value::Number(n) => n.as_i64().map_or_else(|| V::Thuc(n.as_f64().unwrap_or(0.0)), V::So),
         Value::String(s) => V::from(s.as_str()),
         Value::Array(a) => V::Ds(a.iter().map(v_tu_json).collect()),
-        Value::Object(o) => V::Tu(Tu(o.iter().map(|(k, x)| (std::borrow::Cow::Owned(k.clone()), v_tu_json(x))).collect())),
+        Value::Object(o) => V::Tu(Tu(o
+            .iter()
+            .map(|(k, x)| (std::borrow::Cow::Owned(k.clone()), v_tu_json(x)))
+            .collect())),
     }
 }
 
@@ -509,18 +521,20 @@ fn ghi_ho_so_json(td_dot: &Path, ho_so: &[(String, Value)]) -> KqB<HashMap<Strin
                 .map(str::to_string)
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| {
-                    let ma_ho_so = ket_qua.get("ma_ho_so").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(ma);
+                    let ma_ho_so = ket_qua
+                        .get("ma_ho_so")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(ma);
                     format!("{ma_ho_so}#{}", n + 1)
                 });
             let mut d = Tu(Vec::new());
             for (k, val) in obj {
                 let v = match (k.as_str(), val) {
-                    ("D" | "J", Value::String(s)) if s.len() == 10 && s.as_bytes().get(4) == Some(&b'-') => {
-                        match loi::ngay::ngay(s) {
-                            Some(ng) => V::Ngay(ng),
-                            None => v_tu_json(val),
-                        }
-                    }
+                    ("D" | "J", Value::String(s)) if s.len() == 10 && s.as_bytes().get(4) == Some(&b'-') => match loi::ngay::ngay(s) {
+                        Some(ng) => V::Ngay(ng),
+                        None => v_tu_json(val),
+                    },
                     _ => v_tu_json(val),
                 };
                 d.0.push((std::borrow::Cow::Owned(k.clone()), v));
@@ -539,7 +553,11 @@ fn ghi_bang(tep_bang: &Path, ban_ghi: &[BanGhi], may_doc: &HashMap<String, Tu>) 
     for bg in ds {
         let mut d = rd::dong(bg).map_err(|_| Hong::Giao("dòng bảng rà soát dạng lạ".into()))?;
         for c in bg.khong_cot().map_err(|_| Hong::Giao("cột vắng dạng lạ".into()))? {
-            let v = may_doc.get(bg.ma_dong.as_str()).and_then(|m| m.lay(c)).cloned().unwrap_or_else(|| V::from(""));
+            let v = may_doc
+                .get(bg.ma_dong.as_str())
+                .and_then(|m| m.lay(c))
+                .cloned()
+                .unwrap_or_else(|| V::from(""));
             d.0.push((std::borrow::Cow::Owned(c.to_string()), v));
         }
         chuan_van_de(&mut d);
@@ -551,10 +569,7 @@ fn ghi_bang(tep_bang: &Path, ban_ghi: &[BanGhi], may_doc: &HashMap<String, Tu>) 
     so_sach::ra_soat::tao(tep_bang, None, &rows, &[], &[]).map_err(|_| Hong::Giao("không dựng được bảng rà soát".into()))?;
     let doi: Vec<(String, Tu)> = rows
         .iter()
-        .filter(|r| {
-            r.lay("_trang_thai").and_then(V::chu) != Some(rd::STATUS_CHUA)
-                || r.lay("_ghi_chu_kiem").is_some_and(|v| !v.trong())
-        })
+        .filter(|r| r.lay("_trang_thai").and_then(V::chu) != Some(rd::STATUS_CHUA) || r.lay("_ghi_chu_kiem").is_some_and(|v| !v.trong()))
         .map(|r| {
             let mut c = Tu(Vec::new());
             c.dat("_trang_thai", r.lay("_trang_thai").cloned().unwrap_or_else(|| V::from("")));
@@ -614,7 +629,10 @@ fn dung_vung_tam(cb: ChuanBi, goc: PathBuf) -> KqB<(ChuanBi, VungTam)> {
         )
     };
     if !cb.so_thong_bao.is_empty() {
-        ghi_json(&dd.dir.join("thong_bao").join("so_thong_bao.json"), &json!({"cap": cb.so_thong_bao}))?;
+        ghi_json(
+            &dd.dir.join("thong_bao").join("so_thong_bao.json"),
+            &json!({"cap": cb.so_thong_bao}),
+        )?;
     }
     if !cb.so_ban_giao.is_empty() {
         let byte = so_sach::ban_giao::noi_dung(&cb.so_ban_giao).map_err(|_| Hong::Giao("dựng sổ bàn giao nhường".into()))?;
@@ -781,7 +799,7 @@ async fn bao_tien_do(kn: &mut PgConnection, v: &DaNhan, cau: &str) -> Result<boo
 /// kho_tep.KhoTep.nhap: băm file, chép qua tên tạm cùng thư mục rồi đổi tên → (sha256, số byte).
 fn nhap_kho(goc_kho: &Path, nguon: &Path) -> KqB<(String, i64)> {
     let byte = std::fs::read(nguon).map_err(|_| Hong::Chung)?;
-    let sha = format!("{:x}", Sha256::digest(&byte));
+    let sha: String = Sha256::digest(&byte).iter().map(|b| format!("{b:02x}")).collect();
     let co = i64::try_from(byte.len()).map_err(|_| Hong::Chung)?;
     let dich = goc_kho.join(&sha[..2]).join(&sha[2..4]).join(&sha);
     if dich.is_file() && std::fs::metadata(&dich).is_ok_and(|m| m.len() == byte.len() as u64) {
@@ -830,7 +848,10 @@ fn doc_ket_qua(vung: &VungTam) -> KqB<(String, PathBuf, Value)> {
     for k in ["bao_cao", "mau", "ra_soat"] {
         match kiem.get(k).cloned() {
             Some(Value::String(s)) => {
-                let ten = Path::new(&s).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let ten = Path::new(&s)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 kiem.insert(k.into(), Value::String(ten));
             }
             Some(Value::Array(a)) => {
@@ -839,7 +860,11 @@ fn doc_ket_qua(vung: &VungTam) -> KqB<(String, PathBuf, Value)> {
                     .map(|x| {
                         let s = x.as_str().map(str::to_string).unwrap_or_else(|| x.to_string());
                         let p = Path::new(&s);
-                        let cha = p.parent().and_then(|c| c.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                        let cha = p
+                            .parent()
+                            .and_then(|c| c.file_name())
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default();
                         let ten = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                         Value::String(format!("{cha}/{ten}"))
                     })
@@ -854,7 +879,10 @@ fn doc_ket_qua(vung: &VungTam) -> KqB<(String, PathBuf, Value)> {
 
 /// thong_bao_kq.ten_file: BaoCao_ThuThap_OCR_<x>.xlsx → ThongBao_KetQua_<x>.docx.
 fn ten_file_thong_bao(bao_cao: &str) -> String {
-    let stem = Path::new(bao_cao).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = Path::new(bao_cao)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     format!("ThongBao_KetQua_{}.docx", stem.strip_prefix("BaoCao_ThuThap_OCR_").unwrap_or(&stem))
 }
 
@@ -903,7 +931,10 @@ async fn phat_su_kien(
     doi_tuong_id: Option<&str>,
     du_lieu: &Value,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT pg_advisory_xact_lock($1)").bind(KHOA_SU_KIEN).execute(&mut **gd).await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(KHOA_SU_KIEN)
+        .execute(&mut **gd)
+        .await?;
     sqlx::query("INSERT INTO su_kien (dia_ban_id, loai, doi_tuong, doi_tuong_id, du_lieu) VALUES ($1, $2, $3, $4, $5)")
         .bind(dia_ban_id)
         .bind(loai)
@@ -995,7 +1026,10 @@ async fn giao_dich_cuoi(
             && tb.is_object()
             && let Some(tep_tb) = tb.get("tep").and_then(Value::as_str)
         {
-            let ten_tb = Path::new(tep_tb).file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+            let ten_tb = Path::new(tep_tb)
+                .file_name()
+                .map(|x| x.to_string_lossy().into_owned())
+                .unwrap_or_default();
             let f_tb = thu_muc.join(&ten_tb);
             if f_tb.is_file() {
                 let tep_tb_id = cat_tep(&mut gd, goc_kho, &f_tb).await?;
@@ -1006,7 +1040,11 @@ async fn giao_dich_cuoi(
             }
         }
         kiem.as_object_mut().unwrap().insert("drive".into(), json!({"trang_thai": "cho"}));
-        let cac_phien: Vec<String> = if cb.gom { cb.cac_po.iter().map(|p| p.ma.clone()).collect() } else { Vec::new() };
+        let cac_phien: Vec<String> = if cb.gom {
+            cb.cac_po.iter().map(|p| p.ma.clone()).collect()
+        } else {
+            Vec::new()
+        };
         let (bc_id, tao_luc): (i64, String) = sqlx::query_as(concat!(
             "INSERT INTO bao_cao (dia_ban_id, phien_ocr_id, cac_phien, viec_id, ten, duong_dan, tep_id, tham_so, kiem, nguoi_tao_id)
              VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10) RETURNING id, ",
@@ -1092,7 +1130,15 @@ async fn giao_dich_cuoi(
             .bind(&tom_tat)
             .execute(&mut *gd)
             .await?;
-            phat_su_kien(&mut gd, cb.v.dia_ban_id, "sua", "theo_doi", Some(&cb.v.dia_ban_id.to_string()), &tom_tat).await?;
+            phat_su_kien(
+                &mut gd,
+                cb.v.dia_ban_id,
+                "sua",
+                "theo_doi",
+                Some(&cb.v.dia_ban_id.to_string()),
+                &tom_tat,
+            )
+            .await?;
         }
         let mut ket_qua = json!({
             "bao_cao_id": bc_id,
@@ -1102,7 +1148,10 @@ async fn giao_dich_cuoi(
         });
         if that(cb.tham_so.get("xuat_ho_so")) {
             // xuat_ho_so hợp lệ đã giao Python; giá trị lạ thì ho_so_kem = _ra_ho_so_kem(kiem) như bản Python
-            ket_qua.as_object_mut().unwrap().insert("ho_so_kem".into(), ra_ho_so_kem(k.get("xuat_ho_so")));
+            ket_qua
+                .as_object_mut()
+                .unwrap()
+                .insert("ho_so_kem".into(), ra_ho_so_kem(k.get("xuat_ho_so")));
         }
         let con_giu = viec_chung::xong_ket_qua(&mut NenViec(&mut gd), v.id, v.lan_nhan, &ket_qua.to_string())
             .await?
@@ -1145,7 +1194,11 @@ pub(super) async fn lam(kn: &mut PgConnection, v: &DaNhan, dung: &mut watch::Rec
     };
     let goc_du_an = match std::env::current_dir() {
         Ok(d) if d.join("scripts").join("5_export_ocr_report.py").is_file() => d,
-        _ => return Ok(KqThan::GiaoPython("không thấy scripts/5_export_ocr_report.py ở thư mục đang chạy".into())),
+        _ => {
+            return Ok(KqThan::GiaoPython(
+                "không thấy scripts/5_export_ocr_report.py ở thư mục đang chạy".into(),
+            ));
+        }
     };
     match lam_trong(kn, v, dung, &goc_kho, &goc_du_an).await {
         Ok(kq) => Ok(kq),
@@ -1234,7 +1287,11 @@ mod test {
     fn cau_loi_buoc_5() {
         let goc = Path::new("/tmp/banin_buoc5_x");
         assert_eq!(
-            cau_loi_buoc("✗ Còn 2 dòng chưa đạt chuẩn. Đặt Đã kiểm / Loại bỏ; hoặc chạy với --tach-chua-dat để xuất.", goc, "Bước 5"),
+            cau_loi_buoc(
+                "✗ Còn 2 dòng chưa đạt chuẩn. Đặt Đã kiểm / Loại bỏ; hoặc chạy với --tach-chua-dat để xuất.",
+                goc,
+                "Bước 5"
+            ),
             "Còn 2 dòng chưa đạt chuẩn. Đặt Đã kiểm / Loại bỏ; hoặc chọn chế độ Tách để xuất."
         );
         assert_eq!(

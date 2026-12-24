@@ -793,7 +793,10 @@ pub(super) struct ApTab {
 pub(super) fn chuan_bi_ap(so: &Path, truoc: &HashMap<(String, String), Dong>, chi_cot: Option<&[&str]>) -> KqB<Vec<ApTab>> {
     let byte = std::fs::read(so).map_err(|_| Hong::Chung)?;
     let mut wb = So::mo(byte).map_err(|_| Hong::Chung)?;
-    let cot_so: Vec<&str> = cot_gia_tri().into_iter().filter(|c| chi_cot.is_none_or(|ds| ds.contains(c))).collect();
+    let cot_so: Vec<&str> = cot_gia_tri()
+        .into_iter()
+        .filter(|c| chi_cot.is_none_or(|ds| ds.contains(c)))
+        .collect();
     let mut ra = Vec::new();
     for tab in CAC_SHEET_THUA {
         if wb.vi_tri(tab).is_none() {
@@ -1057,7 +1060,9 @@ async fn giao_dich_cuoi(
             "xung_dot": xung_dot,
             "nhat_ky": log_sach,
         });
-        let con_giu = viec_chung::xong_ket_qua(&mut NenViec(&mut gd), v.id, v.lan_nhan, &ket_qua.to_string()).await?.is_some();
+        let con_giu = viec_chung::xong_ket_qua(&mut NenViec(&mut gd), v.id, v.lan_nhan, &ket_qua.to_string())
+            .await?
+            .is_some();
         Ok::<bool, sqlx::Error>(con_giu)
     }
     .await;
@@ -1180,7 +1185,7 @@ async fn lam_trong(
     let so_moi = vung.truoc.is_none();
     let (xung_dot, cac_ap) = tokio::task::spawn_blocking(move || {
         let xung_dot = doc_xung_dot(&so_duong)?;
-        let cac_ap = chuan_bi_ap(&so_duong, &truoc, Some(COT_DIEN))?;
+        let cac_ap = chuan_bi_ap(&so_duong, &truoc, Some(&COT_DIEN))?;
         Ok::<_, Hong>((xung_dot, cac_ap))
     })
     .await
