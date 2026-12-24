@@ -40,6 +40,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `test_lam_viec_rust.py` thêm việc Bước 5 thật; thêm 3 test
   đơn vị Rust (câu lỗi, tên file thông báo, bool Python).
 
+- Token hoá trang quản trị (#1049, 24/12/2026): hai khung bảng
+  `.gtdd-qt-bang` / `.gtdd-qt-bang-nho` trong `quan_tri.vue`
+  chuyển `border-radius: 12px` sang `var(--gtdd-bo-goc-lon)`
+  đúng giá trị cũ, giao diện không đổi; Vitest
+  `ui-token.test.ts` thêm ca khoá.
+
 - Thân việc nền `buoc_2` sang Rust (24/12/2026, lát 5 gỡ
   Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
   chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python)
