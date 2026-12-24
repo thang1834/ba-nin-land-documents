@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n hộp Xóa dòng lưới Rà soát OCR (#1046, 24/12/2026):
+  chữ của `HopXoaDongLuoi.vue` (tiêu đề một/nhiều dòng,
+  câu mở đầu, chưa có tên, không xóa kèm lý do, lưu ý,
+  nút xóa một/nhiều dòng) chuyển sang 8 khóa `xd.*` vi/en
+  trong `ngon-ngu.ts`, nút Hủy dùng khóa chung `chung.huy`
+  có sẵn; lý do không xóa từ máy chủ giữ nguyên; tiếng
+  Việt mặc định giữ nguyên từng chữ; không đổi luồng
+  xóa/API/route/schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
+
 - Sửa 9 test đỏ Kiểm tổng #752 (24/12/2026, #1382): khai
   đuôi QueryBuilder `buoc_2` trong harness kiểm SQL; chuẩn
   hoá CRLF nhật ký việc con Windows khi so hai bản; kỳ
