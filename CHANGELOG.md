@@ -32,6 +32,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   khóa JSON, chuỗi trả về `them`/`sua`/`khong_doi`, câu lỗi
   và hành vi nhập hồ sơ/trang ảnh giữ nguyên.
 
+- KT-1 bốn tuyến còn giữ `so` so được nội dung (#1073,
+  24/12/2026): cửa Rust ở chế độ `so` so `quan-tri/so-do`
+  theo hình dạng + ngưỡng chậm, `quan-tri/truy-van-cham`
+  theo `bat`/`ly_do` + tập câu rút gọn + thứ tự sắp xếp
+  (số đo sống/`pg_stat_statements` trôi không còn thành
+  lệch oan), `suc-khoe` nguyên văn, `su-kien?mot_lan=1`
+  chạy kèm bản Rust chỉ đọc so từng byte SSE (luồng mở vẫn
+  Python, không đếm); chuẩn hoá chỉ khi cả hai cùng 200.
+  `scripts/kt1_so.py --tao-luot` thêm ba tuyến vào kế
+  hoạch lượt kiểm soát (mặc định `--so-lan 2`, 5 tuyến vừa
+  trần 10/lần chạy, cookie phiên quản trị viên). Test đơn
+  vị Rust + `test_kt1_so_bon_tuyen.py` (đếm `kt1_so_ngay`
+  tăng khớp `kiem_soat`, không lệch/5xx). Không bật tuyến
+  production, không đổi `cua_tuyen.txt` trên VPS — mở từng
+  tuyến vẫn chờ Walter chốt sau gate đếm
+  (docs/kt1-so-rust.md).
 - Gọn workflow sau CI (#1347, 24/12/2026): ba workflow `workflow_run`
   (báo kết quả Kiểm nhanh vào PR, tự gộp PR khi xanh, tạo/comment issue
   flake khi CI đỏ) gộp thành một run trong `tu-gop-pr.yml` (tên hiển thị

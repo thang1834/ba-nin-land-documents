@@ -173,7 +173,11 @@ async fn hoi(be: &PgPool, cac_bam: &[&str]) -> Result<(i64, HashSet<String>), sq
 // ------------------------------------------------------------------------------------------------------------ mở luồng
 /// Tham số của tuyến: `tu` (int | None), `mot_lan` (bool). Dạng pydantic còn tự hiểu (dấu, khoảng trắng, "yes"…) hay tham số lặp → nhường.
 fn tham_so(dau: &Parts) -> Kq<(Option<i64>, bool)> {
-    let cap: Vec<(String, String)> = form_urlencoded::parse(dau.uri.query().unwrap_or_default().as_bytes())
+    tham_so_truy_van(dau.uri.query())
+}
+
+fn tham_so_truy_van(truy_van: Option<&str>) -> Kq<(Option<i64>, bool)> {
+    let cap: Vec<(String, String)> = form_urlencoded::parse(truy_van.unwrap_or_default().as_bytes())
         .into_owned()
         .collect();
     let mot = |ten: &str| -> Kq<Option<&str>> {
@@ -220,10 +224,35 @@ fn last_event_id(dau: &Parts) -> Kq<Option<i64>> {
         .ok_or(Loi::Nhuong("Last-Event-ID quá dài"))
 }
 
+/// Yêu cầu có `mot_lan=1|true` đúng dạng bản Rust hiểu không (#1073): chỉ dạng này mới so nội dung ở chế độ
+/// `so` được (luồng đóng ngay). Dạng lạ / luồng mở → false, Python trả lời như cũ và không đếm lượt so.
+pub fn mot_lan(uri: &hyper::Uri) -> bool {
+    tham_so_truy_van(uri.query()).is_ok_and(|(_, m)| m)
+}
+
+/// Chạy kèm để so ở chế độ `so` (`mot_lan`, #1073): chỉ đọc (không ghi lần dùng cuối của phiên — Python đã
+/// ghi ở lượt trả lời người dùng), trả luồng đóng ngay / lỗi đăng nhập như Python để so từng byte; phải
+/// nhường (dạng lạ, CSDL lỗi) thì None — không kết luận, không đếm, không chuyển Python lần hai.
+pub async fn chay_so(app: Arc<UngDung>, dau: Parts) -> Option<Response<Body>> {
+    match mo(&app, &dau, true).await {
+        Ok(tl) => Some(tl),
+        Err(Loi::Api { status, than }) => Some(tra_loi::cua_tuyen(&app, &dau, status, than.to_string().into_bytes())),
+        Err(e) => {
+            let vi = match e {
+                Loi::Nhuong(vi) => vi.to_string(),
+                Loi::Csdl(e) => format!("CSDL — {}", loai_csdl(&e)),
+                Loi::Api { .. } => String::new(),
+            };
+            ghi!("GET {DUONG} nhường Python: {vi}");
+            None
+        }
+    }
+}
+
 /// Yêu cầu GET /api/v1/su-kien đã bật bản Rust: trả luồng, lỗi đăng nhập như Python, hay chuyển Python khi phải nhường.
 pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> {
     let (dau, than) = yeu_cau.into_parts();
-    match mo(&app, &dau).await {
+    match mo(&app, &dau, false).await {
         Ok(tl) => tl,
         Err(Loi::Api { status, than }) => tra_loi::cua_tuyen(&app, &dau, status, than.to_string().into_bytes()),
         Err(e) => {
@@ -238,11 +267,11 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
     }
 }
 
-async fn mo(app: &Arc<UngDung>, dau: &Parts) -> Kq<Response<Body>> {
+async fn mo(app: &Arc<UngDung>, dau: &Parts, chi_doc: bool) -> Kq<Response<Body>> {
     let (tu, mot_lan) = tham_so(dau)?;
     let tu = {
         let _cho = app.su_kien.cho.acquire().await.map_err(|_| Loi::Nhuong("cửa đang tắt"))?;
-        let (mut kn, _ai) = tokio::time::timeout(crate::HAN_TUYEN, xac_thuc::vao(app, dau, false, false))
+        let (mut kn, _ai) = tokio::time::timeout(crate::HAN_TUYEN, xac_thuc::vao(app, dau, false, chi_doc))
             .await
             .map_err(|_| Loi::Nhuong("quá giờ"))??;
         let tu = match tu {
@@ -476,6 +505,23 @@ mod test {
             "?tu=9999999999999999999",
         ] {
             assert!(tham_so(&dau(q, &[])).is_err(), "{q}");
+        }
+    }
+
+    #[test]
+    fn mot_lan_chi_dang_dong_ngay_moi_so_duoc() {
+        // #1073: chế độ so chỉ so nội dung khi luồng đóng ngay; luồng mở / dạng lạ vẫn Python, không đếm.
+        assert!(mot_lan(&dau("?mot_lan=1", &[]).uri));
+        assert!(mot_lan(&dau("?tu=0&mot_lan=true", &[]).uri));
+        for q in [
+            "",
+            "?mot_lan=0",
+            "?mot_lan=false",
+            "?mot_lan=yes",
+            "?tu=x&mot_lan=1",
+            "?mot_lan=1&mot_lan=1",
+        ] {
+            assert!(!mot_lan(&dau(q, &[]).uri), "{q}");
         }
     }
 

@@ -26,8 +26,9 @@ Hai việc, tách hẳn nhau:
    thật phải có cả `--chay` và biến môi trường `BANIN_KT1_CHOT=1`. Chỉ gọi GET
    trong danh sách cho phép dưới đây, tối đa 10 lượt mỗi lần chạy, cách nhau
    ít nhất 2 giây, dừng ngay khi gặp mã khác 200. Tuyến cần đăng nhập lấy
-   cookie phiên từ biến môi trường `BANIN_KT1_COOKIE` (không in ra, không ghi
-   vào tệp). Mỗi yêu cầu gắn header `X-Banin-KT1: so-co-kiem-soat` để phân
+   cookie phiên quản trị viên từ biến môi trường `BANIN_KT1_COOKIE` (không in
+   ra, không ghi vào tệp; so-do/truy-van-cham chỉ quản trị viên mới qua).
+   Mỗi yêu cầu gắn header `X-Banin-KT1: so-co-kiem-soat` để phân
    biệt với lượt thật khi đếm về sau. KHÔNG bật tuyến Rust sản xuất: kịch bản
    không sửa `cua_tuyen.txt`, không gọi tuyến ghi.
 
@@ -54,10 +55,17 @@ from dataclasses import dataclass, field
 
 # Tuyến đọc được phép tạo lượt so có kiểm soát. suc-khoe không cần đăng nhập
 # (nhưng lượt tạo ra phải ghi nhãn kiểm soát, không tính là lượt thật);
-# cau-hinh VBDLIS cần phiên có quyền xem ở địa bàn. Tuyến A1 chưa xác định
-# đường dẫn đích danh trong #1073 nên cố ý không đưa vào — bổ sung khi rõ.
+# so-do/truy-van-cham cần phiên quản trị viên, su-kien cần phiên đăng nhập,
+# cau-hinh VBDLIS cần phiên có quyền xem ở địa bàn — cookie ở BANIN_KT1_COOKIE
+# phải là phiên quản trị viên thì cả kế hoạch mới qua được. Bốn tuyến còn giữ
+# `so` của KT-1 (#1073) đều có mặt để tạo bằng chứng khớp trước khi Walter
+# chốt mở từng tuyến; kịch bản vẫn không sửa cua_tuyen.txt. Tuyến A1 chưa xác
+# định đường dẫn đích danh trong #1073 nên cố ý không đưa vào — bổ sung khi rõ.
 ALLOWED_ROUTES = (
     "GET /api/v1/suc-khoe",
+    "GET /api/v1/quan-tri/so-do",
+    "GET /api/v1/quan-tri/truy-van-cham",
+    "GET /api/v1/su-kien",
     "GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh",
 )
 
@@ -249,16 +257,24 @@ def plan_controlled_runs(base_url: str, locality_id: int | None, runs_per_route:
         raise ValueError("Gốc phải là https:// hoặc localhost — không gọi HTTP thuần ra ngoài.")
     if runs_per_route < 1 or runs_per_route > MAX_REQUESTS_PER_RUN:
         raise ValueError(f"Số lần mỗi tuyến phải trong 1..{MAX_REQUESTS_PER_RUN} (KT-1 cần trải ≥{REQUIRED_DAYS} ngày).")
-    paths = ["/api/v1/suc-khoe"]
+    # Bốn tuyến KT-1 còn giữ `so` (#1073): su-kien lấy con trỏ xa trong tương lai + mot_lan để luồng đóng
+    # ngay với thân rỗng ổn định (nội dung sự kiện thật đã so từng byte ở test cửa Rust); truy-van-cham
+    # giới hạn 3 dòng cho nhẹ. Cả bốn đều chỉ đọc, Python vẫn trả lời ở chế độ `so`.
+    paths = [
+        "/api/v1/suc-khoe",
+        "/api/v1/quan-tri/so-do",
+        "/api/v1/quan-tri/truy-van-cham?gioi_han=3",
+        "/api/v1/su-kien?tu=999999999&mot_lan=1",
+    ]
     if locality_id is not None:
         paths.append(f"/api/v1/dia-ban/{locality_id}/vbdlis/cau-hinh")
-    # Trần là tổng số yêu cầu của một lần chạy (không phải mỗi tuyến): 2 tuyến x 10 = 20 là dồn quá mức đã hứa.
+    # Trần là tổng số yêu cầu của một lần chạy (không phải mỗi tuyến): dồn quá mức đã hứa thì từ chối.
     if len(paths) * runs_per_route > MAX_REQUESTS_PER_RUN:
         raise ValueError(
             f"Tổng {len(paths)} tuyến x {runs_per_route} lần vượt trần {MAX_REQUESTS_PER_RUN} yêu cầu/lần chạy; giảm --so-lan."
         )
     for d in paths:
-        sample = "GET " + re.sub(r"/dia-ban/\d+/", "/dia-ban/{id}/", d)
+        sample = "GET " + re.sub(r"/dia-ban/\d+/", "/dia-ban/{id}/", d.partition("?")[0])
         if sample not in ALLOWED_ROUTES:
             raise ValueError(f"Tuyến ngoài danh sách cho phép: {sample}")
     return [base_url.rstrip("/") + d for d in paths for _ in range(runs_per_route)]
@@ -303,7 +319,7 @@ def main(argv=None) -> int:
     parser.add_argument("--chay", dest="run", action="store_true", help="Gọi thật (cần thêm BANIN_KT1_CHOT=1 — Walter đã chốt)")
     parser.add_argument("--goc", dest="base_url", metavar="GOC", default="https://banin.id.vn", help="Gốc máy chủ")
     parser.add_argument("--dia-ban", dest="locality_id", metavar="DIA_BAN", type=int, help="ID địa bàn cho tuyến cau-hinh VBDLIS")
-    parser.add_argument("--so-lan", dest="runs_per_route", metavar="SO_LAN", type=int, default=5, help=f"Số lần mỗi tuyến (1..{MAX_REQUESTS_PER_RUN})")
+    parser.add_argument("--so-lan", dest="runs_per_route", metavar="SO_LAN", type=int, default=2, help=f"Số lần mỗi tuyến (1..{MAX_REQUESTS_PER_RUN}; mặc định 2 để 5 tuyến vừa trần {MAX_REQUESTS_PER_RUN}/lần chạy)")
     args = parser.parse_args(argv)
 
     if args.create_runs:
