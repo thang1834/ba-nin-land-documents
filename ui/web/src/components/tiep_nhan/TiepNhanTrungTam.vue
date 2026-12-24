@@ -810,7 +810,7 @@ const nhanTrang = computed(() => {
 /* Cột hồ sơ + khung chi tiết cạnh nhau, cao vừa cửa sổ (caoCot); cửa sổ hẹp hơn 860 px thì xếp trên dưới như trang Nhập đơn */
 .tn-khung { display: flex; align-items: stretch; gap: 12px; min-width: 0; }
 .tn-chi-tiet { display: flex; flex: 1 1 0; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow-y: auto; padding: 8px;
-  border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+  border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 @media (max-width: 859px) {
   .tn-khung { flex-direction: column; height: auto !important; }
   .tn-chi-tiet { flex: none; height: 85vh; }
@@ -820,7 +820,7 @@ const nhanTrang = computed(() => {
 .dl-mo .dl-ten { align-items: center; }
 /* dải ảnh nhỏ các trang */
 .tn-dai { display: flex; flex: none; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
-.tn-dai__o { position: relative; flex: none; width: 56px; height: 72px; overflow: hidden; border: 2px solid transparent; border-radius: 6px;
+.tn-dai__o { position: relative; flex: none; width: 56px; height: 72px; overflow: hidden; border: 2px solid transparent; border-radius: var(--gtdd-bo-goc-nho);
   background: var(--ui-bg-muted); }
 .tn-dai__o img { width: 100%; height: 100%; object-fit: cover; }
 .tn-dai__o span { position: absolute; inset: auto 0 0; padding: 1px 0; background: rgb(0 0 0 / .55); color: #fff; font-size: 12px; text-align: center; }

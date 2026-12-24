@@ -51,13 +51,19 @@ def test_verdict_insufficient_evidence_without_counter():
 
 
 def test_plan_only_allowed_gets_and_run_limit():
-    plan = kt1.plan_controlled_runs("https://banin.id.vn", 9, 5)
-    assert plan.count("https://banin.id.vn/api/v1/suc-khoe") == 5
-    assert plan.count("https://banin.id.vn/api/v1/dia-ban/9/vbdlis/cau-hinh") == 5
+    # Bốn tuyến KT-1 còn giữ `so` (#1073) + cau-hinh VBDLIS: 5 tuyến x 2 lần vừa trần 10/lần chạy.
+    plan = kt1.plan_controlled_runs("https://banin.id.vn", 9, 2)
+    assert plan.count("https://banin.id.vn/api/v1/suc-khoe") == 2
+    assert plan.count("https://banin.id.vn/api/v1/quan-tri/so-do") == 2
+    assert plan.count("https://banin.id.vn/api/v1/quan-tri/truy-van-cham?gioi_han=3") == 2
+    # su-kien chỉ gọi dạng mot_lan đóng ngay (con trỏ xa: thân rỗng ổn định), không mở luồng thật.
+    assert plan.count("https://banin.id.vn/api/v1/su-kien?tu=999999999&mot_lan=1") == 2
+    assert plan.count("https://banin.id.vn/api/v1/dia-ban/9/vbdlis/cau-hinh") == 2
+    assert len(plan) == 10
     with pytest.raises(ValueError):
         kt1.plan_controlled_runs("https://banin.id.vn", 9, kt1.MAX_REQUESTS_PER_RUN + 1)
     with pytest.raises(ValueError):
-        kt1.plan_controlled_runs("http://banin.id.vn", 9, 5)
+        kt1.plan_controlled_runs("http://banin.id.vn", 9, 2)
 
 
 def test_run_stops_on_non_200_and_labels_requests():
@@ -120,11 +126,13 @@ def test_gate_csv_enough_runs_but_too_few_days_fails():
 
 
 def test_cap_10_is_total_per_run_not_per_route():
-    # 2 tuyến x 6 = 12 yêu cầu: vượt trần 10/lần chạy đã hứa trong docstring.
+    # Trần là tổng mỗi lần chạy, không phải mỗi tuyến: 5 tuyến x 3 = 15 và 4 tuyến x 3 = 12 đều vượt.
     with pytest.raises(ValueError):
-        kt1.plan_controlled_runs("https://banin.id.vn", 9, 6)
-    assert len(kt1.plan_controlled_runs("https://banin.id.vn", 9, 5)) == 10
-    assert len(kt1.plan_controlled_runs("https://banin.id.vn", None, 10)) == 10
+        kt1.plan_controlled_runs("https://banin.id.vn", 9, 3)
+    with pytest.raises(ValueError):
+        kt1.plan_controlled_runs("https://banin.id.vn", None, 3)
+    assert len(kt1.plan_controlled_runs("https://banin.id.vn", 9, 2)) == 10
+    assert len(kt1.plan_controlled_runs("https://banin.id.vn", None, 2)) == 8
 
 
 def test_run_http_error_and_network_loss_both_stop():

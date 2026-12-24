@@ -13,7 +13,8 @@
 // lát hộp Chia sẻ Sheet sổ theo dõi (khóa cs.*);
 // lát hộp Ký trên màn hình Nhập đơn (khóa kk.*);
 // lát hộp Xóa dòng lưới Rà soát OCR (khóa xd.*);
-// lát hộp Ghép điện thoại dùng chung (khóa gd.*).
+// lát hộp Ghép điện thoại dùng chung (khóa gd.*);
+// lát hộp Thêm xã / phường Quản trị địa bàn (khóa tdb.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -400,6 +401,16 @@ const CHU_VI = {
   'gd.chep_lien_ket': 'Chép liên kết',
   'gd.tao_ma_moi': 'Tạo mã mới',
   'gd.xong': 'Xong',
+  // hộp Thêm xã / phường (components/quan_tri_dia_ban/HopThemDiaBan.vue — #1046); câu lỗi/chú thích/nút máy chủ trả giữ nguyên
+  'tdb.tieu_de': 'Thêm xã / phường',
+  'tdb.chua_co_tinh': 'Chưa có tỉnh / thành phố nào — thêm tỉnh trước.',
+  'tdb.mo_muc_tinh': 'Mở mục Tỉnh / thành phố',
+  'tdb.tinh': 'Tỉnh / thành phố',
+  'tdb.chon_tinh': 'Chọn tỉnh / thành phố',
+  'tdb.xa': 'Xã / phường',
+  'tdb.ma_dvhc': 'Mã đơn vị hành chính',
+  'tdb.ma_dvhc_ph': '5 chữ số',
+  'tdb.luu': 'Lưu',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -765,6 +776,15 @@ const CHU_EN: Record<KhoaChu, string> = {
   'gd.chep_lien_ket': 'Copy link',
   'gd.tao_ma_moi': 'Create new code',
   'gd.xong': 'Done',
+  'tdb.tieu_de': 'Add commune / ward',
+  'tdb.chua_co_tinh': 'No province / city yet — add a province first.',
+  'tdb.mo_muc_tinh': 'Open Provinces / cities',
+  'tdb.tinh': 'Province / city',
+  'tdb.chon_tinh': 'Choose a province / city',
+  'tdb.xa': 'Commune / ward',
+  'tdb.ma_dvhc': 'Administrative unit code',
+  'tdb.ma_dvhc_ph': '5 digits',
+  'tdb.luu': 'Save',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

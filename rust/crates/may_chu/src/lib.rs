@@ -157,9 +157,11 @@ async fn xu_ly_trong(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body
         return chuyen_tiep::chuyen(&app, yeu_cau).await;
     };
     if BANG.get(i).is_some_and(|t| t.duong == su_kien::DUONG) {
-        // luồng không so được: chế độ `so` cũng là Python
+        // Luồng mở không so được: chế độ `so` là Python, không đếm. Riêng `mot_lan=1|true` đóng ngay thì
+        // chạy kèm bản Rust để so từng byte + đếm KT-1 (#1073) — người dùng vẫn nhận trả lời của Python.
         return match app.cong_tac.che_do(i) {
             CheDo::Rust => su_kien::xu_ly(app, yeu_cau).await,
+            CheDo::So if su_kien::mot_lan(yeu_cau.uri()) => so::chay_kem_su_kien(app, i, yeu_cau).await,
             CheDo::Python | CheDo::So => chuyen_tiep::chuyen(&app, yeu_cau).await,
         };
     }
