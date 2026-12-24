@@ -18,6 +18,24 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tối ưu bản đồ/tìm-chu (#1221/#1235, 25/12/2026): chỉ mục
+  từ riêng cho tên chủ + xứ đồng của `tim-chu` (Python
+  `trung_tam/ban_do.py` + Rust `loi/ui_core/ban_do.rs` gương
+  nhau) — mỗi lượt gõ chỉ quét từ riêng rồi giao danh sách
+  vị trí thay vì quét tuyến tính ~15.600 tên + ~2.500 tên xứ
+  đồng; từ riêng quá nhiều so với số mục thì quét thẳng như
+  cũ; khóa xếp tờ xứ đồng tính sẵn lúc dựng chỉ mục.
+  `_moc` Python gộp 3 câu SQL thành 1 như cửa Rust (mọi lượt
+  đọc bản đồ qua `du_lieu`/`dien_thoai` bớt hai vòng hỏi
+  CSDL, hình dạng mốc giữ nguyên). Không đổi hợp đồng
+  API/thân trả lời/thứ tự/tổng khớp. Đo trong bộ nhớ cỡ L
+  15.650 thửa cùng phiên: ấm `nguyen` 7,78 → 1,53 ms,
+  không khớp 7,08 → 0,06 ms, `dong cua` 7,53 → 0,51 ms, gõ
+  phím 20×5 666 → 314 ms; SQL/lượt gõ ấm admin 7 → 5, người
+  thường 8 → 6, lạnh dữ liệu ghép 6 → 4. Thêm test khóa chỉ
+  mục từ/fallback hai phía + cập nhật khóa đếm SQL; chi tiết
+  số đo ở `docs/benchmark-tim-chu.md`.
+
 - i18n hộp Thêm xã / phường (#1046, 24/12/2026): chữ của
   `HopThemDiaBan.vue` (tiêu đề, cảnh báo chưa có tỉnh, nút mở
   mục Tỉnh / thành phố, nhãn/placeholder tỉnh–xã–mã ĐVHC, nút
