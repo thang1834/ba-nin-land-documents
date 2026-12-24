@@ -15,8 +15,9 @@ qua Pull Request). Kho này áp dụng như sau:
    chạy `pull_request` chỉ PR cùng repo vì repo public bị GitHub chặn
    `pull_request_target` mặc định — `startup_failure`).
 3. **Kiểm nhanh** chạy test theo khu vực thay đổi trên máy chạy riêng.
-   *Tự báo CI* comment kết quả vào PR.
-4. **Kiểm nhanh xanh + branch chứa `main` mới nhất** → *Tự gộp PR* gộp
+   *Tự động hoá sau CI* (job `bao`) comment kết quả vào PR.
+4. **Kiểm nhanh xanh + branch chứa `main` mới nhất** → *Tự động hoá sau CI*
+   (job `gop`) gộp
    (merge commit, không xoá branch). Branch bị `main` bỏ lại thì
    *Tự cập nhật branch* cập nhật, CI chạy lại.
 5. PR ghi `Closes #<số>` thì issue tự đóng khi gộp, kèm comment xác nhận.
@@ -27,7 +28,7 @@ qua Pull Request). Kho này áp dụng như sau:
 
 - Commit nhỏ, thông điệp tiếng Việt nói rõ việc; PR một chủ đề, không trộn việc.
 - Lỗi/flake của repo: tạo issue, cách giải quyết ghi comment vào issue đó;
-  tái diễn thì comment vào issue cũ (workflow *Tạo issue flake* hỗ trợ mẫu đã biết).
+  tái diễn thì comment vào issue cũ (job `flake` của *Tự động hoá sau CI* hỗ trợ mẫu đã biết).
 - Nâng bản phụ thuộc: Dependabot mở PR hằng tháng (chờ bản đủ 7 ngày tuổi),
   người duyệt gộp — không tự gộp. Quét bảo mật hằng tuần: workflow *Quét bảo mật*
   (gitleaks, cargo/pip/npm audit, Semgrep; CodeQL cần GitHub Advanced Security

@@ -264,6 +264,67 @@ def test_gop_workflow_pull_request_khong_con_file_cu():
     assert "dong-issue.yml" in selector
 
 
+def test_gop_workflow_sau_ci_khong_con_file_cu_va_giu_chot_tu_gop():
+    # #1347 lát sau CI: bao-ci-pr/tu-gop-pr/tao-issue-flake chung một
+    # run workflow_run thay vì 3 run mỗi lượt Kiểm nhanh xong. Ba job
+    # phải SONG SONG (needs lẫn nhau thì job báo/flake đỏ chặn tự gộp),
+    # tự lọc đúng trigger gốc, giữ concurrency + quyền tối thiểu riêng
+    # như ba workflow cũ, và KHÔNG concurrency cấp workflow (hàng chờ
+    # chung để run báo/flake đẩy mất run tự gộp đang chờ).
+    for cu in ("bao-ci-pr.yml", "tao-issue-flake.yml"):
+        assert not (ROOT / ".github/workflows" / cu).exists(), cu
+    cfg = _doc(".github/workflows/tu-gop-pr.yml")
+    assert cfg["name"] == "Tự động hoá sau CI"
+    assert _kich_hoat(cfg) == {"workflow_run": {
+        "workflows": ["Kiểm nhanh", "Kiểm"], "types": ["completed"]}}
+    assert cfg["permissions"] == {
+        "actions": "read", "contents": "write",
+        "pull-requests": "write", "issues": "write"}
+    assert "concurrency" not in cfg
+    assert set(cfg["jobs"]) == {"bao", "gop", "flake"}
+    bao, gop, flake = (cfg["jobs"][k] for k in ("bao", "gop", "flake"))
+    for job in (bao, gop, flake):
+        assert "needs" not in job
+    # bao: chỉ Kiểm nhanh trên PR (Kiểm tổng trên main không báo ở đây),
+    # mọi kết luận; concurrency theo branch như cũ
+    assert bao["if"] == ("github.event.workflow_run.name == 'Kiểm nhanh' && "
+                         "github.event.workflow_run.event == 'pull_request'")
+    assert bao["permissions"] == {
+        "actions": "read", "pull-requests": "write", "issues": "write"}
+    assert bao["concurrency"] == {
+        "group": "bao-ci-pr-${{ github.event.workflow_run.head_branch }}",
+        "cancel-in-progress": False}
+    # gop: chỉ Kiểm nhanh xanh trên PR; concurrency toàn cục như cũ
+    assert gop["if"] == ("github.event.workflow_run.name == 'Kiểm nhanh' && "
+                         "github.event.workflow_run.conclusion == 'success' && "
+                         "github.event.workflow_run.event == 'pull_request'")
+    assert gop["permissions"] == {
+        "contents": "write", "pull-requests": "write", "issues": "write"}
+    assert gop["concurrency"] == {
+        "group": "tu-gop-pr", "cancel-in-progress": False}
+    # flake: CI đỏ (Kiểm nhanh lẫn Kiểm), không lọc sự kiện như cũ
+    assert flake["if"] == "github.event.workflow_run.conclusion == 'failure'"
+    assert flake["permissions"] == {"actions": "read", "issues": "write"}
+    assert flake["concurrency"] == {
+        "group": "tao-issue-flake", "cancel-in-progress": False}
+    # chốt an toàn tự gộp + marker chống trùng giữ nguyên văn sau khi gộp
+    wf = (ROOT / ".github/workflows/tu-gop-pr.yml").read_text(
+        encoding="utf-8")
+    assert "actions/checkout" not in wf
+    for chot in ("headBranch.startsWith('claude/')",
+                 "pr.user.login !== 'thang1834'", "pr.draft",
+                 "cmp.behind_by > 0", "merge_method: 'merge', sha: headSha",
+                 "<!-- bao-ci:${RUN_ID} -->", "<!-- tu-gop-pr:${headSha} -->",
+                 "<!-- flake-tu-dong:${mau.ma} -->"):
+        assert chot in wf, chot
+    # selector vẫn giữ ánh xạ hai file đã xoá: bỏ ánh xạ thì chính diff
+    # xoá file bị bắt Kiểm tổng oan (nhánh "đổi workflow khác")
+    selector = (ROOT / "scripts/ci/chon_test_nhanh.py").read_text(
+        encoding="utf-8")
+    assert "bao-ci-pr.yml" in selector
+    assert "tao-issue-flake.yml" in selector
+
+
 def test_giay_phep_apachenc_khoa_metadata():
     import json
     lic = (ROOT / "LICENSE").read_text(encoding="utf-8")
