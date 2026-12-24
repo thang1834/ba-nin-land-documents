@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n hộp Thêm xã / phường (#1046, 24/12/2026): chữ của
+  `HopThemDiaBan.vue` (tiêu đề, cảnh báo chưa có tỉnh, nút mở
+  mục Tỉnh / thành phố, nhãn/placeholder tỉnh–xã–mã ĐVHC, nút
+  Lưu; Hủy dùng khóa chung `chung.huy`) chuyển sang 9 khóa
+  `tdb.*` vi/en trong `ngon-ngu.ts`; câu lỗi/chú thích/nhãn
+  nút máy chủ trả (`kq.loi`, `kq.chu_thich`, `kq.ghi_de`,
+  `kq.nut`) giữ nguyên; tiếng Việt mặc định giữ nguyên từng
+  chữ; không đổi luồng tạo/chuyển địa bàn/API/route/schema.
+  Thêm 1 ca Vitest khóa hai ngôn ngữ.
+
 - Token hoá bo góc đợt 6 (#1049, 24/12/2026): 10 bo góc literal
   6/12px còn lại trong `ui/web/src` (ô số `main.css`, `MapView`,
   `PrintFrame`, `BaoCaoNgay`, khung chi tiết `TiepNhanTrungTam`

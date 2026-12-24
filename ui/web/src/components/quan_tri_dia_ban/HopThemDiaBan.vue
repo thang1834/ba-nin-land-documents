@@ -11,6 +11,7 @@ import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import { duongMuc, tenTinh, type TinhTq } from './quan-tri'
 
@@ -69,21 +70,21 @@ const tao = useHanhDong(async () => {
 </script>
 
 <template>
-  <UModal v-model:open="mo" title="Thêm xã / phường" :ui="{ content: 'max-w-md' }">
+  <UModal v-model:open="mo" :title="chu('tdb.tieu_de')" :ui="{ content: 'max-w-md' }">
     <template #body>
       <div class="flex flex-col gap-3">
-        <UAlert v-if="!dsTinh.length" color="neutral" variant="subtle" description="Chưa có tỉnh / thành phố nào — thêm tỉnh trước.">
+        <UAlert v-if="!dsTinh.length" color="neutral" variant="subtle" :description="chu('tdb.chua_co_tinh')">
           <template #actions>
-            <UButton label="Mở mục Tỉnh / thành phố" :icon="bieuTuong('location_city')" color="neutral" variant="outline" size="sm"
+            <UButton :label="chu('tdb.mo_muc_tinh')" :icon="bieuTuong('location_city')" color="neutral" variant="outline" size="sm"
                      :to="duongMuc('tinh')" @click="mo = false" />
           </template>
         </UAlert>
-        <UFormField label="Tỉnh / thành phố">
-          <USelect v-model="tinhMa" :items="lcTinh" placeholder="Chọn tỉnh / thành phố" :disabled="!dsTinh.length" class="w-full" />
+        <UFormField :label="chu('tdb.tinh')">
+          <USelect v-model="tinhMa" :items="lcTinh" :placeholder="chu('tdb.chon_tinh')" :disabled="!dsTinh.length" class="w-full" />
         </UFormField>
-        <UFormField label="Xã / phường"><UInput v-model="phuong" placeholder="Việt Yên" class="w-full" /></UFormField>
-        <UFormField label="Mã đơn vị hành chính">
-          <UInput v-model="maXa" :maxlength="5" placeholder="5 chữ số" class="w-full" />
+        <UFormField :label="chu('tdb.xa')"><UInput v-model="phuong" placeholder="Việt Yên" class="w-full" /></UFormField>
+        <UFormField :label="chu('tdb.ma_dvhc')">
+          <UInput v-model="maXa" :maxlength="5" :placeholder="chu('tdb.ma_dvhc_ph')" class="w-full" />
         </UFormField>
         <template v-if="coChu">
           <UAlert v-for="l in kq?.loi ?? []" :key="l" color="error" variant="subtle" :description="l" />
@@ -98,9 +99,9 @@ const tao = useHanhDong(async () => {
     </template>
     <template #footer>
       <div class="flex w-full gap-2">
-        <UButton :label="!kq?.nut || kq.nut === 'Tạo địa bàn' ? 'Lưu' : kq.nut" color="primary" class="flex-1 justify-center" :disabled="!kq?.du"
+        <UButton :label="!kq?.nut || kq.nut === 'Tạo địa bàn' ? chu('tdb.luu') : kq.nut" color="primary" class="flex-1 justify-center" :disabled="!kq?.du"
                  :loading="tao.dang.value" @click="tao.chay()" />
-        <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="mo = false" />
+        <UButton :label="chu('chung.huy')" color="neutral" variant="outline" class="flex-1 justify-center" @click="mo = false" />
       </div>
     </template>
   </UModal>
