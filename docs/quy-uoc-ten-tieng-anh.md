@@ -1028,6 +1028,26 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    JSON (`luot`/`truoc_id`/`cot`/`ten`/`cu`/`moi`…), tên
    cột/bảng CSDL, tham số SQL (`:an`/`:po`/`:bang`/`:cot`)
    và hành vi đọc lịch sử từng ô giữ nguyên.
+   Đợt 108 (25/12/2026): `trung_tam/kho_tep.py` — định
+   danh nội bộ sang tiếng Anh (`CHUNK_SIZE`/`CRC_DIR_NAME`,
+   `_crc_path`/`_drive_client`/`_download`/
+   `_thread_local`/`drive_client`, tham số/biến `path`/
+   `root`/`content`/`source`/`chunks`/`hasher`/`size`/
+   `chunk`/`stream`/`crc`/`crc_path`/`marker_path`/
+   `temp_path`/`temp_dir`/`destination`/
+   `already_present`/`error`); selector ánh xạ `kho_tep`
+   sang test kho Drive + gói ZIP (glob
+   `test_*kho_tep*.py` không khớp file nào), thêm ca khóa
+   trong `tests/test_chon_test_nhanh.py`. Tên file, lớp/
+   hàm/hằng công khai (`KhoTep`/`KhongCoTep`/
+   `KhongTaiDuocTep`/`bam_file`, `dau`/`id_drive`/
+   `giu_cho_ban_sao`/`da_keo`/`crc32_da_luu`/`crc32`/
+   `ghi_dau`/`duong`/`co`/`nhap`/`nhan`/`mo`,
+   `THU_MUC_DAU`/`THU_MUC_BAN_SAO`/`CHAM_LAI_GIAY`/
+   `CAU_CHUA_TAI_DUOC`, thuộc tính `goc`/`drive`), tên
+   thư mục dấu (`.drive`/`.crc`/`.ban_sao`), hậu tố tạm
+   `.tam`, tiền tố `.tai_`, câu lỗi và hành vi kho tệp
+   giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

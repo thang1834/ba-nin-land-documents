@@ -75,6 +75,9 @@ TU_KHOA = {
     # lich_su_doc: glob test_*lich_su_doc*.py không khớp file nào — đọc lịch sử
     # từng ô kiểm ở test lịch sử API (đợt 107 #1045)
     "lich_su_doc": ["lich_su_api"],
+    # kho_tep: glob test_*kho_tep*.py không khớp file nào — kho tệp kiểm ở
+    # test kho Drive (nhập/mở/tải về/dấu) + gói ZIP (CRC32 lưu đệm, đợt 108 #1045)
+    "kho_tep": ["kho_drive", "goi_zip"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github

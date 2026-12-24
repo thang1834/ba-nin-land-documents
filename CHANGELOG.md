@@ -18,6 +18,26 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 108 (#1045, 25/12/2026):
+  `trung_tam/kho_tep.py` — định danh nội bộ sang tiếng
+  Anh (`CHUNK_SIZE`/`CRC_DIR_NAME`, `_crc_path`/
+  `_drive_client`/`_download`/`_thread_local`, tham
+  số/biến `path`/`root`/`content`/`source`/`chunks`/
+  `hasher`/`size`/`chunk`/`stream`/`crc`/`crc_path`/
+  `marker_path`/`temp_path`/`temp_dir`/`destination`/
+  `already_present`/`error`); selector ánh xạ `kho_tep`
+  sang test kho Drive + gói ZIP (glob
+  `test_*kho_tep*.py` không khớp file nào), thêm ca khóa
+  selector. Tên file, lớp/hàm/hằng công khai (`KhoTep`/
+  `KhongCoTep`/`KhongTaiDuocTep`/`bam_file`, `dau`/
+  `id_drive`/`giu_cho_ban_sao`/`da_keo`/`crc32_da_luu`/
+  `crc32`/`ghi_dau`/`duong`/`co`/`nhap`/`nhan`/`mo`,
+  `THU_MUC_DAU`/`THU_MUC_BAN_SAO`/`CHAM_LAI_GIAY`/
+  `CAU_CHUA_TAI_DUOC`, thuộc tính `goc`/`drive`), tên
+  thư mục dấu (`.drive`/`.crc`/`.ban_sao`), hậu tố tạm
+  `.tam`, tiền tố `.tai_`, câu lỗi và hành vi kho tệp
+  giữ nguyên.
+
 - i18n chip vấn đề Rà soát OCR (#1046, 25/12/2026):
   nhãn "Hồ sơ đã làm", nút "N vấn đề" + aria-label liệt
   kê vấn đề, nhãn/tooltip "<tên> cũng đang mở hồ sơ này"
