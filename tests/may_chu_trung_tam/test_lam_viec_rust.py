@@ -10,6 +10,7 @@ Cần nhị phân: BANIN_MAY_CHU_RUST=<banin-may-chu> hoặc bản dựng trong 
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -133,17 +134,31 @@ def _anh(phien, nhan, db_id, kho):
     phien.rollback()
     q = lambda sql: [list(r) for r in phien.execute(text(sql))]      # noqa: E731
 
+    def chuan(v, k=''):
+        # id/giờ hai lượt lệch theo bộ đếm + đồng hồ (don_bang giữ bộ đếm): chuẩn hóa đệ quy mọi khóa *_id,
+        # khoa_trung hậu tố id, mốc giờ trong chuỗi (tên file báo cáo theo phút); còn lại so nguyên văn
+        if k in GIO:
+            return v is not None
+        if isinstance(v, dict):
+            return {kk: chuan(vv, kk) for kk, vv in v.items()}
+        if isinstance(v, list):
+            return [chuan(x, k) for x in v]
+        if isinstance(v, int) and (k == 'id' or k.endswith('_id')):
+            return nhan.get(v, 'id') if k in ('id', 'doi_tuong_id') else 'id'
+        if isinstance(v, str):
+            v = v.replace('\r\n', '\n')
+            if k == 'khoa_trung':
+                v = re.sub(r':\d+$', ':id', v)
+            return re.sub(r'\d{4}-\d{2}-\d{2}[ _]\d{2}[:.]\d{2}([:.]\d{2})?', 'gio', v)
+        return v
+
     def gon(d):
-        # nhật ký việc con trên Windows: Rust giữ \r\n của tiến trình con, Python chuẩn \n — so nội dung, không so kiểu xuống dòng
-        d = {k: (v is not None if k in GIO else v.replace('\r\n', '\n') if isinstance(v, str) else v) for k, v in d.items()}
-        for k in ('id', 'doi_tuong_id'):
-            if k in d and str(d[k]).isdigit():
-                d[k] = nhan.get(int(d[k]), d[k])
+        d = chuan(d)
         if d.get('dia_ban_id') == db_id:
             d['dia_ban_id'] = 'db'
         if d.get('nguoi_tao_id') is not None:
             d['nguoi_tao_id'] = 'nd'
-        return json.dumps(d, ensure_ascii=False, sort_keys=True).replace('\\r\\n', '\\n')
+        return json.dumps(d, ensure_ascii=False, sort_keys=True)
     cot = ', '.join(c.name for c in M.Viec.__table__.columns)
     return {
         'viec': sorted(gon(dict(zip(cot.split(', '), r))) for r in q(f'SELECT {cot} FROM viec')),
@@ -501,7 +516,7 @@ def test_sheet_bcn_co_drive_rust_trung_python(rust, phien, engine_thu, url_thu, 
                          re.sub(r'sheet_bcn:\d+', 'sheet_bcn:db', json.loads(dl)['khoa_trung'] or ''))   # id địa bàn hai lượt khác nhau (don_bang giữ bộ đếm)
                         for loai, dl in q("SELECT loai, du_lieu::text FROM su_kien WHERE doi_tuong = 'viec' ORDER BY id")],
             'sheet_nho': [(khoa, dau) for khoa, dau in q('SELECT khoa, dau FROM sheet_nho ORDER BY khoa')],
-            'drive': dr.anh(),
+            'drive': [(a, b, re.sub(r'"banin_(bang_theo_doi|bao_cao_ngay)": "\d+"', r'"banin_\1": "db"', c or ''), *rest) for a, b, c, *rest in dr.anh()],
             'yeu_cau': dr.yeu_cau(),
             'kho': sorted(p.relative_to(kho).as_posix() for p in kho.rglob('*') if p.is_file()),
         })
@@ -525,7 +540,10 @@ def test_bao_cao_that_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_pa
 
     from sqlalchemy import select
 
+    import config as _cfg
     from trung_tam import ra_soat as RS
+    if _cfg.find_libreoffice() is None:
+        pytest.skip('máy không có LibreOffice (Bước 5 tính lại công thức cần soffice)')
 
     def dung():
         db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234',
@@ -610,7 +628,8 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     from datetime import date
 
     from .test_tho_anh_rust import _the_gia
-    anh_the = {'nghieng': _the_gia(7), 'lon_nguoc': _the_gia(0, quay=180)}
+    # QR rõ cho thẻ lộn ngược: dò chiều chắc trên mọi bản OpenCV hosted
+    anh_the = {'nghieng': _the_gia(7), 'lon_nguoc': _the_gia(0, quay=180, qr='sach')}
     kq = []
     for lenh in ('py', rust):
         phien.rollback()
@@ -675,7 +694,7 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     def gan(a, b):
         if isinstance(a, float) or isinstance(b, float):
             return abs(a - b) <= 0.005
-        if isinstance(a, list) and isinstance(b, list):
+        if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
             return len(a) == len(b) and all(gan(x, y) for x, y in zip(a, b))
         if isinstance(a, dict) and isinstance(b, dict):
             return a.keys() == b.keys() and all(gan(a[k], b[k]) for k in a if k != 'trang')   # id trang hai lượt khác nhau
@@ -750,9 +769,9 @@ def test_doc_bia_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         return {
             'ho_so': q('SELECT thon, ma, khoa_ma, ma_nguon, can_kiem, ly_do_kiem, trang_thai, ma_goi_y, ma_ung_vien,'
                        ' bia_rev, phien_ban FROM tn_ho_so ORDER BY thon'),
-            'viec': q('SELECT loai, trang_thai, khoa_trung, tham_so FROM viec ORDER BY id'),
+            'viec': [(a, b, re.sub(r':\d+$', ':id', c or ''), {k: 'id' if k.endswith('_id') and isinstance(v, int) else v for k, v in (d or {}).items()}) for a, b, c, d in q('SELECT loai, trang_thai, khoa_trung, tham_so FROM viec ORDER BY id')],
             'nhat_ky': q('SELECT hanh_dong, doi_tuong, sau, nguon FROM nhat_ky ORDER BY id'),
-            'su_kien': [(loai, dt, {k: json.loads(dl).get(k) for k in
+            'su_kien': [(loai, dt, {k: re.sub(r':\d+$', ':id', json.loads(dl).get(k) or '') if k == 'khoa_trung' else json.loads(dl).get(k) for k in
                                    ('loai', 'trang_thai', 'khoa_trung', 'ngay', 'phien_ban') if k in json.loads(dl)})
                         for loai, dt, dl in q('SELECT loai, doi_tuong, du_lieu::text FROM su_kien ORDER BY id')],
             'lich_su': q('SELECT count(*) FROM tn_lich_su'),

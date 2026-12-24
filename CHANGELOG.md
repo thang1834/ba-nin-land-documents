@@ -26,6 +26,27 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   tiếng Việt mặc định giữ nguyên từng chữ; không đổi luồng
   ghép/API/route/schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
 
+- Sửa 5 test đỏ Kiểm tổng #755 trên GitHub-hosted (24/12/2026):
+  `do_gt` so tuple nhật ký (id trang hai lượt), metadata Drive
+  `sheet_bcn` chuẩn hóa cả `banin_bao_cao_ngay`, snapshot
+  `lam_viec` chuẩn hóa đệ quy id/giờ, `bao_cao_that` bỏ qua khi
+  máy không có LibreOffice + sửa nốt `KeyError: '_ma_ho_so'`
+  Bước 5, tiến độ thôn `ORDER BY id` hai bản Python/Rust cho
+  thứ tự xác định (`dau_vao_la`).
+
+- Sửa 6 test đỏ Kiểm tổng #754 trên GitHub-hosted (24/12/2026):
+  chuẩn hóa id/khóa việc xếp thêm giữa hai lượt Python/Rust
+  (`lam_viec`, `doc_bia`, metadata Drive `sheet_bcn`), thẻ lộn
+  ngược `do_gt` thêm QR rõ để dò chiều chắc, test OCR Bước 4
+  chạy `--workers 1` cho số lời gọi xác định; sửa lỗi thật
+  Bước 5 `KeyError: '_ma_ho_so'` khi dòng rà soát không có JSON
+  hồ sơ (`bao_cao`).
+
+- Token hoá bo góc khung tripod (#1049 đợt 4, 24/12/2026):
+  `MucTripod.vue` bo góc literal 8px sang `var(--gtdd-bo-goc)`
+  đúng giá trị cũ, không đổi hình; thêm test khoá trong
+  `ui-token.test.ts`.
+
 - Sửa 8 test đỏ Kiểm tổng #753 trên GitHub-hosted (24/12/2026):
   chuẩn hóa id địa bàn trong khóa `sheet_bcn`, dùng chung dòng
   `tep` theo sha256 ở test `do_gt`, kỳ vọng `phien_ban` đúng

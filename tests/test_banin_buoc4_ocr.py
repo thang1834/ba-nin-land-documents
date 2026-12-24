@@ -317,7 +317,7 @@ def test_lan_dau_roi_noi_them(tmp_path, llm):
         shutil.rmtree(r / 'data' / DB / 'dau_vao' / 'ho_so_quet' / DON_VI / 'AA 00100003')
         ho_so(r, 'AA 00100004', gcn=(LA,), gt=(XANH, XANH))
         ho_so(r, 'AB 00200001')
-    kq = lam_hai_ben(tmp_path, dung, ARGV, moi_truong(tmp_path / 'lam', goc, vá), vá, sau)
+    kq = lam_hai_ben(tmp_path, dung, [*ARGV, '--workers', '1'], moi_truong(tmp_path / 'lam', goc, vá), vá, sau)   # workers 1: số lời gọi/thử lại OCR xác định (song song ở test_song_song)
     assert dem['n'] > 0
     assert kq['py'][0][0] == 0 and kq['py'][1][0] == 0
     assert list((tmp_path / 'py' / 'data' / DB / 'dot' / PHIEN).glob('*.xlsx'))
@@ -412,7 +412,7 @@ def test_ngung_som_khi_tai_khoan_mat_dang_nhap(tmp_path, llm):
     def sau(r):                       # lần sau: hồ sơ chưa OCR xong rời nguồn, hai hồ sơ dòng chờ được OCR → dòng chờ '#0' đặt Loại bỏ
         shutil.rmtree(r / 'data' / DB / 'dau_vao' / 'ho_so_quet' / DON_VI / 'AA 00100001')
         assert not (r / 'data' / DB / 'dot' / PHIEN / 'ho_so' / 'AA 00100002' / 'AA_00100002.json').exists()
-    kq = lam_hai_ben(tmp_path, dung, ARGV, moi_truong(tmp_path / 'lam', goc, vá), vá, sau)
+    kq = lam_hai_ben(tmp_path, dung, [*ARGV, '--workers', '1'], moi_truong(tmp_path / 'lam', goc, vá), vá, sau)   # workers 1: số lời gọi/thử lại OCR xác định (song song ở test_song_song)
     assert kq['py'][0][0] == 1 and 'Ngừng nhận hồ sơ mới: 2 hồ sơ' in kq['py'][0][1] and kq['py'][1][0] == 0
     assert so_hai_ben(tmp_path, kq) == []
 
