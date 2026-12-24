@@ -315,3 +315,13 @@ describe('lịch sử hồ sơ theo token bo góc (#1049)', () => {
     expect(lichSu).toContain('border-radius: var(--gtdd-bo-goc-lon);')
   })
 })
+
+// Lát tiếp #1049 (24/12/2026): lịch sử thao tác (LichSu) còn bo góc
+// literal 12px — chuyển sang token --gtdd-bo-goc-lon đúng giá trị cũ, không đổi hình.
+describe('lịch sử thao tác theo token bo góc (#1049)', () => {
+  const lichSu = doc('src', 'components', 'lich_su', 'LichSu.vue')
+  it('không còn bo góc literal 6/8/12 px, dùng token bo góc lớn', () => {
+    expect(lichSu).not.toMatch(/border-radius: (6|8|12)px/)
+    expect(lichSu).toContain('border-radius: var(--gtdd-bo-goc-lon);')
+  })
+})
