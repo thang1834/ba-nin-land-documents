@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n hộp Ghép điện thoại (#1046, 24/12/2026): chữ của
+  `HopGhepDienThoai.vue` (thông báo đã chép liên kết, alt mã
+  QR, câu quét mã kèm đếm ngược, mã hết hạn, nút Chép liên
+  kết/Tạo mã mới/Xong) chuyển sang 7 khóa `gd.*` vi/en trong
+  `ngon-ngu.ts`; tiêu đề/câu trang truyền riêng giữ nguyên;
+  tiếng Việt mặc định giữ nguyên từng chữ; không đổi luồng
+  ghép/API/route/schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
+
 - Sửa 5 test đỏ Kiểm tổng #755 trên GitHub-hosted (24/12/2026):
   `do_gt` so tuple nhật ký (id trang hai lượt), metadata Drive
   `sheet_bcn` chuẩn hóa cả `banin_bao_cao_ngay`, snapshot
