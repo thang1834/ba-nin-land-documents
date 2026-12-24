@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n hộp Ký trên màn hình (#1046, 24/12/2026):
+  chữ của `KhungKy.vue` (tiêu đề/mô tả, aria khung
+  ký, câu nhắc có nét/chưa có nét, nút Hoàn tác/Xóa
+  hết/Dùng chữ ký) chuyển sang 8 khóa `kk.*` vi/en
+  trong `ngon-ngu.ts`, nút Hủy dùng khóa chung
+  `chung.huy` có sẵn; tiếng Việt mặc định giữ nguyên
+  từng chữ; không đổi luồng ký/PNG/API/route/schema.
+  Thêm 1 ca Vitest khóa hai ngôn ngữ.
+
 - Tên tiếng Anh đợt 103 theo mô-đun (#1045, 24/12/2026):
   `trung_tam/quan_sat.py` chuyển định danh nội bộ sang
   tiếng Anh (`logger`, `_HEADER_NAME`/`_ROUTE_HEADER_NAME`,
