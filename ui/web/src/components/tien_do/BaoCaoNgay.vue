@@ -460,7 +460,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
 </template>
 
 <style scoped>
-.bcn-khung { overflow: auto; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.bcn-khung { overflow: auto; border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .bcn { border-collapse: collapse; width: 100%; font-size: 14px; }
 .bcn th { background: var(--gtdd-nen-phu); font-weight: 500; padding: 6px 10px; text-align: center; line-height: 1.3;
   border-bottom: 1px solid var(--gtdd-vien); border-right: 1px solid var(--gtdd-vien); white-space: nowrap; }

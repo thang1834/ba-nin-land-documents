@@ -49,7 +49,7 @@ def trang_anh(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, sessio
     store = _store(request)
     record, (pages, cell_source, cell_frame) = _pages(session, user, id_)
     review, _ = RS.loi()
-    _, images = HS._loi_anh()
+    _, images = HS._image_core()
     from core import loc_thong_tin                       # sau RS.loi(): ui/ đã ở sys.path
     result = []
     for index, page in enumerate(pages):

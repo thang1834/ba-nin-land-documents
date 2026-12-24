@@ -12,7 +12,9 @@
 // lát khối App Bá Nin trang Cài đặt (khóa app.*); lát thẻ Cần quy chủ bản đồ (khóa qc.*);
 // lát hộp Chia sẻ Sheet sổ theo dõi (khóa cs.*);
 // lát hộp Ký trên màn hình Nhập đơn (khóa kk.*);
-// lát hộp Xóa dòng lưới Rà soát OCR (khóa xd.*).
+// lát hộp Xóa dòng lưới Rà soát OCR (khóa xd.*);
+// lát hộp Ghép điện thoại dùng chung (khóa gd.*);
+// lát hộp Thêm xã / phường Quản trị địa bàn (khóa tdb.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -391,6 +393,24 @@ const CHU_VI = {
   'xd.luu_y': 'Chỉ dùng cho dòng trùng / thêm thừa; ô đang gõ dở sẽ mất. Muốn giữ dấu vết: đặt Loại bỏ.',
   'xd.nut_nhieu': 'Xóa {so} dòng',
   'xd.nut_mot': 'Xóa dòng này',
+  // hộp Ghép điện thoại (components/chung/HopGhepDienThoai.vue — #1046); tiêu đề/câu trang truyền riêng giữ nguyên
+  'gd.da_chep': 'Đã chép liên kết ghép nối',
+  'gd.aria_qr': 'Mã QR ghép nối',
+  'gd.quet': 'Quét mã bằng camera điện thoại để chụp hồ sơ ngay trên trình duyệt. Mã dùng một lần, còn {thoi_gian}.',
+  'gd.het_han': 'Mã đã hết hạn — tạo mã mới.',
+  'gd.chep_lien_ket': 'Chép liên kết',
+  'gd.tao_ma_moi': 'Tạo mã mới',
+  'gd.xong': 'Xong',
+  // hộp Thêm xã / phường (components/quan_tri_dia_ban/HopThemDiaBan.vue — #1046); câu lỗi/chú thích/nút máy chủ trả giữ nguyên
+  'tdb.tieu_de': 'Thêm xã / phường',
+  'tdb.chua_co_tinh': 'Chưa có tỉnh / thành phố nào — thêm tỉnh trước.',
+  'tdb.mo_muc_tinh': 'Mở mục Tỉnh / thành phố',
+  'tdb.tinh': 'Tỉnh / thành phố',
+  'tdb.chon_tinh': 'Chọn tỉnh / thành phố',
+  'tdb.xa': 'Xã / phường',
+  'tdb.ma_dvhc': 'Mã đơn vị hành chính',
+  'tdb.ma_dvhc_ph': '5 chữ số',
+  'tdb.luu': 'Lưu',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -749,6 +769,22 @@ const CHU_EN: Record<KhoaChu, string> = {
   'xd.luu_y': 'Only for duplicate / extra rows; unsaved cell edits will be lost. To keep a trace, set Loại bỏ instead.',
   'xd.nut_nhieu': 'Delete {so} rows',
   'xd.nut_mot': 'Delete this row',
+  'gd.da_chep': 'Pairing link copied',
+  'gd.aria_qr': 'Pairing QR code',
+  'gd.quet': 'Scan the code with your phone camera to photograph records right in the browser. One-time code, {thoi_gian} left.',
+  'gd.het_han': 'The code has expired — create a new one.',
+  'gd.chep_lien_ket': 'Copy link',
+  'gd.tao_ma_moi': 'Create new code',
+  'gd.xong': 'Done',
+  'tdb.tieu_de': 'Add commune / ward',
+  'tdb.chua_co_tinh': 'No province / city yet — add a province first.',
+  'tdb.mo_muc_tinh': 'Open Provinces / cities',
+  'tdb.tinh': 'Province / city',
+  'tdb.chon_tinh': 'Choose a province / city',
+  'tdb.xa': 'Commune / ward',
+  'tdb.ma_dvhc': 'Administrative unit code',
+  'tdb.ma_dvhc_ph': '5 digits',
+  'tdb.luu': 'Save',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

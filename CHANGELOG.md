@@ -32,6 +32,80 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   ignore Pillow CVE-2026-137940 của main (#1341), khớp
   `quet-bao-mat.yml`. Chưa gộp: chỉ gộp sau Kiểm tổng
   xanh exact head mới theo lời Walter.
+- i18n hộp Thêm xã / phường (#1046, 24/12/2026): chữ của
+  `HopThemDiaBan.vue` (tiêu đề, cảnh báo chưa có tỉnh, nút mở
+  mục Tỉnh / thành phố, nhãn/placeholder tỉnh–xã–mã ĐVHC, nút
+  Lưu; Hủy dùng khóa chung `chung.huy`) chuyển sang 9 khóa
+  `tdb.*` vi/en trong `ngon-ngu.ts`; câu lỗi/chú thích/nhãn
+  nút máy chủ trả (`kq.loi`, `kq.chu_thich`, `kq.ghi_de`,
+  `kq.nut`) giữ nguyên; tiếng Việt mặc định giữ nguyên từng
+  chữ; không đổi luồng tạo/chuyển địa bàn/API/route/schema.
+  Thêm 1 ca Vitest khóa hai ngôn ngữ.
+
+- Token hoá bo góc đợt 6 (#1049, 24/12/2026): 10 bo góc literal
+  6/12px còn lại trong `ui/web/src` (ô số `main.css`, `MapView`,
+  `PrintFrame`, `BaoCaoNgay`, khung chi tiết `TiepNhanTrungTam`
+  sang `--gtdd-bo-goc-lon`; `MarkdownNhe`, `SafeMarkdown`,
+  `MucHoSo`, `KhungKy`, dải ảnh `TiepNhanTrungTam` sang
+  `--gtdd-bo-goc-nho`) đúng giá trị cũ, không đổi hình; hai file
+  đợt 5 (`ThanhBenQuanTri`, `XemHoSo`) không đụng để tránh trùng
+  lát đang chờ gộp. Thêm test khoá trong `ui-token.test.ts`.
+- Tên tiếng Anh đợt 105 (#1045, 24/12/2026):
+  `trung_tam/ho_so.py` — định danh nội bộ sang tiếng Anh
+  (`_image_core`, tham số/biến `session`/`locality_id`/
+  `session_code`/`summary`/`record`/`code`/`result`/`files`/
+  `existing`/`counts`/`batch_dir`/`records`/`errors`/`seen`/
+  `store`/`locality`/`row_record`/`same_record_rows`/`pages`/
+  `entries`/`by_page`/`stored`); nơi gọi `_loi_anh` ở
+  `day_len`/`don_phien`/`routers/ra_soat_anh` và test hồ sơ
+  cập nhật theo `_image_core`. Tên file, hàm công khai
+  (`lay_phien_ocr`/`ap_ho_so`/`ghi_tom_tat`/`doc_json_phien`/
+  `doc_thu_muc_ho_so`/`nhap_ho_so_phien`/`trang_dong`/`jpeg`),
+  khóa JSON, chuỗi trả về `them`/`sua`/`khong_doi`, câu lỗi
+  và hành vi nhập hồ sơ/trang ảnh giữ nguyên.
+
+- KT-1 bốn tuyến còn giữ `so` so được nội dung (#1073,
+  24/12/2026): cửa Rust ở chế độ `so` so `quan-tri/so-do`
+  theo hình dạng + ngưỡng chậm, `quan-tri/truy-van-cham`
+  theo `bat`/`ly_do` + tập câu rút gọn + thứ tự sắp xếp
+  (số đo sống/`pg_stat_statements` trôi không còn thành
+  lệch oan), `suc-khoe` nguyên văn, `su-kien?mot_lan=1`
+  chạy kèm bản Rust chỉ đọc so từng byte SSE (luồng mở vẫn
+  Python, không đếm); chuẩn hoá chỉ khi cả hai cùng 200.
+  `scripts/kt1_so.py --tao-luot` thêm ba tuyến vào kế
+  hoạch lượt kiểm soát (mặc định `--so-lan 2`, 5 tuyến vừa
+  trần 10/lần chạy, cookie phiên quản trị viên). Test đơn
+  vị Rust + `test_kt1_so_bon_tuyen.py` (đếm `kt1_so_ngay`
+  tăng khớp `kiem_soat`, không lệch/5xx). Không bật tuyến
+  production, không đổi `cua_tuyen.txt` trên VPS — mở từng
+  tuyến vẫn chờ Walter chốt sau gate đếm
+  (docs/kt1-so-rust.md).
+- Gọn workflow sau CI (#1347, 24/12/2026): ba workflow `workflow_run`
+  (báo kết quả Kiểm nhanh vào PR, tự gộp PR khi xanh, tạo/comment issue
+  flake khi CI đỏ) gộp thành một run trong `tu-gop-pr.yml` (tên hiển thị
+  "Tự động hoá sau CI"), xoá `bao-ci-pr.yml` + `tao-issue-flake.yml`;
+  mỗi lượt Kiểm nhanh xong còn 1 run thay vì 3. Ba job `bao`/`gop`/
+  `flake` chạy song song không `needs` lẫn nhau (job báo/flake đỏ không
+  chặn tự gộp), từng job tự lọc đúng trigger gốc và giữ nguyên
+  concurrency + quyền `GITHUB_TOKEN` tối thiểu riêng; không đặt
+  concurrency cấp workflow để run báo/flake không đẩy mất run tự gộp
+  đang chờ. Chốt an toàn tự gộp (branch `claude/*`, tác giả thang1834,
+  không draft, head đúng commit xanh, không behind main) và required
+  check Kiểm nhanh giữ nguyên. Tắt khẩn cấp workflow này là tắt cả ba
+  job. Thêm 1 test khoá hợp đồng gộp, README 5342 → 5343 test.
+
+- Token hoá bo góc đợt 5 (#1049, 24/12/2026): thanh bên quản trị
+  địa bàn (`ThanhBenQuanTri`) và khung xem hồ sơ (`XemHoSo`) bỏ
+  bo góc literal 8px sang token `--gtdd-bo-goc`, không đổi hình;
+  test khoá `ui-token.test.ts`.
+- i18n hộp Ghép điện thoại (#1046, 24/12/2026): chữ của
+  `HopGhepDienThoai.vue` (thông báo đã chép liên kết, alt mã
+  QR, câu quét mã kèm đếm ngược, mã hết hạn, nút Chép liên
+  kết/Tạo mã mới/Xong) chuyển sang 7 khóa `gd.*` vi/en trong
+  `ngon-ngu.ts`; tiêu đề/câu trang truyền riêng giữ nguyên;
+  tiếng Việt mặc định giữ nguyên từng chữ; không đổi luồng
+  ghép/API/route/schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
+
 - Sửa 5 test đỏ Kiểm tổng #755 trên GitHub-hosted (24/12/2026):
   `do_gt` so tuple nhật ký (id trang hai lượt), metadata Drive
   `sheet_bcn` chuẩn hóa cả `banin_bao_cao_ngay`, snapshot

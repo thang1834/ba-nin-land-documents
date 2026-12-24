@@ -1,30 +1,43 @@
 # KT-1 — chuẩn bị lượt so Rust có kiểm soát (#1073)
 
-Trạng thái khi viết (17/12/2026): bộ đếm bền `kt1_so_ngay` (migration sqlx `0010`) đã có trong mã trên `main` nhưng **chưa deploy** lên máy chủ thật, chưa chạy migration ở đó, chưa có lượt so thật nào cho tuyến đọc, và Walter chưa chốt traffic so có kiểm soát. Tài liệu này chỉ là kế hoạch khô (dry-run) để khi đủ hai cổng đó thì chạy ngay, không tự bật tuyến Rust nào.
+Trạng thái cập nhật 24/12/2026: bộ đếm bền `kt1_so_ngay` (migration sqlx `0010`) đã có trong mã; phần lớn tuyến đọc đã mở Rust, còn bốn tuyến đọc giữ `so` là `GET /api/v1/quan-tri/so-do`, `GET /api/v1/quan-tri/truy-van-cham`, `GET /api/v1/suc-khoe` và `GET /api/v1/su-kien` (SSE). Lát này xây cách so nội dung cho cả bốn ở chế độ `so` trong repo để sẵn sàng tích bằng chứng khớp — **không bật tuyến nào trên máy chủ thật, không đổi `cua_tuyen.txt` trên VPS**. Tài liệu này là kế hoạch khô (dry-run) để khi Walter chốt traffic so có kiểm soát thì chạy ngay.
 
-Điều kiện một tuyến đọc được chuyển sang `rust` (từng tuyến, Walter chốt): chuỗi ngày sạch sau ngày lệch/5xx gần nhất có **≥ 20 lượt so khớp, trải ≥ 3 ngày, 0 lệch, 0 lỗi 5xx** (5xx tính cả phía Python lẫn phía Rust). Tuyến ứng viên hiện tại: `GET /api/v1/suc-khoe` (chỉ tính nguồn `kiem_soat` — hàng `that` là health-check của Caddy) và `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh`. Tuyến "A1" chưa xác định đường dẫn đích danh nên chưa đưa vào danh sách cho phép của `scripts/kt1_so.py`.
+Điều kiện một tuyến đọc được chuyển sang `rust` (từng tuyến, Walter chốt): chuỗi ngày sạch sau ngày lệch/5xx gần nhất có **≥ 20 lượt so khớp, trải ≥ 3 ngày, 0 lệch, 0 lỗi 5xx** (5xx tính cả phía Python lẫn phía Rust). Tuyến ứng viên trong kế hoạch lượt kiểm soát: bốn tuyến trên (riêng `suc-khoe` chỉ tính nguồn `kiem_soat` — hàng `that` là health-check của Caddy) và `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh`. Tuyến "A1" chưa xác định đường dẫn đích danh nên chưa đưa vào danh sách cho phép của `scripts/kt1_so.py`.
+
+## Bốn tuyến còn giữ `so` so nội dung thế nào
+
+Ở chế độ `so` người dùng luôn nhận trả lời của Python; bản Rust chạy kèm chỉ đọc, lệch ở lần song song thì chạy lại sau khi Python xong, cả hai lần lệch mới ghi nhật ký + đếm lệch (`rust/crates/may_chu/src/so.rs`). Chuẩn hoá dưới đây chỉ áp khi cả hai bản cùng 200 — lỗi 401/403/422/5xx vẫn so nguyên văn, và nhật ký chỉ ghi đường dẫn chỗ lệch, không ghi giá trị.
+
+| Tuyến | Cách so nội dung | Vì sao không so nguyên văn |
+|---|---|---|
+| `GET /api/v1/quan-tri/so-do` | Hình dạng đủ 6 khóa/kiểu/số không âm của mọi khối + `yeu_cau.nguong_cham_ms` phải bằng nhau | Số đo theo tiến trình (giờ khởi động, số đếm theo tuyến, bể kết nối/cổng) của hai bản không bao giờ bằng nhau; `viec` là số sống từ CSDL chung, luồng nền đổi giữa hai lượt gọi |
+| `GET /api/v1/quan-tri/truy-van-cham` | `bat`/`ly_do` nguyên văn, tập câu đã rút gọn (không kể thứ tự), hình dạng từng dòng, số dòng ≤ `gioi_han`, từng bản tự sắp xếp giảm dần theo cột `xep` | Số `pg_stat_statements` trôi giữa hai lượt gọi (chính lượt gọi trước đã ghi thêm vào bảng thống kê); tập câu khác nhau vẫn là lệch |
+| `GET /api/v1/suc-khoe` | Nguyên văn (mã + thân JSON) | Thân ổn định; lúc Python khởi động lại, Python 502/Rust 200 đếm là lệch + 5xx ở nguồn của lượt đó — hàng `that` (health-check Caddy) không tính vào gate, chỉ hàng `kiem_soat` tính |
+| `GET /api/v1/su-kien` (SSE) | Chỉ `mot_lan=1\|true`: chạy kèm bản Rust (chỉ đọc, không ghi lần dùng cuối của phiên), so từng byte luồng đóng ngay. Luồng mở: Python trả lời, không chạy kèm, không đếm | Luồng mở không có điểm kết thúc để so và giữ thêm một kết nối; bằng chứng lấy từ lượt `mot_lan` có kiểm soát, nội dung sự kiện thật đã so từng byte ở test cửa Rust |
+
+Kiểm chứng trong repo: test đơn vị `so.rs`/`su_kien.rs` (chuẩn hoá + mặt còn lại: sai dạng/ngưỡng khác/tập câu khác vẫn lệch), `tests/may_chu_trung_tam/test_kt1_so_bon_tuyen.py` (cửa `so *`: Python trả lời, `kt1_so_ngay` tăng khớp `kiem_soat` cho cả bốn tuyến, không lệch/5xx; luồng SSE mở không đếm), cùng các test parity sẵn có `test_cua_rust_so_do.py`, `test_cua_rust_nhom_d.py` (truy-van-cham), `test_cua_rust_suc_khoe.py`, `test_cua_rust_su_kien.py`.
 
 ## Trước khi chạy (cổng bắt buộc)
 
-1. Bản chứa migration `0010` đã deploy theo cổng thường (Kiểm tổng + Walter chốt deploy) và migration đã chạy trên máy chủ thật; cửa vẫn `so *` + 3 tuyến ghi đã bật 12/12/2026, không thêm dòng `rust` nào trong lúc so.
+1. Bản chứa cách so nội dung bốn tuyến đã deploy theo cổng thường (Kiểm tổng + Walter chốt deploy); cửa vẫn giữ bốn tuyến ở `so`, không thêm dòng `rust` nào trong lúc so.
 2. Walter chốt traffic so có kiểm soát (#1073). Chưa chốt thì chỉ chạy dry-run in kế hoạch, không `--chay`.
-3. Phiên đăng nhập có quyền xem địa bàn đích cho tuyến `cau-hinh`: cookie đặt vào biến môi trường `BANIN_KT1_COOKIE` của phiên chạy, không ghi vào tệp, không in ra báo cáo.
+3. Phiên đăng nhập quản trị viên (so-do/truy-van-cham chỉ quản trị viên; cau-hinh cần quyền xem địa bàn đích): cookie đặt vào biến môi trường `BANIN_KT1_COOKIE` của phiên chạy, không ghi vào tệp, không in ra báo cáo.
 
 ## Lịch lượt so đề xuất
 
-Trần cứng của kịch bản: tối đa 10 yêu cầu mỗi lần chạy (tổng cả hai tuyến), cách nhau ≥ 2 giây, dừng ngay khi gặp mã khác 200 hoặc mất mạng. Với `--so-lan 5` và một địa bàn, mỗi lần chạy cho mỗi tuyến 5 lượt; chạy **1 lần/ngày trong 4 ngày liên tiếp** (giờ Việt Nam) là đủ 20 lượt/tuyến trải 4 ngày. Ngày nào có lệch/5xx thì chuỗi sạch tính lại từ sau ngày đó — kéo dài lịch tương ứng, không dồn lượt để bù trong một ngày.
+Trần cứng của kịch bản: tối đa 10 yêu cầu mỗi lần chạy (tổng mọi tuyến), cách nhau ≥ 2 giây, dừng ngay khi gặp mã khác 200 hoặc mất mạng. Kế hoạch mặc định gồm 5 tuyến (bốn tuyến KT-1 + cau-hinh khi có `--dia-ban`) × `--so-lan 2` = 10 yêu cầu; chạy **1 lần/ngày trong 10 ngày liên tiếp** (giờ Việt Nam) là đủ 20 lượt/tuyến trải 10 ngày — hoặc bỏ `--dia-ban` (4 tuyến × 2 = 8 yêu cầu) nếu chỉ so bốn tuyến còn giữ `so`. Ngày nào có lệch/5xx thì chuỗi sạch tính lại từ sau ngày đó — kéo dài lịch tương ứng, không dồn lượt để bù trong một ngày. Lượt `su-kien` trong kế hoạch dùng `tu=999999999&mot_lan=1` (thân rỗng ổn định, đóng ngay); lượt `truy-van-cham` dùng `gioi_han=3`.
 
 Dry-run (không gọi mạng, chạy được ngay):
 
 ```bash
-python3 scripts/kt1_so.py --tao-luot --goc https://banin.id.vn --dia-ban 9 --so-lan 5
+python3 scripts/kt1_so.py --tao-luot --goc https://banin.id.vn --dia-ban 9
 ```
 
 Chạy thật (chỉ sau khi Walter chốt; thay `9` bằng ID địa bàn đích):
 
 ```bash
-BANIN_KT1_CHOT=1 BANIN_KT1_COOKIE='<cookie phiên>' \
-  python3 scripts/kt1_so.py --tao-luot --chay --goc https://banin.id.vn --dia-ban 9 --so-lan 5
+BANIN_KT1_CHOT=1 BANIN_KT1_COOKIE='<cookie phiên quản trị viên>' \
+  python3 scripts/kt1_so.py --tao-luot --chay --goc https://banin.id.vn --dia-ban 9
 ```
 
 Mỗi yêu cầu mang header `X-Banin-KT1: so-co-kiem-soat` để cửa ghi nguồn `kiem_soat` vào `kt1_so_ngay`. Mã khác 200 (kể cả 503) hoặc mất mạng: kịch bản dừng ngay và trả mã thoát khác 0 — ghi lại mã đó vào báo cáo ngày, không chạy lại dồn dập; chờ phiên đưa lên xem nhật ký cửa trước.
@@ -43,7 +56,7 @@ Báo cáo phải nêu: mỗi tuyến ứng viên đang ở bao nhiêu lượt/ng
 
 ## Việc còn chờ Walter
 
-- Chốt deploy bản chứa migration `0010` (sau Kiểm tổng) — chưa deploy thì bộ đếm không có số thật.
-- Chốt traffic so có kiểm soát và địa bàn đích cho tuyến `cau-hinh`.
+- Chốt deploy bản chứa cách so nội dung bốn tuyến (sau Kiểm tổng) — chưa deploy thì bộ đếm trên máy chủ thật chưa có số của cách so mới.
+- Chốt traffic so có kiểm soát, phiên quản trị viên dùng cho lượt so và địa bàn đích cho tuyến `cau-hinh`.
 - Xác định tuyến "A1" là đường dẫn nào nếu muốn đưa vào đợt so này.
-- Sau khi một tuyến đạt gate: chốt bật `rust` từng tuyến.
+- Sau khi một tuyến đạt gate: chốt bật `rust` từng tuyến (riêng `suc-khoe` và `su-kien` là quyết định riêng: suc-khoe là đường tự kiểm của `cap_nhat.sh`/Caddy, su-kien là luồng SSE đang mở của mọi app).
