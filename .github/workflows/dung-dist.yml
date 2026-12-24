@@ -6,7 +6,7 @@
 # chỉ kiểm đúng bản. Máy chạy riêng tắt thì việc nằm chờ; cần gấp thì dựng tay (docs/bao-tri.md mục 3b).
 # 21/12/2026: ruleset Protect main bắt PR + Kiểm nhanh nên không đẩy thẳng main được nữa. Workflow đẩy branch
 # claude/dung-dist-<sha nguồn> bằng TU_DONG_HOA_PAT (đẩy bằng GITHUB_TOKEN không kích workflow khác) để
-# Tự mở PR mở PR, Kiểm nhanh kiểm, Tự gộp PR gộp khi xanh — cùng đường mọi PR claude/*.
+# Tự mở PR mở PR, Kiểm nhanh kiểm, Tự động hoá sau CI gộp khi xanh — cùng đường mọi PR claude/*.
 name: Dựng dist
 
 on:
@@ -70,7 +70,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Dựng lại ui/web/dist (CI, nguồn ${GITHUB_SHA::7})"
-          # Protect main bắt PR: đẩy branch riêng theo sha nguồn, Tự mở PR + Kiểm nhanh + Tự gộp PR xử lý tiếp.
+          # Protect main bắt PR: đẩy branch riêng theo sha nguồn, Tự mở PR + Kiểm nhanh + Tự động hoá sau CI xử lý tiếp.
           # Chạy lại cùng sha thì ghi đè branch dist của chính lượt đó; main tiến thêm có đổi giao diện sẽ có lượt dựng riêng.
           branch="claude/dung-dist-${GITHUB_SHA::7}"
           git push --force origin "HEAD:refs/heads/$branch"

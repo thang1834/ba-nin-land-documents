@@ -32,6 +32,24 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   khóa JSON, chuỗi trả về `them`/`sua`/`khong_doi`, câu lỗi
   và hành vi nhập hồ sơ/trang ảnh giữ nguyên.
 
+- Gọn workflow sau CI (#1347, 24/12/2026): ba workflow `workflow_run`
+  (báo kết quả Kiểm nhanh vào PR, tự gộp PR khi xanh, tạo/comment issue
+  flake khi CI đỏ) gộp thành một run trong `tu-gop-pr.yml` (tên hiển thị
+  "Tự động hoá sau CI"), xoá `bao-ci-pr.yml` + `tao-issue-flake.yml`;
+  mỗi lượt Kiểm nhanh xong còn 1 run thay vì 3. Ba job `bao`/`gop`/
+  `flake` chạy song song không `needs` lẫn nhau (job báo/flake đỏ không
+  chặn tự gộp), từng job tự lọc đúng trigger gốc và giữ nguyên
+  concurrency + quyền `GITHUB_TOKEN` tối thiểu riêng; không đặt
+  concurrency cấp workflow để run báo/flake không đẩy mất run tự gộp
+  đang chờ. Chốt an toàn tự gộp (branch `claude/*`, tác giả thang1834,
+  không draft, head đúng commit xanh, không behind main) và required
+  check Kiểm nhanh giữ nguyên. Tắt khẩn cấp workflow này là tắt cả ba
+  job. Thêm 1 test khoá hợp đồng gộp, README 5342 → 5343 test.
+
+- Token hoá bo góc đợt 5 (#1049, 24/12/2026): thanh bên quản trị
+  địa bàn (`ThanhBenQuanTri`) và khung xem hồ sơ (`XemHoSo`) bỏ
+  bo góc literal 8px sang token `--gtdd-bo-goc`, không đổi hình;
+  test khoá `ui-token.test.ts`.
 - i18n hộp Ghép điện thoại (#1046, 24/12/2026): chữ của
   `HopGhepDienThoai.vue` (thông báo đã chép liên kết, alt mã
   QR, câu quét mã kèm đếm ngược, mã hết hạn, nút Chép liên
