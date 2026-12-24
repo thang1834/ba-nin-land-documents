@@ -68,11 +68,11 @@ def noi_dung():
     chu('COT_NGAY', sorted(review.DATE_COLS))
     chu('COT_SO', sorted(review.NUM_COLS))
     cap('TEN_RA_SOAT', LSD.TEN_RA_SOAT)
-    hang('LICH_SU_AN', '&[(&str, &[&str])]', _ds(f'({_chu(k)}, {_ds(map(_chu, sorted(v)), 2)})' for k, v in LSD.AN.items()))
-    cap('TEN_DON', LSD.TEN_DON)
+    hang('LICH_SU_AN', '&[(&str, &[&str])]', _ds(f'({_chu(k)}, {_ds(map(_chu, sorted(v)), 2)})' for k, v in LSD.HIDDEN_CELLS.items()))
+    cap('TEN_DON', LSD.APPLICATION_LABELS)
     hang('CHU_DON', '&[(&str, &[(&str, &str)])]',
-         _ds(f'({_chu(k)}, {_ds((f"({_chu(a)}, {_chu(b)})" for a, b in v.items()), 2)})' for k, v in LSD.CHU_DON.items()))
-    cap('TEN_KHOA_DON', LSD.TEN_KHOA_DON)
+         _ds(f'({_chu(k)}, {_ds((f"({_chu(a)}, {_chu(b)})" for a, b in v.items()), 2)})' for k, v in LSD.APPLICATION_VALUE_LABELS.items()))
+    cap('TEN_KHOA_DON', LSD.APPLICATION_FIELD_LABELS)
     # sổ theo dõi (scripts/2_gcn_tracker.py, ui/core/tracker_io.py)
     chu('SO_COT', T.ALL_COLUMNS)
     chu('SO_COT_VANG', T.MANUAL_COLUMNS)
@@ -104,8 +104,8 @@ def noi_dung():
     cap('TIM_TT_TIEP_NHAN', TIM.TT_TIEP_NHAN)
     cap('TIM_TT_DON', TIM.TT_DON)
     cap('TIM_BO_DAU', TIM.bang_bo_dau())
-    hang('TIM_DAU_ROI', '&str', _chu(TIM._DAU_ROI))
-    hang('TIM_DUONG_THUA', '&str', _chu(str(TIM._DUONG_THUA)))
+    hang('TIM_DAU_ROI', '&str', _chu(TIM._COMBINING_MARKS))
+    hang('TIM_DUONG_THUA', '&str', _chu(str(TIM._PARCEL_JSONPATH)))
     # kiểm trùng xuyên trang (trung_tam/kiem_trung.py): nhóm, hạn câu SQL, khóa JSON chứa số CCCD trên đơn
     from trung_tam import kiem_trung as KT
     chu('KT_NHOM', KT.NHOM)

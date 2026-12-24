@@ -181,8 +181,8 @@ class _PhienGia:
             return _KetQuaGia(scalar='xem')
         if 'phien_dang_nhap' in s:
             return _KetQuaGia()
-        if 'count(' in s:
-            return _KetQuaGia(mot=(0, None, 0) if 'quy_chu_sua' in s else (0, None))
+        if 'count(' in s:       # _moc gộp một câu: (n, m) phan_loai + (n, m) quy_chu_thua + (n, m, t) quy_chu_sua
+            return _KetQuaGia(mot=(0, None, 0, None, 0, None, 0))
         if 'bo_ban_do' in s:
             return _KetQuaGia(dong=[SimpleNamespace(id=1, ma='chinh', ten='Bộ chính', mau='', xa_cu=None, chinh=True)])
         if 'to_ban_do' in s:
@@ -221,7 +221,7 @@ def dem_sql_tim_chu():
         phien = _PhienGia(db)                               # lạnh dữ liệu ghép: mốc khớp nhưng nhớ bị đuổi
         BDT._NHO_DL.clear()
         BDT.du_lieu(phien, 9)
-        out['lanh_du_lieu'] = len(phien.ghi)                # _moc 3 + phan_loai/quy_chu_thua/quy_chu_sua 3
+        out['lanh_du_lieu'] = len(phien.ghi)                # _moc 1 (gộp ba bảng) + phan_loai/quy_chu_thua/quy_chu_sua 3
         BDT._NHO_DL[(9, '')] = (moc, dl)
         BDT._NHO_XD.clear(); dem_doc.clear()                # lạnh xứ đồng: doc_to từng tờ của bộ
         BDT.tim_chu(_PhienGia(db), db, 'dong cua')
