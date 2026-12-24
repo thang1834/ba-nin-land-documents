@@ -232,6 +232,27 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('qttb.chua_co_may')).toBe('No device has signed in yet')
   })
 
+  it('lát thanh trạng thái Rà soát OCR dịch được cả hai ngôn ngữ (#1046)', () => {
+    datNgonNgu('vi')
+    expect(chu('rstt.xong_tooltip', { xong: 7, n: 10 })).toBe('Đã xong 7/10 dòng (đã kiểm + loại bỏ)')
+    expect(chu('rstt.xong_aria', { xong: 7, n: 10 })).toBe('Đã xong 7/10')
+    expect(chu('rstt.da_kiem_tooltip', { so: 5 })).toBe('5 dòng đã kiểm')
+    expect(chu('rstt.da_kiem_aria', { so: 5 })).toBe('5 đã kiểm')
+    expect(chu('rstt.loai_bo_tooltip', { so: 2 })).toBe('2 dòng loại bỏ')
+    expect(chu('rstt.loai_bo_aria', { so: 2 })).toBe('2 loại bỏ')
+    expect(chu('rstt.chua_kiem_tooltip', { so: 3 })).toBe('3 dòng chưa kiểm')
+    expect(chu('rstt.chua_kiem_aria', { so: 3 })).toBe('3 chưa kiểm')
+    datNgonNgu('en')
+    expect(chu('rstt.xong_tooltip', { xong: 7, n: 10 })).toBe('Done 7/10 rows (checked + removed)')
+    expect(chu('rstt.xong_aria', { xong: 7, n: 10 })).toBe('Done 7/10')
+    expect(chu('rstt.da_kiem_tooltip', { so: 5 })).toBe('5 rows checked')
+    expect(chu('rstt.da_kiem_aria', { so: 5 })).toBe('5 checked')
+    expect(chu('rstt.loai_bo_tooltip', { so: 2 })).toBe('2 rows removed')
+    expect(chu('rstt.loai_bo_aria', { so: 2 })).toBe('2 removed')
+    expect(chu('rstt.chua_kiem_tooltip', { so: 3 })).toBe('3 rows not checked yet')
+    expect(chu('rstt.chua_kiem_aria', { so: 3 })).toBe('3 not checked yet')
+  })
+
   it('đổi sang en: chuỗi đổi ngay, lang gắn en, lựa chọn lưu lại cho lần mở sau', () => {
     datNgonNgu('en')
     expect(chu('vo.tim_trang')).toBe('Find page')
