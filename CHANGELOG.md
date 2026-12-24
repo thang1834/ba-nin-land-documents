@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n mục Thiết bị Quản trị trung tâm (#1046, 25/12/2026):
+  chữ của `MucThietBi.vue` (tiêu đề cột Máy/Loại/Bản app/Dùng
+  cuối/Thu hồi, mã cài máy thợ + chép + hạn dùng một lần, số
+  máy, nhãn Đã thu hồi, nút Thu hồi hai lần bấm + aria, câu
+  chưa có máy đăng nhập, thông báo đã chép mã) chuyển sang
+  15 khóa `qttb.*` vi/en trong `ngon-ngu.ts`; định nghĩa cột
+  thành `computed` để đổi ngôn ngữ vẽ lại ngay; lỗi/kết quả
+  máy chủ trả (`tt.loi`, `tt.xong`) và cột Gmail giữ nguyên;
+  tiếng Việt mặc định giữ nguyên từng chữ; không đổi luồng
+  thu hồi/cấp mã cài/API/route/schema. Thêm 1 ca Vitest khóa
+  hai ngôn ngữ.
+
 - i18n hộp Thêm xã / phường (#1046, 24/12/2026): chữ của
   `HopThemDiaBan.vue` (tiêu đề, cảnh báo chưa có tỉnh, nút mở
   mục Tỉnh / thành phố, nhãn/placeholder tỉnh–xã–mã ĐVHC, nút
