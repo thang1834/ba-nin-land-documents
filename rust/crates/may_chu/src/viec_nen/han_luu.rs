@@ -31,7 +31,7 @@ const KHOA_SU_KIEN: i64 = 731_420_001;
 const BO_QUA_KHONG_DRIVE: &str = "máy chủ không có Drive giữ bản gốc kho tệp — ảnh trên đĩa là bản duy nhất, không xóa";
 const CAU_TAT: &str = "Tự dọn theo hạn lưu đang tắt (TRUNG_TAM_HAN_LUU) — không làm gì; xem trước bằng --thu";
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum CheDo {
     Tat,
     Thu,
