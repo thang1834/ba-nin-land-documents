@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa 5 test đỏ Kiểm tổng #755 trên GitHub-hosted (24/12/2026):
+  `do_gt` so tuple nhật ký (id trang hai lượt), metadata Drive
+  `sheet_bcn` chuẩn hóa cả `banin_bao_cao_ngay`, snapshot
+  `lam_viec` chuẩn hóa đệ quy id/giờ, `bao_cao_that` bỏ qua khi
+  máy không có LibreOffice + sửa nốt `KeyError: '_ma_ho_so'`
+  Bước 5, tiến độ thôn `ORDER BY id` hai bản Python/Rust cho
+  thứ tự xác định (`dau_vao_la`).
+
 - Sửa 6 test đỏ Kiểm tổng #754 trên GitHub-hosted (24/12/2026):
   chuẩn hóa id/khóa việc xếp thêm giữa hai lượt Python/Rust
   (`lam_viec`, `doc_bia`, metadata Drive `sheet_bcn`), thẻ lộn

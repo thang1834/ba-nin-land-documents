@@ -187,7 +187,7 @@ def _bao_cao(gd, db_id):
 def _phien_ocr(gd, db_id, TD, phien, bao_cao):
     """Mọi phiên OCR của địa bàn (bảng phien_ocr + ho_so + ra_soat_dong; bao_cao = _bao_cao) vào `phien`, dạng TD.cac_phien.
     → {id phiên OCR: phiên đó trong `phien`}."""
-    ds = gd.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == db_id)).scalars().all()
+    ds = gd.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == db_id).order_by(M.PhienOcr.id)).scalars().all()  # ORDER BY id: thứ tự thôn xác định, trùng bản Rust
     ids = [po.id for po in ds]
     if not ids:
         return {}
@@ -218,7 +218,7 @@ def _ho_so_nguon(gd, db_id, cfg, phien_ocr):
     ho_so; phien_ocr = kết quả _phien_ocr; phiên đơn ĐKĐĐ không tính), so theo config.khoa_ma_ho_so. Máy quản trị OCR tại chỗ rồi chỉ
     đẩy phiên thì bảng ho_so_quet trống mà hồ sơ đã OCR vẫn là hồ sơ quét (17/11/2026); số này không nhỏ hơn số Đã OCR của đơn vị."""
     ten, ma, da_ocr = {}, {}, {}
-    for don_vi, duong in gd.execute(select(M.HoSoQuet.don_vi, M.HoSoQuet.duong).where(M.HoSoQuet.dia_ban_id == db_id, M.HoSoQuet.loai == 'gcn')):
+    for don_vi, duong in gd.execute(select(M.HoSoQuet.don_vi, M.HoSoQuet.duong).where(M.HoSoQuet.dia_ban_id == db_id, M.HoSoQuet.loai == 'gcn').order_by(M.HoSoQuet.id)):
         dau, _, con = duong.partition('/')
         if con and not dau.startswith('_') and not don_vi.startswith('_'):
             k = cfg.chuan_tdp(don_vi)
