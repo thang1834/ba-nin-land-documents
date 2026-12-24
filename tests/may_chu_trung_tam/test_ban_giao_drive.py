@@ -145,7 +145,7 @@ def test_bao_cao_moi_len_drive_ban_chep_xep_nhu_buoc_5(phien, app_thu, dia_ban, 
     assert dr.cay() == {**_thu_muc(), f'{xa}/{GOC}/{TEN}': sha[TEN], f'{xa}/{GOC}/{TB}': sha[TB],
                         **{f'{xa}/{GOC}/{GOC}_ho_so/{d}': sha[f'{GOC}_ho_so/{d}'] for d in HO_SO}}
     goc = next(i for i, f in dr.tep.items() if f['name'] == xa)
-    assert dr.tep[goc]['parents'] == ['my_drive'] and dr.tep[goc]['properties'] == {BGD.KHOA_XA: str(dia_ban.id)}
+    assert dr.tep[goc]['parents'] == ['my_drive'] and dr.tep[goc]['properties'] == {BGD.LOCALITY_PROPERTY: str(dia_ban.id)}
     d = _kiem(phien, bc)['drive']
     thu_muc = next(i for i, f in dr.tep.items() if f['name'] == GOC)
     assert (d['trang_thai'], d['id'], d['so_tep'], d['tong'], d['thieu']) == ('xong', thu_muc, 5, 5, [])
@@ -185,13 +185,13 @@ def test_thu_muc_goc_doi_cho_doi_ten_van_dung(phien, app_thu, dia_ban, kho, tmp_
     dr = GiaDrive()
     _bao_cao(phien, kho, tmp_path, dia_ban, ho_so={})
     _chay(app_thu, dr, kho)
-    goc = next(i for i, f in dr.tep.items() if (f.get('properties') or {}).get(BGD.KHOA_XA))
-    dr.tep['ban_giao_cu'] = {'name': 'Cẩm Lý_Bàn giao', 'parents': ['my_drive'], 'mimeType': BGD.MIME_THU_MUC}
+    goc = next(i for i, f in dr.tep.items() if (f.get('properties') or {}).get(BGD.LOCALITY_PROPERTY))
+    dr.tep['ban_giao_cu'] = {'name': 'Cẩm Lý_Bàn giao', 'parents': ['my_drive'], 'mimeType': BGD.FOLDER_MIME}
     dr.tep[goc].update(parents=['ban_giao_cu'], name='Tự động')               # người dùng kéo vào thư mục bàn giao đã chia sẻ, đổi tên
     bc2 = _bao_cao(phien, kho, tmp_path, dia_ban, ten='BaoCao_ThuThap_OCR_cam_ly_25-11-2026_09h00.xlsx', ho_so={})
     assert _chay(app_thu, dr, kho)['xong'] == [bc2.id]
     assert 'Cẩm Lý_Bàn giao/Tự động/BaoCao_ThuThap_OCR_cam_ly_25-11-2026_09h00/BaoCao_ThuThap_OCR_cam_ly_25-11-2026_09h00.xlsx' in dr.cay()
-    assert len([f for f in dr.tep.values() if (f.get('properties') or {}).get(BGD.KHOA_XA)]) == 1
+    assert len([f for f in dr.tep.values() if (f.get('properties') or {}).get(BGD.LOCALITY_PROPERTY)]) == 1
 
 
 def test_tep_mat_khoi_kho_ghi_thieu_khong_cho_mai(phien, app_thu, dia_ban, kho, tmp_path):
