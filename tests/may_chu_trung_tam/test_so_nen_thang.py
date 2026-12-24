@@ -2,6 +2,9 @@
 5 thật trong tiến trình con, TRUNG_TAM_SO_NEN_CU=1): chạy cùng một chuỗi việc trên cùng một dữ liệu giả bằng hai đường, so bảng
 theo_doi_thua, kết quả việc (tóm tắt, số dòng sửa / thêm, nhật ký của lượt), nhật ký máy chủ và sự kiện."""
 
+import os
+import subprocess
+import sys
 import unicodedata
 from datetime import date, datetime, timezone
 
@@ -14,6 +17,9 @@ from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
 from trung_tam import theo_doi as TD
 from trung_tam.kho_tep import KhoTep
+
+from .http_that import don_bang, kiem_csdl_thu
+from .test_quan_tri_rust import GOC, _nhi_phan
 
 GCN, DDK = 'ocr_thon_a', 'ddk_thon_a'
 BANG, BANG_2 = 'ra_soat.xlsx', 'ra_soat_moi_20261101_080000.xlsx'
@@ -49,6 +55,10 @@ def _dong_so(khoa, chu='', xa='Xã Cẩm Giả', **kw):
 
 @pytest.fixture
 def du_lieu(phien):
+    return _dung_du_lieu(phien)
+
+
+def _dung_du_lieu(phien):
     _, T = TD.loi()
     _, _, da_lam = SS.loi()
     db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234', cau_hinh={'ma_xa': '01234', 'quy_doi_to': QUY_DOI})
@@ -309,3 +319,42 @@ def test_duong_moi_chi_ghi_dong_that_su_doi(phien, app_thu, kho, monkeypatch, du
     doi = [k for k in truoc if sau[k] != truoc[k]]
     assert kq['trang_thai'] == 'xong' and kq['so']['sua'] == len(doi) and all(sau[k][3] == 2 for k in doi)
     assert sau[('THEO DÕI', '12_42')] == truoc[('THEO DÕI', '12_42')]
+
+
+def test_rust_cap_nhat_so_trung_python(phien, engine_thu, url_thu, app_thu, kho, monkeypatch):
+    """Thân cap_nhat_so bản Rust (banin-may-chu lam-viec --mot-lan) trên cùng dữ liệu giả như hai đường Python: cùng chuỗi việc
+    GCN/DDK/bảng mới, kết quả việc (tóm tắt, số sửa/thêm/giữ, nhật ký lượt, câu trang Rà soát), sổ theo_doi_thua, nhật ký máy chủ và
+    sự kiện theo_doi phải trùng bản Python đường thẳng. Chưa bật BANIN_VIEC_RUST production — test gọi thẳng nhị phân."""
+    exe = _nhi_phan()
+    if not exe:
+        pytest.skip('chưa dựng banin-may-chu (cargo build -p may_chu --release, hoặc BANIN_MAY_CHU_RUST)')
+    monkeypatch.delenv(so_nen.DUONG_CU, raising=False)
+    kich_ban = [(GCN, BANG), (GCN, BANG), (DDK, BANG), (GCN, BANG_2), (DDK, BANG)]
+    ra = []
+    for lenh in ('py', exe):
+        phien.rollback()
+        don_bang(engine_thu, kiem_csdl_thu(url_thu))
+        db, po = _dung_du_lieu(phien)
+        phien.commit()
+        ket_qua = []
+        for ma_po, bang in kich_ban:
+            assert so_nen.hen(phien, None, po[ma_po], bang) is True
+            phien.execute(update(M.Viec).where(M.Viec.trang_thai == 'cho')
+                          .values(khong_truoc=datetime(2000, 1, 1, tzinfo=timezone.utc)))
+            phien.commit()
+            if lenh == 'py':
+                lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho)
+            else:
+                env = {k: v for k, v in os.environ.items() if not k.startswith(('TRUNG_TAM_', 'BANIN_'))}
+                env.update(TRUNG_TAM_DB_URL=url_thu, TRUNG_TAM_KHO_TEP=str(kho.goc), PYTHONUTF8='1',
+                           BANIN_VIEC_PYTHON=sys.executable)
+                r = subprocess.run([exe, 'lam-viec', '--mot-lan'], cwd=GOC, env=env, capture_output=True, timeout=600)
+                assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
+            ket_qua.append(_ket_qua(phien))
+        ra.append({'viec': ket_qua, 'so': _so(phien, db), 'vet': _vet(phien, 0, 0)})
+    py, rs = ra
+    for a, b in zip(py['viec'], rs['viec'], strict=True):
+        for k in a:
+            assert b[k] == a[k], k
+    assert rs['so'] == py['so'] and rs['vet'] == py['vet']
+    assert {v['trang_thai'] for v in rs['viec']} == {'xong'}

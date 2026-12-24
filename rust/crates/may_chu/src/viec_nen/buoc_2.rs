@@ -1057,7 +1057,7 @@ async fn giao_dich_cuoi(
             "xung_dot": xung_dot,
             "nhat_ky": log_sach,
         });
-        let con_giu = viec_chung::xong_ket_qua(&mut NenViec(&mut gd), v.id, v.lan_nhan, &ket_qua.to_string()).await?;
+        let con_giu = viec_chung::xong_ket_qua(&mut NenViec(&mut gd), v.id, v.lan_nhan, &ket_qua.to_string()).await?.is_some();
         Ok::<bool, sqlx::Error>(con_giu)
     }
     .await;
@@ -1082,7 +1082,7 @@ async fn bao_loi(kn: &mut PgConnection, v: &DaNhan, cau: &str, log: &str) -> Kq<
     let hong = |e: sqlx::Error| Thoat::Hong(format!("việc {}: báo lỗi hỏng: {}", v.id, super::loai_loi(&e)));
     let mut gd = kn.begin().await.map_err(hong)?;
     let ket_qua = (!log.is_empty()).then(|| json!({"nhat_ky": log}).to_string());
-    let con_giu = viec_chung::bao_loi_ket_qua(&mut NenViec(&mut gd), v.id, v.lan_nhan, cau, ket_qua.as_deref())
+    let con_giu = viec_chung::bao_loi_ket_thuc(&mut NenViec(&mut gd), v.id, v.lan_nhan, cau, ket_qua.as_deref())
         .await
         .map_err(hong)?;
     gd.commit().await.map_err(hong)?;

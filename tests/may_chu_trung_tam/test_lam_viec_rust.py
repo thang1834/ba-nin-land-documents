@@ -1,6 +1,6 @@
 """Vòng nhận việc bản Rust (`banin-may-chu lam-viec`, rust/crates/may_chu/src/viec_nen/lam_viec.rs) so với bản Python
 (`python -m trung_tam.lam_viec`): cùng hàng đợi trên CSDL thử, chạy `--mot-lan` bản Python, dọn bảng + kho tệp, dựng lại, chạy bản Rust —
-bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `buoc_2` / `xoa_anh` / `sheet_bcn` bản Rust tự làm (lát 5 gỡ
+bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` bản Rust tự làm (lát 5 gỡ
 Python), thân loại còn lại giao lại bản Python (`--viec <id> --lan <n>`); việc Bước 2 thật thân Rust dựng vùng tạm + áp sổ,
 bước tracker vẫn chạy scripts/2_gcn_tracker.py (BANIN_LENH_RUST không bật trong test) như khi bản Python tự nhận. Riêng `sheet_bcn` có Drive: test cuối file so hai bản trên máy chủ Google giả (google_gia.py), kể cả file đổi
 trong lúc đưa → xếp lượt mới.
@@ -263,7 +263,7 @@ def _da_ghi(ghi, id_):
 
 
 def test_rust_hai_lan_dung_em_tra_viec_ve_hang(rust, phien, engine_thu, url_thu, tmp_path):
-    """KT-4 (b)(c) bản Rust: hai làn cùng lúc — việc ghi sổ nền xếp SAU một Bước 5 đang chạy vẫn được làm trong lúc Bước 5 chạy; dừng
+    """KT-4 (b)(c) bản Rust: hai làn cùng lúc — việc làn ngắn (Bước 2, thân còn giao Python) xếp SAU một Bước 5 đang chạy vẫn được làm trong lúc Bước 5 chạy; dừng
     dịch vụ giữa Bước 5 (tiến trình Python của việc chết theo tín hiệu) → bản Rust trả việc về hàng `cho` ngay (không chờ hết thuê
     30 phút), thoát mã 0. Thân việc ở đây là bản Python giả (trung_tam/lam_viec.py giả trong thư mục chạy): ghi lúc bắt đầu / xong."""
     phien.rollback()
@@ -274,7 +274,7 @@ def test_rust_hai_lan_dung_em_tra_viec_ve_hang(rust, phien, engine_thu, url_thu,
     dai = M.Viec(dia_ban_id=db.id, loai='bao_cao', tham_so={})
     phien.add(dai)
     phien.flush()
-    ngan = M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', tham_so={})
+    ngan = M.Viec(dia_ban_id=db.id, loai='buoc_2', tham_so={})
     phien.add(ngan)
     phien.commit()
     gia, ghi = _python_gia(tmp_path, f"ghi('bat_dau')\ntime.sleep(120 if i == '{dai.id}' else 0)\nghi('xong')\n")
@@ -424,7 +424,8 @@ def test_quy_tac_thue_mot_noi_rust():
         thay = [m for m in mau if m in ma]
         assert thay == (list(mau) if p == src / 'viec_chung.rs' else []), p.relative_to(GOC).as_posix()
     for p, goi in (('tuyen_ghi/viec.rs', ('nhan', 'lui_han', 've_hang')),
-                   ('viec_nen/lam_viec.rs', ('nhan', 'tra_lai', 'tra_qua_han', 'bao_loi_thu_lai', 'xong_va_xoa'))):
+                   ('viec_nen/lam_viec.rs', ('nhan', 'tra_lai', 'tra_qua_han', 'bao_loi_thu_lai', 'xong_va_xoa', 'xong_ket_qua',
+                                          'bao_loi_ket_thuc', 'tao'))):
         ma = (src / p).read_text(encoding='utf-8')
         assert all(f'viec_chung::{h}(' in ma for h in goi), p
 

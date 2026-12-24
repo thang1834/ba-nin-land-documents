@@ -37,6 +37,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   thật + thiếu tệp; thêm 2 test đơn vị Rust (câu lỗi,
   _tu_dong).
 
+- Gỡ Python, lát 5 thân việc nền tiếp (24/12/2026): vòng
+  nhận việc bản Rust tự làm thân `cap_nhat_so` (ghi sổ
+  theo dõi nền) đường thẳng CSDL như `so_nen.lam` — đọc
+  bảng rà soát / JSON hồ sơ / danh sách đã làm / sổ từ
+  CSDL, tính bằng `buoc_5::cap_nhat_so_thang` +
+  `buoc_2::SoDong`, áp ô đổi giữ ô người khác vừa sửa,
+  nhật ký + sự kiện `theo_doi`, việc xong kèm
+  `ket_qua` không xóa khỏi bảng, cờ `lai` xếp lượt mới
+  sau 60 giây; lỗi nghiệp vụ (không phiên, chưa tổng
+  kết, chưa bảng, Bước 5 dừng) báo lỗi việc đúng câu,
+  đường cũ qua file `TRUNG_TAM_SO_NEN_CU=1` và dạng
+  chưa chắc vẫn giao cả việc cho bản Python. Chưa bật
+  `BANIN_VIEC_RUST` production. Test parity Python ↔
+  Rust trên dữ liệu giả đầy đủ của `test_so_nen_thang`
+  (thêm 1 test, README 5335 → 5336) + test đơn vị
+  tham số / nhật ký / áp sổ giữ ô người khác.
+
 - Tên tiếng Anh đợt 103 theo mô-đun (#1045, 24/12/2026):
   `trung_tam/quan_sat.py` chuyển định danh nội bộ sang
   tiếng Anh (`logger`, `_HEADER_NAME`/`_ROUTE_HEADER_NAME`,
