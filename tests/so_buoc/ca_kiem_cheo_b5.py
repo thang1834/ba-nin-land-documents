@@ -68,8 +68,10 @@ def _giet(pid):
     if not pid:
         return
     if os.name == 'nt':
-        subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'],
-                       stdin=subprocess.DEVNULL, capture_output=True)
+        # taskkill cũng phải có hạn: nó treo là worker treo theo, đúng bệnh COM treo đang chữa (#1155)
+        with contextlib.suppress(subprocess.TimeoutExpired, OSError):
+            subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
     else:
         with contextlib.suppress(OSError):
             os.kill(pid, 9)
@@ -136,6 +138,11 @@ def _excel_mot_luot(db, ten, viec, han):
             loi = ''
             with contextlib.suppress(subprocess.TimeoutExpired):
                 _, loi = con.communicate(timeout=30)
+            if con.poll() is None:      # taskkill không giết nổi con: giết thẳng, không để sót giữ khóa/file
+                with contextlib.suppress(OSError):
+                    con.kill()
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    con.wait(timeout=10)
             raise TimeoutError(
                 f'Excel COM quá {han:g} giây không xong ({ten}, việc {list(viec)!r}) — '
                 f'đã giết tiến trình con {con.pid} và EXCEL.EXE {pid_excel}; '

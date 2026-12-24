@@ -188,8 +188,10 @@ def chon(files):
                 pytest.add("tests/test_cho_canh_treo.py")
             elif f == "tests/may_chu_trung_tam/http_that.py":
                 # hạ tầng HTTP thật dùng chung của bộ test máy chủ: nhóm parity cửa
-                # chạy qua nó nhiều nhất; Kiểm tổng trước deploy vẫn là cổng cuối
+                # chạy qua nó nhiều nhất + test khóa retry/cổng flake socket;
+                # Kiểm tổng trước deploy vẫn là cổng cuối
                 pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py")
+                pytest.add("tests/test_gioi_han_keepalive.py")
             elif f.startswith("tests/may_chu_trung_tam/do_") and f.endswith(".py"):
                 # script đo tay so hai bản, không test nào import, Kiểm tổng cũng
                 # không chạy chúng: không ánh xạ test (sửa keep-alive Kiểm #723)

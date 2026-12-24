@@ -41,23 +41,33 @@ class Cua:
     """Một tiến trình banin-may-chu trước máy chủ Python ở cổng cong_py."""
 
     def __init__(self, cong_py, bien, nhat_ky):
-        self.goc, self.nhat_ky = f'http://127.0.0.1:{(cong := http_that._cong_trong())}', nhat_ky
-        with open(nhat_ky, 'ab') as f:
-            self.tt = subprocess.Popen([_nhi_phan(), '--cong', str(cong), '--python', f'http://127.0.0.1:{cong_py}'], cwd=GOC, env=bien,
-                                       stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
-        het = time.monotonic() + 20
-        while True:
-            try:
-                http_that.goi('GET', f'{self.goc}/api/v1/web/ban')
-                return
-            except httpx.TransportError:
-                if self.tt.poll() is not None or time.monotonic() > het:
-                    raise RuntimeError(nhat_ky.read_text('utf-8', 'replace')[-2000:]) from None
-                time.sleep(0.05)
+        self.nhat_ky = nhat_ky
+        # Như _May (http_that): cổng dò trống bị lấy mất trước khi cửa bind (WinError 10048 #1164) thì thử lại tối đa
+        # 2 lần nữa với cổng mới, chỉ khi nhật ký của đúng lượt này ghi cổng bị chiếm; chết/quá hạn vì lý do khác ném nguyên.
+        for luot in range(3):
+            cong = http_that._cong_trong()
+            self.goc = f'http://127.0.0.1:{cong}'
+            dau_nhat_ky = nhat_ky.stat().st_size if nhat_ky.exists() else 0
+            with open(nhat_ky, 'ab') as f:
+                self.tt = subprocess.Popen([_nhi_phan(), '--cong', str(cong), '--python', f'http://127.0.0.1:{cong_py}'], cwd=GOC, env=bien,
+                                           stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
+            het = time.monotonic() + 20
+            while True:
+                try:
+                    http_that.goi('GET', f'{self.goc}/api/v1/web/ban')
+                    return
+                except httpx.TransportError:
+                    if self.tt.poll() is not None or time.monotonic() > het:
+                        break
+                    time.sleep(0.05)
+            chet_som = self.tt.poll() is not None
+            self.dong()
+            if chet_som and luot < 2 and http_that._cong_bi_chiem(nhat_ky.read_bytes()[dau_nhat_ky:].decode('utf-8', 'replace')):
+                continue
+            raise RuntimeError(nhat_ky.read_text('utf-8', 'replace')[-2000:]) from None
 
     def dong(self):
-        self.tt.kill()
-        self.tt.wait()
+        http_that._dong_tien_trinh(self.tt)
 
 
 class May:

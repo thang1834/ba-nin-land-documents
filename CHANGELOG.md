@@ -22,6 +22,24 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   địa bàn (`ThanhBenQuanTri`) và khung xem hồ sơ (`XemHoSo`) bỏ
   bo góc literal 8px sang token `--gtdd-bo-goc`, không đổi hình;
   test khoá `ui-token.test.ts`.
+
+- Flake CI socket/COM đợt tiếp (24/12/2026, issue
+  #1192/#1164/#1155/#1140/#1139; phần pool dùng chung + chó canh
+  trần cứng đã sửa 21/12): `http_that.goi` thử lại đúng một lần
+  GET/HEAD vỡ kết nối pool (ReadError/WriteError/
+  RemoteProtocolError — WinError 10053/10054 máy chủ đóng kết nối
+  rỗi đúng lúc tái dùng), không thử lại phương thức ghi (có thể đã
+  ghi xong), Timeout (test chủ ý ngắt) hay ConnectError (máy chủ
+  chết thật). Máy chủ thử (`_May`) và cửa Rust (`Cua`) chết sớm vì
+  cổng dò trống bị lấy mất (nhật ký đúng lượt ghi WinError
+  10048/address already in use) thì thử lại tối đa 2 lần với cổng
+  mới; chết vì lý do khác/quá hạn bật ném nguyên kèm nhật ký.
+  Dọn tiến trình máy chủ/cửa chờ có hạn 10 giây thay `wait()`
+  không hạn; giết Excel COM: `taskkill` có hạn 30 giây, con không
+  chết thì giết thẳng — teardown không treo tới trần cứng chó
+  canh. `chon_test_nhanh` ánh xạ `http_that.py` thêm test khóa
+  flake. Thêm 1 test (README 5342 → 5343).
+
 - i18n hộp Ghép điện thoại (#1046, 24/12/2026): chữ của
   `HopGhepDienThoai.vue` (thông báo đã chép liên kết, alt mã
   QR, câu quét mã kèm đếm ngược, mã hết hạn, nút Chép liên
