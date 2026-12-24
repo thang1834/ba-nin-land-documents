@@ -335,7 +335,7 @@ pub async fn phan_loai(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .await?;
     }
     // hậu kiểm nhầm số thửa (#1115) toàn bộ tờ lớp chính với phân loại vừa thay — như bản Python
-    let canh_bao = super::nhap_hau_kiem::canh_bao_nham_so_thua(g, db, None).await?;
+    let canh_bao = super::nhap_hau_kiem::canh_bao_nham_so_thua(g.kn, db, None).await?;
     let (sau, su_kien, than) = in_ket_qua(&cac, &giu, ma.len(), qc_ma.len(), &canh_bao)?;
     g.nhat_ky_v("day_len", "ban_do", Some(db.to_string()), None, Some(sau), Some(db))
         .await?;

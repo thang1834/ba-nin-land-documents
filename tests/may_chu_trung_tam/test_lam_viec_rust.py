@@ -1,7 +1,7 @@
 """Vòng nhận việc bản Rust (`banin-may-chu lam-viec`, rust/crates/may_chu/src/viec_nen/lam_viec.rs) so với bản Python
 (`python -m trung_tam.lam_viec`): cùng hàng đợi trên CSDL thử, chạy `--mot-lan` bản Python, dọn bảng + kho tệp, dựng lại, chạy bản Rust —
-bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `bao_cao` / `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` / `doc_bia` bản Rust tự làm (lát 5 gỡ
-Python; `bao_cao` xuất kèm hồ sơ / đánh dấu bàn giao khi xuất xong vẫn giao Python), thân loại còn lại giao lại bản Python (`--viec <id> --lan <n>`); việc Bước 2 thật thân Rust dựng vùng tạm + áp sổ,
+bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân cả tám loại `bao_cao` / `buoc_1` / `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` / `doc_bia` bản Rust tự làm (lát 5 gỡ
+Python; `bao_cao` xuất kèm hồ sơ / đánh dấu bàn giao khi xuất xong vẫn giao Python), dạng thân bản Rust nhường giao lại bản Python (`--viec <id> --lan <n>`); việc Bước 2 thật thân Rust dựng vùng tạm + áp sổ,
 bước tracker vẫn chạy scripts/2_gcn_tracker.py (BANIN_LENH_RUST không bật trong test) như khi bản Python tự nhận. Việc Bước 5 thật: một test so hai bản trên script thật. Riêng `sheet_bcn` có Drive: một test so hai bản trên máy chủ Google giả (google_gia.py), kể cả file đổi
 trong lúc đưa → xếp lượt mới; `doc_bia`: một test so hai bản với OCR giả (kết quả cố định theo nội dung ảnh), kể cả bìa
 đổi trong lúc đọc → xếp lượt mới.
@@ -100,9 +100,14 @@ def _dung(phien, kho, tmp_path):
                                tham_so={'sha256': ['1' * 64, '2' * 64, 'khong-phai-sha']}),
         'sheet_bcn_khong_drive': M.Viec(dia_ban_id=db.id, loai='sheet_bcn', tham_so={},
                                         khoa_trung=f'sheet_bcn:{db.id}'),
+        # thân buoc_1 bản Rust (lát 5): tệp TDP của kế hoạch có trong cây tệp nhưng thiếu trong kho → báo lỗi đúng câu
+        # bản Python (KhongChayDuoc), không chạy script
+        'buoc_1_thieu_tep': M.Viec(dia_ban_id=db.id, loai='buoc_1', nguoi_tao_id=nd.id,
+                                   tham_so={'kieu': 'phan_loai', 'dot': 'p1', 'moi': 'dau_vao/excel/tdp.xlsx'}),
     }
     phien.add(M.Tep(sha256='2' * 64, co=3))
-    TDB.ghi(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', '3' * 64, 4)])
+    TDB.ghi(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', '3' * 64, 4),
+                            ('dau_vao/excel/tdp.xlsx', '4' * 64, 4)])
     for sha in ('1' * 64, '2' * 64, '3' * 64):
         f = kho / sha[:2] / sha[2:4] / sha
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -184,6 +189,9 @@ def test_lam_viec_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     assert f".lam_ro_gt/11/{'1' * 64}_nguyen.jpg" not in py['kho']
     assert f".lam_ro_gt/11/{'1' * 64}_khac.png" in py['kho']
     assert 'sheet_bcn_khong_drive' not in viec
+    b1 = viec['buoc_1_thieu_tep']
+    assert (b1['trang_thai'], b1['loi']) == (
+        'loi', 'Máy chủ thiếu tệp tdp.xlsx của địa bàn — đưa file đó lên lại rồi chạy lại Bước 1.')
     assert len(py['theo_doi']) == 2 and len(py['su_kien']) > 10
     for k in py:
         assert rs[k] == py[k], k

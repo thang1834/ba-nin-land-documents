@@ -415,4 +415,4 @@ def test_moi_tuyen_co_trong_bang():
     """Tuyến goi có dòng trong bảng của cửa (tep/mod.rs) — người gộp thêm theo GHI-CHU.md."""
     tep = (GOC / 'rust/crates/may_chu/src/tep/mod.rs').read_text(encoding='utf-8')
     assert '"/api/v1/tho/viec/{id}/goi", goi::goi, true, ghi' in tep
-    assert re.search(r'^mod goi;$', tep, re.M)
+    assert re.search(r'^(pub\(crate\) )?mod goi;$', tep, re.M)  # pub(crate) từ lát buoc_1: viec_nen dùng chung dung_goi_buoc_viec

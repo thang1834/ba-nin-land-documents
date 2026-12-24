@@ -13,6 +13,7 @@
 //!   trung_tam/trien_khai/banin-lich-nen khi `BANIN_LICH_RUST=1` ([`lich_nen`]).
 
 pub mod bao_cao;
+pub mod buoc_1;
 pub mod buoc_2;
 pub mod doc_bia;
 pub mod han_luu;
