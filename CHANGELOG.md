@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá bo góc lịch sử thao tác (#1049, 24/12/2026):
+  `LichSu.vue` bỏ `border-radius: 12px` literal,
+  dùng token `--gtdd-bo-goc-lon` đúng giá trị cũ,
+  không đổi hình sáng/tối, không đổi API/route/schema.
+  Thêm 1 ca Vitest khóa trong `ui-token.test.ts`.
+  PR không kèm dist (workflow dung-dist dựng sau gộp).
+
 - Bản đồ, tab "không có số thửa trong tờ bản đồ"
   (24/12/2026): hết toast "Có lỗi ngoài dự kiến" khi mở ô
   Lọc theo tờ — mục "Tất cả tờ" của `TheCanQuyChu.vue`
