@@ -34,8 +34,38 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   phím 20×5 666 → 314 ms; SQL/lượt gõ ấm admin 7 → 5, người
   thường 8 → 6, lạnh dữ liệu ghép 6 → 4. Thêm test khóa chỉ
   mục từ/fallback hai phía + cập nhật khóa đếm SQL; chi tiết
-  số đo ở `docs/benchmark-tim-chu.md`.
+  số đo ở `docs/benchmark-tim-chu.md`. Kèm sửa
+  `rust/crates/may_chu/bang_py.py` còn trỏ tên cũ sau các
+  đợt đổi tên 106/107 (#1045): `tim._DAU_ROI`/
+  `tim._DUONG_THUA` → `_COMBINING_MARKS`/`_PARCEL_JSONPATH`,
+  `lich_su_doc.AN`/`TEN_DON`/`CHU_DON`/`TEN_KHOA_DON` →
+  `HIDDEN_CELLS`/`APPLICATION_LABELS`/
+  `APPLICATION_VALUE_LABELS`/`APPLICATION_FIELD_LABELS` —
+  nguyên nhân `test_bang_hang_khop_ban_python` đỏ Kiểm
+  nhanh PR này (bảng sinh `bang_py.rs` không đổi giá trị).
 
+- Tên tiếng Anh đợt 107 (#1045, 25/12/2026):
+  `trung_tam/lich_su_doc.py` — định danh nội bộ sang tiếng
+  Anh (alias `MODELS`/`REVIEW`/`VN_TZ`,
+  `HIDDEN_CELLS`/`APPLICATION_LABELS`/
+  `APPLICATION_VALUE_LABELS`/`APPLICATION_FIELD_LABELS`/
+  `VISIBLE_FORM_BRANCHES`/`DATE_RE`/`DATETIME_RE`/
+  `_HAS_VISIBLE_CELL_SQL`/`_EDITED_CELLS_SQL`, `_text`/
+  `_application_text`/`_leaves`/`_application_field_name`/
+  `_application_leaves`/`_application_cells`/
+  `_person_name`/`_timestamp`, tham số/biến `session`/
+  `conditions`/`before_id`/`limit`/`ocr_session`/`table`/
+  `record_code`/`row_code`/`before`/`after`/`column`/
+  `columns`/`formatter`/`batches`/`entry`/`has_more`/
+  `still_present`); test lịch sử API cập nhật `limit=`,
+  selector ánh xạ `lich_su_doc` sang test lịch sử API
+  (glob cũ không khớp file nào). Tên file, hàm/hằng công
+  khai (`cot_ra_soat`/`hien_o`/`cac_o`/`cac_luot`/
+  `dieu_kien_ra_soat`/`o_da_sua`/`dong_da_xoa`/
+  `gia_tri_tho`/`bang_nhau`/`o_cua_lan`/`phan_dong`,
+  `SO_DONG_TRANG`/`CHU_TOI_DA`/`DONG_DA_XOA_TOI_DA`/
+  `BANG_CUA`/`TEN_RA_SOAT`), khóa JSON, tên cột/bảng CSDL,
+  tham số SQL và hành vi đọc lịch sử giữ nguyên.
 - Token hoá bo góc/màu literal còn lại đợt 7 (#1049,
   25/12/2026): bo góc cỡ còn lại trong `ui/web/src`
   (2/3/4/7/10/16px, ô tìm bản đồ 19/20px, viên 999/9999px,
