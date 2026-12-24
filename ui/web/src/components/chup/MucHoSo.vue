@@ -533,7 +533,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .tn-dt__luoi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
-.tn-dt__o { position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; padding: 0; overflow: hidden; border-radius: 6px;
+.tn-dt__o { position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; padding: 0; overflow: hidden; border-radius: var(--gtdd-bo-goc-nho);
   background: var(--ui-bg-muted); touch-action: manipulation; }
 .tn-dt__o img { width: 100%; height: 100%; object-fit: cover; }
 .tn-dt__so { position: absolute; left: 4px; top: 4px; min-width: 20px; padding: 0 5px; border-radius: 10px; background: rgb(0 0 0 / 0.6);

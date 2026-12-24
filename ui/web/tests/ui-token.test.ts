@@ -355,3 +355,40 @@ describe('khung tripod theo token bo góc (#1049)', () => {
     expect(tripod).toContain('border-radius: var(--gtdd-bo-goc);')
   })
 })
+
+// Lát tiếp #1049 đợt 6 (24/12/2026): bo góc literal 6/12 px còn lại trong ui/web/src
+// (ngoài hai file đợt 5 ThanhBenQuanTri/XemHoSo) — 6px sang --gtdd-bo-goc-nho,
+// 12px sang --gtdd-bo-goc-lon đúng giá trị cũ, không đổi hình. Literal khác cỡ
+// (0/2/3/4/7/10/16/19/20px, 50%, 999px, 1.5mm) không thuộc họ token này, giữ nguyên.
+describe('bo góc literal còn lại theo token (#1049 đợt 6)', () => {
+  const lon: [string, string[]][] = [
+    ['main.css (ô số)', ['src', 'assets', 'main.css']],
+    ['MapView', ['src', 'components', 'chung', 'MapView.vue']],
+    ['PrintFrame', ['src', 'components', 'chung', 'PrintFrame.vue']],
+    ['BaoCaoNgay', ['src', 'components', 'tien_do', 'BaoCaoNgay.vue']],
+  ]
+  const nho: [string, string[]][] = [
+    ['MarkdownNhe', ['src', 'components', 'chung', 'MarkdownNhe.vue']],
+    ['SafeMarkdown', ['src', 'components', 'chung', 'SafeMarkdown.vue']],
+    ['MucHoSo', ['src', 'components', 'chup', 'MucHoSo.vue']],
+    ['KhungKy', ['src', 'components', 'nhap_don', 'KhungKy.vue']],
+  ]
+  it('không còn bo góc literal 6/8/12 px, dùng token bo góc lớn/nhỏ', () => {
+    for (const [, phan] of lon) {
+      const ma = doc(...phan)
+      expect(ma).not.toMatch(/border-radius: (6|8|12)px/)
+      expect(ma).toContain('border-radius: var(--gtdd-bo-goc-lon);')
+    }
+    for (const [, phan] of nho) {
+      const ma = doc(...phan)
+      expect(ma).not.toMatch(/border-radius: (6|8|12)px/)
+      expect(ma).toContain('border-radius: var(--gtdd-bo-goc-nho);')
+    }
+  })
+  it('TiepNhanTrungTam dùng cả token lớn (khung chi tiết) lẫn nhỏ (dải ảnh)', () => {
+    const ma = doc('src', 'components', 'tiep_nhan', 'TiepNhanTrungTam.vue')
+    expect(ma).not.toMatch(/border-radius: (6|8|12)px/)
+    expect(ma.match(/border-radius: var\(--gtdd-bo-goc-lon\);/g)).toHaveLength(1)
+    expect(ma.match(/border-radius: var\(--gtdd-bo-goc-nho\);/g)).toHaveLength(1)
+  })
+})

@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá bo góc đợt 6 (#1049, 24/12/2026): 10 bo góc literal
+  6/12px còn lại trong `ui/web/src` (ô số `main.css`, `MapView`,
+  `PrintFrame`, `BaoCaoNgay`, khung chi tiết `TiepNhanTrungTam`
+  sang `--gtdd-bo-goc-lon`; `MarkdownNhe`, `SafeMarkdown`,
+  `MucHoSo`, `KhungKy`, dải ảnh `TiepNhanTrungTam` sang
+  `--gtdd-bo-goc-nho`) đúng giá trị cũ, không đổi hình; hai file
+  đợt 5 (`ThanhBenQuanTri`, `XemHoSo`) không đụng để tránh trùng
+  lát đang chờ gộp. Thêm test khoá trong `ui-token.test.ts`.
 - i18n hộp Ghép điện thoại (#1046, 24/12/2026): chữ của
   `HopGhepDienThoai.vue` (thông báo đã chép liên kết, alt mã
   QR, câu quét mã kèm đếm ngược, mã hết hạn, nút Chép liên

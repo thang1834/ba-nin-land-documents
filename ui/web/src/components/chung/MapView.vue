@@ -59,5 +59,5 @@ defineExpose({
 </template>
 
 <style scoped>
-.gtdd-ban-do { width: 100%; border-radius: 12px; overflow: hidden; background: var(--gtdd-nen-cho); }
+.gtdd-ban-do { width: 100%; border-radius: var(--gtdd-bo-goc-lon); overflow: hidden; background: var(--gtdd-nen-cho); }
 </style>
