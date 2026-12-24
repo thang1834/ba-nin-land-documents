@@ -56,286 +56,286 @@ from dataclasses import dataclass, field
 # (nhưng lượt tạo ra phải ghi nhãn kiểm soát, không tính là lượt thật);
 # cau-hinh VBDLIS cần phiên có quyền xem ở địa bàn. Tuyến A1 chưa xác định
 # đường dẫn đích danh trong #1073 nên cố ý không đưa vào — bổ sung khi rõ.
-TUYEN_CHO_PHEP = (
+ALLOWED_ROUTES = (
     "GET /api/v1/suc-khoe",
     "GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh",
 )
 
-SO_LAN_TOI_DA = 10          # mỗi lần chạy; KT-1 cần ≥20 lượt trải ≥3 ngày, không dồn một lần
-CACH_NHAU_TOI_THIEU = 2.0   # giây giữa hai yêu cầu
-DIEU_KIEN_NGAY = 3
-DIEU_KIEN_LUOT = 20
+MAX_REQUESTS_PER_RUN = 10          # mỗi lần chạy; KT-1 cần ≥20 lượt trải ≥3 ngày, không dồn một lần
+MIN_INTERVAL_SECONDS = 2.0   # giây giữa hai yêu cầu
+REQUIRED_DAYS = 3
+REQUIRED_RUNS = 20
 
-_RE_LECH = re.compile(r"^(\d{4}-\d{2}-\d{2})T[^ ]* .*cửa: LỆCH ([A-Z]+ [^:]+): (.*)$")
-_RE_NHUONG = re.compile(r"^(\d{4}-\d{2}-\d{2})T[^ ]* .*cửa: ([A-Z]+ [^ ]+) nhường Python: (.*)$")
-_RE_CHAM = re.compile(r"^(\d{4}-\d{2}-\d{2})T[^ ]* .*cửa: yêu cầu chậm \d+ ms · ([A-Z]+ [^ ]+) → (\d{3})")
-_RE_CONG_TAC = re.compile(r"^(\d{4}-\d{2}-\d{2})T[^ ]* .*cửa: công tắc: (\d+) tuyến Rust, (\d+) chạy kèm để so, (\d+) về Python")
-
-
-@dataclass
-class ThongKeTuyen:
-    lech: int = 0
-    nhuong: int = 0
-    loi_5xx_ghi_log: int = 0
-    ngay_lech: set = field(default_factory=set)
-    mau_lech: list = field(default_factory=list)
+_RE_MISMATCH = re.compile(r"^(\d{4}-\d{2}-\d{2})T[^ ]* .*cửa: LỆCH ([A-Z]+ [^:]+): (.*)$")
+_RE_YIELD = re.compile(r"^(\d{4}-\d{2}-\d{2})T[^ ]* .*cửa: ([A-Z]+ [^ ]+) nhường Python: (.*)$")
+_RE_SLOW = re.compile(r"^(\d{4}-\d{2}-\d{2})T[^ ]* .*cửa: yêu cầu chậm \d+ ms · ([A-Z]+ [^ ]+) → (\d{3})")
+_RE_SWITCH = re.compile(r"^(\d{4}-\d{2}-\d{2})T[^ ]* .*cửa: công tắc: (\d+) tuyến Rust, (\d+) chạy kèm để so, (\d+) về Python")
 
 
 @dataclass
-class KetQuaDem:
-    theo_tuyen: dict = field(default_factory=lambda: defaultdict(ThongKeTuyen))
-    cong_tac_cuoi: str = ""
-    dong_dau: str = ""
-    dong_cuoi: str = ""
+class RouteStats:
+    mismatches: int = 0
+    yields: int = 0
+    logged_5xx: int = 0
+    mismatch_days: set = field(default_factory=set)
+    mismatch_samples: list = field(default_factory=list)
 
 
-def dem_nhat_ky(dong_list) -> KetQuaDem:
+@dataclass
+class LogCounts:
+    by_route: dict = field(default_factory=lambda: defaultdict(RouteStats))
+    last_switch: str = ""
+    first_line: str = ""
+    last_line: str = ""
+
+
+def count_log(lines) -> LogCounts:
     """Đếm lệch / nhường / 5xx (chỉ phần cửa ghi nhật ký) theo tuyến mẫu ({id})."""
-    kq = KetQuaDem()
-    for dong in dong_list:
-        dong = dong.rstrip("\n")
-        if not dong:
+    counts = LogCounts()
+    for line in lines:
+        line = line.rstrip("\n")
+        if not line:
             continue
-        if not kq.dong_dau:
-            kq.dong_dau = dong[:25]
-        kq.dong_cuoi = dong[:25]
-        if m := _RE_LECH.match(dong):
-            ngay, tuyen, chi_tiet = m.groups()
-            tk = kq.theo_tuyen[tuyen.strip()]
-            tk.lech += 1
-            tk.ngay_lech.add(ngay)
-            if len(tk.mau_lech) < 3:
-                tk.mau_lech.append(f"{ngay} {chi_tiet[:160]}")
-        elif m := _RE_NHUONG.match(dong):
-            kq.theo_tuyen[m.group(2).strip()].nhuong += 1
-        elif m := _RE_CHAM.match(dong):
+        if not counts.first_line:
+            counts.first_line = line[:25]
+        counts.last_line = line[:25]
+        if m := _RE_MISMATCH.match(line):
+            day, route, detail = m.groups()
+            stats = counts.by_route[route.strip()]
+            stats.mismatches += 1
+            stats.mismatch_days.add(day)
+            if len(stats.mismatch_samples) < 3:
+                stats.mismatch_samples.append(f"{day} {detail[:160]}")
+        elif m := _RE_YIELD.match(line):
+            counts.by_route[m.group(2).strip()].yields += 1
+        elif m := _RE_SLOW.match(line):
             if int(m.group(3)) >= 500:
-                kq.theo_tuyen[m.group(2).strip()].loi_5xx_ghi_log += 1
-        elif m := _RE_CONG_TAC.match(dong):
-            kq.cong_tac_cuoi = (
+                counts.by_route[m.group(2).strip()].logged_5xx += 1
+        elif m := _RE_SWITCH.match(line):
+            counts.last_switch = (
                 f"{m.group(1)}: {m.group(2)} tuyến Rust, {m.group(3)} chạy kèm để so, {m.group(4)} về Python"
             )
-    return kq
+    return counts
 
 
-def ket_luan_kt1(tk: ThongKeTuyen, so_luot_so_khop) -> str:
+def kt1_verdict(stats: RouteStats, matched_runs) -> str:
     """Kết luận gate KT-1 cho một tuyến.
 
     `so_luot_so_khop` là số lượt so khớp 0 lệch đã chứng minh được, hoặc None
     khi chưa có số của bộ đếm kt1_so_ngay (--kt1-csv; kết luận đầy đủ ở
-    ket_luan_kt1_csv). Không suy diễn từ số yêu cầu: health-check và yêu cầu
+    kt1_csv_verdict). Không suy diễn từ số yêu cầu: health-check và yêu cầu
     nhường Python đều không phải lượt so khớp.
     """
-    if tk.lech > 0:
-        return f"KHÔNG ĐẠT — còn {tk.lech} lượt LỆCH trong nhật ký"
-    if tk.loi_5xx_ghi_log > 0:
-        return f"KHÔNG ĐẠT — còn {tk.loi_5xx_ghi_log} lỗi 5xx ghi trong nhật ký"
-    if so_luot_so_khop is None:
+    if stats.mismatches > 0:
+        return f"KHÔNG ĐẠT — còn {stats.mismatches} lượt LỆCH trong nhật ký"
+    if stats.logged_5xx > 0:
+        return f"KHÔNG ĐẠT — còn {stats.logged_5xx} lỗi 5xx ghi trong nhật ký"
+    if matched_runs is None:
         return (
             "CHƯA ĐỦ BẰNG CHỨNG — 0 lệch trong nhật ký nhưng chưa có số bộ đếm kt1_so_ngay (--kt1-csv), "
-            f"chưa chứng minh được ≥{DIEU_KIEN_LUOT} lượt / ≥{DIEU_KIEN_NGAY} ngày"
+            f"chưa chứng minh được ≥{REQUIRED_RUNS} lượt / ≥{REQUIRED_DAYS} ngày"
         )
-    if so_luot_so_khop < DIEU_KIEN_LUOT:
-        return f"CHƯA ĐỦ — mới {so_luot_so_khop}/{DIEU_KIEN_LUOT} lượt so khớp"
+    if matched_runs < REQUIRED_RUNS:
+        return f"CHƯA ĐỦ — mới {matched_runs}/{REQUIRED_RUNS} lượt so khớp"
     return "ĐẠT phần lượt so (vẫn cần Walter chốt trước khi thêm dòng rust)"
 
 
-def in_bao_cao(kq: KetQuaDem, so_do: dict | None = None, kt1: dict | None = None) -> str:
-    ra = io.StringIO()
-    print(f"Nhật ký cửa: {kq.dong_dau} … {kq.dong_cuoi}", file=ra)
-    if kq.cong_tac_cuoi:
-        print(f"Công tắc gần nhất: {kq.cong_tac_cuoi}", file=ra)
-    print("Lưu ý: nhật ký chỉ ghi LỆCH/nhường/yêu cầu chậm; lượt khớp lấy từ kt1_so_ngay (--kt1-csv).", file=ra)
+def render_report(counts: LogCounts, request_counts: dict | None = None, kt1: dict | None = None) -> str:
+    out = io.StringIO()
+    print(f"Nhật ký cửa: {counts.first_line} … {counts.last_line}", file=out)
+    if counts.last_switch:
+        print(f"Công tắc gần nhất: {counts.last_switch}", file=out)
+    print("Lưu ý: nhật ký chỉ ghi LỆCH/nhường/yêu cầu chậm; lượt khớp lấy từ kt1_so_ngay (--kt1-csv).", file=out)
     if kt1 is not None:
-        print("Bộ đếm kt1_so_ngay (gate KT-1 theo chuỗi ngày sạch; suc-khoe chỉ tính nguồn kiem_soat):", file=ra)
-        for tuyen in sorted(kt1):
-            print(f"  {tuyen}: {ket_luan_kt1_csv(kt1[tuyen])}", file=ra)
-        for tuyen in TUYEN_CHO_PHEP:
-            if tuyen not in kt1:
-                print(f"  {tuyen}: CHƯA ĐỦ — chưa có hàng nào trong kt1_so_ngay (0/{DIEU_KIEN_LUOT} lượt, 0/{DIEU_KIEN_NGAY} ngày)", file=ra)
-    if so_do:
-        print("Số yêu cầu so_do_tuyen (từ lần cửa khởi động gần nhất, KHÔNG phải số lượt so khớp):", file=ra)
-        for tuyen in sorted(so_do):
-            print(f"  {tuyen}: {so_do[tuyen]}", file=ra)
-    print(f"{'Tuyến':55} {'Lệch':>5} {'Nhường':>7} {'5xx log':>8}  Kết luận KT-1", file=ra)
-    for tuyen in sorted(kq.theo_tuyen, key=lambda t: -kq.theo_tuyen[t].lech):
-        tk = kq.theo_tuyen[tuyen]
-        ket_luan = ket_luan_kt1_csv(kt1[tuyen]) if kt1 and tuyen in kt1 else ket_luan_kt1(tk, None)
-        print(f"{tuyen:55} {tk.lech:>5} {tk.nhuong:>7} {tk.loi_5xx_ghi_log:>8}  {ket_luan}", file=ra)
-        for mau in tk.mau_lech:
-            print(f"    mẫu lệch: {mau}", file=ra)
-    return ra.getvalue()
+        print("Bộ đếm kt1_so_ngay (gate KT-1 theo chuỗi ngày sạch; suc-khoe chỉ tính nguồn kiem_soat):", file=out)
+        for route in sorted(kt1):
+            print(f"  {route}: {kt1_csv_verdict(kt1[route])}", file=out)
+        for route in ALLOWED_ROUTES:
+            if route not in kt1:
+                print(f"  {route}: CHƯA ĐỦ — chưa có hàng nào trong kt1_so_ngay (0/{REQUIRED_RUNS} lượt, 0/{REQUIRED_DAYS} ngày)", file=out)
+    if request_counts:
+        print("Số yêu cầu so_do_tuyen (từ lần cửa khởi động gần nhất, KHÔNG phải số lượt so khớp):", file=out)
+        for route in sorted(request_counts):
+            print(f"  {route}: {request_counts[route]}", file=out)
+    print(f"{'Tuyến':55} {'Lệch':>5} {'Nhường':>7} {'5xx log':>8}  Kết luận KT-1", file=out)
+    for route in sorted(counts.by_route, key=lambda t: -counts.by_route[t].mismatches):
+        stats = counts.by_route[route]
+        verdict = kt1_csv_verdict(kt1[route]) if kt1 and route in kt1 else kt1_verdict(stats, None)
+        print(f"{route:55} {stats.mismatches:>5} {stats.yields:>7} {stats.logged_5xx:>8}  {verdict}", file=out)
+        for sample in stats.mismatch_samples:
+            print(f"    mẫu lệch: {sample}", file=out)
+    return out.getvalue()
 
 
-def _so_khong_am(gia_tri, cot: str) -> int:
+def _non_negative_int(value, column: str) -> int:
     try:
-        so = int(gia_tri or 0)
+        number = int(value or 0)
     except (TypeError, ValueError):
-        raise ValueError(f"Cột {cot} không phải số nguyên: {gia_tri!r}") from None
-    if so < 0:
-        raise ValueError(f"Cột {cot} âm ({so}) — CSV đếm hỏng, không kết luận gate từ số âm.")
-    return so
+        raise ValueError(f"Cột {column} không phải số nguyên: {value!r}") from None
+    if number < 0:
+        raise ValueError(f"Cột {column} âm ({number}) — CSV đếm hỏng, không kết luận gate từ số âm.")
+    return number
 
 
-def doc_so_do_csv(noi_dung: str) -> dict:
+def read_request_counts_csv(content: str) -> dict:
     """CSV xuất từ so_do_tuyen: cột tuyen,so_yeu_cau[,loi_5xx]."""
-    so_do = {}
-    for hang in csv.DictReader(io.StringIO(noi_dung)):
-        tuyen = (hang.get("tuyen") or "").strip()
-        if tuyen:
-            so_do[tuyen] = _so_khong_am(hang.get("so_yeu_cau"), "so_yeu_cau")
-    return so_do
+    request_counts = {}
+    for row in csv.DictReader(io.StringIO(content)):
+        route = (row.get("tuyen") or "").strip()
+        if route:
+            request_counts[route] = _non_negative_int(row.get("so_yeu_cau"), "so_yeu_cau")
+    return request_counts
 
 
 # Tuyến mà hàng nguồn `that` không phải lượt thật (health-check của Caddy 5 giây/lần):
 # gate chỉ tính hàng `kiem_soat` cho các tuyến này.
-TUYEN_CHI_KIEM_SOAT = frozenset({"GET /api/v1/suc-khoe"})
+CONTROLLED_ONLY_ROUTES = frozenset({"GET /api/v1/suc-khoe"})
 
 
-def doc_kt1_csv(noi_dung: str) -> dict:
+def read_kt1_csv(content: str) -> dict:
     """CSV xuất từ kt1_so_ngay: tuyen,ngay,nguon,so_khop,so_lech,so_5xx.
 
     Trả {tuyen: {ngay: (so_khop, so_lech, so_5xx)}} đã gộp nguồn tính vào gate
     (suc-khoe bỏ hàng `that` — health-check; tuyến khác gộp cả hai nguồn).
     """
-    theo_tuyen: dict = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
-    for hang in csv.DictReader(io.StringIO(noi_dung)):
-        tuyen = (hang.get("tuyen") or "").strip()
-        ngay = (hang.get("ngay") or "").strip()
-        nguon = (hang.get("nguon") or "").strip()
-        if not tuyen or not ngay or nguon not in ("that", "kiem_soat"):
+    by_route: dict = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
+    for row in csv.DictReader(io.StringIO(content)):
+        route = (row.get("tuyen") or "").strip()
+        day = (row.get("ngay") or "").strip()
+        source = (row.get("nguon") or "").strip()
+        if not route or not day or source not in ("that", "kiem_soat"):
             continue
         try:
-            date.fromisoformat(ngay)
+            date.fromisoformat(day)
         except ValueError:
-            raise ValueError(f"Cột ngay không phải ngày ISO (YYYY-MM-DD): {ngay!r}") from None
-        if tuyen in TUYEN_CHI_KIEM_SOAT and nguon != "kiem_soat":
+            raise ValueError(f"Cột ngay không phải ngày ISO (YYYY-MM-DD): {day!r}") from None
+        if route in CONTROLLED_ONLY_ROUTES and source != "kiem_soat":
             continue
-        o = theo_tuyen[tuyen][ngay]
-        o[0] += _so_khong_am(hang.get("so_khop"), "so_khop")
-        o[1] += _so_khong_am(hang.get("so_lech"), "so_lech")
-        o[2] += _so_khong_am(hang.get("so_5xx"), "so_5xx")
-    return {t: {n: tuple(v) for n, v in sorted(ngay.items())} for t, ngay in theo_tuyen.items()}
+        cell = by_route[route][day]
+        cell[0] += _non_negative_int(row.get("so_khop"), "so_khop")
+        cell[1] += _non_negative_int(row.get("so_lech"), "so_lech")
+        cell[2] += _non_negative_int(row.get("so_5xx"), "so_5xx")
+    return {t: {n: tuple(v) for n, v in sorted(day.items())} for t, day in by_route.items()}
 
 
-def ket_luan_kt1_csv(theo_ngay: dict) -> str:
+def kt1_csv_verdict(by_day: dict) -> str:
     """Kết luận gate KT-1 từ bộ đếm kt1_so_ngay của một tuyến ({ngay: (khop, lech, 5xx)}).
 
     Chỉ tính chuỗi ngày sạch SAU ngày lệch/5xx gần nhất: một ngày có lệch làm lại
     từ đầu, không kết tội vĩnh viễn; ngày sạch phải có ít nhất một lượt khớp.
     """
-    ngay_sach = []
-    for ngay in sorted(theo_ngay):
-        khop, lech, loi_5xx = theo_ngay[ngay]
-        if lech > 0 or loi_5xx > 0:
-            ngay_sach = []
-        elif khop > 0:
-            ngay_sach.append((ngay, khop))
-    tong_khop = sum(k for _, k in ngay_sach)
-    if tong_khop >= DIEU_KIEN_LUOT and len(ngay_sach) >= DIEU_KIEN_NGAY:
+    clean_days = []
+    for day in sorted(by_day):
+        matched, mismatches, errors_5xx = by_day[day]
+        if mismatches > 0 or errors_5xx > 0:
+            clean_days = []
+        elif matched > 0:
+            clean_days.append((day, matched))
+    total_matched = sum(k for _, k in clean_days)
+    if total_matched >= REQUIRED_RUNS and len(clean_days) >= REQUIRED_DAYS:
         return (
-            f"ĐẠT gate đếm — {tong_khop} lượt khớp / {len(ngay_sach)} ngày sạch "
-            f"({ngay_sach[0][0]}…{ngay_sach[-1][0]}), 0 lệch, 0 5xx (vẫn cần Walter chốt trước khi thêm dòng rust)"
+            f"ĐẠT gate đếm — {total_matched} lượt khớp / {len(clean_days)} ngày sạch "
+            f"({clean_days[0][0]}…{clean_days[-1][0]}), 0 lệch, 0 5xx (vẫn cần Walter chốt trước khi thêm dòng rust)"
         )
     return (
-        f"CHƯA ĐỦ — chuỗi sạch hiện tại {tong_khop}/{DIEU_KIEN_LUOT} lượt khớp, "
-        f"{len(ngay_sach)}/{DIEU_KIEN_NGAY} ngày (kể từ sau ngày lệch/5xx gần nhất)"
+        f"CHƯA ĐỦ — chuỗi sạch hiện tại {total_matched}/{REQUIRED_RUNS} lượt khớp, "
+        f"{len(clean_days)}/{REQUIRED_DAYS} ngày (kể từ sau ngày lệch/5xx gần nhất)"
     )
 
 
-def ke_hoach_tao_luot(goc: str, dia_ban: int | None, so_lan: int) -> list:
+def plan_controlled_runs(base_url: str, locality_id: int | None, runs_per_route: int) -> list:
     """Danh sách URL GET sẽ gọi; chặn cứng ngoài danh sách cho phép."""
-    if not (goc.startswith("https://") or goc.startswith("http://127.0.0.1") or goc.startswith("http://localhost")):
+    if not (base_url.startswith("https://") or base_url.startswith("http://127.0.0.1") or base_url.startswith("http://localhost")):
         raise ValueError("Gốc phải là https:// hoặc localhost — không gọi HTTP thuần ra ngoài.")
-    if so_lan < 1 or so_lan > SO_LAN_TOI_DA:
-        raise ValueError(f"Số lần mỗi tuyến phải trong 1..{SO_LAN_TOI_DA} (KT-1 cần trải ≥{DIEU_KIEN_NGAY} ngày).")
-    duong = ["/api/v1/suc-khoe"]
-    if dia_ban is not None:
-        duong.append(f"/api/v1/dia-ban/{dia_ban}/vbdlis/cau-hinh")
+    if runs_per_route < 1 or runs_per_route > MAX_REQUESTS_PER_RUN:
+        raise ValueError(f"Số lần mỗi tuyến phải trong 1..{MAX_REQUESTS_PER_RUN} (KT-1 cần trải ≥{REQUIRED_DAYS} ngày).")
+    paths = ["/api/v1/suc-khoe"]
+    if locality_id is not None:
+        paths.append(f"/api/v1/dia-ban/{locality_id}/vbdlis/cau-hinh")
     # Trần là tổng số yêu cầu của một lần chạy (không phải mỗi tuyến): 2 tuyến x 10 = 20 là dồn quá mức đã hứa.
-    if len(duong) * so_lan > SO_LAN_TOI_DA:
+    if len(paths) * runs_per_route > MAX_REQUESTS_PER_RUN:
         raise ValueError(
-            f"Tổng {len(duong)} tuyến x {so_lan} lần vượt trần {SO_LAN_TOI_DA} yêu cầu/lần chạy; giảm --so-lan."
+            f"Tổng {len(paths)} tuyến x {runs_per_route} lần vượt trần {MAX_REQUESTS_PER_RUN} yêu cầu/lần chạy; giảm --so-lan."
         )
-    for d in duong:
-        mau = "GET " + re.sub(r"/dia-ban/\d+/", "/dia-ban/{id}/", d)
-        if mau not in TUYEN_CHO_PHEP:
-            raise ValueError(f"Tuyến ngoài danh sách cho phép: {mau}")
-    return [goc.rstrip("/") + d for d in duong for _ in range(so_lan)]
+    for d in paths:
+        sample = "GET " + re.sub(r"/dia-ban/\d+/", "/dia-ban/{id}/", d)
+        if sample not in ALLOWED_ROUTES:
+            raise ValueError(f"Tuyến ngoài danh sách cho phép: {sample}")
+    return [base_url.rstrip("/") + d for d in paths for _ in range(runs_per_route)]
 
 
-def chay_tao_luot(url_list, cookie: str | None, mo_url=None, ngu=time.sleep) -> list:
+def run_controlled(urls, cookie: str | None, opener=None, sleep=time.sleep) -> list:
     """Gọi lần lượt các GET trong kế hoạch; dừng ngay khi mã khác 200.
 
-    Trả danh sách (url, mã). `mo_url` tiêm vào để test không gọi mạng thật.
+    Trả danh sách (url, mã). `opener` tiêm vào để test không gọi mạng thật.
     """
-    if mo_url is None:
-        def mo_url(yeu_cau):  # pragma: no cover - đường mạng thật, test dùng bản giả
-            with urllib.request.urlopen(yeu_cau, timeout=15) as dap:
-                return dap.status
-    ket_qua = []
-    for i, url in enumerate(url_list):
+    if opener is None:
+        def opener(request):  # pragma: no cover - đường mạng thật, test dùng bản giả
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return response.status
+    results = []
+    for i, url in enumerate(urls):
         if i:
-            ngu(CACH_NHAU_TOI_THIEU)
-        yeu_cau = urllib.request.Request(url, method="GET")
-        yeu_cau.add_header("X-Banin-KT1", "so-co-kiem-soat")
+            sleep(MIN_INTERVAL_SECONDS)
+        request = urllib.request.Request(url, method="GET")
+        request.add_header("X-Banin-KT1", "so-co-kiem-soat")
         if cookie:
-            yeu_cau.add_header("Cookie", cookie)
+            request.add_header("Cookie", cookie)
         try:
-            ma = mo_url(yeu_cau)
-        except urllib.error.HTTPError as loi:
+            status = opener(request)
+        except urllib.error.HTTPError as error:
             # urlopen thật ném HTTPError cho 4xx/5xx thay vì trả mã: vẫn ghi mã rồi dừng như mã khác 200.
-            ma = loi.code
+            status = error.code
         except (urllib.error.URLError, TimeoutError, OSError):
-            ma = 0  # không tới được máy chủ: dừng, không gọi tiếp các lượt còn lại
-        ket_qua.append((url, ma))
-        if ma != 200:
+            status = 0  # không tới được máy chủ: dừng, không gọi tiếp các lượt còn lại
+        results.append((url, status))
+        if status != 200:
             break
-    return ket_qua
+    return results
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--nhat-ky", help="Tệp nhật ký cửa (mặc định đọc stdin)")
-    p.add_argument("--so-do-csv", help="Tệp CSV xuất từ so_do_tuyen để đối chiếu")
-    p.add_argument("--kt1-csv", help="Tệp CSV xuất từ kt1_so_ngay (tuyen,ngay,nguon,so_khop,so_lech,so_5xx) để kết luận gate")
-    p.add_argument("--tao-luot", action="store_true", help="In kế hoạch tạo lượt so có kiểm soát (chỉ GET cho phép)")
-    p.add_argument("--chay", action="store_true", help="Gọi thật (cần thêm BANIN_KT1_CHOT=1 — Walter đã chốt)")
-    p.add_argument("--goc", default="https://banin.id.vn", help="Gốc máy chủ")
-    p.add_argument("--dia-ban", type=int, help="ID địa bàn cho tuyến cau-hinh VBDLIS")
-    p.add_argument("--so-lan", type=int, default=5, help=f"Số lần mỗi tuyến (1..{SO_LAN_TOI_DA})")
-    a = p.parse_args(argv)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--nhat-ky", dest="log_path", metavar="NHAT_KY", help="Tệp nhật ký cửa (mặc định đọc stdin)")
+    parser.add_argument("--so-do-csv", dest="request_counts_csv", metavar="SO_DO_CSV", help="Tệp CSV xuất từ so_do_tuyen để đối chiếu")
+    parser.add_argument("--kt1-csv", dest="kt1_csv", metavar="KT1_CSV", help="Tệp CSV xuất từ kt1_so_ngay (tuyen,ngay,nguon,so_khop,so_lech,so_5xx) để kết luận gate")
+    parser.add_argument("--tao-luot", dest="create_runs", action="store_true", help="In kế hoạch tạo lượt so có kiểm soát (chỉ GET cho phép)")
+    parser.add_argument("--chay", dest="run", action="store_true", help="Gọi thật (cần thêm BANIN_KT1_CHOT=1 — Walter đã chốt)")
+    parser.add_argument("--goc", dest="base_url", metavar="GOC", default="https://banin.id.vn", help="Gốc máy chủ")
+    parser.add_argument("--dia-ban", dest="locality_id", metavar="DIA_BAN", type=int, help="ID địa bàn cho tuyến cau-hinh VBDLIS")
+    parser.add_argument("--so-lan", dest="runs_per_route", metavar="SO_LAN", type=int, default=5, help=f"Số lần mỗi tuyến (1..{MAX_REQUESTS_PER_RUN})")
+    args = parser.parse_args(argv)
 
-    if a.tao_luot:
+    if args.create_runs:
         try:
-            ke_hoach = ke_hoach_tao_luot(a.goc, a.dia_ban, a.so_lan)
-        except ValueError as loi:
-            print(f"Từ chối: {loi}", file=sys.stderr)
+            plan = plan_controlled_runs(args.base_url, args.locality_id, args.runs_per_route)
+        except ValueError as error:
+            print(f"Từ chối: {error}", file=sys.stderr)
             return 2
-        print(f"Kế hoạch {len(ke_hoach)} yêu cầu GET (cách nhau ≥{CACH_NHAU_TOI_THIEU:.0f}s, nhãn X-Banin-KT1):")
-        for url in ke_hoach:
+        print(f"Kế hoạch {len(plan)} yêu cầu GET (cách nhau ≥{MIN_INTERVAL_SECONDS:.0f}s, nhãn X-Banin-KT1):")
+        for url in plan:
             print(f"  GET {url}")
-        if not a.chay:
+        if not args.run:
             print("Dry-run: chưa gọi mạng. Gọi thật cần --chay và BANIN_KT1_CHOT=1 (Walter chốt, #1073).")
             return 0
         if os.environ.get("BANIN_KT1_CHOT") != "1":
             print("Từ chối gọi thật: chưa có BANIN_KT1_CHOT=1 (quyết định traffic so có kiểm soát của Walter, #1073).",
                   file=sys.stderr)
             return 2
-        ket_qua = chay_tao_luot(ke_hoach, os.environ.get("BANIN_KT1_COOKIE"))
-        for url, ma in ket_qua:
-            print(f"  {ma} GET {url}")
-        return 0 if all(ma == 200 for _, ma in ket_qua) and len(ket_qua) == len(ke_hoach) else 1
+        results = run_controlled(plan, os.environ.get("BANIN_KT1_COOKIE"))
+        for url, status in results:
+            print(f"  {status} GET {url}")
+        return 0 if all(status == 200 for _, status in results) and len(results) == len(plan) else 1
 
-    dong_list = open(a.nhat_ky, encoding="utf-8") if a.nhat_ky else sys.stdin
-    kq = dem_nhat_ky(dong_list)
+    lines = open(args.log_path, encoding="utf-8") if args.log_path else sys.stdin
+    counts = count_log(lines)
     try:
-        so_do = doc_so_do_csv(open(a.so_do_csv, encoding="utf-8").read()) if a.so_do_csv else None
-        kt1 = doc_kt1_csv(open(a.kt1_csv, encoding="utf-8").read()) if a.kt1_csv else None
-    except ValueError as loi:
-        print(f"Từ chối CSV: {loi}", file=sys.stderr)
+        request_counts = read_request_counts_csv(open(args.request_counts_csv, encoding="utf-8").read()) if args.request_counts_csv else None
+        kt1_counts = read_kt1_csv(open(args.kt1_csv, encoding="utf-8").read()) if args.kt1_csv else None
+    except ValueError as error:
+        print(f"Từ chối CSV: {error}", file=sys.stderr)
         return 2
-    print(in_bao_cao(kq, so_do, kt1), end="")
+    print(render_report(counts, request_counts, kt1_counts), end="")
     return 0
 
 

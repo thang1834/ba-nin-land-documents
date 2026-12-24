@@ -38,9 +38,14 @@ const CHU_TDP: Chu = Chu {
 
 /// ban_do.khoa_thua: khóa tư vấn theo thửa, giữ tới hết giao dịch.
 pub(super) async fn khoa_thua(g: &mut Ghi<'_>, db: i64, ma: &str) -> Kq<()> {
+    khoa_thua_kn(&mut *g.kn, db, ma).await
+}
+
+/// Như [`khoa_thua`] trên kết nối trần (tuyến đồng bộ sheet TDP chạy sau commit, không có `Ghi`).
+pub(super) async fn khoa_thua_kn(kn: &mut sqlx::PgConnection, db: i64, ma: &str) -> Kq<()> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
         .bind(format!("quy_chu:{db}:{ma}"))
-        .execute(&mut *g.kn)
+        .execute(&mut *kn)
         .await?;
     Ok(())
 }
@@ -54,14 +59,30 @@ pub(super) async fn ghi_quy_chu_sua(
     truoc: &[(String, J)],
     sau: &[(String, J)],
 ) -> Kq<()> {
+    ghi_quy_chu_sua_kn(&mut *g.kn, g.ai.nguoi_id, g.ai.thiet_bi_id, db, ma, noi, truoc, sau).await
+}
+
+/// Như [`ghi_quy_chu_sua`] trên kết nối trần (tuyến đồng bộ sheet TDP chạy sau commit, không có `Ghi`):
+/// nhật ký + sự kiện ghi thẳng, cùng câu SQL với `Ghi::nhat_ky_v` / `Ghi::phat_v`.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn ghi_quy_chu_sua_kn(
+    kn: &mut sqlx::PgConnection,
+    nguoi_id: i64,
+    thiet_bi_id: i64,
+    db: i64,
+    ma: &str,
+    noi: [(&'static str, J); 3],
+    truoc: &[(String, J)],
+    sau: &[(String, J)],
+) -> Kq<()> {
     let luc: String =
         sqlx::query_scalar("SELECT to_char((clock_timestamp() AT TIME ZONE 'UTC') + interval '7 hours', 'YYYY-MM-DD HH24:MI:SS')")
-            .fetch_one(&mut *g.kn)
+            .fetch_one(&mut *kn)
             .await?;
     let dong = sqlx::query("SELECT id, gia_tri::text AS gt FROM quy_chu_sua WHERE dia_ban_id = $1 AND ma_to_thua = $2")
         .bind(db)
         .bind(ma)
-        .fetch_optional(&mut *g.kn)
+        .fetch_optional(&mut *kn)
         .await?;
     let (id, cu) = match &dong {
         Some(r) => (
@@ -121,8 +142,8 @@ pub(super) async fn ghi_quy_chu_sua(
                 .bind(db)
                 .bind(ma)
                 .bind(gt)
-                .bind(g.ai.nguoi_id)
-                .execute(&mut *g.kn)
+                .bind(nguoi_id)
+                .execute(&mut *kn)
                 .await?;
         }
         Some(id) => {
@@ -131,8 +152,8 @@ pub(super) async fn ghi_quy_chu_sua(
             )
             .bind(id)
             .bind(gt)
-            .bind(g.ai.nguoi_id)
-            .execute(&mut *g.kn)
+            .bind(nguoi_id)
+            .execute(&mut *kn)
             .await?;
         }
     }
@@ -142,9 +163,29 @@ pub(super) async fn ghi_quy_chu_sua(
         ("ma".into(), J::Chu(ma.into())),
         ("cot".into(), J::Ds(sau.iter().map(|(c, _)| J::Chu(c.as_str().into())).collect())),
     ]))?;
-    g.nhat_ky_v("sua", "quy_chu", Some(ma.to_string()), Some(truoc), Some(sau_j), Some(db))
+    sqlx::query(
+        "INSERT INTO nhat_ky (nguoi_dung_id, thiet_bi_id, dia_ban_id, hanh_dong, doi_tuong, doi_tuong_id, truoc, sau)
+         VALUES ($1, $2, $3, 'sua', 'quy_chu', $4, $5::jsonb, $6::jsonb)",
+    )
+    .bind(nguoi_id)
+    .bind(thiet_bi_id)
+    .bind(db)
+    .bind(ma)
+    .bind(truoc)
+    .bind(sau_j)
+    .execute(&mut *kn)
+    .await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(super::KHOA_SU_KIEN)
+        .execute(&mut *kn)
         .await?;
-    g.phat_v("sua", "quy_chu", ma, db, sk).await
+    sqlx::query("INSERT INTO su_kien (dia_ban_id, loai, doi_tuong, doi_tuong_id, du_lieu) VALUES ($1, 'sua', 'quy_chu', $2, $3::jsonb)")
+        .bind(db)
+        .bind(ma)
+        .bind(sk)
+        .execute(&mut *kn)
+        .await?;
+    Ok(())
 }
 
 /// `bool(v)` của giá trị JSON đơn (dict / danh sách tính riêng ở nơi gọi).

@@ -125,8 +125,8 @@ def ghi_bieu_1(duong, dl):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = dl.sheet
-    for khoa, tieu_de in (('ma', da_lam.COT_MA), ('chu', da_lam.COT_CHU), ('to', da_lam.COT_TO_BDDC), ('thua', da_lam.COT_THUA_BDDC),
-                          ('dia_chi', da_lam.COT_DIA_CHI)):
+    for khoa, tieu_de in (('ma', da_lam.CODE_COLUMN), ('chu', da_lam.OWNER_COLUMN), ('to', da_lam.MAP_SHEET_COLUMN), ('thua', da_lam.PARCEL_COLUMN),
+                          ('dia_chi', da_lam.ADDRESS_COLUMN)):
         ws.cell(1, COT_BIEU_1[khoa]).value = tieu_de
     for dong, d in sorted(theo_dong.items()):
         to, _, thua = (d['to_thua'] or '').partition('_')

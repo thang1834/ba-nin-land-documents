@@ -1,19 +1,23 @@
-"""CLI xuất file dữ liệu nạp extension VBDLIS (Giai đoạn 2).
+"""CLI exporting the data files loaded by the VBDLIS extension (Phase 2).
 
-Chạy trên máy quản trị (không phải trên máy chủ trung tâm — dữ liệu đợt làm việc nằm trên máy thợ):
+Runs on the admin machine (not the central server — batch data lives on the worker machine):
 
     python -X utf8 scripts/vbdlis_xuat_du_lieu.py --tu-json ds.json --cau-hinh cau-hinh.json \\
         --dot "Cam Ly 01-12" --phan 2 --ra "chay tool Cam Ly 01-12"
 
-- `--tu-json`: file JSON danh sách TB, đúng hình dạng skill dùng (`trung_tam/vbdlis_xuat_du_lieu.py`).
-- `--cau-hinh`: file JSON cấu hình VBDLIS của địa bàn (lấy từ `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh`,
-  trường `cau_hinh` trong đó) — không hard-code xã trong code.
-- `--da-xuat` (tùy chọn): JSON chống trùng các đợt trước, `{'tb': [...], 'cccd_thua': [[cccd, [[to, thua], ...]]]}`.
-- Ra: `du-lieu-<đợt>-Phan-k.csv` từng phần + `danh-sach-<đợt>.csv` + `khong-xuat-<đợt>.csv`.
+- `--tu-json`: JSON list of notices (TB), in the shape the skill uses
+  (`trung_tam/vbdlis_xuat_du_lieu.py`).
+- `--cau-hinh`: JSON VBDLIS configuration for the locality (from
+  `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh`, its `cau_hinh` field) — no commune is hard-coded.
+- `--da-xuat` (optional): de-duplication JSON from earlier batches,
+  `{'tb': [...], 'cccd_thua': [[cccd, [[to, thua], ...]]]}`.
+- Output: `du-lieu-<batch>-Phan-k.csv` per part + `danh-sach-<batch>.csv` +
+  `khong-xuat-<batch>.csv`.
 
-Thoát 2 khi không có TB nào xuất được; in bảng từng phần (số TB / số thửa) và TB không xuất + lý do.
-Thư mục `TB <số>/` chứa TBXN + DDK đã ký chỉ làm được khi có file ký số — exporter này không tự
-tìm file ký số; xem `docs/vbdlis-xuat-du-lieu.md` mục "Cần xem".
+Exits 2 when no notice can be exported; prints a per-part table (notices / parcels) and the
+notices that were not exported with their reasons. The `TB <number>/` folders holding signed
+TBXN + DDK files can only be built once the signed files exist — this exporter does not look
+for signed files itself; see `docs/vbdlis-xuat-du-lieu.md`, "Cần xem" section.
 """
 
 import argparse
@@ -27,32 +31,39 @@ from trung_tam.vbdlis_xuat_du_lieu import xuat_dot
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='Xuất file CSV nạp extension VBDLIS (Giai đoạn 2).')
-    ap.add_argument('--tu-json', required=True, help='file JSON danh sách TB (hình dạng skill)')
-    ap.add_argument('--cau-hinh', required=True, help='file JSON cấu hình VBDLIS của địa bàn')
-    ap.add_argument('--dot', required=True, help='tên đợt (ghép vào tên file sau khi làm sạch: bỏ dấu, khoảng trắng thành -, docs/quy-uoc-ten-file.md)')
-    ap.add_argument('--phan', type=int, default=1, help='số phần chia (cân theo số thửa)')
-    ap.add_argument('--ra', required=True, help='thư mục ra')
-    ap.add_argument('--da-xuat', help='file JSON chống trùng các đợt trước (tùy chọn)')
-    ns = ap.parse_args(argv)
+    parser = argparse.ArgumentParser(description='Xuất file CSV nạp extension VBDLIS (Giai đoạn 2).')
+    parser.add_argument('--tu-json', dest='notices_json', metavar='TU_JSON', required=True,
+                        help='file JSON danh sách TB (hình dạng skill)')
+    parser.add_argument('--cau-hinh', dest='config_json', metavar='CAU_HINH', required=True,
+                        help='file JSON cấu hình VBDLIS của địa bàn')
+    parser.add_argument('--dot', dest='batch_name', metavar='DOT', required=True,
+                        help='tên đợt (ghép vào tên file sau khi làm sạch: bỏ dấu, khoảng trắng thành -, docs/quy-uoc-ten-file.md)')
+    parser.add_argument('--phan', dest='part_count', metavar='PHAN', type=int, default=1,
+                        help='số phần chia (cân theo số thửa)')
+    parser.add_argument('--ra', dest='output_dir', metavar='RA', required=True, help='thư mục ra')
+    parser.add_argument('--da-xuat', dest='exported_json', metavar='DA_XUAT',
+                        help='file JSON chống trùng các đợt trước (tùy chọn)')
+    args = parser.parse_args(argv)
 
-    ds_tb = json.loads(Path(ns.tu_json).read_text(encoding='utf-8'))
-    cau_hinh = json.loads(Path(ns.cau_hinh).read_text(encoding='utf-8'))
-    if isinstance(cau_hinh, dict) and 'cau_hinh' in cau_hinh:   # chấp nhận cả trả lời GET nguyên vẹn
-        cau_hinh = cau_hinh['cau_hinh']
-    da_xuat = json.loads(Path(ns.da_xuat).read_text(encoding='utf-8')) if ns.da_xuat else None
+    notices = json.loads(Path(args.notices_json).read_text(encoding='utf-8'))
+    config = json.loads(Path(args.config_json).read_text(encoding='utf-8'))
+    if isinstance(config, dict) and 'cau_hinh' in config:   # accept the full GET response too
+        config = config['cau_hinh']
+    already_exported = (json.loads(Path(args.exported_json).read_text(encoding='utf-8'))
+                        if args.exported_json else None)
     try:
-        bao_cao = xuat_dot(ds_tb, cau_hinh, ns.dot, ns.phan, ns.ra, da_xuat)
-    except ValueError as e:
-        print(f'Lỗi: {e}', file=sys.stderr)
+        report = xuat_dot(notices, config, args.batch_name, args.part_count, args.output_dir,
+                          already_exported)
+    except ValueError as error:
+        print(f'Lỗi: {error}', file=sys.stderr)
         return 2
-    print(f"Đợt {bao_cao['dot']}: {bao_cao['so_tb']} TB, {bao_cao['so_thua']} thửa, "
-          f"{bao_cao['so_tb_khong_xuat']} TB không xuất")
-    for p in bao_cao['phan']:
-        print(f"  Phần {p['phan']}: {p['tep']} — {p['so_tb']} TB, {p['so_thua']} thửa")
-    print(f"  Danh sách: {bao_cao['danh_sach']} — TB không xuất: {bao_cao['khong_xuat']}")
-    for k in bao_cao['tb_khong_xuat']:
-        print(f"  Không xuất TB {k['tb']}: {k['ly_do']}")
+    print(f"Đợt {report['dot']}: {report['so_tb']} TB, {report['so_thua']} thửa, "
+          f"{report['so_tb_khong_xuat']} TB không xuất")
+    for part in report['phan']:
+        print(f"  Phần {part['phan']}: {part['tep']} — {part['so_tb']} TB, {part['so_thua']} thửa")
+    print(f"  Danh sách: {report['danh_sach']} — TB không xuất: {report['khong_xuat']}")
+    for skipped in report['tb_khong_xuat']:
+        print(f"  Không xuất TB {skipped['tb']}: {skipped['ly_do']}")
     return 0
 
 

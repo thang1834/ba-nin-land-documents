@@ -372,7 +372,7 @@ def test_kich_ban_viec_trung_python(may):
 
 # ------------------------------------------------------------------------------------------------------------ tranh việc đồng thời
 def _nhan(goc, chuoi, than):
-    return httpx.post(f'{goc}/api/v1/viec/nhan', headers={**so_cua.CUNG_HOST, 'Authorization': f'Bearer {chuoi}'}, json=than, timeout=60)
+    return http_that.goi('POST', f'{goc}/api/v1/viec/nhan', headers={**so_cua.CUNG_HOST, 'Authorization': f'Bearer {chuoi}'}, json=than, timeout=60)
 
 
 def test_nhieu_may_tho_cung_nhan_mot_viec(may):
@@ -484,7 +484,7 @@ def test_gia_han_va_bao_xong_cung_luc(may):
 
         def gui(duoi, than):
             rao.wait()
-            kq.append((duoi, httpx.post(f'{may.cua.goc}{duoi}', headers=h, json=than, timeout=60)))
+            kq.append((duoi, http_that.goi('POST', f'{may.cua.goc}{duoi}', headers=h, json=than, timeout=60)))
         ds = [threading.Thread(target=gui, args=(f'/api/v1/viec/{j}/gia-han', {'lan_nhan': 1, 'tien_do': i})) for i in range(4)]
         ds += [threading.Thread(target=gui, args=(f'/api/v1/tho/viec/{j}/nhat-ky', {'lan_nhan': 1, 'dau': 1 + i, 'dong': [f'd{i}']}))
                for i in range(4)]
@@ -658,8 +658,8 @@ def test_nhieu_nguoi_nghe_thu_tu_va_mot_lan_sau_ghi_rust(may):
         h = {**so_cua.CUNG_HOST, **c['h']['tho_a']}
         for _ in range(4):
             v = _nhan(may.cua.goc, c['chuoi']['tho_a'], {'loai': ['nghe']}).json()['viec']
-            assert httpx.post(f'{may.cua.goc}/api/v1/viec/{v["id"]}/gia-han', headers=h, json={'lan_nhan': 1, 'tien_do': 50}).status_code == 200
-            assert httpx.post(f'{may.cua.goc}/api/v1/viec/{v["id"]}/xong', headers=h, json={'lan_nhan': 1}).status_code == 200
+            assert http_that.goi('POST', f'{may.cua.goc}/api/v1/viec/{v["id"]}/gia-han', headers=h, json={'lan_nhan': 1, 'tien_do': 50}).status_code == 200
+            assert http_that.goi('POST', f'{may.cua.goc}/api/v1/viec/{v["id"]}/xong', headers=h, json={'lan_nhan': 1}).status_code == 200
         time.sleep(3)
         nhan = {}
         for a, s in ds:
@@ -685,7 +685,7 @@ def _goi(m, ben, chuoi, duong, than, khoa=None):
     if khoa is not None:
         h['Idempotency-Key'] = khoa
     goc = m.cua.goc if ben == 'rs' else m.py_goc
-    return httpx.post(f'{goc}{duong}', headers=h, json=than, timeout=60)
+    return http_that.goi('POST', f'{goc}{duong}', headers=h, json=than, timeout=60)
 
 
 def _cung_luc(viec):

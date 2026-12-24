@@ -77,7 +77,7 @@ def nhieu_to(id_: int, so_to: str = Query(..., max_length=2000), cach: str = Que
 
 @router.get('/can-quy-chu')
 def can_quy_chu(id_: int, cach: str = Query('', max_length=20), tdp: str = TDP, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    return BDT.can_quy_chu(phien, _db(phien, ai, id_), cach, tdp)
+    return _tho(BDT.can_quy_chu(phien, _db(phien, ai, id_), cach, tdp))
 
 
 @router.get('/tim-chu')

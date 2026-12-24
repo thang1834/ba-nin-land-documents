@@ -28,7 +28,7 @@ NGUON = 'Nhà nước công nhận quyền sử dụng đất như Nhà nước 
 @pytest.fixture(scope='module')
 def m():
     ten = 'banin_loi.dll' if os.name == 'nt' else 'libbanin_loi.dylib' if sys.platform == 'darwin' else 'libbanin_loi.so'
-    ung = [os.environ.get(loi_rust.BIEN_TEP)]
+    ung = [os.environ.get(loi_rust.ENV_FILE)]
     ung += [Path(g) / 'release' / ten for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g]
     tep = next((str(u) for u in ung if u and os.path.isfile(u)), None)
     mod = loi_rust.nap(tep) if tep else None
@@ -282,7 +282,7 @@ def _so(gia_tri):
 
 
 def test_chon_ghi(tmp_path, monkeypatch, caplog):
-    monkeypatch.setattr(loi_rust, 'LECH', type(loi_rust.LECH)())
+    monkeypatch.setattr(loi_rust, 'DIFFS', type(loi_rust.DIFFS)())
     caplog.set_level(logging.INFO, logger='loi_rust')
 
     def ham(gt, ra):
@@ -299,11 +299,11 @@ def test_chon_ghi(tmp_path, monkeypatch, caplog):
     assert loi_rust.chon_ghi('ghi', goi, _Gia, '0')(ham) is ham
     f = loi_rust.chon_ghi('ghi', goi, _Gia, 'so')(ham)
     for gt, lech in (('giống', 0), ('nhường', 0), ('hỏng', 0), ('lệch', 1), ('lệch kết quả', 1)):
-        loi_rust.LECH.clear()
+        loi_rust.DIFFS.clear()
         ra = tmp_path / f'{gt}.xlsx'
         assert f(gt, ra) == (ra, {'n': 1})
         assert openpyxl.load_workbook(ra).active['A1'].value == gt          # bản Python là bản trả về
-        assert loi_rust.LECH['ghi'] == lech
+        assert loi_rust.DIFFS['ghi'] == lech
     assert 'bí mật' not in caplog.text and 'không so được' in caplog.text and 'lệch bản Python: ghi, 1 chỗ' in caplog.text
     g = loi_rust.chon_ghi('ghi', goi, _Gia, '1')(ham)
     assert g('lệch kết quả', tmp_path / '1.xlsx') == (tmp_path / '1.xlsx', {'n': 2})
@@ -322,7 +322,7 @@ def test_write_report_chon_ban(m, tmp_path, monkeypatch):
     openpyxl.Workbook().save(tmp_path / 'mau.xlsx')
     with pytest.raises(SystemExit, match='Mẫu không đạt'):
         f(tmp_path / 'mau.xlsx', rows, tmp_path / 'b.xlsx', 'p', stats, cd)
-    monkeypatch.setattr(loi_rust, 'LECH', type(loi_rust.LECH)())
+    monkeypatch.setattr(loi_rust, 'DIFFS', type(loi_rust.DIFFS)())
     s = loi_rust.chon_ghi('ghi_bao_cao_5', E._ban_rust, m, 'so')(goc)
     s(config.EXCEL_OCR_TEMPLATE, rows, tmp_path / 'c.xlsx', 'p', stats, cd)
-    assert not loi_rust.LECH
+    assert not loi_rust.DIFFS

@@ -283,8 +283,9 @@ def xuat_csv_tien_do_vbdlis(id_: int, dot: str = Query(pattern=r'^[A-Za-z0-9._-]
     VBDLIS: UTF-8 BOM (Excel Windows đọc đúng tiếng Việt), CRLF, quote ô chứa dấu phẩy/nháy/xuống dòng và trung
     hòa ô bắt đầu bằng `= + - @` (chống chạy công thức khi mở bằng Excel). Đợt chưa có TB nào → file chỉ có
     dòng tiêu đề. Tên file kèm ngày/giờ ISO cuối tên theo quy ước file máy đọc (#1041,
-    docs/quy-uoc-ten-file.md) để không lẫn bản cũ trong thư mục Downloads. Tuyến Python, chưa có bản Rust,
-    không bật gì trên production."""
+    docs/quy-uoc-ten-file.md) để không lẫn bản cũ trong thư mục Downloads. Bản Rust ở
+    `tuyen_ghi/vbdlis_tien_do.rs` (24/12/2026), chỉ bật bằng dòng đích danh trong file công tắc
+    (`CHI_DICH_DANH`) — chưa bật gì trên production."""
     kiem_quyen(phien, ai, _dia_ban(phien, id_).id, 'xem')
     hang = [{'dia_ban_id': id_, 'dot': dot, **{k: (v if v is not None else '') for k, v in _ra_tien_do(r).items()}}
             for r in _hang_tien_do_vbdlis(phien, id_, dot, trang_thai)]

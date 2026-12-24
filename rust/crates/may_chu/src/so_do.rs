@@ -4,7 +4,9 @@
 //! `20261207_25a9fd3e1aa9_so_do_postgresql.py`), không giữ theo tiến trình như bản Python nữa (người dùng chốt 07/12/2026).
 //!
 //! - Đếm trong bộ nhớ (khởi động lại cửa là về 0, như bản Python); ghi (flush) xuống CSDL mỗi 60 giây (`GHI_GIAY`, như
-//!   `quan_sat.GHI_TEP_GIAY`), khi tuyến `so-do` đọc (trừ chế độ `so`), và khi tắt êm (cố gắng lần cuối). Ghi hỏng chỉ ghi nhật ký,
+//!   `quan_sat.GHI_TEP_GIAY`) và khi tắt êm (cố gắng lần cuối). Tuyến `so-do` đọc thẳng ảnh trong bộ nhớ, không ghi
+//!   xuống rồi đọc lại trong đường yêu cầu (#1052: ghi đồng bộ + mượn thêm kết nối bể + chờ `khoa_ghi` làm tuyến đọc
+//!   chậm theo tải CSDL, chạm timeout 5000 ms của khách test trên Kiểm nhanh). Ghi hỏng chỉ ghi nhật ký,
 //!   không làm hỏng yêu cầu.
 //! - Khởi động: xóa hết các hàng cũ (tiến trình mới đếm lại từ đầu — `banin-van-hanh kiem-tra` nhận ra tiến trình bằng pid + tu_luc).
 //! - Số yêu cầu bị từ chối vì hết chỗ (`tu_choi`): bản Python đếm 503 `qua_tai` của cổng phiên CSDL; cửa không có cổng đó — đếm lần
@@ -16,7 +18,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, SecondsFormat};
-use sqlx::Row;
 use sqlx::postgres::PgPool;
 
 use crate::ghi;
@@ -33,11 +34,11 @@ const KHOA_CHINH: &str = "chinh";
 #[derive(Clone, Copy, Default)]
 // pub vì SoDo::anh (pub) trả về Dong.
 pub struct Dong {
-    so: u64,
-    loi_5xx: u64,
-    cham: u64,
-    tong_ms: f64,
-    lon_nhat_ms: f64,
+    pub(crate) so: u64,
+    pub(crate) loi_5xx: u64,
+    pub(crate) cham: u64,
+    pub(crate) tong_ms: f64,
+    pub(crate) lon_nhat_ms: f64,
 }
 
 /// Số đo của tiến trình cửa từ lúc khởi động.
@@ -136,10 +137,10 @@ impl SoDo {
                 .bind(self.tu_luc)
                 .execute(&mut *gd)
                 .await?;
-            // Một câu INSERT cho mọi mẫu tuyến (UNNEST) thay vì một câu cho mỗi dòng: mỗi lần đọc
-            // so-do đều ghi xuống đồng bộ trong lúc giữ khoa_ghi, và số mẫu tuyến lên tới vài trăm —
-            // ghi từng dòng là vài trăm vòng đi-về CSDL nối tiếp trong giao dịch, trên máy chạy CI
-            // đang tải (4 worker xdist) đủ chậm để chạm ngưỡng timeout của test so-do-viec (#1052).
+            // Một câu INSERT cho mọi mẫu tuyến (UNNEST) thay vì một câu cho mỗi dòng: số mẫu tuyến
+            // lên tới vài trăm, ghi từng dòng là vài trăm vòng đi-về CSDL nối tiếp trong giao dịch
+            // trong lúc giữ khoa_ghi (#1052; nay chỉ ghi định kỳ 60 giây / lúc tắt êm, tuyến đọc
+            // so-do không còn ghi đồng bộ nữa).
             if !ds.is_empty() {
                 let (tuyen, so, loi_5xx, cham, tong_ms, lon_nhat_ms) = mang_ghi(&ds);
                 sqlx::query(
@@ -236,40 +237,6 @@ fn cat_so_0_cuoi_phan_le(s: &str) -> String {
 /// đã dùng — rồi đọc lại thành f64.
 pub fn lam_tron_1(x: f64) -> f64 {
     format!("{x:.1}").parse().unwrap_or(x)
-}
-
-/// Hàng của `so_do_meta` (khoa `chinh`) + các dòng `so_do_tuyen` của tiến trình đó → (pid, tu_luc, tu_choi, [(tuyen, so, 5xx, cham,
-/// tong_ms, lon_nhat_ms)]). Bảng chưa có (42P01) hay lỗi khác → lỗi CSDL để tuyến nhường Python.
-pub async fn doc(be: &PgPool, so_do: &SoDo) -> crate::loi_api::Kq<(i64, f64, i64, Vec<(String, i64, i64, i64, f64, f64)>)> {
-    let mut kn = crate::csdl::lay(be, so_do).await?;
-    let meta = sqlx::query("SELECT pid, tu_luc, tu_choi FROM so_do_meta WHERE khoa = $1")
-        .bind(KHOA_CHINH)
-        .fetch_optional(&mut *kn)
-        .await?;
-    let (pid, tu_luc, tu_choi) = match meta {
-        Some(r) => (i64::from(r.try_get::<i32, _>("pid")?), r.try_get("tu_luc")?, r.try_get("tu_choi")?),
-        None => (i32::try_from(std::process::id()).unwrap_or(i32::MAX) as i64, 0.0, 0),
-    };
-    let dong = sqlx::query(
-        "SELECT tuyen, so_yeu_cau, loi_5xx, cham, tong_ms, lon_nhat_ms FROM so_do_tuyen
-         WHERE tu_luc = $1 ORDER BY tong_ms DESC, tuyen ASC",
-    )
-    .bind(tu_luc)
-    .fetch_all(&mut *kn)
-    .await?
-    .iter()
-    .map(|r| {
-        Ok((
-            r.try_get("tuyen")?,
-            r.try_get("so_yeu_cau")?,
-            r.try_get("loi_5xx")?,
-            r.try_get("cham")?,
-            r.try_get("tong_ms")?,
-            r.try_get("lon_nhat_ms")?,
-        ))
-    })
-    .collect::<crate::loi_api::Kq<Vec<_>>>()?;
-    Ok((pid, tu_luc, tu_choi, dong))
 }
 
 #[cfg(test)]

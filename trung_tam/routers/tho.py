@@ -683,7 +683,7 @@ def google_sheet_phan_loai(id_: int, vao: PhienVao, request: Request, ai: NguoiH
 
     def lam():
         dr, id_s = _sheet_phan_loai(request, phien, db, dot)
-        return id_s, BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, ai.nguoi.email, gui_thu=False)
+        return id_s, BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, ai.nguoi.email, send_mail=False)
     id_s, moi = _goi_drive_pl(lam)
     if moi:
         nhat_ky.ghi(phien, ai, 'them', 'phan_loai_chia_se', id_, sau={'phien': dot, 'email': ai.nguoi.email, 'tu_mo': True}, dia_ban_id=id_)
@@ -746,7 +746,7 @@ def them_chia_se_phan_loai(id_: int, dot: str, than: ChiaSePhanLoai, request: Re
 
     def lam():
         dr, id_s = _sheet_phan_loai(request, phien, db, dot)
-        return BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, email, gui_thu=True)
+        return BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, email, send_mail=True)
     if not _goi_drive_pl(lam):
         return {'cau': f'{email} đã xem được Google Sheet này.'}
     nhat_ky.ghi(phien, ai, 'them', 'phan_loai_chia_se', id_, sau={'phien': dot, 'email': email}, dia_ban_id=id_)

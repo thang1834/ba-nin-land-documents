@@ -28,7 +28,7 @@ SCRIPT = {'buoc-0': '0_kiem_tra.py', 'buoc-1': '1_process_land_data.py', 'tinh-t
 
 
 def nhi_phan():
-    ung = [os.environ.get(lenh_rust.BIEN_TEP)]
+    ung = [os.environ.get(lenh_rust.ENV_FILE)]
     ung += [Path(g) / k / TEN for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g for k in ('release', 'debug')]
     return next((str(u) for u in ung if u and os.path.isfile(u)), None)
 
@@ -44,24 +44,24 @@ def test_chon_ban(monkeypatch, tmp_path, caplog):
 
     def lenh(script='scripts/0_kiem_tra.py'):
         return lenh_rust.lenh(Path(script), ['--dot', 'a b'], 'py')
-    monkeypatch.delenv(lenh_rust.BIEN, raising=False)
-    monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tep))
+    monkeypatch.delenv(lenh_rust.ENV_NAME, raising=False)
+    monkeypatch.setenv(lenh_rust.ENV_FILE, str(tep))
     assert lenh() == py and lenh_rust.lenh('x.py', [])[0] == sys.executable       # mặc định: Python
     for bat in ('buoc-0', ' buoc-1, buoc-0', 'tinh-trang buoc-0'):
-        monkeypatch.setenv(lenh_rust.BIEN, bat)
+        monkeypatch.setenv(lenh_rust.ENV_NAME, bat)
         assert lenh() == [str(tep), 'buoc-0', '--dot', 'a b']
         assert lenh('scripts/5_export_ocr_report.py')[0] == 'py'                  # buoc-5 chưa bật
-    monkeypatch.setenv(lenh_rust.BIEN, 'buoc-1, buoc-0')                           # lệnh có thể nhường: qua lớp bọc
+    monkeypatch.setenv(lenh_rust.ENV_NAME, 'buoc-1, buoc-0')                           # lệnh có thể nhường: qua lớp bọc
     b1 = Path('scripts/1_process_land_data.py')
     assert lenh_rust.lenh(b1, ['--moi', 'a b'], 'py') == ['py', '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), str(tep), 'buoc-1',
                                                           str(b1), '--moi', 'a b']
-    monkeypatch.setenv(lenh_rust.BIEN, 'buoc-5 buoc')
+    monkeypatch.setenv(lenh_rust.ENV_NAME, 'buoc-5 buoc')
     assert lenh() == py
     # buoc-5 cũng qua lớp bọc
     assert lenh('scripts/5_export_ocr_report.py') == ['py', '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), str(tep), 'buoc-5',
                                                       str(Path('scripts/5_export_ocr_report.py')), '--dot', 'a b']
-    monkeypatch.setenv(lenh_rust.BIEN, 'buoc-0')
-    monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tmp_path / 'khong_co'))
+    monkeypatch.setenv(lenh_rust.ENV_NAME, 'buoc-0')
+    monkeypatch.setenv(lenh_rust.ENV_FILE, str(tmp_path / 'khong_co'))
     assert lenh() == py and 'chạy bản Python' in caplog.text
 
 
@@ -316,8 +316,8 @@ def test_buoc_1_nhuong_chay_python(tmp_path, monkeypatch):
     ma, dong, _ = chay([nhi_phan(), 'buoc-1'], tmp_path, tham('rs'), BANIN_LENH_NHUONG=str(nk))
     assert (ma, dong) == (lenh_rust.MA_NHUONG, []) and not (tmp_path / 'rs/PHAN_LOAI_DAT.xlsx').exists()
     assert nk.read_text(encoding='utf-8').startswith('buoc-1' + chr(9))
-    monkeypatch.setenv(lenh_rust.BIEN, 'buoc-1')
-    monkeypatch.setenv(lenh_rust.BIEN_TEP, nhi_phan())
+    monkeypatch.setenv(lenh_rust.ENV_NAME, 'buoc-1')
+    monkeypatch.setenv(lenh_rust.ENV_FILE, nhi_phan())
     boc = chay(lenh_rust.lenh(GOC / 'scripts' / SCRIPT['buoc-1'], []), tmp_path, tham('boc'))
     py = chay(lenh_py('buoc-1'), tmp_path, tham('py'))
     assert boc[0] == py[0] == 0 and [x.replace('boc', 'py') for x in boc[1]] == py[1]
@@ -397,8 +397,8 @@ def test_chay_lenh_tu_pythonw_khong_bat_cua_so(monkeypatch, tmp_path):
     tep = tmp_path / TEN
     tep.write_bytes(b'')
     goi = []
-    monkeypatch.setenv(lenh_rust.BIEN, 'don-cu')
-    monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tep))
+    monkeypatch.setenv(lenh_rust.ENV_NAME, 'don-cu')
+    monkeypatch.setenv(lenh_rust.ENV_FILE, str(tep))
     monkeypatch.setattr(lenh_rust.subprocess, 'run', lambda *a, **k: goi.append(k) or subprocess.CompletedProcess(a, 0))
     for exe, co in (('pythonw.exe', os.name == 'nt'), ('python.exe', False)):
         monkeypatch.setattr(lenh_rust.sys, 'executable', str(tmp_path / exe))

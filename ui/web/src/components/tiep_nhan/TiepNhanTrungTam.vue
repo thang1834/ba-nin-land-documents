@@ -824,6 +824,6 @@ const nhanTrang = computed(() => {
   background: var(--ui-bg-muted); }
 .tn-dai__o img { width: 100%; height: 100%; object-fit: cover; }
 .tn-dai__o span { position: absolute; inset: auto 0 0; padding: 1px 0; background: rgb(0 0 0 / .55); color: #fff; font-size: 12px; text-align: center; }
-.tn-dai__o.canh-bao { border-color: #f59e0b; }
+.tn-dai__o.canh-bao { border-color: var(--gtdd-mau-canh-vang); }
 .tn-dai__o.chon { border-color: var(--gtdd-chinh); }
 </style>

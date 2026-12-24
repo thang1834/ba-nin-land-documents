@@ -120,7 +120,7 @@ def _dung_sau_khi_chuyen(cfg, monkeypatch, tmp_path, doi_dia_ban):
         cfg.dat_dia_ban('t/p', root=root, root_mau=mau)                   # người dùng đổi địa bàn ở thanh bên
     goi = []
     monkeypatch.setattr(subprocess, 'run', _gia_run(goi))
-    ngam.dung()
+    ngam.stop()
     return [c[2] for c in goi if c[0] == 'taskkill']
 
 

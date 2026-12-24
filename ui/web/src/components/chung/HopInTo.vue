@@ -3,13 +3,15 @@
 // chọn, thửa + nhãn như màn hình, tiêu đề, thước tỷ lệ, hướng Bắc), chờ ảnh nền rồi mở hộp in của trình duyệt.
 import { computed, ref } from 'vue'
 import { inTo, khoGiayMm, KHO_GIAY, type DuLieuIn, type HuongGiay, type KhoGiay } from './ban-do/in-to'
+import { chu } from '../../ngon-ngu'
 
 const props = defineProps<{ layDuLieu: () => DuLieuIn | null; tenDiaBan: string }>()
 const mo = defineModel<boolean>('open', { default: false })
 
 const LC_KHO = (Object.keys(KHO_GIAY) as KhoGiay[]).map(k => ({ value: k, label: k }))
-const LC_HUONG: { value: HuongGiay; label: string }[] = [
-  { value: 'tu_dong', label: 'Theo hình tờ' }, { value: 'ngang', label: 'Ngang' }, { value: 'doc', label: 'Dọc' }]
+const LC_HUONG = computed<{ value: HuongGiay; label: string }[]>(() => [
+  { value: 'tu_dong', label: chu('chung.huong_tu_dong') }, { value: 'ngang', label: chu('chung.huong_ngang') },
+  { value: 'doc', label: chu('chung.huong_doc') }])
 const kho = ref<KhoGiay>('A1')
 const huong = ref<HuongGiay>('tu_dong')
 const dang = ref(false)
@@ -23,8 +25,8 @@ const coGiay = computed(() => {
 
 async function bamIn() {
   const du = props.layDuLieu()
-  if (!du) { loi.value = 'Chưa mở tờ nào.'; return }
-  loi.value = ''; dang.value = true; tienDo.value = 'Đang dựng bản in…'
+  if (!du) { loi.value = chu('chung.chua_mo_to'); return }
+  loi.value = ''; dang.value = true; tienDo.value = chu('chung.dang_dung_ban_in')
   const bo = du.d.bo.chinh.ten
   const ngay = new Date().toLocaleDateString('vi-VN')
   try {
@@ -35,7 +37,7 @@ async function bamIn() {
     }, c => { tienDo.value = c })
     mo.value = false
   } catch (e) {
-    loi.value = 'Không dựng được bản in: ' + (e instanceof Error ? e.message : String(e))
+    loi.value = chu('chung.khong_dung_duoc_ban_in', { loi: e instanceof Error ? e.message : String(e) })
   } finally {
     dang.value = false; tienDo.value = ''
   }
@@ -43,23 +45,23 @@ async function bamIn() {
 </script>
 
 <template>
-  <UModal v-model:open="mo" title="In tờ bản đồ" :dismissible="!dang"
-          description="In cả tờ đang mở kèm ảnh nền đang chọn. Khổ lớn (A0–A2): chọn “Lưu thành PDF” rồi mang đi in.">
+  <UModal v-model:open="mo" :title="chu('chung.in_to')" :dismissible="!dang"
+          :description="chu('chung.in_to_mo_ta')">
     <template #body>
       <div class="flex flex-col gap-4">
         <div class="grid grid-cols-2 gap-3">
-          <UFormField label="Khổ giấy" :help="coGiay">
+          <UFormField :label="chu('chung.kho_giay')" :help="coGiay">
             <USelect v-model="kho" :items="LC_KHO" class="w-full" :disabled="dang" />
           </UFormField>
-          <UFormField label="Hướng giấy">
+          <UFormField :label="chu('chung.huong_giay')">
             <USelect v-model="huong" :items="LC_HUONG" class="w-full" :disabled="dang" />
           </UFormField>
         </div>
         <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
         <div class="flex items-center justify-end gap-3">
           <span v-if="tienDo" class="text-sm text-[var(--gtdd-chu-phu)]">{{ tienDo }}</span>
-          <UButton label="Hủy" color="neutral" variant="ghost" :disabled="dang" @click="mo = false" />
-          <UButton label="In" :loading="dang" @click="bamIn" />
+          <UButton :label="chu('chung.huy')" color="neutral" variant="ghost" :disabled="dang" @click="mo = false" />
+          <UButton :label="chu('chung.in')" :loading="dang" @click="bamIn" />
         </div>
       </div>
     </template>

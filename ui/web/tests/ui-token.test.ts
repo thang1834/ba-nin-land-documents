@@ -221,3 +221,97 @@ describe('token bóng/thời lượng/chạm + focus-visible (#1049 còn lại)'
     expect(huongDan).toContain('border-radius: var(--gtdd-bo-goc-nho)')
   })
 })
+
+// Lát tiếp theo (#1049/#1047, 21/12/2026): màu cứng còn sót ngoài main.css — khung log (luôn nền tối)
+// và chấm ảnh (trên ảnh) thành token một giá trị; viền cảnh báo dải ảnh theo token vàng có bản tối;
+// chữ phụ popup bản đồ bỏ inline #555 (chìm trên kính tối) sang lớp dùng --gtdd-chu-phu.
+describe('token log/chấm ảnh + popup bản đồ tối (#1049/#1047)', () => {
+  const logView = doc('src', 'components', 'chung', 'LogView.vue')
+  const chamAnh = doc('src', 'components', 'tiep_nhan', 'ChamAnh.vue')
+  const tiepNhan = doc('src', 'components', 'tiep_nhan', 'TiepNhanTrungTam.vue')
+  const oChon = doc('src', 'components', 'ra_soat_ocr', 'OChonLuoi.vue')
+  const banDo = doc('src', 'components', 'chung', 'ban-do', 'ban-do-leaflet.ts')
+
+  it('token log/chấm ảnh/bóng nhạt khai đúng giá trị cũ, log dùng token ở cả main.css lẫn LogView', () => {
+    const token: Record<string, string> = {
+      '--gtdd-bong-noi-nhat': '0 6px 20px rgba(0,0,0,.08)',
+      '--gtdd-anh-vien-dung': '#10a37f', '--gtdd-anh-nen-dung': 'rgba(16,163,127,.14)',
+      '--gtdd-anh-nen-dung-ve': 'rgba(16,163,127,.12)', '--gtdd-anh-vien-sai': '#ea580c',
+      '--gtdd-anh-nen-sai': 'rgba(234,88,12,.1)',
+      '--gtdd-log-nen': '#0f172a', '--gtdd-log-chu': '#e2e8f0', '--gtdd-log-loi': '#fca5a5',
+      '--gtdd-log-canh': '#fcd34d', '--gtdd-log-xong': '#86efac', '--gtdd-log-dich': '#93c5fd',
+      '--gtdd-log-buoc': '#c4b5fd', '--gtdd-log-mo': '#64748b', '--gtdd-log-phu': '#cbd5e1',
+      '--gtdd-log-chay': '#94a3b8',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+    expect(mainCss).toContain('background: var(--gtdd-log-nen); color: var(--gtdd-log-chu);')
+    for (const hex of ['#64748b', '#94a3b8', '#fca5a5']) expect(logView).not.toContain(hex)
+    expect(logView).toContain('var(--gtdd-log-mo)')
+    for (const hex of ['#10a37f', '#ea580c']) expect(chamAnh).not.toContain(hex)
+    expect(chamAnh).toContain('var(--gtdd-anh-vien-dung)')
+    expect(oChon).toContain('box-shadow: var(--gtdd-bong-noi-nhat);')
+  })
+
+  it('viền cảnh báo theo token vàng (có bản tối); popup bản đồ không còn #555 cứng', () => {
+    expect(tiepNhan).not.toContain('#f59e0b')
+    expect(tiepNhan).toContain('border-color: var(--gtdd-mau-canh-vang);')
+    expect(mainCss).toContain('--gtdd-mau-canh-vang: #fbbf24;')
+    expect(banDo).not.toContain('color:#555')
+    expect(banDo).toContain('class="chu-phu-ban-do"')
+    expect(banDoCss).toContain('.gtdd-ban-do .chu-phu-ban-do { color: var(--gtdd-chu-phu); }')
+    // chữ phụ bản tối đủ tương phản trên kính tối ~#212121
+    expect(tuongPhan('#b4b4b4', '#212121')).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+// Lát tiếp #1049/#1047 (21/12/2026): khung xem ảnh luôn tối còn màu cứng ở nền khung/thanh/nút/sân/trang
+// — chuyển sang token --gtdd-anh-* một giá trị cho cả hai chế độ (như nút thanh ảnh), giá trị nguyên trạng.
+describe('khung ảnh theo token (#1049/#1047)', () => {
+  const anh = doc('src', 'components', 'chung', 'ImageViewer.vue')
+  it('token khung ảnh đủ ở main.css, ImageViewer không còn hex cứng', () => {
+    for (const [ten, giaTri] of Object.entries({
+      '--gtdd-anh-nen-khung': '#111', '--gtdd-anh-nen-thanh': '#1f2937',
+      '--gtdd-anh-chu-thanh': '#e5e7eb', '--gtdd-anh-nen-nut': '#374151',
+      '--gtdd-anh-chu-nut': '#fff', '--gtdd-anh-nen-san': '#222',
+      '--gtdd-anh-nen-trang': '#fff',
+    })) expect(mainCss).toContain(`${ten}: ${giaTri};`)
+    expect(anh).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+    expect(anh).toContain('var(--gtdd-anh-nen-khung)')
+    expect(anh).not.toMatch(/border-radius: (8|12)px/)
+  })
+  it('tương phản chữ thanh/nút ảnh đạt AA trên nền tối của chúng', () => {
+    expect(tuongPhan('#e5e7eb', '#1f2937')).toBeGreaterThanOrEqual(4.5)
+    expect(tuongPhan('#ffffff', '#374151')).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+// Lát tiếp #1049 (23/12/2026): cột theo ngày (CotTheoNgay) còn bo góc literal 12/8 px —
+// chuyển sang token --gtdd-bo-goc-lon / --gtdd-bo-goc đúng giá trị cũ, pill 999px giữ literal.
+describe('cột theo ngày theo token bo góc (#1049)', () => {
+  const cot = doc('src', 'components', 'chung', 'CotTheoNgay.vue')
+  it('không còn bo góc literal 8/12 px, dùng token bo góc', () => {
+    expect(cot).not.toMatch(/border-radius: (8|12)px/)
+    expect(cot).toContain('border-radius: var(--gtdd-bo-goc-lon);')
+    expect(cot).toContain('border-radius: var(--gtdd-bo-goc);')
+  })
+})
+
+// Lát tiếp #1049 (23/12/2026): thanh trạng thái Rà soát OCR (ThanhTrangThai) còn bo góc
+// literal 8px — chuyển sang token --gtdd-bo-goc đúng giá trị cũ, không đổi hình.
+describe('thanh trạng thái rà soát theo token bo góc (#1049)', () => {
+  const thanh = doc('src', 'components', 'ra_soat_ocr', 'ThanhTrangThai.vue')
+  it('không còn bo góc literal 8 px, dùng token bo góc', () => {
+    expect(thanh).not.toMatch(/border-radius: (6|8|12)px/)
+    expect(thanh).toContain('border-radius: var(--gtdd-bo-goc);')
+  })
+})
+
+// Lát tiếp #1049 (23/12/2026): lịch sử hồ sơ tiếp nhận (LichSuHoSo) còn bo góc
+// literal 12px — chuyển sang token --gtdd-bo-goc-lon đúng giá trị cũ, không đổi hình.
+describe('lịch sử hồ sơ theo token bo góc (#1049)', () => {
+  const lichSu = doc('src', 'components', 'tiep_nhan', 'LichSuHoSo.vue')
+  it('không còn bo góc literal 6/8/12 px, dùng token bo góc lớn', () => {
+    expect(lichSu).not.toMatch(/border-radius: (6|8|12)px/)
+    expect(lichSu).toContain('border-radius: var(--gtdd-bo-goc-lon);')
+  })
+})

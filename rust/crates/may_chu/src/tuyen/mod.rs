@@ -231,11 +231,6 @@ impl<'a> YeuCau<'a> {
         self.so.first().copied().ok_or(Loi::Nhuong("thiếu id"))
     }
 
-    /// Có đang chạy ở chế độ `so` (chạy kèm để so với Python) không — tuyến `so-do` dùng để bỏ qua lần tự ghi số đo trước khi đọc.
-    pub fn chi_doc(&self) -> bool {
-        self.chi_doc
-    }
-
     fn truy_van(&self) -> TruyVan {
         TruyVan::cua(self.dau)
     }

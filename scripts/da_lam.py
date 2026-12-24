@@ -29,14 +29,14 @@ from pathlib import Path
 import config
 import excel_io
 
-KHOA_DIA_BAN = 'da_lam'                                   # khóa trong dia_ban.json
-SHEET_MAC_DINH = 'BIEU 01'
-SO_DONG_TIM_TIEU_DE = 30
-COT_MA = 'Số phát hành GCN'
-COT_TO_BDDC = 'Số hiệu tờ trên bản đồ địa chính'
-COT_THUA_BDDC = 'Số thứ tự thửa trên bản đồ địa chính'
-COT_DIA_CHI = 'Địa chỉ thửa đất'
-COT_CHU = 'Họ và tên chủ sử dụng'                        # tiêu đề thật "Họ và tên chủ sử dụng/ Họ tên người đại diện tổ chức" — so theo đầu chuỗi
+LOCALITY_KEY = 'da_lam'                                   # khóa trong dia_ban.json
+DEFAULT_SHEET = 'BIEU 01'
+HEADER_SEARCH_ROWS = 30
+CODE_COLUMN = 'Số phát hành GCN'
+MAP_SHEET_COLUMN = 'Số hiệu tờ trên bản đồ địa chính'
+PARCEL_COLUMN = 'Số thứ tự thửa trên bản đồ địa chính'
+ADDRESS_COLUMN = 'Địa chỉ thửa đất'
+OWNER_COLUMN = 'Họ và tên chủ sử dụng'                        # tiêu đề thật "Họ và tên chủ sử dụng/ Họ tên người đại diện tổ chức" — so theo đầu chuỗi
 
 _CACHE = {}                                               # (đường dẫn, mtime_ns, cỡ, sheet) → DaLam — thanh bên / trang Rà soát vẽ lại nhiều lần
 
@@ -53,11 +53,11 @@ class ThieuCot(DaLamLoi):
     pass
 
 
-def chuan_ten(s):
+def _normalize_name(s):
     return excel_io.chuan_hoa_ten_cot(s)
 
 
-def _so(v):
+def _number_text(v):
     """'47', 47, 47.0, '047', ' 47 ' → '47' (như 1_process_land_data.norm_number_text); không phải số giữ nguyên (strip); None → ''."""
     if v is None:
         return ''
@@ -69,9 +69,9 @@ def _so(v):
     return t
 
 
-def khoa_to_thua(to, thua):
+def parcel_key(sheet, parcel):
     """'<tờ>_<thửa>' đã chuẩn hóa; thiếu một trong hai → ''."""
-    a, b = _so(to), _so(thua)
+    a, b = _number_text(sheet), _number_text(parcel)
     return f'{a}_{b}' if a and b else ''
 
 
@@ -104,82 +104,82 @@ class DaLam:
     def dong_cua_ma(self, ma):
         return self.ma.get(khoa_ma(ma), [])
 
-    def theo_to_thua(self, to, thua):
-        return self.to_thua.get(khoa_to_thua(to, thua), [])
+    def theo_to_thua(self, sheet, parcel):
+        return self.to_thua.get(parcel_key(sheet, parcel), [])
 
     def tom_tat(self):
         return f'{self.ten} ({len(self.ma)} hồ sơ GCN, {len(self.to_thua)} thửa)'
 
 
-def tim_tieu_de(ws, max_r, max_c):
-    """(dòng tiêu đề, {tên cột chuẩn hóa: số cột}) — dòng đầu trong SO_DONG_TIM_TIEU_DE dòng có cả hai tiêu đề tờ / thửa BĐĐC; không
+def _find_header(ws, max_row, max_col):
+    """(dòng tiêu đề, {tên cột chuẩn hóa: số cột}) — dòng đầu trong HEADER_SEARCH_ROWS dòng có cả hai tiêu đề tờ / thửa BĐĐC; không
     có → None."""
-    for r in range(1, min(max_r, SO_DONG_TIM_TIEU_DE) + 1):
-        hd = {chuan_ten(ws.cell(r, c).value): c for c in range(1, max_c + 1) if ws.cell(r, c).value not in (None, '')}
-        if COT_TO_BDDC in hd and COT_THUA_BDDC in hd:
-            return r, hd
+    for r in range(1, min(max_row, HEADER_SEARCH_ROWS) + 1):
+        headers = {_normalize_name(ws.cell(r, c).value): c for c in range(1, max_col + 1) if ws.cell(r, c).value not in (None, '')}
+        if MAP_SHEET_COLUMN in headers and PARCEL_COLUMN in headers:
+            return r, headers
     return None
 
 
 def doc_tu_wb(wb, sheet, ten, path=None):
     """Đọc sheet `sheet` (tên so sau chuẩn hóa) của workbook đã nạp (data_only) → DaLam. KhongCoSheet / ThieuCot khi không đọc được."""
-    sheet = chuan_ten(sheet) or SHEET_MAC_DINH
-    ten_sheet = {chuan_ten(s): s for s in wb.sheetnames}
-    if sheet not in ten_sheet:
+    sheet = _normalize_name(sheet) or DEFAULT_SHEET
+    sheet_names = {_normalize_name(s): s for s in wb.sheetnames}
+    if sheet not in sheet_names:
         raise KhongCoSheet(f'{ten} không có sheet "{sheet}" (có: {wb.sheetnames})')
-    ws = wb[ten_sheet[sheet]]
-    max_r, max_c = excel_io.pham_vi_du_lieu(ws)
-    td = tim_tieu_de(ws, max_r, max_c)
+    ws = wb[sheet_names[sheet]]
+    max_row, max_col = excel_io.pham_vi_du_lieu(ws)
+    td = _find_header(ws, max_row, max_col)
     if td is None:
-        hd0 = {chuan_ten(ws.cell(1, c).value) for c in range(1, max_c + 1) if ws.cell(1, c).value not in (None, '')}
-        thieu = next(c for c in (COT_TO_BDDC, COT_THUA_BDDC) if c not in hd0)
-        raise ThieuCot(f'{ten} thiếu cột "{thieu}" để đối chiếu')
-    r_td, hd = td
-    c_to, c_thua, c_ma, c_dc = hd[COT_TO_BDDC], hd[COT_THUA_BDDC], hd.get(COT_MA), hd.get(COT_DIA_CHI)
-    c_chu = next((c for t, c in hd.items() if t.startswith(COT_CHU)), None)
-    dl = DaLam(path or ten, ten_sheet[sheet])
-    tieu_de = {COT_TO_BDDC, COT_THUA_BDDC, COT_MA}
-    for r in range(r_td + 1, max_r + 1):
-        v_to, v_thua = ws.cell(r, c_to).value, ws.cell(r, c_thua).value
-        v_ma = ws.cell(r, c_ma).value if c_ma else None
-        s_to, s_thua = _so(v_to), _so(v_thua)
+        first_headers = {_normalize_name(ws.cell(1, c).value) for c in range(1, max_col + 1) if ws.cell(1, c).value not in (None, '')}
+        missing = next(c for c in (MAP_SHEET_COLUMN, PARCEL_COLUMN) if c not in first_headers)
+        raise ThieuCot(f'{ten} thiếu cột "{missing}" để đối chiếu')
+    header_row, headers = td
+    sheet_col, parcel_col, code_col, address_col = headers[MAP_SHEET_COLUMN], headers[PARCEL_COLUMN], headers.get(CODE_COLUMN), headers.get(ADDRESS_COLUMN)
+    owner_col = next((c for t, c in headers.items() if t.startswith(OWNER_COLUMN)), None)
+    result = DaLam(path or ten, sheet_names[sheet])
+    header_titles = {MAP_SHEET_COLUMN, PARCEL_COLUMN, CODE_COLUMN}
+    for r in range(header_row + 1, max_row + 1):
+        sheet_value, parcel_value = ws.cell(r, sheet_col).value, ws.cell(r, parcel_col).value
+        code_value = ws.cell(r, code_col).value if code_col else None
+        sheet_text, parcel_text = _number_text(sheet_value), _number_text(parcel_value)
         # dòng số thứ tự cột (dòng 4 của mẫu hiện hành: B = 1, C = 2… nên ô cột c ghi c − 1; mẫu khác có thể ghi đúng c): V, W là hai số
         # liền nhau đúng vị trí cột VÀ ô C là số (mã GCN thật luôn có chữ; file không có cột C — mẫu cũ chỉ tờ/thửa — không xét, kẻo bỏ
         # nhầm thửa 1/2 đứng ở cột B/C)
-        if (c_ma is not None and s_to.isdigit() and s_thua.isdigit() and int(s_thua) == int(s_to) + 1
-                and int(s_to) in (c_to, c_to - 1) and _so(v_ma).isdigit()):
+        if (code_col is not None and sheet_text.isdigit() and parcel_text.isdigit() and int(parcel_text) == int(sheet_text) + 1
+                and int(sheet_text) in (sheet_col, sheet_col - 1) and _number_text(code_value).isdigit()):
             continue
-        if chuan_ten(v_to) in tieu_de or chuan_ten(v_ma) in tieu_de:        # tiêu đề lặp (cuối file / mỗi trang in)
+        if _normalize_name(sheet_value) in header_titles or _normalize_name(code_value) in header_titles:        # tiêu đề lặp (cuối file / mỗi trang in)
             continue
-        k_ma, k_tt = khoa_ma(v_ma), khoa_to_thua(v_to, v_thua)
-        if not k_ma and not k_tt:
+        code_key, map_key = khoa_ma(code_value), parcel_key(sheet_value, parcel_value)
+        if not code_key and not map_key:
             continue
-        d = {'dong': r, 'ma': ' '.join(str(v_ma or '').split()) if k_ma else '', 'to_thua': k_tt,
-             'chu': config.nfc_o(ws.cell(r, c_chu).value) if c_chu else None,
-             'dia_chi': config.nfc_o(ws.cell(r, c_dc).value) if c_dc else None}
-        dl.so_dong += 1
-        if k_ma:
-            dl.ma.setdefault(k_ma, []).append(d)
-        if k_tt:
-            dl.so_dong_co_khoa += 1
-            dl.to_thua.setdefault(k_tt, []).append(d)
-    return dl
+        d = {'dong': r, 'ma': ' '.join(str(code_value or '').split()) if code_key else '', 'to_thua': map_key,
+             'chu': config.nfc_o(ws.cell(r, owner_col).value) if owner_col else None,
+             'dia_chi': config.nfc_o(ws.cell(r, address_col).value) if address_col else None}
+        result.so_dong += 1
+        if code_key:
+            result.ma.setdefault(code_key, []).append(d)
+        if map_key:
+            result.so_dong_co_khoa += 1
+            result.to_thua.setdefault(map_key, []).append(d)
+    return result
 
 
-def _tep_dem(path):
+def _cache_file(path):
     """File đệm JSON của một file đã làm: data/_he_thong/da_lam/<băm đường dẫn>.json (file Biểu 1 thật có 8.000 ô công thức chưa lưu giá
     trị → mỗi tiến trình phải gọi LibreOffice ~10 s nếu không có đệm)."""
     import hashlib
-    goc = getattr(config, 'DATA_ROOT', None)
-    if not goc:
+    root = getattr(config, 'DATA_ROOT', None)
+    if not root:
         return None
-    du_lieu = (Path(goc) / 'data').resolve()
-    if not Path(path).resolve().is_relative_to(du_lieu):     # chỉ đệm file trong data/ (dau_vao/excel/): file tạm của test, file ngoài → không ghi
+    data_dir = (Path(root) / 'data').resolve()
+    if not Path(path).resolve().is_relative_to(data_dir):     # chỉ đệm file trong data/ (dau_vao/excel/): file tạm của test, file ngoài → không ghi
         return None
-    return du_lieu / '_he_thong' / 'da_lam' / (hashlib.sha1(str(path).encode('utf-8')).hexdigest()[:16] + '.json')
+    return data_dir / '_he_thong' / 'da_lam' / (hashlib.sha1(str(path).encode('utf-8'), usedforsecurity=False).hexdigest()[:16] + '.json')  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
 
 
-def doc_file(path, sheet=SHEET_MAC_DINH, log=None):
+def doc_file(path, sheet=DEFAULT_SHEET, log=None):
     """Đọc file đã làm (xlsx/xlsm; .xls/.ods qua LibreOffice như Bước 1 — excel_io.load_values) → DaLam, nhớ trong tiến trình và trong file
     đệm data/_he_thong/da_lam/ theo (đường dẫn, mtime, cỡ, sheet) — file đổi thì đọc lại. DaLamLoi khi mất file / không có sheet / thiếu cột."""
     path = Path(path)
@@ -188,44 +188,44 @@ def doc_file(path, sheet=SHEET_MAC_DINH, log=None):
     except OSError:
         raise DaLamLoi(f'Không thấy file đã làm {path}') from None
     path = path.resolve()                 # khóa đệm theo đường dẫn tuyệt đối: dòng lệnh (tương đối) và giao diện (tuyệt đối) dùng chung
-    k = (str(path), st.st_mtime_ns, st.st_size, chuan_ten(sheet))
+    k = (str(path), st.st_mtime_ns, st.st_size, _normalize_name(sheet))
     if k in _CACHE:
         return _CACHE[k]
-    dem = _tep_dem(path)
-    dl = None
-    if dem is not None and dem.exists():
+    cache_path = _cache_file(path)
+    result = None
+    if cache_path is not None and cache_path.exists():
         try:
-            d = json.loads(dem.read_text(encoding='utf-8'))
+            d = json.loads(cache_path.read_text(encoding='utf-8'))
             if tuple(d.get('khoa') or ()) == k:
-                dl = DaLam(path, d['sheet'])
-                dl.ma, dl.to_thua, dl.so_dong, dl.so_dong_co_khoa = d['ma'], d['to_thua'], d['so_dong'], d['so_dong_co_khoa']
+                result = DaLam(path, d['sheet'])
+                result.ma, result.to_thua, result.so_dong, result.so_dong_co_khoa = d['ma'], d['to_thua'], d['so_dong'], d['so_dong_co_khoa']
         except (OSError, ValueError, KeyError, TypeError):
-            dl = None
-    if dl is None:
+            result = None
+    if result is None:
         try:
             wb = excel_io.load_values(path, log)
         except (SystemExit, RuntimeError) as e:
             raise DaLamLoi(f'Không đọc được file đã làm {path.name}: {e}') from None
-        dl = doc_tu_wb(wb, sheet, path.name, path)
-        if dem is not None:
+        result = doc_tu_wb(wb, sheet, path.name, path)
+        if cache_path is not None:
             try:
-                dem.parent.mkdir(parents=True, exist_ok=True)
-                tam = dem.with_name(f'{dem.name}.{os.getpid()}.tmp')
-                tam.write_text(json.dumps({'khoa': list(k), 'file': str(path), 'sheet': dl.sheet, 'ma': dl.ma, 'to_thua': dl.to_thua,
-                                           'so_dong': dl.so_dong, 'so_dong_co_khoa': dl.so_dong_co_khoa}, ensure_ascii=False), encoding='utf-8')
-                os.replace(tam, dem)
+                cache_path.parent.mkdir(parents=True, exist_ok=True)
+                temp_path = cache_path.with_name(f'{cache_path.name}.{os.getpid()}.tmp')
+                temp_path.write_text(json.dumps({'khoa': list(k), 'file': str(path), 'sheet': result.sheet, 'ma': result.ma, 'to_thua': result.to_thua,
+                                           'so_dong': result.so_dong, 'so_dong_co_khoa': result.so_dong_co_khoa}, ensure_ascii=False), encoding='utf-8')
+                os.replace(temp_path, cache_path)
             except OSError:
                 pass
     _CACHE.clear()
-    _CACHE[k] = dl
-    return dl
+    _CACHE[k] = result
+    return result
 
 
 # ----------------------------------------------------------------------------
 # Khai báo trong dia_ban.json
 # ----------------------------------------------------------------------------
-def _dia_ban_json(dia_ban_path):
-    f = Path(dia_ban_path) if dia_ban_path is not None else getattr(config, 'DIA_BAN_PATH', None)
+def _locality_json(locality_path):
+    f = Path(locality_path) if locality_path is not None else getattr(config, 'DIA_BAN_PATH', None)
     if not f:
         return None, {}
     try:
@@ -235,62 +235,62 @@ def _dia_ban_json(dia_ban_path):
     return Path(f), d if isinstance(d, dict) else {}
 
 
-def doc_khai_bao(dia_ban_path=None):
+def doc_khai_bao(locality_path=None):
     """{'file': str, 'sheet': str} đã khai trong dia_ban.json, hoặc None."""
-    _, d = _dia_ban_json(dia_ban_path)
-    kb = d.get(KHOA_DIA_BAN)
-    if not isinstance(kb, dict) or not str(kb.get('file') or '').strip():
+    _, d = _locality_json(locality_path)
+    declared = d.get(LOCALITY_KEY)
+    if not isinstance(declared, dict) or not str(declared.get('file') or '').strip():
         return None
-    return {'file': str(kb['file']).strip(), 'sheet': str(kb.get('sheet') or SHEET_MAC_DINH).strip() or SHEET_MAC_DINH}
+    return {'file': str(declared['file']).strip(), 'sheet': str(declared.get('sheet') or DEFAULT_SHEET).strip() or DEFAULT_SHEET}
 
 
-def duong_dan(kb, input_excel=None):
+def duong_dan(declared, input_excel=None):
     """Đường dẫn file đã làm: tên file → trong dau_vao/excel/ của địa bàn; đường dẫn tuyệt đối giữ nguyên."""
-    p = Path(kb['file'])
+    p = Path(declared['file'])
     if p.is_absolute():
         return p
-    goc = Path(input_excel) if input_excel is not None else getattr(config, 'INPUT_EXCEL', None)
-    return (goc / p) if goc else p
+    root = Path(input_excel) if input_excel is not None else getattr(config, 'INPUT_EXCEL', None)
+    return (root / p) if root else p
 
 
-def luu_khai_bao(file, sheet=SHEET_MAC_DINH, dia_ban_path=None):
+def luu_khai_bao(file, sheet=DEFAULT_SHEET, locality_path=None):
     """Ghi "da_lam" vào dia_ban.json (giữ khóa khác; khoa_json + ghi tạm + os.replace như config.luu_ma_xa). file None / '' → bỏ khai
     báo. file là tên file trong dau_vao/excel/ (chỉ tên) hoặc đường dẫn tuyệt đối. dia_ban.json hỏng → config.JsonHong, không ghi (đọc
     thành rỗng rồi ghi lại sẽ mất "ma_xa"). Trả khai báo đã ghi (None khi bỏ)."""
-    f = Path(dia_ban_path if dia_ban_path is not None else getattr(config, 'DIA_BAN_PATH', None) or config.can_dia_ban()['DIA_BAN_PATH'])
+    f = Path(locality_path if locality_path is not None else getattr(config, 'DIA_BAN_PATH', None) or config.can_dia_ban()['DIA_BAN_PATH'])
     ten = str(file or '').strip()
     with config.khoa_json(f):
         d = config.doc_json_de_sua(f)
         if ten:
-            d[KHOA_DIA_BAN] = {'file': ten, 'sheet': chuan_ten(sheet) or SHEET_MAC_DINH}
+            d[LOCALITY_KEY] = {'file': ten, 'sheet': _normalize_name(sheet) or DEFAULT_SHEET}
         else:
-            d.pop(KHOA_DIA_BAN, None)
+            d.pop(LOCALITY_KEY, None)
         config.ghi_json(f, d)
-    return d.get(KHOA_DIA_BAN)
+    return d.get(LOCALITY_KEY)
 
 
-def doc(dia_ban_path=None, input_excel=None, log=None):
+def doc(locality_path=None, input_excel=None, log=None):
     """DaLam của địa bàn đang chọn: chưa khai → None; khai mà không đọc được → DaLamLoi."""
-    kb = doc_khai_bao(dia_ban_path)
-    if not kb:
+    declared = doc_khai_bao(locality_path)
+    if not declared:
         return None
-    return doc_file(duong_dan(kb, input_excel), kb['sheet'], log)
+    return doc_file(duong_dan(declared, input_excel), declared['sheet'], log)
 
 
-def hay_none(dia_ban_path=None, input_excel=None):
+def hay_none(locality_path=None, input_excel=None):
     """(DaLam | None, câu cảnh báo | '') — cho chỗ chỉ cần cảnh báo rồi chạy tiếp (Bước 4/5, giao diện)."""
     try:
-        return doc(dia_ban_path, input_excel), ''
+        return doc(locality_path, input_excel), ''
     except DaLamLoi as e:
-        return None, f'Danh sách đã làm (dia_ban.json "{KHOA_DIA_BAN}") không đọc được: {e} — chạy tiếp, KHÔNG bỏ qua hồ sơ đã làm'
+        return None, f'Danh sách đã làm (dia_ban.json "{LOCALITY_KEY}") không đọc được: {e} — chạy tiếp, KHÔNG bỏ qua hồ sơ đã làm'
 
 
-def chia_theo_ma(dl, cac_ma):
+def chia_theo_ma(result, codes):
     """{mã: [dòng]} những mã (danh sách, giữ thứ tự) có trong dl."""
-    return {ma: dl.dong_cua_ma(ma) for ma in cac_ma if dl is not None and dl.co_ma(ma)}
+    return {ma: result.dong_cua_ma(ma) for ma in codes if result is not None and result.co_ma(ma)}
 
 
-def cau_dong(ds, toi_da=3):
+def cau_dong(rows, limit=3):
     """'(dòng 5, 6, 7 …)' cho log."""
-    so = [str(d['dong']) for d in ds]
-    return 'dòng ' + ', '.join(so[:toi_da]) + (' …' if len(so) > toi_da else '')
+    numbers = [str(d['dong']) for d in rows]
+    return 'dòng ' + ', '.join(numbers[:limit]) + (' …' if len(numbers) > limit else '')

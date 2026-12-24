@@ -28,6 +28,7 @@ trang đang chạy), header X-BaNin-Ban-Web trên mọi trả lời /api/v1/* (G
 (tab hỏi khi được hiện lại / định kỳ). Trang so hai mã — khác thì hiện "Có bản mới — Tải lại" (ui/web/src/api/ban-web.ts)."""
 
 import hashlib
+import html
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -120,13 +121,13 @@ class GanMaBanWeb:
 
 
 def _trang(goc, request):
-    html = (goc / 'index.html').read_text(encoding='utf-8')
-    if BASE_DUNG not in html:
+    noi_dung = (goc / 'index.html').read_text(encoding='utf-8')
+    if BASE_DUNG not in noi_dung:
         raise LoiApi(404, KHONG_CO, CHUA_CO)                 # bản dựng cũ (base '/'): không chạy được dưới /lam-viec/
     dau = f'<base href="{GOC_WEB}">'
     if ma := ma_ban_web(request.app.state.cau_hinh):
-        dau += f'<meta name="{META_BAN}" content="{ma}">'    # mã của chính trang này
-    return HTMLResponse(html.replace(BASE_DUNG, dau, 1), headers=HEADER_TRANG)
+        dau += f'<meta name="{META_BAN}" content="{html.escape(ma, quote=True)}">'  # mã của chính trang này; ma đã lọc [0-9A-Za-z] ở _ma_ban, escape thêm cho chắc  # nosemgrep: python.django.security.injection.raw-html-format.raw-html-format
+    return HTMLResponse(noi_dung.replace(BASE_DUNG, dau, 1), headers=HEADER_TRANG)
 
 
 @router.api_route('/lam-viec', methods=['GET', 'HEAD'], include_in_schema=False)

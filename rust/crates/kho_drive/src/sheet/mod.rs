@@ -105,7 +105,7 @@ async fn ghi_nho(kn: &mut PgConnection, khoa: &str, db: i64, id_sheet: &str, dau
     .map_err(loi_csdl)
 }
 
-/// `bao_cao_drive._tim`: (id Sheet, sha256 đã đưa) trên Drive.
+/// `bao_cao_drive._find_sheet`: (id Sheet, sha256 đã đưa) trên Drive.
 async fn tim<T: NguonToken>(dr: &Drive<T>, db: i64, khoa: &str) -> Result<Option<(String, Option<String>)>, LoiSheet> {
     let q = format!("properties has {{ key='{khoa}' and value='{db}' }} and trashed = false");
     let co = dr.files_list(&q, "id,properties", Some("createdTime")).await?;
@@ -140,7 +140,7 @@ pub async fn giu_khoa(db_url: &str, khoa: &str, db: i64) -> Result<PgConnection,
     giu_khoa_phan(db_url, &["sheet", khoa, &db.to_string()]).await
 }
 
-/// `khoa_chung.giu(engine, *phan)`: kết nối riêng (ngoài bể) giữ khóa chung tới khi đóng.
+/// `khoa_chung.giu(engine, *parts)`: kết nối riêng (ngoài bể) giữ khóa chung tới khi đóng.
 pub async fn giu_khoa_phan(db_url: &str, phan: &[&str]) -> Result<PgConnection, LoiSheet> {
     let mut kn = crate::csdl::ket_noi(db_url).await.map_err(LoiSheet::Loi)?;
     khoa_tren(&mut kn, phan).await?;

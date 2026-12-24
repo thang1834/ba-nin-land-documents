@@ -352,7 +352,7 @@ def test_nhieu_nguoi_tai_cung_luc(may):
     def tai(i):
         if i % 2:
             return _so(may, f'/api/v1/don/{don[i % len(don)]}/tep/don', h)[1]
-        r = httpx.get(f'{may.rs.base_url}/api/v1/tho/tep/{SHA[8]}', headers=h, timeout=60)
+        r = http_that.goi('GET', f'{may.rs.base_url}/api/v1/tho/tep/{SHA[8]}', headers=h, timeout=60)
         return [] if (r.status_code, r.headers.get('x-banin-cua'), r.content == nd) == (200, 'rust', True) else [r.status_code]
     try:
         with ThreadPoolExecutor(12) as ex:
@@ -519,6 +519,6 @@ def test_hang_so_chep_tay_khop_ban_python():
         lit = re.search(rf'const {ten}: &str =\s*"(.*?)";', rs, re.S)[1]
         return re.sub(r'\\\n\s*', '', lit).replace('\\"', '"')
     assert hang('CSP_WEB') == bao_mat.CSP_WEB and hang('PERMISSIONS_WEB') == bao_mat.PERMISSIONS_WEB
-    assert hang('CSP_TRANG_DAU') == trang_dau.CSP and hang('DONG_WEB') == trang_dau.DONG_WEB
+    assert hang('CSP_TRANG_DAU') == trang_dau.CSP and hang('DONG_WEB') == trang_dau.WEB_ITEM
     assert hang('GOC_WEB') == web.GOC_WEB and hang('BASE_DUNG') == web.BASE_DUNG and hang('CHUA_CO') == web.CHUA_CO
     assert hang('META_BAN') == web.META_BAN

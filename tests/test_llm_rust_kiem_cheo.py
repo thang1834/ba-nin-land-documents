@@ -30,7 +30,7 @@ KHOA = 'khoa-kiem-cheo-gia'
 
 def _tep():
     ten = 'banin_loi.dll' if os.name == 'nt' else 'libbanin_loi.dylib' if sys.platform == 'darwin' else 'libbanin_loi.so'
-    ung = [os.environ.get(loi_rust.BIEN_TEP)]
+    ung = [os.environ.get(loi_rust.ENV_FILE)]
     ung += [Path(g) / 'release' / ten for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g]
     return next((str(u) for u in ung if u and os.path.isfile(u)), None)
 
@@ -233,7 +233,7 @@ def so(m, may, monkeypatch):
         def sleep(s):
             ngu.append(s)
     monkeypatch.setattr(LO, 'time', T)
-    tr, thu, kiem = LR.chon(TR, THU, KIEM, m=m, che_do='1')
+    tr, thu, kiem = LR.chon(TR, THU, KIEM, m=m, mode='1')
 
     def chay(tra, goi, cho=5):
         monkeypatch.setattr(LO.config, 'LLM_TIMEOUT', cho)

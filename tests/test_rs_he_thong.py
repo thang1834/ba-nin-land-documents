@@ -962,7 +962,7 @@ class TestC6TienTrinh:
         XBN, he = _xuat_ngam(tmp_path, monkeypatch)
         _pid_cu(he, os.getpid())
         chan = ChanTaskkill(monkeypatch)
-        assert XBN.dung() == 0
+        assert XBN.stop() == 0
         out = capsys.readouterr().out
         assert not chan.nham(os.getpid()), f'--dung taskkill /T /F nhắm vào PID {os.getpid()} (python.exe không phải xuat_ban_do.py): {chan.goi}; in: {out!r}'
         assert not (he / 'dang_chay.pid').exists()
@@ -972,7 +972,7 @@ class TestC6TienTrinh:
         chạy ngầm' — không có cách gỡ ngoài xóa file tay hoặc --dung (giết nhầm, T4-202). --trang-thai cũng không được báo ĐANG CHẠY."""
         XBN, he = _xuat_ngam(tmp_path, monkeypatch)
         _pid_cu(he, os.getpid())
-        assert XBN.trang_thai() == 0 and 'ĐÃ KẾT THÚC' in capsys.readouterr().out
+        assert XBN.show_status() == 0 and 'ĐÃ KẾT THÚC' in capsys.readouterr().out
         goi = []
         that = subprocess.Popen
 
@@ -982,7 +982,7 @@ class TestC6TienTrinh:
                 return SimpleNamespace(pid=4242)
             return that(argv, *a, **kw)
         monkeypatch.setattr(subprocess, 'Popen', popen_gia)
-        ma = XBN.khoi_chay(['--bo', 'sau_quy_hoach'])
+        ma = XBN.start(['--bo', 'sau_quy_hoach'])
         out = capsys.readouterr().out
         assert ma == 0 and goi, f'khoi_chay trả {ma}, in: {out.strip()!r}'
         assert (he / 'dang_chay.pid').read_text(encoding='utf-8').startswith('4242\t')
@@ -995,17 +995,17 @@ class TestC6TienTrinh:
         try:
             time.sleep(0.5)
             (he / 'dang_chay.pid').write_text(f'{con.pid}\t{he / "xuat_moi.log"}\n', encoding='utf-8')
-            assert XBN.trang_thai() == 2 and 'ĐANG CHẠY' in capsys.readouterr().out
-            assert XBN.khoi_chay([]) == 1 and 'Đang có lần chạy ngầm' in capsys.readouterr().out
+            assert XBN.show_status() == 2 and 'ĐANG CHẠY' in capsys.readouterr().out
+            assert XBN.start([]) == 1 and 'Đang có lần chạy ngầm' in capsys.readouterr().out
             chan = ChanTaskkill(monkeypatch)
-            assert XBN.dung() == 0
+            assert XBN.stop() == 0
             assert chan.nham(con.pid) == [['taskkill', '/PID', str(con.pid), '/T', '/F']]
         finally:
             con.kill()
             con.wait(10)
 
     def test_khong_co_tasklist_coi_nhu_khong_chay_ngam(self, dia_ban_tam, tmp_path, monkeypatch, capsys):
-        """Máy không có tasklist (macOS, data/ chép từ máy Windows kèm dang_chay.pid): dang_doc_ngam() → None thay vì FileNotFoundError
+        """Máy không có tasklist (macOS, data/ chép từ máy Windows kèm dang_chay.pid): background_read() → None thay vì FileNotFoundError
         (trang Bản đồ vỡ khi mở); --trang-thai báo ĐÃ KẾT THÚC."""
         XBN, he = _xuat_ngam(tmp_path, monkeypatch)
         (he / 'dang_chay.pid').write_text(f'16964\t{he / "xuat_cu.log"}\n', encoding='utf-8')
@@ -1016,8 +1016,8 @@ class TestC6TienTrinh:
                 raise FileNotFoundError(2, 'No such file or directory', 'tasklist')
             return that(cmd, *a, **kw)
         monkeypatch.setattr(subprocess, 'run', run_khong_tasklist)
-        assert XBN.dang_doc_ngam() is None
-        assert XBN.trang_thai() == 0 and 'ĐÃ KẾT THÚC' in capsys.readouterr().out
+        assert XBN.background_read() is None
+        assert XBN.show_status() == 0 and 'ĐÃ KẾT THÚC' in capsys.readouterr().out
 
     # ---------------------------------------------------------------- T4-209: MicroStation mồ côi sau khi đóng giao diện
     def test_t4_209_dung_runner_khong_toi_tien_trinh_khong_phai_con(self, may, tmp_path, monkeypatch):

@@ -61,6 +61,7 @@
   --gtdd-bo-goc: 8px;
   --gtdd-bo-goc-lon: 12px;
   --gtdd-bong-noi: 0 4px 16px rgba(0,0,0,.18);
+  --gtdd-bong-noi-nhat: 0 6px 20px rgba(0,0,0,.08); /* danh sách xổ ô chọn lưới (OChonLuoi) */
   --gtdd-bong-cot: -4px 0 16px rgba(0,0,0,.12);
   /* Token bóng / thời lượng / chạm còn lại (#1049): giá trị bóng chép nguyên trạng ở ban-do.css;
      thời lượng nhanh cho chuyển tiếp rê chuột phần tử dựng tay (thanh bên, nút bản đồ), thời lượng
@@ -106,6 +107,13 @@
   --gtdd-chu-dau-dong-chon: #1e3a8a;
   --gtdd-nen-vung-chon: #d3e3fd;          /* vùng nhiều ô kéo / Shift (LuoiHoSo) */
   --gtdd-mau-canh-vang: #f59e0b;          /* viền vệt dòng ảnh (ImageViewer) + nền ô số lại CCCD (nhap_don) */
+  --gtdd-anh-nen-khung: #111;             /* khung xem ảnh luôn tối (ImageViewer) */
+  --gtdd-anh-nen-thanh: #1f2937;          /* thanh nút trên ảnh */
+  --gtdd-anh-chu-thanh: #e5e7eb;          /* chữ thanh nút trên ảnh */
+  --gtdd-anh-nen-nut: #374151;            /* nút thanh ảnh */
+  --gtdd-anh-chu-nut: #fff;               /* chữ nút thanh ảnh */
+  --gtdd-anh-nen-san: #222;               /* sân kéo ảnh */
+  --gtdd-anh-nen-trang: #fff;             /* nền trắng dưới trang ảnh */
   --gtdd-anh-nut-re: #4b5563;             /* nút thanh ảnh khi rê chuột (ImageViewer, thanh luôn tối) */
   --gtdd-anh-nut-loai: #334155;           /* nút loại trang chưa bật */
   --gtdd-anh-nut-bat: #2563eb;            /* nút đang bật */
@@ -129,6 +137,22 @@
   --gtdd-anh-vien-dong-van-ban: #e5e7eb;  /* vạch ngăn dòng văn bản gọn */
   --gtdd-anh-vien-o-van-ban: #cbd5e1;     /* viền ô văn bản gọn */
   --gtdd-anh-nen-o-van-ban: #fff;         /* nền ô văn bản gọn */
+  --gtdd-anh-vien-dung: #10a37f;          /* khung/vùng chấm ảnh đúng (ChamAnh, trên ảnh nên một giá trị) */
+  --gtdd-anh-nen-dung: rgba(16,163,127,.14);
+  --gtdd-anh-nen-dung-ve: rgba(16,163,127,.12);
+  --gtdd-anh-vien-sai: #ea580c;           /* vùng chấm ảnh sai */
+  --gtdd-anh-nen-sai: rgba(234,88,12,.1);
+  /* Khung log luôn nền tối ở cả hai chế độ (#1047/#1049): token một giá trị, LogView dùng chung */
+  --gtdd-log-nen: #0f172a;
+  --gtdd-log-chu: #e2e8f0;
+  --gtdd-log-loi: #fca5a5;
+  --gtdd-log-canh: #fcd34d;
+  --gtdd-log-xong: #86efac;
+  --gtdd-log-dich: #93c5fd;
+  --gtdd-log-buoc: #c4b5fd;
+  --gtdd-log-mo: #64748b;
+  --gtdd-log-phu: #cbd5e1;
+  --gtdd-log-chay: #94a3b8;
 }
 
 /* Chế độ tối (15/12/2026 — #1047): lớp .dark trên thẻ html do src/sang-toi.ts gắn (theo hệ thống / chọn tay, lưu
@@ -248,23 +272,23 @@ html, body {
 .gtdd-so-lieu { font-size: 26px; line-height: 1.2; font-weight: 500; }
 
 /* Khung log: nền tối như logview.py; màu theo logview.classify */
-.gtdd-log { background: #0f172a; color: #e2e8f0; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; line-height: 1.5;
-  border-radius: 12px; padding: 10px 12px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
-.gtdd-log .err { color: #fca5a5; }
-.gtdd-log .warn { color: #fcd34d; }
-.gtdd-log .ok { color: #86efac; }
-.gtdd-log .done { color: #93c5fd; }
-.gtdd-log .step { color: #c4b5fd; }
-.gtdd-log .rule, .gtdd-log .dim { color: #64748b; }
-.gtdd-log .sub { color: #cbd5e1; padding-left: 1.5em; }
-.gtdd-log .bullet { color: #cbd5e1; }
-.gtdd-log .run { color: #94a3b8; font-style: italic; }
+.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; line-height: 1.5;
+  border-radius: var(--gtdd-bo-goc-lon); padding: 10px 12px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.gtdd-log .err { color: var(--gtdd-log-loi); }
+.gtdd-log .warn { color: var(--gtdd-log-canh); }
+.gtdd-log .ok { color: var(--gtdd-log-xong); }
+.gtdd-log .done { color: var(--gtdd-log-dich); }
+.gtdd-log .step { color: var(--gtdd-log-buoc); }
+.gtdd-log .rule, .gtdd-log .dim { color: var(--gtdd-log-mo); }
+.gtdd-log .sub { color: var(--gtdd-log-phu); padding-left: 1.5em; }
+.gtdd-log .bullet { color: var(--gtdd-log-phu); }
+.gtdd-log .run { color: var(--gtdd-log-chay); font-style: italic; }
 .gtdd-log details { margin: 0; }
-.gtdd-log details .page { display: block; padding-left: 22px; color: #94a3b8; }
-.gtdd-log details .page.err { color: #fca5a5; }
+.gtdd-log details .page { display: block; padding-left: 22px; color: var(--gtdd-log-chay); }
+.gtdd-log details .page.err { color: var(--gtdd-log-loi); }
 .gtdd-log summary { cursor: pointer; list-style: none; }
 .gtdd-log summary::-webkit-details-marker { display: none; }
-.gtdd-log summary::before { content: '▸ '; color: #64748b; }
+.gtdd-log summary::before { content: '▸ '; color: var(--gtdd-log-mo); }
 .gtdd-log details[open] > summary::before { content: '▾ '; }
 
 /* Ô số (st.metric border, 03 mục 3.6): đệm nhỏ, nhãn xám 13 px */

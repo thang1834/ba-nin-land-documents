@@ -9,6 +9,7 @@
 // cửa sổ rộng lại. Quy tắc xếp chỉ nhắm USplitter của khung này (con trực tiếp): trước 01/12/2026 nó bắt cả thành phần Nuxt UI lồng bên
 // trong (mọi `[data-slot="root"]`) — ô tích Có chung quyền của Nhập đơn bị dựng thành cột.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { chu } from '../../ngon-ngu'
 
 const props = withDefaults(defineProps<{ nhoTrai?: string; nhoDoi?: string; macDinh?: number; min?: number; max?: number; caoMin?: number;
   xep?: boolean; caoXep?: [string, string] }>(), { nhoTrai: '', nhoDoi: '', macDinh: 40, min: 25, max: 70, caoMin: 420, xep: false,
@@ -91,7 +92,7 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
       <template #trai><div class="gtdd-chia__khoi"><slot name="trai" /></div></template>
       <template #phai><div class="gtdd-chia__khoi"><slot name="phai" /></div></template>
       <template #resize-handle>
-        <UTooltip text="Kéo để đổi độ rộng; nhấp đúp để về mặc định" :content="{ side: 'right' }">
+        <UTooltip :text="chu('chung.keo_rong')" :content="{ side: 'right' }">
           <div class="gtdd-chia__nam" @dblclick="veMacDinh" />
         </UTooltip>
       </template>

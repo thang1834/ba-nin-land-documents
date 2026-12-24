@@ -131,7 +131,7 @@ class _DaLam:
         DL = importlib.import_module('da_lam')
         self.ten = d['ten']
         self.dong_cua_ma = lambda ma: d['ma'].get(DL.khoa_ma(ma), [])
-        self.theo_to_thua = lambda to, thua: d['to_thua'].get(DL.khoa_to_thua(to, thua), [])
+        self.theo_to_thua = lambda to, thua: d['to_thua'].get(DL.parcel_key(to, thua), [])
 
 
 def goi_goc(ten, f, vao):

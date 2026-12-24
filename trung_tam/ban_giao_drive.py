@@ -47,7 +47,7 @@ def url(id_thu_muc):
 
 
 def khuc(duong):
-    return hashlib.sha1(duong.encode('utf-8')).hexdigest()
+    return hashlib.sha1(duong.encode('utf-8'), usedforsecurity=False).hexdigest()  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
 
 
 def danh_sach(phien, kho, bc):

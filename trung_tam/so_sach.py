@@ -110,7 +110,7 @@ def luu_da_lam_tu_tep(phien, kho, ai, dia_ban, duong, sheet=''):
         duong = ''
     if not duong.startswith('dau_vao/excel/'):
         raise LoiApi(422, DU_LIEU_SAI, 'Chọn một file Excel trong dau_vao/excel/ của địa bàn.', truong='tep')
-    sheet = ' '.join(cfg.nfc(sheet or '').split()) or da_lam.SHEET_MAC_DINH
+    sheet = ' '.join(cfg.nfc(sheet or '').split()) or da_lam.DEFAULT_SHEET
     tep = TDB.mot(phien, dia_ban.id, duong)
     if tep is None:
         raise LoiApi(422, 'chua_co_tep', f'Máy chủ chưa có file {duong} của địa bàn — tải file lên trước.', truong='tep')

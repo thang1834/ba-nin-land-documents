@@ -43,7 +43,7 @@ tao_don, tao_thong_bao, html_don, gop = goc(DD.tao_don), goc(DD.tao_thong_bao), 
 
 def _tep():
     ten = 'banin_loi.dll' if os.name == 'nt' else 'libbanin_loi.dylib' if sys.platform == 'darwin' else 'libbanin_loi.so'
-    ung = [os.environ.get(loi_rust.BIEN_TEP)]
+    ung = [os.environ.get(loi_rust.ENV_FILE)]
     ung += [Path(g) / 'release' / ten for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g]
     return next((str(u) for u in ung if u and os.path.isfile(u)), None)
 
@@ -468,7 +468,7 @@ def test_so_thong_bao(m, tmp_path):
 
 def tra(to, thua):
     """Danh sách Bước 1 giả (như hàm loai_dat_buoc_1 trả về)."""
-    to, thua = TK._chu(to).strip(), TK._chu(thua).strip()
+    to, thua = TK._text(to).strip(), TK._text(thua).strip()
     return {('5', '6'): 'LUC', ('7', '8'): 'ONT'}.get((to, thua), '') if to and thua else ''
 
 
@@ -546,7 +546,7 @@ def test_don_da_luu_va_xuat(m, tmp_path, monkeypatch, capsys, dia_ban):
 
 # ---------------------------------------------------------------- công tắc
 def test_mac_dinh_khong_boc():
-    if not LT.CHE_DO:
+    if not LT.MODE:
         assert not any(hasattr(f, '__wrapped__') for f in (DD.tao_don, DD.tao_thong_bao, DD.html_don, TK.gop))
 
 
@@ -557,15 +557,15 @@ def test_che_do_1_chay_ban_rust(m, dia_ban, tmp_path):
     d = don('nn1', 3, chu_ky=KY, anh_cccd=THE)
     a = t_don('nn1', d)
     p = tao_don('nn1', d)
-    assert isinstance(a, LT.TaiLieu) and t_html(a, 'x') == html_don(p, 'x') and a.nguyen()
+    assert isinstance(a, LT.RustDocument) and t_html(a, 'x') == html_don(p, 'x') and a.is_pristine()
     assert LT.so_docx(DD.docx_bytes(p), DD.docx_bytes(a)) == []
     a.save(tmp_path / 'a.docx')
     assert LT.so_docx(DD.docx_bytes(p), (tmp_path / 'a.docx').read_bytes()) == []
     g = t_gop([t_tb('nn1', don('nn1'), {'ngay': NGAY}) for _ in range(3)])
     gp = gop([tao_thong_bao('nn1', don('nn1'), {'ngay': NGAY}) for _ in range(3)])
-    assert isinstance(g, LT.TaiLieu) and LT.so_docx(DD.docx_bytes(gp), DD.docx_bytes(g)) == []
+    assert isinstance(g, LT.RustDocument) and LT.so_docx(DD.docx_bytes(gp), DD.docx_bytes(g)) == []
     # hỏi thứ khác → python-docx; đã sửa qua python-docx thì ghi bản đã sửa, gộp bằng Python
-    assert [x.text for x in a.paragraphs] == [x.text for x in p.paragraphs] and not a.nguyen()
+    assert [x.text for x in a.paragraphs] == [x.text for x in p.paragraphs] and not a.is_pristine()
     a.add_paragraph('thêm')
     assert 'thêm' in Document(io.BytesIO(DD.docx_bytes(a))).paragraphs[-1].text
     b = t_tb('nn1', don('nn1'), {'ngay': NGAY})
@@ -574,13 +574,13 @@ def test_che_do_1_chay_ban_rust(m, dia_ban, tmp_path):
     assert LT.so_docx(DD.docx_bytes(gp), DD.docx_bytes(g)) == []
     # nhường
     q = t_don('dat_o', don('dat_o', chu_ky=_anh('RGB', (50, 50), format='GIF')))
-    assert not isinstance(q, LT.TaiLieu) and t_html(q) == html_don(q)
+    assert not isinstance(q, LT.RustDocument) and t_html(q) == html_don(q)
     with pytest.raises(ValueError, match='XML compatible'):
         t_don('dat_o', don('dat_o', ho_ten='a\x01'))
 
 
 def test_tai_lieu_nhu_document(m, dia_ban, tmp_path):
-    """Vỏ TaiLieu: ghi nhiều lần / nhiều luồng, chép, đóng gói không vòng lặp vô tận, lỗi ghi file cùng loại với python-docx."""
+    """Vỏ RustDocument: ghi nhiều lần / nhiều luồng, chép, đóng gói không vòng lặp vô tận, lỗi ghi file cùng loại với python-docx."""
     import copy
     import pickle
     from concurrent.futures import ThreadPoolExecutor
@@ -594,7 +594,7 @@ def test_tai_lieu_nhu_document(m, dia_ban, tmp_path):
     for ham in (copy.deepcopy, pickle.dumps):                     # Document của python-docx cũng không đóng gói được
         with pytest.raises(TypeError):
             ham(t)
-    assert t.nguyen() and not hasattr(t, 'khong_co')
+    assert t.is_pristine() and not hasattr(t, 'khong_co')
     for f in (tmp_path, tmp_path / 'chua_co' / 'a.docx'):
         with pytest.raises(OSError):
             t.save(f)
@@ -602,7 +602,7 @@ def test_tai_lieu_nhu_document(m, dia_ban, tmp_path):
 
 def test_loi_la_o_ban_rust_khong_lot_ra(m, dia_ban, caplog):
     """Lỗi bất kỳ ở phần gọi Rust hay phần so: chế độ 1 chạy bản Python, chế độ so trả bản Python và chỉ ghi tên hàm."""
-    LT.LECH.clear()
+    LT.DIFFS.clear()
     d = don('dat_o')
     a = DD.docx_bytes(tao_don('dat_o', d))
 
@@ -610,42 +610,42 @@ def test_loi_la_o_ban_rust_khong_lot_ra(m, dia_ban, caplog):
         raise RuntimeError('Nguyễn Văn Giả')
     for che in ('1', 'so'):
         assert LT.so_docx(a, DD.docx_bytes(LT.chon(hong, m, che)(tao_don)('dat_o', d))) == []
-    assert not LT.LECH
+    assert not LT.DIFFS
 
     class Hong:
         def ghi(self):
             raise m.KhongChac('Nguyễn Văn Giả')
     with caplog.at_level('WARNING', logger='loi_rust'):
         assert LT.so_docx(a, DD.docx_bytes(LT.chon(lambda *x: Hong(), m, 'so')(tao_don)('dat_o', d))) == []
-    assert LT.LECH['tao_don'] == 1 and 'Nguyễn' not in caplog.text
+    assert LT.DIFFS['tao_don'] == 1 and 'Nguyễn' not in caplog.text
 
     def loi_py(mau, d):                                           # bản Python lỗi khác ValueError trong khi bản Rust chạy được
         raise IndexError('x')
     with pytest.raises(IndexError):
         LT.chon(DD._rust_don, m, 'so')(loi_py)('dat_o', d)
-    assert LT.LECH['loi_py'] == 1
+    assert LT.DIFFS['loi_py'] == 1
     with pytest.raises(AttributeError, match='element'):          # không phải file Word: lỗi của bản Python, không phải của phần so
         LT.chon_html(m, 'so')(html_don)('không phải Document')
-    LT.LECH.clear()
+    LT.DIFFS.clear()
 
 
 def test_che_do_so(m, dia_ban, caplog):
-    LT.LECH.clear()
+    LT.DIFFS.clear()
     d = don('dat_o')
     s = LT.chon(DD._rust_don, m, 'so')(tao_don)
-    assert not isinstance(s('dat_o', d), LT.TaiLieu)
-    assert LT.chon_html(m, 'so')(html_don)(tao_don('dat_o', d)) and not LT.LECH
+    assert not isinstance(s('dat_o', d), LT.RustDocument)
+    assert LT.chon_html(m, 'so')(html_don)(tao_don('dat_o', d)) and not LT.DIFFS
     LT.chon_gop(m, 'so')(gop)([tao_thong_bao('nn1', don('nn1'), {'ngay': NGAY}) for _ in range(2)])
     with pytest.raises(ValueError):
         s('dat_o', don('dat_o', ho_ten='a\x01'))
-    assert not LT.LECH
+    assert not LT.DIFFS
 
     def sai(m_, mau, d):
         return DD._rust_don(m_, mau, {**d, 'ho_ten': 'Nguyễn Văn Sai'})
     with caplog.at_level('WARNING', logger='loi_rust'):
         LT.chon(sai, m, 'so')(tao_don)('dat_o', d)
-    assert LT.LECH['tao_don'] == 1 and 'tao_don, 1 phần' in caplog.text and 'Nguyễn' not in caplog.text
+    assert LT.DIFFS['tao_don'] == 1 and 'tao_don, 1 phần' in caplog.text and 'Nguyễn' not in caplog.text
     with contextlib.suppress(ValueError):
         LT.chon(sai, m, 'so')(tao_don)('dat_o', don('dat_o', ho_ten='a\x01'))
-    assert LT.LECH['tao_don'] == 2
-    LT.LECH.clear()
+    assert LT.DIFFS['tao_don'] == 2
+    LT.DIFFS.clear()

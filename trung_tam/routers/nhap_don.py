@@ -619,9 +619,9 @@ def _nap_anh(phien, ai, request, id_, don_id, loai, tep, qr=()):
         try:
             du_lieu = GM.trang_dau_pdf(du_lieu)
         except GM.QuaHan as e:
-            raise LoiApi(422, GM.MA_QUA_HAN, str(e), truong='tep') from None
+            raise LoiApi(422, GM.TIMEOUT_CODE, str(e), truong='tep') from None
         except GM.QuaNang as e:
-            raise LoiApi(413, GM.MA_QUA_NANG, str(e), truong='tep') from None
+            raise LoiApi(413, GM.MEMORY_CODE, str(e), truong='tep') from None
         except LoiApi:                                  # 503 qua_tai: đủ tiến trình con giải mã đang chạy
             raise
         except Exception as e:  # noqa: BLE001 — PDF hỏng / không render được: báo câu, không 500

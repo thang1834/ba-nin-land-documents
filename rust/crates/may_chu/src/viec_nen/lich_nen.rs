@@ -112,7 +112,7 @@ async fn cac_dia_ban(goc: &Path, url: &str) -> Kq<()> {
 }
 
 /// `request.app.state.drive_kho()` (`kho_drive.tao_drive`: đọc file token mỗi lần). Dựng không được → None (bản Python làm phần Sheet).
-fn drive(tep: &Path) -> Option<Drive<TokenTep>> {
+pub(super) fn drive(tep: &Path) -> Option<Drive<TokenTep>> {
     let goc = kho_drive::goc_google().ok()?;
     let http = Https::moi(CauHinhHttps {
         goc,

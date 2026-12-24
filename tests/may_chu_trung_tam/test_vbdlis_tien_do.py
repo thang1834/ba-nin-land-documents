@@ -1,7 +1,7 @@
 """Tiến độ VBDLIS theo TB phía máy chủ (Giai đoạn 4 phần server, 20/12/2026): bảng `vbdlis_tien_do` (migration sqlx 0011) +
 POST/GET /api/v1/dia-ban/{id}/vbdlis/tien-do và GET …/tien-do/xuat (CSV đối chiếu, #1080). Chỉ số TB / số biên nhận /
 trạng thái / giờ — không tên, không CCCD.
-Tuyến Python trước, chưa có bản Rust, chưa bật gì trên production; extension tự đẩy vẫn chờ chốt xác thực máy thợ (Giai đoạn 3)."""
+Bản Rust ở tuyen_ghi/vbdlis_tien_do.rs (24/12/2026, parity ở test_cua_rust_vbdlis_tien_do.py), chỉ bật bằng dòng đích danh, chưa bật production; extension tự đẩy vẫn chờ chốt xác thực máy thợ (Giai đoạn 3)."""
 
 import csv
 import io

@@ -222,7 +222,7 @@ def test_truy_van_qua_han_tra_503_qua_tai(phien, may_khach, vao, hai_dia_ban, mo
     a, _ = hai_dia_ban
     h = vao('xem@gmail.com', quyen={a.id: 'xem'})
     monkeypatch.setattr(KT, 'HAN_TRUY_VAN', '200ms')
-    monkeypatch.setitem(KT._HAM, 'ra_soat_ocr', lambda phien, *_: phien.execute(text('select pg_sleep(3)')) and {})
+    monkeypatch.setitem(KT._HANDLERS, 'ra_soat_ocr', lambda phien, *_: phien.execute(text('select pg_sleep(3)')) and {})
     r = may_khach.post(f'/api/v1/dia-ban/{a.id}/kiem-trung', json={'cccd': CCCD}, headers=h)
     assert (r.status_code, r.json()['ma'], r.headers.get('Retry-After')) == (503, 'qua_tai', '3')
     phien.expire_all()

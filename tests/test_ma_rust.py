@@ -58,13 +58,13 @@ def _py(kq):
 @pytest.fixture
 def td(monkeypatch, tmp_path):
     """Không gian tên toa_do giả: có RapidOCR, ảnh mở bằng Pillow, máy đọc nạp được (thư viện onnxruntime giả)."""
-    monkeypatch.setattr(OR, '_tep_ort', lambda: 'onnxruntime.dll')
+    monkeypatch.setattr(OR, '_ort_library', lambda: 'onnxruntime.dll')
     monkeypatch.setitem(sys.modules, 'rapidocr', type(sys)('rapidocr'))
     sys.modules['rapidocr'].__file__ = str(tmp_path / 'rapidocr' / '__init__.py')
-    OR._may.clear()
+    OR._reader.clear()
     yield {'_anh': toa_do._anh, 'co_rapidocr': lambda: True, 'khung_dong': object(), '_lay_engine': None, 'loai_gpu': lambda: '',
            'luong_toi_da': lambda: 8}
-    OR._may.clear()
+    OR._reader.clear()
 
 
 KQ_PY = {'ma': 'AA 00305474', 'can_kiem': False, 'ung_vien': ['AA 00305474'], 'ly_do': '', 'phieu': {}, 'khung': [0.1, 0.9, 0.9, 0.93]}
@@ -73,57 +73,57 @@ KQ_PY = {'ma': 'AA 00305474', 'can_kiem': False, 'ung_vien': ['AA 00305474'], 'l
 def test_tat_la_nguyen_ham_python():
     f = G.doc_ma
     for che_do in ('0', 'khac'):
-        assert OR.chon_doc_ma(f, m=MaGia(), che_do=che_do, td={}) is f
-        assert OR.chon_nhan_trang(f, m=MaGia(), che_do=che_do, td={}) is f
+        assert OR.chon_doc_ma(f, m=MaGia(), mode=che_do, namespace={}) is f
+        assert OR.chon_nhan_trang(f, m=MaGia(), mode=che_do, namespace={}) is f
     m = MaGia()
     del MaGia.ocr_doc_ma                                                      # module bản cũ, chưa có đọc mã
     try:
-        assert OR.chon_doc_ma(f, m=m, che_do='1', td={}) is f
+        assert OR.chon_doc_ma(f, m=m, mode='1', namespace={}) is f
     finally:
         MaGia.ocr_doc_ma = MaGia._tra
-    assert OR.CHE_DO_MA == os.environ.get('BANIN_MA_RUST', '').strip().lower()
+    assert OR.CODE_MODE == os.environ.get('BANIN_MA_RUST', '').strip().lower()
 
 
 def test_che_do_1_ban_rust_nhuong_khi_khong_chac_loi_hay_test(td):
     anh = Image.new('RGB', (300, 400), 'white')
     py, m = _py(KQ_PY), MaGia(tra={**KQ_PY, 'ma': 'CV 300012'})
-    f = OR.chon_doc_ma(py, m=m, che_do='1', td=td)
+    f = OR.chon_doc_ma(py, m=m, mode='1', namespace=td)
     assert f(anh)['ma'] == 'CV 300012' and not py.dem and m.co == [(300, 400)]
     assert m.nap == [2]                                                       # doc_ma mặc định luong=2: máy đọc 2 luồng như bản Python
-    OR.NHUONG_MA.clear()
+    OR.CODE_FALLBACKS.clear()
     m.nem = KhongChac('ảnh lớn')
-    assert f(anh) == KQ_PY and OR.NHUONG_MA == {'doc_ma': 1}
+    assert f(anh) == KQ_PY and OR.CODE_FALLBACKS == {'doc_ma': 1}
     m.nem = RuntimeError('hỏng')
-    assert f(anh, 4) == KQ_PY and OR.NHUONG_MA == {'doc_ma': 2}
+    assert f(anh, 4) == KQ_PY and OR.CODE_FALLBACKS == {'doc_ma': 2}
     m.nem = None
     assert f(b'', dong=[]) == KQ_PY and py.dem[-1] == ((b'',), {'dong': []})  # dòng sẵn (test): bản Python
     td['khung_dong'] = lambda *a: []                                          # test vá khung_dong sau khi bọc: bản Python
     n = len(m.co)
     assert f(anh) == KQ_PY and len(m.co) == n
     td['co_rapidocr'] = lambda: False
-    assert OR.chon_doc_ma(py, m=m, che_do='1', td=td)(anh) == KQ_PY and len(m.co) == n
+    assert OR.chon_doc_ma(py, m=m, mode='1', namespace=td)(anh) == KQ_PY and len(m.co) == n
 
 
 def test_che_do_so_tra_python_va_dem_lech(td):
     anh = Image.new('RGB', (300, 400), 'white')
     py = _py(KQ_PY)
-    OR.LECH_MA.clear()
+    OR.CODE_DIFFS.clear()
     m = MaGia(tra={**KQ_PY, 'khung': [0.1, 0.9, 0.9, 0.931]})
-    assert OR.chon_doc_ma(py, m=m, che_do='so', td=td)(anh) == KQ_PY and not OR.LECH_MA        # khung lệch 0,001: không tính
+    assert OR.chon_doc_ma(py, m=m, mode='so', namespace=td)(anh) == KQ_PY and not OR.CODE_DIFFS        # khung lệch 0,001: không tính
     m.tra = {**KQ_PY, 'can_kiem': True, 'ly_do': 'mot_phieu', 'khung': None}
-    assert OR.chon_doc_ma(py, m=m, che_do='so', td=td)(anh) == KQ_PY
-    assert OR.LECH_MA == {'doc_ma': 1, 'doc_ma:can_kiem': 1, 'doc_ma:ly_do': 1, 'doc_ma:khung': 1}
-    OR.LECH_MA.clear()
+    assert OR.chon_doc_ma(py, m=m, mode='so', namespace=td)(anh) == KQ_PY
+    assert OR.CODE_DIFFS == {'doc_ma': 1, 'doc_ma:can_kiem': 1, 'doc_ma:ly_do': 1, 'doc_ma:khung': 1}
+    OR.CODE_DIFFS.clear()
     m.tra = ('bia', 0)
-    assert OR.chon_nhan_trang(_py(('bia', 2)), m=m, che_do='so', td=td)(anh) == ('bia', 2)
-    assert OR.LECH_MA == {'nhan_trang': 1, 'nhan_trang:tu_khoa': 1}
-    OR.LECH_MA.clear()
+    assert OR.chon_nhan_trang(_py(('bia', 2)), m=m, mode='so', namespace=td)(anh) == ('bia', 2)
+    assert OR.CODE_DIFFS == {'nhan_trang': 1, 'nhan_trang:tu_khoa': 1}
+    OR.CODE_DIFFS.clear()
     m.tra = ('AA 00305474', ['AA 00305474'])
-    vung = OR.chon_doc_ma_vung(_py({'ma': 'AA 00305474', 'ung_vien': ['AA 00305474']}), m=m, che_do='so', td=td)
-    assert vung(anh, [0.5, 0.8, 0.9, 0.9]) == {'ma': 'AA 00305474', 'ung_vien': ['AA 00305474']} and not OR.LECH_MA
+    vung = OR.chon_doc_ma_vung(_py({'ma': 'AA 00305474', 'ung_vien': ['AA 00305474']}), m=m, mode='so', namespace=td)
+    assert vung(anh, [0.5, 0.8, 0.9, 0.9]) == {'ma': 'AA 00305474', 'ung_vien': ['AA 00305474']} and not OR.CODE_DIFFS
     m.nem = KhongChac('x')
-    OR.NHUONG_MA.clear()
-    assert vung(anh, [0.5, 0.8, 0.9, 0.9])['ma'] == 'AA 00305474' and OR.NHUONG_MA == {'doc_ma_vung': 1} and not OR.LECH_MA
+    OR.CODE_FALLBACKS.clear()
+    assert vung(anh, [0.5, 0.8, 0.9, 0.9])['ma'] == 'AA 00305474' and OR.CODE_FALLBACKS == {'doc_ma_vung': 1} and not OR.CODE_DIFFS
 
 
 def test_doi_ten_nhan_trang_qua_ham_boc(monkeypatch):
@@ -135,7 +135,7 @@ def test_doi_ten_nhan_trang_qua_ham_boc(monkeypatch):
 # ---------------------------------------------------------------- module thật: phần quyết định trùng bản Python
 def _tep():
     ten = 'banin_loi.dll' if os.name == 'nt' else 'libbanin_loi.dylib' if sys.platform == 'darwin' else 'libbanin_loi.so'
-    ung = [os.environ.get(loi_rust.BIEN_TEP)]
+    ung = [os.environ.get(loi_rust.ENV_FILE)]
     ung += [Path(g) / 'release' / ten for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g]
     return next((str(u) for u in ung if u and os.path.isfile(u)), None)
 
@@ -188,7 +188,7 @@ def test_quyet_dinh_khung_vung_loai_trang_trung_ban_python(m):
 
 
 def test_doc_ma_chua_nap_may_doc_la_loi(m):
-    if hasattr(m, 'ocr_nap') and OR._may.get('tra'):
+    if hasattr(m, 'ocr_nap') and OR._reader.get('result'):
         pytest.skip('máy đọc đã nạp trong tiến trình này')
     with pytest.raises(RuntimeError):
         m.ocr_doc_ma(bytes(300 * 400 * 3), 300, 400)

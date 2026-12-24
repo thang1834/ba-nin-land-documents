@@ -18,7 +18,7 @@ from test_ocr_theo_don_vi import DV, PHIEN, P, _bang, _chay, _chuan_bi
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'ui'))          # core.ra_soat, core.commands
 
 TIEU_DE = {3: 'Số phát hành GCN', 8: 'Họ và tên chủ sử dụng/', 20: 'Số tờ bản đồ ghi trên GCN', 21: 'Số thứ tự thửa đất ghi trên GCN',
-           22: da_lam.COT_TO_BDDC, 23: da_lam.COT_THUA_BDDC, 24: 'Địa chỉ thửa đất'}
+           22: da_lam.MAP_SHEET_COLUMN, 23: da_lam.PARCEL_COLUMN, 24: 'Địa chỉ thửa đất'}
 
 
 def bieu1_moi(path, dong, ubnd=(), sheet='BIEU 01', so_tt_bang_cot=False):
@@ -81,7 +81,7 @@ def test_doc_file_mau_cu_va_loi(tmp_path):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = unicodedata.normalize('NFD', 'BIỂU 01')
-    ws.append(['Số TT', da_lam.COT_TO_BDDC, da_lam.COT_THUA_BDDC, 'Địa chỉ thửa đất'])
+    ws.append(['Số TT', da_lam.MAP_SHEET_COLUMN, da_lam.PARCEL_COLUMN, 'Địa chỉ thửa đất'])
     ws.append([None] * 4)
     ws.append([None] * 4)
     ws.append([1, 47, '05', 'TDP Đông Lương'])
@@ -94,9 +94,9 @@ def test_doc_file_mau_cu_va_loi(tmp_path):
     q = tmp_path / 'thieu.xlsx'
     wb = openpyxl.Workbook()
     wb.active.title = 'BIEU 01'
-    wb.active.append(['Số TT', da_lam.COT_TO_BDDC, 'x'])
+    wb.active.append(['Số TT', da_lam.MAP_SHEET_COLUMN, 'x'])
     wb.save(q)
-    with pytest.raises(da_lam.ThieuCot, match=f'thiếu cột "{da_lam.COT_THUA_BDDC}"'):
+    with pytest.raises(da_lam.ThieuCot, match=f'thiếu cột "{da_lam.PARCEL_COLUMN}"'):
         da_lam.doc_file(q)
     with pytest.raises(da_lam.DaLamLoi, match='Không thấy file'):
         da_lam.doc_file(tmp_path / 'khong_co.xlsx')
@@ -107,9 +107,9 @@ def test_dem_trong_tien_trinh_va_file_dem(dia_ban_tam, monkeypatch):
     import excel_io
     p = bieu1_moi(dia_ban_tam.INPUT_EXCEL / 'b1.xlsx', DONG[:1])
     dl = da_lam.doc_file(p)
-    dem = da_lam._tep_dem(p)
+    dem = da_lam._cache_file(p)
     assert dem.is_file() and dem.parent == dia_ban_tam.DATA_ROOT / 'data' / '_he_thong' / 'da_lam'
-    assert da_lam._tep_dem(dia_ban_tam.DATA_ROOT / 'ngoai.xlsx') is None          # file ngoài data/ (file tạm của test) không ghi đệm
+    assert da_lam._cache_file(dia_ban_tam.DATA_ROOT / 'ngoai.xlsx') is None          # file ngoài data/ (file tạm của test) không ghi đệm
     da_lam._CACHE.clear()
     monkeypatch.setattr(excel_io, 'load_values', lambda *a, **k: (_ for _ in ()).throw(AssertionError('không được đọc lại Excel')))
     dl2 = da_lam.doc_file(p)
@@ -138,7 +138,7 @@ def test_khai_bao_trong_dia_ban_json(dia_ban_tam):
     assert json.loads(cfg.DIA_BAN_PATH.read_text(encoding='utf-8')) == {'ma_xa': '07519'} and cfg.doc_ma_xa() == '07519'
     tuyet_doi = bieu1_moi(cfg.DATA_ROOT / 'ngoai.xlsx', DONG[:3])
     da_lam.luu_khai_bao(str(tuyet_doi), 'BIEU  01')
-    assert da_lam.doc_khai_bao()['sheet'] == 'BIEU 01' and len(da_lam.doc()) == 2 and da_lam.chia_theo_ma(da_lam.doc(), ['x', 'S 071087']) \
+    assert da_lam.doc_khai_bao()['sheet'] == 'BIEU 01' and len(da_lam.doc()) == 2 and da_lam.chia_theo_ma(da_lam.doc(), ['x', 'S 071087'])\
         == {'S 071087': da_lam.doc().dong_cua_ma('S 071087')}
     assert da_lam.cau_dong([{'dong': 5}, {'dong': 6}, {'dong': 7}, {'dong': 8}]) == 'dòng 5, 6, 7 …'
 
@@ -159,7 +159,7 @@ def test_buoc1_va_buoc0_doc_mau_moi(tmp_path):
     q = tmp_path / 'thieu.xlsx'
     wb = openpyxl.Workbook()
     wb.active.title = 'BIEU 01'
-    wb.active.append(['Số TT', da_lam.COT_TO_BDDC])
+    wb.active.append(['Số TT', da_lam.MAP_SHEET_COLUMN])
     wb.save(q)
     bao.clear()
     kt.check_excel(lambda muc, m: bao.append((muc, m)), 'Đã xử lý', q, required_sheet='BIEU 01')
@@ -238,7 +238,7 @@ def test_buoc5_khong_xuat_ho_so_da_lam_va_bao_to_thua(b4, dia_ban_tam, monkeypat
     capsys.readouterr()
     load_script('5_export_ocr_report.py').main()
     out = capsys.readouterr().out
-    assert '2 hồ sơ đã có trong b1.xlsx (đã làm) — không xuất, không đánh dấu sổ' in out and '↳ HS2 (dòng 5)' in out \
+    assert '2 hồ sơ đã có trong b1.xlsx (đã làm) — không xuất, không đánh dấu sổ' in out and '↳ HS2 (dòng 5)' in out\
         and '↳ HS4 (dòng 7)' in out, out
     assert '1 dòng có tờ/thửa V/W trùng b1.xlsx dưới mã khác' in out and '↳ HS1#1: thửa 105_12 — ZZ 1 (dòng 6)' in out, out
     bc = next((td['DOT'] / 'bc').glob('*.xlsx'))

@@ -74,7 +74,7 @@ def du_lieu(phien, po, admin):
     nhat_ky.ghi(phien, ai, 'gop', 'ra_soat_bang', po.id, sau={'bang': 'ra_soat.xlsx'}, dia_ban_id=po.dia_ban_id)
     phien.flush()
     phien.info.pop('lich_su', None)
-    phien.execute(text("SELECT " + ', '.join(f"set_config('banin.{x}', '', true)" for x in lich_su._BIEN)))
+    phien.execute(text("SELECT " + ', '.join(f"set_config('banin.{x}', '', true)" for x in lich_su._VARIABLES)))
     phien.commit()
     return a, b, lt
 

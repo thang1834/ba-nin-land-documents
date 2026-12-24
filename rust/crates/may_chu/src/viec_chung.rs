@@ -1,7 +1,8 @@
 //! Quy tắc thuê việc của hàng đợi (bảng `viec`) phía Rust — MỘT NGUỒN cho hai nơi (KT-3, 28/11/2026): tuyến ghi của cửa
 //! (`tuyen_ghi/viec.rs`, `tuyen_ghi/tho.rs`: máy thợ / quản trị viên hỏi việc, gia hạn, báo lỗi xin thử lại) và máy làm việc của máy chủ
-//! (`viec_nen/lam_viec.rs`: nhận, quét quá hạn, trả việc khi dừng). Ở đây có câu SQL và cách đọc kết quả của NHẬN, GIA HẠN, TRẢ VỀ HÀNG,
-//! QUÉT QUÁ HẠN, đúng như `trung_tam/viec.py` (bản chuẩn: nhan / gia_han / bao_loi / tra_lai / tra_qua_han). Đổi quy tắc thuê thì sửa
+//! (`viec_nen/lam_viec.rs`: nhận, quét quá hạn, trả việc khi dừng, báo lỗi xin thử lại / báo xong rồi xóa việc của thân việc bản Rust).
+//! Ở đây có câu SQL và cách đọc kết quả của NHẬN, GIA HẠN, TRẢ VỀ HÀNG,
+//! QUÉT QUÁ HẠN, đúng như `trung_tam/viec.py` (bản chuẩn: nhan / gia_han / bao_loi / tra_lai / tra_qua_han / xong). Đổi quy tắc thuê thì sửa
 //! `trung_tam/viec.py` rồi sửa ở đây — không viết lại các câu này ở nơi khác (test `test_quy_tac_thue_mot_noi_rust` đọc mã nguồn kiểm).
 //!
 //! Sự kiện `viec` của mỗi chuyển trạng thái do nơi gọi phát qua [`PhatViec`] (cửa dựng từ việc đọc lại, máy làm việc dựng ngay trong
@@ -229,6 +230,56 @@ pub(crate) async fn tra_lai<P: PhatViec>(p: &mut P, id: i64, lan_nhan: i32) -> R
         p.phat(id).await?;
     }
     Ok(co.is_some())
+}
+
+/// viec._dang_giu(phiên, None, id, lần nhận) không ném: khóa dòng việc, máy làm việc của máy chủ còn giữ đúng lần nhận đó → số lần
+/// nhận; không còn giữ (đã hủy / đã xong / máy khác nhận / không có việc) → None, không ghi gì (bản Python ném LoiApi `mat_viec`).
+async fn dang_giu<P: PhatViec>(p: &mut P, id: i64, lan_nhan: i32) -> Result<Option<i32>, P::Loi> {
+    let dong: Option<(String, Option<i64>, i32)> =
+        sqlx::query_as("SELECT trang_thai, thiet_bi_nhan_id, so_lan_nhan FROM viec WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(p.kn())
+            .await?;
+    Ok(match dong {
+        Some((trang_thai, None, so_lan)) if trang_thai == "dang_lam" && so_lan == lan_nhan => Some(so_lan),
+        _ => None,
+    })
+}
+
+/// viec.bao_loi(phiên, None, id, lần nhận, câu, thu_lai=True): còn giữ việc và còn lượt → về hàng đợi kèm câu lỗi; hết lượt → `loi`
+/// kèm câu đó (ket_qua giữ nguyên như khi bản Python không truyền). Không còn giữ việc → false, không ghi gì.
+pub(crate) async fn bao_loi_thu_lai<P: PhatViec>(p: &mut P, id: i64, lan_nhan: i32, cau: &str) -> Result<bool, P::Loi> {
+    let Some(so_lan) = dang_giu(p, id, lan_nhan).await? else {
+        return Ok(false);
+    };
+    if so_lan < SO_LAN_TOI_DA {
+        ve_hang(p.kn(), id, cau).await?;
+    } else {
+        sqlx::query(NGUNG).bind(id).bind(cau).execute(p.kn()).await?;
+    }
+    p.phat(id).await?;
+    Ok(true)
+}
+
+/// viec.xong(phiên, None, id, lần nhận) rồi xóa việc khỏi bảng (thân việc nền nhỏ: lam_xoa_anh / lam_dong_bo / lam_doc_bia —
+/// `p.delete(viec.xong(...))`): sự kiện `viec` phát với trạng thái `xong` trước khi xóa, cùng giao dịch. Không còn giữ việc →
+/// false, không ghi gì.
+pub(crate) async fn xong_va_xoa<P: PhatViec>(p: &mut P, id: i64, lan_nhan: i32) -> Result<bool, P::Loi> {
+    if dang_giu(p, id, lan_nhan).await?.is_none() {
+        return Ok(false);
+    }
+    // viec.xong: ket_qua trống, tiến độ 100; nhat_ky_truc_tiep = None qua ORM (JSON null khi đang có giá trị, trống thì để trống)
+    sqlx::query(
+        "UPDATE viec SET trang_thai = 'xong', ket_qua = NULL, tien_do = 100, xong_luc = now(), han_thue = NULL,
+            nhat_ky_truc_tiep = CASE WHEN nhat_ky_truc_tiep IS NULL THEN NULL ELSE 'null'::jsonb END
+          WHERE id = $1",
+    )
+    .bind(id)
+    .execute(p.kn())
+    .await?;
+    p.phat(id).await?;
+    sqlx::query("DELETE FROM viec WHERE id = $1").bind(id).execute(p.kn()).await?;
+    Ok(true)
 }
 
 /// viec.tra_qua_han(phiên, sau_giay): việc quá hạn thuê hơn `sau_giay` giây → về `cho` (câu CAU_VE_HANG), đủ lượt thì `loi` → số việc

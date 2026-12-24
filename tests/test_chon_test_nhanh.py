@@ -39,6 +39,132 @@ def test_rust_crate_va_file_la():
     assert r["cargo"] == ["banin_loi_py"] and not r["can_kiem_tong"]
     assert "tests/test_loi_rust.py" in r["pytest"]
     assert not any("*py*" in p for p in r["pytest"]), r["pytest"]
+    # rust/so_buoc4.py là script đo tay ngoài workspace/bản dựng: ánh xạ test
+    # OCR (chấm bộ chuẩn) thay vì tự chặn Kiểm tổng (đợt 17 #1045)
+    r = chon.chon(["rust/so_buoc4.py"])
+    assert r["pytest"] == ["tests/test_ocr_modules.py"] and not r["can_kiem_tong"], r
+    # rust/so_gd5.py cũng là script đo tay ngoài workspace/bản dựng: ánh xạ
+    # test phần ảnh thay vì tự chặn Kiểm tổng (đợt 20 #1045)
+    r = chon.chon(["rust/so_gd5.py"])
+    assert r["pytest"] == ["tests/test_anh_rust.py"] and not r["can_kiem_tong"], r
+    # kiểm khô/đối chiếu sheet TDP: test gốc tests/, không phải may_chu_trung_tam
+    r = chon.chon(["trung_tam/kiem_tra_sheet_tdp.py", "trung_tam/doi_chieu_lech_tdp.py"])
+    assert r["pytest"] == ["tests/test_doi_chieu_lech_tdp.py",
+                           "tests/test_kiem_tra_sheet_tdp.py"] and not r["can_kiem_tong"], r
+    r = chon.chon(["trung_tam/dong_bo_tdp.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*dong_bo*.py",
+                           "tests/may_chu_trung_tam/test_*trang_thai_don*.py"] and not r["can_kiem_tong"], r
+    # viec_tam không có test riêng: ánh xạ test doc_phieu + lam_viec_rust
+    # thay vì glob test_*viec_tam* không khớp file nào (đợt 35 #1045)
+    r = chon.chon(["trung_tam/viec_tam.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*doc_phieu*.py",
+                           "tests/may_chu_trung_tam/test_*lam_viec_rust*.py"] and not r["can_kiem_tong"], r
+    # ve_tai: glob test_*ve_tai*.py không khớp file nào (đợt 39 #1045)
+    r = chon.chon(["trung_tam/ve_tai.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_cao*.py",
+                           "tests/may_chu_trung_tam/test_*goi_zip*.py",
+                           "tests/may_chu_trung_tam/test_*hai_tien_trinh*.py"] and not r["can_kiem_tong"], r
+    # khoa_chung: glob test_*khoa_chung*.py không khớp file nào (đợt 41 #1045)
+    r = chon.chon(["trung_tam/khoa_chung.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_cao_drive*.py",
+                           "tests/may_chu_trung_tam/test_*hai_tien_trinh*.py"] and not r["can_kiem_tong"], r
+    # dang_lam: glob test_*dang_lam*.py không khớp file nào (đợt 42 #1045)
+    r = chon.chon(["trung_tam/dang_lam.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ra_soat*.py"] and not r["can_kiem_tong"], r
+    # tep_dia_ban: glob test_*tep_dia_ban*.py không khớp file nào (đợt 43 #1045)
+    r = chon.chon(["trung_tam/tep_dia_ban.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*buoc_1*.py",
+                           "tests/may_chu_trung_tam/test_*chia_gop*.py"] and not r["can_kiem_tong"], r
+    # cap_dia_ban: glob test_*cap_dia_ban*.py không khớp file nào (đợt 45 #1045)
+    r = chon.chon(["trung_tam/cap_dia_ban.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_cao*.py",
+                           "tests/may_chu_trung_tam/test_*quan_tri_dia_ban*.py",
+                           "tests/may_chu_trung_tam/test_*so_theo_doi_thon*.py"] and not r["can_kiem_tong"], r
+    # ho_so_quet: test trần ZIP ở gốc tests/ + test cửa Rust ZIP hồ sơ quét (#1029)
+    r = chon.chon(["trung_tam/ho_so_quet.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_cua_rust_zip_ho_so_quet.py",
+                           "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
+    # kiem_office: test ở gốc tests/, glob may_chu_trung_tam không khớp (đợt 46 #1045)
+    r = chon.chon(["trung_tam/kiem_office.py"])
+    assert r["pytest"] == ["tests/test_kiem_office.py"] and not r["can_kiem_tong"], r
+    # sheet_tdp: test ở gốc tests/, glob may_chu_trung_tam không khớp (đợt 52 #1045)
+    r = chon.chon(["trung_tam/sheet_tdp.py"])
+    assert r["pytest"] == ["tests/test_dong_bo_trang_thai_don.py",
+                           "tests/test_kiem_tra_sheet_tdp.py"] and not r["can_kiem_tong"], r
+    # loi: glob test_*loi*.py chỉ khớp test tripod, không chạm handler lỗi (đợt 48 #1045)
+    r = chon.chon(["trung_tam/loi.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ban_sao_may_quan_tri*.py",
+                           "tests/may_chu_trung_tam/test_*bao_mat*.py"] and not r["can_kiem_tong"], r
+    # so_xlsx: glob test_*so_xlsx*.py không khớp file nào (đợt 51 #1045)
+    r = chon.chon(["trung_tam/so_xlsx.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*phu_rust*.py"] and not r["can_kiem_tong"], r
+    # dau_tep: glob test_*dau_tep*.py không khớp file nào (đợt 49 #1045)
+    r = chon.chon(["trung_tam/dau_tep.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*dau_tai_ve*.py"] and not r["can_kiem_tong"], r
+    # phan_loai_phu: glob test_*phan_loai_phu*.py không khớp file nào (đợt 54 #1045)
+    r = chon.chon(["trung_tam/phan_loai_phu.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*phan_loai_sheet*.py",
+                           "tests/may_chu_trung_tam/test_*phu_rust*.py"] and not r["can_kiem_tong"], r
+    # ung_dung: glob test_*ung_dung*.py không khớp file nào (đợt 58 #1045)
+    r = chon.chon(["trung_tam/ung_dung.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
+                           "tests/may_chu_trung_tam/test_*cau_hinh*.py"] and not r["can_kiem_tong"], r
+    # ra_soat_anh: glob chỉ khớp test cửa Rust, thêm test hồ sơ bản Python (đợt 91 #1045)
+    r = chon.chon(["trung_tam/routers/ra_soat_anh.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ho_so*.py",
+                           "tests/may_chu_trung_tam/test_*ra_soat_anh*.py"] and not r["can_kiem_tong"], r
+    # suc_khoe: test _is_internal ở gốc tests/, glob generic chỉ tìm
+    # may_chu_trung_tam nên thiếu test bảo mật (đợt 80 #1045)
+    r = chon.chon(["trung_tam/routers/suc_khoe.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*suc_khoe*.py",
+                           "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
+    # lich_bao_cao_ngay: glob chỉ khớp parity Rust, thêm tiến độ/lịch nền (đợt 75 #1045)
+    r = chon.chon(["trung_tam/lich_bao_cao_ngay.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*hai_tien_trinh*.py",
+                           "tests/may_chu_trung_tam/test_*lich_bao_cao_ngay*.py",
+                           "tests/may_chu_trung_tam/test_*lich_nen*.py",
+                           "tests/may_chu_trung_tam/test_*tien_do_bao_cao_ngay*.py"] and not r["can_kiem_tong"], r
+    # quan_tri_xoa: glob chỉ khớp test cửa Rust, thêm test xoa_ho_so (đợt 88 #1045)
+    r = chon.chon(["trung_tam/routers/quan_tri_xoa.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*quan_tri_xoa*.py",
+                           "tests/may_chu_trung_tam/test_*xoa_ho_so*.py"] and not r["can_kiem_tong"], r
+    # quan_tri_nguoi: glob test_*quan_tri_nguoi*.py không khớp file nào (đợt 100 #1045)
+    r = chon.chon(["trung_tam/routers/quan_tri_nguoi.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*danh_tinh*.py",
+                           "tests/may_chu_trung_tam/test_*ma_tran_phan_quyen*.py",
+                           "tests/may_chu_trung_tam/test_*phien_dien_thoai*.py"] and not r["can_kiem_tong"], r
+    # giai_ma: glob test_*giai_ma*.py ở may_chu_trung_tam không khớp file nào —
+    # test riêng ở gốc tests/ + tải lên trước quyền (đợt 101 #1045)
+    r = chon.chon(["trung_tam/giai_ma.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_tai_len_truoc_quyen.py",
+                           "tests/test_giai_ma.py"] and not r["can_kiem_tong"], r
+    # doi_chieu_chu: glob test_*doi_chieu_chu*.py không khớp file nào (đợt 76 #1045)
+    r = chon.chon(["trung_tam/routers/doi_chieu_chu.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*chu_don*.py"] and not r["can_kiem_tong"], r
+    # su_kien: glob test_*su_kien*.py chỉ khớp test cửa Rust (đợt 72 #1045)
+    r = chon.chon(["trung_tam/routers/su_kien.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*cua_rust_su_kien*.py",
+                           "tests/may_chu_trung_tam/test_*dong_bo*.py"] and not r["can_kiem_tong"], r
+    # trang_dau: glob test_*trang_dau*.py không khớp file nào (đợt 70 #1045)
+    r = chon.chon(["trung_tam/routers/trang_dau.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ban_app*.py"] and not r["can_kiem_tong"], r
+    # csdl: glob test_*csdl*.py không khớp file nào (đợt 69 #1045)
+    r = chon.chon(["trung_tam/csdl.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*chan_can_be*.py",
+                           "tests/may_chu_trung_tam/test_*thoat_like*.py"] and not r["can_kiem_tong"], r
+    # tai_len: glob test_*tai_len*.py không khớp file nào (đợt 53 #1045)
+    r = chon.chon(["trung_tam/tai_len.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
+                           "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
+    # goi_ma router: tuyến bộ Rust máy thợ kiểm ở test ban_tho (đợt 95 #1045)
+    r = chon.chon(["trung_tam/routers/goi_ma.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ban_tho*.py",
+                           "tests/may_chu_trung_tam/test_*goi_ma*.py"] and not r["can_kiem_tong"], r
+
+    # tripod: glob chỉ khớp test cửa Rust, thiếu hai tiến trình (đợt 61 #1045)
+    r = chon.chon(["trung_tam/tripod.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*hai_tien_trinh*.py",
+                           "tests/may_chu_trung_tam/test_*tripod*.py"] and not r["can_kiem_tong"], r
 
 def test_workflow_kiem_nhanh_khong_tu_chan():
     r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])
@@ -50,13 +176,15 @@ def test_workflow_phu_va_cau_hinh_github_khong_tu_chan():
     # PR #1099: quét bảo mật/nhãn/Dependabot bị chặn CẦN KIỂM TỔNG dù Kiểm tổng
     # không kiểm được YAML của chúng -> ánh xạ tới test cấu hình .github.
     r = chon.chon([".github/dependabot.yml", ".github/labeler.yml",
+                   ".gitleaksignore",
                    ".github/workflows/gan-nhan-pr.yml",
                    ".github/workflows/quet-bao-mat.yml",
+                   ".github/workflows/dung-dist.yml",
                    "docs/ci/github-flow.md"])
     assert r["pytest"] == ["tests/test_cau_hinh_github.py"], r
     assert not r["can_kiem_tong"], r["ly_do"]
     # workflow cổng/dựng và workflow lạ vẫn tự chặn như cũ
-    for f in (".github/workflows/rust.yml", ".github/workflows/dung-dist.yml",
+    for f in (".github/workflows/rust.yml",
               ".github/workflows/arm64.yml",
               ".github/workflows/la-chua-khai.yml"):
         assert chon.chon([f])["can_kiem_tong"], f
@@ -84,8 +212,10 @@ def test_helper_test_va_readme_khong_tu_chan():
                    "tests/may_chu_trung_tam/do_ban_do.py"])
     assert not r["can_kiem_tong"], r["ly_do"]
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_cua_rust*.py"]
-    # helper lạ vẫn tự chặn như cũ
-    assert chon.chon(["tests/conftest.py"])["can_kiem_tong"]
+    # conftest.py -> test chó canh treo (#1155), không tự chặn; helper lạ vẫn tự chặn
+    r = chon.chon(["tests/conftest.py"])
+    assert not r["can_kiem_tong"] and r["pytest"] == ["tests/test_cho_canh_treo.py"]
+    assert chon.chon(["tests/helper_la.py"])["can_kiem_tong"]
     # .gitignore (PR #1062) / .editorconfig (PR #1126) không tự chặn: không mã chạy, không cần Kiểm tổng
     r = chon.chon([".gitignore", "ui/web/.gitignore", ".editorconfig"])
     assert not r["can_kiem_tong"] and not r["pytest"] and not r["vitest"]
@@ -143,6 +273,16 @@ def test_chay_nhanh_dung_van_hanh_truoc_pytest(monkeypatch, tmp_path):
     assert os.environ["BANIN_VAN_HANH_RUST"].endswith(
         os.path.join("rust", "target", "release",
                      "banin-van-hanh.exe" if os.name == "nt" else "banin-van-hanh"))
+    # Chỉ bản Python van_hanh.py đổi (cargo rỗng, selector chọn test_*van_hanh*): vẫn phải dựng lại,
+    # không thì nhị phân cũ trên máy chạy lệch bản Python mới (PR #1220 đỏ ca khôi phục).
+    goi.clear()
+    chon_json.write_text(json.dumps(
+        {"pytest": ["tests/may_chu_trung_tam/test_*van_hanh*.py"], "vitest": False,
+         "cargo": [], "node_test": False, "phu_thuoc": False,
+         "can_kiem_tong": False, "ly_do": []}), encoding="utf-8")
+    assert chay.main(str(chon_json)) == 0
+    assert goi[0][:6] == ["cargo", "+stable", "build", "--release", "--locked", "-p"]
+    assert "van_hanh" in goi[0]
 
 
 def test_dependabot_khong_tu_chan():
@@ -171,3 +311,18 @@ def test_mau_vbdlis_khong_tu_chan():
     r = chon.chon(["data/templates/vbdlis/du-lieu-mau.json", "mau/du-lieu-mau.json"])
     assert not r["can_kiem_tong"], r["ly_do"]
     assert "tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py" in r["pytest"]
+
+def test_selector_bat_so_theo_doi_va_lich_nen_sau_kiem_tong_745():
+    # Kiểm tổng #745: đổi tên theo_doi_thon._ma->_modules và
+    # cap_dia_ban._cfg->_config sót chỗ gọi ở router/sheet mà Kiểm nhanh
+    # không bắt vì glob không khớp test sổ theo thôn.
+    r = chon.chon(["trung_tam/theo_doi_thon.py"])
+    assert "tests/may_chu_trung_tam/test_*so_theo_doi_thon*.py" in r["pytest"]
+    assert "tests/may_chu_trung_tam/test_*theo_doi*.py" in r["pytest"]
+    r = chon.chon(["trung_tam/so_theo_doi_sheet.py"])
+    assert "tests/may_chu_trung_tam/test_*so_theo_doi_thon*.py" in r["pytest"]
+    assert not any("so_theo_doi_sheet" in p for p in r["pytest"])
+    r = chon.chon(["trung_tam/cap_dia_ban.py"])
+    assert "tests/may_chu_trung_tam/test_*so_theo_doi_thon*.py" in r["pytest"]
+    r = chon.chon(["trung_tam/lich_bao_cao_ngay.py"])
+    assert "tests/may_chu_trung_tam/test_*hai_tien_trinh*.py" in r["pytest"]

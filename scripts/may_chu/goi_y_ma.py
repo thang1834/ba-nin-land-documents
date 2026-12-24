@@ -263,7 +263,7 @@ def goi_y_ma(anh, luong=2, *, dong=None):
 
 try:                                              # BANIN_MA_RUST=1 / so: đọc mã bìa cả đường bằng Rust (scripts/ocr_rust.py); tắt (mặc định) thì nguyên hàm
     import ocr_rust as _ocr_rust
-    _doc_ma_mot_luot = _ocr_rust.chon_doc_ma(_doc_ma_mot_luot, td=vars(toa_do))   # cả lượt tiền xử lý (ảnh đã sửa) đi cùng đường
-    doc_ma_vung = _ocr_rust.chon_doc_ma_vung(doc_ma_vung, td=vars(toa_do))
+    _doc_ma_mot_luot = _ocr_rust.chon_doc_ma(_doc_ma_mot_luot, namespace=vars(toa_do))   # cả lượt tiền xử lý (ảnh đã sửa) đi cùng đường
+    doc_ma_vung = _ocr_rust.chon_doc_ma_vung(doc_ma_vung, namespace=vars(toa_do))
 except ImportError:
     pass

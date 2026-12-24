@@ -41,22 +41,22 @@ COT = ['Thời điểm', 'Máy', 'TDP', 'Phiên', 'Sheet', 'Mã tờ-thửa', 'C
 COT_SUA = ('Tên chủ', 'Ghi chú', 'Thông tin chủ')   # cột của file phân loại ghi qua nhật ký: hai cột đầu từ bản đồ, cột cuối từ Nhập đơn
 COT_MA = 'Mã tờ-thửa'
 NGOAI_DS = 'Ngoài danh sách phân loại'         # cột Sheet của dòng quy chủ thửa không có trong danh sách phân loại (chỉ để nhận diện)
-CHO_GOM_GIAY = 2.0                             # chờ thêm sau ô sửa đầu để gom các ô sửa liền nhau vào một lần ghi file
-THU_LAI_GIAY = 15.0                            # file phân loại đang mở trong Excel / vừa bị Bước 1 ghi lại → thử lại sau
+BATCH_WAIT_SECONDS = 2.0                             # chờ thêm sau ô sửa đầu để gom các ô sửa liền nhau vào một lần ghi file
+RETRY_SECONDS = 15.0                            # file phân loại đang mở trong Excel / vừa bị Bước 1 ghi lại → thử lại sau
 
-_KHOA_NK = threading.Lock()                    # hai tab cùng ghi nhật ký: nạp-thêm-ghi lần lượt
-_KHOA_FILE = threading.Lock()                  # luồng nền và Bước 1 trong cùng tiến trình không ghi file phân loại cùng lúc
-_MOC = {}                                      # {file phân loại: (mtime trước các lần ap_dung liền nhau, mtime sau lần cuối)}
+_JOURNAL_LOCK = threading.Lock()                    # hai tab cùng ghi nhật ký: nạp-thêm-ghi lần lượt
+_FILE_LOCK = threading.Lock()                  # luồng nền và Bước 1 trong cùng tiến trình không ghi file phân loại cùng lúc
+_MARKS = {}                                      # {file phân loại: (mtime trước các lần ap_dung liền nhau, mtime sau lần cuối)}
 
 
 def moc_doc(path, mtime):
     """mtime dùng làm khóa nhớ khi trang đọc file phân loại: file vừa do ap_dung ghi (chỉ đổi Tên chủ / Ghi chú — trang đã phủ nhật ký
     lên dữ liệu đọc trước đó) → mtime trước các lần ghi đó, khỏi đọc lại cả file (~5 giây với Cẩm Lý) sau mỗi lần quy chủ."""
-    m = _MOC.get(str(path))
+    m = _MARKS.get(str(path))
     return m[0] if m and m[1] == mtime else mtime
 
 
-def _chu(v):
+def _text(v):
     return '' if v is None else config.nfc(str(v)).strip()
 
 
@@ -66,7 +66,7 @@ def ten_may():
 
 
 # ---------------------------------------------------------------- nhật ký
-def _mo_nhat_ky(path, **kw):
+def _open_journal(path, **kw):
     """openpyxl.load_workbook nhật ký; file hỏng / không phải Excel / thiếu sheet → ValueError nêu tên file và cách sửa."""
     try:
         wb = openpyxl.load_workbook(path, **kw)
@@ -85,32 +85,32 @@ def doc_nhat_ky(path):
     path = Path(path)
     if not path.exists():
         return []
-    wb = _mo_nhat_ky(path, read_only=True, data_only=True)
+    wb = _open_journal(path, read_only=True, data_only=True)
     try:
-        hang = wb[SHEET].iter_rows(values_only=True)
-        dau = [_chu(c) for c in next(hang, ())]
-        return [{c: _chu(r[dau.index(c)]) if c in dau and dau.index(c) < len(r) else '' for c in COT}
-                for r in hang if r and any(v not in (None, '') for v in r)]
+        row = wb[SHEET].iter_rows(values_only=True)
+        dau = [_text(c) for c in next(row, ())]
+        return [{c: _text(r[dau.index(c)]) if c in dau and dau.index(c) < len(r) else '' for c in COT}
+                for r in row if r and any(v not in (None, '') for v in r)]
     finally:
         wb.close()
 
 
-def ghi_nhat_ky(path, dong):
+def ghi_nhat_ky(path, rows):
     """Thêm các dòng (dict theo COT; thiếu Thời điểm / Máy thì tự điền) vào cuối nhật ký; chưa có file thì tạo. Ghi file tạm rồi đổi tên.
     PermissionError khi file nhật ký đang mở trong Excel; ValueError khi file hỏng."""
     path = Path(path)
-    luc = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    with _KHOA_NK:
-        _ghi_nk(path, dong, luc, ten_may())
+    now_text = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    with _JOURNAL_LOCK:
+        _write_journal(path, rows, now_text, ten_may())
 
 
 @loi_rust.chon_sua('ghi_nhat_ky_quy_chu')
-def _ghi_nk(path, dong, luc, may):
+def _write_journal(path, rows, now_text, machine):
     """Thân ghi_nhat_ky (trong khóa nhật ký): ô Thời điểm / Máy trống nhận `luc` / `may`."""
     if path.exists():
-        wb = _mo_nhat_ky(path)
+        wb = _open_journal(path)
         ws = wb[SHEET]
-        _sao_luu_dau_ngay(path)                    # nhật ký là nguồn duy nhất của tên chủ sửa trên Bản đồ (12/11/2026)
+        _backup_daily(path)                    # nhật ký là nguồn duy nhất của tên chủ sửa trên Bản đồ (12/11/2026)
     else:
         wb = openpyxl.Workbook()
         ws = wb.active
@@ -119,212 +119,212 @@ def _ghi_nk(path, dong, luc, may):
         for c in ws[1]:
             c.font = Font(bold=True)
             c.fill = PatternFill('solid', fgColor='DDEBF7')
-        for chu_cot, rong in zip('ABCDEFGHI', (20, 12, 14, 18, 22, 12, 10, 30, 30)):
-            ws.column_dimensions[chu_cot].width = rong
+        for column_letter, width in zip('ABCDEFGHI', (20, 12, 14, 18, 22, 12, 10, 30, 30)):
+            ws.column_dimensions[column_letter].width = width
         ws.freeze_panes = 'A2'
-    for d in dong:
-        ws.append([_chu(d.get(c)) or (luc if c == 'Thời điểm' else may if c == 'Máy' else None) for c in COT])
+    for d in rows:
+        ws.append([_text(d.get(c)) or (now_text if c == 'Thời điểm' else machine if c == 'Máy' else None) for c in COT])
         for c in ws[ws.max_row]:
             if isinstance(c.value, str) and c.value.startswith('='):
                 c.data_type = 's'                  # ghi chú "=> ..." là chữ, không phải công thức
     path.parent.mkdir(parents=True, exist_ok=True)
-    _luu_tam(wb, path)
+    _save_temp(wb, path)
 
 
-def _theo_thoi_diem(nhat_ky):
+def _by_time(journal):
     """Dòng nhật ký xếp theo cột Thời điểm (sắp ổn định: cùng thời điểm giữ thứ tự trong file). Dòng không đọc được thời điểm (trống,
     gõ tay) đi theo dòng đọc được đứng ngay trước nó — file chưa ai đụng thì vẫn đúng thứ tự ghi."""
-    khoa, truoc = [], datetime.min
-    for d in nhat_ky:
+    keys, previous = [], datetime.min
+    for d in journal:
         try:
-            truoc = datetime.fromisoformat(str(d.get('Thời điểm') or '')).replace(tzinfo=None)
+            previous = datetime.fromisoformat(str(d.get('Thời điểm') or '')).replace(tzinfo=None)
         except ValueError:
             pass
-        khoa.append(truoc)
-    return [nhat_ky[i] for i in sorted(range(len(khoa)), key=khoa.__getitem__)]
+        keys.append(previous)
+    return [journal[i] for i in sorted(range(len(keys)), key=keys.__getitem__)]
 
 
-def moi_nhat(nhat_ky, tdp=None):
+def moi_nhat(journal, tdp=None):
     """{Mã tờ-thửa: {cột: giá trị mới nhất, 'Thời điểm': lúc sửa cuối, 'TDP': …, 'Phiên': …}} từ nhật ký. tdp (không None): chỉ dòng
     của TDP đó (so bằng config.chuan_tdp; dòng hay file chưa gắn TDP thì coi là khớp). "Mới nhất" theo cột Thời điểm, không theo thứ tự
     dòng (12/11/2026): mở nhật ký trong Excel, sắp xếp rồi lưu từng làm tên cũ bị áp trở lại. Thời điểm ghi tới giây — hai lần sửa cùng
     một ô trong một giây thì theo thứ tự dòng. Dòng của thửa ngoài danh sách phân loại (Sheet = NGOAI_DS) không tính — ngoai_danh_sach."""
     out = {}
-    for d in _theo_thoi_diem(nhat_ky):
-        ma, cot = d.get(COT_MA), d.get('Cột')
-        if not ma or cot not in COT_SUA or d.get('Sheet') == NGOAI_DS:
+    for d in _by_time(journal):
+        code, column = d.get(COT_MA), d.get('Cột')
+        if not code or column not in COT_SUA or d.get('Sheet') == NGOAI_DS:
             continue
         if tdp is not None and tdp and d.get('TDP') and config.chuan_tdp(d['TDP']) != config.chuan_tdp(tdp):
             continue
-        r = out.setdefault(ma, {})
-        r[cot] = d.get('Mới', '')
+        r = out.setdefault(code, {})
+        r[column] = d.get('Mới', '')
         r.update({'Thời điểm': d.get('Thời điểm', ''), 'TDP': d.get('TDP', ''), 'Phiên': d.get('Phiên', '')})
     return out
 
 
-def ngoai_danh_sach(nhat_ky):
+def ngoai_danh_sach(journal):
     """{Mã tờ-thửa: {cột: giá trị mới nhất, 'Thời điểm': lúc sửa cuối}} chỉ từ dòng của thửa ngoài danh sách phân loại (Sheet = NGOAI_DS):
     tên gõ trên bản đồ để nhận diện thửa, không thuộc danh sách phân loại (moi_nhat bỏ các dòng này)."""
     out = {}
-    for d in _theo_thoi_diem(nhat_ky):
-        ma, cot = d.get(COT_MA), d.get('Cột')
-        if not ma or cot not in COT_SUA or d.get('Sheet') != NGOAI_DS:
+    for d in _by_time(journal):
+        code, column = d.get(COT_MA), d.get('Cột')
+        if not code or column not in COT_SUA or d.get('Sheet') != NGOAI_DS:
             continue
-        r = out.setdefault(ma, {})
-        r[cot] = d.get('Mới', '')
+        r = out.setdefault(code, {})
+        r[column] = d.get('Mới', '')
         r['Thời điểm'] = d.get('Thời điểm', '')
     return out
 
 
 # ---------------------------------------------------------------- áp vào file phân loại
-def _luu_tam(wb, path, truoc_khi_thay=None):
+def _save_temp(wb, path, before_replace=None):
     """Ghi wb ra file tạm cạnh path rồi os.replace. truoc_khi_thay(): gọi sau khi save xong, ngay trước khi đổi tên — ném lỗi thì không
     đè path; file tạm luôn được dọn."""
-    fd, tam = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
     os.close(fd)
     try:
-        wb.save(tam)
-        if truoc_khi_thay:
-            truoc_khi_thay()
-        os.replace(tam, path)
+        wb.save(temp)
+        if before_replace:
+            before_replace()
+        os.replace(temp, path)
     finally:
-        if os.path.exists(tam):
-            os.remove(tam)
+        if os.path.exists(temp):
+            os.remove(temp)
 
 
-def _sao_luu_dau_ngay(path):
+def _backup_daily(path):
     """Chép path vào <thư mục file>/sao_luu/<tên>_<ngày>.xlsx nếu hôm nay chưa có bản nào: bản trước lần ghi đầu tiên trong ngày."""
-    sl = path.parent / 'sao_luu' / f'{path.stem}_{datetime.now():%Y%m%d}.xlsx'
-    if not sl.exists():
-        sl.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, sl)
+    backup = path.parent / 'sao_luu' / f'{path.stem}_{datetime.now():%Y%m%d}.xlsx'
+    if not backup.exists():
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, backup)
 
 
-def _dau_cot(ws):
+def _header_row(ws):
     """(số dòng tiêu đề, {tên cột: chỉ số cột 1-based}) — tiêu đề là dòng có ô 'Mã tờ-thửa' trong 3 dòng đầu (file Bước 1: dòng 2)."""
-    for i, hang in enumerate(ws.iter_rows(min_row=1, max_row=3, values_only=True), 1):
-        ten = [_chu(v) for v in hang]
-        if COT_MA in ten:
-            return i, {t: j + 1 for j, t in enumerate(ten) if t}
+    for i, row in enumerate(ws.iter_rows(min_row=1, max_row=3, values_only=True), 1):
+        names = [_text(v) for v in row]
+        if COT_MA in names:
+            return i, {t: j + 1 for j, t in enumerate(names) if t}
     return None, {}
 
 
-def ap_dung(path, nhat_ky_path, tdp=''):
+def ap_dung(path, journal_path, tdp=''):
     """Ghi giá trị mới nhất trong nhật ký (của tdp) vào file phân loại path: mọi sheet có cột 'Mã tờ-thửa' và cột cần sửa. Chỉ ghi
     file khi có ô đổi; bản sao lưu đầu tiên mỗi ngày vào <thư mục file>/sao_luu/. → {'o': số ô đã đổi, 'thua': số thửa có ô đổi,
     'thieu': [mã trong nhật ký không có trong file]}. RuntimeError khi file vừa bị ghi lại trong lúc đang áp (Bước 1 chạy lại) —
     không đè, gọi lại sau; PermissionError khi file đang mở trong Excel."""
     path = Path(path)
-    can = moi_nhat(doc_nhat_ky(nhat_ky_path), tdp)
-    if not can or not path.exists():
+    wanted = moi_nhat(doc_nhat_ky(journal_path), tdp)
+    if not wanted or not path.exists():
         return {'o': 0, 'thua': 0, 'thieu': []}
-    with _KHOA_FILE:
+    with _FILE_LOCK:
         dau = path.stat()
-        kq = _ap_file(path, can, (dau.st_mtime_ns, dau.st_size))
-        if kq['o']:
-            cu = _MOC.get(str(path))
-            _MOC[str(path)] = (cu[0] if cu and cu[1] == dau.st_mtime else dau.st_mtime, path.stat().st_mtime)
-    return kq
+        result = _apply_file(path, wanted, (dau.st_mtime_ns, dau.st_size))
+        if result['o']:
+            previous_mark = _MARKS.get(str(path))
+            _MARKS[str(path)] = (previous_mark[0] if previous_mark and previous_mark[1] == dau.st_mtime else dau.st_mtime, path.stat().st_mtime)
+    return result
 
 
 @loi_rust.chon_sua('ap_quy_chu')
-def _ap_file(path, can, dau):
+def _apply_file(path, wanted, dau):
     """Thân ap_dung (trong khóa file): ghi `can` (moi_nhat) vào file phân loại. dau: (st_mtime_ns, st_size) lúc bắt đầu; file đổi trước
     khi thay → RuntimeError."""
     wb = openpyxl.load_workbook(path)
-    co, doi, so_o = set(), set(), 0              # mã có trong file / mã có ô đổi / số ô đổi
+    present, changed, cells = set(), set(), 0              # mã có trong file / mã có ô đổi / số ô đổi
     for ws in wb.worksheets:
-        hang_dau, cot = _dau_cot(ws)
-        if not hang_dau:
+        header_row, column = _header_row(ws)
+        if not header_row:
             continue
-        for hang in ws.iter_rows(min_row=hang_dau + 1):
-            ma = _chu(hang[cot[COT_MA] - 1].value) if cot[COT_MA] <= len(hang) else ''
-            if ma not in can:
+        for row in ws.iter_rows(min_row=header_row + 1):
+            code = _text(row[column[COT_MA] - 1].value) if column[COT_MA] <= len(row) else ''
+            if code not in wanted:
                 continue
-            co.add(ma)
+            present.add(code)
             for c in COT_SUA:
-                if c not in can[ma] or c not in cot or cot[c] > len(hang):
+                if c not in wanted[code] or c not in column or column[c] > len(row):
                     continue
-                o, moi = hang[cot[c] - 1], can[ma][c]
-                if _chu(o.value) != moi:
-                    o.value = moi or None
-                    if moi.startswith('='):
+                o, new_value = row[column[c] - 1], wanted[code][c]
+                if _text(o.value) != new_value:
+                    o.value = new_value or None
+                    if new_value.startswith('='):
                         o.data_type = 's'
-                    so_o += 1
-                    doi.add(ma)
-    kq = {'o': so_o, 'thua': len(doi), 'thieu': sorted(set(can) - co)}
-    if so_o:
-        def con_nguyen():
+                    cells += 1
+                    changed.add(code)
+    result = {'o': cells, 'thua': len(changed), 'thieu': sorted(set(wanted) - present)}
+    if cells:
+        def unchanged():
             # So dấu SAU khi save ra file tạm (save ~15 giây với Cẩm Lý), ngay trước os.replace — như 2_gcn_tracker.luu_so. Trước
             # 12/11/2026 so trước khi save: Bước 1 (tiến trình con) thay file đúng lúc đang save thì bản cũ đè lên kết quả Bước 1.
-            sau = path.stat()
-            if (sau.st_mtime_ns, sau.st_size) != dau:
+            after = path.stat()
+            if (after.st_mtime_ns, after.st_size) != dau:
                 raise RuntimeError(f'{path.name} vừa được ghi lại trong lúc áp nhật ký — thử lại')
-        con_nguyen()                               # đã đổi ngay từ lúc nạp: khỏi sao lưu, khỏi save
-        _sao_luu_dau_ngay(path)
-        _luu_tam(wb, path, con_nguyen)
+        unchanged()                               # đã đổi ngay từ lúc nạp: khỏi sao lưu, khỏi save
+        _backup_daily(path)
+        _save_temp(wb, path, unchanged)
     wb.close()
-    return kq
+    return result
 
 
 # ---------------------------------------------------------------- ghi nền (trang Bản đồ)
-_TT = {'cho': {}, 'dang': '', 'loi': '', 'xong_luc': '', 'xong': {}}   # cho: {đường dẫn file: (nhật ký, tdp)}
-_SU_KIEN = threading.Event()
-_LUONG = []
+_STATE = {'cho': {}, 'dang': '', 'loi': '', 'xong_luc': '', 'xong': {}}   # cho: {đường dẫn file: (nhật ký, tdp)}
+_EVENT = threading.Event()
+_THREAD = []
 
 
-def xep_ghi(path, nhat_ky_path, tdp=''):
+def xep_ghi(path, journal_path, tdp=''):
     """Đưa file phân loại vào hàng chờ ghi nền (luồng _chay gom các ô sửa liền nhau, ghi một lần)."""
-    _TT['cho'][str(path)] = (str(nhat_ky_path), tdp)
-    if not _LUONG or not _LUONG[0].is_alive():
-        _LUONG[:] = [threading.Thread(target=_chay, name='gtdd-quy-chu', daemon=True)]
-        _LUONG[0].start()
-    _SU_KIEN.set()
+    _STATE['cho'][str(path)] = (str(journal_path), tdp)
+    if not _THREAD or not _THREAD[0].is_alive():
+        _THREAD[:] = [threading.Thread(target=_run, name='gtdd-quy-chu', daemon=True)]
+        _THREAD[0].start()
+    _EVENT.set()
 
 
 def trang_thai():
     """{'cho': số file chờ ghi, 'dang': tên file đang ghi, 'loi': lỗi lần ghi gần nhất, 'xong_luc': giờ ghi xong gần nhất}."""
-    return {'cho': len(_TT['cho']), 'dang': _TT['dang'], 'loi': _TT['loi'], 'xong_luc': _TT['xong_luc']}
+    return {'cho': len(_STATE['cho']), 'dang': _STATE['dang'], 'loi': _STATE['loi'], 'xong_luc': _STATE['xong_luc']}
 
 
-def dung_ghi_nen(giay=30.0):
+def dung_ghi_nen(seconds=30.0):
     """Bỏ các file đang chờ ghi nền và chờ lần ghi đang chạy (nếu có) xong, tối đa giay giây. Test gọi sau mỗi ca (tests/conftest.py) để
     việc nền của ca trước không chạy chồng sang ca sau (ca sau hay thay tạm shutil / os.replace / openpyxl toàn cục)."""
-    _TT['cho'].clear()
-    het = time.monotonic() + giay
-    while _TT['dang'] and time.monotonic() < het:
+    _STATE['cho'].clear()
+    deadline = time.monotonic() + seconds
+    while _STATE['dang'] and time.monotonic() < deadline:
         time.sleep(0.05)
 
 
-def _chay():
+def _run():
     while True:
-        _SU_KIEN.wait()
-        time.sleep(CHO_GOM_GIAY)
-        _SU_KIEN.clear()
-        for path, (nk, tdp) in list(_TT['cho'].items()):
-            _TT['dang'] = Path(path).name                  # đặt trước khi lấy khỏi hàng chờ: dung_ghi_nen không lọt khe
-            if _TT['cho'].pop(path, None) is None:         # vừa bị dung_ghi_nen bỏ
-                _TT['dang'] = ''
+        _EVENT.wait()
+        time.sleep(BATCH_WAIT_SECONDS)
+        _EVENT.clear()
+        for path, (journal_path, tdp) in list(_STATE['cho'].items()):
+            _STATE['dang'] = Path(path).name                  # đặt trước khi lấy khỏi hàng chờ: dung_ghi_nen không lọt khe
+            if _STATE['cho'].pop(path, None) is None:         # vừa bị dung_ghi_nen bỏ
+                _STATE['dang'] = ''
                 continue
             try:
-                _TT['xong'][path] = ap_dung(path, nk, tdp)
-                _TT['loi'] = ''
-                _TT['xong_luc'] = datetime.now().strftime('%H:%M:%S')
+                _STATE['xong'][path] = ap_dung(path, journal_path, tdp)
+                _STATE['loi'] = ''
+                _STATE['xong_luc'] = datetime.now().strftime('%H:%M:%S')
             except PermissionError:
-                _TT['loi'] = f'{Path(path).name} đang mở trong Excel — đóng Excel, app tự ghi lại sau ít giây'
-                _TT['cho'].setdefault(path, (nk, tdp))
+                _STATE['loi'] = f'{Path(path).name} đang mở trong Excel — đóng Excel, app tự ghi lại sau ít giây'
+                _STATE['cho'].setdefault(path, (journal_path, tdp))
             except (RuntimeError, OSError) as e:
-                _TT['loi'] = f'Chưa ghi được vào {Path(path).name}: {e} — app tự thử lại'
-                _TT['cho'].setdefault(path, (nk, tdp))
+                _STATE['loi'] = f'Chưa ghi được vào {Path(path).name}: {e} — app tự thử lại'
+                _STATE['cho'].setdefault(path, (journal_path, tdp))
             except Exception as e:                     # lỗi khác (nhật ký / file phân loại hỏng → ValueError…): báo, ghi chi tiết, luồng
                 # sống tiếp — trước 10/11/2026 luồng chết im, mọi ô sửa sau đó không bao giờ vào file. Không xếp lại (lỗi lặp lại mãi);
                 # ô sửa kế tiếp xếp lại, ap_dung áp mọi giá trị mới nhất của nhật ký nên không mất gì.
-                ly_do = str(e) if isinstance(e, ValueError) else 'lỗi không lường trước — chi tiết ở cửa sổ đen của chay_giao_dien.bat'
-                _TT['loi'] = f'Chưa ghi được vào {Path(path).name}: {ly_do}. Sửa xong nguyên nhân, sửa lại một ô bất kỳ để ghi lại'
+                reason = str(e) if isinstance(e, ValueError) else 'lỗi không lường trước — chi tiết ở cửa sổ đen của chay_giao_dien.bat'
+                _STATE['loi'] = f'Chưa ghi được vào {Path(path).name}: {reason}. Sửa xong nguyên nhân, sửa lại một ô bất kỳ để ghi lại'
                 print(f'[quy chủ ghi nền] lỗi khi ghi {path}:', file=sys.stderr)
                 traceback.print_exc()
             finally:
-                _TT['dang'] = ''
-        if _TT['cho']:
-            time.sleep(THU_LAI_GIAY)
-            _SU_KIEN.set()
+                _STATE['dang'] = ''
+        if _STATE['cho']:
+            time.sleep(RETRY_SECONDS)
+            _EVENT.set()

@@ -4,6 +4,14 @@ Tóm tắt cho người đọc nhanh: mỗi đợt làm việc một mục, vài
 
 Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc ghi các dòng mốc của đợt vào `bao-tri.md`). Không ghi gì không có dòng mốc nguồn.
 
+## Đợt 20 — 22/12/2026: Báo cáo dry-run validator TDP dễ đọc hơn (#1337)
+
+PR gộp: #1338 (chưa gộp).
+
+- Báo cáo kiểm tra khô sheet TDP (`trung_tam/kiem_tra_sheet_tdp.py`, CLI `scripts/kiem_tra_sheet_tdp.py`) thêm tóm tắt đầu (tổng thửa nguồn / Chi tiết, nhóm lỗi chặn, cảnh báo, kết luận đạt / chưa đạt); mỗi mục lỗi/cảnh báo kèm giải thích tiếng Việt và gợi ý sửa; liệt kê tối đa 100 mã kèm số mã còn lại chưa liệt kê; lỗi chặn tách rõ với cảnh báo không chặn trong kết luận.
+- JSON báo cáo chỉ thêm field (`tom_tat`, `giai_thich`, `goi_y`, `con_lai`), mã thoát 0/1 không đổi; không đổi quy tắc kiểm tra/import, không dữ liệu thật.
+- Test mới 7 test dữ liệu tổng hợp (`tests/test_kiem_tra_sheet_tdp.py` 5 → 12 test); README 5.310 test (22/12/2026).
+
 ## Đợt 19 — 09/12/2026: Chuyển hồ sơ vào OCR sang Rust (1 tuyến)
 
 PR gộp: #1002 (chưa gộp).

@@ -6,7 +6,7 @@ use sqlx::Row;
 use super::YeuCau;
 use crate::loi_api::{Kq, Loi};
 
-/// Câu của routers/suc_khoe.py (CAU_BAN): bản migration sqlx cao nhất đã chạy thành công, dạng "sqlx-NNNN"
+/// Câu của routers/suc_khoe.py (VERSION_QUERY): bản migration sqlx cao nhất đã chạy thành công, dạng "sqlx-NNNN"
 /// (chưa chạy migration nào thì NULL).
 const CAU: &str = "SELECT 'sqlx-' || lpad(max(version)::text, 4, '0') AS ban_csdl FROM _sqlx_migrations WHERE success";
 
@@ -19,7 +19,7 @@ struct Ra {
     ban_csdl: Option<Option<String>>,
 }
 
-/// routers/suc_khoe.py `_noi_bo`: không X-Forwarded-For (gọi thẳng cổng nội bộ, cap_nhat.sh) hoặc
+/// routers/suc_khoe.py `_is_internal`: không X-Forwarded-For (gọi thẳng cổng nội bộ, cap_nhat.sh) hoặc
 /// phần tử cuối (Caddy ghi IP khách thật) là loopback thì nội bộ.
 fn noi_bo(dau: &hyper::http::request::Parts) -> bool {
     let xff = dau.headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("");

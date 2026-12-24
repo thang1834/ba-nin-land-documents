@@ -212,7 +212,7 @@ def test_trung_ban_python(ten, tmp_path):
     (mau / 'bao_cao').mkdir()
     nhuong = tmp_path / 'nhuong.txt'
     ket = []
-    for bien in ({}, {lenh_rust.BIEN: 'thong-bao', lenh_rust.BIEN_TEP: nhi_phan(), 'BANIN_LENH_NHUONG': str(nhuong)}):
+    for bien in ({}, {lenh_rust.ENV_NAME: 'thong-bao', lenh_rust.ENV_FILE: nhi_phan(), 'BANIN_LENH_NHUONG': str(nhuong)}):
         shutil.rmtree(goc, ignore_errors=True)
         shutil.copytree(mau, goc)                                       # cùng byte, cùng giờ sửa ở cả hai lượt
         ket.append(_chay(goc, ca, bien))
@@ -230,23 +230,23 @@ def test_trung_ban_python(ten, tmp_path):
 
 
 def test_ma_json():
-    assert TK._ma_json({'a': [date(2001, 2, 3), None, 1.5, True, 'x']}) == {'a': [{'$ngay': '2001-02-03'}, None, 1.5, True, 'x']}
+    assert TK._json_value({'a': [date(2001, 2, 3), None, 1.5, True, 'x']}) == {'a': [{'$ngay': '2001-02-03'}, None, 1.5, True, 'x']}
     for la in (datetime(2001, 2, 3), (1,), {1: 'a'}, {'$ngay': 'x'}, b'x'):
         with pytest.raises(TypeError):
-            TK._ma_json({'a': la})
+            TK._json_value({'a': la})
 
 
 def test_tat_thi_khong_goi_rust(monkeypatch):
-    monkeypatch.delenv(lenh_rust.BIEN, raising=False)
+    monkeypatch.delenv(lenh_rust.ENV_NAME, raising=False)
     assert lenh_rust.nhi_phan('thong-bao') is None
-    assert TK._xuat_rust([], 'x.xlsx', None, None, None) is None
+    assert TK._export_rust([], 'x.xlsx', None, None, None) is None
 
 
 def test_chu_khong_ma_hoa_duoc_lam_bang_python(monkeypatch, tmp_path):
     """Nửa cặp surrogate trong ô: không ghi được file dòng UTF-8 → bản Python làm (trước đây UnicodeEncodeError làm hỏng Bước 5)."""
     tep = tmp_path / 'banin.exe'
     tep.write_bytes(b'')                                                # không được gọi tới
-    monkeypatch.setenv(lenh_rust.BIEN, 'thong-bao')
-    monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tep))
+    monkeypatch.setenv(lenh_rust.ENV_NAME, 'thong-bao')
+    monkeypatch.setenv(lenh_rust.ENV_FILE, str(tep))
     monkeypatch.setattr(TK.config, 'DIA_BAN', DB)
-    assert TK._xuat_rust([dong('CHUACOGIAY_1_2_3', H='a\ud800b')], tmp_path / BC, None, None, None) is None
+    assert TK._export_rust([dong('CHUACOGIAY_1_2_3', H='a\ud800b')], tmp_path / BC, None, None, None) is None

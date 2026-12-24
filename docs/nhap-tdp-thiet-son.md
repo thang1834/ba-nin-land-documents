@@ -10,7 +10,12 @@ người dùng, chưa chốt trong tài liệu này.
 
 `scripts/kiem_tra_sheet_tdp.py` (lõi `trung_tam/kiem_tra_sheet_tdp.py`) chỉ đọc file .xlsx tại máy —
 không ghi CSDL, không ghi sheet, không gọi Drive. Báo cáo chỉ chứa mã tờ-thửa, tên cột và số đếm
-(không tên chủ), dán vào issue/PR được. Mã thoát `0` = đạt, `1` = có lỗi chặn.
+(không tên chủ), dán vào issue/PR được. Mã thoát `0` = đạt, `1` = có lỗi chặn. Báo cáo mở đầu bằng
+tóm tắt (tổng thửa nguồn / Chi tiết, số mục lỗi chặn theo nhóm, số cảnh báo, kết luận đạt / chưa đạt),
+sau đó liệt kê từng mục lỗi chặn kèm giải thích tiếng Việt và gợi ý sửa, rồi tới cảnh báo không chặn;
+mỗi mục lỗi liệt kê tối đa 100 mã và báo rõ còn lại bao nhiêu mã chưa liệt kê. Bản JSON ghi bằng
+`--bao-cao` có thêm trường `tom_tat` và mỗi mục lỗi/cảnh báo có thêm `giai_thich`, `goi_y`,
+`con_lai` — chỉ thêm field, không đổi field cũ.
 
 ```powershell
 python -X utf8 scripts/kiem_tra_sheet_tdp.py TDP_Thiet_Son.xlsx --tdp "Thiết Sơn" --tong-ky-vong 227 --ky-vong-to 328=112,329=10,330=81,331=24 --bao-cao kiem-tra-thiet-son.json
@@ -29,12 +34,12 @@ Kết quả chạy trên file chuẩn hoá tại máy 15/12/2026 (sha256 bắt �
 7 thửa lệch Thông tin chủ Chi tiết ↔ Đất NN (`328_9`, `328_11`, `328_32`, `328_46`, `328_49`,
 `328_69`, `328_88`); Danh mục thiếu `đất đấu thầu`. Cảnh báo: autoFilter Chi tiết `$A$2:$Q$1074`
 kéo quá dòng dữ liệu cuối 230; 122/227 thửa chủ trống ở nguồn; Thiết Sơn chưa có trong
-`FILE_TDP_MAC_DINH`. Sửa file xong chạy lại tới khi đạt mới đi tiếp; sửa bằng openpyxl thì khôi phục
+`DEFAULT_TDP_FILES`. Sửa file xong chạy lại tới khi đạt mới đi tiếp; sửa bằng openpyxl thì khôi phục
 autoFilter/filter views nguyên văn rồi kiểm lại (openpyxl hay làm hỏng vùng lọc).
 
 ## Ánh xạ sheet Drive
 
-`trung_tam/sheet_tdp.py` (`FILE_TDP_MAC_DINH`) hiện chỉ có 5 TDP đã có file sheet trạng thái chính
+`trung_tam/sheet_tdp.py` (`DEFAULT_TDP_FILES`) hiện chỉ có 5 TDP đã có file sheet trạng thái chính
 thức trên Drive: Mỏ Thổ, Ngân Xuân, Minh Đức, Dục Quang, Như Thiết. Thiết Sơn **chưa ánh xạ có chủ
 đích**: nơi gọi báo "chưa có file", không đoán sang file TDP khác, và đồng bộ D2 bỏ qua thửa Thiết Sơn
 kèm liệt kê lý do. Chỉ thêm ánh xạ (PR riêng) khi đủ cả ba: file Drive chính thức của Thiết Sơn đã
