@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n thanh trạng thái Rà soát OCR (#1046, 25/12/2026):
+  tooltip/aria-label của `ThanhTrangThai.vue` (đã xong x/n
+  dòng, số dòng đã kiểm / loại bỏ / chưa kiểm) chuyển sang
+  8 khóa `rstt.*` vi/en trong `ngon-ngu.ts`; số đếm `tk.*`,
+  props, biểu tượng/màu và hành vi thanh giữ nguyên; tiếng
+  Việt mặc định giữ nguyên từng chữ; không đổi
+  API/route/schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
 - Token hoá thang Tailwind đợt 8 (#1049, 25/12/2026): bo
   góc/màu/bóng qua lớp tiện ích Tailwind trong template
   `ui/web/src` (`rounded-sm/md/xl`, `bg/text/ring-neutral-*`

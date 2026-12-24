@@ -3,6 +3,7 @@
 // cùng hàng với vấn đề" — đứng đầu hàng nút "N vấn đề" của khung trái (cả chế độ Bảng lẫn Form), trước là hàng ô chọn sau ô Dòng.
 // 19/11/2026 người dùng bỏ thanh tiến độ, câu "Sổ theo dõi …" (ghi sổ nền vẫn chạy, chỉ thôi hiện), "%" và chữ "Đã xong" — tên ở tooltip.
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import type { thongKe } from './ra-soat'
 
 defineProps<{ tk: ReturnType<typeof thongKe> }>()
@@ -10,20 +11,20 @@ defineProps<{ tk: ReturnType<typeof thongKe> }>()
 
 <template>
   <div class="rs-tt min-w-0">
-    <UTooltip :text="`Đã xong ${tk.xong}/${tk.n} dòng (đã kiểm + loại bỏ)`">
-      <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }" :aria-label="`Đã xong ${tk.xong}/${tk.n}`">{{ tk.xong }}/{{ tk.n }}</b>
+    <UTooltip :text="chu('rstt.xong_tooltip', { xong: tk.xong, n: tk.n })">
+      <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }" :aria-label="chu('rstt.xong_aria', { xong: tk.xong, n: tk.n })">{{ tk.xong }}/{{ tk.n }}</b>
     </UTooltip>
-    <UTooltip :text="`${tk.da} dòng đã kiểm`">
+    <UTooltip :text="chu('rstt.da_kiem_tooltip', { so: tk.da })">
       <UBadge :label="`${tk.da}`" :icon="bieuTuong('check_circle')" color="success" variant="subtle" class="flex-none rounded-full"
-              :aria-label="`${tk.da} đã kiểm`" />
+              :aria-label="chu('rstt.da_kiem_aria', { so: tk.da })" />
     </UTooltip>
-    <UTooltip :text="`${tk.loai} dòng loại bỏ`">
+    <UTooltip :text="chu('rstt.loai_bo_tooltip', { so: tk.loai })">
       <UBadge :label="`${tk.loai}`" :icon="bieuTuong('block')" color="neutral" variant="subtle" class="flex-none rounded-full"
-              :aria-label="`${tk.loai} loại bỏ`" />
+              :aria-label="chu('rstt.loai_bo_aria', { so: tk.loai })" />
     </UTooltip>
-    <UTooltip :text="`${tk.chua} dòng chưa kiểm`">
+    <UTooltip :text="chu('rstt.chua_kiem_tooltip', { so: tk.chua })">
       <UBadge :label="`${tk.chua}`" :icon="bieuTuong('radio_button_unchecked')" :color="tk.chua ? 'warning' : 'neutral'"
-              variant="subtle" class="flex-none rounded-full" :aria-label="`${tk.chua} chưa kiểm`" />
+              variant="subtle" class="flex-none rounded-full" :aria-label="chu('rstt.chua_kiem_aria', { so: tk.chua })" />
     </UTooltip>
   </div>
 </template>
