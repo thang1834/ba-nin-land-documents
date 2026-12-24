@@ -1,9 +1,9 @@
 """Vòng nhận việc bản Rust (`banin-may-chu lam-viec`, rust/crates/may_chu/src/viec_nen/lam_viec.rs) so với bản Python
 (`python -m trung_tam.lam_viec`): cùng hàng đợi trên CSDL thử, chạy `--mot-lan` bản Python, dọn bảng + kho tệp, dựng lại, chạy bản Rust —
-bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` / `doc_bia` bản Rust tự làm (lát 5 gỡ
-Python), thân loại còn lại giao lại bản Python (`--viec <id> --lan <n>`); việc Bước 2 thật thân Rust dựng vùng tạm + áp sổ,
-bước tracker vẫn chạy scripts/2_gcn_tracker.py (BANIN_LENH_RUST không bật trong test) như khi bản Python tự nhận. Riêng `sheet_bcn` có Drive: test cuối file so hai bản trên máy chủ Google giả (google_gia.py), kể cả file đổi
-trong lúc đưa → xếp lượt mới; `doc_bia`: test cuối file so hai bản với OCR giả (kết quả cố định theo nội dung ảnh), kể cả bìa
+bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `bao_cao` / `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` / `doc_bia` bản Rust tự làm (lát 5 gỡ
+Python; `bao_cao` xuất kèm hồ sơ / đánh dấu bàn giao khi xuất xong vẫn giao Python), thân loại còn lại giao lại bản Python (`--viec <id> --lan <n>`); việc Bước 2 thật thân Rust dựng vùng tạm + áp sổ,
+bước tracker vẫn chạy scripts/2_gcn_tracker.py (BANIN_LENH_RUST không bật trong test) như khi bản Python tự nhận. Việc Bước 5 thật: một test so hai bản trên script thật. Riêng `sheet_bcn` có Drive: một test so hai bản trên máy chủ Google giả (google_gia.py), kể cả file đổi
+trong lúc đưa → xếp lượt mới; `doc_bia`: một test so hai bản với OCR giả (kết quả cố định theo nội dung ảnh), kể cả bìa
 đổi trong lúc đọc → xếp lượt mới.
 
 Cần nhị phân: BANIN_MAY_CHU_RUST=<banin-may-chu> hoặc bản dựng trong CARGO_TARGET_DIR / rust/target (release trước debug)."""
@@ -506,6 +506,71 @@ def test_sheet_bcn_co_drive_rust_trung_python(rust, phien, engine_thu, url_thu, 
         assert rs[k] == py[k], k
 
 
+def test_bao_cao_that_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
+    """Thân `bao_cao` bản Rust (lát 5 gỡ Python): một việc Bước 5 thật (script 5_export_ocr_report.py chạy
+    trên vùng tạm cả hai bản dựng) — bảng bao_cao (kiem, tên dạng, đường dẫn dạng), việc xong kèm ket_qua,
+    nhật ký, sự kiện và kho tệp (số tệp) của bản Python và bản Rust phải trùng sau khi bỏ id/giờ/tên theo phút."""
+    from datetime import date
+
+    from sqlalchemy import select
+
+    from trung_tam import ra_soat as RS
+
+    def dung():
+        db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234',
+                      cau_hinh={'ma_xa': '01234', 'quy_doi_to': {'cu': {'12': '5'}}})
+        nd = M.NguoiDung(email='xep@gmail.com', vai='admin')
+        phien.add_all([db, nd])
+        phien.flush()
+        phien.add(M.Thon(dia_ban_id=db.id, ten='Thôn A', thu_tu=0, to_ban_do=['5', '6']))
+        _, review = RS.loi()
+
+        def dong(_id, ma, **kw):
+            r = {c: '' for c, _ in review.DATA_COLUMNS}
+            r.update({'_id': _id, '_ma_ho_so': ma, '_trang_thai': 'Chưa kiểm', '_ghi_chu_kiem': '',
+                      '_file_gcn': f'{ma}-GCN.pdf', '_file_gt': '', '_rel': 'Chủ trên GCN', '_issues': '', '_yellow': set()})
+            r.update(kw)
+            return r
+
+        RS.nhap_bang(phien, db, 'ocr_thon_a', 'ra_soat.xlsx', [
+            dong('HS1#1', 'HS1', C='AB 400400', D=date(2003, 10, 6), H='NGUYỄN VĂN GIẢ', I='012345678901',
+                 J=date(1974, 11, 2), AA=86.3, _trang_thai='Đã kiểm', _ghi_chu_kiem='đã xem ảnh'),
+            dong('HS2#1', 'HS2', C='XX 1', T='012', U='5')])
+        po = phien.execute(select(M.PhienOcr)).scalar_one()
+        po.manifest, po.tong_ket = {'don_vi': 'Thôn A', 'files': []}, {'ho_so': 2, 'pdf_hop_le': 4}
+        phien.add_all([M.HoSo(phien_ocr_id=po.id, ma='HS1',
+                              ket_qua={'ma_ho_so': 'HS1', 'rows': [{'_id': 'HS1#1', 'C': 'AB 400400'}]}),
+                       M.HoSo(phien_ocr_id=po.id, ma='HS2', ket_qua={'ma_ho_so': 'HS2', 'rows': []})])
+        v = M.Viec(dia_ban_id=db.id, phien_ocr_id=po.id, loai='bao_cao',
+                   tham_so={'bang': 'ra_soat.xlsx', 'tach_chua_dat': True, 'pham_vi': 'tat-ca'},
+                   khoa_trung=f'bao_cao:{po.id}', nguoi_tao_id=nd.id)
+        phien.add(v)
+        phien.commit()
+        return v.id
+
+    def anh(kho):
+        phien.rollback()
+        q = lambda sql: [list(r) for r in phien.execute(text(sql))]      # noqa: E731
+        bc = q("SELECT ten, duong_dan, cac_phien, tham_so, kiem FROM bao_cao")
+        assert len(bc) == 1, bc
+        ten, duong, cac_phien, tham_so, kiem = bc[0]
+        kiem = {k: v for k, v in kiem.items() if k not in ('bao_cao',)}
+        viec = q("SELECT trang_thai, thong_bao, ket_qua FROM viec WHERE loai = 'bao_cao'")
+        assert len(viec) == 1 and viec[0][0] == 'xong', viec
+        ket_qua = {k: v for k, v in viec[0][2].items() if k not in ('bao_cao_id', 'ten', 'nhat_ky')}
+        return {
+            'ten_dang': ten.rsplit('_', 2)[0], 'duong_dang': duong.rsplit('_', 2)[0],
+            'cac_phien': cac_phien, 'tham_so': tham_so, 'kiem': kiem,
+            'thong_bao': viec[0][1], 'ket_qua': ket_qua,
+            'nhat_ky': [(r[0], r[1], {k: v for k, v in (r[2] or {}).items() if k != 'ten'})
+                        for r in q("SELECT hanh_dong, doi_tuong, sau FROM nhat_ky WHERE doi_tuong = 'bao_cao' ORDER BY id")],
+            'su_kien_bc': [(r[0], {k: v for k, v in r[1].items() if k not in ('id', 'ten', 'duong_dan', 'tao_luc')})
+                           for r in q("SELECT loai, du_lieu FROM su_kien WHERE doi_tuong = 'bao_cao' ORDER BY id")],
+            'kho_so_tep': len([p for p in kho.rglob('*') if p.is_file()]),
+        }
+
+
+
 def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     """do_gt thân bản Rust (lát 5 gỡ Python) so bản Python trên cùng hàng đợi: thẻ nghiêng / thẻ lộn ngược (dò góc, xoay,
     bản làm rõ cache, nhật ký tu_do_gt, sự kiện tn_ho_so), trang đã chỉnh góc tay, tệp không còn trong kho, tham_so lạ,
@@ -524,6 +589,17 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         don_bang(engine_thu, kiem_csdl_thu(url_thu))
         kho = tmp_path / 'kho_tep'
         shutil.rmtree(kho, ignore_errors=True)
+        kho.mkdir(parents=True)
+        dung()
+        r = _chay(lenh, ['--mot-lan'], url_thu, kho)
+        assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
+        kq.append(anh(kho))
+    py, rs = kq
+    assert py['kiem'].get('dong') == 1 and py['ket_qua'].get('so_theo_doi') is None, py
+    for k in py:
+        assert rs[k] == py[k], (k, rs[k], py[k])
+
+
         db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
         phien.add(db)
         phien.flush()
