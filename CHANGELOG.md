@@ -33,7 +33,10 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   vẫn chạy bản Python, chưa nối lịch, không bật công
   tắc nào, không đổi API/route/schema. Thêm test so hai
   bản `test_han_luu_rust.py` (bat/thu/tat) + 3 test đơn
-  vị Rust; README 5336 → 5338 test.
+  vị Rust; README 5336 → 5339 test (thêm test khóa dựng
+  `banin-may-chu` trước pytest trong Kiểm nhanh —
+  không thì test so hai bản dùng nhị phân cũ chưa có
+  lệnh mới).
 
 - Token hoá trang quản trị (#1049, 24/12/2026): hai khung bảng
   `.gtdd-qt-bang` / `.gtdd-qt-bang-nho` trong `quan_tri.vue`
