@@ -235,7 +235,7 @@ def day_ho_so(gui, phien_ocr_id, dot, nhan, thu, bo_qua_tep=False, chi_ma=None, 
     """Hồ sơ của thư mục phiên `dot` (JSON + PDF trong ho_so/<Mã>/) → máy chủ: băm PDF, tải phần máy chủ thiếu, gửi JSON theo lô.
     chi_ma: chỉ các mã này (máy thợ chỉ đẩy hồ sơ Bước 4 vừa ghi). → {'them', 'sua', 'khong_doi', 'tai', 'byte'}, hoặc None khi lỗi."""
     _, review = RS.loi()
-    _, images = HS._loi_anh()
+    _, images = HS._image_core()
     ds, loi_doc = HS.doc_thu_muc_ho_so(dot)
     for cau in loi_doc:
         in_ra(f'  bỏ qua — {cau}')
