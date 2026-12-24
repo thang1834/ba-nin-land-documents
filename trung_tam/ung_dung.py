@@ -46,8 +46,8 @@ def tao_ung_dung(config=None, engine=None):
                        max_age=600)
     # Ngoài cùng: mã yêu cầu (header X-Request-Id) trên mọi trả lời, kể cả 429 / 413 / CORS; ghi yêu cầu + truy vấn chậm (trung_tam/quan_sat.py)
     # số đo của tiến trình — GET /api/v1/quan-tri/so-do (routers/so_do.py); TRUNG_TAM_SO_DO_TEP đặt thì còn ghi ra tệp cho kiem-tra
-    app.state.so_do = quan_sat.SoDo(os.environ.get(quan_sat.BIEN_TEP) or None, lambda: app.state.cong.total_rejected)
-    app.add_middleware(quan_sat.GanMaYeuCau, cham_ms=config.cham_ms, so_do=app.state.so_do)
+    app.state.so_do = quan_sat.SoDo(os.environ.get(quan_sat.SNAPSHOT_ENV_VAR) or None, lambda: app.state.cong.total_rejected)
+    app.add_middleware(quan_sat.GanMaYeuCau, slow_ms=config.cham_ms, metrics=app.state.so_do)
     quan_sat.gan_truy_van_cham(engine, config.cham_ms)
     for module in ROUTERS:
         app.include_router(module.router)

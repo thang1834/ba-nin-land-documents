@@ -96,6 +96,6 @@ def test_hang_so_chep_tay_khop_ban_python():
     assert sd.count('CAU_TONG') >= 1 and sd.count('CAU_TB') >= 1
     assert f'"{SD.CAU_CHUA_CAI}"' in sd and f'"{SD.CAU_CHUA_NAP}"' in sd
     assert '"42P01"' in sd and '"55000"' in sd
-    assert 'gon.chars().count() <= 200' in sd  # DAI_CAU của quan_sat.rut_gon
+    assert 'gon.chars().count() <= 200' in sd  # MAX_SQL_LENGTH của quan_sat.rut_gon
     assert "f.to.len() <= 8" in qt and '.chars().take(200)' in qt
     assert QB._kb and SD.SQL_PG_STAT

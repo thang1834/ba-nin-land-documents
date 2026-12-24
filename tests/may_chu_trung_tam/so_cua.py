@@ -18,7 +18,7 @@ import httpx
 # header khác nhau vì mỗi bản tự viết JSON / tự ghi giờ, hoặc chỉ cửa mới có; mã yêu cầu mỗi bản tự sinh khi người gọi không gửi — so()
 # kiểm riêng (_lech_ma)
 HEADER_MA = 'x-request-id'
-MA_HOP_LE = re.compile(r'[A-Za-z0-9._-]{1,64}')     # = trung_tam/quan_sat.MA_HOP_LE
+MA_HOP_LE = re.compile(r'[A-Za-z0-9._-]{1,64}')     # = trung_tam/quan_sat.VALID_REQUEST_ID
 # x-banin-anh-don: cửa gắn khi tuyến nạp ảnh Nhập đơn chạy bản Rust (tuyen_ghi::HEADER_ANH_DON — cờ cho trang web), bản Python không có
 # x-banin-tuyen: Python gắn mọi trả lời (quan_sat.GanMaYeuCau — "<METHOD> <tuyến>"), cửa Rust luôn gỡ vì là header nội bộ
 # (may_chu::xu_ly) — hai bên không bao giờ giống nhau, không phải nội dung trả lời nên bỏ qua khi so.
