@@ -46,7 +46,7 @@ function bamThuHoi(t: ThietBi) {
     <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />
     <div v-if="tt.maCai" class="mb-3 flex flex-wrap items-center gap-2" :aria-label="chu('qttb.ma_cai')">
       <span class="text-sm">{{ chu('qttb.ma_cai') }}</span>
-      <code class="rounded bg-[var(--gtdd-nen-phu)] px-2 py-1 text-sm select-all">{{ tt.maCai.ma }}</code>
+      <code class="rounded-sm bg-[var(--gtdd-nen-phu)] px-2 py-1 text-sm select-all">{{ tt.maCai.ma }}</code>
       <UButton :label="chu('qttb.chep')" :icon="bieuTuong('content_copy')" color="neutral" variant="ghost" size="xs" @click="chepMa(tt.maCai.ma)" />
       <span class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('qttb.ma_cai_het_han', { gio: gio(tt.maCai.het_han_luc) }) }}</span>
     </div>

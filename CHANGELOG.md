@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá thang Tailwind đợt 8 (#1049, 25/12/2026): bo
+  góc/màu/bóng qua lớp tiện ích Tailwind trong template
+  `ui/web/src` (`rounded-sm/md/xl`, `bg/text/ring-neutral-*`
+  của tooltip biểu đồ + chấm máy thợ tắt, `bg/text-white`,
+  `shadow-md`) còn là thang mặc định Tailwind — ánh xạ thang
+  đó ở `@theme inline` trong `main.css` sang token
+  `--gtdd-bo-goc-2/-4/-nho/-bo-goc/-lon/-16/-24/-32`,
+  `--gtdd-trang/-den`, `--gtdd-xam-100/-200/-400/-700/-800/
+  -900/-950` (nguyên oklch Tailwind 4), `--gtdd-bong-md`
+  đúng giá trị cũ, không đổi hình; giữ nguyên tên lớp (lớp
+  arbitrary `rounded-[var(--gtdd-…)]` xếp trước lớp đặt tên
+  cùng họ, chỗ ghi đè nội bộ Nuxt UI có thể thua). Ba chỗ
+  `rounded` trần (0.25rem cứng) đổi sang `rounded-sm`;
+  `rounded-full/-none` không qua thang theme, giữ nguyên.
+  Thêm test khoá trong `ui-token.test.ts`.
 - Token hoá bo góc/màu literal còn lại đợt 7 (#1049,
   25/12/2026): bo góc cỡ còn lại trong `ui/web/src`
   (2/3/4/7/10/16px, ô tìm bản đồ 19/20px, viên 999/9999px,
