@@ -104,7 +104,7 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
 .gtdd-chia { min-height: 0; }
 .gtdd-chia__khoi { width: 100%; height: 100%; min-width: 0; }
 .gtdd-chia__nam { position: absolute; inset: 0; }
-.gtdd-chia__nam::after { content: ""; position: absolute; top: 50%; left: 5px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px;
+.gtdd-chia__nam::after { content: ""; position: absolute; top: 50%; left: 5px; width: 4px; height: 44px; margin-top: -22px; border-radius: var(--gtdd-bo-goc-2);
   background: var(--gtdd-khe-keo); }
 .gtdd-chia :deep([data-slot="handle"]:hover) .gtdd-chia__nam::after,
 .gtdd-chia--keo .gtdd-chia__nam::after { background: var(--gtdd-chinh); }

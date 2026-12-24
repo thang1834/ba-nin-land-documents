@@ -18,6 +18,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá bo góc/màu literal còn lại đợt 7 (#1049,
+  25/12/2026): bo góc cỡ còn lại trong `ui/web/src`
+  (2/3/4/7/10/16px, ô tìm bản đồ 19/20px, viên 999/9999px,
+  tròn 50%) sang token `--gtdd-bo-goc-2/-3/-4/-7/-10/-16`,
+  `--gtdd-bo-goc-tim/-tim-cham/-vien/-vien-rong/-tron`; màu
+  trắng/đen/mờ còn lại trong CSS (chữ trên chip màu/nhãn
+  ảnh-bản đồ, nền giấy ký/xem PDF, nhãn mờ trên ảnh-bản đồ,
+  vạch kéo bản đồ, khung quay tripod, viền tay nắm chép lưới,
+  viền/bóng chấm ảnh) sang token một giá trị
+  `--gtdd-chu-tren-mau`, `--gtdd-nen-giay`,
+  `--gtdd-nen-nhan-anh/-mo/-ban-do`, `--gtdd-vach-keo-ban-do`,
+  `--gtdd-nen-khung-quay`, `--gtdd-vien-nam-chep`,
+  `--gtdd-anh-vien-cham/-bong-cham` — đúng giá trị cũ, không
+  đổi hình ở cả hai chế độ. Chỉ bo góc 0/calc `--ui-radius`,
+  phần in `#in-ban-do` và nét canvas chữ ký giữ literal.
+  Thêm test khoá trong `ui-token.test.ts`.
+
 - i18n hộp Thêm xã / phường (#1046, 24/12/2026): chữ của
   `HopThemDiaBan.vue` (tiêu đề, cảnh báo chưa có tỉnh, nút mở
   mục Tỉnh / thành phố, nhãn/placeholder tỉnh–xã–mã ĐVHC, nút

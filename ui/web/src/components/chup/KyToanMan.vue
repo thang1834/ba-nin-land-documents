@@ -131,7 +131,7 @@ function gui() {
 
 <style scoped>
 /* đệm vùng an toàn (tai thỏ, góc bo, vạch Home — TrangChup bật viewport-fit=cover): thanh nút và khung ký không nằm dưới chúng */
-.ky-tm { position: fixed; inset: 0; display: flex; flex-direction: column; background: #fff;
+.ky-tm { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--gtdd-nen-giay);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 /* cầm dọc: quay 90° quanh góc trên trái, đặt ở mép phải → khối rộng bằng chiều cao màn hình; mép của khối đã quay ứng với mép màn hình:
    trên = phải, phải = dưới, dưới = trái, trái = trên */

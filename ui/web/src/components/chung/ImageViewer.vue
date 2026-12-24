@@ -412,7 +412,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .gtdd-anh:focus-within .gtdd-anh__thanh { box-shadow: inset 0 -2px var(--gtdd-anh-vien-tieu-diem); }
 .gtdd-anh--mo-rong { position: fixed; inset: 0; z-index: 1000; border-radius: 0; }
 .gtdd-anh__thanh { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 6px; background: var(--gtdd-anh-nen-thanh); color: var(--gtdd-anh-chu-thanh); }
-.gtdd-anh__thanh button { background: var(--gtdd-anh-nen-nut); color: var(--gtdd-anh-chu-nut); border: 0; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-size: 13px;
+.gtdd-anh__thanh button { background: var(--gtdd-anh-nen-nut); color: var(--gtdd-anh-chu-nut); border: 0; border-radius: var(--gtdd-bo-goc-4); padding: 3px 9px; cursor: pointer; font-size: 13px;
   font-weight: 400; }
 .gtdd-anh__thanh button:hover { background: var(--gtdd-anh-nut-re); }
 .gtdd-anh__thanh button.loai { background: var(--gtdd-anh-nut-loai); opacity: .75; }
@@ -429,7 +429,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .anh { position: absolute; transform-origin: center center; background: var(--gtdd-anh-nen-trang) center / 100% 100% no-repeat; }
 .vet { position: absolute; left: 0; right: 0; background: var(--gtdd-anh-nen-vet); border-top: 2px solid var(--gtdd-mau-canh-vang); border-bottom: 2px solid var(--gtdd-mau-canh-vang);
   pointer-events: none; }
-.o { position: absolute; border: 3px solid var(--gtdd-anh-vien-o); border-radius: 3px; box-shadow: 0 0 0 2px var(--gtdd-anh-bong-o); pointer-events: none; }
+.o { position: absolute; border: 3px solid var(--gtdd-anh-vien-o); border-radius: var(--gtdd-bo-goc-3); box-shadow: 0 0 0 2px var(--gtdd-anh-bong-o); pointer-events: none; }
 .van-ban { position: absolute; right: 0; top: 0; bottom: 0; width: 38%; overflow: auto; background: var(--gtdd-anh-nen-van-ban); color: var(--gtdd-anh-chu-van-ban); margin: 0;
   padding: 8px; white-space: pre-wrap; word-break: break-word; font: 12px Consolas, "Cascadia Mono", monospace; border-left: 1px solid var(--gtdd-anh-vien-van-ban); cursor: auto; }
 .van-ban b { color: var(--gtdd-anh-chu-van-ban-noi); }
@@ -437,7 +437,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 /* bảng Văn bản gọn: mỗi thông tin một dòng, bấm là chép */
 .vb-gon { white-space: normal; overscroll-behavior: contain; padding: 6px 6px 16px; font: 14px/1.35 system-ui, "Segoe UI", sans-serif; color: var(--gtdd-anh-chu-van-ban); }
 .vb-dau { font-size: 12px; color: var(--gtdd-chu-phu); padding: 2px 6px 6px; }
-.vb-dong { display: flex; gap: 8px; align-items: baseline; padding: 5px 6px; border-bottom: 1px solid var(--gtdd-anh-vien-dong-van-ban); border-radius: 4px; cursor: pointer; }
+.vb-dong { display: flex; gap: 8px; align-items: baseline; padding: 5px 6px; border-bottom: 1px solid var(--gtdd-anh-vien-dong-van-ban); border-radius: var(--gtdd-bo-goc-4); cursor: pointer; }
 .vb-dong:hover, .vb-o:hover { background: var(--gtdd-anh-nen-re-dong); }
 .vb-nhan { flex: 0 0 auto; max-width: 46%; font-size: 12px; color: var(--gtdd-chu-phu); }
 .vb-nhan b, .vb-o i { color: var(--gtdd-anh-chu-nhan); font-weight: 600; font-style: normal; }
@@ -445,7 +445,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .vb-khac .vb-gt { font-weight: 400; font-size: 13px; }
 .vb-bd { margin-left: 16px; }
 .vb-hang { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 6px; border-bottom: 1px solid var(--gtdd-anh-vien-dong-van-ban); }
-.vb-o { padding: 2px 8px; border: 1px solid var(--gtdd-anh-vien-o-van-ban); border-radius: 10px; background: var(--gtdd-anh-nen-o-van-ban); font-weight: 600; cursor: pointer; }
+.vb-o { padding: 2px 8px; border: 1px solid var(--gtdd-anh-vien-o-van-ban); border-radius: var(--gtdd-bo-goc-10); background: var(--gtdd-anh-nen-o-van-ban); font-weight: 600; cursor: pointer; }
 .vb-o i { font-size: 12px; margin-right: 4px; }
 .vb-to { background: var(--gtdd-anh-nen-to); }
 .vb-dong.vb-chep, .vb-o.vb-chep { background: var(--gtdd-anh-nen-da-chep); }
