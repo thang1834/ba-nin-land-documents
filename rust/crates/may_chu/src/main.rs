@@ -1,5 +1,5 @@
 //! `banin-may-chu` — cửa Rust trước máy chủ trung tâm (rust/README.md mục "Cửa máy chủ"). Chưa bật ở máy nào.
-//! `banin-may-chu quan-tri …`, `banin-may-chu lam-viec …`, `banin-may-chu lich-bao-cao-ngay`, `banin-may-chu lich-nen …`: việc nền của máy chủ (may_chu::viec_nen) — cùng nhị phân để bộ Rust trên máy chủ không thêm tệp.
+//! `banin-may-chu quan-tri …`, `banin-may-chu lam-viec …`, `banin-may-chu lich-bao-cao-ngay`, `banin-may-chu lich-nen …`, `banin-may-chu han-luu [--thu]`: việc nền của máy chủ (may_chu::viec_nen) — cùng nhị phân để bộ Rust trên máy chủ không thêm tệp.
 
 use std::process::{ExitCode, Stdio};
 
@@ -17,7 +17,7 @@ async fn main() -> ExitCode {
         Err(_)
             if std::env::args_os()
                 .nth(1)
-                .is_some_and(|a| a == "quan-tri" || a == "lam-viec" || a == "lich-bao-cao-ngay" || a == "lich-nen") =>
+                .is_some_and(|a| a == "quan-tri" || a == "lam-viec" || a == "lich-bao-cao-ngay" || a == "lich-nen" || a == "han-luu") =>
         {
             return ExitCode::from(viec_nen::NHUONG);
         }
@@ -32,6 +32,7 @@ async fn main() -> ExitCode {
         Some(("lam-viec", sau)) => return viec_nen::lam_viec::chay(sau).await,
         Some(("lich-bao-cao-ngay", sau)) => return viec_nen::lich::chay(sau).await,
         Some(("lich-nen", sau)) => return viec_nen::lich_nen::chay(sau).await,
+        Some(("han-luu", sau)) => return viec_nen::han_luu::chay(sau).await,
         Some(("kho-drive", sau)) => return ExitCode::from(kho_drive::chay(sau).await),
         _ => {}
     }
