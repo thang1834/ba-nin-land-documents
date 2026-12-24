@@ -173,16 +173,17 @@ def test_token_va_thu_muc_khong_dung_duoc_van_khoi_dong(mt, tmp_path, caplog):
     ch, loi, nhac = _khoi_dong(caplog)
     assert (ch.kho_drive_token, ch.kho_tep, ch.web_dist) == (str(tmp_path / 'khong_co.json'), str(tmp_path / 'la_tep'), str(tmp_path / 'la_tep'))
     assert len(loi) == 1 and not nhac and loi[0].startswith('Cấu hình máy chủ trung tâm ĐÁNG NGỜ 5 biến — máy chủ vẫn chạy; sửa (')
+    hien = lambda duong: str(duong) if len(str(duong)) <= 120 else str(duong)[:120] + '…'  # cau_hinh._hien cắt 120 ký tự; tmp_path hosted dài hơn máy dev
     assert loi[0].splitlines()[1:] == [
-        f'  - TRUNG_TAM_WEB_DIST={tmp_path / "la_tep"}: không phải thư mục{VAN_CHAY}bản web không mở được (404). Ví dụ: '
+        f'  - TRUNG_TAM_WEB_DIST={hien(tmp_path / "la_tep")}: không phải thư mục{VAN_CHAY}bản web không mở được (404). Ví dụ: '
         'TRUNG_TAM_WEB_DIST=/opt/banin/app/ui/web/dist',
-        f'  - TRUNG_TAM_KHO_TEP={tmp_path / "la_tep"}: không phải thư mục{VAN_CHAY}không nhận, không mở được tệp hồ sơ. Ví dụ: '
+        f'  - TRUNG_TAM_KHO_TEP={hien(tmp_path / "la_tep")}: không phải thư mục{VAN_CHAY}không nhận, không mở được tệp hồ sơ. Ví dụ: '
         'TRUNG_TAM_KHO_TEP=/var/lib/banin/kho_tep',
-        f'  - TRUNG_TAM_KHO_DRIVE_TOKEN={tmp_path / "khong_co.json"}: không có tệp này{VAN_CHAY}không dùng được Drive: tệp đã dọn khỏi '
+        f'  - TRUNG_TAM_KHO_DRIVE_TOKEN={hien(tmp_path / "khong_co.json")}: không có tệp này{VAN_CHAY}không dùng được Drive: tệp đã dọn khỏi '
         'đĩa không tải lại được, Google Sheet không mở được. Ví dụ: TRUNG_TAM_KHO_DRIVE_TOKEN=/etc/banin/sao_luu_drive.json',
-        f'  - TRUNG_TAM_BAN_APP={tmp_path / "la_tep"}: không phải thư mục{VAN_CHAY}app không tự cập nhật được. Ví dụ: '
+        f'  - TRUNG_TAM_BAN_APP={hien(tmp_path / "la_tep")}: không phải thư mục{VAN_CHAY}app không tự cập nhật được. Ví dụ: '
         'TRUNG_TAM_BAN_APP=/var/lib/banin/ban_app',
-        f'  - TRUNG_TAM_GOI_MA={tmp_path / "la_tep"}: không phải thư mục{VAN_CHAY}app không cập nhật được gói mã. Ví dụ: '
+        f'  - TRUNG_TAM_GOI_MA={hien(tmp_path / "la_tep")}: không phải thư mục{VAN_CHAY}app không cập nhật được gói mã. Ví dụ: '
         'TRUNG_TAM_GOI_MA=/var/lib/banin/goi_ma']
     for ten, vi_sao in (('hong.json', 'tệp không phải JSON'), ('mang.json', 'tệp không phải JSON của token')):
         mt(KHO_DRIVE_TOKEN=tmp_path / ten, KHO_TEP=tmp_path, WEB_DIST=tmp_path, BAN_APP=tmp_path, GOI_MA=tmp_path)

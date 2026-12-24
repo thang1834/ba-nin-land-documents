@@ -134,7 +134,8 @@ def _anh(phien, nhan, db_id, kho):
     q = lambda sql: [list(r) for r in phien.execute(text(sql))]      # noqa: E731
 
     def gon(d):
-        d = {k: (v is not None if k in GIO else v) for k, v in d.items()}
+        # nhật ký việc con trên Windows: Rust giữ \r\n của tiến trình con, Python chuẩn \n — so nội dung, không so kiểu xuống dòng
+        d = {k: (v is not None if k in GIO else v.replace('\r\n', '\n') if isinstance(v, str) else v) for k, v in d.items()}
         for k in ('id', 'doi_tuong_id'):
             if k in d and str(d[k]).isdigit():
                 d[k] = nhan.get(int(d[k]), d[k])
@@ -142,7 +143,7 @@ def _anh(phien, nhan, db_id, kho):
             d['dia_ban_id'] = 'db'
         if d.get('nguoi_tao_id') is not None:
             d['nguoi_tao_id'] = 'nd'
-        return json.dumps(d, ensure_ascii=False, sort_keys=True)
+        return json.dumps(d, ensure_ascii=False, sort_keys=True).replace('\\r\\n', '\\n')
     cot = ', '.join(c.name for c in M.Viec.__table__.columns)
     return {
         'viec': sorted(gon(dict(zip(cot.split(', '), r))) for r in q(f'SELECT {cot} FROM viec')),
@@ -503,7 +504,7 @@ def test_sheet_bcn_co_drive_rust_trung_python(rust, phien, engine_thu, url_thu, 
             'kho': sorted(p.relative_to(kho).as_posix() for p in kho.rglob('*') if p.is_file()),
         })
     py, rs = kq
-    assert py['viec'] == [] and py['sheet_nho'] == [('banin_bao_cao_ngay', sha['ban moi'])]
+    assert py['viec'] == [] and py['sheet_nho'] == [('banin_bao_cao_ngay', sha['ban moi']), ('thu_muc_bang', None)]
     assert py['su_kien'] == [('sua', 'sheet_bcn', 'dang_lam', py['su_kien'][0][3]),
                              ('sua', 'sheet_bcn', 'xong', py['su_kien'][0][3]),
                              ('them', 'sheet_bcn', 'cho', py['su_kien'][0][3]),
@@ -579,6 +580,23 @@ def test_bao_cao_that_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_pa
 
 
 
+    kq = []
+    for lenh in ('py', rust):
+        phien.rollback()
+        don_bang(engine_thu, kiem_csdl_thu(url_thu))
+        kho = tmp_path / 'kho_tep'
+        shutil.rmtree(kho, ignore_errors=True)
+        kho.mkdir(parents=True)
+        dung()
+        r = _chay(lenh, ['--mot-lan'], url_thu, kho)
+        assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
+        kq.append(anh(kho))
+    py, rs = kq
+    assert py['kiem'].get('dong') == 1 and py['ket_qua'].get('so_theo_doi') is None, py
+    for k in py:
+        assert rs[k] == py[k], (k, rs[k], py[k])
+
+
 def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     """do_gt thân bản Rust (lát 5 gỡ Python) so bản Python trên cùng hàng đợi: thẻ nghiêng / thẻ lộn ngược (dò góc, xoay,
     bản làm rõ cache, nhật ký tu_do_gt, sự kiện tn_ho_so), trang đã chỉnh góc tay, tệp không còn trong kho, tham_so lạ,
@@ -598,16 +616,6 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         kho = tmp_path / 'kho_tep'
         shutil.rmtree(kho, ignore_errors=True)
         kho.mkdir(parents=True)
-        dung()
-        r = _chay(lenh, ['--mot-lan'], url_thu, kho)
-        assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
-        kq.append(anh(kho))
-    py, rs = kq
-    assert py['kiem'].get('dong') == 1 and py['ket_qua'].get('so_theo_doi') is None, py
-    for k in py:
-        assert rs[k] == py[k], (k, rs[k], py[k])
-
-
         db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
         phien.add(db)
         phien.flush()
@@ -783,7 +791,7 @@ def test_doc_bia_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         kq.append(anh())
     py, rs = kq
     theo_thon = {h[0]: h for h in py['ho_so']}
-    assert theo_thon['A'][1:6] == ['AA 00305474', 'AA 00305474', 'rapidocr', False, '']
+    assert theo_thon['A'][1:6] == ['AA 00305474', 'aa 00305474', 'rapidocr', False, '']  # khoa_ma casefold (config.khoa_ma_ho_so)
     assert theo_thon['B'][1:4] == ['XX 111111', 'XX 111111', 'tay'] and theo_thon['B'][7] == 'AA 00305474'
     assert theo_thon['C'][1] is None and theo_thon['C'][7] is None
     assert theo_thon['E'][4:8] == [True, 'bien_the_loi', 'dang_chup', None]

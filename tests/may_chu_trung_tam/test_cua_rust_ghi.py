@@ -601,7 +601,8 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_phien_web import TUYEN as PHIEN_WEB      # phiên web cũ đổi sang cookie: file đó
     from .test_cua_rust_zip_ho_so_quet import TUYEN as ZIP_HO_SO_QUET      # giải nén ZIP hồ sơ quét vào kho: file đó
     from .test_cua_rust_vbdlis_tien_do import TUYEN as VBDLIS_TIEN_DO      # tiến độ VBDLIS đẩy/xem/xuất CSV: file đó (bật đích danh)
-    rieng = (TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
+    TDP_SHEET = {('GET', '/api/v1/dia-ban/{id}/ban-do/sheet-drive'), ('POST', '/api/v1/dia-ban/{id}/ban-do/dong-bo-sheet')}  # #1367, CHI_DICH_DANH chưa bật; test_ban_do phủ phía Python, chưa có chuỗi so hai bản riêng
+    rieng = (TDP_SHEET | TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
              | tuyen_tiep_nhan_anh() | DANG_NHAP | DB_DON | WORD_PHIEN | TRIPOD_ANH | THO_TEP | TEP_EXCEL | THO_XEP | THO_BUOC_1 | THO_XEP_OCR | KE_HOACH_DOI_TEN
              | DON_LUU | OCR_XONG | TEP_XONG | ANH_XONG | DON_PDF | DON_IN | LUU_HO_SO | DOC_VUNG | DOC_PHIEU | DON_ANH | KIEM_TRUNG | QUAN_TRI_XOA | GUI_TRANG
              | CHUYEN | TRANG_THAI_DON | CHIA_GOP_A1A2 | CHIA_GOP_A3A4 | CHIA_GOP_A5A6A7 | PHIEN_WEB | ZIP_HO_SO_QUET | VBDLIS_TIEN_DO)
