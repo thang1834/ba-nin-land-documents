@@ -16,7 +16,8 @@
 // lát hộp Ghép điện thoại dùng chung (khóa gd.*);
 // lát hộp Thêm xã / phường Quản trị địa bàn (khóa tdb.*).
 // lát mục Thiết bị Quản trị trung tâm (khóa qttb.*);
-// lát thanh trạng thái Rà soát OCR (khóa rstt.*).
+// lát thanh trạng thái Rà soát OCR (khóa rstt.*);
+// lát chip vấn đề / đã làm / cùng làm Rà soát OCR (khóa cvd.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -438,6 +439,12 @@ const CHU_VI = {
   'rstt.loai_bo_aria': '{so} loại bỏ',
   'rstt.chua_kiem_tooltip': '{so} dòng chưa kiểm',
   'rstt.chua_kiem_aria': '{so} chưa kiểm',
+  // chip vấn đề Rà soát OCR (components/ra_soat_ocr/ChipVanDe.vue — #1046); nội dung issues/daLam/tên người giữ nguyên, chỉ nhãn khung qua khóa
+  'cvd.da_lam': 'Hồ sơ đã làm',
+  'cvd.van_de': '{so} vấn đề',
+  'cvd.van_de_aria': '{so} vấn đề: {ds}',
+  'cvd.cung_lam': '{ten} cũng đang mở hồ sơ này',
+  'cvd.cung_lam_tooltip': '{ten} cũng đang mở hồ sơ này — lưu trùng dòng thì người lưu sau phải xem lại',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -835,6 +842,11 @@ const CHU_EN: Record<KhoaChu, string> = {
   'rstt.loai_bo_aria': '{so} removed',
   'rstt.chua_kiem_tooltip': '{so} rows not checked yet',
   'rstt.chua_kiem_aria': '{so} not checked yet',
+  'cvd.da_lam': 'Record already done',
+  'cvd.van_de': '{so} issues',
+  'cvd.van_de_aria': '{so} issues: {ds}',
+  'cvd.cung_lam': '{ten} also has this record open',
+  'cvd.cung_lam_tooltip': '{ten} also has this record open — if the same row is saved twice, whoever saves later must review it again',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

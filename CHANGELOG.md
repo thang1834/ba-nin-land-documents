@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n chip vấn đề Rà soát OCR (#1046, 25/12/2026):
+  nhãn "Hồ sơ đã làm", nút "N vấn đề" + aria-label liệt
+  kê vấn đề, nhãn/tooltip "<tên> cũng đang mở hồ sơ này"
+  của `ChipVanDe.vue` chuyển sang 5 khóa `cvd.*` vi/en
+  trong `ngon-ngu.ts`; nội dung `issues`/`daLam`, tên
+  người, props và hành vi chip giữ nguyên; tiếng Việt
+  mặc định giữ nguyên từng chữ; không đổi API/route/
+  schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
 - Token hoá màu/bóng khe chủ đề toast/tooltip đợt 9
   (#1049, 25/12/2026): hex kèm biến thể `dark:` và bóng
   arbitrary còn lại ở khe chủ đề Nuxt UI trong
