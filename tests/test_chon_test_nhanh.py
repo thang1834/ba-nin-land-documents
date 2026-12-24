@@ -211,7 +211,7 @@ def test_helper_test_va_readme_khong_tu_chan():
     r = chon.chon(["tests/may_chu_trung_tam/http_that.py",
                    "tests/may_chu_trung_tam/do_ban_do.py"])
     assert not r["can_kiem_tong"], r["ly_do"]
-    assert r["pytest"] == ["tests/may_chu_trung_tam/test_cua_rust*.py"]
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_cua_rust*.py", "tests/test_gioi_han_keepalive.py"]
     # conftest.py -> test chó canh treo (#1155), không tự chặn; helper lạ vẫn tự chặn
     r = chon.chon(["tests/conftest.py"])
     assert not r["can_kiem_tong"] and r["pytest"] == ["tests/test_cho_canh_treo.py"]

@@ -34,6 +34,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `SO_MOI_NHOM`/`NHOM`/`TT_TIEP_NHAN`/`TT_DON`), khóa JSON,
   mã nhóm/kiểu, nhãn trạng thái và hành vi tìm toàn cục giữ
   nguyên.
+- i18n mục Thiết bị Quản trị trung tâm (#1046, 25/12/2026):
+  chữ của `MucThietBi.vue` (tiêu đề cột Máy/Loại/Bản app/Dùng
+  cuối/Thu hồi, mã cài máy thợ + chép + hạn dùng một lần, số
+  máy, nhãn Đã thu hồi, nút Thu hồi hai lần bấm + aria, câu
+  chưa có máy đăng nhập, thông báo đã chép mã) chuyển sang
+  15 khóa `qttb.*` vi/en trong `ngon-ngu.ts`; định nghĩa cột
+  thành `computed` để đổi ngôn ngữ vẽ lại ngay; lỗi/kết quả
+  máy chủ trả (`tt.loi`, `tt.xong`) và cột Gmail giữ nguyên;
+  tiếng Việt mặc định giữ nguyên từng chữ; không đổi luồng
+  thu hồi/cấp mã cài/API/route/schema. Thêm 1 ca Vitest khóa
+  hai ngôn ngữ.
 
 - i18n hộp Thêm xã / phường (#1046, 24/12/2026): chữ của
   `HopThemDiaBan.vue` (tiêu đề, cảnh báo chưa có tỉnh, nút mở
@@ -101,6 +112,24 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   địa bàn (`ThanhBenQuanTri`) và khung xem hồ sơ (`XemHoSo`) bỏ
   bo góc literal 8px sang token `--gtdd-bo-goc`, không đổi hình;
   test khoá `ui-token.test.ts`.
+
+- Flake CI socket/COM đợt tiếp (24/12/2026, issue
+  #1192/#1164/#1155/#1140/#1139; phần pool dùng chung + chó canh
+  trần cứng đã sửa 21/12): `http_that.goi` thử lại đúng một lần
+  GET/HEAD vỡ kết nối pool (ReadError/WriteError/
+  RemoteProtocolError — WinError 10053/10054 máy chủ đóng kết nối
+  rỗi đúng lúc tái dùng), không thử lại phương thức ghi (có thể đã
+  ghi xong), Timeout (test chủ ý ngắt) hay ConnectError (máy chủ
+  chết thật). Máy chủ thử (`_May`) và cửa Rust (`Cua`) chết sớm vì
+  cổng dò trống bị lấy mất (nhật ký đúng lượt ghi WinError
+  10048/address already in use) thì thử lại tối đa 2 lần với cổng
+  mới; chết vì lý do khác/quá hạn bật ném nguyên kèm nhật ký.
+  Dọn tiến trình máy chủ/cửa chờ có hạn 10 giây thay `wait()`
+  không hạn; giết Excel COM: `taskkill` có hạn 30 giây, con không
+  chết thì giết thẳng — teardown không treo tới trần cứng chó
+  canh. `chon_test_nhanh` ánh xạ `http_that.py` thêm test khóa
+  flake. Thêm 1 test (README 5342 → 5343; sau merge main 5aaf127 tổng 5346).
+
 - i18n hộp Ghép điện thoại (#1046, 24/12/2026): chữ của
   `HopGhepDienThoai.vue` (thông báo đã chép liên kết, alt mã
   QR, câu quét mã kèm đếm ngược, mã hết hạn, nút Chép liên
