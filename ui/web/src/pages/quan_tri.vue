@@ -190,10 +190,10 @@ function them() {
      đó là thẻ viền bo 12 px bọc cả mục, lồng thêm một lớp viền quanh bảng và khung bên trong. -->
 <style>
 .gtdd-qt-the { display: flex; flex-direction: column; gap: 12px; }
-.gtdd-qt-bang { border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.gtdd-qt-bang { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .gtdd-qt-bang tr.gtdd-qt-dang-lam td, .gtdd-bdl tr.gtdd-qt-dang-lam td { background: var(--gtdd-nen-phu); }
 .gtdd-qt-chua { color: var(--gtdd-chu-phu); font-weight: 400; }
-.gtdd-qt-bang-nho { align-self: flex-start; max-width: 100%; overflow-x: auto; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.gtdd-qt-bang-nho { align-self: flex-start; max-width: 100%; overflow-x: auto; border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .gtdd-qt-bang-nho table { border-collapse: collapse; font-size: 14px; }
 .gtdd-qt-bang-nho th { padding: 5px 8px; text-align: left; font-size: 12.5px; font-weight: 500; color: var(--gtdd-chu-phu);
   background: var(--gtdd-nen-phu); white-space: nowrap; }

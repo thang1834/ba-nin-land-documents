@@ -38,6 +38,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Test so hai bản `test_lam_viec_rust.py` thêm việc Bước 1
   thiếu tệp; thêm 3 test đơn vị Rust (câu lỗi, tóm tắt
   nhật ký, fnmatch mẫu bỏ qua).
+- Token hoá trang quản trị (#1049, 24/12/2026): hai khung bảng
+  `.gtdd-qt-bang` / `.gtdd-qt-bang-nho` trong `quan_tri.vue`
+  chuyển `border-radius: 12px` sang `var(--gtdd-bo-goc-lon)`
+  đúng giá trị cũ, giao diện không đổi; Vitest
+  `ui-token.test.ts` thêm ca khoá.
 
 - Thân việc nền `buoc_2` sang Rust (24/12/2026, lát 5 gỡ
   Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
