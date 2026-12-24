@@ -86,5 +86,5 @@ function dung() {
 
 <style scoped>
 .nd-khung-ky { display: block; width: 100%; aspect-ratio: 3 / 1; touch-action: none; cursor: crosshair; background: #fff;
-  border: 1px dashed var(--ui-border-accented); border-radius: 6px; }
+  border: 1px dashed var(--ui-border-accented); border-radius: var(--gtdd-bo-goc-nho); }
 </style>

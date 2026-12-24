@@ -5,10 +5,8 @@ Walter chốt 16/12/2026. Không tự chạy Kiểm tổng, không tự dọn br
 
 | Workflow | Việc | Điều kiện |
 |---|---|---|
-| `tu-gop-pr.yml` | Tự gộp PR | Kiểm nhanh xanh đúng head, branch `claude/*`, không draft, branch chứa main mới nhất |
+| `tu-gop-pr.yml` (Tự động hoá sau CI) | Báo kết quả Kiểm nhanh vào PR + tự gộp PR + tạo/comment issue flake | Một run cho mỗi lượt Kiểm nhanh/Kiểm xong, ba job song song không `needs` lẫn nhau, từng job tự lọc: `bao` xanh/đỏ đều báo (đỏ kèm test FAILED từ log), `gop` chỉ khi Kiểm nhanh xanh đúng head, branch `claude/*`, không draft, branch chứa main mới nhất, `flake` chỉ khi CI đỏ khớp mẫu flake đã biết (ngoài mẫu không tạo). Concurrency + quyền `GITHUB_TOKEN` giữ nguyên từng job như ba workflow cũ; không concurrency cấp workflow để run báo/flake không đẩy mất run tự gộp đang chờ |
 | `cap-nhat-branch.yml` | Tự cập nhật branch PR `claude/*` khi main tiến | Không xung đột; xung đột thì để người xử lý |
-| `bao-ci-pr.yml` | Comment kết quả Kiểm nhanh vào PR | Xanh/đỏ đều báo, đỏ kèm test FAILED từ log |
-| `tao-issue-flake.yml` | Tạo/comment issue flake | CI đỏ khớp mẫu flake đã biết; ngoài mẫu không tạo |
 | `gan-nhan-pr.yml` (Tự động hoá PR) | Gán nhãn PR + đồng bộ Project #8 + comment xác nhận issue PR đóng | Một run cho mỗi sự kiện PR, từng job tự lọc: nhãn khi mở/đẩy/mở lại, Project khi mở/mở lại/gộp (cần secret dưới), xác nhận khi PR ghi `Closes #n` đã gộp và issue đã đóng |
 | `arm64.yml` (sửa trigger) | Tự dựng artifact Rust ARM64 | Push main chạm `rust/**`; runner ARM64 tính phí kho riêng tư |
 
@@ -40,5 +38,8 @@ lại, không cần sửa code.
 
 ## Tắt khẩn cấp
 
-Actions → chọn workflow → ⋯ → Disable workflow. Tắt từng cái độc lập,
-không ảnh hưởng Kiểm nhanh/Kiểm tổng.
+Actions → chọn workflow → ⋯ → Disable workflow. Tắt từng workflow độc lập,
+không ảnh hưởng Kiểm nhanh/Kiểm tổng. Riêng *Tự động hoá sau CI* tắt một
+lần là tắt cả ba job báo CI/tự gộp/issue flake (chung một workflow từ
+#1347); muốn giữ báo CI mà dừng tự gộp thì phải sửa job `gop`, không còn
+nút tắt riêng như thời `tu-gop-pr.yml` đứng một mình.

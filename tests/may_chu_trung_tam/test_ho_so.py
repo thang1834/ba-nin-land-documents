@@ -189,7 +189,7 @@ def test_anh_jpeg_theo_quyen(may_khach, vao, dia_ban, da_nhap):
     r = may_khach.get(duong + '/anh?trang=0', headers=h)
     assert r.status_code == 200 and r.headers['content-type'] == 'image/jpeg' and r.content[:2] == b'\xff\xd8'
     assert r.headers['cache-control'] == 'private, max-age=86400'
-    _, images = HS._loi_anh()
+    _, images = HS._image_core()
     assert images.jpeg_size(r.content) == (1067, 1600) and images.jpeg_size(may_khach.get(duong + '/anh?trang=1', headers=h).content) == (1600, 1067)
     assert may_khach.get(duong + '/anh?trang=3', headers=h).status_code == 422
     assert may_khach.get(duong + '/anh?trang=-1', headers=h).status_code == 422

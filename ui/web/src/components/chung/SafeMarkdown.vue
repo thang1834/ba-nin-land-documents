@@ -34,7 +34,7 @@ function bam(e: MouseEvent) {
 .gtdd-markdown :deep(ul) { list-style: disc; padding-left: 1.4em; margin: 0.4em 0; }
 .gtdd-markdown :deep(ol) { list-style: decimal; padding-left: 1.4em; margin: 0.4em 0; }
 .gtdd-markdown :deep(li) { margin: 0.15em 0; }
-.gtdd-markdown :deep(code) { background: var(--gtdd-nen-phu); border-radius: 6px; padding: 0 4px; font-size: 0.92em; }
+.gtdd-markdown :deep(code) { background: var(--gtdd-nen-phu); border-radius: var(--gtdd-bo-goc-nho); padding: 0 4px; font-size: 0.92em; }
 .gtdd-markdown :deep(pre) { background: var(--gtdd-nen-phu); border-radius: 10px; padding: 10px 12px; overflow-x: auto; margin: 0.6em 0; }
 .gtdd-markdown :deep(pre code) { background: none; padding: 0; }
 .gtdd-markdown :deep(a) { text-decoration: underline; }
