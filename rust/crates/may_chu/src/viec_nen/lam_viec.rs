@@ -767,9 +767,10 @@ enum DoGt {
 /// rust/thu-nghiem/anh, việc so `anh_so` mục gt chạy song song từ 01/12/2026). Không giải được ảnh / ảnh dải hẹp bản
 /// Python ném lỗi / chiều thẻ không chắc / ghi JPEG hỏng → giao bản Python làm đúng đường cũ.
 fn do_the_gt(jpeg: &[u8]) -> DoGt {
-    use image::{DynamicImage, ImageDecoder, ImageReader};
+    use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageReader};
     let doc = match ImageReader::new(std::io::Cursor::new(jpeg))
         .with_guessed_format()
+        .map_err(image::ImageError::from)
         .and_then(|r| r.into_decoder())
     {
         Ok(d) => d,
