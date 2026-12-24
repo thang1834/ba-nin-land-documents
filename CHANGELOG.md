@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa 9 test đỏ Kiểm tổng #752 (24/12/2026, #1382): khai
+  đuôi QueryBuilder `buoc_2` trong harness kiểm SQL; chuẩn
+  hoá CRLF nhật ký việc con Windows khi so hai bản; kỳ
+  vọng cắt đường dẫn 120 ký tự theo tmp_path dài trên
+  GitHub-hosted; gắn `nhieu_ket_noi` cho test cap_nhat_so
+  Rust (commit thật, hết trùng dia_ban); tách lại thân
+  test bao_cao/do_gt bị trộn khi giải conflict (bao_cao
+  trước đây chạy rỗng); bảng route thêm 2 tuyến TDP sheet
+  #1367; kỳ vọng khoa_ma casefold và sheet_nho có dòng
+  thu_muc_bang như bản Python. Chỉ sửa test, không đổi
+  hành vi production/API/schema.
+
 - Thân việc nền `buoc_1` sang Rust (24/12/2026, lát 5 gỡ
   Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
   chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python)

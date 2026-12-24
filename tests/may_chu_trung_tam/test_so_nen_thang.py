@@ -321,6 +321,7 @@ def test_duong_moi_chi_ghi_dong_that_su_doi(phien, app_thu, kho, monkeypatch, du
     assert sau[('THEO DÕI', '12_42')] == truoc[('THEO DÕI', '12_42')]
 
 
+@pytest.mark.nhieu_ket_noi
 def test_rust_cap_nhat_so_trung_python(phien, engine_thu, url_thu, app_thu, kho, monkeypatch):
     """Thân cap_nhat_so bản Rust (banin-may-chu lam-viec --mot-lan) trên cùng dữ liệu giả như hai đường Python: cùng chuỗi việc
     GCN/DDK/bảng mới, kết quả việc (tóm tắt, số sửa/thêm/giữ, nhật ký lượt, câu trang Rà soát), sổ theo_doi_thua, nhật ký máy chủ và

@@ -59,6 +59,8 @@ DUOI_QB = {
     ('may_chu/src/tuyen/so_theo_doi.rs', 'ARRAY['): 'gia_tri ->> $1]::text[] AS o FROM theo_doi_thua WHERE dia_ban_id = $2',
     ('may_chu/src/tuyen/so_theo_doi.rs', 'FROM theo_doi_thua WHERE'): 'id = ANY($1)',           # hằng COT_DONG (đã có dấu cách cuối)
     ('may_chu/src/tuyen_ghi/nhat_ky_xuat.rs', 'FROM nhat_ky WHERE true'): ' ORDER BY id DESC LIMIT $1',
+    # buoc_2 áp sổ: INSERT QueryBuilder push_values 8 cột (lát 5 gỡ Python, #1382)
+    ('may_chu/src/viec_nen/buoc_2.rs', 'da_nop_gcn, da_nop_don)'): ' VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
 }
 
 # Câu đã biết không chuẩn bị được: (tệp, đoạn trong câu) → lý do. Câu hỏng thật thì sửa ở Rust, trừ các ngoại lệ dưới đây —
