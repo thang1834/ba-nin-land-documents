@@ -19,7 +19,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 ## [Unreleased]
 
 - CI GitHub-hosted (#1185, cập nhật 24/12/2026): gộp main
-  `1aa1856` vào branch `claude/github-hosted-runner-2012`,
+  `5a236a2` vào branch `claude/github-hosted-runner-2012`,
   giải conflict giữ thiết kế Kiểm nhanh/pytest/Rust
   `windows-latest`, Vue/Kiểm phụ thuộc/Dựng dist
   `ubuntu-latest`, `may-chinh` chỉ còn Excel COM thật.
@@ -32,6 +32,155 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `quet-bao-mat.yml`. Chưa gộp: chỉ gộp sau Kiểm tổng
   xanh exact head mới theo lời Walter.
 
+- Thân việc nền `bao_cao` sang Rust (24/12/2026, lát 5 gỡ
+  Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
+  chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python)
+  tự làm việc Bước 5 như `trung_tam/bo_chay.lam_bao_cao` —
+  dựng vùng tạm cây data/ từ CSDL (dia_ban.json / thon.json /
+  Biểu 1, sổ theo dõi dựng lại, sổ số thông báo, sổ bàn giao,
+  từng phiên manifest / tổng kết / JSON hồ sơ / bảng rà soát),
+  gia hạn thuê kèm câu "dựng báo cáo Excel", chạy Bước 5 đúng
+  lệnh bản Python chạy (`banin buoc-5` qua lớp bọc khi
+  `BANIN_LENH_RUST` bật buoc-5, nhường thì script Python;
+  không bật thì `scripts/5_export_ocr_report.py`), cất báo
+  cáo (+ Word thông báo) vào kho tệp, áp sổ theo dõi mọi cột
+  (ô người khác vừa sửa giữ của họ), nhật ký + sự kiện + kết
+  quả việc như bản Python, kể cả báo cáo gom nhiều phiên.
+  Việc xuất kèm hồ sơ GCN/GT và đánh dấu bàn giao khi xuất
+  xong, cùng dạng lạ (tham_so/mã dạng lạ, ô sổ không phải
+  chữ), giao cả việc cho bản Python trước khi ghi gì. Không
+  đổi API/route/schema, không bật công tắc nào. Nay 7/8 loại
+  việc nền có thân Rust. Test so hai bản
+  `test_lam_viec_rust.py` thêm việc Bước 5 thật; thêm 3 test
+  đơn vị Rust (câu lỗi, tên file thông báo, bool Python).
+
+- Thân việc nền `doc_bia` sang Rust (24/12/2026, lát 5 gỡ
+  Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
+  chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python) tự
+  làm việc đọc mã bìa như `tiep_nhan.lam_doc_bia` — đọc mã
+  bằng `banin-ocr --bia` (chế độ mới của crate `ocr`: cả
+  trang, `--xoay`) chạy tiến trình con như tuyến doc-vung
+  của cửa, cùng biến `BANIN_CUA_OCR*`, ghi gợi ý mã như
+  `ghi_goi_y` (mã người / điện thoại đặt không bị đè, kết
+  quả như cũ không tăng rev), xóa việc, bìa đổi trong lúc
+  đọc thì xếp lượt mới. Chưa đặt `BANIN_CUA_OCR*`, bìa có
+  góc nắn, tệp không trên đĩa, so bìa song song đang bật
+  hay ảnh bản Rust chưa chắc đọc như bản Python thì giao
+  cả việc cho bản Python như trước. Nay 6/8 loại việc nền
+  có thân Rust; còn `bao_cao` / `buoc_1`.
+
+- Thân việc nền `do_gt` sang Rust (24/12/2026, lát 5 gỡ
+  Python): vòng nhận việc bản Rust tự dò thẻ trang GT như
+  `tiep_nhan.lam_do_gt` + `xu_ly_gt_nen` — góc thẻ + chiều
+  thẻ bằng crate `anh`, làm rõ sẵn vào cache `.lam_ro_gt`
+  (khóa cache như bản Python), ghi góc / xoay + nhật ký
+  `tu_do_gt` + sự kiện `tn_ho_so`, xong xóa việc khỏi
+  bảng; nay 5/8 loại việc nền có thân Rust, còn
+  `bao_cao` / `buoc_1` / `doc_bia`. Chiều thẻ không chắc,
+  không giải được ảnh, ảnh đã rời bộ đệm kho tệp (phải
+  tải Drive) thì giao cả việc cho bản Python trước khi
+  ghi gì. Vẫn chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định
+  Python; chưa bật production.
+
+- Token hoá trang quản trị (#1049, 24/12/2026): hai khung bảng
+  `.gtdd-qt-bang` / `.gtdd-qt-bang-nho` trong `quan_tri.vue`
+  chuyển `border-radius: 12px` sang `var(--gtdd-bo-goc-lon)`
+  đúng giá trị cũ, giao diện không đổi; Vitest
+  `ui-token.test.ts` thêm ca khoá.
+
+- Thân việc nền `buoc_2` sang Rust (24/12/2026, lát 5 gỡ
+  Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
+  chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python)
+  tự làm việc Bước 2 như `trung_tam/buoc_2.lam` — dựng vùng
+  tạm (dia_ban.json / thon.json / Biểu 1, danh sách phân
+  loại từ cây tệp, sổ theo dõi dựng lại từ CSDL), chạy
+  Bước 2 đúng lệnh bản Python chạy (`banin buoc-2` qua lớp
+  bọc khi `BANIN_LENH_RUST` bật buoc-2, nhường thì script
+  Python; không bật thì `scripts/2_gcn_tracker.py`), đọc
+  Xung đột nguồn, áp thửa mới + ô xã/tờ-thửa 3 cấp vào sổ
+  (ô người khác vừa sửa giữ của họ), nhật ký + sự kiện +
+  kết quả việc như bản Python. Dạng lạ (tham_so/mã dạng lạ,
+  ô sổ không phải chữ, tệp nguồn đã rời bộ đệm mà nối
+  Drive) giao cả việc cho bản Python trước khi ghi gì.
+  Không đổi API/route/schema, không bật công tắc nào.
+  Test so hai bản `test_lam_viec_rust.py` phủ việc Bước 2
+  thật + thiếu tệp; thêm 2 test đơn vị Rust (câu lỗi,
+  _tu_dong).
+
+- Tên tiếng Anh đợt 104 theo mô-đun (#1045, 24/12/2026):
+  `trung_tam/ban_giao_drive.py` chuyển định danh nội bộ sang
+  tiếng Anh (`ROOT_NAME`/`LOCALITY_PROPERTY`/`REPORT_PROPERTY`/
+  `PATH_PROPERTY`/`FOLDER_MIME`/`WORKERS`/`MAX_MISSING_KEPT`,
+  `_path_key`/`_root_folder`/`_deliver_one`, tham số/biến
+  `session`/`store`/`report`/`drive`/`items`/`existing`/
+  `needed`/`waiting`/`missing`/`errors`); test bàn giao cập
+  nhật hằng đã đổi tên, selector đã ánh xạ sẵn sang
+  `test_ban_giao_drive` nên không đổi. Tên file, hàm công khai
+  (`danh_sach`/`ra`/`dong_bo`/`url`, `CHO`/`XONG`), tên thư mục
+  bàn giao, thuộc tính Drive, khóa JSON `kiem.drive`, câu in
+  và hành vi chép Drive giữ nguyên.
+
+- i18n hộp Ký trên màn hình (#1046, 24/12/2026):
+  chữ của `KhungKy.vue` (tiêu đề/mô tả, aria khung
+  ký, câu nhắc có nét/chưa có nét, nút Hoàn tác/Xóa
+  hết/Dùng chữ ký) chuyển sang 8 khóa `kk.*` vi/en
+  trong `ngon-ngu.ts`, nút Hủy dùng khóa chung
+  `chung.huy` có sẵn; tiếng Việt mặc định giữ nguyên
+  từng chữ; không đổi luồng ký/PNG/API/route/schema.
+  Thêm 1 ca Vitest khóa hai ngôn ngữ.
+
+- Gỡ Python, lát 5 thân việc nền tiếp (24/12/2026): vòng
+  nhận việc bản Rust tự làm thân `cap_nhat_so` (ghi sổ
+  theo dõi nền) đường thẳng CSDL như `so_nen.lam` — đọc
+  bảng rà soát / JSON hồ sơ / danh sách đã làm / sổ từ
+  CSDL, tính bằng `buoc_5::cap_nhat_so_thang` +
+  `buoc_2::SoDong`, áp ô đổi giữ ô người khác vừa sửa,
+  nhật ký + sự kiện `theo_doi`, việc xong kèm
+  `ket_qua` không xóa khỏi bảng, cờ `lai` xếp lượt mới
+  sau 60 giây; lỗi nghiệp vụ (không phiên, chưa tổng
+  kết, chưa bảng, Bước 5 dừng) báo lỗi việc đúng câu,
+  đường cũ qua file `TRUNG_TAM_SO_NEN_CU=1` và dạng
+  chưa chắc vẫn giao cả việc cho bản Python. Chưa bật
+  `BANIN_VIEC_RUST` production. Test parity Python ↔
+  Rust trên dữ liệu giả đầy đủ của `test_so_nen_thang`
+  (thêm 1 test, README 5335 → 5336) + test đơn vị
+  tham số / nhật ký / áp sổ giữ ô người khác.
+
+- Tên tiếng Anh đợt 103 theo mô-đun (#1045, 24/12/2026):
+  `trung_tam/quan_sat.py` chuyển định danh nội bộ sang
+  tiếng Anh (`logger`, `_HEADER_NAME`/`_ROUTE_HEADER_NAME`,
+  `SCOPE_KEY`, `VALID_REQUEST_ID`, `MAX_SQL_LENGTH`,
+  `KNOWN_METHODS`, `_SQL_LITERAL` với nhóm `tag`/`number`,
+  `REQUEST_ID`, `SNAPSHOT_ENV_VAR`,
+  `SNAPSHOT_INTERVAL_SECONDS`, `_accept_request_id`,
+  `_route_pattern`, `SoDo.snapshot_path`/`started_at`/
+  `record`/`snapshot`/`_write_snapshot`, tham số
+  `slow_ms`/`metrics`/`rejected_count`/`route`/
+  `status_code`/`elapsed_ms`/`slow`/`statement`,
+  `_THRESHOLDS`/`_before_execute`/`_after_execute`);
+  nơi gọi (`loi.py`, `ung_dung.py`, `routers/so_do.py`),
+  test `test_quan_sat` (kể cả monkeypatch) và comment
+  parity Rust (`ma_yeu_cau.rs`, `so_do.rs` hai crate)
+  cập nhật theo; selector Kiểm nhanh đã ánh xạ sẵn
+  `quan_sat` sang `tests/may_chu_trung_tam/test_quan_sat.py`
+  nên không đổi. Tên file, lớp/hàm công khai (`SoDo`/
+  `GanMaYeuCau`/`AnTruyVanTrongNhatKy`/`rut_gon`/
+  `gan_truy_van_cham`/`HEADER`), header `X-Request-Id` và
+  `x-banin-tuyen`, khóa scope `banin.ma_yeu_cau`, biến môi
+  trường `TRUNG_TAM_SO_DO_TEP`/`TRUNG_TAM_CHAM_MS`, khóa
+  JSON số đo/ảnh tệp (`tuyen`/`so`/`loi_5xx`/`cham`/
+  `tb_ms`/`lon_nhat_ms`, `pid`/`tu_luc`/`luc`/`tu_choi`),
+  nhãn `KHAC`, câu nhật ký và hành vi quan sát giữ nguyên
+  (đối chiếu AST chuỗi trước/sau: chỉ docstring nhắc tên
+  mới và tên nhóm regex nội bộ). Không thêm/bớt test nên
+  README giữ nguyên số test.
+
+- Token hoá bo góc lịch sử thao tác (#1049, 24/12/2026):
+  `LichSu.vue` bỏ `border-radius: 12px` literal,
+  dùng token `--gtdd-bo-goc-lon` đúng giá trị cũ,
+  không đổi hình sáng/tối, không đổi API/route/schema.
+  Thêm 1 ca Vitest khóa trong `ui-token.test.ts`.
+  PR không kèm dist (workflow dung-dist dựng sau gộp).
 - Bản đồ, tab "không có số thửa trong tờ bản đồ"
   (24/12/2026): hết toast "Có lỗi ngoài dự kiến" khi mở ô
   Lọc theo tờ — mục "Tất cả tờ" của `TheCanQuyChu.vue`

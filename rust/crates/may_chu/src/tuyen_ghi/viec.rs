@@ -442,6 +442,9 @@ impl PhatViec for Ghi<'_> {
     async fn phat(&mut self, id: i64) -> Kq<Viec> {
         phat_viec(self, id, "sua").await
     }
+    async fn phat_them(&mut self, id: i64) -> Kq<Viec> {
+        phat_viec(self, id, "them").await
+    }
 }
 
 /// POST /api/v1/viec/nhan {loai: [...], dia_ban_id?, giay_thue?, may?} — quản trị viên / máy thợ → {viec: … | null}.
