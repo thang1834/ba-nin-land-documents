@@ -18,6 +18,30 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 109 (#1045, 25/12/2026):
+  `trung_tam/buoc_2.py` — định danh nội bộ sang tiếng
+  Anh (alias `MODELS`/`BOOKS`/`LOCALITY_FILES`/
+  `TRACKING`/`JOBS`, `SCRIPT_TIMEOUT_SECONDS`/
+  `MAX_CONFLICT_ROWS_KEPT`/`logger`,
+  `_build_workspace`, tham số/biến `batch`/`session`/
+  `creator_id`/`locality_id`/`waiting`/`store`/`root`/
+  `locality`/`config`/`file_entry`/`stored_path`/`dirs`/
+  `source`/`tracker_path`/`locality_code`/`command`/
+  `process`/`error`/`tracker`/`result`/`workbook`/`row`/
+  `value`/`session_factory`/`job_id`/`claim`/`run_step`/
+  `temp_dir`/`job`/`tracker_before`/`exit_code`/
+  `clean_log`/`conflicts`/`summary`/`message`/
+  `error_log`); test Bước 2 cập nhật hằng
+  `MAX_CONFLICT_ROWS_KEPT`, selector glob
+  `test_*buoc_2*.py` đã khớp test riêng nên không đổi.
+  Tên file, hàm/hằng công khai (`LOAI_VIEC`/
+  `duong_nguon`/`xep`/`chay_buoc_2`/`doc_xung_dot`/
+  `lam`), khóa JSON/tham số việc (`dot`/`buoc_2`/
+  `so_theo_doi`/`so_moi`/`xung_dot`/`tong`/
+  `khong_con_trong_nguon`/`cot`/`dong`/`nhat_ky`…),
+  tên cột/bảng CSDL, đường dẫn cây tệp, biến môi
+  trường, câu lỗi/nhật ký và hành vi Bước 2 giữ nguyên.
+
 - Tên tiếng Anh đợt 108 (#1045, 25/12/2026):
   `trung_tam/kho_tep.py` — định danh nội bộ sang tiếng
   Anh (`CHUNK_SIZE`/`CRC_DIR_NAME`, `_crc_path`/
