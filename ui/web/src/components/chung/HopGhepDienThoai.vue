@@ -8,6 +8,7 @@ import { onBeforeUnmount, ref } from 'vue'
 import { thongBao } from '../../api/thong-bao'
 import { layPhien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 
 /** Mã ghép một lần máy chủ trả (POST /api/v1/ma-ghep): `giay` = số giây còn hạn, `qr` = ảnh mã QR (data URL), `lien_ket` = liên kết mở trang Điện thoại. */
 interface MaGhep { ma: string; het_han_luc: string; giay: number; lien_ket?: string; qr?: string }
@@ -29,7 +30,7 @@ async function mo() {
   } catch (e) { emit('loi', e) }
 }
 function chepLienKet() {
-  if (ghep.value?.lien_ket) void navigator.clipboard?.writeText(ghep.value.lien_ket).then(() => thongBao('Đã chép liên kết ghép nối', 'success'))
+  if (ghep.value?.lien_ket) void navigator.clipboard?.writeText(ghep.value.lien_ket).then(() => thongBao(chu('gd.da_chep'), 'success'))
 }
 onBeforeUnmount(() => clearInterval(hen))
 defineExpose({ mo })
@@ -39,22 +40,21 @@ defineExpose({ mo })
   <UModal :open="!!ghep" :title="tieuDe" :ui="{ content: 'max-w-sm' }" @update:open="(v: boolean) => { if (!v) ghep = null }">
     <template #body>
       <div v-if="ghep" class="flex flex-col items-center gap-3 text-sm">
-        <img v-if="ghep.qr && (!demNguoc || conGiay > 0)" :src="ghep.qr" alt="Mã QR ghép nối" class="size-56">
+        <img v-if="ghep.qr && (!demNguoc || conGiay > 0)" :src="ghep.qr" :alt="chu('gd.aria_qr')" class="size-56">
         <template v-if="demNguoc">
-          <p v-if="conGiay > 0">Quét mã bằng camera điện thoại để chụp hồ sơ ngay trên trình duyệt. Mã dùng một lần, còn
-            {{ Math.floor(conGiay / 60) }}:{{ String(conGiay % 60).padStart(2, '0') }}.</p>
-          <p v-else class="text-warning">Mã đã hết hạn — tạo mã mới.</p>
+          <p v-if="conGiay > 0">{{ chu('gd.quet', { thoi_gian: `${Math.floor(conGiay / 60)}:${String(conGiay % 60).padStart(2, '0')}` }) }}</p>
+          <p v-else class="text-warning">{{ chu('gd.het_han') }}</p>
         </template>
         <p v-else>{{ cau }}</p>
       </div>
     </template>
     <template #footer>
       <div v-if="demNguoc" class="flex w-full justify-end gap-2">
-        <UButton v-if="ghep?.lien_ket && conGiay > 0" label="Chép liên kết" :icon="bieuTuong('content_copy')" color="neutral" variant="ghost" @click="chepLienKet" />
-        <UButton label="Tạo mã mới" color="neutral" variant="outline" @click="mo" />
-        <UButton label="Xong" @click="ghep = null" />
+        <UButton v-if="ghep?.lien_ket && conGiay > 0" :label="chu('gd.chep_lien_ket')" :icon="bieuTuong('content_copy')" color="neutral" variant="ghost" @click="chepLienKet" />
+        <UButton :label="chu('gd.tao_ma_moi')" color="neutral" variant="outline" @click="mo" />
+        <UButton :label="chu('gd.xong')" @click="ghep = null" />
       </div>
-      <div v-else class="flex w-full justify-end"><UButton label="Xong" @click="ghep = null" /></div>
+      <div v-else class="flex w-full justify-end"><UButton :label="chu('gd.xong')" @click="ghep = null" /></div>
     </template>
   </UModal>
 </template>
