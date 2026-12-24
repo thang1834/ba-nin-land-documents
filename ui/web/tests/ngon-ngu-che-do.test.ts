@@ -253,6 +253,21 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('rstt.chua_kiem_aria', { so: 3 })).toBe('3 not checked yet')
   })
 
+  it('lát chip vấn đề Rà soát OCR dịch được cả hai ngôn ngữ (#1046)', () => {
+    datNgonNgu('vi')
+    expect(chu('cvd.da_lam')).toBe('Hồ sơ đã làm')
+    expect(chu('cvd.van_de', { so: 3 })).toBe('3 vấn đề')
+    expect(chu('cvd.van_de_aria', { so: 2, ds: 'Thiếu CCCD; Sai ngày sinh' })).toBe('2 vấn đề: Thiếu CCCD; Sai ngày sinh')
+    expect(chu('cvd.cung_lam', { ten: 'An, Bình' })).toBe('An, Bình cũng đang mở hồ sơ này')
+    expect(chu('cvd.cung_lam_tooltip', { ten: 'An, Bình' })).toBe('An, Bình cũng đang mở hồ sơ này — lưu trùng dòng thì người lưu sau phải xem lại')
+    datNgonNgu('en')
+    expect(chu('cvd.da_lam')).toBe('Record already done')
+    expect(chu('cvd.van_de', { so: 3 })).toBe('3 issues')
+    expect(chu('cvd.van_de_aria', { so: 2, ds: 'Missing ID; Wrong birth date' })).toBe('2 issues: Missing ID; Wrong birth date')
+    expect(chu('cvd.cung_lam', { ten: 'An, Bình' })).toBe('An, Bình also has this record open')
+    expect(chu('cvd.cung_lam_tooltip', { ten: 'An, Bình' })).toBe('An, Bình also has this record open — if the same row is saved twice, whoever saves later must review it again')
+  })
+
   it('đổi sang en: chuỗi đổi ngay, lang gắn en, lựa chọn lưu lại cho lần mở sau', () => {
     datNgonNgu('en')
     expect(chu('vo.tim_trang')).toBe('Find page')
