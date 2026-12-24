@@ -136,6 +136,25 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('kk.chua_co_net')).toContain('No signature strokes')
   })
 
+  it('lát hộp Xóa dòng lưới Rà soát OCR dịch được cả hai ngôn ngữ (#1046)', () => {
+    expect(chu('xd.tieu_de_nhieu', { so: 3 })).toBe('Xóa 3 dòng?')
+    expect(chu('xd.tieu_de_mot')).toBe('Xóa dòng?')
+    expect(chu('xd.mo_dau')).toBe('Xóa hẳn khỏi bảng rà soát:')
+    expect(chu('xd.chua_co_ten')).toBe('(chưa có tên)')
+    expect(chu('xd.khong_xoa', { ly_do: 'đã ký' })).toBe('Không xóa: đã ký')
+    expect(chu('xd.luu_y')).toContain('đặt Loại bỏ')
+    expect(chu('xd.nut_nhieu', { so: 3 })).toBe('Xóa 3 dòng')
+    expect(chu('xd.nut_mot')).toBe('Xóa dòng này')
+    datNgonNgu('en')
+    expect(chu('xd.tieu_de_nhieu', { so: 3 })).toBe('Delete 3 rows?')
+    expect(chu('xd.tieu_de_mot')).toBe('Delete row?')
+    expect(chu('xd.mo_dau')).toContain('review table')
+    expect(chu('xd.chua_co_ten')).toBe('(no name yet)')
+    expect(chu('xd.khong_xoa', { ly_do: 'đã ký' })).toBe('Not deleted: đã ký')
+    expect(chu('xd.nut_nhieu', { so: 3 })).toBe('Delete 3 rows')
+    expect(chu('xd.nut_mot')).toBe('Delete this row')
+  })
+
   it('đổi sang en: chuỗi đổi ngay, lang gắn en, lựa chọn lưu lại cho lần mở sau', () => {
     datNgonNgu('en')
     expect(chu('vo.tim_trang')).toBe('Find page')
