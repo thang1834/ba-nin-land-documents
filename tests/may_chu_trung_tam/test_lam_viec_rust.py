@@ -1,8 +1,8 @@
 """Vòng nhận việc bản Rust (`banin-may-chu lam-viec`, rust/crates/may_chu/src/viec_nen/lam_viec.rs) so với bản Python
 (`python -m trung_tam.lam_viec`): cùng hàng đợi trên CSDL thử, chạy `--mot-lan` bản Python, dọn bảng + kho tệp, dựng lại, chạy bản Rust —
-bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `xoa_anh` / `sheet_bcn` bản Rust tự làm (lát 5 gỡ
-Python), thân loại còn lại giao lại bản Python (`--viec <id> --lan <n>`), nên việc Bước 2 thật chạy scripts/2_gcn_tracker.py như khi
-bản Python tự nhận. Riêng `sheet_bcn` có Drive: test cuối file so hai bản trên máy chủ Google giả (google_gia.py), kể cả file đổi
+bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `buoc_2` / `xoa_anh` / `sheet_bcn` bản Rust tự làm (lát 5 gỡ
+Python), thân loại còn lại giao lại bản Python (`--viec <id> --lan <n>`); việc Bước 2 thật thân Rust dựng vùng tạm + áp sổ,
+bước tracker vẫn chạy scripts/2_gcn_tracker.py (BANIN_LENH_RUST không bật trong test) như khi bản Python tự nhận. Riêng `sheet_bcn` có Drive: test cuối file so hai bản trên máy chủ Google giả (google_gia.py), kể cả file đổi
 trong lúc đưa → xếp lượt mới.
 
 Cần nhị phân: BANIN_MAY_CHU_RUST=<banin-may-chu> hoặc bản dựng trong CARGO_TARGET_DIR / rust/target (release trước debug)."""

@@ -282,6 +282,51 @@ pub(crate) async fn xong_va_xoa<P: PhatViec>(p: &mut P, id: i64, lan_nhan: i32) 
     Ok(true)
 }
 
+/// viec.xong(phiên, None, id, lần nhận, ket_qua) — việc ở lại bảng kèm kết quả (thân việc buoc_2): như [`xong_va_xoa`] nhưng
+/// ket_qua là JSON chữ $2 và không xóa việc. Không còn giữ việc → false, không ghi gì (bản Python ném LoiApi, giao dịch bỏ).
+pub(crate) async fn xong_ket_qua<P: PhatViec>(p: &mut P, id: i64, lan_nhan: i32, ket_qua: &str) -> Result<bool, P::Loi> {
+    if dang_giu(p, id, lan_nhan).await?.is_none() {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE viec SET trang_thai = 'xong', ket_qua = $2::jsonb, tien_do = 100, xong_luc = now(), han_thue = NULL,
+            nhat_ky_truc_tiep = CASE WHEN nhat_ky_truc_tiep IS NULL THEN NULL ELSE 'null'::jsonb END
+          WHERE id = $1",
+    )
+    .bind(id)
+    .bind(ket_qua)
+    .execute(p.kn())
+    .await?;
+    p.phat(id).await?;
+    Ok(true)
+}
+
+/// viec.bao_loi(phiên, None, id, lần nhận, câu, ket_qua=…) không thử lại (thân việc buoc_2): việc thành `loi` kèm câu, ket_qua
+/// chỉ ghi khi có (Some). Không còn giữ việc → false, không ghi gì.
+pub(crate) async fn bao_loi_ket_qua<P: PhatViec>(
+    p: &mut P,
+    id: i64,
+    lan_nhan: i32,
+    cau: &str,
+    ket_qua: Option<&str>,
+) -> Result<bool, P::Loi> {
+    if dang_giu(p, id, lan_nhan).await?.is_none() {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE viec SET trang_thai = 'loi', loi = $2, xong_luc = now(), han_thue = NULL,
+            ket_qua = CASE WHEN $3::text IS NULL THEN ket_qua ELSE $3::jsonb END
+          WHERE id = $1",
+    )
+    .bind(id)
+    .bind(cau)
+    .bind(ket_qua)
+    .execute(p.kn())
+    .await?;
+    p.phat(id).await?;
+    Ok(true)
+}
+
 /// viec.tra_qua_han(phiên, sau_giay): việc quá hạn thuê hơn `sau_giay` giây → về `cho` (câu CAU_VE_HANG), đủ lượt thì `loi` → số việc
 /// đã đổi.
 pub(crate) async fn tra_qua_han<P: PhatViec>(p: &mut P, sau_giay: i64) -> Result<usize, P::Loi> {
