@@ -195,7 +195,7 @@ def test_token_va_thu_muc_khong_dung_duoc_van_khoi_dong(mt, tmp_path, caplog):
         ch, loi, _ = _khoi_dong(caplog)
         loi = [x for x in loi if str(tmp_path) in x]
         assert ch.kho_drive_token == str(tmp_path / ten) and len(loi) == 1 and loi[0].count('\n') == 1
-        assert f'{ten}: {vi_sao}{VAN_CHAY}không dùng được Drive' in loi[0]
+        assert f'{hien(tmp_path / ten)}: {vi_sao}{VAN_CHAY}không dùng được Drive' in loi[0]   # _hien cắt 120 ký tự: tmp_path hosted dài, tên tệp bị cắt mất
 
 
 def test_thieu_quyen_o_thu_muc_cha_khong_bao_la_chua_co(mt, tmp_path, caplog, monkeypatch):

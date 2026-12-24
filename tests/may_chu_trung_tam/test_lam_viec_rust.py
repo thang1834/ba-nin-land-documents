@@ -168,8 +168,8 @@ def test_lam_viec_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         nhan, db_id = _dung(phien, kho, tmp_path)
         r = _chay(lenh, ['--mot-lan'], url_thu, kho)
         assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
-        kq.append(_anh(phien, nhan, db_id, kho))
-    py, rs = kq
+        kq.append((_anh(phien, nhan, db_id, kho), r.stderr.decode('utf-8', 'replace')[-2000:]))
+    (py, loi_py), (rs, loi_rs) = kq
     viec = {json.loads(v)['id']: json.loads(v) for v in py['viec']}
     assert viec['buoc_2_that']['trang_thai'] == 'xong' and viec['qua_han_3_lan']['trang_thai'] == 'loi'
     assert viec['qua_han_nhan_lai']['so_lan_nhan'] == 2 and viec['qua_han_nhan_lai']['trang_thai'] == 'loi'
@@ -195,7 +195,7 @@ def test_lam_viec_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         'loi', 'Máy chủ thiếu tệp tdp.xlsx của địa bàn — đưa file đó lên lại rồi chạy lại Bước 1.')
     assert len(py['theo_doi']) == 2 and len(py['su_kien']) > 10
     for k in py:
-        assert rs[k] == py[k], k
+        assert rs[k] == py[k], (k, loi_py, loi_rs)
 
 
 def _mo(goi, url, kho, cwd=GOC, them=None):
@@ -445,6 +445,7 @@ def test_sheet_bcn_co_drive_rust_trung_python(rust, phien, engine_thu, url_thu, 
     đổi đúng lúc đang đưa bản cũ (Drive giả đổi sha256 trong cây tệp ngay lần tạo tệp đầu tiên) → tự xếp lượt mới, lượt mới đưa bản
     mới. Bản Python và bản Rust phải trùng: bảng viec, sự kiện viec, sheet_nho, trạng thái + yêu cầu Drive, kho tệp."""
     import hashlib
+    import re
 
     from . import google_gia as GG
     duong = 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx'
@@ -496,7 +497,8 @@ def test_sheet_bcn_co_drive_rust_trung_python(rust, phien, engine_thu, url_thu, 
         q = lambda sql: [list(x) for x in phien.execute(text(sql))]      # noqa: E731
         kq.append({
             'viec': q('SELECT loai, trang_thai, khoa_trung, tham_so FROM viec ORDER BY id'),
-            'su_kien': [(loai, json.loads(dl)['loai'], json.loads(dl)['trang_thai'], json.loads(dl)['khoa_trung'])
+            'su_kien': [(loai, json.loads(dl)['loai'], json.loads(dl)['trang_thai'],
+                         re.sub(r'sheet_bcn:\d+', 'sheet_bcn:db', json.loads(dl)['khoa_trung'] or ''))   # id địa bàn hai lượt khác nhau (don_bang giữ bộ đếm)
                         for loai, dl in q("SELECT loai, du_lieu::text FROM su_kien WHERE doi_tuong = 'viec' ORDER BY id")],
             'sheet_nho': [(khoa, dau) for khoa, dau in q('SELECT khoa, dau FROM sheet_nho ORDER BY khoa')],
             'drive': dr.anh(),
@@ -561,7 +563,7 @@ def test_bao_cao_that_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_pa
         phien.rollback()
         q = lambda sql: [list(r) for r in phien.execute(text(sql))]      # noqa: E731
         bc = q("SELECT ten, duong_dan, cac_phien, tham_so, kiem FROM bao_cao")
-        assert len(bc) == 1, bc
+        assert len(bc) == 1, (bc, q("SELECT trang_thai, loi, ket_qua FROM viec WHERE loai = 'bao_cao'"))
         ten, duong, cac_phien, tham_so, kiem = bc[0]
         kiem = {k: v for k, v in kiem.items() if k not in ('bao_cao',)}
         viec = q("SELECT trang_thai, thong_bao, ket_qua FROM viec WHERE loai = 'bao_cao'")
@@ -629,7 +631,7 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
                 f = kho / sha[:2] / sha[2:4] / sha
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_bytes(jpeg)
-            tep = M.Tep(sha256=sha, co=len(jpeg))
+            tep = phien.query(M.Tep).filter_by(sha256=sha).one_or_none() or M.Tep(sha256=sha, co=len(jpeg))
             phien.add(tep)
             phien.flush()
             t = M.TnTrang(ho_so_id=h.id, loai='GT', stt=1, tep_id=tep.id, rong=1600, cao=1200, goc=goc)
@@ -795,7 +797,7 @@ def test_doc_bia_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     assert theo_thon['B'][1:4] == ['XX 111111', 'XX 111111', 'tay'] and theo_thon['B'][7] == 'AA 00305474'
     assert theo_thon['C'][1] is None and theo_thon['C'][7] is None
     assert theo_thon['E'][4:8] == [True, 'bien_the_loi', 'dang_chup', None]
-    assert theo_thon['F'][1] == 'AA 00305474' and theo_thon['F'][9] == 4 and theo_thon['F'][10] == 1
+    assert theo_thon['F'][1] == 'AA 00305474' and theo_thon['F'][9] == 4 and theo_thon['F'][10] == 2   # phien_ban mặc định 1 + _sua khi ghi mã
     assert py['viec'] == []
     assert [n[0] for n in py['nhat_ky']] == ['goi_y_ma'] * 4
     for k in py:

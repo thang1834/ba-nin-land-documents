@@ -11,7 +11,8 @@
 // lát nhắc bản đồ/cột theo ngày/khe kéo/xem trước/in tờ dùng chung (khóa chung.doc_ban_do_*/chung.theo_ngay/chung.keo_*/chung.in_*);
 // lát khối App Bá Nin trang Cài đặt (khóa app.*); lát thẻ Cần quy chủ bản đồ (khóa qc.*);
 // lát hộp Chia sẻ Sheet sổ theo dõi (khóa cs.*);
-// lát hộp Ký trên màn hình Nhập đơn (khóa kk.*).
+// lát hộp Ký trên màn hình Nhập đơn (khóa kk.*);
+// lát hộp Xóa dòng lưới Rà soát OCR (khóa xd.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -381,6 +382,15 @@ const CHU_VI = {
   'kk.hoan_tac': 'Hoàn tác',
   'kk.xoa_het': 'Xóa hết',
   'kk.dung_chu_ky': 'Dùng chữ ký',
+  // hộp Xóa dòng lưới (components/ra_soat_ocr/HopXoaDongLuoi.vue — #1046); lý do không xóa từ máy chủ giữ nguyên
+  'xd.tieu_de_nhieu': 'Xóa {so} dòng?',
+  'xd.tieu_de_mot': 'Xóa dòng?',
+  'xd.mo_dau': 'Xóa hẳn khỏi bảng rà soát:',
+  'xd.chua_co_ten': '(chưa có tên)',
+  'xd.khong_xoa': 'Không xóa: {ly_do}',
+  'xd.luu_y': 'Chỉ dùng cho dòng trùng / thêm thừa; ô đang gõ dở sẽ mất. Muốn giữ dấu vết: đặt Loại bỏ.',
+  'xd.nut_nhieu': 'Xóa {so} dòng',
+  'xd.nut_mot': 'Xóa dòng này',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -731,6 +741,14 @@ const CHU_EN: Record<KhoaChu, string> = {
   'kk.hoan_tac': 'Undo',
   'kk.xoa_het': 'Clear all',
   'kk.dung_chu_ky': 'Use signature',
+  'xd.tieu_de_nhieu': 'Delete {so} rows?',
+  'xd.tieu_de_mot': 'Delete row?',
+  'xd.mo_dau': 'Permanently delete from the review table:',
+  'xd.chua_co_ten': '(no name yet)',
+  'xd.khong_xoa': 'Not deleted: {ly_do}',
+  'xd.luu_y': 'Only for duplicate / extra rows; unsaved cell edits will be lost. To keep a trace, set Loại bỏ instead.',
+  'xd.nut_nhieu': 'Delete {so} rows',
+  'xd.nut_mot': 'Delete this row',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

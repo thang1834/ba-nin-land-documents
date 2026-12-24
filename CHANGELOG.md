@@ -19,7 +19,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 ## [Unreleased]
 
 - CI GitHub-hosted (#1185, cập nhật 24/12/2026): gộp main
-  `867f1cc` (gồm #1383 sửa 9 test đỏ Kiểm tổng #752)
+  `ffe342e` (gồm #1386 sửa 8 test đỏ Kiểm tổng #753)
   vào branch `claude/github-hosted-runner-2012`,
   giải conflict giữ thiết kế Kiểm nhanh/pytest/Rust
   `windows-latest`, Vue/Kiểm phụ thuộc/Dựng dist
@@ -32,6 +32,28 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   ignore Pillow CVE-2026-137940 của main (#1341), khớp
   `quet-bao-mat.yml`. Chưa gộp: chỉ gộp sau Kiểm tổng
   xanh exact head mới theo lời Walter.
+- Sửa 8 test đỏ Kiểm tổng #753 trên GitHub-hosted (24/12/2026):
+  chuẩn hóa id địa bàn trong khóa `sheet_bcn`, dùng chung dòng
+  `tep` theo sha256 ở test `do_gt`, kỳ vọng `phien_ban` đúng
+  mặc định + 1 ở test `doc_bia`, chỉ so lượt `tn_lich_su` gieo
+  tay ở test `han_luu`, đường dẫn token cắt 120 ký tự ở test
+  cấu hình, chờ cửa nhả kết nối thay chốt cứng 1,5 giây; assert
+  kèm trạng thái việc/stderr để log đỏ nói rõ lý do. Chỉ sửa
+  test, không đổi mã chạy/parity.
+
+- i18n hộp Xóa dòng lưới Rà soát OCR (#1046, 24/12/2026):
+  chữ của `HopXoaDongLuoi.vue` (tiêu đề một/nhiều dòng,
+  câu mở đầu, chưa có tên, không xóa kèm lý do, lưu ý,
+  nút xóa một/nhiều dòng) chuyển sang 8 khóa `xd.*` vi/en
+  trong `ngon-ngu.ts`, nút Hủy dùng khóa chung `chung.huy`
+  có sẵn; lý do không xóa từ máy chủ giữ nguyên; tiếng
+  Việt mặc định giữ nguyên từng chữ; không đổi luồng
+  xóa/API/route/schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
+- Token hoá form dòng Rà soát OCR (#1049, 24/12/2026): thanh
+  Giới tính/Trạng thái trong `FormDong.vue` chuyển
+  `border-radius: 8px` sang `var(--gtdd-bo-goc)` đúng giá
+  trị cũ, giao diện không đổi; Vitest `ui-token.test.ts`
+  thêm ca khoá.
 
 - Sửa 9 test đỏ Kiểm tổng #752 (24/12/2026, #1382): khai
   đuôi QueryBuilder `buoc_2` trong harness kiểm SQL; chuẩn

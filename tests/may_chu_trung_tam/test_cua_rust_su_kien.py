@@ -249,7 +249,9 @@ def test_nhieu_luong_mo_cung_luc_khong_giu_ket_noi(may, du):
         for s in ds:
             assert b'200 OK' in _doc_toi(s, b'\r\n\r\n')
         assert max(do) < 2 and time.monotonic() - luc < 10, do
-        time.sleep(1.5)
+        het = time.monotonic() + 15          # hosted chậm hơn máy chính: chờ cửa nhả kết nối thay vì chốt cứng 1,5 giây (Kiểm tổng #753: còn 1)
+        while _cua_dang_giu(may) and time.monotonic() < het:
+            time.sleep(0.25)
         assert _cua_dang_giu(may) == 0
         _phat(may, *[(f'n{i}', du['db'][0]) for i in range(3)])
         for s in ds:
