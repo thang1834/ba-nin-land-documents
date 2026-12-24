@@ -1,9 +1,10 @@
 """Vòng nhận việc bản Rust (`banin-may-chu lam-viec`, rust/crates/may_chu/src/viec_nen/lam_viec.rs) so với bản Python
 (`python -m trung_tam.lam_viec`): cùng hàng đợi trên CSDL thử, chạy `--mot-lan` bản Python, dọn bảng + kho tệp, dựng lại, chạy bản Rust —
-bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` bản Rust tự làm (lát 5 gỡ
-Python), thân loại còn lại giao lại bản Python (`--viec <id> --lan <n>`); việc Bước 2 thật thân Rust dựng vùng tạm + áp sổ,
-bước tracker vẫn chạy scripts/2_gcn_tracker.py (BANIN_LENH_RUST không bật trong test) như khi bản Python tự nhận. Riêng `sheet_bcn` có Drive: test cuối file so hai bản trên máy chủ Google giả (google_gia.py), kể cả file đổi
-trong lúc đưa → xếp lượt mới.
+bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `bao_cao` / `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` / `doc_bia` bản Rust tự làm (lát 5 gỡ
+Python; `bao_cao` xuất kèm hồ sơ / đánh dấu bàn giao khi xuất xong vẫn giao Python), thân loại còn lại giao lại bản Python (`--viec <id> --lan <n>`); việc Bước 2 thật thân Rust dựng vùng tạm + áp sổ,
+bước tracker vẫn chạy scripts/2_gcn_tracker.py (BANIN_LENH_RUST không bật trong test) như khi bản Python tự nhận. Việc Bước 5 thật: một test so hai bản trên script thật. Riêng `sheet_bcn` có Drive: một test so hai bản trên máy chủ Google giả (google_gia.py), kể cả file đổi
+trong lúc đưa → xếp lượt mới; `doc_bia`: một test so hai bản với OCR giả (kết quả cố định theo nội dung ảnh), kể cả bìa
+đổi trong lúc đọc → xếp lượt mới.
 
 Cần nhị phân: BANIN_MAY_CHU_RUST=<banin-may-chu> hoặc bản dựng trong CARGO_TARGET_DIR / rust/target (release trước debug)."""
 
@@ -505,6 +506,71 @@ def test_sheet_bcn_co_drive_rust_trung_python(rust, phien, engine_thu, url_thu, 
         assert rs[k] == py[k], k
 
 
+def test_bao_cao_that_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
+    """Thân `bao_cao` bản Rust (lát 5 gỡ Python): một việc Bước 5 thật (script 5_export_ocr_report.py chạy
+    trên vùng tạm cả hai bản dựng) — bảng bao_cao (kiem, tên dạng, đường dẫn dạng), việc xong kèm ket_qua,
+    nhật ký, sự kiện và kho tệp (số tệp) của bản Python và bản Rust phải trùng sau khi bỏ id/giờ/tên theo phút."""
+    from datetime import date
+
+    from sqlalchemy import select
+
+    from trung_tam import ra_soat as RS
+
+    def dung():
+        db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234',
+                      cau_hinh={'ma_xa': '01234', 'quy_doi_to': {'cu': {'12': '5'}}})
+        nd = M.NguoiDung(email='xep@gmail.com', vai='admin')
+        phien.add_all([db, nd])
+        phien.flush()
+        phien.add(M.Thon(dia_ban_id=db.id, ten='Thôn A', thu_tu=0, to_ban_do=['5', '6']))
+        _, review = RS.loi()
+
+        def dong(_id, ma, **kw):
+            r = {c: '' for c, _ in review.DATA_COLUMNS}
+            r.update({'_id': _id, '_ma_ho_so': ma, '_trang_thai': 'Chưa kiểm', '_ghi_chu_kiem': '',
+                      '_file_gcn': f'{ma}-GCN.pdf', '_file_gt': '', '_rel': 'Chủ trên GCN', '_issues': '', '_yellow': set()})
+            r.update(kw)
+            return r
+
+        RS.nhap_bang(phien, db, 'ocr_thon_a', 'ra_soat.xlsx', [
+            dong('HS1#1', 'HS1', C='AB 400400', D=date(2003, 10, 6), H='NGUYỄN VĂN GIẢ', I='012345678901',
+                 J=date(1974, 11, 2), AA=86.3, _trang_thai='Đã kiểm', _ghi_chu_kiem='đã xem ảnh'),
+            dong('HS2#1', 'HS2', C='XX 1', T='012', U='5')])
+        po = phien.execute(select(M.PhienOcr)).scalar_one()
+        po.manifest, po.tong_ket = {'don_vi': 'Thôn A', 'files': []}, {'ho_so': 2, 'pdf_hop_le': 4}
+        phien.add_all([M.HoSo(phien_ocr_id=po.id, ma='HS1',
+                              ket_qua={'ma_ho_so': 'HS1', 'rows': [{'_id': 'HS1#1', 'C': 'AB 400400'}]}),
+                       M.HoSo(phien_ocr_id=po.id, ma='HS2', ket_qua={'ma_ho_so': 'HS2', 'rows': []})])
+        v = M.Viec(dia_ban_id=db.id, phien_ocr_id=po.id, loai='bao_cao',
+                   tham_so={'bang': 'ra_soat.xlsx', 'tach_chua_dat': True, 'pham_vi': 'tat-ca'},
+                   khoa_trung=f'bao_cao:{po.id}', nguoi_tao_id=nd.id)
+        phien.add(v)
+        phien.commit()
+        return v.id
+
+    def anh(kho):
+        phien.rollback()
+        q = lambda sql: [list(r) for r in phien.execute(text(sql))]      # noqa: E731
+        bc = q("SELECT ten, duong_dan, cac_phien, tham_so, kiem FROM bao_cao")
+        assert len(bc) == 1, bc
+        ten, duong, cac_phien, tham_so, kiem = bc[0]
+        kiem = {k: v for k, v in kiem.items() if k not in ('bao_cao',)}
+        viec = q("SELECT trang_thai, thong_bao, ket_qua FROM viec WHERE loai = 'bao_cao'")
+        assert len(viec) == 1 and viec[0][0] == 'xong', viec
+        ket_qua = {k: v for k, v in viec[0][2].items() if k not in ('bao_cao_id', 'ten', 'nhat_ky')}
+        return {
+            'ten_dang': ten.rsplit('_', 2)[0], 'duong_dang': duong.rsplit('_', 2)[0],
+            'cac_phien': cac_phien, 'tham_so': tham_so, 'kiem': kiem,
+            'thong_bao': viec[0][1], 'ket_qua': ket_qua,
+            'nhat_ky': [(r[0], r[1], {k: v for k, v in (r[2] or {}).items() if k != 'ten'})
+                        for r in q("SELECT hanh_dong, doi_tuong, sau FROM nhat_ky WHERE doi_tuong = 'bao_cao' ORDER BY id")],
+            'su_kien_bc': [(r[0], {k: v for k, v in r[1].items() if k not in ('id', 'ten', 'duong_dan', 'tao_luc')})
+                           for r in q("SELECT loai, du_lieu FROM su_kien WHERE doi_tuong = 'bao_cao' ORDER BY id")],
+            'kho_so_tep': len([p for p in kho.rglob('*') if p.is_file()]),
+        }
+
+
+
 def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     """do_gt thân bản Rust (lát 5 gỡ Python) so bản Python trên cùng hàng đợi: thẻ nghiêng / thẻ lộn ngược (dò góc, xoay,
     bản làm rõ cache, nhật ký tu_do_gt, sự kiện tn_ho_so), trang đã chỉnh góc tay, tệp không còn trong kho, tham_so lạ,
@@ -523,6 +589,17 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         don_bang(engine_thu, kiem_csdl_thu(url_thu))
         kho = tmp_path / 'kho_tep'
         shutil.rmtree(kho, ignore_errors=True)
+        kho.mkdir(parents=True)
+        dung()
+        r = _chay(lenh, ['--mot-lan'], url_thu, kho)
+        assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
+        kq.append(anh(kho))
+    py, rs = kq
+    assert py['kiem'].get('dong') == 1 and py['ket_qua'].get('so_theo_doi') is None, py
+    for k in py:
+        assert rs[k] == py[k], (k, rs[k], py[k])
+
+
         db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
         phien.add(db)
         phien.flush()
@@ -587,3 +664,123 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         return a == b
     for k in py:
         assert gan(py[k], rs[k]), (k, py[k], rs[k])
+
+def test_doc_bia_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
+    """doc_bia thân Rust (banin-ocr --bia tiến trình con, ở đây OCR giả trả kết quả cố định theo nội dung ảnh) so bản Python
+    (doc_ma giả cùng kết quả): đặt mã từ bìa, mã người đặt không bị đè, hồ sơ không bìa, tham_so lạ, biến thể lỗi, bìa đổi
+    trong lúc đọc → bỏ kết quả + xếp lượt mới rồi lượt mới ghi. So tn_ho_so, viec, nhật ký, sự kiện, số dòng lịch sử."""
+    import hashlib
+    from datetime import date
+
+    kq_aa = {'ma': 'AA 00305474', 'can_kiem': False, 'ung_vien': ['AA 00305474'], 'ly_do': ''}
+    kq_loi = {'ma': None, 'can_kiem': True, 'ung_vien': [], 'ly_do': 'bien_the_loi'}
+    dem = tmp_path / 'dem_doi_bia.txt'
+    gia = tmp_path / 'banin_ocr_gia.py'
+    gia.write_text(
+        'import json, sys\n'
+        'from pathlib import Path\n'
+        f'dem = Path({str(dem)!r})\n'
+        'du = Path(sys.argv[-1]).read_bytes()\n'
+        "if b'DOI_BIA' in du and not dem.exists():\n"
+        "    dem.write_text('1')\n"
+        '    from sqlalchemy import create_engine, text\n'
+        f'    e = create_engine({url_thu!r})\n'
+        '    with e.begin() as c:\n'
+        '        c.execute(text("UPDATE tn_ho_so SET bia_rev = bia_rev + 1 WHERE thon = \'F\'"))\n'
+        f"kq = {kq_loi!r} if b'LOI' in du else {kq_aa!r}\n"
+        "print(json.dumps({'tep': sys.argv[-1], **kq}))\n", encoding='utf-8')
+    if os.name == 'nt':
+        vo = tmp_path / 'banin-ocr-gia.bat'
+        vo.write_text(f'@"{sys.executable}" "{gia}" %*\n', encoding='utf-8')
+    else:
+        vo = tmp_path / 'banin-ocr-gia'
+        vo.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{gia}" "$@"\n', encoding='utf-8')
+        vo.chmod(0o755)
+
+    def dung(kho):
+        db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
+        phien.add(db)
+        phien.flush()
+        ho_so = {}
+        for thon, kw in (('A', {}), ('B', {'ma': 'XX 111111', 'khoa_ma': 'XX 111111', 'ma_nguon': 'tay'}),
+                         ('C', {'trang_thai': 'cho_chuyen'}),
+                         ('E', {'ma_goi_y': 'ZZ 999999', 'ma_ung_vien': ['ZZ 999999']}),
+                         ('F', {'bia_rev': 3})):
+            h = M.TnHoSo(dia_ban_id=db.id, ngay=date(2026, 12, 24), thon=thon, **kw)
+            phien.add(h)
+            phien.flush()
+            ho_so[thon] = h
+        for thon, noi in (('A', b'BIA A'), ('B', b'BIA B'), ('E', b'LOI'), ('F', b'DOI_BIA')):
+            sha = hashlib.sha256(noi).hexdigest()
+            tep = M.Tep(sha256=sha, co=len(noi))
+            phien.add(tep)
+            phien.flush()
+            phien.add(M.TnTrang(ho_so_id=ho_so[thon].id, loai='GCN', stt=1, tep_id=tep.id, rong=100, cao=140))
+            f = kho / sha[:2] / sha[2:4] / sha
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(noi)
+        for thon in ('A', 'B', 'C', 'E', 'F'):
+            phien.add(M.Viec(dia_ban_id=db.id, loai='doc_bia', tham_so={'ho_so_id': ho_so[thon].id},
+                             khoa_trung=f"doc_bia:{ho_so[thon].id}"))
+            phien.flush()
+        phien.add(M.Viec(dia_ban_id=db.id, loai='doc_bia', tham_so={'ho_so_id': 'chu'}))
+        phien.commit()
+
+    def anh():
+        phien.rollback()
+        q = lambda sql: [list(x) for x in phien.execute(text(sql))]      # noqa: E731
+        return {
+            'ho_so': q('SELECT thon, ma, khoa_ma, ma_nguon, can_kiem, ly_do_kiem, trang_thai, ma_goi_y, ma_ung_vien,'
+                       ' bia_rev, phien_ban FROM tn_ho_so ORDER BY thon'),
+            'viec': q('SELECT loai, trang_thai, khoa_trung, tham_so FROM viec ORDER BY id'),
+            'nhat_ky': q('SELECT hanh_dong, doi_tuong, sau, nguon FROM nhat_ky ORDER BY id'),
+            'su_kien': [(loai, dt, {k: json.loads(dl).get(k) for k in
+                                   ('loai', 'trang_thai', 'khoa_trung', 'ngay', 'phien_ban') if k in json.loads(dl)})
+                        for loai, dt, dl in q('SELECT loai, doi_tuong, du_lieu::text FROM su_kien ORDER BY id')],
+            'lich_su': q('SELECT count(*) FROM tn_lich_su'),
+        }
+
+    ma_py = (
+        'import sys\n'
+        'from trung_tam import tiep_nhan as TN\n'
+        'dem = []\n'
+        'def doc_ma(jpeg):\n'
+        "    if b'DOI_BIA' in jpeg and not dem:\n"
+        '        dem.append(1)\n'
+        '        from sqlalchemy import create_engine, text\n'
+        f'        e = create_engine({url_thu!r})\n'
+        '        with e.begin() as c:\n'
+        '            c.execute(text("UPDATE tn_ho_so SET bia_rev = bia_rev + 1 WHERE thon = \'F\'"))\n'
+        f"    return {kq_loi!r} if b'LOI' in jpeg else {kq_aa!r}\n"
+        "TN.mod('goi_y_ma').doc_ma = doc_ma\n"
+        'from trung_tam import lam_viec\n'
+        "sys.exit(lam_viec.main(['--mot-lan']))\n")
+    kq = []
+    for lenh in ('py', rust):
+        phien.rollback()
+        don_bang(engine_thu, kiem_csdl_thu(url_thu))
+        kho = tmp_path / 'kho_tep'
+        shutil.rmtree(kho, ignore_errors=True)
+        dem.unlink(missing_ok=True)
+        dung(kho)
+        env = _env(url_thu, kho)
+        if lenh == 'py':
+            goi = [sys.executable, '-X', 'utf8', '-c', ma_py]
+        else:
+            env.update(BANIN_CUA_OCR=str(vo), BANIN_CUA_OCR_ORT=str(tmp_path / 'ort.so'),
+                       BANIN_CUA_OCR_MO_HINH=str(tmp_path / 'mo_hinh'))
+            goi = [rust, 'lam-viec', '--mot-lan']
+        r = subprocess.run(goi, cwd=GOC, env=env, capture_output=True, timeout=300)
+        assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
+        kq.append(anh())
+    py, rs = kq
+    theo_thon = {h[0]: h for h in py['ho_so']}
+    assert theo_thon['A'][1:6] == ['AA 00305474', 'AA 00305474', 'rapidocr', False, '']
+    assert theo_thon['B'][1:4] == ['XX 111111', 'XX 111111', 'tay'] and theo_thon['B'][7] == 'AA 00305474'
+    assert theo_thon['C'][1] is None and theo_thon['C'][7] is None
+    assert theo_thon['E'][4:8] == [True, 'bien_the_loi', 'dang_chup', None]
+    assert theo_thon['F'][1] == 'AA 00305474' and theo_thon['F'][9] == 4 and theo_thon['F'][10] == 1
+    assert py['viec'] == []
+    assert [n[0] for n in py['nhat_ky']] == ['goi_y_ma'] * 4
+    for k in py:
+        assert rs[k] == py[k], k

@@ -12,7 +12,9 @@
 //!   Python, cập nhật từng địa bàn, Google Sheet, địa bàn nhường thì gọi bản Python) — timer banin-bao-cao-ngay qua vỏ
 //!   trung_tam/trien_khai/banin-lich-nen khi `BANIN_LICH_RUST=1` ([`lich_nen`]).
 
+pub mod bao_cao;
 pub mod buoc_2;
+pub mod doc_bia;
 pub mod han_luu;
 pub mod khoa_chung;
 pub mod lam_viec;
