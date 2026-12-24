@@ -1,7 +1,7 @@
 """Vòng nhận việc bản Rust (`banin-may-chu lam-viec`, rust/crates/may_chu/src/viec_nen/lam_viec.rs) so với bản Python
 (`python -m trung_tam.lam_viec`): cùng hàng đợi trên CSDL thử, chạy `--mot-lan` bản Python, dọn bảng + kho tệp, dựng lại, chạy bản Rust —
-bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân `bao_cao` / `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` / `doc_bia` bản Rust tự làm (lát 5 gỡ
-Python; `bao_cao` xuất kèm hồ sơ / đánh dấu bàn giao khi xuất xong vẫn giao Python), thân loại còn lại giao lại bản Python (`--viec <id> --lan <n>`); việc Bước 2 thật thân Rust dựng vùng tạm + áp sổ,
+bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân cả tám loại `bao_cao` / `buoc_1` / `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` / `doc_bia` bản Rust tự làm (lát 5 gỡ
+Python; `bao_cao` xuất kèm hồ sơ / đánh dấu bàn giao khi xuất xong vẫn giao Python), dạng thân bản Rust nhường giao lại bản Python (`--viec <id> --lan <n>`); việc Bước 2 thật thân Rust dựng vùng tạm + áp sổ,
 bước tracker vẫn chạy scripts/2_gcn_tracker.py (BANIN_LENH_RUST không bật trong test) như khi bản Python tự nhận. Việc Bước 5 thật: một test so hai bản trên script thật. Riêng `sheet_bcn` có Drive: một test so hai bản trên máy chủ Google giả (google_gia.py), kể cả file đổi
 trong lúc đưa → xếp lượt mới; `doc_bia`: một test so hai bản với OCR giả (kết quả cố định theo nội dung ảnh), kể cả bìa
 đổi trong lúc đọc → xếp lượt mới.
@@ -100,9 +100,14 @@ def _dung(phien, kho, tmp_path):
                                tham_so={'sha256': ['1' * 64, '2' * 64, 'khong-phai-sha']}),
         'sheet_bcn_khong_drive': M.Viec(dia_ban_id=db.id, loai='sheet_bcn', tham_so={},
                                         khoa_trung=f'sheet_bcn:{db.id}'),
+        # thân buoc_1 bản Rust (lát 5): tệp TDP của kế hoạch có trong cây tệp nhưng thiếu trong kho → báo lỗi đúng câu
+        # bản Python (KhongChayDuoc), không chạy script
+        'buoc_1_thieu_tep': M.Viec(dia_ban_id=db.id, loai='buoc_1', nguoi_tao_id=nd.id,
+                                   tham_so={'kieu': 'phan_loai', 'dot': 'p1', 'moi': 'dau_vao/excel/tdp.xlsx'}),
     }
     phien.add(M.Tep(sha256='2' * 64, co=3))
-    TDB.ghi(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', '3' * 64, 4)])
+    TDB.ghi(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', '3' * 64, 4),
+                            ('dau_vao/excel/tdp.xlsx', '4' * 64, 4)])
     for sha in ('1' * 64, '2' * 64, '3' * 64):
         f = kho / sha[:2] / sha[2:4] / sha
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -129,7 +134,8 @@ def _anh(phien, nhan, db_id, kho):
     q = lambda sql: [list(r) for r in phien.execute(text(sql))]      # noqa: E731
 
     def gon(d):
-        d = {k: (v is not None if k in GIO else v) for k, v in d.items()}
+        # nhật ký việc con trên Windows: Rust giữ \r\n của tiến trình con, Python chuẩn \n — so nội dung, không so kiểu xuống dòng
+        d = {k: (v is not None if k in GIO else v.replace('\r\n', '\n') if isinstance(v, str) else v) for k, v in d.items()}
         for k in ('id', 'doi_tuong_id'):
             if k in d and str(d[k]).isdigit():
                 d[k] = nhan.get(int(d[k]), d[k])
@@ -137,7 +143,7 @@ def _anh(phien, nhan, db_id, kho):
             d['dia_ban_id'] = 'db'
         if d.get('nguoi_tao_id') is not None:
             d['nguoi_tao_id'] = 'nd'
-        return json.dumps(d, ensure_ascii=False, sort_keys=True)
+        return json.dumps(d, ensure_ascii=False, sort_keys=True).replace('\\r\\n', '\\n')
     cot = ', '.join(c.name for c in M.Viec.__table__.columns)
     return {
         'viec': sorted(gon(dict(zip(cot.split(', '), r))) for r in q(f'SELECT {cot} FROM viec')),
@@ -184,6 +190,9 @@ def test_lam_viec_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     assert f".lam_ro_gt/11/{'1' * 64}_nguyen.jpg" not in py['kho']
     assert f".lam_ro_gt/11/{'1' * 64}_khac.png" in py['kho']
     assert 'sheet_bcn_khong_drive' not in viec
+    b1 = viec['buoc_1_thieu_tep']
+    assert (b1['trang_thai'], b1['loi']) == (
+        'loi', 'Máy chủ thiếu tệp tdp.xlsx của địa bàn — đưa file đó lên lại rồi chạy lại Bước 1.')
     assert len(py['theo_doi']) == 2 and len(py['su_kien']) > 10
     for k in py:
         assert rs[k] == py[k], k
@@ -495,7 +504,7 @@ def test_sheet_bcn_co_drive_rust_trung_python(rust, phien, engine_thu, url_thu, 
             'kho': sorted(p.relative_to(kho).as_posix() for p in kho.rglob('*') if p.is_file()),
         })
     py, rs = kq
-    assert py['viec'] == [] and py['sheet_nho'] == [('banin_bao_cao_ngay', sha['ban moi'])]
+    assert py['viec'] == [] and py['sheet_nho'] == [('banin_bao_cao_ngay', sha['ban moi']), ('thu_muc_bang', None)]
     assert py['su_kien'] == [('sua', 'sheet_bcn', 'dang_lam', py['su_kien'][0][3]),
                              ('sua', 'sheet_bcn', 'xong', py['su_kien'][0][3]),
                              ('them', 'sheet_bcn', 'cho', py['su_kien'][0][3]),
@@ -571,6 +580,23 @@ def test_bao_cao_that_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_pa
 
 
 
+    kq = []
+    for lenh in ('py', rust):
+        phien.rollback()
+        don_bang(engine_thu, kiem_csdl_thu(url_thu))
+        kho = tmp_path / 'kho_tep'
+        shutil.rmtree(kho, ignore_errors=True)
+        kho.mkdir(parents=True)
+        dung()
+        r = _chay(lenh, ['--mot-lan'], url_thu, kho)
+        assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
+        kq.append(anh(kho))
+    py, rs = kq
+    assert py['kiem'].get('dong') == 1 and py['ket_qua'].get('so_theo_doi') is None, py
+    for k in py:
+        assert rs[k] == py[k], (k, rs[k], py[k])
+
+
 def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     """do_gt thân bản Rust (lát 5 gỡ Python) so bản Python trên cùng hàng đợi: thẻ nghiêng / thẻ lộn ngược (dò góc, xoay,
     bản làm rõ cache, nhật ký tu_do_gt, sự kiện tn_ho_so), trang đã chỉnh góc tay, tệp không còn trong kho, tham_so lạ,
@@ -590,16 +616,6 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         kho = tmp_path / 'kho_tep'
         shutil.rmtree(kho, ignore_errors=True)
         kho.mkdir(parents=True)
-        dung()
-        r = _chay(lenh, ['--mot-lan'], url_thu, kho)
-        assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
-        kq.append(anh(kho))
-    py, rs = kq
-    assert py['kiem'].get('dong') == 1 and py['ket_qua'].get('so_theo_doi') is None, py
-    for k in py:
-        assert rs[k] == py[k], (k, rs[k], py[k])
-
-
         db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
         phien.add(db)
         phien.flush()
@@ -775,7 +791,7 @@ def test_doc_bia_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         kq.append(anh())
     py, rs = kq
     theo_thon = {h[0]: h for h in py['ho_so']}
-    assert theo_thon['A'][1:6] == ['AA 00305474', 'AA 00305474', 'rapidocr', False, '']
+    assert theo_thon['A'][1:6] == ['AA 00305474', 'aa 00305474', 'rapidocr', False, '']  # khoa_ma casefold (config.khoa_ma_ho_so)
     assert theo_thon['B'][1:4] == ['XX 111111', 'XX 111111', 'tay'] and theo_thon['B'][7] == 'AA 00305474'
     assert theo_thon['C'][1] is None and theo_thon['C'][7] is None
     assert theo_thon['E'][4:8] == [True, 'bien_the_loi', 'dang_chup', None]

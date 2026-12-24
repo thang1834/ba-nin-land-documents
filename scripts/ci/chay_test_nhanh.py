@@ -29,6 +29,17 @@ def main(path):
             exe = ".exe" if os.name == "nt" else ""
             os.environ["BANIN_VAN_HANH_RUST"] = os.path.join(
                 os.getcwd(), "rust", "target", "release", f"banin-van-hanh{exe}")
+    # Cùng lý do với van_hanh: crate may_chu đổi (lệnh con / tuyến mới) mà pytest chạy trước cargo test thì
+    # test so hai bản dùng banin-may-chu cũ trên máy chạy, chưa có lệnh mới (PR han-luu đỏ Kiểm nhanh đầu).
+    # Dựng bins trước pytest rồi trỏ BANIN_MAY_CHU_RUST vào bản vừa dựng từ cây này.
+    if "may_chu" in r["cargo"]:
+        rc_dung = chay(["cargo", "+stable", "build", "--release", "--locked", "-p", "may_chu",
+                        "--bins"], cwd="rust")
+        rc |= rc_dung
+        if rc_dung == 0:
+            exe = ".exe" if os.name == "nt" else ""
+            os.environ["BANIN_MAY_CHU_RUST"] = os.path.join(
+                os.getcwd(), "rust", "target", "release", f"banin-may-chu{exe}")
     files = sorted({f for p in r["pytest"] for f in glob.glob(p, recursive=True)})
     if files:
         rc |= chay([sys.executable, "-X", "utf8", "-m", "pytest", *files,

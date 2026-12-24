@@ -14,7 +14,9 @@
 //! việc…) thì mở lại sau [`NGHI_MO_LAI`] giây bằng kết nối mới, làn dài chạy tiếp (= `LanNgan` của bản Python: tiến trình con làn
 //! ngắn chết thì mở lại, tiến trình chính chạy tiếp).
 //!
-//! Thân việc: bảy loại đã có bản Rust trong [`lam`] — `buoc_2` (= `buoc_2.lam`, ở [`super::buoc_2`]: dựng vùng tạm, chạy
+//! Thân việc: cả tám loại đã có bản Rust trong [`lam`] — `buoc_1` (= `buoc_1.lam`, ở [`super::buoc_1`]: gói vùng tạm
+//! như máy thợ, chạy Bước 1 đúng lệnh bản Python chạy, nhật ký gửi dần kiêm gia hạn, áp file kết quả + bảng phân loại
+//! + xếp Bước 2), `buoc_2` (= `buoc_2.lam`, ở [`super::buoc_2`]: dựng vùng tạm, chạy
 //! Bước 2 đúng lệnh bản Python chạy, áp thửa mới + ô COT_DIEN vào sổ),
 //! `bao_cao` (= `bo_chay.lam_bao_cao`, ở [`super::bao_cao`]: dựng vùng tạm Bước 5, chạy Bước 5 đúng lệnh bản Python chạy, cất báo cáo, áp sổ theo dõi; xuất kèm hồ sơ GCN/GT và đánh dấu bàn giao khi xuất xong giao bản Python),
 //! `cap_nhat_so` (= `so_nen.lam` đường thẳng CSDL: đọc bảng rà soát / JSON hồ sơ /
@@ -25,14 +27,14 @@
 //! Python, xong thì xóa việc khỏi bảng) và `sheet_bcn` (= `tien_do_bao_cao_ngay.lam_dong_bo`: đưa file Báo cáo ngày lên Google Sheet
 //! bằng phần Sheet sẵn có `kho_drive::sheet::mo::bao_cao_ngay` như lượt lịch 23:00, lỗi Drive chỉ ghi một dòng, giao dịch cuối lấy
 //! khóa file địa bàn trước khi xóa việc rồi đọc lại sha256 — file đổi trong lúc đưa thì xếp lượt mới; chưa nối Drive thì xong không
-//! đưa; dạng phần Sheet nhường — file đã rời bộ đệm, token Drive đọc hỏng — thì giao cả việc cho bản Python như dưới) và `do_gt`
+//! đưa; dạng phần Sheet nhường — file đã rời bộ đệm, token Drive đọc hỏng — thì giao cả việc cho bản Python như dưới), `do_gt`
 //! (= `tiep_nhan.lam_do_gt` + `xu_ly_gt_nen`: dò góc thẻ + chiều thẻ bằng crate `anh`, làm rõ sẵn vào cache `.lam_ro_gt`, ghi
 //! góc / xoay + nhật ký `tu_do_gt` + sự kiện `tn_ho_so`, xong thì xóa việc; chiều thẻ không chắc / không giải được ảnh / ảnh đã
 //! rời bộ đệm kho tệp thì giao cả việc cho bản Python trước khi ghi gì) và `doc_bia` (= `tiep_nhan.lam_doc_bia`, ở
 //! [`super::doc_bia`]: đọc mã bìa bằng `banin-ocr --bia` tiến trình con như tuyến doc-vung của cửa, ghi gợi ý mã như
 //! `ghi_goi_y`, xóa việc, bìa đổi trong lúc đọc thì xếp lượt mới; chưa đặt `BANIN_CUA_OCR*`, bìa có góc nắn, tệp không trên
 //! đĩa, so bìa song song đang bật hay ảnh bản Rust chưa chắc đọc như bản Python thì giao cả việc cho bản Python như dưới).
-//! Loại còn lại (Bước 1) chưa có bản Rust: giao lại cho bản Python của đúng việc đó
+//! Không còn loại việc nền nào thiếu bản Rust; chỉ dạng thân bản Rust nhường (chưa chắc parity) mới giao lại cho bản Python của đúng việc đó
 //! (`python -m trung_tam.lam_viec --viec <id> --lan <lần nhận>` — cùng hàm `lam_da_nhan`, CSDL + kho tệp như khi bản Python tự nhận).
 //! Loại nào có bản Rust sau này thì thêm vào [`lam`]; còn dạng chưa chắc thì vẫn giao Python. Tín hiệu dừng tới giữa thân việc bản
 //! Rust: xét cờ dừng giữa các tệp / trước và sau lượt đưa Sheet / trước giao dịch cuối, rồi trả việc về hàng như đường Python.
@@ -390,7 +392,7 @@ pub(super) enum KqThan {
     Dung,
 }
 
-/// Làm một việc đã nhận: `bao_cao` / `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` / `doc_bia` làm bằng thân bản Rust, loại còn lại (và dạng thân bản Rust nhường) giao bản Python
+/// Làm một việc đã nhận: cả tám loại (`bao_cao` / `buoc_1` / `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` / `doc_bia`) làm bằng thân bản Rust, dạng thân bản Rust nhường giao bản Python
 /// của đúng việc đó. Tín hiệu dừng tới (trước hay trong lúc làm): thân bản Rust xét cờ giữa các bước, đường Python chờ tiến trình con
 /// thoát; rồi trả việc về hàng nếu còn giữ.
 async fn lam(v: &DaNhan, kn: &mut PgConnection, dung: &mut watch::Receiver<bool>) -> Kq<()> {
@@ -402,6 +404,7 @@ async fn lam(v: &DaNhan, kn: &mut PgConnection, dung: &mut watch::Receiver<bool>
             "sheet_bcn" => Some(lam_sheet_bcn(kn, v, dung).await?),
             "buoc_2" => Some(super::buoc_2::lam(kn, v, dung).await?),
             "bao_cao" => Some(super::bao_cao::lam(kn, v, dung).await?),
+            "buoc_1" => Some(super::buoc_1::lam(kn, v, dung).await?),
             "do_gt" => Some(lam_do_gt(kn, v, dung).await?),
             "doc_bia" => Some(super::doc_bia::lam(kn, v, dung).await?),
             _ => None,

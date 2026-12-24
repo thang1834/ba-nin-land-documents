@@ -19,7 +19,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 ## [Unreleased]
 
 - CI GitHub-hosted (#1185, cập nhật 24/12/2026): gộp main
-  `5a236a2` vào branch `claude/github-hosted-runner-2012`,
+  `867f1cc` (gồm #1383 sửa 9 test đỏ Kiểm tổng #752)
+  vào branch `claude/github-hosted-runner-2012`,
   giải conflict giữ thiết kế Kiểm nhanh/pytest/Rust
   `windows-latest`, Vue/Kiểm phụ thuộc/Dựng dist
   `ubuntu-latest`, `may-chinh` chỉ còn Excel COM thật.
@@ -32,6 +33,57 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `quet-bao-mat.yml`. Chưa gộp: chỉ gộp sau Kiểm tổng
   xanh exact head mới theo lời Walter.
 
+- Sửa 9 test đỏ Kiểm tổng #752 (24/12/2026, #1382): khai
+  đuôi QueryBuilder `buoc_2` trong harness kiểm SQL; chuẩn
+  hoá CRLF nhật ký việc con Windows khi so hai bản; kỳ
+  vọng cắt đường dẫn 120 ký tự theo tmp_path dài trên
+  GitHub-hosted; gắn `nhieu_ket_noi` cho test cap_nhat_so
+  Rust (commit thật, hết trùng dia_ban); tách lại thân
+  test bao_cao/do_gt bị trộn khi giải conflict (bao_cao
+  trước đây chạy rỗng); bảng route thêm 2 tuyến TDP sheet
+  #1367; kỳ vọng khoa_ma casefold và sheet_nho có dòng
+  thu_muc_bang như bản Python. Chỉ sửa test, không đổi
+  hành vi production/API/schema.
+
+- Thân việc nền `buoc_1` sang Rust (24/12/2026, lát 5 gỡ
+  Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
+  chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python)
+  tự làm việc Bước 1 như `trung_tam/buoc_1.lam` — gói vùng
+  tạm cùng kế hoạch máy thợ (`dung_goi_buoc`), chép tệp kế
+  hoạch từ kho, chạy Bước 1 đúng lệnh bản Python chạy
+  (`banin buoc-1` qua lớp bọc khi `BANIN_LENH_RUST` bật
+  buoc-1, nhường thì script Python; không bật thì
+  `scripts/1_process_land_data.py`, hạn 30 phút), nhật ký
+  gửi dần kiêm gia hạn, áp file kết quả vào cây tệp (xung
+  đột sang tên khác), ghi bảng phân loại + hậu kiểm nhầm
+  số thửa + xếp Bước 2 / đẩy dữ liệu như
+  `may_tho.ap_ket_qua_tep`. Nay 8/8 loại việc nền có thân
+  Rust (`bao_cao` đã gộp trước đó).
+  Dạng lạ (gói kế hoạch nhường, tệp đã rời bộ đệm mà nối
+  Drive) giao cả việc cho bản Python trước khi ghi gì.
+  Không đổi API/route/schema, không bật công tắc nào.
+  Test so hai bản `test_lam_viec_rust.py` thêm việc Bước 1
+  thiếu tệp; thêm 3 test đơn vị Rust (câu lỗi, tóm tắt
+  nhật ký, fnmatch mẫu bỏ qua).
+- Tự dọn theo hạn lưu sang Rust (24/12/2026, lát gỡ
+  Python): lệnh `banin-may-chu han-luu [--thu]` parity
+  `python -m trung_tam.han_luu` — cùng chế độ
+  `TRUNG_TAM_HAN_LUU` (mặc định `tat` không làm gì, `thu`
+  chỉ liệt kê, `bat` xóa thật), cùng dòng JSON tóm tắt,
+  ba luật theo tuổi (ảnh Tiếp nhận đã chuyển/hủy 30 ngày
+  chỉ khi Drive giữ bản gốc và mọi ảnh đã có dấu lên
+  Drive, `tn_lich_su` 90 ngày, `nhat_ky` 24 tháng qua
+  `nhat_ky_xoa_qua_han`), nhật ký `don_anh`/`han_luu` +
+  sự kiện như bản Python, không gọi Drive. Dạng lạ
+  (`chuyen` không phải dict, sha256 lạ, tham số lạ)
+  nhường mã 75 trước khi ghi gì. Timer `banin-han-luu`
+  vẫn chạy bản Python, chưa nối lịch, không bật công
+  tắc nào, không đổi API/route/schema. Thêm test so hai
+  bản `test_han_luu_rust.py` (bat/thu/tat) + 3 test đơn
+  vị Rust; README 5339 → 5342 test (thêm test khóa dựng
+  `banin-may-chu` trước pytest trong Kiểm nhanh —
+  không thì test so hai bản dùng nhị phân cũ chưa có
+  lệnh mới).
 - Thân việc nền `bao_cao` sang Rust (24/12/2026, lát 5 gỡ
   Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
   chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python)
@@ -67,7 +119,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   góc nắn, tệp không trên đĩa, so bìa song song đang bật
   hay ảnh bản Rust chưa chắc đọc như bản Python thì giao
   cả việc cho bản Python như trước. Nay 6/8 loại việc nền
-  có thân Rust; còn `bao_cao` / `buoc_1`.
+  có thân Rust (thêm `buoc_1` ở mục trên thành 7/8, còn
+  `bao_cao`).
 
 - Thân việc nền `do_gt` sang Rust (24/12/2026, lát 5 gỡ
   Python): vòng nhận việc bản Rust tự dò thẻ trang GT như
@@ -75,8 +128,9 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   thẻ bằng crate `anh`, làm rõ sẵn vào cache `.lam_ro_gt`
   (khóa cache như bản Python), ghi góc / xoay + nhật ký
   `tu_do_gt` + sự kiện `tn_ho_so`, xong xóa việc khỏi
-  bảng; nay 5/8 loại việc nền có thân Rust, còn
-  `bao_cao` / `buoc_1` / `doc_bia`. Chiều thẻ không chắc,
+  bảng; nay 5/8 loại việc nền có thân Rust (thêm
+  `buoc_1` ở mục trên thành 6/8, còn `bao_cao` /
+  `doc_bia`). Chiều thẻ không chắc,
   không giải được ảnh, ảnh đã rời bộ đệm kho tệp (phải
   tải Drive) thì giao cả việc cho bản Python trước khi
   ghi gì. Vẫn chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định

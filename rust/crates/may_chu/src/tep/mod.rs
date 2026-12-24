@@ -11,7 +11,7 @@ mod ban_tho;
 mod bao_cao;
 pub(crate) mod chia;
 pub(crate) mod ghep_pdf;
-mod goi;
+pub(crate) mod goi;
 pub(crate) mod goi_zip;
 pub(crate) mod ho_so;
 pub(crate) mod kho;
