@@ -14,7 +14,7 @@
 //! việc…) thì mở lại sau [`NGHI_MO_LAI`] giây bằng kết nối mới, làn dài chạy tiếp (= `LanNgan` của bản Python: tiến trình con làn
 //! ngắn chết thì mở lại, tiến trình chính chạy tiếp).
 //!
-//! Thân việc: năm loại đã có bản Rust trong [`lam`] — `buoc_2` (= `buoc_2.lam`, ở [`super::buoc_2`]: dựng vùng tạm, chạy
+//! Thân việc: sáu loại đã có bản Rust trong [`lam`] — `buoc_2` (= `buoc_2.lam`, ở [`super::buoc_2`]: dựng vùng tạm, chạy
 //! Bước 2 đúng lệnh bản Python chạy, áp thửa mới + ô COT_DIEN vào sổ),
 //! `cap_nhat_so` (= `so_nen.lam` đường thẳng CSDL: đọc bảng rà soát / JSON hồ sơ /
 //! danh sách đã làm / sổ từ CSDL, tính bằng `buoc_5::so::cap_nhat_so_thang` + `buoc_2::danh_dau::SoDong`, áp ô đổi vào CSDL giữ ô
@@ -24,11 +24,15 @@
 //! Python, xong thì xóa việc khỏi bảng) và `sheet_bcn` (= `tien_do_bao_cao_ngay.lam_dong_bo`: đưa file Báo cáo ngày lên Google Sheet
 //! bằng phần Sheet sẵn có `kho_drive::sheet::mo::bao_cao_ngay` như lượt lịch 23:00, lỗi Drive chỉ ghi một dòng, giao dịch cuối lấy
 //! khóa file địa bàn trước khi xóa việc rồi đọc lại sha256 — file đổi trong lúc đưa thì xếp lượt mới; chưa nối Drive thì xong không
-//! đưa; dạng phần Sheet nhường — file đã rời bộ đệm, token Drive đọc hỏng — thì giao cả việc cho bản Python như dưới) và
-//! `doc_bia` (= `tiep_nhan.lam_doc_bia`, ở [`super::doc_bia`]: đọc mã bìa bằng `banin-ocr --bia` tiến trình con như tuyến
-//! doc-vung của cửa, ghi gợi ý mã như `ghi_goi_y`, xóa việc, bìa đổi trong lúc đọc thì xếp lượt mới; chưa đặt `BANIN_CUA_OCR*`,
-//! bìa có góc nắn, tệp không trên đĩa, so bìa song song đang bật hay ảnh bản Rust chưa chắc đọc như bản Python thì giao cả việc
-//! cho bản Python như dưới). Ba loại còn lại (Bước 1 / 5, dò thẻ GT) chưa có bản Rust: giao lại cho bản Python của đúng việc đó
+//! đưa; dạng phần Sheet nhường — file đã rời bộ đệm, token Drive đọc hỏng — thì giao cả việc cho bản Python như dưới),
+//! đưa; dạng phần Sheet nhường — file đã rời bộ đệm, token Drive đọc hỏng — thì giao cả việc cho bản Python như dưới) và `do_gt`
+//! (= `tiep_nhan.lam_do_gt` + `xu_ly_gt_nen`: dò góc thẻ + chiều thẻ bằng crate `anh`, làm rõ sẵn vào cache `.lam_ro_gt`, ghi
+//! góc / xoay + nhật ký `tu_do_gt` + sự kiện `tn_ho_so`, xong thì xóa việc; chiều thẻ không chắc / không giải được ảnh / ảnh đã
+//! rời bộ đệm kho tệp thì giao cả việc cho bản Python trước khi ghi gì) và `doc_bia` (= `tiep_nhan.lam_doc_bia`, ở
+//! [`super::doc_bia`]: đọc mã bìa bằng `banin-ocr --bia` tiến trình con như tuyến doc-vung của cửa, ghi gợi ý mã như
+//! `ghi_goi_y`, xóa việc, bìa đổi trong lúc đọc thì xếp lượt mới; chưa đặt `BANIN_CUA_OCR*`, bìa có góc nắn, tệp không trên
+//! đĩa, so bìa song song đang bật hay ảnh bản Rust chưa chắc đọc như bản Python thì giao cả việc cho bản Python như dưới).
+//! Hai loại còn lại (Bước 1 / 5) chưa có bản Rust: giao lại cho bản Python của đúng việc đó
 //! (`python -m trung_tam.lam_viec --viec <id> --lan <lần nhận>` — cùng hàm `lam_da_nhan`, CSDL + kho tệp như khi bản Python tự nhận).
 //! Loại nào có bản Rust sau này thì thêm vào [`lam`]; còn dạng chưa chắc thì vẫn giao Python. Tín hiệu dừng tới giữa thân việc bản
 //! Rust: xét cờ dừng giữa các tệp / trước và sau lượt đưa Sheet / trước giao dịch cuối, rồi trả việc về hàng như đường Python.
@@ -386,7 +390,7 @@ pub(super) enum KqThan {
     Dung,
 }
 
-/// Làm một việc đã nhận: `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `doc_bia` làm bằng thân bản Rust, loại còn lại (và dạng thân bản Rust nhường) giao bản Python
+/// Làm một việc đã nhận: `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` / `doc_bia` làm bằng thân bản Rust, loại còn lại (và dạng thân bản Rust nhường) giao bản Python
 /// của đúng việc đó. Tín hiệu dừng tới (trước hay trong lúc làm): thân bản Rust xét cờ giữa các bước, đường Python chờ tiến trình con
 /// thoát; rồi trả việc về hàng nếu còn giữ.
 async fn lam(v: &DaNhan, kn: &mut PgConnection, dung: &mut watch::Receiver<bool>) -> Kq<()> {
@@ -397,6 +401,7 @@ async fn lam(v: &DaNhan, kn: &mut PgConnection, dung: &mut watch::Receiver<bool>
             "xoa_anh" => Some(lam_xoa_anh(kn, v, dung).await?),
             "sheet_bcn" => Some(lam_sheet_bcn(kn, v, dung).await?),
             "buoc_2" => Some(super::buoc_2::lam(kn, v, dung).await?),
+            "do_gt" => Some(lam_do_gt(kn, v, dung).await?),
             "doc_bia" => Some(super::doc_bia::lam(kn, v, dung).await?),
             _ => None,
         };
@@ -665,6 +670,401 @@ async fn lam_xoa_anh(kn: &mut PgConnection, v: &DaNhan, dung: &watch::Receiver<b
         return bao_loi(kn, v, &cau).await;
     }
     xong_va_xoa(kn, v).await
+}
+
+/// tiep_nhan.lam_do_gt: câu báo lỗi khi dò hỏng bất ngờ (viec.bao_loi thu_lai=True).
+const CAU_LOI_GT: &str = "Máy chủ gặp lỗi khi dò thẻ trên trang GT — báo quản trị viên.";
+/// tiep_nhan.LECH_THE / LECH_THE_GOC / THU_MUC_LAM_RO.
+const LECH_THE: f64 = 0.08;
+const LECH_THE_GOC: f64 = 0.25;
+const THU_MUC_LAM_RO: &str = ".lam_ro_gt";
+
+fn lech_ty_le_the(w: usize, h: usize) -> f64 {
+    let (w, h) = (w as f64, h as f64);
+    (w.max(h) / w.min(h) / (85.6 / 54.0) - 1.0).abs()
+}
+
+/// `tiep_nhan._the_bgr`: ảnh trang RGB (nắn theo `goc` nếu có; thẻ bị kéo giãn thì co về tỉ lệ thẻ bằng LANCZOS, giữ cạnh
+/// dài, làm tròn kiểu Python `round`) → ảnh BGR khi ra tỉ lệ tấm thẻ, không thì None. Như bản máy thợ (`tho::anh::the_bgr`).
+fn the_bgr_gt(rgb: &anh::M8, goc: Option<&anh::Tu>) -> Option<anh::M8> {
+    let im = match goc {
+        None => rgb.clone(),
+        Some(g) => {
+            let n = anh::nan(rgb, g)?;
+            let (w, h) = (n.w, n.h);
+            if w > 0 && h > 0 && lech_ty_le_the(w, h) >= LECH_THE && lech_ty_le_the(w, h) < LECH_THE_GOC {
+                let (rw, rh) = if w >= h {
+                    (w, (w as f64 * 54.0 / 85.6).round_ties_even() as usize)
+                } else {
+                    ((h as f64 * 54.0 / 85.6).round_ties_even() as usize, h)
+                };
+                anh::pil::resize(&n, rw, rh, anh::pil::Loc::Lanczos)
+            } else {
+                n
+            }
+        }
+    };
+    (im.w > 0 && im.h > 0 && lech_ty_le_the(im.w, im.h) < LECH_THE).then(|| anh::pil::dao_kenh(im))
+}
+
+/// Thẻ nằm ngang lộn ngược theo tâm mã QR (0–1): góc dưới trái → lộn ngược, góc trên phải → đúng chiều; mã ở vùng giữa
+/// hay hai góc còn lại → None. Như bản máy thợ — khác bản Python có chủ ý (nó coi mọi chỗ ngoài góc dưới trái là đúng
+/// chiều), nên chỗ này không quyết được thì giao cả việc cho bản Python thay vì đoán.
+fn lon_nguoc_theo_qr(q: [f64; 2]) -> Option<bool> {
+    if q[0] < 0.45 && q[1] > 0.55 {
+        Some(true)
+    } else if q[0] > 0.55 && q[1] < 0.45 {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// `cccd.xoay_the` trên thẻ BGR đã cắt: `anh::xoay_the`; nó không chắc (không có ba dòng MRZ rõ một phía, mã QR không
+/// giải được — bản Python khi đó dựa vị trí mã của zxing-cpp) thì xét lộn ngược theo vị trí mã QR dò được mà không cần
+/// giải (`anh::qr::vi_tri`, như bản máy thợ); vẫn không thấy mã / mã ở vùng giữa → None (giao bản Python).
+fn xoay_the_gt(the: &anh::M8) -> Option<u32> {
+    if let Some(x) = anh::xoay_the(the) {
+        return Some(x);
+    }
+    // anh::the::THE_DAI (cạnh dài thẻ khi xét chiều — cccd.THE_PX)
+    let k = 1012.0 / the.w.max(the.h) as f64;
+    let nho;
+    let mut the = the;
+    if k < 0.75 {
+        let co = |v: usize| anh::anh::tron(v as f64 * k) as usize;
+        nho = anh::anh::resize_area(the, co(the.w), co(the.h), Some(k));
+        the = &nho;
+    }
+    let doc = the.h > the.w;
+    let ngang;
+    let the = if doc {
+        ngang = the.xoay_90_nguoc();
+        &ngang
+    } else {
+        the
+    };
+    let nguoc = lon_nguoc_theo_qr(anh::qr::vi_tri(&anh::anh::xam(the))?)?;
+    Some(match (doc, nguoc) {
+        (true, true) => 90,
+        (true, false) => 270,
+        (false, true) => 180,
+        (false, false) => 0,
+    })
+}
+
+struct KqDoGt {
+    goc: Option<anh::Tu>,
+    xoay: u32,
+    /// JPEG bản làm rõ chưa ghi đĩa (chỉ khi ra hình thẻ) — ghi sau khi đã chắc không giao Python.
+    lam_ro: Option<Vec<u8>>,
+}
+
+enum DoGt {
+    Xong(KqDoGt),
+    /// Dạng chưa chắc trùng bản Python, chưa ghi gì: giao cả việc cho bản Python.
+    Giao(&'static str),
+}
+
+/// `_goc_tu_do(jpeg, 'GT')` + `_nhan_gt` tính trong bộ nhớ (chưa ghi đĩa / CSDL): góc tự dò, số độ xoay đúng chiều, JPEG
+/// bản làm rõ. Giải nén không xoay EXIF như cv2 / PIL của bản Python (ảnh trong kho đã chuẩn hóa, EXIF đã bỏ); bộ giải
+/// nén thuần Rust khác libjpeg-turbo vài phần trăm điểm ảnh (docs/ke-hoach-rust.md GĐ5 — 860 ảnh thật cùng kết luận ở
+/// rust/thu-nghiem/anh, việc so `anh_so` mục gt chạy song song từ 01/12/2026). Không giải được ảnh / ảnh dải hẹp bản
+/// Python ném lỗi / chiều thẻ không chắc / ghi JPEG hỏng → giao bản Python làm đúng đường cũ.
+fn do_the_gt(jpeg: &[u8]) -> DoGt {
+    use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageReader};
+    let doc = match ImageReader::new(std::io::Cursor::new(jpeg))
+        .with_guessed_format()
+        .map_err(image::ImageError::from)
+        .and_then(|r| r.into_decoder())
+    {
+        Ok(d) => d,
+        Err(_) => return DoGt::Giao("không giải được ảnh trang GT"),
+    };
+    let (w, h) = doc.dimensions();
+    if u64::from(w) * u64::from(h) > 60_000_000 {
+        return DoGt::Giao("ảnh trang GT quá nhiều điểm ảnh");
+    }
+    let rgb = match DynamicImage::from_decoder(doc) {
+        Ok(im) => {
+            let im = im.into_rgb8();
+            anh::M8 {
+                w: im.width() as usize,
+                h: im.height() as usize,
+                c: 3,
+                d: im.into_raw(),
+            }
+        }
+        Err(_) => return DoGt::Giao("không giải được ảnh trang GT"),
+    };
+    let bgr = anh::pil::dao_kenh(rgb.clone());
+    if anh::goc_tu_do_nhuong(&bgr, true) {
+        return DoGt::Giao("ảnh trang GT dải hẹp");
+    }
+    let goc = anh::goc_tu_do(&bgr, true);
+    let Some(the) = the_bgr_gt(&rgb, goc.as_ref()) else {
+        return DoGt::Xong(KqDoGt {
+            goc,
+            xoay: 0,
+            lam_ro: None,
+        });
+    };
+    let Some(xoay) = xoay_the_gt(&the) else {
+        return DoGt::Giao("chiều thẻ GT không chắc");
+    };
+    // _ghi_lam_ro: làm rõ rồi ghi JPEG chất lượng 92 (cv2 của bản Python; bộ ghi thuần Rust khác byte, cùng cỡ / nội dung)
+    let ro = anh::pil::dao_kenh(anh::lam_ro_the(&the));
+    let mut buf = Vec::new();
+    let ghi = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 92).write_image(
+        &ro.d,
+        u32::try_from(ro.w).unwrap_or(u32::MAX),
+        u32::try_from(ro.h).unwrap_or(u32::MAX),
+        image::ExtendedColorType::Rgb8,
+    );
+    if ghi.is_err() {
+        return DoGt::Giao("ghi JPEG bản làm rõ hỏng");
+    }
+    DoGt::Xong(KqDoGt {
+        goc,
+        xoay,
+        lam_ro: Some(buf),
+    })
+}
+
+/// `tiep_nhan._duong_lam_ro`: bản làm rõ của ảnh `sha` nắn theo `goc` — khóa = 12 ký tự đầu sha256 của
+/// `json.dumps(goc)` của Python (dấu cách sau `,` và `:`, số nguyên trị viết `1.0`), không góc → `nguyen`.
+fn duong_lam_ro_gt(goc_kho: &Path, sha: &str, goc: Option<&anh::Tu>) -> PathBuf {
+    let khoa = match goc {
+        None => "nguyen".to_string(),
+        Some(g) => {
+            let so = |x: f64| if x == x.trunc() { format!("{x:.1}") } else { format!("{x}") };
+            let chu = format!(
+                "[{}]",
+                g.iter()
+                    .map(|p| format!("[{}, {}]", so(p[0]), so(p[1])))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+            crate::ban_web::bam_hex(chu.as_bytes())[..12].to_string()
+        }
+    };
+    goc_kho.join(THU_MUC_LAM_RO).join(&sha[..2]).join(format!("{sha}_{khoa}.jpg"))
+}
+
+/// Ghi bản làm rõ vào cache (tên tạm cùng thư mục rồi đổi tên, như `_ghi_lam_ro`); hỏng → Err (nơi gọi giao bản Python,
+/// chưa ghi gì vào CSDL).
+fn ghi_lam_ro_gt(goc_kho: &Path, sha: &str, goc: Option<&anh::Tu>, jpeg: &[u8]) -> Result<(), ()> {
+    use std::io::Write;
+    let dich = duong_lam_ro_gt(goc_kho, sha, goc);
+    std::fs::create_dir_all(dich.parent().ok_or(())?).map_err(|_| ())?;
+    let tam = dich.with_extension(format!("tam-{}", std::process::id()));
+    let ghi = (|| {
+        let mut mo = std::fs::OpenOptions::new();
+        mo.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            mo.mode(0o600);
+        }
+        mo.open(&tam).and_then(|mut f| f.write_all(jpeg)).map_err(|_| ())?;
+        std::fs::rename(&tam, &dich).map_err(|_| ())
+    })();
+    if ghi.is_err() {
+        let _ = std::fs::remove_file(&tam);
+    }
+    ghi
+}
+
+/// Giao dịch cuối của `xu_ly_gt_nen`: khóa hồ sơ, xét lại điều kiện (hồ sơ chưa chuyển / hủy, trang còn thuộc hồ sơ, tệp
+/// chưa bị thay, chưa chỉnh góc / xoay tay) → ghi góc / xoay + `_sua` + nhật ký `tu_do_gt` + sự kiện `tn_ho_so` `sua`,
+/// nguồn lịch sử `tu_dong`. Sai điều kiện → rollback, Ok(false) (bỏ kết quả như bản Python).
+async fn ghi_ket_qua_gt(kn: &mut PgConnection, ho_so_id: i64, trang_id: i64, tep_id: i64, kq: &KqDoGt) -> Result<bool, sqlx::Error> {
+    let mut gd = kn.begin().await?;
+    let luot = crate::tuyen_ghi::uuid4_hex().map_err(|_| sqlx::Error::Io(std::io::Error::other("không lấy được số ngẫu nhiên")))?;
+    sqlx::query(
+        "SELECT set_config('banin.nguoi_dung_id', '', true), set_config('banin.email', '', true),
+                set_config('banin.thiet_bi_id', '', true), set_config('banin.nguon', 'tu_dong', true),
+                set_config('banin.luot', $1, true), set_config('banin.bo_them', '', true)",
+    )
+    .bind(luot)
+    .execute(&mut *gd)
+    .await?;
+    let h: Option<(i64, String, String)> =
+        sqlx::query_as("SELECT dia_ban_id, trang_thai, to_char(ngay, 'YYYY-MM-DD') FROM tn_ho_so WHERE id = $1 FOR UPDATE")
+            .bind(ho_so_id)
+            .fetch_optional(&mut *gd)
+            .await?;
+    let t: Option<(i64, i64, bool, i32)> =
+        sqlx::query_as("SELECT ho_so_id, tep_id, coalesce(goc <> 'null'::jsonb, false), xoay FROM tn_trang WHERE id = $1")
+            .bind(trang_id)
+            .fetch_optional(&mut *gd)
+            .await?;
+    let (Some((dia_ban_id, trang_thai, ngay)), Some((t_ho_so, t_tep, co_goc, t_xoay))) = (h, t) else {
+        gd.rollback().await?;
+        return Ok(false);
+    };
+    if trang_thai == "da_chuyen" || trang_thai == "huy" || t_ho_so != ho_so_id || t_tep != tep_id || co_goc || t_xoay != 0 {
+        gd.rollback().await?;
+        return Ok(false);
+    }
+    let goc_chu = kq.goc.as_ref().map(|g| {
+        format!(
+            "[{}]",
+            g.iter().map(|p| format!("[{},{}]", p[0], p[1])).collect::<Vec<_>>().join(",")
+        )
+    });
+    sqlx::query("UPDATE tn_trang SET goc = $2::jsonb, xoay = $3 WHERE id = $1")
+        .bind(trang_id)
+        .bind(goc_chu.as_deref().unwrap_or("null"))
+        .bind(i32::try_from(kq.xoay).unwrap_or(0))
+        .execute(&mut *gd)
+        .await?;
+    let phien_ban: i32 =
+        sqlx::query_scalar("UPDATE tn_ho_so SET phien_ban = phien_ban + 1, sua_luc = now() WHERE id = $1 RETURNING phien_ban")
+            .bind(ho_so_id)
+            .fetch_one(&mut *gd)
+            .await?;
+    let mut sau = serde_json::Map::new();
+    sau.insert("trang".into(), trang_id.into());
+    if let Some(g) = &kq.goc {
+        sau.insert(
+            "goc_tu_do".into(),
+            Value::Array(g.iter().map(|p| Value::Array(vec![p[0].into(), p[1].into()])).collect()),
+        );
+    }
+    if kq.xoay != 0 {
+        sau.insert("xoay_tu_do".into(), kq.xoay.into());
+    }
+    sqlx::query(
+        "INSERT INTO nhat_ky (nguoi_dung_id, thiet_bi_id, dia_ban_id, hanh_dong, doi_tuong, doi_tuong_id, truoc, sau)
+         VALUES (NULL, NULL, $1, 'tu_do_gt', 'tn_ho_so', $2, 'null'::jsonb, $3::jsonb)",
+    )
+    .bind(dia_ban_id)
+    .bind(ho_so_id.to_string())
+    .bind(Value::Object(sau).to_string())
+    .execute(&mut *gd)
+    .await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(crate::tuyen_ghi::KHOA_SU_KIEN)
+        .execute(&mut *gd)
+        .await?;
+    let du_lieu = serde_json::json!({"ngay": ngay, "trang_thai": trang_thai, "phien_ban": phien_ban});
+    sqlx::query(
+        "INSERT INTO su_kien (dia_ban_id, loai, doi_tuong, doi_tuong_id, du_lieu)
+         VALUES ($1, 'sua', 'tn_ho_so', $2, $3::jsonb)",
+    )
+    .bind(dia_ban_id)
+    .bind(ho_so_id.to_string())
+    .bind(du_lieu.to_string())
+    .execute(&mut *gd)
+    .await?;
+    gd.commit().await?;
+    Ok(true)
+}
+
+/// tiep_nhan.lam_do_gt + xu_ly_gt_nen: trang GT chưa chỉnh góc / xoay thì tự dò góc thẻ, làm rõ sẵn vào cache, ghi góc /
+/// xoay đúng chiều rồi xóa việc khỏi bảng. Trang đã xóa / thay / chỉnh tay, hồ sơ đã chuyển, tệp không còn trong kho →
+/// bỏ kết quả, việc vẫn xong. Dạng chưa chắc (chiều thẻ, giải nén, tệp đã rời bộ đệm phải tải Drive…) → giao cả việc
+/// cho bản Python trước khi ghi gì. Hỏng bất ngờ (CSDL, sha lạ…) → báo lỗi xin thử lại đúng câu bản Python.
+async fn lam_do_gt(kn: &mut PgConnection, v: &DaNhan, dung: &watch::Receiver<bool>) -> Kq<KqThan> {
+    let Some(goc_kho) = goc_kho() else {
+        return Ok(KqThan::GiaoPython("thiếu TRUNG_TAM_KHO_TEP".into()));
+    };
+    let doc: Result<Option<Value>, sqlx::Error> = sqlx::query_scalar("SELECT tham_so FROM viec WHERE id = $1")
+        .bind(v.id)
+        .fetch_optional(&mut *kn)
+        .await;
+    let ts = match doc {
+        Ok(None) => Value::Null, // việc không còn: giao dịch cuối báo mất việc như viec.xong của bản Python
+        Ok(Some(ts)) => ts,
+        Err(_) => return bao_loi(kn, v, CAU_LOI_GT).await,
+    };
+    // (v.tham_so or {}).get(...): dict thì lấy khóa, dạng rỗng thì {}, dạng lạ còn lại bản Python ném lỗi không lường
+    let ts = match &ts {
+        Value::Object(d) => d.clone(),
+        Value::Null | Value::Bool(false) => serde_json::Map::new(),
+        Value::Number(n) if n.as_f64() == Some(0.0) => serde_json::Map::new(),
+        Value::String(s) if s.is_empty() => serde_json::Map::new(),
+        Value::Array(d) if d.is_empty() => serde_json::Map::new(),
+        _ => return bao_loi(kn, v, CAU_LOI_GT).await,
+    };
+    // isinstance(x, int): bool của JSON là int của Python (True = 1); số nguyên quá i64 thì giao bản Python
+    let id = |k: &str| match ts.get(k) {
+        Some(Value::Bool(b)) => Some(Some(i64::from(*b))),
+        Some(Value::Number(n)) => Some(n.as_i64()),
+        _ => None,
+    };
+    let (ho_so_id, trang_id) = match (id("ho_so_id"), id("trang_id")) {
+        (Some(Some(h)), Some(Some(t))) => (h, t),
+        (Some(None), _) | (_, Some(None)) => {
+            return Ok(KqThan::GiaoPython("ho_so_id / trang_id quá lớn".into()));
+        }
+        _ => return xong_va_xoa(kn, v).await,
+    };
+    let trang: Result<Option<(String, i64, bool, i32, Option<String>)>, sqlx::Error> = sqlx::query_as(
+        "SELECT t.loai, t.tep_id, coalesce(t.goc <> 'null'::jsonb, false), t.xoay, p.sha256
+           FROM tn_trang t LEFT JOIN tep p ON p.id = t.tep_id WHERE t.id = $1",
+    )
+    .bind(trang_id)
+    .fetch_optional(&mut *kn)
+    .await;
+    let (tep_id, sha) = match trang {
+        Ok(None) => return xong_va_xoa(kn, v).await,
+        Ok(Some((loai, tep_id, co_goc, xoay, sha))) => {
+            if loai != "GT" || co_goc || xoay != 0 {
+                return xong_va_xoa(kn, v).await;
+            }
+            match sha {
+                Some(sha) => (tep_id, sha),
+                None => return bao_loi(kn, v, CAU_LOI_GT).await, // dòng tep mất: bản Python ném AttributeError
+            }
+        }
+        Err(_) => return bao_loi(kn, v, CAU_LOI_GT).await,
+    };
+    if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return bao_loi(kn, v, CAU_LOI_GT).await; // KhoTep.duong ValueError
+    }
+    let duong = goc_kho.join(&sha[..2]).join(&sha[2..4]).join(&sha);
+    let jpeg = match std::fs::read(&duong) {
+        Ok(j) => j,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // đã dọn khỏi bộ đệm (còn dấu .drive): bản Python tải về từ Drive rồi dò — giao nó; không có ở đâu → bỏ như KhongCoTep
+            let dau = goc_kho.join(".drive").join(&sha[..2]).join(&sha[2..4]).join(&sha);
+            if dau.is_file() {
+                return Ok(KqThan::GiaoPython("ảnh trang GT đã rời bộ đệm kho tệp".into()));
+            }
+            return xong_va_xoa(kn, v).await;
+        }
+        Err(_) => return xong_va_xoa(kn, v).await, // OSError lúc đọc: bản Python bỏ kết quả
+    };
+    if *dung.borrow() {
+        return Ok(KqThan::Dung);
+    }
+    let kq = match tokio::task::spawn_blocking(move || do_the_gt(&jpeg)).await {
+        Ok(DoGt::Xong(kq)) => kq,
+        Ok(DoGt::Giao(vi)) => return Ok(KqThan::GiaoPython(vi.into())),
+        Err(_) => return bao_loi(kn, v, CAU_LOI_GT).await,
+    };
+    if *dung.borrow() {
+        return Ok(KqThan::Dung);
+    }
+    if let Some(lam_ro) = &kq.lam_ro {
+        let (goc_kho2, sha2, goc2, lam_ro2) = (goc_kho.clone(), sha.clone(), kq.goc, lam_ro.clone());
+        let ghi = tokio::task::spawn_blocking(move || ghi_lam_ro_gt(&goc_kho2, &sha2, goc2.as_ref(), &lam_ro2)).await;
+        if !matches!(ghi, Ok(Ok(()))) {
+            return Ok(KqThan::GiaoPython("ghi bản làm rõ trang GT hỏng".into()));
+        }
+    }
+    if kq.goc.is_none() && kq.xoay == 0 {
+        return xong_va_xoa(kn, v).await; // ảnh đã cắt sẵn đúng chiều / không ra thẻ: CSDL không đổi
+    }
+    match ghi_ket_qua_gt(kn, ho_so_id, trang_id, tep_id, &kq).await {
+        Ok(_) => xong_va_xoa(kn, v).await,
+        Err(e) => {
+            eprintln!("lam-viec: việc {} do_gt: lỗi CSDL ({})", v.id, super::loai_loi(&e));
+            bao_loi(kn, v, CAU_LOI_GT).await
+        }
+    }
 }
 
 /// tien_do_bao_cao_ngay._sha_bcn: sha256 file Báo cáo ngày hiện có của địa bàn, chưa có file → None.
@@ -1932,5 +2332,56 @@ mod test {
         let mut moi = CAC_LOAI.to_vec();
         moi.sort_unstable();
         assert_eq!(gop, moi);
+    }
+
+    #[test]
+    fn duong_lam_ro_gt_khoa_nhu_python() {
+        // khóa = 12 ký tự đầu sha256(json.dumps(goc)) của Python, kể cả số nguyên trị viết 1.0 / 0.0
+        let sha = "a".repeat(64);
+        let goc = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]];
+        assert_eq!(
+            duong_lam_ro_gt(Path::new("/kho"), &sha, Some(&goc)),
+            Path::new(&format!("/kho/.lam_ro_gt/aa/{sha}_2c456b159f25.jpg"))
+        );
+        let goc = [[0.0, 0.25], [1.0, 0.25], [1.0, 0.75], [0.0, 0.75]];
+        assert_eq!(
+            duong_lam_ro_gt(Path::new("/kho"), &sha, Some(&goc)),
+            Path::new(&format!("/kho/.lam_ro_gt/aa/{sha}_cf6fabd4b9a9.jpg"))
+        );
+        assert_eq!(
+            duong_lam_ro_gt(Path::new("/kho"), &sha, None),
+            Path::new(&format!("/kho/.lam_ro_gt/aa/{sha}_nguyen.jpg"))
+        );
+    }
+
+    #[test]
+    fn the_bgr_gt_ti_le_the_va_lam_ro() {
+        // ảnh đúng tỉ lệ thẻ 856×540: ra BGR cùng cỡ; ảnh vuông: không ra thẻ
+        let the = anh::M8 {
+            w: 856,
+            h: 540,
+            c: 3,
+            d: vec![200; 856 * 540 * 3],
+        };
+        let bgr = the_bgr_gt(&the, None).expect("ra thẻ");
+        assert_eq!((bgr.w, bgr.h), (856, 540));
+        let vuong = anh::M8 {
+            w: 500,
+            h: 500,
+            c: 3,
+            d: vec![200; 500 * 500 * 3],
+        };
+        assert!(the_bgr_gt(&vuong, None).is_none());
+        // thẻ trắng không MRZ / QR: chiều không chắc → giao Python, không đoán
+        assert_eq!(xoay_the_gt(&bgr), None);
+        assert_eq!(lon_nguoc_theo_qr([0.2, 0.8]), Some(true));
+        assert_eq!(lon_nguoc_theo_qr([0.8, 0.2]), Some(false));
+        assert_eq!(lon_nguoc_theo_qr([0.5, 0.5]), None);
+        assert_eq!(lon_nguoc_theo_qr([0.2, 0.2]), None);
+    }
+
+    #[test]
+    fn do_the_gt_anh_hong_giao_python() {
+        assert!(matches!(do_the_gt(b"khong phai anh"), DoGt::Giao(_)));
     }
 }

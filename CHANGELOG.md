@@ -30,8 +30,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   đọc thì xếp lượt mới. Chưa đặt `BANIN_CUA_OCR*`, bìa có
   góc nắn, tệp không trên đĩa, so bìa song song đang bật
   hay ảnh bản Rust chưa chắc đọc như bản Python thì giao
-  cả việc cho bản Python như trước. Nay 5/8 loại việc nền
-  có thân Rust; còn `bao_cao` / `buoc_1` / `do_gt`.
+  cả việc cho bản Python như trước. Nay 6/8 loại việc nền
+  có thân Rust; còn `bao_cao` / `buoc_1`.
+
+- Thân việc nền `do_gt` sang Rust (24/12/2026, lát 5 gỡ
+  Python): vòng nhận việc bản Rust tự dò thẻ trang GT như
+  `tiep_nhan.lam_do_gt` + `xu_ly_gt_nen` — góc thẻ + chiều
+  thẻ bằng crate `anh`, làm rõ sẵn vào cache `.lam_ro_gt`
+  (khóa cache như bản Python), ghi góc / xoay + nhật ký
+  `tu_do_gt` + sự kiện `tn_ho_so`, xong xóa việc khỏi
+  bảng; nay 5/8 loại việc nền có thân Rust, còn
+  `bao_cao` / `buoc_1` / `doc_bia`. Chiều thẻ không chắc,
+  không giải được ảnh, ảnh đã rời bộ đệm kho tệp (phải
+  tải Drive) thì giao cả việc cho bản Python trước khi
+  ghi gì. Vẫn chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định
+  Python; chưa bật production.
 
 - Token hoá trang quản trị (#1049, 24/12/2026): hai khung bảng
   `.gtdd-qt-bang` / `.gtdd-qt-bang-nho` trong `quan_tri.vue`
