@@ -32,6 +32,10 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   check Kiểm nhanh giữ nguyên. Tắt khẩn cấp workflow này là tắt cả ba
   job. Thêm 1 test khoá hợp đồng gộp, README 5342 → 5343 test.
 
+- Token hoá bo góc đợt 5 (#1049, 24/12/2026): thanh bên quản trị
+  địa bàn (`ThanhBenQuanTri`) và khung xem hồ sơ (`XemHoSo`) bỏ
+  bo góc literal 8px sang token `--gtdd-bo-goc`, không đổi hình;
+  test khoá `ui-token.test.ts`.
 - i18n hộp Ghép điện thoại (#1046, 24/12/2026): chữ của
   `HopGhepDienThoai.vue` (thông báo đã chép liên kết, alt mã
   QR, câu quét mã kèm đếm ngược, mã hết hạn, nút Chép liên

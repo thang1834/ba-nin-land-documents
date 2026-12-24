@@ -39,5 +39,5 @@ function bam(e: MouseEvent) {
 <style scoped>
 .gtdd-qtb { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; }
 .gtdd-qtb__ten { display: flex; align-items: center; gap: 10px; padding: 2px 8px 10px; border-bottom: 1px solid var(--gtdd-thanh-ben-vien); }
-.gtdd-qtb__chay { padding: 6px 10px; border-radius: 8px; background: var(--gtdd-nen-dang-chay); font-size: 13px; }
+.gtdd-qtb__chay { padding: 6px 10px; border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-dang-chay); font-size: 13px; }
 </style>
