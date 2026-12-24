@@ -18,6 +18,25 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Thân việc nền `buoc_2` sang Rust (24/12/2026, lát 5 gỡ
+  Python): vòng nhận việc bản Rust (`banin-may-chu lam-viec`,
+  chỉ chạy khi `BANIN_VIEC_RUST=1`, mặc định vẫn Python)
+  tự làm việc Bước 2 như `trung_tam/buoc_2.lam` — dựng vùng
+  tạm (dia_ban.json / thon.json / Biểu 1, danh sách phân
+  loại từ cây tệp, sổ theo dõi dựng lại từ CSDL), chạy
+  Bước 2 đúng lệnh bản Python chạy (`banin buoc-2` qua lớp
+  bọc khi `BANIN_LENH_RUST` bật buoc-2, nhường thì script
+  Python; không bật thì `scripts/2_gcn_tracker.py`), đọc
+  Xung đột nguồn, áp thửa mới + ô xã/tờ-thửa 3 cấp vào sổ
+  (ô người khác vừa sửa giữ của họ), nhật ký + sự kiện +
+  kết quả việc như bản Python. Dạng lạ (tham_so/mã dạng lạ,
+  ô sổ không phải chữ, tệp nguồn đã rời bộ đệm mà nối
+  Drive) giao cả việc cho bản Python trước khi ghi gì.
+  Không đổi API/route/schema, không bật công tắc nào.
+  Test so hai bản `test_lam_viec_rust.py` phủ việc Bước 2
+  thật + thiếu tệp; thêm 2 test đơn vị Rust (câu lỗi,
+  _tu_dong).
+
 - Tên tiếng Anh đợt 104 theo mô-đun (#1045, 24/12/2026):
   `trung_tam/ban_giao_drive.py` chuyển định danh nội bộ sang
   tiếng Anh (`ROOT_NAME`/`LOCALITY_PROPERTY`/`REPORT_PROPERTY`/

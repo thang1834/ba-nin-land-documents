@@ -14,7 +14,9 @@
 //! việc…) thì mở lại sau [`NGHI_MO_LAI`] giây bằng kết nối mới, làn dài chạy tiếp (= `LanNgan` của bản Python: tiến trình con làn
 //! ngắn chết thì mở lại, tiến trình chính chạy tiếp).
 //!
-//! Thân việc: ba loại đã có bản Rust trong [`lam`] — `cap_nhat_so` (= `so_nen.lam` đường thẳng CSDL: đọc bảng rà soát / JSON hồ sơ /
+//! Thân việc: bốn loại đã có bản Rust trong [`lam`] — `buoc_2` (= `buoc_2.lam`, ở [`super::buoc_2`]: dựng vùng tạm, chạy
+//! Bước 2 đúng lệnh bản Python chạy, áp thửa mới + ô COT_DIEN vào sổ),
+//! `cap_nhat_so` (= `so_nen.lam` đường thẳng CSDL: đọc bảng rà soát / JSON hồ sơ /
 //! danh sách đã làm / sổ từ CSDL, tính bằng `buoc_5::so::cap_nhat_so_thang` + `buoc_2::danh_dau::SoDong`, áp ô đổi vào CSDL giữ ô
 //! người khác vừa sửa, nhật ký + sự kiện theo_doi, việc xong kèm ket_qua không xóa, cờ `lai` xếp lượt mới; đường cũ qua file
 //! `TRUNG_TAM_SO_NEN_CU=1` và dạng chưa chắc giao cả việc cho bản Python), `xoa_anh` (= `tiep_nhan.lam_xoa_anh`: xóa từng tệp dưới khóa giao dịch
@@ -22,8 +24,8 @@
 //! Python, xong thì xóa việc khỏi bảng) và `sheet_bcn` (= `tien_do_bao_cao_ngay.lam_dong_bo`: đưa file Báo cáo ngày lên Google Sheet
 //! bằng phần Sheet sẵn có `kho_drive::sheet::mo::bao_cao_ngay` như lượt lịch 23:00, lỗi Drive chỉ ghi một dòng, giao dịch cuối lấy
 //! khóa file địa bàn trước khi xóa việc rồi đọc lại sha256 — file đổi trong lúc đưa thì xếp lượt mới; chưa nối Drive thì xong không
-//! đưa; dạng phần Sheet nhường — file đã rời bộ đệm, token Drive đọc hỏng — thì giao cả việc cho bản Python như dưới). Sáu loại còn
-//! lại (dựng vùng tạm, gọi Bước 1 / 2 / 5, ghi sổ nền, đọc bìa, dò thẻ GT) chưa có bản Rust: giao lại cho bản Python của đúng việc đó
+//! đưa; dạng phần Sheet nhường — file đã rời bộ đệm, token Drive đọc hỏng — thì giao cả việc cho bản Python như dưới). Bốn loại còn
+//! lại (Bước 1 / 5, đọc bìa, dò thẻ GT) chưa có bản Rust: giao lại cho bản Python của đúng việc đó
 //! (`python -m trung_tam.lam_viec --viec <id> --lan <lần nhận>` — cùng hàm `lam_da_nhan`, CSDL + kho tệp như khi bản Python tự nhận).
 //! Loại nào có bản Rust sau này thì thêm vào [`lam`]; còn dạng chưa chắc thì vẫn giao Python. Tín hiệu dừng tới giữa thân việc bản
 //! Rust: xét cờ dừng giữa các tệp / trước và sau lượt đưa Sheet / trước giao dịch cuối, rồi trả việc về hàng như đường Python.
@@ -295,7 +297,7 @@ async fn ket_noi() -> Kq<PgConnection> {
 }
 
 /// Máy làm việc của máy chủ với quy tắc thuê chung (viec_chung): sự kiện `viec` dựng ngay trong CSDL ([`PHAT_VIEC`]).
-struct Nen<'a>(&'a mut PgConnection);
+pub(super) struct Nen<'a>(pub(super) &'a mut PgConnection);
 
 impl PhatViec for Nen<'_> {
     type Ra = ();
@@ -370,7 +372,7 @@ async fn phat_loai(kn: &mut PgConnection, id: i64, loai: &str) -> Result<(), sql
 }
 
 /// Kết quả thân việc bản Rust (= chuỗi lam_da_nhan của bản Python trả, cộng hai dạng riêng của vòng này).
-enum KqThan {
+pub(super) enum KqThan {
     Xong,
     Loi,
     /// Máy không còn giữ việc (viec._dang_giu ném LoiApi): bỏ kết quả, không ghi gì thêm.
@@ -381,7 +383,7 @@ enum KqThan {
     Dung,
 }
 
-/// Làm một việc đã nhận: `cap_nhat_so` / `xoa_anh` / `sheet_bcn` làm bằng thân bản Rust, loại còn lại (và dạng thân bản Rust nhường) giao bản Python
+/// Làm một việc đã nhận: `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` làm bằng thân bản Rust, loại còn lại (và dạng thân bản Rust nhường) giao bản Python
 /// của đúng việc đó. Tín hiệu dừng tới (trước hay trong lúc làm): thân bản Rust xét cờ giữa các bước, đường Python chờ tiến trình con
 /// thoát; rồi trả việc về hàng nếu còn giữ.
 async fn lam(v: &DaNhan, kn: &mut PgConnection, dung: &mut watch::Receiver<bool>) -> Kq<()> {
@@ -391,6 +393,7 @@ async fn lam(v: &DaNhan, kn: &mut PgConnection, dung: &mut watch::Receiver<bool>
             "cap_nhat_so" => Some(lam_cap_nhat_so(kn, v, dung).await?),
             "xoa_anh" => Some(lam_xoa_anh(kn, v, dung).await?),
             "sheet_bcn" => Some(lam_sheet_bcn(kn, v, dung).await?),
+            "buoc_2" => Some(super::buoc_2::lam(kn, v, dung).await?),
             _ => None,
         };
         match than {
@@ -475,7 +478,7 @@ async fn lam_python(v: &DaNhan, dung: &mut watch::Receiver<bool>) -> Kq<()> {
 // ------------------------------------------------------------------------------------------------------------ thân việc bản Rust
 /// Gốc kho tệp của thân việc (TRUNG_TAM_KHO_TEP như CauHinh của bản Python — lam_vong đã nhường khi thiếu; đường dẫn tương đối vẫn
 /// dùng được như KhoTep).
-fn goc_kho() -> Option<PathBuf> {
+pub(super) fn goc_kho() -> Option<PathBuf> {
     crate::cau_hinh::lay("TRUNG_TAM_KHO_TEP").map(PathBuf::from)
 }
 
