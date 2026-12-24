@@ -355,3 +355,16 @@ describe('khung tripod theo token bo góc (#1049)', () => {
     expect(tripod).toContain('border-radius: var(--gtdd-bo-goc);')
   })
 })
+
+// Lát tiếp #1049 đợt 5 (24/12/2026): thanh bên quản trị địa bàn (ThanhBenQuanTri) và
+// khung xem hồ sơ (XemHoSo) còn bo góc literal 8px — chuyển sang token --gtdd-bo-goc.
+describe('thanh bên quản trị + khung xem hồ sơ theo token bo góc (#1049)', () => {
+  const thanhBen = doc('src', 'components', 'quan_tri_dia_ban', 'ThanhBenQuanTri.vue')
+  const xemHoSo = doc('src', 'components', 'so_theo_doi', 'XemHoSo.vue')
+  it('không còn bo góc literal 6/8/12 px, dùng token bo góc', () => {
+    for (const ma of [thanhBen, xemHoSo]) {
+      expect(ma).not.toMatch(/border-radius: (6|8|12)px/)
+      expect(ma).toContain('border-radius: var(--gtdd-bo-goc);')
+    }
+  })
+})

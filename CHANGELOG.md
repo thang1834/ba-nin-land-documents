@@ -18,6 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá bo góc đợt 5 (#1049, 24/12/2026): thanh bên quản trị
+  địa bàn (`ThanhBenQuanTri`) và khung xem hồ sơ (`XemHoSo`) bỏ
+  bo góc literal 8px sang token `--gtdd-bo-goc`, không đổi hình;
+  test khoá `ui-token.test.ts`.
+
 - Sửa 5 test đỏ Kiểm tổng #755 trên GitHub-hosted (24/12/2026):
   `do_gt` so tuple nhật ký (id trang hai lượt), metadata Drive
   `sheet_bcn` chuẩn hóa cả `banin_bao_cao_ngay`, snapshot
