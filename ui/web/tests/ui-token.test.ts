@@ -335,3 +335,13 @@ describe('trang quản trị theo token bo góc (#1049)', () => {
     expect(quanTri.match(/border-radius: var\(--gtdd-bo-goc-lon\);/g)).toHaveLength(2)
   })
 })
+
+// Lát tiếp #1049 (24/12/2026): form dòng Rà soát OCR (FormDong) còn bo góc
+// literal 8px ở thanh Giới tính/Trạng thái — chuyển sang token --gtdd-bo-goc đúng giá trị cũ.
+describe('form dòng rà soát theo token bo góc (#1049)', () => {
+  const formDong = doc('src', 'components', 'ra_soat_ocr', 'FormDong.vue')
+  it('không còn bo góc literal 6/8/12 px, dùng token bo góc', () => {
+    expect(formDong).not.toMatch(/border-radius: (6|8|12)px/)
+    expect(formDong.match(/border-radius: var\(--gtdd-bo-goc\);/g)).toHaveLength(2)
+  })
+})

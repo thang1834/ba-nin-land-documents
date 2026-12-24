@@ -161,11 +161,11 @@ const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/m
 .o .hoa :deep(input) { text-transform: uppercase; }
 /* Nam / Nữ và ba nút Trạng thái: giữ hình thanh chia ô như trước UToggleGroup (khung viền, vạch ngăn, góc vuông bên trong) — không có
    khung thì nút chưa chọn trông như chữ thường; chữ một dòng (máy tính bảng 1024 px: "Chưa kiểm" không xuống dòng) */
-.gioi-tinh { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); height: 34px; border: 1px solid var(--gtdd-vien); border-radius: 8px; overflow: hidden; }
+.gioi-tinh { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); height: 34px; border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc); overflow: hidden; }
 .gioi-tinh :deep(button) { justify-content: center; min-width: 0; height: 32px; padding-inline: 2px; border-radius: 0; }
 /* minmax(0, …) + đệm ngang 2 px (01/12/2026, UX-6): ô K hẹp (khung form ở 1024 / 390 px) thì hai nút co lại, không cắt mất nút Nữ */
 .gioi-tinh :deep(button + button) { border-left: 1px solid var(--gtdd-vien); }
-.trang-thai { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 4px; border: 1px solid var(--gtdd-vien-trang-thai); border-radius: 8px; overflow: hidden;
+.trang-thai { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 4px; border: 1px solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc); overflow: hidden;
   background: var(--gtdd-nen-trang-thai); }
 .trang-thai :deep(button) { justify-content: center; height: 38px; border-radius: 0; padding-inline: 4px; white-space: nowrap; }
 .trang-thai :deep(button + button) { border-left: 1px solid var(--gtdd-vien-trang-thai); }
