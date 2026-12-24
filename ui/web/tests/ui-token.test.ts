@@ -496,3 +496,53 @@ describe('bo góc cỡ còn lại + màu trắng/đen/mờ theo token (#1049 đ�
     expect(chamAnh).toContain('border: 2px solid var(--gtdd-anh-vien-cham); box-shadow: var(--gtdd-anh-bong-cham);')
   })
 })
+
+// Lát tiếp #1049 đợt 8 (25/12/2026): bo góc/màu/bóng qua lớp tiện ích Tailwind trong template
+// (rounded-sm/md/xl, bg/text/ring-neutral-*, bg/text-white, shadow-md) còn là thang mặc định
+// của Tailwind — ánh xạ thang đó ở @theme inline trong main.css sang token --gtdd-* đúng giá
+// trị cũ, giữ nguyên tên lớp (lớp arbitrary rounded-[var(--gtdd-…)] xếp trước lớp đặt tên cùng
+// họ nên chỗ ghi đè nội bộ Nuxt UI có thể thua và đổi hình). rounded trần (0.25rem cứng) đổi
+// sang rounded-sm; rounded-full/rounded-none không qua thang theme, giữ nguyên.
+describe('thang Tailwind theo token @theme (#1049 đợt 8)', () => {
+  it('token đợt 8 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-bo-goc-24': '24px', '--gtdd-bo-goc-32': '32px',
+      '--gtdd-trang': '#fff', '--gtdd-den': '#000',
+      '--gtdd-xam-100': 'oklch(97% 0 none)', '--gtdd-xam-200': 'oklch(92.2% 0 none)',
+      '--gtdd-xam-400': 'oklch(70.8% 0 none)', '--gtdd-xam-700': 'oklch(37.1% 0 none)',
+      '--gtdd-xam-800': 'oklch(26.9% 0 none)', '--gtdd-xam-900': 'oklch(20.5% 0 none)',
+      '--gtdd-xam-950': 'oklch(14.5% 0 none)',
+      '--gtdd-bong-md': '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('@theme inline ánh xạ đủ thang bo góc/màu/bóng sang token --gtdd-*', () => {
+    expect(mainCss).toContain('@theme inline {')
+    for (const anhXa of [
+      '--radius-xs: var(--gtdd-bo-goc-2);', '--radius-sm: var(--gtdd-bo-goc-4);',
+      '--radius-md: var(--gtdd-bo-goc-nho);', '--radius-lg: var(--gtdd-bo-goc);',
+      '--radius-xl: var(--gtdd-bo-goc-lon);', '--radius-2xl: var(--gtdd-bo-goc-16);',
+      '--radius-3xl: var(--gtdd-bo-goc-24);', '--radius-4xl: var(--gtdd-bo-goc-32);',
+      '--color-white: var(--gtdd-trang);', '--color-black: var(--gtdd-den);',
+      '--color-neutral-100: var(--gtdd-xam-100);', '--color-neutral-200: var(--gtdd-xam-200);',
+      '--color-neutral-400: var(--gtdd-xam-400);', '--color-neutral-700: var(--gtdd-xam-700);',
+      '--color-neutral-800: var(--gtdd-xam-800);', '--color-neutral-900: var(--gtdd-xam-900);',
+      '--color-neutral-950: var(--gtdd-xam-950);', '--shadow-md: var(--gtdd-bong-md);',
+    ]) expect(mainCss).toContain(anhXa)
+  })
+
+  it('không còn rounded trần; lớp bo góc/màu Tailwind trong src đúng số hiện tại', () => {
+    // Ba chỗ từng dùng rounded trần nay qua rounded-sm (token --gtdd-bo-goc-4)
+    expect(doc('src', 'components', 'chup', 'MucHoSo.vue')).toContain('rounded-sm object-cover')
+    expect(doc('src', 'components', 'quan_tri_trung_tam', 'MucThietBi.vue')).toContain('class="rounded-sm bg-[var(--gtdd-nen-phu)]')
+    expect(doc('src', 'components', 'tiep_nhan', 'TiepNhanTrungTam.vue')).toContain('rounded-sm bg-[var(--ui-bg-muted)]')
+    // Tooltip biểu đồ + chấm máy thợ tắt là nơi dùng thang neutral/trắng/bóng đã ánh xạ
+    const bieuDo = doc('src', 'components', 'chung', 'BieuDo.vue')
+    expect(bieuDo).toContain('bg-white text-neutral-900 ring ring-neutral-200 shadow-md dark:bg-neutral-800')
+    expect(doc('src', 'components', 'chung', 'HuyHieuMuc.vue')).toContain("'bg-neutral-400'")
+  })
+})
