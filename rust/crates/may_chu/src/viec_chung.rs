@@ -87,6 +87,127 @@ const TRA_LAI: &str = concat!(
     ve_hang!(),
     " AND trang_thai = 'dang_lam' AND thiet_bi_nhan_id IS NULL AND so_lan_nhan = $3 RETURNING id"
 );
+
+/// Việc sau viec.xong (đọc lại trong cùng giao dịch): tham_so lúc xong (cờ `lai` có thể vừa được đặt trong lúc chạy), người xếp và
+/// khoa_trung để thân việc xếp lượt kế như so_nen.lam.
+pub(crate) struct ViecSauXong {
+    pub tham_so: serde_json::Value,
+    pub nguoi_tao_id: Option<i64>,
+    pub khoa_trung: Option<String>,
+}
+
+/// viec.xong(phiên, None, id, lần nhận, ket_qua): xong kèm kết quả, KHÔNG xóa việc (trang Rà soát đọc việc gần nhất). Không còn giữ
+/// việc → None, không ghi gì.
+pub(crate) async fn xong_ket_qua<P: PhatViec>(p: &mut P, id: i64, lan_nhan: i32, ket_qua: &str) -> Result<Option<ViecSauXong>, P::Loi> {
+    if dang_giu(p, id, lan_nhan).await?.is_none() {
+        return Ok(None);
+    }
+    sqlx::query(
+        "UPDATE viec SET trang_thai = 'xong', ket_qua = $2::jsonb, tien_do = 100, xong_luc = now(), han_thue = NULL,
+            nhat_ky_truc_tiep = CASE WHEN nhat_ky_truc_tiep IS NULL THEN NULL ELSE 'null'::jsonb END
+          WHERE id = $1",
+    )
+    .bind(id)
+    .bind(ket_qua)
+    .execute(p.kn())
+    .await?;
+    p.phat(id).await?;
+    let (tham_so, nguoi_tao_id, khoa_trung): (serde_json::Value, Option<i64>, Option<String>) =
+        sqlx::query_as("SELECT tham_so, nguoi_tao_id, khoa_trung FROM viec WHERE id = $1")
+            .bind(id)
+            .fetch_one(p.kn())
+            .await?;
+    Ok(Some(ViecSauXong {
+        tham_so,
+        nguoi_tao_id,
+        khoa_trung,
+    }))
+}
+
+/// viec.bao_loi(phiên, None, id, lần nhận, câu, thu_lai=False, ket_qua): kết thúc ở `loi`; ket_qua chỉ ghi khi truyền (log rỗng thì
+/// giữ ket_qua cũ như bản Python). Không còn giữ việc → false, không ghi gì.
+pub(crate) async fn bao_loi_ket_thuc<P: PhatViec>(
+    p: &mut P,
+    id: i64,
+    lan_nhan: i32,
+    cau: &str,
+    ket_qua: Option<&str>,
+) -> Result<bool, P::Loi> {
+    if dang_giu(p, id, lan_nhan).await?.is_none() {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE viec SET trang_thai = 'loi', loi = $2, xong_luc = now(), han_thue = NULL,
+            ket_qua = CASE WHEN $3::text IS NULL THEN ket_qua ELSE $3::jsonb END
+          WHERE id = $1",
+    )
+    .bind(id)
+    .bind(cau)
+    .bind(ket_qua)
+    .execute(p.kn())
+    .await?;
+    p.phat(id).await?;
+    Ok(true)
+}
+
+/// viec.tao(phiên, người, địa bàn, loại, tham_so, phiên OCR, khoa_trung, khong_truoc=now()+giây): xếp việc trong SAVEPOINT rồi phát
+/// sự kiện `them` → id việc mới. Đã có việc cùng khoa_trung đang mở ở địa bàn → Ok(Err(())) (LoiApi da_co của bản Python); lỗi khác
+/// (khóa ngoại sai…) nổi lên như bản Python.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn tao<P: PhatViec>(
+    p: &mut P,
+    nguoi_tao_id: Option<i64>,
+    dia_ban_id: i64,
+    loai: &str,
+    tham_so: &str,
+    phien_ocr_id: Option<i64>,
+    khoa_trung: Option<&str>,
+    khong_truoc_giay: Option<i64>,
+) -> Result<Result<i64, ()>, P::Loi> {
+    let khoa_trung = khoa_trung.filter(|k| !k.is_empty());
+    sqlx::query("SAVEPOINT tao_viec_chung").execute(p.kn()).await?;
+    let them: Result<i64, sqlx::Error> = sqlx::query_scalar(
+        "INSERT INTO viec (dia_ban_id, phien_ocr_id, loai, khoa_trung, tham_so, nguoi_tao_id, khong_truoc)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6,
+                 CASE WHEN $7::bigint IS NULL THEN NULL ELSE now() + make_interval(secs => $7::float8) END)
+         RETURNING id",
+    )
+    .bind(dia_ban_id)
+    .bind(phien_ocr_id)
+    .bind(loai)
+    .bind(khoa_trung)
+    .bind(tham_so)
+    .bind(nguoi_tao_id)
+    .bind(khong_truoc_giay)
+    .fetch_one(p.kn())
+    .await;
+    match them {
+        Ok(id) => {
+            sqlx::query("RELEASE SAVEPOINT tao_viec_chung").execute(p.kn()).await?;
+            p.phat_them(id).await?;
+            Ok(Ok(id))
+        }
+        Err(e) => {
+            sqlx::query("ROLLBACK TO SAVEPOINT tao_viec_chung").execute(p.kn()).await?;
+            sqlx::query("RELEASE SAVEPOINT tao_viec_chung").execute(p.kn()).await?;
+            if let Some(khoa) = khoa_trung {
+                let da_co: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM viec WHERE dia_ban_id = $1 AND khoa_trung = $2
+                                      AND trang_thai IN ('cho', 'dang_lam'))",
+                )
+                .bind(dia_ban_id)
+                .bind(khoa)
+                .fetch_one(p.kn())
+                .await?;
+                if da_co {
+                    return Ok(Err(()));
+                }
+            }
+            Err(e.into())
+        }
+    }
+}
+
 /// viec.tra_qua_han: đang làm, quá hạn thuê hơn $1 giây, theo id, dòng đang bị khóa thì bỏ qua.
 const QUA_HAN_LAU: &str =
     "SELECT id, so_lan_nhan FROM viec WHERE trang_thai = 'dang_lam' AND han_thue < now() - make_interval(secs => $1::float8)
@@ -98,6 +219,10 @@ pub(crate) trait PhatViec {
     type Loi: From<sqlx::Error>;
     fn kn(&mut self) -> &mut PgConnection;
     async fn phat(&mut self, id: i64) -> Result<Self::Ra, Self::Loi>;
+    /// viec._phat(..., 'them') cho việc vừa xếp (viec.tao).
+    async fn phat_them(&mut self, id: i64) -> Result<Self::Ra, Self::Loi> {
+        self.phat(id).await
+    }
 }
 
 /// Ai hỏi việc (tham số của viec.nhan).
