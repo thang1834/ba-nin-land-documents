@@ -368,6 +368,36 @@ def test_tuyen_than_lon_khong_gom_vao_ram_hai_ban():
     assert 'pub async fn nhan_tu_tep' in kho_rs
 
 
+def test_bam_khoa_lap_khong_sao_chep_than_hai_ban():
+    # #1029: băm Idempotency-Key không sao chép cả thân để nối đầu băm (Python thân tới
+    # 300 MB, Rust tuyến TRAN_DAY_LEN 64 MB) — băm tăng dần, giá trị băm giữ nguyên công thức cũ.
+    import asyncio
+    import hashlib
+    from types import SimpleNamespace
+
+    from trung_tam.dong_bo import doc_khoa_lap
+
+    than = b'{"tep": ["' + b'x' * 100_000 + b'"]}'
+
+    class YeuCauGia:
+        method = 'POST'
+        url = SimpleNamespace(path='/api/v1/tho/viec/7/ocr-xong')
+        headers = {'Idempotency-Key': 'khoa-gia-1'}
+
+        async def body(self):
+            return than
+
+    lap = asyncio.run(doc_khoa_lap(YeuCauGia()))
+    assert lap.khoa == 'khoa-gia-1'
+    assert lap.bam == hashlib.sha256(b'POST /api/v1/tho/viec/7/ocr-xong\n' + than).hexdigest()
+    py = (GOC / 'trung_tam/dong_bo.py').read_text(encoding='utf-8')
+    assert ".encode() + body" not in py and 'hasher.update(body)' in py
+    rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs').read_text(encoding='utf-8')
+    assert 'extend_from_slice(self.than)' not in rs and 'bam_hex_phan(&[dau_bam.as_bytes(), self.than])' in rs
+    ban_web = (GOC / 'rust/crates/may_chu/src/ban_web.rs').read_text(encoding='utf-8')
+    assert 'pub fn bam_hex_phan' in ban_web and 'bam.update(phan)' in ban_web
+
+
 def test_suc_khoe_giau_ban_csdl_ngoai_proxy():
     # #1034 còn lại: ban_csdl chỉ cho nội bộ (không XFF = cap_nhat.sh gọi 127.0.0.1,
     # hoặc XFF phần tử cuối loopback); qua Caddy từ Internet phần tử cuối là IP
