@@ -30,8 +30,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `so *`, khẳng định Python vẫn trả lời, thân SSE
   trùng nguyên văn kỳ vọng và bộ đếm tăng khớp nguồn
   `kiem_soat` với 0 lệch/5xx. Số test README
-  5354→5356 (sau gộp main c36f900). Không bật tuyến
+  5354→5356 (sau gộp main 70719b2). Không bật tuyến
   production, không deploy; #1073 giữ mở.
+- Sửa 2 test đỏ Kiểm tổng #757 (25/12/2026):
+  `ke_hoach` bản Rust (`tep/goi.rs`) đọc loại việc trong
+  `tham_so` — khóa `loai` không tồn tại ở việc `buoc_1` /
+  `doc_ban_do` nên mọi việc chạy trên cây tệp rơi vào nhánh
+  422, thân `buoc_1` báo câu lỗi chung thay vì câu thiếu tệp
+  như bản Python (`test_lam_viec_rust_trung_python` lệch ở
+  phần tử 11, việc `buoc_1_thieu_tep`); nay lấy `viec.loai`
+  như `may_tho.ke_hoach`. Test sheet_bcn: chuẩn hoá đúng id
+  địa bàn của từng lượt trong cả ảnh Drive lẫn `yeu_cau`
+  (thuộc tính `banin_bang_theo_doi`/`banin_bao_cao_ngay` và
+  truy vấn `key='…' and value='<id>'`) — trước đây `yeu_cau`
+  không chuẩn hoá nên lệch 75/74 theo bộ đếm; `_anh` chuẩn
+  hoá thêm id ở giữa `khoa_trung` (`so_nen:<id>:<bảng>`).
 - Flake test giải mã quá hạn (25/12/2026):
   `test_pdf_treo_qua_han_giet_tien_trinh_con`
   (`tests/test_giai_ma.py`) đỏ ở Kiểm tổng #757 —

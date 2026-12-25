@@ -844,12 +844,11 @@ async fn gom_may_doc(kn: &mut PgConnection, phien_id: i64, chi_ma: Option<&[Stri
 async fn ke_hoach(
     kn: &mut PgConnection,
     dia_ban_id: i64,
+    loai: &str,
     ts: &[(String, Jp)],
 ) -> Kq<(String, Vec<String>, Vec<String>, Vec<String>, Vec<String>)> {
-    let loai = match lay(ts, "loai") {
-        Jp::Chu(s) => s.clone(),
-        _ => String::new(),
-    };
+    // loại việc lấy từ cột viec.loai như bản Python (may_tho.ke_hoach dùng v.loai) — tham_so của buoc_1 / doc_ban_do
+    // không có khóa 'loai' (tham_so_buoc_1 / xep_doc_ban_do), đọc trong tham_so thì mọi việc đều rơi vào nhánh 422
     if loai == "doc_ban_do" {
         let bo = match lay(ts, "bo") {
             Jp::Chu(s) => s.clone(),
@@ -1232,7 +1231,7 @@ async fn dung_goi_buoc_trong(kn: &mut PgConnection, v: &Viec, goc: &Path) -> Kq<
     let ts = tham_so(v)?;
     let (dd, ma_dia_ban) = dung_dia_ban(kn, goc, v.dia_ban_id).await?;
     let thu_muc = dd.dir.clone();
-    let (script, doi_so, keo, day, bo_qua) = ke_hoach(kn, v.dia_ban_id, &ts).await?;
+    let (script, doi_so, keo, day, bo_qua) = ke_hoach(kn, v.dia_ban_id, &v.loai, &ts).await?;
     let mut tep: Vec<(String, String, i64)> = Vec::new();
     let mut truoc: Vec<(String, String)> = Vec::new();
     for duong in &keo {
