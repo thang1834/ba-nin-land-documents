@@ -26,7 +26,7 @@
   border: 1px solid var(--gtdd-vien-kinh); border-radius: var(--gtdd-bo-goc-lon); box-shadow: var(--gtdd-bong-noi); }
 .gtdd-ban-do .bdk .thanh { display: flex; align-items: center; gap: var(--gtdd-khoang-10); }
 .gtdd-ban-do .bdk .tim { position: relative; width: 270px; height: 38px; border-radius: var(--gtdd-bo-goc-tim); }   /* đủ chữ đệm (T6-205) */
-.gtdd-ban-do .bdk .tim input[type="text"] { width: 100%; height: 100%; box-sizing: border-box; padding: 0 38px 0 14px; border: none;
+.gtdd-ban-do .bdk .tim input[type="text"] { width: 100%; height: 100%; box-sizing: border-box; padding: 0 var(--gtdd-khoang-38) 0 var(--gtdd-khoang-14); border: none;
   border-radius: var(--gtdd-bo-goc-tim); background: transparent; font: 13px "Segoe UI", sans-serif; outline: none; color: var(--gtdd-chu-ban-do); }
 .gtdd-ban-do .bdk .tim input::placeholder { color: var(--gtdd-chu-phu); }
 .gtdd-ban-do .bdk .tim svg { position: absolute; right: 12px; top: 10px; pointer-events: none; }
@@ -38,18 +38,18 @@
 .gtdd-ban-do .bdk .tim:focus-within { outline: 2px solid var(--gtdd-chinh); outline-offset: 2px; }
 .gtdd-ban-do .bdk .nut-tron.bat { background: var(--gtdd-nen-bat); }
 .gtdd-ban-do .bdk svg { width: 18px; height: 18px; fill: none; stroke: var(--gtdd-chu-ban-do); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.gtdd-ban-do .bdk .bang { padding: 8px 12px 10px; width: 232px; display: none; }
+.gtdd-ban-do .bdk .bang { padding: var(--gtdd-khoang-8) var(--gtdd-khoang-12) var(--gtdd-khoang-10); width: 232px; display: none; }
 .gtdd-ban-do .bdk .bang.mo { display: block; }
 .gtdd-ban-do .bdk label { display: block; font-weight: 600; margin: var(--gtdd-khoang-6) 0 var(--gtdd-khoang-2); }
 .gtdd-ban-do .lbd, .gtdd-ban-do .lop { position: relative; }
-.gtdd-ban-do .lbd-hop, .gtdd-ban-do .lop-hop { display: none; position: absolute; left: 40px; top: 0; white-space: nowrap; padding: 8px; gap: var(--gtdd-khoang-8);
+.gtdd-ban-do .lbd-hop, .gtdd-ban-do .lop-hop { display: none; position: absolute; left: 40px; top: 0; white-space: nowrap; padding: var(--gtdd-khoang-8); gap: var(--gtdd-khoang-8);
   background: var(--gtdd-nen-kinh); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--gtdd-vien-kinh); border-radius: var(--gtdd-bo-goc-lon); box-shadow: var(--gtdd-bong-noi);
   font: 12px/1.35 "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); }
 .gtdd-ban-do .lbd-hop.mo { display: flex; }
 .gtdd-ban-do .lop-hop.mo { display: block; }
-.gtdd-ban-do .lop-hop { padding: 8px 12px; min-width: var(--gtdd-hop-ban-do-rong-toi-thieu); }
-.gtdd-ban-do .lop-dong { display: flex; align-items: center; gap: var(--gtdd-khoang-8); padding: 4px 0; }
+.gtdd-ban-do .lop-hop { padding: var(--gtdd-khoang-8) var(--gtdd-khoang-12); min-width: var(--gtdd-hop-ban-do-rong-toi-thieu); }
+.gtdd-ban-do .lop-dong { display: flex; align-items: center; gap: var(--gtdd-khoang-8); padding: var(--gtdd-khoang-4) 0; }
 .gtdd-ban-do .lop-dong .mat { width: 26px; height: 26px; border: none; background: transparent; cursor: pointer; border-radius: var(--gtdd-bo-goc-nho); padding: 0;
   display: flex; align-items: center; justify-content: center; }
 .gtdd-ban-do .lop-dong .mat:hover { background: var(--gtdd-nen-re-kinh); }
@@ -58,7 +58,7 @@
 .gtdd-ban-do .lop-dong .o-mau { width: 14px; height: 14px; border-radius: var(--gtdd-bo-goc-3); flex: none; }
 .gtdd-ban-do .lop-dong .ten { flex: 1; font-weight: 600; }
 .gtdd-ban-do .lop-dong .dem { color: var(--gtdd-bieu-tuong); }
-.gtdd-ban-do .lop-hop .hang { display: flex; gap: var(--gtdd-khoang-6); align-items: center; padding: 3px 0; }
+.gtdd-ban-do .lop-hop .hang { display: flex; gap: var(--gtdd-khoang-6); align-items: center; padding: var(--gtdd-khoang-3) 0; }
 .gtdd-ban-do .lop-hop hr { border: none; border-top: 1px solid color-mix(in srgb, var(--gtdd-chu-ban-do) 14%, transparent); margin: var(--gtdd-khoang-6) 0; }
 .gtdd-ban-do .lbd-muc { width: 76px; text-align: center; font: 12px/1.2 "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); cursor: pointer; white-space: normal; }
 .gtdd-ban-do .lbd-anh { width: 72px; height: 52px; margin: 0 auto var(--gtdd-khoang-4); border-radius: var(--gtdd-bo-goc); border: 2px solid transparent;
@@ -68,33 +68,33 @@
 .gtdd-ban-do .lbd-muc.chon .lbd-anh { border-color: var(--gtdd-chu-ban-do); }
 .gtdd-ban-do .lbd-muc.chon { color: var(--gtdd-chu-ban-do); font-weight: 600; }
 .gtdd-ban-do .bdk select, .gtdd-ban-do .bdk input[type=text] {
-  width: 100%; box-sizing: border-box; padding: 4px 6px; border-radius: var(--gtdd-bo-goc); border: 1px solid color-mix(in srgb, var(--gtdd-chu-ban-do) 22%, transparent);
+  width: 100%; box-sizing: border-box; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6); border-radius: var(--gtdd-bo-goc); border: 1px solid color-mix(in srgb, var(--gtdd-chu-ban-do) 22%, transparent);
   background: var(--gtdd-nen-kinh); color: var(--gtdd-chu-ban-do); font: inherit;
 }
 .gtdd-ban-do .bdk .hang { display: flex; gap: var(--gtdd-khoang-6); align-items: center; }
-.gtdd-ban-do .bdk .chip { display: inline-block; margin: var(--gtdd-khoang-2) var(--gtdd-khoang-2) 0 0; padding: 1px 8px; border-radius: var(--gtdd-bo-goc-10); color: var(--gtdd-chu-tren-mau); cursor: pointer;
+.gtdd-ban-do .bdk .chip { display: inline-block; margin: var(--gtdd-khoang-2) var(--gtdd-khoang-2) 0 0; padding: var(--gtdd-khoang-1) var(--gtdd-khoang-8); border-radius: var(--gtdd-bo-goc-10); color: var(--gtdd-chu-tren-mau); cursor: pointer;
   font-size: var(--gtdd-co-chu-12); user-select: none; }
 .gtdd-ban-do .bdk .chip.an { opacity: .3; text-decoration: line-through; }
 .gtdd-ban-do .bdk .tb { color: var(--gtdd-do-loi); font-weight: 600; min-height: var(--gtdd-thong-bao-ban-do-cao-toi-thieu); margin-top: var(--gtdd-khoang-3); font-size: var(--gtdd-co-chu-12); max-width: var(--gtdd-nhan-ban-do-rong-toi-da); text-align: right; }
-.gtdd-ban-do .bdk .tb:not(:empty) { background: var(--gtdd-nen-kinh); border-radius: var(--gtdd-bo-goc); padding: 2px 8px; }
+.gtdd-ban-do .bdk .tb:not(:empty) { background: var(--gtdd-nen-kinh); border-radius: var(--gtdd-bo-goc); padding: var(--gtdd-khoang-2) var(--gtdd-khoang-8); }
 /* danh sách tìm theo tên chủ (ô tìm gõ chữ): dưới ô tìm, tự cuộn */
-.gtdd-ban-do .bdk .ds-ten { background: var(--gtdd-nen-kinh-dac); width: 270px; max-height: var(--gtdd-ds-ten-ban-do-cao-toi-da); overflow-y: auto; padding: 4px; box-sizing: border-box; }
+.gtdd-ban-do .bdk .ds-ten { background: var(--gtdd-nen-kinh-dac); width: 270px; max-height: var(--gtdd-ds-ten-ban-do-cao-toi-da); overflow-y: auto; padding: var(--gtdd-khoang-4); box-sizing: border-box; }
 .gtdd-ban-do .bdk .ds-ten[hidden] { display: none; }
-.gtdd-ban-do .bdk .ds-ten .ds-dau { padding: 2px 8px 4px; color: var(--gtdd-bieu-tuong); font-weight: 600; font-size: var(--gtdd-co-chu-12); }
-.gtdd-ban-do .bdk .ds-ten .ds-dong { display: block; width: 100%; padding: 5px 8px; border: none; border-radius: var(--gtdd-bo-goc); background: transparent;
+.gtdd-ban-do .bdk .ds-ten .ds-dau { padding: var(--gtdd-khoang-2) var(--gtdd-khoang-8) var(--gtdd-khoang-4); color: var(--gtdd-bieu-tuong); font-weight: 600; font-size: var(--gtdd-co-chu-12); }
+.gtdd-ban-do .bdk .ds-ten .ds-dong { display: block; width: 100%; padding: var(--gtdd-khoang-5) var(--gtdd-khoang-8); border: none; border-radius: var(--gtdd-bo-goc); background: transparent;
   text-align: left; cursor: pointer; font: inherit; color: var(--gtdd-chu-ban-do); }
 .gtdd-ban-do .bdk .ds-ten .ds-dong b { display: block; font-size: var(--gtdd-co-chu-13); font-weight: 600; }
 .gtdd-ban-do .bdk .ds-ten .ds-dong span { display: block; color: var(--gtdd-bieu-tuong); font-size: var(--gtdd-co-chu-12); overflow-wrap: anywhere; }
 .gtdd-ban-do .bdk .ds-ten .ds-dong:hover { background: var(--gtdd-nen-re-kinh); }
 .gtdd-ban-do .bdk .ds-ten .ds-dong.chon { background: var(--gtdd-nen-bat); }
 .gtdd-ban-do .bdk .ds-ten .ds-dong.khong { opacity: .75; }
-.gtdd-ban-do .bdk-dang-nap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: var(--gtdd-tang-dang-nap); padding: 8px 16px;
+.gtdd-ban-do .bdk-dang-nap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: var(--gtdd-tang-dang-nap); padding: var(--gtdd-khoang-8) var(--gtdd-khoang-16);
   font: 13px "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); white-space: nowrap; pointer-events: none; }
 .gtdd-ban-do .bdk-dang-nap[hidden] { display: none; }
 .gtdd-ban-do .nhan-thua { font: bold 11px sans-serif; text-align: center; white-space: nowrap; }
 .gtdd-ban-do .nhan-xu-dong { font: italic 600 12px sans-serif; text-align: center; white-space: nowrap; }
 .gtdd-ban-do .nhan-to { display: flex; align-items: center; justify-content: center; }      /* "Tờ N" của tờ đang mở khi bật tất cả tờ */
-.gtdd-ban-do .nhan-to span { padding: 1px 7px; border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-nhan-ban-do); color: var(--gtdd-chu-tren-mau); font: 600 11px "Segoe UI", sans-serif;
+.gtdd-ban-do .nhan-to span { padding: var(--gtdd-khoang-1) var(--gtdd-khoang-7); border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-nhan-ban-do); color: var(--gtdd-chu-tren-mau); font: 600 11px "Segoe UI", sans-serif;
   white-space: nowrap; }
 .gtdd-ban-do .swipe { position: absolute; top: 0; bottom: 0; width: 0; z-index: var(--gtdd-tang-keo); pointer-events: none; }
 .gtdd-ban-do .swipe .thanh-keo { position: absolute; top: 0; bottom: 0; left: -2px; width: 4px; background: var(--gtdd-vach-keo-ban-do); box-shadow: var(--gtdd-bong-keo);
@@ -102,7 +102,7 @@
 .gtdd-ban-do .swipe .num { position: absolute; top: 50%; left: -18px; width: 36px; height: 36px; margin-top: var(--gtdd-khoang-am-18); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-nen-kinh);
   box-shadow: var(--gtdd-bong-nut-keo); pointer-events: auto; cursor: ew-resize; display: flex; align-items: center;
   justify-content: center; font: bold 14px "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); }
-.gtdd-ban-do .swipe .nhan { position: absolute; top: 12px; padding: 2px 8px; border-radius: var(--gtdd-bo-goc); color: var(--gtdd-chu-tren-mau); font: 600 12px "Segoe UI", sans-serif;
+.gtdd-ban-do .swipe .nhan { position: absolute; top: 12px; padding: var(--gtdd-khoang-2) var(--gtdd-khoang-8); border-radius: var(--gtdd-bo-goc); color: var(--gtdd-chu-tren-mau); font: 600 12px "Segoe UI", sans-serif;
   white-space: nowrap; }
 .gtdd-ban-do .swipe .nhan.trai { right: 10px; } .gtdd-ban-do .swipe .nhan.phai { left: 10px; }
 
@@ -114,7 +114,7 @@ html.bdk-full .gtdd-ban-do { position: fixed !important; inset: 0 !important; wi
 html.bdk-full.bdk-full-cot .gtdd-ban-do { width: calc(100vw - 30vw) !important; }
 html.bdk-full:not(.bdk-full-cot) .bdk-cot-phai { display: none !important; }
 html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 0 0 auto !important; width: 30vw !important; height: 100vh !important;
-  max-height: none !important; overflow: auto !important; padding: 40px 16px 12px !important; z-index: var(--gtdd-tang-cot-phai); background: var(--gtdd-nen);
+  max-height: none !important; overflow: auto !important; padding: var(--gtdd-khoang-40) var(--gtdd-khoang-16) var(--gtdd-khoang-12) !important; z-index: var(--gtdd-tang-cot-phai); background: var(--gtdd-nen);
   box-shadow: var(--gtdd-bong-cot); }
 
 /* Màn hẹp / cảm ứng (UX-6, 29/11/2026). Kéo, chụm hai ngón để phóng là của Leaflet (bật sẵn); bấm thửa = chạm; rê chuột chỉ thêm viền
@@ -135,7 +135,7 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 
   .gtdd-ban-do .bdk .tim svg { top: 11px; }
   .gtdd-ban-do .lbd-hop, .gtdd-ban-do .lop-hop { left: 50px; }
   .gtdd-ban-do .lop-dong .mat { width: var(--gtdd-cham-toi-thieu); height: var(--gtdd-cham-toi-thieu); }
-  .gtdd-ban-do .bdk .ds-ten .ds-dong { padding: 9px 8px; }
+  .gtdd-ban-do .bdk .ds-ten .ds-dong { padding: var(--gtdd-khoang-9) var(--gtdd-khoang-8); }
 }
 
 
