@@ -121,7 +121,7 @@ function bam() {
 .o-chon { position: relative; width: 100%; }
 .o-chon__o { width: 100%; height: var(--gtdd-khoang-32); border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); padding: 0 var(--gtdd-khoang-26) 0 var(--gtdd-khoang-10);
   font-size: var(--gtdd-co-chu-14); background: transparent; outline: none; }
-.o-chon__o:focus { border-color: var(--gtdd-chinh); box-shadow: 0 0 0 1px var(--gtdd-chinh); }
+.o-chon__o:focus { border-color: var(--gtdd-chinh); box-shadow: 0 0 0 var(--gtdd-khoang-1) var(--gtdd-chinh); }
 .o-chon__mui { position: absolute; right: var(--gtdd-khoang-9); top: 50%; transform: translateY(-50%); color: var(--gtdd-chu-phu); pointer-events: none;
   font-size: var(--gtdd-co-chu-12); }
 .o-chon__ds { position: absolute; z-index: var(--gtdd-tang-ds-chon-luoi); left: 0; right: 0; top: calc(100% + var(--gtdd-khoang-4)); max-height: var(--gtdd-ds-chon-luoi-cao-toi-da); overflow: auto; min-width: var(--gtdd-ds-o-chon-rong-toi-thieu);

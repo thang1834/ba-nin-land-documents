@@ -227,14 +227,14 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
 /* scroll-padding-top: ô nhận tiêu điểm bằng phím ↑ không nằm khuất dưới hàng tiêu đề dính (12/11/2026) */
 .gtdd-luoi__khung { border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); scroll-padding-top: var(--gtdd-khoang-36); }
 .gtdd-o { display: block; width: 100%; min-width: var(--gtdd-o-luoi-rong-toi-thieu); height: var(--gtdd-khoang-33); padding: 0 var(--gtdd-khoang-8); background: transparent; border: 0; outline: 0;
-  font: inherit; color: inherit; line-height: 33px; overflow: hidden; text-overflow: ellipsis; }
-.gtdd-o:focus { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); background: var(--gtdd-nen); }
+  font: inherit; color: inherit; line-height: var(--gtdd-khoang-33); overflow: hidden; text-overflow: ellipsis; }
+.gtdd-o:focus { box-shadow: inset 0 0 0 var(--gtdd-khoang-2) var(--gtdd-chinh); background: var(--gtdd-nen); }
 .gtdd-o--khoa { color: var(--gtdd-bieu-tuong); }
 :deep(.gtdd-o-stt) { padding: 0 var(--gtdd-khoang-8); text-align: right; color: var(--gtdd-chu-phu); font-variant-numeric: tabular-nums; }
 .gtdd-o--da-sua { background: var(--gtdd-nen-o-da-sua); }
-.gtdd-o--loi { box-shadow: inset 0 0 0 2px var(--ui-error); }
+.gtdd-o--loi { box-shadow: inset 0 0 0 var(--gtdd-khoang-2) var(--ui-error); }
 /* Màn cảm ứng (#1049 đợt 2 còn thiếu): ô nhập / ô chọn trong lưới cao 40 px cho dễ chạm, như BangDuLieu. */
 @media (pointer: coarse) {
-  .gtdd-o { height: var(--gtdd-khoang-40); line-height: 40px; }
+  .gtdd-o { height: var(--gtdd-khoang-40); line-height: var(--gtdd-khoang-40); }
 }
 </style>
