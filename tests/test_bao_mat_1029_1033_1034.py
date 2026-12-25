@@ -399,3 +399,28 @@ def test_tran_giai_nen_to_va_goi_phat_hanh(tmp_path, monkeypatch):
     tach = (GOC / 'rust/crates/banin/src/phat_hanh_goi/tach.rs').read_text(encoding='utf-8')
     assert '64 * 1024 * 1024' in nhap and 'JSON tờ giải nén quá lớn' in nhap
     assert 'TRAN_GOI_MUC: usize = 50000' in tach and '2 * 1024 * 1024 * 1024' in tach
+
+
+def test_filename_quote_va_nosniff_csp_tep_inline_1033():
+    """#1033 (25/12/2026): 3 tuyến tải tệp còn dựng `filename="…"` thô (CSV VBDLIS dia_ban,
+    xuất nhật ký, tải báo cáo ngày) nay qua dau_ten_file RFC 5987 (filename ASCII + filename*
+    UTF-8 quote) như tho.py; hai tuyến sau thêm nosniff tường minh; ảnh kế hoạch inline
+    (tho.anh_ke_hoach) gắn nosniff + CSP sandbox ngay tại tuyến, không chỉ dựa middleware.
+    Bản Rust vbdlis_tien_do/bao_cao_ngay đổi cùng kỳ vọng."""
+    from trung_tam.dau_tep import dau_ten_file
+    assert dau_ten_file('báo cáo "x".xlsx') == \
+        'attachment; filename="bao cao x.xlsx"; filename*=UTF-8\'\'b%C3%A1o%20c%C3%A1o%20%22x%22.xlsx'
+    for tep in ('dia_ban.py', 'nhat_ky.py', 'tien_do_bao_cao_ngay.py'):
+        ma = (GOC / 'trung_tam' / 'routers' / tep).read_text('utf-8')
+        assert 'dau_ten_file(' in ma, tep
+        assert 'filename=\\"' not in ma, tep
+    for tep in ('nhat_ky.py', 'tien_do_bao_cao_ngay.py'):
+        ma = (GOC / 'trung_tam' / 'routers' / tep).read_text('utf-8')
+        assert "'X-Content-Type-Options': 'nosniff'" in ma, tep
+    tho = (GOC / 'trung_tam' / 'routers' / 'tho.py').read_text('utf-8')
+    anh = tho.split('def anh_ke_hoach')[1].split('@router.')[0]
+    assert "'X-Content-Type-Options': 'nosniff'" in anh and "'Content-Security-Policy': 'sandbox'" in anh
+    rs = (GOC / 'rust' / 'crates' / 'may_chu' / 'src' / 'tuyen_ghi' / 'vbdlis_tien_do.rs').read_text('utf-8')
+    assert 'crate::tep::dau_ten_file(&ten, "attachment")' in rs
+    rs2 = (GOC / 'rust' / 'crates' / 'may_chu' / 'src' / 'tuyen_ghi' / 'bao_cao_ngay.rs').read_text('utf-8')
+    assert "filename*=UTF-8''BAO_CAO_CONG_VIEC.xlsx" in rs2
