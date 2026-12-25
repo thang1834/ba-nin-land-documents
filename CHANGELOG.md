@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Băm Idempotency-Key không sao chép cả thân lớn
+  (#1029, 25/12/2026): rà phần stream thân lớn còn
+  tồn sau #1429/#1439 — thân thô/form/JSON đã
+  stream hoặc gom theo trần tuyến, trần đồng thời
+  6 chỗ hai bản; chỗ còn sửa ngay là băm chống gửi
+  trùng sao chép cả thân để nối đầu băm (Python
+  `encode() + body`, thân tới 300 MB; Rust
+  `extend_from_slice(self.than)`, tuyến 64 MB
+  ocr-xong/tep-xong). Nay băm tăng dần hai bản
+  (`hasher.update` / `ban_web::bam_hex_phan`), giá
+  trị băm không đổi, không hạ trần nào. Test mới
+  `test_bam_khoa_lap_khong_sao_chep_than_hai_ban`
+  + unit test Rust, README 5359 → 5360 test.
+  #1029 giữ mở phần hạ trần ZIP ingest / thân theo
+  tuyến sau khi đo payload thật.
 - Sửa test đỏ Kiểm tổng #758 (25/12/2026):
   `test_lam_viec_rust_trung_python` lệch `su_kien` phần
   tử 0 — `doi_tuong_id` là varchar id việc dạng chuỗi,
