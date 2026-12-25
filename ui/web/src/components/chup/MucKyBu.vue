@@ -69,7 +69,7 @@ async function gui(anh: Blob) {
       <USkeleton v-for="i in 3" :key="i" class="h-14 w-full" />
     </div>
     <UEmpty v-else-if="ds && !ds.length" :icon="bieuTuong('task_alt')" title="Không có đơn chờ ký bù"
-            description="Mọi đơn đã lưu trên máy tính đều đã có chữ ký." variant="naked" class="min-h-[40vh]" />
+            description="Mọi đơn đã lưu trên máy tính đều đã có chữ ký." variant="naked" class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu-thap)]" />
     <template v-else>
       <p class="text-sm text-[var(--ui-text-muted)]">Chạm đơn để người đứng tên ký.</p>
       <UButton v-for="d in loc" :key="d.id" color="neutral" variant="outline" size="lg" block class="justify-start gap-3 text-left"

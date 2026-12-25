@@ -32,6 +32,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   ra nên chỗ thiếu hẳn lọt qua. README 5349 → 5353 test (sau gộp main: +1 test chó canh này, +3 test validator Thiết Sơn #1416 đã gộp mà chưa cập nhật số README).
   Issue giữ mở tới khi Kiểm tổng gom xanh không tái diễn
   flake socket.
+- Token hoá chiều cao khối trống/lỗi đợt 11 (#1049,
+  25/12/2026): `min-h-[40vh]`/`min-h-[50vh]`/`min-h-[60vh]`
+  còn lại ở `AppShell.vue`, `TrangChup.vue`, `MucDon.vue`,
+  `MucKyBu.vue` và `[...duong_dan].vue` (9 chỗ) sang token
+  `--gtdd-khung-trong-cao-toi-thieu` (60vh),
+  `--gtdd-khung-trong-cao-toi-thieu-vua` (50vh),
+  `--gtdd-khung-trong-cao-toi-thieu-thap` (40vh) đúng giá
+  trị cũ, một giá trị cho cả hai chế độ — không đổi hình.
+  Thêm test khoá trong `ui-token.test.ts`.
 - i18n hàng nút Bảng Rà soát OCR đợt 8 (#1046,
   25/12/2026): tooltip/aria-label Bảng ngang/dọc,
   Thêm dòng + ô số dòng thêm, Đồng bộ thửa và
