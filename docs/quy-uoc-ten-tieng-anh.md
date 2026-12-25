@@ -1084,6 +1084,24 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    thanh bên (`may_tho`/`viec`/`ton`…), tên cột/bảng
    CSDL, câu tiếng Việt và hành vi đếm việc tồn giữ
    nguyên.
+   Đợt 113 (25/12/2026): `trung_tam/__main__.py` —
+   định danh nội bộ sang tiếng Anh
+   (`GRACEFUL_SHUTDOWN_SECONDS`, alias
+   `daily_report_schedule`/`classification_sheet`/
+   `tracking_sheet`/`HideQueryInLog`/
+   `HideTicketInLog`/`create_app`, biến
+   `parser`/`args`, `dest='host'`/`'port'` ghim
+   metavar `DIA_CHI`/`CONG`); test nền/quan sát cập
+   nhật alias, selector ánh xạ `__main__` sang test
+   `nen`/`quan_sat` thay glob `test_*__main__*.py`
+   không khớp file nào, kèm ca khóa trong
+   `tests/test_chon_test_nhanh.py`. Tên file, hàm
+   `main`, cờ CLI `--dia-chi`/`--cong` + mặc định
+   `127.0.0.1`/`8600`, `--help` từng byte, tên công
+   khai của mô-đun được import (`tao_ung_dung`/
+   `bat_dau`/`AnTruyVanTrongNhatKy`/
+   `AnVeTrongNhatKy`), hạn dừng 5 giây, ba luồng
+   nền và hành vi giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
