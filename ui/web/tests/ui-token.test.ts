@@ -93,7 +93,7 @@ describe('lưới sửa viết thẳng: touch coarse + token (#1049)', () => {
       const khoi = ma.split('@media (pointer: coarse)')[1] ?? ''
       expect(khoi).toContain('40px')
     }
-    expect(luoiSua).toContain('.gtdd-o { height: 40px; line-height: 40px; }')
+    expect(luoiSua).toContain('.gtdd-o { height: var(--gtdd-khoang-40); line-height: 40px; }')
     expect(luoiHoSo).toContain('.rs-luoi td > input')
     expect(nhapDon).toContain('.gtdd-bang-thua :deep(.nd-o input)')
     expect(nhapDon).toContain('.nd-bang-cq :deep(.nd-o input)')
@@ -1023,7 +1023,7 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token;
     // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
-      '1': 82, '2': 33, '4': 48, '6': 46, '8': 64, '10': 33, '12': 28, '16': 17,
+      '1': 82, '2': 33, '4': 51, '6': 49, '8': 64, '10': 36, '12': 32, '16': 19,
       '0-5-rem': 1, '0-75-rem': 2, '1-rem': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
@@ -1067,7 +1067,7 @@ describe('khoảng margin px theo token (#1049 đợt 19)', () => {
     // token mới đợt 19: 3/5/7/14px mỗi giá trị 1 chỗ, âm 4/18px 1 chỗ,
     // âm 6/13/22px 2 chỗ; phần còn lại tái dùng token đợt 18.
     const choDung: Record<string, number> = {
-      '3': 14, '5': 23, '7': 3, '14': 7,
+      '3': 14, '5': 23, '7': 3, '14': 11,
       'am-4': 6, 'am-6': 2, 'am-13': 2, 'am-18': 2, 'am-22': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
@@ -1123,8 +1123,8 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     // token mới đợt 20: 9px 3 chỗ, 20/36/38/60px 1 chỗ, 22/24px 3 chỗ,
     // 26/40px 2 chỗ; phần còn lại tái dùng token đợt 18/19.
     const choDung: Record<string, number> = {
-      '9': 4, '20': 1, '22': 3, '24': 3, '26': 2,
-      '36': 1, '38': 1, '40': 4, '60': 1,
+      '9': 8, '20': 3, '22': 4, '24': 4, '26': 6,
+      '36': 4, '38': 5, '40': 9, '60': 1,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-khoang-${phan})`
@@ -1149,7 +1149,7 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     // 30/40/45/50 mỗi giá trị 1 chỗ; opacity 0/1 giữ nguyên.
     expect(noiDung).not.toMatch(/opacity:\s*0?\.\d/)
     const choDung: Record<string, number> = {
-      'khoang-9': 4, 'khoang-11': 1, 'khoang-40': 4, 'khoang-50': 1,
+      'khoang-9': 8, 'khoang-11': 1, 'khoang-40': 9, 'khoang-50': 1,
       'khoang-116': 1, 'khoang-am-2': 2, 'khoang-am-12': 1,
       'do-mo-30': 1, 'do-mo-40': 1, 'do-mo-45': 1,
       'do-mo-50': 1, 'do-mo-60': 2, 'do-mo-75': 2,
@@ -1181,5 +1181,63 @@ describe('độ dày viền + outline theo token (#1049 đợt 22)', () => {
     // 84 khai báo (29 file) = 93 lượt dùng: 1px 75, 2px 11, 1.5/3px 2,
     // 4/5/âm-4px 1; token 1-5 là token mới duy nhất của đợt 22.
     expect(noiDung.split('var(--gtdd-khoang-1-5)').length - 1).toBe(2)
+  })
+})
+
+// Lát tiếp #1049 đợt 23 (26/12/2026): toàn bộ thành phần px trong khai báo
+// width/height còn lại (CSS/style, inline style cột lưới, cssText nút bản đồ,
+// min()/calc() màn hẹp của bản đồ + max-width calc còn sót) sang thang
+// --gtdd-khoang-* đúng giá trị cũ; kích thước 0/%/vw/vh, breakpoint
+// @media/@container và min/max-width/height đã token hoá đợt 11–16 giữ
+// nguyên. Số lượt dùng token đợt 18–21 ở trên đã cộng phần width/height tái
+// dùng (4/6/10: +3, 9/12/14/26: +4, 16/20: +2, 22/24: +1, 36: +3, 38: +4,
+// 40: +5).
+describe('kích thước width/height theo token (#1049 đợt 23)', () => {
+  it('token đợt 23 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-18': '18px',
+      '--gtdd-khoang-30': '30px',
+      '--gtdd-khoang-31': '31px',
+      '--gtdd-khoang-32': '32px',
+      '--gtdd-khoang-33': '33px',
+      '--gtdd-khoang-34': '34px',
+      '--gtdd-khoang-41': '41px',
+      '--gtdd-khoang-42': '42px',
+      '--gtdd-khoang-44': '44px',
+      '--gtdd-khoang-52': '52px',
+      '--gtdd-khoang-56': '56px',
+      '--gtdd-khoang-64': '64px',
+      '--gtdd-khoang-72': '72px',
+      '--gtdd-khoang-76': '76px',
+      '--gtdd-khoang-150': '150px',
+      '--gtdd-khoang-232': '232px',
+      '--gtdd-khoang-270': '270px',
+      '--gtdd-khoang-300': '300px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn width/height px literal, qua token đợt 23 đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    // breakpoint @media/@container (max-width: …px) không phải khai báo
+    expect(noiDung).not.toMatch(/(?<![-\w(])(?:width|height|max-width)\s*:[^;}{"']*\d+px/)
+    // 99 khai báo (18 file) = 100 lượt dùng token, trong đó token mới đợt 23:
+    // 18px 6 chỗ, 30/32/34px 7, 31/44px 5, 33/72/76/150px 2, 41/270px 3,
+    // 42/52/56/64/232/300px 1; phần còn lại tái dùng token đợt 18–21.
+    const choDung: Record<string, number> = {
+      '18': 6, '30': 7, '31': 5, '32': 7, '33': 2, '34': 7,
+      '41': 3, '42': 1, '44': 5, '52': 1, '56': 1, '64': 1,
+      '72': 2, '76': 2, '150': 2, '232': 1, '270': 3, '300': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-khoang-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
   })
 })
