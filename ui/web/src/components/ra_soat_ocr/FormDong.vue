@@ -10,6 +10,7 @@ import { computed } from 'vue'
 import type { ToggleGroupItem } from '@nuxt/ui'
 import { PHIM_RA_SOAT } from '../../api/bang-phim'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import OChon from '../chung/OChon.vue'
 import { cauDau, type DauDong } from '../lich_su/lich-su'
 import { canXemDong } from './can-xem'
@@ -74,45 +75,44 @@ function chonTrangThai(v: unknown) {
   if (typeof v === 'string' && v) nhap.value.tt = v
 }
 
-const GIOI_TINH = [{ label: 'Nam', value: 'Nam' }, { label: 'Nữ', value: 'Nữ' }]
+// nhãn qua khóa rsfd.* (#1046), giá trị Nam/Nữ gửi máy chủ giữ nguyên; computed để đổi ngôn ngữ vẽ lại ngay
+const GIOI_TINH = computed(() => [{ label: chu('rsfd.nam'), value: 'Nam' }, { label: chu('rsfd.nu'), value: 'Nữ' }])
 // 12/11/2026: thứ tự ba nút = TRANG_THAI của ra-soat.ts = phím Alt+1 / 2 / 3 (trang bắt phím — ra_soat_ocr.vue `phim`); phím ghi ở tooltip.
 // 28/11/2026: UToggleGroup (Nuxt UI 4.13) — màu nút đang chọn theo trạng thái: xám / xanh lá / đỏ
-const TT: ToggleGroupItem[] = [
-  { value: CHUA, label: CHUA, icon: bieuTuong('schedule'), activeColor: 'neutral', class: 'data-[state=on]:bg-(--gtdd-chu-phu)' },
-  { value: DA, label: DA, icon: bieuTuong('check_circle'), activeColor: 'success' },
-  { value: LOAI, label: LOAI, icon: bieuTuong('block'), activeColor: 'error' },
-]
-const TOOLTIP_C = 'Tự tính từ mã xã + V + W (V / W trống thì T + U)'
-const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/mm/yyyy'
+const TT = computed((): ToggleGroupItem[] => [
+  { value: CHUA, label: chu('rsfd.tt_chua'), icon: bieuTuong('schedule'), activeColor: 'neutral', class: 'data-[state=on]:bg-(--gtdd-chu-phu)' },
+  { value: DA, label: chu('rsfd.tt_da'), icon: bieuTuong('check_circle'), activeColor: 'success' },
+  { value: LOAI, label: chu('rsfd.tt_loai'), icon: bieuTuong('block'), activeColor: 'error' },
+])
 </script>
 
 <template>
   <div class="gtdd-form">
     <UAlert v-for="(x, i) in xungDot" :key="`xd${i}`" color="warning" variant="subtle"
-            :description="`Không lưu &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` — giờ là &quot;${x.hien_tai}&quot;` : ''}${x.moi !== undefined ? `, bạn nhập &quot;${x.moi}&quot;` : ''}. Form đã theo giá trị hiện có — sửa rồi Lưu.`" />
+            :description="chu('rsfd.xung_dot', { cot: x.cot, ly_do: x.ly_do, hien_tai: x.hien_tai !== undefined ? chu('rsfd.xung_dot_hien_tai', { gia_tri: x.hien_tai }) : '', moi: x.moi !== undefined ? chu('rsfd.xung_dot_moi', { gia_tri: x.moi }) : '' })" />
     <div v-for="(h, ih) in hang" :key="ih" class="hang" :style="{ gridTemplateColumns: h.luoi }">
-      <UFormField v-for="c in h.cot" :key="c" class="o" :ui="{ label: 'text-[13px] leading-[1.3] font-normal', container: 'mt-0.5' }"
+      <UFormField v-for="c in h.cot" :key="c" class="o" :ui="{ label: 'text-[length:var(--gtdd-co-chu-13)] leading-[1.3] font-normal', container: 'mt-0.5' }"
                   @focusin="emit('tieu-diem', c)" @click="emit('tieu-diem', c)">
         <template #label>
           <UTooltip v-if="dau?.[c]" :text="cauDau(dau[c]!)" :content="{ side: 'top', align: 'start' }" :ui="{ content: 'h-auto max-w-sm', text: 'whitespace-normal' }">
             <span class="nhan--sua">{{ nhan(c) }}</span>
           </UTooltip>
           <template v-else>{{ nhan(c) }}</template>
-          <UBadge v-if="canXem.includes(c)" label="Cần xem" color="warning" variant="subtle" size="sm" class="ml-1" />
+          <UBadge v-if="canXem.includes(c)" :label="chu('rsfd.can_xem')" color="warning" variant="subtle" size="sm" class="ml-1" />
         </template>
         <!-- D: ô lịch dd/mm/yyyy, năm 1800–2100 -->
         <UTooltip v-if="c === 'D'" :text="dong._goi_y_D || undefined">
           <UInput v-model="nhap.o.D" type="date" min="1800-01-01" max="2100-12-31" class="w-full" @keydown.enter="enter($event)" />
         </UTooltip>
         <!-- J: gõ / dán tự do (#133): dán ngày kiểu khác → dd/mm/yyyy ngay -->
-        <UTooltip v-else-if="c === 'J'" :text="TOOLTIP_J">
-          <UInput v-model="nhap.o.J" placeholder="dd/mm/yyyy hoặc năm" class="w-full" @paste="danJ" @keydown.enter="enter($event)" />
+        <UTooltip v-else-if="c === 'J'" :text="chu('rsfd.tooltip_j')">
+          <UInput v-model="nhap.o.J" :placeholder="chu('rsfd.ngay_ph')" class="w-full" @paste="danJ" @keydown.enter="enter($event)" />
         </UTooltip>
         <!-- K: Nam / Nữ; chưa chọn = giữ nguyên giá trị cũ -->
         <UToggleGroup v-else-if="c === 'K'" type="single" :items="GIOI_TINH" :model-value="nhap.o.K || undefined" :aria-label="nhan(c)"
                       color="neutral" variant="ghost" active-color="primary" active-variant="solid" attached class="gioi-tinh"
                       @update:model-value="chonGioiTinh" />
-        <UTooltip v-else-if="c === 'C' && dong.la_dong_don" :text="TOOLTIP_C">
+        <UTooltip v-else-if="c === 'C' && dong.la_dong_don" :text="chu('rsfd.tooltip_c')">
           <div><UInput :model-value="nhap.o.C" disabled class="w-full" /></div>
         </UTooltip>
         <OChon v-else-if="coGoiY(c)" v-model="nhap.o[c]" :items="danhSach(c)" :aria-label="nhan(c)" :class="{ hoa: COT_LOAI_DAT.includes(c) }"
@@ -121,27 +121,27 @@ const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/m
       </UFormField>
     </div>
 
-    <UToggleGroup type="single" :items="TT" :model-value="nhap.tt" aria-label="Trạng thái rà soát" color="neutral" variant="ghost"
+    <UToggleGroup type="single" :items="TT" :model-value="nhap.tt" :aria-label="chu('rsfd.aria_trang_thai')" color="neutral" variant="ghost"
                   active-variant="solid" attached class="trang-thai" @update:model-value="chonTrangThai">
       <template #default="{ item, index }">
-        <UTooltip :text="`${item.value} (Alt+${index + 1})`">
+        <UTooltip :text="`${item.label} (Alt+${index + 1})`">
           <span class="inline-flex items-center gap-1.5">{{ item.label }}</span>
         </UTooltip>
       </template>
     </UToggleGroup>
     <div class="cuoi">
       <UTooltip :text="dau?.ghi_chu ? cauDau(dau.ghi_chu) : undefined">
-        <UInput v-model="nhap.gc" class="ghi-chu" placeholder="Ghi chú người kiểm" aria-label="Ghi chú người kiểm" @keydown.enter="enter($event)" />
+        <UInput v-model="nhap.gc" class="ghi-chu" :placeholder="chu('rsfd.ghi_chu')" :aria-label="chu('rsfd.ghi_chu')" @keydown.enter="enter($event)" />
       </UTooltip>
-      <UTooltip text="Lưu" :kbds="PHIM_RA_SOAT.luu">
-        <UButton :icon="bieuTuong('save')" color="primary" :loading="dang" aria-label="Lưu" block @click="emit('luu', 'luu')" />
+      <UTooltip :text="chu('rsfd.luu')" :kbds="PHIM_RA_SOAT.luu">
+        <UButton :icon="bieuTuong('save')" color="primary" :loading="dang" :aria-label="chu('rsfd.luu')" block @click="emit('luu', 'luu')" />
       </UTooltip>
-      <UTooltip text="Lưu và sang dòng kế" :kbds="PHIM_RA_SOAT.luu_ke">
-        <UButton :icon="bieuTuong('arrow_forward')" color="neutral" variant="outline" :disabled="dang" aria-label="Lưu và sang dòng kế" block
+      <UTooltip :text="chu('rsfd.luu_ke')" :kbds="PHIM_RA_SOAT.luu_ke">
+        <UButton :icon="bieuTuong('arrow_forward')" color="neutral" variant="outline" :disabled="dang" :aria-label="chu('rsfd.luu_ke')" block
                  @click="emit('luu', 'ke')" />
       </UTooltip>
-      <UTooltip text="Thêm dòng chép">
-        <UButton :icon="bieuTuong('add')" color="neutral" variant="outline" :disabled="dang" aria-label="Thêm dòng chép" block
+      <UTooltip :text="chu('rsfd.them_dong_chep')">
+        <UButton :icon="bieuTuong('add')" color="neutral" variant="outline" :disabled="dang" :aria-label="chu('rsfd.them_dong_chep')" block
                  @click="emit('luu', 'them')" />
       </UTooltip>
     </div>
@@ -149,28 +149,28 @@ const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/m
 </template>
 
 <style scoped>
-.gtdd-form { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
-.hang { display: grid; gap: 8px; align-items: end; }
+.gtdd-form { padding: var(--gtdd-khoang-16); display: flex; flex-direction: column; gap: var(--gtdd-khoang-8); }
+.hang { display: grid; gap: var(--gtdd-khoang-8); align-items: end; }
 .o { min-width: 0; }
 /* ô đã có người sửa: chấm xanh cuối nhãn (tooltip: ai · lúc · giá trị cũ) */
 .nhan--sua { align-self: flex-start; max-width: 100%; }
-.nhan--sua::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-cham-sua);
+.nhan--sua::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: var(--gtdd-khoang-5); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-cham-sua);
   vertical-align: 1px; }
 /* ô nhập (UInput, ô có gợi ý OChon — UInputMenu) cao 34 px như nút ở hàng cuối */
-.o :deep(input), .ghi-chu :deep(input) { height: 34px; font-size: 14px; }
+.o :deep(input), .ghi-chu :deep(input) { height: 34px; font-size: var(--gtdd-co-chu-14); }
 .o .hoa :deep(input) { text-transform: uppercase; }
 /* Nam / Nữ và ba nút Trạng thái: giữ hình thanh chia ô như trước UToggleGroup (khung viền, vạch ngăn, góc vuông bên trong) — không có
    khung thì nút chưa chọn trông như chữ thường; chữ một dòng (máy tính bảng 1024 px: "Chưa kiểm" không xuống dòng) */
-.gioi-tinh { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); height: 34px; border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc); overflow: hidden; }
-.gioi-tinh :deep(button) { justify-content: center; min-width: 0; height: 32px; padding-inline: 2px; border-radius: 0; }
+.gioi-tinh { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); height: 34px; border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc); overflow: hidden; }
+.gioi-tinh :deep(button) { justify-content: center; min-width: 0; height: 32px; padding-inline: var(--gtdd-khoang-2); border-radius: 0; }
 /* minmax(0, …) + đệm ngang 2 px (01/12/2026, UX-6): ô K hẹp (khung form ở 1024 / 390 px) thì hai nút co lại, không cắt mất nút Nữ */
-.gioi-tinh :deep(button + button) { border-left: 1px solid var(--gtdd-vien); }
-.trang-thai { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 4px; border: 1px solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc); overflow: hidden;
+.gioi-tinh :deep(button + button) { border-left: var(--gtdd-khoang-1) solid var(--gtdd-vien); }
+.trang-thai { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: var(--gtdd-khoang-4); border: var(--gtdd-khoang-1) solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc); overflow: hidden;
   background: var(--gtdd-nen-trang-thai); }
-.trang-thai :deep(button) { justify-content: center; height: 38px; border-radius: 0; padding-inline: 4px; white-space: nowrap; }
-.trang-thai :deep(button + button) { border-left: 1px solid var(--gtdd-vien-trang-thai); }
+.trang-thai :deep(button) { justify-content: center; height: 38px; border-radius: 0; padding-inline: var(--gtdd-khoang-4); white-space: nowrap; }
+.trang-thai :deep(button + button) { border-left: var(--gtdd-khoang-1) solid var(--gtdd-vien-trang-thai); }
 /* khung overflow: hidden cắt viền tiêu điểm phía ngoài nút → vẽ viền vào trong để Tab bằng bàn phím vẫn thấy nút đang đứng */
-.gioi-tinh :deep(button:focus-visible), .trang-thai :deep(button:focus-visible) { outline: 2px solid var(--gtdd-chinh); outline-offset: -4px; }
-.cuoi { display: grid; grid-template-columns: 5fr 1fr 1fr 1fr; gap: 8px; align-items: center; }
+.gioi-tinh :deep(button:focus-visible), .trang-thai :deep(button:focus-visible) { outline: var(--gtdd-khoang-2) solid var(--gtdd-chinh); outline-offset: var(--gtdd-khoang-am-4); }
+.cuoi { display: grid; grid-template-columns: 5fr 1fr 1fr 1fr; gap: var(--gtdd-khoang-8); align-items: center; }
 .cuoi :deep(button) { height: 34px; }                /* ba nút cao bằng ô Ghi chú (34 px) — thẳng đáy cả hàng */
 </style>

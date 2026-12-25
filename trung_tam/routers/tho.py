@@ -834,7 +834,8 @@ def anh_ke_hoach(id_: int, sha256: str, request: Request, ai: NguoiHienTai = DAN
         f = _kho(request).mo(sha256)
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có ảnh này.') from None
-    return FileResponse(f, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
+    return FileResponse(f, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400',
+                        'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox'})  # #1033: ảnh inline không chạy script khi mở trực tiếp
 
 
 @router.post('/dia-ban/{id_}/ban-do/doc')

@@ -154,8 +154,8 @@ def test_may_tho_song_chet_theo_lan_dung_cuoi_khong_lo_ten_may(phien, may_khach,
     r = lui(1)
     assert r.json()['may_tho']['song'] is True and r.json()['may_tho']['nghe_luc']
     assert set(r.json()['may_tho']) == {'song', 'nghe_luc'} and 'BI-MAT' not in r.text      # người thường không thấy tên máy / khóa
-    assert lui(viec_ton.MT.PHUT_HOAT_DONG - 1).json()['may_tho']['song'] is True
-    r = lui(viec_ton.MT.PHUT_HOAT_DONG + 1)                                                    # không hỏi việc quá 10 phút: coi như tắt
+    assert lui(viec_ton.WORKER.PHUT_HOAT_DONG - 1).json()['may_tho']['song'] is True
+    r = lui(viec_ton.WORKER.PHUT_HOAT_DONG + 1)                                                    # không hỏi việc quá 10 phút: coi như tắt
     assert r.json()['may_tho']['song'] is False and r.json()['may_tho']['nghe_luc']
     # máy thợ đã thu hồi không tính
     lui(1)

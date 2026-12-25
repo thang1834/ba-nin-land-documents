@@ -1,8 +1,9 @@
 # Quét bảo mật/phụ thuộc hằng tuần (Walter chốt 16/12/2026).
 # CodeQL trên repo private cần GitHub Advanced Security (trả phí) nên KHÔNG dùng;
 # thay bằng bộ quét mã nguồn mở chạy được trên ubuntu hosted nhẹ:
-# gitleaks (bí mật trong lịch sử git), cargo audit (crate), pip-audit (pip),
-# npm audit (npm), Semgrep (mẫu mã Python/JS/TS — thay vai trò quét mã tĩnh của CodeQL).
+# gitleaks (bí mật trong lịch sử git), cargo audit (crate rust/ + vo_app/src-tauri),
+# pip-audit (pip), npm audit (ui/web + vo_app), Semgrep (mẫu mã Python/JS/TS gồm
+# vo_app/src — thay vai trò quét mã tĩnh của CodeQL). Phủ vo_app từ 25/12/2026 (#1347).
 # Chỉ lịch tuần + chạy tay, KHÔNG chặn PR (cổng gộp vẫn là Kiểm nhanh; Kiểm tổng chạy tay).
 # Lỗ hổng phụ thuộc cũng đã có trong job "Kiểm phụ thuộc" của kiem.yml — workflow này
 # chạy đều hằng tuần kể cả khi không chạy Kiểm tổng, để lỗ hổng mới công bố lộ sớm.
@@ -19,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   quet:
-    name: gitleaks + cargo/pip/npm audit + Semgrep
+    name: gitleaks + cargo/pip/npm audit (gồm vo_app) + Semgrep
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -41,6 +42,12 @@ jobs:
         with:
           token: ${{ github.token }}
           working-directory: rust
+      - name: crate vỏ desktop — lỗ hổng (cargo audit vo_app/src-tauri)
+        if: ${{ !cancelled() }}
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
+        with:
+          token: ${{ github.token }}
+          working-directory: vo_app/src-tauri
       - name: pip — lỗ hổng (pip-audit)
         if: ${{ !cancelled() }}
         run: |
@@ -51,13 +58,17 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: ui/web
         run: npm audit --audit-level=high
+      - name: npm vỏ desktop — lỗ hổng mức cao (npm audit vo_app)
+        if: ${{ !cancelled() }}
+        working-directory: vo_app
+        run: npm audit --audit-level=high
       - name: Semgrep — quét mã tĩnh Python/JS/TS (thay CodeQL)
         if: ${{ !cancelled() }}
         run: |
           pipx install semgrep==1.189.0
           semgrep scan --config p/python --config p/javascript --config p/typescript \
             --error --metrics=off --exclude node_modules --exclude rust/target \
-            trung_tam ui/web/src scripts
+            trung_tam ui/web/src vo_app/src scripts
       - name: Mở issue khi quét đỏ (lịch tuần)
         if: failure() && github.event_name == 'schedule'
         env:

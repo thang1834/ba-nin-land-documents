@@ -359,24 +359,18 @@ pub async fn xem_truoc(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     Ok(json_khong_luu(than))
 }
 
-/// `_tai`: Content-Disposition attachment, tên ASCII + filename* UTF-8. Tên có chữ người dùng gõ: bỏ dấu nháy / gạch chéo
-/// ngược / ký tự điều khiển khỏi `filename=` ASCII (#1033; `filename*` đã qua quote nên giữ nguyên tên).
+/// `_tai`: Content-Disposition qua `tep::dau_ten_file_du_phong` như bản Python `dau_ten_file`
+/// (#1033): `filename` ASCII bỏ dấu giữ chữ + bỏ dấu nháy / gạch chéo ngược / ký tự điều khiển
+/// (tên có chữ người dùng gõ), `filename*=UTF-8''` quote giữ nguyên tên; tên toàn ký tự bị lọc
+/// thì `filename` là `du_phong`.
 pub(super) fn tai(noi_dung: Vec<u8>, kieu: &str, ten: &str, du_phong: &str) -> TraLoi {
-    let ascii: String = ten
-        .chars()
-        .filter(|c| c.is_ascii() && !matches!(c, '"' | '\\') && !c.is_control())
-        .collect();
-    let ascii = if ascii.is_empty() { du_phong.to_string() } else { ascii };
     tra_tep(
         vec![
             ("content-type", kieu.to_string()),
             ("cache-control", KHONG_LUU.to_string()),
             (
                 "content-disposition",
-                format!(
-                    "attachment; filename=\"{ascii}\"; filename*=utf-8''{}",
-                    crate::tep::quote(ten, b"/")
-                ),
+                crate::tep::dau_ten_file_du_phong(ten, "attachment", du_phong),
             ),
         ],
         noi_dung,

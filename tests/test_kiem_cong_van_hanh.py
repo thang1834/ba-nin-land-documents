@@ -288,6 +288,12 @@ def test_1078_timer_on_early_is_error_off_right_approval_waiting_approve(tmp_pat
     assert _by_code(K.check_gates(root, {}, still_on, TODAY))["1078"]["trang_thai"] == "loi"
     disabled = _by_code(K.check_gates(root, {}, {"kho_timer": "disabled"}, TODAY))["1078"]
     assert disabled["trang_thai"] == "cho_nguoi" and "Walter duyệt" in disabled["viec_tay"]
+    # masked/masked-runtime: cai_van_hanh.sh giữ nguyên qua deploy — cổng phải nhận là tắt đúng chốt
+    # (không rơi vào "chưa khai"), việc tay bước cuối là unmask + chạy lại script, không enable thẳng.
+    for trang_thai in ("masked", "masked-runtime"):
+        masked = _by_code(K.check_gates(root, {}, {"kho_timer": trang_thai}, TODAY))["1078"]
+        assert masked["trang_thai"] == "cho_nguoi" and trang_thai in masked["chi_tiet"]
+        assert "systemctl unmask banin-kho-drive.timer" in masked["viec_tay"]
     clean = {"kho_timer": "enabled", "kho_dau_chet": 0}
     assert _by_code(K.check_gates(root, {}, clean, TODAY))["1078"]["trang_thai"] == "dat"
 

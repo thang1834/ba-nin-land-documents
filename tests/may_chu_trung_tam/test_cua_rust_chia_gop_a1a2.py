@@ -54,6 +54,10 @@ EP_CGC = PO + '/{po_ep}/chia-gop/chia'
 TUYEN = {('POST', '/api/v1/phien-ocr/{id}/chia-gop/chia')}      # test_cua_rust_ghi.py: tuyến này phủ ở file này — chuỗi BUOC
         # dưới đây khẳng định từng trả lời lỗi do bản Rust trả (mong = 'rust'), test_chia_201 khẳng định 201 cũng vậy
 MA_CHIA = re.compile(r'^\d{8}_\d{6}(_\d+)?$')
+# `lan_chia.luc` hiển thị `DD/MM/YYYY HH:MM` (chia_gop_ra_soat.gio_hien, độ phân giải phút):
+# hai lượt Python/Rust chạy tuần tự vắt qua ranh giới phút là lệch đúng một phút
+# (Kiểm tổng #757, run 51702289163: 08:50 vs 08:51) — GIO chỉ khớp giờ ISO có giây nên không phủ.
+LUC_PHUT = re.compile(r'\d{2}/\d{2}/\d{4} \d{2}:\d{2}')
 
 
 class May:
@@ -192,9 +196,12 @@ def test_chia_gop_a1a2_trung_ban_python(may):
 
 # ------------------------------------------------------------------------------------------------------------ test 2: chia thành công (so cấu trúc)
 def _chuan_chia(v):
-    """Bỏ `id`/`luc` theo giờ của lần chia (mã theo giây, giờ ISO) trước khi so."""
+    """Chuẩn hoá mã/giờ theo lúc chạy của lần chia trước khi so: mã theo giây, giờ ISO có giây
+    (GIO), và riêng trường `luc` hiển thị tới phút (`DD/MM/YYYY HH:MM`) — chỉ đúng trường đó,
+    chuỗi cùng định dạng ở trường khác vẫn so nguyên văn."""
     if isinstance(v, dict):
-        return {k: _chuan_chia(x) for k, x in v.items()}
+        return {k: ('GIỜ' if k == 'luc' and isinstance(x, str) and LUC_PHUT.fullmatch(x)
+                    else _chuan_chia(x)) for k, x in v.items()}
     if isinstance(v, list):
         return [_chuan_chia(x) for x in v]
     if isinstance(v, str):
@@ -206,6 +213,21 @@ def _chuan_chia(v):
 
 def _duong_chuan(d):
     return re.sub(r'/chia/\d{8}_\d{6}(_\d+)?/', '/chia/MA_CHIA/', d)
+
+
+def test_chuan_chia_chi_chuan_hoa_luc_phut():
+    """Flake Kiểm tổng #757: `lan_chia.luc` 08:50 (Python) vs 08:51 (Rust) vắt ranh giới phút
+    phải so bằng; mọi trường còn lại — kể cả chuỗi cùng định dạng ở khóa khác và `luc` sai
+    định dạng — vẫn so nguyên văn."""
+    a = {'lan_chia': {'id': '20261225_085059', 'luc': '25/12/2026 08:50', 'bang': 'ra_soat.xlsx',
+                       'nhan': '25/12/2026 08:50'}}
+    b = {'lan_chia': {'id': '20261225_085101', 'luc': '25/12/2026 08:51', 'bang': 'ra_soat.xlsx',
+                       'nhan': '25/12/2026 08:50'}}
+    assert _chuan_chia(a) == _chuan_chia(b)
+    b['lan_chia']['nhan'] = '25/12/2026 08:51'
+    assert _chuan_chia(a) != _chuan_chia(b), 'chuỗi giờ ở khóa khác không được chuẩn hoá'
+    assert _chuan_chia({'luc': '25/12/2026'}) == {'luc': '25/12/2026'}, 'luc sai định dạng giữ nguyên'
+    assert _chuan_chia({'luc': '2026-12-25T08:50:59'}) == {'luc': 'GIỜ'}, 'luc ISO có giây vẫn chuẩn hoá qua GIO'
 
 
 def _lan_chia(kh, h, po):

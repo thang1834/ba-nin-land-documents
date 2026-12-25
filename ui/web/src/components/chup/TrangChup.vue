@@ -91,9 +91,9 @@ watch(() => web.canDangNhap, het => { if (het) tinhTrang.value = 'can_ma' })
       <USkeleton v-for="i in 3" :key="i" class="h-24 w-full" />
     </div>
     <UEmpty v-else-if="tinhTrang === 'can_ma'" :icon="bieuTuong('smartphone')" title="Quét mã trên máy tính"
-            description="Trang Tiếp nhận hoặc Nhập đơn → Ghép điện thoại, quét mã bằng camera." variant="naked" class="min-h-[60vh]" />
+            description="Trang Tiếp nhận hoặc Nhập đơn → Ghép điện thoại, quét mã bằng camera." variant="naked" class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu)]" />
     <UEmpty v-else-if="tinhTrang === 'loi'" :icon="bieuTuong('error')" title="Không mở được" :description="loi" variant="naked"
-            class="min-h-[60vh]" />
+            class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu)]" />
     <template v-else-if="diaBan !== null">
       <UTabs v-model="muc" :items="CAC_MUC" :content="false" class="w-full" />
       <MucHoSo v-if="muc === 'ho_so'" :dia-ban="diaBan" />
@@ -106,12 +106,12 @@ watch(() => web.canDangNhap, het => { if (het) tinhTrang.value = 'can_ma' })
 
 <style scoped>
 /* Đệm cộng vùng an toàn (trang bật viewport-fit=cover lúc mở — chup.ts batPhuVungAnToan): tai thỏ, góc bo, vạch Home không che đầu trang / nút cuối trang */
-.chup { display: flex; flex-direction: column; gap: 12px; max-width: 520px; min-height: 100dvh; margin: 0 auto;
-  padding: calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom))
-    max(16px, env(safe-area-inset-left));
+.chup { display: flex; flex-direction: column; gap: var(--gtdd-khoang-12); max-width: var(--gtdd-trang-chup-rong-toi-da); min-height: var(--gtdd-trang-chup-cao-toi-thieu); margin: 0 auto;
+  padding: calc(var(--gtdd-khoang-12) + env(safe-area-inset-top)) max(var(--gtdd-khoang-16), env(safe-area-inset-right)) calc(var(--gtdd-khoang-24) + env(safe-area-inset-bottom))
+    max(var(--gtdd-khoang-16), env(safe-area-inset-left));
   background: var(--ui-bg); }
-.chup__dau { display: flex; align-items: center; gap: 8px; }
+.chup__dau { display: flex; align-items: center; gap: var(--gtdd-khoang-8); }
 :deep(button) { touch-action: manipulation; user-select: none; }
 /* Ô nhập của trang điện thoại ≥ 16 px: nhỏ hơn thì iOS tự phóng to trang khi chạm vào ô (UInput / USelect cỡ lg là 14 px) */
-:deep(input), :deep(select), :deep(textarea) { font-size: 16px; }
+:deep(input), :deep(select), :deep(textarea) { font-size: var(--gtdd-co-chu-16); }
 </style>

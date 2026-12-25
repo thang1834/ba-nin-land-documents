@@ -8,6 +8,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import type { BoBd, ThuocTinh } from './ban-do/ban-do-leaflet'
 import { IN_LAI, TRANG_THAI_DON, useTuLuuQuyChu, type DichQuyChu, type KetQuaDongBo, type KetQuaHangLoat, type SheetDrive } from './ban-do/tu-luu-quy-chu'
 import { thongBao } from '../../api/thong-bao'
+import { chuTrenMau } from './mau-chip'
 import { LoiApi } from '../../api/client'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
@@ -270,7 +271,7 @@ async function chuyenHangLoat() {
     <template v-if="phuRieng && props.phuRieng && bo?.phu">
       <div class="flex items-center justify-between gap-2">
         <h4 class="text-lg font-semibold">Tờ {{ props.phuRieng.to }} · thửa {{ props.phuRieng.so_thua !== '' ? props.phuRieng.so_thua : '(không số)' }}
-          <span class="tt-chip" :style="{ background: bo.phu.mau }">chỉ có ở {{ bo.phu.ten }}</span></h4>
+          <span class="tt-chip" :style="{ background: bo.phu.mau, color: chuTrenMau(bo.phu.mau) }">chỉ có ở {{ bo.phu.ten }}</span></h4>
         <UTooltip text="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)">
           <UButton :to="googleMaps(props.phuRieng)" target="_blank" :icon="bieuTuong('location_on')" color="neutral" variant="ghost" aria-label="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)" />
         </UTooltip>
@@ -290,7 +291,7 @@ async function chuyenHangLoat() {
     <template v-else>
       <div class="flex items-center justify-between gap-2">
         <h4 class="text-lg font-semibold">Tờ {{ p.to }} · thửa {{ p.so_thua !== '' ? p.so_thua : '(không số)' }}
-          <span class="tt-chip" :style="{ background: p.mau }">{{ p.trang_thai }}</span>
+          <span class="tt-chip" :style="{ background: p.mau, color: chuTrenMau(p.mau) }">{{ p.trang_thai }}</span>
           <span v-if="chipDon" class="tt-chip tt-chip-don">Đơn: {{ chipDon }}</span></h4>
         <UTooltip text="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)">
           <UButton :to="googleMaps(p)" target="_blank" :icon="bieuTuong('location_on')" color="neutral" variant="ghost" aria-label="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)" />
@@ -476,26 +477,26 @@ async function chuyenHangLoat() {
 
 <style scoped>
 .tt-chip-don { background: var(--gtdd-nen-chip-don); }
-.tt-hang-loat { max-height: 40vh; overflow-y: auto; }
+.tt-hang-loat { max-height: var(--gtdd-hang-loat-cao-toi-da); overflow-y: auto; }
 .tt-dong-chon { align-items: center; }
-.tt-chip { display: inline-block; padding: 2px 10px; border-radius: var(--gtdd-bo-goc-vien); color: var(--gtdd-chu-tren-mau); font-size: 12px; font-weight: 500; vertical-align: middle; }
-.tt-dong { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--gtdd-vien-nhat); font-size: 13px; }
+.tt-chip { display: inline-block; padding: var(--gtdd-khoang-2) var(--gtdd-khoang-10); border-radius: var(--gtdd-bo-goc-vien); color: var(--gtdd-chu-tren-mau); font-size: var(--gtdd-co-chu-12); font-weight: 500; vertical-align: middle; }
+.tt-dong { display: flex; justify-content: space-between; gap: var(--gtdd-khoang-10); padding: var(--gtdd-khoang-5) 0; border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-vien-nhat); font-size: var(--gtdd-co-chu-13); }
 .tt-dong:last-child { border-bottom: none; }
 .tt-dong span { color: var(--gtdd-chu-phu); flex: none; }
 .tt-chep { cursor: pointer; }
 .tt-chep:hover { background: var(--ui-bg-muted, var(--gtdd-nen-phu)); }
 .tt-dong b { font-weight: 500; color: var(--gtdd-chu); text-align: right; word-break: break-word; }
-.tt-khoi { font-size: 12px; font-weight: 600; color: var(--gtdd-chu-phu); text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 4px; }
+.tt-khoi { font-size: var(--gtdd-co-chu-12); font-weight: 600; color: var(--gtdd-chu-phu); text-transform: uppercase; letter-spacing: .06em; margin: var(--gtdd-khoang-14) 0 var(--gtdd-khoang-4); }
 .tt-khoi .kc { color: var(--gtdd-do-loi); }
 .tt-khoi .sk { color: var(--gtdd-chu-canh-vang); }
-.tt-2c { width: 100%; border-collapse: collapse; font-size: 13px; }
-.tt-2c th { text-align: right; font-weight: 600; padding: 5px 4px; border-bottom: 1px solid var(--gtdd-vien); }
-.tt-2c td { padding: 5px 4px; border-bottom: 1px solid var(--gtdd-vien-nhat); text-align: right; word-break: break-word; }
+.tt-2c { width: 100%; border-collapse: collapse; font-size: var(--gtdd-co-chu-13); }
+.tt-2c th { text-align: right; font-weight: 600; padding: var(--gtdd-khoang-5) var(--gtdd-khoang-4); border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-vien); }
+.tt-2c td { padding: var(--gtdd-khoang-5) var(--gtdd-khoang-4); border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-vien-nhat); text-align: right; word-break: break-word; }
 .tt-2c td:first-child { color: var(--gtdd-chu-phu); text-align: left; }
 .tt-2c td.khac { background: var(--gtdd-nen-khac); font-weight: 600; }
-.tt-trong { text-align: center; color: var(--gtdd-chu-phu); font-size: 14px; padding: 22px 8px; }
-.tt-trong .bt { display: block; margin: 0 auto 8px; width: 34px; height: 34px; color: var(--ui-text-dimmed); }
-.tt-phu { font-size: 12px; color: var(--gtdd-chu-phu); margin-top: 4px; }
-.tt-hoi { display: inline-flex; width: 16px; height: 16px; border-radius: var(--gtdd-bo-goc-tron); border: 1px solid var(--gtdd-vien-nhan); color: var(--gtdd-chu-phu); font-size: 12px;
+.tt-trong { text-align: center; color: var(--gtdd-chu-phu); font-size: var(--gtdd-co-chu-14); padding: var(--gtdd-khoang-22) var(--gtdd-khoang-8); }
+.tt-trong .bt { display: block; margin: 0 auto var(--gtdd-khoang-8); width: 34px; height: 34px; color: var(--ui-text-dimmed); }
+.tt-phu { font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); margin-top: var(--gtdd-khoang-4); }
+.tt-hoi { display: inline-flex; width: 16px; height: 16px; border-radius: var(--gtdd-bo-goc-tron); border: var(--gtdd-khoang-1) solid var(--gtdd-vien-nhan); color: var(--gtdd-chu-phu); font-size: var(--gtdd-co-chu-12);
   align-items: center; justify-content: center; cursor: help; }
 </style>

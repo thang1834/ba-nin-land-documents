@@ -72,6 +72,6 @@ watch(() => props.dong.length, async () => {
 <style scoped>
 .gtdd-log__mo::before { content: '▸ '; color: var(--gtdd-log-mo); }
 .gtdd-log__mo[data-state="open"]::before { content: '▾ '; }
-.page { display: block; padding-left: 22px; color: var(--gtdd-log-chay); }
+.page { display: block; padding-left: var(--gtdd-khoang-22); color: var(--gtdd-log-chay); }
 .page.err { color: var(--gtdd-log-loi); }
 </style>

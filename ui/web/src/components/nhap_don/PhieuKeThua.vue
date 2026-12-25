@@ -114,7 +114,7 @@ defineExpose({ datLai })
         <section class="flex flex-col gap-2">
           <h3 class="text-sm font-medium">In phiếu trắng</h3>
           <div class="flex flex-wrap items-end gap-3">
-            <UFormField label="Họ tên chủ" class="min-w-[220px] flex-1" hint="Trống: để dòng chấm">
+            <UFormField label="Họ tên chủ" class="min-w-[var(--gtdd-o-chu-phieu-ke-thua-rong-toi-thieu)] flex-1" hint="Trống: để dòng chấm">
               <UInput v-model="ten" placeholder="Viết tay trên phiếu" class="w-full" />
             </UFormField>
             <UFormField label="Số trang" :hint="`${soDong(than().so_trang)} dòng`">

@@ -15,6 +15,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import Metric from '../chung/Metric.vue'
 import TabQuyDoiTo from './TabQuyDoiTo.vue'
@@ -23,7 +24,8 @@ import { demTo, docDayTo, ganThon, LOC, locTo, thanGuiTo, type DongTo, type LocT
 const props = defineProps<{ capXa?: string }>()
 const emit = defineEmits<{ doi: [] }>()
 
-const TABS = [{ label: 'Bảng tờ', value: 'bang', slot: 'bang' as const }, { label: 'Quy đổi tờ', value: 'quy_doi', slot: 'quy_doi' as const }]
+const TABS = computed(() => [{ label: chu('qtto.tab_bang'), value: 'bang', slot: 'bang' as const },
+  { label: chu('qtto.tab_quy_doi'), value: 'quy_doi', slot: 'quy_doi' as const }])
 const tab = ref('bang')
 
 const ds = ref<DongTo[]>([])
@@ -43,7 +45,7 @@ async function nap() {
     nhan(await qt.get<{ dong: DongTo[]; thon: string[] }>('/to'))
     daNap.value = true
   } catch (e) {
-    loiNap.value = e instanceof LoiApi ? e.loi : 'Không đọc được bảng tờ bản đồ.'
+    loiNap.value = e instanceof LoiApi ? e.loi : chu('qtto.loi_nap')
   }
 }
 onMounted(nap)
@@ -54,13 +56,13 @@ const dongHien = computed(() => {
   return ds.value.filter(d => hien.has(d.to))
 })
 const tn = computed(() => chuThonNho(props.capXa))       // 'thôn' / 'TDP' theo cấp địa bàn đang làm (27/11/2026)
-const luaChonLoc = computed(() => LOC.map(l => ({ label: `${l.nhan.replace('thôn', tn.value)} (${dem.value[l.ma]})`, value: l.ma })))
+const luaChonLoc = computed(() => LOC.map(l => ({ label: `${chu(l.khoa, { thon: tn.value })} (${dem.value[l.ma]})`, value: l.ma })))
 // bảng dùng chung (13/11/2026): STT, sắp xếp, phân trang (thay cuộn ảo); ô Lọc / Tìm của mục giữ nguyên nên tắt ô tìm của bảng
 const COT = computed<Cot<DongTo>[]>(() => [
-  { khoa: 'to', nhan: 'Tờ' },
+  { khoa: 'to', nhan: chu('qtto.cot_to') },
   { khoa: 'thon', nhan: chuThon(props.capXa), giaTri: d => d.thon.join(', '), lop: 'whitespace-normal' },
-  { khoa: 'bo', nhan: 'Bản đồ đã đọc', giaTri: d => d.bo.join(', ') },
-  { khoa: 'tu', nhan: 'Tờ trên GCN cũ', giaTri: d => d.tu.join(' · '), lop: 'whitespace-normal' },
+  { khoa: 'bo', nhan: chu('qtto.cot_bo'), giaTri: d => d.bo.join(', ') },
+  { khoa: 'tu', nhan: chu('qtto.cot_tu'), giaTri: d => d.tu.join(' · '), lop: 'whitespace-normal' },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ])
 
@@ -95,7 +97,7 @@ const luu = useHanhDong(async () => {
     throw e
   }
   hop.value = null
-  thongBao(h.to !== null ? `Đã lưu ${tn.value} của tờ ${h.to}.` : `Đã thêm ${cacTo.length} tờ.`, 'success')
+  thongBao(h.to !== null ? chu('qtto.da_luu', { thon: tn.value, to: h.to }) : chu('qtto.da_them', { so: cacTo.length }), 'success')
   emit('doi')
 })
 /** Bảng quy đổi vừa lưu: cột Tờ trên GCN cũ đổi theo — đọc lại bảng tờ. */
@@ -112,59 +114,59 @@ function sauQuyDoi() {
         <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
         <template v-if="daNap">
           <div class="flex flex-wrap gap-3">
-            <Metric nhan="Tờ bản đồ" :gia-tri="dem.tat_ca" />
-            <Metric :nhan="`Đã gán ${tn}`" :gia-tri="dem.da_gan" />
-            <Metric :nhan="`Chưa gán ${tn}`" :gia-tri="dem.chua_gan" :goi-y="`Thửa của tờ này không tính vào ${tn} nào`" />
-            <Metric :nhan="`Tờ chung nhiều ${tn}`" :gia-tri="dem.chung" :goi-y="`Thửa của tờ chung tính cho mọi ${tn} có tờ đó`" />
-            <Metric nhan="Chưa đọc bản đồ" :gia-tri="dem.chua_doc" :goi-y="`Đã gán ${tn}, chưa đọc bản đồ`" />
+            <Metric :nhan="chu('qtto.metric_to')" :gia-tri="dem.tat_ca" />
+            <Metric :nhan="chu('qtto.metric_da_gan', { thon: tn })" :gia-tri="dem.da_gan" />
+            <Metric :nhan="chu('qtto.loc_chua_gan', { thon: tn })" :gia-tri="dem.chua_gan" :goi-y="chu('qtto.metric_chua_gan_goi_y', { thon: tn })" />
+            <Metric :nhan="chu('qtto.loc_chung', { thon: tn })" :gia-tri="dem.chung" :goi-y="chu('qtto.metric_chung_goi_y', { thon: tn })" />
+            <Metric :nhan="chu('qtto.metric_chua_doc')" :gia-tri="dem.chua_doc" :goi-y="chu('qtto.metric_chua_doc_goi_y', { thon: tn })" />
           </div>
           <UAlert v-if="!thon.length" color="neutral" variant="subtle"
-                  :description="`Chưa có ${tn} nào — khai ${tn} ở mục Thôn / TDP trước.`" />
+                  :description="chu('qtto.chua_co_thon', { thon: tn })" />
           <div class="flex flex-wrap items-end gap-2">
-            <UFormField label="Lọc"><USelect v-model="loc" :items="luaChonLoc" class="w-56" /></UFormField>
-            <UFormField label="Tìm" class="min-w-48 flex-1">
-              <UInput v-model="tim" :icon="bieuTuong('search')" :placeholder="`Số tờ, tên ${tn}, tờ cũ`" class="w-full" />
+            <UFormField :label="chu('qtto.loc')"><USelect v-model="loc" :items="luaChonLoc" class="w-56" /></UFormField>
+            <UFormField :label="chu('qtto.tim')" class="min-w-48 flex-1">
+              <UInput v-model="tim" :icon="bieuTuong('search')" :placeholder="chu('qtto.tim_ph', { thon: tn })" class="w-full" />
             </UFormField>
           </div>
-          <BangDuLieu :cot="COT" :dong="dongHien" khoa-dong="to" :nhan-dong="d => `tờ ${d.to}`" khong-tim nho-loc="quan_tri_to" cao="max(320px, calc(100vh - 430px))">
+          <BangDuLieu :cot="COT" :dong="dongHien" khoa-dong="to" :nhan-dong="d => chu('qtto.nhan_dong', { to: d.to })" khong-tim nho-loc="quan_tri_to" cao="max(320px, calc(100vh - 430px))">
             <template #o-to="{ dong }"><span class="font-medium tabular-nums">{{ dong.to }}</span></template>
             <template #o-thon="{ dong }">
               <div v-if="dong.thon.length" class="flex flex-wrap gap-1">
                 <UBadge v-for="t in dong.thon" :key="t" :label="t" color="neutral" variant="subtle" size="sm" />
               </div>
-              <span v-else class="text-[var(--gtdd-chu-phu)]">Chưa gán</span>
+              <span v-else class="text-[var(--gtdd-chu-phu)]">{{ chu('qtto.chua_gan') }}</span>
             </template>
             <template #o-bo="{ dong }">
               <span v-if="dong.bo.length">{{ dong.bo.join(', ') }}</span>
-              <UBadge v-else label="Chưa đọc" color="neutral" variant="outline" size="sm" />
+              <UBadge v-else :label="chu('qtto.chua_doc')" color="neutral" variant="outline" size="sm" />
             </template>
             <template #o-tu="{ dong }"><span class="text-[var(--gtdd-chu-phu)]">{{ dong.tu.join(' · ') }}</span></template>
             <template #o-thao_tac="{ dong }">
               <div class="flex justify-end">
-                <UButton :label="`Gán ${tn}`" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="!thon.length"
-                         :aria-label="`Gán ${tn} cho tờ ${dong.to}`" @click="moGan(dong)" />
+                <UButton :label="chu('qtto.gan', { thon: tn })" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="!thon.length"
+                         :aria-label="chu('qtto.aria_gan', { thon: tn, to: dong.to })" @click="moGan(dong)" />
               </div>
             </template>
-            <template #trong><UEmpty :icon="bieuTuong('inbox')" title="Không có tờ nào khớp." variant="naked" size="sm" /></template>
+            <template #trong><UEmpty :icon="bieuTuong('inbox')" :title="chu('qtto.trong')" variant="naked" size="sm" /></template>
             <template #cong-cu>
-              <UTooltip text="Thêm tờ">
-                <UButton :icon="bieuTuong('add')" color="primary" size="sm" aria-label="Thêm tờ" :disabled="!thon.length" @click="moThem" />
+              <UTooltip :text="chu('qtto.them_to')">
+                <UButton :icon="bieuTuong('add')" color="primary" size="sm" :aria-label="chu('qtto.them_to')" :disabled="!thon.length" @click="moThem" />
               </UTooltip>
             </template>
           </BangDuLieu>
           <p class="text-sm text-[var(--gtdd-chu-phu)]">
-            Đang hiện {{ dongHien.length }} / {{ dem.tat_ca }} tờ.
+            {{ chu('qtto.dang_hien', { hien: dongHien.length, tong: dem.tat_ca }) }}
           </p>
         </template>
 
-        <UModal v-model:open="mo" :title="hop?.to != null ? `Gán ${tn} cho tờ ${hop.to}` : 'Thêm tờ'" :ui="{ content: 'max-w-md' }">
+        <UModal v-model:open="mo" :title="hop?.to != null ? chu('qtto.aria_gan', { thon: tn, to: hop.to }) : chu('qtto.them_to')" :ui="{ content: 'max-w-md' }">
           <template #body>
             <div v-if="hop" class="flex flex-col gap-3">
-              <UFormField v-if="hop.to === null" label="Số tờ"
-                          :error="toCuaHop.loi.length ? `Không đọc được: ${toCuaHop.loi.join(', ')}` : undefined">
+              <UFormField v-if="hop.to === null" :label="chu('qtto.so_to')"
+                          :error="toCuaHop.loi.length ? chu('qtto.loi_doc', { loi: toCuaHop.loi.join(', ') }) : undefined">
                 <UInput v-model="hop.chuoi" placeholder="251, 260-262" class="w-full" />
               </UFormField>
-              <UFormField :label="`${chuThon(capXa)} có tờ này`">
+              <UFormField :label="chu('qtto.thon_co_to', { thon: chuThon(capXa) })">
                 <UCheckboxGroup v-model="hop.thon" :items="thon" class="gtdd-qt-o-tich" />
               </UFormField>
               <UAlert v-if="loiHop" color="error" variant="subtle" :description="loiHop" />
@@ -172,8 +174,8 @@ function sauQuyDoi() {
           </template>
           <template #footer>
             <div class="flex w-full gap-2">
-              <UButton label="Lưu" color="primary" class="flex-1 justify-center" :disabled="khoaLuu" :loading="luu.dang.value" @click="luu.chay()" />
-              <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="hop = null" />
+              <UButton :label="chu('qtto.luu')" color="primary" class="flex-1 justify-center" :disabled="khoaLuu" :loading="luu.dang.value" @click="luu.chay()" />
+              <UButton :label="chu('chung.huy')" color="neutral" variant="outline" class="flex-1 justify-center" @click="hop = null" />
             </div>
           </template>
         </UModal>
@@ -184,5 +186,5 @@ function sauQuyDoi() {
 </template>
 
 <style scoped>
-.gtdd-qt-o-tich :deep(fieldset) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.gtdd-qt-o-tich :deep(fieldset) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gtdd-khoang-8) var(--gtdd-khoang-16); }
 </style>

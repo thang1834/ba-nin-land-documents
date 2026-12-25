@@ -169,11 +169,24 @@ fn tuy_chon(gio: DateTime) -> SimpleFileOptions {
 }
 
 fn phan(t: &Path, dau: Option<String>) -> Kq<Phan> {
-    let b = std::fs::read(t).or_else(|_| nhuong("không đọc lại được tệp ZIP tạm"))?;
+    // #1029: như goi_ma.sha256_tep — băm theo khúc 1 MiB, không đọc trọn ZIP tách
+    // (python_*.zip vài trăm MB, trần gói giải nén 2 GiB) vào RAM chỉ để lấy sha256 + cỡ.
+    let mut f = File::open(t).or_else(|_| nhuong("không đọc lại được tệp ZIP tạm"))?;
+    let mut h = Sha256::new();
+    let mut co = 0u64;
+    let mut khoi = vec![0u8; 1 << 20];
+    loop {
+        let n = f.read(&mut khoi).or_else(|_| nhuong("không đọc lại được tệp ZIP tạm"))?;
+        if n == 0 {
+            break;
+        }
+        co += n as u64;
+        h.update(khoi.get(..n).unwrap_or_default());
+    }
     Ok(Phan {
         tep: t.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default(),
-        sha256: sha_hex(&b),
-        co: b.len() as u64,
+        sha256: hex(&h.finalize()),
+        co,
         dau,
     })
 }
@@ -195,8 +208,8 @@ pub fn tach_goi(zip_goc: &str, ra: &Path) -> Kq<MoTa> {
         if !raw.is_ascii() && (f.flags().as_u16() & 0x0800 == 0 || std::str::from_utf8(raw).is_err()) {
             return nhuong("tên mục ZIP không phải UTF-8 có cờ");
         }
-        tong += f.size();
-        nen += f.compressed_size();
+        tong = tong.saturating_add(f.size()); // header zip64 cỡ gần u64::MAX không tràn vòng qua trần
+        nen = nen.saturating_add(f.compressed_size());
         let goc = f.name().or_else(|_| nhuong("tên mục ZIP lạ"))?.to_string();
         // #1029: như goi_ma.tach_goi — symlink (mode ở 16 bit cao external_attr, kể cả ZIP nén
         // trên Windows) và tên trùng không phân biệt hoa/thường bị từ chối trước khi ghi tệp tách nào.
@@ -359,4 +372,28 @@ pub fn tach_goi(zip_goc: &str, ra: &Path) -> Kq<MoTa> {
             Some(phan(&tep_rust, Some(dau_rust))?)
         },
     })
+}
+
+#[cfg(test)]
+mod kiem {
+    use super::*;
+
+    #[test]
+    fn phan_bam_theo_khuc_khong_doc_tron_tep() {
+        // #1029: tệp lớn hơn khúc 1 MiB — sha256/cỡ/tên/dấu như băm trọn tệp,
+        // tệp thiếu vẫn nhường đúng câu cũ.
+        let thu = std::env::temp_dir().join(format!("banin-1029-tiep-{}", std::process::id()));
+        std::fs::create_dir_all(&thu).unwrap();
+        let tep = thu.join("python_abc.zip");
+        let nd: Vec<u8> = (0..(2 * (1 << 20) + 123)).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&tep, &nd).unwrap();
+        let p = phan(&tep, Some("dau".into())).unwrap();
+        assert_eq!(p.tep, "python_abc.zip");
+        assert_eq!(p.sha256, sha_hex(&nd));
+        assert_eq!(p.co, nd.len() as u64);
+        assert_eq!(p.dau.as_deref(), Some("dau"));
+        let loi = phan(&thu.join("khong-co.zip"), None).unwrap_err();
+        assert!(matches!(loi, Dung::Nhuong(c) if c == "không đọc lại được tệp ZIP tạm"));
+        let _ = std::fs::remove_dir_all(&thu);
+    }
 }

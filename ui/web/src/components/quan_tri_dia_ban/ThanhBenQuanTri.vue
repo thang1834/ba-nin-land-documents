@@ -5,6 +5,7 @@
 // kể cả bấm mục đang mở.
 import type { NavigationMenuItem } from '@nuxt/ui'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 
 // anTen: trong ngăn trượt màn hẹp, tiêu đề ngăn đã là "Quản trị" nên bỏ khối tên trùng
 defineProps<{ menu: NavigationMenuItem[]; chayWeb: string; anTen?: boolean }>()
@@ -20,24 +21,24 @@ function bam(e: MouseEvent) {
     <div v-if="!anTen" class="gtdd-qtb__ten">
       <UIcon :name="bieuTuong('admin_panel_settings')" class="size-6" />
       <div>
-        <div class="text-sm font-semibold leading-tight">Quản trị</div>
-        <div class="text-xs text-[var(--gtdd-chu-phu)]">Bá Nin · quản trị viên</div>
+        <div class="text-sm font-semibold leading-tight">{{ chu('qtb.quan_tri') }}</div>
+        <div class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('qtb.quan_tri_vien') }}</div>
       </div>
     </div>
     <UNavigationMenu orientation="vertical" :items="menu" color="neutral" />
     <div class="mt-auto flex flex-col gap-2">
-      <div v-if="chayWeb" class="gtdd-qtb__chay" role="status">Đang chạy: {{ chayWeb }}</div>
+      <div v-if="chayWeb" class="gtdd-qtb__chay" role="status">{{ chu('qtb.dang_chay', { viec: chayWeb }) }}</div>
       <USeparator />
       <!-- 28/11/2026, người dùng "bỏ text đi": chỉ mũi tên, tên ở tooltip / aria-label -->
-      <UTooltip text="Về chương trình">
-        <UButton :icon="bieuTuong('arrow_back')" to="/" color="neutral" variant="ghost" class="self-start" aria-label="Về chương trình" />
+      <UTooltip :text="chu('qtb.ve_chuong_trinh')">
+        <UButton :icon="bieuTuong('arrow_back')" to="/" color="neutral" variant="ghost" class="self-start" :aria-label="chu('qtb.ve_chuong_trinh')" />
       </UTooltip>
     </div>
   </div>
 </template>
 
 <style scoped>
-.gtdd-qtb { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; }
-.gtdd-qtb__ten { display: flex; align-items: center; gap: 10px; padding: 2px 8px 10px; border-bottom: 1px solid var(--gtdd-thanh-ben-vien); }
-.gtdd-qtb__chay { padding: 6px 10px; border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-dang-chay); font-size: 13px; }
+.gtdd-qtb { display: flex; flex: 1; flex-direction: column; gap: var(--gtdd-khoang-12); min-height: 0; }
+.gtdd-qtb__ten { display: flex; align-items: center; gap: var(--gtdd-khoang-10); padding: var(--gtdd-khoang-2) var(--gtdd-khoang-8) var(--gtdd-khoang-10); border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-thanh-ben-vien); }
+.gtdd-qtb__chay { padding: var(--gtdd-khoang-6) var(--gtdd-khoang-10); border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-dang-chay); font-size: var(--gtdd-co-chu-13); }
 </style>

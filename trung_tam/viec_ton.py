@@ -18,19 +18,19 @@ from datetime import timedelta
 
 from sqlalchemy import func, select, text
 
-from trung_tam import bo_chay
-from trung_tam import may_tho as MT
-from trung_tam import mo_hinh as M
-from trung_tam import ra_soat as RS
-from trung_tam import so_nen
-from trung_tam import tiep_nhan as TN
-from trung_tam import viec as V
-from trung_tam.routers.tien_do_bao_cao_ngay import LOAI_VIEC_SHEET
+from trung_tam import bo_chay as RUNNER
+from trung_tam import may_tho as WORKER
+from trung_tam import mo_hinh as MODELS
+from trung_tam import ra_soat as REVIEW
+from trung_tam import so_nen as BACKGROUND
+from trung_tam import tiep_nhan as INTAKE
+from trung_tam import viec as JOBS
+from trung_tam.routers.tien_do_bao_cao_ngay import LOAI_VIEC_SHEET as SHEET_JOB_TYPE
 
 INTAKE_BACKLOG_DAYS = 3                  # hồ sơ Tiếp nhận nhận từ chừng này ngày trước mà chưa chuyển vào OCR: tính là tồn
-BACKGROUND_JOB_TYPES = (so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA, TN.LOAI_VIEC_GT, LOAI_VIEC_SHEET, TN.LOAI_VIEC_XOA_ANH, *V.LOAI_ANH)     # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)
+BACKGROUND_JOB_TYPES = (BACKGROUND.LOAI_VIEC, INTAKE.LOAI_VIEC_BIA, INTAKE.LOAI_VIEC_GT, SHEET_JOB_TYPE, INTAKE.LOAI_VIEC_XOA_ANH, *JOBS.LOAI_ANH)     # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)
 MAX_MY_JOBS = 5
-UNCONVERTED_STATUSES = ('dang_chup', *TN.CHO)
+UNCONVERTED_STATUSES = ('dang_chup', *INTAKE.CHO)
 # Mã hồ sơ của các báo cáo chưa đánh dấu bàn giao (kiem.ho_so {mã: …}); chỉ lấy khóa, không kéo cả `kiem`
 _PENDING_REPORT_CODES = text("""
     SELECT bc.id, k.ma
@@ -42,33 +42,33 @@ _PENDING_REPORT_CODES = text("""
 
 def _worker_status(session):
     last_seen, alive = session.execute(
-        select(func.max(M.ThietBi.dung_cuoi_luc), func.max(M.ThietBi.dung_cuoi_luc) >= func.now() - timedelta(minutes=MT.PHUT_HOAT_DONG))
-        .where(M.ThietBi.loai == 'tho', M.ThietBi.thu_hoi_luc.is_(None))).one()
+        select(func.max(MODELS.ThietBi.dung_cuoi_luc), func.max(MODELS.ThietBi.dung_cuoi_luc) >= func.now() - timedelta(minutes=WORKER.PHUT_HOAT_DONG))
+        .where(MODELS.ThietBi.loai == 'tho', MODELS.ThietBi.thu_hoi_luc.is_(None))).one()
     return {'song': bool(alive), 'nghe_luc': last_seen.isoformat() if last_seen else None}
 
 
 def _jobs(session, locality_id, user_id):
-    open_jobs = session.execute(select(M.Viec.id, M.Viec.loai, M.Viec.trang_thai, M.Viec.tien_do, M.Viec.nguoi_tao_id)
-                       .where(M.Viec.dia_ban_id == locality_id, M.Viec.trang_thai.in_(V.DANG_MO), M.Viec.loai.notin_(BACKGROUND_JOB_TYPES))
-                       .order_by(M.Viec.id.desc())).all()
+    open_jobs = session.execute(select(MODELS.Viec.id, MODELS.Viec.loai, MODELS.Viec.trang_thai, MODELS.Viec.tien_do, MODELS.Viec.nguoi_tao_id)
+                       .where(MODELS.Viec.dia_ban_id == locality_id, MODELS.Viec.trang_thai.in_(JOBS.DANG_MO), MODELS.Viec.loai.notin_(BACKGROUND_JOB_TYPES))
+                       .order_by(MODELS.Viec.id.desc())).all()
     mine = [{'id': job.id, 'loai': job.loai, 'trang_thai': job.trang_thai, 'tien_do': job.tien_do} for job in open_jobs if job.nguoi_tao_id == user_id]
-    waiting_images = session.execute(select(func.count()).select_from(M.Viec).where(
-        M.Viec.dia_ban_id == locality_id, M.Viec.trang_thai == 'cho', M.Viec.loai.in_(V.LOAI_ANH_MAY_THO))).scalar()
+    waiting_images = session.execute(select(func.count()).select_from(MODELS.Viec).where(
+        MODELS.Viec.dia_ban_id == locality_id, MODELS.Viec.trang_thai == 'cho', MODELS.Viec.loai.in_(JOBS.LOAI_ANH_MAY_THO))).scalar()
     return {'cho': sum(1 for job in open_jobs if job.trang_thai == 'cho'), 'dang_lam': sum(1 for job in open_jobs if job.trang_thai == 'dang_lam'),
             'so_cua_toi': len(mine), 'cua_toi': mine[:MAX_MY_JOBS], 'anh_cho': waiting_images}       # số đếm đủ; danh sách chỉ MAX_MY_JOBS việc mới nhất
 
 
 def _intake_backlog(session, locality_id):
-    cutoff = TN.hom_nay() - timedelta(days=INTAKE_BACKLOG_DAYS)
-    total, backlog = session.execute(select(func.count(), func.count().filter(M.TnHoSo.ngay <= cutoff))
-                              .where(M.TnHoSo.dia_ban_id == locality_id, M.TnHoSo.trang_thai.in_(UNCONVERTED_STATUSES))).one()
+    cutoff = INTAKE.hom_nay() - timedelta(days=INTAKE_BACKLOG_DAYS)
+    total, backlog = session.execute(select(func.count(), func.count().filter(MODELS.TnHoSo.ngay <= cutoff))
+                              .where(MODELS.TnHoSo.dia_ban_id == locality_id, MODELS.TnHoSo.trang_thai.in_(UNCONVERTED_STATUSES))).one()
     return backlog, total
 
 
 def _unchecked_rows(session, locality_id):
-    return session.execute(select(func.count()).select_from(M.RaSoatDong)
-                         .where(M.RaSoatDong.phien_ocr_id.in_(select(M.PhienOcr.id).where(M.PhienOcr.dia_ban_id == locality_id)),
-                                M.RaSoatDong.bang == bo_chay.BANG_MAC_DINH, M.RaSoatDong.trang_thai == M.TRANG_THAI_RA_SOAT[0])).scalar()
+    return session.execute(select(func.count()).select_from(MODELS.RaSoatDong)
+                         .where(MODELS.RaSoatDong.phien_ocr_id.in_(select(MODELS.PhienOcr.id).where(MODELS.PhienOcr.dia_ban_id == locality_id)),
+                                MODELS.RaSoatDong.bang == RUNNER.BANG_MAC_DINH, MODELS.RaSoatDong.trang_thai == MODELS.TRANG_THAI_RA_SOAT[0])).scalar()
 
 
 def _pending_reports(session, locality_id):
@@ -77,9 +77,9 @@ def _pending_reports(session, locality_id):
         codes_by_report.setdefault(report_id, []).append(code)
     if not codes_by_report:
         return 0
-    RS.loi()                                # nạp scripts/ vào sys.path
+    REVIEW.loi()                                # nạp scripts/ vào sys.path
     import config
-    handed_over = set(session.execute(select(M.BanGiao.khoa_ma).where(M.BanGiao.dia_ban_id == locality_id)).scalars())
+    handed_over = set(session.execute(select(MODELS.BanGiao.khoa_ma).where(MODELS.BanGiao.dia_ban_id == locality_id)).scalars())
     return sum(1 for codes in codes_by_report.values() if any(config.khoa_ma_ho_so(item_code) not in handed_over for item_code in codes))
 
 

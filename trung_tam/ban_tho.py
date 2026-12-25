@@ -14,11 +14,11 @@ import hashlib
 import re
 from pathlib import Path
 
-THU_MUC = 'ban_tho'
-TEN_HIEN_TAI = 'HIEN_TAI'
-TEN_KE = 'SHA256SUMS'
+BUNDLE_DIR = 'ban_tho'
+CURRENT_NAME = 'HIEN_TAI'
+SUMS_NAME = 'SHA256SUMS'
 SOURCE_NAME = 'NGUON'
-CAN = ('banin-tho.exe', 'banin-tho-nen.exe')       # bộ thiếu hai tệp này thì máy thợ không tự chạy lại được: không phát
+REQUIRED = ('banin-tho.exe', 'banin-tho-nen.exe')       # bộ thiếu hai tệp này thì máy thợ không tự chạy lại được: không phát
 VERSION_RE = re.compile(r'[0-9a-f]{12}')
 NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
 LINE_RE = re.compile(r'([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*)')
@@ -36,7 +36,7 @@ def doc_ke(data):
     entries = {}
     for line in lines:
         match = LINE_RE.fullmatch(line)
-        if not match or match[2] in entries or match[2] == TEN_KE:
+        if not match or match[2] in entries or match[2] == SUMS_NAME:
             return None
         entries[match[2]] = match[1]
     return entries or None
@@ -61,19 +61,19 @@ def doc_bo(root, version=None):
     chưa cấu hình / chưa phát / hỏng / thiếu tệp → None. Mô tả: {ban, dau, commit, cay_rust, tep: [{ten, sha256, co}]}."""
     if not root:
         return None
-    directory = Path(root) / THU_MUC
+    directory = Path(root) / BUNDLE_DIR
     try:
         if version is None:
-            version = (directory / TEN_HIEN_TAI).read_bytes().decode('ascii').strip()
+            version = (directory / CURRENT_NAME).read_bytes().decode('ascii').strip()
         if not VERSION_RE.fullmatch(version):
             return None
         bundle = directory / version
-        sums_bytes = (bundle / TEN_KE).read_bytes()
+        sums_bytes = (bundle / SUMS_NAME).read_bytes()
         digest = hashlib.sha256(sums_bytes).hexdigest()
         entries = doc_ke(sums_bytes)
-        if digest[:12] != version or not entries or any(required not in entries for required in CAN):
+        if digest[:12] != version or not entries or any(required not in entries for required in REQUIRED):
             return None
-        files, listing = {TEN_KE: bundle / TEN_KE}, []
+        files, listing = {SUMS_NAME: bundle / SUMS_NAME}, []
         for name, sha in entries.items():
             path = bundle / name
             if path.parent != bundle or path.is_symlink() or not path.is_file():        # tên trong bản kê có '/'/'..' hay symlink: không phát tệp nằm ngoài thư mục bộ

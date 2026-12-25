@@ -4,6 +4,7 @@
 import { LoiApi } from '../../api/client'
 import { layPhien, trungTam } from '../../api/trung-tam'
 import { ngayVn } from '../chay_buoc/bao-cao'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 export interface BanGiaoTt { ngay: string; ghi_chu: string; so_ho_so: number }
 /** Gói hồ sơ GCN / GT xuất kèm báo cáo (17/11/2026): file ZIP máy chủ dựng lúc tải. `thieu_tep`: file manifest ghi mà máy chủ không
@@ -34,12 +35,12 @@ export const LOAI_VIEC_BAO_CAO = 'bao_cao'
 export const NHIP_HOI_MS = 1500
 /** Việc xuất báo cáo thường xong trong một phút; quá ngần này mà chưa xong thì thôi hỏi (việc vẫn chạy trên máy chủ). */
 export const HAN_CHO_MS = 10 * 60_000
-export const CAU_QUA_HAN = 'Chưa xuất xong sau 10 phút — mở lại hộp này sau để xem; vẫn chưa có thì báo quản trị viên.'
+export const CAU_QUA_HAN = 'Chưa xuất xong sau 10 phút — mở lại hộp này sau để xem; vẫn chưa có thì báo quản trị viên.'  // en qua loi.qua_han theo mã LoiApi
 
 export const dangMo = (v: ViecTt | null) => !!v && (v.trang_thai === 'cho' || v.trang_thai === 'dang_lam')
 /** Câu trạng thái của việc đang mở (chờ máy chủ nhận / đang xuất — kèm câu tiến độ máy chủ báo, vd "lấy hồ sơ GCN/GT từ kho: 120/4.493 tệp"). */
 export const cauViec = (v: ViecTt) =>
-  (v.trang_thai === 'cho' ? 'Đang chờ máy chủ…' : v.thong_bao ? `Đang xuất báo cáo — ${v.thong_bao}` : 'Đang xuất báo cáo…')
+  (v.trang_thai === 'cho' ? chu('rsbc.viec_cho') : v.thong_bao ? chu('rsbc.viec_dang_xuat_tien_do', { tien_do: v.thong_bao }) : chu('rsbc.viec_dang_xuat'))
 
 export const dsBaoCao = (phienId: number) => trungTam.get<BaoCaoTt[]>(`/api/v1/phien-ocr/${phienId}/bao-cao`)
 export const soBanGiao = (diaBanId: number) => trungTam.get<SoBanGiao>(`/api/v1/dia-ban/${diaBanId}/ban-giao`)
@@ -50,7 +51,7 @@ export const taiVe = (id: number) => trungTam.blob(`/api/v1/bao-cao/${id}/tai`)
 export const taiThongBao = (id: number) => trungTam.blob(`/api/v1/bao-cao/${id}/thong-bao`)
 
 // ---- Xuất kèm hồ sơ GCN / GT (17/11/2026 — như ô cùng tên của Bước 5 trên máy; gói là một file ZIP tải ở bảng Báo cáo đã xuất)
-export const HELP_XUAT_HO_SO = 'Kèm file GCN, GT của hồ sơ trong báo cáo thành một gói ZIP — tải bằng nút Hồ sơ ở bảng Báo cáo đã xuất'
+export const HELP_XUAT_HO_SO: KhoaChu = 'rsbc.help_xuat_ho_so'
 /** Cỡ ước lượng của gói theo từng Phạm vi (máy chủ tính từ tệp đang giữ của hồ sơ có dòng Đã kiểm). */
 export type UocKem = Record<string, { so_tep: number; co: number }>
 /** Số byte → '512 KB' / '350 MB' / '1,2 GB'. */
@@ -65,23 +66,23 @@ export function uocKem(ds: (UocKem | undefined)[], phamVi: string): { so_tep: nu
   return co.length ? { so_tep: co.reduce((s, u) => s + u.so_tep, 0), co: co.reduce((s, u) => s + u.co, 0) } : null
 }
 export const cauUocKem = (u: { so_tep: number; co: number }) => (u.so_tep
-  ? `Gói hồ sơ ước khoảng ${coHien(u.co)} (${so(u.so_tep)} tệp GCN / GT).`
-  : 'Chưa có tệp GCN / GT nào để kèm — báo cáo vẫn xuất, không có gói hồ sơ.')
-export const CAU_KHONG_CO_GOI = 'Đã xuất báo cáo, không có tệp GCN / GT nào để kèm.'
+  ? chu('rsbc.uoc_kem', { co: coHien(u.co), so: so(u.so_tep) })
+  : chu('rsbc.uoc_kem_trong'))
+export const CAU_KHONG_CO_GOI: KhoaChu = 'rsbc.khong_co_goi'
 
 // Đánh dấu đã bàn giao khi xuất xong (CN-4, 29/11/2026 — bo_chay.tu_ban_giao): mặc định tắt, vì xuất báo cáo chưa là bàn giao (BR-22)
-export const NHAN_BAN_GIAO_KHI_XONG = 'Đánh dấu đã bàn giao khi xuất xong'
-export const GOI_Y_BAN_GIAO_KHI_XONG = 'Chỉ tích khi mang báo cáo này đi bàn giao ngay — ngày bàn giao là hôm nay; sửa / bỏ được ở bảng dưới.'
-export const CAU_XUAT_HUY = 'Việc xuất báo cáo đã bị hủy.'
-export const CAU_XUAT_LOI = 'Máy chủ không xuất được báo cáo — thử lại.'
+export const NHAN_BAN_GIAO_KHI_XONG: KhoaChu = 'rsbc.ban_giao_khi_xong'
+export const GOI_Y_BAN_GIAO_KHI_XONG: KhoaChu = 'rsbc.goi_y_ban_giao_khi_xong'
+export const CAU_XUAT_HUY: KhoaChu = 'rsbc.xuat_huy'
+export const CAU_XUAT_LOI: KhoaChu = 'rsbc.xuat_loi'
 export interface BaoNoi { cau: string; muc: 'success' | 'warning'; giay?: number }
 /** Việc xuất kết thúc → các câu báo nổi + câu lỗi đặt vào hộp ('' khi xong): xong → "Đã xuất <tên>" (gói hồ sơ rỗng: câu vàng thay), rồi
  *  câu đánh dấu bàn giao nếu có xin; lỗi / hủy → chỉ câu lỗi. */
 export function ketThucXuat(v: Pick<ViecTt, 'trang_thai' | 'loi' | 'ket_qua'>): { bao: BaoNoi[]; loi: string } {
-  if (v.trang_thai !== 'xong') return { bao: [], loi: v.trang_thai === 'huy' ? CAU_XUAT_HUY : (v.loi || CAU_XUAT_LOI) }
+  if (v.trang_thai !== 'xong') return { bao: [], loi: v.trang_thai === 'huy' ? chu(CAU_XUAT_HUY) : (v.loi || chu(CAU_XUAT_LOI)) }
   const kq = v.ket_qua
-  const bao: BaoNoi[] = [kq && 'ho_so_kem' in kq && !kq.ho_so_kem ? { cau: CAU_KHONG_CO_GOI, muc: 'warning', giay: 8 }
-    : { cau: `Đã xuất ${String(kq?.ten ?? 'báo cáo')}`, muc: 'success' }]
+  const bao: BaoNoi[] = [kq && 'ho_so_kem' in kq && !kq.ho_so_kem ? { cau: chu(CAU_KHONG_CO_GOI), muc: 'warning', giay: 8 }
+    : { cau: chu('rsbc.da_xuat', { ten: String(kq?.ten ?? chu('rsbc.bao_cao_mac_dinh')) }), muc: 'success' }]
   const bg = cauBanGiaoKhiXong(kq)
   if (bg) bao.push(bg.muc === 'warning' ? { ...bg, giay: 8 } : bg)
   return { bao, loi: '' }
@@ -91,11 +92,11 @@ export function cauBanGiaoKhiXong(kq: Record<string, unknown> | null): { cau: st
   const bg = kq?.ban_giao as { so_ho_so?: number; bo_qua?: string } | undefined
   if (!bg) return null
   if (bg.bo_qua) return { cau: bg.bo_qua, muc: 'warning' }
-  return { cau: `Đã đánh dấu bàn giao ${so(bg.so_ho_so ?? 0)} hồ sơ`, muc: 'success' }
+  return { cau: chu('rsbc.da_danh_dau', { so: so(bg.so_ho_so ?? 0) }), muc: 'success' }
 }
 /** Câu của nhãn cảnh báo cạnh tên báo cáo khi gói hồ sơ không đủ ('' khi đủ). */
-export const cauGoiThieu = (g: HoSoKem) => [g.thieu_tep ? `thiếu ${so(g.thieu_tep)} tệp` : '',
-  g.ho_so_khong_tep ? `${so(g.ho_so_khong_tep)} hồ sơ không có tệp` : ''].filter(Boolean).join(' · ')
+export const cauGoiThieu = (g: HoSoKem) => [g.thieu_tep ? chu('rsbc.goi_thieu_tep', { so: so(g.thieu_tep) }) : '',
+  g.ho_so_khong_tep ? chu('rsbc.goi_ho_so_khong_tep', { so: so(g.ho_so_khong_tep) }) : ''].filter(Boolean).join(' · ')
 // ---- Bàn giao tự động lên Drive (24/11/2026 — trung_tam/ban_giao_drive.py): mỗi báo cáo máy chủ xuất được chép (kèm Thông báo, gói
 // hồ sơ) vào thư mục "Bàn giao tự động — <xã>" trên Drive tài khoản kho, timer 2 phút / lần
 export interface DriveBc { trang_thai: 'cho' | 'xong'; url: string | null; so_tep: number | null; tong: number | null; so_thieu: number; loi: string }
@@ -104,7 +105,7 @@ export interface BanGiaoDrive { bat: boolean; bao_cao: Record<string, DriveBc> }
 export const banGiaoDrive = (diaBanId: number) => trungTam.get<BanGiaoDrive>(`/api/v1/dia-ban/${diaBanId}/ban-giao-drive`)
 /** Còn báo cáo đang lên Drive thì hộp hỏi lại theo nhịp này. */
 export const NHIP_DRIVE_MS = 15_000
-export const cauDriveCho = (d: DriveBc) => `Đang lên Drive${d.tong ? ` ${so(d.so_tep ?? 0)}/${so(d.tong)}` : '…'}`
+export const cauDriveCho = (d: DriveBc) => chu('rsbc.drive_dang_len', { so: d.tong ? ` ${so(d.so_tep ?? 0)}/${so(d.tong)}` : '…' })
 
 /** Xin VÉ TẢI (dùng nhiều lần trong 12 giờ) cho gói hồ sơ của báo cáo → liên kết để trình duyệt tải thẳng file ZIP xuống đĩa (dạng
  *  luồng, gói nhiều GB không nằm trong bộ nhớ trang — như Tải ZIP của Chia phiên; đứt mạng thì trình duyệt tải tiếp từ chỗ đứt) + số
@@ -112,7 +113,7 @@ export const cauDriveCho = (d: DriveBc) => `Đang lên Drive${d.tong ? ` ${so(d.
 export async function veTaiHoSo(id: number): Promise<{ url: string; ten: string; co: number }> {
   const ve = await trungTam.post<{ duong: string; ten: string; co: number }>(`/api/v1/bao-cao/${id}/ho-so/ve-tai`)
   const p = await layPhien()
-  if (!p) throw new LoiApi(401, 'chua_dang_nhap', 'Chưa đăng nhập — đăng nhập lại rồi bấm Hồ sơ lại.')
+  if (!p) throw new LoiApi(401, 'chua_dang_nhap', 'Chưa đăng nhập — đăng nhập lại rồi bấm Hồ sơ lại.')  // en qua loi.chua_dang_nhap theo mã LoiApi
   return { url: p.may_chu + ve.duong, ten: ve.ten, co: ve.co }
 }
 
@@ -127,8 +128,8 @@ export interface BanGiaoPhien { bang: string; ho_so: HoSoBg[]; tong: TongBg; ho_
 export const banGiaoPhien = (phienId: number, bang: string) =>
   trungTam.get<BanGiaoPhien>(`/api/v1/phien-ocr/${phienId}/ban-giao`, { bang: bang || undefined })
 
-export const NHAN_TINH_TRANG: Record<TinhTrangBg, string> = {
-  da_ban_giao: 'Đã bàn giao', sua_sau_ban_giao: 'Sửa sau bàn giao', cho_ban_giao: 'Chờ bàn giao', chua_kiem: 'Chưa kiểm', loai_bo: 'Loại bỏ',
+export const NHAN_TINH_TRANG: Record<TinhTrangBg, KhoaChu> = {
+  da_ban_giao: 'rsbc.tt_da_ban_giao', sua_sau_ban_giao: 'rsbc.tt_sua_sau', cho_ban_giao: 'rsbc.tt_cho', chua_kiem: 'rsbc.tt_chua_kiem', loai_bo: 'rsbc.tt_loai_bo',
 }
 /** Màu nhãn tình trạng (màu của Nuxt UI). */
 export const MAU_TINH_TRANG: Record<TinhTrangBg, 'success' | 'warning' | 'info' | 'neutral'> = {
@@ -137,10 +138,12 @@ export const MAU_TINH_TRANG: Record<TinhTrangBg, 'success' | 'warning' | 'info' 
 const so = (n: number) => n.toLocaleString('vi-VN')
 /** "2 đã kiểm · 1 chưa kiểm · 1 loại bỏ" — chỉ phần có dòng. */
 export const cauDongHoSo = (h: HoSoBg) =>
-  [[h.da_kiem, 'đã kiểm'], [h.chua_kiem, 'chưa kiểm'], [h.loai_bo, 'loại bỏ']].filter(x => x[0]).map(x => `${so(Number(x[0]))} ${x[1]}`).join(' · ')
+  ([[h.da_kiem, 'rsbc.dong_da_kiem'], [h.chua_kiem, 'rsbc.dong_chua_kiem'], [h.loai_bo, 'rsbc.dong_loai_bo']] as [number, KhoaChu][])
+    .filter(x => x[0]).map(x => chu(x[1], { so: so(x[0]) })).join(' · ')
 /** Câu cảnh báo hồ sơ đã bàn giao bị sửa sau đó (cùng chữ với form Bước 5 trên máy). */
 export const cauSuaSauBanGiao = (t: Pick<TongBg, 'sua_sau_ban_giao' | 'ma_sua'>) =>
-  `${so(t.sua_sau_ban_giao)} hồ sơ đã bàn giao bị sửa sau đó trong bảng rà soát (${t.ma_sua.slice(0, 10).join(', ')}${t.ma_sua.length > 10 || t.sua_sau_ban_giao > t.ma_sua.length ? '…' : ''}) — chọn Phạm vi "Chỉ hồ sơ sửa sau bàn giao" để xuất bản bổ sung.`
+  chu('rsbc.sua_sau_ban_giao', { so: so(t.sua_sau_ban_giao),
+    ma: `${t.ma_sua.slice(0, 10).join(', ')}${t.ma_sua.length > 10 || t.sua_sau_ban_giao > t.ma_sua.length ? '…' : ''}` })
 /** Ngày bàn giao của hồ sơ theo kiểu Việt Nam ('' khi chưa bàn giao). */
 export const ngayBanGiao = (h: HoSoBg) => ngayVn(h.ngay)
 
@@ -206,10 +209,10 @@ export function tongCuaBang(b: BanGiaoPhien): TongRaSoat {
 }
 /** "Thôn A 3, Thôn B (đơn) 1" — phiên còn dòng chưa kiểm, cho câu cảnh báo của báo cáo gom. */
 export const thonConChuaKiem = (ds: DongGom[]) =>
-  ds.filter(p => (p.chua_kiem ?? 0) > 0).map(p => `${p.thon}${p.don ? ' (đơn)' : ''} ${so(p.chua_kiem ?? 0)}`)
+  ds.filter(p => (p.chua_kiem ?? 0) > 0).map(p => `${p.thon}${p.don ? chu('rsbc.don_suffix') : ''} ${so(p.chua_kiem ?? 0)}`)
 /** Câu cảnh báo còn dòng chưa kiểm khi chế độ xuất là Chỉ xuất khi mọi dòng đạt chuẩn (cùng chữ với form Bước 5 trên máy). */
 export const cauConChuaKiem = (n: number, o: string[] = []) =>
-  `Còn ${so(n)} dòng chưa kiểm${o.length ? ` (${o.join(', ')})` : ''} — chế độ Chỉ xuất khi mọi dòng đạt chuẩn sẽ dừng, không tạo file. Rà soát tiếp, hoặc chọn chế độ Tách.`
+  chu('rsbc.con_chua_kiem', { so: so(n), ds: o.length ? ` (${o.join(', ')})` : '' })
 
 /** Xếp việc xuất báo cáo gom của địa bàn; đang có việc gom (ai đó vừa bấm) → trả chính việc đó để theo dõi. */
 export async function xuatGom(diaBanId: number, ts: ThamSoGom): Promise<ViecTt> {

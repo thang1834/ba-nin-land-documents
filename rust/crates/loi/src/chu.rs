@@ -33,16 +33,21 @@ pub fn khong_dau_gon(s: &str) -> String {
 /// Bản ASCII dự phòng của tên file tải về (`trung_tam/dau_tep.py`, docs/quy-uoc-ten-file.md):
 /// bỏ dấu nhưng giữ hoa/thường, bỏ dấu nháy / gạch chéo ngược / ký tự điều khiển; rỗng → `tai_ve`.
 pub fn ten_ascii_tai_ve(ten: &str) -> String {
+    let ra = ten_ascii(ten);
+    if ra.is_empty() { "tai_ve".to_string() } else { ra }
+}
+
+/// Bản ASCII dự phòng không tên dự phòng (rỗng khi tên toàn ký tự bị lọc) — caller tự chọn
+/// tên dự phòng (`tep::dau_ten_file_du_phong`, tải đơn/thông báo #1033).
+pub fn ten_ascii(ten: &str) -> String {
     let doi = ten.chars().map(|c| match c {
         'đ' => 'd',
         'Đ' => 'D',
         _ => c,
     });
-    let ra: String = doi
-        .nfd()
+    doi.nfd()
         .filter(|&c| !la_dau_roi(c) && c.is_ascii() && !matches!(c, '"' | '\\') && !c.is_control())
-        .collect();
-    if ra.is_empty() { "tai_ve".to_string() } else { ra }
+        .collect()
 }
 
 /// `config.chuan_tdp`

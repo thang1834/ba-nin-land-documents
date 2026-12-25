@@ -18,7 +18,7 @@ import {
   chonDongXoa, COT_GC, COT_TT, cotLuoiRs, loiGiuaLo, oDaSuaLuoi, oKhoaLuoi, RONG, useHaiNac,
 } from '../src/components/ra_soat_ocr/luoi-ra-soat'
 import type { AnhDong, Bang } from '../src/components/ra_soat_ocr/nguon'
-import { dsPhimRaSoat, NHOM_LUOI } from '../src/components/ra_soat_ocr/phim-ra-soat'
+import { dsPhimRaSoat } from '../src/components/ra_soat_ocr/phim-ra-soat'
 import { CHUA, TRANG_THAI, type DongRs, type NhapForm } from '../src/components/ra_soat_ocr/ra-soat'
 
 const may = vi.hoisted(() => ({ put: vi.fn(), del: vi.fn() }))
@@ -112,7 +112,7 @@ describe('phim-ra-soat — phím của trang khai với sổ', () => {
   it('Form: Lưu dòng + Lưu và sang dòng kế + Sang ô kế, không có phím lưới; mọi mục có chữ phím', () => {
     const ds = dsPhimRaSoat(false, true, viec())
     expect(nhan(ds)).toEqual(expect.arrayContaining(['Lưu dòng', 'Lưu và sang dòng kế', 'Sang ô kế', 'Chuyển sang Bảng', ...TRANG_THAI]))
-    expect(ds.some(p => p.nhom === NHOM_LUOI)).toBe(false)
+    expect(ds.some(p => p.nhom === 'Lưới (chế độ Bảng)'  /* rsph.nhom_luoi, vi mặc định (#1046 đợt 11) */)).toBe(false)
     expect(ds.every(p => (p.kbds?.length ?? 0) > 0)).toBe(true)
   })
   it('Bảng: Lưu cả hồ sơ, Thêm dòng, Đồng bộ thửa, phím lưới theo kiểu Dọc / Ngang', () => {
@@ -121,7 +121,7 @@ describe('phim-ra-soat — phím của trang khai với sổ', () => {
       'Đã kiểm (dòng đang gõ)', 'Sang cột kế (hàng dưới)', 'Chép ô bên trái']))
     expect(nhan(doc)).not.toContain('Lưu và sang dòng kế')
     expect(nhan(ngang)).toEqual(expect.arrayContaining(['Xuống dòng', 'Chép ô phía trên']))
-    expect(doc.filter(p => p.nhom === NHOM_LUOI)).toHaveLength(13)
+    expect(doc.filter(p => p.nhom === 'Lưới (chế độ Bảng)'  /* rsph.nhom_luoi, vi mặc định (#1046 đợt 11) */)).toHaveLength(13)
   })
   it('lệnh gọi đúng việc của trang', () => {
     const v = viec()

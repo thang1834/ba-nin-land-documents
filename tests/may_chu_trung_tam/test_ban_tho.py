@@ -30,13 +30,13 @@ def phat(goc, tep=None, hien_tai=True):
     tep = TEP if tep is None else tep
     k = ke(tep)
     ban = hashlib.sha256(k).hexdigest()[:12]
-    d = goc / ban_tho.THU_MUC / ban
+    d = goc / ban_tho.BUNDLE_DIR / ban
     d.mkdir(parents=True, exist_ok=True)
     for t, b in tep.items():
         (d / t).write_bytes(b)
-    (d / ban_tho.TEN_KE).write_bytes(k)
+    (d / ban_tho.SUMS_NAME).write_bytes(k)
     if hien_tai:
-        (goc / ban_tho.THU_MUC / ban_tho.TEN_HIEN_TAI).write_text(ban + '\n', encoding='ascii')
+        (goc / ban_tho.BUNDLE_DIR / ban_tho.CURRENT_NAME).write_text(ban + '\n', encoding='ascii')
     return ban
 
 
@@ -53,14 +53,14 @@ def test_doc_bo_chi_khi_du_tep(tmp_path):
     assert ban_tho.doc_bo(str(tmp_path), cu)[0]['ban'] == cu          # bộ cũ còn thì vẫn tải được
     for la in ('../x', 'ABCDEF123456', moi[:11], f'{moi}/'):
         assert ban_tho.doc_bo(str(tmp_path), la) is None, la
-    (tmp_path / ban_tho.THU_MUC / moi / 'banin.exe').unlink()
+    (tmp_path / ban_tho.BUNDLE_DIR / moi / 'banin.exe').unlink()
     assert ban_tho.doc_bo(str(tmp_path)) is None
 
 
 @pytest.mark.parametrize('sua', ['crlf', 'thieu_tho', 'duong_dan', 'lap', 'sai_ban', 'ke_la_ke'])
 def test_doc_bo_tu_choi_bo_la(tmp_path, sua):
     ban = phat(tmp_path)
-    d = tmp_path / ban_tho.THU_MUC / ban
+    d = tmp_path / ban_tho.BUNDLE_DIR / ban
     k = (d / 'SHA256SUMS').read_bytes()
     k = {'crlf': k.replace(b'\n', b'\r\n'), 'thieu_tho': b''.join(x + b'\n' for x in k.split(b'\n') if x and b'banin-tho.exe' not in x),
          'duong_dan': k + b'a' * 64 + b'  ../x\n', 'lap': k + k.split(b'\n')[0] + b'\n', 'sai_ban': k,
@@ -69,7 +69,7 @@ def test_doc_bo_tu_choi_bo_la(tmp_path, sua):
     if sua != 'sai_ban':                # HIEN_TAI theo sha256 mới: chỉ còn lỗi dạng của bản kê
         moi = hashlib.sha256(k).hexdigest()[:12]
         d.rename(d.with_name(moi))
-        (tmp_path / ban_tho.THU_MUC / 'HIEN_TAI').write_text(moi, encoding='ascii')
+        (tmp_path / ban_tho.BUNDLE_DIR / 'HIEN_TAI').write_text(moi, encoding='ascii')
     else:
         (d / 'SHA256SUMS').write_bytes(k + b'\n')
     assert ban_tho.doc_bo(str(tmp_path)) is None
@@ -139,8 +139,8 @@ def test_bo_tho_khop_rust_yml_va_crate():
     assert sorted([*re.findall(r"'([^']+)'", m[1]), 'NGUON']) == sorted(phat_hanh_tho.BO_THO)
     assert 'banin-rust-windows-$($cay.Substring(0, 12))' in yml and phat_hanh_tho.TEN_BO_THO == 'banin-rust-windows-{}'
     cap_nhat = (ROOT / 'rust/crates/tho/src/cap_nhat.rs').read_text('utf-8')
-    assert re.search(r'CAN: \[&str; 2\] = \["banin-tho\.exe", "banin-tho-nen\.exe"\]', cap_nhat) and ban_tho.CAN == ('banin-tho.exe', 'banin-tho-nen.exe')
-    assert set(ban_tho.CAN) <= set(phat_hanh_tho.BO_THO)
+    assert re.search(r'CAN: \[&str; 2\] = \["banin-tho\.exe", "banin-tho-nen\.exe"\]', cap_nhat) and ban_tho.REQUIRED == ('banin-tho.exe', 'banin-tho-nen.exe')
+    assert set(ban_tho.REQUIRED) <= set(phat_hanh_tho.BO_THO)
     # mọi .exe của bộ là nhị phân thật của workspace (gói cài banin-cai cùng crate tho — 28/11/2026)
     ten_bin = set(re.findall(r'name = "([\w-]+)"', (ROOT / 'rust/crates/tho/Cargo.toml').read_text('utf-8')))
     assert {'banin-tho', 'banin-tho-nen', 'banin-cai'} <= ten_bin and 'banin-cai.exe' in phat_hanh_tho.BO_THO

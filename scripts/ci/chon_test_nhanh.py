@@ -3,7 +3,10 @@
 Đọc danh sách file đổi (mỗi dòng một đường dẫn, hoặc --tu-git <base>..<head>),
 in JSON: pytest (danh sách đường dẫn/glob), vitest (bool), cargo (crate),
 node_test (bool: test node của extension VBDLIS), phu_thuoc (bool),
-can_kiem_tong (bool + lý do). Không chắc thì can_kiem_tong
+can_kiem_tong (bool + lý do), can_chay_may_chinh (bool: có phần nào phải
+chạy trên máy chạy riêng không — #1347 lát 3, job chọn test trên hosted
+runner đọc khóa này; selector rỗng thì cổng Kiểm nhanh xanh hosted,
+không xếp hàng chờ may-chinh). Không chắc thì can_kiem_tong
 thay vì đoán thiếu. Kiểm tổng kiem.yml vẫn chạy tay trước deploy/gộp đợt.
 """
 import argparse, json, subprocess, sys
@@ -75,13 +78,31 @@ TU_KHOA = {
     # lich_su_doc: glob test_*lich_su_doc*.py không khớp file nào — đọc lịch sử
     # từng ô kiểm ở test lịch sử API (đợt 107 #1045)
     "lich_su_doc": ["lich_su_api"],
+    # kho_tep: glob test_*kho_tep*.py không khớp file nào — kho tệp kiểm ở
+    # test kho Drive (nhập/mở/tải về/dấu) + gói ZIP (CRC32 lưu đệm, đợt 108 #1045)
+    "kho_tep": ["kho_drive", "goi_zip"],
+    # __main__: glob test_*__main__*.py không khớp file nào — điểm vào
+    # python -m trung_tam kiểm ở test nền (hạn dừng/ba luồng nền) +
+    # test quan sát (nhật ký truy cập, đợt 113 #1045)
+    "__main__": ["nen", "quan_sat"],
+    # thu_rust: glob test_*thu_rust*.py không khớp file nào — chạy thử nhị
+    # phân phủ phân loại kiểm ở test phủ Rust (đợt 114 #1045)
+    "thu_rust": ["phu_rust"],
+    # don_phien: glob test_*don_phien*.py không khớp file nào — ghi đơn vào
+    # phiên ddk kiểm ở test nhập đơn web (đợt 119 #1045)
+    "don_phien": ["nhap_don"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
 # không phải cổng kiểm/dựng: Kiểm tổng không kiểm được YAML của chúng nên ánh xạ
 # tới test kiểm cấu hình .github. Workflow cổng/dựng (kiem, kiem-nhanh riêng ở
-# dưới, rust, arm64, vbdlis) và workflow lạ vẫn can_kiem_tong. dung-dist ánh xạ
+# dưới, rust) và workflow lạ vẫn can_kiem_tong. dung-dist ánh xạ
 # test cấu hình .github từ 21/12/2026: test khóa nó không đẩy thẳng main (Protect main).
+# arm64 ánh xạ cùng test từ 25/12/2026 (#1454 Dependabot actions/cache 4.3.0 ->
+# 6.1.0 đỏ Kiểm nhanh chỉ vì can_kiem_tong): Kiểm tổng không chạy arm64.yml
+# (chỉ workflow_dispatch / push main đổi rust/** trên ubuntu-24.04-arm), phần
+# kiểm được là YAML hợp lệ + ghim SHA đầy đủ + permissions, đúng test cấu hình
+# .github — như vbdlis.yml từ 16/12/2026.
 CAU_HINH_GITHUB = {
     ".github/dependabot.yml", ".github/labeler.yml", ".gitleaksignore",
     ".github/workflows/gan-nhan-pr.yml", ".github/workflows/quet-bao-mat.yml",
@@ -93,7 +114,7 @@ CAU_HINH_GITHUB = {
     # này rơi vào nhánh "đổi workflow khác" và bị bắt Kiểm tổng oan.
     ".github/workflows/dong-bo-project.yml", ".github/workflows/dong-issue.yml",
     ".github/workflows/tao-issue-flake.yml", ".github/workflows/vbdlis.yml",
-    ".github/workflows/dung-dist.yml",
+    ".github/workflows/dung-dist.yml", ".github/workflows/arm64.yml",
 }
 
 # Thư mục crate khác tên package cargo: crates/py là package banin_loi_py
@@ -247,6 +268,27 @@ def chon(files):
             # trước quyền ở may_chu_trung_tam, glob generic không khớp (đợt 101 #1045)
             pytest.add("tests/test_giai_ma.py")
             pytest.add("tests/may_chu_trung_tam/test_tai_len_truoc_quyen.py"); continue
+        if f == "trung_tam/trien_khai/dang_nhap_drive.py":
+            # cấp token Drive cho sao lưu: parity Rust ở gốc tests/ (glob
+            # generic chỉ tìm may_chu_trung_tam nên không khớp), lệnh ghi
+            # token kiểm ở test_van_hanh, so Gmail kho ở test_kho_drive_rest
+            # (đợt 115 #1045)
+            pytest.add("tests/test_dang_nhap_drive_rust.py")
+            pytest.add("tests/may_chu_trung_tam/test_van_hanh.py")
+            pytest.add("tests/test_kho_drive_rest.py"); continue
+        if f == "trung_tam/trien_khai/phat_hanh_android.py":
+            # phát hành APK Android: test ban.json/hỏi lại máy chủ ở
+            # test_ban_app, parity Rust ở test_trien_khai_lenh_rust — glob
+            # generic test_*phat_hanh_android*.py không khớp file nào
+            # (đợt 116 #1045)
+            pytest.add("tests/may_chu_trung_tam/test_ban_app.py")
+            pytest.add("tests/may_chu_trung_tam/test_trien_khai_lenh_rust.py"); continue
+        if f == "trung_tam/trien_khai/phat_hanh_goi.py":
+            # phát hành gói mã: glob generic chỉ khớp parity Rust
+            # test_phat_hanh_goi_rust, sót test_goi_ma (tao_goi_json/
+            # phan_cua) (đợt 117 #1045)
+            pytest.add("tests/may_chu_trung_tam/test_goi_ma.py")
+            pytest.add("tests/may_chu_trung_tam/test_phat_hanh_goi_rust.py"); continue
         if f == "trung_tam/kiem_office.py":
             # kiểm zip-bomb Office: test ở gốc tests/, nhánh trung_tam generic
             # chỉ tìm tests/may_chu_trung_tam nên không khớp file nào (đợt 46)
@@ -269,9 +311,20 @@ def chon(files):
             pytest.add(f"tests/test_*{stem}*.py")
             continue
         can_tong = True; ly_do.append(f"không ánh xạ được: {f}")
-    return {"pytest": sorted(pytest), "vitest": vitest, "cargo": sorted(cargo),
-            "node_test": node_test,
-            "phu_thuoc": phu_thuoc, "can_kiem_tong": can_tong, "ly_do": ly_do}
+    ket_qua = {"pytest": sorted(pytest), "vitest": vitest, "cargo": sorted(cargo),
+               "node_test": node_test,
+               "phu_thuoc": phu_thuoc, "can_kiem_tong": can_tong, "ly_do": ly_do}
+    ket_qua["can_chay_may_chinh"] = can_chay_may_chinh(ket_qua)
+    return ket_qua
+
+def can_chay_may_chinh(ket_qua):
+    # #1347 lát 3: chỉ khi selector hoàn toàn rỗng (docs/.md trừ README,
+    # .gitignore/.editorconfig, ba-nin-quet trộn PR, script đo tay do_*.py)
+    # mới được bỏ qua máy chạy riêng. can_kiem_tong/phu_thuoc vẫn phải qua
+    # máy chính để đỏ kèm lý do / giữ nguyên hành vi cũ, không nới tiêu chí.
+    return bool(ket_qua["pytest"] or ket_qua["vitest"] or ket_qua["cargo"]
+                or ket_qua["node_test"] or ket_qua["phu_thuoc"]
+                or ket_qua["can_kiem_tong"])
 
 def main():
     ap = argparse.ArgumentParser()
