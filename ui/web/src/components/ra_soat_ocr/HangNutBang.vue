@@ -3,8 +3,10 @@
 // docs/giao-dien.md mục 4): thanh trạng thái + nút vấn đề, rồi bên phải Bảng dọc ↔ ngang, ＋ Thêm dòng + ô số dòng, Đồng bộ thửa,
 // Lưu, Đã kiểm cả hồ sơ. Nút chỉ biểu tượng, tên ở tooltip + aria-label (màn cảm ứng 40 px — UX-6). Ô số dòng: v-model `soThem` (chữ,
 // trang kẹp 1–SO_THEM_MAX).
+import { computed } from 'vue'
 import { hienPhim, PHIM_RA_SOAT as KRS } from '../../api/bang-phim'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { NUT_CHAM } from '../chung/man-hep'
 import ChipVanDe from './ChipVanDe.vue'
 import ThanhTrangThai from './ThanhTrangThai.vue'
@@ -17,7 +19,7 @@ defineProps<{
 }>()
 const soThem = defineModel<string>('soThem', { required: true })
 const emit = defineEmits<{ doiKieu: []; them: []; dongBo: []; luu: [] }>()
-const NHAN_SO_THEM = `Số dòng thêm mỗi lần bấm ＋ Thêm dòng (1–${SO_THEM_MAX})`
+const NHAN_SO_THEM = computed(() => chu('hnb.so_them', { max: SO_THEM_MAX }))
 </script>
 
 <template>
@@ -25,24 +27,24 @@ const NHAN_SO_THEM = `Số dòng thêm mỗi lần bấm ＋ Thêm dòng (1–${
     <ThanhTrangThai :tk="tk" />
     <ChipVanDe :issues="dong._issues" :da-lam="daLam" :cung-lam="cungLam" />
     <span class="flex-1" />
-    <UTooltip :text="doc ? 'Bảng ngang — mỗi dòng hồ sơ một hàng' : 'Bảng dọc — mỗi dòng hồ sơ một cột'">
+    <UTooltip :text="doc ? chu('hnb.bang_ngang_tooltip') : chu('hnb.bang_doc_tooltip')">
       <UButton :icon="bieuTuong(doc ? 'table_rows' : 'view_column')" color="neutral" variant="outline" size="sm" :class="NUT_CHAM"
-               :aria-label="doc ? 'Bảng ngang' : 'Bảng dọc'" @click="emit('doiKieu')" />
+               :aria-label="doc ? chu('hnb.bang_ngang') : chu('hnb.bang_doc')" @click="emit('doiKieu')" />
     </UTooltip>
     <!-- như nút ＋ Thêm dòng + ô số của lưới Nhập đơn: dòng mới chép cột người của dòng đang mở, cột thửa trống (GCN nhiều thửa) -->
     <div class="flex items-center gap-1">
-      <UTooltip :text="`Thêm dòng — chép cột người của dòng ${dong._id}, cột thửa để trống`" :kbds="hienPhim(KRS.them_dong)">
-        <UButton :icon="bieuTuong('add')" aria-label="Thêm dòng" color="neutral" variant="outline" size="sm" :class="NUT_CHAM" :loading="dangThem" @click="emit('them')" />
+      <UTooltip :text="chu('hnb.them_dong_tooltip', { id: dong._id })" :kbds="hienPhim(KRS.them_dong)">
+        <UButton :icon="bieuTuong('add')" :aria-label="chu('hnb.them_dong')" color="neutral" variant="outline" size="sm" :class="NUT_CHAM" :loading="dangThem" @click="emit('them')" />
       </UTooltip>
       <UInput v-model="soThem" type="number" min="1" :max="SO_THEM_MAX" size="sm" class="w-16" :aria-label="NHAN_SO_THEM"
               :title="NHAN_SO_THEM" @keydown.enter.prevent="emit('them')" />
     </div>
-    <UTooltip text="Đồng bộ thửa — chép các cột thửa từ dòng đầu sang các dòng cùng thửa" :kbds="hienPhim(KRS.dong_bo)">
-      <UButton aria-label="Đồng bộ thửa" :icon="bieuTuong('swap_vert')" color="neutral" variant="outline" size="sm" :class="NUT_CHAM" :disabled="!coNhomThua"
+    <UTooltip :text="chu('hnb.dong_bo_tooltip')" :kbds="hienPhim(KRS.dong_bo)">
+      <UButton :aria-label="chu('hnb.dong_bo')" :icon="bieuTuong('swap_vert')" color="neutral" variant="outline" size="sm" :class="NUT_CHAM" :disabled="!coNhomThua"
                @click="emit('dongBo')" />
     </UTooltip>
-    <UTooltip text="Lưu, Đã kiểm cả hồ sơ — lưu mọi dòng, đặt Đã kiểm (dòng Loại bỏ giữ nguyên)" :kbds="KRS.luu">
-      <UButton aria-label="Lưu, Đã kiểm cả hồ sơ" :icon="bieuTuong('save')" color="primary" size="sm" :class="NUT_CHAM" :loading="dangLuu" @click="emit('luu')" />
+    <UTooltip :text="chu('hnb.luu_tooltip')" :kbds="KRS.luu">
+      <UButton :aria-label="chu('hnb.luu')" :icon="bieuTuong('save')" color="primary" size="sm" :class="NUT_CHAM" :loading="dangLuu" @click="emit('luu')" />
     </UTooltip>
   </div>
 </template>
