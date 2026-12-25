@@ -257,6 +257,14 @@ def chon(files):
             # trước quyền ở may_chu_trung_tam, glob generic không khớp (đợt 101 #1045)
             pytest.add("tests/test_giai_ma.py")
             pytest.add("tests/may_chu_trung_tam/test_tai_len_truoc_quyen.py"); continue
+        if f == "trung_tam/trien_khai/dang_nhap_drive.py":
+            # cấp token Drive cho sao lưu: parity Rust ở gốc tests/ (glob
+            # generic chỉ tìm may_chu_trung_tam nên không khớp), lệnh ghi
+            # token kiểm ở test_van_hanh, so Gmail kho ở test_kho_drive_rest
+            # (đợt 115 #1045)
+            pytest.add("tests/test_dang_nhap_drive_rust.py")
+            pytest.add("tests/may_chu_trung_tam/test_van_hanh.py")
+            pytest.add("tests/test_kho_drive_rest.py"); continue
         if f == "trung_tam/kiem_office.py":
             # kiểm zip-bomb Office: test ở gốc tests/, nhánh trung_tam generic
             # chỉ tìm tests/may_chu_trung_tam nên không khớp file nào (đợt 46)

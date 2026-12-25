@@ -393,11 +393,11 @@ def test_dang_nhap_drive_ghi_token_dung_quyen_cai_van_hanh(tmp_path):
     import os
     import subprocess
     from trung_tam.trien_khai import dang_nhap_drive as dn
-    assert "'" not in dn.LENH_GHI                                                        # nằm trong sudo sh -c '…'
+    assert "'" not in dn.WRITE_COMMAND                                                        # nằm trong sudo sh -c '…'
     bash, dich = _bash(), tmp_path / 't.json'
     gia = 'getent() { [ "$CO_NHOM" = 1 ]; }; chown() { echo "chown $1"; }; chmod() { echo "chmod $1"; }\n'
     for co, ra in (('1', 'chown root:banin\nchmod 640\n'), ('0', '')):
-        r = subprocess.run([bash, '-c', gia + dn.LENH_GHI.replace(dn.DICH, dich.as_posix())], input=b'{"x": 1}', capture_output=True,
+        r = subprocess.run([bash, '-c', gia + dn.WRITE_COMMAND.replace(dn.TOKEN_DESTINATION, dich.as_posix())], input=b'{"x": 1}', capture_output=True,
                            env={**os.environ, 'CO_NHOM': co})
         assert (r.returncode, r.stdout.decode()) == (0, ra), r.stderr
         assert dich.read_bytes() == b'{"x": 1}' and not (tmp_path / 't.json.tmp').exists()
