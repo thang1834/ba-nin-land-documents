@@ -1139,6 +1139,31 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    từng byte, phạm vi OAuth, đường token đích, lệnh
    ssh ghi token (root:banin 640), câu in/dừng, mã
    thoát và hành vi so Gmail kho giữ nguyên.
+   Đợt 116 (25/12/2026):
+   `trung_tam/trien_khai/phat_hanh_android.py` —
+   định danh nội bộ sang tiếng Anh
+   (`PROJECT_ROOT`/`BUILT_APK`/`PLATFORM`, alias
+   `SERVER_PORT`/`run`/`run_rust`/
+   `upload_release`, tham số/biến `version`/
+   `notes`/`released_at`/`response_text`/
+   `release_manifest`/`payload`/`hasher`/
+   `staged_apk`/`release_name`, dest CLI
+   `host`/`key`/`notes`/`skip_build` ghim metavar
+   `may`/`KHOA`/`GHI_CHU`); selector ánh xạ riêng
+   file này sang `test_ban_app` + parity
+   `test_trien_khai_lenh_rust` (glob generic
+   `test_*phat_hanh_android*.py` không khớp file
+   nào), kèm ca khóa trong
+   `tests/test_chon_test_nhanh.py`. Tên file, hàm
+   `main`/`so_ban`/`dung`/`tao_ban_json`/
+   `dang_phat_dung`, cờ CLI
+   `--khoa`/`--ghi-chu`/`--khong-dung`/`--apk` +
+   `--help` từng byte, khóa `ban.json`
+   (`ban`/`tep`/`sha256`/`co`/`ghi_chu`/`luc`),
+   nền `android-apk`, tên APK
+   `BaNinQuet_<bản>.apk`, câu in/dừng, mã thoát
+   và hành vi dựng/chép/hỏi lại máy chủ giữ
+   nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

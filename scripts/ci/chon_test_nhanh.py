@@ -270,6 +270,13 @@ def chon(files):
             pytest.add("tests/test_dang_nhap_drive_rust.py")
             pytest.add("tests/may_chu_trung_tam/test_van_hanh.py")
             pytest.add("tests/test_kho_drive_rest.py"); continue
+        if f == "trung_tam/trien_khai/phat_hanh_android.py":
+            # phát hành APK Android: test ban.json/hỏi lại máy chủ ở
+            # test_ban_app, parity Rust ở test_trien_khai_lenh_rust — glob
+            # generic test_*phat_hanh_android*.py không khớp file nào
+            # (đợt 116 #1045)
+            pytest.add("tests/may_chu_trung_tam/test_ban_app.py")
+            pytest.add("tests/may_chu_trung_tam/test_trien_khai_lenh_rust.py"); continue
         if f == "trung_tam/kiem_office.py":
             # kiểm zip-bomb Office: test ở gốc tests/, nhánh trung_tam generic
             # chỉ tìm tests/may_chu_trung_tam nên không khớp file nào (đợt 46)
