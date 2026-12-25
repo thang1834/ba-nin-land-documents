@@ -4,6 +4,7 @@
 // bỏ chọn thôn đó (bảng thửa bên dưới chỉ còn thửa của thôn); bấm số Còn thiếu = chọn thôn + lọc Chưa nộp ở cả hai ô.
 import { computed } from 'vue'
 import { capXaDangChon } from '../../api/web'
+import { chu } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
@@ -16,14 +17,14 @@ type Dong = NhomThon & { xong: string }
 const nghin = (n: number) => n.toLocaleString('vi-VN')
 const dong = computed<Dong[]>(() => props.nhom.map(n => ({ ...n, xong: n.tong ? `${Math.round(((n.tong - n.thieu) / n.tong) * 1000) / 10}%` : '—' })))
 const cot = computed<Cot<Dong>[]>(() => [
-  { khoa: 'ten', nhan: props.theo === 'thon_cu' ? 'Thôn cũ' : chuThon(capXaDangChon()),
-    goiY: props.theo === 'thon_cu' ? 'Thửa ở tờ chung của nhiều thôn cũ tính cho mọi thôn cũ có tờ đó'
-      : `Thửa ở tờ chung của nhiều ${chuThonNho(capXaDangChon())} tính cho mọi ${chuThonNho(capXaDangChon())} có tờ đó` },
-  { khoa: 'tong', nhan: 'Số thửa', so: true, giaTri: d => d.tong },
-  { khoa: 'gcn', nhan: 'Đã nộp GCN/GT', so: true, giaTri: d => d.gcn, goiY: 'Có mã hồ sơ GCN/GT hoặc đã thu GCN' },
-  { khoa: 'don', nhan: 'Đã nộp đơn ĐKĐĐ', so: true, giaTri: d => d.don, goiY: 'Có mã đơn ĐKĐĐ hoặc đã thu CCCD' },
-  { khoa: 'thieu', nhan: 'Còn thiếu', so: true, giaTri: d => d.thieu, goiY: 'Chưa nộp hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ — bấm số để xem các thửa' },
-  { khoa: 'xong', nhan: 'Xong', so: true, giaTri: d => (d.tong ? (d.tong - d.thieu) / d.tong : -1) },
+  { khoa: 'ten', nhan: props.theo === 'thon_cu' ? chu('tht.thon_cu') : chuThon(capXaDangChon()),
+    goiY: props.theo === 'thon_cu' ? chu('tht.goi_y_thon_cu')
+      : chu('tht.goi_y_thon', { thon: chuThonNho(capXaDangChon()) }) },
+  { khoa: 'tong', nhan: chu('tht.so_thua'), so: true, giaTri: d => d.tong },
+  { khoa: 'gcn', nhan: chu('tht.da_nop_gcn'), so: true, giaTri: d => d.gcn, goiY: chu('tht.goi_y_gcn') },
+  { khoa: 'don', nhan: chu('tht.da_nop_don'), so: true, giaTri: d => d.don, goiY: chu('tht.goi_y_don') },
+  { khoa: 'thieu', nhan: chu('tht.con_thieu'), so: true, giaTri: d => d.thieu, goiY: chu('tht.goi_y_thieu') },
+  { khoa: 'xong', nhan: chu('tht.xong'), so: true, giaTri: d => (d.tong ? (d.tong - d.thieu) / d.tong : -1) },
 ])
 </script>
 
@@ -37,7 +38,7 @@ const cot = computed<Cot<Dong>[]>(() => [
     <template #o-don="{ dong: d }">{{ nghin(d.don) }}</template>
     <template #o-thieu="{ dong: d }">
       <UButton v-if="d.thieu" :label="nghin(d.thieu)" color="primary" variant="link" size="xs" class="p-0 font-semibold underline"
-               :aria-label="`Xem ${d.thieu} thửa còn thiếu của ${d.ten}`" @click.stop="emit('thieu', d.ten)" />
+               :aria-label="chu('tht.aria_xem_thieu', { so: d.thieu, ten: d.ten })" @click.stop="emit('thieu', d.ten)" />
       <span v-else>0</span>
     </template>
   </BangDuLieu>

@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 9 (#1046, 25/12/2026): bảng tổng hợp
+  theo thôn của trang Sổ theo dõi
+  (`TongHopThon.vue`) chuyển nhãn cột, gợi ý cột và
+  aria-label nút Còn thiếu sang 12 khóa `tht.*`
+  vi/en trong `ngon-ngu.ts`; tiếng Việt mặc định
+  giữ nguyên từng chữ, tên thôn/số liệu và chữ cấp
+  thôn/TDP (`cap.*`) giữ nguyên. Test
+  `ngon-ngu-che-do.test.ts` khóa cả 12 khóa hai
+  ngôn ngữ. #1046 giữ mở cho các đợt sau.
 - Kho Drive tắt có chủ đích, phần masked (#1078,
   25/12/2026): `cai_van_hanh.sh` đọc trạng thái timer
   `banin-kho-drive` thẳng từ `systemctl is-enabled`,
