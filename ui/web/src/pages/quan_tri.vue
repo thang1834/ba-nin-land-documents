@@ -121,7 +121,7 @@ function them() {
     <!-- màn hẹp (dưới 860 px — man-hep.ts): không có thanh bên cố định, ruột thanh bên nằm trong ngăn trượt bên trái, mở bằng nút ☰
          ở hàng đầu; chọn một mục thì đóng -->
     <USlideover v-if="hep" v-model:open="moBen" side="left" title="Quản trị"
-                :ui="{ content: 'max-w-[280px] bg-[var(--gtdd-thanh-ben)]', body: 'flex p-3 sm:p-3' }">
+                :ui="{ content: 'max-w-[var(--gtdd-thanh-ben-rong)] bg-[var(--gtdd-thanh-ben)]', body: 'flex p-3 sm:p-3' }">
       <template #body>
         <ThanhBenQuanTri :menu="menu" :chay-web="chayWeb" an-ten @chon="moBen = false" />
       </template>

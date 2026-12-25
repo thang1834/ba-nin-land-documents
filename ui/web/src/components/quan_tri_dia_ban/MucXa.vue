@@ -110,7 +110,7 @@ const cat = useHanhDong(async () => {
         <template #o-so_ho_so="{ dong }">{{ dong.so_ho_so || '' }}</template>
         <template #o-so_phien="{ dong }">{{ dong.so_phien || '' }}</template>
         <template #o-khai_bao="{ dong }">
-          <div class="flex min-w-[250px] flex-wrap gap-1">
+          <div class="flex min-w-[var(--gtdd-ds-khai-bao-xa-rong-toi-thieu)] flex-wrap gap-1">
             <UTooltip v-for="k in viecKhai(dong)" :key="k.nhan" :text="`${k.nhan}: ${k.co ? 'đã khai' : 'chưa khai'} — ${k.goi_y}`">
               <UBadge :label="k.ngan" :color="k.co ? 'success' : 'neutral'" :variant="k.co ? 'subtle' : 'outline'" size="sm"
                       :class="{ 'gtdd-qt-chua': !k.co }" />

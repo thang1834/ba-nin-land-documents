@@ -884,3 +884,66 @@ describe('chiều cao tối thiểu theo token (#1049 đợt 15)', () => {
     }
   })
 })
+
+// Lát tiếp #1049 đợt 16 (25/12/2026): toàn bộ lớp bề rộng arbitrary Tailwind
+// w-/max-w-/min-w-[literal] còn lại sang token đúng giá trị cũ; slideover thanh bên
+// dùng lại --gtdd-thanh-ben-rong sẵn có. Thang Tailwind, calc theo % và
+// flex/grid/text arbitrary giữ nguyên.
+describe('bề rộng arbitrary theo token (#1049 đợt 16)', () => {
+  const tep: Record<string, string> = {
+    thanhBen: doc('src', 'components', 'chung', 'ThanhBen.vue'),
+    quanTri: doc('src', 'pages', 'quan_tri.vue'),
+    doiChieuChu: doc('src', 'components', 'nhap_don', 'DoiChieuChu.vue'),
+    mucBoBanDo: doc('src', 'components', 'quan_tri_ban_do', 'MucBoBanDo.vue'),
+    ocr4: doc('src', 'components', 'may_tho', 'Ocr4TrungTam.vue'),
+    raSoat: doc('src', 'pages', 'ra_soat_ocr.vue'),
+    soTheoDoi: doc('src', 'pages', 'so_theo_doi.vue'),
+    mucXa: doc('src', 'components', 'quan_tri_dia_ban', 'MucXa.vue'),
+    phieuKeThua: doc('src', 'components', 'nhap_don', 'PhieuKeThua.vue'),
+    mucNguoiDung: doc('src', 'components', 'quan_tri_trung_tam', 'MucNguoiDung.vue'),
+  }
+
+  it('token đợt 16 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-hop-thoai-rong': '96vw',
+      '--gtdd-tuy-chon-ocr-rong-toi-da': '90vw',
+      '--gtdd-o-ho-so-ra-soat-rong-toi-da': '22rem',
+      '--gtdd-o-dong-ra-soat-rong-toi-da': '28rem',
+      '--gtdd-o-tim-so-theo-doi-rong-toi-thieu': '18rem',
+      '--gtdd-ds-khai-bao-xa-rong-toi-thieu': '250px',
+      '--gtdd-o-chu-phieu-ke-thua-rong-toi-thieu': '220px',
+      '--gtdd-ds-quyen-nguoi-dung-rong-toi-thieu': '200px',
+      '--gtdd-thanh-ben-rong': '280px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('10 file không còn bề rộng arbitrary literal, qua token đợt 16 đúng số chỗ', () => {
+    for (const [ten, noiDung] of Object.entries(tep)) {
+      expect(noiDung, ten).not.toMatch(/(?:^|[\s'"])(?:w|max-w|min-w)-\[[\d.]/)
+    }
+    const choDung: Record<string, string[]> = {
+      thanhBen: ['max-w-[var(--gtdd-thanh-ben-rong)]'],
+      quanTri: ['max-w-[var(--gtdd-thanh-ben-rong)]'],
+      doiChieuChu: ['w-[var(--gtdd-hop-thoai-rong)]'],
+      mucBoBanDo: ['w-[var(--gtdd-hop-thoai-rong)]'],
+      ocr4: ['max-w-[var(--gtdd-tuy-chon-ocr-rong-toi-da)]'],
+      raSoat: [
+        'max-w-[var(--gtdd-o-ho-so-ra-soat-rong-toi-da)]',
+        'max-w-[var(--gtdd-o-dong-ra-soat-rong-toi-da)]',
+      ],
+      soTheoDoi: ['min-w-[var(--gtdd-o-tim-so-theo-doi-rong-toi-thieu)]'],
+      mucXa: ['min-w-[var(--gtdd-ds-khai-bao-xa-rong-toi-thieu)]'],
+      phieuKeThua: ['min-w-[var(--gtdd-o-chu-phieu-ke-thua-rong-toi-thieu)]'],
+      mucNguoiDung: ['min-w-[var(--gtdd-ds-quyen-nguoi-dung-rong-toi-thieu)]'],
+    }
+    for (const [ten, ds] of Object.entries(choDung)) {
+      for (const lop of ds) {
+        expect(tep[ten]!.split(lop).length - 1, `${ten} ${lop}`).toBe(1)
+      }
+    }
+  })
+})
