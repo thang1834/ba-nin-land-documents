@@ -1164,6 +1164,38 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `BaNinQuet_<bản>.apk`, câu in/dừng, mã thoát
    và hành vi dựng/chép/hỏi lại máy chủ giữ
    nguyên.
+   Đợt 117 (25/12/2026):
+   `trung_tam/trien_khai/phat_hanh_goi.py` —
+   định danh nội bộ sang tiếng Anh
+   (`PROJECT_ROOT`/`TAURI_APP_DIR`/
+   `SERVER_PACKAGE_DIR`/`SERVER_TEMP_DIR`/
+   `SERVER_PORT`, hàm `run`/`run_rust`/
+   `default_signing_key`/`sign_file`, tham
+   số/biến `manifest`/`signatures`/`notes`/
+   `released_at`/`payload`/`part`/`binary`/
+   `exit_code`/`parser`/`args`/`temp_dir`/
+   `file_names`/`package_type`/
+   `server_target_dir`/`install_prefix`/
+   `keep_filter`/`commands`/`response_text`,
+   dest CLI `host`/`package`/`key`/`notes`/
+   `signing_key`/`package_type` ghim metavar
+   `may`/`goi`/`KHOA`/`GHI_CHU`/`KHOA_KY`/
+   `LOAI`); selector ánh xạ riêng file này
+   sang `test_goi_ma` + parity
+   `test_phat_hanh_goi_rust` (glob generic chỉ
+   khớp parity, sót `test_goi_ma`), kèm ca
+   khóa trong `tests/test_chon_test_nhanh.py`.
+   Tên file, hàm `main`/`phan_cua`/
+   `tao_goi_json`, cờ CLI `--khoa`/`--ghi-chu`/
+   `--khoa-ky`/`--loai` + `--help` từng byte,
+   khóa `goi.json` (`loai`/`ma_nguon`/`ma`/
+   `python`/`rust`/`tep`/`co`/`chu_ky`/
+   `ghi_chu`/`luc`), đường máy chủ
+   `/var/lib/banin/goi_ma`, thư mục tạm
+   `/tmp/banin-goi-ma`, chuỗi lệnh ssh/scp/
+   install/find/curl, câu in/dừng, mã thoát và
+   hành vi tách/ký/chép/hỏi lại máy chủ giữ
+   nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
