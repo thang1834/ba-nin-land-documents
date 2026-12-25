@@ -714,3 +714,53 @@ describe('khối cuộn/nội dung theo token chiều cao tối đa (#1049 đợ
     expect(tep.banDoCss).toContain('max-height: none !important;')
   })
 })
+
+// Lát tiếp #1049 đợt 13 (25/12/2026): bề rộng tối đa/tối thiểu literal trong CSS scoped/main.css
+// sang token --gtdd-*-rong-toi-da/toi-thieu đúng giá trị cũ; min-width: 0/%, breakpoint và
+// thang Tailwind giữ nguyên.
+describe('bề rộng theo token tối đa/tối thiểu (#1049 đợt 13)', () => {
+  const tep: Record<string, string> = {
+    mainCss2: mainCss,
+    dangNhap: doc('src', 'components', 'chung', 'DangNhapWeb.vue'),
+    trangChup: doc('src', 'components', 'chup', 'TrangChup.vue'),
+    nhapDon: doc('src', 'pages', 'nhap_don.vue'),
+    banDoCss: doc('src', 'components', 'chung', 'ban-do', 'ban-do.css'),
+    editableGrid: doc('src', 'components', 'chung', 'EditableGrid.vue'),
+    oChonLuoi: doc('src', 'components', 'ra_soat_ocr', 'OChonLuoi.vue'),
+    imageViewer: doc('src', 'components', 'chung', 'ImageViewer.vue'),
+    cotTheoNgay: doc('src', 'components', 'chung', 'CotTheoNgay.vue'),
+    mucHoSo: doc('src', 'components', 'chup', 'MucHoSo.vue'),
+    huongDan: doc('src', 'pages', 'huong_dan.vue'),
+  }
+
+  it('token đợt 13 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-the-dang-nhap-rong-toi-da': '400px',
+      '--gtdd-trang-chup-rong-toi-da': '520px',
+      '--gtdd-goi-y-nhap-don-rong-toi-da': '420px',
+      '--gtdd-nhan-ban-do-rong-toi-da': '232px',
+      '--gtdd-hop-ban-do-rong-toi-thieu': '230px',
+      '--gtdd-o-so-rong-toi-thieu': '110px',
+      '--gtdd-o-luoi-rong-toi-thieu': '7rem',
+      '--gtdd-ds-o-chon-rong-toi-thieu': '12rem',
+      '--gtdd-nhan-anh-rong-toi-thieu': '64px',
+      '--gtdd-so-ngay-rong-toi-thieu': '22px',
+      '--gtdd-so-anh-chup-rong-toi-thieu': '20px',
+      '--gtdd-o-nhieu-nhap-don-rong-toi-thieu': '56px',
+      '--gtdd-o-bang-huong-dan-rong-toi-thieu': '7.5em',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('các file không còn bề rộng literal đợt 13, qua token', () => {
+    for (const [ten, noiDung] of Object.entries(tep)) {
+      expect(noiDung, ten).not.toMatch(/(max|min)-width:\s*(400px|520px|420px|232px|230px|110px|7rem|12rem|64px|22px|20px|56px|7\.5em)\b/)
+    }
+    expect(tep.dangNhap).toContain('max-width: var(--gtdd-the-dang-nhap-rong-toi-da)')
+    expect(tep.banDoCss).toContain('min(var(--gtdd-nhan-ban-do-rong-toi-da),')
+    expect(tep.nhapDon).toContain('min-width: var(--gtdd-o-nhieu-nhap-don-rong-toi-thieu)')
+  })
+})

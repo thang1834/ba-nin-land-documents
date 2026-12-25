@@ -121,6 +121,6 @@ onMounted(async () => {
 
 <style scoped>
 .gtdd-dnw { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
-.gtdd-dnw__the { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 16px; }
+.gtdd-dnw__the { width: 100%; max-width: var(--gtdd-the-dang-nhap-rong-toi-da); display: flex; flex-direction: column; gap: 16px; }
 .gtdd-dnw__nut { min-height: 44px; }
 </style>

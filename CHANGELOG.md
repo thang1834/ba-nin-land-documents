@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token bề rộng đợt 13 (#1049, 25/12/2026): 13 token
+  `--gtdd-*-rong-toi-da/toi-thieu` cho bề rộng
+  tối đa/tối thiểu literal còn lại trong CSS
+  (thẻ đăng nhập 400px, trang chụp 520px, gợi ý
+  nhập đơn 420px, nhãn/hộp bản đồ 232/230px, ô số
+  110px, ô lưới 7rem, danh sách ô chọn 12rem, nhãn
+  ảnh 64px, số ngày/ảnh chụp 22/20px, ô nhập nhiều
+  56px, ô bảng hướng dẫn 7.5em) — giá trị nguyên
+  trạng, không đổi hình/API; `min-width: 0/%`,
+  breakpoint và thang Tailwind giữ nguyên. Test khoá
+  ui-token +2 (Vitest, README giữ 5357). #1049 giữ mở.
+
 - Tên tiếng Anh đợt 111 (#1045, 25/12/2026):
   `trung_tam/viec_ton.py` — 8 alias import nội bộ sang
   tiếng Anh (`RUNNER`/`WORKER`/`MODELS`/`REVIEW`/
