@@ -120,13 +120,13 @@ function bam() {
 <style scoped>
 .o-chon { position: relative; width: 100%; }
 .o-chon__o { width: 100%; height: 32px; border: 1px solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); padding: 0 26px 0 10px;
-  font-size: 14px; background: transparent; outline: none; }
+  font-size: var(--gtdd-co-chu-14); background: transparent; outline: none; }
 .o-chon__o:focus { border-color: var(--gtdd-chinh); box-shadow: 0 0 0 1px var(--gtdd-chinh); }
 .o-chon__mui { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: var(--gtdd-chu-phu); pointer-events: none;
-  font-size: 12px; }
+  font-size: var(--gtdd-co-chu-12); }
 .o-chon__ds { position: absolute; z-index: var(--gtdd-tang-ds-chon-luoi); left: 0; right: 0; top: calc(100% + 4px); max-height: var(--gtdd-ds-chon-luoi-cao-toi-da); overflow: auto; min-width: var(--gtdd-ds-o-chon-rong-toi-thieu);
   background: var(--gtdd-nen); border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-10); box-shadow: var(--gtdd-bong-noi-nhat); padding: 4px;
-  font-size: 14px; outline: none; }
+  font-size: var(--gtdd-co-chu-14); outline: none; }
 /* mục dài tự xuống dòng, không cắt chữ (18/11/2026 — nguồn gốc sử dụng đất dài hơn bề rộng ô) */
 .o-chon__ds li { padding: 6px 10px; border-radius: var(--gtdd-bo-goc-nho); cursor: pointer; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 .o-chon__ds.len { top: auto; bottom: calc(100% + 4px); }

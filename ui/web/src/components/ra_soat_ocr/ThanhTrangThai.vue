@@ -31,6 +31,6 @@ defineProps<{ tk: ReturnType<typeof thongKe> }>()
 
 <style scoped>
 .rs-tt { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc);
-  background: var(--gtdd-nen-trang-thai); font-size: 14px; white-space: nowrap; overflow: hidden; }
+  background: var(--gtdd-nen-trang-thai); font-size: var(--gtdd-co-chu-14); white-space: nowrap; overflow: hidden; }
 .rs-tt-xong { color: var(--ui-success); }
 </style>
