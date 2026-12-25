@@ -51,6 +51,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `PYTHONUNBUFFERED` và khóa cấu hình), câu lỗi/nhật
   ký/thông báo và hành vi Bước 1 giữ nguyên.
 
+- Token hoá kích thước khung chờ đợt 10 (#1049,
+  25/12/2026): kích thước arbitrary còn lại của
+  `KhungCho.vue` (ô lọc co giãn `min-w-[12rem]`, khung
+  chia hai khối `h-[60vh] min-h-[320px]`) sang token
+  `--gtdd-khung-cho-loc-rong-toi-thieu`,
+  `--gtdd-khung-cho-chia-cao`,
+  `--gtdd-khung-cho-chia-cao-toi-thieu` đúng giá trị cũ,
+  một giá trị cho cả hai chế độ — không đổi hình. Tỉ lệ
+  cột `md:grid-cols-[2fr_3fr]` là tỉ lệ bố cục, giữ
+  nguyên. Thêm test khoá trong `ui-token.test.ts`.
+
 - Tên tiếng Anh đợt 109 (#1045, 25/12/2026):
   `trung_tam/buoc_2.py` — định danh nội bộ sang tiếng
   Anh (alias `MODELS`/`BOOKS`/`LOCALITY_FILES`/
