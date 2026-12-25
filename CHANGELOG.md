@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 122 (#1045, 26/12/2026):
+  `trung_tam/lam_viec.py` — định danh nội bộ
+  (alias module, hằng/hàm nội bộ, tham
+  số/biến) sang tiếng Anh; tên file, hàm/hằng
+  công khai, tham số kwarg, cờ CLI, thuộc
+  tính/kwarg, câu lỗi và hành vi giữ nguyên.
 - Token hoá UI đợt 23 (#1049, 26/12/2026): kích
   thước px trong `width`/`height` còn lại
   (99 khai báo, 18 file, 100 lượt dùng, kể cả
