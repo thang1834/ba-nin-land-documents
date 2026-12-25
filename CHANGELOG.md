@@ -37,6 +37,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   chủ và giá trị gửi máy chủ giữ nguyên. #1046 giữ
   mở chờ rà soát tổng thể ngoài Rà soát OCR.
 
+- Băm ZIP tách gói phát hành theo khúc ở Rust
+  (#1029, 25/12/2026): `tach_goi` ghi từng mục
+  ZIP theo khúc 1 MiB hai bản và Python băm tệp
+  tách bằng `goi_ma.sha256_tep` theo khúc, nhưng
+  Rust `phan()` còn `fs::read` trọn ZIP tách
+  (`python_*.zip` vài trăm MB, trần gói giải nén
+  2 GiB) vào RAM chỉ để lấy sha256 + cỡ. Nay
+  `phan()` đọc/băm theo khúc 1 MiB, đếm cỡ thực;
+  sha256/cỡ/tên/dấu và câu nhường khi không đọc
+  lại được giữ nguyên, không hạ trần nào. Unit
+  test Rust mới (tệp >2 khúc + tệp thiếu), test
+  parity sẵn có mở rộng, README giữ 5362. #1029
+  giữ mở phần hạ trần ZIP ingest/thân theo tuyến
+  sau khi đo payload thật.
+
 - Token khoảng gap đợt 18 (#1049,
   25/12/2026): 11 token thang
   `--gtdd-khoang-*` (1/2/4/6/8/10/12/16px và
