@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 122 (#1045, 26/12/2026):
+  `trung_tam/lam_viec.py` — định danh nội bộ
+  (alias module, hằng/hàm nội bộ, tham
+  số/biến) sang tiếng Anh; tên file, hàm/hằng
+  công khai, tham số kwarg, cờ CLI, thuộc
+  tính/kwarg, câu lỗi và hành vi giữ nguyên.
 - i18n đợt 20 (#1046, 26/12/2026): Quản trị địa
   bàn — tab Quy đổi tờ (`TabQuyDoiTo.vue`) sang
   36 khóa `qtqd.*` vi/en, tiếng Việt nguyên văn;
