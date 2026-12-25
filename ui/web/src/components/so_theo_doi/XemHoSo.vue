@@ -6,6 +6,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import KhungCho from '../chung/KhungCho.vue'
 import { hoSoCuaDong, tepHoSo, type HoSoDong } from './nguon'
 
@@ -13,7 +14,6 @@ import { hoSoCuaDong, tepHoSo, type HoSoDong } from './nguon'
 const props = defineProps<{ dongId: number | null }>()
 const emit = defineEmits<{ dong: [] }>()
 
-const CAU_LOI = 'Không đọc được hồ sơ — thử lại.'
 const mo = computed({ get: () => props.dongId !== null, set: (x: boolean) => { if (!x) emit('dong') } })
 const hs = ref<HoSoDong | null>(null)
 const loi = ref('')
@@ -27,7 +27,7 @@ function donUrl() {
   url.value = {}
   loiTep.value = {}
 }
-const cauLoi = (e: unknown) => (e instanceof LoiApi ? e.loi : CAU_LOI)
+const cauLoi = (e: unknown) => (e instanceof LoiApi ? e.loi : chu('xhs.loi_doc'))
 
 async function taiTep(dongId: number, tepId: string) {
   if (!tepId || url.value[tepId] || loiTep.value[tepId]) return
@@ -64,7 +64,7 @@ const tepHien = computed(() => hs.value?.tep.find(t => String(t.id) === chon.val
 const urlHien = computed(() => url.value[chon.value] ?? '')
 const cauTep = computed(() => {
   const t = tepHien.value
-  return t ? `${t.so_trang ? `${t.so_trang} trang · ` : ''}${(t.co / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB` : ''
+  return t ? `${t.so_trang ? `${chu('xhs.so_trang', { so: t.so_trang })} · ` : ''}${(t.co / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB` : ''
 })
 function taiVe() {
   if (!urlHien.value || !tepHien.value) return
@@ -76,28 +76,29 @@ function taiVe() {
 </script>
 
 <template>
-  <UModal v-model:open="mo" :title="hs ? `Hồ sơ ${hs.ma}` : 'Xem hồ sơ'" :description="hs ? `Phiên ${hs.phien}` : 'Hồ sơ của dòng'"
+  <UModal v-model:open="mo" :title="hs ? chu('xhs.tieu_de', { ma: hs.ma }) : chu('xhs.tieu_de_mac_dinh')"
+          :description="hs ? chu('xhs.phien', { phien: hs.phien }) : chu('xhs.mo_ta_mac_dinh')"
           :ui="{ content: 'max-w-5xl' }">
     <template #body>
       <div class="flex flex-col gap-3">
         <UAlert v-if="loi" color="error" variant="subtle" :icon="bieuTuong('error')" :description="loi" />
-        <KhungCho v-else-if="!hs" kieu="chu" :dong="4" cau="Đang đọc hồ sơ…" />
+        <KhungCho v-else-if="!hs" kieu="chu" :dong="4" :cau="chu('xhs.dang_doc')" />
         <UAlert v-else-if="!hs.tep.length" color="warning" variant="subtle" :icon="bieuTuong('warning')"
-                description="Hồ sơ này chưa có file PDF nào." />
+                :description="chu('xhs.chua_co_pdf')" />
         <template v-else>
           <div class="flex flex-wrap items-center gap-2">
             <UTabs v-if="hs.tep.length > 1" v-model="chon" :items="muc" :content="false" size="sm" variant="link" class="min-w-0 flex-1" />
             <span v-else class="min-w-0 flex-1 truncate text-sm font-medium">{{ tepHien?.ten }}</span>
             <span class="text-xs text-[var(--gtdd-chu-phu)]">{{ cauTep }}</span>
-            <UTooltip text="Mở ở thẻ mới">
-              <UButton label="Mở ở thẻ mới" :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" size="sm" :to="urlHien || undefined"
+            <UTooltip :text="chu('xhs.mo_the_moi')">
+              <UButton :label="chu('xhs.mo_the_moi')" :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" size="sm" :to="urlHien || undefined"
                        target="_blank" :disabled="!urlHien" />
             </UTooltip>
-            <UButton label="Tải về" :icon="bieuTuong('tai')" color="neutral" variant="ghost" size="sm" :disabled="!urlHien" @click="taiVe" />
+            <UButton :label="chu('xhs.tai_ve')" :icon="bieuTuong('tai')" color="neutral" variant="ghost" size="sm" :disabled="!urlHien" @click="taiVe" />
           </div>
           <UAlert v-if="loiTep[chon]" color="error" variant="subtle" :icon="bieuTuong('error')" :description="loiTep[chon]" />
           <iframe v-else-if="urlHien" :key="chon" :src="urlHien" :title="tepHien?.ten" class="xhs-khung" />
-          <KhungCho v-else kieu="chu" :dong="6" cau="Đang tải file…" />
+          <KhungCho v-else kieu="chu" :dong="6" :cau="chu('xhs.dang_tai_tep')" />
         </template>
       </div>
     </template>
