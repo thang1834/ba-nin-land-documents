@@ -7,6 +7,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { trangThai } from '../../api/trang-thai'
+import { chu } from '../../ngon-ngu'
 import { bieuTuong } from '../../bieu-tuong'
 import { capXaChung, chuThon, chuThonNho } from '../chung/cap-don-vi'
 import Metric from '../chung/Metric.vue'
@@ -19,12 +20,12 @@ const emit = defineEmits<{ mo: [muc: MaMuc] }>()
 const t = computed(() => tong(props.ds, props.dsTinh))
 const capChung = computed(() => capXaChung(props.ds.map(d => d.cap_xa)))      // mọi địa bàn cùng cấp → Thôn / TDP; lẫn → Thôn / TDP chung
 const O_SO = computed(() => [
-  { nhan: 'Tỉnh / thành phố', so: t.value.tinh },
-  { nhan: 'Xã / phường', so: t.value.xa },
+  { nhan: chu('qttq.tinh'), so: t.value.tinh },
+  { nhan: chu('qttq.xa'), so: t.value.xa },
   { nhan: chuThon(capChung.value), so: t.value.thon },
-  { nhan: `Tờ đã gán ${chuThonNho(capChung.value)}`, so: t.value.to },
-  { nhan: 'Hồ sơ quét', so: t.value.ho_so },
-  { nhan: 'Phiên', so: t.value.phien },
+  { nhan: chu('qttq.to_da_gan', { thon: chuThonNho(capChung.value) }), so: t.value.to },
+  { nhan: chu('qttq.ho_so_quet'), so: t.value.ho_so },
+  { nhan: chu('qttq.phien'), so: t.value.phien },
 ])
 const dangLam = computed(() => props.ds.find(d => d.ma === trangThai.nguCanh?.dia_ban))
 const viec = computed(() => (dangLam.value ? viecKhai(dangLam.value) : []))
@@ -44,7 +45,7 @@ function moViec(k: ViecKhai) {
     <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
       <section class="gtdd-qt-the">
         <h2 class="font-semibold">
-          Khai báo của địa bàn đang làm
+          {{ chu('qttq.khai_bao_dang_lam') }}
           <span v-if="dangLam" class="text-sm font-normal text-[var(--gtdd-chu-phu)]">— {{ tenXa(dangLam) }}</span>
         </h2>
         <ul v-if="dangLam" class="gtdd-qt-ds">
@@ -52,21 +53,21 @@ function moViec(k: ViecKhai) {
             <UIcon :name="bieuTuong(k.co ? 'check_circle' : 'radio_button_unchecked')" class="size-5 flex-none"
                    :class="k.co ? 'text-[var(--ui-success)]' : 'text-[var(--gtdd-chu-phu)]'" />
             <div class="min-w-0 flex-1">
-              <div class="text-sm font-medium">{{ k.nhan }} <span v-if="k.tuy_chon" class="text-xs font-normal text-[var(--gtdd-chu-phu)]">(tùy chọn)</span></div>
+              <div class="text-sm font-medium">{{ k.nhan }} <span v-if="k.tuy_chon" class="text-xs font-normal text-[var(--gtdd-chu-phu)]">{{ chu('qttq.tuy_chon') }}</span></div>
               <UTooltip :text="k.goi_y"><div class="truncate text-xs text-[var(--gtdd-chu-phu)]">{{ k.goi_y }}</div></UTooltip>
             </div>
-            <UButton :label="k.co ? 'Sửa' : 'Khai'" color="neutral" :variant="k.co ? 'ghost' : 'outline'" size="xs"
-                     :aria-label="`${k.co ? 'Sửa' : 'Khai'} ${k.nhan}`" @click="moViec(k)" />
+            <UButton :label="k.co ? chu('qttq.sua') : chu('qttq.khai')" color="neutral" :variant="k.co ? 'ghost' : 'outline'" size="xs"
+                     :aria-label="chu('qttq.aria_viec', { hanh_dong: k.co ? chu('qttq.sua') : chu('qttq.khai'), nhan: k.nhan })" @click="moViec(k)" />
           </li>
         </ul>
-        <UEmpty v-else-if="daNap" :icon="bieuTuong('add_location_alt')" title="Chưa chọn địa bàn"
-                description="Thêm hoặc chọn địa bàn ở mục Xã / phường." variant="naked" size="sm" />
+        <UEmpty v-else-if="daNap" :icon="bieuTuong('add_location_alt')" :title="chu('qttq.chua_chon')"
+                :description="chu('qttq.chua_chon_mo_ta')" variant="naked" size="sm" />
       </section>
 
       <section class="gtdd-qt-the">
         <div class="flex items-center gap-2">
-          <h2 class="min-w-0 flex-1 font-semibold">Các địa bàn</h2>
-          <UButton label="Xem tất cả" :trailing-icon="bieuTuong('arrow_forward')" color="neutral" variant="ghost" size="xs" @click="emit('mo', 'xa')" />
+          <h2 class="min-w-0 flex-1 font-semibold">{{ chu('qttq.cac_dia_ban') }}</h2>
+          <UButton :label="chu('qttq.xem_tat_ca')" :trailing-icon="bieuTuong('arrow_forward')" color="neutral" variant="ghost" size="xs" @click="emit('mo', 'xa')" />
         </div>
         <ul v-if="ds.length" class="gtdd-qt-ds">
           <li v-for="d in ds" :key="d.ma">
@@ -74,14 +75,14 @@ function moViec(k: ViecKhai) {
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium">{{ tenXa(d) }}
                 <span class="font-normal text-[var(--gtdd-chu-phu)]">· {{ d.ten_tinh }}</span></div>
-              <div class="text-xs text-[var(--gtdd-chu-phu)]">{{ d.so_thon }} {{ chuThonNho(d.cap_xa) }} · {{ d.so_to }} tờ đã gán · {{ d.so_ho_so }} hồ sơ quét · {{ d.so_phien }} phiên</div>
+              <div class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('qttq.dong_dia_ban', { so_thon: d.so_thon, thon: chuThonNho(d.cap_xa), so_to: d.so_to, so_ho_so: d.so_ho_so, so_phien: d.so_phien }) }}</div>
             </div>
-            <UBadge v-if="d.ma === dangLam?.ma" label="Đang làm" color="neutral" variant="subtle" size="sm" />
-            <UBadge v-if="soThieu(d)" :label="`Còn ${soThieu(d)} mục chưa khai`" color="warning" variant="subtle" size="sm" />
-            <UBadge v-else label="Đủ khai báo" color="success" variant="subtle" size="sm" />
+            <UBadge v-if="d.ma === dangLam?.ma" :label="chu('qttq.dang_lam')" color="neutral" variant="subtle" size="sm" />
+            <UBadge v-if="soThieu(d)" :label="chu('qttq.con_thieu', { so: soThieu(d) })" color="warning" variant="subtle" size="sm" />
+            <UBadge v-else :label="chu('qttq.du_khai_bao')" color="success" variant="subtle" size="sm" />
           </li>
         </ul>
-        <UEmpty v-else-if="daNap" :icon="bieuTuong('inbox')" title="Chưa có địa bàn nào" variant="naked" size="sm" />
+        <UEmpty v-else-if="daNap" :icon="bieuTuong('inbox')" :title="chu('qttq.chua_co_dia_ban')" variant="naked" size="sm" />
       </section>
 
       <ThuQuyDoiTo v-if="dangLam" :key="dangLam.ma" />

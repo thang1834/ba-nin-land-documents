@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 17 (#1046, 26/12/2026): Quản trị địa
+  bàn — mục Tổng quan (`MucTongQuan.vue`), khung
+  Thử quy đổi tờ (`ThuQuyDoiTo.vue`), thanh bên
+  Quản trị (`ThanhBenQuanTri.vue`) và mục Tỉnh /
+  thành phố (`MucTinh.vue`) qua 54 khóa
+  `qttq.*`/`qtqd.*`/`qtb.*`/`qtti.*` vi/en; tiếng
+  Việt giữ nguyên, giá trị cấp gửi máy chủ vẫn
+  `Tỉnh`/`Thành phố` (chỉ nhãn ô chọn dịch), nhãn
+  việc khai/menu/lý do máy chủ còn tiếng Việt.
 - Tên tiếng Anh đợt 117 (#1045, 25/12/2026):
   định danh nội bộ của
   `trung_tam/trien_khai/phat_hanh_goi.py` (phát
