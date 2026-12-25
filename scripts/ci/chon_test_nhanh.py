@@ -78,6 +78,10 @@ TU_KHOA = {
     # kho_tep: glob test_*kho_tep*.py không khớp file nào — kho tệp kiểm ở
     # test kho Drive (nhập/mở/tải về/dấu) + gói ZIP (CRC32 lưu đệm, đợt 108 #1045)
     "kho_tep": ["kho_drive", "goi_zip"],
+    # __main__: glob test_*__main__*.py không khớp file nào — điểm vào
+    # python -m trung_tam kiểm ở test nền (hạn dừng/ba luồng nền) +
+    # test quan sát (nhật ký truy cập, đợt 113 #1045)
+    "__main__": ["nen", "quan_sat"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
