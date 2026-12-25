@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa test đỏ Kiểm tổng #758 (25/12/2026):
+  `test_lam_viec_rust_trung_python` lệch `su_kien` phần
+  tử 0 — `doi_tuong_id` là varchar id việc dạng chuỗi,
+  hai lượt Python/Rust lệch theo bộ đếm `don_bang` giữ
+  (69/89) mà `_anh` chỉ chuẩn hoá id dạng int. Nay map
+  chuỗi số sang nhãn việc như `id` trong `du_lieu`
+  (chặt hơn, không nới parity; `dia_ban_id` hai phía
+  đều có giá trị). Không đổi mã sản xuất.
 - i18n đợt 13 (#1046, 25/12/2026): form một dòng
   Rà soát OCR (`FormDong.vue` — câu xung đột khi
   Lưu, huy hiệu Cần xem, gợi ý ô J/C, nhãn

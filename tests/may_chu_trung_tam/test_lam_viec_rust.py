@@ -163,7 +163,10 @@ def _anh(phien, nhan, db_id, kho):
     cot = ', '.join(c.name for c in M.Viec.__table__.columns)
     return {
         'viec': sorted(gon(dict(zip(cot.split(', '), r))) for r in q(f'SELECT {cot} FROM viec')),
-        'su_kien': [gon({'loai': r[0], 'doi_tuong': r[1], 'doi_tuong_id': r[2] if r[1] == 'viec' else 'db', 'dia_ban_id': r[3],
+        # doi_tuong_id là varchar (id việc dạng chuỗi, hai lượt lệch theo bộ đếm don_bang giữ) → nhãn việc như id trong du_lieu
+        'su_kien': [gon({'loai': r[0], 'doi_tuong': r[1],
+                         'doi_tuong_id': nhan.get(int(r[2]), r[2]) if r[1] == 'viec' and (r[2] or '').isdigit() else 'db',
+                         'dia_ban_id': r[3],
                          'du_lieu': json.loads(gon(r[4])) if r[1] == 'viec' else r[4]})
                     for r in q('SELECT loai, doi_tuong, doi_tuong_id, dia_ban_id, du_lieu FROM su_kien ORDER BY id')],
         'nhat_ky': [gon({'hanh_dong': r[0], 'doi_tuong': r[1], 'sau': r[2], 'dia_ban_id': r[3], 'nguon': r[4]})
