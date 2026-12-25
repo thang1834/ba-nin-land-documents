@@ -37,6 +37,27 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   chủ và giá trị gửi máy chủ giữ nguyên. #1046 giữ
   mở chờ rà soát tổng thể ngoài Rà soát OCR.
 
+- Kiểm nhanh PR docs không chờ may-chinh
+  (#1347 lát 3, 25/12/2026): job chọn test
+  của `kiem-nhanh.yml` chạy hosted
+  (`ubuntu-latest`), selector xuất thêm
+  `can_chay_may_chinh`; selector hoàn toàn
+  rỗng (docs/changelog trừ README) thì job
+  trên máy chạy riêng bị bỏ qua, cổng
+  "Kiểm nhanh phần thay đổi" (tên check bắt
+  buộc giữ nguyên) xanh hosted, Tự động hoá
+  sau CI báo/tự gộp như cũ. PR sửa code,
+  `can_kiem_tong` và phụ thuộc vẫn chạy/đỏ
+  trên may-chinh nguyên trạng; không
+  paths-ignore docs, không đụng
+  `codeql.yml`/`kiem.yml`. Audit workflow:
+  vòng đời PR changelog-only còn 4 lượt
+  workflow (≤6 theo tiêu chí #1347). Test
+  khoá mới
+  `test_kiem_nhanh_docs_khong_cho_may_chinh`,
+  README 5361 → 5362. #1347 giữ mở phần
+  CodeQL weekly (PR #1407 parked).
+
 - i18n đợt 14 (#1046, 25/12/2026): hộp Chia phiên
   Rà soát OCR (`ChiaPhien.vue` + hai câu chặn nút
   Chia trong `chia-gop.ts` — tiêu đề, Chia thành/
