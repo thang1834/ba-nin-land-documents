@@ -147,6 +147,13 @@ def test_rust_crate_va_file_la():
     # thu_rust: glob test_*thu_rust*.py không khớp file nào (đợt 114 #1045)
     r = chon.chon(["trung_tam/trien_khai/thu_rust.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*phu_rust*.py"] and not r["can_kiem_tong"], r
+    # dang_nhap_drive: parity Rust + so Gmail kho ở gốc tests/, lệnh ghi
+    # token ở test_van_hanh — glob generic may_chu_trung_tam sót cả ba
+    # (đợt 115 #1045)
+    r = chon.chon(["trung_tam/trien_khai/dang_nhap_drive.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_van_hanh.py",
+                           "tests/test_dang_nhap_drive_rust.py",
+                           "tests/test_kho_drive_rest.py"] and not r["can_kiem_tong"], r
     # giai_ma: glob test_*giai_ma*.py ở may_chu_trung_tam không khớp file nào —
     # test riêng ở gốc tests/ + tải lên trước quyền (đợt 101 #1045)
     r = chon.chon(["trung_tam/giai_ma.py"])

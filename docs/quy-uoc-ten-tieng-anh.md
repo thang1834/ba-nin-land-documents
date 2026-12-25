@@ -1119,6 +1119,26 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    tạm (`vao.xlsx`/`qc.json`/`ra.xlsx`), tiền tố thư
    mục tạm, câu in ra, mã thoát và hành vi so từng
    ô với bản Python giữ nguyên.
+   Đợt 115 (25/12/2026):
+   `trung_tam/trien_khai/dang_nhap_drive.py` — định
+   danh nội bộ sang tiếng Anh (`PROJECT_ROOT`/`SCOPES`/
+   `TOKEN_DESTINATION`/`WRITE_COMMAND`, alias
+   `config`/`store_auth`/`rust_command`, biến
+   `response`/`store_credentials`/`exit_code`/`parser`/
+   `args`/`store_gmail`/`credentials`/`payload`, dest
+   CLI `host`/`key`/`other_account` ghim metavar
+   `may`/`KHOA`); test vận hành cập nhật
+   `WRITE_COMMAND`/`TOKEN_DESTINATION`, selector ánh
+   xạ riêng file này sang parity Rust + so Gmail kho
+   ở gốc `tests/` và test vận hành (glob generic
+   `may_chu_trung_tam/test_*dang_nhap_drive*.py` không
+   khớp file nào), kèm ca khóa trong
+   `tests/test_chon_test_nhanh.py`. Tên file, hàm
+   `main`/`gmail_kho`/`chay_rust`, cờ CLI
+   `--khoa`/`--client`/`--tai-khoan-khac` + `--help`
+   từng byte, phạm vi OAuth, đường token đích, lệnh
+   ssh ghi token (root:banin 640), câu in/dừng, mã
+   thoát và hành vi so Gmail kho giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
