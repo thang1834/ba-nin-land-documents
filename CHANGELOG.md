@@ -31,6 +31,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   đếm). #1046 giữ mở (LuoiHoSo.vue, BaoCaoTrungTam.vue
   còn chuỗi cứng; GopBang.vue đã xong ở đợt 15 dưới đây).
 
+- Nâng `actions/cache` 4.3.0 → 6.1.0 trong
+  `.github/workflows/arm64.yml` (#1454 Dependabot,
+  25/12/2026; ghim SHA đầy đủ kèm chú thích phiên
+  bản như cũ, chỗ dùng duy nhất của cache trong
+  workflow) và sửa đỏ Kiểm nhanh của chính PR đó:
+  selector chọn test bắt `can_kiem_tong` cho mọi
+  diff `arm64.yml` dù Kiểm tổng không chạy workflow
+  này (chỉ `workflow_dispatch` / push `main` đổi
+  `rust/**` trên `ubuntu-24.04-arm`). Nay `arm64.yml`
+  ánh xạ tới `test_cau_hinh_github.py` (YAML hợp lệ,
+  ghim SHA, permissions) như `vbdlis.yml` từ
+  16/12/2026; workflow cổng/dựng còn lại
+  (`kiem.yml`, `rust.yml`, workflow lạ) vẫn bắt
+  Kiểm tổng. Không đổi mã sản xuất, không thêm test
+  mới (sửa ca khoá trong `test_chon_test_nhanh.py`).
 - Sửa 2 test đỏ Kiểm tổng #760 (25/12/2026): xuất
   Excel nhật ký bản Rust (`nhat_ky_xuat.rs`) còn tự
   dựng `Content-Disposition` chỉ `filename="..."`
