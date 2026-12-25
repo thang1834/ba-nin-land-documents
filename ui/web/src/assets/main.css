@@ -225,9 +225,7 @@
      cho opacity lẻ — giá trị chép nguyên trạng, một giá trị hai chế độ.
      Vị trí 0/auto/%/vh và mm in ấn, opacity 0/1, lớp opacity-* của
      Tailwind giữ nguyên. */
-  --gtdd-khoang-9: 9px;
   --gtdd-khoang-11: 11px;
-  --gtdd-khoang-40: 40px;
   --gtdd-khoang-50: 50px;
   --gtdd-khoang-116: 116px;
   --gtdd-khoang-am-2: -2px;
