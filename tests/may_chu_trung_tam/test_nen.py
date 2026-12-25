@@ -248,13 +248,13 @@ def test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh(monkeypatch):
     don_vi = (ROOT / 'trung_tam' / 'trien_khai' / 'banin-api.service').read_text(encoding='utf-8')
     assert 'TimeoutStopSec=20' in don_vi
     goi = {}
-    monkeypatch.setattr(chay, 'tao_ung_dung', lambda: 'app')
+    monkeypatch.setattr(chay, 'create_app', lambda: 'app')
     monkeypatch.setattr(uvicorn, 'run', lambda app, **kw: goi.update(kw, app=app))
-    monkeypatch.setattr(chay.lich_bao_cao_ngay, 'bat_dau', lambda app: goi.update(lich=app))   # lịch Báo cáo ngày 23:00 bật cùng app
+    monkeypatch.setattr(chay.daily_report_schedule, 'bat_dau', lambda app: goi.update(lich=app))   # lịch Báo cáo ngày 23:00 bật cùng app
     # hai luồng nền đồng bộ Sheet cũng bật cùng app: phải mock cả hai, không thì luồng thật chạy với app='app' (str), ngủ 300 giây
     # rồi log traceback AttributeError 'str' object has no attribute 'state' mỗi 5 phút suốt lượt Kiểm (nhiễu log, Kiểm #717)
-    monkeypatch.setattr(chay.so_theo_doi_sheet, 'bat_dau', lambda app: goi.update(so_theo_doi=app))
-    monkeypatch.setattr(chay.phan_loai_sheet, 'bat_dau', lambda app: goi.update(phan_loai=app))
+    monkeypatch.setattr(chay.tracking_sheet, 'bat_dau', lambda app: goi.update(so_theo_doi=app))
+    monkeypatch.setattr(chay.classification_sheet, 'bat_dau', lambda app: goi.update(phan_loai=app))
     truoc = {luong.ident for luong in threading.enumerate()}
     chay.main(['--cong', '8699'])
     # khóa hồi quy #1145: main() không được để lại luồng nền thật nào (luồng nền mới thêm sau này mà quên mock sẽ đỏ ngay ở đây,
