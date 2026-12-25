@@ -11,13 +11,15 @@
 // lát nhắc bản đồ/cột theo ngày/khe kéo/xem trước/in tờ dùng chung (khóa chung.doc_ban_do_*/chung.theo_ngay/chung.keo_*/chung.in_*);
 // lát khối App Bá Nin trang Cài đặt (khóa app.*); lát thẻ Cần quy chủ bản đồ (khóa qc.*);
 // lát hộp Chia sẻ Sheet sổ theo dõi (khóa cs.*);
+// lát bảng tổng hợp theo thôn Sổ theo dõi (khóa tht.*);
 // lát hộp Ký trên màn hình Nhập đơn (khóa kk.*);
 // lát hộp Xóa dòng lưới Rà soát OCR (khóa xd.*);
 // lát hộp Ghép điện thoại dùng chung (khóa gd.*);
 // lát hộp Thêm xã / phường Quản trị địa bàn (khóa tdb.*).
 // lát mục Thiết bị Quản trị trung tâm (khóa qttb.*);
 // lát thanh trạng thái Rà soát OCR (khóa rstt.*);
-// lát chip vấn đề / đã làm / cùng làm Rà soát OCR (khóa cvd.*).
+// lát chip vấn đề / đã làm / cùng làm Rà soát OCR (khóa cvd.*);
+// lát hàng nút Bảng Rà soát OCR (khóa hnb.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -378,6 +380,19 @@ const CHU_VI = {
   'cs.gmail_placeholder': 'Gmail của người cần xem',
   'cs.aria_gmail': 'Gmail cần chia sẻ',
   'cs.chia_se': 'Chia sẻ',
+  // bảng tổng hợp theo thôn (components/so_theo_doi/TongHopThon.vue — #1046); tên thôn/số liệu giữ nguyên, chỉ nhãn cột/gợi ý/aria qua khóa
+  'tht.thon_cu': 'Thôn cũ',
+  'tht.goi_y_thon_cu': 'Thửa ở tờ chung của nhiều thôn cũ tính cho mọi thôn cũ có tờ đó',
+  'tht.goi_y_thon': 'Thửa ở tờ chung của nhiều {thon} tính cho mọi {thon} có tờ đó',
+  'tht.so_thua': 'Số thửa',
+  'tht.da_nop_gcn': 'Đã nộp GCN/GT',
+  'tht.goi_y_gcn': 'Có mã hồ sơ GCN/GT hoặc đã thu GCN',
+  'tht.da_nop_don': 'Đã nộp đơn ĐKĐĐ',
+  'tht.goi_y_don': 'Có mã đơn ĐKĐĐ hoặc đã thu CCCD',
+  'tht.con_thieu': 'Còn thiếu',
+  'tht.goi_y_thieu': 'Chưa nộp hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ — bấm số để xem các thửa',
+  'tht.xong': 'Xong',
+  'tht.aria_xem_thieu': 'Xem {so} thửa còn thiếu của {ten}',
   // hộp Ký trên màn hình (components/nhap_don/KhungKy.vue — #1046)
   'kk.tieu_de': 'Ký trên màn hình',
   'kk.mo_ta': 'Ký bằng chuột, bút cảm ứng hoặc ngón tay vào khung dưới — chữ ký vào ô chữ ký của đơn.',
@@ -445,6 +460,18 @@ const CHU_VI = {
   'cvd.van_de_aria': '{so} vấn đề: {ds}',
   'cvd.cung_lam': '{ten} cũng đang mở hồ sơ này',
   'cvd.cung_lam_tooltip': '{ten} cũng đang mở hồ sơ này — lưu trùng dòng thì người lưu sau phải xem lại',
+  // hàng nút Bảng Rà soát OCR (components/ra_soat_ocr/HangNutBang.vue — #1046); nút chỉ biểu tượng, chỉ tooltip/aria-label/ô số dòng qua khóa
+  'hnb.bang_ngang_tooltip': 'Bảng ngang — mỗi dòng hồ sơ một hàng',
+  'hnb.bang_doc_tooltip': 'Bảng dọc — mỗi dòng hồ sơ một cột',
+  'hnb.bang_ngang': 'Bảng ngang',
+  'hnb.bang_doc': 'Bảng dọc',
+  'hnb.them_dong_tooltip': 'Thêm dòng — chép cột người của dòng {id}, cột thửa để trống',
+  'hnb.them_dong': 'Thêm dòng',
+  'hnb.so_them': 'Số dòng thêm mỗi lần bấm ＋ Thêm dòng (1–{max})',
+  'hnb.dong_bo_tooltip': 'Đồng bộ thửa — chép các cột thửa từ dòng đầu sang các dòng cùng thửa',
+  'hnb.dong_bo': 'Đồng bộ thửa',
+  'hnb.luu_tooltip': 'Lưu, Đã kiểm cả hồ sơ — lưu mọi dòng, đặt Đã kiểm (dòng Loại bỏ giữ nguyên)',
+  'hnb.luu': 'Lưu, Đã kiểm cả hồ sơ',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -787,6 +814,18 @@ const CHU_EN: Record<KhoaChu, string> = {
   'cs.gmail_placeholder': 'Gmail of the viewer',
   'cs.aria_gmail': 'Gmail to share with',
   'cs.chia_se': 'Share',
+  'tht.thon_cu': 'Old village',
+  'tht.goi_y_thon_cu': 'Parcels on a sheet shared by several old villages count for every old village that has that sheet',
+  'tht.goi_y_thon': 'Parcels on a shared sheet count for every {thon} that has that sheet',
+  'tht.so_thua': 'Parcels',
+  'tht.da_nop_gcn': 'GCN/GT submitted',
+  'tht.goi_y_gcn': 'Has a GCN/GT record code or the certificate has been collected',
+  'tht.da_nop_don': 'Land registration form submitted',
+  'tht.goi_y_don': 'Has a land registration form code or the ID card has been collected',
+  'tht.con_thieu': 'Still missing',
+  'tht.goi_y_thieu': 'No GCN/GT record and no land registration form yet — click the number to view the parcels',
+  'tht.xong': 'Done',
+  'tht.aria_xem_thieu': 'View {so} missing parcels of {ten}',
   'kk.tieu_de': 'Sign on screen',
   'kk.mo_ta': 'Sign with the mouse, a stylus or your finger in the box below — the signature goes into the form signature field.',
   'kk.aria_khung': 'Signature box',
@@ -847,6 +886,17 @@ const CHU_EN: Record<KhoaChu, string> = {
   'cvd.van_de_aria': '{so} issues: {ds}',
   'cvd.cung_lam': '{ten} also has this record open',
   'cvd.cung_lam_tooltip': '{ten} also has this record open — if the same row is saved twice, whoever saves later must review it again',
+  'hnb.bang_ngang_tooltip': 'Horizontal table — one record row per line',
+  'hnb.bang_doc_tooltip': 'Vertical table — one record row per column',
+  'hnb.bang_ngang': 'Horizontal table',
+  'hnb.bang_doc': 'Vertical table',
+  'hnb.them_dong_tooltip': 'Add row — copy the person columns of row {id}, leave the parcel columns blank',
+  'hnb.them_dong': 'Add row',
+  'hnb.so_them': 'Rows to add each time ＋ Add row is clicked (1–{max})',
+  'hnb.dong_bo_tooltip': 'Sync parcel — copy the parcel columns from the first row to rows of the same parcel',
+  'hnb.dong_bo': 'Sync parcel',
+  'hnb.luu_tooltip': 'Save, mark whole record checked — save every row and mark it checked (removed rows stay as they are)',
+  'hnb.luu': 'Save, mark whole record checked',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

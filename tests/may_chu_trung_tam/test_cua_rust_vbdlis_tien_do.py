@@ -180,6 +180,6 @@ def test_cong_tac_chung_khong_tu_bat_vbdlis_tien_do(may):
     r = may.rs.get(duong, headers=c['h']['nv'], params={'dot': 'dot-1'})
     assert r.status_code == 200 and 'x-banin-cua' not in r.headers
     cua = may.bat_cua(BANIN_CUA_TAT='so *\nrust ghi *')
-    with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60) as kh:
+    with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as kh:
         r = kh.get(duong + '/xuat', headers=c['h']['nv'], params={'dot': 'dot-1'})
         assert r.status_code == 200 and 'x-banin-cua' not in r.headers

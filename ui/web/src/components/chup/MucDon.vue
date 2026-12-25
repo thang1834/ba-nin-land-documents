@@ -135,9 +135,9 @@ const nhanNut = (loai: LoaiAnh) => (loai === 'chu_ky' ? (trangThaiMuc(don.value,
       <USkeleton v-for="i in 3" :key="i" class="h-24 w-full" />
     </div>
     <UEmpty v-else-if="tinhTrang === 'loi'" :icon="bieuTuong('error')" title="Không mở được" :description="loi" variant="naked"
-            class="min-h-[50vh]" />
+            class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu-vua)]" />
     <UEmpty v-else-if="don?.id == null" :icon="bieuTuong('edit_document')" title="Chưa có đơn đang mở"
-            description="Mở trang Nhập đơn trên máy tính." variant="naked" class="min-h-[50vh]" />
+            description="Mở trang Nhập đơn trên máy tính." variant="naked" class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu-vua)]" />
     <template v-else>
       <p class="chup__ten">
         <span class="text-[var(--ui-text-muted)]">Đơn đang mở</span>

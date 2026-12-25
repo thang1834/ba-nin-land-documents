@@ -30,8 +30,51 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `so *`, khẳng định Python vẫn trả lời, thân SSE
   trùng nguyên văn kỳ vọng và bộ đếm tăng khớp nguồn
   `kiem_soat` với 0 lệch/5xx. Số test README
-  5349→5351. Không bật tuyến production, không
-  deploy; #1073 giữ mở.
+  5352→5354 (sau gộp main 9ff7e90; collect-only
+  thật của main là 5352). Không bật tuyến
+  production, không deploy; #1073 giữ mở.
+- i18n đợt 9 (#1046, 25/12/2026): bảng tổng hợp
+  theo thôn của trang Sổ theo dõi
+  (`TongHopThon.vue`) chuyển nhãn cột, gợi ý cột và
+  aria-label nút Còn thiếu sang 12 khóa `tht.*`
+  vi/en trong `ngon-ngu.ts`; tiếng Việt mặc định
+  giữ nguyên từng chữ, tên thôn/số liệu và chữ cấp
+  thôn/TDP (`cap.*`) giữ nguyên. Test
+  `ngon-ngu-che-do.test.ts` khóa cả 12 khóa hai
+  ngôn ngữ. #1046 giữ mở cho các đợt sau.
+- Flake socket (#1164, kèm #1139/#1140/#1192, 25/12/2026):
+  hai `httpx.Client` mới (`test_cua_rust_vbdlis_tien_do.py`,
+  `test_kt1_so_bon_tuyen.py`) thiếu `limits=` nên dùng mặc
+  định keepalive_expiry 5 giây — bằng hạn keep-alive của
+  uvicorn, pool có thể tái dùng kết nối máy chủ vừa đóng
+  (WinError 10053/10054); nay cả hai dùng hạn ngắn 1 giây
+  như 83 chỗ còn lại. Test chó canh
+  `test_moi_httpx_client_deu_co_limits_hoac_transport` quét
+  AST toàn `tests/` khóa mọi `httpx.Client`/`AsyncClient`
+  socket thật phải có `limits=` (transport trong tiến trình
+  được miễn) — trước đây chó canh chỉ kiểm `Limits` đã viết
+  ra nên chỗ thiếu hẳn lọt qua. README 5349 → 5353 test (sau gộp main: +1 test chó canh này, +3 test validator Thiết Sơn #1416 đã gộp mà chưa cập nhật số README).
+  Issue giữ mở tới khi Kiểm tổng gom xanh không tái diễn
+  flake socket.
+- Token hoá chiều cao khối trống/lỗi đợt 11 (#1049,
+  25/12/2026): `min-h-[40vh]`/`min-h-[50vh]`/`min-h-[60vh]`
+  còn lại ở `AppShell.vue`, `TrangChup.vue`, `MucDon.vue`,
+  `MucKyBu.vue` và `[...duong_dan].vue` (9 chỗ) sang token
+  `--gtdd-khung-trong-cao-toi-thieu` (60vh),
+  `--gtdd-khung-trong-cao-toi-thieu-vua` (50vh),
+  `--gtdd-khung-trong-cao-toi-thieu-thap` (40vh) đúng giá
+  trị cũ, một giá trị cho cả hai chế độ — không đổi hình.
+  Thêm test khoá trong `ui-token.test.ts`.
+- i18n hàng nút Bảng Rà soát OCR đợt 8 (#1046,
+  25/12/2026): tooltip/aria-label Bảng ngang/dọc,
+  Thêm dòng + ô số dòng thêm, Đồng bộ thửa và
+  Lưu/Đã kiểm cả hồ sơ của `HangNutBang.vue` chuyển
+  sang 11 khóa `hnb.*` vi/en trong `ngon-ngu.ts`;
+  nhãn ô số dòng thành `computed` để đổi ngôn ngữ
+  không tải lại trang; props, phím tắt, biểu tượng
+  và hành vi hàng nút giữ nguyên; tiếng Việt mặc
+  định giữ nguyên từng chữ; không đổi API/route/
+  schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
 - Kho Drive tắt có chủ đích, phần masked (#1078,
   25/12/2026): `cai_van_hanh.sh` đọc trạng thái timer
   `banin-kho-drive` thẳng từ `systemctl is-enabled`,

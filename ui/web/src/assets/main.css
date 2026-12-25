@@ -97,6 +97,12 @@
   --gtdd-khung-cho-loc-rong-toi-thieu: 12rem;
   --gtdd-khung-cho-chia-cao: 60vh;
   --gtdd-khung-cho-chia-cao-toi-thieu: 320px;
+  /* Chiều cao tối thiểu khối trống/lỗi (#1049 đợt 11): khối chính 60vh, khối vừa 50vh,
+     khối thấp 40vh ở vỏ ứng dụng, trang chụp và trang đường dẫn không khớp — giá trị chép
+     nguyên trạng đang dùng, một giá trị cho cả hai chế độ. */
+  --gtdd-khung-trong-cao-toi-thieu: 60vh;
+  --gtdd-khung-trong-cao-toi-thieu-vua: 50vh;
+  --gtdd-khung-trong-cao-toi-thieu-thap: 40vh;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
