@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- KT-1 so `quan-tri/so-do` (#1073, 25/12/2026): sửa
+  `lech_so_do` (`rust/crates/may_chu/src/so.rs`) đòi
+  `be_ket_noi.vuot` số nguyên không âm — bản Python là
+  `pool.overflow()` của SQLAlchemy, âm khi bể chưa tạo đủ
+  `pool_size` kết nối (mới tạo -5, mượn 1 còn -4), nên
+  lượt so ở chế độ `so` luôn kết luận "so-do: sai dạng"
+  (Kiểm tổng #757: `test_bon_tuyen_so_noi_dung_o_che_do_so`
+  lệch 1, khớp 0 cho tuyến này, 3 tuyến còn lại khớp).
+  Nay `vuot` chỉ đòi số nguyên/null như ngữ nghĩa gốc;
+  ba trường bể còn lại vẫn không âm, `nguong_cham_ms` vẫn
+  so bằng nhau. Test đơn vị Rust thêm ca `vuot: -4` (Python)
+  so `vuot: 0` (Rust) phải khớp và `vuot: 0.5` vẫn sai
+  dạng; không thêm test mới nên số test README giữ nguyên.
+  Chưa chạy lại Kiểm tổng trong lát này — bằng chứng cuối
+  là lượt Kiểm tổng gom sau, test bốn tuyến xanh.
 - Sửa 2 test đỏ Kiểm tổng #757 (25/12/2026):
   `ke_hoach` bản Rust (`tep/goi.rs`) đọc loại việc trong
   `tham_so` — khóa `loai` không tồn tại ở việc `buoc_1` /
