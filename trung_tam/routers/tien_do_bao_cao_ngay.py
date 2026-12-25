@@ -63,6 +63,7 @@ from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
 from trung_tam import tep_dia_ban as TDB
 from trung_tam.csdl import PHIEN
+from trung_tam.dau_tep import dau_ten_file
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DA_CO, DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
 from trung_tam.routers import tien_do as TDR
@@ -493,8 +494,9 @@ def tai_file(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Se
     except ValueError:
         raise LoiApi(404, 'chua_co_tep', 'File báo cáo không còn trong kho tệp của máy chủ — báo quản trị viên.') from None
     nhat_ky.ghi(phien, ai, 'tai_ve', 'bao_cao_ngay', id_, sau={'tep': ng.cfg.BAO_CAO_NGAY_FILE}, dia_ban_id=id_)
-    return Response(nd, media_type=MIME_XLSX, headers={'Content-Disposition': f'attachment; filename="{ng.cfg.BAO_CAO_NGAY_FILE}"',
-                                                        'Cache-Control': 'private, no-store'})  # #1034: dữ liệu báo cáo không đệm
+    return Response(nd, media_type=MIME_XLSX, headers={'Content-Disposition': dau_ten_file(ng.cfg.BAO_CAO_NGAY_FILE),
+                                                        'Cache-Control': 'private, no-store',  # #1034: dữ liệu báo cáo không đệm
+                                                        'X-Content-Type-Options': 'nosniff'})  # #1033
 
 
 # ------------------------------------------------------------------------------------------------------------ ghi
