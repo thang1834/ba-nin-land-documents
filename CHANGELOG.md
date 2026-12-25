@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 10 (#1046, 25/12/2026): hộp Xem hồ sơ
+  của trang Sổ theo dõi (`XemHoSo.vue`, component
+  cuối của `so_theo_doi/` chưa qua i18n) chuyển
+  tiêu đề/mô tả hộp, câu chờ, cảnh báo chưa có
+  PDF, số trang, nút Mở ở thẻ mới/Tải về và câu
+  lỗi dự phòng sang 11 khóa `xhs.*` vi/en trong
+  `ngon-ngu.ts`; tiếng Việt mặc định giữ nguyên
+  từng chữ, mã hồ sơ/phiên/tên file/số liệu giữ
+  nguyên. Test `ngon-ngu-che-do.test.ts` khóa cả
+  11 khóa hai ngôn ngữ. #1046 giữ mở cho các đợt
+  sau.
 - KT-1 so nội dung SSE `su-kien` ở chế độ `so` bằng dữ
   liệu tổng hợp (#1073, 25/12/2026): PR #1397 đã xây
   cách so `mot_lan` từng byte + đếm `kt1_so_ngay`
