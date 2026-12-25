@@ -90,8 +90,13 @@ TU_KHOA = {
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
 # không phải cổng kiểm/dựng: Kiểm tổng không kiểm được YAML của chúng nên ánh xạ
 # tới test kiểm cấu hình .github. Workflow cổng/dựng (kiem, kiem-nhanh riêng ở
-# dưới, rust, arm64, vbdlis) và workflow lạ vẫn can_kiem_tong. dung-dist ánh xạ
+# dưới, rust) và workflow lạ vẫn can_kiem_tong. dung-dist ánh xạ
 # test cấu hình .github từ 21/12/2026: test khóa nó không đẩy thẳng main (Protect main).
+# arm64 ánh xạ cùng test từ 25/12/2026 (#1454 Dependabot actions/cache 4.3.0 ->
+# 6.1.0 đỏ Kiểm nhanh chỉ vì can_kiem_tong): Kiểm tổng không chạy arm64.yml
+# (chỉ workflow_dispatch / push main đổi rust/** trên ubuntu-24.04-arm), phần
+# kiểm được là YAML hợp lệ + ghim SHA đầy đủ + permissions, đúng test cấu hình
+# .github — như vbdlis.yml từ 16/12/2026.
 CAU_HINH_GITHUB = {
     ".github/dependabot.yml", ".github/labeler.yml", ".gitleaksignore",
     ".github/workflows/gan-nhan-pr.yml", ".github/workflows/quet-bao-mat.yml",
@@ -103,7 +108,7 @@ CAU_HINH_GITHUB = {
     # này rơi vào nhánh "đổi workflow khác" và bị bắt Kiểm tổng oan.
     ".github/workflows/dong-bo-project.yml", ".github/workflows/dong-issue.yml",
     ".github/workflows/tao-issue-flake.yml", ".github/workflows/vbdlis.yml",
-    ".github/workflows/dung-dist.yml",
+    ".github/workflows/dung-dist.yml", ".github/workflows/arm64.yml",
 }
 
 # Thư mục crate khác tên package cargo: crates/py là package banin_loi_py
@@ -265,6 +270,13 @@ def chon(files):
             pytest.add("tests/test_dang_nhap_drive_rust.py")
             pytest.add("tests/may_chu_trung_tam/test_van_hanh.py")
             pytest.add("tests/test_kho_drive_rest.py"); continue
+        if f == "trung_tam/trien_khai/phat_hanh_android.py":
+            # phát hành APK Android: test ban.json/hỏi lại máy chủ ở
+            # test_ban_app, parity Rust ở test_trien_khai_lenh_rust — glob
+            # generic test_*phat_hanh_android*.py không khớp file nào
+            # (đợt 116 #1045)
+            pytest.add("tests/may_chu_trung_tam/test_ban_app.py")
+            pytest.add("tests/may_chu_trung_tam/test_trien_khai_lenh_rust.py"); continue
         if f == "trung_tam/kiem_office.py":
             # kiểm zip-bomb Office: test ở gốc tests/, nhánh trung_tam generic
             # chỉ tìm tests/may_chu_trung_tam nên không khớp file nào (đợt 46)
