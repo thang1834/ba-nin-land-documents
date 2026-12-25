@@ -18,6 +18,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Flake connection reset đường may_khach (#1140, họ
+  #1139/#1192, 25/12/2026): `_Duong.handle_request`
+  (`tests/may_chu_trung_tam/http_that.py`, đường gọi
+  chính của bộ test HTTP thật) trước đây không thử
+  lại khi vỡ kết nối pool như `http_that.goi` — nay
+  GET/HEAD không thân vỡ ReadError/WriteError/
+  RemoteProtocolError (WinError 10053/10054, máy chủ
+  đóng kết nối rỗi đúng lúc pool tái dùng) thử lại
+  đúng một lần trên kết nối mới với yêu cầu dựng mới
+  không mang stream cũ; phương thức ghi/GET có thân
+  (có thể đã ghi xong), Timeout (test chủ ý ngắt),
+  ConnectError (máy chủ chết thật) và lỗi lần hai
+  ném nguyên, `truoc()` chỉ chạy một lần. Thêm 1
+  test khóa trong `test_gioi_han_keepalive.py`,
+  README 5358 → 5359 test. #1140 giữ mở tới khi
+  Kiểm tổng gom xanh không tái diễn flake socket.
 - Trần đồng thời thân lớn ở cửa Rust (#1029,
   25/12/2026): thân thô 30–300 MB đã stream theo
   khúc hai bản và Python giữ trần đồng thời
