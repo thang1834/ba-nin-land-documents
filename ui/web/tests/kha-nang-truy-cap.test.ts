@@ -47,7 +47,7 @@ describe('khả năng truy cập: tương phản chữ phụ', () => {
 
 describe('khả năng truy cập: cỡ chữ', () => {
   // chữ vẽ trên bản đồ (số thửa, tên chủ, nhãn tờ — DOM lẫn canvas) theo mức phóng của bản đồ, không theo cỡ chữ giao diện
-  const GIU_RIENG = ['components/chung/ban-do/ban-do-leaflet.ts', 'components/chung/ban-do/ban-do.css']
+  const GIU_RIENG = ['components/chung/ban-do/ban-do-leaflet.ts'] // ban-do.css đã token hoá cỡ 9/11px (#1049 đợt 24), giá trị khoá ở ui-token.test.ts
 
   it('không chữ dưới 12 px ngoài nhãn vẽ trên bản đồ', () => {
     const tep = (readdirSync(join(process.cwd(), 'src'), { recursive: true }) as string[])
