@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- httpx limits mã sản xuất (#1192, 25/12/2026): 3
+  `httpx.Client` thật còn thiếu `limits=` sau #1413
+  (`day_len.tao_gui`, `dong_bo_tdp` Drive,
+  `tho.tao_may_chu`) nay dùng keep-alive hạn 1 giây
+  như tests — mặc định 5 giây đua hạn keep-alive
+  uvicorn, pool tái dùng kết nối máy chủ vừa đóng
+  (WinError 10053/10054). Chốt AST
+  `test_gioi_han_keepalive.py` mở rộng quét cả
+  `trung_tam/`. Timeout/header/hành vi giữ nguyên;
+  #1192 giữ mở chờ Kiểm tổng gom.
 - Quote filename + nosniff/CSP tệp inline (#1033,
   25/12/2026): 3 tuyến tải tệp còn `filename="…"` thô
   (CSV VBDLIS `dia_ban.py`, xuất nhật ký, tải báo cáo
@@ -28,7 +38,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   (`tho.anh_ke_hoach`) gắn `nosniff` + CSP `sandbox`
   ngay tại tuyến. Bản Rust VBDLIS/báo cáo ngày đổi
   cùng kỳ vọng. Phần `--no-sandbox` Chromium chờ
-  Walter, #1033 giữ mở. README 5357 → 5358 test.
+  Walter, #1033 giữ mở. README 5358 → 5358 test.
 
 - Tên tiếng Anh đợt 111 (#1045, 25/12/2026):
   `trung_tam/viec_ton.py` — 8 alias import nội bộ sang
@@ -64,7 +74,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   độ, bảng màu biểu đồ phân loại ≥ 3,5 : 1 trên nền
   tối — khóa bằng test Vitest mới
   `chip-trang-thai-1047` (21 test, không tính vào số
-  test README 5357). Còn lại của #1047: vỏ desktop
+  test README 5358). Còn lại của #1047: vỏ desktop
   `vo_app` vẫn chỉ sáng (không có chip), app quét
   riêng, kiểm thị giác thiết bị thật; issue giữ mở.
 - Trần giải nén gói máy thợ (#1029, 25/12/2026): rà
