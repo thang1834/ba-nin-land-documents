@@ -27,6 +27,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `--gtdd-khung-trong-cao-toi-thieu-thap` (40vh) đúng giá
   trị cũ, một giá trị cho cả hai chế độ — không đổi hình.
   Thêm test khoá trong `ui-token.test.ts`.
+- i18n hàng nút Bảng Rà soát OCR đợt 8 (#1046,
+  25/12/2026): tooltip/aria-label Bảng ngang/dọc,
+  Thêm dòng + ô số dòng thêm, Đồng bộ thửa và
+  Lưu/Đã kiểm cả hồ sơ của `HangNutBang.vue` chuyển
+  sang 11 khóa `hnb.*` vi/en trong `ngon-ngu.ts`;
+  nhãn ô số dòng thành `computed` để đổi ngôn ngữ
+  không tải lại trang; props, phím tắt, biểu tượng
+  và hành vi hàng nút giữ nguyên; tiếng Việt mặc
+  định giữ nguyên từng chữ; không đổi API/route/
+  schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
 - Kho Drive tắt có chủ đích, phần masked (#1078,
   25/12/2026): `cai_van_hanh.sh` đọc trạng thái timer
   `banin-kho-drive` thẳng từ `systemctl is-enabled`,
