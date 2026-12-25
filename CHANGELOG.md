@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Nâng `actions/cache` 4.3.0 → 6.1.0 trong
+  `.github/workflows/arm64.yml` (#1454 Dependabot,
+  25/12/2026; ghim SHA đầy đủ kèm chú thích phiên
+  bản như cũ, chỗ dùng duy nhất của cache trong
+  workflow) và sửa đỏ Kiểm nhanh của chính PR đó:
+  selector chọn test bắt `can_kiem_tong` cho mọi
+  diff `arm64.yml` dù Kiểm tổng không chạy workflow
+  này (chỉ `workflow_dispatch` / push `main` đổi
+  `rust/**` trên `ubuntu-24.04-arm`). Nay `arm64.yml`
+  ánh xạ tới `test_cau_hinh_github.py` (YAML hợp lệ,
+  ghim SHA, permissions) như `vbdlis.yml` từ
+  16/12/2026; workflow cổng/dựng còn lại
+  (`kiem.yml`, `rust.yml`, workflow lạ) vẫn bắt
+  Kiểm tổng. Không đổi mã sản xuất, không thêm test
+  mới (sửa ca khoá trong `test_chon_test_nhanh.py`).
 - Băm Idempotency-Key không sao chép cả thân lớn
   (#1029, 25/12/2026): rà phần stream thân lớn còn
   tồn sau #1429/#1439 — thân thô/form/JSON đã
