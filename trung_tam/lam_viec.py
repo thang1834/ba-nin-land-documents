@@ -162,26 +162,26 @@ class LanNgan:
     NGHI_MO_LAI = 5
 
     def __init__(self, idle_seconds, lenh=None):
-        self._lenh = lenh or [sys.executable, '-m', 'trung_tam.lam_viec', '--chi-viec-ngan', '--nghi', str(idle_seconds)]
-        self._thoi, self._khoa = threading.Event(), threading.Lock()
-        self.con = subprocess.Popen(self._lenh)
-        threading.Thread(target=self._trong, name='lan_ngan', daemon=True).start()
+        self._command = lenh or [sys.executable, '-m', 'trung_tam.lam_viec', '--chi-viec-ngan', '--nghi', str(idle_seconds)]
+        self._stop_event, self._lock = threading.Event(), threading.Lock()
+        self.con = subprocess.Popen(self._command)
+        threading.Thread(target=self._watch, name='lan_ngan', daemon=True).start()
 
     def _watch(self):
         while True:
             exit_code = self.con.wait()
-            if self._thoi.wait(self.NGHI_MO_LAI):
+            if self._stop_event.wait(self.NGHI_MO_LAI):
                 return
-            with self._khoa:
-                if self._thoi.is_set():
+            with self._lock:
+                if self._stop_event.is_set():
                     return
                 logger.warning('làn việc ngắn thoát (mã %s) — mở lại', exit_code)
-                self.con = subprocess.Popen(self._lenh)
+                self.con = subprocess.Popen(self._command)
 
     def thoi(self, cho_giay=60):
         """Dừng tiến trình con (SIGTERM: nó tự trả việc đang làm về hàng), chờ nó thoát."""
-        with self._khoa:
-            self._thoi.set()
+        with self._lock:
+            self._stop_event.set()
         if self.con.poll() is None:             # systemd đã gửi SIGTERM cho cả tiến trình con; chạy tay thì gửi giúp
             self.con.terminate()
         try:
