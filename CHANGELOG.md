@@ -33,6 +33,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   (`kiem.yml`, `rust.yml`, workflow lạ) vẫn bắt
   Kiểm tổng. Không đổi mã sản xuất, không thêm test
   mới (sửa ca khoá trong `test_chon_test_nhanh.py`).
+- Sửa 2 test đỏ Kiểm tổng #760 (25/12/2026): xuất
+  Excel nhật ký bản Rust (`nhat_ky_xuat.rs`) còn tự
+  dựng `Content-Disposition` chỉ `filename="..."`
+  trong khi Python qua `dau_ten_file` (#1434/#1442)
+  kèm `filename*=UTF-8''...` — nay Rust dùng chung
+  `tep::dau_ten_file`, khớp từng byte kể cả tên
+  ASCII; kỳ vọng cũ trong
+  `test_tai_file_header_va_nhat_ky` (báo cáo ngày)
+  cập nhật theo header đủ hai bản. Không thêm/bớt
+  test (README giữ nguyên số), không deploy; #1185
+  cập nhật main + Kiểm tổng lại sau khi phần này
+  gộp.
 - i18n đợt 15 (#1046, 25/12/2026): hộp So sánh /
   Gộp bảng trả về của Rà soát OCR (`GopBang.vue`)
   qua 81 khóa `rsgb.*` vi/en — tiêu đề, màn chọn
