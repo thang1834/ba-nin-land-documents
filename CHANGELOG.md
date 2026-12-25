@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá UI đợt 21 (#1049, 26/12/2026): vị trí
+  `top/left/right/bottom` px còn lại và `opacity`
+  lẻ trong `ui/web/src` sang thang
+  `--gtdd-khoang-*` / `--gtdd-do-mo-*` đúng giá
+  trị cũ, không đổi hình; vị trí 0/auto/%/vh, mm
+  in ấn và opacity 0/1 giữ nguyên.
 - i18n đợt 19 (#1046, 26/12/2026): Quản trị địa
   bàn — mục Thôn / TDP (`MucThon.vue`, bảng mọi
   xã + hộp Thêm/Sửa + hộp Bỏ) và mục Tờ bản đồ
