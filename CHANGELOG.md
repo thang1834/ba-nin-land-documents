@@ -31,6 +31,49 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   thanh bên (`may_tho`/`viec`/`ton`…), tên cột/bảng
   CSDL, câu tiếng Việt và hành vi đếm việc tồn giữ
   nguyên. #1045 giữ mở.
+- Chip trạng thái đủ tương phản sáng/tối (#1047,
+  25/12/2026): chip trạng thái thửa (thẻ thửa), chip
+  chú giải bản đồ và chip màu bộ trước đây chữ trắng
+  cố định trên nền màu nghiệp vụ — chỉ 2,24 : 1 trên
+  xanh lá "Có chủ" #00c853, 2,26 : 1 trên cam "Chưa
+  có chủ" #ff9100, 1,45 : 1 trên xám nhạt "TDP khác"
+  #cfd8dc (AA chữ 12 px là 4,5 : 1) ở cả hai chế độ.
+  Nay `chuTrenMau` (`components/chung/mau-chip.ts`)
+  chọn chữ đen/trắng theo độ sáng nền, nền/ý nghĩa
+  màu giữ nguyên; mọi nền #rrggbb đạt ≥ 4,58 : 1.
+  Chip `UBadge` subtle (nền màu/10 + chữ cùng màu)
+  sáng chỉ 3,3–4,4 : 1 nên `--ui-success/warning/
+  error` đậm thêm một bậc cùng họ màu
+  (#166534/#92400e/#b91c1c), thêm `--ui-info`
+  #1d4ed8 sáng / #93c5fd tối, `--ui-error` tối
+  #f87171 → #fca5a5 (subtle trên nền phụ tối
+  4,48 → 6,17 : 1); `UAlert` dùng chung biến nên
+  đổi theo. Chip "Đơn:"/cột ẩn đã đạt AA cả hai chế
+  độ, bảng màu biểu đồ phân loại ≥ 3,5 : 1 trên nền
+  tối — khóa bằng test Vitest mới
+  `chip-trang-thai-1047` (21 test, không tính vào số
+  test README 5357). Còn lại của #1047: vỏ desktop
+  `vo_app` vẫn chỉ sáng (không có chip), app quét
+  riêng, kiểm thị giác thiết bị thật; issue giữ mở.
+- Trần giải nén gói máy thợ (#1029, 25/12/2026): rà
+  soát cho thấy `tho.giai_nen` (Python + Rust `viec.rs`)
+  và `goi_ma.tach_goi` đã có trần 50.000 mục / 2 GiB /
+  tỷ lệ 200×, nhưng phần nhị phân Rust `thay_bin.rs`
+  còn đọc `read_to_end` không trần vào RAM — nay áp
+  đúng các trần đó (không hạ trần hiện có, chờ đo gói
+  thật), xét mục lục trước khi đọc/ghi, đọc từng mục
+  có trần đếm byte thực, bản kê ghi đúng byte đã kiểm.
+  Cộng dồn cỡ mục lục ở `viec.rs`/`tach.rs` chuyển
+  sang bão hòa (header zip64 gần u64::MAX không tràn
+  vòng qua trần). Gói hỏng/header khai cỡ sai và lỗi
+  trần/symlink/trùng tên ở bản Rust là GoiLa như
+  Python (báo lỗi không thử lại, thay vì lỗi chung bị
+  xếp lại mãi). Test zip-bomb tổng hợp mới khóa số
+  mục/tỷ lệ/header nói dối cho `tho.giai_nen` và biên
+  trần/số mục/tổng/tỷ lệ/header nói dối cho
+  `thay_bin`; số test README 5356→5357. Không làm lại
+  đếm byte ZIP hồ sơ quét #1343; #1029 giữ mở phần hạ
+  trần sau đo payload thật.
 - i18n đợt 10 (#1046, 25/12/2026): hộp Xem hồ sơ
   của trang Sổ theo dõi (`XemHoSo.vue`, component
   cuối của `so_theo_doi/` chưa qua i18n) chuyển
