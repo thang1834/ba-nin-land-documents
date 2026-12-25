@@ -317,8 +317,21 @@ class _Duong(httpx.BaseTransport):
     def handle_request(self, request):
         self.truoc()
         dich = request.url.copy_with(scheme='http', host='127.0.0.1', port=self.app.cong)
-        return self._that.handle_request(httpx.Request(request.method, dich, headers=request.headers, stream=request.stream,
-                                                       extensions=request.extensions))
+        try:
+            return self._that.handle_request(httpx.Request(request.method, dich, headers=request.headers, stream=request.stream,
+                                                           extensions=request.extensions))
+        except (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError):
+            # Flake #1140 (họ #1139/#1192): đường may_khach là đường gọi chính của bộ test HTTP thật nhưng trước đây
+            # không có thử lại như http_that.goi — GET/HEAD không thân vỡ kết nối pool (máy chủ đóng kết nối rỗi đúng
+            # lúc tái dùng, WinError 10053/10054) là test đỏ oan. Thử lại đúng một lần trên kết nối mới, dựng yêu cầu
+            # mới không mang stream cũ (có thể đã đọc dở). Không thử lại phương thức ghi/có thân (có thể đã ghi xong
+            # trước khi vỡ), Timeout (test chủ ý ngắt) hay ConnectError (máy chủ chết thật); lỗi lần hai ném nguyên.
+            if (request.method.upper() not in ('GET', 'HEAD')
+                    or request.headers.get('content-length') not in (None, '0')
+                    or 'transfer-encoding' in request.headers):
+                raise
+            return self._that.handle_request(httpx.Request(request.method, dich, headers=request.headers,
+                                                           extensions=request.extensions))
 
     def close(self):
         self._that.close()

@@ -145,3 +145,62 @@ def test_moi_httpx_client_deu_co_limits_hoac_transport():
     assert dem > 0, 'AST không quét được httpx.Client nào — test xanh rỗng, kiểm tra lại mẫu quét'
     assert not sai, ('httpx.Client phải có limits keep-alive hạn ngắn (mặc định 5 giây đua hạn uvicorn, '
                      'vỡ WinError 10053/10054 #1139/#1140/#1192):\n' + '\n'.join(sai))
+
+
+def test_duong_may_khach_thu_lai_get_khi_vo_ket_noi_pool_khong_che_loi_that():
+    """Flake #1140: _Duong (đường may_khach, đường gọi chính của test HTTP thật) thử lại đúng một lần
+    GET/HEAD không thân vỡ kết nối pool (10053/10054) như http_that.goi; POST, GET có thân, Timeout,
+    ConnectError và lỗi lần hai ném nguyên, truoc() chỉ chạy một lần."""
+    import importlib.util
+
+    import httpx
+    import pytest
+
+    tep = TESTS / 'may_chu_trung_tam' / 'http_that.py'
+    if not tep.exists():
+        pytest.skip('bản đóng gói không có hạ tầng HTTP thật')
+    spec = importlib.util.spec_from_file_location('http_that_duong', tep)
+    http_that = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(http_that)
+
+    class AppGia:
+        cong = 18080
+
+    class DuongGia:
+        def __init__(self, loi):
+            self.loi, self.so_lan = list(loi), 0
+
+        def handle_request(self, request):
+            self.so_lan += 1
+            if self.loi:
+                raise self.loi.pop(0)
+            return httpx.Response(200, content=b'ok', request=request)
+
+    def dat(loi):
+        dem_truoc = []
+        duong = http_that._Duong(AppGia(), lambda: dem_truoc.append(1))
+        duong._that = DuongGia(loi)
+        return duong, dem_truoc
+
+    yeu_cau = lambda phuong, **kw: httpx.Request(phuong, 'http://testserver/api/v1/toi', **kw)  # noqa: E731
+    vo = lambda phuong='GET': httpx.ReadError('[WinError 10054] forcibly closed', request=yeu_cau(phuong))  # noqa: E731
+
+    duong, dem_truoc = dat([vo()])
+    r = duong.handle_request(yeu_cau('GET'))
+    assert r.status_code == 200 and duong._that.so_lan == 2 and len(dem_truoc) == 1
+    duong, _ = dat([httpx.RemoteProtocolError('Server disconnected', request=yeu_cau('HEAD'))])
+    assert duong.handle_request(yeu_cau('HEAD')).status_code == 200 and duong._that.so_lan == 2
+
+    for phuong, loi, kw in (('POST', vo('POST'), {'json': {}}),
+                            ('GET', vo(), {'content': b'x'}),
+                            ('GET', httpx.ConnectTimeout('chậm', request=yeu_cau('GET')), {}),
+                            ('GET', httpx.ConnectError('từ chối', request=yeu_cau('GET')), {})):
+        duong, _ = dat([loi])
+        with pytest.raises(type(loi)):
+            duong.handle_request(yeu_cau(phuong, **kw))
+        assert duong._that.so_lan == 1, phuong
+
+    duong, _ = dat([vo(), vo()])
+    with pytest.raises(httpx.ReadError):
+        duong.handle_request(yeu_cau('GET'))
+    assert duong._that.so_lan == 2
