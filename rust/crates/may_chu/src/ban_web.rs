@@ -54,9 +54,26 @@ pub fn bam_hex(b: &[u8]) -> String {
     Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
 }
 
+/// SHA-256 của các phần nối nhau, cập nhật từng phần — không dựng bản nối (băm thân lớn #1029: đầu băm + thân tới 64 MB).
+pub fn bam_hex_phan(cac_phan: &[&[u8]]) -> String {
+    let mut bam = Sha256::new();
+    for phan in cac_phan {
+        bam.update(phan);
+    }
+    bam.finalize().iter().map(|x| format!("{x:02x}")).collect()
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn bam_hex_phan_bang_ban_noi() {
+        // #1029: băm từng phần cho cùng giá trị như băm bản nối, kể cả phần rỗng / không phần nào.
+        assert_eq!(bam_hex_phan(&[b"POST /x\n", b"abc"]), bam_hex(b"POST /x\nabc"));
+        assert_eq!(bam_hex_phan(&[b"", b"abc", b""]), bam_hex(b"abc"));
+        assert_eq!(bam_hex_phan(&[]), bam_hex(b""));
+    }
 
     #[test]
     fn ma_theo_dau_nguon_roi_theo_index() {

@@ -18,6 +18,53 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Băm Idempotency-Key không sao chép cả thân lớn
+  (#1029, 25/12/2026): rà phần stream thân lớn còn
+  tồn sau #1429/#1439 — thân thô/form/JSON đã
+  stream hoặc gom theo trần tuyến, trần đồng thời
+  6 chỗ hai bản; chỗ còn sửa ngay là băm chống gửi
+  trùng sao chép cả thân để nối đầu băm (Python
+  `encode() + body`, thân tới 300 MB; Rust
+  `extend_from_slice(self.than)`, tuyến 64 MB
+  ocr-xong/tep-xong). Nay băm tăng dần hai bản
+  (`hasher.update` / `ban_web::bam_hex_phan`), giá
+  trị băm không đổi, không hạ trần nào. Test mới
+  `test_bam_khoa_lap_khong_sao_chep_than_hai_ban`
+  + unit test Rust, README 5360 → 5361 test
+  (sau khi gộp main chứa #1347).
+  #1029 giữ mở phần hạ trần ZIP ingest / thân theo
+  tuyến sau khi đo payload thật.
+- Sửa test đỏ Kiểm tổng #759 (25/12/2026): regex
+  `Content-Disposition` trong test xuất CSV VBDLIS
+  (Python + Rust) và xuất Excel nhật ký cập nhật theo
+  header RFC 5987 hiện tại (`filename="..."` kèm
+  `filename*=UTF-8''...` cùng tên, từ #1434/#1442);
+  trước đó regex chỉ nhận `filename=` nên
+  `test_xuat_csv_doi_chieu_loc_va_thu_tu` đỏ. Không đổi
+  mã sản xuất.
+
+- Tên tiếng Anh đợt 115 (#1045, 25/12/2026):
+  `trung_tam/trien_khai/dang_nhap_drive.py` (cấp token
+  Drive `drive.file` cho sao lưu máy chủ) chuyển định
+  danh nội bộ sang tiếng Anh (`PROJECT_ROOT`/`SCOPES`/
+  `TOKEN_DESTINATION`/`WRITE_COMMAND`, alias
+  `config`/`store_auth`/`rust_command`, biến
+  `response`/`store_credentials`/`exit_code`/`parser`/
+  `args`/`store_gmail`/`credentials`/`payload`, dest
+  CLI `host`/`key`/`other_account` ghim metavar
+  `may`/`KHOA`); test vận hành cập nhật
+  `WRITE_COMMAND`/`TOKEN_DESTINATION`, selector Kiểm
+  nhanh ánh xạ riêng file này sang parity Rust + so
+  Gmail kho ở gốc `tests/` và test vận hành (glob
+  generic `may_chu_trung_tam/test_*dang_nhap_drive*.py`
+  không khớp file nào), kèm ca khóa trong
+  `tests/test_chon_test_nhanh.py`. Tên file, hàm
+  `main`/`gmail_kho`/`chay_rust`, cờ CLI
+  `--khoa`/`--client`/`--tai-khoan-khac` + `--help`
+  từng byte, phạm vi OAuth, đường token đích, lệnh
+  ssh ghi token (root:banin 640), câu in/dừng, mã
+  thoát và hành vi so Gmail kho giữ nguyên. Không
+  thêm/bớt test (README giữ nguyên số test).
 - Phủ Dependabot + quét bảo mật tuần cho vỏ
   desktop `vo_app/` (#1347, 25/12/2026): trước
   đây gói npm (`vo_app/`) và crate Tauri
