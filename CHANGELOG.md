@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 112 (#1045, 25/12/2026):
+  `trung_tam/ban_tho.py` — 4 hằng nội bộ sang tiếng
+  Anh (`THU_MUC`→`BUNDLE_DIR`, `TEN_HIEN_TAI`→
+  `CURRENT_NAME`, `TEN_KE`→`SUMS_NAME`, `CAN`→
+  `REQUIRED`; `SOURCE_NAME`/regex/biến cục bộ đã
+  tiếng Anh từ trước); test bộ máy thợ cập nhật theo.
+  Tên file/thư mục trên đĩa (`ban_tho/`, `HIEN_TAI`,
+  `SHA256SUMS`, `NGUON`), hàm công khai
+  (`doc_ke`/`doc_nguon`/`doc_bo`), khóa JSON mô tả
+  (`ban`/`dau`/`tep`…) và hành vi giữ nguyên.
+  #1045 giữ mở.
+
 - Tên tiếng Anh đợt 111 (#1045, 25/12/2026):
   `trung_tam/viec_ton.py` — 8 alias import nội bộ sang
   tiếng Anh (`RUNNER`/`WORKER`/`MODELS`/`REVIEW`/
