@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 113 (#1045, 25/12/2026):
+  `trung_tam/__main__.py` — định danh nội bộ sang
+  tiếng Anh (`GRACEFUL_SHUTDOWN_SECONDS`, alias
+  `daily_report_schedule`/`classification_sheet`/
+  `tracking_sheet`/`HideQueryInLog`/
+  `HideTicketInLog`/`create_app`, biến
+  `parser`/`args`, `dest='host'`/`'port'` ghim
+  metavar `DIA_CHI`/`CONG`); test nền/quan sát cập
+  nhật alias, selector Kiểm nhanh ánh xạ
+  `__main__` sang test `nen`/`quan_sat` (glob cũ
+  không khớp file nào) kèm ca khóa. Tên file, hàm
+  `main`, cờ CLI `--dia-chi`/`--cong` + mặc định
+  `127.0.0.1`/`8600`, `--help` từng byte, tên công
+  khai của mô-đun được import, hạn dừng 5 giây, ba
+  luồng nền và hành vi giữ nguyên. #1045 giữ mở.
 - Tên tiếng Anh đợt 112 (#1045, 25/12/2026):
   `trung_tam/ban_tho.py` — 4 hằng nội bộ sang tiếng
   Anh (`THU_MUC`→`BUNDLE_DIR`, `TEN_HIEN_TAI`→
