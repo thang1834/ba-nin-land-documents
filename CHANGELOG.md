@@ -18,6 +18,28 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá UI đợt 23 (#1049, 26/12/2026): kích
+  thước px trong `width`/`height` còn lại
+  (99 khai báo, 18 file, 100 lượt dùng, kể cả
+  inline style, `min()`/`calc()` của bản đồ
+  và `max-width` calc còn sót) trong
+  `ui/web/src` sang thang `--gtdd-khoang-*`
+  đúng giá trị cũ, bổ sung 18 token
+  18/30/31/32/33/34/41/42/44/52/56/64/72/76/
+  150/232/270/300px; kích thước 0/%/vw/vh,
+  breakpoint `@media`/`@container` và mm in
+  ấn giữ nguyên, không đổi hình. Test khoá
+  mới trong `ui/web/tests/ui-token.test.ts`.
+- i18n đợt 20 (#1046, 26/12/2026): Quản trị địa
+  bàn — tab Quy đổi tờ (`TabQuyDoiTo.vue`) sang
+  36 khóa `qtqd.*` vi/en, tiếng Việt nguyên văn;
+  nhãn việc khai `viecKhai` còn tiếng Việt.
+- Tên tiếng Anh đợt 121 (#1045, 26/12/2026):
+  `trung_tam/viec.py` — định danh nội bộ
+  (alias module, hàm nội bộ, tham số/biến)
+  sang tiếng Anh; tên file, hàm/hằng công
+  khai, tham số kwarg, khóa dict, thuộc
+  tính/kwarg, câu lỗi và hành vi giữ nguyên.
 - Token hoá UI đợt 22 (#1049, 26/12/2026): độ
   dày px trong `border`/`border-*`/
   `border-width`/`outline`/`outline-offset`
