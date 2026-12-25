@@ -585,3 +585,33 @@ describe('khe chủ đề toast/tooltip theo token (#1049 đợt 9)', () => {
     expect(viteConfig).toContain('ring-0 rounded-md')
   })
 })
+
+// Lát tiếp #1049 đợt 10 (25/12/2026): kích thước arbitrary còn lại của KhungCho.vue
+// (ô lọc co giãn min-w-[12rem], khung chia hai khối h-[60vh] min-h-[320px]) sang token
+// --gtdd-khung-cho-* đúng giá trị cũ, một giá trị cho cả hai chế độ; tỉ lệ cột
+// md:grid-cols-[2fr_3fr] là tỉ lệ bố cục, không phải kích thước, giữ nguyên.
+describe('khung chờ theo token kích thước (#1049 đợt 10)', () => {
+  const khungCho = doc('src', 'components', 'chung', 'KhungCho.vue')
+
+  it('token đợt 10 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khung-cho-loc-rong-toi-thieu': '12rem',
+      '--gtdd-khung-cho-chia-cao': '60vh',
+      '--gtdd-khung-cho-chia-cao-toi-thieu': '320px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('KhungCho không còn kích thước arbitrary, qua token đợt 10', () => {
+    expect(khungCho).not.toMatch(/\[(12rem|60vh|320px)\]/)
+    for (const lop of [
+      'min-w-[var(--gtdd-khung-cho-loc-rong-toi-thieu)]',
+      'h-[var(--gtdd-khung-cho-chia-cao)]',
+      'min-h-[var(--gtdd-khung-cho-chia-cao-toi-thieu)]',
+      'md:grid-cols-[2fr_3fr]',
+    ]) expect(khungCho).toContain(lop)
+  })
+})
