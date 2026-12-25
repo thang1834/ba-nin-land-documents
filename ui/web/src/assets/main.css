@@ -236,6 +236,11 @@
   --gtdd-do-mo-50: .5;
   --gtdd-do-mo-60: 0.6;
   --gtdd-do-mo-75: .75;
+  /* Độ dày viền/outline (#1049 đợt 22): bổ sung 1.5px vào thang
+     --gtdd-khoang-* cho border/border-*/border-width/outline/
+     outline-offset — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     Viền 0/none, bo góc và mm in ấn giữ nguyên. */
+  --gtdd-khoang-1-5: 1.5px;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
@@ -504,7 +509,7 @@ html, body {
    nhãn) và ô ẩn. Nút biểu tượng vuông (bản đồ, thanh bên) khai thêm chiều rộng ở file của chúng. */
 @layer base {
   :where(button, a, input, select, textarea, [tabindex]):focus-visible {
-    outline: 2px solid var(--gtdd-chinh); outline-offset: 2px;
+    outline: var(--gtdd-khoang-2) solid var(--gtdd-chinh); outline-offset: var(--gtdd-khoang-2);
   }
   @media (pointer: coarse) {
     :where(button, select, textarea,
@@ -538,7 +543,7 @@ html, body {
 .gtdd-log details[open] > summary::before { content: '▾ '; }
 
 /* Ô số (st.metric border, 03 mục 3.6): đệm nhỏ, nhãn xám 13 px */
-.gtdd-o-so { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-14); min-width: var(--gtdd-o-so-rong-toi-thieu); }
+.gtdd-o-so { border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-14); min-width: var(--gtdd-o-so-rong-toi-thieu); }
 .gtdd-o-so .nhan { font-size: var(--gtdd-co-chu-13); color: var(--gtdd-bieu-tuong); }
 
 /* Hệ điều hành bật "giảm chuyển động" (Windows: tắt Hiệu ứng hoạt ảnh): chuyển tiếp và hoạt ảnh một lần của giao diện (mở / đóng hộp,

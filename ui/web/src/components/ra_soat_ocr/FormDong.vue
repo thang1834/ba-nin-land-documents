@@ -161,16 +161,16 @@ const TT = computed((): ToggleGroupItem[] => [
 .o .hoa :deep(input) { text-transform: uppercase; }
 /* Nam / Nữ và ba nút Trạng thái: giữ hình thanh chia ô như trước UToggleGroup (khung viền, vạch ngăn, góc vuông bên trong) — không có
    khung thì nút chưa chọn trông như chữ thường; chữ một dòng (máy tính bảng 1024 px: "Chưa kiểm" không xuống dòng) */
-.gioi-tinh { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); height: 34px; border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc); overflow: hidden; }
+.gioi-tinh { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); height: 34px; border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc); overflow: hidden; }
 .gioi-tinh :deep(button) { justify-content: center; min-width: 0; height: 32px; padding-inline: var(--gtdd-khoang-2); border-radius: 0; }
 /* minmax(0, …) + đệm ngang 2 px (01/12/2026, UX-6): ô K hẹp (khung form ở 1024 / 390 px) thì hai nút co lại, không cắt mất nút Nữ */
-.gioi-tinh :deep(button + button) { border-left: 1px solid var(--gtdd-vien); }
-.trang-thai { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: var(--gtdd-khoang-4); border: 1px solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc); overflow: hidden;
+.gioi-tinh :deep(button + button) { border-left: var(--gtdd-khoang-1) solid var(--gtdd-vien); }
+.trang-thai { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: var(--gtdd-khoang-4); border: var(--gtdd-khoang-1) solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc); overflow: hidden;
   background: var(--gtdd-nen-trang-thai); }
 .trang-thai :deep(button) { justify-content: center; height: 38px; border-radius: 0; padding-inline: var(--gtdd-khoang-4); white-space: nowrap; }
-.trang-thai :deep(button + button) { border-left: 1px solid var(--gtdd-vien-trang-thai); }
+.trang-thai :deep(button + button) { border-left: var(--gtdd-khoang-1) solid var(--gtdd-vien-trang-thai); }
 /* khung overflow: hidden cắt viền tiêu điểm phía ngoài nút → vẽ viền vào trong để Tab bằng bàn phím vẫn thấy nút đang đứng */
-.gioi-tinh :deep(button:focus-visible), .trang-thai :deep(button:focus-visible) { outline: 2px solid var(--gtdd-chinh); outline-offset: -4px; }
+.gioi-tinh :deep(button:focus-visible), .trang-thai :deep(button:focus-visible) { outline: var(--gtdd-khoang-2) solid var(--gtdd-chinh); outline-offset: var(--gtdd-khoang-am-4); }
 .cuoi { display: grid; grid-template-columns: 5fr 1fr 1fr 1fr; gap: var(--gtdd-khoang-8); align-items: center; }
 .cuoi :deep(button) { height: 34px; }                /* ba nút cao bằng ô Ghi chú (34 px) — thẳng đáy cả hàng */
 </style>

@@ -427,25 +427,25 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .gtdd-anh__san.keo { cursor: grabbing; }
 .hop { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .anh { position: absolute; transform-origin: center center; background: var(--gtdd-anh-nen-trang) center / 100% 100% no-repeat; }
-.vet { position: absolute; left: 0; right: 0; background: var(--gtdd-anh-nen-vet); border-top: 2px solid var(--gtdd-mau-canh-vang); border-bottom: 2px solid var(--gtdd-mau-canh-vang);
+.vet { position: absolute; left: 0; right: 0; background: var(--gtdd-anh-nen-vet); border-top: var(--gtdd-khoang-2) solid var(--gtdd-mau-canh-vang); border-bottom: var(--gtdd-khoang-2) solid var(--gtdd-mau-canh-vang);
   pointer-events: none; }
-.o { position: absolute; border: 3px solid var(--gtdd-anh-vien-o); border-radius: var(--gtdd-bo-goc-3); box-shadow: 0 0 0 2px var(--gtdd-anh-bong-o); pointer-events: none; }
+.o { position: absolute; border: var(--gtdd-khoang-3) solid var(--gtdd-anh-vien-o); border-radius: var(--gtdd-bo-goc-3); box-shadow: 0 0 0 2px var(--gtdd-anh-bong-o); pointer-events: none; }
 .van-ban { position: absolute; right: 0; top: 0; bottom: 0; width: 38%; overflow: auto; background: var(--gtdd-anh-nen-van-ban); color: var(--gtdd-anh-chu-van-ban); margin: 0;
-  padding: var(--gtdd-khoang-8); white-space: pre-wrap; word-break: break-word; font: 12px Consolas, "Cascadia Mono", monospace; border-left: 1px solid var(--gtdd-anh-vien-van-ban); cursor: auto; }
+  padding: var(--gtdd-khoang-8); white-space: pre-wrap; word-break: break-word; font: 12px Consolas, "Cascadia Mono", monospace; border-left: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-van-ban); cursor: auto; }
 .van-ban b { color: var(--gtdd-anh-chu-van-ban-noi); }
 .van-ban mark { background: var(--gtdd-anh-nen-to); color: var(--gtdd-anh-chu-van-ban); }
 /* bảng Văn bản gọn: mỗi thông tin một dòng, bấm là chép */
 .vb-gon { white-space: normal; overscroll-behavior: contain; padding: var(--gtdd-khoang-6) var(--gtdd-khoang-6) var(--gtdd-khoang-16); font: 14px/1.35 system-ui, "Segoe UI", sans-serif; color: var(--gtdd-anh-chu-van-ban); }
 .vb-dau { font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); padding: var(--gtdd-khoang-2) var(--gtdd-khoang-6) var(--gtdd-khoang-6); }
-.vb-dong { display: flex; gap: var(--gtdd-khoang-8); align-items: baseline; padding: var(--gtdd-khoang-5) var(--gtdd-khoang-6); border-bottom: 1px solid var(--gtdd-anh-vien-dong-van-ban); border-radius: var(--gtdd-bo-goc-4); cursor: pointer; }
+.vb-dong { display: flex; gap: var(--gtdd-khoang-8); align-items: baseline; padding: var(--gtdd-khoang-5) var(--gtdd-khoang-6); border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-dong-van-ban); border-radius: var(--gtdd-bo-goc-4); cursor: pointer; }
 .vb-dong:hover, .vb-o:hover { background: var(--gtdd-anh-nen-re-dong); }
 .vb-nhan { flex: 0 0 auto; max-width: 46%; font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); }
 .vb-nhan b, .vb-o i { color: var(--gtdd-anh-chu-nhan); font-weight: 600; font-style: normal; }
 .vb-gt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .vb-khac .vb-gt { font-weight: 400; font-size: var(--gtdd-co-chu-13); }
 .vb-bd { margin-left: var(--gtdd-khoang-16); }
-.vb-hang { display: flex; flex-wrap: wrap; gap: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-5) var(--gtdd-khoang-6); border-bottom: 1px solid var(--gtdd-anh-vien-dong-van-ban); }
-.vb-o { padding: var(--gtdd-khoang-2) var(--gtdd-khoang-8); border: 1px solid var(--gtdd-anh-vien-o-van-ban); border-radius: var(--gtdd-bo-goc-10); background: var(--gtdd-anh-nen-o-van-ban); font-weight: 600; cursor: pointer; }
+.vb-hang { display: flex; flex-wrap: wrap; gap: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-5) var(--gtdd-khoang-6); border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-dong-van-ban); }
+.vb-o { padding: var(--gtdd-khoang-2) var(--gtdd-khoang-8); border: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-o-van-ban); border-radius: var(--gtdd-bo-goc-10); background: var(--gtdd-anh-nen-o-van-ban); font-weight: 600; cursor: pointer; }
 .vb-o i { font-size: var(--gtdd-co-chu-12); margin-right: var(--gtdd-khoang-4); }
 .vb-to { background: var(--gtdd-anh-nen-to); }
 .vb-dong.vb-chep, .vb-o.vb-chep { background: var(--gtdd-anh-nen-da-chep); }
