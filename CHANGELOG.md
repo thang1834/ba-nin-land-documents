@@ -18,6 +18,10 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 20 (#1046, 26/12/2026): Quản trị địa
+  bàn — tab Quy đổi tờ (`TabQuyDoiTo.vue`) sang
+  36 khóa `qtqd.*` vi/en, tiếng Việt nguyên văn;
+  nhãn việc khai `viecKhai` còn tiếng Việt.
 - Token hoá UI đợt 21 (#1049, 26/12/2026): vị trí
   `top/left/right/bottom` px còn lại và `opacity`
   lẻ trong `ui/web/src` sang thang
