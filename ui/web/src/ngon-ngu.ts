@@ -1941,7 +1941,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qtb.muc_to': 'Map sheets',
   'qtb.muc_nguoi_dung': 'Users',
   'qtb.muc_thiet_bi': 'Devices',
-  'qtb.muc_nhat_ky': 'Log',
+  'qtb.muc_nhat_ky': 'Audit log',
   'qtb.muc_han_luu': 'Retention',
   'qtb.loi_nap': 'Could not load the locality list.',
   'qtb.mo_danh_sach': 'Open the admin menu',
