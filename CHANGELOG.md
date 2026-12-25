@@ -25,6 +25,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   gửi máy chủ vẫn `Xã`/`Phường`/`Đặc khu` (chỉ
   nhãn ô chọn dịch qua `cap.*`), nhãn việc khai
   từ `quan-tri.ts` còn tiếng Việt.
+- TypeScript 7.1.2 cho `ui/web` chạy song song
+  TypeScript 6 API (#1463, 26/12/2026):
+  `@typescript/native` alias
+  `npm:typescript@7.1.2` cung cấp lệnh `tsc`
+  7.1.2, còn `typescript` alias
+  `npm:@typescript/typescript6@6.0.2` giữ API
+  6.0.3 cho `vue-tsc` và `typescript-eslint`
+  (cả hai chưa hỗ trợ API TypeScript 7).
+  Kiểm nhanh của #1463 đỏ vì bump thẳng
+  `typescript` lên 7.1.2 làm `vue-tsc` vỡ
+  `ERR_PACKAGE_PATH_NOT_EXPORTED ./lib/tsc`
+  và ESLint dừng với
+  `typescript-eslint does not support TS 7.0`.
 - i18n đợt 17 (#1046, 26/12/2026): Quản trị địa
   bàn — mục Tổng quan (`MucTongQuan.vue`), khung
   Thử quy đổi tờ (`ThuQuyDoiTo.vue`), thanh bên
