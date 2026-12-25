@@ -29,7 +29,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   AST toàn `tests/` khóa mọi `httpx.Client`/`AsyncClient`
   socket thật phải có `limits=` (transport trong tiến trình
   được miễn) — trước đây chó canh chỉ kiểm `Limits` đã viết
-  ra nên chỗ thiếu hẳn lọt qua. README 5349 → 5350 test (sau gộp main).
+  ra nên chỗ thiếu hẳn lọt qua. README 5349 → 5353 test (sau gộp main: +1 test chó canh này, +3 test validator Thiết Sơn #1416 đã gộp mà chưa cập nhật số README).
   Issue giữ mở tới khi Kiểm tổng gom xanh không tái diễn
   flake socket.
 - i18n hàng nút Bảng Rà soát OCR đợt 8 (#1046,
