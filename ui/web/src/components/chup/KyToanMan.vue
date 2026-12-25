@@ -137,7 +137,7 @@ function gui() {
    trên = phải, phải = dưới, dưới = trái, trái = trên */
 .ky-tm--xoay { inset: 0 auto auto 100%; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg);
   padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top); }
-.ky-tm__thanh { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--ui-border); }
+.ky-tm__thanh { display: flex; align-items: center; gap: var(--gtdd-khoang-4); padding: 6px 8px; border-bottom: 1px solid var(--ui-border); }
 .ky-tm__khung { position: relative; flex: 1; min-height: 0; }
 .ky-tm__khung::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 28%; border-bottom: 1px solid var(--ui-border-accented);
   pointer-events: none; }

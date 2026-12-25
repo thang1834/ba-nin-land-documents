@@ -184,5 +184,5 @@ function sauQuyDoi() {
 </template>
 
 <style scoped>
-.gtdd-qt-o-tich :deep(fieldset) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.gtdd-qt-o-tich :deep(fieldset) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gtdd-khoang-8) var(--gtdd-khoang-16); }
 </style>
