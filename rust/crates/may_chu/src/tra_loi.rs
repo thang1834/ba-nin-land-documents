@@ -37,6 +37,16 @@ pub fn loi(app: &UngDung, headers: &HeaderMap, status: StatusCode, ma: &str, cau
     tl
 }
 
+/// 503 `qua_tai` của trần đồng thời thân lớn (#1029, than_lon.rs) — đúng thân lỗi `loi.qua_tai()` của Python
+/// (kèm `thu_lai_sau`) + header `Retry-After` như `bao_mat.LopBaoMat` trả khi hết chỗ.
+pub fn qua_tai(app: &UngDung, headers: &HeaderMap) -> Response<Body> {
+    let than = json!({"loi": "Máy chủ đang bận — đợi vài giây rồi thử lại.", "ma": "qua_tai", "thu_lai_sau": 3});
+    let mut tl = tho(app, headers, StatusCode::SERVICE_UNAVAILABLE, than.to_string().into_bytes());
+    tl.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("3"));
+    gan_du(app, &mut tl);
+    tl
+}
+
 fn gan_du(app: &UngDung, tl: &mut Response<Body>) {
     let status = tl.status();
     let h = tl.headers_mut();

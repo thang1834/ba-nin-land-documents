@@ -18,6 +18,26 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Trần đồng thời thân lớn ở cửa Rust (#1029,
+  25/12/2026): thân thô 30–300 MB đã stream theo
+  khúc hai bản và Python giữ trần đồng thời
+  `SO_THAN_LON = 6` cho thân > 1 MB, nhưng tuyến
+  Rust xử lý trực tiếp (thân JSON gom tới 64 MB,
+  form ảnh 26 MB, thân thô stream tới 300 MB ra
+  đĩa) không qua `bao_mat.LopBaoMat` nên mở được
+  vô hạn thân lớn cùng lúc, header `Authorization`
+  giả cũng nâng được trần. Nay cửa Rust đếm cùng
+  trần 6 chỗ ở cửa vào (`than_lon.rs`): khai độ
+  dài > 1 MB xin chỗ ngay, chunked đếm byte thực
+  vượt ngưỡng mới xin, hết chỗ trả `503 qua_tai`
+  + `Retry-After: 3` đúng thân lỗi Python, chỗ giữ
+  tới khi trả lời gửi xong; thân quá trần vẫn
+  `413` đi trước, hai tuyến đăng nhập miễn ở cửa
+  (đếm tần suất trước như Python). Không hạ trần
+  nào; unit test Rust mới + test parity hằng hai
+  bản trong `test_bao_mat_cum_d.py`, README giữ
+  5358. #1029 giữ mở phần hạ trần ZIP ingest /
+  thân theo tuyến sau khi đo payload thật.
 - Tên tiếng Anh đợt 112 (#1045, 25/12/2026):
   `trung_tam/ban_tho.py` — 4 hằng nội bộ sang tiếng
   Anh (`THU_MUC`→`BUNDLE_DIR`, `TEN_HIEN_TAI`→
