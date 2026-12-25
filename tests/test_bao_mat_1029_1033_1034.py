@@ -437,6 +437,12 @@ def test_tran_giai_nen_to_va_goi_phat_hanh(tmp_path, monkeypatch):
     tach = (GOC / 'rust/crates/banin/src/phat_hanh_goi/tach.rs').read_text(encoding='utf-8')
     assert '64 * 1024 * 1024' in nhap and 'JSON tờ giải nén quá lớn' in nhap
     assert 'TRAN_GOI_MUC: usize = 50000' in tach and '2 * 1024 * 1024 * 1024' in tach
+    # #1029 (25/12/2026 tiếp): băm ZIP tách theo khúc hai bản — Python sha256_tep đọc
+    # 1 MiB/lượt, Rust phan() không còn fs::read trọn tệp (python_*.zip vài trăm MB).
+    assert 'file.read(1 << 20)' in (GOC / 'trung_tam/goi_ma.py').read_text(encoding='utf-8')
+    phan_rs = tach.split('fn phan(')[1].split('/// `goi_ma.tach_goi')[0]
+    assert 'vec![0u8; 1 << 20]' in phan_rs and 'h.update(' in phan_rs
+    assert 'fs::read' not in phan_rs and 'read_to_end' not in phan_rs
 
 
 def test_filename_quote_va_nosniff_csp_tep_inline_1033():

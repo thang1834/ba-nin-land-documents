@@ -160,6 +160,14 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/trien_khai/phat_hanh_android.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_ban_app.py",
                            "tests/may_chu_trung_tam/test_trien_khai_lenh_rust.py"] and not r["can_kiem_tong"], r
+    # phat_hanh_goi: glob generic chỉ khớp parity Rust, sót
+    # test_goi_ma (tao_goi_json/phan_cua) (đợt 117 #1045)
+    r = chon.chon(["trung_tam/trien_khai/phat_hanh_goi.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_goi_ma.py",
+                           "tests/may_chu_trung_tam/test_phat_hanh_goi_rust.py"] and not r["can_kiem_tong"], r
+    # don_phien: glob test_*don_phien*.py không khớp file nào (đợt 119 #1045)
+    r = chon.chon(["trung_tam/don_phien.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*nhap_don*.py"] and not r["can_kiem_tong"], r
     # giai_ma: glob test_*giai_ma*.py ở may_chu_trung_tam không khớp file nào —
     # test riêng ở gốc tests/ + tải lên trước quyền (đợt 101 #1045)
     r = chon.chon(["trung_tam/giai_ma.py"])
@@ -379,3 +387,40 @@ def test_selector_bat_so_theo_doi_va_lich_nen_sau_kiem_tong_745():
     assert "tests/may_chu_trung_tam/test_*so_theo_doi_thon*.py" in r["pytest"]
     r = chon.chon(["trung_tam/lich_bao_cao_ngay.py"])
     assert "tests/may_chu_trung_tam/test_*hai_tien_trinh*.py" in r["pytest"]
+
+def test_kiem_nhanh_docs_khong_cho_may_chinh():
+    # #1347 lát 3: PR docs/changelog selector rỗng -> cổng xanh hosted,
+    # không xếp hàng chờ may-chinh; mọi phần còn lại vẫn qua máy chính.
+    for files in (["CHANGELOG.md"], ["docs/ci/tu-dong-hoa.md", "docs/bang-viec.md"],
+                  [".gitignore"], ["ba-nin-quet/App/Windows/X.cs", "docs/a.md"]):
+        r = chon.chon(files)
+        assert not r["can_chay_may_chinh"], (files, r)
+    for files in (["README.md"], ["trung_tam/routers/ban_do.py"],
+                  [".github/workflows/kiem.yml"], ["requirements.txt"],
+                  ["ui/web/src/pages/ban_do.vue"], ["file-la.xyz"]):
+        r = chon.chon(files)
+        assert r["can_chay_may_chinh"], (files, r)
+    # cấu trúc workflow: chon hosted xuất can_chay, nhanh self-hosted chỉ
+    # chạy khi cần, cong giữ nguyên tên check bắt buộc và xanh cả khi
+    # nhanh bị bỏ qua vì selector rỗng; không paths-ignore docs.
+    import yaml
+    root = pathlib.Path(__file__).parents[1]
+    cfg = yaml.safe_load((root / ".github/workflows/kiem-nhanh.yml")
+                         .read_text(encoding="utf-8"))
+    kich = cfg.get(True) or cfg.get("on")
+    assert kich["pull_request"]["paths-ignore"] == ["ba-nin-quet/**"]
+    assert cfg["permissions"] == {"contents": "read"}
+    jobs = cfg["jobs"]
+    assert jobs["chon"]["runs-on"] == "ubuntu-latest"
+    assert jobs["chon"]["outputs"]["can_chay"] == \
+        "${{ steps.chon.outputs.can_chay }}"
+    assert jobs["nhanh"]["runs-on"] == ["self-hosted", "Windows"]
+    assert jobs["nhanh"]["needs"] == "chon"
+    assert "needs.chon.outputs.can_chay == 'true'" in jobs["nhanh"]["if"]
+    assert jobs["cong"]["name"] == "Kiểm nhanh phần thay đổi"
+    assert jobs["cong"]["runs-on"] == "ubuntu-latest"
+    assert jobs["cong"]["needs"] == ["chon", "nhanh"]
+    assert "needs.chon.result == 'success'" in jobs["cong"]["if"]
+    assert "needs.nhanh.result == 'skipped'" in jobs["cong"]["if"]
+    for job in jobs.values():
+        assert "head.repo.full_name == github.repository" in job["if"]

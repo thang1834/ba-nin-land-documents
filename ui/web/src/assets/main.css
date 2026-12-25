@@ -181,6 +181,61 @@
   --gtdd-co-chu-16: 16px;
   --gtdd-co-chu-20: 20px;
   --gtdd-co-chu-26: 26px;
+  /* Khoảng gap literal còn lại (#1049 đợt 18): thang khoảng 1–16px trong CSS/style
+     và ba giá trị rem của vỏ trang/quản trị — giá trị chép nguyên trạng (rem giữ rem,
+     không quy đổi px), một giá trị hai chế độ. Thang gap-* của Tailwind giữ nguyên. */
+  --gtdd-khoang-1: 1px;
+  --gtdd-khoang-2: 2px;
+  --gtdd-khoang-4: 4px;
+  --gtdd-khoang-6: 6px;
+  --gtdd-khoang-8: 8px;
+  --gtdd-khoang-10: 10px;
+  --gtdd-khoang-12: 12px;
+  --gtdd-khoang-16: 16px;
+  /* Khoảng margin px còn lại (#1049 đợt 19): bổ sung 3/5/7/14px và các
+     giá trị âm của margin vào cùng thang --gtdd-khoang-* — giá trị chép
+     nguyên trạng, một giá trị hai chế độ. margin 0/auto, cỡ em của
+     markdown và mm in ấn giữ nguyên. */
+  --gtdd-khoang-3: 3px;
+  --gtdd-khoang-5: 5px;
+  --gtdd-khoang-7: 7px;
+  --gtdd-khoang-14: 14px;
+  --gtdd-khoang-am-4: -4px;
+  --gtdd-khoang-am-6: -6px;
+  --gtdd-khoang-am-13: -13px;
+  --gtdd-khoang-am-18: -18px;
+  --gtdd-khoang-am-22: -22px;
+  /* Khoảng padding px còn lại (#1049 đợt 20): bổ sung 9/20/22/24/26/36/38/
+     40/60px vào cùng thang --gtdd-khoang-* — giá trị chép nguyên trạng, một
+     giá trị hai chế độ. padding 0, env() vùng an toàn và đệm Leaflet giữ nguyên. */
+  --gtdd-khoang-9: 9px;
+  --gtdd-khoang-20: 20px;
+  --gtdd-khoang-22: 22px;
+  --gtdd-khoang-24: 24px;
+  --gtdd-khoang-26: 26px;
+  --gtdd-khoang-36: 36px;
+  --gtdd-khoang-38: 38px;
+  --gtdd-khoang-40: 40px;
+  --gtdd-khoang-60: 60px;
+  --gtdd-khoang-0-5-rem: .5rem;
+  --gtdd-khoang-0-75-rem: .75rem;
+  --gtdd-khoang-1-rem: 1rem;
+  /* Vị trí + độ mờ (#1049 đợt 21): bổ sung 9/11/40/50/116px và âm 2/12px vào thang
+     --gtdd-khoang-* cho top/left/right/bottom, cùng thang --gtdd-do-mo-*
+     cho opacity lẻ — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     Vị trí 0/auto/%/vh và mm in ấn, opacity 0/1, lớp opacity-* của
+     Tailwind giữ nguyên. */
+  --gtdd-khoang-11: 11px;
+  --gtdd-khoang-50: 50px;
+  --gtdd-khoang-116: 116px;
+  --gtdd-khoang-am-2: -2px;
+  --gtdd-khoang-am-12: -12px;
+  --gtdd-do-mo-30: .3;
+  --gtdd-do-mo-40: .4;
+  --gtdd-do-mo-45: .45;
+  --gtdd-do-mo-50: .5;
+  --gtdd-do-mo-60: 0.6;
+  --gtdd-do-mo-75: .75;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
@@ -464,7 +519,7 @@ html, body {
 
 /* Khung log: nền tối như logview.py; màu theo logview.classify */
 .gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: var(--gtdd-co-chu-12-5); line-height: 1.5;
-  border-radius: var(--gtdd-bo-goc-lon); padding: 10px 12px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-12); overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .gtdd-log .err { color: var(--gtdd-log-loi); }
 .gtdd-log .warn { color: var(--gtdd-log-canh); }
 .gtdd-log .ok { color: var(--gtdd-log-xong); }
@@ -475,7 +530,7 @@ html, body {
 .gtdd-log .bullet { color: var(--gtdd-log-phu); }
 .gtdd-log .run { color: var(--gtdd-log-chay); font-style: italic; }
 .gtdd-log details { margin: 0; }
-.gtdd-log details .page { display: block; padding-left: 22px; color: var(--gtdd-log-chay); }
+.gtdd-log details .page { display: block; padding-left: var(--gtdd-khoang-22); color: var(--gtdd-log-chay); }
 .gtdd-log details .page.err { color: var(--gtdd-log-loi); }
 .gtdd-log summary { cursor: pointer; list-style: none; }
 .gtdd-log summary::-webkit-details-marker { display: none; }
@@ -483,7 +538,7 @@ html, body {
 .gtdd-log details[open] > summary::before { content: '▾ '; }
 
 /* Ô số (st.metric border, 03 mục 3.6): đệm nhỏ, nhãn xám 13 px */
-.gtdd-o-so { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: 10px 14px; min-width: var(--gtdd-o-so-rong-toi-thieu); }
+.gtdd-o-so { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-14); min-width: var(--gtdd-o-so-rong-toi-thieu); }
 .gtdd-o-so .nhan { font-size: var(--gtdd-co-chu-13); color: var(--gtdd-bieu-tuong); }
 
 /* Hệ điều hành bật "giảm chuyển động" (Windows: tắt Hiệu ứng hoạt ảnh): chuyển tiếp và hoạt ảnh một lần của giao diện (mở / đóng hộp,

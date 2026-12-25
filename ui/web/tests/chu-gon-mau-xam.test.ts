@@ -138,10 +138,6 @@ describe('câu ghép từ biểu thức không dài quá 100 ký tự', () => {
     'components/nhap_don/phieu-ke-thua.ts': [
       ['`Đơn đang có ${cu} — áp dụng', 'câu hỏi trước khi đè thửa (chỉ hiện khi áp phiếu nhiều dòng vào đơn một thửa); người kiểm chéo #907 yêu cầu giữ ý "chọn lại mẫu cũ vẫn còn"'],
     ],
-    'components/ra_soat_ocr/bao-cao-tt.ts': [
-      ['`${so(t.sua_sau_ban_giao)} hồ sơ đã bàn giao', 'cùng chữ với form Bước 5 trên máy (scripts/5_export_ocr_report.py, rust/crates/buoc_5, docs) — đổi phải đổi cả bốn nơi'],
-      ['`Còn ${so(n)} dòng chưa kiểm', 'cùng chữ với form Bước 5 trên máy (scripts/5_export_ocr_report.py, rust/crates/buoc_5, docs) — đổi phải đổi cả bốn nơi'],
-    ],
   }
 
   /** Độ dài chữ cố định của chuỗi bắt đầu ở q[i] (nháy đơn / kép / mẫu, kể cả chuỗi lồng trong ${…}) → [độ dài, vị trí sau, có nội suy]. */

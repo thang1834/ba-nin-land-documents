@@ -18,6 +18,194 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá UI đợt 21 (#1049, 26/12/2026): vị trí
+  `top/left/right/bottom` px còn lại và `opacity`
+  lẻ trong `ui/web/src` sang thang
+  `--gtdd-khoang-*` / `--gtdd-do-mo-*` đúng giá
+  trị cũ, không đổi hình; vị trí 0/auto/%/vh, mm
+  in ấn và opacity 0/1 giữ nguyên.
+- i18n đợt 19 (#1046, 26/12/2026): Quản trị địa
+  bàn — mục Thôn / TDP (`MucThon.vue`, bảng mọi
+  xã + hộp Thêm/Sửa + hộp Bỏ) và mục Tờ bản đồ
+  tab Bảng tờ (`MucTo.vue` + nhãn lọc `LOC` của
+  `to-ban-do.ts`) qua 73 khóa `qtth.*`/`qtto.*`
+  vi/en; tiếng Việt giữ nguyên, chữ thôn/TDP
+  theo cấp qua `cap.*`, nút Lưu/Bỏ đủ chữ theo
+  cấp xã của hộp; tab Quy đổi tờ
+  (`TabQuyDoiTo.vue`) còn tiếng Việt.
+- Tên tiếng Anh đợt 120 (#1045, 26/12/2026):
+  `trung_tam/ho_so_quet.py` — định danh nội bộ
+  (hằng nội bộ, alias module, tham số/biến)
+  sang tiếng Anh; tên file, hàm/hằng công
+  khai, khóa dict, thuộc tính/kwarg, câu lỗi
+  và hành vi giữ nguyên.
+
+- Token hoá đợt 20 (#1049, 26/12/2026): toàn bộ
+  thành phần px trong khai báo `padding`/
+  `padding-*`/`scroll-padding-*` còn lại của
+  `ui/web/src` (116 khai báo, 29 file, 198 lượt
+  dùng, gồm calc/max cộng env vùng an toàn) sang
+  thang token `--gtdd-khoang-*` đúng giá trị cũ;
+  bổ sung token 9/20/22/24/26/36/38/40/60px,
+  phần còn lại tái dùng token đợt 18/19.
+  `padding` 0, env() thuần và đệm Leaflet giữ
+  nguyên; không đổi giao diện/hành vi/API. Test
+  khoá mới trong `ui/web/tests/ui-token.test.ts`
+  (+2 ca Vitest, README giữ nguyên số test).
+- Tên tiếng Anh đợt 119 (#1045, 26/12/2026):
+  `trung_tam/don_phien.py` — định danh nội bộ
+  (hằng, alias module, tham số/biến) sang tiếng
+  Anh; tên file, hàm công khai, khóa dict,
+  thuộc tính/kwarg, câu lỗi và hành vi giữ
+  nguyên. Selector Kiểm nhanh thêm ánh xạ
+  `don_phien` → test nhập đơn kèm ca khóa.
+
+- i18n đợt 18 (#1046, 26/12/2026): Quản trị địa
+  bàn — mục Xã / phường (`MucXa.vue`, bảng địa
+  bàn + hộp Sửa + hộp Cất) qua 34 khóa `qtxa.*`
+  vi/en; tiếng Việt giữ nguyên, giá trị cấp xã
+  gửi máy chủ vẫn `Xã`/`Phường`/`Đặc khu` (chỉ
+  nhãn ô chọn dịch qua `cap.*`), nhãn việc khai
+  từ `quan-tri.ts` còn tiếng Việt.
+- TypeScript 7.1.2 cho `ui/web` chạy song song
+  TypeScript 6 API (#1463, 26/12/2026):
+  `@typescript/native` alias
+  `npm:typescript@7.1.2` cung cấp lệnh `tsc`
+  7.1.2, còn `typescript` alias
+  `npm:@typescript/typescript6@6.0.2` giữ API
+  6.0.3 cho `vue-tsc` và `typescript-eslint`
+  (cả hai chưa hỗ trợ API TypeScript 7).
+  Kiểm nhanh của #1463 đỏ vì bump thẳng
+  `typescript` lên 7.1.2 làm `vue-tsc` vỡ
+  `ERR_PACKAGE_PATH_NOT_EXPORTED ./lib/tsc`
+  và ESLint dừng với
+  `typescript-eslint does not support TS 7.0`.
+- i18n đợt 17 (#1046, 26/12/2026): Quản trị địa
+  bàn — mục Tổng quan (`MucTongQuan.vue`), khung
+  Thử quy đổi tờ (`ThuQuyDoiTo.vue`), thanh bên
+  Quản trị (`ThanhBenQuanTri.vue`) và mục Tỉnh /
+  thành phố (`MucTinh.vue`) qua 54 khóa
+  `qttq.*`/`qtqd.*`/`qtb.*`/`qtti.*` vi/en; tiếng
+  Việt giữ nguyên, giá trị cấp gửi máy chủ vẫn
+  `Tỉnh`/`Thành phố` (chỉ nhãn ô chọn dịch), nhãn
+  việc khai/menu/lý do máy chủ còn tiếng Việt.
+- Token hoá đợt 19 (#1049, 26/12/2026): toàn bộ
+  thành phần px trong khai báo `margin`/`margin-*`
+  còn lại của `ui/web/src` (39 khai báo, 15 file,
+  gồm inline style chuỗi JS của bản đồ) sang thang
+  token `--gtdd-khoang-*` đúng giá trị cũ; bổ sung
+  token 3/5/7/14px và giá trị âm 4/6/13/18/22px,
+  phần còn lại tái dùng token đợt 18. `margin`
+  0/auto, cỡ em của markdown và mm in ấn giữ
+  nguyên; không đổi giao diện/hành vi/API. Test
+  khoá mới trong `ui/web/tests/ui-token.test.ts`
+  (+2 ca Vitest, README giữ nguyên số test).
+- Tên tiếng Anh đợt 118 (#1045, 26/12/2026):
+  định danh nội bộ của `trung_tam/chu_don.py`
+  (thông tin chủ theo đơn, 191 dòng) sang
+  tiếng Anh (`MAP`/`OWNER_COLUMN`/
+  `PARCEL_CODE_KEY`/`NO_STEP1_MESSAGE`,
+  `_core`/`_compact`/`_code_of`/`_write`/
+  `_hash`/`_KeptSet`/`_pick`,
+  `session`/`locality_id`/`actor`/`form`/
+  `parcels`/`computed`/`names_by_parcel`…).
+  Tên file, hàm công khai + kwarg `xoa`, khóa
+  dict, cột/bảng CSDL, câu lỗi và hành vi giữ
+  nguyên.
+
+- Tên tiếng Anh đợt 117 (#1045, 25/12/2026):
+  định danh nội bộ của
+  `trung_tam/trien_khai/phat_hanh_goi.py` (phát
+  hành gói mã cho app tự cập nhật, 148 dòng)
+  sang tiếng Anh (`PROJECT_ROOT`/
+  `TAURI_APP_DIR`/`SERVER_PACKAGE_DIR`/
+  `SERVER_TEMP_DIR`/`SERVER_PORT`,
+  `run`/`run_rust`/`default_signing_key`/
+  `sign_file`, `manifest`/`signatures`/
+  `notes`/`released_at`/`payload`/`part`/
+  `binary`/`exit_code`/`parser`/`args`/
+  `temp_dir`/`file_names`/`package_type`/
+  `server_target_dir`/`install_prefix`/
+  `keep_filter`/`commands`/`response_text`,
+  dest CLI `host`/`package`/`key`/`notes`/
+  `signing_key`/`package_type` ghim metavar
+  giữ `--help` từng byte); selector Kiểm
+  nhanh ánh xạ riêng file này sang
+  `test_goi_ma` + parity
+  `test_phat_hanh_goi_rust` kèm ca khóa. Tên
+  file, hàm `main`/`phan_cua`/`tao_goi_json`,
+  cờ CLI, khóa `goi.json`, đường máy chủ/
+  tạm, chuỗi lệnh ssh/scp/install/find/curl,
+  câu in/dừng, mã thoát giữ nguyên. #1045
+  giữ mở.
+
+- i18n đợt 16 (#1046, 25/12/2026): cụm còn lại của
+  Rà soát OCR — lưới hồ sơ chế độ Bảng
+  (`LuoiHoSo.vue`: thông báo hoàn tác/chép/ngày
+  sai/khối dán, menu cột/dòng, gợi ý kéo chép) qua
+  21 khóa `rslh.*` và hộp Báo cáo Bước 5 / bàn giao
+  (`BaoCaoTrungTam.vue` + helper `bao-cao.ts`,
+  `bao-cao-tt.ts`, `cauDangTai` ở
+  `chia-gop-nguon.ts`: ô chọn, khối (cả xã), kèm
+  Thông báo, ô số, bảng báo cáo/hồ sơ, hộp đánh
+  dấu, câu việc/ước gói/Drive/tải gói) qua 123
+  khóa `rsbc.*` vi/en (Hủy dùng lại `chung.huy`);
+  tiếng Việt giữ nguyên từng chữ, đổi ngôn ngữ vẽ
+  lại ngay. Ô Chế độ xuất chọn theo mã
+  dat-chuan/tach thay vì nhãn tiếng Việt (gửi máy
+  chủ vẫn `tach_chua_dat`); tên
+  phiên/bảng/báo cáo/thôn/file, ghi chú, câu máy
+  chủ và giá trị gửi máy chủ giữ nguyên. #1046 giữ
+  mở chờ rà soát tổng thể ngoài Rà soát OCR.
+
+- Băm ZIP tách gói phát hành theo khúc ở Rust
+  (#1029, 25/12/2026): `tach_goi` ghi từng mục
+  ZIP theo khúc 1 MiB hai bản và Python băm tệp
+  tách bằng `goi_ma.sha256_tep` theo khúc, nhưng
+  Rust `phan()` còn `fs::read` trọn ZIP tách
+  (`python_*.zip` vài trăm MB, trần gói giải nén
+  2 GiB) vào RAM chỉ để lấy sha256 + cỡ. Nay
+  `phan()` đọc/băm theo khúc 1 MiB, đếm cỡ thực;
+  sha256/cỡ/tên/dấu và câu nhường khi không đọc
+  lại được giữ nguyên, không hạ trần nào. Unit
+  test Rust mới (tệp >2 khúc + tệp thiếu), test
+  parity sẵn có mở rộng, README giữ 5362. #1029
+  giữ mở phần hạ trần ZIP ingest/thân theo tuyến
+  sau khi đo payload thật.
+
+- Token khoảng gap đợt 18 (#1049,
+  25/12/2026): 11 token thang
+  `--gtdd-khoang-*` (1/2/4/6/8/10/12/16px và
+  .5/.75/1rem giữ nguyên rem) cho toàn bộ
+  64 khai báo `gap: <literal>` còn lại ở
+  26 file trong `ui/web/src` (5 khai báo hai
+  giá trị hàng/cột, 69 lượt dùng) — giá trị
+  nguyên trạng, không đổi hình/API; thang
+  `gap-*` của Tailwind giữ nguyên. Test khoá
+  ui-token +2 (Vitest, README giữ 5362).
+  #1049 giữ mở.
+
+- Kiểm nhanh PR docs không chờ may-chinh
+  (#1347 lát 3, 25/12/2026): job chọn test
+  của `kiem-nhanh.yml` chạy hosted
+  (`ubuntu-latest`), selector xuất thêm
+  `can_chay_may_chinh`; selector hoàn toàn
+  rỗng (docs/changelog trừ README) thì job
+  trên máy chạy riêng bị bỏ qua, cổng
+  "Kiểm nhanh phần thay đổi" (tên check bắt
+  buộc giữ nguyên) xanh hosted, Tự động hoá
+  sau CI báo/tự gộp như cũ. PR sửa code,
+  `can_kiem_tong` và phụ thuộc vẫn chạy/đỏ
+  trên may-chinh nguyên trạng; không
+  paths-ignore docs, không đụng
+  `codeql.yml`/`kiem.yml`. Audit workflow:
+  vòng đời PR changelog-only còn 4 lượt
+  workflow (≤6 theo tiêu chí #1347). Test
+  khoá mới
+  `test_kiem_nhanh_docs_khong_cho_may_chinh`,
+  README 5361 → 5362. #1347 giữ mở phần
+  CodeQL weekly (PR #1407 parked).
+
 - i18n đợt 14 (#1046, 25/12/2026): hộp Chia phiên
   Rà soát OCR (`ChiaPhien.vue` + hai câu chặn nút
   Chia trong `chia-gop.ts` — tiêu đề, Chia thành/

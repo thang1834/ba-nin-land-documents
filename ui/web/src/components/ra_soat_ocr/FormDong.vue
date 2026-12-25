@@ -149,12 +149,12 @@ const TT = computed((): ToggleGroupItem[] => [
 </template>
 
 <style scoped>
-.gtdd-form { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
-.hang { display: grid; gap: 8px; align-items: end; }
+.gtdd-form { padding: var(--gtdd-khoang-16); display: flex; flex-direction: column; gap: var(--gtdd-khoang-8); }
+.hang { display: grid; gap: var(--gtdd-khoang-8); align-items: end; }
 .o { min-width: 0; }
 /* ô đã có người sửa: chấm xanh cuối nhãn (tooltip: ai · lúc · giá trị cũ) */
 .nhan--sua { align-self: flex-start; max-width: 100%; }
-.nhan--sua::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-cham-sua);
+.nhan--sua::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: var(--gtdd-khoang-5); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-cham-sua);
   vertical-align: 1px; }
 /* ô nhập (UInput, ô có gợi ý OChon — UInputMenu) cao 34 px như nút ở hàng cuối */
 .o :deep(input), .ghi-chu :deep(input) { height: 34px; font-size: var(--gtdd-co-chu-14); }
@@ -162,15 +162,15 @@ const TT = computed((): ToggleGroupItem[] => [
 /* Nam / Nữ và ba nút Trạng thái: giữ hình thanh chia ô như trước UToggleGroup (khung viền, vạch ngăn, góc vuông bên trong) — không có
    khung thì nút chưa chọn trông như chữ thường; chữ một dòng (máy tính bảng 1024 px: "Chưa kiểm" không xuống dòng) */
 .gioi-tinh { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); height: 34px; border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc); overflow: hidden; }
-.gioi-tinh :deep(button) { justify-content: center; min-width: 0; height: 32px; padding-inline: 2px; border-radius: 0; }
+.gioi-tinh :deep(button) { justify-content: center; min-width: 0; height: 32px; padding-inline: var(--gtdd-khoang-2); border-radius: 0; }
 /* minmax(0, …) + đệm ngang 2 px (01/12/2026, UX-6): ô K hẹp (khung form ở 1024 / 390 px) thì hai nút co lại, không cắt mất nút Nữ */
 .gioi-tinh :deep(button + button) { border-left: 1px solid var(--gtdd-vien); }
-.trang-thai { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 4px; border: 1px solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc); overflow: hidden;
+.trang-thai { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: var(--gtdd-khoang-4); border: 1px solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc); overflow: hidden;
   background: var(--gtdd-nen-trang-thai); }
-.trang-thai :deep(button) { justify-content: center; height: 38px; border-radius: 0; padding-inline: 4px; white-space: nowrap; }
+.trang-thai :deep(button) { justify-content: center; height: 38px; border-radius: 0; padding-inline: var(--gtdd-khoang-4); white-space: nowrap; }
 .trang-thai :deep(button + button) { border-left: 1px solid var(--gtdd-vien-trang-thai); }
 /* khung overflow: hidden cắt viền tiêu điểm phía ngoài nút → vẽ viền vào trong để Tab bằng bàn phím vẫn thấy nút đang đứng */
 .gioi-tinh :deep(button:focus-visible), .trang-thai :deep(button:focus-visible) { outline: 2px solid var(--gtdd-chinh); outline-offset: -4px; }
-.cuoi { display: grid; grid-template-columns: 5fr 1fr 1fr 1fr; gap: 8px; align-items: center; }
+.cuoi { display: grid; grid-template-columns: 5fr 1fr 1fr 1fr; gap: var(--gtdd-khoang-8); align-items: center; }
 .cuoi :deep(button) { height: 34px; }                /* ba nút cao bằng ô Ghi chú (34 px) — thẳng đáy cả hàng */
 </style>

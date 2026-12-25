@@ -121,15 +121,15 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
 .gtdd-tb { position: fixed; inset: 0 auto 0 0; width: var(--gtdd-dai-thu-gon); background: var(--gtdd-thanh-ben);
   border-right: 1px solid var(--gtdd-thanh-ben-vien); z-index: var(--gtdd-tang-thanh-ben); overflow: hidden auto; }
 .gtdd-tb--mo { width: var(--gtdd-thanh-ben-rong); }
-.gtdd-tb__mo { position: absolute; top: 16px; left: 14px; }
-.gtdd-tb__thu { position: absolute; top: 8px; right: 8px; z-index: var(--gtdd-tang-thanh-ben-thu); }
-.gtdd-tb__dai { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 60px; }
+.gtdd-tb__mo { position: absolute; top: var(--gtdd-khoang-16); left: var(--gtdd-khoang-14); }
+.gtdd-tb__thu { position: absolute; top: var(--gtdd-khoang-8); right: var(--gtdd-khoang-8); z-index: var(--gtdd-tang-thanh-ben-thu); }
+.gtdd-tb__dai { display: flex; flex-direction: column; align-items: center; gap: var(--gtdd-khoang-2); padding-top:0var(--gtdd-khoang-60); }
 .gtdd-tb__bieu-tuong { display: flex; align-items: center; justify-content: center; width: 40px; height: 36px; border-radius: var(--gtdd-bo-goc);
   transition: background-color var(--gtdd-thoi-luong-nhanh), color var(--gtdd-thoi-luong-nhanh);
   color: var(--gtdd-bieu-tuong); }
 .gtdd-tb__bieu-tuong:hover { background: var(--gtdd-muc-re); color: var(--gtdd-chu); }
 .gtdd-tb__bieu-tuong.dang-mo { background: var(--gtdd-muc-mo); color: var(--gtdd-chu); }
-.gtdd-tb__dang-chay { margin-top: 8px; color: var(--gtdd-chu); }
+.gtdd-tb__dang-chay { margin-top: var(--gtdd-khoang-8); color: var(--gtdd-chu); }
 /* máy tính bảng nằm ngang (≥ 860 px, màn cảm ứng): biểu tượng trang cao 40 px cho dễ chạm */
 @media (pointer: coarse) { .gtdd-tb__bieu-tuong { height: var(--gtdd-cham-toi-thieu); } }
 </style>

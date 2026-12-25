@@ -209,13 +209,13 @@ async function themLai(id: number, maDong: string) {
 </template>
 
 <style scoped>
-.ls-luot { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: var(--gtdd-co-chu-14); }
-.ls-dau { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ls-dong + .ls-dong { border-top: 1px solid var(--gtdd-thanh-ben-vien); padding-top: 6px; }
+.ls-luot { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-12); display: flex; flex-direction: column; gap: var(--gtdd-khoang-6); font-size: var(--gtdd-co-chu-14); }
+.ls-dau { display: flex; align-items: center; gap: var(--gtdd-khoang-8); min-width: 0; }
+.ls-dong + .ls-dong { border-top: 1px solid var(--gtdd-thanh-ben-vien); padding-top: var(--gtdd-khoang-6); }
 .ls-phu { font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); white-space: nowrap; }
-.ls-o { display: grid; grid-template-columns: 10rem minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: var(--gtdd-o-lich-su-cao-toi-thieu); }
+.ls-o { display: grid; grid-template-columns: 10rem minmax(0, 1fr) auto; gap: var(--gtdd-khoang-8); align-items: center; min-height: var(--gtdd-o-lich-su-cao-toi-thieu); }
 .ls-o > .ls-phu { overflow: hidden; text-overflow: ellipsis; }
-.ls-gt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; overflow-wrap: anywhere; }
+.ls-gt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gtdd-khoang-2) var(--gtdd-khoang-6); overflow-wrap: anywhere; }
 .ls-gt del { color: var(--gtdd-chu-xoa); text-decoration-thickness: 1px; }
 .ls-gt ins { color: var(--gtdd-chu-them); text-decoration: none; font-weight: 500; }
 </style>

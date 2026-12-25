@@ -1,6 +1,7 @@
 # VH-6 Kiểm nhanh mỗi PR. Chỉ test phần thay đổi; Kiểm tổng kiem.yml chạy tay trước deploy/gộp đợt.
-# 20/12/2026 kho mở public: chạy trên máy GitHub (windows-latest, miễn phí cho kho public),
-# giảm tải máy chính — máy chạy riêng may-chinh chỉ còn việc Excel COM thật ở kiem.yml.
+# #1185: chạy trên máy GitHub (windows-latest/ubuntu-latest, miễn phí cho kho public),
+# giảm tải máy chính — may-chinh chỉ còn việc Excel COM thật ở kiem.yml.
+# #1347: selector rỗng thì job test bị bỏ qua, cổng xanh hosted.
 name: Kiểm nhanh
 on:
   pull_request:
@@ -11,9 +12,27 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  nhanh:
-    name: Kiểm nhanh phần thay đổi
+  chon:
+    name: Chọn test Kiểm nhanh (hosted)
     if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      can_chay: ${{ steps.chon.outputs.can_chay }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Chọn test theo phần thay đổi
+        id: chon
+        run: |
+          python3 -X utf8 scripts/ci/chon_test_nhanh.py --tu-git origin/${{ github.base_ref }}...HEAD > "$RUNNER_TEMP/chon.json"
+          cat "$RUNNER_TEMP/chon.json"
+          python3 -c "import json, os; r = json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'chon.json'), encoding='utf-8')); open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8').write('can_chay=' + str(r['can_chay_may_chinh']).lower() + '\n')"
+  nhanh:
+    name: Chạy test đã chọn (hosted)
+    needs: chon
+    if: github.event.pull_request.head.repo.full_name == github.repository && needs.chon.outputs.can_chay == 'true'
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -48,3 +67,15 @@ jobs:
         run: rustup toolchain install stable --profile minimal --no-self-update
       - name: Chạy phần đã chọn
         run: python -X utf8 scripts/ci/chay_test_nhanh.py %RUNNER_TEMP%\chon.json
+  cong:
+    # Giữ nguyên tên check bắt buộc của Protect main. Xanh khi chọn test
+    # xong và (test trên may-chinh xanh hoặc bị bỏ qua vì selector rỗng);
+    # chon/nhanh đỏ thì job này skipped và cả run đỏ như trước.
+    name: Kiểm nhanh phần thay đổi
+    needs: [chon, nhanh]
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository && needs.chon.result == 'success' && (needs.nhanh.result == 'success' || needs.nhanh.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cổng Kiểm nhanh
+        run: 'echo "Kiểm nhanh xanh (hosted: ${{ needs.nhanh.result }}, can_chay: ${{ needs.chon.outputs.can_chay }})"' 
