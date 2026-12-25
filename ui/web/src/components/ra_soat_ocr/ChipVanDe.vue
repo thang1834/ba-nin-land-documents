@@ -19,7 +19,7 @@ withDefaults(defineProps<{ issues: string[]; daLam: string | null; cungLam?: str
     <UButton :label="chu('cvd.van_de', { so: issues.length })" :icon="bieuTuong('warning')" color="warning" variant="solid" size="sm"
              :aria-label="chu('cvd.van_de_aria', { so: issues.length, ds: issues.join('; ') })" />
     <template #content>
-      <ol class="flex max-h-[60vh] list-decimal flex-col gap-1 overflow-auto pl-5 whitespace-normal">
+      <ol class="flex max-h-[var(--gtdd-danh-sach-cuon-cao-toi-da)] list-decimal flex-col gap-1 overflow-auto pl-5 whitespace-normal">
         <li v-for="(v, i) in issues" :key="i">{{ v }}</li>
       </ol>
     </template>
