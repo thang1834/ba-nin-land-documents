@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Flake socket (#1164, kèm #1139/#1140/#1192, 25/12/2026):
+  hai `httpx.Client` mới (`test_cua_rust_vbdlis_tien_do.py`,
+  `test_kt1_so_bon_tuyen.py`) thiếu `limits=` nên dùng mặc
+  định keepalive_expiry 5 giây — bằng hạn keep-alive của
+  uvicorn, pool có thể tái dùng kết nối máy chủ vừa đóng
+  (WinError 10053/10054); nay cả hai dùng hạn ngắn 1 giây
+  như 83 chỗ còn lại. Test chó canh
+  `test_moi_httpx_client_deu_co_limits_hoac_transport` quét
+  AST toàn `tests/` khóa mọi `httpx.Client`/`AsyncClient`
+  socket thật phải có `limits=` (transport trong tiến trình
+  được miễn) — trước đây chó canh chỉ kiểm `Limits` đã viết
+  ra nên chỗ thiếu hẳn lọt qua. README 5349 → 5353 test (sau gộp main: +1 test chó canh này, +3 test validator Thiết Sơn #1416 đã gộp mà chưa cập nhật số README).
+  Issue giữ mở tới khi Kiểm tổng gom xanh không tái diễn
+  flake socket.
 - Token hoá chiều cao khối trống/lỗi đợt 11 (#1049,
   25/12/2026): `min-h-[40vh]`/`min-h-[50vh]`/`min-h-[60vh]`
   còn lại ở `AppShell.vue`, `TrangChup.vue`, `MucDon.vue`,
