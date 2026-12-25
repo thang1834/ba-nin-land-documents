@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 18 (#1046, 26/12/2026): Quản trị địa
+  bàn — mục Xã / phường (`MucXa.vue`, bảng địa
+  bàn + hộp Sửa + hộp Cất) qua 34 khóa `qtxa.*`
+  vi/en; tiếng Việt giữ nguyên, giá trị cấp xã
+  gửi máy chủ vẫn `Xã`/`Phường`/`Đặc khu` (chỉ
+  nhãn ô chọn dịch qua `cap.*`), nhãn việc khai
+  từ `quan-tri.ts` còn tiếng Việt.
 - i18n đợt 17 (#1046, 26/12/2026): Quản trị địa
   bàn — mục Tổng quan (`MucTongQuan.vue`), khung
   Thử quy đổi tờ (`ThuQuyDoiTo.vue`), thanh bên
