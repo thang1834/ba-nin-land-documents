@@ -29,6 +29,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   (`doc_ke`/`doc_nguon`/`doc_bo`), khóa JSON mô tả
   (`ban`/`dau`/`tep`…) và hành vi giữ nguyên.
   #1045 giữ mở.
+- i18n đợt 11 (#1046, 25/12/2026): phím/lệnh Rà soát
+  OCR (`phim-ra-soat.ts` — hộp Phím tắt `?`/Ctrl K)
+  qua 43 khóa `rsph.*` vi/en; tiếng Việt giữ
+  nguyên từng chữ, tên trạng thái `TRANG_THAI` và
+  phím tắt giữ nguyên. README giữ 5358 (Vitest không
+  đếm). #1046 giữ mở (LuoiHoSo.vue/FormDong.vue còn
+  chuỗi cứng).
 - Token bề rộng đợt 13 (#1049, 25/12/2026): 13 token
   `--gtdd-*-rong-toi-da/toi-thieu` cho bề rộng
   tối đa/tối thiểu literal còn lại trong CSS
