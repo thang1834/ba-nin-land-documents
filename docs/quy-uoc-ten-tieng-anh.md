@@ -1326,6 +1326,39 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi/nhật ký và hành vi giữ
    nguyên; selector glob `test_*lam_viec*.py`
    khớp test làn việc + parity Rust.
+   Đợt 123 (26/12/2026):
+   `trung_tam/phan_loai_sheet.py` — định danh
+   nội bộ sang tiếng Anh (alias `MAP`/
+   `DAILY_REPORT_DRIVE`/`MODELS`/
+   `LOCALITY_FILES`/`TRACKING`/`DRIVE_STORE`,
+   hằng `OVERLAY_VERSION`/
+   `SYNC_INTERVAL_SECONDS`/
+   `OVERLAY_TIMEOUT_SECONDS`/
+   `RUST_TIMEOUT_SECONDS`/`PROJECT_ROOT`/
+   `OPENED_WITHIN_DAYS`, `logger`, `_cache`/
+   `_lock`, hàm nội bộ `latest_batches`/
+   `batch_tdp`/`owner_overrides`/
+   `dossier_records`/`fingerprint`/
+   `_cached_overlay`/`batches_to_sync`/
+   `run_rust`/`_loop`/`compact`/`build`/
+   `run_overlay`, tham số/biến `batch`/
+   `session`/`locality_id`/`locality_name`/
+   `base_name`/`config`/`uploaded`/`edited`/
+   `inside`/`outside`/`parcel_code`/
+   `row_values`/`tracker`/`records`/`store`/
+   `command`/`timeout`/`rust_binary`/
+   `result`/`error`/`overlay`/`locality`/
+   `drive`/`timestamp`/`batches`/`results`).
+   Tên file, hàm công khai `khoa`/`ten`/
+   `duong`/`ban_phu`/`dong_bo`/`da_mo`/
+   `chay_mot_luot`/`luot`/`bat_dau`, `_phu`
+   (test gọi) và hằng `PHU_RUST` (test
+   monkeypatch), khóa JSON `can`/`ngoai`/
+   `ho_so`, thuộc tính/kwarg gọi ra ngoài
+   (`ngoai=`/`lenh=`/`phien=`), câu
+   lỗi/nhật ký và hành vi giữ nguyên;
+   selector glob `test_*phan_loai_sheet*.py`
+   khớp test riêng.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
