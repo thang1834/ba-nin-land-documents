@@ -1252,9 +1252,9 @@ usePhimTrang(() => [
 .nd-than label :deep(:is(input, textarea, li)) { font-weight: 400; }
 /* Ô Sử dụng từ thời điểm: nút gạt Năm | Ngày đặt tuyệt đối ở góc phải dòng nhãn; nhãn chừa chỗ (dài thì xuống dòng, không chui dưới nút) */
 .nd-thoi-diem { position: relative; }
-.nd-gat { position: absolute; top: -2px; right: 0; gap: 2px; padding: 2px; border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-phu); }
+.nd-gat { position: absolute; top: -2px; right: 0; gap: var(--gtdd-khoang-2); padding: 2px; border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-phu); }
 /* Ô Mục đích (chọn nhiều): khung trông như một ô nhập, bên trong là các thẻ mã rồi tới chỗ gõ; danh sách xổ và mũi tên ▾ bám theo khung */
-.nd-nhieu { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: var(--gtdd-o-nhieu-nhap-don-cao-toi-thieu); padding: 3px 26px 3px 6px;
+.nd-nhieu { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gtdd-khoang-4); min-height: var(--gtdd-o-nhieu-nhap-don-cao-toi-thieu); padding: 3px 26px 3px 6px;
   border: 1px solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); cursor: text; }
 .nd-nhieu:focus-within { border-color: var(--gtdd-chinh); box-shadow: 0 0 0 1px var(--gtdd-chinh); }
 .nd-nhieu :deep(.o-chon) { flex: 1 1 56px; width: auto; min-width: var(--gtdd-o-nhieu-nhap-don-rong-toi-thieu); }
@@ -1262,21 +1262,21 @@ usePhimTrang(() => [
 .nd-nhieu :deep(.o-chon input) { height: 24px; padding: 0 4px; border-radius: 0; }
 .nd-nhieu :deep(.o-chon [data-slot="trailing"]) { padding-inline: 9px; }
 .nd-nhieu .nd-the { font-weight: 500; }
-.nd-the { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--gtdd-bo-goc-vien); background: var(--gtdd-nen-phu); font-size: var(--gtdd-co-chu-12); }
+.nd-the { display: inline-flex; align-items: center; gap: var(--gtdd-khoang-4); padding: 1px 8px; border-radius: var(--gtdd-bo-goc-vien); background: var(--gtdd-nen-phu); font-size: var(--gtdd-co-chu-12); }
 .nd-the .nd-the__bo { padding: 0; color: var(--gtdd-chu-phu); }
 .nd-goi-y { max-width: var(--gtdd-goi-y-nhap-don-rong-toi-da); margin: 0; white-space: pre-line; font-size: var(--gtdd-co-chu-12); line-height: 1.35; }
-.nd-anh { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: var(--gtdd-co-chu-13); }
-.nd-anh li { display: flex; align-items: center; gap: 8px; }
+.nd-anh { display: flex; flex-direction: column; gap: var(--gtdd-khoang-6); margin: 0; padding: 0; list-style: none; font-size: var(--gtdd-co-chu-13); }
+.nd-anh li { display: flex; align-items: center; gap: var(--gtdd-khoang-8); }
 .nd-chon-tep { position: relative; display: inline-flex; cursor: pointer; }
 .nd-chon-tep input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 /* cột đơn đã lưu + hai khung form / xem trước: cột cao theo hai khung (SplitPane tự tính cao); cửa sổ hẹp thì xếp trên dưới */
-.nd-khung { display: flex; align-items: stretch; gap: 12px; min-width: 0; }
+.nd-khung { display: flex; align-items: stretch; gap: var(--gtdd-khoang-12); min-width: 0; }
 .nd-khung--chi-cot { height: 60vh; }
 @media (max-width: 859px) { .nd-khung { flex-direction: column; } }
 /* ô Họ và tên / Số CCCD điền từ chữ in trên thẻ: nền vàng nhạt tới khi sửa hoặc bấm Đã so khớp */
 .nd-so-lai :deep(input) { background: color-mix(in srgb, var(--gtdd-mau-canh-vang) 22%, transparent); }
-.nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-@container nd-form (max-width: 520px) { .nd-giay-to { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
+.nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gtdd-khoang-12); }
+@container nd-form (max-width: 520px) { .nd-giay-to { grid-template-columns: minmax(0, 1fr); gap: var(--gtdd-khoang-8); } }
 /* Khung form hẹp (01/12/2026, UX-6 — cửa sổ 1024 px ba cột, điện thoại): Họ và tên một hàng, Năm sinh + Số CCCD hàng dưới; bốn ô thửa
    thành hai hàng; Mục đích + Thời điểm, Thời hạn + Nguồn gốc mỗi ô một hàng — trước đó ô Năm sinh còn khoảng 40 px */
 @container nd-form (max-width: 520px) {
@@ -1288,7 +1288,7 @@ usePhimTrang(() => [
   .nd-hang-han > * { grid-column: auto; }
 }
 /* cao 36 px = hàng Mẫu đơn (tab) bên form, để hai hàng đầu hai khung cùng một đường ngang */
-.nd-nut { position: sticky; top: 0; z-index: var(--gtdd-tang-nhap-don-nut); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: var(--gtdd-thanh-nut-nhap-don-cao-toi-thieu); background: var(--gtdd-nen); }
+.nd-nut { position: sticky; top: 0; z-index: var(--gtdd-tang-nhap-don-nut); display: flex; flex-wrap: wrap; align-items: center; gap: var(--gtdd-khoang-4); min-height: var(--gtdd-thanh-nut-nhap-don-cao-toi-thieu); background: var(--gtdd-nen); }
 /* flex-wrap (01/12/2026, UX-6): khung xem trước hẹp (cửa sổ 1024 px ba cột, điện thoại) thì nút xuống hàng — trước đó In, Lưu, Lưu vào
    hồ sơ, Đơn mới nằm ngoài mép khung, không bấm được */
 .nd-doi { margin-left: 6px; }

@@ -33,6 +33,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   giữ mở phần hạ trần ZIP ingest/thân theo tuyến
   sau khi đo payload thật.
 
+- Token khoảng gap đợt 18 (#1049,
+  25/12/2026): 11 token thang
+  `--gtdd-khoang-*` (1/2/4/6/8/10/12/16px và
+  .5/.75/1rem giữ nguyên rem) cho toàn bộ
+  64 khai báo `gap: <literal>` còn lại ở
+  26 file trong `ui/web/src` (5 khai báo hai
+  giá trị hàng/cột, 69 lượt dùng) — giá trị
+  nguyên trạng, không đổi hình/API; thang
+  `gap-*` của Tailwind giữ nguyên. Test khoá
+  ui-token +2 (Vitest, README giữ 5362).
+  #1049 giữ mở.
+
 - Kiểm nhanh PR docs không chờ may-chinh
   (#1347 lát 3, 25/12/2026): job chọn test
   của `kiem-nhanh.yml` chạy hosted

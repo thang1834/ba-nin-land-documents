@@ -480,7 +480,7 @@ async function chuyenHangLoat() {
 .tt-hang-loat { max-height: var(--gtdd-hang-loat-cao-toi-da); overflow-y: auto; }
 .tt-dong-chon { align-items: center; }
 .tt-chip { display: inline-block; padding: 2px 10px; border-radius: var(--gtdd-bo-goc-vien); color: var(--gtdd-chu-tren-mau); font-size: var(--gtdd-co-chu-12); font-weight: 500; vertical-align: middle; }
-.tt-dong { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--gtdd-vien-nhat); font-size: var(--gtdd-co-chu-13); }
+.tt-dong { display: flex; justify-content: space-between; gap: var(--gtdd-khoang-10); padding: 5px 0; border-bottom: 1px solid var(--gtdd-vien-nhat); font-size: var(--gtdd-co-chu-13); }
 .tt-dong:last-child { border-bottom: none; }
 .tt-dong span { color: var(--gtdd-chu-phu); flex: none; }
 .tt-chep { cursor: pointer; }

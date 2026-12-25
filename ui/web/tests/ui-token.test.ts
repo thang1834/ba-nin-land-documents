@@ -989,3 +989,45 @@ describe('cỡ chữ px theo token (#1049 đợt 17)', () => {
     expect(noiDung.split('text-[length:var(--gtdd-co-chu-15)]').length - 1).toBe(1)
   })
 })
+
+// Lát tiếp #1049 đợt 18 (25/12/2026): toàn bộ khai báo gap: <literal> còn lại
+// trong CSS/style sang thang token --gtdd-khoang-* đúng giá trị cũ (rem giữ rem);
+// thang gap-* của Tailwind giữ nguyên.
+describe('khoảng gap theo token (#1049 đợt 18)', () => {
+  it('token đợt 18 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-1': '1px',
+      '--gtdd-khoang-2': '2px',
+      '--gtdd-khoang-4': '4px',
+      '--gtdd-khoang-6': '6px',
+      '--gtdd-khoang-8': '8px',
+      '--gtdd-khoang-10': '10px',
+      '--gtdd-khoang-12': '12px',
+      '--gtdd-khoang-16': '16px',
+      '--gtdd-khoang-0-5-rem': '.5rem',
+      '--gtdd-khoang-0-75-rem': '.75rem',
+      '--gtdd-khoang-1-rem': '1rem',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn gap literal, qua token đợt 18 đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    expect(noiDung).not.toMatch(/(?:^|[^-a-z])gap:\s*[\d.]/)
+    // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token
+    const choDung: Record<string, number> = {
+      '1': 1, '2': 6, '4': 8, '6': 12, '8': 21, '10': 5, '12': 8, '16': 3,
+      '0-5-rem': 1, '0-75-rem': 2, '1-rem': 2,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-khoang-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
