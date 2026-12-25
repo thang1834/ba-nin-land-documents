@@ -172,26 +172,26 @@ def ky_bo(bo, dich, khoa, ke, kieu, phat, commit=''):
     them = ky_ke(ke, khoa, kieu, phat, commit)
     for ten, b in them.items():
         (dich / ten).write_bytes(b)
-    cu = (bo / ban_tho.TEN_KE).read_bytes()
+    cu = (bo / ban_tho.SUMS_NAME).read_bytes()
     moi = (cu if cu.endswith(b'\n') else cu + b'\n') + b''.join(f'{hashlib.sha256(b).hexdigest()}  {t}\n'.encode() for t, b in them.items())
     if ban_tho.doc_ke(moi) is None:
-        raise dua_len.BoHong(f'{ban_tho.TEN_KE} sau khi thêm chữ ký dạng lạ')
-    (dich / ban_tho.TEN_KE).write_bytes(moi)
+        raise dua_len.BoHong(f'{ban_tho.SUMS_NAME} sau khi thêm chữ ký dạng lạ')
+    (dich / ban_tho.SUMS_NAME).write_bytes(moi)
     return moi
 
 
 def lenh_may_chu(ban):
     """Chuỗi lệnh chạy trên máy chủ (một lệnh ssh): giải nén vào thư mục tạm, kiểm lại sha256, đặt bộ, đổi HIEN_TAI, bỏ bộ cũ."""
-    d = f'{THU_MUC}/{ban_tho.THU_MUC}'
+    d = f'{THU_MUC}/{ban_tho.BUNDLE_DIR}'
     moi = f'{d}/{ban}.moi'
     return ' && '.join([
         'set -e',
         f'sudo install -d -o banin -g banin -m 755 {THU_MUC} {d}',
         f'sudo rm -rf {moi}', f'sudo install -d -m 755 {moi}', f'sudo tar -xzf {GOI} -C {moi} --no-same-owner',
-        f'(cd {moi} && sha256sum -c --quiet {ban_tho.TEN_KE})',
+        f'(cd {moi} && sha256sum -c --quiet {ban_tho.SUMS_NAME})',
         f'sudo chown -R banin:banin {moi}', f'sudo rm -rf {d}/{ban}', f'sudo mv {moi} {d}/{ban}',
-        f"echo {ban} | sudo tee {d}/{ban_tho.TEN_HIEN_TAI}.moi >/dev/null",
-        f'sudo chown banin:banin {d}/{ban_tho.TEN_HIEN_TAI}.moi', f'sudo mv {d}/{ban_tho.TEN_HIEN_TAI}.moi {d}/{ban_tho.TEN_HIEN_TAI}',
+        f"echo {ban} | sudo tee {d}/{ban_tho.CURRENT_NAME}.moi >/dev/null",
+        f'sudo chown banin:banin {d}/{ban_tho.CURRENT_NAME}.moi', f'sudo mv {d}/{ban_tho.CURRENT_NAME}.moi {d}/{ban_tho.CURRENT_NAME}',
         f"ls -1dt {d}/{'[0-9a-f]' * 12} | grep -v '/{ban}$' | tail -n +{GIU} | xargs -r sudo rm -rf",
         f'rm -f {GOI}',
         "(sudo grep -q '^TRUNG_TAM_GOI_MA=' /etc/banin/trung_tam.env && echo co_cau_hinh || echo chua_cau_hinh)",
@@ -252,10 +252,10 @@ def main(argv=None):
             nguon = dua_len.kiem_bo(bo, cay, BO_THO)
             if sha_chay is not None and nguon.get('commit') != sha_chay:
                 raise dua_len.BoHong(f'NGUON ghi commit {nguon.get("commit", "?")[:12]}, lần chạy CI dựng từ {sha_chay[:12]}')
-            ke_byte = (bo / ban_tho.TEN_KE).read_bytes()
+            ke_byte = (bo / ban_tho.SUMS_NAME).read_bytes()
             ke = ban_tho.doc_ke(ke_byte)
             if not ke or sorted(ke) != sorted(BO_THO):
-                raise dua_len.BoHong(f'{ban_tho.TEN_KE} phải có đúng {", ".join(BO_THO)}, dòng `<sha256>  <tên>` xuống dòng LF')
+                raise dua_len.BoHong(f'{ban_tho.SUMS_NAME} phải có đúng {", ".join(BO_THO)}, dòng `<sha256>  <tên>` xuống dòng LF')
             cong = cong_khai(khoa_ky)
             for ten in ('banin-tho.exe', 'banin-cai.exe'):
                 if cong.hex().encode('ascii') not in (bo / ten).read_bytes():
@@ -277,7 +277,7 @@ def main(argv=None):
     if a.chi_in:
         return 0
     if 'co_cau_hinh' not in tra:
-        return (f'Dừng: đã đặt bộ {ban} vào {THU_MUC}/{ban_tho.THU_MUC} nhưng máy chủ chưa đặt TRUNG_TAM_GOI_MA — chạy dua_len.py kèm '
+        return (f'Dừng: đã đặt bộ {ban} vào {THU_MUC}/{ban_tho.BUNDLE_DIR} nhưng máy chủ chưa đặt TRUNG_TAM_GOI_MA — chạy dua_len.py kèm '
                 '--cai-dat <tên miền> một lần.')
     print(f'Máy chủ đang phát bộ máy thợ {ban} — máy thợ chạy nền tự cập nhật lần rảnh kế tiếp (tối đa 10 phút)')
     return 0

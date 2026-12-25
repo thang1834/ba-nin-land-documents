@@ -1071,6 +1071,54 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    tên cột/bảng CSDL, đường dẫn cây tệp
    (`dot/<phiên>/phan_loai/…`), biến môi trường, câu
    lỗi/nhật ký và hành vi Bước 2 giữ nguyên.
+   Đợt 111 (25/12/2026): `trung_tam/viec_ton.py` — 8
+   alias import nội bộ sang tiếng Anh (`RUNNER`/
+   `WORKER`/`MODELS`/`REVIEW`/`BACKGROUND`/`INTAKE`/
+   `JOBS`/`SHEET_JOB_TYPE`; hằng/tham số/biến cục bộ
+   đã tiếng Anh từ trước); test việc tồn cập nhật
+   `viec_ton.WORKER`, selector glob
+   `test_*viec_ton*.py` đã khớp test riêng nên không
+   đổi. Tên file, hàm/hằng công khai (`tinh`,
+   `INTAKE_BACKLOG_DAYS`/`BACKGROUND_JOB_TYPES`/
+   `MAX_MY_JOBS`/`UNCONVERTED_STATUSES`), khóa JSON
+   thanh bên (`may_tho`/`viec`/`ton`…), tên cột/bảng
+   CSDL, câu tiếng Việt và hành vi đếm việc tồn giữ
+   nguyên.
+   Đợt 113 (25/12/2026): `trung_tam/__main__.py` —
+   định danh nội bộ sang tiếng Anh
+   (`GRACEFUL_SHUTDOWN_SECONDS`, alias
+   `daily_report_schedule`/`classification_sheet`/
+   `tracking_sheet`/`HideQueryInLog`/
+   `HideTicketInLog`/`create_app`, biến
+   `parser`/`args`, `dest='host'`/`'port'` ghim
+   metavar `DIA_CHI`/`CONG`); test nền/quan sát cập
+   nhật alias, selector ánh xạ `__main__` sang test
+   `nen`/`quan_sat` thay glob `test_*__main__*.py`
+   không khớp file nào, kèm ca khóa trong
+   `tests/test_chon_test_nhanh.py`. Tên file, hàm
+   `main`, cờ CLI `--dia-chi`/`--cong` + mặc định
+   `127.0.0.1`/`8600`, `--help` từng byte, tên công
+   khai của mô-đun được import (`tao_ung_dung`/
+   `bat_dau`/`AnTruyVanTrongNhatKy`/
+   `AnVeTrongNhatKy`), hạn dừng 5 giây, ba luồng
+   nền và hành vi giữ nguyên.
+   Đợt 114 (25/12/2026):
+   `trung_tam/trien_khai/thu_rust.py` — định danh
+   nội bộ sang tiếng Anh (`PROJECT_ROOT`,
+   `OWNER_ASSIGNMENTS`, alias
+   `CLASSIFICATION_OVERLAY`/`xlsx_compare`, biến
+   `program`/`workbook`/`sheet_name`/`sheet`/
+   `buffer`/`python_output`/`expected_result`/
+   `temp_dir`/`input_path`/`assignments_path`/
+   `output_path`/`result`/`error`/`differences`);
+   selector ánh xạ `thu_rust` sang test phủ Rust
+   (glob `test_*thu_rust*.py` không khớp file nào),
+   kèm ca khóa trong `tests/test_chon_test_nhanh.py`.
+   Tên file, hàm `main`, khóa JSON quy chủ
+   (`can`/`ngoai`/`ho_so`), tên sheet/cột, tên file
+   tạm (`vao.xlsx`/`qc.json`/`ra.xlsx`), tiền tố thư
+   mục tạm, câu in ra, mã thoát và hành vi so từng
+   ô với bản Python giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

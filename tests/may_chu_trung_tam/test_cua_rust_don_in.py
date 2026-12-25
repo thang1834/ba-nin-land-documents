@@ -210,7 +210,7 @@ def test_in_hai_mat_moi_tep_bat_dau_to_moi(may_nd):  # noqa: F811
     c = _gieo_in(m)
     r = m.rs.get((I + str(NGAY)).format(**c), headers=c['h']['nv'])
     assert r.status_code == 200 and r.headers.get('x-banin-cua') == 'rust', r.text[:300]
-    assert r.headers['x-banin-thieu'].isdigit() and r.headers['content-disposition'] == f'inline; filename="don_{NGAY}.pdf"'
+    assert r.headers['x-banin-thieu'].isdigit() and r.headers['content-disposition'] == f"inline; filename=\"don_{NGAY}.pdf\"; filename*=UTF-8''don_{NGAY}.pdf"
     ct = _cau_truc(r.content)
     chu = [x[2] for x in ct]
     # mới trước: đơn máy, 3 (3 trang + 1 trắng), 2, 1 GCN + trắng, 1 GT + trắng

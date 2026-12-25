@@ -386,9 +386,13 @@ def check_gates(root, env=None, state=None, today=None):
                         "timer kho Drive đang enabled khi dấu chết chưa khai bằng 0 — tắt lại ngay (kho-drive-tat + disable --now), chưa xóa dấu khi Walter chưa duyệt"))
     elif kho_timer == "enabled" and dead_markers == 0:
         out.append(_gate("1078", "dat", "dấu chết = 0 và timer kho Drive đã bật lại sau dong-bo sạch"))
-    elif kho_timer in ("disabled", "masked"):
+    elif kho_timer in ("disabled", "masked", "masked-runtime"):
+        # masked/masked-runtime (cai_van_hanh.sh giữ nguyên qua deploy, lát 25/12): enable thẳng bị
+        # systemctl từ chối — bước cuối phải unmask rồi chạy lại cai_van_hanh.sh để unit được ghi và bật.
+        bat_lai = ("systemctl unmask banin-kho-drive.timer + chạy lại cai_van_hanh.sh"
+                   if kho_timer.startswith("masked") else "rm kho-drive-tat + enable timer")
         step = ("liệt kê don-dau-chet, Walter duyệt số, xóa đúng câu xác nhận kèm sao lưu .drive/, "
-                "liệt kê lại dau_chet=0, dong-bo tay sạch, mới rm kho-drive-tat + enable timer")
+                f"liệt kê lại dau_chet=0, dong-bo tay sạch, mới {bat_lai}")
         if dead_markers is not None:
             step = f"dấu chết khai {dead_markers}; " + step
         if declared.get("kho_xoa_da_duyet") is True:
@@ -398,7 +402,7 @@ def check_gates(root, env=None, state=None, today=None):
                         step))
     else:
         out.append(_gate("1078", "cho_nguoi",
-                        "chưa khai trạng thái timer kho Drive — trước deploy phải kiểm systemctl is-enabled banin-kho-drive.timer là disabled",
+                        "chưa khai trạng thái timer kho Drive — trước deploy phải kiểm systemctl is-enabled banin-kho-drive.timer là disabled/masked/masked-runtime",
                         "khai kho_timer/kho_dau_chet từ lượt kiểm thật; giữ timer tắt, không xóa dấu chết khi Walter chưa duyệt số liệu liệt kê"))
 
     # 1081 backlog: chưa có điều kiện kích hoạt thì hoãn có chủ đích.

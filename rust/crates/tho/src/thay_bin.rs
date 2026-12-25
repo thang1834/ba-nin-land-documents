@@ -19,6 +19,30 @@ pub const THU_MUC: &str = "bin";
 pub const TEN_KE: &str = "SHA256.txt";
 const TAM: &str = "_cap_nhat";
 
+// #1029: trần giải nén như tho.giai_nen / goi_ma.tach_goi (50.000 mục / 2 GiB / tỷ lệ 200×
+// khi tổng vượt 50 MiB) — trước đây phần nhị phân đọc read_to_end không trần vào RAM.
+// Không hạ các số này khi chưa đo gói thật.
+#[derive(Clone, Copy)]
+struct Tran {
+    muc: usize,
+    giai_nen: u64,
+    ty_le: u64,
+    ty_le_san: u64,
+}
+
+const TRAN_GOI: Tran = Tran {
+    muc: 50000,
+    giai_nen: 2 * 1024 * 1024 * 1024,
+    ty_le: 200,
+    ty_le_san: 50 * 1024 * 1024,
+};
+
+fn vuot_tran(tran: Tran, so_muc: usize, tong: u64, nen: u64) -> bool {
+    so_muc > tran.muc
+        || tong > tran.giai_nen
+        || (tong > tran.ty_le_san && tong / nen.max(1) > tran.ty_le)
+}
+
 fn ten_hop_le(ten: &str) -> bool {
     let mut c = ten.chars();
     c.next().is_some_and(|d| d.is_ascii_alphanumeric())
@@ -49,12 +73,20 @@ fn hex(b: &[u8]) -> String {
 
 /// Giải nén + kiểm tệp ZIP phần rust vào `moi` → bản kê. Chưa đụng `bin/`.
 fn giai_nen(zip_rust: &Path, moi: &Path) -> Result<BTreeMap<String, String>, String> {
+    giai_nen_tran(zip_rust, moi, TRAN_GOI)
+}
+
+fn giai_nen_tran(zip_rust: &Path, moi: &Path, tran: Tran) -> Result<BTreeMap<String, String>, String> {
     let hong = |e: &dyn std::fmt::Display| format!("Phần nhị phân Rust tải về hỏng: {e}");
     let mut z = zip::ZipArchive::new(fs::File::open(zip_rust).map_err(|e| hong(&e))?).map_err(|e| hong(&e))?;
     let mut ten_muc = Vec::new();
     let mut da_thay = std::collections::HashSet::new();
+    let (mut tong, mut nen) = (0u64, 0u64);
     for i in 0..z.len() {
         let f = z.by_index_raw(i).map_err(|e| hong(&e))?;
+        // cộng bão hòa: header zip64 nói cỡ gần u64::MAX không được tràn vòng qua trần
+        tong = tong.saturating_add(f.size());
+        nen = nen.saturating_add(f.compressed_size());
         let ten = f.name().map_err(|e| hong(&e))?.to_string();
         // #1029: như tho.giai_nen — symlink (mode ở 16 bit cao external_attr) và tên trùng không
         // phân biệt hoa/thường (kể cả hai mục bin/SHA256.txt: bản kê đặt vào bin/ phải là bản đã
@@ -72,14 +104,29 @@ fn giai_nen(zip_rust: &Path, moi: &Path) -> Result<BTreeMap<String, String>, Str
             _ => return Err(hong(&format!("mục lạ {ten}"))),
         }
     }
+    // xét trần theo mục lục trước khi đọc/ghi tệp nào (header nói dối thì đếm byte thực ở dưới)
+    if vuot_tran(tran, z.len(), tong, nen) {
+        return Err(hong(&"gói quá lớn hoặc nghi zip bomb"));
+    }
     let Some(&(i_ke, _)) = ten_muc.iter().find(|(_, t)| t == TEN_KE) else {
         return Err(hong(&"không có bin/SHA256.txt"));
     };
-    let mut chu = String::new();
-    z.by_index(i_ke)
-        .map_err(|e| hong(&e))?
-        .read_to_string(&mut chu)
-        .map_err(|e| hong(&e))?;
+    // đọc một mục có trần: chỉ lấy tối đa phần trần còn lại + 1 byte để phát hiện vượt,
+    // không read_to_end không giới hạn vào RAM
+    let mut doc_tran = |z: &mut zip::ZipArchive<fs::File>, i: usize, da_ghi: u64| -> Result<Vec<u8>, String> {
+        let con_lai = tran.giai_nen.saturating_sub(da_ghi);
+        let mut f = z.by_index(i).map_err(|e| hong(&e))?;
+        let mut b = Vec::new();
+        Read::take(&mut f, con_lai.saturating_add(1))
+            .read_to_end(&mut b)
+            .map_err(|e| hong(&format!("gói hỏng hoặc khai cỡ sai: {e}")))?;
+        if b.len() as u64 > con_lai {
+            return Err(hong(&"gói giải nén vượt trần"));
+        }
+        Ok(b)
+    };
+    let ke_byte = doc_tran(&mut z, i_ke, 0)?;
+    let chu = String::from_utf8(ke_byte.clone()).map_err(|e| hong(&e))?;
     let ke = doc_ke(&chu).ok_or_else(|| hong(&"bản kê bin/SHA256.txt lạ"))?;
     let co: Vec<&String> = ten_muc.iter().map(|(_, t)| t).filter(|t| *t != TEN_KE).collect();
     if co.len() != ke.len() || co.iter().any(|t| !ke.contains_key(*t)) {
@@ -87,10 +134,16 @@ fn giai_nen(zip_rust: &Path, moi: &Path) -> Result<BTreeMap<String, String>, Str
     }
     let _ = fs::remove_dir_all(moi);
     fs::create_dir_all(moi).map_err(|e| hong(&e))?;
+    let mut da_ghi = ke_byte.len() as u64;
     for (i, t) in &ten_muc {
-        let mut f = z.by_index(*i).map_err(|e| hong(&e))?;
-        let mut b = Vec::new();
-        f.read_to_end(&mut b).map_err(|e| hong(&e))?;
+        // bản kê ghi đúng byte đã kiểm ở trên, không đọc lại (đếm byte thực một lần)
+        let b = if t == TEN_KE {
+            ke_byte.clone()
+        } else {
+            let b = doc_tran(&mut z, *i, da_ghi)?;
+            da_ghi += b.len() as u64;
+            b
+        };
         if t != TEN_KE && ke.get(t).map(String::as_str) != Some(hex(&Sha256::digest(&b)).as_str()) {
             return Err(hong(&format!("{t} sai mã kiểm")));
         }
@@ -292,6 +345,67 @@ mod kiem {
         assert!(thay_bin(&g, &g.join("r.zip")).unwrap_err().contains("symlink"), "symlink");
         assert_eq!(fs::read(g.join("bin").join("banin.exe")).unwrap(), b"cu");
         assert_eq!(fs::read_dir(g.join("bin")).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&g);
+    }
+
+    /// #1029: trần giải nén phần nhị phân — biên trần, số mục, tổng header, tỷ lệ nén và
+    /// header nói dối (byte thực vượt trần) đều bị từ chối, bin/ không bị đụng.
+    #[test]
+    fn tran_giai_nen_zip_bomb() {
+        // biên: đúng trần thì qua, vượt một đơn vị thì chặn; tỷ lệ chỉ xét trên sàn
+        assert!(!vuot_tran(TRAN_GOI, TRAN_GOI.muc, TRAN_GOI.giai_nen, TRAN_GOI.giai_nen));
+        assert!(vuot_tran(TRAN_GOI, TRAN_GOI.muc + 1, 0, 1));
+        assert!(vuot_tran(TRAN_GOI, 1, TRAN_GOI.giai_nen + 1, TRAN_GOI.giai_nen));
+        assert!(!vuot_tran(TRAN_GOI, 1, TRAN_GOI.ty_le_san, 1));
+        assert!(vuot_tran(TRAN_GOI, 1, TRAN_GOI.ty_le_san + 1, 1));
+        assert!(!vuot_tran(TRAN_GOI, 1, TRAN_GOI.ty_le_san + 1, (TRAN_GOI.ty_le_san + 1) / TRAN_GOI.ty_le));
+
+        let g = thu_muc("tran");
+        fs::write(g.join("bin").join("banin.exe"), b"cu").unwrap();
+        let moi = g.join("moi");
+        let tran = |muc, giai_nen, ty_le, ty_le_san| Tran { muc, giai_nen, ty_le, ty_le_san };
+
+        // số mục: 2 nhị phân + bản kê = 3 mục > trần 2
+        goi(&g.join("r.zip"), &[("a.exe", b"a"), ("b.exe", b"b")]);
+        let loi = giai_nen_tran(&g.join("r.zip"), &moi, tran(2, u64::MAX, u64::MAX, u64::MAX)).unwrap_err();
+        assert!(loi.contains("zip bomb"), "{loi}");
+        assert!(!moi.exists(), "chặn theo mục lục trước khi tạo thư mục đích");
+
+        // tổng giải nén theo header vượt trần
+        goi(&g.join("r.zip"), &[("banin.exe", &vec![b'x'; 2000])]);
+        let loi = giai_nen_tran(&g.join("r.zip"), &moi, tran(usize::MAX, 1000, u64::MAX, u64::MAX)).unwrap_err();
+        assert!(loi.contains("zip bomb"), "{loi}");
+
+        // tỷ lệ nén: 10.000 byte 0 nén deflate còn rất nhỏ, tổng trên sàn
+        {
+            let nhi_phan = vec![0u8; 10000];
+            let ke = format!("{}  banin.exe\n", hex(&Sha256::digest(&nhi_phan)));
+            let mut w = zip::ZipWriter::new(fs::File::create(g.join("r.zip")).unwrap());
+            let tuy = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            w.start_file("bin/banin.exe", tuy).unwrap();
+            w.write_all(&nhi_phan).unwrap();
+            w.start_file("bin/SHA256.txt", tuy).unwrap();
+            w.write_all(ke.as_bytes()).unwrap();
+            w.finish().unwrap();
+        }
+        let loi = giai_nen_tran(&g.join("r.zip"), &moi, tran(usize::MAX, u64::MAX, 2, 100)).unwrap_err();
+        assert!(loi.contains("zip bomb"), "{loi}");
+        // cùng gói, trần tỷ lệ rộng thì qua (gói thường không bị chặn oan)
+        assert!(giai_nen_tran(&g.join("r.zip"), &moi, tran(usize::MAX, u64::MAX, u64::MAX, 100)).is_ok());
+
+        // header nói dối: mục lục khai 10 byte, byte thực 2.000 — đếm thực chặn ở trần 1.000
+        goi(&g.join("r.zip"), &[("banin.exe", &vec![b'x'; 2000])]);
+        let mut byte = fs::read(g.join("r.zip")).unwrap();
+        for (dau, lech) in [(b"PK\x01\x02".as_slice(), 24usize), (b"PK\x03\x04".as_slice(), 22)] {
+            let i = byte.windows(4).position(|w| w == dau).unwrap();
+            byte[i + lech..i + lech + 4].copy_from_slice(&10u32.to_le_bytes());
+        }
+        fs::write(g.join("r.zip"), byte).unwrap();
+        let loi = giai_nen_tran(&g.join("r.zip"), &moi, tran(usize::MAX, 1000, u64::MAX, u64::MAX)).unwrap_err();
+        assert!(loi.contains("vượt trần") || loi.contains("khai cỡ sai"), "{loi}");
+        assert!(!moi.join("banin.exe").exists(), "nhị phân vượt trần không được ghi");
+        assert_eq!(fs::read(g.join("bin").join("banin.exe")).unwrap(), b"cu");
         let _ = fs::remove_dir_all(&g);
     }
 

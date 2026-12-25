@@ -50,6 +50,7 @@ import threading
 import time
 import uuid
 import zipfile
+import zlib
 from pathlib import Path
 
 GOC_DU_AN = Path(__file__).resolve().parent.parent
@@ -468,15 +469,25 @@ def kiem_goi(goc, tho, ts=None):
 TRAN_GOI_MUC = 50000
 TRAN_GOI_GIAI_NEN = 2 * 1024 ** 3
 TRAN_GOI_TY_LE = 200
+TRAN_GOI_TY_LE_SAN = 50 * 1024 * 1024   # chỉ xét tỷ lệ khi tổng giải nén vượt sàn này (gói nhỏ nén tốt là thường)
 
 
 def giai_nen(zip_path, dich):
+    # Gói hỏng / header khai cỡ sai (BadZipFile, EOF, zlib) là GoiLa — báo lỗi không thử lại,
+    # thay vì lỗi chung thu_lai=True làm việc bomb/hỏng bị xếp lại mãi (#1029).
+    try:
+        _giai_nen(zip_path, dich)
+    except (zipfile.BadZipFile, EOFError, RuntimeError, zlib.error) as e:
+        raise GoiLa(f'gói vùng tạm hỏng hoặc khai cỡ sai: {e}') from None
+
+
+def _giai_nen(zip_path, dich):
     dich = Path(dich).resolve()
     with zipfile.ZipFile(zip_path) as z:
         muc = z.infolist()
         tong = sum(i.file_size for i in muc)
         nen = sum(i.compress_size for i in muc) or 1
-        if len(muc) > TRAN_GOI_MUC or tong > TRAN_GOI_GIAI_NEN or (tong / nen > TRAN_GOI_TY_LE and tong > 50 * 1024 * 1024):
+        if len(muc) > TRAN_GOI_MUC or tong > TRAN_GOI_GIAI_NEN or (tong / nen > TRAN_GOI_TY_LE and tong > TRAN_GOI_TY_LE_SAN):
             raise GoiLa('gói vùng tạm quá lớn hoặc nghi zip bomb')
         da_thay = set()
         for info in muc:
@@ -1017,7 +1028,7 @@ def giu_mot_ban(may_chu):
 def tao_may_chu(may_chu, chuoi):
     import httpx
     return MayChu(httpx.Client(base_url=may_chu, headers={'Authorization': f'Bearer {chuoi}'},
-                               timeout=httpx.Timeout(60, read=900)))
+                               timeout=httpx.Timeout(60, read=900), limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)))
 
 
 def dich_khoa(may_chu):

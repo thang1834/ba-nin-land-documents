@@ -213,7 +213,7 @@ async function themLai(id: number, maDong: string) {
 .ls-dau { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ls-dong + .ls-dong { border-top: 1px solid var(--gtdd-thanh-ben-vien); padding-top: 6px; }
 .ls-phu { font-size: 12px; color: var(--gtdd-chu-phu); white-space: nowrap; }
-.ls-o { display: grid; grid-template-columns: 10rem minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 28px; }
+.ls-o { display: grid; grid-template-columns: 10rem minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: var(--gtdd-o-lich-su-cao-toi-thieu); }
 .ls-o > .ls-phu { overflow: hidden; text-overflow: ellipsis; }
 .ls-gt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; overflow-wrap: anywhere; }
 .ls-gt del { color: var(--gtdd-chu-xoa); text-decoration-thickness: 1px; }

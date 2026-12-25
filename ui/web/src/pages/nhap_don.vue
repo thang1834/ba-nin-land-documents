@@ -1179,7 +1179,7 @@ usePhimTrang(() => [
 .gtdd-bang-thua--keo th { cursor: grabbing; }
 .gtdd-bang-thua td { position: relative; height: 32px; padding: 0; vertical-align: top; background: var(--gtdd-nen); }
 /* ô vuông kéo để chép (fill handle của Excel): ở góc phải dưới ô đang gõ; ở cột số dòng (chép cả dòng) hiện khi rê chuột vào dòng */
-.gtdd-bang-thua .nd-nam { position: absolute; right: -4px; bottom: -4px; z-index: 3; box-sizing: border-box; width: 9px; height: 9px;
+.gtdd-bang-thua .nd-nam { position: absolute; right: -4px; bottom: -4px; z-index: var(--gtdd-tang-nhap-don-nam); box-sizing: border-box; width: 9px; height: 9px;
   border: 1.5px solid var(--gtdd-vien-nam-chep); background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }
 .gtdd-bang-thua .nd-nam--dong { opacity: 0; }
 .gtdd-bang-thua tr:hover .nd-nam--dong { opacity: 1; }
@@ -1254,17 +1254,17 @@ usePhimTrang(() => [
 .nd-thoi-diem { position: relative; }
 .nd-gat { position: absolute; top: -2px; right: 0; gap: 2px; padding: 2px; border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-phu); }
 /* Ô Mục đích (chọn nhiều): khung trông như một ô nhập, bên trong là các thẻ mã rồi tới chỗ gõ; danh sách xổ và mũi tên ▾ bám theo khung */
-.nd-nhieu { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; padding: 3px 26px 3px 6px;
+.nd-nhieu { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: var(--gtdd-o-nhieu-nhap-don-cao-toi-thieu); padding: 3px 26px 3px 6px;
   border: 1px solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); cursor: text; }
 .nd-nhieu:focus-within { border-color: var(--gtdd-chinh); box-shadow: 0 0 0 1px var(--gtdd-chinh); }
-.nd-nhieu :deep(.o-chon) { flex: 1 1 56px; width: auto; min-width: 56px; }
+.nd-nhieu :deep(.o-chon) { flex: 1 1 56px; width: auto; min-width: var(--gtdd-o-nhieu-nhap-don-rong-toi-thieu); }
 .nd-nhieu :deep(.o-chon [data-slot="root"]) { position: static; }   /* mũi tên ▾ bám góc phải của khung, không của chỗ gõ */
 .nd-nhieu :deep(.o-chon input) { height: 24px; padding: 0 4px; border-radius: 0; }
 .nd-nhieu :deep(.o-chon [data-slot="trailing"]) { padding-inline: 9px; }
 .nd-nhieu .nd-the { font-weight: 500; }
 .nd-the { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--gtdd-bo-goc-vien); background: var(--gtdd-nen-phu); font-size: 12px; }
 .nd-the .nd-the__bo { padding: 0; color: var(--gtdd-chu-phu); }
-.nd-goi-y { max-width: 420px; margin: 0; white-space: pre-line; font-size: 12px; line-height: 1.35; }
+.nd-goi-y { max-width: var(--gtdd-goi-y-nhap-don-rong-toi-da); margin: 0; white-space: pre-line; font-size: 12px; line-height: 1.35; }
 .nd-anh { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .nd-anh li { display: flex; align-items: center; gap: 8px; }
 .nd-chon-tep { position: relative; display: inline-flex; cursor: pointer; }
@@ -1288,7 +1288,7 @@ usePhimTrang(() => [
   .nd-hang-han > * { grid-column: auto; }
 }
 /* cao 36 px = hàng Mẫu đơn (tab) bên form, để hai hàng đầu hai khung cùng một đường ngang */
-.nd-nut { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 36px; background: var(--gtdd-nen); }
+.nd-nut { position: sticky; top: 0; z-index: var(--gtdd-tang-nhap-don-nut); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: var(--gtdd-thanh-nut-nhap-don-cao-toi-thieu); background: var(--gtdd-nen); }
 /* flex-wrap (01/12/2026, UX-6): khung xem trước hẹp (cửa sổ 1024 px ba cột, điện thoại) thì nút xuống hàng — trước đó In, Lưu, Lưu vào
    hồ sơ, Đơn mới nằm ngoài mép khung, không bấm được */
 .nd-doi { margin-left: 6px; }

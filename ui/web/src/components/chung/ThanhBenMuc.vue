@@ -49,10 +49,10 @@ const LOGO = 'favicon.svg'
   letter-spacing: -0.02em; color: var(--gtdd-chu); }
 .gtdd-tb__nhom { color: var(--gtdd-chu-phu); font-size: 12px; font-weight: 500; padding: 8px 10px 2px; }
 .gtdd-tb__nhom:first-child { padding-right: 40px; }
-.gtdd-tb__muc { display: flex; align-items: center; gap: 10px; padding: 3px 10px; min-height: 34px; margin-top: 1px; border-radius: var(--gtdd-bo-goc);
+.gtdd-tb__muc { display: flex; align-items: center; gap: 10px; padding: 3px 10px; min-height: var(--gtdd-muc-thanh-ben-cao-toi-thieu); margin-top: 1px; border-radius: var(--gtdd-bo-goc);
   transition: background-color var(--gtdd-thoi-luong-nhanh);
   font-size: 14px; color: var(--gtdd-chu); }
-.gtdd-tb__noi-dung--cham .gtdd-tb__muc { min-height: 40px; }
+.gtdd-tb__noi-dung--cham .gtdd-tb__muc { min-height: var(--gtdd-muc-thanh-ben-cham-cao-toi-thieu); }
 .gtdd-tb__muc :deep(svg) { color: var(--gtdd-bieu-tuong); }
 .gtdd-tb__muc:hover { background: var(--gtdd-muc-re); }
 .gtdd-tb__muc.dang-mo { background: var(--gtdd-muc-mo); font-weight: 500; }

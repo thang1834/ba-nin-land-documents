@@ -119,10 +119,10 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
 
 <style scoped>
 .gtdd-tb { position: fixed; inset: 0 auto 0 0; width: var(--gtdd-dai-thu-gon); background: var(--gtdd-thanh-ben);
-  border-right: 1px solid var(--gtdd-thanh-ben-vien); z-index: 20; overflow: hidden auto; }
+  border-right: 1px solid var(--gtdd-thanh-ben-vien); z-index: var(--gtdd-tang-thanh-ben); overflow: hidden auto; }
 .gtdd-tb--mo { width: var(--gtdd-thanh-ben-rong); }
 .gtdd-tb__mo { position: absolute; top: 16px; left: 14px; }
-.gtdd-tb__thu { position: absolute; top: 8px; right: 8px; z-index: 1; }
+.gtdd-tb__thu { position: absolute; top: 8px; right: 8px; z-index: var(--gtdd-tang-thanh-ben-thu); }
 .gtdd-tb__dai { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 60px; }
 .gtdd-tb__bieu-tuong { display: flex; align-items: center; justify-content: center; width: 40px; height: 36px; border-radius: var(--gtdd-bo-goc);
   transition: background-color var(--gtdd-thoi-luong-nhanh), color var(--gtdd-thoi-luong-nhanh);

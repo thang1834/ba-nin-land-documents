@@ -18,6 +18,285 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa test đỏ Kiểm tổng #758 (25/12/2026):
+  `test_lam_viec_rust_trung_python` lệch `su_kien` phần
+  tử 0 — `doi_tuong_id` là varchar id việc dạng chuỗi,
+  hai lượt Python/Rust lệch theo bộ đếm `don_bang` giữ
+  (69/89) mà `_anh` chỉ chuẩn hoá id dạng int. Nay map
+  chuỗi số sang nhãn việc như `id` trong `du_lieu`
+  (chặt hơn, không nới parity; `dia_ban_id` hai phía
+  đều có giá trị). Không đổi mã sản xuất.
+- i18n đợt 13 (#1046, 25/12/2026): form một dòng
+  Rà soát OCR (`FormDong.vue` — câu xung đột khi
+  Lưu, huy hiệu Cần xem, gợi ý ô J/C, nhãn
+  Nam/Nữ và ba trạng thái, Ghi chú người kiểm,
+  ba nút Lưu / Lưu và sang dòng kế / Thêm dòng
+  chép) qua 17 khóa `rsfd.*` vi/en; tiếng Việt
+  giữ nguyên từng chữ, giá trị gửi máy chủ
+  (Nam/Nữ, Chưa kiểm/Đã kiểm/Loại bỏ), tên cột
+  máy chủ trả, lý do xung đột và gợi ý ô D giữ
+  nguyên. README giữ 5359 (Vitest không đếm).
+  #1046 giữ mở (LuoiHoSo.vue còn chuỗi cứng).
+- Thống nhất Content-Disposition qua `dau_ten_file`
+  (#1033, 25/12/2026): còn 2 chỗ dựng header tự chế —
+  `nhap_don._tai` (đơn/thông báo DOCX/PDF) lọc ASCII
+  bằng `encode('ascii','ignore')` xóa hẳn chữ có dấu
+  khỏi `filename` dự phòng và viết `filename*=utf-8''`
+  thường lệch quy ước, `don_dkdd.in_ca_ngay` là
+  `filename="don_<ngày>.pdf"` thô cuối cùng trong
+  routers. Nay cả hai qua `dau_ten_file` RFC 5987
+  (thêm tham số `fallback` giữ tên dự phòng
+  `Don_dang_ky.*`/`Thong_bao.*`); parity Rust
+  `tep::dau_ten_file_du_phong` (`nhap_don_giay::tai`,
+  tách `loi::chu::ten_ascii`) và `don_in.rs` inline.
+  Tên hiển thị/nội dung/quyền/cache giữ nguyên, test
+  khóa cập nhật trong test sẵn có, README giữ 5359.
+  #1033 giữ mở phần `--no-sandbox` chờ Walter.
+- Token chiều cao tối thiểu đợt 15 (#1049,
+  25/12/2026): 16 token `--gtdd-*-cao-toi-thieu` cho
+  toàn bộ 16 chỗ `min-height` literal khác 0 còn lại
+  trong CSS (vỏ trang/đăng nhập 100vh, trang chụp
+  100dvh, khung tripod 200px, nút đăng nhập 44px,
+  hàng đầu/mục/ô 28–40px, thông báo bản đồ 14px) —
+  giá trị nguyên trạng, không đổi hình/API;
+  `min-height: 0` và thang `min-h-*` Tailwind giữ
+  nguyên. Test khoá ui-token +2 (Vitest, README giữ
+  5359). #1049 giữ mở.
+- Cổng vận hành nhận timer kho `masked-runtime` (#1078,
+  25/12/2026): `cai_van_hanh.sh` đã giữ nguyên timer
+  kho Drive `masked`/`masked-runtime` qua deploy, nhưng
+  `scripts/kiem_cong_van_hanh.py` chỉ nhận
+  `disabled`/`masked` — khai đúng `masked-runtime` từ
+  `systemctl is-enabled` thật bị báo "chưa khai trạng
+  thái" và hướng dẫn kiểm `disabled`. Nay cổng nhận cả
+  ba trạng thái tắt, việc tay của masked ghi bước cuối
+  `unmask` + chạy lại `cai_van_hanh.sh` thay vì
+  `enable` thẳng (systemctl từ chối unit masked);
+  `docs/quan-tri-may-chu.md` mục 9 bổ sung giá trị
+  `kho_timer`. Mở rộng test #1078 sẵn có, README giữ
+  5359 test. Không bật timer, không xóa marker;
+  #1078 giữ mở chờ Walter duyệt số dấu chết.
+- Tên tiếng Anh đợt 114 (#1045, 25/12/2026):
+  `trung_tam/trien_khai/thu_rust.py` (chạy thử nhị
+  phân Rust phủ phân loại trước khi bật) chuyển định
+  danh nội bộ sang tiếng Anh (`PROJECT_ROOT`,
+  `OWNER_ASSIGNMENTS`, alias
+  `CLASSIFICATION_OVERLAY`/`xlsx_compare`, biến
+  `program`/`workbook`/`sheet_name`/`sheet`/`buffer`/
+  `python_output`/`expected_result`/`temp_dir`/
+  `input_path`/`assignments_path`/`output_path`/
+  `result`/`error`/`differences`); selector Kiểm
+  nhanh ánh xạ `thu_rust` sang test phủ Rust (glob
+  `test_*thu_rust*.py` không khớp file nào), kèm ca
+  khóa trong `tests/test_chon_test_nhanh.py`. Tên
+  file, hàm `main`, khóa JSON quy chủ
+  (`can`/`ngoai`/`ho_so`), tên sheet/cột, tên file
+  tạm (`vao.xlsx`/`qc.json`/`ra.xlsx`), tiền tố thư
+  mục tạm, câu in ra, mã thoát và hành vi so từng ô
+  với bản Python giữ nguyên. README giữ 5359 test
+  (không thêm/bớt test).
+- Flake connection reset đường may_khach (#1140, họ
+  #1139/#1192, 25/12/2026): `_Duong.handle_request`
+  (`tests/may_chu_trung_tam/http_that.py`, đường gọi
+  chính của bộ test HTTP thật) trước đây không thử
+  lại khi vỡ kết nối pool như `http_that.goi` — nay
+  GET/HEAD không thân vỡ ReadError/WriteError/
+  RemoteProtocolError (WinError 10053/10054, máy chủ
+  đóng kết nối rỗi đúng lúc pool tái dùng) thử lại
+  đúng một lần trên kết nối mới với yêu cầu dựng mới
+  không mang stream cũ; phương thức ghi/GET có thân
+  (có thể đã ghi xong), Timeout (test chủ ý ngắt),
+  ConnectError (máy chủ chết thật) và lỗi lần hai
+  ném nguyên, `truoc()` chỉ chạy một lần. Thêm 1
+  test khóa trong `test_gioi_han_keepalive.py`,
+  README 5358 → 5359 test. #1140 giữ mở tới khi
+  Kiểm tổng gom xanh không tái diễn flake socket.
+- Trần đồng thời thân lớn ở cửa Rust (#1029,
+  25/12/2026): thân thô 30–300 MB đã stream theo
+  khúc hai bản và Python giữ trần đồng thời
+  `SO_THAN_LON = 6` cho thân > 1 MB, nhưng tuyến
+  Rust xử lý trực tiếp (thân JSON gom tới 64 MB,
+  form ảnh 26 MB, thân thô stream tới 300 MB ra
+  đĩa) không qua `bao_mat.LopBaoMat` nên mở được
+  vô hạn thân lớn cùng lúc, header `Authorization`
+  giả cũng nâng được trần. Nay cửa Rust đếm cùng
+  trần 6 chỗ ở cửa vào (`than_lon.rs`): khai độ
+  dài > 1 MB xin chỗ ngay, chunked đếm byte thực
+  vượt ngưỡng mới xin, hết chỗ trả `503 qua_tai`
+  + `Retry-After: 3` đúng thân lỗi Python, chỗ giữ
+  tới khi trả lời gửi xong; thân quá trần vẫn
+  `413` đi trước, hai tuyến đăng nhập miễn ở cửa
+  (đếm tần suất trước như Python). Không hạ trần
+  nào; unit test Rust mới + test parity hằng hai
+  bản trong `test_bao_mat_cum_d.py`, README giữ
+  5358. #1029 giữ mở phần hạ trần ZIP ingest /
+  thân theo tuyến sau khi đo payload thật.
+- i18n đợt 12 (#1046, 25/12/2026): mục Hạn lưu
+  Quản trị trung tâm (`MucHanLuu.vue` + `han-luu.ts`
+  — xóa theo hồ sơ, xóa ảnh đã bàn giao quá hạn,
+  hộp hỏi hai bước, 13 nhãn số đếm, câu bỏ qua)
+  qua 42 khóa `qthl.*` vi/en; tiếng Việt giữ
+  nguyên từng chữ, câu máy chủ trả (`tt.loi`/
+  `tt.xong`), mã hồ sơ và lý do gửi máy chủ giữ
+  nguyên. README giữ 5358 (Vitest không đếm).
+  #1046 giữ mở (LuoiHoSo.vue/FormDong.vue còn
+  chuỗi cứng).
+- Token tầng xếp đợt 14 (#1049, 25/12/2026): 14 token
+  `--gtdd-tang-*` cho toàn bộ 21 chỗ `z-index` literal
+  còn lại trong CSS (thanh bên/quản trị 20, nút thu/
+  đóng bản đồ 1, lớp in bản đồ/ảnh mở rộng 1000, lưới
+  rà soát 5/4/6/3, danh sách ô chọn 50, điều hướng
+  hướng dẫn 5, nhập đơn 3/2) — giá trị nguyên trạng,
+  không đổi hình/API; `zIndex` pane Leaflet (JS) và
+  thang `z-*` Tailwind giữ nguyên. Test khoá ui-token
+  +2 (Vitest, README giữ 5358). #1049 giữ mở.
+- Tên tiếng Anh đợt 113 (#1045, 25/12/2026):
+  `trung_tam/__main__.py` — định danh nội bộ sang
+  tiếng Anh (`GRACEFUL_SHUTDOWN_SECONDS`, alias
+  `daily_report_schedule`/`classification_sheet`/
+  `tracking_sheet`/`HideQueryInLog`/
+  `HideTicketInLog`/`create_app`, biến
+  `parser`/`args`, `dest='host'`/`'port'` ghim
+  metavar `DIA_CHI`/`CONG`); test nền/quan sát cập
+  nhật alias, selector Kiểm nhanh ánh xạ
+  `__main__` sang test `nen`/`quan_sat` (glob cũ
+  không khớp file nào) kèm ca khóa. Tên file, hàm
+  `main`, cờ CLI `--dia-chi`/`--cong` + mặc định
+  `127.0.0.1`/`8600`, `--help` từng byte, tên công
+  khai của mô-đun được import, hạn dừng 5 giây, ba
+  luồng nền và hành vi giữ nguyên. #1045 giữ mở.
+- Tên tiếng Anh đợt 112 (#1045, 25/12/2026):
+  `trung_tam/ban_tho.py` — 4 hằng nội bộ sang tiếng
+  Anh (`THU_MUC`→`BUNDLE_DIR`, `TEN_HIEN_TAI`→
+  `CURRENT_NAME`, `TEN_KE`→`SUMS_NAME`, `CAN`→
+  `REQUIRED`; `SOURCE_NAME`/regex/biến cục bộ đã
+  tiếng Anh từ trước); test bộ máy thợ cập nhật theo.
+  Tên file/thư mục trên đĩa (`ban_tho/`, `HIEN_TAI`,
+  `SHA256SUMS`, `NGUON`), hàm công khai
+  (`doc_ke`/`doc_nguon`/`doc_bo`), khóa JSON mô tả
+  (`ban`/`dau`/`tep`…) và hành vi giữ nguyên.
+  #1045 giữ mở.
+- i18n đợt 11 (#1046, 25/12/2026): phím/lệnh Rà soát
+  OCR (`phim-ra-soat.ts` — hộp Phím tắt `?`/Ctrl K)
+  qua 43 khóa `rsph.*` vi/en; tiếng Việt giữ
+  nguyên từng chữ, tên trạng thái `TRANG_THAI` và
+  phím tắt giữ nguyên. README giữ 5358 (Vitest không
+  đếm). #1046 giữ mở (LuoiHoSo.vue/FormDong.vue còn
+  chuỗi cứng).
+- Token bề rộng đợt 13 (#1049, 25/12/2026): 13 token
+  `--gtdd-*-rong-toi-da/toi-thieu` cho bề rộng
+  tối đa/tối thiểu literal còn lại trong CSS
+  (thẻ đăng nhập 400px, trang chụp 520px, gợi ý
+  nhập đơn 420px, nhãn/hộp bản đồ 232/230px, ô số
+  110px, ô lưới 7rem, danh sách ô chọn 12rem, nhãn
+  ảnh 64px, số ngày/ảnh chụp 22/20px, ô nhập nhiều
+  56px, ô bảng hướng dẫn 7.5em) — giá trị nguyên
+  trạng, không đổi hình/API; `min-width: 0/%`,
+  breakpoint và thang Tailwind giữ nguyên. Test khoá
+  ui-token +2 (Vitest, README giữ 5358). #1049 giữ mở.
+- httpx limits mã sản xuất (#1192, 25/12/2026): 3
+  `httpx.Client` thật còn thiếu `limits=` sau #1413
+  (`day_len.tao_gui`, `dong_bo_tdp` Drive,
+  `tho.tao_may_chu`) nay dùng keep-alive hạn 1 giây
+  như tests — mặc định 5 giây đua hạn keep-alive
+  uvicorn, pool tái dùng kết nối máy chủ vừa đóng
+  (WinError 10053/10054). Chốt AST
+  `test_gioi_han_keepalive.py` mở rộng quét cả
+  `trung_tam/`. Timeout/header/hành vi giữ nguyên;
+  #1192 giữ mở chờ Kiểm tổng gom.
+- Quote filename + nosniff/CSP tệp inline (#1033,
+  25/12/2026): 3 tuyến tải tệp còn `filename="…"` thô
+  (CSV VBDLIS `dia_ban.py`, xuất nhật ký, tải báo cáo
+  ngày) nay qua `dau_ten_file` RFC 5987
+  (`filename` ASCII + `filename*=UTF-8''…` quote) như
+  `tho.py`; xuất nhật ký + tải báo cáo ngày thêm
+  `nosniff` tường minh; ảnh kế hoạch inline
+  (`tho.anh_ke_hoach`) gắn `nosniff` + CSP `sandbox`
+  ngay tại tuyến. Bản Rust VBDLIS/báo cáo ngày đổi
+  cùng kỳ vọng. Phần `--no-sandbox` Chromium chờ
+  Walter, #1033 giữ mở. README 5358 → 5358 test.
+
+- Tên tiếng Anh đợt 111 (#1045, 25/12/2026):
+  `trung_tam/viec_ton.py` — 8 alias import nội bộ sang
+  tiếng Anh (`RUNNER`/`WORKER`/`MODELS`/`REVIEW`/
+  `BACKGROUND`/`INTAKE`/`JOBS`/`SHEET_JOB_TYPE`; hằng/
+  tham số/biến cục bộ của module đã tiếng Anh từ
+  trước); test việc tồn cập nhật `viec_ton.WORKER`,
+  selector glob `test_*viec_ton*.py` đã khớp test riêng
+  nên không đổi. Tên file, hàm/hằng công khai (`tinh`,
+  `INTAKE_BACKLOG_DAYS`/`BACKGROUND_JOB_TYPES`/
+  `MAX_MY_JOBS`/`UNCONVERTED_STATUSES`), khóa JSON
+  thanh bên (`may_tho`/`viec`/`ton`…), tên cột/bảng
+  CSDL, câu tiếng Việt và hành vi đếm việc tồn giữ
+  nguyên. #1045 giữ mở.
+- Chip trạng thái đủ tương phản sáng/tối (#1047,
+  25/12/2026): chip trạng thái thửa (thẻ thửa), chip
+  chú giải bản đồ và chip màu bộ trước đây chữ trắng
+  cố định trên nền màu nghiệp vụ — chỉ 2,24 : 1 trên
+  xanh lá "Có chủ" #00c853, 2,26 : 1 trên cam "Chưa
+  có chủ" #ff9100, 1,45 : 1 trên xám nhạt "TDP khác"
+  #cfd8dc (AA chữ 12 px là 4,5 : 1) ở cả hai chế độ.
+  Nay `chuTrenMau` (`components/chung/mau-chip.ts`)
+  chọn chữ đen/trắng theo độ sáng nền, nền/ý nghĩa
+  màu giữ nguyên; mọi nền #rrggbb đạt ≥ 4,58 : 1.
+  Chip `UBadge` subtle (nền màu/10 + chữ cùng màu)
+  sáng chỉ 3,3–4,4 : 1 nên `--ui-success/warning/
+  error` đậm thêm một bậc cùng họ màu
+  (#166534/#92400e/#b91c1c), thêm `--ui-info`
+  #1d4ed8 sáng / #93c5fd tối, `--ui-error` tối
+  #f87171 → #fca5a5 (subtle trên nền phụ tối
+  4,48 → 6,17 : 1); `UAlert` dùng chung biến nên
+  đổi theo. Chip "Đơn:"/cột ẩn đã đạt AA cả hai chế
+  độ, bảng màu biểu đồ phân loại ≥ 3,5 : 1 trên nền
+  tối — khóa bằng test Vitest mới
+  `chip-trang-thai-1047` (21 test, không tính vào số
+  test README 5358). Còn lại của #1047: vỏ desktop
+  `vo_app` vẫn chỉ sáng (không có chip), app quét
+  riêng, kiểm thị giác thiết bị thật; issue giữ mở.
+- Trần giải nén gói máy thợ (#1029, 25/12/2026): rà
+  soát cho thấy `tho.giai_nen` (Python + Rust `viec.rs`)
+  và `goi_ma.tach_goi` đã có trần 50.000 mục / 2 GiB /
+  tỷ lệ 200×, nhưng phần nhị phân Rust `thay_bin.rs`
+  còn đọc `read_to_end` không trần vào RAM — nay áp
+  đúng các trần đó (không hạ trần hiện có, chờ đo gói
+  thật), xét mục lục trước khi đọc/ghi, đọc từng mục
+  có trần đếm byte thực, bản kê ghi đúng byte đã kiểm.
+  Cộng dồn cỡ mục lục ở `viec.rs`/`tach.rs` chuyển
+  sang bão hòa (header zip64 gần u64::MAX không tràn
+  vòng qua trần). Gói hỏng/header khai cỡ sai và lỗi
+  trần/symlink/trùng tên ở bản Rust là GoiLa như
+  Python (báo lỗi không thử lại, thay vì lỗi chung bị
+  xếp lại mãi). Test zip-bomb tổng hợp mới khóa số
+  mục/tỷ lệ/header nói dối cho `tho.giai_nen` và biên
+  trần/số mục/tổng/tỷ lệ/header nói dối cho
+  `thay_bin`; số test README 5356→5357. Không làm lại
+  đếm byte ZIP hồ sơ quét #1343; #1029 giữ mở phần hạ
+  trần sau đo payload thật.
+- i18n đợt 10 (#1046, 25/12/2026): hộp Xem hồ sơ
+  của trang Sổ theo dõi (`XemHoSo.vue`, component
+  cuối của `so_theo_doi/` chưa qua i18n) chuyển
+  tiêu đề/mô tả hộp, câu chờ, cảnh báo chưa có
+  PDF, số trang, nút Mở ở thẻ mới/Tải về và câu
+  lỗi dự phòng sang 11 khóa `xhs.*` vi/en trong
+  `ngon-ngu.ts`; tiếng Việt mặc định giữ nguyên
+  từng chữ, mã hồ sơ/phiên/tên file/số liệu giữ
+  nguyên. Test `ngon-ngu-che-do.test.ts` khóa cả
+  11 khóa hai ngôn ngữ. #1046 giữ mở cho các đợt
+  sau.
+- Token hoá chiều cao tối đa đợt 12 (#1049,
+  25/12/2026): `max-h-[60vh]` danh sách cuộn
+  (`ChipVanDe.vue`, `TiepNhanTrungTam.vue`),
+  `max-h-[70vh]` ảnh mã phóng to
+  (`DoiTenTrungTam.vue`), `lg:max-h-[780px]` cột phải
+  bản đồ (`ban_do.vue`) và `max-height` literal trong
+  CSS (hàng loạt thẻ thửa 40vh, danh sách tìm tên bản
+  đồ 320px, video tripod 55dvh, danh sách ô chọn lưới
+  260px) sang token `--gtdd-*-cao-toi-da` đúng giá trị
+  cũ, một giá trị cho cả hai chế độ — không đổi hình.
+  `max-height: none` và thang `max-h-48/80/96` của
+  Tailwind giữ nguyên. Thêm test khoá trong
+  `ui-token.test.ts`; số test README giữ nguyên
+  (Vitest không đếm vào số đó).
 - KT-1 so nội dung SSE `su-kien` ở chế độ `so` bằng dữ
   liệu tổng hợp (#1073, 25/12/2026): PR #1397 đã xây
   cách so `mot_lan` từng byte + đếm `kt1_so_ngay`

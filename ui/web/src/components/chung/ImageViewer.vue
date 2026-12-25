@@ -410,14 +410,14 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .gtdd-anh { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--gtdd-anh-nen-khung); border-radius: var(--gtdd-bo-goc-lon); overflow: hidden; outline: none;
   font: 13px system-ui, "Segoe UI", sans-serif; }
 .gtdd-anh:focus-within .gtdd-anh__thanh { box-shadow: inset 0 -2px var(--gtdd-anh-vien-tieu-diem); }
-.gtdd-anh--mo-rong { position: fixed; inset: 0; z-index: 1000; border-radius: 0; }
+.gtdd-anh--mo-rong { position: fixed; inset: 0; z-index: var(--gtdd-tang-anh-mo-rong); border-radius: 0; }
 .gtdd-anh__thanh { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 6px; background: var(--gtdd-anh-nen-thanh); color: var(--gtdd-anh-chu-thanh); }
 .gtdd-anh__thanh button { background: var(--gtdd-anh-nen-nut); color: var(--gtdd-anh-chu-nut); border: 0; border-radius: var(--gtdd-bo-goc-4); padding: 3px 9px; cursor: pointer; font-size: 13px;
   font-weight: 400; }
 .gtdd-anh__thanh button:hover { background: var(--gtdd-anh-nut-re); }
 .gtdd-anh__thanh button.loai { background: var(--gtdd-anh-nut-loai); opacity: .75; }
 .gtdd-anh__thanh button.loai.on, .gtdd-anh__thanh button.on { background: var(--gtdd-anh-nut-bat); opacity: 1; }
-.nhan { margin: 0 6px; font-weight: 600; min-width: 64px; text-align: center; }
+.nhan { margin: 0 6px; font-weight: 600; min-width: var(--gtdd-nhan-anh-rong-toi-thieu); text-align: center; }
 .nhan.gt { color: var(--gtdd-anh-chu-nhan-gt); }
 .gtdd-anh__trong { color: var(--gtdd-anh-chu-trong); padding: 24px; text-align: center; }
 .gtdd-anh__trong.loi { color: var(--gtdd-anh-chu-loi); }

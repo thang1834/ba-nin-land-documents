@@ -659,3 +659,228 @@ describe('khối trống/lỗi theo token chiều cao (#1049 đợt 11)', () => 
     }
   })
 })
+
+// Lát tiếp #1049 đợt 12 (25/12/2026): chiều cao tối đa literal còn lại —
+// max-h-[60vh] danh sách cuộn (ChipVanDe, TiepNhanTrungTam), max-h-[70vh] ảnh mã
+// phóng to, lg:max-h-[780px] cột phải bản đồ và max-height trong CSS scoped/ban-do.css
+// (hàng loạt thẻ thửa 40vh, danh sách tìm tên 320px, video tripod 55dvh, danh sách ô
+// chọn lưới 260px) sang token --gtdd-*-cao-toi-da đúng giá trị cũ, một giá trị cho cả
+// hai chế độ; max-height: none và thang max-h-48/80/96 của Tailwind giữ nguyên.
+describe('khối cuộn/nội dung theo token chiều cao tối đa (#1049 đợt 12)', () => {
+  const tep: Record<string, string> = {
+    chipVanDe: doc('src', 'components', 'ra_soat_ocr', 'ChipVanDe.vue'),
+    tiepNhan: doc('src', 'components', 'tiep_nhan', 'TiepNhanTrungTam.vue'),
+    doiTen: doc('src', 'components', 'may_tho', 'DoiTenTrungTam.vue'),
+    banDo: doc('src', 'pages', 'ban_do.vue'),
+    theThua: doc('src', 'components', 'chung', 'TheThua.vue'),
+    banDoCss: doc('src', 'components', 'chung', 'ban-do', 'ban-do.css'),
+    mucTripod: doc('src', 'components', 'chup', 'MucTripod.vue'),
+    oChonLuoi: doc('src', 'components', 'ra_soat_ocr', 'OChonLuoi.vue'),
+  }
+
+  it('token đợt 12 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-danh-sach-cuon-cao-toi-da': '60vh',
+      '--gtdd-anh-phong-cao-toi-da': '70vh',
+      '--gtdd-cot-phai-ban-do-cao-toi-da': '780px',
+      '--gtdd-hang-loat-cao-toi-da': '40vh',
+      '--gtdd-ds-ten-ban-do-cao-toi-da': '320px',
+      '--gtdd-video-tripod-cao-toi-da': '55dvh',
+      '--gtdd-ds-chon-luoi-cao-toi-da': '260px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('8 file không còn max-h/max-height literal, qua token đợt 12', () => {
+    const lop: Record<string, string> = {
+      chipVanDe: 'max-h-[var(--gtdd-danh-sach-cuon-cao-toi-da)]',
+      tiepNhan: 'max-h-[var(--gtdd-danh-sach-cuon-cao-toi-da)]',
+      doiTen: 'max-h-[var(--gtdd-anh-phong-cao-toi-da)]',
+      banDo: 'lg:max-h-[var(--gtdd-cot-phai-ban-do-cao-toi-da)]',
+      theThua: 'max-height: var(--gtdd-hang-loat-cao-toi-da);',
+      banDoCss: 'max-height: var(--gtdd-ds-ten-ban-do-cao-toi-da);',
+      mucTripod: 'max-height: var(--gtdd-video-tripod-cao-toi-da);',
+      oChonLuoi: 'max-height: var(--gtdd-ds-chon-luoi-cao-toi-da);',
+    }
+    for (const [ten, noiDung] of Object.entries(tep)) {
+      expect(noiDung, ten).not.toMatch(/max-h-\[(60vh|70vh|780px)\]/)
+      expect(noiDung, ten).not.toMatch(/max-height:\s*(40vh|320px|55dvh|260px)\b/)
+      expect(noiDung.split(lop[ten]!).length - 1, `${ten} ${lop[ten]}`).toBe(1)
+    }
+    // max-height: none (cột phải bản đồ toàn màn) không phải kích thước, giữ nguyên
+    expect(tep.banDoCss).toContain('max-height: none !important;')
+  })
+})
+
+// Lát tiếp #1049 đợt 13 (25/12/2026): bề rộng tối đa/tối thiểu literal trong CSS scoped/main.css
+// sang token --gtdd-*-rong-toi-da/toi-thieu đúng giá trị cũ; min-width: 0/%, breakpoint và
+// thang Tailwind giữ nguyên.
+describe('bề rộng theo token tối đa/tối thiểu (#1049 đợt 13)', () => {
+  const tep: Record<string, string> = {
+    mainCss2: mainCss,
+    dangNhap: doc('src', 'components', 'chung', 'DangNhapWeb.vue'),
+    trangChup: doc('src', 'components', 'chup', 'TrangChup.vue'),
+    nhapDon: doc('src', 'pages', 'nhap_don.vue'),
+    banDoCss: doc('src', 'components', 'chung', 'ban-do', 'ban-do.css'),
+    editableGrid: doc('src', 'components', 'chung', 'EditableGrid.vue'),
+    oChonLuoi: doc('src', 'components', 'ra_soat_ocr', 'OChonLuoi.vue'),
+    imageViewer: doc('src', 'components', 'chung', 'ImageViewer.vue'),
+    cotTheoNgay: doc('src', 'components', 'chung', 'CotTheoNgay.vue'),
+    mucHoSo: doc('src', 'components', 'chup', 'MucHoSo.vue'),
+    huongDan: doc('src', 'pages', 'huong_dan.vue'),
+  }
+
+  it('token đợt 13 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-the-dang-nhap-rong-toi-da': '400px',
+      '--gtdd-trang-chup-rong-toi-da': '520px',
+      '--gtdd-goi-y-nhap-don-rong-toi-da': '420px',
+      '--gtdd-nhan-ban-do-rong-toi-da': '232px',
+      '--gtdd-hop-ban-do-rong-toi-thieu': '230px',
+      '--gtdd-o-so-rong-toi-thieu': '110px',
+      '--gtdd-o-luoi-rong-toi-thieu': '7rem',
+      '--gtdd-ds-o-chon-rong-toi-thieu': '12rem',
+      '--gtdd-nhan-anh-rong-toi-thieu': '64px',
+      '--gtdd-so-ngay-rong-toi-thieu': '22px',
+      '--gtdd-so-anh-chup-rong-toi-thieu': '20px',
+      '--gtdd-o-nhieu-nhap-don-rong-toi-thieu': '56px',
+      '--gtdd-o-bang-huong-dan-rong-toi-thieu': '7.5em',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('các file không còn bề rộng literal đợt 13, qua token', () => {
+    for (const [ten, noiDung] of Object.entries(tep)) {
+      expect(noiDung, ten).not.toMatch(/(?:^|[;{]\s*)(max|min)-width:\s*(400px|520px|420px|232px|230px|110px|7rem|12rem|64px|22px|20px|56px|7\.5em)\b/m)  // breakpoint @media/@container (max-width: …) không phải khai báo
+    }
+    expect(tep.dangNhap).toContain('max-width: var(--gtdd-the-dang-nhap-rong-toi-da)')
+    expect(tep.banDoCss).toContain('min(var(--gtdd-nhan-ban-do-rong-toi-da),')
+    expect(tep.nhapDon).toContain('min-width: var(--gtdd-o-nhieu-nhap-don-rong-toi-thieu)')
+  })
+})
+
+// Lát tiếp #1049 đợt 14 (25/12/2026): toàn bộ z-index literal còn lại trong CSS sang token
+// --gtdd-tang-* đúng giá trị cũ; zIndex pane Leaflet (JS) và thang z-* Tailwind giữ nguyên.
+describe('tầng xếp theo token z-index (#1049 đợt 14)', () => {
+  const tep: Record<string, string> = {
+    thanhBen: doc('src', 'components', 'chung', 'ThanhBen.vue'),
+    banDoCss,
+    imageViewer: doc('src', 'components', 'chung', 'ImageViewer.vue'),
+    luoiHoSo: doc('src', 'components', 'ra_soat_ocr', 'LuoiHoSo.vue'),
+    oChonLuoi: doc('src', 'components', 'ra_soat_ocr', 'OChonLuoi.vue'),
+    quanTri: doc('src', 'pages', 'quan_tri.vue'),
+    banDo: doc('src', 'pages', 'ban_do.vue'),
+    huongDan: doc('src', 'pages', 'huong_dan.vue'),
+    nhapDon: doc('src', 'pages', 'nhap_don.vue'),
+  }
+
+  it('token đợt 14 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-tang-thanh-ben': '20',
+      '--gtdd-tang-thanh-ben-thu': '1',
+      '--gtdd-tang-quan-tri-ben': '20',
+      '--gtdd-tang-in-ban-do': '1000',
+      '--gtdd-tang-anh-mo-rong': '1000',
+      '--gtdd-tang-luoi-tieu-de': '5',
+      '--gtdd-tang-luoi-cot-ghim': '4',
+      '--gtdd-tang-luoi-tieu-de-ghim': '6',
+      '--gtdd-tang-luoi-nam': '3',
+      '--gtdd-tang-ds-chon-luoi': '50',
+      '--gtdd-tang-ban-do-dong': '1',
+      '--gtdd-tang-huong-dan-nav': '5',
+      '--gtdd-tang-nhap-don-nam': '3',
+      '--gtdd-tang-nhap-don-nut': '2',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('các file không còn z-index literal, qua token tầng xếp', () => {
+    for (const [ten, noiDung] of Object.entries(tep)) {
+      expect(noiDung, ten).not.toMatch(/z-index:\s*-?\d/)
+    }
+    expect(tep.thanhBen).toContain('z-index: var(--gtdd-tang-thanh-ben);')
+    expect(tep.banDoCss.split('z-index: var(--gtdd-tang-in-ban-do);').length - 1).toBe(2)
+    expect(tep.luoiHoSo.split('z-index: var(--gtdd-tang-luoi-cot-ghim);').length - 1).toBe(5)
+    expect(tep.luoiHoSo.split('z-index: var(--gtdd-tang-luoi-tieu-de-ghim);').length - 1).toBe(3)
+    expect(tep.oChonLuoi).toContain('z-index: var(--gtdd-tang-ds-chon-luoi);')
+    expect(tep.nhapDon).toContain('z-index: var(--gtdd-tang-nhap-don-nut);')
+  })
+})
+
+// Lát tiếp #1049 đợt 15 (25/12/2026): toàn bộ min-height literal khác 0 còn lại trong CSS
+// sang token --gtdd-*-cao-toi-thieu đúng giá trị cũ; min-height: 0 và thang min-h-* giữ nguyên.
+describe('chiều cao tối thiểu theo token (#1049 đợt 15)', () => {
+  const tep: Record<string, string> = {
+    appShell: doc('src', 'components', 'chung', 'AppShell.vue'),
+    cotTheoNgay: doc('src', 'components', 'chung', 'CotTheoNgay.vue'),
+    dangNhap: doc('src', 'components', 'chung', 'DangNhapWeb.vue'),
+    thanhBenMuc: doc('src', 'components', 'chung', 'ThanhBenMuc.vue'),
+    banDoCss,
+    bangDuLieu: doc('src', 'components', 'chung', 'bang', 'BangDuLieu.vue'),
+    mucTripod: doc('src', 'components', 'chup', 'MucTripod.vue'),
+    trangChup: doc('src', 'components', 'chup', 'TrangChup.vue'),
+    lichSu: doc('src', 'components', 'lich_su', 'LichSu.vue'),
+    nhapDon: doc('src', 'pages', 'nhap_don.vue'),
+    quanTri: doc('src', 'pages', 'quan_tri.vue'),
+  }
+
+  it('token đợt 15 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-vo-trang-cao-toi-thieu': '100vh',
+      '--gtdd-vo-dau-cao-toi-thieu': '28px',
+      '--gtdd-vo-dau-hep-cao-toi-thieu': '40px',
+      '--gtdd-dong-ngay-cao-toi-thieu': '40px',
+      '--gtdd-trang-dang-nhap-cao-toi-thieu': '100vh',
+      '--gtdd-nut-dang-nhap-cao-toi-thieu': '44px',
+      '--gtdd-muc-thanh-ben-cao-toi-thieu': '34px',
+      '--gtdd-muc-thanh-ben-cham-cao-toi-thieu': '40px',
+      '--gtdd-thong-bao-ban-do-cao-toi-thieu': '14px',
+      '--gtdd-o-bang-cham-cao-toi-thieu': '40px',
+      '--gtdd-khung-tripod-cao-toi-thieu': '200px',
+      '--gtdd-trang-chup-cao-toi-thieu': '100dvh',
+      '--gtdd-o-lich-su-cao-toi-thieu': '28px',
+      '--gtdd-o-nhieu-nhap-don-cao-toi-thieu': '32px',
+      '--gtdd-thanh-nut-nhap-don-cao-toi-thieu': '36px',
+      '--gtdd-quan-tri-dau-cao-toi-thieu': '28px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('11 file không còn min-height literal khác 0, qua token đợt 15 đúng số chỗ', () => {
+    for (const [ten, noiDung] of Object.entries(tep)) {
+      expect(noiDung, ten).not.toMatch(/min-height:\s*(?!0[;}\s])[\d.]/)
+      expect(noiDung, ten).not.toMatch(/min-h-\[[\d.]/)
+    }
+    const choDung: Record<string, string[]> = {
+      appShell: ['vo-trang', 'vo-dau', 'vo-dau-hep'],
+      cotTheoNgay: ['dong-ngay'],
+      dangNhap: ['trang-dang-nhap', 'nut-dang-nhap'],
+      thanhBenMuc: ['muc-thanh-ben', 'muc-thanh-ben-cham'],
+      banDoCss: ['thong-bao-ban-do'],
+      bangDuLieu: ['o-bang-cham'],
+      mucTripod: ['khung-tripod'],
+      trangChup: ['trang-chup'],
+      lichSu: ['o-lich-su'],
+      nhapDon: ['o-nhieu-nhap-don', 'thanh-nut-nhap-don'],
+      quanTri: ['quan-tri-dau'],
+    }
+    for (const [ten, ds] of Object.entries(choDung)) {
+      for (const phan of ds) {
+        const lop = `min-height: var(--gtdd-${phan}-cao-toi-thieu)`
+        expect(tep[ten]!.split(lop).length - 1, `${ten} ${lop}`).toBe(1)
+      }
+    }
+  })
+})

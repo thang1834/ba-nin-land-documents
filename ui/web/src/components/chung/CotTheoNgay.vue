@@ -114,7 +114,7 @@ defineExpose({ goc, thu, datThu })
 .dl-khe:hover::after { background: var(--gtdd-chinh); }
 .dl-trong { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 8px 0; overflow: hidden; }
 .dl-ray { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; }
-.dl-so { min-width: 22px; padding: 1px 6px; border-radius: var(--gtdd-bo-goc-vien); background: var(--gtdd-chinh); color: var(--gtdd-nen); font-size: 12px; text-align: center;
+.dl-so { min-width: var(--gtdd-so-ngay-rong-toi-thieu); padding: 1px 6px; border-radius: var(--gtdd-bo-goc-vien); background: var(--gtdd-chinh); color: var(--gtdd-nen); font-size: 12px; text-align: center;
   font-variant-numeric: tabular-nums; }
 .dl-muc { margin: 6px 0 0 8px; font-size: 12px; font-weight: 600; color: var(--gtdd-chu-phu); }
 .dl-ngay-chon { display: flex; flex: none; align-items: center; gap: 8px; }
@@ -135,7 +135,7 @@ defineExpose({ goc, thu, datThu })
 .dl-mo small { font-size: 12px; color: var(--gtdd-chu-phu); }
 .dl-khop em { font-style: normal; font-variant-numeric: tabular-nums; }
 .dl-cot .thieu { color: var(--gtdd-chu-canh); }
-.dl-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: 40px; padding: 4px 8px;
+.dl-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: var(--gtdd-dong-ngay-cao-toi-thieu); padding: 4px 8px;
   border-top: 1px solid var(--gtdd-thanh-ben-vien); font-size: 13px; }
 @media (max-width: 859px) {
   .dl-cot { flex: none; height: 300px; }

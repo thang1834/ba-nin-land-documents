@@ -293,35 +293,35 @@ fn tien_do(d: &str) -> Option<(f64, f64, String, String)> {
 /// `giai_nen`: gói vùng tạm → `dich`; tên ra ngoài `dich` → lỗi.
 fn giai_nen(zip_path: &Path, dich: &Path) -> Kq<()> {
     let f = fs::File::open(zip_path)?;
-    let mut z = zip::ZipArchive::new(f).map_err(|e| khac(format!("BadZipFile ({e})")))?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| Loi::GoiLa(format!("gói vùng tạm hỏng hoặc khai cỡ sai: {e}")))?;
     // Trần chống zip bomb (#1029), cùng số với trung_tam/tho.py giai_nen.
     let (mut tong, mut nen) = (0u64, 0u64);
     for i in 0..z.len() {
-        let muc = z.by_index(i).map_err(|e| khac(format!("BadZipFile ({e})")))?;
-        tong += muc.size();
-        nen += muc.compressed_size();
+        let muc = z.by_index(i).map_err(|e| Loi::GoiLa(format!("gói vùng tạm hỏng hoặc khai cỡ sai: {e}")))?;
+        tong = tong.saturating_add(muc.size()); // header zip64 cỡ gần u64::MAX không tràn vòng qua trần
+        nen = nen.saturating_add(muc.compressed_size());
     }
     if z.len() > 50000 || tong > 2 * 1024 * 1024 * 1024
         || (tong as f64 / nen.max(1) as f64 > 200.0 && tong > 50 * 1024 * 1024)
     {
-        return Err(khac("gói vùng tạm quá lớn hoặc nghi zip bomb"));
+        return Err(Loi::GoiLa("gói vùng tạm quá lớn hoặc nghi zip bomb".into()));
     }
     fs::create_dir_all(dich)?;
     let mut da_thay = std::collections::HashSet::new();
     for i in 0..z.len() {
-        let muc = z.by_index(i).map_err(|e| khac(format!("BadZipFile ({e})")))?;
-        let ten = muc.name().map_err(|_| khac("BadZipFile (tên tệp trong gói)"))?.into_owned();
+        let muc = z.by_index(i).map_err(|e| Loi::GoiLa(format!("gói vùng tạm hỏng hoặc khai cỡ sai: {e}")))?;
+        let ten = muc.name().map_err(|_| Loi::GoiLa("gói vùng tạm hỏng hoặc khai cỡ sai: tên tệp trong gói".into()))?.into_owned();
         noi_may_chu(dich, &ten)?;
         // #1029: như bản Python — symlink (mode ở 16 bit cao external_attr, kể cả
         // ZIP nén trên Windows) và tên trùng không phân biệt hoa/thường bị từ chối
         // trước khi ghi bất kỳ tệp nào.
         if (muc.external_attributes() >> 16) & 0o170000 == 0o120000 {
-            return Err(khac(format!("gói vùng tạm có symlink: {ten}")));
+            return Err(Loi::GoiLa(format!("gói vùng tạm có symlink: {ten}")));
         }
         if !muc.is_dir() {
             let khoa = ten.replace('\\', "/").trim_matches('/').to_lowercase();
             if !da_thay.insert(khoa) {
-                return Err(khac(format!(
+                return Err(Loi::GoiLa(format!(
                     "gói vùng tạm có tên trùng (không phân biệt hoa thường): {ten}"
                 )));
             }
@@ -329,8 +329,8 @@ fn giai_nen(zip_path: &Path, dich: &Path) -> Kq<()> {
     }
     let mut da_ghi = 0u64;
     for i in 0..z.len() {
-        let mut muc = z.by_index(i).map_err(|e| khac(format!("BadZipFile ({e})")))?;
-        let ten = muc.name().map_err(|e| khac(format!("BadZipFile ({e})")))?.into_owned();
+        let mut muc = z.by_index(i).map_err(|e| Loi::GoiLa(format!("gói vùng tạm hỏng hoặc khai cỡ sai: {e}")))?;
+        let ten = muc.name().map_err(|e| Loi::GoiLa(format!("gói vùng tạm hỏng hoặc khai cỡ sai: {e}")))?.into_owned();
         let p = noi(dich, &ten);
         if muc.is_dir() {
             fs::create_dir_all(&p)?;
@@ -345,7 +345,7 @@ fn giai_nen(zip_path: &Path, dich: &Path) -> Kq<()> {
             &mut ra,
         )?;
         if da_ghi > 2 * 1024 * 1024 * 1024 {
-            return Err(khac("gói vùng tạm giải nén vượt trần"));
+            return Err(Loi::GoiLa("gói vùng tạm giải nén vượt trần".into()));
         }
     }
     Ok(())
