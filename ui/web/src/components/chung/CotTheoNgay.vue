@@ -110,13 +110,13 @@ defineExpose({ goc, thu, datThu })
 .dl-cot.thu { flex-basis: 44px; }
 /* khe kéo đổi độ rộng cột: nằm trong khoảng hở 12 px giữa cột và khung bên cạnh */
 .dl-khe { position: absolute; top: 0; bottom: 0; right: -12px; width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
-.dl-khe::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; margin-top: -22px; border-radius: var(--gtdd-bo-goc-2); background: var(--gtdd-vien-ro); }
+.dl-khe::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; margin-top: var(--gtdd-khoang-am-22); border-radius: var(--gtdd-bo-goc-2); background: var(--gtdd-vien-ro); }
 .dl-khe:hover::after { background: var(--gtdd-chinh); }
 .dl-trong { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--gtdd-khoang-6); padding: 10px 8px 0; overflow: hidden; }
 .dl-ray { display: flex; flex-direction: column; align-items: center; gap: var(--gtdd-khoang-6); padding: 8px 0; }
 .dl-so { min-width: var(--gtdd-so-ngay-rong-toi-thieu); padding: 1px 6px; border-radius: var(--gtdd-bo-goc-vien); background: var(--gtdd-chinh); color: var(--gtdd-nen); font-size: var(--gtdd-co-chu-12); text-align: center;
   font-variant-numeric: tabular-nums; }
-.dl-muc { margin: 6px 0 0 8px; font-size: var(--gtdd-co-chu-12); font-weight: 600; color: var(--gtdd-chu-phu); }
+.dl-muc { margin: var(--gtdd-khoang-6) 0 0 var(--gtdd-khoang-8); font-size: var(--gtdd-co-chu-12); font-weight: 600; color: var(--gtdd-chu-phu); }
 .dl-ngay-chon { display: flex; flex: none; align-items: center; gap: var(--gtdd-khoang-8); }
 .dl-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .dl-trong-chu { padding: 10px 8px; font-size: var(--gtdd-co-chu-13); line-height: 1.4; color: var(--gtdd-chu-phu); }

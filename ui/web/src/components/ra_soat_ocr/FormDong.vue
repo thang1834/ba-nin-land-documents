@@ -154,7 +154,7 @@ const TT = computed((): ToggleGroupItem[] => [
 .o { min-width: 0; }
 /* ô đã có người sửa: chấm xanh cuối nhãn (tooltip: ai · lúc · giá trị cũ) */
 .nhan--sua { align-self: flex-start; max-width: 100%; }
-.nhan--sua::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-cham-sua);
+.nhan--sua::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: var(--gtdd-khoang-5); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-cham-sua);
   vertical-align: 1px; }
 /* ô nhập (UInput, ô có gợi ý OChon — UInputMenu) cao 34 px như nút ở hàng cuối */
 .o :deep(input), .ghi-chu :deep(input) { height: 34px; font-size: var(--gtdd-co-chu-14); }
@@ -165,7 +165,7 @@ const TT = computed((): ToggleGroupItem[] => [
 .gioi-tinh :deep(button) { justify-content: center; min-width: 0; height: 32px; padding-inline: 2px; border-radius: 0; }
 /* minmax(0, …) + đệm ngang 2 px (01/12/2026, UX-6): ô K hẹp (khung form ở 1024 / 390 px) thì hai nút co lại, không cắt mất nút Nữ */
 .gioi-tinh :deep(button + button) { border-left: 1px solid var(--gtdd-vien); }
-.trang-thai { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 4px; border: 1px solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc); overflow: hidden;
+.trang-thai { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: var(--gtdd-khoang-4); border: 1px solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc); overflow: hidden;
   background: var(--gtdd-nen-trang-thai); }
 .trang-thai :deep(button) { justify-content: center; height: 38px; border-radius: 0; padding-inline: 4px; white-space: nowrap; }
 .trang-thai :deep(button + button) { border-left: 1px solid var(--gtdd-vien-trang-thai); }
