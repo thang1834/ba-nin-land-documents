@@ -25,6 +25,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   phím tắt giữ nguyên. README giữ 5358 (Vitest không
   đếm). #1046 giữ mở (LuoiHoSo.vue/FormDong.vue còn
   chuỗi cứng).
+- httpx limits mã sản xuất (#1192, 25/12/2026): 3
+  `httpx.Client` thật còn thiếu `limits=` sau #1413
+  (`day_len.tao_gui`, `dong_bo_tdp` Drive,
+  `tho.tao_may_chu`) nay dùng keep-alive hạn 1 giây
+  như tests — mặc định 5 giây đua hạn keep-alive
+  uvicorn, pool tái dùng kết nối máy chủ vừa đóng
+  (WinError 10053/10054). Chốt AST
+  `test_gioi_han_keepalive.py` mở rộng quét cả
+  `trung_tam/`. Timeout/header/hành vi giữ nguyên;
+  #1192 giữ mở chờ Kiểm tổng gom.
 - Quote filename + nosniff/CSP tệp inline (#1033,
   25/12/2026): 3 tuyến tải tệp còn `filename="…"` thô
   (CSV VBDLIS `dia_ban.py`, xuất nhật ký, tải báo cáo

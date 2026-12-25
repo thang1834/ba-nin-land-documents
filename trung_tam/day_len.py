@@ -191,7 +191,7 @@ def phien_cua_app(may_chu):
 def tao_gui(may_chu, chuoi_phien):
     """→ gui(method, đường, json=None, content=None) → dict phản hồi; lỗi → KhongDayDuoc(câu)."""
     import httpx
-    kh = httpx.Client(base_url=may_chu, headers={'Authorization': f'Bearer {chuoi_phien}'}, timeout=600)
+    kh = httpx.Client(base_url=may_chu, headers={'Authorization': f'Bearer {chuoi_phien}'}, timeout=600, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
 
     def gui(method, duong, json=None, content=None):
         try:

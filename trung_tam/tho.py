@@ -1028,7 +1028,7 @@ def giu_mot_ban(may_chu):
 def tao_may_chu(may_chu, chuoi):
     import httpx
     return MayChu(httpx.Client(base_url=may_chu, headers={'Authorization': f'Bearer {chuoi}'},
-                               timeout=httpx.Timeout(60, read=900)))
+                               timeout=httpx.Timeout(60, read=900), limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)))
 
 
 def dich_khoa(may_chu):

@@ -127,7 +127,9 @@ def test_moi_httpx_client_deu_co_limits_hoac_transport():
     import ast
 
     sai, dem = [], 0
-    for tep in TESTS.rglob('*.py'):
+    # 25/12/2026 (#1192): quét cả mã sản xuất trung_tam/ — 3 Client thật (day_len, dong_bo_tdp,
+    # tho.tao_may_chu) từng thiếu limits=, mặc định keepalive 5 giây đua hạn uvicorn phía máy chủ.
+    for tep in [*TESTS.rglob('*.py'), *(TESTS.parent / 'trung_tam').rglob('*.py')]:
         if tep == Path(__file__):
             continue
         cay = ast.parse(tep.read_text('utf-8'))
@@ -139,7 +141,7 @@ def test_moi_httpx_client_deu_co_limits_hoac_transport():
             dem += 1
             khoa = {k.arg for k in nut.keywords}
             if 'limits' not in khoa and 'transport' not in khoa:
-                sai.append(f'{tep.relative_to(TESTS)}:{nut.lineno}: httpx.{nut.func.attr} thiếu limits=')
+                sai.append(f'{tep.relative_to(TESTS.parent)}:{nut.lineno}: httpx.{nut.func.attr} thiếu limits=')
     assert dem > 0, 'AST không quét được httpx.Client nào — test xanh rỗng, kiểm tra lại mẫu quét'
     assert not sai, ('httpx.Client phải có limits keep-alive hạn ngắn (mặc định 5 giây đua hạn uvicorn, '
                      'vỡ WinError 10053/10054 #1139/#1140/#1192):\n' + '\n'.join(sai))
