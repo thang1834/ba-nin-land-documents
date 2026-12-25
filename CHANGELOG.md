@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 19 (#1046, 26/12/2026): Quản trị địa
+  bàn — mục Thôn / TDP (`MucThon.vue`, bảng mọi
+  xã + hộp Thêm/Sửa + hộp Bỏ) và mục Tờ bản đồ
+  tab Bảng tờ (`MucTo.vue` + nhãn lọc `LOC` của
+  `to-ban-do.ts`) qua 73 khóa `qtth.*`/`qtto.*`
+  vi/en; tiếng Việt giữ nguyên, chữ thôn/TDP
+  theo cấp qua `cap.*`, nút Lưu/Bỏ đủ chữ theo
+  cấp xã của hộp; tab Quy đổi tờ
+  (`TabQuyDoiTo.vue`) còn tiếng Việt.
 - Tên tiếng Anh đợt 120 (#1045, 26/12/2026):
   `trung_tam/ho_so_quet.py` — định danh nội bộ
   (hằng nội bộ, alias module, tham số/biến)
