@@ -18,6 +18,9 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa số test trong README 5362 → 5363
+  (Kiểm tổng #762/#764 collect 5363 ca;
+  test_tai_lieu_khop_ma đỏ lệch 1).
 - Token hoá UI đợt 23 (#1049, 26/12/2026): kích
   thước px trong `width`/`height` còn lại
   (99 khai báo, 18 file, 100 lượt dùng, kể cả
