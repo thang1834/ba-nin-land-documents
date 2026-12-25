@@ -28,6 +28,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   nguyên. README giữ 5358 (Vitest không đếm).
   #1046 giữ mở (LuoiHoSo.vue/FormDong.vue còn
   chuỗi cứng).
+- Token tầng xếp đợt 14 (#1049, 25/12/2026): 14 token
+  `--gtdd-tang-*` cho toàn bộ 21 chỗ `z-index` literal
+  còn lại trong CSS (thanh bên/quản trị 20, nút thu/
+  đóng bản đồ 1, lớp in bản đồ/ảnh mở rộng 1000, lưới
+  rà soát 5/4/6/3, danh sách ô chọn 50, điều hướng
+  hướng dẫn 5, nhập đơn 3/2) — giá trị nguyên trạng,
+  không đổi hình/API; `zIndex` pane Leaflet (JS) và
+  thang `z-*` Tailwind giữ nguyên. Test khoá ui-token
+  +2 (Vitest, README giữ 5358). #1049 giữ mở.
 - Tên tiếng Anh đợt 113 (#1045, 25/12/2026):
   `trung_tam/__main__.py` — định danh nội bộ sang
   tiếng Anh (`GRACEFUL_SHUTDOWN_SECONDS`, alias
