@@ -91,8 +91,8 @@ describe('trang Quản trị ở màn hẹp (UX-6)', () => {
     expect(qt).toContain('ganDongNganTruot(moBen, hep, () => route.path)')
     expect(qt).toMatch(/<USlideover v-if="hep" v-model:open="moBen" side="left"/)
     expect(qt).toContain('<ThanhBenQuanTri :menu="menu" :chay-web="chayWeb" an-ten @chon="moBen = false" />')
-    expect(qt).toMatch(/<aside v-else class="gtdd-qt__ben" aria-label="Quản trị">/)
-    expect(qt).toMatch(/v-if="hep"[^>]*aria-label="Mở danh sách mục quản trị" @click="moBen = true"/)
+    expect(qt).toMatch(/<aside v-else class="gtdd-qt__ben" :aria-label="chu\('qtb\.quan_tri'\)">/)
+    expect(qt).toMatch(/v-if="hep"[^>]*:aria-label="chu\('qtb\.mo_danh_sach'\)" @click="moBen = true"/)
   })
   it('AppShell: màn hẹp bỏ lề trái 248 px của trang Quản trị như mọi trang', () => {
     const vo = tep('AppShell.vue')
