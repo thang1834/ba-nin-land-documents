@@ -35,7 +35,7 @@
   "devDependencies": {
     "@iconify-json/lucide": "1.2.153",
     "@tauri-apps/cli": "2.13.1",
-    "@types/node": "24.10.1",
+    "@types/node": "26.6.12",
     "@vitejs/plugin-vue": "6.0.10",
     "happy-dom": "21.0.4",
     "typescript": "6.0.3",
