@@ -202,12 +202,20 @@ def test_tai_filename_ascii_bo_dau_nhay_va_dieu_khien():
     tl = _tai(b'x', 'application/pdf', 'Don "Nguyen"\\\r\nA.pdf', 'Don_dang_ky.pdf')
     dau = tl.headers['content-disposition']
     # filename= ASCII không còn dấu nháy/gạch chéo/xuống dòng phá header; filename* giữ tên đã mã hóa %
-    assert dau.startswith('attachment; filename="Don NguyenA.pdf"; filename*=utf-8\'\'')
+    assert dau.startswith('attachment; filename="Don NguyenA.pdf"; filename*=UTF-8\'\'')
     assert '%22' in dau and '\r' not in dau and '\n' not in dau
-    # tên toàn ký tự lạ → tên dự phòng; bản Rust lọc cùng tập ký tự
+    # #1033 thống nhất dau_ten_file: chữ có dấu bỏ dấu giữ chữ (không xóa hẳn như lọc ascii cũ)
+    dau2 = _tai(b'x', 'application/pdf', 'Đơn Nguyễn Văn Đức.pdf', 'Don_dang_ky.pdf').headers['content-disposition']
+    assert dau2.startswith('attachment; filename="Don Nguyen Van Duc.pdf"; filename*=UTF-8\'\'')
+    # tên toàn ký tự lạ → tên dự phòng; bản Rust qua dau_ten_file_du_phong cùng kỳ vọng
     assert 'filename="Don_dang_ky.pdf"' in _tai(b'x', 'application/pdf', '"\\\r\n', 'Don_dang_ky.pdf').headers['content-disposition']
     rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/nhap_don_giay.rs').read_text(encoding='utf-8')
-    assert "!matches!(c, '\"' | '\\\\')" in rs and 'is_control()' in rs
+    assert 'crate::tep::dau_ten_file_du_phong(ten, "attachment", du_phong)' in rs
+    # không còn filename=\" thô trong routers (in cả ngày don_dkdd là chỗ cuối, nay qua dau_ten_file inline)
+    for tep in (GOC / 'trung_tam' / 'routers').glob('*.py'):
+        assert 'filename=\\"' not in tep.read_text('utf-8'), tep.name
+    don_in = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/don_in.rs').read_text(encoding='utf-8')
+    assert 'crate::tep::dau_ten_file(&format!("don_{ngay}.pdf"), "inline")' in don_in
 
 
 def test_tai_bao_cao_khong_dem_hai_ban():
