@@ -1196,6 +1196,29 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    install/find/curl, câu in/dừng, mã thoát và
    hành vi tách/ký/chép/hỏi lại máy chủ giữ
    nguyên.
+   Đợt 118 (26/12/2026):
+   `trung_tam/chu_don.py` — định danh nội bộ
+   sang tiếng Anh (`MAP`/`OWNER_COLUMN`/
+   `PARCEL_CODE_KEY`/`NO_STEP1_MESSAGE`, hàm
+   `_core`/`_compact`/`_code_of`/`_write`/
+   `_hash`/`_KeptSet`/`_pick`, tham số/biến
+   `session`/`locality_id`/`actor`/`form`/
+   `forms`/`rows`/`data`/`body`/`pairs`/
+   `phone_form`/`previous`/`parcels`/`result`/
+   `name`/`computed`/`updated`/`view`/`key`/
+   `digest`/`query`/`form_rows`/`kept`/`hidden`/
+   `counts`/`wanted`/`picked`/
+   `names_by_parcel`/`conflicts`/`write_rows`,
+   alias `clean` cho `nhap_don_form.sach`).
+   Tên file, hàm công khai `thua_cua`/
+   `dem_ngoai_ds`/`dien_chu` (kèm kwarg `xoa`)/
+   `bang`/`ra_bang`/`dung_ten_don`/
+   `giu_nguyen`, khóa dict (`to`/`thua`/`than`/
+   `dien`/`tra`/`lech`/`dong`/`dem`/`da_giu`/
+   `so_thua`/`so_dong`/`bo_qua`), cột/bảng CSDL
+   (`bam`, `doi_chieu_giu`), câu lỗi và hành vi
+   giữ nguyên; selector glob
+   `test_*chu_don*.py` đã khớp sẵn.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
