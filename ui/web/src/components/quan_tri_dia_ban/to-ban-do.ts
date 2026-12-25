@@ -1,6 +1,7 @@
 // Logic thuần của bảng Tờ bản đồ (mục Tờ bản đồ của trang Quản trị, 13/11/2026): bảng nhìn từ phía TỜ — mỗi tờ một dòng chỉ đọc, cột
 // thao tác mở hộp Gán thôn (ngược với bảng thôn: mỗi thôn một dòng, hộp sửa chọn các tờ). Máy chủ kiểm tên thôn, số tờ và ghi lại
 // "to_ban_do" của mọi thôn trong thon.json (PUT /to nhận cả bảng); ở đây chỉ đếm, lọc, áp một lần gán vào bảng và dựng thân gửi.
+import type { KhoaChu } from '../../ngon-ngu'
 
 export interface DongTo {
   to: string
@@ -13,11 +14,12 @@ export interface DongTo {
 
 export type LocTo = 'tat_ca' | 'chua_gan' | 'chung' | 'chua_doc'
 
-export const LOC: { ma: LocTo; nhan: string }[] = [
-  { ma: 'tat_ca', nhan: 'Tất cả' },
-  { ma: 'chua_gan', nhan: 'Chưa gán thôn' },
-  { ma: 'chung', nhan: 'Tờ chung nhiều thôn' },
-  { ma: 'chua_doc', nhan: 'Chưa đọc bản đồ' },
+// nhãn lọc là khóa qtto.* của ngon-ngu.ts (#1046 đợt 19); {thon} điền chữ thôn/TDP theo cấp ở MucTo
+export const LOC: { ma: LocTo; khoa: KhoaChu }[] = [
+  { ma: 'tat_ca', khoa: 'qtto.loc_tat_ca' },
+  { ma: 'chua_gan', khoa: 'qtto.loc_chua_gan' },
+  { ma: 'chung', khoa: 'qtto.loc_chung' },
+  { ma: 'chua_doc', khoa: 'qtto.loc_chua_doc' },
 ]
 
 const khop: Record<LocTo, (d: DongTo) => boolean> = {
