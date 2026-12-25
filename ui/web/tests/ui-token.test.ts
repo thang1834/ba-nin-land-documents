@@ -1021,9 +1021,9 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
     expect(noiDung).not.toMatch(/(?:^|[^-a-z])gap:\s*[\d.]/)
     // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token;
-    // đợt 19 margin tái dùng cùng token nên tổng lượt dùng tăng tương ứng
+    // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
-      '1': 2, '2': 11, '4': 26, '6': 22, '8': 31, '10': 9, '12': 13, '16': 6,
+      '1': 7, '2': 22, '4': 47, '6': 46, '8': 64, '10': 33, '12': 28, '16': 17,
       '0-5-rem': 1, '0-75-rem': 2, '1-rem': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
@@ -1067,7 +1067,7 @@ describe('khoảng margin px theo token (#1049 đợt 19)', () => {
     // token mới đợt 19: 3/5/7/14px mỗi giá trị 1 chỗ, âm 4/18px 1 chỗ,
     // âm 6/13/22px 2 chỗ; phần còn lại tái dùng token đợt 18.
     const choDung: Record<string, number> = {
-      '3': 2, '5': 2, '7': 1, '14': 2,
+      '3': 12, '5': 22, '7': 3, '14': 7,
       'am-4': 5, 'am-6': 2, 'am-13': 2, 'am-18': 2, 'am-22': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
@@ -1099,6 +1099,13 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
       '--gtdd-do-mo-50': '.5',
       '--gtdd-do-mo-60': '0.6',
       '--gtdd-do-mo-75': '.75',
+            '--gtdd-khoang-20': '20px',
+      '--gtdd-khoang-22': '22px',
+      '--gtdd-khoang-24': '24px',
+      '--gtdd-khoang-26': '26px',
+      '--gtdd-khoang-36': '36px',
+      '--gtdd-khoang-38': '38px',
+            '--gtdd-khoang-60': '60px',
     }
     for (const [ten, giaTri] of Object.entries(token)) {
       expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
@@ -1106,6 +1113,28 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     }
   })
 
+  it('toàn bộ src không còn padding px literal, qua token đợt 20 đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    expect(noiDung).not.toMatch(/(?:scroll-)?padding(?:-[a-z]+)?:[^;}{"']*\d+px/)
+    // 116 khai báo padding chứa px (29 file) = 198 lượt dùng token, trong đó
+    // token mới đợt 20: 9px 3 chỗ, 20/36/38/60px 1 chỗ, 22/24px 3 chỗ,
+    // 26/40px 2 chỗ; phần còn lại tái dùng token đợt 18/19.
+    const choDung: Record<string, number> = {
+      '9': 4, '20': 1, '22': 3, '24': 3, '26': 2,
+      '36': 1, '38': 1, '40': 4, '60': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-khoang-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+
+describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
   it('toàn bộ src không còn vị trí px / opacity lẻ literal, qua token đợt 21 đúng số chỗ', () => {
     const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
       .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
@@ -1113,13 +1142,14 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
     // 38 khai báo vị trí chứa px (11 file), trong đó token mới 40/âm-2
     // mỗi giá trị 2 chỗ, 9/11/50/116/âm-12 mỗi giá trị 1 chỗ; phần còn
-    // lại tái dùng token đợt 18/19.
+    // lại tái dùng token đợt 18/19. Token 9/40 còn được padding đợt 20
+    // dùng 3/2 chỗ nên tổng lượt dùng là 4/4.
     expect(noiDung).not.toMatch(/(?:^|[^-a-z])(?:top|left|right|bottom):[^;}{"']*-?\d+px/)
     // 8 khai báo opacity lẻ (6 file): 60/75 mỗi giá trị 2 chỗ,
     // 30/40/45/50 mỗi giá trị 1 chỗ; opacity 0/1 giữ nguyên.
     expect(noiDung).not.toMatch(/opacity:\s*0?\.\d/)
     const choDung: Record<string, number> = {
-      'khoang-9': 1, 'khoang-11': 1, 'khoang-40': 2, 'khoang-50': 1,
+      'khoang-9': 4, 'khoang-11': 1, 'khoang-40': 4, 'khoang-50': 1,
       'khoang-116': 1, 'khoang-am-2': 2, 'khoang-am-12': 1,
       'do-mo-30': 1, 'do-mo-40': 1, 'do-mo-45': 1,
       'do-mo-50': 1, 'do-mo-60': 2, 'do-mo-75': 2,
