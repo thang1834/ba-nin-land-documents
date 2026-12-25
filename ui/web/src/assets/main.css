@@ -107,6 +107,18 @@
   --gtdd-khung-trong-cao-toi-thieu: 60vh;
   --gtdd-khung-trong-cao-toi-thieu-vua: 50vh;
   --gtdd-khung-trong-cao-toi-thieu-thap: 40vh;
+  /* Chiều cao tối đa khối cuộn/nội dung (#1049 đợt 12): danh sách cuộn 60vh, ảnh mã
+     phóng to 70vh, cột phải bản đồ 780px, danh sách hàng loạt thẻ thửa 40vh, danh sách
+     tìm tên bản đồ 320px, video tripod 55dvh, danh sách ô chọn lưới 260px — giá trị
+     chép nguyên trạng đang dùng, một giá trị cho cả hai chế độ. max-height: none và
+     thang max-h-48/80/96 của Tailwind giữ nguyên. */
+  --gtdd-danh-sach-cuon-cao-toi-da: 60vh;
+  --gtdd-anh-phong-cao-toi-da: 70vh;
+  --gtdd-cot-phai-ban-do-cao-toi-da: 780px;
+  --gtdd-hang-loat-cao-toi-da: 40vh;
+  --gtdd-ds-ten-ban-do-cao-toi-da: 320px;
+  --gtdd-video-tripod-cao-toi-da: 55dvh;
+  --gtdd-ds-chon-luoi-cao-toi-da: 260px;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do

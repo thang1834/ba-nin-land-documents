@@ -477,7 +477,7 @@ async function chuyenHangLoat() {
 
 <style scoped>
 .tt-chip-don { background: var(--gtdd-nen-chip-don); }
-.tt-hang-loat { max-height: 40vh; overflow-y: auto; }
+.tt-hang-loat { max-height: var(--gtdd-hang-loat-cao-toi-da); overflow-y: auto; }
 .tt-dong-chon { align-items: center; }
 .tt-chip { display: inline-block; padding: 2px 10px; border-radius: var(--gtdd-bo-goc-vien); color: var(--gtdd-chu-tren-mau); font-size: 12px; font-weight: 500; vertical-align: middle; }
 .tt-dong { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--gtdd-vien-nhat); font-size: 13px; }

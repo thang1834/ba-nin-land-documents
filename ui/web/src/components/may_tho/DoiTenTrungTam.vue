@@ -554,7 +554,7 @@ const nhatKyDoi = computed(() => {
       </template>
     </UModal>
     <UModal :open="!!anhPhong" title="Ảnh mã" @update:open="(v: boolean) => { if (!v) anhPhong = '' }">
-      <template #body><img v-if="anhPhong" :src="anhPhong" alt="Ảnh mã phóng to" class="mx-auto max-h-[70vh]"></template>
+      <template #body><img v-if="anhPhong" :src="anhPhong" alt="Ảnh mã phóng to" class="mx-auto max-h-[var(--gtdd-anh-phong-cao-toi-da)]"></template>
     </UModal>
   </div>
 </template>

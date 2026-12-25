@@ -124,7 +124,7 @@ function bam() {
 .o-chon__o:focus { border-color: var(--gtdd-chinh); box-shadow: 0 0 0 1px var(--gtdd-chinh); }
 .o-chon__mui { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: var(--gtdd-chu-phu); pointer-events: none;
   font-size: 12px; }
-.o-chon__ds { position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 4px); max-height: 260px; overflow: auto; min-width: 12rem;
+.o-chon__ds { position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 4px); max-height: var(--gtdd-ds-chon-luoi-cao-toi-da); overflow: auto; min-width: 12rem;
   background: var(--gtdd-nen); border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-10); box-shadow: var(--gtdd-bong-noi-nhat); padding: 4px;
   font-size: 14px; outline: none; }
 /* mục dài tự xuống dòng, không cắt chữ (18/11/2026 — nguồn gốc sử dụng đất dài hơn bề rộng ô) */
