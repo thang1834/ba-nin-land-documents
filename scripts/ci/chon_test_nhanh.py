@@ -3,7 +3,10 @@
 Đọc danh sách file đổi (mỗi dòng một đường dẫn, hoặc --tu-git <base>..<head>),
 in JSON: pytest (danh sách đường dẫn/glob), vitest (bool), cargo (crate),
 node_test (bool: test node của extension VBDLIS), phu_thuoc (bool),
-can_kiem_tong (bool + lý do). Không chắc thì can_kiem_tong
+can_kiem_tong (bool + lý do), can_chay_may_chinh (bool: có phần nào phải
+chạy trên máy chạy riêng không — #1347 lát 3, job chọn test trên hosted
+runner đọc khóa này; selector rỗng thì cổng Kiểm nhanh xanh hosted,
+không xếp hàng chờ may-chinh). Không chắc thì can_kiem_tong
 thay vì đoán thiếu. Kiểm tổng kiem.yml vẫn chạy tay trước deploy/gộp đợt.
 """
 import argparse, json, subprocess, sys
@@ -299,9 +302,20 @@ def chon(files):
             pytest.add(f"tests/test_*{stem}*.py")
             continue
         can_tong = True; ly_do.append(f"không ánh xạ được: {f}")
-    return {"pytest": sorted(pytest), "vitest": vitest, "cargo": sorted(cargo),
-            "node_test": node_test,
-            "phu_thuoc": phu_thuoc, "can_kiem_tong": can_tong, "ly_do": ly_do}
+    ket_qua = {"pytest": sorted(pytest), "vitest": vitest, "cargo": sorted(cargo),
+               "node_test": node_test,
+               "phu_thuoc": phu_thuoc, "can_kiem_tong": can_tong, "ly_do": ly_do}
+    ket_qua["can_chay_may_chinh"] = can_chay_may_chinh(ket_qua)
+    return ket_qua
+
+def can_chay_may_chinh(ket_qua):
+    # #1347 lát 3: chỉ khi selector hoàn toàn rỗng (docs/.md trừ README,
+    # .gitignore/.editorconfig, ba-nin-quet trộn PR, script đo tay do_*.py)
+    # mới được bỏ qua máy chạy riêng. can_kiem_tong/phu_thuoc vẫn phải qua
+    # máy chính để đỏ kèm lý do / giữ nguyên hành vi cũ, không nới tiêu chí.
+    return bool(ket_qua["pytest"] or ket_qua["vitest"] or ket_qua["cargo"]
+                or ket_qua["node_test"] or ket_qua["phu_thuoc"]
+                or ket_qua["can_kiem_tong"])
 
 def main():
     ap = argparse.ArgumentParser()

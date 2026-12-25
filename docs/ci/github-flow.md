@@ -14,8 +14,10 @@ qua Pull Request). Kho này áp dụng như sau:
    (`rust`, `python`, `ui`, `documentation`, `ci`, `map`, `vbdlis`;
    chạy `pull_request` chỉ PR cùng repo vì repo public bị GitHub chặn
    `pull_request_target` mặc định — `startup_failure`).
-3. **Kiểm nhanh** chạy test theo khu vực thay đổi trên máy chạy riêng.
-   *Tự động hoá sau CI* (job `bao`) comment kết quả vào PR.
+3. **Kiểm nhanh**: job chọn test chạy hosted (`ubuntu-latest`); có test
+   phải chạy thì job trên máy chạy riêng chạy phần đã chọn, selector rỗng
+   (PR docs/changelog) thì cổng xanh hosted, không chờ máy chạy riêng
+   (#1347 lát 3). *Tự động hoá sau CI* (job `bao`) comment kết quả vào PR.
 4. **Kiểm nhanh xanh + branch chứa `main` mới nhất** → *Tự động hoá sau CI*
    (job `gop`) gộp
    (merge commit, không xoá branch). Branch bị `main` bỏ lại thì
