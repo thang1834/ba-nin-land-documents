@@ -20,11 +20,11 @@
 .gtdd-ban-do .bdk-la-ban path { fill: currentColor; }
 .gtdd-ban-do .bdk-la-ban text { fill: currentColor; font: 700 9px "Segoe UI", sans-serif; }
 .gtdd-ban-do .bdk { background: none; font: 12px/1.35 "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); display: flex; flex-direction: column;
-  align-items: flex-end; gap: 8px; }
+  align-items: flex-end; gap: var(--gtdd-khoang-8); }
 /* nền kính đặc .88 (14/12/2026 Walter: tên trong dropdown tìm mờ trên ảnh vệ tinh — .55 cũ chữ phụ chìm) */
 .gtdd-ban-do .kinh { background: var(--gtdd-nen-kinh); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--gtdd-vien-kinh); border-radius: var(--gtdd-bo-goc-lon); box-shadow: var(--gtdd-bong-noi); }
-.gtdd-ban-do .bdk .thanh { display: flex; align-items: center; gap: 10px; }
+.gtdd-ban-do .bdk .thanh { display: flex; align-items: center; gap: var(--gtdd-khoang-10); }
 .gtdd-ban-do .bdk .tim { position: relative; width: 270px; height: 38px; border-radius: var(--gtdd-bo-goc-tim); }   /* đủ chữ đệm (T6-205) */
 .gtdd-ban-do .bdk .tim input[type="text"] { width: 100%; height: 100%; box-sizing: border-box; padding: 0 38px 0 14px; border: none;
   border-radius: var(--gtdd-bo-goc-tim); background: transparent; font: 13px "Segoe UI", sans-serif; outline: none; color: var(--gtdd-chu-ban-do); }
@@ -42,14 +42,14 @@
 .gtdd-ban-do .bdk .bang.mo { display: block; }
 .gtdd-ban-do .bdk label { display: block; font-weight: 600; margin: 6px 0 2px; }
 .gtdd-ban-do .lbd, .gtdd-ban-do .lop { position: relative; }
-.gtdd-ban-do .lbd-hop, .gtdd-ban-do .lop-hop { display: none; position: absolute; left: 40px; top: 0; white-space: nowrap; padding: 8px; gap: 8px;
+.gtdd-ban-do .lbd-hop, .gtdd-ban-do .lop-hop { display: none; position: absolute; left: 40px; top: 0; white-space: nowrap; padding: 8px; gap: var(--gtdd-khoang-8);
   background: var(--gtdd-nen-kinh); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--gtdd-vien-kinh); border-radius: var(--gtdd-bo-goc-lon); box-shadow: var(--gtdd-bong-noi);
   font: 12px/1.35 "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); }
 .gtdd-ban-do .lbd-hop.mo { display: flex; }
 .gtdd-ban-do .lop-hop.mo { display: block; }
 .gtdd-ban-do .lop-hop { padding: 8px 12px; min-width: var(--gtdd-hop-ban-do-rong-toi-thieu); }
-.gtdd-ban-do .lop-dong { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.gtdd-ban-do .lop-dong { display: flex; align-items: center; gap: var(--gtdd-khoang-8); padding: 4px 0; }
 .gtdd-ban-do .lop-dong .mat { width: 26px; height: 26px; border: none; background: transparent; cursor: pointer; border-radius: var(--gtdd-bo-goc-nho); padding: 0;
   display: flex; align-items: center; justify-content: center; }
 .gtdd-ban-do .lop-dong .mat:hover { background: var(--gtdd-nen-re-kinh); }
@@ -58,7 +58,7 @@
 .gtdd-ban-do .lop-dong .o-mau { width: 14px; height: 14px; border-radius: var(--gtdd-bo-goc-3); flex: none; }
 .gtdd-ban-do .lop-dong .ten { flex: 1; font-weight: 600; }
 .gtdd-ban-do .lop-dong .dem { color: var(--gtdd-bieu-tuong); }
-.gtdd-ban-do .lop-hop .hang { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
+.gtdd-ban-do .lop-hop .hang { display: flex; gap: var(--gtdd-khoang-6); align-items: center; padding: 3px 0; }
 .gtdd-ban-do .lop-hop hr { border: none; border-top: 1px solid color-mix(in srgb, var(--gtdd-chu-ban-do) 14%, transparent); margin: 6px 0; }
 .gtdd-ban-do .lbd-muc { width: 76px; text-align: center; font: 12px/1.2 "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); cursor: pointer; white-space: normal; }
 .gtdd-ban-do .lbd-anh { width: 72px; height: 52px; margin: 0 auto 4px; border-radius: var(--gtdd-bo-goc); border: 2px solid transparent;
@@ -71,7 +71,7 @@
   width: 100%; box-sizing: border-box; padding: 4px 6px; border-radius: var(--gtdd-bo-goc); border: 1px solid color-mix(in srgb, var(--gtdd-chu-ban-do) 22%, transparent);
   background: var(--gtdd-nen-kinh); color: var(--gtdd-chu-ban-do); font: inherit;
 }
-.gtdd-ban-do .bdk .hang { display: flex; gap: 6px; align-items: center; }
+.gtdd-ban-do .bdk .hang { display: flex; gap: var(--gtdd-khoang-6); align-items: center; }
 .gtdd-ban-do .bdk .chip { display: inline-block; margin: 2px 2px 0 0; padding: 1px 8px; border-radius: var(--gtdd-bo-goc-10); color: var(--gtdd-chu-tren-mau); cursor: pointer;
   font-size: var(--gtdd-co-chu-12); user-select: none; }
 .gtdd-ban-do .bdk .chip.an { opacity: .3; text-decoration: line-through; }

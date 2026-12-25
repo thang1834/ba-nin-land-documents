@@ -181,6 +181,20 @@
   --gtdd-co-chu-16: 16px;
   --gtdd-co-chu-20: 20px;
   --gtdd-co-chu-26: 26px;
+  /* Khoảng gap literal còn lại (#1049 đợt 18): thang khoảng 1–16px trong CSS/style
+     và ba giá trị rem của vỏ trang/quản trị — giá trị chép nguyên trạng (rem giữ rem,
+     không quy đổi px), một giá trị hai chế độ. Thang gap-* của Tailwind giữ nguyên. */
+  --gtdd-khoang-1: 1px;
+  --gtdd-khoang-2: 2px;
+  --gtdd-khoang-4: 4px;
+  --gtdd-khoang-6: 6px;
+  --gtdd-khoang-8: 8px;
+  --gtdd-khoang-10: 10px;
+  --gtdd-khoang-12: 12px;
+  --gtdd-khoang-16: 16px;
+  --gtdd-khoang-0-5-rem: .5rem;
+  --gtdd-khoang-0-75-rem: .75rem;
+  --gtdd-khoang-1-rem: 1rem;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do

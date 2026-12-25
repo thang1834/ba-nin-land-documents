@@ -179,17 +179,17 @@ function them() {
 </template>
 
 <style scoped>
-.gtdd-qt { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
-.gtdd-qt__ben { position: fixed; inset: 0 auto 0 0; z-index: var(--gtdd-tang-quan-tri-ben); display: flex; flex-direction: column; gap: 12px; width: var(--gtdd-quan-tri-rong);
+.gtdd-qt { display: flex; flex-direction: column; gap: var(--gtdd-khoang-1-rem); min-width: 0; }
+.gtdd-qt__ben { position: fixed; inset: 0 auto 0 0; z-index: var(--gtdd-tang-quan-tri-ben); display: flex; flex-direction: column; gap: var(--gtdd-khoang-12); width: var(--gtdd-quan-tri-rong);
   padding: 14px 12px 12px; overflow: hidden auto; background: var(--gtdd-thanh-ben); border-right: 1px solid var(--gtdd-thanh-ben-vien); }
-.gtdd-qt__dau { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-height: var(--gtdd-quan-tri-dau-cao-toi-thieu); min-width: 0; }
+.gtdd-qt__dau { display: flex; align-items: center; justify-content: flex-end; gap: var(--gtdd-khoang-0-75-rem); min-height: var(--gtdd-quan-tri-dau-cao-toi-thieu); min-width: 0; }
 </style>
 
 <!-- Dùng chung cho các mục / tab (thành phần con): khối của mục, bảng UTable trong khối, khung trong tab và bảng nhỏ nhập liệu.
      Khối của mục KHÔNG viền, không lề trong (13/11/2026, người dùng: "bỏ cái viền này đi. Tất cả page thuộc quản trị luôn nhé") — trước
      đó là thẻ viền bo 12 px bọc cả mục, lồng thêm một lớp viền quanh bảng và khung bên trong. -->
 <style>
-.gtdd-qt-the { display: flex; flex-direction: column; gap: 12px; }
+.gtdd-qt-the { display: flex; flex-direction: column; gap: var(--gtdd-khoang-12); }
 .gtdd-qt-bang { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .gtdd-qt-bang tr.gtdd-qt-dang-lam td, .gtdd-bdl tr.gtdd-qt-dang-lam td { background: var(--gtdd-nen-phu); }
 .gtdd-qt-chua { color: var(--gtdd-chu-phu); font-weight: 400; }

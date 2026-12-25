@@ -149,8 +149,8 @@ const TT = computed((): ToggleGroupItem[] => [
 </template>
 
 <style scoped>
-.gtdd-form { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
-.hang { display: grid; gap: 8px; align-items: end; }
+.gtdd-form { padding: 16px; display: flex; flex-direction: column; gap: var(--gtdd-khoang-8); }
+.hang { display: grid; gap: var(--gtdd-khoang-8); align-items: end; }
 .o { min-width: 0; }
 /* ô đã có người sửa: chấm xanh cuối nhãn (tooltip: ai · lúc · giá trị cũ) */
 .nhan--sua { align-self: flex-start; max-width: 100%; }
@@ -171,6 +171,6 @@ const TT = computed((): ToggleGroupItem[] => [
 .trang-thai :deep(button + button) { border-left: 1px solid var(--gtdd-vien-trang-thai); }
 /* khung overflow: hidden cắt viền tiêu điểm phía ngoài nút → vẽ viền vào trong để Tab bằng bàn phím vẫn thấy nút đang đứng */
 .gioi-tinh :deep(button:focus-visible), .trang-thai :deep(button:focus-visible) { outline: 2px solid var(--gtdd-chinh); outline-offset: -4px; }
-.cuoi { display: grid; grid-template-columns: 5fr 1fr 1fr 1fr; gap: 8px; align-items: center; }
+.cuoi { display: grid; grid-template-columns: 5fr 1fr 1fr 1fr; gap: var(--gtdd-khoang-8); align-items: center; }
 .cuoi :deep(button) { height: 34px; }                /* ba nút cao bằng ô Ghi chú (34 px) — thẳng đáy cả hàng */
 </style>

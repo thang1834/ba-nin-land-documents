@@ -121,6 +121,6 @@ onMounted(async () => {
 
 <style scoped>
 .gtdd-dnw { min-height: var(--gtdd-trang-dang-nhap-cao-toi-thieu); display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
-.gtdd-dnw__the { width: 100%; max-width: var(--gtdd-the-dang-nhap-rong-toi-da); display: flex; flex-direction: column; gap: 16px; }
+.gtdd-dnw__the { width: 100%; max-width: var(--gtdd-the-dang-nhap-rong-toi-da); display: flex; flex-direction: column; gap: var(--gtdd-khoang-16); }
 .gtdd-dnw__nut { min-height: var(--gtdd-nut-dang-nhap-cao-toi-thieu); }
 </style>
