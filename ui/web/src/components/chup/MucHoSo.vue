@@ -537,7 +537,7 @@ onBeforeUnmount(() => {
   background: var(--ui-bg-muted); touch-action: manipulation; }
 .tn-dt__o img { width: 100%; height: 100%; object-fit: cover; }
 .tn-dt__so { position: absolute; left: var(--gtdd-khoang-4); top: var(--gtdd-khoang-4); min-width: var(--gtdd-so-anh-chup-rong-toi-thieu); padding: 0 var(--gtdd-khoang-5);; border-radius: var(--gtdd-bo-goc-10); background: var(--gtdd-nen-nhan-anh);
-  color: var(--gtdd-chu-tren-mau); font-size: var(--gtdd-co-chu-12); line-height: 20px; }
+  color: var(--gtdd-chu-tren-mau); font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-khoang-20); }
 .tn-dt__canh { position: absolute; right: var(--gtdd-khoang-4); top: var(--gtdd-khoang-4); width: var(--gtdd-khoang-20); height: var(--gtdd-khoang-20); }
 .tn-dt__cho img { opacity: var(--gtdd-do-mo-60); }
 .tn-dt__cho .tn-dt__canh { border-radius: var(--gtdd-bo-goc-10); background: var(--gtdd-nen-nhan-anh); }

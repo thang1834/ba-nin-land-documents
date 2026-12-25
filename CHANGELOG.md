@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá UI đợt 24 (#1049, 26/12/2026): px
+  trong `line-height`/`box-shadow`/
+  `flex-basis` còn lại (35 khai báo) sang thang
+  `--gtdd-khoang-*` và cỡ chữ px trong
+  `font:` shorthand (14 khai báo) sang thang
+  `--gtdd-co-chu-*` đúng giá trị cũ, bổ sung
+  cỡ chữ 9/11px và âm 1/3px; line-height
+  không đơn vị, `box-shadow: none`/token bóng
+  sẵn có, `font: inherit` và mm in ấn giữ
+  nguyên, không đổi hình. Test khoá mới trong
+  `ui/web/tests/ui-token.test.ts`.
+
 - Tên tiếng Anh đợt 122 (#1045, 26/12/2026):
   `trung_tam/lam_viec.py` — định danh nội bộ
   (alias module, hằng/hàm nội bộ, tham

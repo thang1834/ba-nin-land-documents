@@ -265,6 +265,15 @@
   --gtdd-khoang-232: 232px;
   --gtdd-khoang-270: 270px;
   --gtdd-khoang-300: 300px;
+  /* Chiều cao dòng/bóng/flex-basis + cỡ chữ font shorthand (#1049 đợt 24):
+     bổ sung cỡ chữ 9/11px vào thang --gtdd-co-chu-* và âm 1/3px vào thang
+     --gtdd-khoang-* cho line-height/box-shadow/flex-basis/font — giá trị
+     chép nguyên trạng, một giá trị hai chế độ. line-height không đơn vị,
+     box-shadow none/token bóng sẵn có, font: inherit và mm in ấn giữ nguyên. */
+  --gtdd-co-chu-9: 9px;
+  --gtdd-co-chu-11: 11px;
+  --gtdd-khoang-am-1: -1px;
+  --gtdd-khoang-am-3: -3px;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
