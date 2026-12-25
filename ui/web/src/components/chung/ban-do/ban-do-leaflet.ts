@@ -922,7 +922,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       function nut(khoa: string, svg: string, tieuDe: string, hanh: () => void) {
         const a = L.DomUtil.create('a', '', bar) as HTMLAnchorElement
         a.href = '#'; a.title = tieuDe; a.innerHTML = svg
-        a.style.cssText = 'width:30px;height:30px'
+        a.style.cssText = 'width:var(--gtdd-khoang-30);height:var(--gtdd-khoang-30)'
         L.DomEvent.on(a, 'click', ev => { L.DomEvent.stop(ev); hanh() })
         nutBar[khoa] = a
       }
