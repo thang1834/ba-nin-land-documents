@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n hàng nút Bảng Rà soát OCR đợt 8 (#1046,
+  25/12/2026): tooltip/aria-label Bảng ngang/dọc,
+  Thêm dòng + ô số dòng thêm, Đồng bộ thửa và
+  Lưu/Đã kiểm cả hồ sơ của `HangNutBang.vue` chuyển
+  sang 11 khóa `hnb.*` vi/en trong `ngon-ngu.ts`;
+  nhãn ô số dòng thành `computed` để đổi ngôn ngữ
+  không tải lại trang; props, phím tắt, biểu tượng
+  và hành vi hàng nút giữ nguyên; tiếng Việt mặc
+  định giữ nguyên từng chữ; không đổi API/route/
+  schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
+
 - Tên tiếng Anh đợt 109 (#1045, 25/12/2026):
   `trung_tam/buoc_2.py` — định danh nội bộ sang tiếng
   Anh (alias `MODELS`/`BOOKS`/`LOCALITY_FILES`/
