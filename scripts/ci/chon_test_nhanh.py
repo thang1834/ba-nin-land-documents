@@ -90,8 +90,13 @@ TU_KHOA = {
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
 # không phải cổng kiểm/dựng: Kiểm tổng không kiểm được YAML của chúng nên ánh xạ
 # tới test kiểm cấu hình .github. Workflow cổng/dựng (kiem, kiem-nhanh riêng ở
-# dưới, rust, arm64, vbdlis) và workflow lạ vẫn can_kiem_tong. dung-dist ánh xạ
+# dưới, rust) và workflow lạ vẫn can_kiem_tong. dung-dist ánh xạ
 # test cấu hình .github từ 21/12/2026: test khóa nó không đẩy thẳng main (Protect main).
+# arm64 ánh xạ cùng test từ 25/12/2026 (#1454 Dependabot actions/cache 4.3.0 ->
+# 6.1.0 đỏ Kiểm nhanh chỉ vì can_kiem_tong): Kiểm tổng không chạy arm64.yml
+# (chỉ workflow_dispatch / push main đổi rust/** trên ubuntu-24.04-arm), phần
+# kiểm được là YAML hợp lệ + ghim SHA đầy đủ + permissions, đúng test cấu hình
+# .github — như vbdlis.yml từ 16/12/2026.
 CAU_HINH_GITHUB = {
     ".github/dependabot.yml", ".github/labeler.yml", ".gitleaksignore",
     ".github/workflows/gan-nhan-pr.yml", ".github/workflows/quet-bao-mat.yml",
@@ -103,7 +108,7 @@ CAU_HINH_GITHUB = {
     # này rơi vào nhánh "đổi workflow khác" và bị bắt Kiểm tổng oan.
     ".github/workflows/dong-bo-project.yml", ".github/workflows/dong-issue.yml",
     ".github/workflows/tao-issue-flake.yml", ".github/workflows/vbdlis.yml",
-    ".github/workflows/dung-dist.yml",
+    ".github/workflows/dung-dist.yml", ".github/workflows/arm64.yml",
 }
 
 # Thư mục crate khác tên package cargo: crates/py là package banin_loi_py

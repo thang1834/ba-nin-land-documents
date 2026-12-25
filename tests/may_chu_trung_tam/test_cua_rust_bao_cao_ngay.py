@@ -330,7 +330,9 @@ def test_tai_file_header_va_nhat_ky(may_bcn):
     r = m.rs.get(_dien(D0 + '/tai-file', c), headers=c['h']['xem'])
     assert r.headers['x-banin-cua'] == 'rust'
     assert r.headers['content-type'] == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    assert r.headers['content-disposition'] == 'attachment; filename="BAO_CAO_CONG_VIEC.xlsx"'
+    # dau_ten_file (#1033): filename ASCII kèm filename*=UTF-8'' cùng tên, cả tên ASCII (Kiểm tổng #760)
+    assert r.headers['content-disposition'] == (
+        'attachment; filename="BAO_CAO_CONG_VIEC.xlsx"; filename*=UTF-8\'\'BAO_CAO_CONG_VIEC.xlsx')
     wb = openpyxl.load_workbook(io.BytesIO(r.content))
     assert wb.sheetnames[:3] == ['TỔNG HỢP', 'Alpha', 'Beta']
     with sessionmaker_(m) as p:

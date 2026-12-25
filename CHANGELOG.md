@@ -44,6 +44,33 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   nguyên. Không thêm/bớt test (chỉ thêm assert
   vào test selector sẵn có; README giữ nguyên
   số test).
+- Nâng `actions/cache` 4.3.0 → 6.1.0 trong
+  `.github/workflows/arm64.yml` (#1454 Dependabot,
+  25/12/2026; ghim SHA đầy đủ kèm chú thích phiên
+  bản như cũ, chỗ dùng duy nhất của cache trong
+  workflow) và sửa đỏ Kiểm nhanh của chính PR đó:
+  selector chọn test bắt `can_kiem_tong` cho mọi
+  diff `arm64.yml` dù Kiểm tổng không chạy workflow
+  này (chỉ `workflow_dispatch` / push `main` đổi
+  `rust/**` trên `ubuntu-24.04-arm`). Nay `arm64.yml`
+  ánh xạ tới `test_cau_hinh_github.py` (YAML hợp lệ,
+  ghim SHA, permissions) như `vbdlis.yml` từ
+  16/12/2026; workflow cổng/dựng còn lại
+  (`kiem.yml`, `rust.yml`, workflow lạ) vẫn bắt
+  Kiểm tổng. Không đổi mã sản xuất, không thêm test
+  mới (sửa ca khoá trong `test_chon_test_nhanh.py`).
+- Sửa 2 test đỏ Kiểm tổng #760 (25/12/2026): xuất
+  Excel nhật ký bản Rust (`nhat_ky_xuat.rs`) còn tự
+  dựng `Content-Disposition` chỉ `filename="..."`
+  trong khi Python qua `dau_ten_file` (#1434/#1442)
+  kèm `filename*=UTF-8''...` — nay Rust dùng chung
+  `tep::dau_ten_file`, khớp từng byte kể cả tên
+  ASCII; kỳ vọng cũ trong
+  `test_tai_file_header_va_nhat_ky` (báo cáo ngày)
+  cập nhật theo header đủ hai bản. Không thêm/bớt
+  test (README giữ nguyên số), không deploy; #1185
+  cập nhật main + Kiểm tổng lại sau khi phần này
+  gộp.
 - i18n đợt 15 (#1046, 25/12/2026): hộp So sánh /
   Gộp bảng trả về của Rà soát OCR (`GopBang.vue`)
   qua 81 khóa `rsgb.*` vi/en — tiêu đề, màn chọn
