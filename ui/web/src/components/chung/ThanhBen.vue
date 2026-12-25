@@ -129,7 +129,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
   color: var(--gtdd-bieu-tuong); }
 .gtdd-tb__bieu-tuong:hover { background: var(--gtdd-muc-re); color: var(--gtdd-chu); }
 .gtdd-tb__bieu-tuong.dang-mo { background: var(--gtdd-muc-mo); color: var(--gtdd-chu); }
-.gtdd-tb__dang-chay { margin-top: 8px; color: var(--gtdd-chu); }
+.gtdd-tb__dang-chay { margin-top: var(--gtdd-khoang-8); color: var(--gtdd-chu); }
 /* máy tính bảng nằm ngang (≥ 860 px, màn cảm ứng): biểu tượng trang cao 40 px cho dễ chạm */
 @media (pointer: coarse) { .gtdd-tb__bieu-tuong { height: var(--gtdd-cham-toi-thieu); } }
 </style>

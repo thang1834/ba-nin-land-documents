@@ -192,6 +192,19 @@
   --gtdd-khoang-10: 10px;
   --gtdd-khoang-12: 12px;
   --gtdd-khoang-16: 16px;
+  /* Khoảng margin px còn lại (#1049 đợt 19): bổ sung 3/5/7/14px và các
+     giá trị âm của margin vào cùng thang --gtdd-khoang-* — giá trị chép
+     nguyên trạng, một giá trị hai chế độ. margin 0/auto, cỡ em của
+     markdown và mm in ấn giữ nguyên. */
+  --gtdd-khoang-3: 3px;
+  --gtdd-khoang-5: 5px;
+  --gtdd-khoang-7: 7px;
+  --gtdd-khoang-14: 14px;
+  --gtdd-khoang-am-4: -4px;
+  --gtdd-khoang-am-6: -6px;
+  --gtdd-khoang-am-13: -13px;
+  --gtdd-khoang-am-18: -18px;
+  --gtdd-khoang-am-22: -22px;
   --gtdd-khoang-0-5-rem: .5rem;
   --gtdd-khoang-0-75-rem: .75rem;
   --gtdd-khoang-1-rem: 1rem;
