@@ -22,7 +22,8 @@
 // lát chip vấn đề / đã làm / cùng làm Rà soát OCR (khóa cvd.*);
 // lát hàng nút Bảng Rà soát OCR (khóa hnb.*);
 // lát phím/lệnh Rà soát OCR (khóa rsph.*, phim-ra-soat.ts);
-// lát mục Hạn lưu Quản trị trung tâm (khóa qthl.*).
+// lát mục Hạn lưu Quản trị trung tâm (khóa qthl.*);
+// lát form một dòng Rà soát OCR (khóa rsfd.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -574,6 +575,25 @@ const CHU_VI = {
   'qthl.bo_qua_dang_ocr': '{so} hồ sơ đang có việc OCR',
   'qthl.bo_qua': 'Bỏ qua: {ds}.',
   'qthl.loi_khong_goi': 'Không gọi được máy chủ trung tâm — thử lại.',
+  // form một dòng (components/ra_soat_ocr/FormDong.vue — #1046); giá trị gửi máy chủ (Nam/Nữ, Chưa kiểm/Đã kiểm/Loại bỏ),
+  // tên cột máy chủ trả (tenCot), lý do xung đột và gợi ý ô D giữ nguyên
+  'rsfd.xung_dot': 'Không lưu "{cot}": {ly_do}{hien_tai}{moi}. Form đã theo giá trị hiện có — sửa rồi Lưu.',
+  'rsfd.xung_dot_hien_tai': ' — giờ là "{gia_tri}"',
+  'rsfd.xung_dot_moi': ', bạn nhập "{gia_tri}"',
+  'rsfd.can_xem': 'Cần xem',
+  'rsfd.ngay_ph': 'dd/mm/yyyy hoặc năm',
+  'rsfd.tooltip_j': 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/mm/yyyy',
+  'rsfd.tooltip_c': 'Tự tính từ mã xã + V + W (V / W trống thì T + U)',
+  'rsfd.nam': 'Nam',
+  'rsfd.nu': 'Nữ',
+  'rsfd.tt_chua': 'Chưa kiểm',
+  'rsfd.tt_da': 'Đã kiểm',
+  'rsfd.tt_loai': 'Loại bỏ',
+  'rsfd.aria_trang_thai': 'Trạng thái rà soát',
+  'rsfd.ghi_chu': 'Ghi chú người kiểm',
+  'rsfd.luu': 'Lưu',
+  'rsfd.luu_ke': 'Lưu và sang dòng kế',
+  'rsfd.them_dong_chep': 'Thêm dòng chép',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -1096,6 +1116,23 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qthl.bo_qua_dang_ocr': '{so} records have an OCR job running',
   'qthl.bo_qua': 'Skipped: {ds}.',
   'qthl.loi_khong_goi': 'Could not reach the central server — try again.',
+  'rsfd.xung_dot': 'Not saved "{cot}": {ly_do}{hien_tai}{moi}. The form now follows the current values — edit and Save.',
+  'rsfd.xung_dot_hien_tai': ' — now "{gia_tri}"',
+  'rsfd.xung_dot_moi': ', you entered "{gia_tri}"',
+  'rsfd.can_xem': 'Needs check',
+  'rsfd.ngay_ph': 'dd/mm/yyyy or year',
+  'rsfd.tooltip_j': 'Date or year; dates written another way become dd/mm/yyyy',
+  'rsfd.tooltip_c': 'Computed from commune code + V + W (V / W empty then T + U)',
+  'rsfd.nam': 'Male',
+  'rsfd.nu': 'Female',
+  'rsfd.tt_chua': 'Not checked',
+  'rsfd.tt_da': 'Checked',
+  'rsfd.tt_loai': 'Removed',
+  'rsfd.aria_trang_thai': 'Review status',
+  'rsfd.ghi_chu': 'Checker note',
+  'rsfd.luu': 'Save',
+  'rsfd.luu_ke': 'Save and go to next row',
+  'rsfd.them_dong_chep': 'Add copied row',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

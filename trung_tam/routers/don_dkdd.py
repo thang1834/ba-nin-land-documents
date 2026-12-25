@@ -662,7 +662,7 @@ def in_ca_ngay(id_: int, request: Request, ngay: date, nguoi: int | None = None,
     return Response(DD.ghep_in_hai_mat(tep), media_type='application/pdf',
                     headers={'X-BaNin-Thieu': str(thieu), 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store',
                              'Content-Security-Policy': 'sandbox',
-                             'Content-Disposition': f'inline; filename="don_{ngay.isoformat()}.pdf"'})
+                             'Content-Disposition': dau_ten_file(f'don_{ngay.isoformat()}.pdf', 'inline')})
 
 
 @router.get('/don/{id_}')
