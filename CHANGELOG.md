@@ -22,9 +22,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   OCR (`phim-ra-soat.ts` — hộp Phím tắt `?`/Ctrl K)
   qua 43 khóa `rsph.*` vi/en; tiếng Việt giữ
   nguyên từng chữ, tên trạng thái `TRANG_THAI` và
-  phím tắt giữ nguyên. README giữ 5357 (Vitest không
+  phím tắt giữ nguyên. README giữ 5358 (Vitest không
   đếm). #1046 giữ mở (LuoiHoSo.vue/FormDong.vue còn
   chuỗi cứng).
+- Quote filename + nosniff/CSP tệp inline (#1033,
+  25/12/2026): 3 tuyến tải tệp còn `filename="…"` thô
+  (CSV VBDLIS `dia_ban.py`, xuất nhật ký, tải báo cáo
+  ngày) nay qua `dau_ten_file` RFC 5987
+  (`filename` ASCII + `filename*=UTF-8''…` quote) như
+  `tho.py`; xuất nhật ký + tải báo cáo ngày thêm
+  `nosniff` tường minh; ảnh kế hoạch inline
+  (`tho.anh_ke_hoach`) gắn `nosniff` + CSP `sandbox`
+  ngay tại tuyến. Bản Rust VBDLIS/báo cáo ngày đổi
+  cùng kỳ vọng. Phần `--no-sandbox` Chromium chờ
+  Walter, #1033 giữ mở. README 5358 → 5358 test.
 
 - Tên tiếng Anh đợt 111 (#1045, 25/12/2026):
   `trung_tam/viec_ton.py` — 8 alias import nội bộ sang
@@ -60,7 +71,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   độ, bảng màu biểu đồ phân loại ≥ 3,5 : 1 trên nền
   tối — khóa bằng test Vitest mới
   `chip-trang-thai-1047` (21 test, không tính vào số
-  test README 5357). Còn lại của #1047: vỏ desktop
+  test README 5358). Còn lại của #1047: vỏ desktop
   `vo_app` vẫn chỉ sáng (không có chip), app quét
   riêng, kiểm thị giác thiết bị thật; issue giữ mở.
 - Trần giải nén gói máy thợ (#1029, 25/12/2026): rà
