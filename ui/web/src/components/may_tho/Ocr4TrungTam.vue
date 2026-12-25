@@ -284,7 +284,7 @@ function chay() {
                          :color="epLai ? 'primary' : 'neutral'" :variant="epLai ? 'solid' : 'outline'" />
               </UTooltip>
               <template #content>
-                <div class="flex w-96 max-w-[90vw] flex-col gap-3 p-4">
+                <div class="flex w-96 max-w-[var(--gtdd-tuy-chon-ocr-rong-toi-da)] flex-col gap-3 p-4">
                   <OTruong nhan="Hồ sơ xử lý song song" :goi-y="HELP_WORKERS">
                     <div class="flex items-center gap-3">
                       <USlider :model-value="workers ?? 4" :min="1" :max="WORKERS_TOI_DA" class="flex-1" aria-label="Hồ sơ xử lý song song"

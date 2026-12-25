@@ -78,7 +78,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
   <div v-if="hep" class="contents">
     <!-- màn hẹp (dưới 860 px — man-hep.ts): không có dải 60 px, phần mở nằm trong ngăn trượt bên trái, mở bằng nút ☰ của AppShell; bọc
          div để v-show của AppShell (ẩn ở trang Quản trị) có phần tử để gắn -->
-    <USlideover v-model:open="mo" side="left" title="Bá Nin" :ui="{ content: 'max-w-[280px] bg-[var(--gtdd-thanh-ben)]', body: 'p-3 sm:p-3' }">
+    <USlideover v-model:open="mo" side="left" title="Bá Nin" :ui="{ content: 'max-w-[var(--gtdd-thanh-ben-rong)] bg-[var(--gtdd-thanh-ben)]', body: 'p-3 sm:p-3' }">
       <template #title>
         <span class="flex items-center gap-2"><img :src="LOGO" alt="" width="24" height="24"><span>Bá Nin</span></span>
       </template>
