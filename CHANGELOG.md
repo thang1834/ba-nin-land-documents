@@ -482,11 +482,10 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `PYTHONUNBUFFERED` và khóa cấu hình), câu lỗi/nhật
   ký/thông báo và hành vi Bước 1 giữ nguyên.
 - CI GitHub-hosted (#1185, cập nhật 25/12/2026): gộp main
-  `d409c2c` (gồm các sửa 5 test đỏ Kiểm tổng #757:
-  #1421/#1422/#1423/#1424 và #1420) vào branch
-  `claude/github-hosted-runner-2012`, gỡ conflict
-  `CHANGELOG.md` giữ cả hai phía (mục 25/12 của main
-  trên, mục #1185 24/12 dưới). Thiết kế giữ nguyên:
+  `5d4902ec` (gồm #1445 sửa lệch `dia_ban_id` trong
+  `su_kien`, test đỏ duy nhất còn lại của Kiểm tổng
+  #758) vào branch `claude/github-hosted-runner-2012`,
+  merge sạch không conflict. Thiết kế giữ nguyên:
   Kiểm nhanh/pytest/Rust `windows-latest`, Vue/Kiểm phụ
   thuộc/Dựng dist `ubuntu-latest`, `may-chinh` chỉ còn
   Excel COM thật. Chưa gộp: chạy lại Kiểm tổng exact
