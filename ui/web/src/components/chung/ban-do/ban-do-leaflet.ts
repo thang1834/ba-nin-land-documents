@@ -11,6 +11,7 @@ import 'leaflet/dist/leaflet.css'
 import './ban-do.css'
 import type { DuLieuIn } from './in-to'
 import { dangToi } from '../../../sang-toi'
+import { chuTrenMau } from '../mau-chip'
 import { watch } from 'vue'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- thuộc tính thửa GeoJSON và đối tượng Leaflet không có kiểu đủ trường */
@@ -410,7 +411,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       Object.keys(MAU).forEach(tt => {
         if (tt === 'Đã xác minh' || tt === 'TDP khác') return        // chú giải không hiện 2 trạng thái này (12/12/2026, theo yêu cầu)
         const s = document.createElement('span')
-        s.className = 'chip' + (CAI.an.indexOf(tt) >= 0 ? ' an' : ''); s.style.background = MAU[tt]!
+        s.className = 'chip' + (CAI.an.indexOf(tt) >= 0 ? ' an' : ''); s.style.background = MAU[tt]!; s.style.color = chuTrenMau(MAU[tt]!)
         s.textContent = tt + ': ' + (dem[tt] || 0); s.title = 'Bấm để ẩn / hiện'
         s.onclick = () => { const i = CAI.an.indexOf(tt); if (i >= 0) CAI.an.splice(i, 1); else CAI.an.push(tt); ghi(); veLai() }
         cg.appendChild(s)
