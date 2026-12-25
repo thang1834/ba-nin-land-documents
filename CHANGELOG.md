@@ -34,6 +34,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   (sau khi gộp main chứa #1347).
   #1029 giữ mở phần hạ trần ZIP ingest / thân theo
   tuyến sau khi đo payload thật.
+- Sửa test đỏ Kiểm tổng #759 (25/12/2026): regex
+  `Content-Disposition` trong test xuất CSV VBDLIS
+  (Python + Rust) và xuất Excel nhật ký cập nhật theo
+  header RFC 5987 hiện tại (`filename="..."` kèm
+  `filename*=UTF-8''...` cùng tên, từ #1434/#1442);
+  trước đó regex chỉ nhận `filename=` nên
+  `test_xuat_csv_doi_chieu_loc_va_thu_tu` đỏ. Không đổi
+  mã sản xuất.
+
 - Tên tiếng Anh đợt 115 (#1045, 25/12/2026):
   `trung_tam/trien_khai/dang_nhap_drive.py` (cấp token
   Drive `drive.file` cho sao lưu máy chủ) chuyển định
