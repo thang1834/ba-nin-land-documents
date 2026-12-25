@@ -6,6 +6,7 @@ import { trangCuaDuong, type Trang } from '../src/api/trang-thai'
 import { chuoiDayTo, demTo, docDayTo, ganThon, locTo, thanGuiTo, type DongTo } from '../src/components/quan_tri_dia_ban/to-ban-do'
 import { nhanDocChon, soToTay } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { BIEU_TUONG } from '../src/bieu-tuong'
+import { chu } from '../src/ngon-ngu'
 
 const db = (ma: string, them: Partial<DiaBan> = {}): DiaBan => ({
   ma, tinh: ma.split('/')[0]!, ten_tinh: 'Bắc Ninh', ten_xa: ma.split('/')[1]!, cap_tinh: '', cap_xa: '', so_thon: 0, so_to: 0, so_ho_so: 0,
@@ -19,14 +20,14 @@ describe('mục của thanh bên quản trị', () => {
     expect(mucTu('khong_co')).toBe('tong_quan')
     expect(MUC.slice(0, 6).map(m => m.ma)).toEqual(['tong_quan', 'tinh', 'xa', 'thon', 'bo_ban_do', 'to'])
     expect(mucTu('bo_ban_do')).toBe('bo_ban_do')                             // quản lý bản đồ là một mục của trang Quản trị (13/11/2026)
-    expect(MUC.filter(m => m.nhom === 'Bản đồ').map(m => m.nhan)).toEqual(['Bộ bản đồ', 'Tờ bản đồ'])
+    expect(MUC.filter(m => m.nhom === 'qtb.nhom_ban_do').map(m => chu(m.nhan))).toEqual(['Bộ bản đồ', 'Tờ bản đồ'])   // nhãn menu qua khóa qtb.* (#1046 đợt 21)
     expect(MUC.every(m => m.bieu_tuong in BIEU_TUONG)).toBe(true)
   })
 
   it('nhóm Máy chủ trung tâm cuối, sau nhóm Bản đồ; không còn nhóm Kho Drive, Địa chỉ máy chủ, Đóng gói — đường dẫn cũ về Tổng quan', () => {
     // nhóm Máy chủ trung tâm (16/11/2026 — trước là thẻ Quản trị của cửa sổ app)
-    expect(MUC.slice(6).map(m => [m.ma, m.nhom])).toEqual([['tt_nguoi_dung', 'Máy chủ trung tâm'], ['tt_thiet_bi', 'Máy chủ trung tâm'],
-      ['tt_nhat_ky', 'Máy chủ trung tâm'], ['tt_han_luu', 'Máy chủ trung tâm']])
+    expect(MUC.slice(6).map(m => [m.ma, m.nhom])).toEqual([['tt_nguoi_dung', 'qtb.nhom_may_chu'], ['tt_thiet_bi', 'qtb.nhom_may_chu'],
+      ['tt_nhat_ky', 'qtb.nhom_may_chu'], ['tt_han_luu', 'qtb.nhom_may_chu']])
     expect(['tt_may_chu', 'dong_goi'].map(mucTu)).toEqual(['tong_quan', 'tong_quan'])                 // gỡ cùng giao diện 8501 (24/11/2026)
     expect(['kho', 'kho_thanh_vien', 'kho_khoa'].map(mucTu)).toEqual(['tong_quan', 'tong_quan', 'tong_quan'])   // gỡ 22/11/2026
   })

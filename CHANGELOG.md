@@ -18,6 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 21 (#1046, 26/12/2026): Quản trị địa
+  bàn — thanh bên (tên mục/nhóm `MUC`, trang
+  `quan_tri.vue`) sang khóa `qtb.muc_*/qtb.nhom_*`
+  và nhãn việc khai `viecKhai` sang 18 khóa
+  `qtk.*` vi/en, tiếng Việt nguyên văn.
 - i18n đợt 20 (#1046, 26/12/2026): Quản trị địa
   bàn — tab Quy đổi tờ (`TabQuyDoiTo.vue`) sang
   36 khóa `qtqd.*` vi/en, tiếng Việt nguyên văn;

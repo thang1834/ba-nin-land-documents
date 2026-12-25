@@ -46,6 +46,7 @@ import MucHanLuu from '../components/quan_tri_trung_tam/MucHanLuu.vue'
 import MucNhatKy from '../components/quan_tri_trung_tam/MucNhatKy.vue'
 import MucThietBi from '../components/quan_tri_trung_tam/MucThietBi.vue'
 import { qt } from '../components/quan_tri_dia_ban/nguon'
+import { chu } from '../ngon-ngu'
 
 definePage({ path: '/quan_tri/:muc?' })
 
@@ -67,7 +68,7 @@ async function nap() {
     dsTinh.value = d.tinh
     loi.value = ''
   } catch (e) {
-    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách địa bàn.'
+    loi.value = e instanceof LoiApi ? e.loi : chu('qtb.loi_nap')
   } finally {
     daNap.value = true
   }
@@ -94,9 +95,9 @@ const menu = computed<NavigationMenuItem[]>(() => {
   const out: NavigationMenuItem[] = []
   let nhom = ''
   for (const m of MUC) {
-    if (m.nhom && m.nhom !== nhom) out.push({ label: m.nhom, type: 'label' })
+    if (m.nhom && m.nhom !== nhom) out.push({ label: chu(m.nhom), type: 'label' })
     nhom = m.nhom
-    out.push({ label: m.nhan, icon: bieuTuong(m.bieu_tuong), to: duongMuc(m.ma), active: muc.value === m.ma })
+    out.push({ label: chu(m.nhan), icon: bieuTuong(m.bieu_tuong), to: duongMuc(m.ma), active: muc.value === m.ma })
   }
   return out
 })
@@ -120,19 +121,19 @@ function them() {
   <div class="gtdd-qt">
     <!-- màn hẹp (dưới 860 px — man-hep.ts): không có thanh bên cố định, ruột thanh bên nằm trong ngăn trượt bên trái, mở bằng nút ☰
          ở hàng đầu; chọn một mục thì đóng -->
-    <USlideover v-if="hep" v-model:open="moBen" side="left" title="Quản trị"
+    <USlideover v-if="hep" v-model:open="moBen" side="left" :title="chu('qtb.quan_tri')"
                 :ui="{ content: 'max-w-[var(--gtdd-thanh-ben-rong)] bg-[var(--gtdd-thanh-ben)]', body: 'flex p-3 sm:p-3' }">
       <template #body>
         <ThanhBenQuanTri :menu="menu" :chay-web="chayWeb" an-ten @chon="moBen = false" />
       </template>
     </USlideover>
-    <aside v-else class="gtdd-qt__ben" aria-label="Quản trị">
+    <aside v-else class="gtdd-qt__ben" :aria-label="chu('qtb.quan_tri')">
       <ThanhBenQuanTri :menu="menu" :chay-web="chayWeb" />
     </aside>
 
     <header class="gtdd-qt__dau">
       <UButton v-if="hep" :icon="bieuTuong('menu')" color="neutral" variant="ghost" square class="mr-auto size-10 justify-center"
-               aria-label="Mở danh sách mục quản trị" @click="moBen = true" />
+               :aria-label="chu('qtb.mo_danh_sach')" @click="moBen = true" />
       <ChonDiaBanWeb />
     </header>
 
@@ -156,10 +157,10 @@ function them() {
         <MucTo :key="`${nc.dia_ban}:${lanTo}`" :cap-xa="capXa" @doi="sauTo" />
       </section>
     </template>
-    <UEmpty v-if="theoDiaBan && daNap && !nc?.dia_ban" :icon="bieuTuong('add_location_alt')" title="Chưa chọn địa bàn"
-            description="Thêm hoặc chọn địa bàn trước." variant="naked">
+    <UEmpty v-if="theoDiaBan && daNap && !nc?.dia_ban" :icon="bieuTuong('add_location_alt')" :title="chu('qttq.chua_chon')"
+            :description="chu('qtb.chua_chon_mo_ta')" variant="naked">
       <template #actions>
-        <UButton label="Mở mục Xã / phường" color="neutral" variant="outline" size="sm" :to="duongMuc('xa')" />
+        <UButton :label="chu('qtb.mo_muc_xa')" color="neutral" variant="outline" size="sm" :to="duongMuc('xa')" />
       </template>
     </UEmpty>
 
