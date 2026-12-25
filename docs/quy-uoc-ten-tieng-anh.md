@@ -1219,6 +1219,38 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    (`bam`, `doi_chieu_giu`), câu lỗi và hành vi
    giữ nguyên; selector glob
    `test_*chu_don*.py` đã khớp sẵn.
+   Đợt 119 (26/12/2026):
+   `trung_tam/don_phien.py` — định danh nội bộ
+   sang tiếng Anh (`MAIN_TABLE`, hàm `_core`,
+   alias `SYNC`/`RECORDS`/`SCAN_RECORDS`/
+   `MODELS`/`REVIEW`/`BACKGROUND_BOOK`/
+   `TRACKING`/`INTAKE`/`WORKER`/`REGISTRATION`/
+   `FORM_SESSION`/`STEP4`, tham số/biến
+   `session`/`ocr_session`/`form_kind`/`data`/
+   `code_key`/`locality_id`/`code`/`village`/
+   `store`/`actor`/`locality`/`form_record`/
+   `id_card`/`commune_code`/`session_code`/
+   `unit_name`/`unit_label`/`form_files`/
+   `sha_by_id`/`temp_dir`/`source_dir`/
+   `folder_name`/`record_dir`/`tracking_path`/
+   `parcel_keys`/`has_tracking`/`record`/
+   `result`/`record_files`/`record_counts`/
+   `now`/`run_info`/`old_manifest`/
+   `old_summary`/`source_name`/`manifest`/
+   `all_entries`/`all_groups`/`summary`/
+   `table_path`/`table_rows`/`table_names`/
+   `applied`/`size_by_id`/`scan_result`).
+   Tên file, hàm công khai `khoa_thua`/
+   `so_dong_lon_nhat`/`cac_bang_ghi`/
+   `kiem_truoc`/`ghi_phien`, khóa dict
+   (`phien`/`so_dong`/`bang`/`tep`/`ten`/
+   `nguon`/`ho_so`/`don_vi`/`ma_xa`/`thon`…),
+   thuộc tính/kwarg gọi ra ngoài, câu lỗi và
+   hành vi giữ nguyên; selector thêm ánh xạ
+   `don_phien` → test `nhap_don` (glob
+   `test_*don_phien*.py` không khớp file nào)
+   kèm ca khóa trong
+   `tests/test_chon_test_nhanh.py`.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

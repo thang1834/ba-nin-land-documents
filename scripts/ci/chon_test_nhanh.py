@@ -88,6 +88,9 @@ TU_KHOA = {
     # thu_rust: glob test_*thu_rust*.py không khớp file nào — chạy thử nhị
     # phân phủ phân loại kiểm ở test phủ Rust (đợt 114 #1045)
     "thu_rust": ["phu_rust"],
+    # don_phien: glob test_*don_phien*.py không khớp file nào — ghi đơn vào
+    # phiên ddk kiểm ở test nhập đơn web (đợt 119 #1045)
+    "don_phien": ["nhap_don"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
