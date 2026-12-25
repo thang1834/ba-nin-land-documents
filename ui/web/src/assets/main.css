@@ -200,6 +200,25 @@
   --gtdd-tang-dang-nap: 750;
   --gtdd-tang-toan-man: 40;
   --gtdd-tang-cot-phai: 41;
+  /* Tầng xếp còn lại (#1049 đợt 14): thanh bên 20/nút thu 1, thanh bên quản trị 20,
+     lớp in bản đồ và ảnh mở rộng 1000, lưới rà soát tiêu đề 5/cột ghim 4/tiêu đề ghim 6/
+     tay nắm 3, danh sách ô chọn 50, nút đóng bản đồ 1, điều hướng hướng dẫn 5, tay nắm
+     bảng thửa 3/thanh nút nhập đơn 2 — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     zIndex pane Leaflet đặt bằng JS và thang z-* của Tailwind giữ nguyên. */
+  --gtdd-tang-thanh-ben: 20;
+  --gtdd-tang-thanh-ben-thu: 1;
+  --gtdd-tang-quan-tri-ben: 20;
+  --gtdd-tang-in-ban-do: 1000;
+  --gtdd-tang-anh-mo-rong: 1000;
+  --gtdd-tang-luoi-tieu-de: 5;
+  --gtdd-tang-luoi-cot-ghim: 4;
+  --gtdd-tang-luoi-tieu-de-ghim: 6;
+  --gtdd-tang-luoi-nam: 3;
+  --gtdd-tang-ds-chon-luoi: 50;
+  --gtdd-tang-ban-do-dong: 1;
+  --gtdd-tang-huong-dan-nav: 5;
+  --gtdd-tang-nhap-don-nam: 3;
+  --gtdd-tang-nhap-don-nut: 2;
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
