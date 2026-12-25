@@ -29,6 +29,30 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   máy chủ trả, lý do xung đột và gợi ý ô D giữ
   nguyên. README giữ 5359 (Vitest không đếm).
   #1046 giữ mở (LuoiHoSo.vue còn chuỗi cứng).
+- Token chiều cao tối thiểu đợt 15 (#1049,
+  25/12/2026): 16 token `--gtdd-*-cao-toi-thieu` cho
+  toàn bộ 16 chỗ `min-height` literal khác 0 còn lại
+  trong CSS (vỏ trang/đăng nhập 100vh, trang chụp
+  100dvh, khung tripod 200px, nút đăng nhập 44px,
+  hàng đầu/mục/ô 28–40px, thông báo bản đồ 14px) —
+  giá trị nguyên trạng, không đổi hình/API;
+  `min-height: 0` và thang `min-h-*` Tailwind giữ
+  nguyên. Test khoá ui-token +2 (Vitest, README giữ
+  5359). #1049 giữ mở.
+- Cổng vận hành nhận timer kho `masked-runtime` (#1078,
+  25/12/2026): `cai_van_hanh.sh` đã giữ nguyên timer
+  kho Drive `masked`/`masked-runtime` qua deploy, nhưng
+  `scripts/kiem_cong_van_hanh.py` chỉ nhận
+  `disabled`/`masked` — khai đúng `masked-runtime` từ
+  `systemctl is-enabled` thật bị báo "chưa khai trạng
+  thái" và hướng dẫn kiểm `disabled`. Nay cổng nhận cả
+  ba trạng thái tắt, việc tay của masked ghi bước cuối
+  `unmask` + chạy lại `cai_van_hanh.sh` thay vì
+  `enable` thẳng (systemctl từ chối unit masked);
+  `docs/quan-tri-may-chu.md` mục 9 bổ sung giá trị
+  `kho_timer`. Mở rộng test #1078 sẵn có, README giữ
+  5359 test. Không bật timer, không xóa marker;
+  #1078 giữ mở chờ Walter duyệt số dấu chết.
 - Tên tiếng Anh đợt 114 (#1045, 25/12/2026):
   `trung_tam/trien_khai/thu_rust.py` (chạy thử nhị
   phân Rust phủ phân loại trước khi bật) chuyển định
