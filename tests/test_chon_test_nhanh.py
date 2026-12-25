@@ -160,6 +160,11 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/trien_khai/phat_hanh_android.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_ban_app.py",
                            "tests/may_chu_trung_tam/test_trien_khai_lenh_rust.py"] and not r["can_kiem_tong"], r
+    # phat_hanh_goi: glob generic chỉ khớp parity Rust, sót
+    # test_goi_ma (tao_goi_json/phan_cua) (đợt 117 #1045)
+    r = chon.chon(["trung_tam/trien_khai/phat_hanh_goi.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_goi_ma.py",
+                           "tests/may_chu_trung_tam/test_phat_hanh_goi_rust.py"] and not r["can_kiem_tong"], r
     # giai_ma: glob test_*giai_ma*.py ở may_chu_trung_tam không khớp file nào —
     # test riêng ở gốc tests/ + tải lên trước quyền (đợt 101 #1045)
     r = chon.chon(["trung_tam/giai_ma.py"])

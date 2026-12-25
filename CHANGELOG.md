@@ -18,6 +18,32 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 117 (#1045, 25/12/2026):
+  định danh nội bộ của
+  `trung_tam/trien_khai/phat_hanh_goi.py` (phát
+  hành gói mã cho app tự cập nhật, 148 dòng)
+  sang tiếng Anh (`PROJECT_ROOT`/
+  `TAURI_APP_DIR`/`SERVER_PACKAGE_DIR`/
+  `SERVER_TEMP_DIR`/`SERVER_PORT`,
+  `run`/`run_rust`/`default_signing_key`/
+  `sign_file`, `manifest`/`signatures`/
+  `notes`/`released_at`/`payload`/`part`/
+  `binary`/`exit_code`/`parser`/`args`/
+  `temp_dir`/`file_names`/`package_type`/
+  `server_target_dir`/`install_prefix`/
+  `keep_filter`/`commands`/`response_text`,
+  dest CLI `host`/`package`/`key`/`notes`/
+  `signing_key`/`package_type` ghim metavar
+  giữ `--help` từng byte); selector Kiểm
+  nhanh ánh xạ riêng file này sang
+  `test_goi_ma` + parity
+  `test_phat_hanh_goi_rust` kèm ca khóa. Tên
+  file, hàm `main`/`phan_cua`/`tao_goi_json`,
+  cờ CLI, khóa `goi.json`, đường máy chủ/
+  tạm, chuỗi lệnh ssh/scp/install/find/curl,
+  câu in/dừng, mã thoát giữ nguyên. #1045
+  giữ mở.
+
 - i18n đợt 16 (#1046, 25/12/2026): cụm còn lại của
   Rà soát OCR — lưới hồ sơ chế độ Bảng
   (`LuoiHoSo.vue`: thông báo hoàn tác/chép/ngày

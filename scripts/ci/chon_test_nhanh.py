@@ -280,6 +280,12 @@ def chon(files):
             # (đợt 116 #1045)
             pytest.add("tests/may_chu_trung_tam/test_ban_app.py")
             pytest.add("tests/may_chu_trung_tam/test_trien_khai_lenh_rust.py"); continue
+        if f == "trung_tam/trien_khai/phat_hanh_goi.py":
+            # phát hành gói mã: glob generic chỉ khớp parity Rust
+            # test_phat_hanh_goi_rust, sót test_goi_ma (tao_goi_json/
+            # phan_cua) (đợt 117 #1045)
+            pytest.add("tests/may_chu_trung_tam/test_goi_ma.py")
+            pytest.add("tests/may_chu_trung_tam/test_phat_hanh_goi_rust.py"); continue
         if f == "trung_tam/kiem_office.py":
             # kiểm zip-bomb Office: test ở gốc tests/, nhánh trung_tam generic
             # chỉ tìm tests/may_chu_trung_tam nên không khớp file nào (đợt 46)
