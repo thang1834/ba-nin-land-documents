@@ -18,6 +18,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Kho Drive tắt có chủ đích, phần masked (#1078,
+  25/12/2026): `cai_van_hanh.sh` đọc trạng thái timer
+  `banin-kho-drive` thẳng từ `systemctl is-enabled`,
+  bỏ gác `[ -f tệp unit ]` — timer masked là symlink
+  trỏ `/dev/null` nên `-f` sai, masked bị coi như cài
+  lần đầu và deploy lại `enable` (systemctl từ chối
+  unit masked). Nay `masked`/`masked-runtime` giữ
+  nguyên qua deploy (chỉ `stop` lượt đang chạy, không
+  ghi đè unit symlink, thông báo cách bật lại bằng
+  `unmask` + chạy lại script); tệp dấu
+  `/etc/banin/kho-drive-tat` và `disabled` giữ tắt như
+  #1084, cài lần đầu (`not-found`) và `enabled` bật
+  như cũ, `banin-muc-luc`/`banin-ban-giao` vẫn theo
+  token. Test `test_don_vi_systemd.py` khóa thêm ca
+  masked/masked-runtime/not-found. Không bật timer,
+  không đụng marker/dữ liệu kho.
 - Validator sheet TDP Thiết Sơn (#1079, 25/12/2026):
   kiểm tra khô chặn thêm tờ có ở nguồn nhưng ngoài
   danh sách `--ky-vong-to` (`to_ngoai_ky_vong`, vd
