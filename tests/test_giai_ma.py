@@ -1,5 +1,5 @@
 """Giải mã PDF người dùng / điện thoại gửi trong tiến trình con (trung_tam/giai_ma.py — BM-11, 28/11/2026): kết quả trùng giải mã
-trong tiến trình; PDF treo (hàng nghìn trang) → QuaHan và tiến trình con bị giết; PDF "bom" (1,5 KB khai 10 trang 5 × 5 m, dựng ra
+trong tiến trình; tiến trình con treo (ép ngủ xác định) → QuaHan và bị giết; PDF "bom" (1,5 KB khai 10 trang 5 × 5 m, dựng ra
 vài trăm MB) vượt trần bộ nhớ → QuaNang; PDF hỏng → ValueError cùng câu của thư viện như trước. Không cần CSDL."""
 
 import io
@@ -83,16 +83,26 @@ def test_ket_qua_trung_giai_ma_trong_tien_trinh(popen, thu_muc_tam, tmp_path):
 
 
 def test_pdf_treo_qua_han_giet_tien_trinh_con(popen, monkeypatch, thu_muc_tam):
-    monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.3)                # chưa nạp xong thư viện đã quá hạn: bị giết giữa chừng
+    # Ép tiến trình con ngủ 30 giây thay lệnh giải mã thật (giữ nguyên cwd/env/ống của _run_child, fixture popen vẫn ghi lại):
+    # con thật với hạn 0,3 giây đua nạp thư viện/giải mã xong — Kiểm tổng #757 (25/12/2026, hosted) con xong đúng lúc
+    # communicate quá hạn nên kill() thành no-op, returncode=0 dù QuaHan vẫn ném, assert returncode != 0 đỏ oan.
+    # Con ngủ xác định thì quá hạn chắc chắn khi nó còn treo: bị giết thật, returncode != 0 (POSIX -9, Windows 1).
+    ghi_popen = GM.subprocess.Popen
+
+    def ngu(*_a, **k):
+        return ghi_popen([sys.executable, '-c', 'import time; time.sleep(30)'], **k)
+    monkeypatch.setattr(GM.subprocess, 'Popen', ngu)
+    monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.3)
     with pytest.raises(GM.QuaHan, match='quá 0.3 giây'):
-        GM.trang_dau_pdf(_pdf_trang(3000))
+        GM.trang_dau_pdf(_pdf_anh())
     assert len(popen) == 1 and popen[0].returncode is not None and popen[0].returncode != 0
     assert len(thu_muc_tam) == 1 and not thu_muc_tam[0].exists()      # thư mục tạm của tiến trình con đã xóa dù nó bị giết
     monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.05)              # phiếu kê thửa: quá hạn thành LoiPhieu 422 cho tuyến
     with pytest.raises(PK.LoiPhieu) as e:
         GM.anh_trang_phieu(_pdf_anh())
     assert (e.value.ma, e.value.trang_thai) == (GM.TIMEOUT_CODE, 422)
-    assert all(p.returncode is not None for p in popen) and not any(d.exists() for d in thu_muc_tam)
+    assert len(popen) == 2 and all(p.returncode is not None and p.returncode != 0 for p in popen)
+    assert not any(d.exists() for d in thu_muc_tam)
 
 
 def test_pdf_bom_vuot_tran_bo_nho(monkeypatch):
