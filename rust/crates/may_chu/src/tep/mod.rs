@@ -334,6 +334,17 @@ pub(crate) fn dau_ten_file(ten: &str, cach: &str) -> String {
     )
 }
 
+/// Như `dau_ten_file` nhưng tên toàn ký tự bị lọc thì `filename` là `du_phong` thay vì `tai_ve`
+/// (tải đơn/thông báo `Don_dang_ky.*`/`Thong_bao.*` — `dau_ten_file(..., fallback)` bản Python, #1033).
+pub(crate) fn dau_ten_file_du_phong(ten: &str, cach: &str, du_phong: &str) -> String {
+    let ascii = loi::chu::ten_ascii(ten);
+    format!(
+        "{cach}; filename=\"{}\"; filename*=UTF-8''{}",
+        if ascii.is_empty() { du_phong } else { &ascii },
+        quote(ten, b"/")
+    )
+}
+
 /// Response(bytes, media_type=…) của tệp: thân là cả tệp, content-length = số byte.
 fn response_tep(tep: std::fs::File, kieu: &str) -> Kq<TraTep> {
     let co = tep.metadata().map_err(|_| Loi::Nhuong("không đọc được tệp"))?.len();

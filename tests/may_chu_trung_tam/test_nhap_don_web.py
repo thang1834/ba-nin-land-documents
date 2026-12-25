@@ -119,7 +119,7 @@ def test_word_nhieu_thua(may_khach, xem, dia_ban):
     than = _don(mau='nnN', cac_thua=[{'thua': str(i), 'to': '5', 'dien_tich': '500', 'loai_dat': 'LUC'} for i in range(1, 4)])
     r = may_khach.post(_url(dia_ban, 'word'), headers=xem, json=than)
     assert r.status_code == 200, r.text
-    assert r.headers['content-type'].startswith('application/vnd.openxmlformats') and "filename*=utf-8''" in r.headers['content-disposition']
+    assert r.headers['content-type'].startswith('application/vnd.openxmlformats') and "filename*=UTF-8''" in r.headers['content-disposition']
     xml = zipfile.ZipFile(io.BytesIO(r.content)).read('word/document.xml').decode('utf-8')
     assert 'NGUYỄN VĂN THỬ' in xml and 'Ủy ban nhân dân xã Quế Thử' in xml and '{{' not in xml
 
