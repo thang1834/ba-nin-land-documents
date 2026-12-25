@@ -2,10 +2,10 @@
    trang (trước là CSS chèn vào <head> trang cha của iframe, V:640–656). Phần tử do Leaflet dựng nên không dùng CSS scoped. */
 .gtdd-ban-do .leaflet-bar {
   background: var(--gtdd-nen-kinh) !important; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--gtdd-vien-kinh) !important; border-radius: var(--gtdd-bo-goc-lon) !important;
+  border: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh) !important; border-radius: var(--gtdd-bo-goc-lon) !important;
   box-shadow: var(--gtdd-bong-noi) !important; overflow: hidden;
 }
-.gtdd-ban-do .leaflet-bar a { background: transparent !important; border-bottom: 1px solid color-mix(in srgb, var(--gtdd-chu-ban-do) 10%, transparent) !important; color: var(--gtdd-chu-ban-do) !important;
+.gtdd-ban-do .leaflet-bar a { background: transparent !important; border-bottom: var(--gtdd-khoang-1) solid color-mix(in srgb, var(--gtdd-chu-ban-do) 10%, transparent) !important; color: var(--gtdd-chu-ban-do) !important;
   display: flex !important; align-items: center; justify-content: center; width: 30px; height: 30px; text-decoration: none !important; }
 .gtdd-ban-do .leaflet-bar a:last-child { border-bottom: none !important; }
 .gtdd-ban-do .leaflet-bar a:hover { background: var(--gtdd-nen-re-kinh) !important; }
@@ -23,7 +23,7 @@
   align-items: flex-end; gap: var(--gtdd-khoang-8); }
 /* nền kính đặc .88 (14/12/2026 Walter: tên trong dropdown tìm mờ trên ảnh vệ tinh — .55 cũ chữ phụ chìm) */
 .gtdd-ban-do .kinh { background: var(--gtdd-nen-kinh); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--gtdd-vien-kinh); border-radius: var(--gtdd-bo-goc-lon); box-shadow: var(--gtdd-bong-noi); }
+  border: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh); border-radius: var(--gtdd-bo-goc-lon); box-shadow: var(--gtdd-bong-noi); }
 .gtdd-ban-do .bdk .thanh { display: flex; align-items: center; gap: var(--gtdd-khoang-10); }
 .gtdd-ban-do .bdk .tim { position: relative; width: 270px; height: 38px; border-radius: var(--gtdd-bo-goc-tim); }   /* đủ chữ đệm (T6-205) */
 .gtdd-ban-do .bdk .tim input[type="text"] { width: 100%; height: 100%; box-sizing: border-box; padding: 0 var(--gtdd-khoang-38) 0 var(--gtdd-khoang-14); border: none;
@@ -35,7 +35,7 @@
 .gtdd-ban-do .bdk .nut-tron { transition: background-color var(--gtdd-thoi-luong-nhanh); }
 .gtdd-ban-do .bdk .nut-tron:hover { background: var(--gtdd-nen-re-kinh); }
 /* ô tìm bản đồ bỏ outline của input (nằm trong khung viên thuốc): vòng tiêu điểm vẽ quanh cả khung */
-.gtdd-ban-do .bdk .tim:focus-within { outline: 2px solid var(--gtdd-chinh); outline-offset: 2px; }
+.gtdd-ban-do .bdk .tim:focus-within { outline: var(--gtdd-khoang-2) solid var(--gtdd-chinh); outline-offset: var(--gtdd-khoang-2); }
 .gtdd-ban-do .bdk .nut-tron.bat { background: var(--gtdd-nen-bat); }
 .gtdd-ban-do .bdk svg { width: 18px; height: 18px; fill: none; stroke: var(--gtdd-chu-ban-do); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .gtdd-ban-do .bdk .bang { padding: var(--gtdd-khoang-8) var(--gtdd-khoang-12) var(--gtdd-khoang-10); width: 232px; display: none; }
@@ -44,7 +44,7 @@
 .gtdd-ban-do .lbd, .gtdd-ban-do .lop { position: relative; }
 .gtdd-ban-do .lbd-hop, .gtdd-ban-do .lop-hop { display: none; position: absolute; left: var(--gtdd-khoang-40); top: 0; white-space: nowrap; padding: var(--gtdd-khoang-8); gap: var(--gtdd-khoang-8);
   background: var(--gtdd-nen-kinh); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--gtdd-vien-kinh); border-radius: var(--gtdd-bo-goc-lon); box-shadow: var(--gtdd-bong-noi);
+  border: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh); border-radius: var(--gtdd-bo-goc-lon); box-shadow: var(--gtdd-bong-noi);
   font: 12px/1.35 "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); }
 .gtdd-ban-do .lbd-hop.mo { display: flex; }
 .gtdd-ban-do .lop-hop.mo { display: block; }
@@ -59,16 +59,16 @@
 .gtdd-ban-do .lop-dong .ten { flex: 1; font-weight: 600; }
 .gtdd-ban-do .lop-dong .dem { color: var(--gtdd-bieu-tuong); }
 .gtdd-ban-do .lop-hop .hang { display: flex; gap: var(--gtdd-khoang-6); align-items: center; padding: var(--gtdd-khoang-3) 0; }
-.gtdd-ban-do .lop-hop hr { border: none; border-top: 1px solid color-mix(in srgb, var(--gtdd-chu-ban-do) 14%, transparent); margin: var(--gtdd-khoang-6) 0; }
+.gtdd-ban-do .lop-hop hr { border: none; border-top: var(--gtdd-khoang-1) solid color-mix(in srgb, var(--gtdd-chu-ban-do) 14%, transparent); margin: var(--gtdd-khoang-6) 0; }
 .gtdd-ban-do .lbd-muc { width: 76px; text-align: center; font: 12px/1.2 "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); cursor: pointer; white-space: normal; }
-.gtdd-ban-do .lbd-anh { width: 72px; height: 52px; margin: 0 auto var(--gtdd-khoang-4); border-radius: var(--gtdd-bo-goc); border: 2px solid transparent;
+.gtdd-ban-do .lbd-anh { width: 72px; height: 52px; margin: 0 auto var(--gtdd-khoang-4); border-radius: var(--gtdd-bo-goc); border: var(--gtdd-khoang-2) solid transparent;
   background: var(--gtdd-nen-phu) center/cover no-repeat; }
 .gtdd-ban-do .lbd-anh img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: var(--gtdd-bo-goc-nho); }
 .gtdd-ban-do .lbd-muc:hover .lbd-anh { border-color: color-mix(in srgb, var(--gtdd-chu-ban-do) 35%, transparent); }
 .gtdd-ban-do .lbd-muc.chon .lbd-anh { border-color: var(--gtdd-chu-ban-do); }
 .gtdd-ban-do .lbd-muc.chon { color: var(--gtdd-chu-ban-do); font-weight: 600; }
 .gtdd-ban-do .bdk select, .gtdd-ban-do .bdk input[type=text] {
-  width: 100%; box-sizing: border-box; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6); border-radius: var(--gtdd-bo-goc); border: 1px solid color-mix(in srgb, var(--gtdd-chu-ban-do) 22%, transparent);
+  width: 100%; box-sizing: border-box; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6); border-radius: var(--gtdd-bo-goc); border: var(--gtdd-khoang-1) solid color-mix(in srgb, var(--gtdd-chu-ban-do) 22%, transparent);
   background: var(--gtdd-nen-kinh); color: var(--gtdd-chu-ban-do); font: inherit;
 }
 .gtdd-ban-do .bdk .hang { display: flex; gap: var(--gtdd-khoang-6); align-items: center; }
@@ -147,7 +147,7 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 
 .dark .gtdd-ban-do .leaflet-popup-content-wrapper,
 .dark .gtdd-ban-do .leaflet-popup-tip {
   background: var(--gtdd-nen-kinh); color: var(--gtdd-chu-ban-do);
-  border: 1px solid var(--gtdd-vien-kinh); box-shadow: var(--gtdd-bong-noi);
+  border: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh); box-shadow: var(--gtdd-bong-noi);
 }
 .dark .gtdd-ban-do .leaflet-tooltip::before { border-top-color: var(--gtdd-nen-kinh); border-bottom-color: var(--gtdd-nen-kinh); }
 .dark .gtdd-ban-do .leaflet-control-attribution {

@@ -203,13 +203,13 @@ describe('token bóng/thời lượng/chạm + focus-visible (#1049 còn lại)'
     expect(ngoaiIn).not.toContain('box-shadow: 0 -4px 16px')
     expect(ngoaiIn).not.toContain('.lop-dong .mat { width: 36px')
     expect(ngoaiIn).toContain('.lop-dong .mat { width: var(--gtdd-cham-toi-thieu); height: var(--gtdd-cham-toi-thieu); }')
-    expect(ngoaiIn).toContain('.bdk .tim:focus-within { outline: 2px solid var(--gtdd-chinh); outline-offset: 2px; }')
+    expect(ngoaiIn).toContain('.bdk .tim:focus-within { outline: var(--gtdd-khoang-2) solid var(--gtdd-chinh); outline-offset: var(--gtdd-khoang-2); }')
   })
 
   it('main.css có focus-visible toàn cục (lớp base) và touch coarse tối thiểu 40 px', () => {
     expect(mainCss).toContain('@layer base')
     expect(mainCss).toContain(':where(button, a, input, select, textarea, [tabindex]):focus-visible')
-    expect(mainCss).toContain('outline: 2px solid var(--gtdd-chinh); outline-offset: 2px;')
+    expect(mainCss).toContain('outline: var(--gtdd-khoang-2) solid var(--gtdd-chinh); outline-offset: var(--gtdd-khoang-2);')
     const khoiCham = mainCss.split('@media (pointer: coarse)')[1] ?? ''
     expect(khoiCham).toContain('min-height: var(--gtdd-cham-toi-thieu);')
     expect(khoiCham).toContain('[type="checkbox"]')
@@ -493,7 +493,7 @@ describe('bo góc cỡ còn lại + màu trắng/đen/mờ theo token (#1049 đ�
       ['src', 'pages', 'nhap_don.vue'],
     ]) expect(doc(...phan)).toContain('background: var(--gtdd-nen-giay);')
     const chamAnh = doc('src', 'components', 'tiep_nhan', 'ChamAnh.vue')
-    expect(chamAnh).toContain('border: 2px solid var(--gtdd-anh-vien-cham); box-shadow: var(--gtdd-anh-bong-cham);')
+    expect(chamAnh).toContain('border: var(--gtdd-khoang-2) solid var(--gtdd-anh-vien-cham); box-shadow: var(--gtdd-anh-bong-cham);')
   })
 })
 
@@ -1023,7 +1023,7 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token;
     // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
-      '1': 7, '2': 22, '4': 47, '6': 46, '8': 64, '10': 33, '12': 28, '16': 17,
+      '1': 82, '2': 33, '4': 48, '6': 46, '8': 64, '10': 33, '12': 28, '16': 17,
       '0-5-rem': 1, '0-75-rem': 2, '1-rem': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
@@ -1067,8 +1067,8 @@ describe('khoảng margin px theo token (#1049 đợt 19)', () => {
     // token mới đợt 19: 3/5/7/14px mỗi giá trị 1 chỗ, âm 4/18px 1 chỗ,
     // âm 6/13/22px 2 chỗ; phần còn lại tái dùng token đợt 18.
     const choDung: Record<string, number> = {
-      '3': 12, '5': 22, '7': 3, '14': 7,
-      'am-4': 5, 'am-6': 2, 'am-13': 2, 'am-18': 2, 'am-22': 2,
+      '3': 14, '5': 23, '7': 3, '14': 7,
+      'am-4': 6, 'am-6': 2, 'am-13': 2, 'am-18': 2, 'am-22': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-khoang-${phan})`
@@ -1158,5 +1158,28 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
       const lop = `var(--gtdd-${phan})`
       expect(noiDung.split(lop).length - 1, lop).toBe(so)
     }
+  })
+})
+
+// Lát tiếp #1049 đợt 22 (26/12/2026): toàn bộ độ dày px trong khai báo
+// border/border-top/right/bottom/left/border-width/outline/outline-offset
+// còn lại sang thang --gtdd-khoang-* đúng giá trị cũ (thêm token 1.5px);
+// viền 0/none, bo góc và mm in ấn giữ nguyên. Số lượt dùng token đợt 18/19
+// ở trên đã cộng phần viền tái dùng (1: +75, 2: +11, 3: +2, 4/5/âm-4: +1).
+describe('độ dày viền + outline theo token (#1049 đợt 22)', () => {
+  it('token đợt 22 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    expect(mainCss).toContain('--gtdd-khoang-1-5: 1.5px;')
+    expect(mainCss.split('--gtdd-khoang-1-5:').length - 1).toBe(1)
+  })
+
+  it('toàn bộ src không còn độ dày viền/outline px literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    expect(noiDung).not.toMatch(/\b(?:border(?:-(?:top|right|bottom|left|width))?|outline(?:-offset)?)\s*:[^;}{"']*-?\d+(?:\.\d+)?px/)
+    // 84 khai báo (29 file) = 93 lượt dùng: 1px 75, 2px 11, 1.5/3px 2,
+    // 4/5/âm-4px 1; token 1-5 là token mới duy nhất của đợt 22.
+    expect(noiDung.split('var(--gtdd-khoang-1-5)').length - 1).toBe(2)
   })
 })

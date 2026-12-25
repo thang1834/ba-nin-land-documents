@@ -618,8 +618,8 @@ const mucDong = (d: DongBang) => {
 /* Kiểu sheet Excel như lưới thửa trang Nhập đơn (.gtdd-bang-thua): viền phải / dưới ở ô, viền trên / trái ở bảng → bo bốn góc. */
 .rs-luoi-khung { flex: 1 1 0; min-height: 0; overflow: auto; }
 .rs-luoi { table-layout: fixed; width: max-content; border-collapse: separate; border-spacing: 0; font-size: var(--gtdd-co-chu-13);
-  border: solid var(--gtdd-vien-luoi-dam); border-width: 1px 0 0 1px; border-radius: var(--gtdd-bo-goc); }
-.rs-luoi th, .rs-luoi td { border: solid var(--gtdd-vien-luoi); border-width: 0 1px 1px 0; }
+  border: solid var(--gtdd-vien-luoi-dam); border-width: var(--gtdd-khoang-1) 0 0 var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); }
+.rs-luoi th, .rs-luoi td { border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
 .rs-luoi tr > :last-child { border-right-color: var(--gtdd-vien-luoi-dam); }
 .rs-luoi tbody tr:last-child td { border-bottom-color: var(--gtdd-vien-luoi-dam); }
 .rs-luoi thead th:first-child { border-top-left-radius: 7px; }
@@ -641,10 +641,10 @@ const mucDong = (d: DongBang) => {
 .rs-luoi td.rs-da-sua { background: var(--gtdd-nen-o-da-sua); }
 .rs-luoi td.rs-canh { background: var(--gtdd-nen-o-canh); box-shadow: inset 0 0 0 1px var(--gtdd-vien-o-canh); }
 /* ô đã có người sửa (Lịch sử): góc phải trên có dấu xanh như ghi chú ô của Excel */
-.rs-luoi td.rs-nguoi-sua::after { content: ''; position: absolute; top: 0; right: 0; border: 4px solid; border-color: var(--gtdd-mau-nguoi-sua) var(--gtdd-mau-nguoi-sua) transparent transparent;
+.rs-luoi td.rs-nguoi-sua::after { content: ''; position: absolute; top: 0; right: 0; border: var(--gtdd-khoang-4) solid; border-color: var(--gtdd-mau-nguoi-sua) var(--gtdd-mau-nguoi-sua) transparent transparent;
   pointer-events: none; }
 /* ô "cần xem" theo RapidOCR (CN-8, cờ TO_O_CAN_XEM): góc trái dưới có dấu màu cảnh báo của chủ đề */
-.rs-luoi td.rs-can-xem::before { content: ''; position: absolute; left: 0; bottom: 0; border: 5px solid;
+.rs-luoi td.rs-can-xem::before { content: ''; position: absolute; left: 0; bottom: 0; border: var(--gtdd-khoang-5) solid;
   border-color: transparent transparent var(--ui-warning) var(--ui-warning); pointer-events: none; }
 .rs-luoi td.rs-o-dang { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
 .rs-luoi td.rs-se-dien { background: var(--gtdd-nen-o-se-dien); box-shadow: inset 0 0 0 1px var(--gtdd-vien-o-se-dien); }
@@ -671,13 +671,13 @@ const mucDong = (d: DongBang) => {
 .rs-luoi--keo-vung, .rs-luoi--keo-vung :deep(*) { user-select: none; }
 /* ô vuông kéo để chép (fill handle của Excel) ở góc phải dưới ô đang gõ */
 .rs-luoi .rs-nam { position: absolute; right: var(--gtdd-khoang-am-4); bottom: var(--gtdd-khoang-am-4); z-index: var(--gtdd-tang-luoi-nam); box-sizing: border-box; width: 9px; height: 9px;
-  border: 1.5px solid var(--gtdd-vien-nam-chep); background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }
+  border: var(--gtdd-khoang-1-5) solid var(--gtdd-vien-nam-chep); background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }
 .rs-luoi--dien, .rs-luoi--dien :deep(*) { cursor: crosshair !important; user-select: none; }
 /* kiểu Dọc: cột tên (cột Excel) ghim trái, đầu cột dòng hồ sơ ghim trên; dòng hồ sơ đang chọn tô xanh cả cột */
 .rs-luoi--doc .rs-ten { position: sticky; left: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0 var(--gtdd-khoang-6); background: var(--gtdd-nen-phu); font-weight: 500; font-size: var(--gtdd-co-chu-12);
   line-height: 1.2; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: inset -1px 0 0 var(--gtdd-vien-luoi-dam); }
 .rs-luoi--doc thead .rs-ten { z-index: var(--gtdd-tang-luoi-tieu-de-ghim); }
-.rs-luoi--doc tbody th { height: 32px; border: solid var(--gtdd-vien-luoi); border-width: 0 1px 1px 0; }
+.rs-luoi--doc tbody th { height: 32px; border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
 .rs-luoi--doc th.rs-dau-dong.rs-dong-chon { background: var(--gtdd-nen-dau-dong-chon); color: var(--gtdd-chu-dau-dong-chon); }
 .rs-luoi--doc td.rs-o-dong-chon { background: var(--gtdd-nen-dong-chon); }
 .rs-luoi--doc td.rs-o-dong-chon.rs-da-sua { background: var(--gtdd-nen-o-da-sua); }
