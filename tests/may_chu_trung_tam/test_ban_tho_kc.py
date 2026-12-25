@@ -196,8 +196,8 @@ def test_range_tren_tep_cua_bo(tho_kc, kho_bo):
 
 def test_doc_bo_dau_vao_la(tmp_path):
     ban = phat(tmp_path)
-    d = tmp_path / ban_tho.THU_MUC
-    hien_tai = d / ban_tho.TEN_HIEN_TAI
+    d = tmp_path / ban_tho.BUNDLE_DIR
+    hien_tai = d / ban_tho.CURRENT_NAME
     for nd, duoc in ((ban.encode() + b'\r\n', True), (b' \t' + ban.encode() + b'\x0b\x0c\n', True), (b'', False), (b'../' + ban.encode(), False),
                      (ban.upper().encode(), False), (b'\xff' + ban.encode(), False), (ban.encode() + b'\n' + ban.encode(), False),
                      (ban.encode() + b'/', False), ('１２３４５６７８９０１２'.encode(), False)):
@@ -232,7 +232,7 @@ def test_ten_trong_ke_la_thu_muc_hay_lien_ket_thi_khong_phat(tmp_path, monkeypat
     bi_mat.write_bytes(b'BI MAT')
     tep = {**TEP, 'lk.txt': b'BI MAT'}
     ban = phat(tmp_path, tep)
-    bo = tmp_path / ban_tho.THU_MUC / ban
+    bo = tmp_path / ban_tho.BUNDLE_DIR / ban
     assert ban_tho.doc_bo(str(tmp_path), ban) is not None
     (bo / 'lk.txt').unlink()
     (bo / 'lk.txt').mkdir()
