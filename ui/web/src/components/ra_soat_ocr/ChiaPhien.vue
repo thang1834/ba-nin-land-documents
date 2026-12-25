@@ -8,9 +8,10 @@ import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
-import { chiaDeu, demGiao, KHONG_GIAO, loiGiao, soPhanToiDa, tenPhan, thanGiao, type HoSoChia, type LanChia, type NguoiChia, type TongQuan } from './chia-gop'
+import { chiaDeu, demGiao, KHONG_GIAO, loiGiao, soPhanToiDa, thanGiao, type HoSoChia, type LanChia, type NguoiChia, type TongQuan } from './chia-gop'
 import { cauDangTai, moLienKetTai, type NguonChiaGop } from './chia-gop-nguon'
 
 const props = defineProps<{ phien: string; bang: string; nguon: NguonChiaGop }>()
@@ -40,7 +41,7 @@ async function nap() {
     chiaLai()
   } catch (e) {
     tq.value = null
-    loiNap.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách hồ sơ của bảng.'
+    loiNap.value = e instanceof LoiApi ? e.loi : chu('rscp.loi_nap')
   }
 }
 watch(mo, v => {
@@ -52,21 +53,23 @@ watch([phan, chiChua], chiaLai)
 
 const dem = computed(() => demGiao(hoSo.value, gan.value, phan.value))
 const loi = computed(() => loiGiao(phan.value, hoSo.value, gan.value))
-const luaChonPhan = computed(() => [{ label: 'Không giao', value: KHONG_GIAO },
-  ...Array.from({ length: phan.value }, (_, i) => ({ label: tenPhan(i), value: i }))])
+// nhãn Phần qua khóa rscp.phan (#1046); tên phần gửi máy chủ (thanGiao/tenPhan) giữ nguyên
+const luaChonPhan = computed(() => [{ label: chu('rscp.khong_giao'), value: KHONG_GIAO },
+  ...Array.from({ length: phan.value }, (_, i) => ({ label: chu('rscp.phan', { so: i + 1 }), value: i }))])
 
 // cột Phần không sắp: đổi phần ở một dòng không làm dòng nhảy chỗ
-const COT: Cot<HoSoChia>[] = [
-  { khoa: 'ma', nhan: 'Mã hồ sơ' },
-  { khoa: 'so_dong', nhan: 'Số dòng', so: true },
-  { khoa: 'chua', nhan: 'Chưa kiểm', so: true },
-  { khoa: 'nguoi', nhan: 'Phần', khongSap: true },
-]
-const COT_LAN: Cot<LanChia>[] = [
-  { khoa: 'luc', nhan: 'Lúc chia' },
-  { khoa: 'nguoi', nhan: 'Các phần', lop: 'whitespace-normal', giaTri: c => c.nguoi.map(n => n.ten).join(', ') },
+// computed để nhãn cột vẽ lại khi đổi ngôn ngữ (#1046)
+const COT = computed<Cot<HoSoChia>[]>(() => [
+  { khoa: 'ma', nhan: chu('rscp.cot_ma') },
+  { khoa: 'so_dong', nhan: chu('rscp.cot_so_dong'), so: true },
+  { khoa: 'chua', nhan: chu('rscp.cot_chua'), so: true },
+  { khoa: 'nguoi', nhan: chu('rscp.cot_phan'), khongSap: true },
+])
+const COT_LAN = computed<Cot<LanChia>[]>(() => [
+  { khoa: 'luc', nhan: chu('rscp.cot_luc') },
+  { khoa: 'nguoi', nhan: chu('rscp.cot_cac_phan'), lop: 'whitespace-normal', giaTri: c => c.nguoi.map(n => n.ten).join(', ') },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
-]
+])
 
 const chia = useHanhDong(async () => {
   if (!tq.value || loi.value) return
@@ -82,17 +85,17 @@ const taiZip = useHanhDong(async (lan: LanChia, n: NguoiChia) => {
   try {
     const v = await props.nguon.taiZip(lan, n)
     moLienKetTai(v.url, v.ten)
-    const [cau, giay] = cauDangTai(v.ten, v.co, 'Tải ZIP')
+    const [cau, giay] = cauDangTai(v.ten, v.co, chu('rscp.tai_zip'))
     thongBao(cau, 'success', giay)
   } finally {
     dangTaiZip.value = ''
   }
 })
-const menuZip = (lan: LanChia) => [lan.nguoi.map(n => ({ label: `${n.ten} — ${n.so_ho_so} hồ sơ`, icon: bieuTuong('tai'), onSelect: () => { void taiZip.chay(lan, n) } }))]
+const menuZip = (lan: LanChia) => [lan.nguoi.map(n => ({ label: chu('rscp.menu_zip', { ten: n.ten, so: n.so_ho_so }), icon: bieuTuong('tai'), onSelect: () => { void taiZip.chay(lan, n) } }))]
 </script>
 
 <template>
-  <UModal v-model:open="mo" :title="`Chia phiên ${phien}`" :ui="{ content: 'max-w-4xl' }">
+  <UModal v-model:open="mo" :title="chu('rscp.tieu_de', { phien })" :ui="{ content: 'max-w-4xl' }">
     <template #body>
       <div class="flex flex-col gap-4">
         <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
@@ -100,40 +103,40 @@ const menuZip = (lan: LanChia) => [lan.nguoi.map(n => ({ label: `${n.ten} — ${
           <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="c" />
           <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
             <div class="flex items-center gap-2">
-              <span class="text-sm font-medium">Chia thành</span>
-              <UInputNumber v-model="soPhan" :min="1" :max="toiDa" class="w-28" aria-label="Số phần" />
-              <span class="text-sm font-medium">phần</span>
+              <span class="text-sm font-medium">{{ chu('rscp.chia_thanh') }}</span>
+              <UInputNumber v-model="soPhan" :min="1" :max="toiDa" class="w-28" :aria-label="chu('rscp.so_phan')" />
+              <span class="text-sm font-medium">{{ chu('rscp.phan_don_vi') }}</span>
             </div>
-            <UTooltip :text="coChua ? '' : 'Phiên không còn dòng Chưa kiểm nào'" :disabled="coChua">
-              <USwitch v-model="chiChua" :disabled="!coChua" label="Chỉ giao hồ sơ còn dòng Chưa kiểm" />
+            <UTooltip :text="coChua ? '' : chu('rscp.khong_con_chua')" :disabled="coChua">
+              <USwitch v-model="chiChua" :disabled="!coChua" :label="chu('rscp.chi_chua')" />
             </UTooltip>
-            <UButton label="Chia đều lại" :icon="bieuTuong('autorenew')" color="neutral" variant="ghost" size="sm" @click="chiaLai" />
+            <UButton :label="chu('rscp.chia_deu_lai')" :icon="bieuTuong('autorenew')" color="neutral" variant="ghost" size="sm" @click="chiaLai" />
           </div>
           <div class="flex flex-wrap gap-2">
             <UBadge v-for="(d, i) in dem" :key="i" color="neutral" variant="subtle" class="rounded-full"
-                    :label="`${tenPhan(i)}: ${d.hoSo} hồ sơ · ${d.dong} dòng${d.chua ? ` · ${d.chua} chưa kiểm` : ''}`" />
+                    :label="chu('rscp.dem_phan', { ten: chu('rscp.phan', { so: i + 1 }), ho_so: d.hoSo, dong: d.dong, chua: d.chua ? chu('rscp.dem_chua', { chua: d.chua }) : '' })" />
           </div>
-          <BangDuLieu :cot="COT" :dong="hoSo" khoa-dong="ma" :cao="340" trong="Bảng chưa có hồ sơ nào.">
+          <BangDuLieu :cot="COT" :dong="hoSo" khoa-dong="ma" :cao="340" :trong="chu('rscp.bang_trong')">
             <template #o-ma="{ dong }"><span class="font-medium">{{ dong.ma }}</span></template>
             <template #o-nguoi="{ dong }">
               <USelect :model-value="gan[dong.ma] ?? KHONG_GIAO" :items="luaChonPhan" size="xs" class="w-32"
-                       :aria-label="`Phần của hồ sơ ${dong.ma}`" @update:model-value="(v: number) => (gan[dong.ma] = v)" />
+                       :aria-label="chu('rscp.aria_phan_ho_so', { ma: dong.ma })" @update:model-value="(v: number) => (gan[dong.ma] = v)" />
             </template>
           </BangDuLieu>
 
           <template v-if="tq.lan_chia.length">
-            <span class="text-sm font-medium">Các lần đã chia</span>
+            <span class="text-sm font-medium">{{ chu('rscp.cac_lan') }}</span>
             <BangDuLieu :cot="COT_LAN" :dong="tq.lan_chia" khoa-dong="id">
               <template #o-nguoi="{ dong }">
                 <div class="flex flex-wrap gap-1">
-                  <UBadge v-for="n in dong.nguoi" :key="n.ten" :label="`${n.ten}: ${n.so_ho_so} hồ sơ${n.gop ? ` · đã gộp ${n.gop}` : ''}`"
+                  <UBadge v-for="n in dong.nguoi" :key="n.ten" :label="chu('rscp.nhan_phan_gop', { ten: n.ten, so: n.so_ho_so, gop: n.gop ? chu('rscp.da_gop', { gop: n.gop }) : '' })"
                           :color="n.gop ? 'success' : 'neutral'" variant="subtle" />
                 </div>
               </template>
               <template #o-thao_tac="{ dong }">
                 <UDropdownMenu :items="menuZip(dong)" :content="{ align: 'end' }">
-                  <UButton label="Tải ZIP" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs"
-                           :loading="dangTaiZip.startsWith(`${dong.id}|`)" :aria-label="`Tải ZIP của lần chia ${dong.luc}`" />
+                  <UButton :label="chu('rscp.tai_zip')" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs"
+                           :loading="dangTaiZip.startsWith(`${dong.id}|`)" :aria-label="chu('rscp.aria_tai_zip', { luc: dong.luc })" />
                 </UDropdownMenu>
               </template>
             </BangDuLieu>
@@ -144,8 +147,8 @@ const menuZip = (lan: LanChia) => [lan.nguoi.map(n => ({ label: `${n.ten} — ${
     <template #footer>
       <div class="flex w-full items-center gap-2">
         <span class="min-w-0 flex-1 text-sm text-[var(--gtdd-chu-phu)]">{{ loi }}</span>
-        <UButton label="Hủy" color="neutral" variant="outline" @click="mo = false" />
-        <UButton label="Chia thành các phần" :icon="bieuTuong('call_split')" color="primary" :disabled="!tq || !!loi" :loading="chia.dang.value"
+        <UButton :label="chu('chung.huy')" color="neutral" variant="outline" @click="mo = false" />
+        <UButton :label="chu('rscp.chia_cac_phan')" :icon="bieuTuong('call_split')" color="primary" :disabled="!tq || !!loi" :loading="chia.dang.value"
                  @click="chia.chay()" />
       </div>
     </template>

@@ -18,6 +18,56 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 14 (#1046, 25/12/2026): hộp Chia phiên
+  Rà soát OCR (`ChiaPhien.vue` + hai câu chặn nút
+  Chia trong `chia-gop.ts` — tiêu đề, Chia thành/
+  Số phần, công tắc Chỉ giao hồ sơ còn dòng Chưa
+  kiểm, Chia đều lại, huy hiệu đếm phần, nhãn cột,
+  Các lần đã chia, menu/nút Tải ZIP) qua 29 khóa
+  `rscp.*` vi/en (Hủy dùng lại `chung.huy`); tiếng
+  Việt giữ nguyên từng chữ, tên phần gửi máy chủ
+  (`tenPhan`/`thanGiao`) và tên phần/câu máy chủ
+  trả giữ nguyên. README giữ 5361 (Vitest không
+  đếm). #1046 giữ mở (LuoiHoSo.vue, BaoCaoTrungTam.vue
+  còn chuỗi cứng; GopBang.vue đã xong ở đợt 15 dưới đây).
+
+- Token cỡ chữ px đợt 17 (#1049, 25/12/2026):
+  8 token thang `--gtdd-co-chu-*` (12/12.5/13/14/
+  15/16/20/26px) cho toàn bộ 82 chỗ cỡ chữ px
+  literal còn lại trong `ui/web/src` (79 chỗ
+  `font-size: …px` + 3 lớp `text-[…px]`, lớp
+  arbitrary ghi `text-[length:var(--gtdd-co-chu-…)]`
+  để Tailwind không hiểu thành màu chữ) — giá trị
+  nguyên trạng, không đổi hình/API; `font:`
+  shorthand (nhãn bản đồ, panel ảnh), cỡ em/rem
+  tương đối và cỡ mm in ấn giữ nguyên. Test khoá
+  ui-token +2, README giữ 5361. #1049 giữ mở.
+- Tên tiếng Anh đợt 116 (#1045, 25/12/2026):
+  `trung_tam/trien_khai/phat_hanh_android.py` —
+  định danh nội bộ sang tiếng Anh
+  (`PROJECT_ROOT`/`BUILT_APK`/`PLATFORM`, alias
+  `SERVER_PORT`/`run`/`run_rust`/`upload_release`,
+  tham số/biến `version`/`notes`/`released_at`/
+  `response_text`/`release_manifest`/`payload`/
+  `hasher`/`staged_apk`…, dest CLI
+  `host`/`key`/`notes`/`skip_build` ghim metavar
+  `may`/`KHOA`/`GHI_CHU`); selector ánh xạ riêng
+  file này sang `test_ban_app` +
+  `test_trien_khai_lenh_rust` (glob generic
+  `test_*phat_hanh_android*.py` không khớp file
+  nào), kèm ca khóa trong
+  `tests/test_chon_test_nhanh.py`. Tên file, hàm
+  `main`/`so_ban`/`dung`/`tao_ban_json`/
+  `dang_phat_dung`, cờ CLI
+  `--khoa`/`--ghi-chu`/`--khong-dung`/`--apk` +
+  `--help` từng byte, khóa `ban.json`
+  (`ban`/`tep`/`sha256`/`co`/`ghi_chu`/`luc`),
+  nền `android-apk`, tên APK
+  `BaNinQuet_<bản>.apk`, câu in/dừng, mã thoát
+  và hành vi dựng/chép/hỏi lại máy chủ giữ
+  nguyên. Không thêm/bớt test (chỉ thêm assert
+  vào test selector sẵn có; README giữ nguyên
+  số test).
 - Nâng `actions/cache` 4.3.0 → 6.1.0 trong
   `.github/workflows/arm64.yml` (#1454 Dependabot,
   25/12/2026; ghim SHA đầy đủ kèm chú thích phiên
@@ -130,7 +180,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   220px, quyền người dùng 200px; slideover thanh
   bên dùng lại `--gtdd-thanh-ben-rong` 280px) —
   giá trị nguyên trạng, không đổi hình/API, test
-  khoá ui-token +2, README giữ 5359. #1049 giữ mở.
+  khoá ui-token +2, README giữ 5360. #1049 giữ mở.
 - Sửa test đỏ Kiểm tổng #758 (25/12/2026):
   `test_lam_viec_rust_trung_python` lệch `su_kien` phần
   tử 0 — `doi_tuong_id` là varchar id việc dạng chuỗi,
@@ -148,7 +198,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   giữ nguyên từng chữ, giá trị gửi máy chủ
   (Nam/Nữ, Chưa kiểm/Đã kiểm/Loại bỏ), tên cột
   máy chủ trả, lý do xung đột và gợi ý ô D giữ
-  nguyên. README giữ 5359 (Vitest không đếm).
+  nguyên. README giữ 5360 (Vitest không đếm).
   #1046 giữ mở (LuoiHoSo.vue còn chuỗi cứng).
 - Thống nhất Content-Disposition qua `dau_ten_file`
   (#1033, 25/12/2026): còn 2 chỗ dựng header tự chế —
@@ -163,7 +213,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `tep::dau_ten_file_du_phong` (`nhap_don_giay::tai`,
   tách `loi::chu::ten_ascii`) và `don_in.rs` inline.
   Tên hiển thị/nội dung/quyền/cache giữ nguyên, test
-  khóa cập nhật trong test sẵn có, README giữ 5359.
+  khóa cập nhật trong test sẵn có, README giữ 5360.
   #1033 giữ mở phần `--no-sandbox` chờ Walter.
 - Token chiều cao tối thiểu đợt 15 (#1049,
   25/12/2026): 16 token `--gtdd-*-cao-toi-thieu` cho
@@ -206,7 +256,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   (`can`/`ngoai`/`ho_so`), tên sheet/cột, tên file
   tạm (`vao.xlsx`/`qc.json`/`ra.xlsx`), tiền tố thư
   mục tạm, câu in ra, mã thoát và hành vi so từng ô
-  với bản Python giữ nguyên. README giữ 5359 test
+  với bản Python giữ nguyên. README giữ 5360 test
   (không thêm/bớt test).
 - Flake connection reset đường may_khach (#1140, họ
   #1139/#1192, 25/12/2026): `_Duong.handle_request`

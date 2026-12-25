@@ -73,18 +73,18 @@
 }
 .gtdd-ban-do .bdk .hang { display: flex; gap: 6px; align-items: center; }
 .gtdd-ban-do .bdk .chip { display: inline-block; margin: 2px 2px 0 0; padding: 1px 8px; border-radius: var(--gtdd-bo-goc-10); color: var(--gtdd-chu-tren-mau); cursor: pointer;
-  font-size: 12px; user-select: none; }
+  font-size: var(--gtdd-co-chu-12); user-select: none; }
 .gtdd-ban-do .bdk .chip.an { opacity: .3; text-decoration: line-through; }
-.gtdd-ban-do .bdk .tb { color: var(--gtdd-do-loi); font-weight: 600; min-height: var(--gtdd-thong-bao-ban-do-cao-toi-thieu); margin-top: 3px; font-size: 12px; max-width: var(--gtdd-nhan-ban-do-rong-toi-da); text-align: right; }
+.gtdd-ban-do .bdk .tb { color: var(--gtdd-do-loi); font-weight: 600; min-height: var(--gtdd-thong-bao-ban-do-cao-toi-thieu); margin-top: 3px; font-size: var(--gtdd-co-chu-12); max-width: var(--gtdd-nhan-ban-do-rong-toi-da); text-align: right; }
 .gtdd-ban-do .bdk .tb:not(:empty) { background: var(--gtdd-nen-kinh); border-radius: var(--gtdd-bo-goc); padding: 2px 8px; }
 /* danh sách tìm theo tên chủ (ô tìm gõ chữ): dưới ô tìm, tự cuộn */
 .gtdd-ban-do .bdk .ds-ten { background: var(--gtdd-nen-kinh-dac); width: 270px; max-height: var(--gtdd-ds-ten-ban-do-cao-toi-da); overflow-y: auto; padding: 4px; box-sizing: border-box; }
 .gtdd-ban-do .bdk .ds-ten[hidden] { display: none; }
-.gtdd-ban-do .bdk .ds-ten .ds-dau { padding: 2px 8px 4px; color: var(--gtdd-bieu-tuong); font-weight: 600; font-size: 12px; }
+.gtdd-ban-do .bdk .ds-ten .ds-dau { padding: 2px 8px 4px; color: var(--gtdd-bieu-tuong); font-weight: 600; font-size: var(--gtdd-co-chu-12); }
 .gtdd-ban-do .bdk .ds-ten .ds-dong { display: block; width: 100%; padding: 5px 8px; border: none; border-radius: var(--gtdd-bo-goc); background: transparent;
   text-align: left; cursor: pointer; font: inherit; color: var(--gtdd-chu-ban-do); }
-.gtdd-ban-do .bdk .ds-ten .ds-dong b { display: block; font-size: 13px; font-weight: 600; }
-.gtdd-ban-do .bdk .ds-ten .ds-dong span { display: block; color: var(--gtdd-bieu-tuong); font-size: 12px; overflow-wrap: anywhere; }
+.gtdd-ban-do .bdk .ds-ten .ds-dong b { display: block; font-size: var(--gtdd-co-chu-13); font-weight: 600; }
+.gtdd-ban-do .bdk .ds-ten .ds-dong span { display: block; color: var(--gtdd-bieu-tuong); font-size: var(--gtdd-co-chu-12); overflow-wrap: anywhere; }
 .gtdd-ban-do .bdk .ds-ten .ds-dong:hover { background: var(--gtdd-nen-re-kinh); }
 .gtdd-ban-do .bdk .ds-ten .ds-dong.chon { background: var(--gtdd-nen-bat); }
 .gtdd-ban-do .bdk .ds-ten .ds-dong.khong { opacity: .75; }
@@ -131,7 +131,7 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 
   .gtdd-ban-do .leaflet-bar a { width: var(--gtdd-cham-toi-thieu); height: var(--gtdd-cham-toi-thieu); }
   .gtdd-ban-do .bdk .nut-tron { width: var(--gtdd-cham-toi-thieu); height: var(--gtdd-cham-toi-thieu); }
   .gtdd-ban-do .bdk .tim { height: var(--gtdd-cham-toi-thieu); border-radius: var(--gtdd-bo-goc-tim-cham); }
-  .gtdd-ban-do .bdk .tim input[type="text"] { border-radius: var(--gtdd-bo-goc-tim-cham); font-size: 16px; }   /* 16 px: iOS không tự phóng to khi gõ */
+  .gtdd-ban-do .bdk .tim input[type="text"] { border-radius: var(--gtdd-bo-goc-tim-cham); font-size: var(--gtdd-co-chu-16); }   /* 16 px: iOS không tự phóng to khi gõ */
   .gtdd-ban-do .bdk .tim svg { top: 11px; }
   .gtdd-ban-do .lbd-hop, .gtdd-ban-do .lop-hop { left: 50px; }
   .gtdd-ban-do .lop-dong .mat { width: var(--gtdd-cham-toi-thieu); height: var(--gtdd-cham-toi-thieu); }

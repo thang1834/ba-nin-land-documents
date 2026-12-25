@@ -26,92 +26,94 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-GOC = Path(__file__).resolve().parents[2]
-if str(GOC) not in sys.path:
-    sys.path.insert(0, str(GOC))
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-from trung_tam.trien_khai.phat_hanh_app import CONG, chay, chay_rust, chep_len      # noqa: E402
-ANDROID = GOC / 'ba-nin-quet' / 'App' / 'Android'
-APK_DUNG = ANDROID / 'app' / 'build' / 'outputs' / 'apk' / 'release' / 'app-release.apk'
-NEN = 'android-apk'
+from trung_tam.trien_khai.phat_hanh_app import CONG as SERVER_PORT, chay as run, chay_rust as run_rust, chep_len as upload_release  # noqa: E402
+ANDROID = PROJECT_ROOT / 'ba-nin-quet' / 'App' / 'Android'
+BUILT_APK = ANDROID / 'app' / 'build' / 'outputs' / 'apk' / 'release' / 'app-release.apk'
+PLATFORM = 'android-apk'
 
 
 def so_ban():
     """versionName trong defaultConfig của app Android."""
-    chu = (ANDROID / 'app' / 'build.gradle.kts').read_text(encoding='utf-8')
-    return re.search(r'versionName\s*=\s*"([^"]+)"', chu).group(1)
+    gradle_text = (ANDROID / 'app' / 'build.gradle.kts').read_text(encoding='utf-8')
+    return re.search(r'versionName\s*=\s*"([^"]+)"', gradle_text).group(1)
 
 
 def dung():
     """assembleRelease; AGP chỉ ra app-release.apk khi có khóa ký (không có thì ra app-release-unsigned.apk)."""
     gradlew = ANDROID / ('gradlew.bat' if sys.platform == 'win32' else 'gradlew')
-    bat_dau = time.time()
-    chay([str(gradlew), 'assembleRelease'], cwd=ANDROID)
-    if not APK_DUNG.is_file() or APK_DUNG.stat().st_mtime < bat_dau:
+    started_at = time.time()
+    run([str(gradlew), 'assembleRelease'], cwd=ANDROID)
+    if not BUILT_APK.is_file() or BUILT_APK.stat().st_mtime < started_at:
         sys.exit('Dừng: dựng xong nhưng không ra APK đã ký — local.properties của app chưa khai banin.signing '
                  '(ba-nin-quet/App/Android/README.md)')
 
 
-def tao_ban_json(ban, apk, ghi_chu, luc=None):
+def tao_ban_json(version, apk, notes, released_at=None):
     """ban.json máy chủ đọc (trung_tam/routers/ban_app.py) cho APK `apk` (đã mang tên phát hành): APK không có chu_ky — máy Android tự
     kiểm chữ ký APK; có sha256 + co để app so sau khi tải và hiện cỡ trước khi tải."""
     apk = Path(apk)
-    bam = hashlib.sha256()
-    with apk.open('rb') as f:
-        for khuc in iter(lambda: f.read(1 << 20), b''):
-            bam.update(khuc)
-    luc = luc or datetime.now().astimezone()
-    return {'ban': ban, 'tep': apk.name, 'sha256': bam.hexdigest(), 'co': apk.stat().st_size, 'ghi_chu': ghi_chu,
-            'luc': luc.isoformat(timespec='seconds')}
+    hasher = hashlib.sha256()
+    with apk.open('rb') as apk_file:
+        for chunk in iter(lambda: apk_file.read(1 << 20), b''):
+            hasher.update(chunk)
+    released_at = released_at or datetime.now().astimezone()
+    return {'ban': version, 'tep': apk.name, 'sha256': hasher.hexdigest(), 'co': apk.stat().st_size, 'ghi_chu': notes,
+            'luc': released_at.isoformat(timespec='seconds')}
 
 
-def dang_phat_dung(tra, ban_json):
+def dang_phat_dung(response_text, release_manifest):
     """Máy chủ (tuyến hỏi bản mới, `?ban=0.0.0`) trả đúng bản, băm và cỡ vừa chép lên?"""
     try:
-        tt = json.loads(tra)
+        payload = json.loads(response_text)
     except ValueError:
         return False
-    return (isinstance(tt, dict) and tt.get('version') == ban_json['ban'] and tt.get('sha256') == ban_json['sha256']
-            and tt.get('size') == ban_json['co'] and str(tt.get('url', '')).endswith(f"/{ban_json['tep']}"))
+    return (isinstance(payload, dict) and payload.get('version') == release_manifest['ban']
+            and payload.get('sha256') == release_manifest['sha256'] and payload.get('size') == release_manifest['co']
+            and str(payload.get('url', '')).endswith(f"/{release_manifest['tep']}"))
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
-    ma = chay_rust('phat-hanh-android', argv)
-    if ma is not None:
-        sys.exit(ma)
-    p = argparse.ArgumentParser(prog='python trung_tam/trien_khai/phat_hanh_android.py',
+    exit_code = run_rust('phat-hanh-android', argv)
+    if exit_code is not None:
+        sys.exit(exit_code)
+    parser = argparse.ArgumentParser(prog='python trung_tam/trien_khai/phat_hanh_android.py',
                                 description='Dựng và đưa APK Bá Nin Quét lên máy chủ trung tâm (nút tải ở trang đầu)')
-    p.add_argument('may', help='<người>@<máy>, người đó sudo được không cần mật khẩu (máy Oracle: ubuntu@<IP>)')
-    p.add_argument('--khoa', required=True, help='file khóa SSH riêng (ví dụ .secrets/oracle_vps)')
-    p.add_argument('--ghi-chu', default='', help='một hai câu về bản này — app hiện trong hộp Có bản mới')
-    nhom = p.add_mutually_exclusive_group()
-    nhom.add_argument('--khong-dung', action='store_true', help='không dựng lại, dùng app-release.apk đã dựng')
-    nhom.add_argument('--apk', help='dùng APK đã ký này thay vì dựng')
-    a = p.parse_args(argv)
-    ban = so_ban()
-    if a.apk:
-        apk = Path(a.apk)
+    parser.add_argument('host', metavar='may', help='<người>@<máy>, người đó sudo được không cần mật khẩu (máy Oracle: ubuntu@<IP>)')
+    parser.add_argument('--khoa', dest='key', metavar='KHOA', required=True, help='file khóa SSH riêng (ví dụ .secrets/oracle_vps)')
+    parser.add_argument('--ghi-chu', dest='notes', metavar='GHI_CHU', default='', help='một hai câu về bản này — app hiện trong hộp Có bản mới')
+    source_group = parser.add_mutually_exclusive_group()
+    source_group.add_argument('--khong-dung', dest='skip_build', action='store_true', help='không dựng lại, dùng app-release.apk đã dựng')
+    source_group.add_argument('--apk', help='dùng APK đã ký này thay vì dựng')
+    args = parser.parse_args(argv)
+    version = so_ban()
+    if args.apk:
+        apk = Path(args.apk)
     else:
-        if not a.khong_dung:
+        if not args.skip_build:
             dung()
-        apk = APK_DUNG
+        apk = BUILT_APK
     if not apk.is_file():
         sys.exit(f'Dừng: không có APK {apk} — chạy lại không kèm --khong-dung')
-    ten = f'BaNinQuet_{ban}.apk'
-    with tempfile.TemporaryDirectory() as tam:
-        ban_sao = Path(tam) / ten
-        shutil.copyfile(apk, ban_sao)
-        ban_json = tao_ban_json(ban, ban_sao, a.ghi_chu.strip())
-        tra = chep_len(a.may, a.khoa, NEN, ban_sao, ban_json, f"curl -s 'http://127.0.0.1:{CONG}/api/v1/ban-app/{NEN}?ban=0.0.0'")
-    if not dang_phat_dung(tra, ban_json):
-        sys.exit(f'Dừng: đã chép {ten} lên nhưng máy chủ chưa phát nó — máy chủ chưa đặt TRUNG_TAM_BAN_APP '
+    release_name = f'BaNinQuet_{version}.apk'
+    with tempfile.TemporaryDirectory() as temp_dir:
+        staged_apk = Path(temp_dir) / release_name
+        shutil.copyfile(apk, staged_apk)
+        release_manifest = tao_ban_json(version, staged_apk, args.notes.strip())
+        response_text = upload_release(args.host, args.key, PLATFORM, staged_apk, release_manifest,
+                                       f"curl -s 'http://127.0.0.1:{SERVER_PORT}/api/v1/ban-app/{PLATFORM}?ban=0.0.0'")
+    if not dang_phat_dung(response_text, release_manifest):
+        sys.exit(f'Dừng: đã chép {release_name} lên nhưng máy chủ chưa phát nó — máy chủ chưa đặt TRUNG_TAM_BAN_APP '
                  '(chạy dua_len.py kèm --cai-dat <tên miền> một lần) hoặc đang chạy bản mã cũ')
-    print(f'Máy chủ đang phát {ten} — nút "Tải Bá Nin Quét (Android)" ở trang đầu tải bản này')
+    print(f'Máy chủ đang phát {release_name} — nút "Tải Bá Nin Quét (Android)" ở trang đầu tải bản này')
 
 
 if __name__ == '__main__':
     try:
         main()
-    except subprocess.CalledProcessError as e:
-        sys.exit(f'Dừng: lệnh {Path(str(e.cmd[0])).name} thoát mã {e.returncode}')
+    except subprocess.CalledProcessError as error:
+        sys.exit(f'Dừng: lệnh {Path(str(error.cmd[0])).name} thoát mã {error.returncode}')
