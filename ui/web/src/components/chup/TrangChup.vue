@@ -91,9 +91,9 @@ watch(() => web.canDangNhap, het => { if (het) tinhTrang.value = 'can_ma' })
       <USkeleton v-for="i in 3" :key="i" class="h-24 w-full" />
     </div>
     <UEmpty v-else-if="tinhTrang === 'can_ma'" :icon="bieuTuong('smartphone')" title="Quét mã trên máy tính"
-            description="Trang Tiếp nhận hoặc Nhập đơn → Ghép điện thoại, quét mã bằng camera." variant="naked" class="min-h-[60vh]" />
+            description="Trang Tiếp nhận hoặc Nhập đơn → Ghép điện thoại, quét mã bằng camera." variant="naked" class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu)]" />
     <UEmpty v-else-if="tinhTrang === 'loi'" :icon="bieuTuong('error')" title="Không mở được" :description="loi" variant="naked"
-            class="min-h-[60vh]" />
+            class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu)]" />
     <template v-else-if="diaBan !== null">
       <UTabs v-model="muc" :items="CAC_MUC" :content="false" class="w-full" />
       <MucHoSo v-if="muc === 'ho_so'" :dia-ban="diaBan" />
