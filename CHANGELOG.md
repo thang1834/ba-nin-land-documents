@@ -18,6 +18,10 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 20 (#1046, 26/12/2026): Quản trị địa
+  bàn — tab Quy đổi tờ (`TabQuyDoiTo.vue`) sang
+  36 khóa `qtqd.*` vi/en, tiếng Việt nguyên văn;
+  nhãn việc khai `viecKhai` còn tiếng Việt.
 - Tên tiếng Anh đợt 121 (#1045, 26/12/2026):
   `trung_tam/viec.py` — định danh nội bộ
   (alias module, hàm nội bộ, tham số/biến)
