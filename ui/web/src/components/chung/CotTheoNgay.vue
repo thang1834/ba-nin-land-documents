@@ -106,7 +106,7 @@ defineExpose({ goc, thu, datThu })
 </template>
 
 <style>
-.dl-cot { position: relative; flex: 0 0 var(--dl-rong, 250px); min-width: 0; border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
+.dl-cot { position: relative; flex: 0 0 var(--dl-rong, 250px); min-width: 0; border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .dl-cot.thu { flex-basis: 44px; }
 /* khe kéo đổi độ rộng cột: nằm trong khoảng hở 12 px giữa cột và khung bên cạnh */
 .dl-khe { position: absolute; top: 0; bottom: 0; right: var(--gtdd-khoang-am-12); width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
@@ -131,12 +131,12 @@ defineExpose({ goc, thu, datThu })
 .dl-mo .dl-ten { display: flex; align-items: baseline; gap: var(--gtdd-khoang-8); color: inherit; }
 .dl-ten strong { flex: 1 1 0; min-width: 0; }
 .dl-ten small { flex: none; }
-.dl-ten .dl-loai { padding: 0 var(--gtdd-khoang-6); border: 1px solid var(--gtdd-vien-ro); border-radius: var(--gtdd-bo-goc-vien); font-size: var(--gtdd-co-chu-12); color: var(--gtdd-bieu-tuong); }
+.dl-ten .dl-loai { padding: 0 var(--gtdd-khoang-6); border: var(--gtdd-khoang-1) solid var(--gtdd-vien-ro); border-radius: var(--gtdd-bo-goc-vien); font-size: var(--gtdd-co-chu-12); color: var(--gtdd-bieu-tuong); }
 .dl-mo small { font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); }
 .dl-khop em { font-style: normal; font-variant-numeric: tabular-nums; }
 .dl-cot .thieu { color: var(--gtdd-chu-canh); }
 .dl-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gtdd-khoang-2) var(--gtdd-khoang-8); min-height: var(--gtdd-dong-ngay-cao-toi-thieu); padding: var(--gtdd-khoang-4) var(--gtdd-khoang-8);
-  border-top: 1px solid var(--gtdd-thanh-ben-vien); font-size: var(--gtdd-co-chu-13); }
+  border-top: var(--gtdd-khoang-1) solid var(--gtdd-thanh-ben-vien); font-size: var(--gtdd-co-chu-13); }
 @media (max-width: 859px) {
   .dl-cot { flex: none; height: 300px; }
   .dl-cot.thu { height: 44px; }
