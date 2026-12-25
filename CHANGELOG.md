@@ -18,11 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
-- Sửa lệch ngày theo múi giờ máy chủ (Kiểm tổng #761, #1185, 26/12/2026):
-  `hom_nay`/`ngay` của nhập đơn và ngày mặc định bàn giao sổ/báo cáo lấy theo
-  giờ Việt Nam (`TN.hom_nay()`/`SS.GIO_VN`) thay `date.today()` — runner
-  GitHub-hosted chạy UTC nên 00–07h giờ Việt Nam lệch một ngày so với bản
-  Rust, đỏ 10 test so hai bản.
+- Sửa lệch ngày theo múi giờ máy chủ (Kiểm tổng #761/#763, #1185, 26/12/2026):
+  `hom_nay`/`ngay` của nhập đơn, ngày in trên đơn/thông báo (`core/don_dang_ky`
+  + ký bù, sổ đơn, tiến độ, báo cáo ngày) và ngày mặc định bàn giao sổ/báo cáo
+  lấy theo giờ Việt Nam thay `date.today()` — runner GitHub-hosted chạy UTC
+  nên 00–07h giờ Việt Nam lệch một ngày so với bản Rust, đỏ test so hai bản.
 
 
 - Tên tiếng Anh đợt 122 (#1045, 26/12/2026):

@@ -30,7 +30,7 @@ import sys
 import tempfile
 import time
 from copy import deepcopy
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from docx import Document
@@ -46,6 +46,11 @@ import loi_rust_tep
 from ocr import validate
 
 config = paths.config
+GIO_VN = timezone(timedelta(hours=7))   # ngày in trên đơn theo giờ Việt Nam, không theo múi giờ máy chủ (hosted UTC lệch 00–07h — Kiểm tổng #761/#763)
+
+
+def hom_nay():
+    return datetime.now(GIO_VN).date()
 
 # mã mẫu → (nhãn trên trang, khóa đường dẫn mẫu Word trong config)
 MAU = {'dat_o': ('Đất ở', 'WORD_DAT_O'), 'nn1': ('Nông nghiệp 1 thửa', 'WORD_NN_1_THUA'),
@@ -255,7 +260,7 @@ def _dat_giay_to(doc, giay_to):
 
 def _rust_mac_dinh(d):
     """Tham số (Kính gửi, địa danh, hôm nay) cho bản Rust: hai giá trị theo địa bàn chỉ lấy khi ô trống, như bản Python."""
-    return '' if d.get('kinh_gui') else kinh_gui_mac_dinh(), '' if d.get('dia_danh') else dia_danh_mac_dinh(), date.today()
+    return '' if d.get('kinh_gui') else kinh_gui_mac_dinh(), '' if d.get('dia_danh') else dia_danh_mac_dinh(), hom_nay()
 
 
 def _rust_o(d):
@@ -289,7 +294,7 @@ def tao_don(mau, d):
     if not tep.is_file():
         raise ValueError(f'Thiếu mẫu Word "{tep.name}" trong data/templates/word/')
     doc = Document(tep)
-    ngay = d.get('ngay') or date.today()
+    ngay = d.get('ngay') or hom_nay()
     dia_danh = _o(d.get('dia_danh') or dia_danh_mac_dinh(), CHO_NGAN)
     data = {'{{HO_TEN}}': _o(d.get('ho_ten'), CHO_TEN).upper(), '{{NAM_SINH}}': _nam_sinh(d.get('nam_sinh')) or CHO_NAM_SINH, '{{SO_CCCD}}': _o(d.get('cccd'), CHO_CCCD), '{{DIA_CHI_CHU}}': _o(d.get('dia_chi')),
             '{{DIEN_THOAI}}': _o(d.get('dien_thoai'), CHO_DIEN_THOAI), '{{EMAIL}}': _o(d.get('email'), CHO_EMAIL), '{{DIA_DANH}}': dia_danh,
@@ -685,7 +690,7 @@ def _tao_thong_bao(mau, d, tb, muc_tb):
     tb = tb or {}
     co, co_bang, gian, cach, tren_tieu_de, duoi_tieu_de = muc_tb
     b3 = _dw()
-    ngay = tb.get('ngay') or date.today()
+    ngay = tb.get('ngay') or hom_nay()
     dia_danh = _gon(d.get('dia_danh') or dia_danh_mac_dinh()) or CHO_NGAN
     cq1, cq2 = co_quan_xa(d.get('kinh_gui') or kinh_gui_mac_dinh())
     doc = Document()
