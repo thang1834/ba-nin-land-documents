@@ -1071,6 +1071,19 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    tên cột/bảng CSDL, đường dẫn cây tệp
    (`dot/<phiên>/phan_loai/…`), biến môi trường, câu
    lỗi/nhật ký và hành vi Bước 2 giữ nguyên.
+   Đợt 111 (25/12/2026): `trung_tam/viec_ton.py` — 8
+   alias import nội bộ sang tiếng Anh (`RUNNER`/
+   `WORKER`/`MODELS`/`REVIEW`/`BACKGROUND`/`INTAKE`/
+   `JOBS`/`SHEET_JOB_TYPE`; hằng/tham số/biến cục bộ
+   đã tiếng Anh từ trước); test việc tồn cập nhật
+   `viec_ton.WORKER`, selector glob
+   `test_*viec_ton*.py` đã khớp test riêng nên không
+   đổi. Tên file, hàm/hằng công khai (`tinh`,
+   `INTAKE_BACKLOG_DAYS`/`BACKGROUND_JOB_TYPES`/
+   `MAX_MY_JOBS`/`UNCONVERTED_STATUSES`), khóa JSON
+   thanh bên (`may_tho`/`viec`/`ton`…), tên cột/bảng
+   CSDL, câu tiếng Việt và hành vi đếm việc tồn giữ
+   nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

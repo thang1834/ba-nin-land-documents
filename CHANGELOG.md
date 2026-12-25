@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 111 (#1045, 25/12/2026):
+  `trung_tam/viec_ton.py` — 8 alias import nội bộ sang
+  tiếng Anh (`RUNNER`/`WORKER`/`MODELS`/`REVIEW`/
+  `BACKGROUND`/`INTAKE`/`JOBS`/`SHEET_JOB_TYPE`; hằng/
+  tham số/biến cục bộ của module đã tiếng Anh từ
+  trước); test việc tồn cập nhật `viec_ton.WORKER`,
+  selector glob `test_*viec_ton*.py` đã khớp test riêng
+  nên không đổi. Tên file, hàm/hằng công khai (`tinh`,
+  `INTAKE_BACKLOG_DAYS`/`BACKGROUND_JOB_TYPES`/
+  `MAX_MY_JOBS`/`UNCONVERTED_STATUSES`), khóa JSON
+  thanh bên (`may_tho`/`viec`/`ton`…), tên cột/bảng
+  CSDL, câu tiếng Việt và hành vi đếm việc tồn giữ
+  nguyên. #1045 giữ mở.
 - KT-1 so nội dung SSE `su-kien` ở chế độ `so` bằng dữ
   liệu tổng hợp (#1073, 25/12/2026): PR #1397 đã xây
   cách so `mot_lan` từng byte + đếm `kt1_so_ngay`
