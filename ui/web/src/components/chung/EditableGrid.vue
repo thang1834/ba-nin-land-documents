@@ -226,7 +226,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
 <style scoped>
 /* scroll-padding-top: ô nhận tiêu điểm bằng phím ↑ không nằm khuất dưới hàng tiêu đề dính (12/11/2026) */
 .gtdd-luoi__khung { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); scroll-padding-top: 36px; }
-.gtdd-o { display: block; width: 100%; min-width: 7rem; height: 33px; padding: 0 8px; background: transparent; border: 0; outline: 0;
+.gtdd-o { display: block; width: 100%; min-width: var(--gtdd-o-luoi-rong-toi-thieu); height: 33px; padding: 0 8px; background: transparent; border: 0; outline: 0;
   font: inherit; color: inherit; line-height: 33px; overflow: hidden; text-overflow: ellipsis; }
 .gtdd-o:focus { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); background: var(--gtdd-nen); }
 .gtdd-o--khoa { color: var(--gtdd-bieu-tuong); }
