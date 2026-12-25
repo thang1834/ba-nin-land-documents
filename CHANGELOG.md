@@ -38,8 +38,26 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `--khoa`/`--client`/`--tai-khoan-khac` + `--help`
   từng byte, phạm vi OAuth, đường token đích, lệnh
   ssh ghi token (root:banin 640), câu in/dừng, mã
-  thoát và hành vi so Gmail kho giữ nguyên. README
-  giữ 5359 test (không thêm/bớt test).
+  thoát và hành vi so Gmail kho giữ nguyên. Không
+  thêm/bớt test (README giữ nguyên số test).
+- Phủ Dependabot + quét bảo mật tuần cho vỏ
+  desktop `vo_app/` (#1347, 25/12/2026): trước
+  đây gói npm (`vo_app/`) và crate Tauri
+  (`vo_app/src-tauri/`) sót khỏi Dependabot
+  (chỉ `/ui/web` + `/rust`) lẫn workflow *Quét
+  bảo mật* (npm/cargo audit + Semgrep không
+  chạm `vo_app`). Nay Dependabot thêm npm
+  `/vo_app` + cargo `/vo_app/src-tauri` (monthly,
+  cooldown 7 ngày, nhóm riêng), quét tuần thêm
+  cargo audit `vo_app/src-tauri`, npm audit
+  `vo_app` mức cao, Semgrep thêm `vo_app/src`;
+  test khoá mới
+  `test_quet_va_dependabot_phu_vo_app`, README
+  5359 → 5360. Không đụng `kiem.yml` (cargo
+  deny vẫn chỉ `rust/`), không đổi code sản
+  phẩm/bản gói. #1347 giữ mở phần CodeQL
+  (PR #1407 parked, chỉ lịch tuần + trước
+  deploy theo chốt Walter).
 - Token bề rộng arbitrary đợt 16 (#1049,
   25/12/2026): 8 token mới cho toàn bộ 11 chỗ
   lớp `w-/max-w-/min-w-[literal]` còn lại trong
