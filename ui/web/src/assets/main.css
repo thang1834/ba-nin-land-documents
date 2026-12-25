@@ -157,6 +157,19 @@
   --gtdd-o-nhieu-nhap-don-cao-toi-thieu: 32px;
   --gtdd-thanh-nut-nhap-don-cao-toi-thieu: 36px;
   --gtdd-quan-tri-dau-cao-toi-thieu: 28px;
+  /* Bề rộng arbitrary Tailwind còn lại (#1049 đợt 16): hộp thoại 96vw, tuỳ chọn OCR
+     90vw, ô Hồ sơ/Dòng rà soát 22/28rem, ô tìm sổ theo dõi 18rem, danh sách khai báo
+     xã 250px, ô chủ phiếu kế thừa 220px, danh sách quyền 200px; slideover thanh bên
+     dùng lại --gtdd-thanh-ben-rong 280px sẵn có — giá trị chép nguyên trạng, một giá
+     trị hai chế độ. Thang Tailwind, calc theo % và flex/grid/text arbitrary giữ nguyên. */
+  --gtdd-hop-thoai-rong: 96vw;
+  --gtdd-tuy-chon-ocr-rong-toi-da: 90vw;
+  --gtdd-o-ho-so-ra-soat-rong-toi-da: 22rem;
+  --gtdd-o-dong-ra-soat-rong-toi-da: 28rem;
+  --gtdd-o-tim-so-theo-doi-rong-toi-thieu: 18rem;
+  --gtdd-ds-khai-bao-xa-rong-toi-thieu: 250px;
+  --gtdd-o-chu-phieu-ke-thua-rong-toi-thieu: 220px;
+  --gtdd-ds-quyen-nguoi-dung-rong-toi-thieu: 200px;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do

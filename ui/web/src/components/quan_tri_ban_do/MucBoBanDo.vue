@@ -294,7 +294,7 @@ async function xoaKhongRo() {
     </template>
 
     <!-- hộp File .dgn của bộ (27/11/2026 — trước là khối dưới trang): tải lên, bảng file / tờ, ba nút Đọc, tờ không rõ nguồn -->
-    <UModal v-model:open="moFile" :title="`File .dgn của bộ &quot;${boDang?.ten ?? ''}&quot;`" :ui="{ content: 'max-w-6xl w-[96vw]' }">
+    <UModal v-model:open="moFile" :title="`File .dgn của bộ &quot;${boDang?.ten ?? ''}&quot;`" :ui="{ content: 'max-w-6xl w-[var(--gtdd-hop-thoai-rong)]' }">
       <template #body>
         <div v-if="boDang && tq" class="flex flex-col gap-4">
           <HopThongBao v-if="dangDoc" muc="info" cau="Máy thợ đang đọc bản đồ — các nút mở lại khi đọc xong." />

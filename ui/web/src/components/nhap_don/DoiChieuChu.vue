@@ -101,7 +101,7 @@ const ghi = useHanhDong(async () => {
 </script>
 
 <template>
-  <UModal v-model:open="mo" title="Đối chiếu chủ" :ui="{ content: 'max-w-6xl w-[96vw]' }">
+  <UModal v-model:open="mo" title="Đối chiếu chủ" :ui="{ content: 'max-w-6xl w-[var(--gtdd-hop-thoai-rong)]' }">
     <template #body>
       <div class="flex flex-col gap-3">
         <p class="text-sm text-[var(--gtdd-chu-phu)]">

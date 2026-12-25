@@ -75,6 +75,20 @@ def test_quet_bao_mat_chi_lich_tuan_va_chay_tay():
     assert cfg["permissions"]["contents"] == "read"
 
 
+def test_quet_va_dependabot_phu_vo_app():
+    # #1347 (25/12/2026): vỏ desktop vo_app có gói npm + crate Tauri riêng,
+    # trước đây sót khỏi Dependabot lẫn quét bảo mật tuần. Thêm thư mục gói
+    # mới thì phủ cả hai cổng như dưới đây, đừng để sót lần nữa.
+    updates = _doc(".github/dependabot.yml")["updates"]
+    cap = {(u["package-ecosystem"], u["directory"]) for u in updates}
+    assert {("npm", "/ui/web"), ("npm", "/vo_app"),
+            ("cargo", "/rust"), ("cargo", "/vo_app/src-tauri")} <= cap
+    quet = (ROOT / ".github/workflows/quet-bao-mat.yml").read_text(encoding="utf-8")
+    assert "working-directory: vo_app/src-tauri" in quet  # cargo audit
+    assert "working-directory: vo_app\n" in quet  # npm audit
+    assert "vo_app/src" in quet  # Semgrep
+
+
 def test_moi_action_ghim_sha_day_du_kem_chu_thich_phien_ban():
     # BM-3 (b): thẻ (v7, v2...) trỏ lại được sang commit khác; SHA đầy đủ thì không.
     # Chú thích phiên bản để Dependabot (github-actions) nâng cả SHA lẫn chú thích.
