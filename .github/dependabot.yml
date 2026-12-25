@@ -29,6 +29,18 @@ updates:
       crates:
         patterns: ['*']
         update-types: ['minor', 'patch']
+  # Crate của vỏ desktop Tauri (#1347, 25/12/2026) — trước đây sót khỏi Dependabot
+  - package-ecosystem: cargo
+    directory: /vo_app/src-tauri
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      crates-vo-app:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
   - package-ecosystem: pip
     directory: /
     schedule:
@@ -49,5 +61,17 @@ updates:
     open-pull-requests-limit: 3
     groups:
       npm:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+  # Gói npm của vỏ desktop (#1347, 25/12/2026) — trước đây sót khỏi Dependabot
+  - package-ecosystem: npm
+    directory: /vo_app
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      npm-vo-app:
         patterns: ['*']
         update-types: ['minor', 'patch']

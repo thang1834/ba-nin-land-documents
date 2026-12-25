@@ -18,6 +18,34 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Phủ Dependabot + quét bảo mật tuần cho vỏ
+  desktop `vo_app/` (#1347, 25/12/2026): trước
+  đây gói npm (`vo_app/`) và crate Tauri
+  (`vo_app/src-tauri/`) sót khỏi Dependabot
+  (chỉ `/ui/web` + `/rust`) lẫn workflow *Quét
+  bảo mật* (npm/cargo audit + Semgrep không
+  chạm `vo_app`). Nay Dependabot thêm npm
+  `/vo_app` + cargo `/vo_app/src-tauri` (monthly,
+  cooldown 7 ngày, nhóm riêng), quét tuần thêm
+  cargo audit `vo_app/src-tauri`, npm audit
+  `vo_app` mức cao, Semgrep thêm `vo_app/src`;
+  test khoá mới
+  `test_quet_va_dependabot_phu_vo_app`, README
+  5359 → 5360. Không đụng `kiem.yml` (cargo
+  deny vẫn chỉ `rust/`), không đổi code sản
+  phẩm/bản gói. #1347 giữ mở phần CodeQL
+  (PR #1407 parked, chỉ lịch tuần + trước
+  deploy theo chốt Walter).
+- Token bề rộng arbitrary đợt 16 (#1049,
+  25/12/2026): 8 token mới cho toàn bộ 11 chỗ
+  lớp `w-/max-w-/min-w-[literal]` còn lại trong
+  `ui/web/src` (hộp thoại 96vw, tuỳ chọn OCR 90vw,
+  ô Hồ sơ/Dòng rà soát 22/28rem, ô tìm sổ theo dõi
+  18rem, khai báo xã 250px, ô chủ phiếu kế thừa
+  220px, quyền người dùng 200px; slideover thanh
+  bên dùng lại `--gtdd-thanh-ben-rong` 280px) —
+  giá trị nguyên trạng, không đổi hình/API, test
+  khoá ui-token +2, README giữ 5359. #1049 giữ mở.
 - Sửa test đỏ Kiểm tổng #758 (25/12/2026):
   `test_lam_viec_rust_trung_python` lệch `su_kien` phần
   tử 0 — `doi_tuong_id` là varchar id việc dạng chuỗi,
