@@ -4,9 +4,8 @@
 import type { PhimTrang } from '../../api/phim-trang'
 import { PHIM_KHUNG_ANH as KA, PHIM_RA_SOAT as KRS, PHIM_RA_SOAT_ANH as KH, PHIM_RA_SOAT_LUOI as KL } from '../../api/bang-phim'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { TRANG_THAI } from './ra-soat'
-
-export const NHOM_LUOI = 'Lưới (chế độ Bảng)', NHOM_ANH = 'Khung ảnh (cả khi đang gõ)', NHOM_ANH_BAM = 'Khung ảnh (bấm vào ảnh trước)'
 
 /** Việc của trang mà lệnh trong hộp Phím tắt / Ctrl K gọi được. `luu` = Lưu dòng (Form) hoặc Lưu cả hồ sơ (Bảng); `anh` = lệnh khung ảnh. */
 export interface ViecPhimTrangRs {
@@ -17,47 +16,47 @@ export interface ViecPhimTrangRs {
 /** Danh sách phím của trang theo chế độ (Form / Bảng) và kiểu lưới (Dọc / Ngang). */
 export function dsPhimRaSoat(laBang: boolean, doc: boolean, v: ViecPhimTrangRs): PhimTrang[] {
   const chung: PhimTrang[] = [
-    { nhan: laBang ? 'Lưu, Đã kiểm cả hồ sơ' : 'Lưu dòng', kbds: KRS.luu, luu: true, icon: bieuTuong('save'), chay: v.luu },
-    ...(laBang ? [] : [{ nhan: 'Lưu và sang dòng kế', kbds: KRS.luu_ke, chay: v.luuKe }]),
-    ...TRANG_THAI.map((t, i): PhimTrang => ({ nhan: laBang ? `${t} (dòng đang gõ)` : t, kbds: [KRS.tt1, KRS.tt2, KRS.tt3][i] })),
-    { nhan: 'Hồ sơ kế', kbds: KRS.ho_so_ke, chay: () => v.sangHoSo(1) },
-    { nhan: 'Hồ sơ trước', kbds: KRS.ho_so_truoc, chay: () => v.sangHoSo(-1) },
-    { nhan: laBang ? 'Chuyển sang Form' : 'Chuyển sang Bảng', kbds: KRS.doi_che_do, chay: v.doiCheDo, icon: bieuTuong(laBang ? 'edit_document' : 'table_chart') },
+    { nhan: laBang ? chu('rsph.luu_ca_ho_so') : chu('rsph.luu_dong'), kbds: KRS.luu, luu: true, icon: bieuTuong('save'), chay: v.luu },
+    ...(laBang ? [] : [{ nhan: chu('rsph.luu_ke'), kbds: KRS.luu_ke, chay: v.luuKe }]),
+    ...TRANG_THAI.map((t, i): PhimTrang => ({ nhan: laBang ? chu('rsph.dong_dang_go', { trang_thai: t }) : t, kbds: [KRS.tt1, KRS.tt2, KRS.tt3][i] })),
+    { nhan: chu('rsph.ho_so_ke'), kbds: KRS.ho_so_ke, chay: () => v.sangHoSo(1) },
+    { nhan: chu('rsph.ho_so_truoc'), kbds: KRS.ho_so_truoc, chay: () => v.sangHoSo(-1) },
+    { nhan: laBang ? chu('rsph.sang_form') : chu('rsph.sang_bang'), kbds: KRS.doi_che_do, chay: v.doiCheDo, icon: bieuTuong(laBang ? 'edit_document' : 'table_chart') },
   ]
   const bangPhim: PhimTrang[] = laBang ? [
-    { nhan: '＋ Thêm dòng (dòng đang mở)', kbds: KRS.them_dong, chay: v.themDong, icon: bieuTuong('add') },
-    { nhan: 'Đồng bộ thửa', kbds: KRS.dong_bo, chay: v.dongBo, icon: bieuTuong('swap_vert') },
+    { nhan: chu('rsph.them_dong'), kbds: KRS.them_dong, chay: v.themDong, icon: bieuTuong('add') },
+    { nhan: chu('rsph.dong_bo_thua'), kbds: KRS.dong_bo, chay: v.dongBo, icon: bieuTuong('swap_vert') },
     // 19/11/2026 kiểu Dọc: Enter / ↑ ↓ sang cột Excel kế, ← → sang dòng hồ sơ bên cạnh, Ctrl + D chép ô bên trái (dòng hồ sơ trước)
-    { nhan: doc ? 'Sang cột kế (hàng dưới)' : 'Xuống dòng', kbds: KL.xuong, nhom: NHOM_LUOI },
-    { nhan: doc ? 'Về cột trước (hàng trên)' : 'Lên dòng', kbds: KL.len, nhom: NHOM_LUOI },
-    { nhan: doc ? 'Sang dòng hồ sơ bên (con trỏ ở mép ô)' : 'Sang ô bên (con trỏ ở mép ô)', kbds: KL.ben, nhom: NHOM_LUOI },
-    { nhan: doc ? 'Chép ô bên trái' : 'Chép ô phía trên', kbds: KL.chep_ben, nhom: NHOM_LUOI },
-    { nhan: 'Dán khối ô từ Excel', kbds: KL.dan, nhom: NHOM_LUOI },
-    { nhan: 'Hoàn tác', kbds: KL.hoan_tac, nhom: NHOM_LUOI },
-    { nhan: 'Trả ô về giá trị lúc vào', kbds: KL.tra_o, nhom: NHOM_LUOI },
-    { nhan: 'Sửa tiếp (con trỏ về cuối ô)', kbds: KL.sua_tiep, nhom: NHOM_LUOI },
-    { nhan: 'Mở danh sách của ô chọn', kbds: KL.mo_ds, nhom: NHOM_LUOI },
-    { nhan: 'Ô đầu / ô cuối', kbds: KL.dau_cuoi, nhom: NHOM_LUOI },
-    { nhan: 'Chọn dòng đang gõ', kbds: KL.chon_dong, nhom: NHOM_LUOI },
-    { nhan: 'Chép các dòng đã chọn (dán vào Excel)', kbds: KL.chep_dong, nhom: NHOM_LUOI },
-    { nhan: 'Xóa các dòng đã chọn', kbds: KL.xoa_dong, nhom: NHOM_LUOI },
-  ] : [{ nhan: 'Sang ô kế', kbds: KRS.o_ke }]
+    { nhan: doc ? chu('rsph.sang_cot_ke') : chu('rsph.xuong_dong'), kbds: KL.xuong, nhom: chu('rsph.nhom_luoi') },
+    { nhan: doc ? chu('rsph.ve_cot_truoc') : chu('rsph.len_dong'), kbds: KL.len, nhom: chu('rsph.nhom_luoi') },
+    { nhan: doc ? chu('rsph.sang_dong_ben') : chu('rsph.sang_o_ben'), kbds: KL.ben, nhom: chu('rsph.nhom_luoi') },
+    { nhan: doc ? chu('rsph.chep_o_trai') : chu('rsph.chep_o_tren'), kbds: KL.chep_ben, nhom: chu('rsph.nhom_luoi') },
+    { nhan: chu('rsph.dan_excel'), kbds: KL.dan, nhom: chu('rsph.nhom_luoi') },
+    { nhan: chu('rsph.hoan_tac'), kbds: KL.hoan_tac, nhom: chu('rsph.nhom_luoi') },
+    { nhan: chu('rsph.tra_o'), kbds: KL.tra_o, nhom: chu('rsph.nhom_luoi') },
+    { nhan: chu('rsph.sua_tiep'), kbds: KL.sua_tiep, nhom: chu('rsph.nhom_luoi') },
+    { nhan: chu('rsph.mo_ds'), kbds: KL.mo_ds, nhom: chu('rsph.nhom_luoi') },
+    { nhan: chu('rsph.dau_cuoi'), kbds: KL.dau_cuoi, nhom: chu('rsph.nhom_luoi') },
+    { nhan: chu('rsph.chon_dong'), kbds: KL.chon_dong, nhom: chu('rsph.nhom_luoi') },
+    { nhan: chu('rsph.chep_dong'), kbds: KL.chep_dong, nhom: chu('rsph.nhom_luoi') },
+    { nhan: chu('rsph.xoa_dong'), kbds: KL.xoa_dong, nhom: chu('rsph.nhom_luoi') },
+  ] : [{ nhan: chu('rsph.o_ke'), kbds: KRS.o_ke }]
   const anhPhim: PhimTrang[] = [
-    { nhan: 'Trang ảnh kế', kbds: KH.ke, nhom: NHOM_ANH, chay: () => v.anh('next') },
-    { nhan: 'Trang ảnh trước', kbds: KH.truoc, nhom: NHOM_ANH, chay: () => v.anh('prev') },
-    { nhan: 'Phóng to / thu nhỏ', kbds: KH.phong, nhom: NHOM_ANH },
-    { nhan: 'Vừa khung', kbds: KH.vua, nhom: NHOM_ANH, chay: () => v.anh('fit') },
-    { nhan: 'Xoay ảnh', kbds: KH.xoay, nhom: NHOM_ANH, chay: () => v.anh('rot') },
+    { nhan: chu('rsph.trang_ke'), kbds: KH.ke, nhom: chu('rsph.nhom_anh'), chay: () => v.anh('next') },
+    { nhan: chu('rsph.trang_truoc'), kbds: KH.truoc, nhom: chu('rsph.nhom_anh'), chay: () => v.anh('prev') },
+    { nhan: chu('rsph.phong'), kbds: KH.phong, nhom: chu('rsph.nhom_anh') },
+    { nhan: chu('rsph.vua_khung'), kbds: KH.vua, nhom: chu('rsph.nhom_anh'), chay: () => v.anh('fit') },
+    { nhan: chu('rsph.xoay'), kbds: KH.xoay, nhom: chu('rsph.nhom_anh'), chay: () => v.anh('rot') },
     // 19/11/2026: phím khi đã bấm vào ảnh (ImageViewer) — trước chỉ ghi ở bảng của nút ? (đã bỏ)
-    { nhan: 'Trang ảnh trước / sau', kbds: KA.lat, nhom: NHOM_ANH_BAM },
-    { nhan: 'Trang ảnh trước / sau', kbds: KA.lat_trang, nhom: NHOM_ANH_BAM },
-    { nhan: 'Phóng quanh con trỏ (cả lăn chuột)', kbds: KA.phong, nhom: NHOM_ANH_BAM },
-    { nhan: 'Vừa khung', kbds: KA.vua, nhom: NHOM_ANH_BAM },
-    { nhan: 'Kích thước thật', kbds: KA.that, nhom: NHOM_ANH_BAM },
-    { nhan: 'Xoay 90°', kbds: KA.xoay, nhom: NHOM_ANH_BAM },
-    { nhan: 'Văn bản máy đọc của trang', kbds: KA.van_ban, nhom: NHOM_ANH_BAM },
-    { nhan: 'Mở rộng khung phủ cửa sổ (Esc thu)', kbds: KA.mo_rong, nhom: NHOM_ANH_BAM },
-    { nhan: 'Toàn màn hình', kbds: KA.toan_man, nhom: NHOM_ANH_BAM },
+    { nhan: chu('rsph.trang_truoc_sau'), kbds: KA.lat, nhom: chu('rsph.nhom_anh_bam') },
+    { nhan: chu('rsph.trang_truoc_sau'), kbds: KA.lat_trang, nhom: chu('rsph.nhom_anh_bam') },
+    { nhan: chu('rsph.phong_con_tro'), kbds: KA.phong, nhom: chu('rsph.nhom_anh_bam') },
+    { nhan: chu('rsph.vua_khung'), kbds: KA.vua, nhom: chu('rsph.nhom_anh_bam') },
+    { nhan: chu('rsph.kich_thuoc_that'), kbds: KA.that, nhom: chu('rsph.nhom_anh_bam') },
+    { nhan: chu('rsph.xoay_90'), kbds: KA.xoay, nhom: chu('rsph.nhom_anh_bam') },
+    { nhan: chu('rsph.van_ban_may_doc'), kbds: KA.van_ban, nhom: chu('rsph.nhom_anh_bam') },
+    { nhan: chu('rsph.mo_rong'), kbds: KA.mo_rong, nhom: chu('rsph.nhom_anh_bam') },
+    { nhan: chu('rsph.toan_man'), kbds: KA.toan_man, nhom: chu('rsph.nhom_anh_bam') },
   ]
   return [...chung, ...bangPhim, ...anhPhim]
 }
