@@ -1251,6 +1251,32 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `test_*don_phien*.py` không khớp file nào)
    kèm ca khóa trong
    `tests/test_chon_test_nhanh.py`.
+   Đợt 120 (26/12/2026):
+   `trung_tam/ho_so_quet.py` — định danh nội bộ
+   sang tiếng Anh (`RECORD_SUFFIXES`, alias
+   `MODELS`/`BOOKS`/`chunks`, tham số/biến
+   `path`/`session`/`size`/`locality_id`/`kind`/
+   `unit`/`files`/`user_id`/`remove_others`/
+   `removed`/`added`/`store`/`text`/`parts`/
+   `file_id`/`row`/`counts`/`entry`/`current`/
+   `result`/`seen`/`remove_ids`/`sha_by_id`/
+   `delete_ids`/`errors`/`skipped`/
+   `total_actual`/`archive`/`entries`/`roots`/
+   `strip_root`/`index`/`name`/`handle`/
+   `temp_path`/`entry_size`/`digest`/`too_big`/
+   `source`/`chunk`/`reason`/`rest_name`).
+   Tên file, hàm công khai `chuan_duong`/
+   `tep_id`/`doc`/`cac_don_vi`/`ghi`/`ap_doi`/
+   `giai_nen_zip`, hằng công khai
+   `CO_ZIP_TOI_DA`/`CO_TEP_TRONG_ZIP`/
+   `CO_TONG_TRONG_ZIP` (nơi gọi + monkeypatch
+   test), khóa dict (`loai`/`don_vi`/`so_tep`/
+   `so_ho_so`/`them`/`thay`/`giu`/`bo`/
+   `giu_cua_nguoi_khac`/`loi`/`tep`/`ten`/
+   `ly_do`), thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector đã
+   có ánh xạ `ho_so_quet.py` → test trần ZIP +
+   test cửa Rust ZIP kèm ca khóa sẵn.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
