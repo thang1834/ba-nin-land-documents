@@ -18,7 +18,8 @@
 // lát hộp Thêm xã / phường Quản trị địa bàn (khóa tdb.*).
 // lát mục Thiết bị Quản trị trung tâm (khóa qttb.*);
 // lát thanh trạng thái Rà soát OCR (khóa rstt.*);
-// lát chip vấn đề / đã làm / cùng làm Rà soát OCR (khóa cvd.*).
+// lát chip vấn đề / đã làm / cùng làm Rà soát OCR (khóa cvd.*);
+// lát hàng nút Bảng Rà soát OCR (khóa hnb.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -459,6 +460,18 @@ const CHU_VI = {
   'cvd.van_de_aria': '{so} vấn đề: {ds}',
   'cvd.cung_lam': '{ten} cũng đang mở hồ sơ này',
   'cvd.cung_lam_tooltip': '{ten} cũng đang mở hồ sơ này — lưu trùng dòng thì người lưu sau phải xem lại',
+  // hàng nút Bảng Rà soát OCR (components/ra_soat_ocr/HangNutBang.vue — #1046); nút chỉ biểu tượng, chỉ tooltip/aria-label/ô số dòng qua khóa
+  'hnb.bang_ngang_tooltip': 'Bảng ngang — mỗi dòng hồ sơ một hàng',
+  'hnb.bang_doc_tooltip': 'Bảng dọc — mỗi dòng hồ sơ một cột',
+  'hnb.bang_ngang': 'Bảng ngang',
+  'hnb.bang_doc': 'Bảng dọc',
+  'hnb.them_dong_tooltip': 'Thêm dòng — chép cột người của dòng {id}, cột thửa để trống',
+  'hnb.them_dong': 'Thêm dòng',
+  'hnb.so_them': 'Số dòng thêm mỗi lần bấm ＋ Thêm dòng (1–{max})',
+  'hnb.dong_bo_tooltip': 'Đồng bộ thửa — chép các cột thửa từ dòng đầu sang các dòng cùng thửa',
+  'hnb.dong_bo': 'Đồng bộ thửa',
+  'hnb.luu_tooltip': 'Lưu, Đã kiểm cả hồ sơ — lưu mọi dòng, đặt Đã kiểm (dòng Loại bỏ giữ nguyên)',
+  'hnb.luu': 'Lưu, Đã kiểm cả hồ sơ',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -873,6 +886,17 @@ const CHU_EN: Record<KhoaChu, string> = {
   'cvd.van_de_aria': '{so} issues: {ds}',
   'cvd.cung_lam': '{ten} also has this record open',
   'cvd.cung_lam_tooltip': '{ten} also has this record open — if the same row is saved twice, whoever saves later must review it again',
+  'hnb.bang_ngang_tooltip': 'Horizontal table — one record row per line',
+  'hnb.bang_doc_tooltip': 'Vertical table — one record row per column',
+  'hnb.bang_ngang': 'Horizontal table',
+  'hnb.bang_doc': 'Vertical table',
+  'hnb.them_dong_tooltip': 'Add row — copy the person columns of row {id}, leave the parcel columns blank',
+  'hnb.them_dong': 'Add row',
+  'hnb.so_them': 'Rows to add each time ＋ Add row is clicked (1–{max})',
+  'hnb.dong_bo_tooltip': 'Sync parcel — copy the parcel columns from the first row to rows of the same parcel',
+  'hnb.dong_bo': 'Sync parcel',
+  'hnb.luu_tooltip': 'Save, mark whole record checked — save every row and mark it checked (removed rows stay as they are)',
+  'hnb.luu': 'Save, mark whole record checked',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
