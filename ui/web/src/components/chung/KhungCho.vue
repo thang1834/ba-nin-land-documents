@@ -25,7 +25,7 @@ const cauHien = computed(() => props.cau ?? chu('chung.dang_tai'))
 
     <template v-if="kieu === 'bang' || kieu === 'tong-quan'">
       <div v-if="loc" class="flex flex-wrap gap-3">
-        <USkeleton v-for="i in 3" :key="i" class="h-8 w-56" /><USkeleton class="h-8 min-w-[12rem] flex-1" />
+        <USkeleton v-for="i in 3" :key="i" class="h-8 w-56" /><USkeleton class="h-8 min-w-[var(--gtdd-khung-cho-loc-rong-toi-thieu)] flex-1" />
       </div>
       <div class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] p-3">
         <USkeleton class="h-6 w-full" />
@@ -33,7 +33,7 @@ const cauHien = computed(() => props.cau ?? chu('chung.dang_tai'))
       </div>
     </template>
 
-    <div v-else-if="kieu === 'chia'" class="grid h-[60vh] min-h-[320px] grid-cols-1 gap-3 md:grid-cols-[2fr_3fr]">
+    <div v-else-if="kieu === 'chia'" class="grid h-[var(--gtdd-khung-cho-chia-cao)] min-h-[var(--gtdd-khung-cho-chia-cao-toi-thieu)] grid-cols-1 gap-3 md:grid-cols-[2fr_3fr]">
       <div class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
         <USkeleton v-for="i in dong" :key="i" class="h-8 w-full" />
       </div>
