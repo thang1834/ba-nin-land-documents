@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- KT-1 so nội dung SSE `su-kien` ở chế độ `so` bằng dữ
+  liệu tổng hợp (#1073, 25/12/2026): PR #1397 đã xây
+  cách so `mot_lan` từng byte + đếm `kt1_so_ngay`
+  nhưng test KT-1 chỉ đi qua thân rỗng
+  `tu=999999999`; test mới
+  `test_kt1_so_su_kien_noi_dung.py` gieo sự kiện tổng
+  hợp (chung/địa bàn có quyền/không quyền, `du_lieu`
+  JSONB viết lạ, 450 sự kiện qua trang 200, con trỏ
+  `tu`/`Last-Event-ID`, lỗi mở luồng 401/403) qua cửa
+  `so *`, khẳng định Python vẫn trả lời, thân SSE
+  trùng nguyên văn kỳ vọng và bộ đếm tăng khớp nguồn
+  `kiem_soat` với 0 lệch/5xx. Số test README
+  5354→5356 (sau gộp main fc5cd60). Không bật tuyến
+  production, không deploy; #1073 giữ mở.
 - KT-1 so `quan-tri/so-do` (#1073, 25/12/2026): sửa
   `lech_so_do` (`rust/crates/may_chu/src/so.rs`) đòi
   `be_ket_noi.vuot` số nguyên không âm — bản Python là
