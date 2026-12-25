@@ -558,5 +558,5 @@ const chuaCo = computed(() => {
 </template>
 
 <style scoped>
-.bdk-dong { position: absolute; top: 6px; right: 10px; z-index: 1; }
+.bdk-dong { position: absolute; top: 6px; right: 10px; z-index: var(--gtdd-tang-ban-do-dong); }
 </style>

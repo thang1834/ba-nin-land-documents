@@ -628,15 +628,15 @@ const mucDong = (d: DongBang) => {
 .rs-luoi thead th:last-child { border-top-right-radius: 7px; }
 .rs-luoi tbody tr:last-child td:first-child { border-bottom-left-radius: 7px; }
 .rs-luoi tbody tr:last-child td:last-child { border-bottom-right-radius: 7px; }
-.rs-luoi th { position: sticky; top: 0; z-index: 5; height: 30px; padding: 3px 5px; background: var(--gtdd-nen-phu); text-align: left;
+.rs-luoi th { position: sticky; top: 0; z-index: var(--gtdd-tang-luoi-tieu-de); height: 30px; padding: 3px 5px; background: var(--gtdd-nen-phu); text-align: left;
   font-weight: 500; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-luoi td { position: relative; height: 32px; padding: 0; vertical-align: top; background: var(--gtdd-nen); }
 /* cột STT + ID ghim trái khi cuộn ngang */
-.rs-luoi .rs-stt { position: sticky; left: 0; z-index: 4; padding: 0; background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu);
+.rs-luoi .rs-stt { position: sticky; left: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0; background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu);
   text-align: center; font-size: 12px; line-height: 32px; font-variant-numeric: tabular-nums; }
-.rs-luoi .rs-id { position: sticky; left: 40px; z-index: 4; padding: 0 5px; background: var(--gtdd-nen-phu); line-height: 32px;
+.rs-luoi .rs-id { position: sticky; left: 40px; z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0 5px; background: var(--gtdd-nen-phu); line-height: 32px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rs-luoi th.rs-stt, .rs-luoi th.rs-id { z-index: 6; color: inherit; line-height: 1.2; }
+.rs-luoi th.rs-stt, .rs-luoi th.rs-id { z-index: var(--gtdd-tang-luoi-tieu-de-ghim); color: inherit; line-height: 1.2; }
 .rs-luoi td > input { display: block; width: 100%; height: 31px; padding: 0 5px; border: 0; outline: 0; background: transparent; font: inherit; }
 .rs-luoi .rs-chu { display: block; padding: 0 5px; line-height: 31px; color: var(--gtdd-chu-phu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-luoi td.rs-khoa { background: var(--gtdd-nen-o-khoa); }
@@ -651,10 +651,10 @@ const mucDong = (d: DongBang) => {
 .rs-luoi td.rs-o-dang { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
 .rs-luoi td.rs-se-dien { background: var(--gtdd-nen-o-se-dien); box-shadow: inset 0 0 0 1px var(--gtdd-vien-o-se-dien); }
 /* cột ghim (Họ tên) cạnh ID; tiêu đề cột đang gõ tô đậm; tay kéo độ rộng ở mép phải tiêu đề */
-.rs-luoi .rs-ghim { position: sticky; left: 116px; z-index: 4; box-shadow: inset -1px 0 0 var(--gtdd-vien-luoi-dam); }
-.rs-luoi th.rs-ghim { z-index: 6; }
+.rs-luoi .rs-ghim { position: sticky; left: 116px; z-index: var(--gtdd-tang-luoi-cot-ghim); box-shadow: inset -1px 0 0 var(--gtdd-vien-luoi-dam); }
+.rs-luoi th.rs-ghim { z-index: var(--gtdd-tang-luoi-tieu-de-ghim); }
 .rs-luoi th.rs-cot-dang { background: var(--gtdd-nen-cot-dang); color: var(--gtdd-chu-cot-dang); }
-.rs-luoi .rs-keo-rong { position: absolute; top: 0; right: 0; z-index: 4; width: 6px; height: 100%; cursor: col-resize; }
+.rs-luoi .rs-keo-rong { position: absolute; top: 0; right: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); width: 6px; height: 100%; cursor: col-resize; }
 .rs-luoi .rs-keo-rong:hover { background: var(--gtdd-chinh); opacity: .5; }
 /* tiêu đề cột kéo đổi chỗ được; cột đang kéo mờ, chỗ thả có vạch xanh (kiểu Ngang: trái, kiểu Dọc: trên); nút "+n" hiện lại cột ẩn */
 .rs-luoi .rs-dau-cot { cursor: grab; user-select: none; }
@@ -672,13 +672,13 @@ const mucDong = (d: DongBang) => {
 .rs-luoi td.rs-vung, .rs-luoi tr.rs-dong-chon > td.rs-vung { background: var(--gtdd-nen-vung-chon); }
 .rs-luoi--keo-vung, .rs-luoi--keo-vung :deep(*) { user-select: none; }
 /* ô vuông kéo để chép (fill handle của Excel) ở góc phải dưới ô đang gõ */
-.rs-luoi .rs-nam { position: absolute; right: -4px; bottom: -4px; z-index: 3; box-sizing: border-box; width: 9px; height: 9px;
+.rs-luoi .rs-nam { position: absolute; right: -4px; bottom: -4px; z-index: var(--gtdd-tang-luoi-nam); box-sizing: border-box; width: 9px; height: 9px;
   border: 1.5px solid var(--gtdd-vien-nam-chep); background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }
 .rs-luoi--dien, .rs-luoi--dien :deep(*) { cursor: crosshair !important; user-select: none; }
 /* kiểu Dọc: cột tên (cột Excel) ghim trái, đầu cột dòng hồ sơ ghim trên; dòng hồ sơ đang chọn tô xanh cả cột */
-.rs-luoi--doc .rs-ten { position: sticky; left: 0; z-index: 4; padding: 0 6px; background: var(--gtdd-nen-phu); font-weight: 500; font-size: 12px;
+.rs-luoi--doc .rs-ten { position: sticky; left: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0 6px; background: var(--gtdd-nen-phu); font-weight: 500; font-size: 12px;
   line-height: 1.2; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: inset -1px 0 0 var(--gtdd-vien-luoi-dam); }
-.rs-luoi--doc thead .rs-ten { z-index: 6; }
+.rs-luoi--doc thead .rs-ten { z-index: var(--gtdd-tang-luoi-tieu-de-ghim); }
 .rs-luoi--doc tbody th { height: 32px; border: solid var(--gtdd-vien-luoi); border-width: 0 1px 1px 0; }
 .rs-luoi--doc th.rs-dau-dong.rs-dong-chon { background: var(--gtdd-nen-dau-dong-chon); color: var(--gtdd-chu-dau-dong-chon); }
 .rs-luoi--doc td.rs-o-dong-chon { background: var(--gtdd-nen-dong-chon); }
