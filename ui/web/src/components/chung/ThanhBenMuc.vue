@@ -45,11 +45,11 @@ const LOGO = 'favicon.svg'
 <style scoped>
 .gtdd-tb__noi-dung { padding: 12px 12px 16px; }
 .gtdd-tb__noi-dung--cham { padding: 0; }
-.gtdd-tb__logo { display: flex; align-items: center; gap: 8px; padding: 0 10px 4px; font-size: var(--gtdd-co-chu-16); font-weight: 600;
+.gtdd-tb__logo { display: flex; align-items: center; gap: var(--gtdd-khoang-8); padding: 0 10px 4px; font-size: var(--gtdd-co-chu-16); font-weight: 600;
   letter-spacing: -0.02em; color: var(--gtdd-chu); }
 .gtdd-tb__nhom { color: var(--gtdd-chu-phu); font-size: var(--gtdd-co-chu-12); font-weight: 500; padding: 8px 10px 2px; }
 .gtdd-tb__nhom:first-child { padding-right: 40px; }
-.gtdd-tb__muc { display: flex; align-items: center; gap: 10px; padding: 3px 10px; min-height: var(--gtdd-muc-thanh-ben-cao-toi-thieu); margin-top: 1px; border-radius: var(--gtdd-bo-goc);
+.gtdd-tb__muc { display: flex; align-items: center; gap: var(--gtdd-khoang-10); padding: 3px 10px; min-height: var(--gtdd-muc-thanh-ben-cao-toi-thieu); margin-top: 1px; border-radius: var(--gtdd-bo-goc);
   transition: background-color var(--gtdd-thoi-luong-nhanh);
   font-size: var(--gtdd-co-chu-14); color: var(--gtdd-chu); }
 .gtdd-tb__noi-dung--cham .gtdd-tb__muc { min-height: var(--gtdd-muc-thanh-ben-cham-cao-toi-thieu); }

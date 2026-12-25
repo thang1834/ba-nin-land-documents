@@ -315,14 +315,14 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 .gtdd-chu-thich :deep(p) { margin: 0; }
 
 /* Cột trái (mục lục / nhóm câu hỏi): từ lg là cột dính; hẹp hơn là một hàng viên thuốc cuộn ngang, dính đầu trang */
-.gtdd-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 1rem; align-self: start; min-width: 0; }
+.gtdd-nav { display: flex; flex-direction: column; gap: var(--gtdd-khoang-2); position: sticky; top: 1rem; align-self: start; min-width: 0; }
 .gtdd-nav__ten { margin-bottom: 4px; padding: 0 12px; font-size: var(--gtdd-co-chu-12); font-weight: 500; letter-spacing: .04em; text-transform: uppercase;
   color: var(--gtdd-chu-phu); }
 .gtdd-muc { justify-content: flex-start; width: 100%; padding: 6px 12px; border-radius: var(--gtdd-bo-goc-16); text-align: left; font-weight: 400;
   color: var(--gtdd-bieu-tuong); }
 .gtdd-muc[aria-current] { color: var(--gtdd-chu); font-weight: 500; }
 @media (max-width: 1023px) {
-  .gtdd-nav { flex-direction: row; gap: 6px; top: 0; z-index: var(--gtdd-tang-huong-dan-nav); margin: 0 -4px; padding: 6px 4px; overflow-x: auto; scrollbar-width: thin;
+  .gtdd-nav { flex-direction: row; gap: var(--gtdd-khoang-6); top: 0; z-index: var(--gtdd-tang-huong-dan-nav); margin: 0 -4px; padding: 6px 4px; overflow-x: auto; scrollbar-width: thin;
     background: var(--gtdd-nen); }
   .gtdd-nav__ten { display: none; }
   .gtdd-muc { flex: none; width: auto; border-radius: var(--gtdd-bo-goc-vien-rong); box-shadow: inset 0 0 0 1px var(--gtdd-vien); }

@@ -149,5 +149,5 @@ function xong() {
   font-size: var(--gtdd-co-chu-12); font-weight: 600; cursor: move; pointer-events: none; }
 .ca-diem.sai { background: var(--gtdd-anh-vien-sai); }
 .ca-diem.nho { width: 12px; height: 12px; margin: -6px 0 0 -6px; }
-.ca-thanh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 16px 12px; font-size: var(--gtdd-co-chu-13); }
+.ca-thanh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gtdd-khoang-6) var(--gtdd-khoang-8); padding: 10px 16px 12px; font-size: var(--gtdd-co-chu-13); }
 </style>

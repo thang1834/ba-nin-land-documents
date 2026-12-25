@@ -411,7 +411,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
   font: 13px system-ui, "Segoe UI", sans-serif; }
 .gtdd-anh:focus-within .gtdd-anh__thanh { box-shadow: inset 0 -2px var(--gtdd-anh-vien-tieu-diem); }
 .gtdd-anh--mo-rong { position: fixed; inset: 0; z-index: var(--gtdd-tang-anh-mo-rong); border-radius: 0; }
-.gtdd-anh__thanh { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 6px; background: var(--gtdd-anh-nen-thanh); color: var(--gtdd-anh-chu-thanh); }
+.gtdd-anh__thanh { display: flex; flex-wrap: wrap; gap: var(--gtdd-khoang-4); align-items: center; padding: 4px 6px; background: var(--gtdd-anh-nen-thanh); color: var(--gtdd-anh-chu-thanh); }
 .gtdd-anh__thanh button { background: var(--gtdd-anh-nen-nut); color: var(--gtdd-anh-chu-nut); border: 0; border-radius: var(--gtdd-bo-goc-4); padding: 3px 9px; cursor: pointer; font-size: var(--gtdd-co-chu-13);
   font-weight: 400; }
 .gtdd-anh__thanh button:hover { background: var(--gtdd-anh-nut-re); }
@@ -437,14 +437,14 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 /* bảng Văn bản gọn: mỗi thông tin một dòng, bấm là chép */
 .vb-gon { white-space: normal; overscroll-behavior: contain; padding: 6px 6px 16px; font: 14px/1.35 system-ui, "Segoe UI", sans-serif; color: var(--gtdd-anh-chu-van-ban); }
 .vb-dau { font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); padding: 2px 6px 6px; }
-.vb-dong { display: flex; gap: 8px; align-items: baseline; padding: 5px 6px; border-bottom: 1px solid var(--gtdd-anh-vien-dong-van-ban); border-radius: var(--gtdd-bo-goc-4); cursor: pointer; }
+.vb-dong { display: flex; gap: var(--gtdd-khoang-8); align-items: baseline; padding: 5px 6px; border-bottom: 1px solid var(--gtdd-anh-vien-dong-van-ban); border-radius: var(--gtdd-bo-goc-4); cursor: pointer; }
 .vb-dong:hover, .vb-o:hover { background: var(--gtdd-anh-nen-re-dong); }
 .vb-nhan { flex: 0 0 auto; max-width: 46%; font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); }
 .vb-nhan b, .vb-o i { color: var(--gtdd-anh-chu-nhan); font-weight: 600; font-style: normal; }
 .vb-gt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .vb-khac .vb-gt { font-weight: 400; font-size: var(--gtdd-co-chu-13); }
 .vb-bd { margin-left: 16px; }
-.vb-hang { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 6px; border-bottom: 1px solid var(--gtdd-anh-vien-dong-van-ban); }
+.vb-hang { display: flex; flex-wrap: wrap; gap: var(--gtdd-khoang-4); padding: 5px 6px; border-bottom: 1px solid var(--gtdd-anh-vien-dong-van-ban); }
 .vb-o { padding: 2px 8px; border: 1px solid var(--gtdd-anh-vien-o-van-ban); border-radius: var(--gtdd-bo-goc-10); background: var(--gtdd-anh-nen-o-van-ban); font-weight: 600; cursor: pointer; }
 .vb-o i { font-size: var(--gtdd-co-chu-12); margin-right: 4px; }
 .vb-to { background: var(--gtdd-anh-nen-to); }
