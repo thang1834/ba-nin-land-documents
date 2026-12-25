@@ -12,6 +12,7 @@
 // lát khối App Bá Nin trang Cài đặt (khóa app.*); lát thẻ Cần quy chủ bản đồ (khóa qc.*);
 // lát hộp Chia sẻ Sheet sổ theo dõi (khóa cs.*);
 // lát bảng tổng hợp theo thôn Sổ theo dõi (khóa tht.*);
+// lát hộp Xem hồ sơ Sổ theo dõi (khóa xhs.*);
 // lát hộp Ký trên màn hình Nhập đơn (khóa kk.*);
 // lát hộp Xóa dòng lưới Rà soát OCR (khóa xd.*);
 // lát hộp Ghép điện thoại dùng chung (khóa gd.*);
@@ -393,6 +394,18 @@ const CHU_VI = {
   'tht.goi_y_thieu': 'Chưa nộp hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ — bấm số để xem các thửa',
   'tht.xong': 'Xong',
   'tht.aria_xem_thieu': 'Xem {so} thửa còn thiếu của {ten}',
+  // hộp Xem hồ sơ (components/so_theo_doi/XemHoSo.vue — #1046); mã hồ sơ/phiên/tên file/số liệu giữ nguyên, chỉ nhãn/câu chờ/lỗi qua khóa
+  'xhs.loi_doc': 'Không đọc được hồ sơ — thử lại.',
+  'xhs.tieu_de': 'Hồ sơ {ma}',
+  'xhs.tieu_de_mac_dinh': 'Xem hồ sơ',
+  'xhs.phien': 'Phiên {phien}',
+  'xhs.mo_ta_mac_dinh': 'Hồ sơ của dòng',
+  'xhs.dang_doc': 'Đang đọc hồ sơ…',
+  'xhs.chua_co_pdf': 'Hồ sơ này chưa có file PDF nào.',
+  'xhs.so_trang': '{so} trang',
+  'xhs.mo_the_moi': 'Mở ở thẻ mới',
+  'xhs.tai_ve': 'Tải về',
+  'xhs.dang_tai_tep': 'Đang tải file…',
   // hộp Ký trên màn hình (components/nhap_don/KhungKy.vue — #1046)
   'kk.tieu_de': 'Ký trên màn hình',
   'kk.mo_ta': 'Ký bằng chuột, bút cảm ứng hoặc ngón tay vào khung dưới — chữ ký vào ô chữ ký của đơn.',
@@ -826,6 +839,17 @@ const CHU_EN: Record<KhoaChu, string> = {
   'tht.goi_y_thieu': 'No GCN/GT record and no land registration form yet — click the number to view the parcels',
   'tht.xong': 'Done',
   'tht.aria_xem_thieu': 'View {so} missing parcels of {ten}',
+  'xhs.loi_doc': 'Could not read the record — try again.',
+  'xhs.tieu_de': 'Record {ma}',
+  'xhs.tieu_de_mac_dinh': 'View record',
+  'xhs.phien': 'Session {phien}',
+  'xhs.mo_ta_mac_dinh': 'Record of the row',
+  'xhs.dang_doc': 'Reading the record…',
+  'xhs.chua_co_pdf': 'This record has no PDF file yet.',
+  'xhs.so_trang': '{so} pages',
+  'xhs.mo_the_moi': 'Open in a new tab',
+  'xhs.tai_ve': 'Download',
+  'xhs.dang_tai_tep': 'Loading the file…',
   'kk.tieu_de': 'Sign on screen',
   'kk.mo_ta': 'Sign with the mouse, a stylus or your finger in the box below — the signature goes into the form signature field.',
   'kk.aria_khung': 'Signature box',
