@@ -109,8 +109,8 @@ defineExpose({ goc, thu, datThu })
 .dl-cot { position: relative; flex: 0 0 var(--dl-rong, 250px); min-width: 0; border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .dl-cot.thu { flex-basis: 44px; }
 /* khe kéo đổi độ rộng cột: nằm trong khoảng hở 12 px giữa cột và khung bên cạnh */
-.dl-khe { position: absolute; top: 0; bottom: 0; right: var(--gtdd-khoang-am-12); width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
-.dl-khe::after { content: ""; position: absolute; top: 50%; left: var(--gtdd-khoang-3); width: 4px; height: 44px; margin-top: var(--gtdd-khoang-am-22); border-radius: var(--gtdd-bo-goc-2); background: var(--gtdd-vien-ro); }
+.dl-khe { position: absolute; top: 0; bottom: 0; right: var(--gtdd-khoang-am-12); width: var(--gtdd-khoang-10); cursor: col-resize; touch-action: none; user-select: none; }
+.dl-khe::after { content: ""; position: absolute; top: 50%; left: var(--gtdd-khoang-3); width: var(--gtdd-khoang-4); height: var(--gtdd-khoang-44); margin-top: var(--gtdd-khoang-am-22); border-radius: var(--gtdd-bo-goc-2); background: var(--gtdd-vien-ro); }
 .dl-khe:hover::after { background: var(--gtdd-chinh); }
 .dl-trong { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--gtdd-khoang-6); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-8) 0; overflow: hidden; }
 .dl-ray { display: flex; flex-direction: column; align-items: center; gap: var(--gtdd-khoang-6); padding: var(--gtdd-khoang-8) 0; }
@@ -138,8 +138,8 @@ defineExpose({ goc, thu, datThu })
 .dl-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gtdd-khoang-2) var(--gtdd-khoang-8); min-height: var(--gtdd-dong-ngay-cao-toi-thieu); padding: var(--gtdd-khoang-4) var(--gtdd-khoang-8);
   border-top: var(--gtdd-khoang-1) solid var(--gtdd-thanh-ben-vien); font-size: var(--gtdd-co-chu-13); }
 @media (max-width: 859px) {
-  .dl-cot { flex: none; height: 300px; }
-  .dl-cot.thu { height: 44px; }
+  .dl-cot { flex: none; height: var(--gtdd-khoang-300); }
+  .dl-cot.thu { height: var(--gtdd-khoang-44); }
   .dl-khe { display: none; }
   .dl-ray { flex-direction: row; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-8); }
 }
