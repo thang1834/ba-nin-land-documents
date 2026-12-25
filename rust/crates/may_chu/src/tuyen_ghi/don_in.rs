@@ -226,7 +226,7 @@ pub async fn in_ca_ngay(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             ("x-content-type-options", "nosniff".to_string()),
             ("content-security-policy", "sandbox".to_string()),
             ("cache-control", "private, no-store".to_string()),
-            ("content-disposition", format!("inline; filename=\"don_{ngay}.pdf\"")),
+            ("content-disposition", crate::tep::dau_ten_file(&format!("don_{ngay}.pdf"), "inline")),
         ],
         pdf,
     ))

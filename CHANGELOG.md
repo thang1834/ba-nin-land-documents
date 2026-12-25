@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Thống nhất Content-Disposition qua `dau_ten_file`
+  (#1033, 25/12/2026): còn 2 chỗ dựng header tự chế —
+  `nhap_don._tai` (đơn/thông báo DOCX/PDF) lọc ASCII
+  bằng `encode('ascii','ignore')` xóa hẳn chữ có dấu
+  khỏi `filename` dự phòng và viết `filename*=utf-8''`
+  thường lệch quy ước, `don_dkdd.in_ca_ngay` là
+  `filename="don_<ngày>.pdf"` thô cuối cùng trong
+  routers. Nay cả hai qua `dau_ten_file` RFC 5987
+  (thêm tham số `fallback` giữ tên dự phòng
+  `Don_dang_ky.*`/`Thong_bao.*`); parity Rust
+  `tep::dau_ten_file_du_phong` (`nhap_don_giay::tai`,
+  tách `loi::chu::ten_ascii`) và `don_in.rs` inline.
+  Tên hiển thị/nội dung/quyền/cache giữ nguyên, test
+  khóa cập nhật trong test sẵn có, README giữ 5359.
+  #1033 giữ mở phần `--no-sandbox` chờ Walter.
 - Token chiều cao tối thiểu đợt 15 (#1049,
   25/12/2026): 16 token `--gtdd-*-cao-toi-thieu` cho
   toàn bộ 16 chỗ `min-height` literal khác 0 còn lại
