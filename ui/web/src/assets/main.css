@@ -119,6 +119,24 @@
   --gtdd-ds-ten-ban-do-cao-toi-da: 320px;
   --gtdd-video-tripod-cao-toi-da: 55dvh;
   --gtdd-ds-chon-luoi-cao-toi-da: 260px;
+  /* Bề rộng tối đa/tối thiểu literal (#1049 đợt 13): thẻ đăng nhập 400px, trang chụp 520px,
+     gợi ý nhập đơn 420px, nhãn bản đồ 232px; hộp bản đồ 230px, ô số 110px, ô lưới 7rem,
+     danh sách ô chọn 12rem, nhãn ảnh 64px, số cột ngày 22px, số ảnh chụp 20px, ô nhập
+     nhiều 56px, ô bảng hướng dẫn 7.5em — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     min-width: 0/% , breakpoint media/container và thang Tailwind max-w-*/min-w-* giữ nguyên. */
+  --gtdd-the-dang-nhap-rong-toi-da: 400px;
+  --gtdd-trang-chup-rong-toi-da: 520px;
+  --gtdd-goi-y-nhap-don-rong-toi-da: 420px;
+  --gtdd-nhan-ban-do-rong-toi-da: 232px;
+  --gtdd-hop-ban-do-rong-toi-thieu: 230px;
+  --gtdd-o-so-rong-toi-thieu: 110px;
+  --gtdd-o-luoi-rong-toi-thieu: 7rem;
+  --gtdd-ds-o-chon-rong-toi-thieu: 12rem;
+  --gtdd-nhan-anh-rong-toi-thieu: 64px;
+  --gtdd-so-ngay-rong-toi-thieu: 22px;
+  --gtdd-so-anh-chup-rong-toi-thieu: 20px;
+  --gtdd-o-nhieu-nhap-don-rong-toi-thieu: 56px;
+  --gtdd-o-bang-huong-dan-rong-toi-thieu: 7.5em;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
@@ -402,7 +420,7 @@ html, body {
 .gtdd-log details[open] > summary::before { content: '▾ '; }
 
 /* Ô số (st.metric border, 03 mục 3.6): đệm nhỏ, nhãn xám 13 px */
-.gtdd-o-so { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: 10px 14px; min-width: 110px; }
+.gtdd-o-so { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: 10px 14px; min-width: var(--gtdd-o-so-rong-toi-thieu); }
 .gtdd-o-so .nhan { font-size: 13px; color: var(--gtdd-bieu-tuong); }
 
 /* Hệ điều hành bật "giảm chuyển động" (Windows: tắt Hiệu ứng hoạt ảnh): chuyển tiếp và hoạt ảnh một lần của giao diện (mở / đóng hộp,
