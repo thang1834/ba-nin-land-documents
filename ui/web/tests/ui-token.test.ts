@@ -764,3 +764,54 @@ describe('bề rộng theo token tối đa/tối thiểu (#1049 đợt 13)', () 
     expect(tep.nhapDon).toContain('min-width: var(--gtdd-o-nhieu-nhap-don-rong-toi-thieu)')
   })
 })
+
+// Lát tiếp #1049 đợt 14 (25/12/2026): toàn bộ z-index literal còn lại trong CSS sang token
+// --gtdd-tang-* đúng giá trị cũ; zIndex pane Leaflet (JS) và thang z-* Tailwind giữ nguyên.
+describe('tầng xếp theo token z-index (#1049 đợt 14)', () => {
+  const tep: Record<string, string> = {
+    thanhBen: doc('src', 'components', 'chung', 'ThanhBen.vue'),
+    banDoCss,
+    imageViewer: doc('src', 'components', 'chung', 'ImageViewer.vue'),
+    luoiHoSo: doc('src', 'components', 'ra_soat_ocr', 'LuoiHoSo.vue'),
+    oChonLuoi: doc('src', 'components', 'ra_soat_ocr', 'OChonLuoi.vue'),
+    quanTri: doc('src', 'pages', 'quan_tri.vue'),
+    banDo: doc('src', 'pages', 'ban_do.vue'),
+    huongDan: doc('src', 'pages', 'huong_dan.vue'),
+    nhapDon: doc('src', 'pages', 'nhap_don.vue'),
+  }
+
+  it('token đợt 14 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-tang-thanh-ben': '20',
+      '--gtdd-tang-thanh-ben-thu': '1',
+      '--gtdd-tang-quan-tri-ben': '20',
+      '--gtdd-tang-in-ban-do': '1000',
+      '--gtdd-tang-anh-mo-rong': '1000',
+      '--gtdd-tang-luoi-tieu-de': '5',
+      '--gtdd-tang-luoi-cot-ghim': '4',
+      '--gtdd-tang-luoi-tieu-de-ghim': '6',
+      '--gtdd-tang-luoi-nam': '3',
+      '--gtdd-tang-ds-chon-luoi': '50',
+      '--gtdd-tang-ban-do-dong': '1',
+      '--gtdd-tang-huong-dan-nav': '5',
+      '--gtdd-tang-nhap-don-nam': '3',
+      '--gtdd-tang-nhap-don-nut': '2',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('các file không còn z-index literal, qua token tầng xếp', () => {
+    for (const [ten, noiDung] of Object.entries(tep)) {
+      expect(noiDung, ten).not.toMatch(/z-index:\s*-?\d/)
+    }
+    expect(tep.thanhBen).toContain('z-index: var(--gtdd-tang-thanh-ben);')
+    expect(tep.banDoCss.split('z-index: var(--gtdd-tang-in-ban-do);').length - 1).toBe(2)
+    expect(tep.luoiHoSo.split('z-index: var(--gtdd-tang-luoi-cot-ghim);').length - 1).toBe(5)
+    expect(tep.luoiHoSo.split('z-index: var(--gtdd-tang-luoi-tieu-de-ghim);').length - 1).toBe(3)
+    expect(tep.oChonLuoi).toContain('z-index: var(--gtdd-tang-ds-chon-luoi);')
+    expect(tep.nhapDon).toContain('z-index: var(--gtdd-tang-nhap-don-nut);')
+  })
+})

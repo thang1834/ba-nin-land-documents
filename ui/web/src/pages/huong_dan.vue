@@ -322,7 +322,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
   color: var(--gtdd-bieu-tuong); }
 .gtdd-muc[aria-current] { color: var(--gtdd-chu); font-weight: 500; }
 @media (max-width: 1023px) {
-  .gtdd-nav { flex-direction: row; gap: 6px; top: 0; z-index: 5; margin: 0 -4px; padding: 6px 4px; overflow-x: auto; scrollbar-width: thin;
+  .gtdd-nav { flex-direction: row; gap: 6px; top: 0; z-index: var(--gtdd-tang-huong-dan-nav); margin: 0 -4px; padding: 6px 4px; overflow-x: auto; scrollbar-width: thin;
     background: var(--gtdd-nen); }
   .gtdd-nav__ten { display: none; }
   .gtdd-muc { flex: none; width: auto; border-radius: var(--gtdd-bo-goc-vien-rong); box-shadow: inset 0 0 0 1px var(--gtdd-vien); }
