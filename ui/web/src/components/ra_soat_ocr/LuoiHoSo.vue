@@ -659,7 +659,7 @@ const mucDong = (d: DongBang) => {
 .rs-luoi .rs-cot-dang-keo { opacity: .45; }
 .rs-luoi:not(.rs-luoi--doc) .rs-tha-truoc { box-shadow: inset 3px 0 0 var(--gtdd-chinh); }
 .rs-luoi--doc .rs-tha-truoc { box-shadow: inset 0 3px 0 var(--gtdd-chinh); }
-.rs-luoi .rs-cot-an { margin-left: 6px; padding: 0 5px; border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-chip-cot-an); color: var(--gtdd-chu-chip-cot-an); font-size: var(--gtdd-co-chu-12); line-height: 16px; cursor: pointer; }
+.rs-luoi .rs-cot-an { margin-left: var(--gtdd-khoang-6); padding: 0 5px; border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-chip-cot-an); color: var(--gtdd-chu-chip-cot-an); font-size: var(--gtdd-co-chu-12); line-height: 16px; cursor: pointer; }
 /* dòng đang chọn (để xóa): đầu dòng xanh đậm, các ô xanh nhạt — ô đã sửa / lệch giữ màu vàng / cam */
 .rs-luoi .rs-dau-dong { cursor: pointer; user-select: none; }
 .rs-luoi tr.rs-dong-chon > td { background: var(--gtdd-nen-dong-chon); }

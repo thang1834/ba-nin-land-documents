@@ -1020,10 +1020,55 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     expect(tep.length).toBeGreaterThan(50)
     const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
     expect(noiDung).not.toMatch(/(?:^|[^-a-z])gap:\s*[\d.]/)
-    // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token
+    // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token;
+    // đợt 19 margin tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
-      '1': 1, '2': 6, '4': 8, '6': 12, '8': 21, '10': 5, '12': 8, '16': 3,
+      '1': 2, '2': 11, '4': 19, '6': 21, '8': 28, '10': 5, '12': 8, '16': 5,
       '0-5-rem': 1, '0-75-rem': 2, '1-rem': 2,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-khoang-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Lát tiếp #1049 đợt 19 (26/12/2026): toàn bộ thành phần px trong khai báo
+// margin/margin-* còn lại (CSS/style + inline style chuỗi JS của bản đồ) sang
+// thang token --gtdd-khoang-* đúng giá trị cũ; margin 0/auto, cỡ em của
+// markdown và mm in ấn giữ nguyên. Số lượt dùng token đợt 18 ở trên đã cộng
+// phần margin tái dùng cùng token (1: +1, 2: +5, 4: +11, 6: +9, 8: +7, 16: +2).
+describe('khoảng margin px theo token (#1049 đợt 19)', () => {
+  it('token đợt 19 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-3': '3px',
+      '--gtdd-khoang-5': '5px',
+      '--gtdd-khoang-7': '7px',
+      '--gtdd-khoang-14': '14px',
+      '--gtdd-khoang-am-4': '-4px',
+      '--gtdd-khoang-am-6': '-6px',
+      '--gtdd-khoang-am-13': '-13px',
+      '--gtdd-khoang-am-18': '-18px',
+      '--gtdd-khoang-am-22': '-22px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn margin px literal, qua token đợt 19 đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    expect(noiDung).not.toMatch(/margin(?:-[a-z]+)?:[^;}{"']*-?\d+px/)
+    // 39 khai báo margin chứa px (15 file) = 47 lượt dùng token, trong đó
+    // token mới đợt 19: 3/5/7/14px mỗi giá trị 1 chỗ, âm 4/18px 1 chỗ,
+    // âm 6/13/22px 2 chỗ; phần còn lại tái dùng token đợt 18.
+    const choDung: Record<string, number> = {
+      '3': 1, '5': 1, '7': 1, '14': 1,
+      'am-4': 1, 'am-6': 2, 'am-13': 2, 'am-18': 1, 'am-22': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-khoang-${phan})`

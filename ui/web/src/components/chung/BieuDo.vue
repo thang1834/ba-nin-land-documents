@@ -33,7 +33,7 @@ const UI_TOOLTIP = {
 
 <style scoped>
 .gtdd-bieu-do { width: 100%; min-width: 0; }     /* trong ô grid: không nở theo bề rộng tối thiểu của SVG, không tràn cột */
-.gtdd-chu-giai { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gtdd-khoang-4) var(--gtdd-khoang-16); font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); margin-top: 4px; }
+.gtdd-chu-giai { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gtdd-khoang-4) var(--gtdd-khoang-16); font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); margin-top: var(--gtdd-khoang-4); }
 .gtdd-chu-giai li { display: inline-flex; align-items: center; gap: var(--gtdd-khoang-6); }
 .gtdd-chu-giai .o { width: 10px; height: 10px; border-radius: var(--gtdd-bo-goc-2); border: 1px solid var(--gtdd-vien); }
 </style>
