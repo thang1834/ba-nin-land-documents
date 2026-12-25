@@ -206,7 +206,6 @@ def test_workflow_phu_va_cau_hinh_github_khong_tu_chan():
     assert not r["can_kiem_tong"], r["ly_do"]
     # workflow cổng/dựng và workflow lạ vẫn tự chặn như cũ
     for f in (".github/workflows/rust.yml",
-              ".github/workflows/arm64.yml",
               ".github/workflows/la-chua-khai.yml"):
         assert chon.chon([f])["can_kiem_tong"], f
 
@@ -332,6 +331,11 @@ def test_dependabot_khong_tu_chan():
     # 16/12/2026: 4 PR Dependabot đỏ nhanh do selector can_kiem_tong
     # (vbdlis.yml, Cargo.*, requirements-e2e) — ánh xạ tới kiểm phụ thuộc thật
     r = chon.chon([".github/workflows/vbdlis.yml", ".github/workflows/tu-gop-pr.yml"])
+    assert r["pytest"] == ["tests/test_cau_hinh_github.py"] and not r["can_kiem_tong"]
+    # 25/12/2026 #1454: Dependabot nâng actions/cache trong arm64.yml đỏ Kiểm
+    # nhanh chỉ vì can_kiem_tong; Kiểm tổng không chạy arm64.yml nên ánh xạ
+    # test cấu hình .github như vbdlis.yml ở trên
+    r = chon.chon([".github/workflows/arm64.yml"])
     assert r["pytest"] == ["tests/test_cau_hinh_github.py"] and not r["can_kiem_tong"]
     r = chon.chon(["rust/Cargo.toml", "rust/Cargo.lock"])
     assert r["cargo"] == ["may_chu"] and r["phu_thuoc"] and not r["can_kiem_tong"]
