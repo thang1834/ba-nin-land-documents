@@ -144,10 +144,10 @@ function xong() {
 .ca-ve polygon, .ca-ve polyline { fill: var(--gtdd-anh-nen-dung-ve); stroke: var(--gtdd-anh-vien-dung); stroke-width: 2; }
 .ca-ve polyline { fill: none; stroke-dasharray: 6 4; }
 .ca-ve polygon.sai { fill: var(--gtdd-anh-nen-sai); stroke: var(--gtdd-anh-vien-sai); }
-.ca-diem { position: absolute; width: 26px; height: 26px; margin: var(--gtdd-khoang-am-13) 0 0 var(--gtdd-khoang-am-13); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-anh-vien-dung); color: var(--gtdd-chu-tren-mau);
+.ca-diem { position: absolute; width: var(--gtdd-khoang-26); height: var(--gtdd-khoang-26); margin: var(--gtdd-khoang-am-13) 0 0 var(--gtdd-khoang-am-13); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-anh-vien-dung); color: var(--gtdd-chu-tren-mau);
   border: var(--gtdd-khoang-2) solid var(--gtdd-anh-vien-cham); box-shadow: var(--gtdd-anh-bong-cham); display: flex; align-items: center; justify-content: center;
   font-size: var(--gtdd-co-chu-12); font-weight: 600; cursor: move; pointer-events: none; }
 .ca-diem.sai { background: var(--gtdd-anh-vien-sai); }
-.ca-diem.nho { width: 12px; height: 12px; margin: var(--gtdd-khoang-am-6) 0 0 var(--gtdd-khoang-am-6); }
+.ca-diem.nho { width: var(--gtdd-khoang-12); height: var(--gtdd-khoang-12); margin: var(--gtdd-khoang-am-6) 0 0 var(--gtdd-khoang-am-6); }
 .ca-thanh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gtdd-khoang-6) var(--gtdd-khoang-8); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-16) var(--gtdd-khoang-12); font-size: var(--gtdd-co-chu-13); }
 </style>
