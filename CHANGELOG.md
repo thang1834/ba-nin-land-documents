@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa lỗi 500 hồ sơ quét (#1501, 26/12/2026):
+  router nhập gọi `ho_so_quet.ghi(...,
+  bo_khac=...)` trong khi đợt đổi tên tiếng Anh
+  đã đổi tham số thành `remove_others` —
+  `TypeError` biến thành HTTP 500 cho mọi
+  `PUT /dia-ban/{id}/ho-so-quet` (24 test đỏ
+  Kiểm tổng #762/#764). Router gọi đúng
+  `remove_others=vao.bo_khac`; trường API
+  `bo_khac` và ngữ nghĩa gỡ file khác giữ
+  nguyên.
 - Token hoá UI đợt 24 (#1049, 26/12/2026): px
   trong `line-height`/`box-shadow`/
   `flex-basis` còn lại (35 khai báo) sang thang
