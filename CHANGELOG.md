@@ -18,6 +18,25 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 16 (#1046, 25/12/2026): cụm còn lại của
+  Rà soát OCR — lưới hồ sơ chế độ Bảng
+  (`LuoiHoSo.vue`: thông báo hoàn tác/chép/ngày
+  sai/khối dán, menu cột/dòng, gợi ý kéo chép) qua
+  21 khóa `rslh.*` và hộp Báo cáo Bước 5 / bàn giao
+  (`BaoCaoTrungTam.vue` + helper `bao-cao.ts`,
+  `bao-cao-tt.ts`, `cauDangTai` ở
+  `chia-gop-nguon.ts`: ô chọn, khối (cả xã), kèm
+  Thông báo, ô số, bảng báo cáo/hồ sơ, hộp đánh
+  dấu, câu việc/ước gói/Drive/tải gói) qua 123
+  khóa `rsbc.*` vi/en (Hủy dùng lại `chung.huy`);
+  tiếng Việt giữ nguyên từng chữ, đổi ngôn ngữ vẽ
+  lại ngay. Ô Chế độ xuất chọn theo mã
+  dat-chuan/tach thay vì nhãn tiếng Việt (gửi máy
+  chủ vẫn `tach_chua_dat`); tên
+  phiên/bảng/báo cáo/thôn/file, ghi chú, câu máy
+  chủ và giá trị gửi máy chủ giữ nguyên. #1046 giữ
+  mở chờ rà soát tổng thể ngoài Rà soát OCR.
+
 - i18n đợt 14 (#1046, 25/12/2026): hộp Chia phiên
   Rà soát OCR (`ChiaPhien.vue` + hai câu chặn nút
   Chia trong `chia-gop.ts` — tiêu đề, Chia thành/

@@ -6,6 +6,7 @@ import { banGiaoDrive, banGiaoPhien, baoCaoGom, boDanhDau, CAU_QUA_HAN, cauConCh
   thonConChuaKiem, thonXong, tongCuaBang, tongGom, uocKem, veTaiHoSo, viecDangMo, xuat, xuatGom, type HoSoBg, type PhienGom, type ThonGom,
   type ViecTt } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { gioVn, ngayVn, NHAN_PHAM_VI, PHAM_VI, XUAT_HO_SO } from '../src/components/chay_buoc/bao-cao'
+import { chu } from '../src/ngon-ngu'  // nhãn bao-cao.ts là khóa rsbc.* (#1046 đợt 16), chữ tiếng Việt qua chu()
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -98,7 +99,7 @@ describe('báo cáo Bước 5 và bàn giao trên máy chủ trung tâm', () => 
     expect(cauSuaSauBanGiao(b.tong)).toBe('1 hồ sơ đã bàn giao bị sửa sau đó trong bảng rà soát (HS2) — chọn Phạm vi "Chỉ hồ sơ sửa sau bàn giao" để xuất bản bổ sung.')
     expect(cauSuaSauBanGiao({ ...tong, sua_sau_ban_giao: 60, ma_sua: Array.from({ length: 50 }, (_, i) => `M${i}`) })).toContain('M9…)')
     expect(Object.keys(NHAN_TINH_TRANG).sort()).toEqual(Object.keys(MAU_TINH_TRANG).sort())
-    expect(PHAM_VI.some(p => p.label === 'Chỉ hồ sơ sửa sau bàn giao (bản bổ sung)')).toBe(true)      // câu cảnh báo chỉ tới đúng mục của ô Phạm vi
+    expect(PHAM_VI.some(p => chu(p.label) === 'Chỉ hồ sơ sửa sau bàn giao (bản bổ sung)')).toBe(true)      // câu cảnh báo chỉ tới đúng mục của ô Phạm vi
   })
 
   it('(cả xã): phiên gom theo thôn chọn + Kèm đơn ĐKĐĐ, cộng số các phiên, xếp việc gom và tìm việc gom đang mở', async () => {
@@ -151,8 +152,8 @@ describe('báo cáo Bước 5 và bàn giao trên máy chủ trung tâm', () => 
   })
 
   it('xuất kèm hồ sơ GCN/GT: cùng lựa chọn với Bước 5 trên máy, cỡ ước lượng theo Phạm vi, vé tải gói hồ sơ', async () => {
-    expect(XUAT_HO_SO).toEqual([{ label: 'Không xuất', value: 'khong' }, { label: 'Mỗi hồ sơ một thư mục', value: 'theo-ho-so' },
-      { label: 'Chung một thư mục', value: 'chung' }])
+    expect(XUAT_HO_SO.map(c => ({ label: chu(c.label), value: c.value }))).toEqual([{ label: 'Không xuất', value: 'khong' },
+      { label: 'Mỗi hồ sơ một thư mục', value: 'theo-ho-so' }, { label: 'Chung một thư mục', value: 'chung' }])
     expect([coHien(300), coHien(700 * 1024), coHien(350 * 1024 * 1024), coHien(1.25 * 1024 * 1024 * 1024)]).toEqual(['1 KB', '700 KB', '350 MB', '1,3 GB'])
     const a = { 'chua-ban-giao': { so_tep: 2, co: 100 }, 'tat-ca': { so_tep: 5, co: 400 }, 'sua-sau-ban-giao': { so_tep: 0, co: 0 } }
     expect(uocKem([a, undefined, a], 'tat-ca')).toEqual({ so_tep: 10, co: 800 })
