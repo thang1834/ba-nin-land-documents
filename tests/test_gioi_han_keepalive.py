@@ -116,3 +116,30 @@ def test_goi_thu_lai_get_khi_vo_ket_noi_pool_khong_che_loi_that(monkeypatch):
     tt = TienTrinhGia(chet=True)
     http_that._dong_tien_trinh(tt)
     assert not tt.da_giet
+
+
+def test_moi_httpx_client_deu_co_limits_hoac_transport():
+    """Flake #1164/#1139/#1140/#1192: test trên chỉ kiểm `httpx.Limits` đã viết ra — `httpx.Client`
+    thiếu hẳn `limits=` lọt qua với mặc định keepalive_expiry=5 giây, bằng đúng hạn keep-alive của
+    uvicorn nên pool có thể tái dùng kết nối máy chủ vừa đóng (WinError 10053/10054). Quét AST toàn
+    tests/: mọi Client/AsyncClient socket thật phải có limits= (giá trị bị test trên khóa hạn ngắn);
+    transport= là đường trong tiến trình, không socket nên miễn."""
+    import ast
+
+    sai, dem = [], 0
+    for tep in TESTS.rglob('*.py'):
+        if tep == Path(__file__):
+            continue
+        cay = ast.parse(tep.read_text('utf-8'))
+        for nut in ast.walk(cay):
+            if not (isinstance(nut, ast.Call) and isinstance(nut.func, ast.Attribute)
+                    and nut.func.attr in ('Client', 'AsyncClient')
+                    and isinstance(nut.func.value, ast.Name) and nut.func.value.id == 'httpx'):
+                continue
+            dem += 1
+            khoa = {k.arg for k in nut.keywords}
+            if 'limits' not in khoa and 'transport' not in khoa:
+                sai.append(f'{tep.relative_to(TESTS)}:{nut.lineno}: httpx.{nut.func.attr} thiếu limits=')
+    assert dem > 0, 'AST không quét được httpx.Client nào — test xanh rỗng, kiểm tra lại mẫu quét'
+    assert not sai, ('httpx.Client phải có limits keep-alive hạn ngắn (mặc định 5 giây đua hạn uvicorn, '
+                     'vỡ WinError 10053/10054 #1139/#1140/#1192):\n' + '\n'.join(sai))
