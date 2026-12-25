@@ -160,7 +160,7 @@ def test_chuoi_vbdlis_tien_do_trung_ban_python(may):
     xong = [x for x in j['xem'].json()['ban_ghi'] if x['tb'] == '10'][0]
     assert xong['gio_tra'].startswith('2026-12-20T09:00:00') and xong['nguon'] == 'extension'
     assert j['xuat'].content.startswith(b'\xef\xbb\xbf') and b'\r\n' in j['xuat'].content
-    assert re.fullmatch(r'attachment; filename="vbdlis-tien-do-dot-1_\d{4}-\d{2}-\d{2}_\d{4}\.csv"',
+    assert re.fullmatch(r'attachment; filename="(vbdlis-tien-do-dot-1_\d{4}-\d{2}-\d{2}_\d{4}\.csv)"; filename\*=UTF-8\'\'\1',
                         j['xuat'].headers['content-disposition'])
     than_csv = j['xuat_du_lieu_ban'].content.decode('utf-8-sig')
     for cam in ('ho_ten', 'cccd', 'dia_chi', 'ly_do_tam_hoan', 'can_xem'):
@@ -180,6 +180,6 @@ def test_cong_tac_chung_khong_tu_bat_vbdlis_tien_do(may):
     r = may.rs.get(duong, headers=c['h']['nv'], params={'dot': 'dot-1'})
     assert r.status_code == 200 and 'x-banin-cua' not in r.headers
     cua = may.bat_cua(BANIN_CUA_TAT='so *\nrust ghi *')
-    with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60) as kh:
+    with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as kh:
         r = kh.get(duong + '/xuat', headers=c['h']['nv'], params={'dot': 'dot-1'})
         assert r.status_code == 200 and 'x-banin-cua' not in r.headers

@@ -23,6 +23,58 @@ def test_goi_tho_vuot_tran_bi_tu_choi(tmp_path, monkeypatch):
     assert (tmp_path / 'dich2' / 'a.txt').read_text() == 'x' * 10000
 
 
+def test_goi_tho_zip_bomb_so_muc_ty_le_va_header_noi_doi(tmp_path, monkeypatch):
+    # #1029: khóa đủ ba trần gói vùng tạm máy thợ bằng gói tổng hợp — số mục, tỷ lệ nén
+    # (trên sàn), và header khai nhỏ mà byte thực vượt trần (đếm byte thực khi ghi).
+    import struct
+
+    from trung_tam import tho
+    # số mục vượt trần: chặn theo mục lục, chưa ghi tệp nào
+    goi = tmp_path / 'nhieu_muc.zip'
+    with zipfile.ZipFile(goi, 'w') as z:
+        for ten in ('a.txt', 'b.txt', 'c.txt'):
+            z.writestr(ten, 'x')
+    monkeypatch.setattr(tho, 'TRAN_GOI_MUC', 2)
+    with pytest.raises(tho.GoiLa, match='zip bomb'):
+        tho.giai_nen(goi, tmp_path / 'dich_muc')
+    assert not (tmp_path / 'dich_muc' / 'a.txt').exists()
+    monkeypatch.setattr(tho, 'TRAN_GOI_MUC', 50000)
+    # tỷ lệ nén vượt trần khi tổng trên sàn; trần tỷ lệ rộng thì cùng gói qua
+    goi2 = tmp_path / 'ty_le.zip'
+    with zipfile.ZipFile(goi2, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('a.txt', 'x' * 10000)
+    monkeypatch.setattr(tho, 'TRAN_GOI_TY_LE_SAN', 100)
+    monkeypatch.setattr(tho, 'TRAN_GOI_TY_LE', 2)
+    with pytest.raises(tho.GoiLa, match='zip bomb'):
+        tho.giai_nen(goi2, tmp_path / 'dich_ty_le')
+    assert not (tmp_path / 'dich_ty_le' / 'a.txt').exists()
+    monkeypatch.setattr(tho, 'TRAN_GOI_TY_LE', 100000)
+    tho.giai_nen(goi2, tmp_path / 'dich_ty_le2')
+    assert (tmp_path / 'dich_ty_le2' / 'a.txt').read_text() == 'x' * 10000
+    # header nói dối: mục lục khai 10 byte, byte thực 2 MB — xét mục lục lọt nhưng
+    # zipfile chặn CRC/cỡ khi đọc, gói bị từ chối GoiLa (không thử lại), không ghi byte nào;
+    # đếm byte thực da_ghi là lớp chặn thứ hai nếu khúc đọc lọt qua
+    goi3 = tmp_path / 'noi_doi.zip'
+    with zipfile.ZipFile(goi3, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('a.txt', 'x' * 2_000_000)
+    byte = bytearray(goi3.read_bytes())
+    struct.pack_into('<I', byte, byte.find(b'PK\x01\x02') + 24, 10)
+    goi3.write_bytes(byte)
+    monkeypatch.setattr(tho, 'TRAN_GOI_GIAI_NEN', 1000)
+    with pytest.raises(tho.GoiLa, match='khai cỡ sai'):
+        tho.giai_nen(goi3, tmp_path / 'dich_noi_doi')
+    tep = tmp_path / 'dich_noi_doi' / 'a.txt'
+    assert not tep.exists() or tep.stat().st_size == 0
+    # bản Rust máy thợ: cùng trần, lỗi gói là GoiLa (không thử lại) như bản Python;
+    # phần nhị phân thay_bin cũng có trần 50.000 / 2 GiB / 200× + đọc có trần
+    viec_rs = (GOC / 'rust/crates/tho/src/viec.rs').read_text(encoding='utf-8')
+    assert 'Loi::GoiLa("gói vùng tạm quá lớn hoặc nghi zip bomb"' in viec_rs
+    assert 'saturating_add(muc.size())' in viec_rs
+    thay_bin_rs = (GOC / 'rust/crates/tho/src/thay_bin.rs').read_text(encoding='utf-8')
+    assert 'muc: 50000' in thay_bin_rs and 'giai_nen: 2 * 1024 * 1024 * 1024' in thay_bin_rs
+    assert 'ty_le: 200' in thay_bin_rs and 'Read::take(&mut f, con_lai.saturating_add(1))' in thay_bin_rs
+
+
 def test_goi_tho_symlink_va_ten_trung_bi_tu_choi_truoc_khi_ghi(tmp_path):
     # #1029: gói vùng tạm máy thợ như ingest.check_zip — symlink và tên trùng
     # không phân biệt hoa/thường (Windows ghi đè nhau) bị từ chối, chưa ghi tệp nào.
@@ -150,12 +202,20 @@ def test_tai_filename_ascii_bo_dau_nhay_va_dieu_khien():
     tl = _tai(b'x', 'application/pdf', 'Don "Nguyen"\\\r\nA.pdf', 'Don_dang_ky.pdf')
     dau = tl.headers['content-disposition']
     # filename= ASCII không còn dấu nháy/gạch chéo/xuống dòng phá header; filename* giữ tên đã mã hóa %
-    assert dau.startswith('attachment; filename="Don NguyenA.pdf"; filename*=utf-8\'\'')
+    assert dau.startswith('attachment; filename="Don NguyenA.pdf"; filename*=UTF-8\'\'')
     assert '%22' in dau and '\r' not in dau and '\n' not in dau
-    # tên toàn ký tự lạ → tên dự phòng; bản Rust lọc cùng tập ký tự
+    # #1033 thống nhất dau_ten_file: chữ có dấu bỏ dấu giữ chữ (không xóa hẳn như lọc ascii cũ)
+    dau2 = _tai(b'x', 'application/pdf', 'Đơn Nguyễn Văn Đức.pdf', 'Don_dang_ky.pdf').headers['content-disposition']
+    assert dau2.startswith('attachment; filename="Don Nguyen Van Duc.pdf"; filename*=UTF-8\'\'')
+    # tên toàn ký tự lạ → tên dự phòng; bản Rust qua dau_ten_file_du_phong cùng kỳ vọng
     assert 'filename="Don_dang_ky.pdf"' in _tai(b'x', 'application/pdf', '"\\\r\n', 'Don_dang_ky.pdf').headers['content-disposition']
     rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/nhap_don_giay.rs').read_text(encoding='utf-8')
-    assert "!matches!(c, '\"' | '\\\\')" in rs and 'is_control()' in rs
+    assert 'crate::tep::dau_ten_file_du_phong(ten, "attachment", du_phong)' in rs
+    # không còn filename=\" thô trong routers (in cả ngày don_dkdd là chỗ cuối, nay qua dau_ten_file inline)
+    for tep in (GOC / 'trung_tam' / 'routers').glob('*.py'):
+        assert 'filename=\\"' not in tep.read_text('utf-8'), tep.name
+    don_in = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/don_in.rs').read_text(encoding='utf-8')
+    assert 'crate::tep::dau_ten_file(&format!("don_{ngay}.pdf"), "inline")' in don_in
 
 
 def test_tai_bao_cao_khong_dem_hai_ban():
@@ -308,6 +368,36 @@ def test_tuyen_than_lon_khong_gom_vao_ram_hai_ban():
     assert 'pub async fn nhan_tu_tep' in kho_rs
 
 
+def test_bam_khoa_lap_khong_sao_chep_than_hai_ban():
+    # #1029: băm Idempotency-Key không sao chép cả thân để nối đầu băm (Python thân tới
+    # 300 MB, Rust tuyến TRAN_DAY_LEN 64 MB) — băm tăng dần, giá trị băm giữ nguyên công thức cũ.
+    import asyncio
+    import hashlib
+    from types import SimpleNamespace
+
+    from trung_tam.dong_bo import doc_khoa_lap
+
+    than = b'{"tep": ["' + b'x' * 100_000 + b'"]}'
+
+    class YeuCauGia:
+        method = 'POST'
+        url = SimpleNamespace(path='/api/v1/tho/viec/7/ocr-xong')
+        headers = {'Idempotency-Key': 'khoa-gia-1'}
+
+        async def body(self):
+            return than
+
+    lap = asyncio.run(doc_khoa_lap(YeuCauGia()))
+    assert lap.khoa == 'khoa-gia-1'
+    assert lap.bam == hashlib.sha256(b'POST /api/v1/tho/viec/7/ocr-xong\n' + than).hexdigest()
+    py = (GOC / 'trung_tam/dong_bo.py').read_text(encoding='utf-8')
+    assert ".encode() + body" not in py and 'hasher.update(body)' in py
+    rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs').read_text(encoding='utf-8')
+    assert 'extend_from_slice(self.than)' not in rs and 'bam_hex_phan(&[dau_bam.as_bytes(), self.than])' in rs
+    ban_web = (GOC / 'rust/crates/may_chu/src/ban_web.rs').read_text(encoding='utf-8')
+    assert 'pub fn bam_hex_phan' in ban_web and 'bam.update(phan)' in ban_web
+
+
 def test_suc_khoe_giau_ban_csdl_ngoai_proxy():
     # #1034 còn lại: ban_csdl chỉ cho nội bộ (không XFF = cap_nhat.sh gọi 127.0.0.1,
     # hoặc XFF phần tử cuối loopback); qua Caddy từ Internet phần tử cuối là IP
@@ -347,3 +437,34 @@ def test_tran_giai_nen_to_va_goi_phat_hanh(tmp_path, monkeypatch):
     tach = (GOC / 'rust/crates/banin/src/phat_hanh_goi/tach.rs').read_text(encoding='utf-8')
     assert '64 * 1024 * 1024' in nhap and 'JSON tờ giải nén quá lớn' in nhap
     assert 'TRAN_GOI_MUC: usize = 50000' in tach and '2 * 1024 * 1024 * 1024' in tach
+    # #1029 (25/12/2026 tiếp): băm ZIP tách theo khúc hai bản — Python sha256_tep đọc
+    # 1 MiB/lượt, Rust phan() không còn fs::read trọn tệp (python_*.zip vài trăm MB).
+    assert 'file.read(1 << 20)' in (GOC / 'trung_tam/goi_ma.py').read_text(encoding='utf-8')
+    phan_rs = tach.split('fn phan(')[1].split('/// `goi_ma.tach_goi')[0]
+    assert 'vec![0u8; 1 << 20]' in phan_rs and 'h.update(' in phan_rs
+    assert 'fs::read' not in phan_rs and 'read_to_end' not in phan_rs
+
+
+def test_filename_quote_va_nosniff_csp_tep_inline_1033():
+    """#1033 (25/12/2026): 3 tuyến tải tệp còn dựng `filename="…"` thô (CSV VBDLIS dia_ban,
+    xuất nhật ký, tải báo cáo ngày) nay qua dau_ten_file RFC 5987 (filename ASCII + filename*
+    UTF-8 quote) như tho.py; hai tuyến sau thêm nosniff tường minh; ảnh kế hoạch inline
+    (tho.anh_ke_hoach) gắn nosniff + CSP sandbox ngay tại tuyến, không chỉ dựa middleware.
+    Bản Rust vbdlis_tien_do/bao_cao_ngay đổi cùng kỳ vọng."""
+    from trung_tam.dau_tep import dau_ten_file
+    assert dau_ten_file('báo cáo "x".xlsx') == \
+        'attachment; filename="bao cao x.xlsx"; filename*=UTF-8\'\'b%C3%A1o%20c%C3%A1o%20%22x%22.xlsx'
+    for tep in ('dia_ban.py', 'nhat_ky.py', 'tien_do_bao_cao_ngay.py'):
+        ma = (GOC / 'trung_tam' / 'routers' / tep).read_text('utf-8')
+        assert 'dau_ten_file(' in ma, tep
+        assert 'filename=\\"' not in ma, tep
+    for tep in ('nhat_ky.py', 'tien_do_bao_cao_ngay.py'):
+        ma = (GOC / 'trung_tam' / 'routers' / tep).read_text('utf-8')
+        assert "'X-Content-Type-Options': 'nosniff'" in ma, tep
+    tho = (GOC / 'trung_tam' / 'routers' / 'tho.py').read_text('utf-8')
+    anh = tho.split('def anh_ke_hoach')[1].split('@router.')[0]
+    assert "'X-Content-Type-Options': 'nosniff'" in anh and "'Content-Security-Policy': 'sandbox'" in anh
+    rs = (GOC / 'rust' / 'crates' / 'may_chu' / 'src' / 'tuyen_ghi' / 'vbdlis_tien_do.rs').read_text('utf-8')
+    assert 'crate::tep::dau_ten_file(&ten, "attachment")' in rs
+    rs2 = (GOC / 'rust' / 'crates' / 'may_chu' / 'src' / 'tuyen_ghi' / 'bao_cao_ngay.rs').read_text('utf-8')
+    assert "filename*=UTF-8''BAO_CAO_CONG_VIEC.xlsx" in rs2

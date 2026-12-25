@@ -1,5 +1,6 @@
 // Logic phía trình duyệt của Chia phiên / Gộp bảng trả về (trang Rà soát OCR — 13/11/2026). Máy chủ trung tâm:
 // trung_tam/routers/ra_soat_chia_gop.py (chia-gop-nguon.ts). Trình duyệt chỉ giữ lựa chọn theo khóa mục; giá trị ghi do máy chủ lấy từ bản nó đã đọc.
+import { chu } from '../../ngon-ngu'
 
 export interface HoSoChia { ma: string; so_dong: number; chua: number }
 export interface NguoiChia { ten: string; so_ho_so: number; so_dong: number; zip: string; thieu_ho_so: string[]; gop: string }
@@ -60,9 +61,9 @@ export function demGiao(hoSo: HoSoChia[], gan: Record<string, number>, soNguoi: 
 /** Câu chặn nút Chia ('' = chia được): chưa giao hồ sơ nào, có phần chưa có hồ sơ. */
 export function loiGiao(soPhan: number, hoSo: HoSoChia[], gan: Record<string, number>): string {
   const dem = demGiao(hoSo, gan, soPhan)
-  if (!dem.some(d => d.hoSo)) return 'Chưa giao hồ sơ nào.'
-  const trong = dem.flatMap((d, i) => (d.hoSo ? [] : [tenPhan(i)]))
-  return trong.length ? `${trong.join(', ')} chưa có hồ sơ nào — giao hồ sơ hoặc giảm số phần.` : ''
+  if (!dem.some(d => d.hoSo)) return chu('rscp.loi_chua_giao')
+  const trong = dem.flatMap((d, i) => (d.hoSo ? [] : [chu('rscp.phan', { so: i + 1 })]))
+  return trong.length ? chu('rscp.loi_phan_trong', { ds: trong.join(', ') }) : ''
 }
 
 export function thanGiao(soPhan: number, hoSo: HoSoChia[], gan: Record<string, number>): { ten: string; ma: string[] }[] {

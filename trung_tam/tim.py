@@ -24,180 +24,180 @@ from functools import lru_cache
 from sqlalchemy import func, literal, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
 
-from trung_tam import ban_do as BDT
-from trung_tam import mo_hinh as M
-from trung_tam import theo_doi as TD
-from trung_tam import tiep_nhan as TN
+from trung_tam import ban_do as MAP
+from trung_tam import mo_hinh as MODELS
+from trung_tam import theo_doi as TRACKING
+from trung_tam import tiep_nhan as INTAKE
 
 SO_MOI_NHOM = 8
 NHOM = ('tiep_nhan', 'nhap_don', 'ra_soat_ocr', 'so_theo_doi')
 TT_TIEP_NHAN = {'dang_chup': 'Đang chụp', 'cho_chuyen': 'Chờ chuyển', 'trung': 'Trùng mã', 'loi_chuyen': 'Lỗi chuyển', 'da_chuyen': 'Đã chuyển'}
 TT_DON = {'da_luu': 'Đã lưu', 'da_chuyen': 'Đã chuyển OCR'}
-_TO_THUA = re.compile(r'(?:to\s*)?(\d{1,5}[a-z]?)\s*,?\s*(?:[/_-]|thua)\s*(\d{1,5}[a-z]?)')
+_SHEET_PARCEL_RE = re.compile(r'(?:to\s*)?(\d{1,5}[a-z]?)\s*,?\s*(?:[/_-]|thua)\s*(\d{1,5}[a-z]?)')
 # Đường JSON của tờ / thửa trên đơn: đơn làm ở trang Nhập đơn (form.than.du_lieu, mẫu nhiều thửa: …cac_thua[*]) và đơn điện thoại
 # (form.form.parcel / parcels[*] — sheet, number) như chu_don.thua_cua
-_DUONG_THUA = literal_column("'$.** ? ((@.to == $t || @.to == $tn || @.sheet == $t || @.sheet == $tn) && "
+_PARCEL_JSONPATH = literal_column("'$.** ? ((@.to == $t || @.to == $tn || @.sheet == $t || @.sheet == $tn) && "
                              "(@.thua == $n || @.thua == $nn || @.number == $n || @.number == $nn))'::jsonpath")
 
 
-def _cfg():
-    return TN.loi()[0]
+def _config():
+    return INTAKE.loi()[0]
 
 
 @lru_cache(maxsize=1)
 def bang_bo_dau():
     """{chữ thường không dấu: mọi chữ Latin có dấu / hoa đổi ra nó} đúng như config.khong_dau ('a' → 'AÀÁ…àá…', 'd' → 'DĐđ')."""
-    kd = _cfg().khong_dau
-    lop = {c: c.upper() for c in 'abcdefghijklmnopqrstuvwxyz'}
-    for cp in [*range(0xC0, 0x250), *range(0x1E00, 0x1F00)]:
-        c = chr(cp)
-        k = kd(c)
-        if c != k and len(k) == 1 and k in lop:
-            lop[k] += c
-    return lop
+    strip_diacritics = _config().khong_dau
+    classes = {char: char.upper() for char in 'abcdefghijklmnopqrstuvwxyz'}
+    for codepoint in [*range(0xC0, 0x250), *range(0x1E00, 0x1F00)]:
+        char = chr(codepoint)
+        base = strip_diacritics(char)
+        if char != base and len(base) == 1 and base in classes:
+            classes[base] += char
+    return classes
 
 
-_DAU_ROI = r'[\u0300-\u036f]*'                 # dấu tổ hợp rời sau một chữ (tên lưu NFD) — cú pháp ARE của PostgreSQL
+_COMBINING_MARKS = r'[\u0300-\u036f]*'                 # dấu tổ hợp rời sau một chữ (tên lưu NFD) — cú pháp ARE của PostgreSQL
 
 
-def mau_tu(tu):
+def mau_tu(word):
     """Một từ không dấu (chữ thường) → biểu thức chính quy ARE khớp mọi cách viết có dấu / hoa / NFD của từ đó."""
-    lop = bang_bo_dau()
-    return ''.join(f'[{c}{lop[c]}]{_DAU_ROI}' if c in lop else c if c.isalnum() else '\\' + c for c in tu)
+    classes = bang_bo_dau()
+    return ''.join(f'[{char}{classes[char]}]{_COMBINING_MARKS}' if char in classes else char if char.isalnum() else '\\' + char for char in word)
 
 
-def _khop_ten(cot, tu):
-    """Điều kiện SQL: cột chữ chứa mọi từ trong `tu` (không dấu), không phân biệt hoa thường / dấu."""
-    return [cot.op('~')(mau_tu(t)) for t in tu]
+def _name_conditions(column, words):
+    """Điều kiện SQL: cột chữ chứa mọi từ trong `words` (không dấu), không phân biệt hoa thường / dấu."""
+    return [column.op('~')(mau_tu(word)) for word in words]
 
 
-def _gon(cot):
-    return func.replace(cot, ' ', '')
+def _strip_spaces(column):
+    return func.replace(column, ' ', '')
 
 
-def doan_kieu(q):
+def doan_kieu(query):
     """Chuỗi gõ (đã gộp khoảng trắng, ≥ 2 ký tự) → (kiểu, tham số): ('to_thua', (tờ, thửa)) | ('ma', (khóa mã bỏ khoảng trắng, mã không
     dấu bỏ khoảng trắng)) | ('ten', [từ không dấu])."""
-    cfg = _cfg()
-    kd = ' '.join(cfg.khong_dau(q).split())
-    m = _TO_THUA.fullmatch(kd)
-    if m:
-        return 'to_thua', (m.group(1), m.group(2))
-    if any(c.isdigit() for c in q):
-        return 'ma', (cfg.khoa_ma_ho_so(q).replace(' ', ''), kd.replace(' ', ''))
-    return 'ten', kd.split()
+    config = _config()
+    normalized = ' '.join(config.khong_dau(query).split())
+    match = _SHEET_PARCEL_RE.fullmatch(normalized)
+    if match:
+        return 'to_thua', (match.group(1), match.group(2))
+    if any(char.isdigit() for char in query):
+        return 'ma', (config.khoa_ma_ho_so(query).replace(' ', ''), normalized.replace(' ', ''))
+    return 'ten', normalized.split()
 
 
-def _cat(hang):
-    return hang[:SO_MOI_NHOM], len(hang) > SO_MOI_NHOM
+def _trim(rows):
+    return rows[:SO_MOI_NHOM], len(rows) > SO_MOI_NHOM
 
 
-def _ngay(d):
-    return d.strftime('%d/%m/%Y') if d else ''
+def _format_date(value):
+    return value.strftime('%d/%m/%Y') if value else ''
 
 
-def _noi(*phan):
-    return ' · '.join(str(p) for p in phan if p)
+def _join_parts(*parts):
+    return ' · '.join(str(part) for part in parts if part)
 
 
-def _so(v):
+def _normalize_number(value):
     """Số tờ / thửa để so: chữ thường, bỏ số 0 đầu ("012" ≡ "12")."""
-    return (str(v).strip().lower().lstrip('0')) or '0'
+    return (str(value).strip().lower().lstrip('0')) or '0'
 
 
-def _so_sql(cot):
-    return func.lower(func.ltrim(func.btrim(cot), '0'))
+def _normalize_number_sql(column):
+    return func.lower(func.ltrim(func.btrim(column), '0'))
 
 
 # ------------------------------------------------------------------------------------------------------------ từng nhóm
-def _tiep_nhan(phien, db_id, kieu, ts):
-    if kieu != 'ma':
+def _intake_group(session, locality_id, kind, params):
+    if kind != 'ma':
         return [], False
-    T = M.TnHoSo
-    khoa = ts[0]
-    hang = phien.execute(select(T.id, T.ngay, T.ma, T.thon, T.trang_thai)
-                         .where(T.dia_ban_id == db_id, T.trang_thai != 'huy', _gon(T.khoa_ma).contains(khoa, autoescape=True))
-                         .order_by((_gon(T.khoa_ma) == khoa).desc(), T.ngay.desc(), T.id.desc()).limit(SO_MOI_NHOM + 1)).all()
-    ds, con = _cat(hang)
-    return [{'id': h.id, 'ngay': h.ngay.isoformat(), 'nhan': h.ma or '', 'phu': _noi(_ngay(h.ngay), h.thon, TT_TIEP_NHAN.get(h.trang_thai))}
-            for h in ds], con
+    model = MODELS.TnHoSo
+    key = params[0]
+    rows = session.execute(select(model.id, model.ngay, model.ma, model.thon, model.trang_thai)
+                         .where(model.dia_ban_id == locality_id, model.trang_thai != 'huy', _strip_spaces(model.khoa_ma).contains(key, autoescape=True))
+                         .order_by((_strip_spaces(model.khoa_ma) == key).desc(), model.ngay.desc(), model.id.desc()).limit(SO_MOI_NHOM + 1)).all()
+    items, has_more = _trim(rows)
+    return [{'id': row.id, 'ngay': row.ngay.isoformat(), 'nhan': row.ma or '', 'phu': _join_parts(_format_date(row.ngay), row.thon, TT_TIEP_NHAN.get(row.trang_thai))}
+            for row in items], has_more
 
 
-def _nhap_don(phien, db_id, kieu, ts):
-    D = M.DonDkdd
-    dk = [D.dia_ban_id == db_id, D.trang_thai != 'huy']
-    if kieu == 'ma':
-        dk.append(_gon(D.khoa_ma).contains(ts[0], autoescape=True))
-        thu_tu = [(_gon(D.khoa_ma) == ts[0]).desc()]
-    elif kieu == 'ten':
-        dk.extend(_khop_ten(D.ho_ten, ts))
-        thu_tu = []
+def _registration_group(session, locality_id, kind, params):
+    model = MODELS.DonDkdd
+    conditions = [model.dia_ban_id == locality_id, model.trang_thai != 'huy']
+    if kind == 'ma':
+        conditions.append(_strip_spaces(model.khoa_ma).contains(params[0], autoescape=True))
+        order = [(_strip_spaces(model.khoa_ma) == params[0]).desc()]
+    elif kind == 'ten':
+        conditions.extend(_name_conditions(model.ho_ten, params))
+        order = []
     else:
-        to, thua = ts
-        bien = {'t': to, 'n': thua, 'tn': int(to) if to.isdigit() else to, 'nn': int(thua) if thua.isdigit() else thua}   # đơn điện thoại: số
-        dk.append(func.jsonb_path_exists(D.form, _DUONG_THUA, literal(bien, JSONB)))
-        thu_tu = []
-    hang = phien.execute(select(D.id, D.ma, D.ho_ten, D.thon, D.ngay_luu, D.trang_thai).where(*dk)
-                         .order_by(*thu_tu, D.ngay_luu.desc(), D.id.desc()).limit(SO_MOI_NHOM + 1)).all()
-    ds, con = _cat(hang)
-    return [{'id': d.id, 'nhan': d.ho_ten or d.ma, 'phu': _noi(d.ma if d.ho_ten else '', d.thon, _ngay(d.ngay_luu), TT_DON.get(d.trang_thai))}
-            for d in ds], con
+        sheet, parcel = params
+        variables = {'t': sheet, 'n': parcel, 'tn': int(sheet) if sheet.isdigit() else sheet, 'nn': int(parcel) if parcel.isdigit() else parcel}   # đơn điện thoại: số
+        conditions.append(func.jsonb_path_exists(model.form, _PARCEL_JSONPATH, literal(variables, JSONB)))
+        order = []
+    rows = session.execute(select(model.id, model.ma, model.ho_ten, model.thon, model.ngay_luu, model.trang_thai).where(*conditions)
+                         .order_by(*order, model.ngay_luu.desc(), model.id.desc()).limit(SO_MOI_NHOM + 1)).all()
+    items, has_more = _trim(rows)
+    return [{'id': row.id, 'nhan': row.ho_ten or row.ma, 'phu': _join_parts(row.ma if row.ho_ten else '', row.thon, _format_date(row.ngay_luu), TT_DON.get(row.trang_thai))}
+            for row in items], has_more
 
 
-def _ra_soat(phien, db_id, kieu, ts):
-    R, P = M.RaSoatDong, M.PhienOcr
-    o = lambda c: R.gia_tri[c].astext                                 # noqa: E731 — ô của dòng (chữ cột báo cáo)
-    dk = [P.dia_ban_id == db_id]
-    thu_tu = []
-    if kieu == 'ma':
-        dk.append(or_(_gon(func.lower(R.ma_ho_so)).contains(ts[0], autoescape=True), _gon(func.lower(o('C'))).contains(ts[0], autoescape=True)))
-        thu_tu = [(_gon(func.lower(R.ma_ho_so)) == ts[0]).desc()]
-    elif kieu == 'ten':
-        dk.extend(_khop_ten(func.concat(o('H'), ' ', o('O')), ts))
+def _review_group(session, locality_id, kind, params):
+    row_model, session_model = MODELS.RaSoatDong, MODELS.PhienOcr
+    cell = lambda column_letter: row_model.gia_tri[column_letter].astext                                 # noqa: E731 — ô của dòng (chữ cột báo cáo)
+    conditions = [session_model.dia_ban_id == locality_id]
+    order = []
+    if kind == 'ma':
+        conditions.append(or_(_strip_spaces(func.lower(row_model.ma_ho_so)).contains(params[0], autoescape=True), _strip_spaces(func.lower(cell('C'))).contains(params[0], autoescape=True)))
+        order = [(_strip_spaces(func.lower(row_model.ma_ho_so)) == params[0]).desc()]
+    elif kind == 'ten':
+        conditions.extend(_name_conditions(func.concat(cell('H'), ' ', cell('O')), params))
     else:
-        to, thua = _so(ts[0]), _so(ts[1])
-        dk.append(or_(*((_so_sql(o(a)) == to) & (_so_sql(o(b)) == thua) for a, b in (('V', 'W'), ('T', 'U')))))
-    hang = phien.execute(select(R.ma_dong, R.bang, R.ma_ho_so, R.trang_thai, o('H').label('h'), o('O').label('o'), P.ma.label('phien'),
-                                P.manifest['don_vi'].astext.label('don_vi'))
-                         .join(P, P.id == R.phien_ocr_id).where(*dk)
-                         .order_by(*thu_tu, P.id.desc(), R.id).limit(SO_MOI_NHOM + 1)).all()
-    ds, con = _cat(hang)
-    cfg = _cfg()
-    return [{'phien': r.phien, 'bang': r.bang, 'dong': r.ma_dong, 'nhan': r.h or r.o or r.ma_ho_so,
-             'phu': _noi(r.ma_ho_so, cfg.ten_phien(r.phien, r.don_vi), r.trang_thai)} for r in ds], con
+        sheet, parcel = _normalize_number(params[0]), _normalize_number(params[1])
+        conditions.append(or_(*((_normalize_number_sql(cell(sheet_col)) == sheet) & (_normalize_number_sql(cell(parcel_col)) == parcel) for sheet_col, parcel_col in (('V', 'W'), ('T', 'U')))))
+    rows = session.execute(select(row_model.ma_dong, row_model.bang, row_model.ma_ho_so, row_model.trang_thai, cell('H').label('h'), cell('O').label('o'), session_model.ma.label('phien'),
+                                session_model.manifest['don_vi'].astext.label('don_vi'))
+                         .join(session_model, session_model.id == row_model.phien_ocr_id).where(*conditions)
+                         .order_by(*order, session_model.id.desc(), row_model.id).limit(SO_MOI_NHOM + 1)).all()
+    items, has_more = _trim(rows)
+    config = _config()
+    return [{'phien': row.phien, 'bang': row.bang, 'dong': row.ma_dong, 'nhan': row.h or row.o or row.ma_ho_so,
+             'phu': _join_parts(row.ma_ho_so, config.ten_phien(row.phien, row.don_vi), row.trang_thai)} for row in items], has_more
 
 
-def _so_theo_doi(phien, db_id, kieu, ts):
-    T = M.TheoDoiThua
-    tio, _ = TD.loi()
-    dk = [T.dia_ban_id == db_id]
-    if kieu == 'to_thua':
-        khoa = BDT.loi()[0].ma_to_thua(*ts)
-        if not khoa:
+def _tracking_group(session, locality_id, kind, params):
+    model = MODELS.TheoDoiThua
+    tracker, _ = TRACKING.loi()
+    conditions = [model.dia_ban_id == locality_id]
+    if kind == 'to_thua':
+        key = MAP.loi()[0].ma_to_thua(*params)
+        if not key:
             return [], False
-        dk.append(T.ma_to_thua == khoa)
-    elif kieu == 'ma':
-        dk.append(_gon(T.khoa_tim).contains(ts[1], autoescape=True))
+        conditions.append(model.ma_to_thua == key)
+    elif kind == 'ma':
+        conditions.append(_strip_spaces(model.khoa_tim).contains(params[1], autoescape=True))
     else:
-        dk.extend(T.khoa_tim.contains(t, autoescape=True) for t in ts)
-    hang = phien.execute(select(T.tab, T.ma_to_thua, T.gia_tri['Số tờ bản đồ'].astext.label('to'), T.gia_tri['Số thứ tự thửa đất'].astext.label('thua'),
-                                T.gia_tri['Chủ sử dụng xác minh'].astext.label('xm'), T.gia_tri['Thông tin chủ'].astext.label('chu'))
-                         .where(*dk).order_by(T.tab.desc(), T.thu_tu, T.id).limit(SO_MOI_NHOM + 1)).all()
-    ds, con = _cat(hang)
-    nhan = lambda r: f'Tờ {r.to} thửa {r.thua}' if r.to and r.thua else r.ma_to_thua   # noqa: E731
-    return [{'tab': r.tab, 'ma_to_thua': r.ma_to_thua, 'nhan': nhan(r), 'phu': _noi(r.xm or r.chu, tio.TEN_SHEET.get(r.tab, r.tab))}
-            for r in ds], con
+        conditions.extend(model.khoa_tim.contains(word, autoescape=True) for word in params)
+    rows = session.execute(select(model.tab, model.ma_to_thua, model.gia_tri['Số tờ bản đồ'].astext.label('to'), model.gia_tri['Số thứ tự thửa đất'].astext.label('thua'),
+                                model.gia_tri['Chủ sử dụng xác minh'].astext.label('xm'), model.gia_tri['Thông tin chủ'].astext.label('chu'))
+                         .where(*conditions).order_by(model.tab.desc(), model.thu_tu, model.id).limit(SO_MOI_NHOM + 1)).all()
+    items, has_more = _trim(rows)
+    label = lambda row: f'Tờ {row.to} thửa {row.thua}' if row.to and row.thua else row.ma_to_thua   # noqa: E731
+    return [{'tab': row.tab, 'ma_to_thua': row.ma_to_thua, 'nhan': label(row), 'phu': _join_parts(row.xm or row.chu, tracker.TEN_SHEET.get(row.tab, row.tab))}
+            for row in items], has_more
 
 
-_HAM = {'tiep_nhan': _tiep_nhan, 'nhap_don': _nhap_don, 'ra_soat_ocr': _ra_soat, 'so_theo_doi': _so_theo_doi}
+_GROUP_HANDLERS = {'tiep_nhan': _intake_group, 'nhap_don': _registration_group, 'ra_soat_ocr': _review_group, 'so_theo_doi': _tracking_group}
 
 
-def tim(phien, db_id, q):
-    """→ {'kieu', 'nhom': [{'ma', 'ds', 'con_nua'}] theo NHOM} — q đã gộp khoảng trắng, ≥ 2 ký tự (tuyến kiểm)."""
-    kieu, ts = doan_kieu(q)
-    nhom = []
-    for ma in NHOM:
+def tim(session, locality_id, query):
+    """→ {'kieu', 'nhom': [{'ma', 'ds', 'con_nua'}] theo NHOM} — query đã gộp khoảng trắng, ≥ 2 ký tự (tuyến kiểm)."""
+    kind, params = doan_kieu(query)
+    groups = []
+    for code in NHOM:
         # kiểu tên mà không còn từ nào (chỉ gõ dấu tổ hợp): không có gì để khớp — không trả mọi dòng của địa bàn
-        ds, con = _HAM[ma](phien, db_id, kieu, ts) if kieu != 'ten' or ts else ([], False)
-        nhom.append({'ma': ma, 'ds': ds, 'con_nua': con})
-    return {'kieu': kieu, 'nhom': nhom}
+        items, has_more = _GROUP_HANDLERS[code](session, locality_id, kind, params) if kind != 'ten' or params else ([], False)
+        groups.append({'ma': code, 'ds': items, 'con_nua': has_more})
+    return {'kieu': kind, 'nhom': groups}

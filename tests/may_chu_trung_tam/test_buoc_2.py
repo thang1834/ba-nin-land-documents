@@ -180,7 +180,7 @@ def test_buoc_2_xep_nhieu_phien_script_loi_va_thieu_tep(phien, may_khach, app_th
 def test_doc_xung_dot_chi_giu_dong_dau(tmp_path, monkeypatch):
     import pandas as pd
     _, T = TD.loi()
-    monkeypatch.setattr(B2, 'SO_XUNG_DOT_GIU', 2)
+    monkeypatch.setattr(B2, 'MAX_CONFLICT_ROWS_KEPT', 2)
     xd = [{'Mã tờ-thửa': f'1_{i}', 'Cột': '(dòng)' if i % 2 else 'Diện tích', 'Giá trị đang theo dõi': i, 'Giá trị nguồn mới': '', 'Ghi chú': 'x'}
           for i in range(5)]
     T.write_tracker(pd.DataFrame([], columns=TD.cot_gia_tri()), xd, tmp_path / 'so.xlsx')

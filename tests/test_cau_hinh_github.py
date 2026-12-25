@@ -75,6 +75,20 @@ def test_quet_bao_mat_chi_lich_tuan_va_chay_tay():
     assert cfg["permissions"]["contents"] == "read"
 
 
+def test_quet_va_dependabot_phu_vo_app():
+    # #1347 (25/12/2026): vỏ desktop vo_app có gói npm + crate Tauri riêng,
+    # trước đây sót khỏi Dependabot lẫn quét bảo mật tuần. Thêm thư mục gói
+    # mới thì phủ cả hai cổng như dưới đây, đừng để sót lần nữa.
+    updates = _doc(".github/dependabot.yml")["updates"]
+    cap = {(u["package-ecosystem"], u["directory"]) for u in updates}
+    assert {("npm", "/ui/web"), ("npm", "/vo_app"),
+            ("cargo", "/rust"), ("cargo", "/vo_app/src-tauri")} <= cap
+    quet = (ROOT / ".github/workflows/quet-bao-mat.yml").read_text(encoding="utf-8")
+    assert "working-directory: vo_app/src-tauri" in quet  # cargo audit
+    assert "working-directory: vo_app\n" in quet  # npm audit
+    assert "vo_app/src" in quet  # Semgrep
+
+
 def test_moi_action_ghim_sha_day_du_kem_chu_thich_phien_ban():
     # BM-3 (b): thẻ (v7, v2...) trỏ lại được sang commit khác; SHA đầy đủ thì không.
     # Chú thích phiên bản để Dependabot (github-actions) nâng cả SHA lẫn chú thích.
@@ -262,6 +276,67 @@ def test_gop_workflow_pull_request_khong_con_file_cu():
         encoding="utf-8")
     assert "dong-bo-project.yml" in selector
     assert "dong-issue.yml" in selector
+
+
+def test_gop_workflow_sau_ci_khong_con_file_cu_va_giu_chot_tu_gop():
+    # #1347 lát sau CI: bao-ci-pr/tu-gop-pr/tao-issue-flake chung một
+    # run workflow_run thay vì 3 run mỗi lượt Kiểm nhanh xong. Ba job
+    # phải SONG SONG (needs lẫn nhau thì job báo/flake đỏ chặn tự gộp),
+    # tự lọc đúng trigger gốc, giữ concurrency + quyền tối thiểu riêng
+    # như ba workflow cũ, và KHÔNG concurrency cấp workflow (hàng chờ
+    # chung để run báo/flake đẩy mất run tự gộp đang chờ).
+    for cu in ("bao-ci-pr.yml", "tao-issue-flake.yml"):
+        assert not (ROOT / ".github/workflows" / cu).exists(), cu
+    cfg = _doc(".github/workflows/tu-gop-pr.yml")
+    assert cfg["name"] == "Tự động hoá sau CI"
+    assert _kich_hoat(cfg) == {"workflow_run": {
+        "workflows": ["Kiểm nhanh", "Kiểm"], "types": ["completed"]}}
+    assert cfg["permissions"] == {
+        "actions": "read", "contents": "write",
+        "pull-requests": "write", "issues": "write"}
+    assert "concurrency" not in cfg
+    assert set(cfg["jobs"]) == {"bao", "gop", "flake"}
+    bao, gop, flake = (cfg["jobs"][k] for k in ("bao", "gop", "flake"))
+    for job in (bao, gop, flake):
+        assert "needs" not in job
+    # bao: chỉ Kiểm nhanh trên PR (Kiểm tổng trên main không báo ở đây),
+    # mọi kết luận; concurrency theo branch như cũ
+    assert bao["if"] == ("github.event.workflow_run.name == 'Kiểm nhanh' && "
+                         "github.event.workflow_run.event == 'pull_request'")
+    assert bao["permissions"] == {
+        "actions": "read", "pull-requests": "write", "issues": "write"}
+    assert bao["concurrency"] == {
+        "group": "bao-ci-pr-${{ github.event.workflow_run.head_branch }}",
+        "cancel-in-progress": False}
+    # gop: chỉ Kiểm nhanh xanh trên PR; concurrency toàn cục như cũ
+    assert gop["if"] == ("github.event.workflow_run.name == 'Kiểm nhanh' && "
+                         "github.event.workflow_run.conclusion == 'success' && "
+                         "github.event.workflow_run.event == 'pull_request'")
+    assert gop["permissions"] == {
+        "contents": "write", "pull-requests": "write", "issues": "write"}
+    assert gop["concurrency"] == {
+        "group": "tu-gop-pr", "cancel-in-progress": False}
+    # flake: CI đỏ (Kiểm nhanh lẫn Kiểm), không lọc sự kiện như cũ
+    assert flake["if"] == "github.event.workflow_run.conclusion == 'failure'"
+    assert flake["permissions"] == {"actions": "read", "issues": "write"}
+    assert flake["concurrency"] == {
+        "group": "tao-issue-flake", "cancel-in-progress": False}
+    # chốt an toàn tự gộp + marker chống trùng giữ nguyên văn sau khi gộp
+    wf = (ROOT / ".github/workflows/tu-gop-pr.yml").read_text(
+        encoding="utf-8")
+    assert "actions/checkout" not in wf
+    for chot in ("headBranch.startsWith('claude/')",
+                 "pr.user.login !== 'thang1834'", "pr.draft",
+                 "cmp.behind_by > 0", "merge_method: 'merge', sha: headSha",
+                 "<!-- bao-ci:${RUN_ID} -->", "<!-- tu-gop-pr:${headSha} -->",
+                 "<!-- flake-tu-dong:${mau.ma} -->"):
+        assert chot in wf, chot
+    # selector vẫn giữ ánh xạ hai file đã xoá: bỏ ánh xạ thì chính diff
+    # xoá file bị bắt Kiểm tổng oan (nhánh "đổi workflow khác")
+    selector = (ROOT / "scripts/ci/chon_test_nhanh.py").read_text(
+        encoding="utf-8")
+    assert "bao-ci-pr.yml" in selector
+    assert "tao-issue-flake.yml" in selector
 
 
 def test_giay_phep_apachenc_khoa_metadata():

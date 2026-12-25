@@ -191,7 +191,7 @@ def phien_cua_app(may_chu):
 def tao_gui(may_chu, chuoi_phien):
     """→ gui(method, đường, json=None, content=None) → dict phản hồi; lỗi → KhongDayDuoc(câu)."""
     import httpx
-    kh = httpx.Client(base_url=may_chu, headers={'Authorization': f'Bearer {chuoi_phien}'}, timeout=600)
+    kh = httpx.Client(base_url=may_chu, headers={'Authorization': f'Bearer {chuoi_phien}'}, timeout=600, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
 
     def gui(method, duong, json=None, content=None):
         try:
@@ -235,7 +235,7 @@ def day_ho_so(gui, phien_ocr_id, dot, nhan, thu, bo_qua_tep=False, chi_ma=None, 
     """Hồ sơ của thư mục phiên `dot` (JSON + PDF trong ho_so/<Mã>/) → máy chủ: băm PDF, tải phần máy chủ thiếu, gửi JSON theo lô.
     chi_ma: chỉ các mã này (máy thợ chỉ đẩy hồ sơ Bước 4 vừa ghi). → {'them', 'sua', 'khong_doi', 'tai', 'byte'}, hoặc None khi lỗi."""
     _, review = RS.loi()
-    _, images = HS._loi_anh()
+    _, images = HS._image_core()
     ds, loi_doc = HS.doc_thu_muc_ho_so(dot)
     for cau in loi_doc:
         in_ra(f'  bỏ qua — {cau}')

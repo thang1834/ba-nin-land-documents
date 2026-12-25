@@ -11,6 +11,7 @@ import 'leaflet/dist/leaflet.css'
 import './ban-do.css'
 import type { DuLieuIn } from './in-to'
 import { dangToi } from '../../../sang-toi'
+import { chuTrenMau } from '../mau-chip'
 import { watch } from 'vue'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- thuộc tính thửa GeoJSON và đối tượng Leaflet không có kiểu đủ trường */
@@ -410,7 +411,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       Object.keys(MAU).forEach(tt => {
         if (tt === 'Đã xác minh' || tt === 'TDP khác') return        // chú giải không hiện 2 trạng thái này (12/12/2026, theo yêu cầu)
         const s = document.createElement('span')
-        s.className = 'chip' + (CAI.an.indexOf(tt) >= 0 ? ' an' : ''); s.style.background = MAU[tt]!
+        s.className = 'chip' + (CAI.an.indexOf(tt) >= 0 ? ' an' : ''); s.style.background = MAU[tt]!; s.style.color = chuTrenMau(MAU[tt]!)
         s.textContent = tt + ': ' + (dem[tt] || 0); s.title = 'Bấm để ẩn / hiện'
         s.onclick = () => { const i = CAI.an.indexOf(tt); if (i >= 0) CAI.an.splice(i, 1); else CAI.an.push(tt); ghi(); veLai() }
         cg.appendChild(s)
@@ -779,11 +780,11 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         + '<div class="ds-ten kinh bdk-ds" hidden></div>'
         + '<div class="bang kinh">'
         + '<label style="margin-top:0" class="bdk-nhan-mau"></label><select class="bdk-mau" aria-label="Màu trạng thái"><option value="to">Tô trong thửa</option><option value="vien">Viền thửa</option><option value="tat">Tắt</option></select>'
-        + '<div class="bdk-chugiai" style="margin-top:4px"></div>'
-        + '<label class="hang" style="margin-top:8px"><input type="checkbox" class="bdk-nhan"> Hiện số thửa</label>'
-        + '<label class="hang" style="margin-top:4px"><input type="checkbox" class="bdk-ten"> Hiện tên chủ</label>'
-        + '<label class="hang" style="margin-top:4px"><input type="checkbox" class="bdk-xudong"> Hiện xứ đồng</label>'
-        + '<div class="chu-phu-ban-do" style="margin-top:6px">Viền nét đứt: thửa đã cập nhật từ bản đồ.</div>'
+        + '<div class="bdk-chugiai" style="margin-top:var(--gtdd-khoang-4)"></div>'
+        + '<label class="hang" style="margin-top:var(--gtdd-khoang-8)"><input type="checkbox" class="bdk-nhan"> Hiện số thửa</label>'
+        + '<label class="hang" style="margin-top:var(--gtdd-khoang-4)"><input type="checkbox" class="bdk-ten"> Hiện tên chủ</label>'
+        + '<label class="hang" style="margin-top:var(--gtdd-khoang-4)"><input type="checkbox" class="bdk-xudong"> Hiện xứ đồng</label>'
+        + '<div class="chu-phu-ban-do" style="margin-top:var(--gtdd-khoang-6)">Viền nét đứt: thửa đã cập nhật từ bản đồ.</div>'
         + '</div>'
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d)
       ;(d.querySelector('.nut-caidat') as HTMLElement).onclick = () => { CAI.bang = !CAI.bang; ghi(); veBang() }
@@ -818,13 +819,13 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         + '<span class="o-mau" style="background:' + esc(mau) + '"></span><span class="ten">' + esc(ten) + '</span><span class="dem">' + n + ' thửa' + ghiChu + '</span></div>'
       d.innerHTML = '<div class="leaflet-bar"><a href="#" class="lop-nut" title="Lớp bản đồ (L)">' + SVG.lopBo + '</a></div>'
         + '<div class="lop-hop">'
-        + '<div style="font-weight:600;margin-bottom:2px">Bộ bản đồ</div>'
+        + '<div style="font-weight:600;margin-bottom:var(--gtdd-khoang-2)">Bộ bản đồ</div>'
         + dong('chinh', BOI.chinh.ten, MAU_BO_CHINH, D ? D.chinh.features.length : 0, ' · bộ chính')
         + (BOI.phu ? dong('phu', BOI.phu.ten, BOI.phu.mau, D ? D.phu.features.length : 0, ' · chỉ viền')
           + '<label class="hang"><input type="checkbox" class="lop-nhanphu"> Số thửa của ' + esc(BOI.phu.ten) + '</label><hr>'
           + '<label class="hang"><input type="checkbox" class="lop-chikhac"> Chỉ thửa khác nhau (<span class="lop-demkhac">0</span>)</label>'
           + '<label class="hang"><input type="checkbox" class="lop-swipe"> Gạt so sánh: trái ' + esc(BOI.phu.ten) + ', phải ' + esc(BOI.chinh.ten) + ' (W)</label>'
-          : '<div class="chu-phu-ban-do" style="margin-top:4px">Chưa có bộ bản đồ thứ hai của tờ này để so sánh.<br>Quản trị viên thêm bộ ở trang Quản trị, mục Bộ bản đồ.</div>')
+          : '<div class="chu-phu-ban-do" style="margin-top:var(--gtdd-khoang-4)">Chưa có bộ bản đồ thứ hai của tờ này để so sánh.<br>Quản trị viên thêm bộ ở trang Quản trị, mục Bộ bản đồ.</div>')
         + '</div>'
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d)
       hopLop = d.querySelector('.lop-hop')

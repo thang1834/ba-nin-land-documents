@@ -704,7 +704,7 @@ const nhanTrang = computed(() => {
           <ChamAnh v-if="cheDo && trangXem && chuaChuyen && (cheDo === 'vung' ? urlAnh : anhChuaNan)" :key="`${cheDo}/${trangXem.id}`"
                    :src="(cheDo === 'vung' ? urlAnh : anhChuaNan)!" :kieu="cheDo" :goc-dau="trangXem.goc_hien" :dang="dangCham"
                    class="min-h-80 flex-1" @xong="xongCham" @thoi="cheDo = ''" />
-          <div v-else-if="!trangCt.length" class="flex min-h-80 flex-1 items-center justify-center rounded bg-[var(--ui-bg-muted)]">
+          <div v-else-if="!trangCt.length" class="flex min-h-80 flex-1 items-center justify-center rounded-sm bg-[var(--ui-bg-muted)]">
             <span class="text-sm text-muted">Hồ sơ chưa có trang nào</span>
           </div>
           <!-- 19/11/2026: khung ảnh của Rà soát OCR (ImageViewer) — nút GCN / GT, ◀ trang ▶, lăn chuột phóng quanh con trỏ, kéo di, Space vừa
@@ -766,7 +766,7 @@ const nhanTrang = computed(() => {
           <p>{{ ketQua.ket_qua.filter(k => k.ket_qua === 'da_chuyen').length }} đã chuyển,
             {{ ketQua.ket_qua.filter(k => k.ket_qua !== 'da_chuyen').length }} không chuyển.
             {{ ketQua.viec.length ? `Đã xếp ${ketQua.viec.length} việc OCR (${ketQua.viec.map(v => v.thon).join(', ')}) cho máy thợ.` : '' }}</p>
-          <div class="flex max-h-[60vh] flex-col gap-1 overflow-auto">
+          <div class="flex max-h-[var(--gtdd-danh-sach-cuon-cao-toi-da)] flex-col gap-1 overflow-auto">
             <div v-for="k in ketQua.ket_qua" :key="k.id" class="flex gap-3 text-xs">
               <span class="w-36 shrink-0 font-mono">{{ k.ma || '(chưa có mã)' }}</span><span class="w-28 shrink-0">{{ k.thon }}</span>
               <span class="w-40 shrink-0">{{ nhanKetQua(k.ket_qua) }}</span><span class="text-muted">{{ k.ghi_chu }}</span>
@@ -808,9 +808,9 @@ const nhanTrang = computed(() => {
 
 <style scoped>
 /* Cột hồ sơ + khung chi tiết cạnh nhau, cao vừa cửa sổ (caoCot); cửa sổ hẹp hơn 860 px thì xếp trên dưới như trang Nhập đơn */
-.tn-khung { display: flex; align-items: stretch; gap: 12px; min-width: 0; }
-.tn-chi-tiet { display: flex; flex: 1 1 0; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow-y: auto; padding: 8px;
-  border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.tn-khung { display: flex; align-items: stretch; gap: var(--gtdd-khoang-12); min-width: 0; }
+.tn-chi-tiet { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--gtdd-khoang-8); min-width: 0; min-height: 0; overflow-y: auto; padding: var(--gtdd-khoang-8);
+  border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 @media (max-width: 859px) {
   .tn-khung { flex-direction: column; height: auto !important; }
   .tn-chi-tiet { flex: none; height: 85vh; }
@@ -819,11 +819,11 @@ const nhanTrang = computed(() => {
 }
 .dl-mo .dl-ten { align-items: center; }
 /* dải ảnh nhỏ các trang */
-.tn-dai { display: flex; flex: none; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
-.tn-dai__o { position: relative; flex: none; width: 56px; height: 72px; overflow: hidden; border: 2px solid transparent; border-radius: 6px;
+.tn-dai { display: flex; flex: none; gap: var(--gtdd-khoang-6); overflow-x: auto; padding-bottom: var(--gtdd-khoang-2); }
+.tn-dai__o { position: relative; flex: none; width: 56px; height: 72px; overflow: hidden; border: var(--gtdd-khoang-2) solid transparent; border-radius: var(--gtdd-bo-goc-nho);
   background: var(--ui-bg-muted); }
 .tn-dai__o img { width: 100%; height: 100%; object-fit: cover; }
-.tn-dai__o span { position: absolute; inset: auto 0 0; padding: 1px 0; background: rgb(0 0 0 / .55); color: #fff; font-size: 12px; text-align: center; }
+.tn-dai__o span { position: absolute; inset: auto 0 0; padding: var(--gtdd-khoang-1) 0; background: var(--gtdd-nen-nhan-anh-mo); color: var(--gtdd-chu-tren-mau); font-size: var(--gtdd-co-chu-12); text-align: center; }
 .tn-dai__o.canh-bao { border-color: var(--gtdd-mau-canh-vang); }
 .tn-dai__o.chon { border-color: var(--gtdd-chinh); }
 </style>

@@ -844,12 +844,11 @@ async fn gom_may_doc(kn: &mut PgConnection, phien_id: i64, chi_ma: Option<&[Stri
 async fn ke_hoach(
     kn: &mut PgConnection,
     dia_ban_id: i64,
+    loai: &str,
     ts: &[(String, Jp)],
 ) -> Kq<(String, Vec<String>, Vec<String>, Vec<String>, Vec<String>)> {
-    let loai = match lay(ts, "loai") {
-        Jp::Chu(s) => s.clone(),
-        _ => String::new(),
-    };
+    // loại việc lấy từ cột viec.loai như bản Python (may_tho.ke_hoach dùng v.loai) — tham_so của buoc_1 / doc_ban_do
+    // không có khóa 'loai' (tham_so_buoc_1 / xep_doc_ban_do), đọc trong tham_so thì mọi việc đều rơi vào nhánh 422
     if loai == "doc_ban_do" {
         let bo = match lay(ts, "bo") {
             Jp::Chu(s) => s.clone(),
@@ -1175,34 +1174,86 @@ async fn dung_goi_ocr(kn: &mut PgConnection, v: &Viec, goc: &Path) -> Kq<Tho> {
     })
 }
 
+/// Kế hoạch vùng tạm của việc chạy script (= dict `MT.dung_goi_buoc` trả): thân việc nền `buoc_1` bản Rust
+/// (viec_nen/buoc_1.rs) dùng cùng gói này thay vì dựng lại kế hoạch.
+pub(crate) struct GoiBuoc {
+    pub ma_dia_ban: String,
+    pub script: String,
+    pub doi_so: Vec<String>,
+    pub day: Vec<String>,
+    pub bo_qua: Vec<String>,
+    /// Thư mục địa bàn tương đối `goc` (posix), như `thu_muc_dia_ban` trong _tho.json.
+    pub thu_muc_dia_ban: String,
+    /// (đường tương đối goc, sha256, số byte) các tệp của kế hoạch có trong cây tệp.
+    pub tep: Vec<(String, String, i64)>,
+    /// {đường dẫn trong địa bàn: sha256 lúc kéo}.
+    pub truoc: Vec<(String, String)>,
+}
+
+/// `MT.dung_goi_buoc` cho thân việc nền: việc đã nhận (id / địa bàn / tham_so dạng chữ JSONB) → gói vùng tạm.
+pub(crate) async fn dung_goi_buoc_viec(kn: &mut PgConnection, id: i64, dia_ban_id: i64, tham_so_text: &str, goc: &Path) -> Kq<GoiBuoc> {
+    let v = Viec {
+        id,
+        dia_ban_id,
+        phien_ocr_id: None,
+        loai: "buoc_1".into(),
+        khoa_trung: None,
+        tham_so: serde_json::value::RawValue::from_string(tham_so_text.to_string()).ok(),
+        trang_thai: "dang_lam".into(),
+        tien_do: 0,
+        thong_bao: String::new(),
+        ket_qua: None,
+        loi: None,
+        nguoi_tao_id: None,
+        thiet_bi_nhan_id: None,
+        lan_nhan: 0,
+        han_thue: None,
+        khong_truoc: None,
+        qua_han: false,
+        tao_luc: String::new(),
+        bat_dau_luc: None,
+        xong_luc: None,
+    };
+    dung_goi_buoc_trong(kn, &v, goc).await
+}
+
+async fn dung_goi_buoc(kn: &mut PgConnection, v: &Viec, goc: &Path) -> Kq<Tho> {
+    let goi = dung_goi_buoc_trong(kn, v, goc).await?;
+    Ok(Tho {
+        tep: goi.tep.into_iter().map(|(_, s, _)| s).collect(),
+        nhom: false,
+    })
+}
+
 /// `MT.dung_goi_buoc`: vùng tạm của việc chạy script — cây địa bàn + _tho.json {tham_so, script, doi_so, day, bo_qua,
 /// thu_muc_dia_ban, tep, truoc}.
-async fn dung_goi_buoc(kn: &mut PgConnection, v: &Viec, goc: &Path) -> Kq<Tho> {
+async fn dung_goi_buoc_trong(kn: &mut PgConnection, v: &Viec, goc: &Path) -> Kq<GoiBuoc> {
     let ts = tham_so(v)?;
     let (dd, ma_dia_ban) = dung_dia_ban(kn, goc, v.dia_ban_id).await?;
     let thu_muc = dd.dir.clone();
-    let (script, doi_so, keo, day, bo_qua) = ke_hoach(kn, v.dia_ban_id, &ts).await?;
+    let (script, doi_so, keo, day, bo_qua) = ke_hoach(kn, v.dia_ban_id, &v.loai, &ts).await?;
     let mut tep: Vec<(String, String, i64)> = Vec::new();
-    let mut truoc: Vec<(String, Jp)> = Vec::new();
+    let mut truoc: Vec<(String, String)> = Vec::new();
     for duong in &keo {
         let Some((sha256, co)) = mot_tep_dia_ban(kn, v.dia_ban_id, duong).await? else {
             continue;
         };
         let duong_tuong_doi = tuong_doi(goc, &thu_muc.join(duong))?;
         tep.push((duong_tuong_doi, sha256.clone(), co));
-        truoc.push((duong.clone(), Jp::Chu(sha256)));
+        truoc.push((duong.clone(), sha256));
     }
+    let thu_muc_dia_ban = tuong_doi(goc, &thu_muc)?;
     let mut tho_ds: Vec<(String, Jp)> = vec![
         ("viec_id".to_string(), Jp::So(v.id.to_string())),
         ("tham_so".to_string(), Jp::Dict(ts)),
-        ("ma_dia_ban".to_string(), Jp::Chu(ma_dia_ban)),
+        ("ma_dia_ban".to_string(), Jp::Chu(ma_dia_ban.clone())),
         ("dia_ban_id".to_string(), Jp::So(v.dia_ban_id.to_string())),
-        ("script".to_string(), Jp::Chu(script)),
-        ("doi_so".to_string(), Jp::Ds(doi_so.into_iter().map(Jp::Chu).collect())),
-        ("day".to_string(), Jp::Ds(day.into_iter().map(Jp::Chu).collect())),
-        ("bo_qua".to_string(), Jp::Ds(bo_qua.into_iter().map(Jp::Chu).collect())),
+        ("script".to_string(), Jp::Chu(script.clone())),
+        ("doi_so".to_string(), Jp::Ds(doi_so.iter().cloned().map(Jp::Chu).collect())),
+        ("day".to_string(), Jp::Ds(day.iter().cloned().map(Jp::Chu).collect())),
+        ("bo_qua".to_string(), Jp::Ds(bo_qua.iter().cloned().map(Jp::Chu).collect())),
     ];
-    tho_ds.push(("thu_muc_dia_ban".to_string(), Jp::Chu(tuong_doi(goc, &thu_muc)?)));
+    tho_ds.push(("thu_muc_dia_ban".to_string(), Jp::Chu(thu_muc_dia_ban.clone())));
     let tep_ds: Vec<Jp> = tep
         .iter()
         .map(|(d, s, c)| {
@@ -1214,11 +1265,20 @@ async fn dung_goi_buoc(kn: &mut PgConnection, v: &Viec, goc: &Path) -> Kq<Tho> {
         })
         .collect();
     tho_ds.push(("tep".to_string(), Jp::Ds(tep_ds)));
-    tho_ds.push(("truoc".to_string(), Jp::Dict(truoc)));
+    tho_ds.push((
+        "truoc".to_string(),
+        Jp::Dict(truoc.iter().map(|(d, s)| (d.clone(), Jp::Chu(s.clone()))).collect()),
+    ));
     ghi_tam(&goc.join(FILE_THO), dumps(&tho_ds)?.as_bytes())?;
-    Ok(Tho {
-        tep: tep.into_iter().map(|(_, s, _)| s).collect(),
-        nhom: false,
+    Ok(GoiBuoc {
+        ma_dia_ban,
+        script,
+        doi_so,
+        day,
+        bo_qua,
+        thu_muc_dia_ban,
+        tep,
+        truoc,
     })
 }
 

@@ -940,6 +940,367 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    sang test đối chiếu + kiểm tra sheet TDP nên không đổi.
    Tên file, hàm công khai `doi_chieu`, tên sheet/cột TDP,
    khóa JSON báo cáo và hành vi đối chiếu khô giữ nguyên.
+   Đợt 103 (24/12/2026): `trung_tam/quan_sat.py` — định
+   danh nội bộ sang tiếng Anh (`logger`, `SCOPE_KEY`/
+   `VALID_REQUEST_ID`/`MAX_SQL_LENGTH`/`KNOWN_METHODS`/
+   `_SQL_LITERAL`/`REQUEST_ID`/`SNAPSHOT_ENV_VAR`/
+   `SNAPSHOT_INTERVAL_SECONDS`, `_accept_request_id`/
+   `_route_pattern`, `SoDo.snapshot_path`/`started_at`/
+   `record`/`snapshot`/`_write_snapshot`, tham số
+   `slow_ms`/`metrics`/`rejected_count`/`statement`,
+   `_THRESHOLDS`/`_before_execute`/`_after_execute`); nơi
+   gọi, test và comment parity Rust cập nhật theo,
+   selector đã ánh xạ sẵn sang `test_quan_sat` nên không
+   đổi. Tên file, lớp/hàm công khai (`SoDo`/
+   `GanMaYeuCau`/`AnTruyVanTrongNhatKy`/`rut_gon`/
+   `gan_truy_van_cham`), header, khóa scope, biến môi
+   trường, khóa JSON số đo, câu nhật ký và hành vi giữ
+   nguyên.
+   Đợt 104 (24/12/2026): `trung_tam/ban_giao_drive.py` —
+   định danh nội bộ sang tiếng Anh (`ROOT_NAME`/
+   `LOCALITY_PROPERTY`/`REPORT_PROPERTY`/`PATH_PROPERTY`/
+   `FOLDER_MIME`/`WORKERS`/`MAX_MISSING_KEPT`, `_path_key`/
+   `_root_folder`/`_deliver_one`, tham số/biến `session`/
+   `store`/`report`/`drive`/`items`/`existing`/`needed`/
+   `waiting`/`missing`/`errors`); test bàn giao cập nhật
+   hằng đã đổi tên, selector đã ánh xạ sẵn sang
+   `test_ban_giao_drive` nên không đổi. Tên file, hàm công
+   khai (`danh_sach`/`ra`/`dong_bo`/`url`, `CHO`/`XONG`), tên
+   thư mục bàn giao, thuộc tính Drive, khóa JSON
+   `kiem.drive`, câu in và hành vi chép Drive giữ nguyên.
+   Đợt 105 (24/12/2026): `trung_tam/ho_so.py` — định danh
+   nội bộ sang tiếng Anh (`_image_core`, tham số/biến
+   `session`/`locality_id`/`session_code`/`summary`/`record`/
+   `code`/`result`/`files`/`existing`/`counts`/`batch_dir`/
+   `records`/`errors`/`seen`/`store`/`locality`/`row_record`/
+   `same_record_rows`/`pages`/`entries`/`by_page`/`stored`);
+   nơi gọi `_loi_anh` ở `day_len`/`don_phien`/
+   `routers/ra_soat_anh` và test hồ sơ cập nhật theo, selector
+   đã ánh xạ sẵn glob `test_*ho_so*.py` nên không đổi. Tên
+   file, hàm công khai (`lay_phien_ocr`/`ap_ho_so`/
+   `ghi_tom_tat`/`doc_json_phien`/`doc_thu_muc_ho_so`/
+   `nhap_ho_so_phien`/`trang_dong`/`jpeg`), khóa JSON, chuỗi
+   trả về `them`/`sua`/`khong_doi`, câu lỗi và hành vi nhập
+   hồ sơ/trang ảnh giữ nguyên.
+   Đợt 106 (25/12/2026): `trung_tam/tim.py` — định danh
+   nội bộ sang tiếng Anh (`MAP`/`MODELS`/`TRACKING`/`INTAKE`,
+   `_SHEET_PARCEL_RE`/`_PARCEL_JSONPATH`/`_COMBINING_MARKS`/
+   `_GROUP_HANDLERS`, `_config`/`_name_conditions`/
+   `_strip_spaces`/`_trim`/`_format_date`/`_join_parts`/
+   `_normalize_number`/`_normalize_number_sql`/
+   `_intake_group`/`_registration_group`/`_review_group`/
+   `_tracking_group`, tham số/biến `session`/`locality_id`/
+   `kind`/`params`/`query`/`word`/`words`/`column`/`rows`/
+   `items`/`has_more`/`conditions`/`order`/`sheet`/`parcel`/
+   `variables`/`groups`/`code`/`classes`/`normalized`/
+   `strip_diacritics`/`tracker`/`label`); nơi gọi helper ở
+   `kiem_trung.py` và test tìm cập nhật theo, selector ánh xạ
+   `tim` sang test tìm + kiểm trùng. Tên file, hàm/hằng công
+   khai (`tim`/`doan_kieu`/`bang_bo_dau`/`mau_tu`/
+   `SO_MOI_NHOM`/`NHOM`/`TT_TIEP_NHAN`/`TT_DON`), khóa JSON
+   (`kieu`/`nhom`/`ma`/`ds`/`con_nua`/`nhan`/`phu`…), mã
+   nhóm/kiểu, nhãn trạng thái và hành vi tìm toàn cục giữ
+   nguyên.
+   Đợt 107 (25/12/2026): `trung_tam/lich_su_doc.py` — định
+   danh nội bộ sang tiếng Anh (alias `MODELS`/`REVIEW`/
+   `VN_TZ`, `HIDDEN_CELLS`/`APPLICATION_LABELS`/
+   `APPLICATION_VALUE_LABELS`/`APPLICATION_FIELD_LABELS`/
+   `VISIBLE_FORM_BRANCHES`/`DATE_RE`/`DATETIME_RE`/
+   `_HAS_VISIBLE_CELL_SQL`/`_EDITED_CELLS_SQL`, `_text`/
+   `_application_text`/`_leaves`/`_application_field_name`/
+   `_application_leaves`/`_application_cells`/
+   `_person_name`/`_timestamp`, tham số/biến `session`/
+   `conditions`/`before_id`/`limit`/`query`/`ocr_session`/
+   `table`/`record_code`/`row_code`/`scope`/`before`/
+   `after`/`old`/`new`/`replaced`/`column`/`columns`/
+   `formatter`/`path`/`pairs`/`parts`/`snapshot`/`result`/
+   `root`/`name`/`full_name`/`moment`/`batches`/`batch`/
+   `entry`/`device_name`/`has_more`/`still_present`/
+   `latest_ids`/`status`/`note`/`review_module`/
+   `aliased_row`); test lịch sử API cập nhật `limit=`,
+   selector ánh xạ `lich_su_doc` sang test lịch sử API
+   (glob `test_*lich_su_doc*.py` không khớp file nào). Tên
+   file, hàm/hằng công khai (`cot_ra_soat`/`hien_o`/
+   `cac_o`/`cac_luot`/`dieu_kien_ra_soat`/`o_da_sua`/
+   `dong_da_xoa`/`gia_tri_tho`/`bang_nhau`/`o_cua_lan`/
+   `phan_dong`, `SO_DONG_TRANG`/`CHU_TOI_DA`/
+   `DONG_DA_XOA_TOI_DA`/`BANG_CUA`/`TEN_RA_SOAT`), khóa
+   JSON (`luot`/`truoc_id`/`cot`/`ten`/`cu`/`moi`…), tên
+   cột/bảng CSDL, tham số SQL (`:an`/`:po`/`:bang`/`:cot`)
+   và hành vi đọc lịch sử từng ô giữ nguyên.
+   Đợt 108 (25/12/2026): `trung_tam/kho_tep.py` — định
+   danh nội bộ sang tiếng Anh (`CHUNK_SIZE`/`CRC_DIR_NAME`,
+   `_crc_path`/`_drive_client`/`_download`/
+   `_thread_local`/`drive_client`, tham số/biến `path`/
+   `root`/`content`/`source`/`chunks`/`hasher`/`size`/
+   `chunk`/`stream`/`crc`/`crc_path`/`marker_path`/
+   `temp_path`/`temp_dir`/`destination`/
+   `already_present`/`error`); selector ánh xạ `kho_tep`
+   sang test kho Drive + gói ZIP (glob
+   `test_*kho_tep*.py` không khớp file nào), thêm ca khóa
+   trong `tests/test_chon_test_nhanh.py`. Tên file, lớp/
+   hàm/hằng công khai (`KhoTep`/`KhongCoTep`/
+   `KhongTaiDuocTep`/`bam_file`, `dau`/`id_drive`/
+   `giu_cho_ban_sao`/`da_keo`/`crc32_da_luu`/`crc32`/
+   `ghi_dau`/`duong`/`co`/`nhap`/`nhan`/`mo`,
+   `THU_MUC_DAU`/`THU_MUC_BAN_SAO`/`CHAM_LAI_GIAY`/
+   `CAU_CHUA_TAI_DUOC`, thuộc tính `goc`/`drive`), tên
+   thư mục dấu (`.drive`/`.crc`/`.ban_sao`), hậu tố tạm
+   `.tam`, tiền tố `.tai_`, câu lỗi và hành vi kho tệp
+   giữ nguyên.
+   Đợt 109 (25/12/2026): `trung_tam/buoc_2.py` — định
+   danh nội bộ sang tiếng Anh (alias `MODELS`/`BOOKS`/
+   `LOCALITY_FILES`/`TRACKING`/`JOBS`,
+   `SCRIPT_TIMEOUT_SECONDS`/`MAX_CONFLICT_ROWS_KEPT`/
+   `logger`, `_build_workspace`, tham số/biến `batch`/
+   `session`/`creator_id`/`locality_id`/`waiting`/`store`/
+   `root`/`locality`/`config`/`file_entry`/`stored_path`/
+   `dirs`/`source`/`tracker_path`/`locality_code`/
+   `command`/`process`/`error`/`tracker`/`result`/
+   `workbook`/`row`/`value`/`session_factory`/`job_id`/
+   `claim`/`run_step`/`temp_dir`/`job`/`tracker_before`/
+   `exit_code`/`clean_log`/`conflicts`/`summary`/
+   `message`/`error_log`); test Bước 2 cập nhật hằng
+   `MAX_CONFLICT_ROWS_KEPT`, selector glob
+   `test_*buoc_2*.py` đã khớp test riêng nên không đổi.
+   Tên file, hàm/hằng công khai (`LOAI_VIEC`/
+   `duong_nguon`/`xep`/`chay_buoc_2`/`doc_xung_dot`/
+   `lam`), khóa JSON/tham số việc (`dot`/`buoc_2`/
+   `so_theo_doi`/`so_moi`/`xung_dot`/`tong`/
+   `khong_con_trong_nguon`/`cot`/`dong`/`nhat_ky`…),
+   tên cột/bảng CSDL, đường dẫn cây tệp
+   (`dot/<phiên>/phan_loai/…`), biến môi trường, câu
+   lỗi/nhật ký và hành vi Bước 2 giữ nguyên.
+   Đợt 111 (25/12/2026): `trung_tam/viec_ton.py` — 8
+   alias import nội bộ sang tiếng Anh (`RUNNER`/
+   `WORKER`/`MODELS`/`REVIEW`/`BACKGROUND`/`INTAKE`/
+   `JOBS`/`SHEET_JOB_TYPE`; hằng/tham số/biến cục bộ
+   đã tiếng Anh từ trước); test việc tồn cập nhật
+   `viec_ton.WORKER`, selector glob
+   `test_*viec_ton*.py` đã khớp test riêng nên không
+   đổi. Tên file, hàm/hằng công khai (`tinh`,
+   `INTAKE_BACKLOG_DAYS`/`BACKGROUND_JOB_TYPES`/
+   `MAX_MY_JOBS`/`UNCONVERTED_STATUSES`), khóa JSON
+   thanh bên (`may_tho`/`viec`/`ton`…), tên cột/bảng
+   CSDL, câu tiếng Việt và hành vi đếm việc tồn giữ
+   nguyên.
+   Đợt 113 (25/12/2026): `trung_tam/__main__.py` —
+   định danh nội bộ sang tiếng Anh
+   (`GRACEFUL_SHUTDOWN_SECONDS`, alias
+   `daily_report_schedule`/`classification_sheet`/
+   `tracking_sheet`/`HideQueryInLog`/
+   `HideTicketInLog`/`create_app`, biến
+   `parser`/`args`, `dest='host'`/`'port'` ghim
+   metavar `DIA_CHI`/`CONG`); test nền/quan sát cập
+   nhật alias, selector ánh xạ `__main__` sang test
+   `nen`/`quan_sat` thay glob `test_*__main__*.py`
+   không khớp file nào, kèm ca khóa trong
+   `tests/test_chon_test_nhanh.py`. Tên file, hàm
+   `main`, cờ CLI `--dia-chi`/`--cong` + mặc định
+   `127.0.0.1`/`8600`, `--help` từng byte, tên công
+   khai của mô-đun được import (`tao_ung_dung`/
+   `bat_dau`/`AnTruyVanTrongNhatKy`/
+   `AnVeTrongNhatKy`), hạn dừng 5 giây, ba luồng
+   nền và hành vi giữ nguyên.
+   Đợt 114 (25/12/2026):
+   `trung_tam/trien_khai/thu_rust.py` — định danh
+   nội bộ sang tiếng Anh (`PROJECT_ROOT`,
+   `OWNER_ASSIGNMENTS`, alias
+   `CLASSIFICATION_OVERLAY`/`xlsx_compare`, biến
+   `program`/`workbook`/`sheet_name`/`sheet`/
+   `buffer`/`python_output`/`expected_result`/
+   `temp_dir`/`input_path`/`assignments_path`/
+   `output_path`/`result`/`error`/`differences`);
+   selector ánh xạ `thu_rust` sang test phủ Rust
+   (glob `test_*thu_rust*.py` không khớp file nào),
+   kèm ca khóa trong `tests/test_chon_test_nhanh.py`.
+   Tên file, hàm `main`, khóa JSON quy chủ
+   (`can`/`ngoai`/`ho_so`), tên sheet/cột, tên file
+   tạm (`vao.xlsx`/`qc.json`/`ra.xlsx`), tiền tố thư
+   mục tạm, câu in ra, mã thoát và hành vi so từng
+   ô với bản Python giữ nguyên.
+   Đợt 115 (25/12/2026):
+   `trung_tam/trien_khai/dang_nhap_drive.py` — định
+   danh nội bộ sang tiếng Anh (`PROJECT_ROOT`/`SCOPES`/
+   `TOKEN_DESTINATION`/`WRITE_COMMAND`, alias
+   `config`/`store_auth`/`rust_command`, biến
+   `response`/`store_credentials`/`exit_code`/`parser`/
+   `args`/`store_gmail`/`credentials`/`payload`, dest
+   CLI `host`/`key`/`other_account` ghim metavar
+   `may`/`KHOA`); test vận hành cập nhật
+   `WRITE_COMMAND`/`TOKEN_DESTINATION`, selector ánh
+   xạ riêng file này sang parity Rust + so Gmail kho
+   ở gốc `tests/` và test vận hành (glob generic
+   `may_chu_trung_tam/test_*dang_nhap_drive*.py` không
+   khớp file nào), kèm ca khóa trong
+   `tests/test_chon_test_nhanh.py`. Tên file, hàm
+   `main`/`gmail_kho`/`chay_rust`, cờ CLI
+   `--khoa`/`--client`/`--tai-khoan-khac` + `--help`
+   từng byte, phạm vi OAuth, đường token đích, lệnh
+   ssh ghi token (root:banin 640), câu in/dừng, mã
+   thoát và hành vi so Gmail kho giữ nguyên.
+   Đợt 116 (25/12/2026):
+   `trung_tam/trien_khai/phat_hanh_android.py` —
+   định danh nội bộ sang tiếng Anh
+   (`PROJECT_ROOT`/`BUILT_APK`/`PLATFORM`, alias
+   `SERVER_PORT`/`run`/`run_rust`/
+   `upload_release`, tham số/biến `version`/
+   `notes`/`released_at`/`response_text`/
+   `release_manifest`/`payload`/`hasher`/
+   `staged_apk`/`release_name`, dest CLI
+   `host`/`key`/`notes`/`skip_build` ghim metavar
+   `may`/`KHOA`/`GHI_CHU`); selector ánh xạ riêng
+   file này sang `test_ban_app` + parity
+   `test_trien_khai_lenh_rust` (glob generic
+   `test_*phat_hanh_android*.py` không khớp file
+   nào), kèm ca khóa trong
+   `tests/test_chon_test_nhanh.py`. Tên file, hàm
+   `main`/`so_ban`/`dung`/`tao_ban_json`/
+   `dang_phat_dung`, cờ CLI
+   `--khoa`/`--ghi-chu`/`--khong-dung`/`--apk` +
+   `--help` từng byte, khóa `ban.json`
+   (`ban`/`tep`/`sha256`/`co`/`ghi_chu`/`luc`),
+   nền `android-apk`, tên APK
+   `BaNinQuet_<bản>.apk`, câu in/dừng, mã thoát
+   và hành vi dựng/chép/hỏi lại máy chủ giữ
+   nguyên.
+   Đợt 117 (25/12/2026):
+   `trung_tam/trien_khai/phat_hanh_goi.py` —
+   định danh nội bộ sang tiếng Anh
+   (`PROJECT_ROOT`/`TAURI_APP_DIR`/
+   `SERVER_PACKAGE_DIR`/`SERVER_TEMP_DIR`/
+   `SERVER_PORT`, hàm `run`/`run_rust`/
+   `default_signing_key`/`sign_file`, tham
+   số/biến `manifest`/`signatures`/`notes`/
+   `released_at`/`payload`/`part`/`binary`/
+   `exit_code`/`parser`/`args`/`temp_dir`/
+   `file_names`/`package_type`/
+   `server_target_dir`/`install_prefix`/
+   `keep_filter`/`commands`/`response_text`,
+   dest CLI `host`/`package`/`key`/`notes`/
+   `signing_key`/`package_type` ghim metavar
+   `may`/`goi`/`KHOA`/`GHI_CHU`/`KHOA_KY`/
+   `LOAI`); selector ánh xạ riêng file này
+   sang `test_goi_ma` + parity
+   `test_phat_hanh_goi_rust` (glob generic chỉ
+   khớp parity, sót `test_goi_ma`), kèm ca
+   khóa trong `tests/test_chon_test_nhanh.py`.
+   Tên file, hàm `main`/`phan_cua`/
+   `tao_goi_json`, cờ CLI `--khoa`/`--ghi-chu`/
+   `--khoa-ky`/`--loai` + `--help` từng byte,
+   khóa `goi.json` (`loai`/`ma_nguon`/`ma`/
+   `python`/`rust`/`tep`/`co`/`chu_ky`/
+   `ghi_chu`/`luc`), đường máy chủ
+   `/var/lib/banin/goi_ma`, thư mục tạm
+   `/tmp/banin-goi-ma`, chuỗi lệnh ssh/scp/
+   install/find/curl, câu in/dừng, mã thoát và
+   hành vi tách/ký/chép/hỏi lại máy chủ giữ
+   nguyên.
+   Đợt 118 (26/12/2026):
+   `trung_tam/chu_don.py` — định danh nội bộ
+   sang tiếng Anh (`MAP`/`OWNER_COLUMN`/
+   `PARCEL_CODE_KEY`/`NO_STEP1_MESSAGE`, hàm
+   `_core`/`_compact`/`_code_of`/`_write`/
+   `_hash`/`_KeptSet`/`_pick`, tham số/biến
+   `session`/`locality_id`/`actor`/`form`/
+   `forms`/`rows`/`data`/`body`/`pairs`/
+   `phone_form`/`previous`/`parcels`/`result`/
+   `name`/`computed`/`updated`/`view`/`key`/
+   `digest`/`query`/`form_rows`/`kept`/`hidden`/
+   `counts`/`wanted`/`picked`/
+   `names_by_parcel`/`conflicts`/`write_rows`,
+   alias `clean` cho `nhap_don_form.sach`).
+   Tên file, hàm công khai `thua_cua`/
+   `dem_ngoai_ds`/`dien_chu` (kèm kwarg `xoa`)/
+   `bang`/`ra_bang`/`dung_ten_don`/
+   `giu_nguyen`, khóa dict (`to`/`thua`/`than`/
+   `dien`/`tra`/`lech`/`dong`/`dem`/`da_giu`/
+   `so_thua`/`so_dong`/`bo_qua`), cột/bảng CSDL
+   (`bam`, `doi_chieu_giu`), câu lỗi và hành vi
+   giữ nguyên; selector glob
+   `test_*chu_don*.py` đã khớp sẵn.
+   Đợt 119 (26/12/2026):
+   `trung_tam/don_phien.py` — định danh nội bộ
+   sang tiếng Anh (`MAIN_TABLE`, hàm `_core`,
+   alias `SYNC`/`RECORDS`/`SCAN_RECORDS`/
+   `MODELS`/`REVIEW`/`BACKGROUND_BOOK`/
+   `TRACKING`/`INTAKE`/`WORKER`/`REGISTRATION`/
+   `FORM_SESSION`/`STEP4`, tham số/biến
+   `session`/`ocr_session`/`form_kind`/`data`/
+   `code_key`/`locality_id`/`code`/`village`/
+   `store`/`actor`/`locality`/`form_record`/
+   `id_card`/`commune_code`/`session_code`/
+   `unit_name`/`unit_label`/`form_files`/
+   `sha_by_id`/`temp_dir`/`source_dir`/
+   `folder_name`/`record_dir`/`tracking_path`/
+   `parcel_keys`/`has_tracking`/`record`/
+   `result`/`record_files`/`record_counts`/
+   `now`/`run_info`/`old_manifest`/
+   `old_summary`/`source_name`/`manifest`/
+   `all_entries`/`all_groups`/`summary`/
+   `table_path`/`table_rows`/`table_names`/
+   `applied`/`size_by_id`/`scan_result`).
+   Tên file, hàm công khai `khoa_thua`/
+   `so_dong_lon_nhat`/`cac_bang_ghi`/
+   `kiem_truoc`/`ghi_phien`, khóa dict
+   (`phien`/`so_dong`/`bang`/`tep`/`ten`/
+   `nguon`/`ho_so`/`don_vi`/`ma_xa`/`thon`…),
+   thuộc tính/kwarg gọi ra ngoài, câu lỗi và
+   hành vi giữ nguyên; selector thêm ánh xạ
+   `don_phien` → test `nhap_don` (glob
+   `test_*don_phien*.py` không khớp file nào)
+   kèm ca khóa trong
+   `tests/test_chon_test_nhanh.py`.
+   Đợt 120 (26/12/2026):
+   `trung_tam/ho_so_quet.py` — định danh nội bộ
+   sang tiếng Anh (`RECORD_SUFFIXES`, alias
+   `MODELS`/`BOOKS`/`chunks`, tham số/biến
+   `path`/`session`/`size`/`locality_id`/`kind`/
+   `unit`/`files`/`user_id`/`remove_others`/
+   `removed`/`added`/`store`/`text`/`parts`/
+   `file_id`/`row`/`counts`/`entry`/`current`/
+   `result`/`seen`/`remove_ids`/`sha_by_id`/
+   `delete_ids`/`errors`/`skipped`/
+   `total_actual`/`archive`/`entries`/`roots`/
+   `strip_root`/`index`/`name`/`handle`/
+   `temp_path`/`entry_size`/`digest`/`too_big`/
+   `source`/`chunk`/`reason`/`rest_name`).
+   Tên file, hàm công khai `chuan_duong`/
+   `tep_id`/`doc`/`cac_don_vi`/`ghi`/`ap_doi`/
+   `giai_nen_zip`, hằng công khai
+   `CO_ZIP_TOI_DA`/`CO_TEP_TRONG_ZIP`/
+   `CO_TONG_TRONG_ZIP` (nơi gọi + monkeypatch
+   test), khóa dict (`loai`/`don_vi`/`so_tep`/
+   `so_ho_so`/`them`/`thay`/`giu`/`bo`/
+   `giu_cua_nguoi_khac`/`loi`/`tep`/`ten`/
+   `ly_do`), thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector đã
+   có ánh xạ `ho_so_quet.py` → test trần ZIP +
+   test cửa Rust ZIP kèm ca khóa sẵn.
+   Đợt 121 (26/12/2026):
+   `trung_tam/viec.py` — định danh nội bộ sang
+   tiếng Anh (alias `MODELS`, hàm nội bộ
+   `_iso_time`, tham số/biến `session`/`job`/
+   `creator_id`/`device_id`/`job_id`/`claim`/
+   `savepoint`/`existing`/`jobs`/`target_device`/
+   `target_owner`/`filters`/`expired`/`due`/
+   `files`/`changed`/`value`/`kind`). Tên file,
+   hàm công khai `nen_qua_hang`/`ra_viec`/`tao`/
+   `tra_qua_han`/`nhan`/`tep_viec_anh`/`gia_han`/
+   `xong`/`bao_loi`/`tra_lai`/`huy` và `_phat`/
+   `_dang_giu` (nơi gọi ngoài module), hằng công
+   khai `SO_LAN_TOI_DA`/`GIAY_THUE_MAC_DINH`/
+   `DANG_MO`/`MAT_VIEC`/`DA_KET_THUC`/`CHI_MAY_CHU`/
+   `TRA_SAU_GIAY`/`CAU_VE_HANG`/`CAU_DUNG`/
+   `NEN_HANG_VIEC`/`LOAI_ANH`/`LOAI_ANH_MAY_THO`,
+   tham số gọi bằng kwarg (`tham_so`/
+   `phien_ocr_id`/`khoa_trung`/`khong_truoc`/
+   `dia_ban_id`/`giay_thue`/`nguoi_dung_id`/
+   `tien_do`/`thong_bao`/`ket_qua`/`cau`/
+   `thu_lai`/`sau_giay`/`cac_loai`/`loai`), khóa
+   dict của `ra_viec`, thuộc tính/kwarg gọi ra
+   ngoài, câu lỗi và hành vi giữ nguyên; selector
+   đã có ánh xạ `viec` → test `viec` + `cua_rust`.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

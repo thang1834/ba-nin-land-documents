@@ -185,4 +185,4 @@ def test_lop_chu_khop_config_khong_dau():
     mau = 'ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬĐÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ'
     for c in mau + mau.lower():
         assert c in lop[cfg.khong_dau(c)], c
-    assert TIM.mau_tu('d.') == f'[d{lop["d"]}]{TIM._DAU_ROI}' + '\\.'
+    assert TIM.mau_tu('d.') == f'[d{lop["d"]}]{TIM._COMBINING_MARKS}' + '\\.'

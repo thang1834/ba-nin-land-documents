@@ -1,26 +1,112 @@
-# Tự gộp PR khi Kiểm nhanh xanh — Walter chốt 16/12/2026.
-# Chỉ gộp PR của Lapis: tác giả thang1834, branch claude/*, không draft,
-# head đúng commit CI xanh, branch đã chứa main mới nhất (không behind).
-# Selector chặn/yêu cầu Kiểm tổng thì Kiểm nhanh không success nên không gộp.
-# Tắt khẩn cấp: Actions → "Tự gộp PR" → ⋯ → Disable workflow.
-name: Tự gộp PR
+# Tự động hoá sau CI (gộp 3 workflow workflow_run, #1347, 24/12/2026):
+# báo kết quả Kiểm nhanh vào PR + tự gộp PR khi Kiểm nhanh xanh + tạo/
+# comment issue flake khi CI đỏ khớp mẫu — trước đây là bao-ci-pr.yml /
+# tu-gop-pr.yml / tao-issue-flake.yml, mỗi lượt Kiểm nhanh xong kích
+# 3 run riêng (kể cả run mà job duy nhất bị skipped). Nay một run, ba
+# job SONG SONG không needs lẫn nhau (job báo/flake đỏ không được chặn
+# tự gộp), từng job tự lọc đúng trigger gốc của nó:
+#   bao   — Kiểm nhanh xong (mọi kết luận) trên PR: comment xanh/đỏ,
+#           đỏ kèm dòng FAILED từ log (Walter chốt 16/12/2026).
+#   gop   — Kiểm nhanh xanh trên PR: chỉ gộp PR của Lapis (tác giả
+#           thang1834, branch claude/*, không draft, head đúng commit
+#           CI xanh, branch đã chứa main mới nhất). Selector chặn/yêu
+#           cầu Kiểm tổng thì Kiểm nhanh không success nên không gộp.
+#   flake — Kiểm nhanh/Kiểm đỏ khớp mẫu flake đã biết mới tạo/comment
+#           issue; ngoài mẫu chỉ job bao comment PR.
+# Kiểm tổng chạy trên main (không gắn PR) nên job bao/gop bỏ qua.
+# Concurrency giữ nguyên từng job như ba workflow cũ (bao theo branch,
+# gop/flake toàn cục) và KHÔNG đặt concurrency cấp workflow: hàng chờ
+# chung sẽ để run báo/flake đẩy mất run tự gộp đang chờ. Quyền
+# GITHUB_TOKEN khai riêng từng job đúng mức cũ (cấp workflow là hợp).
+# Giữ tên file tu-gop-pr.yml: selector Kiểm nhanh ánh xạ file này tới
+# test cấu hình .github, file workflow mới lạ sẽ bị bắt Kiểm tổng.
+# Tắt khẩn cấp: Actions → "Tự động hoá sau CI" → ⋯ → Disable workflow
+# (tắt cả ba job: báo CI, tự gộp, issue flake).
+name: Tự động hoá sau CI
 on:
   workflow_run:
-    workflows: ["Kiểm nhanh"]
+    workflows: ["Kiểm nhanh", "Kiểm"]
     types: [completed]
 permissions:
+  actions: read
   contents: write
   pull-requests: write
   issues: write
-concurrency:
-  group: tu-gop-pr
-  cancel-in-progress: false
 jobs:
+  bao:
+    name: Comment kết quả Kiểm nhanh vào PR
+    if: github.event.workflow_run.name == 'Kiểm nhanh' && github.event.workflow_run.event == 'pull_request'
+    permissions:
+      actions: read
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: bao-ci-pr-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Lấy dòng FAILED từ log khi đỏ
+        if: github.event.workflow_run.conclusion == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}/logs" > /tmp/logs.zip || exit 0
+          cd /tmp && unzip -o -q logs.zip -d logs 2>/dev/null || exit 0
+          grep -rhoE '(FAILED|ERROR) [^ ]+::[^ ]+' logs 2>/dev/null | sort -u | head -30 > /tmp/failed.txt || true
+          wc -l /tmp/failed.txt
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          KET_LUAN: ${{ github.event.workflow_run.conclusion }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        with:
+          script: |
+            const fs = require('fs');
+            const { owner, repo } = context.repo;
+            const { RUN_ID, KET_LUAN, HEAD_SHA, HEAD_BRANCH, RUN_URL } = process.env;
+            const { data: prs } = await github.rest.pulls.list({
+              owner, repo, state: 'open', base: 'main',
+              head: `${owner}:${HEAD_BRANCH}`, per_page: 10,
+            });
+            const pr = prs.find(p => p.head.sha === HEAD_SHA);
+            if (!pr) { core.info('Không có PR mở đúng head sha, bỏ qua.'); return; }
+            const marker = `<!-- bao-ci:${RUN_ID} -->`;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner, repo, issue_number: pr.number, per_page: 100,
+            });
+            if (comments.some(c => c.body && c.body.includes(marker))) return;
+            let body;
+            if (KET_LUAN === 'success') {
+              body = `${marker}\n✅ Kiểm nhanh xanh ở \`${HEAD_SHA.slice(0, 7)}\` — [run](${RUN_URL}).`;
+            } else if (KET_LUAN === 'failure') {
+              let failed = '';
+              try { failed = fs.readFileSync('/tmp/failed.txt', 'utf8').trim(); } catch {}
+              body = `${marker}\n❌ Kiểm nhanh đỏ ở \`${HEAD_SHA.slice(0, 7)}\` — [run](${RUN_URL}).` +
+                (failed ? `\n\nTest đỏ trong log:\n\`\`\`\n${failed}\n\`\`\`` :
+                          '\n\nKhông trích được dòng FAILED từ log — xem trực tiếp run.');
+            } else {
+              body = `${marker}\n⚠️ Kiểm nhanh kết thúc \`${KET_LUAN}\` ở \`${HEAD_SHA.slice(0, 7)}\` — [run](${RUN_URL}).`;
+            }
+            await github.rest.issues.createComment({
+              owner, repo, issue_number: pr.number, body,
+            });
   gop:
     name: Gộp PR khi Kiểm nhanh xanh
     if: >-
+      github.event.workflow_run.name == 'Kiểm nhanh' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'pull_request'
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: tu-gop-pr
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -102,3 +188,86 @@ jobs:
               owner, repo, issue_number: pr.number,
               body: `🤖 Đã tự gộp khi Kiểm nhanh xanh ở \`${headSha.slice(0, 7)}\` — merge commit \`${merged.sha.slice(0, 7)}\`. Branch \`${headBranch}\` giữ nguyên, không xóa.`,
             });
+  flake:
+    name: Nhận diện flake đã biết và ghi issue
+    if: github.event.workflow_run.conclusion == 'failure'
+    permissions:
+      actions: read
+      issues: write
+    concurrency:
+      group: tao-issue-flake
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Tải log run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}/logs" > /tmp/logs.zip || exit 0
+          cd /tmp && unzip -o -q logs.zip -d logs 2>/dev/null || exit 0
+          grep -rh . logs 2>/dev/null | head -c 20000000 > /tmp/log.txt || true
+          wc -c /tmp/log.txt
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        with:
+          script: |
+            const fs = require('fs');
+            const { owner, repo } = context.repo;
+            let log = '';
+            try { log = fs.readFileSync('/tmp/log.txt', 'utf8'); } catch {}
+            if (!log) { core.info('Không có log, bỏ qua.'); return; }
+
+            // Mẫu flake đã biết trong repo này. Thêm mẫu mới tại đây khi có
+            // issue flake được xác nhận; không thêm mẫu chung chung.
+            const MAU = [
+              { ma: 'winerror-10054', ten: 'Kết nối bị đóng cưỡng bức (WinError 10054)',
+                re: /WinError 10054|existing connection was forcibly closed/i },
+              { ma: 'winerror-10053', ten: 'Kết nối bị hủy bởi máy local (WinError 10053)',
+                re: /WinError 10053|connection was aborted by the software/i },
+              { ma: 'excel-com-busy', ten: 'Excel COM bận (Call was rejected by callee)',
+                re: /Call was rejected by callee/i },
+              { ma: 'ket-noi-reset', ten: 'Connection reset khi gọi máy chủ thử',
+                re: /ConnectionResetError|httpx\.ReadError|RemoteProtocolError/i },
+            ];
+            const khop = MAU.filter(m => m.re.test(log));
+            if (!khop.length) {
+              core.info('Đỏ nhưng không khớp mẫu flake đã biết — không tạo issue.');
+              return;
+            }
+            // Test đỏ gần mẫu nhất: lấy các dòng FAILED/ERROR trong log.
+            const failed = [...new Set(
+              [...log.matchAll(/(?:FAILED|ERROR) (\S+::\S+)/g)].map(m => m[1])
+            )].slice(0, 10);
+
+            for (const mau of khop) {
+              const marker = `<!-- flake-tu-dong:${mau.ma} -->`;
+              const q = `repo:${owner}/${repo} is:issue is:open in:body "flake-tu-dong:${mau.ma}"`;
+              const { data: tim } = await github.rest.search.issuesAndPullRequests({ q });
+              const than = [
+                `${marker}`,
+                `🤖 ${process.env.WORKFLOW} đỏ khớp mẫu flake đã biết: **${mau.ten}**.`,
+                `- Run: ${process.env.RUN_URL}`,
+                `- Head: \`${process.env.HEAD_SHA.slice(0, 7)}\``,
+                failed.length ? `- Test đỏ trong log:\n${failed.map(t => `  - \`${t}\``).join('\n')}` : '- Không trích được tên test từ log.',
+              ].join('\n');
+              if (tim.total_count > 0) {
+                const issue = tim.items[0];
+                await github.rest.issues.createComment({
+                  owner, repo, issue_number: issue.number,
+                  body: `Tái diễn:\n\n${than}`,
+                });
+                core.info(`Đã comment tái diễn vào issue #${issue.number} (${mau.ma}).`);
+              } else {
+                const { data: issue } = await github.rest.issues.create({
+                  owner, repo,
+                  title: `Flake CI: ${mau.ten}`,
+                  body: `${than}\n\nIssue tạo tự động khi CI đỏ khớp mẫu; điều tra xong ghi cách giải quyết vào comment và đóng.`,
+                });
+                core.info(`Đã tạo issue #${issue.number} (${mau.ma}).`);
+              }
+            }

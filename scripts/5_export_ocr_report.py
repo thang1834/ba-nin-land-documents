@@ -843,8 +843,10 @@ def main():
         c_don = {}                            # hồ sơ đơn ĐKĐĐ: file xuất đặt tên theo C của TỪNG dòng (<C>-GCN.pdf / -GT.pdf, 05/11/2026)
         for r in dat:
             if don_dkdd.la_dong_ddk(r):
-                c_don.setdefault(r['_ma_ho_so'], []).append(str(r.get('C') or ''))
-        nguon_ho_so.append((td['HO_SO'], manifest, list(dict.fromkeys([r['_ma_ho_so'] for r in dat])), c_don))
+                if r.get('_ma_ho_so'):
+                    c_don.setdefault(r['_ma_ho_so'], []).append(str(r.get('C') or ''))
+        # dòng rà soát không JSON hồ sơ không có _ma_ho_so: bỏ qua khi gom nguồn hồ sơ
+        nguon_ho_so.append((td['HO_SO'], manifest, list(dict.fromkeys([r['_ma_ho_so'] for r in dat if r.get('_ma_ho_so')])), c_don))
     _bao_da_lam(dl, da_lam_bo, da_lam_tt)
     if bg_bo:
         theo_bc = {}
@@ -951,6 +953,8 @@ def main():
     thon_cua = {ma: m.get('don_vi') or '' for ma, _, _, m in doc}
     ho_so_bc = {}
     for r in rows:
+        if not r.get('_ma_ho_so'):       # dòng rà soát không JSON hồ sơ: không thuộc hồ sơ nào trong báo cáo
+            continue
         h = ho_so_bc.setdefault(r['_ma_ho_so'], {'phien': r.get('_phien', ''), 'thon': r.get('_thon') or thon_cua.get(r.get('_phien'), ''),
                                                  'dong': 0, 'dau': dau_hs.get(r['_ma_ho_so'], '')})
         h['dong'] += 1

@@ -1,6 +1,39 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+/* Token hoá lớp tiện ích Tailwind còn lại (#1049 đợt 8): bo góc rounded-sm/md/lg/xl/2xl…,
+   màu trắng/xám neutral (tooltip biểu đồ, chấm máy thợ tắt, chữ trắng trên màu) và bóng
+   shadow-md trong template vẫn là thang mặc định của Tailwind — ánh xạ thang đó sang token
+   --gtdd-* khai ở :root bên dưới với đúng giá trị cũ (0.25rem = 4px, 0.375rem = 6px,
+   0.5rem = 8px, 0.75rem = 12px, 1rem = 16px, 1.5rem = 24px, 2rem = 32px; xám neutral chép
+   nguyên oklch của Tailwind 4) nên không đổi hình. Giữ nguyên tên lớp thay vì đổi sang lớp
+   arbitrary rounded-[var(--gtdd-…)]: lớp arbitrary xếp trước lớp đặt tên cùng họ trong CSS
+   Tailwind sinh ra, nên chỗ ghi đè bo góc/màu nội bộ của Nuxt UI (UBadge/UButton/UChip…)
+   có thể thua lớp nội bộ và đổi hình. rounded-full (calc(infinity * 1px)) và rounded-none
+   không qua thang theme, giữ nguyên; rounded trần (0.25rem cứng trong tiện ích) đã đổi
+   sang rounded-sm để qua token. */
+@theme inline {
+  --radius-xs: var(--gtdd-bo-goc-2);
+  --radius-sm: var(--gtdd-bo-goc-4);
+  --radius-md: var(--gtdd-bo-goc-nho);
+  --radius-lg: var(--gtdd-bo-goc);
+  --radius-xl: var(--gtdd-bo-goc-lon);
+  --radius-2xl: var(--gtdd-bo-goc-16);
+  --radius-3xl: var(--gtdd-bo-goc-24);
+  --radius-4xl: var(--gtdd-bo-goc-32);
+  --color-white: var(--gtdd-trang);
+  --color-black: var(--gtdd-den);
+  --color-neutral-100: var(--gtdd-xam-100);
+  --color-neutral-200: var(--gtdd-xam-200);
+  --color-neutral-400: var(--gtdd-xam-400);
+  --color-neutral-700: var(--gtdd-xam-700);
+  --color-neutral-800: var(--gtdd-xam-800);
+  --color-neutral-900: var(--gtdd-xam-900);
+  --color-neutral-950: var(--gtdd-xam-950);
+  --shadow-md: var(--gtdd-bong-md);
+  --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
+}
+
 /* Kiểu ChatGPT đen / trắng / xám (01-vo-ung-dung.md mục 9, đã xoá 17/12/2026 — người dùng chốt 03–04/11/2026): không màu nhấn, nút viên thuốc,
    ô và khung bo 12 px, sáng/tối theo hệ thống hoặc chọn tay (#1047). Phông hệ thống (không tải phông từ mạng). */
 :root {
@@ -9,11 +42,15 @@
   --ui-bg: #ffffff;
   --ui-text: #0d0d0d;
   --ui-border: #e5e5e5;
-  /* Màu trạng thái đậm hơn mặc định của Nuxt UI (bậc 500 — vàng / xanh / đỏ nhạt, chữ nhỏ trên nền trắng khó đọc): bậc 700 / 600
-     đủ tương phản cho chữ của UBadge, UAlert, UProgressGroup. Không thêm màu nhấn mới. */
-  --ui-success: #15803d;
-  --ui-warning: #b45309;
-  --ui-error: #dc2626;
+  /* Màu trạng thái đậm hơn mặc định của Nuxt UI (bậc 500 — vàng / xanh / đỏ / dương nhạt, chữ nhỏ trên nền trắng khó đọc).
+     Chip UBadge variant subtle là nền màu/10 + chữ cùng màu nên bậc cũ (#15803d/#b45309/#dc2626, info mặc định
+     #3b82f6) chỉ đạt 3,3–4,4 : 1 trên nền trắng/nền phụ; đậm thêm một bậc cùng họ màu (#1047, giữ ý nghĩa) để
+     subtle ≥ 5,4 : 1 trên trắng, ≥ 4,9 : 1 trên nền phụ, solid chữ trắng ≥ 6,4 : 1 (tests/chip-trang-thai-1047.test.ts).
+     UAlert/UProgressGroup dùng chung biến này nên cũng đậm theo. Không thêm màu nhấn mới. */
+  --ui-success: #166534;
+  --ui-warning: #92400e;
+  --ui-error: #b91c1c;
+  --ui-info: #1d4ed8;
   /* Chữ phụ của Nuxt UI (text-muted: mô tả, nhãn phụ; text-dimmed: chữ gợi ý và biểu tượng trong ô nhập) — mặc định neutral-500 / 400
      dưới 4,5 : 1 trên nền xám nhạt / nền trắng (28/11/2026): muted dùng chung màu chữ phụ, dimmed là xám nhạt nhất còn đạt 4,5 : 1
      trên nền trắng. */
@@ -31,12 +68,15 @@
   --gtdd-muc-mo: #e6e6e6;
   --gtdd-chu-phu: #6b6b6b;                /* ≥ 4,5 : 1 trên nền trắng, nền phụ, thanh bên, mục rê chuột (tests/kha-nang-truy-cap.test.ts) */
   --gtdd-bieu-tuong: #5d5d5d;
-  --gtdd-nhan-noi: #1f2937;
-  --gtdd-toast: #2f2f2f;
+  --gtdd-nhan-noi: #1f2937;               /* nền gợi ý nổi (tooltip, vite.config.ts) */
+  --gtdd-chu-nhan-noi: #fff;              /* chữ trên nền gợi ý nổi (đợt 9) */
+  --gtdd-toast: #2f2f2f;                  /* nền thẻ thông báo nổi ở chế độ tối (vite.config.ts) */
+  --gtdd-toast-vien: #ececec;             /* viền thẻ thông báo nổi (đợt 9) */
+  --gtdd-toast-dong: #b4b4b4;             /* nút × thẻ thông báo nổi (đợt 9) */
   /* Token màu còn lại (#1047 đợt 2): nền / viền / chữ trạng thái viết cứng ở CotTheoNgay, TheThua, FormDong,
      ThanhTrangThai, LichSu, SplitPane, MapView, SafeMarkdown/ChuTo — giá trị sáng chép nguyên trạng đang dùng,
-     bản tối khai ở khối .dark. Màu trên ảnh / bản đồ / phần in / chữ ký giấy trắng / bảng màu biểu đồ-phân loại
-     giữ literal: đọc được ở cả hai chế độ hoặc là dữ liệu, không phải nền giao diện. */
+     bản tối khai ở khối .dark. Màu trên ảnh / bản đồ / chữ ký giấy trắng token một giá trị ở đợt 7 (#1049)
+     bên dưới; phần in / canvas / bảng màu biểu đồ-phân loại giữ literal: là bản in, nét vẽ hoặc dữ liệu. */
   --gtdd-vien-nhat: #f0f0f0;             /* vạch ngăn dòng bảng thẻ thửa / báo cáo ngày */
   --gtdd-vien-ro: #d9d9d9;               /* khe kéo cột + viền chip loại (CotTheoNgay) */
   --gtdd-vien-nhan: #b4b4b4;             /* viền nút dấu hỏi (TheThua) */
@@ -55,11 +95,199 @@
   --gtdd-dai-thu-gon: 60px;
   --gtdd-thanh-ben-rong: 280px;
   --gtdd-quan-tri-rong: 248px;           /* thanh bên của giao diện quản trị địa bàn (pages/quan_tri_dia_ban.vue) */
+  /* Kích thước khung chờ nạp dữ liệu (KhungCho, #1049 đợt 10): ô lọc co giãn rộng tối
+     thiểu, khung chia hai khối cao theo màn hình nhưng không thấp hơn mức tối thiểu —
+     giá trị chép nguyên trạng đang dùng, một giá trị cho cả hai chế độ. */
+  --gtdd-khung-cho-loc-rong-toi-thieu: 12rem;
+  --gtdd-khung-cho-chia-cao: 60vh;
+  --gtdd-khung-cho-chia-cao-toi-thieu: 320px;
+  /* Chiều cao tối thiểu khối trống/lỗi (#1049 đợt 11): khối chính 60vh, khối vừa 50vh,
+     khối thấp 40vh ở vỏ ứng dụng, trang chụp và trang đường dẫn không khớp — giá trị chép
+     nguyên trạng đang dùng, một giá trị cho cả hai chế độ. */
+  --gtdd-khung-trong-cao-toi-thieu: 60vh;
+  --gtdd-khung-trong-cao-toi-thieu-vua: 50vh;
+  --gtdd-khung-trong-cao-toi-thieu-thap: 40vh;
+  /* Chiều cao tối đa khối cuộn/nội dung (#1049 đợt 12): danh sách cuộn 60vh, ảnh mã
+     phóng to 70vh, cột phải bản đồ 780px, danh sách hàng loạt thẻ thửa 40vh, danh sách
+     tìm tên bản đồ 320px, video tripod 55dvh, danh sách ô chọn lưới 260px — giá trị
+     chép nguyên trạng đang dùng, một giá trị cho cả hai chế độ. max-height: none và
+     thang max-h-48/80/96 của Tailwind giữ nguyên. */
+  --gtdd-danh-sach-cuon-cao-toi-da: 60vh;
+  --gtdd-anh-phong-cao-toi-da: 70vh;
+  --gtdd-cot-phai-ban-do-cao-toi-da: 780px;
+  --gtdd-hang-loat-cao-toi-da: 40vh;
+  --gtdd-ds-ten-ban-do-cao-toi-da: 320px;
+  --gtdd-video-tripod-cao-toi-da: 55dvh;
+  --gtdd-ds-chon-luoi-cao-toi-da: 260px;
+  /* Bề rộng tối đa/tối thiểu literal (#1049 đợt 13): thẻ đăng nhập 400px, trang chụp 520px,
+     gợi ý nhập đơn 420px, nhãn bản đồ 232px; hộp bản đồ 230px, ô số 110px, ô lưới 7rem,
+     danh sách ô chọn 12rem, nhãn ảnh 64px, số cột ngày 22px, số ảnh chụp 20px, ô nhập
+     nhiều 56px, ô bảng hướng dẫn 7.5em — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     min-width: 0/% , breakpoint media/container và thang Tailwind max-w-*/min-w-* giữ nguyên. */
+  --gtdd-the-dang-nhap-rong-toi-da: 400px;
+  --gtdd-trang-chup-rong-toi-da: 520px;
+  --gtdd-goi-y-nhap-don-rong-toi-da: 420px;
+  --gtdd-nhan-ban-do-rong-toi-da: 232px;
+  --gtdd-hop-ban-do-rong-toi-thieu: 230px;
+  --gtdd-o-so-rong-toi-thieu: 110px;
+  --gtdd-o-luoi-rong-toi-thieu: 7rem;
+  --gtdd-ds-o-chon-rong-toi-thieu: 12rem;
+  --gtdd-nhan-anh-rong-toi-thieu: 64px;
+  --gtdd-so-ngay-rong-toi-thieu: 22px;
+  --gtdd-so-anh-chup-rong-toi-thieu: 20px;
+  --gtdd-o-nhieu-nhap-don-rong-toi-thieu: 56px;
+  --gtdd-o-bang-huong-dan-rong-toi-thieu: 7.5em;
+  /* Chiều cao tối thiểu literal còn lại (#1049 đợt 15): vỏ trang/đăng nhập 100vh, trang chụp
+     100dvh, khung tripod 200px, nút đăng nhập 44px, hàng đầu/mục/ô 28–40px, thông báo bản đồ
+     14px — giá trị chép nguyên trạng, một giá trị hai chế độ. min-height: 0 và thang
+     min-h-* của Tailwind giữ nguyên. */
+  --gtdd-vo-trang-cao-toi-thieu: 100vh;
+  --gtdd-vo-dau-cao-toi-thieu: 28px;
+  --gtdd-vo-dau-hep-cao-toi-thieu: 40px;
+  --gtdd-dong-ngay-cao-toi-thieu: 40px;
+  --gtdd-trang-dang-nhap-cao-toi-thieu: 100vh;
+  --gtdd-nut-dang-nhap-cao-toi-thieu: 44px;
+  --gtdd-muc-thanh-ben-cao-toi-thieu: 34px;
+  --gtdd-muc-thanh-ben-cham-cao-toi-thieu: 40px;
+  --gtdd-thong-bao-ban-do-cao-toi-thieu: 14px;
+  --gtdd-o-bang-cham-cao-toi-thieu: 40px;
+  --gtdd-khung-tripod-cao-toi-thieu: 200px;
+  --gtdd-trang-chup-cao-toi-thieu: 100dvh;
+  --gtdd-o-lich-su-cao-toi-thieu: 28px;
+  --gtdd-o-nhieu-nhap-don-cao-toi-thieu: 32px;
+  --gtdd-thanh-nut-nhap-don-cao-toi-thieu: 36px;
+  --gtdd-quan-tri-dau-cao-toi-thieu: 28px;
+  /* Bề rộng arbitrary Tailwind còn lại (#1049 đợt 16): hộp thoại 96vw, tuỳ chọn OCR
+     90vw, ô Hồ sơ/Dòng rà soát 22/28rem, ô tìm sổ theo dõi 18rem, danh sách khai báo
+     xã 250px, ô chủ phiếu kế thừa 220px, danh sách quyền 200px; slideover thanh bên
+     dùng lại --gtdd-thanh-ben-rong 280px sẵn có — giá trị chép nguyên trạng, một giá
+     trị hai chế độ. Thang Tailwind, calc theo % và flex/grid/text arbitrary giữ nguyên. */
+  --gtdd-hop-thoai-rong: 96vw;
+  --gtdd-tuy-chon-ocr-rong-toi-da: 90vw;
+  --gtdd-o-ho-so-ra-soat-rong-toi-da: 22rem;
+  --gtdd-o-dong-ra-soat-rong-toi-da: 28rem;
+  --gtdd-o-tim-so-theo-doi-rong-toi-thieu: 18rem;
+  --gtdd-ds-khai-bao-xa-rong-toi-thieu: 250px;
+  --gtdd-o-chu-phieu-ke-thua-rong-toi-thieu: 220px;
+  --gtdd-ds-quyen-nguoi-dung-rong-toi-thieu: 200px;
+  /* Cỡ chữ px literal còn lại (#1049 đợt 17): thang chữ dựng tay 12–26px trong CSS/style
+     và lớp text-[…px] — giá trị chép nguyên trạng, một giá trị hai chế độ. font: shorthand
+     (nhãn bản đồ, panel ảnh), cỡ em/rem tương đối và cỡ mm in ấn giữ nguyên. */
+  --gtdd-co-chu-12: 12px;
+  --gtdd-co-chu-12-5: 12.5px;
+  --gtdd-co-chu-13: 13px;
+  --gtdd-co-chu-14: 14px;
+  --gtdd-co-chu-15: 15px;
+  --gtdd-co-chu-16: 16px;
+  --gtdd-co-chu-20: 20px;
+  --gtdd-co-chu-26: 26px;
+  /* Khoảng gap literal còn lại (#1049 đợt 18): thang khoảng 1–16px trong CSS/style
+     và ba giá trị rem của vỏ trang/quản trị — giá trị chép nguyên trạng (rem giữ rem,
+     không quy đổi px), một giá trị hai chế độ. Thang gap-* của Tailwind giữ nguyên. */
+  --gtdd-khoang-1: 1px;
+  --gtdd-khoang-2: 2px;
+  --gtdd-khoang-4: 4px;
+  --gtdd-khoang-6: 6px;
+  --gtdd-khoang-8: 8px;
+  --gtdd-khoang-10: 10px;
+  --gtdd-khoang-12: 12px;
+  --gtdd-khoang-16: 16px;
+  /* Khoảng margin px còn lại (#1049 đợt 19): bổ sung 3/5/7/14px và các
+     giá trị âm của margin vào cùng thang --gtdd-khoang-* — giá trị chép
+     nguyên trạng, một giá trị hai chế độ. margin 0/auto, cỡ em của
+     markdown và mm in ấn giữ nguyên. */
+  --gtdd-khoang-3: 3px;
+  --gtdd-khoang-5: 5px;
+  --gtdd-khoang-7: 7px;
+  --gtdd-khoang-14: 14px;
+  --gtdd-khoang-am-4: -4px;
+  --gtdd-khoang-am-6: -6px;
+  --gtdd-khoang-am-13: -13px;
+  --gtdd-khoang-am-18: -18px;
+  --gtdd-khoang-am-22: -22px;
+  /* Khoảng padding px còn lại (#1049 đợt 20): bổ sung 9/20/22/24/26/36/38/
+     40/60px vào cùng thang --gtdd-khoang-* — giá trị chép nguyên trạng, một
+     giá trị hai chế độ. padding 0, env() vùng an toàn và đệm Leaflet giữ nguyên. */
+  --gtdd-khoang-9: 9px;
+  --gtdd-khoang-20: 20px;
+  --gtdd-khoang-22: 22px;
+  --gtdd-khoang-24: 24px;
+  --gtdd-khoang-26: 26px;
+  --gtdd-khoang-36: 36px;
+  --gtdd-khoang-38: 38px;
+  --gtdd-khoang-40: 40px;
+  --gtdd-khoang-60: 60px;
+  --gtdd-khoang-0-5-rem: .5rem;
+  --gtdd-khoang-0-75-rem: .75rem;
+  --gtdd-khoang-1-rem: 1rem;
+  /* Vị trí + độ mờ (#1049 đợt 21): bổ sung 9/11/40/50/116px và âm 2/12px vào thang
+     --gtdd-khoang-* cho top/left/right/bottom, cùng thang --gtdd-do-mo-*
+     cho opacity lẻ — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     Vị trí 0/auto/%/vh và mm in ấn, opacity 0/1, lớp opacity-* của
+     Tailwind giữ nguyên. */
+  --gtdd-khoang-11: 11px;
+  --gtdd-khoang-50: 50px;
+  --gtdd-khoang-116: 116px;
+  --gtdd-khoang-am-2: -2px;
+  --gtdd-khoang-am-12: -12px;
+  --gtdd-do-mo-30: .3;
+  --gtdd-do-mo-40: .4;
+  --gtdd-do-mo-45: .45;
+  --gtdd-do-mo-50: .5;
+  --gtdd-do-mo-60: 0.6;
+  --gtdd-do-mo-75: .75;
+  /* Độ dày viền/outline (#1049 đợt 22): bổ sung 1.5px vào thang
+     --gtdd-khoang-* cho border/border-*/border-width/outline/
+     outline-offset — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     Viền 0/none, bo góc và mm in ấn giữ nguyên. */
+  --gtdd-khoang-1-5: 1.5px;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
-     token hoá không đổi hình. Pill chip/ô tìm (10/19/20/32 px) và phần in #in-ban-do giữ literal. */
+     token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
+     viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
+     (1.5mm) giữ literal. */
+  --gtdd-bo-goc-2: 2px;                  /* ô màu chú giải, khe/tay nắm kéo */
+  --gtdd-bo-goc-3: 3px;                  /* đoạn tô mark, ô màu lớp bản đồ, khung ô OCR */
+  --gtdd-bo-goc-4: 4px;                  /* nút/dòng panel ảnh, ảnh thu nhỏ, ô màu bộ bản đồ */
   --gtdd-bo-goc-nho: 6px;
+  --gtdd-bo-goc-7: 7px;                  /* góc trên thẻ thửa ở màn hẹp (nhap_don) */
   --gtdd-bo-goc: 8px;
+  --gtdd-bo-goc-10: 10px;                /* chip/nhãn trên ảnh-bản đồ, khối pre, danh sách xổ ô chọn */
   --gtdd-bo-goc-lon: 12px;
+  --gtdd-bo-goc-16: 16px;                /* mục điều hướng hướng dẫn */
+  --gtdd-bo-goc-24: 24px;                /* thang rounded-3xl của Tailwind (đợt 8) */
+  --gtdd-bo-goc-32: 32px;                /* thang rounded-4xl của Tailwind (đợt 8) */
+  --gtdd-bo-goc-tim: 19px;               /* ô tìm bản đồ (cao 38 px) */
+  --gtdd-bo-goc-tim-cham: 20px;          /* ô tìm bản đồ khi chạm (cao 40 px) */
+  --gtdd-bo-goc-vien: 999px;             /* chip viên thuốc */
+  --gtdd-bo-goc-vien-rong: 9999px;       /* mục hướng dẫn ở màn hẹp */
+  --gtdd-bo-goc-tron: 50%;               /* nút/chấm tròn */
+  /* Màu trắng/đen/mờ còn lại (#1049 đợt 7): một giá trị cho cả hai chế độ — chữ trắng trên chip màu /
+     nhãn trên ảnh-bản đồ, nền giấy ký/xem PDF luôn trắng, nhãn mờ trên ảnh, vạch kéo bản đồ, khung quay
+     tripod đen, viền tay nắm chép lưới, chấm ảnh. Giá trị chép nguyên trạng, không đổi hình. */
+  --gtdd-chu-tren-mau: #fff;
+  --gtdd-nen-giay: #fff;
+  --gtdd-nen-nhan-anh: rgb(0 0 0 / 0.6);
+  --gtdd-nen-nhan-anh-mo: rgb(0 0 0 / .55);
+  --gtdd-nen-nhan-ban-do: rgba(0,0,0,.62);
+  --gtdd-vach-keo-ban-do: #fff;
+  --gtdd-nen-khung-quay: #000;
+  --gtdd-vien-nam-chep: #fff;
+  --gtdd-anh-vien-cham: #fff;
+  --gtdd-anh-bong-cham: 0 1px 4px rgba(0, 0, 0, .35);
+  /* Thang trắng/đen/xám neutral + bóng của Tailwind còn dùng trong template (#1049 đợt 8,
+     ánh xạ ở @theme inline đầu file): giá trị chép nguyên mặc định Tailwind 4 — trắng/đen
+     một giá trị cả hai chế độ (tooltip biểu đồ tự đảo bằng dark:), xám neutral nguyên oklch. */
+  --gtdd-trang: #fff;
+  --gtdd-den: #000;
+  --gtdd-xam-100: oklch(97% 0 none);
+  --gtdd-xam-200: oklch(92.2% 0 none);
+  --gtdd-xam-400: oklch(70.8% 0 none);   /* chấm máy thợ tắt (HuyHieuMuc bg-neutral-400) */
+  --gtdd-xam-700: oklch(37.1% 0 none);
+  --gtdd-xam-800: oklch(26.9% 0 none);
+  --gtdd-xam-900: oklch(20.5% 0 none);
+  --gtdd-xam-950: oklch(14.5% 0 none);
+  --gtdd-bong-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); /* shadow-md tooltip biểu đồ */
+  --gtdd-bong-toast: 0 4px 12px rgba(0,0,0,.1); /* bóng thẻ thông báo nổi (đợt 9, shadow-toast) */
   --gtdd-bong-noi: 0 4px 16px rgba(0,0,0,.18);
   --gtdd-bong-noi-nhat: 0 6px 20px rgba(0,0,0,.08); /* danh sách xổ ô chọn lưới (OChonLuoi) */
   --gtdd-bong-cot: -4px 0 16px rgba(0,0,0,.12);
@@ -76,6 +304,25 @@
   --gtdd-tang-dang-nap: 750;
   --gtdd-tang-toan-man: 40;
   --gtdd-tang-cot-phai: 41;
+  /* Tầng xếp còn lại (#1049 đợt 14): thanh bên 20/nút thu 1, thanh bên quản trị 20,
+     lớp in bản đồ và ảnh mở rộng 1000, lưới rà soát tiêu đề 5/cột ghim 4/tiêu đề ghim 6/
+     tay nắm 3, danh sách ô chọn 50, nút đóng bản đồ 1, điều hướng hướng dẫn 5, tay nắm
+     bảng thửa 3/thanh nút nhập đơn 2 — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     zIndex pane Leaflet đặt bằng JS và thang z-* của Tailwind giữ nguyên. */
+  --gtdd-tang-thanh-ben: 20;
+  --gtdd-tang-thanh-ben-thu: 1;
+  --gtdd-tang-quan-tri-ben: 20;
+  --gtdd-tang-in-ban-do: 1000;
+  --gtdd-tang-anh-mo-rong: 1000;
+  --gtdd-tang-luoi-tieu-de: 5;
+  --gtdd-tang-luoi-cot-ghim: 4;
+  --gtdd-tang-luoi-tieu-de-ghim: 6;
+  --gtdd-tang-luoi-nam: 3;
+  --gtdd-tang-ds-chon-luoi: 50;
+  --gtdd-tang-ban-do-dong: 1;
+  --gtdd-tang-huong-dan-nav: 5;
+  --gtdd-tang-nhap-don-nam: 3;
+  --gtdd-tang-nhap-don-nut: 2;
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
@@ -167,7 +414,8 @@
   --ui-border: #333333;
   --ui-success: #4ade80;
   --ui-warning: #fbbf24;
-  --ui-error: #f87171;
+  --ui-error: #fca5a5;                    /* đỏ sáng hơn một bậc: #f87171 subtle trên nền phụ tối chỉ 4,48 : 1 (#1047) */
+  --ui-info: #93c5fd;                    /* chip subtle tối: chữ trên nền màu/10 ≥ 4,5 : 1 trên nền trang + nền phụ (#1047) */
   --ui-text-muted: var(--gtdd-chu-phu);
   --ui-text-dimmed: #a3a3a3;
 
@@ -183,7 +431,10 @@
   --gtdd-chu-phu: #b4b4b4;
   --gtdd-bieu-tuong: #b4b4b4;
   --gtdd-nhan-noi: #ececec;
+  --gtdd-chu-nhan-noi: #0d0d0d;
   --gtdd-toast: #2f2f2f;
+  --gtdd-toast-vien: #424242;
+  --gtdd-toast-dong: #8a8a8a;
   /* Bản tối của token màu còn lại (#1047 đợt 2): nền trầm cùng họ màu, chữ trạng thái lấy bậc sáng đủ
      tương phản trên nền #212121 (cam/vàng/đỏ/xanh ≥ 8,5 : 1; chữ #ececec trên nền đánh dấu ≥ 7,3 : 1). */
   --gtdd-vien-nhat: #2c2c2c;
@@ -258,7 +509,7 @@ html, body {
    nhãn) và ô ẩn. Nút biểu tượng vuông (bản đồ, thanh bên) khai thêm chiều rộng ở file của chúng. */
 @layer base {
   :where(button, a, input, select, textarea, [tabindex]):focus-visible {
-    outline: 2px solid var(--gtdd-chinh); outline-offset: 2px;
+    outline: var(--gtdd-khoang-2) solid var(--gtdd-chinh); outline-offset: var(--gtdd-khoang-2);
   }
   @media (pointer: coarse) {
     :where(button, select, textarea,
@@ -269,11 +520,11 @@ html, body {
 }
 
 /* Ô số (st.metric 26 px) */
-.gtdd-so-lieu { font-size: 26px; line-height: 1.2; font-weight: 500; }
+.gtdd-so-lieu { font-size: var(--gtdd-co-chu-26); line-height: 1.2; font-weight: 500; }
 
 /* Khung log: nền tối như logview.py; màu theo logview.classify */
-.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; line-height: 1.5;
-  border-radius: var(--gtdd-bo-goc-lon); padding: 10px 12px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: var(--gtdd-co-chu-12-5); line-height: 1.5;
+  border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-12); overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .gtdd-log .err { color: var(--gtdd-log-loi); }
 .gtdd-log .warn { color: var(--gtdd-log-canh); }
 .gtdd-log .ok { color: var(--gtdd-log-xong); }
@@ -284,7 +535,7 @@ html, body {
 .gtdd-log .bullet { color: var(--gtdd-log-phu); }
 .gtdd-log .run { color: var(--gtdd-log-chay); font-style: italic; }
 .gtdd-log details { margin: 0; }
-.gtdd-log details .page { display: block; padding-left: 22px; color: var(--gtdd-log-chay); }
+.gtdd-log details .page { display: block; padding-left: var(--gtdd-khoang-22); color: var(--gtdd-log-chay); }
 .gtdd-log details .page.err { color: var(--gtdd-log-loi); }
 .gtdd-log summary { cursor: pointer; list-style: none; }
 .gtdd-log summary::-webkit-details-marker { display: none; }
@@ -292,8 +543,8 @@ html, body {
 .gtdd-log details[open] > summary::before { content: '▾ '; }
 
 /* Ô số (st.metric border, 03 mục 3.6): đệm nhỏ, nhãn xám 13 px */
-.gtdd-o-so { border: 1px solid var(--gtdd-vien); border-radius: 12px; padding: 10px 14px; min-width: 110px; }
-.gtdd-o-so .nhan { font-size: 13px; color: var(--gtdd-bieu-tuong); }
+.gtdd-o-so { border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-14); min-width: var(--gtdd-o-so-rong-toi-thieu); }
+.gtdd-o-so .nhan { font-size: var(--gtdd-co-chu-13); color: var(--gtdd-bieu-tuong); }
 
 /* Hệ điều hành bật "giảm chuyển động" (Windows: tắt Hiệu ứng hoạt ảnh): chuyển tiếp và hoạt ảnh một lần của giao diện (mở / đóng hộp,
    thông báo nổi, xổ mục) xong ngay, khung chờ thôi nhấp nháy. Giữ nguyên: bản đồ kéo / phóng (Leaflet chờ transitionend của chính nó),

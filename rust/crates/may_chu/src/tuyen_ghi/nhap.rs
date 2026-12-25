@@ -887,7 +887,7 @@ pub async fn ban_do_to(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         kq.tang(ap_to(g, db, &x.bo, &x.so_to, &x.sha, noi_dung, goi, goc.as_ref()).await?);
     }
     let cac_to: Vec<(String, String)> = lo.iter().map(|x| (x.bo.clone(), x.so_to.clone())).collect();
-    let canh_bao = super::nhap_hau_kiem::canh_bao_nham_so_thua(g, db, Some(&cac_to)).await?;
+    let canh_bao = super::nhap_hau_kiem::canh_bao_nham_so_thua(g.kn, db, Some(&cac_to)).await?;
     let cb = (canh_bao.so > 0).then_some(&canh_bao);
     if kq.them > 0 || kq.sua > 0 {
         ghi_ban_do(

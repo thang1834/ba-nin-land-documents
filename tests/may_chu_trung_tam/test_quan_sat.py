@@ -59,10 +59,10 @@ def test_cors_va_413_cung_co_ma(app_that):
     assert tl.status_code == 413 and tl.headers['x-request-id'] == 'lon-1'
 
 
-def _app_nho(cham_ms, so_do=None):
+def _app_nho(slow_ms, metrics=None):
     app = FastAPI()
     gan_bo_bat_loi(app)
-    app.add_middleware(quan_sat.GanMaYeuCau, cham_ms=cham_ms, so_do=so_do)
+    app.add_middleware(quan_sat.GanMaYeuCau, slow_ms=slow_ms, metrics=metrics)
 
     @app.get('/hong')
     def hong():
@@ -108,7 +108,7 @@ def test_so_do_dem_mau_tuyen_loi_500_va_cham():
         kh.get('/hong')
         kh.get('/khong-co')
         kh.request('BIMAT1', '/khong-co')
-    ds = {t['tuyen']: t for t in so_do.anh()}
+    ds = {t['tuyen']: t for t in so_do.snapshot()}
     assert set(ds) == {'GET /cham/{ma_ho_so}', 'GET /hong', 'GET ?', 'KHAC ?'}, ds           # mẫu tuyến: không mã hồ sơ, không truy vấn
     assert ds['GET /cham/{ma_ho_so}']['so'] == 2 and ds['GET /cham/{ma_ho_so}']['cham'] == 2 and ds['GET /cham/{ma_ho_so}']['loi_5xx'] == 0
     assert ds['GET /cham/{ma_ho_so}']['lon_nhat_ms'] >= ds['GET /cham/{ma_ho_so}']['tb_ms'] >= 10
@@ -134,7 +134,7 @@ def test_truy_van_cham_ghi_ma_yeu_cau_che_chuoi(caplog):
     def chay(cau, ma=''):
         def lam():
             if ma:
-                quan_sat.MA.set(ma)
+                quan_sat.REQUEST_ID.set(ma)
             with engine.connect() as kn:
                 kn.execute(text(cau), {'ten': 'Nguyễn Văn A'})
         contextvars.copy_context().run(lam)
@@ -160,8 +160,8 @@ def test_nhat_ky_truy_cap_khong_ghi_chuoi_truy_van(monkeypatch):
     from uvicorn.logging import AccessFormatter
 
     import trung_tam.__main__ as chinh
-    monkeypatch.setattr(chinh, 'tao_ung_dung', lambda: None)
-    for m in (chinh.lich_bao_cao_ngay, chinh.so_theo_doi_sheet, chinh.phan_loai_sheet):
+    monkeypatch.setattr(chinh, 'create_app', lambda: None)
+    for m in (chinh.daily_report_schedule, chinh.tracking_sheet, chinh.classification_sheet):
         monkeypatch.setattr(m, 'bat_dau', lambda _app: None)
     goi = {}
     monkeypatch.setattr(uvicorn, 'run', lambda _app, **kw: goi.update(kw))
@@ -191,7 +191,7 @@ def test_nhat_ky_truy_cap_khong_ghi_chuoi_truy_van(monkeypatch):
 def test_rut_gon_cau_sql():
     assert quan_sat.rut_gon("select  *\n  from x\twhere a = 'b''c' and d = 'e'") == "select * from x where a = '?' and d = '?'"
     dai = quan_sat.rut_gon('select ' + 'a, ' * 200)
-    assert len(dai) == quan_sat.DAI_CAU + 1 and dai.endswith('…')
+    assert len(dai) == quan_sat.MAX_SQL_LENGTH + 1 and dai.endswith('…')
 
 
 @pytest.mark.parametrize('cau, mong', [
@@ -209,7 +209,7 @@ def test_rut_gon_che_so_dai_va_chuoi_dac_biet(cau, mong):
 
 
 def test_mau_ma_hop_le_trung_bo_so_va_cua_rust():
-    assert so_cua.MA_HOP_LE.pattern == quan_sat.MA_HOP_LE.pattern
+    assert so_cua.MA_HOP_LE.pattern == quan_sat.VALID_REQUEST_ID.pattern
     assert so_cua.HEADER_MA == quan_sat.HEADER.lower() and so_cua.HEADER_MA in so_cua.BO_HEADER
     rs = (Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src/ma_yeu_cau.rs').read_text('utf-8')
     assert '(1..=64)' in rs and "b'.' | b'_' | b'-'" in rs and 'from_static("x-request-id")' in rs
@@ -222,22 +222,22 @@ def test_bien_cham_ms_khai_trong_bang():
 
 
 def test_so_do_ghi_tep_cho_kiem_tra(tmp_path, monkeypatch):
-    """TRUNG_TAM_SO_DO_TEP (PC-1): sau một yêu cầu, tối đa GHI_TEP_GIAY giây một lần, ghi ảnh số đo (pid, tu_luc, tu_choi, tuyen: [số,
+    """TRUNG_TAM_SO_DO_TEP (PC-1): sau một yêu cầu, tối đa SNAPSHOT_INTERVAL_SECONDS giây một lần, ghi ảnh số đo (pid, tu_luc, tu_choi, tuyen: [số,
     5xx, chậm, tổng ms, lớn nhất ms]) — dạng kiem-tra đọc; không đặt thì không ghi; thư mục không ghi được thì yêu cầu không hỏng."""
     import json
     import os
     tep = tmp_path / 'so_do.json'
     so_do = quan_sat.SoDo(str(tep), lambda: 2)
-    so_do.ghi('GET /a', 200, 12.5, False)
+    so_do.record('GET /a', 200, 12.5, False)
     d = json.loads(tep.read_text(encoding='utf-8'))
-    assert d['pid'] == os.getpid() and d['tu_luc'] == so_do.tu_luc and d['tu_choi'] == 2 and d['tuyen'] == {'GET /a': [1, 0, 0, 12.5, 12.5]}
-    so_do.ghi('GET /a', 503, 7.5, True)
+    assert d['pid'] == os.getpid() and d['tu_luc'] == so_do.started_at and d['tu_choi'] == 2 and d['tuyen'] == {'GET /a': [1, 0, 0, 12.5, 12.5]}
+    so_do.record('GET /a', 503, 7.5, True)
     assert json.loads(tep.read_text(encoding='utf-8'))['tuyen'] == {'GET /a': [1, 0, 0, 12.5, 12.5]}        # chưa tới lượt ghi
-    monkeypatch.setattr(quan_sat, 'GHI_TEP_GIAY', 0)
-    so_do.ghi('POST /b', 200, 1.0, False)
+    monkeypatch.setattr(quan_sat, 'SNAPSHOT_INTERVAL_SECONDS', 0)
+    so_do.record('POST /b', 200, 1.0, False)
     assert json.loads(tep.read_text(encoding='utf-8'))['tuyen'] == {'GET /a': [2, 1, 1, 20.0, 12.5], 'POST /b': [1, 0, 0, 1.0, 1.0]}
     assert not (tmp_path / 'so_do.json.tmp').exists()
-    quan_sat.SoDo(str(tmp_path / 'khong_co' / 'x.json')).ghi('GET /a', 200, 1.0, False)       # không ném lỗi
+    quan_sat.SoDo(str(tmp_path / 'khong_co' / 'x.json')).record('GET /a', 200, 1.0, False)       # không ném lỗi
     khong = quan_sat.SoDo()
-    khong.ghi('GET /a', 200, 1.0, False)
-    assert khong.tep is None and sorted(p.name for p in tmp_path.iterdir()) == ['so_do.json']
+    khong.record('GET /a', 200, 1.0, False)
+    assert khong.snapshot_path is None and sorted(p.name for p in tmp_path.iterdir()) == ['so_do.json']

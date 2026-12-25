@@ -47,7 +47,7 @@ mod nhap_don_luu;
 mod nhap_don_may;
 mod nhap_don_phien;
 mod nhap_don_phieu;
-mod nhap_hau_kiem;
+pub(crate) mod nhap_hau_kiem;
 mod nhap_ho_so_quet;
 mod nhap_keo_bang;
 mod nhap_phan_loai;
@@ -103,7 +103,7 @@ use serde::Serialize;
 use sqlx::types::Json;
 use sqlx::{PgConnection, Postgres, Row, Transaction};
 
-use crate::ban_web::bam_hex;
+use crate::ban_web::bam_hex_phan;
 use crate::loi_api::{Kq, Loi, api, cam, loai_csdl};
 use crate::xac_thuc::{self, Ai};
 use crate::{HAN_TUYEN, UngDung, chuyen_tiep, ghi, tra_loi, tuyen};
@@ -986,11 +986,11 @@ impl<'a> Ghi<'a> {
             let cau = format!("Idempotency-Key phải có 1–{KHOA_LAP_TOI_DA} ký tự.");
             return Err(api(StatusCode::UNPROCESSABLE_ENTITY, "du_lieu_sai", &cau, None));
         }
-        let mut goc = format!("{} {}\n", self.dau.method, self.dau.uri.path()).into_bytes();
-        goc.extend_from_slice(self.than);
+        // Băm tăng dần (#1029): nối đầu băm + thân sao chép cả thân (tới 64 MB ở tuyến TRAN_DAY_LEN) chỉ để băm.
+        let dau_bam = format!("{} {}\n", self.dau.method, self.dau.uri.path());
         Ok(Lap {
             khoa: Some(khoa.to_string()),
-            bam: bam_hex(&goc),
+            bam: bam_hex_phan(&[dau_bam.as_bytes(), self.than]),
             id: None,
         })
     }

@@ -60,7 +60,6 @@ trình duyệt chạy (máy 2 OCPU); máy chủ chưa cài trình duyệt → 50
 import base64
 import threading
 from datetime import date, datetime
-from urllib.parse import quote
 
 from pathlib import Path
 from typing import Literal
@@ -81,6 +80,7 @@ from trung_tam import ra_soat as RS
 from trung_tam import tai_len as TL
 from trung_tam import tiep_nhan as TN
 from trung_tam.csdl import PHIEN, nha
+from trung_tam.dau_tep import dau_ten_file
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, LoiApi
@@ -337,12 +337,12 @@ def _pdf(h):
 
 
 def _tai(noi_dung, kieu, ten, du_phong):
-    # tên có chữ người dùng gõ (họ tên chủ đơn): bỏ dấu nháy / gạch chéo ngược / ký tự điều khiển khỏi filename= ASCII
-    # (#1033 — như tho._dau_tai_ve; filename* UTF-8 đã qua quote nên giữ nguyên tên)
-    ascii_ten = ''.join(c for c in ten.encode('ascii', 'ignore').decode()
-                        if c not in '"\\' and 32 <= ord(c) != 127) or du_phong
+    # tên có chữ người dùng gõ (họ tên chủ đơn): header qua dau_ten_file như mọi tuyến tệp (#1033) —
+    # filename= ASCII bỏ dấu giữ chữ + bỏ nháy/gạch chéo ngược/ký tự điều khiển (trước đây lọc
+    # encode('ascii','ignore') xóa hẳn chữ có dấu), filename*=UTF-8'' quote giữ nguyên tên hiển thị;
+    # tên toàn ký tự bị lọc thì filename= là du_phong (Don_dang_ky.*/Thong_bao.*).
     return Response(noi_dung, media_type=kieu, headers={
-        **KHONG_LUU, 'Content-Disposition': f'attachment; filename="{ascii_ten}"; filename*=utf-8\'\'{quote(ten)}'})
+        **KHONG_LUU, 'Content-Disposition': dau_ten_file(ten, 'attachment', du_phong)})
 
 
 # ------------------------------------------------------------------------------------------------------------ tuyến

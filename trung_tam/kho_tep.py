@@ -26,9 +26,9 @@ import time
 import zlib
 from pathlib import Path
 
-KHUC = 1024 * 1024
+CHUNK_SIZE = 1024 * 1024
 THU_MUC_DAU = '.drive'
-THU_MUC_CRC = '.crc'            # CRC-32 lưu đệm của từng tệp (crc32) — cho gói ZIP tải tiếp được
+CRC_DIR_NAME = '.crc'            # CRC-32 lưu đệm của từng tệp (crc32) — cho gói ZIP tải tiếp được
 THU_MUC_BAN_SAO = '.ban_sao'    # dấu "máy quản trị đã kéo tệp này về bản sao thứ hai" (= van_hanh.THU_MUC_BAN_SAO)
 CHAM_LAI_GIAY = 3600            # `mo` đặt lại giờ sửa của tệp (thứ tự dọn bộ đệm: lâu không dùng nhất đi trước) tối đa mỗi giờ một lần
 CAU_CHUA_TAI_DUOC = 'Tệp đang ở kho, chưa tải được — thử lại sau.'
@@ -46,22 +46,22 @@ class KhongTaiDuocTep(KhongCoTep):
         return CAU_CHUA_TAI_DUOC
 
 
-def bam_file(duong):
+def bam_file(path):
     """→ (sha256 hex, số byte) của file, đọc theo khúc."""
-    h, co = hashlib.sha256(), 0
-    with open(duong, 'rb') as f:
-        while khuc := f.read(KHUC):
-            h.update(khuc)
-            co += len(khuc)
-    return h.hexdigest(), co
+    hasher, size = hashlib.sha256(), 0
+    with open(path, 'rb') as stream:
+        while chunk := stream.read(CHUNK_SIZE):
+            hasher.update(chunk)
+            size += len(chunk)
+    return hasher.hexdigest(), size
 
 
 class KhoTep:
-    def __init__(self, goc, drive=None):
+    def __init__(self, root, drive=None):
         """drive: hàm không đối số → DriveRest (mỗi luồng gọi một lần) — có thì tệp đã bị dọn khỏi đĩa được tải về từ Drive."""
-        self.goc = Path(goc)
+        self.goc = Path(root)
         self.drive = drive
-        self._rieng = threading.local()
+        self._thread_local = threading.local()
 
     def dau(self, sha256):
         """Đường dẫn dấu "đã lên Drive" của tệp (nội dung = id file Drive)."""
@@ -82,65 +82,65 @@ class KhoTep:
         """Máy quản trị đã nhận tệp này (dấu .ban_sao)."""
         return (self.goc / THU_MUC_BAN_SAO / sha256[:2] / sha256[2:4] / self.duong(sha256).name).is_file()
 
-    def _duong_crc(self, sha256):
-        return self.goc / THU_MUC_CRC / sha256[:2] / sha256[2:4] / self.duong(sha256).name
+    def _crc_path(self, sha256):
+        return self.goc / CRC_DIR_NAME / sha256[:2] / sha256[2:4] / self.duong(sha256).name
 
     def crc32_da_luu(self, sha256):
         """CRC-32 của tệp đã lưu đệm (crc32), chưa có → None."""
         try:
-            return int(self._duong_crc(sha256).read_text(encoding='ascii'), 16)
+            return int(self._crc_path(sha256).read_text(encoding='ascii'), 16)
         except (OSError, ValueError):
             return None
 
-    def crc32(self, sha256, noi_dung=None):
+    def crc32(self, sha256, content=None):
         """CRC-32 của tệp — đầu mục ZIP cần (trung_tam/goi_zip.py). Lưu đệm ở <gốc>/.crc/<2>/<2>/<sha256> (8 chữ hex; nội dung tệp không
-        đổi theo sha256 nên lưu mãi): lượt tải tiếp của gói nhiều GB không phải đọc lại các tệp đã phát. noi_dung: bytes của tệp đã đọc
+        đổi theo sha256 nên lưu mãi): lượt tải tiếp của gói nhiều GB không phải đọc lại các tệp đã phát. content: bytes của tệp đã đọc
         sẵn (khỏi đọc lại); không có thì đọc tệp (tải về từ Drive nếu đã rời bộ đệm). Không ghi được dấu thì vẫn trả CRC."""
-        if (c := self.crc32_da_luu(sha256)) is not None:
-            return c
-        if noi_dung is not None:
-            c = zlib.crc32(noi_dung)
+        if (crc := self.crc32_da_luu(sha256)) is not None:
+            return crc
+        if content is not None:
+            crc = zlib.crc32(content)
         else:
-            c = 0
-            with open(self.mo(sha256), 'rb') as f:
-                while khuc := f.read(KHUC):
-                    c = zlib.crc32(khuc, c)
-        d = self._duong_crc(sha256)
+            crc = 0
+            with open(self.mo(sha256), 'rb') as stream:
+                while chunk := stream.read(CHUNK_SIZE):
+                    crc = zlib.crc32(chunk, crc)
+        crc_path = self._crc_path(sha256)
         try:
-            d.parent.mkdir(parents=True, exist_ok=True)
-            fd, tam = tempfile.mkstemp(dir=d.parent, suffix='.tam')
-            with os.fdopen(fd, 'w', encoding='ascii') as f:
-                f.write(f'{c:08x}')
-            os.replace(tam, d)
+            crc_path.parent.mkdir(parents=True, exist_ok=True)
+            fd, temp_path = tempfile.mkstemp(dir=crc_path.parent, suffix='.tam')
+            with os.fdopen(fd, 'w', encoding='ascii') as stream:
+                stream.write(f'{crc:08x}')
+            os.replace(temp_path, crc_path)
         except OSError:
             pass
-        return c
+        return crc
 
     def ghi_dau(self, sha256, file_id):
-        d = self.dau(sha256)
-        d.parent.mkdir(parents=True, exist_ok=True)
-        fd, tam = tempfile.mkstemp(dir=d.parent, suffix='.tam')
-        with os.fdopen(fd, 'w', encoding='ascii') as f:
-            f.write(file_id)
-        os.replace(tam, d)
+        marker_path = self.dau(sha256)
+        marker_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp_path = tempfile.mkstemp(dir=marker_path.parent, suffix='.tam')
+        with os.fdopen(fd, 'w', encoding='ascii') as stream:
+            stream.write(file_id)
+        os.replace(temp_path, marker_path)
 
-    def _dr(self):
-        if not hasattr(self._rieng, 'dr'):
-            self._rieng.dr = self.drive()
-        return self._rieng.dr
+    def _drive_client(self):
+        if not hasattr(self._thread_local, 'drive_client'):
+            self._thread_local.drive_client = self.drive()
+        return self._thread_local.drive_client
 
-    def _tai_ve(self, sha256, file_id):
+    def _download(self, sha256, file_id):
         """Tải bản gốc từ Drive về đúng chỗ trong kho: vào thư mục tạm riêng của lần tải (hai yêu cầu cùng tải một tệp không ghi đè
         nhau), kiểm sha256, rồi đổi tên."""
-        dich = self.duong(sha256)
-        dich.parent.mkdir(parents=True, exist_ok=True)
-        tam = Path(tempfile.mkdtemp(dir=dich.parent, prefix='.tai_'))
+        destination = self.duong(sha256)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temp_dir = Path(tempfile.mkdtemp(dir=destination.parent, prefix='.tai_'))
         try:
-            self._dr().tai_ve(file_id, tam / sha256, sha256_mong_doi=sha256)
-            os.replace(tam / sha256, dich)
+            self._drive_client().tai_ve(file_id, temp_dir / sha256, sha256_mong_doi=sha256)
+            os.replace(temp_dir / sha256, destination)
         finally:
-            shutil.rmtree(tam, ignore_errors=True)
-        return dich
+            shutil.rmtree(temp_dir, ignore_errors=True)
+        return destination
 
     def duong(self, sha256):
         if not re.fullmatch(r'[0-9a-f]{64}', sha256 or ''):
@@ -151,64 +151,64 @@ class KhoTep:
         """Có trên đĩa, hoặc đã lên Drive (và kho này tải về được)."""
         return self.duong(sha256).is_file() or (self.drive is not None and self.dau(sha256).is_file())
 
-    def nhap(self, nguon):
-        """Đưa file `nguon` vào kho → (sha256, số byte, vừa chép hay đã có sẵn). Chép qua tên tạm cùng thư mục rồi đổi tên: không bao giờ
+    def nhap(self, source):
+        """Đưa file `source` vào kho → (sha256, số byte, vừa chép hay đã có sẵn). Chép qua tên tạm cùng thư mục rồi đổi tên: không bao giờ
         để lại tệp ghi dở dưới tên sha256."""
-        sha256, co = bam_file(nguon)
-        dich = self.duong(sha256)
-        if dich.is_file() and dich.stat().st_size == co:
-            return sha256, co, False
-        dich.parent.mkdir(parents=True, exist_ok=True)
-        fd, tam = tempfile.mkstemp(dir=dich.parent, suffix='.tam')
+        sha256, size = bam_file(source)
+        destination = self.duong(sha256)
+        if destination.is_file() and destination.stat().st_size == size:
+            return sha256, size, False
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp_path = tempfile.mkstemp(dir=destination.parent, suffix='.tam')
         os.close(fd)
         try:
-            shutil.copyfile(nguon, tam)
-            os.replace(tam, dich)
+            shutil.copyfile(source, temp_path)
+            os.replace(temp_path, destination)
         except BaseException:
-            Path(tam).unlink(missing_ok=True)
+            Path(temp_path).unlink(missing_ok=True)
             raise
-        return sha256, co, True
+        return sha256, size, True
 
-    def nhan(self, sha256, cac_khuc):
+    def nhan(self, sha256, chunks):
         """Nhận nội dung một tệp theo từng khúc bytes (tải lên qua mạng) vào kho dưới tên `sha256` → (số byte, vừa ghi hay đã có sẵn).
         Băm trong lúc ghi; nội dung không đúng sha256 → ValueError, không để lại gì. Đã có sẵn thì vẫn đọc hết luồng rồi bỏ."""
-        dich = self.duong(sha256)
-        da_co = dich.is_file()
-        dich.parent.mkdir(parents=True, exist_ok=True)
-        fd, tam = tempfile.mkstemp(dir=dich.parent, suffix='.tam')
-        h, co = hashlib.sha256(), 0
+        destination = self.duong(sha256)
+        already_present = destination.is_file()
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp_path = tempfile.mkstemp(dir=destination.parent, suffix='.tam')
+        hasher, size = hashlib.sha256(), 0
         try:
-            with os.fdopen(fd, 'wb') as f:
-                for khuc in cac_khuc:
-                    h.update(khuc)
-                    co += len(khuc)
-                    if not da_co:
-                        f.write(khuc)
-            if h.hexdigest() != sha256:
+            with os.fdopen(fd, 'wb') as stream:
+                for chunk in chunks:
+                    hasher.update(chunk)
+                    size += len(chunk)
+                    if not already_present:
+                        stream.write(chunk)
+            if hasher.hexdigest() != sha256:
                 raise ValueError('nội dung không khớp sha256')
-            if da_co:
-                return co, False
-            os.replace(tam, dich)
-            return co, True
+            if already_present:
+                return size, False
+            os.replace(temp_path, destination)
+            return size, True
         finally:
-            Path(tam).unlink(missing_ok=True)
+            Path(temp_path).unlink(missing_ok=True)
 
     def mo(self, sha256):
         """Đường dẫn tệp trên đĩa để đọc — đã bị dọn khỏi bộ đệm thì tải về từ Drive trước; không có ở đâu → KhongCoTep."""
-        dich = self.duong(sha256)
+        destination = self.duong(sha256)
         try:
-            if time.time() - dich.stat().st_mtime > CHAM_LAI_GIAY:
+            if time.time() - destination.stat().st_mtime > CHAM_LAI_GIAY:
                 try:
-                    os.utime(dich)
+                    os.utime(destination)
                 except OSError:
                     pass
-            return dich
+            return destination
         except FileNotFoundError:
             pass
         file_id = self.id_drive(sha256) if self.drive is not None else None
         if not file_id:
             raise KhongCoTep(sha256)
         try:
-            return self._tai_ve(sha256, file_id)
-        except Exception as e:
-            raise KhongTaiDuocTep(sha256) from e
+            return self._download(sha256, file_id)
+        except Exception as error:
+            raise KhongTaiDuocTep(sha256) from error

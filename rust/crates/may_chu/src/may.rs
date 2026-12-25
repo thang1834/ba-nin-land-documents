@@ -14,7 +14,7 @@ use tower_service::Service;
 
 use crate::{TuIp, UngDung, ghi, router, so_do};
 
-/// Chờ yêu cầu đang dở khi tắt — như timeout_graceful_shutdown của uvicorn (__main__.HAN_DUNG_GIAY): kết nối SSE mở mãi không giữ máy lại.
+/// Chờ yêu cầu đang dở khi tắt — như timeout_graceful_shutdown của uvicorn (__main__.GRACEFUL_SHUTDOWN_SECONDS): kết nối SSE mở mãi không giữ máy lại.
 const HAN_DUNG: Duration = Duration::from_secs(5);
 /// Chờ dòng đầu của một yêu cầu, kể cả lúc kết nối đang rỗi.
 const HAN_DAU: Duration = Duration::from_secs(75);

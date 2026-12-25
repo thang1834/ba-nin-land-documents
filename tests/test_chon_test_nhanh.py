@@ -133,6 +133,41 @@ def test_rust_crate_va_file_la():
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*danh_tinh*.py",
                            "tests/may_chu_trung_tam/test_*ma_tran_phan_quyen*.py",
                            "tests/may_chu_trung_tam/test_*phien_dien_thoai*.py"] and not r["can_kiem_tong"], r
+    # lich_su_doc: glob test_*lich_su_doc*.py không khớp file nào (đợt 107 #1045)
+    r = chon.chon(["trung_tam/lich_su_doc.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*lich_su_api*.py"] and not r["can_kiem_tong"], r
+    # kho_tep: glob test_*kho_tep*.py không khớp file nào (đợt 108 #1045)
+    r = chon.chon(["trung_tam/kho_tep.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*goi_zip*.py",
+                           "tests/may_chu_trung_tam/test_*kho_drive*.py"] and not r["can_kiem_tong"], r
+    # __main__: glob test_*__main__*.py không khớp file nào (đợt 113 #1045)
+    r = chon.chon(["trung_tam/__main__.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*nen*.py",
+                           "tests/may_chu_trung_tam/test_*quan_sat*.py"] and not r["can_kiem_tong"], r
+    # thu_rust: glob test_*thu_rust*.py không khớp file nào (đợt 114 #1045)
+    r = chon.chon(["trung_tam/trien_khai/thu_rust.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*phu_rust*.py"] and not r["can_kiem_tong"], r
+    # dang_nhap_drive: parity Rust + so Gmail kho ở gốc tests/, lệnh ghi
+    # token ở test_van_hanh — glob generic may_chu_trung_tam sót cả ba
+    # (đợt 115 #1045)
+    r = chon.chon(["trung_tam/trien_khai/dang_nhap_drive.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_van_hanh.py",
+                           "tests/test_dang_nhap_drive_rust.py",
+                           "tests/test_kho_drive_rest.py"] and not r["can_kiem_tong"], r
+    # phat_hanh_android: glob test_*phat_hanh_android*.py không khớp file
+    # nào — test ở test_ban_app + parity test_trien_khai_lenh_rust
+    # (đợt 116 #1045)
+    r = chon.chon(["trung_tam/trien_khai/phat_hanh_android.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_ban_app.py",
+                           "tests/may_chu_trung_tam/test_trien_khai_lenh_rust.py"] and not r["can_kiem_tong"], r
+    # phat_hanh_goi: glob generic chỉ khớp parity Rust, sót
+    # test_goi_ma (tao_goi_json/phan_cua) (đợt 117 #1045)
+    r = chon.chon(["trung_tam/trien_khai/phat_hanh_goi.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_goi_ma.py",
+                           "tests/may_chu_trung_tam/test_phat_hanh_goi_rust.py"] and not r["can_kiem_tong"], r
+    # don_phien: glob test_*don_phien*.py không khớp file nào (đợt 119 #1045)
+    r = chon.chon(["trung_tam/don_phien.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*nhap_don*.py"] and not r["can_kiem_tong"], r
     # giai_ma: glob test_*giai_ma*.py ở may_chu_trung_tam không khớp file nào —
     # test riêng ở gốc tests/ + tải lên trước quyền (đợt 101 #1045)
     r = chon.chon(["trung_tam/giai_ma.py"])
@@ -185,7 +220,6 @@ def test_workflow_phu_va_cau_hinh_github_khong_tu_chan():
     assert not r["can_kiem_tong"], r["ly_do"]
     # workflow cổng/dựng và workflow lạ vẫn tự chặn như cũ
     for f in (".github/workflows/rust.yml",
-              ".github/workflows/arm64.yml",
               ".github/workflows/la-chua-khai.yml"):
         assert chon.chon([f])["can_kiem_tong"], f
 
@@ -211,7 +245,7 @@ def test_helper_test_va_readme_khong_tu_chan():
     r = chon.chon(["tests/may_chu_trung_tam/http_that.py",
                    "tests/may_chu_trung_tam/do_ban_do.py"])
     assert not r["can_kiem_tong"], r["ly_do"]
-    assert r["pytest"] == ["tests/may_chu_trung_tam/test_cua_rust*.py"]
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_cua_rust*.py", "tests/test_gioi_han_keepalive.py"]
     # conftest.py -> test chó canh treo (#1155), không tự chặn; helper lạ vẫn tự chặn
     r = chon.chon(["tests/conftest.py"])
     assert not r["can_kiem_tong"] and r["pytest"] == ["tests/test_cho_canh_treo.py"]
@@ -285,10 +319,37 @@ def test_chay_nhanh_dung_van_hanh_truoc_pytest(monkeypatch, tmp_path):
     assert "van_hanh" in goi[0]
 
 
+def test_chay_nhanh_dung_may_chu_truoc_pytest(monkeypatch, tmp_path):
+    # Lệnh con mới của banin-may-chu (han-luu): pytest chạy trước cargo test nên test so hai bản dùng
+    # nhị phân cũ trên máy chạy, chưa có lệnh mới. Crate may_chu được chọn → dựng bins trước pytest,
+    # trỏ BANIN_MAY_CHU_RUST vào bản mới (như van_hanh ở trên).
+    import json, os
+    goi = []
+    monkeypatch.setattr(chay, "chay", lambda cmd, **kw: goi.append(cmd) or 0)
+    monkeypatch.delenv("BANIN_MAY_CHU_RUST", raising=False)
+    chon_json = tmp_path / "chon.json"
+    chon_json.write_text(json.dumps(
+        {"pytest": ["tests/may_chu_trung_tam/test_han_luu_rust.py"], "vitest": False,
+         "cargo": ["may_chu"], "node_test": False, "phu_thuoc": False,
+         "can_kiem_tong": False, "ly_do": []}), encoding="utf-8")
+    assert chay.main(str(chon_json)) == 0
+    assert goi[0][:6] == ["cargo", "+stable", "build", "--release", "--locked", "-p"]
+    assert "may_chu" in goi[0] and "--bins" in goi[0]
+    assert any("pytest" in " ".join(c) for c in goi[1:])
+    assert os.environ["BANIN_MAY_CHU_RUST"].endswith(
+        os.path.join("rust", "target", "release",
+                     "banin-may-chu.exe" if os.name == "nt" else "banin-may-chu"))
+
+
 def test_dependabot_khong_tu_chan():
     # 16/12/2026: 4 PR Dependabot đỏ nhanh do selector can_kiem_tong
     # (vbdlis.yml, Cargo.*, requirements-e2e) — ánh xạ tới kiểm phụ thuộc thật
     r = chon.chon([".github/workflows/vbdlis.yml", ".github/workflows/tu-gop-pr.yml"])
+    assert r["pytest"] == ["tests/test_cau_hinh_github.py"] and not r["can_kiem_tong"]
+    # 25/12/2026 #1454: Dependabot nâng actions/cache trong arm64.yml đỏ Kiểm
+    # nhanh chỉ vì can_kiem_tong; Kiểm tổng không chạy arm64.yml nên ánh xạ
+    # test cấu hình .github như vbdlis.yml ở trên
+    r = chon.chon([".github/workflows/arm64.yml"])
     assert r["pytest"] == ["tests/test_cau_hinh_github.py"] and not r["can_kiem_tong"]
     r = chon.chon(["rust/Cargo.toml", "rust/Cargo.lock"])
     assert r["cargo"] == ["may_chu"] and r["phu_thuoc"] and not r["can_kiem_tong"]
@@ -326,3 +387,40 @@ def test_selector_bat_so_theo_doi_va_lich_nen_sau_kiem_tong_745():
     assert "tests/may_chu_trung_tam/test_*so_theo_doi_thon*.py" in r["pytest"]
     r = chon.chon(["trung_tam/lich_bao_cao_ngay.py"])
     assert "tests/may_chu_trung_tam/test_*hai_tien_trinh*.py" in r["pytest"]
+
+def test_kiem_nhanh_docs_khong_cho_may_chinh():
+    # #1347 lát 3: PR docs/changelog selector rỗng -> cổng xanh hosted,
+    # không xếp hàng chờ may-chinh; mọi phần còn lại vẫn qua máy chính.
+    for files in (["CHANGELOG.md"], ["docs/ci/tu-dong-hoa.md", "docs/bang-viec.md"],
+                  [".gitignore"], ["ba-nin-quet/App/Windows/X.cs", "docs/a.md"]):
+        r = chon.chon(files)
+        assert not r["can_chay_may_chinh"], (files, r)
+    for files in (["README.md"], ["trung_tam/routers/ban_do.py"],
+                  [".github/workflows/kiem.yml"], ["requirements.txt"],
+                  ["ui/web/src/pages/ban_do.vue"], ["file-la.xyz"]):
+        r = chon.chon(files)
+        assert r["can_chay_may_chinh"], (files, r)
+    # cấu trúc workflow: chon hosted xuất can_chay, nhanh self-hosted chỉ
+    # chạy khi cần, cong giữ nguyên tên check bắt buộc và xanh cả khi
+    # nhanh bị bỏ qua vì selector rỗng; không paths-ignore docs.
+    import yaml
+    root = pathlib.Path(__file__).parents[1]
+    cfg = yaml.safe_load((root / ".github/workflows/kiem-nhanh.yml")
+                         .read_text(encoding="utf-8"))
+    kich = cfg.get(True) or cfg.get("on")
+    assert kich["pull_request"]["paths-ignore"] == ["ba-nin-quet/**"]
+    assert cfg["permissions"] == {"contents": "read"}
+    jobs = cfg["jobs"]
+    assert jobs["chon"]["runs-on"] == "ubuntu-latest"
+    assert jobs["chon"]["outputs"]["can_chay"] == \
+        "${{ steps.chon.outputs.can_chay }}"
+    assert jobs["nhanh"]["runs-on"] == ["self-hosted", "Windows"]
+    assert jobs["nhanh"]["needs"] == "chon"
+    assert "needs.chon.outputs.can_chay == 'true'" in jobs["nhanh"]["if"]
+    assert jobs["cong"]["name"] == "Kiểm nhanh phần thay đổi"
+    assert jobs["cong"]["runs-on"] == "ubuntu-latest"
+    assert jobs["cong"]["needs"] == ["chon", "nhanh"]
+    assert "needs.chon.result == 'success'" in jobs["cong"]["if"]
+    assert "needs.nhanh.result == 'skipped'" in jobs["cong"]["if"]
+    for job in jobs.values():
+        assert "head.repo.full_name == github.repository" in job["if"]

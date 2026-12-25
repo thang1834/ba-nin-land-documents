@@ -37,6 +37,7 @@ from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import vbdlis_cau_hinh as VBDLIS
 from trung_tam.csdl import PHIEN
+from trung_tam.dau_tep import dau_ten_file
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.loi import DA_CO, KHONG_CO, LoiApi
 from trung_tam.vbdlis_xuat_du_lieu import viet_csv
@@ -292,7 +293,7 @@ def xuat_csv_tien_do_vbdlis(id_: int, dot: str = Query(pattern=r'^[A-Za-z0-9._-]
     ten = (f'vbdlis-tien-do-{dot}' + (f'-{trang_thai}' if trang_thai else '')
            + f"_{datetime.now(GIO_VN):%Y-%m-%d_%H%M}.csv")   # ngày ISO cuối tên (#1041)
     return Response(viet_csv(hang, COT_CSV_TIEN_DO_VBDLIS), media_type='text/csv; charset=utf-8',
-                    headers={'Content-Disposition': f'attachment; filename="{ten}"',
+                    headers={'Content-Disposition': dau_ten_file(ten),  # RFC 5987 filename* (#1033), như mọi tuyến tải tệp
                              'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
 
 

@@ -17,6 +17,7 @@ pub mod so;
 pub mod so_do;
 pub mod su_kien;
 pub mod tep;
+pub mod than_lon;
 pub mod tra_loi;
 pub mod tuyen;
 pub mod tuyen_ghi;
@@ -147,6 +148,18 @@ async fn xu_ly(State(app): State<Arc<UngDung>>, mut yeu_cau: Request<Body>) -> R
 }
 
 async fn xu_ly_trong(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> {
+    // Trần đồng thời thân lớn (#1029, than_lon.rs): đếm ở cửa trước mọi tuyến — tuyến Rust xử lý trực tiếp không qua
+    // bao_mat.LopBaoMat của Python. Hết chỗ → 503 qua_tai như Python; chỗ giữ tới khi thân trả lời gửi xong.
+    let dau = yeu_cau.headers().clone();
+    let (yeu_cau, cho) = match than_lon::vao(&app, yeu_cau).await {
+        Ok(v) => v,
+        Err(tl) => return tl,
+    };
+    let tl = xu_ly_tuyen(Arc::clone(&app), yeu_cau).await;
+    cho.boc_tra_loi(&app, &dau, tl)
+}
+
+async fn xu_ly_tuyen(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> {
     if *yeu_cau.method() != Method::GET || tuyen_ghi::tim(&Method::GET, yeu_cau.uri().path()).is_some() {
         return tuyen_ghi::xu_ly(app, yeu_cau).await; // tuyến ghi đã chuyển (cả GET có ghi); HEAD, OPTIONS (CORS), lệnh ghi khác → Python
     }
@@ -157,9 +170,11 @@ async fn xu_ly_trong(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body
         return chuyen_tiep::chuyen(&app, yeu_cau).await;
     };
     if BANG.get(i).is_some_and(|t| t.duong == su_kien::DUONG) {
-        // luồng không so được: chế độ `so` cũng là Python
+        // Luồng mở không so được: chế độ `so` là Python, không đếm. Riêng `mot_lan=1|true` đóng ngay thì
+        // chạy kèm bản Rust để so từng byte + đếm KT-1 (#1073) — người dùng vẫn nhận trả lời của Python.
         return match app.cong_tac.che_do(i) {
             CheDo::Rust => su_kien::xu_ly(app, yeu_cau).await,
+            CheDo::So if su_kien::mot_lan(yeu_cau.uri()) => so::chay_kem_su_kien(app, i, yeu_cau).await,
             CheDo::Python | CheDo::So => chuyen_tiep::chuyen(&app, yeu_cau).await,
         };
     }

@@ -4,6 +4,7 @@
 // 20/11/2026: nhãn vàng "<tên> cũng đang mở hồ sơ này" khi người khác đang mở cùng hồ sơ (cungLam — dang-lam.ts; chỉ máy chủ trung tâm);
 // đặt sau nút vấn đề (người dùng 20/11: nút vấn đề lên trước nhãn).
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { gopTen } from './dang-lam'
 
 withDefaults(defineProps<{ issues: string[]; daLam: string | null; cungLam?: string[] }>(), { cungLam: () => [] })
@@ -11,20 +12,20 @@ withDefaults(defineProps<{ issues: string[]; daLam: string | null; cungLam?: str
 
 <template>
   <UTooltip v-if="daLam" :text="daLam">
-    <UBadge label="Hồ sơ đã làm" :icon="bieuTuong('task_alt')" color="neutral" variant="subtle" size="lg" tabindex="0" />
+    <UBadge :label="chu('cvd.da_lam')" :icon="bieuTuong('task_alt')" color="neutral" variant="subtle" size="lg" tabindex="0" />
   </UTooltip>
   <UTooltip v-if="issues.length" :content="{ side: 'bottom', align: 'start' }"
             :ui="{ content: 'h-auto max-w-md flex-col items-start px-3 py-2 text-sm select-text' }">
-    <UButton :label="`${issues.length} vấn đề`" :icon="bieuTuong('warning')" color="warning" variant="solid" size="sm"
-             :aria-label="`${issues.length} vấn đề: ${issues.join('; ')}`" />
+    <UButton :label="chu('cvd.van_de', { so: issues.length })" :icon="bieuTuong('warning')" color="warning" variant="solid" size="sm"
+             :aria-label="chu('cvd.van_de_aria', { so: issues.length, ds: issues.join('; ') })" />
     <template #content>
-      <ol class="flex max-h-[60vh] list-decimal flex-col gap-1 overflow-auto pl-5 whitespace-normal">
+      <ol class="flex max-h-[var(--gtdd-danh-sach-cuon-cao-toi-da)] list-decimal flex-col gap-1 overflow-auto pl-5 whitespace-normal">
         <li v-for="(v, i) in issues" :key="i">{{ v }}</li>
       </ol>
     </template>
   </UTooltip>
-  <UTooltip v-if="cungLam.length" :text="`${cungLam.join(', ')} cũng đang mở hồ sơ này — lưu trùng dòng thì người lưu sau phải xem lại`">
-    <UBadge :label="`${gopTen(cungLam)} cũng đang mở hồ sơ này`" :icon="bieuTuong('group')" color="warning" variant="subtle" size="lg"
+  <UTooltip v-if="cungLam.length" :text="chu('cvd.cung_lam_tooltip', { ten: cungLam.join(', ') })">
+    <UBadge :label="chu('cvd.cung_lam', { ten: gopTen(cungLam) })" :icon="bieuTuong('group')" color="warning" variant="subtle" size="lg"
             tabindex="0" />
   </UTooltip>
 </template>

@@ -11,6 +11,7 @@ import { LoiApi } from '../../api/client'
 import type { KetQuaLo, TepChon } from '../../api/tai-len'
 import { layPhien, trungTam } from '../../api/trung-tam'
 import { coHien } from './bao-cao-tt'
+import { chu } from '../../ngon-ngu'
 import type { Chon, KetQuaNap, KetQuaSo, LanChia, NguoiChia, TongQuan } from './chia-gop'
 
 export interface KetQuaChia { lan_chia: LanChia; cau: string; canh_bao: string[] }
@@ -78,9 +79,9 @@ export const GOI_LON = 200 * 1024 * 1024
 /** Câu báo lúc bắt đầu tải một gói ZIP từ máy chủ (Hồ sơ của báo cáo, Tải ZIP của Chia phiên) + số giây hiện; gói lớn thì nhắc để máy
  *  không ngủ, đứt mạng thì tải tiếp ở danh sách tải của trình duyệt (liên kết dùng được 12 giờ), quá hạn thì bấm `nut` lại. */
 export function cauDangTai(ten: string, co: number | undefined, nut: string): [string, number] {
-  const cau = `Đang tải ${ten}${co ? ` (${coHien(co)})` : ''}`
+  const cau = chu('rsbc.dang_tai', { ten, co: co ? ` (${coHien(co)})` : '' })
   if (!co || co < GOI_LON) return [cau, 5]
-  return [`${cau}. Gói lớn: để máy không ngủ. Đứt mạng thì tải tiếp ở danh sách tải (Ctrl+J); quá 12 giờ bấm ${nut} lại.`, 20]
+  return [chu('rsbc.goi_lon', { cau, nut }), 20]
 }
 
 /** Cho trình duyệt tải thẳng một liên kết xuống đĩa (file ZIP của một phần): máy chủ trả kèm tên file và `attachment`, trang không rời đi. */

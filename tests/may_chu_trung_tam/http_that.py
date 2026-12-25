@@ -42,13 +42,24 @@ def goi(phuong, url, **kw):
     """Gọi HTTP một lần qua pool dùng chung của tiến trình test thay httpx.get/post (mỗi lời gọi một Client + kết nối mới,
     phía khách đóng trước để lại TIME_WAIT — vòng chờ máy chủ bật gọi mỗi 50 ms là nguồn cạn cổng ephemeral WinError 10048
     #1164, kết nối mới liên tục cũng dễ vỡ reset 10053/10054 #1139/#1140/#1192). Keep-alive hạn 1 giây như mọi khách
-    socket thật trong tests. Timeout mặc định 5 giây như httpx.get/post."""
+    socket thật trong tests. Timeout mặc định 5 giây như httpx.get/post.
+
+    GET/HEAD (idempotent, không thân luồng) vỡ kết nối pool giữa chừng — ReadError/WriteError/RemoteProtocolError,
+    tức WinError 10053/10054 khi máy chủ đóng kết nối rỗi đúng lúc pool tái dùng — thì thử lại đúng một lần trên kết
+    nối mới. Không thử lại phương thức ghi (POST/PUT/DELETE… có thể đã ghi xong trước khi vỡ, thử lại là ghi hai lần),
+    không thử lại Timeout (có test chủ ý timeout ngắn để ngắt kết nối) hay ConnectError (máy chủ chết thật; vòng chờ
+    máy chủ bật đã tự thử lại ở ngoài), lỗi lần hai ném nguyên — không che lỗi thật."""
     global _khach_chung
     with _khoa_khach:
         if _khach_chung is None:
             _khach_chung = httpx.Client(limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
     kw.setdefault('timeout', 5)
-    return _khach_chung.request(phuong, url, **kw)
+    try:
+        return _khach_chung.request(phuong, url, **kw)
+    except (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError):
+        if phuong.upper() not in ('GET', 'HEAD') or any(k in kw for k in ('content', 'data', 'files')):
+            raise
+        return _khach_chung.request(phuong, url, **kw)
 SO_MAY_TOI_DA = 4                   # tiến trình máy chủ cùng lúc; cần thêm thì tắt cái lâu không dùng nhất
 
 
@@ -142,6 +153,30 @@ def _cong_trong():
         return s.getsockname()[1]
 
 
+# Dấu hiệu tiến trình máy chủ chết vì cổng vừa dò trống đã bị tiến trình khác lấy mất (khe đua đóng socket dò → máy chủ
+# bind lại; 4 worker xdist + máy chủ thử/cửa Rust cùng dò cổng là dễ va, WinError 10048 #1164). Chỉ đúng các dấu này mới
+# được thử lại với cổng mới — chết vì lý do khác (thiếu CSDL, lỗi cấu hình…) ném nguyên kèm nhật ký, không che lỗi thật.
+_DAU_CONG_BI_CHIEM = ('10048', 'eaddrinuse', 'address already in use', 'only one usage of each socket',
+                      'os error 98', 'errno 98')
+
+
+def _cong_bi_chiem(nhat_ky):
+    thap = nhat_ky.lower()
+    return any(d in thap for d in _DAU_CONG_BI_CHIEM)
+
+
+def _dong_tien_trinh(tt, han=10):
+    """Giết tiến trình máy chủ thử/cửa và chờ có hạn: wait() không hạn ở teardown mà tiến trình không chết hẳn là cả
+    worker treo tới trần cứng chó canh (#1155) thay vì đỏ rõ ở đúng test. Quá hạn thì bỏ qua — tiến trình đã bị kill,
+    hệ điều hành thu hồi; lỗi dọn dẹp không được che kết quả test."""
+    try:
+        if tt.poll() is None:
+            tt.kill()
+        tt.wait(timeout=han)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def bien_may_chu(cau_hinh, thu_muc):
     """Biến môi trường của một máy chủ thử có cấu hình này (cửa Rust — test_cua_rust.py — dùng cùng bộ biến)."""
     bien = {k: v for k, v in os.environ.items() if not k.startswith(('TRUNG_TAM_', 'GTDD_'))}
@@ -161,29 +196,37 @@ def bien_may_chu(cau_hinh, thu_muc):
 
 class _May:
     def __init__(self, cau_hinh, thu_muc, so):
-        self.cong = _cong_trong()
         self.nhat_ky = thu_muc / f'may_chu_{so}.log'
         bien = bien_may_chu(cau_hinh, thu_muc)
-        lenh = os.environ.get(BIEN_LENH)
-        lenh = ([x.strip('"') for x in shlex.split(lenh.replace('{cong}', str(self.cong)), posix=False)] if lenh else
-                [sys.executable, '-X', 'utf8', str(Path(__file__).with_name('may_chu_thu.py')), '--cong', str(self.cong)])
-        with open(self.nhat_ky, 'ab') as f:
-            self.tt = subprocess.Popen(lenh, cwd=ROOT, env=bien, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.PIPE)
-        het = time.monotonic() + HAN_BAT_GIAY
-        while True:
-            if self.tt.poll() is not None or time.monotonic() > het:
-                self.dong()
-                raise RuntimeError(f'Máy chủ thử không chạy được ({lenh[0]}):\n' + self.nhat_ky.read_text('utf-8', 'replace')[-3000:])
-            try:
-                if goi('GET', f'http://127.0.0.1:{self.cong}/api/v1/suc-khoe', timeout=2).status_code == 200:
-                    return
-            except httpx.TransportError:
-                pass
-            time.sleep(0.05)
+        # Cổng dò trống có thể bị tiến trình khác lấy mất trước khi máy chủ bind (WinError 10048 #1164): chết sớm mà
+        # nhật ký của đúng lượt này ghi cổng bị chiếm thì thử lại tối đa 2 lần nữa với cổng mới; chết vì lý do khác
+        # hoặc quá hạn bật (treo thật) thì ném nguyên, không thử lại che lỗi.
+        for luot in range(3):
+            self.cong = _cong_trong()
+            lenh = os.environ.get(BIEN_LENH)
+            lenh = ([x.strip('"') for x in shlex.split(lenh.replace('{cong}', str(self.cong)), posix=False)] if lenh else
+                    [sys.executable, '-X', 'utf8', str(Path(__file__).with_name('may_chu_thu.py')), '--cong', str(self.cong)])
+            dau_nhat_ky = self.nhat_ky.stat().st_size if self.nhat_ky.exists() else 0
+            with open(self.nhat_ky, 'ab') as f:
+                self.tt = subprocess.Popen(lenh, cwd=ROOT, env=bien, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.PIPE)
+            het = time.monotonic() + HAN_BAT_GIAY
+            while True:
+                if self.tt.poll() is not None or time.monotonic() > het:
+                    break
+                try:
+                    if goi('GET', f'http://127.0.0.1:{self.cong}/api/v1/suc-khoe', timeout=2).status_code == 200:
+                        return
+                except httpx.TransportError:
+                    pass
+                time.sleep(0.05)
+            chet_som = self.tt.poll() is not None
+            self.dong()
+            if chet_som and luot < 2 and _cong_bi_chiem(self.nhat_ky.read_bytes()[dau_nhat_ky:].decode('utf-8', 'replace')):
+                continue
+            raise RuntimeError(f'Máy chủ thử không chạy được ({lenh[0]}):\n' + self.nhat_ky.read_text('utf-8', 'replace')[-3000:])
 
     def dong(self):
-        self.tt.kill()
-        self.tt.wait()
+        _dong_tien_trinh(self.tt)
 
 
 class CumMayChu:
@@ -274,8 +317,21 @@ class _Duong(httpx.BaseTransport):
     def handle_request(self, request):
         self.truoc()
         dich = request.url.copy_with(scheme='http', host='127.0.0.1', port=self.app.cong)
-        return self._that.handle_request(httpx.Request(request.method, dich, headers=request.headers, stream=request.stream,
-                                                       extensions=request.extensions))
+        try:
+            return self._that.handle_request(httpx.Request(request.method, dich, headers=request.headers, stream=request.stream,
+                                                           extensions=request.extensions))
+        except (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError):
+            # Flake #1140 (họ #1139/#1192): đường may_khach là đường gọi chính của bộ test HTTP thật nhưng trước đây
+            # không có thử lại như http_that.goi — GET/HEAD không thân vỡ kết nối pool (máy chủ đóng kết nối rỗi đúng
+            # lúc tái dùng, WinError 10053/10054) là test đỏ oan. Thử lại đúng một lần trên kết nối mới, dựng yêu cầu
+            # mới không mang stream cũ (có thể đã đọc dở). Không thử lại phương thức ghi/có thân (có thể đã ghi xong
+            # trước khi vỡ), Timeout (test chủ ý ngắt) hay ConnectError (máy chủ chết thật); lỗi lần hai ném nguyên.
+            if (request.method.upper() not in ('GET', 'HEAD')
+                    or request.headers.get('content-length') not in (None, '0')
+                    or 'transfer-encoding' in request.headers):
+                raise
+            return self._that.handle_request(httpx.Request(request.method, dich, headers=request.headers,
+                                                           extensions=request.extensions))
 
     def close(self):
         self._that.close()

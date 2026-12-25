@@ -6,6 +6,7 @@
 // hoàn tác: `hoan-tac-luoi.ts`; logic thuần của bảng: `bang-ho-so.ts`.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import OChonLuoi from './OChonLuoi.vue'
 import { thongBao } from '../../api/thong-bao'
 import { khop, PHIM_RA_SOAT_LUOI } from '../../api/bang-phim'
@@ -68,7 +69,7 @@ const chotLuc = ht.chot
 /** Trang ghi một bước hoàn tác (giá trị CŨ của các ô sắp đổi — Đồng bộ thửa, Alt + 1–3). */
 const ghiHoanTac = (cu: OLuoi[]) => ht.ghi(cu)
 function hoanTacBuoc() {
-  if (!ht.lui()) thongBao('Không còn gì để hoàn tác.', 'info', 2)
+  if (!ht.lui()) thongBao(chu('rslh.khong_hoan_tac'), 'info', 2)
 }
 defineExpose({ ghiHoanTac })
 /** Sửa nhiều ô một lần (Ctrl + D, kéo ô vuông, dán khối): ghi một bước hoàn tác rồi phát `sua`. */
@@ -163,7 +164,7 @@ function chepVung() {
   }))
   const tsv = tsvDong(props.doc ? doiChieu(khoi) : khoi)
   void navigator.clipboard?.writeText(tsv)              // 19/11/2026: chép được thì không báo nổi
-    .catch(() => thongBao('Trình duyệt không cho chép — chọn lại rồi thử lại.', 'warning'))
+    .catch(() => thongBao(chu('rslh.khong_chep'), 'warning'))
 }
 /** Ctrl + D có vùng nhiều dòng: mỗi cột của vùng chép ô dòng đầu vùng xuống các dòng dưới. */
 function chepXuongVung() {
@@ -208,19 +209,19 @@ function chotNgay() {
   if (!g) return
   goNgay.value = null
   const v = ngayLuu(g.v, chuanNgay)
-  if (v === null) { thongBao(`Ngày "${g.v}" không đúng — gõ dd/mm/yyyy (vd 30/07/2003 hoặc 30072003).`, 'warning'); return }
+  if (v === null) { thongBao(chu('rslh.ngay_sai', { ngay: g.v }), 'warning'); return }
   if (v !== gtTheoId(g.id, g.cot)) emit('sua', g.id, g.cot, v)
 }
 // ---- Ctrl + V khối ô từ Excel; ô J dán ngày kiểu khác → dd/mm/yyyy
 function dan(e: ClipboardEvent, i: number, c: string) {
-  const chu = e.clipboardData?.getData('text/plain') ?? ''
-  const tach = tachDan(chu)
+  const chuDan = e.clipboardData?.getData('text/plain') ?? ''  // chuDan, không phải chu() của ngon-ngu (#1046)
+  const tach = tachDan(chuDan)
   const khoi = props.doc && laKhoiDan(tach) ? doiChieu(tach) : tach
   const cot = cotHien.value.find(x => x.khoa === c)
   const b = bien.value
   if (b && !laKhoiDan(khoi)) {                          // một giá trị dán vào vùng: điền cả vùng
     e.preventDefault()
-    dienVung(chu.trim())
+    dienVung(chuDan.trim())
     return
   }
   if (b) { i = b.d0; c = cotHien.value[b.c0]!.khoa }        // khối dán vào vùng: dán từ góc trên trái vùng
@@ -228,7 +229,7 @@ function dan(e: ClipboardEvent, i: number, c: string) {
     if (cot?.danNgay || cot?.ngay) {
       const t = e.target as HTMLInputElement
       const a = t.selectionStart ?? t.value.length, b = t.selectionEnd ?? a
-      const kq = chuanNgay(t.value.slice(0, a) + chu.trim() + t.value.slice(b))
+      const kq = chuanNgay(t.value.slice(0, a) + chuDan.trim() + t.value.slice(b))
       if (!kq) return
       e.preventDefault()
       if (cot.ngay) { goNgay.value = null; emit('sua', props.dong[i]!.id, c, ngayLuu(kq, chuanNgay)!) }
@@ -243,7 +244,7 @@ function dan(e: ClipboardEvent, i: number, c: string) {
   chotLuc()
   suaNhieu(ghi)
   const thua = khoi.length - (props.dong.length - i)
-  if (thua > 0) thongBao(`Khối dán có ${khoi.length} dòng, lưới còn ${props.dong.length - i} dòng từ ô này — ${thua} dòng cuối bỏ qua (thêm dòng rồi dán lại).`, 'warning', 8)
+  if (thua > 0) thongBao(chu('rslh.dan_thua', { tong: khoi.length, con: props.dong.length - i, thua }), 'warning', 8)
   datLuc()
 }
 function phim(e: KeyboardEvent, i: number, c: string) {
@@ -271,7 +272,7 @@ function phim(e: KeyboardEvent, i: number, c: string) {
       e.stopPropagation()
       const v = goNgay.value && goNgay.value.cot === c ? goNgay.value.v : o0.value
       if (cotHien.value.find(x => x.khoa === c)?.ngay && v.trim() && ngayLuu(v, chuanNgay) === null) {
-        thongBao(`Ngày "${v}" không đúng — gõ dd/mm/yyyy (vd 30/07/2003 hoặc 30072003).`, 'warning')
+        thongBao(chu('rslh.ngay_sai', { ngay: v }), 'warning')
         return
       }
       dienVung(v)
@@ -442,15 +443,13 @@ function datLaiCot() {
 /** Menu chuột phải ở tiêu đề cột. */
 const mucCot = (c: CotLuoi | null, vua: () => void) => [
   [
-    ...(c ? [{ label: `Ẩn cột ${c.nhan}`, icon: bieuTuong('visibility_off'), disabled: cotHien.value.length <= 1, onSelect: () => anCot(c.khoa) }] : []),
-    ...(cotAn.value.length ? [{ label: `Hiện lại cột đã ẩn (${cotAn.value.length})`, icon: bieuTuong('visibility'),
-      children: [[...cotAn.value.map(x => ({ label: x.nhan, onSelect: () => hienCot(x.khoa) }))], [{ label: 'Hiện tất cả', onSelect: () => hienCot(null) }]] }] : []),
+    ...(c ? [{ label: chu('rslh.an_cot', { nhan: c.nhan }), icon: bieuTuong('visibility_off'), disabled: cotHien.value.length <= 1, onSelect: () => anCot(c.khoa) }] : []),
+    ...(cotAn.value.length ? [{ label: chu('rslh.hien_cot_an', { so: cotAn.value.length }), icon: bieuTuong('visibility'),
+      children: [[...cotAn.value.map(x => ({ label: x.nhan, onSelect: () => hienCot(x.khoa) }))], [{ label: chu('rslh.hien_tat_ca'), onSelect: () => hienCot(null) }]] }] : []),
   ],
-  [{ label: 'Vừa nội dung', onSelect: vua }, { label: 'Đặt lại cột như ban đầu', icon: bieuTuong('restart_alt'), onSelect: datLaiCot }],
+  [{ label: chu('rslh.vua_noi_dung'), onSelect: vua }, { label: chu('rslh.dat_lai_cot'), icon: bieuTuong('restart_alt'), onSelect: datLaiCot }],
 ]
-const GOI_Y_TIEU_DE = 'Kéo để đổi chỗ cột; kéo mép để đổi độ rộng (nhấp đúp mép: vừa nội dung); chuột phải: ẩn / hiện cột'
-const NAM_O = computed(() => (props.doc ? 'Kéo sang phải (hoặc trái) để chép ô này sang các dòng khác; Ctrl + D chép ô bên trái'
-  : 'Kéo xuống (hoặc lên) để chép ô này sang các dòng khác; Ctrl + D chép ô phía trên'))
+const NAM_O = computed(() => chu(props.doc ? 'rslh.nam_doc' : 'rslh.nam_ngang'))
 // ---- chọn dòng ở ô STT / ID: bấm, kéo, Shift, Ctrl / ⌘ (như số dòng của Excel)
 const chon = ref<string[]>([])
 const daChon = computed(() => new Set(chon.value))
@@ -490,7 +489,7 @@ function phimTrang(e: KeyboardEvent) {
     const co = new Set(chon.value)
     const tsv = tsvDong(props.dong.filter(d => co.has(d.id)).map(d => cotHien.value.map(c => (c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa)))))
     void navigator.clipboard?.writeText(tsv)          // 19/11/2026: chép được thì không báo nổi
-      .catch(() => thongBao('Trình duyệt không cho chép — chọn lại rồi thử lại.', 'warning'))
+      .catch(() => thongBao(chu('rslh.khong_chep'), 'warning'))
     return
   }
   if (khop(e, PHIM_RA_SOAT_LUOI.hoan_tac) && ht.co() && bang.value?.isConnected) {
@@ -506,13 +505,12 @@ onMounted(() => { window.addEventListener('pointerup', thaKeo); window.addEventL
 onBeforeUnmount(() => { window.removeEventListener('pointerup', thaKeo); window.removeEventListener('pointerup', thaKeoO) })
 useBatPhim(phimTrang)
 // menu chuột phải ở ô STT / ID của dòng (như lưới Nhập đơn)
-const GOI_Y_STT = 'Bấm chọn dòng (kéo / Shift / Ctrl chọn nhiều dòng); chuột phải để thêm / xóa dòng'
 const mucDong = (d: DongBang) => {
   const nhieu = daChon.value.has(d.id) && chon.value.length > 1
   return [
-    { label: 'Thêm dòng (chép cột người, cột thửa trống)', icon: bieuTuong('add'), onSelect: () => emit('them', d.id) },
-    ...(props.coLichSu ? [{ label: 'Lịch sử dòng', icon: bieuTuong('lich_su'), onSelect: () => emit('lichSu', d.id) }] : []),
-    { label: nhieu ? `Xóa ${chon.value.length} dòng đã chọn` : 'Xóa dòng', icon: bieuTuong('delete'), color: 'error' as const,
+    { label: chu('rslh.them_dong'), icon: bieuTuong('add'), onSelect: () => emit('them', d.id) },
+    ...(props.coLichSu ? [{ label: chu('rslh.lich_su_dong'), icon: bieuTuong('lich_su'), onSelect: () => emit('lichSu', d.id) }] : []),
+    { label: nhieu ? chu('rslh.xoa_dong_chon', { so: chon.value.length }) : chu('rslh.xoa_dong'), icon: bieuTuong('delete'), color: 'error' as const,
       onSelect: () => emit('xoa', nhieu ? [...chon.value] : [d.id]) },
   ]
 }
@@ -528,14 +526,14 @@ const mucDong = (d: DongBang) => {
       <thead>
         <tr>
           <UContextMenu :items="mucCot(null, () => vuaNoiDungDoc(RONG_TEN_DOC))">
-            <th class="rs-ten">Cột<button v-if="cotAn.length" type="button" class="rs-cot-an" :title="`${cotAn.length} cột đang ẩn — bấm để hiện lại tất cả`"
-                    @click="hienCot(null)">+{{ cotAn.length }}</button><span class="rs-keo-rong" title="Kéo để đổi độ rộng; nhấp đúp: vừa nội dung"
+            <th class="rs-ten">{{ chu('rslh.cot') }}<button v-if="cotAn.length" type="button" class="rs-cot-an" :title="chu('rslh.cot_an', { so: cotAn.length })"
+                    @click="hienCot(null)">+{{ cotAn.length }}</button><span class="rs-keo-rong" :title="chu('rslh.keo_rong')"
                     @pointerdown="keoRongKhoa(RONG_TEN_DOC, rongTenDoc, $event)" @dblclick="vuaNoiDungDoc(RONG_TEN_DOC)" /></th>
           </UContextMenu>
           <UContextMenu v-for="(d, i) in dong" :key="d.id" :items="mucDong(d)">
-            <th class="rs-dau-dong" :class="{ 'rs-dong-chon': daChon.has(d.id), 'rs-cot-dang': oDang?.dong === i }" :title="`${d.id} — ${GOI_Y_STT}`"
+            <th class="rs-dau-dong" :class="{ 'rs-dong-chon': daChon.has(d.id), 'rs-cot-dang': oDang?.dong === i }" :title="`${d.id} — ${chu('rslh.goi_y_stt')}`"
                 @pointerdown="bamDong($event, i)" @pointerenter="keoQua(i)" @contextmenu="chuotPhai(i)">{{ i + 1 }} · {{ d.id }}<span class="rs-keo-rong"
-                title="Kéo để đổi độ rộng các cột dòng; nhấp đúp: vừa nội dung" @pointerdown="keoRongKhoa(RONG_DONG_DOC, rongDongDoc, $event)"
+                :title="chu('rslh.keo_rong_dong')" @pointerdown="keoRongKhoa(RONG_DONG_DOC, rongDongDoc, $event)"
                 @dblclick="vuaNoiDungDoc(RONG_DONG_DOC)" /></th>
           </UContextMenu>
         </tr>
@@ -543,7 +541,7 @@ const mucDong = (d: DongBang) => {
       <tbody>
         <tr v-for="(c, j) in cotHien" :key="c.khoa">
           <UContextMenu :items="mucCot(c, () => vuaNoiDungDoc(RONG_TEN_DOC))">
-            <th class="rs-ten rs-dau-cot" :data-dau-cot="c.khoa" :title="`${c.goiY || c.nhan} — ${GOI_Y_TIEU_DE}`"
+            <th class="rs-ten rs-dau-cot" :data-dau-cot="c.khoa" :title="`${c.goiY || c.nhan} — ${chu('rslh.goi_y_tieu_de')}`"
                 :class="{ 'rs-cot-dang': oDang?.cot === c.khoa, 'rs-cot-dang-keo': keoCot?.k === c.khoa, 'rs-tha-truoc': keoCot && keoCot.den === c.khoa }"
                 @pointerdown="batDauKeoCot($event, c.khoa)">{{ c.nhan }}</th>
           </UContextMenu>
@@ -573,13 +571,13 @@ const mucDong = (d: DongBang) => {
       <thead>
         <tr>
           <th class="rs-stt">STT</th>
-          <th class="rs-id">ID<button v-if="cotAn.length" type="button" class="rs-cot-an" :title="`${cotAn.length} cột đang ẩn — bấm để hiện lại tất cả`"
+          <th class="rs-id">ID<button v-if="cotAn.length" type="button" class="rs-cot-an" :title="chu('rslh.cot_an', { so: cotAn.length })"
                   @click="hienCot(null)">+{{ cotAn.length }}</button></th>
           <UContextMenu v-for="c in cotHien" :key="c.khoa" :items="mucCot(c, () => vuaNoiDung(c))">
-            <th class="rs-dau-cot" :data-dau-cot="c.khoa" :title="`${c.goiY || c.nhan} — ${GOI_Y_TIEU_DE}`"
+            <th class="rs-dau-cot" :data-dau-cot="c.khoa" :title="`${c.goiY || c.nhan} — ${chu('rslh.goi_y_tieu_de')}`"
                 :class="{ 'rs-ghim': c.ghim, 'rs-cot-dang': oDang?.cot === c.khoa, 'rs-cot-dang-keo': keoCot?.k === c.khoa,
                           'rs-tha-truoc': keoCot && keoCot.den === c.khoa }"
-                @pointerdown="batDauKeoCot($event, c.khoa)">{{ c.nhan }}<span class="rs-keo-rong" title="Kéo để đổi độ rộng; nhấp đúp: vừa nội dung"
+                @pointerdown="batDauKeoCot($event, c.khoa)">{{ c.nhan }}<span class="rs-keo-rong" :title="chu('rslh.keo_rong')"
                 @pointerdown="keoRong(c, $event)" @dblclick="vuaNoiDung(c)" /></th>
           </UContextMenu>
         </tr>
@@ -587,11 +585,11 @@ const mucDong = (d: DongBang) => {
       <tbody>
         <tr v-for="(d, i) in dong" :key="d.id" :class="{ 'rs-dong-chon': daChon.has(d.id) }">
           <UContextMenu :items="mucDong(d)">
-            <td class="rs-stt rs-dau-dong" :title="GOI_Y_STT" @pointerdown="bamDong($event, i)" @pointerenter="keoQua(i)"
+            <td class="rs-stt rs-dau-dong" :title="chu('rslh.goi_y_stt')" @pointerdown="bamDong($event, i)" @pointerenter="keoQua(i)"
                 @contextmenu="chuotPhai(i)">{{ i + 1 }}</td>
           </UContextMenu>
           <UContextMenu :items="mucDong(d)">
-            <td class="rs-id rs-dau-dong" :title="`${d.id} — ${GOI_Y_STT}`" @pointerdown="bamDong($event, i)" @pointerenter="keoQua(i)"
+            <td class="rs-id rs-dau-dong" :title="`${d.id} — ${chu('rslh.goi_y_stt')}`" @pointerdown="bamDong($event, i)" @pointerenter="keoQua(i)"
                 @contextmenu="chuotPhai(i)">{{ d.id }}</td>
           </UContextMenu>
           <td v-for="(c, j) in cotHien" :key="c.khoa" :data-cot="c.khoa" :data-dong="i"
@@ -619,49 +617,49 @@ const mucDong = (d: DongBang) => {
 <style scoped>
 /* Kiểu sheet Excel như lưới thửa trang Nhập đơn (.gtdd-bang-thua): viền phải / dưới ở ô, viền trên / trái ở bảng → bo bốn góc. */
 .rs-luoi-khung { flex: 1 1 0; min-height: 0; overflow: auto; }
-.rs-luoi { table-layout: fixed; width: max-content; border-collapse: separate; border-spacing: 0; font-size: 13px;
-  border: solid var(--gtdd-vien-luoi-dam); border-width: 1px 0 0 1px; border-radius: var(--gtdd-bo-goc); }
-.rs-luoi th, .rs-luoi td { border: solid var(--gtdd-vien-luoi); border-width: 0 1px 1px 0; }
+.rs-luoi { table-layout: fixed; width: max-content; border-collapse: separate; border-spacing: 0; font-size: var(--gtdd-co-chu-13);
+  border: solid var(--gtdd-vien-luoi-dam); border-width: var(--gtdd-khoang-1) 0 0 var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); }
+.rs-luoi th, .rs-luoi td { border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
 .rs-luoi tr > :last-child { border-right-color: var(--gtdd-vien-luoi-dam); }
 .rs-luoi tbody tr:last-child td { border-bottom-color: var(--gtdd-vien-luoi-dam); }
 .rs-luoi thead th:first-child { border-top-left-radius: 7px; }
 .rs-luoi thead th:last-child { border-top-right-radius: 7px; }
 .rs-luoi tbody tr:last-child td:first-child { border-bottom-left-radius: 7px; }
 .rs-luoi tbody tr:last-child td:last-child { border-bottom-right-radius: 7px; }
-.rs-luoi th { position: sticky; top: 0; z-index: 5; height: 30px; padding: 3px 5px; background: var(--gtdd-nen-phu); text-align: left;
-  font-weight: 500; font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-luoi th { position: sticky; top: 0; z-index: var(--gtdd-tang-luoi-tieu-de); height: 30px; padding: var(--gtdd-khoang-3) var(--gtdd-khoang-5); background: var(--gtdd-nen-phu); text-align: left;
+  font-weight: 500; font-size: var(--gtdd-co-chu-12); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-luoi td { position: relative; height: 32px; padding: 0; vertical-align: top; background: var(--gtdd-nen); }
 /* cột STT + ID ghim trái khi cuộn ngang */
-.rs-luoi .rs-stt { position: sticky; left: 0; z-index: 4; padding: 0; background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu);
-  text-align: center; font-size: 12px; line-height: 32px; font-variant-numeric: tabular-nums; }
-.rs-luoi .rs-id { position: sticky; left: 40px; z-index: 4; padding: 0 5px; background: var(--gtdd-nen-phu); line-height: 32px;
+.rs-luoi .rs-stt { position: sticky; left: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0; background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu);
+  text-align: center; font-size: var(--gtdd-co-chu-12); line-height: 32px; font-variant-numeric: tabular-nums; }
+.rs-luoi .rs-id { position: sticky; left: var(--gtdd-khoang-40); z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0 var(--gtdd-khoang-5);; background: var(--gtdd-nen-phu); line-height: 32px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rs-luoi th.rs-stt, .rs-luoi th.rs-id { z-index: 6; color: inherit; line-height: 1.2; }
-.rs-luoi td > input { display: block; width: 100%; height: 31px; padding: 0 5px; border: 0; outline: 0; background: transparent; font: inherit; }
-.rs-luoi .rs-chu { display: block; padding: 0 5px; line-height: 31px; color: var(--gtdd-chu-phu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-luoi th.rs-stt, .rs-luoi th.rs-id { z-index: var(--gtdd-tang-luoi-tieu-de-ghim); color: inherit; line-height: 1.2; }
+.rs-luoi td > input { display: block; width: 100%; height: 31px; padding: 0 var(--gtdd-khoang-5); border: 0; outline: 0; background: transparent; font: inherit; }
+.rs-luoi .rs-chu { display: block; padding: 0 var(--gtdd-khoang-5); line-height: 31px; color: var(--gtdd-chu-phu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-luoi td.rs-khoa { background: var(--gtdd-nen-o-khoa); }
 .rs-luoi td.rs-da-sua { background: var(--gtdd-nen-o-da-sua); }
 .rs-luoi td.rs-canh { background: var(--gtdd-nen-o-canh); box-shadow: inset 0 0 0 1px var(--gtdd-vien-o-canh); }
 /* ô đã có người sửa (Lịch sử): góc phải trên có dấu xanh như ghi chú ô của Excel */
-.rs-luoi td.rs-nguoi-sua::after { content: ''; position: absolute; top: 0; right: 0; border: 4px solid; border-color: var(--gtdd-mau-nguoi-sua) var(--gtdd-mau-nguoi-sua) transparent transparent;
+.rs-luoi td.rs-nguoi-sua::after { content: ''; position: absolute; top: 0; right: 0; border: var(--gtdd-khoang-4) solid; border-color: var(--gtdd-mau-nguoi-sua) var(--gtdd-mau-nguoi-sua) transparent transparent;
   pointer-events: none; }
 /* ô "cần xem" theo RapidOCR (CN-8, cờ TO_O_CAN_XEM): góc trái dưới có dấu màu cảnh báo của chủ đề */
-.rs-luoi td.rs-can-xem::before { content: ''; position: absolute; left: 0; bottom: 0; border: 5px solid;
+.rs-luoi td.rs-can-xem::before { content: ''; position: absolute; left: 0; bottom: 0; border: var(--gtdd-khoang-5) solid;
   border-color: transparent transparent var(--ui-warning) var(--ui-warning); pointer-events: none; }
 .rs-luoi td.rs-o-dang { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
 .rs-luoi td.rs-se-dien { background: var(--gtdd-nen-o-se-dien); box-shadow: inset 0 0 0 1px var(--gtdd-vien-o-se-dien); }
 /* cột ghim (Họ tên) cạnh ID; tiêu đề cột đang gõ tô đậm; tay kéo độ rộng ở mép phải tiêu đề */
-.rs-luoi .rs-ghim { position: sticky; left: 116px; z-index: 4; box-shadow: inset -1px 0 0 var(--gtdd-vien-luoi-dam); }
-.rs-luoi th.rs-ghim { z-index: 6; }
+.rs-luoi .rs-ghim { position: sticky; left: var(--gtdd-khoang-116); z-index: var(--gtdd-tang-luoi-cot-ghim); box-shadow: inset -1px 0 0 var(--gtdd-vien-luoi-dam); }
+.rs-luoi th.rs-ghim { z-index: var(--gtdd-tang-luoi-tieu-de-ghim); }
 .rs-luoi th.rs-cot-dang { background: var(--gtdd-nen-cot-dang); color: var(--gtdd-chu-cot-dang); }
-.rs-luoi .rs-keo-rong { position: absolute; top: 0; right: 0; z-index: 4; width: 6px; height: 100%; cursor: col-resize; }
-.rs-luoi .rs-keo-rong:hover { background: var(--gtdd-chinh); opacity: .5; }
+.rs-luoi .rs-keo-rong { position: absolute; top: 0; right: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); width: 6px; height: 100%; cursor: col-resize; }
+.rs-luoi .rs-keo-rong:hover { background: var(--gtdd-chinh); opacity: var(--gtdd-do-mo-50); }
 /* tiêu đề cột kéo đổi chỗ được; cột đang kéo mờ, chỗ thả có vạch xanh (kiểu Ngang: trái, kiểu Dọc: trên); nút "+n" hiện lại cột ẩn */
 .rs-luoi .rs-dau-cot { cursor: grab; user-select: none; }
-.rs-luoi .rs-cot-dang-keo { opacity: .45; }
+.rs-luoi .rs-cot-dang-keo { opacity: var(--gtdd-do-mo-45); }
 .rs-luoi:not(.rs-luoi--doc) .rs-tha-truoc { box-shadow: inset 3px 0 0 var(--gtdd-chinh); }
 .rs-luoi--doc .rs-tha-truoc { box-shadow: inset 0 3px 0 var(--gtdd-chinh); }
-.rs-luoi .rs-cot-an { margin-left: 6px; padding: 0 5px; border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-chip-cot-an); color: var(--gtdd-chu-chip-cot-an); font-size: 12px; line-height: 16px; cursor: pointer; }
+.rs-luoi .rs-cot-an { margin-left: var(--gtdd-khoang-6); padding: 0 var(--gtdd-khoang-5); border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-chip-cot-an); color: var(--gtdd-chu-chip-cot-an); font-size: var(--gtdd-co-chu-12); line-height: 16px; cursor: pointer; }
 /* dòng đang chọn (để xóa): đầu dòng xanh đậm, các ô xanh nhạt — ô đã sửa / lệch giữ màu vàng / cam */
 .rs-luoi .rs-dau-dong { cursor: pointer; user-select: none; }
 .rs-luoi tr.rs-dong-chon > td { background: var(--gtdd-nen-dong-chon); }
@@ -672,23 +670,23 @@ const mucDong = (d: DongBang) => {
 .rs-luoi td.rs-vung, .rs-luoi tr.rs-dong-chon > td.rs-vung { background: var(--gtdd-nen-vung-chon); }
 .rs-luoi--keo-vung, .rs-luoi--keo-vung :deep(*) { user-select: none; }
 /* ô vuông kéo để chép (fill handle của Excel) ở góc phải dưới ô đang gõ */
-.rs-luoi .rs-nam { position: absolute; right: -4px; bottom: -4px; z-index: 3; box-sizing: border-box; width: 9px; height: 9px;
-  border: 1.5px solid #fff; background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }
+.rs-luoi .rs-nam { position: absolute; right: var(--gtdd-khoang-am-4); bottom: var(--gtdd-khoang-am-4); z-index: var(--gtdd-tang-luoi-nam); box-sizing: border-box; width: 9px; height: 9px;
+  border: var(--gtdd-khoang-1-5) solid var(--gtdd-vien-nam-chep); background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }
 .rs-luoi--dien, .rs-luoi--dien :deep(*) { cursor: crosshair !important; user-select: none; }
 /* kiểu Dọc: cột tên (cột Excel) ghim trái, đầu cột dòng hồ sơ ghim trên; dòng hồ sơ đang chọn tô xanh cả cột */
-.rs-luoi--doc .rs-ten { position: sticky; left: 0; z-index: 4; padding: 0 6px; background: var(--gtdd-nen-phu); font-weight: 500; font-size: 12px;
+.rs-luoi--doc .rs-ten { position: sticky; left: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0 var(--gtdd-khoang-6); background: var(--gtdd-nen-phu); font-weight: 500; font-size: var(--gtdd-co-chu-12);
   line-height: 1.2; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: inset -1px 0 0 var(--gtdd-vien-luoi-dam); }
-.rs-luoi--doc thead .rs-ten { z-index: 6; }
-.rs-luoi--doc tbody th { height: 32px; border: solid var(--gtdd-vien-luoi); border-width: 0 1px 1px 0; }
+.rs-luoi--doc thead .rs-ten { z-index: var(--gtdd-tang-luoi-tieu-de-ghim); }
+.rs-luoi--doc tbody th { height: 32px; border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
 .rs-luoi--doc th.rs-dau-dong.rs-dong-chon { background: var(--gtdd-nen-dau-dong-chon); color: var(--gtdd-chu-dau-dong-chon); }
 .rs-luoi--doc td.rs-o-dong-chon { background: var(--gtdd-nen-dong-chon); }
 .rs-luoi--doc td.rs-o-dong-chon.rs-da-sua { background: var(--gtdd-nen-o-da-sua); }
 .rs-luoi--doc td.rs-o-dong-chon.rs-canh { background: var(--gtdd-nen-o-canh); }
 .rs-luoi--doc td.rs-vung { background: var(--gtdd-nen-vung-chon); }
 /* ô chọn trong lưới: không viền riêng; mũi tên ▾ chỉ hiện ở ô đang gõ */
-.rs-luoi :deep(.o-chon .o-chon__o) { height: 31px; border: 0; border-radius: 0; padding: 0 5px; font-size: 13px; background: transparent; }
-.rs-luoi :deep(.o-chon .o-chon__o:focus) { box-shadow: none; padding-right: 16px; }
-.rs-luoi :deep(.o-chon__mui) { display: none; right: 4px; }
+.rs-luoi :deep(.o-chon .o-chon__o) { height: 31px; border: 0; border-radius: 0; padding: 0 var(--gtdd-khoang-5);; font-size: var(--gtdd-co-chu-13); background: transparent; }
+.rs-luoi :deep(.o-chon .o-chon__o:focus) { box-shadow: none; padding-right: var(--gtdd-khoang-16);; }
+.rs-luoi :deep(.o-chon__mui) { display: none; right: var(--gtdd-khoang-4); }
 .rs-luoi td.rs-o-dang :deep(.o-chon__mui) { display: block; }
 /* Màn cảm ứng (#1049 đợt 2 còn thiếu): ô nhập / ô chọn cao 40 px cho dễ chạm (ô bảng 41 = ô nhập 40 + viền dưới 1). */
 @media (pointer: coarse) {

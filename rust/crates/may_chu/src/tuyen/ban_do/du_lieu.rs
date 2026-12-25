@@ -375,9 +375,9 @@ struct Nho {
     /// thân GET …/ban-do/to theo khóa đầu vào
     mot: Lru<String, Ban>,
     /// chỉ mục xứ đồng mọi tờ cho tim_chu theo (địa bàn, dấu vân tay danh sách tờ) — tên đã bỏ dấu sẵn
-    xd: Lru<(i64, u64), Arc<Vec<bd::MucXuDong>>>,
+    xd: Lru<(i64, u64), Arc<bd::ChiMucXuDong>>,
     /// chỉ mục tên chủ cho tim_chu theo (địa bàn, mốc dữ liệu ghép) — tên đã bỏ dấu + xếp sẵn
-    tim: Lru<(i64, Moc), Arc<Vec<bd::MucTim>>>,
+    tim: Lru<(i64, Moc), Arc<bd::ChiMucTim>>,
     /// tập mã tờ-thửa trên bản đồ theo (địa bàn, dấu vân tay nguồn tờ) — sheet "không có số thửa trong tờ bản đồ"
     ma_bd: Lru<(i64, u64), Arc<HashSet<String>>>,
     /// thân Cần quy chủ đã đóng gói theo khóa đầu vào (địa bàn, TDP, cach, mốc dữ liệu ghép, dấu vân tay tờ)
@@ -502,20 +502,20 @@ pub fn cat_mot(k: String, b: Ban) {
 }
 
 /// Xứ đồng của mọi tờ (tim_chu) đã tính theo dấu vân tay danh sách tờ — bản vẽ đổi thì dấu đổi, không bao giờ cũ.
-pub fn lay_xd(db: i64, dau: u64) -> Option<Arc<Vec<bd::MucXuDong>>> {
+pub fn lay_xd(db: i64, dau: u64) -> Option<Arc<bd::ChiMucXuDong>> {
     lay(&mut nho().xd, &(db, dau))
 }
 
-pub fn cat_xd(db: i64, dau: u64, v: Arc<Vec<bd::MucXuDong>>) {
+pub fn cat_xd(db: i64, dau: u64, v: Arc<bd::ChiMucXuDong>) {
     cat(&mut nho().xd, (db, dau), v, NHO_DL);
 }
 
 /// Chỉ mục tên chủ đã dựng theo mốc dữ liệu ghép — dữ liệu đổi thì mốc đổi, không bao giờ cũ.
-pub fn lay_tim(db: i64, moc: &Moc) -> Option<Arc<Vec<bd::MucTim>>> {
+pub fn lay_tim(db: i64, moc: &Moc) -> Option<Arc<bd::ChiMucTim>> {
     lay(&mut nho().tim, &(db, *moc))
 }
 
-pub fn cat_tim(db: i64, moc: Moc, v: Arc<Vec<bd::MucTim>>) {
+pub fn cat_tim(db: i64, moc: Moc, v: Arc<bd::ChiMucTim>) {
     cat(&mut nho().tim, (db, moc), v, NHO_DL);
 }
 

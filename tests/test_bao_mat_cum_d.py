@@ -56,6 +56,17 @@ def test_than_lon_het_cho_503_va_header_loi_du():
     status, dau, than = _chay(lop, dau=[('Content-Length', lon)])
     assert status == 413 and than['ma'] == 'qua_lon' and dau['cache-control'] == 'no-store'
     assert dau['cross-origin-resource-policy'] == bao_mat.CORP
+    # Cửa Rust đếm cùng trần đồng thời ở cửa vào (#1029): tuyến Rust xử lý trực tiếp không qua LopBaoMat,
+    # hằng hai bản phải khớp nhau — đổi một phía thì test này báo.
+    than_lon = (GOC / 'rust/crates/may_chu/src/than_lon.rs').read_text(encoding='utf-8')
+    assert f'SO_THAN_LON: usize = {bao_mat.SO_THAN_LON};' in than_lon
+    assert f'TRAN_THAN: u64 = {bao_mat.TRAN_THAN // (1024 * 1024)} * 1024 * 1024;' in than_lon
+    assert bao_mat.TRAN_KHONG_DANG_NHAP == 1024 * 1024
+    assert 'TRAN_KHONG_DANG_NHAP: u64 = 1024 * 1024;' in than_lon
+    lib = (GOC / 'rust/crates/may_chu/src/lib.rs').read_text(encoding='utf-8')
+    assert 'than_lon::vao(&app, yeu_cau)' in lib and 'boc_tra_loi(&app, &dau, tl)' in lib
+    tra_loi = (GOC / 'rust/crates/may_chu/src/tra_loi.rs').read_text(encoding='utf-8')
+    assert '"ma": "qua_tai", "thu_lai_sau": 3' in tra_loi and 'RETRY_AFTER' in tra_loi
 
 
 def test_json_api_no_store_va_cua_rust_parity():
@@ -65,7 +76,7 @@ def test_json_api_no_store_va_cua_rust_parity():
     assert dau['cross-origin-opener-policy'] == bao_mat.COOP
     rs = (GOC / 'rust/crates/may_chu/src/tra_loi.rs').read_text(encoding='utf-8')
     # lỗi cửa Rust đi qua cùng gan_du với trả lời tuyến: Referrer/COOP/CORP/Cache-Control/x-banin-cua
-    assert rs.count('gan_du(app, &mut tl)') == 2
+    assert rs.count('gan_du(app, &mut tl)') == 3
     for dau_rs in ('REFERRER_POLICY', 'CACHE_CONTROL', '"no-store"', 'HEADER_CUA'):
         assert dau_rs in rs
 

@@ -121,7 +121,7 @@ function them() {
     <!-- màn hẹp (dưới 860 px — man-hep.ts): không có thanh bên cố định, ruột thanh bên nằm trong ngăn trượt bên trái, mở bằng nút ☰
          ở hàng đầu; chọn một mục thì đóng -->
     <USlideover v-if="hep" v-model:open="moBen" side="left" title="Quản trị"
-                :ui="{ content: 'max-w-[280px] bg-[var(--gtdd-thanh-ben)]', body: 'flex p-3 sm:p-3' }">
+                :ui="{ content: 'max-w-[var(--gtdd-thanh-ben-rong)] bg-[var(--gtdd-thanh-ben)]', body: 'flex p-3 sm:p-3' }">
       <template #body>
         <ThanhBenQuanTri :menu="menu" :chay-web="chayWeb" an-ten @chon="moBen = false" />
       </template>
@@ -179,23 +179,23 @@ function them() {
 </template>
 
 <style scoped>
-.gtdd-qt { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
-.gtdd-qt__ben { position: fixed; inset: 0 auto 0 0; z-index: 20; display: flex; flex-direction: column; gap: 12px; width: var(--gtdd-quan-tri-rong);
-  padding: 14px 12px 12px; overflow: hidden auto; background: var(--gtdd-thanh-ben); border-right: 1px solid var(--gtdd-thanh-ben-vien); }
-.gtdd-qt__dau { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-height: 28px; min-width: 0; }
+.gtdd-qt { display: flex; flex-direction: column; gap: var(--gtdd-khoang-1-rem); min-width: 0; }
+.gtdd-qt__ben { position: fixed; inset: 0 auto 0 0; z-index: var(--gtdd-tang-quan-tri-ben); display: flex; flex-direction: column; gap: var(--gtdd-khoang-12); width: var(--gtdd-quan-tri-rong);
+  padding: var(--gtdd-khoang-14) var(--gtdd-khoang-12) var(--gtdd-khoang-12); overflow: hidden auto; background: var(--gtdd-thanh-ben); border-right: var(--gtdd-khoang-1) solid var(--gtdd-thanh-ben-vien); }
+.gtdd-qt__dau { display: flex; align-items: center; justify-content: flex-end; gap: var(--gtdd-khoang-0-75-rem); min-height: var(--gtdd-quan-tri-dau-cao-toi-thieu); min-width: 0; }
 </style>
 
 <!-- Dùng chung cho các mục / tab (thành phần con): khối của mục, bảng UTable trong khối, khung trong tab và bảng nhỏ nhập liệu.
      Khối của mục KHÔNG viền, không lề trong (13/11/2026, người dùng: "bỏ cái viền này đi. Tất cả page thuộc quản trị luôn nhé") — trước
      đó là thẻ viền bo 12 px bọc cả mục, lồng thêm một lớp viền quanh bảng và khung bên trong. -->
 <style>
-.gtdd-qt-the { display: flex; flex-direction: column; gap: 12px; }
-.gtdd-qt-bang { border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.gtdd-qt-the { display: flex; flex-direction: column; gap: var(--gtdd-khoang-12); }
+.gtdd-qt-bang { border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .gtdd-qt-bang tr.gtdd-qt-dang-lam td, .gtdd-bdl tr.gtdd-qt-dang-lam td { background: var(--gtdd-nen-phu); }
 .gtdd-qt-chua { color: var(--gtdd-chu-phu); font-weight: 400; }
-.gtdd-qt-bang-nho { align-self: flex-start; max-width: 100%; overflow-x: auto; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
-.gtdd-qt-bang-nho table { border-collapse: collapse; font-size: 14px; }
-.gtdd-qt-bang-nho th { padding: 5px 8px; text-align: left; font-size: 12.5px; font-weight: 500; color: var(--gtdd-chu-phu);
+.gtdd-qt-bang-nho { align-self: flex-start; max-width: 100%; overflow-x: auto; border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
+.gtdd-qt-bang-nho table { border-collapse: collapse; font-size: var(--gtdd-co-chu-14); }
+.gtdd-qt-bang-nho th { padding: var(--gtdd-khoang-5) var(--gtdd-khoang-8); text-align: left; font-size: var(--gtdd-co-chu-12-5); font-weight: 500; color: var(--gtdd-chu-phu);
   background: var(--gtdd-nen-phu); white-space: nowrap; }
-.gtdd-qt-bang-nho td { padding: 3px 8px; border-top: 1px solid var(--gtdd-vien); vertical-align: middle; }
+.gtdd-qt-bang-nho td { padding: var(--gtdd-khoang-3) var(--gtdd-khoang-8); border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); vertical-align: middle; }
 </style>

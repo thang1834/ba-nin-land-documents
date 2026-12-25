@@ -388,7 +388,7 @@ onBeforeUnmount(() => {
       <UButton v-if="!cat && dangGuiId === null" label="Thử lại ngay" color="neutral" variant="outline" size="sm" @click="thuLaiNgay" />
     </div>
     <div v-for="c in choDung" :key="`d${c.id}`" class="flex items-center gap-2 rounded-md border border-[var(--ui-border)] p-2">
-      <img :src="c.url" alt="" class="size-12 shrink-0 rounded object-cover">
+      <img :src="c.url" alt="" class="size-12 shrink-0 rounded-sm object-cover">
       <span class="min-w-0 flex-1 text-xs">
         <b class="block truncate">{{ c.nhan }} · {{ c.loai }}</b>
         <span class="text-[var(--ui-error)]">{{ c.loi }}</span>
@@ -532,13 +532,13 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.tn-dt__luoi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
-.tn-dt__o { position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; padding: 0; overflow: hidden; border-radius: 6px;
+.tn-dt__luoi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gtdd-khoang-8); margin-top: var(--gtdd-khoang-8); }
+.tn-dt__o { position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; padding: 0; overflow: hidden; border-radius: var(--gtdd-bo-goc-nho);
   background: var(--ui-bg-muted); touch-action: manipulation; }
 .tn-dt__o img { width: 100%; height: 100%; object-fit: cover; }
-.tn-dt__so { position: absolute; left: 4px; top: 4px; min-width: 20px; padding: 0 5px; border-radius: 10px; background: rgb(0 0 0 / 0.6);
-  color: #fff; font-size: 12px; line-height: 20px; }
-.tn-dt__canh { position: absolute; right: 4px; top: 4px; width: 20px; height: 20px; }
-.tn-dt__cho img { opacity: 0.6; }
-.tn-dt__cho .tn-dt__canh { border-radius: 10px; background: rgb(0 0 0 / 0.6); }
+.tn-dt__so { position: absolute; left: var(--gtdd-khoang-4); top: var(--gtdd-khoang-4); min-width: var(--gtdd-so-anh-chup-rong-toi-thieu); padding: 0 var(--gtdd-khoang-5);; border-radius: var(--gtdd-bo-goc-10); background: var(--gtdd-nen-nhan-anh);
+  color: var(--gtdd-chu-tren-mau); font-size: var(--gtdd-co-chu-12); line-height: 20px; }
+.tn-dt__canh { position: absolute; right: var(--gtdd-khoang-4); top: var(--gtdd-khoang-4); width: 20px; height: 20px; }
+.tn-dt__cho img { opacity: var(--gtdd-do-mo-60); }
+.tn-dt__cho .tn-dt__canh { border-radius: var(--gtdd-bo-goc-10); background: var(--gtdd-nen-nhan-anh); }
 </style>

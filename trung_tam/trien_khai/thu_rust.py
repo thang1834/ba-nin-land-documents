@@ -10,48 +10,53 @@ import sys
 import tempfile
 from pathlib import Path
 
-GOC = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(GOC))
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT_ROOT))
 import openpyxl  # noqa: E402
 
-from trung_tam import phan_loai_phu as PLP  # noqa: E402
-from trung_tam import so_xlsx  # noqa: E402
+from trung_tam import phan_loai_phu as CLASSIFICATION_OVERLAY  # noqa: E402
+from trung_tam import so_xlsx as xlsx_compare  # noqa: E402
 
-QUY_CHU = {'can': {'1_1': {'Tên chủ': 'Chủ Thử', 'Ghi chú': '=1+1'}, '9_9': {'Tên chủ': ''}}, 'ngoai': {'5_5': {'Ghi chú': 'ngoài'}},
-           'ho_so': {'1_2': 'AB 100001', '1_1': ''}}
+OWNER_ASSIGNMENTS = {'can': {'1_1': {'Tên chủ': 'Chủ Thử', 'Ghi chú': '=1+1'}, '9_9': {'Tên chủ': ''}},
+                     'ngoai': {'5_5': {'Ghi chú': 'ngoài'}}, 'ho_so': {'1_2': 'AB 100001', '1_1': ''}}
 
 
 def main(argv=None):
-    chuong_trinh, = argv or sys.argv[1:]
-    wb = openpyxl.Workbook()
-    for ten in ('TỔNG HỢP', 'NN - Có chủ'):
-        ws = wb.create_sheet(ten)
-        ws.append([ten])
-        ws.append(['STT', PLP.COT_MA, *PLP.COT_SUA, PLP.COT_HO_SO])
-        ws.append([1, '1_1', 'Chủ Cũ'])
-        ws.append([2, '1_2', None, '=A4', 'x'])
-        ws.merge_cells('A1:C1')
-    b = io.BytesIO()
-    wb.save(b)
-    py, kq = PLP.phu(b.getvalue(), QUY_CHU['can'], QUY_CHU['ngoai'], QUY_CHU['ho_so'])
-    with tempfile.TemporaryDirectory(prefix='banin_thu_') as t:
-        vao, qc, ra = Path(t) / 'vao.xlsx', Path(t) / 'qc.json', Path(t) / 'ra.xlsx'
-        vao.write_bytes(b.getvalue())
-        qc.write_text(json.dumps(QUY_CHU, ensure_ascii=False), encoding='utf-8')
+    program, = argv or sys.argv[1:]
+    workbook = openpyxl.Workbook()
+    for sheet_name in ('TỔNG HỢP', 'NN - Có chủ'):
+        sheet = workbook.create_sheet(sheet_name)
+        sheet.append([sheet_name])
+        sheet.append(['STT', CLASSIFICATION_OVERLAY.COT_MA, *CLASSIFICATION_OVERLAY.COT_SUA,
+                      CLASSIFICATION_OVERLAY.COT_HO_SO])
+        sheet.append([1, '1_1', 'Chủ Cũ'])
+        sheet.append([2, '1_2', None, '=A4', 'x'])
+        sheet.merge_cells('A1:C1')
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    python_output, expected_result = CLASSIFICATION_OVERLAY.phu(
+        buffer.getvalue(), OWNER_ASSIGNMENTS['can'], OWNER_ASSIGNMENTS['ngoai'], OWNER_ASSIGNMENTS['ho_so'])
+    with tempfile.TemporaryDirectory(prefix='banin_thu_') as temp_dir:
+        input_path = Path(temp_dir) / 'vao.xlsx'
+        assignments_path = Path(temp_dir) / 'qc.json'
+        output_path = Path(temp_dir) / 'ra.xlsx'
+        input_path.write_bytes(buffer.getvalue())
+        assignments_path.write_text(json.dumps(OWNER_ASSIGNMENTS, ensure_ascii=False), encoding='utf-8')
         try:
-            r = subprocess.run([chuong_trinh, str(vao), str(qc), str(ra)], capture_output=True, text=True, encoding='utf-8', errors='replace',
-                               timeout=60)
-        except (OSError, subprocess.SubprocessError) as e:
-            print(f'thu_rust: không chạy được {chuong_trinh}: {e}')
+            result = subprocess.run([program, str(input_path), str(assignments_path), str(output_path)],
+                                    capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'thu_rust: không chạy được {program}: {error}')
             return 1
-        if r.returncode != 0 or r.stdout.strip() != json.dumps(kq):
-            print(f'thu_rust: thoát mã {r.returncode}, in ra "{r.stdout.strip()}" (phải là "{json.dumps(kq)}") {r.stderr.strip()[-500:]}')
+        if result.returncode != 0 or result.stdout.strip() != json.dumps(expected_result):
+            print(f'thu_rust: thoát mã {result.returncode}, in ra "{result.stdout.strip()}" '
+                  f'(phải là "{json.dumps(expected_result)}") {result.stderr.strip()[-500:]}')
             return 1
-        lech = so_xlsx.so(io.BytesIO(py), str(ra))
-    if lech:
-        print(f'thu_rust: lệch bản Python: {lech[:10]}')
+        differences = xlsx_compare.so(io.BytesIO(python_output), str(output_path))
+    if differences:
+        print(f'thu_rust: lệch bản Python: {differences[:10]}')
         return 1
-    print(f'thu_rust: {chuong_trinh} trùng bản Python')
+    print(f'thu_rust: {program} trùng bản Python')
     return 0
 
 

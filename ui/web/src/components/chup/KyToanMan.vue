@@ -131,17 +131,17 @@ function gui() {
 
 <style scoped>
 /* đệm vùng an toàn (tai thỏ, góc bo, vạch Home — TrangChup bật viewport-fit=cover): thanh nút và khung ký không nằm dưới chúng */
-.ky-tm { position: fixed; inset: 0; display: flex; flex-direction: column; background: #fff;
+.ky-tm { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--gtdd-nen-giay);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 /* cầm dọc: quay 90° quanh góc trên trái, đặt ở mép phải → khối rộng bằng chiều cao màn hình; mép của khối đã quay ứng với mép màn hình:
    trên = phải, phải = dưới, dưới = trái, trái = trên */
 .ky-tm--xoay { inset: 0 auto auto 100%; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg);
   padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top); }
-.ky-tm__thanh { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--ui-border); }
+.ky-tm__thanh { display: flex; align-items: center; gap: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-8); border-bottom: var(--gtdd-khoang-1) solid var(--ui-border); }
 .ky-tm__khung { position: relative; flex: 1; min-height: 0; }
-.ky-tm__khung::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 28%; border-bottom: 1px solid var(--ui-border-accented);
+.ky-tm__khung::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 28%; border-bottom: var(--gtdd-khoang-1) solid var(--ui-border-accented);
   pointer-events: none; }
-.ky-tm__goi-y { position: absolute; left: 0; right: 0; bottom: calc(28% + 8px); text-align: center; font-size: 20px;
+.ky-tm__goi-y { position: absolute; left: 0; right: 0; bottom: calc(28% + var(--gtdd-khoang-8)); text-align: center; font-size: var(--gtdd-co-chu-20);
   color: var(--ui-text-dimmed); pointer-events: none; }
 .ky-tm__canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; }
 </style>

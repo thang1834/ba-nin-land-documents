@@ -34,15 +34,15 @@ function bam(e: MouseEvent) {
 .gtdd-markdown :deep(ul) { list-style: disc; padding-left: 1.4em; margin: 0.4em 0; }
 .gtdd-markdown :deep(ol) { list-style: decimal; padding-left: 1.4em; margin: 0.4em 0; }
 .gtdd-markdown :deep(li) { margin: 0.15em 0; }
-.gtdd-markdown :deep(code) { background: var(--gtdd-nen-phu); border-radius: 6px; padding: 0 4px; font-size: 0.92em; }
-.gtdd-markdown :deep(pre) { background: var(--gtdd-nen-phu); border-radius: 10px; padding: 10px 12px; overflow-x: auto; margin: 0.6em 0; }
+.gtdd-markdown :deep(code) { background: var(--gtdd-nen-phu); border-radius: var(--gtdd-bo-goc-nho); padding: 0 var(--gtdd-khoang-4); font-size: 0.92em; }
+.gtdd-markdown :deep(pre) { background: var(--gtdd-nen-phu); border-radius: var(--gtdd-bo-goc-10); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-12); overflow-x: auto; margin: 0.6em 0; }
 .gtdd-markdown :deep(pre code) { background: none; padding: 0; }
 .gtdd-markdown :deep(a) { text-decoration: underline; }
-.gtdd-markdown :deep(hr) { border: 0; border-top: 1px solid var(--gtdd-vien); margin: 1em 0; }
-.gtdd-markdown :deep(blockquote) { border-left: 3px solid var(--gtdd-vien); padding-left: 10px; color: var(--gtdd-chu-phu); }
+.gtdd-markdown :deep(hr) { border: 0; border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); margin: 1em 0; }
+.gtdd-markdown :deep(blockquote) { border-left: var(--gtdd-khoang-3) solid var(--gtdd-vien); padding-left: var(--gtdd-khoang-10); color: var(--gtdd-chu-phu); }
 .gtdd-markdown :deep(.gtdd-md-bang) { overflow-x: auto; margin: 0.6em 0; }
-.gtdd-markdown :deep(table) { border-collapse: collapse; font-size: 14px; }
-.gtdd-markdown :deep(th), .gtdd-markdown :deep(td) { border: 1px solid var(--gtdd-vien); padding: 4px 8px; text-align: left; vertical-align: top; }
+.gtdd-markdown :deep(table) { border-collapse: collapse; font-size: var(--gtdd-co-chu-14); }
+.gtdd-markdown :deep(th), .gtdd-markdown :deep(td) { border: var(--gtdd-khoang-1) solid var(--gtdd-vien); padding: var(--gtdd-khoang-4) var(--gtdd-khoang-8); text-align: left; vertical-align: top; }
 .gtdd-markdown :deep(th) { background: var(--gtdd-nen-phu); font-weight: 500; }
-.gtdd-markdown :deep(mark) { background: var(--gtdd-nen-danh-dau); color: inherit; border-radius: 3px; }
+.gtdd-markdown :deep(mark) { background: var(--gtdd-nen-danh-dau); color: inherit; border-radius: var(--gtdd-bo-goc-3); }
 </style>

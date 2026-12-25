@@ -28,166 +28,166 @@ from pathlib import Path
 
 from sqlalchemy import select, text
 
-from trung_tam import dong_bo
-from trung_tam import ho_so as HS
-from trung_tam import ho_so_quet as HQ
-from trung_tam import mo_hinh as M
-from trung_tam import ra_soat as RS
-from trung_tam import so_nen as SN
-from trung_tam import theo_doi as TD
-from trung_tam import tiep_nhan as TN
+from trung_tam import dong_bo as SYNC
+from trung_tam import ho_so as RECORDS
+from trung_tam import ho_so_quet as SCAN_RECORDS
+from trung_tam import mo_hinh as MODELS
+from trung_tam import ra_soat as REVIEW
+from trung_tam import so_nen as BACKGROUND_BOOK
+from trung_tam import theo_doi as TRACKING
+from trung_tam import tiep_nhan as INTAKE
 from trung_tam.loi import LoiApi
 
-BANG_CHINH = 'ra_soat.xlsx'          # tên bảng chính của phiên trên máy chủ (config.khoa_bang)
+MAIN_TABLE = 'ra_soat.xlsx'          # tên bảng chính của phiên trên máy chủ (config.khoa_bang)
 
 
-def _loi():
+def _core():
     """→ (config, ingest, review, core.don_phien, ocr.don_dkdd) — mã dùng chung với giao diện trên máy."""
-    config, ingest, _, _, _ = TN.loi()
-    _, review = RS.loi()
+    config, ingest, _, _, _ = INTAKE.loi()
+    _, review = REVIEW.loi()
     from core import don_phien
     from ocr import don_dkdd
     return config, ingest, review, don_phien, don_dkdd
 
 
-def khoa_thua(mau, d):
+def khoa_thua(form_kind, data):
     """Khóa (tờ, thửa) của các thửa trên đơn — như don_dkdd._khoa_so so sổ theo dõi."""
-    _, _, _, _, don_dkdd = _loi()
-    from core import don_dang_ky as DD
-    ds = DD.cac_thua(d) if mau == 'nnN' else [{'to': d.get('to'), 'thua': d.get('thua')}]
-    return {don_dkdd._khoa_so(t.get('to'), t.get('thua')) for t in ds}
+    _, _, _, _, don_dkdd = _core()
+    from core import don_dang_ky as REGISTRATION
+    items = REGISTRATION.cac_thua(data) if form_kind == 'nnN' else [{'to': data.get('to'), 'thua': data.get('thua')}]
+    return {don_dkdd._khoa_so(parcel.get('to'), parcel.get('thua')) for parcel in items}
 
 
-def so_dong_lon_nhat(phien, po, khoa):
+def so_dong_lon_nhat(session, ocr_session, code_key):
     """Số n lớn nhất của ID dòng '<Mã>#n' của mã (khóa config.khoa_ma_ho_so) trong mọi bảng của phiên — như go_phien.so_dong_lon_nhat."""
-    config = TN.loi()[0]
-    lon = 0
-    for ma_dong, ma in phien.execute(select(M.RaSoatDong.ma_dong, M.RaSoatDong.ma_ho_so).where(M.RaSoatDong.phien_ocr_id == po.id)):
-        n = str(ma_dong).rsplit('#', 1)[-1]
-        if '#' in str(ma_dong) and n.isdigit() and config.khoa_ma_ho_so(ma) == khoa:
-            lon = max(lon, int(n))
-    return lon
+    config = INTAKE.loi()[0]
+    largest = 0
+    for row_id, code in session.execute(select(MODELS.RaSoatDong.ma_dong, MODELS.RaSoatDong.ma_ho_so).where(MODELS.RaSoatDong.phien_ocr_id == ocr_session.id)):
+        n = str(row_id).rsplit('#', 1)[-1]
+        if '#' in str(row_id) and n.isdigit() and config.khoa_ma_ho_so(code) == code_key:
+            largest = max(largest, int(n))
+    return largest
 
 
-def cac_bang_ghi(phien, po):
+def cac_bang_ghi(session, ocr_session):
     """Bảng nhận dòng mới — như core/don_phien: mọi bảng rà soát đang dùng của phiên (bảng chính + bảng phụ ra_soat_moi_*; bảng đã cất
     `…_cu_…` thì không); phiên chưa có bảng → bảng chính."""
-    config = TN.loi()[0]
-    ds = [b['ten'] for b in RS.cac_bang(phien, [po.id]).get(po.id, []) if '_cu_' not in b['ten'] and config.la_bang_ra_soat(b['ten'])]
-    return ds or [BANG_CHINH]
+    config = INTAKE.loi()[0]
+    items = [table_name['ten'] for table_name in REVIEW.cac_bang(session, [ocr_session.id]).get(ocr_session.id, []) if '_cu_' not in table_name['ten'] and config.la_bang_ra_soat(table_name['ten'])]
+    return items or [MAIN_TABLE]
 
 
-def kiem_truoc(phien, dia_ban_id, ma, thon):
+def kiem_truoc(session, locality_id, code, village):
     """Kiểm trước khi ghi một hồ sơ đơn vào phiên ddk_<thôn> → (mã phiên, đơn vị). Khóa phiên (như may_tho xếp OCR) và giữ khóa việc OCR
     đang mở của phiên tới hết giao dịch — máy thợ nhận việc sau đó thì gói đã có hồ sơ này."""
-    from trung_tam import may_tho as MT
+    from trung_tam import may_tho as WORKER
     from trung_tam.routers.don_dkdd import cau_da_ocr, ma_da_ocr
     from trung_tam import cap_dia_ban
-    config = TN.loi()[0]
-    t = config.chu_thon(cap_dia_ban.cap_xa_id(phien, dia_ban_id))          # phường: TDP (28/11/2026)
+    config = INTAKE.loi()[0]
+    unit_label = config.chu_thon(cap_dia_ban.cap_xa_id(session, locality_id))          # phường: TDP (28/11/2026)
     try:
-        ma_phien, don_vi = config.phien_ddk_cua(thon), config.ten_don_vi(thon)
+        session_code, unit_name = config.phien_ddk_cua(village), config.ten_don_vi(village)
     except ValueError:
-        raise LoiApi(422, 'du_lieu_sai', f'Tên {t} "{thon}" không dùng được làm phiên OCR đơn ĐKĐĐ — nhờ quản trị viên sửa tên {t}.',
+        raise LoiApi(422, 'du_lieu_sai', f'Tên {unit_label} "{village}" không dùng được làm phiên OCR đơn ĐKĐĐ — nhờ quản trị viên sửa tên {unit_label}.',
                      truong='thon') from None
-    phien.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'ocr:{dia_ban_id}:{ma_phien}'})
-    v = TN._viec_mo(phien, dia_ban_id, f'ocr:{ma_phien}', khoa_hang=True)
-    if v is not None and v.trang_thai == 'dang_lam':
-        raise LoiApi(409, 'dang_ocr', f'Máy thợ đang chạy OCR đơn ĐKĐĐ của {t} {thon} — chờ xong rồi lưu lại.', thon=[thon])
-    khoa = config.khoa_ma_ho_so(ma)
-    da_ocr = ma_da_ocr(phien, dia_ban_id, khoa)
-    if da_ocr:
-        raise LoiApi(409, 'trung_ma', cau_da_ocr(ma, da_ocr), phien=da_ocr)
-    for dv, duong in phien.execute(select(M.HoSoQuet.don_vi, M.HoSoQuet.duong).where(M.HoSoQuet.dia_ban_id == dia_ban_id,
-                                                                                       M.HoSoQuet.loai == 'ddk')):
-        if '/' in duong and config.khoa_ma_ho_so(duong.split('/', 1)[0]) == khoa:
-            raise LoiApi(409, 'trung_ma', f'Mã {ma} đã có trong hồ sơ đơn ĐKĐĐ chờ OCR của {t} {dv} — không lưu trùng.')
-    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban_id, M.PhienOcr.ma == ma_phien)).scalar()
-    if po is not None:
-        MT.chan_khi_ep_chay_lai(phien, po)
-    return ma_phien, don_vi
+    session.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'ocr:{locality_id}:{session_code}'})
+    open_job = INTAKE._viec_mo(session, locality_id, f'ocr:{session_code}', khoa_hang=True)
+    if open_job is not None and open_job.trang_thai == 'dang_lam':
+        raise LoiApi(409, 'dang_ocr', f'Máy thợ đang chạy OCR đơn ĐKĐĐ của {unit_label} {village} — chờ xong rồi lưu lại.', thon=[village])
+    code_key = config.khoa_ma_ho_so(code)
+    already_ocr = ma_da_ocr(session, locality_id, code_key)
+    if already_ocr:
+        raise LoiApi(409, 'trung_ma', cau_da_ocr(code, already_ocr), phien=already_ocr)
+    for unit, path in session.execute(select(MODELS.HoSoQuet.don_vi, MODELS.HoSoQuet.duong).where(MODELS.HoSoQuet.dia_ban_id == locality_id,
+                                                                                       MODELS.HoSoQuet.loai == 'ddk')):
+        if '/' in path and config.khoa_ma_ho_so(path.split('/', 1)[0]) == code_key:
+            raise LoiApi(409, 'trung_ma', f'Mã {code} đã có trong hồ sơ đơn ĐKĐĐ chờ OCR của {unit_label} {unit} — không lưu trùng.')
+    ocr_session = session.execute(select(MODELS.PhienOcr).where(MODELS.PhienOcr.dia_ban_id == locality_id, MODELS.PhienOcr.ma == session_code)).scalar()
+    if ocr_session is not None:
+        WORKER.chan_khi_ep_chay_lai(session, ocr_session)
+    return session_code, unit_name
 
 
-def ghi_phien(phien, kho, ai, db, don, mau, d, cccd, ma_xa):
-    """Ghi đơn đã lưu `don` (DonDkdd, có tệp đơn) vào phiên ddk_<thôn> của địa bàn `db`. mau, d: ô nhập đã chuẩn hóa
-    (nhap_don_form.chuan_bi); cccd: kết quả đọc thẻ của phiên đơn (so, ho_ten, ngay_sinh, gioi_tinh, dia_chi, nguon — {} khi không có).
+def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_card, commune_code):
+    """Ghi đơn đã lưu `form_record` (DonDkdd, có tệp đơn) vào phiên ddk_<thôn> của địa bàn `locality`. form_kind, data: ô nhập đã chuẩn hóa
+    (nhap_don_form.chuan_bi); id_card: kết quả đọc thẻ của phiên đơn (so, ho_ten, ngay_sinh, gioi_tinh, dia_chi, nguon — {} khi không có).
     → {'phien', 'so_dong', 'bang': [tên], 'tep': [{ten, sha256}]}. Lỗi → LoiApi (chưa ghi gì — bên gọi bỏ giao dịch)."""
-    config, ingest, review, DP, don_dkdd = _loi()
+    config, ingest, review, FORM_SESSION, don_dkdd = _core()
     from ocr import extract
-    _, images = HS._loi_anh()
-    b4 = TN._b4()
-    ma, thon = don.ma, don.thon
-    ma_phien, don_vi = kiem_truoc(phien, db.id, ma, thon)
-    tep_don = [(f'{ma} - GCN.pdf', don.tep_don_id)] + ([(f'{ma} - GT.pdf', don.tep_cccd_id)] if don.tep_cccd_id else [])
-    sha_cua = dict(phien.execute(select(M.Tep.id, M.Tep.sha256).where(M.Tep.id.in_([t for _, t in tep_don]))).all())
-    po = HS.lay_phien_ocr(phien, db.id, ma_phien)
-    khoa = config.khoa_ma_ho_so(ma)
-    with tempfile.TemporaryDirectory(prefix='banin_luu_ho_so_') as tam:
-        tam = Path(tam)
-        nguon = tam / 'nguon'
-        ten = ingest.ten_thu_muc_ho_so(config.nfc(ma))
-        (nguon / ten).mkdir(parents=True)
+    _, images = RECORDS._image_core()
+    STEP4 = INTAKE._b4()
+    code, village = form_record.ma, form_record.thon
+    session_code, unit_name = kiem_truoc(session, locality.id, code, village)
+    form_files = [(f'{code} - GCN.pdf', form_record.tep_don_id)] + ([(f'{code} - GT.pdf', form_record.tep_cccd_id)] if form_record.tep_cccd_id else [])
+    sha_by_id = dict(session.execute(select(MODELS.Tep.id, MODELS.Tep.sha256).where(MODELS.Tep.id.in_([t for _, t in form_files]))).all())
+    ocr_session = RECORDS.lay_phien_ocr(session, locality.id, session_code)
+    code_key = config.khoa_ma_ho_so(code)
+    with tempfile.TemporaryDirectory(prefix='banin_luu_ho_so_') as temp_dir:
+        temp_dir = Path(temp_dir)
+        source_dir = temp_dir / 'nguon'
+        folder_name = ingest.ten_thu_muc_ho_so(config.nfc(code))
+        (source_dir / folder_name).mkdir(parents=True)
         from trung_tam.kho_tep import KhongCoTep
         try:
-            for ten_f, tid in tep_don:
-                shutil.copyfile(kho.mo(sha_cua[tid]), nguon / ten / ten_f)
+            for file_name, file_id in form_files:
+                shutil.copyfile(store.mo(sha_by_id[file_id]), source_dir / folder_name / file_name)
         except (KhongCoTep, KeyError):
             raise LoiApi(409, 'chua_co_tep', 'Tệp của đơn không còn trong kho tệp của máy chủ — lưu lại đơn rồi thử lại.') from None
-        ho_so_dir = tam / 'ho_so'
-        _, entries = ingest.ingest_bo_sung(nguon, ho_so_dir, [f'{ten}/{t}' for t, _ in tep_don])
-        docs = ingest.group_by_ho_so(entries).get(ma)
+        record_dir = temp_dir / 'ho_so'
+        _, entries = ingest.ingest_bo_sung(source_dir, record_dir, [f'{folder_name}/{t}' for t, _ in form_files])
+        docs = ingest.group_by_ho_so(entries).get(code)
         if not docs or not docs['GCN']:
             raise LoiApi(422, 'loi_pdf', 'Không tiếp nhận được PDF của đơn: '
-                         + ('; '.join(f'{e.ten_file}: {e.ly_do}' for e in entries if e.ly_do) or 'không rõ lý do') + '.')
-        files = {'GCN': [e.ten_file for e in docs['GCN']], 'GT': [e.ten_file for e in docs['GT']], '_gt_pages': 0}
-        so_path = tam / 'theo_doi.xlsx'
-        kt = khoa_thua(mau, d)
-        co_so = TD.dung_file(phien, db.id, so_path, loc=lambda g: don_dkdd._khoa_so(g.get('Số tờ bản đồ'), g.get('Số thứ tự thửa đất')) in kt)
-        ho_so, rows = DP.dung_ho_so(ma, mau, d, cccd, ma_xa, files, so_path=so_path if co_so is not None else None,
-                                    id_dau=so_dong_lon_nhat(phien, po, khoa) + 1)
-        ho_so['documents'] = [{'file': e.ten_file, 'loai': e.loai, 'sha256': e.sha256, 'ghi_chu_ten': e.ghi_chu_ten, 'pages': []}
-                              for loai in ('GCN', 'GT') for e in docs[loai]]
-        ket_qua = review.sach_sau(extract.to_jsonable(ho_so))
-        cac_tep = []
-        for e in docs['GCN'] + docs['GT']:
-            f = ho_so_dir / e.duong_dan
-            sha256, co, _ = kho.nhap(f)
-            cac_tep.append((e.ten_file, sha256, co, images.so_trang(f)))
-        kq_hs = {'them': 0, 'sua': 0, 'khong_doi': 0}
-        kq_hs[HS.ap_ho_so(phien, po, None, ma, ket_qua, cac_tep)] += 1
+                         + ('; '.join(f'{entry.ten_file}: {entry.ly_do}' for entry in entries if entry.ly_do) or 'không rõ lý do') + '.')
+        files = {'GCN': [entry.ten_file for entry in docs['GCN']], 'GT': [entry.ten_file for entry in docs['GT']], '_gt_pages': 0}
+        tracking_path = temp_dir / 'theo_doi.xlsx'
+        parcel_keys = khoa_thua(form_kind, data)
+        has_tracking = TRACKING.dung_file(session, locality.id, tracking_path, loc=lambda g: don_dkdd._khoa_so(g.get('Số tờ bản đồ'), g.get('Số thứ tự thửa đất')) in parcel_keys)
+        record, rows = FORM_SESSION.dung_ho_so(code, form_kind, data, id_card, commune_code, files, so_path=tracking_path if has_tracking is not None else None,
+                                    id_dau=so_dong_lon_nhat(session, ocr_session, code_key) + 1)
+        record['documents'] = [{'file': entry.ten_file, 'loai': entry.loai, 'sha256': entry.sha256, 'ghi_chu_ten': entry.ghi_chu_ten, 'pages': []}
+                              for loai in ('GCN', 'GT') for entry in docs[loai]]
+        result = review.sach_sau(extract.to_jsonable(record))
+        record_files = []
+        for entry in docs['GCN'] + docs['GT']:
+            file_path = record_dir / entry.duong_dan
+            sha256, size, _ = store.nhap(file_path)
+            record_files.append((entry.ten_file, sha256, size, images.so_trang(file_path)))
+        record_counts = {'them': 0, 'sua': 0, 'khong_doi': 0}
+        record_counts[RECORDS.ap_ho_so(session, ocr_session, None, code, result, record_files)] += 1
         # manifest + tổng kết gộp như Bước 4 [3] (core/don_phien.ghi_phien)
-        luc = datetime.now()
-        lan = {'thoi_gian': luc.isoformat(timespec='seconds'), 'loai': don_dkdd.LOAI_HO_SO, 'ho_so_moi': 1, 'ho_so_loi': 0, 'da_ocr_bo_qua': 0,
-               'ghi_de': False, 'nguon': DP.NGUON}
-        mf_cu, tk_cu = po.manifest, po.tong_ket
-        env = (mf_cu or {}).get('moi_truong') or {'nguon': DP.NGUON}
-        nguon_ten = (mf_cu or {}).get('nguon') or f'dau_vao/bieu_mau_da_ky/{don_vi}'
-        mf = b4.gop_manifest(mf_cu, entries, [], ma_phien, don_vi, nguon_ten, env, lan=lan)
-        mf['loai'], mf['dia_ban'] = don_dkdd.LOAI_HO_SO, (mf_cu or {}).get('dia_ban') or db.ma
-        entries_tat = b4._tu_dict(mf['files'])
-        groups_tat = ingest.group_by_ho_so(entries_tat)
-        stats = {'ho_so': 1, **{k: 0 for k in b4.TRANG_KEYS}}
-        tk = b4.gop_tong_ket(tk_cu, ma_phien, entries_tat, groups_tat, rows, stats, env, luc, luc, {}, {ma}, lan,
-                             {'don_vi': don_vi, 'loai': don_dkdd.LOAI_HO_SO, 'ma_xa': ma_xa})
-        HS.lay_phien_ocr(phien, db.id, ma_phien, mf, tk)
+        now = datetime.now()
+        run_info = {'thoi_gian': now.isoformat(timespec='seconds'), 'loai': don_dkdd.LOAI_HO_SO, 'ho_so_moi': 1, 'ho_so_loi': 0, 'da_ocr_bo_qua': 0,
+               'ghi_de': False, 'nguon': FORM_SESSION.NGUON}
+        old_manifest, old_summary = ocr_session.manifest, ocr_session.tong_ket
+        env = (old_manifest or {}).get('moi_truong') or {'nguon': FORM_SESSION.NGUON}
+        source_name = (old_manifest or {}).get('nguon') or f'dau_vao/bieu_mau_da_ky/{unit_name}'
+        manifest = STEP4.gop_manifest(old_manifest, entries, [], session_code, unit_name, source_name, env, lan=run_info)
+        manifest['loai'], manifest['dia_ban'] = don_dkdd.LOAI_HO_SO, (old_manifest or {}).get('dia_ban') or locality.ma
+        all_entries = STEP4._tu_dict(manifest['files'])
+        all_groups = ingest.group_by_ho_so(all_entries)
+        stats = {'ho_so': 1, **{k: 0 for k in STEP4.TRANG_KEYS}}
+        summary = STEP4.gop_tong_ket(old_summary, session_code, all_entries, all_groups, rows, stats, env, now, now, {}, {code}, run_info,
+                             {'don_vi': unit_name, 'loai': don_dkdd.LOAI_HO_SO, 'ma_xa': commune_code})
+        RECORDS.lay_phien_ocr(session, locality.id, session_code, manifest, summary)
         # dòng bảng đúng dạng máy thợ đọc từ bảng xlsx Bước 4 ghi (read_review full) → Đã kiểm ngay
-        skipped = [{'ma_ho_so': e.ma_ho_so, 'ten_file': e.ten_file, 'trang_thai': e.trang_thai, 'ly_do': e.ly_do,
-                    'canh_bao': ' | '.join(e.canh_bao)} for e in entries if e.trang_thai != 'ok' or e.canh_bao]
-        tam_bang = tam / BANG_CHINH
-        review.write_review(tam_bang, rows, skipped, {ma: (len(docs['GCN']), len(docs['GT']))})
-        dong = review.read_review(tam_bang, full=True)
-    for x in dong:
-        x['_trang_thai'], x['_ghi_chu_kiem'] = review.STATUS_DA, DP.GHI_CHU_NHAP_DON
-    from trung_tam import may_tho as MT
-    cac_bang = cac_bang_ghi(phien, po)
-    ap = {b: MT.ap_bang(phien, po, b, [RS.dong_tu_json(RS.dong_ra_json(x)) for x in dong], []) for b in cac_bang}
+        skipped = [{'ma_ho_so': entry.ma_ho_so, 'ten_file': entry.ten_file, 'trang_thai': entry.trang_thai, 'ly_do': entry.ly_do,
+                    'canh_bao': ' | '.join(entry.canh_bao)} for entry in entries if entry.trang_thai != 'ok' or entry.canh_bao]
+        table_path = temp_dir / MAIN_TABLE
+        review.write_review(table_path, rows, skipped, {code: (len(docs['GCN']), len(docs['GT']))})
+        table_rows = review.read_review(table_path, full=True)
+    for row in table_rows:
+        row['_trang_thai'], row['_ghi_chu_kiem'] = review.STATUS_DA, FORM_SESSION.GHI_CHU_NHAP_DON
+    from trung_tam import may_tho as WORKER
+    table_names = cac_bang_ghi(session, ocr_session)
+    applied = {table_name: WORKER.ap_bang(session, ocr_session, table_name, [REVIEW.dong_tu_json(REVIEW.dong_ra_json(row)) for row in table_rows], []) for table_name in table_names}
     # hai PDF vào hồ sơ quét đơn ĐKĐĐ của thôn — như máy thợ nhận việc của Chuyển vào OCR (may_tho.chuan_hoa_viec_ocr)
-    co_tep = dict(phien.execute(select(M.Tep.id, M.Tep.co).where(M.Tep.id.in_([t for _, t in tep_don]))).all())
-    quet = HQ.ghi(phien, db.id, 'ddk', don_vi, [(f'{ma}/{t}', sha_cua[tid], co_tep.get(tid, 0)) for t, tid in tep_don], ai.nguoi.id)
-    HS.ghi_tom_tat(phien, po, {**kq_hs, 'tep_moi': 0, 'byte_moi': 0, 'loi': []})
-    dong_bo.phat(phien, 'sua', 'ho_so_quet', db.id, db.id, {'loai': 'ddk', 'don_vi': don_vi, **quet})
-    dong_bo.phat(phien, 'nhap', 'ra_soat_bang', po.id, db.id, {'phien_ocr_id': po.id, 'phien': po.ma, 'bang': ap, 'nhap_don': ma})
-    SN.hen(phien, ai, po, cac_bang[0])
-    phien.flush()
-    return {'phien': ma_phien, 'so_dong': len(dong), 'bang': cac_bang,
-            'tep': [{'ten': t, 'sha256': sha_cua[tid]} for t, tid in tep_don]}
+    size_by_id = dict(session.execute(select(MODELS.Tep.id, MODELS.Tep.co).where(MODELS.Tep.id.in_([t for _, t in form_files]))).all())
+    scan_result = SCAN_RECORDS.ghi(session, locality.id, 'ddk', unit_name, [(f'{code}/{t}', sha_by_id[file_id], size_by_id.get(file_id, 0)) for t, file_id in form_files], actor.nguoi.id)
+    RECORDS.ghi_tom_tat(session, ocr_session, {**record_counts, 'tep_moi': 0, 'byte_moi': 0, 'loi': []})
+    SYNC.phat(session, 'sua', 'ho_so_quet', locality.id, locality.id, {'loai': 'ddk', 'don_vi': unit_name, **scan_result})
+    SYNC.phat(session, 'nhap', 'ra_soat_bang', ocr_session.id, locality.id, {'phien_ocr_id': ocr_session.id, 'phien': ocr_session.ma, 'bang': applied, 'nhap_don': code})
+    BACKGROUND_BOOK.hen(session, actor, ocr_session, table_names[0])
+    session.flush()
+    return {'phien': session_code, 'so_dong': len(table_rows), 'bang': table_names,
+            'tep': [{'ten': t, 'sha256': sha_by_id[file_id]} for t, file_id in form_files]}

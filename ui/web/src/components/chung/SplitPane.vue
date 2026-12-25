@@ -104,7 +104,7 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
 .gtdd-chia { min-height: 0; }
 .gtdd-chia__khoi { width: 100%; height: 100%; min-width: 0; }
 .gtdd-chia__nam { position: absolute; inset: 0; }
-.gtdd-chia__nam::after { content: ""; position: absolute; top: 50%; left: 5px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px;
+.gtdd-chia__nam::after { content: ""; position: absolute; top: 50%; left: var(--gtdd-khoang-5); width: 4px; height: 44px; margin-top: var(--gtdd-khoang-am-22); border-radius: var(--gtdd-bo-goc-2);
   background: var(--gtdd-khe-keo); }
 .gtdd-chia :deep([data-slot="handle"]:hover) .gtdd-chia__nam::after,
 .gtdd-chia--keo .gtdd-chia__nam::after { background: var(--gtdd-chinh); }
@@ -112,7 +112,7 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
 .gtdd-chia--keo :deep(iframe) { pointer-events: none; }        /* khung xem trước nuốt pointermove khi kéo khe qua nó */
 @media (max-width: 859px) {
   .gtdd-chia--xep { height: auto !important; }
-  .gtdd-chia--xep > :deep([data-slot="root"]) { flex-direction: column !important; gap: 12px; height: auto !important; }
+  .gtdd-chia--xep > :deep([data-slot="root"]) { flex-direction: column !important; gap: var(--gtdd-khoang-12); height: auto !important; }
   .gtdd-chia--xep > :deep([data-slot="root"] > [data-slot="panel"]) { flex: none !important; overflow: visible !important; }
   .gtdd-chia--xep > :deep([data-slot="root"] > .gtdd-chia__o-trai) { order: -1; height: var(--gtdd-chia-cao-trai); }   /* đã đổi bên vẫn xếp khối trái lên trên */
   .gtdd-chia--xep > :deep([data-slot="root"] > .gtdd-chia__o-phai) { height: var(--gtdd-chia-cao-phai); }

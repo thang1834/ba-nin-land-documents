@@ -472,7 +472,7 @@ const moSheet = useHanhDong(async () => {
         <UTooltip v-if="haiOLoc" text="Khớp ô Hồ sơ GCN/GT hoặc ô Đơn ĐKĐĐ (không cần cả hai)">
           <UCheckbox v-model="loc.hoac" label="Một trong hai" class="pb-2" />
         </UTooltip>
-        <UFormField class="min-w-[18rem] flex-1">
+        <UFormField class="min-w-[var(--gtdd-o-tim-so-theo-doi-rong-toi-thieu)] flex-1">
           <template #label>
             <UTooltip text="Không cần gõ dấu">
               <span>Tìm Mã tờ-thửa / chủ / mã hồ sơ</span>

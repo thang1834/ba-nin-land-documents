@@ -20,6 +20,7 @@ import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { capXaChung, chuThon, chuTinh, chuXa } from '../chung/cap-don-vi'
 import { tenXa, viecKhai, type DiaBan } from './quan-tri'
 
@@ -31,18 +32,18 @@ const nc = computed(() => trangThai.nguCanh)
 
 // bảng dùng chung (13/11/2026): STT, sắp xếp, tìm; địa bàn đang làm ghim đầu bảng và tô nền
 const COT = computed<Cot<DiaBan>[]>(() => [
-  { khoa: 'xa', nhan: 'Xã / phường', giaTri: d => `${d.ten_xa} ${d.ten_tinh}` },
+  { khoa: 'xa', nhan: chu('qtxa.xa'), giaTri: d => `${d.ten_xa} ${d.ten_tinh}` },
   { khoa: 'so_thon', nhan: chuThon(capXaChung(props.ds.map(d => d.cap_xa))), so: true },
-  { khoa: 'so_to', nhan: 'Tờ đã gán', so: true },
-  { khoa: 'so_ho_so', nhan: 'Hồ sơ quét', so: true },
-  { khoa: 'so_phien', nhan: 'Phiên', so: true },
-  { khoa: 'khai_bao', nhan: 'Khai báo', khongSap: true, giaTri: () => '' },
+  { khoa: 'so_to', nhan: chu('qtxa.to_da_gan'), so: true },
+  { khoa: 'so_ho_so', nhan: chu('qtxa.ho_so_quet'), so: true },
+  { khoa: 'so_phien', nhan: chu('qtxa.phien'), so: true },
+  { khoa: 'khai_bao', nhan: chu('qtxa.khai_bao'), khongSap: true, giaTri: () => '' },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ])
 const dangLam = (d: DiaBan) => d.ma === nc.value?.dia_ban
 
 // ---- hộp Sửa xã / phường: tên có dấu + mã xã (trống = giữ mã đang có) + cấp xã và các xã cũ của Địa chỉ 2 cấp
-const CAP_XA = ['Xã', 'Phường', 'Đặc khu']
+const CAP_XA = computed(() => [{ label: chu('cap.xa'), value: 'Xã' }, { label: chu('cap.phuong'), value: 'Phường' }, { label: chu('cap.dac_khu'), value: 'Đặc khu' }])
 const sua = ref<{ d: DiaBan; ten: string; ma: string; cap: string; xa_cu: string[] } | null>(null)
 const moSua = computed({ get: () => !!sua.value, set: m => { if (!m) sua.value = null } })
 const loiSua = ref('')
@@ -52,7 +53,7 @@ function moHopSua(d: DiaBan) {
 }
 const maSua = computed(() => sua.value?.ma.trim() ?? '')
 const loiMa = computed(() => (maSua.value && !/^\d{5}$/.test(maSua.value)
-  ? `Mã xã "${maSua.value}" không đúng: cần đúng 5 chữ số (ví dụ 07519).` : ''))
+  ? chu('qtxa.loi_ma', { ma: maSua.value }) : ''))
 const daDoiSua = computed(() => !!sua.value && (sua.value.ten.trim() !== sua.value.d.ten_xa || (!!maSua.value && maSua.value !== sua.value.d.ma_xa)
   || sua.value.cap !== sua.value.d.cap_xa || sua.value.xa_cu.join('|') !== (sua.value.d.xa_cu ?? []).join('|')))
 function themXaCu(s: string) {
@@ -71,7 +72,7 @@ const luuSua = useHanhDong(async () => {
     throw e
   }
   sua.value = null
-  thongBao(`Đã lưu ${tenXa({ cap_xa: h.cap, ten_xa: h.ten.trim() })}.`, 'success')
+  thongBao(chu('qtxa.da_luu', { ten: tenXa({ cap_xa: h.cap, ten_xa: h.ten.trim() }) }), 'success')
   emit('doi')
 })
 
@@ -84,14 +85,14 @@ const cat = useHanhDong(async () => {
   await qt.post('/cat', { dia_ban: d.ma })               // cất mềm, đọc lại danh sách địa bàn (đang làm thì sang địa bàn khác)
   canCat.value = null
   await apNguCanh()
-  thongBao(`Đã cất địa bàn ${d.ten_xa} (không xóa gì).`, 'success', 10)
+  thongBao(chu('qtxa.da_cat', { ten: d.ten_xa }), 'success', 10)
   emit('doi')
 })
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <section class="gtdd-qt-the" aria-label="Các địa bàn">
+    <section class="gtdd-qt-the" :aria-label="chu('qtxa.cac_dia_ban')">
       <UAlert v-if="loi" color="warning" variant="subtle" :description="loi" />
       <BangDuLieu :dang-tai="!daNap" :cot="COT" :dong="ds" khoa-dong="ma" :nhan-dong="d => d.ten_xa" :ghim="dangLam"
                   :lop-dong="d => (dangLam(d) ? 'gtdd-qt-dang-lam' : '')" @bam="d => { if (d.tren_may) moHopSua(d) }">
@@ -102,7 +103,7 @@ const cat = useHanhDong(async () => {
           </div>
           <div class="text-xs text-[var(--gtdd-chu-phu)]">
             {{ chuTinh(dong.cap_tinh) }} {{ dong.ten_tinh }}
-            <template v-if="!dong.tren_may"> · chưa có trên máy</template>
+            <template v-if="!dong.tren_may">{{ chu('qtxa.chua_co_tren_may') }}</template>
           </div>
         </template>
         <template #o-so_thon="{ dong }">{{ dong.so_thon || '' }}</template>
@@ -110,8 +111,8 @@ const cat = useHanhDong(async () => {
         <template #o-so_ho_so="{ dong }">{{ dong.so_ho_so || '' }}</template>
         <template #o-so_phien="{ dong }">{{ dong.so_phien || '' }}</template>
         <template #o-khai_bao="{ dong }">
-          <div class="flex min-w-[250px] flex-wrap gap-1">
-            <UTooltip v-for="k in viecKhai(dong)" :key="k.nhan" :text="`${k.nhan}: ${k.co ? 'đã khai' : 'chưa khai'} — ${k.goi_y}`">
+          <div class="flex min-w-[var(--gtdd-ds-khai-bao-xa-rong-toi-thieu)] flex-wrap gap-1">
+            <UTooltip v-for="k in viecKhai(dong)" :key="k.nhan" :text="chu('qtxa.tooltip_viec', { nhan: k.nhan, trang_thai: chu(k.co ? 'qtxa.da_khai' : 'qtxa.chua_khai'), goi_y: k.goi_y })">
               <UBadge :label="k.ngan" :color="k.co ? 'success' : 'neutral'" :variant="k.co ? 'subtle' : 'outline'" size="sm"
                       :class="{ 'gtdd-qt-chua': !k.co }" />
             </UTooltip>
@@ -119,35 +120,35 @@ const cat = useHanhDong(async () => {
         </template>
         <template #o-thao_tac="{ dong }">
           <div class="flex items-center justify-end gap-1 whitespace-nowrap">
-            <UBadge v-if="dong.ma === nc?.dia_ban" label="Đang làm" color="neutral" variant="subtle" />
-            <UButton v-if="dong.tren_may" label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs"
-                     :aria-label="`Sửa ${dong.ten_xa}`" @click="moHopSua(dong)" />
-            <UButton v-if="dong.tren_may" label="Cất" :icon="bieuTuong('drive_file_move')" color="neutral" variant="outline" size="xs"
-                     :aria-label="`Cất địa bàn ${dong.ten_xa}`" @click="canCat = dong" />
+            <UBadge v-if="dong.ma === nc?.dia_ban" :label="chu('qtxa.dang_lam')" color="neutral" variant="subtle" />
+            <UButton v-if="dong.tren_may" :label="chu('qtxa.sua')" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs"
+                     :aria-label="chu('qtxa.aria_sua', { ten: dong.ten_xa })" @click="moHopSua(dong)" />
+            <UButton v-if="dong.tren_may" :label="chu('qtxa.cat')" :icon="bieuTuong('drive_file_move')" color="neutral" variant="outline" size="xs"
+                     :aria-label="chu('qtxa.aria_cat', { ten: dong.ten_xa })" @click="canCat = dong" />
           </div>
         </template>
         <template #cong-cu>
-          <UTooltip text="Thêm xã / phường">
-            <UButton :icon="bieuTuong('add')" color="primary" size="sm" aria-label="Thêm xã / phường" @click="emit('them')" />
+          <UTooltip :text="chu('qtxa.them')">
+            <UButton :icon="bieuTuong('add')" color="primary" size="sm" :aria-label="chu('qtxa.them')" @click="emit('them')" />
           </UTooltip>
         </template>
         <template #trong>
-          <UEmpty v-if="!loi" :icon="bieuTuong('add_location_alt')" title="Chưa có địa bàn nào" description="Bấm ＋ để tạo địa bàn đầu tiên."
+          <UEmpty v-if="!loi" :icon="bieuTuong('add_location_alt')" :title="chu('qtxa.trong')" :description="chu('qtxa.trong_mo_ta')"
                   variant="naked" size="sm" />
         </template>
       </BangDuLieu>
     </section>
 
-    <UModal v-model:open="moSua" :title="`Sửa ${sua ? tenXa(sua.d) : ''}`" :ui="{ content: 'max-w-md' }">
+    <UModal v-model:open="moSua" :title="chu('qtxa.sua_tieu_de', { ten: sua ? tenXa(sua.d) : '' })" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div v-if="sua" class="flex flex-col gap-3">
           <div class="flex items-end gap-2">
-            <UFormField label="Cấp xã" class="w-32"><USelect v-model="sua.cap" :items="CAP_XA" placeholder="chọn" class="w-full" aria-label="Cấp xã" /></UFormField>
-            <UFormField label="Tên xã / phường (có dấu)" class="min-w-0 flex-1"><UInput v-model="sua.ten" class="w-full" /></UFormField>
+            <UFormField :label="chu('qtxa.cap_xa')" class="w-32"><USelect v-model="sua.cap" :items="CAP_XA" :placeholder="chu('qtxa.chon')" class="w-full" :aria-label="chu('qtxa.cap_xa')" /></UFormField>
+            <UFormField :label="chu('qtxa.ten_xa')" class="min-w-0 flex-1"><UInput v-model="sua.ten" class="w-full" /></UFormField>
           </div>
-          <UFormField label="Mã đơn vị hành chính"><UInput v-model="sua.ma" :maxlength="5" placeholder="5 chữ số" class="w-full" /></UFormField>
-          <UFormField label="Các xã cũ đã sáp nhập vào">
-            <UInputMenu v-model="sua.xa_cu" :items="sua.xa_cu" multiple create-item placeholder="Gõ tên rồi Enter" class="w-full" aria-label="Các xã cũ đã sáp nhập vào" @create="themXaCu" />
+          <UFormField :label="chu('qtxa.ma_dvhc')"><UInput v-model="sua.ma" :maxlength="5" :placeholder="chu('qtxa.ma_dvhc_ph')" class="w-full" /></UFormField>
+          <UFormField :label="chu('qtxa.xa_cu')">
+            <UInputMenu v-model="sua.xa_cu" :items="sua.xa_cu" multiple create-item :placeholder="chu('qtxa.xa_cu_ph')" class="w-full" :aria-label="chu('qtxa.xa_cu')" @create="themXaCu" />
           </UFormField>
           <UAlert v-if="loiMa" color="error" variant="subtle" :description="loiMa" />
           <UAlert v-if="loiSua" color="error" variant="subtle" :description="loiSua" />
@@ -155,24 +156,24 @@ const cat = useHanhDong(async () => {
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Lưu" color="primary" class="flex-1 justify-center" :disabled="!daDoiSua || !sua?.ten.trim() || !!loiMa"
+          <UButton :label="chu('qtxa.luu')" color="primary" class="flex-1 justify-center" :disabled="!daDoiSua || !sua?.ten.trim() || !!loiMa"
                    :loading="luuSua.dang.value" @click="luuSua.chay()" />
-          <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="sua = null" />
+          <UButton :label="chu('chung.huy')" color="neutral" variant="outline" class="flex-1 justify-center" @click="sua = null" />
         </div>
       </template>
     </UModal>
 
-    <UModal v-model:open="moCat" title="Cất địa bàn" :ui="{ content: 'max-w-md' }">
+    <UModal v-model:open="moCat" :title="chu('qtxa.cat_tieu_de')" :ui="{ content: 'max-w-md' }">
       <template #body>
         <p v-if="canCat" class="text-sm">
-          Cất địa bàn <strong>{{ canCat.ten_xa }}</strong>: địa bàn không còn trong danh sách, dữ liệu giữ nguyên. Đưa lại: Thêm xã / phường cùng tên.
-          <template v-if="canCat.ma === nc?.dia_ban"> Đây là địa bàn đang làm: sau khi cất sẽ chuyển sang địa bàn khác.</template>
+          {{ chu('qtxa.cat_mo_ta_truoc') }}<strong>{{ canCat.ten_xa }}</strong>{{ chu('qtxa.cat_mo_ta_sau') }}
+          <template v-if="canCat.ma === nc?.dia_ban">{{ chu('qtxa.cat_dang_lam') }}</template>
         </p>
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Cất địa bàn" color="primary" class="flex-1 justify-center" :loading="cat.dang.value" @click="cat.chay()" />
-          <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="canCat = null" />
+          <UButton :label="chu('qtxa.cat_tieu_de')" color="primary" class="flex-1 justify-center" :loading="cat.dang.value" @click="cat.chay()" />
+          <UButton :label="chu('chung.huy')" color="neutral" variant="outline" class="flex-1 justify-center" @click="canCat = null" />
         </div>
       </template>
     </UModal>

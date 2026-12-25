@@ -15,190 +15,195 @@ from pathlib import Path, PurePosixPath
 
 from sqlalchemy import delete, select
 
-from trung_tam import mo_hinh as M
+from trung_tam import mo_hinh as MODELS
 
 CO_ZIP_TOI_DA = 300 * 1024 * 1024           # = bao_mat.TRAN_THAN (thân yêu cầu lớn nhất máy chủ nhận)
 CO_TEP_TRONG_ZIP = 60 * 1024 * 1024         # = routers/don_dkdd.CO_TEP_TOI_DA (một tệp tải lên kho)
 CO_TONG_TRONG_ZIP = 4 * 1024 ** 3          # = config.ZIP_MAX_TOTAL_BYTES (trần tổng giải nén ingest.check_zip xét theo header);
 #                                            giai_nen_zip đếm thêm byte THỰC cộng dồn vào kho theo đúng trần này (#1029) — header
 #                                            khai nhỏ hơn thực tế cũng không đưa quá trần vào kho; không hạ trần gói thật.
-DUOI_HO_SO = ('.pdf', '.jpg', '.jpeg', '.png', '.tif', '.tiff')    # = DUOI_HO_SO của ui/web may-tho.ts (Đưa thư mục hồ sơ lên)
+RECORD_SUFFIXES = ('.pdf', '.jpg', '.jpeg', '.png', '.tif', '.tiff')    # = DUOI_HO_SO của ui/web may-tho.ts (Đưa thư mục hồ sơ lên)
 
 
-def chuan_duong(duong):
+def chuan_duong(path):
     """Đường dẫn trong thư mục đơn vị → dạng chuẩn 'a/b.pdf'; đường dẫn tuyệt đối, có '..', rỗng → ValueError."""
-    p = str(duong or '').replace('\\', '/').strip().strip('/')
-    phan = [x for x in p.split('/') if x not in ('', '.')]
-    if not phan or any(x == '..' or ':' in x for x in phan):
-        raise ValueError(f'đường dẫn không hợp lệ: {duong!r}')
-    return str(PurePosixPath(*phan))
+    text = str(path or '').replace('\\', '/').strip().strip('/')
+    parts = [part for part in text.split('/') if part not in ('', '.')]
+    if not parts or any(part == '..' or ':' in part for part in parts):
+        raise ValueError(f'đường dẫn không hợp lệ: {path!r}')
+    return str(PurePosixPath(*parts))
 
 
-def tep_id(phien, sha256, co):
+def tep_id(session, sha256, size):
     """id của tệp trong bảng `tep` (thêm dòng nếu chưa có) — tệp phải đã nằm trong kho tệp."""
-    tid = phien.execute(select(M.Tep.id).where(M.Tep.sha256 == sha256)).scalar()
-    if tid is None:
-        t = M.Tep(sha256=sha256, co=co)
-        phien.add(t)
-        phien.flush()
-        tid = t.id
-    return tid
+    file_id = session.execute(select(MODELS.Tep.id).where(MODELS.Tep.sha256 == sha256)).scalar()
+    if file_id is None:
+        row = MODELS.Tep(sha256=sha256, co=size)
+        session.add(row)
+        session.flush()
+        file_id = row.id
+    return file_id
 
 
-def doc(phien, dia_ban_id, loai, don_vi):
+def doc(session, locality_id, kind, unit):
     """→ {đường dẫn: (sha256, số byte)} file của một đơn vị."""
-    return {d: (s, c) for d, s, c in phien.execute(
-        select(M.HoSoQuet.duong, M.Tep.sha256, M.Tep.co).join(M.Tep, M.Tep.id == M.HoSoQuet.tep_id)
-        .where(M.HoSoQuet.dia_ban_id == dia_ban_id, M.HoSoQuet.loai == loai, M.HoSoQuet.don_vi == don_vi).order_by(M.HoSoQuet.duong))}
+    return {path: (sha256, size) for path, sha256, size in session.execute(
+        select(MODELS.HoSoQuet.duong, MODELS.Tep.sha256, MODELS.Tep.co).join(MODELS.Tep, MODELS.Tep.id == MODELS.HoSoQuet.tep_id)
+        .where(MODELS.HoSoQuet.dia_ban_id == locality_id, MODELS.HoSoQuet.loai == kind, MODELS.HoSoQuet.don_vi == unit).order_by(MODELS.HoSoQuet.duong))}
 
 
-def cac_don_vi(phien, dia_ban_id):
+def cac_don_vi(session, locality_id):
     """→ [{loai, don_vi, so_tep, so_ho_so}] mọi đơn vị có file chờ của địa bàn."""
-    dem = {}
-    for loai, dv, duong in phien.execute(select(M.HoSoQuet.loai, M.HoSoQuet.don_vi, M.HoSoQuet.duong)
-                                         .where(M.HoSoQuet.dia_ban_id == dia_ban_id)):
-        d = dem.setdefault((loai, dv), {'so_tep': 0, 'ho_so': set()})
-        d['so_tep'] += 1
-        if '/' in duong:
-            d['ho_so'].add(duong.split('/', 1)[0])
-    return [{'loai': l, 'don_vi': dv, 'so_tep': d['so_tep'], 'so_ho_so': len(d['ho_so'])} for (l, dv), d in sorted(dem.items())]
+    counts = {}
+    for kind, unit, path in session.execute(select(MODELS.HoSoQuet.loai, MODELS.HoSoQuet.don_vi, MODELS.HoSoQuet.duong)
+                                            .where(MODELS.HoSoQuet.dia_ban_id == locality_id)):
+        entry = counts.setdefault((kind, unit), {'so_tep': 0, 'ho_so': set()})
+        entry['so_tep'] += 1
+        if '/' in path:
+            entry['ho_so'].add(path.split('/', 1)[0])
+    return [{'loai': kind, 'don_vi': unit, 'so_tep': entry['so_tep'], 'so_ho_so': len(entry['ho_so'])}
+            for (kind, unit), entry in sorted(counts.items())]
 
 
-def ghi(phien, dia_ban_id, loai, don_vi, cac_tep, nguoi_id=None, bo_khac=False):
-    """Đưa file vào đơn vị: cac_tep [(đường dẫn, sha256, số byte)] — tệp đã nằm trong kho tệp. Cùng đường dẫn khác nội dung thì thay.
-    bo_khac=True: đường dẫn đang có mà không nằm trong cac_tep thì gỡ (đẩy lại cả thư mục từ máy quản trị).
+def ghi(session, locality_id, kind, unit, files, user_id=None, remove_others=False):
+    """Đưa file vào đơn vị: files [(đường dẫn, sha256, số byte)] — tệp đã nằm trong kho tệp. Cùng đường dẫn khác nội dung thì thay.
+    remove_others=True: đường dẫn đang có mà không nằm trong files thì gỡ (đẩy lại cả thư mục từ máy quản trị).
     → {'them', 'thay', 'giu', 'bo'}."""
-    co = {h.duong: h for h in phien.execute(select(M.HoSoQuet).where(M.HoSoQuet.dia_ban_id == dia_ban_id, M.HoSoQuet.loai == loai,
-                                                                    M.HoSoQuet.don_vi == don_vi)).scalars()}
-    kq = {'them': 0, 'thay': 0, 'giu': 0, 'bo': 0}
-    da = set()
-    for duong, sha256, so_byte in cac_tep:
-        duong = chuan_duong(duong)
-        if duong in da:
+    current = {row.duong: row for row in session.execute(
+        select(MODELS.HoSoQuet).where(MODELS.HoSoQuet.dia_ban_id == locality_id, MODELS.HoSoQuet.loai == kind,
+                                      MODELS.HoSoQuet.don_vi == unit)).scalars()}
+    result = {'them': 0, 'thay': 0, 'giu': 0, 'bo': 0}
+    seen = set()
+    for path, sha256, size in files:
+        path = chuan_duong(path)
+        if path in seen:
             continue
-        da.add(duong)
-        tid = tep_id(phien, sha256, so_byte)
-        h = co.get(duong)
-        if h is None:
-            phien.add(M.HoSoQuet(dia_ban_id=dia_ban_id, loai=loai, don_vi=don_vi, duong=duong, tep_id=tid, nguoi_tao_id=nguoi_id))
-            kq['them'] += 1
-        elif h.tep_id != tid:
-            h.tep_id = tid
-            kq['thay'] += 1
+        seen.add(path)
+        file_id = tep_id(session, sha256, size)
+        row = current.get(path)
+        if row is None:
+            session.add(MODELS.HoSoQuet(dia_ban_id=locality_id, loai=kind, don_vi=unit, duong=path, tep_id=file_id, nguoi_tao_id=user_id))
+            result['them'] += 1
+        elif row.tep_id != file_id:
+            row.tep_id = file_id
+            result['thay'] += 1
         else:
-            kq['giu'] += 1
-    if bo_khac:
-        bo = [h.id for d, h in co.items() if d not in da]
-        if bo:
-            phien.execute(delete(M.HoSoQuet).where(M.HoSoQuet.id.in_(bo)))
-            kq['bo'] = len(bo)
-    phien.flush()
-    return kq
+            result['giu'] += 1
+    if remove_others:
+        remove_ids = [row.id for path, row in current.items() if path not in seen]
+        if remove_ids:
+            session.execute(delete(MODELS.HoSoQuet).where(MODELS.HoSoQuet.id.in_(remove_ids)))
+            result['bo'] = len(remove_ids)
+    session.flush()
+    return result
 
 
-def ap_doi(phien, dia_ban_id, loai, don_vi, bo, them, nguoi_id=None):
-    """Áp thay đổi Bước 4 đã làm với thư mục nguồn trên máy thợ. bo: [(đường dẫn, sha256 lúc dựng)]; them: [(đường dẫn, sha256, số
+def ap_doi(session, locality_id, kind, unit, removed, added, user_id=None):
+    """Áp thay đổi Bước 4 đã làm với thư mục nguồn trên máy thợ. removed: [(đường dẫn, sha256 lúc dựng)]; added: [(đường dẫn, sha256, số
     byte)] (tệp đã trong kho). Dòng bỏ chỉ xóa khi vẫn trỏ đúng tệp lúc dựng; đường dẫn thêm đã có (người khác vừa đưa lên) thì giữ bản
     đang có. → {'bo', 'them', 'giu_cua_nguoi_khac'}."""
-    hien = {h.duong: h for h in phien.execute(
-        select(M.HoSoQuet).where(M.HoSoQuet.dia_ban_id == dia_ban_id, M.HoSoQuet.loai == loai, M.HoSoQuet.don_vi == don_vi)
+    current = {row.duong: row for row in session.execute(
+        select(MODELS.HoSoQuet).where(MODELS.HoSoQuet.dia_ban_id == locality_id, MODELS.HoSoQuet.loai == kind,
+                                      MODELS.HoSoQuet.don_vi == unit)
         .with_for_update()).scalars()}
-    sha_cua = dict(phien.execute(select(M.Tep.id, M.Tep.sha256).where(M.Tep.id.in_([h.tep_id for h in hien.values()] or [0]))).all())
-    kq = {'bo': 0, 'them': 0, 'giu_cua_nguoi_khac': 0}
-    xoa = []
-    for duong, sha256 in bo:
-        h = hien.get(chuan_duong(duong))
-        if h is None:
+    sha_by_id = dict(session.execute(
+        select(MODELS.Tep.id, MODELS.Tep.sha256).where(MODELS.Tep.id.in_([row.tep_id for row in current.values()] or [0]))).all())
+    result = {'bo': 0, 'them': 0, 'giu_cua_nguoi_khac': 0}
+    delete_ids = []
+    for path, sha256 in removed:
+        row = current.get(chuan_duong(path))
+        if row is None:
             continue
-        if sha_cua.get(h.tep_id) == sha256:
-            xoa.append(h.id)
-            hien.pop(h.duong)
+        if sha_by_id.get(row.tep_id) == sha256:
+            delete_ids.append(row.id)
+            current.pop(row.duong)
         else:
-            kq['giu_cua_nguoi_khac'] += 1
-    if xoa:
-        phien.execute(delete(M.HoSoQuet).where(M.HoSoQuet.id.in_(xoa)))
-        kq['bo'] = len(xoa)
-    for duong, sha256, so_byte in them:
-        duong = chuan_duong(duong)
-        if duong in hien:
-            if sha_cua.get(hien[duong].tep_id) != sha256:
-                kq['giu_cua_nguoi_khac'] += 1
+            result['giu_cua_nguoi_khac'] += 1
+    if delete_ids:
+        session.execute(delete(MODELS.HoSoQuet).where(MODELS.HoSoQuet.id.in_(delete_ids)))
+        result['bo'] = len(delete_ids)
+    for path, sha256, size in added:
+        path = chuan_duong(path)
+        if path in current:
+            if sha_by_id.get(current[path].tep_id) != sha256:
+                result['giu_cua_nguoi_khac'] += 1
             continue
-        h = M.HoSoQuet(dia_ban_id=dia_ban_id, loai=loai, don_vi=don_vi, duong=duong, tep_id=tep_id(phien, sha256, so_byte),
-                       nguoi_tao_id=nguoi_id)
-        phien.add(h)
-        hien[duong] = h
-        kq['them'] += 1
-    phien.flush()
-    return kq
+        row = MODELS.HoSoQuet(dia_ban_id=locality_id, loai=kind, don_vi=unit, duong=path, tep_id=tep_id(session, sha256, size),
+                              nguoi_tao_id=user_id)
+        session.add(row)
+        current[path] = row
+        result['them'] += 1
+    session.flush()
+    return result
 
 
-def giai_nen_zip(zip_path, don_vi, kho):
+def giai_nen_zip(zip_path, unit, store):
     """File .zip hồ sơ quét của một đơn vị (trang Chạy bước OCR của bản web, 18/11/2026) → tệp vào kho tệp. Kiểm bằng lõi Bước 4
     ingest.check_zip (đường dẫn tuyệt đối, '..', symlink, quá nhiều mục / quá lớn, nghi zip bomb) trước khi đọc mục nào; đường dẫn giữ như
     trong ZIP (Bước 4 ở máy thợ tự xếp vào <Mã>/ như thư mục đưa lên), bỏ thư mục gốc trùng tên đơn vị (nén cả thư mục "Thôn A"). Chỉ nhận
-    PDF / ảnh (DUOI_HO_SO), mỗi tệp ≤ CO_TEP_TRONG_ZIP; bỏ file ẩn, __MACOSX, ZIP lồng.
+    PDF / ảnh (RECORD_SUFFIXES), mỗi tệp ≤ CO_TEP_TRONG_ZIP; bỏ file ẩn, __MACOSX, ZIP lồng.
     → {'loi': câu khi cả ZIP bị từ chối, 'tep': [(đường dẫn, sha256, số byte)], 'bo': [{'ten', 'ly_do'}]}."""
-    from trung_tam import so_sach as SS
-    SS.loi()
+    from trung_tam import so_sach as BOOKS
+    BOOKS.loi()
     from ocr import ingest
     try:
-        loi = ingest.check_zip(zip_path)
+        errors = ingest.check_zip(zip_path)
     except (zipfile.BadZipFile, OSError, ValueError):
         return {'loi': 'File ZIP hỏng, không mở được.', 'tep': [], 'bo': []}
-    if loi:
-        return {'loi': 'ZIP bị từ chối: ' + '; '.join(loi[:5]), 'tep': [], 'bo': []}
-    nfc = lambda x: unicodedata.normalize('NFC', x)          # noqa: E731
-    out, bo, tong_thuc = [], [], 0
-    with zipfile.ZipFile(zip_path) as z:
-        muc = [(i, t) for i in z.infolist() if not i.is_dir()
-               for t in [nfc(i.filename.replace('\\', '/')).strip('/')]
-               if not any(x.startswith('.') or x == '__MACOSX' for x in t.split('/'))]     # file ẩn, rác của macOS
-        dau = {t.split('/', 1)[0] for _, t in muc}
-        bo_goc = (len(dau) == 1 and all('/' in t for _, t in muc) and next(iter(dau)).casefold() == nfc(don_vi).strip().casefold())
-        for chi_so, (info, t) in enumerate(muc):
-            duong = t.split('/', 1)[1] if bo_goc else t
-            if not duong.lower().endswith(DUOI_HO_SO):
-                bo.append({'ten': t, 'ly_do': 'ZIP nằm trong ZIP không được mở — giải nén ra rồi tải lại' if duong.lower().endswith('.zip')
-                           else 'không phải PDF / ảnh'})
+    if errors:
+        return {'loi': 'ZIP bị từ chối: ' + '; '.join(errors[:5]), 'tep': [], 'bo': []}
+    nfc = lambda text: unicodedata.normalize('NFC', text)          # noqa: E731
+    files, skipped, total_actual = [], [], 0
+    with zipfile.ZipFile(zip_path) as archive:
+        entries = [(info, name) for info in archive.infolist() if not info.is_dir()
+                   for name in [nfc(info.filename.replace('\\', '/')).strip('/')]
+                   if not any(part.startswith('.') or part == '__MACOSX' for part in name.split('/'))]     # file ẩn, rác của macOS
+        roots = {name.split('/', 1)[0] for _, name in entries}
+        strip_root = (len(roots) == 1 and all('/' in name for _, name in entries)
+                      and next(iter(roots)).casefold() == nfc(unit).strip().casefold())
+        for index, (info, name) in enumerate(entries):
+            path = name.split('/', 1)[1] if strip_root else name
+            if not path.lower().endswith(RECORD_SUFFIXES):
+                skipped.append({'ten': name, 'ly_do': 'ZIP nằm trong ZIP không được mở — giải nén ra rồi tải lại' if path.lower().endswith('.zip')
+                                else 'không phải PDF / ảnh'})
                 continue
             if info.file_size > CO_TEP_TRONG_ZIP:
-                bo.append({'ten': t, 'ly_do': f'lớn hơn {CO_TEP_TRONG_ZIP // (1024 * 1024)} MB'})
+                skipped.append({'ten': name, 'ly_do': f'lớn hơn {CO_TEP_TRONG_ZIP // (1024 * 1024)} MB'})
                 continue
             try:
-                duong = chuan_duong(duong)
+                path = chuan_duong(path)
             except ValueError:
-                bo.append({'ten': t, 'ly_do': 'đường dẫn không hợp lệ'})
+                skipped.append({'ten': name, 'ly_do': 'đường dẫn không hợp lệ'})
                 continue
             # #1029: chép mục theo khúc ra tệp tạm, đếm byte thực + băm trong lúc chép — header file_size nói dối
             # (giải nén thật vượt trần) cũng bị bỏ, và không mục 60 MB nào nằm trọn trong RAM.
-            fd = tempfile.NamedTemporaryFile(prefix='banin_muc_zip_', delete=False)
-            tam = Path(fd.name)
+            handle = tempfile.NamedTemporaryFile(prefix='banin_muc_zip_', delete=False)
+            temp_path = Path(handle.name)
             try:
-                co_muc, bam, qua = 0, hashlib.sha256(), False
-                with fd, z.open(info) as nguon:
-                    while khuc := nguon.read(1024 * 1024):
-                        co_muc += len(khuc)
-                        if co_muc > CO_TEP_TRONG_ZIP:
-                            qua = True
+                entry_size, digest, too_big = 0, hashlib.sha256(), False
+                with handle, archive.open(info) as source:
+                    while chunk := source.read(1024 * 1024):
+                        entry_size += len(chunk)
+                        if entry_size > CO_TEP_TRONG_ZIP:
+                            too_big = True
                             break
-                        bam.update(khuc)
-                        fd.write(khuc)
-                if qua:
-                    bo.append({'ten': t, 'ly_do': f'lớn hơn {CO_TEP_TRONG_ZIP // (1024 * 1024)} MB'})
+                        digest.update(chunk)
+                        handle.write(chunk)
+                if too_big:
+                    skipped.append({'ten': name, 'ly_do': f'lớn hơn {CO_TEP_TRONG_ZIP // (1024 * 1024)} MB'})
                     continue
-                if tong_thuc + co_muc > CO_TONG_TRONG_ZIP:
+                if total_actual + entry_size > CO_TONG_TRONG_ZIP:
                     # #1029: tổng byte thực đã vào kho + mục này vượt trần tổng (check_zip chỉ xét header khai báo):
                     # bỏ mục này và mọi mục còn lại, không giải nén tiếp — như extract_zip đếm cộng dồn, hai bản.
-                    ly_do = 'tổng dung lượng giải nén của ZIP vượt trần'
-                    bo.append({'ten': t, 'ly_do': ly_do})
-                    bo.extend({'ten': t_con, 'ly_do': ly_do} for _info_con, t_con in muc[chi_so + 1:])
+                    reason = 'tổng dung lượng giải nén của ZIP vượt trần'
+                    skipped.append({'ten': name, 'ly_do': reason})
+                    skipped.extend({'ten': rest_name, 'ly_do': reason} for _rest_info, rest_name in entries[index + 1:])
                     break
-                tong_thuc += co_muc
-                sha = bam.hexdigest()
-                from trung_tam.tai_len import cac_khuc
-                co, _ = kho.nhan(sha, cac_khuc(tam))
-                out.append((duong, sha, co))
+                total_actual += entry_size
+                sha256 = digest.hexdigest()
+                from trung_tam.tai_len import cac_khuc as chunks
+                size, _ = store.nhan(sha256, chunks(temp_path))
+                files.append((path, sha256, size))
             finally:
-                tam.unlink(missing_ok=True)
-    return {'loi': '', 'tep': out, 'bo': bo}
+                temp_path.unlink(missing_ok=True)
+    return {'loi': '', 'tep': files, 'bo': skipped}
