@@ -160,7 +160,7 @@ dependencies = [
  "ban_do",
  "bao_cao_5",
  "bao_cao_ngay",
- "base64 0.22.1",
+ "base64 0.23.1",
  "buoc_1",
  "buoc_2",
  "buoc_4_chung",
@@ -664,7 +664,7 @@ dependencies = [
 name = "don"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "docx",
  "loi",
  "regex",
@@ -971,7 +971,7 @@ checksum = "37bfe73dc8ec21f54d181e5a60554327ec3f1c600c455a75ccbfc65d2106a6c4"
 name = "google"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "form_urlencoded",
  "getrandom 0.4.4",
@@ -1551,7 +1551,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 name = "llm_ocr"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "form_urlencoded",
  "image",
  "regex",
@@ -1639,7 +1639,7 @@ dependencies = [
  "anh",
  "axum",
  "bao_cao_ngay",
- "base64 0.22.1",
+ "base64 0.23.1",
  "buoc_2",
  "buoc_4_chung",
  "buoc_5",
@@ -3042,7 +3042,7 @@ name = "tho"
 version = "0.1.0"
 dependencies = [
  "anh",
- "base64 0.22.1",
+ "base64 0.23.1",
  "cau_hinh",
  "chrono",
  "getrandom 0.4.4",

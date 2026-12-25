@@ -14,7 +14,7 @@ publish = false
 # Phiên bản thư viện khai một chỗ, crate dùng `<tên>.workspace = true`.
 [workspace.dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
-base64 = "0.22"
+base64 = "0.23"
 caseless = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 fancy-regex = "0.20"
