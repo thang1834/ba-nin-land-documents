@@ -87,7 +87,7 @@ async function doiVai(n: NguoiDung) {
       </template>
       <template #o-quyen="{ dong }">
         <span v-if="dong.vai === 'admin'" class="text-[var(--gtdd-chu-phu)]">Mọi địa bàn</span>
-        <div v-else-if="dong.quyen.length" class="flex min-w-[200px] flex-wrap gap-1">
+        <div v-else-if="dong.quyen.length" class="flex min-w-[var(--gtdd-ds-quyen-nguoi-dung-rong-toi-thieu)] flex-wrap gap-1">
           <UBadge v-for="q in dong.quyen" :key="q.dia_ban" :label="`${tenXa(q.dia_ban)} · ${TEN_QUYEN[q.vai]}`"
                   :color="q.vai === 'sua' ? 'success' : 'neutral'" variant="subtle" size="sm" />
         </div>

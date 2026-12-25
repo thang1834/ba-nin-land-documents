@@ -40,6 +40,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   ssh ghi token (root:banin 640), câu in/dừng, mã
   thoát và hành vi so Gmail kho giữ nguyên. README
   giữ 5359 test (không thêm/bớt test).
+- Token bề rộng arbitrary đợt 16 (#1049,
+  25/12/2026): 8 token mới cho toàn bộ 11 chỗ
+  lớp `w-/max-w-/min-w-[literal]` còn lại trong
+  `ui/web/src` (hộp thoại 96vw, tuỳ chọn OCR 90vw,
+  ô Hồ sơ/Dòng rà soát 22/28rem, ô tìm sổ theo dõi
+  18rem, khai báo xã 250px, ô chủ phiếu kế thừa
+  220px, quyền người dùng 200px; slideover thanh
+  bên dùng lại `--gtdd-thanh-ben-rong` 280px) —
+  giá trị nguyên trạng, không đổi hình/API, test
+  khoá ui-token +2, README giữ 5359. #1049 giữ mở.
 - Sửa test đỏ Kiểm tổng #758 (25/12/2026):
   `test_lam_viec_rust_trung_python` lệch `su_kien` phần
   tử 0 — `doi_tuong_id` là varchar id việc dạng chuỗi,
