@@ -1173,13 +1173,13 @@ usePhimTrang(() => [
 .gtdd-bang-thua .nd-mui-sap { width: 12px; height: 12px; margin-left: var(--gtdd-khoang-2); vertical-align: -1px; }
 .gtdd-bang-thua th.nd-stt { color: inherit; font-weight: 500; line-height: 1.2; }      /* chữ STT như các tiêu đề khác; số dòng bên dưới vẫn xám */
 /* kéo đổi vị trí cột: cột đang kéo mờ đi, vạch đậm ở mép cột sẽ thả vào (trước / sau) */
-.gtdd-bang-thua th.nd-dang-keo { opacity: .4; }
+.gtdd-bang-thua th.nd-dang-keo { opacity: var(--gtdd-do-mo-40); }
 .gtdd-bang-thua th.nd-tha-truoc { box-shadow: inset 3px 0 0 var(--gtdd-chinh); }
 .gtdd-bang-thua th.nd-tha-sau { box-shadow: inset -3px 0 0 var(--gtdd-chinh); }
 .gtdd-bang-thua--keo th { cursor: grabbing; }
 .gtdd-bang-thua td { position: relative; height: 32px; padding: 0; vertical-align: top; background: var(--gtdd-nen); }
 /* ô vuông kéo để chép (fill handle của Excel): ở góc phải dưới ô đang gõ; ở cột số dòng (chép cả dòng) hiện khi rê chuột vào dòng */
-.gtdd-bang-thua .nd-nam { position: absolute; right: -4px; bottom: -4px; z-index: var(--gtdd-tang-nhap-don-nam); box-sizing: border-box; width: 9px; height: 9px;
+.gtdd-bang-thua .nd-nam { position: absolute; right: var(--gtdd-khoang-am-4); bottom: var(--gtdd-khoang-am-4); z-index: var(--gtdd-tang-nhap-don-nam); box-sizing: border-box; width: 9px; height: 9px;
   border: 1.5px solid var(--gtdd-vien-nam-chep); background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }
 .gtdd-bang-thua .nd-nam--dong { opacity: 0; }
 .gtdd-bang-thua tr:hover .nd-nam--dong { opacity: 1; }
@@ -1252,7 +1252,7 @@ usePhimTrang(() => [
 .nd-than label :deep(:is(input, textarea, li)) { font-weight: 400; }
 /* Ô Sử dụng từ thời điểm: nút gạt Năm | Ngày đặt tuyệt đối ở góc phải dòng nhãn; nhãn chừa chỗ (dài thì xuống dòng, không chui dưới nút) */
 .nd-thoi-diem { position: relative; }
-.nd-gat { position: absolute; top: -2px; right: 0; gap: var(--gtdd-khoang-2); padding: 2px; border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-phu); }
+.nd-gat { position: absolute; top: var(--gtdd-khoang-am-2); right: 0; gap: var(--gtdd-khoang-2); padding: 2px; border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-phu); }
 /* Ô Mục đích (chọn nhiều): khung trông như một ô nhập, bên trong là các thẻ mã rồi tới chỗ gõ; danh sách xổ và mũi tên ▾ bám theo khung */
 .nd-nhieu { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gtdd-khoang-4); min-height: var(--gtdd-o-nhieu-nhap-don-cao-toi-thieu); padding: 3px 26px 3px 6px;
   border: 1px solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); cursor: text; }

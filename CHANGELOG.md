@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá UI đợt 21 (#1049, 26/12/2026): vị trí
+  `top/left/right/bottom` px còn lại và `opacity`
+  lẻ trong `ui/web/src` sang thang
+  `--gtdd-khoang-*` / `--gtdd-do-mo-*` đúng giá
+  trị cũ, không đổi hình; vị trí 0/auto/%/vh, mm
+  in ấn và opacity 0/1 giữ nguyên.
+
 - Tên tiếng Anh đợt 119 (#1045, 26/12/2026):
   `trung_tam/don_phien.py` — định danh nội bộ
   (hằng, alias module, tham số/biến) sang tiếng

@@ -109,8 +109,8 @@ defineExpose({ goc, thu, datThu })
 .dl-cot { position: relative; flex: 0 0 var(--dl-rong, 250px); min-width: 0; border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .dl-cot.thu { flex-basis: 44px; }
 /* khe kéo đổi độ rộng cột: nằm trong khoảng hở 12 px giữa cột và khung bên cạnh */
-.dl-khe { position: absolute; top: 0; bottom: 0; right: -12px; width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
-.dl-khe::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; margin-top: var(--gtdd-khoang-am-22); border-radius: var(--gtdd-bo-goc-2); background: var(--gtdd-vien-ro); }
+.dl-khe { position: absolute; top: 0; bottom: 0; right: var(--gtdd-khoang-am-12); width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
+.dl-khe::after { content: ""; position: absolute; top: 50%; left: var(--gtdd-khoang-3); width: 4px; height: 44px; margin-top: var(--gtdd-khoang-am-22); border-radius: var(--gtdd-bo-goc-2); background: var(--gtdd-vien-ro); }
 .dl-khe:hover::after { background: var(--gtdd-chinh); }
 .dl-trong { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--gtdd-khoang-6); padding: 10px 8px 0; overflow: hidden; }
 .dl-ray { display: flex; flex-direction: column; align-items: center; gap: var(--gtdd-khoang-6); padding: 8px 0; }

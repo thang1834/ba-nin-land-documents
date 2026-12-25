@@ -208,6 +208,24 @@
   --gtdd-khoang-0-5-rem: .5rem;
   --gtdd-khoang-0-75-rem: .75rem;
   --gtdd-khoang-1-rem: 1rem;
+  /* Vị trí + độ mờ (#1049 đợt 21): bổ sung 9/11/40/50/116px và âm 2/12px vào thang
+     --gtdd-khoang-* cho top/left/right/bottom, cùng thang --gtdd-do-mo-*
+     cho opacity lẻ — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     Vị trí 0/auto/%/vh và mm in ấn, opacity 0/1, lớp opacity-* của
+     Tailwind giữ nguyên. */
+  --gtdd-khoang-9: 9px;
+  --gtdd-khoang-11: 11px;
+  --gtdd-khoang-40: 40px;
+  --gtdd-khoang-50: 50px;
+  --gtdd-khoang-116: 116px;
+  --gtdd-khoang-am-2: -2px;
+  --gtdd-khoang-am-12: -12px;
+  --gtdd-do-mo-30: .3;
+  --gtdd-do-mo-40: .4;
+  --gtdd-do-mo-45: .45;
+  --gtdd-do-mo-50: .5;
+  --gtdd-do-mo-60: 0.6;
+  --gtdd-do-mo-75: .75;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do

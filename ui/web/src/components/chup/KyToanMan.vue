@@ -141,7 +141,7 @@ function gui() {
 .ky-tm__khung { position: relative; flex: 1; min-height: 0; }
 .ky-tm__khung::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 28%; border-bottom: 1px solid var(--ui-border-accented);
   pointer-events: none; }
-.ky-tm__goi-y { position: absolute; left: 0; right: 0; bottom: calc(28% + 8px); text-align: center; font-size: var(--gtdd-co-chu-20);
+.ky-tm__goi-y { position: absolute; left: 0; right: 0; bottom: calc(28% + var(--gtdd-khoang-8)); text-align: center; font-size: var(--gtdd-co-chu-20);
   color: var(--ui-text-dimmed); pointer-events: none; }
 .ky-tm__canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; }
 </style>
