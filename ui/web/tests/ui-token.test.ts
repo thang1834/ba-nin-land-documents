@@ -757,7 +757,7 @@ describe('bề rộng theo token tối đa/tối thiểu (#1049 đợt 13)', () 
 
   it('các file không còn bề rộng literal đợt 13, qua token', () => {
     for (const [ten, noiDung] of Object.entries(tep)) {
-      expect(noiDung, ten).not.toMatch(/(max|min)-width:\s*(400px|520px|420px|232px|230px|110px|7rem|12rem|64px|22px|20px|56px|7\.5em)\b/)
+      expect(noiDung, ten).not.toMatch(/(?:^|[;{]\s*)(max|min)-width:\s*(400px|520px|420px|232px|230px|110px|7rem|12rem|64px|22px|20px|56px|7\.5em)\b/m)  // breakpoint @media/@container (max-width: …) không phải khai báo
     }
     expect(tep.dangNhap).toContain('max-width: var(--gtdd-the-dang-nhap-rong-toi-da)')
     expect(tep.banDoCss).toContain('min(var(--gtdd-nhan-ban-do-rong-toi-da),')
