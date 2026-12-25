@@ -4,6 +4,7 @@
 import { reactive } from 'vue'
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 export interface DemHoSo {
   ho_so_tiep_nhan: number; trang_tiep_nhan: number; ho_so_ocr: number; ban_quet: number; tep_cay: number; don: number
@@ -14,13 +15,13 @@ export interface HoSoBanGiao { ma: string; tep: number }
 /** Lý do máy chủ bỏ qua hồ sơ khi xóa ảnh đã bàn giao → số hồ sơ. */
 export type BoQua = Partial<Record<'khong_drive' | 'chua_len_drive' | 'dang_ocr', number>>
 
-/** Tên tiếng Việt của từng số đếm (thứ tự hiện). */
-export const NHAN_DEM: [keyof DemHoSo, string][] = [
-  ['ho_so_tiep_nhan', 'Hồ sơ Tiếp nhận'], ['trang_tiep_nhan', 'Ảnh trang Tiếp nhận'], ['ho_so_ocr', 'Hồ sơ đã OCR'],
-  ['ban_quet', 'Bản quét chờ OCR'], ['tep_cay', 'Tệp của địa bàn'], ['don', 'Đơn ĐKĐĐ'], ['don_mo', 'Đơn đang mở'],
-  ['dong_ra_soat', 'Dòng rà soát'], ['dong_so_theo_doi', 'Dòng sổ theo dõi'],
-  ['dong_so_chung', 'Dòng sổ ghi cả mã khác (chỉ bỏ mã này)'], ['dong_da_lam', 'Dòng danh sách đã làm'],
-  ['tep', 'Tệp ảnh / PDF trên máy chủ'], ['dong_nhat_ky', 'Dòng nhật ký / lịch sử bỏ nội dung'],
+/** Khóa nhãn của từng số đếm (thứ tự hiện; MucHanLuu.vue gọi chu() trong template nên đổi ngôn ngữ vẽ lại). */
+export const NHAN_DEM: [keyof DemHoSo, KhoaChu][] = [
+  ['ho_so_tiep_nhan', 'qthl.dem_ho_so_tiep_nhan'], ['trang_tiep_nhan', 'qthl.dem_trang_tiep_nhan'],
+  ['ho_so_ocr', 'qthl.dem_ho_so_ocr'], ['ban_quet', 'qthl.dem_ban_quet'], ['tep_cay', 'qthl.dem_tep_cay'],
+  ['don', 'qthl.dem_don'], ['don_mo', 'qthl.dem_don_mo'], ['dong_ra_soat', 'qthl.dem_dong_ra_soat'],
+  ['dong_so_theo_doi', 'qthl.dem_dong_so_theo_doi'], ['dong_so_chung', 'qthl.dem_dong_so_chung'],
+  ['dong_da_lam', 'qthl.dem_dong_da_lam'], ['tep', 'qthl.dem_tep'], ['dong_nhat_ky', 'qthl.dem_dong_nhat_ky'],
 ]
 
 export function coGi(d: DemHoSo | null): boolean {
@@ -29,12 +30,12 @@ export function coGi(d: DemHoSo | null): boolean {
 
 /** Câu cho các hồ sơ máy chủ bỏ qua (không xóa) — '' khi không bỏ qua hồ sơ nào. */
 export function cauBoQua(bo: BoQua): string {
-  if (bo.khong_drive) return `Máy chủ không có Drive giữ bản gốc — không xóa ảnh nào (${bo.khong_drive} hồ sơ quá hạn).`
+  if (bo.khong_drive) return chu('qthl.bo_qua_khong_drive', { so: bo.khong_drive })
   const phan = [
-    bo.chua_len_drive ? `${bo.chua_len_drive} hồ sơ có tệp chưa lên Drive` : '',
-    bo.dang_ocr ? `${bo.dang_ocr} hồ sơ đang có việc OCR` : '',
+    bo.chua_len_drive ? chu('qthl.bo_qua_chua_len_drive', { so: bo.chua_len_drive }) : '',
+    bo.dang_ocr ? chu('qthl.bo_qua_dang_ocr', { so: bo.dang_ocr }) : '',
   ].filter(Boolean)
-  return phan.length ? `Bỏ qua: ${phan.join(', ')}.` : ''
+  return phan.length ? chu('qthl.bo_qua', { ds: phan.join(', ') }) : ''
 }
 
 /** Bước hai của hộp hỏi Xóa theo hồ sơ: phải gõ lại đúng mã (bỏ khoảng trắng hai đầu). */
@@ -55,7 +56,7 @@ export function taoHanLuu() {
     try {
       return await lam()
     } catch (e) {
-      tt.loi = e instanceof LoiApi ? e.loi : 'Không gọi được máy chủ trung tâm — thử lại.'
+      tt.loi = e instanceof LoiApi ? e.loi : chu('qthl.loi_khong_goi')
       return null
     } finally {
       tt.dang = false

@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 12 (#1046, 25/12/2026): mục Hạn lưu
+  Quản trị trung tâm (`MucHanLuu.vue` + `han-luu.ts`
+  — xóa theo hồ sơ, xóa ảnh đã bàn giao quá hạn,
+  hộp hỏi hai bước, 13 nhãn số đếm, câu bỏ qua)
+  qua 42 khóa `qthl.*` vi/en; tiếng Việt giữ
+  nguyên từng chữ, câu máy chủ trả (`tt.loi`/
+  `tt.xong`), mã hồ sơ và lý do gửi máy chủ giữ
+  nguyên. README giữ 5358 (Vitest không đếm).
+  #1046 giữ mở (LuoiHoSo.vue/FormDong.vue còn
+  chuỗi cứng).
 - Tên tiếng Anh đợt 112 (#1045, 25/12/2026):
   `trung_tam/ban_tho.py` — 4 hằng nội bộ sang tiếng
   Anh (`THU_MUC`→`BUNDLE_DIR`, `TEN_HIEN_TAI`→
