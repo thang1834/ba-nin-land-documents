@@ -69,6 +69,11 @@ GIAI_THICH = {
                           'Kiểm tra lại tổng thửa kỳ vọng, hoặc bổ sung / xóa thửa cho khớp.'),
     'to_lech_ky_vong': ('Số thửa của tờ lệch so với kỳ vọng.',
                         'Kiểm tra lại số thửa kỳ vọng của tờ, hoặc bổ sung / xóa thửa cho khớp.'),
+    'to_ngoai_ky_vong': ('Có tờ ở sheet nguồn nằm ngoài danh sách tờ kỳ vọng.',
+                         'Xóa thửa của tờ ngoài phạm vi khỏi file, hoặc bổ sung tờ vào kỳ vọng nếu đúng phạm vi import.'),
+    'lookup_khong_tro_nguon': ('Công thức lookup ở Chi tiết không nhắc tới sheet nguồn nào (Đất ở / Đất NN / Đất khác).',
+                               'Kiểm tra công thức có trỏ đúng sheet nguồn của thửa không; trỏ sheet phụ khác (vd Quy chủ) '
+                               'thì bỏ qua cảnh báo này.'),
     'tong_hop_lech': ('Số thửa ở dòng Cộng của sheet Tổng hợp lệch với số thửa nguồn.',
                       'Sửa số ở Tổng hợp cho khớp số thửa nguồn.'),
     'filter_thua': ('Vùng lọc autoFilter của Chi tiết kéo quá dòng dữ liệu cuối.',
@@ -156,8 +161,9 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     `expected_total`: tổng thửa kỳ vọng ở sheet nguồn; `expected_per_sheet`: {tờ 2 cấp: số thửa kỳ vọng}.
     Lỗi (ok=False, chặn import/ánh xạ): thiếu sheet/cột, mã trùng, Chi tiết ↔ nguồn lệch tập thửa hay
     lệch giá trị cột tĩnh, ô lookup Chi tiết gõ trực tiếp, trạng thái/in lại ngoài danh mục, Danh mục
-    thiếu giá trị, diện tích không phải số dương, tổng/từng tờ lệch kỳ vọng. Cảnh báo (không chặn):
-    TDP chưa ánh xạ Drive, chủ trống, Mã GCN trống, autoFilter kéo quá dòng dữ liệu, Tổng hợp lệch.
+    thiếu giá trị, diện tích không phải số dương, tổng/từng tờ lệch kỳ vọng, tờ ngoài danh sách kỳ vọng.
+    Cảnh báo (không chặn): TDP chưa ánh xạ Drive, chủ trống, Mã GCN trống, autoFilter kéo quá dòng dữ liệu,
+    Tổng hợp lệch, công thức lookup Chi tiết không nhắc sheet nguồn nào.
     """
     p = Path(path)
     errors, warnings = [], []
@@ -204,7 +210,11 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
         errors.append({'loai': 'thua_o_chi_tiet', 'so': len(extra_in_detail), 'ma': _listed(extra_in_detail)})
 
     # Cột tĩnh Chi tiết phải khớp sheet nguồn từng thửa; cột lookup phải là công thức, không gõ trực tiếp.
-    mismatched, typed_directly = {}, {}
+    # Công thức lookup (trừ Tờ thửa, vốn ghép ngay trong Chi tiết) không nhắc sheet nguồn nào thì cảnh báo:
+    # dấu hiệu trỏ nhầm sheet/dòng khiến Trạng thái/Ghi chú/In lại lặng lẽ sai — chỉ cảnh báo vì công thức
+    # hợp lệ vẫn có thể trỏ sheet phụ khác (vd Quy chủ).
+    mismatched, typed_directly, lookup_off_source = {}, {}, {}
+    source_sheet_names = [name for name in SOURCE_SHEETS if name in wb.sheetnames]
     for code in set(detail) & set(source):
         _, source_row = source[code]
         for key in DETAIL_COMPARE_KEYS:
@@ -215,10 +225,16 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
             value = row_cells[key].value if key in row_cells else None
             if value is not None and not (isinstance(value, str) and value.startswith('=')):
                 typed_directly.setdefault(key, []).append(code)
+            elif (key != 'ma' and isinstance(value, str) and value.startswith('=')
+                    and not any(name in value for name in source_sheet_names)):
+                lookup_off_source.setdefault(key, []).append(code)
     for key, codes in sorted(mismatched.items()):
         errors.append({'loai': 'lech_chi_tiet_nguon', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(typed_directly.items()):
         errors.append({'loai': 'chi_tiet_go_truc_tiep', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
+    for key, codes in sorted(lookup_off_source.items()):
+        warnings.append({'loai': 'lookup_khong_tro_nguon', 'cot': COLUMN_NAMES.get(key, key),
+                         'so': len(codes), 'ma': _listed(codes)})
 
     # Giá trị nguồn: trạng thái/in lại trong danh mục, diện tích số dương, mã loại đất không trống.
     off_catalog, bad_area, missing_land_type = {}, [], []
@@ -255,6 +271,12 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
         actual = stats['theo_to'].get(str(sheet_no), 0)
         if actual != expected:
             errors.append({'loai': 'to_lech_ky_vong', 'to': str(sheet_no), 'ky_vong': expected, 'thuc_te': actual})
+    # Tờ có ở nguồn nhưng ngoài danh sách kỳ vọng cũng chặn: vd kiểm Thiết Sơn 328–331 mà file lẫn thửa
+    # tờ 326–327 (phần đã thuộc Ngân Xuân) thì tổng có thể vẫn khớp do bù trừ, import sẽ sai phạm vi.
+    if expected_per_sheet:
+        for sheet_no in sorted(set(stats['theo_to']) - {str(k) for k in expected_per_sheet}, key=int):
+            codes = [code for code in source if code.split('_')[0] == sheet_no]
+            errors.append({'loai': 'to_ngoai_ky_vong', 'to': sheet_no, 'so': len(codes), 'ma': _listed(codes)})
 
     # Tổng hợp: dòng "Cộng" cột Tổng thửa (dò theo tiêu đề dòng 3) phải khớp số thửa nguồn.
     if 'Tổng hợp' in wb.sheetnames:

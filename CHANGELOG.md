@@ -29,9 +29,95 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   AST toàn `tests/` khóa mọi `httpx.Client`/`AsyncClient`
   socket thật phải có `limits=` (transport trong tiến trình
   được miễn) — trước đây chó canh chỉ kiểm `Limits` đã viết
-  ra nên chỗ thiếu hẳn lọt qua. README 5347 → 5348 test.
+  ra nên chỗ thiếu hẳn lọt qua. README 5349 → 5350 test (sau gộp main).
   Issue giữ mở tới khi Kiểm tổng gom xanh không tái diễn
   flake socket.
+- Kho Drive tắt có chủ đích, phần masked (#1078,
+  25/12/2026): `cai_van_hanh.sh` đọc trạng thái timer
+  `banin-kho-drive` thẳng từ `systemctl is-enabled`,
+  bỏ gác `[ -f tệp unit ]` — timer masked là symlink
+  trỏ `/dev/null` nên `-f` sai, masked bị coi như cài
+  lần đầu và deploy lại `enable` (systemctl từ chối
+  unit masked). Nay `masked`/`masked-runtime` giữ
+  nguyên qua deploy (chỉ `stop` lượt đang chạy, không
+  ghi đè unit symlink, thông báo cách bật lại bằng
+  `unmask` + chạy lại script); tệp dấu
+  `/etc/banin/kho-drive-tat` và `disabled` giữ tắt như
+  #1084, cài lần đầu (`not-found`) và `enabled` bật
+  như cũ, `banin-muc-luc`/`banin-ban-giao` vẫn theo
+  token. Test `test_don_vi_systemd.py` khóa thêm ca
+  masked/masked-runtime/not-found. Không bật timer,
+  không đụng marker/dữ liệu kho.
+- Validator sheet TDP Thiết Sơn (#1079, 25/12/2026):
+  kiểm tra khô chặn thêm tờ có ở nguồn nhưng ngoài
+  danh sách `--ky-vong-to` (`to_ngoai_ky_vong`, vd
+  lẫn thửa tờ 326–327 phần Ngân Xuân khi kiểm
+  328–331 dù tổng khớp do bù trừ); cảnh báo không
+  chặn công thức lookup Trạng thái/Ghi chú/In lại ở
+  Chi tiết không nhắc sheet nguồn nào
+  (`lookup_khong_tro_nguon`). Test khóa đúng 3 lỗi
+  file thật 15/12/2026 (thiếu `329_3`, 7 lệch chủ
+  `328_9/11/32/46/49/69/88`, Danh mục thiếu
+  `đất đấu thầu`). Chưa import/ánh xạ Thiết Sơn,
+  lỗi dữ liệu thật còn nguyên chờ sửa file + duyệt.
+- Harness đuổi nhớ đệm tim-chu + sửa LRU dữ liệu ghép (#1340, 25/12/2026):
+  `dem_duoi_nho` trong `tests/may_chu_trung_tam/do_tim_chu.py` chạy mã thật
+  `tim_chu` qua phiên giả đếm đuổi của ba nhớ 4 mục
+  (`_NHO_DL`/`_NHO_TIM`/`_NHO_XD`, khóa theo địa bàn, không TTL): vòng tròn
+  4 địa bàn ấm hẳn từ vòng hai, 5–8 địa bàn vòng tròn không lượt nào ấm
+  (mỗi lượt lạnh cả ba nhớ), một địa bàn sửa 4 lần để 4 bản chỉ mục theo
+  mốc chiếm hết `_NHO_TIM`. Harness bắt bug thật: `_NHO_DL` không
+  `move_to_end` khi trúng như mọi nhớ khác + `lay_dl` của Rust nên địa bàn
+  nóng nhất bị đuổi trước (kịch bản nóng: lạnh dữ liệu ghép 11→9 lượt,
+  SQL 78→72 sau sửa); kèm làm mới thứ tự khi cất
+  `_NHO_TO`/`_NHO_TIM`/`_NHO_XD`. Không đổi hợp đồng API/JSON/sức chứa.
+  Thêm 2 test khóa (`test_tim_chu_duoi_nho_dem_khoa`,
+  `test_du_lieu_nho_lru_khong_duoi_dia_ban_nong`), số test README
+  5347→5349, bảng số ở `docs/benchmark-tim-chu.md`. #1340 giữ mở chờ
+  baseline HTTP đầu-cuối trên máy có CSDL thử + bản release Rust.
+- Tên tiếng Anh đợt 110 (#1045, 25/12/2026):
+  `trung_tam/buoc_1.py` — định danh nội bộ sang tiếng
+  Anh (alias `WORKER`/`MODELS`/`BOOKS`/`JOBS`,
+  `SCRIPT_TIMEOUT_SECONDS`/
+  `LOG_FLUSH_INTERVAL_SECONDS`/`LEASE_SECONDS`/
+  `MAX_LOG_CHARS_KEPT`/`RUNNING_MESSAGE`/`logger`,
+  `_stop_process_tree`, tham số/biến `session`/`store`/
+  `root`/`job`/`plan`/`file_entry`/`destination`/
+  `source`/`send_log`/`config`/`locality_dir`/
+  `argument`/`command`/`spawn_options`/`process`/
+  `lines`/`read_output`/`line`/`reader_thread`/
+  `started_at`/`sent_count`/`finished`/`line_count`/
+  `results`/`prefix`/`push_root`/`path`/
+  `relative_path`/`pattern`/`session_factory`/
+  `job_id`/`claim`/`run_step`/`temp_dir`/
+  `strip_prefixes`/`strip_paths`/`text`/`new_lines`/
+  `first_line`/`creator_id`/`variant`/`exit_code`/
+  `trimmed_log`/`result_files`/`files`/`size`/
+  `error`/`message`/`error_log`); test Bước 1 cập nhật
+  `RUNNING_MESSAGE`, monkeypatch
+  `LOG_FLUSH_INTERVAL_SECONDS`/
+  `SCRIPT_TIMEOUT_SECONDS`, selector glob
+  `test_*buoc_1*.py` đã khớp test riêng nên không đổi.
+  Tên file, hàm/hằng công khai (`LOAI_VIEC`/
+  `dung_vung_tam`/`chay_buoc_1`/`cac_tep_ket_qua`/
+  `lam`), khóa JSON kế hoạch/kết quả (`tep`/`duong`/
+  `script`/`doi_so`/`thu_muc_dia_ban`/`ma_dia_ban`/
+  `day`/`bo_qua`/`truoc`, `nhat_ky`/`ma_thoat`/
+  `dong_loi`/`canh_bao`/`giay`), tên cột/bảng CSDL,
+  biến môi trường (`GTDD_DIA_BAN`, `PYTHONIOENCODING`,
+  `PYTHONUNBUFFERED` và khóa cấu hình), câu lỗi/nhật
+  ký/thông báo và hành vi Bước 1 giữ nguyên.
+
+- Token hoá kích thước khung chờ đợt 10 (#1049,
+  25/12/2026): kích thước arbitrary còn lại của
+  `KhungCho.vue` (ô lọc co giãn `min-w-[12rem]`, khung
+  chia hai khối `h-[60vh] min-h-[320px]`) sang token
+  `--gtdd-khung-cho-loc-rong-toi-thieu`,
+  `--gtdd-khung-cho-chia-cao`,
+  `--gtdd-khung-cho-chia-cao-toi-thieu` đúng giá trị cũ,
+  một giá trị cho cả hai chế độ — không đổi hình. Tỉ lệ
+  cột `md:grid-cols-[2fr_3fr]` là tỉ lệ bố cục, giữ
+  nguyên. Thêm test khoá trong `ui-token.test.ts`.
 
 - Tên tiếng Anh đợt 109 (#1045, 25/12/2026):
   `trung_tam/buoc_2.py` — định danh nội bộ sang tiếng

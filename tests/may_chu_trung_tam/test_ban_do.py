@@ -238,6 +238,51 @@ def test_do_tim_chu_dem_sql_khoa():
     assert (kq['am_admin'], kq['am_thuong'], kq['lanh_du_lieu'], kq['lanh_xu_dong_doc_to']) == (5, 6, 4, 3)
 
 
+def test_tim_chu_duoi_nho_dem_khoa():
+    """Đuổi nhớ đệm tim-chu (#1340 giả thuyết 5) khóa bằng đếm xác định qua mã thật + phiên giả (dem_duoi_nho):
+    _NHO_DL/_NHO_TIM/_NHO_XD giữ 4 mục LRU khóa theo địa bàn, không TTL. Vòng tròn đúng 4 địa bàn thì ấm hẳn từ
+    vòng hai (SQL/lượt 6→3, không đọc tờ); 5–8 địa bàn vòng tròn thì mọi lượt lạnh cả ba nhớ (LRU vòng > sức chứa
+    không trúng lần nào) — máy chủ nhiều xã đang gõ cùng lúc trả giá dựng lại mỗi lượt, đổi sức chứa là quyết định
+    riêng có số này làm căn cứ. Địa bàn nóng xen kẽ địa bàn nguội không bị đuổi (trúng nhớ làm mới LRU cả ba nhớ).
+    Một địa bàn sửa quy chủ 4 lần liên tiếp: 4 bản chỉ mục theo mốc của riêng nó chiếm hết _NHO_TIM, địa bàn khác
+    dựng lại chỉ mục dù dữ liệu ghép + xứ đồng còn ấm (SQL 3, không đọc tờ)."""
+    from .do_tim_chu import dem_duoi_nho
+    kq = dem_duoi_nho()
+    assert kq['vong_4'] == {'luot': 12, 'sql': 48, 'doc_to': 12, 'lanh_dl': 4, 'lanh_tim': 4, 'lanh_xd': 4, 'am': 8}
+    assert kq['vong_5'] == {'luot': 15, 'sql': 90, 'doc_to': 45, 'lanh_dl': 15, 'lanh_tim': 15, 'lanh_xd': 15, 'am': 0}
+    assert kq['vong_8'] == {'luot': 24, 'sql': 144, 'doc_to': 72, 'lanh_dl': 24, 'lanh_tim': 24, 'lanh_xd': 24, 'am': 0}
+    assert kq['nong']['lanh_dl'] == kq['nong']['lanh_tim'] == kq['nong']['lanh_xd'] == 9
+    assert kq['nong']['sql'] == 72 and kq['nong']['am'] == 6
+    assert kq['nong']['db1_lap'] == [(3, 0, False)] * 6       # địa bàn nóng: mọi lượt lặp ấm hẳn
+    assert kq['sua'] == {'luot': 9, 'sql': 51, 'doc_to': 12, 'lanh_dl': 8, 'lanh_tim': 9, 'lanh_xd': 4, 'am': 0,
+                         'tim_sau_sua': [1, 1, 1, 1]}
+
+
+def test_du_lieu_nho_lru_khong_duoi_dia_ban_nong():
+    """Dữ liệu ghép trúng nhớ phải làm mới LRU như lay_dl của cửa Rust + mọi nhớ đệm khác trong ban_do.py (#1340):
+    địa bàn 1 dùng liên tục không bị đuổi khi địa bàn 5 vào nhớ; địa bàn 2 nguội nhất bị đuổi. Đếm SQL qua phiên
+    giả: trúng = 1 câu (_moc), trượt = 4 câu (_moc + 3 bảng). Trước sửa, lượt trúng không move_to_end nên địa bàn
+    nóng nhất (cất đầu tiên) bị đuổi trước — harness dem_duoi_nho đo lạnh dữ liệu ghép 11 lượt thay vì 9."""
+    from types import SimpleNamespace
+
+    from .do_tim_chu import _PhienGia
+    cu = dict(BDT._NHO_DL)
+    try:
+        BDT._NHO_DL.clear()
+
+        def goi(db_id):
+            phien = _PhienGia(SimpleNamespace(id=db_id, ma=f'do{db_id}', cau_hinh={}))
+            BDT.du_lieu(phien, db_id)
+            return len(phien.ghi)
+
+        assert [goi(db) for db in (1, 2, 3, 4)] == [4, 4, 4, 4]
+        assert goi(1) == 1 and goi(5) == 4
+        assert goi(1) == 1 and goi(2) == 4
+        assert len(BDT._NHO_DL) == BDT.NHO_DL_TOI_DA
+    finally:
+        BDT._NHO_DL.clear(); BDT._NHO_DL.update(cu)
+
+
 def test_sheet_drive_theo_tdp(tren_may_chu, may_khach, vao):
     admin, db_id, get = tren_may_chu
     kq = get('sheet-drive', tdp='Mỏ Thổ')
