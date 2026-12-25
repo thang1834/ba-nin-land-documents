@@ -517,7 +517,7 @@ def ho_so_quet(id_: int, vao: HoSoQuetVao, request: Request, ai: NguoiHienTai = 
         raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
     try:
         kq = HQ.ghi(phien, id_, vao.loai, cfg.ten_don_vi(vao.don_vi), [(t.duong, t.sha256, kho.mo(t.sha256).stat().st_size) for t in vao.tep],
-                    ai.nguoi.id, bo_khac=vao.bo_khac)
+                    ai.nguoi.id, remove_others=vao.bo_khac)
     except ValueError as e:
         raise LoiApi(422, DU_LIEU_SAI, str(e), truong='tep') from None
     if kq['them'] or kq['thay'] or kq['bo']:
