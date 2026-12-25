@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Cổng vận hành nhận timer kho `masked-runtime` (#1078,
+  25/12/2026): `cai_van_hanh.sh` đã giữ nguyên timer
+  kho Drive `masked`/`masked-runtime` qua deploy, nhưng
+  `scripts/kiem_cong_van_hanh.py` chỉ nhận
+  `disabled`/`masked` — khai đúng `masked-runtime` từ
+  `systemctl is-enabled` thật bị báo "chưa khai trạng
+  thái" và hướng dẫn kiểm `disabled`. Nay cổng nhận cả
+  ba trạng thái tắt, việc tay của masked ghi bước cuối
+  `unmask` + chạy lại `cai_van_hanh.sh` thay vì
+  `enable` thẳng (systemctl từ chối unit masked);
+  `docs/quan-tri-may-chu.md` mục 9 bổ sung giá trị
+  `kho_timer`. Mở rộng test #1078 sẵn có, README giữ
+  5359 test. Không bật timer, không xóa marker;
+  #1078 giữ mở chờ Walter duyệt số dấu chết.
 - Flake connection reset đường may_khach (#1140, họ
   #1139/#1192, 25/12/2026): `_Duong.handle_request`
   (`tests/may_chu_trung_tam/http_that.py`, đường gọi
