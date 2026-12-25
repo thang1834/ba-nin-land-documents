@@ -38,6 +38,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   bản trong `test_bao_mat_cum_d.py`, README giữ
   5358. #1029 giữ mở phần hạ trần ZIP ingest /
   thân theo tuyến sau khi đo payload thật.
+- i18n đợt 12 (#1046, 25/12/2026): mục Hạn lưu
+  Quản trị trung tâm (`MucHanLuu.vue` + `han-luu.ts`
+  — xóa theo hồ sơ, xóa ảnh đã bàn giao quá hạn,
+  hộp hỏi hai bước, 13 nhãn số đếm, câu bỏ qua)
+  qua 42 khóa `qthl.*` vi/en; tiếng Việt giữ
+  nguyên từng chữ, câu máy chủ trả (`tt.loi`/
+  `tt.xong`), mã hồ sơ và lý do gửi máy chủ giữ
+  nguyên. README giữ 5358 (Vitest không đếm).
+  #1046 giữ mở (LuoiHoSo.vue/FormDong.vue còn
+  chuỗi cứng).
 - Token tầng xếp đợt 14 (#1049, 25/12/2026): 14 token
   `--gtdd-tang-*` cho toàn bộ 21 chỗ `z-index` literal
   còn lại trong CSS (thanh bên/quản trị 20, nút thu/
