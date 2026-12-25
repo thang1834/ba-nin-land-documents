@@ -194,8 +194,8 @@ function them() {
 .gtdd-qt-bang tr.gtdd-qt-dang-lam td, .gtdd-bdl tr.gtdd-qt-dang-lam td { background: var(--gtdd-nen-phu); }
 .gtdd-qt-chua { color: var(--gtdd-chu-phu); font-weight: 400; }
 .gtdd-qt-bang-nho { align-self: flex-start; max-width: 100%; overflow-x: auto; border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
-.gtdd-qt-bang-nho table { border-collapse: collapse; font-size: 14px; }
-.gtdd-qt-bang-nho th { padding: 5px 8px; text-align: left; font-size: 12.5px; font-weight: 500; color: var(--gtdd-chu-phu);
+.gtdd-qt-bang-nho table { border-collapse: collapse; font-size: var(--gtdd-co-chu-14); }
+.gtdd-qt-bang-nho th { padding: 5px 8px; text-align: left; font-size: var(--gtdd-co-chu-12-5); font-weight: 500; color: var(--gtdd-chu-phu);
   background: var(--gtdd-nen-phu); white-space: nowrap; }
 .gtdd-qt-bang-nho td { padding: 3px 8px; border-top: 1px solid var(--gtdd-vien); vertical-align: middle; }
 </style>

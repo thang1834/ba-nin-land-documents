@@ -170,6 +170,17 @@
   --gtdd-ds-khai-bao-xa-rong-toi-thieu: 250px;
   --gtdd-o-chu-phieu-ke-thua-rong-toi-thieu: 220px;
   --gtdd-ds-quyen-nguoi-dung-rong-toi-thieu: 200px;
+  /* Cỡ chữ px literal còn lại (#1049 đợt 17): thang chữ dựng tay 12–26px trong CSS/style
+     và lớp text-[…px] — giá trị chép nguyên trạng, một giá trị hai chế độ. font: shorthand
+     (nhãn bản đồ, panel ảnh), cỡ em/rem tương đối và cỡ mm in ấn giữ nguyên. */
+  --gtdd-co-chu-12: 12px;
+  --gtdd-co-chu-12-5: 12.5px;
+  --gtdd-co-chu-13: 13px;
+  --gtdd-co-chu-14: 14px;
+  --gtdd-co-chu-15: 15px;
+  --gtdd-co-chu-16: 16px;
+  --gtdd-co-chu-20: 20px;
+  --gtdd-co-chu-26: 26px;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
@@ -449,10 +460,10 @@ html, body {
 }
 
 /* Ô số (st.metric 26 px) */
-.gtdd-so-lieu { font-size: 26px; line-height: 1.2; font-weight: 500; }
+.gtdd-so-lieu { font-size: var(--gtdd-co-chu-26); line-height: 1.2; font-weight: 500; }
 
 /* Khung log: nền tối như logview.py; màu theo logview.classify */
-.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; line-height: 1.5;
+.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: var(--gtdd-co-chu-12-5); line-height: 1.5;
   border-radius: var(--gtdd-bo-goc-lon); padding: 10px 12px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .gtdd-log .err { color: var(--gtdd-log-loi); }
 .gtdd-log .warn { color: var(--gtdd-log-canh); }
@@ -473,7 +484,7 @@ html, body {
 
 /* Ô số (st.metric border, 03 mục 3.6): đệm nhỏ, nhãn xám 13 px */
 .gtdd-o-so { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: 10px 14px; min-width: var(--gtdd-o-so-rong-toi-thieu); }
-.gtdd-o-so .nhan { font-size: 13px; color: var(--gtdd-bieu-tuong); }
+.gtdd-o-so .nhan { font-size: var(--gtdd-co-chu-13); color: var(--gtdd-bieu-tuong); }
 
 /* Hệ điều hành bật "giảm chuyển động" (Windows: tắt Hiệu ứng hoạt ảnh): chuyển tiếp và hoạt ảnh một lần của giao diện (mở / đóng hộp,
    thông báo nổi, xổ mục) xong ngay, khung chờ thôi nhấp nháy. Giữ nguyên: bản đồ kéo / phóng (Leaflet chờ transitionend của chính nó),

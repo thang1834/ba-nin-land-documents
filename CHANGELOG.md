@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token cỡ chữ px đợt 17 (#1049, 25/12/2026):
+  8 token thang `--gtdd-co-chu-*` (12/12.5/13/14/
+  15/16/20/26px) cho toàn bộ 82 chỗ cỡ chữ px
+  literal còn lại trong `ui/web/src` (79 chỗ
+  `font-size: …px` + 3 lớp `text-[…px]`, lớp
+  arbitrary ghi `text-[length:var(--gtdd-co-chu-…)]`
+  để Tailwind không hiểu thành màu chữ) — giá trị
+  nguyên trạng, không đổi hình/API; `font:`
+  shorthand (nhãn bản đồ, panel ảnh), cỡ em/rem
+  tương đối và cỡ mm in ấn giữ nguyên. Test khoá
+  ui-token +2, README giữ 5361. #1049 giữ mở.
 - Băm Idempotency-Key không sao chép cả thân lớn
   (#1029, 25/12/2026): rà phần stream thân lớn còn
   tồn sau #1429/#1439 — thân thô/form/JSON đã

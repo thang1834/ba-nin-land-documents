@@ -85,9 +85,9 @@ const lam = useHanhDong(async () => {
 </template>
 
 <style scoped>
-.tn-ls { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.tn-ls { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; font-size: var(--gtdd-co-chu-14); }
 .tn-ls-ke { border-color: var(--ui-primary); }
 .tn-ls-bo { opacity: 0.6; }
 .tn-ls-bo > span { text-decoration: line-through; }
-.tn-ls-phu { font-size: 12px; color: var(--gtdd-chu-phu); white-space: nowrap; }
+.tn-ls-phu { font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); white-space: nowrap; }
 </style>
