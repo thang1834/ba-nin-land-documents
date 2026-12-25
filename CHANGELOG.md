@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa lệch ngày theo múi giờ máy chủ (Kiểm tổng #761, #1185, 26/12/2026):
+  `hom_nay`/`ngay` của nhập đơn và ngày mặc định bàn giao sổ/báo cáo lấy theo
+  giờ Việt Nam (`TN.hom_nay()`/`SS.GIO_VN`) thay `date.today()` — runner
+  GitHub-hosted chạy UTC nên 00–07h giờ Việt Nam lệch một ngày so với bản
+  Rust, đỏ 10 test so hai bản.
+
 - Token hoá UI đợt 23 (#1049, 26/12/2026): kích
   thước px trong `width`/`height` còn lại
   (99 khai báo, 18 file, 100 lượt dùng, kể cả
