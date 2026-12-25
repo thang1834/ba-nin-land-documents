@@ -160,8 +160,8 @@ def test_nhat_ky_truy_cap_khong_ghi_chuoi_truy_van(monkeypatch):
     from uvicorn.logging import AccessFormatter
 
     import trung_tam.__main__ as chinh
-    monkeypatch.setattr(chinh, 'tao_ung_dung', lambda: None)
-    for m in (chinh.lich_bao_cao_ngay, chinh.so_theo_doi_sheet, chinh.phan_loai_sheet):
+    monkeypatch.setattr(chinh, 'create_app', lambda: None)
+    for m in (chinh.daily_report_schedule, chinh.tracking_sheet, chinh.classification_sheet):
         monkeypatch.setattr(m, 'bat_dau', lambda _app: None)
     goi = {}
     monkeypatch.setattr(uvicorn, 'run', lambda _app, **kw: goi.update(kw))
