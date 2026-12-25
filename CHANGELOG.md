@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Validator sheet TDP Thiết Sơn (#1079, 25/12/2026):
+  kiểm tra khô chặn thêm tờ có ở nguồn nhưng ngoài
+  danh sách `--ky-vong-to` (`to_ngoai_ky_vong`, vd
+  lẫn thửa tờ 326–327 phần Ngân Xuân khi kiểm
+  328–331 dù tổng khớp do bù trừ); cảnh báo không
+  chặn công thức lookup Trạng thái/Ghi chú/In lại ở
+  Chi tiết không nhắc sheet nguồn nào
+  (`lookup_khong_tro_nguon`). Test khóa đúng 3 lỗi
+  file thật 15/12/2026 (thiếu `329_3`, 7 lệch chủ
+  `328_9/11/32/46/49/69/88`, Danh mục thiếu
+  `đất đấu thầu`). Chưa import/ánh xạ Thiết Sơn,
+  lỗi dữ liệu thật còn nguyên chờ sửa file + duyệt.
 - Harness đuổi nhớ đệm tim-chu + sửa LRU dữ liệu ghép (#1340, 25/12/2026):
   `dem_duoi_nho` trong `tests/may_chu_trung_tam/do_tim_chu.py` chạy mã thật
   `tim_chu` qua phiên giả đếm đuổi của ba nhớ 4 mục
