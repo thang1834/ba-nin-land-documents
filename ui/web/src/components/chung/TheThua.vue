@@ -478,7 +478,7 @@ async function chuyenHangLoat() {
 .tt-chip-don { background: var(--gtdd-nen-chip-don); }
 .tt-hang-loat { max-height: 40vh; overflow-y: auto; }
 .tt-dong-chon { align-items: center; }
-.tt-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 500; vertical-align: middle; }
+.tt-chip { display: inline-block; padding: 2px 10px; border-radius: var(--gtdd-bo-goc-vien); color: var(--gtdd-chu-tren-mau); font-size: 12px; font-weight: 500; vertical-align: middle; }
 .tt-dong { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--gtdd-vien-nhat); font-size: 13px; }
 .tt-dong:last-child { border-bottom: none; }
 .tt-dong span { color: var(--gtdd-chu-phu); flex: none; }
@@ -496,6 +496,6 @@ async function chuyenHangLoat() {
 .tt-trong { text-align: center; color: var(--gtdd-chu-phu); font-size: 14px; padding: 22px 8px; }
 .tt-trong .bt { display: block; margin: 0 auto 8px; width: 34px; height: 34px; color: var(--ui-text-dimmed); }
 .tt-phu { font-size: 12px; color: var(--gtdd-chu-phu); margin-top: 4px; }
-.tt-hoi { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--gtdd-vien-nhan); color: var(--gtdd-chu-phu); font-size: 12px;
+.tt-hoi { display: inline-flex; width: 16px; height: 16px; border-radius: var(--gtdd-bo-goc-tron); border: 1px solid var(--gtdd-vien-nhan); color: var(--gtdd-chu-phu); font-size: 12px;
   align-items: center; justify-content: center; cursor: help; }
 </style>

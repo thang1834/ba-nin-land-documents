@@ -144,8 +144,8 @@ function xong() {
 .ca-ve polygon, .ca-ve polyline { fill: var(--gtdd-anh-nen-dung-ve); stroke: var(--gtdd-anh-vien-dung); stroke-width: 2; }
 .ca-ve polyline { fill: none; stroke-dasharray: 6 4; }
 .ca-ve polygon.sai { fill: var(--gtdd-anh-nen-sai); stroke: var(--gtdd-anh-vien-sai); }
-.ca-diem { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: var(--gtdd-anh-vien-dung); color: #fff;
-  border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); display: flex; align-items: center; justify-content: center;
+.ca-diem { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-anh-vien-dung); color: var(--gtdd-chu-tren-mau);
+  border: 2px solid var(--gtdd-anh-vien-cham); box-shadow: var(--gtdd-anh-bong-cham); display: flex; align-items: center; justify-content: center;
   font-size: 12px; font-weight: 600; cursor: move; pointer-events: none; }
 .ca-diem.sai { background: var(--gtdd-anh-vien-sai); }
 .ca-diem.nho { width: 12px; height: 12px; margin: -6px 0 0 -6px; }

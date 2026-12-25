@@ -405,3 +405,213 @@ describe('thanh bên quản trị + khung xem hồ sơ theo token bo góc (#1049
     }
   })
 })
+
+// Lát tiếp #1049 đợt 7 (25/12/2026): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ
+// 19/20 px, viên 999/9999 px, tròn 50%) và màu trắng/đen/mờ còn lại trong CSS web
+// (chữ trên chip màu/nhãn ảnh-bản đồ, nền giấy ký/PDF, nhãn mờ, vạch kéo bản đồ, khung
+// quay tripod, viền tay nắm chép, chấm ảnh) — token một giá trị đúng nguyên trạng cũ,
+// không đổi hình ở cả hai chế độ. Chỉ bo góc 0 / calc --ui-radius, phần in #in-ban-do
+// (1.5mm, #fff/#000) và nét canvas chữ ký ('#000' trong KyToanMan) giữ literal.
+describe('bo góc cỡ còn lại + màu trắng/đen/mờ theo token (#1049 đợt 7)', () => {
+  const tepBoGoc: [string, string[]][] = [
+    ['BieuDo', ['src', 'components', 'chung', 'BieuDo.vue']],
+    ['CotTheoNgay', ['src', 'components', 'chung', 'CotTheoNgay.vue']],
+    ['ImageViewer', ['src', 'components', 'chung', 'ImageViewer.vue']],
+    ['SafeMarkdown', ['src', 'components', 'chung', 'SafeMarkdown.vue']],
+    ['SplitPane', ['src', 'components', 'chung', 'SplitPane.vue']],
+    ['TheThua', ['src', 'components', 'chung', 'TheThua.vue']],
+    ['MucDon', ['src', 'components', 'chup', 'MucDon.vue']],
+    ['MucHoSo', ['src', 'components', 'chup', 'MucHoSo.vue']],
+    ['ChuTo', ['src', 'components', 'huong_dan', 'ChuTo.vue']],
+    ['MucBoBanDo', ['src', 'components', 'quan_tri_ban_do', 'MucBoBanDo.vue']],
+    ['FormDong', ['src', 'components', 'ra_soat_ocr', 'FormDong.vue']],
+    ['OChonLuoi', ['src', 'components', 'ra_soat_ocr', 'OChonLuoi.vue']],
+    ['ChamAnh', ['src', 'components', 'tiep_nhan', 'ChamAnh.vue']],
+    ['huong_dan', ['src', 'pages', 'huong_dan.vue']],
+    ['nhap_don', ['src', 'pages', 'nhap_don.vue']],
+  ]
+  it('token đợt 7 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-bo-goc-2': '2px', '--gtdd-bo-goc-3': '3px', '--gtdd-bo-goc-4': '4px',
+      '--gtdd-bo-goc-7': '7px', '--gtdd-bo-goc-10': '10px', '--gtdd-bo-goc-16': '16px',
+      '--gtdd-bo-goc-tim': '19px', '--gtdd-bo-goc-tim-cham': '20px',
+      '--gtdd-bo-goc-vien': '999px', '--gtdd-bo-goc-vien-rong': '9999px',
+      '--gtdd-bo-goc-tron': '50%',
+      '--gtdd-chu-tren-mau': '#fff', '--gtdd-nen-giay': '#fff',
+      '--gtdd-nen-nhan-anh': 'rgb(0 0 0 / 0.6)', '--gtdd-nen-nhan-anh-mo': 'rgb(0 0 0 / .55)',
+      '--gtdd-nen-nhan-ban-do': 'rgba(0,0,0,.62)', '--gtdd-vach-keo-ban-do': '#fff',
+      '--gtdd-nen-khung-quay': '#000', '--gtdd-vien-nam-chep': '#fff',
+      '--gtdd-anh-vien-cham': '#fff', '--gtdd-anh-bong-cham': '0 1px 4px rgba(0, 0, 0, .35)',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('không còn bo góc literal (trừ 0) ở các file đợt 7 và ban-do.css ngoài phần in', () => {
+    for (const [ten, phan] of tepBoGoc) {
+      expect(doc(...phan), ten).not.toMatch(/border-radius: (?!0[; }!])\d/)
+    }
+    const ngoaiIn = banDoCss.split('/* In tờ')[0]!
+    expect(ngoaiIn).not.toMatch(/border-radius: (?!0[; }!])\d/)
+    expect(ngoaiIn.match(/border-radius: var\(--gtdd-bo-goc-tron\);/g)).toHaveLength(3)
+    expect(ngoaiIn.match(/border-radius: var\(--gtdd-bo-goc-tim\);/g)).toHaveLength(2)
+    expect(ngoaiIn.match(/border-radius: var\(--gtdd-bo-goc-tim-cham\);/g)).toHaveLength(2)
+    const cot = doc('src', 'components', 'chung', 'CotTheoNgay.vue')
+    expect(cot.match(/border-radius: var\(--gtdd-bo-goc-vien\);/g)).toHaveLength(2)
+    const nhapDon = doc('src', 'pages', 'nhap_don.vue')
+    expect(nhapDon).toContain('border-radius: var(--gtdd-bo-goc-7) var(--gtdd-bo-goc-7) 0 0 !important;')
+  })
+
+  it('màu trắng/đen/mờ đã qua token, không còn literal ngoài phần in/canvas', () => {
+    const tepMau: [string, string[]][] = [
+      ...tepBoGoc.filter(([ten]) => ['TheThua', 'MucDon', 'MucHoSo', 'ChamAnh', 'nhap_don'].includes(ten)),
+      ['MucTripod', ['src', 'components', 'chup', 'MucTripod.vue']],
+      ['KhungKy', ['src', 'components', 'nhap_don', 'KhungKy.vue']],
+      ['LuoiHoSo', ['src', 'components', 'ra_soat_ocr', 'LuoiHoSo.vue']],
+      ['TiepNhanTrungTam', ['src', 'components', 'tiep_nhan', 'TiepNhanTrungTam.vue']],
+    ]
+    for (const [ten, phan] of tepMau) {
+      const ma = doc(...phan)
+      expect(ma, ten).not.toContain('#fff')
+      expect(ma, ten).not.toContain('#000')
+      expect(ma, ten).not.toContain('rgb(0 0 0')
+      expect(ma, ten).not.toContain('rgba(0, 0, 0')
+    }
+    const ngoaiIn = banDoCss.split('/* In tờ')[0]!
+    expect(ngoaiIn).not.toContain('#fff')
+    expect(ngoaiIn).not.toContain('rgba(0,0,0,.62)')
+    expect(ngoaiIn.match(/var\(--gtdd-chu-tren-mau\)/g)).toHaveLength(3)
+    expect(ngoaiIn).toContain('background: var(--gtdd-nen-nhan-ban-do);')
+    expect(ngoaiIn).toContain('background: var(--gtdd-vach-keo-ban-do);')
+    // nền giấy luôn trắng: ký toàn màn / xem chữ ký / khung ký / xem PDF
+    for (const phan of [
+      ['src', 'components', 'chup', 'KyToanMan.vue'],
+      ['src', 'components', 'chup', 'MucDon.vue'],
+      ['src', 'components', 'nhap_don', 'KhungKy.vue'],
+      ['src', 'pages', 'nhap_don.vue'],
+    ]) expect(doc(...phan)).toContain('background: var(--gtdd-nen-giay);')
+    const chamAnh = doc('src', 'components', 'tiep_nhan', 'ChamAnh.vue')
+    expect(chamAnh).toContain('border: 2px solid var(--gtdd-anh-vien-cham); box-shadow: var(--gtdd-anh-bong-cham);')
+  })
+})
+
+// Lát tiếp #1049 đợt 8 (25/12/2026): bo góc/màu/bóng qua lớp tiện ích Tailwind trong template
+// (rounded-sm/md/xl, bg/text/ring-neutral-*, bg/text-white, shadow-md) còn là thang mặc định
+// của Tailwind — ánh xạ thang đó ở @theme inline trong main.css sang token --gtdd-* đúng giá
+// trị cũ, giữ nguyên tên lớp (lớp arbitrary rounded-[var(--gtdd-…)] xếp trước lớp đặt tên cùng
+// họ nên chỗ ghi đè nội bộ Nuxt UI có thể thua và đổi hình). rounded trần (0.25rem cứng) đổi
+// sang rounded-sm; rounded-full/rounded-none không qua thang theme, giữ nguyên.
+describe('thang Tailwind theo token @theme (#1049 đợt 8)', () => {
+  it('token đợt 8 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-bo-goc-24': '24px', '--gtdd-bo-goc-32': '32px',
+      '--gtdd-trang': '#fff', '--gtdd-den': '#000',
+      '--gtdd-xam-100': 'oklch(97% 0 none)', '--gtdd-xam-200': 'oklch(92.2% 0 none)',
+      '--gtdd-xam-400': 'oklch(70.8% 0 none)', '--gtdd-xam-700': 'oklch(37.1% 0 none)',
+      '--gtdd-xam-800': 'oklch(26.9% 0 none)', '--gtdd-xam-900': 'oklch(20.5% 0 none)',
+      '--gtdd-xam-950': 'oklch(14.5% 0 none)',
+      '--gtdd-bong-md': '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('@theme inline ánh xạ đủ thang bo góc/màu/bóng sang token --gtdd-*', () => {
+    expect(mainCss).toContain('@theme inline {')
+    for (const anhXa of [
+      '--radius-xs: var(--gtdd-bo-goc-2);', '--radius-sm: var(--gtdd-bo-goc-4);',
+      '--radius-md: var(--gtdd-bo-goc-nho);', '--radius-lg: var(--gtdd-bo-goc);',
+      '--radius-xl: var(--gtdd-bo-goc-lon);', '--radius-2xl: var(--gtdd-bo-goc-16);',
+      '--radius-3xl: var(--gtdd-bo-goc-24);', '--radius-4xl: var(--gtdd-bo-goc-32);',
+      '--color-white: var(--gtdd-trang);', '--color-black: var(--gtdd-den);',
+      '--color-neutral-100: var(--gtdd-xam-100);', '--color-neutral-200: var(--gtdd-xam-200);',
+      '--color-neutral-400: var(--gtdd-xam-400);', '--color-neutral-700: var(--gtdd-xam-700);',
+      '--color-neutral-800: var(--gtdd-xam-800);', '--color-neutral-900: var(--gtdd-xam-900);',
+      '--color-neutral-950: var(--gtdd-xam-950);', '--shadow-md: var(--gtdd-bong-md);',
+    ]) expect(mainCss).toContain(anhXa)
+  })
+
+  it('không còn rounded trần; lớp bo góc/màu Tailwind trong src đúng số hiện tại', () => {
+    // Ba chỗ từng dùng rounded trần nay qua rounded-sm (token --gtdd-bo-goc-4)
+    expect(doc('src', 'components', 'chup', 'MucHoSo.vue')).toContain('rounded-sm object-cover')
+    expect(doc('src', 'components', 'quan_tri_trung_tam', 'MucThietBi.vue')).toContain('class="rounded-sm bg-[var(--gtdd-nen-phu)]')
+    expect(doc('src', 'components', 'tiep_nhan', 'TiepNhanTrungTam.vue')).toContain('rounded-sm bg-[var(--ui-bg-muted)]')
+    // Tooltip biểu đồ + chấm máy thợ tắt là nơi dùng thang neutral/trắng/bóng đã ánh xạ
+    const bieuDo = doc('src', 'components', 'chung', 'BieuDo.vue')
+    expect(bieuDo).toContain('bg-white text-neutral-900 ring ring-neutral-200 shadow-md dark:bg-neutral-800')
+    expect(doc('src', 'components', 'chung', 'HuyHieuMuc.vue')).toContain("'bg-neutral-400'")
+  })
+})
+
+// Lát tiếp #1049 đợt 9 (25/12/2026): màu/bóng literal còn lại ở khe chủ đề Nuxt UI trong
+// vite.config.ts (thẻ thông báo nổi toast + gợi ý nổi tooltip: hex kèm biến thể dark:,
+// bóng arbitrary) — sang token --gtdd-* hai bản sáng/tối đúng giá trị cũ (nền toast tối
+// --gtdd-toast, viền/nút × --gtdd-toast-vien/-dong, chữ --gtdd-chu/-bieu-tuong, nền/chữ
+// tooltip --gtdd-nhan-noi/-chu-nhan-noi, bóng --gtdd-bong-toast qua shadow-toast ở
+// @theme). Bo góc rounded-xl/md của hai khe đã qua thang @theme từ đợt 8, giữ nguyên tên
+// lớp; rounded-full nút bấm không qua thang theme, giữ nguyên.
+describe('khe chủ đề toast/tooltip theo token (#1049 đợt 9)', () => {
+  const viteConfig = doc('vite.config.ts')
+
+  it('token đợt 9 khai đúng giá trị cũ ở cả sáng lẫn tối', () => {
+    const sang: Record<string, string> = {
+      '--gtdd-chu-nhan-noi': '#fff', '--gtdd-toast-vien': '#ececec',
+      '--gtdd-toast-dong': '#b4b4b4', '--gtdd-bong-toast': '0 4px 12px rgba(0,0,0,.1)',
+    }
+    const toi: Record<string, string> = {
+      '--gtdd-chu-nhan-noi': '#0d0d0d', '--gtdd-toast-vien': '#424242',
+      '--gtdd-toast-dong': '#8a8a8a',
+    }
+    for (const [ten, giaTri] of Object.entries(sang)) expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+    const khoiToi = mainCss.split('\n.dark {')[1] ?? ''
+    for (const [ten, giaTri] of Object.entries(toi)) expect(khoiToi, ten).toContain(`${ten}: ${giaTri};`)
+    expect(mainCss).toContain('--shadow-toast: var(--gtdd-bong-toast);')
+  })
+
+  it('vite.config.ts không còn hex/bóng arbitrary, khe toast/tooltip qua token', () => {
+    expect(viteConfig).not.toMatch(/\[(#[0-9a-fA-F]{3,8}|0_4px_12px)/)
+    for (const lop of [
+      'dark:bg-[var(--gtdd-toast)]', 'ring-[color:var(--gtdd-toast-vien)]', 'shadow-toast',
+      'text-[var(--gtdd-chu)]', 'text-[var(--gtdd-bieu-tuong)]',
+      'text-[var(--gtdd-toast-dong)] hover:text-[var(--gtdd-chu)]',
+      'bg-[var(--gtdd-nhan-noi)] text-[var(--gtdd-chu-nhan-noi)]',
+    ]) expect(viteConfig).toContain(lop)
+    // bo góc hai khe qua thang @theme đợt 8, giữ nguyên tên lớp
+    expect(viteConfig).toContain('rounded-xl shadow-toast')
+    expect(viteConfig).toContain('ring-0 rounded-md')
+  })
+})
+
+// Lát tiếp #1049 đợt 10 (25/12/2026): kích thước arbitrary còn lại của KhungCho.vue
+// (ô lọc co giãn min-w-[12rem], khung chia hai khối h-[60vh] min-h-[320px]) sang token
+// --gtdd-khung-cho-* đúng giá trị cũ, một giá trị cho cả hai chế độ; tỉ lệ cột
+// md:grid-cols-[2fr_3fr] là tỉ lệ bố cục, không phải kích thước, giữ nguyên.
+describe('khung chờ theo token kích thước (#1049 đợt 10)', () => {
+  const khungCho = doc('src', 'components', 'chung', 'KhungCho.vue')
+
+  it('token đợt 10 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khung-cho-loc-rong-toi-thieu': '12rem',
+      '--gtdd-khung-cho-chia-cao': '60vh',
+      '--gtdd-khung-cho-chia-cao-toi-thieu': '320px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('KhungCho không còn kích thước arbitrary, qua token đợt 10', () => {
+    expect(khungCho).not.toMatch(/\[(12rem|60vh|320px)\]/)
+    for (const lop of [
+      'min-w-[var(--gtdd-khung-cho-loc-rong-toi-thieu)]',
+      'h-[var(--gtdd-khung-cho-chia-cao)]',
+      'min-h-[var(--gtdd-khung-cho-chia-cao-toi-thieu)]',
+      'md:grid-cols-[2fr_3fr]',
+    ]) expect(khungCho).toContain(lop)
+  })
+})

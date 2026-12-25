@@ -69,6 +69,15 @@ TU_KHOA = {
     # người dùng/quyền/thiết bị kiểm ở test danh tính + ma trận phân quyền +
     # phiên điện thoại (đợt 100 #1045)
     "quan_tri_nguoi": ["danh_tinh", "ma_tran_phan_quyen", "phien_dien_thoai"],
+    # tim: glob test_*tim*.py khớp test tìm + cửa Rust, nhưng kiem_trung
+    # gọi helper nội bộ của tim nên kiểm thêm test kiểm trùng (đợt 106 #1045)
+    "tim": ["tim", "kiem_trung"],
+    # lich_su_doc: glob test_*lich_su_doc*.py không khớp file nào — đọc lịch sử
+    # từng ô kiểm ở test lịch sử API (đợt 107 #1045)
+    "lich_su_doc": ["lich_su_api"],
+    # kho_tep: glob test_*kho_tep*.py không khớp file nào — kho tệp kiểm ở
+    # test kho Drive (nhập/mở/tải về/dấu) + gói ZIP (CRC32 lưu đệm, đợt 108 #1045)
+    "kho_tep": ["kho_drive", "goi_zip"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
@@ -189,8 +198,10 @@ def chon(files):
                 pytest.add("tests/test_cho_canh_treo.py")
             elif f == "tests/may_chu_trung_tam/http_that.py":
                 # hạ tầng HTTP thật dùng chung của bộ test máy chủ: nhóm parity cửa
-                # chạy qua nó nhiều nhất; Kiểm tổng trước deploy vẫn là cổng cuối
+                # chạy qua nó nhiều nhất + test khóa retry/cổng flake socket;
+                # Kiểm tổng trước deploy vẫn là cổng cuối
                 pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py")
+                pytest.add("tests/test_gioi_han_keepalive.py")
             elif f.startswith("tests/may_chu_trung_tam/do_") and f.endswith(".py"):
                 # script đo tay so hai bản, không test nào import, Kiểm tổng cũng
                 # không chạy chúng: không ánh xạ test (sửa keep-alive Kiểm #723)

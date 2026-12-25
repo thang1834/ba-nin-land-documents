@@ -673,7 +673,7 @@ const mucDong = (d: DongBang) => {
 .rs-luoi--keo-vung, .rs-luoi--keo-vung :deep(*) { user-select: none; }
 /* ô vuông kéo để chép (fill handle của Excel) ở góc phải dưới ô đang gõ */
 .rs-luoi .rs-nam { position: absolute; right: -4px; bottom: -4px; z-index: 3; box-sizing: border-box; width: 9px; height: 9px;
-  border: 1.5px solid #fff; background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }
+  border: 1.5px solid var(--gtdd-vien-nam-chep); background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }
 .rs-luoi--dien, .rs-luoi--dien :deep(*) { cursor: crosshair !important; user-select: none; }
 /* kiểu Dọc: cột tên (cột Excel) ghim trái, đầu cột dòng hồ sơ ghim trên; dòng hồ sơ đang chọn tô xanh cả cột */
 .rs-luoi--doc .rs-ten { position: sticky; left: 0; z-index: 4; padding: 0 6px; background: var(--gtdd-nen-phu); font-weight: 500; font-size: 12px;

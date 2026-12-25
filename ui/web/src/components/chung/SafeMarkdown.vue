@@ -35,7 +35,7 @@ function bam(e: MouseEvent) {
 .gtdd-markdown :deep(ol) { list-style: decimal; padding-left: 1.4em; margin: 0.4em 0; }
 .gtdd-markdown :deep(li) { margin: 0.15em 0; }
 .gtdd-markdown :deep(code) { background: var(--gtdd-nen-phu); border-radius: var(--gtdd-bo-goc-nho); padding: 0 4px; font-size: 0.92em; }
-.gtdd-markdown :deep(pre) { background: var(--gtdd-nen-phu); border-radius: 10px; padding: 10px 12px; overflow-x: auto; margin: 0.6em 0; }
+.gtdd-markdown :deep(pre) { background: var(--gtdd-nen-phu); border-radius: var(--gtdd-bo-goc-10); padding: 10px 12px; overflow-x: auto; margin: 0.6em 0; }
 .gtdd-markdown :deep(pre code) { background: none; padding: 0; }
 .gtdd-markdown :deep(a) { text-decoration: underline; }
 .gtdd-markdown :deep(hr) { border: 0; border-top: 1px solid var(--gtdd-vien); margin: 1em 0; }
@@ -44,5 +44,5 @@ function bam(e: MouseEvent) {
 .gtdd-markdown :deep(table) { border-collapse: collapse; font-size: 14px; }
 .gtdd-markdown :deep(th), .gtdd-markdown :deep(td) { border: 1px solid var(--gtdd-vien); padding: 4px 8px; text-align: left; vertical-align: top; }
 .gtdd-markdown :deep(th) { background: var(--gtdd-nen-phu); font-weight: 500; }
-.gtdd-markdown :deep(mark) { background: var(--gtdd-nen-danh-dau); color: inherit; border-radius: 3px; }
+.gtdd-markdown :deep(mark) { background: var(--gtdd-nen-danh-dau); color: inherit; border-radius: var(--gtdd-bo-goc-3); }
 </style>

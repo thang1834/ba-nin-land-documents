@@ -15,6 +15,9 @@
 // lát hộp Xóa dòng lưới Rà soát OCR (khóa xd.*);
 // lát hộp Ghép điện thoại dùng chung (khóa gd.*);
 // lát hộp Thêm xã / phường Quản trị địa bàn (khóa tdb.*).
+// lát mục Thiết bị Quản trị trung tâm (khóa qttb.*);
+// lát thanh trạng thái Rà soát OCR (khóa rstt.*);
+// lát chip vấn đề / đã làm / cùng làm Rà soát OCR (khóa cvd.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -411,6 +414,37 @@ const CHU_VI = {
   'tdb.ma_dvhc': 'Mã đơn vị hành chính',
   'tdb.ma_dvhc_ph': '5 chữ số',
   'tdb.luu': 'Lưu',
+  // mục Thiết bị (components/quan_tri_trung_tam/MucThietBi.vue — #1046); lỗi/kết quả máy chủ trả (tt.loi, tt.xong) và cột Gmail giữ nguyên
+  'qttb.cot_may': 'Máy',
+  'qttb.cot_loai': 'Loại',
+  'qttb.cot_ban_app': 'Bản app',
+  'qttb.cot_dung_cuoi': 'Dùng cuối',
+  'qttb.thu_hoi': 'Thu hồi',
+  'qttb.da_chep_ma': 'Đã chép mã.',
+  'qttb.aria_thiet_bi': 'Thiết bị',
+  'qttb.ma_cai': 'Mã cài máy thợ',
+  'qttb.chep': 'Chép',
+  'qttb.ma_cai_het_han': 'dùng một lần, hết hạn {gio}',
+  'qttb.so_may': 'số {id}',
+  'qttb.da_thu_hoi': 'Đã thu hồi',
+  'qttb.bam_lan_nua': 'Bấm lần nữa để thu hồi',
+  'qttb.aria_thu_hoi_may': 'Thu hồi máy {ten}',
+  'qttb.chua_co_may': 'Chưa có máy nào đăng nhập',
+  // thanh trạng thái Rà soát OCR (components/ra_soat_ocr/ThanhTrangThai.vue — #1046); số đếm tk.* giữ nguyên, chỉ tooltip/aria-label qua khóa
+  'rstt.xong_tooltip': 'Đã xong {xong}/{n} dòng (đã kiểm + loại bỏ)',
+  'rstt.xong_aria': 'Đã xong {xong}/{n}',
+  'rstt.da_kiem_tooltip': '{so} dòng đã kiểm',
+  'rstt.da_kiem_aria': '{so} đã kiểm',
+  'rstt.loai_bo_tooltip': '{so} dòng loại bỏ',
+  'rstt.loai_bo_aria': '{so} loại bỏ',
+  'rstt.chua_kiem_tooltip': '{so} dòng chưa kiểm',
+  'rstt.chua_kiem_aria': '{so} chưa kiểm',
+  // chip vấn đề Rà soát OCR (components/ra_soat_ocr/ChipVanDe.vue — #1046); nội dung issues/daLam/tên người giữ nguyên, chỉ nhãn khung qua khóa
+  'cvd.da_lam': 'Hồ sơ đã làm',
+  'cvd.van_de': '{so} vấn đề',
+  'cvd.van_de_aria': '{so} vấn đề: {ds}',
+  'cvd.cung_lam': '{ten} cũng đang mở hồ sơ này',
+  'cvd.cung_lam_tooltip': '{ten} cũng đang mở hồ sơ này — lưu trùng dòng thì người lưu sau phải xem lại',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -785,6 +819,34 @@ const CHU_EN: Record<KhoaChu, string> = {
   'tdb.ma_dvhc': 'Administrative unit code',
   'tdb.ma_dvhc_ph': '5 digits',
   'tdb.luu': 'Save',
+  'qttb.cot_may': 'Device',
+  'qttb.cot_loai': 'Type',
+  'qttb.cot_ban_app': 'App version',
+  'qttb.cot_dung_cuoi': 'Last used',
+  'qttb.thu_hoi': 'Revoke',
+  'qttb.da_chep_ma': 'Code copied.',
+  'qttb.aria_thiet_bi': 'Devices',
+  'qttb.ma_cai': 'Worker install code',
+  'qttb.chep': 'Copy',
+  'qttb.ma_cai_het_han': 'one-time use, expires {gio}',
+  'qttb.so_may': 'no. {id}',
+  'qttb.da_thu_hoi': 'Revoked',
+  'qttb.bam_lan_nua': 'Click again to revoke',
+  'qttb.aria_thu_hoi_may': 'Revoke device {ten}',
+  'qttb.chua_co_may': 'No device has signed in yet',
+  'rstt.xong_tooltip': 'Done {xong}/{n} rows (checked + removed)',
+  'rstt.xong_aria': 'Done {xong}/{n}',
+  'rstt.da_kiem_tooltip': '{so} rows checked',
+  'rstt.da_kiem_aria': '{so} checked',
+  'rstt.loai_bo_tooltip': '{so} rows removed',
+  'rstt.loai_bo_aria': '{so} removed',
+  'rstt.chua_kiem_tooltip': '{so} rows not checked yet',
+  'rstt.chua_kiem_aria': '{so} not checked yet',
+  'cvd.da_lam': 'Record already done',
+  'cvd.van_de': '{so} issues',
+  'cvd.van_de_aria': '{so} issues: {ds}',
+  'cvd.cung_lam': '{ten} also has this record open',
+  'cvd.cung_lam_tooltip': '{ten} also has this record open — if the same row is saved twice, whoever saves later must review it again',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

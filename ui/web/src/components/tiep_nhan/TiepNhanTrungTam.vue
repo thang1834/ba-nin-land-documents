@@ -704,7 +704,7 @@ const nhanTrang = computed(() => {
           <ChamAnh v-if="cheDo && trangXem && chuaChuyen && (cheDo === 'vung' ? urlAnh : anhChuaNan)" :key="`${cheDo}/${trangXem.id}`"
                    :src="(cheDo === 'vung' ? urlAnh : anhChuaNan)!" :kieu="cheDo" :goc-dau="trangXem.goc_hien" :dang="dangCham"
                    class="min-h-80 flex-1" @xong="xongCham" @thoi="cheDo = ''" />
-          <div v-else-if="!trangCt.length" class="flex min-h-80 flex-1 items-center justify-center rounded bg-[var(--ui-bg-muted)]">
+          <div v-else-if="!trangCt.length" class="flex min-h-80 flex-1 items-center justify-center rounded-sm bg-[var(--ui-bg-muted)]">
             <span class="text-sm text-muted">Hồ sơ chưa có trang nào</span>
           </div>
           <!-- 19/11/2026: khung ảnh của Rà soát OCR (ImageViewer) — nút GCN / GT, ◀ trang ▶, lăn chuột phóng quanh con trỏ, kéo di, Space vừa
@@ -823,7 +823,7 @@ const nhanTrang = computed(() => {
 .tn-dai__o { position: relative; flex: none; width: 56px; height: 72px; overflow: hidden; border: 2px solid transparent; border-radius: var(--gtdd-bo-goc-nho);
   background: var(--ui-bg-muted); }
 .tn-dai__o img { width: 100%; height: 100%; object-fit: cover; }
-.tn-dai__o span { position: absolute; inset: auto 0 0; padding: 1px 0; background: rgb(0 0 0 / .55); color: #fff; font-size: 12px; text-align: center; }
+.tn-dai__o span { position: absolute; inset: auto 0 0; padding: 1px 0; background: var(--gtdd-nen-nhan-anh-mo); color: var(--gtdd-chu-tren-mau); font-size: 12px; text-align: center; }
 .tn-dai__o.canh-bao { border-color: var(--gtdd-mau-canh-vang); }
 .tn-dai__o.chon { border-color: var(--gtdd-chinh); }
 </style>

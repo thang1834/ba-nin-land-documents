@@ -31,134 +31,134 @@ import openpyxl
 from sqlalchemy import select
 
 from trung_tam import bo_chay, dong_bo, lich_su, nhat_ky
-from trung_tam import mo_hinh as M
-from trung_tam import so_sach as SS
-from trung_tam import tep_dia_ban as TDB
-from trung_tam import theo_doi as TD
-from trung_tam import viec as V
+from trung_tam import mo_hinh as MODELS
+from trung_tam import so_sach as BOOKS
+from trung_tam import tep_dia_ban as LOCALITY_FILES
+from trung_tam import theo_doi as TRACKING
+from trung_tam import viec as JOBS
 from trung_tam.bo_chay import KhongChayDuoc
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import LoiApi
 
 LOAI_VIEC = 'buoc_2'
-HAN_SCRIPT = 1500
-SO_XUNG_DOT_GIU = 200
-nhat_ky_may = logging.getLogger('trung_tam.buoc_2')
+SCRIPT_TIMEOUT_SECONDS = 1500
+MAX_CONFLICT_ROWS_KEPT = 200
+logger = logging.getLogger('trung_tam.buoc_2')
 
 
-def duong_nguon(dot):
-    """Đường dẫn của danh sách phân loại phiên `dot` trong cây tệp của địa bàn."""
-    cfg, _, _ = SS.loi()
-    return f'dot/{dot}/phan_loai/{cfg.PHAN_LOAI_FILE}'
+def duong_nguon(batch):
+    """Đường dẫn của danh sách phân loại phiên `batch` trong cây tệp của địa bàn."""
+    config, _, _ = BOOKS.loi()
+    return f'dot/{batch}/phan_loai/{config.PHAN_LOAI_FILE}'
 
 
-def xep(phien, nguoi_tao_id, dia_ban_id, dot):
-    """Xếp việc Bước 2 cho phiên Bước 1 `dot` (đã có danh sách phân loại trong cây tệp) → (Viec, True khi vừa xếp). Phiên đã có việc
+def xep(session, creator_id, locality_id, batch):
+    """Xếp việc Bước 2 cho phiên Bước 1 `batch` (đã có danh sách phân loại trong cây tệp) → (Viec, True khi vừa xếp). Phiên đã có việc
     Bước 2 đang CHỜ → (việc đó, False): nó chưa đọc gì, lúc chạy sẽ đọc bản danh sách mới nhất. Việc của phiên đang CHẠY (có thể đã đọc
     bản cũ) hay việc của phiên khác thì vẫn xếp thêm — không khóa trùng: máy làm việc của máy chủ làm lần lượt, ap_tu_file không thêm
     một thửa hai lần."""
-    cho = phien.execute(select(M.Viec).where(M.Viec.dia_ban_id == dia_ban_id, M.Viec.loai == LOAI_VIEC, M.Viec.trang_thai == 'cho',
-                                             M.Viec.tham_so['dot'].astext == dot).order_by(M.Viec.id).limit(1)).scalar()
-    if cho is not None:
-        return cho, False
-    return V.tao(phien, nguoi_tao_id, dia_ban_id, LOAI_VIEC, {'dot': dot}), True
+    waiting = session.execute(select(MODELS.Viec).where(MODELS.Viec.dia_ban_id == locality_id, MODELS.Viec.loai == LOAI_VIEC, MODELS.Viec.trang_thai == 'cho',
+                                             MODELS.Viec.tham_so['dot'].astext == batch).order_by(MODELS.Viec.id).limit(1)).scalar()
+    if waiting is not None:
+        return waiting, False
+    return JOBS.tao(session, creator_id, locality_id, LOAI_VIEC, {'dot': batch}), True
 
 
 # ------------------------------------------------------------------------------------------------------------ vùng tạm + chạy script
-def dung_vung_tam(phien, kho, goc, dia_ban, dot):
-    """Dựng cây data/ của Bước 2 dưới `goc` → (file nguồn, file sổ, bản sổ lúc dựng {(tab, Mã tờ-thửa): dòng} | None khi chưa có sổ)."""
-    cfg, _, _ = SS.loi()
-    tep = TDB.mot(phien, dia_ban.id, duong_nguon(dot))
-    if tep is None:
+def _build_workspace(session, store, root, locality, batch):
+    """Dựng cây data/ của Bước 2 dưới `root` → (file nguồn, file sổ, bản sổ lúc dựng {(tab, Mã tờ-thửa): dòng} | None khi chưa có sổ)."""
+    config, _, _ = BOOKS.loi()
+    file_entry = LOCALITY_FILES.mot(session, locality.id, duong_nguon(batch))
+    if file_entry is None:
         raise KhongChayDuoc('Máy chủ không còn danh sách phân loại — chạy Bước 1 chế độ Phân loại rồi chạy lại.')
     try:
-        trong_kho = kho.mo(tep[1])
+        stored_path = store.mo(file_entry[1])
     except KhongCoTep:
         raise KhongChayDuoc('Máy chủ thiếu tệp danh sách phân loại — quản trị viên đưa file lên lại.') from None
-    dd = bo_chay.dung_dia_ban(phien, goc, dia_ban)
-    nguon = cfg.thu_muc_dot(dot, dot_dir=dd['DOT_DIR'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
-    nguon.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(trong_kho, nguon)
-    so = Path(dd['THEO_DOI_PATH'])
-    return nguon, so, TD.dung_file(phien, dia_ban.id, so)
+    dirs = bo_chay.dung_dia_ban(session, root, locality)
+    source = config.thu_muc_dot(batch, dot_dir=dirs['DOT_DIR'])['PHAN_LOAI'] / config.PHAN_LOAI_FILE
+    source.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(stored_path, source)
+    tracker_path = Path(dirs['THEO_DOI_PATH'])
+    return source, tracker_path, TRACKING.dung_file(session, locality.id, tracker_path)
 
 
-def chay_buoc_2(goc, ma_dia_ban, nguon):
+def chay_buoc_2(root, locality_code, source):
     """Chạy scripts/2_gcn_tracker.py trên vùng tạm → (mã thoát, toàn bộ chữ script in ra)."""
-    cfg, _, _ = SS.loi()
+    config, _, _ = BOOKS.loi()
     import lenh_rust                       # BANIN_LENH_RUST có buoc-2: lệnh Rust `banin buoc-2` (mặc định Python)
-    lenh = lenh_rust.lenh(bo_chay.GOC_DU_AN / 'scripts' / '2_gcn_tracker.py', ['--input', str(nguon)])
-    env = {**os.environ, cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local'}
+    command = lenh_rust.lenh(bo_chay.GOC_DU_AN / 'scripts' / '2_gcn_tracker.py', ['--input', str(source)])
+    env = {**os.environ, config.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': locality_code, 'PYTHONIOENCODING': 'utf-8', config.KHO_BACKEND_ENV: 'local'}
     try:
-        p = subprocess.run(lenh, env=env, cwd=str(bo_chay.GOC_DU_AN), capture_output=True, text=True, encoding='utf-8', errors='replace',
-                           timeout=HAN_SCRIPT)
-    except subprocess.TimeoutExpired as e:
-        return 124, (e.stdout or '') + f'\n✗ Bước 2 chạy quá {HAN_SCRIPT // 60} phút — đã dừng.'
-    return p.returncode, (p.stdout or '') + (p.stderr or '')
+        process = subprocess.run(command, env=env, cwd=str(bo_chay.GOC_DU_AN), capture_output=True, text=True, encoding='utf-8', errors='replace',
+                           timeout=SCRIPT_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired as error:
+        return 124, (error.stdout or '') + f'\n✗ Bước 2 chạy quá {SCRIPT_TIMEOUT_SECONDS // 60} phút — đã dừng.'
+    return process.returncode, (process.stdout or '') + (process.stderr or '')
 
 
-def doc_xung_dot(so):
-    """Sheet "Xung đột nguồn" của file sổ Bước 2 vừa ghi → {'tong', 'khong_con_trong_nguon', 'cot', 'dong'}: `dong` là SO_XUNG_DOT_GIU
+def doc_xung_dot(tracker_path):
+    """Sheet "Xung đột nguồn" của file sổ Bước 2 vừa ghi → {'tong', 'khong_con_trong_nguon', 'cot', 'dong'}: `dong` là MAX_CONFLICT_ROWS_KEPT
     dòng đầu, mỗi dòng theo thứ tự `cot` (CONFLICT_COLUMNS của Bước 2). Thửa không còn trong nguồn (thửa của phiên Bước 1 khác, thửa đã
     thu hồi…) đếm riêng — địa bàn chạy Bước 1 nhiều phiên thì phần lớn dòng là loại này."""
-    _, T = TD.loi()
-    kq = {'tong': 0, 'khong_con_trong_nguon': 0, 'cot': list(T.CONFLICT_COLUMNS), 'dong': []}
-    wb = openpyxl.load_workbook(so, read_only=True)
+    _, tracker = TRACKING.loi()
+    result = {'tong': 0, 'khong_con_trong_nguon': 0, 'cot': list(tracker.CONFLICT_COLUMNS), 'dong': []}
+    workbook = openpyxl.load_workbook(tracker_path, read_only=True)
     try:
-        if T.CONFLICT_SHEET not in wb.sheetnames:
-            return kq
-        for d in wb[T.CONFLICT_SHEET].iter_rows(min_row=2, max_col=len(T.CONFLICT_COLUMNS), values_only=True):
-            if not any(v not in (None, '') for v in d):
+        if tracker.CONFLICT_SHEET not in workbook.sheetnames:
+            return result
+        for row in workbook[tracker.CONFLICT_SHEET].iter_rows(min_row=2, max_col=len(tracker.CONFLICT_COLUMNS), values_only=True):
+            if not any(value not in (None, '') for value in row):
                 continue
-            kq['tong'] += 1
-            kq['khong_con_trong_nguon'] += d[1] == '(dòng)'
-            if len(kq['dong']) < SO_XUNG_DOT_GIU:
-                kq['dong'].append(['' if v is None else str(v) for v in d])
+            result['tong'] += 1
+            result['khong_con_trong_nguon'] += row[1] == '(dòng)'
+            if len(result['dong']) < MAX_CONFLICT_ROWS_KEPT:
+                result['dong'].append(['' if value is None else str(value) for value in row])
     finally:
-        wb.close()
-    return kq
+        workbook.close()
+    return result
 
 
 # ------------------------------------------------------------------------------------------------------------ làm một việc
-def lam(nha_may, kho, viec_id, lan_nhan, chay=None):
-    """Thực hiện việc `buoc_2` đã nhận (đúng lần nhận `lan_nhan`): dựng vùng tạm → chạy Bước 2 → đưa thửa mới + ô vừa điền vào CSDL →
+def lam(session_factory, store, job_id, claim, run_step=None):
+    """Thực hiện việc `buoc_2` đã nhận (đúng lần nhận `claim`): dựng vùng tạm → chạy Bước 2 → đưa thửa mới + ô vừa điền vào CSDL →
     báo xong; hỏng thì báo lỗi kèm câu cho người dùng. Vùng tạm xóa khi xong. → 'xong' | 'loi'."""
-    chay = chay or chay_buoc_2
-    _, T = TD.loi()
-    with tempfile.TemporaryDirectory(prefix='banin_buoc2_') as tam:
-        goc = Path(tam)
+    run_step = run_step or chay_buoc_2
+    _, tracker = TRACKING.loi()
+    with tempfile.TemporaryDirectory(prefix='banin_buoc2_') as temp_dir:
+        root = Path(temp_dir)
         try:
-            with nha_may() as p:
-                v = p.get(M.Viec, viec_id)
-                dia_ban = p.get(M.DiaBan, v.dia_ban_id)
-                dot, ma_dia_ban, dia_ban_id, nguoi_xep = (v.tham_so or {}).get('dot') or '', dia_ban.ma, dia_ban.id, v.nguoi_tao_id
-                nguon, so, so_truoc = dung_vung_tam(p, kho, goc, dia_ban, dot)
-                p.rollback()
-            ma, log = chay(goc, ma_dia_ban, nguon)
-            log_sach = (log or '').replace(str(goc), '')[-6000:]
-            if ma != 0:
-                raise KhongChayDuoc(bo_chay.cau_loi(log, goc, 'Bước 2'), log_sach)
-            if not so.is_file():
-                raise KhongChayDuoc('Bước 2 chạy xong nhưng không thấy sổ theo dõi — báo quản trị viên xem nhật ký của việc.', log_sach)
-            xung_dot = doc_xung_dot(so)
-            with nha_may.begin() as p:
-                TD.khoa_ghi_so(p, dia_ban_id)                       # Bước 5 / ghi sổ nền ở làn kia có thể đang ghi cùng sổ
-                lich_su.dat_viec(p, nguoi_xep, bo_them=True)         # thửa thêm hàng loạt: không ghi từng dòng thêm vào lịch sử
-                kq = TD.ap_tu_file(p, dia_ban_id, so, so_truoc or {}, chi_cot=T.COT_DIEN)
-                lich_su.dat(p, bo_them=False)
-                tom_tat = {**kq, 'buoc_2': dot, 'so_moi': so_truoc is None, 'xung_dot': xung_dot['tong']}
-                if kq['sua'] or kq['them']:
-                    nhat_ky.ghi(p, None, 'cap_nhat', 'theo_doi', dia_ban_id, sau=tom_tat, dia_ban_id=dia_ban_id)
-                    dong_bo.phat(p, 'sua', 'theo_doi', dia_ban_id, dia_ban_id, tom_tat)
-                V.xong(p, None, viec_id, lan_nhan, {'so_theo_doi': {**kq, 'so_moi': so_truoc is None}, 'xung_dot': xung_dot, 'nhat_ky': log_sach})
+            with session_factory() as session:
+                job = session.get(MODELS.Viec, job_id)
+                locality = session.get(MODELS.DiaBan, job.dia_ban_id)
+                batch, locality_code, locality_id, creator_id = (job.tham_so or {}).get('dot') or '', locality.ma, locality.id, job.nguoi_tao_id
+                source, tracker_path, tracker_before = _build_workspace(session, store, root, locality, batch)
+                session.rollback()
+            exit_code, log = run_step(root, locality_code, source)
+            clean_log = (log or '').replace(str(root), '')[-6000:]
+            if exit_code != 0:
+                raise KhongChayDuoc(bo_chay.cau_loi(log, root, 'Bước 2'), clean_log)
+            if not tracker_path.is_file():
+                raise KhongChayDuoc('Bước 2 chạy xong nhưng không thấy sổ theo dõi — báo quản trị viên xem nhật ký của việc.', clean_log)
+            conflicts = doc_xung_dot(tracker_path)
+            with session_factory.begin() as session:
+                TRACKING.khoa_ghi_so(session, locality_id)                       # Bước 5 / ghi sổ nền ở làn kia có thể đang ghi cùng sổ
+                lich_su.dat_viec(session, creator_id, bo_them=True)         # thửa thêm hàng loạt: không ghi từng dòng thêm vào lịch sử
+                result = TRACKING.ap_tu_file(session, locality_id, tracker_path, tracker_before or {}, chi_cot=tracker.COT_DIEN)
+                lich_su.dat(session, bo_them=False)
+                summary = {**result, 'buoc_2': batch, 'so_moi': tracker_before is None, 'xung_dot': conflicts['tong']}
+                if result['sua'] or result['them']:
+                    nhat_ky.ghi(session, None, 'cap_nhat', 'theo_doi', locality_id, sau=summary, dia_ban_id=locality_id)
+                    dong_bo.phat(session, 'sua', 'theo_doi', locality_id, locality_id, summary)
+                JOBS.xong(session, None, job_id, claim, {'so_theo_doi': {**result, 'so_moi': tracker_before is None}, 'xung_dot': conflicts, 'nhat_ky': clean_log})
             return 'xong'
-        except KhongChayDuoc as e:
-            cau, log_loi = str(e), e.nhat_ky
+        except KhongChayDuoc as error:
+            message, error_log = str(error), error.nhat_ky
         except LoiApi:
             raise                                                 # mất việc (đã hủy / máy khác nhận): không ghi gì thêm
         except Exception:                                         # noqa: BLE001 — lỗi không lường: việc không được treo ở "đang làm"
-            nhat_ky_may.exception('lỗi khi làm việc buoc_2 %s', viec_id)
-            cau, log_loi = 'Máy chủ gặp lỗi khi chạy Bước 2 — báo quản trị viên.', ''
-        with nha_may.begin() as p:
-            V.bao_loi(p, None, viec_id, lan_nhan, cau, ket_qua={'nhat_ky': log_loi} if log_loi else None)
+            logger.exception('lỗi khi làm việc buoc_2 %s', job_id)
+            message, error_log = 'Máy chủ gặp lỗi khi chạy Bước 2 — báo quản trị viên.', ''
+        with session_factory.begin() as session:
+            JOBS.bao_loi(session, None, job_id, claim, message, ket_qua={'nhat_ky': error_log} if error_log else None)
         return 'loi'
