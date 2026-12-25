@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 11 (#1046, 25/12/2026): phím/lệnh Rà soát
+  OCR (`phim-ra-soat.ts` — hộp Phím tắt `?`/Ctrl K)
+  qua 43 khóa `rsph.*` vi/en; tiếng Việt giữ
+  nguyên từng chữ, tên trạng thái `TRANG_THAI` và
+  phím tắt giữ nguyên. README giữ 5357 (Vitest không
+  đếm). #1046 giữ mở (LuoiHoSo.vue/FormDong.vue còn
+  chuỗi cứng).
+
 - Tên tiếng Anh đợt 111 (#1045, 25/12/2026):
   `trung_tam/viec_ton.py` — 8 alias import nội bộ sang
   tiếng Anh (`RUNNER`/`WORKER`/`MODELS`/`REVIEW`/
