@@ -30,8 +30,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `so *`, khẳng định Python vẫn trả lời, thân SSE
   trùng nguyên văn kỳ vọng và bộ đếm tăng khớp nguồn
   `kiem_soat` với 0 lệch/5xx. Số test README
-  5352→5354 (sau gộp main 9ff7e90; collect-only
-  thật của main là 5352). Không bật tuyến
+  5353→5355 (sau gộp main 9ff7e90). Không bật tuyến
   production, không deploy; #1073 giữ mở.
 - i18n đợt 9 (#1046, 25/12/2026): bảng tổng hợp
   theo thôn của trang Sổ theo dõi
