@@ -21,6 +21,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 import { CHE_DO_XUAT, HELP_CHE_DO_XUAT, HELP_PHAM_VI, ngayVn, NHAN_PHAM_VI, PHAM_VI, XUAT_HO_SO } from '../chay_buoc/bao-cao'
 import type { Cot } from '../chung/bang'
 import { chuCaXa, chuThon, chuThonNho } from '../chung/cap-don-vi'
@@ -40,10 +41,14 @@ const mo = defineModel<boolean>('open', { required: true })
 const tach = ref(false)
 const phamVi = ref('chua-ban-giao')
 const xuatHoSo = ref('khong')
-const cheDoXuat = computed({ get: () => CHE_DO_XUAT[tach.value ? 1 : 0]!, set: (x: string) => { tach.value = x.startsWith('Tách') } })
+// giá trị chọn là mã (dat-chuan/tach), không phải nhãn — nhãn đổi theo ngôn ngữ (#1046); gửi máy chủ vẫn là tach_chua_dat
+const cheDoXuat = computed({ get: () => (tach.value ? 'tach' : 'dat-chuan'), set: (x: string) => { tach.value = x === 'tach' } })
+const dsCheDoXuat = computed(() => CHE_DO_XUAT.map(c => ({ label: chu(c.label), value: c.value })))
+const dsPhamVi = computed(() => PHAM_VI.map(c => ({ label: chu(c.label), value: c.value })))
+const dsXuatHoSo = computed(() => XUAT_HO_SO.map(c => ({ label: chu(c.label), value: c.value })))
 // ---- (cả xã): gom các thôn đã OCR xong vào một báo cáo (17/11/2026)
 const caXaChu = computed(() => `(${chuCaXa(capXaDangChon())})`)       // "(cả xã)" / "(cả phường)" (28/11/2026)
-const CUA = computed(() => [{ label: 'Phiên này', value: 'phien' }, { label: caXaChu.value, value: 'ca_xa' }])
+const CUA = computed(() => [{ label: chu('rsbc.phien_nay'), value: 'phien' }, { label: caXaChu.value, value: 'ca_xa' }])
 const cua = ref<'phien' | 'ca_xa'>('phien')
 const caXa = computed(() => cua.value === 'ca_xa')
 const gom = ref<BaoCaoGom | null>(null)
@@ -110,7 +115,7 @@ async function nap() {
     }
     loi.value = ''
   } catch (e) {
-    if (l === luot) loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách báo cáo.'
+    if (l === luot) loi.value = e instanceof LoiApi ? e.loi : chu('rsbc.loi_doc_ds')
   } finally {
     if (l === luot) dangTai.value = false
   }
@@ -130,7 +135,7 @@ async function theoDoi(v: ViecTt) {
   } catch (e) {
     if (l !== luot) return
     viec.value = null
-    loiViec.value = e instanceof LoiApi ? e.loi : 'Không hỏi được tiến độ xuất báo cáo — thử lại.'
+    loiViec.value = e instanceof LoiApi ? e.loi : chu('rsbc.loi_tien_do')
   }
 }
 // (cả xã) mà chỉ ra một phiên (một thôn, không kèm đơn): báo cáo là của riêng phiên đó — bảng Báo cáo đã xuất liệt kê báo cáo của nó
@@ -200,39 +205,39 @@ const taiHoSo = useHanhDong(async (bc: BaoCaoTt) => {
   try {
     const v = await veTaiHoSo(bc.id)
     moLienKetTai(v.url, v.ten)
-    const [cau, giay] = cauDangTai(v.ten, v.co, 'nút Hồ sơ')
+    const [cau, giay] = cauDangTai(v.ten, v.co, chu('rsbc.nut_ho_so'))
     thongBao(cau, 'success', giay)
   } finally {
     dangTaiVe.value = null
   }
 })
 
-const COT: Cot<BaoCaoTt>[] = [
-  { khoa: 'ten', nhan: 'Báo cáo', lop: 'whitespace-normal' },
-  { khoa: 'tao_luc', nhan: 'Xuất lúc', giaTri: b => gioMay(b.tao_luc) },
-  { khoa: 'so_ho_so', nhan: 'Hồ sơ', so: true },
-  { khoa: 'ban_giao', nhan: 'Bàn giao', giaTri: b => b.ban_giao?.ngay ?? '' },
+const COT = computed<Cot<BaoCaoTt>[]>(() => [
+  { khoa: 'ten', nhan: chu('rsbc.cot_bao_cao'), lop: 'whitespace-normal' },
+  { khoa: 'tao_luc', nhan: chu('rsbc.cot_xuat_luc'), giaTri: b => gioMay(b.tao_luc) },
+  { khoa: 'so_ho_so', nhan: chu('rsbc.cot_ho_so'), so: true },
+  { khoa: 'ban_giao', nhan: chu('rsbc.cot_ban_giao'), giaTri: b => b.ban_giao?.ngay ?? '' },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
-]
+])
 
-const COT_HS: Cot<HoSoBg>[] = [
-  { khoa: 'ma', nhan: 'Mã hồ sơ' },
-  { khoa: 'so_dong', nhan: 'Dòng', giaTri: cauDongHoSo },
-  { khoa: 'tinh_trang', nhan: 'Bàn giao', loc: 'chon', giaTri: h => NHAN_TINH_TRANG[h.tinh_trang] },
-  { khoa: 'ngay', nhan: 'Ngày bàn giao', giaTri: ngayBanGiao },
-  { khoa: 'bao_cao', nhan: 'Báo cáo', lop: 'whitespace-normal' },
-  { khoa: 'ghi_chu', nhan: 'Ghi chú', lop: 'whitespace-normal' },
-]
+const COT_HS = computed<Cot<HoSoBg>[]>(() => [
+  { khoa: 'ma', nhan: chu('rsbc.cot_ma_ho_so') },
+  { khoa: 'so_dong', nhan: chu('rsbc.cot_dong'), giaTri: cauDongHoSo },
+  { khoa: 'tinh_trang', nhan: chu('rsbc.cot_ban_giao'), loc: 'chon', giaTri: h => chu(NHAN_TINH_TRANG[h.tinh_trang]) },
+  { khoa: 'ngay', nhan: chu('rsbc.cot_ngay_ban_giao'), giaTri: ngayBanGiao },
+  { khoa: 'bao_cao', nhan: chu('rsbc.cot_bao_cao'), lop: 'whitespace-normal' },
+  { khoa: 'ghi_chu', nhan: chu('rsbc.cot_ghi_chu'), lop: 'whitespace-normal' },
+])
 // chữ thôn theo cấp địa bàn: 'Thôn' / 'TDP' (27/11/2026)
 const chuT = computed(() => chuThon(capXaDangChon()))
 const chuTn = computed(() => chuThonNho(capXaDangChon()))
 const COT_GOM = computed<Cot<DongGom>[]>(() => [
   { khoa: 'thon', nhan: chuT.value },
-  { khoa: 'ma', nhan: 'Phiên' },
-  { khoa: 'da_kiem', nhan: 'Đã kiểm', so: true },
-  { khoa: 'chua_kiem', nhan: 'Chưa kiểm', so: true },
-  { khoa: 'loai_bo', nhan: 'Loại bỏ', so: true },
-  { khoa: 'ghi_chu', nhan: 'Ghi chú', lop: 'whitespace-normal', giaTri: p => p.loi || p.canh_bao },
+  { khoa: 'ma', nhan: chu('rsbc.cot_phien') },
+  { khoa: 'da_kiem', nhan: chu('rsbc.cot_da_kiem'), so: true },
+  { khoa: 'chua_kiem', nhan: chu('rsbc.cot_chua_kiem'), so: true },
+  { khoa: 'loai_bo', nhan: chu('rsbc.cot_loai_bo'), so: true },
+  { khoa: 'ghi_chu', nhan: chu('rsbc.cot_ghi_chu'), lop: 'whitespace-normal', giaTri: p => p.loi || p.canh_bao },
 ])
 const nghin = (n: number) => n.toLocaleString('vi-VN')
 
@@ -258,10 +263,10 @@ const ghiHop = useHanhDong(async () => {
   try {
     if (h.kieu === 'danh') {
       const r = await danhDau(h.bc.id, ngayBg.value || null, ghiChuBg.value)
-      thongBao(`Đã đánh dấu bàn giao ${r.so_ho_so} hồ sơ`, 'success')
+      thongBao(chu('rsbc.da_danh_dau', { so: r.so_ho_so }), 'success')
     } else {
       const r = await boDanhDau(h.bc.id)
-      thongBao(`Đã bỏ đánh dấu bàn giao ${r.so_ho_so} hồ sơ`)
+      thongBao(chu('rsbc.da_bo_danh_dau', { so: r.so_ho_so }))
     }
     hop.value = null
   } catch (e) {
@@ -276,71 +281,71 @@ const ghiHop = useHanhDong(async () => {
 </script>
 
 <template>
-  <UModal v-model:open="mo" :title="`Báo cáo Bước 5 — ${caXa ? caXaChu : phien}`" :description="caXa ? `Các ${chuTn} đã OCR xong` : bang"
+  <UModal v-model:open="mo" :title="chu('rsbc.tieu_de', { noi: caXa ? caXaChu : phien })" :description="caXa ? chu('rsbc.mo_ta_ca_xa', { thon: chuTn }) : bang"
           :ui="{ content: 'max-w-5xl' }">
     <template #body>
       <div class="flex flex-col gap-3">
         <div class="grid items-end gap-3 md:grid-cols-[1fr_1.4fr_1.4fr_auto]">
-          <OTruong nhan="Báo cáo của" :goi-y="`${caXaChu}: gom các ${chuTn} đã OCR xong`">
+          <OTruong :nhan="chu('rsbc.bao_cao_cua')" :goi-y="chu('rsbc.goi_y_bao_cao_cua', { ca_xa: caXaChu, thon: chuTn })">
             <USelect v-model="cua" :items="CUA" class="w-full" />
           </OTruong>
-          <OTruong nhan="Chế độ xuất" :goi-y="HELP_CHE_DO_XUAT">
-            <USelect v-model="cheDoXuat" :items="CHE_DO_XUAT" class="w-full" />
+          <OTruong :nhan="chu('rsbc.che_do_xuat')" :goi-y="chu(HELP_CHE_DO_XUAT)">
+            <USelect v-model="cheDoXuat" :items="dsCheDoXuat" class="w-full" />
           </OTruong>
-          <OTruong nhan="Phạm vi" :goi-y="HELP_PHAM_VI">
-            <USelect v-model="phamVi" :items="PHAM_VI" class="w-full" />
+          <OTruong :nhan="chu('rsbc.pham_vi')" :goi-y="chu(HELP_PHAM_VI)">
+            <USelect v-model="phamVi" :items="dsPhamVi" class="w-full" />
           </OTruong>
-          <UButton label="Xuất báo cáo" :icon="bieuTuong('description')" color="primary" :loading="dangXuat" :disabled="caXa && !dsGom.length"
+          <UButton :label="chu('rsbc.xuat_bao_cao')" :icon="bieuTuong('description')" color="primary" :loading="dangXuat" :disabled="caXa && !dsGom.length"
                    @click="bamXuat.chay()" />
         </div>
         <div class="grid items-end gap-3 md:grid-cols-[1fr_2.8fr]">
-          <OTruong nhan="Xuất kèm hồ sơ GCN/GT" :goi-y="HELP_XUAT_HO_SO">
-            <USelect v-model="xuatHoSo" :items="XUAT_HO_SO" class="w-full" />
+          <OTruong :nhan="chu('rsbc.xuat_kem')" :goi-y="chu(HELP_XUAT_HO_SO)">
+            <USelect v-model="xuatHoSo" :items="dsXuatHoSo" class="w-full" />
           </OTruong>
           <p v-if="uoc" class="pb-1.5 text-sm text-[var(--gtdd-chu-phu)]">{{ cauUocKem(uoc) }}</p>
         </div>
         <template v-if="caXa && gom">
           <UAlert v-if="!xong.length" color="warning" variant="subtle"
-                  :description="`Chưa ${chuTn} nào OCR xong — chạy Bước 4 trước.`" />
-          <OTruong v-else :nhan="`${chuT} đưa vào báo cáo gom`"
-                   :goi-y="`Một ${chuTn}: báo cáo riêng; nhiều ${chuTn}: một báo cáo gom`">
+                  :description="chu('rsbc.chua_thon_ocr', { thon: chuTn })" />
+          <OTruong v-else :nhan="chu('rsbc.thon_dua_vao', { thon: chuT })"
+                   :goi-y="chu('rsbc.goi_y_thon_dua_vao', { thon: chuTn })">
             <USelectMenu v-model="thon" :items="xong" multiple class="w-full" />
           </OTruong>
-          <p v-if="chuaXong.length" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chuT }} chưa OCR xong (không có trong báo cáo): {{ chuaXong.join(', ') }}</p>
+          <p v-if="chuaXong.length" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('rsbc.thon_chua_ocr', { thon: chuT }) }} {{ chuaXong.join(', ') }}</p>
           <div v-if="coThonDdk" class="flex items-center gap-1">
-            <UCheckbox v-model="kemDdk" :label="`Kèm đơn ĐKĐĐ (chưa có GCN) của ${chuTn} chọn`" />
-            <span class="text-sm text-[var(--gtdd-chu-phu)]">— {{ thonDdk.length ? thonDdk.join(', ') : `${chuTn} chọn chưa có phiên đơn` }}</span>
+            <UCheckbox v-model="kemDdk" :label="chu('rsbc.kem_don', { thon: chuTn })" />
+            <span class="text-sm text-[var(--gtdd-chu-phu)]">— {{ thonDdk.length ? thonDdk.join(', ') : chu('rsbc.thon_chua_co_phien_don', { thon: chuTn }) }}</span>
           </div>
           <template v-if="dsGom.length">
-            <p class="text-sm font-medium">Phiên đưa vào báo cáo</p>
+            <p class="text-sm font-medium">{{ chu('rsbc.phien_dua_vao') }}</p>
             <!-- không chia trang có chủ đích: mỗi thôn chọn một, hai dòng (kèm đơn) — vài chục dòng là nhiều nhất, cuộn trong khung -->
             <BangDuLieu :cot="COT_GOM" :dong="dsGom" khoa-dong="ma" :nhan-dong="p => p.ma" :co-trang="0" :cao="240" khong-tim />
             <UAlert v-for="p in dsGom.filter(x => x.loi)" :key="`loi-${p.ma}`" color="error" variant="subtle"
-                    :description="`Bảng rà soát ${p.thon}${p.don ? ' (đơn)' : ''}: ${p.loi} — bỏ ${chuTn} đó khỏi báo cáo gom.`" />
+                    :description="chu('rsbc.loi_bang_gom', { thon: p.thon, don: p.don ? chu('rsbc.don_suffix') : '', loi: p.loi, thon_nho: chuTn })" />
             <UAlert v-for="p in dsGom.filter(x => x.canh_bao)" :key="`cb-${p.ma}`" color="warning" variant="subtle"
-                    :description="`${p.thon}${p.don ? ' (đơn)' : ''}: ${p.canh_bao}`" />
+                    :description="chu('rsbc.canh_bao_gom', { thon: p.thon, don: p.don ? chu('rsbc.don_suffix') : '', canh_bao: p.canh_bao })" />
           </template>
         </template>
         <template v-if="coDdk">
-          <UCheckbox v-model="kemTb" label="Kèm Thông báo kết quả đăng ký đất đai"
-                     description="Mỗi hồ sơ đơn một thông báo, gộp một file Word để in." />
+          <UCheckbox v-model="kemTb" :label="chu('rsbc.kem_thong_bao')"
+                     :description="chu('rsbc.kem_thong_bao_mo_ta')" />
           <div v-if="kemTb" class="grid gap-3 md:grid-cols-2">
-            <OTruong nhan="Số thông báo bắt đầu" goi-y="Để trống: tiếp sau số đã cấp; không cấp trùng">
-              <UInputNumber v-model="soTb" :min="1" placeholder="Tự động" class="w-full" />
+            <OTruong :nhan="chu('rsbc.so_thong_bao')" :goi-y="chu('rsbc.goi_y_so_thong_bao')">
+              <UInputNumber v-model="soTb" :min="1" :placeholder="chu('rsbc.tu_dong')" class="w-full" />
             </OTruong>
-            <OTruong nhan="Ngày thông báo" goi-y="Để trống: hôm nay"><UInput v-model="ngayTb" type="date" class="w-full" /></OTruong>
+            <OTruong :nhan="chu('rsbc.ngay_thong_bao')" :goi-y="chu('rsbc.goi_y_ngay_thong_bao')"><UInput v-model="ngayTb" type="date" class="w-full" /></OTruong>
           </div>
         </template>
-        <UCheckbox v-model="banGiaoKhiXong" :label="NHAN_BAN_GIAO_KHI_XONG" :description="GOI_Y_BAN_GIAO_KHI_XONG" />
+        <UCheckbox v-model="banGiaoKhiXong" :label="chu(NHAN_BAN_GIAO_KHI_XONG)" :description="chu(GOI_Y_BAN_GIAO_KHI_XONG)" />
         <UAlert v-if="conChuaKiem && !tach" color="warning" variant="subtle"
                 :description="cauConChuaKiem(conChuaKiem, caXa ? thonConChuaKiem(dsGom) : [])" />
         <div v-if="tong" class="flex flex-wrap gap-2">
-          <Metric nhan="Đã kiểm" :gia-tri="nghin(tong.da)" />
-          <Metric nhan="Chưa kiểm" :gia-tri="nghin(tong.chua)" goi-y="Bước 5 coi là chưa đạt chuẩn" />
-          <Metric nhan="Loại bỏ" :gia-tri="nghin(tong.loai)" goi-y="Không vào báo cáo" />
-          <Metric nhan="Hồ sơ chưa kiểm hết" :gia-tri="`${nghin(tong.hsChua)} / ${nghin(tong.hs)}`" />
-          <Metric nhan="Đã bàn giao" :gia-tri="nghin(tong.daBg)" goi-y="Không xuất lại (trừ Phạm vi Tất cả)" />
-          <Metric nhan="Chờ bàn giao" :gia-tri="nghin(tong.choBg)" goi-y="Lần xuất tới có các hồ sơ này" />
+          <Metric :nhan="chu('rsbc.cot_da_kiem')" :gia-tri="nghin(tong.da)" />
+          <Metric :nhan="chu('rsbc.cot_chua_kiem')" :gia-tri="nghin(tong.chua)" :goi-y="chu('rsbc.metric_chua_kiem_goi_y')" />
+          <Metric :nhan="chu('rsbc.cot_loai_bo')" :gia-tri="nghin(tong.loai)" :goi-y="chu('rsbc.metric_loai_bo_goi_y')" />
+          <Metric :nhan="chu('rsbc.ho_so_chua_kiem_het')" :gia-tri="`${nghin(tong.hsChua)} / ${nghin(tong.hs)}`" />
+          <Metric :nhan="chu('rsbc.da_ban_giao')" :gia-tri="nghin(tong.daBg)" :goi-y="chu('rsbc.da_ban_giao_goi_y')" />
+          <Metric :nhan="chu('rsbc.cho_ban_giao')" :gia-tri="nghin(tong.choBg)" :goi-y="chu('rsbc.cho_ban_giao_goi_y')" />
         </div>
         <UAlert v-if="tong?.sua && phamVi !== 'sua-sau-ban-giao'" color="warning" variant="subtle"
                 :description="cauSuaSauBanGiao({ sua_sau_ban_giao: tong.sua, ma_sua: tong.maSua })" />
@@ -348,77 +353,77 @@ const ghiHop = useHanhDong(async () => {
         <UAlert v-if="loiViec" color="error" variant="subtle" :description="loiViec" class="whitespace-pre-line" />
         <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
 
-        <p class="text-sm font-medium">Báo cáo đã xuất{{ caXa && motPhien === null ? ` (gom nhiều ${chuTn})` : '' }}</p>
+        <p class="text-sm font-medium">{{ caXa && motPhien === null ? chu('rsbc.bao_cao_da_xuat_gom', { thon: chuTn }) : chu('rsbc.bao_cao_da_xuat') }}</p>
         <BangDuLieu :cot="COT" :dong="dsHien" khoa-dong="id" :nhan-dong="b => b.ten" :dang-tai="dangTai" khong-tim
-                    :trong="caXa && motPhien === null ? 'Chưa xuất báo cáo gom nào' : 'Phiên này chưa xuất báo cáo nào'">
+                    :trong="chu(caXa && motPhien === null ? 'rsbc.trong_gom' : 'rsbc.trong_phien')">
           <template #o-ten="{ dong }">
             <span>{{ dong.ten }}</span>
-            <UBadge v-if="NHAN_PHAM_VI[dong.pham_vi ?? '']" :label="NHAN_PHAM_VI[dong.pham_vi ?? '']" color="neutral" variant="subtle" size="sm" class="ml-1.5" />
-            <UBadge v-if="dong.dat_kiem_cong_thuc === false" label="chưa đạt kiểm công thức" color="warning" variant="subtle" size="sm" class="ml-1.5" />
-            <UBadge v-if="dong.ho_so_kem && cauGoiThieu(dong.ho_so_kem)" :label="`gói hồ sơ: ${cauGoiThieu(dong.ho_so_kem)}`" color="warning" variant="subtle"
+            <UBadge v-if="NHAN_PHAM_VI[dong.pham_vi ?? '']" :label="chu(NHAN_PHAM_VI[dong.pham_vi ?? ''] as KhoaChu)" color="neutral" variant="subtle" size="sm" class="ml-1.5" />
+            <UBadge v-if="dong.dat_kiem_cong_thuc === false" :label="chu('rsbc.chua_dat_kiem_cong_thuc')" color="warning" variant="subtle" size="sm" class="ml-1.5" />
+            <UBadge v-if="dong.ho_so_kem && cauGoiThieu(dong.ho_so_kem)" :label="chu('rsbc.goi_ho_so', { cau: cauGoiThieu(dong.ho_so_kem) })" color="warning" variant="subtle"
                     size="sm" class="ml-1.5" />
-            <UBadge v-if="driveCua(dong)?.so_thieu" :label="`Drive: thiếu ${driveCua(dong)!.so_thieu} tệp`" color="warning" variant="subtle" size="sm"
+            <UBadge v-if="driveCua(dong)?.so_thieu" :label="chu('rsbc.drive_thieu', { so: driveCua(dong)!.so_thieu })" color="warning" variant="subtle" size="sm"
                     class="ml-1.5" />
           </template>
           <template #o-ban_giao="{ dong }">
             <span v-if="dong.ban_giao" class="text-[var(--ui-success)]">
-              Đã bàn giao {{ ngayVn(dong.ban_giao.ngay) }}<span v-if="dong.ban_giao.ghi_chu" class="text-[var(--gtdd-chu-phu)]"> · {{ dong.ban_giao.ghi_chu }}</span>
+              {{ chu('rsbc.da_ban_giao_luc', { ngay: ngayVn(dong.ban_giao.ngay) }) }}<span v-if="dong.ban_giao.ghi_chu" class="text-[var(--gtdd-chu-phu)]"> · {{ dong.ban_giao.ghi_chu }}</span>
             </span>
-            <span v-else class="text-[var(--gtdd-chu-phu)]">Chưa bàn giao</span>
+            <span v-else class="text-[var(--gtdd-chu-phu)]">{{ chu('rsbc.chua_ban_giao') }}</span>
           </template>
           <template #o-thao_tac="{ dong }">
             <div class="flex justify-end gap-1 whitespace-nowrap">
-              <UButton label="Tải về" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs" :loading="dangTaiVe === `${dong.id}`"
-                       :aria-label="`Tải về ${dong.ten}`" @click="tai.chay(dong)" />
-              <UButton v-if="dong.ho_so_kem" :label="`Hồ sơ${dong.ho_so_kem.co ? ` (${coHien(dong.ho_so_kem.co)})` : ''}`" :icon="bieuTuong('tai')"
+              <UButton :label="chu('rsbc.tai_ve')" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs" :loading="dangTaiVe === `${dong.id}`"
+                       :aria-label="chu('rsbc.aria_tai_ve', { ten: dong.ten })" @click="tai.chay(dong)" />
+              <UButton v-if="dong.ho_so_kem" :label="dong.ho_so_kem.co ? chu('rsbc.ho_so_co', { co: coHien(dong.ho_so_kem.co) }) : chu('rsbc.ho_so')" :icon="bieuTuong('tai')"
                        color="neutral" variant="outline" size="xs" :loading="dangTaiVe === `${dong.id}hs`"
-                       :aria-label="`Tải gói hồ sơ GCN/GT của ${dong.ten}`" @click="taiHoSo.chay(dong)" />
-              <UButton v-if="dong.thong_bao" label="Thông báo" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs"
-                       :loading="dangTaiVe === `${dong.id}tb`" :aria-label="`Tải Thông báo kết quả của ${dong.ten}`" @click="tai.chay(dong, true)" />
+                       :aria-label="chu('rsbc.aria_tai_goi', { ten: dong.ten })" @click="taiHoSo.chay(dong)" />
+              <UButton v-if="dong.thong_bao" :label="chu('rsbc.thong_bao')" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs"
+                       :loading="dangTaiVe === `${dong.id}tb`" :aria-label="chu('rsbc.aria_tai_thong_bao', { ten: dong.ten })" @click="tai.chay(dong, true)" />
               <UButton v-if="driveCua(dong)?.trang_thai === 'xong' && driveCua(dong)!.url" label="Drive" :icon="bieuTuong('open_in_new')" color="neutral"
-                       variant="outline" size="xs" :to="driveCua(dong)!.url!" target="_blank" :aria-label="`Mở thư mục bàn giao của ${dong.ten} trên Drive`" />
+                       variant="outline" size="xs" :to="driveCua(dong)!.url!" target="_blank" :aria-label="chu('rsbc.aria_drive', { ten: dong.ten })" />
               <UTooltip v-else-if="driveCua(dong)" :text="driveCua(dong)!.loi" :disabled="!driveCua(dong)!.loi">
                 <UBadge :label="cauDriveCho(driveCua(dong)!)" color="neutral" variant="subtle" size="sm" class="self-center" />
               </UTooltip>
-              <UButton v-if="!dong.ban_giao" label="Đánh dấu đã bàn giao" :icon="bieuTuong('check_circle')" color="neutral" variant="outline" size="xs"
-                       :disabled="!dong.so_ho_so" :aria-label="`Đánh dấu đã bàn giao ${dong.ten}`" @click="moDanhDau(dong)" />
+              <UButton v-if="!dong.ban_giao" :label="chu('rsbc.danh_dau_da_ban_giao')" :icon="bieuTuong('check_circle')" color="neutral" variant="outline" size="xs"
+                       :disabled="!dong.so_ho_so" :aria-label="chu('rsbc.aria_danh_dau', { ten: dong.ten })" @click="moDanhDau(dong)" />
               <template v-else>
-                <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="ghost" size="xs" :aria-label="`Sửa ngày bàn giao ${dong.ten}`"
+                <UButton :label="chu('rsbc.sua')" :icon="bieuTuong('edit')" color="neutral" variant="ghost" size="xs" :aria-label="chu('rsbc.aria_sua_ngay', { ten: dong.ten })"
                          @click="moDanhDau(dong)" />
-                <UButton label="Bỏ đánh dấu" color="neutral" variant="ghost" size="xs" :aria-label="`Bỏ đánh dấu bàn giao ${dong.ten}`" @click="moBo(dong)" />
+                <UButton :label="chu('rsbc.bo_danh_dau')" color="neutral" variant="ghost" size="xs" :aria-label="chu('rsbc.aria_bo_danh_dau', { ten: dong.ten })" @click="moBo(dong)" />
               </template>
             </div>
           </template>
         </BangDuLieu>
         <p v-if="so" class="text-sm text-[var(--gtdd-chu-phu)]">
-          Sổ bàn giao của địa bàn: {{ so.so_ho_so.toLocaleString('vi-VN') }} hồ sơ đã bàn giao trong {{ so.bao_cao.length }} báo cáo.
+          {{ chu('rsbc.so_ban_giao', { so: so.so_ho_so.toLocaleString('vi-VN'), bao_cao: so.bao_cao.length }) }}
         </p>
 
         <template v-if="!caXa && bg && bg.ho_so.length">
           <div class="flex items-center justify-between gap-2">
-            <p class="text-sm font-medium">Hồ sơ của bảng</p>
-            <UButton :label="moHoSo ? 'Ẩn danh sách' : `Xem ${nghin(bg.ho_so.length)} hồ sơ`" :icon="bieuTuong('mo_rong')" :ui="{ leadingIcon: moHoSo ? 'rotate-180' : '' }"
+            <p class="text-sm font-medium">{{ chu('rsbc.ho_so_cua_bang') }}</p>
+            <UButton :label="moHoSo ? chu('rsbc.an_danh_sach') : chu('rsbc.xem_ho_so', { so: nghin(bg.ho_so.length) })" :icon="bieuTuong('mo_rong')" :ui="{ leadingIcon: moHoSo ? 'rotate-180' : '' }"
                      color="neutral" variant="ghost" size="xs" @click="moHoSo = !moHoSo" />
           </div>
           <BangDuLieu v-if="moHoSo" :cot="COT_HS" :dong="bg.ho_so" khoa-dong="ma" :nhan-dong="h => h.ma" :cao="360"
-                      ten-csv="ho_so_ban_giao" trong="Bảng chưa có hồ sơ nào">
+                      ten-csv="ho_so_ban_giao" :trong="chu('rsbc.trong_ho_so')">
             <template #o-tinh_trang="{ dong }">
-              <UBadge :label="NHAN_TINH_TRANG[dong.tinh_trang]" :color="MAU_TINH_TRANG[dong.tinh_trang]" variant="subtle" size="sm" />
+              <UBadge :label="chu(NHAN_TINH_TRANG[dong.tinh_trang])" :color="MAU_TINH_TRANG[dong.tinh_trang]" variant="subtle" size="sm" />
             </template>
           </BangDuLieu>
         </template>
 
-        <UModal v-model:open="moHop" :title="hop?.kieu === 'bo' ? 'Bỏ đánh dấu bàn giao?' : 'Đánh dấu đã bàn giao'" :ui="{ content: 'max-w-md' }">
+        <UModal v-model:open="moHop" :title="chu(hop?.kieu === 'bo' ? 'rsbc.hoi_bo_danh_dau' : 'rsbc.danh_dau_da_ban_giao')" :ui="{ content: 'max-w-md' }">
           <template #body>
             <div v-if="hop" class="flex flex-col gap-3">
               <p class="text-sm">
-                <strong>{{ hop.bc.ten }}</strong> — {{ hop.bc.so_ho_so }} hồ sơ.
-                <template v-if="hop.kieu === 'danh'">Các hồ sơ này vào sổ bàn giao; lần xuất Bước 5 sau không có lại chúng.</template>
-                <template v-else>Các hồ sơ này ra khỏi sổ bàn giao; lần xuất Bước 5 sau có lại chúng.</template>
+                <strong>{{ hop.bc.ten }}</strong>{{ chu('rsbc.hop_so_ho_so', { so: hop.bc.so_ho_so }) }}
+                <template v-if="hop.kieu === 'danh'">{{ chu('rsbc.hop_danh_mo_ta') }}</template>
+                <template v-else>{{ chu('rsbc.hop_bo_mo_ta') }}</template>
               </p>
               <template v-if="hop.kieu === 'danh'">
-                <UFormField label="Ngày bàn giao"><UInput v-model="ngayBg" type="date" class="w-full" /></UFormField>
-                <UFormField label="Ghi chú" help="Ví dụ người nhận, nơi nhận (không bắt buộc).">
+                <UFormField :label="chu('rsbc.cot_ngay_ban_giao')"><UInput v-model="ngayBg" type="date" class="w-full" /></UFormField>
+                <UFormField :label="chu('rsbc.cot_ghi_chu')" :help="chu('rsbc.ghi_chu_goi_y')">
                   <UInput v-model="ghiChuBg" maxlength="300" placeholder="VPĐK" class="w-full" />
                 </UFormField>
               </template>
@@ -427,9 +432,9 @@ const ghiHop = useHanhDong(async () => {
           </template>
           <template #footer>
             <div class="flex w-full gap-2">
-              <UButton :label="hop?.kieu === 'bo' ? 'Bỏ đánh dấu' : 'Đánh dấu đã bàn giao'" :color="hop?.kieu === 'bo' ? 'error' : 'primary'"
+              <UButton :label="chu(hop?.kieu === 'bo' ? 'rsbc.bo_danh_dau' : 'rsbc.danh_dau_da_ban_giao')" :color="hop?.kieu === 'bo' ? 'error' : 'primary'"
                        class="flex-1 justify-center" :loading="ghiHop.dang.value" @click="ghiHop.chay()" />
-              <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="moHop = false" />
+              <UButton :label="chu('chung.huy')" color="neutral" variant="outline" class="flex-1 justify-center" @click="moHop = false" />
             </div>
           </template>
         </UModal>
