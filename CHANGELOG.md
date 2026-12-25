@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá đợt 19 (#1049, 26/12/2026): toàn bộ
+  thành phần px trong khai báo `margin`/`margin-*`
+  còn lại của `ui/web/src` (39 khai báo, 15 file,
+  gồm inline style chuỗi JS của bản đồ) sang thang
+  token `--gtdd-khoang-*` đúng giá trị cũ; bổ sung
+  token 3/5/7/14px và giá trị âm 4/6/13/18/22px,
+  phần còn lại tái dùng token đợt 18. `margin`
+  0/auto, cỡ em của markdown và mm in ấn giữ
+  nguyên; không đổi giao diện/hành vi/API. Test
+  khoá mới trong `ui/web/tests/ui-token.test.ts`
+  (+2 ca Vitest, README giữ nguyên số test).
 - Tên tiếng Anh đợt 117 (#1045, 25/12/2026):
   định danh nội bộ của
   `trung_tam/trien_khai/phat_hanh_goi.py` (phát
