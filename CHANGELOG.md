@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Flake `lan_chia.luc` (Kiểm tổng #757, 25/12/2026):
+  `test_chia_201_nhat_ky_va_goc` đỏ vì hai lượt
+  Python/Rust vắt ranh giới phút (`luc` hiển thị
+  `DD/MM/YYYY HH:MM` 08:50 vs 08:51) mà chuẩn hoá
+  `_chuan_chia` chỉ phủ giờ ISO có giây; nay riêng
+  trường `luc` đúng định dạng phút được chuẩn hoá
+  khi so, mọi trường còn lại vẫn so nguyên văn.
+  Test đơn vị mới
+  `test_chuan_chia_chi_chuan_hoa_luc_phut` khóa cả
+  hai phía (README 5353 → 5354 test).
 - i18n đợt 9 (#1046, 25/12/2026): bảng tổng hợp
   theo thôn của trang Sổ theo dõi
   (`TongHopThon.vue`) chuyển nhãn cột, gợi ý cột và
