@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token chiều cao tối thiểu đợt 15 (#1049,
+  25/12/2026): 16 token `--gtdd-*-cao-toi-thieu` cho
+  toàn bộ 16 chỗ `min-height` literal khác 0 còn lại
+  trong CSS (vỏ trang/đăng nhập 100vh, trang chụp
+  100dvh, khung tripod 200px, nút đăng nhập 44px,
+  hàng đầu/mục/ô 28–40px, thông báo bản đồ 14px) —
+  giá trị nguyên trạng, không đổi hình/API;
+  `min-height: 0` và thang `min-h-*` Tailwind giữ
+  nguyên. Test khoá ui-token +2 (Vitest, README giữ
+  5359). #1049 giữ mở.
 - Tên tiếng Anh đợt 114 (#1045, 25/12/2026):
   `trung_tam/trien_khai/thu_rust.py` (chạy thử nhị
   phân Rust phủ phân loại trước khi bật) chuyển định

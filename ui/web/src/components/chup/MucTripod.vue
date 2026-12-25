@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.tripod__khung { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 200px;
+.tripod__khung { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: var(--gtdd-khung-tripod-cao-toi-thieu);
   border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-khung-quay); }
 .tripod__khung video { width: 100%; max-height: var(--gtdd-video-tripod-cao-toi-da); object-fit: contain; }
 .tripod__khung--tat { background: var(--ui-bg-muted); }

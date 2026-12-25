@@ -137,6 +137,26 @@
   --gtdd-so-anh-chup-rong-toi-thieu: 20px;
   --gtdd-o-nhieu-nhap-don-rong-toi-thieu: 56px;
   --gtdd-o-bang-huong-dan-rong-toi-thieu: 7.5em;
+  /* Chiều cao tối thiểu literal còn lại (#1049 đợt 15): vỏ trang/đăng nhập 100vh, trang chụp
+     100dvh, khung tripod 200px, nút đăng nhập 44px, hàng đầu/mục/ô 28–40px, thông báo bản đồ
+     14px — giá trị chép nguyên trạng, một giá trị hai chế độ. min-height: 0 và thang
+     min-h-* của Tailwind giữ nguyên. */
+  --gtdd-vo-trang-cao-toi-thieu: 100vh;
+  --gtdd-vo-dau-cao-toi-thieu: 28px;
+  --gtdd-vo-dau-hep-cao-toi-thieu: 40px;
+  --gtdd-dong-ngay-cao-toi-thieu: 40px;
+  --gtdd-trang-dang-nhap-cao-toi-thieu: 100vh;
+  --gtdd-nut-dang-nhap-cao-toi-thieu: 44px;
+  --gtdd-muc-thanh-ben-cao-toi-thieu: 34px;
+  --gtdd-muc-thanh-ben-cham-cao-toi-thieu: 40px;
+  --gtdd-thong-bao-ban-do-cao-toi-thieu: 14px;
+  --gtdd-o-bang-cham-cao-toi-thieu: 40px;
+  --gtdd-khung-tripod-cao-toi-thieu: 200px;
+  --gtdd-trang-chup-cao-toi-thieu: 100dvh;
+  --gtdd-o-lich-su-cao-toi-thieu: 28px;
+  --gtdd-o-nhieu-nhap-don-cao-toi-thieu: 32px;
+  --gtdd-thanh-nut-nhap-don-cao-toi-thieu: 36px;
+  --gtdd-quan-tri-dau-cao-toi-thieu: 28px;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
