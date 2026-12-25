@@ -147,7 +147,7 @@ def test_xuat_csv_doi_chieu_loc_va_thu_tu(may_khach, qt, phien):
     may_khach.post(duong, headers=qt, json={'dot': 'dot-2', 'ban_ghi': [_ban('1', 'xong')]})   # đợt khác: không lẫn
     r = may_khach.get(duong + '/xuat', headers=qt, params={'dot': 'dot-1'})
     # tên file máy đọc: ngày/giờ ISO cuối tên (#1041, docs/quy-uoc-ten-file.md) — khóa mẫu, không khóa giờ chạy test
-    assert re.fullmatch(r'attachment; filename="vbdlis-tien-do-dot-1_\d{4}-\d{2}-\d{2}_\d{4}\.csv"',
+    assert re.fullmatch(r'attachment; filename="(vbdlis-tien-do-dot-1_\d{4}-\d{2}-\d{2}_\d{4}\.csv)"; filename\*=UTF-8\'\'\1',
                         r.headers['content-disposition'])
     hang = _doc_csv(r)
     assert list(hang[0]) == COT_CSV                                     # đúng cột trắng, đúng thứ tự
@@ -159,7 +159,7 @@ def test_xuat_csv_doi_chieu_loc_va_thu_tu(may_khach, qt, phien):
     assert hang[0]['so_bien_nhan'] == '' and hang[0]['gio_tra'] == ''   # thiếu giờ/biên nhận: ô trống, không 'None'
     # lọc trạng thái + tên file kèm trạng thái
     r = may_khach.get(duong + '/xuat', headers=qt, params={'dot': 'dot-1', 'trang_thai': 'tn'})
-    assert re.fullmatch(r'attachment; filename="vbdlis-tien-do-dot-1-tn_\d{4}-\d{2}-\d{2}_\d{4}\.csv"',
+    assert re.fullmatch(r'attachment; filename="(vbdlis-tien-do-dot-1-tn_\d{4}-\d{2}-\d{2}_\d{4}\.csv)"; filename\*=UTF-8\'\'\1',
                         r.headers['content-disposition'])
     assert [h['tb'] for h in _doc_csv(r)] == ['2']
     # đợt chưa có TB nào: file chỉ có dòng tiêu đề, vẫn tải được để đối chiếu
