@@ -77,7 +77,7 @@ pub fn dau_tep(r: &mut Response<axum::body::Body>) {
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static(MIME_XLSX));
     h.insert(
         header::CONTENT_DISPOSITION,
-        HeaderValue::from_static("attachment; filename=\"BAO_CAO_CONG_VIEC.xlsx\""),
+        HeaderValue::from_static("attachment; filename=\"BAO_CAO_CONG_VIEC.xlsx\"; filename*=UTF-8''BAO_CAO_CONG_VIEC.xlsx"),  // #1033 khớp dau_ten_file Python
     );
 }
 

@@ -23,6 +23,7 @@ from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky as NK
 from trung_tam import nhat_ky_xem as X
 from trung_tam.csdl import PHIEN
+from trung_tam.dau_tep import dau_ten_file
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.xac_thuc import ADMIN, NguoiHienTai
 
@@ -66,8 +67,8 @@ def xuat(filters: Filters, user: NguoiHienTai = ADMIN, session: Session = PHIEN)
            dia_ban_id=filters['dia_ban_id'])
     filename = f'nhat_ky_{datetime.now(X.GIO_VN):%Y-%m-%d_%H%M}.xlsx'  # ngày ISO cuối tên (docs/quy-uoc-ten-file.md)
     # #1034: nhật ký quản trị chứa lịch sử sửa hồ sơ — không đệm như báo cáo tải về
-    return Response(content, media_type=XLSX, headers={'Content-Disposition': f'attachment; filename="{filename}"',
-                                                  'Cache-Control': 'private, no-store'})
+    return Response(content, media_type=XLSX, headers={'Content-Disposition': dau_ten_file(filename),
+                                                  'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})  # #1033
 
 
 @router.get('/nhat-ky/{id_}/chi-tiet')

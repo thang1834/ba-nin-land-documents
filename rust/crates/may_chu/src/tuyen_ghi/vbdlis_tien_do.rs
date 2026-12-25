@@ -544,7 +544,7 @@ pub async fn xuat_csv(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     Ok(tra_tep(
         vec![
             ("content-type", "text/csv; charset=utf-8".to_string()),
-            ("content-disposition", format!("attachment; filename=\"{ten}\"")),
+            ("content-disposition", crate::tep::dau_ten_file(&ten, "attachment")),  // RFC 5987 filename* (#1033), khớp bản Python
             ("cache-control", "private, no-store".to_string()),
         ],
         viet_csv(id, &dot, &hang),
