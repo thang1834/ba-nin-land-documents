@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 118 (#1045, 26/12/2026):
+  định danh nội bộ của `trung_tam/chu_don.py`
+  (thông tin chủ theo đơn, 191 dòng) sang
+  tiếng Anh (`MAP`/`OWNER_COLUMN`/
+  `PARCEL_CODE_KEY`/`NO_STEP1_MESSAGE`,
+  `_core`/`_compact`/`_code_of`/`_write`/
+  `_hash`/`_KeptSet`/`_pick`,
+  `session`/`locality_id`/`actor`/`form`/
+  `parcels`/`computed`/`names_by_parcel`…).
+  Tên file, hàm công khai + kwarg `xoa`, khóa
+  dict, cột/bảng CSDL, câu lỗi và hành vi giữ
+  nguyên.
+
 - Tên tiếng Anh đợt 117 (#1045, 25/12/2026):
   định danh nội bộ của
   `trung_tam/trien_khai/phat_hanh_goi.py` (phát
