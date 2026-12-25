@@ -31,6 +31,40 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   truy vấn `key='…' and value='<id>'`) — trước đây `yeu_cau`
   không chuẩn hoá nên lệch 75/74 theo bộ đếm; `_anh` chuẩn
   hoá thêm id ở giữa `khoa_trung` (`so_nen:<id>:<bảng>`).
+- Flake test giải mã quá hạn (25/12/2026):
+  `test_pdf_treo_qua_han_giet_tien_trinh_con`
+  (`tests/test_giai_ma.py`) đỏ ở Kiểm tổng #757 —
+  hạn 0,3 giây đua nạp thư viện/giải mã của tiến
+  trình con thật trên hosted, con xong đúng lúc
+  `communicate` quá hạn nên `kill()` thành no-op,
+  `returncode=0` dù `QuaHan` vẫn ném. Nay test ép
+  tiến trình con ngủ 30 giây xác định (giữ nguyên
+  cwd/env/ống của `_run_child`) cho cả hai lượt
+  0,3 giây (`QuaHan`) và 0,05 giây (`LoiPhieu`
+  422): quá hạn chắc chắn khi con còn treo, khẳng
+  định bị giết (`returncode != 0`) và thư mục tạm
+  đã xóa giữ nguyên, chặt hơn ở lượt hai. Không
+  đổi code sản phẩm/API/route/schema, không thêm
+  test (số test README giữ nguyên).
+- Flake `lan_chia.luc` (Kiểm tổng #757, 25/12/2026):
+  `test_chia_201_nhat_ky_va_goc` đỏ vì hai lượt
+  Python/Rust vắt ranh giới phút (`luc` hiển thị
+  `DD/MM/YYYY HH:MM` 08:50 vs 08:51) mà chuẩn hoá
+  `_chuan_chia` chỉ phủ giờ ISO có giây; nay riêng
+  trường `luc` đúng định dạng phút được chuẩn hoá
+  khi so, mọi trường còn lại vẫn so nguyên văn.
+  Test đơn vị mới
+  `test_chuan_chia_chi_chuan_hoa_luc_phut` khóa cả
+  hai phía (README 5353 → 5354 test).
+- i18n đợt 9 (#1046, 25/12/2026): bảng tổng hợp
+  theo thôn của trang Sổ theo dõi
+  (`TongHopThon.vue`) chuyển nhãn cột, gợi ý cột và
+  aria-label nút Còn thiếu sang 12 khóa `tht.*`
+  vi/en trong `ngon-ngu.ts`; tiếng Việt mặc định
+  giữ nguyên từng chữ, tên thôn/số liệu và chữ cấp
+  thôn/TDP (`cap.*`) giữ nguyên. Test
+  `ngon-ngu-che-do.test.ts` khóa cả 12 khóa hai
+  ngôn ngữ. #1046 giữ mở cho các đợt sau.
 - Flake socket (#1164, kèm #1139/#1140/#1192, 25/12/2026):
   hai `httpx.Client` mới (`test_cua_rust_vbdlis_tien_do.py`,
   `test_kt1_so_bon_tuyen.py`) thiếu `limits=` nên dùng mặc

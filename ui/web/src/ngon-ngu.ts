@@ -11,6 +11,7 @@
 // lát nhắc bản đồ/cột theo ngày/khe kéo/xem trước/in tờ dùng chung (khóa chung.doc_ban_do_*/chung.theo_ngay/chung.keo_*/chung.in_*);
 // lát khối App Bá Nin trang Cài đặt (khóa app.*); lát thẻ Cần quy chủ bản đồ (khóa qc.*);
 // lát hộp Chia sẻ Sheet sổ theo dõi (khóa cs.*);
+// lát bảng tổng hợp theo thôn Sổ theo dõi (khóa tht.*);
 // lát hộp Ký trên màn hình Nhập đơn (khóa kk.*);
 // lát hộp Xóa dòng lưới Rà soát OCR (khóa xd.*);
 // lát hộp Ghép điện thoại dùng chung (khóa gd.*);
@@ -379,6 +380,19 @@ const CHU_VI = {
   'cs.gmail_placeholder': 'Gmail của người cần xem',
   'cs.aria_gmail': 'Gmail cần chia sẻ',
   'cs.chia_se': 'Chia sẻ',
+  // bảng tổng hợp theo thôn (components/so_theo_doi/TongHopThon.vue — #1046); tên thôn/số liệu giữ nguyên, chỉ nhãn cột/gợi ý/aria qua khóa
+  'tht.thon_cu': 'Thôn cũ',
+  'tht.goi_y_thon_cu': 'Thửa ở tờ chung của nhiều thôn cũ tính cho mọi thôn cũ có tờ đó',
+  'tht.goi_y_thon': 'Thửa ở tờ chung của nhiều {thon} tính cho mọi {thon} có tờ đó',
+  'tht.so_thua': 'Số thửa',
+  'tht.da_nop_gcn': 'Đã nộp GCN/GT',
+  'tht.goi_y_gcn': 'Có mã hồ sơ GCN/GT hoặc đã thu GCN',
+  'tht.da_nop_don': 'Đã nộp đơn ĐKĐĐ',
+  'tht.goi_y_don': 'Có mã đơn ĐKĐĐ hoặc đã thu CCCD',
+  'tht.con_thieu': 'Còn thiếu',
+  'tht.goi_y_thieu': 'Chưa nộp hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ — bấm số để xem các thửa',
+  'tht.xong': 'Xong',
+  'tht.aria_xem_thieu': 'Xem {so} thửa còn thiếu của {ten}',
   // hộp Ký trên màn hình (components/nhap_don/KhungKy.vue — #1046)
   'kk.tieu_de': 'Ký trên màn hình',
   'kk.mo_ta': 'Ký bằng chuột, bút cảm ứng hoặc ngón tay vào khung dưới — chữ ký vào ô chữ ký của đơn.',
@@ -800,6 +814,18 @@ const CHU_EN: Record<KhoaChu, string> = {
   'cs.gmail_placeholder': 'Gmail of the viewer',
   'cs.aria_gmail': 'Gmail to share with',
   'cs.chia_se': 'Share',
+  'tht.thon_cu': 'Old village',
+  'tht.goi_y_thon_cu': 'Parcels on a sheet shared by several old villages count for every old village that has that sheet',
+  'tht.goi_y_thon': 'Parcels on a shared sheet count for every {thon} that has that sheet',
+  'tht.so_thua': 'Parcels',
+  'tht.da_nop_gcn': 'GCN/GT submitted',
+  'tht.goi_y_gcn': 'Has a GCN/GT record code or the certificate has been collected',
+  'tht.da_nop_don': 'Land registration form submitted',
+  'tht.goi_y_don': 'Has a land registration form code or the ID card has been collected',
+  'tht.con_thieu': 'Still missing',
+  'tht.goi_y_thieu': 'No GCN/GT record and no land registration form yet — click the number to view the parcels',
+  'tht.xong': 'Done',
+  'tht.aria_xem_thieu': 'View {so} missing parcels of {ten}',
   'kk.tieu_de': 'Sign on screen',
   'kk.mo_ta': 'Sign with the mouse, a stylus or your finger in the box below — the signature goes into the form signature field.',
   'kk.aria_khung': 'Signature box',
