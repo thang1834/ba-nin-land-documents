@@ -273,11 +273,15 @@ fn lech_so_do(a: &Value, b: &Value, ra: &mut Vec<String>) {
                         && ["tb_ms", "lon_nhat_ms"].iter().all(|k| so_khong_am(d.get(k)))
                 })
             })
-            // bể kết nối của Python có thể là null (bể không có hàm đếm), của Rust là số nguyên
+            // bể kết nối của Python có thể là null (bể không có hàm đếm), của Rust là số nguyên.
+            // Riêng `vuot` của Python là pool.overflow() của SQLAlchemy: âm khi bể chưa tạo đủ
+            // pool_size kết nối (mới tạo: -5, mượn 1: -4 — Kiểm tổng #757 đỏ đúng chỗ này), dương
+            // khi đã vượt cỡ bể; của Rust luôn 0 (sqlx không có tràn bể). Chỉ đòi số nguyên/null.
             && khoa_dung(&v["be_ket_noi"], &["so_ket_noi", "dang_muon", "ranh", "vuot"])
-            && ["so_ket_noi", "dang_muon", "ranh", "vuot"]
+            && ["so_ket_noi", "dang_muon", "ranh"]
                 .iter()
                 .all(|k| v["be_ket_noi"].get(k).is_some_and(|x| x.is_null() || so_nguyen_khong_am(Some(x))))
+            && v["be_ket_noi"].get("vuot").is_some_and(|x| x.is_null() || x.as_i64().is_some())
             && khoa_dung(&v["cong"], &["so_cho", "dang_giu", "dang_cho", "tu_choi"])
             && ["so_cho", "dang_giu", "dang_cho", "tu_choi"]
                 .iter()
@@ -414,24 +418,30 @@ mod test {
 
     #[test]
     fn so_do_chi_so_hinh_dang_khong_so_so_song() {
-        let than = |tong: i64, nguong: i64, viec_cho: i64| {
+        let than = |tong: i64, nguong: i64, viec_cho: i64, vuot: i64| {
             format!(
                 r#"{{"tien_trinh":{{"tu_luc":"2026-12-24T00:00:00+00:00","giay_chay":60.5}},
                 "yeu_cau":{{"tong":{tong},"loi_5xx":0,"cham":1,"nguong_cham_ms":{nguong}}},
                 "tuyen":[{{"tuyen":"GET /api/v1/toi","so":{tong},"loi_5xx":0,"cham":0,"tb_ms":1.0,"lon_nhat_ms":2.0}}],
-                "be_ket_noi":{{"so_ket_noi":5,"dang_muon":1,"ranh":4,"vuot":0}},
+                "be_ket_noi":{{"so_ket_noi":5,"dang_muon":1,"ranh":4,"vuot":{vuot}}},
                 "cong":{{"so_cho":10,"dang_giu":1,"dang_cho":0,"tu_choi":0}},
                 "viec":{{"cho":{viec_cho},"cho_lau_nhat_phut":0,"dang_lam":4,"qua_han_thue":1}}}}"#
             )
         };
         let s = |a: &str, b: &str| so_hai(TUYEN_SO_DO, None, StatusCode::OK, a.as_bytes(), StatusCode::OK, b.as_bytes());
         // Số đếm tiến trình + viec sống lệch nhau: không phải lệch nội dung.
-        assert!(s(&than(10, 500, 3), &than(999, 500, 0)).is_empty());
+        assert!(s(&than(10, 500, 3, 0), &than(999, 500, 0, 0)).is_empty());
+        // vuot âm của Python (pool.overflow() khi bể chưa đầy) so với 0 của Rust: khớp (#757).
+        assert!(s(&than(10, 500, 3, -4), &than(10, 500, 3, 0)).is_empty());
         // Ngưỡng chậm là cấu hình chung: khác nhau là lệch thật.
-        assert_eq!(s(&than(10, 500, 3), &than(10, 1000, 3)), ["$.yeu_cau.nguong_cham_ms"]);
-        // Sai dạng (số âm, thiếu khóa) vẫn bị bắt; lỗi 403 so nguyên văn như tuyến thường.
-        assert_eq!(s(&than(10, 500, 3), &than(-1, 500, 3)), ["so-do: sai dạng"]);
-        assert_eq!(s(&than(10, 500, 3), r#"{"loi":"x"}"#), ["so-do: thiếu khóa"]);
+        assert_eq!(s(&than(10, 500, 3, 0), &than(10, 1000, 3, 0)), ["$.yeu_cau.nguong_cham_ms"]);
+        // Sai dạng (số âm ngoài vuot, vuot không phải số nguyên, thiếu khóa) vẫn bị bắt; lỗi 403 so nguyên văn.
+        assert_eq!(s(&than(10, 500, 3, 0), &than(-1, 500, 3, 0)), ["so-do: sai dạng"]);
+        assert_eq!(
+            s(&than(10, 500, 3, 0), &than(10, 500, 3, 0).replace("\"vuot\":0", "\"vuot\":0.5")),
+            ["so-do: sai dạng"]
+        );
+        assert_eq!(s(&than(10, 500, 3, 0), r#"{"loi":"x"}"#), ["so-do: thiếu khóa"]);
         let loi = |a: &str, b: &str| {
             so_hai(
                 TUYEN_SO_DO,
