@@ -30,6 +30,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   test (README giữ nguyên số), không deploy; #1185
   cập nhật main + Kiểm tổng lại sau khi phần này
   gộp.
+- i18n đợt 15 (#1046, 25/12/2026): hộp So sánh /
+  Gộp bảng trả về của Rà soát OCR (`GopBang.vue`)
+  qua 81 khóa `rsgb.*` vi/en — tiêu đề, màn chọn
+  bảng, ba tab Ô khác nhau/Dòng thêm/Dòng xóa,
+  lọc, menu lấy hết, nhãn cột bốn bảng, huy hiệu,
+  tooltip lấy giá trị, khối thêm/xóa, chân hộp và
+  hộp xác nhận Ghi; tiếng Việt nguyên chữ, đổi
+  ngôn ngữ vẽ lại ngay. Tên bảng/phiên/file/phần,
+  nhãn nguồn, câu máy chủ và giá trị chọn gửi máy
+  chủ giữ nguyên. #1046 giữ mở (còn `LuoiHoSo.vue`,
+  `BaoCaoTrungTam.vue`).
 - Băm Idempotency-Key không sao chép cả thân lớn
   (#1029, 25/12/2026): rà phần stream thân lớn còn
   tồn sau #1429/#1439 — thân thô/form/JSON đã
