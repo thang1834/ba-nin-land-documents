@@ -31,6 +31,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `ERR_PACKAGE_PATH_NOT_EXPORTED ./lib/tsc`
   và ESLint dừng với
   `typescript-eslint does not support TS 7.0`.
+- i18n đợt 17 (#1046, 26/12/2026): Quản trị địa
+  bàn — mục Tổng quan (`MucTongQuan.vue`), khung
+  Thử quy đổi tờ (`ThuQuyDoiTo.vue`), thanh bên
+  Quản trị (`ThanhBenQuanTri.vue`) và mục Tỉnh /
+  thành phố (`MucTinh.vue`) qua 54 khóa
+  `qttq.*`/`qtqd.*`/`qtb.*`/`qtti.*` vi/en; tiếng
+  Việt giữ nguyên, giá trị cấp gửi máy chủ vẫn
+  `Tỉnh`/`Thành phố` (chỉ nhãn ô chọn dịch), nhãn
+  việc khai/menu/lý do máy chủ còn tiếng Việt.
 - Token hoá đợt 19 (#1049, 26/12/2026): toàn bộ
   thành phần px trong khai báo `margin`/`margin-*`
   còn lại của `ui/web/src` (39 khai báo, 15 file,
