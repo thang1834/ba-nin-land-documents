@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 120 (#1045, 26/12/2026):
+  `trung_tam/ho_so_quet.py` — định danh nội bộ
+  (hằng nội bộ, alias module, tham số/biến)
+  sang tiếng Anh; tên file, hàm/hằng công
+  khai, khóa dict, thuộc tính/kwarg, câu lỗi
+  và hành vi giữ nguyên.
+
 - Token hoá đợt 20 (#1049, 26/12/2026): toàn bộ
   thành phần px trong khai báo `padding`/
   `padding-*`/`scroll-padding-*` còn lại của
