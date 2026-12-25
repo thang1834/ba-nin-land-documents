@@ -29,6 +29,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   sẵn có, `font: inherit` và mm in ấn giữ
   nguyên, không đổi hình. Test khoá mới trong
   `ui/web/tests/ui-token.test.ts`.
+- i18n đợt 22 (#1046, 26/12/2026): khung Lịch sử
+  (`components/lich_su/LichSu.vue` + `lich-su.ts` +
+  `nhan-nguon.ts`) sang 47 khóa `ls.*` vi/en, tiếng
+  Việt nguyên văn; nhãn nguồn dùng chung mục Nhật
+  ký (`MucNhatKy.vue`) đổi theo ngôn ngữ; Hủy dùng
+  `chung.huy`. Tiêu đề khung / nhãn phạm vi do
+  trang truyền còn tiếng Việt.
 - Tên tiếng Anh đợt 123 (#1045, 26/12/2026):
   `trung_tam/phan_loai_sheet.py` — định danh
   nội bộ (alias module, hằng/hàm nội bộ, tham
