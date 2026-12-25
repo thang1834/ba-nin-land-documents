@@ -154,6 +154,12 @@ def test_rust_crate_va_file_la():
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_van_hanh.py",
                            "tests/test_dang_nhap_drive_rust.py",
                            "tests/test_kho_drive_rest.py"] and not r["can_kiem_tong"], r
+    # phat_hanh_android: glob test_*phat_hanh_android*.py không khớp file
+    # nào — test ở test_ban_app + parity test_trien_khai_lenh_rust
+    # (đợt 116 #1045)
+    r = chon.chon(["trung_tam/trien_khai/phat_hanh_android.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_ban_app.py",
+                           "tests/may_chu_trung_tam/test_trien_khai_lenh_rust.py"] and not r["can_kiem_tong"], r
     # giai_ma: glob test_*giai_ma*.py ở may_chu_trung_tam không khớp file nào —
     # test riêng ở gốc tests/ + tải lên trước quyền (đợt 101 #1045)
     r = chon.chon(["trung_tam/giai_ma.py"])

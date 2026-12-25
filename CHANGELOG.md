@@ -18,6 +18,32 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 116 (#1045, 25/12/2026):
+  `trung_tam/trien_khai/phat_hanh_android.py` —
+  định danh nội bộ sang tiếng Anh
+  (`PROJECT_ROOT`/`BUILT_APK`/`PLATFORM`, alias
+  `SERVER_PORT`/`run`/`run_rust`/`upload_release`,
+  tham số/biến `version`/`notes`/`released_at`/
+  `response_text`/`release_manifest`/`payload`/
+  `hasher`/`staged_apk`…, dest CLI
+  `host`/`key`/`notes`/`skip_build` ghim metavar
+  `may`/`KHOA`/`GHI_CHU`); selector ánh xạ riêng
+  file này sang `test_ban_app` +
+  `test_trien_khai_lenh_rust` (glob generic
+  `test_*phat_hanh_android*.py` không khớp file
+  nào), kèm ca khóa trong
+  `tests/test_chon_test_nhanh.py`. Tên file, hàm
+  `main`/`so_ban`/`dung`/`tao_ban_json`/
+  `dang_phat_dung`, cờ CLI
+  `--khoa`/`--ghi-chu`/`--khong-dung`/`--apk` +
+  `--help` từng byte, khóa `ban.json`
+  (`ban`/`tep`/`sha256`/`co`/`ghi_chu`/`luc`),
+  nền `android-apk`, tên APK
+  `BaNinQuet_<bản>.apk`, câu in/dừng, mã thoát
+  và hành vi dựng/chép/hỏi lại máy chủ giữ
+  nguyên. Không thêm/bớt test (chỉ thêm assert
+  vào test selector sẵn có; README giữ nguyên
+  số test).
 - Băm Idempotency-Key không sao chép cả thân lớn
   (#1029, 25/12/2026): rà phần stream thân lớn còn
   tồn sau #1429/#1439 — thân thô/form/JSON đã
