@@ -23,6 +23,58 @@ def test_goi_tho_vuot_tran_bi_tu_choi(tmp_path, monkeypatch):
     assert (tmp_path / 'dich2' / 'a.txt').read_text() == 'x' * 10000
 
 
+def test_goi_tho_zip_bomb_so_muc_ty_le_va_header_noi_doi(tmp_path, monkeypatch):
+    # #1029: khóa đủ ba trần gói vùng tạm máy thợ bằng gói tổng hợp — số mục, tỷ lệ nén
+    # (trên sàn), và header khai nhỏ mà byte thực vượt trần (đếm byte thực khi ghi).
+    import struct
+
+    from trung_tam import tho
+    # số mục vượt trần: chặn theo mục lục, chưa ghi tệp nào
+    goi = tmp_path / 'nhieu_muc.zip'
+    with zipfile.ZipFile(goi, 'w') as z:
+        for ten in ('a.txt', 'b.txt', 'c.txt'):
+            z.writestr(ten, 'x')
+    monkeypatch.setattr(tho, 'TRAN_GOI_MUC', 2)
+    with pytest.raises(tho.GoiLa, match='zip bomb'):
+        tho.giai_nen(goi, tmp_path / 'dich_muc')
+    assert not (tmp_path / 'dich_muc' / 'a.txt').exists()
+    monkeypatch.setattr(tho, 'TRAN_GOI_MUC', 50000)
+    # tỷ lệ nén vượt trần khi tổng trên sàn; trần tỷ lệ rộng thì cùng gói qua
+    goi2 = tmp_path / 'ty_le.zip'
+    with zipfile.ZipFile(goi2, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('a.txt', 'x' * 10000)
+    monkeypatch.setattr(tho, 'TRAN_GOI_TY_LE_SAN', 100)
+    monkeypatch.setattr(tho, 'TRAN_GOI_TY_LE', 2)
+    with pytest.raises(tho.GoiLa, match='zip bomb'):
+        tho.giai_nen(goi2, tmp_path / 'dich_ty_le')
+    assert not (tmp_path / 'dich_ty_le' / 'a.txt').exists()
+    monkeypatch.setattr(tho, 'TRAN_GOI_TY_LE', 100000)
+    tho.giai_nen(goi2, tmp_path / 'dich_ty_le2')
+    assert (tmp_path / 'dich_ty_le2' / 'a.txt').read_text() == 'x' * 10000
+    # header nói dối: mục lục khai 10 byte, byte thực 2 MB — xét mục lục lọt nhưng
+    # zipfile chặn CRC/cỡ khi đọc, gói bị từ chối GoiLa (không thử lại), không ghi byte nào;
+    # đếm byte thực da_ghi là lớp chặn thứ hai nếu khúc đọc lọt qua
+    goi3 = tmp_path / 'noi_doi.zip'
+    with zipfile.ZipFile(goi3, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('a.txt', 'x' * 2_000_000)
+    byte = bytearray(goi3.read_bytes())
+    struct.pack_into('<I', byte, byte.find(b'PK\x01\x02') + 24, 10)
+    goi3.write_bytes(byte)
+    monkeypatch.setattr(tho, 'TRAN_GOI_GIAI_NEN', 1000)
+    with pytest.raises(tho.GoiLa, match='khai cỡ sai'):
+        tho.giai_nen(goi3, tmp_path / 'dich_noi_doi')
+    tep = tmp_path / 'dich_noi_doi' / 'a.txt'
+    assert not tep.exists() or tep.stat().st_size == 0
+    # bản Rust máy thợ: cùng trần, lỗi gói là GoiLa (không thử lại) như bản Python;
+    # phần nhị phân thay_bin cũng có trần 50.000 / 2 GiB / 200× + đọc có trần
+    viec_rs = (GOC / 'rust/crates/tho/src/viec.rs').read_text(encoding='utf-8')
+    assert 'Loi::GoiLa("gói vùng tạm quá lớn hoặc nghi zip bomb"' in viec_rs
+    assert 'saturating_add(muc.size())' in viec_rs
+    thay_bin_rs = (GOC / 'rust/crates/tho/src/thay_bin.rs').read_text(encoding='utf-8')
+    assert 'muc: 50000' in thay_bin_rs and 'giai_nen: 2 * 1024 * 1024 * 1024' in thay_bin_rs
+    assert 'ty_le: 200' in thay_bin_rs and 'Read::take(&mut f, con_lai.saturating_add(1))' in thay_bin_rs
+
+
 def test_goi_tho_symlink_va_ten_trung_bi_tu_choi_truoc_khi_ghi(tmp_path):
     # #1029: gói vùng tạm máy thợ như ingest.check_zip — symlink và tên trùng
     # không phân biệt hoa/thường (Windows ghi đè nhau) bị từ chối, chưa ghi tệp nào.

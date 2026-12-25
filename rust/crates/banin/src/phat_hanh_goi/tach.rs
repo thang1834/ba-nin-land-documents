@@ -195,8 +195,8 @@ pub fn tach_goi(zip_goc: &str, ra: &Path) -> Kq<MoTa> {
         if !raw.is_ascii() && (f.flags().as_u16() & 0x0800 == 0 || std::str::from_utf8(raw).is_err()) {
             return nhuong("tên mục ZIP không phải UTF-8 có cờ");
         }
-        tong += f.size();
-        nen += f.compressed_size();
+        tong = tong.saturating_add(f.size()); // header zip64 cỡ gần u64::MAX không tràn vòng qua trần
+        nen = nen.saturating_add(f.compressed_size());
         let goc = f.name().or_else(|_| nhuong("tên mục ZIP lạ"))?.to_string();
         // #1029: như goi_ma.tach_goi — symlink (mode ở 16 bit cao external_attr, kể cả ZIP nén
         // trên Windows) và tên trùng không phân biệt hoa/thường bị từ chối trước khi ghi tệp tách nào.
