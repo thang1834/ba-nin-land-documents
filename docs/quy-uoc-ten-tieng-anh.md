@@ -1277,6 +1277,30 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    câu lỗi và hành vi giữ nguyên; selector đã
    có ánh xạ `ho_so_quet.py` → test trần ZIP +
    test cửa Rust ZIP kèm ca khóa sẵn.
+   Đợt 121 (26/12/2026):
+   `trung_tam/viec.py` — định danh nội bộ sang
+   tiếng Anh (alias `MODELS`, hàm nội bộ
+   `_iso_time`, tham số/biến `session`/`job`/
+   `creator_id`/`device_id`/`job_id`/`claim`/
+   `savepoint`/`existing`/`jobs`/`target_device`/
+   `target_owner`/`filters`/`expired`/`due`/
+   `files`/`changed`/`value`/`kind`). Tên file,
+   hàm công khai `nen_qua_hang`/`ra_viec`/`tao`/
+   `tra_qua_han`/`nhan`/`tep_viec_anh`/`gia_han`/
+   `xong`/`bao_loi`/`tra_lai`/`huy` và `_phat`/
+   `_dang_giu` (nơi gọi ngoài module), hằng công
+   khai `SO_LAN_TOI_DA`/`GIAY_THUE_MAC_DINH`/
+   `DANG_MO`/`MAT_VIEC`/`DA_KET_THUC`/`CHI_MAY_CHU`/
+   `TRA_SAU_GIAY`/`CAU_VE_HANG`/`CAU_DUNG`/
+   `NEN_HANG_VIEC`/`LOAI_ANH`/`LOAI_ANH_MAY_THO`,
+   tham số gọi bằng kwarg (`tham_so`/
+   `phien_ocr_id`/`khoa_trung`/`khong_truoc`/
+   `dia_ban_id`/`giay_thue`/`nguoi_dung_id`/
+   `tien_do`/`thong_bao`/`ket_qua`/`cau`/
+   `thu_lai`/`sau_giay`/`cac_loai`/`loai`), khóa
+   dict của `ra_viec`, thuộc tính/kwarg gọi ra
+   ngoài, câu lỗi và hành vi giữ nguyên; selector
+   đã có ánh xạ `viec` → test `viec` + `cua_rust`.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

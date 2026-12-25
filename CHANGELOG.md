@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 121 (#1045, 26/12/2026):
+  `trung_tam/viec.py` — định danh nội bộ
+  (alias module, hàm nội bộ, tham số/biến)
+  sang tiếng Anh; tên file, hàm/hằng công
+  khai, tham số kwarg, khóa dict, thuộc
+  tính/kwarg, câu lỗi và hành vi giữ nguyên.
 - Token hoá UI đợt 21 (#1049, 26/12/2026): vị trí
   `top/left/right/bottom` px còn lại và `opacity`
   lẻ trong `ui/web/src` sang thang
