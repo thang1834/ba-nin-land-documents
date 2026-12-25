@@ -18,6 +18,9 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa số test trong README 5362 → 5363
+  (Kiểm tổng #762/#764 collect 5363 ca;
+  test_tai_lieu_khop_ma đỏ lệch 1).
 - Tên tiếng Anh đợt 122 (#1045, 26/12/2026):
   `trung_tam/lam_viec.py` — định danh nội bộ
   (alias module, hằng/hàm nội bộ, tham
