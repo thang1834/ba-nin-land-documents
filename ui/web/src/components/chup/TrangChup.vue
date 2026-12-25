@@ -106,7 +106,7 @@ watch(() => web.canDangNhap, het => { if (het) tinhTrang.value = 'can_ma' })
 
 <style scoped>
 /* Đệm cộng vùng an toàn (trang bật viewport-fit=cover lúc mở — chup.ts batPhuVungAnToan): tai thỏ, góc bo, vạch Home không che đầu trang / nút cuối trang */
-.chup { display: flex; flex-direction: column; gap: 12px; max-width: var(--gtdd-trang-chup-rong-toi-da); min-height: 100dvh; margin: 0 auto;
+.chup { display: flex; flex-direction: column; gap: 12px; max-width: var(--gtdd-trang-chup-rong-toi-da); min-height: var(--gtdd-trang-chup-cao-toi-thieu); margin: 0 auto;
   padding: calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom))
     max(16px, env(safe-area-inset-left));
   background: var(--ui-bg); }

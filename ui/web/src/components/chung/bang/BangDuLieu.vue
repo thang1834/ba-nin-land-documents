@@ -342,6 +342,6 @@ const UI = computed(() => ({
 .gtdd-bdl__khung { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 /* Màn cảm ứng (#1049): nút / ô nhập trong bảng cao tối thiểu 40 px cho dễ chạm; ô chọn dòng giữ nguyên cỡ. */
 @media (pointer: coarse) {
-  .gtdd-bdl :deep(button:not([role="checkbox"])), .gtdd-bdl :deep(input:not([type="checkbox"])) { min-height: 40px; }
+  .gtdd-bdl :deep(button:not([role="checkbox"])), .gtdd-bdl :deep(input:not([type="checkbox"])) { min-height: var(--gtdd-o-bang-cham-cao-toi-thieu); }
 }
 </style>

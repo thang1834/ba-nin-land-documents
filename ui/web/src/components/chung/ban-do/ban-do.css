@@ -75,7 +75,7 @@
 .gtdd-ban-do .bdk .chip { display: inline-block; margin: 2px 2px 0 0; padding: 1px 8px; border-radius: var(--gtdd-bo-goc-10); color: var(--gtdd-chu-tren-mau); cursor: pointer;
   font-size: 12px; user-select: none; }
 .gtdd-ban-do .bdk .chip.an { opacity: .3; text-decoration: line-through; }
-.gtdd-ban-do .bdk .tb { color: var(--gtdd-do-loi); font-weight: 600; min-height: 14px; margin-top: 3px; font-size: 12px; max-width: var(--gtdd-nhan-ban-do-rong-toi-da); text-align: right; }
+.gtdd-ban-do .bdk .tb { color: var(--gtdd-do-loi); font-weight: 600; min-height: var(--gtdd-thong-bao-ban-do-cao-toi-thieu); margin-top: 3px; font-size: 12px; max-width: var(--gtdd-nhan-ban-do-rong-toi-da); text-align: right; }
 .gtdd-ban-do .bdk .tb:not(:empty) { background: var(--gtdd-nen-kinh); border-radius: var(--gtdd-bo-goc); padding: 2px 8px; }
 /* danh sách tìm theo tên chủ (ô tìm gõ chữ): dưới ô tìm, tự cuộn */
 .gtdd-ban-do .bdk .ds-ten { background: var(--gtdd-nen-kinh-dac); width: 270px; max-height: var(--gtdd-ds-ten-ban-do-cao-toi-da); overflow-y: auto; padding: 4px; box-sizing: border-box; }

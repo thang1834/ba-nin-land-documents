@@ -271,15 +271,15 @@ function taiLai() {
 <style scoped>
 /* Vùng trang là một cột: dải cảnh báo của vỏ và thân trang cùng bề rộng, cách nhau 1rem (không trộn mb-* lẻ) */
 .gtdd-vo__trang { display: flex; flex-direction: column; gap: 1rem; margin-left: var(--gtdd-dai-thu-gon); padding: .75rem 1.5rem 2rem;
-  min-height: 100vh; min-width: 0; }
+  min-height: var(--gtdd-vo-trang-cao-toi-thieu); min-width: 0; }
 /* hàng đầu cao 28 px + khe 1rem − đệm trên bớt .75rem = thân trang thấp xuống 32 px so với trước (các calc(100vh − …) đã cộng 32) */
-.gtdd-vo__dau { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-height: 28px; min-width: 0; }
+.gtdd-vo__dau { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-height: var(--gtdd-vo-dau-cao-toi-thieu); min-width: 0; }
 .gtdd-vo__trang--mo { margin-left: var(--gtdd-thanh-ben-rong); }
 .gtdd-vo__trang--quan-tri { margin-left: var(--gtdd-quan-tri-rong); }
 /* màn hẹp (man-hep.ts): không có dải thanh bên (kể cả thanh bên Quản trị 248 px — thành ngăn trượt) — vùng trang sát mép, đệm 16 px;
    hàng đầu cao 40 px (nút ☰) */
 @media (max-width: 859px) {
   .gtdd-vo__trang { margin-left: 0; padding-left: 1rem; padding-right: 1rem; }
-  .gtdd-vo__dau { min-height: 40px; gap: .5rem; }
+  .gtdd-vo__dau { min-height: var(--gtdd-vo-dau-hep-cao-toi-thieu); gap: .5rem; }
 }
 </style>

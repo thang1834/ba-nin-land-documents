@@ -135,7 +135,7 @@ defineExpose({ goc, thu, datThu })
 .dl-mo small { font-size: 12px; color: var(--gtdd-chu-phu); }
 .dl-khop em { font-style: normal; font-variant-numeric: tabular-nums; }
 .dl-cot .thieu { color: var(--gtdd-chu-canh); }
-.dl-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: 40px; padding: 4px 8px;
+.dl-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: var(--gtdd-dong-ngay-cao-toi-thieu); padding: 4px 8px;
   border-top: 1px solid var(--gtdd-thanh-ben-vien); font-size: 13px; }
 @media (max-width: 859px) {
   .dl-cot { flex: none; height: 300px; }
