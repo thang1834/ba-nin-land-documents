@@ -32,6 +32,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   ra nên chỗ thiếu hẳn lọt qua. README 5349 → 5350 test (sau gộp main).
   Issue giữ mở tới khi Kiểm tổng gom xanh không tái diễn
   flake socket.
+- i18n hàng nút Bảng Rà soát OCR đợt 8 (#1046,
+  25/12/2026): tooltip/aria-label Bảng ngang/dọc,
+  Thêm dòng + ô số dòng thêm, Đồng bộ thửa và
+  Lưu/Đã kiểm cả hồ sơ của `HangNutBang.vue` chuyển
+  sang 11 khóa `hnb.*` vi/en trong `ngon-ngu.ts`;
+  nhãn ô số dòng thành `computed` để đổi ngôn ngữ
+  không tải lại trang; props, phím tắt, biểu tượng
+  và hành vi hàng nút giữ nguyên; tiếng Việt mặc
+  định giữ nguyên từng chữ; không đổi API/route/
+  schema. Thêm 1 ca Vitest khóa hai ngôn ngữ.
 - Kho Drive tắt có chủ đích, phần masked (#1078,
   25/12/2026): `cai_van_hanh.sh` đọc trạng thái timer
   `banin-kho-drive` thẳng từ `systemctl is-enabled`,
