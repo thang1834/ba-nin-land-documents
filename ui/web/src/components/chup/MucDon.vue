@@ -167,6 +167,6 @@ const nhanNut = (loai: LoaiAnh) => (loai === 'chu_ky' ? (trangThaiMuc(don.value,
 
 <style scoped>
 .chup__ten { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gtdd-khoang-6); font-size: var(--gtdd-co-chu-15); }
-.chup__xem { flex: none; width: 64px; height: 42px; object-fit: cover; border-radius: var(--gtdd-bo-goc-4); border: 1px solid var(--ui-border); }
+.chup__xem { flex: none; width: 64px; height: 42px; object-fit: cover; border-radius: var(--gtdd-bo-goc-4); border: var(--gtdd-khoang-1) solid var(--ui-border); }
 .chup__xem--ky { object-fit: contain; background: var(--gtdd-nen-giay); }
 </style>

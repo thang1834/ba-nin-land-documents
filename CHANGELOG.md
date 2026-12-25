@@ -22,6 +22,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   bàn — tab Quy đổi tờ (`TabQuyDoiTo.vue`) sang
   36 khóa `qtqd.*` vi/en, tiếng Việt nguyên văn;
   nhãn việc khai `viecKhai` còn tiếng Việt.
+- Tên tiếng Anh đợt 121 (#1045, 26/12/2026):
+  `trung_tam/viec.py` — định danh nội bộ
+  (alias module, hàm nội bộ, tham số/biến)
+  sang tiếng Anh; tên file, hàm/hằng công
+  khai, tham số kwarg, khóa dict, thuộc
+  tính/kwarg, câu lỗi và hành vi giữ nguyên.
+- Token hoá UI đợt 22 (#1049, 26/12/2026): độ
+  dày px trong `border`/`border-*`/
+  `border-width`/`outline`/`outline-offset`
+  còn lại (84 khai báo, 29 file, 93 lượt dùng)
+  trong `ui/web/src` sang thang
+  `--gtdd-khoang-*` đúng giá trị cũ, bổ sung
+  token 1.5px; viền 0/none, bo góc và mm in
+  ấn giữ nguyên, không đổi hình. Test khoá
+  mới trong `ui/web/tests/ui-token.test.ts`.
 - Token hoá UI đợt 21 (#1049, 26/12/2026): vị trí
   `top/left/right/bottom` px còn lại và `opacity`
   lẻ trong `ui/web/src` sang thang

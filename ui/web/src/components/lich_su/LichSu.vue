@@ -209,9 +209,9 @@ async function themLai(id: number, maDong: string) {
 </template>
 
 <style scoped>
-.ls-luot { border: 1px solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-12); display: flex; flex-direction: column; gap: var(--gtdd-khoang-6); font-size: var(--gtdd-co-chu-14); }
+.ls-luot { border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-12); display: flex; flex-direction: column; gap: var(--gtdd-khoang-6); font-size: var(--gtdd-co-chu-14); }
 .ls-dau { display: flex; align-items: center; gap: var(--gtdd-khoang-8); min-width: 0; }
-.ls-dong + .ls-dong { border-top: 1px solid var(--gtdd-thanh-ben-vien); padding-top: var(--gtdd-khoang-6); }
+.ls-dong + .ls-dong { border-top: var(--gtdd-khoang-1) solid var(--gtdd-thanh-ben-vien); padding-top: var(--gtdd-khoang-6); }
 .ls-phu { font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); white-space: nowrap; }
 .ls-o { display: grid; grid-template-columns: 10rem minmax(0, 1fr) auto; gap: var(--gtdd-khoang-8); align-items: center; min-height: var(--gtdd-o-lich-su-cao-toi-thieu); }
 .ls-o > .ls-phu { overflow: hidden; text-overflow: ellipsis; }
