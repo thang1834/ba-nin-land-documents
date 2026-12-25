@@ -46,6 +46,10 @@ def _mo_ta_muc(item):
         return f"tổng thửa nguồn {item['thuc_te']}, kỳ vọng {item['ky_vong']}"
     if loai == 'to_lech_ky_vong':
         return f"tờ {item['to']} có {item['thuc_te']} thửa, kỳ vọng {item['ky_vong']}"
+    if loai == 'to_ngoai_ky_vong':
+        return f"tờ {item['to']} có {item['so']} thửa ngoài danh sách tờ kỳ vọng"
+    if loai == 'lookup_khong_tro_nguon':
+        return f"{item['so']} công thức cột {item['cot']} ở Chi tiết không trỏ sheet nguồn nào"
     if loai == 'tong_hop_lech':
         return f"Tổng hợp ghi {item['tong_hop']} thửa, nguồn có {item['thua_nguon']} thửa"
     if loai == 'filter_thua':

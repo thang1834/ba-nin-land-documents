@@ -604,7 +604,7 @@ def test_nhat_ky_buoc_1_tren_may_chu_va_huy(phien, may_khach, vao, goc, kho, tho
         _lam(app_thu, kho, chay)
     assert e.value.ma == V.MAT_VIEC
     r = thay['dang']
-    assert (r['nguon'], r['trang_thai'], r['thong_bao']) == ('truc_tiep', 'dang_lam', buoc_1.CAU_DANG_CHAY)
+    assert (r['nguon'], r['trang_thai'], r['thong_bao']) == ('truc_tiep', 'dang_lam', buoc_1.RUNNING_MESSAGE)
     assert [(d['so'], d['chu'], d['lop']) for d in r['dong']] == [(1, '[BƯỚC 1] Đọc file', 'step'),
                                                                   (2, '   ✓ dau_vao/excel/TDP Mới.xlsx: 2 dòng', 'ok')]
     assert phien.get(M.Viec, vid).trang_thai == 'huy' and TDB.doc(phien, db_id, 'dot/') == {}
@@ -614,12 +614,12 @@ def test_nhat_ky_buoc_1_tren_may_chu_va_huy(phien, may_khach, vao, goc, kho, tho
 
 def test_chay_buoc_1_gui_dan_va_dung_script(monkeypatch, tmp_path):
     """chay_buoc_1 chạy scripts/<script> của kế hoạch (DAT → thư mục địa bàn), gửi dần từng lô dòng in ra; gui ném (việc bị hủy) → dừng
-    script ngay, ném tiếp; script chạy quá HAN_SCRIPT → dừng, mã 124 kèm dòng ✗."""
+    script ngay, ném tiếp; script chạy quá SCRIPT_TIMEOUT_SECONDS → dừng, mã 124 kèm dòng ✗."""
     (tmp_path / 'scripts').mkdir()
     (tmp_path / 'scripts' / 'in_ra.py').write_text(
         'import sys, time\nprint("một", *sys.argv[1:])\nsys.stdout.flush()\ntime.sleep(float(sys.argv[2]))\nprint("hai")\n', encoding='utf-8')
     monkeypatch.setattr(bo_chay, 'GOC_DU_AN', tmp_path)
-    monkeypatch.setattr(buoc_1, 'NHIP_NHAT_KY', 0.2)
+    monkeypatch.setattr(buoc_1, 'LOG_FLUSH_INTERVAL_SECONDS', 0.2)
     tho_ = {'script': 'in_ra.py', 'doi_so': [f'{MT.DAT}/a.xlsx', '0.5'], 'thu_muc_dia_ban': 'data/t/x', 'ma_dia_ban': 't/x'}
     lo = []
     ma, log = buoc_1.chay_buoc_1(tmp_path / 'goc', tho_, lambda dong, dau: lo.append((dau, [d.rstrip('\r\n') for d in dong])))
@@ -635,6 +635,6 @@ def test_chay_buoc_1_gui_dan_va_dung_script(monkeypatch, tmp_path):
     with pytest.raises(LoiApi):
         buoc_1.chay_buoc_1(tmp_path / 'goc', {**tho_, 'doi_so': ['x', '30']}, gui_huy)
     assert time.monotonic() - bat_dau < 15
-    monkeypatch.setattr(buoc_1, 'HAN_SCRIPT', 0.5)
+    monkeypatch.setattr(buoc_1, 'SCRIPT_TIMEOUT_SECONDS', 0.5)
     ma, log = buoc_1.chay_buoc_1(tmp_path / 'goc', {**tho_, 'doi_so': ['x', '30']}, lambda *_: None)
     assert ma == 124 and log.rstrip().endswith('— đã dừng.') and time.monotonic() - bat_dau < 30

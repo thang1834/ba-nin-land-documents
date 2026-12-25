@@ -148,7 +148,8 @@ def _anh(phien, nhan, db_id, kho):
         if isinstance(v, str):
             v = v.replace('\r\n', '\n')
             if k == 'khoa_trung':
-                v = re.sub(r':\d+$', ':id', v)
+                # hậu tố id (sheet_bcn:<id>, bao_cao:<id>…) và id ở giữa (so_nen:<id phiên>:<bảng>) đều theo bộ đếm
+                v = re.sub(r':\d+(?=:|$)', ':id', v)
             return re.sub(r'\d{4}-\d{2}-\d{2}[ _]\d{2}[:.]\d{2}([:.]\d{2})?', 'gio', v)
         return v
 
@@ -510,14 +511,21 @@ def test_sheet_bcn_co_drive_rust_trung_python(rust, phien, engine_thu, url_thu, 
         assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
         phien.rollback()
         q = lambda sql: [list(x) for x in phien.execute(text(sql))]      # noqa: E731
+
+        def chuan_db(s):
+            # id địa bàn của lượt này (don_bang giữ bộ đếm nên hai lượt lệch 1) chỉ ở hai dạng thật: thuộc tính Drive
+            # {"banin_bang_theo_doi": "<id>", "banin_bao_cao_ngay": "<id>"} trong ảnh Drive + thân yêu cầu tạo thư mục/Sheet,
+            # và truy vấn tìm theo thuộc tính key='banin_…' and value='<id>' trong yeu_cau — thay đúng id đó, còn lại nguyên văn
+            s = re.sub(rf'"(banin_(?:bang_theo_doi|bao_cao_ngay))": "{db.id}"', r'"\1": "db"', s or '')
+            return re.sub(rf"(key='banin_(?:bang_theo_doi|bao_cao_ngay)' and value='){db.id}'", r"\1db'", s)
         kq.append({
             'viec': q('SELECT loai, trang_thai, khoa_trung, tham_so FROM viec ORDER BY id'),
             'su_kien': [(loai, json.loads(dl)['loai'], json.loads(dl)['trang_thai'],
                          re.sub(r'sheet_bcn:\d+', 'sheet_bcn:db', json.loads(dl)['khoa_trung'] or ''))   # id địa bàn hai lượt khác nhau (don_bang giữ bộ đếm)
                         for loai, dl in q("SELECT loai, du_lieu::text FROM su_kien WHERE doi_tuong = 'viec' ORDER BY id")],
             'sheet_nho': [(khoa, dau) for khoa, dau in q('SELECT khoa, dau FROM sheet_nho ORDER BY khoa')],
-            'drive': [(a, b, re.sub(r'"banin_(bang_theo_doi|bao_cao_ngay)": "\d+"', r'"banin_\1": "db"', c or ''), *rest) for a, b, c, *rest in dr.anh()],
-            'yeu_cau': dr.yeu_cau(),
+            'drive': [(a, b, chuan_db(c), *rest) for a, b, c, *rest in dr.anh()],
+            'yeu_cau': sorted(chuan_db(s) for s in dr.yeu_cau()),
             'kho': sorted(p.relative_to(kho).as_posix() for p in kho.rglob('*') if p.is_file()),
         })
     py, rs = kq

@@ -234,7 +234,7 @@ function taiLai() {
       </header>
       <UAlert v-if="ngoaiTuyen.luc" color="warning" variant="subtle" :icon="bieuTuong('link_off')" :title="chu('vo.khong_co_mang')"
               :description="chu('vo.xem_ban_do_luu', { luc: lucLuu ? chu('vo.xem_ban_do_luu_luc', { luc: lucLuu }) : '' })" />
-      <UError v-if="loi" as="section" :icon="bieuTuong('error')" :clear="false" class="min-h-[60vh]"
+      <UError v-if="loi" as="section" :icon="bieuTuong('error')" :clear="false" class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu)]"
               :error="{ statusCode: maLoi || undefined, statusMessage: chu('vo.khong_mo_duoc'), message: loi }"
               :ui="{ statusMessage: 'text-2xl sm:text-3xl', message: 'text-base max-w-2xl' }">
         <template #links>
@@ -245,7 +245,7 @@ function taiLai() {
       <KhungCho v-else-if="!sanSang" kieu="bang" :cau="chu('vo.dang_mo')" />
       <TrangKhongCo v-if="sanSang && khongCoTrang" />
       <UEmpty v-else-if="chuaCoDiaBanWeb" :icon="bieuTuong('add_location_alt')" :title="chu('vo.chua_co_dia_ban')"
-              :description="chu('vo.them_xa_dau')" variant="naked" class="min-h-[60vh]">
+              :description="chu('vo.them_xa_dau')" variant="naked" class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu)]">
         <template #actions>
           <UButton :label="chu('vo.mo_quan_tri')" color="primary" to="/quan_tri/xa" />
         </template>

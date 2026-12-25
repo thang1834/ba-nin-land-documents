@@ -122,20 +122,24 @@ don_vi banin-kiem-tra 'Ba Nin - tu kiem may chu' kiem-tra $'OnBootSec=2min\nOnUn
 # Kho tệp: Drive giữ bản gốc, đĩa là bộ đệm (trung_tam/kho_drive.py) — chỉ bật khi trung_tam.env có TRUNG_TAM_KHO_DRIVE_TOKEN (cách bật:
 # docs/quan-tri-may-chu.md mục 3). Dùng chung token với sao lưu: nhóm banin đọc được (API tải tệp đã bị dọn, timer đưa tệp lên).
 # Timer banin-kho-drive tắt có chủ đích thì deploy không bật lại (#1078): có tệp dấu /etc/banin/kho-drive-tat, hoặc timer đã có từ
-# trước mà đang disabled/masked, đều giữ tắt (muc-luc / ban-giao vẫn theo token như cũ). Đọc trạng thái TRƯỚC khi ghi đè unit ở dưới;
-# cài lần đầu (chưa có unit) thì bật như trước. Bật lại: xóa tệp dấu rồi systemctl enable --now banin-kho-drive.timer.
+# trước mà đang disabled/masked/masked-runtime, đều giữ tắt (muc-luc / ban-giao vẫn theo token như cũ). Đọc trạng thái TRƯỚC khi ghi
+# đè unit ở dưới, và hỏi systemctl thẳng chứ không xét tệp unit có tồn tại không: timer masked là symlink trỏ /dev/null nên
+# [ -f ... ] sai — xét tệp thì masked trông như cài lần đầu và deploy lại enable (systemctl từ chối unit masked, script hỏng).
+# Cài lần đầu (is-enabled trả not-found/rỗng) và đang enabled thì bật như trước. Bật lại: xóa tệp dấu rồi
+# systemctl enable --now banin-kho-drive.timer (masked thì unmask trước, xem thông báo ở bat_timer_drive).
 KHO_DRIVE_TAT="${BANIN_KHO_DRIVE_TAT:-/etc/banin/kho-drive-tat}"
-KHO_TIMER_TRUOC=''
-if [ -f /etc/systemd/system/banin-kho-drive.timer ]; then
-    KHO_TIMER_TRUOC=$(systemctl is-enabled banin-kho-drive.timer 2>/dev/null || true)
-fi
+KHO_TIMER_TRUOC=$(systemctl is-enabled banin-kho-drive.timer 2>/dev/null || true)
 bat_timer_drive() {
     if [ -z "$KHO_DRIVE" ]; then
         systemctl disable -q --now banin-kho-drive.timer banin-muc-luc.timer banin-ban-giao.timer 2>/dev/null || true
         return
     fi
     systemctl enable -q --now banin-muc-luc.timer banin-ban-giao.timer
-    if [ -e "$KHO_DRIVE_TAT" ] || [ "$KHO_TIMER_TRUOC" = disabled ] || [ "$KHO_TIMER_TRUOC" = masked ]; then
+    if [ "$KHO_TIMER_TRUOC" = masked ] || [ "$KHO_TIMER_TRUOC" = masked-runtime ]; then
+        # Masked: disable/enable đều không áp được; chỉ dừng lượt đang chạy (nếu có) và giữ nguyên masked.
+        systemctl stop banin-kho-drive.timer 2>/dev/null || true
+        echo "cai_van_hanh: banin-kho-drive.timer đang masked có chủ đích — giữ masked, không bật (bật lại: rm -f $KHO_DRIVE_TAT && systemctl unmask banin-kho-drive.timer && bash cai_van_hanh.sh)"
+    elif [ -e "$KHO_DRIVE_TAT" ] || [ "$KHO_TIMER_TRUOC" = disabled ]; then
         systemctl disable -q --now banin-kho-drive.timer
         echo "cai_van_hanh: banin-kho-drive.timer đang tắt có chủ đích — giữ tắt (bật lại: rm -f $KHO_DRIVE_TAT && systemctl enable --now banin-kho-drive.timer)"
     else
@@ -166,7 +170,12 @@ PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
 EOF
-cat > /etc/systemd/system/banin-kho-drive.timer <<'EOF'
+# Timer đang masked (symlink -> /dev/null): ghi đè bằng cat > chỉ ghi vào /dev/null, unit vẫn masked mà lịch mới không vào —
+# giữ nguyên symlink, không đụng cấu hình tắt; unmask xong chạy lại script này thì unit được ghi như thường (#1078).
+if [ -L /etc/systemd/system/banin-kho-drive.timer ] && [ "$(readlink /etc/systemd/system/banin-kho-drive.timer)" = /dev/null ]; then
+    echo "cai_van_hanh: banin-kho-drive.timer đang masked — giữ nguyên, không ghi đè unit"
+else
+    cat > /etc/systemd/system/banin-kho-drive.timer <<'EOF'
 [Unit]
 Description=Ba Nin - kho tep len Drive (lich)
 
@@ -177,6 +186,7 @@ OnUnitInactiveSec=2min
 [Install]
 WantedBy=timers.target
 EOF
+fi
 # Thư mục "Bá Nin — Dữ liệu" trên Drive (trung_tam/muc_luc_drive.py): như dịch vụ trên, lệnh muc-luc, 15 phút / lần
 sed -e 's/kho tep len Drive, don bo dem/thu muc Du lieu tren Drive/' -e 's/kho_drive dong-bo/kho_drive muc-luc/' \
     /etc/systemd/system/banin-kho-drive.service > /etc/systemd/system/banin-muc-luc.service

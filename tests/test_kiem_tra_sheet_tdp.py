@@ -229,3 +229,56 @@ def test_cli_exit_codes_and_json_report(tmp_path, capsys):
     assert main([str(p), '--tong-ky-vong', '227']) == 1             # lệch kỳ vọng → mã thoát 1
     with pytest.raises(SystemExit):
         main([str(p), '--ky-vong-to', '328-112'])                   # sai dạng tờ=số
+
+
+def test_locks_exact_known_thiet_son_errors(tmp_path):
+    """Khóa đúng 3 lỗi file Thiết Sơn thật 15/12/2026: thiếu 329_3, 7 lệch chủ, Danh mục thiếu đất đấu thầu."""
+    mismatch_codes = ['328_9', '328_11', '328_32', '328_46', '328_49', '328_69', '328_88']
+    source_rows = [_row(328, int(code.split('_')[1]), owner='Chủ Nguồn') for code in mismatch_codes]
+    source_rows.append(_row(329, 3, owner=''))
+    detail_rows = []
+    for i, row in enumerate(source_rows[:-1], start=4):                # Chi tiết thiếu 329_3
+        detail = list(row)
+        detail[1] = f'=F{i}&"_"&G{i}'
+        detail[2] = f"='Đất NN'!C{i}"
+        detail[15] = f"='Đất NN'!P{i}"
+        detail[16] = f"='Đất NN'!Q{i}"
+        detail[9] = 'Chủ Khác'                                         # lệch chủ Chi tiết ↔ Đất NN
+        detail_rows.append(detail)
+    p = _make_file(tmp_path, source_rows, detail_rows=detail_rows,
+                   catalog_values=[v for v in CATALOG_VALUES if v != 'đất đấu thầu'])
+    report = validate_sheet(p, tdp='Thiết Sơn', expected_total=8,
+                            expected_per_sheet={'328': 7, '329': 1, '330': 0, '331': 0})
+    assert not report['ok'] and report['tom_tat']['so_loi_chan'] == 3
+    errors = {x['loai']: x for x in report['loi']}
+    assert errors['thieu_o_chi_tiet']['ma'] == ['329_3']
+    lech = errors['lech_chi_tiet_nguon']
+    assert lech['cot'] == 'Thông tin chủ' and lech['so'] == 7
+    assert sorted(lech['ma'], key=lambda c: int(c.split('_')[1])) == mismatch_codes
+    assert errors['danh_muc_thieu']['gia_tri'] == ['đất đấu thầu']
+
+
+def test_sheet_outside_expected_scope_blocks(tmp_path):
+    """Tờ ngoài danh sách kỳ vọng chặn import dù tổng khớp (lẫn tờ 327 phần Ngân Xuân khi kiểm 328–331)."""
+    p = _make_file(tmp_path, [_row(328, 1), _row(327, 5)])
+    report = validate_sheet(p, expected_total=2, expected_per_sheet={'328': 1})
+    assert not report['ok']
+    ngoai = next(x for x in report['loi'] if x['loai'] == 'to_ngoai_ky_vong')
+    assert (ngoai['to'], ngoai['so'], ngoai['ma']) == ('327', 1, ['327_5'])
+    assert ngoai['giai_thich'] and ngoai['goi_y']
+    # Không truyền kỳ vọng từng tờ thì không áp kiểm này.
+    assert validate_sheet(p)['ok']
+
+
+def test_lookup_formula_not_pointing_to_source_is_warning_only(tmp_path):
+    """Công thức lookup trỏ sheet lạ chỉ cảnh báo; Tờ thửa ghép trong Chi tiết không bị cảnh báo."""
+    p = _make_file(tmp_path, [_row(328, 1), _row(328, 2)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['C4'] = "='Sheet La'!C4"                            # Trạng thái trỏ sheet không phải nguồn
+    wb.save(p)
+    report = validate_sheet(p)
+    assert report['ok'] and report['tom_tat']['ket_luan'] == 'dat'
+    canh_bao = [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
+    assert len(canh_bao) == 1
+    assert (canh_bao[0]['cot'], canh_bao[0]['so'], canh_bao[0]['ma']) == ('Trạng thái', 1, ['328_1'])
+    assert canh_bao[0]['giai_thich'] and canh_bao[0]['goi_y']

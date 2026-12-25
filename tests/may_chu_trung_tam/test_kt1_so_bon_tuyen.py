@@ -80,7 +80,7 @@ def test_su_kien_luong_mo_o_che_do_so_van_python_khong_dem(may):
     cua = may.bat_cua(BANIN_CUA_TAT='so *')
     truoc = _dem(may).get(('GET /api/v1/su-kien', 'kiem_soat'), (0, 0, 0))
     # Mở luồng rồi đóng ngay phía khách: chỉ cần thấy Python trả lời 200 (không header cửa Rust).
-    with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=10) as kh, \
+    with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=10, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as kh, \
             kh.stream('GET', '/api/v1/su-kien', headers={**_h(may.nguoi['admin']), **NHAN}) as r:
         assert r.status_code == 200 and 'x-banin-cua' not in r.headers
         assert r.headers['content-type'].startswith('text/event-stream')
