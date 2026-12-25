@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Harness đuổi nhớ đệm tim-chu + sửa LRU dữ liệu ghép (#1340, 25/12/2026):
+  `dem_duoi_nho` trong `tests/may_chu_trung_tam/do_tim_chu.py` chạy mã thật
+  `tim_chu` qua phiên giả đếm đuổi của ba nhớ 4 mục
+  (`_NHO_DL`/`_NHO_TIM`/`_NHO_XD`, khóa theo địa bàn, không TTL): vòng tròn
+  4 địa bàn ấm hẳn từ vòng hai, 5–8 địa bàn vòng tròn không lượt nào ấm
+  (mỗi lượt lạnh cả ba nhớ), một địa bàn sửa 4 lần để 4 bản chỉ mục theo
+  mốc chiếm hết `_NHO_TIM`. Harness bắt bug thật: `_NHO_DL` không
+  `move_to_end` khi trúng như mọi nhớ khác + `lay_dl` của Rust nên địa bàn
+  nóng nhất bị đuổi trước (kịch bản nóng: lạnh dữ liệu ghép 11→9 lượt,
+  SQL 78→72 sau sửa); kèm làm mới thứ tự khi cất
+  `_NHO_TO`/`_NHO_TIM`/`_NHO_XD`. Không đổi hợp đồng API/JSON/sức chứa.
+  Thêm 2 test khóa (`test_tim_chu_duoi_nho_dem_khoa`,
+  `test_du_lieu_nho_lru_khong_duoi_dia_ban_nong`), số test README
+  5347→5349, bảng số ở `docs/benchmark-tim-chu.md`. #1340 giữ mở chờ
+  baseline HTTP đầu-cuối trên máy có CSDL thử + bản release Rust.
 - Tên tiếng Anh đợt 110 (#1045, 25/12/2026):
   `trung_tam/buoc_1.py` — định danh nội bộ sang tiếng
   Anh (alias `WORKER`/`MODELS`/`BOOKS`/`JOBS`,
