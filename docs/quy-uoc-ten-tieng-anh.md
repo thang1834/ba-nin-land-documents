@@ -1301,6 +1301,31 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    dict của `ra_viec`, thuộc tính/kwarg gọi ra
    ngoài, câu lỗi và hành vi giữ nguyên; selector
    đã có ánh xạ `viec` → test `viec` + `cua_rust`.
+   Đợt 122 (26/12/2026):
+   `trung_tam/lam_viec.py` — định danh nội bộ
+   sang tiếng Anh (alias `INTAKE`/`MODELS`/
+   `DAILY_REPORT`, hằng `SCAN_SECONDS`,
+   `logger`, hàm nội bộ `_raise_stop`/
+   `_return_to_queue`, tham số/biến
+   `session_factory`/`store`/`job_id`/`claim`/
+   `kind`/`run_step`/`claimed`/`result`/
+   `session`/`job`/`changed`/`last_scan`/
+   `idle_seconds`/`config`/`parser`/`args`/
+   `held`/`short_lane`, thuộc tính nội bộ
+   `_command`/`_stop_event`/`_lock`/`_watch`).
+   Tên file, hàm/lớp công khai `Dung`/
+   `dat_tin_hieu`/`lam_mot_viec`/`lam_da_nhan`/
+   `quet`/`vong`/`LanNgan`/`main`, hằng
+   `CAC_LOAI`/`LAN_DAI`/`LAN_NGAN`/
+   `NGHI_MO_LAI`, alias `V` (test monkeypatch
+   `lam_viec.V.tra_qua_han`), tham số kwarg
+   (`cac_loai`/`mot_lan`/`lenh`/`cho_giay`),
+   thuộc tính `con`/`thoi`, cờ CLI
+   `--mot-lan`/`--nghi`/`--chi-viec-ngan`/
+   `--viec`/`--lan`, thuộc tính/kwarg gọi ra
+   ngoài, câu lỗi/nhật ký và hành vi giữ
+   nguyên; selector glob `test_*lam_viec*.py`
+   khớp test làn việc + parity Rust.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

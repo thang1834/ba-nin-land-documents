@@ -241,6 +241,30 @@
      outline-offset — giá trị chép nguyên trạng, một giá trị hai chế độ.
      Viền 0/none, bo góc và mm in ấn giữ nguyên. */
   --gtdd-khoang-1-5: 1.5px;
+  /* Kích thước width/height (#1049 đợt 23): bổ sung 18/30/31/32/33/34/41/
+     42/44/52/56/64/72/76/150/232/270/300px vào thang --gtdd-khoang-* cho
+     width/height (kể cả inline style, min()/calc() của bản đồ và max-width
+     calc còn sót) — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     Kích thước 0/%/vw/vh, breakpoint @media/@container, min/max-width/height
+     đã token hoá ở đợt 11–16 và mm in ấn giữ nguyên. */
+  --gtdd-khoang-18: 18px;
+  --gtdd-khoang-30: 30px;
+  --gtdd-khoang-31: 31px;
+  --gtdd-khoang-32: 32px;
+  --gtdd-khoang-33: 33px;
+  --gtdd-khoang-34: 34px;
+  --gtdd-khoang-41: 41px;
+  --gtdd-khoang-42: 42px;
+  --gtdd-khoang-44: 44px;
+  --gtdd-khoang-52: 52px;
+  --gtdd-khoang-56: 56px;
+  --gtdd-khoang-64: 64px;
+  --gtdd-khoang-72: 72px;
+  --gtdd-khoang-76: 76px;
+  --gtdd-khoang-150: 150px;
+  --gtdd-khoang-232: 232px;
+  --gtdd-khoang-270: 270px;
+  --gtdd-khoang-300: 300px;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
