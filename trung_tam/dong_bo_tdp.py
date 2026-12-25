@@ -411,7 +411,7 @@ class DriveServiceAccount:
     def _client(self):
         if self._http is None:
             import httpx
-            self._http = httpx.Client(timeout=120)
+            self._http = httpx.Client(timeout=120, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
         return self._http
 
     def _lay_token(self):
