@@ -7,6 +7,7 @@ import { computed, onMounted, ref } from 'vue'
 import { LoiApi } from '../../api/client'
 import { qt } from './nguon'
 import { useHanhDong } from '../../api/hanh-dong'
+import { chu } from '../../ngon-ngu'
 
 const KHONG_CHON = '__khong__'
 
@@ -17,7 +18,7 @@ onMounted(async () => {
     xaCu.value = (p.bang.xa_cu ?? []).map(m => String(m.ten ?? '').trim()).filter(Boolean)
   } catch { /* không đọc được danh sách xã cũ: vẫn tính thử được theo địa chỉ */ }
 })
-const luaChonXa = computed(() => [{ label: '— theo địa chỉ trên GCN —', value: KHONG_CHON }, ...xaCu.value.map(t => ({ label: t, value: t }))])
+const luaChonXa = computed(() => [{ label: chu('qtqd.theo_dia_chi'), value: KHONG_CHON }, ...xaCu.value.map(t => ({ label: t, value: t }))])
 
 const to = ref('')
 const xa = ref(KHONG_CHON)
@@ -38,16 +39,16 @@ const thu = useHanhDong(async () => {
 
 <template>
   <section class="gtdd-qt-the">
-    <h2 class="font-semibold">Thử quy đổi tờ</h2>
+    <h2 class="font-semibold">{{ chu('qtqd.tieu_de') }}</h2>
     <div class="flex flex-wrap items-end gap-3">
-      <UFormField label="Tờ ghi trên GCN"><UInput v-model="to" class="w-32" @keyup.enter="thu.chay()" /></UFormField>
-      <UFormField v-if="xaCu.length" label="Xã cũ trong địa chỉ thửa">
-        <USelect v-model="xa" :items="luaChonXa" class="w-64" aria-label="Xã cũ trong địa chỉ thửa" />
+      <UFormField :label="chu('qtqd.to_tren_gcn')"><UInput v-model="to" class="w-32" @keyup.enter="thu.chay()" /></UFormField>
+      <UFormField v-if="xaCu.length" :label="chu('qtqd.xa_cu')">
+        <USelect v-model="xa" :items="luaChonXa" class="w-64" :aria-label="chu('qtqd.xa_cu')" />
       </UFormField>
-      <UButton label="Tính thử" color="neutral" variant="outline" :disabled="!to.trim()" :loading="thu.dang.value" @click="thu.chay()" />
+      <UButton :label="chu('qtqd.tinh_thu')" color="neutral" variant="outline" :disabled="!to.trim()" :loading="thu.dang.value" @click="thu.chay()" />
     </div>
     <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
-    <p v-else-if="ketQua?.to" class="text-sm">Tờ bản đồ địa chính: <strong>{{ ketQua.to }}</strong></p>
-    <p v-else-if="ketQua" class="text-sm text-[var(--gtdd-chu-phu)]">Để trống — {{ ketQua.ly_do || 'tờ không phải số' }}</p>
+    <p v-else-if="ketQua?.to" class="text-sm">{{ chu('qtqd.ket_qua') }} <strong>{{ ketQua.to }}</strong></p>
+    <p v-else-if="ketQua" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('qtqd.de_trong', { ly_do: ketQua.ly_do || chu('qtqd.to_khong_phai_so') }) }}</p>
   </section>
 </template>
