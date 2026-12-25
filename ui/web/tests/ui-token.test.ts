@@ -1021,9 +1021,9 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
     expect(noiDung).not.toMatch(/(?:^|[^-a-z])gap:\s*[\d.]/)
     // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token;
-    // đợt 19 margin tái dùng cùng token nên tổng lượt dùng tăng tương ứng
+    // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
-      '1': 2, '2': 11, '4': 19, '6': 21, '8': 28, '10': 5, '12': 8, '16': 5,
+      '1': 7, '2': 22, '4': 40, '6': 45, '8': 61, '10': 29, '12': 23, '16': 16,
       '0-5-rem': 1, '0-75-rem': 2, '1-rem': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
@@ -1067,8 +1067,54 @@ describe('khoảng margin px theo token (#1049 đợt 19)', () => {
     // token mới đợt 19: 3/5/7/14px mỗi giá trị 1 chỗ, âm 4/18px 1 chỗ,
     // âm 6/13/22px 2 chỗ; phần còn lại tái dùng token đợt 18.
     const choDung: Record<string, number> = {
-      '3': 1, '5': 1, '7': 1, '14': 1,
+      '3': 11, '5': 21, '7': 3, '14': 6,
       'am-4': 1, 'am-6': 2, 'am-13': 2, 'am-18': 1, 'am-22': 2,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-khoang-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Lát tiếp #1049 đợt 20 (26/12/2026): toàn bộ thành phần px trong khai báo
+// padding/padding-*/scroll-padding-* còn lại (kể cả calc/max cộng env vùng
+// an toàn) sang thang token --gtdd-khoang-* đúng giá trị cũ; padding 0,
+// env() thuần và đệm Leaflet { padding: [40, 40] } giữ nguyên. Số lượt dùng
+// token đợt 18/19 ở trên đã cộng phần padding tái dùng cùng token
+// (1: +5, 2: +11, 3: +10, 4: +21, 5: +20, 6: +24, 7: +2, 8: +33,
+// 10: +24, 12: +15, 14: +5, 16: +11).
+describe('khoảng padding px theo token (#1049 đợt 20)', () => {
+  it('token đợt 20 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-9': '9px',
+      '--gtdd-khoang-20': '20px',
+      '--gtdd-khoang-22': '22px',
+      '--gtdd-khoang-24': '24px',
+      '--gtdd-khoang-26': '26px',
+      '--gtdd-khoang-36': '36px',
+      '--gtdd-khoang-38': '38px',
+      '--gtdd-khoang-40': '40px',
+      '--gtdd-khoang-60': '60px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn padding px literal, qua token đợt 20 đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    expect(noiDung).not.toMatch(/(?:scroll-)?padding(?:-[a-z]+)?:[^;}{"']*\d+px/)
+    // 116 khai báo padding chứa px (29 file) = 198 lượt dùng token, trong đó
+    // token mới đợt 20: 9px 3 chỗ, 20/36/38/60px 1 chỗ, 22/24px 3 chỗ,
+    // 26/40px 2 chỗ; phần còn lại tái dùng token đợt 18/19.
+    const choDung: Record<string, number> = {
+      '9': 3, '20': 1, '22': 3, '24': 3, '26': 2,
+      '36': 1, '38': 1, '40': 2, '60': 1,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-khoang-${phan})`

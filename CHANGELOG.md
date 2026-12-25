@@ -25,6 +25,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   khai, khóa dict, thuộc tính/kwarg, câu lỗi
   và hành vi giữ nguyên.
 
+- Token hoá đợt 20 (#1049, 26/12/2026): toàn bộ
+  thành phần px trong khai báo `padding`/
+  `padding-*`/`scroll-padding-*` còn lại của
+  `ui/web/src` (116 khai báo, 29 file, 198 lượt
+  dùng, gồm calc/max cộng env vùng an toàn) sang
+  thang token `--gtdd-khoang-*` đúng giá trị cũ;
+  bổ sung token 9/20/22/24/26/36/38/40/60px,
+  phần còn lại tái dùng token đợt 18/19.
+  `padding` 0, env() thuần và đệm Leaflet giữ
+  nguyên; không đổi giao diện/hành vi/API. Test
+  khoá mới trong `ui/web/tests/ui-token.test.ts`
+  (+2 ca Vitest, README giữ nguyên số test).
 - Tên tiếng Anh đợt 119 (#1045, 26/12/2026):
   `trung_tam/don_phien.py` — định danh nội bộ
   (hằng, alias module, tham số/biến) sang tiếng
