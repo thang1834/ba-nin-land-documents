@@ -326,7 +326,7 @@ fn file_response(tep: std::fs::File, kieu: &str, ten: Option<(&str, &str)>) -> K
 /// `filename` ASCII bỏ dấu đúng cho trình duyệt cũ + `filename*` UTF-8 giữ nguyên tên hiển thị có dấu.
 /// `cach` là `attachment` (tải file cây tệp, gói ZIP, báo cáo / thông báo, bộ cài, gói mã) hay
 /// `inline` (xem tệp của một đơn, PDF hồ sơ sổ theo dõi). `file_response` cũng dựng header qua đây.
-fn dau_ten_file(ten: &str, cach: &str) -> String {
+pub(crate) fn dau_ten_file(ten: &str, cach: &str) -> String {
     format!(
         "{cach}; filename=\"{}\"; filename*=UTF-8''{}",
         loi::chu::ten_ascii_tai_ve(ten),
