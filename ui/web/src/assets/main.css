@@ -91,6 +91,12 @@
   --gtdd-dai-thu-gon: 60px;
   --gtdd-thanh-ben-rong: 280px;
   --gtdd-quan-tri-rong: 248px;           /* thanh bên của giao diện quản trị địa bàn (pages/quan_tri_dia_ban.vue) */
+  /* Kích thước khung chờ nạp dữ liệu (KhungCho, #1049 đợt 10): ô lọc co giãn rộng tối
+     thiểu, khung chia hai khối cao theo màn hình nhưng không thấp hơn mức tối thiểu —
+     giá trị chép nguyên trạng đang dùng, một giá trị cho cả hai chế độ. */
+  --gtdd-khung-cho-loc-rong-toi-thieu: 12rem;
+  --gtdd-khung-cho-chia-cao: 60vh;
+  --gtdd-khung-cho-chia-cao-toi-thieu: 320px;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do

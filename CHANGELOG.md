@@ -30,6 +30,50 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `328_9/11/32/46/49/69/88`, Danh mục thiếu
   `đất đấu thầu`). Chưa import/ánh xạ Thiết Sơn,
   lỗi dữ liệu thật còn nguyên chờ sửa file + duyệt.
+- Tên tiếng Anh đợt 110 (#1045, 25/12/2026):
+  `trung_tam/buoc_1.py` — định danh nội bộ sang tiếng
+  Anh (alias `WORKER`/`MODELS`/`BOOKS`/`JOBS`,
+  `SCRIPT_TIMEOUT_SECONDS`/
+  `LOG_FLUSH_INTERVAL_SECONDS`/`LEASE_SECONDS`/
+  `MAX_LOG_CHARS_KEPT`/`RUNNING_MESSAGE`/`logger`,
+  `_stop_process_tree`, tham số/biến `session`/`store`/
+  `root`/`job`/`plan`/`file_entry`/`destination`/
+  `source`/`send_log`/`config`/`locality_dir`/
+  `argument`/`command`/`spawn_options`/`process`/
+  `lines`/`read_output`/`line`/`reader_thread`/
+  `started_at`/`sent_count`/`finished`/`line_count`/
+  `results`/`prefix`/`push_root`/`path`/
+  `relative_path`/`pattern`/`session_factory`/
+  `job_id`/`claim`/`run_step`/`temp_dir`/
+  `strip_prefixes`/`strip_paths`/`text`/`new_lines`/
+  `first_line`/`creator_id`/`variant`/`exit_code`/
+  `trimmed_log`/`result_files`/`files`/`size`/
+  `error`/`message`/`error_log`); test Bước 1 cập nhật
+  `RUNNING_MESSAGE`, monkeypatch
+  `LOG_FLUSH_INTERVAL_SECONDS`/
+  `SCRIPT_TIMEOUT_SECONDS`, selector glob
+  `test_*buoc_1*.py` đã khớp test riêng nên không đổi.
+  Tên file, hàm/hằng công khai (`LOAI_VIEC`/
+  `dung_vung_tam`/`chay_buoc_1`/`cac_tep_ket_qua`/
+  `lam`), khóa JSON kế hoạch/kết quả (`tep`/`duong`/
+  `script`/`doi_so`/`thu_muc_dia_ban`/`ma_dia_ban`/
+  `day`/`bo_qua`/`truoc`, `nhat_ky`/`ma_thoat`/
+  `dong_loi`/`canh_bao`/`giay`), tên cột/bảng CSDL,
+  biến môi trường (`GTDD_DIA_BAN`, `PYTHONIOENCODING`,
+  `PYTHONUNBUFFERED` và khóa cấu hình), câu lỗi/nhật
+  ký/thông báo và hành vi Bước 1 giữ nguyên.
+
+- Token hoá kích thước khung chờ đợt 10 (#1049,
+  25/12/2026): kích thước arbitrary còn lại của
+  `KhungCho.vue` (ô lọc co giãn `min-w-[12rem]`, khung
+  chia hai khối `h-[60vh] min-h-[320px]`) sang token
+  `--gtdd-khung-cho-loc-rong-toi-thieu`,
+  `--gtdd-khung-cho-chia-cao`,
+  `--gtdd-khung-cho-chia-cao-toi-thieu` đúng giá trị cũ,
+  một giá trị cho cả hai chế độ — không đổi hình. Tỉ lệ
+  cột `md:grid-cols-[2fr_3fr]` là tỉ lệ bố cục, giữ
+  nguyên. Thêm test khoá trong `ui-token.test.ts`.
+
 - Tên tiếng Anh đợt 109 (#1045, 25/12/2026):
   `trung_tam/buoc_2.py` — định danh nội bộ sang tiếng
   Anh (alias `MODELS`/`BOOKS`/`LOCALITY_FILES`/
