@@ -1,7 +1,8 @@
 // Nút Lịch sử (23/11/2026, chỉ máy chủ trung tâm — trung_tam/routers/lich_su.py): kiểu dữ liệu, lời gọi và phần thuần của LichSu.vue
 // (gộp trang, lọc, chữ hiển thị) cùng dấu "ô đã sửa" của trang Rà soát OCR.
 import { trungTam } from '../../api/trung-tam'
-import { NHAN_NGUON } from './nhan-nguon'
+import { chu } from '../../ngon-ngu'
+import { KHOA_NGUON } from './nhan-nguon'
 
 export interface OLs { cot: string; ten: string; cu: string; moi: string }
 export interface DongLs {
@@ -35,10 +36,10 @@ export interface KhoiPhuc {
   dong(lichSuId: number): Promise<string>
 }
 
-export { NHAN_NGUON as TEN_NGUON }
-export const tenNguon = (n: string) => NHAN_NGUON[n] ?? n
+export { KHOA_NGUON }
+export const tenNguon = (n: string) => (KHOA_NGUON[n] ? chu(KHOA_NGUON[n]) : n)
 export const mauNguon = (n: string) => (n === 'khoi_phuc' ? 'info' : n === 'thu_hoi' || n === 'khac' ? 'warning' : 'neutral') as 'info' | 'warning' | 'neutral'
-export const tenNguoi = (l: Pick<LuotLs, 'ten' | 'nguon'>) => l.ten || (l.nguon === 'ocr' ? 'Máy thợ' : 'Máy chủ')
+export const tenNguoi = (l: Pick<LuotLs, 'ten' | 'nguon'>) => l.ten || chu(l.nguon === 'ocr' ? 'ls.may_tho' : 'ls.may_chu')
 
 /** '2026-11-23T08:05:09' (giờ Việt Nam) → '08:05 23/11/2026'. */
 export function gioLs(luc: string): string {
@@ -65,15 +66,15 @@ export function locLuot(ds: LuotLs[], nguoi: string, nguon: string): LuotLs[] {
   return ds.filter(l => (nguoi === TAT_CA || tenNguoi(l) === nguoi) && (nguon === TAT_CA || l.nguon === nguon))
 }
 export function dsNguoi(ds: LuotLs[]) {
-  return [{ label: 'Mọi người', value: TAT_CA }, ...[...new Set(ds.map(tenNguoi))].sort().map(t => ({ label: t, value: t }))]
+  return [{ label: chu('ls.moi_nguoi'), value: TAT_CA }, ...[...new Set(ds.map(tenNguoi))].sort().map(t => ({ label: t, value: t }))]
 }
 export function dsNguon(ds: LuotLs[]) {
-  return [{ label: 'Mọi nguồn', value: TAT_CA }, ...[...new Set(ds.map(l => l.nguon))].map(n => ({ label: tenNguon(n), value: n }))]
+  return [{ label: chu('ls.moi_nguon'), value: TAT_CA }, ...[...new Set(ds.map(l => l.nguon))].map(n => ({ label: tenNguon(n), value: n }))]
 }
 
 /** Chú thích của ô đã sửa: 'An · 08:05 23/11/2026 · cũ: NGUYỄN VĂN A'. */
 export function cauDau(d: DauO): string {
-  return `${d.ai || tenNguon(d.nguon)} · ${gioLs(d.luc)} · cũ: ${d.cu || '(trống)'}`
+  return `${d.ai || tenNguon(d.nguon)} · ${gioLs(d.luc)} · ${chu('ls.cu', { cu: d.cu || chu('ls.trong') })}`
 }
 /** Dấu của các dòng đang hiện → {'ID|cột': chú thích} cho lưới. Trạng thái không đánh dấu (dòng nào kiểm xong cũng đổi); ghi chú là cột _gc. */
 export function dauLuoi(dau: DauBang, ids: string[]): Map<string, string> {
