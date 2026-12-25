@@ -417,7 +417,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .gtdd-anh__thanh button:hover { background: var(--gtdd-anh-nut-re); }
 .gtdd-anh__thanh button.loai { background: var(--gtdd-anh-nut-loai); opacity: .75; }
 .gtdd-anh__thanh button.loai.on, .gtdd-anh__thanh button.on { background: var(--gtdd-anh-nut-bat); opacity: 1; }
-.nhan { margin: 0 6px; font-weight: 600; min-width: 64px; text-align: center; }
+.nhan { margin: 0 6px; font-weight: 600; min-width: var(--gtdd-nhan-anh-rong-toi-thieu); text-align: center; }
 .nhan.gt { color: var(--gtdd-anh-chu-nhan-gt); }
 .gtdd-anh__trong { color: var(--gtdd-anh-chu-trong); padding: 24px; text-align: center; }
 .gtdd-anh__trong.loi { color: var(--gtdd-anh-chu-loi); }

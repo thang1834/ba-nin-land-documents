@@ -29,6 +29,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   (`doc_ke`/`doc_nguon`/`doc_bo`), khóa JSON mô tả
   (`ban`/`dau`/`tep`…) và hành vi giữ nguyên.
   #1045 giữ mở.
+- Token bề rộng đợt 13 (#1049, 25/12/2026): 13 token
+  `--gtdd-*-rong-toi-da/toi-thieu` cho bề rộng
+  tối đa/tối thiểu literal còn lại trong CSS
+  (thẻ đăng nhập 400px, trang chụp 520px, gợi ý
+  nhập đơn 420px, nhãn/hộp bản đồ 232/230px, ô số
+  110px, ô lưới 7rem, danh sách ô chọn 12rem, nhãn
+  ảnh 64px, số ngày/ảnh chụp 22/20px, ô nhập nhiều
+  56px, ô bảng hướng dẫn 7.5em) — giá trị nguyên
+  trạng, không đổi hình/API; `min-width: 0/%`,
+  breakpoint và thang Tailwind giữ nguyên. Test khoá
+  ui-token +2 (Vitest, README giữ 5358). #1049 giữ mở.
 - httpx limits mã sản xuất (#1192, 25/12/2026): 3
   `httpx.Client` thật còn thiếu `limits=` sau #1413
   (`day_len.tao_gui`, `dong_bo_tdp` Drive,
