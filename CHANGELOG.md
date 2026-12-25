@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 119 (#1045, 26/12/2026):
+  `trung_tam/don_phien.py` — định danh nội bộ
+  (hằng, alias module, tham số/biến) sang tiếng
+  Anh; tên file, hàm công khai, khóa dict,
+  thuộc tính/kwarg, câu lỗi và hành vi giữ
+  nguyên. Selector Kiểm nhanh thêm ánh xạ
+  `don_phien` → test nhập đơn kèm ca khóa.
+
 - i18n đợt 17 (#1046, 26/12/2026): Quản trị địa
   bàn — mục Tổng quan (`MucTongQuan.vue`), khung
   Thử quy đổi tờ (`ThuQuyDoiTo.vue`), thanh bên
