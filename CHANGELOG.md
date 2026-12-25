@@ -33,6 +33,25 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Tên hiển thị/nội dung/quyền/cache giữ nguyên, test
   khóa cập nhật trong test sẵn có, README giữ 5359.
   #1033 giữ mở phần `--no-sandbox` chờ Walter.
+- Tên tiếng Anh đợt 114 (#1045, 25/12/2026):
+  `trung_tam/trien_khai/thu_rust.py` (chạy thử nhị
+  phân Rust phủ phân loại trước khi bật) chuyển định
+  danh nội bộ sang tiếng Anh (`PROJECT_ROOT`,
+  `OWNER_ASSIGNMENTS`, alias
+  `CLASSIFICATION_OVERLAY`/`xlsx_compare`, biến
+  `program`/`workbook`/`sheet_name`/`sheet`/`buffer`/
+  `python_output`/`expected_result`/`temp_dir`/
+  `input_path`/`assignments_path`/`output_path`/
+  `result`/`error`/`differences`); selector Kiểm
+  nhanh ánh xạ `thu_rust` sang test phủ Rust (glob
+  `test_*thu_rust*.py` không khớp file nào), kèm ca
+  khóa trong `tests/test_chon_test_nhanh.py`. Tên
+  file, hàm `main`, khóa JSON quy chủ
+  (`can`/`ngoai`/`ho_so`), tên sheet/cột, tên file
+  tạm (`vao.xlsx`/`qc.json`/`ra.xlsx`), tiền tố thư
+  mục tạm, câu in ra, mã thoát và hành vi so từng ô
+  với bản Python giữ nguyên. README giữ 5359 test
+  (không thêm/bớt test).
 - Flake connection reset đường may_khach (#1140, họ
   #1139/#1192, 25/12/2026): `_Duong.handle_request`
   (`tests/may_chu_trung_tam/http_that.py`, đường gọi
