@@ -335,7 +335,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 .gtdd-doc :deep(li) { margin: 0.35em 0; }
 .gtdd-doc :deep(ol > li::marker) { font-weight: 600; font-variant-numeric: tabular-nums; }
 .gtdd-doc :deep(h2) { font-size: 1.4rem; line-height: 1.3; }
-.gtdd-doc :deep(h2:not(:first-child)) { margin-top: 2em; padding-top: 1.4em; border-top: 1px solid var(--gtdd-vien); }
+.gtdd-doc :deep(h2:not(:first-child)) { margin-top: 2em; padding-top: 1.4em; border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); }
 .gtdd-doc :deep(th), .gtdd-doc :deep(td) { min-width: var(--gtdd-o-bang-huong-dan-rong-toi-thieu); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-10); }
 .gtdd-tra-loi { font-size: var(--gtdd-co-chu-15); }
 

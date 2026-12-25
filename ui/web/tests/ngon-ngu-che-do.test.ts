@@ -522,6 +522,6 @@ describe('bản đồ + biểu đồ tối (#1047)', () => {
   it('tooltip biểu đồ có biến thể dark, chú giải dùng viền token', () => {
     expect(bieuDoVue).toContain('dark:bg-neutral-800')
     expect(bieuDoVue).toContain('dark:text-neutral-100')
-    expect(bieuDoVue).toContain('border: 1px solid var(--gtdd-vien)')
+    expect(bieuDoVue).toContain('border: var(--gtdd-khoang-1) solid var(--gtdd-vien)')
   })
 })
