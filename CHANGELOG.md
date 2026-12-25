@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Flake test giải mã quá hạn (25/12/2026):
+  `test_pdf_treo_qua_han_giet_tien_trinh_con`
+  (`tests/test_giai_ma.py`) đỏ ở Kiểm tổng #757 —
+  hạn 0,3 giây đua nạp thư viện/giải mã của tiến
+  trình con thật trên hosted, con xong đúng lúc
+  `communicate` quá hạn nên `kill()` thành no-op,
+  `returncode=0` dù `QuaHan` vẫn ném. Nay test ép
+  tiến trình con ngủ 30 giây xác định (giữ nguyên
+  cwd/env/ống của `_run_child`) cho cả hai lượt
+  0,3 giây (`QuaHan`) và 0,05 giây (`LoiPhieu`
+  422): quá hạn chắc chắn khi con còn treo, khẳng
+  định bị giết (`returncode != 0`) và thư mục tạm
+  đã xóa giữ nguyên, chặt hơn ở lượt hai. Không
+  đổi code sản phẩm/API/route/schema, không thêm
+  test (số test README giữ nguyên).
 - Flake `lan_chia.luc` (Kiểm tổng #757, 25/12/2026):
   `test_chia_201_nhat_ky_va_goc` đỏ vì hai lượt
   Python/Rust vắt ranh giới phút (`luc` hiển thị
