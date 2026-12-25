@@ -172,6 +172,7 @@ def doc_to(phien, id_, sha):
     _, tj = mo_goi_to(phien.execute(select(M.ToBanDo.noi_dung).where(M.ToBanDo.id == id_)).scalar_one())
     with _KHOA:
         _NHO_TO[k] = tj
+        _NHO_TO.move_to_end(k)          # hai lượt cùng trượt một tờ: bản vừa cất là mới nhất, không bị đuổi ngay (cat của Rust)
         while len(_NHO_TO) > NHO_TO:
             _NHO_TO.popitem(last=False)
     return tj
@@ -249,8 +250,9 @@ def du_lieu(phien, db_id, tdp='', nho=True):
     k = (db_id, tdp)
     with _KHOA:
         c = _NHO_DL.get(k)
-    if c and c[0] == moc:
-        return c[1]
+        if c and c[0] == moc:
+            _NHO_DL.move_to_end(k)          # trúng là vừa dùng (LRU như lay_dl của cửa Rust + mọi nhớ đệm khác ở file này):
+            return c[1]                     # thiếu dòng này địa bàn nóng nhất bị đuổi trước địa bàn nguội (#1340)
     BD, _, _ = loi()
     theo_tdp = {}
     for tdp_b1, thu_tu, phien_b1, ma, gt in phien.execute(
@@ -589,6 +591,7 @@ def _chi_muc_tim(db_id, dl):
     muc = (ds, _chi_muc_tu([goc for goc, _ in ds]))
     with _KHOA:
         _NHO_TIM[khoa] = muc
+        _NHO_TIM.move_to_end(khoa)      # như _NHO_TO: bản vừa dựng là mới nhất dù lượt khác đã cất cùng khóa trước
         while len(_NHO_TIM) > NHO_DL_TOI_DA:
             _NHO_TIM.popitem(last=False)
     return muc
@@ -667,6 +670,7 @@ def tim_chu(phien, db, q):
         muc_xd = _chi_muc_xu_dong(cac_to)
         with _KHOA:
             _NHO_XD[khoa] = muc_xd
+            _NHO_XD.move_to_end(khoa)
             while len(_NHO_XD) > NHO_DL_TOI_DA:
                 _NHO_XD.popitem(last=False)
     return {'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'tong': tong, 'ds': ds,

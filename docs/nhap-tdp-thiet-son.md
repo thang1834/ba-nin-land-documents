@@ -26,8 +26,12 @@ Kiểm: đủ sheet Tổng hợp / Chi tiết / Đất ở / Đất NN / Danh m�
 giữa các sheet nguồn; Chi tiết đủ đúng tập thửa của sheet nguồn, cột tĩnh khớp nguồn từng thửa, cột
 lookup (Tờ thửa / Trạng thái / Ghi chú / In lại) là công thức chứ không gõ trực tiếp; Trạng thái /
 In lại ở nguồn nằm trong danh mục; Danh mục đủ 6 trạng thái (gồm `đất đấu thầu`) + `đã in` / `chưa in`;
-diện tích là số dương; tổng và từng tờ khớp kỳ vọng. Cảnh báo không chặn: chủ trống (giữ trống, không
-suy chủ), autoFilter kéo quá dòng dữ liệu cuối, Tổng hợp lệch, TDP chưa ánh xạ Drive.
+diện tích là số dương; tổng và từng tờ khớp kỳ vọng; tờ có ở nguồn nhưng ngoài danh sách
+`--ky-vong-to` cũng chặn (vd lẫn thửa tờ 326–327 phần đã thuộc Ngân Xuân khi kiểm Thiết Sơn 328–331,
+tổng có thể vẫn khớp do bù trừ). Cảnh báo không chặn: chủ trống (giữ trống, không
+suy chủ), autoFilter kéo quá dòng dữ liệu cuối, Tổng hợp lệch, TDP chưa ánh xạ Drive, công thức lookup
+Trạng thái / Ghi chú / In lại ở Chi tiết không nhắc sheet nguồn nào (dấu hiệu trỏ nhầm sheet — trỏ sheet
+phụ khác như Quy chủ thì bỏ qua; cột Tờ thửa ghép ngay trong Chi tiết không bị cảnh báo).
 
 Kết quả chạy trên file chuẩn hoá tại máy 15/12/2026 (sha256 bắt đầu `0f51754828fa`, kiểm lại
 20/12/2026): **chưa đạt, 3 mục lỗi** — Chi tiết có 226 thửa, thiếu `329_3` so với Đất NN (227);
