@@ -29,7 +29,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   sẵn có, `font: inherit` và mm in ấn giữ
   nguyên, không đổi hình. Test khoá mới trong
   `ui/web/tests/ui-token.test.ts`.
-
+- Tên tiếng Anh đợt 123 (#1045, 26/12/2026):
+  `trung_tam/phan_loai_sheet.py` — định danh
+  nội bộ (alias module, hằng/hàm nội bộ, tham
+  số/biến) sang tiếng Anh; tên file, hàm/hằng
+  công khai, khóa JSON, thuộc tính/kwarg, câu
+  lỗi và hành vi giữ nguyên.
 - Tên tiếng Anh đợt 122 (#1045, 26/12/2026):
   `trung_tam/lam_viec.py` — định danh nội bộ
   (alias module, hằng/hàm nội bộ, tham
