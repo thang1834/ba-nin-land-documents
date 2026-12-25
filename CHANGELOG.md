@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 13 (#1046, 25/12/2026): form một dòng
+  Rà soát OCR (`FormDong.vue` — câu xung đột khi
+  Lưu, huy hiệu Cần xem, gợi ý ô J/C, nhãn
+  Nam/Nữ và ba trạng thái, Ghi chú người kiểm,
+  ba nút Lưu / Lưu và sang dòng kế / Thêm dòng
+  chép) qua 17 khóa `rsfd.*` vi/en; tiếng Việt
+  giữ nguyên từng chữ, giá trị gửi máy chủ
+  (Nam/Nữ, Chưa kiểm/Đã kiểm/Loại bỏ), tên cột
+  máy chủ trả, lý do xung đột và gợi ý ô D giữ
+  nguyên. README giữ 5359 (Vitest không đếm).
+  #1046 giữ mở (LuoiHoSo.vue còn chuỗi cứng).
 - Tên tiếng Anh đợt 114 (#1045, 25/12/2026):
   `trung_tam/trien_khai/thu_rust.py` (chạy thử nhị
   phân Rust phủ phân loại trước khi bật) chuyển định
