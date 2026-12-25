@@ -820,7 +820,7 @@ const nhanTrang = computed(() => {
 .dl-mo .dl-ten { align-items: center; }
 /* dải ảnh nhỏ các trang */
 .tn-dai { display: flex; flex: none; gap: var(--gtdd-khoang-6); overflow-x: auto; padding-bottom: var(--gtdd-khoang-2); }
-.tn-dai__o { position: relative; flex: none; width: 56px; height: 72px; overflow: hidden; border: var(--gtdd-khoang-2) solid transparent; border-radius: var(--gtdd-bo-goc-nho);
+.tn-dai__o { position: relative; flex: none; width: var(--gtdd-khoang-56); height: var(--gtdd-khoang-72); overflow: hidden; border: var(--gtdd-khoang-2) solid transparent; border-radius: var(--gtdd-bo-goc-nho);
   background: var(--ui-bg-muted); }
 .tn-dai__o img { width: 100%; height: 100%; object-fit: cover; }
 .tn-dai__o span { position: absolute; inset: auto 0 0; padding: var(--gtdd-khoang-1) 0; background: var(--gtdd-nen-nhan-anh-mo); color: var(--gtdd-chu-tren-mau); font-size: var(--gtdd-co-chu-12); text-align: center; }
