@@ -113,5 +113,5 @@ watch(() => web.canDangNhap, het => { if (het) tinhTrang.value = 'can_ma' })
 .chup__dau { display: flex; align-items: center; gap: 8px; }
 :deep(button) { touch-action: manipulation; user-select: none; }
 /* Ô nhập của trang điện thoại ≥ 16 px: nhỏ hơn thì iOS tự phóng to trang khi chạm vào ô (UInput / USelect cỡ lg là 14 px) */
-:deep(input), :deep(select), :deep(textarea) { font-size: 16px; }
+:deep(input), :deep(select), :deep(textarea) { font-size: var(--gtdd-co-chu-16); }
 </style>

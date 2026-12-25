@@ -403,6 +403,6 @@ function chonDonMenu(e: MouseEvent) {
 
 <style scoped>
 /* Khung cột, các ngày, hàng, dòng đáy: components/chung/CotTheoNgay.vue. Riêng cột máy chủ: mã đơn chữ đều nét, cỡ nhỏ hơn họ tên. */
-.dl-mo span { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
-.dl-mo .dl-ten { font-family: inherit; font-size: 13px; }
+.dl-mo span { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--gtdd-co-chu-12); }
+.dl-mo .dl-ten { font-family: inherit; font-size: var(--gtdd-co-chu-13); }
 </style>

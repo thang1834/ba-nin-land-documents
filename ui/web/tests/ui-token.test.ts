@@ -1,7 +1,7 @@
 // Token giao diện đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng khai một lần ở
 // src/assets/main.css với đúng giá trị đang dùng (token hoá không đổi hình); ban-do.css ngoài phần in
 // không còn literal tương ứng. Tương phản chữ phụ / chữ bản đồ / đỏ lỗi đạt AA ≥ 4,5 : 1.
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -945,5 +945,47 @@ describe('bề rộng arbitrary theo token (#1049 đợt 16)', () => {
         expect(tep[ten]!.split(lop).length - 1, `${ten} ${lop}`).toBe(1)
       }
     }
+  })
+})
+
+// Lát tiếp #1049 đợt 17 (25/12/2026): toàn bộ cỡ chữ px literal còn lại
+// (font-size: …px + lớp text-[…px]) sang thang token --gtdd-co-chu-* đúng
+// giá trị cũ; font: shorthand (nhãn bản đồ, panel ảnh), cỡ em/rem tương đối
+// và cỡ mm in ấn giữ nguyên.
+describe('cỡ chữ px theo token (#1049 đợt 17)', () => {
+  it('token đợt 17 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-co-chu-12': '12px',
+      '--gtdd-co-chu-12-5': '12.5px',
+      '--gtdd-co-chu-13': '13px',
+      '--gtdd-co-chu-14': '14px',
+      '--gtdd-co-chu-15': '15px',
+      '--gtdd-co-chu-16': '16px',
+      '--gtdd-co-chu-20': '20px',
+      '--gtdd-co-chu-26': '26px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn cỡ chữ px literal, qua token đợt 17 đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    expect(noiDung).not.toMatch(/font-size:\s*[\d.]+px/)
+    expect(noiDung).not.toMatch(/text-\[[\d.]+px\]/)
+    const choDung: Record<string, number> = {
+      '12': 37, '12-5': 2, '13': 23, '14': 12, '15': 3, '16': 3, '20': 1, '26': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-co-chu-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+    // lớp arbitrary phải có gợi ý kiểu length: để Tailwind không hiểu thành màu chữ
+    expect(noiDung.split('text-[length:var(--gtdd-co-chu-13)]').length - 1).toBe(2)
+    expect(noiDung.split('text-[length:var(--gtdd-co-chu-15)]').length - 1).toBe(1)
   })
 })

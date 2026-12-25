@@ -91,7 +91,7 @@ const TT = computed((): ToggleGroupItem[] => [
     <UAlert v-for="(x, i) in xungDot" :key="`xd${i}`" color="warning" variant="subtle"
             :description="chu('rsfd.xung_dot', { cot: x.cot, ly_do: x.ly_do, hien_tai: x.hien_tai !== undefined ? chu('rsfd.xung_dot_hien_tai', { gia_tri: x.hien_tai }) : '', moi: x.moi !== undefined ? chu('rsfd.xung_dot_moi', { gia_tri: x.moi }) : '' })" />
     <div v-for="(h, ih) in hang" :key="ih" class="hang" :style="{ gridTemplateColumns: h.luoi }">
-      <UFormField v-for="c in h.cot" :key="c" class="o" :ui="{ label: 'text-[13px] leading-[1.3] font-normal', container: 'mt-0.5' }"
+      <UFormField v-for="c in h.cot" :key="c" class="o" :ui="{ label: 'text-[length:var(--gtdd-co-chu-13)] leading-[1.3] font-normal', container: 'mt-0.5' }"
                   @focusin="emit('tieu-diem', c)" @click="emit('tieu-diem', c)">
         <template #label>
           <UTooltip v-if="dau?.[c]" :text="cauDau(dau[c]!)" :content="{ side: 'top', align: 'start' }" :ui="{ content: 'h-auto max-w-sm', text: 'whitespace-normal' }">
@@ -157,7 +157,7 @@ const TT = computed((): ToggleGroupItem[] => [
 .nhan--sua::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-cham-sua);
   vertical-align: 1px; }
 /* ô nhập (UInput, ô có gợi ý OChon — UInputMenu) cao 34 px như nút ở hàng cuối */
-.o :deep(input), .ghi-chu :deep(input) { height: 34px; font-size: 14px; }
+.o :deep(input), .ghi-chu :deep(input) { height: 34px; font-size: var(--gtdd-co-chu-14); }
 .o .hoa :deep(input) { text-transform: uppercase; }
 /* Nam / Nữ và ba nút Trạng thái: giữ hình thanh chia ô như trước UToggleGroup (khung viền, vạch ngăn, góc vuông bên trong) — không có
    khung thì nút chưa chọn trông như chữ thường; chữ một dòng (máy tính bảng 1024 px: "Chưa kiểm" không xuống dòng) */

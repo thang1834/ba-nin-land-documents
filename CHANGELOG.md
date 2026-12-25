@@ -31,6 +31,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   đếm). #1046 giữ mở (LuoiHoSo.vue, BaoCaoTrungTam.vue
   còn chuỗi cứng; GopBang.vue đã xong ở đợt 15 dưới đây).
 
+- Token cỡ chữ px đợt 17 (#1049, 25/12/2026):
+  8 token thang `--gtdd-co-chu-*` (12/12.5/13/14/
+  15/16/20/26px) cho toàn bộ 82 chỗ cỡ chữ px
+  literal còn lại trong `ui/web/src` (79 chỗ
+  `font-size: …px` + 3 lớp `text-[…px]`, lớp
+  arbitrary ghi `text-[length:var(--gtdd-co-chu-…)]`
+  để Tailwind không hiểu thành màu chữ) — giá trị
+  nguyên trạng, không đổi hình/API; `font:`
+  shorthand (nhãn bản đồ, panel ảnh), cỡ em/rem
+  tương đối và cỡ mm in ấn giữ nguyên. Test khoá
+  ui-token +2, README giữ 5361. #1049 giữ mở.
 - Tên tiếng Anh đợt 116 (#1045, 25/12/2026):
   `trung_tam/trien_khai/phat_hanh_android.py` —
   định danh nội bộ sang tiếng Anh
