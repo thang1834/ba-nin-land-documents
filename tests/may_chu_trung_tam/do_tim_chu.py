@@ -167,8 +167,8 @@ class _PhienGia:
     mà không cần PostgreSQL: trả dữ liệu tổng hợp tối thiểu theo bảng trong câu lệnh (1 bộ, 3 tờ). Đếm là số câu
     lệnh ứng dụng phát ra, không phải thời gian SQL — thời gian thật vẫn cần lượt HTTP trên máy có CSDL thử."""
 
-    def __init__(self, db):
-        self.db, self.ghi = db, []
+    def __init__(self, db, moc=(0, None, 0, None, 0, None, 0)):
+        self.db, self.ghi, self.moc = db, [], moc
 
     def get(self, _model, _id):
         self.ghi.append('GET dia_ban')
@@ -182,7 +182,7 @@ class _PhienGia:
         if 'phien_dang_nhap' in s:
             return _KetQuaGia()
         if 'count(' in s:       # _moc gộp một câu: (n, m) phan_loai + (n, m) quy_chu_thua + (n, m, t) quy_chu_sua
-            return _KetQuaGia(mot=(0, None, 0, None, 0, None, 0))
+            return _KetQuaGia(mot=self.moc)
         if 'bo_ban_do' in s:
             return _KetQuaGia(dong=[SimpleNamespace(id=1, ma='chinh', ten='Bộ chính', mau='', xa_cu=None, chinh=True)])
         if 'to_ban_do' in s:
@@ -238,6 +238,69 @@ def test_do_tim_chu_dem_sql():
     print(f"\nSQL/lượt gõ tim-chu (phiên giả, mã thật): ấm admin {kq['am_admin']}, ấm người thường {kq['am_thuong']}, "
           f"lạnh dữ liệu ghép {kq['lanh_du_lieu']}, lạnh xứ đồng doc_to {kq['lanh_xu_dong_doc_to']} tờ (mỗi tờ 1 SQL)")
     assert kq['am_thuong'] == kq['am_admin'] + 1            # chênh duy nhất: SQL quyền địa bàn của người thường
+
+
+def dem_duoi_nho():
+    """Đuổi nhớ đệm tim-chu (giả thuyết 5 của #1340): _NHO_DL/_NHO_TIM/_NHO_XD đều giữ NHO_DL_TOI_DA=4 mục LRU,
+    khóa theo địa bàn (+ mốc dữ liệu ghép / dấu vân tay tờ), không TTL — mốc/dấu đổi là khóa đổi. Chạy mã thật
+    BDT.tim_chu qua _PhienGia cho nhiều địa bàn giả (mỗi địa bàn 1 bộ 3 tờ như dem_sql_tim_chu) và đếm mỗi lượt:
+    SQL (ấm 3 = _moc 1 + cac_bo 2; lạnh dữ liệu ghép 6), doc_to (lạnh xứ đồng 3 tờ), lạnh chỉ mục tên chủ (khóa
+    (địa bàn, mốc) chưa có trong _NHO_TIM trước lượt). Kịch bản: vòng tròn 4/5/8 địa bàn × 3 vòng; địa bàn nóng 1
+    xen kẽ 2–5 (trúng nhớ phải làm mới LRU, không bị đuổi trước địa bàn nguội); một địa bàn sửa quy chủ 4 lần
+    liên tiếp (mốc đổi → 4 bản chỉ mục cùng địa bàn chiếm hết chỗ, địa bàn khác bị đuổi khỏi _NHO_TIM dù dữ liệu
+    ghép/xứ đồng còn ấm). Số đếm xác định, không đo thời gian — chi phí dựng lại một chỉ mục cỡ L xem
+    docs/benchmark-tim-chu.md. Khôi phục mọi nhớ đệm sau khi đếm. → dict kịch bản → số đếm."""
+    luu = {ten: dict(getattr(BDT, ten)) for ten in ('_NHO_DL', '_NHO_XD', '_NHO_TIM', '_NHO_TO')}
+    doc_to_that, dem_doc = BDT.doc_to, []
+
+    def xoa():
+        for ten in luu:
+            getattr(BDT, ten).clear()
+
+    def goi(db_id, moc=(0, None, 0, None, 0, None, 0)):
+        db = SimpleNamespace(id=db_id, ma=f'do{db_id}', cau_hinh={})
+        phien = _PhienGia(db, moc)
+        khoa_tim = (db_id, (((moc[0], moc[1]), (moc[2], moc[3]), (moc[4], moc[5], moc[6])), ''))
+        lanh_tim = khoa_tim not in BDT._NHO_TIM
+        truoc = len(dem_doc)
+        BDT.tim_chu(phien, db, 'nguyen van')
+        sql, doc = len(phien.ghi), len(dem_doc) - truoc
+        return {'sql': sql, 'doc_to': doc, 'lanh_dl': sql > 3, 'lanh_tim': lanh_tim, 'lanh_xd': doc > 0,
+                'am': sql == 3 and doc == 0 and not lanh_tim}
+
+    def tong(ds):
+        return {'luot': len(ds), 'sql': sum(d['sql'] for d in ds), 'doc_to': sum(d['doc_to'] for d in ds),
+                'lanh_dl': sum(d['lanh_dl'] for d in ds), 'lanh_tim': sum(d['lanh_tim'] for d in ds),
+                'lanh_xd': sum(d['lanh_xd'] for d in ds), 'am': sum(d['am'] for d in ds)}
+
+    try:
+        BDT.doc_to = lambda _p, id_, _sha: dem_doc.append(id_) or {'xu_dong': [{'ten': 'Đồng Cửa', 'tam': [1, 2]}]}
+        out = {}
+        for n in (4, 5, 8):
+            xoa(); dem_doc.clear()
+            out[f'vong_{n}'] = tong([goi(db) for _ in range(3) for db in range(1, n + 1)])
+        xoa(); dem_doc.clear()
+        ds = [(db, goi(db)) for db in (1, 2, 3, 4, 1, 5, 1, 2, 1, 3, 1, 4, 1, 5, 1)]
+        out['nong'] = {**tong([d for _, d in ds]),
+                       'db1_lap': [(d['sql'], d['doc_to'], d['lanh_tim']) for db, d in ds if db == 1][1:]}
+        xoa(); dem_doc.clear()
+        ds = [goi(db) for db in (1, 2, 3, 4)]
+        ds += [goi(1, (0, None, 0, None, 1, 1, i)) for i in range(1, 5)]   # sửa quy chủ 4 lần: mốc đổi mỗi lần
+        tim_sau_sua = sorted(db for db, _ in BDT._NHO_TIM)
+        out['sua'] = {**tong(ds + [goi(2)]), 'tim_sau_sua': tim_sau_sua}
+        return out
+    finally:
+        BDT.doc_to = doc_to_that
+        for ten, cu in luu.items():
+            getattr(BDT, ten).clear(); getattr(BDT, ten).update(cu)
+
+
+def test_do_tim_chu_duoi_nho():
+    kq = dem_duoi_nho()
+    print(f"\nĐuổi nhớ đệm tim-chu (giữ {BDT.NHO_DL_TOI_DA} mục/nhớ, phiên giả, mã thật):")
+    for ten, d in kq.items():
+        print(f"  {ten}: {d['luot']} lượt, SQL {d['sql']}, doc_to {d['doc_to']}, lạnh dữ liệu ghép {d['lanh_dl']}, "
+              f"lạnh chỉ mục {d['lanh_tim']}, lạnh xứ đồng {d['lanh_xd']}, ấm hẳn {d['am']}")
 
 
 def test_do_tim_chu_http(hai):
