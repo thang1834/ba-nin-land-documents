@@ -28,7 +28,8 @@
 // lát hộp So sánh / Gộp bảng trả về Rà soát OCR (khóa rsgb.*);
 // lát lưới hồ sơ chế độ Bảng Rà soát OCR (khóa rslh.*);
 // lát hộp Báo cáo Bước 5 / bàn giao Rà soát OCR (khóa rsbc.*, gồm helper bao-cao.ts/bao-cao-tt.ts/cauDangTai);
-// lát Quản trị địa bàn: Tổng quan + Thử quy đổi tờ + thanh bên + mục Tỉnh (khóa qttq.*/qtqd.*/qtb.*/qtti.*).
+// lát Quản trị địa bàn: Tổng quan + Thử quy đổi tờ + thanh bên + mục Tỉnh (khóa qttq.*/qtqd.*/qtb.*/qtti.*);
+// lát mục Xã / phường Quản trị địa bàn (khóa qtxa.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -920,6 +921,41 @@ const CHU_VI = {
   'qtti.chua_biet': 'chưa biết',
   'qtti.ghi_vao_xa': 'Ghi vào {so} xã / phường: {ds}.',
   'qtti.tinh_chua_co_xa': 'Tỉnh chưa có xã / phường nào.',
+  // Quản trị địa bàn — mục Xã / phường (MucXa.vue; nhãn việc khai từ quan-tri.ts viecKhai còn tiếng Việt, giá trị cấp xã gửi máy chủ giữ nguyên Xã/Phường/Đặc khu)
+  'qtxa.xa': 'Xã / phường',
+  'qtxa.to_da_gan': 'Tờ đã gán',
+  'qtxa.ho_so_quet': 'Hồ sơ quét',
+  'qtxa.phien': 'Phiên',
+  'qtxa.khai_bao': 'Khai báo',
+  'qtxa.loi_ma': 'Mã xã "{ma}" không đúng: cần đúng 5 chữ số (ví dụ 07519).',
+  'qtxa.da_luu': 'Đã lưu {ten}.',
+  'qtxa.da_cat': 'Đã cất địa bàn {ten} (không xóa gì).',
+  'qtxa.cac_dia_ban': 'Các địa bàn',
+  'qtxa.chua_co_tren_may': ' · chưa có trên máy',
+  'qtxa.da_khai': 'đã khai',
+  'qtxa.chua_khai': 'chưa khai',
+  'qtxa.tooltip_viec': '{nhan}: {trang_thai} — {goi_y}',
+  'qtxa.dang_lam': 'Đang làm',
+  'qtxa.sua': 'Sửa',
+  'qtxa.aria_sua': 'Sửa {ten}',
+  'qtxa.cat': 'Cất',
+  'qtxa.aria_cat': 'Cất địa bàn {ten}',
+  'qtxa.them': 'Thêm xã / phường',
+  'qtxa.trong': 'Chưa có địa bàn nào',
+  'qtxa.trong_mo_ta': 'Bấm ＋ để tạo địa bàn đầu tiên.',
+  'qtxa.sua_tieu_de': 'Sửa {ten}',
+  'qtxa.cap_xa': 'Cấp xã',
+  'qtxa.chon': 'chọn',
+  'qtxa.ten_xa': 'Tên xã / phường (có dấu)',
+  'qtxa.ma_dvhc': 'Mã đơn vị hành chính',
+  'qtxa.ma_dvhc_ph': '5 chữ số',
+  'qtxa.xa_cu': 'Các xã cũ đã sáp nhập vào',
+  'qtxa.xa_cu_ph': 'Gõ tên rồi Enter',
+  'qtxa.luu': 'Lưu',
+  'qtxa.cat_tieu_de': 'Cất địa bàn',
+  'qtxa.cat_mo_ta_truoc': 'Cất địa bàn ',
+  'qtxa.cat_mo_ta_sau': ': địa bàn không còn trong danh sách, dữ liệu giữ nguyên. Đưa lại: Thêm xã / phường cùng tên.',
+  'qtxa.cat_dang_lam': ' Đây là địa bàn đang làm: sau khi cất sẽ chuyển sang địa bàn khác.',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -1767,6 +1803,40 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qtti.chua_biet': 'unknown',
   'qtti.ghi_vao_xa': 'Written to {so} communes / wards: {ds}.',
   'qtti.tinh_chua_co_xa': 'The province has no commune / ward yet.',
+  'qtxa.xa': 'Commune / ward',
+  'qtxa.to_da_gan': 'Sheets assigned',
+  'qtxa.ho_so_quet': 'Scanned records',
+  'qtxa.phien': 'Sessions',
+  'qtxa.khai_bao': 'Declarations',
+  'qtxa.loi_ma': 'Commune code "{ma}" is invalid: exactly 5 digits are required (e.g. 07519).',
+  'qtxa.da_luu': 'Saved {ten}.',
+  'qtxa.da_cat': 'Archived locality {ten} (nothing deleted).',
+  'qtxa.cac_dia_ban': 'Localities',
+  'qtxa.chua_co_tren_may': ' · not on this machine yet',
+  'qtxa.da_khai': 'declared',
+  'qtxa.chua_khai': 'not declared',
+  'qtxa.tooltip_viec': '{nhan}: {trang_thai} — {goi_y}',
+  'qtxa.dang_lam': 'Working',
+  'qtxa.sua': 'Edit',
+  'qtxa.aria_sua': 'Edit {ten}',
+  'qtxa.cat': 'Archive',
+  'qtxa.aria_cat': 'Archive locality {ten}',
+  'qtxa.them': 'Add commune / ward',
+  'qtxa.trong': 'No locality yet',
+  'qtxa.trong_mo_ta': 'Click ＋ to create the first locality.',
+  'qtxa.sua_tieu_de': 'Edit {ten}',
+  'qtxa.cap_xa': 'Commune level',
+  'qtxa.chon': 'select',
+  'qtxa.ten_xa': 'Commune / ward name (with diacritics)',
+  'qtxa.ma_dvhc': 'Administrative unit code',
+  'qtxa.ma_dvhc_ph': '5 digits',
+  'qtxa.xa_cu': 'Former communes merged into this one',
+  'qtxa.xa_cu_ph': 'Type a name, then Enter',
+  'qtxa.luu': 'Save',
+  'qtxa.cat_tieu_de': 'Archive locality',
+  'qtxa.cat_mo_ta_truoc': 'Archive locality ',
+  'qtxa.cat_mo_ta_sau': ': the locality leaves the list, its data is kept. To restore it: Add commune / ward with the same name.',
+  'qtxa.cat_dang_lam': ' This is the working locality: after archiving, you will switch to another locality.',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
