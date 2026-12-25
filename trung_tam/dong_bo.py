@@ -79,7 +79,11 @@ async def doc_khoa_lap(request: Request):
     if not key or len(key) > KHOA_LAP_TOI_DA:
         raise LoiApi(422, DU_LIEU_SAI, f'{HEADER_KHOA_LAP} phải có 1–{KHOA_LAP_TOI_DA} ký tự.')
     body = await request.body()
-    digest = hashlib.sha256(f'{request.method} {request.url.path}\n'.encode() + body).hexdigest()
+    # Băm tăng dần (#1029): nối đầu băm + thân sao chép cả thân (tới 300 MB ở tuyến máy thợ) chỉ để băm.
+    hasher = hashlib.sha256()
+    hasher.update(f'{request.method} {request.url.path}\n'.encode())
+    hasher.update(body)
+    digest = hasher.hexdigest()
     return YeuCauLap(key, digest)
 
 

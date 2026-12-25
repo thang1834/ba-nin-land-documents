@@ -104,7 +104,8 @@ pub async fn xuat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     Ok(tra_tep(
         vec![
             ("content-type", XLSX.to_string()),
-            ("content-disposition", format!("attachment; filename=\"{ten}\"")),
+            // filename ASCII + filename*=UTF-8'' như dau_ten_file Python (#1033/#1041) — trước chỉ filename= nên lệch parity (Kiểm tổng #760)
+            ("content-disposition", crate::tep::dau_ten_file(&ten, "attachment")),
             // #1034: nhật ký quản trị chứa lịch sử sửa hồ sơ — không đệm như báo cáo
             ("cache-control", "private, no-store".to_string()),
         ],

@@ -216,6 +216,15 @@ mod test {
             dau_ten_file("BaNin_0.2.0_x64-setup.exe", "attachment"),
             "attachment; filename=\"BaNin_0.2.0_x64-setup.exe\"; filename*=UTF-8''BaNin_0.2.0_x64-setup.exe"
         );
+        // Xuất Excel nhật ký (tuyen_ghi/nhat_ky_xuat.rs) + báo cáo ngày: tên ASCII cũng đủ hai bản (Kiểm tổng #760).
+        assert_eq!(
+            dau_ten_file("nhat_ky_2026-12-25_1810.xlsx", "attachment"),
+            "attachment; filename=\"nhat_ky_2026-12-25_1810.xlsx\"; filename*=UTF-8''nhat_ky_2026-12-25_1810.xlsx"
+        );
+        assert_eq!(
+            dau_ten_file("BAO_CAO_CONG_VIEC.xlsx", "attachment"),
+            "attachment; filename=\"BAO_CAO_CONG_VIEC.xlsx\"; filename*=UTF-8''BAO_CAO_CONG_VIEC.xlsx"
+        );
     }
 
     #[test]

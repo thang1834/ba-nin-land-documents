@@ -18,6 +18,45 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa 2 test đỏ Kiểm tổng #760 (25/12/2026): xuất
+  Excel nhật ký bản Rust (`nhat_ky_xuat.rs`) còn tự
+  dựng `Content-Disposition` chỉ `filename="..."`
+  trong khi Python qua `dau_ten_file` (#1434/#1442)
+  kèm `filename*=UTF-8''...` — nay Rust dùng chung
+  `tep::dau_ten_file`, khớp từng byte kể cả tên
+  ASCII; kỳ vọng cũ trong
+  `test_tai_file_header_va_nhat_ky` (báo cáo ngày)
+  cập nhật theo header đủ hai bản. Không thêm/bớt
+  test (README giữ nguyên số), không deploy; #1185
+  cập nhật main + Kiểm tổng lại sau khi phần này
+  gộp.
+- i18n đợt 15 (#1046, 25/12/2026): hộp So sánh /
+  Gộp bảng trả về của Rà soát OCR (`GopBang.vue`)
+  qua 81 khóa `rsgb.*` vi/en — tiêu đề, màn chọn
+  bảng, ba tab Ô khác nhau/Dòng thêm/Dòng xóa,
+  lọc, menu lấy hết, nhãn cột bốn bảng, huy hiệu,
+  tooltip lấy giá trị, khối thêm/xóa, chân hộp và
+  hộp xác nhận Ghi; tiếng Việt nguyên chữ, đổi
+  ngôn ngữ vẽ lại ngay. Tên bảng/phiên/file/phần,
+  nhãn nguồn, câu máy chủ và giá trị chọn gửi máy
+  chủ giữ nguyên. #1046 giữ mở (còn `LuoiHoSo.vue`,
+  `BaoCaoTrungTam.vue`).
+- Băm Idempotency-Key không sao chép cả thân lớn
+  (#1029, 25/12/2026): rà phần stream thân lớn còn
+  tồn sau #1429/#1439 — thân thô/form/JSON đã
+  stream hoặc gom theo trần tuyến, trần đồng thời
+  6 chỗ hai bản; chỗ còn sửa ngay là băm chống gửi
+  trùng sao chép cả thân để nối đầu băm (Python
+  `encode() + body`, thân tới 300 MB; Rust
+  `extend_from_slice(self.than)`, tuyến 64 MB
+  ocr-xong/tep-xong). Nay băm tăng dần hai bản
+  (`hasher.update` / `ban_web::bam_hex_phan`), giá
+  trị băm không đổi, không hạ trần nào. Test mới
+  `test_bam_khoa_lap_khong_sao_chep_than_hai_ban`
+  + unit test Rust, README 5360 → 5361 test
+  (sau khi gộp main chứa #1347).
+  #1029 giữ mở phần hạ trần ZIP ingest / thân theo
+  tuyến sau khi đo payload thật.
 - Sửa test đỏ Kiểm tổng #759 (25/12/2026): regex
   `Content-Disposition` trong test xuất CSV VBDLIS
   (Python + Rust) và xuất Excel nhật ký cập nhật theo
