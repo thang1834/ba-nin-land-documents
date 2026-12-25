@@ -191,7 +191,7 @@ def test_phat_chi_in_kiem_bo_roi_in_lenh(tmp_path, capsys, khoa_ky):
     assert f'ubuntu@may:{phat_hanh_tho.GOI}' in ra
     lenh = phat_hanh_tho.lenh_may_chu(ban)
     # kiểm lại sha256 trên máy chủ TRƯỚC khi đặt bộ và đổi HIEN_TAI; HIEN_TAI đổi bằng mv (một bước)
-    assert lenh.index('sha256sum -c') < lenh.index(f'sudo mv {phat_hanh_tho.BUNDLE_DIR}/ban_tho/{ban}.moi') < lenh.index('/HIEN_TAI.moi /')
+    assert lenh.index('sha256sum -c') < lenh.index(f'sudo mv {phat_hanh_tho.THU_MUC}/ban_tho/{ban}.moi') < lenh.index('/HIEN_TAI.moi /')
     assert f"grep -v '/{ban}$'" in lenh
 
 
