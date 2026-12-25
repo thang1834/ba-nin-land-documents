@@ -523,7 +523,7 @@ const chuaCo = computed(() => {
               <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" :dang-nap="dangTo ? `Đang đọc tờ ${to}…` : ''" :tat-ca-to="toTatCa"
                        :tim-chu="timChu" :ten-dia-ban="tenDiaBan" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" @mo-thua="moThua" />
             </div>
-            <div class="bdk-cot-phai flex min-w-0 flex-col gap-3 lg:col-span-3 lg:max-h-[780px] lg:overflow-y-auto lg:pr-1">
+            <div class="bdk-cot-phai flex min-w-0 flex-col gap-3 lg:col-span-3 lg:max-h-[var(--gtdd-cot-phai-ban-do-cao-toi-da)] lg:overflow-y-auto lg:pr-1">
               <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
                        title="Ẩn bảng thửa (P) — bấm thửa hoặc nút bảng trên bản đồ để hiện lại" aria-label="Ẩn bảng thửa (P)" @click="ban?.datCot(false)" />
               <div class="grid items-end gap-3" :class="phuList.length ? 'grid-cols-5' : 'grid-cols-1'">

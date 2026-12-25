@@ -766,7 +766,7 @@ const nhanTrang = computed(() => {
           <p>{{ ketQua.ket_qua.filter(k => k.ket_qua === 'da_chuyen').length }} đã chuyển,
             {{ ketQua.ket_qua.filter(k => k.ket_qua !== 'da_chuyen').length }} không chuyển.
             {{ ketQua.viec.length ? `Đã xếp ${ketQua.viec.length} việc OCR (${ketQua.viec.map(v => v.thon).join(', ')}) cho máy thợ.` : '' }}</p>
-          <div class="flex max-h-[60vh] flex-col gap-1 overflow-auto">
+          <div class="flex max-h-[var(--gtdd-danh-sach-cuon-cao-toi-da)] flex-col gap-1 overflow-auto">
             <div v-for="k in ketQua.ket_qua" :key="k.id" class="flex gap-3 text-xs">
               <span class="w-36 shrink-0 font-mono">{{ k.ma || '(chưa có mã)' }}</span><span class="w-28 shrink-0">{{ k.thon }}</span>
               <span class="w-40 shrink-0">{{ nhanKetQua(k.ket_qua) }}</span><span class="text-muted">{{ k.ghi_chu }}</span>

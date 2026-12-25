@@ -659,3 +659,58 @@ describe('khối trống/lỗi theo token chiều cao (#1049 đợt 11)', () => 
     }
   })
 })
+
+// Lát tiếp #1049 đợt 12 (25/12/2026): chiều cao tối đa literal còn lại —
+// max-h-[60vh] danh sách cuộn (ChipVanDe, TiepNhanTrungTam), max-h-[70vh] ảnh mã
+// phóng to, lg:max-h-[780px] cột phải bản đồ và max-height trong CSS scoped/ban-do.css
+// (hàng loạt thẻ thửa 40vh, danh sách tìm tên 320px, video tripod 55dvh, danh sách ô
+// chọn lưới 260px) sang token --gtdd-*-cao-toi-da đúng giá trị cũ, một giá trị cho cả
+// hai chế độ; max-height: none và thang max-h-48/80/96 của Tailwind giữ nguyên.
+describe('khối cuộn/nội dung theo token chiều cao tối đa (#1049 đợt 12)', () => {
+  const tep: Record<string, string> = {
+    chipVanDe: doc('src', 'components', 'ra_soat_ocr', 'ChipVanDe.vue'),
+    tiepNhan: doc('src', 'components', 'tiep_nhan', 'TiepNhanTrungTam.vue'),
+    doiTen: doc('src', 'components', 'may_tho', 'DoiTenTrungTam.vue'),
+    banDo: doc('src', 'pages', 'ban_do.vue'),
+    theThua: doc('src', 'components', 'chung', 'TheThua.vue'),
+    banDoCss: doc('src', 'components', 'chung', 'ban-do', 'ban-do.css'),
+    mucTripod: doc('src', 'components', 'chup', 'MucTripod.vue'),
+    oChonLuoi: doc('src', 'components', 'ra_soat_ocr', 'OChonLuoi.vue'),
+  }
+
+  it('token đợt 12 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-danh-sach-cuon-cao-toi-da': '60vh',
+      '--gtdd-anh-phong-cao-toi-da': '70vh',
+      '--gtdd-cot-phai-ban-do-cao-toi-da': '780px',
+      '--gtdd-hang-loat-cao-toi-da': '40vh',
+      '--gtdd-ds-ten-ban-do-cao-toi-da': '320px',
+      '--gtdd-video-tripod-cao-toi-da': '55dvh',
+      '--gtdd-ds-chon-luoi-cao-toi-da': '260px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('8 file không còn max-h/max-height literal, qua token đợt 12', () => {
+    const lop: Record<string, string> = {
+      chipVanDe: 'max-h-[var(--gtdd-danh-sach-cuon-cao-toi-da)]',
+      tiepNhan: 'max-h-[var(--gtdd-danh-sach-cuon-cao-toi-da)]',
+      doiTen: 'max-h-[var(--gtdd-anh-phong-cao-toi-da)]',
+      banDo: 'lg:max-h-[var(--gtdd-cot-phai-ban-do-cao-toi-da)]',
+      theThua: 'max-height: var(--gtdd-hang-loat-cao-toi-da);',
+      banDoCss: 'max-height: var(--gtdd-ds-ten-ban-do-cao-toi-da);',
+      mucTripod: 'max-height: var(--gtdd-video-tripod-cao-toi-da);',
+      oChonLuoi: 'max-height: var(--gtdd-ds-chon-luoi-cao-toi-da);',
+    }
+    for (const [ten, noiDung] of Object.entries(tep)) {
+      expect(noiDung, ten).not.toMatch(/max-h-\[(60vh|70vh|780px)\]/)
+      expect(noiDung, ten).not.toMatch(/max-height:\s*(40vh|320px|55dvh|260px)\b/)
+      expect(noiDung.split(lop[ten]!).length - 1, `${ten} ${lop[ten]}`).toBe(1)
+    }
+    // max-height: none (cột phải bản đồ toàn màn) không phải kích thước, giữ nguyên
+    expect(tep.banDoCss).toContain('max-height: none !important;')
+  })
+})
