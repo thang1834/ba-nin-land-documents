@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 14 (#1046, 25/12/2026): hộp Chia phiên
+  Rà soát OCR (`ChiaPhien.vue` + hai câu chặn nút
+  Chia trong `chia-gop.ts` — tiêu đề, Chia thành/
+  Số phần, công tắc Chỉ giao hồ sơ còn dòng Chưa
+  kiểm, Chia đều lại, huy hiệu đếm phần, nhãn cột,
+  Các lần đã chia, menu/nút Tải ZIP) qua 29 khóa
+  `rscp.*` vi/en (Hủy dùng lại `chung.huy`); tiếng
+  Việt giữ nguyên từng chữ, tên phần gửi máy chủ
+  (`tenPhan`/`thanGiao`) và tên phần/câu máy chủ
+  trả giữ nguyên. README giữ 5359 (Vitest không
+  đếm). #1046 giữ mở (LuoiHoSo.vue, BaoCaoTrungTam.vue,
+  GopBang.vue còn chuỗi cứng).
+
 - Sửa test đỏ Kiểm tổng #758 (25/12/2026):
   `test_lam_viec_rust_trung_python` lệch `su_kien` phần
   tử 0 — `doi_tuong_id` là varchar id việc dạng chuỗi,
