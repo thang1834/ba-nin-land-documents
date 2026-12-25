@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá chiều cao khối trống/lỗi đợt 11 (#1049,
+  25/12/2026): `min-h-[40vh]`/`min-h-[50vh]`/`min-h-[60vh]`
+  còn lại ở `AppShell.vue`, `TrangChup.vue`, `MucDon.vue`,
+  `MucKyBu.vue` và `[...duong_dan].vue` (9 chỗ) sang token
+  `--gtdd-khung-trong-cao-toi-thieu` (60vh),
+  `--gtdd-khung-trong-cao-toi-thieu-vua` (50vh),
+  `--gtdd-khung-trong-cao-toi-thieu-thap` (40vh) đúng giá
+  trị cũ, một giá trị cho cả hai chế độ — không đổi hình.
+  Thêm test khoá trong `ui-token.test.ts`.
 - Kho Drive tắt có chủ đích, phần masked (#1078,
   25/12/2026): `cai_van_hanh.sh` đọc trạng thái timer
   `banin-kho-drive` thẳng từ `systemctl is-enabled`,

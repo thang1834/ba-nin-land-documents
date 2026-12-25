@@ -14,9 +14,9 @@ const trangDau = computed(() => trangThai.khoiDong?.trang.find(t => t.mac_dinh)?
 </script>
 
 <template>
-  <UEmpty v-if="trang" :icon="bieuTuong(trang.bieu_tuong)" :title="trang.tieu_de" variant="naked" class="min-h-[50vh]"
+  <UEmpty v-if="trang" :icon="bieuTuong(trang.bieu_tuong)" :title="trang.tieu_de" variant="naked" class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu-vua)]"
           :description="chu('trang404.chua_co_giao_dien')" />
-  <UError v-else as="section" :icon="bieuTuong('link_off')" :clear="false" class="min-h-[60vh]"
+  <UError v-else as="section" :icon="bieuTuong('link_off')" :clear="false" class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu)]"
           :error="{ statusCode: 404, statusMessage: chu('trang404.khong_co_trang'), message: chu('trang404.chon_trang') }"
           :ui="{ statusMessage: 'text-2xl sm:text-3xl', message: 'text-base max-w-2xl' }">
     <template #links>

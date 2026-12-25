@@ -615,3 +615,47 @@ describe('khung chờ theo token kích thước (#1049 đợt 10)', () => {
     ]) expect(khungCho).toContain(lop)
   })
 })
+
+// Lát tiếp #1049 đợt 11 (25/12/2026): chiều cao tối thiểu khối trống/lỗi
+// min-h-[40vh]/[50vh]/[60vh] ở AppShell, TrangChup, MucDon, MucKyBu và
+// [...duong_dan] sang token --gtdd-khung-trong-cao-toi-thieu* đúng giá trị cũ,
+// một giá trị cho cả hai chế độ; max-h-[60vh] danh sách cuộn giữ literal (lát sau).
+describe('khối trống/lỗi theo token chiều cao (#1049 đợt 11)', () => {
+  const tep: Record<string, string> = {
+    appShell: doc('src', 'components', 'chung', 'AppShell.vue'),
+    trangChup: doc('src', 'components', 'chup', 'TrangChup.vue'),
+    mucDon: doc('src', 'components', 'chup', 'MucDon.vue'),
+    mucKyBu: doc('src', 'components', 'chup', 'MucKyBu.vue'),
+    duongDan: doc('src', 'pages', '[...duong_dan].vue'),
+  }
+
+  it('token đợt 11 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khung-trong-cao-toi-thieu': '60vh',
+      '--gtdd-khung-trong-cao-toi-thieu-vua': '50vh',
+      '--gtdd-khung-trong-cao-toi-thieu-thap': '40vh',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('5 file không còn min-h literal vh, qua token đợt 11 đúng số chỗ', () => {
+    const lop: Record<string, Record<string, number>> = {
+      appShell: { 'min-h-[var(--gtdd-khung-trong-cao-toi-thieu)]': 2 },
+      trangChup: { 'min-h-[var(--gtdd-khung-trong-cao-toi-thieu)]': 2 },
+      mucDon: { 'min-h-[var(--gtdd-khung-trong-cao-toi-thieu-vua)]': 2 },
+      mucKyBu: { 'min-h-[var(--gtdd-khung-trong-cao-toi-thieu-thap)]': 1 },
+      duongDan: {
+        'min-h-[var(--gtdd-khung-trong-cao-toi-thieu-vua)]': 1,
+        'min-h-[var(--gtdd-khung-trong-cao-toi-thieu)]': 1,
+      },
+    }
+    for (const [ten, noiDung] of Object.entries(tep)) {
+      expect(noiDung, ten).not.toMatch(/min-h-\[(40|50|60)vh\]/)
+      for (const [lopToken, soCho] of Object.entries(lop[ten]!))
+        expect(noiDung.split(lopToken).length - 1, `${ten} ${lopToken}`).toBe(soCho)
+    }
+  })
+})
