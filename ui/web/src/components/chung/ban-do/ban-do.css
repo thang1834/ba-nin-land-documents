@@ -88,7 +88,7 @@
 .gtdd-ban-do .bdk .ds-ten .ds-dong:hover { background: var(--gtdd-nen-re-kinh); }
 .gtdd-ban-do .bdk .ds-ten .ds-dong.chon { background: var(--gtdd-nen-bat); }
 .gtdd-ban-do .bdk .ds-ten .ds-dong.khong { opacity: var(--gtdd-do-mo-75); }
-.gtdd-ban-do .bdk-dang-nap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: var(--gtdd-tang-dang-nap); padding: 8px 16px;
+.gtdd-ban-do .bdk-dang-nap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: var(--gtdd-tang-dang-nap); padding: var(--gtdd-khoang-8) var(--gtdd-khoang-16);
   font: 13px "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); white-space: nowrap; pointer-events: none; }
 .gtdd-ban-do .bdk-dang-nap[hidden] { display: none; }
 .gtdd-ban-do .nhan-thua { font: bold 11px sans-serif; text-align: center; white-space: nowrap; }
