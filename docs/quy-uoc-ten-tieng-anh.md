@@ -1102,6 +1102,23 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `bat_dau`/`AnTruyVanTrongNhatKy`/
    `AnVeTrongNhatKy`), hạn dừng 5 giây, ba luồng
    nền và hành vi giữ nguyên.
+   Đợt 114 (25/12/2026):
+   `trung_tam/trien_khai/thu_rust.py` — định danh
+   nội bộ sang tiếng Anh (`PROJECT_ROOT`,
+   `OWNER_ASSIGNMENTS`, alias
+   `CLASSIFICATION_OVERLAY`/`xlsx_compare`, biến
+   `program`/`workbook`/`sheet_name`/`sheet`/
+   `buffer`/`python_output`/`expected_result`/
+   `temp_dir`/`input_path`/`assignments_path`/
+   `output_path`/`result`/`error`/`differences`);
+   selector ánh xạ `thu_rust` sang test phủ Rust
+   (glob `test_*thu_rust*.py` không khớp file nào),
+   kèm ca khóa trong `tests/test_chon_test_nhanh.py`.
+   Tên file, hàm `main`, khóa JSON quy chủ
+   (`can`/`ngoai`/`ho_so`), tên sheet/cột, tên file
+   tạm (`vao.xlsx`/`qc.json`/`ra.xlsx`), tiền tố thư
+   mục tạm, câu in ra, mã thoát và hành vi so từng
+   ô với bản Python giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

@@ -82,6 +82,9 @@ TU_KHOA = {
     # python -m trung_tam kiểm ở test nền (hạn dừng/ba luồng nền) +
     # test quan sát (nhật ký truy cập, đợt 113 #1045)
     "__main__": ["nen", "quan_sat"],
+    # thu_rust: glob test_*thu_rust*.py không khớp file nào — chạy thử nhị
+    # phân phủ phân loại kiểm ở test phủ Rust (đợt 114 #1045)
+    "thu_rust": ["phu_rust"],
 }
 
 # Workflow phụ (tự động hoá PR/issue, quét bảo mật lịch tuần) + cấu hình .github
