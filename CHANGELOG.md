@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Flake socket (#1164, kèm #1139/#1140/#1192, 25/12/2026):
+  hai `httpx.Client` mới (`test_cua_rust_vbdlis_tien_do.py`,
+  `test_kt1_so_bon_tuyen.py`) thiếu `limits=` nên dùng mặc
+  định keepalive_expiry 5 giây — bằng hạn keep-alive của
+  uvicorn, pool có thể tái dùng kết nối máy chủ vừa đóng
+  (WinError 10053/10054); nay cả hai dùng hạn ngắn 1 giây
+  như 83 chỗ còn lại. Test chó canh
+  `test_moi_httpx_client_deu_co_limits_hoac_transport` quét
+  AST toàn `tests/` khóa mọi `httpx.Client`/`AsyncClient`
+  socket thật phải có `limits=` (transport trong tiến trình
+  được miễn) — trước đây chó canh chỉ kiểm `Limits` đã viết
+  ra nên chỗ thiếu hẳn lọt qua. README 5347 → 5348 test.
+  Issue giữ mở tới khi Kiểm tổng gom xanh không tái diễn
+  flake socket.
+
 - Tên tiếng Anh đợt 109 (#1045, 25/12/2026):
   `trung_tam/buoc_2.py` — định danh nội bộ sang tiếng
   Anh (alias `MODELS`/`BOOKS`/`LOCALITY_FILES`/
