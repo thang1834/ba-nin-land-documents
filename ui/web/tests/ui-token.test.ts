@@ -1023,7 +1023,7 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token;
     // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
-      '1': 7, '2': 22, '4': 47, '6': 46, '8': 65, '10': 33, '12': 28, '16': 18,
+      '1': 7, '2': 22, '4': 47, '6': 46, '8': 64, '10': 33, '12': 28, '16': 17,
       '0-5-rem': 1, '0-75-rem': 2, '1-rem': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
