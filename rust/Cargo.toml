@@ -76,7 +76,7 @@ unicode-normalization = "0.1"
 unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
 webpki-roots = "1"
 # đọc registry Windows (tên CPU, bộ nhớ card — banin doi-ten-gcn), API an toàn của windows-rs
-windows-registry = "0.6"
+windows-registry = "0.101"
 # COM / Win32 cho phiên MicroStation (crate `microstation`, chỉ dựng trên Windows): gọi IDispatch muộn, tiến trình, Job
 windows = { version = "0.62", features = [
     "Win32_Foundation",
