@@ -29,6 +29,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   nguyên. Test `ngon-ngu-che-do.test.ts` khóa cả
   11 khóa hai ngôn ngữ. #1046 giữ mở cho các đợt
   sau.
+- Token hoá chiều cao tối đa đợt 12 (#1049,
+  25/12/2026): `max-h-[60vh]` danh sách cuộn
+  (`ChipVanDe.vue`, `TiepNhanTrungTam.vue`),
+  `max-h-[70vh]` ảnh mã phóng to
+  (`DoiTenTrungTam.vue`), `lg:max-h-[780px]` cột phải
+  bản đồ (`ban_do.vue`) và `max-height` literal trong
+  CSS (hàng loạt thẻ thửa 40vh, danh sách tìm tên bản
+  đồ 320px, video tripod 55dvh, danh sách ô chọn lưới
+  260px) sang token `--gtdd-*-cao-toi-da` đúng giá trị
+  cũ, một giá trị cho cả hai chế độ — không đổi hình.
+  `max-height: none` và thang `max-h-48/80/96` của
+  Tailwind giữ nguyên. Thêm test khoá trong
+  `ui-token.test.ts`; số test README giữ nguyên
+  (Vitest không đếm vào số đó).
 - KT-1 so nội dung SSE `su-kien` ở chế độ `so` bằng dữ
   liệu tổng hợp (#1073, 25/12/2026): PR #1397 đã xây
   cách so `mot_lan` từng byte + đếm `kt1_so_ngay`
