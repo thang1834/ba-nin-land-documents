@@ -15,7 +15,8 @@ import { CO_TRANG, cauSoDong } from '../chung/bang/bang-du-lieu'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { bieuTuong } from '../../bieu-tuong'
-import { NHAN_NGUON } from '../lich_su/nhan-nguon'
+import { chu } from '../../ngon-ngu'
+import { KHOA_NGUON } from '../lich_su/nhan-nguon'
 import {
   choDoi, dongO, gio, hienTomTat, locTrong, moTaNhatKy, taoQuanTri, thamLoc, type ChiTietNhatKy, type ChoDoi, type DongNhatKy, type DongO,
   type OSua,
@@ -27,7 +28,7 @@ onMounted(() => napNhatKy())
 const nhan = computed(() => tt.nhan ?? { hanh_dong: {}, doi_tuong: {} })
 const nguoiCua = (d: DongNhatKy) => d.email || emailCua(d.nguoi_dung_id) || 'lệnh trên máy chủ'
 const xaCua = (d: DongNhatKy) => (d.dia_ban_id == null ? '' : tt.diaBan.find(x => x.id === d.dia_ban_id)?.ten_xa ?? `số ${d.dia_ban_id}`)
-const nguonCua = (d: DongNhatKy) => NHAN_NGUON[d.nguon ?? ''] ?? d.nguon ?? ''
+const nguonCua = (d: DongNhatKy) => (d.nguon && KHOA_NGUON[d.nguon] ? chu(KHOA_NGUON[d.nguon]) : d.nguon ?? '')
 const viecCua = (d: DongNhatKy) => moTaNhatKy(d, nhan.value)
 const COT: Cot<DongNhatKy>[] = [
   { khoa: 'luc', nhan: 'Lúc' },
@@ -66,7 +67,7 @@ const CHON_MAY = computed(() => muc('Mọi máy', tt.thietBi.filter(t => tt.loc.
 const CHON_DIA_BAN = computed(() => muc('Mọi địa bàn', tt.diaBan.map(d => ({ label: d.ten_xa, value: d.id }))))
 const CHON_LOAI = computed(() => muc('Mọi loại', mucTen(nhan.value.doi_tuong)))
 const CHON_VIEC = computed(() => muc('Mọi việc', mucTen(nhan.value.hanh_dong)))
-const CHON_NGUON = muc('Mọi nguồn', Object.entries(NHAN_NGUON).map(([value, label]) => ({ label, value })))
+const CHON_NGUON = computed(() => muc(chu('ls.moi_nguon'), Object.entries(KHOA_NGUON).map(([value, khoa]) => ({ label: chu(khoa), value }))))
 const dangLoc = computed(() => Object.keys(thamLoc(tt.loc)).length > 0)
 
 const CHO_GO_MS = 400
