@@ -38,162 +38,162 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from trung_tam import ban_do as BDT
-from trung_tam import bao_cao_drive as BCD
+from trung_tam import ban_do as MAP
+from trung_tam import bao_cao_drive as DAILY_REPORT_DRIVE
 from trung_tam import buoc_2
-from trung_tam import mo_hinh as M
-from trung_tam import tep_dia_ban as TDB
-from trung_tam import theo_doi as TD
+from trung_tam import mo_hinh as MODELS
+from trung_tam import tep_dia_ban as LOCALITY_FILES
+from trung_tam import theo_doi as TRACKING
 
-LOG = logging.getLogger(__name__)
-PHIEN_BAN = 2                   # đổi cách phủ (cột, tab, màu) thì tăng: mọi Sheet được dựng lại ở lượt sau
-CHU_KY = 300                    # giây giữa hai lượt đồng bộ nền
-HAN_PHU_GIAY = 900              # tiến trình phủ quá lâu (file rất lớn, máy quá tải) → bỏ lượt này
-HAN_RUST_GIAY = 120             # như trên cho bản Rust (file Cẩm Lý vài giây): quá thì lùi về bản Python
+logger = logging.getLogger(__name__)
+OVERLAY_VERSION = 2                   # đổi cách phủ (cột, tab, màu) thì tăng: mọi Sheet được dựng lại ở lượt sau
+SYNC_INTERVAL_SECONDS = 300                    # giây giữa hai lượt đồng bộ nền
+OVERLAY_TIMEOUT_SECONDS = 900              # tiến trình phủ quá lâu (file rất lớn, máy quá tải) → bỏ lượt này
+RUST_TIMEOUT_SECONDS = 120             # như trên cho bản Rust (file Cẩm Lý vài giây): quá thì lùi về bản Python
 PHU_RUST = '/opt/banin/rust/banin-phu-phan-loai'        # dua_len.py --rust đặt (docs/may-chu-trung-tam.md mục 9)
-GOC = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-DA_MO_NGAY = 7
-_ban = {}                       # (id địa bàn, phiên) → (dấu, bytes xlsx đã phủ) — bản gần nhất, khỏi phủ lại khi không đổi
-_khoa = threading.Lock()
-
-
-def khoa(dot):
-    return 'banin_pl_' + hashlib.sha1(dot.encode('utf-8'), usedforsecurity=False).hexdigest()[:16]  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
+OPENED_WITHIN_DAYS = 7
+_cache = {}                       # (id địa bàn, phiên) → (dấu, bytes xlsx đã phủ) — bản gần nhất, khỏi phủ lại khi không đổi
+_lock = threading.Lock()
 
 
-def ten(ten_xa, dot='', tdp=None):
+def khoa(batch):
+    return 'banin_pl_' + hashlib.sha1(batch.encode('utf-8'), usedforsecurity=False).hexdigest()[:16]  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
+
+
+def ten(locality_name, batch='', tdp=None):
     """Tên Sheet của phiên `dot`; tdp: {phiên Bước 1 mới nhất: TDP} của địa bàn. Một TDP: `Danh sách phân loại — <xã>`; nhiều TDP thêm
     `— <TDP>`; phiên cũ (không còn là phiên mới nhất của TDP nào) thêm `— <phiên>`. muc_luc_drive sửa tên Sheet đang có theo đây."""
-    goc = f'Danh sách phân loại — {ten_xa}'
-    if not dot:
-        return goc
-    if dot not in (tdp or {}):
-        return f'{goc} — {dot}'
-    return f'{goc} — {tdp[dot] or dot}' if len(tdp) > 1 else goc
+    base_name = f'Danh sách phân loại — {locality_name}'
+    if not batch:
+        return base_name
+    if batch not in (tdp or {}):
+        return f'{base_name} — {batch}'
+    return f'{base_name} — {tdp[batch] or batch}' if len(tdp) > 1 else base_name
 
 
-def cac_tdp(phien, db_id):
+def latest_batches(session, locality_id):
     """{phiên Bước 1 mới nhất của một TDP: TDP} của địa bàn."""
-    return {p: t for p, t in phien.execute(select(M.PhanLoaiThua.phien, M.PhanLoaiThua.tdp).where(M.PhanLoaiThua.dia_ban_id == db_id)
+    return {p: t for p, t in session.execute(select(MODELS.PhanLoaiThua.phien, MODELS.PhanLoaiThua.tdp).where(MODELS.PhanLoaiThua.dia_ban_id == locality_id)
                                            .distinct()) if p}
 
 
-def duong(dot):
+def duong(batch):
     """Đường dẫn danh sách phân loại của phiên trong cây tệp của địa bàn."""
-    return buoc_2.duong_nguon(dot)
+    return buoc_2.duong_nguon(batch)
 
 
 # ------------------------------------------------------------------------------------------------------------ quy chủ
-def tdp_cua(phien, db_id, dot):
+def batch_tdp(session, locality_id, batch):
     """TDP của phiên Bước 1 trong bảng phan_loai_thua ('' khi phiên không còn ở đó / chưa gắn TDP → không lọc quy chủ theo TDP)."""
-    return phien.execute(select(M.PhanLoaiThua.tdp).where(M.PhanLoaiThua.dia_ban_id == db_id, M.PhanLoaiThua.phien == dot)
+    return session.execute(select(MODELS.PhanLoaiThua.tdp).where(MODELS.PhanLoaiThua.dia_ban_id == locality_id, MODELS.PhanLoaiThua.phien == batch)
                          .limit(1)).scalar_one_or_none() or ''
 
 
-def quy_chu(phien, db_id, tdp=''):
+def owner_overrides(session, locality_id, tdp=''):
     """(can, ngoai): quy chủ của địa bàn đang áp — {mã: {cột của COT_QUY_CHU: giá trị, 'Thời điểm': lúc sửa cuối}} cho thửa trong danh
     sách phân loại (lọc theo `tdp` như quy_chu.moi_nhat: quy chủ chưa gắn TDP coi là khớp) và cho thửa ngoài danh sách."""
-    _, cfg, _ = BDT.loi()
-    qt = dict(phien.execute(select(M.QuyChuThua.ma_to_thua, M.QuyChuThua.gia_tri).where(M.QuyChuThua.dia_ban_id == db_id)).all())
-    qs = dict(phien.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri).where(M.QuyChuSua.dia_ban_id == db_id)).all())
-    k = cfg.chuan_tdp(tdp) if tdp else ''
+    _, config, _ = MAP.loi()
+    uploaded = dict(session.execute(select(MODELS.QuyChuThua.ma_to_thua, MODELS.QuyChuThua.gia_tri).where(MODELS.QuyChuThua.dia_ban_id == locality_id)).all())
+    edited = dict(session.execute(select(MODELS.QuyChuSua.ma_to_thua, MODELS.QuyChuSua.gia_tri).where(MODELS.QuyChuSua.dia_ban_id == locality_id)).all())
+    k = config.chuan_tdp(tdp) if tdp else ''
 
-    def gon(d):
-        return {**{c: str(d[c] or '') for c in BDT.COT_QUY_CHU if c in d}, 'Thời điểm': str(d.get('Thời điểm') or '')}
-    can = {ma: gon(d) for ma, d in BDT.ghep_quy_chu(qt, qs).items()
-           if not k or not d.get('TDP') or cfg.chuan_tdp(d['TDP']) == k}
-    return can, {ma: gon(d) for ma, d in BDT.ghep_quy_chu(qt, qs, ngoai=True).items()}
+    def compact(d):
+        return {**{c: str(d[c] or '') for c in MAP.COT_QUY_CHU if c in d}, 'Thời điểm': str(d.get('Thời điểm') or '')}
+    inside = {parcel_code: compact(d) for parcel_code, d in MAP.ghep_quy_chu(uploaded, edited).items()
+           if not k or not d.get('TDP') or config.chuan_tdp(d['TDP']) == k}
+    return inside, {parcel_code: compact(d) for parcel_code, d in MAP.ghep_quy_chu(uploaded, edited, ngoai=True).items()}
 
 
-def ho_so(phien, db_id):
+def dossier_records(session, locality_id):
     """{mã tờ-thửa: mã hồ sơ} thửa sổ theo dõi (sheet THEO DÕI) đã nộp hồ sơ GCN/GT hoặc đơn ĐKĐĐ (cờ da_nop_gcn / da_nop_don như hai ô
     lọc của trang Sổ theo dõi); mã = "Hồ sơ GCN/GT" và "Đơn ĐKĐĐ" khác rỗng nối "; " ('' khi đã nộp mà sổ không ghi mã)."""
-    _, T = TD.loi()
-    out = {}
-    for ma, g in phien.execute(select(M.TheoDoiThua.ma_to_thua, M.TheoDoiThua.gia_tri).where(
-            M.TheoDoiThua.dia_ban_id == db_id, M.TheoDoiThua.tab == T.TRACKER_SHEET,
-            M.TheoDoiThua.da_nop_gcn | M.TheoDoiThua.da_nop_don)):
-        out[ma] = '; '.join(dict.fromkeys(m for m in (str(g.get(T.HO_SO_GCN) or '').strip(), str(g.get(T.DON_DKDD) or '').strip()) if m))
-    return out
+    _, tracker = TRACKING.loi()
+    results = {}
+    for parcel_code, row_values in session.execute(select(MODELS.TheoDoiThua.ma_to_thua, MODELS.TheoDoiThua.gia_tri).where(
+            MODELS.TheoDoiThua.dia_ban_id == locality_id, MODELS.TheoDoiThua.tab == tracker.TRACKER_SHEET,
+            MODELS.TheoDoiThua.da_nop_gcn | MODELS.TheoDoiThua.da_nop_don)):
+        results[parcel_code] = '; '.join(dict.fromkeys(m for m in (str(row_values.get(tracker.HO_SO_GCN) or '').strip(), str(row_values.get(tracker.DON_DKDD) or '').strip()) if m))
+    return results
 
 
-def dau(sha256, can, ngoai, hs=None):
+def fingerprint(sha256, inside, outside, records=None):
     """Dấu của bản phủ: file Bước 1 + quy chủ đang áp + hồ sơ của sổ + cách phủ."""
-    return hashlib.sha256(json.dumps([PHIEN_BAN, sha256, can, ngoai, hs or {}], ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(json.dumps([OVERLAY_VERSION, sha256, inside, outside, records or {}], ensure_ascii=False, sort_keys=True)
                           .encode('utf-8')).hexdigest()
 
 
 # ------------------------------------------------------------------------------------------------------------ dựng bản phủ
-def _phu(kho, sha256, can, ngoai, hs):
+def _phu(store, sha256, inside, outside, records):
     """bytes xlsx đã phủ — chạy ở tiến trình riêng (không giữ GIL của tiến trình API): nhị phân Rust (PHU_RUST; biến TRUNG_TAM_PHU_RUST trỏ
     chỗ khác, "0" = không dùng) khi có; không có hay lỗi thì trung_tam.phan_loai_phu. Hai bản ra cùng kết quả từng ô."""
     with tempfile.TemporaryDirectory(prefix='banin_pl_') as t:
         qc, ra = Path(t) / 'quy_chu.json', Path(t) / 'ra.xlsx'
-        qc.write_text(json.dumps({'can': can, 'ngoai': ngoai, 'ho_so': hs}, ensure_ascii=False), encoding='utf-8')
+        qc.write_text(json.dumps({'can': inside, 'ngoai': outside, 'ho_so': records}, ensure_ascii=False), encoding='utf-8')
 
-        def chay(lenh, han):
-            return subprocess.run([*lenh, str(kho.mo(sha256)), str(qc), str(ra)], cwd=GOC, capture_output=True, text=True, encoding='utf-8',
-                                  errors='replace', timeout=han)
-        rust = os.environ.get('TRUNG_TAM_PHU_RUST') or PHU_RUST
-        if rust != '0' and os.path.isfile(rust):
+        def run_overlay(command, timeout):
+            return subprocess.run([*command, str(store.mo(sha256)), str(qc), str(ra)], cwd=PROJECT_ROOT, capture_output=True, text=True, encoding='utf-8',
+                                  errors='replace', timeout=timeout)
+        rust_binary = os.environ.get('TRUNG_TAM_PHU_RUST') or PHU_RUST
+        if rust_binary != '0' and os.path.isfile(rust_binary):
             try:
-                r = chay([rust], HAN_RUST_GIAY)
-                if r.returncode == 0 and zipfile.is_zipfile(ra):
+                result = run_overlay([rust_binary], RUST_TIMEOUT_SECONDS)
+                if result.returncode == 0 and zipfile.is_zipfile(ra):
                     return ra.read_bytes()
-                LOG.warning('Phủ danh sách phân loại bằng Rust hỏng (mã %s), dùng bản Python: %s', r.returncode, (r.stderr or '').strip()[-800:])
-            except (OSError, subprocess.SubprocessError) as e:
-                LOG.warning('Phủ danh sách phân loại bằng Rust hỏng, dùng bản Python: %s', type(e).__name__)
-        r = chay([sys.executable, '-X', 'utf8', '-m', 'trung_tam.phan_loai_phu'], HAN_PHU_GIAY)
-        if r.returncode != 0:
-            raise RuntimeError(f'Phủ quy chủ lên danh sách phân loại hỏng: {(r.stderr or "").strip()[-800:]}')
+                logger.warning('Phủ danh sách phân loại bằng Rust hỏng (mã %s), dùng bản Python: %s', result.returncode, (result.stderr or '').strip()[-800:])
+            except (OSError, subprocess.SubprocessError) as error:
+                logger.warning('Phủ danh sách phân loại bằng Rust hỏng, dùng bản Python: %s', type(error).__name__)
+        result = run_overlay([sys.executable, '-X', 'utf8', '-m', 'trung_tam.phan_loai_phu'], OVERLAY_TIMEOUT_SECONDS)
+        if result.returncode != 0:
+            raise RuntimeError(f'Phủ quy chủ lên danh sách phân loại hỏng: {(result.stderr or "").strip()[-800:]}')
         return ra.read_bytes()
 
 
-def _lay_ban(kho, db_id, dot, sha256, d, can, ngoai, hs):
-    k = (db_id, dot)
-    with _khoa:
-        c = _ban.get(k)
+def _cached_overlay(store, locality_id, batch, sha256, d, inside, outside, records):
+    k = (locality_id, batch)
+    with _lock:
+        c = _cache.get(k)
     if c and c[0] == d:
         return c[1]
-    b = _phu(kho, sha256, can, ngoai, hs)
-    with _khoa:
-        _ban[k] = (d, b)
-    return b
+    overlay = _phu(store, sha256, inside, outside, records)
+    with _lock:
+        _cache[k] = (d, overlay)
+    return overlay
 
 
-def ban_phu(kho, phien, db, dot, sha256):
+def ban_phu(store, session, locality, batch, sha256):
     """bytes xlsx danh sách phân loại của phiên đã phủ quy chủ (nút Tải về)."""
-    can, ngoai = quy_chu(phien, db.id, tdp_cua(phien, db.id, dot))
-    hs = ho_so(phien, db.id)
-    return _lay_ban(kho, db.id, dot, sha256, dau(sha256, can, ngoai, hs), can, ngoai, hs)
+    inside, outside = owner_overrides(session, locality.id, batch_tdp(session, locality.id, batch))
+    records = dossier_records(session, locality.id)
+    return _cached_overlay(store, locality.id, batch, sha256, fingerprint(sha256, inside, outside, records), inside, outside, records)
 
 
 # ------------------------------------------------------------------------------------------------------------ đồng bộ
-def dong_bo(dr, kho, phien, db, dot, sha256):
+def dong_bo(drive, store, session, locality, batch, sha256):
     """Sheet danh sách phân loại phiên `dot` của địa bàn `db` mang đúng file `sha256` (tệp trong kho tệp) phủ quy chủ hiện có → id
     Sheet. Đã đúng thì không dựng, không tải lại."""
-    def ban():
-        can, ngoai = quy_chu(phien, db.id, tdp_cua(phien, db.id, dot))
-        hs = ho_so(phien, db.id)
-        d = dau(sha256, can, ngoai, hs)
-        return d, lambda: _lay_ban(kho, db.id, dot, sha256, d, can, ngoai, hs)
-    return BCD.dong_bo_chung(phien.get_bind().engine, dr, khoa(dot), db.id, db.ten_xa, ten(db.ten_xa, dot, cac_tdp(phien, db.id)), ban)
+    def build():
+        inside, outside = owner_overrides(session, locality.id, batch_tdp(session, locality.id, batch))
+        records = dossier_records(session, locality.id)
+        d = fingerprint(sha256, inside, outside, records)
+        return d, lambda: _cached_overlay(store, locality.id, batch, sha256, d, inside, outside, records)
+    return DAILY_REPORT_DRIVE.dong_bo_chung(session.get_bind().engine, drive, khoa(batch), locality.id, locality.ten_xa, ten(locality.ten_xa, batch, latest_batches(session, locality.id)), build)
 
 
-def da_mo(phien, db_id, dot):
+def da_mo(session, locality_id, batch):
     """Ghi nhớ phiên vừa có người bấm Mở — luồng nền giữ Sheet đó theo kịp quy chủ."""
-    luc = {'luc': func.clock_timestamp()}
-    phien.execute(pg_insert(M.PhanLoaiDaMo).values(dia_ban_id=db_id, phien=dot, **luc)
-                  .on_conflict_do_update(index_elements=['dia_ban_id', 'phien'], set_=luc))
+    timestamp = {'luc': func.clock_timestamp()}
+    session.execute(pg_insert(MODELS.PhanLoaiDaMo).values(dia_ban_id=locality_id, phien=batch, **timestamp)
+                  .on_conflict_do_update(index_elements=['dia_ban_id', 'phien'], set_=timestamp))
 
 
-def cac_phien(phien):
+def batches_to_sync(session):
     """[(id địa bàn, phiên)] luồng nền đồng bộ: phiên Bước 1 mới nhất của từng TDP (phan_loai_thua) + các phiên vừa có người bấm Mở."""
-    ds = {(d, p) for d, p in phien.execute(select(M.PhanLoaiThua.dia_ban_id, M.PhanLoaiThua.phien).distinct()).all() if p}
-    ds |= {tuple(r) for r in phien.execute(select(M.PhanLoaiDaMo.dia_ban_id, M.PhanLoaiDaMo.phien).where(
-        M.PhanLoaiDaMo.luc > func.clock_timestamp() - timedelta(days=DA_MO_NGAY)))}
-    return sorted(ds)
+    batches = {(d, p) for d, p in session.execute(select(MODELS.PhanLoaiThua.dia_ban_id, MODELS.PhanLoaiThua.phien).distinct()).all() if p}
+    batches |= {tuple(result) for result in session.execute(select(MODELS.PhanLoaiDaMo.dia_ban_id, MODELS.PhanLoaiDaMo.phien).where(
+        MODELS.PhanLoaiDaMo.luc > func.clock_timestamp() - timedelta(days=OPENED_WITHIN_DAYS)))}
+    return sorted(batches)
 
 
 def chay_mot_luot(app):
@@ -201,46 +201,46 @@ def chay_mot_luot(app):
     {(id địa bàn, phiên): id Sheet | None}."""
     if getattr(app.state, 'drive_kho', None) is None or getattr(app.state, 'kho_tep', None) is None:
         return {}
-    dr, kho = app.state.drive_kho(), app.state.kho_tep
-    with app.state.nha_may_phien() as phien:
-        ds = cac_phien(phien)
-    out = {}
-    for db_id, dot in ds:
+    drive, store = app.state.drive_kho(), app.state.kho_tep
+    with app.state.nha_may_phien() as session:
+        batches = batches_to_sync(session)
+    results = {}
+    for locality_id, batch in batches:
         try:
-            with app.state.nha_may_phien() as phien:
-                db, r = phien.get(M.DiaBan, db_id), TDB.mot(phien, db_id, duong(dot))
-                out[(db_id, dot)] = dong_bo(dr, kho, phien, db, dot, r[1]) if db is not None and r is not None else None
+            with app.state.nha_may_phien() as session:
+                locality, result = session.get(MODELS.DiaBan, locality_id), LOCALITY_FILES.mot(session, locality_id, duong(batch))
+                results[(locality_id, batch)] = dong_bo(drive, store, session, locality, batch, result[1]) if locality is not None and result is not None else None
         except Exception:                       # Drive chậm / token hết hiệu lực / file hỏng: lượt sau thử lại
-            LOG.warning('Không đưa được danh sách phân loại %s của địa bàn %s lên Google Sheet', dot, db_id, exc_info=True)
-            out[(db_id, dot)] = None
-    return out
+            logger.warning('Không đưa được danh sách phân loại %s của địa bàn %s lên Google Sheet', batch, locality_id, exc_info=True)
+            results[(locality_id, batch)] = None
+    return results
 
 
-def chay_rust():
+def run_rust():
     """BANIN_LENH_RUST có drive-sheet: lượt này do `banin-may-chu kho-drive sheet phan-loai` làm (cùng Sheet, cùng dấu, cùng sheet_nho —
     rust/README.md mục Đồng bộ Sheet) → mã thoát; None (tắt, nhường) → bản Python làm lượt này."""
-    from trung_tam import kho_drive as KD
-    return KD.chay_rust(['sheet', 'phan-loai'], lenh='drive-sheet')
+    from trung_tam import kho_drive as DRIVE_STORE
+    return DRIVE_STORE.chay_rust(['sheet', 'phan-loai'], lenh='drive-sheet')
 
 
 def luot(app):
     """Một lượt nền: bản Rust (chay_rust) làm được thì thôi, không thì chay_mot_luot — luồng nền _vong và timer (`python -m
     trung_tam.lich_nen phan-loai-sheet`, KT-5) cùng gọi."""
-    if chay_rust() != 0:
+    if run_rust() != 0:
         chay_mot_luot(app)
 
 
-def _vong(app):
+def _loop(app):
     from trung_tam import lich_nen
     while True:
-        time.sleep(CHU_KY)
+        time.sleep(SYNC_INTERVAL_SECONDS)
         try:
             if app.state.nen.la_minh() and not lich_nen.da_bat_timer('phan-loai-sheet'):     # timer đã bật: lượt do nó chạy
                 luot(app)
         except Exception:                       # CSDL mất kết nối…: lượt sau thử lại, luồng không chết
-            LOG.exception('Danh sách phân loại: lượt đồng bộ Google Sheet hỏng')
+            logger.exception('Danh sách phân loại: lượt đồng bộ Google Sheet hỏng')
 
 
 def bat_dau(app):
     """Bật luồng nền đồng bộ (daemon: tắt theo tiến trình); nhiều tiến trình cùng bật thì chỉ một làm (app.state.nen)."""
-    threading.Thread(target=_vong, args=(app,), name='phan_loai_sheet', daemon=True).start()
+    threading.Thread(target=_loop, args=(app,), name='phan_loai_sheet', daemon=True).start()
