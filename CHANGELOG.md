@@ -40,6 +40,98 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   + ký bù, sổ đơn, tiến độ, báo cáo ngày) và ngày mặc định bàn giao sổ/báo cáo
   lấy theo giờ Việt Nam thay `date.today()` — runner GitHub-hosted chạy UTC
   nên 00–07h giờ Việt Nam lệch một ngày so với bản Rust, đỏ test so hai bản.
+- Token đợt 37 (#1049, 26/12/2026):
+  literal 0 đơn vị trí/viền còn lại
+  (71 lượt/16 file: top/border-radius
+  12 mỗi loại, border/inset 8, right/left
+  7, bottom 5, border-spacing 3,
+  margin-top/outline 2, còn lại 1 mỗi
+  loại) sang token `--gtdd-khoang-0`
+  sẵn có đúng giá trị cũ. Shorthand
+  nhiều thành phần và transform-origin
+  0 0 giữ nguyên. Không đổi hình/API.
+
+- i18n đợt 32 (#1046, 26/12/2026): khung
+  Đang chạy + Kết quả Bước 1 trang Chạy
+  bước Excel (`ViecDangChay.vue` +
+  `KetQuaBuoc1.vue` + `khungKetQuaBuoc1`/
+  `nhomKetQuaBuoc1`/`thoiGian` ở
+  `may-tho.ts`) sang 28 khóa `b1.*` vi/en
+  mới (câu chờ/đang chạy, nút Dừng + cảnh
+  báo, câu xong/cảnh báo/lỗi, câu Tiếp
+  theo, đơn vị thời gian, nhóm file kết
+  quả), tiếng Việt nguyên văn. Tên việc
+  `moTa`, thông điệp/lỗi máy chủ giữ
+  nguyên.
+- Token đợt 36 (#1049, 26/12/2026):
+  min-width/min-height/padding/margin 0
+  còn lại (48 lượt: 17/10/15/6) sang token
+  `--gtdd-khoang-0` đúng giá trị cũ.
+  Shorthand padding/margin kèm var()/auto
+  và literal 0 vị trí/border giữ nguyên.
+  Không đổi hình/API.
+- i18n đợt 31 (#1046, 26/12/2026): hộp Đưa
+  hồ sơ quét lên trang Chạy bước OCR
+  (`DuaHoSoQuet.vue` + câu tiến độ
+  `cauTienDo` ở `may-tho.ts` dùng chung)
+  sang 29 khóa `dhq.*` vi/en mới (nút mở,
+  chọn thư mục/file/ZIP, loại hồ sơ, cảnh
+  báo quá lớn/bỏ qua, câu đã đưa, tiến độ),
+  tiếng Việt nguyên văn. Tên file/đơn vị và
+  lý do bỏ qua của máy chủ giữ nguyên.
+- Token đợt 35 (#1049, 26/12/2026): flex
+  none còn lại (13 lượt), flex 1 1 kèm token
+  bề rộng 56, flex-shrink 0 và opacity 0/1
+  (4 lượt) sang token `--gtdd-khong-gian`/
+  `--gtdd-gian-56`/`--gtdd-khong-co`/
+  `--gtdd-do-mo-0`/`--gtdd-do-mo-100` đúng
+  giá trị cũ. flex kèm biến cục bộ --dl-rong
+  và lớp Tailwind giữ nguyên. Không đổi
+  hình/API.
+- i18n đợt 30 (#1046, 26/12/2026): hộp Phiếu
+  kê thửa Nhập đơn (`PhieuKeThua.vue` +
+  `phieu-ke-thua.ts` + nút mở ở
+  `nhap_don.vue`) sang 43 khóa `pkt.*` vi/en
+  mới (in phiếu trắng, đọc phiếu, cột bảng,
+  câu chờ máy thợ, hỏi đè thửa, câu áp dụng/
+  lỗi), tái dùng `chung.huy`, tiếng Việt
+  nguyên văn. Cảnh báo/lỗi máy chủ giữ nguyên.
+- Token đợt 34 (#1049, 26/12/2026): flex
+  shorthand số còn lại (13 lượt: 1, 1 1 0,
+  1 1 auto, 0 0 auto), grid-column toàn
+  hàng/span 2/4/6 (5), filter nền bản đồ
+  chế độ tối, stroke-dasharray nét vẽ và
+  order -1 sang token `--gtdd-gian-*`/
+  `--gtdd-cot-*`/`--gtdd-loc-nen-ban-do-toi`/
+  `--gtdd-net-dut-ve`/`--gtdd-thu-tu-truoc`
+  đúng giá trị cũ. flex kèm var() bề rộng,
+  flex none/auto, flex-shrink 0 và lớp
+  Tailwind giữ nguyên. Không đổi hình/API.
+- Token đợt 33 (#1049, 26/12/2026): phần lưới
+  `fr` còn lại (26 lượt: CSS, arbitrary
+  Tailwind, chuỗi lưới động FormDong) sang
+  thang `--gtdd-phan-*` và `line-height`
+  không đơn vị (19 lượt) sang thang
+  `--gtdd-dong-*` đúng giá trị cũ. `fr` tính
+  từ dữ liệu giữ nguyên. Không đổi hình/API.
+- i18n đợt 29 (#1046, 26/12/2026): hộp Đối
+  chiếu chủ Nhập đơn (`DoiChieuChu.vue` +
+  câu ghi ở `doi-chieu-nguon.ts`) sang 36
+  khóa `dcc.*` vi/en mới (tiêu đề, cột bảng,
+  gợi ý kiểu lệch, nút/câu hỏi dùng tên trên
+  đơn/giữ nguyên, thông báo, trạng thái
+  trống), tái dùng `chung.huy`, tiếng Việt
+  nguyên văn. Tên chủ/đơn và kiểu lệch từ
+  máy chủ giữ nguyên.
+- Token đợt 32 (#1049, 26/12/2026): hex trắng/đen
+  phần in bản đồ (8 lượt) sang token sẵn
+  `--gtdd-nen-giay`/`--gtdd-den`; góc 90deg (2),
+  tỉ lệ ô ảnh 3/4 + khung ký 3/1, nét SVG
+  biểu tượng/chấm ảnh 2 (4) sang token mới
+  `--gtdd-goc-90`/`--gtdd-ti-le-anh`/
+  `--gtdd-ti-le-ky`/`--gtdd-net-bieu-tuong` đúng
+  giá trị cũ. Canvas/SVG thuộc tính giữ nguyên.
+  Không đổi hình/API.
 - i18n đợt 28 (#1046, 26/12/2026): khung xem
   ảnh dùng chung (`ImageViewer.vue`) sang 21
   khóa `anh.*` vi/en mới (loại trang/số trang,

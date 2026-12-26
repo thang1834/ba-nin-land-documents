@@ -513,10 +513,10 @@ describe('sáng/tối (#1047)', () => {
 describe('bản đồ + biểu đồ tối (#1047)', () => {
   it('Leaflet tối: lọc ảnh nền, tooltip/ghi nguồn theo token kính, phần in giữ nền trắng', () => {
     expect(banDoCss).toContain('.dark .gtdd-ban-do .lop-nen-ban-do')
-    expect(banDoCss).toContain('filter: brightness(.72)')
+    expect(banDoCss).toContain('filter: var(--gtdd-loc-nen-ban-do-toi)')
     expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-tooltip')
     expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-control-attribution')
-    expect(banDoCss.split('/* In tờ')[1]).toContain('background: #fff')
+    expect(banDoCss.split('/* In tờ')[1]).toContain('background: var(--gtdd-nen-giay)')
   })
 
   it('tooltip biểu đồ có biến thể dark, chú giải dùng viền token', () => {

@@ -26,7 +26,7 @@ function bam(e: MouseEvent) {
 </template>
 
 <style scoped>
-.gtdd-markdown { line-height: 1.6; overflow-wrap: anywhere; }
+.gtdd-markdown { line-height: var(--gtdd-dong-1-6); overflow-wrap: anywhere; }
 .gtdd-markdown :deep(h2) { font-size: var(--gtdd-co-chu-1-25-rem); font-weight: var(--gtdd-dam-600); margin: var(--gtdd-khoang-1-2-em) 0 var(--gtdd-khoang-0-5-em); }
 .gtdd-markdown :deep(h3) { font-size: var(--gtdd-co-chu-1-1-rem); font-weight: var(--gtdd-dam-600); margin: var(--gtdd-khoang-1-em) 0 var(--gtdd-khoang-0-4-em); }
 .gtdd-markdown :deep(h4) { font-weight: var(--gtdd-dam-600); margin: var(--gtdd-khoang-0-8-em) 0 var(--gtdd-khoang-0-3-em); }
@@ -36,9 +36,9 @@ function bam(e: MouseEvent) {
 .gtdd-markdown :deep(li) { margin: var(--gtdd-khoang-0-15-em) 0; }
 .gtdd-markdown :deep(code) { background: var(--gtdd-nen-phu); border-radius: var(--gtdd-bo-goc-nho); padding: 0 var(--gtdd-khoang-4); font-size: var(--gtdd-co-chu-0-92-em); }
 .gtdd-markdown :deep(pre) { background: var(--gtdd-nen-phu); border-radius: var(--gtdd-bo-goc-10); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-12); overflow-x: auto; margin: var(--gtdd-khoang-0-6-em) 0; }
-.gtdd-markdown :deep(pre code) { background: none; padding: 0; }
+.gtdd-markdown :deep(pre code) { background: none; padding: var(--gtdd-khoang-0); }
 .gtdd-markdown :deep(a) { text-decoration: underline; }
-.gtdd-markdown :deep(hr) { border: 0; border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); margin: var(--gtdd-khoang-1-em) 0; }
+.gtdd-markdown :deep(hr) { border: var(--gtdd-khoang-0); border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); margin: var(--gtdd-khoang-1-em) 0; }
 .gtdd-markdown :deep(blockquote) { border-left: var(--gtdd-khoang-3) solid var(--gtdd-vien); padding-left: var(--gtdd-khoang-10); color: var(--gtdd-chu-phu); }
 .gtdd-markdown :deep(.gtdd-md-bang) { overflow-x: auto; margin: var(--gtdd-khoang-0-6-em) 0; }
 .gtdd-markdown :deep(table) { border-collapse: collapse; font-size: var(--gtdd-co-chu-14); }

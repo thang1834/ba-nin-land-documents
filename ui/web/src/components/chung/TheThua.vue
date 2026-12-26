@@ -482,7 +482,7 @@ async function chuyenHangLoat() {
 .tt-chip { display: inline-block; padding: var(--gtdd-khoang-2) var(--gtdd-khoang-10); border-radius: var(--gtdd-bo-goc-vien); color: var(--gtdd-chu-tren-mau); font-size: var(--gtdd-co-chu-12); font-weight: var(--gtdd-dam-500); vertical-align: middle; }
 .tt-dong { display: flex; justify-content: space-between; gap: var(--gtdd-khoang-10); padding: var(--gtdd-khoang-5) 0; border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-vien-nhat); font-size: var(--gtdd-co-chu-13); }
 .tt-dong:last-child { border-bottom: none; }
-.tt-dong span { color: var(--gtdd-chu-phu); flex: none; }
+.tt-dong span { color: var(--gtdd-chu-phu); flex: var(--gtdd-khong-gian); }
 .tt-chep { cursor: pointer; }
 .tt-chep:hover { background: var(--ui-bg-muted, var(--gtdd-nen-phu)); }
 .tt-dong b { font-weight: var(--gtdd-dam-500); color: var(--gtdd-chu); text-align: right; word-break: break-word; }

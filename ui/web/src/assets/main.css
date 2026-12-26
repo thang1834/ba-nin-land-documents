@@ -381,6 +381,63 @@
   --gtdd-dam-500: 500;
   --gtdd-dam-600: 600;
   --gtdd-dam-700: 700;
+  /* Góc/tỉ lệ/nét còn lại (#1049 đợt 32): quay ký toàn màn + gradient thước in 90deg, tỉ lệ ô ảnh 3/4,
+     khung ký 3/1, nét SVG biểu tượng bản đồ/chấm ảnh 2 — giá trị chép nguyên trạng, một giá trị hai chế độ. */
+  --gtdd-goc-90: 90deg;
+  --gtdd-ti-le-anh: 3 / 4;
+  --gtdd-ti-le-ky: 3 / 1;
+  --gtdd-net-bieu-tuong: 2;
+  /* Phần lưới fr + chiều cao dòng không đơn vị (#1049 đợt 33): toàn bộ
+     fr còn lại (CSS, arbitrary Tailwind, chuỗi lưới động FormDong) sang
+     thang --gtdd-phan-* và line-height không đơn vị sang thang
+     --gtdd-dong-* — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     fr tính từ dữ liệu (${w}fr ở FormDong) giữ nguyên. */
+  --gtdd-phan-1: 1fr;
+  --gtdd-phan-1-4: 1.4fr;
+  --gtdd-phan-2: 2fr;
+  --gtdd-phan-2-8: 2.8fr;
+  --gtdd-phan-3: 3fr;
+  --gtdd-phan-5: 5fr;
+  --gtdd-dong-1-15: 1.15;
+  --gtdd-dong-1-2: 1.2;
+  --gtdd-dong-1-3: 1.3;
+  --gtdd-dong-1-35: 1.35;
+  --gtdd-dong-1-4: 1.4;
+  --gtdd-dong-1-5: 1.5;
+  --gtdd-dong-1-6: 1.6;
+  --gtdd-dong-1-7: 1.7;
+  /* Flex/span lưới/lọc/nét đứt còn lại (#1049 đợt 34): flex shorthand số
+     (1, 1 1 0, 1 1 auto, 0 0 auto), grid-column toàn hàng/span 2/4/6,
+     filter nền bản đồ chế độ tối, stroke-dasharray nét vẽ chấm ảnh và
+     order -1 khối trái SplitPane sang token — giá trị chép nguyên trạng,
+     một giá trị hai chế độ. flex kèm var() bề rộng, flex none/auto,
+     flex-shrink 0 và lớp Tailwind flex-*/col-span-* giữ nguyên. */
+  --gtdd-gian-1: 1;
+  --gtdd-gian-day: 1 1 0;
+  --gtdd-gian-tu-nhien: 1 1 auto;
+  --gtdd-khong-gian-tu-nhien: 0 0 auto;
+  --gtdd-cot-toan-hang: 1 / -1;
+  --gtdd-cot-span-2: span 2 / span 2;
+  --gtdd-cot-span-4: span 4 / span 4;
+  --gtdd-cot-span-6: span 6 / span 6;
+  --gtdd-loc-nen-ban-do-toi: brightness(.72) contrast(1.05) saturate(.82);
+  --gtdd-net-dut-ve: 6 4;
+  --gtdd-thu-tu-truoc: -1;
+  /* Flex none/co + độ mờ biên còn lại (#1049 đợt 35): flex none,
+     flex 1 1 kèm token bề rộng 56, flex-shrink 0 và opacity 0/1 sang
+     token — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     flex 0 0 kèm biến cục bộ --dl-rong (CotTheoNgay) và lớp Tailwind
+     flex-*/opacity-* giữ nguyên. */
+  --gtdd-khong-gian: none;
+  --gtdd-gian-56: 1 1 var(--gtdd-khoang-56);
+  --gtdd-khong-co: 0;
+  --gtdd-do-mo-0: 0;
+  --gtdd-do-mo-100: 1;
+  /* Kích thước tối thiểu + đệm/lề 0 còn lại (#1049 đợt 36):
+     min-width/min-height/padding/margin: 0 sang token — giá trị chép
+     nguyên trạng, một giá trị hai chế độ. Shorthand padding/margin
+     kèm var()/auto và literal 0 vị trí/border giữ nguyên. */
+  --gtdd-khoang-0: 0;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
@@ -660,10 +717,10 @@ html, body {
 }
 
 /* Ô số (st.metric 26 px) */
-.gtdd-so-lieu { font-size: var(--gtdd-co-chu-26); line-height: 1.2; font-weight: var(--gtdd-dam-500); }
+.gtdd-so-lieu { font-size: var(--gtdd-co-chu-26); line-height: var(--gtdd-dong-1-2); font-weight: var(--gtdd-dam-500); }
 
 /* Khung log: nền tối như logview.py; màu theo logview.classify */
-.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: var(--gtdd-co-chu-12-5); line-height: 1.5;
+.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: var(--gtdd-co-chu-12-5); line-height: var(--gtdd-dong-1-5);
   border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-12); overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .gtdd-log .err { color: var(--gtdd-log-loi); }
 .gtdd-log .warn { color: var(--gtdd-log-canh); }
@@ -674,7 +731,7 @@ html, body {
 .gtdd-log .sub { color: var(--gtdd-log-phu); padding-left: var(--gtdd-khoang-1-5-em); }
 .gtdd-log .bullet { color: var(--gtdd-log-phu); }
 .gtdd-log .run { color: var(--gtdd-log-chay); font-style: italic; }
-.gtdd-log details { margin: 0; }
+.gtdd-log details { margin: var(--gtdd-khoang-0); }
 .gtdd-log details .page { display: block; padding-left: var(--gtdd-khoang-22); color: var(--gtdd-log-chay); }
 .gtdd-log details .page.err { color: var(--gtdd-log-loi); }
 .gtdd-log summary { cursor: pointer; list-style: none; }

@@ -4,6 +4,7 @@
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
 import { CAU_DOC_DIA_BAN } from './don-tt'
+import { chu } from '../../ngon-ngu'
 import type { BangLech } from './doi-chieu'
 
 export interface NguonDoiChieu {
@@ -27,6 +28,6 @@ export function nguonDoiChieu(diaBan?: number | null): NguonDoiChieu {
     bang: async () => trungTam.get<BangLech>(goc()),
     dungTenDon: async ids => trungTam.post(`${goc()}/dung-ten-don`, { ids }),
     giuNguyen: async ids => trungTam.post(`${goc()}/giu-nguyen`, { ids }),
-    cauGhi: CAU_GHI_TT,
+    get cauGhi() { return chu('dcc.cau_ghi') },
   }
 }

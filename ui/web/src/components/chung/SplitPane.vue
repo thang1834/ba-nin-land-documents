@@ -101,9 +101,9 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
 </template>
 
 <style scoped>
-.gtdd-chia { min-height: 0; }
-.gtdd-chia__khoi { width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-100-phan-tram); min-width: 0; }
-.gtdd-chia__nam { position: absolute; inset: 0; }
+.gtdd-chia { min-height: var(--gtdd-khoang-0); }
+.gtdd-chia__khoi { width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-100-phan-tram); min-width: var(--gtdd-khoang-0); }
+.gtdd-chia__nam { position: absolute; inset: var(--gtdd-khoang-0); }
 .gtdd-chia__nam::after { content: ""; position: absolute; top: var(--gtdd-khoang-50-phan-tram); left: var(--gtdd-khoang-5); width: var(--gtdd-khoang-4); height: var(--gtdd-khoang-44); margin-top: var(--gtdd-khoang-am-22); border-radius: var(--gtdd-bo-goc-2);
   background: var(--gtdd-khe-keo); }
 .gtdd-chia :deep([data-slot="handle"]:hover) .gtdd-chia__nam::after,
@@ -113,8 +113,8 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
 @media (max-width: 859px) {
   .gtdd-chia--xep { height: auto !important; }
   .gtdd-chia--xep > :deep([data-slot="root"]) { flex-direction: column !important; gap: var(--gtdd-khoang-12); height: auto !important; }
-  .gtdd-chia--xep > :deep([data-slot="root"] > [data-slot="panel"]) { flex: none !important; overflow: visible !important; }
-  .gtdd-chia--xep > :deep([data-slot="root"] > .gtdd-chia__o-trai) { order: -1; height: var(--gtdd-chia-cao-trai); }   /* đã đổi bên vẫn xếp khối trái lên trên */
+  .gtdd-chia--xep > :deep([data-slot="root"] > [data-slot="panel"]) { flex: var(--gtdd-khong-gian) !important; overflow: visible !important; }
+  .gtdd-chia--xep > :deep([data-slot="root"] > .gtdd-chia__o-trai) { order: var(--gtdd-thu-tu-truoc); height: var(--gtdd-chia-cao-trai); }   /* đã đổi bên vẫn xếp khối trái lên trên */
   .gtdd-chia--xep > :deep([data-slot="root"] > .gtdd-chia__o-phai) { height: var(--gtdd-chia-cao-phai); }
   .gtdd-chia--xep > :deep([data-slot="root"] > [data-slot="handle"]) { display: none; }
 }

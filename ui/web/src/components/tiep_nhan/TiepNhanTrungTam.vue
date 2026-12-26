@@ -808,19 +808,19 @@ const nhanTrang = computed(() => {
 
 <style scoped>
 /* Cột hồ sơ + khung chi tiết cạnh nhau, cao vừa cửa sổ (caoCot); cửa sổ hẹp hơn 860 px thì xếp trên dưới như trang Nhập đơn */
-.tn-khung { display: flex; align-items: stretch; gap: var(--gtdd-khoang-12); min-width: 0; }
-.tn-chi-tiet { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--gtdd-khoang-8); min-width: 0; min-height: 0; overflow-y: auto; padding: var(--gtdd-khoang-8);
+.tn-khung { display: flex; align-items: stretch; gap: var(--gtdd-khoang-12); min-width: var(--gtdd-khoang-0); }
+.tn-chi-tiet { display: flex; flex: var(--gtdd-gian-day); flex-direction: column; gap: var(--gtdd-khoang-8); min-width: var(--gtdd-khoang-0); min-height: var(--gtdd-khoang-0); overflow-y: auto; padding: var(--gtdd-khoang-8);
   border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 @media (max-width: 859px) {
   .tn-khung { flex-direction: column; height: auto !important; }
-  .tn-chi-tiet { flex: none; height: var(--gtdd-khoang-85-vh); }
+  .tn-chi-tiet { flex: var(--gtdd-khong-gian); height: var(--gtdd-khoang-85-vh); }
   /* cột hồ sơ có thêm ô Người làm + nút lọc: 300 px của CotTheoNgay không còn chỗ cho danh sách */
   .tn-khung > .dl-cot:not(.thu) { height: var(--gtdd-khoang-60-vh); }
 }
 .dl-mo .dl-ten { align-items: center; }
 /* dải ảnh nhỏ các trang */
-.tn-dai { display: flex; flex: none; gap: var(--gtdd-khoang-6); overflow-x: auto; padding-bottom: var(--gtdd-khoang-2); }
-.tn-dai__o { position: relative; flex: none; width: var(--gtdd-khoang-56); height: var(--gtdd-khoang-72); overflow: hidden; border: var(--gtdd-khoang-2) solid transparent; border-radius: var(--gtdd-bo-goc-nho);
+.tn-dai { display: flex; flex: var(--gtdd-khong-gian); gap: var(--gtdd-khoang-6); overflow-x: auto; padding-bottom: var(--gtdd-khoang-2); }
+.tn-dai__o { position: relative; flex: var(--gtdd-khong-gian); width: var(--gtdd-khoang-56); height: var(--gtdd-khoang-72); overflow: hidden; border: var(--gtdd-khoang-2) solid transparent; border-radius: var(--gtdd-bo-goc-nho);
   background: var(--ui-bg-muted); }
 .tn-dai__o img { width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-100-phan-tram); object-fit: cover; }
 .tn-dai__o span { position: absolute; inset: auto 0 0; padding: var(--gtdd-khoang-1) 0; background: var(--gtdd-nen-nhan-anh-mo); color: var(--gtdd-chu-tren-mau); font-size: var(--gtdd-co-chu-12); text-align: center; }

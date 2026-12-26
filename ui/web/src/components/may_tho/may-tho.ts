@@ -5,6 +5,7 @@
 // TS, có test Vitest (tests/may-tho.test.ts); phần hiển thị ở ViecMayTho.vue và các khung *TrungTam.vue cùng thư mục.
 import { LoiApi } from '../../api/client'
 import { trungTam, type TuyChonDoc } from '../../api/trung-tam'
+import { chu } from '../../ngon-ngu'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
@@ -86,10 +87,10 @@ function cauSo(kq: Record<string, unknown>): string {
 }
 
 export function thoiGian(giay: number): string {
-  if (giay < 60) return `${giay} giây`
+  if (giay < 60) return chu('b1.tg_giay', { n: giay })
   const p = Math.floor(giay / 60), g = giay % 60
-  if (p < 60) return g ? `${p} phút ${g} giây` : `${p} phút`
-  return `${Math.floor(p / 60)} giờ ${p % 60} phút`
+  if (p < 60) return g ? chu('b1.tg_phut_giay', { p, g }) : chu('b1.tg_phut', { p })
+  return chu('b1.tg_gio_phut', { h: Math.floor(p / 60), p: p % 60 })
 }
 
 /**
@@ -287,9 +288,9 @@ export const duaDgn = (diaBanId: number, bo: string, sha: Record<string, string>
 /** Câu tiến độ của taiLenTheoSha. */
 export function cauTienDo(t: TienDoDua | null): string {
   if (!t) return ''
-  if (t.buoc === 'bam') return `Đang đọc file ${t.xong + 1}/${t.tong}…`
-  if (t.buoc === 'tai') return t.tong ? `Đang tải lên ${t.xong}/${t.tong} file máy chủ chưa có…` : 'Máy chủ đã có đủ file, không phải tải lại.'
-  return 'Đang ghi danh sách file…'
+  if (t.buoc === 'bam') return chu('dhq.tien_doc', { xong: t.xong + 1, tong: t.tong })
+  if (t.buoc === 'tai') return t.tong ? chu('dhq.tien_tai', { xong: t.xong, tong: t.tong }) : chu('dhq.tien_du')
+  return chu('dhq.tien_ghi')
 }
 export const coMB = (byte: number) => `${(byte / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`
 
@@ -394,20 +395,20 @@ export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
   const ten = moTa(v)
   if (v.trang_thai === 'loi') {
     if (!out.dongLoi.length && v.loi) out.dongLoi = [v.loi]
-    return { ...out, muc: 'error', dong: [], cau: `${ten} — dừng vì lỗi; xem dòng lỗi và Nhật ký bên dưới, sửa rồi bấm ▶ Chạy Bước 1 lại.` }
+    return { ...out, muc: 'error', dong: [], cau: chu('b1.loi_dung', { ten }) }
   }
-  const giay = typeof kq.giay === 'number' ? ` sau ${thoiGian(kq.giay)}` : ''
-  const may = kq.may ? ` trên máy ${String(kq.may)}` : ''
+  const giay = typeof kq.giay === 'number' ? chu('b1.sau', { tg: thoiGian(kq.giay) }) : ''
+  const may = kq.may ? chu('b1.tren_may', { may: String(kq.may) }) : ''
   const pl = kq.phan_loai as { so_thua?: number; tdp?: string; loi?: string } | undefined
   if (pl?.loi) Object.assign(out, { phanLoai: pl.loi, phanLoaiLoi: true })
   else if (typeof pl?.so_thua === 'number') {
-    out.phanLoai = `Bước 1 trên máy chủ đã cập nhật: ${pl.so_thua.toLocaleString('vi-VN')} thửa`
-      + `${pl.tdp ? ` của TDP ${pl.tdp}` : ''} — Tiến độ và Bản đồ tính theo đó.`
+    out.phanLoai = chu('b1.phan_loai_cap_nhat', { so: pl.so_thua.toLocaleString('vi-VN'),
+      tdp: pl.tdp ? chu('b1.cua_tdp', { tdp: pl.tdp }) : '' })
   }
   if (kq.ma_thoat) {
-    return { ...out, muc: 'warning', cau: `${ten} — có kết quả nhưng script báo lỗi${giay}${may}${kq.canh_bao ? `: ${String(kq.canh_bao)}` : '.'}` }
+    return { ...out, muc: 'warning', cau: chu('b1.canh_bao_kq', { ten, sau: giay, may, canh_bao: kq.canh_bao ? `: ${String(kq.canh_bao)}` : '.' }) }
   }
-  out.cau = `${ten} — xong${giay}${may}.`
+  out.cau = chu('b1.xong', { ten, sau: giay, may })
   out.tiepTheo = v.tham_so.kieu === 'phan_loai' ? (kq.buoc_2 ? 'so_theo_doi' : '') : 'tach'
   return out
 }
@@ -420,8 +421,8 @@ export interface DongNhatKy { so: number; chu: string; lop: string }
 export function nhomKetQuaBuoc1(duong: string, dot: string): { nhom: string; ten: string } {
   const con = duong.startsWith(`dot/${dot}/`) ? duong.slice(`dot/${dot}/`.length) : duong
   const ten = con.split('/').pop() ?? con
-  const nhom = con.startsWith('phan_loai/theo_thon_cu/') ? 'Theo thôn cũ' : con.startsWith('phan_loai/theo_thon/') ? 'Theo thôn'
-    : con.startsWith('phan_loai/') ? 'Phân loại' : 'Khác'
+  const nhom = con.startsWith('phan_loai/theo_thon_cu/') ? chu('b1.nhom_theo_thon_cu') : con.startsWith('phan_loai/theo_thon/') ? chu('b1.nhom_theo_thon')
+    : con.startsWith('phan_loai/') ? chu('b1.nhom_phan_loai') : chu('b1.nhom_khac')
   return { nhom, ten }
 }
 /** Lưu các dòng nhật ký thành file .txt (UTF-8 có BOM như ⬇ Tải log của trang trên máy). */

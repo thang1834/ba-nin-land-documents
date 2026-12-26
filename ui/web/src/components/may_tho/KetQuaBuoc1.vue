@@ -4,6 +4,7 @@
 // từ `ket_qua` của việc: máy chủ đã tóm tắt nhật ký (dong_thong_ke / dong_loi) và ghi bảng Bước 1 của địa bàn (phan_loai).
 import { computed } from 'vue'
 import { capXaDangChon } from '../../api/web'
+import { chu } from '../../ngon-ngu'
 import { chuThonNho } from '../chung/cap-don-vi'
 import { khungKetQuaBuoc1, type ViecTho } from './may-tho'
 
@@ -23,14 +24,12 @@ const k = computed(() => khungKetQuaBuoc1(props.viec))
     <UAlert v-if="k.phanLoaiLoi" color="warning" variant="subtle" :description="k.phanLoai" />
     <p v-else-if="k.phanLoai" class="text-sm text-[var(--gtdd-chu-phu)]">{{ k.phanLoai }}</p>
     <UAlert v-if="k.xungDot.length" color="warning" variant="subtle"
-            :description="`Có người vừa sửa cùng file trong lúc chạy — kết quả lần này ghi sang tên khác: ${k.xungDot.join(', ')}`" />
+            :description="chu('b1.xung_dot', { ds: k.xungDot.join(', ') })" />
     <p v-if="k.tiepTheo === 'so_theo_doi'">
-      Máy chủ tự thêm thửa mới vào sổ theo dõi. Tiếp theo: nhập cột vàng ở trang
-      <RouterLink to="/so_theo_doi" class="underline">Sổ theo dõi</RouterLink>; đơn đăng ký làm từng người ở trang
-      <RouterLink to="/nhap_don" class="underline">Nhập đơn đăng ký</RouterLink>.
+      {{ chu('b1.tiep_so_truoc') }}<RouterLink to="/so_theo_doi" class="underline">{{ chu('b1.tiep_so_link') }}</RouterLink>{{ chu('b1.tiep_so_giua') }}<RouterLink to="/nhap_don" class="underline">{{ chu('b1.tiep_don_link') }}</RouterLink>.
     </p>
     <p v-else-if="k.tiepTheo === 'tach'" class="text-sm text-[var(--gtdd-chu-phu)]">
-      File của từng {{ chuThonNho(capXaDangChon()) }} nằm ở bảng Kết quả bên dưới — bấm Tải về.
+      {{ chu('b1.tiep_tach', { cap: chuThonNho(capXaDangChon()) }) }}
     </p>
   </section>
 </template>
