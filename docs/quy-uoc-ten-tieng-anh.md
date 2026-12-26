@@ -1486,6 +1486,30 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 148 (26/12/2026):
+   `ui/core/don_chu.py` + `the_pdf.py` +
+   `images.py`, định danh nội bộ sang tiếng
+   Anh (hằng `OWNER_SHEETS`/`OWNER_COLUMN`,
+   hàm lồng `write_row`, biến `old_name`/
+   `kept`/`filled`/`restored`/`rows`/`code`/
+   `row`/`before`/`result`/`session`; biến
+   `page`/`scale`/`buf`/`image`/`background`/
+   `out`/`index`/`page_obj`/`embedded`/
+   `largest`; hàm `_read_json`, biến
+   `pdf_path`/`long_side`/`ratio`/`new_path`/
+   `old_path`/`content`/`path_obj`/`data`/
+   `row`/`column`/`source`/`cells`/`box`).
+   Tên file, hàm/hằng công khai (`tinh`/
+   `cap_nhat`, `TI_LE_THE`/`trang_dau_pdf`/
+   `the_tu_gt_pdf`, `so_trang`/`page_images`/
+   `jpeg_nho`/`thumb_bytes`/`jpeg_size`/
+   `ho_so_json`/`ho_so_nguon_o`/
+   `ho_so_khung_o`/`thieu_khung`/
+   `ho_so_pages`/`page_text`/`page_rotation`/
+   `batch_dir`), tham số kwarg, khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_image_viewer.py`/`test_giai_ma.py`.
    Đợt 147 (26/12/2026):
    `ui/core/thong_bao.py` + `go_phien.py` +
    `ky_bu.py`, định danh nội bộ sang tiếng

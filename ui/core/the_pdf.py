@@ -21,11 +21,11 @@ def trang_dau_pdf(pdf):
         try:
             if not len(doc):
                 raise ValueError('PDF không có trang nào')
-            p = doc[0]
-            sc = min(extract.RENDER_SCALE, extract.MAX_RENDER_SIDE / max(*p.get_size(), 1.0))
-            b = io.BytesIO()
-            p.render(scale=sc).to_pil().save(b, 'PNG')
-            return b.getvalue()
+            page = doc[0]
+            scale = min(extract.RENDER_SCALE, extract.MAX_RENDER_SIDE / max(*page.get_size(), 1.0))
+            buf = io.BytesIO()
+            page.render(scale=scale).to_pil().save(buf, 'PNG')
+            return buf.getvalue()
         finally:
             doc.close()
 
@@ -40,26 +40,26 @@ def the_tu_gt_pdf(pdf, toi_da=2):
     from PIL import Image
     from pypdf import PdfReader
 
-    def jpeg(im):
-        if im.mode in ('RGBA', 'LA', 'P'):                 # góc bo của thẻ trong suốt → nền trắng như giấy in
-            im = im.convert('RGBA')
-            nen = Image.new('RGB', im.size, (255, 255, 255))
-            nen.paste(im, mask=im.getchannel('A'))
-            im = nen
-        b = io.BytesIO()
-        im.convert('RGB').save(b, 'JPEG', quality=92)
-        return b.getvalue()
+    def jpeg(image):
+        if image.mode in ('RGBA', 'LA', 'P'):                 # góc bo của thẻ trong suốt → nền trắng như giấy in
+            image = image.convert('RGBA')
+            background = Image.new('RGB', image.size, (255, 255, 255))
+            background.paste(image, mask=image.getchannel('A'))
+            image = background
+        buf = io.BytesIO()
+        image.convert('RGB').save(buf, 'JPEG', quality=92)
+        return buf.getvalue()
 
-    ra = []
-    for i, trang in enumerate(PdfReader(io.BytesIO(pdf)).pages[:toi_da]):
+    out = []
+    for index, page_obj in enumerate(PdfReader(io.BytesIO(pdf)).pages[:toi_da]):
         try:
-            anh = [x.image for x in trang.images]
+            embedded = [x.image for x in page_obj.images]
         except Exception:  # noqa: BLE001 — ảnh nhúng kiểu pypdf / Pillow không giải được: render trang
-            anh = []
-        anh = [a for a in anh if a is not None and a.width >= 200 and a.height >= 120]
-        if anh:
-            a = max(anh, key=lambda x: x.width * x.height)
-            ra.append((jpeg(a), TI_LE_THE[0] <= a.width / a.height <= TI_LE_THE[1]))      # thẻ nằm ngang như app xoay
+            embedded = []
+        embedded = [largest for largest in embedded if largest is not None and largest.width >= 200 and largest.height >= 120]
+        if embedded:
+            largest = max(embedded, key=lambda x: x.width * x.height)
+            out.append((jpeg(largest), TI_LE_THE[0] <= largest.width / largest.height <= TI_LE_THE[1]))      # thẻ nằm ngang như app xoay
             continue
         import pypdfium2 as pdfium
 
@@ -68,9 +68,9 @@ def the_tu_gt_pdf(pdf, toi_da=2):
         with config.KHOA_PDFIUM:
             doc = pdfium.PdfDocument(pdf)
             try:
-                p = doc[i]
-                sc = min(extract.RENDER_SCALE, extract.MAX_RENDER_SIDE / max(*p.get_size(), 1.0))
-                ra.append((jpeg(p.render(scale=sc).to_pil()), False))
+                page = doc[index]
+                scale = min(extract.RENDER_SCALE, extract.MAX_RENDER_SIDE / max(*page.get_size(), 1.0))
+                out.append((jpeg(page.render(scale=scale).to_pil()), False))
             finally:
                 doc.close()
-    return ra
+    return out

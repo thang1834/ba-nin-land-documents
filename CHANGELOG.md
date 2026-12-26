@@ -31,6 +31,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   trị NONE/DIA_BAN và giá trị cột sổ giữ
   nguyên, chỉ nhãn hiện theo ngôn ngữ.
 
+- Tên tiếng Anh đợt 148 (#1045, 26/12/2026): ba mô-đun
+  `ui/core/don_chu.py` + `the_pdf.py` + `images.py` — định
+  danh nội bộ sang tiếng Anh (hằng `OWNER_SHEETS`/
+  `OWNER_COLUMN`, hàm lồng `write_row`, biến `old_name`/
+  `kept`/`filled`/`restored`/`rows`; biến `page`/`scale`/
+  `buf`/`image`/`background`/`out`/`embedded`/`largest`;
+  hàm `_read_json`, biến `pdf_path`/`long_side`/`ratio`/
+  `new_path`/`old_path`/`content`/`cells`/`box`). Tên file,
+  hàm/hằng công khai (`tinh`/`cap_nhat`, `TI_LE_THE`/
+  `trang_dau_pdf`/`the_tu_gt_pdf`, `so_trang`/`jpeg_nho`/
+  `thumb_bytes`/`ho_so_*`…), khóa dict/JSON,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi và hành vi giữ
+  nguyên.
 - Tên tiếng Anh đợt 147 (#1045, 26/12/2026): ba mô-đun
   `ui/core/thong_bao.py` + `go_phien.py` + `ky_bu.py` — định
   danh nội bộ sang tiếng Anh (hằng `_PY_ERROR_RE`/
