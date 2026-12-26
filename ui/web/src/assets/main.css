@@ -37,11 +37,11 @@
 /* Kiểu ChatGPT đen / trắng / xám (01-vo-ung-dung.md mục 9, đã xoá 17/12/2026 — người dùng chốt 03–04/11/2026): không màu nhấn, nút viên thuốc,
    ô và khung bo 12 px, sáng/tối theo hệ thống hoặc chọn tay (#1047). Phông hệ thống (không tải phông từ mạng). */
 :root {
-  --ui-primary: #0d0d0d;
+  --ui-primary: var(--gtdd-chinh);
   --ui-radius: 0.375rem;                 /* rounded-lg của Nuxt UI = 2 × = 12 px */
-  --ui-bg: #ffffff;
-  --ui-text: #0d0d0d;
-  --ui-border: #e5e5e5;
+  --ui-bg: var(--gtdd-nen);
+  --ui-text: var(--gtdd-chu);
+  --ui-border: var(--gtdd-vien);
   /* Màu trạng thái đậm hơn mặc định của Nuxt UI (bậc 500 — vàng / xanh / đỏ / dương nhạt, chữ nhỏ trên nền trắng khó đọc).
      Chip UBadge variant subtle là nền màu/10 + chữ cùng màu nên bậc cũ (#15803d/#b45309/#dc2626, info mặc định
      #3b82f6) chỉ đạt 3,3–4,4 : 1 trên nền trắng/nền phụ; đậm thêm một bậc cùng họ màu (#1047, giữ ý nghĩa) để
@@ -398,6 +398,20 @@
   --gtdd-bo-goc-o-nhap: calc(var(--ui-radius) * 1.5);
   --gtdd-nen-kinh-in: rgba(255,255,255,.9);
   --gtdd-lap-1: 1;
+  /* Lưới repeat/minmax + giảm chuyển động (#1049 đợt 40): mẫu cột
+     1/2/3 cột co giãn, 3 cột đều, cột lịch sử 10rem + co giãn + auto,
+     cột tự động và bề rộng 4.5rem của danh sách địa bàn; thời lượng
+     .01ms khi hệ điều hành bật giảm chuyển động — giá trị chép nguyên
+     trạng, một giá trị hai chế độ. Breakpoint @media/@container giữ
+     literal vì điều kiện CSS không nhận var(). */
+  --gtdd-luoi-1: minmax(0, var(--gtdd-phan-1));
+  --gtdd-luoi-2: repeat(2, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-3: repeat(3, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-3-deu: repeat(3, var(--gtdd-phan-1));
+  --gtdd-luoi-lich-su: var(--gtdd-khoang-10-rem) minmax(0, var(--gtdd-phan-1)) auto;
+  --gtdd-luoi-tu-dong: auto auto;
+  --gtdd-khoang-4-5-rem: 4.5rem;
+  --gtdd-thoi-luong-giam-chuyen-dong: .01ms;
   /* Góc/tỉ lệ/nét còn lại (#1049 đợt 32): quay ký toàn màn + gradient thước in 90deg, tỉ lệ ô ảnh 3/4,
      khung ký 3/1, nét SVG biểu tượng bản đồ/chấm ảnh 2 — giá trị chép nguyên trạng, một giá trị hai chế độ. */
   --gtdd-goc-90: 90deg;
@@ -622,10 +636,10 @@
    #ececec, chữ phụ #b4b4b4 (≥ 5,9 : 1 trên mọi nền dưới — tests/ngon-ngu-che-do.test.ts). Màu trạng thái giữ nguyên ý
    nghĩa, chỉ lấy bậc sáng hơn cho đủ tương phản trên nền tối. Bản đồ / biểu đồ theo cùng token này (#1047). */
 .dark {
-  --ui-primary: #ececec;
-  --ui-bg: #212121;
-  --ui-text: #ececec;
-  --ui-border: #333333;
+  --ui-primary: var(--gtdd-chinh);
+  --ui-bg: var(--gtdd-nen);
+  --ui-text: var(--gtdd-chu);
+  --ui-border: var(--gtdd-vien);
   --ui-success: #4ade80;
   --ui-warning: #fbbf24;
   --ui-error: #fca5a5;                    /* đỏ sáng hơn một bậc: #f87171 subtle trên nền phụ tối chỉ 4,48 : 1 (#1047) */
@@ -768,7 +782,7 @@ html, body {
   :not(.leaflet-container, .leaflet-container *, .animate-spin, [role="progressbar"] *),
   :not(.leaflet-container, .leaflet-container *, .animate-spin, [role="progressbar"] *)::before,
   :not(.leaflet-container, .leaflet-container *, .animate-spin, [role="progressbar"] *)::after {
-    animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important;
+    animation-duration: var(--gtdd-thoi-luong-giam-chuyen-dong) !important; animation-iteration-count: var(--gtdd-lap-1) !important; transition-duration: var(--gtdd-thoi-luong-giam-chuyen-dong) !important;
     scroll-behavior: auto !important;
   }
 }
