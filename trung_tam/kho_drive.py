@@ -354,7 +354,7 @@ def _vault_folder_read_only(drive):
     root, children = goc_he_thong(drive)
     if root is None:
         raise LoiThuMucHeThong('Drive chưa có thư mục hệ thống nào — không kết luận được dấu chết; dừng, không xóa gì.')
-    kho = [entry for entry in children if entry['name'] == VAULT_FOLDER_NAME]
+    vault_folders = [entry for entry in children if entry['name'] == VAULT_FOLDER_NAME]
     if not vault_folders:
         raise LoiThuMucHeThong(f'Thư mục hệ thống "{root["name"]}" không có thư mục con {VAULT_FOLDER_NAME} — không kết luận được dấu chết; '
                                'dừng, không xóa gì, không tạo thư mục.')
