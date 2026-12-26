@@ -24,6 +24,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   (30 khóa vi/en mới, dạng ngắn cũ dùng lại khóa). Chữ
   cột và giá trị ô giữ nguyên, tên cột lạ hiện nguyên
   văn. #1046 giữ mở.
+- Token đợt 67 (#1049, 27/12/2026): giá trị thân
+  `@keyframes` còn lại — spin/pulse/ping/bounce trong
+  `main.css` còn góc quay 360deg, độ mờ 0.5, tỉ lệ phóng 2,
+  độ nảy dọc -25% và đường cong cubic-bezier(0.8, 0, 1, 1)
+  viết thẳng, đã qua token `--gtdd-xoay-360`/
+  `--gtdd-phong-loang-2`/`--gtdd-nay-doc`/
+  `--gtdd-nay-xuong` đúng mặc định Tailwind 4; độ mờ 50/0
+  và ease-out dùng chung `--gtdd-do-mo-50`/
+  `--gtdd-do-mo-0`/`--gtdd-di-ra`.
+  Mốc phần trăm của selector giữ literal vì selector
+  `@keyframes` không nhận `var()`. Test `ui-token` khoá
+  token + quét mọi `@keyframes` trong src không còn literal
+  số trong khai báo. Không đổi giao diện/API. #1049 giữ
+  mở, xét tiêu chí đóng ở đợt sau.
 - I18n đợt 73 (#1046, 27/12/2026): giá trị dòng ba bảng
   phụ cuối file Báo cáo ngày sang theo ngôn ngữ — nhãn +
   giải thích bảng Lưu ý (gồm câu khai tờ lồng trong giải

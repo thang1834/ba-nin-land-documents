@@ -580,32 +580,34 @@
 }
 
 /* animate-spin qua token --gtdd-quay (#1049 đợt 47): Tailwind không còn tự
-   sinh @keyframes spin khi giá trị đi qua var(), khai đúng mặc định cũ. */
+   sinh @keyframes spin khi giá trị đi qua var(), khai đúng mặc định cũ.
+   Giá trị trong thân keyframes qua token ở đợt 67; mốc phần trăm của
+   selector giữ literal vì selector @keyframes không nhận var(). */
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to { transform: rotate(var(--gtdd-xoay-360)); }
 }
 
 /* animate-pulse qua token --gtdd-nhip-mo (#1049 đợt 51): như spin ở
    trên, Tailwind không tự sinh @keyframes pulse khi giá trị qua var(). */
 @keyframes pulse {
-  50% { opacity: 0.5; }
+  50% { opacity: var(--gtdd-do-mo-50); }
 }
 
 /* animate-ping/bounce qua token --gtdd-nhip-loang/--gtdd-nhip-nay
    (#1049 đợt 53): như spin/pulse ở trên, Tailwind không tự sinh
    @keyframes khi giá trị qua var(), khai đúng mặc định cũ. */
 @keyframes ping {
-  75%, 100% { transform: scale(2); opacity: 0; }
+  75%, 100% { transform: scale(var(--gtdd-phong-loang-2)); opacity: var(--gtdd-do-mo-0); }
 }
 
 @keyframes bounce {
   0%, 100% {
-    transform: translateY(-25%);
-    animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
+    transform: translateY(var(--gtdd-nay-doc));
+    animation-timing-function: var(--gtdd-nay-xuong);
   }
   50% {
     transform: none;
-    animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
+    animation-timing-function: var(--gtdd-di-ra);
   }
 }
 
@@ -1258,6 +1260,14 @@
   --gtdd-phong-serif-mac-dinh: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --gtdd-nhip-loang: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite;
   --gtdd-nhip-nay: bounce 1s infinite;
+  /* Giá trị thân @keyframes còn lại (#1049 đợt 67): spin/pulse/ping/
+     bounce chép nguyên mặc định Tailwind 4 sang token; mốc phần trăm
+     của selector giữ literal vì selector @keyframes không nhận var().
+     Độ mờ 50/0 và đường cong ease-out dùng chung token đã khai ở trên. */
+  --gtdd-xoay-360: 360deg;
+  --gtdd-phong-loang-2: 2;
+  --gtdd-nay-doc: -25%;
+  --gtdd-nay-xuong: cubic-bezier(0.8, 0, 1, 1);
   --gtdd-mo-nen-md: 12px;
   --gtdd-mo-nen-lg: 16px;
   --gtdd-mo-nen-xl: 24px;
