@@ -35,7 +35,7 @@ import { NUT_CHAM } from '../components/chung/man-hep'
 import { cotThuaMacDinh, huongLat, KHOA_DOI, KHOA_TRAI, laPhimIn, trongVung } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import PhieuKeThua from '../components/nhap_don/PhieuKeThua.vue'
-import { apDungPhieu, cauDeThua, type DongPhieu, TIEU_DE_PHIEU } from '../components/nhap_don/phieu-ke-thua'
+import { apDungPhieu, cauDeThua, type DongPhieu, tieuDePhieu } from '../components/nhap_don/phieu-ke-thua'
 import { docDienNhanh, GOI_Y_DIEN_NHANH, NUT_DIEN_NHANH } from '../components/nhap_don/dien-nhanh'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
@@ -1007,8 +1007,8 @@ usePhimTrang(() => [
               <UTooltip :text="NUT_DOI">
                 <UButton :class="NUT_CHAM" :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" class="nd-doi" :aria-label="NUT_DOI" @click="chia?.doiBen()" />
               </UTooltip>
-              <UTooltip :text="TIEU_DE_PHIEU">
-                <UButton :class="NUT_CHAM" :icon="bieuTuong('table_rows')" color="neutral" variant="ghost" :aria-label="TIEU_DE_PHIEU" @click="moPhieu = true" />
+              <UTooltip :text="tieuDePhieu()">
+                <UButton :class="NUT_CHAM" :icon="bieuTuong('table_rows')" color="neutral" variant="ghost" :aria-label="tieuDePhieu()" @click="moPhieu = true" />
               </UTooltip>
               <UTooltip :text="NUT_IN" :kbds="PHIM_IN">
                 <UButton :class="NUT_CHAM" :icon="bieuTuong('print')" color="primary" :aria-label="NUT_IN" :loading="inDon.dang.value" :disabled="!html" @click="inDon.chay()" />

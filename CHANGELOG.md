@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 30 (#1046, 26/12/2026): hộp Phiếu
+  kê thửa Nhập đơn (`PhieuKeThua.vue` +
+  `phieu-ke-thua.ts` + nút mở ở
+  `nhap_don.vue`) sang 43 khóa `pkt.*` vi/en
+  mới (in phiếu trắng, đọc phiếu, cột bảng,
+  câu chờ máy thợ, hỏi đè thửa, câu áp dụng/
+  lỗi), tái dùng `chung.huy`, tiếng Việt
+  nguyên văn. Cảnh báo/lỗi máy chủ giữ nguyên.
 - Token đợt 34 (#1049, 26/12/2026): flex
   shorthand số còn lại (13 lượt: 1, 1 1 0,
   1 1 auto, 0 0 auto), grid-column toàn
