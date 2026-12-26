@@ -551,6 +551,22 @@
   --color-cyan-800: var(--gtdd-luc-lam-800);
   --color-cyan-900: var(--gtdd-luc-lam-900);
   --color-cyan-950: var(--gtdd-luc-lam-950);
+  /* Mặc định phông còn lại + rà soát cuối (#1049 đợt 63): đặc trưng/
+     biến thể phông mặc định của preflight (html + code/kbd/samp/pre)
+     trỏ thẳng token --gtdd-dac-trung-phong-mac-dinh/
+     --gtdd-bien-the-phong-mac-dinh (giá trị normal, đúng mặc định
+     Tailwind 4 khi chưa khai --font-*--font-feature-settings).
+     Đối chiếu theme.css của Tailwind 4 với khối @theme này: 419 biến
+     mặc định, 414 biến đã qua token; chỉ còn 5 điểm ngắt
+     --breakpoint-sm/md/lg/xl/2xl (40/48/64/80/96rem) giữ nguyên vì
+     điều kiện @media không nhận var(). Lớp cấu trúc
+     col-span/row-span/col-start/row-start/flex-1/flex-none/
+     shrink/grow và ease-linear không có thang @theme nên giữ nguyên
+     tên lớp (kiểm kê khoá ở tests/ui-token.test.ts đợt 63). */
+  --default-font-feature-settings: var(--gtdd-dac-trung-phong-mac-dinh);
+  --default-font-variation-settings: var(--gtdd-bien-the-phong-mac-dinh);
+  --default-mono-font-feature-settings: var(--gtdd-dac-trung-phong-mac-dinh);
+  --default-mono-font-variation-settings: var(--gtdd-bien-the-phong-mac-dinh);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
 
@@ -1562,6 +1578,10 @@
   --gtdd-luc-lam-800: oklch(45% 0.085 224.283);
   --gtdd-luc-lam-900: oklch(39.8% 0.07 227.392);
   --gtdd-luc-lam-950: oklch(30.2% 0.056 229.695);
+  /* Mặc định phông còn lại (#1049 đợt 63): đặc trưng/biến thể phông
+     preflight chép nguyên mặc định Tailwind 4 (normal). */
+  --gtdd-dac-trung-phong-mac-dinh: normal;
+  --gtdd-bien-the-phong-mac-dinh: normal;
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
