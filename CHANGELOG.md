@@ -30,6 +30,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_khong_dau`/`_co_ten`/`_bao_cao`/`_json` (nơi khác/test gọi trực
   tiếp), tham số kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra
   ngoài, chuỗi tiếng Việt và hành vi giữ nguyên.
+- Token đợt 68 (#1049, 27/12/2026): kiểu nét / hình học
+  nhãn Leaflet còn lại — độ dày viền, độ mờ tô, nét đứt,
+  ô nhãn thửa/xứ đồng/tờ, tầng pane và lề khung nhìn của
+  bản đồ + bản in còn số viết thẳng trong
+  `ban-do-leaflet.ts`/`in-to.ts`, đã thành hằng số JS
+  đúng giá trị cũ (Leaflet nhận số trực tiếp, không đọc
+  `var()` CSS; bản in nhân hệ số nét in trên cùng hằng
+  số thay vì chép số riêng). Test `ui-token` khoá hằng
+  số + quét toàn src không còn số viết thẳng ở kiểu
+  nét/ô nhãn Leaflet. Không đổi giao diện/API. #1049 giữ
+  mở, xét tiêu chí đóng ở đợt sau.
 - I18n đợt 74 (#1046, 27/12/2026): tên cột Rà soát OCR
   máy chủ trả (30 cột dữ liệu) sang theo ngôn ngữ ở nhãn
   form một dòng + tiêu đề lưới Bảng, gồm gợi ý cột thửa
