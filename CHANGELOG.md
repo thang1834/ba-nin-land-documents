@@ -30,6 +30,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   kế hoạch, thuộc tính/kwarg gọi ra
   ngoài, câu lỗi và hành vi giữ nguyên.
 
+- i18n đợt 33 (#1046, 26/12/2026): bảng
+  Việc ở máy thợ (`ViecMayTho.vue`, gồm
+  tiêu đề/trạng thái trống do trang Bước 1
+  và Bộ bản đồ truyền vào) + mô tả/trạng
+  thái việc (`moTa`/`cauTrangThai`/`cauSo`/
+  `cau9Router`/`cauMayDich`/`cauDaXepOcr` ở
+  `may-tho.ts`, nhãn loại việc/kiểu Bước 1)
+  sang 64 khóa `vmt.*` vi/en mới (cột bảng,
+  nút Nhật ký/Hủy/Đọc lại, công tắc Báo khi
+  xong, câu chờ/đang làm/xong/lỗi, phần sổ
+  theo dõi, câu máy thợ nhận việc/9router,
+  câu sau khi xếp OCR), tiếng Việt nguyên
+  văn. Tên đơn vị/file/máy, thông điệp/lỗi
+  máy chủ giữ nguyên.
+
 - Token đợt 39 (#1049, 26/12/2026):
   họ chữ/đậm/dòng trong font
   shorthand + font-family còn lại
@@ -109,7 +124,6 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   sẵn có đúng giá trị cũ. Shorthand
   nhiều thành phần và transform-origin
   0 0 giữ nguyên. Không đổi hình/API.
-
 - i18n đợt 32 (#1046, 26/12/2026): khung
   Đang chạy + Kết quả Bước 1 trang Chạy
   bước Excel (`ViecDangChay.vue` +

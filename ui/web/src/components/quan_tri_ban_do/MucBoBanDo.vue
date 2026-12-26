@@ -17,6 +17,7 @@ import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import type { BoTq, TongQuan } from '../ban_do/tong-quan'
 import type { Cot } from '../chung/bang'
 import ConfirmPopover from '../chung/ConfirmPopover.vue'
@@ -287,8 +288,8 @@ async function xoaKhongRo() {
 
       <!-- đọc là việc ở máy thợ — trạng thái, Hủy, Nhật ký (Chỉ cảnh báo & lỗi / đầy đủ, ⬇ Tải log) -->
       <section class="gtdd-qt-the">
-        <ViecMayTho :dia-ban-id="diaBanId" :loai="['doc_ban_do']" :lan-nap="lanNap" tieu-de="Việc đọc bản đồ"
-                    trong="Chưa có việc đọc bản đồ nào — bấm File .dgn của một bộ rồi bấm Đọc; máy thợ đang chạy sẽ nhận."
+        <ViecMayTho :dia-ban-id="diaBanId" :loai="['doc_ban_do']" :lan-nap="lanNap" :tieu-de="chu('vmt.doc_ban_do_tieu_de')"
+                    :trong="chu('vmt.doc_ban_do_trong')"
                     @xong="sauViec" @ds="d => { viecDoc = d }" />
       </section>
     </template>
