@@ -26,19 +26,19 @@ const { tt, napNhatKy, chiTietNhatKy, xuatNhatKy, emailCua } = taoQuanTri()
 onMounted(() => napNhatKy())
 
 const nhan = computed(() => tt.nhan ?? { hanh_dong: {}, doi_tuong: {} })
-const nguoiCua = (d: DongNhatKy) => d.email || emailCua(d.nguoi_dung_id) || 'lệnh trên máy chủ'
-const xaCua = (d: DongNhatKy) => (d.dia_ban_id == null ? '' : tt.diaBan.find(x => x.id === d.dia_ban_id)?.ten_xa ?? `số ${d.dia_ban_id}`)
+const nguoiCua = (d: DongNhatKy) => d.email || emailCua(d.nguoi_dung_id) || chu('qtnk.lenh_may_chu')
+const xaCua = (d: DongNhatKy) => (d.dia_ban_id == null ? '' : tt.diaBan.find(x => x.id === d.dia_ban_id)?.ten_xa ?? chu('qtnk.so', { id: d.dia_ban_id }))
 const nguonCua = (d: DongNhatKy) => (d.nguon && KHOA_NGUON[d.nguon] ? chu(KHOA_NGUON[d.nguon]) : d.nguon ?? '')
 const viecCua = (d: DongNhatKy) => moTaNhatKy(d, nhan.value)
-const COT: Cot<DongNhatKy>[] = [
-  { khoa: 'luc', nhan: 'Lúc' },
-  { khoa: 'nguoi', nhan: 'Người', giaTri: nguoiCua },
-  { khoa: 'thiet_bi_id', nhan: 'Máy số', so: true },
-  { khoa: 'dia_ban', nhan: 'Địa bàn', giaTri: xaCua },
-  { khoa: 'nguon', nhan: 'Nguồn', giaTri: nguonCua },
-  { khoa: 'viec', nhan: 'Việc', giaTri: viecCua, lop: 'whitespace-normal' },
+const COT = computed<Cot<DongNhatKy>[]>(() => [
+  { khoa: 'luc', nhan: chu('qtnk.luc') },
+  { khoa: 'nguoi', nhan: chu('qtnk.nguoi'), giaTri: nguoiCua },
+  { khoa: 'thiet_bi_id', nhan: chu('qtnk.may_so'), so: true },
+  { khoa: 'dia_ban', nhan: chu('qtnd.dia_ban'), giaTri: xaCua },
+  { khoa: 'nguon', nhan: chu('qtnk.nguon'), giaTri: nguonCua },
+  { khoa: 'viec', nhan: chu('qtnk.viec'), giaTri: viecCua, lop: 'whitespace-normal' },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
-]
+])
 
 // ---- bộ lọc: ô chọn cần giá trị khác trống, TAT_CA = không lọc
 const TAT_CA = '*'
@@ -61,12 +61,12 @@ const chonNguon = oChon('nguon')
 const muc = (tatCa: string, ds: { label: string; value: string | number }[]) => [{ label: tatCa, value: TAT_CA }, ...ds]
 const mucTen = (m: Record<string, string>) => Object.entries(m).map(([value, label]) => ({ label: label[0]!.toUpperCase() + label.slice(1), value }))
   .sort((a, b) => a.label.localeCompare(b.label, 'vi'))
-const CHON_NGUOI = computed(() => muc('Mọi người', tt.nguoi.map(n => ({ label: n.email, value: n.id }))))
-const CHON_MAY = computed(() => muc('Mọi máy', tt.thietBi.filter(t => tt.loc.nguoi == null || t.nguoi_dung_id === tt.loc.nguoi)
-  .map(t => ({ label: `${t.ten} · số ${t.id}`, value: t.id }))))
-const CHON_DIA_BAN = computed(() => muc('Mọi địa bàn', tt.diaBan.map(d => ({ label: d.ten_xa, value: d.id }))))
-const CHON_LOAI = computed(() => muc('Mọi loại', mucTen(nhan.value.doi_tuong)))
-const CHON_VIEC = computed(() => muc('Mọi việc', mucTen(nhan.value.hanh_dong)))
+const CHON_NGUOI = computed(() => muc(chu('ls.moi_nguoi'), tt.nguoi.map(n => ({ label: n.email, value: n.id }))))
+const CHON_MAY = computed(() => muc(chu('qtnk.moi_may'), tt.thietBi.filter(t => tt.loc.nguoi == null || t.nguoi_dung_id === tt.loc.nguoi)
+  .map(t => ({ label: `${t.ten} · ${chu('qtnk.so', { id: t.id })}`, value: t.id }))))
+const CHON_DIA_BAN = computed(() => muc(chu('qtnd.moi_dia_ban'), tt.diaBan.map(d => ({ label: d.ten_xa, value: d.id }))))
+const CHON_LOAI = computed(() => muc(chu('qtnk.moi_loai'), mucTen(nhan.value.doi_tuong)))
+const CHON_VIEC = computed(() => muc(chu('qtnk.moi_viec'), mucTen(nhan.value.hanh_dong)))
 const CHON_NGUON = computed(() => muc(chu('ls.moi_nguon'), Object.entries(KHOA_NGUON).map(([value, khoa]) => ({ label: chu(khoa), value }))))
 const dangLoc = computed(() => Object.keys(thamLoc(tt.loc)).length > 0)
 
@@ -81,7 +81,7 @@ function doiCoTrang(n: number) {
   tt.coTrangNhatKy = n
   napLai()
 }
-const LUA_CHON_CO_TRANG: { label: string; value: number }[] = CO_TRANG.map(n => ({ label: `${n} dòng / trang`, value: n }))
+const LUA_CHON_CO_TRANG = computed<{ label: string; value: number }[]>(() => CO_TRANG.map(n => ({ label: chu('qtnk.dong_trang', { n }), value: n })))
 const cauTrang = computed(() => cauSoDong(tt.trangNhatKy - 1, tt.coTrangNhatKy, tt.tongNhatKy, tt.tongNhatKy))
 watch(() => ({ ...tt.loc }), (moi, cu) => {
   clearTimeout(hen)
@@ -106,75 +106,75 @@ async function xem(d: DongNhatKy) {
     const kq = await chiTietNhatKy(d.id)
     if (dangXem.value?.id === d.id) ct.value = kq
   } catch (e) {
-    if (dangXem.value?.id === d.id) loiCt.value = e instanceof LoiApi ? e.loi : 'Không đọc được chi tiết — thử lại.'
+    if (dangXem.value?.id === d.id) loiCt.value = e instanceof LoiApi ? e.loi : chu('qtnk.loi_chi_tiet')
   }
 }
 // mỗi ô kèm chỗ đổi (choDoi) để tô: phần cũ bị bỏ gạch ngang nền đỏ nhạt, phần mới nền xanh nhạt
 const kemDoi = <T extends OSua | DongO>(o: T): T & { doi: ChoDoi } => ({ ...o, doi: choDoi(o.cu, o.moi) })
 const dongChiTiet = computed(() => (ct.value ? dongO(ct.value).map(kemDoi) : []))
 const dongTomTat = computed(() => (ct.value ? ct.value.o.map(kemDoi) : []))
-const COT_O: Cot<DongO & { doi: ChoDoi }>[] = [
-  { khoa: 'ma', nhan: 'Dòng' },
-  { khoa: 'viec', nhan: 'Việc' },
-  { khoa: 'ten', nhan: 'Trường', lop: 'whitespace-normal min-w-40' },
-  { khoa: 'cu', nhan: 'Cũ', lop: 'whitespace-pre-wrap min-w-44' },
-  { khoa: 'moi', nhan: 'Mới', lop: 'whitespace-pre-wrap min-w-44' },
-]
-const COT_TOM_TAT: Cot<OSua & { doi: ChoDoi }>[] = [
-  { khoa: 'ten', nhan: 'Trường', lop: 'whitespace-normal min-w-40' },
-  { khoa: 'cu', nhan: 'Cũ', lop: 'whitespace-pre-wrap min-w-44' },
-  { khoa: 'moi', nhan: 'Mới', lop: 'whitespace-pre-wrap min-w-44' },
-]
+const COT_O = computed<Cot<DongO & { doi: ChoDoi }>[]>(() => [
+  { khoa: 'ma', nhan: chu('qtnk.dong') },
+  { khoa: 'viec', nhan: chu('qtnk.viec') },
+  { khoa: 'ten', nhan: chu('qtnk.truong'), lop: 'whitespace-normal min-w-40' },
+  { khoa: 'cu', nhan: chu('qtnk.cu'), lop: 'whitespace-pre-wrap min-w-44' },
+  { khoa: 'moi', nhan: chu('qtnk.moi'), lop: 'whitespace-pre-wrap min-w-44' },
+])
+const COT_TOM_TAT = computed<Cot<OSua & { doi: ChoDoi }>[]>(() => [
+  { khoa: 'ten', nhan: chu('qtnk.truong'), lop: 'whitespace-normal min-w-40' },
+  { khoa: 'cu', nhan: chu('qtnk.cu'), lop: 'whitespace-pre-wrap min-w-44' },
+  { khoa: 'moi', nhan: chu('qtnk.moi'), lop: 'whitespace-pre-wrap min-w-44' },
+])
 const moTaDong = (d: DongNhatKy) =>
-  [gio(d.luc), nguoiCua(d), d.thiet_bi_id != null && `máy số ${d.thiet_bi_id}`, xaCua(d), nguonCua(d)].filter(Boolean).join(' · ')
+  [gio(d.luc), nguoiCua(d), d.thiet_bi_id != null && chu('qtnk.may_so_cau', { id: d.thiet_bi_id }), xaCua(d), nguonCua(d)].filter(Boolean).join(' · ')
 </script>
 
 <template>
-  <section class="gtdd-qt-the" aria-label="Nhật ký">
+  <section class="gtdd-qt-the" :aria-label="chu('qtnk.nhat_ky')">
     <div class="flex flex-wrap items-center gap-2">
-      <UInput v-model="tt.loc.tim" :icon="bieuTuong('search')" placeholder="Mã, tên, Gmail, việc…" class="w-56 max-w-full" aria-label="Tìm trong nhật ký"
+      <UInput v-model="tt.loc.tim" :icon="bieuTuong('search')" :placeholder="chu('qtnk.tim_goi_y')" class="w-56 max-w-full" :aria-label="chu('qtnk.tim_aria')"
               @keydown.enter="napLai" />
-      <USelect v-model="chonNguoi" :items="CHON_NGUOI" class="w-52 max-w-full" aria-label="Lọc theo người" />
-      <USelect v-model="chonMay" :items="CHON_MAY" class="w-44 max-w-full" aria-label="Lọc theo máy" />
-      <USelect v-model="chonDiaBan" :items="CHON_DIA_BAN" class="w-40 max-w-full" aria-label="Lọc theo địa bàn" />
-      <USelect v-model="chonLoai" :items="CHON_LOAI" class="w-44 max-w-full" aria-label="Lọc theo loại" />
-      <USelect v-model="chonViec" :items="CHON_VIEC" class="w-44 max-w-full" aria-label="Lọc theo việc" />
-      <USelect v-model="chonNguon" :items="CHON_NGUON" class="w-40 max-w-full" aria-label="Lọc theo nguồn" />
+      <USelect v-model="chonNguoi" :items="CHON_NGUOI" class="w-52 max-w-full" :aria-label="chu('ls.loc_nguoi')" />
+      <USelect v-model="chonMay" :items="CHON_MAY" class="w-44 max-w-full" :aria-label="chu('qtnk.loc_may')" />
+      <USelect v-model="chonDiaBan" :items="CHON_DIA_BAN" class="w-40 max-w-full" :aria-label="chu('qtnk.loc_dia_ban')" />
+      <USelect v-model="chonLoai" :items="CHON_LOAI" class="w-44 max-w-full" :aria-label="chu('qtnk.loc_loai')" />
+      <USelect v-model="chonViec" :items="CHON_VIEC" class="w-44 max-w-full" :aria-label="chu('qtnk.loc_viec')" />
+      <USelect v-model="chonNguon" :items="CHON_NGUON" class="w-40 max-w-full" :aria-label="chu('ls.loc_nguon')" />
       <div class="flex items-center gap-2">
-        <UInput v-model="tt.loc.tuNgay" type="date" :max="tt.loc.denNgay || undefined" class="w-36" aria-label="Từ ngày" />
+        <UInput v-model="tt.loc.tuNgay" type="date" :max="tt.loc.denNgay || undefined" class="w-36" :aria-label="chu('qtnk.tu_ngay')" />
         <span class="text-[var(--gtdd-chu-phu)]">–</span>
-        <UInput v-model="tt.loc.denNgay" type="date" :min="tt.loc.tuNgay || undefined" class="w-36" aria-label="Đến ngày" />
-        <UTooltip v-if="dangLoc" text="Bỏ lọc">
-          <UButton :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm" aria-label="Bỏ lọc" @click="Object.assign(tt.loc, locTrong())" />
+        <UInput v-model="tt.loc.denNgay" type="date" :min="tt.loc.tuNgay || undefined" class="w-36" :aria-label="chu('qtnk.den_ngay')" />
+        <UTooltip v-if="dangLoc" :text="chu('qtnk.bo_loc')">
+          <UButton :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm" :aria-label="chu('qtnk.bo_loc')" @click="Object.assign(tt.loc, locTrong())" />
         </UTooltip>
       </div>
-      <UButton label="Xuất Excel" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="sm" class="ml-auto" :loading="xuat.dang.value"
+      <UButton :label="chu('qtnk.xuat_excel')" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="sm" class="ml-auto" :loading="xuat.dang.value"
                @click="xuat.chay()" />
     </div>
     <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />
 
     <BangDuLieu v-if="tt.nhatKy.length || !tt.daNap" :cot="COT" :dong="tt.nhatKy" :khoa-dong="d => String(d.id)" :co-trang="0" khong-tim
-                :stt-tu="(tt.trangNhatKy - 1) * tt.coTrangNhatKy" :nhan-dong="d => `dòng ${d.id}`" :dang-tai="!tt.daNap" @bam="xem">
+                :stt-tu="(tt.trangNhatKy - 1) * tt.coTrangNhatKy" :nhan-dong="d => chu('qtnk.dong_so', { id: d.id })" :dang-tai="!tt.daNap" @bam="xem">
       <template #o-luc="{ dong }">{{ gio(dong.luc) }}</template>
       <template #o-nguoi="{ dong }">
         <span :class="{ 'text-[var(--gtdd-chu-phu)]': dong.nguoi_dung_id == null }">{{ nguoiCua(dong) }}</span>
       </template>
       <template #o-thiet_bi_id="{ dong }">{{ dong.thiet_bi_id ?? '' }}</template>
       <template #o-thao_tac="{ dong }">
-        <UTooltip text="Xem từng ô">
-          <UButton :icon="bieuTuong('visibility')" color="neutral" variant="ghost" size="xs" :aria-label="`Xem từng ô: ${viecCua(dong)}`" @click="xem(dong)" />
+        <UTooltip :text="chu('qtnk.xem_tung_o')">
+          <UButton :icon="bieuTuong('visibility')" color="neutral" variant="ghost" size="xs" :aria-label="chu('qtnk.xem_tung_o_aria', { viec: viecCua(dong) })" @click="xem(dong)" />
         </UTooltip>
       </template>
     </BangDuLieu>
-    <UEmpty v-else-if="!tt.loi" :icon="bieuTuong('schedule')" :title="dangLoc ? 'Không có dòng nào khớp bộ lọc' : 'Chưa có gì trong nhật ký'" variant="naked" />
+    <UEmpty v-else-if="!tt.loi" :icon="bieuTuong('schedule')" :title="dangLoc ? chu('qtnk.trong_loc') : chu('qtnk.trong')" variant="naked" />
 
     <div v-if="tt.tongNhatKy" class="flex flex-wrap items-center gap-2">
       <span class="text-sm text-[var(--gtdd-chu-phu)]">{{ cauTrang }}</span>
-      <USelect :model-value="tt.coTrangNhatKy" :items="LUA_CHON_CO_TRANG" size="sm" class="w-40" aria-label="Số dòng mỗi trang"
+      <USelect :model-value="tt.coTrangNhatKy" :items="LUA_CHON_CO_TRANG" size="sm" class="w-40" :aria-label="chu('qtnk.co_trang_aria')"
                @update:model-value="(v: number) => doiCoTrang(v)" />
       <UPagination v-if="tt.tongNhatKy > tt.coTrangNhatKy" class="ml-auto" :page="tt.trangNhatKy" :total="tt.tongNhatKy"
                    :items-per-page="tt.coTrangNhatKy" :sibling-count="1" show-edges size="sm" color="neutral" variant="ghost" active-color="primary"
-                   active-variant="solid" :disabled="tt.dang" aria-label="Phân trang nhật ký" @update:page="(p: number) => napNhatKy(p)" />
+                   active-variant="solid" :disabled="tt.dang" :aria-label="chu('qtnk.phan_trang_aria')" @update:page="(p: number) => napNhatKy(p)" />
     </div>
 
     <USlideover v-model:open="mo" :title="dangXem ? viecCua(dangXem) : ''" :description="dangXem ? moTaDong(dangXem) : ''" :ui="{ content: 'sm:max-w-5xl' }">
@@ -187,12 +187,12 @@ const moTaDong = (d: DongNhatKy) =>
               <template #o-moi="{ dong: o }">{{ o.doi.dau }}<span class="rounded-sm bg-success/10 text-success">{{ o.doi.moi }}</span>{{ o.doi.cuoi }}</template>
             </BangDuLieu>
             <UAlert v-if="ct?.con" color="warning" variant="subtle"
-                    :description="`Lượt ghi này còn ${ct.con} dòng chưa hiện — bấm Xuất Excel để lấy đủ.`" />
+                    :description="chu('qtnk.con_dong', { so: ct.con })" />
             <BangDuLieu v-if="ct && hienTomTat(ct)" :cot="COT_TOM_TAT" :dong="dongTomTat" khoa-dong="cot">
               <template #o-cu="{ dong: o }">{{ o.doi.dau }}<span class="rounded-sm bg-error/10 text-error line-through">{{ o.doi.cu }}</span>{{ o.doi.cuoi }}</template>
               <template #o-moi="{ dong: o }">{{ o.doi.dau }}<span class="rounded-sm bg-success/10 text-success">{{ o.doi.moi }}</span>{{ o.doi.cuoi }}</template>
             </BangDuLieu>
-            <UEmpty v-if="ct && !dongChiTiet.length && !hienTomTat(ct)" :icon="bieuTuong('schedule')" title="Việc này không kèm thay đổi ô nào" variant="naked" />
+            <UEmpty v-if="ct && !dongChiTiet.length && !hienTomTat(ct)" :icon="bieuTuong('schedule')" :title="chu('qtnk.khong_thay_doi_o')" variant="naked" />
           </template>
         </div>
       </template>

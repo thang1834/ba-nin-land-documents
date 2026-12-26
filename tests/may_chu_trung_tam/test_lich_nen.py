@@ -44,7 +44,7 @@ def _chay_vong(mod, monkeypatch, nhip):
     ten = 'chay_luot' if mod is LBN else 'luot'
     monkeypatch.setattr(mod, ten, lambda a: lam.append(a))
     with pytest.raises(Thoi):
-        (mod._loop if mod is LBN else mod._vong)(app)
+        (mod._vong if mod is STS else mod._loop)(app)
     return len(lam)
 
 
@@ -56,12 +56,12 @@ def test_luong_nen_thoi_khi_timer_da_bat(thu_muc_bat, monkeypatch, mod, viec, nh
 
 
 def test_luot_sheet_ban_rust_lam_duoc_thi_thoi(monkeypatch):
-    for mod in (STS, PLS):
+    for mod, ten_rust in ((STS, 'chay_rust'), (PLS, 'run_rust')):
         lam = []
         monkeypatch.setattr(mod, 'chay_mot_luot', lambda a, lam=lam: lam.append(a))
-        monkeypatch.setattr(mod, 'chay_rust', lambda: 0)
+        monkeypatch.setattr(mod, ten_rust, lambda: 0)
         mod.luot('app')
-        monkeypatch.setattr(mod, 'chay_rust', lambda: None)               # tắt / nhường → bản Python
+        monkeypatch.setattr(mod, ten_rust, lambda: None)                 # tắt / nhường → bản Python
         mod.luot('app')
         assert lam == ['app']
 

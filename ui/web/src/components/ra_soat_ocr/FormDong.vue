@@ -153,7 +153,7 @@ const TT = computed((): ToggleGroupItem[] => [
 .hang { display: grid; gap: var(--gtdd-khoang-8); align-items: end; }
 .o { min-width: 0; }
 /* ô đã có người sửa: chấm xanh cuối nhãn (tooltip: ai · lúc · giá trị cũ) */
-.nhan--sua { align-self: flex-start; max-width: 100%; }
+.nhan--sua { align-self: flex-start; max-width: var(--gtdd-khoang-100-phan-tram); }
 .nhan--sua::after { content: ''; display: inline-block; width: var(--gtdd-khoang-6); height: var(--gtdd-khoang-6); margin-left: var(--gtdd-khoang-5); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-cham-sua);
   vertical-align: var(--gtdd-khoang-1); }
 /* ô nhập (UInput, ô có gợi ý OChon — UInputMenu) cao 34 px như nút ở hàng cuối */

@@ -39,7 +39,7 @@ const props = withDefaults(defineProps<{
   oLoi?: Set<string>             // 'khóa|cột' cần tô đỏ (ô bị ghi ngoài của lần Lưu vừa lỗi)
   sttDau?: number                // STT dòng đầu trang = sttDau + 1
   sapTheo?: { cot: string; giam: boolean } | null   // có prop này (kể cả null) thì tiêu đề cột bấm được để sắp
-}>(), { cao: 'max(320px, calc(100vh - 292px))', nhoCot: '', trong: 'Không có dòng nào.', dangTai: false, oLoi: () => new Set<string>(),
+}>(), { cao: 'max(var(--gtdd-khoang-320), calc(var(--gtdd-khoang-100-vh) - var(--gtdd-khoang-292)))', nhoCot: '', trong: 'Không có dòng nào.', dangTai: false, oLoi: () => new Set<string>(),
   sttDau: 0, sapTheo: undefined })
 const emit = defineEmits<{ sua: [khoa: string, cot: string, moi: string, dong: Dong]; sap: [cot: string] }>()
 
@@ -226,7 +226,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
 <style scoped>
 /* scroll-padding-top: ô nhận tiêu điểm bằng phím ↑ không nằm khuất dưới hàng tiêu đề dính (12/11/2026) */
 .gtdd-luoi__khung { border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); scroll-padding-top: var(--gtdd-khoang-36); }
-.gtdd-o { display: block; width: 100%; min-width: var(--gtdd-o-luoi-rong-toi-thieu); height: var(--gtdd-khoang-33); padding: 0 var(--gtdd-khoang-8); background: transparent; border: 0; outline: 0;
+.gtdd-o { display: block; width: var(--gtdd-khoang-100-phan-tram); min-width: var(--gtdd-o-luoi-rong-toi-thieu); height: var(--gtdd-khoang-33); padding: 0 var(--gtdd-khoang-8); background: transparent; border: 0; outline: 0;
   font: inherit; color: inherit; line-height: var(--gtdd-khoang-33); overflow: hidden; text-overflow: ellipsis; }
 .gtdd-o:focus { box-shadow: inset 0 0 0 var(--gtdd-khoang-2) var(--gtdd-chinh); background: var(--gtdd-nen); }
 .gtdd-o--khoa { color: var(--gtdd-bieu-tuong); }

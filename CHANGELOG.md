@@ -18,6 +18,10 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa đỏ Kiểm tổng #766/#767 (#1185, 26/12/2026): test vòng nền/lượt
+  sheet gọi tên mới `run_rust`/`_loop` của `phan_loai_sheet` (đợt tên
+  Anh 123), test nhãn nguồn so khóa `ls.nguon_*` + chữ vi trong
+  `ngon-ngu.ts` với `TEN_NGUON` (i18n đợt 22).
 - Sửa đỏ Kiểm tổng #765 (#1185/#1497, 26/12/2026): ngày ký hồ sơ nhập đơn
   bản Rust (`nhap_don_ho_so.rs`) lấy ngày Việt Nam từ CSDL thay
   `chrono::Local::now()` (UTC trên runner hosted, lệch 1 ngày 00–07h VN,
@@ -29,6 +33,87 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   + ký bù, sổ đơn, tiến độ, báo cáo ngày) và ngày mặc định bàn giao sổ/báo cáo
   lấy theo giờ Việt Nam thay `date.today()` — runner GitHub-hosted chạy UTC
   nên 00–07h giờ Việt Nam lệch một ngày so với bản Rust, đỏ test so hai bản.
+- i18n đợt 26 (#1046, 26/12/2026): mục Hồ sơ
+  (`MucHoSo.vue`), khung ký toàn màn
+  (`KyToanMan.vue`) và vỏ trang Điện thoại
+  (`TrangChup.vue`, nhãn bốn mục + câu đang
+  cắt/gửi ảnh trong `chup.ts`) sang 70 khóa
+  `chup.*` vi/en mới (nút chụp/hồ sơ, hàng đợi
+  gửi ảnh, chụp bổ sung/GT hồ sơ khác, hộp hủy
+  hồ sơ, quét mã ghép), tiếng Việt nguyên văn.
+  Nhãn/trạng thái/cảnh báo từ máy chủ giữ
+  nguyên tiếng Việt.
+- Tên tiếng Anh đợt 127 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/so_nen.py`
+  sang tiếng Anh (alias `STEP_RUNNER`/`SYNC`/
+  `HISTORY`/`AUDIT_LOG`/`MODELS`/`REVIEW`/
+  `BOOKS`/`TRACKING`/`JOBS`, hằng
+  `BATCH_SECONDS`/`BATCH_MAX_SECONDS`/
+  `SCRIPT_TIMEOUT`, hàm nội bộ `_after`/
+  `_latest_job`/`_read_summary`/`_vn_time`/
+  `_file_round`/`_locality_config`/
+  `_direct_round`, tham số/biến `session`/
+  `ocr_session`/`table`/`actor`/`job`/
+  `root`/`locality`/`summary`/`apply`/
+  `compute`/`session_factory`/`claim`…).
+  Tên file, hàm công khai `khoa`/`bat`/
+  `hen`/`cau`/`chay_cap_nhat_so`/`lam`,
+  hằng `LOAI_VIEC`/`TOM_TAT`/`DUONG_CU`/
+  `CAU_LOI`, khóa dict/tham số việc,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi
+  và hành vi giữ nguyên.
+- Token hoá UI đợt 28 (#1049, 26/12/2026): literal
+  phần trăm còn lại trong khai báo CSS, chuỗi rộng
+  cột bảng, color-mix, gradient và calc sang thang
+  `--gtdd-khoang-*-phan-tram` đúng giá trị cũ
+  (87 lượt dùng, 27 file nguồn; thêm 20 token),
+  không đổi hình/API. Độ sáng oklch trong định
+  nghĩa màu giữ nguyên.
+- Token hoá UI đợt 27 (#1049, 26/12/2026): literal
+  viewport vh/vw/dvh còn lại trong khai báo CSS,
+  chuỗi chiều cao bảng/khối chia và calc — bản đồ
+  toàn màn hình, ký toàn màn, khung xem hồ sơ,
+  tiếp nhận, nhập đơn, rà soát OCR — sang thang
+  `--gtdd-khoang-*` đúng giá trị cũ (34 lượt dùng,
+  12 file nguồn; thêm 16 token gồm px trong cùng
+  calc), không đổi hình/API.
+- Tên tiếng Anh đợt 126 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/so_theo_doi_sheet.py`
+  sang tiếng Anh (alias `MODELS`/`TRACKING`/
+  `VILLAGE_TRACKING`/`DAILY_REPORT_DRIVE`/
+  `LOCALITY_LEVEL`/`BOOKS`/`DRIVE_STORE`/
+  `BACKGROUND_SCHEDULE`/`EXCEL_IO`, hàm nội bộ
+  `_number_cell`/`_sort_key`/`_tab_name`,
+  tham số/biến `session`/`locality`/`drive`/
+  `now`/`rows`/`missing_rows`/`by_village`/
+  `by_tab`/`whole_commune`…). Tên file, hàm
+  công khai `ten`/`dau`/`co_so`/`dung_xlsx`/
+  `dong_bo`/`dong_bo_neu_co`/`chay_mot_luot`/
+  `chay_rust`/`luot`/`bat_dau`/`_vong` (test
+  gọi trực tiếp), hằng `KHOA_DIA_BAN`/
+  `PHIEN_BAN`/`CHU_KY`/`TAB_TONG`/`COT_TONG`/
+  `COT_THUA`/`COT_SO`/`RONG`, khóa dict
+  `ten`/`tong`/`gcn`/`don`/`thieu`, thuộc
+  tính/kwarg gọi ra ngoài, chữ trên Sheet và
+  hành vi giữ nguyên.
+- i18n đợt 25 (#1046, 26/12/2026): ba mục
+  trang Điện thoại — CCCD + ký (`MucDon.vue`),
+  Ký bù (`MucKyBu.vue`), Tripod
+  (`MucTripod.vue`) — cùng nhãn loại ảnh/trạng
+  thái trong `chup.ts` sang 44 khóa `chup.*`
+  vi/en (nút chụp/ký, trạng thái trống/lỗi,
+  thông báo gửi, hướng dẫn tripod), tiếng
+  Việt nguyên văn. Nhãn/cảnh báo từ máy chủ
+  giữ nguyên tiếng Việt.
+- i18n đợt 24 (#1046, 26/12/2026): mục Nhật ký
+  Quản trị trung tâm (`MucNhatKy.vue`) sang
+  37 khóa `qtnk.*` vi/en (cột bảng, bộ lọc,
+  phân trang, khung chi tiết từng ô, trạng
+  thái trống/lỗi), tái dùng khóa `ls.*`/
+  `qtnd.*` sẵn có, cột bảng thành computed
+  để đổi ngôn ngữ vẽ lại ngay, tiếng Việt
+  nguyên văn. Nhãn việc/loại từ máy chủ
+  (`nhan`) giữ nguyên tiếng Việt.
 - Token hoá UI đợt 26 (#1049, 26/12/2026): literal
   rem/em còn lại trong khai báo CSS/style — đệm vỏ
   trang, khoảng cách/cỡ chữ markdown và hướng dẫn,

@@ -5,6 +5,7 @@
 // (coGianNet). Ngón thứ hai chạm lúc đang ký bị bỏ qua. Gửi chữ ký → PNG nền trong suốt, nét đen (máy chủ cắt sát nét).
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { coGianNet, type Diem, diemKy, doDayNet, type Net } from './chup'
 
 const mo = defineModel<boolean>('open', { default: false })
@@ -108,20 +109,20 @@ function gui() {
      màn hình (nội dung hộp không transform nên position: fixed của khối vẫn tính theo màn hình). Đóng không trả tiêu điểm về nút đã mở hộp:
      Safari iPhone không đặt tiêu điểm khi chạm nút, trả về phần tử cũ ở xa làm trang nhảy cuộn (như lớp phủ cũ, không đụng tiêu điểm). -->
 <template>
-  <UModal v-model:open="mo" fullscreen :transition="false" title="Ký toàn màn hình" :ui="{ content: 'z-60' }"
+  <UModal v-model:open="mo" fullscreen :transition="false" :title="chu('chup.ky_toan_man')" :ui="{ content: 'z-60' }"
           :content="{ onCloseAutoFocus: khongTraTieuDiem }">
     <template #content>
       <div class="ky-tm" :class="{ 'ky-tm--xoay': xoay }">
         <div class="ky-tm__thanh">
-          <UButton label="Hủy" :icon="bieuTuong('dong')" color="neutral" variant="ghost" @click="mo = false" />
+          <UButton :label="chu('chup.huy')" :icon="bieuTuong('dong')" color="neutral" variant="ghost" @click="mo = false" />
           <span class="flex-1" />
-          <UButton :icon="bieuTuong('undo')" color="neutral" variant="ghost" aria-label="Hoàn tác" :disabled="!co || dang" @click="hoanTac" />
-          <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" aria-label="Xóa hết" :disabled="!co || dang" @click="xoa" />
-          <UButton label="Gửi chữ ký" color="primary" :disabled="!co" :loading="dang" @click="gui" />
+          <UButton :icon="bieuTuong('undo')" color="neutral" variant="ghost" :aria-label="chu('chup.hoan_tac')" :disabled="!co || dang" @click="hoanTac" />
+          <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" :aria-label="chu('chup.xoa_het')" :disabled="!co || dang" @click="xoa" />
+          <UButton :label="chu('chup.gui_chu_ky')" color="primary" :disabled="!co" :loading="dang" @click="gui" />
         </div>
         <div class="ky-tm__khung">
-          <span v-if="!co" class="ky-tm__goi-y">Ký vào đây</span>
-          <canvas ref="khung" class="ky-tm__canvas" aria-label="Khung ký"
+          <span v-if="!co" class="ky-tm__goi-y">{{ chu('chup.ky_vao_day') }}</span>
+          <canvas ref="khung" class="ky-tm__canvas" :aria-label="chu('chup.khung_ky')"
                   @pointerdown="bam" @pointermove="keo" @pointerup="tha" @pointercancel="tha" />
         </div>
       </div>
@@ -135,13 +136,13 @@ function gui() {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 /* cầm dọc: quay 90° quanh góc trên trái, đặt ở mép phải → khối rộng bằng chiều cao màn hình; mép của khối đã quay ứng với mép màn hình:
    trên = phải, phải = dưới, dưới = trái, trái = trên */
-.ky-tm--xoay { inset: 0 auto auto 100%; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg);
+.ky-tm--xoay { inset: 0 auto auto var(--gtdd-khoang-100-phan-tram); width: var(--gtdd-khoang-100-vh); width: var(--gtdd-khoang-100-dvh); height: var(--gtdd-khoang-100-vw); transform-origin: 0 0; transform: rotate(90deg);
   padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top); }
 .ky-tm__thanh { display: flex; align-items: center; gap: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-8); border-bottom: var(--gtdd-khoang-1) solid var(--ui-border); }
 .ky-tm__khung { position: relative; flex: 1; min-height: 0; }
-.ky-tm__khung::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 28%; border-bottom: var(--gtdd-khoang-1) solid var(--ui-border-accented);
+.ky-tm__khung::after { content: ""; position: absolute; left: var(--gtdd-khoang-8-phan-tram); right: var(--gtdd-khoang-8-phan-tram); bottom: var(--gtdd-khoang-28-phan-tram); border-bottom: var(--gtdd-khoang-1) solid var(--ui-border-accented);
   pointer-events: none; }
-.ky-tm__goi-y { position: absolute; left: 0; right: 0; bottom: calc(28% + var(--gtdd-khoang-8)); text-align: center; font-size: var(--gtdd-co-chu-20);
+.ky-tm__goi-y { position: absolute; left: 0; right: 0; bottom: calc(var(--gtdd-khoang-28-phan-tram) + var(--gtdd-khoang-8)); text-align: center; font-size: var(--gtdd-co-chu-20);
   color: var(--ui-text-dimmed); pointer-events: none; }
-.ky-tm__canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; }
+.ky-tm__canvas { position: absolute; inset: 0; width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-100-phan-tram); touch-action: none; user-select: none; }
 </style>
