@@ -279,7 +279,7 @@ function taiLai() {
 /* màn hẹp (man-hep.ts): không có dải thanh bên (kể cả thanh bên Quản trị 248 px — thành ngăn trượt) — vùng trang sát mép, đệm 16 px;
    hàng đầu cao 40 px (nút ☰) */
 @media (max-width: 859px) {
-  .gtdd-vo__trang { margin-left: 0; padding-left: var(--gtdd-khoang-1-rem); padding-right: var(--gtdd-khoang-1-rem); }
+  .gtdd-vo__trang { margin-left: var(--gtdd-khoang-0); padding-left: var(--gtdd-khoang-1-rem); padding-right: var(--gtdd-khoang-1-rem); }
   .gtdd-vo__dau { min-height: var(--gtdd-vo-dau-hep-cao-toi-thieu); gap: var(--gtdd-khoang-0-5-rem); }
 }
 </style>

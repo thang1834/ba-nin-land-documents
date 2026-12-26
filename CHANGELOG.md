@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 37 (#1049, 26/12/2026):
+  literal 0 đơn vị trí/viền còn lại
+  (71 lượt/16 file: top/border-radius
+  12 mỗi loại, border/inset 8, right/left
+  7, bottom 5, border-spacing 3,
+  margin-top/outline 2, còn lại 1 mỗi
+  loại) sang token `--gtdd-khoang-0`
+  sẵn có đúng giá trị cũ. Shorthand
+  nhiều thành phần và transform-origin
+  0 0 giữ nguyên. Không đổi hình/API.
+
 - Token đợt 36 (#1049, 26/12/2026):
   min-width/min-height/padding/margin 0
   còn lại (48 lượt: 17/10/15/6) sang token
