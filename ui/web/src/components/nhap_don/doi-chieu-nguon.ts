@@ -4,7 +4,7 @@
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
 import { CAU_DOC_DIA_BAN } from './don-tt'
-import { chu } from '../../ngon-ngu'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 import type { BangLech } from './doi-chieu'
 
 export interface NguonDoiChieu {
@@ -15,8 +15,7 @@ export interface NguonDoiChieu {
   cauGhi: string
 }
 
-export const CAU_GHI_TT = 'Ghi vào quy chủ trên máy chủ trung tâm (cột Thông tin chủ, nhật ký tên cũ → tên mới) như quy chủ trên Bản đồ. '
-  + 'Hủy đơn sau đó không trả lại tên cũ.'
+export const CAU_GHI_TT: KhoaChu = 'dcc.cau_ghi'
 
 /** diaBan: id địa bàn trên máy chủ trung tâm (chưa đọc xong địa bàn → lời gọi báo đang đọc). */
 export function nguonDoiChieu(diaBan?: number | null): NguonDoiChieu {
@@ -28,6 +27,6 @@ export function nguonDoiChieu(diaBan?: number | null): NguonDoiChieu {
     bang: async () => trungTam.get<BangLech>(goc()),
     dungTenDon: async ids => trungTam.post(`${goc()}/dung-ten-don`, { ids }),
     giuNguyen: async ids => trungTam.post(`${goc()}/giu-nguyen`, { ids }),
-    get cauGhi() { return chu('dcc.cau_ghi') },
+    get cauGhi() { return chu(CAU_GHI_TT) },
   }
 }
