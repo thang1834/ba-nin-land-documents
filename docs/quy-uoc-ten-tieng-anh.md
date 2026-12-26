@@ -1486,6 +1486,24 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 130 (26/12/2026):
+   `trung_tam/nhat_ky_xem.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/`REVIEW`, hàm
+   nội bộ `_review_columns`/`_flatten`/
+   `_summary`/`_history_by_turn`/`_excel_rows`/
+   `_cell`, biến `conditions`/`matching_turns`/
+   `users`/`devices`/`localities`/`order`/
+   `total`/`by_turn`/`emitted`/`cell_count`/
+   `record_id`/`own_key`/`cell_action`/
+   `action_name`/`has_cell`/`workbook`/`sheet`/
+   `label`…). Tên file, hàm công khai
+   `ten_o`/`chu`/`cac_o`/`ma_co_ten`/
+   `dieu_kien`/`dong`/`chi_tiet`/`xuat_excel`,
+   hằng `GIO_VN`/`TRAN_*`/`TRANG_TOI_DA`/
+   `TEN_*`/`BANG_CUA`/`COT_EXCEL`, lớp
+   `QuaNhieu` (router/test gọi trực tiếp), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài, câu
+   lỗi và hành vi giữ nguyên.
    Đợt 129 (26/12/2026):
    `trung_tam/goi_zip.py` — định danh nội bộ
    sang tiếng Anh (alias
