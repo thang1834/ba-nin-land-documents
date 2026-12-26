@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Chặn ghi sheet Mỏ Thổ của Walter (26/12/2026):
+  gỡ Mỏ Thổ khỏi ánh xạ `DEFAULT_TDP_FILES`
+  (Python) và `TEP_TDP` (Rust) — đồng bộ tự động,
+  nút đẩy Drive và quy chủ không còn đường ghi
+  vào file Drive TDP Mỏ Thổ của anh nữa; dữ liệu
+  hệ thống ở CSDL + file riêng của hệ thống.
+  Test sheet-drive chuyển sang Ngân Xuân và khoá
+  Mỏ Thổ là chưa ánh xạ.
+
 - Tên tiếng Anh đợt 127 (#1045, 26/12/2026):
   định danh nội bộ `trung_tam/so_nen.py`
   sang tiếng Anh (alias `STEP_RUNNER`/`SYNC`/

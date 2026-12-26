@@ -53,8 +53,7 @@ use crate::xac_thuc::Ai;
 
 /// Ánh xạ TDP → file Drive (trung_tam/sheet_tdp.DEFAULT_TDP_FILES — một nguồn ở bản Python; bản Rust chép lại,
 /// `tests/test_tai_lieu_khop_ma.py` / kiểm kê tuyến giữ khớp danh sách tuyến, đổi ánh xạ thì sửa cả hai nơi).
-const TEP_TDP: [(&str, &str, &str); 5] = [
-    ("Mỏ Thổ", "1Acd0b974ybLI6IBg3r0imycEsJQ023EN", "TDP Mỏ Thổ"),
+const TEP_TDP: [(&str, &str, &str); 4] = [
     ("Ngân Xuân", "1iXdlaLrjHU1CK_aQwtLLWZXFm7dPEC5B", "TDP Ngân Xuân"),
     ("Minh Đức", "14fy2EkkWdFXs0xmfQYq733UiSOk3tOww", "TDP Minh Đức"),
     ("Dục Quang", "185YdS3swuVwnVXUNt5kG3WaH0Zu53R-f", "TDP Dục Quang"),
@@ -1831,7 +1830,8 @@ mod test {
 
     #[test]
     fn anh_xa_sheet_drive_va_slug_moc() {
-        assert_eq!(tep_cua("Mỏ Thổ").map(|x| x.1), Some("TDP Mỏ Thổ"));
+        assert_eq!(tep_cua("Ngân Xuân").map(|x| x.1), Some("TDP Ngân Xuân"));
+        assert_eq!(tep_cua("Mỏ Thổ"), None); // file của Walter, hệ thống không ghi (26/12/2026)
         assert_eq!(tep_cua("Đức Liễn"), None);
         assert_eq!(tep_cua(""), None);
         assert_eq!(slug("Mỏ Thổ"), "mo-tho");
