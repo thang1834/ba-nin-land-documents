@@ -51,6 +51,35 @@ const KHOA_BANG_PHU: Record<string, KhoaChu> = {
 }
 export const nhanBangPhu = (v: string): string => (KHOA_BANG_PHU[v] ? chuNN(KHOA_BANG_PHU[v]) : v)
 
+// Chú thích + nhãn cột ba bảng phụ (#1046 đợt 72): chú thích máy chủ ghép cố định (hai vế tùy chọn), cột theo
+// danh sách cột của từng sheet phụ; tên thôn/xã, ngày và số giữ nguyên, câu/cột lạ hiện nguyên văn.
+export function nhanChuThichBangPhu(v: string): string {
+  const thonCu = 'Tờ hiện hành: số tờ bản đồ địa chính đang dùng (2 cấp) — Tổng phân khai của thôn đếm thửa theo các tờ này. Tờ của thôn cũ: số tờ theo xã cũ, trước quy đổi (3 cấp); bảng quy đổi ở sheet QUY ĐỔI TỜ BẢN ĐỒ.'
+  if (v === thonCu) return chuNN('bcn.chu_thich_thon_cu')
+  if (v === `${thonCu} Địa bàn chưa khai thôn cũ gộp vào thôn.`)
+    return chuNN('bcn.chu_thich_thon_cu') + chuNN('bcn.chu_thich_thon_cu_chua_khai')
+  const quyDoi = 'Tờ hiện hành = tờ theo xã cũ + số cộng thêm; tờ ngoài khoảng của xã cũ giữ nguyên số.'
+  if (v === quyDoi) return chuNN('bcn.chu_thich_quy_doi')
+  const mQuyDoi = v.match(/^Tờ hiện hành = tờ theo xã cũ \+ số cộng thêm; tờ ngoài khoảng của xã cũ giữ nguyên số\. Xã cũ mặc định của thôn: (.+)\.$/)
+  if (mQuyDoi) return chuNN('bcn.chu_thich_quy_doi') + chuNN('bcn.chu_thich_quy_doi_mac_dinh', { ds: mQuyDoi[1]! })
+  const mLuuY = v.match(/^Ghi lại mỗi lượt cập nhật — lượt gần nhất: (.+)\. Dòng "Tờ …" dưới một lưu ý là số thửa của từng tờ\.$/)
+  if (mLuuY) return chuNN('bcn.chu_thich_luu_y', { ngay: mLuuY[1]! })
+  return v
+}
+
+const KHOA_COT_PHU: Record<string, KhoaChu> = {
+  'Thôn / TDP': 'chung.nhan_thon', 'Tờ hiện hành của thôn (2 cấp)': 'bcn.cot_to_hien_hanh_thon',
+  'Thôn cũ gộp vào': 'bcn.cot_thon_cu_gop', 'Xã cũ': 'bcn.cot_xa_cu',
+  'Tờ của thôn cũ (số tờ xã cũ, 3 cấp)': 'bcn.cot_to_thon_cu',
+  'Tờ hiện hành tương ứng (sau quy đổi)': 'bcn.cot_to_tuong_ung',
+  'Tờ theo xã cũ (3 cấp)': 'bcn.cot_to_xa_cu', 'Cộng thêm': 'bcn.cot_cong_them',
+  'Tờ hiện hành (2 cấp)': 'bcn.cot_to_hien_hanh',
+  'Tờ đã đánh lại số thửa (số hiện hành)': 'bcn.cot_to_danh_lai',
+  'Lưu ý': 'bcn.bang_phu_luu_y', 'Số thửa': 'bcn.cot_so_thua', 'Giải thích': 'bcn.cot_giai_thich',
+}
+export const nhanCotBangPhu = (cot: Cot[]): Cot[] =>
+  cot.map(c => (KHOA_COT_PHU[c.nhan] ? { ...c, nhan: chuNN(KHOA_COT_PHU[c.nhan]!) } : c))
+
 const KHOA_LY_DO: Record<string, KhoaChu> = {
   'chưa có tờ / thửa bản đồ địa chính': 'bcn.ly_do_thieu',
   'có số thửa không có trên tờ đó của danh sách': 'bcn.ly_do_lech_thua',

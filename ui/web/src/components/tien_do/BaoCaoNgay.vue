@@ -25,7 +25,7 @@ import HopThongBao from '../chung/HopThongBao.vue'
 import KhungCho from '../chung/KhungCho.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import BangTinh from './BangTinh.vue'
-import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, nhanBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai, saiForm, so, thanNhapTay } from './bao-cao-ngay'
+import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai, saiForm, so, thanNhapTay } from './bao-cao-ngay'
 import { baoCaoNgay } from './nguon'
 
 const COT_TRIEN_KHAI = ['thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don'] as const
@@ -455,8 +455,8 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
           <!-- các sheet cuối file: tờ bản đồ thôn cũ, quy đổi tờ (17/11/2026), lưu ý (18/11/2026) -->
           <section v-for="b in bc.bang_phu" :key="b.ten" class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
             <h2 class="text-lg font-semibold">{{ nhanBangPhu(b.ten) }}</h2>
-            <p v-if="b.chu_thich" class="text-sm text-[var(--gtdd-chu-phu)]">{{ b.chu_thich }}</p>
-            <BangTinh :cot="b.cot" :dong="b.dong" />
+            <p v-if="b.chu_thich" class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanChuThichBangPhu(b.chu_thich) }}</p>
+            <BangTinh :cot="nhanCotBangPhu(b.cot)" :dong="b.dong" />
           </section>
         </template>
         <KhungCho v-else :dong="6" :cau="chu('bcn.dang_doc_bao_cao')" />
