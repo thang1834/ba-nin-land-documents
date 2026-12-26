@@ -10,6 +10,8 @@ import { LoiApi } from '../src/api/client'
 import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
+import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
+import { nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
 const banDoCss = readFileSync(join(process.cwd(), 'src/components/chung/ban-do/ban-do.css'), 'utf8')
@@ -132,6 +134,24 @@ describe('i18n vi/en (#1046)', () => {
     expect(nhanTrangThaiThua('Trạng thái mới của máy chủ')).toBe('Trạng thái mới của máy chủ')
     expect(nhanTrangThaiDon('')).toBe('')
     expect(chu('bdo.chu_bac')).toBe('N')
+  })
+
+  it('nhãn trạng thái file .dgn + dòng Rà soát theo ngôn ngữ, giá trị lạ giữ nguyên (#1046 đợt 65)', () => {
+    expect(nhanTrangThaiFile('Đã đọc')).toBe('Đã đọc')
+    expect(nhanTrangThaiFile('Cần đọc lại')).toBe('Cần đọc lại')
+    expect(nhanTrangThaiRs('Chưa kiểm')).toBe('Chưa kiểm')
+    expect(nhanTrangThaiRs('Loại bỏ')).toBe('Loại bỏ')
+    datNgonNgu('en')
+    expect(nhanTrangThaiFile('Đã đọc')).toBe('Read')
+    expect(nhanTrangThaiFile('Chưa đọc')).toBe('Not read yet')
+    expect(nhanTrangThaiFile('Cần đọc lại')).toBe('Needs re-reading')
+    expect(nhanTrangThaiFile('Đang đọc…')).toBe('Reading…')
+    expect(nhanTrangThaiFile('Lỗi')).toBe('Error')
+    expect(nhanTrangThaiRs('Chưa kiểm')).toBe('Not checked')
+    expect(nhanTrangThaiRs('Đã kiểm')).toBe('Checked')
+    expect(nhanTrangThaiRs('Loại bỏ')).toBe('Removed')
+    expect(nhanTrangThaiFile('Trạng thái mới')).toBe('Trạng thái mới')
+    expect(nhanTrangThaiRs('Khác lạ')).toBe('Khác lạ')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
