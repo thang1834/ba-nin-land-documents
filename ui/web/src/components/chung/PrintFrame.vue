@@ -74,5 +74,5 @@ defineExpose({ inKhung, cuaSo })
 </template>
 
 <style scoped>
-.gtdd-khung-in { width: var(--gtdd-khoang-100-phan-tram); border: 0; border-radius: var(--gtdd-bo-goc-lon); background: var(--gtdd-muc-re); display: block; }
+.gtdd-khung-in { width: var(--gtdd-khoang-100-phan-tram); border: var(--gtdd-khoang-0); border-radius: var(--gtdd-bo-goc-lon); background: var(--gtdd-muc-re); display: block; }
 </style>

@@ -140,7 +140,7 @@ function xong() {
   cursor: crosshair; touch-action: none; user-select: none; }
 .ca-khung img { position: absolute; max-width: none; pointer-events: none; }
 .ca-hop { position: absolute; border: var(--gtdd-khoang-2) solid var(--gtdd-anh-vien-dung); background: var(--gtdd-anh-nen-dung); pointer-events: none; }
-.ca-ve { position: absolute; inset: 0; pointer-events: none; }
+.ca-ve { position: absolute; inset: var(--gtdd-khoang-0); pointer-events: none; }
 .ca-ve polygon, .ca-ve polyline { fill: var(--gtdd-anh-nen-dung-ve); stroke: var(--gtdd-anh-vien-dung); stroke-width: var(--gtdd-net-bieu-tuong); }
 .ca-ve polyline { fill: none; stroke-dasharray: var(--gtdd-net-dut-ve); }
 .ca-ve polygon.sai { fill: var(--gtdd-anh-nen-sai); stroke: var(--gtdd-anh-vien-sai); }
