@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 32 (#1046, 26/12/2026): khung
+  Đang chạy + Kết quả Bước 1 trang Chạy
+  bước Excel (`ViecDangChay.vue` +
+  `KetQuaBuoc1.vue` + `khungKetQuaBuoc1`/
+  `nhomKetQuaBuoc1`/`thoiGian` ở
+  `may-tho.ts`) sang 28 khóa `b1.*` vi/en
+  mới (câu chờ/đang chạy, nút Dừng + cảnh
+  báo, câu xong/cảnh báo/lỗi, câu Tiếp
+  theo, đơn vị thời gian, nhóm file kết
+  quả), tiếng Việt nguyên văn. Tên việc
+  `moTa`, thông điệp/lỗi máy chủ giữ
+  nguyên.
 - i18n đợt 31 (#1046, 26/12/2026): hộp Đưa
   hồ sơ quét lên trang Chạy bước OCR
   (`DuaHoSoQuet.vue` + câu tiến độ
