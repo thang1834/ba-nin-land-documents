@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 46 (#1046, 26/12/2026): thân
+  form Nhập đơn (`pages/nhap_don.vue` — mục
+  Người sử dụng đất/chung quyền Mẫu 15a,
+  Thửa đất đăng ký cả lưới nhiều thửa và mẫu
+  một thửa, Giấy tờ nộp kèm, ô Thông báo kết
+  quả) sang 54 khóa `nd.*` vi/en mới, tiếng
+  Việt nguyên văn; hằng nhãn/cột chung quyền/
+  nút gạt Năm–Ngày thành `computed` để đổi
+  ngôn ngữ vẽ lại. Tên thôn/mã loại đất/giá
+  trị ô chọn và câu máy chủ giữ nguyên.
 - i18n đợt 45 (#1046, 26/12/2026): thẻ thửa
   bản đồ (`components/chung/TheThua.vue` —
   tab Thông tin/Quy chủ/Tiến độ đơn, hộp
