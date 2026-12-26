@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 67 (#1046, 27/12/2026): nhãn máy chủ của sáu ô
+  số + thanh trang Tiến độ sang theo ngôn ngữ — nhãn ô
+  (Thửa Bước 1/Hồ sơ quét/Đã OCR/Dòng đã kiểm/Báo cáo
+  Bước 5/Đã thu GCN (sổ), dùng lại khóa td.cot_* + 1 khóa
+  mới), dòng phụ (còn N cần quy chủ/còn N/N hồ sơ đã bàn
+  giao/+N ngoài phân loại, 4 khóa mới), chữ thanh (Quy
+  chủ/Hồ sơ đã nộp/OCR hồ sơ/Rà soát OCR/Bàn giao) và chú
+  thích thanh (10 khóa mới). Tiếng Việt nguyên văn, nhãn
+  lạ hiện nguyên văn; gợi ý dài của ô số còn nguyên văn,
+  để đợt sau. #1046 giữ mở.
+
 - I18n đợt 66 (#1046, 27/12/2026): nhãn máy chủ còn hiện
   nguyên văn ở ba màn sang theo ngôn ngữ — trạng thái hồ sơ
   ở mục Hồ sơ trang Điện thoại (chip Đã chuyển/Đã hủy + câu
