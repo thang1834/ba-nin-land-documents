@@ -1832,7 +1832,38 @@ describe('kích thước tối thiểu + đệm/lề 0 theo token (#1049 đợt 
       .replace(/<!--[\s\S]*?-->/g, '')
       .replace(/^\s*\/\/.*$/gm, '')
     expect(sach).not.toMatch(/(?<![-\w])(?:min-width|min-height|padding|margin): 0;/)
-    // min-width 17 + min-height 10 + padding 15 + margin 6 = 48 lượt.
-    expect(noiDung.split('var(--gtdd-khoang-0)').length - 1).toBe(48)
+    // min-width 17 + min-height 10 + padding 15 + margin 6 = 48 lượt đợt 36,
+    // cộng 71 lượt vị trí/viền đợt 37 = 119 lượt qua token.
+    expect(noiDung.split('var(--gtdd-khoang-0)').length - 1).toBe(119)
+  })
+})
+
+
+// Literal 0 đơn vị trí/viền còn lại sang token --gtdd-khoang-0 sẵn có
+// đúng giá trị cũ; shorthand nhiều thành phần (inset/padding/margin/
+// border-width/border-radius kèm var()/auto) và transform-origin 0 0
+// giữ nguyên.
+describe('vị trí/viền 0 theo token (#1049 đợt 37)', () => {
+  it('token --gtdd-khoang-0 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    expect(mainCss).toContain('--gtdd-khoang-0: 0;')
+    expect(mainCss.split('--gtdd-khoang-0:').length - 1).toBe(1)
+  })
+
+  it('toàn bộ src không còn vị trí/viền 0 literal đơn, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/(?<![-\w])(?:top|right|bottom|left|inset|border|border-radius|border-spacing|border-right|border-bottom|border-top|border-left|outline|margin-top|margin-bottom|margin-left|margin-right|width|height): 0(?: !important)?;/)
+    // top 12 + border-radius 12 + border 8 + inset 8 + right 7 + left 7
+    // + bottom 5 + border-spacing 3 + margin-top 2 + outline 2
+    // + margin-bottom/margin-left/border-right/border-bottom/width 1 mỗi loại
+    // = 71 lượt đợt 37, cộng 48 lượt đợt 36 = 119 lượt qua token.
+    expect(noiDung.split('var(--gtdd-khoang-0)').length - 1).toBe(119)
   })
 })

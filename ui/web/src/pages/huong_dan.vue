@@ -323,7 +323,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
   color: var(--gtdd-bieu-tuong); }
 .gtdd-muc[aria-current] { color: var(--gtdd-chu); font-weight: var(--gtdd-dam-500); }
 @media (max-width: 1023px) {
-  .gtdd-nav { flex-direction: row; gap: var(--gtdd-khoang-6); top: 0; z-index: var(--gtdd-tang-huong-dan-nav); margin: 0 var(--gtdd-khoang-am-4); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-4); overflow-x: auto; scrollbar-width: thin;
+  .gtdd-nav { flex-direction: row; gap: var(--gtdd-khoang-6); top: var(--gtdd-khoang-0); z-index: var(--gtdd-tang-huong-dan-nav); margin: 0 var(--gtdd-khoang-am-4); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-4); overflow-x: auto; scrollbar-width: thin;
     background: var(--gtdd-nen); }
   .gtdd-nav__ten { display: none; }
   .gtdd-muc { flex: var(--gtdd-khong-gian); width: auto; border-radius: var(--gtdd-bo-goc-vien-rong); box-shadow: inset 0 0 0 var(--gtdd-khoang-1) var(--gtdd-vien); }
@@ -331,7 +331,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 
 /* Chữ hướng dẫn / câu trả lời: thoáng dòng hơn mặc định của SafeMarkdown; bảng không bóp cột đầu còn một chữ mỗi dòng */
 .gtdd-doc :deep(.gtdd-markdown) { line-height: var(--gtdd-dong-1-7); }
-.gtdd-doc :deep(.gtdd-markdown > :first-child) { margin-top: 0; }
+.gtdd-doc :deep(.gtdd-markdown > :first-child) { margin-top: var(--gtdd-khoang-0); }
 .gtdd-doc :deep(p) { margin: var(--gtdd-khoang-0-7-em) 0; }
 .gtdd-doc :deep(li) { margin: var(--gtdd-khoang-0-35-em) 0; }
 .gtdd-doc :deep(ol > li::marker) { font-weight: var(--gtdd-dam-600); font-variant-numeric: tabular-nums; }

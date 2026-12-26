@@ -124,7 +124,7 @@ function bam() {
 .o-chon__o:focus { border-color: var(--gtdd-chinh); box-shadow: 0 0 0 var(--gtdd-khoang-1) var(--gtdd-chinh); }
 .o-chon__mui { position: absolute; right: var(--gtdd-khoang-9); top: var(--gtdd-khoang-50-phan-tram); transform: translateY(var(--gtdd-khoang-am-50-phan-tram)); color: var(--gtdd-chu-phu); pointer-events: none;
   font-size: var(--gtdd-co-chu-12); }
-.o-chon__ds { position: absolute; z-index: var(--gtdd-tang-ds-chon-luoi); left: 0; right: 0; top: calc(var(--gtdd-khoang-100-phan-tram) + var(--gtdd-khoang-4)); max-height: var(--gtdd-ds-chon-luoi-cao-toi-da); overflow: auto; min-width: var(--gtdd-ds-o-chon-rong-toi-thieu);
+.o-chon__ds { position: absolute; z-index: var(--gtdd-tang-ds-chon-luoi); left: var(--gtdd-khoang-0); right: var(--gtdd-khoang-0); top: calc(var(--gtdd-khoang-100-phan-tram) + var(--gtdd-khoang-4)); max-height: var(--gtdd-ds-chon-luoi-cao-toi-da); overflow: auto; min-width: var(--gtdd-ds-o-chon-rong-toi-thieu);
   background: var(--gtdd-nen); border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-10); box-shadow: var(--gtdd-bong-noi-nhat); padding: var(--gtdd-khoang-4);
   font-size: var(--gtdd-co-chu-14); outline: none; }
 /* mục dài tự xuống dòng, không cắt chữ (18/11/2026 — nguồn gốc sử dụng đất dài hơn bề rộng ô) */
