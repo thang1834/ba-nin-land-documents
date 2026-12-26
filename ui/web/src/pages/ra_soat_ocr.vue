@@ -823,7 +823,7 @@ onMounted(() => { window.addEventListener('beforeunload', canhBaoRoi); window.ad
 // trang bị gỡ: ghi ngay lần ghi nháp đang chờ (đăng xuất / hết phiên thì nhap-nho.ts đã khóa ghi — bản nhớ vừa bị dọn không viết lại)
 onBeforeUnmount(() => { window.removeEventListener('beforeunload', canhBaoRoi); window.removeEventListener('pagehide', ghiNhapNgay); ghiNhapNgay(); tatNghe(); nguon.dong() })
 
-const DS_TT = computed(() => TRANG_THAI.map(v => ({ label: nhanTrangThaiRs(v), value: v })))   // nhãn theo ngôn ngữ, giá trị lọc giữ nguyên (#1046 đợt 65)
+const DS_TT = computed(() => TRANG_THAI.map(v => ({ label: nhanTrangThaiRs(v), value: v as string })))   // nhãn theo ngôn ngữ, giá trị lọc giữ nguyên (#1046 đợt 65)
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({
   label: (p.ten || p.ma) + (p.xong ? '' : chu('rs.dang_chay')), value: p.ma, nguoi: nguoiPhienMa(p.ma) })))
 const luaChonBang = computed(() => (ds.value?.phien.find(p => p.ma === phien.value)?.bang ?? []).map(t => ({ label: t, value: t })))
