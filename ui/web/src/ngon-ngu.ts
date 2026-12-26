@@ -35,6 +35,8 @@
 // lát mục Người dùng Quản trị trung tâm (khóa qtnd.*);
 // lát mục Nhật ký Quản trị trung tâm (khóa qtnk.*);
 // lát mục CCCD + ký / Ký bù / Tripod trang Điện thoại (khóa chup.*);
+// lát mục Hồ sơ + khung ký toàn màn + vỏ trang Điện thoại (khóa chup.* tiếp).
+// lát khung xem ảnh dùng chung ImageViewer (khóa anh.*).
 // lát mục Hồ sơ + khung ký toàn màn + vỏ trang Điện thoại (khóa chup.* tiếp);
 // lát trang Hướng dẫn & Hỏi đáp (khóa hd.*).
 import { ref } from 'vue'
@@ -1356,6 +1358,28 @@ const CHU_VI = {
   'chup.huy_ho_so_nay': 'Hủy hồ sơ này?',
   'chup.huy_ho_so_mo_ta': 'Hồ sơ {ma} và các trang đã chụp không còn trong danh sách Tiếp nhận.',
   'chup.khong_huy': 'Không hủy',
+  // khung xem ảnh dùng chung (components/chung/ImageViewer.vue; nhãn trang/loc máy chủ giữ nguyên)
+  'anh.gt_the': 'GT (thẻ)',
+  'anh.xem_loai': 'Xem {loai}',
+  'anh.so_trang': '{so} trang',
+  'anh.trang_truoc': 'Trang trước',
+  'anh.trang_sau': 'Trang sau',
+  'anh.xoay_90': 'Xoay 90°',
+  'anh.theo_o_bat': 'Theo ô: đang bật',
+  'anh.theo_o_tat': 'Theo ô: đang tắt',
+  'anh.theo_o_bat_mo_ta': 'Theo ô: đang bật — bấm một ô thì ảnh tới chỗ ghi ô đó. Bấm để tắt.',
+  'anh.theo_o_tat_mo_ta': 'Theo ô: đang tắt — bấm để bật',
+  'anh.van_ban_ocr': 'Văn bản OCR',
+  'anh.van_ban': 'Văn bản',
+  'anh.toan_man': 'Toàn màn hình',
+  'anh.khong_co_anh': 'Không có ảnh trang.',
+  'anh.khong_tai_duoc': 'Không tải được ảnh trang {nhan} — bấm ↻ Đọc lại.',
+  'anh.chan_toan_man': 'Trình duyệt chặn toàn màn hình — bấm F11.',
+  'anh.khong_co_text': '(không có text)',
+  'anh.khong_chep_duoc': 'Trình duyệt không cho chép — chữ là: {chu}',
+  'anh.thong_tin_excel': 'Thông tin đưa vào Excel — bấm một dòng để chép',
+  'anh.khong_thong_tin_excel': '(trang này không có thông tin nào đưa được vào Excel)',
+  'anh.doc_lai_viet_tay': '★ Đọc lại dòng viết tay:',
   // trang Hướng dẫn & Hỏi đáp (pages/huong_dan.vue; nội dung hướng dẫn/câu hỏi từ máy chủ giữ tiếng Việt)
   'hd.tab_huong_dan': '📖 Hướng dẫn chi tiết',
   'hd.tab_hoi_dap': '❓ Hỏi đáp',
@@ -2646,6 +2670,27 @@ const CHU_EN: Record<KhoaChu, string> = {
   'chup.huy_ho_so_nay': 'Cancel this record?',
   'chup.huy_ho_so_mo_ta': 'Record {ma} and its photographed pages will no longer appear in the Intake list.',
   'chup.khong_huy': 'Keep record',
+  'anh.gt_the': 'ID (card)',
+  'anh.xem_loai': 'View {loai}',
+  'anh.so_trang': '{so} pages',
+  'anh.trang_truoc': 'Previous page',
+  'anh.trang_sau': 'Next page',
+  'anh.xoay_90': 'Rotate 90°',
+  'anh.theo_o_bat': 'Follow cell: on',
+  'anh.theo_o_tat': 'Follow cell: off',
+  'anh.theo_o_bat_mo_ta': 'Follow cell: on — click a cell and the image jumps to where it was read. Click to turn off.',
+  'anh.theo_o_tat_mo_ta': 'Follow cell: off — click to turn on',
+  'anh.van_ban_ocr': 'OCR text',
+  'anh.van_ban': 'Text',
+  'anh.toan_man': 'Full screen',
+  'anh.khong_co_anh': 'No page image.',
+  'anh.khong_tai_duoc': 'Could not load the image for page {nhan} — press ↻ Reload.',
+  'anh.chan_toan_man': 'The browser blocked full screen — press F11.',
+  'anh.khong_co_text': '(no text)',
+  'anh.khong_chep_duoc': 'The browser would not allow copying — the text is: {chu}',
+  'anh.thong_tin_excel': 'Information for Excel — click a row to copy',
+  'anh.khong_thong_tin_excel': '(this page has no information that can go into Excel)',
+  'anh.doc_lai_viet_tay': '★ Re-read handwritten line:',
   'hd.tab_huong_dan': '📖 Detailed guide',
   'hd.tab_hoi_dap': '❓ FAQ',
   'hd.khong_chep_duoc': 'The browser would not copy — the link is: {url}',
