@@ -75,6 +75,9 @@
 // lát helper thẻ thửa / Sổ theo dõi / Bộ bản đồ còn sót (khóa tt.trang_thai_*/tt.in_*/tt.khong_luu*/std.ly_do_*/std.cau_dong/
 // std.da_luu_thua/bbd.chi_nhan_dgn/bbd.khong_tai_len/bbd.tep_lon/bbd.da_dua_dgn/bbd.da_xep_doc, tu-luu-quy-chu.ts +
 // TheThua.vue nhãn ô chọn, so_theo_doi/nguon.ts, quan_tri_ban_do/nguon.ts; giá trị trạng thái/In lại gửi máy chủ giữ nguyên).
+// lát câu lỗi helper còn sót (khóa nd.dang_doc_dia_ban (đã có)/nd.ky_bu_*/nd.bo_sung_chua_the/std.chua_co_so_day/td.khong_co_dia_ban_day,
+// don-tt.ts + doi-chieu-nguon.ts/phieu-ke-thua.ts, so_theo_doi/nguon.ts, tien_do/nguon.ts; mã LoiApi giữ nguyên,
+// mức cảnh báo Sổ theo dõi nhận theo mã chua_co_so thay vì đầu câu tiếng Việt).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -3057,6 +3060,11 @@ const CHU_VI = {
   'vo.tim_khong_duoc': 'Không tìm được — thử lại.',
   'app.khong_tra_loi': 'App Bá Nin không trả lời — đóng app rồi mở lại.',
   'app.khong_chay_trong_app': 'Không chạy trong app Bá Nin.',
+  'nd.ky_bu_khong_form': 'Đơn điện thoại gửi chưa sửa trên máy tính nên chưa dựng lại được để ký bù — bấm đơn ở cột Theo ngày, ký trên màn hình (hoặc chọn ảnh chữ ký) rồi bấm Lưu lên máy chủ; hoặc ký trong đơn trên điện thoại rồi gửi lại lô đơn.',
+  'nd.ky_bu_chua_ky': 'Chưa có chữ ký — ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại rồi bấm Ký bù.',
+  'nd.bo_sung_chua_the': 'Chưa có ảnh CCCD để bổ sung — chụp bằng điện thoại hoặc chọn file thẻ trước.',
+  'std.chua_co_so_day': 'Chưa có sổ theo dõi của địa bàn này — chạy Bước 1 (Phân loại) ở trang Chạy bước Excel.',
+  'td.khong_co_dia_ban_day': 'Không có địa bàn này trên máy chủ — tải lại trang rồi chọn lại.',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -5971,6 +5979,11 @@ const CHU_EN: Record<KhoaChu, string> = {
   'vo.tim_khong_duoc': 'Search failed — try again.',
   'app.khong_tra_loi': 'The Bá Nin app is not responding — close the app and reopen it.',
   'app.khong_chay_trong_app': 'Not running in the Bá Nin app.',
+  'nd.ky_bu_khong_form': 'This phone-submitted form has not been edited on a computer, so it cannot be rebuilt for a catch-up signature yet — click the form in the By date column, sign on screen (or pick a signature image) then press Save to server; or sign in the form on the phone and resend the batch.',
+  'nd.ky_bu_chua_ky': 'No signature yet — sign on screen, pick a signature image, or have the resident sign on a phone, then press Catch-up signature.',
+  'nd.bo_sung_chua_the': 'No ID card (CCCD) image to add yet — photograph it with a phone or pick the card file first.',
+  'std.chua_co_so_day': 'This locality has no tracking register yet — run Step 1 (Classification) on the Run Excel steps page.',
+  'td.khong_co_dia_ban_day': 'This locality is not on the server — reload the page and choose again.',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

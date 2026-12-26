@@ -30,6 +30,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_khong_dau`/`_co_ten`/`_bao_cao`/`_json` (nơi khác/test gọi trực
   tiếp), tham số kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra
   ngoài, chuỗi tiếng Việt và hành vi giữ nguyên.
+- I18n đợt 56 (#1046, 27/12/2026): câu lỗi helper còn sót — Nhập đơn
+  (đang đọc địa bàn, ký bù thiếu form/chưa ký, bổ sung CCCD chưa thẻ),
+  Sổ theo dõi (chưa có sổ) và Tiến độ (không có địa bàn) sang 5 khóa mới (câu đang đọc địa bàn dùng lại khóa đã có)
+  vi/en; tiếng Việt nguyên văn, mã `LoiApi` giữ nguyên, mức cảnh báo
+  Sổ theo dõi nhận theo mã `chua_co_so` thay vì đầu câu tiếng Việt.
+
 - Token đợt 50 (#1049, 27/12/2026): mặc định Tailwind còn lại —
   chồng phông sans (`font-sans`/preflight), đường cong
   `ease-in`/`ease-in-out` và thời lượng/đường cong `transition`
