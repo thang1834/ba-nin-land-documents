@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 58 (#1046, 27/12/2026): câu lỗi helper Rà soát OCR còn sót
+  (chưa đăng nhập khi tải hồ sơ/Tải ZIP, lỗi trình duyệt khi nạp
+  bảng trả về, quá hạn xuất báo cáo qua khóa `loi.qua_han` đã có)
+  và aria-label kiểu thời điểm Nhập đơn sang 5 khóa vi/en mới.
+  Tiếng Việt nguyên văn, mã LoiApi và giá trị kiểu thời điểm gửi
+  máy chủ giữ nguyên.
+
 - Token đợt 52 (#1049, 27/12/2026): thang chữ Tailwind còn lại
   `text-4xl…9xl` kèm line-height, đậm
   `thin/extralight/light/extrabold/black`, `tracking-*` và

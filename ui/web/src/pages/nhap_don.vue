@@ -350,7 +350,7 @@ const UI_TAB_MAU = { list: 'w-fit max-w-full self-center max-2xl:overflow-x-auto
 const NHAN_HOI_TO = computed(() => chu('nd.hoi_to'))
 const GOI_Y_DT_CHUNG = computed(() => chu('nd.goi_y_dt_chung'))
 // hai nấc của nút gạt kiểu thời điểm (UToggleGroup): chữ ngắn trên nút, tên đầy đủ (giá trị gửi máy chủ) ở aria-label
-const KIEU_THOI_DIEM = computed(() => [{ value: CHI_NAM, label: chu('nd.nam'), 'aria-label': CHI_NAM }, { value: NGAY_THANG_NAM, label: chu('nd.ngay'), 'aria-label': NGAY_THANG_NAM }])
+const KIEU_THOI_DIEM = computed(() => [{ value: CHI_NAM, label: chu('nd.nam'), 'aria-label': chu('nd.chi_nam') }, { value: NGAY_THANG_NAM, label: chu('nd.ngay'), 'aria-label': chu('nd.ngay_thang_nam') }])
 /** UToggleGroup chọn một cho bấm lại mục đang chọn để bỏ chọn (giá trị null): ở đây luôn phải có một kiểu → bỏ qua null. */
 function doiKieuThoiDiem(v: unknown) { if (typeof v === 'string' && v) f.thoi_diem_kieu = v }
 const cacNam = computed(() => md.value ? dsNam(md.value.hom_nay) : [])
