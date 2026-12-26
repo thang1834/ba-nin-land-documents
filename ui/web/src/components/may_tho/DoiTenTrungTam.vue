@@ -385,7 +385,7 @@ const nhatKyDoi = computed(() => {
 
 <template>
   <div class="flex flex-col gap-4">
-    <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dtt.gioi_thieu_truoc') }}<b>&lt;Mã&gt;.pdf</b>{{ chu('dtt.gioi_thieu_sau') }}</p>
+    <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dtt.gioi_thieu_truoc') }}<b>{{ chu('dtt.ma_pdf') }}</b>{{ chu('dtt.gioi_thieu_sau') }}</p>
 
     <!-- thư mục — quản trị viên: Thư mục chứa PDF trên máy đang mở app (việc chạy ở máy thợ của họ trên máy này), như trang trên máy -->
     <template v-if="mayNay">

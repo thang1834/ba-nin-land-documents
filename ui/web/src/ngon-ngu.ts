@@ -91,6 +91,8 @@
 // tên thương hiệu Word/PDF/Drive/Gmail và định dạng dd/mm/yyyy giữ nguyên hai ngôn ngữ, test kiểm kê chặn thuộc tính nhãn cứng mới).
 // lát định dạng số/ngày giờ theo ngôn ngữ (dinhDangSo/dinhDangNgayGio ở dưới: vi → vi-VN, en → en-US/en-GB;
 // số gửi máy chủ, sắp xếp/chữ thường tiếng Việt và định dạng dd/mm/yyyy tự ghép giữ nguyên).
+// lát nhãn cột viết tắt còn cứng (khóa dcc.cot_sheet/nd.cot_pl/nd.cot_dien_tich/bbd.cot_file/qttb.cot_gmail/dtt.ma_pdf/tn.tripod_nhan/tn.loai_gcn/tn.loai_gt
+// + dùng lại bang.stt cho tiêu đề STT lưới/báo cáo; ID/GCN/GT là mã loại giữ nguyên, test kiểm kê chặn chữ template/nhãn cột cứng mới).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -559,6 +561,7 @@ const CHU_VI = {
   'tdb.luu': 'Lưu',
   // mục Thiết bị (components/quan_tri_trung_tam/MucThietBi.vue — #1046); lỗi/kết quả máy chủ trả (tt.loi, tt.xong) và cột Gmail giữ nguyên
   'qttb.cot_may': 'Máy',
+  'qttb.cot_gmail': 'Gmail',
   'qttb.cot_loai': 'Loại',
   'qttb.cot_ban_app': 'Bản app',
   'qttb.cot_dung_cuoi': 'Dùng cuối',
@@ -1473,6 +1476,7 @@ const CHU_VI = {
   'dcc.tieu_de': 'Đối chiếu chủ',
   'dcc.loi_doc': 'Không đọc được bảng đối chiếu — tải lại trang (F5).',
   'dcc.cot_to_thua': 'Tờ / thửa',
+  'dcc.cot_sheet': 'Sheet',
   'dcc.cot_chu_hien': 'Thông tin chủ hiện tại',
   'dcc.cot_ten_don': 'Tên trên đơn',
   'dcc.cot_kieu': 'Kiểu lệch',
@@ -1815,6 +1819,7 @@ const CHU_VI = {
   'bbd.cot_bo': 'Bộ bản đồ',
   'bbd.cot_xa_cu': 'Thuộc xã cũ',
   'bbd.cot_to_da_doc': 'Tờ đã đọc',
+  'bbd.cot_file': 'File',
   'bbd.cot_trang_thai': 'Trạng thái',
   'bbd.cot_to': 'Tờ',
   'bbd.cot_thua': 'Thửa',
@@ -1899,6 +1904,7 @@ const CHU_VI = {
   'dtt.mo_ds': 'Mở danh sách',
   'dtt.thu_gon': 'Thu gọn',
   'dtt.ca_thu_muc': '(Cả thư mục)',
+  'dtt.ma_pdf': '<Mã>.pdf',
   'dtt.loi_ds_may': 'Không đọc được danh sách máy thợ.',
   'dtt.loi_ke_hoach': 'Không tính được kế hoạch đổi tên — bấm Đọc lại.',
   'dtt.mo_lai_sua': 'Đã mở lại {n} dòng đã sửa chưa đổi tên của thư mục này.',
@@ -2441,6 +2447,9 @@ const CHU_VI = {
   'tn.kq_loi': '✗ Lỗi',
   'tn.thu_hoi_xong': 'Đã thu hồi hồ sơ về Chờ chuyển.',
   'tn.thu_hoi_dong': 'Đã thu hồi về Chờ chuyển; {so} dòng rà soát đặt Loại bỏ.',
+  'tn.tripod_nhan': 'Tripod: {ten}',
+  'tn.loai_gcn': 'GCN',
+  'tn.loai_gt': 'GT',
   'tn.chua_co_tripod': 'Chưa có điện thoại nào ở chế độ tripod — trên điện thoại bấm "Chế độ tripod — máy tính bấm chụp".',
   'tn.tripod_anh_chup': 'ảnh chụp',
   'tn.tripod_khung_hinh': 'khung hình video',
@@ -2749,6 +2758,8 @@ const CHU_VI = {
   'nd.nhan_so_them': 'Số dòng thêm mỗi lần bấm ＋ Thêm dòng (1–{max})',
   'nd.ma_loai_dat': 'Mã loại đất: ',
   'nd.cot_thua': 'Thửa',
+  'nd.cot_pl': 'PL',
+  'nd.cot_dien_tich': 'DT (m²)',
   'nd.cot_thua_goi_y': 'Thửa đất số',
   'nd.cot_to': 'Tờ',
   'nd.cot_to_goi_y': 'Tờ bản đồ số (tờ hiện hành, cấp 2)',
@@ -3547,6 +3558,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'tdb.vi_du_xa': 'Viet Yen',
   'tdb.luu': 'Save',
   'qttb.cot_may': 'Device',
+  'qttb.cot_gmail': 'Gmail',
   'qttb.cot_loai': 'Type',
   'qttb.cot_ban_app': 'App version',
   'qttb.cot_dung_cuoi': 'Last used',
@@ -4430,6 +4442,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'dcc.tieu_de': 'Compare owners',
   'dcc.loi_doc': 'Could not load the comparison table — reload the page (F5).',
   'dcc.cot_to_thua': 'Sheet / parcel',
+  'dcc.cot_sheet': 'Sheet',
   'dcc.cot_chu_hien': 'Current owner information',
   'dcc.cot_ten_don': 'Name on the form',
   'dcc.cot_kieu': 'Mismatch type',
@@ -4765,6 +4778,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'bbd.cot_bo': 'Map set',
   'bbd.cot_xa_cu': 'Former commune',
   'bbd.cot_to_da_doc': 'Sheets read',
+  'bbd.cot_file': 'File',
   'bbd.cot_trang_thai': 'Status',
   'bbd.cot_to': 'Sheet',
   'bbd.cot_thua': 'Parcels',
@@ -4848,6 +4862,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'dtt.mo_ds': 'Expand list',
   'dtt.thu_gon': 'Collapse',
   'dtt.ca_thu_muc': '(Whole folder)',
+  'dtt.ma_pdf': '<Code>.pdf',
   'dtt.loi_ds_may': 'Could not load the worker machine list.',
   'dtt.loi_ke_hoach': 'Could not compute the rename plan — press Read again.',
   'dtt.mo_lai_sua': 'Restored {n} edited rows not yet renamed in this folder.',
@@ -5390,6 +5405,9 @@ const CHU_EN: Record<KhoaChu, string> = {
   'tn.kq_loi': '✗ Error',
   'tn.thu_hoi_xong': 'Record recalled back to Waiting to move.',
   'tn.thu_hoi_dong': 'Recalled back to Waiting to move; {so} review rows set to Discard.',
+  'tn.tripod_nhan': 'Tripod: {ten}',
+  'tn.loai_gcn': 'GCN',
+  'tn.loai_gt': 'GT',
   'tn.chua_co_tripod': 'No phone is in tripod mode yet — on the phone tap "Tripod mode — computer triggers capture".',
   'tn.tripod_anh_chup': 'photo',
   'tn.tripod_khung_hinh': 'video frame',
@@ -5698,6 +5716,8 @@ const CHU_EN: Record<KhoaChu, string> = {
   'nd.nhan_so_them': 'Rows added per ＋ Add row click (1–{max})',
   'nd.ma_loai_dat': 'Land-type codes: ',
   'nd.cot_thua': 'Parcel',
+  'nd.cot_pl': 'Cls',
+  'nd.cot_dien_tich': 'Area (m²)',
   'nd.cot_thua_goi_y': 'Parcel number',
   'nd.cot_to': 'Sheet',
   'nd.cot_to_goi_y': 'Map sheet number (current sheet, level 2)',

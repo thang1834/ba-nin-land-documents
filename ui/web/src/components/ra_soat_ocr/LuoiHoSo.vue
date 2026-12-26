@@ -570,7 +570,7 @@ const mucDong = (d: DongBang) => {
       </colgroup>
       <thead>
         <tr>
-          <th class="rs-stt">STT</th>
+          <th class="rs-stt">{{ chu('bang.stt') }}</th>
           <th class="rs-id">ID<button v-if="cotAn.length" type="button" class="rs-cot-an" :title="chu('rslh.cot_an', { so: cotAn.length })"
                   @click="hienCot(null)">+{{ cotAn.length }}</button></th>
           <UContextMenu v-for="c in cotHien" :key="c.khoa" :items="mucCot(c, () => vuaNoiDung(c))">

@@ -75,6 +75,45 @@ describe('i18n vi/en (#1046)', () => {
     expect(viPham).toEqual([])
   })
 
+  it('nhãn cột viết tắt còn cứng qua khóa, chữ template/nhãn cột cứng mới bị chặn (#1046 đợt 63)', () => {
+    expect(chu('bang.stt')).toBe('STT')
+    expect(chu('dcc.cot_sheet')).toBe('Sheet')
+    expect(chu('nd.cot_pl')).toBe('PL')
+    expect(chu('nd.cot_dien_tich')).toBe('DT (m²)')
+    expect(chu('bbd.cot_file')).toBe('File')
+    expect(chu('qttb.cot_gmail')).toBe('Gmail')
+    expect(chu('dtt.ma_pdf')).toBe('<Mã>.pdf')
+    expect(chu('tn.tripod_nhan', { ten: 'Pixel' })).toBe('Tripod: Pixel')
+    expect(chu('tn.loai_gcn')).toBe('GCN')
+    expect(chu('tn.loai_gt')).toBe('GT')
+    datNgonNgu('en')
+    expect(chu('bang.stt')).toBe('No.')
+    expect(chu('nd.cot_pl')).toBe('Cls')
+    expect(chu('nd.cot_dien_tich')).toBe('Area (m²)')
+    expect(chu('dtt.ma_pdf')).toBe('<Code>.pdf')
+    expect(chu('tn.tripod_nhan', { ten: 'Pixel' })).toBe('Tripod: Pixel')
+    // chữ cứng trong template còn lại chỉ là tên thương hiệu Bá Nin + viết tắt ID
+    const giu = new Set(['Bá Nin', 'ID'])
+    const goc = join(process.cwd(), 'src')
+    const tep = (readdirSync(goc, { recursive: true }) as string[])
+    const viPham: string[] = []
+    for (const ten of tep.filter(x => x.endsWith('.vue'))) {
+      const nd = readFileSync(join(goc, ten), 'utf8').split('\n<template>').slice(1).join('\n<template>')
+        .replace(/<!--.*?-->/gs, '')
+      for (const m of nd.matchAll(/>([^<>{}]+)</g)) {
+        const chuCung = m[1]!.replace(/\s+/g, ' ').trim()
+        if (chuCung && /[A-Za-zÀ-ỹ]/.test(chuCung) && !giu.has(chuCung)) viPham.push(`${ten}: ${chuCung}`)
+      }
+    }
+    // nhãn cột cứng nhan: '…' (khóa i18n có dấu chấm, phím tắt một ký tự được giữ)
+    for (const ten of tep.filter(x => (x.endsWith('.vue') || x.endsWith('.ts')) && !x.endsWith('ngon-ngu.ts'))) {
+      const nd = readFileSync(join(goc, ten), 'utf8')
+      for (const m of nd.matchAll(/nhan: '([^']+)'/g))
+        if (m[1]!.length > 1 && !m[1]!.includes('.')) viPham.push(`${ten}: nhan ${m[1]}`)
+    }
+    expect(viPham).toEqual([])
+  })
+
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
     expect(chu('chung.log_chi_loi')).toBe('Chỉ cảnh báo & lỗi')
     expect(chu('chung.log_dang_doc', { ma: 'HS1', da: 3, tong: 10 })).toBe('• HS1: đang đọc… 3/10 trang')
