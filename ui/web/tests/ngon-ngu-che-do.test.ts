@@ -12,6 +12,8 @@ import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
+import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
+import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
 const banDoCss = readFileSync(join(process.cwd(), 'src/components/chung/ban-do/ban-do.css'), 'utf8')
@@ -152,6 +154,28 @@ describe('i18n vi/en (#1046)', () => {
     expect(nhanTrangThaiRs('Loại bỏ')).toBe('Removed')
     expect(nhanTrangThaiFile('Trạng thái mới')).toBe('Trạng thái mới')
     expect(nhanTrangThaiRs('Khác lạ')).toBe('Khác lạ')
+  })
+
+  it('nhãn trạng thái hồ sơ chụp + nút thêm địa bàn + cột thôn báo cáo ngày theo ngôn ngữ (#1046 đợt 66)', () => {
+    expect(nhanTrangThaiHoSo({ trang_thai: 'da_chuyen', ten_trang_thai: 'Đã chuyển' })).toBe('Đã chuyển')
+    expect(nhanTrangThaiHoSo({ trang_thai: 'huy', ten_trang_thai: 'Đã hủy' })).toBe('Đã hủy')
+    expect(nhanNutThemDiaBan()).toBe('Lưu')
+    expect(nhanNutThemDiaBan('Tạo địa bàn')).toBe('Lưu')
+    expect(nhanNutThemDiaBan('Chuyển sang')).toBe('Chuyển sang')
+    expect(nhanNutThemDiaBan('Đưa lại')).toBe('Đưa lại')
+    expect(chu('bcn.ten_thon_only')).toBe('Tên thôn')
+    expect(chu('bcn.ten_tdp_only')).toBe('Tên TDP')
+    datNgonNgu('en')
+    expect(nhanTrangThaiHoSo({ trang_thai: 'da_chuyen', ten_trang_thai: 'Đã chuyển' })).toBe('Moved')
+    expect(nhanTrangThaiHoSo({ trang_thai: 'huy', ten_trang_thai: 'Đã hủy' })).toBe('Cancelled')
+    expect(nhanTrangThaiHoSo({ trang_thai: 'trung', ten_trang_thai: 'Trùng mã' })).toBe('Duplicate code')
+    expect(nhanNutThemDiaBan()).toBe('Save')
+    expect(nhanNutThemDiaBan('Chuyển sang')).toBe('Switch to it')
+    expect(nhanNutThemDiaBan('Đưa lại')).toBe('Restore it')
+    expect(chu('bcn.ten_thon_only')).toBe('Village name')
+    expect(chu('bcn.ten_tdp_only')).toBe('Residential group name')
+    expect(nhanTrangThaiHoSo({ trang_thai: 'moi', ten_trang_thai: 'Trạng thái mới' })).toBe('Trạng thái mới')
+    expect(nhanNutThemDiaBan('Nút mới')).toBe('Nút mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

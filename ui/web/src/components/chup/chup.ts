@@ -33,11 +33,16 @@ export function trangNhom(h: HoSoTt | null, loai: 'GCN' | 'GT'): TrangTt[] {
 
 /** Dòng phụ của một hồ sơ trong danh sách: thôn · số trang · trạng thái (· thiếu gì). */
 const KHOA_TT_HO_SO: Record<string, KhoaChu> = { da_chuyen: 'chup.tt_da_chuyen', huy: 'chup.tt_huy', trung: 'chup.tt_trung', loi_chuyen: 'chup.tt_loi_chuyen' }
+
+/** Nhãn trạng thái hồ sơ theo ngôn ngữ (#1046 đợt 66): mã đã biết qua khóa chup.tt_*, mã lạ giữ tên máy chủ trả. */
+export function nhanTrangThaiHoSo(h: Pick<HoSoTt, 'trang_thai' | 'ten_trang_thai'>): string {
+  return KHOA_TT_HO_SO[h.trang_thai] ? chu(KHOA_TT_HO_SO[h.trang_thai]!) : h.ten_trang_thai
+}
 export function dongHoSo(h: Pick<HoSoTt, 'thon' | 'so_trang' | 'trang_thai' | 'ten_trang_thai' | 'thieu'>): string {
   // bỏ chữ Đang chụp (20/11/2026 — bỏ bước Hoàn tất): chỉ ghi trạng thái khi hồ sơ đã chuyển / hủy / trùng / lỗi chuyển;
   // nhãn theo mã trạng thái qua khóa chup.tt_* (#1046), mã lạ giữ tên máy chủ trả
   const tt = h.trang_thai === 'dang_chup' || h.trang_thai === 'cho_chuyen' ? ''
-    : KHOA_TT_HO_SO[h.trang_thai] ? chu(KHOA_TT_HO_SO[h.trang_thai]!) : h.ten_trang_thai
+    : nhanTrangThaiHoSo(h)
   const phan = [h.thon, `GCN ${h.so_trang.GCN} · GT ${h.so_trang.GT}`, tt]
   if (h.thieu) phan.push(h.thieu)
   return phan.filter(Boolean).join(' · ')
