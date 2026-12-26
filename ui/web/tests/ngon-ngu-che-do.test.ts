@@ -516,7 +516,7 @@ describe('bản đồ + biểu đồ tối (#1047)', () => {
     expect(banDoCss).toContain('filter: brightness(.72)')
     expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-tooltip')
     expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-control-attribution')
-    expect(banDoCss.split('/* In tờ')[1]).toContain('background: #fff')
+    expect(banDoCss.split('/* In tờ')[1]).toContain('background: var(--gtdd-nen-giay)')
   })
 
   it('tooltip biểu đồ có biến thể dark, chú giải dùng viền token', () => {
