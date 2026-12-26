@@ -37,6 +37,8 @@
 // lát mục CCCD + ký / Ký bù / Tripod trang Điện thoại (khóa chup.*);
 // lát mục Hồ sơ + khung ký toàn màn + vỏ trang Điện thoại (khóa chup.* tiếp).
 // lát khung xem ảnh dùng chung ImageViewer (khóa anh.*).
+// lát mục Hồ sơ + khung ký toàn màn + vỏ trang Điện thoại (khóa chup.* tiếp);
+// lát trang Hướng dẫn & Hỏi đáp (khóa hd.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -1378,6 +1380,30 @@ const CHU_VI = {
   'anh.thong_tin_excel': 'Thông tin đưa vào Excel — bấm một dòng để chép',
   'anh.khong_thong_tin_excel': '(trang này không có thông tin nào đưa được vào Excel)',
   'anh.doc_lai_viet_tay': '★ Đọc lại dòng viết tay:',
+  // trang Hướng dẫn & Hỏi đáp (pages/huong_dan.vue; nội dung hướng dẫn/câu hỏi từ máy chủ giữ tiếng Việt)
+  'hd.tab_huong_dan': '📖 Hướng dẫn chi tiết',
+  'hd.tab_hoi_dap': '❓ Hỏi đáp',
+  'hd.khong_chep_duoc': 'Trình duyệt không cho chép — liên kết là: {url}',
+  'hd.tim_cau_hoi': 'Tìm câu hỏi',
+  'hd.muc_luc': 'Mục lục',
+  'hd.muc_luc_aria': 'Mục lục hướng dẫn',
+  'hd.toan_bo': 'Toàn bộ hướng dẫn',
+  'hd.dang_nap_huong_dan': 'Đang nạp hướng dẫn…',
+  'hd.tim_placeholder': 'Tìm câu hỏi, không cần dấu',
+  'hd.xoa_o_tim': 'Xóa ô tìm',
+  'hd.mo_bang_phim': 'Mở bảng phím tắt',
+  'hd.nhom': 'Nhóm',
+  'hd.nhom_aria': 'Nhóm câu hỏi',
+  'hd.khong_khop': 'Không có câu nào khớp "{tu}"',
+  'hd.thu_it_chu': 'Thử gõ ít chữ hơn.',
+  'hd.nhom_khong_khop': 'Nhóm này không có câu nào khớp "{tu}"',
+  'hd.xem_nhom_khac': 'Xem {so} câu khớp ở nhóm khác',
+  'hd.cau_khop': 'câu khớp',
+  'hd.mo_het': 'Mở hết',
+  'hd.thu_het': 'Thu hết',
+  'hd.da_chep': 'Đã chép liên kết',
+  'hd.chep_lien_ket': 'Chép liên kết',
+  'hd.dang_nap_cau_hoi': 'Đang nạp câu hỏi…',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -2665,6 +2691,29 @@ const CHU_EN: Record<KhoaChu, string> = {
   'anh.thong_tin_excel': 'Information for Excel — click a row to copy',
   'anh.khong_thong_tin_excel': '(this page has no information that can go into Excel)',
   'anh.doc_lai_viet_tay': '★ Re-read handwritten line:',
+  'hd.tab_huong_dan': '📖 Detailed guide',
+  'hd.tab_hoi_dap': '❓ FAQ',
+  'hd.khong_chep_duoc': 'The browser would not copy — the link is: {url}',
+  'hd.tim_cau_hoi': 'Search questions',
+  'hd.muc_luc': 'Contents',
+  'hd.muc_luc_aria': 'Guide contents',
+  'hd.toan_bo': 'Full guide',
+  'hd.dang_nap_huong_dan': 'Loading the guide…',
+  'hd.tim_placeholder': 'Search questions, accents optional',
+  'hd.xoa_o_tim': 'Clear search',
+  'hd.mo_bang_phim': 'Open keyboard shortcuts',
+  'hd.nhom': 'Groups',
+  'hd.nhom_aria': 'Question groups',
+  'hd.khong_khop': 'No questions match "{tu}"',
+  'hd.thu_it_chu': 'Try typing fewer words.',
+  'hd.nhom_khong_khop': 'This group has no questions matching "{tu}"',
+  'hd.xem_nhom_khac': 'See {so} matching questions in other groups',
+  'hd.cau_khop': 'matching questions',
+  'hd.mo_het': 'Expand all',
+  'hd.thu_het': 'Collapse all',
+  'hd.da_chep': 'Link copied',
+  'hd.chep_lien_ket': 'Copy link',
+  'hd.dang_nap_cau_hoi': 'Loading questions…',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

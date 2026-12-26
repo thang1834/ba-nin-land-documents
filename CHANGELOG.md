@@ -26,6 +26,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   tin Excel), tiếng Việt nguyên văn. Nhãn
   trang và nội dung `loc`/văn bản máy chủ giữ
   nguyên.
+- i18n đợt 27 (#1046, 26/12/2026): trang Hướng
+  dẫn & Hỏi đáp (`pages/huong_dan.vue`) sang
+  23 khóa `hd.*` vi/en mới (hai tab, mục lục,
+  ô tìm câu hỏi, nhóm, mở/thu hết, chép liên
+  kết, trạng thái trống/đang nạp), tái dùng
+  `qtto.loc_tat_ca`, tiếng Việt nguyên văn.
+  Nội dung hướng dẫn, câu hỏi/trả lời và tên
+  nhóm từ máy chủ giữ nguyên tiếng Việt.
 - Tên tiếng Anh đợt 129 (#1045, 26/12/2026):
   định danh nội bộ `trung_tam/goi_zip.py`
   sang tiếng Anh (alias
