@@ -28,6 +28,24 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Ghép điện thoại), tiếng Việt nguyên văn.
   Họ tên/mã/thôn/người làm và câu máy chủ
   giữ nguyên.
+- Tên tiếng Anh đợt 138 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/kho_drive.py`
+  sang tiếng Anh (alias `INDEX`/`HANDOVER`,
+  hằng nội bộ `VAULT_FOLDER_NAME`/
+  `INSTALLED_OPS_SCRIPT`/`DRIVE_SCOPES`/
+  `KEEP_RECENT_SECONDS`/`DEFAULT_CAP_GB`/
+  `KEEP_RATIO`/`_KEEP_SQL`/`_SHA256_RE`, hàm
+  nội bộ `_create_folder`/
+  `_vault_folder_read_only`/
+  `_backup_markers`/`create`/`upload_one`).
+  Tên file, hàm/hằng công khai (kể cả
+  `TEN_GOC`, `CON_HE_THONG`, `SO_LUONG`,
+  `CHAM_GIO`, kwarg `tran_byte`/`giu`/
+  `so_luong`/`thu`/`xoa`/`xac_nhan`/
+  `sao_luu`/`lenh` — test, router, timer gọi
+  trực tiếp), khóa dict/JSON, thuộc
+  tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
 - i18n đợt 40 (#1046, 26/12/2026): tab
   Báo cáo ngày Tiến độ
   (`components/tien_do/BaoCaoNgay.vue`)
