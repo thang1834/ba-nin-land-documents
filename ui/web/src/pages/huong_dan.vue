@@ -207,7 +207,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
     <UTabs v-model="tab" :items="TABS" variant="link" :unmount-on-hide="false" class="w-full" :ui="{ trigger: 'max-sm:px-1.5' }">
       <!-- ===================== Hướng dẫn chi tiết -->
       <template #huong_dan>
-        <div class="grid w-full max-w-6xl grid-cols-1 gap-x-5 gap-y-3 pt-3 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <div class="grid w-full max-w-6xl grid-cols-1 gap-x-5 gap-y-3 pt-3 lg:grid-cols-[var(--gtdd-khoang-240)_minmax(0,1fr)]">
           <nav ref="navMucRef" class="gtdd-nav" aria-label="Mục lục hướng dẫn">
             <div class="gtdd-nav__ten">Mục lục</div>
             <UButton label="Toàn bộ hướng dẫn" v-bind="kieuMuc(chon === TOAN_BO)" @click="chon = TOAN_BO" />
@@ -230,7 +230,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
       <!-- ===================== Hỏi đáp -->
       <template #hoi_dap>
         <!-- thứ tự trong mã = thứ tự trên màn hẹp (ô tìm → nhóm → câu hỏi); từ `lg` nhóm sang cột trái -->
-        <div class="grid w-full max-w-6xl grid-cols-1 gap-x-5 gap-y-3 pt-3 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <div class="grid w-full max-w-6xl grid-cols-1 gap-x-5 gap-y-3 pt-3 lg:grid-cols-[var(--gtdd-khoang-240)_minmax(0,1fr)]">
           <div class="flex min-w-0 flex-wrap items-center gap-2 lg:col-start-2 lg:row-start-1">
             <UInput ref="oTim" v-model="tim" size="xl" :icon="bieuTuong('search')" placeholder="Tìm câu hỏi, không cần dấu"
                     aria-label="Tìm câu hỏi" autocomplete="off" class="min-w-0 flex-1 basis-72" :ui="{ base: 'rounded-full' }"
