@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 42 (#1046, 26/12/2026): trang
+  Tiếp nhận khung chấm ảnh + Lịch sử hồ sơ
+  (`pages/tiep_nhan.vue`,
+  `components/tiep_nhan/ChamAnh.vue`/
+  `LichSuHoSo.vue` + helper `cham-anh.ts`/
+  `lich-su-ho-so.ts`) sang 33 khóa `tn.*`
+  vi/en mới (khoanh vùng đọc mã, chỉnh 4
+  góc/nắn phẳng, hoàn tác/lịch sử, đọc địa
+  bàn), tiếng Việt nguyên văn. Tên việc/
+  người làm/mã hồ sơ và câu máy chủ giữ
+  nguyên.
 - i18n đợt 41 (#1046, 26/12/2026): cột đơn
   đã lưu máy chủ trang Nhập đơn
   (`components/nhap_don/DonTrungTam.vue` +

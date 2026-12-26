@@ -5,16 +5,15 @@
 //   [[x, y] × 4]. Ảnh truyền vào phải là ảnh CHƯA nắn (chỉ xoay); gocDau = góc đã nắn trước đó (vẽ lại để chỉnh tiếp).
 // Toạ độ 0–1 theo ảnh đang hiện; ảnh luôn co vừa khung (không phóng) để điểm bấm khớp đúng điểm ảnh. Esc = Hủy.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { bieuTuong } from '../../bieu-tuong'
 import { useBatPhim } from '../../api/phim-trang'
-import { type Diem, diemChuan, diemPx, gocGanNhat, type Khung, loiGoc, NHAN_GOC, vuaKhung, vungDuoc, vungTuHaiDiem } from './cham-anh'
+import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
+import { type Diem, diemChuan, diemPx, gocGanNhat, KHOA_GOC, type Khung, loiGoc, vuaKhung, vungDuoc, vungTuHaiDiem } from './cham-anh'
 
 const props = defineProps<{ src: string; kieu: 'vung' | 'goc'; gocDau?: Diem[] | null; dang?: boolean }>()
 const emit = defineEmits<{ xong: [gt: [number, number, number, number] | Diem[]]; thoi: [] }>()
 
 const LE = 8
-const NHAN_DOC = 'Đọc mã trong vùng'
-const NHAN_NAN = 'Nắn phẳng'
 const khung = ref<HTMLElement | null>(null)
 const co = ref<[number, number]>([0, 0])            // cỡ thật của ảnh
 const cho = ref<[number, number]>([0, 0])           // cỡ khung chứa
@@ -29,11 +28,11 @@ const loi = computed(() => (props.kieu === 'goc' ? loiGoc(diem.value) : ''))
 const duoc = computed(() => (props.kieu === 'vung' ? vungDuoc(vung.value) : diem.value.length === 4 && !loi.value))
 const goiY = computed(() => {
   if (props.kieu === 'vung') {
-    if (diemMot.value) return 'Bấm góc đối diện của khung.'
-    return vung.value ? 'Bấm Đọc mã trong vùng — hoặc kéo khung khác.' : 'Kéo một khung bao quanh số phát hành (hoặc bấm hai góc của khung).'
+    if (diemMot.value) return chu('tn.goi_y_goc_doi')
+    return vung.value ? chu('tn.goi_y_doc') : chu('tn.goi_y_keo')
   }
-  if (diem.value.length < 4) return `Bấm góc ${NHAN_GOC[diem.value.length]} của tờ giấy (${diem.value.length + 1}/4).`
-  return loi.value || 'Kéo các góc cho khớp mép giấy rồi bấm Nắn phẳng.'
+  if (diem.value.length < 4) return chu('tn.goi_y_goc', { goc: chu(KHOA_GOC[diem.value.length]!), so: diem.value.length + 1 })
+  return loi.value || chu('tn.goi_y_keo_goc')
 })
 
 const style = computed(() => ({ left: `${k.value.trai}px`, top: `${k.value.tren}px`, width: `${k.value.rong}px`, height: `${k.value.cao}px` }))
@@ -112,24 +111,24 @@ function xong() {
 <template>
   <div class="ca">
     <div ref="khung" class="ca-khung" @pointerdown="bam" @pointermove="di" @pointerup="tha" @pointercancel="tha">
-      <img :src="src" alt="Ảnh trang" draggable="false" :style="style" @load="napXong">
+      <img :src="src" :alt="chu('tn.anh_trang')" draggable="false" :style="style" @load="napXong">
       <div v-if="hop" class="ca-hop" :style="hop" />
       <span v-if="diemMot" class="ca-diem nho" :style="{ left: `${diemPx(diemMot, k)[0]}px`, top: `${diemPx(diemMot, k)[1]}px` }" />
       <svg v-if="kieu === 'goc' && diem.length > 1" class="ca-ve" :width="cho[0]" :height="cho[1]" aria-hidden="true">
         <polygon v-if="diem.length === 4" :points="daGiac" :class="{ sai: !!loi }" />
         <polyline v-else :points="daGiac" />
       </svg>
-      <span v-for="(p, i) in kieu === 'goc' ? diem : []" :key="i" class="ca-diem" :class="{ sai: !!loi }" :aria-label="`Góc ${NHAN_GOC[i]} — kéo để chỉnh`"
+      <span v-for="(p, i) in kieu === 'goc' ? diem : []" :key="i" class="ca-diem" :class="{ sai: !!loi }" :aria-label="chu('tn.goc_aria', { goc: chu(KHOA_GOC[i]!) })"
             :style="{ left: `${diemPx(p, k)[0]}px`, top: `${diemPx(p, k)[1]}px` }">{{ i + 1 }}</span>
     </div>
     <div class="ca-thanh">
       <UIcon :name="bieuTuong(kieu === 'vung' ? 'crop_free' : 'crop')" class="shrink-0 text-[var(--gtdd-chu-phu)]" />
       <span class="min-w-0 flex-1" :class="{ 'text-warning': kieu === 'goc' && diem.length === 4 && !!loi }" role="status">{{ goiY }}</span>
-      <UTooltip text="Hủy (Esc)">
-        <UButton label="Hủy" color="neutral" variant="outline" size="xs" :disabled="dang" @click="emit('thoi')" />
+      <UTooltip :text="chu('tn.huy_esc')">
+        <UButton :label="chu('tn.huy')" color="neutral" variant="outline" size="xs" :disabled="dang" @click="emit('thoi')" />
       </UTooltip>
-      <UButton v-if="kieu === 'goc'" label="Chấm lại" color="neutral" variant="outline" size="xs" :disabled="dang || !diem.length" @click="chamLai" />
-      <UButton :label="kieu === 'vung' ? NHAN_DOC : NHAN_NAN" color="primary" size="xs" :disabled="!duoc" :loading="dang" @click="xong" />
+      <UButton v-if="kieu === 'goc'" :label="chu('tn.cham_lai')" color="neutral" variant="outline" size="xs" :disabled="dang || !diem.length" @click="chamLai" />
+      <UButton :label="chu(kieu === 'vung' ? 'tn.doc_ma_vung' : 'tn.nan_phang')" color="primary" size="xs" :disabled="!duoc" :loading="dang" @click="xong" />
     </div>
   </div>
 </template>
