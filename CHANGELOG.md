@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 45 (#1046, 26/12/2026): thẻ thửa
+  bản đồ (`components/chung/TheThua.vue` —
+  tab Thông tin/Quy chủ/Tiến độ đơn, hộp
+  Thửa của chủ này, hộp Đẩy lên Drive) và nút
+  Đẩy dữ liệu trang Tiến độ
+  (`components/tien_do/DayDuLieu.vue`) sang
+  107 khóa `tt.*`/`td.day_*` vi/en mới, tiếng
+  Việt nguyên văn; tab/lựa chọn thành
+  `computed` để đổi ngôn ngữ vẽ lại. Tên
+  chủ/thôn/TDP/sheet/trạng thái đơn và câu
+  máy chủ giữ nguyên.
 - i18n đợt 44 (#1046, 26/12/2026): helper
   Tiếp nhận (`components/tiep_nhan/trung-tam.ts`
   nhãn nhóm lọc/dấu hồ sơ/câu Chuyển/kết quả/
