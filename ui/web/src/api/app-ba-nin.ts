@@ -12,6 +12,8 @@
 // theo mã GCN trên thư mục bất kỳ của máy này); trang phải chạy được khi app chưa có hai lệnh đó (tenMay / chonThuMuc trả '').
 // Capability của cửa sổ giao diện: vo_app/src-tauri/capabilities/giao-dien.json.
 
+import { chu } from '../ngon-ngu'
+
 /** `thu_muc`: Thư mục Bá Nin — chỉ app 0.6.x (đã thôi dùng: giao diện cục bộ 8501 gỡ 24/11/2026); app 0.7.0 (bản web) không có. */
 export interface ThongTinApp { ban: string; thu_muc?: string; may_chu: string }
 export type TrangThaiGoi = 'chua_chon' | 'ma_nguon' | 'chua_dang_nhap' | 'chua_phat_hanh' | 'moi_nhat' | 'co_ban_moi'
@@ -34,15 +36,15 @@ export function _datInvoke(f: HamInvoke | null) {
 /** Trang đang chạy trong cửa sổ giao diện của app Bá Nin (có lệnh Tauri). */
 export const trongApp = () => !!invokeHam()
 
-const CAU_LOI = 'App Bá Nin không trả lời — đóng app rồi mở lại.'
+const cauLoiApp = () => chu('app.khong_tra_loi')
 
 async function goi<T>(lenh: string, tham?: Record<string, unknown>): Promise<T> {
   const invoke = invokeHam()
-  if (!invoke) throw new Error('Không chạy trong app Bá Nin.')
+  if (!invoke) throw new Error(chu('app.khong_chay_trong_app'))
   try {
     return (await invoke(lenh, tham)) as T
   } catch (e) {
-    throw new Error(typeof e === 'string' ? e : CAU_LOI, { cause: e })           // lệnh của app trả lỗi là một câu tiếng Việt
+    throw new Error(typeof e === 'string' ? e : cauLoiApp(), { cause: e })           // lệnh của app trả lỗi là một câu tiếng Việt
   }
 }
 

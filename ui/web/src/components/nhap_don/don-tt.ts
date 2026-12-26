@@ -242,7 +242,7 @@ export function thieuTuLoi(e: unknown): string[] | null {
   return e.loi.slice(CAU_CHUA_LUU.length).replace(/\.$/, '').split('; ').filter(Boolean)
 }
 export function cauChuaGhiPhien(loi: string): string {
-  return `Đã lưu đơn nhưng chưa vào phiên đơn ĐKĐĐ: ${loi} — bấm Chuyển vào OCR ở cột Theo ngày.`
+  return chu('nd.chua_ghi_phien', { loi })
 }
 /** Ghi đơn đã lưu trên máy chủ vào phiên ddk_<thôn> → '' (đã ghi, hoặc đơn đã ở trong phiên / việc OCR) hay câu báo chưa ghi được. */
 export async function ghiVaoHoSoTt(diaBan: number, don: Pick<DonLuuTt, 'id' | 'phien_ban' | 'trang_thai'>, donId: string): Promise<string> {
