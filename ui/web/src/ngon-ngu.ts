@@ -72,6 +72,12 @@
 // lát helper Nhập đơn / Rà soát OCR còn sót + thông báo/tìm toàn cục/app (khóa nd.* tiếp/rs.* tiếp/chung.chep_*/vo.tim_*/app.*,
 // don-tt.ts cauChuaGhiPhien/xem-pdf.ts/doi-chieu.ts/phim-cot-don.ts/doi-chieu-nguon.ts, nguon.ts/dang-lam.ts,
 // thong-bao.ts/tim-toan-cuc.ts/app-ba-nin.ts; câu lỗi máy chủ và tên người/hồ sơ giữ nguyên).
+// lát helper thẻ thửa / Sổ theo dõi / Bộ bản đồ còn sót (khóa tt.trang_thai_*/tt.in_*/tt.khong_luu*/std.ly_do_*/std.cau_dong/
+// std.da_luu_thua/bbd.chi_nhan_dgn/bbd.khong_tai_len/bbd.tep_lon/bbd.da_dua_dgn/bbd.da_xep_doc, tu-luu-quy-chu.ts +
+// TheThua.vue nhãn ô chọn, so_theo_doi/nguon.ts, quan_tri_ban_do/nguon.ts; giá trị trạng thái/In lại gửi máy chủ giữ nguyên).
+// lát câu lỗi helper còn sót (khóa nd.dang_doc_dia_ban (đã có)/nd.ky_bu_*/nd.bo_sung_chua_the/std.chua_co_so_day/td.khong_co_dia_ban_day,
+// don-tt.ts + doi-chieu-nguon.ts/phieu-ke-thua.ts, so_theo_doi/nguon.ts, tien_do/nguon.ts; mã LoiApi giữ nguyên,
+// mức cảnh báo Sổ theo dõi nhận theo mã chua_co_so thay vì đầu câu tiếng Việt).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -1846,6 +1852,11 @@ const CHU_VI = {
   'bbd.bo_bo_nut': 'Bỏ bộ, dời .dgn sang _cu_',
   'bbd.doc_lai_chon_to': 'Đọc lại 1 file đã chọn thành tờ {to}',
   'bbd.doc_lai_chon': 'Đọc lại {n} file đã chọn',
+  'bbd.chi_nhan_dgn': '{ten} — chỉ nhận file .dgn',
+  'bbd.khong_tai_len': 'Không tải lên: {ds}',
+  'bbd.tep_lon': 'Không tải lên: {ds} lớn hơn {co}, máy chủ không nhận.',
+  'bbd.da_dua_dgn': 'Đã đưa {so} file .dgn lên máy chủ — thêm {them}, thay {thay}, giữ {giu}.',
+  'bbd.da_xep_doc': 'Đã xếp đọc ở máy thợ.',
   // trang Đổi tên theo mã GCN qua máy thợ (components/may_tho/DoiTenTrungTam.vue + components/doi_ten/sua.ts; tên máy/thư mục/file, câu máy chủ giữ nguyên)
   'dtt.doi_ten_file': 'Đổi tên {n} file',
   'dtt.doi_tach': 'Đổi tên {doi} file, tách {tach} GCN',
@@ -2005,6 +2016,10 @@ const CHU_VI = {
   'std.chua_co_ho_so': 'Chưa có hồ sơ {ma} (chưa OCR hoặc mã sai)',
   'std.aria_ls': 'Lịch sử {ma}',
   'std.tieu_de_ls': 'Lịch sử — thửa {ma}',
+  'std.ly_do_trung': 'người khác vừa sửa ô này',
+  'std.ly_do_sua_lien_tuc': 'dòng đang được người khác sửa liên tục — lưu lại sau',
+  'std.cau_dong': 'Dòng {dau}–{cuoi} / {tong}',
+  'std.da_luu_thua': 'Đã lưu {n} thửa.',
   'chung.khai_thon': 'khai danh sách {thon}',
   'chung.khai_to': 'gán tờ bản đồ cho từng {thon}',
   'chung.khai_thon_cu': 'khai thôn cũ cho từng {thon}',
@@ -2434,6 +2449,16 @@ const CHU_VI = {
   'tt.tab_quy_chu': 'Quy chủ',
   'tt.tab_tien_do': 'Tiến độ đơn',
   'tt.chua_danh_dau': '— chưa đánh dấu —',
+  'tt.trang_thai_da_thu_don': 'đã thu đơn',
+  'tt.trang_thai_da_thu_hoi': 'đã thu hồi',
+  'tt.trang_thai_da_scan_gcn': 'đã scan gcn',
+  'tt.trang_thai_da_kiem_chua_ky': 'đã kiểm, chưa ký',
+  'tt.trang_thai_ban': 'bán',
+  'tt.trang_thai_dat_dau_thau': 'đất đấu thầu',
+  'tt.in_da_in': 'đã in',
+  'tt.in_chua_in': 'chưa in',
+  'tt.khong_luu': 'Không lưu "{cot}": {ly_do}{hien}. Ô đã nạp lại giá trị mới, sửa lại nếu cần.',
+  'tt.khong_luu_hien': ' — giờ là "{hien_tai}"',
   'tt.loi_diff': 'Không xem được diff đồng bộ — thử lại sau.',
   'tt.da_day_drive': 'Đã đẩy lên Drive.',
   'tt.loi_day_drive': 'Đẩy lên Drive lỗi — chưa ghi, thử lại sau.',
@@ -3035,6 +3060,11 @@ const CHU_VI = {
   'vo.tim_khong_duoc': 'Không tìm được — thử lại.',
   'app.khong_tra_loi': 'App Bá Nin không trả lời — đóng app rồi mở lại.',
   'app.khong_chay_trong_app': 'Không chạy trong app Bá Nin.',
+  'nd.ky_bu_khong_form': 'Đơn điện thoại gửi chưa sửa trên máy tính nên chưa dựng lại được để ký bù — bấm đơn ở cột Theo ngày, ký trên màn hình (hoặc chọn ảnh chữ ký) rồi bấm Lưu lên máy chủ; hoặc ký trong đơn trên điện thoại rồi gửi lại lô đơn.',
+  'nd.ky_bu_chua_ky': 'Chưa có chữ ký — ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại rồi bấm Ký bù.',
+  'nd.bo_sung_chua_the': 'Chưa có ảnh CCCD để bổ sung — chụp bằng điện thoại hoặc chọn file thẻ trước.',
+  'std.chua_co_so_day': 'Chưa có sổ theo dõi của địa bàn này — chạy Bước 1 (Phân loại) ở trang Chạy bước Excel.',
+  'td.khong_co_dia_ban_day': 'Không có địa bàn này trên máy chủ — tải lại trang rồi chọn lại.',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -4745,6 +4775,11 @@ const CHU_EN: Record<KhoaChu, string> = {
   'bbd.bo_bo_nut': 'Remove set, move .dgn to _cu_',
   'bbd.doc_lai_chon_to': 'Re-read the 1 selected file as sheet {to}',
   'bbd.doc_lai_chon': 'Re-read {n} selected files',
+  'bbd.chi_nhan_dgn': '{ten} — only .dgn files are accepted',
+  'bbd.khong_tai_len': 'Not uploaded: {ds}',
+  'bbd.tep_lon': 'Not uploaded: {ds} larger than {co}; the server will not accept them.',
+  'bbd.da_dua_dgn': 'Sent {so} .dgn files to the server — added {them}, replaced {thay}, kept {giu}.',
+  'bbd.da_xep_doc': 'Queued reading on the worker machine.',
   'dtt.doi_ten_file': 'Rename {n} files',
   'dtt.doi_tach': 'Rename {doi} files, split {tach} certificates',
   'dtt.tach_rieng': 'Split {n} certificates into separate files',
@@ -4903,6 +4938,10 @@ const CHU_EN: Record<KhoaChu, string> = {
   'std.chua_co_ho_so': 'No record {ma} yet (not OCR’d or wrong code)',
   'std.aria_ls': 'History {ma}',
   'std.tieu_de_ls': 'History — parcel {ma}',
+  'std.ly_do_trung': 'someone else just edited this cell',
+  'std.ly_do_sua_lien_tuc': 'this row keeps being edited by someone else — save again later',
+  'std.cau_dong': 'Rows {dau}–{cuoi} / {tong}',
+  'std.da_luu_thua': 'Saved {n} parcels.',
   'chung.khai_thon': 'declare the {thon} list',
   'chung.khai_to': 'assign map sheets to each {thon}',
   'chung.khai_thon_cu': 'declare the old village for each {thon}',
@@ -5332,6 +5371,16 @@ const CHU_EN: Record<KhoaChu, string> = {
   'tt.tab_quy_chu': 'Owner resolution',
   'tt.tab_tien_do': 'Application progress',
   'tt.chua_danh_dau': '— not marked —',
+  'tt.trang_thai_da_thu_don': 'form collected',
+  'tt.trang_thai_da_thu_hoi': 'recovered',
+  'tt.trang_thai_da_scan_gcn': 'certificate scanned',
+  'tt.trang_thai_da_kiem_chua_ky': 'checked, not signed',
+  'tt.trang_thai_ban': 'sold',
+  'tt.trang_thai_dat_dau_thau': 'auction land',
+  'tt.in_da_in': 'printed',
+  'tt.in_chua_in': 'not printed',
+  'tt.khong_luu': 'Not saved "{cot}": {ly_do}{hien}. The field was reloaded with the new value; edit again if needed.',
+  'tt.khong_luu_hien': ' — now "{hien_tai}"',
   'tt.loi_diff': 'Could not view the sync diff — try again later.',
   'tt.da_day_drive': 'Pushed to Drive.',
   'tt.loi_day_drive': 'Pushing to Drive failed — nothing written, try again later.',
@@ -5930,6 +5979,11 @@ const CHU_EN: Record<KhoaChu, string> = {
   'vo.tim_khong_duoc': 'Search failed — try again.',
   'app.khong_tra_loi': 'The Bá Nin app is not responding — close the app and reopen it.',
   'app.khong_chay_trong_app': 'Not running in the Bá Nin app.',
+  'nd.ky_bu_khong_form': 'This phone-submitted form has not been edited on a computer, so it cannot be rebuilt for a catch-up signature yet — click the form in the By date column, sign on screen (or pick a signature image) then press Save to server; or sign in the form on the phone and resend the batch.',
+  'nd.ky_bu_chua_ky': 'No signature yet — sign on screen, pick a signature image, or have the resident sign on a phone, then press Catch-up signature.',
+  'nd.bo_sung_chua_the': 'No ID card (CCCD) image to add yet — photograph it with a phone or pick the card file first.',
+  'std.chua_co_so_day': 'This locality has no tracking register yet — run Step 1 (Classification) on the Run Excel steps page.',
+  'td.khong_co_dia_ban_day': 'This locality is not on the server — reload the page and choose again.',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

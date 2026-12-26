@@ -20,7 +20,7 @@ export const CAU_GHI_TT: KhoaChu = 'dcc.cau_ghi'
 /** diaBan: id địa bàn trên máy chủ trung tâm (chưa đọc xong địa bàn → lời gọi báo đang đọc). */
 export function nguonDoiChieu(diaBan?: number | null): NguonDoiChieu {
   const goc = () => {
-    if (diaBan == null) throw new LoiApi(0, 'chua_dia_ban', CAU_DOC_DIA_BAN)
+    if (diaBan == null) throw new LoiApi(0, 'chua_dia_ban', chu(CAU_DOC_DIA_BAN))
     return `/api/v1/dia-ban/${diaBan}/nhap-don/doi-chieu-chu`
   }
   return {
