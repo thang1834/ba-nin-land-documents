@@ -11,13 +11,14 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import type { Cot } from '../chung/bang'
 import PrintFrame from '../chung/PrintFrame.vue'
 import { huyViec, type ViecTho } from '../may_tho/may-tho'
 import {
   cauChoPhieu, choDocPhieu, type DongPhieu, docPhieu, type KetQuaDoc, ketQuaViec, layPhieu, nghiNgo, SO_TRANG_MAC_DINH, SO_TRANG_TOI_DA, soDong,
-  taiPhieu, TIEU_DE_PHIEU,
+  taiPhieu,
 } from './phieu-ke-thua'
 
 // hoiDe: câu hỏi lại khi áp các dòng này sẽ thay / bỏ thửa đơn đang có (phieu-ke-thua.ts: cauDeThua) — '' thì áp ngay
@@ -48,7 +49,7 @@ const chon = ref<string[]>([])
 const viecDoc = ref<ViecTho | null>(null)
 const doc = useHanhDong(async () => {
   const ds = tep.value ?? []
-  if (!ds.length) throw new LoiApi(0, 'chua_chon', 'Chưa chọn ảnh phiếu — chụp hoặc chọn ảnh / PDF phiếu đã ghi.')
+  if (!ds.length) throw new LoiApi(0, 'chua_chon', chu('pkt.chua_chon_anh'))
   const tl = await docPhieu(props.diaBan, ds)
   let r: KetQuaDoc
   if ('viec' in tl) {
@@ -68,13 +69,13 @@ const doc = useHanhDong(async () => {
 })
 const nhieuTrang = computed(() => (kq.value?.so_trang ?? 0) > 1)
 const cot = computed<Cot<DongPhieu & { khoa: string }>[]>(() => [
-  { khoa: 'phieu', nhan: 'Dòng trên phiếu', so: true, goiY: 'Số STT in sẵn trên phiếu (và trang ảnh khi chọn nhiều trang)',
+  { khoa: 'phieu', nhan: chu('pkt.cot_dong'), so: true, goiY: chu('pkt.goi_y_cot'),
     giaTri: d => (nhieuTrang.value ? d.trang * 1000 : 0) + (d.stt ?? 0) },
-  { khoa: 'to', nhan: 'Tờ', khongSap: true },
-  { khoa: 'thua', nhan: 'Thửa', khongSap: true },
+  { khoa: 'to', nhan: chu('pkt.to'), khongSap: true },
+  { khoa: 'thua', nhan: chu('pkt.thua'), khongSap: true },
 ])
 const soNghi = computed(() => dong.value.filter(d => nghiNgo(d, goc.value[d.khoa], 'to') || nghiNgo(d, goc.value[d.khoa], 'thua')).length)
-const CAU_NGUON: Record<KetQuaDoc['nguon'], string> = { llm: 'model OCR', rapidocr: 'RapidOCR', ca_hai: 'model OCR và RapidOCR' }
+const cauNguon = computed<Record<KetQuaDoc['nguon'], string>>(() => ({ llm: chu('pkt.nguon_llm'), rapidocr: 'RapidOCR', ca_hai: chu('pkt.nguon_ca_hai') }))
 const dongChon = computed(() => dong.value.filter(d => chon.value.includes(d.khoa)))
 const cauDe = computed(() => (dongChon.value.length && props.hoiDe?.(dongChon.value)) || '')
 const moHoi = ref(false)
@@ -107,64 +108,63 @@ defineExpose({ datLai })
 </script>
 
 <template>
-  <UModal v-model:open="mo" :title="TIEU_DE_PHIEU" description="In phiếu cho người dân tự ghi các thửa, rồi đọc phiếu đã ghi để điền Tờ / Thửa vào đơn"
+  <UModal v-model:open="mo" :title="chu('pkt.tieu_de')" :description="chu('pkt.mo_ta')"
           :ui="{ content: 'sm:max-w-2xl' }">
     <template #body>
       <div class="flex flex-col gap-5">
         <section class="flex flex-col gap-2">
-          <h3 class="text-sm font-medium">In phiếu trắng</h3>
+          <h3 class="text-sm font-medium">{{ chu('pkt.in_trang') }}</h3>
           <div class="flex flex-wrap items-end gap-3">
-            <UFormField label="Họ tên chủ" class="min-w-[var(--gtdd-o-chu-phieu-ke-thua-rong-toi-thieu)] flex-1" hint="Trống: để dòng chấm">
-              <UInput v-model="ten" placeholder="Viết tay trên phiếu" class="w-full" />
+            <UFormField :label="chu('pkt.ho_ten_chu')" class="min-w-[var(--gtdd-o-chu-phieu-ke-thua-rong-toi-thieu)] flex-1" :hint="chu('pkt.trong_dong_cham')">
+              <UInput v-model="ten" :placeholder="chu('pkt.viet_tay')" class="w-full" />
             </UFormField>
-            <UFormField label="Số trang" :hint="`${soDong(than().so_trang)} dòng`">
+            <UFormField :label="chu('pkt.so_trang')" :hint="chu('pkt.so_dong', { so: soDong(than().so_trang) })">
               <UInputNumber v-model="soTrang" :min="1" :max="SO_TRANG_TOI_DA" class="w-28" />
             </UFormField>
           </div>
           <div class="flex flex-wrap gap-2">
-            <UButton :icon="bieuTuong('print')" label="In phiếu" :loading="inPhieu.dang.value" @click="inPhieu.chay()" />
+            <UButton :icon="bieuTuong('print')" :label="chu('pkt.in_phieu')" :loading="inPhieu.dang.value" @click="inPhieu.chay()" />
             <UButton :icon="bieuTuong('description')" label="Word" color="neutral" variant="outline" :loading="tai.dang.value" @click="tai.chay('word')" />
             <UButton :icon="bieuTuong('picture_as_pdf')" label="PDF" color="neutral" variant="outline" :loading="tai.dang.value" @click="tai.chay('pdf')" />
           </div>
           <!-- khung in ẩn: chỉ để gọi hộp in của trình duyệt với HTML phiếu máy chủ dựng -->
           <div v-if="htmlIn" class="h-0 overflow-hidden" aria-hidden="true">
-            <PrintFrame ref="khungIn" :html="htmlIn" tieu-de="Phiếu kê thửa" />
+            <PrintFrame ref="khungIn" :html="htmlIn" :tieu-de="chu('pkt.tieu_de')" />
           </div>
         </section>
 
         <USeparator />
 
         <section class="flex flex-col gap-2">
-          <h3 class="text-sm font-medium">Đọc phiếu đã ghi</h3>
+          <h3 class="text-sm font-medium">{{ chu('pkt.doc_da_ghi') }}</h3>
           <UFileUpload v-model="tep" multiple accept="image/jpeg,image/png,application/pdf" :icon="bieuTuong('document_scanner')"
-                       label="Chụp hoặc chọn ảnh / PDF phiếu đã ghi" description="JPG, PNG hoặc PDF — tối đa 10 trang mỗi lần"
+                       :label="chu('pkt.chon_anh')" :description="chu('pkt.chon_anh_mo_ta')"
                        layout="list" class="w-full" />
           <div class="flex flex-wrap gap-2">
-            <UButton :icon="bieuTuong('document_scanner')" label="Đọc phiếu" :loading="doc.dang.value" :disabled="!tep?.length"
+            <UButton :icon="bieuTuong('document_scanner')" :label="chu('pkt.doc_phieu')" :loading="doc.dang.value" :disabled="!tep?.length"
                      @click="doc.chay()" />
-            <UButton v-if="viecDoc" label="Hủy lượt đọc" color="neutral" variant="ghost" @click="huyDoc()" />
-            <UButton v-if="kq" label="Đọc phiếu khác" color="neutral" variant="ghost" @click="datLai()" />
+            <UButton v-if="viecDoc" :label="chu('pkt.huy_luot_doc')" color="neutral" variant="ghost" @click="huyDoc()" />
+            <UButton v-if="kq" :label="chu('pkt.doc_khac')" color="neutral" variant="ghost" @click="datLai()" />
           </div>
           <UAlert v-if="viecDoc" color="info" variant="subtle" :icon="bieuTuong('hourglass_top')" :title="cauChoPhieu(viecDoc)"
-                  description="Máy thợ đọc ảnh rồi trả kết quả về đây — giữ hộp này mở." />
+                  :description="chu('pkt.cho_mo_ta')" />
           <template v-if="kq">
             <UAlert v-for="c in kq.canh_bao" :key="c" color="warning" variant="subtle" :icon="bieuTuong('warning')" :title="c" />
             <p class="text-sm text-muted">
-              Đọc bằng {{ CAU_NGUON[kq.nguon] }}: {{ dong.length }} dòng<template v-if="soNghi">, {{ soNghi }} dòng có ô tô vàng cần so với phiếu</template>.
-              Sửa thẳng trong bảng; bỏ chọn dòng không muốn đưa vào đơn.
+              {{ chu('pkt.doc_bang', { nguon: cauNguon[kq.nguon], so: dong.length }) }}<template v-if="soNghi">{{ chu('pkt.doc_nghi', { so: soNghi }) }}</template>{{ chu('pkt.sua_trong_bang') }}
             </p>
             <!-- không chia trang có chủ đích: lưới sửa Tờ / Thửa dò từng dòng với phiếu giấy (tối đa 10 trang), cuộn trong khung -->
             <BangDuLieu v-if="dong.length" v-model:chon="chon" :cot="cot" :dong="dong" khoa-dong="khoa" :co-trang="0" khong-tim cao="var(--gtdd-khoang-45-vh)"
-                        :nhan-dong="d => `dòng ${d.stt ?? ''}`" nhan-chon="Đưa vào">
+                        :nhan-dong="d => chu('pkt.nhan_dong', { stt: d.stt ?? '' })" :nhan-chon="chu('pkt.dua_vao')">
               <template #o-phieu="{ dong: d }">
-                {{ nhieuTrang ? `Trang ${d.trang} · ` : '' }}{{ d.stt ?? '—' }}
+                {{ nhieuTrang ? chu('pkt.trang', { trang: d.trang }) : '' }}{{ d.stt ?? '—' }}
               </template>
               <template #o-to="{ dong: d }">
-                <UInput v-model="d.to" size="sm" class="w-24" aria-label="Tờ" :color="nghiNgo(d, goc[d.khoa], 'to') ? 'warning' : 'neutral'"
+                <UInput v-model="d.to" size="sm" class="w-24" :aria-label="chu('pkt.to')" :color="nghiNgo(d, goc[d.khoa], 'to') ? 'warning' : 'neutral'"
                         :highlight="nghiNgo(d, goc[d.khoa], 'to')" :ui="{ base: nghiNgo(d, goc[d.khoa], 'to') ? 'bg-warning/15' : '' }" />
               </template>
               <template #o-thua="{ dong: d }">
-                <UInput v-model="d.thua" size="sm" class="w-24" aria-label="Thửa" :color="nghiNgo(d, goc[d.khoa], 'thua') ? 'warning' : 'neutral'"
+                <UInput v-model="d.thua" size="sm" class="w-24" :aria-label="chu('pkt.thua')" :color="nghiNgo(d, goc[d.khoa], 'thua') ? 'warning' : 'neutral'"
                         :highlight="nghiNgo(d, goc[d.khoa], 'thua')" :ui="{ base: nghiNgo(d, goc[d.khoa], 'thua') ? 'bg-warning/15' : '' }" />
               </template>
             </BangDuLieu>
@@ -174,17 +174,17 @@ defineExpose({ datLai })
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton label="Hủy" color="neutral" variant="ghost" @click="mo = false" />
+        <UButton :label="chu('chung.huy')" color="neutral" variant="ghost" @click="mo = false" />
         <UPopover v-if="cauDe" v-model:open="moHoi">
-          <UButton label="Áp dụng vào đơn" :icon="bieuTuong('check_circle')" :disabled="!chon.length" />
+          <UButton :label="chu('pkt.ap_dung')" :icon="bieuTuong('check_circle')" :disabled="!chon.length" />
           <template #content>
             <div class="flex max-w-sm flex-col gap-3 p-3">
               <UAlert color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="cauDe" />
-              <UButton label="Vẫn áp dụng" color="primary" @click="apDung()" />
+              <UButton :label="chu('pkt.van_ap_dung')" color="primary" @click="apDung()" />
             </div>
           </template>
         </UPopover>
-        <UButton v-else label="Áp dụng vào đơn" :icon="bieuTuong('check_circle')" :disabled="!chon.length" @click="apDung()" />
+        <UButton v-else :label="chu('pkt.ap_dung')" :icon="bieuTuong('check_circle')" :disabled="!chon.length" @click="apDung()" />
       </div>
     </template>
   </UModal>
