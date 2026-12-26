@@ -8,6 +8,7 @@ import { trungTam } from '../../api/trung-tam'
 import type { TongQuan } from '../ban_do/tong-quan'
 import { CO_TEP_TOI_DA, coMB, duaDgn, taiLenTheoSha, type TienDoDua, type ViecTho } from '../may_tho/may-tho'
 import type { BangFile } from './bo-ban-do'
+import { chu } from '../../ngon-ngu'
 
 export type KieuDoc = 'can_doc' | 'chon' | 'tat_ca'
 export interface KetQuaTai { da_chay_doc: boolean; tin: string; loi: string; dung_so_to: boolean }
@@ -42,20 +43,20 @@ export function nguonTrungTam(diaBanId: number): NguonBoBanDo {
     /** Chọn .dgn là đưa lên máy chủ (chỉ tải tệp máy chủ chưa có) rồi xếp đọc đúng các file đó ở máy thợ — như "chọn là lưu + đọc ngay". */
     async taiLen(ma, soTo, tep, baoTien) {
       const dgn = tep.filter(f => f.name.toLowerCase().endsWith('.dgn'))
-      const boQua = tep.filter(f => !dgn.includes(f)).map(f => `${f.name} — chỉ nhận file .dgn`)
+      const boQua = tep.filter(f => !dgn.includes(f)).map(f => chu('bbd.chi_nhan_dgn', { ten: f.name }))
       const lon = dgn.filter(f => f.size > CO_TEP_TOI_DA)
       if (lon.length) {
         return { da_chay_doc: false, tin: '', dung_so_to: false,
-          loi: `Không tải lên: ${lon.map(f => f.name).join(', ')} lớn hơn ${coMB(CO_TEP_TOI_DA)}, máy chủ không nhận.` }
+          loi: chu('bbd.tep_lon', { ds: lon.map(f => f.name).join(', '), co: coMB(CO_TEP_TOI_DA) }) }
       }
-      const loiBoQua = boQua.length ? `Không tải lên: ${boQua.join('; ')}` : ''
+      const loiBoQua = boQua.length ? chu('bbd.khong_tai_len', { ds: boQua.join('; ') }) : ''
       if (!dgn.length) return { da_chay_doc: false, tin: '', loi: loiBoQua, dung_so_to: false }
       const { sha } = await taiLenTheoSha(diaBanId, dgn.map(f => ({ duong: f.name, tep: f })), baoTien)
       const kq = await duaDgn(diaBanId, ma, sha)
-      const cau = `Đã đưa ${dgn.length} file .dgn lên máy chủ — thêm ${kq.them}, thay ${kq.thay}, giữ ${kq.giu}.`
+      const cau = chu('bbd.da_dua_dgn', { so: dgn.length, them: kq.them, thay: kq.thay, giu: kq.giu })
       try {
         const d = await doc(ma, 'chon', dgn.map(f => f.name), soTo)
-        return { da_chay_doc: true, tin: `${cau} Đã xếp đọc ở máy thợ.`, loi: loiBoQua, dung_so_to: d.dung_so_to }
+        return { da_chay_doc: true, tin: `${cau} ${chu('bbd.da_xep_doc')}`, loi: loiBoQua, dung_so_to: d.dung_so_to }
       } catch (e) {
         if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') return { da_chay_doc: false, tin: cau, loi: [loiBoQua, e.loi].filter(Boolean).join('; '), dung_so_to: false }
         throw e

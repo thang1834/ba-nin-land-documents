@@ -132,7 +132,7 @@ describe('nguồn Sổ theo dõi trên máy chủ trung tâm', () => {
     const kq = await taoNguonTrungTam(() => 3).luu('THEO DÕI', dem)
     expect(goi[1]!.than).toEqual({ phien_ban: 2, thay_doi: { 'Đã thu GCN': 'Đã thu GCN' } })
     expect(kq.ghi).toEqual([['12_34', 'Đã thu GCN']])
-    expect(kq.xung_dot).toEqual([{ khoa: '12_34', cot: 'Lý do chưa thu', ly_do: LY_DO_TRUNG, hien_tai: 'đã chuyển đi' }])
+    expect(kq.xung_dot).toEqual([{ khoa: '12_34', cot: 'Lý do chưa thu', ly_do: chu(LY_DO_TRUNG), hien_tai: 'đã chuyển đi' }])
 
     // người kia ghi đúng giá trị mình định ghi → coi như đã ghi, không gửi lại; lỗi khác (không có quyền) thì dừng và báo nguyên câu
     const trung = dong('12_34', 7, 2, { 'Đã thu GCN': 'Đã thu GCN', 'Lý do chưa thu': 'đi vắng' })
