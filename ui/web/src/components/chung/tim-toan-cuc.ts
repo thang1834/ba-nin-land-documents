@@ -6,7 +6,7 @@
 import { reactive } from 'vue'
 import type { LocationQueryRaw } from 'vue-router'
 import { LoiApi } from '../../api/client'
-import type { Trang } from '../../api/trang-thai'
+import { tenTrang, type Trang } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 
@@ -50,7 +50,7 @@ export function nhomKetQua(kq: KetQuaTim | null, dsTrang: Trang[], loi = ''): Nh
       const q = queryMo(n.ma, m)
       return q ? [{ label: m.nhan, suffix: m.phu, icon: bieuTuong(t.bieu_tuong), to: { path: t.duong_dan, query: q } }] : []
     })
-    if (items.length) out.push({ id: `_tim_${n.ma}`, label: n.con_nua ? chu('vo.tim_con_nua', { trang: t.tieu_de }) : t.tieu_de, items, ignoreFilter: true })
+    if (items.length) out.push({ id: `_tim_${n.ma}`, label: n.con_nua ? chu('vo.tim_con_nua', { trang: tenTrang(t) }) : tenTrang(t), items, ignoreFilter: true })
   }
   return out
 }
