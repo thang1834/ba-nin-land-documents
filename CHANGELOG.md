@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 57 (#1046, 27/12/2026): helper Quản trị trung tâm (việc
+  Thêm/Sửa/Xóa ở chi tiết nhật ký, câu đã thu hồi máy) và lỗi tải
+  sẵn bản đồ khi bản lưu bị dọn sang 5 khóa vi/en mới; dọn hằng
+  chết `NHAN_*` (cap-don-vi) và `HAU_TO_NHAP` (ra-soat) không còn
+  nơi dùng. Tiếng Việt nguyên văn, tên bảng/máy và giá trị gửi
+  máy chủ giữ nguyên.
+
 - I18n đợt 56 (#1046, 27/12/2026): câu lỗi helper còn sót — Nhập đơn
   (đang đọc địa bàn, ký bù thiếu form/chưa ký, bổ sung CCCD chưa thẻ),
   Sổ theo dõi (chưa có sổ) và Tiến độ (không có địa bàn) sang 5 khóa mới (câu đang đọc địa bàn dùng lại khóa đã có)

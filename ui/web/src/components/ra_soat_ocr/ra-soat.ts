@@ -52,7 +52,6 @@ export function toThua(r: DongRs): string {
 }
 
 // 12/11/2026: nhãn Dòng thêm "tờ T / thửa U" (hồ sơ một người nhiều thửa: các mục hết trùng tên) và hậu tố khi dòng còn nháp chưa lưu
-export const HAU_TO_NHAP = ' ✎ chưa lưu'
 export function nhanDong(r: DongRs, chuaLuu = false): string {
   const tt = toThua(r)
   return `${MAU[r.muc] ?? '⚪'} ${r._id} — ${(r.H as string) || chu('rs.chua_co_ten')} — ${tt ? `${tt} — ` : ''}${r._trang_thai}${chuaLuu ? chu('rs.chua_luu_hau') : ''}`
