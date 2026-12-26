@@ -43,7 +43,7 @@ def _thua(to, thua):
 def _so(db, ma_to_thua, thu_tu, **cot):
     to, _, thua = ma_to_thua.partition('_')
     dong = {'Mã tờ-thửa': ma_to_thua, 'Số tờ bản đồ': to, 'Số thứ tự thửa đất': thua, **cot}
-    return M.TheoDoiThua(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._tu_dong(dong))
+    return M.TheoDoiThua(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._row_values(dong))
 
 
 def _phien_ocr(phien, db, ma='ocr_thon_mot'):
