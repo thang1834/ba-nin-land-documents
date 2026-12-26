@@ -27,6 +27,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   fuchsia/pink, slate/gray/zinc/stone, taupe/mauve/mist/olive)
   để đợt sau. Test `ui-token` khoá ánh xạ + kiểm kê lớp màu ấm
   toàn src. #1049 giữ mở.
+- I18n đợt 62 (#1046, 27/12/2026): nhãn còn cứng cuối template
+  sang 7 khóa vi/en mới — chữ File ở dòng ZIP Đưa hồ sơ quét lên,
+  cột/nút File .dgn Bộ bản đồ, nút Word/PDF Phiếu kê thửa, nút
+  Drive Báo cáo Rà soát OCR, nhãn Gmail Quản trị người dùng và
+  placeholder dd/mm/yyyy lưới hồ sơ. Tên thương hiệu và định
+  dạng ngày giữ nguyên hai ngôn ngữ; test kiểm kê chặn thuộc
+  tính nhãn/title/placeholder/aria-label cứng mới ngoài danh
+  sách giữ riêng (Bá Nin + ví dụ số/mã mẫu). #1046 giữ mở.
+
 - Token đợt 56 (#1049, 27/12/2026): thang lưới + phông mặc định
   còn lại — cột `grid-cols-7/8/9/11/12/none/subgrid` và hàng
   `grid-rows-1…12/none/subgrid` ánh xạ `@theme` sang token

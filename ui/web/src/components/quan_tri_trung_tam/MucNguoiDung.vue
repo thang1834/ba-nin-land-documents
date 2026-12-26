@@ -117,7 +117,7 @@ async function doiVai(n: NguoiDung) {
     <UModal v-model:open="moThem" :title="chu('qtnd.them_nguoi')" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div class="flex flex-col gap-3">
-          <UFormField label="Gmail">
+          <UFormField :label="chu('qtnd.gmail')">
             <UInput v-model="moi.email" type="email" placeholder="ten@gmail.com" class="w-full" @keydown.enter="them" />
           </UFormField>
           <UFormField :label="chu('qtnd.ho_ten')">
