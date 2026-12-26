@@ -21,7 +21,7 @@ import time
 CHO_LENH = 25.0                 # điện thoại giữ một lượt hỏi lệnh tối đa bấy nhiêu giây
 CHO_ANH = 30.0                  # máy tính chờ ảnh về sau khi ra lệnh (chụp + gửi + máy chủ xử lý; thẻ CCCD còn cắt và đọc QR)
 SONG = 6.0                      # giữa hai lượt hỏi lệnh cách nhau quá bấy nhiêu giây → coi như điện thoại đã rời chế độ tripod
-BUOC = 0.03
+POLL_STEP = 0.03
 
 CAU_CHUA_CO = ('Chưa có điện thoại nào ở chế độ tripod — trên điện thoại bấm "Chế độ tripod" (màn hình phải sáng, trang đang mở) rồi bấm lại.')
 CAU_DANG_CHUP = 'Điện thoại đang chụp ảnh trước — chờ xong rồi bấm lại.'
@@ -44,116 +44,116 @@ class HetHan(LookupError):
 
 
 class Tripod:
-    def __init__(self, dong_ho=time.monotonic):
-        self._khoa = threading.Lock()
-        self._gio = dong_ho
-        self.tb = None              # {'id', 'ten'} điện thoại tripod hiện hành
+    def __init__(self, clock=time.monotonic):
+        self._lock = threading.Lock()
+        self._now = clock
+        self.device = None              # {'id', 'ten'} điện thoại tripod hiện hành
         self.thong_so = {}          # {'rong', 'cao', 'kieu': 'anh' | 'khung'} — điện thoại báo lúc bật
         self.lan_cuoi = 0.0
         self.dang_cho = 0           # số lượt hỏi lệnh đang giữ
         self.lenh = None
 
     # ---------------------------------------------------------------- điện thoại
-    def bat(self, tb, thong_so=None):
+    def bat(self, device, specs=None):
         """Điện thoại `tb` thành máy tripod → tên máy tripod bị thay (hoặc '')."""
-        with self._khoa:
-            cu = self.tb['ten'] if self.tb and self.tb['id'] != tb['id'] else ''
-            self.tb = {'id': tb['id'], 'ten': tb.get('ten', '')}
-            self.thong_so = _thong_so(thong_so)
-            self.lan_cuoi = self._gio()
-            return cu
+        with self._lock:
+            previous = self.device['ten'] if self.device and self.device['id'] != device['id'] else ''
+            self.device = {'id': device['id'], 'ten': device.get('ten', '')}
+            self.thong_so = _thong_so(specs)
+            self.lan_cuoi = self._now()
+            return previous
 
-    def tat(self, tb_id):
-        with self._khoa:
-            if self.tb and self.tb['id'] == tb_id:
-                self.tb, self.thong_so, self.dang_cho = None, {}, 0
+    def tat(self, device_id):
+        with self._lock:
+            if self.device and self.device['id'] == device_id:
+                self.device, self.thong_so, self.dang_cho = None, {}, 0
 
-    def la(self, tb_id):
-        return bool(self.tb and self.tb['id'] == tb_id)
+    def la(self, device_id):
+        return bool(self.device and self.device['id'] == device_id)
 
     def vao_cho(self):
-        with self._khoa:
+        with self._lock:
             self.dang_cho += 1
-            self.lan_cuoi = self._gio()
+            self.lan_cuoi = self._now()
 
     def ra_cho(self):
-        with self._khoa:
+        with self._lock:
             self.dang_cho = max(0, self.dang_cho - 1)
-            self.lan_cuoi = self._gio()
+            self.lan_cuoi = self._now()
 
-    def co_lenh(self, tb_id):
-        l = self.lenh
-        return bool(l and l['tb'] == tb_id and l['trang_thai'] == 'cho')
+    def co_lenh(self, device_id):
+        command = self.lenh
+        return bool(command and command['tb'] == device_id and command['trang_thai'] == 'cho')
 
-    def nhan_lenh(self, tb_id):
+    def nhan_lenh(self, device_id):
         """Lệnh đang chờ của điện thoại này → đánh dấu đã giao, trả phần điện thoại cần biết; không có → None."""
-        with self._khoa:
-            l = self.lenh
-            if not (l and l['tb'] == tb_id and l['trang_thai'] == 'cho'):
+        with self._lock:
+            command = self.lenh
+            if not (command and command['tb'] == device_id and command['trang_thai'] == 'cho'):
                 return None
-            l['trang_thai'] = 'da_giao'
-            return {'id': l['id'], 'kieu': l['kieu'], 'nhan': l['nhan']}
+            command['trang_thai'] = 'da_giao'
+            return {'id': command['id'], 'kieu': command['kieu'], 'nhan': command['nhan']}
 
-    def lenh_cua(self, lenh_id, tb_id):
+    def lenh_cua(self, command_id, device_id):
         """Lệnh đang mở của điện thoại này (để nhận ảnh / lỗi) — không còn → HetHan."""
-        l = self.lenh
-        if not (l and l['id'] == lenh_id and l['tb'] == tb_id and not l['xong']):
+        command = self.lenh
+        if not (command and command['id'] == command_id and command['tb'] == device_id and not command['xong']):
             raise HetHan(CAU_HET_HAN)
-        return l
+        return command
 
-    def xong(self, lenh_id, ket_qua=None, loi=''):
-        with self._khoa:
-            l = self.lenh
-            if l and l['id'] == lenh_id and not l['xong']:
-                l['ket_qua'], l['loi'], l['xong'] = ket_qua, loi, True
+    def xong(self, command_id, result=None, error=''):
+        with self._lock:
+            command = self.lenh
+            if command and command['id'] == command_id and not command['xong']:
+                command['ket_qua'], command['loi'], command['xong'] = result, error, True
 
     # ---------------------------------------------------------------- máy tính
     def san_sang(self):
-        return bool(self.tb and (self.dang_cho > 0 or self._gio() - self.lan_cuoi < SONG))
+        return bool(self.device and (self.dang_cho > 0 or self._now() - self.lan_cuoi < SONG))
 
     def tom_tat(self):
-        with self._khoa:
-            return {'san_sang': self.san_sang(), 'thiet_bi': dict(self.tb) if self.tb else None, 'anh': dict(self.thong_so),
+        with self._lock:
+            return {'san_sang': self.san_sang(), 'thiet_bi': dict(self.device) if self.device else None, 'anh': dict(self.thong_so),
                     'dang_chup': bool(self.lenh and not self.lenh['xong'])}
 
-    def ra_lenh(self, kieu, dich, nhan):
+    def ra_lenh(self, kind, target, label):
         """Lệnh chụp mới cho điện thoại tripod → dict lệnh (theo dõi 'xong', 'ket_qua', 'loi'). ChuaSanSang / DangChup."""
-        with self._khoa:
+        with self._lock:
             if not self.san_sang():
                 raise ChuaSanSang(CAU_CHUA_CO)
             if self.lenh and not self.lenh['xong']:
                 raise DangChup(CAU_DANG_CHUP)
-            self.lenh = {'id': secrets.token_hex(8), 'tb': self.tb['id'], 'kieu': kieu, 'dich': dict(dich), 'nhan': nhan,
+            self.lenh = {'id': secrets.token_hex(8), 'tb': self.device['id'], 'kieu': kind, 'dich': dict(target), 'nhan': label,
                          'trang_thai': 'cho', 'xong': False, 'ket_qua': None, 'loi': ''}
             return self.lenh
 
-    def bo(self, lenh_id):
+    def bo(self, command_id):
         """Máy tính thôi chờ: lệnh không còn nhận ảnh."""
-        with self._khoa:
-            if self.lenh and self.lenh['id'] == lenh_id:
+        with self._lock:
+            if self.lenh and self.lenh['id'] == command_id:
                 self.lenh = None
 
 
-def _thong_so(d):
-    d = d if isinstance(d, dict) else {}
+def _thong_so(specs):
+    specs = specs if isinstance(specs, dict) else {}
 
-    def so(k):
+    def number(key):
         try:
-            return max(0, min(int(d.get(k) or 0), 100_000))
+            return max(0, min(int(specs.get(key) or 0), 100_000))
         except (TypeError, ValueError):
             return 0
-    return {'rong': so('rong'), 'cao': so('cao'), 'kieu': 'anh' if d.get('kieu') == 'anh' else 'khung'}
+    return {'rong': number('rong'), 'cao': number('cao'), 'kieu': 'anh' if specs.get('kieu') == 'anh' else 'khung'}
 
 
-async def cho(dieu_kien, giay, ngat=None):
+async def cho(condition, seconds, interrupt=None):
     """Chờ tới khi dieu_kien() đúng (→ True) hoặc hết `giay` giây / ngat() (coroutine, hỏi mỗi ~1 giây) trả True (→ False)."""
-    han = time.monotonic() + giay
-    lan = 0
-    while not dieu_kien():
-        if time.monotonic() >= han:
+    deadline = time.monotonic() + seconds
+    attempt = 0
+    while not condition():
+        if time.monotonic() >= deadline:
             return False
-        lan += 1
-        if ngat is not None and lan % 30 == 0 and await ngat():
+        attempt += 1
+        if interrupt is not None and attempt % 30 == 0 and await interrupt():
             return False
-        await asyncio.sleep(BUOC)
+        await asyncio.sleep(POLL_STEP)
     return True
