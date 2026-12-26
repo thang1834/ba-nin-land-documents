@@ -19,6 +19,70 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 ## [Unreleased]
 
 - I18n đợt 54 (#1046, 27/12/2026): in tờ bản đồ (tiêu đề/phụ đề/thước tỷ lệ, nền theo khóa) + cắt ảnh điện thoại (lý do tìm giấy, lỗi giải mã/cắt, hàng đợi gửi, nhãn mục) + lỗi API/việc web (chưa cấp địa bàn, lỗi trình duyệt/lỗi lạ, nhãn Bước 5, câu nhắc Đọc bản đồ) sang 31 khóa vi/en; tiếng Việt nguyên văn, giá trị lưu/máy chủ giữ nguyên.
+- Tên tiếng Anh đợt 153 (#1045, 27/12/2026): hai mô-đun
+  `ui/core/quan_tri_dia_ban.py` + `commands.py` — định
+  danh nội bộ sang tiếng Anh (hằng `ARCHIVE_DIR`/
+  `PROVINCE_FILE`/`NAME_CHARS`, hàm `_sheet_key`, biến
+  `paths_map`/`records_dir`/`record_count`/
+  `declaration`/`address`/`province`/`commune`/
+  `source`/`dest`/`by_sheet`/`hamlet`/`shared`/
+  `unassigned`/`notes`/`number`/`offset`/`by_set`/
+  `by_key`/`errors`/`by_hamlet`/`hamlet_name`/
+  `result`/`locality`/`old_province`/`new_province`/
+  `data_dir`/`temp`/`code`/`map_set`/`found`/`seen`/
+  `candidates`/`candidate`/`existing`/`pairs`/`row`/
+  `renamed`/`names`/`sheets_by_name`/`old_by_name`/
+  `duplicates`/`warnings`/`province_level`; hằng
+  `STEP1_SESSION_CODE`/`OCR_CONNECTION_SECONDS`/
+  `OWNER_FILTERS`, hàm `_add_opt`/
+  `_normalize_params`, biến `_ocr_connection_cache`/
+  `step`/`steps`/`index`/`arg`/`flow`/`config`/
+  `unit`/`is_ddk`/`by_tdp`/`session_code`/
+  `suggested`/`normalize_tdp`/`cache_key`/
+  `provider`/`cached`/`skipped`/`total`/
+  `done_count`/`pending_count`/`unfinished_count`/
+  `record_id`/`retryable`/`to_run`/`done_map`/
+  `wanted`/`chosen`/`stat_boxes`/`run_count`/
+  `warning`/`by_old_hamlet`/`kind_label`/
+  `classification_dir`/`owner_label`/`missing`/
+  `pattern`/`mismatch`/`session_codes`/
+  `review_path`). Tên file, hàm/hằng công khai
+  (`so_lieu`/`cat`/`ghi_chu_to`/`bang_to`/
+  `doi_tinh`/`doc_tinh`/`tao_tinh`/`goi_y_thon`/
+  `CAU_TEN_SAI`/`ten_go`/`kiem_thon`/`dia_chi_xa`…,
+  `STAGES`/`LUONG`/`nhan_buoc`/`buoc_ke`/
+  `viec_thuoc`/`CAU_GHI_DE_B1`/`danh_sach_buoc_1`/
+  `ket_noi_ocr`/`cau_don_vi`/`tom_tat_don_vi`/
+  `build_argv`/`_build_argv`/`ket_qua_duong_dan`…),
+  tham số kwarg, khóa dict/JSON, thuộc tính/kwarg
+  gọi ra ngoài, câu lỗi và hành vi giữ nguyên.
+- Tên tiếng Anh đợt 151 (#1045, 27/12/2026): ba mô-đun
+  `ui/core/tracker_io.py` + `nhap_don_form.py` +
+  `don_phien.py` — định danh nội bộ sang tiếng Anh
+  (hàm `_text`/`matches`/`_write_tracker`, hằng
+  `_NUMBER_RE`/`_DIGITS_RE`/`_WRITE_LOCK`, biến
+  `record`/`certificate_filter`/`form_filter`/
+  `code`/`session`/`column`/`descending`/`records`/
+  `changed`/`header_map`/`row_by_key`/`stamp`; hằng
+  `CONTROL_RE`/`_LAND_CODE_RE`, hàm `_tidy`, biến
+  `body`/`texts`/`exact_date`/`warnings`/`summary`/
+  `is_open`/`step1`/`has_step1`/`items`/`documents`/
+  `unconverted`; hàm `_field`/`_parse_date`/`key`,
+  biến `parcels`/`since`/`form`/`number`/`source`/
+  `tracker_matches`/`record`/`hamlet`/`locality`/
+  `session`/`batch`/`commune_code`/`source_dir`/
+  `folder`/`pdf_names`/`result_dir`/`now`/
+  `old_manifest`/`manifest`/`all_entries`/`tables`/
+  `new_entry`/`old_rows`/`changes`/`certificate`/
+  `destination`/`temp`/`root`). Tên file,
+  hàm/hằng/lớp công khai (`COT_TIM`/`TEN_SHEET`/
+  `LOC_NOP`/`khop_loc_nop`/`apply_changes`…,
+  `CANH_BAO_*`/`LoiForm`/`DonForm`/`chuan_bi`/
+  `_loai`/`form_dien_thoai`…, `GHI_CHU_NHAP_DON`/
+  `LoiGhiPhien`/`ghi_phien`/`bo_sung_gt`/
+  `thay_don`…), tham số kwarg, khóa dict/JSON,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
 - Token đợt 46 (#1049, 27/12/2026): lớp Tailwind bare-value còn
   lại (`z-10`/`z-60`, `opacity-30`/`opacity-50`, `rotate-180`,
   `ring-0`/`ring-2`) đổi sang lớp arbitrary qua token `--gtdd-*`
