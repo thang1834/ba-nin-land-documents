@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CHU, KHOA_THEO_MA_LOI, cauLoiMayChu, chu, datNgonNgu, ganNgonNgu, ngonNgu } from '../src/ngon-ngu'
+import { CHU, KHOA_THEO_MA_LOI, cauLoiMayChu, chu, datNgonNgu, dinhDangNgayGio, dinhDangSo, ganNgonNgu, ngonNgu } from '../src/ngon-ngu'
 import { LoiApi } from '../src/api/client'
 import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
@@ -35,6 +35,18 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('vo.tim_trang')).toBe('Tìm trang')
     expect(chu('vo.khong_thay', { tu: 'abc' })).toBe('Không thấy gì khớp “abc”')
     expect(chu('vo.khong_thay')).toContain('{tu}')
+  })
+
+  it('định dạng số/ngày giờ theo ngôn ngữ đang chọn (#1046 đợt 61)', () => {
+    expect(dinhDangSo(1234567)).toBe('1.234.567')
+    expect(dinhDangSo(1.5, { maximumFractionDigits: 1 })).toBe('1,5')
+    const ngay = new Date(2026, 11, 27, 14, 30)
+    expect(dinhDangNgayGio(ngay, { day: '2-digit', month: '2-digit', year: 'numeric' })).toBe('27/12/2026')
+    datNgonNgu('en')
+    expect(dinhDangSo(1234567)).toBe('1,234,567')
+    expect(dinhDangSo(1.5, { maximumFractionDigits: 1 })).toBe('1.5')
+    expect(dinhDangNgayGio(ngay, { day: '2-digit', month: '2-digit', year: 'numeric' })).toBe('27/12/2026')
+    expect(dinhDangNgayGio(ngay, { hour: '2-digit', minute: '2-digit' })).toContain('14:30')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

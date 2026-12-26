@@ -4,7 +4,7 @@
 import { LoiApi } from '../../api/client'
 import { layPhien, trungTam } from '../../api/trung-tam'
 import { ngayVn } from '../chay_buoc/bao-cao'
-import { chu, type KhoaChu } from '../../ngon-ngu'
+import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 
 export interface BanGiaoTt { ngay: string; ghi_chu: string; so_ho_so: number }
 /** Gói hồ sơ GCN / GT xuất kèm báo cáo (17/11/2026): file ZIP máy chủ dựng lúc tải. `thieu_tep`: file manifest ghi mà máy chủ không
@@ -58,8 +58,8 @@ export type UocKem = Record<string, { so_tep: number; co: number }>
 /** Số byte → '512 KB' / '350 MB' / '1,2 GB'. */
 export function coHien(byte: number): string {
   const mb = byte / (1024 * 1024)
-  if (mb < 1) return `${Math.max(1, Math.round(byte / 1024)).toLocaleString('vi-VN')} KB`
-  return mb < 1000 ? `${Math.round(mb).toLocaleString('vi-VN')} MB` : `${(mb / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} GB`
+  if (mb < 1) return `${dinhDangSo(Math.max(1, Math.round(byte / 1024)))} KB`
+  return mb < 1000 ? `${dinhDangSo(Math.round(mb))} MB` : `${dinhDangSo(mb / 1024, { maximumFractionDigits: 1 })} GB`
 }
 /** Cộng cỡ ước lượng của các bảng sẽ xuất theo Phạm vi đang chọn; máy chủ chưa trả số nào → null. */
 export function uocKem(ds: (UocKem | undefined)[], phamVi: string): { so_tep: number; co: number } | null {
@@ -136,7 +136,7 @@ export const NHAN_TINH_TRANG: Record<TinhTrangBg, KhoaChu> = {
 export const MAU_TINH_TRANG: Record<TinhTrangBg, 'success' | 'warning' | 'info' | 'neutral'> = {
   da_ban_giao: 'success', sua_sau_ban_giao: 'warning', cho_ban_giao: 'info', chua_kiem: 'neutral', loai_bo: 'neutral',
 }
-const so = (n: number) => n.toLocaleString('vi-VN')
+const so = (n: number) => dinhDangSo(n)
 /** "2 đã kiểm · 1 chưa kiểm · 1 loại bỏ" — chỉ phần có dòng. */
 export const cauDongHoSo = (h: HoSoBg) =>
   ([[h.da_kiem, 'rsbc.dong_da_kiem'], [h.chua_kiem, 'rsbc.dong_chua_kiem'], [h.loai_bo, 'rsbc.dong_loai_bo']] as [number, KhoaChu][])

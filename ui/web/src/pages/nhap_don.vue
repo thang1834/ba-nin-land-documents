@@ -52,7 +52,7 @@ import {
 } from '../components/nhap_don/luoi-thua'
 import { NUT_DONG_PDF, useXemPdf } from '../components/nhap_don/xem-pdf'
 import { enterSangO } from '../components/nhap_don/phim-nhap'
-import { chu } from '../ngon-ngu'
+import { chu, dinhDangNgayGio } from '../ngon-ngu'
 import { cauDaChup, KHOA_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
 import { useTripodTt } from '../components/tiep_nhan/dung-tripod'
 
@@ -83,7 +83,7 @@ const { md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu, napM
   luonPhien: () => true,
   nguoi: () => web.email,
 })
-function gioPhut(luc: number) { return new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) }
+function gioPhut(luc: number) { return dinhDangNgayGio(new Date(luc), { hour: '2-digit', minute: '2-digit' }) }
 // Bản nháp: form / phiên đổi → ghi lại sau một nhịp (don.ts: luuNhap — đơn mới đang gõ; đơn đã lưu đang sửa ghi nháp riêng theo id)
 let henNhap: ReturnType<typeof setTimeout> | undefined
 watch(() => JSON.stringify(f) + '|' + don.id, () => { clearTimeout(henNhap); henNhap = setTimeout(luuNhap, 600) })

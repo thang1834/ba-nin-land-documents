@@ -6,7 +6,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { bieuTuong } from '../../bieu-tuong'
-import { chu } from '../../ngon-ngu'
+import { chu, dinhDangSo } from '../../ngon-ngu'
 import KhungCho from '../chung/KhungCho.vue'
 import { hoSoCuaDong, tepHoSo, type HoSoDong } from './nguon'
 
@@ -64,7 +64,7 @@ const tepHien = computed(() => hs.value?.tep.find(t => String(t.id) === chon.val
 const urlHien = computed(() => url.value[chon.value] ?? '')
 const cauTep = computed(() => {
   const t = tepHien.value
-  return t ? `${t.so_trang ? `${chu('xhs.so_trang', { so: t.so_trang })} · ` : ''}${(t.co / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB` : ''
+  return t ? `${t.so_trang ? `${chu('xhs.so_trang', { so: t.so_trang })} · ` : ''}${dinhDangSo(t.co / 1024 / 1024, { maximumFractionDigits: 1 })} MB` : ''
 })
 function taiVe() {
   if (!urlHien.value || !tepHien.value) return

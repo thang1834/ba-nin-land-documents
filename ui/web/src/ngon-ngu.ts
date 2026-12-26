@@ -87,6 +87,8 @@
 // lát thẻ thửa còn sót + placeholder ví dụ Quản trị địa bàn (khóa tt.buoc_1/tt.cot_*/qtth.vi_du_thon_cu/qtti.vi_du_ten_tinh/
 // tdb.vi_du_xa, TheThua.vue tiêu đề Bước 1 + tên cột trong gợi ý, MucThon.vue/MucTinh.vue/HopThemDiaBan.vue placeholder;
 // tên cột sheet và tên địa danh ví dụ giữ nguyên ở bản vi).
+// lát định dạng số/ngày giờ theo ngôn ngữ (dinhDangSo/dinhDangNgayGio ở dưới: vi → vi-VN, en → en-US/en-GB;
+// số gửi máy chủ, sắp xếp/chữ thường tiếng Việt và định dạng dd/mm/yyyy tự ghép giữ nguyên).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -6068,6 +6070,16 @@ export function chu(khoa: KhoaChu, thamSo?: Record<string, string | number>): st
   const mau = CHU[ngonNgu.value][khoa] ?? CHU_VI[khoa]
   if (!thamSo) return mau
   return mau.replace(/\{(\w+)\}/g, (ca, ten: string) => (ten in thamSo ? String(thamSo[ten]) : ca))
+}
+
+/** Số hiển thị theo ngôn ngữ đang chọn (vi: 1.234,5 — en: 1,234.5); đọc ngonNgu nên gọi trong template/computed thì đổi ngôn ngữ vẽ lại. */
+export function dinhDangSo(so: number, tuyChon?: Intl.NumberFormatOptions): string {
+  return so.toLocaleString(ngonNgu.value === 'en' ? 'en-US' : 'vi-VN', tuyChon)
+}
+
+/** Ngày/giờ hiển thị theo ngôn ngữ đang chọn (en-GB giữ thứ tự ngày/tháng như bản vi); tùy chọn (kiểu ngày/giờ, múi giờ) do nơi gọi quyết. */
+export function dinhDangNgayGio(ngay: Date, tuyChon?: Intl.DateTimeFormatOptions): string {
+  return ngay.toLocaleString(ngonNgu.value === 'en' ? 'en-GB' : 'vi-VN', tuyChon)
 }
 
 

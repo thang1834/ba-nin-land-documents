@@ -4,7 +4,7 @@
 // bỏ chọn thôn đó (bảng thửa bên dưới chỉ còn thửa của thôn); bấm số Còn thiếu = chọn thôn + lọc Chưa nộp ở cả hai ô.
 import { computed } from 'vue'
 import { capXaDangChon } from '../../api/web'
-import { chu } from '../../ngon-ngu'
+import { chu, dinhDangSo } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
@@ -14,7 +14,7 @@ const props = defineProps<{ nhom: NhomThon[]; theo: string; chon: string; dangTa
 const emit = defineEmits<{ chon: [string]; thieu: [string] }>()
 
 type Dong = NhomThon & { xong: string }
-const nghin = (n: number) => n.toLocaleString('vi-VN')
+const nghin = (n: number) => dinhDangSo(n)
 const dong = computed<Dong[]>(() => props.nhom.map(n => ({ ...n, xong: n.tong ? `${Math.round(((n.tong - n.thieu) / n.tong) * 1000) / 10}%` : '—' })))
 const cot = computed<Cot<Dong>[]>(() => [
   { khoa: 'ten', nhan: props.theo === 'thon_cu' ? chu('tht.thon_cu') : chuThon(capXaDangChon()),

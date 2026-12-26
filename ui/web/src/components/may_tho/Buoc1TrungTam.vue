@@ -28,7 +28,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
-import { chu } from '../../ngon-ngu'
+import { chu, dinhDangSo } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chuThonNho } from '../chung/cap-don-vi'
@@ -211,7 +211,7 @@ async function luuDanhSachDaLam() {
   loiDaLam.value = ''
   try {
     const r = await luuDaLam(props.diaBanId, tep, ts.value.da_xu_ly_sheet)
-    thongBao(chu('b1tt.da_luu_da_lam', { ten: r.ten, so_ma: r.so_ma.toLocaleString('vi-VN'), so_thua: r.so_thua.toLocaleString('vi-VN') }), 'success')
+    thongBao(chu('b1tt.da_luu_da_lam', { ten: r.ten, so_ma: dinhDangSo(r.so_ma), so_thua: dinhDangSo(r.so_thua) }), 'success')
     await napNguCanh()
     if (ts.value.da_xu_ly === tep && nc.value?.da_lam.co) ts.value.da_xu_ly = DIA_BAN
   } catch (e) {
@@ -397,7 +397,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
         </div>
         <UAlert v-if="loiDaLam" color="error" variant="subtle" :description="loiDaLam" />
         <p v-if="ts.da_xu_ly === DIA_BAN && daLam" class="text-sm text-[var(--gtdd-chu-phu)]">
-          {{ chu('b1tt.ds_da_lam_so', { so_ma: daLam.so_ma.toLocaleString('vi-VN'), so_thua: daLam.so_thua.toLocaleString('vi-VN') }) }}
+          {{ chu('b1tt.ds_da_lam_so', { so_ma: dinhDangSo(daLam.so_ma), so_thua: dinhDangSo(daLam.so_thua) }) }}
         </p>
       </div>
 
