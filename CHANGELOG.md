@@ -18,6 +18,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 54 (#1046, 27/12/2026): in tờ bản đồ (tiêu đề/phụ đề/thước tỷ lệ, nền theo khóa) + cắt ảnh điện thoại (lý do tìm giấy, lỗi giải mã/cắt, hàng đợi gửi, nhãn mục) + lỗi API/việc web (chưa cấp địa bàn, lỗi trình duyệt/lỗi lạ, nhãn Bước 5, câu nhắc Đọc bản đồ) sang 31 khóa vi/en; tiếng Việt nguyên văn, giá trị lưu/máy chủ giữ nguyên.
+
 - Tên tiếng Anh đợt 150 (#1045, 27/12/2026): ba mô-đun
   `ui/core/so_don.py` + `logview.py` + `so_nen.py` — định
   danh nội bộ sang tiếng Anh (hằng `_LOCK`/`_CACHE`, hàm

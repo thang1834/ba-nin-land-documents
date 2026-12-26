@@ -3,7 +3,7 @@
 // chọn, thửa + nhãn như màn hình, tiêu đề, thước tỷ lệ, hướng Bắc), chờ ảnh nền rồi mở hộp in của trình duyệt.
 import { computed, ref } from 'vue'
 import { inTo, khoGiayMm, KHO_GIAY, type DuLieuIn, type HuongGiay, type KhoGiay } from './ban-do/in-to'
-import { chu } from '../../ngon-ngu'
+import { chu, ngonNgu } from '../../ngon-ngu'
 
 const props = defineProps<{ layDuLieu: () => DuLieuIn | null; tenDiaBan: string }>()
 const mo = defineModel<boolean>('open', { default: false })
@@ -28,12 +28,13 @@ async function bamIn() {
   if (!du) { loi.value = chu('chung.chua_mo_to'); return }
   loi.value = ''; dang.value = true; tienDo.value = chu('chung.dang_dung_ban_in')
   const bo = du.d.bo.chinh.ten
-  const ngay = new Date().toLocaleDateString('vi-VN')
+  const ngay = new Date().toLocaleDateString(ngonNgu.value === 'en' ? 'en-GB' : 'vi-VN')
   try {
     await inTo(du, {
       kho: kho.value, huong: huong.value,
-      tieuDe: `Tờ bản đồ số ${du.d.to}${du.d.cach === 'hai_cap' ? ' (2 cấp)' : ''}${bo ? ' — ' + bo : ''}`,
-      phuDe: [props.tenDiaBan, `Nền: ${du.nen.ten}`, `${du.thua.length} thửa`, `In ngày ${ngay}`].filter(Boolean).join(' · '),
+      tieuDe: chu('bdo.in_tieu_de', { to: du.d.to, hai_cap: du.d.cach === 'hai_cap' ? chu('bdo.in_hai_cap') : '', bo: bo ? chu('bdo.in_bo', { bo }) : '' }),
+      phuDe: [props.tenDiaBan, chu('bdo.in_nen', { nen: du.nen.khoa ? chu(du.nen.khoa) : du.nen.ten }),
+        chu('bdo.in_so_thua', { n: du.thua.length }), chu('bdo.in_ngay', { ngay })].filter(Boolean).join(' · '),
     }, c => { tienDo.value = c })
     mo.value = false
   } catch (e) {

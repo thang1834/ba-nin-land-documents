@@ -8,8 +8,10 @@ import type { App } from 'vue'
 import { LoiApi } from './client'
 import { laLoiTaiChunk } from './tai-lai-chunk'
 import { baoLoi, thongBao } from './thong-bao'
+import { chu, type KhoaChu } from '../ngon-ngu'
 
-export const CAU_LOI_LA = 'Có lỗi ngoài dự kiến — tải lại trang (F5) rồi làm lại.'
+/** Khóa i18n (#1046 đợt 54): hiện qua chu(CAU_LOI_LA). */
+export const CAU_LOI_LA: KhoaChu = 'chung.loi_ngoai_du_kien'
 export const CACH_LAP_MS = 5000
 
 const vuaBao = new Map<string, number>()                 // lỗi → lúc báo gần nhất
@@ -27,7 +29,7 @@ export function baoLoiChuaBat(e: unknown, bay = Date.now()): boolean {
   if (vuaBao.has(chiTiet)) return false
   vuaBao.set(chiTiet, bay)
   if (e instanceof LoiApi) baoLoi(e, { id: `loi:${e.loi}` })
-  else thongBao(CAU_LOI_LA, 'error', 8, [], { id: 'loi_la', chep: [CAU_LOI_LA, chiTiet, e instanceof Error ? e.stack ?? '' : ''].join('\n').trim().slice(0, 4000) })
+  else thongBao(chu(CAU_LOI_LA), 'error', 8, [], { id: 'loi_la', chep: [chu(CAU_LOI_LA), chiTiet, e instanceof Error ? e.stack ?? '' : ''].join('\n').trim().slice(0, 4000) })
   return true
 }
 
