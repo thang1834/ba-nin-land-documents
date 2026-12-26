@@ -13,6 +13,7 @@ import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/component
 import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
+import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
@@ -408,6 +409,75 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'A worker is re-OCR-ing this whole session (Force re-run)',
       'This session is waiting for a worker to re-OCR it entirely (Force re-run)'])
     expect(nhanLyDoKhongXoaRs('lý do mới')).toBe('lý do mới')
+  })
+
+  it('chuỗi máy chủ màn Đổi tên theo mã GCN theo ngôn ngữ (#1046 đợt 76)', () => {
+    const tt: [string, string][] = [['chua_doc', 'Chưa đọc'], ['da_dung', 'Đã đúng tên'], ['chac', 'Chắc'],
+      ['can_kiem', 'Cần kiểm'], ['khong_ma', 'Chưa có mã'], ['sua_tay', 'Sửa tay'], ['ma_sai', 'Mã gõ sai dạng'],
+      ['trung', 'Trùng tên mới'], ['trung_chuyen', 'Trùng mã — chuyển vào _trung'], ['da_tach', 'Đã tách']]
+    const ghiChu = ['Chữ mờ, máy đọc không chắc', 'Model OCR đọc khác: CL 540198', 'Đã tách thành CI540241.pdf',
+      'Thư mục đã có file CI540241.pdf', 'Cùng mã với 1.pdf, 2.pdf', 'Cùng mã với 1.pdf — chuyển vào _trung',
+      'Mã gồm 1–2 chữ cái rồi 6 hoặc 8 chữ số, ví dụ CI 540241']
+    const tomTatKh = 'Sẽ đổi tên **3** file · tách **1** GCN ra file riêng (file gốc tách đủ mọi GCN thì chuyển vào thư mục _goc) · chuyển **2** file trùng mã vào thư mục _trung · 4 dòng Cần kiểm chưa tick · 5 chưa có mã · 1 mã gõ sai dạng · 2 trùng tên mới · 6 đã đúng tên · 7 GCN đã tách · 8 chưa đọc'
+    const tomTatDoc = '**Nhật ký đọc mã** — đã đọc **10/12** file · ra mã **9** (Chắc 7, Cần kiểm 2) · không ra mã **1** · tổng **5 phút 10 giây**, trung bình 2,5 giây/trang (124 trang) (2 file đọc trước đó chưa đo thời gian)'
+    const ketQuaDoc = ['File gộp 3 GCN — đọc ra mã 2 (chắc 1); mỗi GCN một dòng ở bảng dưới', 'Đã đổi tên theo mã CI 540241',
+      'Chắc', 'Cần kiểm: Chỉ một lần đọc ra mã', 'Chưa có mã: Không thấy bìa GCN ở trang nào của file']
+    const ketQuaDoi = ['Đã đổi', 'Đã tách ra file riêng', 'Trùng mã với CI540241.pdf — đã chuyển vào _trung',
+      'Không đổi: thư mục đã có file cùng tên', 'Không tách: file đang mở ở chương trình khác',
+      'Đã tách đủ 3 GCN — file gốc chuyển vào _goc', 'Đã tách đủ 3 GCN nhưng không chuyển được file gốc: máy không cho chuyển file']
+    const thanhCong = 'Đã đổi tên 3 file, tách 1 GCN ra file riêng (chuyển 1 file gốc đã tách đủ vào thư mục _goc), chuyển 2 file trùng mã vào thư mục _trung — nhật ký của lần này: nhat_ky_doi_ten_20261227_070000.xlsx.'
+    const canhBao = ['Không ghi được file nhật ký đọc mã vào thư mục này (thư mục / ổ đĩa không ghi được) — kết quả đọc vẫn được nhớ.',
+      'Model OCR không trả lời nên 2 file chưa được đối chiếu — các file đó chỉ có kết quả máy đọc; khi model OCR gọi lại được thì bấm Đọc mã để hỏi tiếp.',
+      'Máy không chạy được các luồng đọc song song nên phần còn lại đã đọc lần lượt từng file.',
+      'Đã đổi tên 3 file nhưng chưa ghi được bộ nhớ mã đã duyệt (lần đọc sau máy sẽ đề xuất lại mã máy đọc cho các file vừa đổi) và file nhật ký của lần này — thư mục / ổ đĩa không ghi được (đầy, chỉ đọc, file đang mở)']
+    const cauMay = 'Máy thợ: AMD Ryzen 9 · 8 nhân / 16 luồng CPU · RAM 32 GB (đang trống 12,5 GB) · đọc mã bằng **card màn hình (GPU, CUDA)**, CPU nhẹ. Gợi ý đọc **4** luồng song song, tối đa **8** (mỗi luồng đọc chiếm khoảng một nhân CPU và 1,5 GB RAM — máy cần làm việc khác thì giảm xuống, đọc chậm hơn). Đã đo trên máy thợ: 2 luồng 3,1 giây/trang (124 trang) · 4 luồng 2,5 giây/trang (124 trang). Gợi ý lấy mức nhanh nhất đã đo.'
+    expect(tt.map(([k, nhan]) => nhanTinhTrangDoiTen(k, nhan))).toEqual(tt.map(([, nhan]) => nhan))
+    expect(ghiChu.map(nhanGhiChuDoiTen)).toEqual(ghiChu)
+    expect(nhanTenDongDoiTen('001.pdf (trang 3–4)')).toBe('001.pdf (trang 3–4)')
+    expect(nhanTomTatKeHoachDoiTen(tomTatKh)).toBe(tomTatKh)
+    expect(nhanTomTatDocDoiTen(tomTatDoc)).toBe(tomTatDoc)
+    expect(ketQuaDoc.map(nhanKetQuaDocDoiTen)).toEqual(ketQuaDoc)
+    expect([nhanODocDoiTen('3 GCN'), nhanODocDoiTen('12 trang')]).toEqual(['3 GCN', '12 trang'])
+    expect(ketQuaDoi.map(nhanKetQuaDoiTen)).toEqual(ketQuaDoi)
+    expect(nhanThanhCongDoiTen(thanhCong)).toBe(thanhCong)
+    expect(nhanLoiSauViecDoiTen('Không đổi được 1.pdf → CI540241.pdf: không còn file này trong thư mục.'))
+      .toBe('Không đổi được 1.pdf → CI540241.pdf: không còn file này trong thư mục.')
+    expect(canhBao.map(nhanCanhBaoDoiTen)).toEqual(canhBao)
+    expect(nhanCauMayDoiTen(cauMay)).toBe(cauMay)
+    expect(nhanTinhTrangDoiTen('moi', 'Tình trạng mới')).toBe('Tình trạng mới')
+    expect(nhanGhiChuDoiTen('ghi chú mới')).toBe('ghi chú mới')
+    datNgonNgu('en')
+    expect(tt.map(([k, nhan]) => nhanTinhTrangDoiTen(k, nhan))).toEqual(['Not read yet', 'Already correctly named',
+      'Confident', 'Needs checking', 'No code yet', 'Edited manually', 'Code typed in the wrong format',
+      'Duplicate new name', 'Duplicate code — move into _trung', 'Already split'])
+    expect(ghiChu.map(nhanGhiChuDoiTen)).toEqual(['Blurry text, the machine is not confident',
+      'OCR model read a different code: CL 540198', 'Already split into CI540241.pdf',
+      'The folder already has file CI540241.pdf', 'Same code as 1.pdf, 2.pdf',
+      'Same code as 1.pdf — move into _trung', 'A code is 1–2 letters then 6 or 8 digits, e.g. CI 540241'])
+    expect(nhanTenDongDoiTen('001.pdf (trang 3–4)')).toBe('001.pdf (page 3–4)')
+    expect(nhanTomTatKeHoachDoiTen(tomTatKh)).toContain('Will rename **3** files')
+    expect(nhanTomTatKeHoachDoiTen(tomTatKh)).toContain('4 Needs checking rows not ticked')
+    expect(nhanTomTatDocDoiTen(tomTatDoc)).toContain('**Code-read log** — read **10/12** files')
+    expect(nhanTomTatDocDoiTen(tomTatDoc)).toContain('total **5 minutes 10 seconds**, average 2,5 seconds/page (124 pages)')
+    expect(ketQuaDoc.map(nhanKetQuaDocDoiTen)).toEqual([
+      'Merged file with 3 certificates — codes read for 2 (confident 1); one row per certificate in the table below',
+      'Already renamed by code CI 540241', 'Confident', 'Needs checking: Only one read produced a code',
+      'No code yet: No certificate cover found on any page of the file'])
+    expect([nhanODocDoiTen('3 GCN'), nhanODocDoiTen('12 trang')]).toEqual(['3 certificates', '12 pages'])
+    expect(ketQuaDoi.map(nhanKetQuaDoiTen)).toEqual(['Renamed', 'Split into a separate file',
+      'Same code as CI540241.pdf — moved into _trung', 'Not renamed: the folder already has a file with the same name',
+      'Not split: the file is open in another program', 'All 3 certificates split — original file moved into _goc',
+      'All 3 certificates split but the original file could not be moved: the machine would not move the file'])
+    expect(nhanNguonMaDoiTen('Máy đọc')).toBe('Machine read')
+    expect(nhanThanhCongDoiTen(thanhCong)).toContain('Renamed 3 files, split 1 certificates into separate files')
+    expect(nhanThanhCongDoiTen(thanhCong)).toContain('log for this run: nhat_ky_doi_ten_20261227_070000.xlsx.')
+    expect(nhanLoiSauViecDoiTen('Không đổi được 1.pdf → CI540241.pdf: không còn file này trong thư mục.'))
+      .toBe('Could not rename 1.pdf → CI540241.pdf: this file is no longer in the folder.')
+    expect(canhBao.map(nhanCanhBaoDoiTen)[3]).toContain('Renamed 3 files but could not write the approved-code memory')
+    expect(canhBao.map(nhanCanhBaoDoiTen)[3]).toContain('and the log file for this run')
+    expect(nhanCauMayDoiTen(cauMay)).toContain('Worker machine: AMD Ryzen 9 · 8 cores / 16 CPU threads')
+    expect(nhanCauMayDoiTen(cauMay)).toContain('2 threads 3,1 seconds/page (124 pages)')
+    expect(nhanGhiChuDoiTen('ghi chú mới')).toBe('ghi chú mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
