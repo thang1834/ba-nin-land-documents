@@ -2,7 +2,7 @@
 // Phần mở của thanh bên (ThanhBen.vue): logo → danh sách trang theo nhóm → vạch → dòng việc + nhắc Đọc bản đồ xong → Gmail + Đăng
 // xuất. Màn rộng nằm trong dải thanh bên (co-logo); màn hẹp (UX-6, 29/11/2026 — man-hep.ts) nằm trong ngăn trượt, logo ở tiêu đề
 // ngăn, mục trang cao 40 px cho dễ chạm (cham) và bấm một mục thì phát `chon` để ngăn đóng lại (kể cả bấm trang đang mở).
-import type { Trang } from '../../api/trang-thai'
+import { tenNhomTrang, tenTrang, type Trang } from '../../api/trang-thai'
 import type { NhacMuc } from '../../api/viec-ton'
 import { bieuTuong } from '../../bieu-tuong'
 import HuyHieuMuc from './HuyHieuMuc.vue'
@@ -24,10 +24,10 @@ const LOGO = 'favicon.svg'
     </div>
     <nav v-if="!motTrang">
       <div v-for="n in nhom" :key="n.ten">
-        <div class="gtdd-tb__nhom">{{ n.ten }}</div>
+        <div class="gtdd-tb__nhom">{{ tenNhomTrang(n.trang[0]!) }}</div>
         <RouterLink v-for="t in n.trang" :key="t.ma" :to="t.duong_dan" class="gtdd-tb__muc" exact-active-class="dang-mo" @click="emit('chon')">
           <UIcon :name="bieuTuong(t.bieu_tuong)" class="size-[var(--gtdd-khoang-18)]" />
-          <span>{{ t.tieu_de }}</span>
+          <span>{{ tenTrang(t) }}</span>
           <HuyHieuMuc roi :nhac="nhac[t.ma]" />
         </RouterLink>
       </div>

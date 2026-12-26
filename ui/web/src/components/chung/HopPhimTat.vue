@@ -6,7 +6,7 @@
 import { computed, ref, watch } from 'vue'
 import { PHIM_CHUNG, phimTrang, type PhimTrang } from '../../api/phim-trang'
 import { CHU_TRANG, hienPhim } from '../../api/bang-phim'
-import type { Trang } from '../../api/trang-thai'
+import { tenTrang as tenTrangTheoNgonNgu, type Trang} from '../../api/trang-thai'
 import { chu } from '../../ngon-ngu'
 
 const mo = defineModel<boolean>('mo', { default: false })
@@ -20,7 +20,7 @@ const nhomTrang = computed(() => {
   }
   return [...out]
 })
-const nhayTrang = computed(() => props.dsTrang.filter(t => CHU_TRANG[t.ma]).map(t => ({ nhan: t.tieu_de, chu: CHU_TRANG[t.ma]! })))
+const nhayTrang = computed(() => props.dsTrang.filter(t => CHU_TRANG[t.ma]).map(t => ({ nhan: tenTrangTheoNgonNgu(t), chu: CHU_TRANG[t.ma]! })))
 const phimChung = computed(() => PHIM_CHUNG.value)
 const tabs = computed(() => [{ label: chu('chung.chung'), value: 'chung' }, ...nhomTrang.value.map(([ten]) => ({ label: ten, value: ten }))])
 const tab = ref('chung')

@@ -5,9 +5,10 @@
 // (webview): ẩn công tắc, không báo lỗi gì.
 import { reactive } from 'vue'
 import type { TrangThaiViec } from './viec'
+import { chu, type KhoaChu } from '../ngon-ngu'
 
 export const KHOA_BAO_KHI_XONG = 'banin_bao_khi_xong'
-const KET_QUA = { xong: 'đã xong', loi: 'lỗi', dung: 'đã dừng' } as const
+const KET_QUA: Record<string, KhoaChu> = { xong: 'bht.da_xong', loi: 'bht.loi', dung: 'bv.da_dung' }
 
 type Lop = typeof Notification
 const lop = (): Lop | null => (typeof Notification === 'undefined' ? null : Notification)
@@ -51,7 +52,7 @@ export async function datBaoKhiXong(bat: boolean) {
 export function cauBaoHeThong(tt: TrangThaiViec): string {
   if (tt.dang_chay || !tt.ket_qua || !tt.nhan) return ''
   const nhan = tt.loai.startsWith('doi_ten') ? tt.nhan.split(' — ')[0]! : tt.nhan     // Đổi tên: bỏ đường dẫn thư mục
-  return `${nhan} ${KET_QUA[tt.ket_qua]}`
+  return `${nhan} ${chu(KET_QUA[tt.ket_qua]!)}`
 }
 
 /** Gọi khi một việc của chính người này vừa kết thúc (thanh bên): tab đang ẩn + đã bật → thông báo của trình duyệt. Trả true khi đã báo. */
