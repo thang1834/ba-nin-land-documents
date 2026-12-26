@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 28 (#1046, 26/12/2026): khung xem
+  ảnh dùng chung (`ImageViewer.vue`) sang 21
+  khóa `anh.*` vi/en mới (loại trang/số trang,
+  trang trước/sau, xoay, theo ô, văn bản OCR,
+  toàn màn hình, lỗi tải ảnh/chép, bảng thông
+  tin Excel), tiếng Việt nguyên văn. Nhãn
+  trang và nội dung `loc`/văn bản máy chủ giữ
+  nguyên.
 - Token đợt 30 (#1049, 26/12/2026): phông/kích thước
   canvas nhãn bản đồ và đo chữ cột lưới thành hằng số
   JS đúng giá trị cũ (canvas không đọc `var()` CSS);
