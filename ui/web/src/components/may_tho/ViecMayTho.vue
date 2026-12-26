@@ -15,6 +15,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { theoDoiHangViec } from '../../api/hang-viec'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import LogView from '../chung/LogView.vue'
@@ -23,7 +24,9 @@ import { cauTrangThai, coNhatKy, dangMo, huyViec, luuNhatKy, moTa, type ViecTho 
 import { useNhatKyViec } from './nhat-ky-viec'
 
 const props = withDefaults(defineProps<{ diaBanId: number; loai: string[]; lanNap?: number; tieuDe?: string; trong?: string }>(),
-  { lanNap: 0, tieuDe: 'Việc ở máy thợ', trong: 'Chưa có việc nào — xếp việc ở trên, máy thợ đang chạy sẽ nhận.' })
+  { lanNap: 0 })
+const tieuDe = computed(() => props.tieuDe ?? chu('vmt.tieu_de'))
+const trong = computed(() => props.trong ?? chu('vmt.trong'))
 const emit = defineEmits<{ xong: [v: ViecTho]; ds: [ds: ViecTho[]] }>()
 
 const ds = ref<ViecTho[]>([])
@@ -61,7 +64,7 @@ watch(() => props.diaBanId, (id, cu) => {
   theo = theoDoiHangViec(id, {
     gioiHan: GIOI_HAN, nhan,
     loi: e => {
-      loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách việc.'
+      loi.value = e instanceof LoiApi ? e.loi : chu('vmt.loi_doc_ds')
       dangTai.value = false
     },
   })
@@ -72,24 +75,22 @@ onBeforeUnmount(() => theo?.dung())
 
 const huy = useHanhDong(async (v: ViecTho) => {
   await huyViec(v.id)
-  thongBao('Đã hủy việc')
+  thongBao(chu('vmt.da_huy_viec'))
   await nap()
 })
 
 const mau = (v: ViecTho) => (v.trang_thai === 'xong' ? (v.ket_qua?.canh_bao ? 'text-[var(--ui-warning)]' : 'text-[var(--ui-success)]')
   : v.trang_thai === 'loi' || v.qua_han ? 'text-[var(--ui-error)]' : v.trang_thai === 'huy' ? 'text-[var(--gtdd-chu-phu)]' : '')
-const COT: Cot<ViecTho>[] = [
-  { khoa: 'mo_ta', nhan: 'Việc', giaTri: moTa, lop: 'whitespace-normal' },
-  { khoa: 'trang_thai', nhan: 'Trạng thái', giaTri: cauTrangThai, lop: 'whitespace-normal' },
-  { khoa: 'tao_luc', nhan: 'Xếp lúc', giaTri: v => (v.tao_luc ? gioMay(v.tao_luc) : '') },
+const COT = computed<Cot<ViecTho>[]>(() => [
+  { khoa: 'mo_ta', nhan: chu('vmt.cot_viec'), giaTri: moTa, lop: 'whitespace-normal' },
+  { khoa: 'trang_thai', nhan: chu('vmt.cot_trang_thai'), giaTri: cauTrangThai, lop: 'whitespace-normal' },
+  { khoa: 'tao_luc', nhan: chu('vmt.cot_xep_luc'), giaTri: v => (v.tao_luc ? gioMay(v.tao_luc) : '') },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
-]
+])
 
 // ---------------------------------------------------------------- nhật ký (chạy trực tiếp / cuối)
 const { nk, trangThai: nkTrangThai, loi: nkLoi } = useNhatKyViec(() => nhatKy.value)
-const trongNhatKy = computed(() => (nhatKy.value && dangMo(nhatKy.value)
-  ? 'Chưa có nhật ký — máy đang làm gửi dần vài giây một lần khi script in ra (máy thợ bản cũ chỉ gửi nhật ký khi việc xong).'
-  : 'Việc này không để lại nhật ký.'))
+const trongNhatKy = computed(() => chu(nhatKy.value && dangMo(nhatKy.value) ? 'vmt.nk_trong_dang_mo' : 'vmt.nk_trong'))
 </script>
 
 <template>
@@ -97,10 +98,10 @@ const trongNhatKy = computed(() => (nhatKy.value && dangMo(nhatKy.value)
     <div class="flex items-center justify-between gap-2">
       <p class="text-sm font-medium">{{ tieuDe }}</p>
       <div class="flex items-center gap-3">
-        <UTooltip v-if="baoKhiXong.coThe" text="Trình duyệt báo khi việc của bạn xong hoặc lỗi lúc bạn ở tab khác">
-          <USwitch :model-value="baoKhiXong.bat" label="Báo khi xong" size="xs" @update:model-value="datBaoKhiXong" />
+        <UTooltip v-if="baoKhiXong.coThe" :text="chu('vmt.bao_khi_xong_goi_y')">
+          <USwitch :model-value="baoKhiXong.bat" :label="chu('vmt.bao_khi_xong')" size="xs" @update:model-value="datBaoKhiXong" />
         </UTooltip>
-        <UButton label="Đọc lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="xs" @click="nap()" />
+        <UButton :label="chu('vmt.doc_lai')" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="xs" @click="nap()" />
       </div>
     </div>
     <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
@@ -113,17 +114,17 @@ const trongNhatKy = computed(() => (nhatKy.value && dangMo(nhatKy.value)
       </template>
       <template #o-thao_tac="{ dong }">
         <div class="flex justify-end gap-1 whitespace-nowrap">
-          <UButton v-if="coNhatKy(dong)" label="Nhật ký" color="neutral" variant="ghost"
-                   size="xs" :aria-label="`Nhật ký ${moTa(dong)}`" @click="nhatKy = dong" />
-          <UButton v-if="dangMo(dong)" label="Hủy" :icon="bieuTuong('stop_circle')" color="neutral" variant="outline" size="xs"
-                   :loading="huy.dang.value" :aria-label="`${moTa(dong)} — hủy việc`" @click="huy.chay(dong)" />
+          <UButton v-if="coNhatKy(dong)" :label="chu('vmt.nhat_ky')" color="neutral" variant="ghost"
+                   size="xs" :aria-label="chu('vmt.nhat_ky_aria', { ten: moTa(dong) })" @click="nhatKy = dong" />
+          <UButton v-if="dangMo(dong)" :label="chu('vmt.huy')" :icon="bieuTuong('stop_circle')" color="neutral" variant="outline" size="xs"
+                   :loading="huy.dang.value" :aria-label="chu('vmt.huy_aria', { ten: moTa(dong) })" @click="huy.chay(dong)" />
         </div>
       </template>
     </BangDuLieu>
     <UModal v-model:open="moNhatKy" :title="nhatKy ? moTa(nhatKy) : ''" :description="nhatKy ? cauTrangThai(nhatKy) : ''" :ui="{ content: 'max-w-4xl' }">
       <template #body>
         <div class="flex flex-col gap-2">
-          <p v-if="nkTrangThai" class="text-sm text-[var(--gtdd-chu-phu)]">{{ nkTrangThai }} — nhật ký tự cập nhật.</p>
+          <p v-if="nkTrangThai" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('vmt.nk_tu_cap_nhat', { trang_thai: nkTrangThai }) }}</p>
           <UAlert v-if="nkLoi" color="error" variant="subtle" :description="nkLoi" />
           <LogView :dong="nk.dong" :cao="520" :cho-tai="nk.dong.length > 0" :trong="trongNhatKy"
                    :tai-ve="() => luuNhatKy(nk.dong, `viec_${nhatKy?.id ?? ''}.txt`)" />
