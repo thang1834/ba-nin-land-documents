@@ -117,7 +117,7 @@ defineExpose({ goc, thu, datThu })
 .dl-so { min-width: var(--gtdd-so-ngay-rong-toi-thieu); padding: var(--gtdd-khoang-1) var(--gtdd-khoang-6); border-radius: var(--gtdd-bo-goc-vien); background: var(--gtdd-chinh); color: var(--gtdd-nen); font-size: var(--gtdd-co-chu-12); text-align: center;
   font-variant-numeric: tabular-nums; }
 .dl-muc { margin: var(--gtdd-khoang-6) 0 0 var(--gtdd-khoang-8); font-size: var(--gtdd-co-chu-12); font-weight: var(--gtdd-dam-600); color: var(--gtdd-chu-phu); }
-.dl-ngay-chon { display: flex; flex: none; align-items: center; gap: var(--gtdd-khoang-8); }
+.dl-ngay-chon { display: flex; flex: var(--gtdd-khong-gian); align-items: center; gap: var(--gtdd-khoang-8); }
 .dl-ds { flex: var(--gtdd-gian-day); min-height: 0; overflow-y: auto; }
 .dl-trong-chu { padding: var(--gtdd-khoang-10) var(--gtdd-khoang-8); font-size: var(--gtdd-co-chu-13); line-height: var(--gtdd-dong-1-4); color: var(--gtdd-chu-phu); }
 .dl-hang { display: flex; gap: var(--gtdd-khoang-4); padding-right: var(--gtdd-khoang-4); border-radius: var(--gtdd-bo-goc); }
@@ -130,7 +130,7 @@ defineExpose({ goc, thu, datThu })
 .dl-mo span { color: var(--gtdd-bieu-tuong); font-variant-numeric: tabular-nums; }
 .dl-mo .dl-ten { display: flex; align-items: baseline; gap: var(--gtdd-khoang-8); color: inherit; }
 .dl-ten strong { flex: var(--gtdd-gian-day); min-width: 0; }
-.dl-ten small { flex: none; }
+.dl-ten small { flex: var(--gtdd-khong-gian); }
 .dl-ten .dl-loai { padding: 0 var(--gtdd-khoang-6); border: var(--gtdd-khoang-1) solid var(--gtdd-vien-ro); border-radius: var(--gtdd-bo-goc-vien); font-size: var(--gtdd-co-chu-12); color: var(--gtdd-bieu-tuong); }
 .dl-mo small { font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); }
 .dl-khop em { font-style: normal; font-variant-numeric: tabular-nums; }
@@ -138,7 +138,7 @@ defineExpose({ goc, thu, datThu })
 .dl-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gtdd-khoang-2) var(--gtdd-khoang-8); min-height: var(--gtdd-dong-ngay-cao-toi-thieu); padding: var(--gtdd-khoang-4) var(--gtdd-khoang-8);
   border-top: var(--gtdd-khoang-1) solid var(--gtdd-thanh-ben-vien); font-size: var(--gtdd-co-chu-13); }
 @media (max-width: 859px) {
-  .dl-cot { flex: none; height: var(--gtdd-khoang-300); }
+  .dl-cot { flex: var(--gtdd-khong-gian); height: var(--gtdd-khoang-300); }
   .dl-cot.thu { height: var(--gtdd-khoang-44); }
   .dl-khe { display: none; }
   .dl-ray { flex-direction: row; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-8); }

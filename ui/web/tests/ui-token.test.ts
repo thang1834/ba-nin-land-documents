@@ -1768,3 +1768,46 @@ describe('flex/span lưới/lọc/nét đứt theo token (#1049 đợt 34)', () 
     }
   })
 })
+
+// Flex none, flex kèm token bề rộng 56, flex-shrink 0 và opacity 0/1
+// còn lại sang token đúng giá trị cũ; flex kèm biến cục bộ --dl-rong
+// (CotTheoNgay) và lớp Tailwind flex-*/opacity-* giữ nguyên.
+describe('flex none/co + độ mờ biên theo token (#1049 đợt 35)', () => {
+  it('token đợt 35 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khong-gian': 'none',
+      '--gtdd-gian-56': '1 1 var(--gtdd-khoang-56)',
+      '--gtdd-khong-co': '0',
+      '--gtdd-do-mo-0': '0', '--gtdd-do-mo-100': '1',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn flex none/co/opacity biên literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    // flex 0 0 var(--dl-rong…) biến cục bộ giữ nguyên.
+    expect(sach).not.toMatch(/(?<![-\w])flex:\s*(?:none|auto)\b/)
+    expect(sach).not.toMatch(/(?<![-\w])flex:\s*1 1 var\(--gtdd-khoang-56\)/)
+    expect(sach).not.toMatch(/flex-shrink:\s*\d/)
+    expect(sach).not.toMatch(/opacity:\s*[01];/)
+    const choDung: Record<string, number> = {
+      'khong-gian': 13, 'gian-56': 1, 'khong-co': 1,
+      'do-mo-0': 2, 'do-mo-100': 2,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
