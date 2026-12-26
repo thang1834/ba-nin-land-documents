@@ -25,6 +25,15 @@ export interface NhapForm { o: Record<string, string>; tt: string; gc: string }
 const KHOA_TT_RS: Record<string, KhoaChu> = { [CHUA]: 'rsfd.tt_chua', [DA]: 'rsfd.tt_da', [LOAI]: 'rsfd.tt_loai' }
 export const nhanTrangThaiRs = (v: string): string => (KHOA_TT_RS[v] ? chu(KHOA_TT_RS[v]) : v)
 
+
+// Tên cột máy chủ trả (scripts/ocr/review.py DATA_COLUMNS) hiện theo ngôn ngữ (#1046 đợt 74): nhãn form một dòng +
+// tiêu đề lưới Bảng; chữ cột giữ nguyên, tên lạ (máy chủ thêm cột) hiện nguyên văn. Vài dạng ngắn cũ dùng lại khóa.
+const KHOA_TEN_COT: Record<string, KhoaChu> = {
+  'Số phát hành GCN': 'rsfd.cot_c', 'Ngày cấp GCN': 'rsfd.cot_d', 'Số vào sổ GCN': 'rsfd.cot_e', 'Họ và tên': 'rsfd.cot_h', 'Số định danh / CCCD': 'rsfd.cot_i', 'Ngày sinh': 'rsfd.cot_j', 'Giới tính': 'rsfd.cot_k', 'Địa chỉ thường trú': 'rsfd.cot_l', 'Pháp nhân trên GCN': 'rsfd.cot_m', 'Vai trò pháp nhân': 'rsfd.cot_n', 'Tên người SD hiện tại': 'rsfd.cot_o', 'CCCD người SD hiện tại': 'rsfd.cot_p', 'Địa chỉ người SD hiện tại (2 cấp)': 'rsfd.cot_q', 'Lý do thay đổi': 'rsfd.cot_r', 'Số tờ ghi trên GCN': 'rsfd.cot_t', 'Số thửa ghi trên GCN': 'rsfd.cot_u', 'Số tờ BĐĐC': 'rsfd.cot_v', 'Số thửa BĐĐC': 'rsfd.cot_w', 'Địa chỉ thửa đất': 'rsfd.cot_x', 'Loại đất 1': 'rsfd.cot_z', 'Diện tích 1': 'rsfd.cot_aa', 'Nguồn gốc 1': 'rsfd.cot_ab', 'Loại đất 2': 'rsfd.cot_ae', 'Diện tích 2': 'rsfd.cot_af', 'Nguồn gốc 2': 'rsfd.cot_ag', 'Loại đất 3': 'rsfd.cot_aj', 'Diện tích 3': 'rsfd.cot_ak', 'Nguồn gốc 3': 'rsfd.cot_al', 'Phân loại thửa đất': 'rsfd.cot_ay', 'Số CMND trên GCN': 'rsfd.cot_az',
+  'Họ tên': 'rsfd.cot_h', 'Địa chỉ thửa': 'rsfd.cot_x', 'Mã': 'rsfd.cot_c', 'Tờ': 'rsfd.cot_t', 'Thửa': 'rsfd.cot_u',
+}
+export const nhanTenCotRs = (v: string): string => (KHOA_TEN_COT[v] ? chu(KHOA_TEN_COT[v]) : v)
+
 /** Trạng thái hiển thị: ngoài danh mục (gõ tay trong Excel) coi là Chưa kiểm (05 mục 9 "Khác"). */
 export function ttHien(s: string): string {
   return (TRANG_THAI as readonly string[]).includes(s) ? s : CHUA

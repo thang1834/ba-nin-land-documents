@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 74 (#1046, 27/12/2026): tên cột Rà soát OCR
+  máy chủ trả (30 cột dữ liệu) sang theo ngôn ngữ ở nhãn
+  form một dòng + tiêu đề lưới Bảng, gồm gợi ý cột thửa
+  (30 khóa vi/en mới, dạng ngắn cũ dùng lại khóa). Chữ
+  cột và giá trị ô giữ nguyên, tên cột lạ hiện nguyên
+  văn. #1046 giữ mở.
 - Token đợt 67 (#1049, 27/12/2026): giá trị thân
   `@keyframes` còn lại — spin/pulse/ping/bounce trong
   `main.css` còn góc quay 360deg, độ mờ 0.5, tỉ lệ phóng 2,
