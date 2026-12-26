@@ -18,6 +18,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { hienPhim, PHIM_KHUNG_ANH } from '../../api/bang-phim'
 import { thongBao } from '../../api/thong-bao'
+import { chu } from '../../ngon-ngu'
 
 /** Mục bảng Văn bản (core/loc_thong_tin.loc): ['o', cột, nhãn, giá trị, sao (1 = đọc lại dòng viết tay, 2 = câu biến động)] ·
  *  ['b', [[nhãn ô, giá trị]…]] một dòng bảng nhiều thửa · ['k', nhãn, giá trị] dòng không nhận ra nhãn. */
@@ -31,7 +32,7 @@ const props = withDefaults(defineProps<{ trang: TrangAnh[]; idDong: string; khoa
   { viTri: () => ({}), loi: '', chiSo: undefined, kieuXoay: 'xem', coVanBan: true, idHoSo: '' })
 const emit = defineEmits<{ trang: [number]; xoay: [] }>()
 
-const TEN: Record<string, string> = { gcn: 'GCN', gt: 'GT (thẻ)' }
+const TEN = computed<Record<string, string>>(() => ({ gcn: 'GCN', gt: chu('anh.gt_the') }))
 const GOI_Y = { portal: false, ui: { content: 'z-10' } } as const        // UTooltip của thanh công cụ (vẽ trong khung — xem template)
 const goc = ref<HTMLDivElement | null>(null)
 const san = ref<HTMLDivElement | null>(null)
@@ -86,7 +87,7 @@ watch(() => trangHien.value?.url, url => {
   im.onload = () => { anhHong.value = { ...anhHong.value, [url]: false } }
   im.src = url
 }, { immediate: true })
-const loiTrang = computed(() => trangHien.value?.loi || (trangHien.value && anhHong.value[trangHien.value.url] ? `Không tải được ảnh trang ${trangHien.value.label} — bấm ↻ Đọc lại.` : ''))
+const loiTrang = computed(() => trangHien.value?.loi || (trangHien.value && anhHong.value[trangHien.value.url] ? chu('anh.khong_tai_duoc', { nhan: trangHien.value.label }) : ''))
 const goc90 = computed(() => (trangHien.value ? (xoay.value[trangHien.value.k] || 0) % 180 !== 0 : false))
 const coLai = computed(() => {
   const p = trangHien.value
@@ -177,7 +178,7 @@ const hanhDong: Record<string, () => void> = {
   },
   fs: () => {
     if (document.fullscreenElement) void document.exitFullscreen()
-    else goc.value?.requestFullscreen().catch(() => thongBao('Trình duyệt chặn toàn màn hình — bấm F11.', 'warning'))
+    else goc.value?.requestFullscreen().catch(() => thongBao(chu('anh.chan_toan_man'), 'warning'))
   },
 }
 function bam(a: string) {
@@ -295,7 +296,7 @@ const dauHien = computed(() => {
 const doanVanBan = computed(() => {
   const p = trangHien.value
   if (!p) return [] as { chu: string; to?: boolean }[]
-  const t = p.text || '(không có text)'
+  const t = p.text || chu('anh.khong_co_text')
   const d = dau.value
   if (d && d.k === p.k && d.dong) {
     const vt = t.indexOf(d.dong)
@@ -310,7 +311,7 @@ function chep(v: string, khoaMuc: string) {
   // 19/11/2026 người dùng ("tắt bớt toast không cần thiết"): chép được thì chỉ nháy xanh mục, không báo nổi; chỉ báo khi không chép được
   const bao = (ok: boolean) => {
     if (ok) { daChep.value = khoaMuc; setTimeout(() => { if (daChep.value === khoaMuc) daChep.value = '' }, 700) }
-    else thongBao(`Trình duyệt không cho chép — chữ là: ${v}`, 'warning', 4)
+    else thongBao(chu('anh.khong_chep_duoc', { chu: v }), 'warning', 4)
   }
   if (!navigator.clipboard?.writeText) { bao(false); return }
   navigator.clipboard.writeText(v).then(() => bao(true), () => bao(false))
@@ -341,35 +342,35 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
       <!-- 28/11/2026: nút UButton + gợi ý UTooltip (kèm phím UKbd) thay <button title>; gợi ý vẽ trong khung (:portal="false") để vẫn
            hiện khi khung đang toàn màn hình (requestFullscreen chỉ hiện phần tử con của khung), z-10 để nằm trên vùng ảnh -->
       <span class="flex gap-0.5">
-        <UTooltip v-for="x in loai" :key="x.k" :text="`Xem ${TEN[x.k] ?? x.k}`" v-bind="GOI_Y">
+        <UTooltip v-for="x in loai" :key="x.k" :text="chu('anh.xem_loai', { loai: TEN[x.k] ?? x.k })" v-bind="GOI_Y">
           <UButton class="loai" :class="{ on: trangHien?.kind === x.k }" size="xs" color="neutral" variant="solid"
-                   @click="sangLoai(x.k)">{{ TEN[x.k] ?? x.k.toUpperCase() }} · {{ x.n }} trang</UButton>
+                   @click="sangLoai(x.k)">{{ TEN[x.k] ?? x.k.toUpperCase() }} · {{ chu('anh.so_trang', { so: x.n }) }}</UButton>
         </UTooltip>
       </span>
-      <UTooltip text="Trang trước" :kbds="PHIM_KHUNG_ANH.lat.slice(0, 1)" v-bind="GOI_Y">
-        <UButton size="xs" color="neutral" variant="solid" aria-label="Trang trước" @click="bam('prev')">◀</UButton>
+      <UTooltip :text="chu('anh.trang_truoc')" :kbds="PHIM_KHUNG_ANH.lat.slice(0, 1)" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" :aria-label="chu('anh.trang_truoc')" @click="bam('prev')">◀</UButton>
       </UTooltip>
       <span class="nhan" :class="{ gt: trangHien?.kind === 'gt' }">{{ trangHien?.label }}</span>
-      <UTooltip text="Trang sau" :kbds="PHIM_KHUNG_ANH.lat.slice(1)" v-bind="GOI_Y">
-        <UButton size="xs" color="neutral" variant="solid" aria-label="Trang sau" @click="bam('next')">▶</UButton>
+      <UTooltip :text="chu('anh.trang_sau')" :kbds="PHIM_KHUNG_ANH.lat.slice(1)" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" :aria-label="chu('anh.trang_sau')" @click="bam('next')">▶</UButton>
       </UTooltip>
-      <UTooltip v-if="kieuXoay !== 'tat'" text="Xoay 90°" :kbds="hienPhim(PHIM_KHUNG_ANH.xoay)" v-bind="GOI_Y">
-        <UButton size="xs" color="neutral" variant="solid" aria-label="Xoay 90°" @click="bam('rot')">⟳</UButton>
+      <UTooltip v-if="kieuXoay !== 'tat'" :text="chu('anh.xoay_90')" :kbds="hienPhim(PHIM_KHUNG_ANH.xoay)" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" :aria-label="chu('anh.xoay_90')" @click="bam('rot')">⟳</UButton>
       </UTooltip>
-      <UTooltip v-if="coVanBan" :text="theoO ? 'Theo ô: đang bật — bấm một ô thì ảnh tới chỗ ghi ô đó. Bấm để tắt.' : 'Theo ô: đang tắt — bấm để bật'"
+      <UTooltip v-if="coVanBan" :text="theoO ? chu('anh.theo_o_bat_mo_ta') : chu('anh.theo_o_tat_mo_ta')"
                 v-bind="GOI_Y">
-        <UButton :class="{ on: theoO }" size="xs" color="neutral" variant="solid" :aria-label="theoO ? 'Theo ô: đang bật' : 'Theo ô: đang tắt'"
+        <UButton :class="{ on: theoO }" size="xs" color="neutral" variant="solid" :aria-label="theoO ? chu('anh.theo_o_bat') : chu('anh.theo_o_tat')"
                  @click="bam('theo')">📍</UButton>
       </UTooltip>
-      <UTooltip v-if="coVanBan" text="Văn bản OCR" :kbds="hienPhim(PHIM_KHUNG_ANH.van_ban)" v-bind="GOI_Y">
-        <UButton size="xs" color="neutral" variant="solid" @click="bam('txt')">Văn bản</UButton>
+      <UTooltip v-if="coVanBan" :text="chu('anh.van_ban_ocr')" :kbds="hienPhim(PHIM_KHUNG_ANH.van_ban)" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" @click="bam('txt')">{{ chu('anh.van_ban') }}</UButton>
       </UTooltip>
-      <UTooltip v-if="toanManDuoc" text="Toàn màn hình" :kbds="hienPhim(PHIM_KHUNG_ANH.toan_man)" v-bind="GOI_Y">
-        <UButton size="xs" color="neutral" variant="solid" aria-label="Toàn màn hình" @click="bam('fs')">⛶</UButton>
+      <UTooltip v-if="toanManDuoc" :text="chu('anh.toan_man')" :kbds="hienPhim(PHIM_KHUNG_ANH.toan_man)" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" :aria-label="chu('anh.toan_man')" @click="bam('fs')">⛶</UButton>
       </UTooltip>
     </div>
     <div v-if="loi" class="gtdd-anh__trong loi">{{ loi }}</div>
-    <div v-else-if="!trang.length" class="gtdd-anh__trong">Không có ảnh trang.</div>
+    <div v-else-if="!trang.length" class="gtdd-anh__trong">{{ chu('anh.khong_co_anh') }}</div>
     <div v-show="trang.length && !loi" ref="san" class="gtdd-anh__san" :class="{ keo: dangKeo }" @wheel="lan" @pointerdown="xuong" @mousedown="giuO"
          @pointermove="di" @pointerup="len" @pointercancel="len" @dblclick="dup">
       <div v-if="trangHien" class="hop" :style="{ width: `${coLai[0]}px`, height: `${coLai[1]}px`, transform: `translate(${tx}px,${ty}px) scale(${s})` }">
@@ -381,7 +382,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
       </div>
       <div v-if="loiTrang" class="loi-trang">{{ loiTrang }}</div>
       <div v-if="moVanBan && trangHien?.loc" ref="vanBan" class="van-ban vb-gon">
-        <div class="vb-dau">Thông tin đưa vào Excel — bấm một dòng để chép</div>
+        <div class="vb-dau">{{ chu('anh.thong_tin_excel') }}</div>
         <template v-for="(x, j) in trangHien.loc" :key="j">
           <div v-if="x[0] === 'o'" class="vb-dong" :class="{ 'vb-bd': x[4] === 2, 'vb-to': !!x[1] && x[1] === cotDau, 'vb-chep': daChep === `${j}` }"
                @click="chep(x[3], `${j}`)">
@@ -396,9 +397,9 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
             <span v-if="x[1]" class="vb-nhan">{{ x[1] }}</span><span class="vb-gt">{{ x[2] }}</span>
           </div>
         </template>
-        <div v-if="!trangHien.loc.length" class="vb-dau">(trang này không có thông tin nào đưa được vào Excel)</div>
+        <div v-if="!trangHien.loc.length" class="vb-dau">{{ chu('anh.khong_thong_tin_excel') }}</div>
       </div>
-      <pre v-else-if="moVanBan" ref="vanBan" class="van-ban"><template v-if="trangHien?.text_focus"><b>★ Đọc lại dòng viết tay:</b>
+      <pre v-else-if="moVanBan" ref="vanBan" class="van-ban"><template v-if="trangHien?.text_focus"><b>{{ chu('anh.doc_lai_viet_tay') }}</b>
 {{ trangHien.text_focus }}
 
 </template><template v-for="(d, j) in doanVanBan" :key="j"><mark v-if="d.to">{{ d.chu }}</mark><template v-else>{{ d.chu }}</template></template></pre>
