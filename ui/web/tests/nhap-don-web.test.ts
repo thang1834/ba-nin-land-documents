@@ -4,7 +4,7 @@
 import { effectScope, type EffectScope } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LoiApi } from '../src/api/client'
-import { CHI_TRONG_APP } from '../src/api/web'
+import { chu } from '../src/ngon-ngu'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import { datPhienWeb } from '../src/api/web'
 import {
@@ -85,7 +85,7 @@ describe('Nhập đơn trên bản web', () => {
     expect(await g.get('/api/nhap-don/dien-thoai/phien', { id: '12' })).toEqual({ id: '12', rev: 1 })
     expect(goi.map(x => `${x.method} ${x.duong}`)).toEqual(['POST /api/v1/dia-ban/7/nhap-don/thua', 'POST /api/v1/dia-ban/7/nhap-don/phien',
       'GET /api/v1/dia-ban/7/nhap-don/phien?id=12'])
-    await expect(g.post('/api/nhap-don/da-luu/xoa', { id: 'x' })).rejects.toMatchObject({ ma: 'chi_trong_app', loi: CHI_TRONG_APP })
+    await expect(g.post('/api/nhap-don/da-luu/xoa', { id: 'x' })).rejects.toMatchObject({ ma: 'chi_trong_app', loi: chu('loi.chi_trong_app') })
     await expect(g.get('/api/nhap-don/da-luu')).rejects.toBeInstanceOf(LoiApi)
     await expect(goiWeb(() => null, () => '').get('/api/nhap-don/mac-dinh')).rejects.toMatchObject({ ma: 'chua_dia_ban' })
     expect(goi).toHaveLength(3)

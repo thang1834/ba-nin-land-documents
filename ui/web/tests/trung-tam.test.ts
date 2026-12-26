@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LoiApi } from '../src/api/client'
-import { _datMoiTruong, CHUA_DANG_NHAP, layPhien, MAT_KET_NOI, trungTam } from '../src/api/trung-tam'
+import { _datMoiTruong, layPhien, trungTam } from '../src/api/trung-tam'
+import { chu } from '../src/ngon-ngu'
 import { CAU_CHUA_CO_PHIEN, CHE_DO_TRUNG_TAM, SO_ANH_NHO, taoNguonTrungTam, type Bang } from '../src/components/ra_soat_ocr/nguon'
 import type { DongRs } from '../src/components/ra_soat_ocr/ra-soat'
 
@@ -48,7 +49,7 @@ describe('lớp gọi máy chủ trung tâm', () => {
       expect(await layPhien()).toBeNull()
       const e = await trungTam.get('/api/v1/toi').catch(x => x) as LoiApi
       expect(e).toBeInstanceOf(LoiApi)
-      expect([e.status, e.ma, e.loi]).toEqual([401, 'chua_dang_nhap', CHUA_DANG_NHAP])
+      expect([e.status, e.ma, e.loi]).toEqual([401, 'chua_dang_nhap', chu('loi.chua_dang_nhap_app')])
       expect(goi).toEqual([])
     }
   })
@@ -64,12 +65,12 @@ describe('lớp gọi máy chủ trung tâm', () => {
     expect(xd.loi).toContain('vừa được người khác sửa')
     expect(xd.than.hien_tai).toEqual({ id: 7, phien_ban: 3 })
     const het = await trungTam.get('/api/v1/toi').catch(x => x) as LoiApi
-    expect([het.status, het.loi]).toEqual([401, CHUA_DANG_NHAP])
+    expect([het.status, het.loi]).toEqual([401, chu('loi.chua_dang_nhap_app')])
     await trungTam.get('/api/v1/toi').catch(() => null)
     expect(lan).toBe(2)                                                         // sau 401 đã hỏi lại app
     _datMoiTruong(async () => { throw new TypeError('Failed to fetch') }, async () => PHIEN)
     const mat = await trungTam.get('/api/v1/dia-ban').catch(x => x) as LoiApi
-    expect([mat.status, mat.ma, mat.loi]).toEqual([0, 'mat_ket_noi_trung_tam', MAT_KET_NOI])
+    expect([mat.status, mat.ma, mat.loi]).toEqual([0, 'mat_ket_noi_trung_tam', chu('loi.mat_ket_noi')])
   })
 })
 

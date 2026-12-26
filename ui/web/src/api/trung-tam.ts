@@ -18,7 +18,7 @@ import { ghiCoAnhDon, HEADER_ANH_DON } from './anh-don'
 import { goiYBanWeb, HEADER_BAN } from './ban-web'
 import { dauLuu, docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
 import { datPhienWeb, phienWeb } from './web'
-import { cauLoiMayChu } from '../ngon-ngu'
+import { cauLoiMayChu, chu } from '../ngon-ngu'
 
 /** `phien`: chuỗi phiên của app (header Authorization); '' ở trình duyệt (cookie HttpOnly) — khi đó `dau` là dấu đăng nhập lúc đọc. */
 export interface PhienTrungTam { may_chu: string; phien: string; ban: string; dau?: string }
@@ -28,9 +28,7 @@ export interface DiaBanTt { id: number; ma: string; ten_tinh: string; ten_xa: st
 type Tham = Record<string, string | number | boolean | undefined | null>
 type HamInvoke = (lenh: string) => Promise<unknown>
 
-export const MAT_KET_NOI = 'Không kết nối được máy chủ — kiểm mạng rồi thử lại.'
 // app chỉ vào giao diện khi đã đăng nhập — hết phiên giữa chừng thì đăng nhập lại ở trang Cài đặt (khối App Bá Nin, nút Đăng nhập lại)
-export const CHUA_DANG_NHAP = 'Chưa đăng nhập hoặc hết phiên — vào trang Cài đặt, bấm Đăng nhập lại.'
 
 /** Chờ `ms` — xong sớm khi `huy` báo hủy. */
 export function nguHuyDuoc(ms: number, huy?: AbortSignal): Promise<void> {
@@ -112,20 +110,16 @@ type TuyChonGoi = TuyChonDoc & { tham?: Tham; than?: unknown; tho?: Uint8Array |
   matMangBaoNgay?: boolean }
 
 // ------------------------------------------------------------------------------------------------ câu theo mã, thử lại lệnh đọc
-export const CAU_KHONG_QUYEN = 'Bạn không có quyền với địa bàn này — hỏi quản trị viên.'
-export const CAU_QUA_LON = 'Tệp hoặc nội dung gửi lên quá lớn.'
-export const CAU_MAY_CHU_BAN = 'Máy chủ đang bận hoặc đang cập nhật — đợi một lát rồi thử lại.'
-export const CAU_LOI_KHAC = 'Máy chủ trung tâm báo lỗi — thử lại.'
 
 /** Câu cho một trả lời lỗi KHÔNG mang câu của máy chủ (thân không phải JSON lỗi chuẩn — trang của Caddy lúc máy chủ khởi động lại,
  *  máy chủ cũ…); có câu của máy chủ thì hiện nguyên câu đó (đã kèm trần cỡ tệp, số giây đợi, mã lỗi). `doi`: số giây của Retry-After. */
 export function cauTheoMa(status: number, than: Record<string, unknown> = {}, doi: number | null = null): string {
-  let cau = CAU_LOI_KHAC
-  if (status === 403) cau = CAU_KHONG_QUYEN
-  else if (status === 413) cau = CAU_QUA_LON
-  else if (status === 429) cau = `Thao tác quá nhanh — đợi ${doi ? `${doi} giây` : 'một lát'} rồi thử lại.`
-  else if (status === 502 || status === 503 || status === 504) cau = CAU_MAY_CHU_BAN
-  else if (status >= 500) cau = `Máy chủ gặp lỗi (mã lỗi ${String(than.ma_loi || status)}) — thử lại, còn lỗi thì báo quản trị viên.`
+  let cau = chu('loi.trung_tam_bao_loi')
+  if (status === 403) cau = chu('loi.khong_du_quyen')
+  else if (status === 413) cau = chu('loi.qua_lon')
+  else if (status === 429) cau = doi ? chu('loi.qua_nhanh_giay', { giay: doi }) : chu('loi.qua_nhanh_lat')
+  else if (status === 502 || status === 503 || status === 504) cau = chu('loi.may_chu_ban')
+  else if (status >= 500) cau = chu('loi.may_chu_gap_loi', { ma_loi: String(than.ma_loi || status) })
   return cauLoiMayChu('loi_http', status, cau, than, doi)
 }
 
@@ -186,14 +180,14 @@ function goiChu(method: string, duong: string, tc: TuyChonGoi): Promise<string |
       return await r.text()
     } catch (e) {
       if (tc.huy?.aborted) throw e
-      throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
+      throw new LoiApi(0, 'mat_ket_noi_trung_tam', chu('loi.mat_ket_noi'))
     }
   })
 }
 
 async function goiMotLan(method: string, duong: string, tc: TuyChonGoi, goiLai = false): Promise<Response> {
   const p = await layPhien()
-  if (!p) throw new LoiApi(401, 'chua_dang_nhap', CHUA_DANG_NHAP)
+  if (!p) throw new LoiApi(401, 'chua_dang_nhap', chu('loi.chua_dang_nhap_app'))
   const h: Record<string, string> = { ...dauPhien(p), Accept: 'application/json' }
   if (p.ban) h['X-BaNin-Ban'] = p.ban
   if (tc.than !== undefined) h['Content-Type'] = 'application/json'
@@ -205,7 +199,7 @@ async function goiMotLan(method: string, duong: string, tc: TuyChonGoi, goiLai =
     r = await fetchHam(dungUrl(p.may_chu, duong, tc.tham), { method, headers: h, body, signal: tc.huy })
   } catch (e) {
     if (tc.huy?.aborted) throw e                         // nơi gọi tự hủy: không phải mất mạng
-    throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
+    throw new LoiApi(0, 'mat_ket_noi_trung_tam', chu('loi.mat_ket_noi'))
   }
   goiYBanWeb(r.headers.get(HEADER_BAN))                  // bản web: mã lệch (có thể từ bộ đệm) → hỏi lại máy chủ, khác thật mới là bản mới
   ghiCoAnhDon(r.headers.get(HEADER_ANH_DON))             // tuyến nạp ảnh Nhập đơn đang chạy bản Rust? (api/anh-don.ts)
@@ -219,7 +213,7 @@ async function goiMotLan(method: string, duong: string, tc: TuyChonGoi, goiLai =
   if (r.status === 401) {
     nho = null                                           // phiên hết / thiết bị bị thu hồi: lần sau hỏi lại
     datPhienWeb(null)                                    // về màn đăng nhập
-    throw new LoiApi(401, String(than.ma ?? 'chua_dang_nhap'), CHUA_DANG_NHAP, than)
+    throw new LoiApi(401, String(than.ma ?? 'chua_dang_nhap'), chu('loi.chua_dang_nhap_app'), than)
   }
   const doi = giayDoi(r.headers.get('Retry-After'))
   const loi = new LoiApi(r.status, String(than.ma ?? 'loi_http'), typeof than.loi === 'string' && than.loi ? than.loi : cauTheoMa(r.status, than, doi), than)
@@ -252,17 +246,16 @@ async function goiCoLuu<T>(duong: string, tham: Tham, docLuu = true, tc: TuyChon
   return JSON.parse(than) as T
 }
 
-export const CAU_CHUA_DANG_XUAT = 'Chưa đăng xuất được — máy chủ chưa xác nhận. Kiểm mạng rồi bấm Đăng xuất lại.'
 
 /** Đăng xuất bản web trong trình duyệt: máy chủ kết thúc phiên và xóa cookie HttpOnly (trang không tự xóa được cookie đó). Chỉ bỏ dấu
  *  đăng nhập khi máy chủ xác nhận, hoặc báo phiên đã hết (401 — máy chủ cũng đã xóa cookie). Lỗi khác (mất mạng, 5xx) → ném LoiApi
- *  CAU_CHUA_DANG_XUAT, vẫn đăng nhập: bỏ dấu lúc đó là để lại cookie + phiên còn sống tới 30 ngày cho người ngồi sau trên máy dùng chung. */
+ *  loi.chua_dang_xuat, vẫn đăng nhập: bỏ dấu lúc đó là để lại cookie + phiên còn sống tới 30 ngày cho người ngồi sau trên máy dùng chung. */
 export async function dangXuatWeb(): Promise<void> {
   try {
     await trungTam.post('/api/v1/dang-xuat')
   } catch (e) {
     if (!(e instanceof LoiApi && e.status === 401)) {
-      throw new LoiApi(e instanceof LoiApi ? e.status : 0, 'chua_dang_xuat', CAU_CHUA_DANG_XUAT)
+      throw new LoiApi(e instanceof LoiApi ? e.status : 0, 'chua_dang_xuat', chu('loi.chua_dang_xuat'))
     }
   }
   nho = null
@@ -399,7 +392,7 @@ function moLuong(ngu: (ms: number) => Promise<void>) {
           hetLuong(true)
           return
         }
-        if (!r.ok || !r.body) throw new Error('luồng sự kiện không mở được')
+        if (!r.ok || !r.body) throw new Error(chu('loi.luong_su_kien'))
         baoNoi(true)
         hong = 0
         const moLuc = Date.now()
