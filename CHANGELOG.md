@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token giao diện đợt 41 (#1049, 26/12/2026):
+  thang Tailwind mặc định còn lại
+  (spacing `.25rem`, cỡ chữ xs–3xl
+  kèm line-height, đậm normal–bold)
+  ánh xạ qua `@theme inline` sang
+  token `--gtdd-*` đúng giá trị cũ,
+  không đổi hình/API. Breakpoint
+  `@media`/`@container` giữ literal
+  vì điều kiện CSS không nhận `var()`.
+
 - Tên tiếng Anh đợt 132 (#1045, 26/12/2026):
   định danh nội bộ còn lại
   `trung_tam/buoc_1.py` sang tiếng Anh
