@@ -26,6 +26,43 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   hệ thống ở CSDL + file riêng của hệ thống.
   Test sheet-drive chuyển sang Ngân Xuân và khoá
   Mỏ Thổ là chưa ánh xạ.
+- Token đợt 49 (#1049, 27/12/2026): thang container Tailwind còn lại
+  `max-w-sm/md/lg/xl/2xl/3xl/4xl/5xl/6xl` và `font-mono` ánh xạ
+  `@theme` sang token `--gtdd-khung-chua-*`/`--gtdd-phong-mono-mac-dinh`
+  (giá trị chép nguyên mặc định Tailwind 4), giữ nguyên tên lớp,
+  không đổi giao diện/API; điểm ngắt `sm/md/lg/xl/2xl` giữ nguyên
+  vì điều kiện `@media` không nhận `var()`. Test `ui-token` khoá
+  ánh xạ + kiểm kê `max-w-*` toàn src. #1049 giữ mở.
+- Tên tiếng Anh đợt 155 (#1045, 27/12/2026): hai mô-đun
+  `ui/core/loc_thong_tin.py` + `ra_soat.py` — định danh nội bộ sang
+  tiếng Anh (hằng
+  `_UNREADABLE_RE`/`_TRIM_CHARS`/`_SKIP_RE`/`_MAP_LABEL_RE`/`_SECTIONS`/`_HEADING_RE`/`_SIGNER_RE`/`_SERIAL_RE`/`_DATE_CELL_RE`/`_LABEL_BOUNDARY`/`_LABEL_SEP`/`_LABEL_SEP_REQUIRED`/`_LABELS`/`_MULTILINE_LIMITS`/`_ADDRESS_CODES`/`_ADMIN_UNIT_RE`/`_ADDRESS_START_RE`/`_NOT_NAME_WORDS`/`_BIRTH_PAIRS`/`_TABLE_COLUMNS`/`_CHANGE_START_RE`/`_CHANGE_DATE_RE`/`_MORTGAGE_RE`/`_TRANSFER_RE`/`_REASONS`/`_COLUMN_LABELS`,
+  hàm
+  `_number_text`/`_tidy`/`_find_labels`/`_line_labels`/`_name_from`/`_is_name`/`_honorific_name_ok`/`_date_from`/`_address_text`/`_land_parts`/`_emit`/`_parse`/`finish_change`/`add_item`/`handle_label`,
+  biến
+  `folded`/`folded_raw`/`folded_cells`/`folded_value`/`text`/`value`/`match`/`char`/`upper`/`entries`/`code`/`pattern`/`has_id`/`word`/`words`/`next_word`/`section`/`labels_only`/`result`/`pending`/`open_item`/`kept_open`/`open_index`/`new_items`/`after_signer`/`table_header`/`wait_serial`/`after_person`/`is_change`/`change_parts`/`segments`/`is_transfer`/`key`/`reason`/`column`/`label`/`issued`/`has_date`/`content`/`row_cells`/`before`/`new_section`/`name`/`area`/`area_count`/`land_count`/`joiner`/`address_continuation`/`issue_dates`/`item`/`extra`/`seen`/`start`/`end`/`next_start`/`index`;
+  hàm `_date_parts`, biến
+  `year`/`month`/`day`/`parsed`/`year_only`/`old_text`/`number_text`/`decimal_pos`/`amount`/`copy_row`/`issues`/`record_code`/`machine_re`/`other`/`new_row`/`gcn_file`/`gt_file`/`get_value`/`column`/`base_list`/`positions`/`frequent`/`options`/`settings`/`hamlets`/`address_cfg`/`commune`/`province`/`unit_word`/`hamlet`/`hamlet_names`/`hamlet_addresses`/`counts`/`address`/`year_text`/`old_value`/`out_row`/`hint`/`form_columns`/`unknown`/`area_errors`/`original`/`error`/`date_parts`/`whole`/`fraction`/`folded_value`/`land_name`/`compact`/`words`/`page_keys`/`page_lines`/`anchors`/`best`/`ordered_pages`/`page`/`lines`/`line`/`folded_line`/`score`/`box_info`/`bbox`/`entry`/`coord`/`section1_index`/`done_list`/`warning`/`done_rows`/`done_row`).
+  Tên file, hàm/hằng công khai (`PHIEN_BAN`/`kd`/`loc`;
+  `HUONG_DAN_NGAN`/`doc_ngay`/`NGAY_MIN`/`NGAY_MAX`/`COT_NGAY_SINH`/`ngay_sinh_tu_o`/`ngay_cho_lich`/`ngay_tu_lich`/`chuoi_dien_tich`/`dien_tich_tu_o`/`tinh_thay_doi`/`hang_cho_canh_bao`/`muc_canh_bao`/`ly_do_khong_xoa`/`dong_chep`/`file_anh`/`HANG_DAT`/`HANG_NGUOI`/`HANG_NGUOI_DON`/`hang_form`/`la_dong_don`/`c_dong_don`/`COT_LOAI_DAT`/`LOAI_DAT_PHO_BIEN`/`dem_loai_dat`/`lua_chon_loai_dat`/`LUA_CHON_CO_DINH`/`dia_chi_thon`/`dia_chi_cac_thon`/`dia_chi_cua_thon`/`lua_chon_dia_chi`/`dia_chi_cua_phien`/`lua_chon`/`ma_loai_dat_mau`/`COT_GIOI_TINH`/`GIOI_TINH`/`vi_tri_gioi_tinh`/`chuan_loai_dat`/`COT_FORM`/`FormSai`/`o_ngay_D`/`dong_json`/`gia_tri_D`/`gia_tri_form`/`NEO_O`/`TEN_LOAI_DAT`/`UU_TIEN_GT`/`khop_gia_tri`/`vi_tri_o`/`gia_tri_widget`/`da_lam_cua_phien`),
+  hàm `_gon`/`_y_uoc_luong`/`_nfc` (test gọi trực tiếp), tham số
+  kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra ngoài, câu lỗi và
+  hành vi giữ nguyên.
+- Token đợt 48 (#1049, 27/12/2026): lưới cột Tailwind còn lại
+  `grid-cols-1/2/3/4/5/6/10` ánh xạ `@theme` sang token
+  `--gtdd-luoi-*` (1/2/3 có từ đợt 40, khai thêm 4/5/6/10 cùng mẫu
+  `repeat(N, minmax(0, 1fr))`), giữ nguyên tên lớp, không đổi giao
+  diện/API; `col-span`/`row-span`/`flex-1`/`shrink-0` không có thang
+  `@theme` trong Tailwind 4 nên giữ nguyên lớp cấu trúc. Test
+  `ui-token` khoá ánh xạ + kiểm kê `grid-cols-*` toàn src. #1049 giữ mở.
+- I18n đợt 54 (#1046, 27/12/2026): in tờ bản đồ (tiêu đề/phụ đề/thước tỷ lệ, nền theo khóa) + cắt ảnh điện thoại (lý do tìm giấy, lỗi giải mã/cắt, hàng đợi gửi, nhãn mục) + lỗi API/việc web (chưa cấp địa bàn, lỗi trình duyệt/lỗi lạ, nhãn Bước 5, câu nhắc Đọc bản đồ) sang 31 khóa vi/en; tiếng Việt nguyên văn, giá trị lưu/máy chủ giữ nguyên.
+- Token đợt 47 (#1049, 27/12/2026): mặc định Tailwind còn lại
+  `rounded-full`/`rounded-none`, `animate-spin`, `ease-out` ánh xạ
+  `@theme` sang token `--gtdd-bo-goc-day`/`-bo-goc-0`/`-quay`/`-di-ra`
+  (giữ nguyên tên lớp); `line-clamp-2` và `ease-out` trong CSS hướng
+  dẫn qua `--gtdd-cat-dong-2`/`--gtdd-di-ra`. Giá trị chép nguyên mặc
+  định Tailwind 4, không đổi giao diện/API; test `ui-token` khoá
+  ánh xạ + không còn viết thẳng. #1049 giữ mở.
 - Tên tiếng Anh đợt 154 (#1045, 27/12/2026): hai mô-đun
   `ui/core/chia_gop_ra_soat.py` + `phieu_ke_thua.py` — định
   danh nội bộ sang tiếng Anh (hàm `_row_key`, hằng

@@ -9,9 +9,8 @@
    nguyên oklch của Tailwind 4) nên không đổi hình. Giữ nguyên tên lớp thay vì đổi sang lớp
    arbitrary rounded-[var(--gtdd-…)]: lớp arbitrary xếp trước lớp đặt tên cùng họ trong CSS
    Tailwind sinh ra, nên chỗ ghi đè bo góc/màu nội bộ của Nuxt UI (UBadge/UButton/UChip…)
-   có thể thua lớp nội bộ và đổi hình. rounded-full (calc(infinity * 1px)) và rounded-none
-   không qua thang theme, giữ nguyên; rounded trần (0.25rem cứng trong tiện ích) đã đổi
-   sang rounded-sm để qua token. */
+   có thể thua lớp nội bộ và đổi hình. rounded trần (0.25rem cứng trong tiện ích) đã đổi
+   sang rounded-sm để qua token; rounded-full/none ánh xạ @theme ở đợt 47. */
 @theme inline {
   --radius-xs: var(--gtdd-bo-goc-2);
   --radius-sm: var(--gtdd-bo-goc-4);
@@ -55,7 +54,44 @@
   /* Giãn chữ/dòng mặc định còn lại (#1049 đợt 46): tracking-tight/leading-tight chép nguyên Tailwind 4. */
   --tracking-tight: var(--gtdd-gian-chu-chat);
   --leading-tight: var(--gtdd-dong-1-25);
+  /* Mặc định còn lại (#1049 đợt 47): rounded-full/none, animate-spin, ease-out
+     chép nguyên Tailwind 4 sang token, giữ nguyên tên lớp. */
+  --radius-full: var(--gtdd-bo-goc-day);
+  --radius-none: var(--gtdd-bo-goc-0);
+  --animate-spin: var(--gtdd-quay);
+  --ease-out: var(--gtdd-di-ra);
+  /* Lưới cột còn lại (#1049 đợt 48): grid-cols-1/2/3/4/5/6/10 ánh xạ sang
+     token --gtdd-luoi-* (1/2/3 có từ đợt 40, 4/5/6/10 khai thêm ở :root),
+     giữ nguyên tên lớp; col-span/row-span/flex-1/shrink-0 không có thang
+     @theme trong Tailwind 4 nên giữ nguyên lớp cấu trúc. */
+  --grid-template-columns-1: var(--gtdd-luoi-1);
+  --grid-template-columns-2: var(--gtdd-luoi-2);
+  --grid-template-columns-3: var(--gtdd-luoi-3);
+  --grid-template-columns-4: var(--gtdd-luoi-4);
+  --grid-template-columns-5: var(--gtdd-luoi-5);
+  --grid-template-columns-6: var(--gtdd-luoi-6);
+  --grid-template-columns-10: var(--gtdd-luoi-10);
+  /* Thang container + phông mono mặc định còn lại (#1049 đợt 49):
+     max-w-sm/md/lg/xl/2xl/3xl/4xl/5xl/6xl và font-mono chép nguyên
+     mặc định Tailwind 4 sang token, giữ nguyên tên lớp. Điểm ngắt
+     sm/md/lg/xl/2xl giữ nguyên: điều kiện @media không nhận var(). */
+  --container-sm: var(--gtdd-khung-chua-sm);
+  --container-md: var(--gtdd-khung-chua-md);
+  --container-lg: var(--gtdd-khung-chua-lg);
+  --container-xl: var(--gtdd-khung-chua-xl);
+  --container-2xl: var(--gtdd-khung-chua-2xl);
+  --container-3xl: var(--gtdd-khung-chua-3xl);
+  --container-4xl: var(--gtdd-khung-chua-4xl);
+  --container-5xl: var(--gtdd-khung-chua-5xl);
+  --container-6xl: var(--gtdd-khung-chua-6xl);
+  --font-mono: var(--gtdd-phong-mono-mac-dinh);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
+}
+
+/* animate-spin qua token --gtdd-quay (#1049 đợt 47): Tailwind không còn tự
+   sinh @keyframes spin khi giá trị đi qua var(), khai đúng mặc định cũ. */
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 /* Kiểu ChatGPT đen / trắng / xám (01-vo-ung-dung.md mục 9, đã xoá 17/12/2026 — người dùng chốt 03–04/11/2026): không màu nhấn, nút viên thuốc,
@@ -450,6 +486,12 @@
   --gtdd-luoi-1: minmax(0, var(--gtdd-phan-1));
   --gtdd-luoi-2: repeat(2, minmax(0, var(--gtdd-phan-1)));
   --gtdd-luoi-3: repeat(3, minmax(0, var(--gtdd-phan-1)));
+  /* Lưới 4/5/6/10 cột (#1049 đợt 48): cùng mẫu repeat/minmax cho
+     grid-cols-4/5/6/10 qua @theme, giá trị chép nguyên mặc định Tailwind 4. */
+  --gtdd-luoi-4: repeat(4, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-5: repeat(5, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-6: repeat(6, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-10: repeat(10, minmax(0, var(--gtdd-phan-1)));
   --gtdd-luoi-3-deu: repeat(3, var(--gtdd-phan-1));
   --gtdd-luoi-lich-su: var(--gtdd-khoang-10-rem) minmax(0, var(--gtdd-phan-1)) auto;
   --gtdd-luoi-tu-dong: auto auto;
@@ -615,6 +657,25 @@
   --gtdd-vong-2: 2px;
   --gtdd-gian-chu-chat: -0.025em;
   --gtdd-dong-1-25: 1.25;
+  /* Mặc định Tailwind còn lại (#1049 đợt 47): bo góc đầy/không, quay chờ,
+     đường cong ease-out, cắt 2 dòng — giá trị chép nguyên mặc định cũ. */
+  --gtdd-bo-goc-day: calc(infinity * 1px);
+  --gtdd-bo-goc-0: 0px;
+  --gtdd-quay: spin 1s linear infinite;
+  --gtdd-di-ra: cubic-bezier(0, 0, 0.2, 1);
+  --gtdd-cat-dong-2: 2;
+  /* Thang container + phông mono mặc định (#1049 đợt 49): bề rộng
+     max-w-sm…6xl và chồng phông font-mono chép nguyên Tailwind 4. */
+  --gtdd-khung-chua-sm: 24rem;
+  --gtdd-khung-chua-md: 28rem;
+  --gtdd-khung-chua-lg: 32rem;
+  --gtdd-khung-chua-xl: 36rem;
+  --gtdd-khung-chua-2xl: 42rem;
+  --gtdd-khung-chua-3xl: 48rem;
+  --gtdd-khung-chua-4xl: 56rem;
+  --gtdd-khung-chua-5xl: 64rem;
+  --gtdd-khung-chua-6xl: 72rem;
+  --gtdd-phong-mono-mac-dinh: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
