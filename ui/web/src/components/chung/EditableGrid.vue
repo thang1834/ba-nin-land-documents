@@ -188,7 +188,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
           <UTooltip v-if="c.goiY" :text="c.goiY"><span class="cursor-help">{{ c.nhan }}</span></UTooltip>
           <span v-else>{{ c.nhan }}</span>
           <UButton v-if="sapDuoc && !c.rieng" :icon="iconSap(c.khoa)" color="neutral" variant="ghost" size="xs" square class="p-0"
-                   :ui="{ leadingIcon: sapTheo?.cot !== c.khoa ? 'opacity-30' : '' }" :aria-label="chu('bang.sap_xep_theo', { cot: c.nhan })"
+                   :ui="{ leadingIcon: sapTheo?.cot !== c.khoa ? 'opacity-[var(--gtdd-do-mo-30)]' : '' }" :aria-label="chu('bang.sap_xep_theo', { cot: c.nhan })"
                    @click="emit('sap', c.khoa)" />
         </span>
       </template>

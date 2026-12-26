@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 46 (#1049, 27/12/2026): lớp Tailwind bare-value còn
+  lại (`z-10`/`z-60`, `opacity-30`/`opacity-50`, `rotate-180`,
+  `ring-0`/`ring-2`) đổi sang lớp arbitrary qua token `--gtdd-*`
+  (`--gtdd-tang-goi-y-anh`/`-tang-ky-toan-man`/`-xoay-180`/
+  `-vong-0`/`-vong-2`, độ mờ dùng token sẵn có);
+  `tracking-tight`/`leading-tight` ánh xạ `@theme` sang
+  `--gtdd-gian-chu-chat`/`--gtdd-dong-1-25`. Giá trị chép nguyên
+  mặc định Tailwind 4, không đổi giao diện/API; test `ui-token`
+  khoá không còn lớp bare-value viết thẳng. #1049 giữ mở.
 - Tên tiếng Anh đợt 150 (#1045, 27/12/2026): ba mô-đun
   `ui/core/so_don.py` + `logview.py` + `so_nen.py` — định
   danh nội bộ sang tiếng Anh (hằng `_LOCK`/`_CACHE`, hàm
