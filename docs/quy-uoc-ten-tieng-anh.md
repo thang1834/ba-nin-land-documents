@@ -1539,6 +1539,50 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    khớp `test_tracker_io.py`/
    `test_nhap_don_form_dien_thoai.py`/
    `test_nhap_don.py`.
+   Đợt 152 (27/12/2026):
+   `ui/core/paths.py` + `tien_do_hien.py`,
+   định danh nội bộ sang tiếng Anh (hàm
+   `_map_set`, hằng `_FOLDER_PICKER_CODE`,
+   biến `folder`/`entry`/`result`/`inferred`/
+   `step1_file`/`code`/`info`/`key`/`names`/
+   `base_dir`/`commune`/`seen`/`units`/
+   `session`/`command`/`chosen`/`resolved`/
+   `proc`/`lines`/`line`; hàm `_bar`/
+   `_latest_report`/`total_of`, biến
+   `present`/`kinds`/`kind_name`/`has_register`/
+   `step1_hint`/`register_hint`/`totals`/
+   `classification`/`table`/`chart`/`by_sheet`/
+   `old_hamlets`/`hamlets`/`with_work`/`names`/
+   `result`/`is_step1`/`events`/`grouped`/
+   `snapshots`/`metrics`/`label`/`unit`/`row`/
+   `progress_cols`/`summary`/`hamlet_rows`/
+   `declared_2026`/`declared_2027`/`inside`/
+   `rows`/`remaining`/`with_declaration`/
+   `grand_total`/`extra_tables`/`recalc`/
+   `formula_errors`). Tên file, hàm/hằng
+   công khai (`ROOT`/`SCRIPTS`/`PYTHON`/
+   `load_script`/`co_dia_ban`/`thu_muc_dot`/
+   `list_raw_excel`/`tdp_cua_dot`/`tdp_tu_log`/
+   `list_dot`/`list_tdp`/`tdp_hien`/`list_thon`/
+   `so_ho_so_thon`/`goi_y_thon`/`tdp_loc`/
+   `list_runs`/`list_batches`/`list_ra_soat`/
+   `don_vi_ocr`/`don_vi_trung_phien`/
+   `tinh_trang_ddk`/`tinh_trang_don_vi`/
+   `bo_ban_do`/`sap_xep_to`/`list_ban_do`/
+   `list_to_dia_ban`/`mo_thu_muc`/`chon_thu_muc`/
+   `tracker_path`/`rel`/`_PHIEN_BAN` (test
+   monkeypatch trực tiếp)/`phien_ban_ma`,
+   `CAU_CHUA_CO_KQ`/`CHUA_GAN`/`MAU_XAM`/
+   `MAU_TRANG_THAI`/`LOAI_PHIEN`/`so`/`ty_le`/
+   `gio`/`thua_b1`/`bieu_do`/`o_so`/`thanh`/
+   `phan_loai`/`theo_to`/`thon`/`phien`/
+   `theo_thoi_gian`/`them_moc`/
+   `COT_SO_BAO_CAO`/`MA_NGOAI`/`bao_cao_ngay`/
+   `tom_tat_bao_cao_ngay`/`dong_dia_ban`/
+   `than_dia_ban`), tham số kwarg, khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_ui_core.py`/`test_tien_do*.py`.
    Đợt 150 (27/12/2026):
    `ui/core/so_don.py` + `logview.py` +
    `so_nen.py`, định danh nội bộ sang tiếng
