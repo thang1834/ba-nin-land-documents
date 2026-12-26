@@ -29,8 +29,8 @@ export default defineConfig({
         // bo 12 px, bóng 0 4px 12px 10 %, chữ đen 13,5 px đậm vừa, biểu tượng đen 18 px, nút × xám; biểu tượng, chữ, nút thẳng tâm.
         // Màu/bóng theo token --gtdd-* (#1049 đợt 9, bản tối ở khối .dark của main.css thay biến thể dark: + hex);
         // bo góc rounded-xl/md đã qua thang @theme từ đợt 8.
-        toast: { slots: { root: 'bg-white dark:bg-[var(--gtdd-toast)] ring-1 ring-[color:var(--gtdd-toast-vien)] rounded-xl shadow-toast w-[356px] max-w-[92vw] items-center',
-          title: 'text-[var(--gtdd-chu)] text-[13.5px] font-medium leading-normal', description: 'text-[var(--gtdd-bieu-tuong)]', icon: 'text-[var(--gtdd-chu)] size-[18px]',
+        toast: { slots: { root: 'bg-white dark:bg-[var(--gtdd-toast)] ring-1 ring-[color:var(--gtdd-toast-vien)] rounded-xl shadow-toast w-[var(--gtdd-khoang-356)] max-w-[var(--gtdd-khoang-92-vw)] items-center',
+          title: 'text-[var(--gtdd-chu)] text-[length:var(--gtdd-co-chu-13-5)] font-medium leading-normal', description: 'text-[var(--gtdd-bieu-tuong)]', icon: 'text-[var(--gtdd-chu)] size-[var(--gtdd-khoang-18)]',
           close: 'text-[var(--gtdd-toast-dong)] hover:text-[var(--gtdd-chu)] self-center' } },
         tooltip: { slots: { content: 'bg-[var(--gtdd-nhan-noi)] text-[var(--gtdd-chu-nhan-noi)] ring-0 rounded-md' } },
       },

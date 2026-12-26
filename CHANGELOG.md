@@ -24,6 +24,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   vế tùy chọn của chú thích (16 khóa vi/en mới, cột Thôn /
   TDP + Lưu ý dùng lại khóa cũ). Tên thôn/xã, ngày giữ
   nguyên, câu/cột lạ hiện nguyên văn. #1046 giữ mở.
+- Token đợt 65 (#1049, 27/12/2026): rà soát cuối toàn cục —
+  arbitrary số cuối cùng ngoài src là toast trong
+  `vite.config.ts` (thẻ 356px, trần 92vw, chữ tiêu đề
+  13.5px, biểu tượng 18px) đã qua token
+  `--gtdd-khoang-356`/`--gtdd-khoang-92-vw`/
+  `--gtdd-co-chu-13-5`/`--gtdd-khoang-18`, không đổi giao
+  diện/API. Sửa kiểm kê khối `@theme` ghi sai 468 thành 446
+  ánh xạ đúng thực tế (468 là tổng toàn file `main.css`,
+  test `ui-token` trên main đang đỏ 1 ca vì số này). Test
+  khoá rà soát cuối: mọi token `--gtdd-*` khai đều có nơi
+  dùng qua `var()` trừ 5 mốc điểm ngắt tham chiếu, mọi
+  `var()` dùng đều đã khai trừ 2 biến chiều cao SplitPane
+  khai lúc chạy, và không lớp arbitrary nào còn số cứng
+  trong src + `vite.config.ts` (còn lại chỉ biến `--ui-*`
+  của Nuxt UI, `data-[...]` và `inherit`). #1049 giữ mở,
+  xét tiêu chí đóng ở đợt sau.
 - I18n đợt 71 (#1046, 27/12/2026): nhãn máy chủ tab Báo
   cáo ngày sang theo ngôn ngữ — bảy dòng loại đất của
   bảng thôn (dòng chưa khớp dùng lại khóa cũ), tên ba
