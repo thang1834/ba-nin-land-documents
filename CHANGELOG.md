@@ -28,6 +28,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   thông báo), tiếng Việt nguyên văn.
   Tên bộ/xã cũ/file/màu, trạng thái file
   + câu máy chủ giữ nguyên.
+- Tên tiếng Anh đợt 136 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/quan_tri.py`
+  sang tiếng Anh (alias `MODELS`/`SYNC`/
+  `HISTORY`/`AUDIT_LOG`/`REVIEW`/`RECORDS`/
+  `BOOKS`/`TRACKING`, hằng nội bộ
+  `USER_COLUMNS`/`LOCALITY_COLUMNS`/
+  `VILLAGE_COLUMNS`/`DECLARATION_KEYS`, hàm
+  nội bộ `_user_by_email`/`_write_record`/
+  `_locality_in_db`). Tên file, hàm/hằng
+  công khai (kể cả `GOC_DU_AN`, kwarg
+  `vai`/`ca_da_thu_hoi`/`xoa_thua`/`ghi_de`/
+  `thu_muc_kho`), khóa dict/JSON, thuộc
+  tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
 - i18n đợt 35 (#1046, 26/12/2026): khung
   Bước 1 trang Chạy bước Excel
   (`Buoc1TrungTam.vue`) sang 72 khóa
