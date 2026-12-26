@@ -135,9 +135,6 @@ describe('câu ghép từ biểu thức không dài quá 100 ký tự', () => {
     'components/nhap_don/don-tt.ts': [
       ['`${dau}, đã vào OCR', 'hơn giới hạn 5 ký tự (cả hai nhánh cộng lại); người kiểm chéo #907 yêu cầu giữ "rồi Lưu thay đổi" — nút bấm tiếp'],
     ],
-    'components/nhap_don/phieu-ke-thua.ts': [
-      ['`Đơn đang có ${cu} — áp dụng', 'câu hỏi trước khi đè thửa (chỉ hiện khi áp phiếu nhiều dòng vào đơn một thửa); người kiểm chéo #907 yêu cầu giữ ý "chọn lại mẫu cũ vẫn còn"'],
-    ],
   }
 
   /** Độ dài chữ cố định của chuỗi bắt đầu ở q[i] (nháy đơn / kép / mẫu, kể cả chuỗi lồng trong ${…}) → [độ dài, vị trí sau, có nội suy]. */

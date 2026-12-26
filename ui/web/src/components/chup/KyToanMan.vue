@@ -139,7 +139,7 @@ function gui() {
 .ky-tm--xoay { inset: 0 auto auto var(--gtdd-khoang-100-phan-tram); width: var(--gtdd-khoang-100-vh); width: var(--gtdd-khoang-100-dvh); height: var(--gtdd-khoang-100-vw); transform-origin: 0 0; transform: rotate(var(--gtdd-goc-90));
   padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top); }
 .ky-tm__thanh { display: flex; align-items: center; gap: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-8); border-bottom: var(--gtdd-khoang-1) solid var(--ui-border); }
-.ky-tm__khung { position: relative; flex: 1; min-height: 0; }
+.ky-tm__khung { position: relative; flex: var(--gtdd-gian-1); min-height: 0; }
 .ky-tm__khung::after { content: ""; position: absolute; left: var(--gtdd-khoang-8-phan-tram); right: var(--gtdd-khoang-8-phan-tram); bottom: var(--gtdd-khoang-28-phan-tram); border-bottom: var(--gtdd-khoang-1) solid var(--ui-border-accented);
   pointer-events: none; }
 .ky-tm__goi-y { position: absolute; left: 0; right: 0; bottom: calc(var(--gtdd-khoang-28-phan-tram) + var(--gtdd-khoang-8)); text-align: center; font-size: var(--gtdd-co-chu-20);
