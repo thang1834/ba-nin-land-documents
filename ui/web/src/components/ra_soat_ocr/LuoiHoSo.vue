@@ -622,10 +622,10 @@ const mucDong = (d: DongBang) => {
 .rs-luoi th, .rs-luoi td { border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
 .rs-luoi tr > :last-child { border-right-color: var(--gtdd-vien-luoi-dam); }
 .rs-luoi tbody tr:last-child td { border-bottom-color: var(--gtdd-vien-luoi-dam); }
-.rs-luoi thead th:first-child { border-top-left-radius: 7px; }
-.rs-luoi thead th:last-child { border-top-right-radius: 7px; }
-.rs-luoi tbody tr:last-child td:first-child { border-bottom-left-radius: 7px; }
-.rs-luoi tbody tr:last-child td:last-child { border-bottom-right-radius: 7px; }
+.rs-luoi thead th:first-child { border-top-left-radius: var(--gtdd-bo-goc-7); }
+.rs-luoi thead th:last-child { border-top-right-radius: var(--gtdd-bo-goc-7); }
+.rs-luoi tbody tr:last-child td:first-child { border-bottom-left-radius: var(--gtdd-bo-goc-7); }
+.rs-luoi tbody tr:last-child td:last-child { border-bottom-right-radius: var(--gtdd-bo-goc-7); }
 .rs-luoi th { position: sticky; top: 0; z-index: var(--gtdd-tang-luoi-tieu-de); height: var(--gtdd-khoang-30); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-5); background: var(--gtdd-nen-phu); text-align: left;
   font-weight: 500; font-size: var(--gtdd-co-chu-12); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-luoi td { position: relative; height: var(--gtdd-khoang-32); padding: 0; vertical-align: top; background: var(--gtdd-nen); }

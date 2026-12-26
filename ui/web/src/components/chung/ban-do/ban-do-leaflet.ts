@@ -347,7 +347,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   function nhan(p: ThuocTinh, mau: string, bong: string, lech: number, dong: string[]) {
     return L.marker([p.tam_lat, p.tam_lon], { interactive: false, keyboard: false, icon: L.divIcon({
       className: 'nhan-thua', iconSize: [120, 28], iconAnchor: [60, 7 * dong.length - lech],
-      html: '<div style="color:' + esc(mau) + ';text-shadow:0 0 3px ' + esc(bong) + '">' + dong.join('<br>') + '</div>',   // dong đã esc
+      html: '<div style="color:' + esc(mau) + ';text-shadow:0 0 var(--gtdd-khoang-3) ' + esc(bong) + '">' + dong.join('<br>') + '</div>',   // dong đã esc
     }) })
   }
   /** Dòng nhãn trên thửa bộ chính (đã esc): số thửa, tên chủ — theo hai ô của bảng cài đặt. */
@@ -372,7 +372,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     for (const { e } of locNhanXuDong(diem, 12)) {
       L.marker([e.tam[1], e.tam[0]], { interactive: false, keyboard: false, icon: L.divIcon({
         className: 'nhan-xu-dong', iconSize: [160, 20], iconAnchor: [80, 10],
-        html: '<div style="color:' + esc(mau) + ';text-shadow:0 0 3px ' + esc(bong) + '">' + esc(e.ten) + '</div>',
+        html: '<div style="color:' + esc(mau) + ';text-shadow:0 0 var(--gtdd-khoang-3) ' + esc(bong) + '">' + esc(e.ten) + '</div>',
       }) }).addTo(xuDongLop)
     }
   }

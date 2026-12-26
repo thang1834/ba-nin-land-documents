@@ -26,7 +26,7 @@ const LOGO = 'favicon.svg'
       <div v-for="n in nhom" :key="n.ten">
         <div class="gtdd-tb__nhom">{{ n.ten }}</div>
         <RouterLink v-for="t in n.trang" :key="t.ma" :to="t.duong_dan" class="gtdd-tb__muc" exact-active-class="dang-mo" @click="emit('chon')">
-          <UIcon :name="bieuTuong(t.bieu_tuong)" class="size-[18px]" />
+          <UIcon :name="bieuTuong(t.bieu_tuong)" class="size-[var(--gtdd-khoang-18)]" />
           <span>{{ t.tieu_de }}</span>
           <HuyHieuMuc roi :nhac="nhac[t.ma]" />
         </RouterLink>
