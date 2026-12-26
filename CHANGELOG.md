@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 52 (#1046, 26/12/2026): gom
+  helper Chạy bước / máy thợ còn sót (ô Tổ
+  dân phố + tổ mới Bước 1, câu xác nhận lưu
+  danh sách đã làm, nhật ký việc, khung địa
+  bàn, nhãn ô thôn Bước 4) + lưới sửa dùng
+  chung (EditableGrid, câu dán khối, cảnh báo
+  kiểm quy tắc Sổ theo dõi) sang 22 khóa
+  vi/en mới (`b1tt.*` tiếp/
+  `vmt.loi_doc_nhat_ky`/`bang.*` tiếp/
+  `std.kiem_*`); tiếng Việt nguyên văn, giá
+  trị NONE/DIA_BAN và giá trị cột sổ giữ
+  nguyên, chỉ nhãn hiện theo ngôn ngữ.
+
 - i18n đợt 51 (#1046, 26/12/2026): gom vỏ
   trang (tiêu đề/nhóm trang thanh bên, Tìm
   trang, hộp Phím tắt) + API helper

@@ -37,7 +37,7 @@ import LogView from '../chung/LogView.vue'
 import NhanTrangThai from '../chung/NhanTrangThai.vue'
 import OTruong from '../chung/OTruong.vue'
 import { useNhatKyViec } from './nhat-ky-viec'
-import { chonDanhSach, CHUA_CHON_TDP, dotGoiY, HELP_DOT_MOI, HELP_TDP, HELP_TDP_MOI, loiTdpMoi, NONE, NUT_THEM_TDP } from '../chay_buoc/trang-thai'
+import { chonDanhSach, dotGoiY, loiTdpMoi, NONE } from '../chay_buoc/trang-thai'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
 import KetQuaBuoc1 from './KetQuaBuoc1.vue'
 import { cauLuuDaLam, dsTep, duongPhanLoai, excelTrungTen, kiemBuoc1, chiaSePhanLoai, luuDaLam, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, nhomKetQuaBuoc1, sheetPhanLoai, taiLenExcel, taiTep,
@@ -91,9 +91,9 @@ const dot = computed(() => (tdpMoi.value ? tdpMoi.value.dot.trim() : danhSach.va
 const phanLoai = computed(() => ts.value.kieu === 'phan_loai')
 const tenFile = (d: string) => d.slice(THU_MUC_EXCEL.length)
 const luaChonExcel = computed(() => excel.value.map(t => ({ label: tenFile(t.duong), value: t.duong })))
-const luaChonCu = computed(() => [{ label: NONE, value: NONE }, ...luaChonExcel.value])
+const luaChonCu = computed(() => [{ label: chu('b1tt.khong_chon'), value: NONE }, ...luaChonExcel.value])
 const daLam = computed(() => nc.value?.da_lam)
-const luaChonDaXuLy = computed(() => [{ label: NONE, value: NONE },
+const luaChonDaXuLy = computed(() => [{ label: chu('b1tt.khong_chon'), value: NONE },
   ...(daLam.value?.co ? [{ label: chu('b1tt.ds_da_lam_ten', { ten: daLam.value.ten }), value: DIA_BAN }] : []), ...luaChonExcel.value])
 const ketQuaPhien = computed(() => ketQua.value.filter(t => t.duong.startsWith(`dot/${dot.value}/`)))
 
@@ -221,7 +221,7 @@ async function luuDanhSachDaLam() {
 
 // ---------------------------------------------------------------- xếp việc
 const lyDoChuaCo = computed(() => (tdpMoi.value ? loiTdpMoi(tdpMoi.value, nc.value?.danh_sach ?? [])
-  : danhSach.value ? '' : nhieuTdp.value ? CHUA_CHON_TDP : chu('b1tt.dang_doc_ds')))
+  : danhSach.value ? '' : nhieuTdp.value ? chu('b1tt.chua_chon_tdp') : chu('b1tt.dang_doc_ds')))
 const lyDoKhoa = computed(() => {
   if (lyDoChuaCo.value) return lyDoChuaCo.value
   if (phanLoai.value && !ts.value.moi) return excel.value.length ? chu('b1tt.chon_file_moi') : chu('b1tt.tai_len_truoc')
@@ -301,7 +301,7 @@ const ttBuoc1 = computed(() => (dangChay.value ? { mau: 'orange', bieu_tuong: 't
   : danhSach.value?.co ? { mau: 'green', bieu_tuong: 'check_circle', chu: chu('b1tt.tt_da_co') }
     : { mau: 'gray', bieu_tuong: 'radio_button_unchecked', chu: chu('b1tt.tt_chua') }))
 // cảnh báo máy chủ dựng + câu 409 ghi đè + nhắc chọn tổ: MỘT hộp vàng, mỗi câu một dòng (trước: mỗi câu một hộp chồng nhau)
-const canhBao = computed(() => [...(nhieuTdp.value && !danhSach.value && !tdpMoi.value ? [CHUA_CHON_TDP] : []), ...(kiem.value?.canh_bao ?? []),
+const canhBao = computed(() => [...(nhieuTdp.value && !danhSach.value && !tdpMoi.value ? [chu('b1tt.chua_chon_tdp')] : []), ...(kiem.value?.canh_bao ?? []),
   ...(canhBaoChay.value ? [canhBaoChay.value] : [])])
 // lỗi đã hiện ở hộp đỏ / câu đã có trong hộp vàng thì không nhắc lại cạnh nút ▶ Chạy
 const lyDoCanhNut = computed(() => (lyDoKhoa.value && lyDoKhoa.value !== kiem.value?.loi && !canhBao.value.includes(lyDoKhoa.value)
@@ -329,19 +329,19 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
     <!-- ô Tổ dân phố: chỉ khi địa bàn có danh sách phân loại của nhiều tổ (như trang trên máy); Thêm tổ dân phố (chế độ Phân loại) mở
          hai ô của danh sách mới -->
     <div v-if="nhieuTdp || (phanLoai && nc)" class="flex flex-wrap items-end gap-3">
-      <OTruong v-if="nhieuTdp && !tdpMoi" :nhan="chu('b1tt.to_dan_pho')" :goi-y="HELP_TDP" class="w-72">
+      <OTruong v-if="nhieuTdp && !tdpMoi" :nhan="chu('b1tt.to_dan_pho')" :goi-y="chu('b1tt.giup_tdp')" class="w-72">
         <USelect v-model="tdpChon" :items="(nc?.danh_sach ?? []).map(d => d.tdp)" :placeholder="chu('b1tt.chua_chon')" class="w-full" />
       </OTruong>
       <template v-if="tdpMoi">
-        <OTruong :nhan="chu('b1tt.to_moi')" :goi-y="HELP_TDP_MOI" class="w-72">
+        <OTruong :nhan="chu('b1tt.to_moi')" :goi-y="chu('b1tt.giup_tdp_moi')" class="w-72">
           <UInput v-model="tdpMoi.ten" :placeholder="chu('b1tt.vd_to')" class="w-full" />
         </OTruong>
-        <OTruong :nhan="chu('b1tt.ma_phien')" :goi-y="HELP_DOT_MOI" class="w-72">
+        <OTruong :nhan="chu('b1tt.ma_phien')" :goi-y="chu('b1tt.giup_dot_moi')" class="w-72">
           <UInput v-model="dotMoi" class="w-full" />
         </OTruong>
         <UButton :label="chu('b1tt.huy')" color="neutral" variant="ghost" @click="tdpMoi = null" />
       </template>
-      <UButton v-else-if="phanLoai" :label="NUT_THEM_TDP" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" @click="moTdpMoi" />
+      <UButton v-else-if="phanLoai" :label="chu('b1tt.nut_them_tdp')" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" @click="moTdpMoi" />
     </div>
     <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
 

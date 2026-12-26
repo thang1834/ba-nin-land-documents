@@ -14,6 +14,7 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { huongRoiO, laKhoiDan, tachDan } from '../nhap_don/bo-cuc'
 import { ID_STT } from './bang/bang-du-lieu'
 import { daSua, giaTriO, type DemSua } from './dem-sua'
@@ -39,7 +40,7 @@ const props = withDefaults(defineProps<{
   oLoi?: Set<string>             // 'khóa|cột' cần tô đỏ (ô bị ghi ngoài của lần Lưu vừa lỗi)
   sttDau?: number                // STT dòng đầu trang = sttDau + 1
   sapTheo?: { cot: string; giam: boolean } | null   // có prop này (kể cả null) thì tiêu đề cột bấm được để sắp
-}>(), { cao: 'max(var(--gtdd-khoang-320), calc(var(--gtdd-khoang-100-vh) - var(--gtdd-khoang-292)))', nhoCot: '', trong: 'Không có dòng nào.', dangTai: false, oLoi: () => new Set<string>(),
+}>(), { cao: 'max(var(--gtdd-khoang-320), calc(var(--gtdd-khoang-100-vh) - var(--gtdd-khoang-292)))', nhoCot: '', dangTai: false, oLoi: () => new Set<string>(),
   sttDau: 0, sapTheo: undefined })
 const emit = defineEmits<{ sua: [khoa: string, cot: string, moi: string, dong: Dong]; sap: [cot: string] }>()
 
@@ -173,21 +174,21 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
   <div ref="khung" class="gtdd-luoi flex flex-col gap-1" :aria-busy="dangTai || undefined">
     <div class="flex justify-end">
       <UDropdownMenu :items="menuCot" :content="{ align: 'end' }" :ui="{ content: 'max-h-96 overflow-auto' }">
-        <UTooltip text="Ẩn / hiện cột">
-          <UButton :icon="bieuTuong('view_column')" color="neutral" variant="ghost" size="sm" aria-label="Ẩn / hiện cột" />
+        <UTooltip :text="chu('bang.an_hien_cot')">
+          <UButton :icon="bieuTuong('view_column')" color="neutral" variant="ghost" size="sm" :aria-label="chu('bang.an_hien_cot')" />
         </UTooltip>
       </UDropdownMenu>
     </div>
     <UTable :data="dong" :columns="cotBang" :get-row-id="khoaCua" :virtualize="{ estimateSize: 34, overscan: 8 }" sticky="header"
             :watch-options="{ deep: false }" v-model:column-visibility="hienCot" :column-pinning="ghim" :loading="dangTai"
-            :empty="trong" class="gtdd-luoi__khung" :style="{ height: cao }"
+            :empty="trong ?? chu('bang.khong_dong')" class="gtdd-luoi__khung" :style="{ height: cao }"
             :ui="{ th: 'py-1.5 px-2 text-xs font-medium whitespace-nowrap bg-[var(--gtdd-nen-phu)]', td: 'p-0 text-sm whitespace-nowrap' }">
       <template v-for="c in cot" :key="c.khoa" #[`${c.khoa}-header`]>
         <span class="inline-flex items-center gap-0.5">
           <UTooltip v-if="c.goiY" :text="c.goiY"><span class="cursor-help">{{ c.nhan }}</span></UTooltip>
           <span v-else>{{ c.nhan }}</span>
           <UButton v-if="sapDuoc && !c.rieng" :icon="iconSap(c.khoa)" color="neutral" variant="ghost" size="xs" square class="p-0"
-                   :ui="{ leadingIcon: sapTheo?.cot !== c.khoa ? 'opacity-30' : '' }" :aria-label="`Sắp xếp theo ${c.nhan}`"
+                   :ui="{ leadingIcon: sapTheo?.cot !== c.khoa ? 'opacity-30' : '' }" :aria-label="chu('bang.sap_xep_theo', { cot: c.nhan })"
                    @click="emit('sap', c.khoa)" />
         </span>
       </template>
@@ -196,7 +197,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
         <!-- dòng không có khóa (Mã tờ-thửa trống: dòng gõ tay dưới bảng, GCN chưa có tờ/thửa ở HỒ SƠ OCR) chỉ đọc: đệm theo khóa ''
              sẽ dùng chung cho mọi dòng như vậy và máy chủ từ chối cả lô (11/11/2026) -->
         <UTooltip v-else-if="theoKhoa[c.khoa]?.sua && String(row.original[khoaDong] ?? '') === ''"
-                  text="Không có Mã tờ-thửa — sửa trong Excel">
+                  :text="chu('bang.khong_ma_to_thua')">
           <span class="gtdd-o gtdd-o--khoa">{{ row.original[c.khoa] ?? '' }}</span>
         </UTooltip>
         <template v-else-if="theoKhoa[c.khoa]?.sua">

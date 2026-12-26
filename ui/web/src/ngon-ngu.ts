@@ -66,6 +66,9 @@
 // trạng thái dòng và giá trị gửi máy chủ giữ nguyên).
 // lát vỏ trang + API helper (khóa vo.trang_*/vo.nhom_*/loi.* tiếp/api.*/vt.*/bv.*/bht.*, web.ts/trang-thai.ts/quan-tri-goi.ts/
 // trung-tam.ts/viec-ton.ts/bao-viec.ts/bao-he-thong.ts; nhãn việc máy chủ và tên địa bàn giữ nguyên).
+// lát helper Chạy bước / máy thợ còn sót + lưới sửa dùng chung (khóa b1tt.* tiếp/vmt.loi_doc_nhat_ky/bang.* tiếp/std.kiem_*,
+// trang-thai.ts/may-tho.ts cauLuuDaLam/nhat-ky-viec.ts/KhungDiaBanTt.vue/Ocr4TrungTam.vue nhãn ô thôn/EditableGrid.vue/luoi-dan.ts/dem-sua.ts;
+// giá trị NONE/DIA_BAN/CA_THU_MUC và giá trị cột sổ giữ nguyên, chỉ nhãn hiện theo ngôn ngữ).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -2952,6 +2955,29 @@ const CHU_VI = {
   'bv.mo_trang': 'Mở trang',
   'bht.da_xong': 'đã xong',
   'bht.loi': 'lỗi',
+  // lát helper Chạy bước / máy thợ còn sót + lưới sửa dùng chung (đợt 52)
+  'b1tt.giup_tdp': 'Địa bàn có danh sách phân loại riêng của nhiều tổ dân phố: chọn danh sách để làm việc — chạy Bước 1 thay kết quả của đúng tổ đó. Đổi File TDP mới thì ô theo tên file ("TDP Bích Động_1.xlsx" → Bích Động).',
+  'b1tt.chua_chon_tdp': 'Chọn tổ dân phố ở ô Tổ dân phố đầu trang — địa bàn có danh sách phân loại của nhiều tổ.',
+  'b1tt.nut_them_tdp': 'Thêm tổ dân phố',
+  'b1tt.giup_tdp_moi': 'Tên tổ dân phố của danh sách phân loại mới — ghi vào cột TDP và phan_loai.json (tham số --tdp của Bước 1).',
+  'b1tt.giup_dot_moi': 'Mã phiên của danh sách mới: thư mục kết quả dot/<mã phiên>/phan_loai/ trên máy chủ (tham số --dot của Bước 1) — mỗi tổ một mã, tự gợi ý theo tên tổ.',
+  'b1tt.loi_go_ten_tdp': 'Gõ tên tổ dân phố mới.',
+  'b1tt.loi_go_ma_phien': 'Gõ mã phiên của danh sách mới.',
+  'b1tt.loi_tdp_trung': 'Tổ "{tdp}" đã có danh sách phân loại — chọn ở ô Tổ dân phố, không cần thêm.',
+  'b1tt.loi_ma_trung': 'Mã phiên "{dot}" là danh sách của {tdp} — đặt mã khác.',
+  'b1tt.khong_chon': '— không —',
+  'b1tt.luu_da_lam_xac_nhan': 'Lưu {ten} làm danh sách đã làm của địa bàn trên máy chủ{thay}. Danh sách dùng chung cho mọi người: Bước 1 bỏ thửa có trong danh sách, Bước 4 không OCR và Bước 5 không xuất hồ sơ có mã trong danh sách, trang Rà soát OCR báo hồ sơ đã làm.',
+  'b1tt.luu_da_lam_thay': ' — thay danh sách đang có ({dang_co})',
+  'b1tt.loi_doc_dia_ban': 'Không đọc được danh sách địa bàn — bấm Thử lại.',
+  'vmt.loi_doc_nhat_ky': 'Không đọc được nhật ký.',
+  'bang.khong_dong': 'Không có dòng nào.',
+  'bang.khong_ma_to_thua': 'Không có Mã tờ-thửa — sửa trong Excel',
+  'bang.dan_xong': 'Đã dán {so} ô{them}',
+  'bang.dan_bo_danh_muc': 'bỏ {so} ô không có trong danh mục',
+  'bang.dan_bo_ngoai': 'bỏ {so} ô ngoài bảng (chỉ dán vào các cột sửa được, các dòng đang hiện)',
+  'std.kiem_chua_cap': 'Chưa cấp GCN → Đã thu GCN phải là Không áp dụng',
+  'std.kiem_bao_mat': 'Báo mất: ghi lý do chưa thu, không đánh Không áp dụng',
+  'std.kiem_da_xac_minh': 'Đã xác minh nhưng trống chủ sử dụng',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -5773,6 +5799,28 @@ const CHU_EN: Record<KhoaChu, string> = {
   'bv.mo_trang': 'Open page',
   'bht.da_xong': 'is done',
   'bht.loi': 'failed',
+  'b1tt.giup_tdp': 'This locality has separate classification lists for several residential groups: choose the list to work on — Step 1 replaces that group\'s results. Changing the new TDP file makes the field follow the file name ("TDP Bích Động_1.xlsx" → Bích Động).',
+  'b1tt.chua_chon_tdp': 'Choose a residential group in the Residential group field at the top — this locality has classification lists for several groups.',
+  'b1tt.nut_them_tdp': 'Add residential group',
+  'b1tt.giup_tdp_moi': 'Residential group name for the new classification list — written to the TDP column and phan_loai.json (Step 1 --tdp parameter).',
+  'b1tt.giup_dot_moi': 'Session code for the new list: result folder dot/<session code>/phan_loai/ on the server (Step 1 --dot parameter) — one code per group, suggested from the group name.',
+  'b1tt.loi_go_ten_tdp': 'Type the new residential group name.',
+  'b1tt.loi_go_ma_phien': 'Type the session code for the new list.',
+  'b1tt.loi_tdp_trung': 'Group "{tdp}" already has a classification list — choose it in the Residential group field, no need to add.',
+  'b1tt.loi_ma_trung': 'Session code "{dot}" is {tdp}\'s list — choose another code.',
+  'b1tt.khong_chon': '— none —',
+  'b1tt.luu_da_lam_xac_nhan': 'Save {ten} as the locality\'s done list on the server{thay}. The list is shared by everyone: Step 1 drops parcels in the list, Step 4 does not OCR and Step 5 does not export records whose code is in the list, and the OCR Review page flags records already done.',
+  'b1tt.luu_da_lam_thay': ' — replacing the current list ({dang_co})',
+  'b1tt.loi_doc_dia_ban': 'Could not read the locality list — click Retry.',
+  'vmt.loi_doc_nhat_ky': 'Could not read the log.',
+  'bang.khong_dong': 'No rows.',
+  'bang.khong_ma_to_thua': 'No sheet-parcel code — edit in Excel',
+  'bang.dan_xong': 'Pasted {so} cell(s){them}',
+  'bang.dan_bo_danh_muc': 'dropped {so} cell(s) not in the catalog',
+  'bang.dan_bo_ngoai': 'dropped {so} cell(s) outside the table (paste only into editable columns and visible rows)',
+  'std.kiem_chua_cap': 'Certificate not issued → Certificate collected must be Not applicable',
+  'std.kiem_bao_mat': 'Reported lost: record the reason it was not collected, do not mark Not applicable',
+  'std.kiem_da_xac_minh': 'Verified but the user name is empty',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

@@ -21,7 +21,7 @@ import { cauKhaiDiaBan, datNguCanh, trangThai } from '../../api/trang-thai'
 import { capXaDangChon, nguCanhWeb, nhoThon, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
-import { chu, ngonNgu } from '../../ngon-ngu'
+import { chu } from '../../ngon-ngu'
 import LogView from '../chung/LogView.vue'
 import Metric from '../chung/Metric.vue'
 import NhanTrangThai from '../chung/NhanTrangThai.vue'
@@ -52,10 +52,7 @@ const HELP_WORKERS = computed(() => chu('ocr4.giup_workers'))
 const HELP_SAP_XEP = computed(() => chu('ocr4.giup_sap_xep'))
 const CHU_NHO_QUAN_TRI = computed(() => chu('ocr4.nho_quan_tri'))
 // nhãn ô thôn theo cấp địa bàn (chuThon): hằng để tests/quet_nhan_vue thấy nhãn
-const NHAN_O_THON: Record<string, string> = { Thôn: 'Thôn cần OCR', TDP: 'TDP cần OCR' }
-const nhanOThon = computed(() => ngonNgu.value === 'vi'
-  ? NHAN_O_THON[chuThon(capXaDangChon())] ?? 'Thôn / TDP cần OCR'
-  : chu('cap.thon_can_ocr', { cap: chuThon(capXaDangChon()) }))
+const nhanOThon = computed(() => chu('cap.thon_can_ocr', { cap: chuThon(capXaDangChon()) }))
 const thonNho = computed(() => chuThonNho(capXaDangChon()))    // 'thôn' / 'TDP' theo cấp địa bàn (27/11/2026)
 const CAN_THON = computed(() => chu('ocr4.can_thon', { cap: thonNho.value }))
 const CHUA_HO_SO = computed(() => chu('ocr4.chua_ho_so'))
