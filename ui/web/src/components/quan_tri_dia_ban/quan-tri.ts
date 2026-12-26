@@ -2,6 +2,7 @@
 // thôn, tờ bản đồ"): danh sách mục của thanh bên quản trị (nhóm Kho Drive gỡ 22/11/2026), gom các địa bàn của GET /tong-quan theo tỉnh / thành phố (tỉnh
 // không có file riêng — là thư mục cha của các xã), tổng số liệu cho hàng ô số, và danh sách việc khai báo của một địa bàn (đã khai / còn
 // thiếu, mở ở mục nào).
+import { chu, type KhoaChu } from '../../ngon-ngu'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 
 export interface DiaBan {
@@ -13,23 +14,24 @@ export interface DiaBan {
 export type MaMucTrungTam = 'tt_nguoi_dung' | 'tt_thiet_bi' | 'tt_nhat_ky' | 'tt_han_luu'
 export type MaMuc = 'tong_quan' | 'tinh' | 'xa' | 'thon' | 'bo_ban_do' | 'to' | MaMucTrungTam
 
-export interface Muc { ma: MaMuc; nhan: string; nhom: string; bieu_tuong: string }
+export interface Muc { ma: MaMuc; nhan: KhoaChu; nhom: KhoaChu | ''; bieu_tuong: string }
 
-/** Các mục của thanh bên quản trị, theo thứ tự hiện; `nhom` là nhãn nhóm đứng trước mục đầu tiên của nhóm. */
+/** Các mục của thanh bên quản trị, theo thứ tự hiện; `nhan`/`nhom` là khóa ngôn ngữ qtb.* (#1046 đợt 21 — trang vẽ bằng chu()),
+ *  `nhom` là nhãn nhóm đứng trước mục đầu tiên của nhóm. */
 export const MUC: Muc[] = [
-  { ma: 'tong_quan', nhan: 'Tổng quan', nhom: '', bieu_tuong: 'dashboard' },
-  { ma: 'tinh', nhan: 'Tỉnh / thành phố', nhom: 'Đơn vị hành chính', bieu_tuong: 'location_city' },
-  { ma: 'xa', nhan: 'Xã / phường', nhom: 'Đơn vị hành chính', bieu_tuong: 'edit_location' },
-  { ma: 'thon', nhan: 'Thôn / TDP', nhom: 'Đơn vị hành chính', bieu_tuong: 'holiday_village' },
-  { ma: 'bo_ban_do', nhan: 'Bộ bản đồ', nhom: 'Bản đồ', bieu_tuong: 'map' },      // bộ, file .dgn, đọc bản đồ (13/11/2026 — trước là tab của trang Bản đồ)
-  { ma: 'to', nhan: 'Tờ bản đồ', nhom: 'Bản đồ', bieu_tuong: 'grid_on' },
+  { ma: 'tong_quan', nhan: 'qtb.muc_tong_quan', nhom: '', bieu_tuong: 'dashboard' },
+  { ma: 'tinh', nhan: 'qtb.muc_tinh', nhom: 'qtb.nhom_don_vi', bieu_tuong: 'location_city' },
+  { ma: 'xa', nhan: 'qtb.muc_xa', nhom: 'qtb.nhom_don_vi', bieu_tuong: 'edit_location' },
+  { ma: 'thon', nhan: 'qtb.muc_thon', nhom: 'qtb.nhom_don_vi', bieu_tuong: 'holiday_village' },
+  { ma: 'bo_ban_do', nhan: 'qtb.muc_bo_ban_do', nhom: 'qtb.nhom_ban_do', bieu_tuong: 'map' },      // bộ, file .dgn, đọc bản đồ (13/11/2026 — trước là tab của trang Bản đồ)
+  { ma: 'to', nhan: 'qtb.muc_to', nhom: 'qtb.nhom_ban_do', bieu_tuong: 'grid_on' },
   // máy chủ trung tâm (16/11/2026 — trước là thẻ Quản trị của cửa sổ app; người dùng: "ở ngoài chỉ đăng nhập thôi vào giao diện chính có
   // page của quản trị"): components/quan_tri_trung_tam/. Mục Địa chỉ máy chủ và Đóng gói gỡ cùng giao diện cục bộ 8501 (24/11/2026)
-  { ma: 'tt_nguoi_dung', nhan: 'Người dùng', nhom: 'Máy chủ trung tâm', bieu_tuong: 'admin_panel_settings' },
-  { ma: 'tt_thiet_bi', nhan: 'Thiết bị', nhom: 'Máy chủ trung tâm', bieu_tuong: 'smartphone' },
-  { ma: 'tt_nhat_ky', nhan: 'Nhật ký', nhom: 'Máy chủ trung tâm', bieu_tuong: 'schedule' },
+  { ma: 'tt_nguoi_dung', nhan: 'qtb.muc_nguoi_dung', nhom: 'qtb.nhom_may_chu', bieu_tuong: 'admin_panel_settings' },
+  { ma: 'tt_thiet_bi', nhan: 'qtb.muc_thiet_bi', nhom: 'qtb.nhom_may_chu', bieu_tuong: 'smartphone' },
+  { ma: 'tt_nhat_ky', nhan: 'qtb.muc_nhat_ky', nhom: 'qtb.nhom_may_chu', bieu_tuong: 'schedule' },
   // Hạn lưu (BM-13, 29/11/2026): Xóa theo hồ sơ, Xóa ảnh hồ sơ đã bàn giao quá 12 tháng — địa bàn đang làm
-  { ma: 'tt_han_luu', nhan: 'Hạn lưu', nhom: 'Máy chủ trung tâm', bieu_tuong: 'delete' },
+  { ma: 'tt_han_luu', nhan: 'qtb.muc_han_luu', nhom: 'qtb.nhom_may_chu', bieu_tuong: 'delete' },
 ]
 
 /** Phần mục của đường dẫn (/quan_tri/<mục>; tham số `muc` của đường dẫn cũ /quan_tri?muc=<mục>) → mã mục (lạ / thiếu → Tổng quan). */
@@ -96,17 +98,20 @@ export function tong(ds: DiaBan[], dsTinh: TinhTq[] = []) {
 export interface ViecKhai { nhan: string; ngan: string; co: boolean; muc: MaMuc; goi_y: string; tuy_chon?: boolean; duong?: string }
 
 /** Các khai báo của một địa bàn: đã có chưa, khai ở mục nào. Danh sách đã làm là tùy chọn (không tính là thiếu). Chữ thôn theo cấp của
- *  địa bàn: xã → thôn, phường → TDP (27/11/2026). */
+ *  địa bàn: xã → thôn, phường → TDP (27/11/2026). Nhãn/gợi ý qua khóa qtk.* (#1046 đợt 21) — gọi trong computed/template thì đổi
+ *  ngôn ngữ tự vẽ lại; mã xã / danh sách đã làm máy chủ trả giữ nguyên. */
 export function viecKhai(d: DiaBan): ViecKhai[] {
   const t = chuThonNho(d.cap_xa)
   return [
-    { nhan: 'Mã xã', ngan: 'Mã xã', co: !!d.ma_xa, muc: 'xa', goi_y: d.ma_xa || 'Mã ĐVHC 5 chữ số' },
-    { nhan: 'Địa chỉ 2 cấp', ngan: 'Địa chỉ', co: d.dia_chi_2_cap, muc: 'xa', goi_y: 'Cấp xã và các xã cũ đã sáp nhập' },
-    { nhan: `Danh sách ${t}`, ngan: chuThon(d.cap_xa), co: d.so_thon > 0, muc: 'thon', goi_y: d.so_thon ? `${d.so_thon} ${t}` : `Chưa có ${t} nào` },
-    { nhan: `Tờ bản đồ của ${t}`, ngan: 'Tờ', co: d.so_to > 0, muc: 'to', goi_y: d.so_to ? `${d.so_to} tờ đã gán ${t}` : `Chưa gán tờ cho ${t}` },
-    { nhan: 'Quy đổi tờ', ngan: 'Quy đổi', co: d.quy_doi_to, muc: 'to', goi_y: 'Tờ ghi trên GCN → tờ bản đồ địa chính' },
-    { nhan: 'Danh sách đã làm', ngan: 'Đã làm', co: !!d.da_lam, muc: 'xa', duong: '/', tuy_chon: true,
-      goi_y: d.da_lam || 'Hồ sơ đã nhập trước đây — chọn ở Bước 1' },
+    { nhan: chu('qtk.ma_xa'), ngan: chu('qtk.ma_xa'), co: !!d.ma_xa, muc: 'xa', goi_y: d.ma_xa || chu('qtk.goi_y_ma_xa') },
+    { nhan: chu('qtk.dia_chi'), ngan: chu('qtk.ngan_dia_chi'), co: d.dia_chi_2_cap, muc: 'xa', goi_y: chu('qtk.goi_y_dia_chi') },
+    { nhan: chu('qtk.ds_thon', { thon: t }), ngan: chuThon(d.cap_xa), co: d.so_thon > 0, muc: 'thon',
+      goi_y: d.so_thon ? chu('qtk.goi_y_so_thon', { so: d.so_thon, thon: t }) : chu('qtk.goi_y_chua_thon', { thon: t }) },
+    { nhan: chu('qtk.to_cua_thon', { thon: t }), ngan: chu('qtk.ngan_to'), co: d.so_to > 0, muc: 'to',
+      goi_y: d.so_to ? chu('qtk.goi_y_so_to', { so: d.so_to, thon: t }) : chu('qtk.goi_y_chua_gan_to', { thon: t }) },
+    { nhan: chu('qtk.quy_doi'), ngan: chu('qtk.ngan_quy_doi'), co: d.quy_doi_to, muc: 'to', goi_y: chu('qtk.goi_y_quy_doi') },
+    { nhan: chu('qtk.da_lam'), ngan: chu('qtk.ngan_da_lam'), co: !!d.da_lam, muc: 'xa', duong: '/', tuy_chon: true,
+      goi_y: d.da_lam || chu('qtk.goi_y_da_lam') },
   ]
 }
 
