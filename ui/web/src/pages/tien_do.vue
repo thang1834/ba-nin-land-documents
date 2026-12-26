@@ -32,6 +32,7 @@ import BaoCaoNgay from '../components/tien_do/BaoCaoNgay.vue'
 import DayDuLieu from '../components/tien_do/DayDuLieu.vue'
 import { boDanhDau, canChupMoc } from '../components/tien_do/moc'
 import { dangToi } from '../sang-toi'
+import { MAU_CHUA_KIEM_SANG, MAU_CHUA_KIEM_TOI, MAU_CHUOI_DEN, MAU_LOAI_BO_TIEN_DO } from '../mau-du-lieu'
 import { idDiaBan, tienDo, tuNapLai } from '../components/tien_do/nguon'
 import { tabTuUrl } from '../components/tien_do/tab'
 
@@ -214,7 +215,7 @@ const cotThon = computed<Cot[]>(() => {
   return [...cot.slice(0, i), ...COT_BAN_GIAO, ...cot.slice(i)]
 })
 function congDon(s: SuKien): DuLieuBieuDo {
-  return { truc_so: s.cong_don.truc_so, thu_tu: s.cong_don.thu_tu, loai: [s.cong_don.truc_so], mau: ['#0d0d0d'],
+  return { truc_so: s.cong_don.truc_so, thu_tu: s.cong_don.thu_tu, loai: [s.cong_don.truc_so], mau: [MAU_CHUOI_DEN],
     dong: s.cong_don.dong.map(d => ({ nhom: d.ky, loai: s.cong_don.truc_so, so: d.so })) }
 }
 const duongMoc = computed<DuLieuBieuDo | null>(() => {
@@ -229,8 +230,8 @@ const raSoat = computed(() => {
   const n = da + loai + chua
   return n ? { n, muc: [
     { label: 'Đã kiểm', value: da, color: 'success' as const },
-    { label: 'Loại bỏ', value: loai, color: '#9ca3af' },
-    { label: 'Chưa kiểm', value: chua, color: dangToi.value ? '#525252' : '#e5e5e5' },   // tối: xám trầm thay xám sáng chói (#1047)
+    { label: 'Loại bỏ', value: loai, color: MAU_LOAI_BO_TIEN_DO },
+    { label: 'Chưa kiểm', value: chua, color: dangToi.value ? MAU_CHUA_KIEM_TOI : MAU_CHUA_KIEM_SANG },   // tối: xám trầm thay xám sáng chói (#1047)
   ] } : null
 })
 </script>

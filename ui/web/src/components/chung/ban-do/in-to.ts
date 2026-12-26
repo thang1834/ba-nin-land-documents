@@ -7,6 +7,7 @@ import L from 'leaflet'
 /* eslint-disable @typescript-eslint/no-explicit-any -- kiểu GeoJSON / tùy chọn lớp ảnh của Leaflet thiếu trường (như ban-do-leaflet.ts) */
 import { esc, locNhanXuDong, type DuLieuTo, type XuDong } from './ban-do-leaflet'
 import { chu } from '../../../ngon-ngu'
+import { MAU_DEN, MAU_RANH_XU_DONG, MAU_TRANG } from '../../../mau-du-lieu'
 
 export const KHO_GIAY = { A0: [841, 1189], A1: [594, 841], A2: [420, 594], A3: [297, 420], A4: [210, 297] } as const
 export type KhoGiay = keyof typeof KHO_GIAY
@@ -85,7 +86,7 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
   })
 
   const nhan = L.layerGroup().addTo(map)
-  const mauChu = du.veTinh ? '#fff' : '#000', bong = du.veTinh ? '#000' : '#fff'
+  const mauChu = du.veTinh ? MAU_TRANG : MAU_DEN, bong = du.veTinh ? MAU_DEN : MAU_TRANG
   for (const t of du.thua) {
     const s = { ...t.kieu, weight: (t.kieu.weight ?? 1.5) * k, interactive: false }
     L.geoJSON(t.f, { style: () => s, interactive: false } as any).addTo(map)
@@ -100,7 +101,7 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
   for (const e of du.xuDong || []) {
     if (e.ranh && e.ranh.length >= 3) {
       L.polygon(e.ranh.map(p => [p[1], p[0]] as [number, number]),
-        { interactive: false, color: '#8d6e63', weight: k, dashArray: `${4 * k} ${3 * k}`, fill: false }).addTo(nhan)
+        { interactive: false, color: MAU_RANH_XU_DONG, weight: k, dashArray: `${4 * k} ${3 * k}`, fill: false }).addTo(nhan)
     }
   }
   const diemXd = (du.xuDong || []).map(e => {
@@ -135,8 +136,8 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
   svg.setAttribute('viewBox', '0 0 24 36')
   const mui = document.createElementNS('http://www.w3.org/2000/svg', 'path')
   mui.setAttribute('d', 'M12 2 L20 26 L12 21 L4 26 Z')
-  mui.setAttribute('fill', '#000')
-  mui.setAttribute('stroke', '#fff')
+  mui.setAttribute('fill', MAU_DEN)
+  mui.setAttribute('stroke', MAU_TRANG)
   mui.setAttribute('stroke-width', '1.2')
   const chuB = document.createElementNS('http://www.w3.org/2000/svg', 'text')
   chuB.setAttribute('x', '12')
@@ -144,7 +145,7 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
   chuB.setAttribute('text-anchor', 'middle')
   chuB.setAttribute('font-size', '9')
   chuB.setAttribute('font-weight', '700')
-  chuB.setAttribute('fill', '#000')
+  chuB.setAttribute('fill', MAU_DEN)
   chuB.textContent = 'B'
   svg.append(mui, chuB)
   bac.append(svg)

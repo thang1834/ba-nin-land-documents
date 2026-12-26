@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 43 (#1049, 26/12/2026): màu dữ liệu JS (bản đồ/canvas,
+  biểu đồ phân loại, hình tròn người đang làm, vòng Tiến độ, màu bộ
+  phụ mặc định, mực ký) gom một chỗ ở `ui/web/src/mau-du-lieu.ts`
+  đúng giá trị cũ; ngoài file đó `ui/web/src` không còn hex/rgba
+  literal. Không đổi hình/API. Còn breakpoint `@media`/`@container`
+  giữ literal vì điều kiện CSS không nhận `var()`.
+
 - Token đợt 42 (#1049, 26/12/2026): biến `--ui-*` còn lại của Nuxt UI
   (`--ui-radius`, `--ui-success`/`warning`/`error`/`info`,
   `--ui-text-dimmed`) alias sang token `--gtdd-bo-goc-ui`,
