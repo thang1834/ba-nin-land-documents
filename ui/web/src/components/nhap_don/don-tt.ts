@@ -5,8 +5,7 @@
 // - taiTepLen: tải tệp (base64 của dung-don) lên kho của địa bàn theo sha256 — chỉ tệp máy chủ báo thiếu.
 // Ảnh CCCD là dữ liệu cá nhân: không ghi log, không nhớ ở trình duyệt.
 import { LoiApi } from '../../api/client'
-import { CHI_TRONG_APP } from '../../api/web'
-import { MAT_KET_NOI, trungTam } from '../../api/trung-tam'
+import { trungTam } from '../../api/trung-tam'
 import { chu } from '../../ngon-ngu'
 import type { Goi, PhienDon } from './don'
 
@@ -143,7 +142,7 @@ function canDiaBan(diaBan: () => number | null): number {
   return id
 }
 
-/** Đường của don.ts → tuyến cùng tên trên máy chủ trung tâm. Không có ở đây → CHI_TRONG_APP.
+/** Đường của don.ts → tuyến cùng tên trên máy chủ trung tâm. Không có ở đây → loi.chi_trong_app.
  *  17/11/2026: /da-luu/mo → mo-da-luu — nạp một đơn đã lưu TRÊN MÁY CHỦ vào form để sửa (don.moDaLuu dùng nguyên). */
 const TUYEN_WEB: Record<string, string> = {
   'GET /api/nhap-don/mac-dinh': 'mac-dinh', 'POST /api/nhap-don/xem-truoc': 'xem-truoc', 'POST /api/nhap-don/thua': 'thua',
@@ -152,7 +151,7 @@ const TUYEN_WEB: Record<string, string> = {
 }
 function duongWeb(method: string, url: string, diaBan: () => number | null): string {
   const duoi = TUYEN_WEB[`${method} ${url}`]
-  if (!duoi) throw new LoiApi(404, 'chi_trong_app', CHI_TRONG_APP)
+  if (!duoi) throw new LoiApi(404, 'chi_trong_app', chu('loi.chi_trong_app'))
   return nhapDonTt(canDiaBan(diaBan), duoi)
 }
 
@@ -253,7 +252,7 @@ export async function ghiVaoHoSoTt(diaBan: number, don: Pick<DonLuuTt, 'id' | 'p
     return ''
   } catch (e) {
     if (e instanceof LoiApi && e.ma === 'da_chuyen') return ''
-    return cauChuaGhiPhien(e instanceof LoiApi ? e.loi : MAT_KET_NOI)
+    return cauChuaGhiPhien(e instanceof LoiApi ? e.loi : chu('loi.mat_ket_noi'))
   }
 }
 /** Lưu (hay Lưu thay đổi) vào hồ sơ: dựng đơn ở thôn chọn, tải tệp, lưu bản ghi đơn (như nút Lưu lên máy chủ), rồi ghi vào phiên. */

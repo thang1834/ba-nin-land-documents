@@ -22,7 +22,7 @@ import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { baoHeThong } from '../../api/bao-he-thong'
 import { baoViecXong, duongDanCuaViec, tieuDeKhiChay } from '../../api/bao-viec'
-import { trangThai, type Trang } from '../../api/trang-thai'
+import { tenTrang, trangThai, type Trang } from '../../api/trang-thai'
 import type { TrangThaiViec } from '../../api/viec'
 import { nhacMuc, useViecTon, type NhacMuc } from '../../api/viec-ton'
 import { useViecWeb } from '../../api/viec-web'
@@ -61,7 +61,7 @@ const nhom = computed(() => {
 const vt = useViecTon()
 const nhac = computed<Record<string, NhacMuc | null>>(() =>
   Object.fromEntries((trangThai.khoiDong?.trang ?? []).map(t => [t.ma, nhacMuc(t.ma, vt.dl)])))
-const nhanMuc = (t: Trang) => (nhac.value[t.ma] ? `${t.tieu_de} · ${nhac.value[t.ma]!.cau}` : t.tieu_de)
+const nhanMuc = (t: Trang) => (nhac.value[t.ma] ? `${tenTrang(t)} · ${nhac.value[t.ma]!.cau}` : tenTrang(t))
 const motTrang = computed(() => (trangThai.khoiDong?.trang.length ?? 0) <= 1)
 
 const dongViec = computed(() => {

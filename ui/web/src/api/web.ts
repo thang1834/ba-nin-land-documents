@@ -21,10 +21,10 @@ import { LoiApi } from './client'
 import { xoaDuLieuNgoaiTuyen } from './ngoai-tuyen'
 import { datNguCanh, trangThai, type KhoiDong, type NguCanh, type Trang } from './trang-thai'
 import { trungTam, type DiaBanTt } from './trung-tam'
+import { chu, type KhoaChu } from '../ngon-ngu'
 
 /** Gốc đường dẫn của bản web trên máy chủ trung tâm (khung trang lưu cho bản đồ không cần mạng — ngoai-tuyen.ts). */
 export const GOC_WEB = '/lam-viec/'
-export const CHI_TRONG_APP = 'Việc này chưa làm được trên bản web — nhờ quản trị viên làm ở máy quản trị.'
 /** Dấu đăng nhập của trình duyệt (localStorage) — chuỗi ngẫu nhiên mỗi lần đăng nhập, không phải chuỗi phiên. */
 export const KHOA_DAU = 'banin_web_dau'
 /** Chuỗi phiên của giao diện trước 01/12/2026 (localStorage: Google; sessionStorage: mã ghép) — chỉ còn để đổi sang cookie. */
@@ -33,7 +33,6 @@ export const KHOA_NGUOI = 'banin_web_nguoi'
 export const KHOA_THIET_BI = 'banin_web_thiet_bi'
 export const KHOA_DIA_BAN = 'banin_web_dia_ban'
 export const KHOA_THON = 'banin_web_thon'
-export const MAT_KET_NOI_WEB = 'Không kết nối được máy chủ — kiểm mạng rồi thử lại.'
 
 /** Trạng thái của bản web: AppShell hiện màn đăng nhập khi `canDangNhap`; `dsDiaBan` = địa bàn được cấp trên máy chủ (ô Địa bàn);
  *  `dsThon` = thôn của địa bàn đang chọn trên máy chủ, theo thứ tự khai (ô Thôn / TDP — `napThonWeb`). */
@@ -99,13 +98,13 @@ async function goiKhongPhien<T>(method: string, duong: string, than?: unknown): 
     r = await fetchHam(duong, { method, headers: { Accept: 'application/json', ...(than ? { 'Content-Type': 'application/json' } : {}) },
       body: than ? JSON.stringify(than) : undefined })
   } catch {
-    throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI_WEB)
+    throw new LoiApi(0, 'mat_ket_noi_trung_tam', chu('loi.mat_ket_noi'))
   }
   let tra: Record<string, unknown> = {}
   try {
     tra = await r.json()
   } catch { /* không phải JSON */ }
-  if (!r.ok) throw new LoiApi(r.status, String(tra.ma ?? 'loi_http'), String(tra.loi ?? 'Máy chủ báo lỗi — thử lại.'), tra)
+  if (!r.ok) throw new LoiApi(r.status, String(tra.ma ?? 'loi_http'), String(tra.loi ?? chu('loi.may_chu_bao_loi')), tra)
   return tra as T
 }
 
@@ -118,7 +117,7 @@ export async function clientGoogle(): Promise<string> {
 export function tenThietBi(ua = typeof navigator === 'undefined' ? '' : navigator.userAgent): string {
   const he = /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iPhone' : /Windows/i.test(ua) ? 'Windows'
     : /Mac OS/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : ''
-  return he ? `Trình duyệt · ${he}` : 'Trình duyệt'
+  return he ? chu('api.trinh_duyet_he', { he }) : chu('api.trinh_duyet')
 }
 
 /** ID token của Google → phiên máy chủ trong cookie HttpOnly (thiết bị loại web; dùng lại thiết bị lần trước của máy này nếu còn). */
@@ -156,7 +155,7 @@ export async function chuyenPhienCu(): Promise<void> {
   try {
     r = await fetchHam('/api/v1/phien-web/cookie', { method: 'POST', headers: { Authorization: `Bearer ${cu}`, Accept: 'application/json' } })
   } catch {
-    throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI_WEB)
+    throw new LoiApi(0, 'mat_ket_noi_trung_tam', chu('loi.mat_ket_noi'))
   }
   let tra: Record<string, unknown> = {}
   try {
@@ -171,13 +170,16 @@ export async function chuyenPhienCu(): Promise<void> {
     if (phienWeb()) for (const s of [phienTab(), nhoMay()]) ghi(s, KHOA_PHIEN_CU, null)    // thẻ khác đã đổi sang cookie
     else datPhienWeb(null)
   } else {
-    throw new LoiApi(r.status, String(tra.ma ?? 'loi_http'), String(tra.loi ?? 'Máy chủ báo lỗi — thử lại.'), tra)
+    throw new LoiApi(r.status, String(tra.ma ?? 'loi_http'), String(tra.loi ?? chu('loi.may_chu_bao_loi')), tra)
   }
 }
 
 // ------------------------------------------------------------------------------------------------ khung trang của bản web
 const trang = (ma: string, tieu_de: string, nhom: string, bieu_tuong: string, duong_dan = `/${ma}`): Trang =>
-  ({ ma, tieu_de, nhom, bieu_tuong, duong_dan, mac_dinh: duong_dan === '/', can_dia_ban: true })
+  ({ ma, tieu_de, nhom, khoa_tieu_de: `vo.trang_${ma}` as KhoaChu,
+    khoa_nhom: ({ 'Tổng quan': 'vo.nhom_tong_quan', 'Luồng Excel đất đai': 'vo.nhom_luong_excel',
+      'Luồng hồ sơ quét (OCR)': 'vo.nhom_luong_ocr', 'Tài liệu': 'vo.nhom_tai_lieu' } as Record<string, KhoaChu>)[nhom],
+    bieu_tuong, duong_dan, mac_dinh: duong_dan === '/', can_dia_ban: true })
 
 /** Trang có trên bản web — các trang làm đủ trên máy chủ trung tâm (việc nặng ở máy thợ), thứ tự / nhóm cố định.
  *  GĐ9-1: Rà soát OCR, Sổ theo dõi, Bản đồ; GĐ9-2: Chạy bước Excel ('/', Bước 1 ở máy thợ), Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy
@@ -199,7 +201,8 @@ export const TRANG_WEB: Trang[] = [
 ]
 
 /** Trang Cài đặt (khối App Bá Nin) — chỉ khi chạy trong app; trình duyệt thường đã có Gmail + Đăng xuất ở thanh bên. */
-export const TRANG_CAI_DAT: Trang = { ma: 'cai_dat', tieu_de: 'Cài đặt', nhom: 'Cài đặt', bieu_tuong: 'settings', duong_dan: '/cai_dat',
+export const TRANG_CAI_DAT: Trang = { ma: 'cai_dat', tieu_de: 'Cài đặt', nhom: 'Cài đặt', khoa_tieu_de: 'vo.trang_cai_dat',
+  khoa_nhom: 'vo.trang_cai_dat', bieu_tuong: 'settings', duong_dan: '/cai_dat',
   mac_dinh: false, can_dia_ban: false }
 
 /** Gọi một lần lúc vỏ khởi động (sau khi có danh sách trang): trong app thì thêm trang Cài đặt vào cuối danh sách. */

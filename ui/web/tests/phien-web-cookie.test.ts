@@ -4,7 +4,8 @@
 // lần; luồng sự kiện `het_phien` sau lần đổi chuỗi → nối lại (cookie mới), 401 khi nối thì dừng. Trong app vẫn header Authorization.
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { LoiApi } from '../src/api/client'
-import { _datMoiTruong, CAU_CHUA_DANG_XUAT, dangXuatWeb, ngheSuKien, trungTam } from '../src/api/trung-tam'
+import { _datMoiTruong, dangXuatWeb, ngheSuKien, trungTam } from '../src/api/trung-tam'
+import { chu } from '../src/ngon-ngu'
 import {
   _datFetchWeb, chuyenPhienCu, dangNhapGoogle, dangNhapMaGhep, datPhienWeb, KHOA_DAU, KHOA_NGUOI, KHOA_PHIEN_CU, phienWeb, web,
 } from '../src/api/web'
@@ -147,7 +148,7 @@ describe('phiên bản web bằng cookie', () => {
     datPhienWeb('dau', 'a@gmail.com')
     for (const loi of [async () => { throw new TypeError('Failed to fetch') }, async () => json({ loi: 'bận', ma: 'qua_tai' }, 503)]) {
       _datMoiTruong(loi, null)
-      expect((await dangXuatWeb().catch(e => e) as LoiApi).loi).toBe(CAU_CHUA_DANG_XUAT)
+      expect((await dangXuatWeb().catch(e => e) as LoiApi).loi).toBe(chu('loi.chua_dang_xuat'))
       expect([phienWeb(), web.canDangNhap]).toEqual(['dau', false])
     }
     const goi: Goi[] = []

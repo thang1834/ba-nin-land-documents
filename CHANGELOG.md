@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 51 (#1046, 26/12/2026): gom vỏ
+  trang (tiêu đề/nhóm trang thanh bên, Tìm
+  trang, hộp Phím tắt) + API helper
+  (`web.ts`/`trung-tam.ts` câu lỗi, tên thiết
+  bị; `viec-ton.ts` câu máy thợ/việc tồn;
+  `bao-viec.ts`/`bao-he-thong.ts` câu việc
+  xong) sang 43 khóa vi/en mới
+  (`vo.trang_*`/`vo.nhom_*`/`loi.*` tiếp/
+  `api.*`/`vt.*`/`bv.*`/`bht.*`); tiếng Việt
+  nguyên văn, nhãn việc máy chủ và tên địa
+  bàn giữ nguyên.
+
 - Tên tiếng Anh đợt 146 (#1045, 26/12/2026): mô-đun
   `scripts/may_chu/cccd.py` — hằng/hàm nội bộ sang tiếng Anh
   (`EDGE_TRIM_PX`/`ID_NUMBER_RE`/`NAME_LABEL_RE`/
@@ -791,7 +803,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   trang Điện thoại — CCCD + ký (`MucDon.vue`),
   Ký bù (`MucKyBu.vue`), Tripod
   (`MucTripod.vue`) — cùng nhãn loại ảnh/trạng
-  thái trong `chup.ts` sang 44 khóa `chup.*`
+  thái trong `chup.ts` sang 43 khóa `chup.*`
   vi/en (nút chụp/ký, trạng thái trống/lỗi,
   thông báo gửi, hướng dẫn tripod), tiếng
   Việt nguyên văn. Nhãn/cảnh báo từ máy chủ
