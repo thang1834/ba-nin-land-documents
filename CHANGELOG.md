@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 65 (#1046, 27/12/2026): nhãn trạng thái máy chủ còn
+  hiện nguyên văn sang theo ngôn ngữ — trạng thái file .dgn ở
+  mục Bộ bản đồ Quản trị (Đã đọc/Chưa đọc/Cần đọc lại/Đang
+  đọc…/Lỗi, thêm 5 khóa vi/en; ô bảng + ô lọc trạng thái) và
+  trạng thái dòng Rà soát OCR (Chưa kiểm/Đã kiểm/Loại bỏ dùng
+  lại khóa FormDong; ô lọc trạng thái, nhãn ô chọn Dòng, cột
+  Trạng thái bảng Dòng thêm ở So sánh/Gộp bảng). Giá trị gốc
+  tiếng Việt giữ nguyên để lọc/gửi máy chủ, trạng thái lạ hiện
+  nguyên văn. #1046 giữ mở.
+
 - I18n đợt 64 (#1046, 27/12/2026): nhãn trạng thái máy chủ còn
   hiện nguyên văn sang theo ngôn ngữ — 8 trạng thái phân loại
   thửa (Đã xác minh/Có chủ/Chưa có chủ/Đất UBND/Cần rà soát/

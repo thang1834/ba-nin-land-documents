@@ -1,5 +1,5 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thuần TS, có test Vitest): lọc, điều hướng theo ID, nhãn ô chọn, thống kê, chuẩn ngày
-import { chu } from '../../ngon-ngu'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 // khi dán vào ô J, kho nháp theo dòng, phím đặt trạng thái. Quy tắc giá trị ghi bảng do MÁY CHỦ làm (05 rủi ro 2) — ở đây chỉ hiển thị / điều hướng.
 
 export const CHUA = 'Chưa kiểm'
@@ -19,6 +19,11 @@ export interface Loc { tt: string[]; ma: string; thieu: boolean }
 
 /** Bản nháp form một dòng: ô theo chữ cột (chữ thô), trạng thái, ghi chú người kiểm. */
 export interface NhapForm { o: Record<string, string>; tt: string; gc: string }
+
+// Nhãn trạng thái dòng máy chủ/bảng trả tiếng Việt hiện theo ngôn ngữ (#1046 đợt 65, dùng lại khóa rsfd.tt_* của
+// FormDong); giá trị gốc giữ nguyên để lọc/gửi máy chủ, trạng thái lạ hiện nguyên văn.
+const KHOA_TT_RS: Record<string, KhoaChu> = { [CHUA]: 'rsfd.tt_chua', [DA]: 'rsfd.tt_da', [LOAI]: 'rsfd.tt_loai' }
+export const nhanTrangThaiRs = (v: string): string => (KHOA_TT_RS[v] ? chu(KHOA_TT_RS[v]) : v)
 
 /** Trạng thái hiển thị: ngoài danh mục (gõ tay trong Excel) coi là Chưa kiểm (05 mục 9 "Khác"). */
 export function ttHien(s: string): string {
@@ -54,7 +59,7 @@ export function toThua(r: DongRs): string {
 // 12/11/2026: nhãn Dòng thêm "tờ T / thửa U" (hồ sơ một người nhiều thửa: các mục hết trùng tên) và hậu tố khi dòng còn nháp chưa lưu
 export function nhanDong(r: DongRs, chuaLuu = false): string {
   const tt = toThua(r)
-  return `${MAU[r.muc] ?? '⚪'} ${r._id} — ${(r.H as string) || chu('rs.chua_co_ten')} — ${tt ? `${tt} — ` : ''}${r._trang_thai}${chuaLuu ? chu('rs.chua_luu_hau') : ''}`
+  return `${MAU[r.muc] ?? '⚪'} ${r._id} — ${(r.H as string) || chu('rs.chua_co_ten')} — ${tt ? `${tt} — ` : ''}${nhanTrangThaiRs(r._trang_thai)}${chuaLuu ? chu('rs.chua_luu_hau') : ''}`
 }
 
 // 12/11/2026: `daLam` = mã có trong danh sách đã làm (Biểu 1 — Bước 5 không xuất) → hậu tố "· đã làm"; chỉ hiển thị, người kiểm quyết

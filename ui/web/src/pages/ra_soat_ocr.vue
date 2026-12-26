@@ -33,7 +33,7 @@ import GopBang from '../components/ra_soat_ocr/GopBang.vue'
 import HangNutBang from '../components/ra_soat_ocr/HangNutBang.vue'
 import HopXoaDongLuoi from '../components/ra_soat_ocr/HopXoaDongLuoi.vue'
 import LuoiHoSo from '../components/ra_soat_ocr/LuoiHoSo.vue'
-import { CAP_NGUON_GOC, capNguonGoc, VW_THEO_TU, vwTheoTu, catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
+import { CAP_NGUON_GOC, capNguonGoc, VW_THEO_TU, vwTheoTu, catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanTrangThaiRs, nhanHoSo, nhapTuDong, raSoatXong,
   phanSua, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, phimRaSoat, type DongRs, type Loc, type NhapForm, type NhapSua,
 } from '../components/ra_soat_ocr/ra-soat'
 import { boPhanDaGui, cauLech, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, soThem, ttKhiLuu, type DongBang } from '../components/ra_soat_ocr/bang-ho-so'
@@ -823,7 +823,7 @@ onMounted(() => { window.addEventListener('beforeunload', canhBaoRoi); window.ad
 // trang bị gỡ: ghi ngay lần ghi nháp đang chờ (đăng xuất / hết phiên thì nhap-nho.ts đã khóa ghi — bản nhớ vừa bị dọn không viết lại)
 onBeforeUnmount(() => { window.removeEventListener('beforeunload', canhBaoRoi); window.removeEventListener('pagehide', ghiNhapNgay); ghiNhapNgay(); tatNghe(); nguon.dong() })
 
-const DS_TT: string[] = [...TRANG_THAI]
+const DS_TT = computed(() => TRANG_THAI.map(v => ({ label: nhanTrangThaiRs(v), value: v })))   // nhãn theo ngôn ngữ, giá trị lọc giữ nguyên (#1046 đợt 65)
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({
   label: (p.ten || p.ma) + (p.xong ? '' : chu('rs.dang_chay')), value: p.ma, nguoi: nguoiPhienMa(p.ma) })))
 const luaChonBang = computed(() => (ds.value?.phien.find(p => p.ma === phien.value)?.bang ?? []).map(t => ({ label: t, value: t })))
@@ -884,7 +884,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
             <template #content>
               <div class="flex w-72 flex-col gap-3 p-3">
                 <UFormField :label="chu('rs.trang_thai')" :ui="NHAN_O">
-                  <USelectMenu v-model="boLoc.tt" :items="DS_TT" multiple :placeholder="chu('rs.chon_trang_thai')" class="w-full" />
+                  <USelectMenu v-model="boLoc.tt" :items="DS_TT" value-key="value" multiple :placeholder="chu('rs.chon_trang_thai')" class="w-full" />
                 </UFormField>
                 <UFormField :label="chu('rs.ma_ho_so')" :ui="NHAN_O">
                   <USelectMenu v-model="boLoc.ma" :items="maHoSoLoc" value-key="value" virtualize class="w-full" />
