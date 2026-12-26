@@ -15,7 +15,7 @@ import { chu, type KhoaChu } from '../../ngon-ngu'
 type Don = ReturnType<typeof taoDon>
 
 const KEO_COT: KhoaChu = 'nd.keo_cot'
-export const NUT_COT_MAC_DINH: KhoaChu = 'nd.cot_mac_dinh'
+export const NUT_COT_MAC_DINH: KhoaChu = 'nd.cot_ve_ban_dau'
 // Hướng dẫn (8) của mẫu đơn PL01: "đến ngày …/…/…", "Lâu dài" hoặc "-/-" — gõ ngày thì đơn in "đến ngày …"
 export const GOI_Y_THOI_HAN: KhoaChu = 'nd.goi_y_thoi_han'
 const CAU_PHAN_LOAI: KhoaChu = 'nd.cau_phan_loai'
