@@ -35,6 +35,6 @@ function bam(e: MouseEvent) {
 </template>
 
 <style scoped>
-.gtdd-md :deep(code) { background: var(--gtdd-nen-phu); border-radius: var(--gtdd-bo-goc-nho); padding: 0 var(--gtdd-khoang-4); font-size: var(--gtdd-co-chu-0-92-em); }
+.gtdd-md :deep(code) { background: var(--gtdd-nen-phu); border-radius: var(--gtdd-bo-goc-nho); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-4); font-size: var(--gtdd-co-chu-0-92-em); }
 .gtdd-md :deep(a) { text-decoration: underline; }
 </style>

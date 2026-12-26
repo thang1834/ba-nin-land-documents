@@ -26,7 +26,7 @@ jobs:
     # Máy chạy riêng chạy mã của PR trên máy chính (tài khoản riêng banin-ci sau scripts/ci/cach_ly_may_chay.ps1 — BM-3, docs/bao-tri.md
     # mục 3b): chỉ nhận PR từ nhánh của chính kho này
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Windows]
+    runs-on: windows-latest
     timeout-minutes: 60
     defaults:
       run:
@@ -34,7 +34,19 @@ jobs:
         working-directory: rust
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # thư mục dựng giữ giữa các lượt (chỉ dựng lại phần đổi), đường dẫn không dấu
+      # 20/12/2026 kho public: máy GitHub windows-latest (miễn phí), cache thư mục dựng theo Cargo.lock
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.tool_cache }}/banin-rust-target
+          key: banin-rust-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: banin-rust-
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13'
+      # thư mục dựng trong tool cache (cache ở trên nối lại giữa các lượt), đường dẫn không dấu
       - run: echo CARGO_TARGET_DIR=%RUNNER_TOOL_CACHE%\banin-rust-target>> "%GITHUB_ENV%"
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target aarch64-unknown-linux-musl --no-self-update
       - run: cargo +stable fmt --all --check

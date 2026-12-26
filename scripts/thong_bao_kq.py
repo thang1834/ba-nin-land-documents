@@ -37,7 +37,7 @@ import subprocess
 import sys
 import tempfile
 from copy import deepcopy
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import config
@@ -298,7 +298,7 @@ def xuat(rows, bao_cao, ngay=None, so_dau=None, dd=None):
     if rust is not None:
         return rust
     print('\n[7] Thông báo kết quả đăng ký đất đai (hồ sơ đơn ĐKĐĐ chưa có GCN)...')
-    ngay = ngay or date.today()
+    ngay = ngay or datetime.now(timezone(timedelta(hours=7))).date()
     by_record = {}
     for r in rows:
         if don_dkdd.la_dong_ddk(r):

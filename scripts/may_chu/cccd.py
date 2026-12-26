@@ -1137,9 +1137,9 @@ def _gon_ten(s):
 
 def _ngay_mrz(yymmdd):
     """'900101' (YYMMDD của MRZ) → '01/01/1990'; năm hai chữ số lớn hơn năm nay thì thuộc thế kỷ trước. Ngày / tháng vô lý → ''."""
-    from datetime import date
+    from datetime import date, datetime, timedelta, timezone
     yy, mm, dd = int(yymmdd[:2]), int(yymmdd[2:4]), int(yymmdd[4:6])
-    nam = 2000 + yy if 2000 + yy <= date.today().year else 1900 + yy
+    nam = 2000 + yy if 2000 + yy <= datetime.now(timezone(timedelta(hours=7))).year else 1900 + yy
     try:
         date(nam, mm, dd)
     except ValueError:

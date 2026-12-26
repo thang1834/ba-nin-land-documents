@@ -136,7 +136,7 @@ function gui() {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 /* cầm dọc: quay 90° quanh góc trên trái, đặt ở mép phải → khối rộng bằng chiều cao màn hình; mép của khối đã quay ứng với mép màn hình:
    trên = phải, phải = dưới, dưới = trái, trái = trên */
-.ky-tm--xoay { inset: 0 auto auto var(--gtdd-khoang-100-phan-tram); width: var(--gtdd-khoang-100-vh); width: var(--gtdd-khoang-100-dvh); height: var(--gtdd-khoang-100-vw); transform-origin: 0 0; transform: rotate(var(--gtdd-goc-90));
+.ky-tm--xoay { inset: var(--gtdd-khoang-0) auto auto var(--gtdd-khoang-100-phan-tram); width: var(--gtdd-khoang-100-vh); width: var(--gtdd-khoang-100-dvh); height: var(--gtdd-khoang-100-vw); transform-origin: var(--gtdd-khoang-0) var(--gtdd-khoang-0); transform: rotate(var(--gtdd-goc-90));
   padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top); }
 .ky-tm__thanh { display: flex; align-items: center; gap: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-8); border-bottom: var(--gtdd-khoang-1) solid var(--ui-border); }
 .ky-tm__khung { position: relative; flex: var(--gtdd-gian-1); min-height: var(--gtdd-khoang-0); }

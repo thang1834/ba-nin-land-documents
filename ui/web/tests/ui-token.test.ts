@@ -461,7 +461,7 @@ describe('bo góc cỡ còn lại + màu trắng/đen/mờ theo token (#1049 đ�
     const cot = doc('src', 'components', 'chung', 'CotTheoNgay.vue')
     expect(cot.match(/border-radius: var\(--gtdd-bo-goc-vien\);/g)).toHaveLength(2)
     const nhapDon = doc('src', 'pages', 'nhap_don.vue')
-    expect(nhapDon).toContain('border-radius: var(--gtdd-bo-goc-7) var(--gtdd-bo-goc-7) 0 0 !important;')
+    expect(nhapDon).toContain('border-radius: var(--gtdd-bo-goc-7) var(--gtdd-bo-goc-7) var(--gtdd-khoang-0) var(--gtdd-khoang-0) !important;')
   })
 
   it('màu trắng/đen/mờ đã qua token, không còn literal ngoài phần in/canvas', () => {
@@ -1833,8 +1833,9 @@ describe('kích thước tối thiểu + đệm/lề 0 theo token (#1049 đợt 
       .replace(/^\s*\/\/.*$/gm, '')
     expect(sach).not.toMatch(/(?<![-\w])(?:min-width|min-height|padding|margin): 0;/)
     // min-width 17 + min-height 10 + padding 15 + margin 6 = 48 lượt đợt 36,
-    // cộng 71 lượt vị trí/viền đợt 37 = 119 lượt qua token.
-    expect(noiDung.split('var(--gtdd-khoang-0)').length - 1).toBe(119)
+    // cộng 71 lượt vị trí/viền đợt 37, 153 lượt shorthand đợt 38
+    // = 272 lượt qua token.
+    expect(noiDung.split('var(--gtdd-khoang-0)').length - 1).toBe(272)
   })
 })
 
@@ -1863,7 +1864,38 @@ describe('vị trí/viền 0 theo token (#1049 đợt 37)', () => {
     // top 12 + border-radius 12 + border 8 + inset 8 + right 7 + left 7
     // + bottom 5 + border-spacing 3 + margin-top 2 + outline 2
     // + margin-bottom/margin-left/border-right/border-bottom/width 1 mỗi loại
-    // = 71 lượt đợt 37, cộng 48 lượt đợt 36 = 119 lượt qua token.
-    expect(noiDung.split('var(--gtdd-khoang-0)').length - 1).toBe(119)
+    // = 71 lượt đợt 37, cộng 48 lượt đợt 36, 153 lượt shorthand đợt 38
+    // = 272 lượt qua token.
+    expect(noiDung.split('var(--gtdd-khoang-0)').length - 1).toBe(272)
+  })
+})
+
+
+// Thành phần 0 trong shorthand còn lại (padding/margin/box-shadow/
+// border-width/border-radius/inset/transform-origin kèm var()/auto)
+// sang token --gtdd-khoang-0 sẵn có đúng giá trị cũ; @page margin: 0
+// trong chuỗi in (in-to.ts, không chắc var() ăn ở @page), minmax(0, ...)
+// lưới, flex 0 0 var cục bộ, font/animation/background giữ nguyên.
+describe('shorthand 0 theo token (#1049 đợt 38)', () => {
+  it('token --gtdd-khoang-0 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    expect(mainCss).toContain('--gtdd-khoang-0: 0;')
+    expect(mainCss.split('--gtdd-khoang-0:').length - 1).toBe(1)
+  })
+
+  it('toàn bộ src không còn thành phần 0 literal trong shorthand, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/(?<![-\w])(?:padding|margin|box-shadow|border-width|border-radius|inset|transform-origin):(?:var\([^)]*\)|[^;{},()])*(?<![\w.-])0(?![\w.])(?:var\([^)]*\)|[^;{},()])*;/)
+    // box-shadow 49 + padding 34 + margin 29 + border-width 18
+    // + inset 15 + transform-origin 6 + border-radius 2
+    // = 153 lượt đợt 38, cộng 119 lượt đợt 36/37 = 272 lượt qua token.
+    expect(noiDung.split('var(--gtdd-khoang-0)').length - 1).toBe(272)
   })
 })
