@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 24 (#1046, 26/12/2026): mục Nhật ký
+  Quản trị trung tâm (`MucNhatKy.vue`) sang
+  37 khóa `qtnk.*` vi/en (cột bảng, bộ lọc,
+  phân trang, khung chi tiết từng ô, trạng
+  thái trống/lỗi), tái dùng khóa `ls.*`/
+  `qtnd.*` sẵn có, cột bảng thành computed
+  để đổi ngôn ngữ vẽ lại ngay, tiếng Việt
+  nguyên văn. Nhãn việc/loại từ máy chủ
+  (`nhan`) giữ nguyên tiếng Việt.
+
 - i18n đợt 23 (#1046, 26/12/2026): mục Người dùng
   Quản trị trung tâm (`MucNguoiDung.vue` +
   `quan-tri-trung-tam.ts`) sang 42 khóa `qtnd.*`

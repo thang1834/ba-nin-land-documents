@@ -32,7 +32,8 @@
 // lát mục Xã / phường Quản trị địa bàn (khóa qtxa.*).
 // lát mục Thôn / TDP + Tờ bản đồ (tab Bảng tờ) Quản trị địa bàn (khóa qtth.*/qtto.*);
 // lát thanh bên + việc khai Quản trị địa bàn (khóa qtb.muc_*/qtb.nhom_*/qtk.*, quan-tri.ts MUC + viecKhai);
-// lát mục Người dùng Quản trị trung tâm (khóa qtnd.*).
+// lát mục Người dùng Quản trị trung tâm (khóa qtnd.*);
+// lát mục Nhật ký Quản trị trung tâm (khóa qtnk.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -1198,6 +1199,44 @@ const CHU_VI = {
   'qtnd.da_luu_email': 'Đã lưu {email}.',
   'qtnd.da_bo_quyen': 'Đã bỏ quyền của {email} ở {xa}.',
   'qtnd.quyen_o': '{email}: quyền {quyen} ở {xa}.',
+  // mục Nhật ký Quản trị trung tâm (components/quan_tri_trung_tam/MucNhatKy.vue)
+  'qtnk.nhat_ky': 'Nhật ký',
+  'qtnk.lenh_may_chu': 'lệnh trên máy chủ',
+  'qtnk.so': 'số {id}',
+  'qtnk.may_so_cau': 'máy số {id}',
+  'qtnk.luc': 'Lúc',
+  'qtnk.nguoi': 'Người',
+  'qtnk.may_so': 'Máy số',
+  'qtnk.nguon': 'Nguồn',
+  'qtnk.viec': 'Việc',
+  'qtnk.moi_may': 'Mọi máy',
+  'qtnk.moi_loai': 'Mọi loại',
+  'qtnk.moi_viec': 'Mọi việc',
+  'qtnk.dong_trang': '{n} dòng / trang',
+  'qtnk.loi_chi_tiet': 'Không đọc được chi tiết — thử lại.',
+  'qtnk.dong': 'Dòng',
+  'qtnk.truong': 'Trường',
+  'qtnk.cu': 'Cũ',
+  'qtnk.moi': 'Mới',
+  'qtnk.tim_goi_y': 'Mã, tên, Gmail, việc…',
+  'qtnk.tim_aria': 'Tìm trong nhật ký',
+  'qtnk.loc_may': 'Lọc theo máy',
+  'qtnk.loc_dia_ban': 'Lọc theo địa bàn',
+  'qtnk.loc_loai': 'Lọc theo loại',
+  'qtnk.loc_viec': 'Lọc theo việc',
+  'qtnk.tu_ngay': 'Từ ngày',
+  'qtnk.den_ngay': 'Đến ngày',
+  'qtnk.bo_loc': 'Bỏ lọc',
+  'qtnk.xuat_excel': 'Xuất Excel',
+  'qtnk.dong_so': 'dòng {id}',
+  'qtnk.xem_tung_o': 'Xem từng ô',
+  'qtnk.xem_tung_o_aria': 'Xem từng ô: {viec}',
+  'qtnk.trong_loc': 'Không có dòng nào khớp bộ lọc',
+  'qtnk.trong': 'Chưa có gì trong nhật ký',
+  'qtnk.co_trang_aria': 'Số dòng mỗi trang',
+  'qtnk.phan_trang_aria': 'Phân trang nhật ký',
+  'qtnk.con_dong': 'Lượt ghi này còn {so} dòng chưa hiện — bấm Xuất Excel để lấy đủ.',
+  'qtnk.khong_thay_doi_o': 'Việc này không kèm thay đổi ô nào',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -2313,6 +2352,43 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qtnd.da_luu_email': 'Saved {email}.',
   'qtnd.da_bo_quyen': "Removed {email}'s access to {xa}.",
   'qtnd.quyen_o': '{email}: {quyen} access to {xa}.',
+  'qtnk.nhat_ky': 'Audit log',
+  'qtnk.lenh_may_chu': 'server command',
+  'qtnk.so': 'no. {id}',
+  'qtnk.may_so_cau': 'device no. {id}',
+  'qtnk.luc': 'Time',
+  'qtnk.nguoi': 'Person',
+  'qtnk.may_so': 'Device no.',
+  'qtnk.nguon': 'Source',
+  'qtnk.viec': 'Action',
+  'qtnk.moi_may': 'All devices',
+  'qtnk.moi_loai': 'All types',
+  'qtnk.moi_viec': 'All actions',
+  'qtnk.dong_trang': '{n} rows / page',
+  'qtnk.loi_chi_tiet': 'Could not read the details — try again.',
+  'qtnk.dong': 'Row',
+  'qtnk.truong': 'Field',
+  'qtnk.cu': 'Old',
+  'qtnk.moi': 'New',
+  'qtnk.tim_goi_y': 'Code, name, Gmail, action…',
+  'qtnk.tim_aria': 'Search the audit log',
+  'qtnk.loc_may': 'Filter by device',
+  'qtnk.loc_dia_ban': 'Filter by locality',
+  'qtnk.loc_loai': 'Filter by type',
+  'qtnk.loc_viec': 'Filter by action',
+  'qtnk.tu_ngay': 'From date',
+  'qtnk.den_ngay': 'To date',
+  'qtnk.bo_loc': 'Clear filters',
+  'qtnk.xuat_excel': 'Export Excel',
+  'qtnk.dong_so': 'row {id}',
+  'qtnk.xem_tung_o': 'View each cell',
+  'qtnk.xem_tung_o_aria': 'View each cell: {viec}',
+  'qtnk.trong_loc': 'No rows match the filters',
+  'qtnk.trong': 'Nothing in the audit log yet',
+  'qtnk.co_trang_aria': 'Rows per page',
+  'qtnk.phan_trang_aria': 'Audit log pagination',
+  'qtnk.con_dong': 'This entry has {so} more rows not shown — press Export Excel to get them all.',
+  'qtnk.khong_thay_doi_o': 'This action has no cell changes',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
