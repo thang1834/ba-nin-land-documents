@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 50 (#1049, 27/12/2026): mặc định Tailwind còn lại —
+  chồng phông sans (`font-sans`/preflight), đường cong
+  `ease-in`/`ease-in-out` và thời lượng/đường cong `transition`
+  mặc định ánh xạ `@theme` sang token
+  `--gtdd-phong-sans-mac-dinh`/`--gtdd-di-vao`/`--gtdd-di-vao-ra`/
+  `--gtdd-thoi-luong-nhanh` (giá trị chép nguyên mặc định Tailwind
+  4), giữ nguyên tên lớp, không đổi giao diện/API. Test `ui-token`
+  khoá ánh xạ + kiểm kê lớp `ease-*`/`font-sans` toàn src. #1049
+  giữ mở.
 - Token đợt 49 (#1049, 27/12/2026): thang container Tailwind còn lại
   `max-w-sm/md/lg/xl/2xl/3xl/4xl/5xl/6xl` và `font-mono` ánh xạ
   `@theme` sang token `--gtdd-khung-chua-*`/`--gtdd-phong-mono-mac-dinh`
