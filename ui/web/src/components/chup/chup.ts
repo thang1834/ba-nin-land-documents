@@ -15,6 +15,11 @@ export const KHOA_THON_CHUP = 'banin_chup_thon'
 export const CAC_MUC: { value: MucChup; label: string }[] = [
   { value: 'ho_so', label: 'Hồ sơ' }, { value: 'don', label: 'CCCD, ký' }, { value: 'ky_bu', label: 'Ký bù' }, { value: 'tripod', label: 'Tripod' },
 ]
+/** Nhãn bốn mục theo ngôn ngữ giao diện (#1046) — gọi trong computed để đổi ngôn ngữ vẽ lại ngay. */
+export const cacMucChup = (): { value: MucChup; label: string }[] => [
+  { value: 'ho_so', label: chu('chup.muc_ho_so') }, { value: 'don', label: chu('chup.muc_cccd_ky') },
+  { value: 'ky_bu', label: chu('chup.muc_ky_bu') }, { value: 'tripod', label: chu('chup.muc_tripod') },
+]
 
 /** Mục mở sẵn ghi trên địa chỉ (?muc=…) — mục lạ / không có → null. */
 export function mucTuUrl(tim: string): MucChup | null {
@@ -41,8 +46,9 @@ export const khoaAnh = (t: TrangTt): string => `${t.id}:${t.xoay}:${JSON.stringi
 
 /** Câu trên thanh gửi ảnh khi chọn nhiều ảnh một lượt; `cat`: đang cắt ảnh trên máy trước khi gửi (cat_anh/gui_anh.ts). */
 export function cauDangGui(xong: number, tong: number, cat = false): string {
-  const viec = cat ? 'cắt' : 'gửi'
-  return tong > 1 ? `Đang ${viec} ảnh ${Math.min(xong + 1, tong)}/${tong}…` : `Đang ${viec} ảnh…`
+  const so = Math.min(xong + 1, tong)
+  if (tong > 1) return chu(cat ? 'chup.dang_cat_anh_so' : 'chup.dang_gui_anh_so', { so, tong })
+  return chu(cat ? 'chup.dang_cat_anh' : 'chup.dang_gui_anh')
 }
 
 // ------------------------------------------------------------------------------------------------ mục Tripod
