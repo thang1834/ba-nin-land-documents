@@ -41,14 +41,14 @@ export function useLuoiThua(d: Pick<Don, 'f' | 'md' | 'phanLoai' | 'themDong' | 
   const goiYLoai = computed(() => 'Mã loại đất: ' + (md.value?.loai_dat.nnN ?? []).map(([m, t]) => `${m} (${t})`).join(', '))
   const cotThua = computed(() => {
     const dn: Record<KhoaCotThua, { nhan: string; goi_y: string; rong: string }> = {
-      thua: { nhan: 'Thửa', goi_y: 'Thửa đất số', rong: '9%' },
-      to: { nhan: 'Tờ', goi_y: `Tờ bản đồ số (tờ hiện hành, cấp 2)\n${md.value?.goi_y_to ?? ''}`, rong: '7.5%' },
+      thua: { nhan: 'Thửa', goi_y: 'Thửa đất số', rong: 'var(--gtdd-khoang-9-phan-tram)' },
+      to: { nhan: 'Tờ', goi_y: `Tờ bản đồ số (tờ hiện hành, cấp 2)\n${md.value?.goi_y_to ?? ''}`, rong: 'var(--gtdd-khoang-7-5-phan-tram)' },
       // 27/11/2026 (người dùng: bỏ chữ xám dưới lưới): ý nghĩa cột PL và câu địa bàn chưa có Bước 1 chỉ còn ở tooltip tiêu đề cột này
       pl: { nhan: 'PL', goi_y: phanLoai.co_buoc1 ? CAU_PHAN_LOAI : `${CAU_PHAN_LOAI}\n${phanLoai.loi || CAU_CHUA_BUOC1}`, rong: '26px' },
-      dia_chi: { nhan: 'Địa chỉ', goi_y: 'Địa chỉ thửa đất (chọn thôn)', rong: '17%' },
-      dien_tich: { nhan: 'DT (m²)', goi_y: 'Diện tích (m²)', rong: '11.5%' },
-      loai_dat: { nhan: 'Mục đích', goi_y: goiYLoai.value, rong: '13%' },
-      thoi_han: { nhan: 'Thời hạn', goi_y: GOI_Y_THOI_HAN, rong: '13%' },
+      dia_chi: { nhan: 'Địa chỉ', goi_y: 'Địa chỉ thửa đất (chọn thôn)', rong: 'var(--gtdd-khoang-17-phan-tram)' },
+      dien_tich: { nhan: 'DT (m²)', goi_y: 'Diện tích (m²)', rong: 'var(--gtdd-khoang-11-5-phan-tram)' },
+      loai_dat: { nhan: 'Mục đích', goi_y: goiYLoai.value, rong: 'var(--gtdd-khoang-13-phan-tram)' },
+      thoi_han: { nhan: 'Thời hạn', goi_y: GOI_Y_THOI_HAN, rong: 'var(--gtdd-khoang-13-phan-tram)' },
       nguon_goc: { nhan: 'Nguồn gốc', goi_y: 'Nguồn gốc sử dụng', rong: '' },                    // phần còn lại
     }
     return thuTuCot.value.map(k => ({ khoa: k, ...dn[k], goi_y: dn[k].goi_y + KEO_COT }))

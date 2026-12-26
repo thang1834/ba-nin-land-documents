@@ -69,10 +69,10 @@ defineExpose({ inKhung, cuaSo })
 
 <template>
   <iframe ref="khung" :srcdoc="html" :title="tieuDe || chu('chung.ban_xem_truoc')" sandbox="allow-scripts allow-same-origin allow-modals"
-          class="gtdd-khung-in" :data-vua-khung="vuaKhung ? '' : undefined" :style="{ height: vuaKhung ? '100%' : `${cao}px` }"
+          class="gtdd-khung-in" :data-vua-khung="vuaKhung ? '' : undefined" :style="{ height: vuaKhung ? 'var(--gtdd-khoang-100-phan-tram)' : `${cao}px` }"
           @load="daNap" />
 </template>
 
 <style scoped>
-.gtdd-khung-in { width: 100%; border: 0; border-radius: var(--gtdd-bo-goc-lon); background: var(--gtdd-muc-re); display: block; }
+.gtdd-khung-in { width: var(--gtdd-khoang-100-phan-tram); border: 0; border-radius: var(--gtdd-bo-goc-lon); background: var(--gtdd-muc-re); display: block; }
 </style>

@@ -110,7 +110,7 @@ defineExpose({ goc, thu, datThu })
 .dl-cot.thu { flex-basis: var(--gtdd-khoang-44); }
 /* khe kéo đổi độ rộng cột: nằm trong khoảng hở 12 px giữa cột và khung bên cạnh */
 .dl-khe { position: absolute; top: 0; bottom: 0; right: var(--gtdd-khoang-am-12); width: var(--gtdd-khoang-10); cursor: col-resize; touch-action: none; user-select: none; }
-.dl-khe::after { content: ""; position: absolute; top: 50%; left: var(--gtdd-khoang-3); width: var(--gtdd-khoang-4); height: var(--gtdd-khoang-44); margin-top: var(--gtdd-khoang-am-22); border-radius: var(--gtdd-bo-goc-2); background: var(--gtdd-vien-ro); }
+.dl-khe::after { content: ""; position: absolute; top: var(--gtdd-khoang-50-phan-tram); left: var(--gtdd-khoang-3); width: var(--gtdd-khoang-4); height: var(--gtdd-khoang-44); margin-top: var(--gtdd-khoang-am-22); border-radius: var(--gtdd-bo-goc-2); background: var(--gtdd-vien-ro); }
 .dl-khe:hover::after { background: var(--gtdd-chinh); }
 .dl-trong { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--gtdd-khoang-6); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-8) 0; overflow: hidden; }
 .dl-ray { display: flex; flex-direction: column; align-items: center; gap: var(--gtdd-khoang-6); padding: var(--gtdd-khoang-8) 0; }

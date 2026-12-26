@@ -135,13 +135,13 @@ function gui() {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 /* cầm dọc: quay 90° quanh góc trên trái, đặt ở mép phải → khối rộng bằng chiều cao màn hình; mép của khối đã quay ứng với mép màn hình:
    trên = phải, phải = dưới, dưới = trái, trái = trên */
-.ky-tm--xoay { inset: 0 auto auto 100%; width: var(--gtdd-khoang-100-vh); width: var(--gtdd-khoang-100-dvh); height: var(--gtdd-khoang-100-vw); transform-origin: 0 0; transform: rotate(90deg);
+.ky-tm--xoay { inset: 0 auto auto var(--gtdd-khoang-100-phan-tram); width: var(--gtdd-khoang-100-vh); width: var(--gtdd-khoang-100-dvh); height: var(--gtdd-khoang-100-vw); transform-origin: 0 0; transform: rotate(90deg);
   padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top); }
 .ky-tm__thanh { display: flex; align-items: center; gap: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-8); border-bottom: var(--gtdd-khoang-1) solid var(--ui-border); }
 .ky-tm__khung { position: relative; flex: 1; min-height: 0; }
-.ky-tm__khung::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 28%; border-bottom: var(--gtdd-khoang-1) solid var(--ui-border-accented);
+.ky-tm__khung::after { content: ""; position: absolute; left: var(--gtdd-khoang-8-phan-tram); right: var(--gtdd-khoang-8-phan-tram); bottom: var(--gtdd-khoang-28-phan-tram); border-bottom: var(--gtdd-khoang-1) solid var(--ui-border-accented);
   pointer-events: none; }
-.ky-tm__goi-y { position: absolute; left: 0; right: 0; bottom: calc(28% + var(--gtdd-khoang-8)); text-align: center; font-size: var(--gtdd-co-chu-20);
+.ky-tm__goi-y { position: absolute; left: 0; right: 0; bottom: calc(var(--gtdd-khoang-28-phan-tram) + var(--gtdd-khoang-8)); text-align: center; font-size: var(--gtdd-co-chu-20);
   color: var(--ui-text-dimmed); pointer-events: none; }
-.ky-tm__canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; }
+.ky-tm__canvas { position: absolute; inset: 0; width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-100-phan-tram); touch-action: none; user-select: none; }
 </style>
