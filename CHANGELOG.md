@@ -18,6 +18,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 63 (#1049, 27/12/2026): mặc định phông còn lại + rà
+  soát cuối — đặc trưng/biến thể phông preflight
+  (`--default-font-feature-settings`/
+  `--default-font-variation-settings` và bản mono) qua token
+  `--gtdd-dac-trung-phong-mac-dinh`/
+  `--gtdd-bien-the-phong-mac-dinh` (giá trị `normal`, đúng mặc
+  định Tailwind 4), giữ nguyên tên lớp, không đổi giao diện/API.
+  Đối chiếu `theme.css` Tailwind 4: 414/419 biến mặc định đã qua
+  token, chỉ còn 5 `--breakpoint-*` giữ nguyên vì điều kiện
+  `@media` không nhận `var()`; lớp cấu trúc
+  `col-span`/`row-span`/`col-start`/`row-start`/`flex-1`/
+  `flex-none`/`shrink`/`grow` và `ease-linear` không có thang
+  `@theme` nên giữ nguyên. Test `ui-token` khoá ánh xạ, kiểm kê
+  cuối khối `@theme` (446 ánh xạ) + kiểm kê lớp cấu trúc toàn
+  src. #1049 giữ mở, xét tiêu chí đóng ở đợt sau.
 - Token đợt 62 (#1049, 27/12/2026): hoàn thiện màu biểu đồ —
   `blue/violet/amber/rose/cyan` bổ sung 45 bậc còn lại
   (50/100/200/300/600/700/800/900/950; 400/500 đã ánh xạ đợt 55)
