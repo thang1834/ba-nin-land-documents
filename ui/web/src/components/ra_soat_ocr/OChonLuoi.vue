@@ -119,7 +119,7 @@ function bam() {
 
 <style scoped>
 .o-chon { position: relative; width: var(--gtdd-khoang-100-phan-tram); }
-.o-chon__o { width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-32); border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-26) var(--gtdd-khoang-0) var(--gtdd-khoang-10);
+.o-chon__o { width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-32); border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-o-nhap); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-26) var(--gtdd-khoang-0) var(--gtdd-khoang-10);
   font-size: var(--gtdd-co-chu-14); background: transparent; outline: none; }
 .o-chon__o:focus { border-color: var(--gtdd-chinh); box-shadow: var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-1) var(--gtdd-chinh); }
 .o-chon__mui { position: absolute; right: var(--gtdd-khoang-9); top: var(--gtdd-khoang-50-phan-tram); transform: translateY(var(--gtdd-khoang-am-50-phan-tram)); color: var(--gtdd-chu-phu); pointer-events: none;

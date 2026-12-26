@@ -18,6 +18,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 39 (#1049, 26/12/2026):
+  họ chữ/đậm/dòng trong font
+  shorthand + font-family còn lại
+  (7 token --gtdd-phong-*; đậm
+  600/700/bold 7 lượt, dòng /1.2
+  + /1.35 4 lượt), bo góc ô nhập
+  calc theo --ui-radius (2 lượt),
+  nền kính in rgba .9 (2 lượt),
+  gradient thước in + flex
+  CotTheoNgay 0 (3 lượt), lặp
+  animation câu đèn và
+  leading-[1.3] sang token đúng
+  giá trị cũ. Chuỗi font canvas
+  JS và font: inherit giữ nguyên.
+  Không đổi hình/API.
+
 - Token đợt 38 (#1049, 26/12/2026):
   thành phần 0 trong shorthand còn lại
   (153 lượt/21 file: box-shadow 49,
