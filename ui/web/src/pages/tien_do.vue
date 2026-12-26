@@ -35,7 +35,7 @@ import { dangToi } from '../sang-toi'
 import { MAU_CHUA_KIEM_SANG, MAU_CHUA_KIEM_TOI, MAU_CHUOI_DEN, MAU_LOAI_BO_TIEN_DO } from '../mau-du-lieu'
 import { chu } from '../ngon-ngu'
 import { idDiaBan, tienDo, tuNapLai } from '../components/tien_do/nguon'
-import { nhanChuThanh, nhanChuThichThanh, nhanOSo, nhanPhuOSo } from '../components/tien_do/nhan-tien-do'
+import { nhanCauTienDo, nhanChuThanh, nhanChuThichThanh, nhanGoiYOSo, nhanOSo, nhanPhuOSo } from '../components/tien_do/nhan-tien-do'
 import { tabTuUrl } from '../components/tien_do/tab'
 
 interface OSo { nhan: string; gia_tri: string; phu: string; mau_phu: '' | 'do' | 'xam'; goi_y: string }
@@ -262,7 +262,7 @@ const raSoat = computed(() => {
     <template v-else>
       <!-- địa bàn đang chọn tính lỗi / chưa có dữ liệu: tiêu đề + bảng mọi địa bàn (07 D.53, D.54) -->
       <template v-if="!db || !db.co_du_lieu">
-        <HopThongBao v-if="db && db.cau" muc="info" :cau="db.cau" />
+        <HopThongBao v-if="db && db.cau" muc="info" :cau="nhanCauTienDo(db.cau)" />
         <UEmpty v-if="tq && !tq.dong.length && !tq.loi.length" icon="material-symbols-light:add-location-alt-outline" variant="naked"
                 :title="chu('td.chua_dia_ban')" :description="chu('td.hay_khai', { cau: cauKhaiDiaBan('dia_ban') })" />
         <BangChiDoc v-else-if="tq" :cot="COT_DIA_BAN" :dong="tq.dong" ten-csv="tien_do_moi_dia_ban" />
@@ -274,7 +274,7 @@ const raSoat = computed(() => {
         <!-- sáu ô số -->
         <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
           <div v-for="o in db.o_so" :key="o.nhan" class="flex min-w-0 flex-col gap-1">
-            <UTooltip :text="o.goi_y" :content="{ side: 'bottom' }">
+            <UTooltip :text="nhanGoiYOSo(o.goi_y)" :content="{ side: 'bottom' }">
               <span class="cursor-help text-sm text-[var(--gtdd-chu-phu)]">{{ nhanOSo(o.nhan) }}</span>
             </UTooltip>
             <span class="gtdd-so-lieu">{{ o.gia_tri }}</span>

@@ -1,6 +1,6 @@
 // Nhãn máy chủ của sáu ô số + thanh Tiến độ hiện theo ngôn ngữ (#1046 đợt 67): máy chủ trả chữ tiếng Việt
 // (ui/core/tien_do_hien.py o_so/thanh), trang ánh xạ sang khóa td.* — tiếng Việt nguyên văn, nhãn/câu lạ
-// giữ nguyên chữ máy chủ. Gợi ý dài (goi_y) còn nguyên văn, để đợt sau.
+// giữ nguyên chữ máy chủ. Gợi ý dài (goi_y) + câu chưa có kết quả theo ngôn ngữ từ đợt 68.
 import { chu, type KhoaChu } from '../../ngon-ngu'
 
 const KHOA_O_SO: Record<string, KhoaChu> = {
@@ -43,3 +43,28 @@ const KHOA_CHU_THICH: Record<string, KhoaChu> = {
 }
 
 export const nhanChuThichThanh = (v: string): string => (KHOA_CHU_THICH[v] ? chu(KHOA_CHU_THICH[v]) : v)
+
+const KHOA_GOI_Y: Record<string, KhoaChu> = {
+  'Thửa trong kết quả Bước 1, kể cả thửa UBND': 'td.goi_y_o_thua_buoc1',
+  'Thư mục hồ sơ trong dau_vao/ho_so_quet/<thôn>/': 'td.goi_y_o_ho_so_quet',
+  'Hồ sơ đã có kết quả Bước 4 (tong_ket.json của phiên thôn)': 'td.goi_y_o_da_ocr',
+  'Trạng thái Đã kiểm + Loại bỏ trên tổng dòng của các bảng rà soát': 'td.goi_y_o_dong_da_kiem',
+  'Dòng Đã thu GCN trong sheet THEO DÕI của sổ (danh sách phân loại ban đầu; Bước 5 tự đánh dấu) — chưa có sổ theo dõi': 'td.goi_y_o_da_thu_gcn_chua_so',
+}
+
+/** Gợi ý dài của sáu ô số: câu cố định ánh xạ thẳng, câu kèm số tách số giữ nguyên cách ghi máy chủ. */
+export function nhanGoiYOSo(v: string): string {
+  if (KHOA_GOI_Y[v]) return chu(KHOA_GOI_Y[v])
+  let m = v.match(/^Thửa trong kết quả Bước 1, kể cả thửa UBND: (.+) có chủ \(đã xử lý — đi tiếp luồng scan GCN \/ đơn ĐKĐĐ\), (.+) cần quy chủ \(đất ở \/ nông nghiệp chưa có chủ \+ UBND \+ đất khác\)$/)
+  if (m) return chu('td.goi_y_o_thua_buoc1_chi_tiet', { co_chu: m[1]!, can: m[2]! })
+  m = v.match(/^Số file báo cáo đã xuất; (.+)\/(.+) thôn đã có báo cáo\. Sổ bàn giao: (.+) hồ sơ đã bàn giao, (.+) hồ sơ đã kiểm chờ bàn giao$/)
+  if (m) return chu('td.goi_y_o_bao_cao_ban_giao', { a: m[1]!, b: m[2]!, c: m[3]!, d: m[4]! })
+  m = v.match(/^Số file báo cáo đã xuất; (.+)\/(.+) thôn đã có báo cáo$/)
+  if (m) return chu('td.goi_y_o_bao_cao', { a: m[1]!, b: m[2]! })
+  m = v.match(/^Dòng Đã thu GCN trong sheet THEO DÕI của sổ \(danh sách phân loại ban đầu; Bước 5 tự đánh dấu\); sổ (.+) thửa, (.+) đã nộp đơn ĐKĐĐ\. Sheet HỒ SƠ OCR — thửa có hồ sơ mà không có trong danh sách phân loại, tính riêng: (.+) thửa, (.+) đã thu GCN$/)
+  if (m) return chu('td.goi_y_o_da_thu_gcn_chi_tiet', { so_thua: m[1]!, don: m[2]!, ngoai_thua: m[3]!, ngoai_gcn: m[4]! })
+  return v
+}
+
+/** Câu máy chủ khi địa bàn chưa có kết quả bước nào; câu lạ giữ nguyên. */
+export const nhanCauTienDo = (v: string): string => (v.startsWith('Địa bàn chưa có kết quả bước nào —') ? chu('td.cau_chua_co_kq') : v)
