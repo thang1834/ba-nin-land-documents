@@ -239,8 +239,8 @@ const raSoat = computed(() => {
   const n = da + loai + chua
   return n ? { n, muc: [
     { label: chu('td.cot_da_kiem'), value: da, color: 'success' as const },
-    { label: chu('td.cot_loai_bo'), value: loai, color: '#9ca3af' },
-    { label: chu('td.cot_chua_kiem'), value: chua, color: dangToi.value ? '#525252' : '#e5e5e5' },   // tối: xám trầm thay xám sáng chói (#1047)
+    { label: chu('td.cot_loai_bo'), value: loai, color: MAU_LOAI_BO_TIEN_DO },
+    { label: chu('td.cot_chua_kiem'), value: chua, color: dangToi.value ? MAU_CHUA_KIEM_TOI : MAU_CHUA_KIEM_SANG },   // tối: xám trầm thay xám sáng chói (#1047)
   ] } : null
 })
 </script>
