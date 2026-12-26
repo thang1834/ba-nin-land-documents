@@ -18,6 +18,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 55 (#1046, 27/12/2026): nhãn trạng thái đơn/In lại thẻ thửa + câu xung đột lưu ô, helper Sổ theo dõi (lý do trùng/sửa liên tục, câu dòng, đã lưu thửa) và helper Bộ bản đồ (tải .dgn: chỉ nhận/lớn quá/đã đưa/đã xếp đọc) sang 19 khóa vi/en; tiếng Việt nguyên văn, giá trị trạng thái/In lại gửi máy chủ giữ nguyên.
 - Token đợt 49 (#1049, 27/12/2026): thang container Tailwind còn lại
   `max-w-sm/md/lg/xl/2xl/3xl/4xl/5xl/6xl` và `font-mono` ánh xạ
   `@theme` sang token `--gtdd-khung-chua-*`/`--gtdd-phong-mono-mac-dinh`
