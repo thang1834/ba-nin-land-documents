@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 54 (#1049, 27/12/2026): mặc định Tailwind còn lại —
+  bậc neutral 50/300/500/600 (đủ thang neutral 50–950), bóng chữ
+  `text-shadow-2xs/xs/sm/md/lg`, mặc định trần `blur`/`shadow`/
+  `drop-shadow`/`rounded` và `max-w-prose` ánh xạ `@theme` sang
+  token `--gtdd-xam-*`/`--gtdd-bong-chu-*`/`--gtdd-bong-do`/
+  `--gtdd-khung-chua-van-ban` (giá trị chép nguyên mặc định
+  Tailwind 4; `blur`/`shadow`/`rounded` trần dùng chung token
+  `blur-sm`/`shadow-sm`/bo góc 4px sẵn có), giữ nguyên tên lớp,
+  không đổi giao diện/API. Test `ui-token` khoá ánh xạ + kiểm kê
+  neutral toàn src. #1049 giữ mở.
 - Token đợt 53 (#1049, 27/12/2026): thang hiệu ứng + container
   Tailwind còn lại `max-w-3xs/2xs/xs/7xl`, `font-serif`,
   `animate-ping/bounce`, `blur-md…3xl`, `inset-shadow-2xs/xs/sm`,
