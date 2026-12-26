@@ -24,6 +24,37 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   CSS không nhận `var()` nên literal ở từng luật giữ nguyên, test
   `ui-token` khoá kiểm kê literal khớp đúng các mốc token (kể cả
   `MOC_HEP` matchMedia) — không đổi hình/API.
+- i18n đợt 47 (#1046, 26/12/2026): hàng
+  nút/xem trước/thông báo/phím tắt Nhập đơn
+  (`pages/nhap_don.vue` — nút In/Lưu/Lưu vào
+  hồ sơ/Đơn mới/Chụp/Ghép điện thoại, giấy
+  đang xem, ký bù, thông báo lưu/bỏ đơn/hoàn
+  tác/nạp ảnh, nhãn phím tắt) sang 74 khóa
+  `nd.*` vi/en mới, tiếng Việt nguyên văn;
+  hằng nhãn thành `computed` để đổi ngôn ngữ
+  vẽ lại. Thân hộp Lưu và câu máy chủ giữ
+  nguyên.
+- i18n đợt 46 (#1046, 26/12/2026): thân
+  form Nhập đơn (`pages/nhap_don.vue` — mục
+  Người sử dụng đất/chung quyền Mẫu 15a,
+  Thửa đất đăng ký cả lưới nhiều thửa và mẫu
+  một thửa, Giấy tờ nộp kèm, ô Thông báo kết
+  quả) sang 54 khóa `nd.*` vi/en mới, tiếng
+  Việt nguyên văn; hằng nhãn/cột chung quyền/
+  nút gạt Năm–Ngày thành `computed` để đổi
+  ngôn ngữ vẽ lại. Tên thôn/mã loại đất/giá
+  trị ô chọn và câu máy chủ giữ nguyên.
+- i18n đợt 45 (#1046, 26/12/2026): thẻ thửa
+  bản đồ (`components/chung/TheThua.vue` —
+  tab Thông tin/Quy chủ/Tiến độ đơn, hộp
+  Thửa của chủ này, hộp Đẩy lên Drive) và nút
+  Đẩy dữ liệu trang Tiến độ
+  (`components/tien_do/DayDuLieu.vue`) sang
+  107 khóa `tt.*`/`td.day_*` vi/en mới, tiếng
+  Việt nguyên văn; tab/lựa chọn thành
+  `computed` để đổi ngôn ngữ vẽ lại. Tên
+  chủ/thôn/TDP/sheet/trạng thái đơn và câu
+  máy chủ giữ nguyên.
 - i18n đợt 44 (#1046, 26/12/2026): helper
   Tiếp nhận (`components/tiep_nhan/trung-tam.ts`
   nhãn nhóm lọc/dấu hồ sơ/câu Chuyển/kết quả/
