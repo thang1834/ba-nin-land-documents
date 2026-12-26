@@ -3422,3 +3422,62 @@ describe('hoàn thiện màu biểu đồ Tailwind qua token (#1049 đợt 62)',
     expect([...dung].sort()).toEqual([])
   })
 })
+
+// Mặc định phông còn lại + rà soát cuối (#1049 đợt 63): đặc trưng/biến
+// thể phông preflight qua token normal; đối chiếu theme.css Tailwind 4
+// (419 biến mặc định) chỉ còn 5 --breakpoint-* không qua token vì điều
+// kiện @media không nhận var(). Lớp cấu trúc không thang @theme giữ
+// nguyên tên lớp, kiểm kê khoá để đợt sau xét tiêu chí đóng #1049.
+describe('mặc định phông + rà soát cuối token Tailwind (#1049 đợt 63)', () => {
+  it('token đặc trưng/biến thể phông khai normal, @theme ánh xạ đủ 4 mặc định', () => {
+    for (const token of ['--gtdd-dac-trung-phong-mac-dinh', '--gtdd-bien-the-phong-mac-dinh']) {
+      expect(mainCss, token).toContain(`${token}: normal;`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+    }
+    expect(mainCss).toContain(
+      '--default-font-feature-settings: var(--gtdd-dac-trung-phong-mac-dinh);')
+    expect(mainCss).toContain(
+      '--default-font-variation-settings: var(--gtdd-bien-the-phong-mac-dinh);')
+    expect(mainCss).toContain(
+      '--default-mono-font-feature-settings: var(--gtdd-dac-trung-phong-mac-dinh);')
+    expect(mainCss).toContain(
+      '--default-mono-font-variation-settings: var(--gtdd-bien-the-phong-mac-dinh);')
+    // Kiểm kê cuối khối @theme inline: 468 ánh xạ qua token --gtdd-*
+    // (414/419 biến mặc định Tailwind 4 + biến phụ line-height +
+    // --shadow-toast nhà), không ánh xạ điểm ngắt nào.
+    const khoiTheme = mainCss.split('@theme inline {')[1]!.split('\n}\n')[0]!
+    const anhXa = khoiTheme.match(/^\s+--[a-z0-9-]+:\s*var\(--gtdd-/gm) ?? []
+    expect(anhXa.length).toBe(468)
+    expect(khoiTheme).not.toMatch(/^\s+--breakpoint-[a-z0-9-]+:/m)
+  })
+
+  it('kiểm kê lớp cấu trúc không thang @theme còn dùng toàn src', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:col-span|row-span|col-start|col-end|row-start|row-end)-(?:\d+|full|auto)\b|(?<![\w-])flex-(?:1|auto|initial|none)\b|(?<![\w-])(?:shrink|grow)(?:-\d+)?\b|(?<![\w-])ease-linear\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // col-span/row-span/col-start/row-start/flex-1/flex-none/shrink/grow
+    // là lớp cấu trúc, ease-linear giá trị cứng trong tiện ích: cả nhóm
+    // không có thang @theme trong Tailwind 4 nên giữ nguyên tên lớp.
+    expect([...dung].sort()).toEqual([
+      'col-span-1', 'col-span-2', 'col-span-3', 'col-span-5',
+      'col-span-7', 'col-span-full', 'col-start-1', 'col-start-2',
+      'flex-1', 'flex-none', 'grow', 'row-span-2', 'row-start-1',
+      'row-start-2', 'shrink', 'shrink-0',
+    ])
+  })
+})
