@@ -26,6 +26,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   câu chờ máy thợ, hỏi đè thửa, câu áp dụng/
   lỗi), tái dùng `chung.huy`, tiếng Việt
   nguyên văn. Cảnh báo/lỗi máy chủ giữ nguyên.
+- Token đợt 33 (#1049, 26/12/2026): phần lưới
+  `fr` còn lại (26 lượt: CSS, arbitrary
+  Tailwind, chuỗi lưới động FormDong) sang
+  thang `--gtdd-phan-*` và `line-height`
+  không đơn vị (19 lượt) sang thang
+  `--gtdd-dong-*` đúng giá trị cũ. `fr` tính
+  từ dữ liệu giữ nguyên. Không đổi hình/API.
 - i18n đợt 29 (#1046, 26/12/2026): hộp Đối
   chiếu chủ Nhập đơn (`DoiChieuChu.vue` +
   câu ghi ở `doi-chieu-nguon.ts`) sang 36

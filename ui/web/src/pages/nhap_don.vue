@@ -1168,10 +1168,10 @@ usePhimTrang(() => [
 .gtdd-bang-thua tbody tr:last-child td:first-child { border-bottom-left-radius: var(--gtdd-bo-goc-7); }
 .gtdd-bang-thua tbody tr:last-child td:last-child { border-bottom-right-radius: var(--gtdd-bo-goc-7); }
 .gtdd-bang-thua th { height: var(--gtdd-khoang-30); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-5); background: var(--gtdd-nen-phu); text-align: left; font-weight: var(--gtdd-dam-500); font-size: var(--gtdd-co-chu-12);
-  line-height: 1.2; overflow-wrap: anywhere; cursor: grab; user-select: none; }
+  line-height: var(--gtdd-dong-1-2); overflow-wrap: anywhere; cursor: grab; user-select: none; }
 .gtdd-bang-thua th.nd-stt { cursor: default; }
 .gtdd-bang-thua .nd-mui-sap { width: var(--gtdd-khoang-12); height: var(--gtdd-khoang-12); margin-left: var(--gtdd-khoang-2); vertical-align: var(--gtdd-khoang-am-1); }
-.gtdd-bang-thua th.nd-stt { color: inherit; font-weight: var(--gtdd-dam-500); line-height: 1.2; }      /* chữ STT như các tiêu đề khác; số dòng bên dưới vẫn xám */
+.gtdd-bang-thua th.nd-stt { color: inherit; font-weight: var(--gtdd-dam-500); line-height: var(--gtdd-dong-1-2); }      /* chữ STT như các tiêu đề khác; số dòng bên dưới vẫn xám */
 /* kéo đổi vị trí cột: cột đang kéo mờ đi, vạch đậm ở mép cột sẽ thả vào (trước / sau) */
 .gtdd-bang-thua th.nd-dang-keo { opacity: var(--gtdd-do-mo-40); }
 .gtdd-bang-thua th.nd-tha-truoc { box-shadow: inset var(--gtdd-khoang-3) 0 0 var(--gtdd-chinh); }
@@ -1205,15 +1205,15 @@ usePhimTrang(() => [
 @container nd-form (max-width: 440px) {
   .gtdd-bang-thua, .gtdd-bang-thua tbody { display: block; border: 0; border-radius: 0; }
   .gtdd-bang-thua colgroup, .gtdd-bang-thua thead { display: none; }
-  .gtdd-bang-thua tbody tr { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: var(--gtdd-khoang-8);
+  .gtdd-bang-thua tbody tr { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, var(--gtdd-phan-1))); margin-bottom: var(--gtdd-khoang-8);
     border: solid var(--gtdd-vien-luoi-dam); border-width: var(--gtdd-khoang-1) 0 0 var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); }
   .gtdd-bang-thua tbody tr:last-child { margin-bottom: 0; }
   .gtdd-bang-thua tbody td { display: block; height: auto; border-color: var(--gtdd-vien-luoi) !important; border-radius: 0 !important; }
-  .gtdd-bang-thua tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6) 0; font-size: var(--gtdd-co-chu-12); line-height: 1.2;
+  .gtdd-bang-thua tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6) 0; font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-dong-1-2);
     color: var(--gtdd-chu-phu); text-align: left; }
   .gtdd-bang-thua tbody td.nd-stt { grid-column: 1 / -1; padding: 0 var(--gtdd-khoang-8); text-align: left; line-height: var(--gtdd-khoang-26); border-radius: var(--gtdd-bo-goc-7) var(--gtdd-bo-goc-7) 0 0 !important; }
   .gtdd-bang-thua tbody td.nd-stt::before { content: "Thửa thứ "; }
-  .gtdd-bang-thua tbody td.nd-cot-pl { text-align: left; line-height: 1.2; }
+  .gtdd-bang-thua tbody td.nd-cot-pl { text-align: left; line-height: var(--gtdd-dong-1-2); }
   .gtdd-bang-thua tbody td.nd-cot-pl > :deep(*) { margin: var(--gtdd-khoang-6) var(--gtdd-khoang-6) var(--gtdd-khoang-7); }
   .gtdd-bang-thua .nd-nam { display: none; }                          /* dạng thẻ: không kéo chép (Ctrl + D vẫn dùng được) */
 }
@@ -1224,7 +1224,7 @@ usePhimTrang(() => [
 .nd-bang-cq .nd-col-stt { width: var(--gtdd-khoang-34); }
 .nd-bang-cq th, .nd-bang-cq td { border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
 .nd-bang-cq th { height: var(--gtdd-khoang-30); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-5); background: var(--gtdd-nen-phu); text-align: left; font-weight: var(--gtdd-dam-500); font-size: var(--gtdd-co-chu-12);
-  line-height: 1.2; overflow-wrap: anywhere; }
+  line-height: var(--gtdd-dong-1-2); overflow-wrap: anywhere; }
 .nd-bang-cq td { height: var(--gtdd-khoang-32); padding: 0; background: var(--gtdd-nen); }
 .nd-bang-cq td:focus-within { box-shadow: inset 0 0 0 var(--gtdd-khoang-2) var(--gtdd-chinh); }
 .nd-bang-cq .nd-stt { padding: 0; background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu); text-align: center; font-size: var(--gtdd-co-chu-12);
@@ -1235,10 +1235,10 @@ usePhimTrang(() => [
 @container nd-form (max-width: 640px) {
   .nd-bang-cq, .nd-bang-cq tbody { display: block; border: 0; border-radius: 0; }
   .nd-bang-cq colgroup, .nd-bang-cq thead { display: none; }
-  .nd-bang-cq tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: var(--gtdd-khoang-8); overflow: hidden;
+  .nd-bang-cq tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, var(--gtdd-phan-1))); margin-bottom: var(--gtdd-khoang-8); overflow: hidden;
     border: solid var(--gtdd-vien-luoi-dam); border-width: var(--gtdd-khoang-1) 0 0 var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); }
   .nd-bang-cq tbody td { display: block; height: auto; }
-  .nd-bang-cq tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6) 0; font-size: var(--gtdd-co-chu-12); line-height: 1.2;
+  .nd-bang-cq tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6) 0; font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-dong-1-2);
     color: var(--gtdd-chu-phu); }
   .nd-bang-cq tbody td.nd-stt { grid-column: 1 / -1; padding: 0 var(--gtdd-khoang-8); text-align: left; line-height: var(--gtdd-khoang-26); }
   .nd-bang-cq tbody td.nd-stt::before { content: "Người thứ "; }
@@ -1264,7 +1264,7 @@ usePhimTrang(() => [
 .nd-nhieu .nd-the { font-weight: var(--gtdd-dam-500); }
 .nd-the { display: inline-flex; align-items: center; gap: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-1) var(--gtdd-khoang-8); border-radius: var(--gtdd-bo-goc-vien); background: var(--gtdd-nen-phu); font-size: var(--gtdd-co-chu-12); }
 .nd-the .nd-the__bo { padding: 0; color: var(--gtdd-chu-phu); }
-.nd-goi-y { max-width: var(--gtdd-goi-y-nhap-don-rong-toi-da); margin: 0; white-space: pre-line; font-size: var(--gtdd-co-chu-12); line-height: 1.35; }
+.nd-goi-y { max-width: var(--gtdd-goi-y-nhap-don-rong-toi-da); margin: 0; white-space: pre-line; font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-dong-1-35); }
 .nd-anh { display: flex; flex-direction: column; gap: var(--gtdd-khoang-6); margin: 0; padding: 0; list-style: none; font-size: var(--gtdd-co-chu-13); }
 .nd-anh li { display: flex; align-items: center; gap: var(--gtdd-khoang-8); }
 .nd-chon-tep { position: relative; display: inline-flex; cursor: pointer; }
@@ -1275,16 +1275,16 @@ usePhimTrang(() => [
 @media (max-width: 859px) { .nd-khung { flex-direction: column; } }
 /* ô Họ và tên / Số CCCD điền từ chữ in trên thẻ: nền vàng nhạt tới khi sửa hoặc bấm Đã so khớp */
 .nd-so-lai :deep(input) { background: color-mix(in srgb, var(--gtdd-mau-canh-vang) var(--gtdd-khoang-22-phan-tram), transparent); }
-.nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gtdd-khoang-12); }
-@container nd-form (max-width: 520px) { .nd-giay-to { grid-template-columns: minmax(0, 1fr); gap: var(--gtdd-khoang-8); } }
+.nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, var(--gtdd-phan-1))); gap: var(--gtdd-khoang-12); }
+@container nd-form (max-width: 520px) { .nd-giay-to { grid-template-columns: minmax(0, var(--gtdd-phan-1)); gap: var(--gtdd-khoang-8); } }
 /* Khung form hẹp (01/12/2026, UX-6 — cửa sổ 1024 px ba cột, điện thoại): Họ và tên một hàng, Năm sinh + Số CCCD hàng dưới; bốn ô thửa
    thành hai hàng; Mục đích + Thời điểm, Thời hạn + Nguồn gốc mỗi ô một hàng — trước đó ô Năm sinh còn khoảng 40 px */
 @container nd-form (max-width: 520px) {
   .nd-hang-nguoi > :nth-child(1) { grid-column: span 6 / span 6; }
   .nd-hang-nguoi > :nth-child(2) { grid-column: span 2 / span 2; }
   .nd-hang-nguoi > :nth-child(3) { grid-column: span 4 / span 4; }
-  .nd-hang-thua { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .nd-hang-muc, .nd-hang-han { grid-template-columns: minmax(0, 1fr); }
+  .nd-hang-thua { grid-template-columns: repeat(2, minmax(0, var(--gtdd-phan-1))); }
+  .nd-hang-muc, .nd-hang-han { grid-template-columns: minmax(0, var(--gtdd-phan-1)); }
   .nd-hang-han > * { grid-column: auto; }
 }
 /* cao 36 px = hàng Mẫu đơn (tab) bên form, để hai hàng đầu hai khung cùng một đường ngang */

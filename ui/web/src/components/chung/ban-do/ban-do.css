@@ -166,7 +166,7 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 
 #in-ban-do .in-phu-de { font-size: var(--gtdd-co-chu-3-2-mm); margin-top: var(--gtdd-khoang-1-mm); }
 #in-ban-do .in-khung { position: relative; overflow: hidden; box-sizing: border-box; outline: var(--gtdd-khoang-0-3-mm) solid var(--gtdd-den); }
 #in-ban-do .in-ve { transform-origin: 0 0; background: var(--gtdd-nen-giay); }
-#in-ban-do .nhan-thua-in { font-weight: bold; font-family: sans-serif; text-align: center; white-space: nowrap; line-height: 1.15; }
+#in-ban-do .nhan-thua-in { font-weight: bold; font-family: sans-serif; text-align: center; white-space: nowrap; line-height: var(--gtdd-dong-1-15); }
 #in-ban-do .nhan-xu-dong-in { font-style: italic; font-weight: var(--gtdd-dam-600); font-family: sans-serif; text-align: center; white-space: nowrap; }
 #in-ban-do .in-thuoc { position: absolute; left: var(--gtdd-khoang-4-mm); bottom: var(--gtdd-khoang-4-mm); z-index: var(--gtdd-tang-in-ban-do); padding: var(--gtdd-khoang-1-5-mm) var(--gtdd-khoang-2-5-mm); border-radius: var(--gtdd-khoang-1-5-mm);
   background: rgba(255,255,255,.9); font-size: var(--gtdd-co-chu-3-2-mm); font-weight: var(--gtdd-dam-600); }
