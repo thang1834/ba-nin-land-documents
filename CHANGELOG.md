@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 55 (#1049, 27/12/2026): màu biểu đồ Nuxt UI —
+  `--ui-chart-2…6` lấy `blue/violet/amber/rose/cyan` bậc 500
+  (sáng) và 400 (tối) kèm fallback oklch cứng, ánh xạ 10 bậc đó
+  `@theme` sang token `--gtdd-xanh-duong-*`/`--gtdd-tim-*`/
+  `--gtdd-ho-phach-*`/`--gtdd-hong-*`/`--gtdd-luc-lam-*` (giá trị
+  chép nguyên mặc định Tailwind 4), giữ nguyên tên lớp, không
+  đổi giao diện/API; bảng màu Tailwind còn lại chưa nơi nào dùng
+  nên giữ nguyên. Test `ui-token` khoá ánh xạ + kiểm kê lớp màu
+  toàn src. #1049 giữ mở.
 - Token đợt 54 (#1049, 27/12/2026): mặc định Tailwind còn lại —
   bậc neutral 50/300/500/600 (đủ thang neutral 50–950), bóng chữ
   `text-shadow-2xs/xs/sm/md/lg`, mặc định trần `blur`/`shadow`/
