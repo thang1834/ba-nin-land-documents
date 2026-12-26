@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 61 (#1049, 27/12/2026): bảng màu còn lại cuối cùng —
+  `taupe/mauve/mist/olive` đủ bậc 50–950 ánh xạ `@theme` sang
+  token `--gtdd-nau-xam-*`/`--gtdd-tim-khoi-*`/
+  `--gtdd-suong-mu-*`/`--gtdd-xanh-reu-*` (giá trị oklch chép
+  nguyên mặc định Tailwind 4), giữ nguyên tên lớp, không đổi
+  giao diện/API; đây là 4 họ màu cuối của bảng màu mặc định
+  Tailwind 4. Test `ui-token` khoá ánh xạ + kiểm kê lớp màu
+  còn lại toàn src. #1049 giữ mở.
 - Token đợt 60 (#1049, 27/12/2026): bảng màu xám còn lại —
   `slate/gray/zinc/stone` đủ bậc 50–950 ánh xạ `@theme` sang
   token `--gtdd-da-phien-*`/`--gtdd-xam-tro-*`/`--gtdd-kem-*`/
