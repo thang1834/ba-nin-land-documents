@@ -119,7 +119,7 @@ defineExpose({ goc, thu, datThu })
 .dl-muc { margin: var(--gtdd-khoang-6) 0 0 var(--gtdd-khoang-8); font-size: var(--gtdd-co-chu-12); font-weight: var(--gtdd-dam-600); color: var(--gtdd-chu-phu); }
 .dl-ngay-chon { display: flex; flex: none; align-items: center; gap: var(--gtdd-khoang-8); }
 .dl-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; }
-.dl-trong-chu { padding: var(--gtdd-khoang-10) var(--gtdd-khoang-8); font-size: var(--gtdd-co-chu-13); line-height: 1.4; color: var(--gtdd-chu-phu); }
+.dl-trong-chu { padding: var(--gtdd-khoang-10) var(--gtdd-khoang-8); font-size: var(--gtdd-co-chu-13); line-height: var(--gtdd-dong-1-4); color: var(--gtdd-chu-phu); }
 .dl-hang { display: flex; gap: var(--gtdd-khoang-4); padding-right: var(--gtdd-khoang-4); border-radius: var(--gtdd-bo-goc); }
 .dl-hang:hover { background: var(--gtdd-nen-phu); }
 .dl-hang.chon { background: var(--gtdd-muc-re); }

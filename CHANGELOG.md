@@ -37,6 +37,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   tham số kwarg `so_lan`/`cua_so`, thuộc
   tính/kwarg cột CSDL, khóa dict/JSON, header
   và hành vi giữ nguyên.
+- Token đợt 33 (#1049, 26/12/2026): phần lưới
+  `fr` còn lại (26 lượt: CSS, arbitrary
+  Tailwind, chuỗi lưới động FormDong) sang
+  thang `--gtdd-phan-*` và `line-height`
+  không đơn vị (19 lượt) sang thang
+  `--gtdd-dong-*` đúng giá trị cũ. `fr` tính
+  từ dữ liệu giữ nguyên. Không đổi hình/API.
+- i18n đợt 29 (#1046, 26/12/2026): hộp Đối
+  chiếu chủ Nhập đơn (`DoiChieuChu.vue` +
+  câu ghi ở `doi-chieu-nguon.ts`) sang 36
+  khóa `dcc.*` vi/en mới (tiêu đề, cột bảng,
+  gợi ý kiểu lệch, nút/câu hỏi dùng tên trên
+  đơn/giữ nguyên, thông báo, trạng thái
+  trống), tái dùng `chung.huy`, tiếng Việt
+  nguyên văn. Tên chủ/đơn và kiểu lệch từ
+  máy chủ giữ nguyên.
 - Token đợt 32 (#1049, 26/12/2026): hex trắng/đen
   phần in bản đồ (8 lượt) sang token sẵn
   `--gtdd-nen-giay`/`--gtdd-den`; góc 90deg (2),

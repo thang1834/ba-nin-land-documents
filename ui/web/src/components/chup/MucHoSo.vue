@@ -533,7 +533,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.tn-dt__luoi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gtdd-khoang-8); margin-top: var(--gtdd-khoang-8); }
+.tn-dt__luoi { display: grid; grid-template-columns: repeat(3, minmax(0, var(--gtdd-phan-1))); gap: var(--gtdd-khoang-8); margin-top: var(--gtdd-khoang-8); }
 .tn-dt__o { position: relative; display: block; width: var(--gtdd-khoang-100-phan-tram); aspect-ratio: var(--gtdd-ti-le-anh); padding: 0; overflow: hidden; border-radius: var(--gtdd-bo-goc-nho);
   background: var(--ui-bg-muted); touch-action: manipulation; }
 .tn-dt__o img { width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-100-phan-tram); object-fit: cover; }
