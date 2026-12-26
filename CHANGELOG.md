@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 134 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/xac_thuc.py`
+  sang tiếng Anh (alias `MODELS`/`HISTORY`/
+  `AUDIT_LOG`/`SECURITY`, hàm nội bộ
+  `_route_key`/`_valid_conditions`/
+  `_old_still_valid`/`_rotate`/
+  `_current_user`). Tên file, lớp/hàm/hằng
+  công khai, khóa dict/JSON, thuộc
+  tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
 - Tên tiếng Anh đợt 133 (#1045, 26/12/2026):
   định danh nội bộ `trung_tam/theo_doi.py`
   sang tiếng Anh (alias `MODELS`/`REVIEW`,
