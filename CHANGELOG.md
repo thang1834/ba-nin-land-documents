@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 70 (#1046, 27/12/2026): giá trị dòng bốn bảng
+  trang Tiến độ sang theo ngôn ngữ — nhóm đất + Tổng
+  (Phân loại Bước 1), "(chưa gán thôn)" (Theo thôn/tờ),
+  cột đơn + đạt/chưa đạt + câu việc tiếp theo (Hồ sơ OCR
+  theo thôn), chuỗi kèm số + chưa có sổ/dữ liệu (Mọi địa
+  bàn) (19 khóa vi/en mới, nhóm dùng lại khóa đợt 69).
+  Tên thôn/địa bàn, số, ngày giờ giữ nguyên, câu lạ hiện
+  nguyên văn. #1046 giữ mở.
 - I18n đợt 69 (#1046, 27/12/2026): nhãn máy chủ của biểu
   đồ trang Tiến độ + tab Theo thời gian sang theo ngôn
   ngữ — loại/trục/nhóm bốn biểu đồ (kể cả nhóm đất,

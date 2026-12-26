@@ -132,3 +132,84 @@ const KHOA_CHU_THICH_KY: Record<string, KhoaChu> = {
   'Tăng trong tháng (mốc cuối kỳ trừ mốc cuối kỳ trước; kỳ đầu bằng 0)': 'td.chu_thich_ky_thang',
 }
 export const nhanChuThichKy = (v: string): string => (KHOA_CHU_THICH_KY[v] ? chu(KHOA_CHU_THICH_KY[v]) : v)
+
+// Giá trị dòng bốn bảng Tiến độ máy chủ trả (#1046 đợt 70): nhóm đất + Tổng (bảng Phân loại), (chưa gán thôn)
+// (bảng Theo thôn/tờ), cột đơn + đạt/chưa đạt + câu việc tiếp theo (bảng Hồ sơ OCR theo thôn), chuỗi kèm số +
+// chưa có sổ/dữ liệu (bảng Mọi địa bàn). Tên thôn/địa bàn, số, ngày giờ giữ nguyên; câu lạ hiện nguyên văn.
+type Dong = Record<string, unknown>
+const chuoi = (v: unknown): string | null => (typeof v === 'string' ? v : null)
+
+export const nhanDongPhanLoai = (dong: Dong[]): Dong[] =>
+  dong.map(d => ({ ...d, nhom: chuoi(d.nhom) !== null ? nhanSuKien(d.nhom as string) : d.nhom }))
+
+export const nhanDongTheoTo = (dong: Dong[]): Dong[] =>
+  dong.map(d => ({ ...d, thon: chuoi(d.thon) !== null ? nhanSuKien(d.thon as string) : d.thon }))
+
+/** Cột Đơn ĐKĐĐ: 'N hồ sơ, M dòng chưa kiểm' (số giữ nguyên cách ghi máy chủ); trống/lạ giữ nguyên. */
+export function nhanDongDon(v: string): string {
+  const m = v.match(/^(.+) hồ sơ, (.+) dòng chưa kiểm$/)
+  return m ? chu('td.dong_don', { n: m[1]!, m: m[2]! }) : v
+}
+
+/** Cột Báo cáo gần nhất: giờ máy chủ + ' · đạt' / ' · chưa đạt' — chỉ dịch đuôi trạng thái. */
+export function nhanBaoCaoGanNhat(v: string): string {
+  if (v.endsWith(' · chưa đạt')) return `${v.slice(0, -' · chưa đạt'.length)} · ${chu('td.dong_chua_dat')}`
+  if (v.endsWith(' · đạt')) return `${v.slice(0, -' · đạt'.length)} · ${chu('td.dong_dat')}`
+  return v
+}
+
+const KHOA_VIEC: Record<string, KhoaChu> = {
+  'Bước 4 chưa xong — chờ chạy xong hoặc chạy lại ở trang Chạy bước OCR': 'td.viec_buoc4_chua_xong',
+  'Chưa có hồ sơ quét': 'td.viec_chua_co_ho_so',
+  'Chưa xuất báo cáo — Bước 5 ở trang Chạy bước OCR': 'td.viec_chua_xuat_bao_cao',
+  'Đã rà soát xong — xuất báo cáo Bước 5 ở trang Chạy bước OCR': 'td.viec_ra_soat_xong',
+  'Báo cáo gần nhất chưa đạt — sửa rồi xuất lại Bước 5': 'td.viec_bao_cao_chua_dat',
+  'Bảng rà soát sửa sau lần xuất báo cáo — xuất lại Bước 5 để báo cáo và sổ theo kịp': 'td.viec_ra_soat_sua_sau',
+  'Báo cáo đạt — bàn giao file và thư mục hồ sơ': 'td.viec_bao_cao_dat',
+}
+
+/** Một câu việc tiếp theo (chưa có dấu chấm cuối); null khi lạ. */
+function nhanMotViec(v: string): string | null {
+  if (KHOA_VIEC[v]) return chu(KHOA_VIEC[v]).replace(/\.$/, '')
+  let m = v.match(/^(.+) hồ sơ chưa OCR — chạy Bước 4 ở trang Chạy bước OCR$/)
+  if (m) return chu('td.viec_chua_ocr', { n: m[1]! }).replace(/\.$/, '')
+  m = v.match(/^(.+) hồ sơ mới chưa OCR — chạy Bước 4$/)
+  if (m) return chu('td.viec_moi_chua_ocr', { n: m[1]! }).replace(/\.$/, '')
+  m = v.match(/^Rà soát (.+) dòng Chưa kiểm ở trang Rà soát OCR$/)
+  if (m) return chu('td.viec_ra_soat', { n: m[1]! }).replace(/\.$/, '')
+  m = v.match(/^Còn (.+) hồ sơ đã kiểm chờ bàn giao — xuất Bước 5 \(Phạm vi: chỉ hồ sơ chưa bàn giao\), mang đi rồi bấm Đánh dấu đã bàn giao ở bảng Báo cáo đã xuất$/)
+  if (m) return chu('td.viec_cho_ban_giao', { n: m[1]! }).replace(/\.$/, '')
+  m = v.match(/^Đã bàn giao hết (.+) hồ sơ đã kiểm$/)
+  if (m) return chu('td.viec_da_ban_giao_het', { n: m[1]! }).replace(/\.$/, '')
+  return null
+}
+
+/** Câu việc tiếp theo của một thôn: máy chủ ghép nhiều câu bằng '. ' — dịch từng câu, có câu lạ thì giữ nguyên cả chuỗi. */
+export function nhanViecTiep(v: string): string {
+  if (!v) return v
+  const phan = v.replace(/\.$/, '').split('. ')
+  const dich = phan.map(nhanMotViec)
+  return dich.every(x => x !== null) ? `${dich.join('. ')}.` : v
+}
+
+export const nhanDongThon = (dong: Dong[]): Dong[] => dong.map(d => ({
+  ...d,
+  don: chuoi(d.don) !== null ? nhanDongDon(d.don as string) : d.don,
+  bao_cao_gan_nhat: chuoi(d.bao_cao_gan_nhat) !== null ? nhanBaoCaoGanNhat(d.bao_cao_gan_nhat as string) : d.bao_cao_gan_nhat,
+  viec: chuoi(d.viec) !== null ? nhanViecTiep(d.viec as string) : d.viec,
+}))
+
+/** Bảng Mọi địa bàn: 'N — A có chủ / B cần quy chủ', 'chưa có sổ', 'N thửa, M đã thu GCN', 'chưa có dữ liệu'; còn lại giữ nguyên. */
+export const nhanDongDiaBan = (dong: Dong[]): Dong[] => dong.map(d => {
+  const thua = chuoi(d.thua_buoc1)
+  const mThua = thua?.match(/^(.+) — (.+) có chủ \/ (.+) cần quy chủ$/)
+  const ngoai = chuoi(d.ngoai_phan_loai)
+  const mNgoai = ngoai?.match(/^(.+) thửa, (.+) đã thu GCN$/)
+  return {
+    ...d,
+    thua_buoc1: mThua ? chu('td.dong_thua_co_chu', { tong: mThua[1]!, co_chu: mThua[2]!, can: mThua[3]! }) : d.thua_buoc1,
+    da_thu_gcn: d.da_thu_gcn === 'chưa có sổ' ? chu('td.dong_chua_co_so') : d.da_thu_gcn,
+    ngoai_phan_loai: mNgoai ? chu('td.dong_ngoai', { n: mNgoai[1]!, m: mNgoai[2]! }) : d.ngoai_phan_loai,
+    cap_nhat: d.cap_nhat === 'chưa có dữ liệu' ? chu('td.dong_chua_co_du_lieu') : d.cap_nhat,
+  }
+})
