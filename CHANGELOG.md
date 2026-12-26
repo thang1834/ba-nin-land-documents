@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 31 (#1046, 26/12/2026): hộp Đưa
+  hồ sơ quét lên trang Chạy bước OCR
+  (`DuaHoSoQuet.vue` + câu tiến độ
+  `cauTienDo` ở `may-tho.ts` dùng chung)
+  sang 29 khóa `dhq.*` vi/en mới (nút mở,
+  chọn thư mục/file/ZIP, loại hồ sơ, cảnh
+  báo quá lớn/bỏ qua, câu đã đưa, tiến độ),
+  tiếng Việt nguyên văn. Tên file/đơn vị và
+  lý do bỏ qua của máy chủ giữ nguyên.
 - Token đợt 35 (#1049, 26/12/2026): flex
   none còn lại (13 lượt), flex 1 1 kèm token
   bề rộng 56, flex-shrink 0 và opacity 0/1
