@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 53 (#1049, 27/12/2026): thang hiệu ứng + container
+  Tailwind còn lại `max-w-3xs/2xs/xs/7xl`, `font-serif`,
+  `animate-ping/bounce`, `blur-md…3xl`, `inset-shadow-2xs/xs/sm`,
+  `drop-shadow-xs…2xl`, `aspect-video` và `perspective-*` ánh xạ
+  `@theme` sang token `--gtdd-*` (giá trị chép nguyên mặc định
+  Tailwind 4, kèm `@keyframes ping/bounce`), giữ nguyên tên lớp,
+  không đổi giao diện/API. Test `ui-token` khoá ánh xạ + kiểm kê
+  toàn src. #1049 giữ mở.
 - Token đợt 52 (#1049, 27/12/2026): thang chữ Tailwind còn lại
   `text-4xl…9xl` kèm line-height, đậm
   `thin/extralight/light/extrabold/black`, `tracking-*` và
