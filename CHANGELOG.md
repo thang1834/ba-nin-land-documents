@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 75 (#1046, 27/12/2026): lý do không xóa dòng
+  + cảnh báo phiên Ép chạy lại Rà soát OCR máy chủ trả
+  sang theo ngôn ngữ ở dải báo đầu trang, hộp xóa dòng
+  và cột Lưu ý màn Gộp bảng (5 khóa vi/en mới). Mã
+  dòng/hồ sơ giữ nguyên, câu lạ hiện nguyên văn.
+  #1046 giữ mở.
+
 - Token đợt 68 (#1049, 27/12/2026): kiểu nét / hình học
   nhãn Leaflet còn lại — độ dày viền, độ mờ tô, nét đứt,
   ô nhãn thửa/xứ đồng/tờ, tầng pane và lề khung nhìn của

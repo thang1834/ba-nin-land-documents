@@ -34,6 +34,23 @@ const KHOA_TEN_COT: Record<string, KhoaChu> = {
 }
 export const nhanTenCotRs = (v: string): string => (KHOA_TEN_COT[v] ? chu(KHOA_TEN_COT[v]) : v)
 
+// Lý do không xóa dòng + cảnh báo phiên Ép chạy lại máy chủ trả tiếng Việt hiện theo ngôn ngữ (#1046 đợt 75,
+// ui/core/ra_soat.ly_do_khong_xoa + may_tho.cau_ep_chay_lai); mã dòng/hồ sơ giữ nguyên, câu lạ hiện nguyên văn.
+export function nhanLyDoKhongXoaRs(v: string): string {
+  if (v === 'Dòng không có ID dòng — xóa bằng Excel.') return chu('rs.khong_xoa_khong_id')
+  let m = /^(.+) là dòng chờ của hồ sơ lỗi khi OCR — Bước 4 tự đặt Loại bỏ khi OCR lại; không cần thì đặt Loại bỏ\.$/.exec(v)
+  if (m) return chu('rs.khong_xoa_dong_cho', { id: m[1]! })
+  m = /^(.+) là dòng máy đọc cuối cùng của hồ sơ (.+): xóa thì lần OCR mới sau Bước 4 thêm lại cả hồ sơ — đặt Loại bỏ thay vì xóa\.$/.exec(v)
+  if (m) return chu('rs.khong_xoa_may_cuoi', { id: m[1]!, ma: m[2]! })
+  return v
+}
+export function nhanCanhBaoPhienRs(v: string): string {
+  const duoi = ' — xong thì bảng hiện tại được cất thành bảng cũ và có bảng mới. Chờ OCR xong rồi làm trên bảng mới, hoặc hủy việc OCR đó.'
+  if (v === `Máy thợ đang OCR lại toàn bộ phiên này (Ép chạy lại)${duoi}`) return chu('rs.ep_chay_lai_dang')
+  if (v === `Phiên này đang chờ máy thợ OCR lại toàn bộ (Ép chạy lại)${duoi}`) return chu('rs.ep_chay_lai_cho')
+  return v
+}
+
 /** Trạng thái hiển thị: ngoài danh mục (gõ tay trong Excel) coi là Chưa kiểm (05 mục 9 "Khác"). */
 export function ttHien(s: string): string {
   return (TRANG_THAI as readonly string[]).includes(s) ? s : CHUA

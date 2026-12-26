@@ -33,7 +33,7 @@ import GopBang from '../components/ra_soat_ocr/GopBang.vue'
 import HangNutBang from '../components/ra_soat_ocr/HangNutBang.vue'
 import HopXoaDongLuoi from '../components/ra_soat_ocr/HopXoaDongLuoi.vue'
 import LuoiHoSo from '../components/ra_soat_ocr/LuoiHoSo.vue'
-import { CAP_NGUON_GOC, capNguonGoc, VW_THEO_TU, vwTheoTu, catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanTrangThaiRs, nhanHoSo, nhapTuDong, raSoatXong,
+import { CAP_NGUON_GOC, capNguonGoc, VW_THEO_TU, vwTheoTu, catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanCanhBaoPhienRs, nhanDong, nhanLyDoKhongXoaRs, nhanTrangThaiRs, nhanHoSo, nhapTuDong, raSoatXong,
   phanSua, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, phimRaSoat, type DongRs, type Loc, type NhapForm, type NhapSua,
 } from '../components/ra_soat_ocr/ra-soat'
 import { boPhanDaGui, cauLech, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, soThem, ttKhiLuu, type DongBang } from '../components/ra_soat_ocr/bang-ho-so'
@@ -841,7 +841,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
     <HopThongBao v-if="loi" muc="error" :cau="loi" />
     <HopThongBao v-else-if="ds && !ds.phien.length" muc="warning" :cau="ds.cau" />
     <template v-else-if="ds">
-      <UAlert v-if="bang?.canh_bao_phien" color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="bang.canh_bao_phien" />
+      <UAlert v-if="bang?.canh_bao_phien" color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="nhanCanhBaoPhienRs(bang.canh_bao_phien)" />
       <UAlert v-for="(c, i) in canhBao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
 
       <!-- hàng ô chọn: Phiên · Bảng rà soát · Hồ sơ · Dòng. 18/11/2026 (người dùng chọn ô Bảng rà soát: "bỏ đi, không cần thiết"): phiên chỉ
@@ -901,7 +901,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
               <div v-if="dong" class="flex w-80 flex-col gap-2 p-3 text-sm">
                 <p>{{ chu('rs.xoa_han_truoc') }}<strong>{{ dong._id || chu('rs.khong_id') }}</strong> — {{ (dong.H as string) || chu('rs.chua_co_ten') }}{{ chu('rs.xoa_han_sau') }}</p>
                 <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('rs.xoa_giai_thich') }}</p>
-                <UAlert v-if="dong.ly_do_khong_xoa" color="warning" variant="subtle" :description="dong.ly_do_khong_xoa" />
+                <UAlert v-if="dong.ly_do_khong_xoa" color="warning" variant="subtle" :description="nhanLyDoKhongXoaRs(dong.ly_do_khong_xoa)" />
                 <UButton :label="chu('rs.xoa_dong_nay')" color="primary" block :disabled="!!dong.ly_do_khong_xoa" :loading="xoa.dang.value" @click="xoa.chay()" />
               </div>
             </template>

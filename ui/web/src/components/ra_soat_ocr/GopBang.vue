@@ -19,7 +19,7 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import type { TepChon } from '../../api/tai-len'
 import Uploader from '../chung/Uploader.vue'
 import { CHUA_SO_SANH, type NguonChiaGop } from './chia-gop-nguon'
-import { nhanTrangThaiRs } from './ra-soat'
+import { nhanLyDoKhongXoaRs, nhanTrangThaiRs } from './ra-soat'
 import { CHINH, chonCua, conThieu, datHetThem, datHetXoa, GOC, layHetTheo, locO, tabDau, themKhong, thieuTheoTab, tomTatGhi, type BanNap, type Chon,
   type DongThem, type DongXoa, type KetQuaNap, type KetQuaSo, type LocO, type OGop, type TabGop } from './chia-gop'
 
@@ -171,7 +171,7 @@ const COT_XOA = computed<Cot<DongXoa>[]>(() => [
   { khoa: 'id', nhan: chu('rsgb.cot_id_dong') },
   { khoa: 'ten', nhan: chu('rsgb.cot_ho_ten') },
   { khoa: 'nguoi', nhan: chu('rsgb.cot_xoa_o_bang'), giaTri: x => x.nguoi.join(', ') },
-  { khoa: 'ghi_chu', nhan: chu('rsgb.cot_luu_y'), lop: 'whitespace-normal', giaTri: x => x.ly_do || (x.chinh_da_sua ? chu('rsgb.chinh_da_sua') : '') },
+  { khoa: 'ghi_chu', nhan: chu('rsgb.cot_luu_y'), lop: 'whitespace-normal', giaTri: x => (x.ly_do ? nhanLyDoKhongXoaRs(x.ly_do) : '') || (x.chinh_da_sua ? chu('rsgb.chinh_da_sua') : '') },
   { khoa: 'chon', nhan: chu('rsgb.cot_xu_ly'), khongSap: true },
 ])
 const chuTrong = (v: string) => (v === '' ? chu('rsgb.trong') : v)
@@ -307,7 +307,7 @@ const CAO = 'max(var(--gtdd-khoang-220), calc(var(--gtdd-khoang-100-dvh) - var(-
               </div>
               <BangDuLieu :cot="COT_XOA" :dong="kq.xoa" khoa-dong="khoa" :cao="CAO" :trong="chu('rsgb.trong_xoa')">
                 <template #o-ghi_chu="{ dong }">
-                  <span v-if="dong.ly_do" class="text-[var(--gtdd-chu-phu)]">{{ dong.ly_do }}</span>
+                  <span v-if="dong.ly_do" class="text-[var(--gtdd-chu-phu)]">{{ nhanLyDoKhongXoaRs(dong.ly_do) }}</span>
                   <UBadge v-else-if="dong.chinh_da_sua" :label="chu('rsgb.chinh_da_sua')" color="warning" variant="subtle" size="sm" />
                 </template>
                 <template #o-chon="{ dong }">
