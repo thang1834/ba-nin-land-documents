@@ -268,12 +268,11 @@ export async function luuVaoHoSoTt(diaBan: number, than: { mau: string; du_lieu:
 /** Câu của hộp Lưu lên máy chủ khi mã đang nhập đã có đơn lưu (như dòng "Hồ sơ … đã lưu ở thôn …" của hộp Lưu vào hồ sơ trên máy).
  *  boSung: đơn đó thiếu CCCD, còn sửa được và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD. */
 export function cauDaCo(ma: string, dc: DaCoTt, boSung: boolean): string {
-  if (dc.phien_ocr?.length) return `Mã ${ma} đã OCR ở phiên ${dc.phien_ocr.join(', ')} — Lưu sẽ bị từ chối (hồ sơ chụp trùng hoặc đọc sai mã).`
-  const dau = `Đơn ${ma} đã lưu ở thôn ${dc.thon} ngày ${dc.ngay}${dc.ho_ten ? ` (${dc.ho_ten})` : ''}`
+  if (dc.phien_ocr?.length) return chu('nd.da_co_ocr', { ma, phien: dc.phien_ocr.join(', ') })
+  const dau = chu('nd.da_co_dau', { ma, thon: dc.thon, ngay: dc.ngay, ho_ten: dc.ho_ten ? chu('nd.da_co_ho_ten', { ho_ten: dc.ho_ten }) : '' })
   if (dc.trang_thai !== 'da_luu') {
-    return `${dau}, đã vào OCR — Lưu sẽ bị từ chối; muốn sửa${dc.co_gt ? '' : ' hay thêm CCCD'} thì bấm đơn đó ở cột Theo ngày rồi Lưu thay đổi.`
+    return dau + chu('nd.da_co_vao_ocr', { cccd: dc.co_gt ? '' : chu('nd.da_co_hay_cccd') })
   }
-  if (dc.co_gt) return `${dau}, đủ CCCD — Lưu sẽ bị từ chối, không đè; muốn sửa thì bấm đơn đó ở cột Theo ngày.`
-  return boSung ? `${dau} nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm trang CCCD.`
-    : `${dau} nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.`
+  if (dc.co_gt) return dau + chu('nd.da_co_du')
+  return dau + chu(boSung ? 'nd.da_co_bo_sung_tt' : 'nd.da_co_nap_tt')
 }

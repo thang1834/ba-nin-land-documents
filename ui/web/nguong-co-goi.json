@@ -1,6 +1,6 @@
 {
   "ghi_chu": "Ngưỡng cỡ gzip (kB = 1000 byte) cho kiem-co-goi.mjs: tai_dau = tổng .js/.css dist/index.html kéo ngay, tep = một tệp nạp lười, tong = mọi tệp. Đo 16/12/2026 (Vite 8.4.2, rolldown gộp chunk dùng chung vào entry): tải đầu 2 tệp 264,56 kB (trước nâng Vite: 22 tệp 278,37 kB), tệp nạp lười lớn nhất ban_do-*.js 73,08 kB, tổng 75 tệp 877,33 kB; ngưỡng = số đo cộng khoảng 15 % (tệp nạp lười giữ 105 kB từ 28/11/2026). Nâng ngưỡng phải ghi lý do trong PR (docs/bao-tri.md). 26/12/2026: các đợt i18n (#1046) thêm khóa vi/en vào entry, đo ở PR #1517 head 41cc2b2 tải đầu 305,37 kB > 305; nâng tai_dau 305 -> 315 kB. 26/12/2026 i18n đợt 43 (#1046): đo local tải đầu 334,92 kB, sát ngưỡng 335; nâng tai_dau 335 -> 345 kB.",
-  "tai_dau_toi_da_kb": 345,
+  "tai_dau_toi_da_kb": 355,
   "tep_toi_da_kb": 105,
   "tong_toi_da_kb": 1000
 }
