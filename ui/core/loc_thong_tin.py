@@ -25,51 +25,51 @@ PHIEN_BAN = 1
 def kd(s):
     """Bỏ dấu + IN HOA, GIỮ NGUYÊN ĐỘ DÀI (mỗi ký tự ra đúng một ký tự): vị trí khớp trên chuỗi này dùng được cho chuỗi gốc."""
     out = []
-    for ch in s:
-        if ch in 'Đđ':
+    for char in s:
+        if char in 'Đđ':
             out.append('D')
             continue
-        c = unicodedata.normalize('NFD', ch)[0]
-        if unicodedata.category(c) == 'Mn':
+        base = unicodedata.normalize('NFD', char)[0]
+        if unicodedata.category(base) == 'Mn':
             out.append('*')
             continue
-        u = c.upper()
-        out.append(u if len(u) == 1 else c)
+        upper = base.upper()
+        out.append(upper if len(upper) == 1 else base)
     return ''.join(out)
 
 
-def _so(s):
+def _number_text(text):
     """Số diện tích trong s -> dạng nhập được vào ô (chấm thập phân, không dấu nghìn): '3573,2' -> '3573.2',
     '1.410' -> '1410', '5,974.3' -> '5974.3'. Không có số -> None."""
-    m = re.search(r'\d[\d.,]*', s or '')
-    if not m:
+    match = re.search(r'\d[\d.,]*', text or '')
+    if not match:
         return None
-    t = m.group(0).rstrip('.,')
-    n = t.count('.') + t.count(',')
-    if '.' in t and ',' in t:
-        i = max(t.rfind('.'), t.rfind(','))
-        t = re.sub(r'[.,]', '', t[:i]) + '.' + t[i + 1:]
-    elif n == 1:
-        i = max(t.find('.'), t.find(','))
-        if len(t) - i - 1 == 3 and i <= 3 and t[0] != '0':      # 1.410 = một nghìn bốn trăm mười
-            t = t[:i] + t[i + 1:]
+    number = match.group(0).rstrip('.,')
+    sep_count = number.count('.') + number.count(',')
+    if '.' in number and ',' in number:
+        sep_index = max(number.rfind('.'), number.rfind(','))
+        number = re.sub(r'[.,]', '', number[:sep_index]) + '.' + number[sep_index + 1:]
+    elif sep_count == 1:
+        sep_index = max(number.find('.'), number.find(','))
+        if len(number) - sep_index - 1 == 3 and sep_index <= 3 and number[0] != '0':      # 1.410 = một nghìn bốn trăm mười
+            number = number[:sep_index] + number[sep_index + 1:]
         else:
-            t = t[:i] + '.' + t[i + 1:]
-    elif n > 1:
-        t = re.sub(r'[.,]', '', t)
-    return t
+            number = number[:sep_index] + '.' + number[sep_index + 1:]
+    elif sep_count > 1:
+        number = re.sub(r'[.,]', '', number)
+    return number
 
 
-_KDD = re.compile(r'\[\s*không đọc được\s*\]', re.I)
-_VIEN = ' \t|:;,.-–—…'
+_UNREADABLE_RE = re.compile(r'\[\s*không đọc được\s*\]', re.I)
+_TRIM_CHARS = ' \t|:;,.-–—…'
 
 
-def _gon(s):
-    return re.sub(r'\s+', ' ', _KDD.sub(' ', s or '')).strip(_VIEN).strip()
+def _tidy(text):
+    return re.sub(r'\s+', ' ', _UNREADABLE_RE.sub(' ', text or '')).strip(_TRIM_CHARS).strip()
 
 
 # ------------------------------------------------------------------ câu in sẵn, tiêu đề, chữ ký: bỏ
-_BO = re.compile('|'.join([
+_SKIP_RE = re.compile('|'.join([
     r'^CONG HOA XA HOI CHU NGHIA', r'^VIET NAM$', r'^DOC LAP.{0,4}TU DO.{0,4}HANH PHUC', r'SOCIALIST REPUBLIC', r'^INDEPENDENCE',
     r'^GIAY CHUNG NHAN$', r'^QUYEN SU DUNG DAT', r'^QUYEN SO HUU', r'^CHUNG NHAN$', r'^HUYEN LUC NAM(\s*-\s*TINH BAC GIANG)?$', r'^TINH BAC GIANG$',
     r'NGUOI DUOC CAP GIAY CHUNG NHAN', r'^SUNG BAT KY NOI DUNG', r'^HONG GIAY CHUNG NHAN', r'KHAI BAO NGAY VOI CO QUAN CAP',
@@ -83,10 +83,10 @@ _BO = re.compile('|'.join([
     r'^-?\s*(HLGT|HLAT|HLATGT|HL)\s*:', r'^SDC\b', r'THEO THU TU DOC|TRANG TRAI ROI TRANG PHAI', r'CHUA DUOC DO DAC CHINH XAC', r'THUOC HANH LANG', r'^[A-Z ]{2,20},\s*NGAY\W*THANG\b', r'^DUOC QUYEN SU DUNG\W*$', r'^CHUNG THUC$', r'^BAN SAO DUNG VOI BAN CHINH', r'^QUYET DINH SO\b', r'^QD SO\b', r'^(QUAN )?CO THAM QUYEN$', r'^XAC NHAN CUA CO$',
 ]))
 # chữ ghi trên sơ đồ thửa đất (đường, mương…) — dòng ngắn không có dấu hai chấm
-_SODO = re.compile(r'^(TIM )?DUONG\b|^MUONG\b|^CHI GIOI\b|^GIAO THONG$|^HANH LANG\b|^NGO\b|^KENH\b|^RANH\b|^AO\b|^BO\b|^SONG\b|^SUOI\b|'
+_MAP_LABEL_RE = re.compile(r'^(TIM )?DUONG\b|^MUONG\b|^CHI GIOI\b|^GIAO THONG$|^HANH LANG\b|^NGO\b|^KENH\b|^RANH\b|^AO\b|^BO\b|^SONG\b|^SUOI\b|'
                    r'^QL\W|^TL\W|^DT\W|^[A-Z]{3}(\+[A-Z]{3})*$|^[A-Z]{3}(\+[A-Z]{3})*\s+\d')
 # tiêu đề phần -> đổi "phần đang đọc" (dòng tiêu đề không hiện)
-_PHAN = [
+_SECTIONS = [
     ('het', re.compile(r'CAN CHU Y')),                                    # lời dặn cuối trang: bỏ tới hết trang
     ('bd', re.compile(r'NHUNG THAY DOI SAU KHI CAP|NOI DUNG THAY DOI VA CO SO PHAP LY|^TRANG BO SUNG')),
     ('nguoi', re.compile(r'NGUOI SU DUNG DAT, CHU SO HUU|TEN NGUOI SU DUNG DAT|^CONG HOA XA HOI|^GIAY CHUNG NHAN$|^CHUNG NHAN$')),
@@ -94,44 +94,44 @@ _PHAN = [
                         r'^(\d+|[IVX]+)\s*[.-]\s*THUA DAT\s*:?$|^THEO BANG LIET KE')),
     ('sodo', re.compile(r'SO DO THUA DAT')),
 ]
-_TIEU_DE = re.compile(r'^(I|II|III|IV|V|VI|VII)\s*[-.]\s*\S|^\d\s*[.-]\s*(THONG TIN|SO DO|NHUNG THAY DOI|NGUOI SU DUNG)')
-_KY = re.compile(r'^(TM|KT|K/T|K\.T|TUQ|TL)?[.\s]*(UY BAN NHAN DAN|UBND|CHU TICH|PHO CHU TICH|GIAM DOC|PHO GIAM DOC|'
+_HEADING_RE = re.compile(r'^(I|II|III|IV|V|VI|VII)\s*[-.]\s*\S|^\d\s*[.-]\s*(THONG TIN|SO DO|NHUNG THAY DOI|NGUOI SU DUNG)')
+_SIGNER_RE = re.compile(r'^(TM|KT|K/T|K\.T|TUQ|TL)?[.\s]*(UY BAN NHAN DAN|UBND|CHU TICH|PHO CHU TICH|GIAM DOC|PHO GIAM DOC|'
                  r'CHI NHANH( VAN PHONG)?|VAN PHONG( DANG KY)?|DANG KY DAT DAI|SO TAI NGUYEN|PHONG TAI NGUYEN)\b')
-_SERI = re.compile(r'^(?:SO\s*)?([A-Z]{1,2})\s?(\d{6,8})\s*\.?$')
-_NGAY_TD = re.compile(r'^\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{2,4}$')
+_SERIAL_RE = re.compile(r'^(?:SO\s*)?([A-Z]{1,2})\s?(\d{6,8})\s*\.?$')
+_DATE_CELL_RE = re.compile(r'^\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{2,4}$')
 
 # ------------------------------------------------------------------ nhãn (tìm trên chuỗi bỏ dấu IN HOA)
-_B = r'(?<![A-Z0-9])'
-_S = r'\s*[:|]*\s*(?:\|\s*)?'          # sau nhãn: dấu hai chấm / gạch bảng tùy có
-_S1 = r'\s*[:|]+\s*(?:\|\s*)?'         # … bắt buộc có
-_NHAN = [
+_LABEL_BOUNDARY = r'(?<![A-Z0-9])'
+_LABEL_SEP = r'\s*[:|]*\s*(?:\|\s*)?'          # sau nhãn: dấu hai chấm / gạch bảng tùy có
+_LABEL_SEP_REQUIRED = r'\s*[:|]+\s*(?:\|\s*)?'         # … bắt buộc có
+_LABELS = [
     # người
-    ('ten', _B + r'(?:HO\s+)?(?:ONG|BA)(?:\s*\(\s*BA\s*\))?' + _S1),
-    ('ten2', _B + r'(?:HO\s+)?(?:ONG|BA)\s+(?=\S)'),
-    ('ten', r'HO,? CHU DEM VA TEN KHAI SINH\s*/\s*FULL NAME\s*:?\s*|HO VA TEN(?:\s*/\s*FULL NAME)?\s*:?\s*|' + _B + r'HO TEN\s*:\s*'),
-    ('sinh', _B + r'(?:NGAY, THANG, NAM SINH|NGAY SINH|SINH NGAY|NAM SINH|SINH NAM)(?:\s*/\s*DATE OF BIRTH)?' + _S),
+    ('ten', _LABEL_BOUNDARY + r'(?:HO\s+)?(?:ONG|BA)(?:\s*\(\s*BA\s*\))?' + _LABEL_SEP_REQUIRED),
+    ('ten2', _LABEL_BOUNDARY + r'(?:HO\s+)?(?:ONG|BA)\s+(?=\S)'),
+    ('ten', r'HO,? CHU DEM VA TEN KHAI SINH\s*/\s*FULL NAME\s*:?\s*|HO VA TEN(?:\s*/\s*FULL NAME)?\s*:?\s*|' + _LABEL_BOUNDARY + r'HO TEN\s*:\s*'),
+    ('sinh', _LABEL_BOUNDARY + r'(?:NGAY, THANG, NAM SINH|NGAY SINH|SINH NGAY|NAM SINH|SINH NAM)(?:\s*/\s*DATE OF BIRTH)?' + _LABEL_SEP),
     ('id', r'SO DINH DANH CA NHAN\s*/\s*PERSONAL IDENTIFICATION NUMBER\s*:?\s*|SO\s*/\s*NO\b\.?\s*:?\s*'),
-    ('id', _B + r'(?:SO\s+)?(?:CAN CUOC CONG DAN|CAN CUOC|CCCD|CMTND|CMND|CHUNG MINH NHAN DAN)(?:\s+SO)?' + _S),
-    ('gioi', _B + r'GIOI TINH(?:\s*/\s*SEX)?\s*:?\s*'),
-    ('dc_tt', _B + r'(?:DIA CHI THUONG TRU|DI CHI THUONG TRU|HO KHAU THUONG TRU|NOI DKHK THUONG TRU|NOI THUONG TRU|NOI CU TRU|'
-                   r'THUONG TRU TAI|DIA CHI TAI|TRU TAI)(?:\s*/\s*PLACE OF RESIDENCE)?' + _S),
-    ('dc_thua', _B + r'DIA CHI THUA DAT' + _S),
-    ('dc', _B + r'DIA CHI' + _S1),
+    ('id', _LABEL_BOUNDARY + r'(?:SO\s+)?(?:CAN CUOC CONG DAN|CAN CUOC|CCCD|CMTND|CMND|CHUNG MINH NHAN DAN)(?:\s+SO)?' + _LABEL_SEP),
+    ('gioi', _LABEL_BOUNDARY + r'GIOI TINH(?:\s*/\s*SEX)?\s*:?\s*'),
+    ('dc_tt', _LABEL_BOUNDARY + r'(?:DIA CHI THUONG TRU|DI CHI THUONG TRU|HO KHAU THUONG TRU|NOI DKHK THUONG TRU|NOI THUONG TRU|NOI CU TRU|'
+                   r'THUONG TRU TAI|DIA CHI TAI|TRU TAI)(?:\s*/\s*PLACE OF RESIDENCE)?' + _LABEL_SEP),
+    ('dc_thua', _LABEL_BOUNDARY + r'DIA CHI THUA DAT' + _LABEL_SEP),
+    ('dc', _LABEL_BOUNDARY + r'DIA CHI' + _LABEL_SEP_REQUIRED),
     # thửa
-    ('thua', _B + r'(?:THUA DAT SO|THUA SO|SO THUA)' + _S),
-    ('to', _B + r'(?:TO BAN DO SO|SO TO BAN DO)' + _S),
-    ('dt_tong', _B + r'TONG DIEN TICH\s*:?\s*'),
-    ('dt', _B + r'DIEN TICH' + _S1),
+    ('thua', _LABEL_BOUNDARY + r'(?:THUA DAT SO|THUA SO|SO THUA)' + _LABEL_SEP),
+    ('to', _LABEL_BOUNDARY + r'(?:TO BAN DO SO|SO TO BAN DO)' + _LABEL_SEP),
+    ('dt_tong', _LABEL_BOUNDARY + r'TONG DIEN TICH\s*:?\s*'),
+    ('dt', _LABEL_BOUNDARY + r'DIEN TICH' + _LABEL_SEP_REQUIRED),
     ('qsd', r'DUOC QUYEN SU DUNG[\s.(]*(?=\d)'),
-    ('md', _B + r'(?:MUC DICH SU DUNG(?: DAT)?|LOAI DAT)' + _S1),
-    ('th', _B + r'THOI HAN SU DUNG(?: DAT)?' + _S1),
-    ('ng', _B + r'NGUON GOC SU DUNG(?: DAT)?' + _S1),
-    ('gc', _B + r'GHI CHU\s*:?\s*'),
+    ('md', _LABEL_BOUNDARY + r'(?:MUC DICH SU DUNG(?: DAT)?|LOAI DAT)' + _LABEL_SEP_REQUIRED),
+    ('th', _LABEL_BOUNDARY + r'THOI HAN SU DUNG(?: DAT)?' + _LABEL_SEP_REQUIRED),
+    ('ng', _LABEL_BOUNDARY + r'NGUON GOC SU DUNG(?: DAT)?' + _LABEL_SEP_REQUIRED),
+    ('gc', _LABEL_BOUNDARY + r'GHI CHU\s*:?\s*'),
     # cấp giấy
-    ('vs', _B + r'(?:SO VAO SO(?: CAP)?(?: GIAY CHUNG NHAN(?: QUYEN SU DUNG DAT)?| GCN| GIAY)?|'
+    ('vs', _LABEL_BOUNDARY + r'(?:SO VAO SO(?: CAP)?(?: GIAY CHUNG NHAN(?: QUYEN SU DUNG DAT)?| GCN| GIAY)?|'
                 r'VAO SO CAP GIAY CHUNG NHAN(?: QUYEN SU DUNG DAT)?\s*\.*\s*SO)\s*[:.]*\s*'),
-    ('ph', _B + r'SO PHAT HANH(?: GCN)?\s*:?\s*'),
-    ('ngay', _B + r'NGAY\s*\.*\s*\d{1,2}\s*\.*\s*THANG\s*\.*\s*\d{1,2}\s*\.*\s*NAM\s*\.*\s*\d{4}'),
+    ('ph', _LABEL_BOUNDARY + r'SO PHAT HANH(?: GCN)?\s*:?\s*'),
+    ('ngay', _LABEL_BOUNDARY + r'NGAY\s*\.*\s*\d{1,2}\s*\.*\s*THANG\s*\.*\s*\d{1,2}\s*\.*\s*NAM\s*\.*\s*\d{4}'),
     # có trên giấy nhưng không có cột trong Excel: bỏ (kèm giá trị)
     ('bo1', r'QUOC TICH(?:\s*/\s*NATIONALITY)?\s*:?\s*|QUE QUAN(?:\s*/\s*PLACE OF ORIGIN)?\s*:?\s*|'
             r'DAC DIEM NHAN DANG(?:\s*/\s*PERSONAL IDENTIFICATION)?\s*:?\s*|NOI DANG KY KHAI SINH(?:\s*/\s*PLACE OF BIRTH)?\s*:?\s*|'
@@ -139,463 +139,463 @@ _NHAN = [
             r'NGUYEN QUAN\s*:?\s*'),
     ('bo', r'^\W*(?:(?:\d+|[A-ZD])\s*[.)])?\s*(?:NHA O|CONG TRINH XAY DUNG KHAC|RUNG SAN XUAT LA RUNG TRONG|CAY LAU NAM)\s*:\s*'),
     ('bo', r'CO GIA TRI DEN\s*:?\s*|NGAY, THANG, NAM\s*/\s*DATE, MONTH, YEAR\s*:?\s*|DAN TOC\s*:\s*|TON GIAO\s*:\s*|'
-           + _B + r'CAP NGAY' + _S + '|' + _B + r'TAI\s*[:|]\s*(?:\|\s*)?|BANG CHU\s*:\s*|QUYET DINH SO\s*:?\s*|' + _B + r'QD SO\s*:?\s*|'
-           r'HINH THUC SU DUNG' + _S + r'|(?:^|[+\-–])\s*SU DUNG (?:RIENG|CHUNG)\s*:\s*|TONG SO THUA\s*:?\s*|'
+           + _LABEL_BOUNDARY + r'CAP NGAY' + _LABEL_SEP + '|' + _LABEL_BOUNDARY + r'TAI\s*[:|]\s*(?:\|\s*)?|BANG CHU\s*:\s*|QUYET DINH SO\s*:?\s*|' + _LABEL_BOUNDARY + r'QD SO\s*:?\s*|'
+           r'HINH THUC SU DUNG' + _LABEL_SEP + r'|(?:^|[+\-–])\s*SU DUNG (?:RIENG|CHUNG)\s*:\s*|TONG SO THUA\s*:?\s*|'
            r'DIEN TICH XAY DUNG\s*:?\s*|DIEN TICH SAN\s*:?\s*|DIEN TICH CO RUNG\s*:?\s*|KET CAU(?: CHU YEU)?\s*:\s*|'
            r'CAP \(\s*HANG\s*\)\s*:?\s*|CAP CONG TRINH\s*:?\s*|HINH THUC SO HUU\s*:?\s*|SO TANG\s*:\s*|NAM HOAN THANH XAY DUNG\s*:?\s*|THOI HAN SO HUU\s*:?\s*|'
            r'TEN CONG TRINH\s*:?\s*|HANG MUC CONG TRINH\s*:?\s*|NGUON GOC TAO LAP\s*:?\s*|'
            r'THONG TIN TAI SAN GAN LIEN VOI DAT\s*:?\s*|TAI SAN GAN LIEN VOI DAT\s*:?\s*'),
 ]
-_NHAN = [(i, re.compile(r)) for i, r in _NHAN]
-_NHIEU_DONG = {'dc_tt': 2, 'dc_thua': 2, 'dc': 2, 'tai': 2, 'md': 2, 'th': 2, 'ng': 3, 'gc': 3}
-_DIA_CHI = ('dc_tt', 'dc', 'dc_thua', 'tai')
-_DON_VI = re.compile(r'^(HUYEN|TINH|THANH PHO|THI XA|THI TRAN|XA|PHUONG)\b')
-_DAU_DC = re.compile(r'^(THON|XOM|XA|KHU|TO|BAN|LANG|PHO|AP|DOI|SO NHA|THI TRAN|PHUONG)\b')
-_KHONG_TEN = {'cccd', 'cmnd', 'cmtnd', 'số', 'địa', 'căn'}       # so chữ CÓ DẤU (viết thường): "Số CMND", "Địa chỉ", "Căn cước"
-_CAP_SINH = {('sinh', 'năm'), ('sinh', 'ngày'), ('năm', 'sinh'), ('ngày', 'sinh')}
-_COT_BANG = [('T', 'Tờ', r'TO BAN DO|SO TO'), ('U', 'Thửa', r'THUA'), ('AA', 'Diện tích', r'DIEN TICH'), ('', 'Hình thức', r'HINH THUC'),
+_LABELS = [(code, re.compile(pattern_src)) for code, pattern_src in _LABELS]
+_MULTILINE_LIMITS = {'dc_tt': 2, 'dc_thua': 2, 'dc': 2, 'tai': 2, 'md': 2, 'th': 2, 'ng': 3, 'gc': 3}
+_ADDRESS_CODES = ('dc_tt', 'dc', 'dc_thua', 'tai')
+_ADMIN_UNIT_RE = re.compile(r'^(HUYEN|TINH|THANH PHO|THI XA|THI TRAN|XA|PHUONG)\b')
+_ADDRESS_START_RE = re.compile(r'^(THON|XOM|XA|KHU|TO|BAN|LANG|PHO|AP|DOI|SO NHA|THI TRAN|PHUONG)\b')
+_NOT_NAME_WORDS = {'cccd', 'cmnd', 'cmtnd', 'số', 'địa', 'căn'}       # so chữ CÓ DẤU (viết thường): "Số CMND", "Địa chỉ", "Căn cước"
+_BIRTH_PAIRS = {('sinh', 'năm'), ('sinh', 'ngày'), ('năm', 'sinh'), ('ngày', 'sinh')}
+_TABLE_COLUMNS = [('T', 'Tờ', r'TO BAN DO|SO TO'), ('U', 'Thửa', r'THUA'), ('AA', 'Diện tích', r'DIEN TICH'), ('', 'Hình thức', r'HINH THUC'),
              ('Z', 'Loại đất', r'MUC DICH|LOAI DAT'), ('', 'Thời hạn', r'THOI HAN'), ('AB', 'Nguồn gốc', r'NGUON GOC'),
              ('', 'Ghi thêm', r'GHI THEM|GHI CHU')]
-_BD_DAU = re.compile(r'^[\s.\-]*(THE CHAP|XOA|GIAI CHAP|DANG KY|XAC NHAN|CHUYEN|TANG CHO|(DE )?THUA KE|NHAN |NOI DUNG|DINH CHINH|'
+_CHANGE_START_RE = re.compile(r'^[\s.\-]*(THE CHAP|XOA|GIAI CHAP|DANG KY|XAC NHAN|CHUYEN|TANG CHO|(DE )?THUA KE|NHAN |NOI DUNG|DINH CHINH|'
                      r'NGUOI SU DUNG DAT|CHU SU DUNG|THAY DOI|CAP DOI|TACH|HOP THUA|THU HOI|GIA HAN|DA |DOI TEN|GOP VON)')
-_BD_NGAY = re.compile(r'^(?:[A-Z .]{2,20},\s*)?NGAY\s*\.*\s*(\d{1,2})\s*\.*\s*THANG\s*\.*\s*(\d{1,2})\s*\.*\s*NAM\s*\.*\s*(\d{4})\W*$')
-_BD_TC = re.compile(r'THE CHAP|GIAI CHAP|BAO LANH')
-_BD_CQ = re.compile(r'CHUYEN NHUONG|TANG CHO|THUA KE|CHUYEN QUYEN|DINH CHINH|DOI TEN|THAY DOI')
-_LY_DO = [('CHUYEN NHUONG', 'Chuyển nhượng'), ('TANG CHO', 'Tặng cho'), ('THUA KE', 'Thừa kế')]
-_NHAN_COT = {'H': 'Họ tên', 'O': 'Người SD mới', 'J': 'Năm sinh', 'I': 'CCCD', 'AZ': 'CMND', 'P': 'CCCD người mới', 'K': 'Giới tính',
+_CHANGE_DATE_RE = re.compile(r'^(?:[A-Z .]{2,20},\s*)?NGAY\s*\.*\s*(\d{1,2})\s*\.*\s*THANG\s*\.*\s*(\d{1,2})\s*\.*\s*NAM\s*\.*\s*(\d{4})\W*$')
+_MORTGAGE_RE = re.compile(r'THE CHAP|GIAI CHAP|BAO LANH')
+_TRANSFER_RE = re.compile(r'CHUYEN NHUONG|TANG CHO|THUA KE|CHUYEN QUYEN|DINH CHINH|DOI TEN|THAY DOI')
+_REASONS = [('CHUYEN NHUONG', 'Chuyển nhượng'), ('TANG CHO', 'Tặng cho'), ('THUA KE', 'Thừa kế')]
+_COLUMN_LABELS = {'H': 'Họ tên', 'O': 'Người SD mới', 'J': 'Năm sinh', 'I': 'CCCD', 'AZ': 'CMND', 'P': 'CCCD người mới', 'K': 'Giới tính',
              'L': 'Thường trú', 'Q': 'Địa chỉ người mới', 'X': 'Địa chỉ thửa', 'U': 'Thửa', 'T': 'Tờ', 'AA': 'Diện tích',
              'C': 'Số phát hành', 'D': 'Ngày cấp', 'E': 'Số vào sổ', 'Z': 'Loại đất', 'AB': 'Nguồn gốc', 'R': 'Lý do'}
 
 
-def _tim_nhan(K):
+def _find_labels(folded):
     """[(đầu, cuối, mã nhãn)] không chồng nhau, theo thứ tự trên dòng (trùng chỗ: nhãn bắt đầu trước, rồi dài hơn)."""
-    ds = []
-    for ma, rx in _NHAN:
-        for m in rx.finditer(K):
-            if m.end() > m.start():
-                ds.append((m.start(), -(m.end() - m.start()), m.end(), ma))
-    ds.sort()
-    out, het = [], 0
-    for a, _d, b, ma in ds:
-        if a >= het:
-            out.append((a, b, ma))
-            het = b
+    entries = []
+    for code, pattern in _LABELS:
+        for match in pattern.finditer(folded):
+            if match.end() > match.start():
+                entries.append((match.start(), -(match.end() - match.start()), match.end(), code))
+    entries.sort()
+    out, covered = [], 0
+    for start, _neg_len, end, code in entries:
+        if start >= covered:
+            out.append((start, end, code))
+            covered = end
     return out
 
 
-def _nhan_dong(s, K):
+def _line_labels(text, folded):
     # nhãn trên một dòng, đã bỏ các chỗ khớp nhầm
-    out, co_id = [], False
-    for x in _tim_nhan(K):
-        a, b, ma = x
-        if ma == 'ten2' and not _ten2_ok(s, a, b):
+    out, has_id = [], False
+    for item in _find_labels(folded):
+        start, end, code = item
+        if code == 'ten2' and not _honorific_name_ok(text, start, end):
             continue
-        if ma == 'sinh':                                      # "… Văn Năm sinh năm 1960": chữ "Năm" đầu là tên, nhãn là "sinh năm"
-            m2 = re.match(r'(?:NAM|NGAY)\s+SINH\s+(?:NAM|NGAY)\b\s*:?\s*', K[a:])
-            if m2:
-                a, b = a + K[a:].index('SINH'), a + m2.end()
-                x = (a, b, ma)
-        if ma == 'bo' and re.match(r'\s*(CAP NGAY|TAI)\b', K[a:b]) and not (co_id or (a == 0 and K[a:b].lstrip().startswith('TAI'))):
+        if code == 'sinh':                                      # "… Văn Năm sinh năm 1960": chữ "Năm" đầu là tên, nhãn là "sinh năm"
+            match2 = re.match(r'(?:NAM|NGAY)\s+SINH\s+(?:NAM|NGAY)\b\s*:?\s*', folded[start:])
+            if match2:
+                start, end = start + folded[start:].index('SINH'), start + match2.end()
+                item = (start, end, code)
+        if code == 'bo' and re.match(r'\s*(CAP NGAY|TAI)\b', folded[start:end]) and not (has_id or (start == 0 and folded[start:end].lstrip().startswith('TAI'))):
             continue
-        co_id = co_id or ma == 'id'
-        out.append(x)
-        if ma == 'gc':
+        has_id = has_id or code == 'id'
+        out.append(item)
+        if code == 'gc':
             break
     return out
 
 
-def _ten_tu(s):
+def _name_from(text):
     """Họ tên ở đầu s (các chữ viết hoa liền nhau, 2–6 chữ) hoặc ''."""
-    s = re.sub(r'^[\s:|]*(?:(?:ông|bà|Ông|Bà|ÔNG|BÀ)\s+)?', '', s)
-    tu = [(m.start(), m.end(), m.group(2)) for m in re.finditer(r'(\s*)([^\W\d_]+)', s)]
-    out, het = [], 0
-    for i, (a, b, w) in enumerate(tu):
-        if a != het or not w[0].isupper() or w.lower() in _KHONG_TEN:
+    text = re.sub(r'^[\s:|]*(?:(?:ông|bà|Ông|Bà|ÔNG|BÀ)\s+)?', '', text)
+    words = [(match.start(), match.end(), match.group(2)) for match in re.finditer(r'(\s*)([^\W\d_]+)', text)]
+    out, expected = [], 0
+    for index, (start, end, word) in enumerate(words):
+        if start != expected or not word[0].isupper() or word.lower() in _NOT_NAME_WORDS:
             break
-        sau = tu[i + 1][2].lower() if i + 1 < len(tu) and tu[i + 1][0] == b else ''
-        sau2 = tu[i + 2][2].lower() if i + 2 < len(tu) and tu[i + 2][0] == tu[i + 1][1] else ''
-        if (w.lower(), sau) in _CAP_SINH and not (w.lower() in ('năm', 'ngày') and sau2 in ('năm', 'ngày')):
+        next_word = words[index + 1][2].lower() if index + 1 < len(words) and words[index + 1][0] == end else ''
+        next2_word = words[index + 2][2].lower() if index + 2 < len(words) and words[index + 2][0] == words[index + 1][1] else ''
+        if (word.lower(), next_word) in _BIRTH_PAIRS and not (word.lower() in ('năm', 'ngày') and next2_word in ('năm', 'ngày')):
             break                                             # "… Bảng Sinh năm: 1963": tên dừng trước chữ "Sinh"; "Văn Năm sinh năm" thì Năm là tên
-        out.append(w)
-        het = b
+        out.append(word)
+        expected = end
         if len(out) == 6:
             break
     return ' '.join(out) if len(out) >= 2 else ''
 
 
-def _la_ten(v):
+def _is_name(value):
     # dòng chỉ gồm 2-5 chữ viết hoa đầu (họ tên đứng một mình): người ký, không phải thông tin của hồ sơ
-    return bool(re.fullmatch(r"[^\W\d_]+(?: [^\W\d_]+){1,4}", v)) and all(w[0].isupper() for w in v.split())
+    return bool(re.fullmatch(r"[^\W\d_]+(?: [^\W\d_]+){1,4}", value)) and all(word[0].isupper() for word in value.split())
 
 
-def _ten2_ok(s, a, b):
-    w = s[a:b].split()
-    return bool(w) and w[-1].lower() in ('ông', 'bà') and s[b:b + 1].isupper()
+def _honorific_name_ok(text, start, end):
+    word = text[start:end].split()
+    return bool(word) and word[-1].lower() in ('ông', 'bà') and text[end:end + 1].isupper()
 
 
-def _ngay_tu(s):
-    m = re.search(r'(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{4})', s)
-    if m:
-        return '%02d/%02d/%s' % (int(m.group(1)), int(m.group(2)), m.group(3))
-    m = re.search(r'(?<!\d)(1[89]\d\d|20\d\d)(?!\d)', s)
-    return m.group(1) if m else ''
+def _date_from(text):
+    match = re.search(r'(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{4})', text)
+    if match:
+        return '%02d/%02d/%s' % (int(match.group(1)), int(match.group(2)), match.group(3))
+    match = re.search(r'(?<!\d)(1[89]\d\d|20\d\d)(?!\d)', text)
+    return match.group(1) if match else ''
 
 
-def _dia_chi(s, bd=False):
-    s = _KDD.sub(' ', s)
-    if bd:
-        s = re.split(r'\s*(?:theo (?:mã )?hồ sơ|theo mã|theo hợp đồng|theo HĐ|theo quyết định|theo văn bản|do sáp nhập|[;|])', s, maxsplit=1, flags=re.I)[0]
-    return _gon(s)
+def _address_text(text, is_change=False):
+    text = _UNREADABLE_RE.sub(' ', text)
+    if is_change:
+        text = re.split(r'\s*(?:theo (?:mã )?hồ sơ|theo mã|theo hợp đồng|theo HĐ|theo quyết định|theo văn bản|do sáp nhập|[;|])', text, maxsplit=1, flags=re.I)[0]
+    return _tidy(text)
 
 
-def _doan_dat(s):
+def _land_parts(text):
     """'Đất ở tại nông thôn 400,0m²; Đất trồng cây lâu năm 3173,2m²' -> [(tên loại đất, diện tích hoặc '')]."""
     out = []
-    for d in re.split(r'[;|]|,\s*-\s+|\s+-\s+(?=[ĐD])|(?<=\S)\s+(?=Đất\s)', _KDD.sub(' ', s)):
-        cuoi = 0
-        for m in re.finditer(r'(\d[\d.,]*\d|\d)\s*m\s*[2²]?(?![^\W\d_])', d, re.I):
-            ten = _gon(d[cuoi:m.start()])
-            cuoi = m.end()
-            if ten and re.search(r'[^\W\d_]', ten):
-                out.append((ten, _so(m.group(1)) or ''))
-        ten = _gon(d[cuoi:])
-        if ten and re.search(r'[^\W\d_]{2}', ten):
-            m = re.search(r'[:\s](\d[\d.,]*)\s*$', ten)
-            out.append((_gon(ten[:m.start()]), _so(m.group(1)) or '') if m else (ten, ''))
+    for segment in re.split(r'[;|]|,\s*-\s+|\s+-\s+(?=[ĐD])|(?<=\S)\s+(?=Đất\s)', _UNREADABLE_RE.sub(' ', text)):
+        last_end = 0
+        for match in re.finditer(r'(\d[\d.,]*\d|\d)\s*m\s*[2²]?(?![^\W\d_])', segment, re.I):
+            name = _tidy(segment[last_end:match.start()])
+            last_end = match.end()
+            if name and re.search(r'[^\W\d_]', name):
+                out.append((name, _number_text(match.group(1)) or ''))
+        name = _tidy(segment[last_end:])
+        if name and re.search(r'[^\W\d_]{2}', name):
+            match = re.search(r'[:\s](\d[\d.,]*)\s*$', name)
+            out.append((_tidy(name[:match.start()]), _number_text(match.group(1)) or '') if match else (name, ''))
     return out
 
 
-def _phat(ma, s, phan, kind):
+def _emit(code, text, section, kind):
     """Giá trị thô s sau nhãn `ma` -> danh sách mục."""
-    bd = phan == 'bd'
-    if ma in ('dc_tt', 'dc', 'dc_thua', 'tai'):
-        v = _dia_chi(s, bd)
-        if len(v) < 3 or not re.search(r'[^\W\d_]{2}', v):
+    is_change = section == 'bd'
+    if code in ('dc_tt', 'dc', 'dc_thua', 'tai'):
+        value = _address_text(text, is_change)
+        if len(value) < 3 or not re.search(r'[^\W\d_]{2}', value):
             return []
-        if ma == 'dc_tt':
-            cot = 'Q' if bd else 'L'
-        elif ma == 'dc':
-            cot = 'Q' if bd else ('L' if phan in ('nguoi', 'the') else 'X')
+        if code == 'dc_tt':
+            column = 'Q' if is_change else 'L'
+        elif code == 'dc':
+            column = 'Q' if is_change else ('L' if section in ('nguoi', 'the') else 'X')
         else:
-            cot = 'X'
-        return [['o', cot, _NHAN_COT[cot], v, 0]]
-    if ma == 'md':
-        out, n_dt, n_ld = [], 0, 0
-        for ten, dt in _doan_dat(s):
-            m = re.search(r'["“(]\s*([A-Z]{3})\s*["”)]', ten)
-            if dt:
-                out.append(['o', ('AA', 'AF', 'AK', '')[min(n_dt, 3)], re.sub(r'\s*["“(]\s*[A-Z]{3}\s*["”)]', '', ten).strip(' :') or 'Diện tích', dt, 0])
-                n_dt += 1
-            elif len(ten) >= 2:
-                out.append(['o', ('Z', 'AE', 'AJ', '')[min(n_ld, 3)], 'Loại đất', m.group(1) if m else ten, 0])
-                n_ld += 1
+            column = 'X'
+        return [['o', column, _COLUMN_LABELS[column], value, 0]]
+    if code == 'md':
+        out, area_count, land_count = [], 0, 0
+        for name, area in _land_parts(text):
+            match = re.search(r'["“(]\s*([A-Z]{3})\s*["”)]', name)
+            if area:
+                out.append(['o', ('AA', 'AF', 'AK', '')[min(area_count, 3)], re.sub(r'\s*["“(]\s*[A-Z]{3}\s*["”)]', '', name).strip(' :') or 'Diện tích', area, 0])
+                area_count += 1
+            elif len(name) >= 2:
+                out.append(['o', ('Z', 'AE', 'AJ', '')[min(land_count, 3)], 'Loại đất', match.group(1) if match else name, 0])
+                land_count += 1
         return out
-    if ma == 'ng':
+    if code == 'ng':
         out = []
-        for d in re.split(r';', _KDD.sub(' ', s)):
-            d = _gon(re.sub(r'\s*\d[\d.,]*\s*m\s*[2²]?\s*[.,]?\s*$', '', _gon(d), flags=re.I))
-            if len(d) >= 6 and len(out) < 3:
-                out.append(['o', ('AB', 'AG', 'AL')[len(out)], 'Nguồn gốc', d, 0])
+        for segment in re.split(r';', _UNREADABLE_RE.sub(' ', text)):
+            segment = _tidy(re.sub(r'\s*\d[\d.,]*\s*m\s*[2²]?\s*[.,]?\s*$', '', _tidy(segment), flags=re.I))
+            if len(segment) >= 6 and len(out) < 3:
+                out.append(['o', ('AB', 'AG', 'AL')[len(out)], 'Nguồn gốc', segment, 0])
         return out
-    if ma == 'th':
-        v = _gon(s)
-        return [['o', '', 'Thời hạn', v, 0]] if len(v) >= 3 else []
-    if ma == 'gc':
-        v = _gon(s)
-        return [['o', '', 'Ghi chú', v, 0]] if len(v) >= 6 and kd(v) not in ('KHONG', 'KHONG CO') else []
+    if code == 'th':
+        value = _tidy(text)
+        return [['o', '', 'Thời hạn', value, 0]] if len(value) >= 3 else []
+    if code == 'gc':
+        value = _tidy(text)
+        return [['o', '', 'Ghi chú', value, 0]] if len(value) >= 6 and kd(value) not in ('KHONG', 'KHONG CO') else []
     return []
 
 
-def _doc(lines, kind, chi_nhan_ra):
-    kq = []
-    phan = 'the' if kind != 'gcn' else 'nguoi'
-    cho = []            # nhãn chưa có giá trị, chờ dòng sau
-    mo = None           # mục nhiều dòng đang mở: {'ma', 'parts', 'at', 'n', 'con'}
-    sau_ky = 0
-    dau_bang = None
-    cho_vs = 0          # vừa gặp dòng "Vào sổ cấp giấy chứng nhận" (giấy mẫu cũ): số ở một trong mấy dòng sau
-    sau_nguoi = False   # dòng trước là dòng tên người (giấy mẫu cũ ghi địa chỉ ngay dòng dưới, không có nhãn)
-    bd = None           # mục biến động đang gom (các dòng của một lần thay đổi)
+def _parse(lines, kind, labels_only):
+    result = []
+    section = 'the' if kind != 'gcn' else 'nguoi'
+    pending = []            # nhãn chưa có giá trị, chờ dòng sau
+    open_item = None           # mục nhiều dòng đang mở: {'ma', 'parts', 'at', 'n', 'con'}
+    after_signer = 0
+    table_header = None
+    wait_serial = 0          # vừa gặp dòng "Vào sổ cấp giấy chứng nhận" (giấy mẫu cũ): số ở một trong mấy dòng sau
+    after_person = False   # dòng trước là dòng tên người (giấy mẫu cũ ghi địa chỉ ngay dòng dưới, không có nhãn)
+    change_parts = None           # mục biến động đang gom (các dòng của một lần thay đổi)
 
-    def xong_bd():
-        nonlocal bd
-        parts, bd = bd, None
-        if not parts:
+    def finish_change():
+        nonlocal change_parts
+        segments, change_parts = change_parts, None
+        if not segments:
             return
-        v = _gon(' '.join(parts))
-        Kv = kd(v)
-        if len(v) < 12 or (_BD_TC.search(Kv) and not _BD_CQ.search(Kv)):      # thế chấp / xoá thế chấp: Excel không có cột
+        value = _tidy(' '.join(segments))
+        folded_value = kd(value)
+        if len(value) < 12 or (_MORTGAGE_RE.search(folded_value) and not _TRANSFER_RE.search(folded_value)):      # thế chấp / xoá thế chấp: Excel không có cột
             return
-        kq.append(['k', 'Biến động', v])
-        chuyen = bool(re.search(r'CHUYEN NHUONG|TANG CHO|THUA KE|CHUYEN QUYEN', Kv))
-        for khoa, ly_do in _LY_DO:
-            if khoa in Kv:
-                kq.append(['o', 'R', _NHAN_COT['R'], ly_do, 2])
+        result.append(['k', 'Biến động', value])
+        is_transfer = bool(re.search(r'CHUYEN NHUONG|TANG CHO|THUA KE|CHUYEN QUYEN', folded_value))
+        for key, reason in _REASONS:
+            if key in folded_value:
+                result.append(['o', 'R', _COLUMN_LABELS['R'], reason, 2])
                 break
-        ds = _nhan_dong(v, Kv)
-        for m in re.finditer(r'(?<![A-Z0-9])DIA CHI\s+(?=\S)', Kv):
-            if not any(a <= m.start() < b for a, b, _ma in ds):
-                ds.append((m.start(), m.end(), 'dc'))
-        ds.sort()
-        for i, (a, b, ma) in enumerate(ds):
-            c = ds[i + 1][0] if i + 1 < len(ds) else len(v)
-            if ma in ('ten', 'ten2'):
-                t = _ten_tu(v[b:c])
-                if t:
-                    cot = 'O' if chuyen else 'H'
-                    kq.append(['o', cot, _NHAN_COT[cot], t, 2])
-            elif ma == 'id':
-                m = re.search(r'\d(?:[ .]?\d){8,11}', v[b:c])
-                g = re.sub(r'\D', '', m.group(0)) if m else ''
-                if g:
-                    cot = 'P' if chuyen else ('I' if len(g) == 12 else 'AZ')
-                    kq.append(['o', cot, _NHAN_COT[cot], g, 2])
-            elif ma == 'sinh':
-                g = _ngay_tu(v[b:c])
-                if g:
-                    kq.append(['o', '', 'Năm sinh', g, 2])
-            elif ma in ('dc_tt', 'dc'):
-                g = _dia_chi(v[b:c], True)
-                if len(g) >= 6:
-                    cot = 'Q' if chuyen else 'L'
-                    kq.append(['o', cot, _NHAN_COT[cot], g, 2])
+        entries = _line_labels(value, folded_value)
+        for match in re.finditer(r'(?<![A-Z0-9])DIA CHI\s+(?=\S)', folded_value):
+            if not any(start <= match.start() < end for start, end, _code in entries):
+                entries.append((match.start(), match.end(), 'dc'))
+        entries.sort()
+        for index, (start, end, code) in enumerate(entries):
+            next_start = entries[index + 1][0] if index + 1 < len(entries) else len(value)
+            if code in ('ten', 'ten2'):
+                name = _name_from(value[end:next_start])
+                if name:
+                    column = 'O' if is_transfer else 'H'
+                    result.append(['o', column, _COLUMN_LABELS[column], name, 2])
+            elif code == 'id':
+                match = re.search(r'\d(?:[ .]?\d){8,11}', value[end:next_start])
+                found = re.sub(r'\D', '', match.group(0)) if match else ''
+                if found:
+                    column = 'P' if is_transfer else ('I' if len(found) == 12 else 'AZ')
+                    result.append(['o', column, _COLUMN_LABELS[column], found, 2])
+            elif code == 'sinh':
+                found = _date_from(value[end:next_start])
+                if found:
+                    result.append(['o', '', 'Năm sinh', found, 2])
+            elif code in ('dc_tt', 'dc'):
+                found = _address_text(value[end:next_start], True)
+                if len(found) >= 6:
+                    column = 'Q' if is_transfer else 'L'
+                    result.append(['o', column, _COLUMN_LABELS[column], found, 2])
 
-    def them(cot, nhan, v):
-        if v:
-            kq.append(['o', cot, nhan or _NHAN_COT.get(cot, ''), v, 0])
+    def add_item(column, label, value):
+        if value:
+            result.append(['o', column, label or _COLUMN_LABELS.get(column, ''), value, 0])
 
-    def mot_nhan(ma, raw, K_raw):
+    def handle_label(code, raw, folded_raw):
         """Xử lý một nhãn + phần chữ sau nó. Trả True nếu nhãn còn chờ giá trị ở dòng sau."""
-        nonlocal mo
-        bd = phan == 'bd'
-        if ma in ('ten', 'ten2'):
-            t = _ten_tu(raw)
-            if t:
-                them('O' if bd else 'H', None, t)
-            return not t and ma == 'ten' and not _gon(raw)
-        if ma == 'sinh':
-            v = _ngay_tu(raw)
-            if v:
-                them('' if bd else 'J', 'Ngày sinh' if '/' in v else 'Năm sinh', v)
-            return not v and not re.search(r'\d', raw)
-        if ma == 'id':
-            m = re.search(r'\d(?:[ .]?\d){8,11}', raw)
-            v = re.sub(r'\D', '', m.group(0)) if m else ''
-            if v:
-                cot = 'P' if bd else ('I' if kind != 'gcn' or len(v) == 12 else 'AZ')
-                them(cot, None, v)
-            return not v and not _gon(raw)
-        if ma == 'gioi':
-            m = re.search(r'(?<![A-Z])(NAM|NU)(?![A-Z])', K_raw)
-            if m:
-                them('K', None, 'Nam' if m.group(1) == 'NAM' else 'Nữ')
-            return not m
-        if ma in ('thua', 'to'):
-            m = re.match(r'[\s.:|]*(\d{1,5})(?![\d.,]*\d\s*m)', raw)
-            if m:
-                them('U' if ma == 'thua' else 'T', None, m.group(1))
+        nonlocal open_item
+        is_change = section == 'bd'
+        if code in ('ten', 'ten2'):
+            name = _name_from(raw)
+            if name:
+                add_item('O' if is_change else 'H', None, name)
+            return not name and code == 'ten' and not _tidy(raw)
+        if code == 'sinh':
+            value = _date_from(raw)
+            if value:
+                add_item('' if is_change else 'J', 'Ngày sinh' if '/' in value else 'Năm sinh', value)
+            return not value and not re.search(r'\d', raw)
+        if code == 'id':
+            match = re.search(r'\d(?:[ .]?\d){8,11}', raw)
+            value = re.sub(r'\D', '', match.group(0)) if match else ''
+            if value:
+                column = 'P' if is_change else ('I' if kind != 'gcn' or len(value) == 12 else 'AZ')
+                add_item(column, None, value)
+            return not value and not _tidy(raw)
+        if code == 'gioi':
+            match = re.search(r'(?<![A-Z])(NAM|NU)(?![A-Z])', folded_raw)
+            if match:
+                add_item('K', None, 'Nam' if match.group(1) == 'NAM' else 'Nữ')
+            return not match
+        if code in ('thua', 'to'):
+            match = re.match(r'[\s.:|]*(\d{1,5})(?![\d.,]*\d\s*m)', raw)
+            if match:
+                add_item('U' if code == 'thua' else 'T', None, match.group(1))
             return False
-        if ma in ('dt', 'dt_tong', 'qsd'):
-            v = _so(re.split(r'\(\s*bằng chữ', raw, maxsplit=1, flags=re.I)[0][:40])
-            if v and re.match(r'[\s.:|(]*\d', raw):
-                them('', 'Tổng diện tích' if ma == 'dt_tong' else 'Diện tích thửa', v)
+        if code in ('dt', 'dt_tong', 'qsd'):
+            value = _number_text(re.split(r'\(\s*bằng chữ', raw, maxsplit=1, flags=re.I)[0][:40])
+            if value and re.match(r'[\s.:|(]*\d', raw):
+                add_item('', 'Tổng diện tích' if code == 'dt_tong' else 'Diện tích thửa', value)
             return False
-        if ma == 'vs':
-            r = kd(_KDD.sub(' ', raw))
-            m = re.match(r'[\s.:]*([A-Z]{1,3})?[\s.]*(\d{3,6})(?!\d)', r) or re.search(r'()(?<!\d)(\d{4,6})(?!\d)', r)
-            if m:
-                them('E', None, ((m.group(1) + ' ') if m.group(1) else '') + m.group(2))
+        if code == 'vs':
+            folded_text = kd(_UNREADABLE_RE.sub(' ', raw))
+            match = re.match(r'[\s.:]*([A-Z]{1,3})?[\s.]*(\d{3,6})(?!\d)', folded_text) or re.search(r'()(?<!\d)(\d{4,6})(?!\d)', folded_text)
+            if match:
+                add_item('E', None, ((match.group(1) + ' ') if match.group(1) else '') + match.group(2))
             return False
-        if ma == 'ph':
-            m = re.match(r'[\s.:]*([A-Z]{1,2})\s?(\d{6,8})', K_raw)
-            if m:
-                them('C', None, m.group(1) + ' ' + m.group(2))
+        if code == 'ph':
+            match = re.match(r'[\s.:]*([A-Z]{1,2})\s?(\d{6,8})', folded_raw)
+            if match:
+                add_item('C', None, match.group(1) + ' ' + match.group(2))
             return False
-        if ma in ('bo', 'bo1'):
-            return ma == 'bo1' and not _gon(raw)
-        if ma in _NHIEU_DONG:
-            ds = _phat(ma, raw, phan, kind)
-            mo = {'ma': ma, 'parts': [raw], 'at': len(kq), 'n': len(ds), 'con': _NHIEU_DONG[ma] if kind == 'gcn' else 1}
-            kq.extend(ds)
-            return ma in ('dc_tt', 'dc', 'dc_thua', 'gc') and not _gon(raw)
+        if code in ('bo', 'bo1'):
+            return code == 'bo1' and not _tidy(raw)
+        if code in _MULTILINE_LIMITS:
+            emitted = _emit(code, raw, section, kind)
+            open_item = {'ma': code, 'parts': [raw], 'at': len(result), 'n': len(emitted), 'con': _MULTILINE_LIMITS[code] if kind == 'gcn' else 1}
+            result.extend(emitted)
+            return code in ('dc_tt', 'dc', 'dc_thua', 'gc') and not _tidy(raw)
         return False
 
-    for s in lines:
-        s = unicodedata.normalize('NFC', s).strip()
-        if not s:
+    for text in lines:
+        text = unicodedata.normalize('NFC', text).strip()
+        if not text:
             continue
-        K = kd(s)
-        doi = next((ten for ten, rx in _PHAN if rx.search(K)), None)
-        if doi and kind == 'gcn':
-            xong_bd()
-            phan, cho, mo, dau_bang = doi, [], None, None
+        folded = kd(text)
+        new_section = next((name for name, pattern in _SECTIONS if pattern.search(folded)), None)
+        if new_section and kind == 'gcn':
+            finish_change()
+            section, pending, open_item, table_header = new_section, [], None, None
             continue
-        if phan == 'het':
+        if section == 'het':
             continue
-        if kind == 'gcn' and re.match(r'^VAO SO CAP GIAY CHUNG NHAN\D*$', K):
-            cho_vs, mo, cho = 3, None, []
+        if kind == 'gcn' and re.match(r'^VAO SO CAP GIAY CHUNG NHAN\D*$', folded):
+            wait_serial, open_item, pending = 3, None, []
             continue
-        if cho_vs:
-            cho_vs -= 1
-            m = re.match(r'^SO\W*(\d{3,6})(?!\d)', re.sub(r'(?<=\d)\.(?=\d)', '', K))
-            if m:
-                cho_vs = 0
-                them('E', None, m.group(1))
+        if wait_serial:
+            wait_serial -= 1
+            match = re.match(r'^SO\W*(\d{3,6})(?!\d)', re.sub(r'(?<=\d)\.(?=\d)', '', folded))
+            if match:
+                wait_serial = 0
+                add_item('E', None, match.group(1))
                 continue
-        noi_dc = bool(mo and mo['ma'] in _DIA_CHI and mo['con'] > 0 and _DON_VI.match(K) and len(K) < 40)
-        if not noi_dc and (_BO.search(K) or _TIEU_DE.search(K) or (len(K) <= 40 and ':' not in K and _SODO.search(K))):
-            if not _SODO.search(K):
-                xong_bd()
-            mo, cho = None, []
+        address_continuation = bool(open_item and open_item['ma'] in _ADDRESS_CODES and open_item['con'] > 0 and _ADMIN_UNIT_RE.match(folded) and len(folded) < 40)
+        if not address_continuation and (_SKIP_RE.search(folded) or _HEADING_RE.search(folded) or (len(folded) <= 40 and ':' not in folded and _MAP_LABEL_RE.search(folded))):
+            if not _MAP_LABEL_RE.search(folded):
+                finish_change()
+            open_item, pending = None, []
             continue
-        if _KY.search(K) and len(K) < 70 and not re.search(r'\d{3}', K):
-            sau_ky, mo, cho = 2, None, []
+        if _SIGNER_RE.search(folded) and len(folded) < 70 and not re.search(r'\d{3}', folded):
+            after_signer, open_item, pending = 2, None, []
             continue
-        if sau_ky:
-            sau_ky -= 1
-            if _la_ten(_gon(s)):
+        if after_signer:
+            after_signer -= 1
+            if _is_name(_tidy(text)):
                 continue                                      # tên người ký
-            sau_ky = 0
-        m = _SERI.match(K) if kind == 'gcn' else None
-        if m:
-            mo, cho = None, []
-            them('C', None, m.group(1) + ' ' + m.group(2))
+            after_signer = 0
+        match = _SERIAL_RE.match(folded) if kind == 'gcn' else None
+        if match:
+            open_item, pending = None, []
+            add_item('C', None, match.group(1) + ' ' + match.group(2))
             continue
-        if phan == 'bd' and not chi_nhan_ra:
-            cap = [x for x in _nhan_dong(s, K) if x[2] in ('vs', 'ph')]
-            if cap:                                           # dòng cấp giấy lạc vào phần này (OCR đọc lệch thứ tự)
-                for a, b, ma in cap:
-                    mot_nhan(ma, s[b:], K[b:])
+        if section == 'bd' and not labels_only:
+            issued = [item for item in _line_labels(text, folded) if item[2] in ('vs', 'ph')]
+            if issued:                                           # dòng cấp giấy lạc vào phần này (OCR đọc lệch thứ tự)
+                for start, end, code in issued:
+                    handle_label(code, text[end:], folded[end:])
                 continue
-            m = _BD_NGAY.match(K)
-            if m:
-                kq.append(['o', '', 'Ngày', '%02d/%02d/%s' % (int(m.group(1)), int(m.group(2)), m.group(3)), 0])
+            match = _CHANGE_DATE_RE.match(folded)
+            if match:
+                result.append(['o', '', 'Ngày', '%02d/%02d/%s' % (int(match.group(1)), int(match.group(2)), match.group(3)), 0])
                 continue
-            o = [c.strip() for c in s.split('|')]
-            co_ngay = len(o) >= 3 and bool(_NGAY_TD.match(_gon(o[0])))
-            nd = o[1] if co_ngay else o[0]
-            g = _gon(nd)
-            if not g or _NGAY_TD.match(g):
+            cells = [cell.strip() for cell in text.split('|')]
+            has_date = len(cells) >= 3 and bool(_DATE_CELL_RE.match(_tidy(cells[0])))
+            content = cells[1] if has_date else cells[0]
+            cleaned = _tidy(content)
+            if not cleaned or _DATE_CELL_RE.match(cleaned):
                 continue                                      # dòng chỉ có ô bên phải (ngày xác nhận, chữ ký)
-            if co_ngay or _BD_DAU.search(kd(g)):
-                xong_bd()
-                bd = [nd]
-            elif bd is not None:
-                bd.append(nd)
-            elif len(g) >= 25 and len(g.split()) >= 5:
-                bd = [nd]
+            if has_date or _CHANGE_START_RE.search(kd(cleaned)):
+                finish_change()
+                change_parts = [content]
+            elif change_parts is not None:
+                change_parts.append(content)
+            elif len(cleaned) >= 25 and len(cleaned.split()) >= 5:
+                change_parts = [content]
             continue
-        if '|' in s and kind == 'gcn' and phan != 'bd':
-            Ko = [kd(c) for c in s.strip().split('|')]
-            if sum(1 for c in Ko if re.search(r'TO BAN DO|SO TO|THUA|DIEN TICH|MUC DICH|THOI HAN', c)) >= 3:
-                dau_bang = [next(((cot, ten) for cot, ten, rx in _COT_BANG if re.search(rx, c)), ('', '')) for c in Ko]
-                phan, mo, cho = 'thua', None, []
+        if '|' in text and kind == 'gcn' and section != 'bd':
+            folded_cells = [kd(cell) for cell in text.strip().split('|')]
+            if sum(1 for cell in folded_cells if re.search(r'TO BAN DO|SO TO|THUA|DIEN TICH|MUC DICH|THOI HAN', cell)) >= 3:
+                table_header = [next(((column, name) for column, name, pattern in _TABLE_COLUMNS if re.search(pattern, cell)), ('', '')) for cell in folded_cells]
+                section, open_item, pending = 'thua', None, []
                 continue
-        ds = _nhan_dong(s, K)
-        if kind != 'gcn' and not ds and re.match(r'^SO\s*:?\s*\d{9,12}\b', K):
-            ds = [(0, 2, 'id')]
-        if not ds:
-            if cho:                                           # giá trị của nhãn ở dòng trên
-                for ma in cho:
-                    mot_nhan(ma, s, K)
-                cho = []
+        entries = _line_labels(text, folded)
+        if kind != 'gcn' and not entries and re.match(r'^SO\s*:?\s*\d{9,12}\b', folded):
+            entries = [(0, 2, 'id')]
+        if not entries:
+            if pending:                                           # giá trị của nhãn ở dòng trên
+                for code in pending:
+                    handle_label(code, text, folded)
+                pending = []
                 continue
-            if mo and mo['con'] > 0 and re.search(r'[^\W\d_]{2}', s) and not ('|' in s and kind == 'gcn' and phan != 'bd') \
-                    and not re.match(r'^\(?[a-zđ\d]{1,2}[).]\s', s) and not _NGAY_TD.match(s) \
-                    and not (mo['ma'] in ('dc_tt', 'dc', 'dc_thua', 'tai') and kind == 'gcn'
-                             and re.search(r'TINH [A-Z]+ [A-Z]+\W*$|THANH PHO [A-Z]+ [A-Z]+\W*$', kd(' '.join(mo['parts'])))):
-                mo['con'] -= 1
-                cuoi = mo['parts'][-1].rstrip()
-                noi = ', ' if _gon(cuoi) and not cuoi.endswith((',', '-', '–')) and (kind != 'gcn' or (mo['ma'] in _DIA_CHI and _DON_VI.match(K))) else ' '
-                mo['parts'].append(noi + s)
-                moi = _phat(mo['ma'], ''.join(mo['parts']), phan, kind)
-                kq[mo['at']:mo['at'] + mo['n']] = moi
-                mo['n'] = len(moi)
+            if open_item and open_item['con'] > 0 and re.search(r'[^\W\d_]{2}', text) and not ('|' in text and kind == 'gcn' and section != 'bd') \
+                    and not re.match(r'^\(?[a-zđ\d]{1,2}[).]\s', text) and not _DATE_CELL_RE.match(text) \
+                    and not (open_item['ma'] in ('dc_tt', 'dc', 'dc_thua', 'tai') and kind == 'gcn'
+                             and re.search(r'TINH [A-Z]+ [A-Z]+\W*$|THANH PHO [A-Z]+ [A-Z]+\W*$', kd(' '.join(open_item['parts'])))):
+                open_item['con'] -= 1
+                last_part = open_item['parts'][-1].rstrip()
+                joiner = ', ' if _tidy(last_part) and not last_part.endswith((',', '-', '–')) and (kind != 'gcn' or (open_item['ma'] in _ADDRESS_CODES and _ADMIN_UNIT_RE.match(folded))) else ' '
+                open_item['parts'].append(joiner + text)
+                new_items = _emit(open_item['ma'], ''.join(open_item['parts']), section, kind)
+                result[open_item['at']:open_item['at'] + open_item['n']] = new_items
+                open_item['n'] = len(new_items)
                 continue
-            mo_giu, mo = mo, None
-            if chi_nhan_ra:
+            kept_open, open_item = open_item, None
+            if labels_only:
                 continue
-            if '|' in s and phan == 'thua':
-                o = [c.strip() for c in s.strip().split('|')]
-                hang = []
-                for i, c in enumerate(o):
-                    c = _gon(c)
-                    if not c or c in ('-', '–', '—'):
+            if '|' in text and section == 'thua':
+                cells = [cell.strip() for cell in text.strip().split('|')]
+                row_cells = []
+                for index, cell in enumerate(cells):
+                    cell = _tidy(cell)
+                    if not cell or cell in ('-', '–', '—'):
                         continue
-                    cot, ten = dau_bang[i] if dau_bang and i < len(dau_bang) and abs(len(dau_bang) - len(o)) <= 1 else ('', '')
-                    if cot == 'AA':
-                        c = _so(c) or c
-                    hang.append([(cot + ' · ' + ten) if cot else ten, c])
-                if hang:
-                    kq.append(['b', hang])
+                    column, name = table_header[index] if table_header and index < len(table_header) and abs(len(table_header) - len(cells)) <= 1 else ('', '')
+                    if column == 'AA':
+                        cell = _number_text(cell) or cell
+                    row_cells.append([(column + ' · ' + name) if column else name, cell])
+                if row_cells:
+                    result.append(['b', row_cells])
                 continue
-            if phan in ('sodo', 'the'):
+            if section in ('sodo', 'the'):
                 continue
-            v = _gon(s)
-            if sau_nguoi and phan == 'nguoi' and len(v) >= 8 and (_DAU_DC.match(K) or v.count(',') >= 2) and not re.search(r'\d{4}', v):
-                sau_nguoi = False
-                them('L', None, v)
-                mo = {'ma': 'dc_tt', 'parts': [s], 'at': len(kq) - 1, 'n': 1, 'con': 1}
+            value = _tidy(text)
+            if after_person and section == 'nguoi' and len(value) >= 8 and (_ADDRESS_START_RE.match(folded) or value.count(',') >= 2) and not re.search(r'\d{4}', value):
+                after_person = False
+                add_item('L', None, value)
+                open_item = {'ma': 'dc_tt', 'parts': [text], 'at': len(result) - 1, 'n': 1, 'con': 1}
                 continue
-            sau_nguoi = False
-            if len(v) < 12 or len(v.split()) < 3 or not re.search(r'[^\W\d_]{2,}\s+[^\W\d_]{2,}', v) or _la_ten(v) \
-                    or re.fullmatch(r'[Il1|\s\d.,\-]+', v):
-                mo = mo_giu                                   # số đo trên sơ đồ, mã lưu trữ, chữ rời (trang đọc hỏng), tên người ký: bỏ qua
+            after_person = False
+            if len(value) < 12 or len(value.split()) < 3 or not re.search(r'[^\W\d_]{2,}\s+[^\W\d_]{2,}', value) or _is_name(value) \
+                    or re.fullmatch(r'[Il1|\s\d.,\-]+', value):
+                open_item = kept_open                                   # số đo trên sơ đồ, mã lưu trữ, chữ rời (trang đọc hỏng), tên người ký: bỏ qua
                 continue
-            kq.append(['k', '', v])
+            result.append(['k', '', value])
             continue
         # ---- dòng có nhãn
-        mo, cho, mo_i = None, [], -1
-        sau_nguoi = any(x[2] in ('ten', 'ten2', 'sinh', 'id') for x in ds) and not any(x[2] in _DIA_CHI for x in ds)
-        if phan == 'nguoi' and any(x[2] in ('thua', 'to', 'md', 'ng', 'th', 'dt', 'dc_thua') for x in ds):
-            phan = 'thua'
-        for i, (a, b, ma) in enumerate(ds):
-            c = ds[i + 1][0] if i + 1 < len(ds) else len(s)
-            if ma == 'ngay':
-                if phan != 'bd' and kind == 'gcn':
-                    g = re.findall(r'\d+', K[a:b])
-                    them('D', None, '%02d/%02d/%s' % (int(g[0]), int(g[1]), g[2]))
+        open_item, pending, open_index = None, [], -1
+        after_person = any(item[2] in ('ten', 'ten2', 'sinh', 'id') for item in entries) and not any(item[2] in _ADDRESS_CODES for item in entries)
+        if section == 'nguoi' and any(item[2] in ('thua', 'to', 'md', 'ng', 'th', 'dt', 'dc_thua') for item in entries):
+            section = 'thua'
+        for index, (start, end, code) in enumerate(entries):
+            cell = entries[index + 1][0] if index + 1 < len(entries) else len(text)
+            if code == 'ngay':
+                if section != 'bd' and kind == 'gcn':
+                    cleaned = re.findall(r'\d+', folded[start:end])
+                    add_item('D', None, '%02d/%02d/%s' % (int(cleaned[0]), int(cleaned[1]), cleaned[2]))
                 continue
-            if ma == 'dc' and re.match(r'^\W*(?:[A-ZD]\s*[).]|\d+\s*[.)]|[-+])\s*$', K[:a] or 'x'):
-                ma = 'dc_thua'                                # "b) Địa chỉ:", "e. Địa chỉ:", "- Địa chỉ:" = địa chỉ thửa đất
-            if ma == 'bo' and K[a:b].lstrip().startswith('TAI') and a == 0 and phan != 'the':
-                ma = 'tai'                                    # "Tại: Thôn Triệu - Xã Đan Hội" (giấy mẫu cũ) = nơi có đất
-            truoc = mo
-            if mot_nhan(ma, s[b:c], K[b:c]):
-                cho.append(ma)
-            if mo is not truoc:
-                mo_i = i
-        if mo is not None and mo_i != len(ds) - 1:
-            mo = None
-    xong_bd()
-    return kq
+            if code == 'dc' and re.match(r'^\W*(?:[A-ZD]\s*[).]|\d+\s*[.)]|[-+])\s*$', folded[:start] or 'x'):
+                code = 'dc_thua'                                # "b) Địa chỉ:", "e. Địa chỉ:", "- Địa chỉ:" = địa chỉ thửa đất
+            if code == 'bo' and folded[start:end].lstrip().startswith('TAI') and start == 0 and section != 'the':
+                code = 'tai'                                    # "Tại: Thôn Triệu - Xã Đan Hội" (giấy mẫu cũ) = nơi có đất
+            before = open_item
+            if handle_label(code, text[end:cell], folded[end:cell]):
+                pending.append(code)
+            if open_item is not before:
+                open_index = index
+        if open_item is not None and open_index != len(entries) - 1:
+            open_item = None
+    finish_change()
+    return result
 
 
 @loi_rust.chon('loc_thong_tin')
 def loc(text, focus=None, kind='gcn'):
     """Xem mô tả đầu file."""
-    kq = []
+    result = []
     try:
-        kq = _doc((text or '').split('\n'), kind, False)
+        result = _parse((text or '').split('\n'), kind, False)
     except Exception:  # noqa: BLE001
         pass
     try:
         if focus and kind == 'gcn':
-            co = {(x[1], x[3]) for x in kq if x[0] == 'o'}
-            them = [x for x in _doc(str(focus).split('\n'), kind, True) if x[0] == 'o' and x[1] in ('C', 'D', 'E')
-                    and (x[1], x[3]) not in co]
-            for x in them:
-                x[4] = 1
-            kq = them + kq
+            seen = {(item[1], item[3]) for item in result if item[0] == 'o'}
+            extra = [item for item in _parse(str(focus).split('\n'), kind, True) if item[0] == 'o' and item[1] in ('C', 'D', 'E')
+                    and (item[1], item[3]) not in seen]
+            for item in extra:
+                item[4] = 1
+            result = extra + result
     except Exception:  # noqa: BLE001
         pass
-    ngay_cap = {x[3] for x in kq if x[0] == 'o' and x[1] == 'D'}
-    kq = [x for x in kq if not (x[0] == 'o' and x[1] == '' and x[2] == 'Ngày' and x[3] in ngay_cap)]
-    out, co = [], set()
-    for x in kq:                                              # bỏ mục lặp y hệt trong cùng trang (mục của câu biến động tính riêng)
-        khoa = (x[0], x[1], x[3], x[4] == 2) if x[0] == 'o' else (x[0], str(x[1:]))
-        if khoa in co:
+    issue_dates = {item[3] for item in result if item[0] == 'o' and item[1] == 'D'}
+    result = [item for item in result if not (item[0] == 'o' and item[1] == '' and item[2] == 'Ngày' and item[3] in issue_dates)]
+    out, seen = [], set()
+    for item in result:                                              # bỏ mục lặp y hệt trong cùng trang (mục của câu biến động tính riêng)
+        key = (item[0], item[1], item[3], item[4] == 2) if item[0] == 'o' else (item[0], str(item[1:]))
+        if key in seen:
             continue
-        co.add(khoa)
-        out.append(x)
+        seen.add(key)
+        out.append(item)
     return out
