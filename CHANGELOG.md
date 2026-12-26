@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token rà soát đợt 45 (#1049, 26/12/2026): test `ui-token` thêm
+  rà soát toàn bộ `ui/web/src` — `.vue`/`.css` ngoài `main.css`
+  không còn literal độ dài/tỉ lệ/thời gian (trừ điểm ngắt
+  `@media`/`@container` đợt 44), `.ts`/`.vue` ngoài
+  `mau-du-lieu.ts` không còn hex/rgba/hsla viết thẳng, lớp
+  arbitrary Tailwind đều qua `var(--…)` (trừ `data-*`/`inherit`).
+  Không đổi giao diện/API; là bằng chứng rà soát tiêu chí đóng
+  #1049 sau đợt 43–44.
 - i18n đợt 48 (#1046, 26/12/2026): gom
   thân hộp Lưu lên máy chủ / Lưu vào hồ sơ /
   Bỏ đơn Nhập đơn (`pages/nhap_don.vue`) +
