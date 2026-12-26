@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _quenLoiVuaBao, baoLoiChuaBat, CACH_LAP_MS, CAU_LOI_LA, ganBatLoi } from '../src/api/loi-chua-bat'
 import { ganToast } from '../src/api/thong-bao'
+import { chu } from '../src/ngon-ngu'
 
 interface Bao { id?: string; title?: string; icon?: string; duration?: number; actions?: { label: string; onClick: () => void }[] }
 const bao: Bao[] = []
@@ -29,13 +30,13 @@ describe('lỗi chưa ai bắt', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: chep }, configurable: true })
     expect(baoLoiChuaBat(new TypeError("Cannot read properties of undefined (reading 'dong')"))).toBe(true)
     expect(bao.length).toBe(1)
-    expect([bao[0]!.title, bao[0]!.id, bao[0]!.duration]).toEqual([CAU_LOI_LA, 'loi_la', 0])
+    expect([bao[0]!.title, bao[0]!.id, bao[0]!.duration]).toEqual([chu(CAU_LOI_LA), 'loi_la', 0])
     bao[0]!.actions!.find(a => a.label === 'Chép lỗi')!.onClick()
     const da = String(chep.mock.calls[0]![0])
-    expect(da.startsWith(`${CAU_LOI_LA}\nTypeError: Cannot read properties of undefined (reading 'dong')`)).toBe(true)
+    expect(da.startsWith(`${chu(CAU_LOI_LA)}\nTypeError: Cannot read properties of undefined (reading 'dong')`)).toBe(true)
     expect(da).toContain('loi-chua-bat.test')                                         // kèm nơi phát sinh (stack)
     expect(baoLoiChuaBat('chuỗi bị ném')).toBe(true)                                   // thứ bị ném không phải Error
-    expect(bao[1]!.title).toBe(CAU_LOI_LA)
+    expect(bao[1]!.title).toBe(chu(CAU_LOI_LA))
   })
 
   it('chống lặp: cùng một lỗi trong CACH_LAP_MS chỉ báo một lần, lỗi khác vẫn báo, quá hạn thì báo lại', () => {
@@ -70,7 +71,7 @@ describe('lỗi chưa ai bắt', () => {
     expect(inRa).toHaveBeenCalledWith(loiVe)
     nghe.unhandledrejection!({ reason: new LoiApi(403, 'khong_du_quyen', 'Bạn không có quyền với địa bàn này — hỏi quản trị viên.') })
     nghe.unhandledrejection!({ reason: new DOMException('hủy', 'AbortError') })
-    expect(bao.map(b => b.title)).toEqual([CAU_LOI_LA, 'Bạn không có quyền với địa bàn này — hỏi quản trị viên.'])
+    expect(bao.map(b => b.title)).toEqual([chu(CAU_LOI_LA), 'Bạn không có quyền với địa bàn này — hỏi quản trị viên.'])
     inRa.mockRestore()
   })
 })

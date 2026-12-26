@@ -159,7 +159,7 @@ async function khoiDongBanWeb() {
     themTrangCaiDat()                                    // trong app: trang Cài đặt (khối App Bá Nin)
     // chưa có địa bàn nào: người thường dừng ở câu báo; quản trị viên vẫn vào được để thêm xã đầu tiên ở trang Quản trị (17/11/2026)
     if (!web.dsDiaBan.length && !dsTrang.value.some(t => t.ma === 'quan_tri')) {
-      loi.value = CAU_CHUA_CO_DIA_BAN
+      loi.value = chu(CAU_CHUA_CO_DIA_BAN)
       maLoi.value = 403
       return
     }

@@ -25,6 +25,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   diện/API; `col-span`/`row-span`/`flex-1`/`shrink-0` không có thang
   `@theme` trong Tailwind 4 nên giữ nguyên lớp cấu trúc. Test
   `ui-token` khoá ánh xạ + kiểm kê `grid-cols-*` toàn src. #1049 giữ mở.
+- I18n đợt 54 (#1046, 27/12/2026): in tờ bản đồ (tiêu đề/phụ đề/thước tỷ lệ, nền theo khóa) + cắt ảnh điện thoại (lý do tìm giấy, lỗi giải mã/cắt, hàng đợi gửi, nhãn mục) + lỗi API/việc web (chưa cấp địa bàn, lỗi trình duyệt/lỗi lạ, nhãn Bước 5, câu nhắc Đọc bản đồ) sang 31 khóa vi/en; tiếng Việt nguyên văn, giá trị lưu/máy chủ giữ nguyên.
 - Token đợt 47 (#1049, 27/12/2026): mặc định Tailwind còn lại
   `rounded-full`/`rounded-none`, `animate-spin`, `ease-out` ánh xạ
   `@theme` sang token `--gtdd-bo-goc-day`/`-bo-goc-0`/`-quay`/`-di-ra`
