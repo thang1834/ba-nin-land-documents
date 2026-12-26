@@ -45,5 +45,5 @@ const cot = computed<Cot<Dong>[]>(() => [
 </template>
 
 <style scoped>
-:deep(.gtdd-thon-chon) { background: var(--gtdd-nen-chon, color-mix(in oklab, var(--gtdd-chinh) 12%, transparent)); cursor: pointer; }
+:deep(.gtdd-thon-chon) { background: var(--gtdd-nen-chon, color-mix(in oklab, var(--gtdd-chinh) var(--gtdd-khoang-12-phan-tram), transparent)); cursor: pointer; }
 </style>

@@ -163,5 +163,5 @@ function batDau() {
 </template>
 
 <style scoped>
-.o-chon { width: 100%; }
+.o-chon { width: var(--gtdd-khoang-100-phan-tram); }
 </style>

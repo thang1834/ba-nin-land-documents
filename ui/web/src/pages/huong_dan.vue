@@ -318,7 +318,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 .gtdd-nav { display: flex; flex-direction: column; gap: var(--gtdd-khoang-2); position: sticky; top: var(--gtdd-khoang-1-rem); align-self: start; min-width: 0; }
 .gtdd-nav__ten { margin-bottom: var(--gtdd-khoang-4); padding: 0 var(--gtdd-khoang-12); font-size: var(--gtdd-co-chu-12); font-weight: 500; letter-spacing: var(--gtdd-khoang-0-04-em); text-transform: uppercase;
   color: var(--gtdd-chu-phu); }
-.gtdd-muc { justify-content: flex-start; width: 100%; padding: var(--gtdd-khoang-6) var(--gtdd-khoang-12); border-radius: var(--gtdd-bo-goc-16); text-align: left; font-weight: 400;
+.gtdd-muc { justify-content: flex-start; width: var(--gtdd-khoang-100-phan-tram); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-12); border-radius: var(--gtdd-bo-goc-16); text-align: left; font-weight: 400;
   color: var(--gtdd-bieu-tuong); }
 .gtdd-muc[aria-current] { color: var(--gtdd-chu); font-weight: 500; }
 @media (max-width: 1023px) {
