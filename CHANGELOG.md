@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 36 (#1046, 26/12/2026): mục
+  Bộ bản đồ trang Quản trị
+  (`MucBoBanDo.vue` + nhãn nút Đọc ở
+  `bo-ban-do.ts`) sang 70 khóa `bbd.*`
+  vi/en mới (bảng bộ + thao tác, hộp
+  File .dgn tải lên/bảng file/ba nút Đọc/
+  tờ không rõ nguồn, hộp Thêm/Sửa/Bỏ bộ,
+  thông báo), tiếng Việt nguyên văn.
+  Tên bộ/xã cũ/file/màu, trạng thái file
+  + câu máy chủ giữ nguyên.
 - Tên tiếng Anh đợt 137 (#1045, 26/12/2026):
   định danh nội bộ `trung_tam/xoa_ho_so.py`
   sang tiếng Anh (alias `MODELS`/`INTAKE`/
