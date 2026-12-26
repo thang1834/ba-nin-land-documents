@@ -1271,7 +1271,7 @@ usePhimTrang(() => [
 .nd-chon-tep input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 /* cột đơn đã lưu + hai khung form / xem trước: cột cao theo hai khung (SplitPane tự tính cao); cửa sổ hẹp thì xếp trên dưới */
 .nd-khung { display: flex; align-items: stretch; gap: var(--gtdd-khoang-12); min-width: 0; }
-.nd-khung--chi-cot { height: 60vh; }
+.nd-khung--chi-cot { height: var(--gtdd-khoang-60-vh); }
 @media (max-width: 859px) { .nd-khung { flex-direction: column; } }
 /* ô Họ và tên / Số CCCD điền từ chữ in trên thẻ: nền vàng nhạt tới khi sửa hoặc bấm Đã so khớp */
 .nd-so-lai :deep(input) { background: color-mix(in srgb, var(--gtdd-mau-canh-vang) 22%, transparent); }

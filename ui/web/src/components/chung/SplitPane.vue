@@ -13,7 +13,7 @@ import { chu } from '../../ngon-ngu'
 
 const props = withDefaults(defineProps<{ nhoTrai?: string; nhoDoi?: string; macDinh?: number; min?: number; max?: number; caoMin?: number;
   xep?: boolean; caoXep?: [string, string] }>(), { nhoTrai: '', nhoDoi: '', macDinh: 40, min: 25, max: 70, caoMin: 420, xep: false,
-  caoXep: () => ['auto', '78vh'] })
+  caoXep: () => ['auto', 'var(--gtdd-khoang-78-vh)'] })
 
 function docSo(k: string): number | null {
   if (!k) return null

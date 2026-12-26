@@ -154,7 +154,7 @@ defineExpose({ datLai })
               Sửa thẳng trong bảng; bỏ chọn dòng không muốn đưa vào đơn.
             </p>
             <!-- không chia trang có chủ đích: lưới sửa Tờ / Thửa dò từng dòng với phiếu giấy (tối đa 10 trang), cuộn trong khung -->
-            <BangDuLieu v-if="dong.length" v-model:chon="chon" :cot="cot" :dong="dong" khoa-dong="khoa" :co-trang="0" khong-tim cao="45vh"
+            <BangDuLieu v-if="dong.length" v-model:chon="chon" :cot="cot" :dong="dong" khoa-dong="khoa" :co-trang="0" khong-tim cao="var(--gtdd-khoang-45-vh)"
                         :nhan-dong="d => `dòng ${d.stt ?? ''}`" nhan-chon="Đưa vào">
               <template #o-phieu="{ dong: d }">
                 {{ nhieuTrang ? `Trang ${d.trang} · ` : '' }}{{ d.stt ?? '—' }}

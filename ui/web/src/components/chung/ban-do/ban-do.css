@@ -109,11 +109,11 @@
 /* Toàn màn hình (F): khung bản đồ phủ cửa sổ, cột phải (Cần quy chủ + thẻ thửa) ghim 30vw bên phải khi bật bảng thửa (P / ×). Trên thanh
    bên và mọi lớp của trang; dưới hộp thoại / menu chọn của Nuxt UI (teleport, z 50+) nhờ tầng xếp riêng của từng phần tử ghim. */
 html.bdk-full { overflow: hidden; }
-html.bdk-full .gtdd-ban-do { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
+html.bdk-full .gtdd-ban-do { position: fixed !important; inset: 0 !important; width: var(--gtdd-khoang-100-vw) !important; height: var(--gtdd-khoang-100-vh) !important;
   z-index: var(--gtdd-tang-toan-man); background: var(--gtdd-nen); border-radius: 0 !important; }
-html.bdk-full.bdk-full-cot .gtdd-ban-do { width: calc(100vw - 30vw) !important; }
+html.bdk-full.bdk-full-cot .gtdd-ban-do { width: calc(var(--gtdd-khoang-100-vw) - var(--gtdd-khoang-30-vw)) !important; }
 html.bdk-full:not(.bdk-full-cot) .bdk-cot-phai { display: none !important; }
-html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 0 0 auto !important; width: 30vw !important; height: 100vh !important;
+html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 0 0 auto !important; width: var(--gtdd-khoang-30-vw) !important; height: var(--gtdd-khoang-100-vh) !important;
   max-height: none !important; overflow: auto !important; padding: var(--gtdd-khoang-40) var(--gtdd-khoang-16) var(--gtdd-khoang-12) !important; z-index: var(--gtdd-tang-cot-phai); background: var(--gtdd-nen);
   box-shadow: var(--gtdd-bong-cot); }
 
@@ -121,10 +121,10 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 
    vàng + chú thích. Dưới 860 px: ô tìm thu cho vừa khung (chừa thanh nút trái và nút cài đặt); toàn màn hình có bảng thửa thì bản đồ
    nửa trên, bảng thửa nửa dưới (30vw bên phải quá hẹp để đọc). Màn cảm ứng: nút nổi 40 px cho dễ chạm. */
 @media (max-width: 859px) {
-  .gtdd-ban-do .bdk .tim, .gtdd-ban-do .bdk .ds-ten { width: min(var(--gtdd-khoang-270), calc(100vw - var(--gtdd-khoang-150))); }
-  .gtdd-ban-do .bdk .tb { max-width: min(var(--gtdd-nhan-ban-do-rong-toi-da), calc(100vw - var(--gtdd-khoang-150))); }
-  html.bdk-full.bdk-full-cot .gtdd-ban-do { width: 100vw !important; height: 55vh !important; }
-  html.bdk-full.bdk-full-cot .bdk-cot-phai { inset: 55vh 0 0 0 !important; width: 100vw !important; height: 45vh !important;
+  .gtdd-ban-do .bdk .tim, .gtdd-ban-do .bdk .ds-ten { width: min(var(--gtdd-khoang-270), calc(var(--gtdd-khoang-100-vw) - var(--gtdd-khoang-150))); }
+  .gtdd-ban-do .bdk .tb { max-width: min(var(--gtdd-nhan-ban-do-rong-toi-da), calc(var(--gtdd-khoang-100-vw) - var(--gtdd-khoang-150))); }
+  html.bdk-full.bdk-full-cot .gtdd-ban-do { width: var(--gtdd-khoang-100-vw) !important; height: var(--gtdd-khoang-55-vh) !important; }
+  html.bdk-full.bdk-full-cot .bdk-cot-phai { inset: var(--gtdd-khoang-55-vh) 0 0 0 !important; width: var(--gtdd-khoang-100-vw) !important; height: var(--gtdd-khoang-45-vh) !important;
     box-shadow: var(--gtdd-bong-cot-duoi); }
 }
 @media (pointer: coarse) {

@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá UI đợt 27 (#1049, 26/12/2026): literal
+  viewport vh/vw/dvh còn lại trong khai báo CSS,
+  chuỗi chiều cao bảng/khối chia và calc — bản đồ
+  toàn màn hình, ký toàn màn, khung xem hồ sơ,
+  tiếp nhận, nhập đơn, rà soát OCR — sang thang
+  `--gtdd-khoang-*` đúng giá trị cũ (34 lượt dùng,
+  12 file nguồn; thêm 16 token gồm px trong cùng
+  calc), không đổi hình/API.
 - Tên tiếng Anh đợt 126 (#1045, 26/12/2026):
   định danh nội bộ `trung_tam/so_theo_doi_sheet.py`
   sang tiếng Anh (alias `MODELS`/`TRACKING`/
