@@ -40,7 +40,8 @@
 // lát mục Hồ sơ + khung ký toàn màn + vỏ trang Điện thoại (khóa chup.* tiếp);
 // lát trang Hướng dẫn & Hỏi đáp (khóa hd.*);
 // lát hộp Đối chiếu chủ Nhập đơn (khóa dcc.*);
-// lát hộp Phiếu kê thửa Nhập đơn (khóa pkt.*, gồm helper phieu-ke-thua.ts).
+// lát hộp Phiếu kê thửa Nhập đơn (khóa pkt.*, gồm helper phieu-ke-thua.ts);
+// lát hộp Đưa hồ sơ quét lên Chạy bước OCR (khóa dhq.*, gồm cauTienDo ở may-tho.ts).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -1487,6 +1488,36 @@ const CHU_VI = {
   'pkt.da_them': 'Đã thêm {so} thửa vào bảng các thửa',
   'pkt.bo_trung': 'bỏ {so} thửa đã có trong bảng',
   'pkt.doi_mau': 'đơn chuyển sang Nông nghiệp nhiều thửa',
+  // hộp Đưa hồ sơ quét lên Chạy bước OCR (components/may_tho/DuaHoSoQuet.vue + cauTienDo ở may-tho.ts; tên file/đơn vị, lý do bỏ qua của máy chủ giữ nguyên)
+  'dhq.nut_mo': 'Đưa thư mục hồ sơ lên',
+  'dhq.tieu_de': 'Đưa hồ sơ quét lên',
+  'dhq.mo_ta': 'Chọn thư mục của một đơn vị, từng file PDF / ảnh, hoặc một file ZIP.',
+  'dhq.chon_thu_muc_aria': 'Chọn thư mục hồ sơ',
+  'dhq.chon_file_aria': 'Chọn file hồ sơ',
+  'dhq.chon_zip_aria': 'Chọn file ZIP hồ sơ',
+  'dhq.chon_thu_muc': 'Chọn thư mục',
+  'dhq.chon_file': 'Chọn file',
+  'dhq.chon_zip': 'Chọn file ZIP',
+  'dhq.loai_gcn': 'Hồ sơ GCN',
+  'dhq.loai_ddk': 'Đơn ĐKĐĐ đã ký',
+  'dhq.zip_giai_nen': ' — máy chủ giải nén, chỉ lấy PDF / ảnh.',
+  'dhq.zip_qua_lon': 'File ZIP lớn hơn {co} — chia nhỏ hoặc chọn cả thư mục.',
+  'dhq.bo_qua_zip': 'Bỏ qua {so} file trong ZIP',
+  'dhq.thu_muc': 'Thư mục',
+  'dhq.so_file': '{so} file ({co})',
+  'dhq.bo_qua_khong_pdf': ' — bỏ qua {so} file không phải PDF / ảnh',
+  'dhq.thu_muc_trong': 'Thư mục không có file PDF / ảnh nào.',
+  'dhq.file_qua_lon': '{so} file lớn hơn {co}, không đưa lên được: {ds}',
+  'dhq.loai': 'Loại',
+  'dhq.don_vi': 'Đơn vị ({cap})',
+  'dhq.dua_len': 'Đưa lên máy chủ',
+  'dhq.da_dua_zip': 'Đã đưa {so} file trong {ten} của {don_vi} lên — thêm {them}, thay {thay}, giữ {giu}',
+  'dhq.bo_qua_them': '; bỏ qua {so} file.',
+  'dhq.da_dua': 'Đã đưa {so} file của {don_vi} lên — thêm {them}, thay {thay}, giữ {giu}.',
+  'dhq.tien_doc': 'Đang đọc file {xong}/{tong}…',
+  'dhq.tien_tai': 'Đang tải lên {xong}/{tong} file máy chủ chưa có…',
+  'dhq.tien_du': 'Máy chủ đã có đủ file, không phải tải lại.',
+  'dhq.tien_ghi': 'Đang ghi danh sách file…',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -2876,6 +2907,35 @@ const CHU_EN: Record<KhoaChu, string> = {
   'pkt.da_them': 'Added {so} parcels to the parcel table',
   'pkt.bo_trung': 'skipped {so} parcels already in the table',
   'pkt.doi_mau': 'form switched to multi-parcel agriculture',
+  'dhq.nut_mo': 'Upload a record folder',
+  'dhq.tieu_de': 'Upload scanned records',
+  'dhq.mo_ta': 'Choose a unit folder, individual PDF / image files, or a ZIP file.',
+  'dhq.chon_thu_muc_aria': 'Choose record folder',
+  'dhq.chon_file_aria': 'Choose record files',
+  'dhq.chon_zip_aria': 'Choose record ZIP file',
+  'dhq.chon_thu_muc': 'Choose folder',
+  'dhq.chon_file': 'Choose files',
+  'dhq.chon_zip': 'Choose ZIP file',
+  'dhq.loai_gcn': 'Certificate records',
+  'dhq.loai_ddk': 'Signed registration forms',
+  'dhq.zip_giai_nen': ' — the server extracts it, taking only PDF / image files.',
+  'dhq.zip_qua_lon': 'ZIP file larger than {co} — split it or choose the whole folder.',
+  'dhq.bo_qua_zip': 'Skipped {so} files in the ZIP',
+  'dhq.thu_muc': 'Folder',
+  'dhq.so_file': '{so} files ({co})',
+  'dhq.bo_qua_khong_pdf': ' — skipped {so} files that are not PDF / images',
+  'dhq.thu_muc_trong': 'The folder has no PDF / image files.',
+  'dhq.file_qua_lon': '{so} files larger than {co} cannot be uploaded: {ds}',
+  'dhq.loai': 'Type',
+  'dhq.don_vi': 'Unit ({cap})',
+  'dhq.dua_len': 'Upload to server',
+  'dhq.da_dua_zip': 'Uploaded {so} files in {ten} for {don_vi} — added {them}, replaced {thay}, kept {giu}',
+  'dhq.bo_qua_them': '; skipped {so} files.',
+  'dhq.da_dua': 'Uploaded {so} files for {don_vi} — added {them}, replaced {thay}, kept {giu}.',
+  'dhq.tien_doc': 'Reading file {xong}/{tong}…',
+  'dhq.tien_tai': 'Uploading {xong}/{tong} files the server does not have yet…',
+  'dhq.tien_du': 'The server already has all files; no re-upload needed.',
+  'dhq.tien_ghi': 'Saving the file list…',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
