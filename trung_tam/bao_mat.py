@@ -4,14 +4,14 @@ ASGI bọc MỌI yêu cầu, gắn ở trung_tam/ung_dung.py:
 1. IP thật (ip_that): máy chủ nghe 127.0.0.1 sau Caddy, nên chỉ tin X-Forwarded-For khi kết nối đến từ proxy trên chính máy (TIN_PROXY).
    Lấy phần tử CUỐI của header (Caddy ghi IP vừa nối tới nó; phần trước do máy khách tự ghi, giả được). uvicorn chạy mặc định cũng đã
    thay scope['client'] theo cùng quy tắc (proxy_headers, FORWARDED_ALLOW_IPS=127.0.0.1) — khi đó IP trong scope đã là IP thật.
-2. Giới hạn tần suất (thu): TUYEN_GIOI_HAN — các tuyến không cần đăng nhập mà nhận thông tin đăng nhập — mỗi IP tối đa SO_LAN lần
+2. Giới hạn tần suất (thu): RATE_LIMITED_ROUTES — các tuyến không cần đăng nhập mà nhận thông tin đăng nhập — mỗi IP tối đa SO_LAN lần
    trong CUA_SO_GIAY giây mỗi tuyến, quá thì 429 `qua_nhieu_lan` + Retry-After. Tính cả lần đúng lẫn lần sai. Đếm ở bảng
    gioi_han_dang_nhap (UNLOGGED, KT-6 28/11/2026 — trước trong bộ nhớ tiến trình): mọi tiến trình đếm chung, khởi động lại tiến trình
-   không đếm lại. Lần đếm đi qua cổng RIÊNG nhỏ (SO_CHO_DEM chỗ — không phải cổng phiên CSDL app.state.cong của các tuyến): dồn đăng nhập
-   không làm 503 tuyến khác. CSDL trả "bị chặn tới T" thì tiến trình nhớ (tuyến, IP) → T (_chan, trần TRAN_NHO_CHAN khóa) và tới T trả
+   không đếm lại. Lần đếm đi qua cổng RIÊNG nhỏ (COUNT_SLOTS chỗ — không phải cổng phiên CSDL app.state.cong của các tuyến): dồn đăng nhập
+   không làm 503 tuyến khác. CSDL trả "bị chặn tới T" thì tiến trình nhớ (tuyến, IP) → T (_blocked, trần TRAN_NHO_CHAN khóa) và tới T trả
    429 ngay, không hỏi CSDL, không giữ chỗ cổng nào — đúng vì lần bị chặn không được ghi, các tiến trình khác chỉ thêm lần mới hơn: CSDL
-   chắc chắn còn chặn tới T. Giao dịch đếm có lock_timeout (HAN_KHOA_DEM); quá hạn / bể hết chỗ / không tới được CSDL → 503 (có CORS như
-   429) — không cho qua mà không đếm. Dòng đã ra khỏi cửa sổ dọn thỉnh thoảng (mỗi DON_CACH_GIAY giây một lần mỗi tiến trình — don).
+   chắc chắn còn chặn tới T. Giao dịch đếm có lock_timeout (COUNT_LOCK_TIMEOUT); quá hạn / bể hết chỗ / không tới được CSDL → 503 (có CORS như
+   429) — không cho qua mà không đếm. Dòng đã ra khỏi cửa sổ dọn thỉnh thoảng (mỗi CLEANUP_INTERVAL_SECONDS giây một lần mỗi tiến trình — don).
 3. Cỡ thân: Content-Length vượt trần → 413 `qua_lon` trước khi đọc thân; thân không có Content-Length (chunked) thì đếm khi đọc, vượt
    trần cũng trả 413. Trần TRAN_THAN (= tuyến lớn nhất, nhap.py) khi có header Authorization; không có thì TRAN_KHONG_DANG_NHAP — tuyến
    không đăng nhập chỉ nhận JSON nhỏ (đăng nhập), mà FastAPI đọc hết thân TRƯỚC khi kiểm phiên. Mỗi tuyến tải lên vẫn giữ trần riêng.
@@ -44,28 +44,28 @@ from datetime import timedelta
 from sqlalchemy import DateTime, delete, func, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
-from sqlalchemy.exc import TimeoutError as HetChoBe
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import cookie_parser
 
 from trung_tam import csdl
-from trung_tam import mo_hinh as M
+from trung_tam import mo_hinh as MODELS
 from trung_tam.loi import CSDL_LOI, THU_LAI_SAU_GIAY, LoiApi, qua_tai
 
-nhat_ky = logging.getLogger('trung_tam')
+logger = logging.getLogger('trung_tam')
 
 TIN_PROXY = frozenset({'127.0.0.1', '::1'})
 TRAN_THAN = 300 * 1024 * 1024                 # = trung_tam/routers/nhap.py CO_TEP_TOI_DA (tuyến tải lên lớn nhất)
 TRAN_KHONG_DANG_NHAP = 1024 * 1024
 SO_THAN_LON = 6                              # thân > TRAN_KHONG_DANG_NHAP đồng thời tối đa (#1029); quá → 503 qua_tai
 SO_LAN, CUA_SO_GIAY = 10, 60
-TUYEN_GIOI_HAN = frozenset({('POST', '/api/v1/dang-nhap/google'), ('POST', '/api/v1/dang-nhap/ma-ghep')})
-_BAY_GIO = func.clock_timestamp(type_=DateTime(timezone=True))   # giờ của CSDL, chung mọi tiến trình (now() đứng yên suốt một giao dịch)
-SO_CHO_DEM, CHO_DEM_GIAY = 2, 5               # cổng riêng của lần đếm: số giao dịch đếm cùng lúc, hạn xếp hàng (giây) rồi 503
-HAN_KHOA_DEM = '2s'                           # lock_timeout của giao dịch đếm (các lần cùng IP chờ nhau trên một dòng)
+RATE_LIMITED_ROUTES = frozenset({('POST', '/api/v1/dang-nhap/google'), ('POST', '/api/v1/dang-nhap/ma-ghep')})
+_DB_NOW = func.clock_timestamp(type_=DateTime(timezone=True))   # giờ của CSDL, chung mọi tiến trình (now() đứng yên suốt một giao dịch)
+COUNT_SLOTS, COUNT_WAIT_SECONDS = 2, 5               # cổng riêng của lần đếm: số giao dịch đếm cùng lúc, hạn xếp hàng (giây) rồi 503
+COUNT_LOCK_TIMEOUT = '2s'                           # lock_timeout của giao dịch đếm (các lần cùng IP chờ nhau trên một dòng)
 TRAN_NHO_CHAN = 10_000                        # số (tuyến, IP) đang bị chặn nhớ trong tiến trình; đầy thì bỏ khóa hết hạn, rồi khóa cũ nhất
-DON_CACH_GIAY = 60                            # mỗi tiến trình dọn dòng đã ra khỏi cửa sổ tối đa một lần mỗi bấy nhiêu giây
+CLEANUP_INTERVAL_SECONDS = 60                            # mỗi tiến trình dọn dòng đã ra khỏi cửa sổ tối đa một lần mỗi bấy nhiêu giây
 
 # Bản web (docs/ban-web.md mục 2): script ngoài chỉ có Google Identity Services; ảnh nền trang Bản đồ (ui/web/src/components/chung/
 # ban-do/ban-do-leaflet.ts: Google vệ tinh / bản đồ, Esri, OSM); blob: = ảnh trang / PDF tải bằng fetch rồi mở bằng URL blob.
@@ -104,14 +104,14 @@ HEADER_PHIEN_CU = 'X-BaNin-Phien-Cu'
 # lần mở trang từ liên kết nơi khác (trang /lam-viec/ không cần đăng nhập, lời gọi API sau đó cùng tên miền nên có cookie) — Lax không
 # thêm được gì mà mở thêm yêu cầu GET từ trang lạ.
 TEN_COOKIE = '__Host-banin_phien'
-_THUOC_TINH_COOKIE = 'Path=/; Secure; HttpOnly; SameSite=Strict'
-COOKIE_XOA = f'{TEN_COOKIE}=; {_THUOC_TINH_COOKIE}; Max-Age=0'
-TUYEN_DANG_XUAT = ('POST', '/api/v1/dang-xuat')
+_COOKIE_ATTRS = 'Path=/; Secure; HttpOnly; SameSite=Strict'
+COOKIE_CLEAR = f'{TEN_COOKIE}=; {_COOKIE_ATTRS}; Max-Age=0'
+LOGOUT_ROUTE = ('POST', '/api/v1/dang-xuat')
 
 
-def cookie_phien(chuoi, giay=None):
-    """Giá trị Set-Cookie giữ chuỗi phiên. giay=None: cookie của phiên trình duyệt (đóng trình duyệt là mất — phiên điện thoại ghép mã)."""
-    return f'{TEN_COOKIE}={chuoi}; {_THUOC_TINH_COOKIE}' + (f'; Max-Age={giay}' if giay else '')
+def cookie_phien(value, seconds=None):
+    """Giá trị Set-Cookie giữ chuỗi phiên. seconds=None: cookie của phiên trình duyệt (đóng trình duyệt là mất — phiên điện thoại ghép mã)."""
+    return f'{TEN_COOKIE}={value}; {_COOKIE_ATTRS}' + (f'; Max-Age={seconds}' if seconds else '')
 
 
 def cookie_cua(headers):
@@ -126,11 +126,11 @@ def cung_nguon(headers):
     sfs = headers.get('sec-fetch-site')
     if sfs is not None:
         return sfs.strip().lower() == 'same-origin'
-    goc, host = headers.get('origin'), headers.get('host')
-    if not goc or not host:
+    origin, host = headers.get('origin'), headers.get('host')
+    if not origin or not host:
         return False
-    _, co, sau = goc.partition('://')
-    return bool(co) and sau.strip().lower() == host.strip().lower()
+    _, sep, rest = origin.partition('://')
+    return bool(sep) and rest.strip().lower() == host.strip().lower()
 
 
 def ip_that(scope, headers=None):
@@ -138,213 +138,213 @@ def ip_that(scope, headers=None):
     ip = (scope.get('client') or ('?', 0))[0]
     if ip in TIN_PROXY:
         xff = (headers or Headers(scope=scope)).get('x-forwarded-for', '')
-        cuoi = xff.rsplit(',', 1)[-1].strip()
-        if cuoi:
-            return cuoi
+        last = xff.rsplit(',', 1)[-1].strip()
+        if last:
+            return last
     return ip
 
 
-def thu(phien, tuyen, ip, so_lan=SO_LAN, cua_so=CUA_SO_GIAY):
+def thu(session, tuyen, ip, so_lan=SO_LAN, cua_so=CUA_SO_GIAY):
     """Ghi một lần cho (tuyến, IP) → 0 khi được; quá giới hạn → số giây phải chờ (> 0), lần này không được ghi. Cửa sổ trượt: dòng của
     (tuyến, IP) giữ thời điểm các lần trong `cua_so` giây gần nhất, khóa dòng (FOR UPDATE) tới hết giao dịch — hai lần cùng lúc ở hai
     tiến trình không cùng lọt quá `so_lan`. Dòng đã ra khỏi cửa sổ không dọn ở đây (don)."""
-    B = M.GioiHanDangNhap
-    khoa = (B.tuyen == tuyen, B.ip == ip)
+    table = MODELS.GioiHanDangNhap
+    key = (table.tuyen == tuyen, table.ip == ip)
     # dòng vừa bị lượt dọn của tiến trình khác xóa (FOR UPDATE thấy trống sau khi chờ) thì tạo lại
-    while (dong := phien.execute(select(B.lan, _BAY_GIO).where(*khoa).with_for_update()).first()) is None:
-        phien.execute(insert(B).values(tuyen=tuyen, ip=ip, luc=_BAY_GIO).on_conflict_do_nothing())
-    han = dong[1] - timedelta(seconds=cua_so)
-    lan = [t for t in dong[0] if t > han]
-    cho = (lan[0] - han).total_seconds() if len(lan) >= so_lan else 0
-    if not cho:
-        lan.append(dong[1])
-    phien.execute(update(B).where(*khoa).values(lan=lan, luc=lan[-1]))
-    return cho
+    while (row := session.execute(select(table.lan, _DB_NOW).where(*key).with_for_update()).first()) is None:
+        session.execute(insert(table).values(tuyen=tuyen, ip=ip, luc=_DB_NOW).on_conflict_do_nothing())
+    cutoff = row[1] - timedelta(seconds=cua_so)
+    attempts = [t for t in row[0] if t > cutoff]
+    wait = (attempts[0] - cutoff).total_seconds() if len(attempts) >= so_lan else 0
+    if not wait:
+        attempts.append(row[1])
+    session.execute(update(table).where(*key).values(lan=attempts, luc=attempts[-1]))
+    return wait
 
 
-def don(phien, cua_so=CUA_SO_GIAY):
+def don(session, cua_so=CUA_SO_GIAY):
     """Xóa các dòng có lần cuối đã ra khỏi cửa sổ — theo chỉ mục trên luc; SKIP LOCKED: không chờ dòng đang có lần đếm giữ."""
-    B = M.GioiHanDangNhap
-    phien.execute(delete(B).where(tuple_(B.tuyen, B.ip).in_(
-        select(B.tuyen, B.ip).where(B.luc <= _BAY_GIO - timedelta(seconds=cua_so)).with_for_update(skip_locked=True)))
+    table = MODELS.GioiHanDangNhap
+    session.execute(delete(table).where(tuple_(table.tuyen, table.ip).in_(
+        select(table.tuyen, table.ip).where(table.luc <= _DB_NOW - timedelta(seconds=cua_so)).with_for_update(skip_locked=True)))
         .execution_options(synchronize_session=False))
 
 
-def _loi_dem(e):
-    """Lỗi CSDL lúc đếm → LoiApi 503 như tuyến thường: bể hết chỗ / chờ khóa dòng quá HAN_KHOA_DEM = bận; còn lại = chưa tới được CSDL."""
-    if isinstance(e, HetChoBe) or (isinstance(e, OperationalError) and getattr(e.orig, 'sqlstate', None) == '55P03'):
+def _count_error(e):
+    """Lỗi CSDL lúc đếm → LoiApi 503 như tuyến thường: bể hết chỗ / chờ khóa dòng quá COUNT_LOCK_TIMEOUT = bận; còn lại = chưa tới được CSDL."""
+    if isinstance(e, PoolTimeout) or (isinstance(e, OperationalError) and getattr(e.orig, 'sqlstate', None) == '55P03'):
         return qua_tai()
     return LoiApi(503, CSDL_LOI, 'Máy chủ chưa tới được cơ sở dữ liệu — đợi vài giây rồi thử lại.', thu_lai_sau=THU_LAI_SAU_GIAY)
 
 
-async def _tra_json(send, status, than, them=()):
-    noi_dung = json.dumps(than, ensure_ascii=False).encode('utf-8')
+async def _send_json(send, status, body, them=()):
+    payload = json.dumps(body, ensure_ascii=False).encode('utf-8')
     await send({'type': 'http.response.start', 'status': status,
-                'headers': [(b'content-type', b'application/json'), (b'content-length', str(len(noi_dung)).encode()),
+                'headers': [(b'content-type', b'application/json'), (b'content-length', str(len(payload)).encode()),
                             (b'x-content-type-options', b'nosniff'), (b'referrer-policy', b'same-origin'),
                             (b'cross-origin-opener-policy', COOP.encode()), (b'cross-origin-resource-policy', CORP.encode()),
-                            (b'cache-control', b'no-store'), *them]})
-    await send({'type': 'http.response.body', 'body': noi_dung})
+                            (b'cache-control', b'no-store'), *extra]})
+    await send({'type': 'http.response.body', 'body': payload})
 
 
-def _qua_lon(tran):
-    return {'loi': f'Yêu cầu quá lớn (tối đa {tran // (1024 * 1024)} MB).', 'ma': 'qua_lon'}
+def _too_large(limit):
+    return {'loi': f'Yêu cầu quá lớn (tối đa {limit // (1024 * 1024)} MB).', 'ma': 'qua_lon'}
 
 
 class LopBaoMat:
     def __init__(self, app):
         self.app = app
-        self._cong = csdl.Cong(SO_CHO_DEM, CHO_DEM_GIAY)
-        self._chan = {}                     # (tuyến, IP) → time.monotonic() lúc hết bị chặn; chỉ dùng trên vòng sự kiện
-        self._than_lon = 0                  # số thân lớn đang giữ chỗ (SO_THAN_LON); chỉ đụng trên vòng sự kiện
-        self._don_luc = float('-inf')
+        self._count_gate = csdl.Cong(COUNT_SLOTS, COUNT_WAIT_SECONDS)
+        self._blocked = {}                     # (tuyến, IP) → time.monotonic() lúc hết bị chặn; chỉ dùng trên vòng sự kiện
+        self._large_bodies = 0                  # số thân lớn đang giữ chỗ (SO_THAN_LON); chỉ đụng trên vòng sự kiện
+        self._cleaned_at = float('-inf')
 
-    def _con_chan(self, khoa):
+    def _con_chan(self, key):
         """Số giây (tuyến, IP) còn bị chặn theo lần CSDL trả lời gần nhất; 0 = phải hỏi CSDL."""
-        het = self._chan.get(khoa)
-        if het is None:
+        expires = self._blocked.get(key)
+        if expires is None:
             return 0
-        con = het - time.monotonic()
-        if con <= 0:
-            del self._chan[khoa]
+        remaining = expires - time.monotonic()
+        if remaining <= 0:
+            del self._blocked[key]
             return 0
-        return con
+        return remaining
 
-    def _nho_chan(self, khoa, cho):
-        luc = time.monotonic()
-        if len(self._chan) >= TRAN_NHO_CHAN:
-            for k in [k for k, het in self._chan.items() if het <= luc]:
-                del self._chan[k]
-            while len(self._chan) >= TRAN_NHO_CHAN:
-                del self._chan[next(iter(self._chan))]          # dict giữ thứ tự thêm: khóa nhớ lâu nhất
-        self._chan.pop(khoa, None)
-        self._chan[khoa] = luc + cho
+    def _nho_chan(self, key, wait):
+        now = time.monotonic()
+        if len(self._blocked) >= TRAN_NHO_CHAN:
+            for k in [k for k, expires in self._blocked.items() if expires <= now]:
+                del self._blocked[k]
+            while len(self._blocked) >= TRAN_NHO_CHAN:
+                del self._blocked[next(iter(self._blocked))]          # dict giữ thứ tự thêm: khóa nhớ lâu nhất
+        self._blocked.pop(key, None)
+        self._blocked[key] = now + wait
 
-    def _thu_mot_lan(self, nha_may, tuyen, ip):
-        luc = time.monotonic()
-        lam_don = luc - self._don_luc >= DON_CACH_GIAY
-        if lam_don:
-            self._don_luc = luc
-        with nha_may.begin() as phien:
-            phien.execute(text("SELECT set_config('lock_timeout', :v, true)"), {'v': HAN_KHOA_DEM})
-            cho = thu(phien, tuyen, ip)
-            if lam_don:
-                don(phien)
-        return cho
+    def _count_once(self, factory, tuyen, ip):
+        now = time.monotonic()
+        do_cleanup = now - self._cleaned_at >= CLEANUP_INTERVAL_SECONDS
+        if do_cleanup:
+            self._cleaned_at = now
+        with factory.begin() as session:
+            session.execute(text("SELECT set_config('lock_timeout', :v, true)"), {'v': COUNT_LOCK_TIMEOUT})
+            wait = thu(session, tuyen, ip)
+            if do_cleanup:
+                don(session)
+        return wait
 
-    async def _dem(self, state, tuyen, ip):
+    async def _count(self, state, tuyen, ip):
         """Một lần đếm: chỗ của cổng riêng (hết hạn chờ → LoiApi 503 `qua_tai`), rồi một giao dịch ngắn trong nhóm luồng."""
-        tra = await self._cong.vao(f'đếm POST {tuyen}')
+        release = await self._count_gate.vao(f'đếm POST {tuyen}')
         try:
             return await run_in_threadpool(self._thu_mot_lan, state.nha_may_phien, tuyen, ip)
         except SQLAlchemyError as e:
-            nhat_ky.warning('không đếm được lần đăng nhập · POST %s · %s', tuyen, type(getattr(e, 'orig', None) or e).__name__)
-            raise _loi_dem(e) from None
+            logger.warning('không đếm được lần đăng nhập · POST %s · %s', tuyen, type(getattr(e, 'orig', None) or e).__name__)
+            raise _count_error(e) from None
         finally:
-            tra()
+            release()
 
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http':
             return await self.app(scope, receive, send)
         headers = Headers(scope=scope)
-        duong = scope['path']
+        path = scope['path']
 
-        if (scope['method'], duong) in TUYEN_GIOI_HAN:
+        if (scope['method'], path) in RATE_LIMITED_ROUTES:
             ip = ip_that(scope, headers)
-            cho = self._con_chan((duong, ip))
-            if not cho:
+            wait = self._con_chan((path, ip))
+            if not wait:
                 try:
-                    cho = await self._dem(scope['app'].state, duong, ip)
+                    wait = await self._dem(scope['app'].state, path, ip)
                 except LoiApi as e:                                 # cổng đếm đầy, chờ khóa quá hạn, mất CSDL: 503 như mọi tuyến
-                    return await _tra_json(send, e.status, e.than(), [(b'retry-after', str(e.chi_tiet['thu_lai_sau']).encode())])
-                if cho:
-                    self._nho_chan((duong, ip), cho)
-            if cho:
-                nhat_ky.warning('quá giới hạn tần suất · %s %s · IP %s', scope['method'], duong, ip)
-                giay = max(1, math.ceil(cho))
-                return await _tra_json(send, 429, {'loi': f'Thử quá nhiều lần — đợi {giay} giây rồi thử lại.', 'ma': 'qua_nhieu_lan'},
-                                       [(b'retry-after', str(giay).encode())])
+                    return await _send_json(send, e.status, e.than(), [(b'retry-after', str(e.chi_tiet['thu_lai_sau']).encode())])
+                if wait:
+                    self._nho_chan((path, ip), wait)
+            if wait:
+                logger.warning('quá giới hạn tần suất · %s %s · IP %s', scope['method'], path, ip)
+                seconds = max(1, math.ceil(wait))
+                return await _send_json(send, 429, {'loi': f'Thử quá nhiều lần — đợi {seconds} giây rồi thử lại.', 'ma': 'qua_nhieu_lan'},
+                                       [(b'retry-after', str(seconds).encode())])
 
-        co_cookie = cookie_cua(headers) is not None
-        tran = TRAN_THAN if 'authorization' in headers or co_cookie else TRAN_KHONG_DANG_NHAP
-        xoa_cookie = (scope['method'], duong) == TUYEN_DANG_XUAT and co_cookie and cung_nguon(headers)
-        dai = headers.get('content-length')
-        if dai is not None and dai.strip().isdigit() and int(dai) > tran:
-            return await _tra_json(send, 413, _qua_lon(tran))
+        has_cookie = cookie_cua(headers) is not None
+        limit = TRAN_THAN if 'authorization' in headers or has_cookie else TRAN_KHONG_DANG_NHAP
+        clear_cookie = (scope['method'], path) == LOGOUT_ROUTE and has_cookie and cung_nguon(headers)
+        length = headers.get('content-length')
+        if length is not None and length.strip().isdigit() and int(length) > limit:
+            return await _send_json(send, 413, _too_large(limit))
 
-        giu_cho = False                     # thân lớn đã giữ một chỗ SO_THAN_LON chưa (nhả ở finally)
+        held = False                     # thân lớn đã giữ một chỗ SO_THAN_LON chưa (nhả ở finally)
 
-        def xin_cho():
-            nonlocal giu_cho
-            if giu_cho:
+        def claim_slot():
+            nonlocal held
+            if held:
                 return True
-            if self._than_lon >= SO_THAN_LON:
+            if self._large_bodies >= SO_THAN_LON:
                 return False
-            self._than_lon += 1
-            giu_cho = True
+            self._large_bodies += 1
+            held = True
             return True
 
-        if dai is not None and dai.strip().isdigit() and int(dai) > TRAN_KHONG_DANG_NHAP and not xin_cho():
-            return await _tra_json(send, 503, qua_tai().than(), [(b'retry-after', str(THU_LAI_SAU_GIAY).encode())])
+        if length is not None and length.strip().isdigit() and int(length) > TRAN_KHONG_DANG_NHAP and not claim_slot():
+            return await _send_json(send, 503, qua_tai().than(), [(b'retry-after', str(THU_LAI_SAU_GIAY).encode())])
 
-        da_doc, qua, da_gui, het_cho = 0, False, False, False
-        phien_moi = scope[KHOA_PHIEN_MOI] = []
+        read_bytes, too_big, sent, no_slot = 0, False, False, False
+        new_session = scope[KHOA_PHIEN_MOI] = []
 
-        async def nhan():
-            nonlocal da_doc, qua, het_cho
-            tin = await receive()
-            if tin['type'] == 'http.request' and dai is None:
-                da_doc += len(tin.get('body', b''))
-                if da_doc > tran:
-                    qua = True
+        async def receive_message():
+            nonlocal read_bytes, too_big, no_slot
+            message = await receive()
+            if message['type'] == 'http.request' and length is None:
+                read_bytes += len(message.get('body', b''))
+                if read_bytes > limit:
+                    too_big = True
                     return {'type': 'http.disconnect'}     # tuyến thôi đọc; trả lời của nó bị thay bằng 413 ở gui()
-                if da_doc > TRAN_KHONG_DANG_NHAP and not xin_cho():
-                    het_cho = True
+                if read_bytes > TRAN_KHONG_DANG_NHAP and not claim_slot():
+                    no_slot = True
                     return {'type': 'http.disconnect'}     # như trên, trả lời bị thay bằng 503 ở gui()
-            return tin
+            return message
 
-        async def gui(tin):
-            nonlocal da_gui
-            if qua or het_cho:
-                if not da_gui:
-                    da_gui = True
-                    if qua:
-                        await _tra_json(send, 413, _qua_lon(tran))
+        async def send_message(message):
+            nonlocal sent
+            if too_big or no_slot:
+                if not sent:
+                    sent = True
+                    if too_big:
+                        await _send_json(send, 413, _too_large(limit))
                     else:
-                        await _tra_json(send, 503, qua_tai().than(), [(b'retry-after', str(THU_LAI_SAU_GIAY).encode())])
+                        await _send_json(send, 503, qua_tai().than(), [(b'retry-after', str(THU_LAI_SAU_GIAY).encode())])
                 return
-            if tin['type'] == 'http.response.start':
-                da_gui = True
-                tin['headers'] = list(tin.get('headers') or ())
-                h = MutableHeaders(scope=tin)
+            if message['type'] == 'http.response.start':
+                sent = True
+                message['headers'] = list(message.get('headers') or ())
+                h = MutableHeaders(scope=message)
                 h.setdefault('X-Content-Type-Options', 'nosniff')
                 h.setdefault('Referrer-Policy', 'same-origin')
                 h.setdefault('Cross-Origin-Opener-Policy', COOP)
                 h.setdefault('Cross-Origin-Resource-Policy', CORP)
                 if h.get('content-type', '').startswith('application/json'):
                     h.setdefault('Cache-Control', 'no-store')
-                if phien_moi or xoa_cookie:
-                    for ten, gt in (phien_moi[-1] if phien_moi else [('set-cookie', COOKIE_XOA)]):
-                        h.append(ten, gt)
+                if new_session or clear_cookie:
+                    for name, value in (new_session[-1] if new_session else [('set-cookie', COOKIE_CLEAR)]):
+                        h.append(name, value)
                     h['Cache-Control'] = 'no-store'
-                kieu = h.get('content-type', '').lower()
-                if kieu.startswith('text/html') and 'content-security-policy' not in h:
+                kind = h.get('content-type', '').lower()
+                if kind.startswith('text/html') and 'content-security-policy' not in h:
                     h['Content-Security-Policy'] = CSP_WEB
                     h.setdefault('Permissions-Policy', PERMISSIONS_WEB)
-                elif kieu.startswith('image/') and 'content-security-policy' not in h:
+                elif kind.startswith('image/') and 'content-security-policy' not in h:
                     h['Content-Security-Policy'] = CSP_IMAGE
-            await send(tin)
+            await send(message)
 
         try:
-            await self.app(scope, nhan, gui)
+            await self.app(scope, receive_message, send_message)
         except Exception:
-            if not (qua or het_cho):
+            if not (too_big or no_slot):
                 raise
         finally:
-            if giu_cho:
-                self._than_lon -= 1
-        if (qua or het_cho) and not da_gui:
-            if qua:
-                await _tra_json(send, 413, _qua_lon(tran))
+            if held:
+                self._large_bodies -= 1
+        if (too_big or no_slot) and not sent:
+            if too_big:
+                await _send_json(send, 413, _too_large(limit))
             else:
-                await _tra_json(send, 503, qua_tai().than(), [(b'retry-after', str(THU_LAI_SAU_GIAY).encode())])
+                await _send_json(send, 503, qua_tai().than(), [(b'retry-after', str(THU_LAI_SAU_GIAY).encode())])

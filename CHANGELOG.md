@@ -18,6 +18,25 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 131 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/bao_mat.py`
+  sang tiếng Anh (alias `MODELS`/`PoolTimeout`/
+  `logger`, hằng nội bộ `RATE_LIMITED_ROUTES`/
+  `COUNT_SLOTS`/`COUNT_WAIT_SECONDS`/
+  `COUNT_LOCK_TIMEOUT`/
+  `CLEANUP_INTERVAL_SECONDS`/`COOKIE_CLEAR`/
+  `LOGOUT_ROUTE`, hàm nội bộ `_count_error`/
+  `_send_json`/`_too_large`/`_count_once`/
+  `_count`, thuộc tính `_blocked`/
+  `_large_bodies`/`_cleaned_at`/`_count_gate`,
+  biến nội bộ…). Tên file, lớp/hàm/hằng công
+  khai router/test gọi trực tiếp
+  (`LopBaoMat`/`ip_that`/`thu`/`don`/
+  `cung_nguon`/`cookie_phien`/`cookie_cua`/
+  `_con_chan`/`_nho_chan`/`TRAN_NHO_CHAN`…),
+  tham số kwarg `so_lan`/`cua_so`, thuộc
+  tính/kwarg cột CSDL, khóa dict/JSON, header
+  và hành vi giữ nguyên.
 - Tên tiếng Anh đợt 130 (#1045, 26/12/2026):
   định danh nội bộ `trung_tam/nhat_ky_xem.py`
   sang tiếng Anh (alias `MODELS`/`REVIEW`, hàm
