@@ -41,6 +41,7 @@ import type { DiaBanTtDung } from '../../api/dia-ban-tt'
 import { thongBao } from '../../api/thong-bao'
 import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { nhanNgay } from '../tiep_nhan/trung-tam'
 import CotTheoNgay from '../chung/CotTheoNgay.vue'
 import HopGhepDienThoai from '../chung/HopGhepDienThoai.vue'
@@ -74,9 +75,8 @@ const diaBan = computed(() => props.db.tt.diaBanId)
 const donHuy = computed(() => (typeof hoi.value === 'number' ? ds.value?.ds.find(d => d.id === hoi.value) ?? null : null))
 
 // ---- ô Người làm (mọi người / một người) — lọc danh sách, tìm, In cả ngày, Chuyển vào OCR
-const NHAN_NGUOI_LAM = 'Người làm'
-const MUC_CUA_BAN = 'Đơn của bạn · theo ngày'
-const CAU_CUA_BAN = 'Chỉ hiện đơn do bạn lưu (kể cả đơn điện thoại bạn ghép gửi). Quản trị viên xem được đơn của mọi người.'
+const MUC_CUA_BAN = computed(() => chu('ndt.muc_cua_ban'))
+const CAU_CUA_BAN = computed(() => chu('ndt.cau_cua_ban'))
 const nguoi = ref(MOI_NGUOI)
 const xemTatCa = computed(() => !!ds.value?.xem_tat_ca)
 const luaChonNguoi = computed(() => luaChonNguoiLam(ds.value?.nguoi_lam))
@@ -85,23 +85,23 @@ const thamNguoi = computed(() => thamNguoiLam(nguoi.value))
 const mucNguoi = computed(() => [luaChonNguoi.value.map(m => ({
   label: m.label, type: 'checkbox' as const, checked: nguoi.value === m.value, onSelect: () => { nguoi.value = m.value },
 }))])
-const tenNguoiChon = computed(() => luaChonNguoi.value.find(m => m.value === nguoi.value)?.label ?? 'Mọi người')
+const tenNguoiChon = computed(() => luaChonNguoi.value.find(m => m.value === nguoi.value)?.label ?? chu('ndt.moi_nguoi'))
 // Số liệu ở dòng đáy cột (biểu tượng + số — 20/11/2026): đơn, thửa luôn hiện; thiếu CCCD, chưa ký, ngoài DS phân khai chỉ khi > 0.
 const soLieu = computed(() => {
   const t = ds.value?.tong
   if (!t) return []
   return [
-    { ten: 'don', bieu_tuong: 'description', so: t.don, cau: `${t.don} đơn`, cam: false },
-    { ten: 'thua', bieu_tuong: 'grid_on', so: t.thua, cau: `${t.thua} thửa`, cam: false },
-    { ten: 'cccd', bieu_tuong: 'id_card', so: t.thieu_cccd, cau: `${t.thieu_cccd} đơn thiếu CCCD`, cam: true },
-    { ten: 'ky', bieu_tuong: 'ky', so: t.thieu_chu_ky, cau: `${t.thieu_chu_ky} đơn chưa ký`, cam: true },
-    { ten: 'ngoai', bieu_tuong: 'wrong_location', so: t.ngoai_ds ?? 0, cau: `${t.ngoai_ds ?? 0} thửa ngoài danh sách phân khai Bước 1`, cam: true },
+    { ten: 'don', bieu_tuong: 'description', so: t.don, cau: chu('ndt.so_don', { so: t.don }), cam: false },
+    { ten: 'thua', bieu_tuong: 'grid_on', so: t.thua, cau: chu('ndt.so_thua', { so: t.thua }), cam: false },
+    { ten: 'cccd', bieu_tuong: 'id_card', so: t.thieu_cccd, cau: chu('ndt.thieu_cccd_so', { so: t.thieu_cccd }), cam: true },
+    { ten: 'ky', bieu_tuong: 'ky', so: t.thieu_chu_ky, cau: chu('ndt.chua_ky_so', { so: t.thieu_chu_ky }), cam: true },
+    { ten: 'ngoai', bieu_tuong: 'wrong_location', so: t.ngoai_ds ?? 0, cau: chu('ndt.ngoai_ds', { so: t.ngoai_ds ?? 0 }), cam: true },
   ].filter(m => !m.cam || m.so > 0)
 })
 const tenNguoiLoc = computed(() => ds.value?.nguoi_lam?.find(n => String(n.id) === nguoi.value)?.ten ?? '')
 
 function baoLoi(e: unknown) {
-  const cau = e instanceof LoiApi ? e.loi : 'Máy chủ trung tâm báo lỗi — thử lại.'
+  const cau = e instanceof LoiApi ? e.loi : chu('ndt.loi_may_chu')
   thongBao(cau, 'error')
   if (e instanceof LoiApi && (e.status === 0 || e.status === 401)) emit('loi', cau)
 }
@@ -163,10 +163,10 @@ function xacNhan() {
   hoi.value = ''
   if (v === 'chuyen' && ds.value) {
     const than = { ngay: ds.value.ngay, ...(thamNguoi.value ? { nguoi: Number(thamNguoi.value) } : {}) }
-    void ghi(() => trungTam.post(`/api/v1/dia-ban/${diaBan.value}/don/chuyen`, than), 'Đã chuyển đơn vào OCR — máy thợ chạy Bước 4 đơn ĐKĐĐ')
+    void ghi(() => trungTam.post(`/api/v1/dia-ban/${diaBan.value}/don/chuyen`, than), chu('ndt.da_chuyen_cau'))
   } else if (typeof v === 'number') {
     const d = ds.value?.ds.find(x => x.id === v)
-    if (d) void ghi(async () => { await trungTam.del(`/api/v1/don/${d.id}`, { phien_ban: d.phien_ban }); emit('daXoa', String(d.id)) }, 'Đã hủy đơn')
+    if (d) void ghi(async () => { await trungTam.del(`/api/v1/don/${d.id}`, { phien_ban: d.phien_ban }); emit('daXoa', String(d.id)) }, chu('ndt.da_huy'))
   }
 }
 const duongPdf = (d: DonTt) => `/api/v1/don/${d.id}/tep/don`
@@ -187,17 +187,17 @@ async function ghepChuKy(d: DonTt) {
     // dựng lại bằng dữ liệu đã lưu, giữ ngày in trên đơn (form.ngay_don — bản web giữ từ 17/11/2026; đơn cũ hơn → ngày lưu): don-tt.ts
     const chuKy = await blobSangB64(await trungTam.blob(`/api/v1/don/${d.id}/tep/chu_ky_cho`))
     const r = await kyBuDonTt(diaBan.value, d.id, { chu_ky: chuKy })
-    thongBao(`Đã ghép chữ ký vào đơn ${d.ma} — đơn giữ ngày ${nhanNgay(r.ngay)}`, 'success')
+    thongBao(chu('ndt.da_ghep', { ma: d.ma, ngay: nhanNgay(r.ngay) }), 'success')
     await nap()
   } catch (e) { baoLoi(e) } finally { dangGhep.value = null }
 }
-const TEN_MAU: Record<string, string> = { dat_o: 'Đất ở', nn1: 'NN', nnN: 'NNNT' }
+const TEN_MAU = computed<Record<string, string>>(() => ({ dat_o: chu('ndt.dat_o'), nn1: 'NN', nnN: 'NNNT' }))
 
 // ---- cột: thu gọn (nhớ theo trình duyệt), kéo khe đổi độ rộng, ô tìm, các ngày — components/chung/CotTheoNgay.vue (20/11/2026; độ rộng chung
 // với cột đơn đã lưu của chế độ trên máy — da-luu.ts)
 const KHOA_THU = 'gtdd_nd_tt_thu'
-const NUT_THU = 'Thu gọn cột đơn trên máy chủ'
-const NUT_MO = 'Mở cột đơn trên máy chủ theo ngày'
+const NUT_THU = computed(() => chu('ndt.nut_thu'))
+const NUT_MO = computed(() => chu('ndt.nut_mo'))
 const cot = ref<InstanceType<typeof CotTheoNgay> | null>(null)
 const khung = computed(() => cot.value?.goc ?? null)
 const { phimCot } = usePhimCotDon(khung, () => { if (cot.value?.thu) cot.value.datThu(false); return nextTick() })
@@ -226,9 +226,9 @@ onBeforeUnmount(() => clearTimeout(henTim))
 /** Dòng phụ của một đơn: giờ (ngày khi là kết quả tìm) · người làm (quản trị viên đang xem mọi người) · thôn · số thửa · điều còn
  *  thiếu / trạng thái. */
 function nhanPhu(d: DonTt): string {
-  return [tim.value.trim() ? nhanNgay(d.ngay_luu) : d.gio, thamNguoi.value ? '' : d.nguoi_lam ?? '', d.thon, `${d.so_thua} thửa`,
-    !d.co_chu_ky && !d.chu_ky_cho ? 'chưa ký' : '',
-    d.chu_ky_cho ? 'chữ ký chờ ghép' : '', !d.co_gt ? 'thiếu CCCD' : '', d.ky_bu_luc ? 'ký bù' : '', d.trang_thai === 'da_chuyen' ? 'đã chuyển' : '']
+  return [tim.value.trim() ? nhanNgay(d.ngay_luu) : d.gio, thamNguoi.value ? '' : d.nguoi_lam ?? '', d.thon, chu('ndt.so_thua', { so: d.so_thua }),
+    !d.co_chu_ky && !d.chu_ky_cho ? chu('ndt.chua_ky') : '',
+    d.chu_ky_cho ? chu('ndt.cho_ghep') : '', !d.co_gt ? chu('ndt.thieu_cccd') : '', d.ky_bu_luc ? chu('ndt.ky_bu') : '', d.trang_thai === 'da_chuyen' ? chu('ndt.da_chuyen') : '']
     .filter(Boolean).join(' · ')
 }
 /** Xem một PDF: trong khung bên phải của trang (xemTrongTrang) hoặc thẻ mới. */
@@ -240,10 +240,10 @@ function xemTep(tieu_de: string, duong: string) {
 async function taiVeTep(duong: string, ten: string) {
   try { await trungTam.taiFile(duong, ten) } catch (e) { baoLoi(e) }
 }
-const MUC_SUA = 'Sửa đơn'
-const CAU_HUY_DA_CHUYEN = 'Đơn đã chuyển vào OCR: kết quả OCR của đơn được gỡ khỏi phiên (dòng rà soát thành Loại bỏ).'
+const MUC_SUA = computed(() => chu('ndt.muc_sua'))
+const CAU_HUY_DA_CHUYEN = computed(() => chu('ndt.cau_huy_da_chuyen'))
 function cauDon(d: DonTt): string {
-  return [d.ho_ten, d.ma, d.nguoi_lam ? `${NHAN_NGUOI_LAM}: ${d.nguoi_lam}` : '', cauBamDon(d, !!props.suaDuoc)].filter(Boolean).join('\n')
+  return [d.ho_ten, d.ma, d.nguoi_lam ? chu('ndt.nguoi_lam_ten', { ten: d.nguoi_lam }) : '', cauBamDon(d, !!props.suaDuoc)].filter(Boolean).join('\n')
 }
 const duongIn = computed(() => duongInNgay(diaBan.value ?? 0, ds.value?.ngay ?? '', nguoi.value))
 const cauIn = computed(() => cauInNgay(xemTatCa.value, tenNguoiLoc.value))
@@ -257,17 +257,17 @@ function xemLichSu(d: DonTt) {
 }
 function mucChuotPhai(d: DonTt) {
   return [
-    ...(suaDuocDon(d, !!props.suaDuoc) ? [{ label: MUC_SUA, icon: bieuTuong('edit'), onSelect: () => { emit('mo', String(d.id)) } }] : []),
-    ...(d.tep.don ? [{ label: MUC_XEM_PDF, icon: bieuTuong('picture_as_pdf'), onSelect: () => { xemTep(tieuDeXem(d.ho_ten, d.ma, 'don'), duongPdf(d)) } }] : []),
-    ...(d.tep.cccd ? [{ label: MUC_XEM_CCCD, icon: bieuTuong('description'), onSelect: () => { xemTep(tieuDeXem(d.ho_ten, d.ma, 'cccd'), `/api/v1/don/${d.id}/tep/cccd`) } }] : []),
-    { label: MUC_XUAT_WORD, icon: bieuTuong('description'),
+    ...(suaDuocDon(d, !!props.suaDuoc) ? [{ label: MUC_SUA.value, icon: bieuTuong('edit'), onSelect: () => { emit('mo', String(d.id)) } }] : []),
+    ...(d.tep.don ? [{ label: MUC_XEM_PDF(), icon: bieuTuong('picture_as_pdf'), onSelect: () => { xemTep(tieuDeXem(d.ho_ten, d.ma, 'don'), duongPdf(d)) } }] : []),
+    ...(d.tep.cccd ? [{ label: MUC_XEM_CCCD(), icon: bieuTuong('description'), onSelect: () => { xemTep(tieuDeXem(d.ho_ten, d.ma, 'cccd'), `/api/v1/don/${d.id}/tep/cccd`) } }] : []),
+    { label: MUC_XUAT_WORD(), icon: bieuTuong('description'),
       onSelect: () => { void taiVeTep(`/api/v1/dia-ban/${diaBan.value}/nhap-don/da-luu/${d.id}/word`, 'Don_dang_ky.docx') } },
-    ...(d.tep.don ? [{ label: MUC_XUAT_PDF, icon: bieuTuong('tai'), onSelect: () => { void taiVeTep(duongPdf(d), `${d.ma} - GCN.pdf`) } }] : []),
-    ...(d.chu_ky_cho ? [{ label: 'Ghép chữ ký', icon: bieuTuong('edit'), onSelect: () => { void ghepChuKy(d) } }] : []),
-    { label: 'Lịch sử', icon: bieuTuong('lich_su'), onSelect: () => { xemLichSu(d) } },
+    ...(d.tep.don ? [{ label: MUC_XUAT_PDF(), icon: bieuTuong('tai'), onSelect: () => { void taiVeTep(duongPdf(d), `${d.ma} - GCN.pdf`) } }] : []),
+    ...(d.chu_ky_cho ? [{ label: chu('ndt.muc_ghep'), icon: bieuTuong('edit'), onSelect: () => { void ghepChuKy(d) } }] : []),
+    { label: chu('ndt.muc_lich_su'), icon: bieuTuong('lich_su'), onSelect: () => { xemLichSu(d) } },
     // đơn đã chuyển vào OCR cũng hủy được (18/11/2026 — như Xóa đơn trên máy): máy chủ gỡ phần của đơn ở OCR trước
     ...(d.trang_thai !== 'huy' && d.xoa_duoc !== false
-      ? [{ label: 'Hủy đơn', icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = d.id } }] : []),
+      ? [{ label: chu('ndt.muc_huy'), icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = d.id } }] : []),
   ]
 }
 // ---- hàng của UListbox: đơn của ngày hoặc kết quả tìm; bấm / Enter → bamDon
@@ -288,7 +288,7 @@ const moMenu = ref(false)
 watch(donMenu, d => {
   if (d || !moMenu.value) return
   moMenu.value = false
-  thongBao('Đơn vừa đổi trên máy chủ, không còn trong danh sách — menu đã đóng.', 'warning')
+  thongBao(chu('ndt.don_doi'), 'warning')
 })
 /** Trước khi menu chuột phải mở: đơn của hàng dưới chuột (phím Menu: hàng đang có con trỏ); ngoài mọi hàng → không mở menu. */
 function chonDonMenu(e: MouseEvent) {
@@ -299,39 +299,39 @@ function chonDonMenu(e: MouseEvent) {
 </script>
 
 <template>
-  <CotTheoNgay ref="cot" v-model:tim="tim" :khoa-thu="KHOA_THU" :nut-thu="NUT_THU" :nut-mo="NUT_MO" nhan-tim="Tìm mã, họ tên"
-               nhan-tim-day-du="Tìm đơn trên máy chủ theo mã hoặc họ tên" cau-tim="Tìm đơn đã lưu trên máy chủ theo mã hoặc họ tên trên mọi ngày"
-               :cac-ngay="cacNgay" :ngay-chon="ds?.ngay" don-vi="đơn đã lưu" :muc-ngay="xemTatCa ? 'Theo ngày' : MUC_CUA_BAN"
-               :muc-ngay-title="xemTatCa ? undefined : CAU_CUA_BAN" :so-ray="ds ? soHomNay : null" :cau-ray="`Hôm nay đã lưu ${soHomNay} đơn`"
+  <CotTheoNgay ref="cot" v-model:tim="tim" :khoa-thu="KHOA_THU" :nut-thu="NUT_THU" :nut-mo="NUT_MO" :nhan-tim="chu('ndt.tim')"
+               :nhan-tim-day-du="chu('ndt.tim_day_du')" :cau-tim="chu('ndt.cau_tim')"
+               :cac-ngay="cacNgay" :ngay-chon="ds?.ngay" :don-vi="chu('ndt.don_vi')" :muc-ngay="xemTatCa ? chu('ndt.theo_ngay') : MUC_CUA_BAN"
+               :muc-ngay-title="xemTatCa ? undefined : CAU_CUA_BAN" :so-ray="ds ? soHomNay : null" :cau-ray="chu('ndt.hom_nay_so', { so: soHomNay })"
                @keydown="phimCot" @chon-ngay="chonNgay">
     <template #tren>
-      <UButton v-if="coNutGhep" label="Ghép điện thoại" :icon="bieuTuong('smartphone')" color="neutral" variant="ghost" size="xs" class="self-start"
-               title="Mã QR cho Bá Nin Quét: chụp CCCD, ký cho đơn đang nhập, ký bù, gửi lô đơn lên máy chủ" @click="moGhep" />
+      <UButton v-if="coNutGhep" :label="chu('ndt.ghep_dt')" :icon="bieuTuong('smartphone')" color="neutral" variant="ghost" size="xs" class="self-start"
+               :title="chu('ndt.ghep_dt_title')" @click="moGhep" />
     </template>
     <!-- 20/11/2026 (người dùng: "làm tương tự phần tìm kiếm và xem này" như trang Tiếp nhận): Người làm là nút biểu tượng nhóm cùng hàng
          ô tìm, bấm xổ danh sách; đang lọc một người thì nút tô nền, rê chuột xem đang chọn ai -->
     <template #canh-tim>
       <UDropdownMenu v-if="ds && xemTatCa" :items="mucNguoi" :content="{ align: 'end' }" :ui="{ content: 'min-w-56 max-h-96 overflow-auto' }">
-        <UTooltip :text="`${NHAN_NGUOI_LAM}: ${tenNguoiChon} — xem, tìm, in và chuyển đơn của người đó`">
-          <UButton :icon="bieuTuong('group')" :aria-label="`${NHAN_NGUOI_LAM}: ${tenNguoiChon}`" color="neutral"
+        <UTooltip :text="chu('ndt.nguoi_lam_tooltip', { ten: tenNguoiChon })">
+          <UButton :icon="bieuTuong('group')" :aria-label="chu('ndt.nguoi_lam_aria', { ten: tenNguoiChon })" color="neutral"
                    :variant="nguoi === MOI_NGUOI ? 'ghost' : 'soft'" />
         </UTooltip>
       </UDropdownMenu>
     </template>
     <template v-if="ds">
-      <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
-      <p v-else-if="!tim.trim() && !ds.ds.length" class="dl-trong-chu">{{ ds.ngay === ds.hom_nay ? 'Hôm nay chưa có đơn nào — Lưu lên máy chủ ở form, hoặc điện thoại gửi lô đơn.' : 'Ngày này không còn đơn nào.' }}</p>
+      <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">{{ chu('ndt.khong_tim_thay', { tu: tim.trim() }) }}</p>
+      <p v-else-if="!tim.trim() && !ds.ds.length" class="dl-trong-chu">{{ ds.ngay === ds.hom_nay ? chu('ndt.hom_nay_trong') : chu('ndt.ngay_trong') }}</p>
       <!-- mỗi đơn (hàng UListbox): bấm / Enter → sửa (bản web, đơn còn sửa được) hoặc mở PDF đơn; chuột phải (phím Menu / Shift + F10):
            Sửa đơn, mở PDF đơn / CCCD, Xuất, Ghép chữ ký, Lịch sử, Hủy đơn — một menu chung, đơn của menu chọn ở chonDonMenu -->
       <UContextMenu v-if="mucDon.length" v-model:open="moMenu" :items="donMenu ? mucChuotPhai(donMenu) : []">
         <div @contextmenu.capture="chonDonMenu">
-          <UListbox :key="khoaDon" :items="mucDon" by="id" selection-behavior="replace" :highlight-on-hover="false" aria-label="Đơn đã lưu"
+          <UListbox :key="khoaDon" :items="mucDon" by="id" selection-behavior="replace" :highlight-on-hover="false" :aria-label="chu('ndt.ds_aria')"
                     :ui="UI_DS_COT">
             <template #item="{ item: { don: d } }">
               <div class="dl-mo" :class="{ 'con-thieu': !d.co_chu_ky || !d.co_gt }" :title="cauDon(d)" :data-hang="d.id">
                 <span class="dl-ten">
-                  <strong>{{ d.ho_ten || '(chưa có họ tên)' }}</strong>
-                  <small class="dl-loai" :title="`Loại đơn: ${TEN_MAU[d.mau] ?? d.mau}`">{{ TEN_MAU[d.mau] ?? d.mau }}</small>
+                  <strong>{{ d.ho_ten || chu('ndt.chua_ho_ten') }}</strong>
+                  <small class="dl-loai" :title="chu('ndt.loai_don', { loai: TEN_MAU[d.mau] ?? d.mau })">{{ TEN_MAU[d.mau] ?? d.mau }}</small>
                 </span>
                 <span>{{ d.ma }}</span>
                 <small>{{ nhanPhu(d) }}</small>
@@ -339,9 +339,9 @@ function chonDonMenu(e: MouseEvent) {
               <!-- nút trong hàng: bấm / Enter / Space không đi tiếp lên hàng (không mở đơn); phím khác (Alt + N, Ctrl + S, Esc) như thường.
                    Không là điểm dừng Tab (nút trong role option): bàn phím dùng mục Ghép chữ ký của menu chuột phải -->
               <span v-if="d.chu_ky_cho" class="flex self-center" @click.stop @keydown.enter.space.stop>
-                <UTooltip :text="`Ghép chữ ký ${d.chu_ky_cho_boi || 'điện thoại'} gửi (ký bù) — dựng lại đơn kèm chữ ký, giữ ngày lưu`">
+                <UTooltip :text="chu('ndt.ghep_tooltip', { boi: d.chu_ky_cho_boi || chu('ndt.dien_thoai') })">
                   <UButton :icon="bieuTuong('edit')" size="xs" :loading="dangGhep === d.id" :disabled="dangGhep != null" tabindex="-1"
-                           aria-label="Ghép chữ ký" @click="ghepChuKy(d)" />
+                           :aria-label="chu('ndt.muc_ghep')" @click="ghepChuKy(d)" />
                 </UTooltip>
               </span>
             </template>
@@ -350,7 +350,7 @@ function chonDonMenu(e: MouseEvent) {
       </UContextMenu>
     </template>
     <template #day>
-      <template v-if="tim.trim()">{{ (ketQuaTim ?? []).length }} đơn trên mọi ngày</template>
+      <template v-if="tim.trim()">{{ chu('ndt.tim_so', { so: (ketQuaTim ?? []).length }) }}</template>
       <template v-else-if="ds">
         <!-- 20/11/2026 (người dùng: "có thể dùng icon thay vì text"): số liệu của ngày là biểu tượng + số, tên ở chú thích rê chuột (soLieu);
              thiếu CCCD / chưa ký / ngoài DS phân khai (thửa trên đơn không có trong danh sách phân khai Bước 1 — chu_don.dem_ngoai_ds) tô
@@ -364,39 +364,39 @@ function chonDonMenu(e: MouseEvent) {
         </span>
         <span class="flex gap-1">
           <UTooltip :text="cauIn">
-            <UButton :icon="bieuTuong('print')" color="neutral" variant="ghost" size="xs" aria-label="In cả ngày" :disabled="!ds.ds.length"
+            <UButton :icon="bieuTuong('print')" color="neutral" variant="ghost" size="xs" :aria-label="chu('ndt.in_ca_ngay')" :disabled="!ds.ds.length"
                      @click="moPdf(duongIn)" />
           </UTooltip>
           <!-- 20/11/2026 (người dùng: "chuyển xuống chỗ nút in cả ngày và chỉ hiện icon thôi") — trước ở dưới ô tìm, có chữ -->
-          <UTooltip text="Đối chiếu chủ — thửa có Thông tin chủ trong danh sách phân loại khác họ tên trên đơn đã lưu">
-            <UButton :icon="bieuTuong('compare_arrows')" color="neutral" variant="ghost" size="xs" aria-label="Đối chiếu chủ" @click="moDoiChieu = true" />
+          <UTooltip :text="chu('ndt.doi_chieu_tooltip')">
+            <UButton :icon="bieuTuong('compare_arrows')" color="neutral" variant="ghost" size="xs" :aria-label="chu('ndt.doi_chieu')" @click="moDoiChieu = true" />
           </UTooltip>
-          <UTooltip text="Chuyển vào OCR — đơn đã lưu của ngày vào OCR đơn ĐKĐĐ (máy thợ chạy Bước 4)">
-            <UButton :icon="bieuTuong('drive_file_move')" color="neutral" variant="ghost" size="xs" aria-label="Chuyển vào OCR"
+          <UTooltip :text="chu('ndt.chuyen_ocr_tooltip')">
+            <UButton :icon="bieuTuong('drive_file_move')" color="neutral" variant="ghost" size="xs" :aria-label="chu('ndt.chuyen_ocr')"
                      :disabled="!ds.tong.chua_chuyen || dangGhi" @click="hoi = 'chuyen'" />
           </UTooltip>
         </span>
       </template>
     </template>
     <template #sau>
-      <LichSu v-if="lichSuDon" v-model:open="moLichSu" :tieu-de="`Lịch sử — đơn ${lichSuDon.ma}`" :pham-vi="lichSuDon.phamVi" />
+      <LichSu v-if="lichSuDon" v-model:open="moLichSu" :tieu-de="chu('ndt.lich_su_don', { ma: lichSuDon.ma })" :pham-vi="lichSuDon.phamVi" />
       <DoiChieuChu v-if="moDoiChieu && diaBan != null" v-model:open="moDoiChieu" :dia-ban="diaBan" />
 
-      <UModal :open="hoi !== ''" :title="hoi === 'chuyen' ? 'Chuyển đơn vào OCR?' : 'Hủy đơn?'" :ui="{ content: 'max-w-md' }" @update:open="(v: boolean) => { if (!v) hoi = '' }">
+      <UModal :open="hoi !== ''" :title="hoi === 'chuyen' ? chu('ndt.hoi_chuyen') : chu('ndt.hoi_huy')" :ui="{ content: 'max-w-md' }" @update:open="(v: boolean) => { if (!v) hoi = '' }">
         <template #body>
-          <p v-if="hoi === 'chuyen'" class="text-sm">Chuyển {{ ds?.tong.chua_chuyen }} đơn đã lưu{{ tenNguoiLoc ? ` của ${tenNguoiLoc}` : '' }} ngày {{ ds ? nhanNgay(ds.ngay) : '' }} vào OCR đơn ĐKĐĐ.</p>
-          <p v-else-if="donHuy" class="text-sm">Hủy đơn <code>{{ donHuy.ma }}</code> ({{ donHuy.ho_ten }})? File đơn vẫn giữ trên máy chủ.{{
+          <p v-if="hoi === 'chuyen'" class="text-sm">{{ chu('ndt.cau_chuyen', { so: ds?.tong.chua_chuyen ?? 0, cua: tenNguoiLoc ? chu('ndt.cua_nguoi', { ten: tenNguoiLoc }) : '', ngay: ds ? nhanNgay(ds.ngay) : '' }) }}</p>
+          <p v-else-if="donHuy" class="text-sm">{{ chu('ndt.huy_don_dau') }}<code>{{ donHuy.ma }}</code>{{ chu('ndt.cau_huy_duoi', { ho_ten: donHuy.ho_ten }) }}{{
             donHuy.trang_thai === 'da_chuyen' ? ` ${CAU_HUY_DA_CHUYEN}` : '' }}</p>
         </template>
         <template #footer>
           <div class="flex w-full justify-end gap-2">
-            <UButton :label="hoi === 'chuyen' ? 'Hủy' : 'Không hủy'" color="neutral" variant="ghost" @click="hoi = ''" />
-            <UButton :label="hoi === 'chuyen' ? 'Chuyển' : 'Hủy đơn'" :color="hoi === 'chuyen' ? 'primary' : 'error'" @click="xacNhan" />
+            <UButton :label="hoi === 'chuyen' ? chu('chung.huy') : chu('ndt.khong_huy')" color="neutral" variant="ghost" @click="hoi = ''" />
+            <UButton :label="hoi === 'chuyen' ? chu('ndt.chuyen') : chu('ndt.muc_huy')" :color="hoi === 'chuyen' ? 'primary' : 'error'" @click="xacNhan" />
           </div>
         </template>
       </UModal>
-      <HopGhepDienThoai ref="hopGhep" :dia-ban="diaBan" trang="chup" tieu-de="Ghép điện thoại với máy chủ trung tâm"
-                        cau="Quét mã bằng camera điện thoại để chụp CCCD và ký (mã dùng một lần, hạn 10 phút)." @loi="baoLoi" />
+      <HopGhepDienThoai ref="hopGhep" :dia-ban="diaBan" trang="chup" :tieu-de="chu('ndt.ghep_tieu_de')"
+                        :cau="chu('ndt.ghep_cau')" @loi="baoLoi" />
     </template>
   </CotTheoNgay>
 </template>

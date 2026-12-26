@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 41 (#1046, 26/12/2026): cột đơn
+  đã lưu máy chủ trang Nhập đơn
+  (`components/nhap_don/DonTrungTam.vue` +
+  nhãn helper `don-tt.ts`/`da-luu.ts`) sang
+  74 khóa `ndt.*` vi/en mới (ô Người làm,
+  tìm/theo ngày, dòng phụ đơn, menu chuột
+  phải, số liệu đáy cột, hộp Chuyển/Hủy,
+  Ghép điện thoại), tiếng Việt nguyên văn.
+  Họ tên/mã/thôn/người làm và câu máy chủ
+  giữ nguyên.
 - i18n đợt 40 (#1046, 26/12/2026): tab
   Báo cáo ngày Tiến độ
   (`components/tien_do/BaoCaoNgay.vue`)
