@@ -24,7 +24,7 @@ describe('SplitPane xếp trên dưới', () => {
     const khung = (w: ReturnType<typeof dung>) => w.find<HTMLElement>('.gtdd-chia').element.style
     const a = dung({ xep: true })
     await nextTick()
-    expect([khung(a).getPropertyValue('--gtdd-chia-cao-trai'), khung(a).getPropertyValue('--gtdd-chia-cao-phai')]).toEqual(['auto', '78vh'])
+    expect([khung(a).getPropertyValue('--gtdd-chia-cao-trai'), khung(a).getPropertyValue('--gtdd-chia-cao-phai')]).toEqual(['auto', 'var(--gtdd-khoang-78-vh)'])
     expect(a.find('.gtdd-chia').classes()).toContain('gtdd-chia--xep')
     a.unmount()
     const b = dung({ xep: true, caoXep: ['62vh', '72vh'] })
