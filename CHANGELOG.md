@@ -18,6 +18,25 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 126 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/so_theo_doi_sheet.py`
+  sang tiếng Anh (alias `MODELS`/`TRACKING`/
+  `VILLAGE_TRACKING`/`DAILY_REPORT_DRIVE`/
+  `LOCALITY_LEVEL`/`BOOKS`/`DRIVE_STORE`/
+  `BACKGROUND_SCHEDULE`/`EXCEL_IO`, hàm nội bộ
+  `_number_cell`/`_sort_key`/`_tab_name`,
+  tham số/biến `session`/`locality`/`drive`/
+  `now`/`rows`/`missing_rows`/`by_village`/
+  `by_tab`/`whole_commune`…). Tên file, hàm
+  công khai `ten`/`dau`/`co_so`/`dung_xlsx`/
+  `dong_bo`/`dong_bo_neu_co`/`chay_mot_luot`/
+  `chay_rust`/`luot`/`bat_dau`/`_vong` (test
+  gọi trực tiếp), hằng `KHOA_DIA_BAN`/
+  `PHIEN_BAN`/`CHU_KY`/`TAB_TONG`/`COT_TONG`/
+  `COT_THUA`/`COT_SO`/`RONG`, khóa dict
+  `ten`/`tong`/`gcn`/`don`/`thieu`, thuộc
+  tính/kwarg gọi ra ngoài, chữ trên Sheet và
+  hành vi giữ nguyên.
 - i18n đợt 24 (#1046, 26/12/2026): mục Nhật ký
   Quản trị trung tâm (`MucNhatKy.vue`) sang
   37 khóa `qtnk.*` vi/en (cột bảng, bộ lọc,
