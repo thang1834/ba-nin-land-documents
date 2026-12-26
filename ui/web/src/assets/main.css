@@ -317,6 +317,25 @@
   --gtdd-khoang-2-em: 2em;
   --gtdd-co-chu-0-91-em: .91em;
   --gtdd-co-chu-0-92-em: 0.92em;
+  /* Literal viewport còn lại (#1049 đợt 27): vh/vw/dvh trong khai báo
+     CSS, chuỗi chiều cao bảng/khối chia và calc kèm px — giá trị chép
+     nguyên trạng, một giá trị hai chế độ. Chú thích giữ nguyên. */
+  --gtdd-khoang-45-vh: 45vh;
+  --gtdd-khoang-55-vh: 55vh;
+  --gtdd-khoang-60-vh: 60vh;
+  --gtdd-khoang-62-vh: 62vh;
+  --gtdd-khoang-72-vh: 72vh;
+  --gtdd-khoang-78-vh: 78vh;
+  --gtdd-khoang-85-vh: 85vh;
+  --gtdd-khoang-100-vh: 100vh;
+  --gtdd-khoang-30-vw: 30vw;
+  --gtdd-khoang-100-vw: 100vw;
+  --gtdd-khoang-100-dvh: 100dvh;
+  --gtdd-khoang-220: 220px;
+  --gtdd-khoang-292: 292px;
+  --gtdd-khoang-320: 320px;
+  --gtdd-khoang-430: 430px;
+  --gtdd-khoang-490: 490px;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do

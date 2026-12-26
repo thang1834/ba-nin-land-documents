@@ -121,7 +121,7 @@ const ghi = useHanhDong(async () => {
                      + `chứa nhau và khác người?${soNhieuDon ? ` ${soNhieuDon} dòng nhiều đơn cùng thửa để lại, chọn tay.` : ''}`)" />
           <span v-if="trung.length" class="text-xs text-error">Thửa {{ trung.join(', ') }} đang chọn hai tên khác nhau — bỏ chọn bớt một.</span>
         </div>
-        <BangDuLieu v-if="dong.length || dangTai" v-model:chon="chon" :cot="COT" :dong="dong" khoa-dong="id" :dang-tai="dangTai" cao="60vh"
+        <BangDuLieu v-if="dong.length || dangTai" v-model:chon="chon" :cot="COT" :dong="dong" khoa-dong="id" :dang-tai="dangTai" cao="var(--gtdd-khoang-60-vh)"
                     ten-csv="doi_chieu_chu" :nhan-dong="d => `thửa ${d.to}/${d.thua}, ${d.ten_don}`" nhan-chon="Chọn">
           <template #o-ten_don="{ dong: d }">
             <span>{{ d.ten_don }}</span>

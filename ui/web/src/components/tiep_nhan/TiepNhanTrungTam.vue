@@ -813,9 +813,9 @@ const nhanTrang = computed(() => {
   border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 @media (max-width: 859px) {
   .tn-khung { flex-direction: column; height: auto !important; }
-  .tn-chi-tiet { flex: none; height: 85vh; }
+  .tn-chi-tiet { flex: none; height: var(--gtdd-khoang-85-vh); }
   /* cột hồ sơ có thêm ô Người làm + nút lọc: 300 px của CotTheoNgay không còn chỗ cho danh sách */
-  .tn-khung > .dl-cot:not(.thu) { height: 60vh; }
+  .tn-khung > .dl-cot:not(.thu) { height: var(--gtdd-khoang-60-vh); }
 }
 .dl-mo .dl-ten { align-items: center; }
 /* dải ảnh nhỏ các trang */
