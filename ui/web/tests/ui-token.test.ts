@@ -1024,7 +1024,7 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
       '1': 90, '2': 39, '4': 51, '6': 49, '8': 64, '10': 36, '12': 38, '16': 20,
-      '0-5-rem': 1, '0-75-rem': 3, '1-rem': 5,
+      '0-5-rem': 1, '0-75-rem': 3, '1-rem': 6, // +1 @theme đợt 41
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-khoang-${phan})`
@@ -1381,9 +1381,9 @@ describe('literal rem/em theo token (#1049 đợt 26)', () => {
     // soát OCR 2, calc sổ theo dõi 5; token mới đợt 26 như dưới, phần
     // còn lại tái dùng token rem đợt 18 (đã cộng vào số khoá ở trên).
     const choDung: Record<string, number> = {
-      'khoang-0-375-rem': 5, 'khoang-1-5-rem': 1, 'khoang-2-rem': 1,
+      'khoang-0-375-rem': 5, 'khoang-1-5-rem': 2, 'khoang-2-rem': 2, // +1 @theme đợt 41
       'khoang-10-rem': 1, 'khoang-13-rem': 1, 'khoang-15-rem': 1,
-      'co-chu-1-1-rem': 1, 'co-chu-1-25-rem': 1, 'co-chu-1-4-rem': 1,
+      'co-chu-1-1-rem': 1, 'co-chu-1-25-rem': 2, // +1 @theme đợt 41 'co-chu-1-4-rem': 1,
       'khoang-am-0-02-em': 1, 'khoang-0-04-em': 1, 'khoang-0-06-em': 1,
       'khoang-0-15-em': 1, 'khoang-0-3-em': 1, 'khoang-0-35-em': 1,
       'khoang-0-4-em': 3, 'khoang-0-5-em': 2, 'khoang-0-6-em': 2,
@@ -1627,7 +1627,7 @@ describe('độ đậm chữ theo token (#1049 đợt 31)', () => {
     expect(sach).not.toMatch(/font-weight:\s*\d/)
     // 50 lượt dùng token (16 file nguồn): 400×5, 500×20, 600×24, 700×1.
     const choDung: Record<string, number> = {
-      'dam-400': 5, 'dam-500': 20, 'dam-600': 27, 'dam-700': 5,
+      'dam-400': 6, 'dam-500': 21, 'dam-600': 28, 'dam-700': 6, // +1 @theme đợt 41
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
@@ -1995,5 +1995,30 @@ describe('lưới repeat/minmax + alias --ui theo token (#1049 đợt 40)', () =
       const lop = `var(--gtdd-${phan})`
       expect(noiDung.split(lop).length - 1, lop).toBe(so)
     }
+  })
+})
+
+describe('thang Tailwind mặc định theo token (#1049 đợt 41)', () => {
+  it('token rem đợt 41 khai đúng giá trị cũ, một lần; @theme ánh xạ đủ thang', () => {
+    const token: Record<string, string> = {
+      '--gtdd-co-chu-0-75-rem': '.75rem', '--gtdd-co-chu-0-875-rem': '.875rem',
+      '--gtdd-co-chu-1-rem': '1rem', '--gtdd-co-chu-1-125-rem': '1.125rem',
+      '--gtdd-co-chu-1-5-rem': '1.5rem', '--gtdd-co-chu-1-875-rem': '1.875rem',
+      '--gtdd-khoang-0-25-rem': '.25rem', '--gtdd-khoang-1-25-rem': '1.25rem',
+      '--gtdd-khoang-1-75-rem': '1.75rem', '--gtdd-khoang-2-25-rem': '2.25rem',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+    for (const anhXa of [
+      '--spacing: var(--gtdd-khoang-0-25-rem);',
+      '--text-xs: var(--gtdd-co-chu-0-75-rem);', '--text-sm: var(--gtdd-co-chu-0-875-rem);',
+      '--text-base: var(--gtdd-co-chu-1-rem);', '--text-lg: var(--gtdd-co-chu-1-125-rem);',
+      '--text-xl: var(--gtdd-co-chu-1-25-rem);', '--text-2xl: var(--gtdd-co-chu-1-5-rem);',
+      '--text-3xl: var(--gtdd-co-chu-1-875-rem);',
+      '--font-weight-normal: var(--gtdd-dam-400);', '--font-weight-medium: var(--gtdd-dam-500);',
+      '--font-weight-semibold: var(--gtdd-dam-600);', '--font-weight-bold: var(--gtdd-dam-700);',
+    ]) expect(mainCss, anhXa).toContain(anhXa)
   })
 })

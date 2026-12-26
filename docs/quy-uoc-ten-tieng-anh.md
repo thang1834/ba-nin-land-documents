@@ -1486,6 +1486,51 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 135 (26/12/2026):
+   `trung_tam/muc_luc_drive.py` — định danh
+   nội bộ sang tiếng Anh (alias
+   `LEDGER`/`CLASSIFICATION_SHEET`/
+   `REPORT_DRIVE`/`TRACKING_SHEET`, hàm nội
+   bộ `_segment_name`/
+   `_classification_sessions`/
+   `_locality_file_place`/`segment_hash`/
+   `folder_segment_hash`/`_parent`/
+   `_find_root`/`_folder_meta`/
+   `_list_sheets`/`_match_folders`, biến cục
+   bộ `tree`/`path`/`connection`/`villages`/
+   `cache`/`seen`/`record_of`/`code_names`/
+   `locality`/`session`/`village`/`folders`/
+   `shortcuts`/`assigned`/`used`/`votes`/
+   `actual_parent`/`thread_local`/
+   `count_lock`/`folder_ids`/`remaining`/
+   `keep`/`drop`/`result`…). Tên file, hàm/
+   hằng công khai (`cay_mong_muon`/
+   `sheet_mong_muon`/`thu_muc_bang`/
+   `dong_bo_muc_luc`/`_them` — nơi khác/test
+   gọi trực tiếp, kể cả kwarg `so_luong`/
+   `thu`), khóa dict/JSON/thuộc tính Drive
+   (`khuc`/`khoa`/`banin_muc_luc`…), thuộc
+   tính/kwarg gọi ra ngoài, câu lỗi và hành
+   vi giữ nguyên; selector khớp
+   `test_*muc_luc_drive*.py`.
+   Đợt 134 (26/12/2026):
+   `trung_tam/xac_thuc.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/`HISTORY`/
+   `AUDIT_LOG`/`SECURITY`, hàm nội bộ
+   `_route_key`/`_valid_conditions`/
+   `_old_still_valid`/`_rotate`/
+   `_current_user`, biến cục bộ `claims`/
+   `minimum`/`value`/`version`/`user`/
+   `device`/`token`/`installer`/`phone`/
+   `lifetime`/`session_row`/`scheme`/`cookie`/
+   `Session`/`new_token`/`result`/`row`/
+   `digest`/`new_headers`/`role`/`digests`/
+   `from_cookie`). Tên file, lớp/hàm/hằng
+   công khai (kể cả bảng tuyến/hạn phiên cửa
+   Rust chép cùng), khóa dict/JSON, thuộc
+   tính/kwarg gọi ra ngoài, câu lỗi và hành
+   vi giữ nguyên; selector khớp
+   `test_*xac_thuc*.py`.
    Đợt 133 (26/12/2026):
    `trung_tam/theo_doi.py` — định danh nội bộ
    sang tiếng Anh (alias `MODELS`/`REVIEW`,
