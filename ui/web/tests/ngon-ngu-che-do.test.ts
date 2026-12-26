@@ -14,7 +14,7 @@ import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
-import { nhanChuThanh, nhanChuThichThanh, nhanOSo, nhanPhuOSo } from '../src/components/tien_do/nhan-tien-do'
+import { nhanCauTienDo, nhanChuThanh, nhanChuThichThanh, nhanGoiYOSo, nhanOSo, nhanPhuOSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
 const banDoCss = readFileSync(join(process.cwd(), 'src/components/chung/ban-do/ban-do.css'), 'utf8')
@@ -202,6 +202,23 @@ describe('i18n vi/en (#1046)', () => {
     expect(nhanPhuOSo('phụ mới')).toBe('phụ mới')
     expect(nhanChuThanh('Thanh mới: 1/2 (50 %)')).toBe('Thanh mới: 1/2 (50 %)')
     expect(nhanChuThichThanh('chú thích mới')).toBe('chú thích mới')
+  })
+
+  it('gợi ý ô số + câu chưa có kết quả Tiến độ theo ngôn ngữ (#1046 đợt 68)', () => {
+    expect(nhanGoiYOSo('Thư mục hồ sơ trong dau_vao/ho_so_quet/<thôn>/')).toBe('Thư mục hồ sơ trong dau_vao/ho_so_quet/<thôn>/')
+    expect(nhanGoiYOSo('Số file báo cáo đã xuất; 3/5 thôn đã có báo cáo')).toBe('Số file báo cáo đã xuất; 3/5 thôn đã có báo cáo')
+    datNgonNgu('en')
+    expect(nhanGoiYOSo('Thửa trong kết quả Bước 1, kể cả thửa UBND')).toContain('Step 1 result')
+    expect(nhanGoiYOSo('Thửa trong kết quả Bước 1, kể cả thửa UBND: 1.234 có chủ (đã xử lý — đi tiếp luồng scan GCN / đơn ĐKĐĐ), 56 cần quy chủ (đất ở / nông nghiệp chưa có chủ + UBND + đất khác)')).toContain('1.234 with an owner')
+    expect(nhanGoiYOSo('Thư mục hồ sơ trong dau_vao/ho_so_quet/<thôn>/')).toContain('<village>')
+    expect(nhanGoiYOSo('Hồ sơ đã có kết quả Bước 4 (tong_ket.json của phiên thôn)')).toContain('Step 4 result')
+    expect(nhanGoiYOSo('Trạng thái Đã kiểm + Loại bỏ trên tổng dòng của các bảng rà soát')).toContain('Checked + Discarded')
+    expect(nhanGoiYOSo('Số file báo cáo đã xuất; 3/5 thôn đã có báo cáo. Sổ bàn giao: 7 hồ sơ đã bàn giao, 2 hồ sơ đã kiểm chờ bàn giao')).toContain('3/5 villages')
+    expect(nhanGoiYOSo('Dòng Đã thu GCN trong sheet THEO DÕI của sổ (danh sách phân loại ban đầu; Bước 5 tự đánh dấu); sổ 100 thửa, 9 đã nộp đơn ĐKĐĐ. Sheet HỒ SƠ OCR — thửa có hồ sơ mà không có trong danh sách phân loại, tính riêng: 4 thửa, 1 đã thu GCN')).toContain('register of 100 parcels')
+    expect(nhanGoiYOSo('Dòng Đã thu GCN trong sheet THEO DÕI của sổ (danh sách phân loại ban đầu; Bước 5 tự đánh dấu) — chưa có sổ theo dõi')).toContain('no tracking register yet')
+    expect(nhanCauTienDo('Địa bàn chưa có kết quả bước nào — chạy Bước 1 ở trang Chạy bước Excel hoặc Bước 4 ở trang Chạy bước OCR rồi quay lại.')).toContain('no step results yet')
+    expect(nhanGoiYOSo('gợi ý mới')).toBe('gợi ý mới')
+    expect(nhanCauTienDo('câu mới')).toBe('câu mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

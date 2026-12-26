@@ -32,6 +32,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   sửa kiểm kê cuối khối `@theme` đợt 63 ghi sai 468 thành
   446 ánh xạ đúng thực tế trên main. #1049 giữ mở, xét tiêu
   chí đóng ở đợt sau.
+- I18n đợt 68 (#1046, 27/12/2026): gợi ý dài của sáu ô
+  số trang Tiến độ + câu địa bàn chưa có kết quả bước
+  nào sang theo ngôn ngữ (11 khóa vi/en mới; câu kèm số
+  tách số giữ nguyên cách ghi máy chủ). Tiếng Việt
+  nguyên văn, gợi ý/câu lạ hiện nguyên văn. #1046 giữ mở.
 - Token đợt 63 (#1049, 27/12/2026): mặc định phông còn lại + rà
   soát cuối — đặc trưng/biến thể phông preflight
   (`--default-font-feature-settings`/
