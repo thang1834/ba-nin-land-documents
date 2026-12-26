@@ -5,6 +5,7 @@
 // TS, có test Vitest (tests/may-tho.test.ts); phần hiển thị ở ViecMayTho.vue và các khung *TrungTam.vue cùng thư mục.
 import { LoiApi } from '../../api/client'
 import { trungTam, type TuyChonDoc } from '../../api/trung-tam'
+import { chu } from '../../ngon-ngu'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
@@ -287,9 +288,9 @@ export const duaDgn = (diaBanId: number, bo: string, sha: Record<string, string>
 /** Câu tiến độ của taiLenTheoSha. */
 export function cauTienDo(t: TienDoDua | null): string {
   if (!t) return ''
-  if (t.buoc === 'bam') return `Đang đọc file ${t.xong + 1}/${t.tong}…`
-  if (t.buoc === 'tai') return t.tong ? `Đang tải lên ${t.xong}/${t.tong} file máy chủ chưa có…` : 'Máy chủ đã có đủ file, không phải tải lại.'
-  return 'Đang ghi danh sách file…'
+  if (t.buoc === 'bam') return chu('dhq.tien_doc', { xong: t.xong + 1, tong: t.tong })
+  if (t.buoc === 'tai') return t.tong ? chu('dhq.tien_tai', { xong: t.xong, tong: t.tong }) : chu('dhq.tien_du')
+  return chu('dhq.tien_ghi')
 }
 export const coMB = (byte: number) => `${(byte / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`
 

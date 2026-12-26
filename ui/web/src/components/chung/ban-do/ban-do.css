@@ -31,7 +31,7 @@
 .gtdd-ban-do .bdk .tim input::placeholder { color: var(--gtdd-chu-phu); }
 .gtdd-ban-do .bdk .tim svg { position: absolute; right: var(--gtdd-khoang-12); top: var(--gtdd-khoang-10); pointer-events: none; }
 .gtdd-ban-do .bdk .nut-tron { width: var(--gtdd-khoang-38); height: var(--gtdd-khoang-38); border: none; cursor: pointer; border-radius: var(--gtdd-bo-goc-tron); display: flex;
-  align-items: center; justify-content: center; padding: 0; flex: none; }
+  align-items: center; justify-content: center; padding: 0; flex: var(--gtdd-khong-gian); }
 .gtdd-ban-do .bdk .nut-tron { transition: background-color var(--gtdd-thoi-luong-nhanh); }
 .gtdd-ban-do .bdk .nut-tron:hover { background: var(--gtdd-nen-re-kinh); }
 /* ô tìm bản đồ bỏ outline của input (nằm trong khung viên thuốc): vòng tiêu điểm vẽ quanh cả khung */
@@ -55,7 +55,7 @@
 .gtdd-ban-do .lop-dong .mat:hover { background: var(--gtdd-nen-re-kinh); }
 .gtdd-ban-do .lop-dong .mat svg { width: var(--gtdd-khoang-18); height: var(--gtdd-khoang-18); fill: none; stroke: var(--gtdd-chu-ban-do); stroke-width: var(--gtdd-net-bieu-tuong); stroke-linecap: round; stroke-linejoin: round; }
 .gtdd-ban-do .lop-dong.tat .ten { color: var(--gtdd-chu-phu); text-decoration: line-through; }
-.gtdd-ban-do .lop-dong .o-mau { width: var(--gtdd-khoang-14); height: var(--gtdd-khoang-14); border-radius: var(--gtdd-bo-goc-3); flex: none; }
+.gtdd-ban-do .lop-dong .o-mau { width: var(--gtdd-khoang-14); height: var(--gtdd-khoang-14); border-radius: var(--gtdd-bo-goc-3); flex: var(--gtdd-khong-gian); }
 .gtdd-ban-do .lop-dong .ten { flex: var(--gtdd-gian-1); font-weight: var(--gtdd-dam-600); }
 .gtdd-ban-do .lop-dong .dem { color: var(--gtdd-bieu-tuong); }
 .gtdd-ban-do .lop-hop .hang { display: flex; gap: var(--gtdd-khoang-6); align-items: center; padding: var(--gtdd-khoang-3) 0; }
