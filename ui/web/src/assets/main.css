@@ -60,6 +60,17 @@
   --radius-none: var(--gtdd-bo-goc-0);
   --animate-spin: var(--gtdd-quay);
   --ease-out: var(--gtdd-di-ra);
+  /* Lưới cột còn lại (#1049 đợt 48): grid-cols-1/2/3/4/5/6/10 ánh xạ sang
+     token --gtdd-luoi-* (1/2/3 có từ đợt 40, 4/5/6/10 khai thêm ở :root),
+     giữ nguyên tên lớp; col-span/row-span/flex-1/shrink-0 không có thang
+     @theme trong Tailwind 4 nên giữ nguyên lớp cấu trúc. */
+  --grid-template-columns-1: var(--gtdd-luoi-1);
+  --grid-template-columns-2: var(--gtdd-luoi-2);
+  --grid-template-columns-3: var(--gtdd-luoi-3);
+  --grid-template-columns-4: var(--gtdd-luoi-4);
+  --grid-template-columns-5: var(--gtdd-luoi-5);
+  --grid-template-columns-6: var(--gtdd-luoi-6);
+  --grid-template-columns-10: var(--gtdd-luoi-10);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
 
@@ -461,6 +472,12 @@
   --gtdd-luoi-1: minmax(0, var(--gtdd-phan-1));
   --gtdd-luoi-2: repeat(2, minmax(0, var(--gtdd-phan-1)));
   --gtdd-luoi-3: repeat(3, minmax(0, var(--gtdd-phan-1)));
+  /* Lưới 4/5/6/10 cột (#1049 đợt 48): cùng mẫu repeat/minmax cho
+     grid-cols-4/5/6/10 qua @theme, giá trị chép nguyên mặc định Tailwind 4. */
+  --gtdd-luoi-4: repeat(4, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-5: repeat(5, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-6: repeat(6, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-10: repeat(10, minmax(0, var(--gtdd-phan-1)));
   --gtdd-luoi-3-deu: repeat(3, var(--gtdd-phan-1));
   --gtdd-luoi-lich-su: var(--gtdd-khoang-10-rem) minmax(0, var(--gtdd-phan-1)) auto;
   --gtdd-luoi-tu-dong: auto auto;
