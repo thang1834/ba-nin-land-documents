@@ -67,7 +67,7 @@ def classify(line):
     s = line.strip()
     if not s:
         return 'dim'
-    if any(n in line for n in NOISE):
+    if any(noise in line for noise in NOISE):
         return 'dim'
     if s.startswith('↳'):
         return 'sub'
@@ -99,9 +99,9 @@ def _ma_cua_dong(line):
         return m.group('ma').strip(), 'err'
     m = PAGE_RE.match(line)
     if m:
-        ma, _, _, _ = ingest.parse_name(m.group('file').strip())
-        if ma:
-            return ma, 'page_loi' if '✗' in line[m.end():] else 'page'
+        code, _, _, _ = ingest.parse_name(m.group('file').strip())
+        if code:
+            return code, 'page_loi' if '✗' in line[m.end():] else 'page'
     m = START_RE.match(line)
     if m:
         return m.group('ma').strip(), 'start'
@@ -114,47 +114,47 @@ def nhom_ho_so(lines):
     không đọc được, 'tong': số trang cần đọc|None, 'err': K của dòng ✗, 'err_tail': "K/N trang chưa OCR — nguyên nhân"}) đặt tại vị
     trí dòng đầu tiên của hồ sơ đó."""
     items, groups = [], {}
-    for ln in lines:
-        ma, loai = _ma_cua_dong(ln)
-        if ma is None:
-            items.append(('line', ln))
+    for line in lines:
+        code, kind = _ma_cua_dong(line)
+        if code is None:
+            items.append(('line', line))
             continue
-        g = groups.get(ma)
-        if g is None:
-            g = groups[ma] = {'ma': ma, 'lines': [], 'done': None, 'pages': 0, 'loi': 0, 'tong': None, 'err': 0, 'err_tail': ''}
-            items.append(('group', g))
-        if loai == 'done':
-            g['done'] = ln
+        group = groups.get(code)
+        if group is None:
+            group = groups[code] = {'ma': code, 'lines': [], 'done': None, 'pages': 0, 'loi': 0, 'tong': None, 'err': 0, 'err_tail': ''}
+            items.append(('group', group))
+        if kind == 'done':
+            group['done'] = line
             continue
-        g['lines'].append((loai, ln))
-        if loai == 'err':
-            m = ERR_RE.match(ln)
-            g['err'], g['err_tail'] = int(m.group('k')), f'{m.group("k")}/{m.group("n")} trang chưa OCR{m.group("tail").rstrip()}'
-        elif loai == 'start':
-            g['tong'] = int(START_RE.match(ln).group('n'))
+        group['lines'].append((kind, line))
+        if kind == 'err':
+            m = ERR_RE.match(line)
+            group['err'], group['err_tail'] = int(m.group('k')), f'{m.group("k")}/{m.group("n")} trang chưa OCR{m.group("tail").rstrip()}'
+        elif kind == 'start':
+            group['tong'] = int(START_RE.match(line).group('n'))
         else:
-            g['pages' if loai == 'page' else 'loi'] += 1
+            group['pages' if kind == 'page' else 'loi'] += 1
     return items
 
 
-def _span(ln):
-    cls = classify(ln)
-    return f'<span class="{cls}">{html.escape(ln)}</span>' if cls else html.escape(ln)
+def _span(line):
+    cls = classify(line)
+    return f'<span class="{cls}">{html.escape(line)}</span>' if cls else html.escape(line)
 
 
-def _group_html(g):
-    if not g['done'] and all(loai == 'err' for loai, _ in g['lines']):    # chỉ có dòng ✗ (lọc "Chỉ cảnh báo & lỗi"): dòng thường,
-        return '\n'.join(_span(ln) for _, ln in g['lines'])                # không khối "đang đọc… 0 trang"
-    loi = f' <span class="err">({html.escape(g["err_tail"])})</span>' if g['err'] else ''
-    if g['done']:
-        title = _span(g['done'].strip()) + loi
+def _group_html(group):
+    if not group['done'] and all(kind == 'err' for kind, _ in group['lines']):    # chỉ có dòng ✗ (lọc "Chỉ cảnh báo & lỗi"): dòng thường,
+        return '\n'.join(_span(line) for _, line in group['lines'])                # không khối "đang đọc… 0 trang"
+    err_note = f' <span class="err">({html.escape(group["err_tail"])})</span>' if group['err'] else ''
+    if group['done']:
+        title = _span(group['done'].strip()) + err_note
     else:
-        x = g['pages'] + g['loi']
-        title = (f'<span class="run">• {html.escape(g["ma"])}: đang đọc… {x}' + (f'/{g["tong"]}' if g['tong'] is not None else '')
-                 + ' trang</span>' + (f'<span class="err">, {g["loi"]} trang lỗi</span>' if g['loi'] else '') + loi)
-    body = '\n'.join(f'<span class="page {"err" if loai in ("err", "page_loi") else ""}">{html.escape(ln.strip())}</span>'
-                     for loai, ln in g['lines'])
-    return f'<details data-k="{html.escape(g["ma"], quote=True)}"><summary>{title}</summary>{body}</details>'
+        read_count = group['pages'] + group['loi']
+        title = (f'<span class="run">• {html.escape(group["ma"])}: đang đọc… {read_count}' + (f'/{group["tong"]}' if group['tong'] is not None else '')
+                 + ' trang</span>' + (f'<span class="err">, {group["loi"]} trang lỗi</span>' if group['loi'] else '') + err_note)
+    body = '\n'.join(f'<span class="page {"err" if kind in ("err", "page_loi") else ""}">{html.escape(line.strip())}</span>'
+                     for kind, line in group['lines'])
+    return f'<details data-k="{html.escape(group["ma"], quote=True)}"><summary>{title}</summary>{body}</details>'
 
 
 def nhom_chi_tiet(items):
@@ -171,10 +171,10 @@ def nhom_chi_tiet(items):
     return out
 
 
-def _list_html(g):
-    title = _span(g['dau'].strip()) + f' <span class="dim">({len(g["con"])} mục — bấm ▸ để xem)</span>'
-    body = '\n'.join(f'<span class="page">{html.escape(ln.strip())}</span>' for ln in g['con'])
-    return f'<details data-k="{html.escape("ds:" + g["dau"].strip()[:120], quote=True)}"><summary>{title}</summary>{body}</details>'
+def _list_html(group):
+    title = _span(group['dau'].strip()) + f' <span class="dim">({len(group["con"])} mục — bấm ▸ để xem)</span>'
+    body = '\n'.join(f'<span class="page">{html.escape(line.strip())}</span>' for line in group['con'])
+    return f'<details data-k="{html.escape("ds:" + group["dau"].strip()[:120], quote=True)}"><summary>{title}</summary>{body}</details>'
 
 
 def ten_tai(path, mac_dinh='log.txt'):
@@ -189,8 +189,8 @@ def noi_dung_tai(path, dang_ghi=''):
     chừng → một dòng báo, không vỡ trang. → bytes UTF-8 có BOM để Notepad đọc đúng dấu tiếng Việt."""
     try:
         text = Path(path).read_text(encoding='utf-8', errors='replace') if path else ''
-    except OSError as e:
-        text = f'(không đọc được file log {Path(path).name}: {e.strerror or "lỗi đọc file"})\n'
+    except OSError as err:
+        text = f'(không đọc được file log {Path(path).name}: {err.strerror or "lỗi đọc file"})\n'
     if dang_ghi and dang_ghi.count('\n') + 1 >= text.count('\n'):
         text = dang_ghi + '\n'
     return ('\ufeff' + text.lstrip('\ufeff')).encode('utf-8')
@@ -200,8 +200,8 @@ def render(text, hide_noise=True, gom_ho_so=True):
     """HTML đầy đủ (CSS + khung + JS) để nhúng vào iframe."""
     lines = text.split('\n') if text else ['(chưa có)']
     if hide_noise:
-        lines = [ln for ln in lines if not (classify(ln) == 'dim' and ln.strip())]
+        lines = [line for line in lines if not (classify(line) == 'dim' and line.strip())]
     out = []
-    for kind, val in nhom_chi_tiet(nhom_ho_so(lines) if gom_ho_so else [('line', ln) for ln in lines]):
+    for kind, val in nhom_chi_tiet(nhom_ho_so(lines) if gom_ho_so else [('line', line) for line in lines]):
         out.append(_group_html(val) if kind == 'group' else _list_html(val) if kind == 'list' else _span(val))
     return CSS + '<div id="gtdd-log" class="gtdd-log">' + '\n'.join(out).replace('</details>\n', '</details>') + '</div>' + JS

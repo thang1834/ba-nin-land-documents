@@ -1486,6 +1486,36 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 150 (27/12/2026):
+   `ui/core/so_don.py` + `logview.py` +
+   `so_nen.py`, định danh nội bộ sang tiếng
+   Anh (hằng `_LOCK`/`_CACHE`, hàm
+   `_timestamp`/`_write_json`/`_fingerprint`/
+   `_save`/`_write_images`, biến `temp`/
+   `stamp`/`name`/`key`/`cached`/`entry`/
+   `record`/`count`/`folder`/`kept`/`kind`/
+   `data`/`path`; biến `noise`/`code`/`kind`/
+   `line`/`group`/`err_note`/`read_count`/
+   `err`; hằng `_REASONS`/`_INSTANCE`, hàm
+   `_new_state`/`_schedule`/`_fire`, thuộc
+   tính `_run`/`_snapshot_fn`/`_jobs`, biến
+   `snapshot`/`key`/`state`/`defer`/`code`/
+   `error`/`waiting`/`path`/`time`/`summary`/
+   `suffix`/`name`/`parts`/`err`). Tên file,
+   hàm/hằng/lớp công khai (`TEP`/`DA_LUU`/
+   `DA_XOA`/`TEP_ANH`/`_ID`/`KhongCo`/
+   `nhan_ngay`/`SoDon` và phương thức,
+   `classify`/`ERR_RE`/`START_RE`/
+   `_ma_cua_dong`/`nhom_ho_so`/
+   `nhom_chi_tiet`/`ten_tai`/`noi_dung_tai`/
+   `render`, `GOM_GIAY`/`GIOI_HAN_GIAY`/
+   `TOM_TAT`/`LOG`/`chot`/`_chay_script`/
+   `GhiSoNen`/`bo`/`doc_tom_tat`/
+   `cau_trang_thai`), tham số kwarg, khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_so_nen.py`/`test_log_buoc4_gon.py`/
+   `test_ui_core.py`.
    Đợt 149 (27/12/2026):
    `ui/core/image_viewer.py` +
    `doi_chieu_chu.py` + `tien_trinh.py`, định

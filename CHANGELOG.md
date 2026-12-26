@@ -32,6 +32,25 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   câu lỗi máy chủ và tên người/hồ sơ giữ
   nguyên.
 
+- Tên tiếng Anh đợt 150 (#1045, 27/12/2026): ba mô-đun
+  `ui/core/so_don.py` + `logview.py` + `so_nen.py` — định
+  danh nội bộ sang tiếng Anh (hằng `_LOCK`/`_CACHE`, hàm
+  `_timestamp`/`_write_json`/`_fingerprint`/`_save`/
+  `_write_images`, biến `temp`/`stamp`/`name`/`key`/
+  `cached`/`entry`/`record`/`count`/`folder`/`kept`/
+  `kind`/`data`/`path`; biến `noise`/`code`/`kind`/
+  `line`/`group`/`err_note`/`read_count`/`err`; hằng
+  `_REASONS`/`_INSTANCE`, hàm `_new_state`/`_schedule`/
+  `_fire`, thuộc tính `_run`/`_snapshot_fn`/`_jobs`, biến
+  `snapshot`/`key`/`state`/`defer`/`code`/`error`/
+  `waiting`/`path`/`time`/`summary`/`suffix`/`name`/
+  `parts`/`err`). Tên file, hàm/hằng/lớp công khai
+  (`TEP`/`DA_LUU`/`DA_XOA`/`TEP_ANH`/`_ID`/`SoDon`…,
+  `classify`/`ERR_RE`/`_ma_cua_dong`/`nhom_ho_so`/
+  `render`…, `GOM_GIAY`/`GIOI_HAN_GIAY`/`GhiSoNen`/
+  `cau_trang_thai`…), khóa dict/JSON, thuộc tính/kwarg
+  gọi ra ngoài, câu lỗi và hành vi giữ nguyên.
+
 - i18n đợt 52 (#1046, 26/12/2026): gom
   helper Chạy bước / máy thợ còn sót (ô Tổ
   dân phố + tổ mới Bước 1, câu xác nhận lưu
