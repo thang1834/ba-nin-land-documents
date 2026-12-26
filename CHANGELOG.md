@@ -29,8 +29,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `max-lg`/`max-2xl`), `@media`/`@container` cứng toàn src
   (859px, 1023px, container nd-form 440/520/640px,
   pointer/reduced-motion/print) và `ease-linear` 0 chỗ dùng;
-  sửa kiểm kê cuối khối `@theme` đợt 63 ghi sai 468 thành
-  446 ánh xạ đúng thực tế trên main. #1049 giữ mở, xét tiêu
+  giữ kiểm kê cuối khối `@theme` 468 ánh xạ đúng thực tế trên head đã gộp main. #1049 giữ mở, xét tiêu
   chí đóng ở đợt sau.
 - I18n đợt 68 (#1046, 27/12/2026): gợi ý dài của sáu ô
   số trang Tiến độ + câu địa bàn chưa có kết quả bước
