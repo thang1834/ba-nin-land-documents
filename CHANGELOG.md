@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 66 (#1046, 27/12/2026): nhãn máy chủ còn hiện
+  nguyên văn ở ba màn sang theo ngôn ngữ — trạng thái hồ sơ
+  ở mục Hồ sơ trang Điện thoại (chip Đã chuyển/Đã hủy + câu
+  không chụp thêm, dùng lại khóa chup.tt_*), nút chính hộp
+  Thêm xã / phường Quản trị (Chuyển sang/Đưa lại, thêm 2
+  khóa vi/en; Tạo địa bàn/không nút vẫn Lưu) và tiêu đề cột
+  Tên thôn/Tên TDP bảng Báo cáo ngày (thêm 2 khóa vi/en,
+  trước bản English hiện "thôn name"/"TDP name"). Giá trị
+  gốc máy chủ giữ nguyên, nhãn lạ hiện nguyên văn.
+  #1046 giữ mở.
+
 - I18n đợt 65 (#1046, 27/12/2026): nhãn trạng thái máy chủ còn
   hiện nguyên văn sang theo ngôn ngữ — trạng thái file .dgn ở
   mục Bộ bản đồ Quản trị (Đã đọc/Chưa đọc/Cần đọc lại/Đang

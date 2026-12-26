@@ -23,7 +23,7 @@ import { chu } from '../../ngon-ngu'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import { type DsTt, duongAnhTrang, type HoSoTt, maHien, type TrangTt } from '../tiep_nhan/trung-tam'
 import { anhDeGui } from './cat_anh/gui_anh'
-import { cauDangGui, dongHoSo, khoaAnh, KHOA_THON_CHUP, trangNhom } from './chup'
+import { cauDangGui, dongHoSo, khoaAnh, KHOA_THON_CHUP, nhanTrangThaiHoSo, trangNhom } from './chup'
 import { choGuiLai, docQuaHan, donCho, guiHangDoi, HAN_CHO_MS, type KhoCho, khoCho, type MucCho, themCho } from './hang-doi-gui'
 
 type Loai = 'GCN' | 'GT'
@@ -454,7 +454,7 @@ onBeforeUnmount(() => {
       <div class="flex items-center gap-2">
         <UButton :icon="bieuTuong('arrow_back')" color="neutral" variant="ghost" :aria-label="chu('chup.ve_danh_sach')" :disabled="ban" @click="veDs" />
         <span class="min-w-0 flex-1 truncate text-sm text-[var(--ui-text-muted)]">{{ hs.thon }}</span>
-        <UBadge v-if="['da_chuyen', 'huy'].includes(hs.trang_thai)" :label="hs.ten_trang_thai" color="neutral" variant="subtle" />
+        <UBadge v-if="['da_chuyen', 'huy'].includes(hs.trang_thai)" :label="nhanTrangThaiHoSo(hs)" color="neutral" variant="subtle" />
       </div>
 
       <UCard :ui="{ body: 'p-3 sm:p-3' }">
@@ -515,7 +515,7 @@ onBeforeUnmount(() => {
         <UButton v-if="hs.trang_thai !== 'da_chuyen'" :label="chu('chup.huy_ho_so')" :icon="bieuTuong('delete')" color="error" variant="ghost" size="lg"
                  block :disabled="ban" @click="hoiHuy = true" />
       </div>
-      <p v-else class="text-sm text-[var(--ui-text-muted)]">{{ chu('chup.ho_so_khong_chup_them', { trang_thai: hs.ten_trang_thai.toLowerCase() }) }}</p>
+      <p v-else class="text-sm text-[var(--ui-text-muted)]">{{ chu('chup.ho_so_khong_chup_them', { trang_thai: nhanTrangThaiHoSo(hs).toLowerCase() }) }}</p>
     </template>
 
     <UModal v-model:open="hoiHuy" :title="chu('chup.huy_ho_so_nay')" :ui="{ content: 'max-w-sm' }">

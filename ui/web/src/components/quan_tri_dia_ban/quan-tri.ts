@@ -39,6 +39,15 @@ export function mucTu(q: unknown): MaMuc {
   return MUC.find(m => m.ma === q)?.ma ?? 'tong_quan'
 }
 
+/** Nhãn nút chính hộp Thêm xã / phường theo chữ máy chủ trả (#1046 đợt 66): 'Chuyển sang' / 'Đưa lại' qua khóa tdb.nut_*,
+ *  'Tạo địa bàn' (chữ cũ) và không có nút → 'Lưu'; chữ lạ giữ nguyên chữ máy chủ. */
+export function nhanNutThemDiaBan(nut?: string): string {
+  if (!nut || nut === 'Tạo địa bàn') return chu('tdb.luu')
+  if (nut === 'Chuyển sang') return chu('tdb.nut_chuyen_sang')
+  if (nut === 'Đưa lại') return chu('tdb.nut_dua_lai')
+  return nut
+}
+
 /** Đường dẫn của một mục (13/11/2026, người dùng: "lẽ ra phải kiểu /quan_tri/tinh chứ"): Tổng quan là /quan_tri, mục khác /quan_tri/<mục>. */
 export function duongMuc(m: MaMuc): string {
   return m === 'tong_quan' ? '/quan_tri' : `/quan_tri/${m}`

@@ -52,6 +52,13 @@ const cauKhaiThon = () => !trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tr
 
 const loiTt = ref('')
 const tt = ref<TrangThaiTrang | null>(null)
+/** Tiêu đề cột tên thôn / TDP theo chữ máy chủ trả (#1046 đợt 66): 'Thôn' / 'TDP' / 'Thôn / TDP' qua khóa bcn.ten_*,
+ *  chữ lạ ghép như cũ. */
+const tenCotThon = computed(() => {
+  const c = tt.value?.chu_thon ?? ''
+  return c === 'Thôn / TDP' ? chu('bcn.ten_thon_tdp') : c === 'Thôn' ? chu('bcn.ten_thon_only')
+    : c === 'TDP' ? chu('bcn.ten_tdp_only') : chu('bcn.ten_thon', { thon: c })
+})
 const vuaTao = ref('')
 const loiTao = ref('')
 const loiTaoQuyen = ref(false)                           // người chỉ xem mở tab khi chưa có file — câu vàng, không đỏ
@@ -293,7 +300,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
                 <thead>
                   <tr>
                     <th rowspan="3" class="w-10">{{ chu('bang.stt') }}</th>
-                    <th rowspan="3" class="trai">{{ tt.chu_thon === 'Thôn / TDP' ? chu('bcn.ten_thon_tdp') : chu('bcn.ten_thon', { thon: tt.chu_thon === 'Thôn' ? 'thôn' : tt.chu_thon }) }}</th>
+                    <th rowspan="3" class="trai">{{ tenCotThon }}</th>
                     <th rowspan="3">{{ chu('bcn.phan_khai') }}<br>2026</th>
                     <th rowspan="3">{{ chu('bcn.phan_khai') }}<br>2027</th>
                     <th rowspan="3">{{ chu('bcn.tong_phan_khai') }}<br>2026–2027</th>
