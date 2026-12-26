@@ -1722,7 +1722,7 @@ describe('phần lưới fr + chiều cao dòng theo token (#1049 đợt 33)', (
       'phan-1': 15, // 20 − 15 lượt lưới đợt 40 + 6 định nghĩa token lưới + 4 token lưới đợt 48 'phan-1-4': 2, 'phan-2': 1, 'phan-2-8': 1,
       'phan-3': 1, 'phan-5': 1,
       'dong-1-15': 1, 'dong-1-2': 11, 'dong-1-3': 3, 'dong-1-35': 5,
-      'dong-1-4': 1, 'dong-1-5': 1, 'dong-1-6': 1, 'dong-1-7': 1,
+      'dong-1-4': 1, 'dong-1-5': 2, 'dong-1-6': 1, 'dong-1-7': 1, // +1 @theme đợt 52
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
@@ -2508,5 +2508,96 @@ describe('thang bóng + animate-pulse + blur Tailwind qua token (#1049 đợt 51
     // shadow-lg/xs/sm, animate-pulse, backdrop-blur-xs/sm là lớp nội
     // bộ Nuxt UI nên ánh xạ @theme ở trên là đủ.
     expect([...dung].sort()).toEqual(['animate-spin', 'shadow-md'])
+  })
+})
+
+// Thang chữ còn lại (#1049 đợt 52): text-4xl…9xl, đậm
+// thin/extralight/light/extrabold/black, tracking
+// tighter/normal/wide/wider/widest, leading
+// none/snug/normal/relaxed/loose ánh xạ @theme sang token
+// --gtdd-co-chu-*/--gtdd-dam-*/--gtdd-gian-chu-*/--gtdd-dong-*,
+// giữ nguyên tên lớp; lớp nội bộ Nuxt UI dùng text-4xl/5xl/7xl.
+describe('thang chữ Tailwind còn lại qua token (#1049 đợt 52)', () => {
+  it('token chữ/đậm/giãn/dòng khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const coChu: Record<string, [string, string]> = {
+      '4xl': ['--gtdd-co-chu-2-25-rem', '2.25rem'],
+      '5xl': ['--gtdd-co-chu-3-rem', '3rem'],
+      '6xl': ['--gtdd-co-chu-3-75-rem', '3.75rem'],
+      '7xl': ['--gtdd-co-chu-4-5-rem', '4.5rem'],
+      '8xl': ['--gtdd-co-chu-6-rem', '6rem'],
+      '9xl': ['--gtdd-co-chu-8-rem', '8rem'],
+    }
+    for (const [co, [ten, giaTri]] of Object.entries(coChu)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--text-${co}: var(${ten});`)
+    }
+    expect(mainCss).toContain('--gtdd-khoang-2-5-rem: 2.5rem;')
+    expect(mainCss).toContain(
+      '--text-4xl--line-height: var(--gtdd-khoang-2-5-rem);')
+    expect(mainCss).toContain('--gtdd-dong-1: 1;')
+    expect(mainCss.split('--gtdd-dong-1:').length - 1).toBe(1)
+    for (const co of ['5xl', '6xl', '7xl', '8xl', '9xl'])
+      expect(mainCss).toContain(`--text-${co}--line-height: var(--gtdd-dong-1);`)
+    const dam: Record<string, number> = {
+      thin: 100, extralight: 200, light: 300, extrabold: 800, black: 900,
+    }
+    for (const [ten, giaTri] of Object.entries(dam)) {
+      expect(mainCss).toContain(`--gtdd-dam-${giaTri}: ${giaTri};`)
+      expect(mainCss.split(`--gtdd-dam-${giaTri}:`).length - 1).toBe(1)
+      expect(mainCss).toContain(`--font-weight-${ten}: var(--gtdd-dam-${giaTri});`)
+    }
+    const gian: Record<string, [string, string]> = {
+      tighter: ['--gtdd-gian-chu-chat-nhat', '-0.05em'],
+      normal: ['--gtdd-gian-chu-thuong', '0em'],
+      wide: ['--gtdd-gian-chu-rong', '0.025em'],
+      wider: ['--gtdd-gian-chu-rong-hon', '0.05em'],
+      widest: ['--gtdd-gian-chu-rong-nhat', '0.1em'],
+    }
+    for (const [ten, [token, giaTri]] of Object.entries(gian)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--tracking-${ten}: var(${token});`)
+    }
+    const dong: Record<string, [string, string]> = {
+      none: ['--gtdd-dong-1', '1'],
+      snug: ['--gtdd-dong-1-375', '1.375'],
+      normal: ['--gtdd-dong-1-5', '1.5'],
+      relaxed: ['--gtdd-dong-1-625', '1.625'],
+      loose: ['--gtdd-dong-2', '2'],
+    }
+    for (const [ten, [token, giaTri]] of Object.entries(dong)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss).toContain(`--leading-${ten}: var(${token});`)
+    }
+  })
+
+  it('toàn src chỉ dùng thang chữ thuộc phần đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:text-(?:xs|sm|base|lg|xl|[2-9]xl)|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black)|tracking-(?:tighter|tight|normal|wide|wider|widest)|leading-(?:none|tight|snug|normal|relaxed|loose))\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chỉ dùng thang đã ánh xạ từ đợt 41/46;
+    // text-4xl/5xl/7xl là lớp nội bộ Nuxt UI nên ánh xạ @theme
+    // ở trên là đủ.
+    expect([...dung].sort()).toEqual([
+      'font-medium', 'font-normal', 'font-semibold', 'leading-tight',
+      'text-2xl', 'text-3xl', 'text-base', 'text-lg', 'text-sm',
+      'text-xl', 'text-xs', 'tracking-tight',
+    ])
   })
 })
