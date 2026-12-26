@@ -1635,3 +1635,45 @@ describe('độ đậm chữ theo token (#1049 đợt 31)', () => {
     }
   })
 })
+
+describe('góc/tỉ lệ/nét + hex in bản đồ theo token (#1049 đợt 32)', () => {
+  it('token đợt 32 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-goc-90': '90deg', '--gtdd-ti-le-anh': '3 / 4',
+      '--gtdd-ti-le-ky': '3 / 1', '--gtdd-net-bieu-tuong': '2',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('CSS ngoài main.css không còn hex trắng/đen, src không còn góc/tỉ lệ/nét literal', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/\b90deg\b/)
+    expect(sach).not.toMatch(/aspect-ratio:\s*\d/)
+    expect(sach).not.toMatch(/stroke-width:\s*\d/)
+    const css = tep.filter(f => f.endsWith('.css') && !f.endsWith('assets/main.css'))
+      .map(f => doc('src', ...f.split('/'))).join('\n')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).not.toMatch(/#fff\b|#000\b/)
+    // Lượt dùng token đợt 32: goc-90×2, ti-le-anh×1, ti-le-ky×1, net-bieu-tuong×4;
+    // in bản đồ qua token sẵn nen-giay/den (tổng toàn src 8/6).
+    const choDung: Record<string, number> = {
+      'goc-90': 2, 'ti-le-anh': 1, 'ti-le-ky': 1, 'net-bieu-tuong': 4,
+      'nen-giay': 8, 'den': 6,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
