@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 49 (#1046, 26/12/2026): trang
+  Rà soát OCR chính (`pages/ra_soat_ocr.vue`:
+  hàng ô chọn Phiên/Bảng/Hồ sơ/Dòng, bộ lọc,
+  nút Xóa/Chia-Gộp/Báo cáo/Lịch sử/Đọc lại/
+  đổi chế độ, khung rỗng, thông báo sửa/xóa/
+  lưu/thêm dòng) sang 64 khóa `rs.*` vi/en
+  + nhóm phím Bản đồ và câu chưa chọn địa bàn
+  (`bdo.nhom_phim`/`bdo.chua_chon_dia_ban`);
+  trạng thái dòng, giá trị lọc `(tất cả)` và
+  câu máy chủ giữ nguyên.
+
 - Tên tiếng Anh đợt 142 (#1045, 26/12/2026): gom ba mô-đun nhỏ
   `scripts/may_chu/mang.py` + `lam_ro.py` + `nan.py` — định danh
   nội bộ sang tiếng Anh (alias `CARD`, hằng `JPEG_QUALITY`,

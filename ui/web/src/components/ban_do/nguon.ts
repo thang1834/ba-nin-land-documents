@@ -9,6 +9,7 @@ import type { CanQuyChu } from './TheCanQuyChu.vue'
 import type { DuLieuTo, KetQuaTimChu, ToTatCa } from '../chung/ban-do/ban-do-leaflet'
 import type { DichQuyChu, KetQuaLuu, The } from '../chung/ban-do/tu-luu-quy-chu'
 import type { TongQuan } from './tong-quan'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 export type MotTo = Omit<DuLieuTo, 'ds_to'> & { loi?: string[]; canh_bao?: string[] }
 export type ToTatCaVe = ToTatCa & { loi?: string[] }
@@ -30,13 +31,13 @@ export interface NguonBanDo {
 }
 
 // ------------------------------------------------------------------------------------------------ máy chủ trung tâm
-export const CAU_CHUA_CHON_DIA_BAN = 'Chưa chọn địa bàn trên máy chủ trung tâm.'
+export const CAU_CHUA_CHON_DIA_BAN: KhoaChu = 'bdo.chua_chon_dia_ban'
 
 /** diaBanId(): địa bàn trên máy chủ; tdp(): Thôn / TDP đang chọn ở ô của trang ('' = cả xã) — gửi kèm mọi lượt đọc / lưu theo TDP. */
 export function taoNguonTrungTam(diaBanId: () => number | null, tdp: () => string = () => ''): NguonBanDo {
   const goc = () => {
     const id = diaBanId()
-    if (id === null) throw new LoiApi(404, 'chua_chon_dia_ban', CAU_CHUA_CHON_DIA_BAN)
+    if (id === null) throw new LoiApi(404, 'chua_chon_dia_ban', chu(CAU_CHUA_CHON_DIA_BAN))
     return `/api/v1/dia-ban/${id}/ban-do`
   }
   const theoTdp = (tham: Tham = {}) => (tdp() ? { ...tham, tdp: tdp() } : tham)
