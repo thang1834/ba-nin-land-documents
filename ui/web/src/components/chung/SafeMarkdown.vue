@@ -26,7 +26,7 @@ function bam(e: MouseEvent) {
 </template>
 
 <style scoped>
-.gtdd-markdown { line-height: 1.6; overflow-wrap: anywhere; }
+.gtdd-markdown { line-height: var(--gtdd-dong-1-6); overflow-wrap: anywhere; }
 .gtdd-markdown :deep(h2) { font-size: var(--gtdd-co-chu-1-25-rem); font-weight: var(--gtdd-dam-600); margin: var(--gtdd-khoang-1-2-em) 0 var(--gtdd-khoang-0-5-em); }
 .gtdd-markdown :deep(h3) { font-size: var(--gtdd-co-chu-1-1-rem); font-weight: var(--gtdd-dam-600); margin: var(--gtdd-khoang-1-em) 0 var(--gtdd-khoang-0-4-em); }
 .gtdd-markdown :deep(h4) { font-weight: var(--gtdd-dam-600); margin: var(--gtdd-khoang-0-8-em) 0 var(--gtdd-khoang-0-3-em); }

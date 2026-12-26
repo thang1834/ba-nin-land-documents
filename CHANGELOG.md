@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 33 (#1049, 26/12/2026): phần lưới
+  `fr` còn lại (26 lượt: CSS, arbitrary
+  Tailwind, chuỗi lưới động FormDong) sang
+  thang `--gtdd-phan-*` và `line-height`
+  không đơn vị (19 lượt) sang thang
+  `--gtdd-dong-*` đúng giá trị cũ. `fr` tính
+  từ dữ liệu giữ nguyên. Không đổi hình/API.
 - Token đợt 32 (#1049, 26/12/2026): hex trắng/đen
   phần in bản đồ (8 lượt) sang token sẵn
   `--gtdd-nen-giay`/`--gtdd-den`; góc 90deg (2),
