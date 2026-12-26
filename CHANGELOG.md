@@ -31,6 +31,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   trị NONE/DIA_BAN và giá trị cột sổ giữ
   nguyên, chỉ nhãn hiện theo ngôn ngữ.
 
+- Sửa sót đổi tên `_tu_dong` → `_row_values` (#1045,
+  26/12/2026): đợt 133 đổi tên hàm trong
+  `trung_tam/theo_doi.py` nhưng còn sót hai chỗ gọi
+  `TRACKING._tu_dong(...)` trong `trung_tam/xoa_ho_so.py`
+  (xóa hồ sơ sẽ lỗi `AttributeError` khi đụng dòng sổ
+  theo dõi) và năm chỗ trong test gieo dữ liệu
+  (`test_cua_rust_ban_giao_kiem_trung.py`,
+  `test_cua_rust_tim.py`, `test_kiem_trung.py`,
+  `test_so_nen_thang.py`, `test_tim.py`); nay đổi hết
+  sang `_row_values`, hành vi giữ nguyên.
 - Tên tiếng Anh đợt 148 (#1045, 26/12/2026): ba mô-đun
   `ui/core/don_chu.py` + `the_pdf.py` + `images.py` — định
   danh nội bộ sang tiếng Anh (hằng `OWNER_SHEETS`/
