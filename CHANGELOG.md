@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 48 (#1049, 27/12/2026): lưới cột Tailwind còn lại
+  `grid-cols-1/2/3/4/5/6/10` ánh xạ `@theme` sang token
+  `--gtdd-luoi-*` (1/2/3 có từ đợt 40, khai thêm 4/5/6/10 cùng mẫu
+  `repeat(N, minmax(0, 1fr))`), giữ nguyên tên lớp, không đổi giao
+  diện/API; `col-span`/`row-span`/`flex-1`/`shrink-0` không có thang
+  `@theme` trong Tailwind 4 nên giữ nguyên lớp cấu trúc. Test
+  `ui-token` khoá ánh xạ + kiểm kê `grid-cols-*` toàn src. #1049 giữ mở.
 - Token đợt 47 (#1049, 27/12/2026): mặc định Tailwind còn lại
   `rounded-full`/`rounded-none`, `animate-spin`, `ease-out` ánh xạ
   `@theme` sang token `--gtdd-bo-goc-day`/`-bo-goc-0`/`-quay`/`-di-ra`
