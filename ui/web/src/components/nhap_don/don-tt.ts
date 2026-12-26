@@ -7,6 +7,7 @@
 import { LoiApi } from '../../api/client'
 import { CHI_TRONG_APP } from '../../api/web'
 import { MAT_KET_NOI, trungTam } from '../../api/trung-tam'
+import { chu } from '../../ngon-ngu'
 import type { Goi, PhienDon } from './don'
 
 export type LoaiAnh = 'truoc' | 'sau' | 'chu_ky'
@@ -48,7 +49,7 @@ export const MOI_NGUOI = 'moi_nguoi'
 export interface NguoiLam { id: number; ten: string; so: number }
 /** Mục của ô Người làm: Mọi người rồi từng người kèm số đơn của ngày. */
 export function luaChonNguoiLam(ds: readonly NguoiLam[] | undefined): { label: string; value: string }[] {
-  return [{ label: 'Mọi người', value: MOI_NGUOI }, ...(ds ?? []).map(n => ({ label: `${n.ten} (${n.so})`, value: String(n.id) }))]
+  return [{ label: chu('ndt.moi_nguoi'), value: MOI_NGUOI }, ...(ds ?? []).map(n => ({ label: `${n.ten} (${n.so})`, value: String(n.id) }))]
 }
 /** Tham số `nguoi` của các tuyến đơn (danh sách, tìm, in, chuyển): id người đang lọc; xem mọi người → undefined (không gửi). */
 export const thamNguoiLam = (chon: string): string | undefined => (chon === MOI_NGUOI ? undefined : chon)
@@ -59,8 +60,7 @@ export function duongInNgay(diaBan: number, ngay: string, chon: string): string 
 }
 /** Câu rê chuột của nút In cả ngày: biết đang in đơn của ai. */
 export function cauInNgay(xemTatCa: boolean, tenNguoi: string): string {
-  const duoi = 'một PDF in hai mặt: đơn rồi CCCD từng đơn'
-  return xemTatCa ? `In cả ngày — đơn của ${tenNguoi || 'mọi người'}, ${duoi}` : `In cả ngày — ${duoi}`
+  return xemTatCa ? chu('ndt.in_ngay_cau', { ten: tenNguoi || chu('ndt.moi_nguoi').toLowerCase() }) : chu('ndt.in_ngay_cau2')
 }
 
 /** Đơn này nạp được vào form để sửa không (bản web, 17/11/2026): còn `da_luu` (chưa chuyển vào OCR, chưa hủy). Đơn điện thoại gửi
@@ -70,9 +70,9 @@ export const suaDuocDon = (d: Pick<DonTt, 'trang_thai' | 'nguon'>, web: boolean)
 /** Dòng cuối của câu rê chuột trên một đơn: bấm thì được gì. */
 export function cauBamDon(d: Pick<DonTt, 'trang_thai' | 'nguon' | 'tep'>, web: boolean): string {
   if (suaDuocDon(d, web)) {
-    return (d.nguon === 'dien_thoai' ? 'Đơn điện thoại gửi. ' : '') + 'Bấm để nạp vào form và sửa; chuột phải: xem PDF đơn, CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn'
+    return (d.nguon === 'dien_thoai' ? chu('ndt.don_dt_gui') : '') + chu('ndt.bam_sua')
   }
-  return (d.tep.don ? 'Bấm để xem PDF đơn; chuột phải: CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn' : 'Chưa có PDF đơn')
+  return (d.tep.don ? chu('ndt.bam_xem') : chu('ndt.chua_pdf'))
 }
 /** Đơn đã lưu trên máy chủ đang sửa (bản web, 17/11/2026): lưu lại đúng đơn đó — ma_khach của nó, phien_ban đã đọc lúc nạp. */
 export interface DonSuaTt { ma_khach?: string; phien_ban?: number }
