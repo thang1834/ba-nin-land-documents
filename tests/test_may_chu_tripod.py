@@ -9,7 +9,7 @@ from may_chu import tripod as TP
 def test_san_sang_theo_luot_cho_lenh():
     """Sẵn sàng = đang giữ một lượt chờ lệnh, hoặc vừa hỏi trong SONG giây; quá hạn thì máy tính không ra lệnh được."""
     gio = {'v': 1000.0}
-    tp = TP.Tripod(dong_ho=lambda: gio['v'])
+    tp = TP.Tripod(clock=lambda: gio['v'])
     assert tp.bat({'id': 'a', 'ten': 'A'}, {'rong': 'x', 'cao': -5, 'kieu': 'la'}) == ''
     assert tp.san_sang() and tp.thong_so == {'rong': 0, 'cao': 0, 'kieu': 'khung'}  # thông số lạ không làm hỏng
     gio['v'] += TP.SONG + 1
