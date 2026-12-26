@@ -50,7 +50,8 @@
 // lát trang Sổ theo dõi (khóa std.*, pages/so_theo_doi.vue).
 // lát trang Tiến độ (khóa td.*, pages/tien_do.vue) + câu khai địa bàn dùng chung (khóa chung.khai_*, api/trang-thai.ts);
 // lát tab Báo cáo ngày Tiến độ (khóa bcn.*, components/tien_do/BaoCaoNgay.vue);
-// lát cột đơn đã lưu máy chủ Nhập đơn (khóa ndt.*, DonTrungTam.vue + don-tt.ts/da-luu.ts).
+// lát cột đơn đã lưu máy chủ Nhập đơn (khóa ndt.*, DonTrungTam.vue + don-tt.ts/da-luu.ts);
+// lát trang Tiếp nhận: khung chấm ảnh + Lịch sử hồ sơ (khóa tn.*, tiep_nhan.vue + ChamAnh.vue/LichSuHoSo.vue + cham-anh.ts/lich-su-ho-so.ts).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -2205,6 +2206,39 @@ const CHU_VI = {
   'ndt.xuat_pdf': 'Xuất PDF',
   'ndt.pdf_don': 'PDF đơn',
   'ndt.pdf_cccd': 'PDF CCCD',
+  'tn.dang_doc_dia_ban': 'Đang đọc địa bàn…',
+  'tn.loi_doc_dia_ban': 'Không đọc được địa bàn — thử lại.',
+  'tn.doc_ma_vung': 'Đọc mã trong vùng',
+  'tn.nan_phang': 'Nắn phẳng',
+  'tn.goi_y_goc_doi': 'Bấm góc đối diện của khung.',
+  'tn.goi_y_doc': 'Bấm Đọc mã trong vùng — hoặc kéo khung khác.',
+  'tn.goi_y_keo': 'Kéo một khung bao quanh số phát hành (hoặc bấm hai góc của khung).',
+  'tn.goi_y_goc': 'Bấm góc {goc} của tờ giấy ({so}/4).',
+  'tn.goi_y_keo_goc': 'Kéo các góc cho khớp mép giấy rồi bấm Nắn phẳng.',
+  'tn.goc_trai_tren': 'trái trên',
+  'tn.goc_phai_tren': 'phải trên',
+  'tn.goc_phai_duoi': 'phải dưới',
+  'tn.goc_trai_duoi': 'trái dưới',
+  'tn.anh_trang': 'Ảnh trang',
+  'tn.goc_aria': 'Góc {goc} — kéo để chỉnh',
+  'tn.huy_esc': 'Hủy (Esc)',
+  'tn.huy': 'Hủy',
+  'tn.cham_lai': 'Chấm lại',
+  'tn.loi_bam_goc': 'Bấm góc {goc} của tờ giấy.',
+  'tn.loi_thu_tu': 'Các góc chưa đúng thứ tự trái trên, phải trên, phải dưới, trái dưới — kéo lại hoặc bấm Chấm lại.',
+  'tn.loi_qua_nho': 'Vùng chọn quá nhỏ — chấm đúng 4 góc tờ giấy.',
+  'tn.loi_doc_lich_su': 'Không đọc được lịch sử — thử lại.',
+  'tn.hoan_tac_hoi_tieu': 'Hoàn tác?',
+  'tn.hoan_tac': 'Hoàn tác',
+  'tn.da_hoan_tac_cau': 'Đã hoàn tác: {ten}',
+  'tn.lich_su_ho_so': 'Lịch sử hồ sơ',
+  'tn.hoan_tac_tooltip': 'Hoàn tác: {ten}',
+  'tn.dang_doc_lich_su': 'Đang đọc lịch sử',
+  'tn.da_hoan_tac': 'Đã hoàn tác',
+  'tn.chua_lich_su': 'Chưa có lịch sử',
+  'tn.may_chu': 'Máy chủ',
+  'tn.khong_ro': 'Không rõ',
+  'tn.cau_hoi_hoan_tac': 'Hoàn tác "{ten}"? Hồ sơ trở về đúng như trước thao tác đó.',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -4295,6 +4329,39 @@ const CHU_EN: Record<KhoaChu, string> = {
   'ndt.xuat_pdf': 'Export PDF',
   'ndt.pdf_don': 'Form PDF',
   'ndt.pdf_cccd': 'ID card PDF',
+  'tn.dang_doc_dia_ban': 'Loading locality…',
+  'tn.loi_doc_dia_ban': 'Could not load the locality — try again.',
+  'tn.doc_ma_vung': 'Read code in area',
+  'tn.nan_phang': 'Flatten',
+  'tn.goi_y_goc_doi': 'Click the opposite corner of the box.',
+  'tn.goi_y_doc': 'Click Read code in area — or drag another box.',
+  'tn.goi_y_keo': 'Drag a box around the serial number (or click two corners of the box).',
+  'tn.goi_y_goc': 'Click the {goc} corner of the page ({so}/4).',
+  'tn.goi_y_keo_goc': 'Drag the corners to match the page edges, then click Flatten.',
+  'tn.goc_trai_tren': 'top-left',
+  'tn.goc_phai_tren': 'top-right',
+  'tn.goc_phai_duoi': 'bottom-right',
+  'tn.goc_trai_duoi': 'bottom-left',
+  'tn.anh_trang': 'Page image',
+  'tn.goc_aria': 'Corner {goc} — drag to adjust',
+  'tn.huy_esc': 'Cancel (Esc)',
+  'tn.huy': 'Cancel',
+  'tn.cham_lai': 'Mark again',
+  'tn.loi_bam_goc': 'Click the {goc} corner of the page.',
+  'tn.loi_thu_tu': 'Corners are not in top-left, top-right, bottom-right, bottom-left order — drag them again or click Mark again.',
+  'tn.loi_qua_nho': 'Selected area is too small — mark the 4 page corners.',
+  'tn.loi_doc_lich_su': 'Could not load history — try again.',
+  'tn.hoan_tac_hoi_tieu': 'Undo?',
+  'tn.hoan_tac': 'Undo',
+  'tn.da_hoan_tac_cau': 'Undone: {ten}',
+  'tn.lich_su_ho_so': 'Record history',
+  'tn.hoan_tac_tooltip': 'Undo: {ten}',
+  'tn.dang_doc_lich_su': 'Loading history',
+  'tn.da_hoan_tac': 'Undone',
+  'tn.chua_lich_su': 'No history yet',
+  'tn.may_chu': 'Server',
+  'tn.khong_ro': 'Unknown',
+  'tn.cau_hoi_hoan_tac': 'Undo "{ten}"? The record returns to exactly how it was before that action.',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
