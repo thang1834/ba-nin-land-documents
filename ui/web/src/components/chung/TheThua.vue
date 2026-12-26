@@ -11,6 +11,7 @@ import { thongBao } from '../../api/thong-bao'
 import { chuTrenMau } from './mau-chip'
 import { LoiApi } from '../../api/client'
 import { chu as chuNN } from '../../ngon-ngu'
+import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
 // chiXem: không có tab Quy chủ (máy chủ trung tâm, người chỉ có quyền xem địa bàn)
@@ -116,7 +117,7 @@ async function doiDon(o: 'trang_thai' | 'in_lai', v: string) {
   await luuDon()
   if (!loiLuu.value) void tuDongBoDrive()
 }
-const chipDon = computed(() => the.value?.don?.trang_thai || chu(props.p?.trang_thai_don))
+const chipDon = computed(() => nhanTrangThaiDon(the.value?.don?.trang_thai || chu(props.p?.trang_thai_don)))
 // Quy chủ lưu xong cũng đồng bộ sheet như Tiến độ đơn: Tên chủ DB đẩy sang cột Thông tin chủ sheet nguồn.
 async function luu() {
   await luuQuyChuGoc()
@@ -292,7 +293,7 @@ async function chuyenHangLoat() {
     <template v-else>
       <div class="flex items-center justify-between gap-2">
         <h4 class="text-lg font-semibold">{{ chuNN('tt.to_thua', { to: p.to, so: p.so_thua !== '' ? p.so_thua : chuNN('tt.khong_so_ngoac') }) }}
-          <span class="tt-chip" :style="{ background: p.mau, color: chuTrenMau(p.mau) }">{{ p.trang_thai }}</span>
+          <span class="tt-chip" :style="{ background: p.mau, color: chuTrenMau(p.mau) }">{{ nhanTrangThaiThua(p.trang_thai) }}</span>
           <span v-if="chipDon" class="tt-chip tt-chip-don">{{ chuNN('tt.don_chip', { trang_thai: chipDon }) }}</span></h4>
         <UTooltip :text="chuNN('tt.mo_google_maps')">
           <UButton :to="googleMaps(p)" target="_blank" :icon="bieuTuong('location_on')" color="neutral" variant="ghost" :aria-label="chuNN('tt.mo_google_maps')" />
@@ -419,7 +420,7 @@ async function chuyenHangLoat() {
                 <div v-for="d in dsChu" :key="d.ma" class="tt-dong tt-dong-chon">
                   <UCheckbox :model-value="chonChu.has(d.ma)" :aria-label="chuNN('tt.chon_thua', { ma: d.ma })"
                              @update:model-value="(v: unknown) => tichChu(d.ma, v === true)" />
-                  <span class="flex-1">{{ d.ma }}</span><b>{{ d.trang_thai_don || chuNN('tt.chua_danh_dau_ngan') }}{{ d.in_lai ? ' · ' + d.in_lai : '' }}</b>
+                  <span class="flex-1">{{ d.ma }}</span><b>{{ d.trang_thai_don ? nhanTrangThaiDon(d.trang_thai_don) : chuNN('tt.chua_danh_dau_ngan') }}{{ d.in_lai ? ' · ' + nhanInLai(d.in_lai) : '' }}</b>
                 </div>
               </div>
             </template>

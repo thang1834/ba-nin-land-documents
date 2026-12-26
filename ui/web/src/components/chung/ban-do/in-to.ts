@@ -146,7 +146,7 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
   chuB.setAttribute('font-size', '9')
   chuB.setAttribute('font-weight', '700')
   chuB.setAttribute('fill', MAU_DEN)
-  chuB.textContent = 'B'
+  chuB.textContent = chu('bdo.chu_bac')
   svg.append(mui, chuB)
   bac.append(svg)
   kh.append(thuoc, bac)
