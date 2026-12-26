@@ -30,6 +30,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_khong_dau`/`_co_ten`/`_bao_cao`/`_json` (nơi khác/test gọi trực
   tiếp), tham số kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra
   ngoài, chuỗi tiếng Việt và hành vi giữ nguyên.
+- Token đợt 60 (#1049, 27/12/2026): bảng màu xám còn lại —
+  `slate/gray/zinc/stone` đủ bậc 50–950 ánh xạ `@theme` sang
+  token `--gtdd-da-phien-*`/`--gtdd-xam-tro-*`/`--gtdd-kem-*`/
+  `--gtdd-da-*` (giá trị oklch chép nguyên mặc định
+  Tailwind 4), giữ nguyên tên lớp, không đổi giao diện/API;
+  bảng màu còn lại (taupe/mauve/mist/olive) để đợt sau.
+  Test `ui-token` khoá ánh xạ + kiểm kê lớp màu xám toàn src.
+  #1049 giữ mở.
 - Token đợt 59 (#1049, 27/12/2026): bảng màu tím/hồng còn lại —
   `indigo/purple/fuchsia/pink` đủ bậc 50–950 ánh xạ `@theme` sang
   token `--gtdd-xanh-tim-*`/`--gtdd-tia-*`/`--gtdd-van-anh-*`/
