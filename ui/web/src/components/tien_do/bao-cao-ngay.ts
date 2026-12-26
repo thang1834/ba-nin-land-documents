@@ -4,7 +4,7 @@
 // dòng mã 'ngoai' của bảng thôn = thửa trên hồ sơ chưa khớp danh sách phân khai (không có Tổng phải làm / Còn lại), ở bảng Tổng hợp tách
 // thành khối riêng `ngoai`.
 import type { Cot } from '../chung/bang'
-import { chu as chuNN, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
+import { chu as chuNN, dinhDangSo, ngonNgu, type KhoaChu } from '../../ngon-ngu'
 
 export interface Dong {
   ma: string; nhan: string; tong: number; thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number
@@ -79,6 +79,68 @@ const KHOA_COT_PHU: Record<string, KhoaChu> = {
 }
 export const nhanCotBangPhu = (cot: Cot[]): Cot[] =>
   cot.map(c => (KHOA_COT_PHU[c.nhan] ? { ...c, nhan: chuNN(KHOA_COT_PHU[c.nhan]!) } : c))
+
+// Giá trị dòng ba bảng phụ (#1046 đợt 73): nhãn + giải thích bảng Lưu ý (nhom_luu_y + LY_DO_CHUA_KHOP phía máy
+// chủ) và "(chưa khai)"/"(cả địa bàn)" hai bảng kia. Tên thôn, danh sách tờ và số giữ nguyên cách ghi máy chủ;
+// nhãn/câu lạ hiện nguyên văn, giá trị gốc không đổi, chỉ chữ hiện.
+const KHOA_DONG_PHU: Record<string, KhoaChu> = {
+  '(chưa khai)': 'bcn.chua_khai', '(cả địa bàn)': 'bcn.ca_dia_ban',
+}
+const KHOA_LUU_Y: Record<string, KhoaChu> = {
+  'Thửa ở tờ chưa gán thôn': 'bcn.luu_y_chua_gan',
+  'Thửa ở tờ chung của nhiều thôn': 'bcn.luu_y_chung',
+  'Thửa trên hồ sơ chưa khớp danh sách phân khai': 'bcn.luu_y_chua_khop',
+  'Chưa có tờ / thửa bản đồ địa chính': 'bcn.luu_y_thieu',
+  'Số thửa không có trên tờ đó của danh sách': 'bcn.luu_y_lech_thua',
+  'Tờ không có trong danh sách': 'bcn.luu_y_lech_to',
+  'Trùng thửa của danh sách nhưng ở tờ của thôn khác': 'bcn.luu_y_thon_khac',
+  'Thửa trên đơn ghi số tờ theo xã cũ — đã quy đổi': 'bcn.luu_y_quy_doi_don',
+  'Thửa trên hồ sơ không xác định được thôn': 'bcn.luu_y_khong_thon',
+  'Thôn chưa có số liệu': 'bcn.luu_y_thon_chua_so',
+  'Không có lưu ý': 'bcn.luu_y_khong_co',
+  'Hồ sơ đã thu nhưng thửa chưa khớp được với danh sách phân loại Bước 1 — chưa chắc nằm ngoài phân khai, xem ba lý do bên dưới. Tính riêng ở dòng / khối Chưa khớp danh sách phân khai, không tính vào Còn phải làm.': 'bcn.giai_thich_chua_khop',
+  'Ô tờ / thửa bản đồ địa chính của dòng rà soát còn trống (hồ sơ GCN: cột V, W; đơn: cột T, U) nên chưa có gì để so với danh sách — điền ở trang Rà soát OCR rồi cập nhật lại.': 'bcn.giai_thich_thieu',
+  'Tờ có trong danh sách phân loại nhưng số thửa thì không — thường do số thửa ghi trên GCN cũ không trùng số thửa của bản đồ hiện hành; cần đối chiếu từng hồ sơ.': 'bcn.giai_thich_lech_thua',
+  'Cả tờ bản đồ đó không có trong danh sách phân loại — có thể nằm ngoài phân khai, hoặc số tờ chưa quy đổi về tờ hiện hành.': 'bcn.giai_thich_lech_to',
+  'Số tờ + số thửa trên hồ sơ trùng một thửa của danh sách, nhưng tờ đó thuộc thôn khác với thôn đã thu hồ sơ (không phải tờ chung với thôn ấy) — thường do giấy ghi số tờ theo xã cũ, trùng số với tờ hiện hành của thôn khác; chưa coi là khớp, cần đối chiếu từng hồ sơ.': 'bcn.giai_thich_thon_khac',
+  'Ô tờ của đơn (cột T) ghi số tờ theo bản đồ xã cũ; quy đổi theo bảng quy đổi tờ của địa bàn ra đúng một thửa của danh sách phân loại thuộc thôn đã thu đơn nên đã tính là khớp. Nên sửa ô T, U ở trang Rà soát OCR về số tờ / thửa hiện hành.': 'bcn.giai_thich_quy_doi_don',
+  'Tờ chưa gán thôn và phiên OCR không mang tên thôn: không tính vào báo cáo.': 'bcn.giai_thich_khong_thon',
+}
+
+/** Mệnh đề khai tờ lồng trong giải thích tờ chưa gán thôn (cau_khai_dia_ban('to') phía máy chủ: chữ thôn/TDP theo
+ *  cấp địa bàn, bản quản trị / bản đóng gói); lạ → null để giữ nguyên cả câu. */
+function nhanCauKhaiTo(v: string): string | null {
+  const m = v.match(/^(?:nhờ quản trị viên )?gán tờ bản đồ cho từng (thôn|TDP)( ở trang Quản trị| rồi gửi lại bản cài)$/)
+  if (!m) return null
+  const thon = m[1] === 'TDP' ? (ngonNgu.value === 'vi' ? 'TDP' : chuNN('cap.tdp').toLowerCase()) : chuNN('cap.thon').toLowerCase()
+  const viec = chuNN('chung.khai_to', { thon })
+  if (m[2] === ' ở trang Quản trị' && !v.startsWith('nhờ')) return chuNN('chung.khai_o_quan_tri', { viec })
+  if (m[2] === ' rồi gửi lại bản cài' && v.startsWith('nhờ')) return chuNN('bcn.khai_nho_gui_lai', { viec })
+  return null
+}
+
+function nhanO_LuuY(v: string): string {
+  if (KHOA_LUU_Y[v]) return chuNN(KHOA_LUU_Y[v]!)
+  const mChuaGan = v.match(/^Tờ (.+?) chưa gán cho thôn nào nên thửa ở các tờ này không tính vào Tổng phân khai của thôn nào và không nằm trong dòng TỔNG CỘNG\. Cách xử lý: (.+?) rồi cập nhật lại báo cáo\.$/)
+  if (mChuaGan) {
+    const cau = nhanCauKhaiTo(mChuaGan[2]!)
+    if (cau) return chuNN('bcn.giai_thich_chua_gan', { ds: mChuaGan[1]!, cau })
+    return v
+  }
+  const mChung = v.match(/^Tính cho mọi thôn có tờ đó \(như Bước 1 chế độ Tách theo thôn\): cộng Tổng phân khai các thôn ra (.+?), dòng TỔNG CỘNG ghi số thửa không trùng (.+?)\.$/)
+  if (mChung) return chuNN('bcn.giai_thich_chung', { a: mChung[1]!, b: mChung[2]! })
+  const mChuaSo = v.match(/^(.+?) — chưa có thửa của danh sách phân loại lẫn hồ sơ đã thu: sheet của thôn giữ nguyên\.$/)
+  if (mChuaSo) return chuNN('bcn.giai_thich_thon_chua_so', { ds: mChuaSo[1]! })
+  const mTo = v.match(/^Tờ (.+)$/)
+  if (mTo) return chuNN('bcn.luu_y_to', { to: mTo[1]! })
+  return v
+}
+
+export const nhanDongBangPhu = (b: BangPhu): Record<string, string>[] => {
+  const laLuuY = b.ten === 'Lưu ý' || b.ten === 'LƯU Ý'
+  return b.dong.map(d => Object.fromEntries(Object.entries(d).map(([k, v]) =>
+    [k, KHOA_DONG_PHU[v] ? chuNN(KHOA_DONG_PHU[v]!) : laLuuY ? nhanO_LuuY(v) : v])))
+}
 
 const KHOA_LY_DO: Record<string, KhoaChu> = {
   'chưa có tờ / thửa bản đồ địa chính': 'bcn.ly_do_thieu',
