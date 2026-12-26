@@ -58,6 +58,7 @@ const luaChonNop = computed(() => [
 ])
 
 const loi = ref('')
+const loiMa = ref('')          // mã LoiApi của `loi` — mức cảnh báo nhận theo mã, không theo đầu câu (#1046 đợt 56)
 const so = ref<TrangSo | null>(null)
 const dangTai = ref(false)
 const loc = reactive({ sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, hoac: false, tim: '', canhBao: false, theo: '', thon: '' })
@@ -187,6 +188,7 @@ async function napLai() {
     trang.value = d.trang
     loc.sheet = d.sheet
     loi.value = ''
+    loiMa.value = ''
   } catch (e) {
     if (lan !== lanGoi) return
     // sheet / cột sắp lấy từ địa chỉ hay lần xem trước mà sổ không có (sổ khác, địa chỉ gõ tay): bỏ lựa chọn đó rồi đọc lại
@@ -197,6 +199,7 @@ async function napLai() {
     if (truong === 'thon' && loc.thon) { loc.thon = ''; return }      // thôn không còn trong danh sách (địa bàn khác, thôn đổi tên)
     so.value = null
     loi.value = e instanceof LoiApi ? e.loi : chu('std.loi_doc')
+    loiMa.value = e instanceof LoiApi ? e.ma : ''
   } finally {
     if (lan === lanGoi) dangTai.value = false
   }
@@ -427,7 +430,7 @@ const moSheet = useHanhDong(async () => {
       <UBadge v-if="db.tt.diaBanId !== null && matTrucTiep" :label="chu('std.mat_ket_noi')" :icon="bieuTuong('doc_lai')"
               color="warning" variant="subtle" />
     </HangDiaBanTt>
-    <HopThongBao v-if="loi" :muc="loi.startsWith('Chưa có sổ') ? 'warning' : 'error'" :cau="loi" />
+    <HopThongBao v-if="loi" :muc="loiMa === 'chua_co_so' ? 'warning' : 'error'" :cau="loi" />
     <KhungCho v-else-if="!so && dangTai" loc :dong="12" :cau="chu('std.dang_doc')" />
 
     <template v-if="so">
