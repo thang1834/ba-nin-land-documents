@@ -6,20 +6,18 @@
 // Phần thuần để Vitest thử: nhận trang, đọc mã / mục trên địa chỉ, nhãn trạng thái từng ảnh, dòng tóm tắt hồ sơ, toạ độ ký khi khung
 // quay 90°, co giãn nét.
 import { GOC_WEB } from '../../api/web'
-import { chu } from '../../ngon-ngu'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 import type { HoSoTt, TrangTt } from '../tiep_nhan/trung-tam'
 
 export type MucChup = 'ho_so' | 'don' | 'ky_bu' | 'tripod'
 export const KHOA_MUC_CHUP = 'banin_chup_muc'
 export const KHOA_THON_CHUP = 'banin_chup_thon'
-export const CAC_MUC: { value: MucChup; label: string }[] = [
-  { value: 'ho_so', label: 'Hồ sơ' }, { value: 'don', label: 'CCCD, ký' }, { value: 'ky_bu', label: 'Ký bù' }, { value: 'tripod', label: 'Tripod' },
+export const CAC_MUC: { value: MucChup; label: KhoaChu }[] = [
+  { value: 'ho_so', label: 'chup.muc_ho_so' }, { value: 'don', label: 'chup.muc_cccd_ky' },
+  { value: 'ky_bu', label: 'chup.muc_ky_bu' }, { value: 'tripod', label: 'chup.muc_tripod' },
 ]
 /** Nhãn bốn mục theo ngôn ngữ giao diện (#1046) — gọi trong computed để đổi ngôn ngữ vẽ lại ngay. */
-export const cacMucChup = (): { value: MucChup; label: string }[] => [
-  { value: 'ho_so', label: chu('chup.muc_ho_so') }, { value: 'don', label: chu('chup.muc_cccd_ky') },
-  { value: 'ky_bu', label: chu('chup.muc_ky_bu') }, { value: 'tripod', label: chu('chup.muc_tripod') },
-]
+export const cacMucChup = (): { value: MucChup; label: string }[] => CAC_MUC.map(m => ({ value: m.value, label: chu(m.label) }))
 
 /** Mục mở sẵn ghi trên địa chỉ (?muc=…) — mục lạ / không có → null. */
 export function mucTuUrl(tim: string): MucChup | null {

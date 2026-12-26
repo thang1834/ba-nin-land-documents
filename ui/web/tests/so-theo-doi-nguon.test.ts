@@ -3,6 +3,7 @@ import { LoiApi } from '../src/api/client'
 import { _datInvoke } from '../src/api/app-ba-nin'
 import { CAU_CHUA_CO_DIA_BAN, cauChuaCapDiaBan, useDiaBanTt } from '../src/api/dia-ban-tt'
 import { layPhien } from '../src/api/trung-tam'
+import { chu } from '../src/ngon-ngu'
 import { TRANG_CAI_DAT, themTrangCaiDat } from '../src/api/web'
 import { trangThai, type KhoiDong, type NguCanh, type Trang } from '../src/api/trang-thai'
 import { _datMoiTruong } from '../src/api/trung-tam'
@@ -173,7 +174,7 @@ describe('địa bàn trên máy chủ trung tâm dùng chung giữa các trang 
     expect(e.loi).toContain('Việt Yên')
     datFetch(() => json([]))
     const e2 = await useDiaBanTt().napDiaBan().catch(x => x) as LoiApi
-    expect(e2.loi).toBe(CAU_CHUA_CO_DIA_BAN)
+    expect(e2.loi).toBe(chu(CAU_CHUA_CO_DIA_BAN))
   })
 
   it('trang Cài đặt chỉ thêm vào danh sách trang khi chạy trong app, một lần', () => {

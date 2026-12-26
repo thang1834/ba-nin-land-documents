@@ -11,6 +11,7 @@
 //   Không ghi tên tệp gốc, không ghi log.
 // - IndexedDB không dùng được (chế độ riêng tư, hết chỗ) → lùi về bộ nhớ của trang (`ben` false: ảnh chưa gửi mất khi đóng trang).
 import { LoiApi } from '../../api/client'
+import { chu } from '../../ngon-ngu'
 
 /** Ảnh chờ quá chừng này (tính từ lúc chụp) thì bỏ, không gửi nữa. */
 export const HAN_CHO_MS = 24 * 3600 * 1000
@@ -250,7 +251,7 @@ export async function guiHangDoi(kho: KhoCho, nguoi: string, gui: (m: MucCho) =>
         kq.hetPhien = true
         return kq
       }
-      const loi = e instanceof LoiApi ? e.loi : 'Không gửi được ảnh này.'
+      const loi = e instanceof LoiApi ? e.loi : chu('chup.khong_gui_duoc_anh')
       xong.add(m.id)
       await kho.datLoi(m.id, loi)
       kq.dung.push({ m, loi })
