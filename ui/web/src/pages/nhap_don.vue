@@ -1167,11 +1167,11 @@ usePhimTrang(() => [
 .gtdd-bang-thua thead th:last-child { border-top-right-radius: var(--gtdd-bo-goc-7); }
 .gtdd-bang-thua tbody tr:last-child td:first-child { border-bottom-left-radius: var(--gtdd-bo-goc-7); }
 .gtdd-bang-thua tbody tr:last-child td:last-child { border-bottom-right-radius: var(--gtdd-bo-goc-7); }
-.gtdd-bang-thua th { height: var(--gtdd-khoang-30); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-5); background: var(--gtdd-nen-phu); text-align: left; font-weight: 500; font-size: var(--gtdd-co-chu-12);
+.gtdd-bang-thua th { height: var(--gtdd-khoang-30); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-5); background: var(--gtdd-nen-phu); text-align: left; font-weight: var(--gtdd-dam-500); font-size: var(--gtdd-co-chu-12);
   line-height: 1.2; overflow-wrap: anywhere; cursor: grab; user-select: none; }
 .gtdd-bang-thua th.nd-stt { cursor: default; }
 .gtdd-bang-thua .nd-mui-sap { width: var(--gtdd-khoang-12); height: var(--gtdd-khoang-12); margin-left: var(--gtdd-khoang-2); vertical-align: var(--gtdd-khoang-am-1); }
-.gtdd-bang-thua th.nd-stt { color: inherit; font-weight: 500; line-height: 1.2; }      /* chữ STT như các tiêu đề khác; số dòng bên dưới vẫn xám */
+.gtdd-bang-thua th.nd-stt { color: inherit; font-weight: var(--gtdd-dam-500); line-height: 1.2; }      /* chữ STT như các tiêu đề khác; số dòng bên dưới vẫn xám */
 /* kéo đổi vị trí cột: cột đang kéo mờ đi, vạch đậm ở mép cột sẽ thả vào (trước / sau) */
 .gtdd-bang-thua th.nd-dang-keo { opacity: var(--gtdd-do-mo-40); }
 .gtdd-bang-thua th.nd-tha-truoc { box-shadow: inset var(--gtdd-khoang-3) 0 0 var(--gtdd-chinh); }
@@ -1223,7 +1223,7 @@ usePhimTrang(() => [
   flex-shrink: 0; }   /* khung các ô là cột flex tự cuộn: không co thì mẫu nhiều thửa ép bảng về cao 0 (28/11/2026) */
 .nd-bang-cq .nd-col-stt { width: var(--gtdd-khoang-34); }
 .nd-bang-cq th, .nd-bang-cq td { border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
-.nd-bang-cq th { height: var(--gtdd-khoang-30); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-5); background: var(--gtdd-nen-phu); text-align: left; font-weight: 500; font-size: var(--gtdd-co-chu-12);
+.nd-bang-cq th { height: var(--gtdd-khoang-30); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-5); background: var(--gtdd-nen-phu); text-align: left; font-weight: var(--gtdd-dam-500); font-size: var(--gtdd-co-chu-12);
   line-height: 1.2; overflow-wrap: anywhere; }
 .nd-bang-cq td { height: var(--gtdd-khoang-32); padding: 0; background: var(--gtdd-nen); }
 .nd-bang-cq td:focus-within { box-shadow: inset 0 0 0 var(--gtdd-khoang-2) var(--gtdd-chinh); }
@@ -1248,8 +1248,8 @@ usePhimTrang(() => [
 .nd-than { container: nd-form / inline-size; border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-14) var(--gtdd-khoang-14) var(--gtdd-khoang-16); }
 .nd-than > :first-child { margin-top: 0; }
 /* Nhãn ô đậm hơn chữ thường một chút (người dùng 11/11/2026: "in đậm label lên chút xíu"); chữ gõ trong ô vẫn thường */
-.nd-than label { font-weight: 500; }
-.nd-than label :deep(:is(input, textarea, li)) { font-weight: 400; }
+.nd-than label { font-weight: var(--gtdd-dam-500); }
+.nd-than label :deep(:is(input, textarea, li)) { font-weight: var(--gtdd-dam-400); }
 /* Ô Sử dụng từ thời điểm: nút gạt Năm | Ngày đặt tuyệt đối ở góc phải dòng nhãn; nhãn chừa chỗ (dài thì xuống dòng, không chui dưới nút) */
 .nd-thoi-diem { position: relative; }
 .nd-gat { position: absolute; top: var(--gtdd-khoang-am-2); right: 0; gap: var(--gtdd-khoang-2); padding: var(--gtdd-khoang-2); border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-phu); }
@@ -1261,7 +1261,7 @@ usePhimTrang(() => [
 .nd-nhieu :deep(.o-chon [data-slot="root"]) { position: static; }   /* mũi tên ▾ bám góc phải của khung, không của chỗ gõ */
 .nd-nhieu :deep(.o-chon input) { height: var(--gtdd-khoang-24); padding: 0 var(--gtdd-khoang-4); border-radius: 0; }
 .nd-nhieu :deep(.o-chon [data-slot="trailing"]) { padding-inline: var(--gtdd-khoang-9); }
-.nd-nhieu .nd-the { font-weight: 500; }
+.nd-nhieu .nd-the { font-weight: var(--gtdd-dam-500); }
 .nd-the { display: inline-flex; align-items: center; gap: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-1) var(--gtdd-khoang-8); border-radius: var(--gtdd-bo-goc-vien); background: var(--gtdd-nen-phu); font-size: var(--gtdd-co-chu-12); }
 .nd-the .nd-the__bo { padding: 0; color: var(--gtdd-chu-phu); }
 .nd-goi-y { max-width: var(--gtdd-goi-y-nhap-don-rong-toi-da); margin: 0; white-space: pre-line; font-size: var(--gtdd-co-chu-12); line-height: 1.35; }

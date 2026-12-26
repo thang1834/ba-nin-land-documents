@@ -374,6 +374,13 @@
   --gtdd-khoang-9-mm: 9mm;
   --gtdd-co-chu-3-2-mm: 3.2mm;
   --gtdd-co-chu-6-mm: 6mm;
+  /* Độ đậm chữ (#1049 đợt 31): toàn bộ font-weight số còn lại sang thang
+     --gtdd-dam-* — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     font-weight normal/bold và thuộc tính SVG (in-to.ts) giữ nguyên. */
+  --gtdd-dam-400: 400;
+  --gtdd-dam-500: 500;
+  --gtdd-dam-600: 600;
+  --gtdd-dam-700: 700;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
@@ -653,7 +660,7 @@ html, body {
 }
 
 /* Ô số (st.metric 26 px) */
-.gtdd-so-lieu { font-size: var(--gtdd-co-chu-26); line-height: 1.2; font-weight: 500; }
+.gtdd-so-lieu { font-size: var(--gtdd-co-chu-26); line-height: 1.2; font-weight: var(--gtdd-dam-500); }
 
 /* Khung log: nền tối như logview.py; màu theo logview.classify */
 .gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: var(--gtdd-co-chu-12-5); line-height: 1.5;

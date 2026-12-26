@@ -193,10 +193,10 @@ function them() {
 .gtdd-qt-the { display: flex; flex-direction: column; gap: var(--gtdd-khoang-12); }
 .gtdd-qt-bang { border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .gtdd-qt-bang tr.gtdd-qt-dang-lam td, .gtdd-bdl tr.gtdd-qt-dang-lam td { background: var(--gtdd-nen-phu); }
-.gtdd-qt-chua { color: var(--gtdd-chu-phu); font-weight: 400; }
+.gtdd-qt-chua { color: var(--gtdd-chu-phu); font-weight: var(--gtdd-dam-400); }
 .gtdd-qt-bang-nho { align-self: flex-start; max-width: var(--gtdd-khoang-100-phan-tram); overflow-x: auto; border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .gtdd-qt-bang-nho table { border-collapse: collapse; font-size: var(--gtdd-co-chu-14); }
-.gtdd-qt-bang-nho th { padding: var(--gtdd-khoang-5) var(--gtdd-khoang-8); text-align: left; font-size: var(--gtdd-co-chu-12-5); font-weight: 500; color: var(--gtdd-chu-phu);
+.gtdd-qt-bang-nho th { padding: var(--gtdd-khoang-5) var(--gtdd-khoang-8); text-align: left; font-size: var(--gtdd-co-chu-12-5); font-weight: var(--gtdd-dam-500); color: var(--gtdd-chu-phu);
   background: var(--gtdd-nen-phu); white-space: nowrap; }
 .gtdd-qt-bang-nho td { padding: var(--gtdd-khoang-3) var(--gtdd-khoang-8); border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); vertical-align: middle; }
 </style>

@@ -18,6 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 31 (#1049, 26/12/2026): toàn bộ
+  `font-weight` số còn lại (50 lượt, 16 file)
+  sang thang `--gtdd-dam-400/500/600/700` đúng
+  giá trị cũ; `normal`/`bold` và thuộc tính
+  SVG giữ nguyên. Không đổi hình/API.
 - Token đợt 30 (#1049, 26/12/2026): phông/kích thước
   canvas nhãn bản đồ và đo chữ cột lưới thành hằng số
   JS đúng giá trị cũ (canvas không đọc `var()` CSS);
