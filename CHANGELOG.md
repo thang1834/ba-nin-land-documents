@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 47 (#1049, 27/12/2026): mặc định Tailwind còn lại
+  `rounded-full`/`rounded-none`, `animate-spin`, `ease-out` ánh xạ
+  `@theme` sang token `--gtdd-bo-goc-day`/`-bo-goc-0`/`-quay`/`-di-ra`
+  (giữ nguyên tên lớp); `line-clamp-2` và `ease-out` trong CSS hướng
+  dẫn qua `--gtdd-cat-dong-2`/`--gtdd-di-ra`. Giá trị chép nguyên mặc
+  định Tailwind 4, không đổi giao diện/API; test `ui-token` khoá
+  ánh xạ + không còn viết thẳng. #1049 giữ mở.
 - Tên tiếng Anh đợt 154 (#1045, 27/12/2026): hai mô-đun
   `ui/core/chia_gop_ra_soat.py` + `phieu_ke_thua.py` — định
   danh nội bộ sang tiếng Anh (hàm `_row_key`, hằng

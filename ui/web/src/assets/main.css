@@ -9,9 +9,8 @@
    nguyên oklch của Tailwind 4) nên không đổi hình. Giữ nguyên tên lớp thay vì đổi sang lớp
    arbitrary rounded-[var(--gtdd-…)]: lớp arbitrary xếp trước lớp đặt tên cùng họ trong CSS
    Tailwind sinh ra, nên chỗ ghi đè bo góc/màu nội bộ của Nuxt UI (UBadge/UButton/UChip…)
-   có thể thua lớp nội bộ và đổi hình. rounded-full (calc(infinity * 1px)) và rounded-none
-   không qua thang theme, giữ nguyên; rounded trần (0.25rem cứng trong tiện ích) đã đổi
-   sang rounded-sm để qua token. */
+   có thể thua lớp nội bộ và đổi hình. rounded trần (0.25rem cứng trong tiện ích) đã đổi
+   sang rounded-sm để qua token; rounded-full/none ánh xạ @theme ở đợt 47. */
 @theme inline {
   --radius-xs: var(--gtdd-bo-goc-2);
   --radius-sm: var(--gtdd-bo-goc-4);
@@ -55,7 +54,19 @@
   /* Giãn chữ/dòng mặc định còn lại (#1049 đợt 46): tracking-tight/leading-tight chép nguyên Tailwind 4. */
   --tracking-tight: var(--gtdd-gian-chu-chat);
   --leading-tight: var(--gtdd-dong-1-25);
+  /* Mặc định còn lại (#1049 đợt 47): rounded-full/none, animate-spin, ease-out
+     chép nguyên Tailwind 4 sang token, giữ nguyên tên lớp. */
+  --radius-full: var(--gtdd-bo-goc-day);
+  --radius-none: var(--gtdd-bo-goc-0);
+  --animate-spin: var(--gtdd-quay);
+  --ease-out: var(--gtdd-di-ra);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
+}
+
+/* animate-spin qua token --gtdd-quay (#1049 đợt 47): Tailwind không còn tự
+   sinh @keyframes spin khi giá trị đi qua var(), khai đúng mặc định cũ. */
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 /* Kiểu ChatGPT đen / trắng / xám (01-vo-ung-dung.md mục 9, đã xoá 17/12/2026 — người dùng chốt 03–04/11/2026): không màu nhấn, nút viên thuốc,
@@ -615,6 +626,13 @@
   --gtdd-vong-2: 2px;
   --gtdd-gian-chu-chat: -0.025em;
   --gtdd-dong-1-25: 1.25;
+  /* Mặc định Tailwind còn lại (#1049 đợt 47): bo góc đầy/không, quay chờ,
+     đường cong ease-out, cắt 2 dòng — giá trị chép nguyên mặc định cũ. */
+  --gtdd-bo-goc-day: calc(infinity * 1px);
+  --gtdd-bo-goc-0: 0px;
+  --gtdd-quay: spin 1s linear infinite;
+  --gtdd-di-ra: cubic-bezier(0, 0, 0.2, 1);
+  --gtdd-cat-dong-2: 2;
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
