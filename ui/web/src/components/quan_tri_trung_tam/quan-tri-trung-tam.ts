@@ -7,6 +7,7 @@
 import { reactive, ref } from 'vue'
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 export type VaiNguoi = 'admin' | 'nhan_vien'
 export type VaiDiaBan = 'sua' | 'xem'
@@ -44,9 +45,10 @@ export interface TrangNhatKy { dong: DongNhatKy[]; tong: number }
 
 /** Cỡ trang nhật ký lúc đầu (đổi được 15 / 30 / 50 / 100 như các bảng khác). */
 export const TRANG_NHAT_KY = 15
-export const TEN_VAI: Record<VaiNguoi, string> = { admin: 'Quản trị viên', nhan_vien: 'Nhân viên' }
-export const TEN_QUYEN: Record<VaiDiaBan, string> = { sua: 'sửa', xem: 'chỉ xem' }
-export const KHONG_TU_KHOA = 'Không tự khóa hay tự bỏ quyền quản trị của chính mình.'
+/** Khóa ngôn ngữ của vai / quyền (dùng chung khóa app.* với khối App trang Cài đặt); hiện bằng chu(TEN_VAI[vai]). */
+export const TEN_VAI: Record<VaiNguoi, KhoaChu> = { admin: 'app.vai_quan_tri', nhan_vien: 'app.vai_nhan_vien' }
+export const TEN_QUYEN: Record<VaiDiaBan, KhoaChu> = { sua: 'app.quyen_sua', xem: 'app.quyen_xem' }
+export const KHONG_TU_KHOA: KhoaChu = 'qtnd.khong_tu_khoa'
 const TEN_VIEC_O: Record<string, string> = { them: 'Thêm', sua: 'Sửa', xoa: 'Xóa' }
 
 /** "0.2.0" ← 200, "1.2.3" ← 10203 (mã số bản app gửi máy chủ — docs/app-windows.md). */
@@ -165,7 +167,7 @@ export function taoQuanTri() {
     xong: '',
   })
 
-  const cau = (e: unknown) => (e instanceof LoiApi ? e.loi : 'Có lỗi không lường trước — thử lại.')
+  const cau = (e: unknown) => (e instanceof LoiApi ? e.loi : chu('qtnd.loi_khong_luong'))
 
   /** Chạy một thao tác: bật cờ đang làm, gom lỗi thành câu; true khi xong không lỗi. */
   async function lam(f: () => Promise<unknown>, baoXong = ''): Promise<boolean> {
@@ -204,23 +206,23 @@ export function taoQuanTri() {
   function themNguoi(email: string, hoTen: string, vai: VaiNguoi) {
     const e = email.trim().toLowerCase()
     if (!/^[^@\s]+@[^@\s]+$/.test(e)) {
-      tt.loi = 'Gmail chưa đúng dạng (ten@gmail.com).'
+      tt.loi = chu('qtnd.gmail_sai_dang')
       return Promise.resolve(false)
     }
     return lam(async () => {
       await trungTam.post('/api/v1/quan-tri/nguoi-dung', { email: e, ho_ten: hoTen.trim(), vai })
       await napNguoiVaDiaBan()
-    }, `Đã thêm ${e}.`)
+    }, chu('qtnd.da_them', { email: e }))
   }
 
   /** Đổi vai / khóa. Người khác vừa sửa (409) thì giữ câu của máy chủ rồi nạp lại bản mới. */
   async function suaNguoi(n: NguoiDung, thay: { ho_ten?: string; vai?: VaiNguoi; khoa?: boolean }) {
     if (laToi(n) && (thay.khoa === true || thay.vai === 'nhan_vien')) {
-      tt.loi = KHONG_TU_KHOA
+      tt.loi = chu(KHONG_TU_KHOA)
       return false
     }
     const ok = await lam(() => trungTam.patch(`/api/v1/quan-tri/nguoi-dung/${n.id}`, { phien_ban: n.phien_ban, ...thay }),
-      thay.khoa === true ? `Đã khóa ${n.email}.` : thay.khoa === false ? `Đã mở khóa ${n.email}.` : `Đã lưu ${n.email}.`)
+      thay.khoa === true ? chu('qtnd.da_khoa_email', { email: n.email }) : thay.khoa === false ? chu('qtnd.da_mo_khoa_email', { email: n.email }) : chu('qtnd.da_luu_email', { email: n.email }))
     const loi = tt.loi
     await napNguoiVaDiaBan().catch(() => {})
     tt.loi = loi
@@ -233,7 +235,7 @@ export function taoQuanTri() {
     return lam(async () => {
       await (vai === 'bo' ? trungTam.del(duong) : trungTam.put(duong, { vai }))
       await napNguoiVaDiaBan()
-    }, vai === 'bo' ? `Đã bỏ quyền của ${n.email} ở ${tenXa(maDiaBan)}.` : `${n.email}: quyền ${TEN_QUYEN[vai]} ở ${tenXa(maDiaBan)}.`)
+    }, vai === 'bo' ? chu('qtnd.da_bo_quyen', { email: n.email, xa: tenXa(maDiaBan) }) : chu('qtnd.quyen_o', { email: n.email, quyen: chu(TEN_QUYEN[vai]), xa: tenXa(maDiaBan) }))
   }
 
   async function napThietBi() {

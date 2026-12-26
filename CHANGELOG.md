@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 23 (#1046, 26/12/2026): mục Người dùng
+  Quản trị trung tâm (`MucNguoiDung.vue` +
+  `quan-tri-trung-tam.ts`) sang 42 khóa `qtnd.*`
+  vi/en (bảng, hộp Thêm/Sửa, cấp/bỏ quyền,
+  khóa/mở khóa, thông báo xong/lỗi), nhãn
+  vai/quyền dùng chung khóa `app.*`, tiếng Việt
+  nguyên văn.
+
 - i18n đợt 21 (#1046, 26/12/2026): Quản trị địa
   bàn — thanh bên (tên mục/nhóm `MUC`, trang
   `quan_tri.vue`) sang khóa `qtb.muc_*/qtb.nhom_*`
