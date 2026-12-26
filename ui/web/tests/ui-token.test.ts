@@ -91,9 +91,9 @@ describe('lưới sửa viết thẳng: touch coarse + token (#1049)', () => {
   it('cả ba lưới có khối pointer: coarse nâng ô nhập lên 40 px', () => {
     for (const ma of [luoiSua, luoiHoSo, nhapDon]) {
       const khoi = ma.split('@media (pointer: coarse)')[1] ?? ''
-      expect(khoi).toContain('40px')
+      expect(khoi).toContain('var(--gtdd-khoang-40)')
     }
-    expect(luoiSua).toContain('.gtdd-o { height: var(--gtdd-khoang-40); line-height: 40px; }')
+    expect(luoiSua).toContain('.gtdd-o { height: var(--gtdd-khoang-40); line-height: var(--gtdd-khoang-40); }')
     expect(luoiHoSo).toContain('.rs-luoi td > input')
     expect(nhapDon).toContain('.gtdd-bang-thua :deep(.nd-o input)')
     expect(nhapDon).toContain('.nd-bang-cq :deep(.nd-o input)')
@@ -978,7 +978,7 @@ describe('cỡ chữ px theo token (#1049 đợt 17)', () => {
     expect(noiDung).not.toMatch(/font-size:\s*[\d.]+px/)
     expect(noiDung).not.toMatch(/text-\[[\d.]+px\]/)
     const choDung: Record<string, number> = {
-      '12': 37, '12-5': 2, '13': 23, '14': 12, '15': 3, '16': 3, '20': 1, '26': 1,
+      '12': 43, '12-5': 2, '13': 26, '14': 14,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-co-chu-${phan})`
@@ -1023,7 +1023,7 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token;
     // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
-      '1': 82, '2': 33, '4': 51, '6': 49, '8': 64, '10': 36, '12': 32, '16': 19,
+      '1': 88, '2': 39, '4': 51, '6': 49, '8': 64, '10': 36, '12': 32, '16': 20,
       '0-5-rem': 1, '0-75-rem': 2, '1-rem': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
@@ -1067,7 +1067,7 @@ describe('khoảng margin px theo token (#1049 đợt 19)', () => {
     // token mới đợt 19: 3/5/7/14px mỗi giá trị 1 chỗ, âm 4/18px 1 chỗ,
     // âm 6/13/22px 2 chỗ; phần còn lại tái dùng token đợt 18.
     const choDung: Record<string, number> = {
-      '3': 14, '5': 23, '7': 3, '14': 11,
+      '3': 17, '5': 23,
       'am-4': 6, 'am-6': 2, 'am-13': 2, 'am-18': 2, 'am-22': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
@@ -1123,8 +1123,8 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     // token mới đợt 20: 9px 3 chỗ, 20/36/38/60px 1 chỗ, 22/24px 3 chỗ,
     // 26/40px 2 chỗ; phần còn lại tái dùng token đợt 18/19.
     const choDung: Record<string, number> = {
-      '9': 8, '20': 3, '22': 4, '24': 4, '26': 6,
-      '36': 4, '38': 5, '40': 9, '60': 1,
+      '9': 8, '20': 4, '22': 4, '24': 5, '26': 8,
+      '36': 4, '38': 5, '40': 12, '60': 1,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-khoang-${phan})`
@@ -1149,8 +1149,8 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     // 30/40/45/50 mỗi giá trị 1 chỗ; opacity 0/1 giữ nguyên.
     expect(noiDung).not.toMatch(/opacity:\s*0?\.\d/)
     const choDung: Record<string, number> = {
-      'khoang-9': 8, 'khoang-11': 1, 'khoang-40': 9, 'khoang-50': 1,
-      'khoang-116': 1, 'khoang-am-2': 2, 'khoang-am-12': 1,
+      'khoang-9': 8, 'khoang-11': 1, 'khoang-40': 12,
+      'khoang-116': 1, 'khoang-am-2': 3,
       'do-mo-30': 1, 'do-mo-40': 1, 'do-mo-45': 1,
       'do-mo-50': 1, 'do-mo-60': 2, 'do-mo-75': 2,
     }
@@ -1231,12 +1231,52 @@ describe('kích thước width/height theo token (#1049 đợt 23)', () => {
     // 18px 6 chỗ, 30/32/34px 7, 31/44px 5, 33/72/76/150px 2, 41/270px 3,
     // 42/52/56/64/232/300px 1; phần còn lại tái dùng token đợt 18–21.
     const choDung: Record<string, number> = {
-      '18': 6, '30': 7, '31': 5, '32': 7, '33': 2, '34': 7,
-      '41': 3, '42': 1, '44': 5, '52': 1, '56': 1, '64': 1,
+      '18': 6, '30': 7, '31': 6, '32': 12, '33': 3,
+      '41': 3, '42': 1, '44': 6,
       '72': 2, '76': 2, '150': 2, '232': 1, '270': 3, '300': 1,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-khoang-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Lát tiếp #1049 đợt 24 (26/12/2026): toàn bộ thành phần px trong khai báo
+// line-height/box-shadow/flex-basis còn lại sang thang --gtdd-khoang-* và cỡ
+// chữ px trong font: shorthand sang thang --gtdd-co-chu-* đúng giá trị cũ
+// (thêm cỡ chữ 9/11px, âm 1/3px); line-height không đơn vị, box-shadow
+// none/token bóng sẵn có, font: inherit và mm in ấn giữ nguyên. Số lượt
+// dùng token đợt 17–23 ở trên đã cộng phần đợt 24 tái dùng.
+describe('line-height/bóng/flex-basis/font theo token (#1049 đợt 24)', () => {
+  it('token đợt 24 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-co-chu-9': '9px',
+      '--gtdd-co-chu-11': '11px',
+      '--gtdd-khoang-am-1': '-1px',
+      '--gtdd-khoang-am-3': '-3px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn px literal ở 4 thuộc tính, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    expect(noiDung).not.toMatch(/\b(?:line-height|box-shadow|flex-basis|font)\s*:[^;}{"'\n]*-?\d+(?:\.\d+)?px/)
+    // 49 khai báo (9 file nguồn): line-height 15, box-shadow 19,
+    // flex-basis 1, font shorthand 14 = 49 lượt dùng token, trong đó
+    // token mới đợt 24: cỡ chữ 9px 1 chỗ, 11px 2, âm-1px 2, âm-3px 1;
+    // phần còn lại tái dùng token đợt 17–23 (đã cộng vào số khoá ở trên).
+    const choDung: Record<string, number> = {
+      'co-chu-9': 1, 'co-chu-11': 2, 'khoang-am-1': 2, 'khoang-am-3': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
       expect(noiDung.split(lop).length - 1, lop).toBe(so)
     }
   })

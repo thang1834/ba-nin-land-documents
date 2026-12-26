@@ -25,6 +25,40 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   nên 00–07h giờ Việt Nam lệch một ngày so với bản Rust, đỏ test so hai bản.
 
 
+- Sửa lỗi 500 hồ sơ quét (#1501, 26/12/2026):
+  router nhập gọi `ho_so_quet.ghi(...,
+  bo_khac=...)` trong khi đợt đổi tên tiếng Anh
+  đã đổi tham số thành `remove_others` —
+  `TypeError` biến thành HTTP 500 cho mọi
+  `PUT /dia-ban/{id}/ho-so-quet` (24 test đỏ
+  Kiểm tổng #762/#764). Router gọi đúng
+  `remove_others=vao.bo_khac`; trường API
+  `bo_khac` và ngữ nghĩa gỡ file khác giữ
+  nguyên.
+- Token hoá UI đợt 24 (#1049, 26/12/2026): px
+  trong `line-height`/`box-shadow`/
+  `flex-basis` còn lại (35 khai báo) sang thang
+  `--gtdd-khoang-*` và cỡ chữ px trong
+  `font:` shorthand (14 khai báo) sang thang
+  `--gtdd-co-chu-*` đúng giá trị cũ, bổ sung
+  cỡ chữ 9/11px và âm 1/3px; line-height
+  không đơn vị, `box-shadow: none`/token bóng
+  sẵn có, `font: inherit` và mm in ấn giữ
+  nguyên, không đổi hình. Test khoá mới trong
+  `ui/web/tests/ui-token.test.ts`.
+- i18n đợt 22 (#1046, 26/12/2026): khung Lịch sử
+  (`components/lich_su/LichSu.vue` + `lich-su.ts` +
+  `nhan-nguon.ts`) sang 47 khóa `ls.*` vi/en, tiếng
+  Việt nguyên văn; nhãn nguồn dùng chung mục Nhật
+  ký (`MucNhatKy.vue`) đổi theo ngôn ngữ; Hủy dùng
+  `chung.huy`. Tiêu đề khung / nhãn phạm vi do
+  trang truyền còn tiếng Việt.
+- Tên tiếng Anh đợt 123 (#1045, 26/12/2026):
+  `trung_tam/phan_loai_sheet.py` — định danh
+  nội bộ (alias module, hằng/hàm nội bộ, tham
+  số/biến) sang tiếng Anh; tên file, hàm/hằng
+  công khai, khóa JSON, thuộc tính/kwarg, câu
+  lỗi và hành vi giữ nguyên.
 - Tên tiếng Anh đợt 122 (#1045, 26/12/2026):
   `trung_tam/lam_viec.py` — định danh nội bộ
   (alias module, hằng/hàm nội bộ, tham
