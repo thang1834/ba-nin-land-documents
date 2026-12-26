@@ -26,6 +26,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   bảng màu còn lại (slate/gray/zinc/stone, taupe/mauve/mist/
   olive) để đợt sau. Test `ui-token` khoá ánh xạ + kiểm kê lớp
   màu tím/hồng toàn src. #1049 giữ mở.
+- I18n đợt 64 (#1046, 27/12/2026): nhãn trạng thái máy chủ còn
+  hiện nguyên văn sang theo ngôn ngữ — 8 trạng thái phân loại
+  thửa (Đã xác minh/Có chủ/Chưa có chủ/Đất UBND/Cần rà soát/
+  Khác/Không có trong danh sách phân loại/TDP khác) thêm khóa
+  vi/en; chip thẻ thửa, chip Đơn, danh sách thửa của chủ, cột
+  Sheet bảng Cần quy chủ, tooltip + chú giải + dòng tìm thửa
+  bản đồ hiện nhãn trạng thái đơn/In lại/phân loại qua helper
+  mới. Giá trị gốc tiếng Việt giữ nguyên để so sánh/gửi máy
+  chủ, trạng thái lạ hiện nguyên văn. La bàn bản in tờ dùng
+  khóa chữ Bắc (en "N") như la bàn trên bản đồ. #1046 giữ mở.
+
 - Token đợt 58 (#1049, 27/12/2026): bảng màu xanh còn lại —
   `green/emerald/teal/sky` đủ bậc 50–950 ánh xạ `@theme` sang
   token `--gtdd-xanh-la-*`/`--gtdd-ngoc-luc-*`/

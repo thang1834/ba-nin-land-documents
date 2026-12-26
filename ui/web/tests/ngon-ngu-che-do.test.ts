@@ -9,6 +9,7 @@ import { CHU, KHOA_THEO_MA_LOI, cauLoiMayChu, chu, datNgonNgu, dinhDangNgayGio, 
 import { LoiApi } from '../src/api/client'
 import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
+import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
 const banDoCss = readFileSync(join(process.cwd(), 'src/components/chung/ban-do/ban-do.css'), 'utf8')
@@ -112,6 +113,25 @@ describe('i18n vi/en (#1046)', () => {
         if (m[1]!.length > 1 && !m[1]!.includes('.')) viPham.push(`${ten}: nhan ${m[1]}`)
     }
     expect(viPham).toEqual([])
+  })
+
+  it('nhãn trạng thái máy chủ hiện theo ngôn ngữ, giá trị lạ giữ nguyên (#1046 đợt 64)', () => {
+    expect(nhanTrangThaiThua('Có chủ')).toBe('Có chủ')
+    expect(nhanTrangThaiThua('Không có trong danh sách phân loại')).toBe('Không có trong danh sách phân loại')
+    expect(nhanTrangThaiDon('đã thu đơn')).toBe('đã thu đơn')
+    expect(nhanInLai('chưa in')).toBe('chưa in')
+    datNgonNgu('en')
+    expect(nhanTrangThaiThua('Đã xác minh')).toBe('Verified')
+    expect(nhanTrangThaiThua('Chưa có chủ')).toBe('No owner yet')
+    expect(nhanTrangThaiThua('Đất UBND')).toBe('Commune authority land')
+    expect(nhanTrangThaiThua('Cần rà soát')).toBe('Needs review')
+    expect(nhanTrangThaiThua('Khác')).toBe('Other')
+    expect(nhanTrangThaiThua('TDP khác')).toBe('Other residential group')
+    expect(nhanTrangThaiDon('đã kiểm, chưa ký')).toBe('checked, not signed')
+    expect(nhanInLai('đã in')).toBe('printed')
+    expect(nhanTrangThaiThua('Trạng thái mới của máy chủ')).toBe('Trạng thái mới của máy chủ')
+    expect(nhanTrangThaiDon('')).toBe('')
+    expect(chu('bdo.chu_bac')).toBe('N')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
