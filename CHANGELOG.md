@@ -38,6 +38,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `var()` của trang, hai màu khoá khớp `--gtdd-chinh`/
   `--gtdd-trang`, hình học là hệ toạ độ riêng của SVG). #1049
   giữ mở, xét tiêu chí đóng ở đợt sau.
+- I18n đợt 72 (#1046, 27/12/2026): chú thích + nhãn cột
+  ba bảng phụ cuối file Báo cáo ngày (Tờ bản đồ thôn cũ /
+  Quy đổi tờ bản đồ / Lưu ý) sang theo ngôn ngữ, gồm hai
+  vế tùy chọn của chú thích (16 khóa vi/en mới, cột Thôn /
+  TDP + Lưu ý dùng lại khóa cũ). Tên thôn/xã, ngày giữ
+  nguyên, câu/cột lạ hiện nguyên văn. #1046 giữ mở.
 - Token đợt 65 (#1049, 27/12/2026): rà soát cuối toàn cục —
   arbitrary số cuối cùng ngoài src là toast trong
   `vite.config.ts` (thẻ 356px, trần 92vw, chữ tiêu đề

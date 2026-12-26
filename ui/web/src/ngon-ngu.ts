@@ -93,6 +93,8 @@
 // số gửi máy chủ, sắp xếp/chữ thường tiếng Việt và định dạng dd/mm/yyyy tự ghép giữ nguyên).
 // lát nhãn máy chủ Báo cáo ngày (khóa bcn.dong_*/bcn.bang_phu_*/bcn.ghi_chu_*/bcn.ly_do_*, bao-cao-ngay.ts;
 // nhãn dòng loại đất, tên bảng phụ và câu ghi chú phân khai máy chủ trả, số giữ nguyên cách ghi máy chủ, câu lạ giữ nguyên).
+// lát chú thích + cột bảng phụ Báo cáo ngày (khóa bcn.chu_thich_*/bcn.cot_*, bao-cao-ngay.ts; chú thích ba bảng phụ
+// cuối file và nhãn cột của chúng, tên thôn/xã + ngày giữ nguyên, câu/cột lạ giữ nguyên).
 // lát nhãn cột viết tắt còn cứng (khóa dcc.cot_sheet/nd.cot_pl/nd.cot_dien_tich/bbd.cot_file/qttb.cot_gmail/dtt.ma_pdf/tn.tripod_nhan/tn.loai_gcn/tn.loai_gt
 // + dùng lại bang.stt cho tiêu đề STT lưới/báo cáo; ID/GCN/GT là mã loại giữ nguyên, test kiểm kê chặn chữ template/nhãn cột cứng mới).
 import { ref } from 'vue'
@@ -2301,6 +2303,22 @@ const CHU_VI = {
   'bcn.ly_do_lech_thua': 'có số thửa không có trên tờ đó của danh sách',
   'bcn.ly_do_lech_to': 'ở tờ không có trong danh sách',
   'bcn.ly_do_thon_khac': 'trùng thửa của danh sách nhưng ở tờ của thôn khác (có thể là số tờ xã cũ)',
+  'bcn.chu_thich_thon_cu': 'Tờ hiện hành: số tờ bản đồ địa chính đang dùng (2 cấp) — Tổng phân khai của thôn đếm thửa theo các tờ này. Tờ của thôn cũ: số tờ theo xã cũ, trước quy đổi (3 cấp); bảng quy đổi ở sheet QUY ĐỔI TỜ BẢN ĐỒ.',
+  'bcn.chu_thich_thon_cu_chua_khai': ' Địa bàn chưa khai thôn cũ gộp vào thôn.',
+  'bcn.chu_thich_quy_doi': 'Tờ hiện hành = tờ theo xã cũ + số cộng thêm; tờ ngoài khoảng của xã cũ giữ nguyên số.',
+  'bcn.chu_thich_quy_doi_mac_dinh': ' Xã cũ mặc định của thôn: {ds}.',
+  'bcn.chu_thich_luu_y': 'Ghi lại mỗi lượt cập nhật — lượt gần nhất: {ngay}. Dòng "Tờ …" dưới một lưu ý là số thửa của từng tờ.',
+  'bcn.cot_to_hien_hanh_thon': 'Tờ hiện hành của thôn (2 cấp)',
+  'bcn.cot_thon_cu_gop': 'Thôn cũ gộp vào',
+  'bcn.cot_xa_cu': 'Xã cũ',
+  'bcn.cot_to_thon_cu': 'Tờ của thôn cũ (số tờ xã cũ, 3 cấp)',
+  'bcn.cot_to_tuong_ung': 'Tờ hiện hành tương ứng (sau quy đổi)',
+  'bcn.cot_to_xa_cu': 'Tờ theo xã cũ (3 cấp)',
+  'bcn.cot_cong_them': 'Cộng thêm',
+  'bcn.cot_to_hien_hanh': 'Tờ hiện hành (2 cấp)',
+  'bcn.cot_to_danh_lai': 'Tờ đã đánh lại số thửa (số hiện hành)',
+  'bcn.cot_so_thua': 'Số thửa',
+  'bcn.cot_giai_thich': 'Giải thích',
   'ndt.muc_cua_ban': 'Đơn của bạn · theo ngày',
   'ndt.cau_cua_ban': 'Chỉ hiện đơn do bạn lưu (kể cả đơn điện thoại bạn ghép gửi). Quản trị viên xem được đơn của mọi người.',
   'ndt.moi_nguoi': 'Mọi người',
@@ -5363,6 +5381,22 @@ const CHU_EN: Record<KhoaChu, string> = {
   'bcn.ly_do_lech_thua': 'whose parcel number is not on that sheet of the list',
   'bcn.ly_do_lech_to': 'on a sheet that is not in the list',
   'bcn.ly_do_thon_khac': 'matching a parcel in the list but on a sheet of another village (possibly an old-commune sheet number)',
+  'bcn.chu_thich_thon_cu': 'Current sheets: the cadastral map sheet numbers in use (2 levels) — each village\'s total allocation counts parcels by these sheets. Old-village sheets: sheet numbers under the old commune, before conversion (3 levels); the conversion table is on the QUY ĐỔI TỜ BẢN ĐỒ sheet.',
+  'bcn.chu_thich_thon_cu_chua_khai': ' This locality has not declared old villages merged into villages yet.',
+  'bcn.chu_thich_quy_doi': 'Current sheet = old-commune sheet + the added number; sheets outside the old commune\'s range keep their number.',
+  'bcn.chu_thich_quy_doi_mac_dinh': ' Default old commune by village: {ds}.',
+  'bcn.chu_thich_luu_y': 'Rewritten on every update — most recent run: {ngay}. A "Tờ …" row under a note gives the parcel count of each sheet.',
+  'bcn.cot_to_hien_hanh_thon': 'Village current sheets (2 levels)',
+  'bcn.cot_thon_cu_gop': 'Old village merged in',
+  'bcn.cot_xa_cu': 'Old commune',
+  'bcn.cot_to_thon_cu': 'Old-village sheets (old-commune sheet numbers, 3 levels)',
+  'bcn.cot_to_tuong_ung': 'Corresponding current sheets (after conversion)',
+  'bcn.cot_to_xa_cu': 'Old-commune sheets (3 levels)',
+  'bcn.cot_cong_them': 'Added number',
+  'bcn.cot_to_hien_hanh': 'Current sheets (2 levels)',
+  'bcn.cot_to_danh_lai': 'Sheets with renumbered parcels (current numbers)',
+  'bcn.cot_so_thua': 'Parcels',
+  'bcn.cot_giai_thich': 'Explanation',
   'ndt.muc_cua_ban': 'Your forms · by day',
   'ndt.cau_cua_ban': 'Only forms you saved are shown (including phone batches you paired and sent). Administrators can see everyone’s forms.',
   'ndt.moi_nguoi': 'Everyone',
