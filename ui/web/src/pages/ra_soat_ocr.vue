@@ -858,14 +858,14 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
         <UFormField v-if="luaChonBang.length > 1" label="Bảng rà soát" class="w-48 max-w-full" :ui="NHAN_O">
           <USelect :model-value="bangTen" :items="luaChonBang" class="w-full" @update:model-value="(v: string) => doiBang(v)" />
         </UFormField>
-        <UFormField class="min-w-0 max-w-[var(--gtdd-o-ho-so-ra-soat-rong-toi-da)] flex-[1_1_13rem]" :ui="NHAN_O">
+        <UFormField class="min-w-0 max-w-[var(--gtdd-o-ho-so-ra-soat-rong-toi-da)] flex-[1_1_var(--gtdd-khoang-13-rem)]" :ui="NHAN_O">
           <template #label><span class="flex h-5 items-center gap-2">Hồ sơ <AvatarDangLam :nguoi="nguoiHoSoXem" :cau="cauHoSo" @click.prevent /></span></template>
           <USelectMenu :model-value="dong?._ma_ho_so" :items="luaChonHoSo" value-key="value" :by="khopMaHoSo" :disabled="!dong" virtualize class="w-full"
                        @update:model-value="(v: string) => chonHoSo(v)">
             <template #item-trailing="{ item }"><AvatarDangLam :nguoi="item.nguoi" :cau="cauMucHoSo" size="3xs" /></template>
           </USelectMenu>
         </UFormField>
-        <UFormField label="Dòng" class="min-w-0 max-w-[var(--gtdd-o-dong-ra-soat-rong-toi-da)] flex-[1_1_15rem]" :ui="NHAN_O">
+        <UFormField label="Dòng" class="min-w-0 max-w-[var(--gtdd-o-dong-ra-soat-rong-toi-da)] flex-[1_1_var(--gtdd-khoang-15-rem)]" :ui="NHAN_O">
           <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" class="w-full" @update:model-value="(v: string) => (curId = v)" />
         </UFormField>
         <!-- 20/11/2026 người dùng: thanh trạng thái xuống hàng nút "N vấn đề" (ThanhTrangThai.vue) -->

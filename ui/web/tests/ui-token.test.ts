@@ -1024,7 +1024,7 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
       '1': 90, '2': 39, '4': 51, '6': 49, '8': 64, '10': 36, '12': 38, '16': 20,
-      '0-5-rem': 1, '0-75-rem': 2, '1-rem': 2,
+      '0-5-rem': 1, '0-75-rem': 3, '1-rem': 5,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-khoang-${phan})`
@@ -1315,6 +1315,81 @@ describe('literal px còn lại theo token (#1049 đợt 25)', () => {
     // phần còn lại tái dùng token sẵn có.
     const choDung: Record<string, number> = {
       'khoang-240': 2, 'khoang-250': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Lát tiếp #1049 đợt 26 (26/12/2026): toàn bộ literal rem/em còn lại trong
+// khai báo CSS/style/inline/arbitrary Tailwind sang thang --gtdd-khoang-*
+// và --gtdd-co-chu-* đúng giá trị cũ; định nghĩa token cũ và chú thích giữ
+// nguyên. Số lượt dùng token rem đợt 18 ở trên đã cộng phần đợt 26 tái
+// dùng (0-75-rem +1, 1-rem +3).
+describe('literal rem/em theo token (#1049 đợt 26)', () => {
+  it('token đợt 26 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-0-375-rem': '.375rem',
+      '--gtdd-khoang-1-5-rem': '1.5rem',
+      '--gtdd-khoang-2-rem': '2rem',
+      '--gtdd-khoang-10-rem': '10rem',
+      '--gtdd-khoang-13-rem': '13rem',
+      '--gtdd-khoang-15-rem': '15rem',
+      '--gtdd-co-chu-1-1-rem': '1.1rem',
+      '--gtdd-co-chu-1-25-rem': '1.25rem',
+      '--gtdd-co-chu-1-4-rem': '1.4rem',
+      '--gtdd-khoang-am-0-02-em': '-0.02em',
+      '--gtdd-khoang-0-04-em': '.04em',
+      '--gtdd-khoang-0-06-em': '.06em',
+      '--gtdd-khoang-0-15-em': '0.15em',
+      '--gtdd-khoang-0-3-em': '0.3em',
+      '--gtdd-khoang-0-35-em': '0.35em',
+      '--gtdd-khoang-0-4-em': '0.4em',
+      '--gtdd-khoang-0-5-em': '0.5em',
+      '--gtdd-khoang-0-6-em': '0.6em',
+      '--gtdd-khoang-0-7-em': '0.7em',
+      '--gtdd-khoang-0-8-em': '0.8em',
+      '--gtdd-khoang-1-em': '1em',
+      '--gtdd-khoang-1-2-em': '1.2em',
+      '--gtdd-khoang-1-4-em': '1.4em',
+      '--gtdd-khoang-1-5-em': '1.5em',
+      '--gtdd-khoang-2-em': '2em',
+      '--gtdd-co-chu-0-91-em': '.91em',
+      '--gtdd-co-chu-0-92-em': '0.92em',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn rem/em literal ngoài định nghĩa token/chú thích, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    // Bỏ định nghĩa token (--gtdd-…/--ui-radius: …rem/em;) và chú thích trước khi rà
+    const sach = noiDung
+      .replace(/--(?:gtdd-[a-z0-9-]+|ui-radius):\s*-?[\d.]+(?:rem|em);/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/-?\d*\.?\d+(?:rem|em)\b/)
+    // 43 lượt dùng token (11 file nguồn): đệm vỏ trang 5, markdown 19,
+    // giãn chữ 3, nhãn bản đồ 1, cột lịch sử 1, hướng dẫn 7, flex rà
+    // soát OCR 2, calc sổ theo dõi 5; token mới đợt 26 như dưới, phần
+    // còn lại tái dùng token rem đợt 18 (đã cộng vào số khoá ở trên).
+    const choDung: Record<string, number> = {
+      'khoang-0-375-rem': 5, 'khoang-1-5-rem': 1, 'khoang-2-rem': 1,
+      'khoang-10-rem': 1, 'khoang-13-rem': 1, 'khoang-15-rem': 1,
+      'co-chu-1-1-rem': 1, 'co-chu-1-25-rem': 1, 'co-chu-1-4-rem': 1,
+      'khoang-am-0-02-em': 1, 'khoang-0-04-em': 1, 'khoang-0-06-em': 1,
+      'khoang-0-15-em': 1, 'khoang-0-3-em': 1, 'khoang-0-35-em': 1,
+      'khoang-0-4-em': 3, 'khoang-0-5-em': 2, 'khoang-0-6-em': 2,
+      'khoang-0-7-em': 1, 'khoang-0-8-em': 1, 'khoang-1-em': 2,
+      'khoang-1-2-em': 1, 'khoang-1-4-em': 3, 'khoang-1-5-em': 1,
+      'khoang-2-em': 1, 'co-chu-0-91-em': 1, 'co-chu-0-92-em': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`

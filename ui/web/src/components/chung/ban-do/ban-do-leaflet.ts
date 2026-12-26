@@ -354,7 +354,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   function dongNhan(p: ThuocTinh): string[] {
     const dong: string[] = []
     if (CAI.nhan && p.so_thua !== '' && p.so_thua !== null) dong.push(esc(p.so_thua))
-    if (CAI.ten && p.chu && p.trang_thai !== 'TDP khác') dong.push('<span style="font-weight:normal;font-size:.91em">' + esc(p.chu) + '</span>')
+    if (CAI.ten && p.chu && p.trang_thai !== 'TDP khác') dong.push('<span style="font-weight:normal;font-size:var(--gtdd-co-chu-0-91-em)">' + esc(p.chu) + '</span>')
     return dong
   }
   /** Nhãn xứ đồng của tờ đang mở (đã esc): tên vùng ở tâm, chữ nghiêng khác nhãn thửa; ranh vùng vẽ mờ nếu có đa giác.
