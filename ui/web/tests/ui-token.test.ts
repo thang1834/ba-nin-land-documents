@@ -3777,3 +3777,70 @@ describe('giá trị thân @keyframes qua token (#1049 đợt 67)', () => {
     expect(soKhoi).toBe(5)
   })
 })
+
+// Kiểu nét / hình học nhãn Leaflet (#1049 đợt 68): Leaflet nhận số trực
+// tiếp nên độ dày viền, độ mờ tô, nét đứt, ô nhãn, tầng pane và lề khung
+// nhìn của bản đồ + bản in là hằng số JS đúng giá trị cũ (màu ở
+// mau-du-lieu.ts đợt 43, phông canvas đợt 30); bản in nhân hệ số nét in
+// trên cùng hằng số thay vì chép số riêng.
+describe('kiểu nét Leaflet qua hằng số JS (#1049 đợt 68)', () => {
+  const banDo = doc('src', 'components', 'chung', 'ban-do', 'ban-do-leaflet.ts')
+  const inTo = doc('src', 'components', 'chung', 'ban-do', 'in-to.ts')
+
+  it('hằng số nét/nhãn khai đúng giá trị cũ và được dùng chung màn hình + in', () => {
+    for (const khai of [
+      'export const DO_VIEN_THUA = 1.5', 'export const DO_VIEN_CHE_DO_VIEN = 2.5',
+      'export const DO_VIEN_TDP_KHAC = 1', 'export const DO_VIEN_BO_PHU = 2.2',
+      'export const DO_VIEN_NOI_BAT = 4', 'export const DO_VIEN_TAT_CA_MANH = 0.6',
+      'export const DO_VIEN_RANH_XU_DONG = 1',
+      'export const MO_TO_TDP_KHAC = 0.12', 'export const MO_TDP_KHAC = 0.04',
+      'export const MO_TO_MAU = 0.35', 'export const MO_CHE_DO_VIEN = 0.08',
+      'export const MO_MAC_DINH = 0.05', 'export const MO_BO_PHU_GAT = 0.18',
+      'export const MO_NOI_BAT = 0.3', 'export const MO_TANG_TAT_CA = 0.4',
+      "export const NET_DUT_DA_CAP_NHAT = '6 4'", "export const NET_DUT_BO_PHU = '9 5'",
+      'export const DUT_RANH_XU_DONG: [number, number] = [4, 3]',
+      'export const O_NHAN_THUA: [number, number] = [120, 28]',
+      'export const CAO_DONG_NHAN_THUA = 7',
+      'export const O_NHAN_XU_DONG: [number, number] = [160, 20]',
+      'export const O_NHAN_TO: [number, number] = [72, 20]',
+      'export const CO_CHU_NHAN_THUA = 11', 'export const BONG_CHU_NHAN = 3',
+      "const TANG_PANE_TAT_CA = '402'", "const TANG_PANE_PHU = '405'",
+      "const TANG_PANE_CHINH = '410'",
+      'const LE_KHUNG_TO = 20', 'const LE_KHUNG_THUA = 40', 'const Z_TOI_DA_THUA = 20',
+    ]) expect(banDo).toContain(khai)
+    for (const dung of [
+      'weight: DO_VIEN_THUA, fillColor: m, fillOpacity: MO_TO_MAU',
+      'weight: DO_VIEN_NOI_BAT, fillColor: MAU_NOI_BAT, fillOpacity: MO_NOI_BAT',
+      "dashArray: DUT_RANH_XU_DONG.join(' ')",
+      'iconSize: O_NHAN_THUA', 'iconSize: O_NHAN_XU_DONG', 'iconSize: O_NHAN_TO',
+      'padding: [LE_KHUNG_TO, LE_KHUNG_TO]',
+      'padding: [LE_KHUNG_THUA, LE_KHUNG_THUA], maxZoom: Z_TOI_DA_THUA',
+    ]) expect(banDo).toContain(dung)
+    for (const dung of [
+      'weight: (t.kieu.weight ?? DO_VIEN_THUA) * k',
+      'weight: DO_VIEN_RANH_XU_DONG * k',
+      'dashArray: `${DUT_RANH_XU_DONG[0] * k} ${DUT_RANH_XU_DONG[1] * k}`',
+      'iconSize: [O_NHAN_THUA[0] * 2 * k, O_NHAN_THUA[1] * k]',
+      'iconSize: [O_NHAN_XU_DONG[0] * 2 * k, O_NHAN_XU_DONG[1] * k]',
+      'locNhanXuDong(diemXd, CO_CHU_XU_DONG * k)',
+      'const LE_KHUNG_IN = 12', 'const LE_RENDERER_IN = 0.2',
+    ]) expect(inTo).toContain(dung)
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở kiểu nét/ô nhãn Leaflet', () => {
+    const mau = /weight: \d|fillOpacity: \d|fillOpacity: [\w.]+ \? \d|dashArray: '|iconSize: \[\d|iconAnchor: \[\d|zIndex = '\d|padding: \[\d/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(ts|vue)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})
