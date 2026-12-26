@@ -404,7 +404,7 @@ const COT_CQ = computed<{ khoa: keyof ThanhVien; nhan: string; rong?: string }[]
   { khoa: 'ngay_cap', nhan: chu('nd.cq_ngay_cap'), rong: 'var(--gtdd-khoang-12-phan-tram)' }, { khoa: 'noi_cap', nhan: chu('nd.cq_noi_cap') }, { khoa: 'dia_chi', nhan: chu('nd.cq_dia_chi') },
 ])
 const mucDongCq = (i: number) => [
-  { label: MUC_XOA_DONG, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { f.cq.splice(i, 1) } },
+  { label: chu(MUC_XOA_DONG), icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { f.cq.splice(i, 1) } },
 ]
 // Chữ "Thôn" của hộp Lưu theo cấp địa bàn (xã → Thôn, phường → TDP — cap-don-vi.ts)
 const capXa = computed(() => db.tt.dsDiaBan.find(d => d.id === db.tt.diaBanId)?.cap_xa ?? '')
@@ -701,7 +701,7 @@ usePhimTrang(() => [
       <HopThongBao v-if="baoDoi" muc="warning" :cau="baoDoi" />
       <HopThongBao v-if="loiXem" muc="error" :cau="''">{{ loiXem }}</HopThongBao>
 
-      <div class="nd-khung">
+      <div class="nd-khung" :style="{ '--nd-thua-thu': `'${chu('nd.thua_thu')}'`, '--nd-nguoi-thu': `'${chu('nd.nguoi_thu')}'` }">
       <!-- cột trái là đơn đã lưu trên máy chủ theo ngày, Ghép điện thoại, In cả ngày, Chuyển vào OCR, ghép chữ ký ký bù chờ (16/11/2026) -->
       <DonTrungTam ref="cotTt" :db="db" sua-duoc :dang-sua="suaTt?.id ?? ''"
                    xem-trong-trang @loi="(c: string) => loiTt = c" @mo="id => truocKhiBo(() => moDon.chay(id))" @da-xoa="khiXoaDon"
@@ -713,7 +713,7 @@ usePhimTrang(() => [
           <!-- Ba tab mẫu đơn (11/11/2026 — tab thay ô chọn xổ; chữ "Mẫu đơn" đứng trước đã bỏ, tên chỉ còn ở aria-label), căn giữa hàng
                (người dùng chọn hàng tab: "center đi"); đường gạch chân chỉ dài bằng cụm tab, không kéo hết hàng ("cho phần gạch chân
                fit theo đi") — list rộng theo nội dung, tự căn giữa; hàng hẹp thì không tràn. Hàng cao bằng hàng nút của khung xem trước. -->
-          <UTooltip :text="CAU_KHOA_MAU" :disabled="!sua">
+          <UTooltip :text="chu(CAU_KHOA_MAU)" :disabled="!sua">
             <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="w-full"
                    :ui="UI_TAB_MAU" :aria-label="chu('nd.mau_don')" />
           </UTooltip>
@@ -726,7 +726,7 @@ usePhimTrang(() => [
           <ul v-if="sua && suaTt?.canh_bao?.length" class="list-disc pl-5 text-[length:var(--gtdd-co-chu-13)] text-[var(--gtdd-chu-phu)]">
             <li v-for="c in suaTt.canh_bao" :key="c">{{ c }}</li>
           </ul>
-          <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ cauChuaDoc(don.tt) }}</p>
+          <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu(cauChuaDoc(don.tt)) }}</p>
 
           <p class="mt-2 font-semibold">{{ chu('nd.muc_nguoi') }}</p>
           <div class="nd-hang-nguoi grid grid-cols-6 gap-3">
@@ -737,7 +737,7 @@ usePhimTrang(() => [
               <template #hint><CanhBaoTrung :dia-ban-id="db.tt.diaBanId" :cccd="f.cccd" :bo-qua-don="sua?.id" /></template></UFormField>
           </div>
           <p v-if="canSoLai('ho_ten') || canSoLai('cccd')" class="flex items-center gap-2 text-sm text-[var(--gtdd-chu-phu)]">
-            {{ CAU_SO_LAI }}
+            {{ chu(CAU_SO_LAI) }}
             <UButton :label="chu('nd.da_so_khop')" color="neutral" variant="outline" size="xs" @click="daSoLai()" />
           </p>
           <UFormField :label="chu('nd.dia_chi')"><OChon v-model="f.dia_chi" :items="dsThon" :aria-label="chu('nd.dia_chi')" /></UFormField>
@@ -772,7 +772,7 @@ usePhimTrang(() => [
                  trình duyệt — "cho phép đổi vị trí cột đi, làm responsive đi"); khung rất hẹp thì mỗi thửa thành một thẻ (CSS).
                  Ô Địa chỉ của mọi dòng điền sẵn theo thôn đang chọn ở thanh bên (don.ts: dienDiaChiMacDinh, themDong; dòng chỉ có
                  địa chỉ máy chủ coi là chưa nhập); gõ Thửa / Tờ của dòng còn trống địa chỉ thì điền nốt (dienDiaChiDong). -->
-            <table ref="bangThua" class="gtdd-bang-thua" :class="{ 'gtdd-bang-thua--keo': keoCot, 'gtdd-bang-thua--dien': dien }" :title="GOI_Y_VUNG"
+            <table ref="bangThua" class="gtdd-bang-thua" :class="{ 'gtdd-bang-thua--keo': keoCot, 'gtdd-bang-thua--dien': dien }" :title="chu(GOI_Y_VUNG)"
                    @focusout="roiLuoi" @copy="chepKhoi">
               <colgroup>
                 <col class="nd-col-stt"><col v-for="c in cotThua" :key="c.khoa" :style="c.rong ? { width: c.rong } : undefined">
@@ -780,7 +780,7 @@ usePhimTrang(() => [
               <thead>
                 <tr>
                   <th class="nd-stt" :title="chu('nd.stt_title')">STT</th>
-                  <th v-for="c in cotThua" :key="c.khoa" :title="laCotSap(c.khoa) ? `${c.goi_y ? c.goi_y + ' — ' : ''}${GOI_Y_SAP}` : c.goi_y" draggable="true"
+                  <th v-for="c in cotThua" :key="c.khoa" :title="laCotSap(c.khoa) ? `${c.goi_y ? c.goi_y + ' — ' : ''}${chu(GOI_Y_SAP)}` : c.goi_y" draggable="true"
                       :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-dang-keo': keoCot === c.khoa,
                                 'nd-tha-truoc': thaCot?.khoa === c.khoa && !thaCot.sau, 'nd-tha-sau': thaCot?.khoa === c.khoa && thaCot.sau }"
                       @dragstart="batDauKeoCot(c.khoa, $event)" @dragover="keoQuaCot(c.khoa, $event)" @drop.prevent="thaVaoCot"
@@ -801,7 +801,7 @@ usePhimTrang(() => [
                      preventDefault nên menu (chỉ nghe chuột phải / nhấn giữ trên màn cảm ứng) không chen vào thao tác kéo. -->
                 <tr v-for="(r, i) in f.bang" :key="i">
                   <UContextMenu :items="mucDong(i)">
-                    <td class="nd-stt" :class="{ 'nd-se-dien': seDien(i, '*') }" :title="GOI_Y_STT">{{ i + 1 }}<span class="nd-nam nd-nam--dong" :title="NAM_DONG"
+                    <td class="nd-stt" :class="{ 'nd-se-dien': seDien(i, '*') }" :title="chu(GOI_Y_STT)">{{ i + 1 }}<span class="nd-nam nd-nam--dong" :title="chu(NAM_DONG)"
                                                                                                                 @pointerdown.prevent="batDauDien(i, '*', $event)" /></td>
                   </UContextMenu>
                   <td v-for="c in cotThua" :key="c.khoa" :data-nhan="c.nhan" :data-cot="c.khoa"
@@ -825,7 +825,7 @@ usePhimTrang(() => [
                     <template v-else>
                       <OChon v-model="r.nguon_goc" :items="md.nguon_goc" khong-tab nhe variant="none" :aria-label="chu('nd.nguon_goc')" />
                     </template>
-                    <span v-if="oDang?.dong === i && oDang.cot === c.khoa && c.khoa !== 'pl'" class="nd-nam" :title="NAM_O"
+                    <span v-if="oDang?.dong === i && oDang.cot === c.khoa && c.khoa !== 'pl'" class="nd-nam" :title="chu(NAM_O)"
                           @pointerdown.prevent="batDauDien(i, c.khoa, $event)" />
                   </td>
                 </tr>
@@ -833,20 +833,20 @@ usePhimTrang(() => [
             </table>
             <div class="flex flex-wrap items-center gap-1">
               <UButton :label="chu('nd.them_dong')" color="neutral" variant="ghost" size="sm" @click="themNDong" />
-              <UInput v-model="soThem" type="number" min="1" :max="SO_DONG_THEM_MAX" size="sm" class="w-16" :aria-label="NHAN_SO_THEM"
-                      :title="NHAN_SO_THEM" @keydown.enter.prevent="themNDong" />
+              <UInput v-model="soThem" type="number" min="1" :max="SO_DONG_THEM_MAX" size="sm" class="w-16" :aria-label="chu(NHAN_SO_THEM, { max: SO_DONG_THEM_MAX })"
+                      :title="chu(NHAN_SO_THEM, { max: SO_DONG_THEM_MAX })" @keydown.enter.prevent="themNDong" />
               <UButton v-if="!cotThuaMacDinh(thuTuCot)" :label="chu('nd.cot_mac_dinh')" :icon="bieuTuong('undo')" color="neutral" variant="ghost" size="sm"
-                       :title="NUT_COT_MAC_DINH" @click="cotVeMacDinh" />
-              <UButton :label="NUT_DIEN_NHANH" color="neutral" variant="ghost" size="sm" :title="GOI_Y_DIEN_NHANH"
+                       :title="chu(NUT_COT_MAC_DINH)" @click="cotVeMacDinh" />
+              <UButton :label="chu(NUT_DIEN_NHANH)" color="neutral" variant="ghost" size="sm" :title="chu(GOI_Y_DIEN_NHANH)"
                        @click="moDienNhanh = !moDienNhanh" />
             </div>
             <div v-if="moDienNhanh" class="mt-1">
-              <UTextarea v-model="chuDienNhanh" :rows="6" autoresize class="w-full" :placeholder="GOI_Y_DIEN_NHANH"
-                         :aria-label="NUT_DIEN_NHANH" />
+              <UTextarea v-model="chuDienNhanh" :rows="6" autoresize class="w-full" :placeholder="chu(GOI_Y_DIEN_NHANH)"
+                         :aria-label="chu(NUT_DIEN_NHANH)" />
               <div class="mt-1 flex items-center gap-2">
                 <UButton :label="chu('nd.dua_thua_bang', { so: dongDienNhanh.length })" size="sm" :disabled="!dongDienNhanh.length"
                          @click="apDienNhanh" />
-                <span class="text-sm text-[var(--gtdd-chu-phu)]">{{ GOI_Y_DIEN_NHANH }}</span>
+                <span class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu(GOI_Y_DIEN_NHANH) }}</span>
               </div>
             </div>
           </template>
@@ -909,7 +909,7 @@ usePhimTrang(() => [
             <div class="nd-hang-han grid grid-cols-5 gap-3">
               <div class="col-span-2 flex flex-col gap-3">
                 <UFormField>
-                  <template #label><UTooltip :text="GOI_Y_THOI_HAN"><span>{{ chu('nd.thoi_han') }}</span></UTooltip></template>
+                  <template #label><UTooltip :text="chu(GOI_Y_THOI_HAN)"><span>{{ chu('nd.thoi_han') }}</span></UTooltip></template>
                   <OChon v-model="f.thoi_han" :items="md.thoi_han" :aria-label="chu('nd.thoi_han')" />
                 </UFormField>
               </div>
@@ -954,8 +954,8 @@ usePhimTrang(() => [
             <UTooltip :text="NUT_IN" :kbds="PHIM_IN">
               <UButton :class="NUT_CHAM" :icon="bieuTuong('print')" color="primary" :aria-label="NUT_IN" @click="inPdf" />
             </UTooltip>
-            <UTooltip :text="NUT_DONG_PDF">
-              <UButton :class="NUT_CHAM" :icon="bieuTuong('dong')" color="neutral" variant="ghost" :aria-label="NUT_DONG_PDF" @click="dongPdf" />
+            <UTooltip :text="chu(NUT_DONG_PDF)">
+              <UButton :class="NUT_CHAM" :icon="bieuTuong('dong')" color="neutral" variant="ghost" :aria-label="chu(NUT_DONG_PDF)" @click="dongPdf" />
             </UTooltip>
           </div>
           <iframe ref="khungPdf" :src="xemPdf.url" :title="xemPdf.tieu_de" class="nd-pdf min-h-0 w-full flex-1" />
@@ -1041,22 +1041,22 @@ usePhimTrang(() => [
               :content="{ onCloseAutoFocus: khiHopDong, onOpenAutoFocus: (e: Event) => vaoNut(ID_NUT_LUU_TT, e) }">
         <template #body>
           <div v-if="kiemTt" class="flex flex-col gap-3 text-sm">
-            <p v-if="suaTt">Thay đơn đã lưu <code>{{ suaTt.ma }}</code> ({{ chuThonNho }} {{ suaTt.thon }})<template v-if="suaTt.ma !== kiemTt.ma || suaTt.thon !== thonTt"> bằng <code>{{ kiemTt.ma }}</code> ở {{ chuThonNho }} {{ thonTt }}</template> — đơn dựng lại theo các ô đang hiện, vẫn ở ngày đã lưu.</p>
-            <p v-else>Mã hồ sơ <code>{{ kiemTt.ma }}</code> — đơn (+ trang CCCD nếu có) lưu lên máy chủ trung tâm; người khác thấy ngay ở cột Theo ngày.</p>
+            <p v-if="suaTt">{{ chu('nd.thay_don_luu', { ma: suaTt.ma, cap: chuThonNho, thon: suaTt.thon }) }}<template v-if="suaTt.ma !== kiemTt.ma || suaTt.thon !== thonTt">{{ chu('nd.thay_don_luu_bang', { ma: kiemTt.ma, cap: chuThonNho, thon: thonTt }) }}</template>{{ chu('nd.thay_don_luu_duoi') }}</p>
+            <p v-else>{{ chu('nd.ma_ho_so_luu_tt', { ma: kiemTt.ma }) }}</p>
             <UFormField :label="nhanThon"><USelect v-model="thonTt" :items="kiemTt.thon_ds" class="w-full" :disabled="boSungTt" /></UFormField>
             <!-- ảnh của phiên đơn (đơn đang mở trên máy chủ) — điện thoại gửi, hoặc chọn file (thẻ: ảnh / PDF quét) / Ký trên màn hình
                  ở đây -->
             <ul class="nd-anh">
               <li v-for="l in (['chu_ky', 'truoc', 'sau'] as const)" :key="l">
                 <UIcon :name="bieuTuong(don.tt?.anh[l] ? 'check_circle' : 'cancel')" :class="don.tt?.anh[l] ? 'text-success' : 'text-dimmed'" class="size-4" />
-                <span class="flex-1">{{ NHAN_ANH[l] }}{{ don.tt?.anh[l] ? '' : ' — chưa có' }}</span>
+                <span class="flex-1">{{ NHAN_ANH[l] }}{{ don.tt?.anh[l] ? '' : chu('nd.chua_co_anh') }}</span>
                 <label v-if="l !== 'chu_ky'" class="nd-chon-tep">
                   <UButton :label="don.tt?.anh[l] ? NUT_THAY_TEP : NUT_CHON_TEP" color="neutral" variant="outline" size="xs" :loading="dangNap === l" as="span" />
-                  <input type="file" accept="image/jpeg,image/png,application/pdf" :aria-label="`${NHAN_ANH[l]} từ file`" @change="napTep.chay(l, $event)">
+                  <input type="file" accept="image/jpeg,image/png,application/pdf" :aria-label="chu('nd.anh_tu_file', { anh: NHAN_ANH[l] })" @change="napTep.chay(l, $event)">
                 </label>
                 <template v-else>
                   <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="!!dangNap" @click="moKy = true" />
-                  <label class="nd-chon-tep" title="Ảnh JPG / PNG chỉ có chữ ký trên nền sáng (chụp chữ ký trên giấy)">
+                  <label class="nd-chon-tep" :title="chu('nd.anh_chu_ky_goi_y')">
                     <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="ghost" size="xs" :loading="dangNap === 'chu_ky' && !moKy" as="span" />
                     <input type="file" accept="image/jpeg,image/png" :aria-label="chu('nd.chu_ky_tu_file')" @change="napTep.chay('chu_ky', $event)">
                   </label>
@@ -1070,7 +1070,7 @@ usePhimTrang(() => [
         </template>
         <template #footer>
           <div class="flex w-full gap-2">
-            <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuuTt = false" />
+            <UButton :label="chu('chung.huy')" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuuTt = false" />
             <UButton :id="ID_NUT_LUU_TT" :label="boSungTt ? NUT_BO_SUNG : suaTt ? NUT_LUU_SUA : NUT_LUU_HOP" color="primary" class="flex-1 justify-center"
                      :loading="luuTt.dang.value || boSungCccd.dang.value" :disabled="!thonTt || (!!daCoTt && !boSungTt)"
                      @click="boSungTt ? boSungCccd.chay() : luuTt.chay()" />
@@ -1080,12 +1080,12 @@ usePhimTrang(() => [
 
       <!-- Hỏi lại trước khi bỏ đơn đã lưu đang sửa dở (bấm đơn khác ở cột Theo ngày, Đơn mới, Thôi sửa) — 12/11/2026; từ 18/11/2026 đơn
            mới đang gõ không qua hộp này nữa (bỏ ngay, thông báo có nút Hoàn tác — truocKhiBo) -->
-      <UModal :open="!!hoiBo" title="Bỏ đơn đang nhập?" :ui="{ content: 'max-w-md' }" :content="{ onCloseAutoFocus: khiHopDong }"
+      <UModal :open="!!hoiBo" :title="chu('nd.bo_don_tieu_de')" :ui="{ content: 'max-w-md' }" :content="{ onCloseAutoFocus: khiHopDong }"
               @update:open="(v: boolean) => { if (!v) hoiBo = null }">
         <template #body>
           <div class="flex flex-col gap-2 text-sm">
-            <p v-if="suaTt">Đơn đã lưu <code>{{ suaTt.ma }}</code> đang sửa dở — các thay đổi chưa bấm <b>Lưu lên máy chủ</b> sẽ mất, đơn đã lưu giữ nguyên như trước.</p>
-            <p v-else-if="sua">Đơn đã lưu <code>{{ sua.ma }}</code> đang sửa dở — các thay đổi chưa bấm <b>Lưu vào hồ sơ</b> sẽ mất, hồ sơ đã lưu giữ nguyên như trước.</p>
+            <p v-if="suaTt">{{ chu('nd.bo_don_sua_tt', { ma: suaTt.ma, nut: chu('nd.luu_len_may_chu') }) }}</p>
+            <p v-else-if="sua">{{ chu('nd.bo_don_sua_hs', { ma: sua.ma, nut: chu('nd.nut_luu_ho_so') }) }}</p>
           </div>
         </template>
         <template #footer>
@@ -1102,24 +1102,24 @@ usePhimTrang(() => [
         <template #body>
           <div v-if="kiem" class="flex flex-col gap-3 text-sm">
             <template v-if="kiem.thieu.length">
-              <p>Chưa lưu được:</p>
+              <p>{{ chu('nd.chua_luu_duoc') }}</p>
               <ul class="list-disc pl-5"><li v-for="x in kiem.thieu" :key="x">{{ x }}</li></ul>
             </template>
             <template v-else>
-              <p>Mã hồ sơ <code>{{ kiem.ma }}</code></p>
+              <p>{{ chu('nd.ma_ho_so', { ma: kiem.ma }) }}</p>
               <UFormField :label="nhanThon"><USelect v-model="thonLuu" :items="kiem.thon" class="w-full" :aria-label="nhanThon" :disabled="boSung" /></UFormField>
               <!-- ảnh của phiên đơn: chọn file máy (mặt thẻ), ảnh điện thoại gửi máy chủ -->
               <ul class="nd-anh">
                 <li v-for="l in (['chu_ky', 'truoc', 'sau'] as const)" :key="l">
                   <UIcon :name="bieuTuong(kiem.anh[l] ? 'check_circle' : 'cancel')" :class="kiem.anh[l] ? 'text-success' : 'text-dimmed'" class="size-4" />
-                  <span class="flex-1">{{ NHAN_ANH[l] }}{{ kiem.anh[l] ? '' : ' — chưa có' }}</span>
+                  <span class="flex-1">{{ NHAN_ANH[l] }}{{ kiem.anh[l] ? '' : chu('nd.chua_co_anh') }}</span>
                   <label v-if="l !== 'chu_ky'" class="nd-chon-tep">
                     <UButton :label="kiem.anh[l] ? NUT_THAY_TEP : NUT_CHON_TEP" color="neutral" variant="outline" size="xs" :loading="dangNap === l" as="span" />
-                    <input type="file" accept="image/jpeg,image/png,application/pdf" :aria-label="`${NHAN_ANH[l]} từ file`" @change="napTep.chay(l, $event)">
+                    <input type="file" accept="image/jpeg,image/png,application/pdf" :aria-label="chu('nd.anh_tu_file', { anh: NHAN_ANH[l] })" @change="napTep.chay(l, $event)">
                   </label>
                   <template v-else>
                     <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="!!dangNap" @click="moKy = true" />
-                    <label class="nd-chon-tep" title="Ảnh JPG / PNG chỉ có chữ ký trên nền sáng (chụp chữ ký trên giấy)">
+                    <label class="nd-chon-tep" :title="chu('nd.anh_chu_ky_goi_y')">
                       <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="ghost" size="xs" :loading="dangNap === 'chu_ky' && !moKy" as="span" />
                       <input type="file" accept="image/jpeg,image/png" :aria-label="chu('nd.chu_ky_tu_file')" @change="napTep.chay('chu_ky', $event)">
                     </label>
@@ -1128,21 +1128,21 @@ usePhimTrang(() => [
               </ul>
               <ul v-if="kiem.canh_bao.length" class="list-disc pl-5 text-xs text-[var(--gtdd-chu-phu)]"><li v-for="x in kiem.canh_bao" :key="x">{{ x.replaceAll('<Mã>', kiem.ma) }}</li></ul>
               <p v-if="kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">
-                Thay hồ sơ đã lưu «{{ kiem.sua.ma }}» ({{ chuThonNho }} {{ kiem.sua.thon }})<template v-if="kiem.sua.ma !== kiem.ma || kiem.sua.thon !== thonLuu"> bằng «{{ kiem.ma }}» ở {{ chuThonNho }} {{ thonLuu }}</template>: ghi lại hồ sơ kèm dòng báo cáo mới (Đã kiểm); dòng báo cáo cũ đặt Loại bỏ.
+                {{ chu('nd.thay_ho_so_luu', { ma: kiem.sua.ma, cap: chuThonNho, thon: kiem.sua.thon }) }}<template v-if="kiem.sua.ma !== kiem.ma || kiem.sua.thon !== thonLuu">{{ chu('nd.thay_ho_so_bang', { ma: kiem.ma, cap: chuThonNho, thon: thonLuu }) }}</template>{{ chu('nd.thay_ho_so_duoi') }}
               </p>
               <!-- bản web: câu của hộp Lưu lên máy chủ (đơn của người khác, mã đã OCR, đơn đã chuyển…) -->
               <p v-if="daCoWeb" class="text-xs" :class="boSung ? '' : 'text-error'">{{ cauDaCo(kiem.ma, daCoWeb, boSung) }}</p>
               <p v-else-if="kiem.da_co" class="text-xs" :class="boSung ? '' : 'text-error'">
-                Hồ sơ {{ kiem.ma }} đã lưu ở {{ chuThonNho }} {{ kiem.da_co.thon }}{{ kiem.da_co.co_gt ? ' (đủ CCCD) — Lưu sẽ bị từ chối, không đè.' : boSung ? ' nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm ảnh thẻ và cập nhật dòng báo cáo.' : ' nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.' }}
+                {{ chu('nd.ho_so_da_luu', { ma: kiem.ma, cap: chuThonNho, thon: kiem.da_co.thon }) }}{{ chu(kiem.da_co.co_gt ? 'nd.da_co_du_cccd' : boSung ? 'nd.da_co_bo_sung' : 'nd.da_co_nap_anh') }}
               </p>
-              <p v-else-if="!kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">Lưu đơn{{ kiem.anh.truoc || kiem.anh.sau ? ' và CCCD' : '' }} vào hồ sơ thôn {{ thonLuu }}, kèm dòng báo cáo Đã kiểm — không OCR lại, không rà soát.</p>
-              <UCheckbox v-model="taiGop" label="Tải luôn bản in gộp đơn + CCCD (một file PDF) sau khi lưu" />
+              <p v-else-if="!kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('nd.luu_vao_ho_so_thon', { cccd: kiem.anh.truoc || kiem.anh.sau ? chu('nd.luu_va_cccd') : '', thon: thonLuu }) }}</p>
+              <UCheckbox v-model="taiGop" :label="chu('nd.tai_ban_in_gop')" />
             </template>
           </div>
         </template>
         <template v-if="kiem && !kiem.thieu.length" #footer>
           <div class="flex w-full gap-2">
-            <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuu = false" />
+            <UButton :label="chu('chung.huy')" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuu = false" />
             <UButton :id="ID_NUT_LUU" :label="boSung ? NUT_BO_SUNG : kiem.sua ? NUT_LUU_SUA : NUT_LUU_HOP" color="primary" class="flex-1 justify-center" :loading="luu.dang.value"
                      :disabled="!thonLuu || (!!kiem.da_co && !boSung)" @click="luu.chay()" />
           </div>
@@ -1213,7 +1213,7 @@ usePhimTrang(() => [
   .gtdd-bang-thua tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6) var(--gtdd-khoang-0); font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-dong-1-2);
     color: var(--gtdd-chu-phu); text-align: left; }
   .gtdd-bang-thua tbody td.nd-stt { grid-column: var(--gtdd-cot-toan-hang); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-8); text-align: left; line-height: var(--gtdd-khoang-26); border-radius: var(--gtdd-bo-goc-7) var(--gtdd-bo-goc-7) var(--gtdd-khoang-0) var(--gtdd-khoang-0) !important; }
-  .gtdd-bang-thua tbody td.nd-stt::before { content: "Thửa thứ "; }
+  .gtdd-bang-thua tbody td.nd-stt::before { content: var(--nd-thua-thu, "Thửa thứ "); }
   .gtdd-bang-thua tbody td.nd-cot-pl { text-align: left; line-height: var(--gtdd-dong-1-2); }
   .gtdd-bang-thua tbody td.nd-cot-pl > :deep(*) { margin: var(--gtdd-khoang-6) var(--gtdd-khoang-6) var(--gtdd-khoang-7); }
   .gtdd-bang-thua .nd-nam { display: none; }                          /* dạng thẻ: không kéo chép (Ctrl + D vẫn dùng được) */
@@ -1242,7 +1242,7 @@ usePhimTrang(() => [
   .nd-bang-cq tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6) var(--gtdd-khoang-0); font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-dong-1-2);
     color: var(--gtdd-chu-phu); }
   .nd-bang-cq tbody td.nd-stt { grid-column: var(--gtdd-cot-toan-hang); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-8); text-align: left; line-height: var(--gtdd-khoang-26); }
-  .nd-bang-cq tbody td.nd-stt::before { content: "Người thứ "; }
+  .nd-bang-cq tbody td.nd-stt::before { content: var(--nd-nguoi-thu, "Người thứ "); }
 }
 /* Khung các ô của form: viền + bo như khung xem trước, tự cuộn; mép trên ngang khung xem trước (hàng Mẫu đơn cao bằng hàng nút) */
 .nd-form { height: var(--gtdd-khoang-100-phan-tram); }

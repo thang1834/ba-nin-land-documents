@@ -8,6 +8,7 @@ import { CARD_PX, QR_CANH, vungQr } from '../src/components/chup/cat_anh/cat_tra
 import type { AnhRgba } from '../src/components/chup/cat_anh/nan_anh'
 import { pt } from '../src/components/chup/cat_anh/raster'
 import { CAU_CHO_MAY_THO, CAU_CHUA_CO_MAY_THO, CAU_CHUA_DOC, cauChuaDoc } from '../src/components/nhap_don/don'
+import { chu } from '../src/ngon-ngu'
 
 /** Ảnh w × h: nửa trái đen, nửa phải trắng (để biết vùng cắt lấy đúng góc). */
 function anh(w: number, h: number): AnhRgba {
@@ -66,7 +67,7 @@ describe('cauChuaDoc', () => {
     expect(cauChuaDoc({ anh: the, may_tho: true })).toBe(CAU_CHO_MAY_THO)
     expect(cauChuaDoc({ anh: the, may_tho: false })).toBe(CAU_CHUA_CO_MAY_THO)
     expect(cauChuaDoc({ anh: the })).toBe(CAU_CHUA_CO_MAY_THO)
-    expect(CAU_CHUA_CO_MAY_THO).not.toMatch(/máy thợ đang đọc/)
+    expect(chu(CAU_CHUA_CO_MAY_THO)).not.toMatch(/máy thợ đang đọc/)
   })
 })
 

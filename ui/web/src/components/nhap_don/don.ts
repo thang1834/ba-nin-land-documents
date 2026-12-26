@@ -14,6 +14,7 @@ import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from 
 import { LoiApi } from '../../api/client'
 import { dauPhien, type PhienTrungTam } from '../../api/trung-tam'
 import { khoaGhiNho, moGhiNho } from '../chung/nho-nguoi'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 export type MaMau = 'dat_o' | 'nn1' | 'nnN'
 export interface MacDinh {
@@ -76,7 +77,7 @@ export interface MoDaLuu {
   id: string; ma: string; thon: string; mau: string; form: Record<string, unknown> | null; luu_luc: string; phien: PhienDon
   co_chu_ky?: boolean; ngay_don?: string; ma_khach?: string; phien_ban?: number; tu_dien_thoai?: boolean; canh_bao?: string[]
 }
-export const CAU_KHONG_FORM = 'Đơn này lưu không kèm nội dung ô nhập — không nạp lại để sửa được; xóa rồi nhập lại nếu cần.'
+export const CAU_KHONG_FORM: KhoaChu = 'nd.cau_khong_form'
 export interface Goi {
   get: <T>(url: string, tham?: Record<string, string>) => Promise<T>
   post: <T>(url: string, than?: unknown) => Promise<T>
@@ -129,26 +130,23 @@ export function dsNam(homNay: string): string[] {
 export function mucMau(ds: { ma: MaMau; nhan: string }[], hien: MaMau, dangSua: boolean): { label: string; value: MaMau; disabled: boolean }[] {
   return ds.map(m => ({ label: m.nhan, value: m.ma, disabled: dangSua && m.ma !== hien }))
 }
-export const CAU_KHOA_MAU = 'Đang sửa đơn đã lưu — không đổi được loại đơn'
-export const CAU_DOI_DIA_BAN ='Địa bàn vừa đổi: địa chỉ theo thôn và mã loại đất đã đặt lại theo địa bàn mới (Kính gửi, địa danh dòng ký '
-  + 'tự theo địa bàn) — kiểm lại trước khi in.'
-export const CAU_CHUA_DOC = 'Chưa đọc được họ tên / số CCCD từ ảnh — gõ tay, hoặc chụp lại mặt trước rõ hơn (đủ mã QR, không lóa).'
+export const CAU_KHOA_MAU: KhoaChu = 'nd.cau_khoa_mau'
+export const CAU_DOI_DIA_BAN: KhoaChu = 'nd.cau_doi_dia_ban'
+export const CAU_CHUA_DOC: KhoaChu = 'nd.cau_chua_doc'
 /** Chưa đọc được mã QR, thẻ đang chờ việc nền anh_don và có máy thợ đang chạy nhận việc đó. */
-export const CAU_CHO_MAY_THO = 'Chưa đọc được mã QR — máy thợ đang đọc chữ in trên thẻ, họ tên / số CCCD tự điền khi xong '
-  + '(hoặc gõ tay ngay).'
+export const CAU_CHO_MAY_THO: KhoaChu = 'nd.cau_cho_may_tho'
 /** Chưa đọc được mã QR, thẻ đang chờ việc anh_don mà KHÔNG máy thợ nào đang chạy nhận việc đó — không có gì tự điền. */
-export const CAU_CHUA_CO_MAY_THO = 'Chưa đọc được mã QR và chưa có máy thợ nào đang chạy để đọc chữ in trên thẻ — gõ tay họ tên / '
-  + 'số CCCD, hoặc chụp lại mặt trước rõ hơn (đủ mã QR, không lóa).'
+export const CAU_CHUA_CO_MAY_THO: KhoaChu = 'nd.cau_chua_co_may_tho'
 /** Phiên còn mặt thẻ chờ máy thợ làm rõ / đọc chữ in. */
 export const choMayTho = (p: Pick<PhienDon, 'anh'> | null | undefined): boolean => !!p && Object.values(p.anh).some(a => a.cho)
 /** Câu nhắc khi chưa đọc được họ tên / số CCCD từ ảnh (phiên có `chua_doc`): thẻ chờ máy thợ → có / chưa có máy thợ nhận việc. */
-export function cauChuaDoc(p: Pick<PhienDon, 'anh' | 'may_tho'> | null | undefined): string {
+export function cauChuaDoc(p: Pick<PhienDon, 'anh' | 'may_tho'> | null | undefined): KhoaChu {
   if (!choMayTho(p)) return CAU_CHUA_DOC
   return p?.may_tho ? CAU_CHO_MAY_THO : CAU_CHUA_CO_MAY_THO
 }
-export const CAU_DIEN_QR = 'Đã điền họ tên, số CCCD từ mã QR trên thẻ'
-export const CAU_DIEN_CHU = 'Đã điền họ tên, số CCCD từ chữ in trên thẻ'
-export const CAU_SO_LAI = 'Ô tô vàng đọc từ chữ in trên thẻ (không có mã QR) — so lại với ảnh thẻ.'
+export const CAU_DIEN_QR: KhoaChu = 'nd.cau_dien_qr'
+export const CAU_DIEN_CHU: KhoaChu = 'nd.cau_dien_chu'
+export const CAU_SO_LAI: KhoaChu = 'nd.cau_so_lai'
 const TRE_MS = 250
 
 // Phiên đơn điện thoại của tab, nhớ ở mức module (sau soát #161): rời trang Nhập đơn rồi quay lại trong SPA thì gắn lại đúng phiên —
@@ -321,8 +319,8 @@ export const khoaThua = (to: string, thua: string) => `${to.trim()}|${thua.trim(
 /** Câu ở dấu ✓ / ✗ (tooltip): có → TDP, sheet phân loại, tên chủ; không → thửa còn phải xử lý. co null → ''. */
 export function cauPhanLoai(k: KetQuaThua): string {
   if (k.co === null) return ''
-  if (!k.co) return `Không có trong danh sách phân loại (Bước 1) — tờ ${k.to.trim()} thửa ${k.thua.trim()}: còn phải xử lý`
-  return 'Có trong danh sách phân loại (Bước 1)' + [k.tdp, k.sheet, k.chu ? `chủ: ${k.chu}` : ''].filter(Boolean).map(x => ` — ${x}`).join('')
+  if (!k.co) return chu('nd.pl_khong_co', { to: k.to.trim(), thua: k.thua.trim() })
+  return chu('nd.pl_co') + [k.tdp, k.sheet, k.chu ? chu('nd.pl_chu', { chu: k.chu }) : ''].filter(Boolean).map(x => ` — ${x}`).join('')
 }
 
 export function macDinhLoai(d: MacDinh): Record<MaMau, string[]> {
@@ -437,7 +435,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
         if (thonCu.has(f.dia_chi_thua)) f.dia_chi_thua = ''
         for (const r of f.bang) if (thonCu.has(r.dia_chi)) r.dia_chi = ''
         f.loai = macDinhLoai(d)
-        baoDoi.value = CAU_DOI_DIA_BAN
+        baoDoi.value = chu(CAU_DOI_DIA_BAN)
       }
       dienDiaChiMacDinh()                                                  // sau nhánh đổi địa bàn: ô vừa xóa nhận địa chỉ thôn mới
       tuDienMacDinh()                                                      // thời hạn / nguồn gốc điền sẵn (20/11/2026)
@@ -449,7 +447,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
       }
     } catch (e) {
       if (so !== lanMd) return
-      loiNap.value = e instanceof LoiApi ? e.loi : 'Không nạp được trang — tải lại trang (F5).'
+      loiNap.value = e instanceof LoiApi ? e.loi : chu('nd.khong_nap_trang')
     }
   }
 
@@ -507,7 +505,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     }, e => {
       if (so !== lan) return false
       if (e instanceof LoiApi && e.ma === 'mau_loi') { loiMau.value = e.loi; html.value = '' }
-      else if (!(e instanceof LoiApi && e.ma === 'ngu_canh_doi')) loiXem.value = e instanceof LoiApi ? e.loi : 'Không lấy được bản xem trước.'
+      else if (!(e instanceof LoiApi && e.ma === 'ngu_canh_doi')) loiXem.value = e instanceof LoiApi ? e.loi : chu('nd.khong_xem_truoc')
       return false
     })
   }
@@ -687,7 +685,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
       if (so) f.cccd = so
       if (nam) f.nam_sinh = nam
       Object.assign(dienChu, nguon === 'qr' ? { ho_ten: '', cccd: '' } : { ho_ten: ten, cccd: so })
-      tuyChon.baoDien?.(nguon === 'qr' ? CAU_DIEN_QR : CAU_DIEN_CHU)
+      tuyChon.baoDien?.(chu(nguon === 'qr' ? CAU_DIEN_QR : CAU_DIEN_CHU))
     } else if (nam && !f.nam_sinh) {
       f.nam_sinh = nam                                       // ngày sinh đọc được sau họ tên / số (mặt sau gửi sau mặt trước)
     }
@@ -808,7 +806,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     const he = ++theHe
     const r = await goi.post<MoDaLuu>('/api/nhap-don/da-luu/mo', { id })
     if (he !== theHe) return false
-    if (!r.form) throw new LoiApi(422, 'khong_co_form', CAU_KHONG_FORM)
+    if (!r.form) throw new LoiApi(422, 'khong_co_form', chu(CAU_KHONG_FORM))
     lanHoi++
     xoaNhap(kho)
     apForm(r.form)

@@ -18,6 +18,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 48 (#1046, 26/12/2026): gom
+  thân hộp Lưu lên máy chủ / Lưu vào hồ sơ /
+  Bỏ đơn Nhập đơn (`pages/nhap_don.vue`) +
+  helper `don.ts` (câu khóa mẫu/đổi địa bàn/
+  chưa đọc CCCD/điền QR/phân loại Bước 1) +
+  lưới nhiều thửa `luoi-thua.ts` (cột/gợi ý/
+  menu dòng) + `don-tt.ts` câu mã đã có +
+  điền nhanh/xem PDF sang 76 khóa `nd.*`
+  + trang Bản đồ (`pages/ban_do.vue`: cách
+  xem/tờ/so với bộ/phạm vi, tiến độ nạp tờ,
+  khung chưa có bộ/tờ, nhãn cột phải) sang
+  41 khóa `bdo.*` vi/en mới, tiếng Việt
+  nguyên văn; hằng câu thành khóa
+  `KhoaChu`, giá trị ô chọn gửi máy chủ
+  (thời hạn/nguồn gốc/kiểu thời điểm), tên
+  bộ/thôn/địa bàn và câu máy chủ giữ nguyên.
 - i18n đợt 47 (#1046, 26/12/2026): hàng
   nút/xem trước/thông báo/phím tắt Nhập đơn
   (`pages/nhap_don.vue` — nút In/Lưu/Lưu vào
