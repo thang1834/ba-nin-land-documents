@@ -8,15 +8,23 @@ export interface BoCot { thu_tu: string[]; an: string[] }
 export const RONG_TEN_DOC = '_doc_ten', RONG_DONG_DOC = '_doc_dong'           // kiểu Dọc: cột tên (cột Excel) và mọi cột dòng hồ sơ
 export type KhoaRongDoc = typeof RONG_TEN_DOC | typeof RONG_DONG_DOC
 
+// Token đo chữ/cột đợt 30 (#1049): canvas không đọc var() CSS nên phông đo và kích thước cột là hằng số JS đúng giá trị cũ.
+const PHONG_DO_CHU = '13px system-ui, "Segoe UI", sans-serif'
+const RONG_KY_TU_DU_PHONG = 7.5
+const RONG_COT_TOI_THIEU = 40
+const RONG_COT_TOI_DA = 800
+const RONG_TEN_DOC_MAC_DINH = 150
+const RONG_DONG_DOC_MAC_DINH = 180
+
 /** Độ rộng kéo tay: 40–800 px, làm tròn. */
-export const kepRong = (w: number) => Math.min(800, Math.max(40, Math.round(w)))
+export const kepRong = (w: number) => Math.min(RONG_COT_TOI_DA, Math.max(RONG_COT_TOI_THIEU, Math.round(w)))
 
 /** Chiều rộng chữ (px) theo phông của lưới — nhấp đúp mép tiêu đề = vừa nội dung (như Excel). */
 let doChu: CanvasRenderingContext2D | null | undefined
 export function rongChu(ds: string[]): number {
   if (doChu === undefined) doChu = document.createElement('canvas').getContext?.('2d') ?? null
-  if (!doChu) return Math.max(0, ...ds.map(s => s.length * 7.5))
-  doChu.font = '13px system-ui, "Segoe UI", sans-serif'
+  if (!doChu) return Math.max(0, ...ds.map(s => s.length * RONG_KY_TU_DU_PHONG))
+  doChu.font = PHONG_DO_CHU
   return Math.max(0, ...ds.map(s => doChu!.measureText(s).width))
 }
 
@@ -45,8 +53,8 @@ export function useCotLuoi<C extends { khoa: string; rong: number }>(cot: () => 
   }
   const rongTay = ref<Record<string, number>>(docRong())
   const rongCot = (c: C) => rongTay.value[c.khoa] ?? c.rong
-  const rongTenDoc = computed(() => rongTay.value[RONG_TEN_DOC] ?? 150)
-  const rongDongDoc = computed(() => rongTay.value[RONG_DONG_DOC] ?? 180)
+  const rongTenDoc = computed(() => rongTay.value[RONG_TEN_DOC] ?? RONG_TEN_DOC_MAC_DINH)
+  const rongDongDoc = computed(() => rongTay.value[RONG_DONG_DOC] ?? RONG_DONG_DOC_MAC_DINH)
   function luuRong() {
     try { if (nhoRong()) localStorage.setItem(nhoRong()!, JSON.stringify(rongTay.value)) } catch { /* chỉ mất phần nhớ */ }
   }
