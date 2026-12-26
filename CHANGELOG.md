@@ -19,6 +19,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 ## [Unreleased]
 
 - I18n đợt 54 (#1046, 27/12/2026): in tờ bản đồ (tiêu đề/phụ đề/thước tỷ lệ, nền theo khóa) + cắt ảnh điện thoại (lý do tìm giấy, lỗi giải mã/cắt, hàng đợi gửi, nhãn mục) + lỗi API/việc web (chưa cấp địa bàn, lỗi trình duyệt/lỗi lạ, nhãn Bước 5, câu nhắc Đọc bản đồ) sang 31 khóa vi/en; tiếng Việt nguyên văn, giá trị lưu/máy chủ giữ nguyên.
+- Token đợt 47 (#1049, 27/12/2026): mặc định Tailwind còn lại
+  `rounded-full`/`rounded-none`, `animate-spin`, `ease-out` ánh xạ
+  `@theme` sang token `--gtdd-bo-goc-day`/`-bo-goc-0`/`-quay`/`-di-ra`
+  (giữ nguyên tên lớp); `line-clamp-2` và `ease-out` trong CSS hướng
+  dẫn qua `--gtdd-cat-dong-2`/`--gtdd-di-ra`. Giá trị chép nguyên mặc
+  định Tailwind 4, không đổi giao diện/API; test `ui-token` khoá
+  ánh xạ + không còn viết thẳng. #1049 giữ mở.
 - Tên tiếng Anh đợt 154 (#1045, 27/12/2026): hai mô-đun
   `ui/core/chia_gop_ra_soat.py` + `phieu_ke_thua.py` — định
   danh nội bộ sang tiếng Anh (hàm `_row_key`, hằng

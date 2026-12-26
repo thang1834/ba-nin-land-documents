@@ -2255,3 +2255,50 @@ describe('lớp bare-value Tailwind qua token (#1049 đợt 46)', () => {
     expect(loi).toEqual([])
   })
 })
+
+// Mặc định Tailwind còn lại (#1049 đợt 47): rounded-full/none,
+// animate-spin, ease-out ánh xạ @theme sang token (giữ tên lớp để
+// không thua lớp nội bộ Nuxt UI); line-clamp-2 + ease-out trong CSS
+// viết thẳng qua token.
+describe('mặc định Tailwind còn lại qua token (#1049 đợt 47)', () => {
+  it('token đợt 47 khai đúng giá trị mặc định cũ, @theme ánh xạ đủ', () => {
+    for (const [ten, gia] of Object.entries({
+      '--gtdd-bo-goc-day': 'calc(infinity * 1px)',
+      '--gtdd-bo-goc-0': '0px',
+      '--gtdd-quay': 'spin 1s linear infinite',
+      '--gtdd-di-ra': 'cubic-bezier(0, 0, 0.2, 1)',
+      '--gtdd-cat-dong-2': '2',
+    })) {
+      expect(mainCss, ten).toContain(`${ten}: ${gia};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+    expect(mainCss).toContain('--radius-full: var(--gtdd-bo-goc-day);')
+    expect(mainCss).toContain('--radius-none: var(--gtdd-bo-goc-0);')
+    expect(mainCss).toContain('--animate-spin: var(--gtdd-quay);')
+    expect(mainCss).toContain('--ease-out: var(--gtdd-di-ra);')
+    expect(mainCss).toContain('@keyframes spin')
+  })
+
+  it('toàn src không còn line-clamp-<số>/ease-out viết thẳng ngoài token', () => {
+    const goc = join(__dirname, '..', 'src')
+    const loi: string[] = []
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(/(?<![\w-])line-clamp-\d+\b|(?<![\w-])ease-out\b/g) ?? [])
+            loi.push(`${duong}: ${trung}`)
+        }
+      }
+    }
+    quet(goc)
+    expect(loi).toEqual([])
+    expect(doc('src', 'pages', 'huong_dan.vue'))
+      .toContain('line-clamp-[var(--gtdd-cat-dong-2)]')
+  })
+})
