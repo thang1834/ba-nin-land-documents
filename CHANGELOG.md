@@ -34,6 +34,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   trong src + `vite.config.ts` (còn lại chỉ biến `--ui-*`
   của Nuxt UI, `data-[...]` và `inherit`). #1049 giữ mở,
   xét tiêu chí đóng ở đợt sau.
+- I18n đợt 70 (#1046, 27/12/2026): giá trị dòng bốn bảng
+  trang Tiến độ sang theo ngôn ngữ — nhóm đất + Tổng
+  (Phân loại Bước 1), "(chưa gán thôn)" (Theo thôn/tờ),
+  cột đơn + đạt/chưa đạt + câu việc tiếp theo (Hồ sơ OCR
+  theo thôn), chuỗi kèm số + chưa có sổ/dữ liệu (Mọi địa
+  bàn) (19 khóa vi/en mới, nhóm dùng lại khóa đợt 69).
+  Tên thôn/địa bàn, số, ngày giờ giữ nguyên, câu lạ hiện
+  nguyên văn. #1046 giữ mở.
 - Token đợt 64 (#1049, 27/12/2026): rà soát cuối điểm ngắt —
   đã thử ánh xạ 5 `--breakpoint-*` còn lại của `theme.css`
   Tailwind 4 sang token và build thật: Tailwind sinh
