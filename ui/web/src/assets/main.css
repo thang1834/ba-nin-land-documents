@@ -567,6 +567,15 @@
   --default-font-variation-settings: var(--gtdd-bien-the-phong-mac-dinh);
   --default-mono-font-feature-settings: var(--gtdd-dac-trung-phong-mac-dinh);
   --default-mono-font-variation-settings: var(--gtdd-bien-the-phong-mac-dinh);
+  /* Rà soát cuối điểm ngắt (#1049 đợt 64): đã thử ánh xạ 5
+     --breakpoint-* sang token --gtdd-diem-ngat-* và build thật —
+     Tailwind sinh @media (width >= var(--gtdd-diem-ngat-sm)) không
+     hợp lệ, LightningCSS báo Unexpected token Function("var") và
+     build đỏ. Điều kiện @media/@container của CSS không nhận var()
+     nên 5 điểm ngắt mặc định (40/48/64/80/96rem) là ngoại lệ duy
+     nhất còn lại của theme.css; biến thể sm/md/lg/xl/max-* và các
+     @media/@container cứng trong src được kiểm kê khoá ở
+     tests/ui-token.test.ts đợt 64 để xét tiêu chí đóng #1049. */
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
 
