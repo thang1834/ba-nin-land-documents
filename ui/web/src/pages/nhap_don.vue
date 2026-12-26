@@ -1163,14 +1163,14 @@ usePhimTrang(() => [
 .gtdd-bang-thua th, .gtdd-bang-thua td { border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
 .gtdd-bang-thua tr > :last-child { border-right-color: var(--gtdd-vien-luoi-dam); }
 .gtdd-bang-thua tbody tr:last-child td { border-bottom-color: var(--gtdd-vien-luoi-dam); }
-.gtdd-bang-thua thead th:first-child { border-top-left-radius: 7px; }
-.gtdd-bang-thua thead th:last-child { border-top-right-radius: 7px; }
-.gtdd-bang-thua tbody tr:last-child td:first-child { border-bottom-left-radius: 7px; }
-.gtdd-bang-thua tbody tr:last-child td:last-child { border-bottom-right-radius: 7px; }
+.gtdd-bang-thua thead th:first-child { border-top-left-radius: var(--gtdd-bo-goc-7); }
+.gtdd-bang-thua thead th:last-child { border-top-right-radius: var(--gtdd-bo-goc-7); }
+.gtdd-bang-thua tbody tr:last-child td:first-child { border-bottom-left-radius: var(--gtdd-bo-goc-7); }
+.gtdd-bang-thua tbody tr:last-child td:last-child { border-bottom-right-radius: var(--gtdd-bo-goc-7); }
 .gtdd-bang-thua th { height: var(--gtdd-khoang-30); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-5); background: var(--gtdd-nen-phu); text-align: left; font-weight: 500; font-size: var(--gtdd-co-chu-12);
   line-height: 1.2; overflow-wrap: anywhere; cursor: grab; user-select: none; }
 .gtdd-bang-thua th.nd-stt { cursor: default; }
-.gtdd-bang-thua .nd-mui-sap { width: var(--gtdd-khoang-12); height: var(--gtdd-khoang-12); margin-left: var(--gtdd-khoang-2); vertical-align: -1px; }
+.gtdd-bang-thua .nd-mui-sap { width: var(--gtdd-khoang-12); height: var(--gtdd-khoang-12); margin-left: var(--gtdd-khoang-2); vertical-align: var(--gtdd-khoang-am-1); }
 .gtdd-bang-thua th.nd-stt { color: inherit; font-weight: 500; line-height: 1.2; }      /* chữ STT như các tiêu đề khác; số dòng bên dưới vẫn xám */
 /* kéo đổi vị trí cột: cột đang kéo mờ đi, vạch đậm ở mép cột sẽ thả vào (trước / sau) */
 .gtdd-bang-thua th.nd-dang-keo { opacity: var(--gtdd-do-mo-40); }
@@ -1257,7 +1257,7 @@ usePhimTrang(() => [
 .nd-nhieu { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gtdd-khoang-4); min-height: var(--gtdd-o-nhieu-nhap-don-cao-toi-thieu); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-26) var(--gtdd-khoang-3) var(--gtdd-khoang-6);
   border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); cursor: text; }
 .nd-nhieu:focus-within { border-color: var(--gtdd-chinh); box-shadow: 0 0 0 var(--gtdd-khoang-1) var(--gtdd-chinh); }
-.nd-nhieu :deep(.o-chon) { flex: 1 1 56px; width: auto; min-width: var(--gtdd-o-nhieu-nhap-don-rong-toi-thieu); }
+.nd-nhieu :deep(.o-chon) { flex: 1 1 var(--gtdd-khoang-56); width: auto; min-width: var(--gtdd-o-nhieu-nhap-don-rong-toi-thieu); }
 .nd-nhieu :deep(.o-chon [data-slot="root"]) { position: static; }   /* mũi tên ▾ bám góc phải của khung, không của chỗ gõ */
 .nd-nhieu :deep(.o-chon input) { height: var(--gtdd-khoang-24); padding: 0 var(--gtdd-khoang-4); border-radius: 0; }
 .nd-nhieu :deep(.o-chon [data-slot="trailing"]) { padding-inline: var(--gtdd-khoang-9); }

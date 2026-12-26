@@ -1,7 +1,7 @@
 /* Bản đồ Leaflet của trang Bản đồ — chép từ template của BanDoTuongTac (ui/views/5_ban_do.py:63–154), thêm bố cục toàn màn hình của
    trang (trước là CSS chèn vào <head> trang cha của iframe, V:640–656). Phần tử do Leaflet dựng nên không dùng CSS scoped. */
 .gtdd-ban-do .leaflet-bar {
-  background: var(--gtdd-nen-kinh) !important; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  background: var(--gtdd-nen-kinh) !important; backdrop-filter: blur(var(--gtdd-khoang-12)); -webkit-backdrop-filter: blur(var(--gtdd-khoang-12));
   border: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh) !important; border-radius: var(--gtdd-bo-goc-lon) !important;
   box-shadow: var(--gtdd-bong-noi) !important; overflow: hidden;
 }
@@ -22,7 +22,7 @@
 .gtdd-ban-do .bdk { background: none; font: var(--gtdd-co-chu-12)/1.35 "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); display: flex; flex-direction: column;
   align-items: flex-end; gap: var(--gtdd-khoang-8); }
 /* nền kính đặc .88 (14/12/2026 Walter: tên trong dropdown tìm mờ trên ảnh vệ tinh — .55 cũ chữ phụ chìm) */
-.gtdd-ban-do .kinh { background: var(--gtdd-nen-kinh); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+.gtdd-ban-do .kinh { background: var(--gtdd-nen-kinh); backdrop-filter: blur(var(--gtdd-khoang-12)); -webkit-backdrop-filter: blur(var(--gtdd-khoang-12));
   border: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh); border-radius: var(--gtdd-bo-goc-lon); box-shadow: var(--gtdd-bong-noi); }
 .gtdd-ban-do .bdk .thanh { display: flex; align-items: center; gap: var(--gtdd-khoang-10); }
 .gtdd-ban-do .bdk .tim { position: relative; width: var(--gtdd-khoang-270); height: var(--gtdd-khoang-38); border-radius: var(--gtdd-bo-goc-tim); }   /* đủ chữ đệm (T6-205) */
@@ -43,7 +43,7 @@
 .gtdd-ban-do .bdk label { display: block; font-weight: 600; margin: var(--gtdd-khoang-6) 0 var(--gtdd-khoang-2); }
 .gtdd-ban-do .lbd, .gtdd-ban-do .lop { position: relative; }
 .gtdd-ban-do .lbd-hop, .gtdd-ban-do .lop-hop { display: none; position: absolute; left: var(--gtdd-khoang-40); top: 0; white-space: nowrap; padding: var(--gtdd-khoang-8); gap: var(--gtdd-khoang-8);
-  background: var(--gtdd-nen-kinh); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  background: var(--gtdd-nen-kinh); backdrop-filter: blur(var(--gtdd-khoang-12)); -webkit-backdrop-filter: blur(var(--gtdd-khoang-12));
   border: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh); border-radius: var(--gtdd-bo-goc-lon); box-shadow: var(--gtdd-bong-noi);
   font: var(--gtdd-co-chu-12)/1.35 "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); }
 .gtdd-ban-do .lbd-hop.mo { display: flex; }

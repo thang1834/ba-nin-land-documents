@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá UI đợt 25 (#1049, 26/12/2026): literal
+  px còn lại trong khai báo CSS/style — blur kính
+  bản đồ, `text-shadow` nhãn bản đồ, độ dày gạch
+  chân, `vertical-align`, bo góc từng góc bảng,
+  `flex` shorthand, bề rộng cột ngày mặc định và
+  arbitrary Tailwind còn sót (24 lượt dùng, 9 file
+  nguồn) sang token đúng giá trị cũ; bổ sung
+  `--gtdd-khoang-240/250`. Breakpoint, canvas/đo
+  chữ JS và mm in ấn giữ nguyên; không đổi hình/API.
 - i18n đợt 21 (#1046, 26/12/2026): Quản trị địa
   bàn — thanh bên (tên mục/nhóm `MUC`, trang
   `quan_tri.vue`) sang khóa `qtb.muc_*/qtb.nhom_*`

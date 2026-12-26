@@ -1023,7 +1023,7 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token;
     // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
-      '1': 88, '2': 39, '4': 51, '6': 49, '8': 64, '10': 36, '12': 32, '16': 20,
+      '1': 90, '2': 39, '4': 51, '6': 49, '8': 64, '10': 36, '12': 38, '16': 20,
       '0-5-rem': 1, '0-75-rem': 2, '1-rem': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
@@ -1067,7 +1067,7 @@ describe('khoảng margin px theo token (#1049 đợt 19)', () => {
     // token mới đợt 19: 3/5/7/14px mỗi giá trị 1 chỗ, âm 4/18px 1 chỗ,
     // âm 6/13/22px 2 chỗ; phần còn lại tái dùng token đợt 18.
     const choDung: Record<string, number> = {
-      '3': 17, '5': 23,
+      '3': 19, '5': 23,
       'am-4': 6, 'am-6': 2, 'am-13': 2, 'am-18': 2, 'am-22': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
@@ -1231,7 +1231,7 @@ describe('kích thước width/height theo token (#1049 đợt 23)', () => {
     // 18px 6 chỗ, 30/32/34px 7, 31/44px 5, 33/72/76/150px 2, 41/270px 3,
     // 42/52/56/64/232/300px 1; phần còn lại tái dùng token đợt 18–21.
     const choDung: Record<string, number> = {
-      '18': 6, '30': 7, '31': 6, '32': 12, '33': 3,
+      '18': 7, '30': 7, '31': 6, '32': 12, '33': 3,
       '41': 3, '42': 1, '44': 6,
       '72': 2, '76': 2, '150': 2, '232': 1, '270': 3, '300': 1,
     }
@@ -1273,7 +1273,48 @@ describe('line-height/bóng/flex-basis/font theo token (#1049 đợt 24)', () =>
     // token mới đợt 24: cỡ chữ 9px 1 chỗ, 11px 2, âm-1px 2, âm-3px 1;
     // phần còn lại tái dùng token đợt 17–23 (đã cộng vào số khoá ở trên).
     const choDung: Record<string, number> = {
-      'co-chu-9': 1, 'co-chu-11': 2, 'khoang-am-1': 2, 'khoang-am-3': 1,
+      'co-chu-9': 1, 'co-chu-11': 2, 'khoang-am-1': 3, 'khoang-am-3': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Lát tiếp #1049 đợt 25 (26/12/2026): literal px còn lại trong khai báo
+// CSS/style (blur/text-shadow/gạch chân/vertical-align/bo góc từng góc/
+// flex shorthand/bề rộng cột ngày/arbitrary Tailwind) sang token đúng giá
+// trị cũ (thêm 240/250px); breakpoint @media/@container, canvas/đo chữ JS
+// và mm in ấn giữ nguyên. Số lượt dùng token đợt 18–24 ở trên đã cộng
+// phần đợt 25 tái dùng (khoang-1, khoang-3, khoang-12, khoang-18, khoang-am-1).
+describe('literal px còn lại theo token (#1049 đợt 25)', () => {
+  it('token đợt 25 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-240': '240px',
+      '--gtdd-khoang-250': '250px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn px literal ở nhóm đợt 25, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    expect(noiDung).not.toMatch(/blur\(\d+(?:\.\d+)?px\)/)
+    expect(noiDung).not.toMatch(/\b(?:text-shadow|text-decoration-thickness|vertical-align|border-(?:top|bottom)-(?:left|right)-radius)\s*:[^;}{"'\n]*-?\d+(?:\.\d+)?px/)
+    expect(noiDung).not.toMatch(/\bflex\s*:\s*\d+\s+\d+\s+-?\d+(?:\.\d+)?px/)
+    expect(noiDung).not.toMatch(/\[[^\]]*\d+(?:\.\d+)?px/)
+    // 24 lượt dùng token (9 file nguồn): blur 6, text-shadow 2, gạch chân 1,
+    // vertical-align 2, bo góc từng góc 8, flex shorthand 1, cột ngày 1,
+    // arbitrary Tailwind 3; token mới đợt 25: 240px 2 chỗ, 250px 1;
+    // phần còn lại tái dùng token sẵn có.
+    const choDung: Record<string, number> = {
+      'khoang-240': 2, 'khoang-250': 1,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`

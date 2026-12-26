@@ -274,6 +274,15 @@
   --gtdd-co-chu-11: 11px;
   --gtdd-khoang-am-1: -1px;
   --gtdd-khoang-am-3: -3px;
+  /* Literal px còn lại (#1049 đợt 25): bổ sung 240/250px vào thang
+     --gtdd-khoang-* cho cột lưới hướng dẫn và bề rộng cột ngày mặc định;
+     blur kính, text-shadow nhãn bản đồ, độ dày gạch chân, vertical-align,
+     bo góc từng góc bảng, flex shorthand và arbitrary Tailwind còn sót
+     tái dùng token sẵn có — giá trị chép nguyên trạng, một giá trị hai
+     chế độ. Breakpoint @media/@container, canvas/đo chữ JS và mm in ấn
+     giữ nguyên. */
+  --gtdd-khoang-240: 240px;
+  --gtdd-khoang-250: 250px;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
