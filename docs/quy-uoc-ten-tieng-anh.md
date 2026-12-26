@@ -1486,6 +1486,41 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 149 (27/12/2026):
+   `ui/core/image_viewer.py` +
+   `doi_chieu_chu.py` + `tien_trinh.py`, định
+   danh nội bộ sang tiếng Anh (biến `pages`/
+   `label`; hằng `OWNER_INFO_COLUMN`/
+   `KEEP_FILE`/`_TONE_MARKS`/`_OLD_TONE_RE`/
+   `_HONORIFIC_RE`, biến `new`/`temp`/
+   `by_parcel`/`entries`/`current`/`names`/
+   `many`/`seen`/`kind`/`hidden`/`rows`/
+   `session`; hằng `RE_PHASE`/`RE_END`/
+   `SECONDS_PER_PAGE`/`PARALLEL_PAGES`/
+   `REPORT_STALE_SECONDS`/`RE_OCR_UNIT`/
+   `RE_OCR_UNIT_SKIPPED`/
+   `RE_ALREADY_OCR_IN_SESSION`/
+   `RE_NO_NEW_CHANGED`/`RE_OCR_RETRY`, biến
+   `reports`/`reviews`/`phase`/`done`/
+   `errors`/`result`/`exit_code`/`changed`/
+   `retry`/`session`). Tên file, hàm/hằng
+   công khai (`tach_file`/`danh_sach_trang`/
+   `nhan_loai`/`SIDE`, `gon`/`chuan`/
+   `khong_dau`/`co_ten`/`kieu_lech`/
+   `khoa_giu`/`doc_giu`/`ghi_giu`/`lap_bang`/
+   `dem_lech`/`dong_ghi`/`dung_ten_don`/
+   `luc_nay`/`KIEU`, `trang_thai_dot`/
+   `bieu_tuong`/`dinh_dang_giay`/`gio_may`/
+   `doc_tien_do`/`tom_tat_log`/
+   `tom_tat_ocr_don_vi`/
+   `cau_ket_qua_ocr_don_vi`/
+   `uoc_thoi_gian_ocr`/`RE_DONE`/`RE_LOI_PY`/
+   `TEN_BUOC`/`SCRIPT_BUOC`/
+   `TRANG_THAI_BUOC`), tham số kwarg, khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_image_viewer.py`/
+   `test_tien_trinh.py`.
    Đợt 148 (26/12/2026):
    `ui/core/don_chu.py` + `the_pdf.py` +
    `images.py`, định danh nội bộ sang tiếng
