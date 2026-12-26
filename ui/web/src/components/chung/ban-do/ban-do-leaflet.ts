@@ -17,6 +17,7 @@ import {
   MAU_VIEN_NHAN_SANG, MAU_VIEN_NHAN_TOI, MAU_VIEN_THUA, MAU_VIEN_THUA_TOI,
 } from '../../../mau-du-lieu'
 import { chuTrenMau } from '../mau-chip'
+import { chu, type KhoaChu } from '../../../ngon-ngu'
 import { watch } from 'vue'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- thuộc tính thửa GeoJSON và đối tượng Leaflet không có kiểu đủ trường */
@@ -99,22 +100,24 @@ const CO_CHU_XU_DONG = 12
 const TI_LE_RONG_XU_DONG = 0.6
 const LE_XU_DONG = 8
 // nguon: dòng ghi nguồn bắt buộc của lớp nền (chính sách ảnh nền OSM) — hiện ở góc dưới phải khi đang dùng nền đó.
-export const NEN: { ten: string; url: string; native: number; ve_tinh: boolean; gui_goc?: boolean; nguon?: string }[] = [
-  { ten: 'Vệ tinh (Google)', url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', native: 20, ve_tinh: true },
-  { ten: 'Vệ tinh (Esri)', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', native: 18, ve_tinh: true },
-  { ten: 'Đường phố (Google)', url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', native: 20, ve_tinh: false },
-  { ten: 'Đường phố (OpenStreetMap)', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', native: 19, ve_tinh: false, gui_goc: true,
+// ten: giá trị đã lưu trong lựa chọn bản đồ (localStorage) — giữ nguyên; khoa: nhãn hiện theo ngôn ngữ (#1046 đợt 50)
+export const NEN: { ten: string; khoa: KhoaChu; url: string; native: number; ve_tinh: boolean; gui_goc?: boolean; nguon?: string }[] = [
+  { ten: 'Vệ tinh (Google)', khoa: 'bdo.nen_ve_tinh_google', url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', native: 20, ve_tinh: true },
+  { ten: 'Vệ tinh (Esri)', khoa: 'bdo.nen_ve_tinh_esri', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', native: 18, ve_tinh: true },
+  { ten: 'Đường phố (Google)', khoa: 'bdo.nen_duong_pho_google', url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', native: 20, ve_tinh: false },
+  { ten: 'Đường phố (OpenStreetMap)', khoa: 'bdo.nen_duong_pho_osm', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', native: 19, ve_tinh: false, gui_goc: true,
     nguon: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors' },
-  { ten: 'Không nền', url: '', native: 19, ve_tinh: false },
+  { ten: 'Không nền', khoa: 'bdo.nen_khong', url: '', native: 19, ve_tinh: false },
 ]
 
-export const PHIM: [string, string][] = [
-  ['Space', 'Về trọn tờ đang mở'], ['T', 'Về thửa vừa bấm (bấm chỗ trống: thửa gần nhất)'], ['F', 'Toàn màn hình'], ['P', 'Ẩn / hiện bảng thửa bên phải (khi toàn màn hình)'],
-  ['/', 'Nhập ô tìm thửa (số thửa, tờ_thửa hoặc tên chủ)'], ['L', 'Bảng lớp: bật/tắt từng bộ bản đồ, chỉ thửa khác nhau'], ['W', 'Bật / tắt gạt so sánh hai bộ'],
-  ['B', 'Chọn nền bản đồ'], ['M', 'Đổi cách tô màu trạng thái'],
-  ['N', 'Bật / tắt số thửa'], ['H', 'Bật / tắt tên chủ'], ['X', 'Bật / tắt xứ đồng'],
-  ['S', 'Bật / tắt bảng cài đặt'], ['Esc', 'Đóng hộp đang mở, bỏ tô đỏ thửa tìm'],
-  ['+ / −', 'Phóng to / thu nhỏ (Leaflet)'], ['← ↑ → ↓', 'Dịch bản đồ (Leaflet)'],
+// nhãn phím là khóa i18n (MapView chu() khi dựng hộp Phím tắt — đổi ngôn ngữ vẽ lại)
+export const PHIM: [string, KhoaChu][] = [
+  ['Space', 'bdo.phim_ve_to'], ['T', 'bdo.phim_ve_thua'], ['F', 'bdo.phim_toan_man'], ['P', 'bdo.phim_bang_thua'],
+  ['/', 'bdo.phim_tim'], ['L', 'bdo.phim_lop'], ['W', 'bdo.phim_gat'],
+  ['B', 'bdo.phim_nen'], ['M', 'bdo.phim_mau'],
+  ['N', 'bdo.phim_so_thua'], ['H', 'bdo.phim_ten_chu'], ['X', 'bdo.phim_xu_dong'],
+  ['S', 'bdo.phim_cai_dat'], ['Esc', 'bdo.phim_esc'],
+  ['+ / −', 'bdo.phim_phong'], ['← ↑ → ↓', 'bdo.phim_dich'],
 ]
 
 const SVG = {
@@ -248,13 +251,13 @@ export function xuDongCuaThua(p: ThuocTinh, xuDong: XuDong[]): string {
 }
 
 export function moTa(p: ThuocTinh, tenBo: string, bo: DuLieuTo['bo'], xuDong = ''): string {
-  return '<b>Thửa ' + esc(p.so_thua || '?') + '</b> · tờ ' + esc(p.to) + (tenBo ? ' · <span style="color:' + esc(bo.phu ? bo.phu.mau : MAU_BO_PHU_THIEU) + '">' + esc(tenBo) + '</span>' : '')
-    + '<br>' + esc(p.chu || '(chưa có chủ)') + '<br>' + esc(p.loai_dat || '') + ' ' + esc(p.dien_tich || p.dien_tich_tinh || '') + ' m²'
-    + (xuDong ? '<br>Xứ đồng: ' + esc(xuDong) : '')
-    + (p.trang_thai_don ? '<br>Đơn: ' + esc(p.trang_thai_don) + (p.in_lai ? ' · ' + esc(p.in_lai) : '') : '')
-    + (tenBo ? (p.doi_ung ? (p.khac ? '<br>Khác ' + esc(bo.chinh.ten) + ': ' + esc(p.khac) : '<br>Giống ' + esc(bo.chinh.ten)) : '<br>Không có ở ' + esc(bo.chinh.ten))
-      : ' · ' + esc(p.trang_thai) + (p.tdp ? ' · TDP ' + esc(p.tdp) : '') + (p.da_cap_nhat ? ' · đã cập nhật ' + esc(p.cap_nhat_luc) : '')
-        + (bo.phu ? (p.doi_ung ? (p.khac ? '<br>Khác ' + esc(bo.phu.ten) + ': ' + esc(p.khac) : '') : '<br>Không có ở ' + esc(bo.phu.ten)) : ''))
+  return '<b>' + chu('bdo.thua_to', { thua: esc(p.so_thua || '?'), to: esc(p.to) }) + '</b>' + (tenBo ? ' · <span style="color:' + esc(bo.phu ? bo.phu.mau : MAU_BO_PHU_THIEU) + '">' + esc(tenBo) + '</span>' : '')
+    + '<br>' + esc(p.chu || chu('bdo.chua_co_chu')) + '<br>' + esc(p.loai_dat || '') + ' ' + esc(p.dien_tich || p.dien_tich_tinh || '') + ' m²'
+    + (xuDong ? '<br>' + chu('bdo.xu_dong_ten', { ten: esc(xuDong) }) : '')
+    + (p.trang_thai_don ? '<br>' + chu('bdo.don_trang_thai', { trang_thai: esc(p.trang_thai_don) }) + (p.in_lai ? ' · ' + esc(p.in_lai) : '') : '')
+    + (tenBo ? (p.doi_ung ? (p.khac ? '<br>' + chu('bdo.khac_bo', { bo: esc(bo.chinh.ten), khac: esc(p.khac) }) : '<br>' + chu('bdo.giong_bo', { bo: esc(bo.chinh.ten) })) : '<br>' + chu('bdo.khong_co_o_bo', { bo: esc(bo.chinh.ten) }))
+      : ' · ' + esc(p.trang_thai) + (p.tdp ? ' · TDP ' + esc(p.tdp) : '') + (p.da_cap_nhat ? ' · ' + chu('bdo.da_cap_nhat', { luc: esc(p.cap_nhat_luc) }) : '')
+        + (bo.phu ? (p.doi_ung ? (p.khac ? '<br>' + chu('bdo.khac_bo', { bo: esc(bo.phu.ten), khac: esc(p.khac) }) : '') : '<br>' + chu('bdo.khong_co_o_bo', { bo: esc(bo.phu.ten) })) : ''))
 }
 
 function khac(p: ThuocTinh) { return p.doi_ung === null || p.doi_ung === undefined || !!p.khac }   // không có ở bộ kia, hoặc có mà khác
@@ -422,7 +425,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         if (tt === 'Đã xác minh' || tt === 'TDP khác') return        // chú giải không hiện 2 trạng thái này (12/12/2026, theo yêu cầu)
         const s = document.createElement('span')
         s.className = 'chip' + (CAI.an.indexOf(tt) >= 0 ? ' an' : ''); s.style.background = MAU[tt]!; s.style.color = chuTrenMau(MAU[tt]!)
-        s.textContent = tt + ': ' + (dem[tt] || 0); s.title = 'Bấm để ẩn / hiện'
+        s.textContent = tt + ': ' + (dem[tt] || 0); s.title = chu('bdo.bam_an_hien')
         s.onclick = () => { const i = CAI.an.indexOf(tt); if (i >= 0) CAI.an.splice(i, 1); else CAI.an.push(tt); ghi(); veLai() }
         cg.appendChild(s)
       })
@@ -433,7 +436,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       const k = L.latLngBounds(D.khung), [w, h] = pxKhung(k)
       if (w >= O_SO_TO[0] && h >= O_SO_TO[1]) {
         L.marker(cacTo.get(toMo)?.tam ?? k.getCenter(), { interactive: false, keyboard: false, icon: L.divIcon({
-          className: 'nhan-to', iconSize: [72, 20], iconAnchor: [36, 10], html: '<span>Tờ ' + esc(D.to) + '</span>' }) }).addTo(nhanLop)
+          className: 'nhan-to', iconSize: [72, 20], iconAnchor: [36, 10], html: '<span>' + esc(chu('bdo.to_so', { to: D.to })) + '</span>' }) }).addTo(nhanLop)
       }
     }
     const dk = el.querySelector('.lop-demkhac'); if (dk) dk.textContent = String(demKhac)
@@ -447,8 +450,8 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     if (!so) { tb.textContent = ''; return }
     const tt = tachToThua(so), to = tt[0]; so = tt[1]
     if (to && D && String(to) !== String(D.to)) {                      // tờ khác → đổi tờ, tìm tiếp khi tờ mới mở (CAI.timSau)
-      if (!D.ds_to.some(t => String(t) === String(to))) { tb.textContent = 'Không có tờ ' + to; return }
-      CAI.timSau = so; ghi(); tb.textContent = 'Đang mở tờ ' + to + '…'; goi.doiTo(String(to)); return
+      if (!D.ds_to.some(t => String(t) === String(to))) { tb.textContent = chu('bdo.khong_co_to', { to }); return }
+      CAI.timSau = so; ghi(); tb.textContent = chu('bdo.dang_mo_to', { to }); goi.doiTo(String(to)); return
     }
     if (!so) { tb.textContent = ''; return }
     let tim: any = null
@@ -456,12 +459,12 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     if (!tim) {
       let timP: any = null
       lopPhu.eachLayer((l: any) => { if (!timP && hienThiPhu(l) && String(l.feature.properties.so_thua) === so) timP = l })
-      if (timP) { map.fitBounds(timP.getBounds(), { padding: [40, 40], maxZoom: 20 }); tb.textContent = 'Thửa ' + so + ' chỉ có ở ' + BOI.phu!.ten; return }
-      tb.textContent = 'Không thấy thửa ' + so + ' trên tờ này'; return
+      if (timP) { map.fitBounds(timP.getBounds(), { padding: [40, 40], maxZoom: 20 }); tb.textContent = chu('bdo.thua_chi_co_o', { thua: so, bo: BOI.phu!.ten }); return }
+      tb.textContent = chu('bdo.khong_thay_thua', { thua: so }); return
     }
     noiBat = tim; tim.setStyle({ stroke: true, color: MAU_NOI_BAT, weight: 4, fillColor: MAU_NOI_BAT, fillOpacity: 0.3 }); tim.bringToFront()
     map.fitBounds(tim.getBounds(), { padding: [40, 40], maxZoom: 20 })
-    const p = tim.feature.properties; tb.textContent = 'Thửa ' + so + ': ' + (p.chu || '(chưa có chủ)') + ' · ' + p.trang_thai
+    const p = tim.feature.properties; tb.textContent = chu('bdo.thua_chu_tt', { thua: so, chu: p.chu || chu('bdo.chua_co_chu'), trang_thai: p.trang_thai })
   }
 
   // ---- lớp TẤT CẢ TỜ (ô Phạm vi Cả xã / thôn ở cột phải): mọi tờ của cách xem đang chọn, nằm dưới tờ đang mở (bản của tờ đang mở ở
@@ -644,15 +647,15 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       } else if (k !== toMo && v.tam && v.tam.lng >= tay && v.tam.lng <= dong && v.tam.lat >= nam && v.tam.lat <= bac) {
         const [w, h] = pxKhung(v.khung)
         if (w < O_SO_TO[0] || h < O_SO_TO[1]) continue
-        const chu = 'Tờ ' + v.d.to, x = toaX(v.tam.lng) * s + dx, y = toaY(v.tam.lat) * s + dy
+        const nhanTo = chu('bdo.to_so', { to: v.d.to }), x = toaX(v.tam.lng) * s + dx, y = toaY(v.tam.lat) * s + dy
         ctx.font = PHONG_NHAN_TO
-        const r = ctx.measureText(chu).width / 2 + LE_NHAN_TO
+        const r = ctx.measureText(nhanTo).width / 2 + LE_NHAN_TO
         ctx.fillStyle = MAU_NEN_NHAN_TO
         ctx.beginPath()
         if (ctx.roundRect) ctx.roundRect(x - r, y - CAO_NHAN / 2, 2 * r, CAO_NHAN, BO_GOC_NHAN_TO); else ctx.rect(x - r, y - CAO_NHAN / 2, 2 * r, CAO_NHAN)
         ctx.fill()
         ctx.fillStyle = MAU_TRANG
-        ctx.fillText(chu, x, y)
+        ctx.fillText(nhanTo, x, y)
         choTruoc.push({ x, y, w: 2 * r, h: CAO_NHAN })
       }
     }
@@ -784,17 +787,17 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     onAdd() {
       const d = L.DomUtil.create('div', 'bdk')
       d.innerHTML = '<div class="thanh">'
-        + '<div class="tim kinh"><input type="text" class="bdk-tim" aria-label="Tìm thửa" placeholder="Số thửa, tờ_thửa, tên chủ hoặc xứ đồng">' + SVG.kinhLup + '</div>'
-        + '<button class="nut-tron kinh nut-caidat" title="Cài đặt bản đồ (S)">' + SVG.caiDat + '</button></div>'
+        + '<div class="tim kinh"><input type="text" class="bdk-tim" aria-label="' + esc(chu('bdo.tim_thua')) + '" placeholder="' + esc(chu('bdo.tim_goi_y')) + '">' + SVG.kinhLup + '</div>'
+        + '<button class="nut-tron kinh nut-caidat" title="' + esc(chu('bdo.cai_dat_ban_do')) + '">' + SVG.caiDat + '</button></div>'
         + '<div class="tb bdk-tb"></div>'
         + '<div class="ds-ten kinh bdk-ds" hidden></div>'
         + '<div class="bang kinh">'
-        + '<label style="margin-top:0" class="bdk-nhan-mau"></label><select class="bdk-mau" aria-label="Màu trạng thái"><option value="to">Tô trong thửa</option><option value="vien">Viền thửa</option><option value="tat">Tắt</option></select>'
+        + '<label style="margin-top:0" class="bdk-nhan-mau"></label><select class="bdk-mau" aria-label="' + esc(chu('bdo.mau_trang_thai')) + '"><option value="to">' + esc(chu('bdo.to_trong_thua')) + '</option><option value="vien">' + esc(chu('bdo.vien_thua')) + '</option><option value="tat">' + esc(chu('bdo.tat')) + '</option></select>'
         + '<div class="bdk-chugiai" style="margin-top:var(--gtdd-khoang-4)"></div>'
-        + '<label class="hang" style="margin-top:var(--gtdd-khoang-8)"><input type="checkbox" class="bdk-nhan"> Hiện số thửa</label>'
-        + '<label class="hang" style="margin-top:var(--gtdd-khoang-4)"><input type="checkbox" class="bdk-ten"> Hiện tên chủ</label>'
-        + '<label class="hang" style="margin-top:var(--gtdd-khoang-4)"><input type="checkbox" class="bdk-xudong"> Hiện xứ đồng</label>'
-        + '<div class="chu-phu-ban-do" style="margin-top:var(--gtdd-khoang-6)">Viền nét đứt: thửa đã cập nhật từ bản đồ.</div>'
+        + '<label class="hang" style="margin-top:var(--gtdd-khoang-8)"><input type="checkbox" class="bdk-nhan"> ' + esc(chu('bdo.hien_so_thua')) + '</label>'
+        + '<label class="hang" style="margin-top:var(--gtdd-khoang-4)"><input type="checkbox" class="bdk-ten"> ' + esc(chu('bdo.hien_ten_chu')) + '</label>'
+        + '<label class="hang" style="margin-top:var(--gtdd-khoang-4)"><input type="checkbox" class="bdk-xudong"> ' + esc(chu('bdo.hien_xu_dong')) + '</label>'
+        + '<div class="chu-phu-ban-do" style="margin-top:var(--gtdd-khoang-6)">' + esc(chu('bdo.vien_dut')) + '</div>'
         + '</div>'
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d)
       ;(d.querySelector('.nut-caidat') as HTMLElement).onclick = () => { CAI.bang = !CAI.bang; ghi(); veBang() }
@@ -825,17 +828,17 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     onAdd() {
       const d = L.DomUtil.create('div', 'lop')
       const dong = (ma: string, ten: string, mau: string, n: number, ghiChu: string) =>
-        '<div class="lop-dong" data-bo="' + ma + '"><button class="mat" title="Ẩn / hiện"></button>'
-        + '<span class="o-mau" style="background:' + esc(mau) + '"></span><span class="ten">' + esc(ten) + '</span><span class="dem">' + n + ' thửa' + ghiChu + '</span></div>'
-      d.innerHTML = '<div class="leaflet-bar"><a href="#" class="lop-nut" title="Lớp bản đồ (L)">' + SVG.lopBo + '</a></div>'
+        '<div class="lop-dong" data-bo="' + ma + '"><button class="mat" title="' + esc(chu('bdo.an_hien')) + '"></button>'
+        + '<span class="o-mau" style="background:' + esc(mau) + '"></span><span class="ten">' + esc(ten) + '</span><span class="dem">' + esc(chu('bdo.n_thua', { n })) + ghiChu + '</span></div>'
+      d.innerHTML = '<div class="leaflet-bar"><a href="#" class="lop-nut" title="' + esc(chu('bdo.lop_ban_do')) + '">' + SVG.lopBo + '</a></div>'
         + '<div class="lop-hop">'
-        + '<div style="font-weight:var(--gtdd-dam-600);margin-bottom:var(--gtdd-khoang-2)">Bộ bản đồ</div>'
-        + dong('chinh', BOI.chinh.ten, MAU_BO_CHINH, D ? D.chinh.features.length : 0, ' · bộ chính')
-        + (BOI.phu ? dong('phu', BOI.phu.ten, BOI.phu.mau, D ? D.phu.features.length : 0, ' · chỉ viền')
-          + '<label class="hang"><input type="checkbox" class="lop-nhanphu"> Số thửa của ' + esc(BOI.phu.ten) + '</label><hr>'
-          + '<label class="hang"><input type="checkbox" class="lop-chikhac"> Chỉ thửa khác nhau (<span class="lop-demkhac">0</span>)</label>'
-          + '<label class="hang"><input type="checkbox" class="lop-swipe"> Gạt so sánh: trái ' + esc(BOI.phu.ten) + ', phải ' + esc(BOI.chinh.ten) + ' (W)</label>'
-          : '<div class="chu-phu-ban-do" style="margin-top:var(--gtdd-khoang-4)">Chưa có bộ bản đồ thứ hai của tờ này để so sánh.<br>Quản trị viên thêm bộ ở trang Quản trị, mục Bộ bản đồ.</div>')
+        + '<div style="font-weight:var(--gtdd-dam-600);margin-bottom:var(--gtdd-khoang-2)">' + esc(chu('bdo.bo_ban_do')) + '</div>'
+        + dong('chinh', BOI.chinh.ten, MAU_BO_CHINH, D ? D.chinh.features.length : 0, esc(chu('bdo.bo_chinh_ghi')))
+        + (BOI.phu ? dong('phu', BOI.phu.ten, BOI.phu.mau, D ? D.phu.features.length : 0, esc(chu('bdo.chi_vien')))
+          + '<label class="hang"><input type="checkbox" class="lop-nhanphu"> ' + esc(chu('bdo.so_thua_cua_bo', { bo: BOI.phu.ten })) + '</label><hr>'
+          + '<label class="hang"><input type="checkbox" class="lop-chikhac"> ' + esc(chu('bdo.chi_thua_khac')) + ' (<span class="lop-demkhac">0</span>)</label>'
+          + '<label class="hang"><input type="checkbox" class="lop-swipe"> ' + esc(chu('bdo.gat_so_sanh', { phu: BOI.phu.ten, chinh: BOI.chinh.ten })) + '</label>'
+          : '<div class="chu-phu-ban-do" style="margin-top:var(--gtdd-khoang-4)">' + esc(chu('bdo.chua_bo_hai_so')) + '<br>' + esc(chu('bdo.them_bo_o_quan_tri')) + '</div>')
         + '</div>'
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d)
       hopLop = d.querySelector('.lop-hop')
@@ -864,13 +867,13 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     options: { position: 'topleft' },
     onAdd() {
       const d = L.DomUtil.create('div', 'lbd')
-      d.innerHTML = '<div class="leaflet-bar"><a href="#" class="lbd-nut" title="Loại bản đồ (B)">' + SVG.lop + '</a></div>'
+      d.innerHTML = '<div class="leaflet-bar"><a href="#" class="lbd-nut" title="' + esc(chu('bdo.loai_ban_do')) + '">' + SVG.lop + '</a></div>'
         + '<div class="lbd-hop">' + NEN.map(n => {
           const anh = tileMau(n)
           // ảnh mẫu của lớp gui_goc là thẻ img (ảnh nền CSS không đặt được referrerpolicy)
           const trong = anh && n.gui_goc ? '<img src="' + esc(anh) + '" referrerpolicy="' + GUI_GOC + '" alt="">' : ''
           return '<div class="lbd-muc" data-ten="' + esc(n.ten) + '"><div class="lbd-anh"' + (anh && !n.gui_goc ? ' style="background-image:url(' + esc(anh) + ')"' : '')
-            + '>' + trong + '</div><div>' + esc(n.ten) + '</div></div>'
+            + '>' + trong + '</div><div>' + esc(chu(n.khoa)) + '</div></div>'
         }).join('') + '</div>'
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d)
       const hop = d.querySelector<HTMLElement>('.lbd-hop')!
@@ -898,11 +901,11 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     options: { position: 'topleft' },
     onAdd() {
       const d = L.DomUtil.create('div', 'bdk-la-ban kinh')
-      d.title = 'Hướng Bắc — trên bản đồ là hướng Bắc'
+      d.title = chu('bdo.huong_bac')
       d.setAttribute('role', 'img')
-      d.setAttribute('aria-label', 'La bàn: hướng Bắc ở phía trên')
+      d.setAttribute('aria-label', chu('bdo.la_ban'))
       d.innerHTML = '<svg viewBox="0 0 24 36" aria-hidden="true"><path d="M12 2 L20 26 L12 21 L4 26 Z"/>'
-        + '<text x="12" y="35" text-anchor="middle">B</text></svg>'
+        + '<text x="12" y="35" text-anchor="middle">' + esc(chu('bdo.chu_bac')) + '</text></svg>'
       L.DomEvent.disableClickPropagation(d)
       return d
     },
@@ -936,11 +939,11 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         L.DomEvent.on(a, 'click', ev => { L.DomEvent.stop(ev); hanh() })
         nutBar[khoa] = a
       }
-      nut('full', SVG.full, 'Toàn màn hình (F, Esc để thoát)', () => datFull(!CAI.full))
-      nut('cot', SVG.bang, 'Bảng thửa bên phải khi toàn màn hình (P): ẩn để xem trọn bản đồ, bấm thửa thì tự hiện', () => { CAI.cot = !CAI.cot; ghi(); if (CAI.full) datFull(true) })
-      nut('to', SVG.to, 'Về trọn tờ đang mở', veTo)
-      nut('thua', SVG.thua, 'Về thửa vừa bấm (bấm chỗ trống: thửa gần nhất)', veThuaVuaBam)
-      nut('in', SVG.may_in, 'In tờ đang mở (kèm ảnh nền đang chọn)', () => goi.moIn())
+      nut('full', SVG.full, chu('bdo.nut_toan_man'), () => datFull(!CAI.full))
+      nut('cot', SVG.bang, chu('bdo.nut_bang_thua'), () => { CAI.cot = !CAI.cot; ghi(); if (CAI.full) datFull(true) })
+      nut('to', SVG.to, chu('bdo.phim_ve_to'), veTo)
+      nut('thua', SVG.thua, chu('bdo.phim_ve_thua'), veThuaVuaBam)
+      nut('in', SVG.may_in, chu('bdo.nut_in_to'), () => goi.moIn())
       return bar
     },
   })
@@ -1034,11 +1037,11 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   function veDs(dau: string) {
     dsDiv.innerHTML = '<div class="ds-dau">' + esc(dau) + '</div>' + kqXd.map((r, i) => '<button type="button" class="ds-dong'
       + (i === dongChon ? ' chon' : '') + (moDuoc(r.to) ? '' : ' khong') + '" data-i="' + i + '"><b>' + esc(r.ten)
-      + '</b><span>Xứ đồng · Tờ ' + esc(r.to) + (moDuoc(r.to) ? '' : ' · tờ chưa có bản đồ') + '</span></button>').join('')
+      + '</b><span>' + esc(chu('bdo.xu_dong_to', { to: r.to })) + (moDuoc(r.to) ? '' : esc(chu('bdo.to_chua_co_ban_do'))) + '</span></button>').join('')
       + kqTen.map((r, j) => { const i = j + kqXd.length; return '<button type="button" class="ds-dong'
-      + (i === dongChon ? ' chon' : '') + (moDuoc(r.to) ? '' : ' khong') + '" data-i="' + i + '"><b>Tờ ' + esc(r.to) + ' · Thửa ' + esc(r.thua)
-      + '</b><span>' + esc([r.chu || '(chưa có tên)', r.dien_tich ? soVn(String(r.dien_tich)) + ' m²' : '', r.loai_dat].filter(Boolean).join(' · '))
-      + (moDuoc(r.to) ? '' : ' · tờ chưa có bản đồ') + '</span></button>' }).join('')
+      + (i === dongChon ? ' chon' : '') + (moDuoc(r.to) ? '' : ' khong') + '" data-i="' + i + '"><b>' + esc(chu('bdo.to_thua', { to: r.to, thua: r.thua }))
+      + '</b><span>' + esc([r.chu || chu('rs.chua_co_ten'), r.dien_tich ? soVn(String(r.dien_tich)) + ' m²' : '', r.loai_dat].filter(Boolean).join(' · '))
+      + (moDuoc(r.to) ? '' : esc(chu('bdo.to_chua_co_ban_do'))) + '</span></button>' }).join('')
     dsDiv.hidden = false
     dsDiv.querySelector('.ds-dong.chon')?.scrollIntoView({ block: 'nearest' })
   }
@@ -1049,7 +1052,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     dsDiv.querySelectorAll('.ds-dong').forEach((b, j) => b.classList.toggle('chon', j === i))
     const tb = el.querySelector<HTMLElement>('.bdk-tb')!
     const to = String((xd || r).to)
-    if (!moDuoc(to)) { tb.textContent = 'Tờ ' + to + ' chưa có bản đồ'; return }
+    if (!moDuoc(to)) { tb.textContent = chu('bdo.to_chua_co_ban_do2', { to }); return }
     tb.textContent = ''
     if (xd) {
       if (!CAI.xuDong) { CAI.xuDong = true; cbXuDong.checked = true; ghi() }
@@ -1065,14 +1068,14 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     window.clearTimeout(henTen)
     const tb = el.querySelector<HTMLElement>('.bdk-tb')!
     if (noiBat) timThua('')
-    tb.textContent = 'Đang tìm…'
+    tb.textContent = chu('vo.dang_tim')
     let kq: KetQuaTimChu
-    try { kq = await goi.timChu(q) } catch { if (lan === lanTen) tb.textContent = 'Không tìm được — thử lại'; return }
+    try { kq = await goi.timChu(q) } catch { if (lan === lanTen) tb.textContent = chu('bdo.khong_tim_duoc'); return }
     if (lan !== lanTen) return
-    tb.textContent = kq.loi || (!kq.co_buoc_1 ? 'Chưa có kết quả Bước 1 để tìm theo tên' : '')
+    tb.textContent = kq.loi || (!kq.co_buoc_1 ? chu('bdo.chua_ket_qua_buoc1') : '')
     kqTen = kq.ds; kqXd = kq.xu_dong || []; dongChon = -1
-    if (!kq.ds.length && !kqXd.length) { dsDiv.hidden = true; dsDiv.innerHTML = ''; if (!tb.textContent) tb.textContent = 'Không thấy chủ / xứ đồng nào tên "' + q.trim() + '"'; return }
-    veDs([kqXd.length ? kqXd.length + ' xứ đồng' : '', kq.tong > kq.ds.length ? kq.ds.length + ' / ' + kq.tong + ' thửa đầu — gõ thêm tên để thu hẹp' : kq.tong + ' thửa'].filter(Boolean).join(' · '))
+    if (!kq.ds.length && !kqXd.length) { dsDiv.hidden = true; dsDiv.innerHTML = ''; if (!tb.textContent) tb.textContent = chu('bdo.khong_thay_chu', { ten: q.trim() }); return }
+    veDs([kqXd.length ? chu('bdo.n_xu_dong', { n: kqXd.length }) : '', kq.tong > kq.ds.length ? chu('bdo.thua_dau', { n: kq.ds.length, tong: kq.tong }) : chu('bdo.n_thua', { n: kq.tong })].filter(Boolean).join(' · '))
   }
   oTim.onkeydown = ev => {
     if (!dsDiv.hidden && (kqTen.length + kqXd.length) && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
@@ -1101,7 +1104,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     MAU = d.mau_trang_thai
     // tờ không có bộ phụ: gạt / lọc khác nhau không tác dụng (mọi chỗ dùng đều xét BOI.phu) nhưng KHÔNG ghi tắt vào lựa chọn đã lưu —
     // bản Streamlit ép tắt rồi lưu luôn, quay lại tờ có bộ phụ thì đã mất (06 B.33)
-    el.querySelector('.bdk-nhan-mau')!.textContent = 'Màu trạng thái (' + BOI.chinh.ten + ')'
+    el.querySelector('.bdk-nhan-mau')!.textContent = chu('bdo.mau_trang_thai_bo', { bo: BOI.chinh.ten })
     dungLop()
     map.removeControl(ctlLop); ctlLop = new LopBo(); map.addControl(ctlLop)
     map.removeControl(ctlNen); ctlNen = new LoaiBanDo(); map.addControl(ctlNen)

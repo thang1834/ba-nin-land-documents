@@ -7,6 +7,7 @@ import type { CotLuoi } from './LuoiHoSo.vue'
 import { COT_THUA, type DongBang } from './bang-ho-so'
 import type { Bang } from './nguon'
 import { TRANG_THAI, type DongRs, type NhapForm } from './ra-soat'
+import { chu } from '../../ngon-ngu'
 
 export const COT_TT = '_tt', COT_GC = '_gc'               // cột Trạng thái / Ghi chú người kiểm của lưới
 // độ rộng cột (px) của lưới: ô ngắn hẹp, họ tên / địa chỉ / nguồn gốc rộng; còn lại 110
@@ -26,10 +27,10 @@ export function cotLuoiRs(b: Bang, coDongThuong: boolean): CotLuoi[] {
     ...cot.map((c): CotLuoi => ({
       khoa: c, nhan: `${c} · ${b.ten_cot[c] ?? c}`, rong: RONG[c] ?? 110, ngay: c === 'D', danNgay: c === 'J', so: COT_SO.includes(c),
       ghim: c === 'H', luaChon: ds(c),
-      goiY: (COT_THUA as readonly string[]).includes(c) ? `${c} · ${b.ten_cot[c] ?? c} — cột thửa: Đồng bộ thửa chép từ dòng đầu của thửa` : undefined,
+      goiY: (COT_THUA as readonly string[]).includes(c) ? chu('rs.cot_thua_goi_y', { cot: c, ten: b.ten_cot[c] ?? c }) : undefined,
     })),
-    { khoa: COT_TT, nhan: 'Trạng thái', rong: 110, luaChon: [...TRANG_THAI], goiY: 'Lưu đặt Đã kiểm, trừ dòng Loại bỏ' },
-    { khoa: COT_GC, nhan: 'Ghi chú người kiểm', rong: 220 },
+    { khoa: COT_TT, nhan: chu('rs.trang_thai'), rong: 110, luaChon: [...TRANG_THAI], goiY: chu('rs.luu_dat_da_kiem') },
+    { khoa: COT_GC, nhan: chu('rs.ghi_chu_nguoi_kiem'), rong: 220 },
   ]
 }
 
@@ -67,14 +68,14 @@ export function chonDongXoa(dongHoSo: readonly DongRs[], ids: readonly string[])
   if (mayChon.length && !mayCon.length) {
     const giu = mayChon[mayChon.length - 1]!
     duoc.splice(duoc.indexOf(giu), 1)
-    khong.push(`${giu._id} là dòng máy đọc cuối của hồ sơ ${giu._ma_ho_so}: xóa thì OCR lại sẽ thêm cả hồ sơ — đặt Loại bỏ.`)
+    khong.push(chu('rs.dong_may_cuoi', { id: giu._id, ma: giu._ma_ho_so }))
   }
   return { duoc, khong }
 }
 
 /** Lỗi giữa một lô (thêm / xóa / lưu nhiều dòng): câu của lô (`truoc`) đứng trước câu lỗi; lỗi không phải của máy chủ thành câu lỗi trình duyệt. */
 export function loiGiuaLo(e: unknown, truoc: string): LoiApi {
-  const l = e instanceof LoiApi ? e : new LoiApi(0, 'loi_trinh_duyet', 'Lỗi trên trình duyệt — tải lại trang (F5) rồi làm lại.')
+  const l = e instanceof LoiApi ? e : new LoiApi(0, 'loi_trinh_duyet', chu('loi.loi_trinh_duyet'))
   return new LoiApi(l.status, l.ma, `${truoc}: ${l.loi}`, l.than)
 }
 

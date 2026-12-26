@@ -4,6 +4,7 @@
 // (GCN có khi ghi khác thật). "Cùng thửa" = cùng số tờ T + số thửa U trên GCN (trống cả hai: không nhận được thửa, không ghép).
 // Logic thuần TS (test Vitest); bản nháp từng dòng vẫn nằm ở trang (form + kho nháp theo dòng) như chế độ Form.
 import { DA, LOAI, type DongRs, type NhapForm } from './ra-soat'
+import { chu } from '../../ngon-ngu'
 
 /** Cột thửa được chép / so: tờ-thửa BĐĐC, địa chỉ thửa, phân loại thửa, loại đất – diện tích – nguồn gốc 1/2/3. T, U là khóa thửa. */
 export const COT_THUA = ['V', 'W', 'X', 'AY', 'Z', 'AA', 'AB', 'AE', 'AF', 'AG', 'AJ', 'AK', 'AL'] as const
@@ -12,13 +13,13 @@ const COT_LOAI_DAT = new Set(['Z', 'AE', 'AJ'])
 /** Một dòng của bảng hồ sơ: ID + bản nháp đang hiện (giá trị bảng phủ phần đã gõ). */
 export interface DongBang { id: string; f: NhapForm }
 
-const chu = (v: string | undefined) => (v ?? '').normalize('NFC').trim()
+const chuO = (v: string | undefined) => (v ?? '').normalize('NFC').trim()
 /** Giá trị để so hai dòng: cắt khoảng trắng, NFC; loại đất không phân biệt hoa / thường (máy chủ ghi chữ hoa). */
-const soSanh = (c: string, v: string | undefined) => (COT_LOAI_DAT.has(c) ? chu(v).toUpperCase() : chu(v))
+const soSanh = (c: string, v: string | undefined) => (COT_LOAI_DAT.has(c) ? chuO(v).toUpperCase() : chuO(v))
 
 /** Khóa thửa "T|U" của bản nháp; T và U đều trống → null (không nhận được thửa). */
 export function khoaThua(f: NhapForm): string | null {
-  const t = chu(f.o.T), u = chu(f.o.U)
+  const t = chuO(f.o.T), u = chuO(f.o.U)
   return t || u ? `${t}|${u}` : null
 }
 
@@ -55,8 +56,8 @@ export function cauLech(ds: DongBang[]): string[] {
     const phan = con.map(d => [d.id, COT_THUA.filter(c => lech.has(`${d.id}|${c}`))] as const).filter(([, c]) => c.length)
     if (!phan.length) continue
     const [t, u] = khoaThua(dau!.f)!.split('|')
-    const ten = [t && `Tờ ${t}`, u && `thửa ${u}`].filter(Boolean).join(' / ')
-    out.push(`${ten}: ${phan.map(([id, c]) => `dòng ${id} khác dòng đầu (${dau!.id}) ở ${c.join(', ')}`).join('; ')}.`)
+    const ten = [t && chu('rs.to_lon', { to: t }), u && chu('rs.thua_so', { thua: u })].filter(Boolean).join(' / ')
+    out.push(`${ten}: ${phan.map(([id, c]) => chu('rs.lech_dong', { id, dau: dau!.id, cot: c.join(', ') })).join('; ')}.`)
   }
   return out
 }

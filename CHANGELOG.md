@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 50 (#1046, 26/12/2026): gom
+  component Bản đồ leaflet
+  (`ban-do-leaflet.ts`: nền, phím, tooltip
+  thửa, cài đặt/lớp, la bàn, nút, tìm thửa/
+  tên chủ) sang khóa `bdo.*` vi/en tiếp
+  (giá trị nền đã lưu, tên bộ/trạng thái và
+  câu máy chủ giữ nguyên) + helper Rà soát
+  OCR (`ra-soat.ts` nhãn dòng/hồ sơ/câu rời
+  trang, `bang-ho-so.ts` câu lệch thửa,
+  `luoi-ra-soat.ts` cột lưới/lý do không xóa,
+  `anh-ra-soat.ts`, `lich-su-ra-soat.ts`,
+  `nhap-nho.ts` câu khôi phục) sang khóa
+  `rs.*` vi/en tiếp; trạng thái dòng và giá
+  trị gửi máy chủ giữ nguyên.
 - i18n đợt 49 (#1046, 26/12/2026): trang
   Rà soát OCR chính (`pages/ra_soat_ocr.vue`:
   hàng ô chọn Phiên/Bảng/Hồ sơ/Dòng, bộ lọc,

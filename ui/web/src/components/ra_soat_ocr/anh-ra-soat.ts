@@ -7,6 +7,7 @@ import { LoiApi } from '../../api/client'
 import type { TrangAnh, ViTriO } from '../chung/ImageViewer.vue'
 import type { Bang, NguonRaSoat } from './nguon'
 import type { DongRs } from './ra-soat'
+import { chu } from '../../ngon-ngu'
 
 export interface AnhTrang { trang: TrangAnh[]; vi_tri: Record<string, ViTriO>; loi: string }
 
@@ -36,10 +37,10 @@ export function useAnhRaSoat(o: {
         if (lan !== lanAnh) return
         const t = anh.value.trang[i]
         if (t && url) t.url = url
-        else if (t) t.loi = `Không tải được ảnh trang ${t.label} — bấm ↻ Đọc lại.`
+        else if (t) t.loi = chu('anh.khong_tai_duoc', { nhan: t.label })
       }
     } catch (e) {
-      if (lan === lanAnh) anh.value = { trang: [], vi_tri: {}, loi: e instanceof LoiApi ? e.loi : 'Không đọc được ảnh trang.' }
+      if (lan === lanAnh) anh.value = { trang: [], vi_tri: {}, loi: e instanceof LoiApi ? e.loi : chu('rs.anh_khong_doc') }
     }
     void taiTruoc()
   }

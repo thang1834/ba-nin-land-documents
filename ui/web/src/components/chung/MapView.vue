@@ -23,7 +23,7 @@ const khung = ref<HTMLElement | null>(null)
 
 // Phím của bản đồ hiện ở hộp Phím tắt chung (`?`), tab "Bản đồ" — 19/11/2026 bỏ nút ? / bảng hướng dẫn riêng góc dưới-phải bản đồ
 const KBD: Record<string, string[]> = { 'Space': ['space'], 'Esc': ['escape'], '+ / −': ['+', '-'], '← ↑ → ↓': ['arrowleft', 'arrowup', 'arrowright', 'arrowdown'] }
-usePhimTrang(() => PHIM.map(([k, nhan]) => ({ nhan, kbds: KBD[k] ?? [k.toLowerCase()], nhom: chu('bdo.nhom_phim') })))
+usePhimTrang(() => PHIM.map(([k, khoa]) => ({ nhan: chu(khoa), kbds: KBD[k] ?? [k.toLowerCase()], nhom: chu('bdo.nhom_phim') })))
 let bd: BanDo | null = null
 const moIn = ref(false)
 
