@@ -29,6 +29,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   lạ hiện nguyên văn; gợi ý dài của ô số còn nguyên văn,
   để đợt sau. #1046 giữ mở.
 
+- Token đợt 62 (#1049, 27/12/2026): hoàn thiện màu biểu đồ —
+  `blue/violet/amber/rose/cyan` bổ sung 45 bậc còn lại
+  (50/100/200/300/600/700/800/900/950; 400/500 đã ánh xạ đợt 55)
+  sang token `--gtdd-xanh-duong-*`/`--gtdd-tim-*`/
+  `--gtdd-ho-phach-*`/`--gtdd-hong-*`/`--gtdd-luc-lam-*` (giá trị
+  oklch chép nguyên mặc định Tailwind 4), giữ nguyên tên lớp,
+  không đổi giao diện/API; sau đợt này toàn bộ họ màu mặc định
+  Tailwind 4 đã qua token đủ bậc 50–950. Test `ui-token` khoá
+  ánh xạ đủ 55 bậc + kiểm kê lớp màu biểu đồ toàn src.
+  #1049 giữ mở.
+
 - I18n đợt 66 (#1046, 27/12/2026): nhãn máy chủ còn hiện
   nguyên văn ở ba màn sang theo ngôn ngữ — trạng thái hồ sơ
   ở mục Hồ sơ trang Điện thoại (chip Đã chuyển/Đã hủy + câu
