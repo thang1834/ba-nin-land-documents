@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 59 (#1049, 27/12/2026): bảng màu tím/hồng còn lại —
+  `indigo/purple/fuchsia/pink` đủ bậc 50–950 ánh xạ `@theme` sang
+  token `--gtdd-xanh-tim-*`/`--gtdd-tia-*`/`--gtdd-van-anh-*`/
+  `--gtdd-phan-hong-*` (giá trị oklch chép nguyên mặc định
+  Tailwind 4), giữ nguyên tên lớp, không đổi giao diện/API;
+  bảng màu còn lại (slate/gray/zinc/stone, taupe/mauve/mist/
+  olive) để đợt sau. Test `ui-token` khoá ánh xạ + kiểm kê lớp
+  màu tím/hồng toàn src. #1049 giữ mở.
 - Token đợt 58 (#1049, 27/12/2026): bảng màu xanh còn lại —
   `green/emerald/teal/sky` đủ bậc 50–950 ánh xạ `@theme` sang
   token `--gtdd-xanh-la-*`/`--gtdd-ngoc-luc-*`/
