@@ -25,7 +25,7 @@ def test_san_sang_theo_luot_cho_lenh():
     with pytest.raises(TP.HetHan):
         tp.lenh_cua(l['id'], 'may-khac')                                            # lệnh của điện thoại tripod, máy khác không gửi ảnh vào được
     assert tp.nhan_lenh('a') == {'id': l['id'], 'kieu': 'ho_so', 'nhan': 'nhãn'} and tp.nhan_lenh('a') is None
-    tp.xong(l['id'], ket_qua={'ok': 1})
+    tp.xong(l['id'], result={'ok': 1})
     assert l['xong'] and l['ket_qua'] == {'ok': 1}
     with pytest.raises(TP.HetHan):
         tp.lenh_cua(l['id'], 'a')
