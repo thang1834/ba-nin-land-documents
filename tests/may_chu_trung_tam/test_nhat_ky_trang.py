@@ -342,4 +342,9 @@ def test_moi_viec_trong_ma_deu_co_ten():
     assert len(hd) > 40 and len(dt) > 25
     assert not hd - set(X.TEN_HANH_DONG) and not dt - set(X.TEN_DOI_TUONG)
     ts = (GOC / 'ui/web/src/components/lich_su/nhan-nguon.ts').read_text('utf-8')
-    assert dict(re.findall(r"(\w+): '([^']+)'", ts)) == X.TEN_NGUON and set(X.TEN_NGUON) == set(lich_su.NGUON)
+    khoa = dict(re.findall(r"(\w+): '(ls\.nguon_\w+)'", ts))
+    ngon_ngu = (GOC / 'ui/web/src/ngon-ngu.ts').read_text('utf-8')
+    chu_vi = {}
+    for k, chu in re.findall(r"'(ls\.nguon_\w+)': '([^']+)'", ngon_ngu):  # khối vi đứng trước khối en
+        chu_vi.setdefault(k, chu)
+    assert {ma: chu_vi[k] for ma, k in khoa.items()} == X.TEN_NGUON and set(X.TEN_NGUON) == set(lich_su.NGUON)

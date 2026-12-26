@@ -19,7 +19,7 @@ import os
 import re
 import secrets
 import threading
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 TEP = 'don.json'
@@ -127,7 +127,7 @@ class SoDon:
 
     def dem_theo_ngay(self, hom_nay=None):
         """[(ngày ISO, số đơn)] mới nhất trước; hôm nay luôn có mặt (kể cả 0 đơn), ngày chỉ còn đơn đã xóa thì bỏ."""
-        hom_nay = (hom_nay or date.today()).isoformat()
+        hom_nay = (hom_nay or datetime.now(timezone(timedelta(hours=7))).date()).isoformat()
         out = [(n, len(self.liet_ke_ngay(n))) for n in sorted(set(self.cac_ngay()) | {hom_nay}, reverse=True)]
         return [(n, so) for n, so in out if so or n == hom_nay]
 

@@ -359,7 +359,7 @@ def mac_dinh(id_: int, thon: str = Query('', max_length=120), ai: NguoiHienTai =
     mac = next((dc for t, dc in zip(ds_thon, dia_chi) if khoa and cfg.chuan_tdp(t) == khoa), '') if len(ds_thon) == len(dia_chi) else ''
     xa_moi = ch.get('xa_moi') or ''
     return JSONResponse({
-        'dia_ban': db.ma, 'mau': [{'ma': m, 'nhan': DD.nhan_mau(m)} for m in DD.MAU], 'hom_nay': date.today().isoformat(),
+        'dia_ban': db.ma, 'mau': [{'ma': m, 'nhan': DD.nhan_mau(m)} for m in DD.MAU], 'hom_nay': TN.hom_nay().isoformat(),  # ngày Việt Nam, không theo múi giờ máy chủ (hosted UTC lệch 00–07h — Kiểm tổng #761)
         'dia_chi_thon': dia_chi, 'dia_chi_mac_dinh': mac,
         'loai_dat': {m: [[ma, ten] for ma, ten in DD.loai_dat(m)] for m in DD.MAU},
         'loai_dat_mac_dinh': {m: DD.loai_dat_mac_dinh(m, xa_moi=xa_moi) or '' for m in DD.MAU},
@@ -498,7 +498,7 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
         return base64.b64encode(b).decode() if b else None
     return JSONResponse({'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'mau': mau, 'ho_ten': ' '.join(str(d.get('ho_ten') or '').split()),
                          'so_thua': len(ds) if mau == 'nnN' else 1, 'canh_bao': canh_bao,
-                         'ngay': (d.get('ngay') or date.today()).isoformat(),      # ngày in trên đơn vừa dựng (trang giữ kèm đơn: form.ngay_don)
+                         'ngay': (d.get('ngay') or TN.hom_nay()).isoformat(),      # ngày in trên đơn vừa dựng (trang giữ kèm đơn: form.ngay_don)
                          'tep': {'don': b64(don_pdf), 'cccd': b64(gt_pdf), **{k: b64(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}}},
                         headers=KHONG_LUU)
 

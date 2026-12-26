@@ -68,7 +68,7 @@ import sys
 import tempfile
 import zipfile
 from collections import Counter
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import openpyxl
@@ -1144,7 +1144,7 @@ def chay(ng, ngay=None, tinh_lai=True, email='', in_ra=print):
     """Một lượt cho một địa bàn: tạo file theo mẫu nếu chưa có → tính số liệu → điền → dựng lại hai sheet tờ bản đồ thôn cũ / quy đổi
     tờ và sheet LƯU Ý → ghi file (+ json) → tính thử. → (mã thoát, kết quả).
     in_ra nhận từng dòng tường thuật (mặc định in ra màn hình; máy chủ trung tâm gom lại để lấy câu ✗ cho người dùng)."""
-    ngay = ngay or date.today()
+    ngay = ngay or datetime.now(timezone(timedelta(hours=7))).date()
     if not ng.co_bao_cao():
         thon = ng.danh_sach_thon()
         if not thon:

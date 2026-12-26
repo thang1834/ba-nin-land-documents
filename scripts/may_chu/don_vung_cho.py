@@ -8,7 +8,7 @@ Chỉ đụng hồ sơ ĐÃ CHUYỂN / ĐÃ HỦY — máy chủ tiếp nhận k
 Thu hồi đi qua khóa chuyển của trang Tiếp nhận) nên trang dọn thẳng, không qua máy chủ."""
 
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from may_chu import kho_tam as KT
 
@@ -32,7 +32,7 @@ def _con_anh(d):
 def ngay_don_duoc(kho, hom_nay=None, liet_ke=None):
     """[{'ngay', 'so_ho_so'}] — ngày cũ hơn NGAY_GIU ngày, có hồ sơ, mọi hồ sơ đã chuyển / đã hủy, còn ít nhất một hồ sơ chưa dọn ảnh.
     Cũ trước. liet_ke(ngày) thay kho.liet_ke_ngay (trang Tiếp nhận truyền bản có nhớ đệm — hàm này chạy ở mỗi lượt hỏi 5 giây)."""
-    moc = (hom_nay or date.today()) - timedelta(days=NGAY_GIU)
+    moc = (hom_nay or datetime.now(timezone(timedelta(hours=7))).date()) - timedelta(days=NGAY_GIU)
     out = []
     for ngay in sorted(kho.cac_ngay()):
         try:

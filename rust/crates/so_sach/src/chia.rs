@@ -13,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use cau_hinh::duong_dan::Phien;
 use cau_hinh::json::{self, J, Tu as TuJ};
 use cau_hinh::tep as ct;
-use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, Timelike};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
 use loi::gia::Tu;
 use loi::ma::ten_thu_muc_ho_so;
 use loi::py;
@@ -291,9 +291,10 @@ pub fn chia_phien(
     Ok((kq, d))
 }
 
-/// Giờ máy hiện tại không có phần lẻ giây (mặc định của `chia_phien`).
+/// Giờ Việt Nam hiện tại không có phần lẻ giây: bản máy chủ Python `chia_gop._bay_gio` ghim GIO_VN (+07),
+/// không theo múi giờ máy chạy (máy CI hosted là UTC — Kiểm tổng #737 lệch đúng 7 giờ).
 pub fn bay_gio() -> NaiveDateTime {
-    let t = Local::now().naive_local();
+    let t = chrono::Utc::now().naive_utc() + chrono::Duration::hours(7);
     t.with_nanosecond(0).unwrap_or(t)
 }
 

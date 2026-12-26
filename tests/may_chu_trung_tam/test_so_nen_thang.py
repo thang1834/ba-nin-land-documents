@@ -242,7 +242,7 @@ def test_hai_duong_giu_o_nguoi_khac_vua_sua_va_ghi_them_luot(phien, ket_noi, app
             p.add(M.TheoDoiThua(dia_ban_id=db_id, tab=T.OCR_SHEET, ma_to_thua='300_1', thu_tu=2, **TD._tu_dong(_dong_so('300_1'))))
             assert so_nen.hen(p, None, p.get(M.PhienOcr, po_id), BANG) is True
 
-    for ten in ('_luot_thang', '_luot_qua_file'):
+    for ten in ('_direct_round', '_file_round'):
         def boc(*a, _goc=getattr(so_nen, ten), **kw):
             tinh = _goc(*a, **kw)
 
