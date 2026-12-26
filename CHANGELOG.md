@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 142 (#1045, 26/12/2026): gom ba mô-đun nhỏ
+  `scripts/may_chu/mang.py` + `lam_ro.py` + `nan.py` — định danh
+  nội bộ sang tiếng Anh (alias `CARD`, hằng `JPEG_QUALITY`,
+  `_rotate_point`/`_coefficients`, biến cục bộ `content`/`output`/
+  `destination`/`corners`/`points`/`rotation`…); tên file, hàm/hằng
+  công khai, tham số kwarg `ve_goc`, khóa dict `goc`/`xoay`, câu
+  lỗi và hành vi giữ nguyên.
 - Tên tiếng Anh đợt 141 (#1045, 26/12/2026): rà soát phần còn lại
   ngoài `trung_tam/*.py`, gom ba mô-đun nhỏ
   `scripts/may_chu/chuyen.py` + `don_vung_cho.py` + `kiem_lo.py` —
