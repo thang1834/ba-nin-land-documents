@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 44 (#1049, 26/12/2026): điểm ngắt `@media`/`@container`
+  (màn hẹp 859, hướng dẫn 1023, khung form Nhập đơn 440/520/640) khai
+  token tham chiếu `--gtdd-diem-ngat-*` một chỗ ở `main.css`; điều kiện
+  CSS không nhận `var()` nên literal ở từng luật giữ nguyên, test
+  `ui-token` khoá kiểm kê literal khớp đúng các mốc token (kể cả
+  `MOC_HEP` matchMedia) — không đổi hình/API.
 - i18n đợt 47 (#1046, 26/12/2026): hàng
   nút/xem trước/thông báo/phím tắt Nhập đơn
   (`pages/nhap_don.vue` — nút In/Lưu/Lưu vào
