@@ -1486,6 +1486,33 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 143 (26/12/2026): gom ba mô-đun nhỏ
+   `scripts/may_chu/anh.py` + `tripod.py` +
+   `don.py`, định danh nội bộ sang tiếng Anh
+   (hằng `ACCEPTED_FORMATS`/`MEASURE_EDGE`/
+   `POLL_STEP`/`DIR_NAME`/`KIND_NAMES`/
+   `FILE_NAMES`, alias `IMAGE`, hàm nội bộ
+   `_too_large_message` thay `_cau_qua_lon`,
+   `_now_text`/`_write_json`/`_folder`, trường
+   `device`/`original`/`_lock`/`_now`, tham
+   số/biến cục bộ `data`/`width`/`height`/
+   `edge`/`output`/`command`/`device_id`/
+   `session`/`folder`/`images`/`warnings`…).
+   Tên file, hàm/hằng/lớp công khai
+   (`kiem_diem_anh`/`mo_anh`/`la_heic`/
+   `chuan_hoa_anh`/`kich_thuoc`/`do_anh`/
+   `cham_anh`/`nhan_anh`/`thu_nho`, `Tripod`/
+   `cho`, `KhoDon`/`gon`, `DIEM_ANH_IT`/
+   `NGUONG_NET`/`NGUONG_TOI`, `CHO_LENH`/
+   `CHO_ANH`/`SONG`/`CAU_*`, `HIEN_TAI`/
+   `LOAI`/`GIU_GIO`, `_thong_so`/`_hop_le` —
+   router/test gọi trực tiếp), tham số kwarg
+   `anh_qr`/`giu`/`gio`, khóa dict/JSON
+   (`rong`/`cao`/`net`/`sang`, `tb`/`trang_thai`,
+   `anh`/`cccd`/`cat`…), thuộc tính/kwarg gọi
+   ra ngoài, câu lỗi và hành vi giữ nguyên;
+   selector khớp `test_may_chu_tripod.py` +
+   `test_cccd_don.py` + `test_anh_rust.py`.
    Đợt 142 (26/12/2026): gom ba mô-đun nhỏ
    `scripts/may_chu/mang.py` + `lam_ro.py` +
    `nan.py`, định danh nội bộ sang tiếng Anh
