@@ -2154,3 +2154,62 @@ describe('điểm ngắt một mốc (#1049 đợt 44)', () => {
       .toContain("export const MOC_HEP = '(max-width: 859px)'")
   })
 })
+
+// Rà soát cuối (#1049 đợt 45): quét toàn bộ src khẳng định không còn
+// literal giao diện ngoài hai nơi khai một chỗ — token CSS ở
+// assets/main.css và màu dữ liệu JS ở mau-du-lieu.ts. Điểm ngắt
+// @media/@container là ngoại lệ duy nhất (đợt 44: điều kiện CSS
+// không nhận var(), đã khoá kiểm kê riêng ở trên).
+describe('rà soát toàn src không còn literal giao diện (#1049 đợt 45)', () => {
+  const goc = join(__dirname, '..', 'src')
+  const tep: { duong: string; ma: string }[] = []
+  const quet = (thuMuc: string) => {
+    for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+      const duong = join(thuMuc, muc.name)
+      if (muc.isDirectory()) quet(duong)
+      else if (/\.(vue|css|ts)$/.test(muc.name))
+        tep.push({ duong, ma: readFileSync(duong, 'utf8') })
+    }
+  }
+  quet(goc)
+  const boChuThich = (ma: string) => ma
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\/\/[^\n]*/g, '')
+
+  it('.vue/.css ngoài main.css không còn literal độ dài/tỉ lệ/thời gian', () => {
+    const loi: string[] = []
+    for (const { duong, ma } of tep) {
+      if (!/\.(vue|css)$/.test(duong) || duong.endsWith(join('assets', 'main.css'))) continue
+      for (const dong of boChuThich(ma).split('\n')) {
+        if (/@(?:media|container)\b/.test(dong)) continue
+        const trung = dong.match(/(?<![\w-])\d+(?:\.\d+)?(?:px|rem|em|dvh|svh|vh|vw|%|ms|deg|fr)\b/g)
+        if (trung) loi.push(`${duong}: ${trung.join(', ')}`)
+        if (/\b(?:z-index|opacity|font-weight):\s*\d/.test(dong))
+          loi.push(`${duong}: ${dong.trim()}`)
+      }
+    }
+    expect(loi).toEqual([])
+  })
+
+  it('.ts/.vue ngoài mau-du-lieu.ts không còn hex/rgba/hsla viết thẳng', () => {
+    const loi: string[] = []
+    for (const { duong, ma } of tep) {
+      if (!/\.(ts|vue)$/.test(duong) || duong.endsWith('mau-du-lieu.ts')) continue
+      const trung = ma.match(/['"`]#[0-9a-fA-F]{3,8}['"`]|['"`](?:rgba?|hsla?)\(/g)
+      if (trung) loi.push(`${duong}: ${trung.join(', ')}`)
+    }
+    expect(loi).toEqual([])
+  })
+
+  it('lớp arbitrary Tailwind đều qua var(--…), trừ data-*/inherit', () => {
+    const loi: string[] = []
+    for (const { duong, ma } of tep) {
+      if (!duong.endsWith('.vue')) continue
+      for (const lop of ma.match(/[a-zA-Z-]+-\[[^\]]+\]/g) ?? [])
+        if (!lop.includes('var(--') && !lop.startsWith('data-') && !lop.endsWith('[inherit]') && !lop.endsWith('[length:inherit]'))
+          loi.push(`${duong}: ${lop}`)
+    }
+    expect(loi).toEqual([])
+  })
+})
