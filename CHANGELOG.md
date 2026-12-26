@@ -21,6 +21,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 - Sửa số test trong README 5362 → 5363
   (Kiểm tổng #762/#764 collect 5363 ca;
   test_tai_lieu_khop_ma đỏ lệch 1).
+- Tên tiếng Anh đợt 141 (#1045, 26/12/2026): rà soát phần còn lại
+  ngoài `trung_tam/*.py`, gom ba mô-đun nhỏ
+  `scripts/may_chu/chuyen.py` + `don_vung_cho.py` + `kiem_lo.py` —
+  định danh nội bộ sang tiếng Anh (alias `TEMP_STORE`/
+  `CODE_SUGGESTION`, `_page_image`/`_has_images`/`_has_real_code`,
+  biến cục bộ `record`/`destination`/`cutoff`/`issues`/`by_code`…);
+  tên file, hàm/hằng công khai, khóa dict/JSON, thuộc tính/kwarg gọi
+  ra ngoài, câu lỗi và hành vi giữ nguyên.
 - i18n đợt 48 (#1046, 26/12/2026): gom
   thân hộp Lưu lên máy chủ / Lưu vào hồ sơ /
   Bỏ đơn Nhập đơn (`pages/nhap_don.vue`) +
