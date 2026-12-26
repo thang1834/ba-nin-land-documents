@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 32 (#1049, 26/12/2026): hex trắng/đen
+  phần in bản đồ (8 lượt) sang token sẵn
+  `--gtdd-nen-giay`/`--gtdd-den`; góc 90deg (2),
+  tỉ lệ ô ảnh 3/4 + khung ký 3/1, nét SVG
+  biểu tượng/chấm ảnh 2 (4) sang token mới
+  `--gtdd-goc-90`/`--gtdd-ti-le-anh`/
+  `--gtdd-ti-le-ky`/`--gtdd-net-bieu-tuong` đúng
+  giá trị cũ. Canvas/SVG thuộc tính giữ nguyên.
+  Không đổi hình/API.
 - Token đợt 31 (#1049, 26/12/2026): toàn bộ
   `font-weight` số còn lại (50 lượt, 16 file)
   sang thang `--gtdd-dam-400/500/600/700` đúng

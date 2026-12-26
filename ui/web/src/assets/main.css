@@ -381,6 +381,12 @@
   --gtdd-dam-500: 500;
   --gtdd-dam-600: 600;
   --gtdd-dam-700: 700;
+  /* Góc/tỉ lệ/nét còn lại (#1049 đợt 32): quay ký toàn màn + gradient thước in 90deg, tỉ lệ ô ảnh 3/4,
+     khung ký 3/1, nét SVG biểu tượng bản đồ/chấm ảnh 2 — giá trị chép nguyên trạng, một giá trị hai chế độ. */
+  --gtdd-goc-90: 90deg;
+  --gtdd-ti-le-anh: 3 / 4;
+  --gtdd-ti-le-ky: 3 / 1;
+  --gtdd-net-bieu-tuong: 2;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
