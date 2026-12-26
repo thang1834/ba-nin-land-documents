@@ -3442,12 +3442,14 @@ describe('mặc định phông + rà soát cuối token Tailwind (#1049 đợt 6
       '--default-mono-font-feature-settings: var(--gtdd-dac-trung-phong-mac-dinh);')
     expect(mainCss).toContain(
       '--default-mono-font-variation-settings: var(--gtdd-bien-the-phong-mac-dinh);')
-    // Kiểm kê cuối khối @theme inline: 468 ánh xạ qua token --gtdd-*
+    // Kiểm kê cuối khối @theme inline: 446 ánh xạ qua token --gtdd-*
     // (414/419 biến mặc định Tailwind 4 + biến phụ line-height +
-    // --shadow-toast nhà), không ánh xạ điểm ngắt nào.
+    // --shadow-toast nhà), không ánh xạ điểm ngắt nào. Số 468 ghi ở
+    // đợt 63/64 là tổng toàn file main.css (446 trong @theme + 22
+    // ánh xạ --ui-*/lưới ngoài khối) — đợt 65 sửa lại đúng khối.
     const khoiTheme = mainCss.split('@theme inline {')[1]!.split('\n}\n')[0]!
     const anhXa = khoiTheme.match(/^\s+--[a-z0-9-]+:\s*var\(--gtdd-/gm) ?? []
-    expect(anhXa.length).toBe(468)
+    expect(anhXa.length).toBe(446)
     expect(khoiTheme).not.toMatch(/^\s+--breakpoint-[a-z0-9-]+:/m)
   })
 
@@ -3544,5 +3546,95 @@ describe('rà soát cuối điểm ngắt token Tailwind (#1049 đợt 64)', () 
     ])
     // ease-linear không có thang @theme và hiện không dùng ở đâu.
     expect(easeLinear).toBe(0)
+  })
+})
+
+// Rà soát cuối toàn cục (#1049 đợt 65): arbitrary số cuối cùng ngoài
+// src là toast trong vite.config.ts (356px/92vw/13.5px/18px) đã qua
+// token; kiểm kê khoá để xét đóng #1049 — mọi token --gtdd-* khai ở
+// main.css đều có nơi dùng qua var() (trừ 5 mốc điểm ngắt tham chiếu
+// đợt 44, điều kiện @media/@container không nhận var()), mọi var()
+// dùng đều đã khai (trừ 2 biến chiều cao SplitPane khai lúc chạy),
+// và không lớp arbitrary nào còn số cứng trong src + vite.config.ts.
+describe('rà soát cuối token toàn cục (#1049 đợt 65)', () => {
+  const boChuThich = (ma: string) => ma
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\/\/[^\n]*/g, '')
+  const quetMa = (xuLy: (ma: string) => void) => {
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts|css)$/.test(muc.name))
+          xuLy(boChuThich(readFileSync(duong, 'utf8')))
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+    xuLy(boChuThich(doc('vite.config.ts')))
+  }
+
+  it('toast vite.config qua token, không arbitrary số', () => {
+    for (const [token, giaTri] of Object.entries({
+      '--gtdd-khoang-356': '356px',
+      '--gtdd-khoang-92-vw': '92vw',
+      '--gtdd-co-chu-13-5': '13.5px',
+      '--gtdd-khoang-18': '18px',
+    })) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+    }
+    const viteConfig = doc('vite.config.ts')
+    for (const lop of [
+      'w-[var(--gtdd-khoang-356)]',
+      'max-w-[var(--gtdd-khoang-92-vw)]',
+      'text-[length:var(--gtdd-co-chu-13-5)]',
+      'size-[var(--gtdd-khoang-18)]',
+    ]) expect(viteConfig, lop).toContain(lop)
+  })
+
+  it('mọi token khai đều có nơi dùng, mọi var() dùng đều đã khai', () => {
+    const khai = new Set(
+      [...boChuThich(mainCss).matchAll(/(--gtdd-[a-z0-9-]+)\s*:/g)]
+        .map(trung => trung[1]!))
+    const dung = new Set<string>()
+    quetMa((ma) => {
+      for (const trung of ma.matchAll(/var\((--gtdd-[a-z0-9-]+)\)/g))
+        dung.add(trung[1]!)
+    })
+    // Ngoại lệ duy nhất phía khai: 5 mốc điểm ngắt tham chiếu một chỗ
+    // (đợt 44) — literal ở từng luật @media/@container giữ nguyên.
+    expect([...khai].filter(ten => !dung.has(ten)).sort()).toEqual([
+      '--gtdd-diem-ngat-form-lon', '--gtdd-diem-ngat-form-nho',
+      '--gtdd-diem-ngat-form-vua', '--gtdd-diem-ngat-huong-dan',
+      '--gtdd-diem-ngat-man-hep',
+    ])
+    // Ngoại lệ duy nhất phía dùng: SplitPane khai 2 biến chiều cao
+    // lúc chạy qua inline style, không khai tĩnh ở main.css.
+    expect([...dung].filter(ten => !khai.has(ten)).sort()).toEqual([
+      '--gtdd-chia-cao-phai', '--gtdd-chia-cao-trai',
+    ])
+  })
+
+  it('không lớp arbitrary nào còn số cứng trong src + vite.config', () => {
+    const ngoaiLe = new Set<string>()
+    quetMa((ma) => {
+      for (const trung of ma.match(
+        /[A-Za-z][\w-]*-\[[^\]\s]+\]/g) ?? []) {
+        if (trung.includes('var(--gtdd-')) continue
+        ngoaiLe.add(trung)
+        // Arbitrary còn lại không được chứa số cứng: chỉ biến --ui-*
+        // của Nuxt UI, biến thể data-[...] và inherit cấu trúc.
+        expect(trung, trung).not.toMatch(/\d/)
+      }
+    })
+    expect([...ngoaiLe].sort()).toEqual([
+      'bg-[var(--ui-bg-muted)]', 'bg-[var(--ui-warning)]',
+      'border-[var(--ui-border)]', 'data-[active=true]',
+      'data-[state=on]', 'data-[state=open]', 'leading-[inherit]',
+      'text-[length:inherit]', 'text-[var(--ui-error)]',
+      'text-[var(--ui-success)]', 'text-[var(--ui-text-muted)]',
+      'text-[var(--ui-warning)]',
+    ])
   })
 })
