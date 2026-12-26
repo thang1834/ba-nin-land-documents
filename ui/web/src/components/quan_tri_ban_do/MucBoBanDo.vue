@@ -18,6 +18,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { MAU_BO_PHU_MAC_DINH } from '../../mau-du-lieu'
 import type { BoTq, TongQuan } from '../ban_do/tong-quan'
 import type { Cot } from '../chung/bang'
 import ConfirmPopover from '../chung/ConfirmPopover.vue'
@@ -122,7 +123,7 @@ const boSua = computed(() => dsBo.value.find(b => b.ma === hop.value?.ma))
 const lcXa = computed(() => [{ value: KHONG_XA, label: chu('bbd.khong_xa') }, ...(tq.value?.xa_cu ?? []).map(x => ({ value: x, label: x }))])
 function moThem() {
   loiHop.value = ''
-  hop.value = { ma: null, ten: tq.value?.goi_y_bo?.ten ?? '', mau: tq.value?.goi_y_bo?.mau ?? '#e53935', xa_cu: KHONG_XA }
+  hop.value = { ma: null, ten: tq.value?.goi_y_bo?.ten ?? '', mau: tq.value?.goi_y_bo?.mau ?? MAU_BO_PHU_MAC_DINH, xa_cu: KHONG_XA }
 }
 function moSua(b: BoTq) {
   loiHop.value = ''

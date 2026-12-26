@@ -11,6 +11,11 @@ import 'leaflet/dist/leaflet.css'
 import './ban-do.css'
 import type { DuLieuIn } from './in-to'
 import { dangToi } from '../../../sang-toi'
+import {
+  MAU_BO_CHINH, MAU_BO_PHU_MAC_DINH, MAU_BO_PHU_THIEU, MAU_DEN, MAU_KHONG_HOP_LE, MAU_NEN_NHAN_TO,
+  MAU_NOI_BAT, MAU_RANH_XU_DONG, MAU_RE, MAU_TDP_KHAC, MAU_TDP_KHAC_TOI, MAU_TRANG,
+  MAU_VIEN_NHAN_SANG, MAU_VIEN_NHAN_TOI, MAU_VIEN_THUA, MAU_VIEN_THUA_TOI,
+} from '../../../mau-du-lieu'
 import { chuTrenMau } from '../mau-chip'
 import { watch } from 'vue'
 
@@ -77,17 +82,7 @@ export interface KetQuaTimChu {
 // gui_goc: máy chủ ảnh nền đòi biết trang nào gọi (OpenStreetMap trả ảnh "Access blocked" khi yêu cầu không có Referer — 28/11/2026;
 // trang đặt Referrer-Policy: same-origin nên mặc định không gửi) → riêng lớp đó gửi TÊN MIỀN của trang (không kèm đường dẫn).
 const GUI_GOC = 'strict-origin-when-cross-origin'
-// Màu trạng thái bản đồ (#1049 còn lại): Leaflet / canvas nhận chuỗi màu trực tiếp, không đọc var() của CSS,
-// nên token phía JS là các hằng số này — giá trị chép nguyên trạng đang dùng, đổi màu chỉ sửa một chỗ.
-const MAU_BO_CHINH = '#333'              // màu bộ chính mặc định + nhãn bộ chính ở chú giải / gạt so sánh
-const MAU_BO_PHU_MAC_DINH = '#e53935'    // viền bộ phụ khi bộ chưa có màu riêng
-const MAU_VIEN_THUA = '#333333'          // viền thửa trên nền sáng
-const MAU_VIEN_THUA_TOI = '#ffffff'      // viền / nền mờ thửa trên nền tối (vệ tinh / chế độ tối)
-const MAU_TDP_KHAC = '#b0bec5'           // viền thửa TDP khác trên nền sáng
-const MAU_TDP_KHAC_TOI = '#e0e0e0'       // viền thửa TDP khác trên nền tối
-const MAU_RE = '#ffeb3b'                 // viền thửa đang rê chuột
-const MAU_NOI_BAT = '#ff1744'            // thửa nổi bật / tìm thấy
-const MAU_RANH_XU_DONG = '#8d6e63'       // ranh xứ đồng
+// Màu trạng thái bản đồ ở mau-du-lieu.ts (#1049 đợt 43): Leaflet / canvas nhận chuỗi màu trực tiếp.
 // Token canvas/đo chữ đợt 30 (#1049): canvas không đọc var() CSS nên phông/kích thước nhãn lớp tất cả tờ
 // là hằng số JS đúng giá trị cũ; breakpoint @media/@container giữ literal vì điều kiện CSS không nhận var().
 const PHONG_SO_THUA = 'bold 11px sans-serif'
@@ -126,7 +121,7 @@ const SVG = {
   full: '<svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>',
   to: '<svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15"/></svg>',
   thua: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="8"/></svg>',
-  caiDat: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#fff"/><circle cx="15" cy="12" r="2" fill="#fff"/><circle cx="8" cy="18" r="2" fill="#fff"/></svg>',
+  caiDat: `<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="${MAU_TRANG}"/><circle cx="15" cy="12" r="2" fill="${MAU_TRANG}"/><circle cx="8" cy="18" r="2" fill="${MAU_TRANG}"/></svg>`,
   kinhLup: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
   lop: '<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z M3 13l9 5 9-5 M3 17l9 5 9-5"/></svg>',
   bang: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>',
@@ -253,7 +248,7 @@ export function xuDongCuaThua(p: ThuocTinh, xuDong: XuDong[]): string {
 }
 
 export function moTa(p: ThuocTinh, tenBo: string, bo: DuLieuTo['bo'], xuDong = ''): string {
-  return '<b>Thửa ' + esc(p.so_thua || '?') + '</b> · tờ ' + esc(p.to) + (tenBo ? ' · <span style="color:' + esc(bo.phu ? bo.phu.mau : '#999') + '">' + esc(tenBo) + '</span>' : '')
+  return '<b>Thửa ' + esc(p.so_thua || '?') + '</b> · tờ ' + esc(p.to) + (tenBo ? ' · <span style="color:' + esc(bo.phu ? bo.phu.mau : MAU_BO_PHU_THIEU) + '">' + esc(tenBo) + '</span>' : '')
     + '<br>' + esc(p.chu || '(chưa có chủ)') + '<br>' + esc(p.loai_dat || '') + ' ' + esc(p.dien_tich || p.dien_tich_tinh || '') + ' m²'
     + (xuDong ? '<br>Xứ đồng: ' + esc(xuDong) : '')
     + (p.trang_thai_don ? '<br>Đơn: ' + esc(p.trang_thai_don) + (p.in_lai ? ' · ' + esc(p.in_lai) : '') : '')
@@ -399,7 +394,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     // tất cả tờ đang bật: nhãn tờ đang mở cũng chỉ hiện khi đủ chỗ (nhìn cả xã thì vài trăm nhãn dồn thành một đốm; lớp kia ghi "Tờ N")
     const coNhan = !cacTo.size || duChoSoThua(D.khung ? L.latLngBounds(D.khung) : null, lop.getLayers().length)
     nhanLop.clearLayers(); nhanLopPhu.clearLayers()
-    veXuDong(vt ? '#fff' : '#000', vt ? '#000' : '#fff')
+    veXuDong(vt ? MAU_TRANG : MAU_DEN, vt ? MAU_DEN : MAU_TRANG)
     lop.eachLayer((l: any) => {
       const p = l.feature.properties
       dem[p.trang_thai] = (dem[p.trang_thai] || 0) + 1
@@ -408,7 +403,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         if (!map.hasLayer(l)) l.addTo(map)
         l.setStyle(l === noiBat ? { stroke: true, color: MAU_NOI_BAT, weight: 4, fillColor: MAU_NOI_BAT, fillOpacity: 0.3 } : kieuChinh(l.feature))
         const dong = coNhan ? dongNhan(p) : []
-        if (dong.length) nhan(p, vt ? '#fff' : '#000', vt ? '#000' : '#fff', 0, dong).addTo(nhanLop)
+        if (dong.length) nhan(p, vt ? MAU_TRANG : MAU_DEN, vt ? MAU_DEN : MAU_TRANG, 0, dong).addTo(nhanLop)
       } else if (map.hasLayer(l)) map.removeLayer(l)
     })
     lopPhu.eachLayer((l: any) => {
@@ -417,7 +412,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       if (hienThiPhu(l)) {
         if (!map.hasLayer(l)) l.addTo(map)
         l.setStyle(kieuPhu())
-        if (coNhan && CAI.nhanPhu && p.so_thua !== '' && p.so_thua !== null) nhan(p, BOI.phu!.mau, vt ? '#000' : '#fff', -12, [esc(p.so_thua)]).addTo(nhanLopPhu)
+        if (coNhan && CAI.nhanPhu && p.so_thua !== '' && p.so_thua !== null) nhan(p, BOI.phu!.mau, vt ? MAU_DEN : MAU_TRANG, -12, [esc(p.so_thua)]).addTo(nhanLopPhu)
       } else if (map.hasLayer(l)) map.removeLayer(l)
     })
     const cg = el.querySelector<HTMLElement>('.bdk-chugiai')
@@ -495,7 +490,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   // (datDuLieu vẽ trước khi fitBounds tới tờ mới — không vẽ lại ở đây thì tờ rộng giữ bộ nhãn lọc theo khung cũ)
   map.on('zoomend', () => {
     if (cacTo.size) veLai()
-    else if (CAI.xuDong) { const vt = nenToi(); veXuDong(vt ? '#fff' : '#000', vt ? '#000' : '#fff') }
+    else if (CAI.xuDong) { const vt = nenToi(); veXuDong(vt ? MAU_TRANG : MAU_DEN, vt ? MAU_DEN : MAU_TRANG) }
   })
   const bacVien = () => { const z = map.getZoom(); return z >= Z_VIEN_DU ? 2 : z >= Z_VIEN_MANH ? 1 : 0 }
   /** Kiểu của lớp chính (kieu) theo mức phóng — luôn ghi đủ stroke vì setStyle gộp vào kiểu cũ. Nhìn xa (thửa vài px): chỉ tô, đậm
@@ -612,11 +607,11 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         if (CAI.an.indexOf(g.tt) >= 0) continue
         const kg = kieuTc({ properties: { mau: g.mau, trang_thai: g.tt, da_cap_nhat: g.daCn } })
         ctx.globalAlpha = kg.fillOpacity ?? 0
-        ctx.fillStyle = kg.fillColor ?? '#fff'
+        ctx.fillStyle = kg.fillColor ?? MAU_TRANG
         ctx.fill(g.duong)
         if (kg.stroke === false) continue
         ctx.globalAlpha = 1
-        ctx.strokeStyle = kg.color ?? '#333'
+        ctx.strokeStyle = kg.color ?? MAU_BO_CHINH
         ctx.lineWidth = (kg.weight ?? 1) / s
         ctx.setLineDash(kg.dashArray ? String(kg.dashArray).split(/[ ,]+/).map(x => Number(x) / s) : [])
         ctx.stroke(g.duong)
@@ -634,8 +629,8 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       if (duChoSoThua(v.khung, v.thua.length)) {
         if (k === toMo || (!CAI.nhan && !CAI.ten)) continue  // tờ đang mở có nhãn riêng (veLai)
         ctx.lineWidth = DO_VIEN_NHAN
-        ctx.strokeStyle = vt ? 'rgba(0,0,0,.8)' : 'rgba(255,255,255,.9)'
-        ctx.fillStyle = vt ? '#fff' : '#000'
+        ctx.strokeStyle = vt ? MAU_VIEN_NHAN_TOI : MAU_VIEN_NHAN_SANG
+        ctx.fillStyle = vt ? MAU_TRANG : MAU_DEN
         for (const t of v.thua) {
           const p = t.f.properties
           if (p.tam_lon < tay || p.tam_lon > dong || p.tam_lat < nam || p.tam_lat > bac || !hienTc(p)) continue
@@ -652,11 +647,11 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         const chu = 'Tờ ' + v.d.to, x = toaX(v.tam.lng) * s + dx, y = toaY(v.tam.lat) * s + dy
         ctx.font = PHONG_NHAN_TO
         const r = ctx.measureText(chu).width / 2 + LE_NHAN_TO
-        ctx.fillStyle = 'rgba(0,0,0,.62)'
+        ctx.fillStyle = MAU_NEN_NHAN_TO
         ctx.beginPath()
         if (ctx.roundRect) ctx.roundRect(x - r, y - CAO_NHAN / 2, 2 * r, CAO_NHAN, BO_GOC_NHAN_TO); else ctx.rect(x - r, y - CAO_NHAN / 2, 2 * r, CAO_NHAN)
         ctx.fill()
-        ctx.fillStyle = '#fff'
+        ctx.fillStyle = MAU_TRANG
         ctx.fillText(chu, x, y)
         choTruoc.push({ x, y, w: 2 * r, h: CAO_NHAN })
       }
@@ -676,8 +671,8 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         }
       }
       ctx.lineWidth = DO_VIEN_NHAN
-      ctx.strokeStyle = vt ? 'rgba(0,0,0,.8)' : 'rgba(255,255,255,.9)'
-      ctx.fillStyle = vt ? '#fff' : '#000'
+      ctx.strokeStyle = vt ? MAU_VIEN_NHAN_TOI : MAU_VIEN_NHAN_SANG
+      ctx.fillStyle = vt ? MAU_TRANG : MAU_DEN
       ctx.font = PHONG_XU_DONG
       for (const e of locNhanXuDong(ung, CO_CHU_XU_DONG, choTruoc)) chuTc(ctx, e.ten, e.x, e.y)
     }
@@ -763,7 +758,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     if (swipeDiv) swipeDiv.remove()
     swipeDiv = document.createElement('div'); swipeDiv.className = 'swipe'; swipeDiv.style.display = 'none'
     swipeDiv.innerHTML = '<div class="thanh-keo"></div><div class="num">⇔</div>'
-      + '<div class="nhan trai" style="background:' + esc(BOI.phu ? BOI.phu.mau : '#999') + '">' + esc(BOI.phu ? BOI.phu.ten : '') + '</div>'
+      + '<div class="nhan trai" style="background:' + esc(BOI.phu ? BOI.phu.mau : MAU_BO_PHU_THIEU) + '">' + esc(BOI.phu ? BOI.phu.ten : '') + '</div>'
       + '<div class="nhan phai" style="background:' + MAU_BO_CHINH + '">' + esc(BOI.chinh.ten) + '</div>'
     c.appendChild(swipeDiv)
     ;['.thanh-keo', '.num'].forEach(q => {
@@ -1101,7 +1096,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     toMo = khoaTc(d)                                                // lớp tất cả tờ không vẽ bản của tờ này (veLai → xinVeTc)
     if (roTc && khoaTc(roTc.v.d) === toMo) boRo()                   // thửa đang rê thuộc tờ vừa mở: giờ là thửa của lớp chính
     // màu bộ đọc từ bo_ban_do.json (sửa tay được) vào thuộc tính style / CSS: chỉ nhận #rrggbb
-    const mau = (m: string) => (/^#[0-9a-fA-F]{6}$/.test(m) ? m : '#999999')
+    const mau = (m: string) => (/^#[0-9a-fA-F]{6}$/.test(m) ? m : MAU_KHONG_HOP_LE)
     BOI = { chinh: { ...d.bo.chinh, mau: mau(d.bo.chinh.mau) }, phu: d.bo.phu ? { ...d.bo.phu, mau: mau(d.bo.phu.mau) } : null }
     MAU = d.mau_trang_thai
     // tờ không có bộ phụ: gạt / lọc khác nhau không tác dụng (mọi chỗ dùng đều xét BOI.phu) nhưng KHÔNG ghi tắt vào lựa chọn đã lưu —
