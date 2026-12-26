@@ -500,11 +500,11 @@ describe('sáng/tối (#1047)', () => {
       const [sang, toi] = [doSang(a), doSang(b)].sort((x, y) => y - x) as [number, number]
       return (sang + 0.05) / (toi + 0.05)
     }
-    for (const chuMau of ['gtdd-chu', 'gtdd-chu-phu', 'ui-text-dimmed'])
+    for (const chuMau of ['gtdd-chu', 'gtdd-chu-phu', 'gtdd-chu-mo'])
       for (const nen of ['gtdd-nen', 'gtdd-nen-phu', 'gtdd-thanh-ben', 'gtdd-muc-re', 'gtdd-muc-mo'])
         expect(tuongPhan(bien(chuMau), bien(nen)), `${chuMau} trên ${nen}`).toBeGreaterThanOrEqual(4.5)
     // màu trạng thái giữ ý nghĩa, đủ đọc trên nền trang tối
-    for (const mau of ['ui-success', 'ui-warning', 'ui-error'])
+    for (const mau of ['gtdd-mau-thanh-cong', 'gtdd-mau-canh-bao', 'gtdd-mau-loi'])
       expect(tuongPhan(bien(mau), bien('gtdd-nen')), mau).toBeGreaterThanOrEqual(4.5)
   })
 })

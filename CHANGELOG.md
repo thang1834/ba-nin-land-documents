@@ -29,6 +29,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   phím tắt ô mã), tiếng Việt nguyên văn.
   Tên máy/thư mục/file, khóa dữ liệu nhật ký,
   câu máy chủ giữ nguyên.
+- Token đợt 42 (#1049, 26/12/2026): biến `--ui-*` còn lại của Nuxt UI
+  (`--ui-radius`, `--ui-success`/`warning`/`error`/`info`,
+  `--ui-text-dimmed`) alias sang token `--gtdd-bo-goc-ui`,
+  `--gtdd-mau-thanh-cong`/`canh-bao`/`loi`/`thong-tin`,
+  `--gtdd-chu-mo` đúng giá trị cũ ở cả sáng và tối; test tương phản
+  đọc hex từ token `--gtdd-*`. Không đổi hình/API. Còn breakpoint
+  `@media`/`@container` giữ literal vì điều kiện CSS không nhận
+  `var()`.
+
 - i18n đợt 36 (#1046, 26/12/2026): mục
   Bộ bản đồ trang Quản trị
   (`MucBoBanDo.vue` + nhãn nút Đọc ở
