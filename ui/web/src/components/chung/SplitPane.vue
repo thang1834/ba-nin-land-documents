@@ -101,8 +101,8 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
 </template>
 
 <style scoped>
-.gtdd-chia { min-height: 0; }
-.gtdd-chia__khoi { width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-100-phan-tram); min-width: 0; }
+.gtdd-chia { min-height: var(--gtdd-khoang-0); }
+.gtdd-chia__khoi { width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-100-phan-tram); min-width: var(--gtdd-khoang-0); }
 .gtdd-chia__nam { position: absolute; inset: 0; }
 .gtdd-chia__nam::after { content: ""; position: absolute; top: var(--gtdd-khoang-50-phan-tram); left: var(--gtdd-khoang-5); width: var(--gtdd-khoang-4); height: var(--gtdd-khoang-44); margin-top: var(--gtdd-khoang-am-22); border-radius: var(--gtdd-bo-goc-2);
   background: var(--gtdd-khe-keo); }

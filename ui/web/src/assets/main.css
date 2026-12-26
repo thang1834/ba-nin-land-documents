@@ -433,6 +433,11 @@
   --gtdd-khong-co: 0;
   --gtdd-do-mo-0: 0;
   --gtdd-do-mo-100: 1;
+  /* Kích thước tối thiểu + đệm/lề 0 còn lại (#1049 đợt 36):
+     min-width/min-height/padding/margin: 0 sang token — giá trị chép
+     nguyên trạng, một giá trị hai chế độ. Shorthand padding/margin
+     kèm var()/auto và literal 0 vị trí/border giữ nguyên. */
+  --gtdd-khoang-0: 0;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
@@ -726,7 +731,7 @@ html, body {
 .gtdd-log .sub { color: var(--gtdd-log-phu); padding-left: var(--gtdd-khoang-1-5-em); }
 .gtdd-log .bullet { color: var(--gtdd-log-phu); }
 .gtdd-log .run { color: var(--gtdd-log-chay); font-style: italic; }
-.gtdd-log details { margin: 0; }
+.gtdd-log details { margin: var(--gtdd-khoang-0); }
 .gtdd-log details .page { display: block; padding-left: var(--gtdd-khoang-22); color: var(--gtdd-log-chay); }
 .gtdd-log details .page.err { color: var(--gtdd-log-loi); }
 .gtdd-log summary { cursor: pointer; list-style: none; }

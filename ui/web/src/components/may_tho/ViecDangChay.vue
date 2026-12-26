@@ -4,6 +4,7 @@
 // nhat-ky-viec.ts), ⏹ Dừng → Xác nhận dừng (hủy việc: máy chủ dừng script ở lần gửi nhật ký kế, không ghi file nào).
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { thongBao } from '../../api/thong-bao'
+import { chu } from '../../ngon-ngu'
 import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
 import LogView from '../chung/LogView.vue'
@@ -12,7 +13,7 @@ import { useNhatKyViec } from './nhat-ky-viec'
 
 const props = defineProps<{ viec: ViecTho }>()
 const emit = defineEmits<{ dung: [] }>()
-const CANH_BAO_DUNG = 'Dừng giữa chừng: máy chủ bỏ kết quả của lần chạy này, danh sách phân loại giữ như trước. Bấm ▶ Chạy Bước 1 khi muốn chạy lại.'
+const CANH_BAO_DUNG = computed(() => chu('b1.canh_bao_dung'))
 
 const { nk, loi } = useNhatKyViec(() => props.viec)
 const bayGio = ref(Date.now())
@@ -20,13 +21,13 @@ const dongHo = setInterval(() => { bayGio.value = Date.now() }, 1000)
 onBeforeUnmount(() => clearInterval(dongHo))
 const cau = computed(() => {
   const v = props.viec
-  if (v.trang_thai === 'cho') return `Đã gửi ${moTa(v)} — chờ máy chủ bắt đầu chạy…`
+  if (v.trang_thai === 'cho') return chu('b1.cho', { ten: moTa(v) })
   const troi = v.bat_dau_luc ? ` — ${thoiGian(Math.max(0, Math.round((bayGio.value - Date.parse(v.bat_dau_luc)) / 1000)))}` : ''
-  return `Đang chạy ${moTa(v)} trên máy chủ${v.thong_bao && !v.thong_bao.startsWith('Máy chủ đang chạy') ? ` — ${v.thong_bao}` : ''}${troi}`
+  return chu('b1.dang_chay', { ten: moTa(v), thong_bao: v.thong_bao && !v.thong_bao.startsWith('Máy chủ đang chạy') ? ` — ${v.thong_bao}` : '', troi })
 })
 async function dung() {
   await huyViec(props.viec.id)
-  thongBao('Đã dừng Bước 1')
+  thongBao(chu('b1.da_dung'))
   emit('dung')
 }
 </script>
@@ -35,10 +36,10 @@ async function dung() {
   <div class="flex flex-col gap-3">
     <HopThongBao muc="info" :cau="cau" />
     <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
-    <LogView :dong="nk.dong" :cao="420" :cho-tai="nk.dong.length > 0" trong="Chưa có log — máy chủ gửi dần vài giây một lần khi script in ra."
+    <LogView :dong="nk.dong" :cao="420" :cho-tai="nk.dong.length > 0" :trong="chu('b1.chua_co_log')"
              :tai-ve="() => luuNhatKy(nk.dong, `buoc_1_${String(viec.tham_so.dot ?? viec.id)}.txt`)" />
     <div>
-      <ConfirmPopover nhan-nut="⏹ Dừng" xac-nhan="Xác nhận dừng" :canh-bao="CANH_BAO_DUNG" :hanh-dong="dung" />
+      <ConfirmPopover :nhan-nut="chu('b1.dung')" :xac-nhan="chu('b1.xac_nhan_dung')" :canh-bao="CANH_BAO_DUNG" :hanh-dong="dung" />
     </div>
   </div>
 </template>

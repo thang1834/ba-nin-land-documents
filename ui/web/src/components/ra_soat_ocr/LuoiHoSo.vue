@@ -616,7 +616,7 @@ const mucDong = (d: DongBang) => {
 
 <style scoped>
 /* Kiểu sheet Excel như lưới thửa trang Nhập đơn (.gtdd-bang-thua): viền phải / dưới ở ô, viền trên / trái ở bảng → bo bốn góc. */
-.rs-luoi-khung { flex: var(--gtdd-gian-day); min-height: 0; overflow: auto; }
+.rs-luoi-khung { flex: var(--gtdd-gian-day); min-height: var(--gtdd-khoang-0); overflow: auto; }
 .rs-luoi { table-layout: fixed; width: max-content; border-collapse: separate; border-spacing: 0; font-size: var(--gtdd-co-chu-13);
   border: solid var(--gtdd-vien-luoi-dam); border-width: var(--gtdd-khoang-1) 0 0 var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); }
 .rs-luoi th, .rs-luoi td { border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
@@ -628,9 +628,9 @@ const mucDong = (d: DongBang) => {
 .rs-luoi tbody tr:last-child td:last-child { border-bottom-right-radius: var(--gtdd-bo-goc-7); }
 .rs-luoi th { position: sticky; top: 0; z-index: var(--gtdd-tang-luoi-tieu-de); height: var(--gtdd-khoang-30); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-5); background: var(--gtdd-nen-phu); text-align: left;
   font-weight: var(--gtdd-dam-500); font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-dong-1-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rs-luoi td { position: relative; height: var(--gtdd-khoang-32); padding: 0; vertical-align: top; background: var(--gtdd-nen); }
+.rs-luoi td { position: relative; height: var(--gtdd-khoang-32); padding: var(--gtdd-khoang-0); vertical-align: top; background: var(--gtdd-nen); }
 /* cột STT + ID ghim trái khi cuộn ngang */
-.rs-luoi .rs-stt { position: sticky; left: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0; background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu);
+.rs-luoi .rs-stt { position: sticky; left: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); padding: var(--gtdd-khoang-0); background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu);
   text-align: center; font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-khoang-32); font-variant-numeric: tabular-nums; }
 .rs-luoi .rs-id { position: sticky; left: var(--gtdd-khoang-40); z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0 var(--gtdd-khoang-5);; background: var(--gtdd-nen-phu); line-height: var(--gtdd-khoang-32);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

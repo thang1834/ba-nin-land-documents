@@ -31,7 +31,7 @@
 .gtdd-ban-do .bdk .tim input::placeholder { color: var(--gtdd-chu-phu); }
 .gtdd-ban-do .bdk .tim svg { position: absolute; right: var(--gtdd-khoang-12); top: var(--gtdd-khoang-10); pointer-events: none; }
 .gtdd-ban-do .bdk .nut-tron { width: var(--gtdd-khoang-38); height: var(--gtdd-khoang-38); border: none; cursor: pointer; border-radius: var(--gtdd-bo-goc-tron); display: flex;
-  align-items: center; justify-content: center; padding: 0; flex: var(--gtdd-khong-gian); }
+  align-items: center; justify-content: center; padding: var(--gtdd-khoang-0); flex: var(--gtdd-khong-gian); }
 .gtdd-ban-do .bdk .nut-tron { transition: background-color var(--gtdd-thoi-luong-nhanh); }
 .gtdd-ban-do .bdk .nut-tron:hover { background: var(--gtdd-nen-re-kinh); }
 /* ô tìm bản đồ bỏ outline của input (nằm trong khung viên thuốc): vòng tiêu điểm vẽ quanh cả khung */
@@ -50,7 +50,7 @@
 .gtdd-ban-do .lop-hop.mo { display: block; }
 .gtdd-ban-do .lop-hop { padding: var(--gtdd-khoang-8) var(--gtdd-khoang-12); min-width: var(--gtdd-hop-ban-do-rong-toi-thieu); }
 .gtdd-ban-do .lop-dong { display: flex; align-items: center; gap: var(--gtdd-khoang-8); padding: var(--gtdd-khoang-4) 0; }
-.gtdd-ban-do .lop-dong .mat { width: var(--gtdd-khoang-26); height: var(--gtdd-khoang-26); border: none; background: transparent; cursor: pointer; border-radius: var(--gtdd-bo-goc-nho); padding: 0;
+.gtdd-ban-do .lop-dong .mat { width: var(--gtdd-khoang-26); height: var(--gtdd-khoang-26); border: none; background: transparent; cursor: pointer; border-radius: var(--gtdd-bo-goc-nho); padding: var(--gtdd-khoang-0);
   display: flex; align-items: center; justify-content: center; }
 .gtdd-ban-do .lop-dong .mat:hover { background: var(--gtdd-nen-re-kinh); }
 .gtdd-ban-do .lop-dong .mat svg { width: var(--gtdd-khoang-18); height: var(--gtdd-khoang-18); fill: none; stroke: var(--gtdd-chu-ban-do); stroke-width: var(--gtdd-net-bieu-tuong); stroke-linecap: round; stroke-linejoin: round; }
@@ -176,7 +176,7 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 
   background: rgba(255,255,255,.9); }
 @media print {
   html.dang-in-ban-do body > *:not(#in-ban-do) { display: none !important; }
-  html.dang-in-ban-do, html.dang-in-ban-do body { margin: 0; padding: 0; height: auto; overflow: visible; background: var(--gtdd-nen-giay); }
+  html.dang-in-ban-do, html.dang-in-ban-do body { margin: var(--gtdd-khoang-0); padding: var(--gtdd-khoang-0); height: auto; overflow: visible; background: var(--gtdd-nen-giay); }
   html.dang-in-ban-do #in-ban-do { position: static; }
 }
 
