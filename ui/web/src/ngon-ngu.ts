@@ -87,6 +87,8 @@
 // lát thẻ thửa còn sót + placeholder ví dụ Quản trị địa bàn (khóa tt.buoc_1/tt.cot_*/qtth.vi_du_thon_cu/qtti.vi_du_ten_tinh/
 // tdb.vi_du_xa, TheThua.vue tiêu đề Bước 1 + tên cột trong gợi ý, MucThon.vue/MucTinh.vue/HopThemDiaBan.vue placeholder;
 // tên cột sheet và tên địa danh ví dụ giữ nguyên ở bản vi).
+// lát nhãn còn cứng cuối template (khóa dhq.zip_file/bbd.file_dgn/pkt.word/pkt.pdf/rsbc.drive/qtnd.gmail/rslh.ngay_placeholder;
+// tên thương hiệu Word/PDF/Drive/Gmail và định dạng dd/mm/yyyy giữ nguyên hai ngôn ngữ, test kiểm kê chặn thuộc tính nhãn cứng mới).
 // lát định dạng số/ngày giờ theo ngôn ngữ (dinhDangSo/dinhDangNgayGio ở dưới: vi → vi-VN, en → en-US/en-GB;
 // số gửi máy chủ, sắp xếp/chữ thường tiếng Việt và định dạng dd/mm/yyyy tự ghép giữ nguyên).
 import { ref } from 'vue'
@@ -780,6 +782,7 @@ const CHU_VI = {
   // giá trị ô, chú thích người sửa và STT/ID/dd/mm/yyyy giữ nguyên
   'rslh.khong_hoan_tac': 'Không còn gì để hoàn tác.',
   'rslh.khong_chep': 'Trình duyệt không cho chép — chọn lại rồi thử lại.',
+  'rslh.ngay_placeholder': 'dd/mm/yyyy',
   'rslh.ngay_sai': 'Ngày "{ngay}" không đúng — gõ dd/mm/yyyy (vd 30/07/2003 hoặc 30072003).',
   'rslh.dan_thua': 'Khối dán có {tong} dòng, lưới còn {con} dòng từ ô này — {thua} dòng cuối bỏ qua (thêm dòng rồi dán lại).',
   'rslh.an_cot': 'Ẩn cột {nhan}',
@@ -831,6 +834,7 @@ const CHU_VI = {
   'rsbc.da_danh_dau': 'Đã đánh dấu bàn giao {so} hồ sơ',
   'rsbc.goi_thieu_tep': 'thiếu {so} tệp',
   'rsbc.goi_ho_so_khong_tep': '{so} hồ sơ không có tệp',
+  'rsbc.drive': 'Drive',
   'rsbc.drive_dang_len': 'Đang lên Drive{so}',
   'rsbc.tt_da_ban_giao': 'Đã bàn giao',
   'rsbc.tt_sua_sau': 'Sửa sau bàn giao',
@@ -1231,6 +1235,7 @@ const CHU_VI = {
   'qtnd.them_nguoi': 'Thêm người',
   'qtnd.trong_tieu_de': 'Chưa có người dùng nào',
   'qtnd.trong_mo_ta': 'Bấm ＋ để cho một Gmail đăng nhập app.',
+  'qtnd.gmail': 'Gmail',
   'qtnd.ho_ten': 'Họ tên',
   'qtnd.vai': 'Vai',
   'qtnd.dia_ban': 'Địa bàn',
@@ -1542,6 +1547,8 @@ const CHU_VI = {
   'pkt.de_nhieu': 'Đơn đang có tờ {to_cu}, thửa {thua_cu} — áp dụng {so} dòng sẽ chuyển sang Nông nghiệp nhiều thửa, thửa này không vào bảng thửa (chọn lại mẫu cũ vẫn còn).',
   'pkt.khong_co_dong': 'Chưa có dòng nào đủ cả Tờ và Thửa để áp dụng.',
   'pkt.da_dien': 'Đã điền tờ {to}, thửa {thua} vào đơn.',
+  'pkt.word': 'Word',
+  'pkt.pdf': 'PDF',
   'pkt.da_them': 'Đã thêm {so} thửa vào bảng các thửa',
   'pkt.bo_trung': 'bỏ {so} thửa đã có trong bảng',
   'pkt.doi_mau': 'đơn chuyển sang Nông nghiệp nhiều thửa',
@@ -1557,6 +1564,7 @@ const CHU_VI = {
   'dhq.chon_zip': 'Chọn file ZIP',
   'dhq.loai_gcn': 'Hồ sơ GCN',
   'dhq.loai_ddk': 'Đơn ĐKĐĐ đã ký',
+  'dhq.zip_file': 'File',
   'dhq.zip_giai_nen': ' — máy chủ giải nén, chỉ lấy PDF / ảnh.',
   'dhq.zip_qua_lon': 'File ZIP lớn hơn {co} — chia nhỏ hoặc chọn cả thư mục.',
   'dhq.bo_qua_zip': 'Bỏ qua {so} file trong ZIP',
@@ -1842,6 +1850,7 @@ const CHU_VI = {
   'bbd.them_bo': 'Thêm bộ',
   'bbd.trong_tieu_de': 'Chưa có bộ bản đồ nào',
   'bbd.trong_mo_ta': 'Bấm ＋ để thêm bộ rồi tải file .dgn vào bộ.',
+  'bbd.file_dgn': 'File .dgn',
   'bbd.hop_file_tieu_de': 'File .dgn của bộ "{ten}"',
   'bbd.dang_doc_cau': 'Máy thợ đang đọc bản đồ — các nút mở lại khi đọc xong.',
   'bbd.so_to_tuy_chon': 'Số tờ (tùy chọn)',
@@ -3749,6 +3758,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'rsgb.ghi': 'Write',
   'rslh.khong_hoan_tac': 'Nothing left to undo.',
   'rslh.khong_chep': 'The browser would not allow copying — select again and retry.',
+  'rslh.ngay_placeholder': 'dd/mm/yyyy',
   'rslh.ngay_sai': 'Date "{ngay}" is not valid — type dd/mm/yyyy (e.g. 30/07/2003 or 30072003).',
   'rslh.dan_thua': 'The pasted block has {tong} rows, the grid has {con} rows left from this cell — the last {thua} rows were skipped (add rows and paste again).',
   'rslh.an_cot': 'Hide column {nhan}',
@@ -3797,6 +3807,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'rsbc.da_danh_dau': 'Marked {so} records as handed over',
   'rsbc.goi_thieu_tep': '{so} files missing',
   'rsbc.goi_ho_so_khong_tep': '{so} records have no files',
+  'rsbc.drive': 'Drive',
   'rsbc.drive_dang_len': 'Uploading to Drive{so}',
   'rsbc.tt_da_ban_giao': 'Handed over',
   'rsbc.tt_sua_sau': 'Edited after handover',
@@ -4187,6 +4198,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qtnd.them_nguoi': 'Add user',
   'qtnd.trong_tieu_de': 'No users yet',
   'qtnd.trong_mo_ta': 'Press ＋ to let a Gmail account sign in to the app.',
+  'qtnd.gmail': 'Gmail',
   'qtnd.ho_ten': 'Full name',
   'qtnd.vai': 'Role',
   'qtnd.dia_ban': 'Locality',
@@ -4491,6 +4503,8 @@ const CHU_EN: Record<KhoaChu, string> = {
   'pkt.de_nhieu': 'The form has sheet {to_cu}, parcel {thua_cu} — applying {so} rows will switch to multi-parcel agriculture, and this parcel will not enter the parcel table (reselecting the old type keeps it).',
   'pkt.khong_co_dong': 'No row has both sheet and parcel to apply.',
   'pkt.da_dien': 'Filled sheet {to}, parcel {thua} into the form.',
+  'pkt.word': 'Word',
+  'pkt.pdf': 'PDF',
   'pkt.da_them': 'Added {so} parcels to the parcel table',
   'pkt.bo_trung': 'skipped {so} parcels already in the table',
   'pkt.doi_mau': 'form switched to multi-parcel agriculture',
@@ -4505,6 +4519,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'dhq.chon_zip': 'Choose ZIP file',
   'dhq.loai_gcn': 'Certificate records',
   'dhq.loai_ddk': 'Signed registration forms',
+  'dhq.zip_file': 'Selected file',
   'dhq.zip_giai_nen': ' — the server extracts it, taking only PDF / image files.',
   'dhq.zip_qua_lon': 'ZIP file larger than {co} — split it or choose the whole folder.',
   'dhq.bo_qua_zip': 'Skipped {so} files in the ZIP',
@@ -4785,6 +4800,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'bbd.them_bo': 'Add map set',
   'bbd.trong_tieu_de': 'No map sets yet',
   'bbd.trong_mo_ta': 'Press ＋ to add a set, then upload .dgn files into it.',
+  'bbd.file_dgn': '.dgn files',
   'bbd.hop_file_tieu_de': '.dgn files of map set "{ten}"',
   'bbd.dang_doc_cau': 'The worker machine is reading the map — buttons re-enable when it finishes.',
   'bbd.so_to_tuy_chon': 'Sheet number (optional)',

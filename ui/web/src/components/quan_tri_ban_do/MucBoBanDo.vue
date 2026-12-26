@@ -69,7 +69,7 @@ watch(dsBo, d => { if (!d.some(b => b.ma === maBo.value)) maBo.value = '' })
 const COT_BO = computed<Cot<BoTq>[]>(() => [
   { khoa: 'bo', nhan: chu('bbd.cot_bo'), giaTri: b => b.ten },
   { khoa: 'xa_cu', nhan: chu('bbd.cot_xa_cu') },
-  { khoa: 'so_dgn', nhan: 'File .dgn', so: true, giaTri: b => soDgn.value[b.ma] },
+  { khoa: 'so_dgn', nhan: chu('bbd.file_dgn'), so: true, giaTri: b => soDgn.value[b.ma] },
   { khoa: 'so_to', nhan: chu('bbd.cot_to_da_doc'), so: true },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ])
@@ -262,7 +262,7 @@ async function xoaKhongRo() {
           <template #o-so_dgn="{ dong }">{{ soDgn[dong.ma] ?? '' }}</template>
           <template #o-thao_tac="{ dong }">
             <div class="flex items-center justify-end gap-1 whitespace-nowrap">
-              <UButton label="File .dgn" :icon="bieuTuong('folder_open')" color="neutral" variant="outline" size="xs"
+              <UButton :label="chu('bbd.file_dgn')" :icon="bieuTuong('folder_open')" color="neutral" variant="outline" size="xs"
                        :aria-label="chu('bbd.aria_mo_file', { ten: dong.ten })" @click="maBo = dong.ma" />
               <UButton :label="chu('bbd.sua')" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangDoc"
                        :aria-label="chu('bbd.aria_sua', { ten: dong.ten })" @click="moSua(dong)" />
