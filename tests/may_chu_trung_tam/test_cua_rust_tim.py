@@ -45,7 +45,7 @@ def _gieo(p, a, b):
     def so(db, ma_to_thua, thu_tu, tab='THEO DÕI', **cot):
         to, _, th = ma_to_thua.partition('_')
         dong = {'Mã tờ-thửa': ma_to_thua, 'Số tờ bản đồ': to, 'Số thứ tự thửa đất': th, **cot}
-        return M.TheoDoiThua(dia_ban_id=db, tab=tab, ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._tu_dong(dong))
+        return M.TheoDoiThua(dia_ban_id=db, tab=tab, ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._row_values(dong))
 
     nfd = unicodedata.normalize('NFD', 'Lê Thị Hoà')
     p.add_all([tn(a, 'CS 3000123'), tn(a, 'CS 300012', 'da_chuyen', NGAY - timedelta(days=2)), tn(a, 'CS 300012', 'huy'), tn(a, 'AB 111111', 'dang_chup'),
