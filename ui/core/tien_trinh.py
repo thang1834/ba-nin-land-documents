@@ -15,11 +15,11 @@ from pathlib import Path
 from core import paths
 
 RE_DONE = re.compile(r'•\s*\[(\d+)/(\d+)\]')                       # Bước 4: hồ sơ thứ i / N xong
-RE_PHA = re.compile(r'^\s*\[(\d+[a-z]?)\]\s*(.+)$')                 # "[2] Đọc và OCR 66 hồ sơ ..."
-RE_KET_THUC = re.compile(r'--- kết thúc, mã thoát (-?\d+) ---')
+RE_PHASE = re.compile(r'^\s*\[(\d+[a-z]?)\]\s*(.+)$')                 # "[2] Đọc và OCR 66 hồ sơ ..."
+RE_END = re.compile(r'--- kết thúc, mã thoát (-?\d+) ---')
 RE_LOI_PY = re.compile(r'^[A-Za-z_][\w.]*(Error|Exception|Exit)\b')  # dòng cuối traceback Python: "RuntimeError: …", "PermissionError: …"
-GIAY_MOI_TRANG = 12          # LLM kể cả dò hướng + đọc lại viết tay (đo 22/10/2026)
-TRANG_SONG_SONG = 4          # config.LLM_PAGE_WORKERS
+SECONDS_PER_PAGE = 12          # LLM kể cả dò hướng + đọc lại viết tay (đo 22/10/2026)
+PARALLEL_PAGES = 4          # config.LLM_PAGE_WORKERS
 
 TEN_BUOC = {0: 'Kiểm tra', 1: 'Phân loại', 2: 'Sổ theo dõi', 4: 'OCR', 5: 'Báo cáo'}      # Bước 3 (đơn Word hàng loạt) gỡ 16/11/2026
 SCRIPT_BUOC = {'0_kiem_tra': 0, '1_process_land_data': 1, '2_gcn_tracker': 2,
@@ -28,7 +28,7 @@ SCRIPT_BUOC = {'0_kiem_tra': 0, '1_process_land_data': 1, '2_gcn_tracker': 2,
 
 def trang_thai_dot(ma_dot):
     """{bước: 'xong' | 'dang' | 'chua' | 'cu' | None} cho đợt `ma_dot` ở địa bàn đang chọn. Bước 0 không để lại kết quả → None;
-    Bước 2 là sổ theo dõi dùng chung của địa bàn; Bước 5 'cu' = có báo cáo nhưng bảng rà soát đổi sau báo cáo mới nhất (BAO_CAO_CU_GIAY)."""
+    Bước 2 là sổ theo dõi dùng chung của địa bàn; Bước 5 'cu' = có báo cáo nhưng bảng rà soát đổi sau báo cáo mới nhất (REPORT_STALE_SECONDS)."""
     cfg = paths.config
     out = {0: None, 1: 'chua', 2: 'chua', 4: 'chua', 5: 'chua'}
     if not cfg.DIA_BAN or not ma_dot:
@@ -42,18 +42,18 @@ def trang_thai_dot(ma_dot):
         out[4] = 'xong'
     elif td['MANIFEST'].exists() or td['HO_SO'].exists():
         out[4] = 'dang'
-    bc = [p.stat().st_mtime for p in td['BAO_CAO'].glob('*.xlsx') if not p.name.startswith(('~$', '_'))] if td['BAO_CAO'].is_dir() else []
-    if bc:
-        rs = [p.stat().st_mtime for p in cfg.cac_bang_ra_soat(td['DOT'])]
-        out[5] = 'cu' if rs and max(rs) > max(bc) + BAO_CAO_CU_GIAY else 'xong'
+    reports = [p.stat().st_mtime for p in td['BAO_CAO'].glob('*.xlsx') if not p.name.startswith(('~$', '_'))] if td['BAO_CAO'].is_dir() else []
+    if reports:
+        reviews = [p.stat().st_mtime for p in cfg.cac_bang_ra_soat(td['DOT'])]
+        out[5] = 'cu' if reviews and max(reviews) > max(reports) + REPORT_STALE_SECONDS else 'xong'
     return out
 
 
 # Bước 5 'cu' (14/11/2026): phiên OCR dùng lâu dài (ocr_<thôn>), OCR thêm / rà soát tiếp sau khi xuất thì báo cáo cũ không còn đủ — trước
 # thanh bước vẫn "Đã có kết quả" chỉ vì có file. Cũ = bảng rà soát (mọi ra_soat*: OCR mới nối dòng, trang Rà soát / Excel lưu) đổi sau báo
-# cáo mới nhất quá BAO_CAO_CU_GIAY giây — cùng quy tắc câu "việc tiếp theo" của trang Tiến độ (tien_do.viec_tiep_theo). Không xét
+# cáo mới nhất quá REPORT_STALE_SECONDS giây — cùng quy tắc câu "việc tiếp theo" của trang Tiến độ (tien_do.viec_tiep_theo). Không xét
 # tong_ket.json: Bước 4 ghi lại nó cả khi không có hồ sơ mới; bảng rà soát thì "không có gì đổi thì không ghi" (review.noi_review).
-BAO_CAO_CU_GIAY = 60
+REPORT_STALE_SECONDS = 60
 
 
 def bieu_tuong(trang_thai):
@@ -95,17 +95,17 @@ def doc_tien_do(lines, giay_troi=None):
     if isinstance(lines, str):
         lines = lines.split('\n')
     i = n = None
-    pha = ''
-    xong = False
+    phase = ''
+    done = False
     for ln in lines:
         m = RE_DONE.search(ln)
         if m:
             i, n = int(m.group(1)), int(m.group(2))
-        m = RE_PHA.match(ln)
+        m = RE_PHASE.match(ln)
         if m:
-            pha = m.group(2).strip().rstrip('.')
-        if RE_KET_THUC.search(ln) or ln.strip().startswith('✅'):
-            xong = True
+            phase = m.group(2).strip().rstrip('.')
+        if RE_END.search(ln) or ln.strip().startswith('✅'):
+            done = True
     eta = None
     if giay_troi is not None and i and n and i < n:
         eta = giay_troi / i * (n - i)
@@ -114,8 +114,8 @@ def doc_tien_do(lines, giay_troi=None):
         if eta is not None:
             msg += f' — còn khoảng {dinh_dang_giay(eta)}'
     else:
-        msg = pha or 'đang chạy'
-    return {'i': i, 'n': n, 'pha': pha, 'xong': xong, 'eta_giay': eta, 'thong_diep': msg}
+        msg = phase or 'đang chạy'
+    return {'i': i, 'n': n, 'pha': phase, 'xong': done, 'eta_giay': eta, 'thong_diep': msg}
 
 
 def tom_tat_log(lines, so_loi=3):
@@ -123,24 +123,24 @@ def tom_tat_log(lines, so_loi=3):
     Dòng lỗi = bắt đầu bằng ✗, có "Traceback", hoặc dòng cuối traceback "TênLỗi: thông điệp" (để khung lỗi hiện đúng câu giải thích)."""
     if isinstance(lines, str):
         lines = lines.split('\n')
-    loi = [ln.strip() for ln in lines
+    errors = [ln.strip() for ln in lines
            if ln.strip().startswith('✗') or 'Traceback' in ln or ln.strip().startswith('Error') or RE_LOI_PY.match(ln.strip())]
-    ket_qua, ma_thoat = [], None
+    result, exit_code = [], None
     for k, ln in enumerate(lines):
         s = ln.strip()
         if s.startswith('✅'):
-            ket_qua = [s] + [x.strip() for x in lines[k + 1:k + 4] if x.strip() and not x.strip().startswith(('=', '-'))]
-        m = RE_KET_THUC.search(ln)
+            result = [s] + [x.strip() for x in lines[k + 1:k + 4] if x.strip() and not x.strip().startswith(('=', '-'))]
+        m = RE_END.search(ln)
         if m:
-            ma_thoat = int(m.group(1))
-    return {'loi': loi[-so_loi:], 'ket_qua': ket_qua[:4], 'ma_thoat': ma_thoat}
+            exit_code = int(m.group(1))
+    return {'loi': errors[-so_loi:], 'ket_qua': result[:4], 'ma_thoat': exit_code}
 
 
-RE_OCR_DON_VI = re.compile(r'✅ HOÀN THÀNH OCR (?:ĐƠN ĐKĐĐ )?ĐƠN VỊ .+?: (\d+) hồ sơ mới')   # cả --loai ddk (05/11/2026)
-RE_OCR_DON_VI_BO_QUA = re.compile(r'Bỏ qua (\d+) hồ sơ đã OCR(?: \((\d+) có file khác bản đã OCR\))?; phiên (\S+) có (\d+) hồ sơ')
-RE_DA_OCR_O_PHIEN = re.compile(r'• (\d+) hồ sơ đã OCR ở phiên ')
-RE_KHONG_MOI_THAY = re.compile(r'(\d+) hồ sơ đã OCR có PDF khác bản đã OCR bị bỏ qua')
-RE_OCR_LAI = re.compile(r'OCR lại (\d+) hồ sơ chưa OCR xong: (\d+) xong hẳn(?:, (\d+) vẫn còn trang chưa OCR được \((.*?)\) —)?'
+RE_OCR_UNIT = re.compile(r'✅ HOÀN THÀNH OCR (?:ĐƠN ĐKĐĐ )?ĐƠN VỊ .+?: (\d+) hồ sơ mới')   # cả --loai ddk (05/11/2026)
+RE_OCR_UNIT_SKIPPED = re.compile(r'Bỏ qua (\d+) hồ sơ đã OCR(?: \((\d+) có file khác bản đã OCR\))?; phiên (\S+) có (\d+) hồ sơ')
+RE_ALREADY_OCR_IN_SESSION = re.compile(r'• (\d+) hồ sơ đã OCR ở phiên ')
+RE_NO_NEW_CHANGED = re.compile(r'(\d+) hồ sơ đã OCR có PDF khác bản đã OCR bị bỏ qua')
+RE_OCR_RETRY = re.compile(r'OCR lại (\d+) hồ sơ chưa OCR xong: (\d+) xong hẳn(?:, (\d+) vẫn còn trang chưa OCR được \((.*?)\) —)?'
                         r'(?:.*?, (\d+) lỗi khi OCR)?')
 
 
@@ -153,16 +153,16 @@ def tom_tat_ocr_don_vi(lines):
         lines = lines.split('\n')
     out = None
     for ln in lines:
-        if m := RE_OCR_DON_VI.search(ln):
+        if m := RE_OCR_UNIT.search(ln):
             out = {'moi': int(m.group(1)), 'bo_qua': 0, 'thay': 0, 'phien': '', 'tong': None}
-        elif out is not None and (m := RE_OCR_DON_VI_BO_QUA.search(ln)):
+        elif out is not None and (m := RE_OCR_UNIT_SKIPPED.search(ln)):
             out.update(bo_qua=int(m.group(1)), thay=int(m.group(2) or 0), phien=m.group(3), tong=int(m.group(4)))
-        elif out is not None and (m := RE_OCR_LAI.search(ln)):
+        elif out is not None and (m := RE_OCR_RETRY.search(ln)):
             out.update(lai=int(m.group(1)), lai_xong=int(m.group(2)), lai_con=int(m.group(3) or 0), lai_ds=m.group(4) or '',
                        lai_loi=int(m.group(5) or 0))
         elif '✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR' in ln:
-            mt = RE_KHONG_MOI_THAY.search(ln)
-            out = {'moi': 0, 'bo_qua': sum(int(m.group(1)) for x in lines if (m := RE_DA_OCR_O_PHIEN.search(x))),
+            mt = RE_NO_NEW_CHANGED.search(ln)
+            out = {'moi': 0, 'bo_qua': sum(int(m.group(1)) for x in lines if (m := RE_ALREADY_OCR_IN_SESSION.search(x))),
                    'thay': int(mt.group(1)) if mt else 0, 'phien': '', 'tong': None}
     return out
 
@@ -171,22 +171,22 @@ def cau_ket_qua_ocr_don_vi(kq):
     """Câu kết quả Bước 4 theo đơn vị cho khung "xong" của trang Chạy bước OCR (từ tom_tat_ocr_don_vi). Hồ sơ đã OCR có PDF khác bản
     đã OCR (bổ sung GT sau…) được nói rõ ở cả nhánh không có hồ sơ mới — chỉ Ép chạy lại mới OCR chúng (rà soát RV-6). Hồ sơ OCR lại
     (chưa OCR xong): bao nhiêu xong hẳn, bao nhiêu vẫn còn trang lỗi — hồ sơ nào, đã OCR lại mấy lần, lần sau bấm sẽ thử lại (RV-4)."""
-    thay = (f' {kq["thay"]} hồ sơ đã OCR có PDF khác bản đã OCR (dòng ⚠ trong Log) bị bỏ qua — file mới của chúng CHƯA được OCR; muốn OCR '
+    changed = (f' {kq["thay"]} hồ sơ đã OCR có PDF khác bản đã OCR (dòng ⚠ trong Log) bị bỏ qua — file mới của chúng CHƯA được OCR; muốn OCR '
             'lại: tích Ép chạy lại (cả đơn vị).' if kq['thay'] else '')
-    lai = (f' OCR lại {kq["lai"]} hồ sơ chưa OCR xong: {kq["lai_xong"]} xong hẳn'
+    retry = (f' OCR lại {kq["lai"]} hồ sơ chưa OCR xong: {kq["lai_xong"]} xong hẳn'
            + (f', {kq["lai_con"]} vẫn còn trang chưa OCR được ({kq["lai_ds"]}) — lần sau bấm ▶ Chạy (OCR mới) sẽ thử lại' if kq['lai_con']
               else '')
            + (f', {kq["lai_loi"]} lỗi khi OCR (dòng ✗ trong Log)' if kq['lai_loi'] else '') + '.' if kq.get('lai') else '')
-    phien = f' — phiên {kq["phien"]} có {kq["tong"]} hồ sơ' if kq['phien'] else ''
-    if not kq['moi'] and lai:
-        return f'Không có hồ sơ mới; bỏ qua {kq["bo_qua"]} hồ sơ đã có{phien}.' + lai + thay
+    session = f' — phiên {kq["phien"]} có {kq["tong"]} hồ sơ' if kq['phien'] else ''
+    if not kq['moi'] and retry:
+        return f'Không có hồ sơ mới; bỏ qua {kq["bo_qua"]} hồ sơ đã có{session}.' + retry + changed
     if not kq['moi']:
-        return (f'Không có hồ sơ mới cần OCR — bỏ qua {kq["bo_qua"]} hồ sơ đã có.' + thay + ' Tải thêm hồ sơ của đơn vị rồi bấm ▶ Chạy '
+        return (f'Không có hồ sơ mới cần OCR — bỏ qua {kq["bo_qua"]} hồ sơ đã có.' + changed + ' Tải thêm hồ sơ của đơn vị rồi bấm ▶ Chạy '
                 'lần nữa (chỉ hồ sơ chưa OCR được làm).')
-    return f'Đã OCR thêm {kq["moi"]} hồ sơ, bỏ qua {kq["bo_qua"]} đã có{phien}.' + lai + thay
+    return f'Đã OCR thêm {kq["moi"]} hồ sơ, bỏ qua {kq["bo_qua"]} đã có{session}.' + retry + changed
 
 
-def uoc_thoi_gian_ocr(so_trang, workers, giay_moi_trang=GIAY_MOI_TRANG, trang_song_song=TRANG_SONG_SONG):
+def uoc_thoi_gian_ocr(so_trang, workers, giay_moi_trang=SECONDS_PER_PAGE, trang_song_song=PARALLEL_PAGES):
     """Giây OCR ước tính cho so_trang trang với `workers` hồ sơ song song (mỗi hồ sơ gửi trang_song_song trang cùng lúc)."""
     if not so_trang:
         return 0

@@ -18,6 +18,28 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 149 (#1045, 27/12/2026): ba mô-đun
+  `ui/core/image_viewer.py` + `doi_chieu_chu.py` +
+  `tien_trinh.py` — định danh nội bộ sang tiếng Anh
+  (biến `pages`/`label`; hằng `OWNER_INFO_COLUMN`/
+  `KEEP_FILE`/`_TONE_MARKS`/`_OLD_TONE_RE`/
+  `_HONORIFIC_RE`, biến `new`/`temp`/`by_parcel`/
+  `entries`/`current`/`names`/`many`/`seen`/`kind`/
+  `hidden`/`rows`/`session`; hằng `RE_PHASE`/`RE_END`/
+  `SECONDS_PER_PAGE`/`PARALLEL_PAGES`/
+  `REPORT_STALE_SECONDS`/`RE_OCR_UNIT`/
+  `RE_OCR_UNIT_SKIPPED`/`RE_ALREADY_OCR_IN_SESSION`/
+  `RE_NO_NEW_CHANGED`/`RE_OCR_RETRY`, biến `reports`/
+  `reviews`/`phase`/`done`/`errors`/`result`/
+  `exit_code`/`changed`/`retry`/`session`). Tên file,
+  hàm/hằng công khai (`tach_file`/`danh_sach_trang`/
+  `nhan_loai`/`SIDE`, `chuan`/`lap_bang`/`dem_lech`/
+  `dong_ghi`/`khoa_giu`/`KIEU`…, `trang_thai_dot`/
+  `gio_may`/`doc_tien_do`/`tom_tat_log`/
+  `uoc_thoi_gian_ocr`/`TEN_BUOC`/`SCRIPT_BUOC`/
+  `TRANG_THAI_BUOC`…), khóa dict/JSON,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi và hành vi giữ
+  nguyên.
 - Sửa sót đổi tên `_tu_dong` → `_row_values` (#1045,
   26/12/2026): đợt 133 đổi tên hàm trong
   `trung_tam/theo_doi.py` nhưng còn sót hai chỗ gọi
