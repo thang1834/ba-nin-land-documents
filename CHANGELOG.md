@@ -29,6 +29,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   chủ, trạng thái lạ hiện nguyên văn. La bàn bản in tờ dùng
   khóa chữ Bắc (en "N") như la bàn trên bản đồ. #1046 giữ mở.
 
+- Token đợt 58 (#1049, 27/12/2026): bảng màu xanh còn lại —
+  `green/emerald/teal/sky` đủ bậc 50–950 ánh xạ `@theme` sang
+  token `--gtdd-xanh-la-*`/`--gtdd-ngoc-luc-*`/
+  `--gtdd-mong-ket-*`/`--gtdd-xanh-troi-*` (giá trị oklch chép
+  nguyên mặc định Tailwind 4), giữ nguyên tên lớp, không đổi
+  giao diện/API; bảng màu còn lại (indigo/purple/fuchsia/pink,
+  slate/gray/zinc/stone, taupe/mauve/mist/olive) để đợt sau.
+  Test `ui-token` khoá ánh xạ + kiểm kê lớp màu xanh toàn src.
+  #1049 giữ mở.
 - I18n đợt 63 (#1046, 27/12/2026): nhãn cột viết tắt còn cứng
   sang khóa vi/en — tiêu đề STT lưới hồ sơ/Báo cáo ngày/Nhập đơn
   dùng lại khóa `bang.stt` (en "No."), cột Sheet Đối chiếu chủ,
