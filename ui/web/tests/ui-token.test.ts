@@ -3844,3 +3844,50 @@ describe('kiểu nét Leaflet qua hằng số JS (#1049 đợt 68)', () => {
     quet(join(__dirname, '..', 'src'))
   })
 })
+
+// Hình học biểu đồ (#1049 đợt 69): TanStack Charts nhận số trực tiếp
+// nên cao biểu đồ, khe cột, đệm trục, độ dày đường và tỉ lệ nhạt màu
+// bản "(đơn)" là hằng số JS đúng giá trị cũ trong bieu-do.ts.
+describe('hình học biểu đồ qua hằng số JS (#1049 đợt 69)', () => {
+  const bieuDo = doc('src', 'components', 'chung', 'bieu-do.ts')
+
+  it('hằng số hình học khai đúng giá trị cũ và được dùng ở mọi kiểu biểu đồ', () => {
+    for (const khai of [
+      'export const CAO_COT_NGANG_TOI_THIEU = 220',
+      'export const CAO_MOI_HANG_COT_NGANG = 28',
+      'export const CAO_BIEU_DO_MAC_DINH = 260',
+      'export const KHE_COT = 1',
+      'export const DEM_TRUC_BANG = 0.2',
+      'export const DEM_TRUC_DIEM = 0.5',
+      'export const DO_DAY_DUONG = 2',
+      'export const TY_NHAT_BAN_DON = 0.45',
+    ]) expect(bieuDo).toContain(khai)
+    for (const dung of [
+      'Math.max(CAO_COT_NGANG_TOI_THIEU, CAO_MOI_HANG_COT_NGANG * (dl.thu_tu?.length ?? 0)) : CAO_BIEU_DO_MAC_DINH',
+      'function nhat(hex: string, ty = TY_NHAT_BAN_DON)',
+    ]) expect(bieuDo).toContain(dung)
+    // Khe cột + đệm trục bảng dùng ở cả cột ngang lẫn cột dọc, độ dày
+    // đường ở cả đường theo thời gian lẫn đường theo loại.
+    expect(bieuDo.match(/inset: KHE_COT/g)).toHaveLength(2)
+    expect(bieuDo.match(/\.padding\(DEM_TRUC_BANG\)/g)).toHaveLength(2)
+    expect(bieuDo.match(/\.padding\(DEM_TRUC_DIEM\)/g)).toHaveLength(1)
+    expect(bieuDo.match(/strokeWidth: DO_DAY_DUONG/g)).toHaveLength(2)
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở hình học biểu đồ', () => {
+    const mau = /inset: \d|strokeWidth: \d|\.padding\(\d/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(ts|vue)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})

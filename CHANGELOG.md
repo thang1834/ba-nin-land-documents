@@ -28,6 +28,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   trị gốc để chọn/sửa/gửi máy chủ không đổi. #1046
   giữ mở.
 
+- Token đợt 69 (#1049, 27/12/2026): hình học biểu đồ
+  còn lại — cao biểu đồ (cột ngang tối thiểu 220, mỗi
+  hàng 28, mặc định 260), khe cột, đệm trục bảng/điểm,
+  độ dày đường và tỉ lệ nhạt màu bản "(đơn)" còn số
+  viết thẳng trong `bieu-do.ts`, đã thành hằng số JS
+  đúng giá trị cũ (TanStack Charts nhận số trực tiếp,
+  không đọc `var()` CSS). Test `ui-token` khoá hằng số
+  + quét toàn src không còn số viết thẳng ở
+  inset/strokeWidth/đệm trục biểu đồ. Không đổi giao
+  diện/API. #1049 giữ mở tới khi xét đóng.
+
 - I18n đợt 75 (#1046, 27/12/2026): lý do không xóa dòng
   + cảnh báo phiên Ép chạy lại Rà soát OCR máy chủ trả
   sang theo ngôn ngữ ở dải báo đầu trang, hộp xóa dòng
