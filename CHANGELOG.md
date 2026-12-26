@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 38 (#1046, 26/12/2026): trang
+  Sổ theo dõi (`pages/so_theo_doi.vue`) sang
+  59 khóa `std.*` vi/en mới (nhãn lọc
+  Đã nộp/Chưa nộp + Xem theo/thôn, tìm kiếm,
+  nút Google Sheets/Chia sẻ/Đọc lại, khối
+  chưa lưu + hộp đọc lại, cột Xem hồ sơ/
+  Lịch sử, thông báo khôi phục đệm, phím
+  tắt lưu/bảng), tiếng Việt nguyên văn.
+  Giá trị lọc gửi máy chủ, tên cột/dòng của
+  sổ, câu máy chủ giữ nguyên.
 - i18n đợt 37 (#1046, 26/12/2026): trang
   Đổi tên theo mã GCN qua máy thợ
   (`DoiTenTrungTam.vue` + helper dùng chung
