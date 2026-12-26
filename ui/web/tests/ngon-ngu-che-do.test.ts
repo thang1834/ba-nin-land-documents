@@ -11,7 +11,7 @@ import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
-import { nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
+import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
@@ -388,6 +388,26 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Land type 3', 'Area 3', 'Origin 3', 'Parcel classification', 'Old ID number on certificate'])
     expect(['Họ tên', 'Địa chỉ thửa', 'Mã', 'Tờ', 'Thửa', 'Cột mới'].map(nhanTenCotRs))
       .toEqual(['Full name', 'Parcel address', 'Certificate serial number', 'Map sheet number on certificate', 'Parcel number on certificate', 'Cột mới'])
+  })
+
+  it('lý do không xóa dòng + cảnh báo Ép chạy lại Rà soát OCR theo ngôn ngữ (#1046 đợt 75)', () => {
+    const lyDo = ['Dòng không có ID dòng — xóa bằng Excel.',
+      'HS1#0 là dòng chờ của hồ sơ lỗi khi OCR — Bước 4 tự đặt Loại bỏ khi OCR lại; không cần thì đặt Loại bỏ.',
+      'HS1#2 là dòng máy đọc cuối cùng của hồ sơ HS1: xóa thì lần OCR mới sau Bước 4 thêm lại cả hồ sơ — đặt Loại bỏ thay vì xóa.']
+    const canhBao = ['Máy thợ đang OCR lại toàn bộ phiên này (Ép chạy lại) — xong thì bảng hiện tại được cất thành bảng cũ và có bảng mới. Chờ OCR xong rồi làm trên bảng mới, hoặc hủy việc OCR đó.',
+      'Phiên này đang chờ máy thợ OCR lại toàn bộ (Ép chạy lại) — xong thì bảng hiện tại được cất thành bảng cũ và có bảng mới. Chờ OCR xong rồi làm trên bảng mới, hoặc hủy việc OCR đó.']
+    expect(lyDo.map(nhanLyDoKhongXoaRs)).toEqual(lyDo)
+    expect(canhBao.map(nhanCanhBaoPhienRs)).toEqual(canhBao)
+    expect(nhanLyDoKhongXoaRs('lý do mới')).toBe('lý do mới')
+    expect(nhanCanhBaoPhienRs('cảnh báo mới')).toBe('cảnh báo mới')
+    datNgonNgu('en')
+    expect(lyDo.map(nhanLyDoKhongXoaRs)).toEqual(['Row has no row ID — delete it in Excel.',
+      'HS1#0 is the waiting row of a record that failed OCR — Step 4 sets it to Removed when re-OCR runs; if not needed, set it to Removed.',
+      'HS1#2 is the last machine-read row of record HS1: deleting it makes the next OCR run after Step 4 add the whole record again — set it to Removed instead of deleting.'])
+    expect(canhBao.map(nhanCanhBaoPhienRs).map(c => c.split(' — ')[0])).toEqual([
+      'A worker is re-OCR-ing this whole session (Force re-run)',
+      'This session is waiting for a worker to re-OCR it entirely (Force re-run)'])
+    expect(nhanLyDoKhongXoaRs('lý do mới')).toBe('lý do mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

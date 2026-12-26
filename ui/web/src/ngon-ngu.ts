@@ -99,6 +99,8 @@
 // nhãn + giải thích bảng Lưu ý và "(chưa khai)"/"(cả địa bàn)" hai bảng kia, tên thôn + số giữ nguyên, câu lạ giữ nguyên).
 // lát tên cột Rà soát OCR máy chủ trả (khóa rsfd.cot_*, ra-soat.ts nhanTenCotRs; nhãn form + tiêu đề lưới Bảng,
 // tên lạ giữ nguyên).
+// lát lý do không xóa dòng + cảnh báo Ép chạy lại Rà soát OCR (khóa rs.khong_xoa_*/rs.ep_chay_lai_*, ra-soat.ts;
+// mã dòng/hồ sơ giữ nguyên, câu lạ giữ nguyên).
 // lát nhãn cột viết tắt còn cứng (khóa dcc.cot_sheet/nd.cot_pl/nd.cot_dien_tich/bbd.cot_file/qttb.cot_gmail/dtt.ma_pdf/tn.tripod_nhan/tn.loai_gcn/tn.loai_gt
 // + dùng lại bang.stt cho tiêu đề STT lưới/báo cáo; ID/GCN/GT là mã loại giữ nguyên, test kiểm kê chặn chữ template/nhãn cột cứng mới).
 import { ref } from 'vue'
@@ -675,6 +677,11 @@ const CHU_VI = {
   'rsfd.luu': 'Lưu',
   'rsfd.luu_ke': 'Lưu và sang dòng kế',
   'rsfd.them_dong_chep': 'Thêm dòng chép',
+  'rs.khong_xoa_khong_id': 'Dòng không có ID dòng — xóa bằng Excel.',
+  'rs.khong_xoa_dong_cho': '{id} là dòng chờ của hồ sơ lỗi khi OCR — Bước 4 tự đặt Loại bỏ khi OCR lại; không cần thì đặt Loại bỏ.',
+  'rs.khong_xoa_may_cuoi': '{id} là dòng máy đọc cuối cùng của hồ sơ {ma}: xóa thì lần OCR mới sau Bước 4 thêm lại cả hồ sơ — đặt Loại bỏ thay vì xóa.',
+  'rs.ep_chay_lai_dang': 'Máy thợ đang OCR lại toàn bộ phiên này (Ép chạy lại) — xong thì bảng hiện tại được cất thành bảng cũ và có bảng mới. Chờ OCR xong rồi làm trên bảng mới, hoặc hủy việc OCR đó.',
+  'rs.ep_chay_lai_cho': 'Phiên này đang chờ máy thợ OCR lại toàn bộ (Ép chạy lại) — xong thì bảng hiện tại được cất thành bảng cũ và có bảng mới. Chờ OCR xong rồi làm trên bảng mới, hoặc hủy việc OCR đó.',
   'rsfd.cot_c': 'Số phát hành GCN',
   'rsfd.cot_d': 'Ngày cấp GCN',
   'rsfd.cot_e': 'Số vào sổ GCN',
@@ -3841,6 +3848,11 @@ const CHU_EN: Record<KhoaChu, string> = {
   'rsfd.luu': 'Save',
   'rsfd.luu_ke': 'Save and go to next row',
   'rsfd.them_dong_chep': 'Add copied row',
+  'rs.khong_xoa_khong_id': 'Row has no row ID — delete it in Excel.',
+  'rs.khong_xoa_dong_cho': '{id} is the waiting row of a record that failed OCR — Step 4 sets it to Removed when re-OCR runs; if not needed, set it to Removed.',
+  'rs.khong_xoa_may_cuoi': '{id} is the last machine-read row of record {ma}: deleting it makes the next OCR run after Step 4 add the whole record again — set it to Removed instead of deleting.',
+  'rs.ep_chay_lai_dang': 'A worker is re-OCR-ing this whole session (Force re-run) — when done, the current table is archived as an old table and a new table is created. Wait for OCR to finish and work on the new table, or cancel that OCR job.',
+  'rs.ep_chay_lai_cho': 'This session is waiting for a worker to re-OCR it entirely (Force re-run) — when done, the current table is archived as an old table and a new table is created. Wait for OCR to finish and work on the new table, or cancel that OCR job.',
   'rsfd.cot_c': 'Certificate serial number',
   'rsfd.cot_d': 'Certificate issue date',
   'rsfd.cot_e': 'Certificate registry number',
