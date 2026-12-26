@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 133 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/theo_doi.py`
+  sang tiếng Anh (alias `MODELS`/`REVIEW`,
+  hằng `KEY_BATCH`/`WRITE_LOCK_KEY`, hàm
+  nội bộ `_row_values`/`_compare_with_db`/
+  `_read_sorted`/`_apply_tab`). Tên file,
+  hàm/hằng công khai (kể cả `COT_GHI`),
+  khóa dict/JSON, thuộc tính/kwarg gọi ra
+  ngoài, câu lỗi và hành vi giữ nguyên.
 - i18n đợt 34 (#1046, 26/12/2026): khung
   Bước 4 trang Chạy bước OCR
   (`Ocr4TrungTam.vue`) sang 59 khóa
