@@ -35,7 +35,8 @@ export const LOAI_VIEC_BAO_CAO = 'bao_cao'
 export const NHIP_HOI_MS = 1500
 /** Việc xuất báo cáo thường xong trong một phút; quá ngần này mà chưa xong thì thôi hỏi (việc vẫn chạy trên máy chủ). */
 export const HAN_CHO_MS = 10 * 60_000
-export const CAU_QUA_HAN = 'Chưa xuất xong sau 10 phút — mở lại hộp này sau để xem; vẫn chưa có thì báo quản trị viên.'  // en qua loi.qua_han theo mã LoiApi
+/** Khóa i18n (#1046 đợt 58): hiện qua chu(CAU_QUA_HAN) lúc ném lỗi. */
+export const CAU_QUA_HAN: KhoaChu = 'loi.qua_han'
 
 export const dangMo = (v: ViecTt | null) => !!v && (v.trang_thai === 'cho' || v.trang_thai === 'dang_lam')
 /** Câu trạng thái của việc đang mở (chờ máy chủ nhận / đang xuất — kèm câu tiến độ máy chủ báo, vd "lấy hồ sơ GCN/GT từ kho: 120/4.493 tệp"). */
@@ -113,7 +114,7 @@ export const cauDriveCho = (d: DriveBc) => chu('rsbc.drive_dang_len', { so: d.to
 export async function veTaiHoSo(id: number): Promise<{ url: string; ten: string; co: number }> {
   const ve = await trungTam.post<{ duong: string; ten: string; co: number }>(`/api/v1/bao-cao/${id}/ho-so/ve-tai`)
   const p = await layPhien()
-  if (!p) throw new LoiApi(401, 'chua_dang_nhap', 'Chưa đăng nhập — đăng nhập lại rồi bấm Hồ sơ lại.')  // en qua loi.chua_dang_nhap theo mã LoiApi
+  if (!p) throw new LoiApi(401, 'chua_dang_nhap', chu('rsbc.chua_dang_nhap_ho_so'))
   return { url: p.may_chu + ve.duong, ten: ve.ten, co: ve.co }
 }
 
@@ -229,7 +230,7 @@ export async function xuatGom(diaBanId: number, ts: ThamSoGom): Promise<ViecTt> 
 export async function choViec(v: ViecTt, tc: { capNhat?: (v: ViecTt) => void; conTheoDoi?: () => boolean; ngu?: (ms: number) => Promise<void>; han?: number } = {}): Promise<ViecTt | null> {
   const ngu = tc.ngu ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)))
   for (let da = 0; dangMo(v); da += NHIP_HOI_MS) {
-    if (da >= (tc.han ?? HAN_CHO_MS)) throw new LoiApi(0, 'qua_han', CAU_QUA_HAN)
+    if (da >= (tc.han ?? HAN_CHO_MS)) throw new LoiApi(0, 'qua_han', chu(CAU_QUA_HAN))
     await ngu(NHIP_HOI_MS)
     if (tc.conTheoDoi && !tc.conTheoDoi()) return null
     v = await trungTam.get<ViecTt>(`/api/v1/viec/${v.id}`)

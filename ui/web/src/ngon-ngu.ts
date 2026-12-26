@@ -81,6 +81,9 @@
 // lát helper Quản trị trung tâm / tải sẵn bản đồ còn sót + dọn hằng chết (khóa qtnk.viec_*/qttb.da_thu_hoi_may/bdo.ban_luu_bi_don,
 // quan-tri-trung-tam.ts dongO/thuHoi, tai-san-ban-do.ts; bỏ NHAN_* cap-don-vi và HAU_TO_NHAP ra-soat đã không còn nơi dùng,
 // tên bảng/máy và giá trị gửi máy chủ giữ nguyên).
+// lát câu lỗi helper Rà soát còn sót + aria-label kiểu thời điểm Nhập đơn (khóa rsbc.chua_dang_nhap_ho_so/
+// rscp.chua_dang_nhap_zip/rscp.loi_trinh_duyet/nd.chi_nam/nd.ngay_thang_nam, bao-cao-tt.ts CAU_QUA_HAN sang khóa
+// loi.qua_han đã có + chia-gop-nguon.ts + pages/nhap_don.vue; mã LoiApi và giá trị CHI_NAM/NGAY_THANG_NAM gửi máy chủ giữ nguyên).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -663,6 +666,8 @@ const CHU_VI = {
   'rscp.cot_luc': 'Lúc chia',
   'rscp.cot_cac_phan': 'Các phần',
   'rscp.tai_zip': 'Tải ZIP',
+  'rscp.chua_dang_nhap_zip': 'Chưa đăng nhập — vào Cài đặt đăng nhập lại rồi bấm Tải ZIP lại.',
+  'rscp.loi_trinh_duyet': 'Lỗi trên trình duyệt — tải lại trang.',
   'rscp.tieu_de': 'Chia phiên {phien}',
   'rscp.chia_thanh': 'Chia thành',
   'rscp.so_phan': 'Số phần',
@@ -804,6 +809,7 @@ const CHU_VI = {
   'rsbc.nhan_pham_vi_tat_ca': 'tất cả',
   'rsbc.nhan_pham_vi_bo_sung': 'bổ sung',
   'rsbc.viec_cho': 'Đang chờ máy chủ…',
+  'rsbc.chua_dang_nhap_ho_so': 'Chưa đăng nhập — đăng nhập lại rồi bấm Hồ sơ lại.',
   'rsbc.viec_dang_xuat_tien_do': 'Đang xuất báo cáo — {tien_do}',
   'rsbc.viec_dang_xuat': 'Đang xuất báo cáo…',
   'rsbc.help_xuat_ho_so': 'Kèm file GCN, GT của hồ sơ trong báo cáo thành một gói ZIP — tải bằng nút Hồ sơ ở bảng Báo cáo đã xuất',
@@ -2579,6 +2585,8 @@ const CHU_VI = {
   'nd.su_dung_tu_nam': 'Sử dụng từ thời điểm (năm)',
   'nd.kieu_thoi_diem': 'Kiểu thời điểm',
   'nd.nam': 'Năm',
+  'nd.chi_nam': 'Chỉ năm',
+  'nd.ngay_thang_nam': 'Ngày tháng năm',
   'nd.ngay': 'Ngày',
   'nd.chua_ds_thon': 'Địa bàn chưa có danh sách thôn — {cau} để chọn địa chỉ theo thôn.',
   'nd.muc_giay_to': '3. Giấy tờ nộp kèm',
@@ -3621,6 +3629,8 @@ const CHU_EN: Record<KhoaChu, string> = {
   'rscp.cot_luc': 'Split at',
   'rscp.cot_cac_phan': 'Parts',
   'rscp.tai_zip': 'Download ZIP',
+  'rscp.chua_dang_nhap_zip': 'Not signed in — sign in again in Settings, then click Download ZIP again.',
+  'rscp.loi_trinh_duyet': 'Browser error — reload the page.',
   'rscp.tieu_de': 'Split session {phien}',
   'rscp.chia_thanh': 'Split into',
   'rscp.so_phan': 'Number of parts',
@@ -3755,6 +3765,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'rsbc.nhan_pham_vi_tat_ca': 'all',
   'rsbc.nhan_pham_vi_bo_sung': 'supplement',
   'rsbc.viec_cho': 'Waiting for the server…',
+  'rsbc.chua_dang_nhap_ho_so': 'Not signed in — sign in again, then click Files again.',
   'rsbc.viec_dang_xuat_tien_do': 'Exporting the report — {tien_do}',
   'rsbc.viec_dang_xuat': 'Exporting the report…',
   'rsbc.help_xuat_ho_so': 'Include the GCN, GT files of the records in the report as one ZIP package — download it with the Records button in the Exported reports table',
@@ -5506,6 +5517,8 @@ const CHU_EN: Record<KhoaChu, string> = {
   'nd.su_dung_tu_nam': 'Used since (year)',
   'nd.kieu_thoi_diem': 'Time type',
   'nd.nam': 'Year',
+  'nd.chi_nam': 'Year only',
+  'nd.ngay_thang_nam': 'Day, month and year',
   'nd.ngay': 'Date',
   'nd.chua_ds_thon': 'This locality has no village list yet — {cau} to choose addresses by village.',
   'nd.muc_giay_to': '3. Attached documents',

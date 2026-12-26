@@ -57,7 +57,7 @@ describe('báo cáo Bước 5 và bàn giao trên máy chủ trung tâm', () => 
     expect(im.length).toBe(0)                                                   // đã đóng hộp: không hỏi máy chủ nữa
     datFetch(() => json(viec('dang_lam')))
     const qua = await choViec(viec('cho'), { ngu: async () => undefined, han: NHIP_HOI_MS * 2 }).catch(x => x) as LoiApi
-    expect([qua.ma, qua.loi]).toEqual(['qua_han', CAU_QUA_HAN])
+    expect([qua.ma, qua.loi]).toEqual(['qua_han', chu(CAU_QUA_HAN)])
   })
 
   it('tìm việc xuất đang mở của đúng phiên (người khác vừa bấm); việc khác loại, khác phiên, đã xong thì bỏ qua', async () => {
