@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá UI đợt 26 (#1049, 26/12/2026): literal
+  rem/em còn lại trong khai báo CSS/style — đệm vỏ
+  trang, khoảng cách/cỡ chữ markdown và hướng dẫn,
+  giãn chữ, nhãn bản đồ, cột lịch sử, flex rà soát
+  OCR, calc nửa bề rộng sổ theo dõi — sang thang
+  `--gtdd-khoang-*`/`--gtdd-co-chu-*` đúng giá trị
+  cũ (43 lượt dùng, 11 file nguồn; thêm 27 token
+  rem/em, tái dùng token rem đợt 18), không đổi
+  hình/API.
+
 - Tên tiếng Anh đợt 125 (#1045, 26/12/2026):
   định danh nội bộ `trung_tam/ra_soat.py`
   sang tiếng Anh (alias `MODELS`/`SYNC`/

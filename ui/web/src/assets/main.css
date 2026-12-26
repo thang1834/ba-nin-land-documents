@@ -283,6 +283,40 @@
      giữ nguyên. */
   --gtdd-khoang-240: 240px;
   --gtdd-khoang-250: 250px;
+  /* Literal rem/em còn lại (#1049 đợt 26): bổ sung thang rem/em vào
+     --gtdd-khoang-* (đệm vỏ trang, cột lịch sử, flex rà soát OCR, calc
+     nửa bề rộng sổ theo dõi, khoảng cách/gạch đầu dòng markdown-hướng
+     dẫn, giãn chữ) và --gtdd-co-chu-* (cỡ chữ tiêu đề markdown-hướng
+     dẫn, code, nhãn bản đồ) — giá trị chép nguyên trạng, một giá trị
+     hai chế độ. Token rem đợt 18 (.5/.75/1rem) tái dùng; định nghĩa
+     token cũ và chú thích giữ nguyên. */
+  --gtdd-khoang-0-375-rem: .375rem;
+  --gtdd-khoang-1-5-rem: 1.5rem;
+  --gtdd-khoang-2-rem: 2rem;
+  --gtdd-khoang-10-rem: 10rem;
+  --gtdd-khoang-13-rem: 13rem;
+  --gtdd-khoang-15-rem: 15rem;
+  --gtdd-co-chu-1-1-rem: 1.1rem;
+  --gtdd-co-chu-1-25-rem: 1.25rem;
+  --gtdd-co-chu-1-4-rem: 1.4rem;
+  --gtdd-khoang-am-0-02-em: -0.02em;
+  --gtdd-khoang-0-04-em: .04em;
+  --gtdd-khoang-0-06-em: .06em;
+  --gtdd-khoang-0-15-em: 0.15em;
+  --gtdd-khoang-0-3-em: 0.3em;
+  --gtdd-khoang-0-35-em: 0.35em;
+  --gtdd-khoang-0-4-em: 0.4em;
+  --gtdd-khoang-0-5-em: 0.5em;
+  --gtdd-khoang-0-6-em: 0.6em;
+  --gtdd-khoang-0-7-em: 0.7em;
+  --gtdd-khoang-0-8-em: 0.8em;
+  --gtdd-khoang-1-em: 1em;
+  --gtdd-khoang-1-2-em: 1.2em;
+  --gtdd-khoang-1-4-em: 1.4em;
+  --gtdd-khoang-1-5-em: 1.5em;
+  --gtdd-khoang-2-em: 2em;
+  --gtdd-co-chu-0-91-em: .91em;
+  --gtdd-co-chu-0-92-em: 0.92em;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
@@ -573,7 +607,7 @@ html, body {
 .gtdd-log .done { color: var(--gtdd-log-dich); }
 .gtdd-log .step { color: var(--gtdd-log-buoc); }
 .gtdd-log .rule, .gtdd-log .dim { color: var(--gtdd-log-mo); }
-.gtdd-log .sub { color: var(--gtdd-log-phu); padding-left: 1.5em; }
+.gtdd-log .sub { color: var(--gtdd-log-phu); padding-left: var(--gtdd-khoang-1-5-em); }
 .gtdd-log .bullet { color: var(--gtdd-log-phu); }
 .gtdd-log .run { color: var(--gtdd-log-chay); font-style: italic; }
 .gtdd-log details { margin: 0; }
