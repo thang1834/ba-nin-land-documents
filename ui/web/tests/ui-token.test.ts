@@ -2394,3 +2394,53 @@ describe('thang container + font-mono Tailwind qua token (#1049 đợt 49)', () 
     expect(mono).toBeGreaterThan(0)
   })
 })
+
+// Mặc định còn lại (#1049 đợt 50): chồng phông sans (preflight +
+// font-sans), ease-in/ease-in-out và transition mặc định ánh xạ
+// @theme sang token --gtdd-phong-sans-mac-dinh/--gtdd-di-vao/
+// --gtdd-di-vao-ra/--gtdd-thoi-luong-nhanh, giữ nguyên tên lớp.
+describe('phông sans + ease/transition mặc định qua token (#1049 đợt 50)', () => {
+  it('token sans/ease khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    expect(mainCss).toContain(
+      '--gtdd-phong-sans-mac-dinh: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";')
+    expect(mainCss.split('--gtdd-phong-sans-mac-dinh:').length - 1).toBe(1)
+    expect(mainCss).toContain('--font-sans: var(--gtdd-phong-sans-mac-dinh);')
+    expect(mainCss).toContain('--gtdd-di-vao: cubic-bezier(0.4, 0, 1, 1);')
+    expect(mainCss.split('--gtdd-di-vao:').length - 1).toBe(1)
+    expect(mainCss).toContain('--ease-in: var(--gtdd-di-vao);')
+    expect(mainCss).toContain('--gtdd-di-vao-ra: cubic-bezier(0.4, 0, 0.2, 1);')
+    expect(mainCss.split('--gtdd-di-vao-ra:').length - 1).toBe(1)
+    expect(mainCss).toContain('--ease-in-out: var(--gtdd-di-vao-ra);')
+    expect(mainCss).toContain('--gtdd-thoi-luong-nhanh: 150ms;')
+    expect(mainCss).toContain(
+      '--default-transition-duration: var(--gtdd-thoi-luong-nhanh);')
+    expect(mainCss).toContain(
+      '--default-transition-timing-function: var(--gtdd-di-vao-ra);')
+  })
+
+  it('toàn src không dùng ease/font-sans ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:ease-(?:linear|in|out|in-out)|font-(?:sans|serif))\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà không dùng lớp ease-*/font-sans/font-serif nào
+    // (ease-out viết thẳng đã qua token đợt 47); lớp nội bộ Nuxt UI
+    // dùng ease-in-out/transition nên ánh xạ @theme ở trên là đủ.
+    // ease-linear/font-serif chưa ánh xạ nên không được xuất hiện.
+    expect([...dung].sort()).toEqual([])
+  })
+})
