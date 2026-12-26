@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 74 (#1046, 27/12/2026): tên cột Rà soát OCR
+  máy chủ trả (30 cột dữ liệu) sang theo ngôn ngữ ở nhãn
+  form một dòng + tiêu đề lưới Bảng, gồm gợi ý cột thửa
+  (30 khóa vi/en mới, dạng ngắn cũ dùng lại khóa). Chữ
+  cột và giá trị ô giữ nguyên, tên cột lạ hiện nguyên
+  văn. #1046 giữ mở.
 - I18n đợt 73 (#1046, 27/12/2026): giá trị dòng ba bảng
   phụ cuối file Báo cáo ngày sang theo ngôn ngữ — nhãn +
   giải thích bảng Lưu ý (gồm câu khai tờ lồng trong giải
