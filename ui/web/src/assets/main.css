@@ -199,6 +199,21 @@
   --drop-shadow: var(--gtdd-bong-do);
   --radius: var(--gtdd-bo-goc-4);
   --max-width-prose: var(--gtdd-khung-chua-van-ban);
+  /* Màu biểu đồ Nuxt UI (#1049 đợt 55): --ui-chart-2…6 của Nuxt UI
+     lấy --color-blue/violet/amber/rose/cyan-500 (sáng) và -400
+     (tối) kèm fallback oklch cứng — ánh xạ 10 bậc đó sang token
+     --gtdd-* chép nguyên mặc định Tailwind 4, giữ nguyên tên lớp;
+     bảng màu Tailwind còn lại chưa nơi nào dùng nên giữ nguyên. */
+  --color-blue-400: var(--gtdd-xanh-duong-400);
+  --color-blue-500: var(--gtdd-xanh-duong-500);
+  --color-violet-400: var(--gtdd-tim-400);
+  --color-violet-500: var(--gtdd-tim-500);
+  --color-amber-400: var(--gtdd-ho-phach-400);
+  --color-amber-500: var(--gtdd-ho-phach-500);
+  --color-rose-400: var(--gtdd-hong-400);
+  --color-rose-500: var(--gtdd-hong-500);
+  --color-cyan-400: var(--gtdd-luc-lam-400);
+  --color-cyan-500: var(--gtdd-luc-lam-500);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
 
@@ -901,6 +916,18 @@
   --gtdd-bong-chu-lg: 0px 1px 2px rgb(0 0 0 / 0.1), 0px 3px 2px rgb(0 0 0 / 0.1), 0px 4px 8px rgb(0 0 0 / 0.1);
   --gtdd-bong-do: 0 1px 2px rgb(0 0 0 / 0.1), 0 1px 1px rgb(0 0 0 / 0.06);
   --gtdd-khung-chua-van-ban: 65ch;
+  /* Màu biểu đồ Nuxt UI (#1049 đợt 55): chép nguyên oklch mặc định
+     Tailwind 4 của blue/violet/amber/rose/cyan bậc 400/500. */
+  --gtdd-xanh-duong-400: oklch(70.7% 0.165 254.624);
+  --gtdd-xanh-duong-500: oklch(62.3% 0.214 259.815);
+  --gtdd-tim-400: oklch(70.2% 0.183 293.541);
+  --gtdd-tim-500: oklch(60.6% 0.25 292.717);
+  --gtdd-ho-phach-400: oklch(82.8% 0.189 84.429);
+  --gtdd-ho-phach-500: oklch(76.9% 0.188 70.08);
+  --gtdd-hong-400: oklch(71.2% 0.194 13.428);
+  --gtdd-hong-500: oklch(64.5% 0.246 16.439);
+  --gtdd-luc-lam-400: oklch(78.9% 0.154 211.53);
+  --gtdd-luc-lam-500: oklch(71.5% 0.143 215.221);
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
