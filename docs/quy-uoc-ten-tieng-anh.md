@@ -1460,6 +1460,32 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    `bang`/`lai`/`tom_tat`/`so_theo_doi`/
    `nhat_ky`, thuộc tính/kwarg gọi ra ngoài,
    câu lỗi và hành vi giữ nguyên.
+   Đợt 128 (26/12/2026):
+   `trung_tam/tiep_nhan_hoan_tac.py` — định
+   danh nội bộ sang tiếng Anh (alias
+   `HISTORY`/`AUDIT_LOG`/`MODELS`/
+   `AUDIT_VIEW`/`INTAKE`, hằng `UNDOABLE`/
+   `AUTOMATIC`/`SKIPPED`/`ROW_LIMIT`/
+   `RECORD_COLUMNS`/`PAGE_COLUMNS`/
+   `TIME_COLUMNS`/`OWN_NAMES`/
+   `CLEANED_MESSAGE`/`OLD_MESSAGE`/
+   `NONE_MESSAGE`/`PAGE_ACTIONS`, hàm nội bộ
+   `_groups`/`_undone`/`_latest`/`_reason`/
+   `_detail`/`_changed`/`_current`/`_value`/
+   `_restore_columns`/`_restore`, tham số/
+   biến `session`/`actor`/`record`/`action`/
+   `group`/`row`/`rows`/`by_turn`/`undone`/
+   `page_labels`/`user_names`/`allowed`/
+   `record_id`/`store`/`turn`/`cover_before`/
+   `cover_changed`…). Tên file, hàm công khai
+   `ten`/`lich_su_ho_so`/`trang_da_bo`/
+   `hoan_tac`, hằng `KHONG_DUOC`/
+   `CAU_DA_CHUYEN` (test gọi trực tiếp), khóa
+   dict/JSON `luot`/`dong`/`hanh_dong`/`ai`/
+   `ho_so_id`…, thuộc tính/kwarg gọi ra
+   ngoài, câu lỗi và hành vi giữ nguyên;
+   selector khớp
+   `test_*tiep_nhan_hoan_tac*.py`.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

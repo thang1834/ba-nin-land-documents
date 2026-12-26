@@ -18,6 +18,24 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 128 (#1045, 26/12/2026):
+  định danh nội bộ
+  `trung_tam/tiep_nhan_hoan_tac.py` sang tiếng
+  Anh (alias `HISTORY`/`AUDIT_LOG`/`MODELS`/
+  `AUDIT_VIEW`/`INTAKE`, hằng `UNDOABLE`/
+  `AUTOMATIC`/`SKIPPED`/`ROW_LIMIT`/
+  `RECORD_COLUMNS`/`PAGE_COLUMNS`/
+  `TIME_COLUMNS`/`OWN_NAMES`/`PAGE_ACTIONS`,
+  hàm nội bộ `_groups`/`_undone`/`_latest`/
+  `_reason`/`_detail`/`_changed`/`_current`/
+  `_value`/`_restore_columns`/`_restore`,
+  tham số/biến `session`/`actor`/`record`/
+  `group`/`row`/`turn`/`store`…). Tên file,
+  hàm công khai `ten`/`lich_su_ho_so`/
+  `trang_da_bo`/`hoan_tac`, hằng `KHONG_DUOC`/
+  `CAU_DA_CHUYEN` (test gọi trực tiếp), khóa
+  dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+  câu lỗi và hành vi giữ nguyên.
 - i18n đợt 26 (#1046, 26/12/2026): mục Hồ sơ
   (`MucHoSo.vue`), khung ký toàn màn
   (`KyToanMan.vue`) và vỏ trang Điện thoại
