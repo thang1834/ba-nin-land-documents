@@ -4,17 +4,20 @@
 // ---- Menu chuột phải của từng đơn ở cột Theo ngày (18/11/2026 — người dùng: "chuột phải vào từng đơn để xuất file thủ công, bỏ nút
 // xuất file ở trên này đi"; "chuột phải vào đơn để preview đơn, không hiển thị ở đây"): xem / xuất đúng đơn đó, thay nút Xuất file trên
 // hàng nút và nút PDF cuối hàng đơn (DonTrungTam.vue).
-export const MUC_XEM_PDF = 'Xem PDF đơn'
-export const MUC_XEM_CCCD = 'Xem PDF CCCD'
-export const MUC_XUAT_WORD = 'Xuất Word (.docx)'
-export const MUC_XUAT_PDF = 'Xuất PDF'
+// nhãn menu qua khóa ndt.* (#1046) — hàm để đổi ngôn ngữ vẽ lại
+import { chu } from '../../ngon-ngu'
+
+export const MUC_XEM_PDF = () => chu('ndt.xem_pdf')
+export const MUC_XEM_CCCD = () => chu('ndt.xem_cccd')
+export const MUC_XUAT_WORD = () => chu('ndt.xuat_word')
+export const MUC_XUAT_PDF = () => chu('ndt.xuat_pdf')
 
 /** Một PDF để trang hiện ngay trong khung bên phải (18/11/2026 — người dùng: "click vào đơn thì hiển thị nội dung đơn chứ sao lại mở
  *  trang mới xem pdf ?"): cột Theo ngày phát `xem` với tiêu đề + cách tải (tuyến cần header ngữ cảnh / Authorization nên tải bằng fetch). */
 export interface XemPdf { tieu_de: string; lay: () => Promise<Blob> }
 /** Tiêu đề khung xem PDF: họ tên (không có thì mã) — loại giấy. */
 export function tieuDeXem(ho_ten: string, ma: string, loai: 'don' | 'cccd'): string {
-  return `${ho_ten.trim() || ma} — ${{ don: 'PDF đơn', cccd: 'PDF CCCD' }[loai]}`
+  return `${ho_ten.trim() || ma} — ${chu(loai === 'don' ? 'ndt.pdf_don' : 'ndt.pdf_cccd')}`
 }
 
 // ---- Danh sách của cột theo ngày là UListbox của Nuxt UI v4 (29/11/2026 — DonTrungTam, TiepNhanTrungTam; trước là hàng nút tự dựng).

@@ -25,6 +25,112 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   literal. Không đổi hình/API. Còn breakpoint `@media`/`@container`
   giữ literal vì điều kiện CSS không nhận `var()`.
 
+- i18n đợt 42 (#1046, 26/12/2026): trang
+  Tiếp nhận khung chấm ảnh + Lịch sử hồ sơ
+  (`pages/tiep_nhan.vue`,
+  `components/tiep_nhan/ChamAnh.vue`/
+  `LichSuHoSo.vue` + helper `cham-anh.ts`/
+  `lich-su-ho-so.ts`) sang 33 khóa `tn.*`
+  vi/en mới (khoanh vùng đọc mã, chỉnh 4
+  góc/nắn phẳng, hoàn tác/lịch sử, đọc địa
+  bàn), tiếng Việt nguyên văn. Tên việc/
+  người làm/mã hồ sơ và câu máy chủ giữ
+  nguyên.
+- i18n đợt 41 (#1046, 26/12/2026): cột đơn
+  đã lưu máy chủ trang Nhập đơn
+  (`components/nhap_don/DonTrungTam.vue` +
+  nhãn helper `don-tt.ts`/`da-luu.ts`) sang
+  74 khóa `ndt.*` vi/en mới (ô Người làm,
+  tìm/theo ngày, dòng phụ đơn, menu chuột
+  phải, số liệu đáy cột, hộp Chuyển/Hủy,
+  Ghép điện thoại), tiếng Việt nguyên văn.
+  Họ tên/mã/thôn/người làm và câu máy chủ
+  giữ nguyên.
+- Tên tiếng Anh đợt 140 (#1045, 26/12/2026):
+  hai hàm phụ nội bộ duy nhất của
+  `trung_tam/mo_hinh.py` sang tiếng Anh
+  (`_timestamp_column`, `_in_constraint`,
+  biến cục bộ `listed`/`value`/`name`/
+  `sheets`/`entry`); 48 dòng chạm, còn lại
+  là khai báo ORM công khai. Tên file,
+  lớp/hàm/hằng công khai (kể cả
+  `giong_ca_thu_tu`), tên cột/bảng/ràng
+  buộc CSDL, khóa dict/JSON, thuộc
+  tính/kwarg gọi ra ngoài và hành vi giữ
+  nguyên.
+- Tên tiếng Anh đợt 139 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/may_tho.py`
+  sang tiếng Anh (alias `STEP_RUNNER`/`DB`/
+  `SYNC`/`HISTORY`/`AUDIT_LOG`/
+  `SCAN_RECORDS`/`MODELS`/`REVIEW`/`BOOKS`/
+  `JOBS`/`AUTH`, `logger`, hằng nội bộ
+  `SOURCE_DIRS`/`DELETE_JOB_FILES_SQL`/
+  `HAS_WORKER_SQL`/`START_WORKER_COMMAND`/
+  `START_WORKER_MESSAGE`/`STEP1_KINDS`/
+  `STEP1_OWNER_FILTERS`/`STEP0_TIMEOUT`/
+  `_STEP0_SLOTS`/`STEP0_LABEL`/
+  `LOG_CHAR_LIMIT`/`LOG_LINE_CHAR_LIMIT`/
+  `UPLOAD_LOCK_KEY`, hàm nội bộ
+  `_device_name`/`_is_active`/
+  `_already_ocred`/`_has_result`/
+  `_candidate_code`/`_flatten`/
+  `_flatten_record`/`_unflatten_record`/
+  `_batch_base`/`_dash_error`/`_has_value`/
+  `_capacity`/`_absolute_path`, biến cục bộ
+  tiếng Anh). Tên file, hàm/hằng công khai
+  và tham số của chúng (kể cả `_phang_dong`
+  mà `tho.py` gọi trực tiếp, hằng mã lỗi),
+  khóa dict/JSON, thuộc tính/kwarg gọi ra
+  ngoài, câu lỗi và hành vi giữ nguyên.
+- Tên tiếng Anh đợt 138 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/kho_drive.py`
+  sang tiếng Anh (alias `INDEX`/`HANDOVER`,
+  hằng nội bộ `VAULT_FOLDER_NAME`/
+  `INSTALLED_OPS_SCRIPT`/`DRIVE_SCOPES`/
+  `KEEP_RECENT_SECONDS`/`DEFAULT_CAP_GB`/
+  `KEEP_RATIO`/`_KEEP_SQL`/`_SHA256_RE`, hàm
+  nội bộ `_create_folder`/
+  `_vault_folder_read_only`/
+  `_backup_markers`/`create`/`upload_one`).
+  Tên file, hàm/hằng công khai (kể cả
+  `TEN_GOC`, `CON_HE_THONG`, `SO_LUONG`,
+  `CHAM_GIO`, kwarg `tran_byte`/`giu`/
+  `so_luong`/`thu`/`xoa`/`xac_nhan`/
+  `sao_luu`/`lenh` — test, router, timer gọi
+  trực tiếp), khóa dict/JSON, thuộc
+  tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
+- i18n đợt 40 (#1046, 26/12/2026): tab
+  Báo cáo ngày Tiến độ
+  (`components/tien_do/BaoCaoNgay.vue`)
+  sang 73 khóa `bcn.*` vi/en mới (hàng
+  file/Google Sheets/chia sẻ, cập nhật hôm
+  nay + ghi chú lần cập nhật, bảng Tổng hợp
+  + kỳ theo dõi, bảng theo thôn + số nhập
+  tay, khung chờ/lỗi), tiếng Việt nguyên
+  văn. Tên thôn/loại đất/sheet phụ, số liệu
+  và câu máy chủ giữ nguyên.
+- i18n đợt 39 (#1046, 26/12/2026): trang
+  Tiến độ (`pages/tien_do.vue`) + câu khai
+  địa bàn dùng chung (`api/trang-thai.ts`)
+  sang 74 khóa `td.*`/`chung.khai_*` vi/en
+  mới (tab, cột bảng mọi địa bàn/phân loại/
+  theo thôn/tờ/bàn giao, thanh Rà soát cả
+  địa bàn, khung trống Bước 1/OCR, kỳ
+  Tuần/Tháng, mốc chụp hàng ngày, câu khai
+  địa bàn), tiếng Việt nguyên văn. Ô số/
+  thanh/nhãn sự kiện/cột kỳ do máy chủ trả
+  và câu máy chủ giữ nguyên.
+- i18n đợt 38 (#1046, 26/12/2026): trang
+  Sổ theo dõi (`pages/so_theo_doi.vue`) sang
+  59 khóa `std.*` vi/en mới (nhãn lọc
+  Đã nộp/Chưa nộp + Xem theo/thôn, tìm kiếm,
+  nút Google Sheets/Chia sẻ/Đọc lại, khối
+  chưa lưu + hộp đọc lại, cột Xem hồ sơ/
+  Lịch sử, thông báo khôi phục đệm, phím
+  tắt lưu/bảng), tiếng Việt nguyên văn.
+  Giá trị lọc gửi máy chủ, tên cột/dòng của
+  sổ, câu máy chủ giữ nguyên.
 - i18n đợt 37 (#1046, 26/12/2026): trang
   Đổi tên theo mã GCN qua máy thợ
   (`DoiTenTrungTam.vue` + helper dùng chung

@@ -34,13 +34,13 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING)
 
 
-def _luc():
+def _timestamp_column():
     return mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
-def _trong(ten, gia_tri):
-    ds = ', '.join(f"'{g}'" for g in gia_tri)
-    return CheckConstraint(f'{ten} IN ({ds})', name=f'{ten}_hop_le')
+def _in_constraint(column, values):
+    listed = ', '.join(f"'{value}'" for value in values)
+    return CheckConstraint(f'{column} IN ({listed})', name=f'{column}_hop_le')
 
 
 def giong_ca_thu_tu(a, b):
@@ -57,12 +57,12 @@ class ThonCuGiuThuTu(TypeDecorator):
     cache_ok = True
 
     def process_bind_param(self, value, dialect):
-        return None if value is None else [{'ten': k, 'to': list(v or [])} for k, v in value.items()]
+        return None if value is None else [{'ten': name, 'to': list(sheets or [])} for name, sheets in value.items()]
 
     def process_result_value(self, value, dialect):
         if isinstance(value, dict):          # CSDL chưa `alembic upgrade head` (còn dạng object): vẫn đọc được, thứ tự theo JSONB
             return value
-        return {x['ten']: x['to'] for x in value or []}
+        return {entry['ten']: entry['to'] for entry in value or []}
 
     def compare_values(self, x, y):
         return giong_ca_thu_tu(x, y)
@@ -70,14 +70,14 @@ class ThonCuGiuThuTu(TypeDecorator):
 
 class CoPhienBan:
     phien_ban: Mapped[int] = mapped_column(Integer, nullable=False, server_default='1')
-    tao_luc: Mapped[datetime] = _luc()
-    sua_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
+    sua_luc: Mapped[datetime] = _timestamp_column()
 
 
 class NguoiDung(CoPhienBan, Base):
     """Người được dùng hệ thống — chỉ admin thêm (không tự đăng ký); đăng nhập bằng Gmail đúng `email` (PR 2)."""
     __tablename__ = 'nguoi_dung'
-    __table_args__ = (_trong('vai', VAI_NGUOI), CheckConstraint('email = lower(email)', name='email_chu_thuong'))
+    __table_args__ = (_in_constraint('vai', VAI_NGUOI), CheckConstraint('email = lower(email)', name='email_chu_thuong'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, nullable=False)
     ho_ten: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')
@@ -108,7 +108,7 @@ class Tinh(Base):
     ma: Mapped[str] = mapped_column(String(60), primary_key=True)
     ten: Mapped[str] = mapped_column(String(200), nullable=False)
     cap: Mapped[str] = mapped_column(String(20), nullable=False, server_default='')
-    sua_luc: Mapped[datetime] = _luc()
+    sua_luc: Mapped[datetime] = _timestamp_column()
 
 
 class Thon(CoPhienBan, Base):
@@ -126,25 +126,25 @@ class Thon(CoPhienBan, Base):
 class QuyenDiaBan(Base):
     """Người A làm được gì ở địa bàn B. Admin không cần dòng ở đây (được mọi địa bàn)."""
     __tablename__ = 'quyen_dia_ban'
-    __table_args__ = (UniqueConstraint('nguoi_dung_id', 'dia_ban_id'), _trong('vai', VAI_DIA_BAN))
+    __table_args__ = (UniqueConstraint('nguoi_dung_id', 'dia_ban_id'), _in_constraint('vai', VAI_DIA_BAN))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     nguoi_dung_id: Mapped[int] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='CASCADE'), nullable=False)
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False, index=True)
     vai: Mapped[str] = mapped_column(String(10), nullable=False)
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
 
 
 class ThietBi(Base):
     """Một máy tính / điện thoại đã đăng nhập. Thu hồi (thu_hoi_luc) → mọi phiên của nó hết hiệu lực ngay."""
     __tablename__ = 'thiet_bi'
-    __table_args__ = (_trong('loai', LOAI_THIET_BI),)
+    __table_args__ = (_in_constraint('loai', LOAI_THIET_BI),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     nguoi_dung_id: Mapped[int] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='CASCADE'), nullable=False, index=True)
     ten: Mapped[str] = mapped_column(String(200), nullable=False)
     loai: Mapped[str] = mapped_column(String(20), nullable=False)
     ban_app: Mapped[int | None] = mapped_column(Integer)                   # mã số bản app lần dùng cuối (X-BaNin-Ban)
-    tao_luc: Mapped[datetime] = _luc()
-    dung_cuoi_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
+    dung_cuoi_luc: Mapped[datetime] = _timestamp_column()
     thu_hoi_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     thong_tin: Mapped[dict | None] = mapped_column(JSONB)                   # máy thợ tự báo: loại việc nhận, thư mục đổi tên… (may_tho.py)
 
@@ -155,7 +155,7 @@ class PhienDangNhap(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     thiet_bi_id: Mapped[int] = mapped_column(ForeignKey('thiet_bi.id', ondelete='CASCADE'), nullable=False, index=True)
     bam: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
     het_han_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ket_thuc_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))     # đăng xuất
     # phiên web đổi chuỗi định kỳ (xac_thuc.CHU_KY_XOAY): băm chuỗi trước lần đổi cuối — còn dùng được GIU_CHUOI_CU sau xoay_luc
@@ -174,7 +174,7 @@ class NhatKy(Base):
     __table_args__ = (Index(None, 'dia_ban_id', 'luc'), Index(None, 'nguoi_dung_id', 'luc'), Index(None, 'luot'), Index(None, 'dia_ban_id', 'ma'),
                       Index(None, 'doi_tuong', 'doi_tuong_id'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    luc: Mapped[datetime] = _luc()
+    luc: Mapped[datetime] = _timestamp_column()
     nguoi_dung_id: Mapped[int | None] = mapped_column(BigInteger)
     thiet_bi_id: Mapped[int | None] = mapped_column(BigInteger)
     dia_ban_id: Mapped[int | None] = mapped_column(BigInteger)
@@ -198,7 +198,7 @@ class LichSu(Base):
     __table_args__ = (Index(None, 'bang', 'ban_ghi_id'), Index(None, 'phien_ocr_id', 'ma_ho_so'), Index(None, 'dia_ban_id', 'bang', 'ma'),
                       Index(None, 'luot'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    luc: Mapped[datetime] = _luc()
+    luc: Mapped[datetime] = _timestamp_column()
     bang: Mapped[str] = mapped_column(String(40), nullable=False)
     viec: Mapped[str] = mapped_column(String(10), nullable=False)                    # them / sua / xoa
     ban_ghi_id: Mapped[int | None] = mapped_column(BigInteger)
@@ -234,7 +234,7 @@ class SuKien(Base):
     __tablename__ = 'su_kien'
     __table_args__ = (Index(None, 'dia_ban_id', 'id'),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    luc: Mapped[datetime] = _luc()
+    luc: Mapped[datetime] = _timestamp_column()
     dia_ban_id: Mapped[int | None] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'))  # None: sự kiện chung
     loai: Mapped[str] = mapped_column(String(40), nullable=False)                    # them / sua / xoa
     doi_tuong: Mapped[str] = mapped_column(String(60), nullable=False)
@@ -258,7 +258,7 @@ class PhienOcr(Base):
     # KHÔNG CÒN DÙNG (18/11/2026): lúc hồ sơ phiên đơn ĐKĐĐ vào phiên trên máy quản trị — cột Theo ngày của trang Nhập đơn từng xếp hồ
     # sơ OCR theo đó; đã bỏ (hồ sơ OCR chỉ hiện ở Rà soát OCR), day_len thôi gửi. Giữ cột (migration a3d8f6c2b9e4), không migration xóa.
     vao_phien: Mapped[dict | None] = mapped_column(JSONB)
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
 
 
 class RaSoatDong(CoPhienBan, Base):
@@ -269,7 +269,7 @@ class RaSoatDong(CoPhienBan, Base):
     - `may`: phần máy đọc ghi, người kiểm không sửa — _phan_loai, _rel, _issues, _file_gcn, _file_gt, _so_trang, _yellow (ô tô vàng)."""
     __tablename__ = 'ra_soat_dong'
     __table_args__ = (UniqueConstraint('phien_ocr_id', 'bang', 'ma_dong'), Index(None, 'phien_ocr_id', 'bang', 'ma_ho_so'),
-                      _trong('trang_thai', TRANG_THAI_RA_SOAT))
+                      _in_constraint('trang_thai', TRANG_THAI_RA_SOAT))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     phien_ocr_id: Mapped[int] = mapped_column(ForeignKey('phien_ocr.id', ondelete='CASCADE'), nullable=False)
     bang: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -289,7 +289,7 @@ class Tep(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     sha256: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     co: Mapped[int] = mapped_column(BigInteger, nullable=False)                       # số byte
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
 
 
 class HoSo(CoPhienBan, Base):
@@ -330,7 +330,7 @@ class GopNapBang(Base):
     ten_tep: Mapped[str] = mapped_column(String(300), nullable=False)
     thong_tin: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
     dong: Mapped[list] = mapped_column(JSONB, nullable=False, server_default='[]')
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
 
 
 # ------------------------------------------------------------------------------------------------------------ hàng đợi việc
@@ -345,7 +345,7 @@ class Viec(Base):
     `khoa_trung`: hai việc cùng khóa không cùng mở (chờ / đang làm) trong một địa bàn — ví dụ không xếp hai lần OCR cùng một phiên.
     `khong_truoc`: việc hẹn giờ — đang chờ mà chưa tới giờ này thì chưa giao (ghi sổ nền gom các lần lưu: trung_tam/so_nen.py)."""
     __tablename__ = 'viec'
-    __table_args__ = (_trong('trang_thai', TRANG_THAI_VIEC),
+    __table_args__ = (_in_constraint('trang_thai', TRANG_THAI_VIEC),
                       Index('uq_viec_khoa_trung_dang_mo', 'dia_ban_id', 'khoa_trung', unique=True, postgresql_where=text(VIEC_DANG_MO)),
                       Index(None, 'trang_thai', 'id'), Index(None, 'dia_ban_id', 'id'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -364,7 +364,7 @@ class Viec(Base):
     thong_bao: Mapped[str] = mapped_column(Text, nullable=False, server_default='')            # câu tiến độ máy làm việc gửi
     ket_qua: Mapped[dict | None] = mapped_column(JSONB)
     loi: Mapped[str | None] = mapped_column(Text)                                              # câu cho người dùng khi việc lỗi
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
     bat_dau_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     xong_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Nhật ký máy thợ gửi dần trong lúc chạy (17/11/2026 — trung_tam/may_tho.ghi_nhat_ky_truc_tiep): {'tong': số dòng đã nhận, 'dong':
@@ -392,7 +392,7 @@ class DaLamNguon(Base):
     sheet: Mapped[str] = mapped_column(String(100), nullable=False)
     tep_id: Mapped[int | None] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'))
     so_dong: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
 
 
 class DaLamDong(Base):
@@ -429,7 +429,7 @@ class BanGiao(Base):
     dau: Mapped[str] = mapped_column(String(40), nullable=False, server_default='')
     may: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')          # tên máy (dòng nhập từ sổ xlsx cũ)
     nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
 
 
 # ------------------------------------------------------------------------------------------------------------ báo cáo Bước 5
@@ -452,7 +452,7 @@ class BaoCao(Base):
     tham_so: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
     kiem: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
     nguoi_tao_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
 
 
 class TienDoMoc(Base):
@@ -465,7 +465,7 @@ class TienDoMoc(Base):
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
     ngay: Mapped[date] = mapped_column(Date, nullable=False)
     du_lieu: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
-    sua_luc: Mapped[datetime] = _luc()
+    sua_luc: Mapped[datetime] = _timestamp_column()
 
 
 # ------------------------------------------------------------------------------------------------------------ sổ theo dõi
@@ -496,7 +496,7 @@ class HoSoQuet(Base):
     `duong` là đường dẫn trong thư mục đơn vị, như trên máy (`<Mã>/<Mã> - GCN.pdf`; đơn ĐKĐĐ: `<thư mục tùy ý>/<file>`); nội dung trong kho
     tệp. Máy thợ dựng lại đúng thư mục này cho Bước 4, chạy xong thì đưa thay đổi của Bước 4 (sắp xếp, ghép ảnh, đặt mã đơn) về đây."""
     __tablename__ = 'ho_so_quet'
-    __table_args__ = (UniqueConstraint('dia_ban_id', 'loai', 'don_vi', 'duong'), _trong('loai', LOAI_HO_SO_QUET))
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'loai', 'don_vi', 'duong'), _in_constraint('loai', LOAI_HO_SO_QUET))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
     loai: Mapped[str] = mapped_column(String(10), nullable=False, server_default='gcn')
@@ -504,7 +504,7 @@ class HoSoQuet(Base):
     duong: Mapped[str] = mapped_column(String(600), nullable=False)
     tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False, index=True)
     nguoi_tao_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
 
 
 class TepDiaBan(Base):
@@ -521,7 +521,7 @@ class TepDiaBan(Base):
     phien_ban: Mapped[int] = mapped_column(Integer, nullable=False, server_default='1')
     nguoi_sua_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
     viec_id: Mapped[int | None] = mapped_column(ForeignKey('viec.id', ondelete='SET NULL'))
-    sua_luc: Mapped[datetime] = _luc()
+    sua_luc: Mapped[datetime] = _timestamp_column()
 
 
 # ------------------------------------------------------------------------------------------------------------ bản đồ (GĐ4)
@@ -542,7 +542,7 @@ class BoBanDo(Base):
     xa_cu: Mapped[str | None] = mapped_column(String(200))
     thu_tu: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
     chinh: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
-    sua_luc: Mapped[datetime] = _luc()
+    sua_luc: Mapped[datetime] = _timestamp_column()
     bo_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sua_web_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -560,7 +560,7 @@ class ToBanDo(Base):
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     noi_dung: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     so_thua: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
-    sua_luc: Mapped[datetime] = _luc()
+    sua_luc: Mapped[datetime] = _timestamp_column()
     goc: Mapped[dict | None] = mapped_column(JSONB)
 
 
@@ -618,7 +618,7 @@ class TnHoSo(CoPhienBan, Base):
     `khoa_ma`: config.khoa_ma_ho_so(ma) để so trùng. `chuyen`: lần chuyển gần nhất {luc, ly_do, tep: [{ten, sha256}], viec_id}.
     `phien_ban` là `rev` của giao thức điện thoại."""
     __tablename__ = 'tn_ho_so'
-    __table_args__ = (_trong('trang_thai', TRANG_THAI_TIEP_NHAN), Index(None, 'dia_ban_id', 'ngay'), Index(None, 'dia_ban_id', 'khoa_ma'))
+    __table_args__ = (_in_constraint('trang_thai', TRANG_THAI_TIEP_NHAN), Index(None, 'dia_ban_id', 'ngay'), Index(None, 'dia_ban_id', 'khoa_ma'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
     ngay: Mapped[date] = mapped_column(Date, nullable=False)
@@ -645,7 +645,7 @@ class TnTrang(Base):
     """Một trang ảnh của hồ sơ tiếp nhận: JPEG đã chuẩn hóa trong kho tệp (anh.chuan_hoa_anh), `xoay` người kiểm đặt (0/90/180/270 — ảnh
     gốc không đổi), `canh_bao` = anh.cham_anh lúc nhận. `op`: khóa chống trùng của điện thoại — gửi lại cùng op không thêm trang thứ hai."""
     __tablename__ = 'tn_trang'
-    __table_args__ = (_trong('loai', LOAI_TRANG), UniqueConstraint('ho_so_id', 'op'), Index(None, 'ho_so_id', 'loai', 'stt'))
+    __table_args__ = (_in_constraint('loai', LOAI_TRANG), UniqueConstraint('ho_so_id', 'op'), Index(None, 'ho_so_id', 'loai', 'stt'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     ho_so_id: Mapped[int] = mapped_column(ForeignKey('tn_ho_so.id', ondelete='CASCADE'), nullable=False)
     loai: Mapped[str] = mapped_column(String(4), nullable=False)
@@ -657,7 +657,7 @@ class TnTrang(Base):
     goc: Mapped[list | None] = mapped_column(JSONB)                       # Chỉnh 4 góc: [[x, y] × 4] 0–1 theo ảnh gốc (may_chu/nan.py)
     canh_bao: Mapped[list] = mapped_column(JSONB, nullable=False, server_default='[]')
     op: Mapped[str | None] = mapped_column(String(80))
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
 
 
 class TnLichSu(Base):
@@ -667,7 +667,7 @@ class TnLichSu(Base):
     __tablename__ = 'tn_lich_su'
     __table_args__ = (Index(None, 'ho_so_id', 'luot'),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    luc: Mapped[datetime] = _luc()
+    luc: Mapped[datetime] = _timestamp_column()
     luot: Mapped[str] = mapped_column(String(60), nullable=False)
     ho_so_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     bang: Mapped[str] = mapped_column(String(20), nullable=False)                   # tn_ho_so / tn_trang
@@ -688,7 +688,7 @@ class DonDkdd(CoPhienBan, Base):
     `tep_cccd` = "<Mã> - GT.pdf" (hai mặt thẻ); ảnh gốc chữ ký / hai mặt thẻ giữ để ký bù / dựng lại. `ma_khach`: id đơn ở app gửi lên
     (gửi lại sau mất mạng không tạo đơn thứ hai). `ngay_luu` giữ nguyên khi ký bù (ngày Theo ngày của đơn)."""
     __tablename__ = 'don_dkdd'
-    __table_args__ = (_trong('trang_thai', TRANG_THAI_DON), _trong('nguon', NGUON_DON), UniqueConstraint('dia_ban_id', 'ma_khach'),
+    __table_args__ = (_in_constraint('trang_thai', TRANG_THAI_DON), _in_constraint('nguon', NGUON_DON), UniqueConstraint('dia_ban_id', 'ma_khach'),
                       Index(None, 'dia_ban_id', 'ngay_luu'), Index(None, 'dia_ban_id', 'khoa_ma'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
@@ -732,7 +732,7 @@ class DoiChieuGiu(Base):
     bam: Mapped[str] = mapped_column(String(64), nullable=False)
     ma_to_thua: Mapped[str] = mapped_column(String(80), nullable=False)
     nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
-    luc: Mapped[datetime] = _luc()
+    luc: Mapped[datetime] = _timestamp_column()
 
 
 class DonMo(CoPhienBan, Base):
@@ -747,7 +747,7 @@ class DonMo(CoPhienBan, Base):
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
     nguoi_dung_id: Mapped[int] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='CASCADE'), nullable=False)
     thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))
-    mo_luc: Mapped[datetime] = _luc()
+    mo_luc: Mapped[datetime] = _timestamp_column()
     dong_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     anh: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
     ket_qua: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
@@ -763,7 +763,7 @@ class MaGhep(Base):
     nguoi_dung_id: Mapped[int] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='CASCADE'), nullable=False)
     tao_boi_thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))
     dia_ban_id: Mapped[int | None] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'))
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
     het_han_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     dung_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))    # thiết bị vừa ghép
@@ -782,7 +782,7 @@ class TepTaiLen(Base):
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
     tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False, index=True)
     nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
-    tao_luc: Mapped[datetime] = _luc()
+    tao_luc: Mapped[datetime] = _timestamp_column()
 
 
 # ------------------------------------------------------------------------------------------------------------ trạng thái chung của các tiến trình
@@ -886,7 +886,7 @@ class SoDoTuyen(Base):
     cham: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
     tong_ms: Mapped[float] = mapped_column(Float, nullable=False, server_default='0')
     lon_nhat_ms: Mapped[float] = mapped_column(Float, nullable=False, server_default='0')
-    cap_nhat: Mapped[datetime] = _luc()
+    cap_nhat: Mapped[datetime] = _timestamp_column()
 
 
 class SoDoMeta(Base):
@@ -896,7 +896,7 @@ class SoDoMeta(Base):
     pid: Mapped[int | None] = mapped_column(Integer)
     tu_luc: Mapped[float | None] = mapped_column(Float)
     tu_choi: Mapped[int | None] = mapped_column(BigInteger)
-    cap_nhat: Mapped[datetime] = _luc()
+    cap_nhat: Mapped[datetime] = _timestamp_column()
 
 
 class Kt1SoNgay(Base):
@@ -904,14 +904,14 @@ class Kt1SoNgay(Base):
     cửa cộng dồn sau mỗi lần so có kết luận; không xóa khi cửa khởi động lại (khác so_do_tuyen). nguon 'kiem_soat' = lượt tạo có
     kiểm soát mang header X-Banin-KT1, còn lại 'that' (riêng suc-khoe gồm cả health-check của Caddy)."""
     __tablename__ = 'kt1_so_ngay'
-    __table_args__ = (_trong('nguon', ('that', 'kiem_soat')),)
+    __table_args__ = (_in_constraint('nguon', ('that', 'kiem_soat')),)
     tuyen: Mapped[str] = mapped_column(Text, primary_key=True)
     ngay: Mapped[date] = mapped_column(Date, primary_key=True)
     nguon: Mapped[str] = mapped_column(Text, primary_key=True)
     so_khop: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
     so_lech: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
     so_5xx: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
-    cap_nhat: Mapped[datetime] = _luc()
+    cap_nhat: Mapped[datetime] = _timestamp_column()
 
 
 TRANG_THAI_VBDLIS_TIEN_DO = ('chua', 'tn', 'xong', 'hoan')     # ○ / ◐ / ✓ / ⏸ của extension (panel.js STAGE_TEXT)
@@ -923,7 +923,7 @@ class VbdlisTienDo(Base):
     địa chỉ hay chữ tự do (lý do tạm hoãn / cần xem của extension không lên máy chủ ở lát cắt này). Ghi đè chỉ khi
     `cap_nhat_luc` của bản gửi mới hơn bản đang giữ (routers/dia_ban.py), đẩy lại file cũ không kéo lùi tiến độ."""
     __tablename__ = 'vbdlis_tien_do'
-    __table_args__ = (_trong('trang_thai', TRANG_THAI_VBDLIS_TIEN_DO), _trong('nguon', ('extension',)),
+    __table_args__ = (_in_constraint('trang_thai', TRANG_THAI_VBDLIS_TIEN_DO), _in_constraint('nguon', ('extension',)),
                       Index(None, 'dia_ban_id', 'dot', 'trang_thai'))
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), primary_key=True)
     dot: Mapped[str] = mapped_column(String(64), primary_key=True)

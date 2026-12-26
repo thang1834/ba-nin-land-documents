@@ -14,6 +14,7 @@
 // thêm / bỏ một Gmail (trung_tam/bao_cao_drive.py).
 import { computed, reactive, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -28,7 +29,6 @@ import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, saiF
 import { baoCaoNgay } from './nguon'
 
 const COT_TRIEN_KHAI = ['thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don'] as const
-const CHU_TU_DEM = 'Tự đếm từ sổ bàn giao; gõ số để thay'
 
 interface TomTat {
   luc: string; ngay: string; may: string; email: string
@@ -48,7 +48,7 @@ interface ChiaSe { url: string; nguoi: { email: string; vai: string }[] }
 const thonNho = computed(() => chuThonNho(capXaDangChon()))
 /** Mệnh đề chỉ cách khai thôn: người không phải quản trị viên nhờ khai ở trang Quản trị. */
 const cauKhaiThon = () => !trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri')
-  ? `nhờ quản trị viên khai danh sách ${thonNho.value} ở trang Quản trị` : cauKhaiDiaBan('thon', thonNho.value)
+  ? chu('bcn.khai_thon_quan_tri', { thon: thonNho.value }) : cauKhaiDiaBan('thon', thonNho.value)
 
 const loiTt = ref('')
 const tt = ref<TrangThaiTrang | null>(null)
@@ -72,7 +72,7 @@ async function napTrangThai() {
     tt.value = await baoCaoNgay.get<TrangThaiTrang>('trang-thai')
     loiTt.value = ''
   } catch (e) {
-    loiTt.value = e instanceof LoiApi ? e.loi : 'Không đọc được báo cáo ngày — thử lại.'
+    loiTt.value = e instanceof LoiApi ? e.loi : chu('bcn.loi_doc')
     tt.value = null
   }
 }
@@ -122,7 +122,7 @@ watch(() => trangThai.lanDoiNguCanh, () => {
 
 const capNhat = useHanhDong(async () => {
   const r = await baoCaoNgay.post<{ cau?: string }>('cap-nhat')
-  thongBao(r.cau ?? 'Đã cập nhật báo cáo.', 'success')    // máy chủ cập nhật xong ngay trong lời gọi
+  thongBao(r.cau ?? chu('bcn.da_cap_nhat'), 'success')    // máy chủ cập nhật xong ngay trong lời gọi
   await napLai()
 })
 const taiFile = useHanhDong(() => baoCaoNgay.taiFile())
@@ -145,7 +145,7 @@ const luu = useHanhDong(async () => {
 const luuKy = useHanhDong(async () => {
   await baoCaoNgay.put('ky-theo-doi', { ky: kyGo.value.trim() })
   if (bc.value) bc.value.ky = kyGo.value.trim()
-  thongBao('Đã lưu kỳ theo dõi.', 'success')
+  thongBao(chu('bcn.da_luu_ky'), 'success')
   await napTrangThai()
 })
 function hoanTac() {
@@ -188,14 +188,14 @@ async function chepLink() {
   if (!chiaSe.value) return
   try {
     await navigator.clipboard.writeText(chiaSe.value.url)
-    thongBao('Đã chép link Google Sheet.', 'success')
+    thongBao(chu('bcn.da_chep_link'), 'success')
   } catch {
-    thongBao('Trình duyệt không cho chép — bôi đen link rồi Ctrl C.', 'warning')
+    thongBao(chu('bcn.khong_chep'), 'warning')
   }
 }
 
 /** Câu lỗi của một ô số nhập tay (undefined = hợp lệ). */
-const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : undefined
+const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguyen') : undefined
 </script>
 
 <template>
@@ -205,7 +205,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
     <template v-else-if="tt">
       <HopThongBao v-if="tt.loi_thon" muc="error" :cau="tt.loi_thon" />
       <HopThongBao v-else-if="!tt.thon.length && !tt.co_file" muc="warning"
-                   :cau="`Chưa có ${thonNho} nào — ${cauKhaiThon()} rồi mở lại trang.`" />
+                   :cau="chu('bcn.chua_thon', { thon: thonNho, cau: cauKhaiThon() })" />
       <HopThongBao v-else-if="loiTao" :muc="loiTaoQuyen ? 'warning' : 'error'" :cau="loiTao" />
 
       <template v-if="tt.co_file">
@@ -214,36 +214,36 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
         <!-- hàng file -->
         <div class="flex flex-wrap items-center justify-end gap-3">
           <template v-if="tt.google_sheet">
-            <UButton label="Mở trên Google Sheets" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline"
+            <UButton :label="chu('bcn.mo_sheets')" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline"
                      :loading="moSheet.dang.value" @click="moSheet.chay()" />
-            <UButton v-if="!chiXem" label="Chia sẻ" :icon="bieuTuong('share')" color="neutral" variant="outline" @click="moChiaSe" />
+            <UButton v-if="!chiXem" :label="chu('bcn.chia_se')" :icon="bieuTuong('share')" color="neutral" variant="outline" @click="moChiaSe" />
           </template>
-          <UButton label="⬇ Tải file báo cáo" color="neutral" variant="outline" :loading="taiFile.dang.value" @click="taiFile.chay()" />
+          <UButton :label="chu('bcn.tai_file')" color="neutral" variant="outline" :loading="taiFile.dang.value" @click="taiFile.chay()" />
         </div>
 
-        <UModal v-model:open="hopChiaSe" title="Chia sẻ báo cáo trên Google Sheets" :ui="{ content: 'max-w-lg' }">
+        <UModal v-model:open="hopChiaSe" :title="chu('bcn.chia_se_tieu_de')" :ui="{ content: 'max-w-lg' }">
           <template #body>
             <div class="flex flex-col gap-4">
               <p class="text-sm text-[var(--gtdd-chu-phu)]">
-                Người được chia sẻ mở link bằng Gmail của mình, chỉ xem được; link không đổi, nội dung tự cập nhật.
+                {{ chu('bcn.chia_se_mo_ta') }}
               </p>
-              <KhungCho v-if="!chiaSe" :dong="3" cau="Đang đọc danh sách chia sẻ…" />
+              <KhungCho v-if="!chiaSe" :dong="3" :cau="chu('bcn.dang_doc_chia_se')" />
               <template v-else>
                 <div class="flex gap-2">
-                  <UInput :model-value="chiaSe.url" readonly class="flex-1" aria-label="Link Google Sheet" @focus="($event.target as HTMLInputElement).select()" />
-                  <UButton label="Chép link" :icon="bieuTuong('content_copy')" color="neutral" variant="outline" @click="chepLink" />
+                  <UInput :model-value="chiaSe.url" readonly class="flex-1" :aria-label="chu('bcn.link_sheet')" @focus="($event.target as HTMLInputElement).select()" />
+                  <UButton :label="chu('bcn.chep_link')" :icon="bieuTuong('content_copy')" color="neutral" variant="outline" @click="chepLink" />
                 </div>
                 <ul class="flex flex-col divide-y divide-[var(--gtdd-vien)] rounded-xl border border-[var(--gtdd-vien)]">
                   <li v-for="n in chiaSe.nguoi" :key="n.email" class="flex items-center gap-3 px-3 py-2 text-sm">
                     <span class="flex-1 truncate">{{ n.email }}</span>
-                    <span class="text-[var(--gtdd-chu-phu)]">{{ n.vai === 'owner' ? 'Chủ (tài khoản kho)' : n.vai === 'reader' ? 'Xem' : 'Sửa' }}</span>
-                    <UButton v-if="n.vai !== 'owner'" label="Bỏ" color="neutral" variant="ghost" size="xs"
+                    <span class="text-[var(--gtdd-chu-phu)]">{{ n.vai === 'owner' ? chu('bcn.chu_kho') : n.vai === 'reader' ? chu('bcn.xem') : chu('bcn.sua') }}</span>
+                    <UButton v-if="n.vai !== 'owner'" :label="chu('bcn.bo')" color="neutral" variant="ghost" size="xs"
                              :loading="boChiaSe.dang.value" @click="boChiaSe.chay(n.email)" />
                   </li>
                 </ul>
                 <form class="flex gap-2" @submit.prevent="emailGo.trim() && themChiaSe.chay()">
-                  <UInput v-model="emailGo" type="email" placeholder="Gmail của người cần xem" class="flex-1" aria-label="Gmail cần chia sẻ" />
-                  <UButton type="submit" label="Chia sẻ" color="primary" :loading="themChiaSe.dang.value" :disabled="!emailGo.trim()" />
+                  <UInput v-model="emailGo" type="email" :placeholder="chu('bcn.gmail_placeholder')" class="flex-1" :aria-label="chu('bcn.gmail_aria')" />
+                  <UButton type="submit" :label="chu('bcn.chia_se')" color="primary" :loading="themChiaSe.dang.value" :disabled="!emailGo.trim()" />
                 </form>
               </template>
             </div>
@@ -252,13 +252,13 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
 
         <!-- cập nhật: nút chạy / đang chạy / vừa xong -->
         <div class="flex flex-wrap items-center gap-4">
-          <UButton label="▶ Cập nhật hôm nay" color="primary" :loading="capNhat.dang.value" :disabled="chiXem"
+          <UButton :label="chu('bcn.cap_nhat_hom_nay')" color="primary" :loading="capNhat.dang.value" :disabled="chiXem"
                    @click="capNhat.chay()" />
           <span class="text-sm text-[var(--gtdd-chu-phu)]">
-            <template v-if="tt.tom_tat">Lần cập nhật gần nhất: {{ tt.tom_tat.luc }} — máy {{ tt.tom_tat.may
+            <template v-if="tt.tom_tat">{{ chu('bcn.lan_gan_nhat', { luc: tt.tom_tat.luc, may: tt.tom_tat.may })
             }}<template v-if="tt.tom_tat.email"> ({{ tt.tom_tat.email }})</template>.</template>
-            <template v-else-if="!tt.loi_tom_tat">Chưa cập nhật lần nào.</template>
-            <template v-if="chiXem"> Bạn chỉ có quyền xem địa bàn này.</template>
+            <template v-else-if="!tt.loi_tom_tat">{{ chu('bcn.chua_cap_nhat_lan') }}</template>
+            <template v-if="chiXem">{{ chu('bcn.chi_xem') }}</template>
           </span>
         </div>
 
@@ -266,12 +266,12 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
         <HopThongBao v-if="tt.loi_tom_tat" muc="warning" :cau="tt.loi_tom_tat" />
         <div v-else-if="tt.tom_tat && (tt.tom_tat.bo_qua.length || tt.tom_tat.canh_bao.length || tt.tom_tat.khong_tinh_thu.length
           || tt.tom_tat.cong_thuc_loi.length)" class="flex flex-col gap-2">
-          <p v-if="tt.tom_tat.bo_qua.length" class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có thửa Bước 1 lẫn hồ sơ, giữ nguyên: {{ tt.tom_tat.bo_qua.join(', ') }}</p>
+          <p v-if="tt.tom_tat.bo_qua.length" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('bcn.giu_nguyen', { ds: tt.tom_tat.bo_qua.join(', ') }) }}</p>
           <UAlert v-for="(c, i) in tt.tom_tat.canh_bao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
           <UAlert v-if="tt.tom_tat.khong_tinh_thu.length" color="warning" variant="subtle"
-                  :description="`Không tính thử được công thức sau khi điền: ${tt.tom_tat.khong_tinh_thu.join('; ')}`" />
+                  :description="chu('bcn.khong_tinh_thu', { ds: tt.tom_tat.khong_tinh_thu.join('; ') })" />
           <UAlert v-if="tt.tom_tat.cong_thuc_loi.length" color="error" variant="subtle"
-                  :description="`Công thức lỗi sau khi điền: ${tt.tom_tat.cong_thuc_loi.join('; ')}`" />
+                  :description="chu('bcn.cong_thuc_loi', { ds: tt.tom_tat.cong_thuc_loi.join('; ') })" />
         </div>
 
         <HopThongBao v-if="loiBc" muc="error" :cau="loiBc" />
@@ -279,12 +279,12 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
           <!-- TỔNG HỢP -->
           <section class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
             <div class="flex flex-wrap items-end justify-between gap-3">
-              <h2 class="text-lg font-semibold">Tổng hợp tiến độ CSDL đất đai</h2>
+              <h2 class="text-lg font-semibold">{{ chu('bcn.tong_hop_tieu_de') }}</h2>
               <div class="flex items-center gap-2">
-                <UFormField label="Kỳ theo dõi" orientation="horizontal" class="items-center gap-2">
+                <UFormField :label="chu('bcn.ky_theo_doi')" orientation="horizontal" class="items-center gap-2">
                   <UInput v-model="kyGo" placeholder="05/11–30/11/2026" maxlength="80" size="sm" class="w-56" @keyup.enter="kyDoi && !chiXem && luuKy.chay()" />
                 </UFormField>
-                <UButton v-if="kyDoi" label="Lưu kỳ" color="neutral" variant="outline" size="sm" :loading="luuKy.dang.value" :disabled="chiXem"
+                <UButton v-if="kyDoi" :label="chu('bcn.luu_ky')" color="neutral" variant="outline" size="sm" :loading="luuKy.dang.value" :disabled="chiXem"
                          @click="luuKy.chay()" />
               </div>
             </div>
@@ -293,36 +293,36 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                 <thead>
                   <tr>
                     <th rowspan="3" class="w-10">STT</th>
-                    <th rowspan="3" class="trai">{{ tt.chu_thon === 'Thôn / TDP' ? 'Tên thôn / TDP' : `Tên ${tt.chu_thon === 'Thôn' ? 'thôn' : tt.chu_thon}` }}</th>
-                    <th rowspan="3">Phân khai<br>2026</th>
-                    <th rowspan="3">Phân khai<br>2027</th>
-                    <th rowspan="3">Tổng phân khai<br>2026–2027</th>
-                    <th colspan="6">Triển khai thực hiện — trong danh sách phân khai</th>
-                    <th rowspan="3">Còn phải làm</th>
-                    <th colspan="6">Chưa khớp danh sách phân khai</th>
+                    <th rowspan="3" class="trai">{{ tt.chu_thon === 'Thôn / TDP' ? chu('bcn.ten_thon_tdp') : chu('bcn.ten_thon', { thon: tt.chu_thon === 'Thôn' ? 'thôn' : tt.chu_thon }) }}</th>
+                    <th rowspan="3">{{ chu('bcn.phan_khai') }}<br>2026</th>
+                    <th rowspan="3">{{ chu('bcn.phan_khai') }}<br>2027</th>
+                    <th rowspan="3">{{ chu('bcn.tong_phan_khai') }}<br>2026–2027</th>
+                    <th colspan="6">{{ chu('bcn.trien_khai_trong') }}</th>
+                    <th rowspan="3">{{ chu('bcn.con_phai_lam') }}</th>
+                    <th colspan="6">{{ chu('bcn.chua_khop') }}</th>
                   </tr>
                   <tr>
                     <template v-for="k in 2" :key="k">
-                      <th colspan="2">Đã cấp GCN</th>
-                      <th colspan="2">Đơn đăng ký</th>
-                      <th colspan="2">Đã bàn giao VPĐK</th>
+                      <th colspan="2">{{ chu('bcn.da_cap_gcn') }}</th>
+                      <th colspan="2">{{ chu('bcn.don_dk') }}</th>
+                      <th colspan="2">{{ chu('bcn.da_ban_giao_vpdk') }}</th>
                     </template>
                   </tr>
                   <tr>
                     <template v-for="k in 2" :key="k">
-                      <th>Thu thập<br>(GCN, CCCD)</th>
-                      <th>Hoàn thiện<br>(Biểu 01)</th>
-                      <th>Thu thập<br>đơn đăng ký</th>
-                      <th>Hoàn thiện<br>đơn đăng ký</th>
-                      <th>Đã cấp GCN</th>
-                      <th>Đơn đăng ký</th>
+                      <th>{{ chu('bcn.thu_thap_gcn') }}<br>{{ chu('bcn.gcn_cccd') }}</th>
+                      <th>{{ chu('bcn.hoan_thien') }}<br>{{ chu('bcn.bieu_01') }}</th>
+                      <th>{{ chu('bcn.thu_thap_don') }}<br>{{ chu('bcn.don_dk_nho') }}</th>
+                      <th>{{ chu('bcn.hoan_thien_don') }}<br>{{ chu('bcn.don_dk_nho') }}</th>
+                      <th>{{ chu('bcn.da_cap_gcn') }}</th>
+                      <th>{{ chu('bcn.don_dk') }}</th>
                     </template>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="r in bc.tong_hop" :key="r.thon" :class="{ chon: r.thon === thonChon }" class="bam" @click="thonChon = r.thon ?? ''">
                     <td class="giua">{{ r.stt }}</td>
-                    <td class="trai">{{ r.thon }}<span v-if="dangSua(r.thon ?? '')" title="Có số nhập tay chưa lưu"> •</span></td>
+                    <td class="trai">{{ r.thon }}<span v-if="dangSua(r.thon ?? '')" :title="chu('bcn.co_so_chua_luu')"> •</span></td>
                     <td>{{ so(r.phan_khai_2026) }}</td>
                     <td>{{ so(r.phan_khai_2027) }}</td>
                     <td>{{ so(r.tong_phan_khai) }}</td>
@@ -339,7 +339,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                 <tfoot>
                   <tr>
                     <td></td>
-                    <td class="trai">TỔNG CỘNG</td>
+                    <td class="trai">{{ chu('bcn.tong_cong') }}</td>
                     <td>{{ so(bc.tong_cong.phan_khai_2026) }}</td>
                     <td>{{ so(bc.tong_cong.phan_khai_2027) }}</td>
                     <td>{{ so(bc.tong_cong.tong_phan_khai) }}</td>
@@ -355,28 +355,28 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                 </tfoot>
               </table>
             </div>
-            <p v-if="bc.chua_cap_nhat" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Chưa có số liệu — bấm **▶ Cập nhật hôm nay**." /></p>
+            <p v-if="bc.chua_cap_nhat" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="chu('bcn.chua_so_lieu')" /></p>
             <p v-if="bc.ghi_chu" class="text-sm text-[var(--gtdd-chu-phu)]">{{ bc.ghi_chu }}</p>
           </section>
 
           <!-- một thôn -->
           <section v-if="thon && form" class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
             <div class="flex flex-wrap items-center gap-2">
-              <h2 class="mr-2 text-lg font-semibold">Theo dõi tiến độ</h2>
+              <h2 class="mr-2 text-lg font-semibold">{{ chu('bcn.theo_doi_tien_do') }}</h2>
               <UButton v-for="t in bc.thon" :key="t.thon" :label="dangSua(t.thon) ? `${t.thon} •` : t.thon" size="sm" color="neutral"
                        :variant="t.thon === thonChon ? 'solid' : 'outline'" class="rounded-full" @click="thonChon = t.thon" />
             </div>
             <div class="flex flex-wrap items-end gap-4">
-              <UFormField label="Phân khai 2026 (nếu chia theo năm)" :error="saiO(form.pk26)">
-                <UInput v-model="form.pk26" inputmode="numeric" size="sm" class="w-32" aria-label="Phân khai 2026" />
+              <UFormField :label="chu('bcn.phan_khai_2026_nam')" :error="saiO(form.pk26)">
+                <UInput v-model="form.pk26" inputmode="numeric" size="sm" class="w-32" :aria-label="chu('bcn.phan_khai_2026')" />
               </UFormField>
-              <UFormField label="Phân khai 2027 (nếu chia theo năm)" :error="saiO(form.pk27)">
-                <UInput v-model="form.pk27" inputmode="numeric" size="sm" class="w-32" aria-label="Phân khai 2027" />
+              <UFormField :label="chu('bcn.phan_khai_2027_nam')" :error="saiO(form.pk27)">
+                <UInput v-model="form.pk27" inputmode="numeric" size="sm" class="w-32" :aria-label="chu('bcn.phan_khai_2027')" />
               </UFormField>
               <div class="flex items-center gap-2 pb-px">
-                <UButton label="💾 Lưu số nhập tay" color="primary" size="sm" :loading="luu.dang.value"
+                <UButton :label="chu('bcn.luu_so')" color="primary" size="sm" :loading="luu.dang.value"
                          :disabled="!dangSua(thon.thon) || saiForm(form) || chiXem" @click="luu.chay()" />
-                <UButton v-if="dangSua(thon.thon)" label="Hoàn tác" color="neutral" variant="ghost" size="sm" @click="hoanTac" />
+                <UButton v-if="dangSua(thon.thon)" :label="chu('bcn.hoan_tac')" color="neutral" variant="ghost" size="sm" @click="hoanTac" />
               </div>
             </div>
             <div class="bcn-khung">
@@ -384,24 +384,24 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                 <thead>
                   <tr>
                     <th rowspan="3" class="w-10">STT</th>
-                    <th rowspan="3" class="trai">Loại đất</th>
-                    <th rowspan="3">Tổng phải làm</th>
-                    <th colspan="6">Triển khai thực hiện</th>
-                    <th rowspan="3">Còn lại<br>phải làm</th>
-                    <th rowspan="3">Ngày thực hiện</th>
+                    <th rowspan="3" class="trai">{{ chu('bcn.loai_dat') }}</th>
+                    <th rowspan="3">{{ chu('bcn.tong_phai_lam') }}</th>
+                    <th colspan="6">{{ chu('bcn.trien_khai') }}</th>
+                    <th rowspan="3">{{ chu('bcn.con_lai') }}<br>{{ chu('bcn.phai_lam') }}</th>
+                    <th rowspan="3">{{ chu('bcn.ngay_thuc_hien') }}</th>
                   </tr>
                   <tr>
-                    <th colspan="2">Đã cấp GCN</th>
-                    <th colspan="2">Đơn đăng ký</th>
-                    <th colspan="2">Đã bàn giao VPĐK <span class="font-normal">(tự đếm / nhập tay)</span></th>
+                    <th colspan="2">{{ chu('bcn.da_cap_gcn') }}</th>
+                    <th colspan="2">{{ chu('bcn.don_dk') }}</th>
+                    <th colspan="2">{{ chu('bcn.da_ban_giao_vpdk') }} <span class="font-normal">{{ chu('bcn.tu_dem_nhap_tay') }}</span></th>
                   </tr>
                   <tr>
-                    <th>Thu thập<br>(GCN, CCCD)</th>
-                    <th>Hoàn thiện<br>(Biểu 01)</th>
-                    <th>Thu thập<br>đơn đăng ký</th>
-                    <th>Hoàn thiện<br>đơn đăng ký</th>
-                    <th>Đã cấp GCN</th>
-                    <th>Đơn đăng ký</th>
+                    <th>{{ chu('bcn.thu_thap_gcn') }}<br>{{ chu('bcn.gcn_cccd') }}</th>
+                    <th>{{ chu('bcn.hoan_thien') }}<br>{{ chu('bcn.bieu_01') }}</th>
+                    <th>{{ chu('bcn.thu_thap_don') }}<br>{{ chu('bcn.don_dk_nho') }}</th>
+                    <th>{{ chu('bcn.hoan_thien_don') }}<br>{{ chu('bcn.don_dk_nho') }}</th>
+                    <th>{{ chu('bcn.da_cap_gcn') }}</th>
+                    <th>{{ chu('bcn.don_dk') }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -416,8 +416,8 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                     <td v-for="j in [0, 1] as const" :key="j" class="o-nhap">
                       <!-- 14/11/2026: ô tự đếm từ sổ bàn giao để trống, số tự đếm là chữ mờ; gõ số = số tay (thắng), xóa = về tự đếm -->
                       <UInput v-model="form.giao[d.ma][j]" inputmode="numeric" size="xs" class="w-20" :color="saiO(form.giao[d.ma][j]) ? 'error' : undefined"
-                              :placeholder="d.giao_tu?.[j] ? so(j ? d.giao_don : d.giao_gcn) : ''" :title="d.giao_tu?.[j] ? CHU_TU_DEM : undefined"
-                              :aria-label="`${d.nhan} — bàn giao VPĐK: ${j ? 'đơn đăng ký' : 'đã cấp GCN'}`" :ui="{ base: 'text-right' }" />
+                              :placeholder="d.giao_tu?.[j] ? so(j ? d.giao_don : d.giao_gcn) : ''" :title="d.giao_tu?.[j] ? chu('bcn.tu_dem') : undefined"
+                              :aria-label="chu('bcn.aria_ban_giao', { nhan: d.nhan, loai: j ? chu('bcn.don_dk_nho') : chu('bcn.da_cap_gcn_nho') })" :ui="{ base: 'text-right' }" />
                     </td>
                     <td>{{ so(conLai(d, form)) }}</td>
                     <td class="giua">{{ d.ngay }}</td>
@@ -426,7 +426,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                 <tfoot>
                   <tr>
                     <td></td>
-                    <td class="trai">TỔNG CỘNG</td>
+                    <td class="trai">{{ chu('bcn.tong_cong') }}</td>
                     <td>{{ so(thon.tong.tong) }}</td>
                     <td>{{ so(thon.tong.thu_gcn) }}</td>
                     <td>{{ so(thon.tong.hoan_gcn) }}</td>
@@ -441,7 +441,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
               </table>
             </div>
             <p class="text-sm text-[var(--gtdd-chu-phu)]">
-              Dòng <em>Chưa khớp danh sách phân khai</em> không tính vào Còn lại phải làm (lý do xem bảng Lưu ý bên dưới). Ô trống = chưa nhập.
+              {{ chu('bcn.ghi_chu_ngoai_dau') }}<em>{{ chu('bcn.chua_khop') }}</em>{{ chu('bcn.ghi_chu_ngoai_cuoi') }}
             </p>
           </section>
 
@@ -452,10 +452,10 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
             <BangTinh :cot="b.cot" :dong="b.dong" />
           </section>
         </template>
-        <KhungCho v-else :dong="6" cau="Đang đọc báo cáo…" />
+        <KhungCho v-else :dong="6" :cau="chu('bcn.dang_doc_bao_cao')" />
       </template>
     </template>
-    <KhungCho v-else :dong="6" cau="Đang đọc báo cáo ngày…" />
+    <KhungCho v-else :dong="6" :cau="chu('bcn.dang_doc_bao_cao_ngay')" />
   </div>
 </template>
 
