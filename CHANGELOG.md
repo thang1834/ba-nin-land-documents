@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 37 (#1046, 26/12/2026): trang
+  Đổi tên theo mã GCN qua máy thợ
+  (`DoiTenTrungTam.vue` + helper dùng chung
+  `doi_ten/sua.ts`) sang 99 khóa `dtt.*`
+  vi/en mới (giới thiệu, ô thư mục/máy thợ,
+  công tắc/số luồng/Đọc mã/Dừng/Đọc lại,
+  bảng kế hoạch + cột/aria, hộp xác nhận
+  đổi tên, nhật ký đọc/đổi tên, thông báo,
+  phím tắt ô mã), tiếng Việt nguyên văn.
+  Tên máy/thư mục/file, khóa dữ liệu nhật ký,
+  câu máy chủ giữ nguyên.
 - i18n đợt 36 (#1046, 26/12/2026): mục
   Bộ bản đồ trang Quản trị
   (`MucBoBanDo.vue` + nhãn nút Đọc ở
