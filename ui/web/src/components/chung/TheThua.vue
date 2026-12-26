@@ -314,7 +314,7 @@ async function chuyenHangLoat() {
           </template>
           <template v-else>
             <div class="tt-khoi">{{ chuNN('tt.ban_do_bo', { bo: '' }) }}<b v-if="banVe.khongCo" class="kc">{{ banVe.ghep }}</b><template v-else>{{ banVe.ghep }}
-              <b v-if="(banVe.soKhac ?? 0) > 0" class="sk">{{ chuNN('tt.khac_so', { so: banVe.soKhac }) }}</b><template v-else>{{ chuNN('tt.giong_nhau') }}</template></template></div>
+              <b v-if="(banVe.soKhac ?? 0) > 0" class="sk">{{ chuNN('tt.khac_so', { so: banVe.soKhac ?? 0 }) }}</b><template v-else>{{ chuNN('tt.giong_nhau') }}</template></template></div>
             <table class="tt-2c">
               <tr><th /><th :style="{ color: banVe.phu!.mau }">{{ banVe.phu!.ten }}</th><th>{{ banVe.chinh!.ten }}</th></tr>
               <tr v-for="h in banVe.hang" :key="h.n">
