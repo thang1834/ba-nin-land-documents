@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 35 (#1046, 26/12/2026): khung
+  Bước 1 trang Chạy bước Excel
+  (`Buoc1TrungTam.vue`) sang 72 khóa
+  `b1tt.*` vi/en mới (ô tổ dân phố/tổ mới,
+  ba chế độ + gợi ý, file đầu vào/tải lên/
+  thay file trùng tên, danh sách đã làm,
+  lọc theo chủ, nhãn trạng thái, nút Chạy/
+  mở/chia sẻ danh sách phân loại, bảng kết
+  quả, khối Nhật ký), tiếng Việt nguyên
+  văn. Tên tổ/file, câu máy chủ + gợi ý
+  dùng chung (`HELP_TDP`…) giữ nguyên.
 - Tên tiếng Anh đợt 135 (#1045, 26/12/2026):
   định danh nội bộ `trung_tam/muc_luc_drive.py`
   sang tiếng Anh (alias `LEDGER`/
