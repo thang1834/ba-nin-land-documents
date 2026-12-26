@@ -27,6 +27,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   máy chủ, sắp xếp/chữ thường tiếng Việt và định dạng dd/mm/yyyy
   tự ghép (Nhật ký Quản trị) giữ nguyên. #1046 giữ mở.
 
+- Token đợt 55 (#1049, 27/12/2026): màu biểu đồ Nuxt UI —
+  `--ui-chart-2…6` lấy `blue/violet/amber/rose/cyan` bậc 500
+  (sáng) và 400 (tối) kèm fallback oklch cứng, ánh xạ 10 bậc đó
+  `@theme` sang token `--gtdd-xanh-duong-*`/`--gtdd-tim-*`/
+  `--gtdd-ho-phach-*`/`--gtdd-hong-*`/`--gtdd-luc-lam-*` (giá trị
+  chép nguyên mặc định Tailwind 4), giữ nguyên tên lớp, không
+  đổi giao diện/API; bảng màu Tailwind còn lại chưa nơi nào dùng
+  nên giữ nguyên. Test `ui-token` khoá ánh xạ + kiểm kê lớp màu
+  toàn src. #1049 giữ mở.
 - I18n đợt 60 (#1046, 27/12/2026): thẻ thửa bản đồ còn sót (tiêu đề
   Bước 1, tên cột Tên chủ/Ghi chú trong gợi ý quy chủ) và placeholder
   ví dụ Quản trị địa bàn (thôn cũ, tên tỉnh, tên xã/phường) sang 6
