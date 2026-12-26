@@ -27,6 +27,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `--gtdd-ti-le-ky`/`--gtdd-net-bieu-tuong` đúng
   giá trị cũ. Canvas/SVG thuộc tính giữ nguyên.
   Không đổi hình/API.
+- Tên tiếng Anh đợt 130 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/nhat_ky_xem.py`
+  sang tiếng Anh (alias `MODELS`/`REVIEW`, hàm
+  nội bộ `_review_columns`/`_flatten`/
+  `_summary`/`_history_by_turn`/`_excel_rows`/
+  `_cell`, biến nội bộ…). Tên file, hàm/hằng
+  công khai router/test gọi trực tiếp, khóa
+  dict/JSON và hành vi giữ nguyên.
 - Token đợt 31 (#1049, 26/12/2026): toàn bộ
   `font-weight` số còn lại (50 lượt, 16 file)
   sang thang `--gtdd-dam-400/500/600/700` đúng
