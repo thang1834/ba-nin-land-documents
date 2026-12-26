@@ -1723,7 +1723,7 @@ describe('phần lưới fr + chiều cao dòng theo token (#1049 đợt 33)', (
     expect(sach).not.toMatch(/[0-9](?:\.[0-9]+)?fr/)
     expect(sach).not.toMatch(/line-height:\s*1\.\d/)
     const choDung: Record<string, number> = {
-      'phan-1': 15, // 20 − 15 lượt lưới đợt 40 + 6 định nghĩa token lưới + 4 token lưới đợt 48 'phan-1-4': 2, 'phan-2': 1, 'phan-2-8': 1,
+      'phan-1': 32, // 15 tới đợt 48 + 17 token lưới cột/hàng đợt 56 'phan-1-4': 2, 'phan-2': 1, 'phan-2-8': 1,
       'phan-3': 1, 'phan-5': 1,
       'dong-1-15': 1, 'dong-1-2': 11, 'dong-1-3': 3, 'dong-1-35': 5,
       'dong-1-4': 1, 'dong-1-5': 2, 'dong-1-6': 1, 'dong-1-7': 1, // +1 @theme đợt 52
@@ -2835,5 +2835,74 @@ describe('màu biểu đồ Nuxt UI qua token (#1049 đợt 55)', () => {
     // 400/500 là màu biểu đồ nội bộ Nuxt UI (--ui-chart-2…6) nên
     // ánh xạ @theme ở trên là đủ.
     expect([...dung].sort()).toEqual([])
+  })
+})
+
+// Thang lưới + phông mặc định còn lại (#1049 đợt 56): cột
+// grid-cols-7/8/9/11/12/none/subgrid và hàng
+// grid-rows-1…12/none/subgrid qua token --gtdd-luoi-*/--gtdd-hang-luoi-*,
+// phông mặc định preflight trỏ thẳng token phông sans/mono đợt 49/50.
+describe('thang lưới + phông mặc định qua token (#1049 đợt 56)', () => {
+  it('token lưới khai đúng mẫu cũ, @theme ánh xạ đủ', () => {
+    for (const so of [7, 8, 9, 11, 12]) {
+      const ten = `--gtdd-luoi-${so}`
+      expect(mainCss, ten).toContain(
+        `${ten}: repeat(${so}, minmax(0, var(--gtdd-phan-1)));`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(
+        `--grid-template-columns-${so}: var(${ten});`)
+    }
+    expect(mainCss).toContain('--gtdd-luoi-khong: none;')
+    expect(mainCss).toContain('--gtdd-luoi-con: subgrid;')
+    expect(mainCss).toContain(
+      '--grid-template-columns-none: var(--gtdd-luoi-khong);')
+    expect(mainCss).toContain(
+      '--grid-template-columns-subgrid: var(--gtdd-luoi-con);')
+    expect(mainCss).toContain(
+      '--grid-template-rows-none: var(--gtdd-luoi-khong);')
+    expect(mainCss).toContain(
+      '--grid-template-rows-subgrid: var(--gtdd-luoi-con);')
+    for (let so = 1; so <= 12; so++) {
+      const ten = `--gtdd-hang-luoi-${so}`
+      const giaTri = so === 1
+        ? 'minmax(0, var(--gtdd-phan-1))'
+        : `repeat(${so}, minmax(0, var(--gtdd-phan-1)))`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(
+        `--grid-template-rows-${so}: var(${ten});`)
+    }
+    expect(mainCss).toContain(
+      '--default-font-family: var(--gtdd-phong-sans-mac-dinh);')
+    expect(mainCss).toContain(
+      '--default-mono-font-family: var(--gtdd-phong-mono-mac-dinh);')
+  })
+
+  it('toàn src chỉ dùng lưới cột thuộc thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])grid-(?:cols|rows)-(?:[0-9]+|none|subgrid)(?![\w-])/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chỉ dùng grid-cols-1…6/10 (đợt 48); cột
+    // 7/8/9/11/12/none/subgrid và toàn bộ grid-rows-* là thang
+    // hoàn thiện ở đợt 56, chưa nơi nào dùng.
+    expect([...dung].sort()).toEqual([
+      'grid-cols-1', 'grid-cols-10', 'grid-cols-2', 'grid-cols-3',
+      'grid-cols-4', 'grid-cols-5', 'grid-cols-6',
+    ])
   })
 })

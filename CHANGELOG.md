@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 56 (#1049, 27/12/2026): thang lưới + phông mặc định
+  còn lại — cột `grid-cols-7/8/9/11/12/none/subgrid` và hàng
+  `grid-rows-1…12/none/subgrid` ánh xạ `@theme` sang token
+  `--gtdd-luoi-*`/`--gtdd-hang-luoi-*` (mẫu `repeat(n, minmax(0,
+  1fr))` chép nguyên mặc định Tailwind 4), phông mặc định
+  preflight trỏ thẳng token phông sans/mono đợt 49/50, giữ nguyên
+  tên lớp, không đổi giao diện/API; `col-span`/`row-span`/
+  `flex-1`/`shrink-0` không có thang `@theme` nên giữ nguyên. Test
+  `ui-token` khoá ánh xạ + kiểm kê lưới toàn src. #1049 giữ mở.
 - Token đợt 55 (#1049, 27/12/2026): màu biểu đồ Nuxt UI —
   `--ui-chart-2…6` lấy `blue/violet/amber/rose/cyan` bậc 500
   (sáng) và 400 (tối) kèm fallback oklch cứng, ánh xạ 10 bậc đó
