@@ -589,7 +589,7 @@ describe('khe chủ đề toast/tooltip theo token (#1049 đợt 9)', () => {
 // Lát tiếp #1049 đợt 10 (25/12/2026): kích thước arbitrary còn lại của KhungCho.vue
 // (ô lọc co giãn min-w-[12rem], khung chia hai khối h-[60vh] min-h-[320px]) sang token
 // --gtdd-khung-cho-* đúng giá trị cũ, một giá trị cho cả hai chế độ; tỉ lệ cột
-// md:grid-cols-[2fr_3fr] là tỉ lệ bố cục, không phải kích thước, giữ nguyên.
+// md:grid-cols-[2fr_3fr] là tỉ lệ bố cục, không phải kích thước (đợt 33 sang token --gtdd-phan-*).
 describe('khung chờ theo token kích thước (#1049 đợt 10)', () => {
   const khungCho = doc('src', 'components', 'chung', 'KhungCho.vue')
 
@@ -611,7 +611,7 @@ describe('khung chờ theo token kích thước (#1049 đợt 10)', () => {
       'min-w-[var(--gtdd-khung-cho-loc-rong-toi-thieu)]',
       'h-[var(--gtdd-khung-cho-chia-cao)]',
       'min-h-[var(--gtdd-khung-cho-chia-cao-toi-thieu)]',
-      'md:grid-cols-[2fr_3fr]',
+      'md:grid-cols-[var(--gtdd-phan-2)_var(--gtdd-phan-3)]',
     ]) expect(khungCho).toContain(lop)
   })
 })
@@ -1670,6 +1670,49 @@ describe('góc/tỉ lệ/nét + hex in bản đồ theo token (#1049 đợt 32)'
     const choDung: Record<string, number> = {
       'goc-90': 2, 'ti-le-anh': 1, 'ti-le-ky': 1, 'net-bieu-tuong': 4,
       'nen-giay': 8, 'den': 6,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+describe('phần lưới fr + chiều cao dòng theo token (#1049 đợt 33)', () => {
+  it('token đợt 33 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-phan-1': '1fr', '--gtdd-phan-1-4': '1.4fr',
+      '--gtdd-phan-2': '2fr', '--gtdd-phan-2-8': '2.8fr',
+      '--gtdd-phan-3': '3fr', '--gtdd-phan-5': '5fr',
+      '--gtdd-dong-1-15': '1.15', '--gtdd-dong-1-2': '1.2',
+      '--gtdd-dong-1-3': '1.3', '--gtdd-dong-1-35': '1.35',
+      '--gtdd-dong-1-4': '1.4', '--gtdd-dong-1-5': '1.5',
+      '--gtdd-dong-1-6': '1.6', '--gtdd-dong-1-7': '1.7',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn fr/line-height không đơn vị literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    // fr tính từ dữ liệu (${w}fr ở FormDong) không có chữ số đứng trước, giữ nguyên.
+    expect(sach).not.toMatch(/[0-9](?:\.[0-9]+)?fr/)
+    expect(sach).not.toMatch(/line-height:\s*1\.\d/)
+    const choDung: Record<string, number> = {
+      'phan-1': 20, 'phan-1-4': 2, 'phan-2': 1, 'phan-2-8': 1,
+      'phan-3': 1, 'phan-5': 1,
+      'dong-1-15': 1, 'dong-1-2': 10, 'dong-1-3': 2, 'dong-1-35': 2,
+      'dong-1-4': 1, 'dong-1-5': 1, 'dong-1-6': 1, 'dong-1-7': 1,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`

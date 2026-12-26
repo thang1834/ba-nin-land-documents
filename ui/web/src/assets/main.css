@@ -387,6 +387,25 @@
   --gtdd-ti-le-anh: 3 / 4;
   --gtdd-ti-le-ky: 3 / 1;
   --gtdd-net-bieu-tuong: 2;
+  /* Phần lưới fr + chiều cao dòng không đơn vị (#1049 đợt 33): toàn bộ
+     fr còn lại (CSS, arbitrary Tailwind, chuỗi lưới động FormDong) sang
+     thang --gtdd-phan-* và line-height không đơn vị sang thang
+     --gtdd-dong-* — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     fr tính từ dữ liệu (${w}fr ở FormDong) giữ nguyên. */
+  --gtdd-phan-1: 1fr;
+  --gtdd-phan-1-4: 1.4fr;
+  --gtdd-phan-2: 2fr;
+  --gtdd-phan-2-8: 2.8fr;
+  --gtdd-phan-3: 3fr;
+  --gtdd-phan-5: 5fr;
+  --gtdd-dong-1-15: 1.15;
+  --gtdd-dong-1-2: 1.2;
+  --gtdd-dong-1-3: 1.3;
+  --gtdd-dong-1-35: 1.35;
+  --gtdd-dong-1-4: 1.4;
+  --gtdd-dong-1-5: 1.5;
+  --gtdd-dong-1-6: 1.6;
+  --gtdd-dong-1-7: 1.7;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
@@ -666,10 +685,10 @@ html, body {
 }
 
 /* Ô số (st.metric 26 px) */
-.gtdd-so-lieu { font-size: var(--gtdd-co-chu-26); line-height: 1.2; font-weight: var(--gtdd-dam-500); }
+.gtdd-so-lieu { font-size: var(--gtdd-co-chu-26); line-height: var(--gtdd-dong-1-2); font-weight: var(--gtdd-dam-500); }
 
 /* Khung log: nền tối như logview.py; màu theo logview.classify */
-.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: var(--gtdd-co-chu-12-5); line-height: 1.5;
+.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: var(--gtdd-co-chu-12-5); line-height: var(--gtdd-dong-1-5);
   border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-12); overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .gtdd-log .err { color: var(--gtdd-log-loi); }
 .gtdd-log .warn { color: var(--gtdd-log-canh); }

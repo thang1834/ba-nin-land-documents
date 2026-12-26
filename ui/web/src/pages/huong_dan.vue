@@ -208,7 +208,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
     <UTabs v-model="tab" :items="TABS" variant="link" :unmount-on-hide="false" class="w-full" :ui="{ trigger: 'max-sm:px-1.5' }">
       <!-- ===================== Hướng dẫn chi tiết -->
       <template #huong_dan>
-        <div class="grid w-full max-w-6xl grid-cols-1 gap-x-5 gap-y-3 pt-3 lg:grid-cols-[var(--gtdd-khoang-240)_minmax(0,1fr)]">
+        <div class="grid w-full max-w-6xl grid-cols-1 gap-x-5 gap-y-3 pt-3 lg:grid-cols-[var(--gtdd-khoang-240)_minmax(0,var(--gtdd-phan-1))]">
           <nav ref="navMucRef" class="gtdd-nav" :aria-label="chu('hd.muc_luc_aria')">
             <div class="gtdd-nav__ten">{{ chu('hd.muc_luc') }}</div>
             <UButton :label="chu('hd.toan_bo')" v-bind="kieuMuc(chon === TOAN_BO)" @click="chon = TOAN_BO" />
@@ -231,7 +231,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
       <!-- ===================== Hỏi đáp -->
       <template #hoi_dap>
         <!-- thứ tự trong mã = thứ tự trên màn hẹp (ô tìm → nhóm → câu hỏi); từ `lg` nhóm sang cột trái -->
-        <div class="grid w-full max-w-6xl grid-cols-1 gap-x-5 gap-y-3 pt-3 lg:grid-cols-[var(--gtdd-khoang-240)_minmax(0,1fr)]">
+        <div class="grid w-full max-w-6xl grid-cols-1 gap-x-5 gap-y-3 pt-3 lg:grid-cols-[var(--gtdd-khoang-240)_minmax(0,var(--gtdd-phan-1))]">
           <div class="flex min-w-0 flex-wrap items-center gap-2 lg:col-start-2 lg:row-start-1">
             <UInput ref="oTim" v-model="tim" size="xl" :icon="bieuTuong('search')" :placeholder="chu('hd.tim_placeholder')"
                     :aria-label="chu('hd.tim_cau_hoi')" autocomplete="off" class="min-w-0 flex-1 basis-72" :ui="{ base: 'rounded-full' }"
@@ -330,12 +330,12 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 }
 
 /* Chữ hướng dẫn / câu trả lời: thoáng dòng hơn mặc định của SafeMarkdown; bảng không bóp cột đầu còn một chữ mỗi dòng */
-.gtdd-doc :deep(.gtdd-markdown) { line-height: 1.7; }
+.gtdd-doc :deep(.gtdd-markdown) { line-height: var(--gtdd-dong-1-7); }
 .gtdd-doc :deep(.gtdd-markdown > :first-child) { margin-top: 0; }
 .gtdd-doc :deep(p) { margin: var(--gtdd-khoang-0-7-em) 0; }
 .gtdd-doc :deep(li) { margin: var(--gtdd-khoang-0-35-em) 0; }
 .gtdd-doc :deep(ol > li::marker) { font-weight: var(--gtdd-dam-600); font-variant-numeric: tabular-nums; }
-.gtdd-doc :deep(h2) { font-size: var(--gtdd-co-chu-1-4-rem); line-height: 1.3; }
+.gtdd-doc :deep(h2) { font-size: var(--gtdd-co-chu-1-4-rem); line-height: var(--gtdd-dong-1-3); }
 .gtdd-doc :deep(h2:not(:first-child)) { margin-top: var(--gtdd-khoang-2-em); padding-top: var(--gtdd-khoang-1-4-em); border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); }
 .gtdd-doc :deep(th), .gtdd-doc :deep(td) { min-width: var(--gtdd-o-bang-huong-dan-rong-toi-thieu); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-10); }
 .gtdd-tra-loi { font-size: var(--gtdd-co-chu-15); }
