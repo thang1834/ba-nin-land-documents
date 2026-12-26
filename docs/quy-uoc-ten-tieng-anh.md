@@ -1486,6 +1486,23 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 133 (26/12/2026):
+   `trung_tam/theo_doi.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/`REVIEW`,
+   hằng nội bộ `KEY_BATCH`/`WRITE_LOCK_KEY`,
+   hàm nội bộ `_row_values`/`_compare_with_db`/
+   `_read_sorted`/`_apply_tab`, biến cục bộ
+   `tracker`). Tên file, hàm/hằng công khai
+   (`loi`/`cot_gia_tri`/`dong_tu_ban_ghi`/
+   `ra_dong`/`nhap_so`/`COT_GHI`/`cac_tab`/
+   `doc`/`kiem_thay_doi`/`gia_tri_sau`/
+   `ho_so_dia_ban`/`ho_so_theo_c`/`tim_ho_so`/
+   `gan_mo`/`tep_ho_so`/`dung_file`/
+   `khoa_ghi_so`/`ap_tu_file`/`doc_so`/`ap_so`
+   — router/test gọi trực tiếp), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_*theo_doi*.py`.
    Đợt 132 (26/12/2026):
    `trung_tam/buoc_1.py` — định danh nội bộ
    còn lại sang tiếng Anh (alias
