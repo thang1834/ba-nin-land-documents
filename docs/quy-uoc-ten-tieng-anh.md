@@ -1486,6 +1486,41 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 131 (26/12/2026):
+   `trung_tam/bao_mat.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/
+   `PoolTimeout`/`logger`, hằng nội bộ
+   `RATE_LIMITED_ROUTES`/`COUNT_SLOTS`/
+   `COUNT_WAIT_SECONDS`/`COUNT_LOCK_TIMEOUT`/
+   `CLEANUP_INTERVAL_SECONDS`/`_DB_NOW`/
+   `_COOKIE_ATTRS`/`COOKIE_CLEAR`/
+   `LOGOUT_ROUTE`, hàm nội bộ `_count_error`/
+   `_send_json`/`_too_large`/`_count_once`/
+   `_count`, thuộc tính `_blocked`/
+   `_large_bodies`/`_cleaned_at`/`_count_gate`,
+   tham số/biến `value`/`seconds`/`origin`/
+   `sep`/`rest`/`last`/`session`/`key`/`row`/
+   `cutoff`/`attempts`/`wait`/`table`/`path`/
+   `has_cookie`/`limit`/`clear_cookie`/
+   `length`/`held`/`claim_slot`/`read_bytes`/
+   `too_big`/`sent`/`no_slot`/`new_session`/
+   `message`/`kind`/`payload`…). Tên file,
+   lớp/hàm công khai `LopBaoMat`/`ip_that`/
+   `thu`/`don`/`cung_nguon`/`cookie_phien`/
+   `cookie_cua`, phương thức `_con_chan`/
+   `_nho_chan` (test gọi trực tiếp), hằng
+   công khai `TIN_PROXY`/`TRAN_THAN`/
+   `TRAN_KHONG_DANG_NHAP`/`SO_THAN_LON`/
+   `SO_LAN`/`CUA_SO_GIAY`/`TRAN_NHO_CHAN`
+   (test monkeypatch)/`SCRIPT_XEM_TRUOC`/
+   `CSP_WEB`/`CSP_IMAGE`/`PERMISSIONS_WEB`/
+   `COOP`/`CORP`/`KHOA_PHIEN_MOI`/
+   `HEADER_PHIEN_MOI`/`HEADER_PHIEN_CU`/
+   `TEN_COOKIE`, tham số kwarg `so_lan`/
+   `cua_so`, thuộc tính/kwarg cột CSDL
+   (`tuyen`/`ip`/`lan`/`luc`), khóa dict/JSON,
+   header và hành vi giữ nguyên; selector khớp
+   `test_*bao_mat*.py`.
    Đợt 130 (26/12/2026):
    `trung_tam/nhat_ky_xem.py` — định danh nội bộ
    sang tiếng Anh (alias `MODELS`/`REVIEW`, hàm
