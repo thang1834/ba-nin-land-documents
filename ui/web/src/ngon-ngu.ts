@@ -91,6 +91,8 @@
 // tên thương hiệu Word/PDF/Drive/Gmail và định dạng dd/mm/yyyy giữ nguyên hai ngôn ngữ, test kiểm kê chặn thuộc tính nhãn cứng mới).
 // lát định dạng số/ngày giờ theo ngôn ngữ (dinhDangSo/dinhDangNgayGio ở dưới: vi → vi-VN, en → en-US/en-GB;
 // số gửi máy chủ, sắp xếp/chữ thường tiếng Việt và định dạng dd/mm/yyyy tự ghép giữ nguyên).
+// lát nhãn máy chủ Báo cáo ngày (khóa bcn.dong_*/bcn.bang_phu_*/bcn.ghi_chu_*/bcn.ly_do_*, bao-cao-ngay.ts;
+// nhãn dòng loại đất, tên bảng phụ và câu ghi chú phân khai máy chủ trả, số giữ nguyên cách ghi máy chủ, câu lạ giữ nguyên).
 // lát nhãn cột viết tắt còn cứng (khóa dcc.cot_sheet/nd.cot_pl/nd.cot_dien_tich/bbd.cot_file/qttb.cot_gmail/dtt.ma_pdf/tn.tripod_nhan/tn.loai_gcn/tn.loai_gt
 // + dùng lại bang.stt cho tiêu đề STT lưới/báo cáo; ID/GCN/GT là mã loại giữ nguyên, test kiểm kê chặn chữ template/nhãn cột cứng mới).
 import { ref } from 'vue'
@@ -2281,6 +2283,24 @@ const CHU_VI = {
   'bcn.da_cap_gcn_nho': 'đã cấp GCN',
   'bcn.dang_doc_bao_cao': 'Đang đọc báo cáo…',
   'bcn.dang_doc_bao_cao_ngay': 'Đang đọc báo cáo ngày…',
+  'bcn.dong_o_co': 'Đất ở có chủ',
+  'bcn.dong_o_khong': 'Đất ở không chủ',
+  'bcn.dong_nn_co': 'Đất NN có chủ',
+  'bcn.dong_nn_khong': 'Đất NN không chủ',
+  'bcn.dong_khac_co': 'Đất khác có chủ',
+  'bcn.dong_khac_khong': 'Đất khác không có chủ',
+  'bcn.bang_phu_thon_cu': 'Tờ bản đồ thôn cũ',
+  'bcn.bang_phu_quy_doi': 'Quy đổi tờ bản đồ',
+  'bcn.bang_phu_luu_y': 'Lưu ý',
+  'bcn.ghi_chu_dau': 'Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo thôn dựa trên tờ bản đồ của thôn (Phân khai 2026 / 2027 nhập tay nếu chia theo năm, không cộng vào tổng). Danh sách có {n} thửa',
+  'bcn.ghi_chu_chung': '{a} thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó nên cộng các thôn ra {b} — dòng TỔNG CỘNG ghi số thửa không trùng: {c}',
+  'bcn.ghi_chu_chua_gan': '{n} thửa ở tờ chưa gán thôn chưa tính cho thôn nào',
+  'bcn.ghi_chu_ngoai': '{n} thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai — không có nghĩa là nằm ngoài phân khai{them}. Các thửa này tính riêng ở khối Chưa khớp danh sách phân khai, không tính vào Còn phải làm (chi tiết ở sheet LƯU Ý).',
+  'bcn.ghi_chu_ly_do_so': '{n} thửa {ly_do}',
+  'bcn.ly_do_thieu': 'chưa có tờ / thửa bản đồ địa chính',
+  'bcn.ly_do_lech_thua': 'có số thửa không có trên tờ đó của danh sách',
+  'bcn.ly_do_lech_to': 'ở tờ không có trong danh sách',
+  'bcn.ly_do_thon_khac': 'trùng thửa của danh sách nhưng ở tờ của thôn khác (có thể là số tờ xã cũ)',
   'ndt.muc_cua_ban': 'Đơn của bạn · theo ngày',
   'ndt.cau_cua_ban': 'Chỉ hiện đơn do bạn lưu (kể cả đơn điện thoại bạn ghép gửi). Quản trị viên xem được đơn của mọi người.',
   'ndt.moi_nguoi': 'Mọi người',
@@ -5325,6 +5345,24 @@ const CHU_EN: Record<KhoaChu, string> = {
   'bcn.da_cap_gcn_nho': 'certificates issued',
   'bcn.dang_doc_bao_cao': 'Reading the report…',
   'bcn.dang_doc_bao_cao_ngay': 'Reading the daily report…',
+  'bcn.dong_o_co': 'Residential land with an owner',
+  'bcn.dong_o_khong': 'Residential land without an owner',
+  'bcn.dong_nn_co': 'Agricultural land with an owner',
+  'bcn.dong_nn_khong': 'Agricultural land without an owner',
+  'bcn.dong_khac_co': 'Other land with an owner',
+  'bcn.dong_khac_khong': 'Other land without an owner',
+  'bcn.bang_phu_thon_cu': 'Old village map sheets',
+  'bcn.bang_phu_quy_doi': 'Map sheet conversion',
+  'bcn.bang_phu_luu_y': 'Notes',
+  'bcn.ghi_chu_dau': 'The 2026-2027 total allocation is the number of parcels in the Step 1 classification list split by village based on each village\'s map sheets (the hand-entered 2026 / 2027 allocation, if split by year, does not count toward the total). The list has {n} parcels',
+  'bcn.ghi_chu_chung': '{a} parcels on sheets shared by several villages count for every village with that sheet, so the villages add up to {b} — the TOTAL row shows the number of distinct parcels: {c}',
+  'bcn.ghi_chu_chua_gan': '{n} parcels on sheets not assigned to any village count for no village',
+  'bcn.ghi_chu_ngoai': '{n} parcels in collected records do not match the allocation list yet — that does not mean they are outside the allocation{them}. These parcels are counted separately in the Not matched to the allocation list block and do not count toward Remaining to do (see the Notes sheet for details).',
+  'bcn.ghi_chu_ly_do_so': '{n} parcels {ly_do}',
+  'bcn.ly_do_thieu': 'with no cadastral map sheet / parcel number yet',
+  'bcn.ly_do_lech_thua': 'whose parcel number is not on that sheet of the list',
+  'bcn.ly_do_lech_to': 'on a sheet that is not in the list',
+  'bcn.ly_do_thon_khac': 'matching a parcel in the list but on a sheet of another village (possibly an old-commune sheet number)',
   'ndt.muc_cua_ban': 'Your forms · by day',
   'ndt.cau_cua_ban': 'Only forms you saved are shown (including phone batches you paired and sent). Administrators can see everyone’s forms.',
   'ndt.moi_nguoi': 'Everyone',
