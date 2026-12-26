@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Chặn ghi sheet Mỏ Thổ của Walter (26/12/2026):
+  gỡ Mỏ Thổ khỏi ánh xạ `DEFAULT_TDP_FILES`
+  (Python) và `TEP_TDP` (Rust) — đồng bộ tự động,
+  nút đẩy Drive và quy chủ không còn đường ghi
+  vào file Drive TDP Mỏ Thổ của anh nữa; dữ liệu
+  hệ thống ở CSDL + file riêng của hệ thống.
+  Test sheet-drive chuyển sang Ngân Xuân và khoá
+  Mỏ Thổ là chưa ánh xạ.
 - i18n đợt 48 (#1046, 26/12/2026): gom
   thân hộp Lưu lên máy chủ / Lưu vào hồ sơ /
   Bỏ đơn Nhập đơn (`pages/nhap_don.vue`) +

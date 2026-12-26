@@ -59,10 +59,10 @@ def _make_file(tmp_path, source_rows, detail_rows=None, catalog_values=CATALOG_V
 
 def test_valid_file_passes_with_correct_counts(tmp_path):
     p = _make_file(tmp_path, [_row(328, 1), _row(328, 2, owner=''), _row(329, 3)])
-    report = validate_sheet(p, tdp='Mỏ Thổ', expected_total=3, expected_per_sheet={'328': 2, '329': 1})
+    report = validate_sheet(p, tdp='Ngân Xuân', expected_total=3, expected_per_sheet={'328': 2, '329': 1})
     assert report['ok'] and report['loi'] == []
     assert report['thong_ke']['theo_to'] == {'328': 2, '329': 1}
-    assert report['thong_ke']['anh_xa_drive'] == 'TDP Mỏ Thổ'
+    assert report['thong_ke']['anh_xa_drive'] == 'TDP Ngân Xuân'
     assert [detail['loai'] for detail in report['canh_bao']] == ['chu_trong']     # chủ trống chỉ cảnh báo, giữ trống
     assert report['tom_tat'] == {'thua_nguon': 3, 'thua_chi_tiet': 3, 'so_loi_chan': 0, 'so_canh_bao': 1,
                                  'nhom_loi_chan': {}, 'ket_luan': 'dat'}
