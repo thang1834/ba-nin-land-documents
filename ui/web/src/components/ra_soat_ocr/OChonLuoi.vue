@@ -131,5 +131,5 @@ function bam() {
 .o-chon__ds li { padding: var(--gtdd-khoang-6) var(--gtdd-khoang-10);; border-radius: var(--gtdd-bo-goc-nho); cursor: pointer; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 .o-chon__ds.len { top: auto; bottom: calc(var(--gtdd-khoang-100-phan-tram) + var(--gtdd-khoang-4)); }
 .o-chon__ds li.to, .o-chon__ds li:hover { background: var(--gtdd-nen-phu); }   /* rê chuột chỉ tô bằng CSS: gợi ý "đang tô" chỉ đổi bằng phím */
-.o-chon__ds li.chon { font-weight: 500; }
+.o-chon__ds li.chon { font-weight: var(--gtdd-dam-500); }
 </style>

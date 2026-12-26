@@ -834,7 +834,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         + '<span class="o-mau" style="background:' + esc(mau) + '"></span><span class="ten">' + esc(ten) + '</span><span class="dem">' + n + ' thửa' + ghiChu + '</span></div>'
       d.innerHTML = '<div class="leaflet-bar"><a href="#" class="lop-nut" title="Lớp bản đồ (L)">' + SVG.lopBo + '</a></div>'
         + '<div class="lop-hop">'
-        + '<div style="font-weight:600;margin-bottom:var(--gtdd-khoang-2)">Bộ bản đồ</div>'
+        + '<div style="font-weight:var(--gtdd-dam-600);margin-bottom:var(--gtdd-khoang-2)">Bộ bản đồ</div>'
         + dong('chinh', BOI.chinh.ten, MAU_BO_CHINH, D ? D.chinh.features.length : 0, ' · bộ chính')
         + (BOI.phu ? dong('phu', BOI.phu.ten, BOI.phu.mau, D ? D.phu.features.length : 0, ' · chỉ viền')
           + '<label class="hang"><input type="checkbox" class="lop-nhanphu"> Số thửa của ' + esc(BOI.phu.ten) + '</label><hr>'

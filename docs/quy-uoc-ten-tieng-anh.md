@@ -1486,6 +1486,52 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 130 (26/12/2026):
+   `trung_tam/nhat_ky_xem.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/`REVIEW`, hàm
+   nội bộ `_review_columns`/`_flatten`/
+   `_summary`/`_history_by_turn`/`_excel_rows`/
+   `_cell`, biến `conditions`/`matching_turns`/
+   `users`/`devices`/`localities`/`order`/
+   `total`/`by_turn`/`emitted`/`cell_count`/
+   `record_id`/`own_key`/`cell_action`/
+   `action_name`/`has_cell`/`workbook`/`sheet`/
+   `label`…). Tên file, hàm công khai
+   `ten_o`/`chu`/`cac_o`/`ma_co_ten`/
+   `dieu_kien`/`dong`/`chi_tiet`/`xuat_excel`,
+   hằng `GIO_VN`/`TRAN_*`/`TRANG_TOI_DA`/
+   `TEN_*`/`BANG_CUA`/`COT_EXCEL`, lớp
+   `QuaNhieu` (router/test gọi trực tiếp), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài, câu
+   lỗi và hành vi giữ nguyên.
+   Đợt 129 (26/12/2026):
+   `trung_tam/goi_zip.py` — định danh nội bộ
+   sang tiếng Anh (alias
+   `content_disposition`, hằng `CHUNK_SIZE`/
+   `READ_WHOLE_LIMIT`/`VERSION`, lớp nội bộ
+   `_Entry`/`_PackageStream`, hàm nội bộ
+   `_dos_datetime`/`_read_whole`/
+   `_local_header`/`_central_directory`/
+   `_body`/`_chunks`, trường
+   `name`/`name_bytes`/`size`/`data`/
+   `offset`/`zip64_offset`/
+   `version_needed`/`flags`/`local_extra`/
+   `central_extra`, tham số/biến
+   `moment`/`source`/`entry`/`index`/
+   `offset`/`count`/`central_offset`/
+   `central_size`/`seed`/`content`/
+   `headers`/`package`/`byte_range`/
+   `stream`…). Tên file, lớp/hàm công khai
+   `GoiZip`/`TepThieu`/`chon_khoang`/
+   `tra_loi`, thuộc tính `co`/`etag`/`luc`/
+   `so_tep`/`_phan` (test gọi trực tiếp),
+   phương thức `phat`/`ra_json`/`tu_json`,
+   tham số `muc`/`luc`/`kho`/`ten`/
+   `tai_tiep`, khóa JSON `luc`/`muc`, thuộc
+   tính/kwarg gọi ra ngoài
+   (`crc32_da_luu`/`mo`), header và hành vi
+   giữ nguyên; selector khớp
+   `test_*goi_zip*.py`.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

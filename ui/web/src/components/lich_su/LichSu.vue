@@ -217,5 +217,5 @@ async function themLai(id: number, maDong: string) {
 .ls-o > .ls-phu { overflow: hidden; text-overflow: ellipsis; }
 .ls-gt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gtdd-khoang-2) var(--gtdd-khoang-6); overflow-wrap: anywhere; }
 .ls-gt del { color: var(--gtdd-chu-xoa); text-decoration-thickness: var(--gtdd-khoang-1); }
-.ls-gt ins { color: var(--gtdd-chu-them); text-decoration: none; font-weight: 500; }
+.ls-gt ins { color: var(--gtdd-chu-them); text-decoration: none; font-weight: var(--gtdd-dam-500); }
 </style>
