@@ -1486,6 +1486,38 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 141 (26/12/2026): rà soát phần còn
+   lại ngoài `trung_tam/*.py` — gom ba
+   mô-đun nhỏ `scripts/may_chu/chuyen.py` +
+   `don_vung_cho.py` + `kiem_lo.py`, định
+   danh nội bộ sang tiếng Anh (alias
+   `TEMP_STORE`/`CODE_SUGGESTION`/`flatten`/
+   `enhance`, hàm nội bộ `_page_image` thay
+   `anh_ghep`, `_has_images` thay `_con_anh`,
+   `_has_real_code` thay `_co_ma_that`, biến
+   cục bộ `record`/`folder_name`/`code_key`/
+   `source_root`/`sessions`/`temp_root`/
+   `pdf_names`/`destination`/`cutoff`/
+   `remaining`/`trash_dir`/`issues`/
+   `pages_by_kind`/`by_code`/`others`…; tham
+   chiếu comment ở `may_chu/nan.py` cập nhật
+   theo). Tên file, hàm/hằng công khai
+   (`kiem_trung`/`chuyen_vao_ho_so_quet`/
+   `thu_muc_rac`/`ngay_don_duoc`/`don_ngay`/
+   `tra_anh`/`tim_anh`/`dung_dang`/
+   `kiem_ho_so`/`kiem_lo`/`muc`/
+   `chuyen_duoc`/`tong`, `LOI`/`KIEM`/
+   `CANH_BAO`/`THU_TU`, `THU_MUC_THUNG_RAC`/
+   `NGAY_GIU`/`XONG` — router/test gọi trực
+   tiếp), tham số kwarg (`bo_qua_id`/`ddk`/
+   `bo_qua_phien`/`hom_nay`/`liet_ke`/`nho`/
+   `trung`/`ca_chua_kiem`), khóa dict/JSON
+   (`ngay`/`so_ho_so`/`so_tep`/`ly_do`/
+   `dich`/`pdf`…), thuộc tính gọi ra ngoài
+   (`kho.goc`/`kho._khoa`…), câu lỗi và hành
+   vi giữ nguyên; selector khớp
+   `test_may_chu_kiem_sua_don.py` +
+   `test_may_chu_kho_tam.py`.
    Đợt 140 (26/12/2026):
    `trung_tam/mo_hinh.py` — hai hàm phụ nội
    bộ duy nhất sang tiếng Anh
