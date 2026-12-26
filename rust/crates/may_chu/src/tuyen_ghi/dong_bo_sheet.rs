@@ -1687,7 +1687,7 @@ mod test {
             .unwrap();
         assert!(matches!(loi, Loi::Api { status, .. } if status == StatusCode::CONFLICT));
         assert_eq!(*gia.da_upload.lock().unwrap(), 0);
-        assert!(!gia.thu_muc.join("moc-mo-tho.json").exists());
+        assert!(!gia.thu_muc.join("moc-ngan-xuan.json").exists());
     }
 
     #[tokio::test]
@@ -1836,6 +1836,6 @@ mod test {
         assert_eq!(tep_cua(""), None);
         assert_eq!(slug("Mỏ Thổ"), "mo-tho");
         assert_eq!(slug("Ngân Xuân"), "ngan-xuan");
-        assert_eq!(duong_moc("Ngân Xuân", Path::new("/x")).file_name().unwrap(), "moc-mo-tho.json");
+        assert_eq!(duong_moc("Ngân Xuân", Path::new("/x")).file_name().unwrap(), "moc-ngan-xuan.json");
     }
 }
