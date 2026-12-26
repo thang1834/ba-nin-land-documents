@@ -1486,6 +1486,59 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 151 (27/12/2026):
+   `ui/core/tracker_io.py` +
+   `nhap_don_form.py` + `don_phien.py`, định
+   danh nội bộ sang tiếng Anh (hàm `_text`/
+   `matches`/`_write_tracker`, hằng
+   `_NUMBER_RE`/`_DIGITS_RE`/`_WRITE_LOCK`,
+   biến `record`/`certificate_filter`/
+   `form_filter`/`filter_value`/`submitted`/
+   `code`/`session`/`column`/`descending`/
+   `keyed`/`filled`/`headers`/`header`/
+   `records`/`changed`/`header_map`/
+   `row_by_key`/`stamp`; hằng `CONTROL_RE`/
+   `_LAND_CODE_RE`, hàm `_tidy`, biến `body`/
+   `texts`/`exact_date`/`parsed_date`/
+   `warnings`/`summary`/`is_open`/`step1`/
+   `has_step1`/`items`/`parts`/`documents`/
+   `unconverted`/`extra_documents`; hàm
+   `_field`/`_parse_date`/`key`, biến
+   `parcels`/`since`/`form`/`number`/`source`/
+   `tracker_matches`/`record`/`hamlet`/
+   `locality`/`session`/`batch`/
+   `commune_code`/`source_dir`/`folder`/
+   `pdf_names`/`result_dir`/`now`/
+   `old_manifest`/`old_summary`/`run`/
+   `environment`/`manifest`/`all_entries`/
+   `all_groups`/`summary`/`tables`/
+   `new_entry`/`card_entry`/`old_rows`/`note`/
+   `changes`/`certificate`/`destination`/
+   `temp`/`root`). Tên file, hàm/hằng/lớp
+   công khai (`KEY`/`COT_TIM`/`TEN_SHEET`/
+   `AN_MAC_DINH`/`LOC_NOP`/`COT_MO_HO_SO`/
+   `COT_KIEM_TRA`/`khoa_tim`/`da_nop_gcn`/
+   `khop_loc_nop`/`khoa_sap`/`sap_xep`/
+   `check_rules`/`load`/`diff`/`validate`/
+   `apply_changes`/`DoiNgoai`…,
+   `Chu`/`SO_THANH_VIEN_TOI_DA`/
+   `CANH_BAO_*`/`LoiForm`/`Thua`/`DuLieu`/
+   `DonForm`/`sach`/`chuan_bi`/`canh_bao_anh`/
+   `gan_anh`/`trang_thai_phien`/
+   `dien_tich_don`/`ket_qua_thua`/`thong_bao`/
+   `MAU_DIEN_THOAI`/`CHI_NAM`/
+   `la_don_dien_thoai`/`_loai` (test gọi trực
+   tiếp)/`form_dien_thoai`,
+   `GHI_CHU_NHAP_DON`/`NGUON`/`LoiGhiPhien`/
+   `don_tu_form`/`nguoi_tu_cccd`/
+   `dung_ho_so`/`ghi_phien`/`bo_sung_gt`/
+   `thay_don`), tham số kwarg
+   (`hoac`/`thieu`/`goc`/`hen_so`…), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_tracker_io.py`/
+   `test_nhap_don_form_dien_thoai.py`/
+   `test_nhap_don.py`.
    Đợt 152 (27/12/2026):
    `ui/core/paths.py` + `tien_do_hien.py`,
    định danh nội bộ sang tiếng Anh (hàm
