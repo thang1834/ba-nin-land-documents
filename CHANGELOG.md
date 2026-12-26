@@ -30,6 +30,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_khong_dau`/`_co_ten`/`_bao_cao`/`_json` (nơi khác/test gọi trực
   tiếp), tham số kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra
   ngoài, chuỗi tiếng Việt và hành vi giữ nguyên.
+- Token đợt 57 (#1049, 27/12/2026): bảng màu ấm còn lại —
+  `red/orange/yellow/lime` đủ bậc 50–950 ánh xạ `@theme` sang
+  token `--gtdd-do-*`/`--gtdd-cam-*`/`--gtdd-vang-*`/
+  `--gtdd-chanh-*` (giá trị oklch chép nguyên mặc định
+  Tailwind 4), giữ nguyên tên lớp, không đổi giao diện/API;
+  bảng màu còn lại (green/emerald/teal/sky/indigo/purple/
+  fuchsia/pink, slate/gray/zinc/stone, taupe/mauve/mist/olive)
+  để đợt sau. Test `ui-token` khoá ánh xạ + kiểm kê lớp màu ấm
+  toàn src. #1049 giữ mở.
 - I18n đợt 62 (#1046, 27/12/2026): nhãn còn cứng cuối template
   sang 7 khóa vi/en mới — chữ File ở dòng ZIP Đưa hồ sơ quét lên,
   cột/nút File .dgn Bộ bản đồ, nút Word/PDF Phiếu kê thửa, nút
