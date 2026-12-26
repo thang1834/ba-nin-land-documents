@@ -542,7 +542,7 @@ const moSheet = useHanhDong(async () => {
         </template>
         <template #[`o-${LS}`]="{ dong }">
           <UButton v-if="(dong as Dong)[KHOA]" :icon="bieuTuong('lich_su')" color="neutral" variant="ghost" size="xs" class="mx-auto flex"
-                   :aria-label="chu('std.aria_ls', { ma: (dong as Dong)[KHOA] })" @click="xemLichSu(dong as Dong)" />
+                   :aria-label="chu('std.aria_ls', { ma: String((dong as Dong)[KHOA]) })" @click="xemLichSu(dong as Dong)" />
         </template>
       </EditableGrid>
       <Paginator :trang="so.trang" :so-trang="so.so_trang" :cau="so.cau_dong" @update:trang="sangTrang" />
