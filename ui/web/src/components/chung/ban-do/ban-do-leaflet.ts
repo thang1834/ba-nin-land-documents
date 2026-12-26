@@ -18,6 +18,7 @@ import {
 } from '../../../mau-du-lieu'
 import { chuTrenMau } from '../mau-chip'
 import { chu, type KhoaChu } from '../../../ngon-ngu'
+import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from './nhan-trang-thai'
 import { watch } from 'vue'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- thuộc tính thửa GeoJSON và đối tượng Leaflet không có kiểu đủ trường */
@@ -254,9 +255,9 @@ export function moTa(p: ThuocTinh, tenBo: string, bo: DuLieuTo['bo'], xuDong = '
   return '<b>' + chu('bdo.thua_to', { thua: esc(p.so_thua || '?'), to: esc(p.to) }) + '</b>' + (tenBo ? ' · <span style="color:' + esc(bo.phu ? bo.phu.mau : MAU_BO_PHU_THIEU) + '">' + esc(tenBo) + '</span>' : '')
     + '<br>' + esc(p.chu || chu('bdo.chua_co_chu')) + '<br>' + esc(p.loai_dat || '') + ' ' + esc(p.dien_tich || p.dien_tich_tinh || '') + ' m²'
     + (xuDong ? '<br>' + chu('bdo.xu_dong_ten', { ten: esc(xuDong) }) : '')
-    + (p.trang_thai_don ? '<br>' + chu('bdo.don_trang_thai', { trang_thai: esc(p.trang_thai_don) }) + (p.in_lai ? ' · ' + esc(p.in_lai) : '') : '')
+    + (p.trang_thai_don ? '<br>' + chu('bdo.don_trang_thai', { trang_thai: esc(nhanTrangThaiDon(p.trang_thai_don)) }) + (p.in_lai ? ' · ' + esc(nhanInLai(p.in_lai)) : '') : '')
     + (tenBo ? (p.doi_ung ? (p.khac ? '<br>' + chu('bdo.khac_bo', { bo: esc(bo.chinh.ten), khac: esc(p.khac) }) : '<br>' + chu('bdo.giong_bo', { bo: esc(bo.chinh.ten) })) : '<br>' + chu('bdo.khong_co_o_bo', { bo: esc(bo.chinh.ten) }))
-      : ' · ' + esc(p.trang_thai) + (p.tdp ? ' · TDP ' + esc(p.tdp) : '') + (p.da_cap_nhat ? ' · ' + chu('bdo.da_cap_nhat', { luc: esc(p.cap_nhat_luc) }) : '')
+      : ' · ' + esc(nhanTrangThaiThua(p.trang_thai)) + (p.tdp ? ' · TDP ' + esc(p.tdp) : '') + (p.da_cap_nhat ? ' · ' + chu('bdo.da_cap_nhat', { luc: esc(p.cap_nhat_luc) }) : '')
         + (bo.phu ? (p.doi_ung ? (p.khac ? '<br>' + chu('bdo.khac_bo', { bo: esc(bo.phu.ten), khac: esc(p.khac) }) : '') : '<br>' + chu('bdo.khong_co_o_bo', { bo: esc(bo.phu.ten) })) : ''))
 }
 
@@ -425,7 +426,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         if (tt === 'Đã xác minh' || tt === 'TDP khác') return        // chú giải không hiện 2 trạng thái này (12/12/2026, theo yêu cầu)
         const s = document.createElement('span')
         s.className = 'chip' + (CAI.an.indexOf(tt) >= 0 ? ' an' : ''); s.style.background = MAU[tt]!; s.style.color = chuTrenMau(MAU[tt]!)
-        s.textContent = tt + ': ' + (dem[tt] || 0); s.title = chu('bdo.bam_an_hien')
+        s.textContent = nhanTrangThaiThua(tt) + ': ' + (dem[tt] || 0); s.title = chu('bdo.bam_an_hien')
         s.onclick = () => { const i = CAI.an.indexOf(tt); if (i >= 0) CAI.an.splice(i, 1); else CAI.an.push(tt); ghi(); veLai() }
         cg.appendChild(s)
       })
@@ -464,7 +465,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     }
     noiBat = tim; tim.setStyle({ stroke: true, color: MAU_NOI_BAT, weight: 4, fillColor: MAU_NOI_BAT, fillOpacity: 0.3 }); tim.bringToFront()
     map.fitBounds(tim.getBounds(), { padding: [40, 40], maxZoom: 20 })
-    const p = tim.feature.properties; tb.textContent = chu('bdo.thua_chu_tt', { thua: so, chu: p.chu || chu('bdo.chua_co_chu'), trang_thai: p.trang_thai })
+    const p = tim.feature.properties; tb.textContent = chu('bdo.thua_chu_tt', { thua: so, chu: p.chu || chu('bdo.chua_co_chu'), trang_thai: nhanTrangThaiThua(p.trang_thai) })
   }
 
   // ---- lớp TẤT CẢ TỜ (ô Phạm vi Cả xã / thôn ở cột phải): mọi tờ của cách xem đang chọn, nằm dưới tờ đang mở (bản của tờ đang mở ở
