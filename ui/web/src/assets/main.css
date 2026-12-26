@@ -381,6 +381,23 @@
   --gtdd-dam-500: 500;
   --gtdd-dam-600: 600;
   --gtdd-dam-700: 700;
+  /* Họ chữ + bo góc ô nhập + nền kính in + lặp animation (#1049 đợt 39):
+     font shorthand/font-family còn lại (giao diện, hệ thống, Segoe UI,
+     Segoe UI + Arial in tờ, sans-serif nhãn bản đồ, mono panel ảnh/log),
+     border-radius calc theo --ui-radius của ô nhập, nền trắng mờ .9
+     thước/bắc in tờ và số lần lặp animation câu đèn hướng dẫn sang
+     token — giá trị chép nguyên trạng, một giá trị hai chế độ. Chuỗi
+     font canvas JS (ban-do-leaflet, cot-luoi) và font: inherit giữ nguyên. */
+  --gtdd-phong-giao-dien: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --gtdd-phong-he-thong: system-ui, "Segoe UI", sans-serif;
+  --gtdd-phong-segoe: "Segoe UI", sans-serif;
+  --gtdd-phong-segoe-arial: "Segoe UI", Arial, sans-serif;
+  --gtdd-phong-sans: sans-serif;
+  --gtdd-phong-mono: Consolas, "Cascadia Mono", monospace;
+  --gtdd-phong-log: ui-monospace, Consolas, monospace;
+  --gtdd-bo-goc-o-nhap: calc(var(--ui-radius) * 1.5);
+  --gtdd-nen-kinh-in: rgba(255,255,255,.9);
+  --gtdd-lap-1: 1;
   /* Góc/tỉ lệ/nét còn lại (#1049 đợt 32): quay ký toàn màn + gradient thước in 90deg, tỉ lệ ô ảnh 3/4,
      khung ký 3/1, nét SVG biểu tượng bản đồ/chấm ảnh 2 — giá trị chép nguyên trạng, một giá trị hai chế độ. */
   --gtdd-goc-90: 90deg;
@@ -696,7 +713,7 @@
 html, body {
   background: var(--gtdd-nen);
   color: var(--gtdd-chu);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--gtdd-phong-giao-dien);
 }
 
 /* Tiêu điểm bàn phím + chạm (#1049): phần tử dựng tay (nút / liên kết / ô nhập ngoài Nuxt UI) có vòng
@@ -720,7 +737,7 @@ html, body {
 .gtdd-so-lieu { font-size: var(--gtdd-co-chu-26); line-height: var(--gtdd-dong-1-2); font-weight: var(--gtdd-dam-500); }
 
 /* Khung log: nền tối như logview.py; màu theo logview.classify */
-.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: var(--gtdd-co-chu-12-5); line-height: var(--gtdd-dong-1-5);
+.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: var(--gtdd-phong-log); font-size: var(--gtdd-co-chu-12-5); line-height: var(--gtdd-dong-1-5);
   border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-12); overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .gtdd-log .err { color: var(--gtdd-log-loi); }
 .gtdd-log .warn { color: var(--gtdd-log-canh); }

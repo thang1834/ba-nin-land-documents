@@ -1255,7 +1255,7 @@ usePhimTrang(() => [
 .nd-gat { position: absolute; top: var(--gtdd-khoang-am-2); right: var(--gtdd-khoang-0); gap: var(--gtdd-khoang-2); padding: var(--gtdd-khoang-2); border-radius: var(--gtdd-bo-goc); background: var(--gtdd-nen-phu); }
 /* Ô Mục đích (chọn nhiều): khung trông như một ô nhập, bên trong là các thẻ mã rồi tới chỗ gõ; danh sách xổ và mũi tên ▾ bám theo khung */
 .nd-nhieu { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gtdd-khoang-4); min-height: var(--gtdd-o-nhieu-nhap-don-cao-toi-thieu); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-26) var(--gtdd-khoang-3) var(--gtdd-khoang-6);
-  border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); cursor: text; }
+  border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-o-nhap); cursor: text; }
 .nd-nhieu:focus-within { border-color: var(--gtdd-chinh); box-shadow: var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-1) var(--gtdd-chinh); }
 .nd-nhieu :deep(.o-chon) { flex: var(--gtdd-gian-56); width: auto; min-width: var(--gtdd-o-nhieu-nhap-don-rong-toi-thieu); }
 .nd-nhieu :deep(.o-chon [data-slot="root"]) { position: static; }   /* mũi tên ▾ bám góc phải của khung, không của chỗ gõ */

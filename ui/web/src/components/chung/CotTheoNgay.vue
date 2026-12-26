@@ -106,7 +106,7 @@ defineExpose({ goc, thu, datThu })
 </template>
 
 <style>
-.dl-cot { position: relative; flex: 0 0 var(--dl-rong, var(--gtdd-khoang-250)); min-width: var(--gtdd-khoang-0); border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
+.dl-cot { position: relative; flex: var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--dl-rong, var(--gtdd-khoang-250)); min-width: var(--gtdd-khoang-0); border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .dl-cot.thu { flex-basis: var(--gtdd-khoang-44); }
 /* khe kéo đổi độ rộng cột: nằm trong khoảng hở 12 px giữa cột và khung bên cạnh */
 .dl-khe { position: absolute; top: var(--gtdd-khoang-0); bottom: var(--gtdd-khoang-0); right: var(--gtdd-khoang-am-12); width: var(--gtdd-khoang-10); cursor: col-resize; touch-action: none; user-select: none; }

@@ -91,7 +91,7 @@ const TT = computed((): ToggleGroupItem[] => [
     <UAlert v-for="(x, i) in xungDot" :key="`xd${i}`" color="warning" variant="subtle"
             :description="chu('rsfd.xung_dot', { cot: x.cot, ly_do: x.ly_do, hien_tai: x.hien_tai !== undefined ? chu('rsfd.xung_dot_hien_tai', { gia_tri: x.hien_tai }) : '', moi: x.moi !== undefined ? chu('rsfd.xung_dot_moi', { gia_tri: x.moi }) : '' })" />
     <div v-for="(h, ih) in hang" :key="ih" class="hang" :style="{ gridTemplateColumns: h.luoi }">
-      <UFormField v-for="c in h.cot" :key="c" class="o" :ui="{ label: 'text-[length:var(--gtdd-co-chu-13)] leading-[1.3] font-normal', container: 'mt-0.5' }"
+      <UFormField v-for="c in h.cot" :key="c" class="o" :ui="{ label: 'text-[length:var(--gtdd-co-chu-13)] leading-[var(--gtdd-dong-1-3)] font-normal', container: 'mt-0.5' }"
                   @focusin="emit('tieu-diem', c)" @click="emit('tieu-diem', c)">
         <template #label>
           <UTooltip v-if="dau?.[c]" :text="cauDau(dau[c]!)" :content="{ side: 'top', align: 'start' }" :ui="{ content: 'h-auto max-w-sm', text: 'whitespace-normal' }">
