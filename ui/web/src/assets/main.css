@@ -848,6 +848,13 @@
   --gtdd-khoang-232: 232px;
   --gtdd-khoang-270: 270px;
   --gtdd-khoang-300: 300px;
+  /* Toast ở vite.config.ts (#1049 đợt 65): bề rộng thẻ 356px, trần
+     92vw và cỡ chữ tiêu đề 13.5px là arbitrary số cuối cùng ngoài
+     src — qua token, giá trị chép nguyên trạng, một giá trị hai chế
+     độ; biểu tượng 18px dùng lại --gtdd-khoang-18 sẵn có. */
+  --gtdd-khoang-356: 356px;
+  --gtdd-khoang-92-vw: 92vw;
+  --gtdd-co-chu-13-5: 13.5px;
   /* Chiều cao dòng/bóng/flex-basis + cỡ chữ font shorthand (#1049 đợt 24):
      bổ sung cỡ chữ 9/11px vào thang --gtdd-co-chu-* và âm 1/3px vào thang
      --gtdd-khoang-* cho line-height/box-shadow/flex-basis/font — giá trị
