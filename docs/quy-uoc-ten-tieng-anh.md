@@ -1486,6 +1486,40 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 136 (26/12/2026):
+   `trung_tam/quan_tri.py` — định danh nội
+   bộ sang tiếng Anh (alias `MODELS`/
+   `SYNC`/`HISTORY`/`AUDIT_LOG`/`REVIEW`/
+   `RECORDS`/`BOOKS`/`TRACKING`, hằng nội bộ
+   `USER_COLUMNS`/`LOCALITY_COLUMNS`/
+   `VILLAGE_COLUMNS`/`DECLARATION_KEYS`, hàm
+   nội bộ `_user_by_email`/`_write_record`/
+   `_locality_in_db`, biến cục bộ `user`/
+   `before`/`locality`/`grant`/`key`/
+   `remaining`/`query`/`device`/`paths`/
+   `province`/`commune`/`commune_code`/
+   `sheets`/`old_villages`/`villages`/
+   `config_data`/`existing`/`action`/
+   `result`/`entry`/`differences`/`old`/
+   `new`/`current`/`sent`/`by_name`/`common`/
+   `folder`/`tables`/`done_list`/
+   `file_path`/`rows`/`by_tab`/`missing`/
+   `tracker_io`/`parser`/`subparsers`/
+   `args`…). Tên file, hàm/hằng công khai
+   (`them_nguoi`/`dat_quyen`/`khoa_nguoi`/
+   `ds_thiet_bi`/`thu_hoi_thiet_bi`/
+   `doc_dia_ban_may`/`nhap_dia_ban`/
+   `ap_dia_ban`/`nguoi_sua_khai_bao`/
+   `khac_khai_bao`/`nhap_ra_soat`/
+   `nhap_ho_so`/`nhap_da_lam`/
+   `nhap_ban_giao`/`nhap_so_theo_doi`/
+   `main`/`GOC_DU_AN` — router/test/day_len
+   gọi trực tiếp, kể cả kwarg `vai`/
+   `ca_da_thu_hoi`/`xoa_thua`/`ghi_de`/
+   `thu_muc_kho`), khóa dict/JSON, thuộc
+   tính/kwarg gọi ra ngoài, câu lỗi và hành
+   vi giữ nguyên; selector khớp
+   `test_*quan_tri*.py`.
    Đợt 135 (26/12/2026):
    `trung_tam/muc_luc_drive.py` — định danh
    nội bộ sang tiếng Anh (alias
