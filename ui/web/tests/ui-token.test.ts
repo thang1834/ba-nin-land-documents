@@ -3075,3 +3075,87 @@ describe('bảng màu xanh Tailwind qua token (#1049 đợt 58)', () => {
     expect([...dung].sort()).toEqual([])
   })
 })
+
+// Bảng màu tím/hồng còn lại (#1049 đợt 59): indigo/purple/fuchsia/pink đủ
+// bậc 50–950 qua token --gtdd-xanh-tim/tia/van-anh/phan-hong-*,
+// giữ nguyên tên lớp; bảng màu còn lại (slate/gray/zinc/stone,
+// taupe/mauve/mist/olive) để đợt sau.
+describe('bảng màu tím/hồng Tailwind qua token (#1049 đợt 59)', () => {
+  it('token màu tím/hồng khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const mau: Record<string, [string, string]> = {
+      'indigo-50': ['--gtdd-xanh-tim-50', 'oklch(96.2% 0.018 272.314)'],
+      'indigo-100': ['--gtdd-xanh-tim-100', 'oklch(93% 0.034 272.788)'],
+      'indigo-200': ['--gtdd-xanh-tim-200', 'oklch(87% 0.065 274.039)'],
+      'indigo-300': ['--gtdd-xanh-tim-300', 'oklch(78.5% 0.115 274.713)'],
+      'indigo-400': ['--gtdd-xanh-tim-400', 'oklch(67.3% 0.182 276.935)'],
+      'indigo-500': ['--gtdd-xanh-tim-500', 'oklch(58.5% 0.233 277.117)'],
+      'indigo-600': ['--gtdd-xanh-tim-600', 'oklch(51.1% 0.262 276.966)'],
+      'indigo-700': ['--gtdd-xanh-tim-700', 'oklch(45.7% 0.24 277.023)'],
+      'indigo-800': ['--gtdd-xanh-tim-800', 'oklch(39.8% 0.195 277.366)'],
+      'indigo-900': ['--gtdd-xanh-tim-900', 'oklch(35.9% 0.144 278.697)'],
+      'indigo-950': ['--gtdd-xanh-tim-950', 'oklch(25.7% 0.09 281.288)'],
+      'purple-50': ['--gtdd-tia-50', 'oklch(97.7% 0.014 308.299)'],
+      'purple-100': ['--gtdd-tia-100', 'oklch(94.6% 0.033 307.174)'],
+      'purple-200': ['--gtdd-tia-200', 'oklch(90.2% 0.063 306.703)'],
+      'purple-300': ['--gtdd-tia-300', 'oklch(82.7% 0.119 306.383)'],
+      'purple-400': ['--gtdd-tia-400', 'oklch(71.4% 0.203 305.504)'],
+      'purple-500': ['--gtdd-tia-500', 'oklch(62.7% 0.265 303.9)'],
+      'purple-600': ['--gtdd-tia-600', 'oklch(55.8% 0.288 302.321)'],
+      'purple-700': ['--gtdd-tia-700', 'oklch(49.6% 0.265 301.924)'],
+      'purple-800': ['--gtdd-tia-800', 'oklch(43.8% 0.218 303.724)'],
+      'purple-900': ['--gtdd-tia-900', 'oklch(38.1% 0.176 304.987)'],
+      'purple-950': ['--gtdd-tia-950', 'oklch(29.1% 0.149 302.717)'],
+      'fuchsia-50': ['--gtdd-van-anh-50', 'oklch(97.7% 0.017 320.058)'],
+      'fuchsia-100': ['--gtdd-van-anh-100', 'oklch(95.2% 0.037 318.852)'],
+      'fuchsia-200': ['--gtdd-van-anh-200', 'oklch(90.3% 0.076 319.62)'],
+      'fuchsia-300': ['--gtdd-van-anh-300', 'oklch(83.3% 0.145 321.434)'],
+      'fuchsia-400': ['--gtdd-van-anh-400', 'oklch(74% 0.238 322.16)'],
+      'fuchsia-500': ['--gtdd-van-anh-500', 'oklch(66.7% 0.295 322.15)'],
+      'fuchsia-600': ['--gtdd-van-anh-600', 'oklch(59.1% 0.293 322.896)'],
+      'fuchsia-700': ['--gtdd-van-anh-700', 'oklch(51.8% 0.253 323.949)'],
+      'fuchsia-800': ['--gtdd-van-anh-800', 'oklch(45.2% 0.211 324.591)'],
+      'fuchsia-900': ['--gtdd-van-anh-900', 'oklch(40.1% 0.17 325.612)'],
+      'fuchsia-950': ['--gtdd-van-anh-950', 'oklch(29.3% 0.136 325.661)'],
+      'pink-50': ['--gtdd-phan-hong-50', 'oklch(97.1% 0.014 343.198)'],
+      'pink-100': ['--gtdd-phan-hong-100', 'oklch(94.8% 0.028 342.258)'],
+      'pink-200': ['--gtdd-phan-hong-200', 'oklch(89.9% 0.061 343.231)'],
+      'pink-300': ['--gtdd-phan-hong-300', 'oklch(82.3% 0.12 346.018)'],
+      'pink-400': ['--gtdd-phan-hong-400', 'oklch(71.8% 0.202 349.761)'],
+      'pink-500': ['--gtdd-phan-hong-500', 'oklch(65.6% 0.241 354.308)'],
+      'pink-600': ['--gtdd-phan-hong-600', 'oklch(59.2% 0.249 0.584)'],
+      'pink-700': ['--gtdd-phan-hong-700', 'oklch(52.5% 0.223 3.958)'],
+      'pink-800': ['--gtdd-phan-hong-800', 'oklch(45.9% 0.187 3.815)'],
+      'pink-900': ['--gtdd-phan-hong-900', 'oklch(40.8% 0.153 2.432)'],
+      'pink-950': ['--gtdd-phan-hong-950', 'oklch(28.4% 0.109 3.907)'],
+    }
+    for (const [bac, [token, giaTri]] of Object.entries(mau)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--color-${bac}: var(${token});`)
+    }
+  })
+
+  it('toàn src không dùng lớp màu tím/hồng ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|caret|accent)-(?:indigo|purple|fuchsia|pink)-(?:50|100|200|300|400|500|600|700|800|900|950)\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chưa dùng lớp màu tím/hồng nào; ánh xạ @theme ở trên
+    // hoàn thiện thang màu để lớp nội bộ/thêm sau qua token.
+    expect([...dung].sort()).toEqual([])
+  })
+})
