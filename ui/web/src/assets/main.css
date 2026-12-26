@@ -423,6 +423,16 @@
   --gtdd-loc-nen-ban-do-toi: brightness(.72) contrast(1.05) saturate(.82);
   --gtdd-net-dut-ve: 6 4;
   --gtdd-thu-tu-truoc: -1;
+  /* Flex none/co + độ mờ biên còn lại (#1049 đợt 35): flex none,
+     flex 1 1 kèm token bề rộng 56, flex-shrink 0 và opacity 0/1 sang
+     token — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     flex 0 0 kèm biến cục bộ --dl-rong (CotTheoNgay) và lớp Tailwind
+     flex-*/opacity-* giữ nguyên. */
+  --gtdd-khong-gian: none;
+  --gtdd-gian-56: 1 1 var(--gtdd-khoang-56);
+  --gtdd-khong-co: 0;
+  --gtdd-do-mo-0: 0;
+  --gtdd-do-mo-100: 1;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do

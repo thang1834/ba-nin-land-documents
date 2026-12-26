@@ -27,6 +27,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   báo quá lớn/bỏ qua, câu đã đưa, tiến độ),
   tiếng Việt nguyên văn. Tên file/đơn vị và
   lý do bỏ qua của máy chủ giữ nguyên.
+- Token đợt 35 (#1049, 26/12/2026): flex
+  none còn lại (13 lượt), flex 1 1 kèm token
+  bề rộng 56, flex-shrink 0 và opacity 0/1
+  (4 lượt) sang token `--gtdd-khong-gian`/
+  `--gtdd-gian-56`/`--gtdd-khong-co`/
+  `--gtdd-do-mo-0`/`--gtdd-do-mo-100` đúng
+  giá trị cũ. flex kèm biến cục bộ --dl-rong
+  và lớp Tailwind giữ nguyên. Không đổi
+  hình/API.
 - i18n đợt 30 (#1046, 26/12/2026): hộp Phiếu
   kê thửa Nhập đơn (`PhieuKeThua.vue` +
   `phieu-ke-thua.ts` + nút mở ở
