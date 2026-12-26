@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 61 (#1046, 27/12/2026): định dạng số/ngày giờ hiển thị
+  theo ngôn ngữ đang chọn — helper `dinhDangSo`/`dinhDangNgayGio`
+  (vi → vi-VN, en → en-US/en-GB) thay các chỗ cố định `vi-VN` ở
+  việc tồn, vỏ ứng dụng, in tờ bản đồ, bảng/biểu đồ dùng chung,
+  Bước 1/máy thợ, Báo cáo Rà soát OCR, Sổ theo dõi, Báo cáo ngày
+  Tiến độ và giờ Nhập đơn. Bản vi giữ nguyên từng ký tự; số gửi
+  máy chủ, sắp xếp/chữ thường tiếng Việt và định dạng dd/mm/yyyy
+  tự ghép (Nhật ký Quản trị) giữ nguyên. #1046 giữ mở.
+
 - Token đợt 55 (#1049, 27/12/2026): màu biểu đồ Nuxt UI —
   `--ui-chart-2…6` lấy `blue/violet/amber/rose/cyan` bậc 500
   (sáng) và 400 (tối) kèm fallback oklch cứng, ánh xạ 10 bậc đó

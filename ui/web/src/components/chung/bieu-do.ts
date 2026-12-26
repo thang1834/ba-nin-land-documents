@@ -9,6 +9,7 @@ import { scaleOrdinal } from '@tanstack/charts/scales/ordinal'
 import { scalePoint } from '@tanstack/charts/scales/point'
 import { scaleUtc } from '@tanstack/charts/scales/time'
 import { dangToi } from '../../sang-toi'
+import { dinhDangSo as dinhDangSoTheoNgonNgu } from '../../ngon-ngu'
 import { BANG_MAU_BIEU_DO, MAU_CA_XA_SANG, MAU_CA_XA_TOI, MAU_CHUOI_DEN, MAU_CHUOI_DEN_TOI } from '../../mau-du-lieu'
 
 export type KieuBieuDo = 'cot-ngang' | 'cot-doc' | 'duong'
@@ -55,8 +56,7 @@ export function mauHienThi(dl: DuLieuBieuDo): string[] {
   })
 }
 
-const so = new Intl.NumberFormat('vi-VN')
-export const dinhDangSo = (v: number) => so.format(v)
+export const dinhDangSo = (v: number) => dinhDangSoTheoNgonNgu(v)
 
 function ngayUtc(iso: string) {
   return new Date(`${iso}T00:00:00Z`)
