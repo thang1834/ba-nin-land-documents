@@ -751,7 +751,7 @@ usePhimTrang(() => [
           <template v-if="f.chung_quyen">
             <table class="nd-bang-cq" :aria-label="chu('nd.bang_chung_quyen')">
               <colgroup><col class="nd-col-stt"><col v-for="c in COT_CQ" :key="c.khoa" :style="c.rong ? { width: c.rong } : undefined"></colgroup>
-              <thead><tr><th class="nd-stt">STT</th><th v-for="c in COT_CQ" :key="c.khoa">{{ c.nhan }}</th></tr></thead>
+              <thead><tr><th class="nd-stt">{{ chu('bang.stt') }}</th><th v-for="c in COT_CQ" :key="c.khoa">{{ c.nhan }}</th></tr></thead>
               <tbody>
                 <tr v-for="(t, i) in f.cq" :key="i">
                   <UContextMenu :items="mucDongCq(i)"><td class="nd-stt">{{ i + 1 }}</td></UContextMenu>
@@ -779,7 +779,7 @@ usePhimTrang(() => [
               </colgroup>
               <thead>
                 <tr>
-                  <th class="nd-stt" :title="chu('nd.stt_title')">STT</th>
+                  <th class="nd-stt" :title="chu('nd.stt_title')">{{ chu('bang.stt') }}</th>
                   <th v-for="c in cotThua" :key="c.khoa" :title="laCotSap(c.khoa) ? `${c.goi_y ? c.goi_y + ' — ' : ''}${chu(GOI_Y_SAP)}` : c.goi_y" draggable="true"
                       :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-dang-keo': keoCot === c.khoa,
                                 'nd-tha-truoc': thaCot?.khoa === c.khoa && !thaCot.sau, 'nd-tha-sau': thaCot?.khoa === c.khoa && thaCot.sau }"

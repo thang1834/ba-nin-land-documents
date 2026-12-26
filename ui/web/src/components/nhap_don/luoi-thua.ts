@@ -45,9 +45,9 @@ export function useLuoiThua(d: Pick<Don, 'f' | 'md' | 'phanLoai' | 'themDong' | 
       thua: { nhan: chu('nd.cot_thua'), goi_y: chu('nd.cot_thua_goi_y'), rong: 'var(--gtdd-khoang-9-phan-tram)' },
       to: { nhan: chu('nd.cot_to'), goi_y: `${chu('nd.cot_to_goi_y')}\n${md.value?.goi_y_to ?? ''}`, rong: 'var(--gtdd-khoang-7-5-phan-tram)' },
       // 27/11/2026 (người dùng: bỏ chữ xám dưới lưới): ý nghĩa cột PL và câu địa bàn chưa có Bước 1 chỉ còn ở tooltip tiêu đề cột này
-      pl: { nhan: 'PL', goi_y: phanLoai.co_buoc1 ? chu(CAU_PHAN_LOAI) : `${chu(CAU_PHAN_LOAI)}\n${phanLoai.loi || chu(CAU_CHUA_BUOC1)}`, rong: '26px' },
+      pl: { nhan: chu('nd.cot_pl'), goi_y: phanLoai.co_buoc1 ? chu(CAU_PHAN_LOAI) : `${chu(CAU_PHAN_LOAI)}\n${phanLoai.loi || chu(CAU_CHUA_BUOC1)}`, rong: '26px' },
       dia_chi: { nhan: chu('nd.cot_dia_chi'), goi_y: chu('nd.cot_dia_chi_goi_y'), rong: 'var(--gtdd-khoang-17-phan-tram)' },
-      dien_tich: { nhan: 'DT (m²)', goi_y: chu('nd.cot_dien_tich_goi_y'), rong: 'var(--gtdd-khoang-11-5-phan-tram)' },
+      dien_tich: { nhan: chu('nd.cot_dien_tich'), goi_y: chu('nd.cot_dien_tich_goi_y'), rong: 'var(--gtdd-khoang-11-5-phan-tram)' },
       loai_dat: { nhan: chu('nd.cot_muc_dich'), goi_y: goiYLoai.value, rong: 'var(--gtdd-khoang-13-phan-tram)' },
       thoi_han: { nhan: chu('nd.cot_thoi_han'), goi_y: chu(GOI_Y_THOI_HAN), rong: 'var(--gtdd-khoang-13-phan-tram)' },
       nguon_goc: { nhan: chu('nd.cot_nguon_goc'), goi_y: chu('nd.cot_nguon_goc_goi_y'), rong: '' },                    // phần còn lại

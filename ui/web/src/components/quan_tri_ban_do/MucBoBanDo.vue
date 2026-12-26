@@ -95,7 +95,7 @@ watch(tq, () => { void napBang() })
 // bảng dùng chung (13/11/2026): STT, cột chọn dòng (chonFile), sắp xếp, tìm, lọc Trạng thái, phân trang; lỗi của file hiện ở dòng mở
 // rộng (mũi tên đầu dòng — chỉ dòng có lỗi)
 const COT_FILE = computed<Cot<DongFile>[]>(() => [
-  { khoa: 'ten', nhan: 'File' },
+  { khoa: 'ten', nhan: chu('bbd.cot_file') },
   { khoa: 'trang_thai', nhan: chu('bbd.cot_trang_thai'), loc: 'chon' },
   { khoa: 'to', nhan: chu('bbd.cot_to') },
   { khoa: 'thua', nhan: chu('bbd.cot_thua'), so: true },
