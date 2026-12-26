@@ -1486,6 +1486,51 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 137 (26/12/2026):
+   `trung_tam/xoa_ho_so.py` — định danh nội
+   bộ sang tiếng Anh (alias `MODELS`/
+   `INTAKE`/`HISTORY`/`AUDIT_LOG`/
+   `OWNER_FORM`/`SYNC`/`REVIEW`/`TRACKING`/
+   `JOBS`, hằng nội bộ `PERSONAL_COLUMNS`/
+   `TRACKER_CODE_COLUMNS`/
+   `TRACKER_PERSONAL_COLUMNS`/`OWNER_COLUMN`/
+   `HISTORY_TABLES`/`COMMAND_AUDIT_ACTIONS`/
+   `DELETED_NOTE`/`PAIRED_COLUMNS`/
+   `FILE_NAME_COLUMNS`, hàm nội bộ
+   `_coarse_filter`/`_path_matches`/
+   `_remove_code_from_tracker`/
+   `_codes_in_cell`/`_open_form_ids`/
+   `_file_ids`/`_records`/
+   `_trace_conditions`/`_trace_scope`/
+   `_count_trace`/`_detach_files`/
+   `_clear_trace`/`_set_flag`/
+   `_removed_status`/`_emit_form`/
+   `_handover_candidates`, biến cục bộ
+   `key_fn`/`segment`/`path`/`values`/
+   `paired`/`remaining`/`cell`/`body`/
+   `ocr_sessions`/`intake_records`/
+   `ocr_record_ids`/`review_ids`/`scan_ids`/
+   `tree_ids`/`forms`/`open_forms`/
+   `tracker_ids`/`shared_tracker_ids`/
+   `done_ids`/`codes`/`params`/`matched`/
+   `intake_ids`/`detached_pages`/`moment`/
+   `file_row`/`savepoint`/`file_id`/
+   `deleted`/`images`/`open_form`/`parcels`/
+   `names`/`turns`/`trace`/
+   `history_conditions`/`audit_conditions`/
+   `history_ids`/`audit_ids`/`scope`/`table`/
+   `conditions`/`flag`/`counts`/`overdue`/
+   `cutoff`/`query`/`candidates`/`skipped`/
+   `summary`…). Tên file, hàm/hằng công khai
+   (`_khoa`/`ma_hop_le`/`tim`/`khoa_ocr`/
+   `viec_ocr_mo`/`dau_vet`/`dem`/`xoa_dia`/
+   `xoa_theo_yeu_cau`/`ma_ban_giao_qua_han`/
+   `xem_anh_ban_giao`/`xoa_anh_ban_giao`/
+   `GIO_VN`/`THANG_BAN_GIAO`/`CAU_DRIVE` —
+   router gọi trực tiếp), khóa dict/JSON,
+   thuộc tính/kwarg gọi ra ngoài, câu lỗi và
+   hành vi giữ nguyên; selector khớp
+   `test_*xoa_ho_so*.py`.
    Đợt 136 (26/12/2026):
    `trung_tam/quan_tri.py` — định danh nội
    bộ sang tiếng Anh (alias `MODELS`/

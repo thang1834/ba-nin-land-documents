@@ -18,6 +18,29 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 137 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/xoa_ho_so.py`
+  sang tiếng Anh (alias `MODELS`/`INTAKE`/
+  `HISTORY`/`AUDIT_LOG`/`OWNER_FORM`/`SYNC`/
+  `REVIEW`/`TRACKING`/`JOBS`, hằng nội bộ
+  `PERSONAL_COLUMNS`/`TRACKER_CODE_COLUMNS`/
+  `TRACKER_PERSONAL_COLUMNS`/`OWNER_COLUMN`/
+  `HISTORY_TABLES`/`COMMAND_AUDIT_ACTIONS`/
+  `DELETED_NOTE`/`PAIRED_COLUMNS`/
+  `FILE_NAME_COLUMNS`, hàm nội bộ
+  `_coarse_filter`/`_path_matches`/
+  `_remove_code_from_tracker`/
+  `_codes_in_cell`/`_open_form_ids`/
+  `_file_ids`/`_records`/
+  `_trace_conditions`/`_trace_scope`/
+  `_count_trace`/`_detach_files`/
+  `_clear_trace`/`_set_flag`/
+  `_removed_status`/`_emit_form`/
+  `_handover_candidates`). Tên file, hàm/hằng
+  công khai (kể cả `_khoa`, `THANG_BAN_GIAO`,
+  `CAU_DRIVE` — router gọi trực tiếp), khóa
+  dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+  câu lỗi và hành vi giữ nguyên.
 - Tên tiếng Anh đợt 136 (#1045, 26/12/2026):
   định danh nội bộ `trung_tam/quan_tri.py`
   sang tiếng Anh (alias `MODELS`/`SYNC`/
