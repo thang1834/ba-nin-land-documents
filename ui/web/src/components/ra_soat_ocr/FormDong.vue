@@ -155,7 +155,7 @@ const TT = computed((): ToggleGroupItem[] => [
 /* ô đã có người sửa: chấm xanh cuối nhãn (tooltip: ai · lúc · giá trị cũ) */
 .nhan--sua { align-self: flex-start; max-width: 100%; }
 .nhan--sua::after { content: ''; display: inline-block; width: var(--gtdd-khoang-6); height: var(--gtdd-khoang-6); margin-left: var(--gtdd-khoang-5); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-cham-sua);
-  vertical-align: 1px; }
+  vertical-align: var(--gtdd-khoang-1); }
 /* ô nhập (UInput, ô có gợi ý OChon — UInputMenu) cao 34 px như nút ở hàng cuối */
 .o :deep(input), .ghi-chu :deep(input) { height: var(--gtdd-khoang-34); font-size: var(--gtdd-co-chu-14); }
 .o .hoa :deep(input) { text-transform: uppercase; }

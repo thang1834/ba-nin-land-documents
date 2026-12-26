@@ -30,7 +30,65 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   lấy theo giờ Việt Nam thay `date.today()` — runner GitHub-hosted chạy UTC
   nên 00–07h giờ Việt Nam lệch một ngày so với bản Rust, đỏ test so hai bản.
 
+- Tên tiếng Anh đợt 125 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/ra_soat.py`
+  sang tiếng Anh (alias `MODELS`/`SYNC`/
+  `AUDIT_LOG`, hằng `PROJECT_ROOT`/
+  `MACHINE_COLUMNS`, hàm nội bộ `_sort_key`,
+  tham số/biến `session`/`record`/`row`/
+  `table`/`locality`/`ocr_session`/`values`/
+  `counts`/`existing`/`missing`…). Tên file,
+  hàm công khai `loi`/`ma_hoa`/`giai_ma`/
+  `dong_ra_json`/`dong_tu_json`/
+  `gia_tri_tu_dong`/`may_tu_dong`/
+  `dong_tu_ban_ghi`/`ra_dong`/`anh`/
+  `doc_bang`/`cung_ho_so`/`ma_dong_tay`/
+  `cac_bang`/`dia_chi_thon`/`nhap_bang`, hằng
+  `KHONG_COT`/`REL_THEM_TAY` (module khác
+  dùng), tham số kwarg `khoa=`/`ghi_de=`,
+  khóa JSON dòng bảng/bản ghi/nhật ký, thuộc
+  tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
+- i18n đợt 23 (#1046, 26/12/2026): mục Người dùng
+  Quản trị trung tâm (`MucNguoiDung.vue` +
+  `quan-tri-trung-tam.ts`) sang 42 khóa `qtnd.*`
+  vi/en (bảng, hộp Thêm/Sửa, cấp/bỏ quyền,
+  khóa/mở khóa, thông báo xong/lỗi), nhãn
+  vai/quyền dùng chung khóa `app.*`, tiếng Việt
+  nguyên văn.
 
+- Token hoá UI đợt 25 (#1049, 26/12/2026): literal
+  px còn lại trong khai báo CSS/style — blur kính
+  bản đồ, `text-shadow` nhãn bản đồ, độ dày gạch
+  chân, `vertical-align`, bo góc từng góc bảng,
+  `flex` shorthand, bề rộng cột ngày mặc định và
+  arbitrary Tailwind còn sót (24 lượt dùng, 9 file
+  nguồn) sang token đúng giá trị cũ; bổ sung
+  `--gtdd-khoang-240/250`. Breakpoint, canvas/đo
+  chữ JS và mm in ấn giữ nguyên; không đổi hình/API.
+- Tên tiếng Anh đợt 124 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/chia_gop.py`
+  sang tiếng Anh (alias `MODELS`/`REVIEW`/
+  `BOOKS`/`LOCALITY_FILES`, hằng
+  `UNREADABLE_MESSAGE`, hàm nội bộ
+  `_store_content`/`_as_xlsx`, tham số/biến
+  `session`/`store`/`actor`/`ocr_session`/
+  `table`/`assignments`/`split`/`person`/
+  `records`/`rows`/`entries`/`missing`…).
+  Tên file, hàm công khai `loi`/`thu_muc`/
+  `cac_lan_chia`/`chia`/`danh_dau_da_gop`/
+  `ke_hoach_zip`/`doc_bang_tra_ve`/`doc_goc`/
+  `dong_hien_tai`/`ung_vien_goc` và `_bay_gio`
+  (router gọi), tham số kwarg `khoa=`, khóa
+  JSON `id`/`phien`/`luc`/`bang`/`nguoi`/`ten`/
+  `ma`/`so_dong`/`thieu_ho_so`/`gop`/`_goc`/
+  `khoa`/`nhan`, thuộc tính/kwarg gọi ra
+  ngoài, câu lỗi và hành vi giữ nguyên.
+- i18n đợt 21 (#1046, 26/12/2026): Quản trị địa
+  bàn — thanh bên (tên mục/nhóm `MUC`, trang
+  `quan_tri.vue`) sang khóa `qtb.muc_*/qtb.nhom_*`
+  và nhãn việc khai `viecKhai` sang 18 khóa
+  `qtk.*` vi/en, tiếng Việt nguyên văn.
 - Sửa lỗi 500 hồ sơ quét (#1501, 26/12/2026):
   router nhập gọi `ho_so_quet.ghi(...,
   bo_khac=...)` trong khi đợt đổi tên tiếng Anh
@@ -1766,7 +1824,6 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `docs/nghiep-vu/05-yeu-cau-chuc-nang.md`). Không commit
   `ui/web/dist` trong PR — workflow Dựng dist dựng sau khi gộp.
 
-
 - CI: hết đỏ giả workflow Đồng bộ Project 8 (lát 1/5 gọn workflow quanh
   PR, 23/12/2026): secret `TU_DONG_HOA_PAT` có tồn tại nhưng PAT thiếu
   quyền Account Projects read/write nên nhánh "chưa có secret thì dừng
@@ -2349,7 +2406,6 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `BANIN_LENH_RUST_TEP`/`BANIN_LENH_NHUONG`, tên lệnh Rust,
   mã nhường 75/76 và câu cảnh báo.
 
-
 - Tên tiếng Anh đợt 39 theo mô-đun (#1045, 22/12/2026):
   `trung_tam/ve_tai.py` chuyển định danh nội bộ sang tiếng Anh
   (`_NOW`/`_NO_SYNC`/`_ticket_hash`/`_TICKET_IN_PATH`, tham số
@@ -2515,8 +2571,6 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   chuỗi log và tên nhập từ `loi_rust` giữ nguyên. Không thêm/bỏ
   test (README giữ nguyên).
 
-
-
 - Tên tiếng Anh đợt 25 theo mô-đun (#1045, 22/12/2026):
   `scripts/loi_rust_tep.py` chuyển định danh nội bộ sang tiếng Anh
   (`ENV_NAME`/`MODE`/`DIFFS`, `RustDocument`/`is_pristine`,
@@ -2593,7 +2647,6 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   hậu tố file tạm `.tam` hay tên nhập từ `config`/`lenh_rust`.
   Không thêm/bỏ test, README giữ nguyên.
 
-
 - Khử HTML bộ ghi VBDLIS lặp tới ổn định (CodeQL, 22/12/2026):
   `sanitizeHtml`/`mask` của `recorder.js` tách sang
   `extension/recorder-sanitize.js` (nạp trước recorder ở manifest +
@@ -2605,7 +2658,6 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   lần, cắt data URI/thuộc tính dài. Thêm
   `tests/recorder-sanitize.test.js` (6 test node). Không đổi định dạng
   bản ghi/file xuất, README giữ nguyên.
-
 
 - i18n log/tải lên/biểu đồ dùng chung (#1046, 22/12/2026): chữ mặc định
   của `LogView` (lọc cảnh báo/lỗi, tải log, đang đọc trang, số mục,
@@ -2640,7 +2692,6 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_tao_luc`), dòng in/báo cáo tiếng Việt, mã thoát hay tên nhập từ
   `config`/`ocr.review`/`ocr.validate`. Không thêm/bỏ test, README
   giữ nguyên.
-
 
 - Tên tiếng Anh đợt 18 theo mô-đun (#1045, 22/12/2026):
   `scripts/chuyen_cau_truc_du_lieu.py` + `tests/test_chuyen_cau_truc.py`
@@ -2812,7 +2863,6 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   dùng `--gtdd-chu-phu`. Không thêm test Python, README giữ nguyên;
   Vitest `ui-token` thêm 2 test khóa; `chu-gon-mau-xam` bỏ LogView khỏi danh sách giữ màu riêng (đã dùng token).
 
-
 - English identifiers đợt 6 (21/12/2026, issue #1045):
   `scripts/xuat_ban_do_ngam.py` identifier/comment/docstring nội bộ
   sang tiếng Anh (`background_read`/`show_status`/`stop`/`start`),
@@ -2868,7 +2918,6 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `generic-api-key` đều là dữ liệu giả trong test (test Swift đã gỡ khỏi
   cây + dòng TestClient), liệt kê fingerprint trong `.gitleaksignore`;
   finding mới vẫn đỏ. Không thêm test (README giữ nguyên). `.gitleaksignore` ánh xạ vào test cấu hình .github trong `chon_test_nhanh.py` (Kiểm nhanh #1220 đỏ CẦN KIỂM TỔNG vì chưa ánh xạ). Kiểm nhanh còn đỏ ca khôi phục `test_van_hanh_rust` vì chỉ bản Python `van_hanh.py` đổi (comment suppress) nên selector chọn test so hai bản mà không dựng lại nhị phân Rust — `chay_test_nhanh.py` nay dựng `van_hanh` cả khi pytest chọn `test_*van_hanh*`.
-
 
 - Token khung ảnh (#1049/#1047, 21/12/2026): màu cứng còn lại của
   khung xem ảnh luôn tối `ImageViewer` (nền khung/thanh nút/chữ
