@@ -32,6 +32,22 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `nhap-nho.ts` câu khôi phục) sang khóa
   `rs.*` vi/en tiếp; trạng thái dòng và giá
   trị gửi máy chủ giữ nguyên.
+- Tên tiếng Anh đợt 144 (#1045, 26/12/2026): gom hai mô-đun
+  `scripts/may_chu/goi_y_ma.py` + `cat_giay.py` — định danh nội bộ
+  sang tiếng Anh (hằng `CONFIDENT_SCORE`/`CONFIDENT_VOTES`/
+  `CONTENT_KEYWORDS`/`MIN_REGION`/`CROP_PX`/`MIN_AREA`/
+  `EDGE_RATIO`/`COLOR_DIFF`/`OUTSIDE_BAND`/`EXPAND`/`GCN_RATIO`/
+  `GCN_MIN_SCORE`/`GCN_SHADOW_DIFF`…, alias `FLATTEN`, hàm/lớp nội
+  bộ `_candidates_in_line`/`_is_content_page`/`_variants`/
+  `_rotated_variants`/`_inside_region`/`_quad`/`_diff_ratios`/
+  `_has_outside`/`_is_paper`/`_shadow_paper`/`_EdgeMeter`/
+  `_EdgeLine`/`_quad_score`/`_region_quads`/`_line_quads`, trường
+  `paper`/`inside_paper`/`origin`/`direction`/`normal`/`sides`,
+  biến cục bộ `code`/`votes`/`counts`/`scores`/`ranked`/`result`/
+  `window`/`mask`/`objects`/`small`/`candidates`…); tên file,
+  hàm/hằng công khai, tham số kwarg `dong`, khóa dict/JSON, câu
+  lỗi và hành vi giữ nguyên. Test `test_may_chu_cat_giay.py` cập
+  nhật tên hằng monkeypatch `GCN_SHADOW_DIFF` theo đợt.
 - Tên tiếng Anh đợt 143 (#1045, 26/12/2026): gom ba mô-đun nhỏ
   `scripts/may_chu/anh.py` + `tripod.py` + `don.py` — định danh
   nội bộ sang tiếng Anh (hằng `ACCEPTED_FORMATS`/`MEASURE_EDGE`/

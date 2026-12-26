@@ -265,7 +265,7 @@ def test_goc_tu_do_so_tren_ban_phim_laptop():
 
 def test_goc_tu_do_to_giay_bi_bong_dien_thoai(monkeypatch):
     """Ảnh thật 21/11/2026 (tờ A4 trên bàn gỗ tối, S22): bóng điện thoại đè cả góc trên trái tờ giấy — phần giấy trong bóng tối hơn
-    ngưỡng _la_giay (L ~ 0,64 × phân vị 95, ngả vàng), cạnh trái / trên mất điểm, cách cũ không đặt góc. Nay vẫn ra cả tờ."""
+    ngưỡng _is_paper (L ~ 0,64 × phân vị 95, ngả vàng), cạnh trái / trên mất điểm, cách cũ không đặt góc. Nay vẫn ra cả tờ."""
     anh = cv2.imdecode(np.frombuffer(_anh([NGHIENG], nen=(22, 26, 30)), np.uint8), cv2.IMREAD_COLOR)
     bong = np.zeros(anh.shape[:2], np.uint8)
     cv2.fillPoly(bong, [np.int32([[0, 0], [1300, 0], [700, 1500], [0, 1700]])], 255)
@@ -273,7 +273,7 @@ def test_goc_tu_do_to_giay_bi_bong_dien_thoai(monkeypatch):
     anh = np.clip(anh * (1 - bong * np.float32([0.5, 0.4, 0.35])), 0, 255).astype(np.uint8)    # tối đi, ngả vàng (BGR)
     goc = CG.goc_tu_do(_jpg(anh), 'GCN')
     assert goc is not None and _gan(goc, NGHIENG, CO)
-    monkeypatch.setattr(CG, 'GCN_BONG_CHENH', 1e9)                                             # tắt phần giấy trong bóng: như cũ
+    monkeypatch.setattr(CG, 'GCN_SHADOW_DIFF', 1e9)                                             # tắt phần giấy trong bóng: như cũ
     assert CG.goc_tu_do(_jpg(anh), 'GCN') is None
 
 
