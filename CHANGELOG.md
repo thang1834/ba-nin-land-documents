@@ -28,6 +28,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `blur-sm`/`shadow-sm`/bo góc 4px sẵn có), giữ nguyên tên lớp,
   không đổi giao diện/API. Test `ui-token` khoá ánh xạ + kiểm kê
   neutral toàn src. #1049 giữ mở.
+- I18n đợt 59 (#1046, 27/12/2026): nhãn nhóm kết quả tìm toàn cục
+  Ctrl K và cảnh báo trùng xuyên trang dùng tên trang theo ngôn ngữ
+  (`tenTrang`) thay tiêu đề tiếng Việt cứng; dòng hồ sơ trang
+  Điện thoại ghi trạng thái theo mã qua 4 khóa `chup.tt_*` vi/en
+  mới (mã lạ giữ tên máy chủ trả). Giá trị/mã gửi máy chủ giữ
+  nguyên.
+
 - Token đợt 53 (#1049, 27/12/2026): thang hiệu ứng + container
   Tailwind còn lại `max-w-3xs/2xs/xs/7xl`, `font-serif`,
   `animate-ping/bounce`, `blur-md…3xl`, `inset-shadow-2xs/xs/sm`,
