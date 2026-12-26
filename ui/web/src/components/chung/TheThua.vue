@@ -302,7 +302,7 @@ async function chuyenHangLoat() {
 
       <div v-if="tab === 'thong_tin'" class="pt-1">
         <UAlert v-if="p.ly_do_ra_soat" color="warning" variant="subtle" :description="String(p.ly_do_ra_soat)" class="mb-2" />
-        <div class="tt-khoi">Bước 1</div>
+        <div class="tt-khoi">{{ chuNN('tt.buoc_1') }}</div>
         <template v-if="buoc1">
           <div v-for="[n, v] in buoc1" :key="n" class="tt-dong" :class="{ 'tt-chep': chu(v) }" :title="chu(v) ? chuNN('tt.bam_chep') : undefined" @click="chep(v)"><span>{{ n }}</span><b>{{ chu(v) || '—' }}</b></div>
         </template>
@@ -341,13 +341,13 @@ async function chuyenHangLoat() {
           <UAlert v-if="the.ghi_nen?.loi" color="warning" variant="subtle" :description="the.ghi_nen.loi" />
           <UFormField :label="chuNN('tt.chu_xac_minh')">
             <template v-if="the.che_do === 'may'" #hint>
-              <UTooltip :text="goiY('Tên chủ')"><span class="tt-hoi">?</span></UTooltip>
+              <UTooltip :text="goiY(chuNN('tt.cot_ten_chu'))"><span class="tt-hoi">?</span></UTooltip>
             </template>
             <UInput v-model="o.chu" :placeholder="chuNN('tt.go_ten_chu')" class="w-full" :loading="dangLuu" @change="luu" />
           </UFormField>
           <UFormField :label="chuNN('tt.ghi_chu')">
             <template v-if="the.che_do === 'may'" #hint>
-              <UTooltip :text="goiY('Ghi chú')"><span class="tt-hoi">?</span></UTooltip>
+              <UTooltip :text="goiY(chuNN('tt.cot_ghi_chu'))"><span class="tt-hoi">?</span></UTooltip>
             </template>
             <UTextarea v-model="o.ghi_chu" :rows="3" class="w-full" @change="luu" />
           </UFormField>
