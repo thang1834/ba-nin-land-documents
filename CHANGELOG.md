@@ -795,6 +795,9 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   số/biến) sang tiếng Anh; tên file, hàm/hằng
   công khai, khóa JSON, thuộc tính/kwarg, câu
   lỗi và hành vi giữ nguyên.
+- Sửa số test trong README 5362 → 5363
+  (Kiểm tổng #762/#764 collect 5363 ca;
+  test_tai_lieu_khop_ma đỏ lệch 1).
 - Tên tiếng Anh đợt 122 (#1045, 26/12/2026):
   `trung_tam/lam_viec.py` — định danh nội bộ
   (alias module, hằng/hàm nội bộ, tham
@@ -813,6 +816,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   breakpoint `@media`/`@container` và mm in
   ấn giữ nguyên, không đổi hình. Test khoá
   mới trong `ui/web/tests/ui-token.test.ts`.
+- CodeQL tuần (#1347, 25/12/2026): workflow `codeql.yml` chỉ
+  `schedule` hằng tuần + `workflow_dispatch`, không
+  push/pull_request; matrix actions/csharp/javascript-typescript/
+  python/rust build-mode none, ghim SHA v4.39.7. Default setup
+  đã tắt 25/12/2026, nhắc chạy CodeQL trước deploy.
+
 - i18n đợt 20 (#1046, 26/12/2026): Quản trị địa
   bàn — tab Quy đổi tờ (`TabQuyDoiTo.vue`) sang
   36 khóa `qtqd.*` vi/en, tiếng Việt nguyên văn;
