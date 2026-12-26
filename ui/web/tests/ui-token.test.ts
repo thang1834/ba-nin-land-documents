@@ -2343,3 +2343,54 @@ describe('lưới cột Tailwind qua token (#1049 đợt 48)', () => {
     ])
   })
 })
+
+// Thang container + phông mono mặc định còn lại (#1049 đợt 49):
+// max-w-sm/md/lg/xl/2xl/3xl/4xl/5xl/6xl và font-mono ánh xạ @theme
+// sang token --gtdd-khung-chua-*/--gtdd-phong-mono-mac-dinh, giữ
+// nguyên tên lớp. Điểm ngắt sm/md/lg/xl/2xl giữ nguyên vì điều kiện
+// @media không nhận var().
+describe('thang container + font-mono Tailwind qua token (#1049 đợt 49)', () => {
+  it('token container/mono khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const thang: Record<string, string> = {
+      sm: '24rem', md: '28rem', lg: '32rem', xl: '36rem', '2xl': '42rem',
+      '3xl': '48rem', '4xl': '56rem', '5xl': '64rem', '6xl': '72rem',
+    }
+    for (const [co, giaTri] of Object.entries(thang)) {
+      const ten = `--gtdd-khung-chua-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--container-${co}: var(${ten});`)
+    }
+    expect(mainCss).toContain(
+      '--gtdd-phong-mono-mac-dinh: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;')
+    expect(mainCss.split('--gtdd-phong-mono-mac-dinh:').length - 1).toBe(1)
+    expect(mainCss).toContain('--font-mono: var(--gtdd-phong-mono-mac-dinh);')
+  })
+
+  it('toàn src chỉ dùng max-w thuộc thang đã ánh xạ, font-mono còn dùng', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    let mono = 0
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(/(?<![\w-])max-w-(?:\d*xl|sm|md|lg)\b/g) ?? [])
+            dung.add(trung)
+          mono += (ma.match(/(?<![\w-])font-mono\b/g) ?? []).length
+        }
+      }
+    }
+    quet(goc)
+    expect([...dung].sort()).toEqual([
+      'max-w-2xl', 'max-w-3xl', 'max-w-4xl', 'max-w-5xl', 'max-w-6xl',
+      'max-w-lg', 'max-w-md', 'max-w-sm', 'max-w-xl',
+    ])
+    expect(mono).toBeGreaterThan(0)
+  })
+})

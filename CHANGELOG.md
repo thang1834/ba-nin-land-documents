@@ -30,6 +30,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_khong_dau`/`_co_ten`/`_bao_cao`/`_json` (nơi khác/test gọi trực
   tiếp), tham số kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra
   ngoài, chuỗi tiếng Việt và hành vi giữ nguyên.
+- Token đợt 49 (#1049, 27/12/2026): thang container Tailwind còn lại
+  `max-w-sm/md/lg/xl/2xl/3xl/4xl/5xl/6xl` và `font-mono` ánh xạ
+  `@theme` sang token `--gtdd-khung-chua-*`/`--gtdd-phong-mono-mac-dinh`
+  (giá trị chép nguyên mặc định Tailwind 4), giữ nguyên tên lớp,
+  không đổi giao diện/API; điểm ngắt `sm/md/lg/xl/2xl` giữ nguyên
+  vì điều kiện `@media` không nhận `var()`. Test `ui-token` khoá
+  ánh xạ + kiểm kê `max-w-*` toàn src. #1049 giữ mở.
 - Tên tiếng Anh đợt 155 (#1045, 27/12/2026): hai mô-đun
   `ui/core/loc_thong_tin.py` + `ra_soat.py` — định danh nội bộ sang
   tiếng Anh (hằng

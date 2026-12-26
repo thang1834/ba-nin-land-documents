@@ -71,6 +71,20 @@
   --grid-template-columns-5: var(--gtdd-luoi-5);
   --grid-template-columns-6: var(--gtdd-luoi-6);
   --grid-template-columns-10: var(--gtdd-luoi-10);
+  /* Thang container + phông mono mặc định còn lại (#1049 đợt 49):
+     max-w-sm/md/lg/xl/2xl/3xl/4xl/5xl/6xl và font-mono chép nguyên
+     mặc định Tailwind 4 sang token, giữ nguyên tên lớp. Điểm ngắt
+     sm/md/lg/xl/2xl giữ nguyên: điều kiện @media không nhận var(). */
+  --container-sm: var(--gtdd-khung-chua-sm);
+  --container-md: var(--gtdd-khung-chua-md);
+  --container-lg: var(--gtdd-khung-chua-lg);
+  --container-xl: var(--gtdd-khung-chua-xl);
+  --container-2xl: var(--gtdd-khung-chua-2xl);
+  --container-3xl: var(--gtdd-khung-chua-3xl);
+  --container-4xl: var(--gtdd-khung-chua-4xl);
+  --container-5xl: var(--gtdd-khung-chua-5xl);
+  --container-6xl: var(--gtdd-khung-chua-6xl);
+  --font-mono: var(--gtdd-phong-mono-mac-dinh);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
 
@@ -650,6 +664,18 @@
   --gtdd-quay: spin 1s linear infinite;
   --gtdd-di-ra: cubic-bezier(0, 0, 0.2, 1);
   --gtdd-cat-dong-2: 2;
+  /* Thang container + phông mono mặc định (#1049 đợt 49): bề rộng
+     max-w-sm…6xl và chồng phông font-mono chép nguyên Tailwind 4. */
+  --gtdd-khung-chua-sm: 24rem;
+  --gtdd-khung-chua-md: 28rem;
+  --gtdd-khung-chua-lg: 32rem;
+  --gtdd-khung-chua-xl: 36rem;
+  --gtdd-khung-chua-2xl: 42rem;
+  --gtdd-khung-chua-3xl: 48rem;
+  --gtdd-khung-chua-4xl: 56rem;
+  --gtdd-khung-chua-5xl: 64rem;
+  --gtdd-khung-chua-6xl: 72rem;
+  --gtdd-phong-mono-mac-dinh: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
