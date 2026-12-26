@@ -1486,6 +1486,63 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 140 (26/12/2026):
+   `trung_tam/mo_hinh.py` — hai hàm phụ nội
+   bộ duy nhất sang tiếng Anh
+   (`_timestamp_column` thay `_luc`,
+   `_in_constraint(column, values)` thay
+   `_trong(ten, gia_tri)`, biến cục bộ
+   `listed`/`value`/`name`/`sheets`/`entry`);
+   48 dòng chạm, toàn bộ còn lại là khai
+   báo ORM công khai. Tên file, lớp/hàm/hằng
+   công khai (54 lớp, `giong_ca_thu_tu` mà
+   `quan_tri.py` gọi trực tiếp, `NAMING`,
+   các hằng `VAI_*`/`TRANG_THAI_*`…), tên
+   cột/bảng/ràng buộc CSDL, khóa dict/JSON
+   (`ten`/`to` của `thon_cu`), thuộc
+   tính/kwarg gọi ra ngoài và hành vi giữ
+   nguyên; selector khớp
+   `test_*mo_hinh*.py`.
+   Đợt 139 (26/12/2026):
+   `trung_tam/may_tho.py` — định danh nội
+   bộ sang tiếng Anh (alias `STEP_RUNNER`/
+   `DB`/`SYNC`/`HISTORY`/`AUDIT_LOG`/
+   `SCAN_RECORDS`/`MODELS`/`REVIEW`/`BOOKS`/
+   `JOBS`/`AUTH`, `logger`, hằng nội bộ
+   `SOURCE_DIRS`/`DELETE_JOB_FILES_SQL`/
+   `HAS_WORKER_SQL`/`START_WORKER_COMMAND`/
+   `START_WORKER_MESSAGE`/`STEP1_KINDS`/
+   `STEP1_OWNER_FILTERS`/`STEP0_TIMEOUT`/
+   `_STEP0_SLOTS`/`STEP0_LABEL`/
+   `LOG_CHAR_LIMIT`/`LOG_LINE_CHAR_LIMIT`/
+   `UPLOAD_LOCK_KEY`, hàm nội bộ
+   `_device_name`/`_is_active`/
+   `_already_ocred`/`_has_result`/
+   `_candidate_code`/`_flatten`/
+   `_flatten_record`/`_unflatten_record`/
+   `_batch_base`/`_dash_error`/`_has_value`/
+   `_capacity`/`_absolute_path`, biến cục bộ
+   `present`/`result`/`items`/`status`/
+   `total`/`source`/`summary`/`group`/
+   `batch`/`records`/`file_entry`/`key`/
+   `reason`/`needed`/`data`/`worker`/
+   `before`/`value`/`error`/`missing`/
+   `warnings`/`candidate`/`parent`/
+   `source_dir`/`tables`/`table_name`/
+   `by_id`/`existing`/`count`/`chosen`/
+   `body`/`tree`/`village`/`filtered`/
+   `mismatch`/`sessions`/`target`/
+   `command`/`temp`/`started`/`seconds`/
+   `classification`/`other`/`sheets`…).
+   Tên file, hàm/hằng công khai và tham số
+   của chúng (router/test gọi trực tiếp, kể
+   cả `_phang_dong` mà `tho.py` gọi, hằng
+   mã lỗi `CHI_QUAN_TRI_LLM`/
+   `CHUA_CO_MAY_THO`/`DANG_EP_CHAY_LAI`/
+   `GHI_DE_BUOC_1`/`LOAI_BAN_DO`), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra
+   ngoài, câu lỗi và hành vi giữ nguyên;
+   selector khớp `test_*may_tho*.py`.
    Đợt 138 (26/12/2026):
    `trung_tam/kho_drive.py` — định danh nội
    bộ sang tiếng Anh (alias `INDEX`/

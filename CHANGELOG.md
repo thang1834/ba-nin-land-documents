@@ -28,6 +28,42 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Ghép điện thoại), tiếng Việt nguyên văn.
   Họ tên/mã/thôn/người làm và câu máy chủ
   giữ nguyên.
+- Tên tiếng Anh đợt 140 (#1045, 26/12/2026):
+  hai hàm phụ nội bộ duy nhất của
+  `trung_tam/mo_hinh.py` sang tiếng Anh
+  (`_timestamp_column`, `_in_constraint`,
+  biến cục bộ `listed`/`value`/`name`/
+  `sheets`/`entry`); 48 dòng chạm, còn lại
+  là khai báo ORM công khai. Tên file,
+  lớp/hàm/hằng công khai (kể cả
+  `giong_ca_thu_tu`), tên cột/bảng/ràng
+  buộc CSDL, khóa dict/JSON, thuộc
+  tính/kwarg gọi ra ngoài và hành vi giữ
+  nguyên.
+- Tên tiếng Anh đợt 139 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/may_tho.py`
+  sang tiếng Anh (alias `STEP_RUNNER`/`DB`/
+  `SYNC`/`HISTORY`/`AUDIT_LOG`/
+  `SCAN_RECORDS`/`MODELS`/`REVIEW`/`BOOKS`/
+  `JOBS`/`AUTH`, `logger`, hằng nội bộ
+  `SOURCE_DIRS`/`DELETE_JOB_FILES_SQL`/
+  `HAS_WORKER_SQL`/`START_WORKER_COMMAND`/
+  `START_WORKER_MESSAGE`/`STEP1_KINDS`/
+  `STEP1_OWNER_FILTERS`/`STEP0_TIMEOUT`/
+  `_STEP0_SLOTS`/`STEP0_LABEL`/
+  `LOG_CHAR_LIMIT`/`LOG_LINE_CHAR_LIMIT`/
+  `UPLOAD_LOCK_KEY`, hàm nội bộ
+  `_device_name`/`_is_active`/
+  `_already_ocred`/`_has_result`/
+  `_candidate_code`/`_flatten`/
+  `_flatten_record`/`_unflatten_record`/
+  `_batch_base`/`_dash_error`/`_has_value`/
+  `_capacity`/`_absolute_path`, biến cục bộ
+  tiếng Anh). Tên file, hàm/hằng công khai
+  và tham số của chúng (kể cả `_phang_dong`
+  mà `tho.py` gọi trực tiếp, hằng mã lỗi),
+  khóa dict/JSON, thuộc tính/kwarg gọi ra
+  ngoài, câu lỗi và hành vi giữ nguyên.
 - Tên tiếng Anh đợt 138 (#1045, 26/12/2026):
   định danh nội bộ `trung_tam/kho_drive.py`
   sang tiếng Anh (alias `INDEX`/`HANDOVER`,
