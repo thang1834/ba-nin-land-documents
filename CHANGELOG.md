@@ -18,6 +18,25 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 125 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/ra_soat.py`
+  sang tiếng Anh (alias `MODELS`/`SYNC`/
+  `AUDIT_LOG`, hằng `PROJECT_ROOT`/
+  `MACHINE_COLUMNS`, hàm nội bộ `_sort_key`,
+  tham số/biến `session`/`record`/`row`/
+  `table`/`locality`/`ocr_session`/`values`/
+  `counts`/`existing`/`missing`…). Tên file,
+  hàm công khai `loi`/`ma_hoa`/`giai_ma`/
+  `dong_ra_json`/`dong_tu_json`/
+  `gia_tri_tu_dong`/`may_tu_dong`/
+  `dong_tu_ban_ghi`/`ra_dong`/`anh`/
+  `doc_bang`/`cung_ho_so`/`ma_dong_tay`/
+  `cac_bang`/`dia_chi_thon`/`nhap_bang`, hằng
+  `KHONG_COT`/`REL_THEM_TAY` (module khác
+  dùng), tham số kwarg `khoa=`/`ghi_de=`,
+  khóa JSON dòng bảng/bản ghi/nhật ký, thuộc
+  tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
 - i18n đợt 23 (#1046, 26/12/2026): mục Người dùng
   Quản trị trung tâm (`MucNguoiDung.vue` +
   `quan-tri-trung-tam.ts`) sang 42 khóa `qtnd.*`
