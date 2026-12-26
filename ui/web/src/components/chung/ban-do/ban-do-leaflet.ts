@@ -88,6 +88,21 @@ const MAU_TDP_KHAC_TOI = '#e0e0e0'       // viền thửa TDP khác trên nền 
 const MAU_RE = '#ffeb3b'                 // viền thửa đang rê chuột
 const MAU_NOI_BAT = '#ff1744'            // thửa nổi bật / tìm thấy
 const MAU_RANH_XU_DONG = '#8d6e63'       // ranh xứ đồng
+// Token canvas/đo chữ đợt 30 (#1049): canvas không đọc var() CSS nên phông/kích thước nhãn lớp tất cả tờ
+// là hằng số JS đúng giá trị cũ; breakpoint @media/@container giữ literal vì điều kiện CSS không nhận var().
+const PHONG_SO_THUA = 'bold 11px sans-serif'
+const PHONG_TEN_CHU = '10px sans-serif'
+const PHONG_NHAN_TO = '600 11px "Segoe UI", sans-serif'
+const PHONG_XU_DONG = 'italic 600 12px sans-serif'
+const DO_VIEN_NHAN = 3
+const LECH_SO_THUA = 6
+const LECH_TEN_CHU = 7
+const LE_NHAN_TO = 7
+const CAO_NHAN = 18
+const BO_GOC_NHAN_TO = 8
+const CO_CHU_XU_DONG = 12
+const TI_LE_RONG_XU_DONG = 0.6
+const LE_XU_DONG = 8
 // nguon: dòng ghi nguồn bắt buộc của lớp nền (chính sách ảnh nền OSM) — hiện ở góc dưới phải khi đang dùng nền đó.
 export const NEN: { ten: string; url: string; native: number; ve_tinh: boolean; gui_goc?: boolean; nguon?: string }[] = [
   { ten: 'Vệ tinh (Google)', url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', native: 20, ve_tinh: true },
@@ -618,7 +633,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     for (const [k, v] of hien) {
       if (duChoSoThua(v.khung, v.thua.length)) {
         if (k === toMo || (!CAI.nhan && !CAI.ten)) continue  // tờ đang mở có nhãn riêng (veLai)
-        ctx.lineWidth = 3
+        ctx.lineWidth = DO_VIEN_NHAN
         ctx.strokeStyle = vt ? 'rgba(0,0,0,.8)' : 'rgba(255,255,255,.9)'
         ctx.fillStyle = vt ? '#fff' : '#000'
         for (const t of v.thua) {
@@ -628,29 +643,29 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
           const ten = CAI.ten && p.chu && p.trang_thai !== 'TDP khác' ? String(p.chu) : ''
           if (!so && !ten) continue
           const x = toaX(p.tam_lon) * s + dx, y = toaY(p.tam_lat) * s + dy
-          if (so) { ctx.font = 'bold 11px sans-serif'; chuTc(ctx, so, x, ten ? y - 6 : y) }
-          if (ten) { ctx.font = '10px sans-serif'; chuTc(ctx, ten, x, so ? y + 7 : y) }
+          if (so) { ctx.font = PHONG_SO_THUA; chuTc(ctx, so, x, ten ? y - LECH_SO_THUA : y) }
+          if (ten) { ctx.font = PHONG_TEN_CHU; chuTc(ctx, ten, x, so ? y + LECH_TEN_CHU : y) }
         }
       } else if (k !== toMo && v.tam && v.tam.lng >= tay && v.tam.lng <= dong && v.tam.lat >= nam && v.tam.lat <= bac) {
         const [w, h] = pxKhung(v.khung)
         if (w < O_SO_TO[0] || h < O_SO_TO[1]) continue
         const chu = 'Tờ ' + v.d.to, x = toaX(v.tam.lng) * s + dx, y = toaY(v.tam.lat) * s + dy
-        ctx.font = '600 11px "Segoe UI", sans-serif'
-        const r = ctx.measureText(chu).width / 2 + 7
+        ctx.font = PHONG_NHAN_TO
+        const r = ctx.measureText(chu).width / 2 + LE_NHAN_TO
         ctx.fillStyle = 'rgba(0,0,0,.62)'
         ctx.beginPath()
-        if (ctx.roundRect) ctx.roundRect(x - r, y - 9, 2 * r, 18, 8); else ctx.rect(x - r, y - 9, 2 * r, 18)
+        if (ctx.roundRect) ctx.roundRect(x - r, y - CAO_NHAN / 2, 2 * r, CAO_NHAN, BO_GOC_NHAN_TO); else ctx.rect(x - r, y - CAO_NHAN / 2, 2 * r, CAO_NHAN)
         ctx.fill()
         ctx.fillStyle = '#fff'
         ctx.fillText(chu, x, y)
-        choTruoc.push({ x, y, w: 2 * r, h: 18 })
+        choTruoc.push({ x, y, w: 2 * r, h: CAO_NHAN })
       }
     }
     // nhãn xứ đồng của các tờ khác (#1079): trước đây bật "Hiện xứ đồng" ở phạm vi Cả xã/thôn/bộ chỉ tờ đang mở có nhãn.
     // Vẽ cả khi tờ chưa đủ chỗ cho số thửa (nhìn xa tên xứ đồng là mốc định hướng), lọc chồng nhau + tránh "Tờ N" (locNhanXuDong).
     if (CAI.xuDong) {
       for (const e of D?.xu_dong || []) {
-        choTruoc.push({ x: toaX(e.tam[0]) * s + dx, y: toaY(e.tam[1]) * s + dy, w: e.ten.length * 12 * 0.6 + 8, h: 18 })
+        choTruoc.push({ x: toaX(e.tam[0]) * s + dx, y: toaY(e.tam[1]) * s + dy, w: e.ten.length * CO_CHU_XU_DONG * TI_LE_RONG_XU_DONG + LE_XU_DONG, h: CAO_NHAN })
       }
       const ung: { ten: string; x: number; y: number }[] = []
       for (const [k, v] of hien) {
@@ -660,11 +675,11 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
           ung.push({ ten: e.ten, x: toaX(e.tam[0]) * s + dx, y: toaY(e.tam[1]) * s + dy })
         }
       }
-      ctx.lineWidth = 3
+      ctx.lineWidth = DO_VIEN_NHAN
       ctx.strokeStyle = vt ? 'rgba(0,0,0,.8)' : 'rgba(255,255,255,.9)'
       ctx.fillStyle = vt ? '#fff' : '#000'
-      ctx.font = 'italic 600 12px sans-serif'
-      for (const e of locNhanXuDong(ung, 12, choTruoc)) chuTc(ctx, e.ten, e.x, e.y)
+      ctx.font = PHONG_XU_DONG
+      for (const e of locNhanXuDong(ung, CO_CHU_XU_DONG, choTruoc)) chuTc(ctx, e.ten, e.x, e.y)
     }
   }
   // ---- chuột trên lớp tất cả tờ: sự kiện của bản đồ (canvas không nhận chuột); phần tử tương tác khác (thửa tờ đang mở, bộ phụ, nút) đi trước
