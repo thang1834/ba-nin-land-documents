@@ -1486,6 +1486,24 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 134 (26/12/2026):
+   `trung_tam/xac_thuc.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/`HISTORY`/
+   `AUDIT_LOG`/`SECURITY`, hàm nội bộ
+   `_route_key`/`_valid_conditions`/
+   `_old_still_valid`/`_rotate`/
+   `_current_user`, biến cục bộ `claims`/
+   `minimum`/`value`/`version`/`user`/
+   `device`/`token`/`installer`/`phone`/
+   `lifetime`/`session_row`/`scheme`/`cookie`/
+   `Session`/`new_token`/`result`/`row`/
+   `digest`/`new_headers`/`role`/`digests`/
+   `from_cookie`). Tên file, lớp/hàm/hằng
+   công khai (kể cả bảng tuyến/hạn phiên cửa
+   Rust chép cùng), khóa dict/JSON, thuộc
+   tính/kwarg gọi ra ngoài, câu lỗi và hành
+   vi giữ nguyên; selector khớp
+   `test_*xac_thuc*.py`.
    Đợt 133 (26/12/2026):
    `trung_tam/theo_doi.py` — định danh nội bộ
    sang tiếng Anh (alias `MODELS`/`REVIEW`,
