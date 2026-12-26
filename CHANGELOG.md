@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 59 (#1046, 27/12/2026): nhãn nhóm kết quả tìm toàn cục
+  Ctrl K và cảnh báo trùng xuyên trang dùng tên trang theo ngôn ngữ
+  (`tenTrang`) thay tiêu đề tiếng Việt cứng; dòng hồ sơ trang
+  Điện thoại ghi trạng thái theo mã qua 4 khóa `chup.tt_*` vi/en
+  mới (mã lạ giữ tên máy chủ trả). Giá trị/mã gửi máy chủ giữ
+  nguyên.
+
 - I18n đợt 58 (#1046, 27/12/2026): câu lỗi helper Rà soát OCR còn sót
   (chưa đăng nhập khi tải hồ sơ/Tải ZIP, lỗi trình duyệt khi nạp
   bảng trả về, quá hạn xuất báo cáo qua khóa `loi.qua_han` đã có)
