@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 135 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/muc_luc_drive.py`
+  sang tiếng Anh (alias `LEDGER`/
+  `CLASSIFICATION_SHEET`/`REPORT_DRIVE`/
+  `TRACKING_SHEET`, hàm nội bộ
+  `_segment_name`/`_classification_sessions`/
+  `_locality_file_place`/`segment_hash`/
+  `folder_segment_hash`/`_parent`/
+  `_find_root`/`_folder_meta`/`_list_sheets`/
+  `_match_folders`). Tên file, hàm/hằng công
+  khai (kể cả `_them`, kwarg `so_luong`/`thu`),
+  khóa dict/JSON/thuộc tính Drive, thuộc
+  tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
 - Token giao diện đợt 41 (#1049, 26/12/2026):
   thang Tailwind mặc định còn lại
   (spacing `.25rem`, cỡ chữ xs–3xl
