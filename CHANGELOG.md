@@ -19,6 +19,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 ## [Unreleased]
 
 - I18n đợt 54 (#1046, 27/12/2026): in tờ bản đồ (tiêu đề/phụ đề/thước tỷ lệ, nền theo khóa) + cắt ảnh điện thoại (lý do tìm giấy, lỗi giải mã/cắt, hàng đợi gửi, nhãn mục) + lỗi API/việc web (chưa cấp địa bàn, lỗi trình duyệt/lỗi lạ, nhãn Bước 5, câu nhắc Đọc bản đồ) sang 31 khóa vi/en; tiếng Việt nguyên văn, giá trị lưu/máy chủ giữ nguyên.
+- i18n đợt 53 (#1046, 27/12/2026): gom
+  helper Nhập đơn còn sót (câu chưa ghi
+  phiên ĐKĐĐ, xem/in PDF, toast lệch chủ,
+  phím cột đơn đã lưu, câu ghi quy chủ) +
+  helper Rà soát OCR còn sót (chưa có phiên,
+  bảng trống, câu người đang làm hồ sơ) +
+  thông báo chép lỗi / tìm toàn cục / lỗi
+  app Bá Nin sang 22 khóa vi/en mới
+  (`nd.*` tiếp/`rs.*` tiếp/`chung.chep_*`/
+  `vo.tim_*`/`app.*`, dùng lại
+  `dcc.cau_ghi`); tiếng Việt nguyên văn,
+  câu lỗi máy chủ và tên người/hồ sơ giữ
+  nguyên.
 
 - Tên tiếng Anh đợt 150 (#1045, 27/12/2026): ba mô-đun
   `ui/core/so_don.py` + `logview.py` + `so_nen.py` — định
@@ -38,6 +51,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `render`…, `GOM_GIAY`/`GIOI_HAN_GIAY`/`GhiSoNen`/
   `cau_trang_thai`…), khóa dict/JSON, thuộc tính/kwarg
   gọi ra ngoài, câu lỗi và hành vi giữ nguyên.
+
 - i18n đợt 52 (#1046, 26/12/2026): gom
   helper Chạy bước / máy thợ còn sót (ô Tổ
   dân phố + tổ mới Bước 1, câu xác nhận lưu

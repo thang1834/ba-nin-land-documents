@@ -69,6 +69,9 @@
 // lát helper Chạy bước / máy thợ còn sót + lưới sửa dùng chung (khóa b1tt.* tiếp/vmt.loi_doc_nhat_ky/bang.* tiếp/std.kiem_*,
 // trang-thai.ts/may-tho.ts cauLuuDaLam/nhat-ky-viec.ts/KhungDiaBanTt.vue/Ocr4TrungTam.vue nhãn ô thôn/EditableGrid.vue/luoi-dan.ts/dem-sua.ts;
 // giá trị NONE/DIA_BAN/CA_THU_MUC và giá trị cột sổ giữ nguyên, chỉ nhãn hiện theo ngôn ngữ).
+// lát helper Nhập đơn / Rà soát OCR còn sót + thông báo/tìm toàn cục/app (khóa nd.* tiếp/rs.* tiếp/chung.chep_*/vo.tim_*/app.*,
+// don-tt.ts cauChuaGhiPhien/xem-pdf.ts/doi-chieu.ts/phim-cot-don.ts/doi-chieu-nguon.ts, nguon.ts/dang-lam.ts,
+// thong-bao.ts/tim-toan-cuc.ts/app-ba-nin.ts; câu lỗi máy chủ và tên người/hồ sơ giữ nguyên).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -3009,6 +3012,29 @@ const CHU_VI = {
   'vt.bo_ban_do_dgn': ' · {n} file .dgn',
   'vt.bo_ban_do_loi': '{bo} — lỗi: {loi}',
   'vt.bo_ban_do_may': ' · máy {may}',
+  // lát helper Nhập đơn / Rà soát OCR còn sót + thông báo/tìm toàn cục/app (đợt 53)
+  'nd.chua_ghi_phien': 'Đã lưu đơn nhưng chưa vào phiên đơn ĐKĐĐ: {loi} — bấm Chuyển vào OCR ở cột Theo ngày.',
+  'nd.pdf_khong_mo': 'Không mở được file.',
+  'nd.pdf_khong_in': 'Trình duyệt không in được khung PDF — chuột phải vào đơn → Xuất PDF rồi in file.',
+  'nd.lech_chu': '{n} thửa khác tên với danh sách phân loại — xem bảng Đối chiếu chủ (nút ở cột Theo ngày)',
+  'nd.phim_vao_tim': 'Vào ô tìm đơn đã lưu',
+  'nd.phim_len_xuong': 'Đơn trên / đơn dưới',
+  'nd.phim_mo_don': 'Mở đơn đang chọn',
+  'nd.phim_nhom_da_luu': 'Đơn đã lưu',
+  'rs.chua_co_phien': 'Địa bàn này chưa có phiên OCR nào — chờ quản trị viên đẩy dữ liệu lên.',
+  'rs.bang_trong': 'Bảng rà soát này chưa có dòng nào.',
+  'rs.dang_lam_phien': '{ten} — hồ sơ {ho_so}',
+  'rs.cung_mo_ho_so': '{ten} cũng đang mở hồ sơ này',
+  'rs.dang_mo_ho_so': '{ten} đang mở hồ sơ này',
+  'chung.chep_loi': 'Chép lỗi',
+  'chung.chep_ma_yeu_cau': 'Mã yêu cầu: {ma}',
+  'chung.chep_luc': 'Lúc: {luc}',
+  'chung.chep_trang': 'Trang: {trang}',
+  'vo.tim_ho_so': 'Hồ sơ',
+  'vo.tim_con_nua': '{trang} — còn nữa, gõ thêm',
+  'vo.tim_khong_duoc': 'Không tìm được — thử lại.',
+  'app.khong_tra_loi': 'App Bá Nin không trả lời — đóng app rồi mở lại.',
+  'app.khong_chay_trong_app': 'Không chạy trong app Bá Nin.',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -5882,6 +5908,28 @@ const CHU_EN: Record<KhoaChu, string> = {
   'vt.bo_ban_do_dgn': ' · {n} .dgn file(s)',
   'vt.bo_ban_do_loi': '{bo} — error: {loi}',
   'vt.bo_ban_do_may': ' · machine {may}',
+  'nd.chua_ghi_phien': 'The form was saved but has not entered the registration-form session yet: {loi} — click Move to OCR in the By date column.',
+  'nd.pdf_khong_mo': 'Could not open the file.',
+  'nd.pdf_khong_in': 'The browser cannot print the PDF frame — right-click the form → Export PDF, then print the file.',
+  'nd.lech_chu': '{n} parcel(s) have a different name from the classification list — see the Owner comparison table (button in the By date column)',
+  'nd.phim_vao_tim': 'Go to the saved-form search box',
+  'nd.phim_len_xuong': 'Previous / next form',
+  'nd.phim_mo_don': 'Open the selected form',
+  'nd.phim_nhom_da_luu': 'Saved forms',
+  'rs.chua_co_phien': 'This locality has no OCR session yet — wait for an administrator to push data up.',
+  'rs.bang_trong': 'This review table has no rows yet.',
+  'rs.dang_lam_phien': '{ten} — record(s) {ho_so}',
+  'rs.cung_mo_ho_so': '{ten} also has this record open',
+  'rs.dang_mo_ho_so': '{ten} has this record open',
+  'chung.chep_loi': 'Copy error',
+  'chung.chep_ma_yeu_cau': 'Request code: {ma}',
+  'chung.chep_luc': 'At: {luc}',
+  'chung.chep_trang': 'Page: {trang}',
+  'vo.tim_ho_so': 'Records',
+  'vo.tim_con_nua': '{trang} — more results, type more',
+  'vo.tim_khong_duoc': 'Search failed — try again.',
+  'app.khong_tra_loi': 'The Bá Nin app is not responding — close the app and reopen it.',
+  'app.khong_chay_trong_app': 'Not running in the Bá Nin app.',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
