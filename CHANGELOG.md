@@ -18,6 +18,29 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 146 (#1045, 26/12/2026): mô-đun
+  `scripts/may_chu/cccd.py` — hằng/hàm nội bộ sang tiếng Anh
+  (`EDGE_TRIM_PX`/`ID_NUMBER_RE`/`NAME_LABEL_RE`/
+  `CONFIDENT_SCORE`/`BACKGROUND_THRESHOLDS`/`MIN_SCORE`/
+  `RATIO_FIX_RANGE`/`CORNER_RADIUS_RATIO`/`FIND_PX`/`SNAP_PX`/
+  `COLOR_PX`/`RATIO_TOLERANCE`/`WHITE_BALANCE_STRENGTH`/
+  `SHARPNESS_THRESHOLD`/`GLARE_THRESHOLD`/`SMALL_CARD_PX`/
+  `DARK_THRESHOLD`, hàm `_quad`/`_contour_score`/
+  `_best_contour`/`_otsu_mask`/`_grabcut_mask`/`_card_corners`/
+  `_detail_inside`/`_mrz_inside`/`_segment_angle`/`_covers`/
+  `_color_map`/`_color_edge`/`_confirm_edges`/`_line_frame`/
+  `_snap_to_segments`/`_mrz_line`/`_qr_position`/
+  `_upside_down`/`_percentile`/`_paper_background`/
+  `_decode_qr`/`_qr_variants`/`_is_name`/`_number_in`/
+  `_fix_surname`/`_compact_name`/`_mrz_birth_date`/
+  `_birth_date_in_text`/`_ocr_lines`…). Tên file, hàm/hằng
+  công khai và nội bộ nơi khác/test gọi trực tiếp
+  (`THE_PX`/`TY_LE_THE`, `_cv`/`_giai`/`_kc_nen`/
+  `_mat_na_canh`/`_mat_na_nguong`/`_xep_vong`/`_ty_le_that`/
+  `_gom_duong`/`_giao`/`_doan_thang`/`_bu_ti_le`/
+  `_can_trang`/`_bo_goc`/`_xoay_dung`), khóa dict/JSON,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi và hành vi giữ
+  nguyên.
 - Tên tiếng Anh đợt 145 (#1045, 26/12/2026): mô-đun
   `scripts/may_chu/kho_tam.py` — định danh nội bộ sang tiếng Anh
   (hằng `REMOVED_DIR`/`RECALLED_DIR`/`REOPEN_FILE`, khóa
