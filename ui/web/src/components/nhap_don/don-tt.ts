@@ -60,7 +60,7 @@ export function duongInNgay(diaBan: number, ngay: string, chon: string): string 
 }
 /** Câu rê chuột của nút In cả ngày: biết đang in đơn của ai. */
 export function cauInNgay(xemTatCa: boolean, tenNguoi: string): string {
-  return xemTatCa ? chu('ndt.in_ngay_cau', { ten: tenNguoi || chu('ndt.moi_nguoi') }) : chu('ndt.in_ngay_cau2')
+  return xemTatCa ? chu('ndt.in_ngay_cau', { ten: tenNguoi || chu('ndt.moi_nguoi').toLowerCase() }) : chu('ndt.in_ngay_cau2')
 }
 
 /** Đơn này nạp được vào form để sửa không (bản web, 17/11/2026): còn `da_luu` (chưa chuyển vào OCR, chưa hủy). Đơn điện thoại gửi
