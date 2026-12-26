@@ -30,6 +30,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_khong_dau`/`_co_ten`/`_bao_cao`/`_json` (nơi khác/test gọi trực
   tiếp), tham số kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra
   ngoài, chuỗi tiếng Việt và hành vi giữ nguyên.
+- I18n đợt 59 (#1046, 27/12/2026): nhãn nhóm kết quả tìm toàn cục
+  Ctrl K và cảnh báo trùng xuyên trang dùng tên trang theo ngôn ngữ
+  (`tenTrang`) thay tiêu đề tiếng Việt cứng; dòng hồ sơ trang
+  Điện thoại ghi trạng thái theo mã qua 4 khóa `chup.tt_*` vi/en
+  mới (mã lạ giữ tên máy chủ trả). Giá trị/mã gửi máy chủ giữ
+  nguyên.
+
 - Token đợt 53 (#1049, 27/12/2026): thang hiệu ứng + container
   Tailwind còn lại `max-w-3xs/2xs/xs/7xl`, `font-serif`,
   `animate-ping/bounce`, `blur-md…3xl`, `inset-shadow-2xs/xs/sm`,
