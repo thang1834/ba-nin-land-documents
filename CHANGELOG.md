@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 62 (#1049, 27/12/2026): hoàn thiện màu biểu đồ —
+  `blue/violet/amber/rose/cyan` bổ sung 45 bậc còn lại
+  (50/100/200/300/600/700/800/900/950; 400/500 đã ánh xạ đợt 55)
+  sang token `--gtdd-xanh-duong-*`/`--gtdd-tim-*`/
+  `--gtdd-ho-phach-*`/`--gtdd-hong-*`/`--gtdd-luc-lam-*` (giá trị
+  oklch chép nguyên mặc định Tailwind 4), giữ nguyên tên lớp,
+  không đổi giao diện/API; sau đợt này toàn bộ họ màu mặc định
+  Tailwind 4 đã qua token đủ bậc 50–950. Test `ui-token` khoá
+  ánh xạ đủ 55 bậc + kiểm kê lớp màu biểu đồ toàn src.
+  #1049 giữ mở.
 - Token đợt 61 (#1049, 27/12/2026): bảng màu còn lại cuối cùng —
   `taupe/mauve/mist/olive` đủ bậc 50–950 ánh xạ `@theme` sang
   token `--gtdd-nau-xam-*`/`--gtdd-tim-khoi-*`/

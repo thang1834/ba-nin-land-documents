@@ -3327,3 +3327,98 @@ describe('bảng màu còn lại Tailwind qua token (#1049 đợt 61)', () => {
     expect([...dung].sort()).toEqual([])
   })
 })
+
+// Hoàn thiện màu biểu đồ (#1049 đợt 62): blue/violet/amber/rose/cyan
+// đủ bậc 50–950 qua token --gtdd-xanh-duong/tim/ho-phach/hong/luc-lam-*
+// (400/500 từ đợt 55, 45 bậc còn lại đợt 62), giữ nguyên tên lớp;
+// sau đợt này toàn bộ họ màu mặc định Tailwind 4 đã qua token.
+describe('hoàn thiện màu biểu đồ Tailwind qua token (#1049 đợt 62)', () => {
+  it('token màu biểu đồ khai đúng mặc định cũ, @theme ánh xạ đủ 55 bậc', () => {
+    const mau: Record<string, [string, string]> = {
+      'blue-50': ['--gtdd-xanh-duong-50', 'oklch(97% 0.014 254.604)'],
+      'blue-100': ['--gtdd-xanh-duong-100', 'oklch(93.2% 0.032 255.585)'],
+      'blue-200': ['--gtdd-xanh-duong-200', 'oklch(88.2% 0.059 254.128)'],
+      'blue-300': ['--gtdd-xanh-duong-300', 'oklch(80.9% 0.105 251.813)'],
+      'blue-400': ['--gtdd-xanh-duong-400', 'oklch(70.7% 0.165 254.624)'],
+      'blue-500': ['--gtdd-xanh-duong-500', 'oklch(62.3% 0.214 259.815)'],
+      'blue-600': ['--gtdd-xanh-duong-600', 'oklch(54.6% 0.245 262.881)'],
+      'blue-700': ['--gtdd-xanh-duong-700', 'oklch(48.8% 0.243 264.376)'],
+      'blue-800': ['--gtdd-xanh-duong-800', 'oklch(42.4% 0.199 265.638)'],
+      'blue-900': ['--gtdd-xanh-duong-900', 'oklch(37.9% 0.146 265.522)'],
+      'blue-950': ['--gtdd-xanh-duong-950', 'oklch(28.2% 0.091 267.935)'],
+      'violet-50': ['--gtdd-tim-50', 'oklch(96.9% 0.016 293.756)'],
+      'violet-100': ['--gtdd-tim-100', 'oklch(94.3% 0.029 294.588)'],
+      'violet-200': ['--gtdd-tim-200', 'oklch(89.4% 0.057 293.283)'],
+      'violet-300': ['--gtdd-tim-300', 'oklch(81.1% 0.111 293.571)'],
+      'violet-400': ['--gtdd-tim-400', 'oklch(70.2% 0.183 293.541)'],
+      'violet-500': ['--gtdd-tim-500', 'oklch(60.6% 0.25 292.717)'],
+      'violet-600': ['--gtdd-tim-600', 'oklch(54.1% 0.281 293.009)'],
+      'violet-700': ['--gtdd-tim-700', 'oklch(49.1% 0.27 292.581)'],
+      'violet-800': ['--gtdd-tim-800', 'oklch(43.2% 0.232 292.759)'],
+      'violet-900': ['--gtdd-tim-900', 'oklch(38% 0.189 293.745)'],
+      'violet-950': ['--gtdd-tim-950', 'oklch(28.3% 0.141 291.089)'],
+      'amber-50': ['--gtdd-ho-phach-50', 'oklch(98.7% 0.022 95.277)'],
+      'amber-100': ['--gtdd-ho-phach-100', 'oklch(96.2% 0.059 95.617)'],
+      'amber-200': ['--gtdd-ho-phach-200', 'oklch(92.4% 0.12 95.746)'],
+      'amber-300': ['--gtdd-ho-phach-300', 'oklch(87.9% 0.169 91.605)'],
+      'amber-400': ['--gtdd-ho-phach-400', 'oklch(82.8% 0.189 84.429)'],
+      'amber-500': ['--gtdd-ho-phach-500', 'oklch(76.9% 0.188 70.08)'],
+      'amber-600': ['--gtdd-ho-phach-600', 'oklch(66.6% 0.179 58.318)'],
+      'amber-700': ['--gtdd-ho-phach-700', 'oklch(55.5% 0.163 48.998)'],
+      'amber-800': ['--gtdd-ho-phach-800', 'oklch(47.3% 0.137 46.201)'],
+      'amber-900': ['--gtdd-ho-phach-900', 'oklch(41.4% 0.112 45.904)'],
+      'amber-950': ['--gtdd-ho-phach-950', 'oklch(27.9% 0.077 45.635)'],
+      'rose-50': ['--gtdd-hong-50', 'oklch(96.9% 0.015 12.422)'],
+      'rose-100': ['--gtdd-hong-100', 'oklch(94.1% 0.03 12.58)'],
+      'rose-200': ['--gtdd-hong-200', 'oklch(89.2% 0.058 10.001)'],
+      'rose-300': ['--gtdd-hong-300', 'oklch(81% 0.117 11.638)'],
+      'rose-400': ['--gtdd-hong-400', 'oklch(71.2% 0.194 13.428)'],
+      'rose-500': ['--gtdd-hong-500', 'oklch(64.5% 0.246 16.439)'],
+      'rose-600': ['--gtdd-hong-600', 'oklch(58.6% 0.253 17.585)'],
+      'rose-700': ['--gtdd-hong-700', 'oklch(51.4% 0.222 16.935)'],
+      'rose-800': ['--gtdd-hong-800', 'oklch(45.5% 0.188 13.697)'],
+      'rose-900': ['--gtdd-hong-900', 'oklch(41% 0.159 10.272)'],
+      'rose-950': ['--gtdd-hong-950', 'oklch(27.1% 0.105 12.094)'],
+      'cyan-50': ['--gtdd-luc-lam-50', 'oklch(98.4% 0.019 200.873)'],
+      'cyan-100': ['--gtdd-luc-lam-100', 'oklch(95.6% 0.045 203.388)'],
+      'cyan-200': ['--gtdd-luc-lam-200', 'oklch(91.7% 0.08 205.041)'],
+      'cyan-300': ['--gtdd-luc-lam-300', 'oklch(86.5% 0.127 207.078)'],
+      'cyan-400': ['--gtdd-luc-lam-400', 'oklch(78.9% 0.154 211.53)'],
+      'cyan-500': ['--gtdd-luc-lam-500', 'oklch(71.5% 0.143 215.221)'],
+      'cyan-600': ['--gtdd-luc-lam-600', 'oklch(60.9% 0.126 221.723)'],
+      'cyan-700': ['--gtdd-luc-lam-700', 'oklch(52% 0.105 223.128)'],
+      'cyan-800': ['--gtdd-luc-lam-800', 'oklch(45% 0.085 224.283)'],
+      'cyan-900': ['--gtdd-luc-lam-900', 'oklch(39.8% 0.07 227.392)'],
+      'cyan-950': ['--gtdd-luc-lam-950', 'oklch(30.2% 0.056 229.695)'],
+    }
+    for (const [bac, [token, giaTri]] of Object.entries(mau)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--color-${bac}: var(${token});`)
+    }
+  })
+
+  it('toàn src không dùng lớp màu biểu đồ ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|caret|accent)-(?:blue|violet|amber|rose|cyan)-(?:50|100|200|300|400|500|600|700|800|900|950)\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chưa dùng lớp màu biểu đồ nào; ánh xạ @theme ở trên
+    // hoàn thiện thang màu để lớp nội bộ/thêm sau qua token.
+    expect([...dung].sort()).toEqual([])
+  })
+})
