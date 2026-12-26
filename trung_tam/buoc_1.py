@@ -25,14 +25,16 @@ import threading
 import time
 from pathlib import Path
 
-from trung_tam import bo_chay, lich_su
+from trung_tam import bo_chay as STEP_RUNNER
+from trung_tam import lich_su as HISTORY
 from trung_tam import may_tho as WORKER
 from trung_tam import mo_hinh as MODELS
 from trung_tam import so_sach as BOOKS
 from trung_tam import viec as JOBS
-from trung_tam.bo_chay import KhongChayDuoc
-from trung_tam.kho_tep import KhongCoTep, bam_file
-from trung_tam.loi import LoiApi
+from trung_tam.bo_chay import KhongChayDuoc as CannotRun
+from trung_tam.kho_tep import KhongCoTep as MissingFile
+from trung_tam.kho_tep import bam_file as hash_file
+from trung_tam.loi import LoiApi as ApiError
 
 LOAI_VIEC = WORKER.LOAI_BUOC_1
 SCRIPT_TIMEOUT_SECONDS = 1800                       # giây — Bước 1 một TDP thường dưới vài phút (tính lại công thức bằng LibreOffice)
@@ -43,7 +45,7 @@ RUNNING_MESSAGE = 'Máy chủ đang chạy Bước 1'
 logger = logging.getLogger('trung_tam.buoc_1')
 
 
-def dung_vung_tam(session, store, root, job):
+def build_temp_area(session, store, root, job):
     """Vùng tạm của việc `job` dưới `root`: gói như máy thợ nhận (may_tho.dung_goi_buoc) rồi chép các file của kế hoạch từ kho tệp vào
     đúng chỗ → nội dung _tho.json (script, doi_so, day, bo_qua, thu_muc_dia_ban, truoc…)."""
     plan = WORKER.dung_goi_buoc(session, job, root)
@@ -52,8 +54,8 @@ def dung_vung_tam(session, store, root, job):
         destination.parent.mkdir(parents=True, exist_ok=True)
         try:
             source = store.mo(file_entry['sha256'])
-        except KhongCoTep:
-            raise KhongChayDuoc(f'Máy chủ thiếu tệp {destination.name} của địa bàn — đưa file đó lên lại rồi chạy lại Bước 1.') from None
+        except MissingFile:
+            raise CannotRun(f'Máy chủ thiếu tệp {destination.name} của địa bàn — đưa file đó lên lại rồi chạy lại Bước 1.') from None
         shutil.copyfile(source, destination)          # chép, không liên kết: script ghi đè kết quả cũ của phiên, kho tệp không được đổi
     return plan
 
@@ -77,12 +79,12 @@ def chay_buoc_1(root, plan, send_log):
     dừng script rồi ném tiếp."""
     config, _, _ = BOOKS.loi()
     locality_dir = str(root / plan['thu_muc_dia_ban'])
-    import lenh_rust                       # BANIN_LENH_RUST có buoc-1: lệnh Rust `banin buoc-1` (mặc định Python)
-    command = lenh_rust.lenh(bo_chay.GOC_DU_AN / 'scripts' / plan['script'], [argument.replace(WORKER.DAT, locality_dir) for argument in plan['doi_so']])
+    import lenh_rust as RUST_COMMAND                       # BANIN_LENH_RUST có buoc-1: lệnh Rust `banin buoc-1` (mặc định Python)
+    command = RUST_COMMAND.lenh(STEP_RUNNER.GOC_DU_AN / 'scripts' / plan['script'], [argument.replace(WORKER.DAT, locality_dir) for argument in plan['doi_so']])
     env = {**os.environ, config.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': plan['ma_dia_ban'], 'PYTHONIOENCODING': 'utf-8',
            config.KHO_BACKEND_ENV: 'local', 'PYTHONUNBUFFERED': '1'}
     spawn_options = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == 'win32' else {'start_new_session': True}
-    process = subprocess.Popen(command, env=env, cwd=str(bo_chay.GOC_DU_AN), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    process = subprocess.Popen(command, env=env, cwd=str(STEP_RUNNER.GOC_DU_AN), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                             encoding='utf-8', errors='replace', **spawn_options)
     lines = []
 
@@ -116,7 +118,7 @@ def chay_buoc_1(root, plan, send_log):
         raise
 
 
-def cac_tep_ket_qua(root, plan):
+def collect_result_files(root, plan):
     """File mới / đổi (so với sha256 lúc kéo) trong phạm vi đẩy của kế hoạch → [(đường dẫn trong địa bàn, file trong vùng tạm)] — cùng
     cách chọn với máy thợ (trung_tam/tho.lam_buoc): bỏ file tạm, file ẩn, ~$ của Excel và mẫu bo_qua."""
     locality_dir = root / plan['thu_muc_dia_ban']
@@ -129,7 +131,7 @@ def cac_tep_ket_qua(root, plan):
             relative_path = path.relative_to(locality_dir).as_posix()
             if any(fnmatch.fnmatch(relative_path, pattern) for pattern in plan.get('bo_qua') or ()):
                 continue
-            if plan['truoc'].get(relative_path) != bam_file(path)[0]:
+            if plan['truoc'].get(relative_path) != hash_file(path)[0]:
                 results.append((relative_path, path))
     return results
 
@@ -157,7 +159,7 @@ def lam(session_factory, store, job_id, claim, run_step=None):
             with session_factory() as session:
                 job = session.get(MODELS.Viec, job_id)
                 creator_id = job.nguoi_tao_id
-                plan = dung_vung_tam(session, store, root, job)
+                plan = build_temp_area(session, store, root, job)
                 session.rollback()                                     # nhả kết nối CSDL trong lúc script chạy
             for relative_path in (root / plan['thu_muc_dia_ban'], root):
                 for variant in dict.fromkeys((str(relative_path), relative_path.as_posix())):
@@ -165,10 +167,10 @@ def lam(session_factory, store, job_id, claim, run_step=None):
             send_log([], 1)
             exit_code, log = run_step(root, plan, send_log)
             trimmed_log = strip_paths(log or '')[-MAX_LOG_CHARS_KEPT:]
-            result_files = cac_tep_ket_qua(root, plan)
+            result_files = collect_result_files(root, plan)
             if exit_code != 0 and not result_files:
                 with session_factory.begin() as session:
-                    JOBS.bao_loi(session, None, job_id, claim, bo_chay.cau_loi(log, root, 'Bước 1'),
+                    JOBS.bao_loi(session, None, job_id, claim, STEP_RUNNER.cau_loi(log, root, 'Bước 1'),
                               ket_qua={'nhat_ky': trimmed_log, 'ma_thoat': exit_code, 'dong_loi': WORKER.tom_tat_nhat_ky(trimmed_log)['dong_loi']})
                 return 'loi'
             files = []
@@ -176,14 +178,14 @@ def lam(session_factory, store, job_id, claim, run_step=None):
                 sha256, size, _ = store.nhap(path)
                 files.append((relative_path, sha256, size, plan['truoc'].get(relative_path)))
             with session_factory.begin() as session:
-                lich_su.dat_viec(session, creator_id)
+                HISTORY.dat_viec(session, creator_id)
                 WORKER.ap_ket_qua_tep(session, None, job_id, claim, files, {
-                    'ma_thoat': exit_code, 'canh_bao': bo_chay.cau_loi(log, root, 'Bước 1') if exit_code else '', 'nhat_ky': trimmed_log,
+                    'ma_thoat': exit_code, 'canh_bao': STEP_RUNNER.cau_loi(log, root, 'Bước 1') if exit_code else '', 'nhat_ky': trimmed_log,
                     'giay': round(time.monotonic() - started_at)}, store)
             return 'xong'
-        except KhongChayDuoc as error:
+        except CannotRun as error:
             message, error_log = str(error), error.nhat_ky
-        except LoiApi:
+        except ApiError:
             raise                                                 # mất việc (đã hủy / hết hạn thuê): không ghi gì thêm
         except Exception:                                         # noqa: BLE001 — lỗi không lường: việc không được treo ở "đang làm"
             logger.exception('lỗi khi làm việc buoc_1 %s', job_id)
