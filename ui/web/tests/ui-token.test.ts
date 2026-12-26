@@ -1151,7 +1151,10 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     // 8 khai báo opacity lẻ (6 file): 60/75 mỗi giá trị 2 chỗ,
     // 30/40/45/50 mỗi giá trị 1 chỗ; opacity 0/1 giữ nguyên.
     // Đợt 46 thêm lớp opacity-[var(--gtdd-do-mo-30)] ×3 và -50 ×1.
-    expect(noiDung).not.toMatch(/opacity:\s*0?\.\d/)
+    // @keyframes pulse (đợt 51) là mặc định Tailwind chép nguyên
+    // (50% { opacity: 0.5 }), khoá ở test đợt 51 nên loại khỏi quét.
+    expect(noiDung.replace(/@keyframes pulse \{[^}]*\}[^}]*\}/, ''))
+      .not.toMatch(/opacity:\s*0?\.\d/)
     const choDung: Record<string, number> = {
       'khoang-9': 8, 'khoang-11': 1, 'khoang-40': 12,
       'khoang-116': 1, 'khoang-am-2': 3,
@@ -1493,6 +1496,9 @@ describe('literal phần trăm theo token (#1049 đợt 28)', () => {
     expect(tep.length).toBeGreaterThan(50)
     const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
     const sach = noiDung
+      // Mốc 50% của @keyframes pulse (đợt 51) là bộ chọn keyframe,
+      // không phải literal kích thước; khoá ở test đợt 51.
+      .replace(/@keyframes pulse \{[^}]*\}[^}]*\}/, '')
       .replace(/--gtdd-[a-z0-9-]+:\s*-?[\d.]+%;/g, '')
       .replace(/oklch\([^)]*\)/g, '')
       .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -2442,5 +2448,65 @@ describe('phông sans + ease/transition mặc định qua token (#1049 đợt 50
     // dùng ease-in-out/transition nên ánh xạ @theme ở trên là đủ.
     // ease-linear/font-serif chưa ánh xạ nên không được xuất hiện.
     expect([...dung].sort()).toEqual([])
+  })
+})
+
+// Thang bóng + nhịp mờ + mờ nền còn lại (#1049 đợt 51):
+// shadow-2xs/xs/sm/lg/xl/2xl/inner, animate-pulse, blur-xs/sm ánh xạ
+// @theme sang token --gtdd-bong-*/--gtdd-nhip-mo/--gtdd-mo-nen-*,
+// giữ nguyên tên lớp; lớp nội bộ Nuxt UI dùng các lớp này.
+describe('thang bóng + animate-pulse + blur Tailwind qua token (#1049 đợt 51)', () => {
+  it('token bóng/nhịp/mờ khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const thang: Record<string, string> = {
+      '2xs': '0 1px rgb(0 0 0 / 0.05)',
+      xs: '0 1px 2px 0 rgb(0 0 0 / 0.05)',
+      sm: '0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)',
+      lg: '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
+      xl: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
+      '2xl': '0 25px 50px -12px rgb(0 0 0 / 0.25)',
+    }
+    for (const [co, giaTri] of Object.entries(thang)) {
+      const ten = `--gtdd-bong-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--shadow-${co}: var(${ten});`)
+    }
+    expect(mainCss).toContain(
+      '--gtdd-bong-trong: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);')
+    expect(mainCss).toContain('--shadow-inner: var(--gtdd-bong-trong);')
+    expect(mainCss).toContain(
+      '--gtdd-nhip-mo: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;')
+    expect(mainCss.split('--gtdd-nhip-mo:').length - 1).toBe(1)
+    expect(mainCss).toContain('--animate-pulse: var(--gtdd-nhip-mo);')
+    expect(mainCss).toContain('@keyframes pulse')
+    expect(mainCss).toContain('--gtdd-mo-nen-xs: 4px;')
+    expect(mainCss).toContain('--blur-xs: var(--gtdd-mo-nen-xs);')
+    expect(mainCss).toContain('--gtdd-mo-nen-sm: 8px;')
+    expect(mainCss).toContain('--blur-sm: var(--gtdd-mo-nen-sm);')
+  })
+
+  it('toàn src chỉ dùng shadow/animate/blur thuộc thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:shadow|animate|blur|backdrop-blur)-[a-z0-9]+/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chỉ dùng shadow-md (đợt 41) + animate-spin (đợt 47);
+    // shadow-lg/xs/sm, animate-pulse, backdrop-blur-xs/sm là lớp nội
+    // bộ Nuxt UI nên ánh xạ @theme ở trên là đủ.
+    expect([...dung].sort()).toEqual(['animate-spin', 'shadow-md'])
   })
 })

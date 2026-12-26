@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 51 (#1049, 27/12/2026): thang bóng Tailwind còn lại
+  `shadow-2xs/xs/sm/lg/xl/2xl/inner`, `animate-pulse` và
+  `blur-xs/sm` (`backdrop-blur-xs/sm`) ánh xạ `@theme` sang token
+  `--gtdd-bong-*`/`--gtdd-nhip-mo`/`--gtdd-mo-nen-*` (giá trị chép
+  nguyên mặc định Tailwind 4, kèm `@keyframes pulse`), giữ nguyên
+  tên lớp, không đổi giao diện/API. Test `ui-token` khoá ánh xạ +
+  kiểm kê lớp `shadow-*`/`animate-*`/`blur-*` toàn src. #1049 giữ
+  mở.
 - I18n đợt 56 (#1046, 27/12/2026): câu lỗi helper còn sót — Nhập đơn
   (đang đọc địa bàn, ký bù thiếu form/chưa ký, bổ sung CCCD chưa thẻ),
   Sổ theo dõi (chưa có sổ) và Tiến độ (không có địa bàn) sang 5 khóa mới (câu đang đọc địa bàn dùng lại khóa đã có)
