@@ -1,5 +1,5 @@
 """Đọc mã GCN từ dòng chữ RapidOCR (scripts/may_chu/goi_y_ma.py) — khung_dong giả, không chạy model. Đợt A (09/11/2026): bỏ phiếu đa
-biến thể, mã chắc cần đúng một ứng viên + ≥ 2 phiếu + điểm ≥ DIEM_CHAC + một lần đọc sạch; trang nội dung → không có mã."""
+biến thể, mã chắc cần đúng một ứng viên + ≥ 2 phiếu + điểm ≥ CONFIDENT_SCORE + một lần đọc sạch; trang nội dung → không có mã."""
 
 from may_chu import goi_y_ma as G
 
@@ -91,7 +91,7 @@ def test_khung_cua_ma_doi_ve_anh_goc():
 
 
 class _AnhGia:
-    """Ảnh giả: mỗi phép cắt / kênh / xoay trả về ảnh mang tên biến thể (goi_y_ma đặt tên qua _bien_the)."""
+    """Ảnh giả: mỗi phép cắt / kênh / xoay trả về ảnh mang tên biến thể (goi_y_ma đặt tên qua _variants)."""
     size = (1000, 1400)
     ten = 'toan'
 

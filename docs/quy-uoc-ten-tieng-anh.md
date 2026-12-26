@@ -1486,6 +1486,65 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 144 (26/12/2026): gom hai mô-đun
+   `scripts/may_chu/goi_y_ma.py` +
+   `cat_giay.py`, định danh nội bộ sang tiếng
+   Anh (hằng `CONFIDENT_SCORE`/
+   `CONFIDENT_VOTES`/`CONTENT_KEYWORD_MIN`/
+   `CONTENT_KEYWORDS`/`PREPROCESS_RETRY_REASONS`/
+   `MIN_REGION`/`CROP_PX`/`MIN_AREA`/
+   `PEER_RATIO`/`EDGE_MARGIN`/`SOLIDITY`/
+   `EDGE_RATIO`/`EDGE_SIDE_RATIO`/`COLOR_DIFF`/
+   `POINTS_PER_SIDE`/`OUTSIDE_BAND`/
+   `OUTSIDE_EDGE_RATIO`/`BG_THRESHOLD`/
+   `OUTSIDE_OBJECT_RATIO`/`OUTSIDE_DENSITY`/
+   `EXPAND`/`AUTO_MAX_AREA`/`CARD_RATIO_TOL`/
+   `FILL_PX`/`WHITE_MARGIN_RATIO`/`WHITE_V`/
+   `WHITE_S`/`CARD_FILL`/`CARD_FILL_RATIO_TOL`/
+   `FILL_MAX_AREA`/`GCN_RATIO`/`GCN_COLOR_DIFF`/
+   `GCN_MIN_SCORE`/`GCN_NEAR_BEST`/
+   `GCN_MIN_SIDE`/`GCN_MIN_AREA`/`GCN_STEP`/
+   `GCN_END_TRIM`/`GCN_BRIGHT`/`GCN_CHROMA`/
+   `GCN_RED`/`GCN_SHADOW_BRIGHT`/
+   `GCN_SHADOW_CHROMA`/`GCN_SHADOW_DIFF`, alias
+   `FLATTEN`, hàm/lớp nội bộ
+   `_candidates_in_line` thay
+   `_ung_vien_trong_dong`, `_is_content_page`/
+   `_variants`/`_rotated_variants`/
+   `_reread_preprocessed`/`_inside_region`/
+   `_quad`/`_diff_ratios`/`_has_outside`/
+   `_flatten_page`/`_expand_quad`/`_is_paper`/
+   `_shadow_paper`/`_EdgeMeter`/`_side_value`/
+   `_EdgeLine`/`_quad_sides`/`_quad_score`/
+   `_region_quads`/`_line_quads`, phương thức
+   `measure`/`side`, trường `paper`/
+   `inside_paper`/`origin`/`direction`/
+   `normal`/`sides`, tham số/biến cục bộ
+   `lines`/`votes`/`code`/`fixed`/`counts`/
+   `scores`/`clean`/`ranked`/`reason`/`result`/
+   `mode`/`window`/`marked`/`mask`/`objects`/
+   `small`/`gray`/`bright`/`perimeter`/
+   `center`/`inside`/`outside`/`candidates`/
+   `best`…). Tên file, hàm/hằng công khai
+   (`doc_ma`/`doc_ma_vung`/`goi_y_ma`/
+   `cua_so_vung`, `cat_giay`/`cat_trang`/
+   `goc_tu_do`/`ten_goc`/`tim_giay`/`tim_gcn`,
+   `MA_GCN_RE`/`TEN_LY_DO`/`LY_DO`, alias `THE`,
+   `_phieu_cua_bien_the`/`_khung_cua_ma`/
+   `_quyet_dinh`/`_doc_ma_mot_luot`/`_mat_na`/
+   `_xet`/`_the_kin_khung` — router/test gọi
+   trực tiếp), tham số kwarg `dong`, khóa
+   dict/JSON (`ma`/`can_kiem`/`ung_vien`/
+   `ly_do`/`phieu`/`khung`, `anh`/`ok`/`rong`/
+   `cao`…), thuộc tính/kwarg gọi ra ngoài
+   (`toa_do.khung_dong`, `cccd._cv`/`_giai`/
+   `_kc_nen`/`tim_the`, `nan.kiem_goc`/
+   `dien_tich`), câu lỗi và hành vi giữ
+   nguyên; test cập nhật tên hằng monkeypatch
+   `GCN_SHADOW_DIFF`; selector khớp
+   `test_may_chu_goi_y_ma.py` +
+   `test_may_chu_cat_giay.py` +
+   `test_ma_rust.py` + `test_anh_rust.py`.
    Đợt 143 (26/12/2026): gom ba mô-đun nhỏ
    `scripts/may_chu/anh.py` + `tripod.py` +
    `don.py`, định danh nội bộ sang tiếng Anh
