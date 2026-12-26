@@ -36,7 +36,8 @@
 // lát mục Nhật ký Quản trị trung tâm (khóa qtnk.*);
 // lát mục CCCD + ký / Ký bù / Tripod trang Điện thoại (khóa chup.*);
 // lát mục Hồ sơ + khung ký toàn màn + vỏ trang Điện thoại (khóa chup.* tiếp);
-// lát trang Hướng dẫn & Hỏi đáp (khóa hd.*).
+// lát trang Hướng dẫn & Hỏi đáp (khóa hd.*);
+// lát hộp Đối chiếu chủ Nhập đơn (khóa dcc.*).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -1380,6 +1381,43 @@ const CHU_VI = {
   'hd.da_chep': 'Đã chép liên kết',
   'hd.chep_lien_ket': 'Chép liên kết',
   'hd.dang_nap_cau_hoi': 'Đang nạp câu hỏi…',
+  // hộp Đối chiếu chủ Nhập đơn (components/nhap_don/DoiChieuChu.vue; tên chủ/đơn + kiểu lệch từ máy chủ giữ nguyên)
+  'dcc.tieu_de': 'Đối chiếu chủ',
+  'dcc.loi_doc': 'Không đọc được bảng đối chiếu — tải lại trang (F5).',
+  'dcc.cot_to_thua': 'Tờ / thửa',
+  'dcc.cot_chu_hien': 'Thông tin chủ hiện tại',
+  'dcc.cot_ten_don': 'Tên trên đơn',
+  'dcc.cot_kieu': 'Kiểu lệch',
+  'dcc.goi_y_kieu': 'Khác cách viết: gõ thiếu / sai dấu, cùng một người. Tên này chứa tên kia: đứng tên chung (vợ chồng). Nhiều đơn cùng thửa: các đơn khác tên khai cùng thửa — chọn một.',
+  'dcc.cot_don': 'Đơn',
+  'dcc.hoi_dung_mot': 'Thửa {to}/{thua}: Thông tin chủ "{chu_hien}" → "{ten_don}"?',
+  'dcc.hoi_giu_mot': 'Thửa {to}/{thua}: giữ "{chu_hien}", không dùng "{ten_don}" — dòng chỉ hiện lại khi một trong hai tên đổi.',
+  'dcc.da_ghi': 'Đã ghi tên trên đơn cho {so} thửa',
+  'dcc.da_ghi_bo_qua': ' ({so} dòng đã đổi từ lúc mở bảng — bỏ qua)',
+  'dcc.da_giu': 'Đã giữ nguyên {so} dòng',
+  'dcc.mo_ta_dau': 'Thửa có tên chủ trong danh sách phân loại khác họ tên trên đơn. Tên trên đơn là tên cần dùng.',
+  'dcc.dung_ten': 'Dùng tên trên đơn',
+  'dcc.mo_ta_giua': 'cập nhật danh sách;',
+  'dcc.giu_nguyen': 'Giữ nguyên',
+  'dcc.mo_ta_cuoi': 'ẩn dòng tới khi một trong hai tên đổi.',
+  'dcc.da_giu_dong': 'Đã giữ nguyên {so} dòng.',
+  'dcc.nut_dung_chon': 'Dùng tên trên đơn cho {so} dòng chọn',
+  'dcc.hoi_dung_chon': 'Ghi tên trên đơn cho {so} dòng đã chọn?',
+  'dcc.nut_giu_chon': 'Giữ nguyên {so} dòng chọn',
+  'dcc.hoi_giu_chon': 'Giữ nguyên Thông tin chủ cho {so} dòng đã chọn?',
+  'dcc.nut_dung_mot_don': 'Dùng tên trên đơn cho mọi thửa một đơn ({so})',
+  'dcc.hoi_dung_mot_don': 'Ghi tên trên đơn (người đang sử dụng) cho {so} thửa chỉ có một đơn — khác cách viết, chứa nhau và khác người?',
+  'dcc.hoi_nhieu_don': ' {so} dòng nhiều đơn cùng thửa để lại, chọn tay.',
+  'dcc.trung_ten': 'Thửa {ds} đang chọn hai tên khác nhau — bỏ chọn bớt một.',
+  'dcc.nhan_dong': 'thửa {to}/{thua}, {ten}',
+  'dcc.chon': 'Chọn',
+  'dcc.don_khac': 'Đơn khác: {ds}',
+  'dcc.dung_ten_aria': 'Dùng tên trên đơn cho thửa {to}/{thua}',
+  'dcc.giu_aria': 'Giữ nguyên thửa {to}/{thua}',
+  'dcc.trong_tieu_de': 'Không có thửa nào khác tên',
+  'dcc.trong_mo_ta': 'Họ tên trên mọi đơn đã lưu khớp Thông tin chủ trong danh sách phân loại (hoặc đã giữ nguyên).',
+  'dcc.hoi_giu_tieu_de': 'Giữ nguyên Thông tin chủ',
+  'dcc.cau_ghi': 'Ghi vào quy chủ trên máy chủ trung tâm (cột Thông tin chủ, nhật ký tên cũ → tên mới) như quy chủ trên Bản đồ. Hủy đơn sau đó không trả lại tên cũ.',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -2669,6 +2707,42 @@ const CHU_EN: Record<KhoaChu, string> = {
   'hd.da_chep': 'Link copied',
   'hd.chep_lien_ket': 'Copy link',
   'hd.dang_nap_cau_hoi': 'Loading questions…',
+  'dcc.tieu_de': 'Compare owners',
+  'dcc.loi_doc': 'Could not load the comparison table — reload the page (F5).',
+  'dcc.cot_to_thua': 'Sheet / parcel',
+  'dcc.cot_chu_hien': 'Current owner information',
+  'dcc.cot_ten_don': 'Name on the form',
+  'dcc.cot_kieu': 'Mismatch type',
+  'dcc.goi_y_kieu': 'Different spelling: missing or wrong diacritics, same person. One name contains the other: joint names (spouses). Several forms for one parcel: forms with different names for the same parcel — choose one.',
+  'dcc.cot_don': 'Form',
+  'dcc.hoi_dung_mot': 'Parcel {to}/{thua}: owner information "{chu_hien}" → "{ten_don}"?',
+  'dcc.hoi_giu_mot': 'Parcel {to}/{thua}: keep "{chu_hien}", do not use "{ten_don}" — the row only reappears when one of the two names changes.',
+  'dcc.da_ghi': 'Saved the form name for {so} parcels',
+  'dcc.da_ghi_bo_qua': ' ({so} rows changed since the table opened — skipped)',
+  'dcc.da_giu': 'Kept {so} rows unchanged',
+  'dcc.mo_ta_dau': 'Parcels whose owner name in the classification list differs from the name on the form. The form name is the one to use.',
+  'dcc.dung_ten': 'Use the form name',
+  'dcc.mo_ta_giua': 'updates the list;',
+  'dcc.giu_nguyen': 'Keep unchanged',
+  'dcc.mo_ta_cuoi': 'hides the row until one of the two names changes.',
+  'dcc.da_giu_dong': 'Kept {so} rows unchanged.',
+  'dcc.nut_dung_chon': 'Use the form name for {so} selected rows',
+  'dcc.hoi_dung_chon': 'Save the form name for the {so} selected rows?',
+  'dcc.nut_giu_chon': 'Keep {so} selected rows unchanged',
+  'dcc.hoi_giu_chon': 'Keep the owner information for the {so} selected rows?',
+  'dcc.nut_dung_mot_don': 'Use the form name for every single-form parcel ({so})',
+  'dcc.hoi_dung_mot_don': 'Save the form name (current user) for {so} parcels with only one form — different spelling, contained names and different people?',
+  'dcc.hoi_nhieu_don': ' {so} rows with several forms for one parcel are left for manual choice.',
+  'dcc.trung_ten': 'Parcel {ds} has two different names selected — deselect one.',
+  'dcc.nhan_dong': 'parcel {to}/{thua}, {ten}',
+  'dcc.chon': 'Select',
+  'dcc.don_khac': 'Other forms: {ds}',
+  'dcc.dung_ten_aria': 'Use the form name for parcel {to}/{thua}',
+  'dcc.giu_aria': 'Keep parcel {to}/{thua} unchanged',
+  'dcc.trong_tieu_de': 'No parcel has a different name',
+  'dcc.trong_mo_ta': 'Names on every saved form match the owner information in the classification list (or were kept unchanged).',
+  'dcc.hoi_giu_tieu_de': 'Keep the owner information',
+  'dcc.cau_ghi': 'Writes to the owner assignment on the central server (owner information column, old name → new name log) like owner assignment on the Map. Cancelling the form afterwards does not restore the old name.',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

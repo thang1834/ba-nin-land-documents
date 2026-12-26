@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 29 (#1046, 26/12/2026): hộp Đối
+  chiếu chủ Nhập đơn (`DoiChieuChu.vue` +
+  câu ghi ở `doi-chieu-nguon.ts`) sang 36
+  khóa `dcc.*` vi/en mới (tiêu đề, cột bảng,
+  gợi ý kiểu lệch, nút/câu hỏi dùng tên trên
+  đơn/giữ nguyên, thông báo, trạng thái
+  trống), tái dùng `chung.huy`, tiếng Việt
+  nguyên văn. Tên chủ/đơn và kiểu lệch từ
+  máy chủ giữ nguyên.
 - Token đợt 31 (#1049, 26/12/2026): toàn bộ
   `font-weight` số còn lại (50 lượt, 16 file)
   sang thang `--gtdd-dam-400/500/600/700` đúng
