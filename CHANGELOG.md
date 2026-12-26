@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 67 (#1046, 27/12/2026): nhãn máy chủ của sáu ô
+  số + thanh trang Tiến độ sang theo ngôn ngữ — nhãn ô
+  (Thửa Bước 1/Hồ sơ quét/Đã OCR/Dòng đã kiểm/Báo cáo
+  Bước 5/Đã thu GCN (sổ), dùng lại khóa td.cot_* + 1 khóa
+  mới), dòng phụ (còn N cần quy chủ/còn N/N hồ sơ đã bàn
+  giao/+N ngoài phân loại, 4 khóa mới), chữ thanh (Quy
+  chủ/Hồ sơ đã nộp/OCR hồ sơ/Rà soát OCR/Bàn giao) và chú
+  thích thanh (10 khóa mới). Tiếng Việt nguyên văn, nhãn
+  lạ hiện nguyên văn; gợi ý dài của ô số còn nguyên văn,
+  để đợt sau. #1046 giữ mở.
+
 - Token đợt 62 (#1049, 27/12/2026): hoàn thiện màu biểu đồ —
   `blue/violet/amber/rose/cyan` bổ sung 45 bậc còn lại
   (50/100/200/300/600/700/800/900/950; 400/500 đã ánh xạ đợt 55)
@@ -28,6 +39,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Tailwind 4 đã qua token đủ bậc 50–950. Test `ui-token` khoá
   ánh xạ đủ 55 bậc + kiểm kê lớp màu biểu đồ toàn src.
   #1049 giữ mở.
+
 - I18n đợt 66 (#1046, 27/12/2026): nhãn máy chủ còn hiện
   nguyên văn ở ba màn sang theo ngôn ngữ — trạng thái hồ sơ
   ở mục Hồ sơ trang Điện thoại (chip Đã chuyển/Đã hủy + câu

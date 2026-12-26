@@ -35,6 +35,7 @@ import { dangToi } from '../sang-toi'
 import { MAU_CHUA_KIEM_SANG, MAU_CHUA_KIEM_TOI, MAU_CHUOI_DEN, MAU_LOAI_BO_TIEN_DO } from '../mau-du-lieu'
 import { chu } from '../ngon-ngu'
 import { idDiaBan, tienDo, tuNapLai } from '../components/tien_do/nguon'
+import { nhanChuThanh, nhanChuThichThanh, nhanOSo, nhanPhuOSo } from '../components/tien_do/nhan-tien-do'
 import { tabTuUrl } from '../components/tien_do/tab'
 
 interface OSo { nhan: string; gia_tri: string; phu: string; mau_phu: '' | 'do' | 'xam'; goi_y: string }
@@ -274,10 +275,10 @@ const raSoat = computed(() => {
         <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
           <div v-for="o in db.o_so" :key="o.nhan" class="flex min-w-0 flex-col gap-1">
             <UTooltip :text="o.goi_y" :content="{ side: 'bottom' }">
-              <span class="cursor-help text-sm text-[var(--gtdd-chu-phu)]">{{ o.nhan }}</span>
+              <span class="cursor-help text-sm text-[var(--gtdd-chu-phu)]">{{ nhanOSo(o.nhan) }}</span>
             </UTooltip>
             <span class="gtdd-so-lieu">{{ o.gia_tri }}</span>
-            <UBadge v-if="o.phu" :label="o.phu" :color="o.mau_phu === 'do' ? 'error' : 'neutral'" variant="subtle" class="w-fit rounded-full" />
+            <UBadge v-if="o.phu" :label="nhanPhuOSo(o.phu)" :color="o.mau_phu === 'do' ? 'error' : 'neutral'" variant="subtle" class="w-fit rounded-full" />
           </div>
         </div>
 
@@ -286,9 +287,9 @@ const raSoat = computed(() => {
         <HopThongBao v-if="db.canh_bao_ban_giao" muc="warning" :cau="''" class="col-span-full">{{ db.canh_bao_ban_giao }}</HopThongBao>
           <div v-for="(t, i) in db.thanh" :key="i" class="flex flex-col gap-1">
             <template v-if="t">
-              <span class="text-sm">{{ t.chu }}</span>
+              <span class="text-sm">{{ nhanChuThanh(t.chu) }}</span>
               <UProgress :model-value="Math.round(t.ty_le * 1000) / 10" color="neutral" size="sm" />
-              <span class="text-xs text-[var(--gtdd-chu-phu)]">{{ t.chu_thich }}</span>
+              <span class="text-xs text-[var(--gtdd-chu-phu)]">{{ nhanChuThichThanh(t.chu_thich) }}</span>
             </template>
           </div>
         </div>

@@ -14,6 +14,7 @@ import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
+import { nhanChuThanh, nhanChuThichThanh, nhanOSo, nhanPhuOSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
 const banDoCss = readFileSync(join(process.cwd(), 'src/components/chung/ban-do/ban-do.css'), 'utf8')
@@ -176,6 +177,31 @@ describe('i18n vi/en (#1046)', () => {
     expect(chu('bcn.ten_tdp_only')).toBe('Residential group name')
     expect(nhanTrangThaiHoSo({ trang_thai: 'moi', ten_trang_thai: 'Trạng thái mới' })).toBe('Trạng thái mới')
     expect(nhanNutThemDiaBan('Nút mới')).toBe('Nút mới')
+  })
+
+  it('nhãn ô số + thanh Tiến độ theo ngôn ngữ, nhãn lạ giữ nguyên (#1046 đợt 67)', () => {
+    expect(nhanOSo('Thửa Bước 1')).toBe('Thửa Bước 1')
+    expect(nhanOSo('Báo cáo Bước 5')).toBe('Báo cáo Bước 5')
+    expect(nhanPhuOSo('còn 1.234 cần quy chủ')).toBe('còn 1.234 cần quy chủ')
+    expect(nhanPhuOSo('còn 12')).toBe('còn 12')
+    expect(nhanChuThanh('Quy chủ: 1/2 (50 %)')).toBe('Quy chủ: 1/2 (50 %)')
+    expect(nhanChuThichThanh('hồ sơ quét đã có kết quả Bước 4')).toBe('hồ sơ quét đã có kết quả Bước 4')
+    datNgonNgu('en')
+    expect(nhanOSo('Thửa Bước 1')).toBe('Step 1 parcels')
+    expect(nhanOSo('Hồ sơ quét')).toBe('Scanned records')
+    expect(nhanOSo('Đã thu GCN (sổ)')).toBe('Certificates collected (register)')
+    expect(nhanOSo('Báo cáo Bước 5')).toBe('Step 5 reports')
+    expect(nhanPhuOSo('còn 1.234 cần quy chủ')).toBe('1.234 still need ownership')
+    expect(nhanPhuOSo('còn 12')).toBe('12 left')
+    expect(nhanPhuOSo('34 hồ sơ đã bàn giao')).toBe('34 records handed over')
+    expect(nhanPhuOSo('+5 ngoài phân loại')).toBe('+5 outside classification')
+    expect(nhanChuThanh('Hồ sơ đã nộp: 3/4 (75 %)')).toBe('Records submitted: 3/4 (75 %)')
+    expect(nhanChuThanh('Bàn giao: 1/1 (100 %)')).toBe('Handover: 1/1 (100 %)')
+    expect(nhanChuThichThanh('dòng rà soát đã kiểm hoặc loại bỏ')).toBe('review rows checked or discarded')
+    expect(nhanOSo('Ô mới')).toBe('Ô mới')
+    expect(nhanPhuOSo('phụ mới')).toBe('phụ mới')
+    expect(nhanChuThanh('Thanh mới: 1/2 (50 %)')).toBe('Thanh mới: 1/2 (50 %)')
+    expect(nhanChuThichThanh('chú thích mới')).toBe('chú thích mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
