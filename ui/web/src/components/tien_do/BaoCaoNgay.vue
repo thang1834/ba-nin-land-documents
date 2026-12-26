@@ -464,7 +464,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
 .bcn { border-collapse: collapse; width: var(--gtdd-khoang-100-phan-tram); font-size: var(--gtdd-co-chu-14); }
 .bcn th { background: var(--gtdd-nen-phu); font-weight: var(--gtdd-dam-500); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-10); text-align: center; line-height: var(--gtdd-dong-1-3);
   border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-right: var(--gtdd-khoang-1) solid var(--gtdd-vien); white-space: nowrap; }
-.bcn th:last-child { border-right: 0; }
+.bcn th:last-child { border-right: var(--gtdd-khoang-0); }
 .bcn td { padding: var(--gtdd-khoang-5) var(--gtdd-khoang-10); border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-vien-nhat); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bcn .trai { text-align: left; }
 .bcn .giua { text-align: center; }
@@ -473,5 +473,5 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
 .bcn tbody tr.bam { cursor: pointer; }
 .bcn tbody tr.bam:hover { background: var(--gtdd-nen-re-bang); }
 .bcn tbody tr.chon { background: var(--gtdd-nen-phu); }
-.bcn tfoot td { font-weight: var(--gtdd-dam-600); background: var(--gtdd-nen-phu); border-bottom: 0; border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); }
+.bcn tfoot td { font-weight: var(--gtdd-dam-600); background: var(--gtdd-nen-phu); border-bottom: var(--gtdd-khoang-0); border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); }
 </style>

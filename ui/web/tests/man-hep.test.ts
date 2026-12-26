@@ -97,7 +97,7 @@ describe('trang Quản trị ở màn hẹp (UX-6)', () => {
   it('AppShell: màn hẹp bỏ lề trái 248 px của trang Quản trị như mọi trang', () => {
     const vo = tep('AppShell.vue')
     const hep = /@media \(max-width: 859px\) \{([\s\S]*?)\n\}/.exec(vo)![1]!
-    expect(hep).toContain('.gtdd-vo__trang { margin-left: 0;')
+    expect(hep).toContain('.gtdd-vo__trang { margin-left: var(--gtdd-khoang-0);')
     expect(hep).not.toContain(':not(.gtdd-vo__trang--quan-tri)')
     expect(vo).toContain('.gtdd-vo__trang--quan-tri { margin-left: var(--gtdd-quan-tri-rong); }')   // màn rộng giữ lề 248 px
   })
