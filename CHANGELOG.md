@@ -30,6 +30,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_khong_dau`/`_co_ten`/`_bao_cao`/`_json` (nơi khác/test gọi trực
   tiếp), tham số kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra
   ngoài, chuỗi tiếng Việt và hành vi giữ nguyên.
+- I18n đợt 66 (#1046, 27/12/2026): nhãn máy chủ còn hiện
+  nguyên văn ở ba màn sang theo ngôn ngữ — trạng thái hồ sơ
+  ở mục Hồ sơ trang Điện thoại (chip Đã chuyển/Đã hủy + câu
+  không chụp thêm, dùng lại khóa chup.tt_*), nút chính hộp
+  Thêm xã / phường Quản trị (Chuyển sang/Đưa lại, thêm 2
+  khóa vi/en; Tạo địa bàn/không nút vẫn Lưu) và tiêu đề cột
+  Tên thôn/Tên TDP bảng Báo cáo ngày (thêm 2 khóa vi/en,
+  trước bản English hiện "thôn name"/"TDP name"). Giá trị
+  gốc máy chủ giữ nguyên, nhãn lạ hiện nguyên văn.
+  #1046 giữ mở.
+
 - Token đợt 61 (#1049, 27/12/2026): bảng màu còn lại cuối cùng —
   `taupe/mauve/mist/olive` đủ bậc 50–950 ánh xạ `@theme` sang
   token `--gtdd-nau-xam-*`/`--gtdd-tim-khoi-*`/
