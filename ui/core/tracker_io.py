@@ -71,7 +71,7 @@ def ma_mo_ho_so(r):
     """(mã, phiên) để mở bộ hồ sơ của dòng: Hồ sơ GCN/GT + Phiên GCN/GT, không có thì Đơn ĐKĐĐ + Phiên ĐKĐĐ; không mã → None (D.198).
     Tính trên giá trị ĐÃ LƯU (B29)."""
     for code_column, session_column in ((T.HO_SO_GCN, T.PHIEN_GCN), (T.DON_DKDD, T.PHIEN_DKDD)):
-        code, phien = str(r.get(code_column) or '').strip(), str(r.get(session_column) or '').strip()
+        code, session = str(r.get(code_column) or '').strip(), str(r.get(session_column) or '').strip()
         if code:
             return code, session
     return None
