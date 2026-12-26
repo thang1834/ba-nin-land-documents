@@ -105,7 +105,7 @@ const dua = useHanhDong(async () => {
           <UButton :label="chu('dhq.chon_file')" :icon="bieuTuong('draft')" color="neutral" variant="ghost" :disabled="dua.dang.value" @click="oFile?.click()" />
           <UButton :label="chu('dhq.chon_zip')" :icon="bieuTuong('attach_file')" color="neutral" variant="ghost" :disabled="dua.dang.value" @click="oZip?.click()" />
         </div>
-        <p v-if="zip" class="text-sm">File <span class="font-medium">{{ zip.name }}</span> ({{ coMB(zip.size) }}){{ chu('dhq.zip_giai_nen') }}</p>
+        <p v-if="zip" class="text-sm">{{ chu('dhq.zip_file') }} <span class="font-medium">{{ zip.name }}</span> ({{ coMB(zip.size) }}){{ chu('dhq.zip_giai_nen') }}</p>
         <UAlert v-if="zipQuaLon" color="error" variant="subtle" :description="chu('dhq.zip_qua_lon', { co: coMB(CO_ZIP_TOI_DA) })" />
         <UAlert v-if="boQuaZip.length" color="warning" variant="subtle" :title="chu('dhq.bo_qua_zip', { so: boQuaZip.length })"
                 :description="boQuaZip.slice(0, 10).join(' · ')" />

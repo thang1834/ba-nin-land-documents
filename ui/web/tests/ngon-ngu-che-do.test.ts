@@ -2,7 +2,7 @@
 // gắn lang; chế độ sáng/tối theo hệ thống mặc định, chọn tay lưu lại và gắn lớp .dark; token tối trong main.css đủ
 // tương phản như token sáng (kha-nang-truy-cap.test.ts lo bản sáng).
 /// <reference types="node" />
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHU, KHOA_THEO_MA_LOI, cauLoiMayChu, chu, datNgonNgu, dinhDangNgayGio, dinhDangSo, ganNgonNgu, ngonNgu } from '../src/ngon-ngu'
@@ -47,6 +47,32 @@ describe('i18n vi/en (#1046)', () => {
     expect(dinhDangSo(1.5, { maximumFractionDigits: 1 })).toBe('1.5')
     expect(dinhDangNgayGio(ngay, { day: '2-digit', month: '2-digit', year: 'numeric' })).toBe('27/12/2026')
     expect(dinhDangNgayGio(ngay, { hour: '2-digit', minute: '2-digit' })).toContain('14:30')
+  })
+
+  it('nhãn còn cứng cuối template qua khóa, thuộc tính nhãn cứng mới bị chặn (#1046 đợt 62)', () => {
+    expect(chu('dhq.zip_file')).toBe('File')
+    expect(chu('bbd.file_dgn')).toBe('File .dgn')
+    expect(chu('pkt.word')).toBe('Word')
+    expect(chu('pkt.pdf')).toBe('PDF')
+    expect(chu('rsbc.drive')).toBe('Drive')
+    expect(chu('qtnd.gmail')).toBe('Gmail')
+    expect(chu('rslh.ngay_placeholder')).toBe('dd/mm/yyyy')
+    datNgonNgu('en')
+    expect(chu('dhq.zip_file')).toBe('Selected file')
+    expect(chu('bbd.file_dgn')).toBe('.dgn files')
+    expect(chu('pkt.word')).toBe('Word')
+    expect(chu('rsbc.drive')).toBe('Drive')
+    // thuộc tính nhãn cứng còn lại chỉ là tên thương hiệu Bá Nin + ví dụ số/mã/địa chỉ mẫu
+    const giu = new Set(['Bá Nin', '251, 260-262', '0', '226-228, 230', 'AB 12345678', 'ten@gmail.com', 'VPĐK', '05/11–30/11/2026'])
+    const goc = join(process.cwd(), 'src')
+    const tep = (readdirSync(goc, { recursive: true }) as string[]).filter(x => x.endsWith('.vue'))
+    const viPham: string[] = []
+    for (const ten of tep) {
+      const nd = readFileSync(join(goc, ten), 'utf8')
+      for (const m of nd.matchAll(/(?:^|\s)(?:label|title|placeholder|aria-label)="([^"{]+)"/g))
+        if (!giu.has(m[1]!)) viPham.push(`${ten}: ${m[1]}`)
+    }
+    expect(viPham).toEqual([])
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
