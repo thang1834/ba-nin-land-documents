@@ -41,7 +41,8 @@
 // lát trang Hướng dẫn & Hỏi đáp (khóa hd.*);
 // lát hộp Đối chiếu chủ Nhập đơn (khóa dcc.*);
 // lát hộp Phiếu kê thửa Nhập đơn (khóa pkt.*, gồm helper phieu-ke-thua.ts);
-// lát hộp Đưa hồ sơ quét lên Chạy bước OCR (khóa dhq.*, gồm cauTienDo ở may-tho.ts).
+// lát hộp Đưa hồ sơ quét lên Chạy bước OCR (khóa dhq.*, gồm cauTienDo ở may-tho.ts);
+// lát khung Đang chạy + Kết quả Bước 1 Chạy bước Excel (khóa b1.*, gồm khungKetQuaBuoc1/nhomKetQuaBuoc1/thoiGian ở may-tho.ts).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -1518,6 +1519,35 @@ const CHU_VI = {
   'dhq.tien_tai': 'Đang tải lên {xong}/{tong} file máy chủ chưa có…',
   'dhq.tien_du': 'Máy chủ đã có đủ file, không phải tải lại.',
   'dhq.tien_ghi': 'Đang ghi danh sách file…',
+  // khung Đang chạy + Kết quả Bước 1 (components/may_tho/ViecDangChay.vue + KetQuaBuoc1.vue + khungKetQuaBuoc1/nhomKetQuaBuoc1/thoiGian ở may-tho.ts; tên việc moTa, thông điệp/lỗi máy chủ giữ nguyên)
+  'b1.cho': 'Đã gửi {ten} — chờ máy chủ bắt đầu chạy…',
+  'b1.dang_chay': 'Đang chạy {ten} trên máy chủ{thong_bao}{troi}',
+  'b1.da_dung': 'Đã dừng Bước 1',
+  'b1.chua_co_log': 'Chưa có log — máy chủ gửi dần vài giây một lần khi script in ra.',
+  'b1.dung': '⏹ Dừng',
+  'b1.xac_nhan_dung': 'Xác nhận dừng',
+  'b1.canh_bao_dung': 'Dừng giữa chừng: máy chủ bỏ kết quả của lần chạy này, danh sách phân loại giữ như trước. Bấm ▶ Chạy Bước 1 khi muốn chạy lại.',
+  'b1.xung_dot': 'Có người vừa sửa cùng file trong lúc chạy — kết quả lần này ghi sang tên khác: {ds}',
+  'b1.tiep_so_truoc': 'Máy chủ tự thêm thửa mới vào sổ theo dõi. Tiếp theo: nhập cột vàng ở trang ',
+  'b1.tiep_so_link': 'Sổ theo dõi',
+  'b1.tiep_so_giua': '; đơn đăng ký làm từng người ở trang ',
+  'b1.tiep_don_link': 'Nhập đơn đăng ký',
+  'b1.tiep_tach': 'File của từng {cap} nằm ở bảng Kết quả bên dưới — bấm Tải về.',
+  'b1.loi_dung': '{ten} — dừng vì lỗi; xem dòng lỗi và Nhật ký bên dưới, sửa rồi bấm ▶ Chạy Bước 1 lại.',
+  'b1.sau': ' sau {tg}',
+  'b1.tren_may': ' trên máy {may}',
+  'b1.phan_loai_cap_nhat': 'Bước 1 trên máy chủ đã cập nhật: {so} thửa{tdp} — Tiến độ và Bản đồ tính theo đó.',
+  'b1.cua_tdp': ' của TDP {tdp}',
+  'b1.canh_bao_kq': '{ten} — có kết quả nhưng script báo lỗi{sau}{may}{canh_bao}',
+  'b1.xong': '{ten} — xong{sau}{may}.',
+  'b1.tg_giay': '{n} giây',
+  'b1.tg_phut': '{p} phút',
+  'b1.tg_phut_giay': '{p} phút {g} giây',
+  'b1.tg_gio_phut': '{h} giờ {p} phút',
+  'b1.nhom_phan_loai': 'Phân loại',
+  'b1.nhom_theo_thon': 'Theo thôn',
+  'b1.nhom_theo_thon_cu': 'Theo thôn cũ',
+  'b1.nhom_khac': 'Khác',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -2936,6 +2966,34 @@ const CHU_EN: Record<KhoaChu, string> = {
   'dhq.tien_tai': 'Uploading {xong}/{tong} files the server does not have yet…',
   'dhq.tien_du': 'The server already has all files; no re-upload needed.',
   'dhq.tien_ghi': 'Saving the file list…',
+  'b1.cho': 'Sent {ten} — waiting for the server to start…',
+  'b1.dang_chay': 'Running {ten} on the server{thong_bao}{troi}',
+  'b1.da_dung': 'Stopped Step 1',
+  'b1.chua_co_log': 'No log yet — the server sends it gradually every few seconds as the script prints.',
+  'b1.dung': '⏹ Stop',
+  'b1.xac_nhan_dung': 'Confirm stop',
+  'b1.canh_bao_dung': 'Stopping midway: the server discards this run’s result and the classification list stays as before. Click ▶ Run Step 1 to run it again.',
+  'b1.xung_dot': 'Someone edited the same file during the run — this result was saved under a different name: {ds}',
+  'b1.tiep_so_truoc': 'The server adds new parcels to the tracking book itself. Next: fill the yellow columns on the ',
+  'b1.tiep_so_link': 'Tracking book',
+  'b1.tiep_so_giua': ' page; registration forms are done per person on the ',
+  'b1.tiep_don_link': 'Registration form entry',
+  'b1.tiep_tach': 'Files for each {cap} are in the Results table below — click Download.',
+  'b1.loi_dung': '{ten} — stopped with an error; see the error lines and Log below, fix it, then click ▶ Run Step 1 again.',
+  'b1.sau': ' after {tg}',
+  'b1.tren_may': ' on machine {may}',
+  'b1.phan_loai_cap_nhat': 'Step 1 on the server is updated: {so} parcels{tdp} — Progress and Map use it.',
+  'b1.cua_tdp': ' of TDP {tdp}',
+  'b1.canh_bao_kq': '{ten} — has a result but the script reported an error{sau}{may}{canh_bao}',
+  'b1.xong': '{ten} — done{sau}{may}.',
+  'b1.tg_giay': '{n} sec',
+  'b1.tg_phut': '{p} min',
+  'b1.tg_phut_giay': '{p} min {g} sec',
+  'b1.tg_gio_phut': '{h} h {p} min',
+  'b1.nhom_phan_loai': 'Classification',
+  'b1.nhom_theo_thon': 'By village',
+  'b1.nhom_theo_thon_cu': 'By old village',
+  'b1.nhom_khac': 'Other',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
