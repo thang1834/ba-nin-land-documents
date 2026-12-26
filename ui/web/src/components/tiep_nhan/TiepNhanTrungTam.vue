@@ -561,9 +561,9 @@ const nhanTrang = computed(() => {
     <!-- chế độ tripod: điện thoại (cùng tài khoản) trên giá đang chờ lệnh chụp -->
     <div v-if="tripod" class="flex flex-wrap items-center gap-2 rounded-md border border-[var(--ui-border)] px-3 py-2 text-sm">
       <UIcon :name="bieuTuong('photo_camera')" class="size-4 text-success" />
-      <span class="truncate" :title="nhanTripod(tripod)">Tripod: {{ nhanTripod(tripod) }}</span>
+      <span class="truncate" :title="nhanTripod(tripod)">{{ chu('tn.tripod_nhan', { ten: nhanTripod(tripod) }) }}</span>
       <!-- 18/11/2026: phím chụp hiện bằng UKbd (trước là chữ trong tooltip) -->
-      <span class="flex items-center gap-1 text-xs text-muted"><UKbd :value="KT.chup_gcn[0]" size="sm" /> GCN <UKbd :value="KT.chup_gt[0]" size="sm" /> GT</span>
+      <span class="flex items-center gap-1 text-xs text-muted"><UKbd :value="KT.chup_gcn[0]" size="sm" /> {{ chu('tn.loai_gcn') }} <UKbd :value="KT.chup_gt[0]" size="sm" /> {{ chu('tn.loai_gt') }}</span>
       <USelect v-model="thonMoi" :items="ds?.thon ?? []" :placeholder="chuThon(capXaDangChon())" size="sm" class="ml-auto w-40" />
       <UButton :label="chu('tn.ho_so_moi')" :icon="bieuTuong('add')" size="sm" :disabled="!thonMoi" :loading="dangTao" @click="hoSoMoi" />
     </div>
