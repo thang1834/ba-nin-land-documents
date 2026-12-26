@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa đỏ Kiểm tổng #768 (#1185, 26/12/2026): tuyến `so-nen` 500 do
+  router còn gọi `SN.bo_chay` sau đợt tên Anh 127 đổi alias
+  `STEP_RUNNER` (8 test so hai bản + ma trận quyền); test sổ nền
+  thẳng gọi tên mới `_direct_round`/`_file_round`; assert log
+  nhường Python quá 15 giây nhận cả lý do `CSDL — SQLSTATE 57014`
+  (statement_timeout) bên cạnh `quá giờ`.
+
 - Sửa đỏ Kiểm tổng #766/#767 (#1185, 26/12/2026): test vòng nền/lượt
   sheet gọi tên mới `run_rust`/`_loop` của `phan_loai_sheet` (đợt tên
   Anh 123), test nhãn nguồn so khóa `ls.nguon_*` + chữ vi trong
@@ -33,6 +40,39 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   + ký bù, sổ đơn, tiến độ, báo cáo ngày) và ngày mặc định bàn giao sổ/báo cáo
   lấy theo giờ Việt Nam thay `date.today()` — runner GitHub-hosted chạy UTC
   nên 00–07h giờ Việt Nam lệch một ngày so với bản Rust, đỏ test so hai bản.
+- Token đợt 30 (#1049, 26/12/2026): phông/kích thước
+  canvas nhãn bản đồ và đo chữ cột lưới thành hằng số
+  JS đúng giá trị cũ (canvas không đọc `var()` CSS);
+  breakpoint `@media`/`@container` giữ literal vì điều
+  kiện CSS không nhận `var()`. Không đổi hình/API.
+- Tên tiếng Anh đợt 128 (#1045, 26/12/2026):
+  định danh nội bộ
+  `trung_tam/tiep_nhan_hoan_tac.py` sang tiếng
+  Anh (alias `HISTORY`/`AUDIT_LOG`/`MODELS`/
+  `AUDIT_VIEW`/`INTAKE`, hằng `UNDOABLE`/
+  `AUTOMATIC`/`SKIPPED`/`ROW_LIMIT`/
+  `RECORD_COLUMNS`/`PAGE_COLUMNS`/
+  `TIME_COLUMNS`/`OWN_NAMES`/`PAGE_ACTIONS`,
+  hàm nội bộ `_groups`/`_undone`/`_latest`/
+  `_reason`/`_detail`/`_changed`/`_current`/
+  `_value`/`_restore_columns`/`_restore`,
+  tham số/biến `session`/`actor`/`record`/
+  `group`/`row`/`turn`/`store`…). Tên file,
+  hàm công khai `ten`/`lich_su_ho_so`/
+  `trang_da_bo`/`hoan_tac`, hằng `KHONG_DUOC`/
+  `CAU_DA_CHUYEN` (test gọi trực tiếp), khóa
+  dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+  câu lỗi và hành vi giữ nguyên.
+- Token hoá đợt 29 (#1049, 26/12/2026): toàn
+  bộ literal mm in ấn còn lại (19 lượt, trang
+  in bản đồ `#in-ban-do`: đẩy ngoài màn hình,
+  tiêu đề/phụ đề, khung, thước tỉ lệ, la bàn)
+  sang thang `--gtdd-khoang-*-mm` và
+  `--gtdd-co-chu-*-mm` (10 token mới), chép
+  nguyên giá trị cũ, không đổi hiển thị/API.
+  Còn lại breakpoint `@media`/`@container`
+  (CSS không nhận `var()` trong điều kiện),
+  canvas/đo chữ JS.
 - i18n đợt 26 (#1046, 26/12/2026): mục Hồ sơ
   (`MucHoSo.vue`), khung ký toàn màn
   (`KyToanMan.vue`) và vỏ trang Điện thoại

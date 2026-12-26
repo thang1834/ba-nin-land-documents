@@ -1515,3 +1515,86 @@ describe('literal phần trăm theo token (#1049 đợt 28)', () => {
     }
   })
 })
+
+// Lát tiếp #1049 đợt 29 (26/12/2026): toàn bộ literal mm in ấn còn lại
+// (trang in bản đồ #in-ban-do) sang thang --gtdd-khoang-*-mm và
+// --gtdd-co-chu-*-mm đúng giá trị cũ; chú thích giữ nguyên.
+describe('literal mm in ấn theo token (#1049 đợt 29)', () => {
+  it('token đợt 29 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-am-3000-mm': '-3000mm',
+      '--gtdd-khoang-0-3-mm': '.3mm',
+      '--gtdd-khoang-1-mm': '1mm',
+      '--gtdd-khoang-1-5-mm': '1.5mm',
+      '--gtdd-khoang-1-6-mm': '1.6mm',
+      '--gtdd-khoang-2-5-mm': '2.5mm',
+      '--gtdd-khoang-4-mm': '4mm',
+      '--gtdd-khoang-9-mm': '9mm',
+      '--gtdd-co-chu-3-2-mm': '3.2mm',
+      '--gtdd-co-chu-6-mm': '6mm',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn mm literal ngoài định nghĩa token/chú thích, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:\s*-?[\d.]+mm;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/-?\d*\.?\d+mm\b/)
+    // 19 lượt dùng token, toàn bộ ở ban-do.css phần in #in-ban-do.
+    const choDung: Record<string, number> = {
+      'khoang-am-3000-mm': 1, 'khoang-0-3-mm': 2, 'khoang-1-mm': 3,
+      'khoang-1-5-mm': 3, 'khoang-1-6-mm': 1, 'khoang-2-5-mm': 1,
+      'khoang-4-mm': 4, 'khoang-9-mm': 1,
+      'co-chu-3-2-mm': 2, 'co-chu-6-mm': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Lát tiếp #1049 đợt 30 (26/12/2026): canvas/đo chữ JS không đọc var() CSS —
+// phông/kích thước nhãn bản đồ và đo cột lưới thành hằng số JS đúng giá trị cũ.
+// Breakpoint @media/@container giữ literal: điều kiện CSS không nhận var().
+describe('token canvas/đo chữ JS (#1049 đợt 30)', () => {
+  const banDo = doc('src', 'components', 'chung', 'ban-do', 'ban-do-leaflet.ts')
+  const cotLuoi = doc('src', 'components', 'ra_soat_ocr', 'cot-luoi.ts')
+
+  it('hằng số canvas bản đồ khai đúng giá trị cũ và được dùng', () => {
+    for (const khai of [
+      "const PHONG_SO_THUA = 'bold 11px sans-serif'",
+      "const PHONG_TEN_CHU = '10px sans-serif'",
+      'const PHONG_NHAN_TO = \'600 11px "Segoe UI", sans-serif\'',
+      "const PHONG_XU_DONG = 'italic 600 12px sans-serif'",
+      'const DO_VIEN_NHAN = 3', 'const LE_NHAN_TO = 7',
+      'const CAO_NHAN = 18', 'const BO_GOC_NHAN_TO = 8',
+      'const CO_CHU_XU_DONG = 12',
+    ]) expect(banDo).toContain(khai)
+    expect(banDo).not.toMatch(/ctx\.font = '/)
+    expect(banDo).not.toContain('ctx.lineWidth = 3')
+    expect(banDo).toContain('ctx.font = PHONG_SO_THUA')
+    expect(banDo).toContain('ctx.measureText(chu).width / 2 + LE_NHAN_TO')
+  })
+
+  it('hằng số đo chữ/cột lưới khai đúng giá trị cũ và được dùng', () => {
+    for (const khai of [
+      'const PHONG_DO_CHU = \'13px system-ui, "Segoe UI", sans-serif\'',
+      'const RONG_KY_TU_DU_PHONG = 7.5',
+      'const RONG_COT_TOI_THIEU = 40', 'const RONG_COT_TOI_DA = 800',
+      'const RONG_TEN_DOC_MAC_DINH = 150', 'const RONG_DONG_DOC_MAC_DINH = 180',
+    ]) expect(cotLuoi).toContain(khai)
+    expect(cotLuoi).not.toContain("doChu.font = '")
+    expect(cotLuoi).toContain('doChu.font = PHONG_DO_CHU')
+  })
+})
