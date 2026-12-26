@@ -31,6 +31,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   trị NONE/DIA_BAN và giá trị cột sổ giữ
   nguyên, chỉ nhãn hiện theo ngôn ngữ.
 
+- Tên tiếng Anh đợt 147 (#1045, 26/12/2026): ba mô-đun
+  `ui/core/thong_bao.py` + `go_phien.py` + `ky_bu.py` — định
+  danh nội bộ sang tiếng Anh (hằng `_PY_ERROR_RE`/
+  `_TECHNICAL_RE`/`_COMMAND_RE`/`_PATH_RE`, hàm
+  `_has_vietnamese`/`_strip_file_names`/`_log_detail`/
+  `_strip_technical_parens`; `_code_key`/`_ids_of`/`_old_dir`,
+  biến `largest`/`owned`/`changes`/`source`/`dest`/
+  `old_manifest`/`manifest`/`old_summary`/`summary`/`run`/
+  `kept`/`stamp`/`now`/`old_name`; hằng `EVENT`/`LOCK_FILE`/
+  `STALE_LOCK_SECONDS`, hàm `_form_data`/`_lock`, biến
+  `record_dir`/`folder`/`folder_name`/`cert_pdf`/`temp`/
+  `images`/`form_date`/`root`). Tên file, hàm/hằng/lớp công
+  khai (`cau_chuoi`/`cau_loi`/`dong_log`/`LOI_CHUNG`,
+  `cac_bang`/`so_dong_lon_nhat`/`phien_co`/`go_ho_so`,
+  `LoiKyBu`/`chua_ky`/`ngay_don`/`ky_bu`), khóa dict/JSON,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi và hành vi giữ
+  nguyên.
 - i18n đợt 51 (#1046, 26/12/2026): gom vỏ
   trang (tiêu đề/nhóm trang thanh bên, Tìm
   trang, hộp Phím tắt) + API helper

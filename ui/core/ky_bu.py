@@ -25,9 +25,9 @@ from core import don_dang_ky as DD
 from core import so_don as SD
 from ocr import ingest
 
-SU_KIEN = 'ky_bu'
-KHOA = '.ky_bu.khoa'
-KHOA_CU_GIAY = 300                  # file khóa cũ hơn mức này là của tiến trình đã chết giữa chừng (dựng PDF tối đa ~90 giây)
+EVENT = 'ky_bu'
+LOCK_FILE = '.ky_bu.khoa'
+STALE_LOCK_SECONDS = 300                  # file khóa cũ hơn mức này là của tiến trình đã chết giữa chừng (dựng PDF tối đa ~90 giây)
 
 
 class LoiKyBu(Exception):
@@ -52,20 +52,20 @@ def ngay_don(r):
     return DD.hom_nay()
 
 
-def _du_lieu(mau, dl):
+def _form_data(mau, dl):
     """'du_lieu' của bản ghi (thân trang gửi lúc lưu) → dict tao_don nhận — như routers/nhap_don.chuan_bi."""
     d = dict(dl or {})
-    ngay = d.pop('thoi_diem_ngay', '')
-    if ngay:
-        d['thoi_diem'] = date.fromisoformat(ngay)
+    form_date = d.pop('thoi_diem_ngay', '')
+    if form_date:
+        d['thoi_diem'] = date.fromisoformat(form_date)
     for k in (('thua', 'to', 'dia_chi_thua', 'dien_tich', 'loai_dat', 'thoi_diem', 'thoi_han', 'nguon_goc') if mau == 'nnN' else ('cac_thua',)):
         d.pop(k, None)
     return d
 
 
 @contextmanager
-def _khoa(tm):
-    f = tm / KHOA
+def _lock(folder):
+    f = folder / LOCK_FILE
     try:
         fd = os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
@@ -73,7 +73,7 @@ def _khoa(tm):
             cu = time.time() - f.stat().st_mtime
         except OSError:
             cu = 0
-        if cu < KHOA_CU_GIAY:
+        if cu < STALE_LOCK_SECONDS:
             raise LoiKyBu('dang_khoa', 'Đơn này đang được ký bù ở nơi khác — chờ một lát rồi xem lại.', 423) from None
         f.unlink(missing_ok=True)
         fd = os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -91,29 +91,29 @@ def ky_bu(so, id_, chu_ky, dd, nguon=''):
     vẫn nằm đúng thư mục hồ sơ)}."""
     from core import don_phien
     try:
-        tm_so = so.thu_muc(id_)
+        record_dir = so.thu_muc(id_)
         r = so.doc(id_)
     except SD.KhongCo:
         r = None
     if not r or r.get('trang_thai') != SD.DA_LUU:
         raise LoiKyBu('khong_co', 'Không còn đơn đã lưu này — tải lại danh sách.', 404)
     ma, thon, mau = r.get('ma') or '', r.get('thon') or '', r.get('mau') or ''
-    with _khoa(tm_so):
+    with _lock(record_dir):
         r = so.doc(id_)                                        # đọc lại trong khóa: nơi khác vừa ký bù xong
         if 'chu_ky' in (r.get('anh') or []):
             raise LoiKyBu('da_ky', f'Đơn {ma} đã có chữ ký — muốn ký lại thì mở đơn ở trang Nhập đơn đăng ký, ký lại rồi bấm Lưu vào hồ sơ.', 409)
-        ten = ingest.ten_thu_muc_ho_so(config.nfc(ma))
+        folder_name = ingest.ten_thu_muc_ho_so(config.nfc(ma))
         try:
-            tm = config.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY']) / ten
+            folder = config.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY']) / folder_name
         except ValueError as e:
             raise LoiKyBu('khong_co_ho_so', str(e)) from None
-        gcn = tm / f'{ten} - GCN.pdf'
-        if not gcn.is_file():
-            raise LoiKyBu('khong_co_ho_so', f'Hồ sơ {ten} không còn file đơn trong thư mục đơn đã ký của thôn {thon} — mở đơn ở trang Nhập đơn '
+        cert_pdf = folder / f'{folder_name} - GCN.pdf'
+        if not cert_pdf.is_file():
+            raise LoiKyBu('khong_co_ho_so', f'Hồ sơ {folder_name} không còn file đơn trong thư mục đơn đã ký của thôn {thon} — mở đơn ở trang Nhập đơn '
                           'đăng ký rồi bấm Lưu vào hồ sơ.', 409)
-        ngay = ngay_don(r)
+        form_date = ngay_don(r)
         try:
-            d = {**_du_lieu(mau, r.get('du_lieu')), 'ngay': ngay, 'chu_ky': chu_ky}
+            d = {**_form_data(mau, r.get('du_lieu')), 'ngay': form_date, 'chu_ky': chu_ky}
             doc = DD.tao_don(mau, d)
         except Exception as e:  # noqa: BLE001 — mẫu Word do người dùng thay: mọi lỗi đọc / điền là "mẫu hỏng" (như routers/nhap_don.dien)
             raise LoiKyBu('mau_loi', f'Không điền được mẫu đơn: {e}') from None
@@ -121,29 +121,29 @@ def ky_bu(so, id_, chu_ky, dd, nguon=''):
             pdf = DD.pdf_tu_html(DD.html_don(doc, ma))
         except DD.LoiPdf as e:
             raise LoiKyBu('loi_pdf', str(e)) from None
-        tam = gcn.with_name(f'.{gcn.name}.part')
-        tam.write_bytes(pdf)
+        temp = cert_pdf.with_name(f'.{cert_pdf.name}.part')
+        temp.write_bytes(pdf)
         cu = so.thu_muc_cu(id_)
         try:
-            (cu / ten).mkdir(parents=True)
-            os.replace(gcn, cu / ten / gcn.name)               # bản chưa ký (đang mở trong trình xem PDF → lỗi, chưa đổi gì)
+            (cu / folder_name).mkdir(parents=True)
+            os.replace(cert_pdf, cu / folder_name / cert_pdf.name)               # bản chưa ký (đang mở trong trình xem PDF → lỗi, chưa đổi gì)
         except OSError:
-            tam.unlink(missing_ok=True)
-            for p in (cu / ten, cu):
+            temp.unlink(missing_ok=True)
+            for p in (cu / folder_name, cu):
                 try:
                     p.rmdir()
                 except OSError:
                     pass
             raise
-        os.replace(tam, gcn)
+        os.replace(temp, cert_pdf)
         try:
             phien, loi_phien = don_phien.thay_don(ma, thon, dd), ''
         except don_phien.LoiGhiPhien as e:
             phien, loi_phien = '', f'Đã ký bù nhưng chưa thay được bản sao đơn trong phiên đơn ĐKĐĐ: {e}'
-        anh = {loai: so.anh(id_, loai) for loai in r.get('anh') or []}
-        so.cap_nhat(id_, {}, SU_KIEN, {'ma': ma, 'thon': thon, 'cu': cu.name, 'ngay_don': ngay.isoformat(), 'nguon': nguon},
-                    anh={**anh, 'chu_ky': chu_ky})
-    goc = dd.get('DIA_BAN_DIR')
-    return {'ma': ma, 'thon': thon, 'ho_ten': r.get('ho_ten') or '', 'ngay_don': ngay.isoformat(), 'phien': phien, 'loi_phien': loi_phien,
-            'duong_dan': str(tm.relative_to(goc)).replace('\\', '/') if goc else str(tm),
+        images = {loai: so.anh(id_, loai) for loai in r.get('anh') or []}
+        so.cap_nhat(id_, {}, EVENT, {'ma': ma, 'thon': thon, 'cu': cu.name, 'ngay_don': form_date.isoformat(), 'nguon': nguon},
+                    anh={**images, 'chu_ky': chu_ky})
+    root = dd.get('DIA_BAN_DIR')
+    return {'ma': ma, 'thon': thon, 'ho_ten': r.get('ho_ten') or '', 'ngay_don': form_date.isoformat(), 'phien': phien, 'loi_phien': loi_phien,
+            'duong_dan': str(folder.relative_to(root)).replace('\\', '/') if root else str(folder),
             'luc': datetime.now().isoformat(timespec='seconds')}
