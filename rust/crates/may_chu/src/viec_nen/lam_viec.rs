@@ -299,7 +299,7 @@ async fn vong(loai: &[&str], ts: &ThamSo, mut dung: watch::Receiver<bool>, mut k
 /// Kết nối như bản Python (psycopg): múi giờ của phiên theo máy chủ CSDL — sqlx ép phiên về UTC, nên đặt lại như cửa (csdl.rs).
 async fn ket_noi() -> Kq<PgConnection> {
     let mut kn = super::ket_noi().await?;
-    sqlx::query("SELECT set_config('TimeZone', current_setting('log_timezone'), false)")
+    sqlx::query("SELECT set_config('TimeZone', coalesce((SELECT split_part(x, '=', 2) FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase, unnest(s.setconfig) x WHERE d.datname = current_database() AND s.setrole = 0 AND x ILIKE 'timezone=%' LIMIT 1), current_setting('log_timezone')), false)")
         .execute(&mut kn)
         .await?;
     Ok(kn)

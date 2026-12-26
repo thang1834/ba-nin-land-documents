@@ -126,7 +126,7 @@ def chuan_bi(than: DonForm):
             nd = date.fromisoformat(ngay_dung)
         except ValueError:
             raise LoiForm('thoi_diem_ngay', 'Ngày sử dụng từ thời điểm không hợp lệ — chọn lại ngày.') from None
-        if not date(1900, 1, 1) <= nd <= date.today():
+        if not date(1900, 1, 1) <= nd <= DD.hom_nay():
             raise LoiForm('thoi_diem_ngay', 'Ngày sử dụng từ thời điểm phải từ 01/01/1900 tới hôm nay.')
         d['thoi_diem'] = nd                     # don_dang_ky._thoi_diem: date → dd/mm/yyyy
     if than.mau == 'nnN':

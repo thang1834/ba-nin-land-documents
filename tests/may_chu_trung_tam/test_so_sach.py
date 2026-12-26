@@ -2,7 +2,7 @@
 hồ sơ đã làm; sổ bàn giao nhập từ so_ban_giao.xlsx, đánh dấu / bỏ đánh dấu báo cáo từ app, quyền, gửi lại, sự kiện, nhật ký."""
 
 import json
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 import openpyxl
 import pytest
@@ -223,7 +223,7 @@ def test_ban_giao_quyen_du_lieu_sai_gui_lai(phien, may_khach, vao, dia_ban):
     # không gửi ngày: lấy hôm nay; gửi lại cùng khóa không ghi hai lần
     hk = {**sua, 'Idempotency-Key': 'k-bg'}
     r1, r2 = may_khach.post(duong, headers=hk, json=than), may_khach.post(duong, headers=hk, json=than)
-    assert r1.status_code == r2.status_code == 200 and r1.json() == r2.json() and r1.json()['ngay'] == date.today().isoformat()
+    assert r1.status_code == r2.status_code == 200 and r1.json() == r2.json() and r1.json()['ngay'] == datetime.now(timezone(timedelta(hours=7))).date().isoformat()
     assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.hanh_dong == 'danh_dau')).scalar() == 1
 
 

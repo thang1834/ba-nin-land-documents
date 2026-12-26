@@ -92,6 +92,6 @@ function moViec(k: ViecKhai) {
 
 <style scoped>
 .gtdd-qt-ds { display: flex; flex-direction: column; }
-.gtdd-qt-ds li { display: flex; align-items: center; gap: var(--gtdd-khoang-10); padding: var(--gtdd-khoang-8) 0; }
+.gtdd-qt-ds li { display: flex; align-items: center; gap: var(--gtdd-khoang-10); padding: var(--gtdd-khoang-8) var(--gtdd-khoang-0); }
 .gtdd-qt-ds li + li { border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); }
 </style>

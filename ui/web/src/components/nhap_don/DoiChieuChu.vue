@@ -11,6 +11,7 @@ import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { dongApMotLan, nhanNgay, thuaTrungTen, type BangLech, type DongLech } from './doi-chieu'
@@ -33,7 +34,7 @@ async function nap() {
     chon.value = chon.value.filter(k => co.has(k))
   } catch (e) {
     bang.value = null
-    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được bảng đối chiếu — tải lại trang (F5).'
+    loi.value = e instanceof LoiApi ? e.loi : chu('dcc.loi_doc')
   } finally {
     dangTai.value = false
   }
@@ -41,16 +42,15 @@ async function nap() {
 watch(mo, v => { if (v) void nap() }, { immediate: true })
 
 const dong = computed(() => bang.value?.dong ?? [])
-const COT: Cot<DongLech>[] = [
-  { khoa: 'ma_thua', nhan: 'Tờ / thửa', giaTri: d => `${d.to}/${d.thua}` },
+const COT = computed<Cot<DongLech>[]>(() => [
+  { khoa: 'ma_thua', nhan: chu('dcc.cot_to_thua'), giaTri: d => `${d.to}/${d.thua}` },
   { khoa: 'sheet', nhan: 'Sheet', loc: 'chon' },
-  { khoa: 'chu_hien', nhan: 'Thông tin chủ hiện tại', lop: 'whitespace-normal' },
-  { khoa: 'ten_don', nhan: 'Tên trên đơn', lop: 'whitespace-normal' },
-  { khoa: 'nhan_kieu', nhan: 'Kiểu lệch', loc: 'chon', goiY: 'Khác cách viết: gõ thiếu / sai dấu, cùng một người. Tên này chứa tên kia: '
-    + 'đứng tên chung (vợ chồng). Nhiều đơn cùng thửa: các đơn khác tên khai cùng thửa — chọn một.' },
-  { khoa: 'ma_don', nhan: 'Đơn', giaTri: d => `${d.ma_don} ${nhanNgay(d.ngay)}`, lop: 'whitespace-normal' },
+  { khoa: 'chu_hien', nhan: chu('dcc.cot_chu_hien'), lop: 'whitespace-normal' },
+  { khoa: 'ten_don', nhan: chu('dcc.cot_ten_don'), lop: 'whitespace-normal' },
+  { khoa: 'nhan_kieu', nhan: chu('dcc.cot_kieu'), loc: 'chon', goiY: chu('dcc.goi_y_kieu') },
+  { khoa: 'ma_don', nhan: chu('dcc.cot_don'), giaTri: d => `${d.ma_don} ${nhanNgay(d.ngay)}`, lop: 'whitespace-normal' },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
-]
+])
 
 const trung = computed(() => thuaTrungTen(dong.value, chon.value))
 // 14/11/2026: người dùng chốt Thông tin chủ = người đang sử dụng (người khai đơn) → áp tên trên đơn một lần cho mọi dòng chỉ có một đơn
@@ -71,10 +71,10 @@ function hoiGiu(ids: string[], cau: string) {
   loiHoi.value = ''
 }
 function dungMot(d: DongLech) {
-  hoiDung([d.id], `Thửa ${d.to}/${d.thua}: Thông tin chủ "${d.chu_hien}" → "${d.ten_don}"?`)
+  hoiDung([d.id], chu('dcc.hoi_dung_mot', { to: d.to, thua: d.thua, chu_hien: d.chu_hien, ten_don: d.ten_don }))
 }
 function giuMot(d: DongLech) {
-  hoiGiu([d.id], `Thửa ${d.to}/${d.thua}: giữ "${d.chu_hien}", không dùng "${d.ten_don}" — dòng chỉ hiện lại khi một trong hai tên đổi.`)
+  hoiGiu([d.id], chu('dcc.hoi_giu_mot', { to: d.to, thua: d.thua, chu_hien: d.chu_hien, ten_don: d.ten_don }))
 }
 const ghi = useHanhDong(async () => {
   const h = hoi.value
@@ -82,10 +82,10 @@ const ghi = useHanhDong(async () => {
   try {
     if (h.kieu === 'dung') {
       const r = await nguon.value.dungTenDon(h.ids)
-      thongBao(`Đã ghi tên trên đơn cho ${r.so_thua} thửa${r.bo_qua ? ` (${r.bo_qua} dòng đã đổi từ lúc mở bảng — bỏ qua)` : ''}`, 'success')
+      thongBao(chu('dcc.da_ghi', { so: r.so_thua }) + (r.bo_qua ? chu('dcc.da_ghi_bo_qua', { so: r.bo_qua }) : ''), 'success')
     } else {
       const r = await nguon.value.giuNguyen(h.ids)
-      thongBao(`Đã giữ nguyên ${r.so_dong} dòng`, 'success')
+      thongBao(chu('dcc.da_giu', { so: r.so_dong }), 'success')
     }
     hoi.value = null
   } catch (e) {
@@ -101,48 +101,48 @@ const ghi = useHanhDong(async () => {
 </script>
 
 <template>
-  <UModal v-model:open="mo" title="Đối chiếu chủ" :ui="{ content: 'max-w-6xl w-[var(--gtdd-hop-thoai-rong)]' }">
+  <UModal v-model:open="mo" :title="chu('dcc.tieu_de')" :ui="{ content: 'max-w-6xl w-[var(--gtdd-hop-thoai-rong)]' }">
     <template #body>
       <div class="flex flex-col gap-3">
         <p class="text-sm text-[var(--gtdd-chu-phu)]">
-          Thửa có tên chủ trong danh sách phân loại khác họ tên trên đơn. Tên trên đơn là tên cần dùng.
-          <b>Dùng tên trên đơn</b> cập nhật danh sách; <b>Giữ nguyên</b> ẩn dòng tới khi một trong hai tên đổi.
-          <template v-if="bang?.da_giu"> Đã giữ nguyên {{ bang.da_giu }} dòng.</template>
+          {{ chu('dcc.mo_ta_dau') }}
+          <b>{{ chu('dcc.dung_ten') }}</b> {{ chu('dcc.mo_ta_giua') }} <b>{{ chu('dcc.giu_nguyen') }}</b> {{ chu('dcc.mo_ta_cuoi') }}
+          <template v-if="bang?.da_giu"> {{ chu('dcc.da_giu_dong', { so: bang.da_giu }) }}</template>
         </p>
         <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
         <div v-if="dong.length" class="flex flex-wrap items-center gap-2">
-          <UButton :label="`Dùng tên trên đơn cho ${chon.length} dòng chọn`" :icon="bieuTuong('done_all')" color="primary" size="sm"
-                   :disabled="!chon.length || !!trung.length" @click="hoiDung(chon, `Ghi tên trên đơn cho ${chon.length} dòng đã chọn?`)" />
-          <UButton :label="`Giữ nguyên ${chon.length} dòng chọn`" color="neutral" variant="outline" size="sm" :disabled="!chon.length"
-                   @click="hoiGiu(chon, `Giữ nguyên Thông tin chủ cho ${chon.length} dòng đã chọn?`)" />
-          <UButton v-if="apMotLan.length" :label="`Dùng tên trên đơn cho mọi thửa một đơn (${apMotLan.length})`" color="neutral"
+          <UButton :label="chu('dcc.nut_dung_chon', { so: chon.length })" :icon="bieuTuong('done_all')" color="primary" size="sm"
+                   :disabled="!chon.length || !!trung.length" @click="hoiDung(chon, chu('dcc.hoi_dung_chon', { so: chon.length }))" />
+          <UButton :label="chu('dcc.nut_giu_chon', { so: chon.length })" color="neutral" variant="outline" size="sm" :disabled="!chon.length"
+                   @click="hoiGiu(chon, chu('dcc.hoi_giu_chon', { so: chon.length }))" />
+          <UButton v-if="apMotLan.length" :label="chu('dcc.nut_dung_mot_don', { so: apMotLan.length })" color="neutral"
                    variant="outline" size="sm"
-                   @click="hoiDung(apMotLan, `Ghi tên trên đơn (người đang sử dụng) cho ${apMotLan.length} thửa chỉ có một đơn — khác cách viết, `
-                     + `chứa nhau và khác người?${soNhieuDon ? ` ${soNhieuDon} dòng nhiều đơn cùng thửa để lại, chọn tay.` : ''}`)" />
-          <span v-if="trung.length" class="text-xs text-error">Thửa {{ trung.join(', ') }} đang chọn hai tên khác nhau — bỏ chọn bớt một.</span>
+                   @click="hoiDung(apMotLan, chu('dcc.hoi_dung_mot_don', { so: apMotLan.length })
+                     + (soNhieuDon ? chu('dcc.hoi_nhieu_don', { so: soNhieuDon }) : ''))" />
+          <span v-if="trung.length" class="text-xs text-error">{{ chu('dcc.trung_ten', { ds: trung.join(', ') }) }}</span>
         </div>
         <BangDuLieu v-if="dong.length || dangTai" v-model:chon="chon" :cot="COT" :dong="dong" khoa-dong="id" :dang-tai="dangTai" cao="var(--gtdd-khoang-60-vh)"
-                    ten-csv="doi_chieu_chu" :nhan-dong="d => `thửa ${d.to}/${d.thua}, ${d.ten_don}`" nhan-chon="Chọn">
+                    ten-csv="doi_chieu_chu" :nhan-dong="d => chu('dcc.nhan_dong', { to: d.to, thua: d.thua, ten: d.ten_don })" :nhan-chon="chu('dcc.chon')">
           <template #o-ten_don="{ dong: d }">
             <span>{{ d.ten_don }}</span>
-            <span v-if="d.ten_khac.length" class="block text-xs text-[var(--gtdd-chu-phu)]">Đơn khác: {{ d.ten_khac.join(', ') }}</span>
+            <span v-if="d.ten_khac.length" class="block text-xs text-[var(--gtdd-chu-phu)]">{{ chu('dcc.don_khac', { ds: d.ten_khac.join(', ') }) }}</span>
           </template>
           <template #o-ma_don="{ dong: d }">
             <code class="text-xs">{{ d.ma_don }}</code> <span class="text-xs text-[var(--gtdd-chu-phu)]">{{ nhanNgay(d.ngay) }}</span>
           </template>
           <template #o-thao_tac="{ dong: d }">
             <div class="flex justify-end gap-1 whitespace-nowrap">
-              <UButton label="Dùng tên trên đơn" color="neutral" variant="outline" size="xs" :aria-label="`Dùng tên trên đơn cho thửa ${d.to}/${d.thua}`"
+              <UButton :label="chu('dcc.dung_ten')" color="neutral" variant="outline" size="xs" :aria-label="chu('dcc.dung_ten_aria', { to: d.to, thua: d.thua })"
                        @click="dungMot(d)" />
-              <UButton label="Giữ nguyên" color="neutral" variant="ghost" size="xs" :aria-label="`Giữ nguyên thửa ${d.to}/${d.thua}`" @click="giuMot(d)" />
+              <UButton :label="chu('dcc.giu_nguyen')" color="neutral" variant="ghost" size="xs" :aria-label="chu('dcc.giu_aria', { to: d.to, thua: d.thua })" @click="giuMot(d)" />
             </div>
           </template>
         </BangDuLieu>
-        <UEmpty v-else-if="bang && !loi" :icon="bieuTuong('check_circle')" title="Không có thửa nào khác tên"
-                description="Họ tên trên mọi đơn đã lưu khớp Thông tin chủ trong danh sách phân loại (hoặc đã giữ nguyên)." />
+        <UEmpty v-else-if="bang && !loi" :icon="bieuTuong('check_circle')" :title="chu('dcc.trong_tieu_de')"
+                :description="chu('dcc.trong_mo_ta')" />
       </div>
 
-      <UModal v-model:open="moHoi" :title="hoi?.kieu === 'giu' ? 'Giữ nguyên Thông tin chủ' : 'Dùng tên trên đơn'" :ui="{ content: 'max-w-md' }">
+      <UModal v-model:open="moHoi" :title="hoi?.kieu === 'giu' ? chu('dcc.hoi_giu_tieu_de') : chu('dcc.dung_ten')" :ui="{ content: 'max-w-md' }">
         <template #body>
           <div v-if="hoi" class="flex flex-col gap-2 text-sm">
             <p>{{ hoi.cau }}</p>
@@ -152,9 +152,9 @@ const ghi = useHanhDong(async () => {
         </template>
         <template #footer>
           <div class="flex w-full gap-2">
-            <UButton :label="hoi?.kieu === 'giu' ? 'Giữ nguyên' : 'Dùng tên trên đơn'" color="primary" class="flex-1 justify-center"
+            <UButton :label="hoi?.kieu === 'giu' ? chu('dcc.giu_nguyen') : chu('dcc.dung_ten')" color="primary" class="flex-1 justify-center"
                      :loading="ghi.dang.value" @click="ghi.chay()" />
-            <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="moHoi = false" />
+            <UButton :label="chu('chung.huy')" color="neutral" variant="outline" class="flex-1 justify-center" @click="moHoi = false" />
           </div>
         </template>
       </UModal>

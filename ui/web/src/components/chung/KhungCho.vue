@@ -33,7 +33,7 @@ const cauHien = computed(() => props.cau ?? chu('chung.dang_tai'))
       </div>
     </template>
 
-    <div v-else-if="kieu === 'chia'" class="grid h-[var(--gtdd-khung-cho-chia-cao)] min-h-[var(--gtdd-khung-cho-chia-cao-toi-thieu)] grid-cols-1 gap-3 md:grid-cols-[2fr_3fr]">
+    <div v-else-if="kieu === 'chia'" class="grid h-[var(--gtdd-khung-cho-chia-cao)] min-h-[var(--gtdd-khung-cho-chia-cao-toi-thieu)] grid-cols-1 gap-3 md:grid-cols-[var(--gtdd-phan-2)_var(--gtdd-phan-3)]">
       <div class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
         <USkeleton v-for="i in dong" :key="i" class="h-8 w-full" />
       </div>

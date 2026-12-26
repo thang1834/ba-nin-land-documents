@@ -1,0 +1,1 @@
+import{Oa as e,ua as t}from"./index-Bm1DkUg6.js";function n(n,r){return t(n)?!1:Array.isArray(n)?n.some(t=>e(t,r)):e(n,r)}export{n as t};

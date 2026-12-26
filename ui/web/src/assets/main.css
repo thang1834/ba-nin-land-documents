@@ -30,6 +30,27 @@
   --color-neutral-800: var(--gtdd-xam-800);
   --color-neutral-900: var(--gtdd-xam-900);
   --color-neutral-950: var(--gtdd-xam-950);
+  /* Thang mặc định còn lại (#1049 đợt 41): spacing .25rem, cỡ chữ xs–3xl kèm
+     line-height, đậm normal–bold — chép nguyên mặc định Tailwind 4 sang token. */
+  --spacing: var(--gtdd-khoang-0-25-rem);
+  --text-xs: var(--gtdd-co-chu-0-75-rem);
+  --text-xs--line-height: var(--gtdd-khoang-1-rem);
+  --text-sm: var(--gtdd-co-chu-0-875-rem);
+  --text-sm--line-height: var(--gtdd-khoang-1-25-rem);
+  --text-base: var(--gtdd-co-chu-1-rem);
+  --text-base--line-height: var(--gtdd-khoang-1-5-rem);
+  --text-lg: var(--gtdd-co-chu-1-125-rem);
+  --text-lg--line-height: var(--gtdd-khoang-1-75-rem);
+  --text-xl: var(--gtdd-co-chu-1-25-rem);
+  --text-xl--line-height: var(--gtdd-khoang-1-75-rem);
+  --text-2xl: var(--gtdd-co-chu-1-5-rem);
+  --text-2xl--line-height: var(--gtdd-khoang-2-rem);
+  --text-3xl: var(--gtdd-co-chu-1-875-rem);
+  --text-3xl--line-height: var(--gtdd-khoang-2-25-rem);
+  --font-weight-normal: var(--gtdd-dam-400);
+  --font-weight-medium: var(--gtdd-dam-500);
+  --font-weight-semibold: var(--gtdd-dam-600);
+  --font-weight-bold: var(--gtdd-dam-700);
   --shadow-md: var(--gtdd-bong-md);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
@@ -37,11 +58,11 @@
 /* Kiểu ChatGPT đen / trắng / xám (01-vo-ung-dung.md mục 9, đã xoá 17/12/2026 — người dùng chốt 03–04/11/2026): không màu nhấn, nút viên thuốc,
    ô và khung bo 12 px, sáng/tối theo hệ thống hoặc chọn tay (#1047). Phông hệ thống (không tải phông từ mạng). */
 :root {
-  --ui-primary: #0d0d0d;
+  --ui-primary: var(--gtdd-chinh);
   --ui-radius: 0.375rem;                 /* rounded-lg của Nuxt UI = 2 × = 12 px */
-  --ui-bg: #ffffff;
-  --ui-text: #0d0d0d;
-  --ui-border: #e5e5e5;
+  --ui-bg: var(--gtdd-nen);
+  --ui-text: var(--gtdd-chu);
+  --ui-border: var(--gtdd-vien);
   /* Màu trạng thái đậm hơn mặc định của Nuxt UI (bậc 500 — vàng / xanh / đỏ / dương nhạt, chữ nhỏ trên nền trắng khó đọc).
      Chip UBadge variant subtle là nền màu/10 + chữ cùng màu nên bậc cũ (#15803d/#b45309/#dc2626, info mặc định
      #3b82f6) chỉ đạt 3,3–4,4 : 1 trên nền trắng/nền phụ; đậm thêm một bậc cùng họ màu (#1047, giữ ý nghĩa) để
@@ -296,6 +317,17 @@
   --gtdd-khoang-10-rem: 10rem;
   --gtdd-khoang-13-rem: 13rem;
   --gtdd-khoang-15-rem: 15rem;
+  /* Cỡ chữ rem thang Tailwind (#1049 đợt 41) + khoảng rem line-height/spacing. */
+  --gtdd-co-chu-0-75-rem: .75rem;
+  --gtdd-co-chu-0-875-rem: .875rem;
+  --gtdd-co-chu-1-rem: 1rem;
+  --gtdd-co-chu-1-125-rem: 1.125rem;
+  --gtdd-co-chu-1-5-rem: 1.5rem;
+  --gtdd-co-chu-1-875-rem: 1.875rem;
+  --gtdd-khoang-0-25-rem: .25rem;
+  --gtdd-khoang-1-25-rem: 1.25rem;
+  --gtdd-khoang-1-75-rem: 1.75rem;
+  --gtdd-khoang-2-25-rem: 2.25rem;
   --gtdd-co-chu-1-1-rem: 1.1rem;
   --gtdd-co-chu-1-25-rem: 1.25rem;
   --gtdd-co-chu-1-4-rem: 1.4rem;
@@ -381,6 +413,94 @@
   --gtdd-dam-500: 500;
   --gtdd-dam-600: 600;
   --gtdd-dam-700: 700;
+  /* Họ chữ + bo góc ô nhập + nền kính in + lặp animation (#1049 đợt 39):
+     font shorthand/font-family còn lại (giao diện, hệ thống, Segoe UI,
+     Segoe UI + Arial in tờ, sans-serif nhãn bản đồ, mono panel ảnh/log),
+     border-radius calc theo --ui-radius của ô nhập, nền trắng mờ .9
+     thước/bắc in tờ và số lần lặp animation câu đèn hướng dẫn sang
+     token — giá trị chép nguyên trạng, một giá trị hai chế độ. Chuỗi
+     font canvas JS (ban-do-leaflet, cot-luoi) và font: inherit giữ nguyên. */
+  --gtdd-phong-giao-dien: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --gtdd-phong-he-thong: system-ui, "Segoe UI", sans-serif;
+  --gtdd-phong-segoe: "Segoe UI", sans-serif;
+  --gtdd-phong-segoe-arial: "Segoe UI", Arial, sans-serif;
+  --gtdd-phong-sans: sans-serif;
+  --gtdd-phong-mono: Consolas, "Cascadia Mono", monospace;
+  --gtdd-phong-log: ui-monospace, Consolas, monospace;
+  --gtdd-bo-goc-o-nhap: calc(var(--ui-radius) * 1.5);
+  --gtdd-nen-kinh-in: rgba(255,255,255,.9);
+  --gtdd-lap-1: 1;
+  /* Lưới repeat/minmax + giảm chuyển động (#1049 đợt 40): mẫu cột
+     1/2/3 cột co giãn, 3 cột đều, cột lịch sử 10rem + co giãn + auto,
+     cột tự động và bề rộng 4.5rem của danh sách địa bàn; thời lượng
+     .01ms khi hệ điều hành bật giảm chuyển động — giá trị chép nguyên
+     trạng, một giá trị hai chế độ. Breakpoint @media/@container giữ
+     literal vì điều kiện CSS không nhận var(). */
+  --gtdd-luoi-1: minmax(0, var(--gtdd-phan-1));
+  --gtdd-luoi-2: repeat(2, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-3: repeat(3, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-3-deu: repeat(3, var(--gtdd-phan-1));
+  --gtdd-luoi-lich-su: var(--gtdd-khoang-10-rem) minmax(0, var(--gtdd-phan-1)) auto;
+  --gtdd-luoi-tu-dong: auto auto;
+  --gtdd-khoang-4-5-rem: 4.5rem;
+  --gtdd-thoi-luong-giam-chuyen-dong: .01ms;
+  /* Góc/tỉ lệ/nét còn lại (#1049 đợt 32): quay ký toàn màn + gradient thước in 90deg, tỉ lệ ô ảnh 3/4,
+     khung ký 3/1, nét SVG biểu tượng bản đồ/chấm ảnh 2 — giá trị chép nguyên trạng, một giá trị hai chế độ. */
+  --gtdd-goc-90: 90deg;
+  --gtdd-ti-le-anh: 3 / 4;
+  --gtdd-ti-le-ky: 3 / 1;
+  --gtdd-net-bieu-tuong: 2;
+  /* Phần lưới fr + chiều cao dòng không đơn vị (#1049 đợt 33): toàn bộ
+     fr còn lại (CSS, arbitrary Tailwind, chuỗi lưới động FormDong) sang
+     thang --gtdd-phan-* và line-height không đơn vị sang thang
+     --gtdd-dong-* — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     fr tính từ dữ liệu (${w}fr ở FormDong) giữ nguyên. */
+  --gtdd-phan-1: 1fr;
+  --gtdd-phan-1-4: 1.4fr;
+  --gtdd-phan-2: 2fr;
+  --gtdd-phan-2-8: 2.8fr;
+  --gtdd-phan-3: 3fr;
+  --gtdd-phan-5: 5fr;
+  --gtdd-dong-1-15: 1.15;
+  --gtdd-dong-1-2: 1.2;
+  --gtdd-dong-1-3: 1.3;
+  --gtdd-dong-1-35: 1.35;
+  --gtdd-dong-1-4: 1.4;
+  --gtdd-dong-1-5: 1.5;
+  --gtdd-dong-1-6: 1.6;
+  --gtdd-dong-1-7: 1.7;
+  /* Flex/span lưới/lọc/nét đứt còn lại (#1049 đợt 34): flex shorthand số
+     (1, 1 1 0, 1 1 auto, 0 0 auto), grid-column toàn hàng/span 2/4/6,
+     filter nền bản đồ chế độ tối, stroke-dasharray nét vẽ chấm ảnh và
+     order -1 khối trái SplitPane sang token — giá trị chép nguyên trạng,
+     một giá trị hai chế độ. flex kèm var() bề rộng, flex none/auto,
+     flex-shrink 0 và lớp Tailwind flex-*/col-span-* giữ nguyên. */
+  --gtdd-gian-1: 1;
+  --gtdd-gian-day: 1 1 0;
+  --gtdd-gian-tu-nhien: 1 1 auto;
+  --gtdd-khong-gian-tu-nhien: 0 0 auto;
+  --gtdd-cot-toan-hang: 1 / -1;
+  --gtdd-cot-span-2: span 2 / span 2;
+  --gtdd-cot-span-4: span 4 / span 4;
+  --gtdd-cot-span-6: span 6 / span 6;
+  --gtdd-loc-nen-ban-do-toi: brightness(.72) contrast(1.05) saturate(.82);
+  --gtdd-net-dut-ve: 6 4;
+  --gtdd-thu-tu-truoc: -1;
+  /* Flex none/co + độ mờ biên còn lại (#1049 đợt 35): flex none,
+     flex 1 1 kèm token bề rộng 56, flex-shrink 0 và opacity 0/1 sang
+     token — giá trị chép nguyên trạng, một giá trị hai chế độ.
+     flex 0 0 kèm biến cục bộ --dl-rong (CotTheoNgay) và lớp Tailwind
+     flex-*/opacity-* giữ nguyên. */
+  --gtdd-khong-gian: none;
+  --gtdd-gian-56: 1 1 var(--gtdd-khoang-56);
+  --gtdd-khong-co: 0;
+  --gtdd-do-mo-0: 0;
+  --gtdd-do-mo-100: 1;
+  /* Kích thước tối thiểu + đệm/lề 0 còn lại (#1049 đợt 36):
+     min-width/min-height/padding/margin: 0 sang token — giá trị chép
+     nguyên trạng, một giá trị hai chế độ. Shorthand padding/margin
+     kèm var()/auto và literal 0 vị trí/border giữ nguyên. */
+  --gtdd-khoang-0: 0;
   /* Token đợt 2 (#1049): bo góc / bóng / tầng xếp / màu bản đồ-bảng — giá trị chép nguyên trạng đang dùng,
      token hoá không đổi hình. Đợt 7 (#1049): bo góc cỡ còn lại (2/3/4/7/10/16 px, ô tìm bản đồ 19/20 px,
      viên 999/9999 px, tròn 50%) cùng họ; chỉ bo góc 0, calc theo --ui-radius và phần in #in-ban-do
@@ -548,10 +668,10 @@
    #ececec, chữ phụ #b4b4b4 (≥ 5,9 : 1 trên mọi nền dưới — tests/ngon-ngu-che-do.test.ts). Màu trạng thái giữ nguyên ý
    nghĩa, chỉ lấy bậc sáng hơn cho đủ tương phản trên nền tối. Bản đồ / biểu đồ theo cùng token này (#1047). */
 .dark {
-  --ui-primary: #ececec;
-  --ui-bg: #212121;
-  --ui-text: #ececec;
-  --ui-border: #333333;
+  --ui-primary: var(--gtdd-chinh);
+  --ui-bg: var(--gtdd-nen);
+  --ui-text: var(--gtdd-chu);
+  --ui-border: var(--gtdd-vien);
   --ui-success: #4ade80;
   --ui-warning: #fbbf24;
   --ui-error: #fca5a5;                    /* đỏ sáng hơn một bậc: #f87171 subtle trên nền phụ tối chỉ 4,48 : 1 (#1047) */
@@ -639,7 +759,7 @@
 html, body {
   background: var(--gtdd-nen);
   color: var(--gtdd-chu);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--gtdd-phong-giao-dien);
 }
 
 /* Tiêu điểm bàn phím + chạm (#1049): phần tử dựng tay (nút / liên kết / ô nhập ngoài Nuxt UI) có vòng
@@ -660,10 +780,10 @@ html, body {
 }
 
 /* Ô số (st.metric 26 px) */
-.gtdd-so-lieu { font-size: var(--gtdd-co-chu-26); line-height: 1.2; font-weight: var(--gtdd-dam-500); }
+.gtdd-so-lieu { font-size: var(--gtdd-co-chu-26); line-height: var(--gtdd-dong-1-2); font-weight: var(--gtdd-dam-500); }
 
 /* Khung log: nền tối như logview.py; màu theo logview.classify */
-.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: ui-monospace, Consolas, monospace; font-size: var(--gtdd-co-chu-12-5); line-height: 1.5;
+.gtdd-log { background: var(--gtdd-log-nen); color: var(--gtdd-log-chu); font-family: var(--gtdd-phong-log); font-size: var(--gtdd-co-chu-12-5); line-height: var(--gtdd-dong-1-5);
   border-radius: var(--gtdd-bo-goc-lon); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-12); overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .gtdd-log .err { color: var(--gtdd-log-loi); }
 .gtdd-log .warn { color: var(--gtdd-log-canh); }
@@ -674,7 +794,7 @@ html, body {
 .gtdd-log .sub { color: var(--gtdd-log-phu); padding-left: var(--gtdd-khoang-1-5-em); }
 .gtdd-log .bullet { color: var(--gtdd-log-phu); }
 .gtdd-log .run { color: var(--gtdd-log-chay); font-style: italic; }
-.gtdd-log details { margin: 0; }
+.gtdd-log details { margin: var(--gtdd-khoang-0); }
 .gtdd-log details .page { display: block; padding-left: var(--gtdd-khoang-22); color: var(--gtdd-log-chay); }
 .gtdd-log details .page.err { color: var(--gtdd-log-loi); }
 .gtdd-log summary { cursor: pointer; list-style: none; }
@@ -694,7 +814,7 @@ html, body {
   :not(.leaflet-container, .leaflet-container *, .animate-spin, [role="progressbar"] *),
   :not(.leaflet-container, .leaflet-container *, .animate-spin, [role="progressbar"] *)::before,
   :not(.leaflet-container, .leaflet-container *, .animate-spin, [role="progressbar"] *)::after {
-    animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important;
+    animation-duration: var(--gtdd-thoi-luong-giam-chuyen-dong) !important; animation-iteration-count: var(--gtdd-lap-1) !important; transition-duration: var(--gtdd-thoi-luong-giam-chuyen-dong) !important;
     scroll-behavior: auto !important;
   }
 }

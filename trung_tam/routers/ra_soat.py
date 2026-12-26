@@ -137,7 +137,7 @@ def _canh_bao_phien(phien, po, bang):
 def so_nen(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     po = _phien_ocr(phien, id_)
     kiem_quyen(phien, ai, po.dia_ban_id, 'xem')
-    return {'cau': SN.cau(phien, po, bang or SN.bo_chay.BANG_MAC_DINH)}
+    return {'cau': SN.cau(phien, po, bang or SN.STEP_RUNNER.BANG_MAC_DINH)}
 
 
 def _hen_so_nen(phien, ai, po, bang, trang_thai):
