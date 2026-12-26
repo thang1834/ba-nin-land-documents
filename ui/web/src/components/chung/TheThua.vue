@@ -6,7 +6,7 @@
 import { computed, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import type { BoBd, ThuocTinh } from './ban-do/ban-do-leaflet'
-import { IN_LAI, TRANG_THAI_DON, useTuLuuQuyChu, type DichQuyChu, type KetQuaDongBo, type KetQuaHangLoat, type SheetDrive } from './ban-do/tu-luu-quy-chu'
+import { IN_LAI, KHOA_IN_LAI, KHOA_TRANG_THAI_DON, TRANG_THAI_DON, useTuLuuQuyChu, type DichQuyChu, type KetQuaDongBo, type KetQuaHangLoat, type SheetDrive } from './ban-do/tu-luu-quy-chu'
 import { thongBao } from '../../api/thong-bao'
 import { chuTrenMau } from './mau-chip'
 import { LoiApi } from '../../api/client'
@@ -107,8 +107,8 @@ const phuRieng = computed(() => {
 const TAB = computed(() => [{ label: chuNN('tt.tab_thong_tin'), value: 'thong_tin', icon: bieuTuong('info') }, { label: chuNN('tt.tab_quy_chu'), value: 'quy_chu', icon: bieuTuong('edit') },
   { label: chuNN('tt.tab_tien_do'), value: 'tien_do', icon: bieuTuong('checklist') }])
 const CHUA = '__chua__'   // USelect không nhận value rỗng
-const LC_TRANG_THAI_DON = computed(() => TRANG_THAI_DON.map(v => ({ value: v || CHUA, label: v || chuNN('tt.chua_danh_dau') })))
-const LC_IN_LAI = computed(() => IN_LAI.map(v => ({ value: v || CHUA, label: v || chuNN('tt.chua_danh_dau') })))
+const LC_TRANG_THAI_DON = computed(() => TRANG_THAI_DON.map(v => ({ value: v || CHUA, label: v ? chuNN(KHOA_TRANG_THAI_DON[v]!) : chuNN('tt.chua_danh_dau') })))
+const LC_IN_LAI = computed(() => IN_LAI.map(v => ({ value: v || CHUA, label: v ? chuNN(KHOA_IN_LAI[v]!) : chuNN('tt.chua_danh_dau') })))
 async function doiDon(o: 'trang_thai' | 'in_lai', v: string) {
   const moi = v === CHUA ? '' : v
   if (oDon.value[o] === moi) return

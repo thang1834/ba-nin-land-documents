@@ -13,6 +13,7 @@
 import { LoiApi } from '../../api/client'
 import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import { chuoi, type DemSua } from '../chung/dem-sua'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 export interface CotMay { ten: string; sua: boolean; lua_chon: string[] | null; an_san: boolean; thieu: boolean }
 /** Ô Mở hồ sơ của một dòng. `co`: máy chủ trung tâm có hồ sơ đó không (cột Xem hồ sơ). */
@@ -77,7 +78,8 @@ export interface NguonSo {
 export const CHE_DO_TRUNG_TAM = 'trung_tam'
 export const MOI_TRANG = 500
 export const CAU_CHUA_CO_SO = 'Chưa có sổ theo dõi của địa bàn này — chạy Bước 1 (Phân loại) ở trang Chạy bước Excel.'
-export const LY_DO_TRUNG = 'người khác vừa sửa ô này'
+/** Khóa i18n của lý do xung đột (#1046) — hiện qua chu(LY_DO_TRUNG) lúc báo, đổi ngôn ngữ vẫn đúng. */
+export const LY_DO_TRUNG: KhoaChu = 'std.ly_do_trung'
 
 interface SoTt {
   cot: string[]; cot_vang: string[]; lua_chon: Record<string, string[]>; an_san: string[]
@@ -133,12 +135,12 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
         const con: Record<string, string> = {}
         for (const [c, v] of Object.entries(thay)) {
           if (chuoi(moi[c]) === o[c]!.goc) con[c] = v
-          else if (chuoi(moi[c]) !== v) kq.xung_dot.push({ khoa, cot: c, ly_do: LY_DO_TRUNG, hien_tai: chuoi(moi[c]) })
+          else if (chuoi(moi[c]) !== v) kq.xung_dot.push({ khoa, cot: c, ly_do: chu(LY_DO_TRUNG), hien_tai: chuoi(moi[c]) })
           else kq.ghi.push([khoa, c])                    // người kia vừa ghi đúng giá trị mình định ghi
         }
         thay = con
         phienBan = Number(moi.phien_ban)
-        if (lan === 1) for (const c of Object.keys(thay)) kq.xung_dot.push({ khoa, cot: c, ly_do: 'dòng đang được người khác sửa liên tục — lưu lại sau' })
+        if (lan === 1) for (const c of Object.keys(thay)) kq.xung_dot.push({ khoa, cot: c, ly_do: chu('std.ly_do_sua_lien_tuc') })
       }
     }
   }
@@ -161,7 +163,7 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
         cot: r.cot.map(c => ({ ten: c, sua: r.cot_vang.includes(c), lua_chon: r.lua_chon[c] ?? null, an_san: r.an_san.includes(c), thieu: false })),
         thieu: [], canh_bao_cau_truc: '', tong: r.cac_tab.find(t => t.ten === r.tab)?.tong ?? r.tong, so_khop: r.tong, trang,
         so_trang: soTrang, moi_trang: MOI_TRANG, sap: r.sap ?? '', giam: !!r.giam, su_kien_id: r.su_kien_id, cot_mo: r.cot_mo ?? [],
-        cau_dong: r.tong ? `Dòng ${nghin(dau + 1)}–${nghin(dau + r.dong.length)} / ${nghin(r.tong)}` : 'Không có dòng nào khớp bộ lọc.',
+        cau_dong: r.tong ? chu('std.cau_dong', { dau: nghin(dau + 1), cuoi: nghin(dau + r.dong.length), tong: nghin(r.tong) }) : chu('std.trong'),
         dong: r.dong.map(d => ({ ...d, _mo: (d._mo as MoHoSo | null | undefined) ?? null })),      // máy chủ bản cũ không trả _mo: ô trống
         theo: r.theo ?? '', thon: r.thon ?? '', nhom_thon: r.nhom_thon ?? null, co_thon: !!r.co_thon, co_thon_cu: !!r.co_thon_cu,
         google_sheet: !!r.google_sheet, duoc_sua: !!r.duoc_sua,
@@ -171,7 +173,7 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
       const kq: KetQua = { ghi_may: 0, ghi: [], xung_dot: [], khong_co: [], canh_bao: [], cau: '' }
       for (const [khoa, d] of Object.entries(dem)) await luuDong(khoa, d.dong, { ...d.o }, kq)
       const n = new Set(kq.ghi.map(x => x[0])).size
-      kq.cau = n ? `Đã lưu ${n} thửa.` : ''
+      kq.cau = n ? chu('std.da_luu_thua', { n }) : ''
       return kq
     },
     async docLai() { /* máy chủ trung tâm không giữ bản nhớ nào của sổ: trang đọc lại là có bản mới nhất */ },
