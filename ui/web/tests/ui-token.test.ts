@@ -3442,12 +3442,12 @@ describe('mặc định phông + rà soát cuối token Tailwind (#1049 đợt 6
       '--default-mono-font-feature-settings: var(--gtdd-dac-trung-phong-mac-dinh);')
     expect(mainCss).toContain(
       '--default-mono-font-variation-settings: var(--gtdd-bien-the-phong-mac-dinh);')
-    // Kiểm kê cuối khối @theme inline: 446 ánh xạ qua token --gtdd-*
+    // Kiểm kê cuối khối @theme inline: 468 ánh xạ qua token --gtdd-*
     // (414/419 biến mặc định Tailwind 4 + biến phụ line-height +
     // --shadow-toast nhà), không ánh xạ điểm ngắt nào.
     const khoiTheme = mainCss.split('@theme inline {')[1]!.split('\n}\n')[0]!
     const anhXa = khoiTheme.match(/^\s+--[a-z0-9-]+:\s*var\(--gtdd-/gm) ?? []
-    expect(anhXa.length).toBe(446)
+    expect(anhXa.length).toBe(468)
     expect(khoiTheme).not.toMatch(/^\s+--breakpoint-[a-z0-9-]+:/m)
   })
 
