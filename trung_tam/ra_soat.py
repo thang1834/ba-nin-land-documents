@@ -15,211 +15,224 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 
-from trung_tam import dong_bo, nhat_ky
-from trung_tam import mo_hinh as M
+from trung_tam import dong_bo as SYNC
+from trung_tam import mo_hinh as MODELS
+from trung_tam import nhat_ky as AUDIT_LOG
 
-GOC_DU_AN = Path(__file__).resolve().parent.parent
-COT_MAY = ('_phan_loai', '_rel', '_issues', '_file_gcn', '_file_gt', '_so_trang')     # phần máy ghi (chữ) trong cột `may`
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+MACHINE_COLUMNS = ('_phan_loai', '_rel', '_issues', '_file_gcn', '_file_gt', '_so_trang')     # phần máy ghi (chữ) trong cột `may`
 KHONG_COT = '_khong_cot'                                                               # cột dữ liệu bảng không có (may_tu_dong)
 REL_THEM_TAY = 'Dòng người kiểm thêm tay'                                              # như review._ghi_review ghi cho dòng tay
 
 
 def loi():
     """→ (core.ra_soat, ocr.review) của mã dùng chung với giao diện trên máy."""
-    for thu_muc in ('scripts', 'ui'):
-        duong = str(GOC_DU_AN / thu_muc)
-        if duong not in sys.path:
-            sys.path.insert(0, duong)
+    for directory in ('scripts', 'ui'):
+        path = str(PROJECT_ROOT / directory)
+        if path not in sys.path:
+            sys.path.insert(0, path)
     from core import ra_soat
     from ocr import review
     return ra_soat, review
 
 
 # ------------------------------------------------------------------------------------------------------------ dòng bảng ↔ bản ghi
-def ma_hoa(v):
+def ma_hoa(value):
     """Giá trị ô của dòng bảng → giá trị trong JSONB (None = ô trống, không lưu)."""
-    if isinstance(v, datetime):
-        v = v.date()
-    if isinstance(v, date):
-        return {'ngay': v.isoformat()}
-    if v in ('', None):
+    if isinstance(value, datetime):
+        value = value.date()
+    if isinstance(value, date):
+        return {'ngay': value.isoformat()}
+    if value in ('', None):
         return None
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
 
 
-def giai_ma(v):
-    if isinstance(v, dict):
-        return date.fromisoformat(v['ngay'])
-    return '' if v is None else v
+def giai_ma(value):
+    if isinstance(value, dict):
+        return date.fromisoformat(value['ngay'])
+    return '' if value is None else value
 
 
-def dong_ra_json(dong):
+def dong_ra_json(row):
     """Dòng bảng (review.read_review(full=True)) → dict gửi được qua JSON, đọc lại bằng dong_tu_json ra đúng dòng cũ: ngày thành
     {"ngay": …}, tập ô vàng thành danh sách; cột bảng không có vẫn KHÔNG có khóa (may_tu_dong dựa vào đó)."""
-    return {k: (sorted(v) if isinstance(v, (set, frozenset)) else ma_hoa(v) if isinstance(v, (date, datetime)) else v)
-            for k, v in dong.items() if k != '_row'}
+    return {key: (sorted(value) if isinstance(value, (set, frozenset)) else ma_hoa(value) if isinstance(value, (date, datetime)) else value)
+            for key, value in row.items() if key != '_row'}
 
 
-def dong_tu_json(d):
-    return {k: (set(v) if k == '_yellow' else giai_ma(v) if isinstance(v, dict) else v) for k, v in d.items()}
+def dong_tu_json(data):
+    return {key: (set(value) if key == '_yellow' else giai_ma(value) if isinstance(value, dict) else value)
+            for key, value in data.items()}
 
 
-def gia_tri_tu_dong(dong):
+def gia_tri_tu_dong(row):
     _, review = loi()
-    return {c: m for c, _ in review.DATA_COLUMNS if (m := ma_hoa(dong.get(c))) is not None}
+    return {column: value for column, _ in review.DATA_COLUMNS if (value := ma_hoa(row.get(column))) is not None}
 
 
-def may_tu_dong(dong):
+def may_tu_dong(row):
     """Phần máy ghi của một dòng bảng. '_khong_cot': cột dữ liệu mà BẢNG không có (bảng tạo trước 05/11/2026 thiếu AJ / AK / AL / AZ —
     dòng đọc từ bảng đó không mang khóa của cột). Cột vắng khác ô trống: Bước 5 giữ giá trị máy đọc của cột vắng, còn ô trống là
     người kiểm đã xóa."""
     _, review = loi()
-    may = {k: str(dong[k]) for k in COT_MAY if dong.get(k)}
-    if dong.get('_yellow'):
-        may['_yellow'] = sorted(dong['_yellow'])
-    vang = [c for c, _ in review.DATA_COLUMNS if c not in dong]
-    if vang:
-        may[KHONG_COT] = vang
-    return may
+    machine = {key: str(row[key]) for key in MACHINE_COLUMNS if row.get(key)}
+    if row.get('_yellow'):
+        machine['_yellow'] = sorted(row['_yellow'])
+    missing = [column for column, _ in review.DATA_COLUMNS if column not in row]
+    if missing:
+        machine[KHONG_COT] = missing
+    return machine
 
 
-def dong_tu_ban_ghi(bg):
+def dong_tu_ban_ghi(record):
     _, review = loi()
-    dong = {'_id': bg.ma_dong, '_ma_ho_so': bg.ma_ho_so, '_trang_thai': bg.trang_thai, '_ghi_chu_kiem': bg.ghi_chu}
-    vang = bg.may.get(KHONG_COT, ())
-    for c, _ in review.DATA_COLUMNS:
-        if c not in vang:                       # cột bảng không có: dòng không mang khóa, như review.read_review
-            dong[c] = giai_ma(bg.gia_tri.get(c))
-    for k in COT_MAY:
-        dong[k] = bg.may.get(k, '')
-    dong['_yellow'] = set(bg.may.get('_yellow', ()))
-    return dong
+    row = {'_id': record.ma_dong, '_ma_ho_so': record.ma_ho_so, '_trang_thai': record.trang_thai, '_ghi_chu_kiem': record.ghi_chu}
+    missing = record.may.get(KHONG_COT, ())
+    for column, _ in review.DATA_COLUMNS:
+        if column not in missing:                       # cột bảng không có: dòng không mang khóa, như review.read_review
+            row[column] = giai_ma(record.gia_tri.get(column))
+    for key in MACHINE_COLUMNS:
+        row[key] = record.may.get(key, '')
+    row['_yellow'] = set(record.may.get('_yellow', ()))
+    return row
 
 
-def ra_dong(bg, cung_ho_so):
+def ra_dong(record, same_dossier):
     """Bản ghi → JSON gửi app: đúng dạng dòng của giao diện trên máy (ra_soat.dong_json) + `id`, `phien_ban` của bản ghi.
-    cung_ho_so: mọi bản ghi cùng hồ sơ trong bảng (để tính lý do không xóa)."""
-    ra_soat, _ = loi()
-    return {**ra_soat.dong_json(dong_tu_ban_ghi(bg), [dong_tu_ban_ghi(x) for x in cung_ho_so]), 'id': bg.id, 'phien_ban': bg.phien_ban}
+    same_dossier: mọi bản ghi cùng hồ sơ trong bảng (để tính lý do không xóa)."""
+    core, _ = loi()
+    return {**core.dong_json(dong_tu_ban_ghi(record), [dong_tu_ban_ghi(item) for item in same_dossier]),
+            'id': record.id, 'phien_ban': record.phien_ban}
 
 
-def anh(bg):
+def anh(record):
     """Ảnh đủ một dòng cho nhật ký (dòng bị xóa, dòng mới thêm)."""
-    return {'ma_dong': bg.ma_dong, 'ma_ho_so': bg.ma_ho_so, 'trang_thai': bg.trang_thai, 'ghi_chu': bg.ghi_chu,
-            'gia_tri': bg.gia_tri, 'may': bg.may}
+    return {'ma_dong': record.ma_dong, 'ma_ho_so': record.ma_ho_so, 'trang_thai': record.trang_thai, 'ghi_chu': record.ghi_chu,
+            'gia_tri': record.gia_tri, 'may': record.may}
 
 
 # ------------------------------------------------------------------------------------------------------------ đọc
-def _thu_tu(bg):
+def _sort_key(record):
     """Theo mã hồ sơ, dòng máy đọc #n trước, dòng thêm tay #tay<n> sau."""
-    m = re.fullmatch(r'.*#(tay)?(\d+)', bg.ma_dong)
-    return bg.ma_ho_so, (1 if m[1] else 0, int(m[2])) if m else (2, 0), bg.ma_dong
+    match = re.fullmatch(r'.*#(tay)?(\d+)', record.ma_dong)
+    return record.ma_ho_so, (1 if match[1] else 0, int(match[2])) if match else (2, 0), record.ma_dong
 
 
-def doc_bang(phien, phien_ocr_id, bang):
-    ds = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == phien_ocr_id, M.RaSoatDong.bang == bang)).scalars().all()
-    return sorted(ds, key=_thu_tu)
+def doc_bang(session, ocr_session_id, table):
+    records = session.execute(select(MODELS.RaSoatDong).where(MODELS.RaSoatDong.phien_ocr_id == ocr_session_id,
+                                                               MODELS.RaSoatDong.bang == table)).scalars().all()
+    return sorted(records, key=_sort_key)
 
 
-def cung_ho_so(phien, bg, khoa=False):
-    """Mọi dòng cùng hồ sơ trong bảng của `bg` (có cả bg nếu còn). khoa=True: giữ khóa các dòng đó tới hết giao dịch — thêm chép / xóa
+def cung_ho_so(session, record, khoa=False):
+    """Mọi dòng cùng hồ sơ trong bảng của `record` (có cả record nếu còn). khoa=True: giữ khóa các dòng đó tới hết giao dịch — thêm chép / xóa
     của hai người trên cùng hồ sơ đi lần lượt (ID #tay<n> không trùng, không xóa mất dòng máy đọc cuối cùng) — rồi ĐỌC LẠI: câu lệnh
     khóa chờ người trước commit nhưng không thấy dòng họ vừa thêm; câu đọc sau khi có khóa mới thấy (READ COMMITTED)."""
-    cau = select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == bg.phien_ocr_id, M.RaSoatDong.bang == bg.bang,
-                                     M.RaSoatDong.ma_ho_so == bg.ma_ho_so).execution_options(populate_existing=True)
+    query = select(MODELS.RaSoatDong).where(MODELS.RaSoatDong.phien_ocr_id == record.phien_ocr_id,
+                                            MODELS.RaSoatDong.bang == record.bang,
+                                            MODELS.RaSoatDong.ma_ho_so == record.ma_ho_so).execution_options(populate_existing=True)
     if khoa:
-        phien.execute(cau.with_for_update()).all()
-    return sorted(phien.execute(cau).scalars().all(), key=_thu_tu)
+        session.execute(query.with_for_update()).all()
+    return sorted(session.execute(query).scalars().all(), key=_sort_key)
 
 
-def ma_dong_tay(ma_ho_so, cac_ma_dong):
+def ma_dong_tay(dossier_code, row_codes):
     """ID dòng thêm tay kế tiếp của hồ sơ: số lớn nhất + 1 (đếm số dòng thì xóa #tay1 xong thêm mới trùng #tay2 còn lại)."""
-    n = max((int(m[1]) for k in cac_ma_dong if (m := re.fullmatch(re.escape(ma_ho_so) + r'#tay(\d+)', k))), default=0) + 1
-    return f'{ma_ho_so}#tay{n}'
+    next_number = max((int(match[1]) for code in row_codes
+                       if (match := re.fullmatch(re.escape(dossier_code) + r'#tay(\d+)', code))), default=0) + 1
+    return f'{dossier_code}#tay{next_number}'
 
 
-def cac_bang(phien, phien_ocr_ids):
+def cac_bang(session, ocr_session_ids):
     """{id phiên: [{ten, tong, da, loai, chua}]} — bảng ra_soat.xlsx trước, còn lại theo tên."""
-    if not phien_ocr_ids:
+    if not ocr_session_ids:
         return {}
-    dem = {}
-    cau = (select(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.bang, M.RaSoatDong.trang_thai, func.count())
-           .where(M.RaSoatDong.phien_ocr_id.in_(phien_ocr_ids)).group_by(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.bang, M.RaSoatDong.trang_thai))
-    for pid, bang, tt, n in phien.execute(cau):
-        dem.setdefault(pid, {}).setdefault(bang, {})[tt] = n
-    chua, da, loai = M.TRANG_THAI_RA_SOAT
-    return {pid: [{'ten': b, 'tong': sum(d.values()), 'da': d.get(da, 0), 'loai': d.get(loai, 0), 'chua': d.get(chua, 0)}
-                  for b, d in sorted(theo.items(), key=lambda x: (x[0] != 'ra_soat.xlsx', x[0]))]
-            for pid, theo in dem.items()}
+    counts = {}
+    query = (select(MODELS.RaSoatDong.phien_ocr_id, MODELS.RaSoatDong.bang, MODELS.RaSoatDong.trang_thai, func.count())
+             .where(MODELS.RaSoatDong.phien_ocr_id.in_(ocr_session_ids))
+             .group_by(MODELS.RaSoatDong.phien_ocr_id, MODELS.RaSoatDong.bang, MODELS.RaSoatDong.trang_thai))
+    for session_id, table, status, count in session.execute(query):
+        counts.setdefault(session_id, {}).setdefault(table, {})[status] = count
+    pending, done, excluded = MODELS.TRANG_THAI_RA_SOAT
+    return {session_id: [{'ten': table, 'tong': sum(values.values()), 'da': values.get(done, 0),
+                          'loai': values.get(excluded, 0), 'chua': values.get(pending, 0)}
+                         for table, values in sorted(tables.items(), key=lambda item: (item[0] != 'ra_soat.xlsx', item[0]))]
+            for session_id, tables in counts.items()}
 
 
 # ------------------------------------------------------------------------------------------------------------ nhập bảng xlsx
-def dia_chi_thon(phien, dia_ban):
+def dia_chi_thon(session, locality):
     """Địa chỉ 2 cấp của từng thôn của địa bàn trong CSDL — gợi ý ô Địa chỉ của form rà soát, đúng như ra_soat.dia_chi_thon() của giao
     diện trên máy: xã / tỉnh mới theo "dia_chi_2_cap" của dia_ban.json (cột cau_hinh) → config.DIA_CHI_2_CAP → tên có dấu của địa bàn."""
-    ra_soat, _ = loi()
-    c = (dia_ban.cau_hinh or {}).get('dia_chi_2_cap')
-    if not isinstance(c, dict):
-        c = ra_soat.paths.config.DIA_CHI_2_CAP.get(dia_ban.ma)
-    xa, tinh = (c.get('xa_moi'), c.get('tinh_moi')) if c else (dia_ban.ten_xa, dia_ban.ten_tinh)
-    thon = phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == dia_ban.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
-    return ra_soat.dia_chi_cac_thon(thon, xa, tinh)
+    core, _ = loi()
+    config = (locality.cau_hinh or {}).get('dia_chi_2_cap')
+    if not isinstance(config, dict):
+        config = core.paths.config.DIA_CHI_2_CAP.get(locality.ma)
+    commune, province = (config.get('xa_moi'), config.get('tinh_moi')) if config else (locality.ten_xa, locality.ten_tinh)
+    villages = session.execute(select(MODELS.Thon.ten).where(MODELS.Thon.dia_ban_id == locality.id)
+                               .order_by(MODELS.Thon.thu_tu, MODELS.Thon.id)).scalars().all()
+    return core.dia_chi_cac_thon(villages, commune, province)
 
 
-def nhap_bang(phien, dia_ban, ma_phien, ten_bang, dong, ghi_de=False):
+def nhap_bang(session, locality, session_code, table_name, rows, ghi_de=False):
     """Đưa các dòng (dạng read_review(full=True)) của một bảng vào CSDL → số dòng. Bảng đã có dòng trong CSDL: ghi_de=False → SystemExit
     (không đè việc người kiểm đã làm trên máy chủ); ghi_de=True → bảng thành đúng các dòng gửi vào: dòng cùng ID sửa khi khác (giữ id,
     tăng phien_ban), dòng mới thêm, dòng không còn xóa — lịch sử từng ô chỉ có phần thật sự đổi. Dòng không có ID (thêm bằng Excel) được
     đặt <mã hồ sơ>#tay<n>. Một dòng nhật ký (kèm số thêm / sửa / xóa) + một sự kiện cho cả bảng."""
     _, review = loi()
-    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban.id, M.PhienOcr.ma == ma_phien)).scalar()
-    if po is None:
-        po = M.PhienOcr(dia_ban_id=dia_ban.id, ma=ma_phien)
-        phien.add(po)
-        phien.flush()
-    cua_bang = (M.RaSoatDong.phien_ocr_id == po.id, M.RaSoatDong.bang == ten_bang)
-    cu = phien.execute(select(func.count()).select_from(M.RaSoatDong).where(*cua_bang)).scalar_one()
-    if cu and not ghi_de:
-        raise SystemExit(f'Bảng {ten_bang} của phiên {ma_phien} đã có {cu} dòng trong CSDL — không nhập đè. Muốn bỏ hết dòng trên máy '
+    ocr_session = session.execute(select(MODELS.PhienOcr).where(MODELS.PhienOcr.dia_ban_id == locality.id,
+                                                                MODELS.PhienOcr.ma == session_code)).scalar()
+    if ocr_session is None:
+        ocr_session = MODELS.PhienOcr(dia_ban_id=locality.id, ma=session_code)
+        session.add(ocr_session)
+        session.flush()
+    table_filter = (MODELS.RaSoatDong.phien_ocr_id == ocr_session.id, MODELS.RaSoatDong.bang == table_name)
+    existing_count = session.execute(select(func.count()).select_from(MODELS.RaSoatDong).where(*table_filter)).scalar_one()
+    if existing_count and not ghi_de:
+        raise SystemExit(f'Bảng {table_name} của phiên {session_code} đã có {existing_count} dòng trong CSDL — không nhập đè. Muốn bỏ hết dòng trên máy '
                          'chủ (kể cả phần đã kiểm ở đó) và nhập lại từ file: thêm --ghi-de.')
-    co, luc = {}, None
-    if cu:
-        co = {b.ma_dong: b for b in phien.execute(select(M.RaSoatDong).where(*cua_bang).order_by(M.RaSoatDong.id).with_for_update()
-                                                  .execution_options(populate_existing=True)).scalars()}
-        luc = phien.execute(select(func.now())).scalar_one()         # giá trị thay func.now(): các UPDATE gộp được thành lô
-    so = {'them': 0, 'sua': 0, 'xoa': 0}
-    da_co = {d['_id'] for d in dong if d['_id']}
-    trung = sorted(i for i, n in Counter(d['_id'] for d in dong if d['_id']).items() if n > 1)
-    if trung:
-        raise SystemExit(f'Bảng {ten_bang}: ID dòng trùng nhau ({", ".join(trung[:5])}{"…" if len(trung) > 5 else ""}) — sửa trong '
+    existing, now = {}, None
+    if existing_count:
+        existing = {record.ma_dong: record for record in session.execute(
+            select(MODELS.RaSoatDong).where(*table_filter).order_by(MODELS.RaSoatDong.id).with_for_update()
+            .execution_options(populate_existing=True)).scalars()}
+        now = session.execute(select(func.now())).scalar_one()         # giá trị thay func.now(): các UPDATE gộp được thành lô
+    counts = {'them': 0, 'sua': 0, 'xoa': 0}
+    existing_codes = {row['_id'] for row in rows if row['_id']}
+    duplicates = sorted(code for code, count in Counter(row['_id'] for row in rows if row['_id']).items() if count > 1)
+    if duplicates:
+        raise SystemExit(f'Bảng {table_name}: ID dòng trùng nhau ({", ".join(duplicates[:5])}{"…" if len(duplicates) > 5 else ""}) — sửa trong '
                          'Excel rồi nhập lại.')
-    for d in dong:
-        ma = str(d.get('_ma_ho_so') or '').strip()
-        if not ma:
-            raise SystemExit(f'Bảng {ten_bang}: có dòng không có Mã hồ sơ (ID "{d["_id"]}") — điền trong Excel rồi nhập lại.')
-        if d.get('_trang_thai') not in review.STATUSES:
-            raise SystemExit(f'Bảng {ten_bang}: dòng {d["_id"] or ma} có trạng thái "{d.get("_trang_thai")}" — phải là một trong '
+    for row in rows:
+        dossier_code = str(row.get('_ma_ho_so') or '').strip()
+        if not dossier_code:
+            raise SystemExit(f'Bảng {table_name}: có dòng không có Mã hồ sơ (ID "{row["_id"]}") — điền trong Excel rồi nhập lại.')
+        if row.get('_trang_thai') not in review.STATUSES:
+            raise SystemExit(f'Bảng {table_name}: dòng {row["_id"] or dossier_code} có trạng thái "{row.get("_trang_thai")}" — phải là một trong '
                              f'{", ".join(review.STATUSES)}.')
-        ma_dong = d['_id']
-        if not ma_dong:
-            ma_dong = ma_dong_tay(ma, da_co)
-            da_co.add(ma_dong)
-        gia_tri = {'ma_ho_so': ma, 'trang_thai': d['_trang_thai'], 'ghi_chu': d.get('_ghi_chu_kiem') or '', 'gia_tri': gia_tri_tu_dong(d),
-                   'may': may_tu_dong(d)}
-        bg = co.pop(ma_dong, None)
-        if bg is None:
-            phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang=ten_bang, ma_dong=ma_dong, **gia_tri))
-            so['them'] += 1
-        elif any(getattr(bg, c) != v for c, v in gia_tri.items()):
-            for c, v in gia_tri.items():
-                setattr(bg, c, v)
-            bg.phien_ban, bg.sua_luc = bg.phien_ban + 1, luc
-            so['sua'] += 1
-    for bg in co.values():
-        phien.delete(bg)
-        so['xoa'] += 1
-    phien.flush()
-    tom_tat = {'phien_ocr_id': po.id, 'phien': ma_phien, 'bang': ten_bang, 'so_dong': len(dong), 'ghi_de': bool(cu)}
-    nhat_ky.ghi(phien, None, 'nhap', 'ra_soat_bang', po.id, truoc={'so_dong': cu} if cu else None, sau={**tom_tat, **so}, dia_ban_id=dia_ban.id)
-    dong_bo.phat(phien, 'nhap', 'ra_soat_bang', po.id, dia_ban.id, tom_tat)
-    return len(dong)
+        row_code = row['_id']
+        if not row_code:
+            row_code = ma_dong_tay(dossier_code, existing_codes)
+            existing_codes.add(row_code)
+        values = {'ma_ho_so': dossier_code, 'trang_thai': row['_trang_thai'], 'ghi_chu': row.get('_ghi_chu_kiem') or '',
+                  'gia_tri': gia_tri_tu_dong(row), 'may': may_tu_dong(row)}
+        record = existing.pop(row_code, None)
+        if record is None:
+            session.add(MODELS.RaSoatDong(phien_ocr_id=ocr_session.id, bang=table_name, ma_dong=row_code, **values))
+            counts['them'] += 1
+        elif any(getattr(record, column) != value for column, value in values.items()):
+            for column, value in values.items():
+                setattr(record, column, value)
+            record.phien_ban, record.sua_luc = record.phien_ban + 1, now
+            counts['sua'] += 1
+    for record in existing.values():
+        session.delete(record)
+        counts['xoa'] += 1
+    session.flush()
+    summary = {'phien_ocr_id': ocr_session.id, 'phien': session_code, 'bang': table_name, 'so_dong': len(rows),
+               'ghi_de': bool(existing_count)}
+    AUDIT_LOG.ghi(session, None, 'nhap', 'ra_soat_bang', ocr_session.id,
+                  truoc={'so_dong': existing_count} if existing_count else None, sau={**summary, **counts}, dia_ban_id=locality.id)
+    SYNC.phat(session, 'nhap', 'ra_soat_bang', ocr_session.id, locality.id, summary)
+    return len(rows)
