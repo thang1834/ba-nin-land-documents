@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 26 (#1046, 26/12/2026): mục Hồ sơ
+  (`MucHoSo.vue`), khung ký toàn màn
+  (`KyToanMan.vue`) và vỏ trang Điện thoại
+  (`TrangChup.vue`, nhãn bốn mục + câu đang
+  cắt/gửi ảnh trong `chup.ts`) sang 70 khóa
+  `chup.*` vi/en mới (nút chụp/hồ sơ, hàng đợi
+  gửi ảnh, chụp bổ sung/GT hồ sơ khác, hộp hủy
+  hồ sơ, quét mã ghép), tiếng Việt nguyên văn.
+  Nhãn/trạng thái/cảnh báo từ máy chủ giữ
+  nguyên tiếng Việt.
 - Token hoá UI đợt 27 (#1049, 26/12/2026): literal
   viewport vh/vw/dvh còn lại trong khai báo CSS,
   chuỗi chiều cao bảng/khối chia và calc — bản đồ
