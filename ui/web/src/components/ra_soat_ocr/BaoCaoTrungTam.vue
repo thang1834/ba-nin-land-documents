@@ -380,7 +380,7 @@ const ghiHop = useHanhDong(async () => {
                        :aria-label="chu('rsbc.aria_tai_goi', { ten: dong.ten })" @click="taiHoSo.chay(dong)" />
               <UButton v-if="dong.thong_bao" :label="chu('rsbc.thong_bao')" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs"
                        :loading="dangTaiVe === `${dong.id}tb`" :aria-label="chu('rsbc.aria_tai_thong_bao', { ten: dong.ten })" @click="tai.chay(dong, true)" />
-              <UButton v-if="driveCua(dong)?.trang_thai === 'xong' && driveCua(dong)!.url" label="Drive" :icon="bieuTuong('open_in_new')" color="neutral"
+              <UButton v-if="driveCua(dong)?.trang_thai === 'xong' && driveCua(dong)!.url" :label="chu('rsbc.drive')" :icon="bieuTuong('open_in_new')" color="neutral"
                        variant="outline" size="xs" :to="driveCua(dong)!.url!" target="_blank" :aria-label="chu('rsbc.aria_drive', { ten: dong.ten })" />
               <UTooltip v-else-if="driveCua(dong)" :text="driveCua(dong)!.loi" :disabled="!driveCua(dong)!.loi">
                 <UBadge :label="cauDriveCho(driveCua(dong)!)" color="neutral" variant="subtle" size="sm" class="self-center" />
