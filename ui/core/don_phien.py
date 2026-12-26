@@ -21,7 +21,7 @@ Chỉ chế độ máy (như Bước 4 ddk).
 from datetime import date, datetime
 from pathlib import Path
 
-from core import paths, so_nen
+from core import don_dang_ky as DD, paths, so_nen
 from ocr import don_dkdd, ingest, review, validate
 from ocr.extract import parse_area
 
@@ -55,7 +55,7 @@ def don_tu_form(mau, d):
     don = {'trang': 1, 'issues': [], 'thua': [],
            'ho_ten': _f(g(d.get('ho_ten')), g(d.get('ho_ten')).upper()), 'so_cccd': _f(g(d.get('cccd'))),
            'dia_chi_chu': _f(g(d.get('dia_chi'))), 'dien_thoai': _f(g(d.get('dien_thoai'))),
-           'so_luong_thua': _f(str(len(ds)), len(ds)), 'ngay_ky': _f(date.today().strftime('%d/%m/%Y')), 'thoi_diem': _f(thoi_diem)}
+           'so_luong_thua': _f(str(len(ds)), len(ds)), 'ngay_ky': _f(DD.hom_nay().strftime('%d/%m/%Y')), 'thoi_diem': _f(thoi_diem)}
     for t in ds:
         don['thua'].append({'so_thua': _f(t['thua'], validate.so_to_thua(t['thua'])), 'so_to': _f(t['to'], validate.so_to_thua(t['to'])),
                             'dia_chi': _f(t['dia_chi']), 'dien_tich': _f(t['dien_tich'], parse_area(t['dien_tich'])),
@@ -223,7 +223,7 @@ def bo_sung_gt(ma, thon, dd, cccd, hen_so=True):
             {'file': e_gt.ten_file, 'loai': 'GT', 'sha256': e_gt.sha256, 'ghi_chu_ten': e_gt.ghi_chu_ten, 'pages': []}]
         hs.update({'people': persons, 'rows': rows, 'issues': issues, 'bo_sung_gt': datetime.now().isoformat(timespec='seconds')})
         b4.ghi_json(json_path, review.sach_sau(extract.to_jsonable(hs)))
-        ghi_chu = f'{GHI_CHU_NHAP_DON} — CCCD bổ sung {date.today().strftime("%d/%m/%Y")}'
+        ghi_chu = f'{GHI_CHU_NHAP_DON} — CCCD bổ sung {DD.hom_nay().strftime("%d/%m/%Y")}'
         thay = {r['_id']: {c: r[c] for c in ('H', 'I', 'J', 'K', 'L')} | {'_trang_thai': review.STATUS_DA, '_ghi_chu': ghi_chu} for r in rows}
         for x in config.cac_bang_ra_soat(td['DOT']):
             co = set(review.cac_id_review(x))

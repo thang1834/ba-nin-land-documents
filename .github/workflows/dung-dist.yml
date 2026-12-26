@@ -1,9 +1,7 @@
 # Dựng lại ui/web/dist sau mỗi lần gộp vào main có đổi nguồn giao diện, rồi mở PR dist (12/11/2026; đổi sang PR 21/12/2026).
 # PR không kèm dist nữa: nhánh nào cũng chỉ sửa ui/web/src, bản dựng do workflow này ghi — hết xung đột file băm giữa các PR.
-# 24/11/2026: chạy trên máy chạy riêng (self-hosted, miễn phí) thay máy của GitHub — workflow này chạy hơn 200 lượt / tháng, là phần
-# tốn hạn mức Actions của kho riêng tư nhiều nhất; hạn mức để dành cho arm64.yml (bộ Oracle, chỉ chạy tay khi đưa lên).
-# Máy chạy riêng là máy chính: dùng thẳng Node / npm đã cài ở đó (không setup-node, không npm install -g — tránh đổi npm của máy),
-# chỉ kiểm đúng bản. Máy chạy riêng tắt thì việc nằm chờ; cần gấp thì dựng tay (docs/bao-tri.md mục 3b).
+# 20/12/2026 kho public: chạy ubuntu-latest của GitHub (miễn phí kho public), setup-node ghim đúng Node/npm
+# như bản dựng tay trên máy chính — giảm tải máy chính, không chờ runner may-chinh.
 # 21/12/2026: ruleset Protect main bắt PR + Kiểm nhanh nên không đẩy thẳng main được nữa. Workflow đẩy branch
 # claude/dung-dist-<sha nguồn> bằng TU_DONG_HOA_PAT (đẩy bằng GITHUB_TOKEN không kích workflow khác) để
 # Tự mở PR mở PR, Kiểm nhanh kiểm, Tự động hoá sau CI gộp khi xanh — cùng đường mọi PR claude/*.
@@ -29,38 +27,31 @@ jobs:
   dist:
     # 28/11/2026: kho phụ (bản sao main chỉ để chạy arm64.yml, docs/bao-tri.md mục 3b) không có máy chạy riêng — bỏ qua, không treo việc
     if: github.repository == 'thang1834/ba-nin-land-documents'
-    runs-on: [self-hosted, Windows]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
-    defaults:
-      run:
-        shell: cmd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # PAT để lần đẩy branch dist kích Tự mở PR / Kiểm nhanh (GITHUB_TOKEN thì không)
           token: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+      # 20/12/2026 kho public: máy GitHub ubuntu-latest, ghim đúng Node/npm như bản dựng tay trên máy chính
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.16.0'
+          cache: npm
+          cache-dependency-path: ui/web/package-lock.json
       # package.json (devEngines) đòi đúng dải npm; bản dựng phải trùng bản dựng tay trên máy chính
-      - name: Kiểm bản Node / npm
+      - name: Ghim npm 11.17.0 + kiểm bản
         run: |
-          for /f %%v in ('node --version') do set NODEV=%%v
-          for /f %%v in ('npm --version') do set NPMV=%%v
-          echo Node %NODEV%, npm %NPMV%
-          if not "%NODEV%"=="v24.16.0" (echo Can Node v24.16.0 & exit /b 1)
-          if not "%NPMV%"=="11.17.0" (echo Can npm 11.17.0 & exit /b 1)
-      # Cache node_modules theo dấu package-lock.json, dùng chung kho với job
-      # Giao diện Vue của kiem.yml (một runner, mỗi lúc một việc): lock không
-      # đổi thì nối lại kho, lệch thì npm ci đầy đủ --ignore-scripts như cũ (BM-3c) rồi ghi dấu mới.
-      - name: Thư viện npm (cache theo package-lock.json)
-        run: |
-          for /f %%v in ('node --version') do set NODEV=%%v
-          python -X utf8 ..\..\scripts\ci\dau_cache.py npm --khoa package-lock.json --kho "%RUNNER_TOOL_CACHE%\banin-node-modules" --dich node_modules
+          npm install -g npm@11.17.0
+          node --version; npm --version
+          test "$(node --version)" = "v24.16.0"
+          test "$(npm --version)" = "11.17.0"
+      - run: npm ci --ignore-scripts
         working-directory: ui/web
-      - run: call npm run build
+      - run: npm run build
         working-directory: ui/web
       - name: Đẩy branch dist để mở PR nếu có đổi
-        # đường dẫn ngắn 8.3, không dấu cách / dấu nháy: runner Windows tách lệnh shell tự đặt theo dấu cách, bản có nháy bị đọc thành
-        # 'C:\Program Files\Git\ucrt64\bin\"C:' (lượt 25/11/2026 đỏ). Không dùng `shell: bash` — trên máy chính bash đầu PATH có thể là WSL.
-        shell: 'C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -eo pipefail {0}'
         run: |
           git add -f ui/web/dist
           if git diff --cached --quiet; then

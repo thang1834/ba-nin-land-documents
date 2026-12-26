@@ -49,7 +49,7 @@ def ngay_don(r):
             return date.fromisoformat(str(s)[:10])
         except ValueError:
             continue
-    return date.today()
+    return DD.hom_nay()
 
 
 def _du_lieu(mau, dl):

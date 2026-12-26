@@ -41,7 +41,7 @@ sau số đã cấp của địa bàn), ngày `tb_ngay` (trống: hôm nay).
 Việc do tiến trình `python -m trung_tam.lam_viec` làm; chưa chạy tiến trình đó thì việc nằm ở trạng thái chờ."""
 
 import json
-from datetime import date
+from datetime import date, datetime
 from pathlib import PurePosixPath
 from typing import Literal
 
@@ -416,7 +416,7 @@ def danh_dau_ban_giao(id_: int, vao: BanGiaoVao, ai: NguoiHienTai = DANG_NHAP, l
     ho_so = (bc.kiem or {}).get('ho_so') or {}
     if not ho_so:
         raise LoiApi(422, DU_LIEU_SAI, 'Báo cáo này không có hồ sơ nào trong BIEU 01 nên không có gì để bàn giao.')
-    ngay = vao.ngay or date.today()
+    ngay = vao.ngay or datetime.now(SS.GIO_VN).date()  # ngày Việt Nam, không theo múi giờ máy chủ (#761)
     n = SS.danh_dau(phien, ai, bc.dia_ban_id, bc.duong_dan, ho_so, ngay, vao.ghi_chu)
     return dong_bo.tra_loi(phien, lap, 200, {'bao_cao': bc.duong_dan, 'ngay': ngay.isoformat(), 'so_ho_so': n})
 

@@ -1365,14 +1365,29 @@ def _doc_lien_ket(p):
     return os.readlink(p) if os.path.islink(p) else None
 
 
+def _xoa_lien_ket(p):
+    try:
+        os.unlink(p)
+    except (IsADirectoryError, PermissionError):
+        os.rmdir(p)          # Windows: liên kết tới thư mục xóa bằng rmdir
+
+
 def _dat_lien_ket(p, dich):
-    """p → dich, đổi một lần (liên kết tạm rồi rename): tiến trình đang đọc không bao giờ thấy p thiếu."""
+    """p → dich, đổi một lần (liên kết tạm rồi rename): tiến trình đang đọc không bao giờ thấy p thiếu.
+    Windows không rename đè lên liên kết thư mục đang có (WinError 5, Kiểm tổng #737 trên máy CI hosted
+    tạo được symlink thật) nên ở đó xóa liên kết cũ rồi mới rename; Linux giữ nguyên rename nguyên tử."""
     p = Path(p)
     tam = p.with_name(f'.{p.name}.tmp')
     if os.path.lexists(tam):
-        os.unlink(tam)
-    os.symlink(dich, tam)
-    os.replace(tam, p)
+        _xoa_lien_ket(tam)
+    os.symlink(dich, tam, target_is_directory=(p.parent / dich).is_dir())
+    try:
+        os.replace(tam, p)
+    except OSError:
+        if os.name != 'nt' or not os.path.lexists(p):
+            raise
+        _xoa_lien_ket(p)
+        os.replace(tam, p)
 
 
 def ban_rust(ten=HIEN_TAI):

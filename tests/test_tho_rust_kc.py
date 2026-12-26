@@ -345,7 +345,8 @@ def test_so_trang_pdfium_tien_trinh_con_bang_python(nhi_phan, tmp_path):
     (tmp_path / 'rac.pdf').write_bytes(b'khong phai pdf')
     cac.append(tmp_path / 'rac.pdf')
     for f in cac:
-        r = subprocess.run([nhi_phan, '__so-trang-pdf', str(ROOT), str(f)], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([nhi_phan, '__so-trang-pdf', str(ROOT), str(f)], capture_output=True, text=True, timeout=60,
+                           env={**os.environ, 'BANIN_PYTHON': sys.executable})  # venv CI nằm ngoài PATH/.venv: chỉ rõ Python có pypdfium2_raw
         assert r.returncode == 0 and int(r.stdout) == images.so_trang(f), f.name
     assert images.so_trang(cac[0]) == 3                 # có ít nhất một PDF đi đường pdfium thật (lopdf: mã hóa → không chắc)
 
