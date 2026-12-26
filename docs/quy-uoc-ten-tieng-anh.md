@@ -1438,6 +1438,28 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    nguyên; selector khớp
    `test_*so_theo_doi_thon*.py` (test sổ theo
    dõi theo thôn).
+   Đợt 127 (26/12/2026):
+   `trung_tam/so_nen.py` — định danh nội bộ
+   sang tiếng Anh (alias `STEP_RUNNER`/`SYNC`/
+   `HISTORY`/`AUDIT_LOG`/`MODELS`/`REVIEW`/
+   `BOOKS`/`TRACKING`/`JOBS`, hằng
+   `BATCH_SECONDS`/`BATCH_MAX_SECONDS`/
+   `SCRIPT_TIMEOUT`, `logger`, hàm nội bộ
+   `_after`/`_latest_job`/`_read_summary`/
+   `_vn_time`/`_file_round`/
+   `_locality_config`/`_direct_round`,
+   tham số/biến `session`/`ocr_session`/
+   `table`/`actor`/`job`/`root`/`locality`/
+   `summary`/`clean_log`/`apply`/`compute`/
+   `session_factory`/`store`/`job_id`/
+   `claim`/`run_step`…). Tên file, hàm công
+   khai `khoa`/`bat`/`hen`/`cau`/
+   `chay_cap_nhat_so`/`lam`, hằng
+   `LOAI_VIEC`/`TOM_TAT`/`DUONG_CU`/
+   `CAU_LOI`, khóa dict/tham số việc
+   `bang`/`lai`/`tom_tat`/`so_theo_doi`/
+   `nhat_ky`, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

@@ -31,225 +31,228 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 
-from trung_tam import bo_chay, dong_bo, lich_su, nhat_ky
-from trung_tam import mo_hinh as M
-from trung_tam import ra_soat as RS
-from trung_tam import so_sach as SS
-from trung_tam import theo_doi as TD
-from trung_tam import viec as V
+from trung_tam import bo_chay as STEP_RUNNER
+from trung_tam import dong_bo as SYNC
+from trung_tam import lich_su as HISTORY
+from trung_tam import nhat_ky as AUDIT_LOG
+from trung_tam import mo_hinh as MODELS
+from trung_tam import ra_soat as REVIEW
+from trung_tam import so_sach as BOOKS
+from trung_tam import theo_doi as TRACKING
+from trung_tam import viec as JOBS
 from trung_tam.bo_chay import KhongChayDuoc
 from trung_tam.loi import DA_CO, LoiApi
 
 LOAI_VIEC = 'cap_nhat_so'
-GOM_GIAY = 60                       # giây chờ kể từ lần lưu cuối rồi mới ghi sổ (như ui/core/so_nen.GOM_GIAY)
-GOM_TOI_DA = 300                    # việc đang chờ không bị dời quá ngần này giây kể từ lúc tạo
-HAN_SCRIPT = 600
+BATCH_SECONDS = 60                       # giây chờ kể từ lần lưu cuối rồi mới ghi sổ (như ui/core/so_nen.GOM_GIAY)
+BATCH_MAX_SECONDS = 300                    # việc đang chờ không bị dời quá ngần này giây kể từ lúc tạo
+SCRIPT_TIMEOUT = 600
 TOM_TAT = 'cap_nhat_so.json'        # khớp 5_export_ocr_report.TOM_TAT_SO
 DUONG_CU = 'TRUNG_TAM_SO_NEN_CU'    # biến môi trường: 1 = chạy Bước 5 trên vùng tạm như trước 22/11/2026
 CAU_LOI = 'Sổ theo dõi: lần ghi nền không chạy được — báo quản trị viên'
-nhat_ky_may = logging.getLogger('trung_tam.so_nen')
+logger = logging.getLogger('trung_tam.so_nen')
 
 
-def khoa(phien_ocr_id, bang):
+def khoa(phien_ocr_id, table):
     """`khoa_trung` của việc: mỗi (phiên, bảng) một việc ghi sổ mở."""
-    return f'so_nen:{phien_ocr_id}:{bang}'[:200]
+    return f'so_nen:{phien_ocr_id}:{table}'[:200]
 
 
-def bat(phien, po):
+def bat(session, ocr_session):
     """Phiên này có ghi sổ nền không: địa bàn đã có sổ theo dõi trong CSDL và phiên đã có tổng kết Bước 4 (Bước 5 cần)."""
-    if po.manifest is None or po.tong_ket is None:
+    if ocr_session.manifest is None or ocr_session.tong_ket is None:
         return False
-    return phien.execute(select(M.TheoDoiThua.id).where(M.TheoDoiThua.dia_ban_id == po.dia_ban_id).limit(1)).scalar() is not None
+    return session.execute(select(MODELS.TheoDoiThua.id).where(MODELS.TheoDoiThua.dia_ban_id == ocr_session.dia_ban_id).limit(1)).scalar() is not None
 
 
-def _sau(giay):
-    return func.now() + timedelta(seconds=giay)
+def _after(seconds):
+    return func.now() + timedelta(seconds=seconds)
 
 
-def hen(phien, ai, po, bang):
+def hen(session, actor, ocr_session, table):
     """Hẹn ghi sổ cho (phiên, bảng) sau lần lưu vừa rồi → True khi có việc sẽ ghi (False: phiên không ghi sổ nền — bat())."""
-    if not bat(phien, po):
+    if not bat(session, ocr_session):
         return False
-    k = khoa(po.id, bang)
-    v = phien.execute(select(M.Viec).where(M.Viec.dia_ban_id == po.dia_ban_id, M.Viec.khoa_trung == k, M.Viec.trang_thai.in_(V.DANG_MO))
+    key = khoa(ocr_session.id, table)
+    job = session.execute(select(MODELS.Viec).where(MODELS.Viec.dia_ban_id == ocr_session.dia_ban_id, MODELS.Viec.khoa_trung == key, MODELS.Viec.trang_thai.in_(JOBS.DANG_MO))
                       .with_for_update()).scalar()
-    if v is None:
+    if job is None:
         try:
-            V.tao(phien, ai.nguoi.id if ai else None, po.dia_ban_id, LOAI_VIEC, {'bang': bang}, po.id, k, khong_truoc=_sau(GOM_GIAY))
+            JOBS.tao(session, actor.nguoi.id if actor else None, ocr_session.dia_ban_id, LOAI_VIEC, {'bang': table}, ocr_session.id, key, khong_truoc=_after(BATCH_SECONDS))
         except LoiApi as e:
             if e.ma != DA_CO:               # người khác vừa hẹn đúng lúc này: việc của họ chạy sau GOM_GIAY giây, đọc cả lần lưu này
                 raise
-    elif v.trang_thai == 'cho':
-        v.khong_truoc = func.least(_sau(GOM_GIAY), M.Viec.tao_luc + timedelta(seconds=GOM_TOI_DA))
+    elif job.trang_thai == 'cho':
+        job.khong_truoc = func.least(_after(BATCH_SECONDS), MODELS.Viec.tao_luc + timedelta(seconds=BATCH_MAX_SECONDS))
     else:
-        v.tham_so = {**(v.tham_so or {}), 'lai': True}
-    phien.flush()
+        job.tham_so = {**(job.tham_so or {}), 'lai': True}
+    session.flush()
     return True
 
 
 # ------------------------------------------------------------------------------------------------------------ câu cho trang Rà soát
-def viec_gan_nhat(phien, po, bang):
-    return phien.execute(select(M.Viec).where(M.Viec.dia_ban_id == po.dia_ban_id, M.Viec.loai == LOAI_VIEC, M.Viec.phien_ocr_id == po.id,
-                                              M.Viec.khoa_trung == khoa(po.id, bang)).order_by(M.Viec.id.desc()).limit(1)).scalar()
+def _latest_job(session, ocr_session, table):
+    return session.execute(select(MODELS.Viec).where(MODELS.Viec.dia_ban_id == ocr_session.dia_ban_id, MODELS.Viec.loai == LOAI_VIEC, MODELS.Viec.phien_ocr_id == ocr_session.id,
+                                              MODELS.Viec.khoa_trung == khoa(ocr_session.id, table)).order_by(MODELS.Viec.id.desc()).limit(1)).scalar()
 
 
-def cau(phien, po, bang):
+def cau(session, ocr_session, table):
     """Một câu cho thanh trạng thái trang Rà soát (như bản trên máy: đang chờ / đang ghi / kết quả lần ghi gần nhất / lỗi); None khi
     phiên không ghi sổ nền hoặc chưa có lần ghi nào."""
-    if not bat(phien, po):
+    if not bat(session, ocr_session):
         return None
-    v = viec_gan_nhat(phien, po, bang)
-    if v is None:
+    job = _latest_job(session, ocr_session, table)
+    if job is None:
         return None
-    if v.trang_thai == 'loi':
+    if job.trang_thai == 'loi':
         return CAU_LOI
-    RS.loi()
-    from core import so_nen as lo
-    tt = {'dang_chay': v.trang_thai == 'dang_lam', 'cho': v.trang_thai == 'cho', 'loi': '', 'ma_thoat': 0}
-    c = lo.cau_trang_thai(tt, (v.ket_qua or {}).get('tom_tat'), GOM_GIAY)
-    return CAU_LOI if c and lo.LOG in c else c          # câu của bản trên máy chỉ tới file log của phiên — máy chủ không có file đó
+    REVIEW.loi()
+    from core import so_nen as local_book
+    summary = {'dang_chay': job.trang_thai == 'dang_lam', 'cho': job.trang_thai == 'cho', 'loi': '', 'ma_thoat': 0}
+    message = local_book.cau_trang_thai(summary, (job.ket_qua or {}).get('tom_tat'), BATCH_SECONDS)
+    return CAU_LOI if message and local_book.LOG in message else message          # câu của bản trên máy chỉ tới file log của phiên — máy chủ không có file đó
 
 
 # ------------------------------------------------------------------------------------------------------------ làm một việc
-def chay_cap_nhat_so(goc, ma_dia_ban, ma_phien, bang):
+def chay_cap_nhat_so(root, locality_code, session_code, table):
     """Chạy Bước 5 --chi-cap-nhat-so trên vùng tạm → (mã thoát, toàn bộ chữ script in ra). BANIN_LENH_RUST có buoc-5: lệnh Rust
-    `banin buoc-5` qua lớp bọc của scripts/lenh_rust.py (nhường mã 75 → script Python), như bo_chay.chay_buoc_5; mặc định Python."""
-    cfg, _, _ = SS.loi()
+    `banin buoc-5` qua lớp bọc của scripts/lenh_rust.py (nhường mã 75 → script Python), như STEP_RUNNER.chay_buoc_5; mặc định Python."""
+    config, _, _ = BOOKS.loi()
     import lenh_rust
-    lenh = lenh_rust.lenh(bo_chay.GOC_DU_AN / 'scripts' / '5_export_ocr_report.py', ['--dot', ma_phien, '--chi-cap-nhat-so'])
-    if bang != bo_chay.BANG_MAC_DINH:
-        lenh += ['--ra-soat', str(cfg.thu_muc_dot(ma_phien, dot_dir=cfg.duong_dan(goc, ma_dia_ban)['DOT_DIR'])['DOT'] / bang)]
-    env = {**os.environ, cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local'}
+    command = lenh_rust.lenh(STEP_RUNNER.GOC_DU_AN / 'scripts' / '5_export_ocr_report.py', ['--dot', session_code, '--chi-cap-nhat-so'])
+    if table != STEP_RUNNER.BANG_MAC_DINH:
+        command += ['--ra-soat', str(config.thu_muc_dot(session_code, dot_dir=config.duong_dan(root, locality_code)['DOT_DIR'])['DOT'] / table)]
+    env = {**os.environ, config.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': locality_code, 'PYTHONIOENCODING': 'utf-8', config.KHO_BACKEND_ENV: 'local'}
     try:
-        p = subprocess.run(lenh, env=env, cwd=str(bo_chay.GOC_DU_AN), capture_output=True, text=True, encoding='utf-8', errors='replace',
-                           timeout=HAN_SCRIPT)
+        process = subprocess.run(command, env=env, cwd=str(STEP_RUNNER.GOC_DU_AN), capture_output=True, text=True, encoding='utf-8', errors='replace',
+                           timeout=SCRIPT_TIMEOUT)
     except subprocess.TimeoutExpired as e:
-        return 124, (e.stdout or '') + f'\n✗ Ghi sổ theo dõi chạy quá {HAN_SCRIPT // 60} phút — đã dừng.'
-    return p.returncode, (p.stdout or '') + (p.stderr or '')
+        return 124, (e.stdout or '') + f'\n✗ Ghi sổ theo dõi chạy quá {SCRIPT_TIMEOUT // 60} phút — đã dừng.'
+    return process.returncode, (process.stdout or '') + (process.stderr or '')
 
 
-def doc_tom_tat(dot):
+def _read_summary(session_dir):
     """Tóm tắt script vừa ghi ở <thư mục phiên>/log/ → dict (không đọc được → {}). `thoi_gian` đổi sang giờ Việt Nam: script lấy giờ
     của máy chạy (máy chủ ở múi giờ khác), câu trên trang hiện giờ của người làm."""
     try:
-        tt = json.loads((Path(dot) / 'log' / TOM_TAT).read_text(encoding='utf-8'))
+        summary = json.loads((Path(session_dir) / 'log' / TOM_TAT).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
-    tt['thoi_gian'] = _gio_vn()
-    return tt
+    summary['thoi_gian'] = _vn_time()
+    return summary
 
 
-def _gio_vn():
+def _vn_time():
     """Giờ Việt Nam lúc ghi xong (`thoi_gian` của tóm tắt): Bước 5 lấy giờ của máy chạy, máy chủ ở múi giờ khác."""
-    return datetime.now(SS.GIO_VN).replace(tzinfo=None).isoformat(timespec='seconds')
+    return datetime.now(BOOKS.GIO_VN).replace(tzinfo=None).isoformat(timespec='seconds')
 
 
-def _luot_qua_file(phien, goc, po, dia_ban, bang, chay):
+def _file_round(session, root, ocr_session, locality, table, run_step):
     """Đường cũ: dựng vùng tạm → chạy Bước 5 --chi-cap-nhat-so (chay) → so file sổ. → hàm tinh() như _luot_thang."""
-    ma_dia_ban, ma_phien, dia_ban_id = dia_ban.ma, po.ma, dia_ban.id
-    tt = bo_chay.dung_vung_tam(phien, goc, po, dia_ban, bang)
+    locality_code, session_code, locality_id = locality.ma, ocr_session.ma, locality.id
+    summary = STEP_RUNNER.dung_vung_tam(session, root, ocr_session, locality, table)
 
-    def tinh():
-        if tt['so_truoc'] is None:                               # sổ vừa bị gỡ khỏi CSDL sau lúc hẹn
+    def compute():
+        if summary['so_truoc'] is None:                               # sổ vừa bị gỡ khỏi CSDL sau lúc hẹn
             return {'cap_nhat_so': {'bo_qua': 'chua_co_so'}}, '', None
-        ma, log = chay(goc, ma_dia_ban, ma_phien, bang)
-        log_sach = (log or '').replace(str(goc), '')[-6000:]
-        if ma != 0:
-            raise KhongChayDuoc(bo_chay.cau_loi(log, goc, 'Ghi sổ theo dõi'), log_sach)
-        ap = (lambda p: TD.ap_tu_file(p, dia_ban_id, tt['so_theo_doi'], tt['so_truoc'])) if tt['so_theo_doi'].is_file() else None
-        return doc_tom_tat(tt['dot']), log_sach, ap
-    return tinh
+        exit_code, log = run_step(root, locality_code, session_code, table)
+        clean_log = (log or '').replace(str(root), '')[-6000:]
+        if exit_code != 0:
+            raise KhongChayDuoc(STEP_RUNNER.cau_loi(log, root, 'Ghi sổ theo dõi'), clean_log)
+        apply = (lambda session: TRACKING.ap_tu_file(session, locality_id, summary['so_theo_doi'], summary['so_truoc'])) if summary['so_theo_doi'].is_file() else None
+        return _read_summary(summary['dot']), clean_log, apply
+    return compute
 
 
 @contextmanager
-def _config_dia_ban(goc, ma_dia_ban):
+def _locality_config(root, locality_code):
     """scripts/config trỏ vào địa bàn của việc trong vùng tạm `goc` (bảng quy đổi tờ, mã xã… đọc từ dia_ban.json, thon.json ở đó), xong
     thì trả lại như cũ. Hằng của module là chung cho cả tiến trình: chỉ dùng trong máy làm việc (một việc một lúc), không dùng trong tiến
     trình phục vụ yêu cầu."""
-    cfg, _, _ = SS.loi()
-    cu = {k: getattr(cfg, k) for k in (*cfg.duong_dan(goc, ma_dia_ban), 'DATA_ROOT', 'MAU_ROOT')}
-    cfg.dat_dia_ban(ma_dia_ban, root=goc, root_mau=cfg.PROJECT_ROOT)
+    config, _, _ = BOOKS.loi()
+    previous = {key: getattr(config, key) for key in (*config.duong_dan(root, locality_code), 'DATA_ROOT', 'MAU_ROOT')}
+    config.dat_dia_ban(locality_code, root=root, root_mau=config.PROJECT_ROOT)
     try:
         yield
     finally:
-        vars(cfg).update(cu)
+        vars(config).update(previous)
 
 
-def _luot_thang(phien, goc, po, dia_ban, bang):
+def _direct_round(session, root, ocr_session, locality, table):
     """Đọc mọi thứ một lượt ghi sổ cần từ CSDL → hàm tinh() (không đụng CSDL) → (tóm tắt, nhật ký, ap): ap(phiên) ghi phần đã đổi vào
     CSDL, None khi không có sổ."""
-    _, review = RS.loi()
-    _, T = TD.loi()
-    ma_dia_ban, ma_phien, dia_ban_id, manifest = dia_ban.ma, po.ma, dia_ban.id, po.manifest
-    ban_ghi = bo_chay.bang_cac_phien(phien, [po], bang)[po.id]
-    so_truoc = TD.doc_so(phien, dia_ban_id)
-    if not so_truoc:                                             # sổ vừa bị gỡ khỏi CSDL sau lúc hẹn
+    _, review = REVIEW.loi()
+    _, T = TRACKING.loi()
+    locality_code, session_code, locality_id, manifest = locality.ma, ocr_session.ma, locality.id, ocr_session.manifest
+    records = STEP_RUNNER.bang_cac_phien(session, [ocr_session], table)[ocr_session.id]
+    previous_book = TRACKING.doc_so(session, locality_id)
+    if not previous_book:                                             # sổ vừa bị gỡ khỏi CSDL sau lúc hẹn
         return lambda: ({'cap_nhat_so': {'bo_qua': 'chua_co_so'}}, '', None)
-    bo_chay.dung_dia_ban(phien, goc, dia_ban, bieu_1=False)
-    dl, _ = SS.doc_da_lam(phien, dia_ban_id)
-    reviewed = bo_chay.dong_nhu_buoc_5(phien, po, bang, ban_ghi)
-    for d in reviewed:                                           # bốn cột nhận dạng cũng như đọc lại từ file bảng
-        for k in ('_id', '_ma_ho_so', '_trang_thai', '_ghi_chu_kiem'):
-            d[k] = review._chu(review.sach(d[k]))
+    STEP_RUNNER.dung_dia_ban(session, root, locality, bieu_1=False)
+    done_list, _ = BOOKS.doc_da_lam(session, locality_id)
+    reviewed = STEP_RUNNER.dong_nhu_buoc_5(session, ocr_session, table, records)
+    for row in reviewed:                                           # bốn cột nhận dạng cũng như đọc lại từ file bảng
+        for key in ('_id', '_ma_ho_so', '_trang_thai', '_ghi_chu_kiem'):
+            row[key] = review._chu(review.sach(row[key]))
     # chỉ ba khóa Bước 5 đọc trong JSON hồ sơ, theo thứ tự mã như thư mục ho_so/ — phần còn lại (chữ OCR từng trang) rất lớn
-    cac_hs = [{k: v for k, v in (('ma_ho_so', ma), ('id_dau', id_dau), ('rows', rows)) if v is not None}
-              for ma, id_dau, rows in phien.execute(select(M.HoSo.ket_qua['ma_ho_so'], M.HoSo.ket_qua['id_dau'], M.HoSo.ket_qua['rows'])
-                                                    .where(M.HoSo.phien_ocr_id == po.id).order_by(M.HoSo.ma))]
+    profiles = [{key: job for key, job in (('ma_ho_so', exit_code), ('id_dau', first_id), ('rows', rows)) if job is not None}
+              for exit_code, first_id, rows in session.execute(select(MODELS.HoSo.ket_qua['ma_ho_so'], MODELS.HoSo.ket_qua['id_dau'], MODELS.HoSo.ket_qua['rows'])
+                                                    .where(MODELS.HoSo.phien_ocr_id == ocr_session.id).order_by(MODELS.HoSo.ma))]
 
-    def tinh():
-        buoc_5 = importlib.import_module('5_export_ocr_report')  # tên file bắt đầu bằng số: không import thường được
-        so, chu = T.SoDong(so_truoc), io.StringIO()
+    def compute():
+        step5 = importlib.import_module('5_export_ocr_report')  # tên file bắt đầu bằng số: không import thường được
+        book, output = T.SoDong(previous_book), io.StringIO()
         try:
-            with _config_dia_ban(goc, ma_dia_ban), redirect_stdout(chu):
-                tom_tat = buoc_5.cap_nhat_so_thang(ma_phien, manifest, cac_hs, Path(bang), reviewed, dl,
-                                                   lambda cap_nhat, **kw: T.danh_dau(so, cap_nhat, **kw)[0])
+            with _locality_config(root, locality_code), redirect_stdout(output):
+                summary = step5.cap_nhat_so_thang(session_code, manifest, profiles, Path(table), reviewed, done_list,
+                                                   lambda update, **kw: T.danh_dau(book, update, **kw)[0])
         except (Exception, SystemExit) as e:                     # noqa: BLE001 — như script dừng giữa chừng: việc báo lỗi kèm nhật ký
-            log = chu.getvalue() + (f'{e}' if isinstance(e, SystemExit) else traceback.format_exc())
-            raise KhongChayDuoc(bo_chay.cau_loi(log, goc, 'Ghi sổ theo dõi'), log.replace(str(goc), '')[-6000:]) from e
-        tom_tat['thoi_gian'] = _gio_vn()
-        return tom_tat, chu.getvalue().replace(str(goc), '')[-6000:], lambda p: TD.ap_so(p, dia_ban_id, so)
-    return tinh
+            log = output.getvalue() + (f'{e}' if isinstance(e, SystemExit) else traceback.format_exc())
+            raise KhongChayDuoc(STEP_RUNNER.cau_loi(log, root, 'Ghi sổ theo dõi'), log.replace(str(root), '')[-6000:]) from e
+        summary['thoi_gian'] = _vn_time()
+        return summary, output.getvalue().replace(str(root), '')[-6000:], lambda session: TRACKING.ap_so(session, locality_id, book)
+    return compute
 
 
-def lam(nha_may, kho, viec_id, lan_nhan, chay=None):
+def lam(session_factory, store, job_id, claim, run_step=None):
     """Thực hiện việc `cap_nhat_so` đã nhận (đúng lần nhận `lan_nhan`): đọc CSDL → áp quy tắc của Bước 5 → đưa ô đã đổi của sổ vào CSDL
     → báo xong; có lần lưu trong lúc chạy (`lai`) thì hẹn thêm một lượt. Hỏng thì báo lỗi. chay: hàm chạy script thay cho bản thật — đi
     đường cũ qua file (test; DUONG_CU=1 cũng đi đường đó). → 'xong' | 'loi'."""
-    if chay is None and os.environ.get(DUONG_CU) == '1':
-        chay = chay_cap_nhat_so
-    with tempfile.TemporaryDirectory(prefix='banin_so_nen_') as tam:
-        goc = Path(tam)
+    if run_step is None and os.environ.get(DUONG_CU) == '1':
+        run_step = chay_cap_nhat_so
+    with tempfile.TemporaryDirectory(prefix='banin_so_nen_') as temp_dir:
+        root = Path(temp_dir)
         try:
-            with nha_may() as p:
-                v = p.get(M.Viec, viec_id)
-                po = p.get(M.PhienOcr, v.phien_ocr_id) if v.phien_ocr_id else None
-                if po is None:
+            with session_factory() as session:
+                job = session.get(MODELS.Viec, job_id)
+                ocr_session = session.get(MODELS.PhienOcr, job.phien_ocr_id) if job.phien_ocr_id else None
+                if ocr_session is None:
                     raise KhongChayDuoc('Việc ghi sổ theo dõi này không gắn với phiên OCR nào.')
-                dia_ban = p.get(M.DiaBan, v.dia_ban_id)
-                bang = (v.tham_so or {}).get('bang') or bo_chay.BANG_MAC_DINH
-                ma_phien, dia_ban_id, po_id, nguoi_xep = po.ma, dia_ban.id, po.id, v.nguoi_tao_id
-                tinh = _luot_qua_file(p, goc, po, dia_ban, bang, chay) if chay else _luot_thang(p, goc, po, dia_ban, bang)
-                p.rollback()
-            tom_tat, log_sach, ap = tinh()
-            with nha_may.begin() as p:
-                TD.khoa_ghi_so(p, dia_ban_id)                       # Bước 5 ở làn kia có thể đang ghi cùng sổ
-                lich_su.dat_viec(p, nguoi_xep)
-                so = ap(p) if ap else None
-                if so is not None:
-                    if so['sua'] or so['them']:
-                        nhat_ky.ghi(p, None, 'cap_nhat', 'theo_doi', dia_ban_id, sau={**so, 'ra_soat': ma_phien}, dia_ban_id=dia_ban_id)
-                        dong_bo.phat(p, 'sua', 'theo_doi', dia_ban_id, dia_ban_id, {**so, 'ra_soat': ma_phien})
-                v = V.xong(p, None, viec_id, lan_nhan, {'tom_tat': tom_tat, 'so_theo_doi': so, 'nhat_ky': log_sach})
-                if (v.tham_so or {}).get('lai'):                 # có lần lưu sau khi lượt này đọc bảng: ghi thêm một lượt
-                    V.tao(p, v.nguoi_tao_id, dia_ban_id, LOAI_VIEC, {'bang': bang}, po_id, v.khoa_trung, khong_truoc=_sau(GOM_GIAY))
+                locality = session.get(MODELS.DiaBan, job.dia_ban_id)
+                table = (job.tham_so or {}).get('bang') or STEP_RUNNER.BANG_MAC_DINH
+                session_code, locality_id, ocr_session_id, queued_by = ocr_session.ma, locality.id, ocr_session.id, job.nguoi_tao_id
+                compute = _file_round(session, root, ocr_session, locality, table, run_step) if run_step else _direct_round(session, root, ocr_session, locality, table)
+                session.rollback()
+            summary, clean_log, apply = compute()
+            with session_factory.begin() as session:
+                TRACKING.khoa_ghi_so(session, locality_id)                       # Bước 5 ở làn kia có thể đang ghi cùng sổ
+                HISTORY.dat_viec(session, queued_by)
+                book = apply(session) if apply else None
+                if book is not None:
+                    if book['sua'] or book['them']:
+                        AUDIT_LOG.ghi(session, None, 'cap_nhat', 'theo_doi', locality_id, sau={**book, 'ra_soat': session_code}, dia_ban_id=locality_id)
+                        SYNC.phat(session, 'sua', 'theo_doi', locality_id, locality_id, {**book, 'ra_soat': session_code})
+                job = JOBS.xong(session, None, job_id, claim, {'tom_tat': summary, 'so_theo_doi': book, 'nhat_ky': clean_log})
+                if (job.tham_so or {}).get('lai'):                 # có lần lưu sau khi lượt này đọc bảng: ghi thêm một lượt
+                    JOBS.tao(session, job.nguoi_tao_id, locality_id, LOAI_VIEC, {'bang': table}, ocr_session_id, job.khoa_trung, khong_truoc=_after(BATCH_SECONDS))
             return 'xong'
         except KhongChayDuoc as e:
-            cau_, log_loi = str(e), e.nhat_ky
+            message, error_log = str(e), e.nhat_ky
         except LoiApi:
             raise                                                 # mất việc (đã hủy / máy khác nhận): không ghi gì thêm
         except Exception:                                         # noqa: BLE001 — lỗi không lường: việc không được treo ở "đang làm"
-            nhat_ky_may.exception('lỗi khi làm việc cap_nhat_so %s', viec_id)
-            cau_, log_loi = 'Máy chủ gặp lỗi khi ghi sổ theo dõi — báo quản trị viên.', ''
-        with nha_may.begin() as p:
-            V.bao_loi(p, None, viec_id, lan_nhan, cau_, ket_qua={'nhat_ky': log_loi} if log_loi else None)
+            logger.exception('lỗi khi làm việc cap_nhat_so %s', job_id)
+            message, error_log = 'Máy chủ gặp lỗi khi ghi sổ theo dõi — báo quản trị viên.', ''
+        with session_factory.begin() as session:
+            JOBS.bao_loi(session, None, job_id, claim, message, ket_qua={'nhat_ky': error_log} if error_log else None)
         return 'loi'

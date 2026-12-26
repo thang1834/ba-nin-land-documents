@@ -28,6 +28,25 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   hồ sơ, quét mã ghép), tiếng Việt nguyên văn.
   Nhãn/trạng thái/cảnh báo từ máy chủ giữ
   nguyên tiếng Việt.
+- Tên tiếng Anh đợt 127 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/so_nen.py`
+  sang tiếng Anh (alias `STEP_RUNNER`/`SYNC`/
+  `HISTORY`/`AUDIT_LOG`/`MODELS`/`REVIEW`/
+  `BOOKS`/`TRACKING`/`JOBS`, hằng
+  `BATCH_SECONDS`/`BATCH_MAX_SECONDS`/
+  `SCRIPT_TIMEOUT`, hàm nội bộ `_after`/
+  `_latest_job`/`_read_summary`/`_vn_time`/
+  `_file_round`/`_locality_config`/
+  `_direct_round`, tham số/biến `session`/
+  `ocr_session`/`table`/`actor`/`job`/
+  `root`/`locality`/`summary`/`apply`/
+  `compute`/`session_factory`/`claim`…).
+  Tên file, hàm công khai `khoa`/`bat`/
+  `hen`/`cau`/`chay_cap_nhat_so`/`lam`,
+  hằng `LOAI_VIEC`/`TOM_TAT`/`DUONG_CU`/
+  `CAU_LOI`, khóa dict/tham số việc,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi
+  và hành vi giữ nguyên.
 - Token hoá UI đợt 28 (#1049, 26/12/2026): literal
   phần trăm còn lại trong khai báo CSS, chuỗi rộng
   cột bảng, color-mix, gradient và calc sang thang
