@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 43 (#1046, 26/12/2026): cột
+  chính trang Tiếp nhận
+  (`components/tiep_nhan/TiepNhanTrungTam.vue`)
+  sang 108 khóa `tn.*` vi/en mới (cột hồ sơ
+  theo ngày/lọc/tìm, chi tiết/mã/gợi ý, menu
+  sửa trang, tripod/chụp, chuyển vào OCR,
+  hộp Hủy/Xóa trang/Thu hồi/Dọn ảnh, phím
+  tắt), tiếng Việt nguyên văn. Mã/thôn/tên
+  người làm/điện thoại, nhãn nhóm/ngày và
+  câu máy chủ (helper `trung-tam.ts`/
+  `tripod.ts`) giữ nguyên, để đợt sau.
 - i18n đợt 42 (#1046, 26/12/2026): trang
   Tiếp nhận khung chấm ảnh + Lịch sử hồ sơ
   (`pages/tiep_nhan.vue`,
