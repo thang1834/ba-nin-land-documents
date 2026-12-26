@@ -35,6 +35,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_gio`/`_ghi_json`, thuộc tính `goc`/`_khoa`, tham số kwarg,
   khóa dict/JSON, câu lỗi và hành vi giữ nguyên. Comment ở
   `trung_tam/tiep_nhan.py` cập nhật tên hàm nội bộ mới.
+- i18n đợt 50 (#1046, 26/12/2026): gom
+  component Bản đồ leaflet
+  (`ban-do-leaflet.ts`: nền, phím, tooltip
+  thửa, cài đặt/lớp, la bàn, nút, tìm thửa/
+  tên chủ) sang khóa `bdo.*` vi/en tiếp
+  (giá trị nền đã lưu, tên bộ/trạng thái và
+  câu máy chủ giữ nguyên) + helper Rà soát
+  OCR (`ra-soat.ts` nhãn dòng/hồ sơ/câu rời
+  trang, `bang-ho-so.ts` câu lệch thửa,
+  `luoi-ra-soat.ts` cột lưới/lý do không xóa,
+  `anh-ra-soat.ts`, `lich-su-ra-soat.ts`,
+  `nhap-nho.ts` câu khôi phục) sang khóa
+  `rs.*` vi/en tiếp; trạng thái dòng và giá
+  trị gửi máy chủ giữ nguyên.
 - Tên tiếng Anh đợt 144 (#1045, 26/12/2026): gom hai mô-đun
   `scripts/may_chu/goi_y_ma.py` + `cat_giay.py` — định danh nội bộ
   sang tiếng Anh (hằng `CONFIDENT_SCORE`/`CONFIDENT_VOTES`/

@@ -14,6 +14,7 @@
 import { khoaGhiNho, moGhiNho } from '../chung/nho-nguoi'
 import { docPhien, ghiPhien, khoPhien, type KhoPhien } from '../chung/nho-phien'
 import type { NhapSua } from './ra-soat'
+import { chu } from '../../ngon-ngu'
 
 export const KHOA_NHAP_NHO = 'gtdd_rs_nhap'
 export const NHAP_NHO_HAN_MS = 24 * 3600 * 1000
@@ -82,6 +83,6 @@ export function apNhapNho(nho: BanNhapNho, pbHien: (id: string) => string | null
 /** Câu báo sau khi khôi phục: `n` dòng còn ô chưa lưu, trong đó `doi` dòng người khác đã lưu từ lúc mình gõ; n = 0 → '' (không báo). */
 export function cauKhoiPhuc(n: number, doi: number): string {
   if (!n) return ''
-  return `Đã khôi phục các ô đang sửa dở${n > 1 ? ` của ${n} dòng` : ''}`
-    + (doi ? ` — ${doi === n ? '' : `${doi} `}dòng đã có người khác sửa, xem lại trước khi Lưu` : '')
+  return chu('rs.khoi_phuc') + (n > 1 ? chu('rs.khoi_phuc_cua_dong', { n }) : '')
+    + (doi ? (doi === n ? chu('rs.khoi_phuc_doi_tat_ca') : chu('rs.khoi_phuc_doi_mot_so', { n: doi })) : '')
 }
