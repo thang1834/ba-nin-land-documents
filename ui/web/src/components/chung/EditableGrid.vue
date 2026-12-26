@@ -21,6 +21,12 @@ import { daSua, giaTriO, type DemSua } from './dem-sua'
 import { cauDan, traiKhoi } from './luoi-dan'
 import { huongDong } from './luoi-phim'
 
+// Hình học bảng đợt 70 (#1049): TanStack Table / cuộn ảo nhận số trực tiếp (không đọc var() CSS)
+// nên rộng cột STT, cao dòng ước lượng và đệm dòng cuộn ảo là hằng số JS đúng giá trị cũ.
+const RONG_COT_STT = 56
+const CAO_DONG_AO = 34
+const DEM_DONG_AO = 8
+
 export interface CotSua {
   khoa: string
   nhan: string
@@ -68,7 +74,7 @@ function khoaCua(d: Dong, i: number) {
 }
 
 const cotBang = computed<TableColumn<Dong>[]>(() => [{
-  id: ID_STT, header: 'STT', size: 56, enableHiding: false,
+  id: ID_STT, header: 'STT', size: RONG_COT_STT, enableHiding: false,
   // rộng đúng `size` (cột ghim trái kế tiếp đặt left theo size — hẹp hơn thì cột Mở hồ sơ đè lên cột sau)
   meta: { class: { th: 'text-right w-14 min-w-14 max-w-14', td: 'gtdd-o-stt w-14 min-w-14 max-w-14' } },
   cell: ({ row, table }) => String(props.sttDau + table.getRowModel().rows.findIndex(r => r.id === row.id) + 1),
@@ -179,7 +185,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
         </UTooltip>
       </UDropdownMenu>
     </div>
-    <UTable :data="dong" :columns="cotBang" :get-row-id="khoaCua" :virtualize="{ estimateSize: 34, overscan: 8 }" sticky="header"
+    <UTable :data="dong" :columns="cotBang" :get-row-id="khoaCua" :virtualize="{ estimateSize: CAO_DONG_AO, overscan: DEM_DONG_AO }" sticky="header"
             :watch-options="{ deep: false }" v-model:column-visibility="hienCot" :column-pinning="ghim" :loading="dangTai"
             :empty="trong ?? chu('bang.khong_dong')" class="gtdd-luoi__khung" :style="{ height: cao }"
             :ui="{ th: 'py-1.5 px-2 text-xs font-medium whitespace-nowrap bg-[var(--gtdd-nen-phu)]', td: 'p-0 text-sm whitespace-nowrap' }">

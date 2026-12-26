@@ -14,8 +14,10 @@ import { usePhimTrang } from '../../api/phim-trang'
 import HopInTo from './HopInTo.vue'
 import { chu } from '../../ngon-ngu'
 
+// Cao khung bản đồ mặc định đợt 70 (#1049): prop số trực tiếp nên là hằng số JS đúng giá trị cũ.
+const CAO_BAN_DO_MAC_DINH = 560
 const props = withDefaults(defineProps<{ duLieu: DuLieuTo | null; cao?: number; dangNap?: string; tatCaTo?: ToTatCa[]
-  timChu: (q: string) => Promise<KetQuaTimChu>; tenDiaBan?: string }>(), { cao: 560, dangNap: '', tatCaTo: () => [], tenDiaBan: '' })
+  timChu: (q: string) => Promise<KetQuaTimChu>; tenDiaBan?: string }>(), { cao: CAO_BAN_DO_MAC_DINH, dangNap: '', tatCaTo: () => [], tenDiaBan: '' })
 const emit = defineEmits<{ chonThua: [p: ThuocTinh, bo: 'chinh' | 'phu' | 'tat_ca']; doiTo: [to: string]; full: [full: boolean, cot: boolean]
   moThua: [to: string, ma: string] }>()
 
