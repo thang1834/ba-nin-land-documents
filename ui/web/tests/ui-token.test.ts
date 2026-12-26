@@ -3481,3 +3481,68 @@ describe('mặc định phông + rà soát cuối token Tailwind (#1049 đợt 6
     ])
   })
 })
+
+// Rà soát cuối điểm ngắt (#1049 đợt 64): 5 --breakpoint-* là ngoại lệ
+// duy nhất còn lại của theme.css Tailwind 4 (414/419 biến qua token ở
+// đợt 63) vì điều kiện @media không nhận var() — đã thử ánh xạ sang
+// token và build thật, Tailwind sinh @media (width >= var(...)) không
+// hợp lệ, LightningCSS báo lỗi và build đỏ. Kiểm kê khoá biến thể
+// điểm ngắt + @media/@container cứng toàn src để xét đóng #1049.
+describe('rà soát cuối điểm ngắt token Tailwind (#1049 đợt 64)', () => {
+  const quetSrc = (thuMuc: string, xuLy: (ma: string) => void) => {
+    for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+      const duong = join(thuMuc, muc.name)
+      if (muc.isDirectory()) quetSrc(duong, xuLy)
+      else if (/\.(vue|ts|css)$/.test(muc.name)) {
+        xuLy(readFileSync(duong, 'utf8')
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/<!--[\s\S]*?-->/g, '')
+          .replace(/\/\/[^\n]*/g, ''))
+      }
+    }
+  }
+
+  it('không ánh xạ --breakpoint-* qua var() trong @theme', () => {
+    const khoiTheme = mainCss.split('@theme inline {')[1]!.split('\n}\n')[0]!
+    expect(khoiTheme).not.toMatch(/^\s+--breakpoint-[a-z0-9-]+:/m)
+  })
+
+  it('kiểm kê biến thể điểm ngắt còn dùng toàn src', () => {
+    const dung = new Set<string>()
+    quetSrc(join(__dirname, '..', 'src'), (ma) => {
+      for (const trung of ma.match(
+        /(?<![\w-])((?:max-)?(?:sm|md|lg|xl|2xl)):/g) ?? [])
+        dung.add(trung.slice(0, -1))
+    })
+    // Biến thể trần 2xl và max-md/max-xl chưa dùng ở đâu; các biến thể
+    // còn lại dùng mặc định 40/48/64/80/96rem của Tailwind 4.
+    expect([...dung].sort()).toEqual([
+      'lg', 'max-2xl', 'max-lg', 'max-sm', 'md', 'sm', 'xl',
+    ])
+  })
+
+  it('kiểm kê @media/@container cứng và ease-linear toàn src', () => {
+    const dieuKien = new Set<string>()
+    let easeLinear = 0
+    quetSrc(join(__dirname, '..', 'src'), (ma) => {
+      for (const trung of ma.matchAll(/@(media|container)\s+([^{]+)\{/g))
+        dieuKien.add(`@${trung[1]} ${trung[2]!.trim()}`)
+      easeLinear += ma.match(/(?<![\w-])ease-linear\b/g)?.length ?? 0
+    })
+    // Điều kiện CSS không nhận var() nên các mốc cứng này giữ nguyên:
+    // 859px (khung hẹp dùng chung), 1023px (hướng dẫn), container
+    // nd-form 440/520/640px, pointer/reduced-motion/print không số.
+    expect([...dieuKien].sort()).toEqual([
+      '@container nd-form (max-width: 440px)',
+      '@container nd-form (max-width: 520px)',
+      '@container nd-form (max-width: 640px)',
+      '@media (max-width: 1023px)',
+      '@media (max-width: 859px)',
+      '@media (pointer: coarse)',
+      '@media (prefers-reduced-motion: reduce)',
+      '@media print',
+    ])
+    // ease-linear không có thang @theme và hiện không dùng ở đâu.
+    expect(easeLinear).toBe(0)
+  })
+})
