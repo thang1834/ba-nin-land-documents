@@ -1486,6 +1486,23 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 140 (26/12/2026):
+   `trung_tam/mo_hinh.py` — hai hàm phụ nội
+   bộ duy nhất sang tiếng Anh
+   (`_timestamp_column` thay `_luc`,
+   `_in_constraint(column, values)` thay
+   `_trong(ten, gia_tri)`, biến cục bộ
+   `listed`/`value`/`name`/`sheets`/`entry`);
+   48 dòng chạm, toàn bộ còn lại là khai
+   báo ORM công khai. Tên file, lớp/hàm/hằng
+   công khai (54 lớp, `giong_ca_thu_tu` mà
+   `quan_tri.py` gọi trực tiếp, `NAMING`,
+   các hằng `VAI_*`/`TRANG_THAI_*`…), tên
+   cột/bảng/ràng buộc CSDL, khóa dict/JSON
+   (`ten`/`to` của `thon_cu`), thuộc
+   tính/kwarg gọi ra ngoài và hành vi giữ
+   nguyên; selector khớp
+   `test_*mo_hinh*.py`.
    Đợt 139 (26/12/2026):
    `trung_tam/may_tho.py` — định danh nội
    bộ sang tiếng Anh (alias `STEP_RUNNER`/

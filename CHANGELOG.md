@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 140 (#1045, 26/12/2026):
+  hai hàm phụ nội bộ duy nhất của
+  `trung_tam/mo_hinh.py` sang tiếng Anh
+  (`_timestamp_column`, `_in_constraint`,
+  biến cục bộ `listed`/`value`/`name`/
+  `sheets`/`entry`); 48 dòng chạm, còn lại
+  là khai báo ORM công khai. Tên file,
+  lớp/hàm/hằng công khai (kể cả
+  `giong_ca_thu_tu`), tên cột/bảng/ràng
+  buộc CSDL, khóa dict/JSON, thuộc
+  tính/kwarg gọi ra ngoài và hành vi giữ
+  nguyên.
 - Tên tiếng Anh đợt 139 (#1045, 26/12/2026):
   định danh nội bộ `trung_tam/may_tho.py`
   sang tiếng Anh (alias `STEP_RUNNER`/`DB`/
