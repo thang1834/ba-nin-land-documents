@@ -18,6 +18,37 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 154 (#1045, 27/12/2026): hai mô-đun
+  `ui/core/chia_gop_ra_soat.py` + `phieu_ke_thua.py` — định
+  danh nội bộ sang tiếng Anh (hàm `_row_key`, hằng
+  `_MANUAL_ROW_RE`/`_LOG_DIR`, biến `result`/`code`/`name`/
+  `safe_name`/`assignments`/`split_id`/`people`/`zip_name`/
+  `missing`/`record_dir`/`backup_dir`/`order`/`main_manual`/
+  `cells`/`added`/`deleted`/`warnings`/`source`/`scope`/
+  `base`/`seen`/`outside`/`gone`/`unknown`/`dup_ids`/
+  `changed`/`item`/`present`/`absent`/`cell_list`/
+  `distinct`/`main_changed`/`delete_list`/`owner_names`/
+  `new_rows`/`cell_count`/`has_status`/`reason`/`plan`;
+  hàm `_raw`/`_tidy_number`/`_make_row`/`_crop_row`/
+  `_fold_text`/`_read_rapidocr`/`_merge`, hằng `_SHEET_RE`/
+  `_PARCEL_RE`/`_VALID_NUMBER_RE`, biến `start`/`end`/`row`/
+  `name`/`section`/`style`/`center`/`width`/`height`/
+  `scale`/`raw`/`suspect`/`items`/`tmp_dir`/`answered`/
+  `layout`/`box`/`images`/`same_row`/`headers`/`centers_mm`/
+  `sheet_x`/`parcel_x`/`half`/`top`/`sheet_left`/`mid`/
+  `parcel_right`/`marks`/`steps`/`offset`/`nearest`/
+  `column`/`suspect_cols`/`by_stt`/`remaining`/`rows`/
+  `sources`/`llm_state`/`still_suspect`/`ask`/`result`/
+  `rapid_failed`/`replacements`/`warnings`/`has_rapid`).
+  Tên file, hàm/hằng/lớp công khai (`TAB_CHIA`/`COT_SO`/
+  `NGUON_GOC`/`NGUON_CHINH`/`XOA`/`GIU`/`gia_tri`/
+  `bang_nhau`/`chu_hien`/`_kiem_giao`/`loc_bang`/
+  `chia_phien`/`so_sanh`/`ket_qua_json`/`ke_hoach_ghi`/
+  `ap_dung`…, `TIEU_DE`/`COT`/`RONG_MM`/`SO_*`/`PROMPT`/
+  `LoiPhieu`/`so_dong`/`tao_phieu`/`anh_trang`/`doc_json`/
+  `_goi_llm`/`doc_khung`/`doc_phieu`…), tham số kwarg,
+  khóa dict/JSON, thuộc tính/kwarg gọi ra ngoài, câu lỗi
+  và hành vi giữ nguyên.
 - Tên tiếng Anh đợt 153 (#1045, 27/12/2026): hai mô-đun
   `ui/core/quan_tri_dia_ban.py` + `commands.py` — định
   danh nội bộ sang tiếng Anh (hằng `ARCHIVE_DIR`/
