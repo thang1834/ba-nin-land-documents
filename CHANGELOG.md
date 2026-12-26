@@ -18,6 +18,9 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa số test trong README 5362 → 5363
+  (Kiểm tổng #762/#764 collect 5363 ca;
+  test_tai_lieu_khop_ma đỏ lệch 1).
 - Tên tiếng Anh đợt 141 (#1045, 26/12/2026): rà soát phần còn lại
   ngoài `trung_tam/*.py`, gom ba mô-đun nhỏ
   `scripts/may_chu/chuyen.py` + `don_vung_cho.py` + `kiem_lo.py` —
@@ -3732,6 +3735,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   chủ ~207–242 ms → ~15–18 ms/lượt, xứ đồng ~178 ms → ~15 ms/lượt;
   kết quả/thứ tự/tổng giữ nguyên (test khóa so với bản quét trực
   tiếp). Thêm 1 test (README 5297 → 5298).
+- Đánh giá chrono hết người bảo trì (21/12/2026, issue #1209,
+  RUSTSEC-2026-0543): không phải lỗ hổng. Mã nhà dùng chrono ở
+  57 file/10 crate, nhưng `rxing` 0.9.4 (đọc QR CCCD) phụ thuộc
+  chrono bắt buộc không qua feature, nên chuyển mã nhà sang
+  jiff/time lúc này cũng không gỡ được chrono khỏi `Cargo.lock`
+  hay hết advisory. Giữ bỏ qua có lý do đồng bộ ở `rust/deny.toml`
+  và bước cargo audit của workflow *Quét bảo mật* (trước đây chỉ
+  deny.toml có, quét tuần vẫn mở issue); chuyển đổi để đợt riêng
+  khi rxing bỏ chrono hoặc thay thư viện QR, kèm test parity định
+  dạng ngày giờ (docs/bao-tri.md mục 3c). Rà lại 24/12/2026
+  khi cập nhật PR #1218 lên main: blocker còn nguyên
+  (chrono 0.4.45, rxing 0.9.4 vẫn phụ thuộc chrono trực
+  tiếp trong Cargo.lock). Không đổi mã/test, không đổi
+  số test README.
+
 - Khôi phục CSDL, lỗi `COMMENT ON EXTENSION` (21/12/2026, issue #1076):
   sau deploy ac20db61, `khoi-phuc --thu` qua được `CREATE EXTENSION`
   (tạo trước bằng `postgres` ở #1206) nhưng dừng ở
