@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 60 (#1046, 27/12/2026): thẻ thửa bản đồ còn sót (tiêu đề
+  Bước 1, tên cột Tên chủ/Ghi chú trong gợi ý quy chủ) và placeholder
+  ví dụ Quản trị địa bàn (thôn cũ, tên tỉnh, tên xã/phường) sang 6
+  khóa vi/en mới. Tiếng Việt nguyên văn, tên cột sheet và giá trị
+  gửi máy chủ giữ nguyên.
+
 - I18n đợt 59 (#1046, 27/12/2026): nhãn nhóm kết quả tìm toàn cục
   Ctrl K và cảnh báo trùng xuyên trang dùng tên trang theo ngôn ngữ
   (`tenTrang`) thay tiêu đề tiếng Việt cứng; dòng hồ sơ trang
