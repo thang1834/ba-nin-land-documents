@@ -32,6 +32,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   token + quét mọi `@keyframes` trong src không còn literal
   số trong khai báo. Không đổi giao diện/API. #1049 giữ
   mở, xét tiêu chí đóng ở đợt sau.
+- I18n đợt 73 (#1046, 27/12/2026): giá trị dòng ba bảng
+  phụ cuối file Báo cáo ngày sang theo ngôn ngữ — nhãn +
+  giải thích bảng Lưu ý (gồm câu khai tờ lồng trong giải
+  thích tờ chưa gán thôn, cả bản quản trị lẫn bản đóng
+  gói) và "(chưa khai)"/"(cả địa bàn)" hai bảng kia (26
+  khóa vi/en mới). Tên thôn, danh sách tờ và số giữ
+  nguyên, câu lạ hiện nguyên văn. #1046 giữ mở.
 - Token đợt 66 (#1049, 27/12/2026): trang đo bảng + bề mặt tĩnh
   còn lại — `scripts/do-bang/do-bang.ts` ngoài src nhưng đã nạp
   `main.css`, còn khung lưới 620px và khung đo 1400px viết thẳng
