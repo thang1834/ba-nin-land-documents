@@ -52,7 +52,8 @@
 // lát tab Báo cáo ngày Tiến độ (khóa bcn.*, components/tien_do/BaoCaoNgay.vue);
 // lát cột đơn đã lưu máy chủ Nhập đơn (khóa ndt.*, DonTrungTam.vue + don-tt.ts/da-luu.ts);
 // lát trang Tiếp nhận: khung chấm ảnh + Lịch sử hồ sơ (khóa tn.*, tiep_nhan.vue + ChamAnh.vue/LichSuHoSo.vue + cham-anh.ts/lich-su-ho-so.ts);
-// lát cột chính Tiếp nhận (khóa tn.* tiếp, TiepNhanTrungTam.vue; helper trung-tam.ts/tripod.ts để đợt sau).
+// lát cột chính Tiếp nhận (khóa tn.* tiếp, TiepNhanTrungTam.vue; helper trung-tam.ts/tripod.ts để đợt sau);
+// lát helper Tiếp nhận (khóa tn.* tiếp, trung-tam.ts nhãn nhóm/dấu/câu chuyển + tripod.ts).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -2348,6 +2349,40 @@ const CHU_VI = {
   'tn.chuyen_ca_chua_kiem': 'Chuyển cả hồ sơ chưa kiểm mã',
   'tn.khong_huy': 'Không hủy',
   'tn.chuyen': 'Chuyển',
+  'tn.cho_gcn': 'Chờ GCN',
+  'tn.chua_co_ma_hang': 'Chưa có mã',
+  'tn.dau_huy': 'Đã hủy',
+  'tn.dau_da_chuyen': 'Đã chuyển',
+  'tn.dau_trung': 'Trùng mã — không chuyển',
+  'tn.dau_dang_nhan': 'Đang nhận ảnh — 2 phút sau ảnh cuối mới chuyển',
+  'tn.dau_loi': 'Lỗi — không chuyển',
+  'tn.dau_kiem': 'Cần kiểm mã',
+  'tn.dau_canh_bao': 'Chờ chuyển — có cảnh báo',
+  'tn.dau_cho': 'Đã có mã, chờ chuyển',
+  'tn.nhom_dang_nhan': 'Đang nhận ảnh',
+  'tn.nhom_kiem': 'Cần kiểm mã',
+  'tn.nhom_loi': 'Lỗi',
+  'tn.nhom_canh_bao': 'Cảnh báo',
+  'tn.nhom_cho': 'Chờ chuyển',
+  'tn.nhom_trung': 'Trùng',
+  'tn.nhom_da_chuyen': 'Đã chuyển',
+  'tn.nhom_huy': 'Đã hủy',
+  'tn.chuyen_dang_nhan': ' {so} hồ sơ đang nhận ảnh (2 phút sau ảnh cuối mới chuyển).',
+  'tn.chuyen_chua_co': 'Chưa có hồ sơ chờ chuyển.',
+  'tn.chuyen_con_kiem': 'Còn {so} hồ sơ cần kiểm mã — sửa mã, hoặc tích ô dưới để chuyển cả hồ sơ chưa kiểm.',
+  'tn.chuyen_deu_loi': 'Mọi hồ sơ chờ chuyển đều có lỗi (xem dấu ✗) — sửa rồi chuyển.',
+  'tn.chuyen_so': 'Chuyển {so} hồ sơ vào OCR',
+  'tn.chuyen_de_lai': '; {so} hồ sơ để lại.',
+  'tn.kq_da_chuyen': '✓ Đã chuyển',
+  'tn.kq_trung': '✗ Trùng — không chuyển',
+  'tn.kq_loi': '✗ Lỗi',
+  'tn.thu_hoi_xong': 'Đã thu hồi hồ sơ về Chờ chuyển.',
+  'tn.thu_hoi_dong': 'Đã thu hồi về Chờ chuyển; {so} dòng rà soát đặt Loại bỏ.',
+  'tn.chua_co_tripod': 'Chưa có điện thoại nào ở chế độ tripod — trên điện thoại bấm "Chế độ tripod — máy tính bấm chụp".',
+  'tn.tripod_anh_chup': 'ảnh chụp',
+  'tn.tripod_khung_hinh': 'khung hình video',
+  'tn.tripod_dien_thoai': 'Điện thoại',
+  'tn.tripod_da_chup': 'Đã chụp {viec}',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -4579,6 +4614,40 @@ const CHU_EN: Record<KhoaChu, string> = {
   'tn.chuyen_ca_chua_kiem': 'Also move records whose code is unchecked',
   'tn.khong_huy': 'Keep record',
   'tn.chuyen': 'Move',
+  'tn.cho_gcn': 'Waiting for GCN',
+  'tn.chua_co_ma_hang': 'No code yet',
+  'tn.dau_huy': 'Cancelled',
+  'tn.dau_da_chuyen': 'Moved',
+  'tn.dau_trung': 'Duplicate code — not moved',
+  'tn.dau_dang_nhan': 'Receiving photos — movable 2 minutes after the last photo',
+  'tn.dau_loi': 'Error — not moved',
+  'tn.dau_kiem': 'Code needs checking',
+  'tn.dau_canh_bao': 'Waiting to move — has warnings',
+  'tn.dau_cho': 'Has code, waiting to move',
+  'tn.nhom_dang_nhan': 'Receiving photos',
+  'tn.nhom_kiem': 'Code needs checking',
+  'tn.nhom_loi': 'Error',
+  'tn.nhom_canh_bao': 'Warning',
+  'tn.nhom_cho': 'Waiting to move',
+  'tn.nhom_trung': 'Duplicate',
+  'tn.nhom_da_chuyen': 'Moved',
+  'tn.nhom_huy': 'Cancelled',
+  'tn.chuyen_dang_nhan': ' {so} records are receiving photos (movable 2 minutes after the last photo).',
+  'tn.chuyen_chua_co': 'No records waiting to move.',
+  'tn.chuyen_con_kiem': '{so} records still need code checking — fix the code, or tick the box below to move unchecked records too.',
+  'tn.chuyen_deu_loi': 'Every record waiting to move has an error (see the ✗ mark) — fix them, then move.',
+  'tn.chuyen_so': 'Move {so} records to OCR',
+  'tn.chuyen_de_lai': '; {so} records left behind.',
+  'tn.kq_da_chuyen': '✓ Moved',
+  'tn.kq_trung': '✗ Duplicate — not moved',
+  'tn.kq_loi': '✗ Error',
+  'tn.thu_hoi_xong': 'Record recalled back to Waiting to move.',
+  'tn.thu_hoi_dong': 'Recalled back to Waiting to move; {so} review rows set to Discard.',
+  'tn.chua_co_tripod': 'No phone is in tripod mode yet — on the phone tap "Tripod mode — computer triggers capture".',
+  'tn.tripod_anh_chup': 'photo',
+  'tn.tripod_khung_hinh': 'video frame',
+  'tn.tripod_dien_thoai': 'Phone',
+  'tn.tripod_da_chup': 'Captured {viec}',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }
