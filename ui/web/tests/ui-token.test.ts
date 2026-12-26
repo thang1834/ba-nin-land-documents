@@ -3447,7 +3447,7 @@ describe('mặc định phông + rà soát cuối token Tailwind (#1049 đợt 6
     // --shadow-toast nhà), không ánh xạ điểm ngắt nào. Số 468 ghi ở
     // đợt 63/64 là tổng toàn file main.css (446 trong @theme + 22
     // ánh xạ --ui-*/lưới ngoài khối) — đợt 65 sửa lại đúng khối.
-    const khoiTheme = mainCss.split('@theme inline {')[1]!.split('\n}\n')[0]!
+    const khoiTheme = mainCss.split('@theme inline {')[1]!.split('\n}')[0]!
     const anhXa = khoiTheme.match(/^\s+--[a-z0-9-]+:\s*var\(--gtdd-/gm) ?? []
     expect(anhXa.length).toBe(446)
     expect(khoiTheme).not.toMatch(/^\s+--breakpoint-[a-z0-9-]+:/m)
