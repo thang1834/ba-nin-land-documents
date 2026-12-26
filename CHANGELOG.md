@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token rà soát đợt 45 (#1049, 26/12/2026): test `ui-token` thêm
+  rà soát toàn bộ `ui/web/src` — `.vue`/`.css` ngoài `main.css`
+  không còn literal độ dài/tỉ lệ/thời gian (trừ điểm ngắt
+  `@media`/`@container` đợt 44), `.ts`/`.vue` ngoài
+  `mau-du-lieu.ts` không còn hex/rgba/hsla viết thẳng, lớp
+  arbitrary Tailwind đều qua `var(--…)` (trừ `data-*`/`inherit`).
+  Không đổi giao diện/API; là bằng chứng rà soát tiêu chí đóng
+  #1049 sau đợt 43–44.
 - Tên tiếng Anh đợt 141 (#1045, 26/12/2026): rà soát phần còn lại
   ngoài `trung_tam/*.py`, gom ba mô-đun nhỏ
   `scripts/may_chu/chuyen.py` + `don_vung_cho.py` + `kiem_lo.py` —
