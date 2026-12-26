@@ -25,6 +25,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   literal. Không đổi hình/API. Còn breakpoint `@media`/`@container`
   giữ literal vì điều kiện CSS không nhận `var()`.
 
+- i18n đợt 37 (#1046, 26/12/2026): trang
+  Đổi tên theo mã GCN qua máy thợ
+  (`DoiTenTrungTam.vue` + helper dùng chung
+  `doi_ten/sua.ts`) sang 99 khóa `dtt.*`
+  vi/en mới (giới thiệu, ô thư mục/máy thợ,
+  công tắc/số luồng/Đọc mã/Dừng/Đọc lại,
+  bảng kế hoạch + cột/aria, hộp xác nhận
+  đổi tên, nhật ký đọc/đổi tên, thông báo,
+  phím tắt ô mã), tiếng Việt nguyên văn.
+  Tên máy/thư mục/file, khóa dữ liệu nhật ký,
+  câu máy chủ giữ nguyên.
 - Token đợt 42 (#1049, 26/12/2026): biến `--ui-*` còn lại của Nuxt UI
   (`--ui-radius`, `--ui-success`/`warning`/`error`/`info`,
   `--ui-text-dimmed`) alias sang token `--gtdd-bo-goc-ui`,
