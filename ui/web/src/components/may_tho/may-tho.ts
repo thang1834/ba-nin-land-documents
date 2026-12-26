@@ -5,7 +5,7 @@
 // TS, có test Vitest (tests/may-tho.test.ts); phần hiển thị ở ViecMayTho.vue và các khung *TrungTam.vue cùng thư mục.
 import { LoiApi } from '../../api/client'
 import { trungTam, type TuyChonDoc } from '../../api/trung-tam'
-import { chu } from '../../ngon-ngu'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
@@ -19,12 +19,12 @@ export interface TepCay { duong: string; sha256: string; co: number; phien_ban: 
 export interface ThuMucTho { goc: string; so_pdf: number; con: { ten: string; so_pdf: number }[] }
 export interface MayThoDoiTen { id: number; ten: string; dung_cuoi_luc: string; thu_muc: ThuMucTho[] }
 
-export const NHAN_LOAI: Record<string, string> = {
-  ocr: 'OCR Bước 4', buoc_1: 'Bước 1', buoc_2: 'Bước 2 — Sổ theo dõi (tự chạy sau Bước 1)', doc_ban_do: 'Đọc bản đồ DGN', doi_ten_doc: 'Đọc mã GCN', doi_ten_doi: 'Đổi tên theo mã GCN',
-  day_len: 'Đẩy dữ liệu từ máy quản trị',
+export const NHAN_LOAI: Record<string, KhoaChu> = {
+  ocr: 'vmt.loai_ocr', buoc_1: 'vmt.loai_buoc_1', buoc_2: 'vmt.loai_buoc_2', doc_ban_do: 'vmt.loai_doc_ban_do',
+  doi_ten_doc: 'vmt.loai_doi_ten_doc', doi_ten_doi: 'vmt.loai_doi_ten_doi', day_len: 'vmt.loai_day_len',
 }
-export const NHAN_KIEU_BUOC_1: Record<string, string> = {
-  phan_loai: 'Phân loại', tach_thon: 'Tách theo thôn', tach_thon_cu: 'Tách theo thôn cũ',
+export const NHAN_KIEU_BUOC_1: Record<string, KhoaChu> = {
+  phan_loai: 'vmt.kieu_phan_loai', tach_thon: 'vmt.kieu_tach_thon', tach_thon_cu: 'vmt.kieu_tach_thon_cu',
 }
 export const NHIP_HOI_MS = 3000
 /** Loại việc do máy làm việc CỦA MÁY CHỦ làm (= CAC_LOAI của trung_tam/lam_viec.py), không phải máy thợ — quá hạn thuê thì "Máy chủ
@@ -38,37 +38,36 @@ export const dangMo = (v: ViecTho) => v.trang_thai === 'cho' || v.trang_thai ===
 /** Mô tả ngắn một việc theo tham số ("OCR Bước 4 — Thôn A (đơn ĐKĐĐ)"). */
 export function moTa(v: ViecTho): string {
   const t = v.tham_so ?? {}
-  const loai = NHAN_LOAI[v.loai] ?? v.loai
+  const loai = NHAN_LOAI[v.loai] ? chu(NHAN_LOAI[v.loai]) : v.loai
   if (v.loai === 'ocr') {
-    if (t.chi_tao_ra_soat) return `Tạo lại bảng rà soát — phiên ${String(t.ma_phien ?? '')}`
+    if (t.chi_tao_ra_soat) return chu('vmt.tao_lai_ra_soat', { ma: String(t.ma_phien ?? '') })
     const dv = String(t.don_vi ?? t.thon ?? '')
-    const lo = t.lo && t.so_lo ? ` · lô ${String(t.lo)}/${String(t.so_lo)}` : ''
-    return `${loai} — ${dv}${t.loai === 'ddk' || t.loai_ho_so === 'ddk' ? ' (đơn ĐKĐĐ)' : ''}${lo}`
+    const lo = t.lo && t.so_lo ? chu('vmt.lo', { lo: String(t.lo), so: String(t.so_lo) }) : ''
+    return `${loai} — ${dv}${t.loai === 'ddk' || t.loai_ho_so === 'ddk' ? chu('vmt.don_ddk') : ''}${lo}`
   }
-  if (v.loai === 'buoc_1') return `${loai} — ${NHAN_KIEU_BUOC_1[String(t.kieu)] ?? t.kieu}${t.tdp ? ` · ${String(t.tdp)}` : ''}`
+  if (v.loai === 'buoc_1') return `${loai} — ${NHAN_KIEU_BUOC_1[String(t.kieu)] ? chu(NHAN_KIEU_BUOC_1[String(t.kieu)]) : t.kieu}${t.tdp ? ` · ${String(t.tdp)}` : ''}`
   if (v.loai === 'doc_ban_do') {
     const dgn = Array.isArray(t.dgn) ? t.dgn.length : 0
-    return `${loai} — bộ ${String(t.bo ?? '')}${dgn ? ` · ${dgn} tờ` : ' · mọi tờ'}`
+    return loai + (dgn ? chu('vmt.bo_to', { bo: String(t.bo ?? ''), n: dgn }) : chu('vmt.bo_moi_to', { bo: String(t.bo ?? '') }))
   }
   if (v.loai === 'doi_ten_doc' || v.loai === 'doi_ten_doi') return `${loai} — ${t.duong_dan ? String(t.duong_dan) : [t.goc, t.thu_muc].filter(Boolean).join('/')}`
-  if (v.loai === 'day_len' && t.tu_dong) return `${loai} (tự chạy sau Bước 1)`
+  if (v.loai === 'day_len' && t.tu_dong) return loai + chu('vmt.tu_chay')
   return loai
 }
 
 /** Câu trạng thái của một việc cho cột Trạng thái. */
 export function cauTrangThai(v: ViecTho): string {
   const kq = v.ket_qua ?? {}
-  const may = VIEC_MAY_CHU.has(v.loai) ? 'Máy chủ' : 'Máy thợ'
-  if (v.trang_thai === 'cho') return `Chờ ${may.toLowerCase()} nhận`
+  if (v.trang_thai === 'cho') return chu(VIEC_MAY_CHU.has(v.loai) ? 'vmt.cho_may_chu' : 'vmt.cho_may_tho')
   if (v.trang_thai === 'dang_lam') {
     const tien = v.tien_do ? ` ${Math.round(v.tien_do)}%` : ''
-    return `${v.qua_han ? (VIEC_MAY_CHU.has(v.loai) ? 'Máy chủ ngừng giữa chừng' : 'Máy thợ mất liên lạc') : 'Đang làm'}${tien}${v.thong_bao ? ` — ${v.thong_bao}` : ''}`
+    return `${chu(v.qua_han ? (VIEC_MAY_CHU.has(v.loai) ? 'vmt.may_chu_ngung' : 'vmt.may_tho_mat') : 'vmt.dang_lam')}${tien}${v.thong_bao ? ` — ${v.thong_bao}` : ''}`
   }
-  if (v.trang_thai === 'huy') return 'Đã hủy'
-  if (v.trang_thai === 'loi') return `Lỗi: ${v.loi ?? ''}`.trim()
-  const giay = typeof kq.giay === 'number' ? ` trong ${thoiGian(kq.giay)}` : ''
-  const tren = kq.may ? ` trên máy ${String(kq.may)}` : ''
-  return `Xong${giay}${tren}${cauSo(kq)}${kq.canh_bao ? ' (có cảnh báo)' : ''}`
+  if (v.trang_thai === 'huy') return chu('vmt.da_huy')
+  if (v.trang_thai === 'loi') return chu('vmt.loi', { loi: v.loi ?? '' }).trim()
+  const giay = typeof kq.giay === 'number' ? chu('vmt.xong_trong', { tg: thoiGian(kq.giay) }) : ''
+  const tren = kq.may ? chu('b1.tren_may', { may: String(kq.may) }) : ''
+  return `${chu('vmt.xong')}${giay}${tren}${cauSo(kq)}${kq.canh_bao ? chu('vmt.co_canh_bao') : ''}`
 }
 
 /** Phần câu "xong" nói về sổ theo dõi: việc Bước 2 (thêm thửa, điền ô, xung đột nguồn) / Bước 1 phân loại đã xếp Bước 2. */
@@ -77,13 +76,13 @@ function cauSo(kq: Record<string, unknown>): string {
   if (so && typeof so === 'object') {
     const n = (x: number) => x.toLocaleString('vi-VN')
     const y = []
-    if (so.them) y.push(so.so_moi ? `tạo sổ với ${n(so.them)} thửa` : `thêm ${n(so.them)} thửa vào sổ`)
-    if (so.sua) y.push(`điền ô xã / tờ-thửa 3 cấp ở ${n(so.sua)} dòng`)
+    if (so.them) y.push(chu(so.so_moi ? 'vmt.tao_so' : 'vmt.them_so', { n: n(so.them) }))
+    if (so.sua) y.push(chu('vmt.dien_o', { n: n(so.sua) }))
     const xd = Number((kq.xung_dot as { tong?: number } | undefined)?.tong ?? 0)
-    if (xd) y.push(`${n(xd)} dòng xung đột nguồn`)
-    return ` — ${y.length ? y.join(', ') : 'sổ đã đủ thửa'}`
+    if (xd) y.push(chu('vmt.xung_dot', { n: n(xd) }))
+    return ` — ${y.length ? y.join(', ') : chu('vmt.so_du')}`
   }
-  return kq.buoc_2 ? ' — đã xếp Bước 2 vào sổ theo dõi' : ''
+  return kq.buoc_2 ? chu('vmt.xep_buoc_2') : ''
 }
 
 export function thoiGian(giay: number): string {
@@ -152,15 +151,17 @@ export const tinhTrangMayTho = (tenMay: string, cungMay = false, tc?: TuyChonDoc
 /** Dòng "9router trên máy này: …" của máy thợ đích (thay nút Kiểm kết nối OCR của bản trên máy). */
 export function cau9Router(m: MayThoCuaToi | null): string {
   if (!m) return ''
-  const tren = m.may_nay ? 'trên máy này' : `trên máy thợ ${m.ten}`
-  if (!m.llm) return `9router ${tren}: máy thợ chưa báo (máy thợ bản cũ — git pull rồi để máy thợ tự chạy lại)`
-  return m.llm.ok ? `9router ${tren}: sẵn sàng` : `9router ${tren}: không kết nối được${m.llm.ly_do ? ` (${m.llm.ly_do})` : ''}`
+  const tren = m.may_nay ? chu('vmt.tren_may_nay') : chu('vmt.tren_may_tho', { ten: m.ten })
+  if (!m.llm) return chu('vmt.router_chua_bao', { tren })
+  return m.llm.ok ? chu('vmt.router_san_sang', { tren })
+    : chu('vmt.router_khong_ket_noi', { tren, ly_do: m.llm.ly_do ? ` (${m.llm.ly_do})` : '' })
 }
 /** Câu "Máy thợ nhận việc: …" cho trang Chạy bước OCR / Đổi tên của quản trị viên. */
 export function cauMayDich(t: TinhTrangMayTho | null, tenMay: string): string {
   if (!t?.dich) return ''
   const m = t.dich
-  return `Máy thợ nhận việc: ${m.ten}${m.ten_may ? ` (${m.ten_may})` : ''}${m.may_nay ? ' — máy này' : tenMay ? '' : ' — mở trong app Bá Nin để chọn đúng máy này'}`
+  return chu('vmt.nhan_viec', { ten: m.ten, ten_may: m.ten_may ? ` (${m.ten_may})` : '',
+    duoi: m.may_nay ? chu('vmt.may_nay') : tenMay ? '' : chu('vmt.mo_app') })
 }
 /** Ô số liệu (Metric) máy chủ dựng như trang trên máy. */
 export interface OSo { nhan: string; gia_tri: number; goi_y?: string }
@@ -190,10 +191,10 @@ export async function dsPhienTaoLai(diaBanId: number, dauTien: string[] = []): P
 export const xepTaoLai = (diaBanId: number, phien: string) => xep(`/api/v1/dia-ban/${diaBanId}/ocr/tao-lai`, { phien })
 /** Câu báo sau khi xếp OCR. */
 export function cauDaXepOcr(r: { viec: ViecTho & { cac_viec?: ViecTho[] }; daCo: boolean }): string {
-  if (r.daCo) return `${moTa(r.viec)} đang chờ / đang chạy rồi — theo dõi ở bảng dưới`
+  if (r.daCo) return chu('vmt.dang_cho_chay', { ten: moTa(r.viec) })
   const n = r.viec.cac_viec?.length ?? 1
-  return n > 1 ? `Đã chia OCR ${String(r.viec.tham_so.don_vi ?? '')} thành ${n} lô — mỗi máy thợ đang chạy nhận một lô`
-    : `Đã xếp ${moTa(r.viec)} cho máy thợ`
+  return n > 1 ? chu('vmt.chia_lo', { don_vi: String(r.viec.tham_so.don_vi ?? ''), n })
+    : chu('vmt.da_xep', { ten: moTa(r.viec) })
 }
 
 // ---------------------------------------------------------------------------------------------- đưa tệp lên theo sha256
