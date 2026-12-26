@@ -1486,6 +1486,23 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 132 (26/12/2026):
+   `trung_tam/buoc_1.py` — định danh nội bộ
+   còn lại sang tiếng Anh (alias
+   `STEP_RUNNER`/`HISTORY`/`CannotRun`/
+   `MissingFile`/`hash_file`/`ApiError`/
+   `RUST_COMMAND`, hàm nội bộ
+   `build_temp_area`/`collect_result_files`).
+   Tên file, hàm/hằng công khai
+   `LOAI_VIEC`/`lam`/`chay_buoc_1`/
+   `RUNNING_MESSAGE` (lam_viec/test gọi trực
+   tiếp), khóa dict/JSON của kế hoạch
+   (`tep`/`duong`/`thu_muc_dia_ban`/`day`/
+   `bo_qua`/`truoc`…), thuộc tính/kwarg gọi
+   ra ngoài (`GOC_DU_AN`/`cau_loi`/`dat_viec`/
+   `thong_bao`/`ket_qua`…), câu lỗi và hành
+   vi giữ nguyên; selector khớp
+   `test_*buoc_1*.py`.
    Đợt 131 (26/12/2026):
    `trung_tam/bao_mat.py` — định danh nội bộ
    sang tiếng Anh (alias `MODELS`/

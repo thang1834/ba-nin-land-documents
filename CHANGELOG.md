@@ -28,6 +28,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   báo xếp việc, khối Nhật ký), tiếng Việt
   nguyên văn. Tên thôn/đơn vị/file, ô số +
   câu tình trạng máy chủ giữ nguyên.
+- Tên tiếng Anh đợt 132 (#1045, 26/12/2026):
+  định danh nội bộ còn lại
+  `trung_tam/buoc_1.py` sang tiếng Anh
+  (alias `STEP_RUNNER`/`HISTORY`/
+  `CannotRun`/`MissingFile`/`hash_file`/
+  `ApiError`/`RUST_COMMAND`, hàm nội bộ
+  `build_temp_area`/`collect_result_files`).
+  Tên file, `LOAI_VIEC`/`lam`/
+  `chay_buoc_1`/`RUNNING_MESSAGE`, khóa
+  kế hoạch, thuộc tính/kwarg gọi ra
+  ngoài, câu lỗi và hành vi giữ nguyên.
 - Token đợt 40 (#1049, 26/12/2026):
   lưới repeat/minmax còn lại
   (mẫu 1/2/3 cột co giãn, 3 cột
@@ -56,6 +67,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   câu sau khi xếp OCR), tiếng Việt nguyên
   văn. Tên đơn vị/file/máy, thông điệp/lỗi
   máy chủ giữ nguyên.
+
 - Token đợt 39 (#1049, 26/12/2026):
   họ chữ/đậm/dòng trong font
   shorthand + font-family còn lại
