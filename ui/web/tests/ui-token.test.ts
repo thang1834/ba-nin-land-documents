@@ -2785,3 +2785,55 @@ describe('neutral còn lại + bóng chữ + mặc định trần qua token (#10
     ])
   })
 })
+
+// Màu biểu đồ Nuxt UI (#1049 đợt 55): --ui-chart-2…6 lấy
+// --color-blue/violet/amber/rose/cyan-500 (sáng) và -400 (tối)
+// kèm fallback oklch cứng — ánh xạ 10 bậc đó @theme sang token
+// --gtdd-*, giữ nguyên tên lớp; bảng màu Tailwind còn lại chưa
+// nơi nào dùng nên giữ nguyên.
+describe('màu biểu đồ Nuxt UI qua token (#1049 đợt 55)', () => {
+  it('token màu biểu đồ khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const mau: Record<string, [string, string]> = {
+      'blue-400': ['--gtdd-xanh-duong-400', 'oklch(70.7% 0.165 254.624)'],
+      'blue-500': ['--gtdd-xanh-duong-500', 'oklch(62.3% 0.214 259.815)'],
+      'violet-400': ['--gtdd-tim-400', 'oklch(70.2% 0.183 293.541)'],
+      'violet-500': ['--gtdd-tim-500', 'oklch(60.6% 0.25 292.717)'],
+      'amber-400': ['--gtdd-ho-phach-400', 'oklch(82.8% 0.189 84.429)'],
+      'amber-500': ['--gtdd-ho-phach-500', 'oklch(76.9% 0.188 70.08)'],
+      'rose-400': ['--gtdd-hong-400', 'oklch(71.2% 0.194 13.428)'],
+      'rose-500': ['--gtdd-hong-500', 'oklch(64.5% 0.246 16.439)'],
+      'cyan-400': ['--gtdd-luc-lam-400', 'oklch(78.9% 0.154 211.53)'],
+      'cyan-500': ['--gtdd-luc-lam-500', 'oklch(71.5% 0.143 215.221)'],
+    }
+    for (const [bac, [token, giaTri]] of Object.entries(mau)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--color-${bac}: var(${token});`)
+    }
+  })
+
+  it('toàn src không dùng lớp màu biểu đồ ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|caret|accent)-(?:blue|violet|amber|rose|cyan)-(?:50|100|200|300|400|500|600|700|800|900|950)\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chưa dùng lớp màu nào trong nhóm đợt 55; bậc
+    // 400/500 là màu biểu đồ nội bộ Nuxt UI (--ui-chart-2…6) nên
+    // ánh xạ @theme ở trên là đủ.
+    expect([...dung].sort()).toEqual([])
+  })
+})
