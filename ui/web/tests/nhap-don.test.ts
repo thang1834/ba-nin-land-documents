@@ -3,6 +3,7 @@ import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
 import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, cauPhanLoai, doiFormCu, dongTrong, dsNam, KHAC_CU, lamSach, quenDonNho, taoDon, type KetQuaThua, type MacDinh, type PhienDon,
   type TraThua, SO_DONG_SAN, SO_DONG_THEM_MAX, soDongThem } from '../src/components/nhap_don/don'
+import { chu } from '../src/ngon-ngu'
 
 function macDinh(dia_ban: string, thon: string[], dien_thoai = false, dia_chi_mac_dinh = ''): MacDinh {
   return { dia_ban, mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11',
@@ -352,7 +353,7 @@ describe('Nhập đơn — Đơn mới (ND-21) và đổi địa bàn (Q9, ND-04
     await p
     expect([d.f.dia_chi, d.f.dia_chi_thua, d.f.ho_ten]).toEqual(['', 'gõ tay khác', 'giữ'])
     expect(d.f.loai.dat_o).toEqual(['ONT'])
-    expect(d.baoDoi.value).toBe(CAU_DOI_DIA_BAN)
+    expect(d.baoDoi.value).toBe(chu(CAU_DOI_DIA_BAN))
   })
 
   it('đổi địa bàn A → B → C nhanh: mặc định của B về sau C không đè', async () => {
@@ -440,7 +441,7 @@ describe('Nhập đơn — địa chỉ tự điền theo thôn đang chọn ở
     const d = taoDon(g.goi)
     await nap(g, d, 0, macDinh('t/a', [A, B], false, A))
     await nap(g, d, 1, macDinh('t/b', ['Thôn 9, B'], false, 'Thôn 9, B'))
-    expect([d.f.dia_chi, d.f.dia_chi_thua, d.baoDoi.value]).toEqual(['Thôn 9, B', 'Thôn 9, B', CAU_DOI_DIA_BAN])
+    expect([d.f.dia_chi, d.f.dia_chi_thua, d.baoDoi.value]).toEqual(['Thôn 9, B', 'Thôn 9, B', chu(CAU_DOI_DIA_BAN)])
     await nap(g, d, 2, macDinh('t/c', ['Thôn C, C']))
     expect([d.f.dia_chi, d.f.dia_chi_thua]).toEqual(['', ''])
   })
@@ -512,7 +513,7 @@ describe('Nhập đơn — CCCD + chữ ký từ điện thoại (PR #158)', () 
     g.hoi[0]!.c.xong(phien(A, 2, THE))
     await p
     expect([d.f.ho_ten, d.f.cccd]).toEqual([THE.ho_ten, THE.so])
-    expect(bao).toEqual([CAU_DIEN_QR])
+    expect(bao).toEqual([chu(CAU_DIEN_QR)])
     expect([d.duLieu.value.don_id, d.duLieu.value.don_rev]).toEqual([A, 2])
     d.f.ho_ten = 'sửa tay'
     const p2 = d.hoiPhien()

@@ -9,6 +9,7 @@ import { scaleOrdinal } from '@tanstack/charts/scales/ordinal'
 import { scalePoint } from '@tanstack/charts/scales/point'
 import { scaleUtc } from '@tanstack/charts/scales/time'
 import { dangToi } from '../../sang-toi'
+import { BANG_MAU_BIEU_DO, MAU_CA_XA_SANG, MAU_CA_XA_TOI, MAU_CHUOI_DEN, MAU_CHUOI_DEN_TOI } from '../../mau-du-lieu'
 
 export type KieuBieuDo = 'cot-ngang' | 'cot-doc' | 'duong'
 
@@ -25,7 +26,6 @@ export interface DuLieuBieuDo {
 // 18/11/2026 (người dùng: "màu của các sơ đồ này khó nhìn quá"): nhiều loại thì không dùng dải đen – xám của máy chủ nữa mà tô bảng màu
 // phân biệt được (kiểu Tableau 10). Loại cùng tên gốc ("Trung Tâm" và "Trung Tâm (đơn)") chung một màu, bản "(đơn)" nhạt hơn; "(cả xã)" xám
 // đậm. Một loại (đường cộng dồn) giữ màu máy chủ trả.
-const BANG_MAU = ['#4E79A7', '#F28E2B', '#59A14F', '#E15759', '#76B7B2', '#EDC948', '#B07AA1', '#FF9DA7', '#9C755F', '#BAB0AC']
 const tenGoc = (l: string) => l.replace(/\s*\((đơn|don)\)\s*$/i, '').trim()
 
 function nhat(hex: string, ty = 0.45) {
@@ -42,15 +42,15 @@ const laCaXa = (l: string) => l.includes('(cả xã)') || l.includes('(cả phư
  * bậc sáng tương ứng; bảng màu phân loại giữ nguyên ở cả hai chế độ. Đọc dangToi trong computed của BieuDo
  * nên đổi sáng/tối vẽ lại ngay. */
 export function mauHienThi(dl: DuLieuBieuDo): string[] {
-  if (dl.loai.length <= 1) return dl.mau.map(m => (dangToi.value && m.toLowerCase() === '#0d0d0d' ? '#ececec' : m))
+  if (dl.loai.length <= 1) return dl.mau.map(m => (dangToi.value && m.toLowerCase() === MAU_CHUOI_DEN ? MAU_CHUOI_DEN_TOI : m))
   const goc: string[] = []
   for (const l of dl.loai) {
     const g = tenGoc(l)
     if (!laCaXa(l) && !goc.includes(g)) goc.push(g)
   }
   return dl.loai.map((l) => {
-    if (laCaXa(l)) return dangToi.value ? '#a3a3a3' : '#525252'
-    const mau = BANG_MAU[goc.indexOf(tenGoc(l)) % BANG_MAU.length]!
+    if (laCaXa(l)) return dangToi.value ? MAU_CA_XA_TOI : MAU_CA_XA_SANG
+    const mau = BANG_MAU_BIEU_DO[goc.indexOf(tenGoc(l)) % BANG_MAU_BIEU_DO.length]!
     return tenGoc(l) === l ? mau : nhat(mau)
   })
 }

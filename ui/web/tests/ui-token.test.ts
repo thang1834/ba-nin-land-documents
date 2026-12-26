@@ -153,13 +153,16 @@ describe('màu trạng thái theo token, bỏ token/prop chết (#1049 còn lạ
     expect(anh).toContain('var(--gtdd-anh-nut-bat)')
   })
 
-  it('màu trạng thái bản đồ là hằng số JS, hex chỉ còn ở dòng khai hằng số', () => {
-    for (const khai of ["const MAU_BO_CHINH = '#333'", "const MAU_BO_PHU_MAC_DINH = '#e53935'",
-      "const MAU_VIEN_THUA = '#333333'", "const MAU_VIEN_THUA_TOI = '#ffffff'", "const MAU_TDP_KHAC = '#b0bec5'",
-      "const MAU_TDP_KHAC_TOI = '#e0e0e0'", "const MAU_RE = '#ffeb3b'", "const MAU_NOI_BAT = '#ff1744'",
-      "const MAU_RANH_XU_DONG = '#8d6e63'"]) expect(banDo).toContain(khai)
+  it('màu trạng thái bản đồ là hằng số JS ở mau-du-lieu.ts (#1049 đợt 43)', () => {
+    const mau = doc('src', 'mau-du-lieu.ts')
+    for (const khai of ["export const MAU_BO_CHINH = '#333'", "export const MAU_BO_PHU_MAC_DINH = '#e53935'",
+      "export const MAU_VIEN_THUA = '#333333'", "export const MAU_VIEN_THUA_TOI = '#ffffff'",
+      "export const MAU_TDP_KHAC = '#b0bec5'", "export const MAU_TDP_KHAC_TOI = '#e0e0e0'",
+      "export const MAU_RE = '#ffeb3b'", "export const MAU_NOI_BAT = '#ff1744'",
+      "export const MAU_RANH_XU_DONG = '#8d6e63'"]) expect(mau).toContain(khai)
     for (const hex of ['#ff1744', '#ffeb3b', '#8d6e63', '#e53935', '#b0bec5']) {
-      expect(banDo.split(hex).length - 1, hex).toBe(1)
+      expect(banDo, hex).not.toContain(hex)
+      expect(mau.split(hex).length - 1, hex).toBe(1)
     }
   })
 
@@ -1952,8 +1955,8 @@ describe('họ chữ/font shorthand theo token (#1049 đợt 39)', () => {
 // Lưới repeat/minmax còn lại, thời lượng giảm chuyển động và alias
 // --ui-primary/bg/text/border sang token --gtdd-* cùng giá trị sáng/tối;
 // breakpoint @media/@container giữ literal vì điều kiện CSS không
-// nhận var(), màu trạng thái --ui-success/warning/error/info và
-// --ui-text-dimmed giữ hex để test tương phản đọc trực tiếp.
+// nhận var(); màu trạng thái --ui-success/warning/error/info và
+// --ui-text-dimmed alias sang token --gtdd-* ở đợt 42.
 describe('lưới repeat/minmax + alias --ui theo token (#1049 đợt 40)', () => {
   it('token đợt 40 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
     const token: Record<string, string> = {
@@ -2020,5 +2023,134 @@ describe('thang Tailwind mặc định theo token (#1049 đợt 41)', () => {
       '--font-weight-normal: var(--gtdd-dam-400);', '--font-weight-medium: var(--gtdd-dam-500);',
       '--font-weight-semibold: var(--gtdd-dam-600);', '--font-weight-bold: var(--gtdd-dam-700);',
     ]) expect(mainCss, anhXa).toContain(anhXa)
+  })
+})
+
+
+// Biến --ui-* còn lại của Nuxt UI (bo góc, màu trạng thái, chữ mờ)
+// alias sang token --gtdd-* sáng/tối đúng giá trị cũ; test tương phản
+// (chip-trang-thai-1047, kha-nang-truy-cap, ngon-ngu-che-do) đọc hex
+// từ token --gtdd-* thay vì --ui-*.
+describe('alias --ui-* còn lại theo token (#1049 đợt 42)', () => {
+  it('token đợt 42 khai đúng giá trị cũ ở sáng và tối', () => {
+    const sang: Record<string, string> = {
+      '--gtdd-bo-goc-ui': '0.375rem', '--gtdd-mau-thanh-cong': '#166534',
+      '--gtdd-mau-canh-bao': '#92400e', '--gtdd-mau-loi': '#b91c1c',
+      '--gtdd-mau-thong-tin': '#1d4ed8', '--gtdd-chu-mo': '#767676',
+    }
+    const toi: Record<string, string> = {
+      '--gtdd-mau-thanh-cong': '#4ade80', '--gtdd-mau-canh-bao': '#fbbf24',
+      '--gtdd-mau-loi': '#fca5a5', '--gtdd-mau-thong-tin': '#93c5fd',
+      '--gtdd-chu-mo': '#a3a3a3',
+    }
+    for (const [ten, giaTri] of Object.entries(sang))
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+    for (const [ten, giaTri] of Object.entries(toi))
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+    expect(mainCss.split('--gtdd-bo-goc-ui:').length - 1).toBe(1)
+  })
+
+  it('--ui-radius/trạng thái/chữ mờ chỉ còn alias sang token, không hex/rem literal', () => {
+    for (const [ui, gtdd, so] of [
+      ['radius', 'bo-goc-ui', 1], ['success', 'mau-thanh-cong', 2],
+      ['warning', 'mau-canh-bao', 2], ['error', 'mau-loi', 2],
+      ['info', 'mau-thong-tin', 2], ['text-dimmed', 'chu-mo', 2],
+    ] as const)
+      expect(mainCss.split(`--ui-${ui}: var(--gtdd-${gtdd});`).length - 1, ui).toBe(so)
+    expect(mainCss).not.toMatch(/--ui-(?:radius|success|warning|error|info|text-dimmed):\s*(?:#|[\d.]+rem)/)
+  })
+})
+
+// Màu dữ liệu JS (bản đồ/canvas, biểu đồ, người đang làm, tiến độ, màu bộ
+// mặc định, mực ký) gom một chỗ ở src/mau-du-lieu.ts đúng giá trị cũ;
+// ngoài file đó không còn hex/rgba literal trong src.
+describe('màu dữ liệu JS một chỗ (#1049 đợt 43)', () => {
+  const mau = doc('src', 'mau-du-lieu.ts')
+
+  it('hằng màu đợt 43 khai đúng giá trị cũ, một lần', () => {
+    for (const khai of [
+      "export const MAU_TRANG = '#fff'", "export const MAU_DEN = '#000'",
+      "export const MAU_BO_PHU_THIEU = '#999'", "export const MAU_KHONG_HOP_LE = '#999999'",
+      "export const MAU_VIEN_NHAN_TOI = 'rgba(0,0,0,.8)'",
+      "export const MAU_VIEN_NHAN_SANG = 'rgba(255,255,255,.9)'",
+      "export const MAU_NEN_NHAN_TO = 'rgba(0,0,0,.62)'",
+      "export const MAU_CHUOI_DEN = '#0d0d0d'", "export const MAU_CHUOI_DEN_TOI = '#ececec'",
+      "export const MAU_CA_XA_SANG = '#525252'", "export const MAU_CA_XA_TOI = '#a3a3a3'",
+      "export const MAU_LOAI_BO_TIEN_DO = '#9ca3af'",
+      "export const MAU_CHUA_KIEM_SANG = '#e5e5e5'", "export const MAU_CHUA_KIEM_TOI = '#525252'",
+      "export const BANG_MAU_BIEU_DO = ['#4E79A7', '#F28E2B', '#59A14F', '#E15759', '#76B7B2', '#EDC948', '#B07AA1', '#FF9DA7', '#9C755F', '#BAB0AC']",
+      "export const BANG_MAU_NGUOI_DANG_LAM = ['#2563eb', '#16a34a', '#db2777', '#9333ea', '#ea580c', '#0891b2', '#ca8a04', '#dc2626']",
+    ]) {
+      expect(mau, khai).toContain(khai)
+      expect(mau.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('nơi dùng nhập từ mau-du-lieu, không còn hex/rgba literal', () => {
+    const noiDung: [string, string][] = [
+      ['components/chung/ban-do/ban-do-leaflet.ts', '../../../mau-du-lieu'],
+      ['components/chung/ban-do/in-to.ts', '../../../mau-du-lieu'],
+      ['components/chung/bieu-do.ts', '../../mau-du-lieu'],
+      ['components/ra_soat_ocr/dang-lam.ts', '../../mau-du-lieu'],
+      ['components/chup/KyToanMan.vue', '../../mau-du-lieu'],
+      ['components/nhap_don/ky.ts', '../../mau-du-lieu'],
+      ['components/quan_tri_ban_do/MucBoBanDo.vue', '../../mau-du-lieu'],
+      ['pages/tien_do.vue', '../mau-du-lieu'],
+    ]
+    for (const [duong, nhap] of noiDung) {
+      const ma = doc('src', ...duong.split('/'))
+      expect(ma, duong).toContain(`from '${nhap}'`)
+      expect(ma, duong).not.toMatch(/'#[0-9a-fA-F]{3,8}'|'rgba?\(/)
+    }
+  })
+})
+
+// Điểm ngắt @media/@container: điều kiện CSS không nhận var() nên literal
+// giữ ở từng luật; token --gtdd-diem-ngat-* là mốc tham chiếu một chỗ và
+// kiểm kê literal dưới đây phải khớp đúng các mốc đó.
+describe('điểm ngắt một mốc (#1049 đợt 44)', () => {
+  const goc = join(__dirname, '..', 'src')
+  const tep: string[] = []
+  const quet = (thuMuc: string) => {
+    for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+      const duong = join(thuMuc, muc.name)
+      if (muc.isDirectory()) quet(duong)
+      else if (/\.(vue|css)$/.test(muc.name)) tep.push(readFileSync(duong, 'utf8'))
+    }
+  }
+  quet(goc)
+  const ma = tep.join('\n')
+
+  it('token điểm ngắt đợt 44 khai đúng giá trị cũ, một lần', () => {
+    for (const [ten, giaTri] of Object.entries({
+      '--gtdd-diem-ngat-man-hep': '859px',
+      '--gtdd-diem-ngat-huong-dan': '1023px',
+      '--gtdd-diem-ngat-form-nho': '440px',
+      '--gtdd-diem-ngat-form-vua': '520px',
+      '--gtdd-diem-ngat-form-lon': '640px',
+    })) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('kiểm kê @media/@container khớp đúng mốc token, không mốc lạ', () => {
+    const dem = (mau: RegExp) => (ma.match(mau) ?? []).length
+    expect(dem(/@media \(max-width: 859px\)/g)).toBe(6)
+    expect(dem(/@media \(max-width: 1023px\)/g)).toBe(1)
+    expect(dem(/@container nd-form \(max-width: 440px\)/g)).toBe(1)
+    expect(dem(/@container nd-form \(max-width: 520px\)/g)).toBe(2)
+    expect(dem(/@container nd-form \(max-width: 640px\)/g)).toBe(1)
+    expect(dem(/@media \(pointer: coarse\)/g)).toBe(8)
+    expect(dem(/@media \(prefers-reduced-motion: reduce\)/g)).toBe(1)
+    expect(dem(/@media print \{/g)).toBe(1)
+    // Mọi max-width trong điều kiện @media/@container đều thuộc 5 mốc token
+    const moc = [...ma.matchAll(/@(?:media|container)[^{]*\(max-width: (\d+)px\)/g)]
+      .map(m => m[1]).sort()
+    expect(moc).toEqual(['1023', '440', '520', '520', '640',
+      '859', '859', '859', '859', '859', '859'])
+    // matchMedia phía JS dùng cùng mốc màn hẹp
+    expect(doc('src', 'components', 'chung', 'man-hep.ts'))
+      .toContain("export const MOC_HEP = '(max-width: 859px)'")
   })
 })

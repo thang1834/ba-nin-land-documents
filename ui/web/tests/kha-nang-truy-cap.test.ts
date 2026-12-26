@@ -41,7 +41,7 @@ describe('khả năng truy cập: tương phản chữ phụ', () => {
 
   it('chữ phụ của Nuxt UI: muted theo biến chung, dimmed ≥ 4,5 : 1 trên nền trắng', () => {
     expect(mainCss).toMatch(/--ui-text-muted:\s*var\(--gtdd-chu-phu\)/)
-    expect(tuongPhan(bien('ui-text-dimmed'), bien('gtdd-nen'))).toBeGreaterThanOrEqual(4.5)
+    expect(tuongPhan(bien('gtdd-chu-mo'), bien('gtdd-nen'))).toBeGreaterThanOrEqual(4.5)
   })
 })
 

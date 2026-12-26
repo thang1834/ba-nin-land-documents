@@ -7,6 +7,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { dauPhien, layPhien, trungTam, type PhienTrungTam } from '../../api/trung-tam'
 import type { Bang } from './nguon'
 import type { DongRs } from './ra-soat'
+import { BANG_MAU_NGUOI_DANG_LAM } from '../../mau-du-lieu'
 
 export interface NguoiDangLam {
   nguoi_dung_id: number; ten: string; phien_ocr_id: number; phien: string; bang: string; ma_ho_so: string; ma_dong: string
@@ -32,9 +33,8 @@ export function nhomNguoi(ds: NguoiDangLam[], loc: (n: NguoiDangLam) => boolean)
 export function gopTen(ten: string[], toiDa = 2): string {
   return ten.slice(0, toiDa).join(', ') + (ten.length > toiDa ? ` +${ten.length - toiDa}` : '')
 }
-// màu hình tròn theo người (cùng người cùng màu ở mọi chỗ, như Google Docs); chữ trắng đọc được trên cả nền sáng lẫn tối
-const MAU = ['#2563eb', '#16a34a', '#db2777', '#9333ea', '#ea580c', '#0891b2', '#ca8a04', '#dc2626']
-export const mauNguoi = (id: number) => MAU[Math.abs(id) % MAU.length]!
+// màu hình tròn theo người ở mau-du-lieu.ts; chữ trắng đọc được trên cả nền sáng lẫn tối
+export const mauNguoi = (id: number) => BANG_MAU_NGUOI_DANG_LAM[Math.abs(id) % BANG_MAU_NGUOI_DANG_LAM.length]!
 /** Chữ trong hình tròn: chữ cái đầu của tên gọi (từ cuối — "Nguyễn Văn An" → "A"), in hoa. */
 export const chuCai = (ten: string) => (ten.trim().split(/\s+/).pop() ?? '').charAt(0).toLocaleUpperCase('vi') || '?'
 

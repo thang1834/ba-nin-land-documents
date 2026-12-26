@@ -51,12 +51,13 @@ import LichSu from '../components/lich_su/LichSu.vue'
 import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import { xuDongCuaThua, type DuLieuTo, type ThuocTinh, type ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
 import { cungQuery } from '../components/chung/nho-phien'
+import { chu } from '../ngon-ngu'
 
 const KHONG = '__khong__'
 const NHO = 'gtdd_ban_do_trang'          // cách xem / tờ / bộ so sánh / tất cả tờ đang xem, nhớ trong phiên trình duyệt theo địa bàn
 const HAI_CAP = 'hai_cap'
 const THEO_BO = 'bo'
-const LC_CACH = [{ value: HAI_CAP, label: 'Tờ 2 cấp' }, { value: THEO_BO, label: 'Theo bộ' }]
+const LC_CACH = computed(() => [{ value: HAI_CAP, label: chu('bdo.to_hai_cap') }, { value: THEO_BO, label: chu('bdo.theo_bo') }])
 const LO_TAT_CA = 20                     // tất cả tờ: số tờ một lần xin (máy chủ nhận tối đa 40) — mỗi lô về là vẽ, có tiến độ
 const LUONG_TAT_CA = 2                   // số lô xin song song (máy chủ Python một lõi: thêm luồng không nhanh hơn, chỉ để lô sau khỏi chờ mạng)
 
@@ -64,7 +65,7 @@ const loiTt = ref('')                    // máy chủ trung tâm: chưa đăng 
 const db = useDiaBanTt()
 const tenDiaBan = computed(() => {      // dòng phụ của bản in tờ: "Xã Cẩm Lý, Tỉnh Bắc Ninh"
   const d = db.tt.dsDiaBan.find(x => x.id === db.tt.diaBanId)
-  return d ? `${d.cap_xa || 'Xã'} ${d.ten_xa}, ${d.cap_tinh || 'Tỉnh'} ${d.ten_tinh}` : ''
+  return d ? `${d.cap_xa || chu('bdo.xa')} ${d.ten_xa}, ${d.cap_tinh || chu('bdo.tinh')} ${d.ten_tinh}` : ''
 })
 const CA_XA = '__ca_xa__'
 const tdpTt = ref('')                    // TDP lọc (máy chủ trung tâm): TDP trong tq.tdp_ds khớp thôn ở khung Địa bàn làm việc, '' = cả xã
@@ -130,7 +131,7 @@ const phuGui = computed(() => {
 })
 const chonPhu = computed({ get: () => phuGui.value || KHONG, set: v => { boPhu.value = v } })
 const lcTo = computed(() => dsTo.value.map(t => ({ value: t.to, label: t.nhan })))
-const lcPhu = computed(() => [{ value: KHONG, label: 'Không so sánh' }, ...phuList.value.map(b => ({ value: b.ma, label: b.ten }))])
+const lcPhu = computed(() => [{ value: KHONG, label: chu('bdo.khong_so_sanh') }, ...phuList.value.map(b => ({ value: b.ma, label: b.ten }))])
 const coTab = computed(() => !!tq.value && !tq.value.phang && dsBo.value.length > 0 && dsTo.value.length > 0)
 // tờ của lớp tất cả tờ: 2 cấp — mọi tờ 2 cấp; theo bộ — các tờ của bộ chính (bộ khác đánh số riêng: cùng số tờ là chỗ khác)
 const toThon = computed(() => tq.value?.to_thon ?? [])
@@ -147,10 +148,10 @@ function toCuaBo(ma: string): string[] {
 const lcBoPv = computed(() => {
   const ds = dsBo.value.map(b => ({ b, n: toCuaBo(b.ma).length }))
   return ds.filter(x => x.n).length < 2 && !boPv.value ? [] : ds.filter(x => x.n || boPv.value === x.b.ma)
-    .map(({ b, n }) => ({ value: BO_PV + b.ma, label: `${/^bộ /i.test(b.ten) ? '' : 'Bộ '}${b.ten} · ${n} tờ${laHaiCap.value ? ' 2 cấp (theo nguồn)' : ''}` }))
+    .map(({ b, n }) => ({ value: BO_PV + b.ma, label: chu('bdo.bo_ten_to', { bo: /^bộ /i.test(b.ten) ? '' : chu('bdo.bo'), ten: b.ten, n, hai_cap: laHaiCap.value ? chu('bdo.hai_cap_nguon') : '' }) }))
 })
-const lcPhamVi = computed(() => [{ value: KHONG_PV, label: 'Không (xem lẻ từng tờ)' }, { value: CA_XA, label: 'Cả xã' },
-  ...toThon.value.map(t => ({ value: t.ten, label: `${t.ten} · ${t.to.length} tờ` })), ...lcBoPv.value])
+const lcPhamVi = computed(() => [{ value: KHONG_PV, label: chu('bdo.khong_le') }, { value: CA_XA, label: chu('bdo.ca_xa') },
+  ...toThon.value.map(t => ({ value: t.ten, label: chu('bdo.thon_to', { ten: t.ten, n: t.to.length }) })), ...lcBoPv.value])
 /** Bộ lớp chính của tờ `t` (theo bộ: bộ chính; 2 cấp: nguồn đầu) — bộ khác ở lớp tất cả tờ chỉ là bản vẽ. */
 const boChinhCuaTo = (t: string) => (laHaiCap.value ? haiCap.value!.to.find(h => h.to === t)?.nguon[0]?.bo ?? null : chinh.value)
 const dsToTatCa = computed(() => {
@@ -168,9 +169,9 @@ const dsToTatCa = computed(() => {
 const moTaTatCa = computed(() => {
   const t = tienDoTatCa.value
   if (!tatCa.value || !t) return undefined
-  if (t.xong < t.tong) return `Đang nạp ${t.xong}/${t.tong} tờ…`
-  if (!t.tong) return `${boPv.value ? 'Bộ' : 'Thôn'} này không có tờ nào ở cách xem đang chọn`
-  return `${t.tong - t.loi} tờ trên bản đồ — bấm thửa của tờ khác để mở tờ đó` + (t.loi ? ` · ${t.loi} tờ không đọc được` : '')
+  if (t.xong < t.tong) return chu('bdo.dang_nap_to', { xong: t.xong, tong: t.tong })
+  if (!t.tong) return chu(boPv.value ? 'bdo.bo_khong_to' : 'bdo.thon_khong_to')
+  return chu('bdo.to_tren_ban_do', { n: t.tong - t.loi }) + (t.loi ? chu('bdo.to_khong_doc', { n: t.loi }) : '')
 })
 
 // lựa chọn nhớ theo địa bàn (id địa bàn trên máy chủ trung tâm)
@@ -194,7 +195,7 @@ async function napTongQuan() {
     tq.value = await nguon.tongQuan()
     loiTt.value = ''
   } catch (e) {
-    loiTt.value = e instanceof LoiApi ? e.loi : 'Không đọc được bản đồ trên máy chủ trung tâm — thử lại.'
+    loiTt.value = e instanceof LoiApi ? e.loi : chu('bdo.khong_doc_ban_do')
     tq.value = null
     return
   }
@@ -487,14 +488,13 @@ function onDaLuu(ma: string, p: ThuocTinh) {
 // mục đó đưa .dgn lên máy chủ và xếp đọc ở máy thợ)
 const MUC_QUAN_TRI = '/quan_tri/bo_ban_do'
 const coQuanTri = computed(() => !!trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri'))
-const cauNho = computed(() => (coQuanTri.value ? 'Làm ở trang Quản trị, mục Bộ bản đồ.'
-  : 'Nhờ quản trị viên đọc bản đồ của địa bàn — đọc xong trang tự hiện tờ.'))
+const cauNho = computed(() => chu(coQuanTri.value ? 'bdo.cau_nho_qt' : 'bdo.cau_nho_qtv'))
 const chuaCo = computed(() => {
   const t = tq.value
   if (!t || coTab.value) return null
-  if (t.phang) return { tieu_de: 'Dữ liệu bản đồ chưa chia bộ', mo_ta: `Còn ${t.phang.so_to} tờ chưa chia bộ — cần chuyển vào bộ "${t.phang.ten_bo}" trước khi xem. ${cauNho.value}` }
-  if (!dsBo.value.length) return { tieu_de: 'Chưa có bộ bản đồ nào', mo_ta: `Địa bàn chưa có bộ bản đồ và file .dgn. ${cauNho.value}` }
-  return { tieu_de: t.che_do === 'trung_tam' ? 'Chưa có tờ nào trên máy chủ trung tâm' : 'Chưa có tờ nào được đọc', mo_ta: `Các bộ bản đồ chưa có tờ đã đọc từ file .dgn. ${cauNho.value}` }
+  if (t.phang) return { tieu_de: chu('bdo.chua_chia_bo'), mo_ta: chu('bdo.con_to_chua_chia', { n: t.phang.so_to, ten: t.phang.ten_bo, cau: cauNho.value }) }
+  if (!dsBo.value.length) return { tieu_de: chu('bdo.chua_co_bo'), mo_ta: chu('bdo.chua_co_bo_mo', { cau: cauNho.value }) }
+  return { tieu_de: chu(t.che_do === 'trung_tam' ? 'bdo.chua_co_to_tt' : 'bdo.chua_co_to_doc'), mo_ta: chu('bdo.chua_co_to_mo', { cau: cauNho.value }) }
 })
 </script>
 
@@ -505,39 +505,39 @@ const chuaCo = computed(() => {
     <template v-else-if="tq">
       <!-- bố cục phẳng cũ / chưa có bộ / chưa có tờ: khung trống + lối sang mục Bộ bản đồ của trang Quản trị (không có trang đó: chỉ câu nhờ) -->
       <template v-if="chuaCo">
-        <HopThongBao v-if="tq.dang_doc" muc="info" cau="Đang đọc bản đồ — đọc xong trang tự hiện tờ." />
+        <HopThongBao v-if="tq.dang_doc" muc="info" :cau="chu('bdo.dang_doc_xong_hien')" />
         <UEmpty :icon="bieuTuong('map')" :title="chuaCo.tieu_de" :description="chuaCo.mo_ta" variant="naked">
           <template v-if="coQuanTri" #actions>
-            <UButton label="Mở Quản trị › Bộ bản đồ" color="neutral" variant="outline" size="sm" :to="MUC_QUAN_TRI" />
+            <UButton :label="chu('bdo.mo_qt_bo')" color="neutral" variant="outline" size="sm" :to="MUC_QUAN_TRI" />
           </template>
         </UEmpty>
       </template>
       <template v-else>
         <div class="flex flex-col gap-3">
-          <HopThongBao v-if="tq.dang_doc" muc="info" :cau="`Đang đọc bản đồ${coQuanTri ? ' — tiến độ và nút dừng ở trang Quản trị, mục **Bộ bản đồ**' : ''}.`" />
+          <HopThongBao v-if="tq.dang_doc" muc="info" :cau="chu(coQuanTri ? 'bdo.dang_doc_qt' : 'bdo.dang_doc')" />
           <div class="grid grid-cols-1 gap-3 lg:grid-cols-10">
             <div class="relative flex min-w-0 flex-col gap-3 lg:col-span-7">
               <HopThongBao v-for="(l, i) in loiTo" :key="i" muc="error" :cau="l" />
               <HopThongBao v-for="(l, i) in canhBaoTo" :key="`cb${i}`" muc="warning" :cau="l" />
               <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
-              <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" :dang-nap="dangTo ? `Đang đọc tờ ${to}…` : ''" :tat-ca-to="toTatCa"
+              <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" :dang-nap="dangTo ? chu('bdo.dang_doc_to', { to }) : ''" :tat-ca-to="toTatCa"
                        :tim-chu="timChu" :ten-dia-ban="tenDiaBan" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" @mo-thua="moThua" />
             </div>
             <div class="bdk-cot-phai flex min-w-0 flex-col gap-3 lg:col-span-3 lg:max-h-[var(--gtdd-cot-phai-ban-do-cao-toi-da)] lg:overflow-y-auto lg:pr-1">
               <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
-                       title="Ẩn bảng thửa (P) — bấm thửa hoặc nút bảng trên bản đồ để hiện lại" aria-label="Ẩn bảng thửa (P)" @click="ban?.datCot(false)" />
+                       :title="chu('bdo.an_bang_goi_y')" :aria-label="chu('bdo.an_bang')" @click="ban?.datCot(false)" />
               <div class="grid items-end gap-3" :class="phuList.length ? 'grid-cols-5' : 'grid-cols-1'">
-                <UFormField v-if="haiCap" label="Cách xem" :class="phuList.length ? 'col-span-5' : ''">
+                <UFormField v-if="haiCap" :label="chu('bdo.cach_xem')" :class="phuList.length ? 'col-span-5' : ''">
                   <USelect v-model="cach" :items="LC_CACH" class="w-full" />
                 </UFormField>
-                <UFormField label="Tờ bản đồ" :class="phuList.length ? 'col-span-3' : ''">
+                <UFormField :label="chu('bdo.to_ban_do')" :class="phuList.length ? 'col-span-3' : ''">
                   <USelect v-model="to" :items="lcTo" class="w-full" />
                 </UFormField>
-                <UFormField v-if="phuList.length" label="So với bộ" class="col-span-2">
+                <UFormField v-if="phuList.length" :label="chu('bdo.so_voi_bo')" class="col-span-2">
                   <USelect v-model="chonPhu" :items="lcPhu" class="w-full" />
                 </UFormField>
-                <p v-else-if="!laHaiCap" class="text-sm text-[var(--gtdd-chu-phu)]">Bộ chính: <b>{{ tenBo(chinh) }}</b> · chưa có bộ thứ hai</p>
-                <UFormField label="Phạm vi" :help="moTaTatCa" :class="phuList.length ? 'col-span-5' : ''">
+                <p v-else-if="!laHaiCap" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('bdo.bo_chinh') }}<b>{{ tenBo(chinh) }}</b>{{ chu('bdo.chua_bo_hai') }}</p>
+                <UFormField :label="chu('bdo.pham_vi')" :help="moTaTatCa" :class="phuList.length ? 'col-span-5' : ''">
                   <USelect :model-value="phamVi" :items="lcPhamVi" class="w-full" @update:model-value="doiPhamVi" />
                 </UFormField>
               </div>
@@ -546,14 +546,14 @@ const chuaCo = computed(() => {
                 <TheThua :p="chon" :phu-rieng="phuRieng" :bo="duLieu?.bo ?? null" :co-bo-phu="!!duLieu?.bo.phu" :cach="cachGui"
                          :xu-dong="chon ? xuDongCuaThua(chon, duLieu?.xu_dong ?? []) : ''" :chi-xem="!quyChuDuoc" :dich="nguon.dichQuyChu" :co-lich-su="true" @da-luu="onDaLuu"
                          @lich-su="xemLichSu" />
-                <LichSu v-if="lichSuThua" v-model:open="moLichSu" :tieu-de="`Lịch sử quy chủ — thửa ${lichSuThua.ma}`" :pham-vi="lichSuThua.phamVi" />
+                <LichSu v-if="lichSuThua" v-model:open="moLichSu" :tieu-de="chu('bdo.lich_su_quy_chu', { ma: lichSuThua.ma })" :pham-vi="lichSuThua.phamVi" />
               </div>
             </div>
           </div>
         </div>
       </template>
     </template>
-    <KhungCho v-else kieu="chia" cau="Đang đọc bản đồ trên máy chủ trung tâm…" />
+    <KhungCho v-else kieu="chia" :cau="chu('bdo.dang_doc_tt')" />
   </div>
 </template>
 

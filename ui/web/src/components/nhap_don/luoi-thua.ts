@@ -10,25 +10,26 @@ import {
   laKhoiDan, laNhieuO, moRongVung, tachDan, TRUONG_COT, type ViTriO, type VungO,
 } from './bo-cuc'
 import { COT_SAP, type CotSap, SO_DONG_THEM_MAX, soDongThem, type taoDon } from './don'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 type Don = ReturnType<typeof taoDon>
 
-const KEO_COT = ' — kéo tiêu đề để đổi vị trí cột'
-export const NUT_COT_MAC_DINH = 'Đưa các cột về thứ tự ban đầu'
+const KEO_COT: KhoaChu = 'nd.keo_cot'
+export const NUT_COT_MAC_DINH: KhoaChu = 'nd.cot_ve_ban_dau'
 // Hướng dẫn (8) của mẫu đơn PL01: "đến ngày …/…/…", "Lâu dài" hoặc "-/-" — gõ ngày thì đơn in "đến ngày …"
-export const GOI_Y_THOI_HAN = 'Thời hạn đề nghị: Lâu dài, 50 năm, -/- (không xác định được), hoặc gõ ngày hết hạn 31/12/2073 — đơn in «đến ngày 31/12/2073»'
-const CAU_PHAN_LOAI = 'Có trong danh sách phân loại Bước 1? ✓ có (tự điền Diện tích, Mục đích từ danh sách — sửa tay được), ✗ không — thửa còn phải xử lý'
-const CAU_CHUA_BUOC1 = 'Địa bàn chưa có kết quả Bước 1 (danh sách phân loại) — không kiểm được thửa có trong danh sách hay không.'
-export const GOI_Y_SAP = 'Bấm để sắp theo cột này (bấm lại: giảm dần) — Lưu tự sắp theo Tờ rồi Thửa'
-export const NAM_O = 'Kéo xuống (hoặc lên) để chép ô này sang các dòng khác; Ctrl + D chép ô phía trên'
-export const NAM_DONG = 'Kéo xuống (hoặc lên) để chép cả dòng này sang các dòng khác'
-export const GOI_Y_VUNG = 'Kéo chuột qua nhiều ô (hoặc Shift + bấm, Shift + mũi tên) để bôi đen, gõ hay chọn giá trị là điền cả vùng'
+export const GOI_Y_THOI_HAN: KhoaChu = 'nd.goi_y_thoi_han'
+const CAU_PHAN_LOAI: KhoaChu = 'nd.cau_phan_loai'
+const CAU_CHUA_BUOC1: KhoaChu = 'nd.cau_chua_buoc1'
+export const GOI_Y_SAP: KhoaChu = 'nd.goi_y_sap'
+export const NAM_O: KhoaChu = 'nd.nam_o'
+export const NAM_DONG: KhoaChu = 'nd.nam_dong'
+export const GOI_Y_VUNG: KhoaChu = 'nd.goi_y_vung'
 // menu chuột phải ở ô STT của một dòng (12/11/2026 — như Excel; thay nút × cuối dòng: bấm trúng là mất cả dòng, không hỏi)
-export const MUC_CHEN_DONG = 'Chèn dòng phía trên'
-export const MUC_XOA_DONG = 'Xóa dòng'
-export const GOI_Y_STT = 'Bấm chuột phải để chèn / xóa dòng'
+export const MUC_CHEN_DONG: KhoaChu = 'nd.muc_chen_dong'
+export const MUC_XOA_DONG: KhoaChu = 'nd.muc_xoa_dong'
+export const GOI_Y_STT: KhoaChu = 'nd.goi_y_stt'
 // nút ＋ Thêm dòng + ô số dòng cạnh nút (mặc định 1): thêm ngần ấy dòng một lần; số ngoài 1–SO_DONG_THEM_MAX được kẹp lại và hiện lại
-export const NHAN_SO_THEM = `Số dòng thêm mỗi lần bấm ＋ Thêm dòng (1–${SO_DONG_THEM_MAX})`
+export const NHAN_SO_THEM: KhoaChu = 'nd.nhan_so_them'
 /** Ctrl / ⌘ + V khối ô: lưới tối đa ngần này dòng. */
 export const SO_DONG_DAN_MAX = 1000
 
@@ -38,20 +39,20 @@ export function useLuoiThua(d: Pick<Don, 'f' | 'md' | 'phanLoai' | 'themDong' | 
   const { f, md, phanLoai, themDong, chenDong, xoaDong, dienDiaChiDong, sapBang } = d
 
   // ---- cột theo thứ tự đã nhớ, kéo tiêu đề để đổi chỗ (bo-cuc.ts); độ rộng theo % để lưới co theo khung
-  const goiYLoai = computed(() => 'Mã loại đất: ' + (md.value?.loai_dat.nnN ?? []).map(([m, t]) => `${m} (${t})`).join(', '))
+  const goiYLoai = computed(() => chu('nd.ma_loai_dat') + (md.value?.loai_dat.nnN ?? []).map(([m, t]) => `${m} (${t})`).join(', '))
   const cotThua = computed(() => {
     const dn: Record<KhoaCotThua, { nhan: string; goi_y: string; rong: string }> = {
-      thua: { nhan: 'Thửa', goi_y: 'Thửa đất số', rong: 'var(--gtdd-khoang-9-phan-tram)' },
-      to: { nhan: 'Tờ', goi_y: `Tờ bản đồ số (tờ hiện hành, cấp 2)\n${md.value?.goi_y_to ?? ''}`, rong: 'var(--gtdd-khoang-7-5-phan-tram)' },
+      thua: { nhan: chu('nd.cot_thua'), goi_y: chu('nd.cot_thua_goi_y'), rong: 'var(--gtdd-khoang-9-phan-tram)' },
+      to: { nhan: chu('nd.cot_to'), goi_y: `${chu('nd.cot_to_goi_y')}\n${md.value?.goi_y_to ?? ''}`, rong: 'var(--gtdd-khoang-7-5-phan-tram)' },
       // 27/11/2026 (người dùng: bỏ chữ xám dưới lưới): ý nghĩa cột PL và câu địa bàn chưa có Bước 1 chỉ còn ở tooltip tiêu đề cột này
-      pl: { nhan: 'PL', goi_y: phanLoai.co_buoc1 ? CAU_PHAN_LOAI : `${CAU_PHAN_LOAI}\n${phanLoai.loi || CAU_CHUA_BUOC1}`, rong: '26px' },
-      dia_chi: { nhan: 'Địa chỉ', goi_y: 'Địa chỉ thửa đất (chọn thôn)', rong: 'var(--gtdd-khoang-17-phan-tram)' },
-      dien_tich: { nhan: 'DT (m²)', goi_y: 'Diện tích (m²)', rong: 'var(--gtdd-khoang-11-5-phan-tram)' },
-      loai_dat: { nhan: 'Mục đích', goi_y: goiYLoai.value, rong: 'var(--gtdd-khoang-13-phan-tram)' },
-      thoi_han: { nhan: 'Thời hạn', goi_y: GOI_Y_THOI_HAN, rong: 'var(--gtdd-khoang-13-phan-tram)' },
-      nguon_goc: { nhan: 'Nguồn gốc', goi_y: 'Nguồn gốc sử dụng', rong: '' },                    // phần còn lại
+      pl: { nhan: 'PL', goi_y: phanLoai.co_buoc1 ? chu(CAU_PHAN_LOAI) : `${chu(CAU_PHAN_LOAI)}\n${phanLoai.loi || chu(CAU_CHUA_BUOC1)}`, rong: '26px' },
+      dia_chi: { nhan: chu('nd.cot_dia_chi'), goi_y: chu('nd.cot_dia_chi_goi_y'), rong: 'var(--gtdd-khoang-17-phan-tram)' },
+      dien_tich: { nhan: 'DT (m²)', goi_y: chu('nd.cot_dien_tich_goi_y'), rong: 'var(--gtdd-khoang-11-5-phan-tram)' },
+      loai_dat: { nhan: chu('nd.cot_muc_dich'), goi_y: goiYLoai.value, rong: 'var(--gtdd-khoang-13-phan-tram)' },
+      thoi_han: { nhan: chu('nd.cot_thoi_han'), goi_y: chu(GOI_Y_THOI_HAN), rong: 'var(--gtdd-khoang-13-phan-tram)' },
+      nguon_goc: { nhan: chu('nd.cot_nguon_goc'), goi_y: chu('nd.cot_nguon_goc_goi_y'), rong: '' },                    // phần còn lại
     }
-    return thuTuCot.value.map(k => ({ khoa: k, ...dn[k], goi_y: dn[k].goi_y + KEO_COT }))
+    return thuTuCot.value.map(k => ({ khoa: k, ...dn[k], goi_y: dn[k].goi_y + chu(KEO_COT) }))
   })
   const thuTuCot = ref<KhoaCotThua[]>(docCotThua())
   const keoCot = ref<KhoaCotThua | null>(null)
@@ -182,7 +183,7 @@ export function useLuoiThua(d: Pick<Don, 'f' | 'md' | 'phanLoai' | 'themDong' | 
     while (f.bang.length < can) themDong(Math.min(SO_DONG_THEM_MAX, can - f.bang.length))
     const ghi = danKhoi(f.bang, i, cot, khoi.slice(0, can - i), thuTuCot.value)
     for (const j of ghi) dienDiaChiDong(f.bang[j]!)                                // như khi tự gõ Thửa / Tờ
-    if (i + khoi.length > can) thongBao(`Chỉ dán ${can - i} dòng đầu — lưới tối đa ${SO_DONG_DAN_MAX} dòng.`, 'warning')
+    if (i + khoi.length > can) thongBao(chu('nd.chi_dan', { so: can - i, max: SO_DONG_DAN_MAX }), 'warning')
   }
 
   // ---- bôi đen khối ô để sửa nhiều dòng (27/11/2026, người dùng: "cho phép bôi đen để edit nhiều dòng" — bo-cuc.ts: VungO, ghiVung,
@@ -304,8 +305,8 @@ export function useLuoiThua(d: Pick<Don, 'f' | 'md' | 'phanLoai' | 'themDong' | 
   }
 
   const mucDong = (i: number) => [
-    { label: MUC_CHEN_DONG, icon: bieuTuong('add'), onSelect: () => { vung.value = null; chenDong(i) } },
-    { label: MUC_XOA_DONG, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { vung.value = null; xoaDong(i) } },
+    { label: chu(MUC_CHEN_DONG), icon: bieuTuong('add'), onSelect: () => { vung.value = null; chenDong(i) } },
+    { label: chu(MUC_XOA_DONG), icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { vung.value = null; xoaDong(i) } },
   ]
   const soThem = ref('1')
   function themNDong() {
