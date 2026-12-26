@@ -1161,7 +1161,7 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
       'khoang-9': 8, 'khoang-11': 1, 'khoang-40': 12,
       'khoang-116': 1, 'khoang-am-2': 3,
       'do-mo-30': 4, 'do-mo-40': 1, 'do-mo-45': 1,
-      'do-mo-50': 2, 'do-mo-60': 2, 'do-mo-75': 2,
+      'do-mo-50': 3, 'do-mo-60': 2, 'do-mo-75': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
@@ -1820,7 +1820,7 @@ describe('flex none/co + độ mờ biên theo token (#1049 đợt 35)', () => {
     expect(sach).not.toMatch(/opacity:\s*[01];/)
     const choDung: Record<string, number> = {
       'khong-gian': 13, 'gian-56': 1, 'khong-co': 1,
-      'do-mo-0': 2, 'do-mo-100': 2,
+      'do-mo-0': 3, 'do-mo-100': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
@@ -3712,5 +3712,68 @@ describe('token trang đo bảng + bề mặt tĩnh còn lại (#1049 đợt 66)
     expect(mainCss).toContain('--gtdd-trang: #fff;')
     const favicon = doc('public', 'favicon.svg')
     expect(favicon.match(/#[0-9a-f]+/gi)).toEqual(['#0d0d0d', '#fff'])
+  })
+})
+
+// Giá trị thân @keyframes còn lại (#1049 đợt 67): spin/pulse/ping/bounce
+// là bề mặt literal cuối trong main.css ngoài khai báo token — góc quay,
+// độ mờ, tỉ lệ phóng, độ nảy dọc và đường cong nảy xuống qua token đúng
+// mặc định Tailwind 4; độ mờ 50/0 + ease-out dùng chung token cũ. Mốc phần
+// trăm của selector giữ literal vì selector @keyframes không nhận var().
+describe('giá trị thân @keyframes qua token (#1049 đợt 67)', () => {
+  it('token keyframes khai đúng mặc định cũ, mỗi token một lần', () => {
+    for (const [token, giaTri] of Object.entries({
+      '--gtdd-xoay-360': '360deg',
+      '--gtdd-phong-loang-2': '2',
+      '--gtdd-nay-doc': '-25%',
+      '--gtdd-nay-xuong': 'cubic-bezier(0.8, 0, 1, 1)',
+    })) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+    }
+    expect(mainCss).toContain('to { transform: rotate(var(--gtdd-xoay-360)); }')
+    expect(mainCss).toContain('50% { opacity: var(--gtdd-do-mo-50); }')
+    expect(mainCss).toContain(
+      '75%, 100% { transform: scale(var(--gtdd-phong-loang-2)); opacity: var(--gtdd-do-mo-0); }')
+    expect(mainCss).toContain('transform: translateY(var(--gtdd-nay-doc));')
+    expect(mainCss).toContain('animation-timing-function: var(--gtdd-nay-xuong);')
+    expect(mainCss).toContain('animation-timing-function: var(--gtdd-di-ra);')
+  })
+
+  it('mọi @keyframes trong src không còn literal số trong khai báo', () => {
+    const khoiKeyframes = (ma: string) => {
+      const khoi: string[] = []
+      for (const khop of ma.matchAll(/@keyframes\s+[\w-]+\s*\{/g)) {
+        let sau = 1
+        let i = khop.index + khop[0].length
+        while (i < ma.length && sau > 0) {
+          if (ma[i] === '{') sau++
+          else if (ma[i] === '}') sau--
+          i++
+        }
+        khoi.push(ma.slice(khop.index, i))
+      }
+      return khoi
+    }
+    let soKhoi = 0
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(css|vue)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+          for (const khoi of khoiKeyframes(ma)) {
+            soKhoi++
+            for (const khai of khoi.matchAll(/([a-z-]+)\s*:\s*([^;{}]+);/g)) {
+              const giaTri = khai[2]!.replace(/var\(--[\w-]+\)/g, '')
+              expect(giaTri, `${duong}: ${khai[0]}`).not.toMatch(/\d/)
+            }
+          }
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+    // spin/pulse/ping/bounce ở main.css + gtdd-cau-den ở huong_dan.vue.
+    expect(soKhoi).toBe(5)
   })
 })
