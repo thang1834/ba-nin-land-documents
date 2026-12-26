@@ -82,7 +82,7 @@ const tao = useHanhDong(async () => {
         <UFormField :label="chu('tdb.tinh')">
           <USelect v-model="tinhMa" :items="lcTinh" :placeholder="chu('tdb.chon_tinh')" :disabled="!dsTinh.length" class="w-full" />
         </UFormField>
-        <UFormField :label="chu('tdb.xa')"><UInput v-model="phuong" placeholder="Việt Yên" class="w-full" /></UFormField>
+        <UFormField :label="chu('tdb.xa')"><UInput v-model="phuong" :placeholder="chu('tdb.vi_du_xa')" class="w-full" /></UFormField>
         <UFormField :label="chu('tdb.ma_dvhc')">
           <UInput v-model="maXa" :maxlength="5" :placeholder="chu('tdb.ma_dvhc_ph')" class="w-full" />
         </UFormField>
