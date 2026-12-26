@@ -355,10 +355,7 @@ export const luuDaLam = (diaBanId: number, tep: string, sheet: string) =>
   trungTam.put<DaLamDaLuu>(`/api/v1/dia-ban/${diaBanId}/da-lam`, { tep, sheet: sheet.trim() })
 /** Câu của hộp xác nhận trước khi lưu danh sách đã làm của địa bàn (`dangCo` = tên danh sách đang có trên máy chủ, '' khi chưa có). */
 export function cauLuuDaLam(tenFile: string, dangCo: string): string {
-  return `Lưu ${tenFile} làm danh sách đã làm của địa bàn trên máy chủ`
-    + (dangCo ? ` — thay danh sách đang có (${dangCo}).` : '.')
-    + ' Danh sách dùng chung cho mọi người: Bước 1 bỏ thửa có trong danh sách, Bước 4 không OCR và Bước 5 không xuất hồ sơ có mã trong'
-    + ' danh sách, trang Rà soát OCR báo hồ sơ đã làm.'
+  return chu('b1tt.luu_da_lam_xac_nhan', { ten: tenFile, thay: dangCo ? chu('b1tt.luu_da_lam_thay', { dang_co: dangCo }) : '' })
 }
 /** File sắp tải lên trùng tên (so NFC) với file đã có trong dau_vao/excel/ của máy chủ → tên các file sẽ bị thay. */
 export function excelTrungTen(chon: { name: string }[], daCo: TepCay[]): string[] {
