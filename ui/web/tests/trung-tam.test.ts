@@ -95,7 +95,7 @@ describe('nguồn Rà soát trên máy chủ trung tâm', () => {
     const nguon = taoNguonTrungTam(() => 3)
     const ds = await nguon.dsPhien()
     expect(goi[0]!.url).toBe('https://may-chu.example/api/v1/dia-ban/3/phien-ocr')
-    expect(ds).toEqual({ che_do: CHE_DO_TRUNG_TAM, cau: CAU_CHUA_CO_PHIEN, chi_ra_soat: false, huong_dan: '',
+    expect(ds).toEqual({ che_do: CHE_DO_TRUNG_TAM, cau: chu(CAU_CHUA_CO_PHIEN), chi_ra_soat: false, huong_dan: '',
       phien: [{ ma: 'ocr_a', xong: true, bang: ['ra_soat.xlsx', 'ra_soat_2.xlsx'] }, { ma: 'ocr_cu', xong: true, bang: [] }] })
     const b = await nguon.bang('ocr_a', 'ra_soat.xlsx')
     expect(goi[1]!.url).toBe('https://may-chu.example/api/v1/phien-ocr/5/ra-soat?bang=ra_soat.xlsx')

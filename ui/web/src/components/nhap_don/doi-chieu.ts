@@ -1,5 +1,6 @@
 // Bảng "Đối chiếu chủ" của trang Nhập đơn (14/11/2026): kiểu dữ liệu GET /api/nhap-don/doi-chieu-chu và logic thuần của hộp
 // DoiChieuChu.vue — dòng chọn được Dùng tên trên đơn (mỗi thửa một tên), các dòng áp một lần được (mọi thửa chỉ có một đơn).
+import { chu } from '../../ngon-ngu'
 
 export type KieuLech = 'khac_cach_viet' | 'chua_nhau' | 'khac_nguoi' | 'nhieu_don'
 
@@ -35,5 +36,5 @@ export function nhanNgay(iso: string): string {
 
 /** Câu toast sau khi lưu đơn có thửa lệch tên (trước 14/11/2026 im lặng). */
 export function cauLechChu(n: number): string {
-  return n ? `${n} thửa khác tên với danh sách phân loại — xem bảng Đối chiếu chủ (nút ở cột Theo ngày)` : ''
+  return n ? chu('nd.lech_chu', { n }) : ''
 }
