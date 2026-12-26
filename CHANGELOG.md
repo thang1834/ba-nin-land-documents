@@ -18,6 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 30 (#1049, 26/12/2026): phông/kích thước
+  canvas nhãn bản đồ và đo chữ cột lưới thành hằng số
+  JS đúng giá trị cũ (canvas không đọc `var()` CSS);
+  breakpoint `@media`/`@container` giữ literal vì điều
+  kiện CSS không nhận `var()`. Không đổi hình/API.
 - Tên tiếng Anh đợt 128 (#1045, 26/12/2026):
   định danh nội bộ
   `trung_tam/tiep_nhan_hoan_tac.py` sang tiếng

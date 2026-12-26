@@ -1563,3 +1563,38 @@ describe('literal mm in ấn theo token (#1049 đợt 29)', () => {
     }
   })
 })
+
+// Lát tiếp #1049 đợt 30 (26/12/2026): canvas/đo chữ JS không đọc var() CSS —
+// phông/kích thước nhãn bản đồ và đo cột lưới thành hằng số JS đúng giá trị cũ.
+// Breakpoint @media/@container giữ literal: điều kiện CSS không nhận var().
+describe('token canvas/đo chữ JS (#1049 đợt 30)', () => {
+  const banDo = doc('src', 'components', 'chung', 'ban-do', 'ban-do-leaflet.ts')
+  const cotLuoi = doc('src', 'components', 'ra_soat_ocr', 'cot-luoi.ts')
+
+  it('hằng số canvas bản đồ khai đúng giá trị cũ và được dùng', () => {
+    for (const khai of [
+      "const PHONG_SO_THUA = 'bold 11px sans-serif'",
+      "const PHONG_TEN_CHU = '10px sans-serif'",
+      'const PHONG_NHAN_TO = \'600 11px "Segoe UI", sans-serif\'',
+      "const PHONG_XU_DONG = 'italic 600 12px sans-serif'",
+      'const DO_VIEN_NHAN = 3', 'const LE_NHAN_TO = 7',
+      'const CAO_NHAN = 18', 'const BO_GOC_NHAN_TO = 8',
+      'const CO_CHU_XU_DONG = 12',
+    ]) expect(banDo).toContain(khai)
+    expect(banDo).not.toMatch(/ctx\.font = '/)
+    expect(banDo).not.toContain('ctx.lineWidth = 3')
+    expect(banDo).toContain('ctx.font = PHONG_SO_THUA')
+    expect(banDo).toContain('ctx.measureText(chu).width / 2 + LE_NHAN_TO')
+  })
+
+  it('hằng số đo chữ/cột lưới khai đúng giá trị cũ và được dùng', () => {
+    for (const khai of [
+      'const PHONG_DO_CHU = \'13px system-ui, "Segoe UI", sans-serif\'',
+      'const RONG_KY_TU_DU_PHONG = 7.5',
+      'const RONG_COT_TOI_THIEU = 40', 'const RONG_COT_TOI_DA = 800',
+      'const RONG_TEN_DOC_MAC_DINH = 150', 'const RONG_DONG_DOC_MAC_DINH = 180',
+    ]) expect(cotLuoi).toContain(khai)
+    expect(cotLuoi).not.toContain("doChu.font = '")
+    expect(cotLuoi).toContain('doChu.font = PHONG_DO_CHU')
+  })
+})
