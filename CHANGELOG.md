@@ -18,6 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 68 (#1046, 27/12/2026): gợi ý dài của sáu ô
+  số trang Tiến độ + câu địa bàn chưa có kết quả bước
+  nào sang theo ngôn ngữ (11 khóa vi/en mới; câu kèm số
+  tách số giữ nguyên cách ghi máy chủ). Tiếng Việt
+  nguyên văn, gợi ý/câu lạ hiện nguyên văn. #1046 giữ mở.
 - I18n đợt 67 (#1046, 27/12/2026): nhãn máy chủ của sáu ô
   số + thanh trang Tiến độ sang theo ngôn ngữ — nhãn ô
   (Thửa Bước 1/Hồ sơ quét/Đã OCR/Dòng đã kiểm/Báo cáo
