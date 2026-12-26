@@ -11,7 +11,7 @@ import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
-import { nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
+import { nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
@@ -368,6 +368,26 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(en[5]!.c3).toContain('Mỏ Thổ, Đức Liễn — no parcels in the classification list')
     expect(en[6]).toEqual({ c1: 'No notes', c2: '', c3: 'lưu ý mới' })
     expect(nhanDongBangPhu(khac).map(d => d.c1)).toEqual(['(whole locality)', '(not declared)', 'Bích Động'])
+  })
+
+
+  it('tên cột Rà soát OCR máy chủ trả theo ngôn ngữ (#1046 đợt 74)', () => {
+    const ten = ['Số phát hành GCN', 'Ngày cấp GCN', 'Số vào sổ GCN', 'Họ và tên', 'Số định danh / CCCD', 'Ngày sinh', 'Giới tính',
+      'Địa chỉ thường trú', 'Pháp nhân trên GCN', 'Vai trò pháp nhân', 'Tên người SD hiện tại', 'CCCD người SD hiện tại',
+      'Địa chỉ người SD hiện tại (2 cấp)', 'Lý do thay đổi', 'Số tờ ghi trên GCN', 'Số thửa ghi trên GCN', 'Số tờ BĐĐC',
+      'Số thửa BĐĐC', 'Địa chỉ thửa đất', 'Loại đất 1', 'Diện tích 1', 'Nguồn gốc 1', 'Loại đất 2', 'Diện tích 2',
+      'Nguồn gốc 2', 'Loại đất 3', 'Diện tích 3', 'Nguồn gốc 3', 'Phân loại thửa đất', 'Số CMND trên GCN']
+    expect(ten.map(nhanTenCotRs)).toEqual(ten)
+    expect(nhanTenCotRs('Cột mới')).toBe('Cột mới')
+    datNgonNgu('en')
+    expect(ten.map(nhanTenCotRs)).toEqual(['Certificate serial number', 'Certificate issue date', 'Certificate registry number',
+      'Full name', 'ID / citizen ID number', 'Date of birth', 'Gender', 'Permanent address', 'Legal entity on certificate',
+      'Legal entity role', 'Current land user name', 'Current land user citizen ID', 'Current land user address (2 tiers)',
+      'Reason for change', 'Map sheet number on certificate', 'Parcel number on certificate', 'Cadastral map sheet number',
+      'Cadastral parcel number', 'Parcel address', 'Land type 1', 'Area 1', 'Origin 1', 'Land type 2', 'Area 2', 'Origin 2',
+      'Land type 3', 'Area 3', 'Origin 3', 'Parcel classification', 'Old ID number on certificate'])
+    expect(['Họ tên', 'Địa chỉ thửa', 'Mã', 'Tờ', 'Thửa', 'Cột mới'].map(nhanTenCotRs))
+      .toEqual(['Full name', 'Parcel address', 'Certificate serial number', 'Map sheet number on certificate', 'Parcel number on certificate', 'Cột mới'])
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
