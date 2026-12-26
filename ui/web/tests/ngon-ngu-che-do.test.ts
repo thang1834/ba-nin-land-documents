@@ -14,7 +14,7 @@ import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
-import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
+import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
 const banDoCss = readFileSync(join(process.cwd(), 'src/components/chung/ban-do/ban-do.css'), 'utf8')
@@ -253,6 +253,39 @@ describe('i18n vi/en (#1046)', () => {
     expect(nhanDonVi('đơn vị mới')).toBe('đơn vị mới')
     expect(nhanCauMotMoc('câu mới')).toBe('câu mới')
     expect(nhanChuThichKy('chú thích mới')).toBe('chú thích mới')
+  })
+
+  it('giá trị dòng bốn bảng Tiến độ theo ngôn ngữ (#1046 đợt 70)', () => {
+    const phanLoai = [{ nhom: 'Đất ở', so_thua: 3 }, { nhom: 'Tổng', so_thua: 9 }]
+    const theoTo = [{ thon: 'Mỏ Thổ', so_thua: 3 }, { thon: '(chưa gán thôn)', so_thua: 1 }]
+    const thon = [{ thon: 'Mỏ Thổ', don: '12 hồ sơ, 3 dòng chưa kiểm', bao_cao_gan_nhat: '27/12/2026 08:00 · chưa đạt',
+      viec: 'Rà soát 4 dòng Chưa kiểm ở trang Rà soát OCR. Chưa xuất báo cáo — Bước 5 ở trang Chạy bước OCR.' }]
+    const diaBan = [{ ten: 'Việt Yên', thua_buoc1: '28.631 — 19.004 có chủ / 9.627 cần quy chủ', da_thu_gcn: 'chưa có sổ',
+      ngoai_phan_loai: '5 thửa, 2 đã thu GCN', cap_nhat: 'chưa có dữ liệu' }]
+    expect(nhanDongPhanLoai(phanLoai)).toEqual(phanLoai)
+    expect(nhanDongTheoTo(theoTo)).toEqual(theoTo)
+    expect(nhanDongThon(thon)).toEqual(thon)
+    expect(nhanDongDiaBan(diaBan)).toEqual(diaBan)
+    datNgonNgu('en')
+    expect(nhanDongPhanLoai(phanLoai).map(d => d.nhom)).toEqual(['Residential land', 'Total'])
+    expect(nhanDongTheoTo(theoTo).map(d => d.thon)).toEqual(['Mỏ Thổ', '(no village assigned)'])
+    const thonEn = nhanDongThon(thon)[0]!
+    expect(thonEn.don).toBe('12 records, 3 unchecked rows')
+    expect(thonEn.bao_cao_gan_nhat).toBe('27/12/2026 08:00 · not passed')
+    expect(thonEn.viec).toContain('Review 4 Unchecked rows')
+    expect(thonEn.viec).toContain('No report exported yet')
+    expect(nhanDongThon([{ viec: 'Bước 4 chưa xong — chờ chạy xong hoặc chạy lại ở trang Chạy bước OCR.' }])[0]!.viec).toContain('Step 4 is not finished')
+    expect(nhanDongThon([{ viec: 'Còn 7 hồ sơ đã kiểm chờ bàn giao — xuất Bước 5 (Phạm vi: chỉ hồ sơ chưa bàn giao), mang đi rồi bấm Đánh dấu đã bàn giao ở bảng Báo cáo đã xuất.' }])[0]!.viec).toContain('7 checked records still await handover')
+    expect(nhanDongThon([{ viec: 'Đã bàn giao hết 9 hồ sơ đã kiểm.' }])[0]!.viec).toContain('All 9 checked records')
+    expect(nhanDongThon([{ bao_cao_gan_nhat: '27/12/2026 08:00 · đạt' }])[0]!.bao_cao_gan_nhat).toBe('27/12/2026 08:00 · passed')
+    const diaBanEn = nhanDongDiaBan(diaBan)[0]!
+    expect(diaBanEn.thua_buoc1).toBe('28.631 — 19.004 with an owner / 9.627 needing ownership')
+    expect(diaBanEn.da_thu_gcn).toBe('no register yet')
+    expect(diaBanEn.ngoai_phan_loai).toBe('5 parcels, 2 certificates collected')
+    expect(diaBanEn.cap_nhat).toBe('no data yet')
+    expect(nhanDongPhanLoai([{ nhom: 'Nhóm mới' }])[0]!.nhom).toBe('Nhóm mới')
+    expect(nhanDongThon([{ don: 'đơn mới', viec: 'việc mới.' }])[0]).toEqual({ don: 'đơn mới', viec: 'việc mới.' })
+    expect(nhanDongDiaBan([{ thua_buoc1: 'chuỗi mới', cap_nhat: '27/12/2026 08:00' }])[0]).toEqual({ thua_buoc1: 'chuỗi mới', cap_nhat: '27/12/2026 08:00' })
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
