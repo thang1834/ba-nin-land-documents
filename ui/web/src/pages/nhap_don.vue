@@ -52,7 +52,8 @@ import {
 } from '../components/nhap_don/luoi-thua'
 import { NUT_DONG_PDF, useXemPdf } from '../components/nhap_don/xem-pdf'
 import { enterSangO } from '../components/nhap_don/phim-nhap'
-import { cauDaChup, CAU_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
+import { chu } from '../ngon-ngu'
+import { cauDaChup, KHOA_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
 import { useTripodTt } from '../components/tiep_nhan/dung-tripod'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
@@ -479,7 +480,7 @@ function phimChup(e: KeyboardEvent) {
   const p = phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
   if (!p) return
   e.preventDefault()
-  if (!tripod.value) thongBao(CAU_CHUA_CO_TRIPOD, 'warning')
+  if (!tripod.value) thongBao(chu(KHOA_CHUA_CO_TRIPOD), 'warning')
   else void chupMat.chay(p === 'F8' ? 'truoc' : 'sau')
 }
 useBatPhim(phimChup)
