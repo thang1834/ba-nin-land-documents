@@ -37,6 +37,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `ten`/`tong`/`gcn`/`don`/`thieu`, thuộc
   tính/kwarg gọi ra ngoài, chữ trên Sheet và
   hành vi giữ nguyên.
+- i18n đợt 25 (#1046, 26/12/2026): ba mục
+  trang Điện thoại — CCCD + ký (`MucDon.vue`),
+  Ký bù (`MucKyBu.vue`), Tripod
+  (`MucTripod.vue`) — cùng nhãn loại ảnh/trạng
+  thái trong `chup.ts` sang 44 khóa `chup.*`
+  vi/en (nút chụp/ký, trạng thái trống/lỗi,
+  thông báo gửi, hướng dẫn tripod), tiếng
+  Việt nguyên văn. Nhãn/cảnh báo từ máy chủ
+  giữ nguyên tiếng Việt.
 - i18n đợt 24 (#1046, 26/12/2026): mục Nhật ký
   Quản trị trung tâm (`MucNhatKy.vue`) sang
   37 khóa `qtnk.*` vi/en (cột bảng, bộ lọc,

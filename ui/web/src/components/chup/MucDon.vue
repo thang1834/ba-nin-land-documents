@@ -16,7 +16,8 @@ import { bieuTuong } from '../../bieu-tuong'
 import KyToanMan from './KyToanMan.vue'
 import { anhDonRust } from '../../api/anh-don'
 import { anhDeGui } from './cat_anh/gui_anh'
-import { cauDaGui, chuanDon, type DonMoDt, type LoaiAnh, TEN_LOAI, trangThaiMuc } from './chup'
+import { chu } from '../../ngon-ngu'
+import { cauDaGui, chuanDon, type DonMoDt, type LoaiAnh, tenLoai, trangThaiMuc } from './chup'
 
 const props = defineProps<{ diaBan: number }>()
 const NHIP_MS = 4000
@@ -45,14 +46,14 @@ async function docDon() {
     const moi = chuanDon(await trungTam.get<DonMoDt>(`/api/v1/dia-ban/${props.diaBan}/don-mo`, undefined, { thuLai: false }))
     if (don.value && moi.id !== don.value.id) {
       boXem()
-      if (moi.id !== null) thongBao('Đã sang đơn mới', 'info')
+      if (moi.id !== null) thongBao(chu('chup.da_sang_don_moi'), 'info')
     }
     don.value = moi
     tinhTrang.value = 'san'
   } catch (e) {
     if (!phienWeb()) return                              // 401: trung-tam.ts đã bỏ phiên → TrangChup về màn quét mã
     if (tinhTrang.value !== 'san') {
-      loi.value = e instanceof LoiApi ? e.loi : 'Không tới được máy chủ — kiểm mạng rồi thử lại.'
+      loi.value = e instanceof LoiApi ? e.loi : chu('chup.khong_toi_may_chu')
       tinhTrang.value = 'loi'
     }
   }
@@ -93,9 +94,9 @@ async function gui(loai: LoaiAnh, tep: Blob, ten: string, qr: Blob[] = []) {
     if (loai === 'chu_ky') moKy.value = false
   } catch (e) {
     if (e instanceof LoiApi && e.status === 404) {
-      thongBao('Đơn này đã đóng trên máy tính — chờ đơn mới.', 'warning')
+      thongBao(chu('chup.don_da_dong'), 'warning')
       void docDon()
-    } else if (phienWeb()) thongBao(e instanceof LoiApi ? e.loi : 'Gửi không được — thử lại.', 'error')
+    } else if (phienWeb()) thongBao(e instanceof LoiApi ? e.loi : chu('chup.gui_khong_duoc'), 'error')
   } finally {
     dangGui.value = null
   }
@@ -125,8 +126,8 @@ async function catRoiGui(loai: LoaiAnh, tep: File) {
   }
   await gui(loai, g.anh, g.ten, g.qr)
 }
-const nhanNut = (loai: LoaiAnh) => (loai === 'chu_ky' ? (trangThaiMuc(don.value, loai).co ? 'Ký lại' : 'Ký')
-  : trangThaiMuc(don.value, loai).co ? 'Chụp lại' : `Chụp ${TEN_LOAI[loai].toLowerCase()}`)
+const nhanNut = (loai: LoaiAnh) => (loai === 'chu_ky' ? chu(trangThaiMuc(don.value, loai).co ? 'chup.ky_lai' : 'chup.ky')
+  : trangThaiMuc(don.value, loai).co ? chu('chup.chup_lai') : chu('chup.chup_loai', { loai: tenLoai(loai).toLowerCase() }))
 </script>
 
 <template>
@@ -134,13 +135,13 @@ const nhanNut = (loai: LoaiAnh) => (loai === 'chu_ky' ? (trangThaiMuc(don.value,
     <div v-if="tinhTrang === 'dang'" class="flex flex-col gap-3">
       <USkeleton v-for="i in 3" :key="i" class="h-24 w-full" />
     </div>
-    <UEmpty v-else-if="tinhTrang === 'loi'" :icon="bieuTuong('error')" title="Không mở được" :description="loi" variant="naked"
+    <UEmpty v-else-if="tinhTrang === 'loi'" :icon="bieuTuong('error')" :title="chu('chup.khong_mo_duoc')" :description="loi" variant="naked"
             class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu-vua)]" />
-    <UEmpty v-else-if="don?.id == null" :icon="bieuTuong('edit_document')" title="Chưa có đơn đang mở"
-            description="Mở trang Nhập đơn trên máy tính." variant="naked" class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu-vua)]" />
+    <UEmpty v-else-if="don?.id == null" :icon="bieuTuong('edit_document')" :title="chu('chup.chua_co_don')"
+            :description="chu('chup.mo_nhap_don')" variant="naked" class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu-vua)]" />
     <template v-else>
       <p class="chup__ten">
-        <span class="text-[var(--ui-text-muted)]">Đơn đang mở</span>
+        <span class="text-[var(--ui-text-muted)]">{{ chu('chup.don_dang_mo') }}</span>
         <b v-if="hoTen">{{ hoTen }}</b>
       </p>
       <UCard v-for="loai in MUC" :key="loai" :ui="{ body: 'p-3 sm:p-3' }">
@@ -148,7 +149,7 @@ const nhanNut = (loai: LoaiAnh) => (loai === 'chu_ky' ? (trangThaiMuc(don.value,
           <img v-if="xem[loai]" :src="xem[loai]" alt="" class="chup__xem" :class="{ 'chup__xem--ky': loai === 'chu_ky' }">
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
-              <span class="font-medium">{{ TEN_LOAI[loai] }}</span>
+              <span class="font-medium">{{ tenLoai(loai) }}</span>
               <UBadge :label="trangThaiMuc(don, loai).nhan" :color="trangThaiMuc(don, loai).mau" variant="subtle" size="sm" />
             </div>
             <p v-for="(c, i) in trangThaiMuc(don, loai).canhBao" :key="i" class="mt-1 text-xs text-[var(--ui-warning)]">{{ c }}</p>

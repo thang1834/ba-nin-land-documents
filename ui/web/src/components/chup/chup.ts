@@ -6,6 +6,7 @@
 // Phần thuần để Vitest thử: nhận trang, đọc mã / mục trên địa chỉ, nhãn trạng thái từng ảnh, dòng tóm tắt hồ sơ, toạ độ ký khi khung
 // quay 90°, co giãn nét.
 import { GOC_WEB } from '../../api/web'
+import { chu } from '../../ngon-ngu'
 import type { HoSoTt, TrangTt } from '../tiep_nhan/trung-tam'
 
 export type MucChup = 'ho_so' | 'don' | 'ky_bu' | 'tripod'
@@ -52,7 +53,7 @@ export function coKhung(v: { videoWidth: number; videoHeight: number }): { rong:
 
 export type LoaiAnh = 'truoc' | 'sau' | 'chu_ky'
 export const KHOA_DIA_BAN_CHUP = 'banin_chup_dia_ban'
-export const TEN_LOAI: Record<LoaiAnh, string> = { truoc: 'Mặt trước', sau: 'Mặt sau', chu_ky: 'Chữ ký' }
+export const tenLoai = (loai: LoaiAnh): string => chu(loai === 'truoc' ? 'chup.mat_truoc' : loai === 'sau' ? 'chup.mat_sau' : 'chup.chu_ky')
 
 /** Đơn đang mở trên máy chủ: GET /api/v1/dia-ban/{id}/don-mo ({id: null} khi không có) hoặc trả lời của POST …/nhap-don/anh (id chuỗi). */
 export interface DonMoDt {
@@ -92,19 +93,19 @@ export interface TrangThaiMuc { co: boolean; mau: 'neutral' | 'success' | 'warni
 /** Nhãn của một ảnh: chưa có / đã cắt thẻ / cần chụp lại (lời nhắc của máy chủ) / đã ký. */
 export function trangThaiMuc(don: DonMoDt | null, loai: LoaiAnh): TrangThaiMuc {
   const a = don?.anh?.[loai]
-  if (!a) return { co: false, mau: 'neutral', nhan: 'Chưa có', canhBao: [] }
+  if (!a) return { co: false, mau: 'neutral', nhan: chu('chup.chua_co'), canhBao: [] }
   const canhBao = a.canh_bao ?? []
-  if (loai === 'chu_ky') return { co: true, mau: canhBao.length ? 'warning' : 'success', nhan: 'Đã ký', canhBao }
-  if (a.cat && !canhBao.length) return { co: true, mau: 'success', nhan: 'Đã cắt thẻ', canhBao }
-  return { co: true, mau: 'warning', nhan: a.cat ? 'Đã cắt thẻ' : 'Chưa cắt được thẻ', canhBao }
+  if (loai === 'chu_ky') return { co: true, mau: canhBao.length ? 'warning' : 'success', nhan: chu('chup.da_ky'), canhBao }
+  if (a.cat && !canhBao.length) return { co: true, mau: 'success', nhan: chu('chup.da_cat_the'), canhBao }
+  return { co: true, mau: 'warning', nhan: a.cat ? chu('chup.da_cat_the') : chu('chup.chua_cat_the'), canhBao }
 }
 
 /** Câu báo sau khi gửi một ảnh. */
 export function cauDaGui(don: DonMoDt, loai: LoaiAnh): { cau: string; muc: 'success' | 'warning' } {
   const t = trangThaiMuc(don, loai)
-  if (loai === 'chu_ky') return { cau: 'Đã gửi chữ ký', muc: t.mau === 'warning' ? 'warning' : 'success' }
-  return t.mau === 'success' ? { cau: `${TEN_LOAI[loai]}: đã cắt thẻ`, muc: 'success' }
-    : { cau: t.canhBao[0] ?? `${TEN_LOAI[loai]}: chưa cắt được thẻ — chụp lại`, muc: 'warning' }
+  if (loai === 'chu_ky') return { cau: chu('chup.da_gui_chu_ky'), muc: t.mau === 'warning' ? 'warning' : 'success' }
+  return t.mau === 'success' ? { cau: chu('chup.loai_da_cat', { loai: tenLoai(loai) }), muc: 'success' }
+    : { cau: t.canhBao[0] ?? chu('chup.loai_chua_cat', { loai: tenLoai(loai) }), muc: 'warning' }
 }
 
 // ------------------------------------------------------------------------------------------------ khung ký toàn màn hình
