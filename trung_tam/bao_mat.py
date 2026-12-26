@@ -177,7 +177,7 @@ def _count_error(e):
     return LoiApi(503, CSDL_LOI, 'Máy chủ chưa tới được cơ sở dữ liệu — đợi vài giây rồi thử lại.', thu_lai_sau=THU_LAI_SAU_GIAY)
 
 
-async def _send_json(send, status, body, them=()):
+async def _send_json(send, status, body, extra=()):
     payload = json.dumps(body, ensure_ascii=False).encode('utf-8')
     await send({'type': 'http.response.start', 'status': status,
                 'headers': [(b'content-type', b'application/json'), (b'content-length', str(len(payload)).encode()),
@@ -236,7 +236,7 @@ class LopBaoMat:
         """Một lần đếm: chỗ của cổng riêng (hết hạn chờ → LoiApi 503 `qua_tai`), rồi một giao dịch ngắn trong nhóm luồng."""
         release = await self._count_gate.vao(f'đếm POST {tuyen}')
         try:
-            return await run_in_threadpool(self._thu_mot_lan, state.nha_may_phien, tuyen, ip)
+            return await run_in_threadpool(self._count_once, state.nha_may_phien, tuyen, ip)
         except SQLAlchemyError as e:
             logger.warning('không đếm được lần đăng nhập · POST %s · %s', tuyen, type(getattr(e, 'orig', None) or e).__name__)
             raise _count_error(e) from None
@@ -254,7 +254,7 @@ class LopBaoMat:
             wait = self._con_chan((path, ip))
             if not wait:
                 try:
-                    wait = await self._dem(scope['app'].state, path, ip)
+                    wait = await self._count(scope['app'].state, path, ip)
                 except LoiApi as e:                                 # cổng đếm đầy, chờ khóa quá hạn, mất CSDL: 503 như mọi tuyến
                     return await _send_json(send, e.status, e.than(), [(b'retry-after', str(e.chi_tiet['thu_lai_sau']).encode())])
                 if wait:
