@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 34 (#1046, 26/12/2026): khung
+  Bước 4 trang Chạy bước OCR
+  (`Ocr4TrungTam.vue`) sang 59 khóa
+  `ocr4.*` vi/en mới (ba thẻ chế độ + gợi ý,
+  ô thôn/phiên, câu hồ sơ đơn/file rời,
+  nhãn trạng thái, nút Chạy/Tùy chọn + toàn
+  bộ tùy chọn lần chạy, lý do khóa, thông
+  báo xếp việc, khối Nhật ký), tiếng Việt
+  nguyên văn. Tên thôn/đơn vị/file, ô số +
+  câu tình trạng máy chủ giữ nguyên.
 - i18n đợt 33 (#1046, 26/12/2026): bảng
   Việc ở máy thợ (`ViecMayTho.vue`, gồm
   tiêu đề/trạng thái trống do trang Bước 1
