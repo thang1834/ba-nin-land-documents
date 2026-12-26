@@ -1713,7 +1713,7 @@ describe('phần lưới fr + chiều cao dòng theo token (#1049 đợt 33)', (
     expect(sach).not.toMatch(/[0-9](?:\.[0-9]+)?fr/)
     expect(sach).not.toMatch(/line-height:\s*1\.\d/)
     const choDung: Record<string, number> = {
-      'phan-1': 11, // 20 − 15 lượt lưới đợt 40 + 6 trong định nghĩa token lưới 'phan-1-4': 2, 'phan-2': 1, 'phan-2-8': 1,
+      'phan-1': 15, // 20 − 15 lượt lưới đợt 40 + 6 định nghĩa token lưới + 4 token lưới đợt 48 'phan-1-4': 2, 'phan-2': 1, 'phan-2-8': 1,
       'phan-3': 1, 'phan-5': 1,
       'dong-1-15': 1, 'dong-1-2': 11, 'dong-1-3': 3, 'dong-1-35': 5,
       'dong-1-4': 1, 'dong-1-5': 1, 'dong-1-6': 1, 'dong-1-7': 1,
@@ -1991,7 +1991,7 @@ describe('lưới repeat/minmax + alias --ui theo token (#1049 đợt 40)', () =
       .replace(/^\s*\/\/.*$/gm, '')
     expect(sach).not.toMatch(/grid-template-columns:[^;]*(?:repeat|minmax)|grid-cols-\[[^\]]*(?:minmax|4\.5rem|auto_auto)|(?:animation|transition)-duration: \.01ms|animation-iteration-count: 1/)
     const choDung: Record<string, number> = {
-      'luoi-1': 5, 'luoi-2': 5, 'luoi-3': 2, 'luoi-3-deu': 1,
+      'luoi-1': 6, 'luoi-2': 6, 'luoi-3': 3, // +1 mỗi loại ánh xạ @theme đợt 48 'luoi-3-deu': 1,
       'luoi-lich-su': 1, 'luoi-tu-dong': 1, 'khoang-4-5-rem': 1,
       'thoi-luong-giam-chuyen-dong': 2,
     }
@@ -2300,5 +2300,46 @@ describe('mặc định Tailwind còn lại qua token (#1049 đợt 47)', () => 
     expect(loi).toEqual([])
     expect(doc('src', 'pages', 'huong_dan.vue'))
       .toContain('line-clamp-[var(--gtdd-cat-dong-2)]')
+  })
+})
+
+// Lưới cột còn lại (#1049 đợt 48): grid-cols-1/2/3/4/5/6/10 ánh xạ
+// @theme sang token --gtdd-luoi-* (1/2/3 từ đợt 40, 4/5/6/10 mới),
+// giữ nguyên tên lớp. col-span/row-span/flex-1/shrink-0 không có thang
+// @theme trong Tailwind 4, giữ nguyên lớp cấu trúc từng màn.
+describe('lưới cột Tailwind qua token (#1049 đợt 48)', () => {
+  it('token lưới 4/5/6/10 khai đúng mẫu cũ, @theme ánh xạ đủ 1/2/3/4/5/6/10', () => {
+    for (const so of [4, 5, 6, 10]) {
+      const ten = `--gtdd-luoi-${so}`
+      expect(mainCss, ten)
+        .toContain(`${ten}: repeat(${so}, minmax(0, var(--gtdd-phan-1)));`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+    for (const so of [1, 2, 3, 4, 5, 6, 10])
+      expect(mainCss).toContain(`--grid-template-columns-${so}: var(--gtdd-luoi-${so});`)
+  })
+
+  it('toàn src chỉ dùng grid-cols thuộc thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(/(?<![\w-])grid-cols-\d+\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    expect([...dung].sort()).toEqual([
+      'grid-cols-1', 'grid-cols-10', 'grid-cols-2', 'grid-cols-3',
+      'grid-cols-4', 'grid-cols-5', 'grid-cols-6',
+    ])
   })
 })
