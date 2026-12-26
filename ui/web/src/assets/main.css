@@ -398,6 +398,57 @@
   --color-pink-800: var(--gtdd-phan-hong-800);
   --color-pink-900: var(--gtdd-phan-hong-900);
   --color-pink-950: var(--gtdd-phan-hong-950);
+  /* Bảng màu xám còn lại (#1049 đợt 60): slate/gray/zinc/stone
+     đủ bậc 50–950 chép nguyên oklch mặc định Tailwind 4 sang token,
+     giữ nguyên tên lớp; template nhà chưa dùng lớp màu nào trong
+     nhóm này, ánh xạ để thang màu qua token đồng bộ với neutral
+     (đợt 8/54), màu biểu đồ (đợt 55), màu ấm (đợt 57), màu xanh
+     (đợt 58) và màu tím/hồng (đợt 59). Bảng màu còn lại
+     (taupe/mauve/mist/olive) để đợt sau. */
+  --color-slate-50: var(--gtdd-da-phien-50);
+  --color-slate-100: var(--gtdd-da-phien-100);
+  --color-slate-200: var(--gtdd-da-phien-200);
+  --color-slate-300: var(--gtdd-da-phien-300);
+  --color-slate-400: var(--gtdd-da-phien-400);
+  --color-slate-500: var(--gtdd-da-phien-500);
+  --color-slate-600: var(--gtdd-da-phien-600);
+  --color-slate-700: var(--gtdd-da-phien-700);
+  --color-slate-800: var(--gtdd-da-phien-800);
+  --color-slate-900: var(--gtdd-da-phien-900);
+  --color-slate-950: var(--gtdd-da-phien-950);
+  --color-gray-50: var(--gtdd-xam-tro-50);
+  --color-gray-100: var(--gtdd-xam-tro-100);
+  --color-gray-200: var(--gtdd-xam-tro-200);
+  --color-gray-300: var(--gtdd-xam-tro-300);
+  --color-gray-400: var(--gtdd-xam-tro-400);
+  --color-gray-500: var(--gtdd-xam-tro-500);
+  --color-gray-600: var(--gtdd-xam-tro-600);
+  --color-gray-700: var(--gtdd-xam-tro-700);
+  --color-gray-800: var(--gtdd-xam-tro-800);
+  --color-gray-900: var(--gtdd-xam-tro-900);
+  --color-gray-950: var(--gtdd-xam-tro-950);
+  --color-zinc-50: var(--gtdd-kem-50);
+  --color-zinc-100: var(--gtdd-kem-100);
+  --color-zinc-200: var(--gtdd-kem-200);
+  --color-zinc-300: var(--gtdd-kem-300);
+  --color-zinc-400: var(--gtdd-kem-400);
+  --color-zinc-500: var(--gtdd-kem-500);
+  --color-zinc-600: var(--gtdd-kem-600);
+  --color-zinc-700: var(--gtdd-kem-700);
+  --color-zinc-800: var(--gtdd-kem-800);
+  --color-zinc-900: var(--gtdd-kem-900);
+  --color-zinc-950: var(--gtdd-kem-950);
+  --color-stone-50: var(--gtdd-da-50);
+  --color-stone-100: var(--gtdd-da-100);
+  --color-stone-200: var(--gtdd-da-200);
+  --color-stone-300: var(--gtdd-da-300);
+  --color-stone-400: var(--gtdd-da-400);
+  --color-stone-500: var(--gtdd-da-500);
+  --color-stone-600: var(--gtdd-da-600);
+  --color-stone-700: var(--gtdd-da-700);
+  --color-stone-800: var(--gtdd-da-800);
+  --color-stone-900: var(--gtdd-da-900);
+  --color-stone-950: var(--gtdd-da-950);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
 
@@ -1273,6 +1324,50 @@
   --gtdd-phan-hong-800: oklch(45.9% 0.187 3.815);
   --gtdd-phan-hong-900: oklch(40.8% 0.153 2.432);
   --gtdd-phan-hong-950: oklch(28.4% 0.109 3.907);
+  --gtdd-da-phien-50: oklch(98.4% 0.003 247.858);
+  --gtdd-da-phien-100: oklch(96.8% 0.007 247.896);
+  --gtdd-da-phien-200: oklch(92.9% 0.013 255.508);
+  --gtdd-da-phien-300: oklch(86.9% 0.022 252.894);
+  --gtdd-da-phien-400: oklch(70.4% 0.04 256.788);
+  --gtdd-da-phien-500: oklch(55.4% 0.046 257.417);
+  --gtdd-da-phien-600: oklch(44.6% 0.043 257.281);
+  --gtdd-da-phien-700: oklch(37.2% 0.044 257.287);
+  --gtdd-da-phien-800: oklch(27.9% 0.041 260.031);
+  --gtdd-da-phien-900: oklch(20.8% 0.042 265.755);
+  --gtdd-da-phien-950: oklch(12.9% 0.042 264.695);
+  --gtdd-xam-tro-50: oklch(98.5% 0.002 247.839);
+  --gtdd-xam-tro-100: oklch(96.7% 0.003 264.542);
+  --gtdd-xam-tro-200: oklch(92.8% 0.006 264.531);
+  --gtdd-xam-tro-300: oklch(87.2% 0.01 258.338);
+  --gtdd-xam-tro-400: oklch(70.7% 0.022 261.325);
+  --gtdd-xam-tro-500: oklch(55.1% 0.027 264.364);
+  --gtdd-xam-tro-600: oklch(44.6% 0.03 256.802);
+  --gtdd-xam-tro-700: oklch(37.3% 0.034 259.733);
+  --gtdd-xam-tro-800: oklch(27.8% 0.033 256.848);
+  --gtdd-xam-tro-900: oklch(21% 0.034 264.665);
+  --gtdd-xam-tro-950: oklch(13% 0.028 261.692);
+  --gtdd-kem-50: oklch(98.5% 0 none);
+  --gtdd-kem-100: oklch(96.7% 0.001 286.375);
+  --gtdd-kem-200: oklch(92% 0.004 286.32);
+  --gtdd-kem-300: oklch(87.1% 0.006 286.286);
+  --gtdd-kem-400: oklch(70.5% 0.015 286.067);
+  --gtdd-kem-500: oklch(55.2% 0.016 285.938);
+  --gtdd-kem-600: oklch(44.2% 0.017 285.786);
+  --gtdd-kem-700: oklch(37% 0.013 285.805);
+  --gtdd-kem-800: oklch(27.4% 0.006 286.033);
+  --gtdd-kem-900: oklch(21% 0.006 285.885);
+  --gtdd-kem-950: oklch(14.1% 0.005 285.823);
+  --gtdd-da-50: oklch(98.5% 0.001 106.423);
+  --gtdd-da-100: oklch(97% 0.001 106.424);
+  --gtdd-da-200: oklch(92.3% 0.003 48.717);
+  --gtdd-da-300: oklch(86.9% 0.005 56.366);
+  --gtdd-da-400: oklch(70.9% 0.01 56.259);
+  --gtdd-da-500: oklch(55.3% 0.013 58.071);
+  --gtdd-da-600: oklch(44.4% 0.011 73.639);
+  --gtdd-da-700: oklch(37.4% 0.01 67.558);
+  --gtdd-da-800: oklch(26.8% 0.007 34.298);
+  --gtdd-da-900: oklch(21.6% 0.006 56.043);
+  --gtdd-da-950: oklch(14.7% 0.004 49.25);
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
