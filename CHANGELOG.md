@@ -36,6 +36,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `render`…, `GOM_GIAY`/`GIOI_HAN_GIAY`/`GhiSoNen`/
   `cau_trang_thai`…), khóa dict/JSON, thuộc tính/kwarg
   gọi ra ngoài, câu lỗi và hành vi giữ nguyên.
+- i18n đợt 52 (#1046, 26/12/2026): gom
+  helper Chạy bước / máy thợ còn sót (ô Tổ
+  dân phố + tổ mới Bước 1, câu xác nhận lưu
+  danh sách đã làm, nhật ký việc, khung địa
+  bàn, nhãn ô thôn Bước 4) + lưới sửa dùng
+  chung (EditableGrid, câu dán khối, cảnh báo
+  kiểm quy tắc Sổ theo dõi) sang 22 khóa
+  vi/en mới (`b1tt.*` tiếp/
+  `vmt.loi_doc_nhat_ky`/`bang.*` tiếp/
+  `std.kiem_*`); tiếng Việt nguyên văn, giá
+  trị NONE/DIA_BAN và giá trị cột sổ giữ
+  nguyên, chỉ nhãn hiện theo ngôn ngữ.
+
 - Tên tiếng Anh đợt 149 (#1045, 27/12/2026): ba mô-đun
   `ui/core/image_viewer.py` + `doi_chieu_chu.py` +
   `tien_trinh.py` — định danh nội bộ sang tiếng Anh
