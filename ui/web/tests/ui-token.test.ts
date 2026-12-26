@@ -1150,12 +1150,13 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     expect(noiDung).not.toMatch(/(?:^|[^-a-z])(?:top|left|right|bottom):[^;}{"']*-?\d+px/)
     // 8 khai báo opacity lẻ (6 file): 60/75 mỗi giá trị 2 chỗ,
     // 30/40/45/50 mỗi giá trị 1 chỗ; opacity 0/1 giữ nguyên.
+    // Đợt 46 thêm lớp opacity-[var(--gtdd-do-mo-30)] ×3 và -50 ×1.
     expect(noiDung).not.toMatch(/opacity:\s*0?\.\d/)
     const choDung: Record<string, number> = {
       'khoang-9': 8, 'khoang-11': 1, 'khoang-40': 12,
       'khoang-116': 1, 'khoang-am-2': 3,
-      'do-mo-30': 1, 'do-mo-40': 1, 'do-mo-45': 1,
-      'do-mo-50': 1, 'do-mo-60': 2, 'do-mo-75': 2,
+      'do-mo-30': 4, 'do-mo-40': 1, 'do-mo-45': 1,
+      'do-mo-50': 2, 'do-mo-60': 2, 'do-mo-75': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
@@ -2210,6 +2211,47 @@ describe('rà soát toàn src không còn literal giao diện (#1049 đợt 45)'
         if (!lop.includes('var(--') && !lop.startsWith('data-') && !lop.endsWith('[inherit]') && !lop.endsWith('[length:inherit]'))
           loi.push(`${duong}: ${lop}`)
     }
+    expect(loi).toEqual([])
+  })
+})
+
+// Lớp Tailwind bare-value còn lại (#1049 đợt 46): z-*/opacity-*/rotate-*/
+// ring-<số> không qua thang @theme nên đổi sang lớp arbitrary qua token
+// --gtdd-*; tracking-tight/leading-tight ánh xạ @theme sang token.
+describe('lớp bare-value Tailwind qua token (#1049 đợt 46)', () => {
+  it('token đợt 46 khai đúng giá trị mặc định cũ, @theme ánh xạ tracking/leading', () => {
+    for (const [ten, gia] of Object.entries({
+      '--gtdd-tang-goi-y-anh': '10',
+      '--gtdd-tang-ky-toan-man': '60',
+      '--gtdd-xoay-180': '180deg',
+      '--gtdd-vong-0': '0px',
+      '--gtdd-vong-2': '2px',
+      '--gtdd-gian-chu-chat': '-0.025em',
+      '--gtdd-dong-1-25': '1.25',
+    }))
+      expect(mainCss).toContain(`${ten}: ${gia};`)
+    expect(mainCss).toContain('--tracking-tight: var(--gtdd-gian-chu-chat);')
+    expect(mainCss).toContain('--leading-tight: var(--gtdd-dong-1-25);')
+  })
+
+  it('toàn src không còn lớp z-/opacity-/rotate-/ring-<số> viết thẳng', () => {
+    const goc = join(__dirname, '..', 'src')
+    const loi: string[] = []
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(/(?<![\w-])(?:z|opacity|rotate|ring)-\d+\b/g) ?? [])
+            loi.push(`${duong}: ${trung}`)
+        }
+      }
+    }
+    quet(goc)
     expect(loi).toEqual([])
   })
 })
