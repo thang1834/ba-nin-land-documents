@@ -1583,6 +1583,71 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    dict/JSON, thuộc tính/kwarg gọi ra ngoài,
    câu lỗi và hành vi giữ nguyên; selector
    khớp `test_ui_core.py`/`test_tien_do*.py`.
+   Đợt 154 (27/12/2026):
+   `ui/core/chia_gop_ra_soat.py` +
+   `phieu_ke_thua.py`, định danh nội bộ
+   sang tiếng Anh (hàm `_row_key`, hằng
+   `_MANUAL_ROW_RE`/`_LOG_DIR`, biến
+   `numeric`/`result`/`code`/`data`/`name`/
+   `safe_name`/`seen_names`/`owner_of`/
+   `dropped`/`kept`/`runs`/`hidden_ws`/
+   `lines`/`head`/`assignments`/`split_id`/
+   `prefix`/`people`/`temp`/`row_count`/
+   `zip_name`/`missing`/`record_dir`/
+   `person`/`backup_dir`/`kind`/`order`/
+   `main_manual`/`cells`/`added`/`deleted`/
+   `warnings`/`source`/`scope`/`base`/
+   `base_no_id`/`seen`/`outside`/`gone`/
+   `unknown`/`dup_ids`/`already`/`changed`/
+   `item`/`key`/`present`/`absent`/
+   `cell_list`/`distinct`/`main_changed`/
+   `delete_list`/`owner_names`/`new_rows`/
+   `new_row`/`cell_count`/`has_status`/
+   `reason`/`plan`; hàm `_raw`/
+   `_tidy_number`/`_make_row`/`_crop_row`/
+   `_fold_text`/`_read_rapidocr`/`_merge`,
+   hằng `_SHEET_RE`/`_PARCEL_RE`/
+   `_VALID_NUMBER_RE`, biến `first`/
+   `cell_props`/`start`/`end`/`row`/`name`/
+   `section`/`style`/`center`/`width`/
+   `height`/`scale`/`raw`/`suspect`/`items`/
+   `tmp_dir`/`answered`/`layout`/`box`/
+   `images`/`same_row`/`headers`/
+   `centers_mm`/`missing`/`sheet_x`/
+   `parcel_x`/`half`/`top`/`sheet_left`/
+   `mid`/`parcel_right`/`marks`/`steps`/
+   `offset`/`nearest`/`column`/
+   `suspect_cols`/`by_stt`/`remaining`/
+   `rows`/`sources`/`llm_state`/
+   `still_suspect`/`ask`/`result`/
+   `rapid_failed`/`replacements`/
+   `warnings`/`has_rapid`). Tên file,
+   hàm/hằng/lớp công khai (`TAB_CHIA`/
+   `THU_MUC`/`TEP_GOC`/`TEP_CHIA`/`COT_SO`/
+   `NHAN_COT`/`NGUON_GOC`/`NGUON_CHINH`/
+   `XOA`/`GIU`/`gia_tri`/`bang_nhau`/
+   `chu_hien`/`ho_so_cua_bang`/`_kiem_giao`
+   (test gọi trực tiếp)/`loc_bang`/
+   `doc_dau_chia`/`chia_phien`/
+   `cac_lan_chia`/`lan_chia_json`/
+   `danh_dau_da_gop`/`ung_vien_goc`/
+   `gio_hien`/`duong_goc`/`so_sanh`/
+   `nhan_ban`/`ket_qua_json`/`rut_gon`/
+   `chua_chon`/`ke_hoach_ghi`/`ap_dung`/
+   `ghi_nhat_ky`, `TIEU_DE`/`COT`/`RONG_MM`/
+   `CAO_DONG_MM`/`CHO_TEN`/`SO_*`/`TEP_TOI_DA`/
+   `CANH_TOI_DA`/`DIEM_ANH_TOI_DA`/
+   `SO_DONG_CAT_TOI_DA`/`LAN_LLM_TOI_DA`/
+   `PROMPT`/`PROMPT_DONG`/`LoiPhieu`/
+   `so_dong`/`tao_phieu`/`ten_file`/
+   `anh_trang`/`doc_json`/`doc_json_dong`/
+   `co_llm`/`_goi_llm` (test gọi trực
+   tiếp)/`dong_tu_khung`/`doc_khung`/
+   `doc_tep`/`doc_phieu`), tham số kwarg,
+   khóa dict/JSON, thuộc tính/kwarg gọi ra
+   ngoài, câu lỗi và hành vi giữ nguyên;
+   selector khớp `test_chia_gop_ra_soat.py`/
+   `test_phieu_ke_thua.py`.
    Đợt 150 (27/12/2026):
    `ui/core/so_don.py` + `logview.py` +
    `so_nen.py`, định danh nội bộ sang tiếng
