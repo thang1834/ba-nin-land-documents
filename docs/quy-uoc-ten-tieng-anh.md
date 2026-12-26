@@ -1530,6 +1530,79 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    dict/JSON, thuộc tính/kwarg gọi ra ngoài,
    câu lỗi và hành vi giữ nguyên; selector
    khớp `test_ui_core.py`/`test_tien_do*.py`.
+   Đợt 153 (27/12/2026):
+   `ui/core/quan_tri_dia_ban.py` +
+   `commands.py`, định danh nội bộ sang
+   tiếng Anh (hằng `ARCHIVE_DIR`/
+   `PROVINCE_FILE`/`NAME_CHARS`, hàm
+   `_sheet_key`, biến `paths_map`/
+   `records_dir`/`sessions_dir`/
+   `record_count`/`declaration`/`address`/
+   `province`/`commune`/`source`/`dest`/
+   `by_sheet`/`hamlet`/`shared`/
+   `unassigned`/`notes`/`sorted_sheets`/
+   `number`/`offset`/`by_set`/`set_name`/
+   `by_key`/`errors`/`by_hamlet`/`sheets`/
+   `hamlet_name`/`result`/`locality`/
+   `old_province`/`old_level`/
+   `new_province`/`data`/`data_dir`/
+   `province_file`/`temp`/`code`/`sheets`/
+   `map_set`/`json_dir`/`found`/
+   `session_paths`/`classification_file`/
+   `tdp_name`/`seen`/`found_name`/
+   `records_base`/`commune_code`/
+   `candidates`/`candidate`/`char`/`old`/
+   `new_value`/`new_hamlet`/`existing`/
+   `pairs`/`row`/`key_set`/`items`/
+   `renamed`/`names`/`sheets_by_name`/
+   `sheet_errors`/`old_by_name`/`has_old`/
+   `old_row`/`old_name`/`remaining_keys`/
+   `duplicates`/`warnings`/
+   `province_level`/`commune_name`; hằng
+   `STEP1_SESSION_CODE`/
+   `OCR_CONNECTION_SECONDS`/
+   `OWNER_FILTERS`, hàm `_add_opt`/
+   `_normalize_params`, biến
+   `_ocr_connection_cache`/`step`/`steps`/
+   `index`/`arg`/`flow`/`config`/`unit`/
+   `is_ddk`/`by_tdp`/`seen`/`session_code`/
+   `tdp_name`/`suggested`/`entry`/
+   `normalize_tdp`/`cache_key`/`provider`/
+   `cached`/`skipped`/`total`/`done_count`/
+   `retry_count`/`pending_count`/
+   `unfinished_count`/`record_id`/
+   `skipped_note`/`retry_note`/
+   `unfinished`/`sessions`/`retryable`/
+   `result`/`to_run`/`done_map`/`wanted`/
+   `raw`/`chosen`/`chosen_id`/
+   `stat_boxes`/`run_count`/`key`/
+   `warning`/`by_old_hamlet`/`kind_label`/
+   `classification_dir`/`sheets_by_hamlet`/
+   `owner_label`/`missing`/`hamlet`/
+   `pattern`/`mismatch`/`session_codes`/
+   `review_path`). Tên file, hàm/hằng công
+   khai (`so_lieu`/`cat`/`ghi_chu_to`/
+   `nguon_to`/`bang_to`/`to_thon_tu_bang`/
+   `doi_tinh`/`tinh_path`/`doc_tinh`/
+   `ds_tinh_rieng`/`luu_tinh`/`tao_tinh`/
+   `so_ho_so_thon`/`to_da_doc`/
+   `tdp_buoc_1`/`goi_y_thon`/`CAU_TEN_SAI`/
+   `ten_go`/`cap_doi`/`thon_doi_moi`/
+   `kiem_thon`/`dia_chi_xa`, `STAGES`/
+   `LUONG`/`LUONG_CUA_BUOC`/`nhan_buoc`/
+   `buoc_cua`/`buoc_ke`/`viec_thuoc`/
+   `don_vi_cua_viec`/`viec_tren_phien`/
+   `CAU_GHI_DE_B1`/`danh_sach_buoc_1`/
+   `tdp_theo_file`/`canh_bao_lech_tdp`/
+   `ket_noi_ocr`/`cau_don_vi`/
+   `ho_so_ocr_lai_duoc`/`tom_tat_don_vi`/
+   `tom_tat_ddk`/`build_argv`/`_build_argv`
+   (test gọi trực tiếp)/`ket_qua_duong_dan`),
+   tham số kwarg, khóa dict/JSON, thuộc
+   tính/kwarg gọi ra ngoài, câu lỗi và
+   hành vi giữ nguyên; selector khớp
+   `test_ui_core.py`/
+   `test_quan_tri_dia_ban.py`.
    Đợt 150 (27/12/2026):
    `ui/core/so_don.py` + `logview.py` +
    `so_nen.py`, định danh nội bộ sang tiếng
