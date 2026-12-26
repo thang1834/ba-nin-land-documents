@@ -225,7 +225,7 @@ def apply_changes(path, changes, backup_dir=None, sheet=None, goc=None):
 def _write_tracker(path, changes, backup_dir, sheet=None, goc=None):
     """Thân apply_changes (chạy trong khóa ghi). Nạp / ghi ô / lưu dùng chung với Bước 5 (2_gcn_tracker.mo_so, dat_o, luu_so)."""
     backup_dir = Path(backup_dir) if backup_dir else paths.config.THEO_DOI_BACKUP
-    wb, ws, header_map, row_by_key, dau = T.mo_so(path, sheet or T.TRACKER_SHEET)
+    wb, ws, header_map, row_by_key, stamp = T.mo_so(path, sheet or T.TRACKER_SHEET)
     for key in changes:
         if key == '':                              # dòng gõ tay dưới bảng trong Excel: không có khóa để ghi theo
             raise KeyError('Dòng có Mã tờ-thửa trống trong sổ (gõ tay dưới bảng trong Excel?) không lưu được — điền Mã tờ-thửa cho '
