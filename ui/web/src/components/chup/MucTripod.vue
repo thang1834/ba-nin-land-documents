@@ -12,6 +12,7 @@ import { thongBao } from '../../api/thong-bao'
 import { trungTam } from '../../api/trung-tam'
 import { phienWeb } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { coKhung } from './chup'
 
 interface Lenh { id: string; kieu: 'ho_so' | 'don'; nhan: string }
@@ -35,7 +36,7 @@ async function giuSang() {
 }
 
 async function moCamera() {
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error('Trình duyệt này không mở được camera trực tiếp — dùng Safari / Chrome bản mới.')
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error(chu('chup.trinh_duyet_khong_camera'))
   luong = await navigator.mediaDevices.getUserMedia({ audio: false,
     video: { facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 3072 } } })
   const v = video.value!
@@ -52,7 +53,7 @@ async function bat() {
     await moCamera()
     const k = coKhung(video.value!)
     const r = await trungTam.post<{ thay: string }>(`/api/v1/dia-ban/${props.diaBan}/tripod/bat`, { ...k, kieu: 'khung' })
-    if (r.thay) thongBao(`Đã thay điện thoại tripod ${r.thay}`, 'info')
+    if (r.thay) thongBao(chu('chup.thay_tripod', { ten: r.thay }), 'info')
     await giuSang()
     trangThai.value = 'cho'
     void vong(++luot)
@@ -61,8 +62,8 @@ async function bat() {
     trangThai.value = 'tat'
     if (e instanceof LoiApi) { if (phienWeb()) loi.value = e.loi } else {
       const ten = (e as { name?: string })?.name
-      loi.value = ten === 'NotAllowedError' ? 'Chưa cho phép dùng camera — cho phép trong cài đặt trình duyệt rồi bật lại.'
-        : e instanceof Error ? e.message : 'Không mở được camera.'
+      loi.value = ten === 'NotAllowedError' ? chu('chup.chua_cho_phep_camera')
+        : e instanceof Error ? e.message : chu('chup.khong_mo_camera')
     }
   }
 }
@@ -109,13 +110,13 @@ async function chup(l: Lenh) {
   try {
     const v = video.value
     const k = v && coKhung(v)
-    if (!v || !k) throw new Error('camera chưa sẵn sàng')
+    if (!v || !k) throw new Error(chu('chup.camera_chua_san_sang'))
     const c = document.createElement('canvas')
     c.width = k.rong
     c.height = k.cao
     c.getContext('2d')!.drawImage(v, 0, 0, k.rong, k.cao)
     const anh = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.92))
-    if (!anh) throw new Error('không dựng được ảnh')
+    if (!anh) throw new Error(chu('chup.khong_dung_anh'))
     const f = new FormData()
     f.append('anh', anh, 'tripod.jpg')
     f.append('kieu', 'khung')
@@ -153,24 +154,22 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex flex-col gap-3">
-    <p class="text-sm text-[var(--ui-text-muted)]">
-      Đặt điện thoại lên giá, hướng camera xuống giấy; bấm chụp ở máy tính, ảnh tự gửi vào hồ sơ.
-    </p>
+    <p class="text-sm text-[var(--ui-text-muted)]">{{ chu('chup.huong_dan_tripod') }}</p>
     <div class="tripod__khung" :class="{ 'tripod__khung--tat': trangThai === 'tat' }">
       <video ref="video" muted playsinline autoplay />
       <UIcon v-if="trangThai === 'tat'" :name="bieuTuong('photo_camera')" class="size-10 text-[var(--ui-text-muted)]" />
     </div>
     <p v-if="loi" class="text-sm text-[var(--ui-error)]">{{ loi }}</p>
     <p v-else-if="trangThai !== 'tat'" class="text-sm" role="status">
-      <template v-if="trangThai === 'mo'">Đang mở camera…</template>
-      <template v-else-if="dangChup">Đang chụp: {{ dangChup }}</template>
-      <template v-else>Đang chờ máy tính bấm chụp…</template>
+      <template v-if="trangThai === 'mo'">{{ chu('chup.dang_mo_camera') }}</template>
+      <template v-else-if="dangChup">{{ chu('chup.dang_chup', { nhan: dangChup }) }}</template>
+      <template v-else>{{ chu('chup.dang_cho_chup') }}</template>
     </p>
-    <p v-if="daChup.so" class="text-sm text-[var(--ui-text-muted)]">Đã chụp {{ daChup.so }} ảnh — gần nhất: {{ daChup.nhan }}</p>
-    <UButton v-if="trangThai === 'tat'" label="Bật tripod" :icon="bieuTuong('photo_camera')" size="xl" block @click="bat" />
-    <UButton v-else label="Tắt tripod" :icon="bieuTuong('stop_circle')" color="neutral" variant="outline" size="lg" block
+    <p v-if="daChup.so" class="text-sm text-[var(--ui-text-muted)]">{{ chu('chup.da_chup', { so: daChup.so, nhan: daChup.nhan }) }}</p>
+    <UButton v-if="trangThai === 'tat'" :label="chu('chup.bat_tripod')" :icon="bieuTuong('photo_camera')" size="xl" block @click="bat" />
+    <UButton v-else :label="chu('chup.tat_tripod')" :icon="bieuTuong('stop_circle')" color="neutral" variant="outline" size="lg" block
              :loading="trangThai === 'mo'" @click="tat()" />
-    <p v-if="trangThai !== 'tat'" class="text-xs text-[var(--ui-text-muted)]">Giữ trang này mở, không khóa màn hình hay chuyển sang ứng dụng khác.</p>
+    <p v-if="trangThai !== 'tat'" class="text-xs text-[var(--ui-text-muted)]">{{ chu('chup.giu_trang_mo') }}</p>
   </div>
 </template>
 
