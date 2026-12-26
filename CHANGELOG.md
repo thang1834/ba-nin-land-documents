@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 40 (#1046, 26/12/2026): tab
+  Báo cáo ngày Tiến độ
+  (`components/tien_do/BaoCaoNgay.vue`)
+  sang 73 khóa `bcn.*` vi/en mới (hàng
+  file/Google Sheets/chia sẻ, cập nhật hôm
+  nay + ghi chú lần cập nhật, bảng Tổng hợp
+  + kỳ theo dõi, bảng theo thôn + số nhập
+  tay, khung chờ/lỗi), tiếng Việt nguyên
+  văn. Tên thôn/loại đất/sheet phụ, số liệu
+  và câu máy chủ giữ nguyên.
 - i18n đợt 39 (#1046, 26/12/2026): trang
   Tiến độ (`pages/tien_do.vue`) + câu khai
   địa bàn dùng chung (`api/trang-thai.ts`)
