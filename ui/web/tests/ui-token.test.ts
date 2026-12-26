@@ -2711,3 +2711,77 @@ describe('thang hiệu ứng + container Tailwind còn lại qua token (#1049 đ
     expect([...dung].sort()).toEqual([])
   })
 })
+
+// Mặc định còn lại (#1049 đợt 54): bậc neutral 50/300/500/600,
+// bóng chữ text-shadow-2xs/xs/sm/md/lg, mặc định trần đã lỗi thời
+// blur/shadow/drop-shadow/rounded và max-w-prose ánh xạ @theme
+// sang token --gtdd-*, giữ nguyên tên lớp; lớp nội bộ Nuxt UI
+// dùng bậc neutral giữa.
+describe('neutral còn lại + bóng chữ + mặc định trần qua token (#1049 đợt 54)', () => {
+  it('token neutral/bóng chữ khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const xam: Record<string, string> = {
+      50: 'oklch(98.5% 0 none)', 300: 'oklch(87% 0 none)',
+      500: 'oklch(55.6% 0 none)', 600: 'oklch(43.9% 0 none)',
+    }
+    for (const [bac, giaTri] of Object.entries(xam)) {
+      const ten = `--gtdd-xam-${bac}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--color-neutral-${bac}: var(${ten});`)
+    }
+    const bongChu: Record<string, string> = {
+      '2xs': '0px 1px 0px rgb(0 0 0 / 0.15)',
+      xs: '0px 1px 1px rgb(0 0 0 / 0.2)',
+      sm: '0px 1px 0px rgb(0 0 0 / 0.075), 0px 1px 1px rgb(0 0 0 / 0.075), 0px 2px 2px rgb(0 0 0 / 0.075)',
+      md: '0px 1px 1px rgb(0 0 0 / 0.1), 0px 1px 2px rgb(0 0 0 / 0.1), 0px 2px 4px rgb(0 0 0 / 0.1)',
+      lg: '0px 1px 2px rgb(0 0 0 / 0.1), 0px 3px 2px rgb(0 0 0 / 0.1), 0px 4px 8px rgb(0 0 0 / 0.1)',
+    }
+    for (const [co, giaTri] of Object.entries(bongChu)) {
+      const ten = `--gtdd-bong-chu-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--text-shadow-${co}: var(${ten});`)
+    }
+    expect(mainCss).toContain(
+      '--gtdd-bong-do: 0 1px 2px rgb(0 0 0 / 0.1), 0 1px 1px rgb(0 0 0 / 0.06);')
+    expect(mainCss.split('--gtdd-bong-do:').length - 1).toBe(1)
+    expect(mainCss).toContain('--drop-shadow: var(--gtdd-bong-do);')
+    expect(mainCss).toContain('--gtdd-khung-chua-van-ban: 65ch;')
+    expect(mainCss).toContain(
+      '--max-width-prose: var(--gtdd-khung-chua-van-ban);')
+    // Mặc định trần dùng chung token sẵn có: blur = blur-sm 8px,
+    // shadow = shadow-sm, rounded = rounded-sm 0.25rem.
+    expect(mainCss).toContain('--blur: var(--gtdd-mo-nen-sm);')
+    expect(mainCss).toContain('--shadow: var(--gtdd-bong-sm);')
+    expect(mainCss).toContain('--radius: var(--gtdd-bo-goc-4);')
+  })
+
+  it('toàn src chỉ dùng neutral thuộc thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|caret|accent)-neutral-(?:50|100|200|300|400|500|600|700|800|900|950)|text-shadow-(?:2xs|xs|sm|md|lg)|max-w-prose|blur|shadow|rounded|drop-shadow)(?![\w-])/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // 'blur' ở đây là .blur()/@blur của JS, không phải lớp trần;
+    // template nhà chưa dùng text-shadow-*/max-w-prose/lớp trần,
+    // bậc neutral giữa là lớp nội bộ Nuxt UI.
+    expect([...dung].sort()).toEqual([
+      'bg-neutral-400', 'bg-neutral-800', 'blur', 'ring-neutral-200',
+      'ring-neutral-700', 'text-neutral-100', 'text-neutral-200',
+      'text-neutral-800', 'text-neutral-900', 'text-neutral-950',
+    ])
+  })
+})
