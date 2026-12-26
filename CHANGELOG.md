@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 73 (#1046, 27/12/2026): giá trị dòng ba bảng
+  phụ cuối file Báo cáo ngày sang theo ngôn ngữ — nhãn +
+  giải thích bảng Lưu ý (gồm câu khai tờ lồng trong giải
+  thích tờ chưa gán thôn, cả bản quản trị lẫn bản đóng
+  gói) và "(chưa khai)"/"(cả địa bàn)" hai bảng kia (26
+  khóa vi/en mới). Tên thôn, danh sách tờ và số giữ
+  nguyên, câu lạ hiện nguyên văn. #1046 giữ mở.
 - I18n đợt 72 (#1046, 27/12/2026): chú thích + nhãn cột
   ba bảng phụ cuối file Báo cáo ngày (Tờ bản đồ thôn cũ /
   Quy đổi tờ bản đồ / Lưu ý) sang theo ngôn ngữ, gồm hai

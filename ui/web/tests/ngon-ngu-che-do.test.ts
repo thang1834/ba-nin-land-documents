@@ -14,7 +14,7 @@ import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
-import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
+import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -339,6 +339,35 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Sheets with renumbered parcels (current numbers)', 'Notes', 'Parcels', 'Explanation'])
     expect(nhanChuThichBangPhu('chú thích mới')).toBe('chú thích mới')
     expect(nhanCotBangPhu([{ khoa: 'c0', nhan: 'Cột mới' }])[0]!.nhan).toBe('Cột mới')
+  })
+
+  it('giá trị dòng bảng phụ Báo cáo ngày theo ngôn ngữ (#1046 đợt 73)', () => {
+    const luuY = { ten: 'LƯU Ý', chu_thich: '', cot: [], dong: [
+      { c1: 'Thửa ở tờ chưa gán thôn', c2: '45', c3: 'Tờ 12, 13 chưa gán cho thôn nào nên thửa ở các tờ này không tính vào Tổng phân khai của thôn nào và không nằm trong dòng TỔNG CỘNG. Cách xử lý: gán tờ bản đồ cho từng TDP ở trang Quản trị rồi cập nhật lại báo cáo.' },
+      { c1: 'Tờ 12', c2: '30', c3: '' },
+      { c1: 'Thửa ở tờ chung của nhiều thôn', c2: '120', c3: 'Tính cho mọi thôn có tờ đó (như Bước 1 chế độ Tách theo thôn): cộng Tổng phân khai các thôn ra 28.751, dòng TỔNG CỘNG ghi số thửa không trùng 28.631.' },
+      { c1: 'Thửa trên hồ sơ chưa khớp danh sách phân khai', c2: '67', c3: 'Hồ sơ đã thu nhưng thửa chưa khớp được với danh sách phân loại Bước 1 — chưa chắc nằm ngoài phân khai, xem ba lý do bên dưới. Tính riêng ở dòng / khối Chưa khớp danh sách phân khai, không tính vào Còn phải làm.' },
+      { c1: 'Chưa có tờ / thửa bản đồ địa chính', c2: '10', c3: 'Ô tờ / thửa bản đồ địa chính của dòng rà soát còn trống (hồ sơ GCN: cột V, W; đơn: cột T, U) nên chưa có gì để so với danh sách — điền ở trang Rà soát OCR rồi cập nhật lại.' },
+      { c1: 'Thôn chưa có số liệu', c2: '', c3: 'Mỏ Thổ, Đức Liễn — chưa có thửa của danh sách phân loại lẫn hồ sơ đã thu: sheet của thôn giữ nguyên.' },
+      { c1: 'Không có lưu ý', c2: '', c3: 'lưu ý mới' },
+    ] }
+    const khac = { ten: 'QUY ĐỔI TỜ BẢN ĐỒ', chu_thich: '', cot: [], dong: [{ c1: '(cả địa bàn)' }, { c1: '(chưa khai)' }, { c1: 'Bích Động' }] }
+    expect(nhanDongBangPhu(luuY)).toEqual(luuY.dong)
+    expect(nhanDongBangPhu(khac)).toEqual(khac.dong)
+    datNgonNgu('en')
+    const en = nhanDongBangPhu(luuY)
+    expect(en[0]!.c1).toBe('Parcels on sheets not assigned to a village')
+    expect(en[0]!.c3).toContain('Sheets 12, 13 are not assigned to any village')
+    expect(en[0]!.c3).toContain('assign map sheets to each residential group on the Admin page')
+    expect(en[1]!.c1).toBe('Sheet 12')
+    expect(en[2]!.c3).toContain('add up to 28.751')
+    expect(en[2]!.c3).toContain('shows 28.631 distinct parcels')
+    expect(en[3]!.c1).toBe('Parcels in records not matched to the allocation list')
+    expect(en[4]!.c1).toBe('No cadastral map sheet / parcel number yet')
+    expect(en[4]!.c3).toContain('columns V, W')
+    expect(en[5]!.c3).toContain('Mỏ Thổ, Đức Liễn — no parcels in the classification list')
+    expect(en[6]).toEqual({ c1: 'No notes', c2: '', c3: 'lưu ý mới' })
+    expect(nhanDongBangPhu(khac).map(d => d.c1)).toEqual(['(whole locality)', '(not declared)', 'Bích Động'])
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
