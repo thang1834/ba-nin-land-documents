@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 39 (#1046, 26/12/2026): trang
+  Tiến độ (`pages/tien_do.vue`) + câu khai
+  địa bàn dùng chung (`api/trang-thai.ts`)
+  sang 74 khóa `td.*`/`chung.khai_*` vi/en
+  mới (tab, cột bảng mọi địa bàn/phân loại/
+  theo thôn/tờ/bàn giao, thanh Rà soát cả
+  địa bàn, khung trống Bước 1/OCR, kỳ
+  Tuần/Tháng, mốc chụp hàng ngày, câu khai
+  địa bàn), tiếng Việt nguyên văn. Ô số/
+  thanh/nhãn sự kiện/cột kỳ do máy chủ trả
+  và câu máy chủ giữ nguyên.
 - i18n đợt 38 (#1046, 26/12/2026): trang
   Sổ theo dõi (`pages/so_theo_doi.vue`) sang
   59 khóa `std.*` vi/en mới (nhãn lọc
