@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 47 (#1046, 26/12/2026): hàng
+  nút/xem trước/thông báo/phím tắt Nhập đơn
+  (`pages/nhap_don.vue` — nút In/Lưu/Lưu vào
+  hồ sơ/Đơn mới/Chụp/Ghép điện thoại, giấy
+  đang xem, ký bù, thông báo lưu/bỏ đơn/hoàn
+  tác/nạp ảnh, nhãn phím tắt) sang 74 khóa
+  `nd.*` vi/en mới, tiếng Việt nguyên văn;
+  hằng nhãn thành `computed` để đổi ngôn ngữ
+  vẽ lại. Thân hộp Lưu và câu máy chủ giữ
+  nguyên.
 - i18n đợt 46 (#1046, 26/12/2026): thân
   form Nhập đơn (`pages/nhap_don.vue` — mục
   Người sử dụng đất/chung quyền Mẫu 15a,
