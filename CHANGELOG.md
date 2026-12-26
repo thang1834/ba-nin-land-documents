@@ -49,6 +49,43 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_goi_llm`/`doc_khung`/`doc_phieu`…), tham số kwarg,
   khóa dict/JSON, thuộc tính/kwarg gọi ra ngoài, câu lỗi
   và hành vi giữ nguyên.
+- Tên tiếng Anh đợt 153 (#1045, 27/12/2026): hai mô-đun
+  `ui/core/quan_tri_dia_ban.py` + `commands.py` — định
+  danh nội bộ sang tiếng Anh (hằng `ARCHIVE_DIR`/
+  `PROVINCE_FILE`/`NAME_CHARS`, hàm `_sheet_key`, biến
+  `paths_map`/`records_dir`/`record_count`/
+  `declaration`/`address`/`province`/`commune`/
+  `source`/`dest`/`by_sheet`/`hamlet`/`shared`/
+  `unassigned`/`notes`/`number`/`offset`/`by_set`/
+  `by_key`/`errors`/`by_hamlet`/`hamlet_name`/
+  `result`/`locality`/`old_province`/`new_province`/
+  `data_dir`/`temp`/`code`/`map_set`/`found`/`seen`/
+  `candidates`/`candidate`/`existing`/`pairs`/`row`/
+  `renamed`/`names`/`sheets_by_name`/`old_by_name`/
+  `duplicates`/`warnings`/`province_level`; hằng
+  `STEP1_SESSION_CODE`/`OCR_CONNECTION_SECONDS`/
+  `OWNER_FILTERS`, hàm `_add_opt`/
+  `_normalize_params`, biến `_ocr_connection_cache`/
+  `step`/`steps`/`index`/`arg`/`flow`/`config`/
+  `unit`/`is_ddk`/`by_tdp`/`session_code`/
+  `suggested`/`normalize_tdp`/`cache_key`/
+  `provider`/`cached`/`skipped`/`total`/
+  `done_count`/`pending_count`/`unfinished_count`/
+  `record_id`/`retryable`/`to_run`/`done_map`/
+  `wanted`/`chosen`/`stat_boxes`/`run_count`/
+  `warning`/`by_old_hamlet`/`kind_label`/
+  `classification_dir`/`owner_label`/`missing`/
+  `pattern`/`mismatch`/`session_codes`/
+  `review_path`). Tên file, hàm/hằng công khai
+  (`so_lieu`/`cat`/`ghi_chu_to`/`bang_to`/
+  `doi_tinh`/`doc_tinh`/`tao_tinh`/`goi_y_thon`/
+  `CAU_TEN_SAI`/`ten_go`/`kiem_thon`/`dia_chi_xa`…,
+  `STAGES`/`LUONG`/`nhan_buoc`/`buoc_ke`/
+  `viec_thuoc`/`CAU_GHI_DE_B1`/`danh_sach_buoc_1`/
+  `ket_noi_ocr`/`cau_don_vi`/`tom_tat_don_vi`/
+  `build_argv`/`_build_argv`/`ket_qua_duong_dan`…),
+  tham số kwarg, khóa dict/JSON, thuộc tính/kwarg
+  gọi ra ngoài, câu lỗi và hành vi giữ nguyên.
 - Tên tiếng Anh đợt 151 (#1045, 27/12/2026): ba mô-đun
   `ui/core/tracker_io.py` + `nhap_don_form.py` +
   `don_phien.py` — định danh nội bộ sang tiếng Anh
