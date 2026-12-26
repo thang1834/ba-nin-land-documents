@@ -21,7 +21,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
-import { chu, type KhoaChu } from '../../ngon-ngu'
+import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import { CHE_DO_XUAT, HELP_CHE_DO_XUAT, HELP_PHAM_VI, ngayVn, NHAN_PHAM_VI, PHAM_VI, XUAT_HO_SO } from '../chay_buoc/bao-cao'
 import type { Cot } from '../chung/bang'
 import { chuCaXa, chuThon, chuThonNho } from '../chung/cap-don-vi'
@@ -239,7 +239,7 @@ const COT_GOM = computed<Cot<DongGom>[]>(() => [
   { khoa: 'loai_bo', nhan: chu('rsbc.cot_loai_bo'), so: true },
   { khoa: 'ghi_chu', nhan: chu('rsbc.cot_ghi_chu'), lop: 'whitespace-normal', giaTri: p => p.loi || p.canh_bao },
 ])
-const nghin = (n: number) => n.toLocaleString('vi-VN')
+const nghin = (n: number) => dinhDangSo(n)
 
 // hộp Đánh dấu đã bàn giao / Bỏ đánh dấu (như form Bước 5 trên máy)
 const hop = ref<{ kieu: 'danh' | 'bo'; bc: BaoCaoTt } | null>(null)
@@ -396,7 +396,7 @@ const ghiHop = useHanhDong(async () => {
           </template>
         </BangDuLieu>
         <p v-if="so" class="text-sm text-[var(--gtdd-chu-phu)]">
-          {{ chu('rsbc.so_ban_giao', { so: so.so_ho_so.toLocaleString('vi-VN'), bao_cao: so.bao_cao.length }) }}
+          {{ chu('rsbc.so_ban_giao', { so: dinhDangSo(so.so_ho_so), bao_cao: so.bao_cao.length }) }}
         </p>
 
         <template v-if="!caXa && bg && bg.ho_so.length">

@@ -9,7 +9,7 @@ import { BO_QUA } from './hang-viec'
 import { trangThai } from './trang-thai'
 import { ngheSuKien, trungTam, type SuKien } from './trung-tam'
 import { web } from './web'
-import { chu } from '../ngon-ngu'
+import { chu, dinhDangSo } from '../ngon-ngu'
 
 export interface ViecCuaToi { id: number; loai: string; trang_thai: string; tien_do: number }
 export interface ViecTon {
@@ -31,7 +31,7 @@ const DOI_TUONG = new Set(['viec', 'tn_ho_so', 'ra_soat_dong', 'ra_soat_bang', '
 export const viecTon = reactive({ dl: null as ViecTon | null })
 
 /** Số trong câu, có dấu chấm hàng nghìn ("1.240 dòng chưa kiểm"). */
-const so = (n: number): string => n.toLocaleString('vi-VN')
+const so = (n: number): string => dinhDangSo(n)
 
 /** Chữ của huy hiệu: 0 / chưa biết → '' (không hiện), quá 99 → '99+'. */
 export const soHuyHieu = (n: number | null | undefined): string => (!n || n < 0 ? '' : n > 99 ? '99+' : String(n))

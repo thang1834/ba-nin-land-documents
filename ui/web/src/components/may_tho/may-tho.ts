@@ -5,7 +5,7 @@
 // TS, có test Vitest (tests/may-tho.test.ts); phần hiển thị ở ViecMayTho.vue và các khung *TrungTam.vue cùng thư mục.
 import { LoiApi } from '../../api/client'
 import { trungTam, type TuyChonDoc } from '../../api/trung-tam'
-import { chu, type KhoaChu } from '../../ngon-ngu'
+import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
@@ -74,7 +74,7 @@ export function cauTrangThai(v: ViecTho): string {
 function cauSo(kq: Record<string, unknown>): string {
   const so = kq.so_theo_doi as { them?: number; sua?: number; so_moi?: boolean } | undefined
   if (so && typeof so === 'object') {
-    const n = (x: number) => x.toLocaleString('vi-VN')
+    const n = (x: number) => dinhDangSo(x)
     const y = []
     if (so.them) y.push(chu(so.so_moi ? 'vmt.tao_so' : 'vmt.them_so', { n: n(so.them) }))
     if (so.sua) y.push(chu('vmt.dien_o', { n: n(so.sua) }))
@@ -293,7 +293,7 @@ export function cauTienDo(t: TienDoDua | null): string {
   if (t.buoc === 'tai') return t.tong ? chu('dhq.tien_tai', { xong: t.xong, tong: t.tong }) : chu('dhq.tien_du')
   return chu('dhq.tien_ghi')
 }
-export const coMB = (byte: number) => `${(byte / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`
+export const coMB = (byte: number) => `${dinhDangSo(byte / 1024 / 1024, { maximumFractionDigits: 1 })} MB`
 
 // ---------------------------------------------------------------------------------------------- Bước 1
 export const THU_MUC_EXCEL = 'dau_vao/excel/'
@@ -400,7 +400,7 @@ export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
   const pl = kq.phan_loai as { so_thua?: number; tdp?: string; loi?: string } | undefined
   if (pl?.loi) Object.assign(out, { phanLoai: pl.loi, phanLoaiLoi: true })
   else if (typeof pl?.so_thua === 'number') {
-    out.phanLoai = chu('b1.phan_loai_cap_nhat', { so: pl.so_thua.toLocaleString('vi-VN'),
+    out.phanLoai = chu('b1.phan_loai_cap_nhat', { so: dinhDangSo(pl.so_thua),
       tdp: pl.tdp ? chu('b1.cua_tdp', { tdp: pl.tdp }) : '' })
   }
   if (kq.ma_thoat) {

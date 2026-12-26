@@ -3,7 +3,7 @@
 // chọn, thửa + nhãn như màn hình, tiêu đề, thước tỷ lệ, hướng Bắc), chờ ảnh nền rồi mở hộp in của trình duyệt.
 import { computed, ref } from 'vue'
 import { inTo, khoGiayMm, KHO_GIAY, type DuLieuIn, type HuongGiay, type KhoGiay } from './ban-do/in-to'
-import { chu, ngonNgu } from '../../ngon-ngu'
+import { chu, dinhDangNgayGio } from '../../ngon-ngu'
 
 const props = defineProps<{ layDuLieu: () => DuLieuIn | null; tenDiaBan: string }>()
 const mo = defineModel<boolean>('open', { default: false })
@@ -28,7 +28,7 @@ async function bamIn() {
   if (!du) { loi.value = chu('chung.chua_mo_to'); return }
   loi.value = ''; dang.value = true; tienDo.value = chu('chung.dang_dung_ban_in')
   const bo = du.d.bo.chinh.ten
-  const ngay = new Date().toLocaleDateString(ngonNgu.value === 'en' ? 'en-GB' : 'vi-VN')
+  const ngay = dinhDangNgayGio(new Date(), { day: '2-digit', month: '2-digit', year: 'numeric' })
   try {
     await inTo(du, {
       kho: kho.value, huong: huong.value,

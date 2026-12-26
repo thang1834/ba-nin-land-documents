@@ -4,6 +4,7 @@
 // dòng mã 'ngoai' của bảng thôn = thửa trên hồ sơ chưa khớp danh sách phân khai (không có Tổng phải làm / Còn lại), ở bảng Tổng hợp tách
 // thành khối riêng `ngoai`.
 import type { Cot } from '../chung/bang'
+import { dinhDangSo } from '../../ngon-ngu'
 
 export interface Dong {
   ma: string; nhan: string; tong: number; thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number
@@ -34,10 +35,8 @@ export interface BaoCao {
 /** Form của một thôn: mọi ô là chữ người gõ; giao[mã loại đất] = [đã cấp GCN, đơn đăng ký]. */
 export interface Form { pk26: string; pk27: string; giao: Record<string, [string, string]> }
 
-const DD = new Intl.NumberFormat('vi-VN')
-
-/** Số kiểu Việt (dấu chấm ngăn nghìn); null / undefined → '' (ô nhập tay còn trống). */
-export const so = (v: number | null | undefined): string => v === null || v === undefined ? '' : DD.format(v)
+/** Số theo ngôn ngữ đang chọn (vi: dấu chấm ngăn nghìn); null / undefined → '' (ô nhập tay còn trống). */
+export const so = (v: number | null | undefined): string => v === null || v === undefined ? '' : dinhDangSo(v)
 
 /** Ô số nhập tay: trống → null; số nguyên không âm (cho phép dấu chấm / phẩy ngăn nghìn) → số; còn lại → undefined (gõ sai). */
 export function docSo(chu: string | number | null | undefined): number | null | undefined {
