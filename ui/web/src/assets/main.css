@@ -178,6 +178,27 @@
   --perspective-normal: var(--gtdd-phoi-canh-thuong);
   --perspective-midrange: var(--gtdd-phoi-canh-trung-binh);
   --perspective-distant: var(--gtdd-phoi-canh-xa);
+  /* Mặc định còn lại (#1049 đợt 54): bậc neutral 50/300/500/600
+     (đủ thang neutral 50–950, lớp nội bộ Nuxt UI dùng bậc giữa),
+     bóng chữ text-shadow-2xs/xs/sm/md/lg, mặc định trần đã lỗi
+     thời blur/shadow/drop-shadow/rounded và max-w-prose chép
+     nguyên mặc định Tailwind 4 sang token, giữ nguyên tên lớp.
+     blur trần = blur-sm 8px, shadow trần = shadow-sm, rounded
+     trần = rounded-sm 0.25rem nên dùng chung token sẵn có. */
+  --color-neutral-50: var(--gtdd-xam-50);
+  --color-neutral-300: var(--gtdd-xam-300);
+  --color-neutral-500: var(--gtdd-xam-500);
+  --color-neutral-600: var(--gtdd-xam-600);
+  --text-shadow-2xs: var(--gtdd-bong-chu-2xs);
+  --text-shadow-xs: var(--gtdd-bong-chu-xs);
+  --text-shadow-sm: var(--gtdd-bong-chu-sm);
+  --text-shadow-md: var(--gtdd-bong-chu-md);
+  --text-shadow-lg: var(--gtdd-bong-chu-lg);
+  --blur: var(--gtdd-mo-nen-sm);
+  --shadow: var(--gtdd-bong-sm);
+  --drop-shadow: var(--gtdd-bong-do);
+  --radius: var(--gtdd-bo-goc-4);
+  --max-width-prose: var(--gtdd-khung-chua-van-ban);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
 
@@ -866,6 +887,20 @@
   --gtdd-phoi-canh-thuong: 500px;
   --gtdd-phoi-canh-trung-binh: 800px;
   --gtdd-phoi-canh-xa: 1200px;
+  /* Neutral còn lại + bóng chữ + mặc định trần (#1049 đợt 54):
+     chép nguyên Tailwind 4 (neutral 100/200/400/700–950, blur-sm,
+     shadow-sm, bo góc 4px đã có token ở trên). */
+  --gtdd-xam-50: oklch(98.5% 0 none);
+  --gtdd-xam-300: oklch(87% 0 none);
+  --gtdd-xam-500: oklch(55.6% 0 none);
+  --gtdd-xam-600: oklch(43.9% 0 none);
+  --gtdd-bong-chu-2xs: 0px 1px 0px rgb(0 0 0 / 0.15);
+  --gtdd-bong-chu-xs: 0px 1px 1px rgb(0 0 0 / 0.2);
+  --gtdd-bong-chu-sm: 0px 1px 0px rgb(0 0 0 / 0.075), 0px 1px 1px rgb(0 0 0 / 0.075), 0px 2px 2px rgb(0 0 0 / 0.075);
+  --gtdd-bong-chu-md: 0px 1px 1px rgb(0 0 0 / 0.1), 0px 1px 2px rgb(0 0 0 / 0.1), 0px 2px 4px rgb(0 0 0 / 0.1);
+  --gtdd-bong-chu-lg: 0px 1px 2px rgb(0 0 0 / 0.1), 0px 3px 2px rgb(0 0 0 / 0.1), 0px 4px 8px rgb(0 0 0 / 0.1);
+  --gtdd-bong-do: 0 1px 2px rgb(0 0 0 / 0.1), 0 1px 1px rgb(0 0 0 / 0.06);
+  --gtdd-khung-chua-van-ban: 65ch;
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */

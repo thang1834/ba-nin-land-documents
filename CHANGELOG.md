@@ -30,6 +30,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_khong_dau`/`_co_ten`/`_bao_cao`/`_json` (nơi khác/test gọi trực
   tiếp), tham số kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra
   ngoài, chuỗi tiếng Việt và hành vi giữ nguyên.
+- Token đợt 54 (#1049, 27/12/2026): mặc định Tailwind còn lại —
+  bậc neutral 50/300/500/600 (đủ thang neutral 50–950), bóng chữ
+  `text-shadow-2xs/xs/sm/md/lg`, mặc định trần `blur`/`shadow`/
+  `drop-shadow`/`rounded` và `max-w-prose` ánh xạ `@theme` sang
+  token `--gtdd-xam-*`/`--gtdd-bong-chu-*`/`--gtdd-bong-do`/
+  `--gtdd-khung-chua-van-ban` (giá trị chép nguyên mặc định
+  Tailwind 4; `blur`/`shadow`/`rounded` trần dùng chung token
+  `blur-sm`/`shadow-sm`/bo góc 4px sẵn có), giữ nguyên tên lớp,
+  không đổi giao diện/API. Test `ui-token` khoá ánh xạ + kiểm kê
+  neutral toàn src. #1049 giữ mở.
 - I18n đợt 59 (#1046, 27/12/2026): nhãn nhóm kết quả tìm toàn cục
   Ctrl K và cảnh báo trùng xuyên trang dùng tên trang theo ngôn ngữ
   (`tenTrang`) thay tiêu đề tiếng Việt cứng; dòng hồ sơ trang
