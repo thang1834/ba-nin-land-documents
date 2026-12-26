@@ -18,6 +18,24 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 124 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/chia_gop.py`
+  sang tiếng Anh (alias `MODELS`/`REVIEW`/
+  `BOOKS`/`LOCALITY_FILES`, hằng
+  `UNREADABLE_MESSAGE`, hàm nội bộ
+  `_store_content`/`_as_xlsx`, tham số/biến
+  `session`/`store`/`actor`/`ocr_session`/
+  `table`/`assignments`/`split`/`person`/
+  `records`/`rows`/`entries`/`missing`…).
+  Tên file, hàm công khai `loi`/`thu_muc`/
+  `cac_lan_chia`/`chia`/`danh_dau_da_gop`/
+  `ke_hoach_zip`/`doc_bang_tra_ve`/`doc_goc`/
+  `dong_hien_tai`/`ung_vien_goc` và `_bay_gio`
+  (router gọi), tham số kwarg `khoa=`, khóa
+  JSON `id`/`phien`/`luc`/`bang`/`nguoi`/`ten`/
+  `ma`/`so_dong`/`thieu_ho_so`/`gop`/`_goc`/
+  `khoa`/`nhan`, thuộc tính/kwarg gọi ra
+  ngoài, câu lỗi và hành vi giữ nguyên.
 - i18n đợt 21 (#1046, 26/12/2026): Quản trị địa
   bàn — thanh bên (tên mục/nhóm `MUC`, trang
   `quan_tri.vue`) sang khóa `qtb.muc_*/qtb.nhom_*`
