@@ -26,7 +26,7 @@ export function tieuDeXem(ho_ten: string, ma: string, loai: 'don' | 'cccd'): str
  *  Nền "hàng được tô" của UListbox chỉ hiện khi hàng có con trỏ bàn phím (focus-visible): Reka tô sẵn hàng đầu lúc dựng danh sách, trông
  *  như đang chọn đơn / hồ sơ đầu dù chưa bấm (thử tay 29/11/2026). */
 export const UI_DS_COT = {
-  root: 'ring-0 rounded-none overflow-visible', content: 'dl-listbox max-h-none overflow-visible', group: 'p-0',
+  root: 'ring-[length:var(--gtdd-vong-0)] rounded-none overflow-visible', content: 'dl-listbox max-h-none overflow-visible', group: 'p-0',
   item: 'p-0 gap-1 items-stretch cursor-pointer data-highlighted:not-data-disabled:before:bg-transparent '
     + 'data-highlighted:not-data-disabled:focus-visible:before:bg-elevated/50',
 }

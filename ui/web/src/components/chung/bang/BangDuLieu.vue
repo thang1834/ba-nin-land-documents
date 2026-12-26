@@ -296,7 +296,7 @@ const UI = computed(() => ({
           <span v-if="c.khongSap || khongSapXep" :class="{ 'cursor-help': c.goiY }">{{ c.nhan }}</span>
           <UButton v-else :label="c.nhan" :icon="c.so ? iconSap(c.khoa) : undefined" :trailing-icon="c.so ? undefined : iconSap(c.khoa)"
                    color="neutral" variant="ghost" size="xs" class="-mx-2 gap-0.5 text-xs font-medium"
-                   :ui="{ leadingIcon: !sapTheo(c.khoa) ? 'opacity-30' : '', trailingIcon: !sapTheo(c.khoa) ? 'opacity-30' : '' }"
+                   :ui="{ leadingIcon: !sapTheo(c.khoa) ? 'opacity-[var(--gtdd-do-mo-30)]' : '', trailingIcon: !sapTheo(c.khoa) ? 'opacity-[var(--gtdd-do-mo-30)]' : '' }"
                    :aria-label="chuI18n('bang.sap_xep_theo', { cot: c.nhan })" @click="bamTieuDe(c.khoa)" />
         </UTooltip>
       </template>
