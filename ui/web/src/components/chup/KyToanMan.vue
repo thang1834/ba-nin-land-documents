@@ -5,6 +5,7 @@
 // (coGianNet). Ngón thứ hai chạm lúc đang ký bị bỏ qua. Gửi chữ ký → PNG nền trong suốt, nét đen (máy chủ cắt sát nét).
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { coGianNet, type Diem, diemKy, doDayNet, type Net } from './chup'
 
 const mo = defineModel<boolean>('open', { default: false })
@@ -108,20 +109,20 @@ function gui() {
      màn hình (nội dung hộp không transform nên position: fixed của khối vẫn tính theo màn hình). Đóng không trả tiêu điểm về nút đã mở hộp:
      Safari iPhone không đặt tiêu điểm khi chạm nút, trả về phần tử cũ ở xa làm trang nhảy cuộn (như lớp phủ cũ, không đụng tiêu điểm). -->
 <template>
-  <UModal v-model:open="mo" fullscreen :transition="false" title="Ký toàn màn hình" :ui="{ content: 'z-60' }"
+  <UModal v-model:open="mo" fullscreen :transition="false" :title="chu('chup.ky_toan_man')" :ui="{ content: 'z-60' }"
           :content="{ onCloseAutoFocus: khongTraTieuDiem }">
     <template #content>
       <div class="ky-tm" :class="{ 'ky-tm--xoay': xoay }">
         <div class="ky-tm__thanh">
-          <UButton label="Hủy" :icon="bieuTuong('dong')" color="neutral" variant="ghost" @click="mo = false" />
+          <UButton :label="chu('chup.huy')" :icon="bieuTuong('dong')" color="neutral" variant="ghost" @click="mo = false" />
           <span class="flex-1" />
-          <UButton :icon="bieuTuong('undo')" color="neutral" variant="ghost" aria-label="Hoàn tác" :disabled="!co || dang" @click="hoanTac" />
-          <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" aria-label="Xóa hết" :disabled="!co || dang" @click="xoa" />
-          <UButton label="Gửi chữ ký" color="primary" :disabled="!co" :loading="dang" @click="gui" />
+          <UButton :icon="bieuTuong('undo')" color="neutral" variant="ghost" :aria-label="chu('chup.hoan_tac')" :disabled="!co || dang" @click="hoanTac" />
+          <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" :aria-label="chu('chup.xoa_het')" :disabled="!co || dang" @click="xoa" />
+          <UButton :label="chu('chup.gui_chu_ky')" color="primary" :disabled="!co" :loading="dang" @click="gui" />
         </div>
         <div class="ky-tm__khung">
-          <span v-if="!co" class="ky-tm__goi-y">Ký vào đây</span>
-          <canvas ref="khung" class="ky-tm__canvas" aria-label="Khung ký"
+          <span v-if="!co" class="ky-tm__goi-y">{{ chu('chup.ky_vao_day') }}</span>
+          <canvas ref="khung" class="ky-tm__canvas" :aria-label="chu('chup.khung_ky')"
                   @pointerdown="bam" @pointermove="keo" @pointerup="tha" @pointercancel="tha" />
         </div>
       </div>
