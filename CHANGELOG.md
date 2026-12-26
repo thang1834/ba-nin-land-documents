@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa đỏ Kiểm tổng #765 (#1185/#1497, 26/12/2026): ngày ký hồ sơ nhập đơn
+  bản Rust (`nhap_don_ho_so.rs`) lấy ngày Việt Nam từ CSDL thay
+  `chrono::Local::now()` (UTC trên runner hosted, lệch 1 ngày 00–07h VN,
+  10 test so hai bản); test cấu hình cập nhật pypdf 7.4.1 và job Kiểm
+  nhanh `windows-latest` hosted. Nhóm 500 `bo_khac` hết nhờ gộp main
+  chứa #1502.
 - Sửa lệch ngày theo múi giờ máy chủ (Kiểm tổng #761/#763, #1185, 26/12/2026):
   `hom_nay`/`ngay` của nhập đơn, ngày in trên đơn/thông báo (`core/don_dang_ky`
   + ký bù, sổ đơn, tiến độ, báo cáo ngày) và ngày mặc định bàn giao sổ/báo cáo
