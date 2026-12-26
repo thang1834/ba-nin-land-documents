@@ -317,23 +317,23 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 
 /* Cột trái (mục lục / nhóm câu hỏi): từ lg là cột dính; hẹp hơn là một hàng viên thuốc cuộn ngang, dính đầu trang */
 .gtdd-nav { display: flex; flex-direction: column; gap: var(--gtdd-khoang-2); position: sticky; top: var(--gtdd-khoang-1-rem); align-self: start; min-width: var(--gtdd-khoang-0); }
-.gtdd-nav__ten { margin-bottom: var(--gtdd-khoang-4); padding: 0 var(--gtdd-khoang-12); font-size: var(--gtdd-co-chu-12); font-weight: var(--gtdd-dam-500); letter-spacing: var(--gtdd-khoang-0-04-em); text-transform: uppercase;
+.gtdd-nav__ten { margin-bottom: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-12); font-size: var(--gtdd-co-chu-12); font-weight: var(--gtdd-dam-500); letter-spacing: var(--gtdd-khoang-0-04-em); text-transform: uppercase;
   color: var(--gtdd-chu-phu); }
 .gtdd-muc { justify-content: flex-start; width: var(--gtdd-khoang-100-phan-tram); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-12); border-radius: var(--gtdd-bo-goc-16); text-align: left; font-weight: var(--gtdd-dam-400);
   color: var(--gtdd-bieu-tuong); }
 .gtdd-muc[aria-current] { color: var(--gtdd-chu); font-weight: var(--gtdd-dam-500); }
 @media (max-width: 1023px) {
-  .gtdd-nav { flex-direction: row; gap: var(--gtdd-khoang-6); top: var(--gtdd-khoang-0); z-index: var(--gtdd-tang-huong-dan-nav); margin: 0 var(--gtdd-khoang-am-4); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-4); overflow-x: auto; scrollbar-width: thin;
+  .gtdd-nav { flex-direction: row; gap: var(--gtdd-khoang-6); top: var(--gtdd-khoang-0); z-index: var(--gtdd-tang-huong-dan-nav); margin: var(--gtdd-khoang-0) var(--gtdd-khoang-am-4); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-4); overflow-x: auto; scrollbar-width: thin;
     background: var(--gtdd-nen); }
   .gtdd-nav__ten { display: none; }
-  .gtdd-muc { flex: var(--gtdd-khong-gian); width: auto; border-radius: var(--gtdd-bo-goc-vien-rong); box-shadow: inset 0 0 0 var(--gtdd-khoang-1) var(--gtdd-vien); }
+  .gtdd-muc { flex: var(--gtdd-khong-gian); width: auto; border-radius: var(--gtdd-bo-goc-vien-rong); box-shadow: inset var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-1) var(--gtdd-vien); }
 }
 
 /* Chữ hướng dẫn / câu trả lời: thoáng dòng hơn mặc định của SafeMarkdown; bảng không bóp cột đầu còn một chữ mỗi dòng */
 .gtdd-doc :deep(.gtdd-markdown) { line-height: var(--gtdd-dong-1-7); }
 .gtdd-doc :deep(.gtdd-markdown > :first-child) { margin-top: var(--gtdd-khoang-0); }
-.gtdd-doc :deep(p) { margin: var(--gtdd-khoang-0-7-em) 0; }
-.gtdd-doc :deep(li) { margin: var(--gtdd-khoang-0-35-em) 0; }
+.gtdd-doc :deep(p) { margin: var(--gtdd-khoang-0-7-em) var(--gtdd-khoang-0); }
+.gtdd-doc :deep(li) { margin: var(--gtdd-khoang-0-35-em) var(--gtdd-khoang-0); }
 .gtdd-doc :deep(ol > li::marker) { font-weight: var(--gtdd-dam-600); font-variant-numeric: tabular-nums; }
 .gtdd-doc :deep(h2) { font-size: var(--gtdd-co-chu-1-4-rem); line-height: var(--gtdd-dong-1-3); }
 .gtdd-doc :deep(h2:not(:first-child)) { margin-top: var(--gtdd-khoang-2-em); padding-top: var(--gtdd-khoang-1-4-em); border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); }

@@ -30,7 +30,7 @@ defineProps<{ tk: ReturnType<typeof thongKe> }>()
 </template>
 
 <style scoped>
-.rs-tt { display: flex; align-items: center; gap: var(--gtdd-khoang-8); height: var(--gtdd-khoang-32); padding: 0 var(--gtdd-khoang-10); border: var(--gtdd-khoang-1) solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc);
+.rs-tt { display: flex; align-items: center; gap: var(--gtdd-khoang-8); height: var(--gtdd-khoang-32); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-10); border: var(--gtdd-khoang-1) solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc);
   background: var(--gtdd-nen-trang-thai); font-size: var(--gtdd-co-chu-14); white-space: nowrap; overflow: hidden; }
 .rs-tt-xong { color: var(--ui-success); }
 </style>

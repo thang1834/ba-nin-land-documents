@@ -45,7 +45,7 @@ const LOGO = 'favicon.svg'
 <style scoped>
 .gtdd-tb__noi-dung { padding: var(--gtdd-khoang-12) var(--gtdd-khoang-12) var(--gtdd-khoang-16); }
 .gtdd-tb__noi-dung--cham { padding: var(--gtdd-khoang-0); }
-.gtdd-tb__logo { display: flex; align-items: center; gap: var(--gtdd-khoang-8); padding: 0 var(--gtdd-khoang-10) var(--gtdd-khoang-4); font-size: var(--gtdd-co-chu-16); font-weight: var(--gtdd-dam-600);
+.gtdd-tb__logo { display: flex; align-items: center; gap: var(--gtdd-khoang-8); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-10) var(--gtdd-khoang-4); font-size: var(--gtdd-co-chu-16); font-weight: var(--gtdd-dam-600);
   letter-spacing: var(--gtdd-khoang-am-0-02-em); color: var(--gtdd-chu); }
 .gtdd-tb__nhom { color: var(--gtdd-chu-phu); font-size: var(--gtdd-co-chu-12); font-weight: var(--gtdd-dam-500); padding: var(--gtdd-khoang-8) var(--gtdd-khoang-10) var(--gtdd-khoang-2); }
 .gtdd-tb__nhom:first-child { padding-right: var(--gtdd-khoang-40); }
