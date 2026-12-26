@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 64 (#1049, 27/12/2026): rà soát cuối điểm ngắt —
+  đã thử ánh xạ 5 `--breakpoint-*` còn lại của `theme.css`
+  Tailwind 4 sang token và build thật: Tailwind sinh
+  `@media (width >= var(...))` không hợp lệ, LightningCSS báo
+  lỗi, build đỏ, nên 5 điểm ngắt mặc định (40/48/64/80/96rem)
+  là ngoại lệ duy nhất còn lại (414/419 biến đã qua token ở
+  đợt 63), không đổi giao diện/API. Test `ui-token` khoá kiểm
+  kê biến thể điểm ngắt (`sm`/`md`/`lg`/`xl`/`max-sm`/
+  `max-lg`/`max-2xl`), `@media`/`@container` cứng toàn src
+  (859px, 1023px, container nd-form 440/520/640px,
+  pointer/reduced-motion/print) và `ease-linear` 0 chỗ dùng;
+  sửa kiểm kê cuối khối `@theme` đợt 63 ghi sai 468 thành
+  446 ánh xạ đúng thực tế trên main. #1049 giữ mở, xét tiêu
+  chí đóng ở đợt sau.
 - Token đợt 63 (#1049, 27/12/2026): mặc định phông còn lại + rà
   soát cuối — đặc trưng/biến thể phông preflight
   (`--default-font-feature-settings`/
