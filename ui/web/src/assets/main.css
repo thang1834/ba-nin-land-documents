@@ -30,6 +30,27 @@
   --color-neutral-800: var(--gtdd-xam-800);
   --color-neutral-900: var(--gtdd-xam-900);
   --color-neutral-950: var(--gtdd-xam-950);
+  /* Thang mặc định còn lại (#1049 đợt 41): spacing .25rem, cỡ chữ xs–3xl kèm
+     line-height, đậm normal–bold — chép nguyên mặc định Tailwind 4 sang token. */
+  --spacing: var(--gtdd-khoang-0-25-rem);
+  --text-xs: var(--gtdd-co-chu-0-75-rem);
+  --text-xs--line-height: var(--gtdd-khoang-1-rem);
+  --text-sm: var(--gtdd-co-chu-0-875-rem);
+  --text-sm--line-height: var(--gtdd-khoang-1-25-rem);
+  --text-base: var(--gtdd-co-chu-1-rem);
+  --text-base--line-height: var(--gtdd-khoang-1-5-rem);
+  --text-lg: var(--gtdd-co-chu-1-125-rem);
+  --text-lg--line-height: var(--gtdd-khoang-1-75-rem);
+  --text-xl: var(--gtdd-co-chu-1-25-rem);
+  --text-xl--line-height: var(--gtdd-khoang-1-75-rem);
+  --text-2xl: var(--gtdd-co-chu-1-5-rem);
+  --text-2xl--line-height: var(--gtdd-khoang-2-rem);
+  --text-3xl: var(--gtdd-co-chu-1-875-rem);
+  --text-3xl--line-height: var(--gtdd-khoang-2-25-rem);
+  --font-weight-normal: var(--gtdd-dam-400);
+  --font-weight-medium: var(--gtdd-dam-500);
+  --font-weight-semibold: var(--gtdd-dam-600);
+  --font-weight-bold: var(--gtdd-dam-700);
   --shadow-md: var(--gtdd-bong-md);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
@@ -296,6 +317,17 @@
   --gtdd-khoang-10-rem: 10rem;
   --gtdd-khoang-13-rem: 13rem;
   --gtdd-khoang-15-rem: 15rem;
+  /* Cỡ chữ rem thang Tailwind (#1049 đợt 41) + khoảng rem line-height/spacing. */
+  --gtdd-co-chu-0-75-rem: .75rem;
+  --gtdd-co-chu-0-875-rem: .875rem;
+  --gtdd-co-chu-1-rem: 1rem;
+  --gtdd-co-chu-1-125-rem: 1.125rem;
+  --gtdd-co-chu-1-5-rem: 1.5rem;
+  --gtdd-co-chu-1-875-rem: 1.875rem;
+  --gtdd-khoang-0-25-rem: .25rem;
+  --gtdd-khoang-1-25-rem: 1.25rem;
+  --gtdd-khoang-1-75-rem: 1.75rem;
+  --gtdd-khoang-2-25-rem: 2.25rem;
   --gtdd-co-chu-1-1-rem: 1.1rem;
   --gtdd-co-chu-1-25-rem: 1.25rem;
   --gtdd-co-chu-1-4-rem: 1.4rem;
