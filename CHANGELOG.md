@@ -18,6 +18,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa `bang_py.py` theo tên hằng mới (27/12/2026):
+  `START_WORKER_COMMAND`/`START_WORKER_MESSAGE` (máy thợ) và
+  `DIR_NAME`/`FILE_NAMES` (phiên đơn) — các đợt đổi tên tiếng Anh
+  26/12 đổi hằng Python nhưng chưa cập nhật script sinh
+  `bang_py.rs`, làm `test_bang_hang_khop_ban_python` đỏ.
+  Sinh lại `bang_py.rs` không đổi giá trị.
 - Chặn ghi sheet Mỏ Thổ của Walter (26/12/2026):
   gỡ Mỏ Thổ khỏi ánh xạ `DEFAULT_TDP_FILES`
   (Python) và `TEP_TDP` (Rust) — đồng bộ tự động,
