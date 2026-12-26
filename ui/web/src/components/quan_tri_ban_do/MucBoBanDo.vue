@@ -25,7 +25,7 @@ import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
 import { cauTienDo, dangMo, moTa, type TienDoDua, type ViecTho } from '../may_tho/may-tho'
 import ViecMayTho from '../may_tho/ViecMayTho.vue'
-import { KHONG_XA, nhanDocChon, soToTay, type BangFile, type DongFile } from './bo-ban-do'
+import { KHONG_XA, nhanDocChon, nhanTrangThaiFile, soToTay, type BangFile, type DongFile } from './bo-ban-do'
 import { nguonBoBanDo, type KieuDoc } from './nguon'
 
 const props = defineProps<{ diaBanId: number }>()
@@ -96,7 +96,7 @@ watch(tq, () => { void napBang() })
 // rộng (mũi tên đầu dòng — chỉ dòng có lỗi)
 const COT_FILE = computed<Cot<DongFile>[]>(() => [
   { khoa: 'ten', nhan: chu('bbd.cot_file') },
-  { khoa: 'trang_thai', nhan: chu('bbd.cot_trang_thai'), loc: 'chon' },
+  { khoa: 'trang_thai', nhan: chu('bbd.cot_trang_thai'), loc: 'chon', giaTri: f => nhanTrangThaiFile(f.trang_thai) },
   { khoa: 'to', nhan: chu('bbd.cot_to') },
   { khoa: 'thua', nhan: chu('bbd.cot_thua'), so: true },
   { khoa: 'doc_luc', nhan: chu('bbd.cot_doc_luc') },
@@ -320,7 +320,7 @@ async function xoaKhongRo() {
               <BangDuLieu v-model:chon="chonFile" :cot="COT_FILE" :dong="bang.file" khoa-dong="ten" :nhan-dong="f => f.ten" :cao="420"
                           :mo-rong-duoc="f => !!f.loi">
                 <template #o-trang_thai="{ dong }">
-                  {{ dong.trang_thai }}<UBadge v-if="dong.loi" :label="chu('bbd.co_loi')" color="error" variant="subtle" size="sm" class="ml-2" />
+                  {{ nhanTrangThaiFile(dong.trang_thai) }}<UBadge v-if="dong.loi" :label="chu('bbd.co_loi')" color="error" variant="subtle" size="sm" class="ml-2" />
                 </template>
                 <template #mo-rong="{ dong }"><p class="px-3 py-1 text-sm whitespace-normal text-[var(--ui-error)]">{{ dong.loi }}</p></template>
               </BangDuLieu>

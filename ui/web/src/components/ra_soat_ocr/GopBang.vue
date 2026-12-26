@@ -19,6 +19,7 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import type { TepChon } from '../../api/tai-len'
 import Uploader from '../chung/Uploader.vue'
 import { CHUA_SO_SANH, type NguonChiaGop } from './chia-gop-nguon'
+import { nhanTrangThaiRs } from './ra-soat'
 import { CHINH, chonCua, conThieu, datHetThem, datHetXoa, GOC, layHetTheo, locO, tabDau, themKhong, thieuTheoTab, tomTatGhi, type BanNap, type Chon,
   type DongThem, type DongXoa, type KetQuaNap, type KetQuaSo, type LocO, type OGop, type TabGop } from './chia-gop'
 
@@ -161,7 +162,7 @@ const cotO = computed<Cot<OGop>[]>(() => [
 const COT_THEM = computed<Cot<DongThem>[]>(() => [
   { khoa: 'nguoi', nhan: chu('rsgb.cot_them_o_bang') },
   { khoa: 'ma', nhan: chu('rsgb.cot_ma_ho_so') },
-  { khoa: 'trang_thai', nhan: chu('rsgb.cot_trang_thai') },
+  { khoa: 'trang_thai', nhan: chu('rsgb.cot_trang_thai'), giaTri: t => nhanTrangThaiRs(t.trang_thai) },
   { khoa: 'o', nhan: chu('rsgb.cot_noi_dung_dong'), lop: 'whitespace-normal', giaTri: t => t.o.map(([c, v]) => `${c}: ${v}`).join(' · ') },
   { khoa: 'them', nhan: chu('rsgb.cot_them'), khongSap: true },
 ])
