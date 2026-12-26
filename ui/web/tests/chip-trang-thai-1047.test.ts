@@ -11,7 +11,7 @@ const doc = (...phan: string[]) => readFileSync(join(__dirname, '..', ...phan), 
 const mainCss = doc('src', 'assets', 'main.css')
 const theThua = doc('src', 'components', 'chung', 'TheThua.vue')
 const banDo = doc('src', 'components', 'chung', 'ban-do', 'ban-do-leaflet.ts')
-const bieuDo = doc('src', 'components', 'chung', 'bieu-do.ts')
+const bieuDo = doc('src', 'mau-du-lieu.ts') // BANG_MAU_BIEU_DO gom về mau-du-lieu.ts ở token đợt 43 (#1049)
 
 const kenh = (v: number) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
 const doSang = (m: string) => {
@@ -87,7 +87,7 @@ describe('chip UBadge / Đơn / cột ẩn ở sáng và tối (#1047)', () => {
   })
 
   it('bảng màu biểu đồ phân loại tách khỏi nền tối ≥ 3 : 1 (đồ họa, nhãn chú giải là chữ riêng)', () => {
-    const bang = /const BANG_MAU = \[([^\]]+)\]/.exec(bieuDo)![1]!
+    const bang = /const BANG_MAU_BIEU_DO = \[([^\]]+)\]/.exec(bieuDo)![1]!
     const mau = [...bang.matchAll(/#[0-9a-fA-F]{6}/g)].map(m => m[0])
     expect(mau.length).toBe(10)
     for (const c of mau) expect(tuongPhan(c, '#212121'), c).toBeGreaterThanOrEqual(3)
