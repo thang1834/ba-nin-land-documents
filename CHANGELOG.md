@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 71 (#1046, 27/12/2026): nhãn máy chủ tab Báo
+  cáo ngày sang theo ngôn ngữ — bảy dòng loại đất của
+  bảng thôn (dòng chưa khớp dùng lại khóa cũ), tên ba
+  bảng phụ cuối file và câu ghi chú cách tính Tổng phân
+  khai kèm chi tiết lý do chưa khớp (18 khóa vi/en mới).
+  Số giữ nguyên cách ghi máy chủ, nhãn/câu lạ hiện
+  nguyên văn. #1046 giữ mở.
 - I18n đợt 70 (#1046, 27/12/2026): giá trị dòng bốn bảng
   trang Tiến độ sang theo ngôn ngữ — nhóm đất + Tổng
   (Phân loại Bước 1), "(chưa gán thôn)" (Theo thôn/tờ),
