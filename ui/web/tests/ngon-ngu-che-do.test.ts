@@ -14,7 +14,7 @@ import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
-import { nhanBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
+import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -313,6 +313,32 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanDongLoaiDat('Đất mới')).toBe('Đất mới')
     expect(nhanBangPhu('Sheet mới')).toBe('Sheet mới')
     expect(nhanGhiChuPhanKhai('ghi chú mới')).toBe('ghi chú mới')
+  })
+
+  it('chú thích + cột bảng phụ Báo cáo ngày theo ngôn ngữ (#1046 đợt 72)', () => {
+    const chuThich = [
+      'Tờ hiện hành: số tờ bản đồ địa chính đang dùng (2 cấp) — Tổng phân khai của thôn đếm thửa theo các tờ này. Tờ của thôn cũ: số tờ theo xã cũ, trước quy đổi (3 cấp); bảng quy đổi ở sheet QUY ĐỔI TỜ BẢN ĐỒ. Địa bàn chưa khai thôn cũ gộp vào thôn.',
+      'Tờ hiện hành = tờ theo xã cũ + số cộng thêm; tờ ngoài khoảng của xã cũ giữ nguyên số. Xã cũ mặc định của thôn: Mỏ Thổ → Bích Động, Đức Liễn → Minh Đức.',
+      'Ghi lại mỗi lượt cập nhật — lượt gần nhất: 27/12/2026. Dòng "Tờ …" dưới một lưu ý là số thửa của từng tờ.',
+    ]
+    const cot = ['Thôn / TDP', 'Tờ hiện hành của thôn (2 cấp)', 'Thôn cũ gộp vào', 'Xã cũ',
+      'Tờ của thôn cũ (số tờ xã cũ, 3 cấp)', 'Tờ hiện hành tương ứng (sau quy đổi)', 'Tờ theo xã cũ (3 cấp)',
+      'Cộng thêm', 'Tờ hiện hành (2 cấp)', 'Tờ đã đánh lại số thửa (số hiện hành)', 'Lưu ý', 'Số thửa', 'Giải thích']
+      .map((nhan, j) => ({ khoa: `c${j}`, nhan }))
+    expect(chuThich.map(nhanChuThichBangPhu)).toEqual(chuThich)
+    expect(nhanCotBangPhu(cot).map(c => c.nhan)).toEqual(cot.map(c => c.nhan))
+    datNgonNgu('en')
+    expect(nhanChuThichBangPhu(chuThich[0]!)).toContain('Current sheets: the cadastral map sheet numbers in use')
+    expect(nhanChuThichBangPhu(chuThich[0]!)).toContain('has not declared old villages merged into villages yet')
+    expect(nhanChuThichBangPhu(chuThich[1]!)).toContain('Default old commune by village: Mỏ Thổ → Bích Động, Đức Liễn → Minh Đức.')
+    expect(nhanChuThichBangPhu(chuThich[2]!)).toContain('most recent run: 27/12/2026')
+    expect(nhanCotBangPhu(cot).map(c => c.nhan)).toEqual(['Village / residential group',
+      'Village current sheets (2 levels)', 'Old village merged in', 'Old commune',
+      'Old-village sheets (old-commune sheet numbers, 3 levels)', 'Corresponding current sheets (after conversion)',
+      'Old-commune sheets (3 levels)', 'Added number', 'Current sheets (2 levels)',
+      'Sheets with renumbered parcels (current numbers)', 'Notes', 'Parcels', 'Explanation'])
+    expect(nhanChuThichBangPhu('chú thích mới')).toBe('chú thích mới')
+    expect(nhanCotBangPhu([{ khoa: 'c0', nhan: 'Cột mới' }])[0]!.nhan).toBe('Cột mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
