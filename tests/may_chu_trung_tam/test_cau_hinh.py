@@ -169,8 +169,13 @@ def test_token_va_thu_muc_khong_dung_duoc_van_khoi_dong(mt, tmp_path, caplog):
     (tmp_path / 'mang.json').write_text('[1]', encoding='utf-8')
     mt(KHO_DRIVE_TOKEN=tmp_path / 'khong_co.json', KHO_TEP=tmp_path / 'la_tep', WEB_DIST=tmp_path / 'la_tep', BAN_APP=tmp_path / 'la_tep',
        GOI_MA=tmp_path / 'la_tep')
-    assert CH.doc_bang()[2:] == ([], [], [])
+    # chỉ xét cảnh báo/khối nhật ký của chính test này (đường tmp_path): chạy cả bộ -n 2 trên windows-latest, luồng nền của
+    # test trước trong cùng tiến trình có thể ghi khối cấu hình của nó vào caplog giữa chừng (Kiểm tổng #737/#738/#739)
+    loi_bang, dang_ngo_bang, canh_bao_bang = CH.doc_bang()[2:]
+    assert loi_bang == [] and dang_ngo_bang == [] and not [c for c in canh_bao_bang if str(tmp_path) in c]
     ch, loi, nhac = _khoi_dong(caplog)
+    loi = [x for x in loi if str(tmp_path) in x]
+    nhac = [x for x in nhac if str(tmp_path) in x]
     assert (ch.kho_drive_token, ch.kho_tep, ch.web_dist) == (str(tmp_path / 'khong_co.json'), str(tmp_path / 'la_tep'), str(tmp_path / 'la_tep'))
     assert len(loi) == 1 and not nhac and loi[0].startswith('Cấu hình máy chủ trung tâm ĐÁNG NGỜ 5 biến — máy chủ vẫn chạy; sửa (')
     hien = lambda duong: str(duong) if len(str(duong)) <= 120 else str(duong)[:120] + '…'  # cau_hinh._hien cắt 120 ký tự; tmp_path hosted dài hơn máy dev
@@ -188,6 +193,7 @@ def test_token_va_thu_muc_khong_dung_duoc_van_khoi_dong(mt, tmp_path, caplog):
     for ten, vi_sao in (('hong.json', 'tệp không phải JSON'), ('mang.json', 'tệp không phải JSON của token')):
         mt(KHO_DRIVE_TOKEN=tmp_path / ten, KHO_TEP=tmp_path, WEB_DIST=tmp_path, BAN_APP=tmp_path, GOI_MA=tmp_path)
         ch, loi, _ = _khoi_dong(caplog)
+        loi = [x for x in loi if str(tmp_path) in x]
         assert ch.kho_drive_token == str(tmp_path / ten) and len(loi) == 1 and loi[0].count('\n') == 1
         assert f'{hien(tmp_path / ten)}: {vi_sao}{VAN_CHAY}không dùng được Drive' in loi[0]   # _hien cắt 120 ký tự: tmp_path hosted dài, tên tệp bị cắt mất
 

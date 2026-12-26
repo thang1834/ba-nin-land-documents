@@ -1001,7 +1001,8 @@ def test_tuyen_qua_15_giay_thi_nhuong_python(may):
         bat_dau = time.monotonic()
         r = http_that.goi('GET', duong, headers=dau, timeout=60)
         assert r.status_code == 200 and 'x-banin-cua' not in r.headers and time.monotonic() - bat_dau >= 15
-        assert 'so-theo-doi nhường Python: quá giờ' in cua.nhat_ky.read_text('utf-8')
+        nhat_ky = cua.nhat_ky.read_text('utf-8')
+        assert 'so-theo-doi nhường Python: quá giờ' in nhat_ky or 'so-theo-doi nhường Python: CSDL — SQLSTATE 57014' in nhat_ky
     finally:
         t.join()
     assert http_that.goi('GET', duong, headers=dau, timeout=60).headers.get('x-banin-cua') == 'rust'

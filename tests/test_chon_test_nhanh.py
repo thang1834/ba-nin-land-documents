@@ -400,7 +400,7 @@ def test_kiem_nhanh_docs_khong_cho_may_chinh():
                   ["ui/web/src/pages/ban_do.vue"], ["file-la.xyz"]):
         r = chon.chon(files)
         assert r["can_chay_may_chinh"], (files, r)
-    # cấu trúc workflow: chon hosted xuất can_chay, nhanh self-hosted chỉ
+    # cấu trúc workflow: chon hosted xuất can_chay, nhanh hosted (#1185) chỉ
     # chạy khi cần, cong giữ nguyên tên check bắt buộc và xanh cả khi
     # nhanh bị bỏ qua vì selector rỗng; không paths-ignore docs.
     import yaml
@@ -414,7 +414,7 @@ def test_kiem_nhanh_docs_khong_cho_may_chinh():
     assert jobs["chon"]["runs-on"] == "ubuntu-latest"
     assert jobs["chon"]["outputs"]["can_chay"] == \
         "${{ steps.chon.outputs.can_chay }}"
-    assert jobs["nhanh"]["runs-on"] == ["self-hosted", "Windows"]
+    assert jobs["nhanh"]["runs-on"] == "windows-latest"  # #1185: hosted
     assert jobs["nhanh"]["needs"] == "chon"
     assert "needs.chon.outputs.can_chay == 'true'" in jobs["nhanh"]["if"]
     assert jobs["cong"]["name"] == "Kiểm nhanh phần thay đổi"

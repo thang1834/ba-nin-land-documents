@@ -1,8 +1,9 @@
-# Kiểm mỗi PR trên MÁY CHẠY RIÊNG (self-hosted runner, người dùng chốt 12/11/2026 — gói GitHub Free chỉ có 2.000 phút / tháng,
-# cả bộ pytest mất khoảng 13 phút, kho có ~10 PR mỗi ngày): giao diện Vue (dựng + vue-tsc + Vitest), cả bộ pytest (kèm CSDL thử và
-# nhị phân Rust cho test so hai bản — PC-4) và kiểm phụ thuộc (crate, pip, npm — 28/11/2026). Máy chạy riêng làm trong thư mục
-# _work của nó — một bản checkout khác hẳn thư mục đang chạy thật, không có data/ của địa bàn nào. Chưa cài máy chạy riêng thì việc
-# nằm chờ (GitHub hủy sau 24 giờ). Cách cài và những điều cần biết: docs/bao-tri.md mục "Kiểm tự động".
+# Kiểm cả bộ: giao diện Vue (dựng + vue-tsc + Vitest), cả bộ pytest (kèm CSDL thử và nhị phân Rust cho test so hai bản — PC-4),
+# kiểm phụ thuộc (crate, pip, npm — 28/11/2026) và việc Excel COM thật trên máy chạy riêng.
+# 20/12/2026 kho mở public (Walter chốt giảm tải tối đa máy chính): Vue + phụ thuộc chạy ubuntu-latest, pytest chạy
+# windows-latest (PostgreSQL có sẵn trên ảnh máy GitHub, tự bật + tạo CSDL thử banin_thu_ci — không còn secret
+# TRUNG_TAM_DB_THU trỏ về máy chính), máy chạy riêng may-chinh CHỈ còn việc Excel COM thật (cần Excel/MicroStation
+# cài trên máy chính). Cách cài máy chạy riêng: docs/bao-tri.md mục "Kiểm tự động".
 name: Kiểm
 
 # 25/11/2026 người dùng chốt "Chạy theo đợt": trong lúc chuyển sang Rust (nhiều PR / ngày, một máy chạy riêng) KHÔNG tự chạy mỗi PR nữa —
@@ -37,27 +38,25 @@ jobs:
     # Máy chạy riêng chạy mã của PR trên máy chính (tài khoản Windows riêng banin-ci sau khi chạy scripts/ci/cach_ly_may_chay.ps1 — BM-3,
     # docs/bao-tri.md mục 3b; trước đó là tài khoản của người dùng): chỉ nhận PR từ nhánh của chính kho này
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && inputs.duong_dan_test == ''
-    runs-on: [self-hosted, Windows]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
       run:
-        shell: cmd
         working-directory: ui/web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Cache node_modules theo dấu package-lock.json (scripts/ci/dau_cache.py):
-      # lock không đổi thì nối lại kho trong tool cache, khỏi npm ci xoá cài lại
-      # từ đầu mỗi lượt; lệch bất kỳ thì npm ci đầy đủ --ignore-scripts như cũ (BM-3c) rồi ghi dấu mới.
-      - name: Thư viện npm (cache theo package-lock.json)
-        run: |
-          for /f %%v in ('node --version') do set NODEV=%%v
-          python -X utf8 ..\..\scripts\ci\dau_cache.py npm --khoa package-lock.json --kho "%RUNNER_TOOL_CACHE%\banin-node-modules" --dich node_modules
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ui/web/package-lock.json
+      - run: npm ci --ignore-scripts
       - run: npm run check
 
   pytest:
     name: pytest
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Windows]
+    runs-on: windows-latest
     # 150 phút (28/11/2026): từ khi có nhị phân Rust (PC-4) các ca so hai bản chạy thật — bước pytest một mình 60–90 phút trên máy chạy riêng
     # (lượt 28/11 bị cắt ở trần 75 phút cũ sau 14 phút dựng Rust + 60 phút pytest) + dựng cả workspace Rust khi thư mục dựng trống 15–25 phút
     timeout-minutes: 150
@@ -66,9 +65,42 @@ jobs:
         shell: cmd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-cpu.txt
+            trung_tam/requirements.txt
+            constraints.txt
+      # PostgreSQL có sẵn trên ảnh windows-latest (dịch vụ postgresql-x64-<bản>, tắt sẵn, postgres/root):
+      # bật lên, tạo tài khoản banin_dev (CREATEDB cho CSDL _gwN của xdist) + CSDL thử banin_thu_ci.
+      # Mật khẩu chỉ dùng trong máy CI dùng-một-lần này, không phải bí mật.
+      - name: PostgreSQL thử trên máy CI
+        shell: pwsh
+        run: |
+          $svc = Get-Service -Name 'postgresql-x64-*' | Select-Object -First 1
+          if (-not $svc) { throw 'Không thấy dịch vụ PostgreSQL trên máy CI' }
+          Set-Service -Name $svc.Name -StartupType Manual
+          Start-Service -Name $svc.Name
+          (Get-Service -Name $svc.Name).WaitForStatus('Running', '00:01:00')
+          $env:PGPASSWORD = 'root'
+          $psql = Join-Path $env:PGBIN 'psql.exe'
+          & $psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE banin_dev LOGIN PASSWORD 'ci-thu' CREATEDB" -c "CREATE DATABASE banin_thu_ci OWNER banin_dev"
+          if ($LASTEXITCODE -ne 0) { throw 'Tạo CSDL thử hỏng' }
+      # Cache thư mục dựng Rust + registry theo Cargo.lock (máy GitHub không giữ thư mục giữa các lượt như máy chạy riêng)
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.tool_cache }}/banin-rust-target
+          key: banin-rust-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: banin-rust-
       # Môi trường Python riêng của CI, giữ giữa các lần chạy; mỗi lần cài lại theo constraints.txt (không đổi gì thì vài giây).
-      # Kèm thư viện của máy chủ trung tâm (trung_tam/requirements.txt): test tests/may_chu_trung_tam/ cần CSDL thử TRUNG_TAM_DB_THU
-      # (secret của kho, docs/bao-tri.md mục 3b) — kho chưa có secret thì các ca đó bỏ qua, phần không cần CSDL vẫn chạy
+      # Kèm thư viện của máy chủ trung tâm (trung_tam/requirements.txt): test tests/may_chu_trung_tam/ cần CSDL thử
+      # banin_thu_ci tự bật trên máy CI ở bước PostgreSQL thử phía trên (không còn secret TRUNG_TAM_DB_THU trỏ máy chính)
       # requirements-cpu.txt: onnxruntime bản CPU (28/11/2026 tách khỏi requirements.txt để máy GPU không bị cài đè) — CI chạy CPU
       # Dòng đầu: môi trường có sẵn mà python.exe của nó không chạy (Python gốc đổi chỗ / bị chặn — vd sau khi chuyển máy chạy sang tài
       # khoản banin-ci, BM-3) thì xóa để dựng lại
@@ -117,25 +149,55 @@ jobs:
           >>"%GITHUB_ENV%" echo BANIN_LENH_GIA=%V%\lenh_gia.exe
           >>"%GITHUB_ENV%" echo BANIN_BAO_CAO_NGAY_GOI=%V%\goi.exe
           >>"%GITHUB_ENV%" echo BANIN_CAU_HINH_GOI=%V%\goi-cau-hinh.exe
-      # CSDL thử: secret TRUNG_TAM_DB_THU của kho (vắng thì rỗng — ca cần CSDL bỏ qua). Cuối lượt tests/conftest.py in bảng ca bỏ qua theo
+      # CSDL thử banin_thu_ci trên chính máy CI (bước PostgreSQL thử phía trên). Cuối lượt tests/conftest.py in bảng ca bỏ qua theo
       # lý do; BANIN_TRAN_BO_QUA = số ca được phép bỏ qua vì thiếu CSDL thử / thiếu nhị phân Rust, vượt thì bước này đỏ: biến của kho
-      # (Settings → Variables) cùng tên nếu có, không thì 0 khi kho đã có secret; chưa có secret thì rỗng = chỉ cảnh báo.
-      # PC-5 (29/11/2026): pytest-xdist, số tiến trình = biến của kho PYTEST_WORKERS (vắng thì 4 — máy chạy riêng là máy chính, người dùng
-      # giữ CPU 80–90 %, mỗi tiến trình có thể bật tới 4 máy chủ thử; không để -n auto). Mỗi file một nhóm (tests/conftest.py — fixture bật
+      # (Settings → Variables) cùng tên nếu có, không thì 0.
+      # PC-5 (29/11/2026): pytest-xdist, số tiến trình = biến của kho PYTEST_WORKERS (vắng thì 2 từ 20/12/2026 #1185 — windows-latest
+      # kho public chỉ 4 vCPU/16 GB, mỗi tiến trình có thể bật tới 4 máy chủ thử + cửa Rust: -n 4 quá tải CPU làm Kiểm tổng #737/#738
+      # đỏ lẻ WinError 10054 ở các test HTTP khác nhau mỗi lượt, chạy subset riêng thì xanh; máy chính cũ nhiều nhân hơn nên không lộ.
+      # Không để -n auto). Mỗi file một nhóm (tests/conftest.py — fixture bật
       # máy chủ thử cấp module không lặp ở mỗi tiến trình; ca tự gắn nhóm riêng như 8 phần so Rust của tests/so_buoc chia được), mỗi tiến
       # trình một CSDL thử riêng <tên>_gw0… tự tạo (banin_dev cần CREATEDB, thiếu thì ca CSDL bỏ qua → bước đỏ — docs/bao-tri.md mục 3)
       - name: pytest
         if: ${{ !cancelled() && steps.py.outcome == 'success' }}
         env:
-          TRUNG_TAM_DB_THU: ${{ secrets.TRUNG_TAM_DB_THU }}
-          BANIN_TRAN_BO_QUA: ${{ inputs.duong_dan_test == '' && (vars.BANIN_TRAN_BO_QUA || (secrets.TRUNG_TAM_DB_THU != '' && '0' || '')) || '' }}
+          TRUNG_TAM_DB_THU: postgresql+psycopg://banin_dev:ci-thu@127.0.0.1:5432/banin_thu_ci
+          BANIN_TRAN_BO_QUA: ${{ inputs.duong_dan_test == '' && (vars.BANIN_TRAN_BO_QUA || '0') || '' }}
           DUONG_DAN_TEST: ${{ inputs.duong_dan_test }}
         # -v thay -q (19/12/2026, Kiểm tổng #720): -q chỉ in dấu chấm, lượt treo/huỷ giữa chừng mất
         # summary nên không biết test nào đỏ/treo (~174 F + 31 E ở 8–13% rồi đứng 41% hơn 1 giờ,
         # huỷ xong log không có tên test nào). -v in tên + kết quả từng test ngay khi xong (xdist
         # vẫn chạy song song như cũ), --tb=short giữ traceback cuối gọn.
+        # Tee-Object giữ log để bước annotation dưới trích traceback test đỏ (log run cần quyền admin,
+        # annotation đọc được qua API công khai — truy vết #1185 phải dựng workflow tạm mới lấy được)
+        shell: pwsh
         run: |
-          if "%DUONG_DAN_TEST%"=="" ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -v --tb=short -p no:cacheprovider -n ${{ vars.PYTEST_WORKERS || 4 }} --dist loadgroup) else ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 scripts\ci\chay_subset.py "%DUONG_DAN_TEST%")
+          $py = "$env:RUNNER_TOOL_CACHE\gtdd-venv\Scripts\python.exe"
+          if ($env:DUONG_DAN_TEST -eq '') { & $py -X utf8 -m pytest tests/ -v --tb=short -p no:cacheprovider -n ${{ vars.PYTEST_WORKERS || 2 }} --dist loadgroup 2>&1 | Tee-Object pytest.log }
+          else { & $py -X utf8 scripts\ci\chay_subset.py $env:DUONG_DAN_TEST 2>&1 | Tee-Object pytest.log }
+          exit $LASTEXITCODE
+      - name: Annotation traceback test đỏ
+        if: failure()
+        shell: pwsh
+        run: |
+          python -X utf8 -c @'
+          import re, pathlib
+          log = pathlib.Path('pytest.log').read_text('utf-8', 'replace') if pathlib.Path('pytest.log').exists() else ''
+          muc = re.split(r'\n(?=_{5,} )', log)
+          dem = 0
+          for m in muc:
+              if not re.match(r'_{5,} \S', m):
+                  continue
+              ten = m.splitlines()[0].strip('_ ').strip()[:120]
+              than = m[:3500].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+              print(f'::error title={ten}::{than}')
+              dem += 1
+              if dem >= 10:
+                  break
+          if not dem and log:
+              duoi = log[-3500:].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+              print(f'::error title=duoi-log-pytest::{duoi}')
+          '@
       # PC-6 (28/11/2026): lượt dài của phép so ngẫu nhiên lõi `loi` (bản Python ↔ module banin_loi vừa dựng) — lượt pytest trên chỉ 300 ca mỗi
       # hàm; ở đây 20000 ca mỗi hàm (85 hàm, khoảng 1,5 phút trên máy chính), hạt giống theo lượt chạy để mỗi lượt thử đầu vào khác (ca lệch in kèm hạt)
       - name: So ngẫu nhiên lõi loi (lượt dài)
@@ -153,7 +215,7 @@ jobs:
         if: ${{ !cancelled() && steps.py.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.dau_cuoi }}
         timeout-minutes: 20
         env:
-          TRUNG_TAM_DB_THU: ${{ secrets.TRUNG_TAM_DB_THU }}
+          TRUNG_TAM_DB_THU: postgresql+psycopg://banin_dev:ci-thu@127.0.0.1:5432/banin_thu_ci
           BANIN_E2E: '1'
         run: |
           "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 scripts\ci\dau_cache.py pip-kiem --dau "%RUNNER_TOOL_CACHE%\gtdd-venv\dau-pip-e2e.txt" requirements-e2e.txt constraints.txt || ("%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements-e2e.txt -c constraints.txt && "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 scripts\ci\dau_cache.py pip-ghi --dau "%RUNNER_TOOL_CACHE%\gtdd-venv\dau-pip-e2e.txt" requirements-e2e.txt constraints.txt) || exit /b 1
@@ -171,13 +233,16 @@ jobs:
   phu-thuoc:
     name: Kiểm phụ thuộc
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && inputs.duong_dan_test == ''
-    runs-on: [self-hosted, Windows]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
-    defaults:
-      run:
-        shell: cmd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
       # cargo-deny cài một lần vào thư mục cargo của tài khoản máy chạy (lần đầu dựng vài phút; cùng bản thì cargo install bỏ qua).
       # Cấu hình rust/deny.toml: lỗ hổng + crate bị rút, nguồn chỉ crates.io, cấm ring / aws-lc (HTTPS = rustls + graviola)
       - name: crate — lỗ hổng, nguồn, crate cấm (cargo-deny)
@@ -185,8 +250,9 @@ jobs:
         working-directory: rust
         # --locked không tải CSDL lỗ hổng RustSec → `deny fetch db` tải mới trước, rồi mới kiểm (Cargo.lock vẫn khóa)
         run: |
-          cargo +stable install cargo-deny --locked --version 0.22.2 || exit /b 1
-          cargo +stable deny fetch db || exit /b 1
+          rustup toolchain install stable --profile minimal --no-self-update
+          cargo +stable install cargo-deny --locked --version 0.22.2
+          cargo +stable deny fetch db
           cargo +stable deny --locked check advisories bans sources
       - name: crate — giấy phép (chỉ cảnh báo)
         if: ${{ !cancelled() }}
@@ -198,13 +264,28 @@ jobs:
       - name: pip — lỗ hổng (pip-audit)
         if: ${{ !cancelled() }}
         run: |
-          if exist "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" -c "pass" || rmdir /s /q "%RUNNER_TOOL_CACHE%\pip-audit-venv"
-          if not exist "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" python -m venv "%RUNNER_TOOL_CACHE%\pip-audit-venv" || exit /b 1
-          "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check pip-audit==2.10.1 || exit /b 1
-          rem CVE-2026-137940 (22/12/2026): Pillow 13.0.0 ImageMath INT32_MIN/-1, bản vá 13.1.0 chưa phát hành; repo không dùng ImageMath. Nâng Pillow khi 13.1.0 đủ tuổi tối thiểu rồi gỡ ignore này (docs/bao-tri.md mục 3c).
-          "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" -X utf8 -m pip_audit --disable-pip --no-deps --progress-spinner off --ignore-vuln CVE-2026-137940 -r constraints.txt
+          python -m venv "$RUNNER_TEMP/pip-audit-venv"
+          "$RUNNER_TEMP/pip-audit-venv/bin/python" -m pip install -q --disable-pip-version-check pip-audit==2.10.1
+          # CVE-2026-137940 (22/12/2026): Pillow 13.0.0 ImageMath INT32_MIN/-1, bản vá 13.1.0 chưa phát hành; repo không dùng ImageMath. Nâng Pillow khi 13.1.0 đủ tuổi tối thiểu rồi gỡ ignore này (docs/bao-tri.md mục 3c).
+          "$RUNNER_TEMP/pip-audit-venv/bin/python" -X utf8 -m pip_audit --disable-pip --no-deps --progress-spinner off --ignore-vuln CVE-2026-137940 -r constraints.txt
       # Cả devDependencies (công cụ dựng cũng vào bản dựng); chỉ đọc package-lock.json, không cần npm ci
       - name: npm — lỗ hổng mức cao (npm audit)
         if: ${{ !cancelled() }}
         working-directory: ui/web
         run: npm audit --audit-level=high
+
+  # Việc DUY NHẤT còn trên máy chạy riêng may-chinh (20/12/2026): test chạm Excel/MicroStation COM thật
+  # (cần phần mềm cài trên máy chính, máy GitHub không có). Phần COM còn lại trong bộ test là giả lập
+  # (mock) nên chạy ở việc pytest trên windows-latest; ca COM thật mới thêm vào danh sách dưới đây.
+  excel-com:
+    name: Excel COM thật (máy chính)
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && inputs.duong_dan_test == ''
+    runs-on: [self-hosted, Windows]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test COM (tiến trình con Excel COM + cây MicroStation giả)
+        run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/test_ban_do_com.py "tests/so_buoc/test_so_buoc.py::test_excel_com_con_doc_yeu_cau_utf8_ten_sheet_tieng_viet" -q -p no:cacheprovider'
