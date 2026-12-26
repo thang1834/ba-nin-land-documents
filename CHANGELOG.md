@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 143 (#1045, 26/12/2026): gom ba mô-đun nhỏ
+  `scripts/may_chu/anh.py` + `tripod.py` + `don.py` — định danh
+  nội bộ sang tiếng Anh (hằng `ACCEPTED_FORMATS`/`MEASURE_EDGE`/
+  `POLL_STEP`/`DIR_NAME`/`KIND_NAMES`/`FILE_NAMES`, alias `IMAGE`,
+  hàm nội bộ `_too_large_message`/`_now_text`/`_write_json`/
+  `_folder`, trường `device`/`original`, biến cục bộ `data`/
+  `width`/`height`/`command`/`session`/`folder`/`images`…); tên
+  file, hàm/hằng công khai, tham số kwarg `anh_qr`/`giu`/`gio`,
+  khóa dict/JSON, câu lỗi và hành vi giữ nguyên.
 - Tên tiếng Anh đợt 142 (#1045, 26/12/2026): gom ba mô-đun nhỏ
   `scripts/may_chu/mang.py` + `lam_ro.py` + `nan.py` — định danh
   nội bộ sang tiếng Anh (alias `CARD`, hằng `JPEG_QUALITY`,
