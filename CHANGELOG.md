@@ -30,6 +30,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `_khong_dau`/`_co_ten`/`_bao_cao`/`_json` (nơi khác/test gọi trực
   tiếp), tham số kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra
   ngoài, chuỗi tiếng Việt và hành vi giữ nguyên.
+- Token đợt 56 (#1049, 27/12/2026): thang lưới + phông mặc định
+  còn lại — cột `grid-cols-7/8/9/11/12/none/subgrid` và hàng
+  `grid-rows-1…12/none/subgrid` ánh xạ `@theme` sang token
+  `--gtdd-luoi-*`/`--gtdd-hang-luoi-*` (mẫu `repeat(n, minmax(0,
+  1fr))` chép nguyên mặc định Tailwind 4), phông mặc định
+  preflight trỏ thẳng token phông sans/mono đợt 49/50, giữ nguyên
+  tên lớp, không đổi giao diện/API; `col-span`/`row-span`/
+  `flex-1`/`shrink-0` không có thang `@theme` nên giữ nguyên. Test
+  `ui-token` khoá ánh xạ + kiểm kê lưới toàn src. #1049 giữ mở.
 - I18n đợt 61 (#1046, 27/12/2026): định dạng số/ngày giờ hiển thị
   theo ngôn ngữ đang chọn — helper `dinhDangSo`/`dinhDangNgayGio`
   (vi → vi-VN, en → en-US/en-GB) thay các chỗ cố định `vi-VN` ở

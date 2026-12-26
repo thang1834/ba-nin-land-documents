@@ -214,6 +214,37 @@
   --color-rose-500: var(--gtdd-hong-500);
   --color-cyan-400: var(--gtdd-luc-lam-400);
   --color-cyan-500: var(--gtdd-luc-lam-500);
+  /* Thang lưới + phông mặc định còn lại (#1049 đợt 56): cột
+     grid-cols-7/8/9/11/12/none/subgrid (1–6/10 đợt 48) và hàng
+     grid-rows-1…12/none/subgrid chép nguyên mẫu mặc định Tailwind 4
+     repeat(n, minmax(0, 1fr)) sang token, giữ nguyên tên lớp; phông
+     mặc định preflight (html + code/kbd/samp/pre) trỏ thẳng token
+     phông sans/mono đợt 49/50 thay vì qua --font-* trung gian.
+     col-span/row-span/flex-1/shrink-0 không có thang @theme nên
+     giữ nguyên lớp cấu trúc. */
+  --grid-template-columns-7: var(--gtdd-luoi-7);
+  --grid-template-columns-8: var(--gtdd-luoi-8);
+  --grid-template-columns-9: var(--gtdd-luoi-9);
+  --grid-template-columns-11: var(--gtdd-luoi-11);
+  --grid-template-columns-12: var(--gtdd-luoi-12);
+  --grid-template-columns-none: var(--gtdd-luoi-khong);
+  --grid-template-columns-subgrid: var(--gtdd-luoi-con);
+  --grid-template-rows-1: var(--gtdd-hang-luoi-1);
+  --grid-template-rows-2: var(--gtdd-hang-luoi-2);
+  --grid-template-rows-3: var(--gtdd-hang-luoi-3);
+  --grid-template-rows-4: var(--gtdd-hang-luoi-4);
+  --grid-template-rows-5: var(--gtdd-hang-luoi-5);
+  --grid-template-rows-6: var(--gtdd-hang-luoi-6);
+  --grid-template-rows-7: var(--gtdd-hang-luoi-7);
+  --grid-template-rows-8: var(--gtdd-hang-luoi-8);
+  --grid-template-rows-9: var(--gtdd-hang-luoi-9);
+  --grid-template-rows-10: var(--gtdd-hang-luoi-10);
+  --grid-template-rows-11: var(--gtdd-hang-luoi-11);
+  --grid-template-rows-12: var(--gtdd-hang-luoi-12);
+  --grid-template-rows-none: var(--gtdd-luoi-khong);
+  --grid-template-rows-subgrid: var(--gtdd-luoi-con);
+  --default-font-family: var(--gtdd-phong-sans-mac-dinh);
+  --default-mono-font-family: var(--gtdd-phong-mono-mac-dinh);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
 
@@ -928,6 +959,29 @@
   --gtdd-hong-500: oklch(64.5% 0.246 16.439);
   --gtdd-luc-lam-400: oklch(78.9% 0.154 211.53);
   --gtdd-luc-lam-500: oklch(71.5% 0.143 215.221);
+  /* Thang lưới còn lại (#1049 đợt 56): cột 7/8/9/11/12 + none/subgrid
+     và hàng 1…12 cùng mẫu repeat/minmax của cột 1–6/10 đợt 40/48;
+     phông mặc định preflight dùng chung token phông sans/mono đợt
+     49/50 đã khai ở trên. */
+  --gtdd-luoi-7: repeat(7, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-8: repeat(8, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-9: repeat(9, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-11: repeat(11, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-12: repeat(12, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-khong: none;
+  --gtdd-luoi-con: subgrid;
+  --gtdd-hang-luoi-1: minmax(0, var(--gtdd-phan-1));
+  --gtdd-hang-luoi-2: repeat(2, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-3: repeat(3, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-4: repeat(4, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-5: repeat(5, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-6: repeat(6, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-7: repeat(7, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-8: repeat(8, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-9: repeat(9, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-10: repeat(10, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-11: repeat(11, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-12: repeat(12, minmax(0, var(--gtdd-phan-1)));
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
