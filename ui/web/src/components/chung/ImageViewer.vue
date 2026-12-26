@@ -424,7 +424,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .gtdd-anh__trong.loi { color: var(--gtdd-anh-chu-loi); }
 .loi-trang { position: absolute; left: var(--gtdd-khoang-12); right: var(--gtdd-khoang-12); top: var(--gtdd-khoang-12); padding: var(--gtdd-khoang-8) var(--gtdd-khoang-10);border-radius: var(--gtdd-bo-goc); background: var(--gtdd-anh-nen-loi-trang);
   color: var(--gtdd-anh-chu-loi-trang); font-size: var(--gtdd-co-chu-13); pointer-events: none; }
-.gtdd-anh__san { flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none; background: var(--gtdd-anh-nen-san); min-height: 0; }
+.gtdd-anh__san { flex: var(--gtdd-gian-1); position: relative; overflow: hidden; cursor: grab; touch-action: none; background: var(--gtdd-anh-nen-san); min-height: 0; }
 .gtdd-anh__san.keo { cursor: grabbing; }
 .hop { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .anh { position: absolute; transform-origin: center center; background: var(--gtdd-anh-nen-trang) center / var(--gtdd-khoang-100-phan-tram) var(--gtdd-khoang-100-phan-tram) no-repeat; }
@@ -440,9 +440,9 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .vb-dau { font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); padding: var(--gtdd-khoang-2) var(--gtdd-khoang-6) var(--gtdd-khoang-6); }
 .vb-dong { display: flex; gap: var(--gtdd-khoang-8); align-items: baseline; padding: var(--gtdd-khoang-5) var(--gtdd-khoang-6); border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-dong-van-ban); border-radius: var(--gtdd-bo-goc-4); cursor: pointer; }
 .vb-dong:hover, .vb-o:hover { background: var(--gtdd-anh-nen-re-dong); }
-.vb-nhan { flex: 0 0 auto; max-width: var(--gtdd-khoang-46-phan-tram); font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); }
+.vb-nhan { flex: var(--gtdd-khong-gian-tu-nhien); max-width: var(--gtdd-khoang-46-phan-tram); font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); }
 .vb-nhan b, .vb-o i { color: var(--gtdd-anh-chu-nhan); font-weight: var(--gtdd-dam-600); font-style: normal; }
-.vb-gt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: var(--gtdd-dam-600); }
+.vb-gt { flex: var(--gtdd-gian-tu-nhien); min-width: 0; overflow-wrap: anywhere; font-weight: var(--gtdd-dam-600); }
 .vb-khac .vb-gt { font-weight: var(--gtdd-dam-400); font-size: var(--gtdd-co-chu-13); }
 .vb-bd { margin-left: var(--gtdd-khoang-16); }
 .vb-hang { display: flex; flex-wrap: wrap; gap: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-5) var(--gtdd-khoang-6); border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-dong-van-ban); }

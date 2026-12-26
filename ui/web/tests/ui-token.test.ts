@@ -1720,3 +1720,51 @@ describe('phần lưới fr + chiều cao dòng theo token (#1049 đợt 33)', (
     }
   })
 })
+
+// Flex shorthand số, grid-column span/toàn hàng, filter nền bản đồ tối,
+// stroke-dasharray và order -1 còn lại sang token đúng giá trị cũ;
+// flex kèm var() bề rộng, flex none/auto, flex-shrink 0 và lớp
+// Tailwind flex-*/col-span-* giữ nguyên.
+describe('flex/span lưới/lọc/nét đứt theo token (#1049 đợt 34)', () => {
+  it('token đợt 34 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-gian-1': '1', '--gtdd-gian-day': '1 1 0',
+      '--gtdd-gian-tu-nhien': '1 1 auto', '--gtdd-khong-gian-tu-nhien': '0 0 auto',
+      '--gtdd-cot-toan-hang': '1 / -1', '--gtdd-cot-span-2': 'span 2 / span 2',
+      '--gtdd-cot-span-4': 'span 4 / span 4', '--gtdd-cot-span-6': 'span 6 / span 6',
+      '--gtdd-loc-nen-ban-do-toi': 'brightness(.72) contrast(1.05) saturate(.82)',
+      '--gtdd-net-dut-ve': '6 4', '--gtdd-thu-tu-truoc': '-1',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn flex/span/filter/nét đứt/order literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    // flex kèm var() bề rộng (0 0 var(--dl-rong…), 1 1 var(--gtdd-khoang-56)) giữ nguyên.
+    expect(sach).not.toMatch(/(?<![-\w])flex:\s*[01](?:\s*[01](?:\s+(?:0|auto))?)?;/)
+    expect(sach).not.toMatch(/grid-column:\s*(?:\d|span)/)
+    expect(sach).not.toMatch(/filter:\s*brightness/)
+    expect(sach).not.toMatch(/stroke-dasharray:\s*\d/)
+    expect(sach).not.toMatch(/(?<![-\w])order:\s*-?\d/)
+    const choDung: Record<string, number> = {
+      'gian-1': 4, 'gian-day': 7, 'gian-tu-nhien': 1, 'khong-gian-tu-nhien': 1,
+      'cot-toan-hang': 2, 'cot-span-2': 1, 'cot-span-4': 1, 'cot-span-6': 1,
+      'loc-nen-ban-do-toi': 1, 'net-dut-ve': 1, 'thu-tu-truoc': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})

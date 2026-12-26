@@ -809,7 +809,7 @@ const nhanTrang = computed(() => {
 <style scoped>
 /* Cột hồ sơ + khung chi tiết cạnh nhau, cao vừa cửa sổ (caoCot); cửa sổ hẹp hơn 860 px thì xếp trên dưới như trang Nhập đơn */
 .tn-khung { display: flex; align-items: stretch; gap: var(--gtdd-khoang-12); min-width: 0; }
-.tn-chi-tiet { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--gtdd-khoang-8); min-width: 0; min-height: 0; overflow-y: auto; padding: var(--gtdd-khoang-8);
+.tn-chi-tiet { display: flex; flex: var(--gtdd-gian-day); flex-direction: column; gap: var(--gtdd-khoang-8); min-width: 0; min-height: 0; overflow-y: auto; padding: var(--gtdd-khoang-8);
   border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 @media (max-width: 859px) {
   .tn-khung { flex-direction: column; height: auto !important; }

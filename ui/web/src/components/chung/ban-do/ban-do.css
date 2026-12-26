@@ -56,7 +56,7 @@
 .gtdd-ban-do .lop-dong .mat svg { width: var(--gtdd-khoang-18); height: var(--gtdd-khoang-18); fill: none; stroke: var(--gtdd-chu-ban-do); stroke-width: var(--gtdd-net-bieu-tuong); stroke-linecap: round; stroke-linejoin: round; }
 .gtdd-ban-do .lop-dong.tat .ten { color: var(--gtdd-chu-phu); text-decoration: line-through; }
 .gtdd-ban-do .lop-dong .o-mau { width: var(--gtdd-khoang-14); height: var(--gtdd-khoang-14); border-radius: var(--gtdd-bo-goc-3); flex: none; }
-.gtdd-ban-do .lop-dong .ten { flex: 1; font-weight: var(--gtdd-dam-600); }
+.gtdd-ban-do .lop-dong .ten { flex: var(--gtdd-gian-1); font-weight: var(--gtdd-dam-600); }
 .gtdd-ban-do .lop-dong .dem { color: var(--gtdd-bieu-tuong); }
 .gtdd-ban-do .lop-hop .hang { display: flex; gap: var(--gtdd-khoang-6); align-items: center; padding: var(--gtdd-khoang-3) 0; }
 .gtdd-ban-do .lop-hop hr { border: none; border-top: var(--gtdd-khoang-1) solid color-mix(in srgb, var(--gtdd-chu-ban-do) var(--gtdd-khoang-14-phan-tram), transparent); margin: var(--gtdd-khoang-6) 0; }
@@ -142,7 +142,7 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 
 /* Chế độ tối (#1047): ảnh nền giảm sáng để không chói, nhưng lớp thửa/nhãn nằm ngoài lớp nền nên màu trạng thái không bị lọc.
    Tooltip/popup/ghi nguồn của Leaflet mặc định nền trắng nên khai lại theo token kính của bản đồ. */
 .dark .gtdd-ban-do .leaflet-container { background: var(--gtdd-nen); color: var(--gtdd-chu-ban-do); }
-.dark .gtdd-ban-do .lop-nen-ban-do { filter: brightness(.72) contrast(1.05) saturate(.82); }
+.dark .gtdd-ban-do .lop-nen-ban-do { filter: var(--gtdd-loc-nen-ban-do-toi); }
 .dark .gtdd-ban-do .leaflet-tooltip,
 .dark .gtdd-ban-do .leaflet-popup-content-wrapper,
 .dark .gtdd-ban-do .leaflet-popup-tip {

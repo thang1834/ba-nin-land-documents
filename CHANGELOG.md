@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 34 (#1049, 26/12/2026): flex
+  shorthand số còn lại (13 lượt: 1, 1 1 0,
+  1 1 auto, 0 0 auto), grid-column toàn
+  hàng/span 2/4/6 (5), filter nền bản đồ
+  chế độ tối, stroke-dasharray nét vẽ và
+  order -1 sang token `--gtdd-gian-*`/
+  `--gtdd-cot-*`/`--gtdd-loc-nen-ban-do-toi`/
+  `--gtdd-net-dut-ve`/`--gtdd-thu-tu-truoc`
+  đúng giá trị cũ. flex kèm var() bề rộng,
+  flex none/auto, flex-shrink 0 và lớp
+  Tailwind giữ nguyên. Không đổi hình/API.
 - Token đợt 33 (#1049, 26/12/2026): phần lưới
   `fr` còn lại (26 lượt: CSS, arbitrary
   Tailwind, chuỗi lưới động FormDong) sang
