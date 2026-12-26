@@ -95,6 +95,21 @@
   --ease-in-out: var(--gtdd-di-vao-ra);
   --default-transition-duration: var(--gtdd-thoi-luong-nhanh);
   --default-transition-timing-function: var(--gtdd-di-vao-ra);
+  /* Thang bóng + nhịp mờ + mờ nền còn lại (#1049 đợt 51):
+     shadow-2xs/xs/sm/lg/xl/2xl/inner (shadow-md đợt 41),
+     animate-pulse và blur-xs/sm (backdrop-blur-xs/sm) chép nguyên
+     mặc định Tailwind 4 sang token, giữ nguyên tên lớp; lớp nội bộ
+     Nuxt UI dùng shadow-lg/xs/sm, animate-pulse, backdrop-blur. */
+  --shadow-2xs: var(--gtdd-bong-2xs);
+  --shadow-xs: var(--gtdd-bong-xs);
+  --shadow-sm: var(--gtdd-bong-sm);
+  --shadow-lg: var(--gtdd-bong-lg);
+  --shadow-xl: var(--gtdd-bong-xl);
+  --shadow-2xl: var(--gtdd-bong-2xl);
+  --shadow-inner: var(--gtdd-bong-trong);
+  --animate-pulse: var(--gtdd-nhip-mo);
+  --blur-xs: var(--gtdd-mo-nen-xs);
+  --blur-sm: var(--gtdd-mo-nen-sm);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
 
@@ -102,6 +117,12 @@
    sinh @keyframes spin khi giá trị đi qua var(), khai đúng mặc định cũ. */
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+/* animate-pulse qua token --gtdd-nhip-mo (#1049 đợt 51): như spin ở
+   trên, Tailwind không tự sinh @keyframes pulse khi giá trị qua var(). */
+@keyframes pulse {
+  50% { opacity: 0.5; }
 }
 
 /* Kiểu ChatGPT đen / trắng / xám (01-vo-ung-dung.md mục 9, đã xoá 17/12/2026 — người dùng chốt 03–04/11/2026): không màu nhấn, nút viên thuốc,
@@ -693,6 +714,18 @@
   --gtdd-phong-sans-mac-dinh: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --gtdd-di-vao: cubic-bezier(0.4, 0, 1, 1);
   --gtdd-di-vao-ra: cubic-bezier(0.4, 0, 0.2, 1);
+  /* Thang bóng + nhịp mờ + mờ nền mặc định (#1049 đợt 51): chép
+     nguyên Tailwind 4 (shadow-md đã có --gtdd-bong-md ở trên). */
+  --gtdd-bong-2xs: 0 1px rgb(0 0 0 / 0.05);
+  --gtdd-bong-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --gtdd-bong-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --gtdd-bong-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --gtdd-bong-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --gtdd-bong-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --gtdd-bong-trong: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
+  --gtdd-nhip-mo: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --gtdd-mo-nen-xs: 4px;
+  --gtdd-mo-nen-sm: 8px;
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
