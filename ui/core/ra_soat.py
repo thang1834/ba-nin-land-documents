@@ -45,18 +45,18 @@ def doc_ngay(s, nam=False):
     if nam and review.nam_sinh(s):
         return s
     if m := re.fullmatch(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?', s):
-        y, mo, d = map(int, m.groups())
+        year, month, day = map(int, m.groups())
     elif m := (re.fullmatch(r'(\d{1,2})\s*[-/.\s]\s*(\d{1,2})\s*[-/.\s]\s*(\d{4})', s) or re.fullmatch(r'(\d{2})(\d{2})(\d{4})', s)
                or re.fullmatch(r'ng[àa]y\s*(\d{1,2})\s*th[áa]ng\s*(\d{1,2})\s*n[ăa]m\s*(\d{4})', s, re.IGNORECASE)):
-        d, mo, y = map(int, m.groups())
+        day, month, year = map(int, m.groups())
     elif nam:
         raise ValueError(f'"{s}" không phải ngày đầy đủ dd/mm/yyyy hay năm sinh yyyy')
     else:
         raise ValueError(f'"{s}" không phải ngày đầy đủ dd/mm/yyyy')
     try:
-        if not 1800 <= y <= 2100:
+        if not 1800 <= year <= 2100:
             raise ValueError
-        return date(y, mo, d)
+        return date(year, month, day)
     except ValueError:
         raise ValueError(f'"{s}" không phải ngày có thật (dd/mm/yyyy)') from None
 
@@ -95,17 +95,17 @@ def ngay_cho_lich(v):
     if not s:
         return None, '', ''
     try:
-        d = doc_ngay(s)
+        parsed = doc_ngay(s)
     except ValueError:
         return None, '', s
-    return d, '', ''
+    return parsed, '', ''
 
 
 def ngay_tu_lich(ngay, dau):
     """Giá trị ghi bảng của ô D từ ô lịch (`ngay`: date | None); `dau` = ngay_cho_lich(giá trị cũ). Chọn ngày → ngày. Lịch trống: giá
     trị cũ là năm trơn / chữ không đọc được (lịch không hiện được) → giữ nguyên; giá trị cũ là ngày (người kiểm xóa) → None."""
-    _, nam_dau, chu_cu = dau
-    return ngay if ngay is not None else (nam_dau or chu_cu or None)
+    _, year_only, old_text = dau
+    return ngay if ngay is not None else (year_only or old_text or None)
 
 
 def chuoi_dien_tich(v):
@@ -128,19 +128,19 @@ def dien_tich_tu_o(s, goc):
         return goc
     if not s:
         return None
-    so = s.replace(' ', '')
-    if ',' in so and '.' in so:
-        tp = max(so.rfind(','), so.rfind('.'))
-        so = so[:tp].replace(',', '').replace('.', '') + '.' + so[tp + 1:]
-    elif so.count(',') == 1:
-        so = so.replace(',', '.')
+    number_text = s.replace(' ', '')
+    if ',' in number_text and '.' in number_text:
+        decimal_pos = max(number_text.rfind(','), number_text.rfind('.'))
+        number_text = number_text[:decimal_pos].replace(',', '').replace('.', '') + '.' + number_text[decimal_pos + 1:]
+    elif number_text.count(',') == 1:
+        number_text = number_text.replace(',', '.')
     try:
-        x = float(so)
+        amount = float(number_text)
     except ValueError:
         raise ValueError(f'"{s}" không phải số (ví dụ 12.5)') from None
-    if not math.isfinite(x) or x < 0:
+    if not math.isfinite(amount) or amount < 0:
         raise ValueError(f'"{s}" không phải diện tích (số từ 0 trở lên)')
-    return x
+    return amount
 
 
 def tinh_thay_doi(row, vals, status, note):
@@ -148,7 +148,7 @@ def tinh_thay_doi(row, vals, status, note):
     chữ gõ dấu tổ hợp vào ô không thành "sửa"), kèm '_trang_thai' / '_ghi_chu' khi đổi."""
     def norm(v):
         return '' if v is None else unicodedata.normalize('NFC', v) if isinstance(v, str) else v
-    changes = {c: norm(v) for c, v in vals.items() if norm(v) != norm(row.get(c))}
+    changes = {column: norm(v) for column, v in vals.items() if norm(v) != norm(row.get(column))}
     if status != row['_trang_thai']:
         changes['_trang_thai'] = status
     if norm(note) != norm(row['_ghi_chu_kiem']):
@@ -159,13 +159,13 @@ def tinh_thay_doi(row, vals, status, note):
 def hang_cho_canh_bao(row):
     """Adapter: dòng của read_review(full=True) có _issues là chuỗi ' | ' và không có _fields_src →
     dạng mà review.muc_canh_bao chấp nhận."""
-    r = dict(row)
-    iss = r.get('_issues') or []
-    if isinstance(iss, str):
-        iss = [s for s in iss.split(' | ') if s]
-    r['_issues'] = iss
-    r.setdefault('_fields_src', {})
-    return r
+    copy_row = dict(row)
+    issues = copy_row.get('_issues') or []
+    if isinstance(issues, str):
+        issues = [s for s in issues.split(' | ') if s]
+    copy_row['_issues'] = issues
+    copy_row.setdefault('_fields_src', {})
+    return copy_row
 
 
 @loi_rust.chon('muc_canh_bao')
@@ -178,14 +178,14 @@ def ly_do_khong_xoa(rows, row):
     chờ '<Mã>#0' của hồ sơ lỗi khi OCR (Bước 4 tự đặt Loại bỏ khi OCR lại); dòng máy đọc '<Mã>#<n>' cuối cùng của hồ sơ — bảng không
     còn dòng máy đọc nào của hồ sơ thì lần OCR mới sau Bước 4 thêm lại mọi dòng từ JSON (4_ocr_processor can_them). Dòng thêm tay
     '<Mã>#tay<n>' xóa được."""
-    _id, ma = row['_id'], row['_ma_ho_so']
+    _id, record_code = row['_id'], row['_ma_ho_so']
     if not _id:
         return 'Dòng không có ID dòng — xóa bằng Excel.'
     if re.fullmatch(r'.+#0', _id):
         return f'{_id} là dòng chờ của hồ sơ lỗi khi OCR — Bước 4 tự đặt Loại bỏ khi OCR lại; không cần thì đặt Loại bỏ.'
-    may = re.compile(r'.+#[1-9]\d*')
-    if may.fullmatch(_id) and not any(may.fullmatch(r['_id'] or '') for r in rows if r['_ma_ho_so'] == ma and r['_id'] != _id):
-        return (f'{_id} là dòng máy đọc cuối cùng của hồ sơ {ma}: xóa thì lần OCR mới sau Bước 4 thêm lại cả hồ sơ — đặt Loại bỏ thay '
+    machine_re = re.compile(r'.+#[1-9]\d*')
+    if machine_re.fullmatch(_id) and not any(machine_re.fullmatch(other['_id'] or '') for other in rows if other['_ma_ho_so'] == record_code and other['_id'] != _id):
+        return (f'{_id} là dòng máy đọc cuối cùng của hồ sơ {record_code}: xóa thì lần OCR mới sau Bước 4 thêm lại cả hồ sơ — đặt Loại bỏ thay '
                 'vì xóa.')
     return None
 
@@ -194,11 +194,11 @@ def dong_chep(row, rows=()):
     """Dòng mới cho nút ➕ Thêm dòng chép (trong form): chép đủ mọi ô dữ liệu của dòng (trang truyền giá trị đang có trên form), cùng Mã
     hồ sơ, File GCN / File GT (ảnh của hồ sơ — file_anh), trạng thái Chưa kiểm (người kiểm sửa Họ tên / CCCD… của người kia rồi đặt
     Đã kiểm), ghi chú nói chép từ dòng nào. Dạng new_rows của update_review."""
-    moi = {c: row.get(c, '') for c, _ in review.DATA_COLUMNS}
-    f_gcn, f_gt = file_anh(row, rows)
-    moi.update({'_ma_ho_so': row['_ma_ho_so'], '_file_gcn': f_gcn, '_file_gt': f_gt, '_trang_thai': review.STATUS_CHUA,
+    new_row = {column: row.get(column, '') for column, _ in review.DATA_COLUMNS}
+    gcn_file, gt_file = file_anh(row, rows)
+    new_row.update({'_ma_ho_so': row['_ma_ho_so'], '_file_gcn': gcn_file, '_file_gt': gt_file, '_trang_thai': review.STATUS_CHUA,
                 '_ghi_chu': f'Chép từ dòng {row["_id"]}'})
-    return moi
+    return new_row
 
 
 def file_anh(row, rows):
@@ -206,9 +206,9 @@ def file_anh(row, rows):
     hồ sơ có ghi, để người / thửa thêm tay vẫn thấy ảnh hồ sơ."""
     if row.get('_file_gcn') or row.get('_file_gt'):
         return row.get('_file_gcn', ''), row.get('_file_gt', '')
-    for r in rows:
-        if r.get('_ma_ho_so') == row.get('_ma_ho_so') and (r.get('_file_gcn') or r.get('_file_gt')):
-            return r.get('_file_gcn', ''), r.get('_file_gt', '')
+    for other in rows:
+        if other.get('_ma_ho_so') == row.get('_ma_ho_so') and (other.get('_file_gcn') or other.get('_file_gt')):
+            return other.get('_file_gcn', ''), other.get('_file_gt', '')
     return '', ''
 
 
@@ -252,8 +252,8 @@ def c_dong_don(vals, goc, ma_xa=None):
     máy chủ trung tâm truyền mã xã của địa bàn trong CSDL (chuỗi, có thể '')."""
     from ocr import don_dkdd
     import config
-    lay = lambda c: vals.get(c, goc.get(c))                 # noqa: E731
-    return don_dkdd.c_dong(config.doc_ma_xa() if ma_xa is None else ma_xa, lay('V'), lay('W'), lay('T'), lay('U'))
+    get_value = lambda column: vals.get(column, goc.get(column))                 # noqa: E731
+    return don_dkdd.c_dong(config.doc_ma_xa() if ma_xa is None else ma_xa, get_value('V'), get_value('W'), get_value('T'), get_value('U'))
 
 
 # Ô Loại đất 1 / 2 / 3: ô chọn mã (phổ biến trước, người dùng chốt 02/11/2026), vẫn gõ được mã khác
@@ -264,7 +264,7 @@ LOAI_DAT_PHO_BIEN = ('ODT', 'ONT', 'LUK', 'LUC', 'RSX', 'CLN', 'NTS', 'BHK', 'DG
 
 def dem_loai_dat(rows):
     """Số lần mỗi giá trị Loại đất (ô Z, AE, AJ — đã chuẩn chữ hoa) có trong bảng rà soát đang mở — mã hay chọn lên đầu danh sách chọn."""
-    return Counter(v for r in rows for c in COT_LOAI_DAT if (v := chuan_loai_dat(r.get(c))))
+    return Counter(value for item in rows for column in COT_LOAI_DAT if (value := chuan_loai_dat(item.get(column))))
 
 
 def lua_chon_loai_dat(hien='', ma_khac=(), dem=None):
@@ -272,11 +272,11 @@ def lua_chon_loai_dat(hien='', ma_khac=(), dem=None):
     trước, bằng nhau theo thứ tự mã phổ biến rồi A–Z — 03/11/2026, người dùng yêu cầu mã hay chọn hiện lên trên); rồi mã phổ biến còn lại,
     mã khác của land-classification-codes.json (ma_khac, A–Z). Giá trị đang có ngoài danh sách (mã gõ tay, ghép 'ONT+CLN'…) đứng ngay sau
     ô trống để form hiện đúng."""
-    goc = [*LOAI_DAT_PHO_BIEN, *sorted(set(ma_khac) - set(LOAI_DAT_PHO_BIEN))]
-    vt = {m: i for i, m in enumerate(goc)}
-    hay = sorted((m for m, n in (dem or {}).items() if m and n > 0), key=lambda m: (-dem[m], vt.get(m, len(goc)), m))
-    ds = ['', *dict.fromkeys([*hay, *goc])]
-    return ds if hien in ds else ['', hien, *ds[1:]]
+    base_list = [*LOAI_DAT_PHO_BIEN, *sorted(set(ma_khac) - set(LOAI_DAT_PHO_BIEN))]
+    positions = {code: i for i, code in enumerate(base_list)}
+    frequent = sorted((code for code, count in (dem or {}).items() if code and count > 0), key=lambda code: (-dem[code], positions.get(code, len(base_list)), code))
+    options = ['', *dict.fromkeys([*frequent, *base_list])]
+    return options if hien in options else ['', hien, *options[1:]]
 
 
 # Ô chọn gõ được (07/11/2026, người dùng yêu cầu): R / M / N danh mục cố định; X (địa chỉ thửa) theo thôn của địa bàn + địa chỉ đang có
@@ -287,44 +287,44 @@ LUA_CHON_CO_DINH = {'I': [validate.I_CHET],                        # I: gõ số
                     'M': ['Hộ gia đình', 'Vợ chồng', 'Đồng sử dụng', 'Cộng đồng dân cư', 'Tổ chức', 'Cá nhân'],
                     'N': ['Cá nhân', 'Chủ hộ', 'Chồng', 'Vợ', 'Người đại diện', 'Thành viên'],
                     # Nguồn gốc 1/2/3: sổ đỏ / sổ hồng × đất ở (có thu tiền) / loại khác (không thu tiền) — đúng chữ Bước 5 ghi
-                    **{c: list(validate.NGUON_GOC_MAU.values()) for c in ('AB', 'AG', 'AL')}}
+                    **{column: list(validate.NGUON_GOC_MAU.values()) for column in ('AB', 'AG', 'AL')}}
 
 
 def dia_chi_thon():
     """Địa chỉ 2 cấp của từng thôn trong thon.json của địa bàn: "Thôn <thôn>, <xã mới>, <tỉnh mới>" theo config.DIA_CHI_2_CAP (Cẩm Lý:
     "Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh"); địa bàn không có cấu hình → tên có dấu của địa bàn (config.ten_co_dau). Lỗi → []."""
-    cfg = paths.config
+    settings = paths.config
     try:
-        thon = list(cfg.doc_thon())
-        c = cfg.dia_chi_2_cap() or {}
-        xa, tinh = (c.get('xa_moi'), c.get('tinh_moi')) if c else cfg.ten_co_dau(cfg.DIA_BAN)[::-1]
+        hamlets = list(settings.doc_thon())
+        address_cfg = settings.dia_chi_2_cap() or {}
+        commune, province = (address_cfg.get('xa_moi'), address_cfg.get('tinh_moi')) if address_cfg else settings.ten_co_dau(settings.DIA_BAN)[::-1]
     except Exception:  # noqa: BLE001 — chưa chọn địa bàn, thiếu thon.json
         return []
-    return dia_chi_cac_thon(thon, xa, tinh)
+    return dia_chi_cac_thon(hamlets, commune, province)
 
 
 def dia_chi_cac_thon(thon, xa, tinh):
     """Danh sách thôn + xã mới + tỉnh mới → "Thôn <thôn>, <xã mới>, <tỉnh mới>" từng thôn (máy chủ trung tâm gọi với thôn trong CSDL).
     Xã mới là phường ("Phường …") thì đơn vị dưới là tổ dân phố: "TDP <tên>, Phường …" (28/11/2026, người dùng: phường Việt Yên có TDP
     Minh Đức chứ không phải thôn Minh Đức). Rust: loi::ui_core::ra_soat::dia_chi_cac_thon."""
-    chu = 'TDP' if str(xa or '').startswith('Phường') else 'Thôn'
-    return [f'{chu} {t}, {xa}, {tinh}' for t in thon if t]
+    unit_word = 'TDP' if str(xa or '').startswith('Phường') else 'Thôn'
+    return [f'{unit_word} {hamlet}, {xa}, {tinh}' for hamlet in thon if hamlet]
 
 
 def dia_chi_cua_thon(thon, ds=None):
     """Địa chỉ 2 cấp của MỘT thôn — đúng phần tử tương ứng của dia_chi_thon() (ds: danh sách đã tính sẵn, khỏi đọc lại). Trang Nhập đơn
     tự điền ô địa chỉ theo thôn đang chọn ở thanh bên (người dùng 11/11/2026: "địa bàn có chọn thôn rồi thì tự fill"). So tên bằng
     config.chuan_tdp; '' khi thon trống (cả xã), thôn không có trong thon.json (TDP của phiên Bước 1) hay địa bàn chưa có danh sách thôn."""
-    cfg = paths.config
-    khoa = cfg.chuan_tdp(thon or '')
-    if not khoa:
+    settings = paths.config
+    key = settings.chuan_tdp(thon or '')
+    if not key:
         return ''
     try:
-        ten = [t for t in cfg.doc_thon() if t]
+        hamlet_names = [hamlet for hamlet in settings.doc_thon() if hamlet]
     except Exception:  # noqa: BLE001 — chưa chọn địa bàn, thiếu thon.json
         return ''
     ds = dia_chi_thon() if ds is None else ds
-    return next((dc for t, dc in zip(ten, ds) if cfg.chuan_tdp(t) == khoa), '') if len(ten) == len(ds) else ''
+    return next((address for hamlet, address in zip(hamlet_names, ds) if settings.chuan_tdp(hamlet) == key), '') if len(hamlet_names) == len(ds) else ''
 
 
 def lua_chon_dia_chi(rows, theo_thon=None):
@@ -332,25 +332,25 @@ def lua_chon_dia_chi(rows, theo_thon=None):
     máy chủ trung tâm truyền danh sách của địa bàn trong CSDL). 21/11/2026, người dùng: "chỉ có những thôn mới đang có của xã mới select
     được thôi" — trước đó danh sách còn kèm mọi chữ máy đọc đã có trong bảng ("An Đức, Cẩm Lý, Bắc Ninh", "11"…). Địa bàn chưa có danh
     sách thôn → địa chỉ đã có trong bảng (nhiều trước, bằng nhau A–Z), như cũ. Ô vẫn gõ tay được giá trị ngoài danh sách."""
-    thon = dia_chi_thon() if theo_thon is None else theo_thon
-    if thon:
-        return list(dict.fromkeys(thon))
-    dem = Counter(str(r.get('X') or '').strip() for r in rows)
-    return sorted((x for x, n in dem.items() if x), key=lambda x: (-dem[x], x))
+    hamlet_addresses = dia_chi_thon() if theo_thon is None else theo_thon
+    if hamlet_addresses:
+        return list(dict.fromkeys(hamlet_addresses))
+    counts = Counter(str(item.get('X') or '').strip() for item in rows)
+    return sorted((address for address, count in counts.items() if address), key=lambda address: (-counts[address], address))
 
 
 def dia_chi_cua_phien(ma_phien, thon, ds):
     """Địa chỉ 2 cấp của thôn mà phiên OCR thuộc về — mặc định ô X của form (21/11/2026, người dùng: "mặc định làm ở phiên nào thì sẽ
     chọn thôn đấy"): phiên ocr_<thôn> / ddk_<thôn> (config.phien_ocr_cua / phien_ddk_cua) khớp thôn nào trong `thon` (tên thôn, cùng
     thứ tự `ds` = dia_chi_cac_thon) thì lấy địa chỉ của thôn đó; phiên khác (phien_<ngày>, phiên chia…) hay danh sách lệch → ''."""
-    cfg = paths.config
-    ten = [t for t in thon if t]
-    if len(ten) != len(ds):
+    settings = paths.config
+    hamlet_names = [hamlet for hamlet in thon if hamlet]
+    if len(hamlet_names) != len(ds):
         return ''
-    for t, dc in zip(ten, ds):
+    for hamlet, address in zip(hamlet_names, ds):
         try:
-            if ma_phien in (cfg.phien_ocr_cua(t), cfg.phien_ddk_cua(t)):
-                return dc
+            if ma_phien in (settings.phien_ocr_cua(hamlet), settings.phien_ddk_cua(hamlet)):
+                return address
         except ValueError:                                        # tên thôn không đặt được mã phiên
             continue
     return ''
@@ -359,8 +359,8 @@ def dia_chi_cua_phien(ma_phien, thon, ds):
 def lua_chon(cot, hien='', goi_y_x=()):
     """Lựa chọn của ô chọn gõ được theo cột (X và các cột của LUA_CHON_CO_DINH): '' (để trống), giá trị đang có nếu ngoài danh sách, rồi danh sách của cột
     (X: goi_y_x = lua_chon_dia_chi(rows); I / R / M / N: LUA_CHON_CO_DINH)."""
-    ds = ['', *dict.fromkeys(goi_y_x if cot == 'X' else LUA_CHON_CO_DINH[cot])]
-    return ds if hien in ds else ['', hien, *ds[1:]]
+    options = ['', *dict.fromkeys(goi_y_x if cot == 'X' else LUA_CHON_CO_DINH[cot])]
+    return options if hien in options else ['', hien, *options[1:]]
 
 
 def ma_loai_dat_mau():
@@ -395,7 +395,7 @@ def chuan_loai_dat(v):
 
 
 # ---------- dòng bảng ↔ form (dùng chung: máy chủ giao diện ui/api/routers/ra_soat_ocr.py và máy chủ trung tâm trung_tam/ra_soat.py) ----------
-COT_FORM = [c for c, _ in review.DATA_COLUMNS if not c.startswith('_')]
+COT_FORM = [column for column, _ in review.DATA_COLUMNS if not column.startswith('_')]
 
 
 class FormSai(ValueError):
@@ -412,29 +412,29 @@ def _nfc(s):
 
 def o_ngay_D(v):
     """(giá trị ô lịch 'yyyy-mm-dd' | '', tooltip) cho ô D. Ngày ngoài 1800–2100, năm trơn, chữ không đọc được → lịch trống + tooltip."""
-    ngay, nam, chu = ngay_cho_lich(v)
-    if ngay is not None:
-        return ngay.isoformat(), None
-    cu = nam or chu
-    return '', (f'Giá trị cũ không đọc được thành ngày: "{cu}" — chọn ngày đúng' if cu else None)
+    parsed, year_text, old_text = ngay_cho_lich(v)
+    if parsed is not None:
+        return parsed.isoformat(), None
+    old_value = year_text or old_text
+    return '', (f'Giá trị cũ không đọc được thành ngày: "{old_value}" — chọn ngày đúng' if old_value else None)
 
 
 @loi_rust.chon('dong_json')
 def dong_json(r, cung_ho_so):
     """Một dòng bảng → JSON cho form (giá trị đã ở dạng ô hiển thị) + mức cảnh báo, loại dòng, lý do không xóa."""
-    o = {'_id': r['_id'], '_ma_ho_so': r['_ma_ho_so'], '_trang_thai': r['_trang_thai'], '_ghi_chu_kiem': r.get('_ghi_chu_kiem') or '',
+    out_row = {'_id': r['_id'], '_ma_ho_so': r['_ma_ho_so'], '_trang_thai': r['_trang_thai'], '_ghi_chu_kiem': r.get('_ghi_chu_kiem') or '',
          '_phan_loai': r.get('_phan_loai') or '', '_issues': [x for x in str(r.get('_issues') or '').split(' | ') if x],
          '_yellow': sorted(r.get('_yellow') or ()), 'muc': muc_canh_bao(r), 'la_dong_don': bool(la_dong_don(r)),
          'ly_do_khong_xoa': ly_do_khong_xoa(cung_ho_so, r) or ''}
-    for c in COT_FORM:
-        v = r.get(c, '')
-        if c == 'D':
-            o[c], goi_y = o_ngay_D(v)
-            if goi_y:
-                o['_goi_y_D'] = goi_y
+    for column in COT_FORM:
+        value = r.get(column, '')
+        if column == 'D':
+            out_row[column], hint = o_ngay_D(value)
+            if hint:
+                out_row['_goi_y_D'] = hint
         else:
-            o[c] = gia_tri_widget(c, v)
-    return o
+            out_row[column] = gia_tri_widget(column, value)
+    return out_row
 
 
 def gia_tri_D(s, goc):
@@ -446,49 +446,49 @@ def gia_tri_D(s, goc):
             return goc
         return ngay_tu_lich(None, ngay_cho_lich(goc))
     try:
-        d = date.fromisoformat(s)
+        parsed = date.fromisoformat(s)
     except ValueError:
         raise FormSai('form.D', f'"{s}" không phải ngày (yyyy-mm-dd)') from None
-    if not (NGAY_MIN <= d <= NGAY_MAX):
+    if not (NGAY_MIN <= parsed <= NGAY_MAX):
         raise FormSai('form.D', 'Ngày phải trong khoảng năm 1800–2100.')
-    return d
+    return parsed
 
 
 def gia_tri_form(form, goc, la_don, ma_xa=None):
     """Giá trị thô của form → giá trị ghi bảng (05 mục 9 "Đổi giá trị form"). → (vals, lỗi diện tích). Cột không thuộc form của loại
     dòng → FormSai (B1); dòng đơn: C do máy chủ tính (c_dong_don, ma_xa như ở đó), bỏ C trình duyệt gửi."""
-    cot_form = [c for hang, _ in hang_form(la_don) for c in hang]
-    la = [c for c in form if c not in cot_form]
-    if la:
-        raise FormSai('form', f'Cột không có trên form của dòng này: {", ".join(sorted(la))[:80]}')
-    vals, loi_so = {}, []
-    for c, s in form.items():
-        g = goc.get(c)
-        if c == 'C' and la_don:
+    form_columns = [column for row_cols, _ in hang_form(la_don) for column in row_cols]
+    unknown = [column for column in form if column not in form_columns]
+    if unknown:
+        raise FormSai('form', f'Cột không có trên form của dòng này: {", ".join(sorted(unknown))[:80]}')
+    vals, area_errors = {}, []
+    for column, s in form.items():
+        original = goc.get(column)
+        if column == 'C' and la_don:
             continue
-        if c == 'D':
-            vals[c] = gia_tri_D(s, g)
-        elif c == COT_NGAY_SINH:
-            vals[c] = ngay_sinh_tu_o(s, g)
-        elif c in review.NUM_COLS:
+        if column == 'D':
+            vals[column] = gia_tri_D(s, original)
+        elif column == COT_NGAY_SINH:
+            vals[column] = ngay_sinh_tu_o(s, original)
+        elif column in review.NUM_COLS:
             try:
-                vals[c] = dien_tich_tu_o(s, g)
+                vals[column] = dien_tich_tu_o(s, original)
             except ValueError as e:
-                loi_so.append(f'{c}: {e}')
-        elif c == COT_GIOI_TINH:
-            v = _nfc(s)
-            if v == _nfc(g):                                 # giá trị đang có gửi lại nguyên (kể cả giá trị lạ) → không đổi
-                v = ''
-            if v and v not in GIOI_TINH:
+                area_errors.append(f'{column}: {error}')
+        elif column == COT_GIOI_TINH:
+            value = _nfc(s)
+            if value == _nfc(original):                                 # giá trị đang có gửi lại nguyên (kể cả giá trị lạ) → không đổi
+                value = ''
+            if value and value not in GIOI_TINH:
                 raise FormSai('form.K', 'Giới tính phải là Nam hoặc Nữ (để trống = giữ nguyên).')
-            vals[c] = v if v else g                         # chưa chọn → giữ nguyên giá trị cũ, kể cả giá trị lạ (D.14)
-        elif c in COT_LOAI_DAT:
-            vals[c] = chuan_loai_dat(s)
+            vals[column] = value if value else original                         # chưa chọn → giữ nguyên giá trị cũ, kể cả giá trị lạ (D.14)
+        elif column in COT_LOAI_DAT:
+            vals[column] = chuan_loai_dat(s)
         else:
-            vals[c] = _nfc(s)
-    if la_don and not loi_so:
+            vals[column] = _nfc(s)
+    if la_don and not area_errors:
         vals['C'] = c_dong_don(vals, goc, ma_xa)
-    return vals, sorted(loi_so)
+    return vals, sorted(area_errors)
 
 
 # ---------- vị trí ô trên ảnh trang (08/11/2026) ----------
@@ -515,16 +515,16 @@ def _gon(s):
     return re.sub(r'\s+', ' ', ''.join(ch for ch in s if not unicodedata.combining(ch)).lower()).strip()
 
 
-def _ngay_o(v):
+def _date_parts(v):
     """(ngày, tháng, năm) của ô ngày: date, 'yyyy-mm-dd', 'dd/mm/yyyy'; chỉ năm → (None, None, năm); khác → None."""
     if isinstance(v, date):
         return v.day, v.month, v.year
-    s = str(v or '').strip()
-    if m := re.fullmatch(r'(\d{4})-(\d{1,2})-(\d{1,2})', s):
+    text = str(v or '').strip()
+    if m := re.fullmatch(r'(\d{4})-(\d{1,2})-(\d{1,2})', text):
         return int(m[3]), int(m[2]), int(m[1])
-    if m := re.fullmatch(r'(\d{1,2})/(\d{1,2})/(\d{4})', s):
+    if m := re.fullmatch(r'(\d{1,2})/(\d{1,2})/(\d{4})', text):
         return int(m[1]), int(m[2]), int(m[3])
-    return (None, None, int(s)) if re.fullmatch(r'(18|19|20)\d\d', s) else None
+    return (None, None, int(text)) if re.fullmatch(r'(18|19|20)\d\d', text) else None
 
 
 def khop_gia_tri(c, v, g):
@@ -532,36 +532,36 @@ def khop_gia_tri(c, v, g):
     dấu , hoặc . ("400,0m²" khớp 400.0, không khớp 3573,2 với 3573); mã loại đất: mã hoặc tên ("Đất ở tại nông thôn"); mã / số giấy tờ:
     so chữ số bỏ khoảng cách ("0240 7000 0050" khớp 024070000050), số ngắn (tờ, thửa) phải là từ riêng; chữ: cả chuỗi hoặc ≥ 60 % từ."""
     if c in review.DATE_COLS:
-        n = _ngay_o(v)
-        if not n or not re.search(rf'(?<!\d){n[2]}(?!\d)', g):
+        date_parts = _date_parts(v)
+        if not date_parts or not re.search(rf'(?<!\d){date_parts[2]}(?!\d)', g):
             return False
-        return n[0] is None or bool(re.search(rf'(?<!\d)0?{n[0]}(?!\d)', g) and re.search(rf'(?<!\d)0?{n[1]}(?!\d)', g))
+        return date_parts[0] is None or bool(re.search(rf'(?<!\d)0?{date_parts[0]}(?!\d)', g) and re.search(rf'(?<!\d)0?{date_parts[1]}(?!\d)', g))
     if c in review.NUM_COLS:
         try:
-            x = float(str(v).replace(',', '.'))
+            amount = float(str(v).replace(',', '.'))
         except ValueError:
             return False
-        if x.is_integer():
-            return bool(re.search(rf'(?<![\d.,]){int(x)}(?:[.,]0+)?(?!\d|[.,]\d)', g))
-        a, b = repr(x).split('.')
-        return bool(re.search(rf'(?<![\d.,]){a}[.,]{b}0*(?!\d)', g))
-    gv = _gon(v)
-    if not gv:
+        if amount.is_integer():
+            return bool(re.search(rf'(?<![\d.,]){int(amount)}(?:[.,]0+)?(?!\d|[.,]\d)', g))
+        whole, fraction = repr(amount).split('.')
+        return bool(re.search(rf'(?<![\d.,]){whole}[.,]{fraction}0*(?!\d)', g))
+    folded_value = _gon(v)
+    if not folded_value:
         return False
     if c in COT_LOAI_DAT:
-        ten = TEN_LOAI_DAT.get(str(v).strip().upper())
-        return bool(ten and ten in g) or bool(re.search(rf'(?<![a-z]){re.escape(gv)}(?![a-z])', g))
+        land_name = TEN_LOAI_DAT.get(str(v).strip().upper())
+        return bool(land_name and land_name in g) or bool(re.search(rf'(?<![a-z]){re.escape(folded_value)}(?![a-z])', g))
     if c in review.TEXT_COLS:
-        so = re.sub(r'\W+', '', gv)
-        if not so:
+        compact = re.sub(r'\W+', '', folded_value)
+        if not compact:
             return False
-        if len(so) < 4:
-            return bool(re.search(rf'(?<!\w){re.escape(so)}(?!\w)', g))
-        return so in re.sub(r'\W+', '', g)
-    if gv in g if len(gv) >= 3 else re.search(rf'(?<!\w){re.escape(gv)}(?!\w)', g):     # chữ ngắn (1–2 ký tự) phải là từ riêng
+        if len(compact) < 4:
+            return bool(re.search(rf'(?<!\w){re.escape(compact)}(?!\w)', g))
+        return compact in re.sub(r'\W+', '', g)
+    if folded_value in g if len(folded_value) >= 3 else re.search(rf'(?<!\w){re.escape(folded_value)}(?!\w)', g):     # chữ ngắn (1–2 ký tự) phải là từ riêng
         return True
-    tu = [t for t in gv.split() if len(t) >= 2]
-    return len(tu) >= 2 and sum(t in g for t in tu) >= max(2, math.ceil(0.6 * len(tu)))
+    words = [word for word in folded_value.split() if len(word) >= 2]
+    return len(words) >= 2 and sum(word in g for word in words) >= max(2, math.ceil(0.6 * len(words)))
 
 
 @loi_rust.chon('vi_tri_o')
@@ -572,46 +572,46 @@ def vi_tri_o(row, trang, nguon=None, khung=None):
     'bbox' (k, y theo hộp; 'dong' chỉ giữ khi cùng trang — khung ảnh vẽ khung đỏ thay dải vàng); không tìm được dòng mà biết trang →
     chỉ {'k'}; ô trống và không biết trang → bỏ."""
     nguon, khung = nguon or {}, khung or {}
-    ks = {k for k, _, _ in trang}
-    dong_trang = [(k, kind, [(d, _gon(d)) for d in (text or '').split('\n') if d.strip()]) for k, kind, text in trang]
+    page_keys = {k for k, _, _ in trang}
+    page_lines = [(k, kind, [(line, _gon(line)) for line in (text or '').split('\n') if line.strip()]) for k, kind, text in trang]
     out = {}
-    for c, _ in review.DATA_COLUMNS:
-        if c.startswith('_'):
+    for column, _ in review.DATA_COLUMNS:
+        if column.startswith('_'):
             continue
-        v, neo, tot = row.get(c), NEO_O.get(c, ()), None
-        if v not in ('', None):
-            thu_tu = sorted(dong_trang, key=lambda t: (t[0] != nguon.get(c), (t[1] == 'gt') != (c in UU_TIEN_GT)))
-            for k, _, ds in thu_tu:
-                for i, (d, g) in enumerate(ds):
-                    diem = (2 if khop_gia_tri(c, v, g) else 0) + (1 if any(n in g for n in neo) else 0)
-                    if diem and (tot is None or diem > tot[0]):
-                        tot = (diem, k, _y_uoc_luong(ds, i), d)
-                if tot and tot[0] == 3:
+        value, anchors, best = row.get(column), NEO_O.get(column, ()), None
+        if value not in ('', None):
+            ordered_pages = sorted(page_lines, key=lambda page: (page[0] != nguon.get(column), (page[1] == 'gt') != (column in UU_TIEN_GT)))
+            for k, _, lines in ordered_pages:
+                for i, (line, folded_line) in enumerate(lines):
+                    score = (2 if khop_gia_tri(column, value, folded_line) else 0) + (1 if any(n in folded_line for n in anchors) else 0)
+                    if score and (best is None or score > best[0]):
+                        best = (score, k, _y_uoc_luong(lines, i), line)
+                if best and best[0] == 3:
                     break
-        if tot:
-            out[c] = {'k': tot[1], 'y': tot[2], 'dong': tot[3]}
-        elif nguon.get(c) in ks:
-            out[c] = {'k': nguon[c]}
-        h = khung.get(c)
-        if h and h.get('k') in ks and v not in ('', None):
-            b = [round(float(x), 4) for x in h['bbox']]
-            o = out.setdefault(c, {})
-            if o.get('k') != h['k']:
-                o.pop('dong', None)
-            o.update(k=h['k'], bbox=b, y=round((b[1] + b[3]) / 2, 3))
+        if best:
+            out[column] = {'k': best[1], 'y': best[2], 'dong': best[3]}
+        elif nguon.get(column) in page_keys:
+            out[column] = {'k': nguon[column]}
+        box_info = khung.get(column)
+        if box_info and box_info.get('k') in page_keys and value not in ('', None):
+            bbox = [round(float(coord), 4) for coord in box_info['bbox']]
+            entry = out.setdefault(column, {})
+            if entry.get('k') != box_info['k']:
+                entry.pop('dong', None)
+            entry.update(k=box_info['k'], bbox=bbox, y=round((bbox[1] + bbox[3]) / 2, 3))
     return out
 
 
-def _y_uoc_luong(ds, i):
+def _y_uoc_luong(lines, i):
     """Tâm dải ước lượng (0–1) của dòng i trong các dòng `ds` (đã _gon) của trang: tỉ lệ dòng (i + 0,5) / n. Trang GCN (quốc hiệu đầu
     trang và có mục "1. …"): quốc hiệu + tiêu đề + quốc huy chiếm ~0,3 trang mà chỉ vài dòng, các mục 1–3 là chữ dày ngay sau đó
     (~0,025 trang mỗi dòng), phần dưới (sơ đồ, chữ ký, số seri) thưa → max(0,3 + 0,025·(i − dòng mục 1), tỉ lệ dòng): đo trên GCN thật
     08/11/2026 dòng tên chủ ~0,33 (tỉ lệ dòng cho 0,24), dòng thửa đất ~0,45, dòng ngày ký ~0,72 (tỉ lệ dòng đúng). Thẻ CCCD: tỉ lệ dòng."""
-    y = (i + 0.5) / len(ds)
-    if any('cong hoa xa hoi' in g for _, g in ds[:2]):
-        muc1 = next((j for j, (_, g) in enumerate(ds) if re.match(r'1\.\s', g)), None)
-        if muc1 is not None and i >= muc1:
-            y = max(y, 0.3 + 0.025 * (i - muc1))
+    y = (i + 0.5) / len(lines)
+    if any('cong hoa xa hoi' in folded_line for _, folded_line in lines[:2]):
+        section1_index = next((index for index, (_, folded_line) in enumerate(lines) if re.match(r'1\.\s', folded_line)), None)
+        if section1_index is not None and i >= section1_index:
+            y = max(y, 0.3 + 0.025 * (i - section1_index))
     return round(min(y, 0.97), 3)
 
 
@@ -634,18 +634,18 @@ def da_lam_cua_phien(rows, nguon=None):
     báo)}. Dòng Loại bỏ không xét; chưa khai danh sách → mọi mục trống. nguon=None: danh sách của địa bàn đang làm trên máy
     (da_lam.hay_none); máy chủ trung tâm truyền (DaLam dựng từ CSDL | None, câu cảnh báo)."""
     import da_lam
-    dl, canh = da_lam.hay_none() if nguon is None else nguon
-    out = {'ten': dl.ten if dl is not None else '', 'canh_bao': canh, 'ma': {}, 'to_thua': []}
-    if dl is None:
+    done_list, warning = da_lam.hay_none() if nguon is None else nguon
+    out = {'ten': done_list.ten if done_list is not None else '', 'canh_bao': warning, 'ma': {}, 'to_thua': []}
+    if done_list is None:
         return out
-    for r in rows:
-        if r.get('_trang_thai') == review.STATUS_LOAI:
+    for item in rows:
+        if item.get('_trang_thai') == review.STATUS_LOAI:
             continue
-        ds = dl.dong_cua_ma(r.get('C')) or dl.dong_cua_ma(r.get('_ma_ho_so'))
-        if ds:
-            out['ma'].setdefault(r['_ma_ho_so'], [d['dong'] for d in ds])
+        done_rows = done_list.dong_cua_ma(item.get('C')) or done_list.dong_cua_ma(item.get('_ma_ho_so'))
+        if done_rows:
+            out['ma'].setdefault(item['_ma_ho_so'], [done_row['dong'] for done_row in done_rows])
             continue
-        d = next(iter(dl.theo_to_thua(r.get('V'), r.get('W'))), None)
-        if d is not None and d['ma']:
-            out['to_thua'].append((r.get('_id'), d['to_thua'], d['ma'], d['dong']))
+        done_row = next(iter(done_list.theo_to_thua(item.get('V'), item.get('W'))), None)
+        if done_row is not None and done_row['ma']:
+            out['to_thua'].append((item.get('_id'), done_row['to_thua'], done_row['ma'], done_row['dong']))
     return out
