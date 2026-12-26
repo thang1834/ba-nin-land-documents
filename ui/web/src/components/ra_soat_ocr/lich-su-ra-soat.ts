@@ -9,6 +9,7 @@ import {
 import { nhaO } from './luoi-ra-soat'
 import type { Bang } from './nguon'
 import type { DongRs } from './ra-soat'
+import { chu } from '../../ngon-ngu'
 
 export const GOM_DAU_MS = 600
 
@@ -57,9 +58,9 @@ export function useLichSuRaSoat(p: {
     const c = lichSuCua.value
     if (!c) return []
     const nap = (tham: Record<string, string>) => (truoc_id: number | null) => lichSuPhien(c.phienId, { bang: c.bang, ...tham, truoc_id })
-    return [{ ma: 'dong', nhan: 'Dòng này', nap: nap({ ma_dong: c.maDong }) },
-      { ma: 'ho_so', nhan: 'Cả hồ sơ', nap: nap({ ma_ho_so: c.maHoSo }), nhieuDong: true },
-      { ma: 'da_xoa', nhan: 'Dòng đã xóa', napXoa: () => dongDaXoa(c.phienId, c.bang) }]
+    return [{ ma: 'dong', nhan: chu('rs.ls_dong_nay'), nap: nap({ ma_dong: c.maDong }) },
+      { ma: 'ho_so', nhan: chu('rs.ls_ca_ho_so'), nap: nap({ ma_ho_so: c.maHoSo }), nhieuDong: true },
+      { ma: 'da_xoa', nhan: chu('rs.ls_dong_da_xoa'), napXoa: () => dongDaXoa(c.phienId, c.bang) }]
   })
   const dongCuaLs = (d: Pick<DongLs, 'ban_ghi_id' | 'ma_dong'>) =>
     p.bang()?.dong.find(r => Number(r.id) === d.ban_ghi_id) ?? p.bang()?.dong.find(r => r._id === d.ma_dong)
@@ -67,7 +68,7 @@ export function useLichSuRaSoat(p: {
     conDong: d => !!dongCuaLs(d),
     async o(d, cot, dongY) {
       const r = dongCuaLs(d)
-      if (!r) throw new LoiApi(404, 'khong_co', 'Dòng không còn trong bảng — bấm ↻ Đọc lại.')
+      if (!r) throw new LoiApi(404, 'khong_co', chu('rs.dong_khong_con_bang'))
       return p.ghi([r], () => khoiPhucO(Number(r.id), { phien_ban: Number(r.phien_ban), lich_su_id: d.lich_su_id, o: cot, dong_y: dongY }))
     },
     luot: luot => p.ghi(p.bang()?.dong ?? [], () => khoiPhucLuot(lichSuCua.value!.phienId, luot)),

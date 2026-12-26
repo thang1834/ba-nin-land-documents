@@ -1587,7 +1587,7 @@ describe('token canvas/đo chữ JS (#1049 đợt 30)', () => {
     expect(banDo).not.toMatch(/ctx\.font = '/)
     expect(banDo).not.toContain('ctx.lineWidth = 3')
     expect(banDo).toContain('ctx.font = PHONG_SO_THUA')
-    expect(banDo).toContain('ctx.measureText(chu).width / 2 + LE_NHAN_TO')
+    expect(banDo).toContain('ctx.measureText(nhanTo).width / 2 + LE_NHAN_TO')
   })
 
   it('hằng số đo chữ/cột lưới khai đúng giá trị cũ và được dùng', () => {
