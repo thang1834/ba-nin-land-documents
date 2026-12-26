@@ -14,7 +14,7 @@ import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
-import { nhanCauTienDo, nhanChuThanh, nhanChuThichThanh, nhanGoiYOSo, nhanOSo, nhanPhuOSo } from '../src/components/tien_do/nhan-tien-do'
+import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
 const banDoCss = readFileSync(join(process.cwd(), 'src/components/chung/ban-do/ban-do.css'), 'utf8')
@@ -219,6 +219,40 @@ describe('i18n vi/en (#1046)', () => {
     expect(nhanCauTienDo('Địa bàn chưa có kết quả bước nào — chạy Bước 1 ở trang Chạy bước Excel hoặc Bước 4 ở trang Chạy bước OCR rồi quay lại.')).toContain('no step results yet')
     expect(nhanGoiYOSo('gợi ý mới')).toBe('gợi ý mới')
     expect(nhanCauTienDo('câu mới')).toBe('câu mới')
+  })
+
+  it('nhãn biểu đồ + tab Theo thời gian Tiến độ theo ngôn ngữ (#1046 đợt 69)', () => {
+    const bd = { truc_nhom: 'Thôn', truc_so: 'Hồ sơ quét', thu_tu: ['Mỏ Thổ', '(chưa gán thôn)'], loai: ['Đã OCR', 'Chưa OCR'],
+      mau: ['#0d0d0d', '#e0e0e0'], dong: [{ nhom: 'Mỏ Thổ', loai: 'Đã OCR', so: 3 }, { nhom: '(chưa gán thôn)', loai: 'Chưa OCR', so: 1 }] }
+    expect(nhanBieuDoTienDo(bd)).toEqual(bd)
+    expect(nhanSuKien('Hồ sơ OCR mới')).toBe('Hồ sơ OCR mới')
+    expect(nhanDonVi('lần')).toBe('lần')
+    expect(nhanTrucSo('Cộng dồn (hồ sơ)')).toBe('Cộng dồn (hồ sơ)')
+    expect(nhanCauMotMoc('Mới có một mốc (27/12/2026): dòng đã kiểm 10, đã thu GCN 2, hồ sơ đã OCR 5. Từ ngày mai mở trang mới có đường theo ngày và bảng tăng theo kỳ.')).toContain('Mới có một mốc (27/12/2026)')
+    datNgonNgu('en')
+    const en = nhanBieuDoTienDo(bd)
+    expect(en.truc_nhom).toBe('Village')
+    expect(en.truc_so).toBe('Scanned records')
+    expect(en.thu_tu).toEqual(['Mỏ Thổ', '(no village assigned)'])
+    expect(en.loai).toEqual(['OCR done', 'Not OCR yet'])
+    expect(en.dong[0]).toEqual({ nhom: 'Mỏ Thổ', loai: 'OCR done', so: 3 })
+    expect(nhanBieuDoTienDo({ truc_nhom: 'Nhóm', truc_so: 'Thửa', thu_tu: ['Đất ở', 'Đất nông nghiệp'], loai: ['Có chủ', 'Chưa quy chủ'], mau: [], dong: [] }).thu_tu)
+      .toEqual(['Residential land', 'Agricultural land'])
+    expect(nhanSuKien('Lần xuất báo cáo Bước 5')).toBe('Step 5 report exports')
+    expect(nhanDonVi('hồ sơ')).toBe('records')
+    expect(nhanDonVi('lần')).toBe('exports')
+    expect(nhanTrucSo('Hồ sơ OCR mới (hồ sơ)')).toBe('New OCR records (records)')
+    expect(nhanTrucSo('Cộng dồn (lần)')).toBe('Cumulative (exports)')
+    expect(nhanCotKy([{ khoa: 'ky', nhan: 'Kỳ' }, { khoa: 'da_kiem', nhan: 'Dòng đã kiểm' }, { khoa: 'da_ocr', nhan: 'Hồ sơ đã OCR' }]).map(c => c.nhan))
+      .toEqual(['Period', 'Checked rows', 'Records OCR-processed'])
+    expect(nhanCauMotMoc('Mới có một mốc (27/12/2026): dòng đã kiểm 10, đã thu GCN 2, hồ sơ đã OCR 5. Từ ngày mai mở trang mới có đường theo ngày và bảng tăng theo kỳ.'))
+      .toContain('Only one snapshot so far (27/12/2026): 10 review rows checked')
+    expect(nhanChuThichKy('Tăng trong tuần (mốc cuối kỳ trừ mốc cuối kỳ trước; kỳ đầu bằng 0)')).toContain('Increase within the week')
+    expect(nhanChuThichKy('Tăng trong tháng (mốc cuối kỳ trừ mốc cuối kỳ trước; kỳ đầu bằng 0)')).toContain('Increase within the month')
+    expect(nhanSuKien('Nhãn mới')).toBe('Nhãn mới')
+    expect(nhanDonVi('đơn vị mới')).toBe('đơn vị mới')
+    expect(nhanCauMotMoc('câu mới')).toBe('câu mới')
+    expect(nhanChuThichKy('chú thích mới')).toBe('chú thích mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
