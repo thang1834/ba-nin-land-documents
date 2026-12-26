@@ -18,6 +18,29 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 152 (#1045, 27/12/2026): hai mô-đun
+  `ui/core/paths.py` + `tien_do_hien.py` — định danh nội
+  bộ sang tiếng Anh (hàm `_map_set`, hằng
+  `_FOLDER_PICKER_CODE`, biến `folder`/`entry`/`result`/
+  `inferred`/`step1_file`/`code`/`info`/`key`/`names`/
+  `base_dir`/`commune`/`seen`/`units`/`session`/
+  `command`/`chosen`/`resolved`/`proc`/`lines`/`line`;
+  hàm `_bar`/`_latest_report`/`total_of`, biến
+  `present`/`kinds`/`has_register`/`step1_hint`/
+  `register_hint`/`totals`/`classification`/`table`/
+  `chart`/`by_sheet`/`old_hamlets`/`hamlets`/
+  `with_work`/`is_step1`/`events`/`grouped`/
+  `snapshots`/`metrics`/`progress_cols`/`summary`/
+  `hamlet_rows`/`inside`/`remaining`/`grand_total`/
+  `extra_tables`/`recalc`/`formula_errors`). Tên file,
+  hàm/hằng công khai (`load_script`/`list_dot`/
+  `list_tdp`/`sap_xep_to`/`chon_thu_muc`/`rel`/
+  `_PHIEN_BAN`/`phien_ban_ma`…, `CAU_CHUA_CO_KQ`/
+  `MAU_TRANG_THAI`/`bieu_do`/`o_so`/`thanh`/`thon`/
+  `theo_thoi_gian`/`them_moc`/`bao_cao_ngay`/
+  `than_dia_ban`…), tham số kwarg, khóa dict/JSON,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi và hành vi
+  giữ nguyên.
 - i18n đợt 53 (#1046, 27/12/2026): gom
   helper Nhập đơn còn sót (câu chưa ghi
   phiên ĐKĐĐ, xem/in PDF, toast lệch chủ,
