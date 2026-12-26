@@ -58,7 +58,7 @@ DIEM_CHAC = 0.9                         # RapidOCR: ô có điểm thấp hơn �
 SO_DONG_CAT_TOI_DA = 4                  # trang có nhiều dòng không chắc hơn → gửi model cả trang một lần thay vì từng dòng cắt
 LAN_LLM_TOI_DA = 12                     # lần gọi model tối đa mỗi lượt đọc (10 trang × vài dòng — cửa Rust cắt yêu cầu ở 600 giây)
 CAU_NHIEU_TRANG = f'Mỗi lần đọc tối đa {SO_ANH_TOI_DA} trang phiếu — chia thành nhiều lần.'
-SO_HOP_LE = re.compile(r'^\d{1,4}[A-Za-z]?$')
+_VALID_NUMBER_RE = re.compile(r'^\d{1,4}[A-Za-z]?$')
 
 PROMPT = (
     'Ảnh là PHIẾU KÊ THỬA ĐẤT: một bảng có các cột STT | Tờ | Thửa | Diện tích (m²) | Xứ đồng. Số STT in sẵn; các ô còn lại do người dân '
@@ -105,18 +105,18 @@ def _doan(cho, chu='', dam=False, nghieng=False, co=CO_CHU, canh=None, truoc=0, 
 
 def _o(o, chu, dam=False, canh=WD_ALIGN_PARAGRAPH.CENTER, co=CO_CHU, dem=8):
     """Ghi một ô: bỏ đoạn trống sẵn, một đoạn có khoảng trên / dưới `dem` pt (html_don dựng bề cao dòng từ đây — không đọc trHeight)."""
-    p0 = o.paragraphs[0]
-    p0._p.getparent().remove(p0._p)
+    first = o.paragraphs[0]
+    first._p.getparent().remove(first._p)
     _doan(o, chu, dam=dam, co=co, canh=canh, truoc=dem, sau=dem)
-    tcpr = o._tc.get_or_add_tcPr()
+    cell_props = o._tc.get_or_add_tcPr()
     v = OxmlElement('w:vAlign')
     v.set(qn('w:val'), 'center')
-    tcpr.append(v)
+    cell_props.append(v)
 
 
-def _bang(doc, tu, den):
+def _bang(doc, start, end):
     """Bảng một trang: tiêu đề cột + các dòng STT tu..den (in sẵn số)."""
-    t = doc.add_table(rows=1 + den - tu + 1, cols=len(COT))
+    t = doc.add_table(rows=1 + end - start + 1, cols=len(COT))
     t.style = doc.styles['Table Grid']
     t.autofit = False
     for c, w in zip(t.columns, RONG_MM):
@@ -125,10 +125,10 @@ def _bang(doc, tu, den):
             o.width = Mm(w)
     for o, chu in zip(t.rows[0].cells, COT):
         _o(o, chu, dam=True, co=12, dem=4)
-    for i, hang in enumerate(t.rows[1:], tu):
-        hang.height, hang.height_rule = Mm(CAO_DONG_MM), WD_ROW_HEIGHT_RULE.AT_LEAST
-        hang._tr.get_or_add_trPr().append(OxmlElement('w:cantSplit'))
-        for j, o in enumerate(hang.cells):
+    for i, row in enumerate(t.rows[1:], start):
+        row.height, row.height_rule = Mm(CAO_DONG_MM), WD_ROW_HEIGHT_RULE.AT_LEAST
+        row._tr.get_or_add_trPr().append(OxmlElement('w:cantSplit'))
+        for j, o in enumerate(row.cells):
             _o(o, str(i) if j == 0 else '', co=12 if j == 0 else CO_CHU)
     return t
 
@@ -136,33 +136,33 @@ def _bang(doc, tu, den):
 def tao_phieu(ho_ten='', so_trang=SO_TRANG_MAC_DINH):
     """Phiếu kê thửa `so_trang` trang (1–SO_TRANG_TOI_DA) → Document. ho_ten: họ tên chủ in sẵn (in hoa), trống → dòng chấm để viết tay."""
     so_trang = max(1, min(int(so_trang or SO_TRANG_MAC_DINH), SO_TRANG_TOI_DA))
-    ten = ' '.join(str(ho_ten or '').split()).upper()
+    name = ' '.join(str(ho_ten or '').split()).upper()
     doc = Document()
-    s = doc.sections[0]
-    s.page_width, s.page_height = Mm(210), Mm(297)
-    s.top_margin = s.bottom_margin = s.left_margin = s.right_margin = Mm(15)
-    st = doc.styles['Normal']
-    st.font.name, st.font.size = 'Times New Roman', Pt(CO_CHU)
-    st.element.get_or_add_rPr().get_or_add_rFonts().set(qn('w:eastAsia'), 'Times New Roman')
-    giua = WD_ALIGN_PARAGRAPH.CENTER
-    _doan(doc, TIEU_DE, dam=True, co=18, canh=giua, sau=10)
-    _doan(doc, f'Họ và tên: {ten or CHO_TEN}', dam=bool(ten), sau=6)
+    section = doc.sections[0]
+    section.page_width, section.page_height = Mm(210), Mm(297)
+    section.top_margin = section.bottom_margin = section.left_margin = section.right_margin = Mm(15)
+    style = doc.styles['Normal']
+    style.font.name, style.font.size = 'Times New Roman', Pt(CO_CHU)
+    style.element.get_or_add_rPr().get_or_add_rFonts().set(qn('w:eastAsia'), 'Times New Roman')
+    center = WD_ALIGN_PARAGRAPH.CENTER
+    _doan(doc, TIEU_DE, dam=True, co=18, canh=center, sau=10)
+    _doan(doc, f'Họ và tên: {name or CHO_TEN}', dam=bool(name), sau=6)
     _doan(doc, LOI_DAN, nghieng=True, co=11, sau=8)
     _bang(doc, 1, SO_DONG_TRANG_DAU)
-    tu = SO_DONG_TRANG_DAU + 1
+    start = SO_DONG_TRANG_DAU + 1
     for trang in range(2, so_trang + 1):
-        _doan(doc, f'{TIEU_DE} (tiếp theo — trang {trang}/{so_trang})' + (f' — {ten}' if ten else ''), dam=True, co=12, canh=giua,
+        _doan(doc, f'{TIEU_DE} (tiếp theo — trang {trang}/{so_trang})' + (f' — {name}' if name else ''), dam=True, co=12, canh=center,
               sau=8, sang_trang=True)
-        _bang(doc, tu, tu + SO_DONG_TRANG_SAU - 1)
-        tu += SO_DONG_TRANG_SAU
+        _bang(doc, start, start + SO_DONG_TRANG_SAU - 1)
+        start += SO_DONG_TRANG_SAU
     return doc
 
 
 def ten_file(ho_ten=''):
     """Tên file Word của phiếu: Phieu_ke_thua[_<họ tên>].docx."""
-    ten = '_'.join(str(ho_ten or '').split())
-    ten = re.sub(r'[\\/:*?"<>|]', '', ten)[:60]
-    return f'Phieu_ke_thua{"_" + ten if ten else ""}.docx'
+    name = '_'.join(str(ho_ten or '').split())
+    name = re.sub(r'[\\/:*?"<>|]', '', name)[:60]
+    return f'Phieu_ke_thua{"_" + name if name else ""}.docx'
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------
@@ -170,9 +170,9 @@ def ten_file(ho_ten=''):
 # ---------------------------------------------------------------------------------------------------------------------------------
 def _trang_pdf(trang):
     """Một trang PDF → ảnh RGB, cạnh dài ≤ CANH_TOI_DA (trang khổ lớn thì hạ tỉ lệ dựng thay vì dựng to rồi thu)."""
-    rong, cao = trang.get_size()
-    ti_le = min(CANH_PDF, CANH_TOI_DA / max(rong, cao, 1))
-    return trang.render(scale=ti_le).to_pil().convert('RGB')
+    width, height = trang.get_size()
+    scale = min(CANH_PDF, CANH_TOI_DA / max(width, height, 1))
+    return trang.render(scale=scale).to_pil().convert('RGB')
 
 
 def anh_trang(du_lieu):
@@ -210,71 +210,71 @@ def anh_trang(du_lieu):
         raise LoiPhieu('File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.', 'anh_khong_hop_le', 415) from None
 
 
-def _tho(v):
+def _raw(v):
     """Chữ một ô như model / RapidOCR trả, bỏ khoảng trắng; số thực tròn (12.0 — model trả số thay chuỗi) → '12'."""
     if isinstance(v, float) and v.is_integer():
         v = int(v)
     return re.sub(r'\s+', '', str(v if v is not None else ''))
 
 
-def _gon_so(v):
+def _tidy_number(v):
     """Chữ một ô Tờ / Thửa: bỏ khoảng trắng, dấu chấm / phẩy thừa ở hai đầu."""
-    return _tho(v).strip('.,;:-_|')
+    return _raw(v).strip('.,;:-_|')
 
 
-def _dong(trang, stt, to, thua, nghi=()):
-    tho = {'to': _tho(to), 'thua': _tho(thua)}
-    to, thua = _gon_so(to), _gon_so(thua)
-    ng = {k for k in nghi if k in ('to', 'thua')}
-    ng |= {k for k, v in (('to', to), ('thua', thua)) if not SO_HOP_LE.match(v)}
+def _make_row(trang, stt, to, thua, suspect=()):
+    raw = {'to': _raw(to), 'thua': _raw(thua)}
+    to, thua = _tidy_number(to), _tidy_number(thua)
+    suspect = {k for k in suspect if k in ('to', 'thua')}
+    suspect |= {k for k, v in (('to', to), ('thua', thua)) if not _VALID_NUMBER_RE.match(v)}
     # dấu bị bỏ ngoài dấu chấm / phẩy cuối ("-5", "|12", "12;"): chữ còn lại có thể không đúng ý người viết → tô cho người nhập soát
-    ng |= {k for k, v in (('to', to), ('thua', thua)) if tho[k].rstrip('.,') != v}
-    return {'trang': trang, 'stt': stt, 'to': to, 'thua': thua, 'nghi': sorted(ng)}
+    suspect |= {k for k, v in (('to', to), ('thua', thua)) if raw[k].rstrip('.,') != v}
+    return {'trang': trang, 'stt': stt, 'to': to, 'thua': thua, 'nghi': sorted(suspect)}
 
 
 def doc_json(chu, trang=1):
     """Trả lời của model → các dòng. Không phải mảng JSON đúng dạng → None (nơi gọi đọc lại bằng RapidOCR)."""
-    s = re.sub(r'^```(?:json)?|```$', '', str(chu or '').strip(), flags=re.M).strip()
-    a, b = s.find('['), s.rfind(']')
+    section = re.sub(r'^```(?:json)?|```$', '', str(chu or '').strip(), flags=re.M).strip()
+    a, b = section.find('['), section.rfind(']')
     if a < 0 or b < a:
         return None
     try:
-        ds = json.loads(s[a:b + 1])
+        items = json.loads(section[a:b + 1])
     except ValueError:
         return None
-    if not isinstance(ds, list) or not all(isinstance(x, dict) for x in ds):
+    if not isinstance(items, list) or not all(isinstance(x, dict) for x in items):
         return None
     out = []
-    for x in ds:
+    for x in items:
         to, thua = x.get('to'), x.get('thua')
         if not all(v is None or isinstance(v, (str, int, float)) for v in (to, thua)):
             return None
-        if not _gon_so(to) and not _gon_so(thua):
+        if not _tidy_number(to) and not _tidy_number(thua):
             continue
         stt = x.get('stt')
         stt = int(stt) if isinstance(stt, int) or (isinstance(stt, str) and stt.strip().isdigit()) else None
-        nghi = x.get('khong_chac') or []
-        out.append(_dong(trang, stt, to, thua, nghi if isinstance(nghi, list) else []))
+        suspect = x.get('khong_chac') or []
+        out.append(_make_row(trang, stt, to, thua, suspect if isinstance(suspect, list) else []))
     return out
 
 
 def doc_json_dong(chu, trang, stt):
     """Trả lời của model cho một dòng cắt (PROMPT_DONG) → dòng, hoặc None (sai dạng / model thấy cả hai ô trống)."""
-    s = re.sub(r'^```(?:json)?|```$', '', str(chu or '').strip(), flags=re.M).strip()
-    a, b = s.find('{'), s.rfind('}')
+    section = re.sub(r'^```(?:json)?|```$', '', str(chu or '').strip(), flags=re.M).strip()
+    a, b = section.find('{'), section.rfind('}')
     if a < 0 or b < a:
         return None
     try:
-        x = json.loads(s[a:b + 1])
+        x = json.loads(section[a:b + 1])
     except ValueError:
         return None
     if not isinstance(x, dict):
         return None
     to, thua = x.get('to'), x.get('thua')
-    if not all(v is None or isinstance(v, (str, int, float)) for v in (to, thua)) or (not _gon_so(to) and not _gon_so(thua)):
+    if not all(v is None or isinstance(v, (str, int, float)) for v in (to, thua)) or (not _tidy_number(to) and not _tidy_number(thua)):
         return None
-    nghi = x.get('khong_chac') or []
-    return _dong(trang, stt, to, thua, nghi if isinstance(nghi, list) else [])
+    suspect = x.get('khong_chac') or []
+    return _make_row(trang, stt, to, thua, suspect if isinstance(suspect, list) else [])
 
 
 def co_llm():
@@ -289,8 +289,8 @@ def _goi_llm(img, prompt):
     from ocr import llm_ocr
     if not llm_ocr.available_providers():
         return None, False
-    with tempfile.TemporaryDirectory(prefix='gtdd_phieu_') as tm:
-        f = Path(tm) / 'anh.jpg'
+    with tempfile.TemporaryDirectory(prefix='gtdd_phieu_') as tmp_dir:
+        f = Path(tmp_dir) / 'anh.jpg'
         img.save(f, format='JPEG', quality=90)
         try:
             chu, _ = llm_ocr.transcribe(f, prompt=prompt, loai_anh='phieu_ke_thua')
@@ -299,26 +299,26 @@ def _goi_llm(img, prompt):
     return (chu, True) if chu else (None, False)
 
 
-def _cat_dong(img, hinh, stt):
+def _crop_row(img, layout, stt):
     """Ảnh cắt một dòng (hai ô Tờ + Thửa, chừa mép) theo hình bảng RapidOCR tìm được; dòng thấp thì phóng 2 × cho model dễ đọc."""
     w, h = img.size
-    y, cao = hinh['y'][stt], hinh['cao']
-    hop = (max(0, int((hinh['trai'] - 0.01) * w)), max(0, int((y - cao * 0.7) * h)),
-           min(w, int((hinh['phai'] + 0.01) * w) + 1), min(h, int((y + cao * 0.7) * h) + 1))
-    anh = img.crop(hop)
-    if anh.height < 80:
-        anh = anh.resize((anh.width * 2, anh.height * 2))
-    return anh
+    y, height = layout['y'][stt], layout['cao']
+    box = (max(0, int((layout['trai'] - 0.01) * w)), max(0, int((y - height * 0.7) * h)),
+           min(w, int((layout['phai'] + 0.01) * w) + 1), min(h, int((y + height * 0.7) * h) + 1))
+    images = img.crop(box)
+    if images.height < 80:
+        images = images.resize((images.width * 2, images.height * 2))
+    return images
 
 
-def _gon_chu(s):
+def _fold_text(section):
     import unicodedata
-    s = unicodedata.normalize('NFD', str(s).replace('đ', 'd').replace('Đ', 'D'))
-    return ' '.join(''.join(c for c in s if not unicodedata.combining(c)).lower().split())
+    section = unicodedata.normalize('NFD', str(section).replace('đ', 'd').replace('Đ', 'D'))
+    return ' '.join(''.join(c for c in section if not unicodedata.combining(c)).lower().split())
 
 
-LA_TO = re.compile(r'(so )?t[o0]')                   # "Tờ" sau khi bỏ dấu; RapidOCR hay đọc "Tò", "Tô"
-LA_THUA = re.compile(r'(so )?th\w{0,3}')              # "Thửa": RapidOCR hay rơi chữ có dấu — "Thra", "Tha", "Thua"
+_SHEET_RE = re.compile(r'(so )?t[o0]')                   # "Tờ" sau khi bỏ dấu; RapidOCR hay đọc "Tò", "Tô"
+_PARCEL_RE = re.compile(r'(so )?th\w{0,3}')              # "Thửa": RapidOCR hay rơi chữ có dấu — "Thra", "Tha", "Thua"
 
 
 def dong_tu_khung(khung, trang=1):
@@ -332,72 +332,72 @@ def doc_khung(khung, trang=1):
     """Như dong_tu_khung, kèm hình bảng để cắt dòng gửi model: (các dòng, {trai, phai — mép cột Tờ / Thửa, y: {stt: tâm dòng}, cao}
     — tọa độ 0–1); không thấy bảng → ([], None). Chữ nằm giữa hai dòng (lệch tâm dòng 0,6–1 chiều cao dòng — viết tràn dòng) vào dòng
     gần nhất và đánh dấu ô đó không chắc; xa hơn thì bỏ như trước."""
-    giua = lambda k: ((k[1] + k[3]) / 2, (k[2] + k[4]) / 2)  # noqa: E731
-    stt = next((k for k in khung if _gon_chu(k[0]) == 'stt'), None)
-    cung_hang = (lambda k: abs(giua(k)[1] - giua(stt)[1]) < max(stt[4] - stt[2], 0.005)) if stt else (lambda k: True)
-    tieu_de = {}
+    center = lambda k: ((k[1] + k[3]) / 2, (k[2] + k[4]) / 2)  # noqa: E731
+    stt = next((k for k in khung if _fold_text(k[0]) == 'stt'), None)
+    same_row = (lambda k: abs(center(k)[1] - center(stt)[1]) < max(stt[4] - stt[2], 0.005)) if stt else (lambda k: True)
+    headers = {}
     for k in khung:
-        g = _gon_chu(k[0])
-        if not cung_hang(k):
+        g = _fold_text(k[0])
+        if not same_row(k):
             continue
-        if LA_TO.fullmatch(g) and 'to' not in tieu_de:
-            tieu_de['to'] = k
-        elif LA_THUA.fullmatch(g) and 'thua' not in tieu_de:
-            tieu_de['thua'] = k
-    x = {c: giua(k)[0] for c, k in tieu_de.items()}
+        if _SHEET_RE.fullmatch(g) and 'to' not in headers:
+            headers['to'] = k
+        elif _PARCEL_RE.fullmatch(g) and 'thua' not in headers:
+            headers['thua'] = k
+    x = {c: center(k)[0] for c, k in headers.items()}
     if stt and len(x) == 1:
         # tâm cột theo mm từ mép trái bảng: STT 7, Tờ 14 + 15, Thửa 14 + 30 + 15
-        tam = {'stt': RONG_MM[0] / 2, 'to': RONG_MM[0] + RONG_MM[1] / 2, 'thua': RONG_MM[0] + RONG_MM[1] + RONG_MM[2] / 2}
-        (co, xc), x_stt = next(iter(x.items())), giua(stt)[0]
-        ti_le = (xc - x_stt) / (tam[co] - tam['stt'])
-        thieu = 'thua' if co == 'to' else 'to'
-        x[thieu] = x_stt + ti_le * (tam[thieu] - tam['stt'])
+        centers_mm = {'stt': RONG_MM[0] / 2, 'to': RONG_MM[0] + RONG_MM[1] / 2, 'thua': RONG_MM[0] + RONG_MM[1] + RONG_MM[2] / 2}
+        (co, xc), x_stt = next(iter(x.items())), center(stt)[0]
+        scale = (xc - x_stt) / (centers_mm[co] - centers_mm['stt'])
+        missing = 'thua' if co == 'to' else 'to'
+        x[missing] = x_stt + scale * (centers_mm[missing] - centers_mm['stt'])
     if len(x) < 2:
         return [], None
-    x_to, x_thua = x['to'], x['thua']
-    nua = abs(x_thua - x_to) / 2
-    if nua < 0.01:
+    sheet_x, parcel_x = x['to'], x['thua']
+    half = abs(parcel_x - sheet_x) / 2
+    if half < 0.01:
         return [], None
-    tren = max([k[4] for k in tieu_de.values()] + ([stt[4]] if stt else []))
-    trai_to, giua_cot, phai_thua = x_to - nua, (x_to + x_thua) / 2, x_thua + nua
-    moc = sorted((giua(k)[1], int(k[0])) for k in khung
-                 if k[0].strip().isdigit() and giua(k)[1] > tren and giua(k)[0] < trai_to and len(k[0].strip()) <= 3)
-    if not moc:
+    top = max([k[4] for k in headers.values()] + ([stt[4]] if stt else []))
+    sheet_left, mid, parcel_right = sheet_x - half, (sheet_x + parcel_x) / 2, parcel_x + half
+    marks = sorted((center(k)[1], int(k[0])) for k in khung
+                 if k[0].strip().isdigit() and center(k)[1] > top and center(k)[0] < sheet_left and len(k[0].strip()) <= 3)
+    if not marks:
         return [], None
-    buoc = sorted(b[0] - a[0] for a, b in zip(moc, moc[1:]))
-    cao = buoc[len(buoc) // 2] if buoc else 0.04
-    o, lech = {}, set()
+    steps = sorted(b[0] - a[0] for a, b in zip(marks, marks[1:]))
+    height = steps[len(steps) // 2] if steps else 0.04
+    o, offset = {}, set()
     for k in khung:
-        x, y = giua(k)
-        if y <= tren or not trai_to <= x <= phai_thua:
+        x, y = center(k)
+        if y <= top or not sheet_left <= x <= parcel_right:
             continue
-        gan = min(moc, key=lambda m: abs(m[0] - y))
-        if abs(gan[0] - y) > cao:
+        nearest = min(marks, key=lambda m: abs(m[0] - y))
+        if abs(nearest[0] - y) > height:
             continue
-        cot = 'to' if x < giua_cot else 'thua'
-        if abs(gan[0] - y) > cao * 0.6:
-            lech.add((gan[1], cot))
-        o.setdefault((gan[1], cot), []).append((x, k[0], float(k[5])))
+        column = 'to' if x < mid else 'thua'
+        if abs(nearest[0] - y) > height * 0.6:
+            offset.add((nearest[1], column))
+        o.setdefault((nearest[1], column), []).append((x, k[0], float(k[5])))
     out = []
-    for _, stt in moc:
+    for _, stt in marks:
         a, b = sorted(o.get((stt, 'to'), [])), sorted(o.get((stt, 'thua'), []))
         if not a and not b:
             continue
-        thap = {c for c, ds in (('to', a), ('thua', b)) if not ds or min(d for _, _, d in ds) < DIEM_CHAC or (stt, c) in lech}
-        out.append(_dong(trang, stt, ''.join(t for _, t, _ in a), ''.join(t for _, t, _ in b), thap))
-    return out, {'trai': trai_to, 'phai': phai_thua, 'y': {s: y for y, s in moc}, 'cao': cao}
+        suspect_cols = {c for c, items in (('to', a), ('thua', b)) if not items or min(d for _, _, d in items) < DIEM_CHAC or (stt, c) in offset}
+        out.append(_make_row(trang, stt, ''.join(t for _, t, _ in a), ''.join(t for _, t, _ in b), suspect_cols))
+    return out, {'trai': sheet_left, 'phai': parcel_right, 'y': {section: y for y, section in marks}, 'cao': height}
 
 
-def _doc_rapidocr(img, trang):
+def _read_rapidocr(img, trang):
     from ocr import toa_do
     return doc_khung(toa_do.khung_dong(img), trang)
 
 
-def _ghep(rap, llm):
+def _merge(rap, llm):
     """Kết quả RapidOCR + kết quả model cả trang: dòng RapidOCR đọc chắc giữ nguyên; dòng không chắc lấy của model (cùng STT, model có
     đọc); dòng chỉ model thấy (RapidOCR không thấy chữ) thêm vào. Xếp theo STT."""
-    theo = {d['stt']: d for d in llm if d['stt'] is not None}
-    out = [theo.get(d['stt'], d) if d['nghi'] else d for d in rap]
+    by_stt = {d['stt']: d for d in llm if d['stt'] is not None}
+    out = [by_stt.get(d['stt'], d) if d['nghi'] else d for d in rap]
     co = {d['stt'] for d in rap}
     out += [d for d in llm if d['stt'] is None or d['stt'] not in co]
     return sorted(out, key=lambda d: (d['stt'] is None, d['stt'] or 0))
@@ -406,12 +406,12 @@ def _ghep(rap, llm):
 def doc_tep(cac_file):
     """Các tệp tải lên (đối tượng có .read) → list bytes, đọc tới TEP_TOI_DA + 1 byte cho CẢ lần (không phải mỗi tệp — máy chủ trung tâm
     nhận thân tới 300 MB) và tối đa SO_ANH_TOI_DA + 1 tệp; quá thì doc_phieu báo 413 / quá nhiều trang."""
-    out, con = [], TEP_TOI_DA + 1
+    out, remaining = [], TEP_TOI_DA + 1
     for t in cac_file[:SO_ANH_TOI_DA + 1]:
-        b = t.read(con)
+        b = t.read(remaining)
         out.append(b)
-        con -= len(b)
-        if con <= 0:
+        remaining -= len(b)
+        if remaining <= 0:
             break
     return out
 
@@ -426,72 +426,72 @@ def doc_phieu(cac_tep, mo=None):
         raise LoiPhieu('Chưa chọn ảnh phiếu.', 'du_lieu_sai')
     if sum(len(b) for b in cac_tep) > TEP_TOI_DA:
         raise LoiPhieu(f'Ảnh quá lớn (tối đa {TEP_TOI_DA // 1024 ** 2} MB mỗi lần đọc).', 'anh_qua_lon', 413)
-    anh = []
+    images = []
     for b in cac_tep:
-        anh += (mo or anh_trang)(b)
-        if len(anh) > SO_ANH_TOI_DA:
+        images += (mo or anh_trang)(b)
+        if len(images) > SO_ANH_TOI_DA:
             raise LoiPhieu(CAU_NHIEU_TRANG, 'qua_nhieu_trang')
     from ocr import toa_do
-    co_rap = toa_do.co_rapidocr()
-    if not co_rap and not co_llm():
+    has_rapid = toa_do.co_rapidocr()
+    if not has_rapid and not co_llm():
         raise LoiPhieu('Không đọc được phiếu: máy này chưa cài RapidOCR và model OCR chưa cấu hình — gõ tay Tờ / Thửa.')
-    dong, nguon = [], set()
-    goi = {'con': co_llm(), 'lan': 0}          # model còn dùng được (một lần không trả lời → thôi cả lượt đọc), số lần đã gọi
-    con_nghi = False                            # còn ô / trang cần model mà không nhờ được
+    rows, sources = [], set()
+    llm_state = {'con': co_llm(), 'lan': 0}          # model còn dùng được (một lần không trả lời → thôi cả lượt đọc), số lần đã gọi
+    still_suspect = False                            # còn ô / trang cần model mà không nhờ được
 
-    def hoi(img, prompt):
-        if not goi['con'] or goi['lan'] >= LAN_LLM_TOI_DA:
+    def ask(img, prompt):
+        if not llm_state['con'] or llm_state['lan'] >= LAN_LLM_TOI_DA:
             return None
-        goi['lan'] += 1
-        chu, tra_loi = _goi_llm(img, prompt)
-        goi['con'] = goi['con'] and tra_loi
+        llm_state['lan'] += 1
+        chu, answered = _goi_llm(img, prompt)
+        llm_state['con'] = llm_state['con'] and answered
         return chu
-    for i, img in enumerate(anh, 1):
-        kq, hinh, rap_loi = [], None, False
-        if co_rap:
+    for i, img in enumerate(images, 1):
+        result, layout, rapid_failed = [], None, False
+        if has_rapid:
             try:
-                kq, hinh = _doc_rapidocr(img, i)
+                result, layout = _read_rapidocr(img, i)
             except Exception:  # noqa: BLE001 — model RapidOCR lỗi: nhờ model OCR cả trang, không có thì báo câu
-                if not goi['con']:
+                if not llm_state['con']:
                     raise LoiPhieu('Không đọc được phiếu bằng RapidOCR — thử lại, hoặc gõ tay Tờ / Thửa.') from None
-                rap_loi = True
-            if kq:
-                nguon.add('rapidocr')
-        nghi = [d for d in kq if d['nghi']]
-        if kq and not nghi:
-            dong += kq
+                rapid_failed = True
+            if result:
+                sources.add('rapidocr')
+        suspect = [d for d in result if d['nghi']]
+        if result and not suspect:
+            rows += result
             continue
-        if kq and len(nghi) <= SO_DONG_CAT_TOI_DA and hinh is not None:      # từng dòng không chắc: ảnh cắt hai ô Tờ + Thửa
-            moi = {}
-            for d in nghi:
-                chu = hoi(_cat_dong(img, hinh, d['stt']), PROMPT_DONG)
+        if result and len(suspect) <= SO_DONG_CAT_TOI_DA and layout is not None:      # từng dòng không chắc: ảnh cắt hai ô Tờ + Thửa
+            replacements = {}
+            for d in suspect:
+                chu = ask(_crop_row(img, layout, d['stt']), PROMPT_DONG)
                 x = doc_json_dong(chu, i, d['stt']) if chu else None
                 if x is None:
-                    con_nghi = True
+                    still_suspect = True
                 else:
-                    moi[d['stt']] = x
-            if moi:
-                nguon.add('llm')
-            dong += [moi.get(d['stt'], d) for d in kq]
+                    replacements[d['stt']] = x
+            if replacements:
+                sources.add('llm')
+            rows += [replacements.get(d['stt'], d) for d in result]
             continue
-        chu = hoi(img, PROMPT)                  # cả trang một lần: nhiều dòng không chắc, hay RapidOCR không thấy bảng / dòng nào
+        chu = ask(img, PROMPT)                  # cả trang một lần: nhiều dòng không chắc, hay RapidOCR không thấy bảng / dòng nào
         llm = doc_json(chu, i) if chu else None
         if llm is None:
             # trang không có kết quả RapidOCR (chưa cài / lỗi) mà model không đọc được (không trả lời, chưa cấu hình, trả lời sai dạng):
             # báo lỗi — trả 0 dòng thì người dùng tưởng phiếu trắng (27/11/2026, góp ý rà soát #772)
-            if not co_rap or rap_loi:
+            if not has_rapid or rapid_failed:
                 raise LoiPhieu('Không đọc được phiếu: model OCR không đọc được (không trả lời, chưa cấu hình hoặc trả lời sai dạng) và '
-                               + ('RapidOCR lỗi' if rap_loi else 'máy này chưa cài RapidOCR') + ' — gõ tay Tờ / Thửa.')
-            con_nghi = con_nghi or bool(nghi)
-            dong += kq
+                               + ('RapidOCR lỗi' if rapid_failed else 'máy này chưa cài RapidOCR') + ' — gõ tay Tờ / Thửa.')
+            still_suspect = still_suspect or bool(suspect)
+            rows += result
             continue
-        nguon.add('llm')
-        dong += _ghep(kq, llm)
-    canh_bao = []
-    if con_nghi:
-        canh_bao.append('Đọc bằng RapidOCR; các ô không chắc chưa nhờ được model OCR (chưa cấu hình hoặc không trả lời) — soát kỹ các ô tô '
+        sources.add('llm')
+        rows += _merge(result, llm)
+    warnings = []
+    if still_suspect:
+        warnings.append('Đọc bằng RapidOCR; các ô không chắc chưa nhờ được model OCR (chưa cấu hình hoặc không trả lời) — soát kỹ các ô tô '
                         'vàng với phiếu.')
-    if not dong:
-        canh_bao.append('Không thấy dòng nào có Tờ / Thửa — chụp lại thẳng, rõ, đủ cả bảng (cả dòng tiêu đề cột).')
-    return {'dong': dong, 'nguon': 'ca_hai' if len(nguon) > 1 else (nguon.pop() if nguon else 'rapidocr'), 'canh_bao': canh_bao,
-            'so_trang': len(anh)}
+    if not rows:
+        warnings.append('Không thấy dòng nào có Tờ / Thửa — chụp lại thẳng, rõ, đủ cả bảng (cả dòng tiêu đề cột).')
+    return {'dong': rows, 'nguon': 'ca_hai' if len(sources) > 1 else (sources.pop() if sources else 'rapidocr'), 'canh_bao': warnings,
+            'so_trang': len(images)}
