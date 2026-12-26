@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 36 (#1049, 26/12/2026):
+  min-width/min-height/padding/margin 0
+  còn lại (48 lượt: 17/10/15/6) sang token
+  `--gtdd-khoang-0` đúng giá trị cũ.
+  Shorthand padding/margin kèm var()/auto
+  và literal 0 vị trí/border giữ nguyên.
+  Không đổi hình/API.
 - Token đợt 35 (#1049, 26/12/2026): flex
   none còn lại (13 lượt), flex 1 1 kèm token
   bề rộng 56, flex-shrink 0 và opacity 0/1

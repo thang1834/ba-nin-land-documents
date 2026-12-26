@@ -1811,3 +1811,28 @@ describe('flex none/co + độ mờ biên theo token (#1049 đợt 35)', () => {
     }
   })
 })
+
+// Kích thước tối thiểu + đệm/lề 0 còn lại sang token đúng giá trị cũ;
+// shorthand padding/margin kèm var()/auto và literal 0 vị trí/border
+// giữ nguyên.
+describe('kích thước tối thiểu + đệm/lề 0 theo token (#1049 đợt 36)', () => {
+  it('token đợt 36 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    expect(mainCss).toContain('--gtdd-khoang-0: 0;')
+    expect(mainCss.split('--gtdd-khoang-0:').length - 1).toBe(1)
+  })
+
+  it('toàn bộ src không còn min-width/min-height/padding/margin 0 literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/(?<![-\w])(?:min-width|min-height|padding|margin): 0;/)
+    // min-width 17 + min-height 10 + padding 15 + margin 6 = 48 lượt.
+    expect(noiDung.split('var(--gtdd-khoang-0)').length - 1).toBe(48)
+  })
+})
