@@ -2104,3 +2104,53 @@ describe('màu dữ liệu JS một chỗ (#1049 đợt 43)', () => {
     }
   })
 })
+
+// Điểm ngắt @media/@container: điều kiện CSS không nhận var() nên literal
+// giữ ở từng luật; token --gtdd-diem-ngat-* là mốc tham chiếu một chỗ và
+// kiểm kê literal dưới đây phải khớp đúng các mốc đó.
+describe('điểm ngắt một mốc (#1049 đợt 44)', () => {
+  const goc = join(__dirname, '..', 'src')
+  const tep: string[] = []
+  const quet = (thuMuc: string) => {
+    for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+      const duong = join(thuMuc, muc.name)
+      if (muc.isDirectory()) quet(duong)
+      else if (/\.(vue|css)$/.test(muc.name)) tep.push(readFileSync(duong, 'utf8'))
+    }
+  }
+  quet(goc)
+  const ma = tep.join('\n')
+
+  it('token điểm ngắt đợt 44 khai đúng giá trị cũ, một lần', () => {
+    for (const [ten, giaTri] of Object.entries({
+      '--gtdd-diem-ngat-man-hep': '859px',
+      '--gtdd-diem-ngat-huong-dan': '1023px',
+      '--gtdd-diem-ngat-form-nho': '440px',
+      '--gtdd-diem-ngat-form-vua': '520px',
+      '--gtdd-diem-ngat-form-lon': '640px',
+    })) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('kiểm kê @media/@container khớp đúng mốc token, không mốc lạ', () => {
+    const dem = (mau: RegExp) => (ma.match(mau) ?? []).length
+    expect(dem(/@media \(max-width: 859px\)/g)).toBe(6)
+    expect(dem(/@media \(max-width: 1023px\)/g)).toBe(1)
+    expect(dem(/@container nd-form \(max-width: 440px\)/g)).toBe(1)
+    expect(dem(/@container nd-form \(max-width: 520px\)/g)).toBe(2)
+    expect(dem(/@container nd-form \(max-width: 640px\)/g)).toBe(1)
+    expect(dem(/@media \(pointer: coarse\)/g)).toBe(8)
+    expect(dem(/@media \(prefers-reduced-motion: reduce\)/g)).toBe(1)
+    expect(dem(/@media print \{/g)).toBe(1)
+    // Mọi max-width trong điều kiện @media/@container đều thuộc 5 mốc token
+    const moc = [...ma.matchAll(/@(?:media|container)[^{]*\(max-width: (\d+)px\)/g)]
+      .map(m => m[1]).sort()
+    expect(moc).toEqual(['1023', '440', '520', '520', '640',
+      '859', '859', '859', '859', '859', '859'])
+    // matchMedia phía JS dùng cùng mốc màn hẹp
+    expect(doc('src', 'components', 'chung', 'man-hep.ts'))
+      .toContain("export const MOC_HEP = '(max-width: 859px)'")
+  })
+})

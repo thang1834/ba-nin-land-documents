@@ -452,6 +452,17 @@
   --gtdd-luoi-tu-dong: auto auto;
   --gtdd-khoang-4-5-rem: 4.5rem;
   --gtdd-thoi-luong-giam-chuyen-dong: .01ms;
+  /* Điểm ngắt @media/@container (#1049 đợt 44): điều kiện CSS không nhận
+     var() nên literal ở từng luật giữ nguyên; token dưới đây là mốc tham
+     chiếu một chỗ (màn hẹp 859, hướng dẫn 1023, khung form Nhập đơn
+     440/520/640) và test ui-token khoá kiểm kê literal khớp đúng các mốc
+     này — đổi điểm ngắt phải đổi cả token, luật và test. MOC_HEP ở
+     chung/man-hep.ts dùng cùng mốc 859 cho matchMedia. */
+  --gtdd-diem-ngat-man-hep: 859px;
+  --gtdd-diem-ngat-huong-dan: 1023px;
+  --gtdd-diem-ngat-form-nho: 440px;
+  --gtdd-diem-ngat-form-vua: 520px;
+  --gtdd-diem-ngat-form-lon: 640px;
   /* Góc/tỉ lệ/nét còn lại (#1049 đợt 32): quay ký toàn màn + gradient thước in 90deg, tỉ lệ ô ảnh 3/4,
      khung ký 3/1, nét SVG biểu tượng bản đồ/chấm ảnh 2 — giá trị chép nguyên trạng, một giá trị hai chế độ. */
   --gtdd-goc-90: 90deg;
