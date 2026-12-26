@@ -46,6 +46,7 @@ import MucHanLuu from '../components/quan_tri_trung_tam/MucHanLuu.vue'
 import MucNhatKy from '../components/quan_tri_trung_tam/MucNhatKy.vue'
 import MucThietBi from '../components/quan_tri_trung_tam/MucThietBi.vue'
 import { qt } from '../components/quan_tri_dia_ban/nguon'
+import { chu } from '../ngon-ngu'
 
 definePage({ path: '/quan_tri/:muc?' })
 
@@ -67,7 +68,7 @@ async function nap() {
     dsTinh.value = d.tinh
     loi.value = ''
   } catch (e) {
-    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách địa bàn.'
+    loi.value = e instanceof LoiApi ? e.loi : chu('qtb.loi_nap')
   } finally {
     daNap.value = true
   }
@@ -94,9 +95,9 @@ const menu = computed<NavigationMenuItem[]>(() => {
   const out: NavigationMenuItem[] = []
   let nhom = ''
   for (const m of MUC) {
-    if (m.nhom && m.nhom !== nhom) out.push({ label: m.nhom, type: 'label' })
+    if (m.nhom && m.nhom !== nhom) out.push({ label: chu(m.nhom), type: 'label' })
     nhom = m.nhom
-    out.push({ label: m.nhan, icon: bieuTuong(m.bieu_tuong), to: duongMuc(m.ma), active: muc.value === m.ma })
+    out.push({ label: chu(m.nhan), icon: bieuTuong(m.bieu_tuong), to: duongMuc(m.ma), active: muc.value === m.ma })
   }
   return out
 })
@@ -120,19 +121,19 @@ function them() {
   <div class="gtdd-qt">
     <!-- màn hẹp (dưới 860 px — man-hep.ts): không có thanh bên cố định, ruột thanh bên nằm trong ngăn trượt bên trái, mở bằng nút ☰
          ở hàng đầu; chọn một mục thì đóng -->
-    <USlideover v-if="hep" v-model:open="moBen" side="left" title="Quản trị"
+    <USlideover v-if="hep" v-model:open="moBen" side="left" :title="chu('qtb.quan_tri')"
                 :ui="{ content: 'max-w-[var(--gtdd-thanh-ben-rong)] bg-[var(--gtdd-thanh-ben)]', body: 'flex p-3 sm:p-3' }">
       <template #body>
         <ThanhBenQuanTri :menu="menu" :chay-web="chayWeb" an-ten @chon="moBen = false" />
       </template>
     </USlideover>
-    <aside v-else class="gtdd-qt__ben" aria-label="Quản trị">
+    <aside v-else class="gtdd-qt__ben" :aria-label="chu('qtb.quan_tri')">
       <ThanhBenQuanTri :menu="menu" :chay-web="chayWeb" />
     </aside>
 
     <header class="gtdd-qt__dau">
       <UButton v-if="hep" :icon="bieuTuong('menu')" color="neutral" variant="ghost" square class="mr-auto size-10 justify-center"
-               aria-label="Mở danh sách mục quản trị" @click="moBen = true" />
+               :aria-label="chu('qtb.mo_danh_sach')" @click="moBen = true" />
       <ChonDiaBanWeb />
     </header>
 
@@ -156,10 +157,10 @@ function them() {
         <MucTo :key="`${nc.dia_ban}:${lanTo}`" :cap-xa="capXa" @doi="sauTo" />
       </section>
     </template>
-    <UEmpty v-if="theoDiaBan && daNap && !nc?.dia_ban" :icon="bieuTuong('add_location_alt')" title="Chưa chọn địa bàn"
-            description="Thêm hoặc chọn địa bàn trước." variant="naked">
+    <UEmpty v-if="theoDiaBan && daNap && !nc?.dia_ban" :icon="bieuTuong('add_location_alt')" :title="chu('qttq.chua_chon')"
+            :description="chu('qtb.chua_chon_mo_ta')" variant="naked">
       <template #actions>
-        <UButton label="Mở mục Xã / phường" color="neutral" variant="outline" size="sm" :to="duongMuc('xa')" />
+        <UButton :label="chu('qtb.mo_muc_xa')" color="neutral" variant="outline" size="sm" :to="duongMuc('xa')" />
       </template>
     </UEmpty>
 
@@ -179,10 +180,10 @@ function them() {
 </template>
 
 <style scoped>
-.gtdd-qt { display: flex; flex-direction: column; gap: var(--gtdd-khoang-1-rem); min-width: 0; }
-.gtdd-qt__ben { position: fixed; inset: 0 auto 0 0; z-index: var(--gtdd-tang-quan-tri-ben); display: flex; flex-direction: column; gap: var(--gtdd-khoang-12); width: var(--gtdd-quan-tri-rong);
+.gtdd-qt { display: flex; flex-direction: column; gap: var(--gtdd-khoang-1-rem); min-width: var(--gtdd-khoang-0); }
+.gtdd-qt__ben { position: fixed; inset: var(--gtdd-khoang-0) auto var(--gtdd-khoang-0) var(--gtdd-khoang-0); z-index: var(--gtdd-tang-quan-tri-ben); display: flex; flex-direction: column; gap: var(--gtdd-khoang-12); width: var(--gtdd-quan-tri-rong);
   padding: var(--gtdd-khoang-14) var(--gtdd-khoang-12) var(--gtdd-khoang-12); overflow: hidden auto; background: var(--gtdd-thanh-ben); border-right: var(--gtdd-khoang-1) solid var(--gtdd-thanh-ben-vien); }
-.gtdd-qt__dau { display: flex; align-items: center; justify-content: flex-end; gap: var(--gtdd-khoang-0-75-rem); min-height: var(--gtdd-quan-tri-dau-cao-toi-thieu); min-width: 0; }
+.gtdd-qt__dau { display: flex; align-items: center; justify-content: flex-end; gap: var(--gtdd-khoang-0-75-rem); min-height: var(--gtdd-quan-tri-dau-cao-toi-thieu); min-width: var(--gtdd-khoang-0); }
 </style>
 
 <!-- Dùng chung cho các mục / tab (thành phần con): khối của mục, bảng UTable trong khối, khung trong tab và bảng nhỏ nhập liệu.
@@ -192,10 +193,10 @@ function them() {
 .gtdd-qt-the { display: flex; flex-direction: column; gap: var(--gtdd-khoang-12); }
 .gtdd-qt-bang { border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .gtdd-qt-bang tr.gtdd-qt-dang-lam td, .gtdd-bdl tr.gtdd-qt-dang-lam td { background: var(--gtdd-nen-phu); }
-.gtdd-qt-chua { color: var(--gtdd-chu-phu); font-weight: 400; }
-.gtdd-qt-bang-nho { align-self: flex-start; max-width: 100%; overflow-x: auto; border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
+.gtdd-qt-chua { color: var(--gtdd-chu-phu); font-weight: var(--gtdd-dam-400); }
+.gtdd-qt-bang-nho { align-self: flex-start; max-width: var(--gtdd-khoang-100-phan-tram); overflow-x: auto; border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
 .gtdd-qt-bang-nho table { border-collapse: collapse; font-size: var(--gtdd-co-chu-14); }
-.gtdd-qt-bang-nho th { padding: var(--gtdd-khoang-5) var(--gtdd-khoang-8); text-align: left; font-size: var(--gtdd-co-chu-12-5); font-weight: 500; color: var(--gtdd-chu-phu);
+.gtdd-qt-bang-nho th { padding: var(--gtdd-khoang-5) var(--gtdd-khoang-8); text-align: left; font-size: var(--gtdd-co-chu-12-5); font-weight: var(--gtdd-dam-500); color: var(--gtdd-chu-phu);
   background: var(--gtdd-nen-phu); white-space: nowrap; }
 .gtdd-qt-bang-nho td { padding: var(--gtdd-khoang-3) var(--gtdd-khoang-8); border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); vertical-align: middle; }
 </style>

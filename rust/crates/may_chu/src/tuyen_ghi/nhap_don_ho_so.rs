@@ -632,7 +632,10 @@ fn tinh(v: &Vao<'_>) -> Kq<Ra> {
     }
     let so = v.so.as_deref().map(|ds| chi_muc_so(ds, &kt)).transpose()?;
     // dung_ho_so
-    let hom_nay = chrono::Local::now().format("%d/%m/%Y").to_string();
+    // ngày ký theo giờ Việt Nam (v.hom_nay lấy từ CSDL qua sql_gio_vn),
+    // không Local::now() — runner hosted UTC lệch 1 ngày khung 00-07h VN
+    // (Kiểm tổng #765, #1497).
+    let hom_nay = v.hom_nay.to_string();
     let don = kc(don_tu_form(&mau, &d, &hom_nay))?;
     let persons = nguoi_tu_cccd(v.cccd)?;
     let (mut rows, issues) = kc(loi::don::build_rows_don(v.ma, &don, &persons, &[], &files, v.ma_xa, "nhập đơn"))?;

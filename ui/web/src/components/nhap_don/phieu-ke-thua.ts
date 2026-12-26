@@ -6,6 +6,7 @@
 import { LoiApi } from '../../api/client'
 import { ngheSuKien, type SuKien, trungTam } from '../../api/trung-tam'
 import { dangMo, motViec, type ViecTho } from '../may_tho/may-tho'
+import { chu } from '../../ngon-ngu'
 import { CAU_DOC_DIA_BAN } from './don-tt'
 import { type DongThua, dongCoChu, khoaThua, type MaMau } from './don'
 
@@ -13,7 +14,7 @@ export interface DongPhieu { trang: number; stt: number | null; to: string; thua
 export interface KetQuaDoc { dong: DongPhieu[]; nguon: 'llm' | 'rapidocr' | 'ca_hai'; canh_bao: string[]; so_trang: number }
 export interface ThanPhieu { ho_ten: string; so_trang: number }
 
-export const TIEU_DE_PHIEU = 'Phiếu kê thửa'
+export const tieuDePhieu = () => chu('pkt.tieu_de')
 export const SO_TRANG_TOI_DA = 10
 /** Một tờ in hai mặt (như `phieu_ke_thua.SO_TRANG_MAC_DINH` của máy chủ). */
 export const SO_TRANG_MAC_DINH = 2
@@ -105,19 +106,19 @@ export async function choDocPhieu(id: number, tc: {
  *  qua_nhieu_trang… — hay `doc_phieu_loi`); bị hủy → LoiApi `da_huy`. */
 export function ketQuaViec(v: ViecTho): KetQuaDoc {
   if (v.trang_thai === 'xong' && v.ket_qua && Array.isArray(v.ket_qua.dong)) return v.ket_qua as unknown as KetQuaDoc
-  if (v.trang_thai === 'huy') throw new LoiApi(0, 'da_huy', 'Đã hủy lượt đọc phiếu.')
+  if (v.trang_thai === 'huy') throw new LoiApi(0, 'da_huy', chu('pkt.da_huy'))
   const ma = typeof v.ket_qua?.ma === 'string' ? v.ket_qua.ma : 'doc_phieu_loi'
-  throw new LoiApi(422, ma, v.loi || 'Máy thợ không đọc được phiếu — thử lại, hoặc gõ tay Tờ / Thửa.')
+  throw new LoiApi(422, ma, v.loi || chu('pkt.khong_doc_duoc'))
 }
 
 /** Câu trạng thái của việc đọc phiếu đang mở. */
 export const cauChoPhieu = (v: Pick<ViecTho, 'trang_thai'>) =>
-  v.trang_thai === 'dang_lam' ? 'Máy thợ đang đọc phiếu…' : 'Đang chờ máy thợ nhận việc đọc phiếu…'
+  v.trang_thai === 'dang_lam' ? chu('pkt.dang_doc') : chu('pkt.dang_cho')
 
 /** Ô (dòng, 'to' | 'thua') đọc không chắc → tô màu. Người nhập sửa ô thì thôi tô (giá trị khác lúc đọc). */
 export const nghiNgo = (d: DongPhieu, goc: DongPhieu | undefined, o: 'to' | 'thua'): boolean => !!goc && d.nghi.includes(o) && d[o] === goc[o]
 
-export const CAU_KHOA_MAU_PHIEU = 'Đang sửa đơn đã lưu một thửa — không đổi được sang đơn nhiều thửa; chỉ áp dụng được phiếu có một dòng.'
+export const cauKhoaMauPhieu = () => chu('pkt.khoa_mau')
 
 /** Phần form mà áp dụng phiếu đụng tới (taoDon của don.ts). */
 export interface FormPhieu {
@@ -134,13 +135,13 @@ export function cauDeThua(o: Pick<FormPhieu, 'f' | 'dangSua'>, dong: Pick<DongPh
   const { f } = o
   const ds = dong.map(d => ({ to: d.to.trim(), thua: d.thua.trim() })).filter(d => d.to && d.thua)
   if (f.mau === 'nnN' || !ds.length || !(f.to.trim() || f.thua.trim())) return ''
-  const cu = `tờ ${f.to.trim() || '…'}, thửa ${f.thua.trim() || '…'}`
+  const cu = { to_cu: f.to.trim() || '…', thua_cu: f.thua.trim() || '…' }
   if (ds.length === 1) {
     return khoaThua(f.to, f.thua) === khoaThua(ds[0]!.to, ds[0]!.thua) ? ''
-      : `Đơn đang có ${cu} — áp dụng sẽ thay bằng tờ ${ds[0]!.to}, thửa ${ds[0]!.thua}.`
+      : chu('pkt.de_mot', { ...cu, to_moi: ds[0]!.to, thua_moi: ds[0]!.thua })
   }
   if (o.dangSua) return ''                                   // apDungPhieu báo không đổi được mẫu
-  return `Đơn đang có ${cu} — áp dụng ${ds.length} dòng sẽ chuyển sang Nông nghiệp nhiều thửa, thửa này không vào bảng thửa (chọn lại mẫu cũ vẫn còn).`
+  return chu('pkt.de_nhieu', { ...cu, so: ds.length })
 }
 
 /** Áp các dòng đã soát vào form: một dòng và đơn đang là đơn một thửa → ô Tờ / Thửa của đơn; nhiều dòng → đơn chuyển sang Nông nghiệp
@@ -149,16 +150,16 @@ export function cauDeThua(o: Pick<FormPhieu, 'f' | 'dangSua'>, dong: Pick<DongPh
  *  danh sách phân loại (tra thửa) như khi gõ tay. Dòng thiếu tờ hoặc thửa không áp. → câu báo kết quả. */
 export function apDungPhieu(o: FormPhieu, dong: (Pick<DongPhieu, 'to' | 'thua'> & { dien_tich?: string })[]): { them: number; trung: number; doiMau: boolean; cau: string } {
   const ds = dong.map(d => ({ to: d.to.trim(), thua: d.thua.trim(), dien_tich: d.dien_tich?.trim() ?? '' })).filter(d => d.to && d.thua)
-  if (!ds.length) throw new LoiApi(0, 'khong_co_dong', 'Chưa có dòng nào đủ cả Tờ và Thửa để áp dụng.')
+  if (!ds.length) throw new LoiApi(0, 'khong_co_dong', chu('pkt.khong_co_dong'))
   const { f } = o
   if (f.mau !== 'nnN' && ds.length === 1) {
     f.to = ds[0]!.to
     f.thua = ds[0]!.thua
-    return { them: 1, trung: 0, doiMau: false, cau: `Đã điền tờ ${f.to}, thửa ${f.thua} vào đơn.` }
+    return { them: 1, trung: 0, doiMau: false, cau: chu('pkt.da_dien', { to: f.to, thua: f.thua }) }
   }
   let doiMau = false
   if (f.mau !== 'nnN') {
-    if (o.dangSua) throw new LoiApi(0, 'khoa_mau', CAU_KHOA_MAU_PHIEU)
+    if (o.dangSua) throw new LoiApi(0, 'khoa_mau', cauKhoaMauPhieu())
     f.mau = 'nnN'
     doiMau = true
   }
@@ -179,7 +180,7 @@ export function apDungPhieu(o: FormPhieu, dong: (Pick<DongPhieu, 'to' | 'thua'> 
     them++
     i++
   }
-  const cau = [`Đã thêm ${them} thửa vào bảng các thửa`, trung ? `bỏ ${trung} thửa đã có trong bảng` : '',
-    doiMau ? 'đơn chuyển sang Nông nghiệp nhiều thửa' : ''].filter(Boolean).join(' — ') + '.'
+  const cau = [chu('pkt.da_them', { so: them }), trung ? chu('pkt.bo_trung', { so: trung }) : '',
+    doiMau ? chu('pkt.doi_mau') : ''].filter(Boolean).join(' — ') + '.'
   return { them, trung, doiMau, cau }
 }

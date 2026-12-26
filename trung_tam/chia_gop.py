@@ -31,187 +31,209 @@ from sqlalchemy import select
 
 from trung_tam import bo_chay
 from trung_tam.kiem_office import kiem_office_zip
-from trung_tam import mo_hinh as M
-from trung_tam import ra_soat as RS
-from trung_tam import so_sach as SS
-from trung_tam import tep_dia_ban as TDB
+from trung_tam import mo_hinh as MODELS
+from trung_tam import ra_soat as REVIEW
+from trung_tam import so_sach as BOOKS
+from trung_tam import tep_dia_ban as LOCALITY_FILES
 
-CAU_KHONG_DOC_DUOC = 'không đọc được — không phải bảng rà soát (thiếu tab Rà soát / cột ID dòng) hoặc file hỏng'
+UNREADABLE_MESSAGE = 'không đọc được — không phải bảng rà soát (thiếu tab Rà soát / cột ID dòng) hoặc file hỏng'
 
 
 def loi():
     """→ (core.chia_gop_ra_soat, ocr.review, ocr.ingest) của mã dùng chung với giao diện trên máy."""
-    _, review = RS.loi()
+    _, review = REVIEW.loi()
     from core import chia_gop_ra_soat as cg
     from ocr import ingest
     return cg, review, ingest
 
 
-def thu_muc(po, ma_chia=''):
+def thu_muc(ocr_session, split_id=''):
     """Đường dẫn trong cây tệp của địa bàn: dot/<phiên>/chia/[<mã lần chia>/]."""
     cg, _, _ = loi()
-    return f'dot/{po.ma}/{cg.THU_MUC}/' + (f'{ma_chia}/' if ma_chia else '')
+    return f'dot/{ocr_session.ma}/{cg.THU_MUC}/' + (f'{split_id}/' if split_id else '')
 
 
 def _bay_gio():
-    return datetime.now(SS.GIO_VN).replace(tzinfo=None)
+    return datetime.now(BOOKS.GIO_VN).replace(tzinfo=None)
 
 
-def _nhap_noi_dung(kho, ten, noi_dung):
+def _store_content(store, name, content):
     """Đưa một nội dung (bytes) vào kho tệp → (sha256, số byte)."""
-    with tempfile.TemporaryDirectory(prefix='banin_chia_') as tam:
-        f = Path(tam) / ten
-        f.write_bytes(noi_dung)
-        sha256, co, _ = kho.nhap(f)
-    return sha256, co
+    with tempfile.TemporaryDirectory(prefix='banin_chia_') as temp_dir:
+        path = Path(temp_dir) / name
+        path.write_bytes(content)
+        sha256, size, _ = store.nhap(path)
+    return sha256, size
 
 
-def _ra_xlsx(kho, sha256, thu_muc_tam):
+def _as_xlsx(store, sha256, temp_dir):
     """Tệp trong kho (tên là sha256, không đuôi) → bản chép `goc.xlsx` trong thư mục tạm: openpyxl chỉ mở file có đuôi .xlsx."""
     cg, _, _ = loi()
-    dich = Path(thu_muc_tam) / cg.TEP_GOC
-    shutil.copyfile(kho.mo(sha256), dich)
-    return dich
+    destination = Path(temp_dir) / cg.TEP_GOC
+    shutil.copyfile(store.mo(sha256), destination)
+    return destination
 
 
 # ------------------------------------------------------------------------------------------------------------ chia
-def cac_lan_chia(phien, kho, po):
+def cac_lan_chia(session, store, ocr_session):
     """Các lần chia của phiên (nội dung chia.json trong cây tệp, mới nhất trước), mỗi lần thêm '_goc': sha256 của goc.xlsx | None."""
     cg, _, _ = loi()
-    tep = TDB.doc(phien, po.dia_ban_id, thu_muc(po))
-    kq = []
-    for duong in sorted(tep, reverse=True):
-        if not duong.endswith('/' + cg.TEP_CHIA):
+    files = LOCALITY_FILES.doc(session, ocr_session.dia_ban_id, thu_muc(ocr_session))
+    splits = []
+    for path in sorted(files, reverse=True):
+        if not path.endswith('/' + cg.TEP_CHIA):
             continue
         try:
-            c = json.loads(kho.mo(tep[duong]['sha256']).read_text(encoding='utf-8'))
+            split = json.loads(store.mo(files[path]['sha256']).read_text(encoding='utf-8'))
         except Exception:                                  # noqa: BLE001 — tệp không còn trong kho / JSON hỏng: bỏ lần chia đó
             continue
-        goc = tep.get(duong[:-len(cg.TEP_CHIA)] + cg.TEP_GOC)
-        kq.append({**c, '_goc': goc['sha256'] if goc else None})
-    return kq
+        original = files.get(path[:-len(cg.TEP_CHIA)] + cg.TEP_GOC)
+        splits.append({**split, '_goc': original['sha256'] if original else None})
+    return splits
 
 
-def chia(phien, kho, ai, po, bang, giao):
+def chia(session, store, actor, ocr_session, table, assignments):
     """Chia bảng `bang` của phiên thành các phần. giao: [(tên phần, [mã hồ sơ])] → nội dung chia.json. Giao sai → ValueError (câu cho
     người dùng, của cg._kiem_giao)."""
     cg, _, _ = loi()
-    ban_ghi = RS.doc_bang(phien, po.id, bang)
-    ds = cg._kiem_giao(giao, {b.ma_ho_so for b in ban_ghi})
-    luc = _bay_gio()
-    da_co = {c['id'] for c in cac_lan_chia(phien, kho, po)}
-    ma_chia, n = luc.strftime('%Y%m%d_%H%M%S'), 1
-    while ma_chia in da_co:
-        n += 1
-        ma_chia = f'{luc:%Y%m%d_%H%M%S}_{n}'
-    with tempfile.TemporaryDirectory(prefix='banin_chia_') as tam:
-        goc = Path(tam) / cg.TEP_GOC
-        bo_chay.ghi_bang(phien, po, bang, goc, bo_chay.may_doc_cua_bang(phien, po, ban_ghi), ban_ghi)
-        sha_goc, co_goc, _ = kho.nhap(goc)
-    so_dong = Counter(b.ma_ho_so for b in ban_ghi)
-    co_ho_so = set(phien.execute(select(M.HoSo.ma).where(M.HoSo.phien_ocr_id == po.id)).scalars())
-    nguoi = [{'ten': ten, 'ma': ma, 'so_dong': sum(so_dong[m] for m in ma), 'zip': f'{po.ma}__{tep}.zip',
-              'thieu_ho_so': [m for m in ma if m not in co_ho_so], 'gop': None} for ten, tep, ma in ds]
-    kq = {'id': ma_chia, 'phien': po.ma, 'luc': luc.isoformat(timespec='seconds'), 'bang': bang, 'nguoi': nguoi}
-    sha_chia, co_chia = _nhap_noi_dung(kho, cg.TEP_CHIA, json.dumps(kq, ensure_ascii=False, indent=1).encode('utf-8'))
-    d = thu_muc(po, ma_chia)
-    TDB.ghi(phien, po.dia_ban_id, [(d + cg.TEP_GOC, sha_goc, co_goc), (d + cg.TEP_CHIA, sha_chia, co_chia)], ai.nguoi.id if ai else None)
-    return kq
+    records = REVIEW.doc_bang(session, ocr_session.id, table)
+    parts = cg._kiem_giao(assignments, {record.ma_ho_so for record in records})
+    now = _bay_gio()
+    existing_ids = {split['id'] for split in cac_lan_chia(session, store, ocr_session)}
+    split_id, suffix = now.strftime('%Y%m%d_%H%M%S'), 1
+    while split_id in existing_ids:
+        suffix += 1
+        split_id = f'{now:%Y%m%d_%H%M%S}_{suffix}'
+    with tempfile.TemporaryDirectory(prefix='banin_chia_') as temp_dir:
+        original_path = Path(temp_dir) / cg.TEP_GOC
+        bo_chay.ghi_bang(session, ocr_session, table, original_path,
+                         bo_chay.may_doc_cua_bang(session, ocr_session, records), records)
+        original_sha, original_size, _ = store.nhap(original_path)
+    row_counts = Counter(record.ma_ho_so for record in records)
+    existing_dossiers = set(session.execute(
+        select(MODELS.HoSo.ma).where(MODELS.HoSo.phien_ocr_id == ocr_session.id)).scalars())
+    people = [{'ten': name, 'ma': codes, 'so_dong': sum(row_counts[code] for code in codes),
+               'zip': f'{ocr_session.ma}__{file_name}.zip',
+               'thieu_ho_so': [code for code in codes if code not in existing_dossiers], 'gop': None}
+              for name, file_name, codes in parts]
+    result = {'id': split_id, 'phien': ocr_session.ma, 'luc': now.isoformat(timespec='seconds'),
+              'bang': table, 'nguoi': people}
+    split_sha, split_size = _store_content(store, cg.TEP_CHIA,
+                                           json.dumps(result, ensure_ascii=False, indent=1).encode('utf-8'))
+    directory = thu_muc(ocr_session, split_id)
+    LOCALITY_FILES.ghi(session, ocr_session.dia_ban_id,
+                       [(directory + cg.TEP_GOC, original_sha, original_size),
+                        (directory + cg.TEP_CHIA, split_sha, split_size)],
+                       actor.nguoi.id if actor else None)
+    return result
 
 
-def danh_dau_da_gop(phien, kho, ai, po, da_gop):
+def danh_dau_da_gop(session, store, actor, ocr_session, merged):
     """Ghi giờ gộp vào chia.json của các lần chia. da_gop: {(mã lần chia, tên phần)}."""
     cg, _, _ = loi()
-    luc = _bay_gio().isoformat(timespec='seconds')
-    for c in cac_lan_chia(phien, kho, po):
-        if not any((c['id'], ng.get('ten')) in da_gop for ng in c.get('nguoi', [])):
+    merged_at = _bay_gio().isoformat(timespec='seconds')
+    for split in cac_lan_chia(session, store, ocr_session):
+        if not any((split['id'], person.get('ten')) in merged for person in split.get('nguoi', [])):
             continue
-        c = {k: v for k, v in c.items() if k != '_goc'}
-        for ng in c['nguoi']:
-            if (c['id'], ng.get('ten')) in da_gop:
-                ng['gop'] = luc
-        sha256, co = _nhap_noi_dung(kho, cg.TEP_CHIA, json.dumps(c, ensure_ascii=False, indent=1).encode('utf-8'))
-        TDB.ghi(phien, po.dia_ban_id, [(thu_muc(po, c['id']) + cg.TEP_CHIA, sha256, co)], ai.nguoi.id if ai else None)
+        split = {key: value for key, value in split.items() if key != '_goc'}
+        for person in split['nguoi']:
+            if (split['id'], person.get('ten')) in merged:
+                person['gop'] = merged_at
+        sha256, size = _store_content(store, cg.TEP_CHIA,
+                                      json.dumps(split, ensure_ascii=False, indent=1).encode('utf-8'))
+        LOCALITY_FILES.ghi(session, ocr_session.dia_ban_id,
+                           [(thu_muc(ocr_session, split['id']) + cg.TEP_CHIA, sha256, size)],
+                           actor.nguoi.id if actor else None)
 
 
-def ke_hoach_zip(phien, kho, po, dia_ban, lan, ten_phan):
+def ke_hoach_zip(session, store, ocr_session, locality, split, part_name):
     """Nội dung file ZIP của một phần — cùng tệp và đường dẫn bên trong như bản trên máy (cg.chia_phien): giải nén vào thư mục cài bản
     chỉ Rà soát là mở được. → ([(đường dẫn, bytes | (sha256, số byte))] cho goi_zip.GoiZip, [tên file không còn trong kho]). Phần /
     bảng gốc không có → KeyError. Mọi thứ cần CSDL đọc ở đây; lúc phát gói chỉ đọc kho tệp."""
     cg, _, ingest = loi()
-    cfg, _, _ = SS.loi()
-    ng = next((n for n in lan.get('nguoi', []) if n.get('ten') == ten_phan), None)
-    if ng is None or not lan.get('_goc'):
-        raise KeyError(ten_phan)
-    td = cfg.thu_muc_dot(po.ma, dot_dir=Path('dot'))                       # chỉ lấy tên file manifest / tổng kết
-    tien_to = f'data/{dia_ban.ma}/dot/{po.ma}'
-    dau = {'id': lan['id'], 'phien': po.ma, 'nguoi': ng['ten'], 'luc': lan.get('luc'), 'bang': lan['bang']}
-    with tempfile.TemporaryDirectory(prefix='banin_chia_') as tam:
-        bang = Path(tam) / 'bang.xlsx'
-        cg.loc_bang(_ra_xlsx(kho, lan['_goc'], tam), bang, ng['ma'], dau)
-        muc = [(f'{tien_to}/{lan["bang"]}', bang.read_bytes())]
-    for ten, noi_dung in ((td['MANIFEST'].name, po.manifest), (td['TONG_KET'].name, po.tong_ket)):
-        if noi_dung is not None:
-            muc.append((f'{tien_to}/{ten}', json.dumps(noi_dung, ensure_ascii=False).encode('utf-8')))
-    thieu = []
-    ho_so = phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id, M.HoSo.ma.in_(ng['ma'])).order_by(M.HoSo.ma)).scalars().all()
-    for hs in ho_so:
-        d = f'{tien_to}/ho_so/{ingest.ten_thu_muc_ho_so(hs.ma)}'
-        muc.append((f'{d}/{ingest.safe_stem(hs.ma)}.json', json.dumps(hs.ket_qua, ensure_ascii=False).encode('utf-8')))
-        cac_tep = phien.execute(select(M.HoSoTep.ten, M.Tep.sha256, M.Tep.co).join(M.Tep, M.Tep.id == M.HoSoTep.tep_id)
-                                .where(M.HoSoTep.ho_so_id == hs.id).order_by(M.HoSoTep.ten)).all()
-        for ten, sha256, co in cac_tep:
-            if kho.co(sha256):
-                muc.append((f'{d}/{ten}', (sha256, co)))
+    config, _, _ = BOOKS.loi()
+    person = next((entry for entry in split.get('nguoi', []) if entry.get('ten') == part_name), None)
+    if person is None or not split.get('_goc'):
+        raise KeyError(part_name)
+    paths = config.thu_muc_dot(ocr_session.ma, dot_dir=Path('dot'))       # chỉ lấy tên file manifest / tổng kết
+    prefix = f'data/{locality.ma}/dot/{ocr_session.ma}'
+    header = {'id': split['id'], 'phien': ocr_session.ma, 'nguoi': person['ten'],
+              'luc': split.get('luc'), 'bang': split['bang']}
+    with tempfile.TemporaryDirectory(prefix='banin_chia_') as temp_dir:
+        table_path = Path(temp_dir) / 'bang.xlsx'
+        cg.loc_bang(_as_xlsx(store, split['_goc'], temp_dir), table_path, person['ma'], header)
+        entries = [(f'{prefix}/{split["bang"]}', table_path.read_bytes())]
+    for name, content in ((paths['MANIFEST'].name, ocr_session.manifest),
+                          (paths['TONG_KET'].name, ocr_session.tong_ket)):
+        if content is not None:
+            entries.append((f'{prefix}/{name}', json.dumps(content, ensure_ascii=False).encode('utf-8')))
+    missing = []
+    dossiers = session.execute(select(MODELS.HoSo).where(MODELS.HoSo.phien_ocr_id == ocr_session.id,
+                                                         MODELS.HoSo.ma.in_(person['ma']))
+                               .order_by(MODELS.HoSo.ma)).scalars().all()
+    for dossier in dossiers:
+        directory = f'{prefix}/ho_so/{ingest.ten_thu_muc_ho_so(dossier.ma)}'
+        entries.append((f'{directory}/{ingest.safe_stem(dossier.ma)}.json',
+                        json.dumps(dossier.ket_qua, ensure_ascii=False).encode('utf-8')))
+        files = session.execute(select(MODELS.HoSoTep.ten, MODELS.Tep.sha256, MODELS.Tep.co)
+                                .join(MODELS.Tep, MODELS.Tep.id == MODELS.HoSoTep.tep_id)
+                                .where(MODELS.HoSoTep.ho_so_id == dossier.id)
+                                .order_by(MODELS.HoSoTep.ten)).all()
+        for name, sha256, size in files:
+            if store.co(sha256):
+                entries.append((f'{directory}/{name}', (sha256, size)))
             else:
-                thieu.append(f'{hs.ma}/{ten}')
-    return muc, thieu
+                missing.append(f'{dossier.ma}/{name}')
+    return entries, missing
 
 
 # ------------------------------------------------------------------------------------------------------------ gộp: đọc
-def doc_bang_tra_ve(du_lieu):
+def doc_bang_tra_ve(data):
     """Một file .xlsx trả về (bytes, hoặc đường dẫn tệp tạm đuôi .xlsx — tuyến nap ghi thân ra đĩa theo khúc, #1029)
     → (dòng read_review(full=True), đầu chia | None). Không đọc được → ValueError (câu cho người dùng)."""
-    kiem_office_zip(du_lieu)          # chặn zip-bomb trước khi openpyxl nạp vào RAM tiến trình API (#1028)
+    kiem_office_zip(data)             # chặn zip-bomb trước khi openpyxl nạp vào RAM tiến trình API (#1028)
     cg, review, _ = loi()
-    if isinstance(du_lieu, (str, Path)):
+    if isinstance(data, (str, Path)):
         try:
-            return review.read_review(Path(du_lieu), full=True), cg.doc_dau_chia(Path(du_lieu))
+            return review.read_review(Path(data), full=True), cg.doc_dau_chia(Path(data))
         except SystemExit:
-            raise ValueError(CAU_KHONG_DOC_DUOC) from None
+            raise ValueError(UNREADABLE_MESSAGE) from None
         except Exception:                                  # noqa: BLE001 — không phải file xlsx
-            raise ValueError(CAU_KHONG_DOC_DUOC) from None
-    with tempfile.TemporaryDirectory(prefix='banin_gop_') as tam:
-        f = Path(tam) / 'bang.xlsx'
-        f.write_bytes(du_lieu)
+            raise ValueError(UNREADABLE_MESSAGE) from None
+    with tempfile.TemporaryDirectory(prefix='banin_gop_') as temp_dir:
+        path = Path(temp_dir) / 'bang.xlsx'
+        path.write_bytes(data)
         try:
-            return review.read_review(f, full=True), cg.doc_dau_chia(f)
+            return review.read_review(path, full=True), cg.doc_dau_chia(path)
         except SystemExit:
-            raise ValueError(CAU_KHONG_DOC_DUOC) from None
+            raise ValueError(UNREADABLE_MESSAGE) from None
         except Exception:                                  # noqa: BLE001 — không phải file xlsx
-            raise ValueError(CAU_KHONG_DOC_DUOC) from None
+            raise ValueError(UNREADABLE_MESSAGE) from None
 
 
-def doc_goc(kho, sha256):
+def doc_goc(store, sha256):
     """Dòng của bảng lúc chia (goc.xlsx trong kho tệp)."""
     _, review, _ = loi()
-    with tempfile.TemporaryDirectory(prefix='banin_gop_') as tam:
-        return review.read_review(_ra_xlsx(kho, sha256, tam), full=True)
+    with tempfile.TemporaryDirectory(prefix='banin_gop_') as temp_dir:
+        return review.read_review(_as_xlsx(store, sha256, temp_dir), full=True)
 
 
-def dong_hien_tai(phien, po, bang, khoa=False):
+def dong_hien_tai(session, ocr_session, table, khoa=False):
     """Bảng chính lúc này → ([bản ghi], [dòng ở đúng dạng đọc từ file], {ID dòng: (bản ghi, dòng)}). khoa=True: giữ khóa mọi dòng của
     bảng tới hết giao dịch (lúc ghi kết quả gộp)."""
-    cau = select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id, M.RaSoatDong.bang == bang).execution_options(populate_existing=True)
+    query = (select(MODELS.RaSoatDong)
+             .where(MODELS.RaSoatDong.phien_ocr_id == ocr_session.id, MODELS.RaSoatDong.bang == table)
+             .execution_options(populate_existing=True))
     if khoa:
-        cau = cau.with_for_update()
-    ban_ghi = sorted(phien.execute(cau).scalars().all(), key=lambda b: b.id)           # thứ tự của bo_chay._dong_du_cot
-    dong = bo_chay.dong_nhu_buoc_5(phien, po, bang, ban_ghi)
-    return ban_ghi, dong, {b.ma_dong: (b, d) for b, d in zip(ban_ghi, dong)}
+        query = query.with_for_update()
+    records = sorted(session.execute(query).scalars().all(), key=lambda record: record.id)  # thứ tự bo_chay._dong_du_cot
+    rows = bo_chay.dong_nhu_buoc_5(session, ocr_session, table, records)
+    return records, rows, {record.ma_dong: (record, row) for record, row in zip(records, rows)}
 
 
-def ung_vien_goc(lan_chia):
+def ung_vien_goc(splits):
     """Bản gốc chọn được cho bảng trả về không có tab `_CHIA`: bảng chính hiện tại (so thẳng hai bảng) + bảng lúc chia của từng lần."""
     cg, _, _ = loi()
     return [{'khoa': cg.NGUON_CHINH, 'nhan': 'Bảng chính hiện tại (so thẳng hai bảng)'}] + [
-        {'khoa': f'chia:{c["id"]}', 'nhan': f'Bảng lúc chia {cg.gio_hien(c.get("luc"))}'} for c in lan_chia if c.get('_goc')]
+        {'khoa': f'chia:{split["id"]}', 'nhan': f'Bảng lúc chia {cg.gio_hien(split.get("luc"))}'}
+        for split in splits if split.get('_goc')]

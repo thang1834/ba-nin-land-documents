@@ -32,7 +32,7 @@ const NUM = ['AA', 'AF', 'AK']
 
 const hang = computed(() => props.boCuc.map(([cot, rong]) => ({
   cot,
-  luoi: rong.includes('stretch') ? rong.map(w => (w === 'stretch' ? 'minmax(0,1fr)' : `${w}px`)).join(' ') : rong.map(w => `minmax(0,${w}fr)`).join(' '),
+  luoi: rong.includes('stretch') ? rong.map(w => (w === 'stretch' ? 'minmax(0,var(--gtdd-phan-1))' : `${w}px`)).join(' ') : rong.map(w => `minmax(0,${w}fr)`).join(' '),
 })))
 
 const canXem = computed(() => canXemDong(props.dong))          // CN-8: ô cần xem theo RapidOCR (cờ TO_O_CAN_XEM, tắt sẵn)
@@ -91,7 +91,7 @@ const TT = computed((): ToggleGroupItem[] => [
     <UAlert v-for="(x, i) in xungDot" :key="`xd${i}`" color="warning" variant="subtle"
             :description="chu('rsfd.xung_dot', { cot: x.cot, ly_do: x.ly_do, hien_tai: x.hien_tai !== undefined ? chu('rsfd.xung_dot_hien_tai', { gia_tri: x.hien_tai }) : '', moi: x.moi !== undefined ? chu('rsfd.xung_dot_moi', { gia_tri: x.moi }) : '' })" />
     <div v-for="(h, ih) in hang" :key="ih" class="hang" :style="{ gridTemplateColumns: h.luoi }">
-      <UFormField v-for="c in h.cot" :key="c" class="o" :ui="{ label: 'text-[length:var(--gtdd-co-chu-13)] leading-[1.3] font-normal', container: 'mt-0.5' }"
+      <UFormField v-for="c in h.cot" :key="c" class="o" :ui="{ label: 'text-[length:var(--gtdd-co-chu-13)] leading-[var(--gtdd-dong-1-3)] font-normal', container: 'mt-0.5' }"
                   @focusin="emit('tieu-diem', c)" @click="emit('tieu-diem', c)">
         <template #label>
           <UTooltip v-if="dau?.[c]" :text="cauDau(dau[c]!)" :content="{ side: 'top', align: 'start' }" :ui="{ content: 'h-auto max-w-sm', text: 'whitespace-normal' }">
@@ -151,26 +151,26 @@ const TT = computed((): ToggleGroupItem[] => [
 <style scoped>
 .gtdd-form { padding: var(--gtdd-khoang-16); display: flex; flex-direction: column; gap: var(--gtdd-khoang-8); }
 .hang { display: grid; gap: var(--gtdd-khoang-8); align-items: end; }
-.o { min-width: 0; }
+.o { min-width: var(--gtdd-khoang-0); }
 /* ô đã có người sửa: chấm xanh cuối nhãn (tooltip: ai · lúc · giá trị cũ) */
-.nhan--sua { align-self: flex-start; max-width: 100%; }
+.nhan--sua { align-self: flex-start; max-width: var(--gtdd-khoang-100-phan-tram); }
 .nhan--sua::after { content: ''; display: inline-block; width: var(--gtdd-khoang-6); height: var(--gtdd-khoang-6); margin-left: var(--gtdd-khoang-5); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-cham-sua);
-  vertical-align: 1px; }
+  vertical-align: var(--gtdd-khoang-1); }
 /* ô nhập (UInput, ô có gợi ý OChon — UInputMenu) cao 34 px như nút ở hàng cuối */
 .o :deep(input), .ghi-chu :deep(input) { height: var(--gtdd-khoang-34); font-size: var(--gtdd-co-chu-14); }
 .o .hoa :deep(input) { text-transform: uppercase; }
 /* Nam / Nữ và ba nút Trạng thái: giữ hình thanh chia ô như trước UToggleGroup (khung viền, vạch ngăn, góc vuông bên trong) — không có
    khung thì nút chưa chọn trông như chữ thường; chữ một dòng (máy tính bảng 1024 px: "Chưa kiểm" không xuống dòng) */
-.gioi-tinh { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); height: var(--gtdd-khoang-34); border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc); overflow: hidden; }
-.gioi-tinh :deep(button) { justify-content: center; min-width: 0; height: var(--gtdd-khoang-32); padding-inline: var(--gtdd-khoang-2); border-radius: 0; }
+.gioi-tinh { display: grid; grid-template-columns: var(--gtdd-luoi-2); height: var(--gtdd-khoang-34); border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc); overflow: hidden; }
+.gioi-tinh :deep(button) { justify-content: center; min-width: var(--gtdd-khoang-0); height: var(--gtdd-khoang-32); padding-inline: var(--gtdd-khoang-2); border-radius: var(--gtdd-khoang-0); }
 /* minmax(0, …) + đệm ngang 2 px (01/12/2026, UX-6): ô K hẹp (khung form ở 1024 / 390 px) thì hai nút co lại, không cắt mất nút Nữ */
 .gioi-tinh :deep(button + button) { border-left: var(--gtdd-khoang-1) solid var(--gtdd-vien); }
-.trang-thai { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: var(--gtdd-khoang-4); border: var(--gtdd-khoang-1) solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc); overflow: hidden;
+.trang-thai { display: grid; grid-template-columns: var(--gtdd-luoi-3-deu); margin-top: var(--gtdd-khoang-4); border: var(--gtdd-khoang-1) solid var(--gtdd-vien-trang-thai); border-radius: var(--gtdd-bo-goc); overflow: hidden;
   background: var(--gtdd-nen-trang-thai); }
-.trang-thai :deep(button) { justify-content: center; height: var(--gtdd-khoang-38); border-radius: 0; padding-inline: var(--gtdd-khoang-4); white-space: nowrap; }
+.trang-thai :deep(button) { justify-content: center; height: var(--gtdd-khoang-38); border-radius: var(--gtdd-khoang-0); padding-inline: var(--gtdd-khoang-4); white-space: nowrap; }
 .trang-thai :deep(button + button) { border-left: var(--gtdd-khoang-1) solid var(--gtdd-vien-trang-thai); }
 /* khung overflow: hidden cắt viền tiêu điểm phía ngoài nút → vẽ viền vào trong để Tab bằng bàn phím vẫn thấy nút đang đứng */
 .gioi-tinh :deep(button:focus-visible), .trang-thai :deep(button:focus-visible) { outline: var(--gtdd-khoang-2) solid var(--gtdd-chinh); outline-offset: var(--gtdd-khoang-am-4); }
-.cuoi { display: grid; grid-template-columns: 5fr 1fr 1fr 1fr; gap: var(--gtdd-khoang-8); align-items: center; }
+.cuoi { display: grid; grid-template-columns: var(--gtdd-phan-5) var(--gtdd-phan-1) var(--gtdd-phan-1) var(--gtdd-phan-1); gap: var(--gtdd-khoang-8); align-items: center; }
 .cuoi :deep(button) { height: var(--gtdd-khoang-34); }                /* ba nút cao bằng ô Ghi chú (34 px) — thẳng đáy cả hàng */
 </style>

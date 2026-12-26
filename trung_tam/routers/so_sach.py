@@ -13,7 +13,7 @@ DELETE /api/v1/dia-ban/{id}/ban-giao?bao_cao=…    quyền sửa — bỏ đán
 Danh sách đã làm còn nhập được bằng lệnh quản trị (nhap-da-lam) và lệnh đẩy của máy quản trị (day_len). `ho_so` của lệnh đánh dấu là mục "ho_so" trong <tên báo cáo>_kiem.json
 Bước 5 ghi — app gửi kèm cho tới khi báo cáo cũng nằm trên máy chủ. Ghi sổ của một địa bàn đi lần lượt (khóa tư vấn theo địa bàn)."""
 
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter
 from starlette.requests import Request
@@ -99,7 +99,7 @@ def danh_dau(id_: int, payload: DanhDauVao, user: NguoiHienTai = DANG_NHAP, repl
         return cached
     if any(not code.strip() or len(code) > 250 for code in payload.ho_so):
         raise LoiApi(422, DU_LIEU_SAI, 'Mã hồ sơ trong danh sách bàn giao phải có 1–250 ký tự.', truong='ho_so')
-    day = payload.ngay or date.today()
+    day = payload.ngay or datetime.now(SS.GIO_VN).date()  # ngày Việt Nam, không theo múi giờ máy chủ (#761)
     count = SS.danh_dau(session, user, id_, payload.bao_cao, {code: entry.model_dump() for code, entry in payload.ho_so.items()}, day, payload.ghi_chu)
     return dong_bo.tra_loi(session, replay, 200, {'bao_cao': payload.bao_cao, 'ngay': day.isoformat(), 'so_ho_so': count})
 

@@ -1,4 +1,5 @@
 // Khung Lịch sử của một hồ sơ Tiếp nhận (CN-11, 29/11/2026): kiểu dữ liệu GET /api/v1/tiep-nhan/{id}/lich-su và chữ hiện của từng thao tác.
+import { chu } from '../../ngon-ngu'
 
 export interface ViecLs { hanh_dong: string; ten: string; chi_tiet: string }
 export interface ThaoTacLs {
@@ -7,10 +8,10 @@ export interface ThaoTacLs {
 export interface LichSuHoSoTt { thao_tac: ThaoTacLs[]; hoan_tac: { luot: string; ten: string } | null; ly_do: string }
 
 /** Người làm: tên, việc nền của máy chủ thì "Máy chủ". */
-export const nguoiLam = (t: Pick<ThaoTacLs, 'ai' | 'tu_dong'>) => (t.tu_dong ? 'Máy chủ' : t.ai || 'Không rõ')
+export const nguoiLam = (t: Pick<ThaoTacLs, 'ai' | 'tu_dong'>) => (t.tu_dong ? chu('tn.may_chu') : t.ai || chu('tn.khong_ro'))
 
 /** Một dòng chữ cho một việc: "Xoay trang · GCN 1 · 90°". */
 export const cauViec = (v: ViecLs) => (v.chi_tiet ? `${v.ten} · ${v.chi_tiet}` : v.ten)
 
 /** Câu hỏi lại trước khi hoàn tác. */
-export const cauHoiHoanTac = (ten: string) => `Hoàn tác "${ten}"? Hồ sơ trở về đúng như trước thao tác đó.`
+export const cauHoiHoanTac = (ten: string) => chu('tn.cau_hoi_hoan_tac', { ten })

@@ -18,7 +18,7 @@ import time
 import unicodedata
 from dataclasses import dataclass, field
 from functools import partial
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pypdfium2 as pdfium
@@ -817,7 +817,7 @@ def _mrz(seg):
     m = re.search(r'(?<!\d)(\d{6})\d?\s?([MF])\s?(\d{6})', seg)
     if m:
         yy, mm, dd = int(m.group(1)[:2]), int(m.group(1)[2:4]), int(m.group(1)[4:])
-        year = 1900 + yy if yy > (date.today().year % 100) else 2000 + yy
+        year = 1900 + yy if yy > (datetime.now(timezone(timedelta(hours=7))).date().year % 100) else 2000 + yy
         try:
             out['ngay_sinh'] = date(year, mm, dd)
         except ValueError:

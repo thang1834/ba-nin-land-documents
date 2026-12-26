@@ -13,7 +13,7 @@ import json
 import re
 import zipfile
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import openpyxl
@@ -729,7 +729,7 @@ def gom(su_kien, loai, ky, den=None):
     sk = [e for e in su_kien if e['loai'] == loai]
     if not sk:
         return None
-    den = den or date.today()
+    den = den or datetime.now(timezone(timedelta(hours=7))).date()
     ks = cac_ky(min(e['luc'] for e in sk), max(den, max(e['luc'] for e in sk).date()), ky)
     thon = sorted({e['thon'] for e in sk}, key=str.casefold)
     dem = Counter()
@@ -757,7 +757,7 @@ def chup_moc(kq, root=None, hom_nay=None):
     ngày); không có dữ liệu thì không ghi. Trả về đường dẫn đã ghi hoặc None. Lỗi ghi (ổ chỉ đọc) bỏ qua — trang vẫn hiện số liệu."""
     if not kq['co_du_lieu']:
         return None
-    hom_nay = hom_nay or date.today()
+    hom_nay = hom_nay or datetime.now(timezone(timedelta(hours=7))).date()
     tm = thu_muc_moc(duong_dan(kq['dia_ban'], root))
     try:
         f = tm / f'moc_{hom_nay:%Y-%m-%d}.json'

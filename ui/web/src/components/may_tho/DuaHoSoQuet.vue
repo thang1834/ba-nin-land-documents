@@ -9,6 +9,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { chuThonNho } from '../chung/cap-don-vi'
 import OTruong from '../chung/OTruong.vue'
 import { CO_TEP_TOI_DA, CO_ZIP_TOI_DA, cauTienDo, coMB, duaHoSoQuet, duaZipHoSoQuet, DUOI_HO_SO, taiLenTheoSha, tepTrongThuMuc, type TepDua,
@@ -29,7 +30,7 @@ const tep = ref<TepDua[]>([])
 const thuMuc = ref('')
 const boQua = ref(0)
 const tien = ref<TienDoDua | null>(null)
-const LOAI = [{ label: 'Hồ sơ GCN', value: 'gcn' }, { label: 'Đơn ĐKĐĐ đã ký', value: 'ddk' }]
+const LOAI = computed(() => [{ label: chu('dhq.loai_gcn'), value: 'gcn' }, { label: chu('dhq.loai_ddk'), value: 'ddk' }])
 
 const tongByte = computed(() => tep.value.reduce((s, t) => s + t.tep.size, 0))
 const quaLon = computed(() => tep.value.filter(t => t.tep.size > CO_TEP_TOI_DA))
@@ -72,8 +73,8 @@ const dua = useHanhDong(async () => {
   if (zip.value) {
     const kq = await duaZipHoSoQuet(props.diaBanId, loai.value, donVi.value, zip.value)
     boQuaZip.value = kq.bo_qua.map(b => `${b.ten}: ${b.ly_do}`)
-    thongBao(`Đã đưa ${kq.so_tep} file trong ${zip.value.name} của ${kq.don_vi} lên — thêm ${kq.them}, thay ${kq.thay}, giữ ${kq.giu}`
-      + (kq.so_bo_qua ? `; bỏ qua ${kq.so_bo_qua} file.` : '.'), kq.so_bo_qua ? 'warning' : 'success')
+    thongBao(chu('dhq.da_dua_zip', { so: kq.so_tep, ten: zip.value.name, don_vi: kq.don_vi, them: kq.them, thay: kq.thay, giu: kq.giu })
+      + (kq.so_bo_qua ? chu('dhq.bo_qua_them', { so: kq.so_bo_qua }) : '.'), kq.so_bo_qua ? 'warning' : 'success')
     if (!kq.so_bo_qua) mo.value = false
     emit('xong')
     return
@@ -81,7 +82,7 @@ const dua = useHanhDong(async () => {
   try {
     const { sha } = await taiLenTheoSha(props.diaBanId, tep.value, t => { tien.value = t })
     const kq = await duaHoSoQuet(props.diaBanId, loai.value, donVi.value, sha)
-    thongBao(`Đã đưa ${tep.value.length} file của ${kq.don_vi} lên — thêm ${kq.them}, thay ${kq.thay}, giữ ${kq.giu}.`, 'success')
+    thongBao(chu('dhq.da_dua', { so: tep.value.length, don_vi: kq.don_vi, them: kq.them, thay: kq.thay, giu: kq.giu }), 'success')
     mo.value = false
     emit('xong')
   } finally {
@@ -91,34 +92,34 @@ const dua = useHanhDong(async () => {
 </script>
 
 <template>
-  <UButton label="Đưa thư mục hồ sơ lên" :icon="bieuTuong('upload')" color="neutral" variant="outline" @click="moHop" />
-  <UModal v-model:open="mo" title="Đưa hồ sơ quét lên" :dismissible="!dua.dang.value"
-          description="Chọn thư mục của một đơn vị, từng file PDF / ảnh, hoặc một file ZIP.">
+  <UButton :label="chu('dhq.nut_mo')" :icon="bieuTuong('upload')" color="neutral" variant="outline" @click="moHop" />
+  <UModal v-model:open="mo" :title="chu('dhq.tieu_de')" :dismissible="!dua.dang.value"
+          :description="chu('dhq.mo_ta')">
     <template #body>
       <div class="flex flex-col gap-4">
-        <input ref="oThuMuc" type="file" multiple class="hidden" v-bind="{ webkitdirectory: '' }" aria-label="Chọn thư mục hồ sơ" @change="chon">
-        <input ref="oFile" type="file" multiple :accept="DUOI_HO_SO.join(',')" class="hidden" aria-label="Chọn file hồ sơ" @change="chon">
-        <input ref="oZip" type="file" accept=".zip" class="hidden" aria-label="Chọn file ZIP hồ sơ" @change="chonZip">
+        <input ref="oThuMuc" type="file" multiple class="hidden" v-bind="{ webkitdirectory: '' }" :aria-label="chu('dhq.chon_thu_muc_aria')" @change="chon">
+        <input ref="oFile" type="file" multiple :accept="DUOI_HO_SO.join(',')" class="hidden" :aria-label="chu('dhq.chon_file_aria')" @change="chon">
+        <input ref="oZip" type="file" accept=".zip" class="hidden" :aria-label="chu('dhq.chon_zip_aria')" @change="chonZip">
         <div class="flex flex-wrap items-center gap-2">
-          <UButton label="Chọn thư mục" :icon="bieuTuong('folder')" color="neutral" variant="outline" :disabled="dua.dang.value" @click="oThuMuc?.click()" />
-          <UButton label="Chọn file" :icon="bieuTuong('draft')" color="neutral" variant="ghost" :disabled="dua.dang.value" @click="oFile?.click()" />
-          <UButton label="Chọn file ZIP" :icon="bieuTuong('attach_file')" color="neutral" variant="ghost" :disabled="dua.dang.value" @click="oZip?.click()" />
+          <UButton :label="chu('dhq.chon_thu_muc')" :icon="bieuTuong('folder')" color="neutral" variant="outline" :disabled="dua.dang.value" @click="oThuMuc?.click()" />
+          <UButton :label="chu('dhq.chon_file')" :icon="bieuTuong('draft')" color="neutral" variant="ghost" :disabled="dua.dang.value" @click="oFile?.click()" />
+          <UButton :label="chu('dhq.chon_zip')" :icon="bieuTuong('attach_file')" color="neutral" variant="ghost" :disabled="dua.dang.value" @click="oZip?.click()" />
         </div>
-        <p v-if="zip" class="text-sm">File <span class="font-medium">{{ zip.name }}</span> ({{ coMB(zip.size) }}) — máy chủ giải nén, chỉ lấy PDF / ảnh.</p>
-        <UAlert v-if="zipQuaLon" color="error" variant="subtle" :description="`File ZIP lớn hơn ${coMB(CO_ZIP_TOI_DA)} — chia nhỏ hoặc chọn cả thư mục.`" />
-        <UAlert v-if="boQuaZip.length" color="warning" variant="subtle" :title="`Bỏ qua ${boQuaZip.length} file trong ZIP`"
+        <p v-if="zip" class="text-sm">File <span class="font-medium">{{ zip.name }}</span> ({{ coMB(zip.size) }}){{ chu('dhq.zip_giai_nen') }}</p>
+        <UAlert v-if="zipQuaLon" color="error" variant="subtle" :description="chu('dhq.zip_qua_lon', { co: coMB(CO_ZIP_TOI_DA) })" />
+        <UAlert v-if="boQuaZip.length" color="warning" variant="subtle" :title="chu('dhq.bo_qua_zip', { so: boQuaZip.length })"
                 :description="boQuaZip.slice(0, 10).join(' · ')" />
         <p v-if="tep.length" class="text-sm">
-          <span v-if="thuMuc">Thư mục <span class="font-medium">{{ thuMuc }}</span>: </span>{{ tep.length }} file ({{ coMB(tongByte) }})
-          <span v-if="boQua" class="text-[var(--gtdd-chu-phu)]"> — bỏ qua {{ boQua }} file không phải PDF / ảnh</span>
+          <span v-if="thuMuc">{{ chu('dhq.thu_muc') }} <span class="font-medium">{{ thuMuc }}</span>: </span>{{ chu('dhq.so_file', { so: tep.length, co: coMB(tongByte) }) }}
+          <span v-if="boQua" class="text-[var(--gtdd-chu-phu)]">{{ chu('dhq.bo_qua_khong_pdf', { so: boQua }) }}</span>
         </p>
-        <p v-else-if="boQua" class="text-sm">Thư mục không có file PDF / ảnh nào.</p>
+        <p v-else-if="boQua" class="text-sm">{{ chu('dhq.thu_muc_trong') }}</p>
         <UAlert v-if="quaLon.length" color="error" variant="subtle"
-                :description="`${quaLon.length} file lớn hơn ${coMB(CO_TEP_TOI_DA)}, không đưa lên được: ${quaLon.slice(0, 5).map(t => t.duong).join(', ')}`" />
+                :description="chu('dhq.file_qua_lon', { so: quaLon.length, co: coMB(CO_TEP_TOI_DA), ds: quaLon.slice(0, 5).map(t => t.duong).join(', ') })" />
         <div class="flex flex-wrap items-end gap-3">
-          <OTruong nhan="Loại" class="w-48"><USelect v-model="loai" :items="LOAI" class="w-full" :disabled="dua.dang.value" /></OTruong>
-          <OTruong :nhan="`Đơn vị (${chuThonNho(capXaDangChon())})`" class="w-64"><UInput v-model="donVi" class="w-full" :disabled="dua.dang.value" /></OTruong>
-          <UButton label="Đưa lên máy chủ" :icon="bieuTuong('upload')" color="primary" :loading="dua.dang.value"
+          <OTruong :nhan="chu('dhq.loai')" class="w-48"><USelect v-model="loai" :items="LOAI" class="w-full" :disabled="dua.dang.value" /></OTruong>
+          <OTruong :nhan="chu('dhq.don_vi', { cap: chuThonNho(capXaDangChon()) })" class="w-64"><UInput v-model="donVi" class="w-full" :disabled="dua.dang.value" /></OTruong>
+          <UButton :label="chu('dhq.dua_len')" :icon="bieuTuong('upload')" color="primary" :loading="dua.dang.value"
                    :disabled="!(tep.length || zip) || !!quaLon.length || zipQuaLon || !donVi.trim()" @click="dua.chay()" />
         </div>
         <div v-if="tien" class="flex flex-col gap-1">

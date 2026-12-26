@@ -41,13 +41,13 @@ describe('khả năng truy cập: tương phản chữ phụ', () => {
 
   it('chữ phụ của Nuxt UI: muted theo biến chung, dimmed ≥ 4,5 : 1 trên nền trắng', () => {
     expect(mainCss).toMatch(/--ui-text-muted:\s*var\(--gtdd-chu-phu\)/)
-    expect(tuongPhan(bien('ui-text-dimmed'), bien('ui-bg'))).toBeGreaterThanOrEqual(4.5)
+    expect(tuongPhan(bien('gtdd-chu-mo'), bien('gtdd-nen'))).toBeGreaterThanOrEqual(4.5)
   })
 })
 
 describe('khả năng truy cập: cỡ chữ', () => {
   // chữ vẽ trên bản đồ (số thửa, tên chủ, nhãn tờ — DOM lẫn canvas) theo mức phóng của bản đồ, không theo cỡ chữ giao diện
-  const GIU_RIENG = ['components/chung/ban-do/ban-do-leaflet.ts', 'components/chung/ban-do/ban-do.css']
+  const GIU_RIENG: string[] = [] // ban-do.css + ban-do-leaflet.ts đã token hoá (#1049 đợt 24 + 30), giá trị khoá ở ui-token.test.ts
 
   it('không chữ dưới 12 px ngoài nhãn vẽ trên bản đồ', () => {
     const tep = (readdirSync(join(process.cwd(), 'src'), { recursive: true }) as string[])

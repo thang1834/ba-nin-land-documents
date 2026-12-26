@@ -6,7 +6,9 @@ import { LoiApi } from '../../api/client'
 import { thongBao } from '../../api/thong-bao'
 import type { XemPdf } from './da-luu'
 
-export const NUT_DONG_PDF = 'Đóng'
+import type { KhoaChu } from '../../ngon-ngu'
+
+export const NUT_DONG_PDF: KhoaChu = 'nd.nut_dong_pdf'
 
 /** `khungPdf`: ref của <iframe> xem PDF (template ref đặt ở trang). */
 export function useXemPdf(khungPdf: Ref<HTMLIFrameElement | null>) {

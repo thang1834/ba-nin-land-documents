@@ -1,6 +1,7 @@
 // Khung Ký trên màn hình (KhungKy.vue, 16/11/2026 — bỏ máy chủ 8510). Phần
 // thuần để Vitest thử không cần canvas: đổi toạ độ con trỏ về toạ độ khung vẽ, gom nét, kiểm có nét chưa. Ảnh ra là PNG nền trong suốt,
 // nét đen — máy chủ trung tâm chuẩn hóa như chữ ký điện thoại gửi (may_chu/cccd.chuan_chu_ky: cắt sát nét).
+import { MAU_DEN } from '../../mau-du-lieu'
 
 export type Diem = [number, number]
 export type Net = Diem[]
@@ -30,8 +31,8 @@ export function veLai(ctx: Pick<CanvasRenderingContext2D, 'clearRect' | 'beginPa
   ctx.lineWidth = DO_DAY
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  ctx.strokeStyle = '#000'
-  ctx.fillStyle = '#000'
+  ctx.strokeStyle = MAU_DEN
+  ctx.fillStyle = MAU_DEN
   for (const n of cac) {
     if (!n.length) continue
     ctx.beginPath()

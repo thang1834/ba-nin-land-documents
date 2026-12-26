@@ -8,6 +8,7 @@ import { HOI_THUA_MS, SO_DONG_THEM_MAX } from '../src/components/nhap_don/don'
 import { MUC_CHEN_DONG, MUC_XOA_DONG, useLuoiThua } from '../src/components/nhap_don/luoi-thua'
 import { useHoiPhienDon } from '../src/components/nhap_don/hoi-phien-don'
 import { useXemPdf } from '../src/components/nhap_don/xem-pdf'
+import { chu } from '../src/ngon-ngu'
 
 let w: VueWrapper | null = null
 function dung<T>(fn: () => T): T {
@@ -70,7 +71,7 @@ describe('useLuoiThua', () => {
     expect(d.themDong).toHaveBeenCalledWith(SO_DONG_THEM_MAX)
     expect(l.soThem.value).toBe(String(SO_DONG_THEM_MAX))
     const m = l.mucDong(1)
-    expect(m.map(x => x.label)).toEqual([MUC_CHEN_DONG, MUC_XOA_DONG])
+    expect(m.map(x => x.label)).toEqual([chu(MUC_CHEN_DONG), chu(MUC_XOA_DONG)])
     m[0]!.onSelect()
     m[1]!.onSelect()
     expect(d.chenDong).toHaveBeenCalledWith(1)

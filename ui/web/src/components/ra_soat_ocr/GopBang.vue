@@ -175,7 +175,7 @@ const COT_XOA = computed<Cot<DongXoa>[]>(() => [
 ])
 const chuTrong = (v: string) => (v === '' ? chu('rsgb.trong') : v)
 // bảng kết quả cuộn trong khung: trừ đầu hộp, khối bảng trả về, hàng tab, thanh lọc, hàng chia trang và chân hộp
-const CAO = 'max(220px, calc(100dvh - 490px))'
+const CAO = 'max(var(--gtdd-khoang-220), calc(var(--gtdd-khoang-100-dvh) - var(--gtdd-khoang-490)))'
 </script>
 
 <template>

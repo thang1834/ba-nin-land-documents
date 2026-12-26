@@ -1326,6 +1326,506 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi/nhật ký và hành vi giữ
    nguyên; selector glob `test_*lam_viec*.py`
    khớp test làn việc + parity Rust.
+   Đợt 123 (26/12/2026):
+   `trung_tam/phan_loai_sheet.py` — định danh
+   nội bộ sang tiếng Anh (alias `MAP`/
+   `DAILY_REPORT_DRIVE`/`MODELS`/
+   `LOCALITY_FILES`/`TRACKING`/`DRIVE_STORE`,
+   hằng `OVERLAY_VERSION`/
+   `SYNC_INTERVAL_SECONDS`/
+   `OVERLAY_TIMEOUT_SECONDS`/
+   `RUST_TIMEOUT_SECONDS`/`PROJECT_ROOT`/
+   `OPENED_WITHIN_DAYS`, `logger`, `_cache`/
+   `_lock`, hàm nội bộ `latest_batches`/
+   `batch_tdp`/`owner_overrides`/
+   `dossier_records`/`fingerprint`/
+   `_cached_overlay`/`batches_to_sync`/
+   `run_rust`/`_loop`/`compact`/`build`/
+   `run_overlay`, tham số/biến `batch`/
+   `session`/`locality_id`/`locality_name`/
+   `base_name`/`config`/`uploaded`/`edited`/
+   `inside`/`outside`/`parcel_code`/
+   `row_values`/`tracker`/`records`/`store`/
+   `command`/`timeout`/`rust_binary`/
+   `result`/`error`/`overlay`/`locality`/
+   `drive`/`timestamp`/`batches`/`results`).
+   Tên file, hàm công khai `khoa`/`ten`/
+   `duong`/`ban_phu`/`dong_bo`/`da_mo`/
+   `chay_mot_luot`/`luot`/`bat_dau`, `_phu`
+   (test gọi) và hằng `PHU_RUST` (test
+   monkeypatch), khóa JSON `can`/`ngoai`/
+   `ho_so`, thuộc tính/kwarg gọi ra ngoài
+   (`ngoai=`/`lenh=`/`phien=`), câu
+   lỗi/nhật ký và hành vi giữ nguyên;
+   selector glob `test_*phan_loai_sheet*.py`
+   khớp test riêng.
+   Đợt 124 (26/12/2026):
+   `trung_tam/chia_gop.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/`REVIEW`/
+   `BOOKS`/`LOCALITY_FILES`, hằng
+   `UNREADABLE_MESSAGE`, hàm nội bộ
+   `_store_content`/`_as_xlsx`, tham số/biến
+   `session`/`store`/`actor`/`ocr_session`/
+   `split_id`/`table`/`assignments`/`records`/
+   `parts`/`now`/`existing_ids`/`suffix`/
+   `temp_dir`/`original_path`/`row_counts`/
+   `existing_dossiers`/`people`/`result`/
+   `directory`/`merged`/`merged_at`/`person`/
+   `locality`/`part_name`/`config`/`paths`/
+   `prefix`/`header`/`table_path`/`entries`/
+   `missing`/`dossiers`/`dossier`/`files`/
+   `data`/`path`/`query`/`rows`/`splits`).
+   Tên file, hàm công khai `loi`/`thu_muc`/
+   `cac_lan_chia`/`chia`/`danh_dau_da_gop`/
+   `ke_hoach_zip`/`doc_bang_tra_ve`/`doc_goc`/
+   `dong_hien_tai`/`ung_vien_goc` và `_bay_gio`
+   (router `ra_soat_chia_gop` gọi), tham số
+   kwarg `khoa=`, khóa JSON chia.json/đầu chia
+   (`id`/`phien`/`luc`/`bang`/`nguoi`/`ten`/
+   `ma`/`so_dong`/`zip`/`thieu_ho_so`/`gop`/
+   `_goc`/`khoa`/`nhan`), thuộc tính/kwarg gọi
+   ra ngoài (`dot_dir=`/`full=`), câu lỗi và
+   hành vi giữ nguyên; selector glob
+   `test_*chia_gop*.py` khớp test chia/gộp.
+   Đợt 125 (26/12/2026):
+   `trung_tam/ra_soat.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/`SYNC`/
+   `AUDIT_LOG`, hằng `PROJECT_ROOT`/
+   `MACHINE_COLUMNS`, hàm nội bộ `_sort_key`,
+   tham số/biến `session`/`record`/`row`/
+   `table`/`locality`/`ocr_session`/
+   `session_code`/`table_name`/`values`/
+   `counts`/`existing`/`existing_codes`/
+   `duplicates`/`missing`/`machine`/
+   `same_dossier`/`dossier_code`/`row_code`/
+   `summary`/`now`). Tên file, hàm công khai
+   `loi`/`ma_hoa`/`giai_ma`/`dong_ra_json`/
+   `dong_tu_json`/`gia_tri_tu_dong`/
+   `may_tu_dong`/`dong_tu_ban_ghi`/`ra_dong`/
+   `anh`/`doc_bang`/`cung_ho_so`/
+   `ma_dong_tay`/`cac_bang`/`dia_chi_thon`/
+   `nhap_bang`, hằng `KHONG_COT`/
+   `REL_THEM_TAY` (module khác dùng), tham số
+   kwarg `khoa=`/`ghi_de=`, khóa JSON dòng
+   bảng/bản ghi/nhật ký (`_id`/`_ma_ho_so`/
+   `_trang_thai`/`_khong_cot`/`ngay`/`ten`/
+   `tong`/`da`/`loai`/`chua`/`them`/`sua`/
+   `xoa`…), thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   glob `test_*ra_soat*.py` khớp test rà soát.
+   Đợt 126 (26/12/2026):
+   `trung_tam/so_theo_doi_sheet.py` — định
+   danh nội bộ sang tiếng Anh (alias
+   `MODELS`/`TRACKING`/`VILLAGE_TRACKING`/
+   `DAILY_REPORT_DRIVE`/`LOCALITY_LEVEL`/
+   `BOOKS`/`DRIVE_STORE`/
+   `BACKGROUND_SCHEDULE`/`EXCEL_IO`, hàm nội
+   bộ `_number_cell`/`_sort_key`/`_tab_name`,
+   tham số/biến `session`/`locality`/
+   `drive`/`now`/`rows`/`missing_rows`/
+   `by_village`/`by_tab`/`whole_commune`/
+   `village_split`/`village_word`).
+   Tên file, hàm công khai `ten`/`dau`/
+   `co_so`/`dung_xlsx`/`dong_bo`/
+   `dong_bo_neu_co`/`chay_mot_luot`/
+   `chay_rust`/`luot`/`bat_dau`/`_vong`
+   (test gọi trực tiếp), hằng
+   `KHOA_DIA_BAN`/`PHIEN_BAN`/`CHU_KY`/
+   `TAB_TONG`/`COT_TONG`/`COT_THUA`/
+   `COT_SO`/`RONG`, khóa dict `ten`/`tong`/
+   `gcn`/`don`/`thieu`, thuộc tính/kwarg gọi
+   ra ngoài, chữ trên Sheet và hành vi giữ
+   nguyên; selector khớp
+   `test_*so_theo_doi_thon*.py` (test sổ theo
+   dõi theo thôn).
+   Đợt 127 (26/12/2026):
+   `trung_tam/so_nen.py` — định danh nội bộ
+   sang tiếng Anh (alias `STEP_RUNNER`/`SYNC`/
+   `HISTORY`/`AUDIT_LOG`/`MODELS`/`REVIEW`/
+   `BOOKS`/`TRACKING`/`JOBS`, hằng
+   `BATCH_SECONDS`/`BATCH_MAX_SECONDS`/
+   `SCRIPT_TIMEOUT`, `logger`, hàm nội bộ
+   `_after`/`_latest_job`/`_read_summary`/
+   `_vn_time`/`_file_round`/
+   `_locality_config`/`_direct_round`,
+   tham số/biến `session`/`ocr_session`/
+   `table`/`actor`/`job`/`root`/`locality`/
+   `summary`/`clean_log`/`apply`/`compute`/
+   `session_factory`/`store`/`job_id`/
+   `claim`/`run_step`…). Tên file, hàm công
+   khai `khoa`/`bat`/`hen`/`cau`/
+   `chay_cap_nhat_so`/`lam`, hằng
+   `LOAI_VIEC`/`TOM_TAT`/`DUONG_CU`/
+   `CAU_LOI`, khóa dict/tham số việc
+   `bang`/`lai`/`tom_tat`/`so_theo_doi`/
+   `nhat_ky`, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên.
+   Đợt 128 (26/12/2026):
+   `trung_tam/tiep_nhan_hoan_tac.py` — định
+   danh nội bộ sang tiếng Anh (alias
+   `HISTORY`/`AUDIT_LOG`/`MODELS`/
+   `AUDIT_VIEW`/`INTAKE`, hằng `UNDOABLE`/
+   `AUTOMATIC`/`SKIPPED`/`ROW_LIMIT`/
+   `RECORD_COLUMNS`/`PAGE_COLUMNS`/
+   `TIME_COLUMNS`/`OWN_NAMES`/
+   `CLEANED_MESSAGE`/`OLD_MESSAGE`/
+   `NONE_MESSAGE`/`PAGE_ACTIONS`, hàm nội bộ
+   `_groups`/`_undone`/`_latest`/`_reason`/
+   `_detail`/`_changed`/`_current`/`_value`/
+   `_restore_columns`/`_restore`, tham số/
+   biến `session`/`actor`/`record`/`action`/
+   `group`/`row`/`rows`/`by_turn`/`undone`/
+   `page_labels`/`user_names`/`allowed`/
+   `record_id`/`store`/`turn`/`cover_before`/
+   `cover_changed`…). Tên file, hàm công khai
+   `ten`/`lich_su_ho_so`/`trang_da_bo`/
+   `hoan_tac`, hằng `KHONG_DUOC`/
+   `CAU_DA_CHUYEN` (test gọi trực tiếp), khóa
+   dict/JSON `luot`/`dong`/`hanh_dong`/`ai`/
+   `ho_so_id`…, thuộc tính/kwarg gọi ra
+   ngoài, câu lỗi và hành vi giữ nguyên;
+   selector khớp
+   `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 140 (26/12/2026):
+   `trung_tam/mo_hinh.py` — hai hàm phụ nội
+   bộ duy nhất sang tiếng Anh
+   (`_timestamp_column` thay `_luc`,
+   `_in_constraint(column, values)` thay
+   `_trong(ten, gia_tri)`, biến cục bộ
+   `listed`/`value`/`name`/`sheets`/`entry`);
+   48 dòng chạm, toàn bộ còn lại là khai
+   báo ORM công khai. Tên file, lớp/hàm/hằng
+   công khai (54 lớp, `giong_ca_thu_tu` mà
+   `quan_tri.py` gọi trực tiếp, `NAMING`,
+   các hằng `VAI_*`/`TRANG_THAI_*`…), tên
+   cột/bảng/ràng buộc CSDL, khóa dict/JSON
+   (`ten`/`to` của `thon_cu`), thuộc
+   tính/kwarg gọi ra ngoài và hành vi giữ
+   nguyên; selector khớp
+   `test_*mo_hinh*.py`.
+   Đợt 139 (26/12/2026):
+   `trung_tam/may_tho.py` — định danh nội
+   bộ sang tiếng Anh (alias `STEP_RUNNER`/
+   `DB`/`SYNC`/`HISTORY`/`AUDIT_LOG`/
+   `SCAN_RECORDS`/`MODELS`/`REVIEW`/`BOOKS`/
+   `JOBS`/`AUTH`, `logger`, hằng nội bộ
+   `SOURCE_DIRS`/`DELETE_JOB_FILES_SQL`/
+   `HAS_WORKER_SQL`/`START_WORKER_COMMAND`/
+   `START_WORKER_MESSAGE`/`STEP1_KINDS`/
+   `STEP1_OWNER_FILTERS`/`STEP0_TIMEOUT`/
+   `_STEP0_SLOTS`/`STEP0_LABEL`/
+   `LOG_CHAR_LIMIT`/`LOG_LINE_CHAR_LIMIT`/
+   `UPLOAD_LOCK_KEY`, hàm nội bộ
+   `_device_name`/`_is_active`/
+   `_already_ocred`/`_has_result`/
+   `_candidate_code`/`_flatten`/
+   `_flatten_record`/`_unflatten_record`/
+   `_batch_base`/`_dash_error`/`_has_value`/
+   `_capacity`/`_absolute_path`, biến cục bộ
+   `present`/`result`/`items`/`status`/
+   `total`/`source`/`summary`/`group`/
+   `batch`/`records`/`file_entry`/`key`/
+   `reason`/`needed`/`data`/`worker`/
+   `before`/`value`/`error`/`missing`/
+   `warnings`/`candidate`/`parent`/
+   `source_dir`/`tables`/`table_name`/
+   `by_id`/`existing`/`count`/`chosen`/
+   `body`/`tree`/`village`/`filtered`/
+   `mismatch`/`sessions`/`target`/
+   `command`/`temp`/`started`/`seconds`/
+   `classification`/`other`/`sheets`…).
+   Tên file, hàm/hằng công khai và tham số
+   của chúng (router/test gọi trực tiếp, kể
+   cả `_phang_dong` mà `tho.py` gọi, hằng
+   mã lỗi `CHI_QUAN_TRI_LLM`/
+   `CHUA_CO_MAY_THO`/`DANG_EP_CHAY_LAI`/
+   `GHI_DE_BUOC_1`/`LOAI_BAN_DO`), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra
+   ngoài, câu lỗi và hành vi giữ nguyên;
+   selector khớp `test_*may_tho*.py`.
+   Đợt 138 (26/12/2026):
+   `trung_tam/kho_drive.py` — định danh nội
+   bộ sang tiếng Anh (alias `INDEX`/
+   `HANDOVER`, hằng nội bộ
+   `VAULT_FOLDER_NAME`/
+   `INSTALLED_OPS_SCRIPT`/`DRIVE_SCOPES`/
+   `KEEP_RECENT_SECONDS`/`DEFAULT_CAP_GB`/
+   `KEEP_RATIO`/`_KEEP_SQL`/`_SHA256_RE`, hàm
+   nội bộ `_create_folder`/
+   `_vault_folder_read_only`/
+   `_backup_markers`/`create`/`upload_one`,
+   biến cục bộ `drive`/`folders`/`root`/
+   `children`/`vault_folders`/`unknown`/
+   `should_rename`/`files`/`level1`/`level2`/
+   `entry`/`vault_folder_id`/`on_drive`/
+   `already_there`/`to_upload`/
+   `thread_local`/`file_path`/`total`/
+   `errors`/`uploaded`/`target`/`count`/
+   `deleted_bytes`/`awaiting_pull`/
+   `remaining`/`started_at`/`pending`/
+   `uploaded_count`/`uploaded_bytes`/
+   `deleted_done`/`deleted_over_cap`/
+   `result`/`markers`/`invalid`/`drive_id`/
+   `dead`/`mismatched_ids`/`timestamp`/
+   `new_markers`/`binary_path`/
+   `server_binary`/`exit_code`/`parser`/
+   `subparsers`/`args`/`config`/
+   `connection`/`tree`/`sheet_tree`/
+   `cap_bytes`/`db_errors`…). Tên file,
+   hàm/hằng công khai (`TEN_GOC`/
+   `CON_HE_THONG`/`SO_LUONG`/`CHAM_GIO`,
+   `tao_drive`/`tao_kho`/
+   `LoiThuMucHeThong`/`goc_he_thong`/
+   `thu_muc_kho`/`doi_ten_he_thong`/
+   `tep_tren_dia`/`chua_len`/`dua_len`/
+   `don_bo_dem`/`tep_can_giu`/`don_da_xong`/
+   `dong_bo`/`dau_tren_dia`/`don_dau_chet`/
+   `danh_dau_lai`/`chay_rust`/`main` — test,
+   router, timer gọi trực tiếp, kể cả kwarg
+   `tran_byte`/`giu`/`so_luong`/`thu`/`xoa`/
+   `xac_nhan`/`sao_luu`/`lenh`), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_*kho_drive*.py`.
+   Đợt 137 (26/12/2026):
+   `trung_tam/xoa_ho_so.py` — định danh nội
+   bộ sang tiếng Anh (alias `MODELS`/
+   `INTAKE`/`HISTORY`/`AUDIT_LOG`/
+   `OWNER_FORM`/`SYNC`/`REVIEW`/`TRACKING`/
+   `JOBS`, hằng nội bộ `PERSONAL_COLUMNS`/
+   `TRACKER_CODE_COLUMNS`/
+   `TRACKER_PERSONAL_COLUMNS`/`OWNER_COLUMN`/
+   `HISTORY_TABLES`/`COMMAND_AUDIT_ACTIONS`/
+   `DELETED_NOTE`/`PAIRED_COLUMNS`/
+   `FILE_NAME_COLUMNS`, hàm nội bộ
+   `_coarse_filter`/`_path_matches`/
+   `_remove_code_from_tracker`/
+   `_codes_in_cell`/`_open_form_ids`/
+   `_file_ids`/`_records`/
+   `_trace_conditions`/`_trace_scope`/
+   `_count_trace`/`_detach_files`/
+   `_clear_trace`/`_set_flag`/
+   `_removed_status`/`_emit_form`/
+   `_handover_candidates`, biến cục bộ
+   `key_fn`/`segment`/`path`/`values`/
+   `paired`/`remaining`/`cell`/`body`/
+   `ocr_sessions`/`intake_records`/
+   `ocr_record_ids`/`review_ids`/`scan_ids`/
+   `tree_ids`/`forms`/`open_forms`/
+   `tracker_ids`/`shared_tracker_ids`/
+   `done_ids`/`codes`/`params`/`matched`/
+   `intake_ids`/`detached_pages`/`moment`/
+   `file_row`/`savepoint`/`file_id`/
+   `deleted`/`images`/`open_form`/`parcels`/
+   `names`/`turns`/`trace`/
+   `history_conditions`/`audit_conditions`/
+   `history_ids`/`audit_ids`/`scope`/`table`/
+   `conditions`/`flag`/`counts`/`overdue`/
+   `cutoff`/`query`/`candidates`/`skipped`/
+   `summary`…). Tên file, hàm/hằng công khai
+   (`_khoa`/`ma_hop_le`/`tim`/`khoa_ocr`/
+   `viec_ocr_mo`/`dau_vet`/`dem`/`xoa_dia`/
+   `xoa_theo_yeu_cau`/`ma_ban_giao_qua_han`/
+   `xem_anh_ban_giao`/`xoa_anh_ban_giao`/
+   `GIO_VN`/`THANG_BAN_GIAO`/`CAU_DRIVE` —
+   router gọi trực tiếp), khóa dict/JSON,
+   thuộc tính/kwarg gọi ra ngoài, câu lỗi và
+   hành vi giữ nguyên; selector khớp
+   `test_*xoa_ho_so*.py`.
+   Đợt 136 (26/12/2026):
+   `trung_tam/quan_tri.py` — định danh nội
+   bộ sang tiếng Anh (alias `MODELS`/
+   `SYNC`/`HISTORY`/`AUDIT_LOG`/`REVIEW`/
+   `RECORDS`/`BOOKS`/`TRACKING`, hằng nội bộ
+   `USER_COLUMNS`/`LOCALITY_COLUMNS`/
+   `VILLAGE_COLUMNS`/`DECLARATION_KEYS`, hàm
+   nội bộ `_user_by_email`/`_write_record`/
+   `_locality_in_db`, biến cục bộ `user`/
+   `before`/`locality`/`grant`/`key`/
+   `remaining`/`query`/`device`/`paths`/
+   `province`/`commune`/`commune_code`/
+   `sheets`/`old_villages`/`villages`/
+   `config_data`/`existing`/`action`/
+   `result`/`entry`/`differences`/`old`/
+   `new`/`current`/`sent`/`by_name`/`common`/
+   `folder`/`tables`/`done_list`/
+   `file_path`/`rows`/`by_tab`/`missing`/
+   `tracker_io`/`parser`/`subparsers`/
+   `args`…). Tên file, hàm/hằng công khai
+   (`them_nguoi`/`dat_quyen`/`khoa_nguoi`/
+   `ds_thiet_bi`/`thu_hoi_thiet_bi`/
+   `doc_dia_ban_may`/`nhap_dia_ban`/
+   `ap_dia_ban`/`nguoi_sua_khai_bao`/
+   `khac_khai_bao`/`nhap_ra_soat`/
+   `nhap_ho_so`/`nhap_da_lam`/
+   `nhap_ban_giao`/`nhap_so_theo_doi`/
+   `main`/`GOC_DU_AN` — router/test/day_len
+   gọi trực tiếp, kể cả kwarg `vai`/
+   `ca_da_thu_hoi`/`xoa_thua`/`ghi_de`/
+   `thu_muc_kho`), khóa dict/JSON, thuộc
+   tính/kwarg gọi ra ngoài, câu lỗi và hành
+   vi giữ nguyên; selector khớp
+   `test_*quan_tri*.py`.
+   Đợt 135 (26/12/2026):
+   `trung_tam/muc_luc_drive.py` — định danh
+   nội bộ sang tiếng Anh (alias
+   `LEDGER`/`CLASSIFICATION_SHEET`/
+   `REPORT_DRIVE`/`TRACKING_SHEET`, hàm nội
+   bộ `_segment_name`/
+   `_classification_sessions`/
+   `_locality_file_place`/`segment_hash`/
+   `folder_segment_hash`/`_parent`/
+   `_find_root`/`_folder_meta`/
+   `_list_sheets`/`_match_folders`, biến cục
+   bộ `tree`/`path`/`connection`/`villages`/
+   `cache`/`seen`/`record_of`/`code_names`/
+   `locality`/`session`/`village`/`folders`/
+   `shortcuts`/`assigned`/`used`/`votes`/
+   `actual_parent`/`thread_local`/
+   `count_lock`/`folder_ids`/`remaining`/
+   `keep`/`drop`/`result`…). Tên file, hàm/
+   hằng công khai (`cay_mong_muon`/
+   `sheet_mong_muon`/`thu_muc_bang`/
+   `dong_bo_muc_luc`/`_them` — nơi khác/test
+   gọi trực tiếp, kể cả kwarg `so_luong`/
+   `thu`), khóa dict/JSON/thuộc tính Drive
+   (`khuc`/`khoa`/`banin_muc_luc`…), thuộc
+   tính/kwarg gọi ra ngoài, câu lỗi và hành
+   vi giữ nguyên; selector khớp
+   `test_*muc_luc_drive*.py`.
+   Đợt 134 (26/12/2026):
+   `trung_tam/xac_thuc.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/`HISTORY`/
+   `AUDIT_LOG`/`SECURITY`, hàm nội bộ
+   `_route_key`/`_valid_conditions`/
+   `_old_still_valid`/`_rotate`/
+   `_current_user`, biến cục bộ `claims`/
+   `minimum`/`value`/`version`/`user`/
+   `device`/`token`/`installer`/`phone`/
+   `lifetime`/`session_row`/`scheme`/`cookie`/
+   `Session`/`new_token`/`result`/`row`/
+   `digest`/`new_headers`/`role`/`digests`/
+   `from_cookie`). Tên file, lớp/hàm/hằng
+   công khai (kể cả bảng tuyến/hạn phiên cửa
+   Rust chép cùng), khóa dict/JSON, thuộc
+   tính/kwarg gọi ra ngoài, câu lỗi và hành
+   vi giữ nguyên; selector khớp
+   `test_*xac_thuc*.py`.
+   Đợt 133 (26/12/2026):
+   `trung_tam/theo_doi.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/`REVIEW`,
+   hằng nội bộ `KEY_BATCH`/`WRITE_LOCK_KEY`,
+   hàm nội bộ `_row_values`/`_compare_with_db`/
+   `_read_sorted`/`_apply_tab`, biến cục bộ
+   `tracker`). Tên file, hàm/hằng công khai
+   (`loi`/`cot_gia_tri`/`dong_tu_ban_ghi`/
+   `ra_dong`/`nhap_so`/`COT_GHI`/`cac_tab`/
+   `doc`/`kiem_thay_doi`/`gia_tri_sau`/
+   `ho_so_dia_ban`/`ho_so_theo_c`/`tim_ho_so`/
+   `gan_mo`/`tep_ho_so`/`dung_file`/
+   `khoa_ghi_so`/`ap_tu_file`/`doc_so`/`ap_so`
+   — router/test gọi trực tiếp), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_*theo_doi*.py`.
+   Đợt 132 (26/12/2026):
+   `trung_tam/buoc_1.py` — định danh nội bộ
+   còn lại sang tiếng Anh (alias
+   `STEP_RUNNER`/`HISTORY`/`CannotRun`/
+   `MissingFile`/`hash_file`/`ApiError`/
+   `RUST_COMMAND`, hàm nội bộ
+   `build_temp_area`/`collect_result_files`).
+   Tên file, hàm/hằng công khai
+   `LOAI_VIEC`/`lam`/`chay_buoc_1`/
+   `RUNNING_MESSAGE` (lam_viec/test gọi trực
+   tiếp), khóa dict/JSON của kế hoạch
+   (`tep`/`duong`/`thu_muc_dia_ban`/`day`/
+   `bo_qua`/`truoc`…), thuộc tính/kwarg gọi
+   ra ngoài (`GOC_DU_AN`/`cau_loi`/`dat_viec`/
+   `thong_bao`/`ket_qua`…), câu lỗi và hành
+   vi giữ nguyên; selector khớp
+   `test_*buoc_1*.py`.
+   Đợt 131 (26/12/2026):
+   `trung_tam/bao_mat.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/
+   `PoolTimeout`/`logger`, hằng nội bộ
+   `RATE_LIMITED_ROUTES`/`COUNT_SLOTS`/
+   `COUNT_WAIT_SECONDS`/`COUNT_LOCK_TIMEOUT`/
+   `CLEANUP_INTERVAL_SECONDS`/`_DB_NOW`/
+   `_COOKIE_ATTRS`/`COOKIE_CLEAR`/
+   `LOGOUT_ROUTE`, hàm nội bộ `_count_error`/
+   `_send_json`/`_too_large`/`_count_once`/
+   `_count`, thuộc tính `_blocked`/
+   `_large_bodies`/`_cleaned_at`/`_count_gate`,
+   tham số/biến `value`/`seconds`/`origin`/
+   `sep`/`rest`/`last`/`session`/`key`/`row`/
+   `cutoff`/`attempts`/`wait`/`table`/`path`/
+   `has_cookie`/`limit`/`clear_cookie`/
+   `length`/`held`/`claim_slot`/`read_bytes`/
+   `too_big`/`sent`/`no_slot`/`new_session`/
+   `message`/`kind`/`payload`…). Tên file,
+   lớp/hàm công khai `LopBaoMat`/`ip_that`/
+   `thu`/`don`/`cung_nguon`/`cookie_phien`/
+   `cookie_cua`, phương thức `_con_chan`/
+   `_nho_chan` (test gọi trực tiếp), hằng
+   công khai `TIN_PROXY`/`TRAN_THAN`/
+   `TRAN_KHONG_DANG_NHAP`/`SO_THAN_LON`/
+   `SO_LAN`/`CUA_SO_GIAY`/`TRAN_NHO_CHAN`
+   (test monkeypatch)/`SCRIPT_XEM_TRUOC`/
+   `CSP_WEB`/`CSP_IMAGE`/`PERMISSIONS_WEB`/
+   `COOP`/`CORP`/`KHOA_PHIEN_MOI`/
+   `HEADER_PHIEN_MOI`/`HEADER_PHIEN_CU`/
+   `TEN_COOKIE`, tham số kwarg `so_lan`/
+   `cua_so`, thuộc tính/kwarg cột CSDL
+   (`tuyen`/`ip`/`lan`/`luc`), khóa dict/JSON,
+   header và hành vi giữ nguyên; selector khớp
+   `test_*bao_mat*.py`.
+   Đợt 130 (26/12/2026):
+   `trung_tam/nhat_ky_xem.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/`REVIEW`, hàm
+   nội bộ `_review_columns`/`_flatten`/
+   `_summary`/`_history_by_turn`/`_excel_rows`/
+   `_cell`, biến `conditions`/`matching_turns`/
+   `users`/`devices`/`localities`/`order`/
+   `total`/`by_turn`/`emitted`/`cell_count`/
+   `record_id`/`own_key`/`cell_action`/
+   `action_name`/`has_cell`/`workbook`/`sheet`/
+   `label`…). Tên file, hàm công khai
+   `ten_o`/`chu`/`cac_o`/`ma_co_ten`/
+   `dieu_kien`/`dong`/`chi_tiet`/`xuat_excel`,
+   hằng `GIO_VN`/`TRAN_*`/`TRANG_TOI_DA`/
+   `TEN_*`/`BANG_CUA`/`COT_EXCEL`, lớp
+   `QuaNhieu` (router/test gọi trực tiếp), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài, câu
+   lỗi và hành vi giữ nguyên.
+   Đợt 129 (26/12/2026):
+   `trung_tam/goi_zip.py` — định danh nội bộ
+   sang tiếng Anh (alias
+   `content_disposition`, hằng `CHUNK_SIZE`/
+   `READ_WHOLE_LIMIT`/`VERSION`, lớp nội bộ
+   `_Entry`/`_PackageStream`, hàm nội bộ
+   `_dos_datetime`/`_read_whole`/
+   `_local_header`/`_central_directory`/
+   `_body`/`_chunks`, trường
+   `name`/`name_bytes`/`size`/`data`/
+   `offset`/`zip64_offset`/
+   `version_needed`/`flags`/`local_extra`/
+   `central_extra`, tham số/biến
+   `moment`/`source`/`entry`/`index`/
+   `offset`/`count`/`central_offset`/
+   `central_size`/`seed`/`content`/
+   `headers`/`package`/`byte_range`/
+   `stream`…). Tên file, lớp/hàm công khai
+   `GoiZip`/`TepThieu`/`chon_khoang`/
+   `tra_loi`, thuộc tính `co`/`etag`/`luc`/
+   `so_tep`/`_phan` (test gọi trực tiếp),
+   phương thức `phat`/`ra_json`/`tu_json`,
+   tham số `muc`/`luc`/`kho`/`ten`/
+   `tai_tiep`, khóa JSON `luc`/`muc`, thuộc
+   tính/kwarg gọi ra ngoài
+   (`crc32_da_luu`/`mo`), header và hành vi
+   giữ nguyên; selector khớp
+   `test_*goi_zip*.py`.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước

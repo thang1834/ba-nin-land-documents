@@ -7,6 +7,7 @@
 import { LoiApi } from '../../api/client'
 import { CHI_TRONG_APP } from '../../api/web'
 import { MAT_KET_NOI, trungTam } from '../../api/trung-tam'
+import { chu } from '../../ngon-ngu'
 import type { Goi, PhienDon } from './don'
 
 export type LoaiAnh = 'truoc' | 'sau' | 'chu_ky'
@@ -48,7 +49,7 @@ export const MOI_NGUOI = 'moi_nguoi'
 export interface NguoiLam { id: number; ten: string; so: number }
 /** Mục của ô Người làm: Mọi người rồi từng người kèm số đơn của ngày. */
 export function luaChonNguoiLam(ds: readonly NguoiLam[] | undefined): { label: string; value: string }[] {
-  return [{ label: 'Mọi người', value: MOI_NGUOI }, ...(ds ?? []).map(n => ({ label: `${n.ten} (${n.so})`, value: String(n.id) }))]
+  return [{ label: chu('ndt.moi_nguoi'), value: MOI_NGUOI }, ...(ds ?? []).map(n => ({ label: `${n.ten} (${n.so})`, value: String(n.id) }))]
 }
 /** Tham số `nguoi` của các tuyến đơn (danh sách, tìm, in, chuyển): id người đang lọc; xem mọi người → undefined (không gửi). */
 export const thamNguoiLam = (chon: string): string | undefined => (chon === MOI_NGUOI ? undefined : chon)
@@ -59,8 +60,7 @@ export function duongInNgay(diaBan: number, ngay: string, chon: string): string 
 }
 /** Câu rê chuột của nút In cả ngày: biết đang in đơn của ai. */
 export function cauInNgay(xemTatCa: boolean, tenNguoi: string): string {
-  const duoi = 'một PDF in hai mặt: đơn rồi CCCD từng đơn'
-  return xemTatCa ? `In cả ngày — đơn của ${tenNguoi || 'mọi người'}, ${duoi}` : `In cả ngày — ${duoi}`
+  return xemTatCa ? chu('ndt.in_ngay_cau', { ten: tenNguoi || chu('ndt.moi_nguoi').toLowerCase() }) : chu('ndt.in_ngay_cau2')
 }
 
 /** Đơn này nạp được vào form để sửa không (bản web, 17/11/2026): còn `da_luu` (chưa chuyển vào OCR, chưa hủy). Đơn điện thoại gửi
@@ -70,9 +70,9 @@ export const suaDuocDon = (d: Pick<DonTt, 'trang_thai' | 'nguon'>, web: boolean)
 /** Dòng cuối của câu rê chuột trên một đơn: bấm thì được gì. */
 export function cauBamDon(d: Pick<DonTt, 'trang_thai' | 'nguon' | 'tep'>, web: boolean): string {
   if (suaDuocDon(d, web)) {
-    return (d.nguon === 'dien_thoai' ? 'Đơn điện thoại gửi. ' : '') + 'Bấm để nạp vào form và sửa; chuột phải: xem PDF đơn, CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn'
+    return (d.nguon === 'dien_thoai' ? chu('ndt.don_dt_gui') : '') + chu('ndt.bam_sua')
   }
-  return (d.tep.don ? 'Bấm để xem PDF đơn; chuột phải: CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn' : 'Chưa có PDF đơn')
+  return (d.tep.don ? chu('ndt.bam_xem') : chu('ndt.chua_pdf'))
 }
 /** Đơn đã lưu trên máy chủ đang sửa (bản web, 17/11/2026): lưu lại đúng đơn đó — ma_khach của nó, phien_ban đã đọc lúc nạp. */
 export interface DonSuaTt { ma_khach?: string; phien_ban?: number }
@@ -268,12 +268,11 @@ export async function luuVaoHoSoTt(diaBan: number, than: { mau: string; du_lieu:
 /** Câu của hộp Lưu lên máy chủ khi mã đang nhập đã có đơn lưu (như dòng "Hồ sơ … đã lưu ở thôn …" của hộp Lưu vào hồ sơ trên máy).
  *  boSung: đơn đó thiếu CCCD, còn sửa được và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD. */
 export function cauDaCo(ma: string, dc: DaCoTt, boSung: boolean): string {
-  if (dc.phien_ocr?.length) return `Mã ${ma} đã OCR ở phiên ${dc.phien_ocr.join(', ')} — Lưu sẽ bị từ chối (hồ sơ chụp trùng hoặc đọc sai mã).`
-  const dau = `Đơn ${ma} đã lưu ở thôn ${dc.thon} ngày ${dc.ngay}${dc.ho_ten ? ` (${dc.ho_ten})` : ''}`
+  if (dc.phien_ocr?.length) return chu('nd.da_co_ocr', { ma, phien: dc.phien_ocr.join(', ') })
+  const dau = chu('nd.da_co_dau', { ma, thon: dc.thon, ngay: dc.ngay, ho_ten: dc.ho_ten ? chu('nd.da_co_ho_ten', { ho_ten: dc.ho_ten }) : '' })
   if (dc.trang_thai !== 'da_luu') {
-    return `${dau}, đã vào OCR — Lưu sẽ bị từ chối; muốn sửa${dc.co_gt ? '' : ' hay thêm CCCD'} thì bấm đơn đó ở cột Theo ngày rồi Lưu thay đổi.`
+    return dau + chu('nd.da_co_vao_ocr', { cccd: dc.co_gt ? '' : chu('nd.da_co_hay_cccd') })
   }
-  if (dc.co_gt) return `${dau}, đủ CCCD — Lưu sẽ bị từ chối, không đè; muốn sửa thì bấm đơn đó ở cột Theo ngày.`
-  return boSung ? `${dau} nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm trang CCCD.`
-    : `${dau} nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.`
+  if (dc.co_gt) return dau + chu('nd.da_co_du')
+  return dau + chu(boSung ? 'nd.da_co_bo_sung_tt' : 'nd.da_co_nap_tt')
 }

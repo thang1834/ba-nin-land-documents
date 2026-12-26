@@ -43,7 +43,9 @@ def main(path):
     files = sorted({f for p in r["pytest"] for f in glob.glob(p, recursive=True)})
     if files:
         rc |= chay([sys.executable, "-X", "utf8", "-m", "pytest", *files,
-                    "-q", "-p", "no:cacheprovider", "-n", "4", "--dist", "loadgroup"])
+                    # -n 2 (20/12/2026 #1185): windows-latest kho public 4 vCPU, mỗi tiến trình bật tới
+                    # 4 máy chủ thử + cửa Rust — -n 4 quá tải CPU, đỏ lẻ WinError 10054 (Kiểm tổng #737/#738)
+                    "-q", "-p", "no:cacheprovider", "-n", "2", "--dist", "loadgroup"])
     elif r["pytest"]:
         print("Không khớp file test nào cho:", r["pytest"])
     if r["vitest"]:
