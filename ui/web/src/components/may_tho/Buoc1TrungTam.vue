@@ -28,6 +28,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chuThonNho } from '../chung/cap-don-vi'
@@ -49,7 +50,7 @@ const props = defineProps<{ diaBanId: number }>()
 
 const DIA_BAN = '(danh sách đã làm của địa bàn)'
 const LOC_CHU = [{ value: 'tat_ca', label: 'Tất cả' }, { value: 'co_chu', label: 'Đã có chủ' }, { value: 'can_quy_chu', label: 'Cần quy chủ' }]
-const CHE_DO = Object.entries(NHAN_KIEU_BUOC_1).map(([value, label]) => ({ value, label }))
+const CHE_DO = computed(() => Object.entries(NHAN_KIEU_BUOC_1).map(([value, khoa]) => ({ value, label: chu(khoa) })))
 // chữ thôn theo cấp địa bàn ('thôn' / 'TDP', 27/11/2026); tên chế độ Tách theo thôn giữ nguyên
 const tn = computed(() => chuThonNho(capXaDangChon()))
 const HELP_CHE_DO = computed(() => `Phân loại: từ Excel. Tách: không đọc lại Excel, chia danh sách đã có mỗi ${tn.value} (hoặc thôn cũ) một file.`)
@@ -459,8 +460,8 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
       </BangDuLieu>
     </section>
 
-    <ViecMayTho :dia-ban-id="diaBanId" :loai="['buoc_1', 'buoc_2']" :lan-nap="lanNap" tieu-de="Bước 1 và Bước 2 đã chạy trên máy chủ"
-                trong="Chưa chạy Bước 1 nào trên máy chủ." @xong="sauViec" @ds="docViec" />
+    <ViecMayTho :dia-ban-id="diaBanId" :loai="['buoc_1', 'buoc_2']" :lan-nap="lanNap" :tieu-de="chu('vmt.buoc12_tieu_de')"
+                :trong="chu('vmt.buoc12_trong')" @xong="sauViec" @ds="docViec" />
 
     <!-- log: nhật ký lần chạy Bước 1 gần nhất -->
     <UCollapsible v-model:open="moLog">
