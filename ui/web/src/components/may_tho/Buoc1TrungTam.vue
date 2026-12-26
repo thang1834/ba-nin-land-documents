@@ -368,7 +368,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-sm font-medium">{{ chu('b1tt.file_dau_vao') }}</p>
           <UButton :label="NUT_TAI_LEN" :icon="bieuTuong('tai_len')" color="neutral" variant="outline" size="sm"
-                   :trailing-icon="bieuTuong('mo_rong')" :ui="{ trailingIcon: moTaiLen ? 'rotate-180' : '' }"
+                   :trailing-icon="bieuTuong('mo_rong')" :ui="{ trailingIcon: moTaiLen ? 'rotate-[var(--gtdd-xoay-180)]' : '' }"
                    @click="moTaiLen = !moTaiLen" />
         </div>
         <UFileUpload v-if="moTaiLen" v-model="tepChon" multiple accept=".xlsx,.xlsm,.xls" :preview="false" :label="chu('b1tt.keo_tha')"

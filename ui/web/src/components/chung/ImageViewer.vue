@@ -33,7 +33,7 @@ const props = withDefaults(defineProps<{ trang: TrangAnh[]; idDong: string; khoa
 const emit = defineEmits<{ trang: [number]; xoay: [] }>()
 
 const TEN = computed<Record<string, string>>(() => ({ gcn: 'GCN', gt: chu('anh.gt_the') }))
-const GOI_Y = { portal: false, ui: { content: 'z-10' } } as const        // UTooltip của thanh công cụ (vẽ trong khung — xem template)
+const GOI_Y = { portal: false, ui: { content: 'z-[var(--gtdd-tang-goi-y-anh)]' } } as const        // UTooltip của thanh công cụ (vẽ trong khung — xem template)
 const goc = ref<HTMLDivElement | null>(null)
 const san = ref<HTMLDivElement | null>(null)
 const vanBan = ref<HTMLElement | null>(null)
@@ -340,7 +340,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
   <div ref="goc" class="gtdd-anh" :class="{ 'gtdd-anh--mo-rong': moRong }" tabindex="0" @keydown="phim">
     <div class="gtdd-anh__thanh">
       <!-- 28/11/2026: nút UButton + gợi ý UTooltip (kèm phím UKbd) thay <button title>; gợi ý vẽ trong khung (:portal="false") để vẫn
-           hiện khi khung đang toàn màn hình (requestFullscreen chỉ hiện phần tử con của khung), z-10 để nằm trên vùng ảnh -->
+           hiện khi khung đang toàn màn hình (requestFullscreen chỉ hiện phần tử con của khung), lớp token để nằm trên vùng ảnh -->
       <span class="flex gap-0.5">
         <UTooltip v-for="x in loai" :key="x.k" :text="chu('anh.xem_loai', { loai: TEN[x.k] ?? x.k })" v-bind="GOI_Y">
           <UButton class="loai" :class="{ on: trangHien?.kind === x.k }" size="xs" color="neutral" variant="solid"

@@ -402,7 +402,7 @@ const ghiHop = useHanhDong(async () => {
         <template v-if="!caXa && bg && bg.ho_so.length">
           <div class="flex items-center justify-between gap-2">
             <p class="text-sm font-medium">{{ chu('rsbc.ho_so_cua_bang') }}</p>
-            <UButton :label="moHoSo ? chu('rsbc.an_danh_sach') : chu('rsbc.xem_ho_so', { so: nghin(bg.ho_so.length) })" :icon="bieuTuong('mo_rong')" :ui="{ leadingIcon: moHoSo ? 'rotate-180' : '' }"
+            <UButton :label="moHoSo ? chu('rsbc.an_danh_sach') : chu('rsbc.xem_ho_so', { so: nghin(bg.ho_so.length) })" :icon="bieuTuong('mo_rong')" :ui="{ leadingIcon: moHoSo ? 'rotate-[var(--gtdd-xoay-180)]' : '' }"
                      color="neutral" variant="ghost" size="xs" @click="moHoSo = !moHoSo" />
           </div>
           <BangDuLieu v-if="moHoSo" :cot="COT_HS" :dong="bg.ho_so" khoa-dong="ma" :nhan-dong="h => h.ma" :cao="360"
