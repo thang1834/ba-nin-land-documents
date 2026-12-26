@@ -1486,6 +1486,50 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 146 (26/12/2026):
+   `scripts/may_chu/cccd.py`, hằng/hàm nội bộ
+   sang tiếng Anh (`EDGE_TRIM_PX`/
+   `ID_NUMBER_RE`/`NAME_LABEL_RE`/
+   `CONFIDENT_SCORE`/`BACKGROUND_THRESHOLDS`/
+   `MIN_SCORE`/`RATIO_FIX_RANGE`/
+   `CORNER_RADIUS_RATIO`/`FIND_PX`/`SNAP_PX`/
+   `COLOR_PX`/`RATIO_TOLERANCE`/
+   `WHITE_BALANCE_STRENGTH`/
+   `SHARPNESS_THRESHOLD`/`GLARE_THRESHOLD`/
+   `SMALL_CARD_PX`/`DARK_THRESHOLD`/
+   `MRZ_ID_RE`/`MRZ_DATE_RE`/
+   `BIRTH_DATE_LABEL_RE`, hàm `_quad`/
+   `_contour_score`/`_best_contour`/
+   `_otsu_mask`/`_grabcut_mask`/
+   `_card_corners`/`_detail_inside`/
+   `_mrz_inside`/`_segment_angle`/`_covers`/
+   `_color_map`/`_color_edge`/
+   `_confirm_edges`/`_line_frame`/
+   `_snap_to_segments`/`_mrz_line`/
+   `_qr_position`/`_upside_down`/
+   `_percentile`/`_paper_background`/
+   `_decode_qr`/`_qr_variants`/`_is_name`/
+   `_number_in`/`_fix_surname`/
+   `_compact_name`/`_mrz_birth_date`/
+   `_birth_date_in_text`/`_ocr_lines`…).
+   Tên file, hàm/hằng công khai
+   (`tim_the`/`xoay_the`/`lam_ro_the`/
+   `danh_gia`/`quet_the`/`cat_the`/
+   `the_cat_san`/`la_the_cat_san`/
+   `tach_qr`/`doc_qr`/`tach_mrz`/
+   `tach_chu`/`doc_chu`/`doc_mrz`/
+   `doc_cccd`/`chuan_chu_ky`/`ChuaKy`,
+   `THE_PX`/`TY_LE_THE`) và nội bộ nơi
+   khác/test gọi trực tiếp (`_cv`/`_giai`/
+   `_kc_nen`/`_mat_na_canh`/
+   `_mat_na_nguong`/`_xep_vong`/
+   `_ty_le_that`/`_gom_duong`/`_giao`/
+   `_doan_thang`/`_bu_ti_le`/`_can_trang`/
+   `_bo_goc`/`_xoay_dung`), tham số kwarg,
+   khóa dict/JSON, thuộc tính/kwarg gọi ra
+   ngoài, câu lỗi và hành vi giữ nguyên;
+   selector khớp `test_cccd_don.py` +
+   `test_anh_rust.py`.
    Đợt 145 (26/12/2026):
    `scripts/may_chu/kho_tam.py`, định danh nội
    bộ sang tiếng Anh (hằng `REMOVED_DIR`/
