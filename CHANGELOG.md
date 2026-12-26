@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 57 (#1046, 27/12/2026): helper Quản trị trung tâm (việc
+  Thêm/Sửa/Xóa ở chi tiết nhật ký, câu đã thu hồi máy) và lỗi tải
+  sẵn bản đồ khi bản lưu bị dọn sang 5 khóa vi/en mới; dọn hằng
+  chết `NHAN_*` (cap-don-vi) và `HAU_TO_NHAP` (ra-soat) không còn
+  nơi dùng. Tiếng Việt nguyên văn, tên bảng/máy và giá trị gửi
+  máy chủ giữ nguyên.
+
 - Token đợt 51 (#1049, 27/12/2026): thang bóng Tailwind còn lại
   `shadow-2xs/xs/sm/lg/xl/2xl/inner`, `animate-pulse` và
   `blur-xs/sm` (`backdrop-blur-xs/sm`) ánh xạ `@theme` sang token

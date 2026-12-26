@@ -1,15 +1,11 @@
 // Chữ đứng trước ba ô chọn của ô "Địa bàn làm việc" đầu trang (ChonDiaBan; 11/11/2026, người dùng: "làm lại UI UX chỗ này cho hợp lí hơn — ví
 // dụ Bắc Ninh giờ là thành phố rồi"): cấp đơn vị THẬT của địa bàn đang chọn do máy chủ trả (cap_tinh 'Thành phố' / 'Tỉnh', cap_xa 'Xã' /
 // 'Phường' / 'Đặc khu' — config.cap_tinh, cap_xa đọc DIA_CHI_2_CAP); '' = máy chủ chưa biết → chữ chung. Tên truy cập (aria-label) của
-// ô luôn là tên chung NHAN_* — các câu hướng dẫn ở trang khác gọi "ô Phường / xã", "ô Thôn / TDP".
+// ô luôn là tên chung chung.nhan_* — các câu hướng dẫn ở trang khác gọi "ô Phường / xã", "ô Thôn / TDP".
 // 21/12/2026 (#1046): chữ hiển thị qua khóa cap.* của ngon-ngu.ts (vi nguyên văn, en dịch đủ) nên mọi trang dùng chung file này
-// (Tiến độ, Sổ theo dõi, Quản trị, máy thợ…) tự đổi theo ngôn ngữ; cấp lạ máy chủ trả giữ nguyên chữ máy chủ, NHAN_* giữ tiếng
-// Việt làm tên truy cập ổn định.
+// (Tiến độ, Sổ theo dõi, Quản trị, máy thợ…) tự đổi theo ngôn ngữ; cấp lạ máy chủ trả giữ nguyên chữ máy chủ. Tên truy cập
+// chung của ba ô ở khóa chung.nhan_* (ChonDiaBanWeb); hằng NHAN_* cũ đã bỏ 27/12/2026 vì không còn nơi dùng.
 import { chu, ngonNgu, type KhoaChu } from '../../ngon-ngu'
-
-export const NHAN_TINH = 'Tỉnh / thành phố'
-export const NHAN_XA = 'Phường / xã'
-export const NHAN_THON = 'Thôn / TDP'
 
 const KHOA_CAP: Record<string, KhoaChu> = {
   'Tỉnh': 'cap.tinh', 'Thành phố': 'cap.thanh_pho',
