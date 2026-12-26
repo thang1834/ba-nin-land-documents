@@ -1486,6 +1486,66 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 145 (26/12/2026):
+   `scripts/may_chu/kho_tam.py`, định danh nội
+   bộ sang tiếng Anh (hằng `REMOVED_DIR`/
+   `RECALLED_DIR`/`REOPEN_FILE`, khóa
+   `_ROOT_LOCKS`/`_ROOT_LOCKS_GUARD`/
+   `_lock_for`, alias `IMAGE`/`CROP`, hàm nội
+   bộ `_save` thay `_luu`, `_cover`,
+   `_update_cover`, `_read_reopened`/
+   `_write_reopened`, `_check_rev`,
+   `_move_to_removed`, `_renumber`,
+   `_reorder`, `_editable_record`,
+   `_require_certificate_page`,
+   `_mark_same_day_duplicate`, `_unknown_code`,
+   hằng lớp `PAGE_ACTIONS`, tham số/biến cục
+   bộ `path`/`data`/`temp`/`attempt`/`root`/
+   `key`/`text`/`error`/`day_dir`/`records`/
+   `folder`/`candidate`/`entry`/`page`/
+   `old_cover`/`from_ui`/`record_id`/`flag`/
+   `record`/`device_code`/`record_dir`/`char`/
+   `original`/`crop`/`warning`/`old_page`/
+   `position`/`file_name`/`thumb_temp`/
+   `already_done`/`kind`/`pages`/`changed`/
+   `thumb`/`new_positions`/`same_kind`/
+   `other_kind`/`index`/`other_index`/`target`/
+   `has_gt`/`source`/`source_dir`/
+   `source_page`/`destination`/`op_id`/
+   `clean_code`/`code_key`/
+   `found_duplicate`/`other`/`old_code`/`day`/
+   `existing`/`number`/`old_village`/
+   `certificate_count`/`id_page_count`/`part`/
+   `active`/`summary`/`status`/`device_name`/
+   `event`/`status_key`…). Tên file, lớp/hàm/
+   hằng công khai (`KhoTam`/`KhongCo`/`RevCu`/
+   `SaiTrangThai`, `TEP_HO_SO`/
+   `THU_MUC_THU_NHO`/`THU_MUC_CHUYEN`/
+   `DANG_CHUP`/`CHO_CHUYEN`/`DA_CHUYEN`/
+   `TRUNG`/`LOI_CHUYEN`/`HUY`/`TRANG_THAI`/
+   `CHO`/`TEN_TRANG_THAI`/`LOAI`/`CHUA_RO`/
+   `LOI_MA`, `_gio`/`_ghi_json` — nơi khác/test
+   gọi trực tiếp), phương thức công khai,
+   thuộc tính `goc`/`_khoa`, tham số kwarg
+   (`ho_so_id`/`trang_id`/`ngay`/`ho_so`/
+   `trang`/`thon`/`thiet_bi`/`dia_ban`/`luc`/
+   `loai`/`rong`/`cao`/`op`/`thay`/
+   `giao_dien`/`viec`/`rev`/`goc`/`nguon_id`/
+   `ma`/`can_kiem`/`ung_vien`/`diem`/`ly_do`/
+   `bia_rev`/`boi`/`chi_tiet`/`su_kien`/
+   `trang_thai`/`chuyen`/`ds`…), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài
+   (`config.ten_don_vi`/`khoa_ma_ho_so`,
+   `ingest.ma_tu_thu_muc`, `IMAGE.cham_anh`/
+   `thu_nho`, `CROP.cat_trang`/`ten_goc`,
+   `nan.kiem_goc`, `don_vung_cho.tra_anh`),
+   câu lỗi và hành vi giữ nguyên; comment ở
+   `trung_tam/tiep_nhan.py` cập nhật tên hàm
+   nội bộ mới; selector khớp
+   `test_may_chu_kho_tam.py` +
+   `test_may_chu_kiem_sua_don.py` +
+   `test_may_chu_cat_giay.py` +
+   `test_ra_soat_11_11.py`.
    Đợt 144 (26/12/2026): gom hai mô-đun
    `scripts/may_chu/goi_y_ma.py` +
    `cat_giay.py`, định danh nội bộ sang tiếng

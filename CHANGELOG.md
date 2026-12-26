@@ -30,6 +30,23 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   nguyên văn, nhãn việc máy chủ và tên địa
   bàn giữ nguyên.
 
+- Tên tiếng Anh đợt 145 (#1045, 26/12/2026): mô-đun
+  `scripts/may_chu/kho_tam.py` — định danh nội bộ sang tiếng Anh
+  (hằng `REMOVED_DIR`/`RECALLED_DIR`/`REOPEN_FILE`, khóa
+  `_ROOT_LOCKS`/`_ROOT_LOCKS_GUARD`/`_lock_for`, alias
+  `IMAGE`/`CROP`, hàm nội bộ `_save`/`_cover`/`_update_cover`/
+  `_read_reopened`/`_write_reopened`/`_check_rev`/
+  `_move_to_removed`/`_renumber`/`_reorder`/`_editable_record`/
+  `_require_certificate_page`/`_mark_same_day_duplicate`/
+  `_unknown_code`, hằng lớp `PAGE_ACTIONS`, biến cục bộ
+  `path`/`data`/`temp`/`records`/`page`/`old_cover`/`record_id`/
+  `record_dir`/`original`/`crop`/`warning`/`position`/
+  `file_name`/`pages`/`changed`/`new_positions`/`same_kind`/
+  `target`/`source`/`destination`/`clean_code`/`code_key`/
+  `summary`/`status`…); tên file, lớp/hàm/hằng công khai,
+  `_gio`/`_ghi_json`, thuộc tính `goc`/`_khoa`, tham số kwarg,
+  khóa dict/JSON, câu lỗi và hành vi giữ nguyên. Comment ở
+  `trung_tam/tiep_nhan.py` cập nhật tên hàm nội bộ mới.
 - i18n đợt 50 (#1046, 26/12/2026): gom
   component Bản đồ leaflet
   (`ban-do-leaflet.ts`: nền, phím, tooltip
