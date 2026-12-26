@@ -27,9 +27,9 @@ function bam(e: MouseEvent) {
 
 <style scoped>
 .gtdd-markdown { line-height: 1.6; overflow-wrap: anywhere; }
-.gtdd-markdown :deep(h2) { font-size: var(--gtdd-co-chu-1-25-rem); font-weight: 600; margin: var(--gtdd-khoang-1-2-em) 0 var(--gtdd-khoang-0-5-em); }
-.gtdd-markdown :deep(h3) { font-size: var(--gtdd-co-chu-1-1-rem); font-weight: 600; margin: var(--gtdd-khoang-1-em) 0 var(--gtdd-khoang-0-4-em); }
-.gtdd-markdown :deep(h4) { font-weight: 600; margin: var(--gtdd-khoang-0-8-em) 0 var(--gtdd-khoang-0-3-em); }
+.gtdd-markdown :deep(h2) { font-size: var(--gtdd-co-chu-1-25-rem); font-weight: var(--gtdd-dam-600); margin: var(--gtdd-khoang-1-2-em) 0 var(--gtdd-khoang-0-5-em); }
+.gtdd-markdown :deep(h3) { font-size: var(--gtdd-co-chu-1-1-rem); font-weight: var(--gtdd-dam-600); margin: var(--gtdd-khoang-1-em) 0 var(--gtdd-khoang-0-4-em); }
+.gtdd-markdown :deep(h4) { font-weight: var(--gtdd-dam-600); margin: var(--gtdd-khoang-0-8-em) 0 var(--gtdd-khoang-0-3-em); }
 .gtdd-markdown :deep(p) { margin: var(--gtdd-khoang-0-5-em) 0; }
 .gtdd-markdown :deep(ul) { list-style: disc; padding-left: var(--gtdd-khoang-1-4-em); margin: var(--gtdd-khoang-0-4-em) 0; }
 .gtdd-markdown :deep(ol) { list-style: decimal; padding-left: var(--gtdd-khoang-1-4-em); margin: var(--gtdd-khoang-0-4-em) 0; }
@@ -43,6 +43,6 @@ function bam(e: MouseEvent) {
 .gtdd-markdown :deep(.gtdd-md-bang) { overflow-x: auto; margin: var(--gtdd-khoang-0-6-em) 0; }
 .gtdd-markdown :deep(table) { border-collapse: collapse; font-size: var(--gtdd-co-chu-14); }
 .gtdd-markdown :deep(th), .gtdd-markdown :deep(td) { border: var(--gtdd-khoang-1) solid var(--gtdd-vien); padding: var(--gtdd-khoang-4) var(--gtdd-khoang-8); text-align: left; vertical-align: top; }
-.gtdd-markdown :deep(th) { background: var(--gtdd-nen-phu); font-weight: 500; }
+.gtdd-markdown :deep(th) { background: var(--gtdd-nen-phu); font-weight: var(--gtdd-dam-500); }
 .gtdd-markdown :deep(mark) { background: var(--gtdd-nen-danh-dau); color: inherit; border-radius: var(--gtdd-bo-goc-3); }
 </style>

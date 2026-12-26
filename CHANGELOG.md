@@ -18,6 +18,11 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 31 (#1049, 26/12/2026): toàn bộ
+  `font-weight` số còn lại (50 lượt, 16 file)
+  sang thang `--gtdd-dam-400/500/600/700` đúng
+  giá trị cũ; `normal`/`bold` và thuộc tính
+  SVG giữ nguyên. Không đổi hình/API.
 - i18n đợt 27 (#1046, 26/12/2026): trang Hướng
   dẫn & Hỏi đáp (`pages/huong_dan.vue`) sang
   23 khóa `hd.*` vi/en mới (hai tab, mục lục,
