@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { _datMoiTruong, layPhien } from '../src/api/trung-tam'
 import { cauLechChu, dongApMotLan, nhanNgay, thuaTrungTen, type DongLech } from '../src/components/nhap_don/doi-chieu'
 import { CAU_GHI_TT, nguonDoiChieu } from '../src/components/nhap_don/doi-chieu-nguon'
+import { chu } from '../src/ngon-ngu'
 
 const dong = (id: string, ma: string, ten: string, kieu: DongLech['kieu'] = 'khac_nguoi'): DongLech => ({
   id, ma_thua: ma, to: ma.split('_')[0]!, thua: ma.split('_')[1]!, sheet: 'Đất khác', tdp: 'A', chu_hien: 'X', ten_don: ten, kieu,
@@ -52,6 +53,6 @@ describe('nguồn của hộp Đối chiếu chủ', () => {
       'POST /api/v1/dia-ban/7/nhap-don/doi-chieu-chu/giu-nguyen'])
     expect(JSON.parse(tt[1]!.than)).toEqual({ ids: ['x|1', 'y|2'] })
     expect(tt.map(g => g.khoa)).toEqual([false, true, true])
-    expect(t.cauGhi).toBe(CAU_GHI_TT)
+    expect(t.cauGhi).toBe(chu(CAU_GHI_TT))
   })
 })

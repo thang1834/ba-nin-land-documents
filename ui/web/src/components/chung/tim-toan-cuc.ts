@@ -8,6 +8,7 @@ import type { LocationQueryRaw } from 'vue-router'
 import { LoiApi } from '../../api/client'
 import type { Trang } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 
 export const TIM_TOI_THIEU = 2
 export const GIAN_GO_MS = 250
@@ -40,7 +41,7 @@ export interface NhomBangLenh { id: string; label: string; items: MucBangLenh[];
 /** Kết quả → nhóm của UCommandPalette (không lọc lại bằng fuse): chỉ nhóm có kết quả và có trang trong danh sách trang của bản này;
  *  nhóm còn nữa ghi thêm "còn nữa". Lỗi → một nhóm một dòng câu lỗi (không bấm được). */
 export function nhomKetQua(kq: KetQuaTim | null, dsTrang: Trang[], loi = ''): NhomBangLenh[] {
-  if (loi) return [{ id: '_tim_loi', label: 'Hồ sơ', items: [{ label: loi, disabled: true }], ignoreFilter: true }]
+  if (loi) return [{ id: '_tim_loi', label: chu('vo.tim_ho_so'), items: [{ label: loi, disabled: true }], ignoreFilter: true }]
   const out: NhomBangLenh[] = []
   for (const n of kq?.nhom ?? []) {
     const t = dsTrang.find(x => x.ma === n.ma)
@@ -49,7 +50,7 @@ export function nhomKetQua(kq: KetQuaTim | null, dsTrang: Trang[], loi = ''): Nh
       const q = queryMo(n.ma, m)
       return q ? [{ label: m.nhan, suffix: m.phu, icon: bieuTuong(t.bieu_tuong), to: { path: t.duong_dan, query: q } }] : []
     })
-    if (items.length) out.push({ id: `_tim_${n.ma}`, label: n.con_nua ? `${t.tieu_de} — còn nữa, gõ thêm` : t.tieu_de, items, ignoreFilter: true })
+    if (items.length) out.push({ id: `_tim_${n.ma}`, label: n.con_nua ? chu('vo.tim_con_nua', { trang: t.tieu_de }) : t.tieu_de, items, ignoreFilter: true })
   }
   return out
 }
@@ -67,20 +68,20 @@ export function taoBoTim(goi: GoiTim, cho = GIAN_GO_MS) {
   }
   function dat(diaBanId: number | null | undefined, q: string) {
     dung()
-    const chu = gonChu(q)
-    if (diaBanId == null || chu.length < TIM_TOI_THIEU) {
+    const chuGo = gonChu(q)
+    if (diaBanId == null || chuGo.length < TIM_TOI_THIEU) {
       Object.assign(tt, { dang: false, ketQua: null, loi: '', chu: '' })
       return
     }
     tt.dang = true
     hen = setTimeout(() => {
       const l = luot = new AbortController()
-      goi(diaBanId, chu, l.signal).then(kq => {
+      goi(diaBanId, chuGo, l.signal).then(kq => {
         if (l.signal.aborted) return
-        Object.assign(tt, { ketQua: kq, loi: '', chu, dang: false })
+        Object.assign(tt, { ketQua: kq, loi: '', chu: chuGo, dang: false })
       }, (e: unknown) => {
         if (l.signal.aborted) return
-        Object.assign(tt, { ketQua: null, loi: e instanceof LoiApi ? e.loi : 'Không tìm được — thử lại.', chu, dang: false })
+        Object.assign(tt, { ketQua: null, loi: e instanceof LoiApi ? e.loi : chu('vo.tim_khong_duoc'), chu: chuGo, dang: false })
       })
     }, cho)
   }
