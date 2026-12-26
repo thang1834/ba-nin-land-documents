@@ -1486,6 +1486,50 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 138 (26/12/2026):
+   `trung_tam/kho_drive.py` — định danh nội
+   bộ sang tiếng Anh (alias `INDEX`/
+   `HANDOVER`, hằng nội bộ
+   `VAULT_FOLDER_NAME`/
+   `INSTALLED_OPS_SCRIPT`/`DRIVE_SCOPES`/
+   `KEEP_RECENT_SECONDS`/`DEFAULT_CAP_GB`/
+   `KEEP_RATIO`/`_KEEP_SQL`/`_SHA256_RE`, hàm
+   nội bộ `_create_folder`/
+   `_vault_folder_read_only`/
+   `_backup_markers`/`create`/`upload_one`,
+   biến cục bộ `drive`/`folders`/`root`/
+   `children`/`vault_folders`/`unknown`/
+   `should_rename`/`files`/`level1`/`level2`/
+   `entry`/`vault_folder_id`/`on_drive`/
+   `already_there`/`to_upload`/
+   `thread_local`/`file_path`/`total`/
+   `errors`/`uploaded`/`target`/`count`/
+   `deleted_bytes`/`awaiting_pull`/
+   `remaining`/`started_at`/`pending`/
+   `uploaded_count`/`uploaded_bytes`/
+   `deleted_done`/`deleted_over_cap`/
+   `result`/`markers`/`invalid`/`drive_id`/
+   `dead`/`mismatched_ids`/`timestamp`/
+   `new_markers`/`binary_path`/
+   `server_binary`/`exit_code`/`parser`/
+   `subparsers`/`args`/`config`/
+   `connection`/`tree`/`sheet_tree`/
+   `cap_bytes`/`db_errors`…). Tên file,
+   hàm/hằng công khai (`TEN_GOC`/
+   `CON_HE_THONG`/`SO_LUONG`/`CHAM_GIO`,
+   `tao_drive`/`tao_kho`/
+   `LoiThuMucHeThong`/`goc_he_thong`/
+   `thu_muc_kho`/`doi_ten_he_thong`/
+   `tep_tren_dia`/`chua_len`/`dua_len`/
+   `don_bo_dem`/`tep_can_giu`/`don_da_xong`/
+   `dong_bo`/`dau_tren_dia`/`don_dau_chet`/
+   `danh_dau_lai`/`chay_rust`/`main` — test,
+   router, timer gọi trực tiếp, kể cả kwarg
+   `tran_byte`/`giu`/`so_luong`/`thu`/`xoa`/
+   `xac_nhan`/`sao_luu`/`lenh`), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_*kho_drive*.py`.
    Đợt 137 (26/12/2026):
    `trung_tam/xoa_ho_so.py` — định danh nội
    bộ sang tiếng Anh (alias `MODELS`/
