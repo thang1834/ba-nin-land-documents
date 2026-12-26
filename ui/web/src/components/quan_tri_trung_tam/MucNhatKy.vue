@@ -81,7 +81,7 @@ function doiCoTrang(n: number) {
   tt.coTrangNhatKy = n
   napLai()
 }
-const LUA_CHON_CO_TRANG = computed(() => CO_TRANG.map(n => ({ label: chu('qtnk.dong_trang', { n }), value: n })))
+const LUA_CHON_CO_TRANG = computed<{ label: string; value: number }[]>(() => CO_TRANG.map(n => ({ label: chu('qtnk.dong_trang', { n }), value: n })))
 const cauTrang = computed(() => cauSoDong(tt.trangNhatKy - 1, tt.coTrangNhatKy, tt.tongNhatKy, tt.tongNhatKy))
 watch(() => ({ ...tt.loc }), (moi, cu) => {
   clearTimeout(hen)
