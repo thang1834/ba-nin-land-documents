@@ -7,11 +7,13 @@ import { reactive } from 'vue'
 import { LoiApi } from './client'
 import { trangThai } from './trang-thai'
 import { layPhien, trungTam, type DiaBanTt } from './trung-tam'
+import { chu, type KhoaChu } from '../ngon-ngu'
 
-export const CAU_CHUA_CO_DIA_BAN = 'Tài khoản chưa được cấp địa bàn nào — báo quản trị viên.'
+/** Khóa i18n (#1046 đợt 54): hiện qua chu(CAU_CHUA_CO_DIA_BAN). */
+export const CAU_CHUA_CO_DIA_BAN: KhoaChu = 'chung.chua_cap_dia_ban'
 /** Địa bàn đang chọn ở ô Địa bàn làm việc chưa được cấp cho tài khoản trên máy chủ trung tâm. */
 export function cauChuaCapDiaBan(tenXa: string): string {
-  return `Địa bàn ${tenXa || 'đang chọn'} chưa được cấp cho tài khoản — chọn địa bàn khác hoặc báo quản trị viên.`
+  return chu('chung.chua_cap_dia_ban_ten', { ten: tenXa || chu('chung.dia_ban_dang_chon') })
 }
 
 export function useDiaBanTt() {
@@ -23,7 +25,7 @@ export function useDiaBanTt() {
     const nc = trangThai.nguCanh
     tt.diaBanId = tt.dsDiaBan.find(d => d.ma === nc?.dia_ban)?.id ?? null
     if (tt.diaBanId !== null) return
-    if (!tt.dsDiaBan.length) throw new LoiApi(403, 'chua_co_dia_ban_trung_tam', CAU_CHUA_CO_DIA_BAN)
+    if (!tt.dsDiaBan.length) throw new LoiApi(403, 'chua_co_dia_ban_trung_tam', chu(CAU_CHUA_CO_DIA_BAN))
     throw new LoiApi(403, 'chua_cap_dia_ban_trung_tam', cauChuaCapDiaBan(nc?.ten_xa ?? ''))
   }
   /** Chưa đăng nhập / hết phiên: hỏi lại phiên (trong app: phiên mới của app sau khi đăng nhập lại). */

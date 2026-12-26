@@ -6,7 +6,7 @@
 import L from 'leaflet'
 /* eslint-disable @typescript-eslint/no-explicit-any -- kiểu GeoJSON / tùy chọn lớp ảnh của Leaflet thiếu trường (như ban-do-leaflet.ts) */
 import { esc, locNhanXuDong, type DuLieuTo, type XuDong } from './ban-do-leaflet'
-import { chu } from '../../../ngon-ngu'
+import { chu, type KhoaChu } from '../../../ngon-ngu'
 import { MAU_DEN, MAU_RANH_XU_DONG, MAU_TRANG } from '../../../mau-du-lieu'
 
 export const KHO_GIAY = { A0: [841, 1189], A1: [594, 841], A2: [420, 594], A3: [297, 420], A4: [210, 297] } as const
@@ -17,7 +17,7 @@ export type HuongGiay = 'tu_dong' | 'ngang' | 'doc'
  *  xuDong: nhãn xứ đồng khi đang bật trên màn hình (#1079 — trước đây bản in thiếu hẳn), rỗng khi tắt. */
 export interface DuLieuIn {
   d: DuLieuTo
-  nen: { ten: string; url: string; native: number; gui_goc?: boolean }
+  nen: { ten: string; khoa?: KhoaChu; url: string; native: number; gui_goc?: boolean }
   veTinh: boolean
   thua: { f: any; kieu: L.PathOptions; dong: string[] }[]
   xuDong?: XuDong[]
@@ -128,7 +128,7 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
   vach.className = 'vach'
   vach.style.width = `${dai / mMm}mm`
   const nhanThuoc = document.createElement('span')
-  nhanThuoc.textContent = `${dai >= 1000 ? dai / 1000 + ' km' : dai + ' m'} · tỷ lệ ≈ 1:${Math.round(mMm * 1000).toLocaleString('vi-VN')}`
+  nhanThuoc.textContent = `${dai >= 1000 ? dai / 1000 + ' km' : dai + ' m'} · ${chu('bdo.in_ty_le', { n: Math.round(mMm * 1000).toLocaleString('vi-VN') })}`
   thuoc.append(vach, nhanThuoc)
   const bac = document.createElement('div')
   bac.className = 'in-bac'
