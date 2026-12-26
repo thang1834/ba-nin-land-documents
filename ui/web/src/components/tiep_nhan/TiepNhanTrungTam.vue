@@ -29,7 +29,7 @@ import { apiTiepNhan as api, type ViecTrang } from './api-tiep-nhan'
 import ChamAnh from './ChamAnh.vue'
 import { useTripodTt } from './dung-tripod'
 import LichSuHoSo from './LichSuHoSo.vue'
-import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
+import { cauDaChup, KHOA_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
   cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, type KiemTt, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
   maHien, nhanKetQua, nhanNgay, nhanPhuHoSo, nhomHoSo, type NhomHs, phimTiepNhan, TEN_NHOM, trangChoKhung, trangLa,
@@ -507,7 +507,7 @@ function phimChup(e: KeyboardEvent) {
   const p = phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
   if (!p) return
   e.preventDefault()
-  if (!tripod.value) thongBao(CAU_CHUA_CO_TRIPOD, 'warning')
+  if (!tripod.value) thongBao(chu(KHOA_CHUA_CO_TRIPOD), 'warning')
   else if (!chupDuoc.value) thongBao(chu('tn.chon_ho_so_chup', { phim: p }), 'warning')
   else void chupTripod(p === 'F9' ? 'GT' : 'GCN')
 }
@@ -596,9 +596,9 @@ const nhanTrang = computed(() => {
         <div v-if="dangTai && !ds" class="flex flex-col gap-2 p-1" role="status" :aria-label="chu('tn.dang_doc_ho_so')">
           <USkeleton v-for="i in 8" :key="i" class="h-11 w-full" />
         </div>
-        <p v-else-if="!dsHien.length && !cot.trung.length" class="dl-trong-chu">{{ ketQuaTim ? chu('tn.khong_ma_chua', { tu: tim.trim() }) : loc ? chu('tn.khong_con_nhom', { nhom: TEN_NHOM[loc].toLowerCase() }) : chu('tn.ngay_chua_ho_so') }}</p>
+        <p v-else-if="!dsHien.length && !cot.trung.length" class="dl-trong-chu">{{ ketQuaTim ? chu('tn.khong_ma_chua', { tu: tim.trim() }) : loc ? chu('tn.khong_con_nhom', { nhom: chu(TEN_NHOM[loc]).toLowerCase() }) : chu('tn.ngay_chua_ho_so') }}</p>
         <!-- 22/11/2026 (người dùng: "để vào 1 folder trùng đi"): hồ sơ Trùng mã nằm trong thư mục, bấm mở / đóng -->
-        <UButton v-if="cot.trung.length" :label="`${TEN_NHOM.trung} ${cot.trung.length}`" :icon="bieuTuong(moTrung ? 'folder_open' : 'folder')"
+        <UButton v-if="cot.trung.length" :label="`${chu(TEN_NHOM.trung)} ${cot.trung.length}`" :icon="bieuTuong(moTrung ? 'folder_open' : 'folder')"
                  :trailing-icon="bieuTuong(moTrung ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" :ui="{ trailingIcon: 'ms-auto' }" color="neutral"
                  variant="ghost" block class="justify-start" :aria-expanded="moTrung" :title="chu('tn.trung_title')"
                  @click="moTrung = !moTrung" />

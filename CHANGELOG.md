@@ -24,6 +24,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   CSS không nhận `var()` nên literal ở từng luật giữ nguyên, test
   `ui-token` khoá kiểm kê literal khớp đúng các mốc token (kể cả
   `MOC_HEP` matchMedia) — không đổi hình/API.
+- i18n đợt 44 (#1046, 26/12/2026): helper
+  Tiếp nhận (`components/tiep_nhan/trung-tam.ts`
+  nhãn nhóm lọc/dấu hồ sơ/câu Chuyển/kết quả/
+  thu hồi, `tripod.ts` nhãn điện thoại/câu đã
+  chụp/chưa có tripod) sang 34 khóa `tn.*`
+  vi/en mới, tiếng Việt nguyên văn;
+  `TEN_NHOM`/`KHOA_CHUA_CO_TRIPOD` thành khóa
+  để đổi ngôn ngữ vẽ lại. Mã/thôn/tên người
+  làm/điện thoại và câu máy chủ giữ nguyên.
 - i18n đợt 43 (#1046, 26/12/2026): cột
   chính trang Tiếp nhận
   (`components/tiep_nhan/TiepNhanTrungTam.vue`)

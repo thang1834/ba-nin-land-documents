@@ -2,6 +2,7 @@
 // tiep_nhan.py — docs/may-chu-trung-tam.md mục 5m) và phần tính thuần (nhãn ngày, dấu hàng, câu khối Chuyển) để Vitest thử không cần
 // máy chủ. Dấu và câu theo đúng chữ trang Tiếp nhận trên máy (tiep_nhan.dau_hieu, kiem_lo) để người kiểm không phải học lại.
 import { trungTam } from '../../api/trung-tam'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 import type { TrangAnh } from '../chung/ImageViewer.vue'
 
 export interface TrangTt {
@@ -45,20 +46,20 @@ export function nhanNgay(iso: string): string {
 /** Chữ ở chỗ mã của hàng: mã thật, hoặc lý do chưa có mã. */
 export function maHien(h: HoSoTt): string {
   if (h.ma) return h.ma
-  if (h.trang_thai === 'dang_chup' && !h.so_trang.GCN) return 'Chờ GCN'
-  return 'Chưa có mã'
+  if (h.trang_thai === 'dang_chup' && !h.so_trang.GCN) return chu('tn.cho_gcn')
+  return chu('tn.chua_co_ma_hang')
 }
 
 /** Dấu đầu hàng: biểu tượng + màu + lời nhắc (như StatusBadge của Bá Nin Quét / tiep_nhan.dau_hieu). */
 export function dauHoSo(h: HoSoTt): { bieu_tuong: string; mau: string; chu: string } {
-  if (h.trang_thai === 'huy') return { bieu_tuong: 'block', mau: 'text-muted', chu: 'Đã hủy' }
-  if (h.trang_thai === 'da_chuyen') return { bieu_tuong: 'done_all', mau: 'text-muted', chu: 'Đã chuyển' }
-  if (h.trang_thai === 'trung') return { bieu_tuong: 'content_copy', mau: 'text-warning', chu: 'Trùng mã — không chuyển' }
-  if (h.dang_nhan) return { bieu_tuong: 'photo_camera', mau: 'text-muted', chu: 'Đang nhận ảnh — 2 phút sau ảnh cuối mới chuyển' }
-  if (h.muc === 'loi') return { bieu_tuong: 'error', mau: 'text-error', chu: 'Lỗi — không chuyển' }
-  if (h.muc === 'kiem') return { bieu_tuong: 'help', mau: 'text-warning', chu: 'Cần kiểm mã' }
-  if (h.muc === 'canh_bao') return { bieu_tuong: 'warning', mau: 'text-warning', chu: 'Chờ chuyển — có cảnh báo' }
-  return { bieu_tuong: 'check_circle', mau: 'text-success', chu: 'Đã có mã, chờ chuyển' }
+  if (h.trang_thai === 'huy') return { bieu_tuong: 'block', mau: 'text-muted', chu: chu('tn.dau_huy') }
+  if (h.trang_thai === 'da_chuyen') return { bieu_tuong: 'done_all', mau: 'text-muted', chu: chu('tn.dau_da_chuyen') }
+  if (h.trang_thai === 'trung') return { bieu_tuong: 'content_copy', mau: 'text-warning', chu: chu('tn.dau_trung') }
+  if (h.dang_nhan) return { bieu_tuong: 'photo_camera', mau: 'text-muted', chu: chu('tn.dau_dang_nhan') }
+  if (h.muc === 'loi') return { bieu_tuong: 'error', mau: 'text-error', chu: chu('tn.dau_loi') }
+  if (h.muc === 'kiem') return { bieu_tuong: 'help', mau: 'text-warning', chu: chu('tn.dau_kiem') }
+  if (h.muc === 'canh_bao') return { bieu_tuong: 'warning', mau: 'text-warning', chu: chu('tn.dau_canh_bao') }
+  return { bieu_tuong: 'check_circle', mau: 'text-success', chu: chu('tn.dau_cho') }
 }
 
 // ---- nút lọc trên danh sách hồ sơ (20/11/2026, kế hoạch UI/UX trang Tiếp nhận: dòng "Đang chụp · Kiểm: … đạt · … cảnh báo …" thành nút
@@ -66,9 +67,9 @@ export function dauHoSo(h: HoSoTt): { bieu_tuong: string; mau: string; chu: stri
 // cái trạng thái đang chụp đi … chụp xong kiểm tra không vấn đề là xong rồi"): hồ sơ chưa Hoàn tất vào nhóm theo kiểm lô như hồ sơ đã
 // Hoàn tất; chỉ hồ sơ vừa nhận ảnh trong 2 phút ở nhóm Đang nhận ảnh.
 export type NhomHs = 'dang_nhan' | 'kiem' | 'loi' | 'canh_bao' | 'cho' | 'trung' | 'da_chuyen' | 'huy'
-export const TEN_NHOM: Record<NhomHs, string> = {
-  dang_nhan: 'Đang nhận ảnh', kiem: 'Cần kiểm mã', loi: 'Lỗi', canh_bao: 'Cảnh báo', cho: 'Chờ chuyển', trung: 'Trùng', da_chuyen: 'Đã chuyển',
-  huy: 'Đã hủy',
+export const TEN_NHOM: Record<NhomHs, KhoaChu> = {
+  dang_nhan: 'tn.nhom_dang_nhan', kiem: 'tn.nhom_kiem', loi: 'tn.nhom_loi', canh_bao: 'tn.nhom_canh_bao', cho: 'tn.nhom_cho', trung: 'tn.nhom_trung',
+  da_chuyen: 'tn.nhom_da_chuyen', huy: 'tn.nhom_huy',
 }
 const THU_TU_NHOM: NhomHs[] = ['dang_nhan', 'kiem', 'loi', 'canh_bao', 'cho', 'trung', 'da_chuyen', 'huy']
 /** Nhóm của một hồ sơ cho nút lọc. */
@@ -84,7 +85,7 @@ export function nhomHoSo(h: HoSoTt): NhomHs {
 export function demNhom(ds: readonly HoSoTt[]): { nhom: NhomHs; ten: string; so: number }[] {
   const dem = new Map<NhomHs, number>()
   for (const h of ds) dem.set(nhomHoSo(h), (dem.get(nhomHoSo(h)) ?? 0) + 1)
-  return THU_TU_NHOM.filter(n => dem.get(n)).map(n => ({ nhom: n, ten: TEN_NHOM[n], so: dem.get(n)! }))
+  return THU_TU_NHOM.filter(n => dem.get(n)).map(n => ({ nhom: n, ten: chu(TEN_NHOM[n]), so: dem.get(n)! }))
 }
 /** Danh sách hồ sơ của ngày đang hiện. Không lọc: hồ sơ Trùng mã gom vào thư mục Trùng ở đầu cột (22/11/2026, người dùng: "để vào 1 folder
  *  trùng đi") — `trung` là ruột thư mục, chỉ vào `hien` (↑ ↓, Enter đi theo) khi thư mục mở. Đang lọc một nhóm: không có thư mục. */
@@ -135,20 +136,20 @@ export function cauChuyen(ds: DsTt, tich: boolean): { duoc: number; cau: string 
   const cho = ds.ho_so.filter(h => (CHO.includes(h.trang_thai) || h.trang_thai === 'dang_chup') && !h.dang_nhan).length
   const duoc = tich ? ds.chuyen_khi_tich : ds.chuyen_ngay
   const dangNhan = ds.tong.dang_chup
-  const them = dangNhan ? ` ${dangNhan} hồ sơ đang nhận ảnh (2 phút sau ảnh cuối mới chuyển).` : ''
-  if (!cho) return { duoc: 0, cau: 'Chưa có hồ sơ chờ chuyển.' + them }
+  const them = dangNhan ? chu('tn.chuyen_dang_nhan', { so: dangNhan }) : ''
+  if (!cho) return { duoc: 0, cau: chu('tn.chuyen_chua_co') + them }
   if (!duoc) {
     return { duoc: 0, cau: ds.kiem.kiem && !tich
-      ? `Còn ${ds.kiem.kiem} hồ sơ cần kiểm mã — sửa mã, hoặc tích ô dưới để chuyển cả hồ sơ chưa kiểm.` + them
-      : 'Mọi hồ sơ chờ chuyển đều có lỗi (xem dấu ✗) — sửa rồi chuyển.' + them }
+      ? chu('tn.chuyen_con_kiem', { so: ds.kiem.kiem }) + them
+      : chu('tn.chuyen_deu_loi') + them }
   }
   const de = cho - duoc
-  return { duoc, cau: `Chuyển ${duoc} hồ sơ vào OCR` + (de ? `; ${de} hồ sơ để lại.` : '.') + them }
+  return { duoc, cau: chu('tn.chuyen_so', { so: duoc }) + (de ? chu('tn.chuyen_de_lai', { so: de }) : '.') + them }
 }
 
 /** Nhãn kết quả chuyển của một hồ sơ. */
 export function nhanKetQua(kq: string): string {
-  return kq === 'da_chuyen' ? '✓ Đã chuyển' : kq === 'trung' ? '✗ Trùng — không chuyển' : '✗ Lỗi'
+  return kq === 'da_chuyen' ? chu('tn.kq_da_chuyen') : kq === 'trung' ? chu('tn.kq_trung') : chu('tn.kq_loi')
 }
 
 /** GET /api/v1/dia-ban/{id}/tripod (trung_tam/routers/tripod.py) — điện thoại tripod của chính tài khoản này. */
@@ -209,6 +210,6 @@ export function phimTiepNhan(e: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKe
 /** Câu sau khi thu hồi hồ sơ đã chuyển. */
 export function cauThuHoi(h: HoSoTt | null | undefined): string {
   const ph = h?.chuyen?.thu_hoi?.phien ?? []
-  if (!ph.length) return 'Đã thu hồi hồ sơ về Chờ chuyển.'
-  return `Đã thu hồi về Chờ chuyển; ${ph.reduce((n, p) => n + p.so_dong, 0)} dòng rà soát đặt Loại bỏ.`
+  if (!ph.length) return chu('tn.thu_hoi_xong')
+  return chu('tn.thu_hoi_dong', { so: ph.reduce((n, p) => n + p.so_dong, 0) })
 }
